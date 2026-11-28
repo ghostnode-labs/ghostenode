@@ -128,3 +128,10 @@ a.dh-chip:hover { border-color: var(--accent-cyan); }
     .dash .cards { grid-template-columns: minmax(0, 1fr); }
     .wg-tb-right { margin-left: 0; }
 }
+
+/* 2026-11: mehr Platz – mittig mit Rand links/rechts (wie Startseite & Unterseiten), größere Abstände zwischen Widgets */
+.wrapper.idx.dash-shell { max-width: 1600px !important; margin-left: auto !important; margin-right: auto !important; padding: 28px clamp(20px, 4vw, 64px) 72px !important; box-sizing: border-box; }
+.dash .wg-grid { --gap: 20px; }
+.dash .wg { border-radius: 10px; }
+.dash .wg-area { margin-top: 26px; }
+.dash .dash-hero { margin-bottom: 30px; border-radius: 12px; }

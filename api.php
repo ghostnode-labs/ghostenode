@@ -111,7 +111,7 @@ body.ap{padding:0;display:block}
 .ap-key{font-family:monospace;font-size:.95rem;color:#50fa7b;word-break:break-all;background:#05080d;padding:10px;border:1px dashed #50fa7b}
 .ap-copy{position:absolute;top:6px;right:6px;font-size:.7rem}
 .ok{color:#50fa7b}.bad{color:var(--accent-red)}
-@media(max-width:820px){.ap-wrap{grid-template-columns:1fr}.ap-toc{position:static;flex-direction:row;flex-wrap:wrap}.ap-toc b{width:100%}}
+@media(max-width:820px){.ap-wrap{grid-template-columns:minmax(0,1fr)}.ap-wrap>*{min-width:0}.ap pre{overflow-x:auto}.ap table{display:block;overflow-x:auto}.ap code{overflow-wrap:anywhere}.ap-toc{position:static;flex-direction:row;flex-wrap:wrap}.ap-toc b{width:100%}}
 </style></head><body class="ap"><div class="ap-wrap">
 <nav class="ap-toc"><b>Überblick</b><a href="#start">Start</a><a href="#keys">API-Schlüssel</a><a href="#oauth">OAuth</a><a href="#bots">Bots</a>
 <b>Web-API</b><a href="#web">Grundlagen</a><a href="#web-ep">Endpunkte</a><a href="#web-ex">Beispiele</a><a href="#errors">Fehler &amp; Limits</a>
