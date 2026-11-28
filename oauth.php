@@ -7,6 +7,7 @@
  *   GET  oauth.php?r=userinfo   Authorization: Bearer gno_…
  *   POST oauth.php?r=revoke     token=gno_…
  *   GET  oauth.php?r=meta       Server-Metadaten (RFC 8414)
+ *   OpenID Connect (inc/modules/oidc.php): /.well-known/openid-configuration (= ?r=oidc), /oauth/authorize|token|userinfo|jwks|revoke (Rewrite in .htaccess)
  * Doku: api.php#oauth · Apps anlegen: dev.php#oauth
  */
 require_once __DIR__ . '/inc/core/common.php';
@@ -28,6 +29,8 @@ if ($r === 'meta') {
         'revocation_endpoint' => $b . '?r=revoke', 'response_types_supported' => ['code'], 'grant_types_supported' => ['authorization_code'],
         'code_challenge_methods_supported' => ['S256'], 'scopes_supported' => array_keys(WA_SCOPES), 'token_endpoint_auth_methods_supported' => ['client_secret_basic', 'client_secret_post', 'none']]);
 }
+if ($r === 'oidc') $json(oidc_discovery());
+if ($r === 'jwks') { try { $json(oidc_jwks()); } catch (Throwable $e) { error_log('oidc: ' . $e->getMessage()); $json(['error' => 'server_error'], 500); } }
 if ($r === 'token') {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['error' => 'invalid_request', 'error_description' => 'POST erwartet.'], 405);
     require_once __DIR__ . '/inc/modules/nexuswarn.php';
@@ -50,6 +53,11 @@ if ($r === 'userinfo') {
 }
 
 // ---------------------------------------------------------------- Zustimmungs-Seite
+// über /oauth/authorize (OIDC) gekommen → auf die normale Adresse umleiten (relative Pfade für CSS & Formular)
+if (preg_match('#/oauth/authorize(\?|$)#', (string)($_SERVER['REQUEST_URI'] ?? ''))) {
+    $q = $_GET; unset($q['r']);
+    header('Location: ' . mk_base_url() . '/oauth.php?' . http_build_query(['r' => 'authorize'] + $q), true, 302); exit;
+}
 header('X-Frame-Options: DENY');
 header("Content-Security-Policy: frame-ancestors 'none'");
 auth_require_setup();
@@ -57,15 +65,20 @@ $err = ''; $req = null;
 try { $req = oa_check_request($_GET); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
 $u = current_user();
 if ($req && !$u) { header('Location: admin.php?next=' . urlencode('oauth.php?' . http_build_query($_GET))); exit; }
+if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B. panel.access für das Gameserver-Panel)
+    audit('App-Anmeldung verweigert', $req[0]['name'] . ' – fehlendes Recht ' . $req[0]['req_perm'], 'warn');
+    $err = 'Deinem Konto fehlt die Freigabe für „' . $req[0]['name'] . '“ (' . (PERMISSIONS[$req[0]['req_perm']][0] ?? $req[0]['req_perm']) . '). Bitte bei der Verwaltung anfragen.';
+    $req = null;
+}
 if ($req && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     guard_post();
-    [$app, $scopes, $red, $state, $ch] = $req;
+    [$app, $scopes, $red, $state, $ch, $oidc] = $req;
     $nonce = (string)($_POST['nonce'] ?? '');
     $ok = $nonce !== '' && hash_equals((string)($_SESSION['oa_nonce'] ?? ''), $nonce);
     unset($_SESSION['oa_nonce']);
     if (!$ok) $err = 'Die Anfrage ist abgelaufen – bitte noch einmal versuchen.';
     else {
-        $p = ($_POST['do'] ?? '') === 'allow' ? ['code' => oa_issue_code($app, (int)$u['id'], $scopes, $red, $ch)] : ['error' => 'access_denied'];
+        $p = ($_POST['do'] ?? '') === 'allow' ? ['code' => oa_issue_code($app, (int)$u['id'], $scopes, $red, $ch, $oidc)] : ['error' => 'access_denied'];
         if ($state !== '') $p['state'] = $state;
         if (isset($p['code'])) audit('App verbunden', $app['name'] . ' (' . implode(', ', $scopes) . ')');
         header('Location: ' . oa_redirect_url($red, $p));
@@ -97,15 +110,16 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
     <h1>🔗 Anmelden mit GhostNode</h1>
     <p class="oa-err">⚠ <?= e($err) ?></p>
     <p class="oa-note">Wenn du von einer App hierher geschickt wurdest, melde den Fehler bitte dort. <a href="index.php">Zur Startseite</a></p>
-<?php else: [$app, $scopes, $red] = $req; $host = parse_url($red, PHP_URL_HOST); ?>
+<?php else: [$app, $scopes, $red] = $req; $host = parse_url($red, PHP_URL_HOST); $wantMail = in_array('email', $req[5]['s'] ?? [], true); ?>
     <h1>🔗 Anmelden mit GhostNode</h1>
     <p><span class="oa-app" data-no-i18n><?= e($app['name']) ?></span> möchte auf dein Konto <b data-no-i18n><?= e($u['display_name'] ?: $u['username']) ?></b> zugreifen.</p>
     <ul class="oa-sc">
         <li>👤 Deinen Namen und deine Konto-Nummer sehen<small>immer dabei</small></li>
+        <?php if ($wantMail): ?><li>📧 Deine E-Mail-Adresse<small><?= filter_var((string)($u['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? 'für dein Konto in der App' : 'du hast keine hinterlegt – die App bekommt eine nicht zustellbare Ersatzadresse' ?></small></li><?php endif; ?>
         <?php foreach ($scopes as $s): ?><li><?= $s === 'community' ? '💬' : '📖' ?> <?= e(WA_SCOPES[$s][0]) ?><small><?= e(WA_SCOPES[$s][1]) ?></small></li><?php endforeach; ?>
     </ul>
-    <p class="oa-note">Kein Zugriff auf Passwort, E-Mail, 🔞-Bereiche oder Einstellungen. Weiterleitung an <b data-no-i18n><?= e($host) ?></b>.
-        App von <span data-no-i18n><?= e($owner ? ($owner['display_name'] ?: $owner['username']) : '?') ?></span><?php if ($app['homepage']): ?> · <a href="<?= e($app['homepage']) ?>" target="_blank" rel="noopener">Webseite</a><?php endif; ?>.
+    <p class="oa-note">Kein Zugriff auf Passwort, <?= $wantMail ? '' : 'E-Mail, ' ?>🔞-Bereiche oder Einstellungen. Weiterleitung an <b data-no-i18n><?= e($host) ?></b>.
+        App von <span data-no-i18n><?= e($owner ? ($owner['display_name'] ?: $owner['username']) : ((int)$req[0]['user_id'] === 0 ? 'GhostNode' : '?')) ?></span><?php if ($app['homepage']): ?> · <a href="<?= e($app['homepage']) ?>" target="_blank" rel="noopener">Webseite</a><?php endif; ?>.
         Widerrufen jederzeit unter <a href="me.php?tab=privacy">Mein Profil → Datenschutz</a>.</p>
     <form method="post" class="oa-btns">
         <input type="hidden" name="nonce" value="<?= e($_SESSION['oa_nonce']) ?>">

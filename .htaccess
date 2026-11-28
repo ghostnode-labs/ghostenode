@@ -13,6 +13,13 @@ RedirectMatch 404 ^.*/inc/.*$
 # Private Daten, Werkzeuge und Client-Quelltext (Download nur angemeldet über nexus.php)
 RedirectMatch 404 ^.*/(data|tools|clients|server)/.*$
 
+# OpenID Connect für „Mit GhostNode anmelden“ (z. B. Gameserver-Panel): Pfade ohne „?“, Metadaten unter /.well-known
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^\.well-known/openid-configuration$ oauth.php?r=oidc [L,QSA]
+    RewriteRule ^oauth/(authorize|token|userinfo|revoke|jwks)$ oauth.php?r=$1 [L,QSA]
+</IfModule>
+
 # Anmelde-Kopfzeile an PHP durchreichen (Nexus-Desktop-Client), auch wenn PHP als CGI/FastCGI läuft
 <IfModule mod_setenvif.c>
     SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
