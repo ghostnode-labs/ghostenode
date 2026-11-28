@@ -77,3 +77,20 @@ pre code { font-size: max(12px, 1em) !important; }
 
 /* Links ohne eigene Farbe: Akzentfarbe statt Browser-Blau (Browser-Blau hat auf Dunkel nur ~2:1 Kontrast) */
 :where(a:not([class])), :where(a:not([class])):visited { color: var(--accent-cyan); }
+
+/* ---------- Umschalter „Seiten-Thema“ (GhostNode / Warm) im Menü und auf der Startseite ---------- */
+.gn-theme { display: inline-flex; flex: none; border: 1px solid rgba(56, 213, 230, .35); border-radius: 6px; overflow: hidden; }
+.gn-theme button { min-height: var(--gn-hit); padding: 4px 10px; background: none; border: 0; border-radius: 0; color: #94a3b8; font-size: .78rem; letter-spacing: .5px; cursor: pointer; font-family: inherit; }
+.gn-theme button:hover { color: #38d5e6; }
+.gn-theme button[aria-pressed="true"] { background: rgba(56, 213, 230, .18); color: #e2e8f0; font-weight: 700; }
+.gn-theme .gi { display: none; margin-right: 5px; }
+@media (max-width: 900px) { .gn-menu > .gn-theme { align-self: flex-start; margin: 6px 0; } .gn-theme .gi { display: inline; } }
+/* mittlere Breiten (Menü bleibt einzeilig): nur Symbole (Name bleibt für Screenreader und als Tooltip), Menü etwas enger – sonst passt Konto/Anmelden nicht mehr in die Leiste */
+@media (min-width: 901px) and (max-width: 1800px) {
+    .gn-theme .gi { display: inline; margin: 0; }
+    .gn-theme .gt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .gn-theme button { padding: 4px 9px; position: relative; }
+    .gn-nav .gn-menu { gap: 2px; }
+    .gn-nav .gn-menu > a, .gn-nav .gn-more > button { padding: 7px 5px; letter-spacing: 0; }
+    .gn-nav:has(.gn-lang) .gn-search input, .gn-nav .gn-search input { width: 100px !important; }
+}

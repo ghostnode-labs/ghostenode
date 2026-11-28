@@ -1198,7 +1198,7 @@ function bytes(int $b): string {
                 <p class="muted small" style="text-align: center; margin-top: 14px;">Schon ein Konto? <a href="admin.php">Anmelden</a><?php echo acc_reg_mode() !== 'off' ? ' · <a href="admin.php?invite=-">Einladungscode</a>' : ''; ?></p>
             <?php elseif ($mode === 'register'): ?>
                 <?php if (!empty($invite)): ?>
-                    <div class="info">Einladung für die Rolle <b style="color: <?php echo e($invite['role_color']); ?>;"><?php echo e($invite['role_name']); ?></b><?php echo $invite['created_by'] ? ' von <b>' . e($invite['created_by']) . '</b>' : ''; ?>.<?php echo $invite['expires_at'] ? ' Gültig bis ' . e(date('d.m.Y H:i', strtotime($invite['expires_at']))) . '.' : ''; ?></div>
+                    <div class="info">Einladung für die Rolle <b style="color: <?php echo e($invite['role_color']); ?>; --rc: <?php echo e($invite['role_color']); ?>;"><?php echo e($invite['role_name']); ?></b><?php echo $invite['created_by'] ? ' von <b>' . e($invite['created_by']) . '</b>' : ''; ?>.<?php echo $invite['expires_at'] ? ' Gültig bis ' . e(date('d.m.Y H:i', strtotime($invite['expires_at']))) . '.' : ''; ?></div>
                     <form method="POST" autocomplete="on">
                         <input type="hidden" name="invite" value="<?php echo e($invite_code); ?>">
                         <div class="field-wrap"><label class="field" for="u">Benutzername</label><input type="text" id="u" name="username" required minlength="3" maxlength="32" autocomplete="username" autofocus value="<?php echo e($_POST['username'] ?? ''); ?>"></div>
@@ -1283,7 +1283,7 @@ function bytes(int $b): string {
             </div>
             <div class="me">
                 <?php echo avatar($me, 'lg'); ?>
-                <div><b><?php echo e(user_label($me)); ?></b><small style="color: <?php echo e($me['role_color']); ?>;"><?php echo e($me['role_name']); ?></small></div>
+                <div><b><?php echo e(user_label($me)); ?></b><small style="color: <?php echo e($me['role_color']); ?>; --rc: <?php echo e($me['role_color']); ?>;"><?php echo e($me['role_name']); ?></small></div>
                 <form method="POST"><input type="hidden" name="action" value="logout"><button class="btn btn-sm btn-danger" title="Abmelden">⏻</button></form>
             </div>
         </div>
@@ -1300,13 +1300,13 @@ function bytes(int $b): string {
 
 <?php if ($tab === 'overview'): ?>
         <div class="kpis">
-            <a class="kpi" href="admin.php?tab=users"><span class="k">Benutzer</span><span class="v" data-count="<?php echo $stats['users']; ?>">0</span><span class="s"><?php echo $stats['users_all'] - $stats['users']; ?> deaktiviert · <?php echo count($roles); ?> Rollen</span><i>👥</i></a>
-            <a class="kpi" href="admin.php?tab=pages"><span class="k">Seiten</span><span class="v" data-count="<?php echo $stats['pages']; ?>">0</span><span class="s"><?php echo $stats['custom']; ?> eigene · <?php echo $stats['protected']; ?> geschützt</span><i>🗂️</i></a>
-            <a class="kpi" href="linkcheck.php"><span class="k">Links</span><span class="v" data-count="<?php echo count($links); ?>">0</span><span class="s <?php echo $lc_bad ? 'red' : ''; ?>"><?php echo $lc['checked_at'] ? ($lc_bad ? "⚠ $lc_bad kaputt" : '✓ alle erreichbar') : 'noch nicht geprüft'; ?></span><i>🔗</i></a>
-            <a class="kpi" href="calendar.php"><span class="k">Termine</span><span class="v" data-count="<?php echo $cal_events; ?>">0</span><span class="s"><?php echo $cal_subs; ?> Abos · <?php echo $upcoming ? e($upcoming[0]['title'] . ' ' . relative_days($upcoming[0]['ts'])) : 'kein Countdown'; ?></span><i>📅</i></a>
-            <div class="kpi <?php echo $stats['fails24'] ? 'alert' : ''; ?>"><span class="k">Sicherheit (24 Std.)</span><span class="v" data-count="<?php echo $stats['fails24']; ?>">0</span><span class="s">Fehlversuche · <?php echo $stats['locked']; ?> IP gesperrt</span><i>🛡️</i></div>
-            <a class="kpi" href="<?php echo can('sessions.manage') ? 'admin.php?tab=sessions' : '#'; ?>"><span class="k">Gerade online</span><span class="v" data-count="<?php echo $stats['online']; ?>">0</span><span class="s"><?php echo $stats['sessions']; ?> Sitzungen · 🔐 2FA <?php echo $stats['tfa']; ?>/<?php echo $stats['users']; ?></span><i>🟢</i></a>
-            <div class="kpi"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW für Besucher: <?php echo $settings['show_nsfw'] ? 'sichtbar' : 'versteckt'; ?><?php echo $stats['blocked'] ? ' · 🚫 ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i>🛰️</i></div>
+            <a class="kpi" href="admin.php?tab=users"><span class="k">Benutzer</span><span class="v" data-count="<?php echo $stats['users']; ?>">0</span><span class="s"><?php echo $stats['users_all'] - $stats['users']; ?> deaktiviert · <?php echo count($roles); ?> Rollen</span><i aria-hidden="true">👥</i></a>
+            <a class="kpi" href="admin.php?tab=pages"><span class="k">Seiten</span><span class="v" data-count="<?php echo $stats['pages']; ?>">0</span><span class="s"><?php echo $stats['custom']; ?> eigene · <?php echo $stats['protected']; ?> geschützt</span><i aria-hidden="true">🗂️</i></a>
+            <a class="kpi" href="linkcheck.php"><span class="k">Links</span><span class="v" data-count="<?php echo count($links); ?>">0</span><span class="s <?php echo $lc_bad ? 'red' : ''; ?>"><?php echo $lc['checked_at'] ? ($lc_bad ? "⚠ $lc_bad kaputt" : '✓ alle erreichbar') : 'noch nicht geprüft'; ?></span><i aria-hidden="true">🔗</i></a>
+            <a class="kpi" href="calendar.php"><span class="k">Termine</span><span class="v" data-count="<?php echo $cal_events; ?>">0</span><span class="s"><?php echo $cal_subs; ?> Abos · <?php echo $upcoming ? e($upcoming[0]['title'] . ' ' . relative_days($upcoming[0]['ts'])) : 'kein Countdown'; ?></span><i aria-hidden="true">📅</i></a>
+            <div class="kpi <?php echo $stats['fails24'] ? 'alert' : ''; ?>"><span class="k">Sicherheit (24 Std.)</span><span class="v" data-count="<?php echo $stats['fails24']; ?>">0</span><span class="s">Fehlversuche · <?php echo $stats['locked']; ?> IP gesperrt</span><i aria-hidden="true">🛡️</i></div>
+            <a class="kpi" href="<?php echo can('sessions.manage') ? 'admin.php?tab=sessions' : '#'; ?>"><span class="k">Gerade online</span><span class="v" data-count="<?php echo $stats['online']; ?>">0</span><span class="s"><?php echo $stats['sessions']; ?> Sitzungen · 🔐 2FA <?php echo $stats['tfa']; ?>/<?php echo $stats['users']; ?></span><i aria-hidden="true">🟢</i></a>
+            <div class="kpi"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW für Besucher: <?php echo $settings['show_nsfw'] ? 'sichtbar' : 'versteckt'; ?><?php echo $stats['blocked'] ? ' · 🚫 ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i aria-hidden="true">🛰️</i></div>
         </div>
 
         <div class="grid2">
@@ -1374,7 +1374,7 @@ function bytes(int $b): string {
                 <div class="panel-title"><span>// Team</span><?php if (isset($TABS['users'])): ?><a href="admin.php?tab=users" class="btn btn-sm">Verwalten</a><?php endif; ?></div>
                 <div class="team">
                     <?php foreach ($users as $u): ?>
-                        <div class="tm <?php echo $u['active'] ? '' : 'off'; ?>"><?php echo avatar($u, !empty($u['online']) ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><small style="color: <?php echo e($u['role_color']); ?>;"><?php echo e($u['role_name']); ?></small></div><span class="muted"><?php echo e(ago($u['last_login'])); ?></span></div>
+                        <div class="tm <?php echo $u['active'] ? '' : 'off'; ?>"><?php echo avatar($u, !empty($u['online']) ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><small style="color: <?php echo e($u['role_color']); ?>; --rc: <?php echo e($u['role_color']); ?>;"><?php echo e($u['role_name']); ?></small></div><span class="muted"><?php echo e(ago($u['last_login'])); ?></span></div>
                     <?php endforeach; ?>
                 </div>
             </div>
@@ -1388,7 +1388,7 @@ function bytes(int $b): string {
                 <?php echo avatar($dd, 'xl'); ?>
                 <div>
                     <b><?php echo e(user_label($dd)); ?></b>
-                    <small>@<?php echo e($dd['username']); ?> · <span style="color: <?php echo e($dd['role_color']); ?>;"><?php echo e($dd['role_name']); ?></span> · <?php echo $dd['active'] ? '<span class="dot-ok">aktiv</span>' : '<span class="dot-off">deaktiviert</span>'; ?></small>
+                    <small>@<?php echo e($dd['username']); ?> · <span style="color: <?php echo e($dd['role_color']); ?>; --rc: <?php echo e($dd['role_color']); ?>;"><?php echo e($dd['role_name']); ?></span> · <?php echo $dd['active'] ? '<span class="dot-ok">aktiv</span>' : '<span class="dot-off">deaktiviert</span>'; ?></small>
                     <small>dabei seit <?php echo e(date('d.m.Y', strtotime($dd['created_at']))); ?> · Passwort geändert <?php echo e(ago($dd['password_changed'])); ?><?php echo $dd['invited_by'] ? ' · eingeladen von ' . e($dd['invited_by']) : ''; ?></small>
                     <div class="badges">
                         <?php echo $dd['totp_secret'] !== '' ? '<span class="bdg ok">🔐 2FA aktiv</span>' : '<span class="bdg">🔓 ohne 2FA</span>'; ?>
@@ -2026,7 +2026,7 @@ function bytes(int $b): string {
             <form method="POST" class="panel" autocomplete="off">
                 <input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="account_save">
                 <div class="panel-title"><span>// Profil &amp; Passwort</span></div>
-                <div class="profile"><?php echo avatar($me, 'xl'); ?><div><b><?php echo e(user_label($me)); ?></b><small>@<?php echo e($me['username']); ?> · <span style="color: <?php echo e($me['role_color']); ?>;"><?php echo e($me['role_name']); ?></span></small><small>dabei seit <?php echo e(date('d.m.Y', strtotime($me['created_at']))); ?> · Passwort geändert <?php echo e(ago($me['password_changed'])); ?></small></div></div>
+                <div class="profile"><?php echo avatar($me, 'xl'); ?><div><b><?php echo e(user_label($me)); ?></b><small>@<?php echo e($me['username']); ?> · <span style="color: <?php echo e($me['role_color']); ?>; --rc: <?php echo e($me['role_color']); ?>;"><?php echo e($me['role_name']); ?></span></small><small>dabei seit <?php echo e(date('d.m.Y', strtotime($me['created_at']))); ?> · Passwort geändert <?php echo e(ago($me['password_changed'])); ?></small></div></div>
                 <label class="field">Anzeigename</label><input type="text" name="display_name" value="<?php echo e($me['display_name']); ?>" maxlength="60">
                 <div class="field-wrap"><label class="field">Neues Passwort <?php echo $must_pw ? '*' : '(leer = unverändert)'; ?> · mind. <?php echo $pol['min']; ?> Zeichen<?php echo $pol['classes'] ? ', ' . $pol['classes'] . ' Zeichenarten' : ''; ?></label><input type="password" name="password" id="np" minlength="<?php echo $pol['min']; ?>" autocomplete="new-password" data-meter="1" <?php echo $must_pw ? 'required autofocus' : ''; ?>><button type="button" class="eye" data-eye="np">👁</button><div class="meter"><div></div></div><div class="meter-label"></div></div>
                 <label class="field">Neues Passwort wiederholen</label><input type="password" name="password2" minlength="8" autocomplete="new-password">

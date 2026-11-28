@@ -68,8 +68,22 @@ function me_look_save(int $uid, array $in): array {
     $d['font'] = isset(ME_FONTS[(string)($in['font'] ?? '')]) ? (string)$in['font'] : '';
     $d['size'] = max(85, min(130, (int)($in['size'] ?? 100)));
     $d['start'] = isset(ME_STARTS[(string)($in['start'] ?? '')]) ? (string)$in['start'] : '';
+    if (isset($in['site_theme'])) $d['site_theme'] = in_array((string)$in['site_theme'], ['ghostnode', 'warm'], true) ? (string)$in['site_theme'] : '';
     me_put($uid, $d);
     return $d;
+}
+/** Seiten-Thema „GhostNode“ (dunkel, Standard) oder „Warm“ (hell) im Konto merken (Umschalter im Menü, assets/js/site-theme.js) – in den vorhandenen Einstellungen (JSON), keine Schemaänderung */
+function me_site_theme_save(int $uid, string $theme): void {
+    $d = me_get($uid)['d'];
+    $d['site_theme'] = $theme === 'warm' ? 'warm' : 'ghostnode';
+    me_put($uid, $d);
+}
+/** Kleines Skript für das Menü: überträgt das im Konto gemerkte Seiten-Thema vor dem ersten Zeichnen in den Browser (leer = nichts gewählt, der Browser entscheidet) */
+function me_site_theme_sync(int $uid): string {
+    $t = (string)(me_get($uid)['d']['site_theme'] ?? '');
+    if ($t === 'warm') return '<script>try{localStorage.setItem("gnSiteTheme","warm");document.documentElement.setAttribute("data-site-theme","warm")}catch(e){}</script>';
+    if ($t === 'ghostnode') return '<script>try{localStorage.removeItem("gnSiteTheme");document.documentElement.removeAttribute("data-site-theme")}catch(e){}</script>';
+    return '';
 }
 /** <style> für das gemeinsame Menü (alle Seiten) – leer, wenn nichts eingestellt ist */
 function me_style(int $uid): string {

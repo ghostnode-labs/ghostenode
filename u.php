@@ -25,7 +25,7 @@ body.up{padding:0;display:block}.up-wrap{box-sizing:border-box;max-width:640px;m
 <?php if (!$pr): ?><h1>🔍 Profil nicht gefunden</h1><p class="muted">Diese Adresse gibt es nicht oder das Profil ist nicht öffentlich.</p>
 <?php else: ?>
 <div class="up-head"><div class="up-av"><?php echo e(mb_strtoupper(mb_substr($pr['name'], 0, 1))); ?></div><div><h1><?php echo e($pr['name']); ?></h1>
-<?php if ($pr['role'] !== ''): ?><span class="up-role" style="color:<?php echo e(preg_match('/^#[0-9a-f]{6}$/i', $pr['role_color']) ? $pr['role_color'] : '#38d5e6'); ?>"><?php echo e($pr['role']); ?></span><?php endif; ?>
+<?php if ($pr['role'] !== ''): ?><span class="up-role" style="color:<?php $rc = e(preg_match('/^#[0-9a-f]{6}$/i', $pr['role_color']) ? $pr['role_color'] : '#38d5e6'); echo $rc; ?>;--rc:<?php echo $rc; ?>"><?php echo e($pr['role']); ?></span><?php endif; ?>
 <div class="muted">Mitglied seit <?php echo e(date('m/Y', strtotime($pr['since']) ?: time())); ?></div></div></div>
 <?php if ($pr['bio'] !== ''): ?><div class="up-bio"><?php echo e($pr['bio']); ?></div><?php endif; ?>
 <?php if ($pr['links']): ?><div class="up-links"><?php foreach ($pr['links'] as $l) echo '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow">🔗 ' . e(preg_replace('#^https://#', '', $l)) . '</a>'; ?></div><?php endif; ?>

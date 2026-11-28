@@ -1,0 +1,23 @@
+/* ===== Feinschliff (Hand) – nach dem erzeugten Teil, damit er gewinnt ===== */
+:root[data-site-theme="warm"] .gn-skip { background: var(--w-blue); color: #141413 !important; }
+:root[data-site-theme="warm"] :focus-visible { outline: 2px solid var(--w-blue-t) !important; }
+/* abgeblendete Texte (opacity) erreichen auf Hell zu wenig Kontrast → volle Deckkraft mit gedämpfter Schriftfarbe */
+:root[data-site-theme="warm"] .hub-cat-actions { opacity: 1; }
+:root[data-site-theme="warm"] .ach:not(.on) { opacity: 1; color: var(--w-muted); }
+:root[data-site-theme="warm"] .ach:not(.on) small { color: var(--w-muted); }
+:root[data-site-theme="warm"] .rm-items li.s-done span.t { opacity: 1; color: var(--w-muted); }
+:root[data-site-theme="warm"] .fh { --fh-a: var(--w-orange-t); --fh-b: var(--w-red-t); --fh-c: var(--w-green-t); }
+:root[data-site-theme="warm"] .bd-eacts { opacity: 1; }
+:root[data-site-theme="warm"] .day.other { opacity: 1; background: rgba(20, 20, 19, .05); }
+:root[data-site-theme="warm"] .day.other .day-num span { color: var(--w-muted); }
+:root[data-site-theme="warm"] .fmt-spoiler { background: var(--w-mid); }
+:root[data-site-theme="warm"] .fmt-spoiler:hover { background: #9f9d95; }
+/* Farben, die direkt im HTML stehen (style="…"): auf Hell lesbar machen */
+:root[data-site-theme="warm"] [style*="color:#fff"], :root[data-site-theme="warm"] [style*="color: #fff"] { color: #141413 !important; }
+:root[data-site-theme="warm"] [style*="color:#ff5d73"] { color: var(--w-red-t) !important; }
+:root[data-site-theme="warm"] [style*="color:#38d5e6"] { color: var(--w-orange-t) !important; }
+:root[data-site-theme="warm"] [style*="color:#4ade80"] { color: var(--w-green-t) !important; }
+:root[data-site-theme="warm"] .cat-head h2 small { opacity: 1; }
+/* frei wählbare Farben (z. B. Rollenfarbe, im HTML als --rc) als Schrift: mit Dunkel mischen, damit jede Farbe auf Hell lesbar bleibt (≥ 4,5:1) */
+:root[data-site-theme="warm"] [style*="--rc"]:is(small, span:not(.av), a:not(.dh-avatar), b) { color: color-mix(in srgb, var(--rc) 35%, #141413) !important; }
+:root[data-site-theme="warm"] body::before { display: none; }   /* Bildschirm-Zeilenraster der dunklen HUD-Optik entfällt */

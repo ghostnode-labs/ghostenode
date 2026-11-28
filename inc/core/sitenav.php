@@ -31,6 +31,12 @@ function a11y_fix(string $buf): string {
     $b = stripos($buf, '<body');
     if ($b === false) return $buf;
     $head = substr($buf, 0, $b); $body = substr($buf, $b);
+    // Optionales Thema „Warm“: Auswahl vor dem ersten Zeichnen anwenden (localStorage „gnSiteTheme“) + Styles. Standard bleibt der dunkle GhostNode-Look.
+    if (strpos($head, 'theme-warm.css') === false && ($hp = strripos($head, '</head>')) !== false) {
+        $tv = (int)(@filemtime(APP_ROOT . '/assets/css/theme-warm.css') ?: 1);
+        $head = substr($head, 0, $hp) . '<script>try{if(localStorage.getItem("gnSiteTheme")==="warm")document.documentElement.setAttribute("data-site-theme","warm")}catch(e){}</script>'
+            . '<link rel="stylesheet" href="assets/css/theme-warm.css?v=' . $tv . '">' . substr($head, $hp);
+    }
     // Hauptbereich
     $target = '';
     if (preg_match('/<main\b[^>]*\bid="([^"]+)"/i', $body, $m)) $target = $m[1];
@@ -41,7 +47,7 @@ function a11y_fix(string $buf): string {
     $body = preg_replace_callback('/<(input|textarea)\b(?![^>]*\b(aria-label|aria-labelledby|id)=)([^>]*?)\bplaceholder="([^"]+)"/i', fn($m) => '<' . $m[1] . ' aria-label="' . trim($m[4], ' ….') . '"' . $m[3] . 'placeholder="' . $m[4] . '"', $body);
     $end = strpos($body, '>');
     $skip = $target !== '' && strpos($body, 'class="gn-skip"') === false ? '<a class="gn-skip" href="#' . htmlspecialchars($target, ENT_QUOTES) . '">Zum Inhalt springen</a>' : '';
-    $css = '<style id="gn-a11y">.gn-skip{position:absolute;left:8px;top:-60px;z-index:10000;background:#f3c262;color:#040609;padding:8px 14px;font-weight:700;text-decoration:none;border-radius:4px}.gn-skip:focus{top:8px}'
+    $css = '<style id="gn-a11y">.gn-skip{position:absolute;left:8px;top:-60px;z-index:10000;background:#f3c262;color:#040609!important;padding:8px 14px;font-weight:700;text-decoration:none;border-radius:4px}.gn-skip:focus{top:8px}'
         . ':focus-visible{outline:2px solid #f3c262!important;outline-offset:2px}[id=main]:focus{outline:none}'
         . '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}'
         . '@media (pointer:coarse){button,.btn,select,input[type=checkbox],input[type=radio]{min-height:24px;min-width:24px}}</style>';
@@ -54,7 +60,8 @@ function a11y_fix(string $buf): string {
     // Mauerwerk-Raster + volle Breite auf allen Seiten (nach den Seiten-Styles, damit die Regeln greifen)
     if (strpos($out, 'assets/js/masonry.js') === false) {
         $v = static fn(string $f) => (int)(@filemtime(APP_ROOT . '/' . $f) ?: 1);
-        $tags = '<link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/masonry.css?v=' . $v('assets/css/masonry.css') . '"><script src="assets/js/masonry.js?v=' . $v('assets/js/masonry.js') . '" defer></script>';
+        $tags = '<link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/masonry.css?v=' . $v('assets/css/masonry.css') . '"><script src="assets/js/masonry.js?v=' . $v('assets/js/masonry.js') . '" defer></script>'
+            . '<script src="assets/js/site-theme.js?v=' . $v('assets/js/site-theme.js') . '" defer></script>';
         $bp = strripos($out, '</body>');
         $out = $bp === false ? $out . $tags : substr($out, 0, $bp) . $tags . substr($out, $bp);
     }
@@ -75,6 +82,16 @@ function sitenav_inject(string $buf): string {
         error_log('sitenav: ' . $e->getMessage());
         return $buf;
     }
+}
+
+/**
+ * Umschalter „Seiten-Thema“: GhostNode (dunkel, Standard) / Warm (hell). Bedienung und Speichern in assets/js/site-theme.js
+ * (Browser: localStorage; angemeldet zusätzlich im Konto über me.php, Aktion „sitetheme“). Auch auf der Startseite (eigenes Menü) verwendet.
+ */
+function sitenav_theme_switch(bool $save): string {
+    return '<div class="gn-theme" role="group" aria-label="Seiten-Thema"' . ($save ? ' data-save="1"' : '') . '>'
+        . '<button type="button" data-t="ghostnode" aria-pressed="true" title="GhostNode (dunkel)"><span class="gi" aria-hidden="true">☾</span><span class="gt">GhostNode</span></button>'
+        . '<button type="button" data-t="warm" aria-pressed="false" title="Warm (hell)"><span class="gi" aria-hidden="true">☀</span><span class="gt">Warm</span></button></div>';
 }
 
 function sitenav_html(): string {
@@ -112,7 +129,8 @@ function sitenav_html(): string {
         $o .= '</div><div class="gn-tiles-none" hidden>Keine Seite gefunden.</div></div></div>';
     }
     $o .= '<div class="gn-search"><input type="search" placeholder="Suchen … ( / )" aria-label="Seiten suchen" autocomplete="off"><div class="gn-res" hidden></div></div>';
-    if ($u) { try { require_once APP_ROOT . '/inc/modules/me.php'; $o = me_style((int)$u['id']) . $o; } catch (Throwable $e) { /* ohne Darstellung */ } }   // 6.6: Darstellung je Konto
+    $o .= sitenav_theme_switch($u !== null);
+    if ($u) { try { require_once APP_ROOT . '/inc/modules/me.php'; $o = me_style((int)$u['id']) . me_site_theme_sync((int)$u['id']) . $o; } catch (Throwable $e) { /* ohne Darstellung */ } }   // 6.6: Darstellung je Konto
     $o .= $u ? '<a class="gn-user" href="me.php" title="Mein Bereich · ' . $h($u['role_name'] ?? '') . '">👤 ' . $h(function_exists('user_label') ? user_label($u) : ($u['username'] ?? '')) . '</a>'
              : '<a class="gn-user" href="admin.php?next=' . $h(urlencode($here)) . '">🔒 Anmelden</a>';
     $o .= '</div></nav><div class="gn-spacer"></div>';
