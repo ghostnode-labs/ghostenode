@@ -36,6 +36,7 @@ details{margin-top:18px}summary{cursor:pointer;color:var(--accent-cyan)}
 pre{background:rgba(255,255,255,.05);padding:10px;overflow:auto;font-size:.8rem}
 .dl-more{margin-top:28px}.dl-more h2{font-size:1rem;letter-spacing:2px;text-transform:uppercase;color:var(--accent-cyan);margin:0 0 10px}
 .dl-files{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.dl-files li{display:flex;flex-direction:column;gap:3px}
+.dl-sign{margin:14px 0 0;font-size:.85rem;color:var(--text-muted);line-height:1.5}.dl-sign a,.dl-foot a{color:var(--accent-cyan)}.dl-foot{margin-top:28px}
 .dl-files a{word-break:break-all}.dl-ver{font-size:.8rem;color:var(--text-muted)}.dl-ver b{color:#fff}
 </style></head><body class="dl"><div class="dl-wrap">
 <h1 style="margin:0">⬇ Downloads</h1>
@@ -51,6 +52,7 @@ pre{background:rgba(255,255,255,.05);padding:10px;overflow:auto;font-size:.8rem}
 <?php else: ?><p class="muted">Prüfsumme: auf der GitHub-Seite der Version.</p><?php endif; ?></div>
 <?php endforeach; ?>
 </div>
+<p class="dl-sign">🔏 Windows-Dateien von VRC Nexus: <span data-no-i18n lang="en">Free code signing provided by <a href="https://about.signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a></span> · <a href="https://github.com/ghostnode-labs/vrc_nexus/blob/claude/friendly-gates-kzgsll/CODE_SIGNING_POLICY.md" target="_blank" rel="noopener">Code-Signing-Richtlinie</a></p>
 <details><summary>🔐 Prüfsumme selbst kontrollieren</summary>
 <p class="muted">So siehst du, dass die Datei unverändert ist – das Ergebnis muss genau der Zeichenkette oben entsprechen.</p>
 <pre>Windows (PowerShell):  Get-FileHash .\VRC-Nexus-<?php echo e($latest['v']); ?>-Setup.exe -Algorithm SHA256
@@ -73,4 +75,5 @@ $HELP = ['d2' => 'Destiny-2-Begleiter für Windows: Inventar, Loadouts, Wochen-R
 <a class="muted" href="<?php echo e($r['page']); ?>">Zur Projektseite →</a><?php endif; ?></div>
 <?php endforeach; ?>
 </div></section>
+<p class="muted dl-foot"><a href="datenschutz.php">Datenschutz</a> – welche Daten die Apps und die Webseite verarbeiten.</p>
 </div></body></html>

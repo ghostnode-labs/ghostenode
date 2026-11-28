@@ -19,6 +19,7 @@ const LANDING_LINKS = [
     'download' => 'https://github.com/ghostnode-labs/vrc_nexus/releases/latest',
     'discord'  => 'https://discord.gg/YaktdxVr2C',
     'patreon'  => 'https://www.patreon.com/cw/VRCNexusTools',
+    'signing'  => 'https://github.com/ghostnode-labs/vrc_nexus/blob/claude/friendly-gates-kzgsll/CODE_SIGNING_POLICY.md',
 ];
 /** Repositories mit Releases für „Neuigkeiten“: Repo => [Name, Tag-Präfix] */
 const LANDING_REPOS = [
@@ -183,6 +184,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
             </div>
         <?php endforeach; ?>
     </div>
+    <p class="ld-note ld-sign">🔏 <span data-no-i18n lang="en">Free code signing provided by <a href="https://about.signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a></span> · <a href="<?php echo e(LANDING_LINKS['signing']); ?>" target="_blank" rel="noopener">Code-Signing-Richtlinie</a></p>
     <div class="ld-shots">
         <?php foreach ([['nexus-home.jpg', 'VRC Nexus – Desktop-App'], ['nexus-client.jpg', 'VRC Nexus – OSC & Chatbox'], ['nexus-stats.jpg', 'VRC Nexus – Statistik']] as [$f, $cap]): ?>
             <figure><a href="assets/img/landing/<?php echo $f; ?>" target="_blank" rel="noopener"><?php echo img_pic('assets/img/landing/' . $f, $cap); ?></a><figcaption><?php echo e($cap); ?></figcaption></figure>
@@ -257,7 +259,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
 
 </main>
 <footer class="ld-foot">
-    <span>◈ <?php echo e($title); ?> · Software & Programmierung · <?php echo date('Y'); ?></span>
+    <span>◈ <?php echo e($title); ?> · Software & Programmierung · <?php echo date('Y'); ?> · <a href="datenschutz.php">Datenschutz</a></span>
 </footer>
 <?php echo site_i18n_tags(); ?>
 </body>

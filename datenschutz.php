@@ -1,0 +1,232 @@
+<?php
+declare(strict_types=1);
+/**
+ * Datenschutzerklärung für die GhostNode-Webseite und die Apps (VRC Nexus Desktop/Android/Watch, D2 Nexus, Discord-Bot-Dashboard).
+ * Inhalte nach dem Stand des Codes (Webseite, vrc_nexus, d2_nexus, node_discord). Angaben zum Verantwortlichen kommen aus den
+ * Einstellungen (Admin → System → Datenschutz, inc/modules/privacy.php) – nie aus dem Code.
+ * <title>Datenschutz</title>
+ */
+require_once __DIR__ . '/inc/core/common.php';
+require_once __DIR__ . '/inc/modules/privacy.php';   // lädt auch inc/core/auth.php
+auth_require_setup();
+
+$pv = privacy_settings();
+$complete = privacy_controller_complete($pv);
+$stand = $pv['privacy_updated'] !== '' ? (strtotime($pv['privacy_updated']) ?: time()) : (int)(@filemtime(__FILE__) ?: time());
+$nl = fn(string $s) => nl2br(e($s), false);
+
+/** Datenflüsse: [Funktion, Daten, Empfänger/Ort, freiwillig?, Speicherdauer & Schutz] */
+$WEB = [
+    ['Aufruf der Webseite', 'IP-Adresse, Zeitpunkt, aufgerufene Adresse, Statuscode, übertragene Datenmenge, Browser-Kennung (User-Agent), ggf. verweisende Seite', 'Server-Protokolle des Webservers (nginx) auf dem eigenen Server ghostnode-labs.dev; Fehlerprotokolle werden zur Abwehr von Angriffen automatisch ausgewertet (fail2ban)', 'technisch notwendig', 'Rotation durch die Protokollverwaltung des Servers; enthalten in der täglichen Server-Sicherung (siehe unten)'],
+    ['Konto & Anmeldung', 'Benutzername, Anzeigename, Passwort nur als Prüfsumme (password_hash), optional E-Mail, Rolle, Zwei-Faktor-Geheimnis, Zeitpunkt der Passwortänderung', 'Datenbank der Webseite', 'nur wenn du ein Konto anlegst bzw. eingeladen wirst', 'bis zur Löschung des Kontos (Mein Profil → Datenschutz)'],
+    ['Sitzungen je Gerät', 'Sitzungs-ID, IP-Adresse, Browser-Kennung, Anmelde- und letzter Zeitpunkt', 'Datenbank der Webseite', 'beim Anmelden', 'abgemeldet nach 12 Std. ohne Aktivität (mit „angemeldet bleiben“ 30 Tage); Einträge werden 31 Tage nach der letzten Aktivität gelöscht'],
+    ['Schutz vor Passwort-Raten', 'IP-Adresse und Zahl der Fehlversuche', 'Datenbank der Webseite', 'technisch notwendig', 'nach 5 Fehlversuchen 10 Minuten Sperre; Einträge werden nach 24 Std. gelöscht'],
+    ['Protokoll (Audit)', 'Aktion, Benutzername, IP-Adresse, Browser-Kennung, Zeitpunkt (z. B. Anmeldung, Einstellungen geändert)', 'Datenbank der Webseite, nur für Admins mit Recht einsehbar', 'technisch notwendig (Sicherheit)', 'standardmäßig 365 Tage (einstellbar, mindestens 30 Tage); nach einer Kontolöschung ohne IP-Adresse'],
+    ['Anmeldung mit Discord', 'Discord-ID, Name und Avatar; E-Mail nur, wenn der Betreiber das zusätzlich anfragt und Discord sie als bestätigt meldet', 'Discord (OAuth2, Bereich „identify“, optional „email“) → Datenbank der Webseite', 'freiwillig', 'bis zum Trennen bzw. zur Kontolöschung'],
+    ['Web-Push-Benachrichtigungen', 'Push-Abo deines Browsers (Adresse und Schlüssel des Push-Dienstes), Browser-Kennung', 'Datenbank der Webseite; Zustellung über den Push-Dienst deines Browser-Herstellers', 'freiwillig (Browser fragt nach Erlaubnis)', 'bis zum Abbestellen; abgelaufene Abos werden entfernt'],
+    ['Web-Nexus: VRChat-Verbindung', 'VRChat-Sitzungs-Cookie (das VRChat-Passwort wird nie gespeichert), Freundesliste, Verlauf, Statistik, eigene Notizen', 'VRChat-API (inoffiziell) über den Server; Ablage in der Datenbank der Webseite', 'freiwillig', 'Sitzungs-Cookie verschlüsselt (AES-256-GCM); Verlauf 180 Tage, Statistik 90 Tage; Trennen löscht die Verbindung'],
+    ['„Mit GhostNode anmelden“ (OAuth)', 'Freigaben für Apps (App, Bereiche, Zeitpunkte), Zugangs-Token', 'Datenbank der Webseite', 'freiwillig', 'bis zum Widerruf (Mein Profil → Datenschutz → Verbundene Apps)'],
+    ['Eingebettete Inhalte & Bilder-Dienste', 'IP-Adresse und Browser-Daten beim Laden', 'jeweiliger Anbieter (z. B. Video- oder Bilder-Dienste), wenn eine Seite Inhalte einbettet; in der 18+-Galerie optional über den eigenen Server geladen', 'nur beim Öffnen solcher Seiten', 'beim Anbieter'],
+    ['VIP-Listen (Ko-fi-Webhook)', 'nur der Anzeigename sowie Art/Stufe/Datum der Unterstützung', 'Ko-fi → Datenbank der Webseite', 'nur bei Unterstützung über Ko-fi', 'keine E-Mail, kein Betrag, keine Nachricht, keine Transaktions-ID gespeichert'],
+    ['Twitch-Panel (Erweiterung)', 'Twitch-Token der Erweiterung, Stimmen in Umfragen; vom Streamer gesendeter Stand (Welt, Puls, Song, Umfrage)', 'Twitch ↔ twitchext.php', 'freiwillig (Streamer verbindet die App)', 'Verbindungscode nur als SHA-256 gespeichert; Inhalte sind für Zuschauer öffentlich'],
+    ['VRChat-Poster', 'Aufrufzähler je Bild und Tag', 'Datenbank der Webseite', 'technisch notwendig', 'ohne IP-Adresse, ohne Benutzer'],
+    ['Missbrauchsschutz der Schnittstellen', 'gekürzte Prüfsumme der IP-Adresse und ein Zähler', 'Dateien auf dem eigenen Server', 'technisch notwendig', 'nach spätestens etwa 24 Std. gelöscht'],
+];
+$NEXUS = [
+    ['Lokale Daten der App', 'Freunde, Verlauf, Statistik, Spiel-Log, Einstellungen, Notizen', 'nur auf deinem Gerät (SQLite im Datenordner der App)', '–', 'bis du sie löschst; Schlüssel und Tokens verschlüsselt über den Schlüsselspeicher des Systems'],
+    ['VRChat-Anmeldung', 'Benutzername/E-Mail und Passwort (nur einmal zur Anmeldung), danach Sitzungs-Cookie', 'direkt an die VRChat-API (api.vrchat.cloud) – nicht über GhostNode', 'nötig für VRChat-Funktionen', 'das Passwort wird nie gespeichert; das Sitzungs-Cookie verschlüsselt (Electron safeStorage)'],
+    ['Updates', 'IP-Adresse, App-Version (Anfrage)', 'GitHub (Releases, api.github.com)', 'automatische Prüfung', 'bei GitHub'],
+    ['Nexus-Konto', 'VRChat-ID, Anzeigename, Gerätename, Zeitpunkte, Ergebnis der VRChat-Altersprüfung (gilt 7 Tage), 18+-Schalter', 'ghostnode-labs.dev (nexusacct.php)', 'freiwillig – ohne Verbinden passiert nichts', 'Geräte-Tokens nur als SHA-256-Prüfsumme; bis zum Abmelden/Löschen'],
+    ['Nexus Community', 'Beiträge, Bilder, Reaktionen, Profil, Folgen, Meldungen', 'ghostnode-labs.dev (nexuscomm.php)', 'freiwillig (mit Nexus-Konto)', 'bis zur Löschung; 18+-Inhalte nur mit Altersfreigabe, bei jeder Anfrage serverseitig geprüft'],
+    ['Privat-Chat', 'öffentliche Geräte-Schlüssel und verschlüsselte Nachrichten', 'ghostnode-labs.dev (nexuschat.php) als Briefkasten', 'freiwillig', 'Ende-zu-Ende-verschlüsselt (X3DH + Double Ratchet bzw. Signal-Bibliothek) – der Server sieht keinen Klartext; nicht abgeholte Nachrichten werden nach 30 Tagen gelöscht'],
+    ['Warnliste', 'gemeldete VRChat-ID und Name, Grund, Notiz, Beweis, meldende Person', 'ghostnode-labs.dev (nexuswarn.php)', 'freiwillig (mit Freischalt-Schlüssel)', 'sichtbar erst ab mehreren unabhängigen Meldungen; Meldungen verfallen (Standard 182 Tage, höchstens 365); Protokoll 400 Tage; Einspruch möglich'],
+    ['Lizenz-Abgleich', 'Freischalt-Schlüssel (enthält ID, VRChat-ID, Rollen, Ablauf, Notiz) und App-Version', 'ghostnode-labs.dev', 'nur mit eingetragenem Schlüssel', 'alle 6 Std. zum Prüfen von Sperren'],
+    ['Dashboard-Verbindung', 'Spiel-Log (Welten, Instanzen, Namen/IDs anderer Spieler), Live-Status, Pulswerte, Akkustände, Notizen, OSC-Befehle', 'dein Konto auf ghostnode-labs.dev (client.php)', 'freiwillig (Geräte-Token selbst eintragen)', 'Token verschlüsselt gespeichert; Spiel-Log bis du ihn leerst; OSC-Befehle 7 Tage'],
+    ['Cloud-Sicherung & Einstellungs-Abgleich', 'Datenbank der App bzw. Einstellungen – vor dem Hochladen verschlüsselt', 'dein Konto auf ghostnode-labs.dev (client.php)', 'freiwillig', 'AES-256-GCM, Schlüssel aus deinem Sicherungs-Passwort (scrypt) – der Server speichert nur unlesbare Daten und kennt das Passwort nicht; es bleiben die letzten N Sicherungen (Standard 5, höchstens 20, je bis 200 MB)'],
+    ['Plugin-Marktplatz', 'Abruf des Katalogs und der Pakete', 'ghostnode-labs.dev (market.php)', 'beim Öffnen des Marktplatzes', 'Katalog mit Ed25519 signiert; Plugins mit Recht „Netz“ können eigene Server ansprechen (Rechte bestätigst du bei der Installation)'],
+    ['Puls', 'Pulswerte, HypeRate-Geräte-ID bzw. Pulsoid-Token', 'HypeRate über die Weiterleitung hr.ghostnode-labs.dev (Schlüssel bleibt auf dem Server); Pulsoid direkt; OSC nur lokal', 'freiwillig', 'die Weiterleitung speichert keine Pulswerte'],
+    ['Übersetzung, Spracherkennung, Sprachausgabe', 'Text bzw. Audio der jeweiligen Eingabe', 'mit eigenem Schlüssel: DeepL, Google Cloud, OpenAI, ElevenLabs, Microsoft Azure; offline: whisper.cpp, Piper, Windows-Stimmen (Modelle werden auf Wunsch heruntergeladen)', 'freiwillig', 'beim jeweiligen Anbieter; eigene Schlüssel verschlüsselt gespeichert'],
+    ['Chatbox-Module & News', 'Ortsname/Koordinaten (Wetter), Twitch-Kanalname, Abruf öffentlicher Feeds', 'Open-Meteo, decapi.me, Steam-News, Reddit (Rückfall über ghostnode-labs.dev)', 'freiwillig (Module bzw. Nexus Pulse einschalten)', 'beim jeweiligen Anbieter'],
+    ['Avatar-Suche', 'Suchbegriff', 'öffentliche Avatar-Datenbanken Dritter (z. B. avtrdb, vrcdb, AviSeek)', 'beim Suchen', 'beim jeweiligen Anbieter'],
+    ['Stream-Bot, OBS, Discord-Status', 'Chat-Nachrichten, Token/Schlüssel der Plattform', 'Twitch-Chat, YouTube Data API (eigener Schlüssel); OBS und Discord-Status nur lokal auf dem PC', 'freiwillig', 'Passwörter/Tokens verschlüsselt gespeichert'],
+    ['Fernsteuerung im 18+-Bereich', 'kurze Steuerbefehle, adressiert über eine Prüfsumme der VRChat-ID', 'im Heimnetz direkt; sonst über ghostnode-labs.dev bzw. den Live-Dienst', 'nur mit Altersfreigabe, 18+-Schalter und Freigabeliste', 'Nachrichten verfallen nach 90 Sekunden; die VRChat-ID selbst wird dafür nicht gespeichert'],
+    ['Fehlerdiagnose', 'Bericht ohne Schlüssel, Tokens, Passwörter, Namen oder IDs', 'nirgendwohin – du kopierst ihn selbst', 'freiwillig', 'wird nie automatisch verschickt'],
+    ['Danke-Liste', 'Name und Stufe aktiver Patreon-Unterstützer:innen', 'wird aus Patreon gelesen und mit der App ausgeliefert', 'nur bei Unterstützung über Patreon', 'öffentlich sichtbar in der App'],
+    ['Android-App & Nexus Watch', 'Pulswerte der Uhr, Status, Aktionen', 'Uhr ↔ PC nur im Heimnetz (Kopplung mit Code); die Android-App arbeitet eigenständig wie die Desktop-App', 'freiwillig', 'Kopplungs-Schlüssel nur als SHA-256 gespeichert, einzeln entfernbar'],
+];
+$D2 = [
+    ['Bungie-Anmeldung & Daten', 'Bungie-Konto, Charaktere, Inventar, Clan', 'direkt an die Bungie-API (bungie.net); nur der Tausch des Anmelde-Codes läuft über ghostnode-labs.dev (d2auth.php)', 'nötig für die App', 'Tokens verschlüsselt (Electron safeStorage); der Vermittler speichert und protokolliert nichts'],
+    ['Clan-Chat', 'Bungie-ID, Name, Clan, letzter Zeitpunkt, Nachrichten', 'ghostnode-labs.dev (d2chat.php)', 'freiwillig', 'Nachrichten 30 Tage'],
+    ['Wunschlisten, Updates, Marktplatz', 'Abruf öffentlicher Dateien', 'GitHub (Wunschlisten, Releases), ghostnode-labs.dev', 'automatisch bzw. beim Öffnen', 'beim jeweiligen Anbieter'],
+    ['Lokale Daten', 'Tags, Notizen, Loadouts, Einstellungen', 'nur auf deinem Gerät', '–', 'bis du sie löschst'],
+];
+$BOT = [
+    ['Dashboard-Anmeldung', 'Discord-ID, Name, Avatar, Liste deiner verwaltbaren Server', 'Discord (OAuth2 „identify“ + „guilds“) oder ein einmaliges, 60 Sekunden gültiges Ticket der Webseite', 'freiwillig', 'Sitzungs-Cookie „gnsid“ (HttpOnly) 7 Tage, Anmelde-Cookie „gnst“ 10 Minuten; Sitzungen nur im Arbeitsspeicher'],
+    ['Daten je Discord-Server', 'Einstellungen, Level/XP und Verwarnungen je Discord-ID, Geburtstage, Umfragen, Gewinnspiele, Tickets, eigene Befehle', 'Dateien je Server auf dem Bot-Server', 'durch die Admins des Discord-Servers eingeschaltet', 'enthalten in der täglichen Server-Sicherung'],
+    ['Webseite ↔ Bot', 'Events, Clubs, Berechtigungen', 'signierte Aufrufe an ghostnode-labs.dev (botapi.php)', 'technisch notwendig', 'die Webseite prüft ihre eigenen Rechte'],
+];
+
+/** Tabelle für eine Gruppe (auf schmalen Karten werden Zeilen zu Blöcken) */
+$table = function (array $rows): string {
+    $head = ['Funktion', 'Welche Daten', 'Wohin', 'Freiwillig?', 'Speicherdauer & Schutz'];
+    $o = '<table class="ds-t"><thead><tr>';
+    foreach ($head as $h) $o .= '<th scope="col">' . e($h) . '</th>';
+    $o .= '</tr></thead><tbody>';
+    foreach ($rows as $r) {
+        $o .= '<tr>';
+        foreach ($r as $i => $c) $o .= $i === 0 ? '<th scope="row" data-l="' . e($head[$i]) . '">' . e($c) . '</th>' : '<td data-l="' . e($head[$i]) . '">' . e($c) . '</td>';
+        $o .= '</tr>';
+    }
+    return $o . '</tbody></table>';
+};
+?><!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Datenschutzerklärung · GhostNode</title>
+<meta name="description" content="Datenschutzerklärung für die GhostNode-Webseite und die Apps VRC Nexus, D2 Nexus und den GhostNode-Discord-Bot.">
+<?php echo emoji_favicon('🛡'); ?>
+<link rel="stylesheet" href="assets/css/hud.css">
+<style>
+.ds-wrap { padding-top: 20px; padding-bottom: 60px; }
+.ds-eyebrow { color: var(--accent-cyan); font-size: .75rem; letter-spacing: 3px; font-weight: 700; }
+.ds-wrap h1 { font-size: clamp(1.5rem, 3vw, 2.2rem); letter-spacing: 2px; overflow-wrap: anywhere; }
+.ds-lead { color: var(--text-muted); max-width: 70ch; line-height: 1.55; margin: 8px 0 18px; }
+.ds-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.ds-grid > .ds-card { grid-column: span 2; }
+.ds-grid > .ds-card.sz-s { grid-column: span 1; } .ds-grid > .ds-card.sz-l { grid-column: span 3; } .ds-grid > .ds-card.sz-xl { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .ds-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ds-grid > .ds-card.sz-l, .ds-grid > .ds-card.sz-xl { grid-column: 1 / -1; } .ds-grid > .ds-card.sz-m { grid-column: span 2; } }
+@media (max-width: 640px) { .ds-grid { grid-template-columns: minmax(0, 1fr); } .ds-grid > .ds-card, .ds-grid > .ds-card[class*="sz-"] { grid-column: 1 / -1; } }
+.ds-card { container-type: inline-size; min-width: 0; margin: 0; background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 10px; padding: 18px 20px; backdrop-filter: none; }
+.ds-card h2 { font-size: 1rem; letter-spacing: 1px; color: var(--accent-cyan); margin: 0 0 10px; }
+.ds-card h3 { font-size: .9rem; color: var(--accent-gold); margin: 14px 0 6px; }
+.ds-card p, .ds-card li { line-height: 1.55; font-size: .92rem; }
+.ds-card p { margin: 0 0 8px; }
+.ds-card ul { margin: 0 0 8px; padding-left: 20px; }
+.ds-card a { color: var(--accent-cyan); }
+.ds-muted { color: var(--text-muted); font-size: .85rem; }
+.ds-todo { border: 1px dashed var(--accent-gold); color: var(--accent-gold); padding: 10px 12px; border-radius: 8px; font-weight: 700; margin: 0 0 10px; }
+.ds-addr { font-style: normal; line-height: 1.55; margin: 0 0 8px; }
+.ds-t { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.ds-t th, .ds-t td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--border-color); line-height: 1.45; overflow-wrap: anywhere; }
+.ds-t thead th { color: var(--text-muted); font-size: .78rem; text-transform: uppercase; letter-spacing: 1px; }
+.ds-t tbody th { color: var(--text-main); font-weight: 700; width: 15%; }
+@container (max-width: 760px) {
+    .ds-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .ds-t, .ds-t tbody, .ds-t tr, .ds-t th, .ds-t td { display: block; width: auto; }
+    .ds-t tr { border-bottom: 1px solid var(--border-color); padding: 8px 0; }
+    .ds-t th, .ds-t td { border: 0; padding: 3px 0; }
+    .ds-t tbody th { width: auto; font-size: .92rem; }
+    .ds-t td::before { content: attr(data-l) ": "; color: var(--text-muted); font-weight: 700; }
+}
+.ds-en { border-color: var(--accent-cyan); }
+</style>
+</head>
+<body>
+<main class="wrapper ds-wrap" id="main">
+    <div class="ds-eyebrow">GHOST NODE // RECHTLICHES</div>
+    <h1>🛡 Datenschutzerklärung</h1>
+    <p class="ds-lead" data-no-i18n>Diese Erklärung gilt für die Webseite ghostnode-labs.dev und für die Apps VRC Nexus (Windows, Android, Wear OS), D2 Nexus und das Dashboard des GhostNode-Discord-Bots. Sie beschreibt, was die Software laut ihrem Quelltext mit Daten macht. Stand: <?php echo e(date('d.m.Y', $stand)); ?>. <a href="#english">English summary below.</a></p>
+
+    <div class="ds-grid nx-masonry">
+        <section class="ds-card sz-m" id="verantwortlicher">
+            <h2>Verantwortlicher &amp; Kontakt</h2>
+            <?php if (!$complete): ?><p class="ds-todo" role="status">Angaben zum Verantwortlichen werden ergänzt</p><?php endif; ?>
+            <div data-no-i18n>
+            <?php if ($pv['privacy_controller_name'] !== ''): ?><p><b><?php echo e($pv['privacy_controller_name']); ?></b></p><?php endif; ?>
+            <?php if ($pv['privacy_controller_address'] !== ''): ?><address class="ds-addr"><?php echo $nl($pv['privacy_controller_address']); ?></address><?php endif; ?>
+            <?php if ($pv['privacy_contact'] !== ''): ?><p>Kontakt für Datenschutz: <?php echo privacy_contact_html($pv['privacy_contact']); ?></p><?php endif; ?>
+            <?php if ($pv['privacy_hoster'] !== ''): ?><h3>Hosting</h3><p><?php echo $nl($pv['privacy_hoster']); ?></p><?php endif; ?>
+            </div>
+            <p class="ds-muted" data-no-i18n>Fragen zu deinen Daten kannst du auch über den Discord-Server des Projekts stellen – bitte dort keine persönlichen Daten öffentlich posten.</p>
+        </section>
+
+        <section class="ds-card sz-m" id="grundsaetze" data-no-i18n>
+            <h2>Grundsätze</h2>
+            <ul>
+                <li>Die Apps speichern ihre Daten auf deinem Gerät. Online-Funktionen über GhostNode (Nexus-Konto, Community, Chat, Dashboard-Verbindung, Cloud-Sicherung) musst du selbst einschalten.</li>
+                <li>Die Apps sprechen mit VRChat und Bungie direkt – Zugangsdaten gehen nicht über unsere Server. Passwörter werden nicht gespeichert, Tokens nur verschlüsselt.</li>
+                <li>Keine Werbung, keine Analyse- oder Tracking-Dienste, keine Tracking-Cookies. Die Webseite lädt Schriften und Skripte nicht von fremden Servern.</li>
+                <li>Cloud-Sicherungen und der Privat-Chat sind auf deinem Gerät verschlüsselt; der Server sieht nur unlesbare Daten.</li>
+                <li>Der Quelltext der Apps ist offen (AGPL-3.0) – du kannst nachprüfen, was hier steht.</li>
+            </ul>
+        </section>
+
+        <section class="ds-card sz-m" id="cookies" data-no-i18n>
+            <h2>Cookies &amp; Browser-Speicher</h2>
+            <ul>
+                <li><b>GHOSTNODE</b> – Sitzungs-Cookie der Webseite (HttpOnly, SameSite=Lax, über HTTPS „Secure“). Gilt bis zum Schließen des Browsers, mit „angemeldet bleiben“ 30 Tage.</li>
+                <li><b>gnsid / gnst</b> – Sitzungs- und Anmelde-Cookie des Bot-Dashboards (7 Tage bzw. 10 Minuten).</li>
+                <li><b>localStorage</b> – nur Bequemlichkeit, bleibt im Browser: gewähltes Thema („gnSiteTheme“), Sprache („gnLang“), zuletzt geöffnete Reiter und Ansichten einzelner Seiten. Angemeldet wird das Thema zusätzlich im Konto gespeichert.</li>
+            </ul>
+            <p class="ds-muted">Diese Speicher sind für die Funktion nötig; es gibt keine Cookies von Dritten.</p>
+        </section>
+
+        <section class="ds-card sz-m" id="sicherung" data-no-i18n>
+            <h2>Server-Protokolle &amp; Sicherungen</h2>
+            <p>Der Webserver schreibt Zugriffs- und Fehlerprotokolle (IP-Adresse, Zeit, Adresse, Browser-Kennung). Sie dienen dem Betrieb und der Abwehr von Angriffen.</p>
+            <p>Einmal täglich wird eine Sicherung des Servers erstellt (Datenbank, Daten und Uploads der Webseite, Daten des Discord-Bots, Einstellungen). Sie bleibt <b>14 Tage</b> auf dem Server und wird danach automatisch gelöscht. Gelöschte Daten können bis dahin noch in einer Sicherung enthalten sein.</p>
+        </section>
+
+        <section class="ds-card sz-xl" id="webseite">
+            <h2>Webseite ghostnode-labs.dev</h2>
+            <div data-no-i18n><?php echo $table($WEB); ?></div>
+        </section>
+
+        <section class="ds-card sz-xl" id="vrc-nexus">
+            <h2>VRC Nexus (Windows, Android, Wear OS)</h2>
+            <div data-no-i18n><?php echo $table($NEXUS); ?>
+            <p class="ds-muted" style="margin-top:10px">Übergangsweise können die Apps frühere Adressen des Projekts (privat.sylvanclub.eu, hr.sylvanclub.eu) als Rückfall ansprechen, falls ghostnode-labs.dev nicht erreichbar ist. Eigene Server-Adressen lassen sich in den Einstellungen eintragen.</p></div>
+        </section>
+
+        <section class="ds-card sz-m" id="d2-nexus">
+            <h2>D2 Nexus</h2>
+            <div data-no-i18n><?php echo $table($D2); ?></div>
+        </section>
+
+        <section class="ds-card sz-m" id="discord-bot">
+            <h2>GhostNode-Discord-Bot</h2>
+            <div data-no-i18n><?php echo $table($BOT); ?></div>
+        </section>
+
+        <section class="ds-card sz-m" id="rechtsgrundlagen" data-no-i18n>
+            <h2>Rechtsgrundlagen</h2>
+            <ul>
+                <li>Bereitstellung der Webseite, Server-Protokolle, Schutz vor Missbrauch: berechtigtes Interesse an einem sicheren Betrieb (Art. 6 Abs. 1 lit. f DSGVO).</li>
+                <li>Konto, Anmeldung und von dir genutzte Funktionen: Nutzung des Dienstes (Art. 6 Abs. 1 lit. b DSGVO).</li>
+                <li>Freiwillige Funktionen (z. B. Push, Cloud-Sicherung, Community, Anbieter mit eigenem Schlüssel): deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), jederzeit widerrufbar durch Ausschalten bzw. Trennen.</li>
+            </ul>
+            <h3>Empfänger außerhalb der EU</h3>
+            <p>Einige Anbieter, die du über die Apps nutzen kannst (z. B. VRChat, Bungie, Discord, GitHub, Twitch, OpenAI, Google), haben ihren Sitz außerhalb der EU. Für diese Übertragungen gelten zusätzlich deren Datenschutzbestimmungen.</p>
+        </section>
+
+        <section class="ds-card sz-m" id="rechte" data-no-i18n>
+            <h2>Deine Rechte</h2>
+            <p>Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21). Eine Einwilligung kannst du jederzeit für die Zukunft widerrufen (Art. 7 Abs. 3).</p>
+            <ul>
+                <li><b>Selbst erledigen:</b> unter <a href="me.php?tab=privacy">Mein Profil → Datenschutz</a> lädst du alle Kontodaten als Datei herunter, trennst Geräte und Apps und löschst dein Konto.</li>
+                <li><b>Apps:</b> lokale Daten löschst du in der App bzw. durch Entfernen des Datenordners; das Nexus-Konto trennst du in den Einstellungen.</li>
+                <li><b>Alles andere:</b> über den Kontakt oben.</li>
+            </ul>
+            <h3>Beschwerde</h3>
+            <p>Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO), insbesondere in dem Mitgliedstaat deines Aufenthaltsorts.<?php if ($pv['privacy_authority'] !== ''): ?> Zuständig für den Verantwortlichen:</p><p><?php echo $nl($pv['privacy_authority']); ?><?php endif; ?></p>
+        </section>
+
+        <section class="ds-card sz-xl ds-en" id="english" lang="en" data-no-i18n>
+            <h2>English summary</h2>
+            <ul>
+                <li><b>Scope:</b> the website ghostnode-labs.dev and the apps VRC Nexus (Windows, Android, Wear OS), D2 Nexus and the GhostNode Discord bot dashboard. The German text above is the full version.</li>
+                <li><b>Local first:</b> the apps keep their data on your device. VRChat and Bungie are contacted directly; passwords are never stored, tokens are stored encrypted. GhostNode online features (Nexus account, community, chat, dashboard link, cloud backup) are opt-in.</li>
+                <li><b>Encryption:</b> cloud backups and settings sync are encrypted on your device (AES-256-GCM, key derived from your backup password via scrypt); private chat is end-to-end encrypted. The server only stores ciphertext.</li>
+                <li><b>Website:</b> one session cookie (30 days with “stay signed in”), localStorage only for theme/language/view preferences, no tracking, no ads, no third-party cookies. Web server logs (IP, time, URL, user agent) for operation and security; failed logins kept 24 h, sessions removed 31 days after last use, audit log 365 days by default.</li>
+                <li><b>Backups:</b> daily server backup, kept for 14 days. App cloud backups: the last N copies (default 5, max 20).</li>
+                <li><b>Third parties</b> you may use through the apps: VRChat, Bungie, Discord, GitHub (updates), HypeRate (via our relay), Pulsoid, DeepL/Google/OpenAI/ElevenLabs/Azure (with your own key), Twitch, YouTube, Open-Meteo, Patreon/Ko-fi (supporter names only).</li>
+                <li><b>Your rights</b> (GDPR Art. 15–21): access, rectification, erasure, restriction, portability, objection, and withdrawal of consent. Export and delete your account under “Mein Profil → Datenschutz”. You may lodge a complaint with a supervisory authority (Art. 77).</li>
+            </ul>
+            <p class="ds-muted">This page describes the software's behaviour as implemented; it is not legal advice and does not claim any certification.</p>
+        </section>
+    </div>
+</main>
+<?php echo site_i18n_tags(); ?>
+</body>
+</html>

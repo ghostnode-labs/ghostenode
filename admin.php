@@ -162,7 +162,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for = [
         'toggle_nsfw' => 'settings.nsfw', 'user_save' => 'users.manage', 'user_delete' => 'users.manage', 'user_logout' => 'users.manage', 'user_bulk' => 'users.manage',
         'role_save' => 'roles.manage', 'role_delete' => 'roles.manage', 'role_copy' => 'roles.manage', 'matrix_save' => 'roles.manage', 'preview_start' => 'roles.manage',
-        'settings_save' => 'system.manage', 'clear_feed_cache' => 'system.manage', 'db_optimize' => 'system.manage',
+        'settings_save' => 'system.manage', 'privacy_save' => 'system.manage', 'clear_feed_cache' => 'system.manage', 'db_optimize' => 'system.manage',
         'reset_hub' => 'system.manage', 'logout_all' => 'system.manage', 'audit_prune' => 'system.manage', 'unlock_ips' => 'system.manage',
         'security_save' => 'security.manage', 'ip_add' => 'security.manage', 'ip_remove' => 'security.manage', 'ip_unlock' => 'security.manage', 'user_2fa_reset' => 'security.manage',
         'sessions_user_revoke' => 'sessions.manage', 'sessions_prune' => 'sessions.manage',
@@ -653,6 +653,13 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 save_site_setting('maintenance_message', mb_substr(trim($_POST['maintenance_message'] ?? ''), 0, 300) ?: 'Wir sind gleich wieder da.');
                 set_setting('maintenance_notice_h', (string)max(0, min(168, (int)($_POST['maintenance_notice_h'] ?? 24))));   // 9.0: Vorankündigung
                 $msg = 'Einstellungen gespeichert.';
+                break;
+
+            case 'privacy_save':   // Datenschutzerklärung: Angaben zum Verantwortlichen (inc/modules/privacy.php)
+                require_once __DIR__ . '/inc/modules/privacy.php';
+                privacy_save($_POST);
+                audit('Datenschutz-Angaben geändert', '', 'info');
+                $msg = 'Angaben für die Datenschutzerklärung gespeichert.';
                 break;
 
             case 'clear_feed_cache':
@@ -1886,6 +1893,19 @@ function bytes(int $b): string {
                 </table>
             </div>
         </div>
+        <?php require_once __DIR__ . '/inc/modules/privacy.php'; $pvs = privacy_settings(); ?>
+        <form method="POST" class="panel" id="privacy">
+            <input type="hidden" name="tab" value="system"><input type="hidden" name="action" value="privacy_save">
+            <div class="panel-title"><span>// Datenschutz – Verantwortlicher</span><a class="small" href="datenschutz.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>
+            <p class="muted small">Erscheint auf <a href="datenschutz.php">datenschutz.php</a>. Leere Pflichtfelder (Name, Anschrift, Kontakt) zeigen dort den Hinweis „Angaben zum Verantwortlichen werden ergänzt“ – es wird nie eine Adresse aus dem Code übernommen.</p>
+            <?php foreach (PRIVACY_KEYS as $pk => [$plabel, $pmax, $pmulti]): ?>
+                <label class="field" for="pv-<?php echo e($pk); ?>"><?php echo e($plabel); ?></label>
+                <?php if ($pmulti): ?><textarea id="pv-<?php echo e($pk); ?>" name="<?php echo e($pk); ?>" rows="3" maxlength="<?php echo (int)$pmax; ?>"><?php echo e($pvs[$pk]); ?></textarea>
+                <?php else: ?><input id="pv-<?php echo e($pk); ?>" type="text" name="<?php echo e($pk); ?>" value="<?php echo e($pvs[$pk]); ?>" maxlength="<?php echo (int)$pmax; ?>"><?php endif; ?>
+            <?php endforeach; ?>
+            <p class="muted small"><?php echo $pvs['privacy_updated'] !== '' ? 'Zuletzt gespeichert: ' . e(date('d.m.Y', strtotime($pvs['privacy_updated']) ?: time())) : 'Noch nicht ausgefüllt.'; ?></p>
+            <button class="btn btn-gold">Speichern</button>
+        </form>
         <div class="grid2">
             <div class="panel">
                 <div class="panel-title"><span>// Speicher</span><span class="muted small"><?php echo bytes(array_sum($storage)); ?> gesamt</span></div>
