@@ -65,10 +65,10 @@
 .sotd-body b { display: block; font-size: 1.05rem; color: #fff; }
 .sotd-body small { display: block; color: var(--text-muted); font-size: 0.75rem; margin-bottom: 4px; }
 .ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.ach { display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; align-items: center; padding: 8px; border: 1px dashed var(--border-color); opacity: 0.45; font-size: 0.8rem; }
+.ach { display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; align-items: center; padding: 8px; border: 1px dashed var(--border-color); color: var(--text-muted); font-size: 0.8rem; }
 .ach span { grid-row: span 2; font-size: 1.4rem; text-align: center; }
 .ach small { font-size: .75rem; color: var(--text-muted); }
-.ach.on { opacity: 1; border-style: solid; border-color: rgba(243, 194, 98, 0.55); background: rgba(243, 194, 98, 0.06); }
+.ach.on { color: var(--text-main); border-style: solid; border-color: rgba(243, 194, 98, 0.55); background: rgba(243, 194, 98, 0.06); }
 .ach.on b { color: var(--accent-gold); }
 .quick-btns { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-bottom: 10px; }
 .quick-btns button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; font: inherit; font-size: .75rem; letter-spacing: 1px; color: var(--text-main); cursor: pointer;
@@ -268,7 +268,7 @@
     .fh-counter small { font-size: .75rem; letter-spacing: 0.3px; }
     .f2, .shapes { grid-template-columns: 1fr 1fr; }
     .quiz-a { grid-template-columns: 1fr; }
-    .bc { font-size: .75rem; padding: 3px; }
+    .bc { font-size: .75rem; padding: 3px; aspect-ratio: auto; min-height: 68px; overflow-wrap: anywhere; hyphens: auto; }
     .bc.on::after { font-size: 1.4rem; }
     .chip input { width: 110px; }
     .pbar { grid-template-columns: 84px 1fr 30px; }
@@ -307,11 +307,11 @@
 
 /* ================= Tamagotchi ================= */
 .tama-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.tama-col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.tama-col { display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
 .tama-device { --shell: #ff8fab; position: relative; width: min(400px, 92vw); padding: 58px 38px 26px; border-radius: 50% 50% 46% 46% / 56% 56% 44% 44%;
     background: radial-gradient(circle at 30% 22%, color-mix(in srgb, var(--shell) 55%, #fff), var(--shell) 45%, color-mix(in srgb, var(--shell) 70%, #000));
     box-shadow: inset 0 -10px 24px rgba(0, 0, 0, 0.25), inset 0 8px 18px rgba(255, 255, 255, 0.35), 0 16px 40px rgba(0, 0, 0, 0.5); }
-.tama-brand { text-align: center; font-weight: 900; font-size: .75rem; letter-spacing: 3px; color: rgba(0, 0, 0, 0.55); margin-bottom: 8px; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tama-brand { text-align: center; font-weight: 900; font-size: .75rem; letter-spacing: 3px; color: rgba(0, 0, 0, 0.8); margin-bottom: 8px; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tama-screen { position: relative; aspect-ratio: 1; border-radius: 22px; overflow: hidden; border: 6px solid rgba(0, 0, 0, 0.55); box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.35); transition: filter 0.6s; }
 .tama-screen.dark { filter: brightness(0.35) saturate(0.6); }
 .tama-screen.dark::after { content: '💤'; position: absolute; top: 18%; right: 14%; font-size: 2.2rem; filter: brightness(2.5); animation: fhZ 2s ease-in-out infinite; }
@@ -340,7 +340,7 @@
 .tama-say:not(:empty) { background: rgba(255, 255, 255, 0.85); border-radius: 14px; padding: 5px 10px; margin-left: 46px; }
 .tama-say.pop { animation: fhPop 0.35s ease; }
 .tama-hw { display: flex; justify-content: center; gap: 22px; margin-top: 16px; }
-.tama-hw button { width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; font-weight: 900; color: rgba(0, 0, 0, 0.5);
+.tama-hw button { width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; font-weight: 900; color: rgba(0, 0, 0, 0.75);
     background: radial-gradient(circle at 35% 30%, #fff, color-mix(in srgb, var(--shell) 40%, #ddd)); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3), inset 0 -3px 6px rgba(0, 0, 0, 0.15); }
 .tama-hw button:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 .tama-quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; max-width: 520px; }
@@ -368,7 +368,7 @@
 .shop-it b { font-size: .75rem; }
 .shop-it small { font-size: .75rem; color: var(--accent-gold); }
 .shop-it:hover:not(:disabled):not(.static) { border-color: var(--fh-a); background: rgba(255, 159, 67, 0.08); }
-.shop-it:disabled { opacity: 0.4; cursor: default; }
+button.shop-it:disabled { opacity: 1; color: var(--text-muted); border-style: dashed; cursor: default; }
 .shop-it.owned small { color: var(--accent-green); }
 .shop-it.worn { border-color: var(--fh-b); background: rgba(255, 107, 157, 0.12); }
 .shop-it.static { cursor: default; }
@@ -386,7 +386,7 @@ label.chk.sm { font-size: 0.75rem; }
 .card-form .sub { font-size: .75rem; letter-spacing: 2px; text-transform: uppercase; color: var(--fh-b); margin: 8px 0 6px; }
 .tpl-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
 .theme-pick { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
-.theme-pick button { font: inherit; font-size: .75rem; padding: 5px 9px; cursor: pointer; color: #fff; background: linear-gradient(135deg, var(--a), var(--b)); border: 2px solid transparent; border-radius: 14px; }
+.theme-pick button { font: inherit; font-size: .75rem; padding: 5px 9px; cursor: pointer; color: #fff; background: linear-gradient(135deg, color-mix(in srgb, var(--a) 45%, #000), color-mix(in srgb, var(--b) 45%, #000)); border: 2px solid var(--a); border-radius: 14px; }
 .theme-pick button.on { border-color: #fff; }
 .img-pick { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .img-pick select { flex: 1; min-width: 130px; }

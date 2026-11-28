@@ -33,7 +33,7 @@
 
 /* Kategorie-Kopf */
 .category-title.hub-editable { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.hub-cat-actions { display: inline-flex; gap: 4px; opacity: 0.35; transition: opacity 0.2s; }
+.hub-cat-actions { display: inline-flex; gap: 4px; opacity: 0.9; transition: opacity 0.2s; }
 .category-section:hover .hub-cat-actions, .hub-cat-actions:focus-within { opacity: 1; }
 .hub-inline { display: inline; margin: 0; }
 

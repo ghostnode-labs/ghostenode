@@ -82,7 +82,7 @@ label.field small { text-transform: none; letter-spacing: 0; }
 .dc-file { display: inline-block; margin-top: 4px; font-size: 0.8rem; color: var(--accent-cyan); }
 .dc-reacts { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .dc-reacts span { font-size: .75rem; background: rgba(88, 101, 242, 0.15); border: 1px solid rgba(88, 101, 242, 0.4); padding: 0 6px; border-radius: 8px; }
-.dc-macts { display: inline-flex; gap: 2px; margin-left: auto; opacity: 0.35; flex-shrink: 0; }
+.dc-macts { display: inline-flex; gap: 2px; margin-left: auto; opacity: 0.9; flex-shrink: 0; }
 *:hover > .dc-macts { opacity: 1; }
 @media (hover: none) { .dc-macts { opacity: 1; } }
 .dc-macts button { background: transparent; border: 1px solid transparent; color: var(--text-main); cursor: pointer; font: inherit; font-size: 0.85rem; padding: 2px 6px; }

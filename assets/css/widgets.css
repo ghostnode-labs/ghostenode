@@ -70,7 +70,7 @@
 .tile-wrap { position: relative; }
 .tile-wrap:hover .tile-star, .tile-star.on { opacity: 1; }
 .tile-star.on { color: var(--accent-gold); }
-@media (hover: none) { .tile-star { opacity: 0.6; } }
+@media (hover: none) { .tile-star { opacity: 0.85; } }
 
 @media (max-width: 1100px) { .wg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wg-l { grid-column: 1 / -1; } }
 @media (max-width: 820px) { .wg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wg-m, .wg-l { grid-column: 1 / -1; } }
@@ -131,7 +131,7 @@
 .bm-l a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .bm-l a:hover { color: var(--accent-cyan); }
 .bm-l .bm-x { opacity: 0; } .bm-l li:hover .bm-x { opacity: 1; }
-@media (hover: none) { .bm-l .bm-x { opacity: 0.6; } }
+@media (hover: none) { .bm-l .bm-x { opacity: 0.85; } }
 .bm-form, .sn-new form { display: flex; flex-direction: column; gap: 5px; margin: 4px 0; }
 .bm-form input, .sn-new input, .sn-new textarea { padding: 6px 8px; font-size: 0.8rem; }
 .bm-imp { margin-top: 4px; }

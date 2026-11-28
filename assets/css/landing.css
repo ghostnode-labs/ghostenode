@@ -17,7 +17,7 @@ body.ld { padding: 0; display: block; }
 .ld-cta { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0; }
 .ld-cta.center { justify-content: center; }
 .ld-big { padding: 14px 22px; font-size: .86rem; }
-.ld-big small { opacity: .75; margin-left: 6px; font-size: .75em; }
+.ld-big small { margin-left: 6px; font-size: .75em; }
 .ld-discord { border-color: #5865f2; color: #8b95ff; background: rgba(88, 101, 242, .12); }
 .ld-discord:hover { background: #5865f2; color: #fff; box-shadow: 0 0 12px #5865f2; }
 .ld-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

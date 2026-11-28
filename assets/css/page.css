@@ -28,7 +28,7 @@ article header, section header { margin: 0; padding: 0; border-bottom: none; }
       display: inline-flex; align-items: center; justify-content: center; text-decoration: none; font-family: inherit; }
 .ic:hover { color: var(--accent-cyan); border-color: var(--border-color); background: rgba(56, 213, 230, 0.08); }
 .ic.danger:hover { color: var(--accent-red); border-color: rgba(255, 85, 85, 0.5); background: rgba(255, 85, 85, 0.08); }
-.acts { display: inline-flex; gap: 1px; align-items: center; opacity: 0.25; transition: opacity 0.15s; flex-wrap: wrap; }
+.acts { display: inline-flex; gap: 1px; align-items: center; opacity: 0.9; transition: opacity 0.15s; flex-wrap: wrap; }
 .acts.always, *:hover > .acts, *:hover > * > .acts, .acts:focus-within { opacity: 1; }
 @media (hover: none) { .acts { opacity: 1; } }
 

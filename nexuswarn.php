@@ -76,6 +76,7 @@ $reasonSel = function (string $cur) { $h = '<select name="reason">'; foreach (NW
     <?php echo emoji_favicon('⚠'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <style>
+        a { color: #38d5e6; }
         .nw-wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; position: relative; z-index: 2; }
         .nw-sec { margin: 26px 0; }
         .nw-sec h2 { color: var(--accent-cyan); font-size: .9rem; letter-spacing: 2px; text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; }
