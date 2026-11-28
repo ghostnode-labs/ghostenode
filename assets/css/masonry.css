@@ -10,6 +10,6 @@
 .nxm-on.nxm-dense { grid-auto-flow: row dense !important; }
 
 /* Inhalte immer über die volle Breite (zwischen Seitenleisten); Dialoge/Popups und Anmelde-Kästen bleiben schmal */
-#main, .wrapper, .ap-wrap, .cal-wrapper, .ld-hero, .ld-sec, .ld-stats, .ld-foot, .page-form, .mk-form, .tm-form { max-width: none !important; }
+#main:not(.ld-main), .wrapper, .ap-wrap, .cal-wrapper, .page-form, .mk-form, .tm-form { max-width: none !important; }
 /* feste Zwei-/Drei-Spalten-Raster mit nur einer Karte: Karte über die volle Breite statt halber Seite leer */
 .grid2 > :only-child, .grid3 > :only-child, .roles > :only-child, .bd-2col > :only-child, .cn-grid2 > :only-child, .vx-cols > :only-child, .vx-u-cols > :only-child { grid-column: 1 / -1; }

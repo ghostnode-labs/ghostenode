@@ -18,11 +18,13 @@
     // ---------- Suche ----------
     const ENGINES = { google: 'https://www.google.com/search', duckduckgo: 'https://duckduckgo.com/', ecosia: 'https://www.ecosia.org/search', bing: 'https://www.bing.com/search' };
     const NAMES = { google: 'Google', duckduckgo: 'DuckDuckGo', ecosia: 'Ecosia', bing: 'Bing' };
-    const form = $('#searchForm'), input = $('#searchInput'), select = $('#search-engine'), btn = $('#searchBtn'), hint = $('#searchHint');
+    // Seit 11/2026 steckt die Suche oben in der Navigation (sitenav.php): sie filtert hier live die Kacheln & Links
+    const form = $('#searchForm'), input = $('#searchInput') || document.querySelector('.gn-search input'), select = $('#search-engine'), btn = $('#searchBtn'), hint = $('#searchHint');
     const tiles = $$('.tile-wrap'), links = $$('.sub-item'), sections = $$('#sections .cat-section');
     const linkBox = $('#linkResults'), noRes = $('#noResults');
 
     function setEngine(engine) {
+        if (!form) return;
         const internal = engine === 'internal';
         btn.textContent = internal ? 'Öffnen' : 'Suchen';
         input.placeholder = internal ? 'Seiten & Links durchsuchen…' : 'Suchbegriff eingeben…';
@@ -51,7 +53,7 @@
         noRes.hidden = !(terms.length && !hits && !linkHits);
     }
     const first = () => [...tiles.filter(w => !w.hidden).map(w => w.querySelector('.tile')), ...links.filter(a => !a.hidden)][0];
-    form.addEventListener('submit', e => {
+    if (form) form.addEventListener('submit', e => {
         const q = input.value.trim();
         if (select.value === 'internal') {
             e.preventDefault();
@@ -59,20 +61,20 @@
             if (hit && q) { if (hit.target === '_blank') window.open(hit.href, '_blank', 'noopener'); else location.href = hit.href; }
         } else if (!q) e.preventDefault();
     });
-    select.addEventListener('change', () => { setEngine(select.value); input.focus(); });
-    input.addEventListener('input', filter);
-    input.addEventListener('keydown', e => {
+    if (select) select.addEventListener('change', () => { setEngine(select.value); input.focus(); });
+    if (input) input.addEventListener('input', filter);
+    if (input) input.addEventListener('keydown', e => {
         if (e.key === 'Escape') { input.value = ''; filter(); }
         if (e.key === 'ArrowDown') { const h = first(); if (h) { e.preventDefault(); h.focus(); } }
     });
     document.addEventListener('keydown', e => {
         if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || $('.modal-overlay.open')) return;
-        if (e.key === '/') { e.preventDefault(); input.focus(); }
+        if (e.key === '/' && form) { e.preventDefault(); input.focus(); }
         if (e.key === 'e' && window.IDX.canManage) location.href = window.IDX.edit ? 'dashboard.php' : 'dashboard.php?edit=1';
     });
     const saved = store('searchEngine');
-    if (saved && select.querySelector('option[value="' + saved + '"]')) select.value = saved;
-    setEngine(select.value);
+    if (select && saved && select.querySelector('option[value="' + saved + '"]')) select.value = saved;
+    if (select) setEngine(select.value);
 
     // Favoriten (☆) & zuletzt geöffnet: assets/js/dash-plus.js
 

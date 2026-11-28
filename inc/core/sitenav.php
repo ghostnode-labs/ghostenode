@@ -140,7 +140,7 @@ function sitenav_html(): string {
 .gn-tile .gi{font-size:1.9rem;line-height:1}.gn-tile .gt{font-weight:700;font-size:.86rem}.gn-tile .gt i{font-style:normal;font-size:.75rem}
 .gn-tile small{color:#94a3b8;font-size:.7rem;line-height:1.3}
 .gn-tiles-none{color:#94a3b8;text-align:center;padding:18px;font-size:.85rem}
-.gn-search{position:relative;margin-left:auto}.gn-search input{width:200px;padding:6px 10px;font-size:.8rem;background:rgba(255,255,255,.04);border:1px solid rgba(56,213,230,.25);color:#e2e8f0}
+.gn-web{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:7px 10px;font-size:.75rem;color:#8b9bab;border-top:1px solid rgba(56,213,230,.15)}.gn-web a{display:inline-block!important;padding:2px 8px!important;border:1px solid rgba(56,213,230,.25);border-radius:4px}.gn-search{position:relative;margin-left:auto}.gn-search input{width:200px;padding:6px 10px;font-size:.8rem;background:rgba(255,255,255,.04);border:1px solid rgba(56,213,230,.25);color:#e2e8f0}
 .gn-res{position:absolute;right:0;top:110%;width:320px;max-height:60vh;overflow:auto;background:rgba(6,9,13,.97);border:1px solid rgba(56,213,230,.35);z-index:61}
 .gn-res a{display:block;padding:8px 10px;color:#e2e8f0;text-decoration:none;font-size:.85rem}.gn-res a small{display:block;color:#94a3b8;font-size:.72rem}.gn-res a.sel,.gn-res a:hover{background:rgba(56,213,230,.12)}
 .gn-user{color:#f3c262!important;border-color:rgba(243,194,98,.35)!important}
@@ -172,10 +172,14 @@ CSS
     }
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     let sel = 0, hits = [];
+    const WEB = [['Google', 'https://www.google.com/search?q='], ['DuckDuckGo', 'https://duckduckgo.com/?q='], ['Ecosia', 'https://www.ecosia.org/search?q='], ['Bing', 'https://www.bing.com/search?q=']];
+    // Dashboard: die Kacheln & Links der Seite gehören mit zur Suche (lokale Suche, früher eigenes Suchfeld)
+    const local = () => [...document.querySelectorAll('.tile[data-search-text], .sub-item[data-search-text]')].map(a => ({ h: a.getAttribute('href') || '#', i: a.classList.contains('tile') ? '🧩' : '🔗', t: (a.querySelector('.tile-title, b, span') || a).textContent.trim().slice(0, 60), d: a.classList.contains('tile') ? 'Dashboard' : 'Link', q: a.dataset.searchText || '' }));
     const draw = () => { const q = inp.value.trim().toLowerCase(); if (!q) { res.hidden = true; return; }
-        hits = ITEMS.filter(i => (i.t + ' ' + i.d).toLowerCase().includes(q)).slice(0, 12); sel = 0;
+        const seen = new Set(); hits = [...ITEMS.filter(i => (i.t + ' ' + i.d).toLowerCase().includes(q)), ...local().filter(i => q.split(/\s+/).every(w => (i.q + ' ' + i.t).toLowerCase().includes(w)))].filter(i => !seen.has(i.h) && seen.add(i.h)).slice(0, 14); sel = 0;
         res.innerHTML = (hits.length ? hits.map((i, n) => '<a href="' + esc(i.h) + '"' + (n === sel ? ' class="sel"' : '') + '>' + esc(i.i) + ' ' + esc(i.t) + (i.d ? '<small>' + esc(i.d) + '</small>' : '') + '</a>').join('') : '')
-            + '<a href="search.php?q=' + encodeURIComponent(inp.value.trim()) + '">🔍 Alles durchsuchen: „' + esc(inp.value.trim()) + '“<small>Changelog, Termine, Plugins, Seiten</small></a>';
+            + '<a href="search.php?q=' + encodeURIComponent(inp.value.trim()) + '">🔍 Alles durchsuchen: „' + esc(inp.value.trim()) + '“<small>Changelog, Termine, Plugins, Seiten</small></a>'
+            + '<div class="gn-web">🌐 Im Web: ' + WEB.map(([n, u]) => '<a href="' + u + encodeURIComponent(inp.value.trim()) + '" target="_blank" rel="noopener">' + n + '</a>').join('') + '</div>';
         res.hidden = false; };
     inp.addEventListener('input', draw);
     inp.addEventListener('keydown', e => {

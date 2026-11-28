@@ -324,20 +324,6 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
             <?php endif; ?>
         </div>
 
-        <form id="searchForm" action="https://www.google.com/search" method="GET" class="search-form dh-search" role="search">
-            <div class="search-controls">
-                <select id="search-engine" aria-label="Suchmaschine">
-                    <option value="google" selected>Google</option>
-                    <option value="duckduckgo">DuckDuckGo</option>
-                    <option value="ecosia">Ecosia</option>
-                    <option value="bing">Bing</option>
-                    <option value="internal">// Lokal</option>
-                </select>
-                <input type="search" id="searchInput" name="q" class="search-input" placeholder="Suchbegriff eingeben..." autocomplete="off" aria-label="Suchbegriff">
-                <button type="submit" id="searchBtn" class="search-btn">Suchen</button>
-            </div>
-            <div class="search-hint" id="searchHint"></div>
-        </form>
     </header>
 
     <?php if ($settings['maintenance']): ?><div class="maint-bar">🛠️ Wartungsmodus ist aktiv – Besucher sehen nur den Wartungshinweis.</div><?php endif; ?>

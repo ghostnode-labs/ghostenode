@@ -112,7 +112,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <link rel="stylesheet" href="assets/css/landing.css">
 </head>
 <body class="ld">
-<nav class="ld-top">
+<nav class="ld-top"><div class="ld-top-in">
     <a href="index.php" class="ld-brand"><span>◈</span> GHOST<b>NODE</b></a>
     <div class="ld-nav">
         <a href="#projekte">Projekte</a><a href="#technik">Technik</a><a href="#news">Neuigkeiten</a><a href="#werkzeuge">Werkzeuge</a><a href="#community">Community</a>
@@ -125,9 +125,9 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
             <a href="dashboard.php" class="btn btn-sm">🧭 Dashboard</a><a href="admin.php?next=dashboard.php" class="btn btn-sm btn-gold">🔒 Anmelden</a>
         <?php endif; ?>
     </div>
-</nav>
+</div></nav>
 
-<main id="main">
+<main id="main" class="ld-main">
 <header class="ld-hero">
     <div class="ld-hero-txt">
         <div class="ld-eyebrow">SOFTWARE // PROGRAMMIERUNG // OPEN RELEASES</div>
@@ -167,7 +167,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <div class="ld-head"><span class="ld-eyebrow">PROJEKTE</span><h2>🧩 Was wir programmiert haben</h2><p>Jedes Projekt mit eigenem Repository, automatischen Tests und Releases auf GitHub.</p></div>
     <div class="ld-feat ld-projects">
         <?php foreach (LANDING_PROJECTS as $pr): $v = $pr['ver'] ? $latestOf($pr['ver']) : ''; ?>
-            <div class="ld-card ld-prj">
+            <div class="ld-card ld-prj sz-m">
                 <span class="ld-ic"><?php echo $pr['icon']; ?></span>
                 <b><?php echo e($pr['name']); ?><?php echo $v ? ' <span class="ld-tag">v' . e($v) . '</span>' : ''; ?></b>
                 <p><?php echo e($pr['desc']); ?></p>
@@ -201,7 +201,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
             ['♿', 'Barrierearm', 'Tastaturbedienung, Kontraste, Screenreader-Texte und Hinweise beim Überfahren.'],
             ['🔓', 'Daten bleiben bei dir', 'Die Apps sprechen direkt mit den offiziellen Diensten – ohne Umweg über unsere Server.'],
         ] as [$ic, $t, $d]): ?>
-            <div class="ld-card"><span class="ld-ic"><?php echo $ic; ?></span><b><?php echo e($t); ?></b><p><?php echo e($d); ?></p></div>
+            <div class="ld-card sz-s"><span class="ld-ic"><?php echo $ic; ?></span><b><?php echo e($t); ?></b><p><?php echo e($d); ?></p></div>
         <?php endforeach; ?>
     </div>
     <p class="ld-note">* zur Laufzeit; zum Bauen der Desktop-Apps nutzen wir Electron und electron-builder, für Android Gradle.</p>
@@ -212,7 +212,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <?php if ($releases): ?>
         <div class="ld-news">
             <?php foreach ($releases as $i => $r): ?>
-                <a class="ld-ncard<?php echo $i === 0 ? ' new' : ''; ?>" href="<?php echo e($r['url']); ?>" target="_blank" rel="noopener">
+                <a class="ld-ncard sz-s<?php echo $i === 0 ? ' new' : ''; ?>" href="<?php echo e($r['url']); ?>" target="_blank" rel="noopener">
                     <span class="ld-tag"><?php echo e($r['project']); ?></span>
                     <b>v<?php echo e($r['ver']); ?></b>
                     <small><?php echo $r['date'] ? e(date('d.m.Y', strtotime($r['date']))) : ''; ?><?php echo $i === 0 ? ' · neu' : ''; ?></small>
@@ -228,7 +228,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <div class="ld-head"><span class="ld-eyebrow">AUF DIESER SEITE</span><h2>🧰 Werkzeuge & Seiten</h2><p>Vieles öffentlich, manches nur mit Konto.</p></div>
     <div class="ld-proj">
         <?php foreach ($highlights as $p): ?>
-            <a class="ld-pcard<?php echo $p['ok'] ? '' : ' locked'; ?>" href="<?php echo e($p['href']); ?>">
+            <a class="ld-pcard sz-m<?php echo $p['ok'] ? '' : ' locked'; ?>" href="<?php echo e($p['href']); ?>">
                 <span class="ld-ic"><?php echo e($p['icon'] ?: '📄'); ?></span>
                 <span><b><?php echo e($p['title']); ?><?php echo $p['ok'] ? '' : ' 🔒'; ?></b><small><?php echo e(mb_strimwidth(strip_tags((string)$p['description']), 0, 140, '…')); ?></small></span>
                 <i>→</i>
@@ -241,11 +241,11 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
 <section class="ld-sec" id="community">
     <div class="ld-head"><span class="ld-eyebrow">COMMUNITY</span><h2>💬 Mach mit</h2></div>
     <div class="ld-links">
-        <a class="ld-lcard discord" href="<?php echo e(LANDING_LINKS['discord']); ?>" target="_blank" rel="noopener"><span>💬</span><b>Discord</b><small>Hilfe, Ideen, Updates und Community</small></a>
-        <a class="ld-lcard" href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener"><span>🐙</span><b>GitHub</b><small>Quelltext-Projekte, Downloads, Fehler melden</small></a>
-        <a class="ld-lcard patreon" href="<?php echo e(LANDING_LINKS['patreon']); ?>" target="_blank" rel="noopener"><span>❤️</span><b>Patreon</b><small>Die Entwicklung unterstützen</small></a>
-        <?php if (isset($pages['api.php'])): ?><a class="ld-lcard" href="<?php echo e($pages['api.php']['href']); ?>"><span>🔌</span><b>API</b><small>Für Entwickler: Web- und Client-API mit Doku</small></a><?php endif; ?>
-        <?php if (is_file(__DIR__ . '/Roadmap.php')): ?><a class="ld-lcard" href="Roadmap.php"><span>🗺</span><b>Roadmap</b><small>Was als Nächstes kommt</small></a><?php endif; ?>
+        <a class="ld-lcard sz-s discord" href="<?php echo e(LANDING_LINKS['discord']); ?>" target="_blank" rel="noopener"><span>💬</span><b>Discord</b><small>Hilfe, Ideen, Updates und Community</small></a>
+        <a class="ld-lcard sz-s" href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener"><span>🐙</span><b>GitHub</b><small>Quelltext-Projekte, Downloads, Fehler melden</small></a>
+        <a class="ld-lcard sz-s patreon" href="<?php echo e(LANDING_LINKS['patreon']); ?>" target="_blank" rel="noopener"><span>❤️</span><b>Patreon</b><small>Die Entwicklung unterstützen</small></a>
+        <?php if (isset($pages['api.php'])): ?><a class="ld-lcard sz-s" href="<?php echo e($pages['api.php']['href']); ?>"><span>🔌</span><b>API</b><small>Für Entwickler: Web- und Client-API mit Doku</small></a><?php endif; ?>
+        <?php if (is_file(__DIR__ . '/Roadmap.php')): ?><a class="ld-lcard sz-s" href="Roadmap.php"><span>🗺</span><b>Roadmap</b><small>Was als Nächstes kommt</small></a><?php endif; ?>
     </div>
 </section>
 

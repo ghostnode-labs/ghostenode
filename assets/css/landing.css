@@ -96,3 +96,50 @@ body.ld { padding: 0; display: block; }
 .ld-projects,#technik .ld-feat{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:980px){.ld-projects,#technik .ld-feat{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.ld-projects,#technik .ld-feat{grid-template-columns:1fr}}
+
+/* ===================== 2026-11: neues Design – zentriert, mit Rand links und rechts ===================== */
+.ld { --ld-w: 1240px; --ld-pad: clamp(18px, 5vw, 64px); }
+body.ld { background: radial-gradient(1200px 600px at 50% -10%, rgba(56, 213, 230, .12), transparent 60%), radial-gradient(900px 500px at 90% 30%, rgba(243, 194, 98, .06), transparent 60%), var(--bg-color); }
+.ld-top { padding: 0; }
+.ld-top-in { max-width: var(--ld-w); margin: 0 auto; padding: 12px var(--ld-pad); display: flex; align-items: center; gap: 18px; }
+.ld-main { max-width: var(--ld-w) !important; margin: 0 auto; padding: 0 var(--ld-pad); box-sizing: border-box; }
+.ld-hero, .ld-stats, .ld-sec, .ld-foot { max-width: none; padding-left: 0; padding-right: 0; }
+.ld-foot { max-width: var(--ld-w); padding: 22px var(--ld-pad) 40px; justify-content: center; text-align: center; }
+/* Hero zentriert: Text oben, Code-Karte darunter */
+.ld-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 34px; padding-top: 84px; padding-bottom: 30px; }
+.ld-hero-txt { max-width: 860px; display: flex; flex-direction: column; align-items: center; }
+.ld-hero h1 { letter-spacing: 8px; background: linear-gradient(180deg, #ffe3a3, var(--accent-gold) 60%, #c8912f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ld-lead { max-width: 760px; }
+.ld-cta { justify-content: center; }
+.ld-badges { justify-content: center; }
+.ld-hero-img.ld-code { width: 100%; max-width: 760px; }
+.ld-code pre { text-align: left; box-shadow: 0 0 0 1px rgba(56, 213, 230, .12), 0 30px 80px rgba(0, 0, 0, .55), 0 0 60px rgba(56, 213, 230, .08); }
+/* Kennzahlen als eine Leiste */
+.ld-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 0; margin: 10px auto 20px; border: 1px solid var(--border-color); background: rgba(10, 16, 24, .6); clip-path: var(--cut-md, none); }
+.ld-stats div { flex: 1 1 170px; background: transparent; border: 0; border-right: 1px solid var(--border-color); clip-path: none; padding: 20px 14px; }
+.ld-stats div:last-child { border-right: 0; }
+/* Abschnitte: zentrierte Köpfe mit Linie */
+.ld-sec { padding-top: 70px; }
+.ld-head { margin-bottom: 34px; }
+.ld-head h2 { font-size: clamp(1.5rem, 3vw, 2.2rem); }
+.ld-head::after { content: ''; display: block; width: 64px; height: 2px; margin: 18px auto 0; background: linear-gradient(90deg, transparent, var(--accent-cyan), transparent); }
+/* Karten: einheitlich, ruhiger Rand, Glanz beim Überfahren */
+.ld-card, .ld-pcard, .ld-ncard, .ld-lcard { border-radius: 10px; background: linear-gradient(180deg, rgba(255, 255, 255, .03), rgba(255, 255, 255, .01)), var(--panel-bg); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.ld-card:hover, .ld-pcard:hover, .ld-ncard:hover, .ld-lcard:hover { box-shadow: 0 14px 40px rgba(0, 0, 0, .35), 0 0 0 1px rgba(56, 213, 230, .35); }
+.ld-card { text-align: left; }
+#technik .ld-card { text-align: center; } #technik .ld-card .ld-ic { display: block; margin-bottom: 4px; }
+.ld-shots img { border-radius: 10px; }
+.ld-shots figcaption { text-align: center; }
+.ld-note { max-width: 760px; margin-left: auto; margin-right: auto; }
+/* Raster der Startseite folgen dem 4er-Raster (masonry.js); vor dem Laden schon gleichmäßig */
+.ld-feat, .ld-proj, .ld-news, .ld-links, .ld-projects, #technik .ld-feat { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 980px) { .ld-feat, .ld-proj, .ld-news, .ld-links, .ld-projects, #technik .ld-feat { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .ld-feat, .ld-proj, .ld-news, .ld-links, .ld-projects, #technik .ld-feat { grid-template-columns: 1fr; } .ld-stats div { border-right: 0; border-bottom: 1px solid var(--border-color); } }
+@media (max-width: 900px) { .ld-top-in { justify-content: space-between; } .ld-hero { padding-top: 48px; } }
+/* gleich hohe Kacheln (Neuigkeiten, Community): Reihen mittig, auch eine halbe letzte Reihe */
+.ld-news, .ld-links { display: flex !important; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.ld-news > *, .ld-links > * { flex: 0 1 calc((100% - 48px) / 4); min-width: 0; box-sizing: border-box; }
+@media (max-width: 980px) { .ld-news > *, .ld-links > * { flex-basis: calc((100% - 16px) / 2); } }
+@media (max-width: 560px) { .ld-news > *, .ld-links > * { flex-basis: 100%; } }
+.ld-stats { clip-path: none; border-radius: 10px; overflow: hidden; }
+.ld-nav { justify-content: center; }
