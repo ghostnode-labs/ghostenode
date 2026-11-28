@@ -150,6 +150,14 @@ $rm_default = [
     'Poster-Platzhalter für leere und ausgeschaltete Poster' => 'done',
     'Grafischer Muster-Editor mit Generatoren und Live-Test' => 'done',
     'Verlaufs-Editor mit Stufen, Grenzen und Vorschau-Kurve' => 'done',
+    'SteamVR: Spielbereich-Profile speichern und wechseln' => 'done',
+    'SteamVR: Render-Auflösung automatisch je Welt' => 'done',
+    'SteamVR: Tracker-Übersicht mit Zuordnung (Hüfte, Füße …) und Kalibrier-Hilfe' => 'done',
+    'Controller- und Tracker-Akkus auf der Uhr und im HUD' => 'done',
+    'Instanz-Warteschlange: automatisch beitreten, sobald ein Platz frei wird' => 'done',
+    'Avatar automatisch je Welt wechseln' => 'done',
+    'Merkliste für Welten mit Hinweis bei Updates' => 'done',
+    'Kachel-Größe auf jeder Seite selbst festlegen und merken' => 'done',
 
     // Ausblick 6.x (schon begonnen)
     'Dashboard-Baukasten: Widgets per Drag & Drop, Sichtbarkeit je Gast / angemeldet / Rolle' => 'done',
