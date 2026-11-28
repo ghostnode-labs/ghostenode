@@ -85,15 +85,7 @@ pre code { font-size: max(12px, 1em) !important; }
 .gn-theme button[aria-pressed="true"] { background: rgba(56, 213, 230, .18); color: #e2e8f0; font-weight: 700; }
 .gn-theme .gi { display: none; margin-right: 5px; }
 @media (max-width: 900px) { .gn-menu > .gn-theme { align-self: flex-start; margin: 6px 0; } .gn-theme .gi { display: inline; } }
-/* mittlere Breiten (Menü bleibt einzeilig): nur Symbole (Name bleibt für Screenreader und als Tooltip), Menü etwas enger – sonst passt Konto/Anmelden nicht mehr in die Leiste */
-@media (min-width: 901px) and (max-width: 1800px) {
-    .gn-theme .gi { display: inline; margin: 0; }
-    .gn-theme .gt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-    .gn-theme button { padding: 4px 9px; position: relative; }
-    .gn-nav .gn-menu { gap: 2px; }
-    .gn-nav .gn-menu > a, .gn-nav .gn-more > button { padding: 7px 5px; letter-spacing: 0; }
-    .gn-nav:has(.gn-lang) .gn-search input, .gn-nav .gn-search input { width: 100px !important; }
-}
+/* mittlere Breiten: das Menü misst selbst, ob alles passt, und schaltet auf kompakt (Klassen gn-c1/gn-c2, siehe fit() in inc/core/sitenav.php) – Name bleibt für Screenreader und als Tooltip */
 
 /* ---------- Abgeblendete Zustände (aus / pausiert / erledigt / archiviert): Text bleibt lesbar (≥ 4,5:1) ----------
  * Kein opacity < .7 auf Text: volle Deckkraft + gedämpfte Schriftfarbe (--text-muted); der Zustand bleibt über Farbe, Rahmen,

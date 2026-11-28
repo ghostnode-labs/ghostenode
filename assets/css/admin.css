@@ -276,7 +276,7 @@ a.ucell:hover b { color: var(--accent-cyan); }
 .tbl tr[hidden] { display: none; }
 .ip-act { text-decoration: none; font-size: 0.8rem; opacity: 0.85; }
 .ip-act:hover { opacity: 1; }
-.inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+.inline { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; max-width: 100%; }
 .inline select { width: auto; padding: 4px 8px; }
 
 .announce textarea { width: 100%; resize: vertical; }
@@ -501,3 +501,17 @@ a.lic-tag:hover, a.lic-tag.on { background: color-mix(in srgb, var(--tc, #38d5e6
 @media (max-width: 1100px) { .lic-grid, .lic-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lic-grid > .sz-l { grid-column: 1 / -1; } }
 @media (max-width: 640px) { .lic-grid, .lic-kpis { grid-template-columns: minmax(0, 1fr); } .lic-grid > * { grid-column: 1 / -1 !important; } }
 @media (prefers-contrast: more) { .lic-tag, .lic-st { border-width: 2px; } }
+
+/* ---------- 4er-Raster & lange Listen (Mein Konto u. a.): Listen scrollen in ihrer Karte, nie die Seite verbreitern ---------- */
+.main { max-width: none; }
+.panel { min-width: 0; overflow-wrap: anywhere; }
+.scroll { max-height: min(420px, 55vh); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 4px; }
+.scroll:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.grid2 > .panel { margin-bottom: 18px; }
+.f2 > *, .f3 > *, .perm-grid > *, .kpis > *, .quick > * { min-width: 0; }
+.f2 input, .f2 select, .f2 textarea, .f3 input, .f3 select, .f3 textarea { max-width: 100%; box-sizing: border-box; }
+@media (max-width: 560px) { .f2, .f3 { grid-template-columns: minmax(0, 1fr) !important; } }
+.chart-wrap { overflow-x: auto; }
+.chart-wrap .chart { min-width: 672px; }   /* Beschriftung bleibt ≥ 12 px, schmale Karten scrollen das Diagramm */
+.role-card .perm-grid { max-height: 340px; overflow: auto; overscroll-behavior: contain; padding-right: 4px; }
+.role-card .perm-grid:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }

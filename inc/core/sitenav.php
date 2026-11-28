@@ -12,8 +12,8 @@ const SITENAV_MAIN = [
     ['market.php', '🧩', 'Marktplatz'], ['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['events.php', '🗓️', 'Events'], ['wiki.php', '📚', 'Steckbriefe'], ['Roadmap.php', '🗺', 'Roadmap'],
 ];
 
-// Reihenfolge, in der Menüpunkte bei schmalen Fenstern (901–1500 px) aus der Leiste in „Mehr ▾“ wandern (höher = früher); alle anderen bleiben immer sichtbar
-const SITENAV_HIDE = ['Roadmap.php' => 6, 'wiki.php' => 5, 'events.php' => 4, 'poster.php' => 3, 'changelog.php' => 2, 'downloads.php' => 1];
+// Reihenfolge, in der Menüpunkte bei Platzmangel aus der Leiste in „Mehr ▾“ wandern (höher = früher; gemessen per Skript, siehe fit()); nur das Dashboard bleibt immer sichtbar
+const SITENAV_HIDE = ['Roadmap.php' => 8, 'wiki.php' => 7, 'events.php' => 6, 'poster.php' => 5, 'changelog.php' => 4, 'downloads.php' => 3, 'market.php' => 2, 'nexus.php' => 1];
 
 function sitenav_start(): void {
     if (PHP_SAPI === 'cli' || isset($GLOBALS['__sitenav'])) return;
@@ -169,14 +169,13 @@ function sitenav_html(): string {
 .gn-user{color:#f3c262!important;border-color:rgba(243,194,98,.35)!important}
 .gn-nav .gn-burger{display:none;margin-left:auto;background:none;border:1px solid rgba(56,213,230,.35);color:#e2e8f0;font-size:1.1rem;padding:4px 10px;cursor:pointer}
 .gn-tile.gn-dup{display:none}.gn-tile[hidden]{display:none!important}
-/* 901–1500 px: Menüpunkte wandern nach und nach aus der Leiste in „Mehr ▾“ (data-h = Reihenfolge, höher = früher), damit nichts abgeschnitten wird oder aus dem Fenster läuft */
-@media(min-width:901px) and (max-width:1460px){.gn-menu>a[data-h="6"]{display:none}.gn-tile.gn-dup[data-h="6"]{display:flex}}
-@media(min-width:901px) and (max-width:1380px){.gn-menu>a[data-h="5"]{display:none}.gn-tile.gn-dup[data-h="5"]{display:flex}}
-@media(min-width:901px) and (max-width:1300px){.gn-menu>a[data-h="4"]{display:none}.gn-tile.gn-dup[data-h="4"]{display:flex}}
-@media(min-width:901px) and (max-width:1220px){.gn-menu>a[data-h="3"]{display:none}.gn-tile.gn-dup[data-h="3"]{display:flex}}
-@media(min-width:901px) and (max-width:1140px){.gn-menu>a[data-h="2"]{display:none}.gn-tile.gn-dup[data-h="2"]{display:flex}}
-@media(min-width:901px) and (max-width:1060px){.gn-menu>a[data-h="1"]{display:none}.gn-tile.gn-dup[data-h="1"]{display:flex}}
-.gn-user{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:1140px){.gn-user{max-width:140px}}
+/* Platzmangel (nur Breiten > 900 px): ein Skript misst, ob Menü + Suche + Thema + Sprache + Konto in die Leiste passen, und wechselt stufenweise
+   (1) kompakte Bedienelemente → (2) Menüpunkte nach und nach in „Mehr ▾“ (data-h, höher = früher) → (3) noch kompakter. Nichts darf abgeschnitten werden. */
+.gn-menu>a.gn-hid{display:none}.gn-tile.gn-dup.gn-show{display:flex}
+.gn-nav.gn-c1 .gn-theme .gi{display:inline;margin:0}.gn-nav.gn-c1 .gn-theme .gt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.gn-nav.gn-c1 .gn-theme button{padding:4px 9px;position:relative}.gn-nav.gn-c1 .gn-menu{gap:2px}.gn-nav.gn-c1 .gn-menu>a,.gn-nav.gn-c1 .gn-more>button{padding:7px 6px;letter-spacing:0}
+.gn-nav.gn-c1 .gn-search input{width:134px!important}.gn-nav.gn-c2 .gn-search input{width:92px!important}.gn-nav.gn-c2 .gn-user{max-width:110px}.gn-nav.gn-c2 .gn-brand{letter-spacing:1px}
+.gn-user{max-width:190px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .auth-corner,.nav-back[href="dashboard.php"],.nav-back[href="index.php"]{display:none!important}
 @media(max-width:900px){.gn-nav .gn-burger{display:inline-flex}.gn-menu{display:none;position:fixed;top:50px;left:0;right:0;flex-direction:column;align-items:stretch;background:rgba(4,6,9,.97);border-bottom:1px solid rgba(56,213,230,.25);padding:10px 16px;max-height:calc(100vh - 50px);overflow:auto}
 .gn-nav.open .gn-menu{display:flex}.gn-menu>a,.gn-more>button{padding:11px 8px;text-align:left}.gn-drop{position:static;display:block;transform:none;width:auto;border:none;background:none;padding:4px 0;min-width:0;max-height:none;box-shadow:none;animation:none!important}.gn-nav .gn-more>button{display:none}.gn-drop-h{display:none}.gn-tiles{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.gn-tile{min-height:0;padding:10px 6px}.gn-tile .gi{font-size:1.4rem}.gn-tile small{display:none}
@@ -202,6 +201,25 @@ CSS
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && more.classList.contains('open')) { close(); mb.focus(); } });
         document.addEventListener('click', close);
     }
+    // Platzmangel: Menü stufenweise einkürzen (nur > 900 px; darunter übernimmt das Burger-Menü)
+    const menu = nav.querySelector('.gn-menu'), hideable = [...menu.querySelectorAll(':scope > a[data-h]')].sort((x, y) => y.dataset.h - x.dataset.h), dups = [...nav.querySelectorAll('.gn-tile.gn-dup')];
+    const over = () => menu.scrollWidth > menu.clientWidth + 1 || nav.scrollWidth > nav.clientWidth + 1;
+    if (inp) inp.dataset.ph = inp.placeholder;
+    const fit = () => {
+        hideable.forEach(a => a.classList.remove('gn-hid')); dups.forEach(t => t.classList.remove('gn-show')); nav.classList.remove('gn-c1', 'gn-c2');
+        if (innerWidth <= 900 || !over()) return;
+        nav.classList.add('gn-c1');
+        for (const a of hideable) { if (!over()) break; a.classList.add('gn-hid'); }
+        if (over()) nav.classList.add('gn-c2');
+        if (inp) inp.placeholder = nav.classList.contains('gn-c2') ? 'Suchen …' : (inp.dataset.ph || inp.placeholder);
+        dups.forEach(t => t.classList.toggle('gn-show', !!menu.querySelector(':scope > a.gn-hid[data-h="' + t.dataset.h + '"]')));
+    };
+    document.documentElement.classList.add('gn-js');
+    let fitT = 0; const refit = () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fit); };
+    addEventListener('resize', refit); addEventListener('load', refit); if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+    new MutationObserver(refit).observe(menu, { childList: true });   // Sprachwahl u. a. kommen nachträglich ins Menü
+    if ('ResizeObserver' in window) new ResizeObserver(refit).observe(nav);
+    fit();
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     let sel = 0, hits = [];
     const WEB = [['Google', 'https://www.google.com/search?q='], ['DuckDuckGo', 'https://duckduckgo.com/?q='], ['Ecosia', 'https://www.ecosia.org/search?q='], ['Bing', 'https://www.bing.com/search?q=']];

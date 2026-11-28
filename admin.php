@@ -1094,7 +1094,7 @@ if ($mode === 'panel') {
         $auto_backups = backup_list();
     }
     if ($tab === 'account') {
-        $my_log = $db->prepare('SELECT * FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 12');
+        $my_log = $db->prepare('SELECT * FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 60');
         $my_log->execute([$me['id']]);
         $my_log = $my_log->fetchAll();
         $my_sessions = sessions_list((int)$me['id']);
@@ -1328,7 +1328,7 @@ function bytes(int $b): string {
             <div class="panel">
                 <div class="panel-title"><span>// Aktivität – 14 Tage</span><span class="legend"><i class="l1"></i>Logins <i class="l2"></i>Aktionen <i class="l3"></i>Fehlversuche</span></div>
                 <?php $max = max(1, max(array_map(function ($a) { return $a['login'] + $a['other'] + $a['sec']; }, $activity))); ?>
-                <svg class="chart" viewBox="0 0 560 170" role="img" aria-label="Aktivität der letzten 14 Tage">
+                <div class="chart-wrap scroll-x"><svg class="chart" viewBox="0 0 560 170" role="img" aria-label="Aktivität der letzten 14 Tage">
                     <?php $i = 0; foreach ($activity as $day => $a): $x = 10 + $i * 39; $y = 140; ?>
                         <?php foreach ([['login', 'var(--accent-cyan)'], ['other', 'var(--accent-gold)'], ['sec', 'var(--accent-red)']] as [$k, $col]): $h = $a[$k] / $max * 120; if ($h <= 0) continue; $y -= $h; ?>
                             <rect x="<?php echo $x; ?>" y="<?php echo round($y, 1); ?>" width="26" height="<?php echo round($h, 1); ?>" fill="<?php echo $col; ?>" class="bar"><title><?php echo date('d.m.', strtotime($day)) . ': ' . $a[$k] . ' ' . ['login' => 'Logins', 'other' => 'Aktionen', 'sec' => 'Fehlversuche'][$k]; ?></title></rect>
@@ -1336,7 +1336,7 @@ function bytes(int $b): string {
                         <text x="<?php echo $x + 13; ?>" y="160" text-anchor="middle"><?php echo date('d.', strtotime($day)); ?></text>
                     <?php $i++; endforeach; ?>
                     <line x1="5" y1="140.5" x2="555" y2="140.5" />
-                </svg>
+                </svg></div>
             </div>
             <div class="panel">
                 <div class="panel-title"><span>// Schnellzugriff</span></div>
@@ -1387,7 +1387,7 @@ function bytes(int $b): string {
             </div>
             <div class="panel">
                 <div class="panel-title"><span>// Team</span><?php if (isset($TABS['users'])): ?><a href="admin.php?tab=users" class="btn btn-sm">Verwalten</a><?php endif; ?></div>
-                <div class="team">
+                <div class="team scroll">
                     <?php foreach ($users as $u): ?>
                         <div class="tm <?php echo $u['active'] ? '' : 'off'; ?>"><?php echo avatar($u, !empty($u['online']) ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><small style="color: <?php echo e($u['role_color']); ?>; --rc: <?php echo e($u['role_color']); ?>;"><?php echo e($u['role_name']); ?></small></div><span class="muted"><?php echo e(ago($u['last_login'])); ?></span></div>
                     <?php endforeach; ?>
@@ -1573,7 +1573,7 @@ function bytes(int $b): string {
                         <span class="muted small"><?php echo (int)$r['user_count']; ?> Benutzer · <?php echo count($rp); ?>/<?php echo count(PERMISSIONS); ?> Rechte</span>
                     </div>
                     <input type="text" name="description" value="<?php echo e($r['description']); ?>" maxlength="200" placeholder="Beschreibung" class="rc-desc">
-                    <div class="perm-grid">
+                    <div class="perm-grid" tabindex="0" role="group" aria-label="Rechte (scrollbar)">
                         <?php foreach ($perm_groups as $group => $perms): ?>
                             <div class="pg"><div class="pg-title"><?php echo e($group); ?></div>
                                 <?php foreach ($perms as $key => $label): ?>
@@ -2067,17 +2067,17 @@ function bytes(int $b): string {
             </form>
             <div class="panel">
                 <div class="panel-title"><span>// Meine Rechte</span></div>
-                <div class="my-perms">
+                <div class="my-perms scroll">
                     <?php $lastg = ''; foreach (PERMISSIONS as $k => [$label, $grp]): if ($grp !== $lastg): $lastg = $grp; ?><em><?php echo e($grp); ?></em><?php endif; ?><span class="<?php echo can($k) ? 'yes' : 'no'; ?>"><?php echo can($k) ? '✓' : '✕'; ?> <?php echo e($label); ?></span><?php endforeach; ?>
                 </div>
-                <div class="panel-title" style="margin-top: 20px;"><span>// Meine letzten Aktivitäten</span></div>
-                <div class="feed-list">
+            </div>
+            <div class="panel">
+                <div class="panel-title"><span>// Meine letzten Aktivitäten</span></div>
+                <div class="feed-list scroll">
                     <?php foreach ($my_log as $r): ?><div class="fl lv-<?php echo e($r['level']); ?>"><span class="fl-dot"></span><div><b><?php echo e($r['action']); ?></b><small><?php echo e(ago($r['ts'])); ?> · <?php echo e($r['ip']); ?></small></div></div><?php endforeach; ?>
                 </div>
             </div>
-        </div>
         <?php $mu = user_load((int)$me['id']); ?>
-        <div class="grid2">
             <div class="panel" id="dlink">
                 <div class="panel-title"><span>// 🎮 Discord</span><?php echo ($mu['discord_id'] ?? '') !== '' ? '<span class="dot-ok">verknüpft</span>' : '<span class="dot-off">nicht verknüpft</span>'; ?></div>
                 <?php if (($mu['discord_id'] ?? '') !== ''): ?>
@@ -2106,8 +2106,6 @@ function bytes(int $b): string {
                 <div class="panel-title"><span>// Konto</span></div>
                 <p class="muted small">Registriert <?php echo e(['form' => 'über das Formular', 'discord' => 'mit Discord'][$mu['registered_via'] ?? ''] ?? (($mu['invited_by'] ?? '') !== '' ? 'per Einladung' : 'durch einen Admin')); ?> · dabei seit <?php echo e(date('d.m.Y', strtotime($mu['created_at']))); ?></p>
             </div>
-        </div>
-        <div class="grid2">
             <div class="panel" id="tfa">
                 <div class="panel-title"><span>// 🔐 Zwei-Faktor-Anmeldung</span><?php echo $me['totp_secret'] !== '' ? '<span class="dot-ok">aktiv</span>' : '<span class="dot-off">aus</span>'; ?></div>
                 <?php if ($totp_codes): ?>
@@ -2135,10 +2133,12 @@ function bytes(int $b): string {
             </div>
             <div class="panel">
                 <div class="panel-title"><span>// 🖥️ Meine Geräte (<?php echo count($my_sessions); ?>)</span></div>
+                <div class="sess-list scroll">
                 <?php foreach ($my_sessions as $se): [$dic, $dlb] = device_label($se['agent']); $this_one = $se['id'] === current_session_id(); ?>
                     <div class="sess <?php echo $this_one ? 'this' : ''; ?>"><span class="sess-ic"><?php echo $dic; ?></span><div><b><?php echo e($dlb); ?></b><?php echo $this_one ? ' <span class="bdg ok">dieses Gerät</span>' : ''; ?><small><?php echo e($se['ip']); ?> · angemeldet <?php echo e(ago($se['created'])); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?></small></div>
                         <?php if (!$this_one): ?><form method="POST"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="session_revoke"><input type="hidden" name="sid" value="<?php echo e($se['id']); ?>"><button class="btn btn-sm" title="Abmelden">⏻</button></form><?php endif; ?></div>
                 <?php endforeach; ?>
+                </div>
                 <form method="POST" style="margin-top: 14px;" onsubmit="return confirm('Alle anderen Geräte/Browser abmelden?');"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="account_logout_everywhere"><button class="btn btn-sm btn-danger" style="width: 100%;">Alle anderen Geräte abmelden</button></form>
             </div>
         </div>
