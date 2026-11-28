@@ -133,7 +133,7 @@ auth_require_setup();
 <article class="panel dk-card sz-m" id="vrc-einstellungen">
     <h3>Einstellungen &amp; Themes</h3>
     <ul>
-        <li><b>Themes:</b> mehrere Designs und eigene Hintergründe. Das helle Theme „Warm“ findest du unter „Einstellungen → Darstellung“.</li>
+        <li><b>Themes:</b> mehrere Designs und eigene Hintergründe. Das helle Theme „Warm“ findest du unter „Einstellungen → 🎨 Oberfläche“ (oder über 🎨 unten rechts).</li>
         <li><b>Sprache:</b> Deutsch, Englisch, Französisch und Japanisch.</li>
         <li><b>Layout:</b> Mit dem Knopf „🧩 Layout“ in der Kopfzeile legst du jede Karte als S, M, L oder XL fest. Die Auswahl merkt sich jede Seite. „Zurücksetzen“ stellt die Standardgrößen wieder her.</li>
         <li><b>Barrierefreiheit:</b> Die App folgt den Windows-Einstellungen für weniger Bewegung, weniger Transparenz und höheren Kontrast.</li>
@@ -151,9 +151,9 @@ auth_require_setup();
     <h4>Windows zeigt eine SmartScreen-Warnung. Was tue ich?</h4>
     <p>Wähle „Weitere Informationen“ und dann „Trotzdem ausführen“.</p>
     <h4>Wie bekomme ich Updates?</h4>
-    <p>In den Einstellungen unter „Info“ kannst du nach Updates suchen.</p>
+    <p>VRC Nexus aktualisiert sich automatisch. Unter „Einstellungen → ℹ️ Über“ siehst du die Version und kannst selbst nach Updates suchen.</p>
     <h4>Brauche ich ein Konto bei GhostNode?</h4>
-    <p>Nein. VRC Nexus hat keinen Server und kein eigenes Konto; du meldest dich nur mit deinem VRChat-Konto an.</p>
+    <p>Nein. Du meldest dich nur mit deinem VRChat-Konto an, deine Daten bleiben auf deinem PC. Ein GhostNode-Konto ist optional (z. B. für Community, Cloud-Sicherung oder Lizenzen).</p>
     <h4>Wird mein VRChat-Passwort gespeichert?</h4>
     <p>Nein. Gespeichert wird nur das verschlüsselte Sitzungs-Cookie.</p>
     <h4>Läuft VRC Nexus weiter, wenn ich das Fenster schließe?</h4>
