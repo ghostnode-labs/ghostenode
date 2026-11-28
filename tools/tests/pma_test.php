@@ -4,7 +4,7 @@
  * keine echte MariaDB-Installation von phpMyAdmin nötig (Einstellungsdatei, Sitzungsordner und „phpMyAdmin“ liegen in einem Wegwerf-Ordner).
  *   php tools/tests/pma_test.php            (SQLite in einem Wegwerf-Ordner)
  *   php my.php tools/tests/pma_test.php     (gegen ein lokales Test-MySQL/MariaDB: $GLOBALS['__db_cfg'] vorher setzen)
- * Geprüft: Recht database.admin (nur Administratoren von selbst), 403 ohne Recht, Zwei-Faktor-Pflicht der Passwort-Richtlinie, Herkunft (Origin/Referer
+ * Geprüft: Recht database.admin (nur Administratoren von selbst), 403 ohne Recht, Zwei-Faktor immer Pflicht (auch bei ausgeschalteter Richtlinie; Karte mit Hinweis und gesperrtem „Öffnen“), Herkunft (Origin/Referer
  * fremd oder fehlend) und Formular-Schlüssel, Sitzung mit den Werten aus der Einstellungsdatei (Passwort nie in HTML/Kopfzeilen), Protokoll,
  * Abmelden (phpMyAdmin und Webseite) löscht die Sitzung, SQLite bzw. nicht installiert → Erklär-Karte mit „ghostnode pma“.
  */
@@ -63,12 +63,14 @@ putenv('GN_PMA_CONF=' . $conf);
 // ---------- Prüfung des Kontos (2FA, Vorschau, Passwortwechsel) ----------
 $base = ['id' => 1, 'username' => 'x', 'permissions' => ['admin.access', 'database.admin'], 'totp_secret' => '', 'must_change_pw' => 0];
 set_setting('pw_admin_2fa', '0');
-t(pma_denied_reason($base) === null, 'mit Recht und ohne 2FA-Pflicht: erlaubt');
+t(str_contains((string)pma_denied_reason($base), 'Zwei-Faktor'), 'ohne 2FA: verweigert – auch wenn die Richtlinie „2FA für Admins“ aus ist');
+t(pma_denied_reason(['totp_secret' => 'JBSWY3DPEHPK3PXP'] + $base) === null, 'mit Recht und mit 2FA: erlaubt (Richtlinie aus)');
+$base['totp_secret'] = 'JBSWY3DPEHPK3PXP';   // folgende Prüfungen: Konto hat 2FA
 t(str_contains((string)pma_denied_reason(['permissions' => ['admin.access']] + $base), 'Recht'), 'ohne database.admin: verweigert');
 t(str_contains((string)pma_denied_reason(['preview' => ['role' => 'X']] + $base), 'Ansicht als Rolle'), '„Ansicht als Rolle“: verweigert');
 t(str_contains((string)pma_denied_reason(['must_change_pw' => 1] + $base), 'Passwort'), 'offener Passwortwechsel: verweigert');
 set_setting('pw_admin_2fa', '1');
-t(str_contains((string)pma_denied_reason($base), 'Zwei-Faktor'), 'Richtlinie „2FA für Admins“: ohne 2FA verweigert');
+t(str_contains((string)pma_denied_reason(['totp_secret' => ''] + $base), 'Zwei-Faktor'), 'Richtlinie „2FA für Admins“: ohne 2FA verweigert');
 t(pma_denied_reason(['totp_secret' => 'JBSWY3DPEHPK3PXP'] + $base) === null, 'Richtlinie „2FA für Admins“: mit 2FA erlaubt');
 set_setting('pw_admin_2fa', '0');
 t(pma_denied_reason(null) !== null, 'nicht angemeldet: verweigert');
@@ -161,7 +163,7 @@ try {
     $tok = $token($jd);
     t($r['code'] === 200 && str_contains($r['body'], 'tab=pma"') && str_contains($r['body'], 'Datenbank (phpMyAdmin)'), 'mit database.admin: Eintrag „Datenbank (phpMyAdmin)“ sichtbar');
     t(!$leak($r) && !str_contains($r['body'], T_PATH) && !str_contains($r['body'], T_SESS), 'Karte zeigt weder Passwort noch geheimen Pfad noch Sitzungsnamen');
-    if (db_is_mysql()) t($tok !== '' && str_contains($r['body'], 'target="_blank"') && str_contains($r['body'], 'ghostnode_pma') && str_contains($r['body'], '5.2.3'), 'Karte: Version, DB-Benutzer, Öffnen (neuer Tab)');
+    if (db_is_mysql()) t($tok === '' && str_contains($r['body'], 'ghostnode_pma') && str_contains($r['body'], '5.2.3') && str_contains($r['body'], ' disabled aria-disabled="true"'), 'Karte: Version, DB-Benutzer; ohne 2FA „Öffnen“ gesperrt');
     else t(str_contains($r['body'], 'gibt es nur mit MariaDB/MySQL') && $tok === '', 'SQLite: Erklär-Karte statt Öffnen');
 
     if ($tok === '') $tok = $settok($jd, bin2hex(random_bytes(16)));   // SQLite: Karte ohne Formular → Schlüssel für die Prüfungen setzen
@@ -175,10 +177,17 @@ try {
     t($r['code'] === 403 && !$sess_files(), 'falscher Formular-Schlüssel (CSRF): 403');
 
     if (db_is_mysql()) {
+        set_setting('pw_admin_2fa', '0');
+        $r = req('/admin.php?tab=pma', $jd);
+        t(str_contains($r['body'], 'nur mit Zwei-Faktor') && str_contains($r['body'], 'tab=account#tfa') && preg_match('/<button type="button" class="btn btn-gold btn-lg" disabled/', $r['body']) && !str_contains($r['body'], 'action="pma.php"'), 'ohne 2FA: Karte mit Hinweis + Link, „Öffnen“ gesperrt');
+        $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
+        t($r['code'] === 403 && str_contains($r['body'], 'Zwei-Faktor') && !$sess_files(), 'ohne 2FA (Richtlinie aus): 403, keine Sitzung');
         set_setting('pw_admin_2fa', '1');
         $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
-        t($r['code'] === 403 && str_contains($r['body'], 'Zwei-Faktor') && !$sess_files(), 'Richtlinie 2FA: ohne Zwei-Faktor 403, keine Sitzung');
+        t($r['code'] === 403 && !$sess_files(), 'ohne 2FA (Richtlinie an): 403, keine Sitzung');
         $sdb->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$UA['dba']]);
+        $r = req('/admin.php?tab=pma', $jd);
+        t($token($jd) === $tok && str_contains($r['body'], 'target="_blank"') && !str_contains($r['body'], ' disabled aria-disabled="true"'), 'mit 2FA: „Öffnen“ (neuer Tab) aktiv, gleicher Formular-Schlüssel');
         $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
         $files = $sess_files(); $raw = $files ? (string)file_get_contents($files[0]) : '';
         t($r['code'] === 303 && preg_match('#Location: ' . preg_quote(T_PATH, '#') . '\s#', $r['head']) && count($files) === 1, 'mit 2FA: 303 auf den geheimen Pfad, Sitzung geschrieben');
@@ -194,6 +203,9 @@ try {
         $r = req('/admin.php', $jd, ['action' => 'logout'], $same);
         t(!$sess_files(), 'Abmelden auf der Webseite beendet auch phpMyAdmin');
     } else {
+        $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
+        t($r['code'] === 403 && str_contains($r['body'], 'Zwei-Faktor') && !$sess_files(), 'ohne 2FA (Richtlinie aus): 403, keine Sitzung');
+        $sdb->prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP' WHERE id = ?")->execute([$UA['dba']]);
         $r = req('/pma.php', $jd, ['action' => 'open', 'pma_token' => $tok], $same);
         t($r['code'] === 302 && str_contains(urldecode($r['head']), 'nutzt SQLite') && !$sess_files() && !$leak($r), 'SQLite: Öffnen → zurück mit Erklärung, keine Sitzung');
     }

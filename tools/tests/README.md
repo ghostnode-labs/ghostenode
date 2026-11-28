@@ -110,6 +110,6 @@ php tools/tests/pma_test.php                    # SQLite in einem Wegwerf-Ordner
 php my.php tools/tests/pma_test.php             # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
 ```
 
-Geprüft werden das Recht `database.admin` (nur Administratoren von selbst), 403 ohne Recht, Zwei-Faktor-Pflicht der Passwort-Richtlinie, „Ansicht als Rolle“, Herkunft (fremd oder fehlend) und Formular-Schlüssel,
+Geprüft werden das Recht `database.admin` (nur Administratoren von selbst), 403 ohne Recht, Zwei-Faktor immer Pflicht (auch bei ausgeschalteter Richtlinie; Karte mit Hinweis und gesperrtem „Öffnen“), „Ansicht als Rolle“, Herkunft (fremd oder fehlend) und Formular-Schlüssel,
 die Sitzung für phpMyAdmin mit den Werten aus der Einstellungsdatei (Passwort nie in HTML oder Kopfzeilen, Cookie HttpOnly + SameSite=Strict), Protokoll-Einträge mit Benutzer und IP,
 Abmelden in phpMyAdmin und auf der Webseite (Sitzung weg) sowie die Erklär-Karte bei SQLite bzw. ohne Installation.

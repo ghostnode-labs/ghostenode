@@ -6,7 +6,7 @@
  * /opt/ghostnode/phpmyadmin, eigener MariaDB-Benutzer nur für die Datenbank der Webseite, geheimer Pfad /pma-<zufall>/.
  * Das Script schreibt /etc/ghostnode/pma.env (0640 root:ghostnode) – nur diese Datei kennt Pfad, Sitzungsname und DB-Passwort.
  *
- * Anmeldung („signon“): pma.php prüft Anmeldung, Recht, Zwei-Faktor-Pflicht, Herkunft und Formular-Schlüssel, schreibt dann
+ * Anmeldung („signon“): pma.php prüft Anmeldung, Recht, Zwei-Faktor (immer Pflicht), Herkunft und Formular-Schlüssel, schreibt dann
  * serverseitig eine eigene Sitzung (Name aus pma.env) mit den DB-Zugangsdaten und leitet auf den geheimen Pfad weiter.
  * Das Passwort steht nie im HTML, nie in einer URL und nie im Browser – nur in der Sitzungsdatei auf dem Server (0700-Ordner).
  * Abmelden der Webseite (auth_logout) löscht diese Sitzung mit; phpMyAdmin selbst löscht sie nach 24 min Leerlauf bzw. 8 h.
@@ -84,8 +84,9 @@ function pma_denied_reason(?array $u): ?string {
     if (!empty($u['preview'])) return 'Nicht während „Ansicht als Rolle“ – erst die Vorschau beenden.';
     if (!in_array(PMA_PERMISSION, $u['permissions'] ?? [], true)) return 'Dafür fehlt deiner Rolle das Recht „' . (PERMISSIONS[PMA_PERMISSION][0] ?? PMA_PERMISSION) . '“.';
     if (!empty($u['must_change_pw'])) return 'Bitte zuerst dein Passwort ändern.';
-    if (password_policy()['admin_2fa'] && (string)($u['totp_secret'] ?? '') === '')
-        return 'Die Passwort-Richtlinie verlangt Zwei-Faktor-Anmeldung – richte sie unter „Mein Konto“ ein, dann geht phpMyAdmin.';
+    // Immer Pflicht (unabhängig von der Passwort-Richtlinie pw_admin_2fa): direkter Datenbank-Zugriff nur mit Zwei-Faktor
+    if ((string)($u['totp_secret'] ?? '') === '')
+        return 'phpMyAdmin geht nur mit Zwei-Faktor-Anmeldung. Richte sie unter „Mein Konto → Zwei-Faktor“ ein, dann lässt sich phpMyAdmin öffnen.';
     return null;
 }
 

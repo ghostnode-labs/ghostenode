@@ -52,7 +52,9 @@ function admin_pma_view(): void {
         . ($st['prev'] !== '' ? pma_kv('Vorherige Version (Rollback)', $st['prev']) : '');
     if ($st['installed'] !== '' && $st['pinned'] !== '' && $st['installed'] !== $st['pinned']) echo '<div class="flash warn" style="margin:10px 0 0">Installiert ist nicht die festgelegte Version – auf dem Server <code>ghostnode pma update</code> ausführen.</div>';
     if ($why !== null) {
-        echo '<div class="flash warn" style="margin:12px 0 0">🔐 ' . e($why) . (str_contains($why, 'Zwei-Faktor') ? ' <a href="admin.php?tab=account">Zu „Mein Konto“</a>' : '') . '</div>';
+        $tfa = str_contains($why, 'Zwei-Faktor');
+        echo '<div class="flash warn" style="margin:12px 0 0">🔐 ' . e($why) . ($tfa ? ' <a href="admin.php?tab=account#tfa">Zwei-Faktor einrichten (Mein Konto)</a>' : '') . '</div>'
+            . '<div class="pma-open"><button type="button" class="btn btn-gold btn-lg" disabled aria-disabled="true" title="' . e($why) . '">🗄 Öffnen</button></div>';
     } else {
         echo '<div class="pma-open">' . $form(true, '🗄 Öffnen', 'btn btn-gold btn-lg') . $form(false, 'Im selben Fenster öffnen', 'btn btn-sm') . '</div>'
             . '<p class="muted small">Öffnet in einem neuen Tab (in der VRC-Nexus-App: „Im selben Fenster öffnen“). Jede Anmeldung wird im <a href="admin.php?tab=audit">Protokoll</a> vermerkt.'
