@@ -63,7 +63,11 @@
         if (document.body.hasAttribute('data-no-langswitch')) return;
         if (!box) {
             box = document.createElement('div'); box.className = 'gn-lang'; box.setAttribute('data-no-i18n', '');
-            document.body.append(box);
+            // in die Navigation: links neben „Dashboard“ (Startseite) bzw. neben dem Konto (alle anderen Seiten); sonst unten links
+            const acc = document.querySelector('.ld-acc'), user = document.querySelector('.gn-nav .gn-user');
+            if (acc) { box.classList.add('in-nav'); acc.prepend(box); }
+            else if (user) { box.classList.add('in-nav'); user.before(box); }
+            else document.body.append(box);
             box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.l) { set(b.dataset.l); return; } box.classList.toggle('open'); });
             document.addEventListener('click', e => { if (box && !box.contains(e.target)) box.classList.remove('open'); });
         }
@@ -76,6 +80,7 @@
         if (X && window.SiteDict) for (const l of Object.keys(X)) window.SiteDict[l] = Object.assign({}, window.SiteDict[l] || {}, X[l]);
         const css = document.createElement('style');
         css.textContent = '.gn-lang{position:fixed;left:12px;bottom:12px;z-index:9000;font-size:.82rem}.gn-lang-btn{background:var(--panel-bg,#0b121b);color:var(--text-main,#e2e8f0);border:1px solid var(--border-color,#2a3a4a);padding:5px 9px;border-radius:16px;cursor:pointer}'
+            + '.gn-lang.in-nav{position:relative;left:auto;bottom:auto;z-index:60;display:inline-flex;align-items:center;flex:0 0 auto;margin:0 6px}.gn-lang .gn-lang-btn{white-space:nowrap}.gn-nav:has(.gn-lang) .gn-search input{width:150px}.gn-lang.in-nav .gn-lang-btn{border-radius:4px;padding:4px 9px;font-size:.78rem}.gn-lang.in-nav .gn-lang-menu{bottom:auto;top:calc(100% + 6px);left:auto;right:0}'
             + '.gn-lang-menu{display:none;position:absolute;bottom:34px;left:0;background:var(--panel-bg,#0b121b);border:1px solid var(--border-color,#2a3a4a);min-width:140px}.gn-lang.open .gn-lang-menu{display:block}'
             + '.gn-lang-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text-main,#e2e8f0);padding:7px 10px;cursor:pointer}.gn-lang-menu button.on,.gn-lang-menu button:hover{background:rgba(56,213,230,.12)}';
         document.head.append(css);
