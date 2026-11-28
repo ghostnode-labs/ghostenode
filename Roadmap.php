@@ -4,50 +4,22 @@ declare(strict_types=1);
 /**
  * VRC Nexus Roadmap – 5.x-Plan, Rückblick 3.x/4.x, Ideen-Pool.
  * Öffentlich lesbar. Status (erledigt / in Arbeit / geplant) wird serverseitig gespeichert und ist für alle sichtbar;
- * ändern dürfen nur freigeschaltete Bearbeiter (Roadmap-Passwort, SHA-512) oder Admins der Seite.
+ * ändern dürfen nur angemeldete Konten mit dem Recht „roadmap.edit“ (Admin → Rollen & Rechte; Administratoren immer).
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php'; // Lädt auch das bestehende Auth-System der Website.
 auth_require_setup();
 
-const ROADMAP_PASSWORD_SHA512 = '8af0d7279882a570a1f446fc368d40db612ad550c8a9b88f5ef145679462f8b88b730e531e7453063cb1c74fea4e7d6af1c0ac6b375a85b6e18ce9d7fb9e573a';
 const RM_STATES = ['planned' => 'Geplant', 'wip' => 'In Arbeit', 'done' => 'Erledigt'];
 
 if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 if (empty($_SESSION['roadmap_csrf'])) $_SESSION['roadmap_csrf'] = bin2hex(random_bytes(32));
 
-$error = '';
+// ---------- Bearbeiten: normale GhostNode-Anmeldung + Recht „roadmap.edit“ (Rollen & Rechte im Admin) ----------
 $edit_requested = isset($_GET['edit']) && $_GET['edit'] === '1';
-
-// ---------- Anmeldung für den Bearbeitungsmodus ----------
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['roadmap_login'])) {
-    if (!hash_equals($_SESSION['roadmap_csrf'], (string)($_POST['csrf'] ?? ''))) {
-        $error = 'Ungültige Anfrage. Bitte lade die Seite neu.';
-    } elseif (!empty($_SESSION['roadmap_lock_until']) && time() < (int)$_SESSION['roadmap_lock_until']) {
-        $error = 'Zu viele Fehlversuche. Bitte später erneut versuchen.';
-    } elseif (hash_equals(ROADMAP_PASSWORD_SHA512, hash('sha512', (string)($_POST['password'] ?? '')))) {
-        session_regenerate_id(true);
-        $_SESSION['roadmap_authenticated'] = true;
-        $_SESSION['roadmap_failures'] = 0;
-        $_SESSION['roadmap_lock_until'] = 0;
-        $_SESSION['roadmap_csrf'] = bin2hex(random_bytes(32));
-        header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?') . '?edit=1');
-        exit;
-    } else {
-        $_SESSION['roadmap_failures'] = (int)($_SESSION['roadmap_failures'] ?? 0) + 1;
-        if ($_SESSION['roadmap_failures'] >= 5) { $_SESSION['roadmap_failures'] = 0; $_SESSION['roadmap_lock_until'] = time() + 900; }
-        $error = 'Passwort ist nicht korrekt.';
-        $edit_requested = true;
-    }
-}
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['roadmap_logout'])) {
-    if (hash_equals($_SESSION['roadmap_csrf'], (string)($_POST['csrf'] ?? ''))) { unset($_SESSION['roadmap_authenticated']); session_regenerate_id(true); }
-    header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?'));
-    exit;
-}
-$is_admin = function_exists('can') && can('admin.access');
-$can_edit = !empty($_SESSION['roadmap_authenticated']) || $is_admin;
-$edit_mode = $can_edit && ($edit_requested || $is_admin && isset($_GET['edit']));
+$rm_user = function_exists('current_user') ? current_user() : null;
+$can_edit = function_exists('can') && can('roadmap.edit');
+$edit_mode = $can_edit && $edit_requested;
 $show_edit_login = $edit_requested && !$can_edit;
 
 // ---------- Status-Speicher (für alle sichtbar) ----------
@@ -877,11 +849,10 @@ button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.64rem}
 <div class="rm-wrap">
 <div class="rm-top">
     <a href="index.php" class="nav-back">&larr; STARTSEITE</a><a href="dashboard.php" class="nav-back">DASHBOARD</a><span class="sp"></span>
-    <?php if ($edit_mode): ?><span class="rm-st rm-st-wip">Bearbeitungsmodus</span>
-        <?php if (!empty($_SESSION['roadmap_authenticated'])): ?><form method="post"><input type="hidden" name="csrf" value="<?= e($_SESSION['roadmap_csrf']) ?>"><button class="btn btn-sm btn-danger" name="roadmap_logout" value="1">Bearbeiten beenden</button></form><?php else: ?><a class="btn btn-sm" href="Roadmap.php">Ansicht</a><?php endif; ?>
-    <?php else: ?><a class="btn btn-sm" href="?edit=1">✎ Bearbeiten</a><?php endif; ?>
+    <?php if ($edit_mode): ?><span class="rm-st rm-st-wip">Bearbeitungsmodus</span><a class="btn btn-sm" href="Roadmap.php">Bearbeiten beenden</a>
+    <?php elseif ($can_edit): ?><a class="btn btn-sm" href="?edit=1">✎ Bearbeiten</a><?php endif; ?>
 </div>
-<?php if ($show_edit_login): ?><form class="rm-login" method="post"><b>Bearbeitungsmodus freischalten</b><p class="rm-note">Die Roadmap bleibt öffentlich lesbar. Nur das Ändern des Status braucht das Passwort.</p><input name="password" type="password" autocomplete="current-password" required autofocus placeholder="Passwort"><input type="hidden" name="csrf" value="<?= e($_SESSION['roadmap_csrf']) ?>"> <button class="btn btn-sm btn-gold" name="roadmap_login" value="1">Freischalten</button><?php if ($error !== ''): ?><p class="rm-err"><?= e($error) ?></p><?php endif; ?></form><?php endif; ?>
+<?php if ($show_edit_login): ?><div class="rm-login"><b>Bearbeiten</b><p class="rm-note"><?php if ($rm_user): ?>Deinem Konto fehlt das Recht „Roadmap bearbeiten“ (Admin → Rollen &amp; Rechte).<?php else: ?>Die Roadmap ist öffentlich lesbar. Zum Ändern des Status mit deinem GhostNode-Konto anmelden.<?php endif; ?></p><?php if (!$rm_user): ?><a class="btn btn-sm btn-gold" href="admin.php?next=<?= e(rawurlencode('Roadmap.php?edit=1')) ?>">Anmelden</a><?php endif; ?></div><?php endif; ?>
 
 <header class="rm-hero">
     <div class="rm-eyebrow">GHOSTNODE · VRC NEXUS · ROADMAP</div>
