@@ -100,3 +100,17 @@ Geprüft werden Migration 3, ohne Server-Schlüssel kein Ausstellen (Hinweis, Sp
 Kreuztest der Unterschrift mit der App (gleicher Test-Schlüssel und gleiche Tag-Liste in `apps/vrc-nexus/tests/backend.test.js`), nie „mod“ und nie das Besitzer-Konto
 über den Server-Schlüssel, Abgleich der Besitzer-App überschreibt Web-Schlüssel nicht, CSV ohne Formel-Einschleusung, Tag-Farben mit Kontrast ≥ 4,5:1,
 Rechte (ohne `licenses.manage` 403) und Schutz gegen fremde Herkunft (Origin/Referer).
+
+## Gameserver-Panel (Pelican): OIDC-Anmeldung, Widget „🎮 Gameserver“, Admin-Karte
+
+Nur Testdaten und ein Mock-Panel (eingebauter PHP-Server mit mehreren Workern) – kein echtes Panel, keine echten Konten:
+
+```bash
+php tools/tests/pelican_test.php                # SQLite
+php my.php tools/tests/pelican_test.php         # gleiche Tests gegen ein lokales Test-MySQL
+```
+
+Geprüft: Recht `panel.access`, Migration (oauth_codes.oidc, oauth_apps.req_perm), Panel-App idempotent (+ `--rotate`), id_token (RS256, JWKS, nonce, sub, email),
+nur Konten mit Recht, normale OAuth-Apps unverändert, API-Schlüssel verschlüsselt je Konto, Client-API nur mit eigenem Schlüssel, Start/Stopp nur per POST +
+gleiche Herkunft + Anmeldung + Recht, Admin-Karte.
+
