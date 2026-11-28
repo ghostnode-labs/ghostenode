@@ -18,6 +18,10 @@
 const NW_TRUSTED = [
     'MCowBQYDK2VwAyEAg3Ejm0ec/StudDQryGwNGNr55UKQT3EQYvdPhL3dvo4=',
 ];
+/** öffentliche Server-Schlüssel (Ed25519, SPKI/DER base64), mit denen die Webseite Schlüssel ausstellt – dieselben wie in der App (backend/nsfw.js, SERVER_TRUSTED).
+ *  Der aktuelle Server-Schlüssel (GN_NEXUS_LIC_KEY bzw. /etc/ghostnode/nexus-lic.key) gilt hier immer; frühere bleiben nach einem Wechsel in dieser Liste,
+ *  damit schon ausgestellte Schlüssel gültig bleiben. Schlüssel vom Server dürfen nie das Besitzer-Konto und nie „mod“ (Moderator) tragen. */
+const NW_SERVER_TRUSTED = [];
 /** SHA-256 der VRChat-User-ID des Besitzers (wie in der App) */
 const NW_OWNER_HASH = '23e799d90cf62600203499e3f4d2712bb1a016e71dac64718b2c7d8267b2789e';
 const NW_REASONS = ['crasher' => ['💥', 'Crasher'], 'ripper' => ['🏴‍☠️', 'Ripper'], 'troll' => ['🧌', 'Troll'], 'other' => ['⚠', 'Sonstiges']];
@@ -46,6 +50,33 @@ function nw_rate_over(string $ip, int $max): bool {
 }
 /** vertrauenswürdige Schlüssel – zum Testen kann der Server per Umgebungsvariable einen zusätzlichen bekommen (nie über das Netz) */
 function nw_trusted(): array { $t = NW_TRUSTED; $x = (string)getenv('NEXUS_WARN_TEST_PUBKEY'); if ($x !== '') $t[] = $x; return $t; }
+/** SPKI-Kopf für Ed25519 (wie Node/Electron „spki“/„der“) */
+const NW_SPKI_ED25519 = '302a300506032b6570032100';
+/**
+ * Geheimer Server-Schlüssel (32-Byte-Seed, base64) – nur aus der Server-Umgebung: GN_NEXUS_LIC_KEY oder Datei (GN_NEXUS_LIC_KEY_FILE,
+ * Standard /etc/ghostnode/nexus-lic.key, angelegt von „ghostnode update“). Nie im Git, nie in der Datenbank, nie in einer Antwort.
+ */
+function nw_server_seed(): string {
+    $raw = trim((string)getenv('GN_NEXUS_LIC_KEY'));
+    if ($raw === '') {
+        $f = (string)getenv('GN_NEXUS_LIC_KEY_FILE');
+        if ($f === '') $f = '/etc/ghostnode/nexus-lic.key';
+        $raw = @is_readable($f) ? trim((string)@file_get_contents($f, false, null, 0, 512)) : '';
+    }
+    if ($raw === '' || !function_exists('sodium_crypto_sign_seed_keypair')) return '';
+    $bin = base64_decode($raw, true);
+    if ($bin === false) return '';
+    if (strlen($bin) === SODIUM_CRYPTO_SIGN_SECRETKEYBYTES) $bin = substr($bin, 0, SODIUM_CRYPTO_SIGN_SEEDBYTES);   // auch ein kompletter geheimer Schlüssel geht
+    return strlen($bin) === SODIUM_CRYPTO_SIGN_SEEDBYTES ? $bin : '';
+}
+/** öffentlicher Teil des aktuellen Server-Schlüssels (SPKI base64) oder '' */
+function nw_server_pub(): string {
+    $seed = nw_server_seed();
+    if ($seed === '') return '';
+    return base64_encode(hex2bin(NW_SPKI_ED25519) . sodium_crypto_sign_publickey(sodium_crypto_sign_seed_keypair($seed)));
+}
+/** vertrauenswürdige Server-Schlüssel: angeheftete Liste + aktueller Schlüssel */
+function nw_server_keys(): array { $l = NW_SERVER_TRUSTED; $p = nw_server_pub(); if ($p !== '') $l[] = $p; return array_values(array_unique($l)); }
 function nw_b64u(string $s): string { return (string)base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4), true); }
 function nw_cut(string $s, int $n): string { return mb_substr(trim(str_replace("\r", '', $s)), 0, $n); }
 function nw_min(): int { return max(1, min(10, (int)setting('nexuswarn_min', '2'))); }
@@ -60,13 +91,16 @@ function nw_auth(string $token): array {
     if (!function_exists('sodium_crypto_sign_verify_detached')) throw new NwError('Auf dem Server fehlt die PHP-Erweiterung „sodium“.');
     if (!preg_match('/^NXK1\.([\w-]+)\.([\w-]+)$/', trim($token), $m)) throw new NwError('Kein gültiger VRC-Nexus-Freischalt-Schlüssel.');
     $sig = nw_b64u($m[2]);
-    $ok = false;
-    if (strlen($sig) === SODIUM_CRYPTO_SIGN_BYTES) foreach (nw_trusted() as $spki) {
-        $pk = substr((string)base64_decode($spki), -SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES);
-        try { $ok = sodium_crypto_sign_verify_detached($sig, $m[1], $pk); } catch (Throwable $e) { $ok = false; }
-        if ($ok) break;
+    $by = '';   // owner = Schlüssel der Besitzerin (App), server = Server-Schlüssel der Webseite
+    if (strlen($sig) === SODIUM_CRYPTO_SIGN_BYTES) foreach (['owner' => nw_trusted(), 'server' => nw_server_keys()] as $kind => $list) {
+        foreach ($list as $spki) {
+            $pk = substr((string)base64_decode($spki), -SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES);
+            if (strlen($pk) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) continue;
+            try { $ok = sodium_crypto_sign_verify_detached($sig, $m[1], $pk); } catch (Throwable $e) { $ok = false; }
+            if ($ok) { $by = $kind; break 2; }
+        }
     }
-    if (!$ok) throw new NwError('Unterschrift des Schlüssels ungültig.');
+    if ($by === '') throw new NwError('Unterschrift des Schlüssels ungültig.');
     $p = json_decode(nw_b64u($m[1]), true);
     if (!is_array($p) || !preg_match(NW_UID, (string)($p['uid'] ?? ''))) throw new NwError('Schlüssel beschädigt.');
     if (!empty($p['exp']) && (int)$p['exp'] < time()) throw new NwError('Der Schlüssel ist abgelaufen.');
@@ -75,8 +109,10 @@ function nw_auth(string $token): array {
     $uid = strtolower((string)$p['uid']);
     $uids = [$uid];   // 3.4.2: je Schlüssel genau ein Konto (kein Multiaccount-Schlüssel)
     $f = is_array($p['f'] ?? null) ? $p['f'] : [];
+    // Server-Schlüssel: nie für das Besitzer-Konto, nie mit Moderator-Rechten (die vergibt nur die Besitzerin in der App)
+    if ($by === 'server' && (nw_is_owner($uid) || in_array('mod', $f, true))) throw new NwError('Unterschrift des Schlüssels ungültig.');
     // Admin = Besitzerin oder Schlüssel mit dem Recht „mod“ (Moderator) (vergibt nur die Besitzerin im Admin-Bereich der App)
-    return ['uid' => $uid, 'uids' => $uids, 'admin' => nw_is_owner($uid) || in_array('mod', $f, true), 'owner' => nw_is_owner($uid), 'kid' => $kid];
+    return ['uid' => $uid, 'uids' => $uids, 'admin' => nw_is_owner($uid) || in_array('mod', $f, true), 'owner' => nw_is_owner($uid), 'kid' => $kid, 'by' => $by];
 }
 
 function nw_log(string $actor, string $action, string $target = '', string $detail = ''): void {

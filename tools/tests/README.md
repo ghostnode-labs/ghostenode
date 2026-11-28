@@ -86,3 +86,17 @@ Geprüft werden Migration 1 (Tabellen `vip_lists`, `vip_entries`, `vip_kofi_seen
 keine Notizen in der Ausgabe, Cache-Header/ETag/304, 404/405, Rate-Limit (429), Ko-fi-Webhook (ohne Token 503, falsches Token 401, richtiges Token 200, Duplikat per message_id,
 Name aus `vrc: …`, Abo verlängert, private Unterstützung wartet, keine E-Mail/Betrag/Nachricht/Transaktions-ID gespeichert, Token nur verschlüsselt bzw. aus `GN_KOFI_TOKEN`)
 und der Gist-Spiegel (anlegen per POST, ändern per PATCH, gelöschte Listen entfernen, Hash = kein unnötiger Aufruf, Drosselung, Aufgabe `vipgist`, falsches Token).
+
+## Lizenz-Verwaltung auf der Webseite (Admin → 🔑 Lizenzen & Tags, inc/admin/lic_tab.php)
+
+Reine PHP-Tests mit einem festen **Test**-Server-Schlüssel (nie der echte aus `/etc/ghostnode/nexus-lic.key`), keine echten Konten; starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/nexuslic_admin_test.php         # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/nexuslic_admin_test.php  # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden Migration 3, ohne Server-Schlüssel kein Ausstellen (Hinweis, Sperren geht weiter), Ausstellen/Verlängern/Tags ändern (je Schlüssel und je Person),
+Kreuztest der Unterschrift mit der App (gleicher Test-Schlüssel und gleiche Tag-Liste in `apps/vrc-nexus/tests/backend.test.js`), nie „mod“ und nie das Besitzer-Konto
+über den Server-Schlüssel, Abgleich der Besitzer-App überschreibt Web-Schlüssel nicht, CSV ohne Formel-Einschleusung, Tag-Farben mit Kontrast ≥ 4,5:1,
+Rechte (ohne `licenses.manage` 403) und Schutz gegen fremde Herkunft (Origin/Referer).

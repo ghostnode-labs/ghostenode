@@ -454,3 +454,50 @@ code.wrap { word-break: break-all; display: inline-block; }
 .vip-warnbox ul { margin: 6px 0 0 18px; padding: 0; }
 .vip-log td { font-size: .8rem; }
 @media (max-width: 900px) { .vip-sort { margin-left: 0; width: 100%; } }
+
+/* ===================== 9.0: 🔑 Lizenzen & Tags (inc/admin/lic_tab.php) – 4er-Raster, Kontrast ≥ 4,5:1 ===================== */
+.lic-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lic-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.lic-grid > .sz-s { grid-column: span 1; } .lic-grid > .sz-m { grid-column: span 2; } .lic-grid > .sz-l { grid-column: span 3; } .lic-grid > .sz-xl { grid-column: 1 / -1; }
+.lic-grid > .panel { margin: 0; min-width: 0; }
+.lic-fs { border: 0; padding: 0; margin: 0; min-width: 0; }
+.lic-checks { border: 1px solid var(--border-color); border-radius: var(--gn-radius-s, 6px); padding: 6px 10px 8px; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.lic-checks legend { font-size: .75rem; color: var(--text-muted); padding: 0 4px; }
+.lic-check { display: inline-flex; align-items: center; gap: 6px; min-height: var(--gn-hit, 28px); font-size: .85rem; color: var(--tc, var(--text-main)); cursor: pointer; }
+.lic-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; margin: 2px 2px 2px 0; border: 1px solid var(--tc, var(--border-color)); border-radius: 999px; color: var(--tc, var(--text-main));
+    background: color-mix(in srgb, var(--tc, #38d5e6) 12%, transparent); font-size: .78rem; font-weight: 600; line-height: 1.4; text-decoration: none; white-space: nowrap; }
+a.lic-tag { min-height: var(--gn-hit, 28px); }
+a.lic-tag:hover, a.lic-tag.on { background: color-mix(in srgb, var(--tc, #38d5e6) 24%, transparent); }
+.lic-tag b { color: var(--text-main); font-weight: 700; }
+.lic-tagcloud { display: flex; flex-wrap: wrap; gap: 4px; }
+.lic-st { display: inline-block; padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: .78rem; white-space: nowrap; }
+.lic-st-valid { color: var(--accent-green, #50fa7b); border-color: currentColor; }
+.lic-st-expiring { color: var(--accent-gold, #f3c262); border-color: currentColor; }
+.lic-st-expired { color: var(--text-muted); border-color: currentColor; }
+.lic-st-revoked { color: #ff7a7a; border-color: currentColor; }
+.lic-tok { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.lic-tok code { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: break-all; font-size: .75rem; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: var(--gn-radius-s, 6px); }
+.lic-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.lic-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+.lic-filter input[type=search] { flex: 1 1 260px; width: auto; min-width: 0; }
+.lic-filter select { flex: 0 1 auto; width: auto; max-width: 100%; }
+.lic-list .tbl-wrap { overflow-x: auto; max-width: 100%; }
+.lic-grid > .panel, .lic-grid > form.panel { overflow-wrap: anywhere; }
+.lic-tbl { min-width: 860px; }
+.lic-tbl td { vertical-align: top; }
+.lic-tbl tr.lic-revoked td, .lic-tbl tr.lic-expired td { opacity: .8; }
+.lic-act { white-space: nowrap; }
+.lic-act form { display: inline; }
+.lic-who { text-decoration: none; display: inline-flex; min-width: 24px; min-height: 24px; align-items: center; justify-content: center; }
+.lic-more { display: inline-block; vertical-align: top; }
+.lic-more[open] .lic-pop { white-space: normal; }
+.lic-pop { margin-top: 8px; display: grid; gap: 8px; width: min(440px, 80vw); }
+.lic-row { display: flex !important; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lic-row input[type=text] { flex: 1 1 140px; min-width: 0; }
+.lic-tagedit .btn { margin-top: 8px; }
+.lic-log { max-height: 420px; overflow: auto; font-size: .8rem; }
+.lic-log > div { padding: 3px 0; border-bottom: 1px solid rgba(56, 213, 230, .08); }
+.lic-hint { margin: 0 0 10px; }
+@media (max-width: 1100px) { .lic-grid, .lic-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lic-grid > .sz-l { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .lic-grid, .lic-kpis { grid-template-columns: minmax(0, 1fr); } .lic-grid > * { grid-column: 1 / -1 !important; } }
+@media (prefers-contrast: more) { .lic-tag, .lic-st { border-width: 2px; } }

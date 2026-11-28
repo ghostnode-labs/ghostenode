@@ -6,6 +6,7 @@
  *   POST nexuslic.php?a=check   {"token","version"} → {"valid":bool,"reason":"…"}
  *   POST nexuslic.php?a=sync    {"key","entries"}   → {"count":n,"revoked":[…]}   (nur Besitzerin, mit eigenem kurzlebigen Schlüssel; 8.4: entries[].token zur Zustellung)
  *   POST nexuslic.php?a=mine    {"token"}           → {"keys":[{"id","token","tags","exp"}]}  (8.4: Nexus-Konto-Token; NUR Schlüssel der eigenen VRChat-ID, nie gesperrt/Moderator)
+ *   POST nexuslic.php?a=serverkey                   → {"pub","configured","pinned"}           (9.0: öffentlicher Server-Schlüssel zum Vergleichen – nie der geheime)
  */
 require_once __DIR__ . '/inc/core/jsonguard.php'; json_guard();
 require_once __DIR__ . '/inc/core/pages.php';
@@ -25,6 +26,7 @@ try {
     if ($a === 'check') $out(nl_check((string)($in['token'] ?? ''), (string)($in['version'] ?? '')));
     if ($a === 'sync') $out(nl_sync((string)($in['key'] ?? ''), is_array($in['entries'] ?? null) ? $in['entries'] : []));
     if ($a === 'mine') $out(nl_mine((string)($in['token'] ?? '')));
+    if ($a === 'serverkey') $out(['pub' => nw_server_pub(), 'configured' => nl_can_sign(), 'pinned' => nl_server_pinned(), 'at' => time()]);
     $out(['error' => 'Unbekannte Aktion.'], 400);
 } catch (NxError $e) {
     $out(['error' => $e->getMessage()], 401);

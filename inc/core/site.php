@@ -53,6 +53,7 @@ const PERMISSIONS = [
     'market.manage'          => ['Plugin-Marktplatz: Plugins prüfen, freigeben, ablehnen und löschen', 'Marktplatz'],
     'nexus.age'              => ['Nexus: „Verified 18+“ manuell vergeben und entziehen (mit Grund, protokolliert)', 'Community'],
     'nexus.community'        => ['Nexus-Community verwalten: Beiträge, Profile, Weltbeschreibungen, Statistik', 'Community'],
+    'licenses.manage'        => ['Nexus-Lizenzen & Tags: Schlüssel ausstellen, verlängern, sperren, Tags ändern, Protokoll & CSV-Export', 'Community'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }

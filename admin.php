@@ -11,6 +11,7 @@ require_once __DIR__ . '/inc/admin/nexus_tabs.php';
 require_once __DIR__ . '/inc/admin/poster_tab.php';
 require_once __DIR__ . '/inc/admin/server_tab.php';
 require_once __DIR__ . '/inc/admin/vip_tab.php';
+require_once __DIR__ . '/inc/admin/lic_tab.php';   // 9.0: Lizenzen & Tags (Recht licenses.manage)
 require_once __DIR__ . '/inc/core/accounts.php';
 acc_schema();
 
@@ -171,12 +172,12 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'reg_save' => 'system.manage',
         'tasks_save' => 'system.manage', 'domains_save' => 'system.manage', 'fed_save' => 'system.manage', 'task_run' => 'system.manage', 'tasks_newkey' => 'system.manage', 'backup_delete' => 'backup.download', 'backup_now' => 'backup.download',
         // Nexus (VRC Nexus: Konten, Warnliste, Community, Chat)
-        'nx_service' => 'admin.access', 'nx_ban' => 'admin.access', 'nx_unban' => 'admin.access', 'nx_age_revoke' => 'nexus.age', 'nx_age_grant' => 'nexus.age', 'nx_cadm' => 'nexus.community', 'nx_lic' => 'admin.access', 'nx_cron' => 'admin.access',
+        'nx_service' => 'admin.access', 'nx_ban' => 'admin.access', 'nx_unban' => 'admin.access', 'nx_age_revoke' => 'nexus.age', 'nx_age_grant' => 'nexus.age', 'nx_cadm' => 'nexus.community', 'nx_cron' => 'admin.access',
         'nx_warn_settings' => 'admin.access', 'nx_warn_update' => 'admin.access', 'nx_warn_delete' => 'admin.access', 'nx_warn_clear' => 'admin.access', 'nx_warn_appeal' => 'admin.access',
         'nx_comm' => 'admin.access', 'nx_chat_remove' => 'admin.access',
         // VRChat-Poster
         'sv_do' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
-    ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage');
+    ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage');
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
@@ -215,6 +216,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($perm_for[$act]) && strpos($act, 'ps_') === 0) { $msg = admin_poster_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'sv_') === 0) { $msg = admin_server_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'vip_') === 0) { $msg = admin_vip_post($act, $_POST); $act = '__done'; }
+        if (isset($perm_for[$act]) && strpos($act, 'lic_') === 0) { $msg = admin_lic_post($act, $_POST); $act = '__done'; }
         switch ($act) {
             case 'logout':
                 audit('Logout');
@@ -891,7 +893,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + NX_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + [
+    ] + SV_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -917,6 +919,11 @@ if ($mode === 'panel') {
         try { [$mime, $bin] = nc_media_get(['vrc_id' => 'web', '_mod' => true, '_nsfw' => true], (string)$_GET['nx_img']); }
         catch (Throwable $e) { http_response_code(404); exit; }
         header('Content-Type: ' . $mime); header('Cache-Control: private, no-store'); header('X-Content-Type-Options: nosniff'); echo $bin; exit;
+    }
+    if ($tab === 'nx_lic' && isset($_GET['export'])) {   // 9.0: Lizenzen als CSV (Tab ist nur mit licenses.manage sichtbar – hier trotzdem nochmal geprüft)
+        if (!can('licenses.manage') || !empty($me['preview'])) { http_response_code(403); exit('Kein Zugriff.'); }
+        admin_lic_export();
+        exit;
     }
     if ($tab === 'audit' && isset($_GET['export'])) {
         if (!can('audit.export')) { header('Location: admin.php?tab=audit&error=' . urlencode('Für den Export fehlt das Recht „Protokoll als CSV exportieren“.')); exit; }
@@ -1256,7 +1263,7 @@ function bytes(int $b): string {
             <?php
             // 8.2.1: Seitenleiste in Gruppen wie im Nexus-Client
             $groups = ['Start' => ['overview'], 'Benutzer & Zugang' => ['users', 'roles', 'invites', 'sessions', 'security'],
-                'Inhalte' => ['pages', 'posters', 'vip'], 'VRC Nexus' => array_keys(NX_ADMIN_TABS),
+                'Inhalte' => ['pages', 'posters', 'vip'], 'VRC Nexus' => array_merge(array_keys(NX_ADMIN_TABS), array_keys(LIC_ADMIN_TABS)),
                 'Server & System' => ['server', 'system', 'database', 'audit'], 'Konto' => ['account']];
             $placed = array_merge(...array_values($groups));
             $groups['Weitere'] = array_values(array_diff(array_keys($TABS), $placed));
@@ -2015,6 +2022,8 @@ function bytes(int $b): string {
 
 <?php elseif (isset(NX_ADMIN_TABS[$tab])): ?>
         <?php admin_nexus_view($tab); ?>
+<?php elseif (isset(LIC_ADMIN_TABS[$tab])): ?>
+        <?php admin_lic_view(); ?>
 <?php elseif (isset(PS_ADMIN_TABS[$tab])): ?>
         <?php admin_poster_view(); ?>
 <?php elseif (isset(SV_ADMIN_TABS[$tab])): ?>

@@ -412,6 +412,23 @@ install_node() {
     ok "Node.js $(node -v)"
 }
 
+# 9.0: eigener Ed25519-Schlüssel der Webseite für Nexus-Lizenzen (Admin → 🔑 Lizenzen & Tags) – einmal erzeugen, danach nie überschreiben.
+# Nur root und der Webseiten-Dienst dürfen ihn lesen; nie im Git, nie in der Datenbank (gesichert nur mit /etc/ghostnode im Server-Backup).
+LIC_KEY=$CONF_DIR/nexus-lic.key
+setup_lic_key() {
+    local pub
+    command -v php >/dev/null || { warn "Kein PHP – Lizenz-Schlüssel der Webseite später mit „$0 update“."; return 0; }
+    if [ ! -s "$LIC_KEY" ]; then
+        ( umask 077; php -r 'if (!function_exists("sodium_crypto_sign_seed_keypair")) exit(1); echo base64_encode(random_bytes(32)), "\n";' > "$LIC_KEY.tmp" ) \
+            && [ -s "$LIC_KEY.tmp" ] && mv "$LIC_KEY.tmp" "$LIC_KEY" || { rm -f "$LIC_KEY.tmp"; warn "Lizenz-Schlüssel der Webseite konnte nicht erzeugt werden (PHP-Erweiterung sodium?)."; return 0; }
+        ok "Lizenz-Schlüssel der Webseite erzeugt ($LIC_KEY)"
+    fi
+    chown root:"$APP_USER" "$LIC_KEY"; chmod 640 "$LIC_KEY"
+    pub=$(php -r '$s = base64_decode(trim((string)file_get_contents($argv[1])), true); if (!is_string($s) || strlen($s) !== 32) exit(1); echo base64_encode(hex2bin("302a300506032b6570032100") . sodium_crypto_sign_publickey(sodium_crypto_sign_seed_keypair($s)));' "$LIC_KEY" 2>/dev/null) \
+        || { warn "Lizenz-Schlüssel $LIC_KEY ist beschädigt – Datei prüfen (nicht einfach löschen: ausgestellte Schlüssel hängen daran)."; return 0; }
+    ok "Lizenz-Schlüssel der Webseite bereit – öffentlicher Teil (für SERVER_TRUSTED in der App): $pub"
+}
+
 setup_web() {
     # Bot-Dashboard-Anmeldung über die Webseite (botdash.php): gemeinsamer Schlüssel, automatisch auf beiden Seiten
     local GN_BOT_SSO_SECRET="${BOT_SSO_SECRET:-}" GN_BOT_SSO_URL="https://${BOT_HOST:-discord.$DOMAIN}" GN_LIVE_SECRET="${LIVE_SECRET:-}"
@@ -467,6 +484,7 @@ setup_web() {
     # gleiche Variablen für Cron (Kommandozeile)
     save_kv "$CONF_DIR/web.env" GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET STATUS_WEBHOOK REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET GN_BOT_SSO_SECRET GN_BOT_SSO_URL GN_LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET GN_KOFI_TOKEN GN_GIST_TOKEN
     chown root:"$APP_USER" "$CONF_DIR/web.env" "$CONF_DIR"; chmod 640 "$CONF_DIR/web.env"; chmod 750 "$CONF_DIR"
+    setup_lic_key
     # Kommandozeilen-PHP: gleiche Grenzen
     printf 'memory_limit = 384M\ndate.timezone = %s\n%s\n' "$TZ_NAME" "$([ -x /usr/bin/msmtp ] && echo 'sendmail_path = "/usr/bin/msmtp -t -i"')" > "/etc/php/$PV/cli/conf.d/90-ghostnode.ini"
     svc restart "php$PV-fpm"
@@ -2217,6 +2235,7 @@ case "$CMD" in
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         self_update update
         if want web; then step "Webseite"; git_as -C "$WEB_DIR" pull --ff-only || die "git pull der Webseite fehlgeschlagen."; ok "aktuell: $(git_as -C "$WEB_DIR" log -1 --format='%h %s')"; svc reload apache2 || true; fi
+        want web && setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
         want web && { dpkg -s fonts-dejavu-core >/dev/null 2>&1 || apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true; }   # Schrift für Poster-Platzhalter
         want web && [ "$RUN_MODE" = systemd ] && setup_live
         want hr  && setup_hr
