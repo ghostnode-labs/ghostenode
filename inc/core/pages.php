@@ -43,6 +43,7 @@ const PAGE_DEFAULTS = [
     'backup.php'           => ['Backup', '💾', 'Alle Daten als ZIP herunterladen', 'System', 'users'],
     'api.php'              => ['API & Entwickler', '🔌', 'Web-API und Client-API (WebSocket) mit Dokumentation und eigenen Schlüsseln', 'Community', 'public'],
     'changelog.php'        => ['Changelog', '📜', 'Alle Versionen von VRC Nexus mit Neuerungen und Downloads', 'Community', 'public'],
+    'doku.php'             => ['Dokumentation', '📘', 'Anleitung zu VRC Nexus und D2 Nexus: Installation, erste Schritte, Funktionen, Einstellungen und Hilfe', 'Community', 'public'],
     'Roadmap.php'          => ['Roadmap', '🗺️', 'Was als Nächstes kommt: VRC Nexus 5.x, Webseite 2.0 & mehr', 'Community', 'public'],
     'admin.php'            => ['Admin-Zentrale', '⚙️', 'Benutzer, Rechte, Seiten, Protokoll & System', 'System', 'public'],
     'datenschutz.php'      => ['Datenschutz', '🛡', 'Datenschutzerklärung für die Webseite und die Apps (VRC Nexus, D2 Nexus, Discord-Bot)', 'System', 'public'],

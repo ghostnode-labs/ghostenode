@@ -1,0 +1,42 @@
+/* Dokumentationsseite (doku.php): Kopf, App-Umschalter und Karten-Raster mit S/M/L/XL-Größen.
+   Schrift und Kontrast kommen aus hig.css; das Raster selbst richtet masonry.js aus. */
+body.dk { padding: 0; display: block; }
+.dk-hero { padding: 28px 0 18px; border-bottom: 1px solid var(--border-color); }
+.dk-hero h1 { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: 6px; margin: 8px 0; color: var(--accent-gold); }
+.dk-hero p { color: var(--text-muted); margin: 0; line-height: 1.6; max-width: 70ch; }
+.dk-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 22px 0 0; }
+.dk-tab { display: flex; align-items: center; justify-content: center; min-height: 64px; padding: 14px 18px; border: 1px solid var(--border-color); background: var(--panel-bg); color: #fff; font-size: 1.1rem; letter-spacing: 2px; text-decoration: none; text-transform: uppercase; }
+.dk-tab:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+.dk-tab:focus-visible, .dk-card a:focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 3px; }
+.dk-app { margin-top: 34px; scroll-margin-top: 70px; }
+.dk-app > h2 { font-size: 1.4rem; letter-spacing: 3px; color: var(--accent-gold); margin: 0 0 14px; }
+.dk-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.dk-grid > .sz-s { grid-column: span 1; }
+.dk-grid > .sz-m { grid-column: span 2; }
+.dk-grid > .sz-l { grid-column: span 3; }
+.dk-grid > .sz-xl { grid-column: 1 / -1; }
+.dk-card { box-sizing: border-box; scroll-margin-top: 70px; background: var(--panel-bg); border: 1px solid var(--border-color); padding: 16px 18px; margin: 0; }
+.dk-card h3 { margin: 0 0 10px; color: var(--accent-cyan); font-size: 1.05rem; letter-spacing: 1px; }
+.dk-card h4 { margin: 12px 0 4px; color: var(--accent-gold); font-size: .85rem; letter-spacing: 1px; text-transform: uppercase; }
+.dk-card p, .dk-card li { font-size: .95rem; line-height: 1.55; color: var(--text-main); }
+.dk-card p { margin: 6px 0; }
+.dk-card ul, .dk-card ol { margin: 0; padding-left: 20px; }
+.dk-card li { margin: 5px 0; }
+.dk-card code { font-family: var(--gn-mono); font-size: .85rem; background: rgba(56, 213, 230, .1); padding: 0 4px; word-break: break-word; }
+.dk-card a { color: var(--accent-cyan); text-decoration: underline; text-underline-offset: 3px; }
+.dk-note { color: var(--text-muted) !important; font-size: .85rem !important; }
+.dk-toc-h { font-size: 1.05rem; letter-spacing: 1px; color: var(--accent-cyan); margin: 0 0 10px; }
+.dk-toc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.dk-toc-cols h3 { margin: 0 0 6px; font-size: .95rem; letter-spacing: 1px; }
+.dk-toc-cols h3 a { color: var(--accent-gold); text-decoration: none; }
+.dk-toc-cols li { margin: 3px 0; }
+@media (max-width: 900px) {
+    .dk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dk-grid > .sz-l { grid-column: span 2; }
+}
+@media (max-width: 560px) {
+    .dk-grid, .dk-toc-cols, .dk-tabs { grid-template-columns: minmax(0, 1fr); }
+    .dk-grid > * { grid-column: 1 / -1 !important; }
+    .dk-tab { min-height: 56px; }
+}
+@media (prefers-reduced-motion: reduce) { .dk-tab { transition: none; } }
