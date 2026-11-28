@@ -108,6 +108,7 @@ ${b}Einstellungen${z}
   scriptload        eigene Skripte aus server/scripts (Git) auf den Server spielen → Befehle gn-NAME
   scripts           installierte eigene Skripte anzeigen      script NAME [arg]  eines ausführen
   musik-login [neu|aus]   YouTube-Anmeldung für die Bot-Musik („This video requires login“)
+  sshkey [status|add|list|remove N|lock|unlock]   SSH-Schlüssel für root; „lock“ schaltet die Passwort-Anmeldung sicher ab
 
 ${b}Notfall & Umzug${z}
   login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | aktivieren BENUTZER
@@ -139,9 +140,11 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login login usedb olddb migrate install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login sshkey login usedb olddb migrate install cli help" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
+    elif [ "$prev" = sshkey ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status add list remove lock unlock" -- "$cur"))
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
@@ -172,7 +175,7 @@ for a in "$@"; do
         --src-port=*) MIG_SRC_PORT=${a#--src-port=} ;;
         --force|--neu) ;;   # für olddb
         -h|--help) show_help; exit 0 ;;
-        *) [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
+        *) [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
 done
 want() {   # want <teil> → läuft dieser Teil?
@@ -886,6 +889,105 @@ lavalink_yml() {   # lavalink_yml YOUTUBE-VERSION → application.yml (nur 127.0
     echo "    root: WARN"
     echo "    lavalink: INFO"
     echo "    dev.lavalink.youtube.http.YoutubeOauth2Handler: INFO"
+}
+# ---------------------------------------------------------------- SSH-Schlüssel (Anmeldung ohne Passwort)
+# ghostnode sshkey [status|add|list|remove N|lock|unlock] – Schlüssel für root verwalten, Passwort-Anmeldung sicher abschalten.
+# „lock“ schreibt /etc/ssh/sshd_config.d/00-ghostnode.conf (gewinnt vor 50-cloud-init.conf), prüft mit sshd -t und
+# stellt nach 120 s automatisch wieder auf Passwort zurück, wenn die Schlüssel-Anmeldung nicht bestätigt wird.
+SSH_DROPIN=/etc/ssh/sshd_config.d/00-ghostnode.conf
+SSH_AK=/root/.ssh/authorized_keys
+ssh_valid_key() { [[ "$1" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)\ [A-Za-z0-9+/=]{40,}(\ .{0,200})?$ ]]; }
+ssh_keys() { [ -f "$SSH_AK" ] && grep -E '^(ssh-|ecdsa-|sk-)' "$SSH_AK" || true; }
+ssh_reload() {   # 1 = Konfiguration ungültig, 2 = Dienst ließ sich nicht neu laden
+    mkdir -p /run/sshd
+    sshd -t 2>/tmp/gn-sshd.err || { cat /tmp/gn-sshd.err >&2; return 1; }
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload >/dev/null 2>&1 || service sshd reload >/dev/null 2>&1 \
+        || { local p; p=$(pgrep -o -x sshd || true); [ -n "$p" ] && kill -HUP "$p"; } || return 2
+}
+ssh_opt() { { sshd -T 2>/dev/null || true; } | awk -v k="$1" '$1==k{print $2}' || true; }
+ssh_pw_state() { local v; v=$(ssh_opt passwordauthentication); echo "${v:-unbekannt}"; }
+cmd_sshkey() {
+    command -v sshd >/dev/null || die "OpenSSH-Server (sshd) nicht gefunden."
+    local sub=${ARGS[0]:-status} n k line
+    case "$sub" in
+        status|"")
+            step "SSH-Anmeldung"
+            n=$(ssh_keys | wc -l)
+            echo "  Schlüssel für root:        $n  (ghostnode sshkey list)"
+            echo "  Passwort-Anmeldung:        $(ssh_pw_state)"
+            echo "  Root-Anmeldung:            $(ssh_opt permitrootlogin)"
+            if [ -f "$SSH_DROPIN" ]; then echo "  Einstellung von ghostnode: $SSH_DROPIN"; fi
+            if [ "$n" -eq 0 ]; then echo "  → zuerst einen Schlüssel hinzufügen: ghostnode sshkey add"
+            elif [ "$(ssh_pw_state)" != no ]; then echo "  → Passwort abschalten: ghostnode sshkey lock"; fi
+            ;;
+        add)
+            mkdir -p /root/.ssh && chmod 700 /root/.ssh; touch "$SSH_AK"; chmod 600 "$SSH_AK"
+            k=${ARGS[1]:-}
+            if [ -z "$k" ]; then
+                [ -t 0 ] || die "Aufruf: ghostnode sshkey add 'ssh-ed25519 AAAA… name'"
+                echo "  Öffentlichen Schlüssel einfügen (PuTTYgen: Feld „Public key for pasting into OpenSSH authorized_keys file“, beginnt mit ssh-ed25519 …)."
+                echo "  ${c_warn:-}Niemals den privaten Schlüssel (.ppk) einfügen!${c_0:-}"
+                read -r -p "  Schlüssel: " k
+            else k="${ARGS[*]:1}"; fi
+            k=$(printf '%s' "$k" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            case "$k" in *"PRIVATE KEY"*|PuTTY-User-Key-File*) die "Das ist ein PRIVATER Schlüssel – der bleibt auf deinem PC. Bitte den öffentlichen (ssh-ed25519 …) einfügen." ;; esac
+            ssh_valid_key "$k" || die "Das sieht nicht nach einem öffentlichen SSH-Schlüssel aus (erwartet: ssh-ed25519 AAAA… [Name])."
+            if grep -qF "$(printf '%s' "$k" | awk '{print $2}')" "$SSH_AK" 2>/dev/null; then ok "Schlüssel ist schon eingetragen."; return 0; fi
+            printf '%s\n' "$k" >> "$SSH_AK"
+            ok "Schlüssel hinzugefügt ($(printf '%s' "$k" | awk '{print $1, $3}')). Jetzt in PuTTY: Connection → SSH → Auth → Credentials → .ppk wählen, Sitzung speichern, in einem NEUEN Fenster testen."
+            echo "  Klappt es: ghostnode sshkey lock"
+            ;;
+        list)
+            n=0
+            while IFS= read -r line; do n=$((n+1)); echo "  $n) $(printf '%s' "$line" | awk '{print $1}') …$(printf '%s' "$line" | awk '{print substr($2, length($2)-11)}')  $(printf '%s' "$line" | cut -d' ' -f3-)"; done < <(ssh_keys)
+            if [ "$n" -eq 0 ]; then echo "  (keine Schlüssel – ghostnode sshkey add)"; fi
+            ;;
+        remove|rm)
+            n=${ARGS[1]:-}; [[ "$n" =~ ^[0-9]+$ ]] || die "Aufruf: ghostnode sshkey remove NUMMER (siehe ghostnode sshkey list)"
+            line=$(ssh_keys | sed -n "${n}p"); [ -n "$line" ] || die "Kein Schlüssel Nr. $n."
+            if [ "$(ssh_keys | wc -l)" -le 1 ] && [ "$(ssh_pw_state)" = no ]; then die "Das ist der letzte Schlüssel und die Passwort-Anmeldung ist aus – du würdest dich aussperren. Erst: ghostnode sshkey unlock"; fi
+            cp -a "$SSH_AK" "$SSH_AK.bak-$(date +%Y%m%d-%H%M%S)"
+            grep -vxF "$line" "$SSH_AK" > "$SSH_AK.tmp" || true; mv "$SSH_AK.tmp" "$SSH_AK"; chmod 600 "$SSH_AK"
+            ok "Schlüssel Nr. $n entfernt (Sicherung: $SSH_AK.bak-…)."
+            ;;
+        lock)
+            [ "$(ssh_keys | wc -l)" -gt 0 ] || die "Noch kein Schlüssel eingetragen – erst: ghostnode sshkey add"
+            step "Passwort-Anmeldung abschalten"
+            echo "  ${c_warn:-}Lass DIESES Fenster offen!${c_0:-} Teste gleich in einem NEUEN PuTTY-Fenster die Anmeldung mit Schlüssel."
+            mkdir -p /etc/ssh/sshd_config.d
+            grep -qE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config.d/' /etc/ssh/sshd_config || sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
+            local had=0; [ -f "$SSH_DROPIN" ] && { cp -a "$SSH_DROPIN" "$SSH_DROPIN.prev"; had=1; }
+            cat > "$SSH_DROPIN" <<'CONF'
+# von „ghostnode sshkey lock“ – Anmeldung nur mit Schlüssel (rückgängig: ghostnode sshkey unlock)
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+CONF
+            chmod 644 "$SSH_DROPIN"
+            local rc=0; ssh_reload || rc=$?
+            if [ "$rc" != 0 ]; then rm -f "$SSH_DROPIN"; if [ "$had" = 1 ]; then mv "$SSH_DROPIN.prev" "$SSH_DROPIN"; fi; ssh_reload || true
+                if [ "$rc" = 1 ]; then die "sshd-Konfiguration ungültig – nichts geändert."; else die "Der SSH-Dienst ließ sich nicht neu laden – nichts geändert."; fi; fi
+            if [ "$(ssh_pw_state)" != no ]; then warn "sshd meldet weiterhin Passwort-Anmeldung = $(ssh_pw_state) – eine andere Datei überschreibt die Einstellung (grep -ri PasswordAuthentication /etc/ssh)."; fi
+            ok "Passwort-Anmeldung ist aus."
+            if [ "$YES" != 1 ] && [ -t 0 ]; then
+                local a=''
+                echo "  Jetzt in einem NEUEN Fenster mit Schlüssel anmelden. Klappt es, hier „ok“ eintippen (120 s Zeit, sonst wird zurückgestellt)."
+                read -r -t 120 -p "  Anmeldung mit Schlüssel klappt? " a || true
+                if [ "$a" != ok ]; then
+                    rm -f "$SSH_DROPIN"; [ "$had" = 1 ] && mv "$SSH_DROPIN.prev" "$SSH_DROPIN"; ssh_reload || true
+                    warn "Nicht bestätigt – Passwort-Anmeldung ist WIEDER AN. Schlüssel in PuTTY prüfen und erneut: ghostnode sshkey lock"; return 1
+                fi
+            fi
+            rm -f "$SSH_DROPIN.prev"
+            ok "Fertig: Anmeldung nur noch mit Schlüssel. Sicherheitskopie der .ppk aufheben! Notfall: Konsole beim Hoster → ghostnode sshkey unlock"
+            ;;
+        unlock)
+            rm -f "$SSH_DROPIN" "$SSH_DROPIN.prev"; ssh_reload || die "SSH-Dienst ließ sich nicht neu laden (systemctl reload ssh)."
+            ok "Passwort-Anmeldung ist wieder erlaubt (sofern keine andere Datei sie verbietet): $(ssh_pw_state)"
+            ;;
+        *) die "Aufruf: ghostnode sshkey [status|add|list|remove N|lock|unlock]" ;;
+    esac
 }
 cmd_musik_login() {   # YouTube-Anmeldung für den Musik-Dienst (Google-Gerätecode; Zweitkonto empfohlen)
     local dir=/opt/ghostnode/lavalink yt
@@ -2189,6 +2291,7 @@ case "$CMD" in
     scripts) cmd_scripts ;;
     script) n=${ARGS[0]:-}; [ -n "$n" ] || die "Aufruf: ghostnode script NAME [Argumente]"; [ -x "$SCRIPTS_DST/$n" ] || n=$(cd "$SCRIPTS_DST" 2>/dev/null && ls | grep -m1 "^${n}\\." || true)
         [ -n "$n" ] && [ -x "$SCRIPTS_DST/$n" ] || die "Skript nicht gefunden: ${ARGS[0]} (Liste: ghostnode scripts)"; exec "$SCRIPTS_DST/$n" "${ARGS[@]:1}" ;;
+    sshkey|ssh-key|ssh) cmd_sshkey ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
     cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;
     *) die "Unbekannter Befehl: $CMD – Hilfe: ghostnode help" ;;
