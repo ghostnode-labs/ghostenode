@@ -19,8 +19,8 @@ const NW_TRUSTED = [
     'MCowBQYDK2VwAyEAg3Ejm0ec/StudDQryGwNGNr55UKQT3EQYvdPhL3dvo4=',
 ];
 /** öffentliche Server-Schlüssel (Ed25519, SPKI/DER base64), mit denen die Webseite Schlüssel ausstellt – dieselben wie in der App (backend/nsfw.js, SERVER_TRUSTED).
- *  Der aktuelle Server-Schlüssel (GN_NEXUS_LIC_KEY bzw. /etc/ghostnode/nexus-lic.key) gilt hier immer; frühere bleiben nach einem Wechsel in dieser Liste,
- *  damit schon ausgestellte Schlüssel gültig bleiben. Schlüssel vom Server dürfen nie das Besitzer-Konto und nie „mod“ (Moderator) tragen. */
+ *  Der aktuelle Server-Schlüssel (GN_NEXUS_LIC_KEY bzw. /etc/ghostnode/nexus-lic.key) gilt hier immer. Apps vertrauen ihm über das Zertifikat der Besitzerin
+ *  (NXS1, inc/modules/nexuslic.php) – diese feste Liste ist nur eine zusätzliche Möglichkeit (z. B. frühere Schlüssel nach einem Wechsel). Schlüssel vom Server dürfen nie das Besitzer-Konto und nie „mod“ (Moderator) tragen. */
 const NW_SERVER_TRUSTED = [];
 /** SHA-256 der VRChat-User-ID des Besitzers (wie in der App) */
 const NW_OWNER_HASH = '23e799d90cf62600203499e3f4d2712bb1a016e71dac64718b2c7d8267b2789e';

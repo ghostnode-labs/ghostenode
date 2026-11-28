@@ -21,6 +21,12 @@ const T_PUB = 'MCowBQYDK2VwAyEA1vBTrGia5cJ3cr3kdXs5E6NZsTWyl4hyj24hZy71Vk4=';
 const T_FIXTURE = 'NXK1.eyJ2IjoxLCJpZCI6IndlYjAwMDAwMDAwMSIsInVpZCI6InVzcl9iYmJiYmJiYi0xMTExLTIyMjItMzMzMy00NDQ0NDQ0NDQ0NDQiLCJmIjpbImNyZWF0b3IiLCJ2aXAiLCJ0cmFuc2xhdG9yIl0sImlhdCI6MTc2NDI4ODAwMCwiZXhwIjowLCJuIjoiVGVzdCJ9.547Q9SdnUxYz-GZdROhhotGDDMMr2vCMNJYXPBmtNTqMjVh9CUVqLbtJC6dtShKIogzhjt0G3ehosxU9AOwuAg';
 /** kanonische Tag-Liste – identisch im App-Test (tests/backend.test.js, „9.0: Tags“) */
 const T_TAGS = 'supporter,mod,creator,beta,vip,partner,event,artist,translator,dev,streamer,og';
+// fester TEST-Besitzer-Schlüssel (Seed = sha256("vrc-nexus-test-owner-key-do-not-use")) – Zertifikate unterschreibt die App (Node), hier nur prüfen
+const T_OWNER_PUB = 'MCowBQYDK2VwAyEAqW5BKpJ1LK0ytyZaKxxeilH5SXRwbygScomqOd3+7ac=';
+const T_CERT = 'NXS1.eyJ2IjoxLCJwdWIiOiJNQ293QlFZREsyVndBeUVBMXZCVHJHaWE1Y0ozY3Iza2RYczVFNk5ac1RXeWw0aHlqMjRoWnk3MVZrND0iLCJpYXQiOjE3NjQyODgwMDAsImV4cCI6NDEwMjQ0NDgwMCwicHVycG9zZSI6Im5leHVzLWxpYyJ9.BEgihYTr_6ujF4dFSIHg4rRbvx_xIFF8afpYySgfW-6WA3x6oyxsVrJxNFm1Cro1dvw48BN0zfcMK5hSHQC0DA';
+const T_CERT_EXPIRED = 'NXS1.eyJ2IjoxLCJwdWIiOiJNQ293QlFZREsyVndBeUVBMXZCVHJHaWE1Y0ozY3Iza2RYczVFNk5ac1RXeWw0aHlqMjRoWnk3MVZrND0iLCJpYXQiOjE3MDAwMDAwMDAsImV4cCI6MTcwMDAwMDAwMSwicHVycG9zZSI6Im5leHVzLWxpYyJ9.7zQtiE040TVyZxFm28rEwcTsFK_a8gqQMcDP85pcHOQ9XwMpKke5RUPF1XUF2FytLaow5rgAJqhGbTaA4f9iBg';
+const T_CERT_WRONG = 'NXS1.eyJ2IjoxLCJwdWIiOiJNQ293QlFZREsyVndBeUVBMXZCVHJHaWE1Y0ozY3Iza2RYczVFNk5ac1RXeWw0aHlqMjRoWnk3MVZrND0iLCJpYXQiOjE3NjQyODgwMDAsImV4cCI6NDEwMjQ0NDgwMCwicHVycG9zZSI6Im5leHVzLWxpYyJ9.wdl6yJCbG3fC48SUbvFw6QGFpzNhN7eEuqLqvnPq8xb5foEwldDhKF2G24n4M7btwRUpvCvRNOOrDyFifhH1Bw';
+putenv('NEXUS_WARN_TEST_PUBKEY=' . T_OWNER_PUB);   // wie ein fest eingebauter Besitzer-Schlüssel (nur Test)
 putenv('GN_NEXUS_LIC_KEY');
 putenv('GN_NEXUS_LIC_KEY_FILE=' . $tmp . '/keine-datei');   // nie /etc/ghostnode des Testrechners benutzen
 
@@ -47,6 +53,7 @@ $db->exec("CREATE TABLE lic_keys (id TEXT PRIMARY KEY, uid TEXT NOT NULL, name T
 $db->prepare("INSERT INTO lic_keys (id, uid, roles, iat) VALUES ('alt000000001', 'usr_99999999-1111-2222-3333-444444444444', 'supporter', 1)")->execute();
 set_setting('nexuslic_schema', '2');
 set_setting('nexuswarn_revoked', '');
+set_setting('nexuslic_server_cert', ''); set_setting('nexuslic_server_cert_revoked', '0');   // MySQL-Testdatenbank bleibt zwischen Läufen bestehen
 nl_schema();
 $cols = db_columns($db, 'lic_keys');
 t(!array_diff(['src', 'issued_by', 'replaced_by', 'ext', 'token'], $cols) && in_array('lic_log', db_tables($db), true), 'Migration 3: neue Spalten + Tabelle lic_log (' . $engine . ')');
@@ -173,9 +180,30 @@ t(nl_status(nl_row($ut['id'])) === 'revoked' && nl_row($ut['id'])['revoked_src']
 $_SESSION = ['lic_new' => ['id' => $un['id'], 'token' => 'NXK1.x.y']];
 ob_start(); admin_lic_view(); $html = ob_get_clean();
 t(str_contains($html, 'class="grid lic-grid"') && preg_match_all('/class="panel sz-(s|m|l|xl)/', $html) >= 6 && !preg_match('/max-width/i', $html), 'Admin: 4er-Raster (sz-m/sz-xl), keine max-width');
-t(str_contains($html, T_PUB) && !str_contains($html, T_SEED_B64) && str_contains($html, 'noch nicht angeheftet'), 'Admin: öffentlicher Server-Schlüssel sichtbar, geheimer nie');
+t(str_contains($html, T_PUB) && !str_contains($html, T_SEED_B64) && str_contains($html, 'noch nicht bestätigt') && str_contains($html, nl_fingerprint(T_PUB)), 'Admin: öffentlicher Server-Schlüssel sichtbar, geheimer nie');
 t(str_contains($html, 'NXK1.x.y') && !isset($_SESSION['lic_new']) && !str_contains($html, $ch['token']), 'Admin: neuer Schlüssel genau einmal, gespeicherte Schlüssel nie');
 t(!str_contains($html, 'name="tags[]" value="mod"') && str_contains($html, 'name="tags[]" value="translator"'), 'Admin: „Moderator“ nicht vergebbar, neue Tags wählbar');
+
+// ---------- Zertifikat der Besitzerin für den Server-Schlüssel (NXS1) ----------
+t(nl_cert_check(T_CERT)['pub'] === T_PUB, 'Zertifikat: von der App (Test-Besitzer-Schlüssel) unterschrieben → gültig (Kreuztest)');
+t(throws(fn() => nl_cert_check(T_CERT_EXPIRED), '/abgelaufen/'), 'Zertifikat: abgelaufen → abgelehnt');
+t(throws(fn() => nl_cert_check(T_CERT_WRONG), '/Besitzerin/'), 'Zertifikat: falscher Unterzeichner (Server-Schlüssel) → abgelehnt');
+t(throws(fn() => nl_cert_check('NXS1.' . explode('.', T_CERT)[1] . 'x.' . explode('.', T_CERT)[2])), 'Zertifikat: verändert → abgelehnt');
+t(nl_cert_status()['state'] === 'none' && nl_cert_public() === ['server_cert' => '', 'server_cert_revoked' => false, 'server_pub' => T_PUB], 'Zertifikat: anfangs keins');
+$own = ['uid' => 'owner-test', 'owner' => true];
+$r = nl_sync_apply($own, [], ['server_cert' => T_CERT]);
+t($r['cert'] === 'stored' && $r['server_cert'] === T_CERT && nl_cert_status()['state'] === 'ok', 'Abgleich der Besitzerin: Zertifikat gespeichert, passt zum aktuellen Server-Schlüssel');
+$r = nl_sync_apply($own, [], ['server_cert' => T_CERT_WRONG]);
+t(str_starts_with($r['cert'], 'rejected') && nl_cert_public()['server_cert'] === T_CERT, 'Abgleich: falsches Zertifikat abgelehnt, altes bleibt (Abgleich läuft trotzdem)');
+$r = nl_sync_apply($own, [], ['server_cert' => T_CERT_EXPIRED]);
+t(str_starts_with($r['cert'], 'rejected') && nl_cert_public()['server_cert'] === T_CERT, 'Abgleich: abgelaufenes Zertifikat abgelehnt');
+$r = nl_sync_apply($own, [], ['server_cert_revoked' => true]);
+t($r['cert'] === 'withdrawn' && nl_cert_public() === ['server_cert' => '', 'server_cert_revoked' => true, 'server_pub' => T_PUB] && nl_cert_status()['state'] === 'withdrawn', 'Zurückziehen: Zertifikat weg, Kennzeichen „zurückgezogen“');
+nl_sync_apply($own, [], ['server_cert' => T_CERT]);
+t(nl_cert_public() === ['server_cert' => T_CERT, 'server_cert_revoked' => false, 'server_pub' => T_PUB], 'erneut bestätigt');
+t(array_slice(array_column(nl_log_list(20), 'action'), 0, 2) === ['Server-Schlüssel bestätigt', 'Server-Zertifikat zurückgezogen'], 'Protokoll: Bestätigen/Zurückziehen');
+ob_start(); admin_lic_view(); $html = ob_get_clean();
+t(str_contains($html, 'von der Besitzerin bestätigt bis ' . date('d.m.Y', 4102444800)), 'Admin: Zertifikat sichtbar');
 
 // ---------- HTTP: Rechte + Herkunft (eingebauter PHP-Server, gleiche Datenbank) ----------
 $sdb = site_db();
@@ -237,7 +265,11 @@ try {
     t($r['code'] === 200 && stripos($r['head'], 'text/csv') !== false && str_contains($r['body'], (string)$hrow['id']) && !str_contains($r['body'], $un['id']), 'CSV-Export mit Filter');
     $r = req('/nexuslic.php?a=serverkey', '', []);
     $j = json_decode($r['body'], true);
-    t(($j['pub'] ?? '') === T_PUB && !empty($j['configured']) && empty($j['pinned']) && !str_contains($r['body'], T_SEED_B64), 'a=serverkey: nur öffentlicher Schlüssel');
+    t(($j['pub'] ?? '') === T_PUB && !empty($j['configured']) && empty($j['pinned']) && !str_contains($r['body'], T_SEED_B64) && ($j['server_cert'] ?? '') === T_CERT, 'a=serverkey: nur öffentlicher Schlüssel + Zertifikat');
+    $j = json_decode(req('/nexuslic.php?a=revoked', '', [])['body'], true);
+    t(($j['server_cert'] ?? '') === T_CERT && ($j['server_cert_revoked'] ?? null) === false && is_array($j['ids'] ?? null), 'a=revoked: Zertifikat für den 6-h-Abgleich der Apps');
+    $r = req('/nexuslic.php?a=sync', '', ['key' => 'quatsch', 'server_cert_revoked' => true]);
+    t($r['code'] >= 400 && nl_cert_public()['server_cert'] === T_CERT, 'Zurückziehen ohne Besitzer-Schlüssel: abgelehnt');
 } finally {
     proc_terminate($proc);
     if ($fails) echo "--- Server-Log ---\n" . @file_get_contents($tmp . '/srv.log');

@@ -426,7 +426,7 @@ setup_lic_key() {
     chown root:"$APP_USER" "$LIC_KEY"; chmod 640 "$LIC_KEY"
     pub=$(php -r '$s = base64_decode(trim((string)file_get_contents($argv[1])), true); if (!is_string($s) || strlen($s) !== 32) exit(1); echo base64_encode(hex2bin("302a300506032b6570032100") . sodium_crypto_sign_publickey(sodium_crypto_sign_seed_keypair($s)));' "$LIC_KEY" 2>/dev/null) \
         || { warn "Lizenz-Schlüssel $LIC_KEY ist beschädigt – Datei prüfen (nicht einfach löschen: ausgestellte Schlüssel hängen daran)."; return 0; }
-    ok "Lizenz-Schlüssel der Webseite bereit – öffentlicher Teil (für SERVER_TRUSTED in der App): $pub"
+    ok "Lizenz-Schlüssel der Webseite bereit – öffentlicher Teil: $pub (in der App der Besitzerin unter 👑 Admin → 🔑 „Server-Schlüssel bestätigen“)"
 }
 
 setup_web() {

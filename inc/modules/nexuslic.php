@@ -134,16 +134,22 @@ function nl_check(string $token, string $version): array {
     return ['valid' => true, 'reason' => '', 'uid' => $a['uid'], 'id' => $a['kid']];
 }
 /** Besitzerin meldet ihre ausgestellten Schlüssel; Antwort: alle gesperrten IDs (auch die, die auf der Webseite gesperrt wurden) */
-function nl_sync(string $key, array $entries): array {
+function nl_sync(string $key, array $entries, array $extra = []): array {
     nl_schema();
     $a = nw_auth($key);
     if (empty($a['owner'])) throw new NwError('Nur für die Besitzerin.');
-    return nl_sync_apply($a, $entries);
+    return nl_sync_apply($a, $entries, $extra);
 }
 /** Abgleich übernehmen (nach der Prüfung in nl_sync – nur Besitzerin) */
-function nl_sync_apply(array $a, array $entries): array {
+function nl_sync_apply(array $a, array $entries, array $extra = []): array {
     nl_schema();
     $db = nl_db();
+    // 9.0: Zertifikat der Besitzerin für den Server-Schlüssel (bestätigen / zurückziehen) – nur über diesen Besitzer-Weg
+    $cert_msg = '';
+    if (!empty($extra['server_cert_revoked'])) { nl_cert_withdraw('app:' . $a['uid']); $cert_msg = 'withdrawn'; }
+    elseif (is_string($extra['server_cert'] ?? null) && $extra['server_cert'] !== '') {
+        try { nl_cert_store((string)$extra['server_cert'], 'app:' . $a['uid']); $cert_msg = 'stored'; } catch (NwError $e) { $cert_msg = 'rejected: ' . $e->getMessage(); }   // Abgleich läuft trotzdem
+    }
     $up = $db->prepare('INSERT INTO lic_keys (id, uid, name, roles, iat, exp, note, revoked, revoked_src, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET uid = excluded.uid, name = excluded.name, roles = excluded.roles, iat = excluded.iat, exp = excluded.exp, note = excluded.note, updated = excluded.updated');
     $n = 0;
@@ -175,7 +181,7 @@ function nl_sync_apply(array $a, array $entries): array {
     $web = array_map(fn($r) => ['id' => (string)$r['id'], 'uid' => (string)$r['uid'], 'name' => (string)$r['name'], 'f' => array_values(array_filter(explode(',', (string)$r['roles']))),
         'iat' => (int)$r['iat'], 'exp' => (int)$r['exp'], 'note' => (string)$r['note'], 'revoked' => (bool)(int)$r['revoked'], 'replaced_by' => (string)$r['replaced_by'], 'ext' => (int)$r['ext'], 'by' => (string)$r['issued_by']],
         $db->query("SELECT * FROM lic_keys WHERE src = 'web' ORDER BY iat DESC LIMIT 1000")->fetchAll(PDO::FETCH_ASSOC));
-    return ['ok' => true, 'count' => $n, 'revoked' => nl_revoked(), 'web' => $web, 'server_pub' => nw_server_pub()];
+    return ['ok' => true, 'count' => $n, 'revoked' => nl_revoked(), 'web' => $web, 'server_pub' => nw_server_pub(), 'cert' => $cert_msg] + nl_cert_public();
 }
 function nl_list(): array {
     nl_schema();
@@ -353,4 +359,62 @@ function nl_csv(array $rows): string {
     $s = (string)stream_get_contents($h);
     fclose($h);
     return $s;
+}
+
+// =====================================================================
+// 9.0: Zertifikat der Besitzerin für den Server-Schlüssel (NXS1)
+//   NXS1.<b64u(JSON {v:1, pub, iat, exp, purpose:"nexus-lic"})>.<b64u(Ed25519-Unterschrift mit dem Besitzer-Schlüssel)>
+//   Die Besitzer-App unterschreibt es nach Bestätigung des Fingerabdrucks und lädt es über a=sync hoch. Jede App prüft es selbst
+//   mit den fest eingebauten Besitzer-Schlüsseln – die Webseite reicht es nur weiter und kann es nicht fälschen.
+//   Wechsel: neuen Server-Schlüssel erzeugen → Besitzerin bestätigt ihn in der App (neues Zertifikat ersetzt das alte) → alte Web-Schlüssel neu ausstellen.
+//   Zurückziehen: Besitzerin zieht es in der App zurück → Apps vertrauen Webseiten-Schlüsseln nach dem nächsten Abgleich (≤ 6 h) nicht mehr.
+// =====================================================================
+const NL_CERT_PURPOSE = 'nexus-lic';
+/** Zertifikat prüfen (Unterschrift der Besitzerin, Zweck, Ablauf, Ed25519-SPKI) → Inhalt; wirft NwError */
+function nl_cert_check(string $cert): array {
+    if (strlen($cert) > 2000 || !preg_match('/^NXS1\.([\w-]+)\.([\w-]+)$/', trim($cert), $m)) throw new NwError('Kein gültiges Server-Zertifikat.');
+    $sig = nw_b64u($m[2]);
+    $ok = false;
+    if (strlen($sig) === SODIUM_CRYPTO_SIGN_BYTES) foreach (nw_trusted() as $spki) {
+        $pk = substr((string)base64_decode($spki), -SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES);
+        if (strlen($pk) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) continue;
+        try { $ok = sodium_crypto_sign_verify_detached($sig, $m[1], $pk); } catch (Throwable $e) { $ok = false; }
+        if ($ok) break;
+    }
+    if (!$ok) throw new NwError('Zertifikat nicht von der Besitzerin unterschrieben.');
+    $p = json_decode(nw_b64u($m[1]), true);
+    if (!is_array($p) || (int)($p['v'] ?? 0) !== 1 || ($p['purpose'] ?? '') !== NL_CERT_PURPOSE) throw new NwError('Zertifikat hat den falschen Zweck.');
+    $der = base64_decode((string)($p['pub'] ?? ''), true);
+    if (!is_string($der) || strlen($der) !== 44 || bin2hex(substr($der, 0, 12)) !== NW_SPKI_ED25519) throw new NwError('Zertifikat enthält keinen Ed25519-Schlüssel.');
+    if ((int)($p['exp'] ?? 0) <= time()) throw new NwError('Zertifikat ist abgelaufen.');
+    return $p;
+}
+function nl_cert_store(string $cert, string $actor): void {
+    try { $p = nl_cert_check($cert); } catch (NwError $e) { nl_log($actor, 'Zertifikat abgelehnt', '', '', $e->getMessage()); throw $e; }
+    set_setting('nexuslic_server_cert', trim($cert));
+    set_setting('nexuslic_server_cert_revoked', '0');
+    nl_log($actor, 'Server-Schlüssel bestätigt', '', '', substr($p['pub'], 0, 24) . '… bis ' . date('d.m.Y', (int)$p['exp']));
+}
+function nl_cert_withdraw(string $actor): void {
+    set_setting('nexuslic_server_cert', '');
+    set_setting('nexuslic_server_cert_revoked', '1');
+    nl_log($actor, 'Server-Zertifikat zurückgezogen');
+}
+/** öffentlich ausgeliefert (a=revoked, a=serverkey, a=sync) */
+function nl_cert_public(): array {
+    return ['server_cert' => setting('nexuslic_server_cert', ''), 'server_cert_revoked' => setting('nexuslic_server_cert_revoked', '0') === '1', 'server_pub' => nw_server_pub()];
+}
+/** Stand für den Admin-Bereich: gültig? für den aktuellen Server-Schlüssel? bis wann? */
+function nl_cert_status(): array {
+    $c = setting('nexuslic_server_cert', '');
+    if (setting('nexuslic_server_cert_revoked', '0') === '1') return ['state' => 'withdrawn', 'exp' => 0, 'pub' => '', 'reason' => 'von der Besitzerin zurückgezogen'];
+    if ($c === '') return ['state' => 'none', 'exp' => 0, 'pub' => '', 'reason' => 'noch nicht bestätigt'];
+    try { $p = nl_cert_check($c); } catch (NwError $e) { return ['state' => 'invalid', 'exp' => 0, 'pub' => '', 'reason' => $e->getMessage()]; }
+    $cur = nw_server_pub();
+    return ['state' => $cur !== '' && hash_equals($cur, (string)$p['pub']) ? 'ok' : 'other', 'exp' => (int)$p['exp'], 'pub' => (string)$p['pub'], 'reason' => ''];
+}
+/** Fingerabdruck eines öffentlichen Schlüssels zum Vergleichen (SHA-256 über SPKI/DER, erste 16 Bytes, Hex in Vierergruppen) – gleich wie in der App */
+function nl_fingerprint(string $spki): string {
+    $der = base64_decode($spki, true);
+    return is_string($der) && $der !== '' ? implode(' ', str_split(strtoupper(substr(hash('sha256', $der), 0, 32)), 4)) : '';
 }

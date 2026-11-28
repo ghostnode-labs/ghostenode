@@ -132,10 +132,15 @@ function admin_lic_view(): void {
             . '<p class="muted small">Eigener Server: <code>ghostnode update</code> legt den Schlüssel automatisch in <code>/etc/ghostnode/nexus-lic.key</code> an (nur für root und den Webseiten-Dienst lesbar). '
             . 'Plesk/anderes Hosting: Umgebungsvariable <code>GN_NEXUS_LIC_KEY</code> mit 32 zufälligen Bytes (base64) setzen – nie ins Git, nie in die Datenbank.</p>';
     } else {
-        echo '<p class="small">' . (nl_server_pinned() ? '<span class="lic-st lic-st-valid">✔ angeheftet</span> ' : '<span class="lic-st lic-st-expiring">⚠ noch nicht angeheftet</span> ')
-            . 'Öffentlicher Schlüssel (darf jeder sehen):</p><div class="lic-tok"><code id="licPub">' . e($pub) . '</code><button type="button" class="btn btn-sm" data-copy-text="' . e($pub) . '" aria-label="Öffentlichen Schlüssel kopieren">⧉</button></div>'
-            . '<p class="muted small">Apps nehmen Schlüssel von der Webseite nur an, wenn genau dieser öffentliche Schlüssel in der App hinterlegt ist (<code>SERVER_TRUSTED</code> in <code>backend/nsfw.js</code>, gleiche Liste <code>NW_SERVER_TRUSTED</code> hier). '
-            . 'Schlüsselwechsel: neuen Schlüssel erzeugen, neuen öffentlichen Schlüssel in beiden Listen ergänzen, den alten dort lassen, bis alte Schlüssel abgelaufen oder neu ausgestellt sind.</p>';
+        $cs = nl_cert_status();
+        $chip = $cs['state'] === 'ok' ? '<span class="lic-st lic-st-valid">✔ von der Besitzerin bestätigt bis ' . e(date('d.m.Y', $cs['exp'])) . '</span>'
+            : (nl_server_pinned() ? '<span class="lic-st lic-st-valid">✔ in der App angeheftet</span>'
+            : '<span class="lic-st lic-st-expiring">⚠ ' . e($cs['state'] === 'other' ? 'Zertifikat gilt für einen anderen Schlüssel' : ($cs['state'] === 'none' ? 'noch nicht bestätigt' : $cs['reason'])) . '</span>');
+        echo '<p class="small">' . $chip . '</p><p class="small">Öffentlicher Schlüssel (darf jeder sehen), Fingerabdruck <code>' . e(nl_fingerprint($pub)) . '</code>:</p>'
+            . '<div class="lic-tok"><code id="licPub">' . e($pub) . '</code><button type="button" class="btn btn-sm" data-copy-text="' . e($pub) . '" aria-label="Öffentlichen Schlüssel kopieren">⧉</button></div>'
+            . '<p class="muted small">Apps nehmen Schlüssel von der Webseite an, sobald die Besitzerin diesen Schlüssel in ihrer App bestätigt hat (👑 Admin → 🔑 „Server-Schlüssel bestätigen“, Fingerabdruck vergleichen). '
+            . 'Das Zertifikat ist mit dem Besitzer-Schlüssel unterschrieben, gilt 2 Jahre und wird von jeder App selbst geprüft. Zusätzlich möglich: fest in der App angeheftet (<code>SERVER_TRUSTED</code>). '
+            . 'Schlüsselwechsel: neuen Server-Schlüssel erzeugen → Besitzerin bestätigt ihn in der App (ersetzt das alte Zertifikat) → alte Schlüssel neu ausstellen. Zurückziehen in der App: Apps vertrauen dem Webseiten-Schlüssel nach dem nächsten Abgleich (≤ 6 h) nicht mehr.</p>';
     }
     echo '<p class="muted small">Der Server-Schlüssel stellt nie „Moderator“ und nie Schlüssel für das Besitzer-Konto aus. Tags sind Abzeichen ohne Rechte; 18+ gibt es nur über Verified 18+.</p></div>';
 
