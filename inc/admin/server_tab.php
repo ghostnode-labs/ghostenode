@@ -116,7 +116,7 @@ function admin_server_view(): void {
         @media (max-width:760px){.sv-procs{grid-column:auto}}
         .sv-p-head{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;margin-bottom:10px}
         @media (max-width:560px){.sv-p-head{grid-template-columns:1fr}}
-        .sv-p-cores{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 12px;align-content:start;font-family:monospace;font-size:.74rem}
+        .sv-p-cores{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2px 12px;align-content:start;font-family:monospace;font-size:.75rem}
         .sv-p-core{display:grid;grid-template-columns:22px 1fr 44px;align-items:center;gap:4px}.sv-p-core .sv-bar{margin:0}.sv-p-core b{text-align:right;font-weight:400}
         .sv-p-tools{display:flex;gap:10px;align-items:center;margin-bottom:6px}.sv-p-tools input[type=search]{flex:1;min-width:0;padding:6px 10px;font-size:.82rem}
         .sv-p-scroll{overflow-x:auto;max-height:520px;overflow-y:auto;border:1px solid rgba(56,213,230,.12)}

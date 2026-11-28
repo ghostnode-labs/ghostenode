@@ -54,7 +54,7 @@ $peers = []; foreach (fed_peers() as $p) $peers[$p['url']] = $p;
 <?php echo emoji_favicon('🛰'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
-.fd-wrap{max-width:1100px}.fd-eyebrow{color:var(--accent-cyan);font-size:.7rem;letter-spacing:3px;font-weight:700}
+.fd-wrap{max-width:1100px}.fd-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}
 .fd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:12px}
 .fd-card{background:var(--panel-bg);border:1px solid var(--border-color);padding:12px 14px;display:flex;flex-direction:column;gap:6px;color:inherit;text-decoration:none}
 .fd-card:hover{border-color:var(--accent-cyan)}.fd-card h3{margin:0;font-size:.98rem}.fd-card p{margin:0;color:var(--text-muted);font-size:.84rem;flex:1}

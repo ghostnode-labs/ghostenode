@@ -207,7 +207,7 @@ function hub_dialogs(array $categories): void {
     auth_corner();
     echo '<link rel="stylesheet" href="assets/css/hub-admin.css">';
     echo '<link rel="stylesheet" href="assets/css/format.css">';
-    echo '<style>.nsfw-badge{display:inline-block;font-size:.6rem;font-weight:800;letter-spacing:1px;color:#ff5555;border:1px solid rgba(255,85,85,.6);padding:0 4px;margin-left:4px;vertical-align:middle}.nsfw-badge.hidden-for-guests{border-style:dashed;opacity:.75}</style>';
+    echo '<style>.nsfw-badge{display:inline-block;font-size:.75rem;font-weight:800;letter-spacing:1px;color:#ff5555;border:1px solid rgba(255,85,85,.6);padding:0 4px;margin-left:4px;vertical-align:middle}.nsfw-badge.hidden-for-guests{border-style:dashed;opacity:.75}</style>';
     if (!can('links.edit')) return;
     $icons = ['🔗', '⭐', '🛠️', '📚', '🎮', '🎥', '🎵', '🛒', '🐾', '🦊', '💻', '🐧', '🌐', '📰', '🔒', '🎨', '🥽', '🛡️', '💬', '📦'];
     ?>

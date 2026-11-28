@@ -100,7 +100,7 @@ function admin_nexus_view(string $tab): void {
     $db = nx_db();
     echo '<style>.nx-item{border-top:1px solid var(--border-color);padding:10px 0}.nx-item:first-of-type{border-top:0}.nx-item summary{cursor:pointer}.nx-sub{margin:8px 0 8px 14px;padding-left:10px;border-left:2px solid var(--border-color)}.nx-sub form{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}'
         . '.nx-log{max-height:420px;overflow:auto;font-size:.8rem}.nx-log div{padding:3px 0;border-bottom:1px solid rgba(56,213,230,.08)}.nx-media{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.nx-media img{width:100%;height:150px;object-fit:cover;border:1px solid var(--border-color)}.nx-media figure{margin:0}.nx-media figcaption{display:flex;gap:6px;margin-top:4px}'
-        . '.badge{display:inline-block;padding:1px 7px;border:1px solid var(--border-color);font-size:.7rem;letter-spacing:1px}.badge.red{border-color:var(--accent-red);color:var(--accent-red)}.badge.gold{border-color:var(--accent-gold);color:var(--accent-gold)}.tbl-wrap{overflow-x:auto}</style>';
+        . '.badge{display:inline-block;padding:1px 7px;border:1px solid var(--border-color);font-size:.75rem;letter-spacing:1px}.badge.red{border-color:var(--accent-red);color:var(--accent-red)}.badge.gold{border-color:var(--accent-gold);color:var(--accent-gold)}.tbl-wrap{overflow-x:auto}</style>';
     if ($tab === 'nx_accounts') {
         $svc = nx_service_uid();
         $users = site_db()->query('SELECT id, username FROM users ORDER BY username')->fetchAll(PDO::FETCH_ASSOC);

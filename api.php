@@ -94,7 +94,7 @@ body.ap{padding:0;display:block}
 .ap-wrap{box-sizing:border-box;max-width:1100px;margin:0 auto;padding:20px 20px 60px;display:grid;grid-template-columns:210px minmax(0,1fr);gap:24px}
 .ap-toc{position:sticky;top:70px;align-self:start;display:flex;flex-direction:column;gap:2px;font-size:.85rem}
 .ap-toc a{color:var(--text-muted);text-decoration:none;padding:5px 8px;border-left:2px solid transparent}.ap-toc a:hover{color:var(--accent-cyan);border-color:var(--accent-cyan)}
-.ap-toc b{margin:12px 8px 4px;font-size:.66rem;letter-spacing:1.5px;color:var(--accent-gold);text-transform:uppercase}
+.ap-toc b{margin:12px 8px 4px;font-size:.75rem;letter-spacing:1.5px;color:var(--accent-gold);text-transform:uppercase}
 .ap-hero h1{font-size:clamp(2rem,5vw,3rem);letter-spacing:6px;margin:8px 0;color:var(--accent-gold)}
 .ap-hero p{color:var(--text-muted);line-height:1.6;margin:0}
 .ap h2{margin:34px 0 10px;color:var(--accent-cyan);font-size:1.2rem;letter-spacing:1px;border-bottom:1px solid var(--border-color);padding-bottom:6px}
@@ -106,10 +106,10 @@ body.ap{padding:0;display:block}
 .ap th,.ap td{border-bottom:1px solid rgba(56,213,230,.15);padding:7px 8px;text-align:left;vertical-align:top}
 .ap th{color:var(--text-muted);font-weight:600;font-size:.75rem;letter-spacing:1px;text-transform:uppercase}
 .m{font-family:monospace;font-weight:700;font-size:.75rem;padding:1px 6px;border:1px solid}.m.GET{color:#50fa7b;border-color:#50fa7b55}.m.POST{color:#f3c262;border-color:#f3c26255}
-.sc{font-size:.72rem;color:var(--accent-purple)}
+.sc{font-size:.75rem;color:var(--accent-purple)}
 .ap-card{background:var(--panel-bg);border:1px solid var(--border-color);padding:14px 16px;margin:10px 0}
 .ap-key{font-family:monospace;font-size:.95rem;color:#50fa7b;word-break:break-all;background:#05080d;padding:10px;border:1px dashed #50fa7b}
-.ap-copy{position:absolute;top:6px;right:6px;font-size:.7rem}
+.ap-copy{position:absolute;top:6px;right:6px;font-size:.75rem}
 .ok{color:#50fa7b}.bad{color:var(--accent-red)}
 @media(max-width:820px){.ap-wrap{grid-template-columns:minmax(0,1fr)}.ap-wrap>*{min-width:0}.ap pre{overflow-x:auto}.ap table{display:block;overflow-x:auto}.ap code{overflow-wrap:anywhere}.ap-toc{position:static;flex-direction:row;flex-wrap:wrap}.ap-toc b{width:100%}}
 </style></head><body class="ap"><div class="ap-wrap">

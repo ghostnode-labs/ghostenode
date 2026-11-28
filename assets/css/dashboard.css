@@ -17,22 +17,22 @@ body.dash { padding: 0; display: block; }
 .dash-hero h1 { font-size: clamp(1.4rem, 2.6vw, 2.3rem); letter-spacing: 3px; margin: 0; line-height: 1.15; overflow-wrap: anywhere; }
 .dh-sub { margin: 6px 0 0; color: var(--text-muted); font-size: 0.8rem; letter-spacing: 1px; }
 .dh-sub #liveClock { color: var(--accent-cyan); font-variant-numeric: tabular-nums; font-weight: 700; }
-.dh-role { color: var(--rc); font-weight: 700; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 1.5px; }
+.dh-role { color: var(--rc); font-weight: 700; text-transform: uppercase; font-size: .75rem; letter-spacing: 1.5px; }
 .dh-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .dh-form { margin: 0; }
 .dh-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--border-color); background: rgba(4, 6, 9, 0.55); color: var(--accent-cyan); text-decoration: none;
-    cursor: pointer; font: inherit; font-size: 0.74rem; letter-spacing: 1px; text-transform: uppercase; font-weight: 700; transition: all 0.15s; white-space: nowrap; }
+    cursor: pointer; font: inherit; font-size: .75rem; letter-spacing: 1px; text-transform: uppercase; font-weight: 700; transition: all 0.15s; white-space: nowrap; }
 .dh-btn:hover, .dh-btn.on { background: var(--accent-cyan); color: #040609; border-color: var(--accent-cyan); }
 .dh-btn.gold { color: var(--accent-gold); border-color: rgba(243, 194, 98, 0.6); }
 .dh-btn.gold:hover { background: var(--accent-gold); color: #040609; }
 .dh-btn.danger { color: var(--accent-red); border-color: rgba(255, 85, 85, 0.45); }
 .dh-btn.danger:hover { background: var(--accent-red); color: #040609; }
 .dh-btn.ic-only { padding: 7px 10px; }
-.dh-btn kbd { border-color: currentColor; color: inherit; font-size: 0.6rem; }
-.dh-nsfw { padding: 4px 8px; border: 1px solid rgba(255, 255, 255, 0.08); font-size: 0.66rem; letter-spacing: 1px; text-transform: uppercase; }
+.dh-btn kbd { border-color: currentColor; color: inherit; font-size: .75rem; }
+.dh-nsfw { padding: 4px 8px; border: 1px solid rgba(255, 255, 255, 0.08); font-size: .75rem; letter-spacing: 1px; text-transform: uppercase; }
 
 .dh-status { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 14px; }
-.dh-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 0.74rem; color: var(--text-main); border: 1px solid rgba(255, 255, 255, 0.09); background: rgba(4, 6, 9, 0.5);
+.dh-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: .75rem; color: var(--text-main); border: 1px solid rgba(255, 255, 255, 0.09); background: rgba(4, 6, 9, 0.5);
     text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dh-chip b { color: #fff; font-variant-numeric: tabular-nums; }
 .dh-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0; }
@@ -51,10 +51,10 @@ a.dh-chip:hover { border-color: var(--accent-cyan); }
 /* ---------- Widget-Bereich ---------- */
 .wg-toolbar { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .wg-toolbar h2 { margin: 0; font-size: 0.85rem; letter-spacing: 3px; text-transform: uppercase; color: var(--accent-cyan); display: flex; align-items: center; gap: 8px; }
-.wg-mine-tag { font-size: 0.62rem; color: var(--accent-gold); letter-spacing: 1px; border: 1px solid rgba(243, 194, 98, 0.5); padding: 1px 6px; }
+.wg-mine-tag { font-size: .75rem; color: var(--accent-gold); letter-spacing: 1px; border: 1px solid rgba(243, 194, 98, 0.5); padding: 1px 6px; }
 .wg-tb-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .wg-groups { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; max-width: 100%; padding-bottom: 2px; }
-.wg-groups button { flex-shrink: 0; padding: 4px 11px; font: inherit; font-size: 0.72rem; letter-spacing: 0.5px; color: var(--text-muted); background: rgba(4, 6, 9, 0.5); border: 1px solid rgba(255, 255, 255, 0.08); cursor: pointer; border-radius: 999px; }
+.wg-groups button { flex-shrink: 0; padding: 4px 11px; font: inherit; font-size: .75rem; letter-spacing: 0.5px; color: var(--text-muted); background: rgba(4, 6, 9, 0.5); border: 1px solid rgba(255, 255, 255, 0.08); cursor: pointer; border-radius: 999px; }
 .wg-groups button:hover { color: #fff; border-color: var(--border-color); }
 .wg-groups button.on { color: #040609; background: var(--accent-gold); border-color: var(--accent-gold); font-weight: 700; }
 
@@ -63,7 +63,7 @@ a.dh-chip:hover { border-color: var(--accent-cyan); }
 .wg-tray-head { font-size: 0.8rem; color: var(--text-muted); }
 .wg-tray-head b { color: var(--accent-gold); margin-right: 6px; }
 .wg-tray-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.wg-tray-label { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-right: 4px; }
+.wg-tray-label { font-size: .75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-right: 4px; }
 .wg-chip { font: inherit; font-size: 0.76rem; padding: 4px 10px; cursor: pointer; color: var(--text-main); background: rgba(4, 6, 9, 0.7); border: 1px solid var(--border-color); }
 .wg-chip b { color: var(--accent-green); margin-left: 4px; }
 .wg-chip:hover { border-color: var(--accent-green); }
@@ -111,9 +111,9 @@ a.dh-chip:hover { border-color: var(--accent-cyan); }
 .cmd-list li.on { box-shadow: inset 3px 0 0 var(--accent-gold); }
 .cmd-ic { width: 26px; text-align: center; font-size: 1.1rem; }
 .cmd-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmd-list small { color: var(--text-muted); font-size: 0.7rem; white-space: nowrap; }
+.cmd-list small { color: var(--text-muted); font-size: .75rem; white-space: nowrap; }
 .cmd-none { color: var(--text-muted); justify-content: center; cursor: default !important; }
-.cmd-foot { padding: 8px 14px; border-top: 1px solid rgba(255, 255, 255, 0.06); font-size: 0.68rem; color: var(--text-muted); }
+.cmd-foot { padding: 8px 14px; border-top: 1px solid rgba(255, 255, 255, 0.06); font-size: .75rem; color: var(--text-muted); }
 
 /* ---------- Handy ---------- */
 @media (max-width: 700px) {

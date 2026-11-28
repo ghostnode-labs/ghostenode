@@ -2,4 +2,4 @@
 .wg-type-feed .fw b { display: block; font-size: 0.85rem; font-weight: 600; color: #fff; line-height: 1.35; }
 .wg-type-feed .fw:hover b { color: var(--accent-cyan); }
 .wg-type-feed .fw span { display: block; font-size: 0.75rem; color: var(--text-main); opacity: 0.75; margin-top: 2px; }
-.wg-type-feed .fw small { font-size: 0.68rem; color: var(--text-muted); }
+.wg-type-feed .fw small { font-size: .75rem; color: var(--text-muted); }

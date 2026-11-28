@@ -54,7 +54,7 @@ function a11y_fix(string $buf): string {
     // Mauerwerk-Raster + volle Breite auf allen Seiten (nach den Seiten-Styles, damit die Regeln greifen)
     if (strpos($out, 'assets/js/masonry.js') === false) {
         $v = static fn(string $f) => (int)(@filemtime(APP_ROOT . '/' . $f) ?: 1);
-        $tags = '<link rel="stylesheet" href="assets/css/masonry.css?v=' . $v('assets/css/masonry.css') . '"><script src="assets/js/masonry.js?v=' . $v('assets/js/masonry.js') . '" defer></script>';
+        $tags = '<link rel="stylesheet" href="assets/css/hig.css?v=' . $v('assets/css/hig.css') . '"><link rel="stylesheet" href="assets/css/masonry.css?v=' . $v('assets/css/masonry.css') . '"><script src="assets/js/masonry.js?v=' . $v('assets/js/masonry.js') . '" defer></script>';
         $bp = strripos($out, '</body>');
         $out = $bp === false ? $out . $tags : substr($out, 0, $bp) . $tags . substr($out, $bp);
     }
@@ -138,7 +138,7 @@ function sitenav_html(): string {
 .gn-tile:hover,.gn-tile:focus-visible{transform:translateY(-2px);border-color:rgba(56,213,230,.6);background:linear-gradient(160deg,rgba(56,213,230,.14),rgba(255,255,255,.03))}
 .gn-tile.on{border-color:#f3c262;background:linear-gradient(160deg,rgba(243,194,98,.14),rgba(255,255,255,.02))}
 .gn-tile .gi{font-size:1.9rem;line-height:1}.gn-tile .gt{font-weight:700;font-size:.86rem}.gn-tile .gt i{font-style:normal;font-size:.75rem}
-.gn-tile small{color:#94a3b8;font-size:.7rem;line-height:1.3}
+.gn-tile small{color:#94a3b8;font-size:.75rem;line-height:1.3}
 .gn-tiles-none{color:#94a3b8;text-align:center;padding:18px;font-size:.85rem}
 .gn-web{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:7px 10px;font-size:.75rem;color:#8b9bab;border-top:1px solid rgba(56,213,230,.15)}.gn-web a{display:inline-block!important;padding:2px 8px!important;border:1px solid rgba(56,213,230,.25);border-radius:4px}.gn-search{position:relative;margin-left:auto}.gn-search input{width:200px;padding:6px 10px;font-size:.8rem;background:rgba(255,255,255,.04);border:1px solid rgba(56,213,230,.25);color:#e2e8f0}
 .gn-res{position:absolute;right:0;top:110%;width:320px;max-height:60vh;overflow:auto;background:rgba(6,9,13,.97);border:1px solid rgba(56,213,230,.35);z-index:61}

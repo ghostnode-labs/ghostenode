@@ -212,7 +212,7 @@ hub_handle_post(__FILE__, $categories);
             --accent-gold: #f3c262;
             --accent-cyan: #38d5e6;
             --text-main: #e2e8f0;
-            --text-muted: #64748b;
+            --text-muted: #8696ab;
             --border-color: rgba(243, 194, 98, 0.25);
         }
 
@@ -290,7 +290,7 @@ hub_handle_post(__FILE__, $categories);
         }
 
         .hud-tag {
-            font-size: 0.7rem;
+            font-size: .75rem;
             letter-spacing: 3px;
             color: var(--accent-cyan);
             text-transform: uppercase;
@@ -432,7 +432,7 @@ hub_handle_post(__FILE__, $categories);
         /* Warnhinweis aus dem Link-Check */
         .link-warn {
             display: inline-block;
-            font-size: 0.62rem;
+            font-size: .75rem;
             font-weight: 700;
             letter-spacing: 1px;
             text-transform: uppercase;
@@ -446,7 +446,7 @@ hub_handle_post(__FILE__, $categories);
         /* Suche: Trefferzähler & Leer-Hinweis */
         .search-counter {
             margin-top: 8px;
-            font-size: 0.72rem;
+            font-size: .75rem;
             letter-spacing: 1.5px;
             text-transform: uppercase;
             color: var(--text-muted);

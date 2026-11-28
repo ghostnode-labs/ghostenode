@@ -64,11 +64,11 @@ $mine = $u ? tc_list('pending', 50, (int)$u['id']) : [];
 <?php echo emoji_favicon('🌍'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
-.tc-wrap{max-width:1100px}.tc-eyebrow{color:var(--accent-cyan);font-size:.7rem;letter-spacing:3px;font-weight:700}
+.tc-wrap{max-width:1100px}.tc-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}
 .tc-prog{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.tc-prog a{flex:1;min-width:180px;border:1px solid var(--border-color);padding:10px;color:inherit;text-decoration:none;background:var(--panel-bg)}
 .tc-prog a.on{border-color:var(--accent-cyan)}.tc-bar{height:6px;background:var(--border-color);margin-top:6px}.tc-bar i{display:block;height:100%;background:var(--accent-cyan)}
 .tc-tbl{width:100%;border-collapse:collapse;font-size:.86rem}.tc-tbl td,.tc-tbl th{border-bottom:1px solid var(--border-color);padding:7px;text-align:left;vertical-align:top}
-.tc-tbl td:first-child{width:38%}.tc-miss{color:#f3c262}.tc-comm{font-size:.7rem;color:var(--accent-cyan)}
+.tc-tbl td:first-child{width:38%}.tc-miss{color:#f3c262}.tc-comm{font-size:.75rem;color:var(--accent-cyan)}
 .tc-form{display:flex;gap:6px}.tc-form input[name=text]{flex:1;min-width:0}
 .tc-card{background:var(--panel-bg);border:1px solid var(--border-color);padding:14px;margin:14px 0}
 .tc-filter{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}

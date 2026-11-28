@@ -14,7 +14,7 @@
 .cn-pick.st-done { opacity: 0.65; }
 .cn-pick-ic { font-size: 1.5rem; }
 .cn-pick b { display: block; font-size: 0.85rem; }
-.cn-pick small { color: var(--text-muted); font-size: 0.7rem; }
+.cn-pick small { color: var(--text-muted); font-size: .75rem; }
 
 /* Kopf */
 .cn-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
@@ -37,9 +37,9 @@
 /* Kennzahlen */
 .cn-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
 .cn-kpis .k { background: var(--panel-bg); border: 1px solid var(--border-color); border-top: 3px solid var(--kc, var(--border-color)); padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; clip-path: var(--cut-sm); }
-.cn-kpis .k span { font-size: 0.66rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
+.cn-kpis .k span { font-size: .75rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
 .cn-kpis .k b { font-size: 1.2rem; overflow-wrap: anywhere; color: #fff; font-variant-numeric: tabular-nums; }
-.cn-kpis .k small { font-size: 0.7rem; color: var(--text-muted); }
+.cn-kpis .k small { font-size: .75rem; color: var(--text-muted); }
 .cn-kpis .gold { --kc: var(--accent-gold); } .cn-kpis .gold b { color: var(--accent-gold); }
 .cn-kpis .green { --kc: var(--accent-green); } .cn-kpis .green b { color: var(--accent-green); }
 .cn-kpis .red { --kc: var(--accent-red); } .cn-kpis .red b { color: var(--accent-red); }
@@ -51,7 +51,7 @@
 .cn-budgetbar .open, .cn-legend i.open { background: var(--accent-red); }
 .cn-budgetbar .planned, .cn-legend i.planned { background: repeating-linear-gradient(45deg, var(--accent-purple), var(--accent-purple) 4px, rgba(189, 147, 249, 0.5) 4px, rgba(189, 147, 249, 0.5) 8px); }
 .cn-over { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; box-shadow: 0 0 6px #fff; }
-.cn-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.72rem; color: var(--text-muted); margin: 6px 0 20px; }
+.cn-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: .75rem; color: var(--text-muted); margin: 6px 0 20px; }
 .cn-legend i { display: inline-block; width: 12px; height: 8px; margin-right: 5px; vertical-align: middle; }
 
 .cn-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
@@ -72,7 +72,7 @@
 .cn-mini i { display: block; height: 100%; background: var(--cc); }
 .cn-mini i.over { background: var(--accent-red); }
 .cn-due { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(56, 213, 230, 0.08); font-size: 0.84rem; }
-.cn-due small { grid-column: 1; color: var(--text-muted); font-size: 0.7rem; }
+.cn-due small { grid-column: 1; color: var(--text-muted); font-size: .75rem; }
 .cn-due b { grid-row: 1 / 3; grid-column: 2; color: var(--accent-red); }
 .cn-due form { grid-row: 1 / 3; grid-column: 3; }
 .cn-due.late small { color: var(--accent-red); }
@@ -83,7 +83,7 @@
 .cn-days { display: flex; gap: 4px; align-items: flex-end; height: 140px; overflow-x: auto; padding-top: 6px; }
 .cn-day { flex: 0 1 56px; min-width: 26px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; }
 .cn-day i { width: 70%; background: linear-gradient(var(--accent-gold), var(--accent-cyan)); display: block; min-height: 3px; }
-.cn-day span { font-size: 0.6rem; color: var(--text-muted); }
+.cn-day span { font-size: .75rem; color: var(--text-muted); }
 
 /* Ausgaben */
 .cn-exps { display: flex; flex-direction: column; gap: 8px; }
@@ -92,13 +92,13 @@
 .cn-exp-ic { font-size: 1.4rem; }
 .cn-exp-main { flex: 1; min-width: 0; }
 .cn-exp-main b { color: #fff; }
-.cn-exp-main small { display: block; color: var(--text-muted); font-size: 0.72rem; margin-top: 2px; }
+.cn-exp-main small { display: block; color: var(--text-muted); font-size: .75rem; margin-top: 2px; }
 .cn-exp-main .late { color: var(--accent-red); font-weight: 700; }
 .cn-docs { font-size: 0.82rem; margin-top: 6px; color: #c4cdda; }
 .cn-exp-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }
-.cn-exp-side small { font-size: 0.7rem; color: var(--text-muted); }
+.cn-exp-side small { font-size: .75rem; color: var(--text-muted); }
 .cn-amt { color: var(--accent-gold); font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cn-st { font-size: 0.68rem; color: var(--text-muted); }
+.cn-st { font-size: .75rem; color: var(--text-muted); }
 .st-paid .cn-st { color: var(--accent-green); }
 .st-open .cn-st { color: var(--accent-red); }
 .st-planned .cn-st { color: var(--accent-purple); }
@@ -113,7 +113,7 @@
 .cn-person { display: grid; grid-template-columns: 34px 1fr auto auto; gap: 2px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(56, 213, 230, 0.08); }
 .cn-avatar { grid-row: 1 / 3; width: 34px; height: 34px; border-radius: 50%; background: rgba(56, 213, 230, 0.15); border: 1px solid var(--accent-cyan); color: var(--accent-cyan); display: flex; align-items: center; justify-content: center; font-weight: 800; }
 .cn-person b small { color: var(--text-muted); font-weight: 400; }
-.cn-person-n { grid-column: 2; font-size: 0.72rem; color: var(--text-muted); }
+.cn-person-n { grid-column: 2; font-size: .75rem; color: var(--text-muted); }
 .cn-bal { grid-row: 1 / 3; grid-column: 3; font-weight: 800; font-variant-numeric: tabular-nums; }
 .cn-bal.neg { color: var(--accent-red); }
 .cn-person .acts { grid-row: 1 / 3; grid-column: 4; }
@@ -145,9 +145,9 @@
 .cn-sitem { display: grid; grid-template-columns: 70px 1fr auto; gap: 12px; padding: 8px 10px; border-left: 3px solid var(--border-color); background: var(--panel-bg); margin-bottom: 6px; }
 .cn-sitem.fav { border-left-color: var(--accent-gold); box-shadow: inset 0 0 14px rgba(243, 194, 98, 0.08); }
 .cn-time { font-weight: 800; color: var(--accent-gold); font-variant-numeric: tabular-nums; }
-.cn-time small { display: block; color: var(--text-muted); font-weight: 400; font-size: 0.72rem; }
+.cn-time small { display: block; color: var(--text-muted); font-weight: 400; font-size: .75rem; }
 .cn-sitem b { color: #fff; }
-.cn-sitem small { display: block; color: var(--text-muted); font-size: 0.74rem; }
+.cn-sitem small { display: block; color: var(--text-muted); font-size: .75rem; }
 
 /* Packliste (nutzt die Checklisten-Optik aus page.css) */
 .cn-tplform { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -166,7 +166,7 @@
 .cn-wish.bought { opacity: 0.55; }
 .cn-wish.bought b:first-child { text-decoration: line-through; }
 .cn-prio { font-size: 1.3rem; text-align: center; }
-.cn-wish small { display: block; color: var(--text-muted); font-size: 0.74rem; }
+.cn-wish small { display: block; color: var(--text-muted); font-size: .75rem; }
 .cn-wish small a { color: var(--accent-cyan); }
 .cn-hotel { margin-top: 14px; font-size: 0.85rem; }
 .cn-hotel a { color: var(--accent-cyan); }
@@ -176,12 +176,12 @@
 .cn-cmprow { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto 80px; gap: 10px; align-items: center; text-decoration: none; color: var(--text-main); padding: 4px 6px; border: 1px solid transparent; }
 .cn-cmprow:hover, .cn-cmprow.on { border-color: var(--border-color); background: rgba(56, 213, 230, 0.04); }
 .cn-cmpname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.84rem; }
-.cn-cmpname small { display: block; color: var(--text-muted); font-size: 0.68rem; }
+.cn-cmpname small { display: block; color: var(--text-muted); font-size: .75rem; }
 .cn-cmpbar { position: relative; height: 16px; background: rgba(56, 213, 230, 0.06); }
 .cn-cmpbar i { position: absolute; top: 0; bottom: 0; }
 .cn-cmpbar em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
 .cn-cmprow b { font-variant-numeric: tabular-nums; color: var(--accent-gold); font-size: 0.85rem; }
-.cn-cmpday { color: var(--text-muted); font-size: 0.7rem; text-align: right; }
+.cn-cmpday { color: var(--text-muted); font-size: .75rem; text-align: right; }
 .dt td a { color: var(--accent-cyan); text-decoration: none; }
 
 @media (max-width: 860px) {
@@ -192,7 +192,7 @@
     .cn-exp-side { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; text-align: left; }
     .cn-wish { grid-template-columns: 28px 1fr auto; }
     .cn-wish .acts { grid-column: 1 / -1; justify-content: flex-end; }
-    .cn-tab { padding: 6px 8px; font-size: 0.66rem; }
+    .cn-tab { padding: 6px 8px; font-size: .75rem; }
 }
 @media print {
     body { background: #fff; color: #000; padding: 0; }

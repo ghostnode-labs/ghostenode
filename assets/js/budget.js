@@ -115,7 +115,7 @@
         // Farben nach Rang statt nach Name, damit benachbarte Stücke gut unterscheidbar sind
         const PAL = ['#38d5e6', '#f3c262', '#bd93f9', '#50fa7b', '#ff79c6', '#ff9f43', '#7aa2f7', '#2dd4bf', '#f87171'];
         let cats = B.cats.slice(0, max).map((c, i) => Object.assign({}, c, { color: PAL[i % PAL.length] }));
-        if (B.cats.length > max) cats.push({ name: 'Weitere', value: B.cats.slice(max).reduce((a, c) => a + c.value, 0), color: '#64748b', icon: '…', rest: true });
+        if (B.cats.length > max) cats.push({ name: 'Weitere', value: B.cats.slice(max).reduce((a, c) => a + c.value, 0), color: '#8696ab', icon: '…', rest: true });
         const R = 52, r = 34, cx = 60, cy = 60;
         let a0 = -Math.PI / 2, svg = '';
         const pt = (rad, a) => [cx + rad * Math.cos(a), cy + rad * Math.sin(a)];

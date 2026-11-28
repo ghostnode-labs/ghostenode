@@ -65,7 +65,7 @@ $example = json_encode(['format' => 1, 'id' => 'mein-theme', 'name' => 'Mein The
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .tm-wrap{max-width:1100px}
-.tm-eyebrow{color:var(--accent-cyan);font-size:.7rem;letter-spacing:3px;font-weight:700}
+.tm-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}
 .tm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:14px}
 .tm-item{background:var(--panel-bg);border:1px solid var(--border-color);padding:12px;display:flex;flex-direction:column;gap:8px}
 .tm-item h3{margin:0;font-size:1rem}.tm-item small{color:var(--text-muted)}

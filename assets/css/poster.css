@@ -3,7 +3,7 @@
 .ps-head { display: flex; gap: 20px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; margin: 18px 0 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border-color); }
 .ps-head h1 { margin: 6px 0; letter-spacing: 3px; }
 .ps-head p { max-width: 760px; margin: 0; line-height: 1.5; }
-.ps-eyebrow { color: var(--accent-cyan); font-size: .68rem; letter-spacing: 3px; font-weight: 700; }
+.ps-eyebrow { color: var(--accent-cyan); font-size: .75rem; letter-spacing: 3px; font-weight: 700; }
 .ps-me { font-size: .8rem; color: var(--text-muted); text-align: right; }
 .ps-me b { color: var(--accent-gold); }
 .ps-meter { width: 200px; height: 6px; background: rgba(255, 255, 255, .08); margin-top: 6px; margin-left: auto; }
@@ -13,7 +13,7 @@
 .ps-bar select { width: auto; }
 .ps-sp { flex: 1; }
 .ps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
-.ps-folder { grid-column: 1 / -1; color: var(--accent-cyan); font-size: .72rem; letter-spacing: 2px; text-transform: uppercase; margin-top: 6px; border-bottom: 1px solid var(--border-color); padding-bottom: 4px; }
+.ps-folder { grid-column: 1 / -1; color: var(--accent-cyan); font-size: .75rem; letter-spacing: 2px; text-transform: uppercase; margin-top: 6px; border-bottom: 1px solid var(--border-color); padding-bottom: 4px; }
 .ps-card { position: relative; background: var(--panel-bg); border: 1px solid var(--border-color); clip-path: var(--cut-sm); cursor: pointer; transition: border-color .15s, transform .15s; display: flex; flex-direction: column; min-width: 0; }
 .ps-card:hover, .ps-card:focus-visible { border-color: var(--accent-cyan); transform: translateY(-2px); outline: none; }
 .ps-card.drop { border-color: var(--accent-gold); box-shadow: 0 0 0 2px var(--accent-gold) inset; }
@@ -21,9 +21,9 @@
 .ps-prev { aspect-ratio: 2 / 1; background: #000 center / contain no-repeat; border-bottom: 1px solid var(--border-color); display: grid; place-items: center; color: var(--text-muted); font-size: 2rem; }
 .ps-cbody { padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ps-cbody b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ps-cbody code { font-size: .7rem; color: var(--accent-cyan); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-.ps-cmeta { display: flex; gap: 6px; flex-wrap: wrap; font-size: .68rem; color: var(--text-muted); }
-.ps-pill { display: inline-block; padding: 1px 7px; border: 1px solid var(--border-color); font-size: .66rem; letter-spacing: 1px; }
+.ps-cbody code { font-size: .75rem; color: var(--accent-cyan); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.ps-cmeta { display: flex; gap: 6px; flex-wrap: wrap; font-size: .75rem; color: var(--text-muted); }
+.ps-pill { display: inline-block; padding: 1px 7px; border: 1px solid var(--border-color); font-size: .75rem; letter-spacing: 1px; }
 .ps-pill.gold { border-color: var(--accent-gold); color: var(--accent-gold); }
 .ps-pill.red { border-color: var(--accent-red); color: var(--accent-red); }
 .ps-pill.green { border-color: var(--accent-green); color: var(--accent-green); }
@@ -56,12 +56,12 @@
 .ps-img.dim { opacity: .5; }
 .ps-img.dragging { opacity: .3; } .ps-img.drop-before { box-shadow: -3px 0 0 var(--accent-gold); } .ps-img.drop-after { box-shadow: 3px 0 0 var(--accent-gold); }
 .ps-img .ps-prev { aspect-ratio: 16 / 10; cursor: zoom-in; }
-.ps-ib { padding: 8px; display: flex; flex-direction: column; gap: 4px; font-size: .74rem; }
+.ps-ib { padding: 8px; display: flex; flex-direction: column; gap: 4px; font-size: .75rem; }
 .ps-ib b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
 .ps-ia { display: flex; gap: 4px; flex-wrap: wrap; }
 .ps-grip { cursor: grab; color: var(--text-muted); }
 .ps-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px 14px; }
-.ps-form label { display: flex; flex-direction: column; gap: 4px; font-size: .74rem; color: var(--text-muted); letter-spacing: .5px; }
+.ps-form label { display: flex; flex-direction: column; gap: 4px; font-size: .75rem; color: var(--text-muted); letter-spacing: .5px; }
 .ps-form label.chk { flex-direction: row; align-items: center; gap: 8px; color: var(--text-main); }
 .ps-form .wide { grid-column: 1 / -1; }
 .ps-presets { display: flex; gap: 4px; flex-wrap: wrap; }

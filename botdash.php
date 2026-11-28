@@ -54,7 +54,7 @@ $ready = botsso_ready();
 <?php echo emoji_favicon('🎛️'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
-.bd-wrap{max-width:820px}.bd-eyebrow{color:var(--accent-cyan);font-size:.7rem;letter-spacing:3px;font-weight:700}
+.bd-wrap{max-width:820px}.bd-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}
 .bd-card{background:var(--panel-bg);border:1px solid var(--border-color);padding:16px;margin:12px 0}
 .bd-card h2{margin:0 0 8px;font-size:1rem}.bd-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .bd-msg{padding:10px 14px;border-left:3px solid var(--accent-gold);background:rgba(243,194,98,.08)}

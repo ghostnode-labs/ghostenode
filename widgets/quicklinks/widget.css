@@ -1,6 +1,6 @@
 .wg-type-quicklinks .ql { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
 .wg-type-quicklinks .ql-i { position: relative; }
-.wg-type-quicklinks .ql-i a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid rgba(56, 213, 230, 0.15); text-decoration: none; color: var(--text-main); font-size: 0.72rem; text-align: center; transition: all 0.15s; }
+.wg-type-quicklinks .ql-i a { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid rgba(56, 213, 230, 0.15); text-decoration: none; color: var(--text-main); font-size: .75rem; text-align: center; transition: all 0.15s; }
 .wg-type-quicklinks .ql-i a:hover { border-color: var(--accent-cyan); background: rgba(56, 213, 230, 0.08); color: #fff; }
 .wg-type-quicklinks .ql-i i { font-style: normal; font-size: 1.5rem; }
 .wg-type-quicklinks .ql-i span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

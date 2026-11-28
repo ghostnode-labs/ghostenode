@@ -441,7 +441,7 @@ function auth_corner(): void {
     </div>
     <style>
         .auth-corner { position: fixed; top: 12px; right: 14px; z-index: 50; font-family: inherit; }
-        .auth-corner a { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; font-size: 0.72rem; letter-spacing: 1.5px; text-transform: uppercase; text-decoration: none;
+        .auth-corner a { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; font-size: .75rem; letter-spacing: 1.5px; text-transform: uppercase; text-decoration: none;
             color: #e2e8f0; background: rgba(4, 6, 9, 0.85); border: 1px solid rgba(56, 213, 230, 0.35); backdrop-filter: blur(6px); }
         .auth-corner a:hover { border-color: #38d5e6; color: #38d5e6; }
         .ac-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }

@@ -76,13 +76,13 @@ $problems = $counts['dead'] + $counts['broken'];
         .stat { background: var(--panel-bg); border: 1px solid var(--border-color); padding: 12px; clip-path: var(--cut-sm); cursor: pointer; text-align: left; font-family: inherit; color: inherit; }
         .stat.active { border-color: var(--accent-cyan); box-shadow: inset 0 0 18px rgba(56, 213, 230, 0.12); }
         .stat b { display: block; font-size: 1.5rem; }
-        .stat span { font-size: 0.62rem; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); }
+        .stat span { font-size: .75rem; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); }
         .lc-list { display: flex; flex-direction: column; gap: 6px; }
         .lc-row { display: grid; grid-template-columns: 130px 1fr auto; gap: 12px; align-items: center; padding: 10px 14px; background: rgba(14, 20, 27, 0.7); border: 1px solid var(--border-color); border-left: 3px solid var(--c); }
         .lc-title { font-weight: 700; color: #fff; }
         .lc-url { font-size: 0.75rem; color: var(--accent-cyan); text-decoration: none; word-break: break-all; }
         .lc-url:hover { text-decoration: underline; }
-        .lc-meta { font-size: 0.68rem; color: var(--text-muted); letter-spacing: 0.5px; margin-top: 2px; }
+        .lc-meta { font-size: .75rem; color: var(--text-muted); letter-spacing: 0.5px; margin-top: 2px; }
         .lc-code { font-size: 0.75rem; color: var(--text-muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .legend { font-size: 0.75rem; color: var(--text-muted); line-height: 1.7; }
         .legend b { letter-spacing: 1px; }
@@ -90,7 +90,7 @@ $problems = $counts['dead'] + $counts['broken'];
         .run-box p { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
         .lc-progress { border-color: var(--accent-gold); }
         .lc-prog-head, .lc-prog-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 0.8rem; }
-        .lc-prog-head { color: var(--accent-gold); letter-spacing: 1px; text-transform: uppercase; font-size: 0.72rem; margin-bottom: 8px; }
+        .lc-prog-head { color: var(--accent-gold); letter-spacing: 1px; text-transform: uppercase; font-size: .75rem; margin-bottom: 8px; }
         .lc-prog-foot { color: var(--text-muted); margin-top: 8px; min-height: 26px; }
         .lc-bar { height: 10px; background: rgba(56, 213, 230, 0.08); border: 1px solid var(--border-color); overflow: hidden; }
         .lc-bar div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-cyan), var(--accent-gold)); box-shadow: 0 0 12px var(--accent-glow); transition: width 0.4s ease; }

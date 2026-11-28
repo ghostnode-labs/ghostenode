@@ -3,5 +3,5 @@
 .bp-nose.hit { animation: bpHit 0.3s ease; }
 @keyframes bpHit { 40% { transform: scale(0.85, 0.75); } 70% { transform: scale(1.1); } }
 .bp-n b { display: block; font-size: 1.4rem; color: #fff; font-variant-numeric: tabular-nums; }
-.bp-n small { font-size: 0.65rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
+.bp-n small { font-size: .75rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
 .bp-fact { font-size: 0.78rem; line-height: 1.5; text-align: left; margin: 10px 0 4px; color: var(--text-main); }

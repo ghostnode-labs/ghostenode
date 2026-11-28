@@ -44,7 +44,7 @@ $card = fn(string $ic, string $title, string $text, array $links) => '<article c
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .dv-wrap{max-width:1100px}
-.dv-eyebrow{color:var(--accent-cyan);font-size:.7rem;letter-spacing:3px;font-weight:700}
+.dv-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}
 .dv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:14px}
 .dv-card{background:var(--panel-bg);border:1px solid var(--border-color);padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .dv-card h3{margin:0;font-size:1rem}.dv-card p{margin:0;color:var(--text-muted);font-size:.86rem;line-height:1.5;flex:1}

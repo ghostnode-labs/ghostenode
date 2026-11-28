@@ -101,7 +101,7 @@
     css.textContent = '.gm-btn{margin-left:6px;background:rgba(4,6,9,.85);border:1px solid rgba(56,213,230,.35);color:#e2e8f0;font-size:.85rem;padding:3px 8px;cursor:pointer;line-height:1.2}'
         + '.gm-btn.on{border-color:#bd93f9;color:#bd93f9;box-shadow:0 0 8px rgba(189,147,249,.4)}.gm-btn:hover{border-color:#38d5e6}.gm-float{position:fixed;left:12px;bottom:12px;z-index:60}'
         + '.gm-menu{position:fixed;z-index:3000;background:rgba(10,16,24,.97);border:1px solid #bd93f9;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:.82rem;color:#e2e8f0;min-width:250px;box-shadow:0 0 20px rgba(189,147,249,.25)}'
-        + '.gm-menu b{color:#bd93f9;letter-spacing:1px}.gm-menu label{display:flex;gap:6px;align-items:center;cursor:pointer}.gm-menu small{color:#64748b;font-size:.7rem;max-width:250px}';
+        + '.gm-menu b{color:#bd93f9;letter-spacing:1px}.gm-menu label{display:flex;gap:6px;align-items:center;cursor:pointer}.gm-menu small{color:#8696ab;font-size:.75rem;max-width:250px}';
     document.head.append(css);
 
     window.GenderMode = { set, get: () => mode, modes: MODES };

@@ -4,4 +4,4 @@
 .wg-type-buttons .kb-b:hover { border-color: var(--accent-cyan); transform: translateY(-2px); }
 .wg-type-buttons .kb-b:active { transform: scale(.96); }
 .wg-type-buttons .kb-b i { font-style: normal; font-size: 1.7rem; line-height: 1; }
-.wg-type-buttons .kb-b span { font-size: .74rem; line-height: 1.2; }
+.wg-type-buttons .kb-b span { font-size: .75rem; line-height: 1.2; }

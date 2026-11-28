@@ -99,13 +99,13 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
             border: 1px solid rgba(243, 194, 98, 0.4);
             clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
         }
-        .hero-label { font-size: 0.7rem; letter-spacing: 3px; color: var(--accent-gold); text-transform: uppercase; }
+        .hero-label { font-size: .75rem; letter-spacing: 3px; color: var(--accent-gold); text-transform: uppercase; }
         .hero-title { font-size: 1.6rem; font-weight: 800; letter-spacing: 3px; color: #fff; text-transform: uppercase; margin: 6px 0 4px; }
         .hero-date { font-size: 0.8rem; color: var(--text-muted); letter-spacing: 1px; margin-bottom: 20px; }
         .digits { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
         .digit { min-width: 92px; padding: 14px 10px; background: rgba(4, 6, 9, 0.8); border: 1px solid var(--border-color); clip-path: var(--cut-sm); }
         .digit b { display: block; font-size: 2.6rem; font-weight: 800; color: var(--accent-cyan); text-shadow: 0 0 14px var(--accent-glow); font-variant-numeric: tabular-nums; line-height: 1.1; }
-        .digit span { font-size: 0.62rem; letter-spacing: 2px; color: var(--text-muted); text-transform: uppercase; }
+        .digit span { font-size: .75rem; letter-spacing: 2px; color: var(--text-muted); text-transform: uppercase; }
         .hero-done { font-size: 1.6rem; color: var(--accent-green); font-weight: 800; letter-spacing: 3px; }
 
         .cd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 14px; }
@@ -117,14 +117,14 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
         .cd-title { font-weight: 800; color: #fff; letter-spacing: 1px; }
         .cd-title a { color: inherit; text-decoration: none; }
         .cd-title a:hover { color: var(--accent-cyan); }
-        .cd-date { font-size: 0.72rem; color: var(--text-muted); letter-spacing: 0.5px; }
+        .cd-date { font-size: .75rem; color: var(--text-muted); letter-spacing: 0.5px; }
         .cd-live { font-size: 1.15rem; font-weight: 700; color: var(--accent-cyan); font-variant-numeric: tabular-nums; letter-spacing: 1px; }
         .cd-note { font-size: 0.78rem; color: var(--text-muted); border-left: 2px solid var(--border-color); padding-left: 8px; }
         .cd-progress { height: 5px; background: rgba(56, 213, 230, 0.08); }
         .cd-progress div { height: 100%; background: var(--accent-cyan); box-shadow: 0 0 8px var(--accent-glow); }
-        .cd-meta { display: flex; justify-content: space-between; font-size: 0.62rem; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; }
+        .cd-meta { display: flex; justify-content: space-between; font-size: .75rem; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; }
         .cd-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-        .tag { font-size: 0.6rem; letter-spacing: 1px; text-transform: uppercase; color: var(--accent-purple); border: 1px solid currentColor; padding: 1px 5px; margin-left: 6px; vertical-align: middle; }
+        .tag { font-size: .75rem; letter-spacing: 1px; text-transform: uppercase; color: var(--accent-purple); border: 1px solid currentColor; padding: 1px 5px; margin-left: 6px; vertical-align: middle; }
 
         .form-grid { display: grid; grid-template-columns: 2fr 1.4fr 0.8fr; gap: 10px; margin-bottom: 10px; }
         .form-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; font-size: 0.8rem; color: var(--text-muted); }
@@ -140,7 +140,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
             .digits { gap: 6px; flex-wrap: nowrap; }
             .digit { min-width: 0; flex: 1; padding: 10px 4px; }
             .digit b { font-size: 1.7rem; }
-            .digit span { font-size: 0.55rem; letter-spacing: 1px; }
+            .digit span { font-size: .75rem; letter-spacing: 1px; }
             .hero { padding: 22px 12px; }
             .hero-title { font-size: 1.2rem; }
         }

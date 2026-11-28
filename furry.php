@@ -478,7 +478,7 @@ hub_handle_post(__FILE__, $categories);
         /* Warnhinweis aus dem Link-Check */
         .link-warn {
             display: inline-block;
-            font-size: 0.62rem;
+            font-size: .75rem;
             font-weight: 700;
             letter-spacing: 1px;
             text-transform: uppercase;
@@ -492,7 +492,7 @@ hub_handle_post(__FILE__, $categories);
         /* Suche: Trefferzähler & Leer-Hinweis */
         .search-counter {
             margin-top: 8px;
-            font-size: 0.72rem;
+            font-size: .75rem;
             letter-spacing: 1.5px;
             text-transform: uppercase;
             color: var(--text-muted);

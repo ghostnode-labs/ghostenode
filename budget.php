@@ -800,7 +800,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
             --accent-purple: #bd93f9;
             --accent-glow: rgba(56, 213, 230, 0.3);
             --text-main: #e2e8f0;
-            --text-muted: #64748b;
+            --text-muted: #8696ab;
             --border-color: rgba(56, 213, 230, 0.3);
         }
 
@@ -828,24 +828,24 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
         .nav-back:hover, .nav-tab:hover, .nav-tab.active { background: rgba(56, 213, 230, 0.2); border-color: var(--accent-cyan); color: #fff; }
         .nav-tabs { display: flex; gap: 10px; flex-wrap: wrap; }
         header { margin-bottom: 25px; border-bottom: 2px solid var(--border-color); padding-bottom: 15px; }
-        .hud-tag { font-size: 0.7rem; letter-spacing: 3px; color: var(--accent-cyan); text-transform: uppercase; font-weight: 700; margin-bottom: 6px; }
+        .hud-tag { font-size: .75rem; letter-spacing: 3px; color: var(--accent-cyan); text-transform: uppercase; font-weight: 700; margin-bottom: 6px; }
         h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: 4px; margin: 0; text-transform: uppercase; color: var(--accent-gold); text-shadow: 0 0 12px rgba(243, 194, 98, 0.3); }
         .dashboard-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
         @media (max-width: 768px) { .dashboard-grid { grid-template-columns: 1fr 1fr; } }
         .card { background-color: var(--panel-bg); border: 1px solid var(--border-color); padding: 16px; clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); backdrop-filter: blur(10px); }
-        .card-title { font-size: 0.65rem; letter-spacing: 2px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; }
+        .card-title { font-size: .75rem; letter-spacing: 2px; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px; }
         .card-value { font-size: 1.3rem; font-weight: 700; color: #ffffff; letter-spacing: 1px; }
         .card-value.green { color: var(--accent-green); }
         .card-value.red { color: var(--accent-red); }
         .card-value.purple { color: var(--accent-purple); }
         .card-value.gold { color: var(--accent-gold); }
         .progress-wrap { margin-bottom: 25px; }
-        .progress-label { display: flex; justify-content: space-between; font-size: 0.68rem; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px; }
+        .progress-label { display: flex; justify-content: space-between; font-size: .75rem; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 6px; }
         .progress { height: 8px; background: rgba(56, 213, 230, 0.08); border: 1px solid var(--border-color); }
         .progress-fill { height: 100%; background: var(--accent-green); box-shadow: 0 0 10px rgba(80, 250, 123, 0.4); transition: width 0.4s ease; }
         .progress-fill.warn { background: var(--accent-gold); box-shadow: 0 0 10px rgba(243, 194, 98, 0.4); }
         .progress-fill.over { background: var(--accent-red); box-shadow: 0 0 10px rgba(255, 85, 85, 0.4); }
-        .btn-sm { padding: 3px 8px; font-size: 0.6rem; }
+        .btn-sm { padding: 3px 8px; font-size: .75rem; }
         .ob-msg { padding: 11px 15px; margin-bottom: 18px; font-size: 0.85rem; border: 1px solid; line-height: 1.5; }
         .ob-msg.ok { border-color: var(--accent-green); color: var(--accent-green); background: rgba(80, 250, 123, 0.07); }
         .ob-msg.warn { border-color: var(--accent-gold); color: var(--accent-gold); background: rgba(243, 194, 98, 0.07); }
@@ -854,7 +854,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
         .ob-bar.warn { border-color: rgba(243, 194, 98, 0.5); background: rgba(243, 194, 98, 0.06); }
         .ob-bar strong { color: var(--accent-green); }
         .ob-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 22px; }
-        .ob-step { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-color); background: var(--panel-bg); font-size: 0.72rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
+        .ob-step { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-color); background: var(--panel-bg); font-size: .75rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
         .ob-step b { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: 1px solid currentColor; flex-shrink: 0; }
         .ob-step.done { color: var(--accent-green); border-color: rgba(80, 250, 123, 0.4); }
         .ob-step.now { color: var(--accent-gold); border-color: var(--accent-gold); box-shadow: 0 0 12px rgba(243, 194, 98, 0.15); }
@@ -865,7 +865,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
         .ob-explain a { color: var(--accent-cyan); }
         .ob-copy { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
         .ob-copy code { background: rgba(4, 6, 9, 0.9); border: 1px solid var(--border-color); padding: 6px 10px; color: var(--accent-gold); word-break: break-all; }
-        .ob-label { display: block; font-size: 0.7rem; letter-spacing: 1px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+        .ob-label { display: block; font-size: .75rem; letter-spacing: 1px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
         .ob-hint { font-size: 0.78rem; color: var(--text-muted); line-height: 1.6; margin: 12px 0; }
         .ob-hint code, .ob-explain code { color: var(--accent-cyan); }
         .ob-accounts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
@@ -875,7 +875,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
         .ob-actions { display: flex; gap: 8px; flex-wrap: wrap; }
         .ob-log div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 2px; border-bottom: 1px solid rgba(56, 213, 230, 0.08); font-size: 0.78rem; color: var(--text-muted); flex-wrap: wrap; }
         .ob-log b { color: var(--accent-green); }
-        .ob-footer { display: flex; gap: 16px; justify-content: flex-end; font-size: 0.72rem; margin-top: -10px; }
+        .ob-footer { display: flex; gap: 16px; justify-content: flex-end; font-size: .75rem; margin-top: -10px; }
         .ob-footer a, .ob-footer button { color: var(--text-muted); background: none; border: none; font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }
         @media (max-width: 768px) { .ob-steps { grid-template-columns: 1fr 1fr; } .ob-account { grid-template-columns: 1fr; gap: 6px; } }
         .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
@@ -902,9 +902,9 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
         .entry-item.sec-subs { border-left: 4px solid var(--accent-purple); }
         .entry-item.sec-other { border-left: 4px solid var(--accent-gold); }
         .entry-info h4 { margin: 0 0 4px 0; font-size: 0.95rem; color: #fff; letter-spacing: 1px; }
-        .entry-meta { font-size: 0.7rem; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px; }
+        .entry-meta { font-size: .75rem; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px; }
         .entry-docs { font-size: 0.78rem; color: var(--accent-cyan); background: rgba(56, 213, 230, 0.05); border-left: 2px solid var(--accent-cyan); padding: 3px 6px; margin-top: 4px; word-break: break-all; }
-        .badge { display: inline-block; padding: 2px 6px; font-size: 0.65rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; border: 1px solid currentColor; }
+        .badge { display: inline-block; padding: 2px 6px; font-size: .75rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; border: 1px solid currentColor; }
         .badge.paid { color: var(--accent-green); background: rgba(80,250,123,0.1); }
         .badge.open { color: var(--accent-red); background: rgba(255,85,85,0.1); }
         .entry-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
@@ -1263,7 +1263,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                                 <div class="ob-balance"><?php echo $acc['balance'] ? eur($acc['balance']['amount']) . ' ' . e($acc['balance']['currency']) : '–'; ?></div>
                                 <form method="POST" style="margin: 0;">
                                     <input type="hidden" name="ob_action" value="toggle_account"><input type="hidden" name="uid" value="<?php echo e($acc['uid']); ?>">
-                                    <button type="submit" class="btn btn-sm <?php echo empty($acc['sync']) ? '' : 'btn-gold'; ?>" style="padding: 4px 9px; font-size: 0.62rem;"><?php echo empty($acc['sync']) ? 'Nicht synchron.' : '✓ Synchronisiert'; ?></button>
+                                    <button type="submit" class="btn btn-sm <?php echo empty($acc['sync']) ? '' : 'btn-gold'; ?>" style="padding: 4px 9px; font-size: .75rem;"><?php echo empty($acc['sync']) ? 'Nicht synchron.' : '✓ Synchronisiert'; ?></button>
                                 </form>
                             </div>
                         <?php endforeach; ?>
@@ -1444,7 +1444,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                                     <div class="entry-item sec-fixed" style="align-items: center;">
                                         <div>
                                             <div style="font-weight: 700; font-size: 0.95rem; color:#fff;"><?php echo htmlspecialchars($f['title']); ?></div>
-                                            <div style="font-size: 0.7rem; color:var(--text-muted);"><span class="money"><?php echo eur($f['amount']); ?> €</span> <?php echo e(BUDGET_INTERVALS[$f['interval'] ?? 'monthly'][0]); ?> &bull; <?php echo budget_cat_icon((string)$f['category']) . ' ' . e($f['category']); ?><?php if (!empty($f['day'])): ?> &bull; nächste: <?php echo e(date('d.m.', budget_tpl_next($f))); ?><?php elseif (($f['interval'] ?? 'monthly') !== 'monthly'): ?> &bull; nächste: <?php echo e(german_month_year(budget_tpl_next($f))); ?><?php endif; ?><?php if (!empty($f['cancel_by'])): ?> &bull; <span style="color: var(--accent-gold);">kündbar bis <?php echo e(date('d.m.Y', strtotime($f['cancel_by']))); ?></span><?php endif; ?><?php if (!empty($f['docs'])): ?> &bull; <?php echo e($f['docs']); ?><?php endif; ?></div>
+                                            <div style="font-size: .75rem; color:var(--text-muted);"><span class="money"><?php echo eur($f['amount']); ?> €</span> <?php echo e(BUDGET_INTERVALS[$f['interval'] ?? 'monthly'][0]); ?> &bull; <?php echo budget_cat_icon((string)$f['category']) . ' ' . e($f['category']); ?><?php if (!empty($f['day'])): ?> &bull; nächste: <?php echo e(date('d.m.', budget_tpl_next($f))); ?><?php elseif (($f['interval'] ?? 'monthly') !== 'monthly'): ?> &bull; nächste: <?php echo e(german_month_year(budget_tpl_next($f))); ?><?php endif; ?><?php if (!empty($f['cancel_by'])): ?> &bull; <span style="color: var(--accent-gold);">kündbar bis <?php echo e(date('d.m.Y', strtotime($f['cancel_by']))); ?></span><?php endif; ?><?php if (!empty($f['docs'])): ?> &bull; <?php echo e($f['docs']); ?><?php endif; ?></div>
                                         </div>
                                         <div style="display: flex; gap: 6px;">
                                             <button type="button" class="btn btn-gold btn-sm" data-item="<?php echo e(json_encode($f + ['section' => 'fixed'])); ?>" onclick="openEditFixSubModal(JSON.parse(this.dataset.item))">Edit</button>
@@ -1466,7 +1466,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                                     <div class="entry-item sec-subs" style="align-items: center;">
                                         <div>
                                             <div style="font-weight: 700; font-size: 0.95rem; color:#fff;"><?php echo htmlspecialchars($s['title']); ?></div>
-                                            <div style="font-size: 0.7rem; color:var(--text-muted);"><span class="money"><?php echo eur($s['amount']); ?> €</span> <?php echo e(BUDGET_INTERVALS[$s['interval'] ?? 'monthly'][0]); ?> &bull; <?php echo budget_cat_icon((string)$s['category']) . ' ' . e($s['category']); ?><?php if (!empty($s['day'])): ?> &bull; nächste: <?php echo e(date('d.m.', budget_tpl_next($s))); ?><?php elseif (($s['interval'] ?? 'monthly') !== 'monthly'): ?> &bull; nächste: <?php echo e(german_month_year(budget_tpl_next($s))); ?><?php endif; ?><?php if (!empty($s['cancel_by'])): ?> &bull; <span style="color: var(--accent-gold);">kündbar bis <?php echo e(date('d.m.Y', strtotime($s['cancel_by']))); ?></span><?php endif; ?><?php if (!empty($s['docs'])): ?> &bull; <?php echo e($s['docs']); ?><?php endif; ?></div>
+                                            <div style="font-size: .75rem; color:var(--text-muted);"><span class="money"><?php echo eur($s['amount']); ?> €</span> <?php echo e(BUDGET_INTERVALS[$s['interval'] ?? 'monthly'][0]); ?> &bull; <?php echo budget_cat_icon((string)$s['category']) . ' ' . e($s['category']); ?><?php if (!empty($s['day'])): ?> &bull; nächste: <?php echo e(date('d.m.', budget_tpl_next($s))); ?><?php elseif (($s['interval'] ?? 'monthly') !== 'monthly'): ?> &bull; nächste: <?php echo e(german_month_year(budget_tpl_next($s))); ?><?php endif; ?><?php if (!empty($s['cancel_by'])): ?> &bull; <span style="color: var(--accent-gold);">kündbar bis <?php echo e(date('d.m.Y', strtotime($s['cancel_by']))); ?></span><?php endif; ?><?php if (!empty($s['docs'])): ?> &bull; <?php echo e($s['docs']); ?><?php endif; ?></div>
                                         </div>
                                         <div style="display: flex; gap: 6px;">
                                             <button type="button" class="btn btn-gold btn-sm" data-item="<?php echo e(json_encode($s + ['section' => 'subs'])); ?>" onclick="openEditFixSubModal(JSON.parse(this.dataset.item))">Edit</button>
@@ -1488,23 +1488,23 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                     <form method="POST">
                         <input type="hidden" name="item_id" id="fs_item_id">
                         <div style="margin-bottom: 10px;">
-                            <label style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase;">Bereich</label>
+                            <label style="font-size:.75rem; color:var(--text-muted); text-transform:uppercase;">Bereich</label>
                             <select name="section" id="fs_section">
                                 <option value="fixed">Fixkosten</option>
                                 <option value="subs">Abo</option>
                             </select>
                         </div>
                         <div style="margin-bottom: 10px;">
-                            <label style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase;">Bezeichnung</label>
+                            <label style="font-size:.75rem; color:var(--text-muted); text-transform:uppercase;">Bezeichnung</label>
                             <input type="text" name="title" id="fs_title" required>
                         </div>
                         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom: 10px;">
                             <div>
-                                <label style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase;">Betrag (€)</label>
+                                <label style="font-size:.75rem; color:var(--text-muted); text-transform:uppercase;">Betrag (€)</label>
                                 <input type="number" step="0.01" min="0.01" name="amount" id="fs_amount" inputmode="decimal" required>
                             </div>
                             <div>
-                                <label style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase;">Kategorie</label>
+                                <label style="font-size:.75rem; color:var(--text-muted); text-transform:uppercase;">Kategorie</label>
                                 <input type="text" name="category" id="fs_category">
                             </div>
                         </div>
@@ -1517,7 +1517,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                             <div><label class="bd-label">Kündbar bis (optional)</label><input type="date" name="cancel_by" id="fs_cancel_by"></div>
                         </div>
                         <div style="margin: 10px 0 15px;">
-                            <label style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase;">Notizen</label>
+                            <label style="font-size:.75rem; color:var(--text-muted); text-transform:uppercase;">Notizen</label>
                             <input type="text" name="docs" id="fs_docs">
                         </div>
                         <input type="hidden" name="dismiss_key" id="fs_dismiss">
@@ -1787,8 +1787,8 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
                                         <div class="entry-meta">Einnahmen <?php echo eur($ct['income']); ?> € &bull; Ausgaben <?php echo eur($ct['expense']); ?> € &bull; Netto <span style="color: <?php echo $ct['net'] >= 0 ? 'var(--accent-green)' : 'var(--accent-red)'; ?>;"><?php echo eur($ct['net']); ?> €</span></div>
                                     </div>
                                     <div style="display: flex; gap: 8px;">
-                                        <a href="budget.php?view=archive&archive=<?php echo urlencode($basename); ?>" class="btn" style="padding: 4px 8px; font-size: 0.7rem;">Ansehen</a>
-                                        <form method="POST" style="margin:0;" onsubmit="return confirm('Archiv wirklich unwiderruflich löschen?');"><input type="hidden" name="archive_filename" value="<?php echo e($basename); ?>"><button type="submit" name="delete_archive" class="btn btn-danger" style="padding: 4px 8px; font-size: 0.7rem;">X</button></form>
+                                        <a href="budget.php?view=archive&archive=<?php echo urlencode($basename); ?>" class="btn" style="padding: 4px 8px; font-size: .75rem;">Ansehen</a>
+                                        <form method="POST" style="margin:0;" onsubmit="return confirm('Archiv wirklich unwiderruflich löschen?');"><input type="hidden" name="archive_filename" value="<?php echo e($basename); ?>"><button type="submit" name="delete_archive" class="btn btn-danger" style="padding: 4px 8px; font-size: .75rem;">X</button></form>
                                     </div>
                                 </div>
                             <?php endforeach; ?>

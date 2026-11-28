@@ -90,7 +90,7 @@ $reasonSel = function (string $cur) { $h = '<select name="reason">'; foreach (NW
         .nw-msg { padding: 10px 14px; border-left: 3px solid var(--accent-gold); background: rgba(243,194,98,.08); }
         .nw-log { font-size: .78rem; max-height: 420px; overflow: auto; }
         .nw-log div { padding: 3px 0; border-bottom: 1px solid rgba(56,213,230,.08); }
-        .nw-pill { display: inline-block; padding: 2px 8px; border: 1px solid var(--accent-red, #ff5c5c); color: var(--accent-red, #ff5c5c); font-size: .72rem; letter-spacing: 1px; }
+        .nw-pill { display: inline-block; padding: 2px 8px; border: 1px solid var(--accent-red, #ff5c5c); color: var(--accent-red, #ff5c5c); font-size: .75rem; letter-spacing: 1px; }
         code { font-size: .78rem; }
         @media (max-width: 640px) { .nw-rep input[type=text] { flex-basis: 100%; } }
     </style>

@@ -30,7 +30,7 @@ body.dl{padding:0;display:block}.dl-wrap{box-sizing:border-box;max-width:980px;m
 .dl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .dl-card{border:1px solid var(--border-color);background:var(--panel-bg);padding:16px;clip-path:var(--cut-md);display:flex;flex-direction:column;gap:8px}
 .dl-card h3{margin:0;color:var(--accent-gold)}.dl-card p{margin:0;color:var(--text-muted);font-size:.85rem;line-height:1.45}
-.sha{font-family:monospace;font-size:.72rem;word-break:break-all;background:rgba(255,255,255,.05);padding:6px;cursor:copy}
+.sha{font-family:monospace;font-size:.75rem;word-break:break-all;background:rgba(255,255,255,.05);padding:6px;cursor:copy}
 .muted{color:var(--text-muted);font-size:.85rem}
 details{margin-top:18px}summary{cursor:pointer;color:var(--accent-cyan)}
 pre{background:rgba(255,255,255,.05);padding:10px;overflow:auto;font-size:.8rem}
