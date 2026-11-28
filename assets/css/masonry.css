@@ -13,3 +13,19 @@
 #main:not(.ld-main), .wrapper, .ap-wrap, .cal-wrapper, .page-form, .mk-form, .tm-form { max-width: none !important; }
 /* feste Zwei-/Drei-Spalten-Raster mit nur einer Karte: Karte über die volle Breite statt halber Seite leer */
 .grid2 > :only-child, .grid3 > :only-child, .roles > :only-child, .bd-2col > :only-child, .cn-grid2 > :only-child, .vx-cols > :only-child, .vx-u-cols > :only-child { grid-column: 1 / -1; }
+
+/* ===================== 2026-11: einheitliches Design auf allen Seiten (wie die Startseite) ===================== */
+/* Inhaltsbereich: mittig, mit Rand links und rechts – nicht bei Seiten mit eigener Seitenleiste (App-Ansichten, Admin) */
+:root { --gn-page-w: 1600px; --gn-page-pad: clamp(20px, 4vw, 64px); }
+body:not(.ld):not(.panel-mode) > :is(.wrapper, main, [class$="-wrap"]):not(:has(.shell, aside, .nw-side, .ap-side, .fd-app)) {
+    box-sizing: border-box; width: 100%; max-width: var(--gn-page-w) !important; margin-left: auto !important; margin-right: auto !important;
+    padding-left: var(--gn-page-pad) !important; padding-right: var(--gn-page-pad) !important;
+}
+/* Karten: runde Ecken, ruhiger Verlauf, Schatten, Leuchtrand beim Überfahren */
+:is(.panel, .tile, .wg, .nc-card, .nw-card, .nw-tile, .fh-card, .com-card, .ps-card, .kb-card, .sh-card, .hub-card, .sb-card, .wk-card, .dl-card, .ev-card, .cl-card, .rm-rel, .sr-item, .vx-card):not(.nxm-skip-style) {
+    border-radius: 10px !important; clip-path: none !important; box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+}
+:is(.panel, .nc-card, .nw-card, .fh-card, .kb-card, .sh-card, .hub-card, .sb-card, .dl-card, .ev-card, .cl-card) { background-image: linear-gradient(180deg, rgba(255, 255, 255, .03), rgba(255, 255, 255, .01)); }
+:is(a.tile, a.wk-card, a.ps-card, a.ev-card, a.dl-card, a.nw-tile, a.sh-card, .sub-item):hover { box-shadow: 0 14px 40px rgba(0, 0, 0, .35), 0 0 0 1px rgba(56, 213, 230, .35) !important; transform: translateY(-2px); }
+:is(a.tile, a.wk-card, a.ps-card, a.ev-card, a.dl-card, a.nw-tile, a.sh-card) { transition: transform .2s, box-shadow .2s, border-color .2s; }
+.sub-item { border-radius: 8px; }

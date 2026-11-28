@@ -200,6 +200,9 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
             ['🌍', 'Mehrsprachig', 'Oberflächen in Deutsch, Englisch, Französisch und Japanisch – Übersetzungen zentral gepflegt.'],
             ['♿', 'Barrierearm', 'Tastaturbedienung, Kontraste, Screenreader-Texte und Hinweise beim Überfahren.'],
             ['🔓', 'Daten bleiben bei dir', 'Die Apps sprechen direkt mit den offiziellen Diensten – ohne Umweg über unsere Server.'],
+            ['📖', 'Offener Quelltext', 'Die Apps stehen unter AGPL-3.0 – jeder kann nachlesen, was der Code macht, und Verbesserungen vorschlagen.'],
+            ['⚡', 'Schnell & sparsam', 'Kleine Bundles, wenig Speicher, Hintergrund-Aufgaben nur wenn nötig – auch auf älteren PCs und Handys flüssig.'],
+            ['🧩', 'Erweiterbar', 'Plugins, Web- und Client-API, Stream Deck und Webhooks – eigene Ideen lassen sich anbinden, ohne den Kern zu ändern.'],
         ] as [$ic, $t, $d]): ?>
             <div class="ld-card sz-s"><span class="ld-ic"><?php echo $ic; ?></span><b><?php echo e($t); ?></b><p><?php echo e($d); ?></p></div>
         <?php endforeach; ?>

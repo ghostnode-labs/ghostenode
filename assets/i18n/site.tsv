@@ -226,3 +226,9 @@ AUF DIESER SEITE	ON THIS SITE	SUR CE SITE	このサイトで
 Vieles öffentlich, manches nur mit Konto.	Much is public, some things need an account.	Beaucoup est public, certaines choses nécessitent un compte.	多くは公開、一部はアカウントが必要です。
 Quelltext-Projekte, Downloads, Fehler melden	Projects, downloads, bug reports	Projets, téléchargements, signaler un bug	プロジェクト、ダウンロード、不具合報告
 Für Entwickler: Web- und Client-API mit Doku	For developers: web and client API with docs	Pour les développeurs : API web et client avec doc	開発者向け：WebおよびクライアントAPIとドキュメント
+Offener Quelltext	Open source	Code ouvert	オープンソース
+Die Apps stehen unter AGPL-3.0 – jeder kann nachlesen, was der Code macht, und Verbesserungen vorschlagen.	The apps are licensed under AGPL-3.0 – anyone can read what the code does and suggest improvements.	Les applis sont sous licence AGPL-3.0 – chacun peut lire ce que fait le code et proposer des améliorations.	アプリはAGPL-3.0ライセンスです – 誰でもコードの中身を確認し、改善を提案できます。
+Schnell & sparsam	Fast & lean	Rapide et léger	高速・省資源
+Kleine Bundles, wenig Speicher, Hintergrund-Aufgaben nur wenn nötig – auch auf älteren PCs und Handys flüssig.	Small bundles, little memory, background work only when needed – smooth even on older PCs and phones.	Petits bundles, peu de mémoire, tâches de fond seulement si nécessaire – fluide même sur d’anciens PC et téléphones.	小さなバンドル、少ないメモリ、必要なときだけのバックグラウンド処理 – 古いPCやスマホでも快適です。
+Erweiterbar	Extensible	Extensible	拡張可能
+Plugins, Web- und Client-API, Stream Deck und Webhooks – eigene Ideen lassen sich anbinden, ohne den Kern zu ändern.	Plugins, web and client API, Stream Deck and webhooks – connect your own ideas without changing the core.	Plugins, API web et client, Stream Deck et webhooks – branche tes propres idées sans modifier le cœur.	プラグイン、Web/クライアントAPI、Stream Deck、Webhook – コアを変えずに独自のアイデアを接続できます。

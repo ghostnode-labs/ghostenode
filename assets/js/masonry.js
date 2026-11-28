@@ -10,7 +10,7 @@
     var CARDS = '.panel, .card, .nc-card, .nw-card, .fh-card';
     /** nie anfassen: Dashboard-Widgets (eigenes Mauerwerk mit gespeicherter Reihenfolge/Drag & Drop), Kalender, Seitengerüste
      *  (Inhalt + Seitenleiste), Kennzahlen-/Knopf-Kacheln und Formular-Raster */
-    var SKIP = '.ld-news, .ld-links, .wg-grid, .wg-cat, .mc-grid, .shell, .kpis, .quick, .quick-btns, .f2, .f3, .perm-grid, .stor, .codes, .bd-kpis, .cn-kpis, .dc-kpis, '
+    var SKIP = '.ld-news, .ld-links, .ld-feat, .ld-proj, .ld-projects, .wg-grid, .wg-cat, .mc-grid, .shell, .kpis, .quick, .quick-btns, .f2, .f3, .perm-grid, .stor, .codes, .bd-kpis, .cn-kpis, .dc-kpis, '
         + '.ld-stats, .rm-stats, .ld-hero, .vx-gstack-b, .cal-layout, .fd-app, .nw-cols, .ns-lb, .jr-layout, .sona-layout, .boop-layout, .pet-layout, '
         + '.tama-layout, .cards-layout, .wheel-wrap, .owo-layout, .bd-donutwrap, .dc-setup, .vx-favwrap, .nc-world, .ps-form, .cl-form, .bd-addgrid, '
         + '.f-grid, .year, .month-row, .week-grid, .row-fields, .nb, .ip-body';

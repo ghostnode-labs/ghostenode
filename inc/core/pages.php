@@ -56,7 +56,9 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php
     // Schnittstellen (keine Seiten): App-APIs, Anmeldung, Sitzungs-Wächter
     'auth-discord.php', 'd2auth.php', 'd2chat.php', 'nexuspulse.php', 'nexuslic.php', 'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'toyrelay.php', 'session.php', 'nexusdeck.php', 'vip.php', 'kofi.php',
     // 6.6: eigene Bereiche (im Menü fest bzw. persönlich)
-    'me.php', 'u.php', 'search.php', 'downloads.php', 'offline.php'];
+    'me.php', 'u.php', 'search.php', 'downloads.php', 'offline.php',
+    // interne Seiten (Anmeldung für Fremd-Apps, Entwickler, Themes, Übersetzen, Föderation, 404, Status) – direkt erreichbar, aber nicht im Menü
+    'oauth.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php'];
 
 /** Umbenannte Dateien: alter Name => neuer Name (Einstellungen der Kachel bleiben erhalten) */
 const PAGE_RENAMES = ['vrcx.php' => 'nexus.php'];

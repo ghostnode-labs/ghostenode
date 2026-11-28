@@ -143,3 +143,13 @@ body.ld { background: radial-gradient(1200px 600px at 50% -10%, rgba(56, 213, 23
 @media (max-width: 560px) { .ld-news > *, .ld-links > * { flex-basis: 100%; } }
 .ld-stats { clip-path: none; border-radius: 10px; overflow: hidden; }
 .ld-nav { justify-content: center; }
+/* gleich große Kacheln: Technik 4 × 3 mit gleich hohen Reihen, Projekte & Werkzeuge je 2 nebeneinander, gleich hoch je Reihe, halbe Reihe mittig */
+#technik .ld-feat { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 16px; }
+.ld-projects, .ld-proj { display: flex !important; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 16px; }
+.ld-projects > *, .ld-proj > * { flex: 0 1 calc((100% - 16px) / 2); min-width: 0; box-sizing: border-box; }
+.ld-news > *, .ld-links > * { display: flex; }
+@media (max-width: 980px) { #technik .ld-feat { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { #technik .ld-feat { grid-template-columns: 1fr; grid-auto-rows: auto; } .ld-projects > *, .ld-proj > * { flex-basis: 100%; } }
+/* Navigation wie auf allen Seiten: Logo ganz links, Konto ganz rechts, Abschnitte mittig */
+.ld-top-in { max-width: none; flex: 1; width: 100%; box-sizing: border-box; margin: 0; padding: 12px 18px; }
+.ld-nav { flex: 1; justify-content: center; }
