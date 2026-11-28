@@ -24,6 +24,7 @@ const PERMISSIONS = [
     'announce.manage'        => ['Ankündigungs-Banner für alle setzen', 'Verwaltung'],
     'backup.download'        => ['Backup herunterladen', 'Verwaltung'],
     'database.manage'        => ['Datenbank: MySQL einrichten, Daten umziehen, prüfen & SQL-Sicherung', 'Verwaltung'],
+    'database.admin'         => ['Datenbank direkt bearbeiten: phpMyAdmin öffnen (volle Rechte auf die Datenbank der Webseite, protokolliert)', 'Verwaltung'],
     'security.manage'        => ['Sicherheit: Passwort-Richtlinie, IP-Sperren, 2FA zurücksetzen', 'Sicherheit'],
     'sessions.manage'        => ['Sitzungen & Geräte aller Benutzer sehen und beenden', 'Sicherheit'],
     'settings.nsfw'          => ['NSFW-Schalter für Besucher bedienen', 'Inhalte'],

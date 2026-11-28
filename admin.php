@@ -12,6 +12,7 @@ require_once __DIR__ . '/inc/admin/poster_tab.php';
 require_once __DIR__ . '/inc/admin/server_tab.php';
 require_once __DIR__ . '/inc/admin/vip_tab.php';
 require_once __DIR__ . '/inc/admin/lic_tab.php';   // 9.0: Lizenzen & Tags (Recht licenses.manage)
+require_once __DIR__ . '/inc/admin/pma_tab.php';   // phpMyAdmin über die Anmeldung der Webseite (Recht database.admin)
 require_once __DIR__ . '/inc/core/accounts.php';
 acc_schema();
 
@@ -900,7 +901,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + [
+    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -1271,7 +1272,7 @@ function bytes(int $b): string {
             // 8.2.1: Seitenleiste in Gruppen wie im Nexus-Client
             $groups = ['Start' => ['overview'], 'Benutzer & Zugang' => ['users', 'roles', 'invites', 'sessions', 'security'],
                 'Inhalte' => ['pages', 'posters', 'vip'], 'VRC Nexus' => array_merge(array_keys(NX_ADMIN_TABS), array_keys(LIC_ADMIN_TABS)),
-                'Server & System' => ['server', 'system', 'database', 'audit'], 'Konto' => ['account']];
+                'Server & System' => ['server', 'system', 'database', 'pma', 'audit'], 'Konto' => ['account']];
             $placed = array_merge(...array_values($groups));
             $groups['Weitere'] = array_values(array_diff(array_keys($TABS), $placed));
             foreach ($groups as $gname => $keys):
@@ -2048,6 +2049,8 @@ function bytes(int $b): string {
         <?php admin_poster_view(); ?>
 <?php elseif (isset(SV_ADMIN_TABS[$tab])): ?>
         <?php admin_server_view(); ?>
+<?php elseif (isset(PMA_ADMIN_TABS[$tab])): ?>
+        <?php admin_pma_view(); ?>
 <?php elseif (isset(VIP_ADMIN_TABS[$tab])): ?>
         <?php admin_vip_view(); ?>
 <?php elseif ($tab === 'account'): ?>

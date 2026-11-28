@@ -288,6 +288,8 @@ function auth_start_session(array $u, bool $remember = false): void {
 
 function auth_logout(): void {
     auth_session();
+    // phpMyAdmin-Sitzung (pma.php) endet mit der Abmeldung der Webseite
+    try { require_once APP_ROOT . '/inc/modules/pma.php'; pma_signon_end(); } catch (Throwable $e) { /* nie die Abmeldung stoppen */ }
     if (!empty($_SESSION['auth']['sid'])) site_db()->prepare('DELETE FROM user_sessions WHERE id = ?')->execute([$_SESSION['auth']['sid']]);
     $_SESSION = [];
     $p = session_get_cookie_params();

@@ -100,3 +100,16 @@ Geprüft werden Migration 3, ohne Server-Schlüssel kein Ausstellen (Hinweis, Sp
 Kreuztest der Unterschrift mit der App (gleicher Test-Schlüssel und gleiche Tag-Liste in `apps/vrc-nexus/tests/backend.test.js`), nie „mod“ und nie das Besitzer-Konto
 über den Server-Schlüssel, Abgleich der Besitzer-App überschreibt Web-Schlüssel nicht, CSV ohne Formel-Einschleusung, Tag-Farben mit Kontrast ≥ 4,5:1,
 Rechte (ohne `licenses.manage` 403) und Schutz gegen fremde Herkunft (Origin/Referer).
+
+## phpMyAdmin über die Anmeldung der Webseite (pma.php, Admin → 🗄 Datenbank (phpMyAdmin), inc/modules/pma.php)
+
+Reine PHP-Tests mit Mocks: Einstellungsdatei (`GN_PMA_CONF`), Sitzungsordner und ein Platzhalter-„phpMyAdmin“ liegen in einem Wegwerf-Ordner – keine echte phpMyAdmin-Installation, nie `/etc/ghostnode`:
+
+```bash
+php tools/tests/pma_test.php                    # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/pma_test.php             # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden das Recht `database.admin` (nur Administratoren von selbst), 403 ohne Recht, Zwei-Faktor-Pflicht der Passwort-Richtlinie, „Ansicht als Rolle“, Herkunft (fremd oder fehlend) und Formular-Schlüssel,
+die Sitzung für phpMyAdmin mit den Werten aus der Einstellungsdatei (Passwort nie in HTML oder Kopfzeilen, Cookie HttpOnly + SameSite=Strict), Protokoll-Einträge mit Benutzer und IP,
+Abmelden in phpMyAdmin und auf der Webseite (Sitzung weg) sowie die Erklär-Karte bei SQLite bzw. ohne Installation.

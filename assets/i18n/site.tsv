@@ -257,3 +257,20 @@ Windows-Dateien von VRC Nexus:	VRC Nexus Windows files:	Fichiers Windows de VRC 
 welche Daten die Apps und die Webseite verarbeiten.	which data the apps and the website process.	quelles données les applications et le site traitent.	アプリとウェブサイトが扱うデータについて
 Datenschutz – Verantwortlicher	Privacy – controller	Confidentialité – responsable	プライバシー – 管理者
 Dokumentation	Documentation	Documentation	ドキュメント
+Datenbank (phpMyAdmin)	Database (phpMyAdmin)	Base de données (phpMyAdmin)	データベース（phpMyAdmin）
+Anmeldung über dein Konto	Sign-in with your account	Connexion avec ton compte	あなたのアカウントでサインイン
+Installierte Version	Installed version	Version installée	インストール済みバージョン
+Festgelegte Version (Script)	Pinned version (script)	Version fixée (script)	固定バージョン（スクリプト）
+Letztes Update	Last update	Dernière mise à jour	最終更新
+Datenbank-Benutzer	Database user	Utilisateur de la base	データベースユーザー
+Vorherige Version (Rollback)	Previous version (rollback)	Version précédente (retour arrière)	以前のバージョン（ロールバック）
+Öffnen	Open	Ouvrir	開く
+Im selben Fenster öffnen	Open in the same window	Ouvrir dans la même fenêtre	同じウィンドウで開く
+Direkter Datenbank-Zugriff	Direct database access	Accès direct à la base de données	データベースへの直接アクセス
+Vorher Backup	Backup first	Sauvegarde d’abord	先にバックアップ
+Server-Backup jetzt (ghostnode backup)	Server backup now (ghostnode backup)	Sauvegarde du serveur maintenant (ghostnode backup)	今すぐサーバーをバックアップ（ghostnode backup）
+Backup herunterladen	Download backup	Télécharger la sauvegarde	バックアップをダウンロード
+Backups ansehen	View backups	Voir les sauvegardes	バックアップを表示
+Befehle	Commands	Commandes	コマンド
+Kein Zugriff auf phpMyAdmin	No access to phpMyAdmin	Pas d’accès à phpMyAdmin	phpMyAdmin へのアクセス権がありません
+Von phpMyAdmin abgemeldet	Signed out of phpMyAdmin	Déconnecté de phpMyAdmin	phpMyAdmin からサインアウトしました
