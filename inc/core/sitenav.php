@@ -12,6 +12,9 @@ const SITENAV_MAIN = [
     ['market.php', '🧩', 'Marktplatz'], ['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['events.php', '🗓️', 'Events'], ['wiki.php', '📚', 'Steckbriefe'], ['Roadmap.php', '🗺', 'Roadmap'],
 ];
 
+// Reihenfolge, in der Menüpunkte bei schmalen Fenstern (901–1500 px) aus der Leiste in „Mehr ▾“ wandern (höher = früher); alle anderen bleiben immer sichtbar
+const SITENAV_HIDE = ['Roadmap.php' => 6, 'wiki.php' => 5, 'events.php' => 4, 'poster.php' => 3, 'changelog.php' => 2, 'downloads.php' => 1];
+
 function sitenav_start(): void {
     if (PHP_SAPI === 'cli' || isset($GLOBALS['__sitenav'])) return;
     $script = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
@@ -118,11 +121,13 @@ function sitenav_html(): string {
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     $o = '<nav class="gn-nav" aria-label="Hauptmenü"><a class="gn-brand" href="index.php"><span>◈</span> GHOST<b>NODE</b></a>'
         . '<button type="button" class="gn-burger" aria-label="Menü" aria-expanded="false">☰</button><div class="gn-menu">';
-    foreach (SITENAV_MAIN as [$href, $icon, $title]) $o .= '<a href="' . $h($href) . '"' . ($here === $href ? ' class="on" aria-current="page"' : '') . '>' . $icon . ' ' . $h($title) . '</a>';
-    if ($more) {
+    foreach (SITENAV_MAIN as [$href, $icon, $title]) $o .= '<a href="' . $h($href) . '"' . (isset(SITENAV_HIDE[$href]) ? ' data-h="' . SITENAV_HIDE[$href] . '"' : '') . ($here === $href ? ' class="on" aria-current="page"' : '') . '>' . $icon . ' ' . $h($title) . '</a>';
+    {
         // Kachel-Popup mit allen weiteren Seiten (Filter, Esc schließt)
         $o .= '<div class="gn-more"><button type="button" aria-expanded="false" aria-haspopup="dialog">Mehr ▾</button><div class="gn-drop" role="dialog" aria-label="Weitere Seiten">'
             . '<div class="gn-drop-h"><b>◈ Alle Seiten</b><input type="search" class="gn-drop-q" placeholder="Filtern …" aria-label="Seiten filtern" autocomplete="off"><button type="button" class="gn-drop-x" aria-label="Schließen">✕</button></div><div class="gn-tiles">';
+        // Menüpunkte, die bei schmalen Fenstern aus der Leiste wandern, stehen dann hier (sonst ausgeblendet)
+        foreach (SITENAV_MAIN as [$href, $icon, $title]) if (isset(SITENAV_HIDE[$href])) $o .= '<a class="gn-tile gn-dup' . ($here === $href ? ' on' : '') . '" data-h="' . SITENAV_HIDE[$href] . '" href="' . $h($href) . '" data-q="' . $h(mb_strtolower($title)) . '"><span class="gi">' . $icon . '</span><span class="gt">' . $h($title) . '</span></a>';
         foreach ($more as $m) $o .= '<a class="gn-tile' . ($here === $m['href'] ? ' on' : '') . '" href="' . $h($m['href']) . '" title="' . $h($m['desc']) . '" data-q="' . $h(mb_strtolower($m['title'] . ' ' . $m['desc'])) . '">'
             . '<span class="gi">' . $h($m['icon']) . '</span><span class="gt">' . $h($m['title']) . ($m['lock'] ? ' <i title="Nur nach Anmeldung">🔒</i>' : '') . '</span>'
             . ($m['desc'] !== '' ? '<small>' . $h(mb_strimwidth($m['desc'], 0, 70, '…')) . '</small>' : '') . '</a>';
@@ -162,10 +167,19 @@ function sitenav_html(): string {
 .gn-res{position:absolute;right:0;top:110%;width:320px;max-height:60vh;overflow:auto;background:rgba(6,9,13,.97);border:1px solid rgba(56,213,230,.35);z-index:61}
 .gn-res a{display:block;padding:8px 10px;color:#e2e8f0;text-decoration:none;font-size:.85rem}.gn-res a small{display:block;color:#94a3b8;font-size:.72rem}.gn-res a.sel,.gn-res a:hover{background:rgba(56,213,230,.12)}
 .gn-user{color:#f3c262!important;border-color:rgba(243,194,98,.35)!important}
-.gn-burger{display:none;margin-left:auto;background:none;border:1px solid rgba(56,213,230,.35);color:#e2e8f0;font-size:1.1rem;padding:4px 10px;cursor:pointer}
+.gn-nav .gn-burger{display:none;margin-left:auto;background:none;border:1px solid rgba(56,213,230,.35);color:#e2e8f0;font-size:1.1rem;padding:4px 10px;cursor:pointer}
+.gn-tile.gn-dup{display:none}.gn-tile[hidden]{display:none!important}
+/* 901–1500 px: Menüpunkte wandern nach und nach aus der Leiste in „Mehr ▾“ (data-h = Reihenfolge, höher = früher), damit nichts abgeschnitten wird oder aus dem Fenster läuft */
+@media(min-width:901px) and (max-width:1460px){.gn-menu>a[data-h="6"]{display:none}.gn-tile.gn-dup[data-h="6"]{display:flex}}
+@media(min-width:901px) and (max-width:1380px){.gn-menu>a[data-h="5"]{display:none}.gn-tile.gn-dup[data-h="5"]{display:flex}}
+@media(min-width:901px) and (max-width:1300px){.gn-menu>a[data-h="4"]{display:none}.gn-tile.gn-dup[data-h="4"]{display:flex}}
+@media(min-width:901px) and (max-width:1220px){.gn-menu>a[data-h="3"]{display:none}.gn-tile.gn-dup[data-h="3"]{display:flex}}
+@media(min-width:901px) and (max-width:1140px){.gn-menu>a[data-h="2"]{display:none}.gn-tile.gn-dup[data-h="2"]{display:flex}}
+@media(min-width:901px) and (max-width:1060px){.gn-menu>a[data-h="1"]{display:none}.gn-tile.gn-dup[data-h="1"]{display:flex}}
+.gn-user{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(max-width:1140px){.gn-user{max-width:140px}}
 .auth-corner,.nav-back[href="dashboard.php"],.nav-back[href="index.php"]{display:none!important}
-@media(max-width:900px){.gn-burger{display:block}.gn-menu{display:none;position:fixed;top:50px;left:0;right:0;flex-direction:column;align-items:stretch;background:rgba(4,6,9,.97);border-bottom:1px solid rgba(56,213,230,.25);padding:10px 16px;max-height:calc(100vh - 50px);overflow:auto}
-.gn-nav.open .gn-menu{display:flex}.gn-menu>a,.gn-more>button{padding:11px 8px;text-align:left}.gn-drop{position:static;display:block;transform:none;width:auto;border:none;background:none;padding:4px 0;min-width:0;max-height:none;box-shadow:none;animation:none!important}.gn-more>button{display:none}.gn-drop-h{display:none}.gn-tiles{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.gn-tile{min-height:0;padding:10px 6px}.gn-tile .gi{font-size:1.4rem}.gn-tile small{display:none}
+@media(max-width:900px){.gn-nav .gn-burger{display:inline-flex}.gn-menu{display:none;position:fixed;top:50px;left:0;right:0;flex-direction:column;align-items:stretch;background:rgba(4,6,9,.97);border-bottom:1px solid rgba(56,213,230,.25);padding:10px 16px;max-height:calc(100vh - 50px);overflow:auto}
+.gn-nav.open .gn-menu{display:flex}.gn-menu>a,.gn-more>button{padding:11px 8px;text-align:left}.gn-drop{position:static;display:block;transform:none;width:auto;border:none;background:none;padding:4px 0;min-width:0;max-height:none;box-shadow:none;animation:none!important}.gn-nav .gn-more>button{display:none}.gn-drop-h{display:none}.gn-tiles{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.gn-tile{min-height:0;padding:10px 6px}.gn-tile .gi{font-size:1.4rem}.gn-tile small{display:none}
 .gn-search{margin:6px 0}.gn-search input{width:100%;box-sizing:border-box}.gn-res{position:static;width:auto}}
 </style>
 CSS

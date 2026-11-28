@@ -42,7 +42,7 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; min-width: 
     input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px; }   /* verhindert Zoom beim Antippen */
 }
 /* deaktivierte Elemente klar als solche erkennbar */
-:is(button, .btn, input, select, textarea):disabled, .btn.disabled, [aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+:is(button, .btn, input, select, textarea):disabled, .btn.disabled, [aria-disabled="true"] { opacity: .8; cursor: not-allowed; }
 
 /* ---------- Ebenen: Glas/Unschärfe nur auf schwebenden Leisten und Dialog-Hintergründen, nicht im Inhalt ---------- */
 :is(.panel, .wg, .fh-card, .card, .tile, .nc-card, .nw-card) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
@@ -94,3 +94,15 @@ pre code { font-size: max(12px, 1em) !important; }
     .gn-nav .gn-menu > a, .gn-nav .gn-more > button { padding: 7px 5px; letter-spacing: 0; }
     .gn-nav:has(.gn-lang) .gn-search input, .gn-nav .gn-search input { width: 100px !important; }
 }
+
+/* ---------- Abgeblendete Zustände (aus / pausiert / erledigt / archiviert): Text bleibt lesbar (≥ 4,5:1) ----------
+ * Kein opacity < .7 auf Text: volle Deckkraft + gedämpfte Schriftfarbe (--text-muted); der Zustand bleibt über Farbe, Rahmen,
+ * Durchstreichen oder die vorhandene Beschriftung erkennbar. Bilder/Symbole dürfen weiter abgeblendet sein. */
+:is(.tm.off, .tbl tr.off td, .sub-row.off, .cn-pick.st-done, .cn-wish.bought, .dc-sitem.paused, .dc-cmd.off code, .fd-src.off, .fd-mtable tr.off,
+    .tile.is-hidden, .mine-chip.locked, .nxp-dev.off, .vx-friend.st-offline, .vx-gitem.arch, .vx-fcard.off, .nf-row.gone, .sh-card.off, .ps-card.off,
+    .wg-pick.err, .ob-account.off, .tile.locked, .ld-pcard.locked, .cl-held, .vx-friend.fc-ban.st-offline, .lic-tbl tr.lic-revoked td, .lic-tbl tr.lic-expired td, .ov-feat.lock) { opacity: 1; color: var(--text-muted); }
+:is(.tm.off, .tbl tr.off td, .sub-row.off, .cn-pick.st-done, .cn-wish.bought, .dc-sitem.paused, .dc-cmd.off code, .fd-src.off, .fd-mtable tr.off,
+    .tile.is-hidden, .mine-chip.locked, .nxp-dev.off, .vx-friend.st-offline, .vx-gitem.arch, .vx-fcard.off, .nf-row.gone, .sh-card.off, .ps-card.off,
+    .wg-pick.err, .ob-account.off, .tile.locked, .ld-pcard.locked, .cl-held, .vx-friend.fc-ban.st-offline, .lic-tbl tr.lic-revoked td, .lic-tbl tr.lic-expired td, .ov-feat.lock) :where(*:not(img, svg, canvas, video, [class*="badge"])) { color: var(--text-muted); }
+:is(.tm.off, .sub-row.off, .sh-card.off, .ps-card.off, .vx-fcard.off, .vx-friend.st-offline, .nxp-dev.off, .tile.is-hidden, .ld-pcard.locked) :where(img, canvas, video) { opacity: .6; }
+.cn-wish.bought :where(b, strong, .n, h4) { text-decoration: line-through; }

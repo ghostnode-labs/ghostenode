@@ -870,7 +870,7 @@ foreach ($sum['cats'] as $c => $v) $chart_cats[] = ['name' => $c, 'value' => rou
         .ob-hint code, .ob-explain code { color: var(--accent-cyan); }
         .ob-accounts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
         .ob-account { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 10px 14px; border: 1px solid var(--border-color); border-left: 4px solid var(--accent-green); background: rgba(14, 20, 27, 0.7); }
-        .ob-account.off { border-left-color: var(--text-muted); opacity: 0.6; }
+        .ob-account.off { border-left-color: var(--text-muted); border-style: dashed; color: var(--text-muted); }
         .ob-balance { font-size: 1.15rem; font-weight: 700; color: var(--accent-green); font-variant-numeric: tabular-nums; }
         .ob-actions { display: flex; gap: 8px; flex-wrap: wrap; }
         .ob-log div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 2px; border-bottom: 1px solid rgba(56, 213, 230, 0.08); font-size: 0.78rem; color: var(--text-muted); flex-wrap: wrap; }

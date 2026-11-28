@@ -41,7 +41,8 @@
 .month a.kw:hover { color: var(--accent-cyan); }
 .day { min-height: 112px; padding: 4px 4px 6px; border-right: 1px solid rgba(56, 213, 230, 0.1); border-bottom: 1px solid rgba(56, 213, 230, 0.1); position: relative; min-width: 0; }
 .day.weekend { background: rgba(255, 255, 255, 0.015); }
-.day.other { opacity: 0.42; }
+.day.other { background: rgba(0, 0, 0, 0.3); }
+.day.other .day-num { font-weight: 400; }
 .day.holiday { background: rgba(255, 85, 85, 0.04); }
 .day.today { box-shadow: inset 0 0 0 1px var(--accent-cyan), inset 0 0 22px rgba(56, 213, 230, 0.12); }
 .day.drop-target { background: rgba(243, 194, 98, 0.12); box-shadow: inset 0 0 0 1px var(--accent-gold); }
@@ -189,7 +190,7 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border-colo
 .qa-icon { color: var(--accent-gold); padding-left: 4px; }
 .quick-help { font-size: 0.75rem; color: var(--text-muted); line-height: 1.7; margin: -8px 0 14px; padding: 8px 12px; border: 1px dashed rgba(243, 194, 98, 0.3); }
 .quick-help b { color: var(--accent-gold); font-weight: 600; }
-.chip.cancelled .n, .block.cancelled b, .agenda-row.cancelled strong, .detail-title.cancelled { text-decoration: line-through; opacity: 0.6; }
+.chip.cancelled .n, .block.cancelled b, .agenda-row.cancelled strong, .detail-title.cancelled { text-decoration: line-through; color: var(--text-muted); }
 .sub-row { border-left: 3px solid var(--c); padding: 6px 8px; margin-bottom: 8px; background: rgba(14, 20, 27, 0.7); }
 .sub-row.off { opacity: 0.5; }
 .sub-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }

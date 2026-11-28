@@ -10,6 +10,7 @@
 :root[data-site-theme="warm"] .bd-eacts { opacity: 1; }
 :root[data-site-theme="warm"] .day.other { opacity: 1; background: rgba(20, 20, 19, .05); }
 :root[data-site-theme="warm"] .day.other .day-num span { color: var(--w-muted); }
+:root[data-site-theme="warm"] .orb { background: radial-gradient(circle at 35% 30%, #6b4bd6, #3a2290 75%); color: #fff; }   /* Orakel-Kugel: weiße Schrift auf dunklem Violett statt Violett auf Violett */
 :root[data-site-theme="warm"] .fmt-spoiler { background: var(--w-mid); }
 :root[data-site-theme="warm"] .fmt-spoiler:hover { background: #9f9d95; }
 /* Farben, die direkt im HTML stehen (style="…"): auf Hell lesbar machen */

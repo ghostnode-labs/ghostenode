@@ -91,6 +91,7 @@ $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
     <?php echo emoji_favicon('🪪'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <style>
+        a { color: #38d5e6; }
         .nx-wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; position: relative; z-index: 2; }
         .nx-sec h2 { color: var(--accent-cyan); font-size: .9rem; letter-spacing: 2px; text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; }
         .nx-card { background: var(--panel-bg); border: 1px solid var(--border-color); clip-path: var(--cut-sm); padding: 14px; margin: 10px 0; }

@@ -126,7 +126,7 @@ h1 .bd-iconbtn { font-size: 1rem; }
 .bd-eamount { font-weight: 700; font-size: 1rem; white-space: nowrap; }
 .bd-eamount.inc { color: var(--accent-green); }
 .bd-eamount.exp { color: var(--accent-gold); }
-.bd-eacts { display: flex; gap: 2px; opacity: 0.35; transition: opacity 0.15s; }
+.bd-eacts { display: flex; gap: 2px; opacity: 0.9; transition: opacity 0.15s; }
 .bd-eacts form { margin: 0; display: flex; }
 .bd-entry:hover .bd-eacts, .bd-entry:focus-within .bd-eacts { opacity: 1; }
 @media (hover: none) { .bd-eacts { opacity: 1; } }

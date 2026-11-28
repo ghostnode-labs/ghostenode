@@ -830,7 +830,7 @@ body.rm{padding:0;display:block}
 .rm-rel p{color:var(--text-muted);margin:6px 0 10px;font-size:.86rem}
 .rm-items{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px}
 .rm-items li{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:8px 10px;border:1px solid rgba(56,213,230,.12);background:rgba(4,6,9,.35);font-size:.84rem;line-height:1.4}
-.rm-items li.s-done span.t{opacity:.65}
+.rm-items li.s-done span.t{color:var(--text-muted);text-decoration:line-through;text-decoration-thickness:1px}
 .rm-st{flex:none;font-size:.75rem;letter-spacing:1px;text-transform:uppercase;padding:2px 7px;border:1px solid;white-space:nowrap}
 .rm-st-planned{color:var(--text-muted);border-color:var(--border-color)}
 .rm-st-wip{color:var(--accent-gold);border-color:var(--accent-gold)}
