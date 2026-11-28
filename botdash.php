@@ -41,7 +41,7 @@ if (isset($_GET['go'])) {
         $name = (string)($dc['discord_name'] ?: ($u['display_name'] ?? '') ?: $u['username']);
         $av = (string)$dc['discord_avatar']; if (preg_match('#/avatars/\d+/((?:a_)?[0-9a-f]{32})#', $av, $m)) $av = $m[1];
         header('Cache-Control: no-store');
-        header('Location: ' . botsso_url() . '/sso?t=' . botsso_ticket((string)$dc['discord_id'], $name, $av, null, null, (array)($u['permissions'] ?? [])));
+        header('Location: ' . botsso_url() . '/sso?t=' . botsso_ticket((string)$dc['discord_id'], $name, $av, null, null, botsso_ticket_perms($u)));
         exit;
     }
 }
@@ -85,8 +85,8 @@ $ready = botsso_ready();
     </section>
 
     <?php if (can('discord.manage')): ?>
-    <section class="bd-card"><h2>🤖 Website-Bot</h2><p class="muted">Slash-Befehle, Rollen-Knöpfe, Begrüßung und Auto-Posts des Website-Bots (Interactions-Endpunkt, eigener Token) bleiben auf der Webseite.</p>
-        <p><a class="btn" href="discord.php?view=website">⚙️ Website-Bot einstellen</a></p></section>
+    <section class="bd-card"><h2>🤖 Ein Bot</h2><p class="muted">Der frühere Website-Bot (Slash-Befehle, Rollen-Knöpfe, Begrüßung, Auto-Posts, Standard-Kanal) ist in den GhostNode-Bot zusammengelegt. Übernahme der alten Einstellungen, Checkliste und 18+-Not-Aus:</p>
+        <p><a class="btn" href="discord.php?view=website">📦 Zusammenlegung &amp; Checkliste</a></p></section>
     <?php endif; ?>
 
     <?php if ($admin): ?>

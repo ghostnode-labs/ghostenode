@@ -142,18 +142,16 @@ try {
     t($r['code'] === 403 && !str_contains($r['body'], 'data-pane="commands"'), 'Website-Bot-Einstellungen ohne discord.manage → 403');
     $jd = $login('dm');
     $r = req('/discord.php?view=website', $jd);
-    t($r['code'] === 200 && str_contains($r['body'], 'Website-Bot') && !str_contains($r['body'], 'data-pane="members"') && !str_contains($r['body'], 'id="composer"'), 'Website-Bot-Seite: nur noch Bot-Einstellungen (keine doppelte Verwaltung)');
+    t($r['code'] === 200 && str_contains($r['body'], 'Website-Bot zusammengelegt') && str_contains($r['body'], 'Interactions Endpoint URL') && !str_contains($r['body'], 'name="token"') && !str_contains($r['body'], 'data-pane="members"'), 'Website-Bot-Seite: nur Zusammenlegung + Checkliste (kein Token-Feld mehr)');
     foreach (['send', 'member_kick', 'schedule_save', 'event_create', 'overview'] as $act) {
         $r = req('/discord.php', $jd, ['act' => $act, 'channel' => '500000000000000001', 'user' => '700000000000000001', 'content' => 'x'], $same);
         if (!($r['code'] === 400 && str_contains($r['body'], 'Unbekannte Aktion'))) { t(false, 'umgezogene Aktion „' . $act . '“ ist weg'); continue 1; }
     }
     t(true, 'umgezogene Aktionen (senden, kicken, planen, Events, Übersicht) gibt es auf der Webseite nicht mehr');
     $r = req('/discord.php?interactions');
-    t($r['code'] === 200 && str_contains($r['body'], 'bereit'), 'Interactions-Endpunkt bleibt erreichbar');
-    $r = req('/discord.php?cron=falsch');
-    t($r['code'] === 403, 'Cron-Adresse bleibt (falscher Schlüssel → 403)');
-    $r = req('/discord.php?cron=' . discord_cron_key());
-    t($r['code'] === 200 && str_starts_with($r['body'], 'ok'), 'Cron-Adresse läuft weiter');
+    t($r['code'] === 200 && stripos($r['body'], 'zusammengelegt') !== false, 'Interactions-Endpunkt bleibt erreichbar (Hinweis: zusammengelegt)');
+    $r = req('/discord.php?cron=egal');
+    t($r['code'] === 200 && str_starts_with($r['body'], 'ok – zusammengelegt'), 'Cron-Adresse antwortet harmlos (tut nichts mehr)');
     $body = json_encode(['a' => 'me', 'uid' => $D['dm'], 'ts' => time(), 'n' => bin2hex(random_bytes(16))]);
     $r = req('/botapi.php', '', $body, ['Content-Type: application/json', 'X-GN-Sig: ' . botapi_sign($body, T_SECRET)]);
     t($r['code'] === 200 && json_decode($r['body'], true)['perms'] === ['discord.manage', 'calendar.private'], 'botapi.php über HTTP');

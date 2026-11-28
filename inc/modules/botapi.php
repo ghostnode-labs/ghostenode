@@ -68,8 +68,10 @@ function botapi_handle(string $raw, string $sig, ?int $now = null): array {
         if (!is_array($in)) throw new BotApiError('Ungültiges JSON.', 400);
         if (abs($now - (int)($in['ts'] ?? 0)) > BOTAPI_WINDOW) throw new BotApiError('Zeitstempel abgelaufen (Uhrzeit von Bot und Webseite prüfen).', 403);
         if (!preg_match('/^[0-9a-f]{32}$/', (string)($in['n'] ?? '')) || !botapi_nonce_ok((string)$in['n'], $now)) throw new BotApiError('Anfrage schon benutzt.', 403);
+        $a = (string)($in['a'] ?? '');
+        if (in_array($a, BOTAPI_SERVICE, true)) return [200, botapi_service($a, $in, $now)];   // 10.x: Bot-Dienste ohne Konto (öffentliche Daten, 18+-Tor)
         $u = botapi_user((string)($in['uid'] ?? ''));
-        return [200, botapi_action((string)($in['a'] ?? ''), $in, $u, $now)];
+        return [200, botapi_action($a, $in, $u, $now)];
     } catch (BotApiError $e) {
         return [$e->getCode() ?: 400, ['error' => $e->getMessage()]];
     } catch (InvalidArgumentException $e) {
@@ -80,9 +82,91 @@ function botapi_handle(string $raw, string $sig, ?int $now = null): array {
     }
 }
 
+/**
+ * 10.x „ein Bot“: Dienste für die Befehle und Auto-Posts des früheren Website-Bots, die jetzt der GhostNode-Bot ausführt.
+ * Ohne verknüpftes Konto (wie früher jeder im Discord-Server), aber nur öffentliche Daten. Alles 18+ hängt am Not-Aus
+ * der Webseite (discord_nsfw_off): ist er gesetzt, gibt es keine 18+-Bilder, keine 18+-Tags und niemand gilt als verifiziert.
+ */
+const BOTAPI_SERVICE = ['nsfw_state', 'verify18', 'svc_countdowns', 'svc_calendar', 'svc_online', 'img_random', 'img_tags'];
+
+function botapi_service(string $a, array $in, int $now): array {
+    require_once __DIR__ . '/botlink.php';
+    $on = botlink_nsfw_on();
+    switch ($a) {
+        case 'nsfw_state':
+            return ['on' => $on];
+        case 'verify18':   // welche dieser Discord-IDs gehören zu einem aktiven Konto mit Verified 18+ (und NSFW an)?
+            $ids = array_slice(array_values(array_unique(array_filter(array_map('strval', (array)($in['ids'] ?? [])), fn($x) => preg_match('/^\d{15,22}$/', $x)))), 0, 100);
+            if (!$on || !$ids) return ['verified' => []];
+            acc_schema();
+            $ok = [];
+            foreach ($ids as $did) {
+                $st = site_db()->prepare("SELECT id FROM users WHERE discord_id = ? AND discord_id <> ''"); $st->execute([$did]);
+                $id = (int)$st->fetchColumn(); $u = $id ? user_load($id) : null;
+                if ($u && !empty($u['active']) && !user_expired($u) && botsso_verified18($u)) $ok[] = $did;
+            }
+            return ['verified' => $ok];
+        case 'svc_countdowns':
+            require_once __DIR__ . '/countdown.php';
+            [$up] = sorted_countdowns(load_countdowns()['events']);
+            return ['items' => array_slice(array_map(fn($c) => ['title' => (string)$c['title'], 'icon' => (string)($c['icon'] ?? ''), 'ts' => (int)$c['ts']], $up), 0, 10)];
+        case 'svc_calendar':   // nur öffentliche Termine (wie früher /termine)
+            require_once __DIR__ . '/calendar.php';
+            $from = new DateTimeImmutable('@' . $now);
+            $items = array_values(array_filter(cal_items($from, $from->modify('+90 days'), false, ['events', 'countdowns']), fn($x) => $x['end']->getTimestamp() >= $now && empty($x['private'])));
+            return ['items' => array_slice(array_map(fn($x) => ['title' => (string)$x['title'], 'start' => $x['start']->getTimestamp(), 'all_day' => !empty($x['all_day']), 'location' => (string)($x['location'] ?? '')], $items), 0, max(1, min(10, (int)($in['count'] ?? 5))))];
+        case 'svc_online':   // freigegebene VRChat-Freunde (VRC Nexus → Konto & Status → Discord „/online“)
+            $nx = json_decode(setting('discord_nexus', ''), true);
+            if (!$nx || empty($nx['uid'])) return ['notice' => 'VRC Nexus ist mit dem Bot nicht verbunden (Webseite: VRC Nexus → Konto & Status → Discord „/online“).'];
+            require_once __DIR__ . '/vrchat.php';
+            $fr = array_values(array_filter(vrc_friend_list((int)$nx['uid']), function ($f) use ($nx) {
+                if (($nx['scope'] ?? 'list') === 'favorites') return !empty($f['favorite']);
+                return in_array('discord', array_map('mb_strtolower', (array)$f['lists']), true);
+            }));
+            $where = function ($f) use ($nx) {
+                if ($f['state'] === 'offline') return '⚫ offline';
+                if ($f['state'] === 'active') return '🟡 online (nicht im Spiel)';
+                $l = $f['loc']; $show = $nx['world'] ?? 'public';
+                if (($l['kind'] ?? '') !== 'world' || $show === 'none') return '🟢 im Spiel';
+                if ($show === 'public' && ($l['access'] ?? '') !== 'Public') return '🟢 im Spiel (' . ($l['access'] ?? 'privat') . ')';
+                return '🟢 **' . (($l['world_name'] ?? '') ?: 'Welt') . '**' . (!empty($l['access']) ? ' · ' . $l['access'] : '');
+            };
+            $q = mb_strtolower(trim((string)($in['q'] ?? '')));
+            if ($q !== '') return ['hits' => array_map(fn($f) => ['name' => (string)$f['name'], 'where' => $where($f), 'status' => (string)($f['status_desc'] ?? '')], array_slice(array_values(array_filter($fr, fn($f) => mb_strpos(mb_strtolower($f['name']), $q) !== false)), 0, 10))];
+            $onl = array_values(array_filter($fr, fn($f) => $f['state'] === 'online'));
+            return ['online' => array_map(fn($f) => ['name' => (string)$f['name'], 'where' => $where($f)], array_slice($onl, 0, 40)), 'active' => count(array_filter($fr, fn($f) => $f['state'] === 'active')),
+                    'synced' => (int)((vrc_account((int)$nx['uid']) ?: [])['last_sync'] ?? 0)];
+        case 'img_random':
+        case 'img_tags':
+            require_once __DIR__ . '/nsfw.php';
+            $prov = (string)($in['provider'] ?? '');
+            if (!isset(NSFW_PROVIDERS[$prov])) throw new BotApiError('Unbekannte Quelle.', 400);
+            if ($a === 'img_tags') {
+                if (!empty($in['nsfw']) && !$on) return ['tags' => []];
+                try { return ['tags' => array_slice(nsfw_autocomplete($prov, mb_substr((string)($in['term'] ?? ''), 0, 60)), 0, 25)]; } catch (Throwable $e) { return ['tags' => []]; }
+            }
+            $rating = in_array($in['rating'] ?? '', ['safe', 'nsfw', 'questionable', 'explicit', 'all'], true) ? $in['rating'] : 'safe';
+            if ($prov === 'e926') $rating = 'safe';
+            if ($rating !== 'safe' && !$on) throw new BotApiError('🔞 18+ ist auf der GhostNode-Webseite abgeschaltet (Not-Aus).', 403);
+            if ($rating === 'safe' && !NSFW_PROVIDERS[$prov][5]) throw new BotApiError('Diese Quelle hat keine jugendfreien Bilder.', 400);
+            if ($rating !== 'safe' && !NSFW_PROVIDERS[$prov][4]) $rating = 'safe';
+            $exclude = array_slice(array_map('strval', (array)($in['exclude'] ?? [])), 0, 300);
+            $p = nsfw_random($prov, mb_substr(trim((string)($in['q'] ?? '')), 0, 200), $rating, $exclude);
+            if (!$p) return ['payload' => null];
+            $more = (string)($in['more'] ?? '');
+            $more = preg_match('/^m\|\w{2,12}\|[snqea]\|/', $more) ? mb_substr($more, 0, 100) : '';
+            return ['key' => (string)$p['key'], 'payload' => nsfw_discord_payload($p, mb_substr((string)($in['note'] ?? ''), 0, 300), $more !== '', $more)];
+    }
+    throw new BotApiError('Unbekannte Aktion.', 400);
+}
+
 function botapi_action(string $a, array $in, array $u, int $now): array {
     $perms = $u['permissions'];
     switch ($a) {
+        case 'nsfw_check':   // darf dieses Konto 18+ im Bot-Dashboard einstellen? (Verified 18+ UND NSFW-Recht, Not-Aus nicht gesetzt)
+            require_once __DIR__ . '/botlink.php';
+            return ['ok' => botlink_nsfw_on() && botsso_nsfw18($u)];
+
         case 'me':
             return ['user' => user_label($u), 'perms' => array_values(array_intersect(['discord.manage', 'calendar.edit', 'calendar.private'], $perms))];
 

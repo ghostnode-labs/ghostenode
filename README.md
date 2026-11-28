@@ -373,51 +373,29 @@ Rechte: sichtbar sind Server, auf denen man „Server verwalten“ hat; jede Akt
 (Kanal-Überschreibungen und Rollen-Reihenfolge wie im Discord-Client).
 
 Auf der Webseite bleibt (Recht `discord.manage`):
-- **Website-Bot** (`discord.php?view=website`): eigener Token, Slash-Befehle über den Interactions-Endpunkt, Rollen-Knöpfe, Begrüßung, Auto-Posts,
-  Standard-Kanal für „📣 In Discord teilen“ aus VRC Nexus. `discord.php?interactions` und `discord.php?cron=…` funktionieren unverändert.
+- **Ein Bot (10.x):** Der frühere eigene Website-Bot ist in den GhostNode-Bot (node_discord ≥ 2.8) zusammengelegt – Slash-Befehle, Knöpfe,
+  Rollen-Knöpfe, Begrüßung, Auto-Posts und Standard-Kanal laufen dort über das Gateway. Die Webseite hält **keinen Bot-Token** mehr.
+  `discord.php?view=website` zeigt die Zusammenlegung: einmalige (wiederholbare) Übernahme der alten Einstellungen in den Bot mit Sicherung
+  in `discord_websitebot_backup`, eine Checkliste (Interactions Endpoint URL im Developer-Portal leeren, alten Token löschen/zurücksetzen,
+  GhostNode-Bot einladen, alten Cron entfernen) und den **18+-Not-Aus** für den Bot (`discord_nsfw_off`; abschalten darf jede Person mit
+  `discord.manage`, wieder erlauben nur mit Verified 18+ und NSFW-Recht). `discord.php?interactions` antwortet harmlos (PONG bzw.
+  „Dieser Bot wurde zusammengelegt“), `discord.php?cron=…` tut nichts mehr.
+- **`inc/modules/botlink.php`** – Gegenrichtung Webseite → Bot (`POST <Bot>/siteapi`, Schlüssel HMAC(SSO-Schlüssel, `siteapi-v1`),
+  Zeitstempel, Einmal-Nummer): „In Discord teilen“ aus VRC Nexus, Posten aus der Galerie (18+ nur mit Verified 18+, der Bot prüft
+  zusätzlich Kanal und Server-Schalter), Discord-Widget. Ist der Bot nicht erreichbar, gibt es eine deutsche Meldung.
 - **`botapi.php`** – Schnittstelle für den Bot (HMAC mit aus dem SSO-Schlüssel abgeleitetem Schlüssel, Zeitstempel, Einmal-Nummer):
   Kalender lesen und Discord-Events eintragen (Recht „Kalender bearbeiten“ bzw. „private Termine“ des verknüpften Kontos), Countdowns,
   Übernahme der geplanten Nachrichten der alten Zentrale. Übernommene Nachrichten werden hier nicht mehr gesendet und bleiben als Sicherung in
   der Einstellung `discord_scheduled_moved`; noch nicht übernommene sendet der Cron weiter.
 
-### Slash-Befehle & Knöpfe (ohne Dauerbetrieb)
+### Befehle, Rollen-Knöpfe & Automatik → im GhostNode-Bot
 
-Ein PHP-Webspace kann keinen Bot rund um die Uhr laufen lassen. Discord bietet dafür den **Interactions Endpoint**:
-Discord schickt jeden Slash-Befehl und jeden Knopfdruck signiert (Ed25519) an `discord.php?interactions`, die Zentrale antwortet sofort.
-Voraussetzungen: die Seite ist per **HTTPS** erreichbar, und die PHP-Erweiterung **sodium** ist aktiv (Standard ab PHP 7.2).
-
-Einrichtung im Reiter **⚡ Befehle** → „🚀 Automatisch einrichten“: Die Zentrale holt den öffentlichen Schlüssel der Anwendung,
-trägt die Endpunkt-Adresse bei Discord ein (Discord prüft sie dabei sofort) und registriert die Befehle auf dem Server.
-Klappt das automatische Eintragen nicht, die angezeigte Adresse im Developer-Portal unter *General Information → Interactions Endpoint URL*
-eintragen und „Adresse selbst eingetragen“ klicken. Bots, die vor diesem Update eingeladen wurden, einmal mit dem neuen Einladungslink
-(Einstellungen) erneut einladen – er enthält jetzt `applications.commands` und die Rechte für Webhooks, Emojis, Threads und Umfragen.
-
-- **Eingebaute Befehle** (einzeln abschaltbar): `/hilfe`, `/countdown`, `/termine`, `/würfel`, `/münze`, `/wähle`, `/8ball`, `/umfrage` (echte
-  Discord-Umfrage), `/erinnerung` (z. B. `30m`, `2h`, `18:30`, `24.12. 18:00` – wird als geplante Nachricht gespeichert), `/info`, `/server`,
-  `/avatar`, `/rechne` (Taschenrechner), `/zufallszahl`, `/wetter`, `/währung` (EZB-Kurse), `/bild` (jugendfreie Bilder) und `/nsfw` (nur in altersbeschränkten Kanälen, mit Tag-Vorschlägen und „🔁 Noch eins“).
-- **Eigene Befehle**: Name, Antwort mit Platzhaltern (`{user}`, `{name}`, `{text}`, `{channel}`, `{date}`, `{time}`, `{random:A|B|C}`),
-  wahlweise als Infobox mit Bild/GIF, nur für die aufrufende Person sichtbar oder nur in NSFW-Kanälen. Nutzung wird gezählt.
-- **🧪 Ausprobieren**: jeden Befehl im Dashboard testen, ohne Discord und ohne Seiteneffekte – mit Vorschau im Discord-Look.
-- **Letzte Benutzungen**: wer welchen Befehl wann genutzt hat (inkl. Fehlern).
-
-### Rollen-Knöpfe, Automatik & mehr
-
-- **🎛 Rollen-Knöpfe**: Nachricht mit bis zu 25 Knöpfen, über die sich Mitglieder Rollen selbst nehmen (Spezies, Pronomen, Ping-Rollen,
-  „Regeln akzeptiert“). Modi: an/aus, nur eine aus der Gruppe, nur hinzufügen. Bearbeiten aktualisiert die Nachricht in Discord.
-- **🤖 Automatik**: **Begrüßung** neuer Mitglieder (Text mit `{user}`, `{server}`, `{count}`, als Infobox mit Profilbild), **Auto-Rolle**,
-  **Abschiedsmeldung**; **Auto-Posts** aus den Bilder-APIs (z. B. alle 4 Stunden ein e926-Bild mit bestimmten Tags) oder aus **RSS-/Atom-Feeds**.
-  NSFW-Auto-Posts gehen nur in altersbeschränkte Kanäle und pausieren, falls der Kanal die Einstellung verliert.
-  Das alles läuft über die **Cron-Adresse** (alle 5 Minuten aufrufen lassen) bzw. beim Öffnen der Zentrale.
-- **Nachrichten**: 📊 **Umfragen** anhängen (bis 10 Antworten, Emoji am Anfang = Antwort-Emoji, Laufzeit, Mehrfachauswahl; Ergebnisse
-  und „Beenden“ in der Nachrichtenliste), 🎭 **als Persona senden** (eigener Name und Profilbild über einen Webhook, Personas merkbar),
-  eigene Bot-Nachrichten ✎ **bearbeiten**, 😀 Reaktionen, 🧵 Threads, 🧹 **Aufräumen** (bis 100 Nachrichten der letzten 14 Tage –
-  alle, nur Bots, eine Person, mit Text, Links oder Dateien).
-- **Kanäle**: ⚙ bearbeiten (Name, Thema, Slowmode, 🔞 altersbeschränkt) und löschen, aktive **Threads** (sperren, archivieren),
-  **Webhooks** ansehen, anlegen (Adresse für GitHub, Twitch-Bots usw.) und löschen.
-- **Rollen** anlegen, umbenennen, Farbe und Anzeige ändern, löschen. **😀 Emojis**: hochladen (max. 256 KB), umbenennen, löschen,
-  Code kopieren; Sticker ansehen/löschen; Limit je Boost-Stufe.
-- **Moderation → AutoMod**: Regeln für bestimmte Wörter (mit `*`-Platzhaltern), Discords vorgefertigte Listen, zu viele Erwähnungen
-  oder Spam – blockieren, im Kanal melden und Timeout; pausieren und löschen.
+Alles, was früher der Website-Bot über `discord.php?interactions` und den Cron gemacht hat, macht seit 10.x der GhostNode-Bot über das
+Gateway (Befehle, „🔁 Noch eins“, Tag-Vorschläge, Rollen-Knöpfe, Begrüßung/Abschied/Auto-Rolle, Auto-Posts aus Bilder-Quellen und RSS,
+eigene Slash-Befehle, Ausprobieren, letzte Benutzungen). Die Daten für `/countdown`, `/termine`, `/online`, `/wo` und die Bilder-Quellen
+(mit Filtern, Sperrliste und API-Schlüsseln der Galerie) holt der Bot signiert über `botapi.php`. Für 18+ gilt im Bot ein Tor:
+Not-Aus der Webseite, Server-Schalter (Standard aus), altersbeschränkter Kanal und Verified 18+ des verknüpften Kontos; einstellen
+dürfen nur Konten mit Verified 18+ und NSFW-Recht (Ticket-Recht `nsfw18`, live nachgeprüft).
 
 ## Furry Hub (`furhub.php`)
 

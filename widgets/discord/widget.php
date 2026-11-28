@@ -1,6 +1,6 @@
 <?php
-// Discord-Server auf einen Blick (über den Website-Bot, 5 Min. zwischengespeichert); Klick öffnet das Discord-Dashboard
-require_once dirname(__DIR__, 2) . '/inc/modules/discord.php';
+// Discord-Server auf einen Blick (10.x: über den GhostNode-Bot, 5 Min. zwischengespeichert); Klick öffnet das Discord-Dashboard
+require_once dirname(__DIR__, 2) . '/inc/modules/botlink.php';
 return [
     'name' => 'Discord-Server',
     'icon' => '🤖',
@@ -11,19 +11,19 @@ return [
     'permission' => 'discord.manage',
     'refresh' => 600,
     'render' => function (WidgetCtx $w): string {
-        if (!discord_configured()) return '<div class="wg-empty">Kein Bot eingerichtet. <a href="discord.php?view=website">Website-Bot einrichten →</a></div>';
-        $gid = setting('discord_guild', '');
-        if ($gid === '') return '<div class="wg-empty">Kein Server gewählt.</div>';
+        if (!botlink_ready()) return '<div class="wg-empty">Der GhostNode-Bot ist noch nicht mit der Webseite verbunden. <a href="botdash.php">Einrichten →</a></div>';
         $s = $w->state();
         if (($s['t'] ?? 0) < time() - 300) {
-            $g = discord_api('GET', '/guilds/' . discord_valid_id($gid), ['with_counts' => 'true']);
-            $ev = [];
-            try { $ev = discord_api('GET', '/guilds/' . $gid . '/scheduled-events', ['with_user_count' => 'true']); } catch (Throwable $e) {}
-            usort($ev, function ($a, $b) { return strcmp($a['scheduled_start_time'], $b['scheduled_start_time']); });
-            $s = ['t' => time(), 'name' => $g['name'], 'icon' => discord_guild_icon($g), 'members' => (int)($g['approximate_member_count'] ?? 0), 'online' => (int)($g['approximate_presence_count'] ?? 0),
-                  'boosts' => (int)($g['premium_subscription_count'] ?? 0), 'tier' => (int)($g['premium_tier'] ?? 0),
-                  'event' => $ev ? ['name' => $ev[0]['name'], 'ts' => strtotime($ev[0]['scheduled_start_time']), 'users' => (int)($ev[0]['user_count'] ?? 0)] : null];
-            $w->save_state($s);
+            try { $g = botlink_call('guild_info', preg_match('/^\d{15,22}$/', setting('discord_guild', '')) ? ['guild' => setting('discord_guild', '')] : []); }
+            catch (Throwable $e) {
+                if (empty($s['name'])) return '<div class="wg-empty">' . e($e instanceof BotLinkError ? $e->getMessage() : 'Der GhostNode-Bot ist gerade nicht erreichbar.') . '</div>';
+                $g = null;   // alten Stand weiter zeigen
+            }
+            if ($g) {
+                $s = ['t' => time(), 'name' => mb_substr((string)($g['name'] ?? ''), 0, 100), 'icon' => preg_match('#^https://cdn\.discordapp\.com/#', (string)($g['icon'] ?? '')) ? (string)$g['icon'] : '', 'members' => (int)($g['members'] ?? 0), 'online' => (int)($g['online'] ?? 0),
+                      'boosts' => (int)($g['boosts'] ?? 0), 'tier' => (int)($g['tier'] ?? 0), 'event' => !empty($g['event']['name']) ? ['name' => mb_substr((string)$g['event']['name'], 0, 100), 'ts' => (int)$g['event']['ts'], 'users' => (int)($g['event']['users'] ?? 0)] : null];
+                $w->save_state($s);
+            }
         }
         $h = '<a href="discord.php" class="dw"><div class="dw-top">' . ($s['icon'] ? '<img src="' . e($s['icon']) . '" alt="" referrerpolicy="no-referrer">' : '<span class="dw-noic">🤖</span>') . '<b>' . e($s['name']) . '</b></div>'
            . '<div class="dw-kpi"><div><b>' . number_format($s['members'], 0, ',', '.') . '</b><small>Mitglieder</small></div><div><b class="on">' . number_format($s['online'], 0, ',', '.') . '</b><small>online</small></div><div><b>' . $s['boosts'] . '</b><small>Boosts · Stufe ' . $s['tier'] . '</small></div></div>';

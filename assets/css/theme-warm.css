@@ -560,6 +560,12 @@
 :root[data-site-theme="warm"] .dc-ts { background: rgba(255,255,255,0.2); }
 :root[data-site-theme="warm"] .dc-mention { background: rgba(88,101,242,0.3); color: #4246ec; }
 :root[data-site-theme="warm"] .dc-emoji { border: 1px solid rgba(20,20,19,0.11); }
+/* ---- discord.php ---- */
+:root[data-site-theme="warm"] .ob-step.ob-done { border-left-color: var(--accent-green,#788c5d); }
+:root[data-site-theme="warm"] .ob-kv dt { color: var(--text-muted,#56544d); }
+/* ---- doku.css ---- */
+:root[data-site-theme="warm"] .dk-tab { color: #141413; }
+:root[data-site-theme="warm"] .dk-card code { background: rgba(217,119,87,0.1); }
 /* ---- downloads.php ---- */
 :root[data-site-theme="warm"] .sha { background: rgba(255,255,255,0.13); }
 :root[data-site-theme="warm"] pre { background: rgba(255,255,255,0.13); }

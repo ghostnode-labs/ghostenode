@@ -148,9 +148,9 @@ function live_info(array $p): string {
                 return is_logged_in() ? 'Angemeldet als ' . user_label() : '';
             case 'discord.php':
                 if (!can('discord.manage')) return is_logged_in() ? 'Discord-Dashboard des GhostNode-Bots' : '';
-                require_once __DIR__ . '/inc/modules/discord.php';
-                $n = count(discord_scheduled());   // noch nicht ins Bot-Dashboard übernommene Nachrichten der alten Zentrale
-                return (discord_configured() ? '🤖 Website-Bot verbunden' : 'Discord-Dashboard des GhostNode-Bots') . ($n ? ' · ' . $n . ' geplante Nachricht(en) warten auf Übernahme' : '');
+                require_once __DIR__ . '/inc/modules/botlink.php';
+                $n = count(discord_scheduled());   // noch nicht in den Bot übernommene Nachrichten der alten Zentrale
+                return 'Discord-Dashboard des GhostNode-Bots' . (!botlink_merged() && (discord_old_token_present() || $n) ? ' · Website-Bot noch nicht übernommen' : '') . ($n ? ' · ' . $n . ' geplante Nachricht(en) warten auf Übernahme' : '');
             case 'nexus.php':
                 if (!is_logged_in() || !can('vrcx.access')) return '';
                 require_once __DIR__ . '/inc/modules/vrchat.php';
