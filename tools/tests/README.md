@@ -113,3 +113,17 @@ php my.php tools/tests/pma_test.php             # gleiche Tests gegen ein lokale
 Geprüft werden das Recht `database.admin` (nur Administratoren von selbst), 403 ohne Recht, Zwei-Faktor immer Pflicht (auch bei ausgeschalteter Richtlinie; Karte mit Hinweis und gesperrtem „Öffnen“), „Ansicht als Rolle“, Herkunft (fremd oder fehlend) und Formular-Schlüssel,
 die Sitzung für phpMyAdmin mit den Werten aus der Einstellungsdatei (Passwort nie in HTML oder Kopfzeilen, Cookie HttpOnly + SameSite=Strict), Protokoll-Einträge mit Benutzer und IP,
 Abmelden in phpMyAdmin und auf der Webseite (Sitzung weg) sowie die Erklär-Karte bei SQLite bzw. ohne Installation.
+
+## Gameserver-Panel (Pelican): OIDC-Anmeldung, Widget „🎮 Gameserver“, Admin-Karte
+
+Nur Testdaten und ein Mock-Panel (eingebauter PHP-Server mit mehreren Workern) – kein echtes Panel, keine echten Konten:
+
+```bash
+php tools/tests/pelican_test.php                # SQLite
+php my.php tools/tests/pelican_test.php         # gleiche Tests gegen ein lokales Test-MySQL
+```
+
+Geprüft: Recht `panel.access`, Migration (oauth_codes.oidc, oauth_apps.req_perm), Panel-App idempotent (+ `--rotate`), id_token (RS256, JWKS, nonce, sub, email),
+nur Konten mit Recht, normale OAuth-Apps unverändert, API-Schlüssel verschlüsselt je Konto, Client-API nur mit eigenem Schlüssel, Start/Stopp nur per POST +
+gleiche Herkunft + Anmeldung + Recht, Admin-Karte.
+

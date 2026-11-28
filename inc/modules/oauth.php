@@ -9,6 +9,7 @@
  * Zugriffs-Token liegen in api_keys (Präfix „gno_“) und erscheinen damit auch unter „API-Schlüssel“ – dort jederzeit widerrufbar.
  */
 require_once __DIR__ . '/webapi.php';
+require_once __DIR__ . '/market.php';   // mk_base_url (OIDC-Aussteller)
 
 const OA_CODE_TTL = 300;
 /** Fest eingebauter, öffentlicher Zugang für die eigenen Apps (VRC Nexus, D2 Nexus): PKCE + Rückleitung an den eigenen PC
@@ -108,23 +109,24 @@ function oa_check_request(array $q): array {
     $builtinOk = $app['client_id'] === OA_APPS_CLIENT && preg_match(OA_APPS_REDIRECT, $red);
     if (!$builtinOk && !in_array($red, $app['redirects'], true)) throw new InvalidArgumentException('Diese Weiterleitungs-Adresse ist für die App nicht eingetragen.');
     if ((string)($q['response_type'] ?? 'code') !== 'code') throw new InvalidArgumentException('Nur response_type=code wird unterstützt.');
-    $scopes = array_values(array_intersect(array_keys(WA_SCOPES), preg_split('/[\s,+]+/', (string)($q['scope'] ?? 'read')))) ?: ['read'];
+    $oidc = oidc_request($q);   // OIDC (scope „openid“): nur Identität, außer die App fragt zusätzlich nach API-Rechten
+    $scopes = array_values(array_intersect(array_keys(WA_SCOPES), preg_split('/[\s,+]+/', (string)($q['scope'] ?? 'read')))) ?: ($oidc ? [] : ['read']);
     $ch = (string)($q['code_challenge'] ?? '');
     if ($ch !== '') {
         if ((string)($q['code_challenge_method'] ?? 'S256') !== 'S256') throw new InvalidArgumentException('Nur code_challenge_method=S256.');
         if (!preg_match('/^[A-Za-z0-9_-]{43}$/', $ch)) throw new InvalidArgumentException('code_challenge ungültig.');
     } elseif ($app['public']) throw new InvalidArgumentException('Öffentliche Apps müssen PKCE (code_challenge) nutzen.');
-    return [$app, $scopes, $red, mb_substr((string)($q['state'] ?? ''), 0, 200), $ch];
+    return [$app, $scopes, $red, mb_substr((string)($q['state'] ?? ''), 0, 200), $ch, $oidc];
 }
 function oa_redirect_url(string $red, array $params): string { return $red . (strpos($red, '?') === false ? '?' : '&') . http_build_query($params); }
 
 /** Zustimmung erteilt → Code (5 min gültig, einmalig). */
-function oa_issue_code(array $app, int $uid, array $scopes, string $red, string $challenge): string {
-    oa_schema();
+function oa_issue_code(array $app, int $uid, array $scopes, string $red, string $challenge, ?array $oidc = null): string {
+    oidc_schema();
     $code = bin2hex(random_bytes(24));
     site_db()->prepare('DELETE FROM oauth_codes WHERE expires < ?')->execute([time() - 3600]);
-    site_db()->prepare('INSERT INTO oauth_codes (code_hash, app_id, user_id, scopes, redirect, challenge, expires) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        ->execute([hash('sha256', $code), (int)$app['id'], $uid, implode(',', $scopes), $red, $challenge, time() + OA_CODE_TTL]);
+    site_db()->prepare('INSERT INTO oauth_codes (code_hash, app_id, user_id, scopes, redirect, challenge, expires, oidc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([hash('sha256', $code), (int)$app['id'], $uid, implode(',', $scopes), $red, $challenge, time() + OA_CODE_TTL, $oidc ? json_encode($oidc, JSON_UNESCAPED_SLASHES) : '']);
     return $code;
 }
 
@@ -132,7 +134,7 @@ class OaError extends RuntimeException { public string $err; public int $status;
 
 /** Token-Endpunkt: code (+ secret oder verifier) → access_token. */
 function oa_token(array $p, string $basicUser = '', string $basicPass = ''): array {
-    oa_schema();
+    oidc_schema();
     if ((string)($p['grant_type'] ?? '') !== 'authorization_code') throw new OaError('unsupported_grant_type', 'Nur grant_type=authorization_code.');
     $app = oa_app_by_client($basicUser !== '' ? $basicUser : (string)($p['client_id'] ?? ''));
     if (!$app) throw new OaError('invalid_client', 'Unbekannte App.', 401);
@@ -157,12 +159,26 @@ function oa_token(array $p, string $basicUser = '', string $basicPass = ''): arr
     if ($upd->rowCount() !== 1) throw new OaError('invalid_grant', 'Code wurde schon benutzt.');
     $u = user_load((int)$c['user_id']);
     if (!$u || (isset($u['active']) && !(int)$u['active'])) throw new OaError('invalid_grant', 'Konto nicht verfügbar.');
+    if (!oidc_user_allowed($app, $u)) throw new OaError('access_denied', 'Dem Konto fehlt das Recht für diese App.', 403);
+    $oidc = json_decode((string)($c['oidc'] ?? ''), true);
+    // reine OIDC-Anmeldung (ohne API-Rechte): nur das neueste Token je App und Konto behalten – keine Sammlung bei jeder Anmeldung
+    if (is_array($oidc) && (string)$c['scopes'] === '') {
+        $old = $db->prepare("SELECT g.id, g.key_id FROM oauth_grants g JOIN api_keys k ON k.id = g.key_id WHERE g.user_id = ? AND g.app_id = ? AND k.scopes = ''");
+        $old->execute([(int)$c['user_id'], (int)$app['id']]);
+        foreach ($old->fetchAll(PDO::FETCH_ASSOC) as $g) { $db->prepare('DELETE FROM api_keys WHERE id = ?')->execute([(int)$g['key_id']]); $db->prepare('DELETE FROM oauth_grants WHERE id = ?')->execute([(int)$g['id']]); }
+    }
     $tok = 'gno_' . bin2hex(random_bytes(20));
     $db->prepare('INSERT INTO api_keys (user_id, name, prefix, key_hash, scopes, created) VALUES (?, ?, ?, ?, ?, ?)')
         ->execute([(int)$c['user_id'], mb_substr('🔗 ' . $app['name'], 0, 40), substr($tok, 0, 10), hash('sha256', $tok), $c['scopes'], time()]);
     $kid = (int)$db->lastInsertId();
     $db->prepare('INSERT INTO oauth_grants (user_id, app_id, key_id, scopes, created) VALUES (?, ?, ?, ?, ?)')->execute([(int)$c['user_id'], (int)$app['id'], $kid, $c['scopes'], time()]);
-    return ['access_token' => $tok, 'token_type' => 'Bearer', 'scope' => str_replace(',', ' ', $c['scopes'])];
+    $out = ['access_token' => $tok, 'token_type' => 'Bearer', 'scope' => str_replace(',', ' ', $c['scopes'])];
+    if (is_array($oidc)) {
+        $out['scope'] = trim(implode(' ', $oidc['s']) . ' ' . $out['scope']);
+        $out['id_token'] = oidc_id_token($app, $u, $oidc);
+        $out['expires_in'] = OIDC_TTL;   // Angabe für OIDC-Bibliotheken; das Token gilt bis zum Widerruf bzw. zur nächsten Anmeldung
+    }
+    return $out;
 }
 
 /** Verbundene Apps eines Kontos (für „Meine Daten“). */
@@ -197,3 +213,5 @@ function oa_revoke_token(string $tok): void {
     $db->prepare('DELETE FROM api_keys WHERE id = ?')->execute([$kid]);
     $db->prepare('DELETE FROM oauth_grants WHERE key_id = ?')->execute([$kid]);
 }
+
+require_once __DIR__ . '/oidc.php';   // OIDC-Erweiterung (id_token, Metadaten, Panel-App)

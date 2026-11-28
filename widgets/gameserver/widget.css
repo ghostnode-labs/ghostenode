@@ -1,0 +1,24 @@
+/* 🎮 Gameserver – nur Farb-Variablen (Standard + „Warm“), Text ≥ 12px, Knöpfe ≥ 28px */
+.wg-type-gameserver .gs-list { list-style: none; margin: 0; padding: 0; }
+.wg-type-gameserver .gs-row { padding: 8px 0; border-bottom: 1px solid var(--border-color); }
+.wg-type-gameserver .gs-row:last-child { border-bottom: 0; }
+.wg-type-gameserver .gs-main { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
+.wg-type-gameserver .gs-main b { overflow-wrap: anywhere; color: var(--text-main); }
+.wg-type-gameserver .gs-st { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; white-space: nowrap; }
+.wg-type-gameserver .gs-st i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.wg-type-gameserver .gs-ok { color: var(--accent-green); }
+.wg-type-gameserver .gs-warn { color: var(--accent-gold); }
+.wg-type-gameserver .gs-bad { color: var(--accent-red); }
+.wg-type-gameserver .gs-off { color: var(--text-muted); }
+.wg-type-gameserver .gs-meta { font-size: .78rem; color: var(--text-muted); margin-top: 2px; }
+.wg-type-gameserver .gs-act, .wg-type-gameserver .gs-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+.wg-type-gameserver .gs-foot { justify-content: space-between; margin-top: 10px; }
+.wg-type-gameserver .btn { min-height: 28px; }
+.wg-type-gameserver .gs-open { color: var(--accent-cyan); font-size: .85rem; min-height: 28px; display: inline-flex; align-items: center; }
+.wg-type-gameserver .gs-help { font-size: .82rem; color: var(--text-muted); margin: 0 0 8px; }
+.wg-type-gameserver .gs-key { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin-bottom: 8px; }
+.wg-type-gameserver .gs-key label { grid-column: 1 / -1; font-size: .78rem; color: var(--text-muted); }
+.wg-type-gameserver .gs-key input { min-width: 0; min-height: 28px; font-family: monospace; font-size: .8rem; }
+.wg-type-gameserver .gs-err { color: var(--accent-red); font-size: .85rem; }
+.wg-type-gameserver :focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+@media (pointer: coarse) { .wg-type-gameserver .btn, .wg-type-gameserver .gs-open, .wg-type-gameserver .gs-key input { min-height: 44px; } }

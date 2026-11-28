@@ -19,6 +19,7 @@
 #    voice Mumble-Sprachserver (voice.<domain>, ohne Pterodactyl als Dienst, mit Pterodactyl über dessen Egg)
 #    cron  Aufgabenplaner der Webseite alle 5 Minuten (nur Rolle „alles“) + tägliches Server-Backup
 #    fw    Firewall (ufw), fail2ban, automatische Sicherheitsupdates
+#    panel Gameserver-Panel Pelican + Wings (optional: ghostnode pelican install / install --rolle=panel, panel.<domain>)
 #
 #  Aufruf (als root):   ghostnode <befehl>   (Befehl wird bei install/update angelegt; sonst einmal: bash ghostnode-root.sh cli)
 #    bash ghostnode-root.sh install            alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
@@ -75,6 +76,24 @@ FTP_PASV_MAX=40050
 TURN_MIN=49160
 TURN_MAX=49400
 
+# Gameserver-Panel (Pelican, optional – „ghostnode pelican install“): feste Versionen + SHA-256 (Stand 2026-11-29).
+# Auf 1.0.0 final (oder neuer) umstellen: Tags aus „git ls-remote --tags https://github.com/pelican-dev/panel“ bzw. „…/wings“,
+# Prüfsummen aus checksum.txt (Panel) und checksums.txt (Wings) der jeweiligen GitHub-Veröffentlichung hier eintragen, Release-Hinweise
+# lesen, dann „ghostnode update“ (macht vorher ein Backup, aktualisiert Panel + Wings und migriert die Datenbank).
+PEL_PANEL_VERSION=v1.0.0-rc.4
+PEL_PANEL_SHA256=7017c8ee2a91ed687994e2b94ce51b29487bfcae70d92861d7afcc0e0caf65af
+PEL_WINGS_VERSION=v1.0.0-rc.3
+PEL_WINGS_SHA256_AMD64=36d62d41d6112e9cc855e0f75fd6cd07c3e541363c5ddb74df48c297a1af8bf4
+PEL_WINGS_SHA256_ARM64=7ef63feaa5c869fa14fbc5cadcd3ad63cadfeda3e54a4c4a68450687e8babf8f
+PEL_COMPOSER_VERSION=2.11.3                # getcomposer.org/download/<v>/composer.phar(.sha256sum)
+PEL_COMPOSER_SHA256=04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec
+PEL_PLUGINS_COMMIT=3a2a0bb42b4fdc1aede6a99659ba3eedab04018f   # github.com/pelican-dev/plugins (Generic OIDC Providers 1.2.0)
+PEL_PHP=8.4                                # Panel braucht PHP 8.4/8.5; ältere PHP der Webseite bleibt, 8.4 kommt daneben
+PEL_DOCKER_MAJOR=29                        # Docker CE aus download.docker.com, nur Updates innerhalb dieser Hauptversion
+PEL_DOCKER_FPR=9DC858229FC7DD38854AE2D88D81803C0EBFCD88       # Docker-Paketschlüssel
+PEL_SURY_FPR=15058500A0235D97F5D10063B188E2B695BD4743         # packages.sury.org (Debian, PHP)
+PEL_ONDREJ_FPR=14AA40EC0831756756D7F66C4F4EA0AAE5267A6C       # PPA ondrej/php (Ubuntu)
+
 # ---------------------------------------------------------------- Ausgabe
 c_ok=$'\e[32m'; c_warn=$'\e[33m'; c_err=$'\e[31m'; c_dim=$'\e[2m'; c_b=$'\e[1m'; c_0=$'\e[0m'
 [ -t 1 ] || { c_ok=; c_warn=; c_err=; c_dim=; c_b=; c_0=; }
@@ -111,6 +130,7 @@ ${b}Einstellungen${z}
   musik-login [neu|aus]   YouTube-Anmeldung für die Bot-Musik („This video requires login“)
   sshkey [status|add|list|remove N|lock|unlock]   SSH-Schlüssel für root; „lock“ schaltet die Passwort-Anmeldung sicher ab
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
+  pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
 
 ${b}Notfall & Umzug${z}
   login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | aktivieren BENUTZER
@@ -120,6 +140,7 @@ ${b}Notfall & Umzug${z}
 
 ${b}Einrichtung${z}
   install           alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
+  install --rolle=panel   zusätzlich das Gameserver-Panel (Pelican) einrichten
   cli               den Befehl „ghostnode“ (und Tab-Vervollständigung) neu anlegen
   help              diese Hilfe
 
@@ -142,9 +163,11 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login sshkey pma login usedb olddb migrate install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login sshkey pma pelican login usedb olddb migrate install cli help" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
+    elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update remove logs" -- "$cur"))
     elif [ "$prev" = sshkey ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status add list remove lock unlock" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -152,7 +175,7 @@ _ghostnode() {
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
-        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --force --neu --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
+        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --rolle=panel --force --neu --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
     fi
 }
 complete -o nospace -F _ghostnode ghostnode
@@ -164,7 +187,7 @@ EOF
 CMD=${1:-help}; [ $# -gt 0 ] && shift
 case "$CMD" in -h|--help|help|hilfe|'?') show_help; exit 0 ;; esac
 ARGS=("$@")
-YES=0; NO_TLS=0; ONLY=""; SKIP=""; MIG_DB=""; MIG_FILES=""; MIG_FROM=""; MIG_SRC_DB=""; MIG_SRC_USER=""; MIG_SRC_PORT=3306
+YES=0; NO_TLS=0; ONLY=""; SKIP=""; ROLLE_OPT=""; _rolle_next=0; MIG_DB=""; MIG_FILES=""; MIG_FROM=""; MIG_SRC_DB=""; MIG_SRC_USER=""; MIG_SRC_PORT=3306
 for a in "$@"; do
     case "$a" in
         --yes|-y) YES=1 ;;
@@ -178,8 +201,12 @@ for a in "$@"; do
         --src-user=*) MIG_SRC_USER=${a#--src-user=} ;;
         --src-port=*) MIG_SRC_PORT=${a#--src-port=} ;;
         --force|--neu) ;;   # für olddb
+        --rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel → zusätzlich das Gameserver-Panel (Pelican)
+        --rolle) _rolle_next=1 ;;
         -h|--help) show_help; exit 0 ;;
-        *) [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
+        *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
+           [ "$CMD" = pelican ] && continue
+           [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
 done
 want() {   # want <teil> → läuft dieser Teil?
@@ -1671,6 +1698,8 @@ if [ "$(want web && echo 1)" = 1 ]; then
 fi
 [ -d /var/lib/mumble-server ] && tar -czf "\$W/mumble.tar.gz" -C /var/lib mumble-server
 [ -d /opt/ghostnode/discord-bot/data ] && tar -czf "\$W/bot-data.tar.gz" -C /opt/ghostnode/discord-bot data
+# optionale Rollen (z. B. Gameserver-Panel) hängen sich über $CONF_DIR/backup.d/*.sh ein
+for h in $CONF_DIR/backup.d/*.sh; do [ -r "\$h" ] && . "\$h"; done
 tar -czf "\$W/einstellungen.tar.gz" -C / etc/ghostnode
 tar -cf "\$D/ghostnode-\$T.tar" -C "\$W" .
 rm -rf "\$W"
@@ -1743,7 +1772,7 @@ EOF2
     cat >> /usr/local/sbin/ghostnode-agent <<'EOF2'
 import json, os, re, sys, time, shutil, subprocess, glob, fcntl, grp, socket
 S = '/var/lib/ghostnode'; REQ = S + '/requests'; RES = S + '/results'
-SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'vsftpd', 'cron', 'fail2ban']
+SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings']
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 900), 'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
            'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120)}
@@ -1760,6 +1789,8 @@ def conf():
     return c
 def fpm():
     u = sorted(os.path.basename(x)[:-8] for x in glob.glob('/lib/systemd/system/php*-fpm.service')) or sorted(os.path.basename(x) for x in glob.glob('/etc/init.d/php*-fpm'))
+    own = [x for x in u if os.path.exists('/etc/php/%s/fpm/pool.d/ghostnode.conf' % x[3:-4])]   # die PHP-Version der Webseite (Panel kann eine zweite haben)
+    u = own or u
     return u[-1] if u else 'php-fpm'
 def unit(n): return fpm() if n == 'php-fpm' else n
 def exists(n):
@@ -1899,6 +1930,15 @@ def status():
     try: out['cronlog'] = open('/var/log/ghostnode-cron.log').read().splitlines()[-25:]
     except Exception: out['cronlog'] = []
     out['reboot_required'] = os.path.exists('/var/run/reboot-required')
+    try:   # Gameserver-Panel (Pelican): Versionen vom Root-Script, Dienste live
+        p = json.load(open(S + '/pelican.json'))
+        if p.get('installed'):
+            p['queue'] = active('pelican-queue')
+            p['wings'] = active('pelican-wings') if exists('pelican-wings') else None
+            fu = str(p.get('fpm_unit', ''))
+            p['fpm'] = active(fu) if re.fullmatch(r'php[0-9.]+-fpm', fu) else None
+            out['pelican'] = p
+    except Exception: pass
     try: out['ssh'] = ssh_info()
     except Exception as e: out['ssh'] = {'error': str(e)[:200]}
     try: out['f2b'] = f2b_info()
@@ -2292,6 +2332,7 @@ check_all() {
         if grep -q '✖' <<<"$out"; then warn "Aufgabe(n) mit Fehler: $(grep '✖' <<<"$out" | awk '{print $2": "substr($0, index($0,$4))}' | paste -sd ';' -)"
         else ok "Aufgabenplaner läuft durch ($(head -1 <<<"$out"))"; fi
     fi
+    if pel_installed; then pel_check; fi
     if [ -d /etc/letsencrypt/live/ghostnode ]; then
         local exp; exp=$(openssl x509 -enddate -noout -in /etc/letsencrypt/live/ghostnode/fullchain.pem | cut -d= -f2)
         ok "Zertifikat gültig bis $exp"
@@ -2465,12 +2506,637 @@ cmd_migrate() {
     echo "   4. Plesk erst abschalten, wenn alles läuft. Sicherung vom Stand vorher: $safety"
 }
 
+# ---------------------------------------------------------------- Gameserver-Panel (Pelican, optional)
+# Eigene Umsetzung nach https://pelican.dev/docs (Panel: getting-started, webserver-config, panel-setup, update; Wings: install).
+# Installiert nur mit „ghostnode pelican install“ (oder „install --rolle=panel“); danach hält „ghostnode update“ es auf den festen
+# Versionen oben (PEL_*), mit Backup vorher. Die GhostNode-Dienste (Webseite, Bot, HypeRate, Live, Lavalink, Mumble) bleiben unberührt.
+#   Panel      /var/www/pelican (Benutzer „pelican“, eigener PHP-FPM-Pool /run/php/pelican.sock, nginx-Block panel.<domain>)
+#   PHP        Version der Webseite, wenn ≥ 8.4 – sonst PHP 8.4 daneben (eigener Pool); „php“ auf der Kommandozeile bleibt die der Webseite
+#   Datenbank  eigene Datenbank „pelican_panel“ + Benutzer in der vorhandenen MariaDB (≥ 10.11) – sonst MariaDB installieren, sonst SQLite
+#   Wings      /usr/local/bin/pelican-wings + Dienst „pelican-wings“ (Name bewusst ≠ „wings“, damit die Pterodactyl-Erkennung unverändert bleibt)
+#   Geheimnisse /etc/ghostnode/pelican.env (0600), erster Admin-Zugang /etc/ghostnode/pelican-admin.txt (0600) – nie in Ausgaben/Protokollen
+PEL_DIR=/var/www/pelican
+PEL_USER=pelican
+PEL_HOME=/var/lib/ghostnode-pelican
+PEL_BIN=/opt/ghostnode/pelican-bin          # php (Verweis auf die Panel-PHP-Version) + composer – nur für Panel-Befehle im PATH
+PEL_CONF=$CONF_DIR/pelican.conf
+PEL_SECRETS=$CONF_DIR/pelican.env
+PEL_ADMIN_FILE=$CONF_DIR/pelican-admin.txt
+PEL_STATE=/var/lib/ghostnode/pelican.json
+PEL_WINGS_BIN=/usr/local/bin/pelican-wings
+PEL_DB_NAME=pelican_panel
+PEL_DB_USER=pelican
+PEL_CONF_VARS=(PEL_HOST PEL_PHPV PEL_DB PEL_PANEL_INSTALLED PEL_WINGS_INSTALLED PEL_WINGS_API PEL_WINGS_SFTP PEL_SSO)
+PEL_SECRET_VARS=(PEL_DB_PASS PEL_OIDC_CLIENT_ID PEL_OIDC_SECRET)
+
+pel_installed() { [ -f "$PEL_CONF" ]; }
+pel_load() {
+    # shellcheck source=/dev/null
+    if [ -f "$PEL_CONF" ]; then . "$PEL_CONF"; fi
+    # shellcheck source=/dev/null
+    if [ -f "$PEL_SECRETS" ]; then . "$PEL_SECRETS"; fi
+    PEL_HOST=${PEL_HOST:-panel.${DOMAIN:-example.org}}; PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}
+    return 0
+}
+pel_save() {
+    save_kv "$PEL_CONF" "${PEL_CONF_VARS[@]}"; chmod 640 "$PEL_CONF"
+    save_kv "$PEL_SECRETS" "${PEL_SECRET_VARS[@]}"; chmod 600 "$PEL_SECRETS"
+}
+# Befehl als Panel-Benutzer im Panel-Ordner – mit leerer Umgebung (die Geheimnisse dieses Scripts gehen nie an das Panel)
+pel_run() { ( cd "$PEL_DIR" && runuser -u "$PEL_USER" -- env -i PATH="$PEL_BIN:/usr/local/bin:/usr/bin:/bin" HOME="$PEL_HOME" COMPOSER_HOME="$PEL_HOME/composer" LANG=C.UTF-8 "$@" ); }
+pel_artisan() { pel_run php artisan "$@"; }
+# kleines PHP im gestarteten Panel (Laravel) – Werte nur über Umgebungsvariablen, nie in der Befehlszeile
+pel_php_boot() { local code=$1; shift; pel_run "$@" php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); '"$code"; }
+pel_fetch() {   # pel_fetch URL SHA256 ZIEL – laden und prüfen; bei falscher Prüfsumme nichts behalten (fail closed)
+    local url=$1 sum=$2 out=$3
+    rm -f "$out"
+    curl -fsSL --proto '=https' --tlsv1.2 --retry 2 -m 600 -o "$out" "$url" || { rm -f "$out"; die "Download fehlgeschlagen: $url"; }
+    if ! echo "$sum  $out" | sha256sum -c --quiet - >/dev/null 2>&1; then
+        rm -f "$out"; die "Prüfsumme stimmt nicht (erwartet $sum): $url – abgebrochen, nichts verändert."
+    fi
+}
+pel_ver_ge() { dpkg --compare-versions "$1" ge "$2"; }
+
+pel_preflight() {
+    [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+    if [ "$PTERO" = 1 ]; then
+        echo "${c_warn}⚠ Auf diesem Server läuft Pterodactyl (Panel und/oder Wings). Pelican wird NICHT darüber installiert.${c_0}"
+        echo "  Umstieg (Pelican-Doku: https://pelican.dev/docs/guides/migrating-from-pterodactyl):"
+        echo "   1. Backup: Datenbank, /var/www/pterodactyl und /etc/pterodactyl (ghostnode backup sichert nur die GhostNode-Teile)."
+        echo "   2. Panel: Pterodactyl offline nehmen (php artisan down, pteroq abschalten, schedule:run aus dem Cron), dann mit dem"
+        echo "      offiziellen migrate-panel.sh (oder von Hand: .env übernehmen, php artisan migrate --seed --force) umziehen."
+        echo "   3. Wings auf jedem Node: migrate-wings.sh (oder Binärdatei tauschen, /etc/pterodactyl/config.yml → /etc/pelican/config.yml)."
+        echo "   Nutzer, Server, Nodes, Eggs, Datenbanken, Backups und API-Schlüssel werden übernommen; Themes/Änderungen nicht."
+        echo "  Dieses Script richtet Pelican nur auf Servern ohne Pterodactyl ein (eigene Wings „pelican-wings“) – nach dem Umzug bitte selbst pflegen."
+        return 1
+    fi
+    if [ -d "$PEL_DIR" ] && ! pel_installed; then die "$PEL_DIR gibt es schon, wurde aber nicht von diesem Script eingerichtet – nichts verändert. (Eigenes Pelican? Dann bitte selbst pflegen.)"; fi
+    [ "$HAS_SYSTEMD" = 1 ] || warn "Ohne systemd (Container?) laufen Warteschlange und Wings nicht als Dienst – nur zum Testen."
+    command -v nginx >/dev/null || die "nginx fehlt – zuerst: $0 install"
+    case "$(dpkg --print-architecture)" in amd64) PEL_ARCH=amd64; PEL_WINGS_SHA256=$PEL_WINGS_SHA256_AMD64 ;; arm64) PEL_ARCH=arm64; PEL_WINGS_SHA256=$PEL_WINGS_SHA256_ARM64 ;; *) die "Pelican Wings gibt es nur für amd64/arm64." ;; esac
+    local virt; virt=$(systemd-detect-virt 2>/dev/null || true)
+    case "$virt" in openvz|lxc|lxc-libvirt) warn "Virtualisierung „$virt“: Wings (Docker) läuft dort meist nicht – das Panel geht trotzdem." ;; esac
+}
+
+pel_db_choose() {   # → PEL_DB=mariadb|sqlite (sicherste dokumentierte Wahl: MariaDB ≥ 10.11 / MySQL ≥ 8.4, sonst SQLite)
+    [ -n "${PEL_DB:-}" ] && return 0
+    local v cand
+    if command -v mysqladmin >/dev/null && mysqladmin --protocol=socket -uroot ping >/dev/null 2>&1; then
+        v=$(mysql --protocol=socket -uroot -N -e 'SELECT VERSION()' 2>/dev/null || true)
+        if [[ "$v" == *MariaDB* ]] && pel_ver_ge "${v%%-*}" 10.11; then PEL_DB=mariadb; ok "vorhandene MariaDB ${v%%-*} wird mitbenutzt (eigene Datenbank „$PEL_DB_NAME“)"; return 0; fi
+        if [[ "$v" != *MariaDB* ]] && [ -n "$v" ] && pel_ver_ge "${v%%-*}" 8.4; then PEL_DB=mariadb; ok "vorhandene MySQL ${v%%-*} wird mitbenutzt"; return 0; fi
+        warn "Datenbank-Server ${v:-?} ist älter als von Pelican verlangt (MariaDB 10.11 / MySQL 8.4) – Panel nutzt SQLite."
+    elif ! dpkg -l 'mariadb-server' 'mysql-server*' 2>/dev/null | grep -q '^ii'; then
+        cand=$(apt-cache policy mariadb-server 2>/dev/null | awk '/Candidate:/{print $2}' | sed 's/^[0-9]*://')
+        if [ -n "$cand" ] && [ "$cand" != "(none)" ] && pel_ver_ge "$cand" 10.11; then
+            apt-get install -y -qq mariadb-server >/dev/null; svc enable mariadb
+            local i; for i in $(seq 1 30); do mysqladmin ping >/dev/null 2>&1 && break; sleep 1; done
+            PEL_DB=mariadb; ok "MariaDB $cand für das Panel installiert"; return 0
+        fi
+    fi
+    v=$(dpkg-query -W -f='${Version}' libsqlite3-0 2>/dev/null || true)
+    pel_ver_ge "${v:-0}" 3.35 || die "Weder MariaDB ≥ 10.11 noch SQLite ≥ 3.35 verfügbar – Pelican kann hier nicht laufen."
+    PEL_DB=sqlite; apt-get install -y -qq sqlite3 >/dev/null || true
+    ok "Panel nutzt SQLite ($v) – Datei $PEL_DIR/database/database.sqlite"
+}
+
+pel_php_repo() {   # PHP $PEL_PHP aus dem Paketquellen-Zusatz (Debian: packages.sury.org, Ubuntu: PPA ondrej/php) – nur für php$PEL_PHP*
+    local cand; cand=$(apt-cache policy "php$PEL_PHPV-fpm" 2>/dev/null | awk '/Candidate:/{print $2}')
+    [ -n "$cand" ] && [ "$cand" != "(none)" ] && return 0
+    step "PHP $PEL_PHPV-Paketquelle (nur für das Panel)"
+    install -d -m 0755 /etc/apt/keyrings
+    local tmp origin; tmp=$(mktemp -d)
+    if [ "$ID" = debian ]; then
+        curl -fsSL --proto '=https' -m 60 -o "$tmp/k.deb" https://packages.sury.org/debsuryorg-archive-keyring.deb || { rm -rf "$tmp"; die "Schlüssel von packages.sury.org nicht ladbar."; }
+        dpkg-deb -x "$tmp/k.deb" "$tmp/x"
+        gpg --show-keys --with-colons "$tmp/x/usr/share/keyrings/debsuryorg-archive-keyring.gpg" 2>/dev/null | grep -q "^fpr:*:*:*:*:*:*:*:*:$PEL_SURY_FPR:" \
+            || { rm -rf "$tmp"; die "Schlüssel von packages.sury.org hat nicht den erwarteten Fingerabdruck – abgebrochen."; }
+        install -m 0644 "$tmp/x/usr/share/keyrings/debsuryorg-archive-keyring.gpg" /etc/apt/keyrings/ghostnode-php.gpg
+        echo "deb [signed-by=/etc/apt/keyrings/ghostnode-php.gpg] https://packages.sury.org/php/ $VERSION_CODENAME main" > /etc/apt/sources.list.d/ghostnode-php.list
+        origin='origin packages.sury.org'
+    else
+        curl -fsSL --proto '=https' -m 60 "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$PEL_ONDREJ_FPR" | gpg --dearmor > "$tmp/k.gpg" 2>/dev/null || true
+        gpg --show-keys --with-colons "$tmp/k.gpg" 2>/dev/null | grep -q "^fpr:*:*:*:*:*:*:*:*:$PEL_ONDREJ_FPR:" || { rm -rf "$tmp"; die "PPA-Schlüssel (ondrej/php) hat nicht den erwarteten Fingerabdruck – abgebrochen."; }
+        install -m 0644 "$tmp/k.gpg" /etc/apt/keyrings/ghostnode-php.gpg
+        echo "deb [signed-by=/etc/apt/keyrings/ghostnode-php.gpg] https://ppa.launchpadcontent.net/ondrej/php/ubuntu $VERSION_CODENAME main" > /etc/apt/sources.list.d/ghostnode-php.list
+        origin='release o=LP-PPA-ondrej-php'
+    fi
+    rm -rf "$tmp"
+    # Zusatzquelle nur für PHP $PEL_PHPV: alles andere (auch die PHP-Version der Webseite) bleibt beim System
+    printf 'Package: *\nPin: %s\nPin-Priority: 100\n\nPackage: php%s php%s-* php-common\nPin: %s\nPin-Priority: 500\n' "$origin" "$PEL_PHPV" "$PEL_PHPV" "$origin" > /etc/apt/preferences.d/ghostnode-php
+    apt-get update -qq
+    ok "Paketquelle für PHP $PEL_PHPV eingetragen (Vorrang nur für php$PEL_PHPV-Pakete)"
+}
+
+pel_php_setup() {
+    local site=""; command -v php >/dev/null && site=$(php_ver)
+    if [ -z "${PEL_PHPV:-}" ]; then
+        if [ -n "$site" ] && pel_ver_ge "$site" 8.4 && ! pel_ver_ge "$site" 8.6; then PEL_PHPV=$site; else PEL_PHPV=$PEL_PHP; fi
+    fi
+    pel_php_repo
+    local p=php$PEL_PHPV
+    # shellcheck disable=SC2086
+    install_quiet $p-fpm $p-cli $p-gd $p-mysql $p-mbstring $p-bcmath $p-xml $p-curl $p-zip $p-intl $p-sqlite3 curl tar unzip git \
+        || die "PHP $PEL_PHPV ließ sich nicht installieren (Paketabhängigkeiten?) – nichts weiter verändert. Details: apt-get install $p-fpm"
+    # „php“ bleibt die Version der Webseite (Cron, Kommandozeile, setup_web)
+    if [ -n "$site" ] && [ "$site" != "$PEL_PHPV" ] && [ -x "/usr/bin/php$site" ]; then update-alternatives --set php "/usr/bin/php$site" >/dev/null 2>&1 || warn "update-alternatives php → $site fehlgeschlagen – bitte prüfen: php -v"; fi
+    local mods m; mods=$("/usr/bin/php$PEL_PHPV" -m)
+    for m in gd pdo_mysql mbstring bcmath xml curl zip intl pdo_sqlite; do grep -qix "$m" <<<"$mods" || die "PHP $PEL_PHPV: Erweiterung $m fehlt."; done
+    local pool=/etc/php/$PEL_PHPV/fpm/pool.d/pelican.conf new
+    new=$(printf '%s\n' "; erzeugt von ghostnode-root.sh – Gameserver-Panel (Pelican), eigener Benutzer und Socket" "[pelican]" "user = $PEL_USER" "group = $PEL_USER" \
+        "listen = /run/php/pelican.sock" "listen.owner = www-data" "listen.group = www-data" "listen.mode = 0660" \
+        "pm = dynamic" "pm.max_children = 12" "pm.start_servers = 2" "pm.min_spare_servers = 1" "pm.max_spare_servers = 4" "pm.max_requests = 1000" \
+        "php_admin_value[upload_max_filesize] = 100M" "php_admin_value[post_max_size] = 100M" "php_admin_value[memory_limit] = 256M" \
+        "php_admin_value[date.timezone] = $TZ_NAME" "php_admin_flag[expose_php] = off" "php_admin_value[session.cookie_secure] = 1")
+    if [ ! -f "$pool" ] || [ "$(cat "$pool")" != "$new" ]; then printf '%s\n' "$new" > "$pool"; chmod 644 "$pool"
+        if is_active "php$PEL_PHPV-fpm"; then svc reload "php$PEL_PHPV-fpm" 2>/dev/null || svc restart "php$PEL_PHPV-fpm"; fi
+    fi
+    svc enable "php$PEL_PHPV-fpm"
+    install -d -m 0755 "$PEL_BIN"; ln -sfn "/usr/bin/php$PEL_PHPV" "$PEL_BIN/php"
+    ok "PHP $PEL_PHPV für das Panel (Pool „pelican“)$([ -n "$site" ] && [ "$site" != "$PEL_PHPV" ] && echo " – Webseite bleibt auf PHP $site")"
+}
+
+pel_composer() {
+    if [ -x "$PEL_BIN/composer" ] && echo "$PEL_COMPOSER_SHA256  $PEL_BIN/composer" | sha256sum -c --quiet - >/dev/null 2>&1; then return 0; fi
+    local tmp; tmp=$(mktemp)
+    pel_fetch "https://getcomposer.org/download/$PEL_COMPOSER_VERSION/composer.phar" "$PEL_COMPOSER_SHA256" "$tmp"
+    install -m 0755 "$tmp" "$PEL_BIN/composer"; rm -f "$tmp"
+    ok "Composer $PEL_COMPOSER_VERSION (Prüfsumme geprüft)"
+}
+
+pel_user() {
+    id "$PEL_USER" >/dev/null 2>&1 || useradd --system --home-dir "$PEL_HOME" --shell /usr/sbin/nologin "$PEL_USER"
+    install -d -o "$PEL_USER" -g "$PEL_USER" -m 0750 "$PEL_HOME"
+}
+
+pel_panel_files() {   # Release-Archiv laden, prüfen und (über die alte Fassung) entpacken – .env, storage/ und plugins/ bleiben
+    local work; work=$(mktemp -d /var/tmp/ghostnode-pelican.XXXXXX)
+    pel_fetch "https://github.com/pelican-dev/panel/releases/download/$PEL_PANEL_VERSION/panel.tar.gz" "$PEL_PANEL_SHA256" "$work/panel.tar.gz"
+    # zusätzlich gegen die veröffentlichte checksum.txt prüfen (beide müssen stimmen)
+    if curl -fsSL --proto '=https' -m 60 -o "$work/checksum.txt" "https://github.com/pelican-dev/panel/releases/download/$PEL_PANEL_VERSION/checksum.txt"; then
+        grep -q "^$PEL_PANEL_SHA256 " "$work/checksum.txt" || { rm -rf "$work"; die "checksum.txt der Veröffentlichung passt nicht zur fest eingetragenen Prüfsumme – abgebrochen."; }
+    fi
+    if tar -tzf "$work/panel.tar.gz" | grep -qE '^/|(^|/)\.\.(/|$)'; then rm -rf "$work"; die "Archiv enthält unsichere Pfade – abgebrochen."; fi
+    install -d -m 0755 "$PEL_DIR"
+    tar -xzf "$work/panel.tar.gz" -C "$PEL_DIR" --no-same-owner --no-same-permissions
+    rm -rf "$work"
+    pel_perms
+    pel_run php "$PEL_BIN/composer" install --no-dev --optimize-autoloader --no-interaction --quiet || die "composer install im Panel fehlgeschlagen."
+    ok "Panel-Dateien $PEL_PANEL_VERSION in $PEL_DIR (SHA-256 geprüft)"
+}
+
+pel_perms() {   # Panel gehört „pelican“; andere Benutzer (auch nginx) sehen nur public/ – .env, storage/ (Sitzungen) bleiben privat
+    chown -R "$PEL_USER:$PEL_USER" "$PEL_DIR"
+    chmod -R u+rwX,g+rX,g-w,o-rwx "$PEL_DIR"
+    chmod o+x "$PEL_DIR"; chmod -R o+rX "$PEL_DIR/public"
+    if [ -d "$PEL_DIR/storage/app/public" ]; then chmod o+x "$PEL_DIR/storage" "$PEL_DIR/storage/app"; chmod -R o+rX "$PEL_DIR/storage/app/public"; fi
+    [ -f "$PEL_DIR/.env" ] && chmod 600 "$PEL_DIR/.env"
+    return 0
+}
+
+pel_env() {   # .env einmal anlegen (APP_KEY per artisan, Datenbank-Zugang zufällig) – danach nie überschreiben
+    local env=$PEL_DIR/.env
+    if [ ! -f "$env" ]; then
+        PEL_DB_PASS=${PEL_DB_PASS:-$(rand 32)}
+        ( umask 077
+          printf '%s\n' "# erzeugt von ghostnode-root.sh – APP_KEY nie verlieren (verschlüsselte Daten hängen daran); gesichert im täglichen Backup" \
+            "APP_ENV=production" "APP_DEBUG=false" "APP_KEY=" "APP_URL=https://$PEL_HOST" "APP_INSTALLED=true" "APP_LOCALE=de" "APP_TIMEZONE=$TZ_NAME"
+          if [ "$PEL_DB" = mariadb ]; then printf '%s\n' "DB_CONNECTION=mariadb" "DB_HOST=localhost" "DB_PORT=3306" "DB_SOCKET=/run/mysqld/mysqld.sock" \
+                "DB_DATABASE=$PEL_DB_NAME" "DB_USERNAME=$PEL_DB_USER" "DB_PASSWORD=$PEL_DB_PASS"
+          else printf '%s\n' "DB_CONNECTION=sqlite" "DB_DATABASE=database.sqlite"; fi
+          printf '%s\n' "CACHE_STORE=file" "SESSION_DRIVER=file" "SESSION_SECURE_COOKIE=true" "QUEUE_CONNECTION=database" "MAIL_MAILER=log"
+        ) > "$env"
+        chown "$PEL_USER:$PEL_USER" "$env"; chmod 600 "$env"
+        ok ".env angelegt (Datenbank-Zugang zufällig, nur in $env und $PEL_SECRETS)"
+    fi
+    if [ "$PEL_DB" = sqlite ] && [ ! -f "$PEL_DIR/database/database.sqlite" ]; then install -o "$PEL_USER" -g "$PEL_USER" -m 0640 /dev/null "$PEL_DIR/database/database.sqlite"; fi
+    if ! grep -q '^APP_KEY=base64:' "$env"; then pel_artisan key:generate --force --no-interaction >/dev/null || die "APP_KEY konnte nicht erzeugt werden."; ok "APP_KEY erzeugt"; fi
+}
+
+pel_db_setup() {
+    [ "$PEL_DB" = mariadb ] || return 0
+    PEL_DB_PASS=${PEL_DB_PASS:-$(sed -n 's/^DB_PASSWORD=//p' "$PEL_DIR/.env" 2>/dev/null)}
+    [ -n "$PEL_DB_PASS" ] || die "Datenbank-Passwort des Panels fehlt ($PEL_SECRETS / .env)."
+    mysql --protocol=socket -uroot <<EOF
+CREATE DATABASE IF NOT EXISTS \`$PEL_DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '$PEL_DB_USER'@'localhost' IDENTIFIED BY '$PEL_DB_PASS';
+ALTER USER '$PEL_DB_USER'@'localhost' IDENTIFIED BY '$PEL_DB_PASS';
+GRANT ALL PRIVILEGES ON \`$PEL_DB_NAME\`.* TO '$PEL_DB_USER'@'localhost';
+FLUSH PRIVILEGES;
+EOF
+    ok "Datenbank „$PEL_DB_NAME“, Benutzer „$PEL_DB_USER“ (nur lokal)"
+}
+
+pel_migrate() {
+    pel_artisan migrate --seed --force --no-interaction >/dev/null || die "Datenbank-Migration des Panels fehlgeschlagen – Protokoll: $PEL_DIR/storage/logs/"
+    pel_artisan storage:link --no-interaction >/dev/null 2>&1 || true
+    pel_artisan optimize:clear --no-interaction >/dev/null 2>&1 || true
+    pel_artisan filament:optimize --no-interaction >/dev/null 2>&1 || true
+    ok "Datenbank aktuell (migrate --seed)"
+}
+
+pel_admin() {   # erster Admin: Einmal-Passwort nur in $PEL_ADMIN_FILE (0600), nie auf dem Bildschirm
+    local have; have=$(pel_php_boot 'echo App\Models\User::count();' 2>/dev/null | tail -1) || true
+    [[ "$have" =~ ^[0-9]+$ ]] || die "Das Panel startet nicht (Benutzer nicht lesbar) – Protokoll: $PEL_DIR/storage/logs/"
+    [ "$have" = 0 ] || { ok "Panel-Konten vorhanden ($have) – kein neuer Admin"; return 0; }
+    local pw mail="${LE_EMAIL:-admin@$DOMAIN}"
+    pw="$(rand 20)-$(rand 6)"
+    pel_php_boot '$s = $app->make(App\Services\Users\UserCreationService::class); $s->handle(["email" => getenv("GN_MAIL"), "username" => "admin", "password" => getenv("GN_PW"), "root_admin" => true]); echo "ok";' \
+        GN_MAIL="$mail" GN_PW="$pw" >/dev/null || die "Admin-Konto im Panel konnte nicht angelegt werden."
+    ( umask 077; printf '%s\n' "# Pelican-Panel – erster Zugang ($(date '+%d.%m.%Y %H:%M')). Nur für root. Nach der ersten Anmeldung Passwort ändern," \
+        "# Zwei-Faktor einschalten und diese Datei löschen." "Adresse:  https://$PEL_HOST" "Benutzer: admin" "E-Mail:   $mail" "Passwort: $pw" > "$PEL_ADMIN_FILE" )
+    chmod 600 "$PEL_ADMIN_FILE"
+    ok "Admin „admin“ angelegt – Einmal-Passwort steht in $PEL_ADMIN_FILE (bei der ersten Anmeldung ändern)"
+}
+
+pel_units() {   # Warteschlange als Dienst, Aufgabenplaner über den vorhandenen Cron
+    if [ "$HAS_SYSTEMD" = 1 ]; then
+        cat > /etc/systemd/system/pelican-queue.service <<EOF
+# erzeugt von ghostnode-root.sh – Warteschlange des Gameserver-Panels (Pelican)
+[Unit]
+Description=Pelican-Panel Warteschlange (GhostNode)
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+User=$PEL_USER
+Group=$PEL_USER
+WorkingDirectory=$PEL_DIR
+Environment=PATH=$PEL_BIN:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/php$PEL_PHPV $PEL_DIR/artisan queue:work --tries=3 --sleep=3
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+        systemctl daemon-reload; svc enable pelican-queue
+        if [ "${PEL_RESTART_QUEUE:-0}" = 1 ]; then systemctl restart pelican-queue || true; fi
+    fi
+    printf '# erzeugt von ghostnode-root.sh – Aufgabenplaner des Gameserver-Panels (Pelican)\nSHELL=/bin/sh\nPATH=%s:/usr/local/bin:/usr/bin:/bin\n* * * * * %s /usr/bin/php%s %s/artisan schedule:run >/dev/null 2>&1\n' \
+        "$PEL_BIN" "$PEL_USER" "$PEL_PHPV" "$PEL_DIR" > /etc/cron.d/ghostnode-pelican
+    chmod 644 /etc/cron.d/ghostnode-pelican
+    ok "Warteschlange (pelican-queue) und Aufgabenplaner (Cron jede Minute)"
+}
+
+pel_nginx() {   # eigener Block für panel.<domain>: ohne Zertifikat nur ACME + Hinweis (kein Login über http), mit Zertifikat HTTPS
+    local f=/etc/nginx/sites-available/ghostnode-pelican.conf cert=/etc/letsencrypt/live/$PEL_HOST v6="" tls="" bak=""
+    [ -s /proc/net/if_inet6 ] && v6=1
+    [ -s "$cert/fullchain.pem" ] && [ -s "$cert/privkey.pem" ] && tls=1
+    install -d -m 0755 /var/www/letsencrypt
+    [ -f "$f" ] && { bak=$(mktemp); cp -a "$f" "$bak"; }
+    {
+        echo "# erzeugt von ghostnode-root.sh – Gameserver-Panel (Pelican) $PEL_HOST (nicht von Hand ändern)"
+        echo "server {"
+        echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+        echo "    server_name $PEL_HOST;"
+        echo "    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"
+        if [ -n "$tls" ]; then echo "    location / { return 301 https://\$host\$request_uri; }"
+        else echo "    location / { default_type text/plain; return 503 \"Gameserver-Panel: HTTPS-Zertifikat fehlt noch (ghostnode pelican install).\"; }"; fi
+        echo "}"
+        if [ -n "$tls" ]; then
+            echo "server {"
+            echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+            echo "    server_name $PEL_HOST;"
+            echo "    root $PEL_DIR/public;"
+            echo "    index index.php;"
+            echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
+            echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_timeout 1d;"
+            echo "    add_header Strict-Transport-Security \"max-age=31536000\" always;"
+            echo "    add_header X-Content-Type-Options nosniff always;"
+            echo "    add_header Referrer-Policy strict-origin-when-cross-origin always;"
+            echo "    access_log /var/log/nginx/ghostnode-pelican.access.log;"; echo "    error_log /var/log/nginx/ghostnode-pelican.error.log error;"
+            echo "    client_max_body_size 100m;"; echo "    client_body_timeout 120s;"; echo "    sendfile off;"
+            echo "    location / { try_files \$uri \$uri/ /index.php?\$query_string; }"
+            echo "    location ~ \\.php\$ {"
+            echo "        fastcgi_split_path_info ^(.+\\.php)(/.+)\$;"
+            echo "        fastcgi_pass unix:/run/php/pelican.sock;"
+            echo "        fastcgi_index index.php;"
+            echo "        include fastcgi_params;"
+            echo "        fastcgi_param PHP_VALUE \"upload_max_filesize = 100M \\n post_max_size=100M\";"
+            echo "        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;"
+            echo "        fastcgi_param HTTP_PROXY \"\";"
+            echo "        fastcgi_intercept_errors off;"
+            echo "        fastcgi_buffer_size 16k;"; echo "        fastcgi_buffers 4 16k;"
+            echo "        fastcgi_connect_timeout 300;"; echo "        fastcgi_send_timeout 300;"; echo "        fastcgi_read_timeout 300;"
+            echo "    }"
+            echo "    location ~ /\\.(?!well-known) { deny all; }"
+            echo "}"
+        fi
+    } > "$f"
+    ln -sf "$f" /etc/nginx/sites-enabled/ghostnode-pelican.conf
+    if ! nginx -t >/dev/null 2>&1; then
+        local why; why=$(nginx -t 2>&1 | tail -2 || true)
+        if [ -n "$bak" ]; then mv "$bak" "$f"; else rm -f /etc/nginx/sites-enabled/ghostnode-pelican.conf "$f"; fi
+        die "nginx-Konfiguration für $PEL_HOST fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"
+    fi
+    rm -f "$bak"
+    svc reload nginx 2>/dev/null || svc restart nginx
+    ok "nginx: $PEL_HOST → $PEL_DIR/public$([ -n "$tls" ] && echo ' (HTTPS)' || echo ' (noch ohne Zertifikat)')"
+}
+
+pel_cert() {   # eigenes Zertifikat für panel.<domain> (Name = Host, so wie Wings es erwartet), gleiches Webroot-Verfahren wie „certs“
+    local cert=/etc/letsencrypt/live/$PEL_HOST
+    if [ -s "$cert/fullchain.pem" ]; then return 0; fi
+    [ "$NO_TLS" = 1 ] && { warn "--no-tls: kein Zertifikat für $PEL_HOST – später: $0 pelican install"; return 0; }
+    [ -n "${LE_EMAIL:-}" ] || { warn "Keine E-Mail für Let's Encrypt (setup.conf) – kein Zertifikat für $PEL_HOST. Später: $0 certs, dann $0 pelican install"; return 0; }
+    if ! dns_ok "$PEL_HOST"; then
+        warn "$PEL_HOST zeigt (noch) nicht auf diesen Server ($(public_ip)) – erwartet über den Wildcard-Eintrag „*“ der Domain. DNS prüfen (getent hosts $PEL_HOST), dann: $0 pelican install"
+        return 0
+    fi
+    command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+    local out; out=$(certbot certonly --webroot -w /var/www/letsencrypt --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --cert-name "$PEL_HOST" -d "$PEL_HOST" 2>&1) \
+        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $PEL_HOST nicht erhalten – Port 80 offen? Später: $0 pelican install"; return 0; }
+    # Wings liest das Zertifikat beim Start – nach jeder Verlängerung neu starten
+    install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+    printf '#!/bin/sh\n# erzeugt von ghostnode-root.sh – Wings nach Verlängerung des Panel-Zertifikats neu starten\n[ "$RENEWED_LINEAGE" = "%s" ] || exit 0\n(systemctl try-restart pelican-wings || true) >/dev/null 2>&1\n(systemctl try-reload-or-restart nginx || service nginx reload) >/dev/null 2>&1\nexit 0\n' "$cert" > /etc/letsencrypt/renewal-hooks/deploy/ghostnode-pelican.sh
+    chmod 755 /etc/letsencrypt/renewal-hooks/deploy/ghostnode-pelican.sh
+    ok "Zertifikat für $PEL_HOST (Verlängerung automatisch)"
+}
+
+pel_sso() {   # „Mit GhostNode anmelden“: offizielles Plugin „Generic OIDC Providers“ + OIDC-App auf der Webseite (Recht panel.access)
+    PEL_SSO=0
+    if ! want web; then warn "Webseite läuft nicht auf diesem Server – Anmeldung mit GhostNode bitte später einrichten (Panel geht mit eigener Anmeldung)."; return 0; fi
+    [ -f "$WEB_DIR/tools/pelican-oidc.php" ] || { warn "Webseite zu alt für die Panel-Anmeldung – zuerst: $0 update"; return 0; }
+    [ -s "/etc/letsencrypt/live/$PEL_HOST/fullchain.pem" ] || { warn "Anmeldung mit GhostNode erst mit HTTPS für $PEL_HOST."; return 0; }
+    local tmp; tmp=$(mktemp -d)
+    if [ ! -f "$PEL_DIR/plugins/generic-oidc-providers/plugin.json" ] || [ "$(cat "$PEL_DIR/plugins/.ghostnode-oidc-commit" 2>/dev/null)" != "$PEL_PLUGINS_COMMIT" ]; then
+        git -c advice.detachedHead=false clone -q --filter=blob:none --no-checkout https://github.com/pelican-dev/plugins "$tmp/p" \
+            && git -C "$tmp/p" -c advice.detachedHead=false checkout -q "$PEL_PLUGINS_COMMIT" -- generic-oidc-providers \
+            && [ "$(git -C "$tmp/p" rev-parse "$PEL_PLUGINS_COMMIT^{commit}")" = "$PEL_PLUGINS_COMMIT" ] \
+            || { rm -rf "$tmp"; warn "Plugin „Generic OIDC Providers“ nicht ladbar – Anmeldung mit GhostNode bleibt aus."; return 0; }
+        rm -rf "$PEL_DIR/plugins/generic-oidc-providers"
+        cp -a "$tmp/p/generic-oidc-providers" "$PEL_DIR/plugins/"
+        echo "$PEL_PLUGINS_COMMIT" > "$PEL_DIR/plugins/.ghostnode-oidc-commit"
+        chown -R "$PEL_USER:$PEL_USER" "$PEL_DIR/plugins"
+    fi
+    rm -rf "$tmp"
+    pel_artisan p:plugin:install generic-oidc-providers --no-interaction >/dev/null 2>&1 || true   # meldet „already installed“, wenn schon da
+    pel_artisan p:plugin:composer --no-interaction >/dev/null 2>&1 || true
+    # OIDC-App auf der Webseite (idempotent); neues Geheimnis nur beim Anlegen oder wenn es hier fehlt
+    local rot=() out cid sec
+    [ -n "${PEL_OIDC_SECRET:-}" ] || rot=(--rotate)
+    out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/pelican-oidc.php" ensure "--panel-url=https://$PEL_HOST" "${rot[@]}") || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."; return 0; }
+    cid=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["client_id"])' 2>/dev/null) || cid=""
+    sec=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])' 2>/dev/null) || sec=""
+    [[ "$cid" =~ ^gnc_[0-9a-f]{24}$ ]] || { warn "OIDC-App: unerwartete Antwort der Webseite – Anmeldung mit GhostNode bleibt aus."; return 0; }
+    [ -n "$sec" ] && PEL_OIDC_SECRET=$sec
+    PEL_OIDC_CLIENT_ID=$cid
+    pel_save
+    pel_php_boot '$m = Boy132\GenericOIDCProviders\Models\GenericOIDCProvider::firstOrNew(["id" => "ghostnode"]);
+        $m->fill(["display_name" => "GhostNode", "display_color" => "#38d5e6", "base_url" => getenv("GN_BASE"), "client_id" => getenv("GN_CID"), "client_secret" => getenv("GN_SEC"),
+            "create_missing_users" => true, "link_missing_users" => false, "verify_jwt" => true, "use_pkce" => true]);
+        $m->save(); echo "ok";' GN_BASE="https://$DOMAIN" GN_CID="$PEL_OIDC_CLIENT_ID" GN_SEC="$PEL_OIDC_SECRET" >/dev/null 2>&1 \
+        || { warn "OIDC-Anbieter im Panel nicht gespeichert (Plugin-Version?) – Anmeldung mit GhostNode bleibt aus. Protokoll: $PEL_DIR/storage/logs/"; return 0; }
+    PEL_SSO=1
+    ok "„Mit GhostNode anmelden“ im Panel (nur Konten mit Recht „panel.access“; Panel-Admin + 2FA bleiben als Rückfall)"
+}
+
+pel_docker() {
+    if command -v docker >/dev/null; then ok "Docker vorhanden ($(docker --version 2>/dev/null | cut -d, -f1))"; svc enable docker; return 0; fi
+    step "Docker CE $PEL_DOCKER_MAJOR.x (offizielle Paketquelle)"
+    install -d -m 0755 /etc/apt/keyrings
+    local tmp; tmp=$(mktemp)
+    curl -fsSL --proto '=https' -m 60 -o "$tmp" "https://download.docker.com/linux/$ID/gpg" || { rm -f "$tmp"; die "Docker-Schlüssel nicht ladbar."; }
+    gpg --show-keys --with-colons "$tmp" 2>/dev/null | grep -q "^fpr:*:*:*:*:*:*:*:*:$PEL_DOCKER_FPR:" || { rm -f "$tmp"; die "Docker-Schlüssel hat nicht den erwarteten Fingerabdruck – abgebrochen."; }
+    install -m 0644 "$tmp" /etc/apt/keyrings/docker.asc; rm -f "$tmp"
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" > /etc/apt/sources.list.d/docker.list
+    printf 'Package: docker-ce docker-ce-cli docker-ce-rootless-extras\nPin: version 5:%s.*\nPin-Priority: 1001\n' "$PEL_DOCKER_MAJOR" > /etc/apt/preferences.d/ghostnode-docker
+    apt-get update -qq
+    apt-get install -y -qq docker-ce docker-ce-cli containerd.io >/dev/null || die "Docker ließ sich nicht installieren."
+    svc enable docker
+    ok "Docker $(docker --version 2>/dev/null | cut -d, -f1 | awk '{print $3}')"
+}
+
+pel_wings() {
+    if ! { [ -x "$PEL_WINGS_BIN" ] && echo "$PEL_WINGS_SHA256  $PEL_WINGS_BIN" | sha256sum -c --quiet - >/dev/null 2>&1; }; then
+        local tmp; tmp=$(mktemp)
+        pel_fetch "https://github.com/pelican-dev/wings/releases/download/$PEL_WINGS_VERSION/wings_linux_$PEL_ARCH" "$PEL_WINGS_SHA256" "$tmp"
+        if curl -fsSL --proto '=https' -m 60 -o "$tmp.sums" "https://github.com/pelican-dev/wings/releases/download/$PEL_WINGS_VERSION/checksums.txt"; then
+            grep -q "^$PEL_WINGS_SHA256  wings_linux_$PEL_ARCH\$" "$tmp.sums" || { rm -f "$tmp" "$tmp.sums"; die "checksums.txt von Wings passt nicht zur fest eingetragenen Prüfsumme – abgebrochen."; }
+        fi
+        rm -f "$tmp.sums"
+        is_active pelican-wings && systemctl stop pelican-wings
+        install -m 0755 "$tmp" "$PEL_WINGS_BIN"; rm -f "$tmp"
+        PEL_WINGS_INSTALLED=$PEL_WINGS_VERSION; PEL_RESTART_WINGS=1
+        ok "Wings $PEL_WINGS_VERSION ($PEL_ARCH, SHA-256 geprüft) → $PEL_WINGS_BIN"
+    fi
+    install -d -m 0755 /etc/pelican /var/lib/pelican
+    if [ "$HAS_SYSTEMD" = 1 ]; then
+        cat > /etc/systemd/system/pelican-wings.service <<EOF
+# erzeugt von ghostnode-root.sh – Pelican Wings (Spielserver-Dienst des Gameserver-Panels)
+[Unit]
+Description=Pelican Wings (GhostNode)
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+ConditionPathExists=/etc/pelican/config.yml
+
+[Service]
+User=root
+WorkingDirectory=/etc/pelican
+LimitNOFILE=4096
+RuntimeDirectory=wings
+PIDFile=/var/run/wings/daemon.pid
+ExecStart=$PEL_WINGS_BIN
+Restart=on-failure
+StartLimitInterval=180
+StartLimitBurst=30
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+EOF
+        systemctl daemon-reload
+    fi
+}
+
+pel_node() {   # Node „GhostNode“ für diesen Server im Panel anlegen und Wings-Konfiguration schreiben (nur, wenn noch keine da ist)
+    local yml=/etc/pelican/config.yml
+    if [ -f "$yml" ]; then
+        PEL_WINGS_API=$(awk '/^api:/{a=1;next} a&&/^[^ ]/{a=0} a&&/^  port:/{print $2; exit}' "$yml"); PEL_WINGS_SFTP=$(awk '/bind_port:/{print $2; exit}' "$yml")
+        PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}
+    else
+        [ -s "/etc/letsencrypt/live/$PEL_HOST/fullchain.pem" ] || { warn "Node noch nicht angelegt (erst mit HTTPS-Zertifikat für $PEL_HOST) – danach: $0 pelican install"; return 0; }
+        need_port "$PEL_WINGS_API" pelican-wings; need_port "$PEL_WINGS_SFTP" pelican-wings
+        local mem disk id
+        mem=$(awk '/^MemTotal:/{print int($2/1024)}' /proc/meminfo); disk=$(df -Pm /var/lib | awk 'NR==2{print $4}')
+        id=$(pel_php_boot 'echo (int)App\Models\Node::where("fqdn", getenv("GN_FQDN"))->value("id");' GN_FQDN="$PEL_HOST" 2>/dev/null | tail -1) || true
+        if [ "${id:-0}" = 0 ]; then
+            pel_artisan p:node:make --no-interaction --name=GhostNode --description="Dieser Server (ghostnode-root.sh)" --fqdn="$PEL_HOST" --public=1 --scheme=https --proxy=0 --maintenance=0 \
+                --maxMemory="$mem" --overallocateMemory=0 --maxDisk="$disk" --overallocateDisk=0 --maxCpu=0 --overallocateCpu=-1 --uploadSize=100 \
+                --daemonListeningPort="$PEL_WINGS_API" --daemonConnectingPort="$PEL_WINGS_API" --daemonSFTPPort="$PEL_WINGS_SFTP" --daemonSFTPAlias="" --daemonBase=/var/lib/pelican/volumes >/dev/null \
+                || { warn "Node konnte nicht automatisch angelegt werden – im Panel: Admin → Nodes → Neu (FQDN $PEL_HOST, Port $PEL_WINGS_API, SFTP $PEL_WINGS_SFTP), Konfiguration nach $yml."; return 0; }
+            id=$(pel_php_boot 'echo (int)App\Models\Node::where("fqdn", getenv("GN_FQDN"))->value("id");' GN_FQDN="$PEL_HOST" 2>/dev/null | tail -1) || true
+            [[ "$id" =~ ^[1-9][0-9]*$ ]] || { warn "Node angelegt, aber nicht gefunden – im Panel prüfen (Admin → Nodes)."; return 0; }
+        fi
+        ( umask 077; pel_artisan p:node:configuration "$id" --format=yaml --no-interaction > "$yml.tmp" ) && grep -q '^uuid:' "$yml.tmp" && mv "$yml.tmp" "$yml" \
+            || { rm -f "$yml.tmp"; warn "Wings-Konfiguration nicht erzeugt – im Panel: Node → Konfiguration → nach $yml kopieren."; return 0; }
+        chmod 600 "$yml"; PEL_RESTART_WINGS=1
+        ok "Node „GhostNode“ (#$id, $PEL_HOST, API $PEL_WINGS_API, SFTP $PEL_WINGS_SFTP) – Wings-Konfiguration $yml"
+    fi
+    # Firewall: nur dazu, nie zurücksetzen – Spielserver-Ports veröffentlicht Docker selbst (an ufw vorbei)
+    if command -v ufw >/dev/null; then
+        { ufw allow "$PEL_WINGS_API/tcp" comment 'Pelican Wings' && ufw allow "$PEL_WINGS_SFTP/tcp" comment 'Pelican SFTP'; } >/dev/null 2>&1 || warn "ufw-Regeln für Wings nicht gesetzt – von Hand: ufw allow $PEL_WINGS_API/tcp; ufw allow $PEL_WINGS_SFTP/tcp"
+    fi
+    if [ "$HAS_SYSTEMD" = 1 ]; then
+        svc enable pelican-wings
+        if [ "${PEL_RESTART_WINGS:-0}" = 1 ]; then systemctl restart pelican-wings || warn "Wings startet nicht – journalctl -u pelican-wings -n 50"; fi   # Spielserver-Container laufen dabei weiter
+    fi
+    return 0
+}
+
+pel_backup_hook() {   # eingebunden von ghostnode-backup: Panel-Datenbank + .env (APP_KEY!) – NICHT die Spielserver-Daten
+    install -d -m 0750 "$CONF_DIR/backup.d"
+    cat > "$CONF_DIR/backup.d/pelican.sh" <<EOF
+# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner). Spielserver (Wings-Volumes) sichert das Panel selbst.
+if [ -f $PEL_CONF ] && [ -d $PEL_DIR ]; then
+    { if [ "$PEL_DB" = mariadb ]; then mysqldump --single-transaction --routines $PEL_DB_NAME | gzip > "\$W/pelican-datenbank.sql.gz"
+      elif command -v sqlite3 >/dev/null; then sqlite3 $PEL_DIR/database/database.sqlite ".backup '\$W/pelican-datenbank.sqlite'"
+      else cp $PEL_DIR/database/database.sqlite "\$W/pelican-datenbank.sqlite"; fi
+      tar -czf "\$W/pelican-panel.tar.gz" -C $PEL_DIR .env plugins \$( [ -d $PEL_DIR/storage/app ] && echo storage/app ); } \\
+        || { echo "Pelican-Backup fehlgeschlagen" >&2; PEL_BACKUP_FEHLER=1; }
+fi
+EOF
+    chmod 640 "$CONF_DIR/backup.d/pelican.sh"
+    # ältere ghostnode-backup ohne Einbindung → neu schreiben lassen
+    if [ -f /usr/local/sbin/ghostnode-backup ] && ! grep -q 'backup.d' /usr/local/sbin/ghostnode-backup; then want cron && setup_cron; fi
+    ok "tägliches Backup enthält Panel-Datenbank + .env (nicht die Spielserver – die sichert das Panel unter Server → Backups)"
+}
+
+pel_state() {   # Status für Admin → Server (der Agent ergänzt, ob die Dienste laufen)
+    install -d -m 0750 -o root -g "$APP_USER" /var/lib/ghostnode 2>/dev/null || true
+    printf '{"installed":true,"url":"https://%s","panel_version":"%s","wings_version":"%s","php":"%s","fpm_unit":"php%s-fpm","db":"%s","sso":%s,"wings_config":%s,"updated":%s}\n' \
+        "$PEL_HOST" "${PEL_PANEL_INSTALLED:-?}" "${PEL_WINGS_INSTALLED:-?}" "$PEL_PHPV" "$PEL_PHPV" "$PEL_DB" "$([ "${PEL_SSO:-0}" = 1 ] && echo true || echo false)" \
+        "$([ -f /etc/pelican/config.yml ] && echo true || echo false)" "$(date +%s)" > "$PEL_STATE.tmp"
+    chown root:"$APP_USER" "$PEL_STATE.tmp" 2>/dev/null || true; chmod 640 "$PEL_STATE.tmp"; mv "$PEL_STATE.tmp" "$PEL_STATE"
+}
+
+pel_check() {
+    pel_load
+    is_active pelican-queue && ok "Panel-Warteschlange läuft" || fail "Panel-Warteschlange läuft nicht (journalctl -u pelican-queue)"
+    is_active "php$PEL_PHPV-fpm" && [ -S /run/php/pelican.sock ] && ok "PHP-FPM $PEL_PHPV für das Panel läuft" || fail "PHP-FPM-Pool des Panels fehlt (/run/php/pelican.sock)"
+    if [ -s "/etc/letsencrypt/live/$PEL_HOST/fullchain.pem" ]; then
+        local c; c=$(curl --noproxy '*' -sk -m 10 -o /dev/null -w '%{http_code}' --resolve "$PEL_HOST:443:127.0.0.1" "https://$PEL_HOST/login" 2>/dev/null) || true
+        [[ "${c:-000}" =~ ^(200|302)$ ]] && ok "https://$PEL_HOST/login → $c" || fail "Panel antwortet mit ${c:-000} ($PEL_DIR/storage/logs/)"
+    else warn "Panel noch ohne HTTPS ($PEL_HOST)"; fi
+    if [ -f /etc/pelican/config.yml ]; then is_active pelican-wings && ok "Wings läuft (API $PEL_WINGS_API, SFTP $PEL_WINGS_SFTP)" || fail "Wings läuft nicht (journalctl -u pelican-wings)"
+    else warn "Wings wartet auf die Node-Konfiguration (/etc/pelican/config.yml)"; fi
+    return 0
+}
+
+pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bringen
+    pel_load; pel_preflight || return 1
+    step "Gameserver-Panel (Pelican $PEL_PANEL_VERSION, Wings $PEL_WINGS_VERSION) – $PEL_HOST"
+    local fresh=0; pel_installed || fresh=1
+    if [ "$fresh" = 0 ] && [ "${PEL_PANEL_INSTALLED:-}" != "$PEL_PANEL_VERSION" ]; then
+        if [ -x /usr/local/sbin/ghostnode-backup ]; then /usr/local/sbin/ghostnode-backup >/dev/null 2>&1 && ok "Backup vor dem Panel-Update" || die "Backup fehlgeschlagen – Panel-Update abgebrochen (nichts verändert)."; fi
+    fi
+    pel_user
+    pel_db_choose
+    pel_php_setup
+    pel_composer
+    pel_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode pelican install“ setzt fort)
+    if [ "${PEL_PANEL_INSTALLED:-}" != "$PEL_PANEL_VERSION" ] || [ ! -f "$PEL_DIR/artisan" ]; then
+        if [ "$fresh" = 0 ] && [ -f "$PEL_DIR/artisan" ]; then
+            pel_artisan down --no-interaction >/dev/null 2>&1 || true
+            tar -czf "/var/backups/ghostnode/pelican-code-${PEL_PANEL_INSTALLED:-alt}-$(date +%Y%m%d-%H%M).tar.gz" -C "$PEL_DIR" --exclude=./vendor --exclude=./storage/logs . 2>/dev/null \
+                && ok "alter Panel-Stand gesichert (/var/backups/ghostnode/pelican-code-*)" || warn "alter Panel-Stand nicht gesichert"
+        fi
+        pel_panel_files
+        pel_env
+        pel_db_setup
+        pel_artisan p:plugin:composer --no-interaction >/dev/null 2>&1 || true   # Composer-Pakete der Plugins nach dem Austausch
+        pel_migrate
+        pel_perms
+        PEL_PANEL_INSTALLED=$PEL_PANEL_VERSION; PEL_RESTART_QUEUE=1; pel_save
+        [ "$fresh" = 0 ] && { pel_artisan queue:restart --no-interaction >/dev/null 2>&1 || true; }
+        pel_artisan up --no-interaction >/dev/null 2>&1 || true
+    else
+        pel_env; pel_db_setup
+        ok "Panel ist auf $PEL_PANEL_VERSION"
+    fi
+    pel_admin
+    pel_units
+    pel_nginx; pel_cert; pel_nginx
+    pel_sso
+    pel_docker
+    pel_wings
+    pel_node
+    pel_save
+    pel_backup_hook
+    pel_state
+    pel_check
+    if [ "$fresh" = 1 ]; then
+        echo
+        echo "  ${c_b}Gameserver-Panel:${c_0} https://$PEL_HOST  (über den Wildcard-DNS-Eintrag der Domain)"
+        [ -f "$PEL_ADMIN_FILE" ] && echo "   1. Erste Anmeldung: Zugang in $PEL_ADMIN_FILE – Passwort sofort ändern, 2FA einschalten, Datei löschen."
+        echo "   2. Webseite → Admin → Rollen: Recht „panel.access“ an die Rollen geben, die das Panel nutzen dürfen (Administratoren haben es)."
+        echo "   3. Panel → Admin → Nodes: Node „GhostNode“ prüfen (Ressourcen), Allocations (Spielserver-Ports) anlegen, dann Server erstellen."
+        echo "   Spielserver-Daten liegen in /var/lib/pelican/volumes – sichert das Panel (Server → Backups), nicht ghostnode-backup."
+    fi
+}
+
+pel_remove() {
+    pel_installed || die "Das Gameserver-Panel ist hier nicht eingerichtet."
+    pel_load
+    if [ "$YES" != 1 ]; then
+        [ -t 0 ] || die "Zum Entfernen bitte im Terminal ausführen oder --yes angeben."
+        local a; read -r -p "  Gameserver-Panel entfernen? Spielserver stoppen dabei. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
+    fi
+    step "Gameserver-Panel entfernen"
+    [ -x /usr/local/sbin/ghostnode-backup ] && { /usr/local/sbin/ghostnode-backup >/dev/null 2>&1 && ok "Backup vorher" || warn "Backup fehlgeschlagen – weiter, Panel-Ordner wird nur verschoben."; }
+    local u; for u in pelican-wings pelican-queue; do systemctl disable --now "$u" >/dev/null 2>&1 || true; rm -f "/etc/systemd/system/$u.service"; done
+    [ "$HAS_SYSTEMD" = 1 ] && systemctl daemon-reload
+    rm -f /etc/cron.d/ghostnode-pelican /etc/nginx/sites-enabled/ghostnode-pelican.conf /etc/nginx/sites-available/ghostnode-pelican.conf /etc/letsencrypt/renewal-hooks/deploy/ghostnode-pelican.sh
+    nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
+    rm -f "/etc/php/$PEL_PHPV/fpm/pool.d/pelican.conf"; svc restart "php$PEL_PHPV-fpm" 2>/dev/null || true
+    if want web && [ -f "$WEB_DIR/tools/pelican-oidc.php" ]; then (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/pelican-oidc.php" remove >/dev/null) && ok "OIDC-App auf der Webseite entfernt"; fi
+    local keep; keep=/var/backups/ghostnode/pelican-entfernt-$(date +%Y%m%d-%H%M)
+    install -d -m 0700 /var/backups/ghostnode
+    mv "$PEL_DIR" "$keep" && ok "Panel-Ordner (mit .env/APP_KEY) verschoben nach $keep"
+    rm -f "$PEL_WINGS_BIN" "$PEL_STATE" "$CONF_DIR/backup.d/pelican.sh"
+    mv "$PEL_CONF" "$PEL_CONF.entfernt"; mv "$PEL_SECRETS" "$PEL_SECRETS.entfernt"
+    ok "Entfernt. Behalten (bitte selbst entscheiden): Datenbank „$PEL_DB_NAME“ (${PEL_DB}), Spielserver-Daten /var/lib/pelican, /etc/pelican, Docker, PHP $PEL_PHPV, Zertifikat $PEL_HOST."
+    echo "  Ganz löschen: mysql -e 'DROP DATABASE $PEL_DB_NAME; DROP USER $PEL_DB_USER@localhost'; rm -rf /var/lib/pelican /etc/pelican; certbot delete --cert-name $PEL_HOST"
+}
+
+pel_status() {
+    if ! pel_installed; then echo "Gameserver-Panel (Pelican): nicht eingerichtet – ghostnode pelican install"; return 0; fi
+    pel_load
+    echo "${c_b}Gameserver-Panel (Pelican)${c_0}  https://$PEL_HOST"
+    echo "  Panel:      ${PEL_PANEL_INSTALLED:-?} (fest: $PEL_PANEL_VERSION) · PHP $PEL_PHPV · Datenbank $PEL_DB$([ "$PEL_DB" = mariadb ] && echo " ($PEL_DB_NAME)")"
+    echo "  Wings:      ${PEL_WINGS_INSTALLED:-?} (fest: $PEL_WINGS_VERSION) · API $PEL_WINGS_API · SFTP $PEL_WINGS_SFTP · Konfiguration $([ -f /etc/pelican/config.yml ] && echo vorhanden || echo fehlt)"
+    echo "  Anmeldung:  $([ "${PEL_SSO:-0}" = 1 ] && echo 'mit GhostNode (Recht panel.access) + eigene Panel-Konten' || echo 'nur eigene Panel-Konten')"
+    local u; for u in pelican-queue pelican-wings "php$PEL_PHPV-fpm" docker; do printf '  %-18s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
+}
+
+cmd_pelican() {
+    local sub=${ARGS[0]:-status}
+    case "$sub" in
+        status) pel_status ;;
+        install|update) if [ "$sub" = update ] && ! pel_installed; then die "Nicht eingerichtet – zuerst: ghostnode pelican install"; fi; pel_install || exit 1 ;;
+        remove|entfernen) pel_remove ;;
+        logs|log) pel_installed || die "Nicht eingerichtet."; pel_load
+            journalctl -u pelican-queue -u pelican-wings -n 80 --no-pager 2>/dev/null || true
+            local l; l=$(ls -t "$PEL_DIR"/storage/logs/*.log 2>/dev/null | head -1 || true)
+            if [ -n "$l" ]; then echo "── $l"; tail -n 40 "$l"; fi ;;
+        *) die "Aufruf: ghostnode pelican [status|install|update|remove|logs]" ;;
+    esac
+}
+
 # ---------------------------------------------------------------- Befehle
 load_conf
 detect_env
 if [ -f "$CONF" ]; then apply_role; fi
 case "$CMD" in
     install)
+        case "$ROLLE_OPT" in ''|panel) ;; *) die "Unbekannte Rolle: $ROLLE_OPT (möglich: --rolle=panel)" ;; esac
+        if [ "$ROLLE_OPT" = panel ] && [ -f "$CONF" ]; then pel_install || exit 1; exit 0; fi   # schon eingerichtet → nur das Panel dazu
         ask_config; ask_secrets
         base_packages
         if { want hr || want bot; } && [ "$RUN_MODE" = systemd ]; then install_node; fi
@@ -2490,6 +3156,7 @@ case "$CMD" in
         want fw   && setup_firewall
         write_credentials
         install_cli
+        if [ "$ROLLE_OPT" = panel ] || pel_installed; then ( pel_install ) || warn "Gameserver-Panel nicht fertig eingerichtet – erneut: $0 pelican install"; fi
         check_all || true
         summary ;;
     update)
@@ -2505,6 +3172,7 @@ case "$CMD" in
         want cron && setup_cron   # Wächter/Backup/Auto-Update mit dem neuesten Stand
         want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle
         scripts_sync || true          # eigene Skripte aus server/scripts
+        if pel_installed; then ( pel_install ) || warn "Gameserver-Panel: Update übersprungen/fehlgeschlagen – Details: $0 pelican install"; fi   # nur wenn eingerichtet: feste Versionen, Backup vor Updates (eigene Subshell: Fehler stoppen das übrige Update nicht)
         install_cli
         check_all ;;
     bot)   # nur der Discord-Bot: Code holen (Git oder Release-ZIP), Einstellungen schreiben, neu starten, prüfen
@@ -2574,6 +3242,7 @@ case "$CMD" in
         [ -n "$n" ] && [ -x "$SCRIPTS_DST/$n" ] || die "Skript nicht gefunden: ${ARGS[0]} (Liste: ghostnode scripts)"; exec "$SCRIPTS_DST/$n" "${ARGS[@]:1}" ;;
     sshkey|ssh-key|ssh) cmd_sshkey ;;
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
+    pelican|panel) cmd_pelican ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
     cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;
     *) die "Unbekannter Befehl: $CMD – Hilfe: ghostnode help" ;;
