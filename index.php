@@ -117,6 +117,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <div class="ld-nav">
         <a href="#projekte">Projekte</a><a href="#technik">Technik</a><a href="#news">Neuigkeiten</a><a href="#werkzeuge">Werkzeuge</a><a href="#community">Community</a>
     </div>
+    <?php echo sitenav_theme_switch($user !== null); ?>
     <div class="ld-acc">
         <?php if ($user): ?>
             <a href="dashboard.php" class="btn btn-sm btn-gold">🧭 Dashboard</a>

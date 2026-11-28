@@ -29,6 +29,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         switch ((string)($_POST['action'] ?? '')) {
             case 'look': me_look_save($uid, $_POST); $msg = 'Darstellung gespeichert.'; break;
+            case 'sitetheme':   // Umschalter im Menü (fetch, ohne Seitenwechsel)
+                me_site_theme_save($uid, (string)($_POST['theme'] ?? ''));
+                header('Content-Type: application/json; charset=utf-8'); echo '{"ok":true}'; exit;
             case 'profile': me_profile_save($uid, $_POST); $msg = 'Profil gespeichert.'; break;
             case 'hooks': me_hooks_save($uid, $_POST); $msg = 'Webhooks gespeichert.'; break;
             case 'hooktest': {
@@ -95,6 +98,7 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <?php elseif ($tab === 'look'): ?>
 <form method="POST" class="me-card"><input type="hidden" name="tab" value="look"><input type="hidden" name="action" value="look"><h3>🎨 Darstellung – gilt auf allen Seiten, wenn du angemeldet bist</h3>
 <div class="me-row"><label>Thema</label><div class="me-themes"><?php foreach (ME_THEMES as $k => [$l]) echo '<label><input type="radio" name="theme" value="' . e($k) . '"' . (($d['theme'] ?? 'cyber') === $k ? ' checked' : '') . '> ' . e($l) . '</label>'; ?></div></div>
+<div class="me-row"><label>Seiten-Thema</label><div class="me-themes"><?php foreach (['' => 'Browser entscheidet (Menü-Umschalter)', 'ghostnode' => '🌃 GhostNode (dunkel)', 'warm' => '☀ Warm (hell)'] as $k => $l) echo '<label><input type="radio" name="site_theme" value="' . e($k) . '"' . (($d['site_theme'] ?? '') === $k ? ' checked' : '') . '> ' . e($l) . '</label>'; ?></div></div>
 <div class="me-row"><label>Schriftart</label><select name="font"><?php foreach (ME_FONTS as $k => $l) echo '<option value="' . e($k) . '"' . (($d['font'] ?? '') === $k ? ' selected' : '') . '>' . e($l) . '</option>'; ?></select></div>
 <div class="me-row"><label>Schriftgröße</label><input type="range" name="size" min="85" max="130" step="5" value="<?php echo (int)($d['size'] ?? 100); ?>" oninput="this.nextElementSibling.textContent=this.value+' %'"><b><?php echo (int)($d['size'] ?? 100); ?> %</b></div>
 <div class="me-row"><label>Startseite nach dem Anmelden</label><select name="start"><?php foreach (ME_STARTS as $k => $l) echo '<option value="' . e($k) . '"' . (($d['start'] ?? '') === $k ? ' selected' : '') . '>' . e($l) . '</option>'; ?></select></div>

@@ -27,3 +27,4 @@
 - **Before migrations or a big `ghostnode update`, run `ghostnode backup` first.** Migrations must be additive/backward-compatible on SQLite and MySQL; never drop user data without a backup.
 - **Never in Git:** databases, `data/` contents, uploads, secrets (`/etc/ghostnode`), real user data. Test data only in the scratch copy.
 - **App cloud backups** (`client.php`) are stored encrypted by the app; the site never needs or stores the user's backup password.
+- **Theme "Warm":** `assets/css/theme-warm.css` is generated – edit colours in the pages, then run `php tools/build-theme-warm.php` (hand-written parts: `tools/theme-warm/head.css`, `tail.css`). Switch in `inc/core/sitenav.php` (`sitenav_theme_switch`), logic in `assets/js/site-theme.js`; Warm must keep 0 contrast failures (text ≥ 4.5:1 incl. muted/accent text) and red for danger/panic/18+.

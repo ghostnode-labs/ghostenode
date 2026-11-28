@@ -49,6 +49,10 @@ PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) 
     └── backups/     automatische Backups
 ```
 
+**Seiten-Thema „Warm“ (optional):** Umschalter „GhostNode / Warm“ im Menü (und auf der Startseite). Standard bleibt der dunkle GhostNode-Look; nur eine ausdrückliche Wahl schaltet um
+(`localStorage` `gnSiteTheme`, angemeldet zusätzlich im Konto unter „Mein Bereich → Darstellung“, ohne Schemaänderung). Das helle Thema steckt in `assets/css/theme-warm.css`, **erzeugt** von
+`php tools/build-theme-warm.php` aus den Farben der Seiten (+ Handteile in `tools/theme-warm/head.css` und `tail.css`) – nach Änderungen an Farben neu bauen. Schrift nur als Schriftliste (Poppins/Arial, Lora/Georgia), keine Webschriften.
+
 Beim ersten Aufruf nach dem Update werden Dateien der alten Struktur (z. B. `budget_data.json` im Hauptordner,
 `archive/`, `data/*.sqlite`, `data/furhub_img/`) **automatisch** an den neuen Platz verschoben.
 
