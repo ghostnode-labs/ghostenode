@@ -34,7 +34,32 @@ function botsso_url_ok(string $u): bool {
 function botsso_ready(): bool { return botsso_url() !== '' && strlen(botsso_secret()) >= 32; }
 function botsso_b64(string $s): string { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
 /** Rechte auf der Webseite, die das Bot-Dashboard anzeigen darf (nur zur Anzeige – die Webseite prüft bei botapi.php selbst) */
-const BOTSSO_SITE_PERMS = ['discord.manage', 'calendar.edit', 'calendar.private'];
+const BOTSSO_SITE_PERMS = ['discord.manage', 'calendar.edit', 'calendar.private', 'nsfw18'];
+
+/**
+ * 10.x: Verified 18+ eines Webseiten-Kontos = verknüpftes VRChat-Konto → Nexus-Konto mit gültiger 18+-Verifizierung UND
+ * eingeschaltetem NSFW-Schalter, nicht gesperrt (dieselbe Prüfung wie überall im 18+-Bereich: nx_nsfw_allowed). Ohne Netz.
+ */
+function botsso_verified18(array $u): bool {
+    try {
+        require_once __DIR__ . '/nexusacct.php';
+        $acc = vrc_account((int)($u['id'] ?? 0));
+        $vid = strtolower((string)($acc['vrc_id'] ?? ''));
+        if (!$acc || !nx_uid_ok($vid)) return false;
+        $a = nx_account($vid);
+        return $a !== null && empty($a['banned']) && nx_nsfw_allowed($a);
+    } catch (Throwable $e) { return false; }
+}
+/** Recht „nsfw18“ fürs Bot-Dashboard: Verified 18+ UND das NSFW-Recht der Webseite (nsfw.browse) – nie aus einer Selbstauskunft */
+function botsso_nsfw18(array $u): bool {
+    return in_array('nsfw.browse', (array)($u['permissions'] ?? []), true) && botsso_verified18($u);
+}
+/** Rechte fürs Ticket: Discord-bezogene Webseiten-Rechte + berechnetes „nsfw18“ (ein gespeichertes „nsfw18“ zählt nie) */
+function botsso_ticket_perms(array $u): array {
+    $p = array_values(array_diff((array)($u['permissions'] ?? []), ['nsfw18']));
+    if (botsso_nsfw18($u)) $p[] = 'nsfw18';
+    return $p;
+}
 
 /** Ticket für eine Discord-ID */
 function botsso_ticket(string $discord_id, string $name, string $avatar = '', ?int $now = null, ?string $secret = null, array $perms = []): string {

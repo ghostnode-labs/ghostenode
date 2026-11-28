@@ -105,23 +105,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 audit('NSFW-Galerie: Einstellungen gespeichert');
                 $out = ['msg' => 'Gespeichert.'];
                 break;
-            case 'discord_channels':
-                require_once __DIR__ . '/inc/modules/discord.php';
-                if (!can('discord.manage') || !discord_configured()) throw new NsfwError('Kein Discord-Bot eingerichtet (Discord-Zentrale).');
-                $gid = setting('discord_guild', '');
-                $chs = discord_api('GET', '/guilds/' . discord_valid_id($gid) . '/channels');
-                $out = ['channels' => array_values(array_map(function ($c) { return ['id' => $c['id'], 'name' => $c['name'], 'nsfw' => !empty($c['nsfw'])]; },
-                        array_filter($chs, function ($c) { return in_array((int)$c['type'], [0, 5], true); })))];
+            case 'discord_channels':   // 10.x: Kanäle des Webseiten-Servers über den GhostNode-Bot (kein eigener Website-Bot mehr)
+                require_once __DIR__ . '/inc/modules/botlink.php';
+                if (!can('discord.manage')) throw new NsfwError('Dafür brauchst du das Recht „Discord verwalten“.');
+                try { $out = ['channels' => array_values(array_map(function ($c) { return ['id' => (string)$c['id'], 'name' => (string)$c['name'], 'nsfw' => !empty($c['nsfw'])]; }, (array)(botlink_call('channels', [])['channels'] ?? [])))]; }
+                catch (BotLinkError $e) { throw new NsfwError($e->getMessage()); }
                 break;
             case 'discord_post':
-                require_once __DIR__ . '/inc/modules/discord.php';
-                if (!can('discord.manage') || !discord_configured()) throw new NsfwError('Kein Discord-Bot eingerichtet (Discord-Zentrale).');
+                require_once __DIR__ . '/inc/modules/botlink.php';
+                if (!can('discord.manage')) throw new NsfwError('Dafür brauchst du das Recht „Discord verwalten“.');
                 $p = nsfw_post_from_input((string)($in['post'] ?? ''));
-                $ch = discord_api('GET', '/channels/' . discord_valid_id((string)($in['channel'] ?? '')));
-                if ($p['rating'] !== 's' && empty($ch['nsfw'])) throw new NsfwError('NSFW-Bilder gehen nur in Kanäle mit „Altersbeschränkt“ (NSFW). In Discord: Kanal bearbeiten → „Altersbeschränkter Kanal“ einschalten.');
-                discord_send($ch['id'], nsfw_discord_payload($p, mb_substr(trim((string)($in['note'] ?? '')), 0, 500)));
-                audit('NSFW-Galerie: Bild in Discord gepostet', '#' . ($ch['name'] ?? $ch['id']) . ' – ' . $p['key']);
-                $out = ['msg' => 'In #' . ($ch['name'] ?? '') . ' gepostet.'];
+                $adult = $p['rating'] !== 's';
+                // 18+ in Discord: nur mit Verified 18+ (Webseite) – der Bot prüft zusätzlich Not-Aus, Server-Schalter und altersbeschränkten Kanal
+                if ($adult && !botsso_nsfw18(current_user())) throw new NsfwError('NSFW-Bilder in Discord posten geht nur mit Verified 18+ (VRChat-Altersverifizierung, NSFW-Schalter in Nexus).');
+                try { $r = botlink_send(nsfw_discord_payload($p, mb_substr(trim((string)($in['note'] ?? '')), 0, 500)), $adult, discord_valid_id((string)($in['channel'] ?? ''))); }
+                catch (BotLinkError $e) { throw new NsfwError($e->getMessage()); }
+                audit('NSFW-Galerie: Bild in Discord gepostet', '#' . ($r['channel'] ?? '') . ' – ' . $p['key']);
+                $out = ['msg' => 'In #' . ($r['channel'] ?? '') . ' gepostet.'];
                 break;
             default:
                 throw new NsfwError('Unbekannte Aktion.');
@@ -144,7 +144,7 @@ foreach (NSFW_PROVIDERS as $id => $_) {
                        'needs_key' => in_array($id, ['gelbooru', 'rule34'], true) && $k['key'] === '', 'user' => $k['user'], 'has_key' => $k['key'] !== ''];
 }
 $discord = can('discord.manage');
-if ($discord) { require_once __DIR__ . '/inc/modules/discord.php'; $discord = discord_configured(); }
+if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = botlink_ready(); }
 ?>
 <!DOCTYPE html>
 <html lang="de">

@@ -810,10 +810,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     break;
                 case 'group_share':
                     if (!can('discord.manage')) throw new RuntimeException('Dafür brauchst du Zugriff auf die Discord-Zentrale.');
-                    require_once __DIR__ . '/inc/modules/discord.php';
+                    require_once __DIR__ . '/inc/modules/botlink.php';   // 10.x: über den GhostNode-Bot (kein eigener Website-Bot mehr)
                     $g = vrc_call($acc, 'GET', '/groups/' . rawurlencode($valid($id, 'grp')));
                     $url = 'https://vrc.group/' . rawurlencode((string)($g['shortCode'] ?? '') . '.' . (string)($g['discriminator'] ?? ''));
-                    discord_send_default(['content' => mb_substr(trim((string)($in['text'] ?? '')), 0, 500), 'embeds' => [array_filter([
+                    botlink_send(['content' => mb_substr(trim((string)($in['text'] ?? '')), 0, 500), 'embeds' => [array_filter([
                         'title' => '👥 ' . ($g['name'] ?? 'Gruppe'), 'url' => !empty($g['shortCode']) ? $url : 'https://vrchat.com/home/group/' . rawurlencode($g['id']),
                         'description' => mb_substr((string)($g['description'] ?? ''), 0, 600), 'color' => 0xf3c262,
                         'thumbnail' => !empty($g['iconUrl']) ? ['url' => $g['iconUrl']] : null, 'image' => !empty($g['bannerUrl']) ? ['url' => $g['bannerUrl']] : null,
@@ -823,14 +823,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     break;
                 case 'discord_share':
                     if (!can('discord.manage')) throw new RuntimeException('Dafür brauchst du Zugriff auf die Discord-Zentrale.');
-                    require_once __DIR__ . '/inc/modules/discord.php';
+                    require_once __DIR__ . '/inc/modules/botlink.php';   // 10.x: über den GhostNode-Bot (kein eigener Website-Bot mehr)
                     $loc = (string)($in['location'] ?? '');
                     if (!preg_match('/^(wrld_[0-9a-f\-]{36}):([\w~()\-.:]+)$/i', $loc, $m)) throw new RuntimeException('Ungültige Instanz.');
                     $l = vrc_location($loc);
                     vrc_fetch_worlds($acc, [$m[1]], 1);
                     $w = vrc_worlds([$m[1]])[$m[1]] ?? ['name' => 'Welt', 'thumb' => ''];
                     $link = 'https://vrchat.com/home/launch?worldId=' . rawurlencode($m[1]) . '&instanceId=' . rawurlencode($m[2]);
-                    discord_send_default(['content' => mb_substr(trim((string)($in['text'] ?? '')), 0, 500), 'embeds' => [[
+                    botlink_send(['content' => mb_substr(trim((string)($in['text'] ?? '')), 0, 500), 'embeds' => [[
                         'title' => '🥽 ' . $w['name'], 'url' => $link, 'description' => $l['access'] . ' · Region ' . $l['region'] . "\n[▶ Beitreten](" . $link . ')',
                         'color' => 0x38d5e6, 'thumbnail' => $w['thumb'] ? ['url' => $w['thumb']] : null, 'footer' => ['text' => 'geteilt von ' . $acc['display_name'] . ' über VRC Nexus']]]]);
                     audit('Instanz in Discord geteilt', $w['name']);
@@ -1523,7 +1523,7 @@ session_write_close();
 <?php endif; ?>
 </div>
 <script>
-    window.VRCX = { connected: <?php echo $acc ? 'true' : 'false'; ?>, status: <?php echo json_encode(array_map(function ($s) { return ['label' => $s[0], 'color' => $s[1]]; }, VRC_STATUS), JSON_UNESCAPED_UNICODE); ?>, syncMin: <?php echo VRC_SYNC_MIN; ?>, discord: <?php echo can('discord.manage') && (function () { require_once __DIR__ . '/inc/modules/discord.php'; return discord_configured(); })() ? 'true' : 'false'; ?> };
+    window.VRCX = { connected: <?php echo $acc ? 'true' : 'false'; ?>, status: <?php echo json_encode(array_map(function ($s) { return ['label' => $s[0], 'color' => $s[1]]; }, VRC_STATUS), JSON_UNESCAPED_UNICODE); ?>, syncMin: <?php echo VRC_SYNC_MIN; ?>, discord: <?php echo can('discord.manage') && (function () { require_once __DIR__ . '/inc/modules/botlink.php'; return botlink_ready(); })() ? 'true' : 'false'; ?> };
 </script>
 <script src="assets/js/nexus.js"></script>
 <script src="assets/js/nexus-web.js"></script>
