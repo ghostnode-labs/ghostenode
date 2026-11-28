@@ -1,7 +1,8 @@
 <?php
 /**
- * 🎛️ Bot-Dashboard über das GhostNode-Konto (8.2.1)
- * <title>Bot-Dashboard</title>
+ * 💬 Discord – Anmeldung am Discord-Dashboard des GhostNode-Bots über das GhostNode-Konto (8.2.1; seit 9.x der einzige Discord-Einstieg,
+ *    discord.php leitet hierher). Das Ticket trägt zusätzlich die Discord-bezogenen Webseiten-Rechte (nur Anzeige).
+ * <title>Discord</title>
  * Angemeldet + Discord verknüpft → „Öffnen“ schickt ein signiertes Ticket an den Bot (node_discord /sso).
  * Kein OAuth2-Redirect bei Discord nötig. Admins stellen hier die Bot-Adresse und den gemeinsamen Schlüssel ein.
  */
@@ -40,7 +41,7 @@ if (isset($_GET['go'])) {
         $name = (string)($dc['discord_name'] ?: ($u['display_name'] ?? '') ?: $u['username']);
         $av = (string)$dc['discord_avatar']; if (preg_match('#/avatars/\d+/((?:a_)?[0-9a-f]{32})#', $av, $m)) $av = $m[1];
         header('Cache-Control: no-store');
-        header('Location: ' . botsso_url() . '/sso?t=' . botsso_ticket((string)$dc['discord_id'], $name, $av));
+        header('Location: ' . botsso_url() . '/sso?t=' . botsso_ticket((string)$dc['discord_id'], $name, $av, null, null, (array)($u['permissions'] ?? [])));
         exit;
     }
 }
@@ -50,8 +51,8 @@ $ready = botsso_ready();
 <html lang="de">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BOT-DASHBOARD · GHOST NODE</title>
-<?php echo emoji_favicon('🎛️'); ?>
+<title>DISCORD · GHOST NODE</title>
+<?php echo emoji_favicon('💬'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 .bd-wrap{max-width:820px}.bd-eyebrow{color:var(--accent-cyan);font-size:.75rem;letter-spacing:3px;font-weight:700}
@@ -65,8 +66,8 @@ $ready = botsso_ready();
 <body>
 <?php auth_corner(); ?>
 <div class="wrapper bd-wrap">
-    <header><div class="bd-eyebrow">GHOST NODE // DISCORD-BOT</div><h1>🎛️ Bot-Dashboard</h1>
-        <p class="muted">Begrüßung, Auto-Rollen, Level, AutoMod und eigene Befehle des GhostNode-Bots einstellen. Du meldest dich mit deinem GhostNode-Konto an – sichtbar sind nur Discord-Server, auf denen der Bot ist und du „Server verwalten“ hast.</p></header>
+    <header><div class="bd-eyebrow">GHOST NODE // DISCORD</div><h1>💬 Discord</h1>
+        <p class="muted">Alles für deinen Discord-Server an einer Stelle: Nachrichten mit Embed-Baukasten, geplante Nachrichten, Mitglieder &amp; Moderation, Rollen, Kanäle, Events mit dem Kalender, Begrüßung, Level, AutoMod und Musik des GhostNode-Bots. Du meldest dich mit deinem GhostNode-Konto an – sichtbar sind nur Discord-Server, auf denen der Bot ist und du „Server verwalten“ hast; jede Aktion prüft zusätzlich dein Discord-Recht dafür.</p></header>
     <?php if ($msg !== ''): ?><p class="bd-msg"><?= e($msg) ?></p><?php endif; ?>
 
     <section class="bd-card">
@@ -77,11 +78,16 @@ $ready = botsso_ready();
             <?php else: ?><p class="bad">Die Anmeldung mit Discord ist auf dieser Webseite noch nicht eingerichtet: Admin → System → „Registrierung“ (Discord-Client-ID, Client-Secret, Haken „Mit Discord anmelden“ anbieten).</p><?php endif; ?>
         <?php else: ?>
             <h2>Verbunden als <?= e($dc['discord_name'] ?: $dc['discord_id']) ?></h2>
-            <?php if ($ready): ?><p><a class="btn btn-primary bd-big" href="botdash.php?go=1">🎛️ Bot-Dashboard öffnen</a></p>
+            <?php if ($ready): ?><p><a class="btn btn-primary bd-big" href="botdash.php?go=1">💬 Discord-Dashboard öffnen</a></p>
                 <p class="muted">Öffnet <code><?= e(botsso_url()) ?></code> und meldet dich dort automatisch an (Ticket 60 s gültig, nur einmal nutzbar).</p>
             <?php else: ?><p class="muted">Das Bot-Dashboard ist noch nicht eingerichtet.</p><?php endif; ?>
         <?php endif; ?>
     </section>
+
+    <?php if (can('discord.manage')): ?>
+    <section class="bd-card"><h2>🤖 Website-Bot</h2><p class="muted">Slash-Befehle, Rollen-Knöpfe, Begrüßung und Auto-Posts des Website-Bots (Interactions-Endpunkt, eigener Token) bleiben auf der Webseite.</p>
+        <p><a class="btn" href="discord.php?view=website">⚙️ Website-Bot einstellen</a></p></section>
+    <?php endif; ?>
 
     <?php if ($admin): ?>
     <section class="bd-card">

@@ -35,8 +35,7 @@ const PAGE_DEFAULTS = [
     'con.php'              => ['Con-Rechner', '🎪', 'Budget & Planung für Conventions', 'Finanzen', 'users'],
     'd2nexus.php'          => ['D2 Nexus', '💠', 'Destiny 2: Wochen-Reset, Rotation, Xûr, Bungie-News & die D2-Nexus-App (Inventar, Loadouts, Optimierer)', 'Community', 'public'],
     'nexus.php'            => ['VRC Nexus', '🥽', 'VRChat-Zentrale: Freunde, Verlauf, Statistik, Welten, Avatare & Gruppen – Direkt-Zugriff per Zwischenablage', 'Community', 'users'],
-    'botdash.php'          => ['Bot-Dashboard', '🎛️', 'GhostNode-Discord-Bot einstellen (Begrüßung, Rollen, Level, AutoMod, Befehle) – Anmeldung mit deinem GhostNode-Konto', 'Community', 'users'],
-    'discord.php'          => ['Discord-Zentrale', '🤖', 'Discord-Server über deinen Bot: Slash-Befehle, Rollen-Knöpfe, Umfragen, Automatik, Mitglieder & Moderation', 'Community', 'users'],
+    'discord.php'          => ['Discord', '💬', 'Discord-Server mit dem GhostNode-Bot verwalten: Nachrichten, Mitglieder & Moderation, Rollen, Kanäle, Events mit Kalender, Begrüßung, Level, AutoMod – Anmeldung mit deinem GhostNode-Konto', 'Community', 'users'],
     'poster.php'           => ['VRChat-Poster', '🖼️', 'Feste Bild-Adressen für VRChat-Welten: Bild tauschen per Upload, Bildlink oder FTP – Rotation, Zeitplan, Rechte', 'Community', 'public'],
     'market.php'           => ['Plugin-Marktplatz', '🧩', 'Plugins für VRC Nexus finden, prüfen und installieren – oder eigene einreichen', 'Community', 'public'],
     'nsfw.php'             => ['NSFW-Galerie', '🔞', 'Bilder-APIs (e621, Rule34, Danbooru, Gelbooru …) durchsuchen, Favoriten & Discord – 18+', 'Community', 'users'],
@@ -49,7 +48,7 @@ const PAGE_DEFAULTS = [
 ];
 
 /** Rechte, ohne die eine Dateiseite für angemeldete Benutzer ausgeblendet wird */
-const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access', 'discord.php' => 'discord.manage', 'nsfw.php' => 'nsfw.browse'];
+const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access', 'nsfw.php' => 'nsfw.browse'];
 
 /** Seiten, die nie im Register auftauchen (Hilfsdateien) */
 const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php', 'nexuswiki.php', 'wiki.php', 'dashboard.php', 'p.php', 'page.php', 'preview.php', 'vrcx.php', 'widgets.php', 'client.php', 'cron.php',
@@ -58,7 +57,9 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php
     // 6.6: eigene Bereiche (im Menü fest bzw. persönlich)
     'me.php', 'u.php', 'search.php', 'downloads.php', 'offline.php',
     // interne Seiten (Anmeldung für Fremd-Apps, Entwickler, Themes, Übersetzen, Föderation, 404, Status) – direkt erreichbar, aber nicht im Menü
-    'oauth.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php'];
+    'oauth.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php',
+    // 9.x: Discord-Zentrale + Bot-Dashboard sind ein Menüpunkt „Discord“ (discord.php); botdash.php bleibt als Anmelde-Schritt, botapi.php ist die Bot-Schnittstelle
+    'botdash.php', 'botapi.php'];
 
 /** Umbenannte Dateien: alter Name => neuer Name (Einstellungen der Kachel bleiben erhalten) */
 const PAGE_RENAMES = ['vrcx.php' => 'nexus.php'];
@@ -99,6 +100,9 @@ function pages_sync(): void {
     // alte, automatisch erzeugte Titel der Roadmap (aus <title>) einmal auf den Standard bringen
     $db->prepare("UPDATE pages SET title = ?, icon = ?, description = ?, category_id = COALESCE(?, category_id) WHERE slug = 'Roadmap.php' AND kind = 'file' AND icon = '📄'")
        ->execute([PAGE_DEFAULTS['Roadmap.php'][0], PAGE_DEFAULTS['Roadmap.php'][1], PAGE_DEFAULTS['Roadmap.php'][2], is_file(APP_ROOT . '/Roadmap.php') ? page_category_id('Community') : null]);
+    // Discord-Zentrale → „Discord“ (einmal; vom Admin selbst vergebene Titel bleiben)
+    $db->prepare("UPDATE pages SET title = ?, icon = ?, description = ? WHERE slug = 'discord.php' AND kind = 'file' AND title = 'Discord-Zentrale'")
+       ->execute([PAGE_DEFAULTS['discord.php'][0], PAGE_DEFAULTS['discord.php'][1], PAGE_DEFAULTS['discord.php'][2]]);
     $known = $db->query("SELECT slug FROM pages WHERE kind = 'file'")->fetchAll(PDO::FETCH_COLUMN);
     $first_run = !$known;
     $ins = $db->prepare("INSERT INTO pages (slug, kind, title, description, icon, category_id, sort, access) VALUES (?, 'file', ?, ?, ?, ?, ?, ?)");

@@ -147,11 +147,10 @@ function live_info(array $p): string {
             case 'admin.php':
                 return is_logged_in() ? 'Angemeldet als ' . user_label() : '';
             case 'discord.php':
-                if (!can('discord.manage')) return '';
+                if (!can('discord.manage')) return is_logged_in() ? 'Discord-Dashboard des GhostNode-Bots' : '';
                 require_once __DIR__ . '/inc/modules/discord.php';
-                if (!discord_configured()) return 'Bot noch nicht eingerichtet';
-                $n = count(discord_scheduled());
-                return '🤖 Bot verbunden' . ($n ? ' · ' . $n . ' geplante Nachricht(en)' : '');
+                $n = count(discord_scheduled());   // noch nicht ins Bot-Dashboard übernommene Nachrichten der alten Zentrale
+                return (discord_configured() ? '🤖 Website-Bot verbunden' : 'Discord-Dashboard des GhostNode-Bots') . ($n ? ' · ' . $n . ' geplante Nachricht(en) warten auf Übernahme' : '');
             case 'nexus.php':
                 if (!is_logged_in() || !can('vrcx.access')) return '';
                 require_once __DIR__ . '/inc/modules/vrchat.php';

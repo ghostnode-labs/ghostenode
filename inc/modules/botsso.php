@@ -33,11 +33,14 @@ function botsso_url_ok(string $u): bool {
 }
 function botsso_ready(): bool { return botsso_url() !== '' && strlen(botsso_secret()) >= 32; }
 function botsso_b64(string $s): string { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
+/** Rechte auf der Webseite, die das Bot-Dashboard anzeigen darf (nur zur Anzeige – die Webseite prüft bei botapi.php selbst) */
+const BOTSSO_SITE_PERMS = ['discord.manage', 'calendar.edit', 'calendar.private'];
+
 /** Ticket für eine Discord-ID */
-function botsso_ticket(string $discord_id, string $name, string $avatar = '', ?int $now = null, ?string $secret = null): string {
+function botsso_ticket(string $discord_id, string $name, string $avatar = '', ?int $now = null, ?string $secret = null, array $perms = []): string {
     if (!preg_match('/^\d{15,22}$/', $discord_id)) throw new InvalidArgumentException('Keine gültige Discord-ID.');
     $now = $now ?? time();
     $p = botsso_b64(json_encode(['v' => 1, 'd' => $discord_id, 'n' => mb_substr($name, 0, 64), 'a' => preg_match('/^(a_)?[0-9a-f]{32}$/', $avatar) ? $avatar : null,
-        'e' => $now + 60, 'j' => bin2hex(random_bytes(16))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        'p' => array_values(array_intersect(BOTSSO_SITE_PERMS, $perms)), 'e' => $now + 60, 'j' => bin2hex(random_bytes(16))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     return $p . '.' . botsso_b64(hash_hmac('sha256', $p, $secret ?? botsso_secret(), true));
 }

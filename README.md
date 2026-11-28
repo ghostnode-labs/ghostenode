@@ -359,28 +359,26 @@ sichtbar, als SHA-256 gespeichert, jederzeit entfernbar). Der Reiter funktionier
 - Startseiten-Widget **🖥️ VRChat live**: Welt, Spieler, Chatbox-Feld und Schnellknöpfe.
 - EXE: `build.bat` (PyInstaller) oder GitHub Actions („Nexus Desktop-Client“ → Artefakt); ohne EXE `start.bat` mit Python 3.9+.
 
-## Discord-Zentrale (`discord.php`)
+## Discord (`discord.php`) – ein Einstieg
 
-Den eigenen Discord-Server über einen **eigenen Bot** verwalten. Recht: `discord.manage` (Administratoren automatisch).
+Seit Bot 2.7 gibt es **einen** Menüpunkt „Discord“. Die Server-Verwaltung der früheren Discord-Zentrale ist ins **Discord-Dashboard des
+GhostNode-Bots** (Repo `ghostnode-labs/node_discord`) umgezogen: `discord.php` schickt angemeldete Benutzer über `botdash.php`
+(signiertes Ticket, Schlüssel `GN_BOT_SSO_SECRET` = `BOT_SSO_SECRET` im Bot) dorthin.
 
-1. Auf discord.com/developers/applications eine Application anlegen → **Bot** → **Reset Token** → Token in der Zentrale eintragen
-   (wird AES-256-GCM-verschlüsselt gespeichert, nie wieder angezeigt; Schlüssel in `data/keys/.discord_key_….php`).
-2. Im Developer-Portal **Server Members Intent** und **Message Content Intent** einschalten.
-3. Mit dem angezeigten **Einladungslink** den Bot auf den Server holen und seine Rolle über die zu verwaltenden Rollen schieben.
+Im Bot-Dashboard: Übersicht, **Nachrichten** (Embed-Baukasten, Umfragen, Persona per Webhook, Vorlagen, Countdown, bearbeiten/löschen/anpinnen/
+reagieren, Threads, Aufräumen), **Geplant** (einmalig/täglich/wöchentlich/monatlich – der Bot sendet selbst, kein Cron nötig), **Mitglieder**
+(Suche, Rollen, Spitzname, Timeout, Kick, Bann), **Kanäle & Rollen** (anlegen/bearbeiten/löschen, Einladungen, Threads, Webhooks),
+**Events & Kalender**, **Emojis & Sticker**, **Moderation** (Banns, Audit-Log), **AutoMod** (Bot + Discord-Regeln) und alle Bot-Funktionen.
+Rechte: sichtbar sind Server, auf denen man „Server verwalten“ hat; jede Aktion prüft zusätzlich das passende Discord-Recht
+(Kanal-Überschreibungen und Rollen-Reihenfolge wie im Discord-Client).
 
-Funktionen:
-- **Übersicht**: Mitglieder, online, Boosts, Kanäle, Rollen, Emojis, Menschen/Bots, neue Mitglieder pro Monat, zuletzt beigetreten, größte Rollen.
-- **Nachrichten**: Kanal wählen, Text mit Discord-Markdown, **Embed-Baukasten** (Titel, Link, Farbe, Bild, Vorschaubild, Autor,
-  Fußzeile, Zeitstempel, Felder) mit Live-Vorschau im Discord-Look, Antworten, Vorlagen (im Browser), Countdown einfügen,
-  @everyone nur auf Wunsch; letzte Nachrichten lesen, anpinnen, löschen.
-- **Mitglieder**: Suche, Filter nach Rolle/Bots/Timeouts; Spitzname, Rollen vergeben/entziehen, Timeout, Kick, Bann (mit Grund fürs Audit-Log).
-- **Rollen** (Farben, Rechte, Mitgliederzahl), **Kanäle** (Baum, neue Kanäle, Einladungen erstellen/löschen).
-- **Events**: Server-Events ansehen, anlegen, löschen; **Kalender-Termine als Discord-Event** übernehmen und Discord-Events **in den Kalender** holen.
-- **Moderation**: Banns (aufheben) und Audit-Log.
-- **Geplant**: Nachrichten einmalig, täglich, wöchentlich oder monatlich senden. Sie gehen raus, wenn jemand die Zentrale öffnet –
-  pünktlich, wenn die angezeigte **Cron-Adresse** (`discord.php?cron=…`) alle 5 Minuten aufgerufen wird (Hoster-Cronjob oder cron-job.org).
-- **VRC Nexus → „📣 In Discord teilen“** schickt eine Instanz mit Beitreten-Link in den Standard-Kanal.
-- Alle Moderations- und Sendeaktionen landen im Protokoll der Admin-Zentrale.
+Auf der Webseite bleibt (Recht `discord.manage`):
+- **Website-Bot** (`discord.php?view=website`): eigener Token, Slash-Befehle über den Interactions-Endpunkt, Rollen-Knöpfe, Begrüßung, Auto-Posts,
+  Standard-Kanal für „📣 In Discord teilen“ aus VRC Nexus. `discord.php?interactions` und `discord.php?cron=…` funktionieren unverändert.
+- **`botapi.php`** – Schnittstelle für den Bot (HMAC mit aus dem SSO-Schlüssel abgeleitetem Schlüssel, Zeitstempel, Einmal-Nummer):
+  Kalender lesen und Discord-Events eintragen (Recht „Kalender bearbeiten“ bzw. „private Termine“ des verknüpften Kontos), Countdowns,
+  Übernahme der geplanten Nachrichten der alten Zentrale. Übernommene Nachrichten werden hier nicht mehr gesendet und bleiben als Sicherung in
+  der Einstellung `discord_scheduled_moved`; noch nicht übernommene sendet der Cron weiter.
 
 ### Slash-Befehle & Knöpfe (ohne Dauerbetrieb)
 

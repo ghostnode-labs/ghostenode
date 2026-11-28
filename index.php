@@ -67,7 +67,7 @@ const LANDING_PROJECTS = [
     ['name' => 'Nexus für Android & Wear OS', 'icon' => '⌚', 'ver' => '', 'desc' => 'Handy-App und Uhr-App: Puls vom Handgelenk, Schlafmodus, Fernsteuerung des PCs im WLAN, Updates von selbst.',
      'tech' => ['Kotlin', 'Wear OS', 'WebView'], 'links' => [['Downloads', 'downloads.php']]],
     ['name' => 'GhostNode-Bot', 'icon' => '🤖', 'ver' => 'GhostNode-Bot', 'desc' => 'Discord-Bot ohne Pakete: Begrüßung, Rollen, Level, AutoMod, eigene Befehle und Web-Dashboard mit Anmeldung über das GhostNode-Konto.',
-     'tech' => ['Node.js', 'Discord Gateway', 'WebSocket'], 'links' => [['Dashboard', 'botdash.php']]],
+     'tech' => ['Node.js', 'Discord Gateway', 'WebSocket'], 'links' => [['Dashboard', 'discord.php']]],
     ['name' => 'Nexus Live & HypeRate-Relay', 'icon' => '⚡', 'ver' => '', 'desc' => 'Echtzeit-Server für Fernsteuerung, Puls und Benachrichtigungen – eigener WebSocket-Server nach RFC 6455, als systemd-Dienst.',
      'tech' => ['Node.js', 'WebSocket', 'systemd'], 'links' => []],
     ['name' => 'Web-Plattform & Dashboard', 'icon' => '🌐', 'ver' => '', 'desc' => 'Diese Seite: Konten mit Rollen und 2FA, Admin-Zentrale, Web-Nexus, Plugin-Marktplatz, VRChat-Poster, API, Kalender, Budget und mehr.',
@@ -90,7 +90,7 @@ foreach ($db->query('SELECT * FROM pages ORDER BY sort, title')->fetchAll() as $
     $p['href'] = $p['ok'] ? page_href($p) : 'admin.php?next=' . urlencode(page_href($p));
     $pages[$p['slug']] = $p;
 }
-$HIGHLIGHT = ['api.php', 'd2nexus.php', 'botdash.php', 'poster.php', 'market.php', 'downloads.php', 'feed.php', '1linkseite.php', '2VRchat.php'];
+$HIGHLIGHT = ['api.php', 'd2nexus.php', 'discord.php', 'poster.php', 'market.php', 'downloads.php', 'feed.php', '1linkseite.php', '2VRchat.php'];
 $highlights = array_values(array_filter(array_map(fn($s) => $pages[$s] ?? null, $HIGHLIGHT)));
 $counts = ['pages' => count(array_filter($pages, fn($p) => $p['ok'])), 'posters' => 0, 'community' => 0];
 try { require_once __DIR__ . '/inc/modules/posters.php'; $counts['posters'] = (int)ps_db()->query("SELECT COUNT(*) FROM slots WHERE enabled = 1")->fetchColumn(); } catch (Throwable $e) { /* ohne Poster-Datenbank */ }
