@@ -252,7 +252,6 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
 </main>
 <footer class="ld-foot">
     <span>◈ <?php echo e($title); ?> · Software & Programmierung · <?php echo date('Y'); ?></span>
-    <span><a href="dashboard.php">Dashboard</a></span>
 </footer>
 <?php echo site_i18n_tags(); ?>
 </body>
