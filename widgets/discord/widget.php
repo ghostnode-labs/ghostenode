@@ -1,5 +1,5 @@
 <?php
-// Discord-Server auf einen Blick (über den Bot der Discord-Zentrale, 5 Min. zwischengespeichert)
+// Discord-Server auf einen Blick (über den Website-Bot, 5 Min. zwischengespeichert); Klick öffnet das Discord-Dashboard
 require_once dirname(__DIR__, 2) . '/inc/modules/discord.php';
 return [
     'name' => 'Discord-Server',
@@ -11,7 +11,7 @@ return [
     'permission' => 'discord.manage',
     'refresh' => 600,
     'render' => function (WidgetCtx $w): string {
-        if (!discord_configured()) return '<div class="wg-empty">Kein Bot eingerichtet. <a href="discord.php">Discord-Zentrale →</a></div>';
+        if (!discord_configured()) return '<div class="wg-empty">Kein Bot eingerichtet. <a href="discord.php?view=website">Website-Bot einrichten →</a></div>';
         $gid = setting('discord_guild', '');
         if ($gid === '') return '<div class="wg-empty">Kein Server gewählt.</div>';
         $s = $w->state();

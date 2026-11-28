@@ -11,7 +11,7 @@ const REL_TTL = 1800;
 const REL_PROJECTS = [
     'vrc' => ['🥽', 'VRC Nexus', 'ghostnode-labs/vrc_nexus', '/^vrc-nexus-v(\d+\.\d+\.\d+)$/', 'changelog.php'],
     'd2'  => ['💠', 'D2 Nexus', 'ghostnode-labs/d2_nexus', '/^v(\d+\.\d+\.\d+)$/', 'd2nexus.php'],
-    'bot' => ['🤖', 'Discord-Bot', 'ghostnode-labs/node_discord', '/^v(\d+\.\d+\.\d+)$/', 'botdash.php'],
+    'bot' => ['🤖', 'Discord-Bot', 'ghostnode-labs/node_discord', '/^v(\d+\.\d+\.\d+)$/', 'discord.php'],
 ];
 
 /** Rohdaten von GitHub → Liste [v, date, url, body, assets[], pre] (neueste zuerst). $fetch(url) → [code, body] für Tests. */
