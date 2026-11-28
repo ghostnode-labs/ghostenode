@@ -132,6 +132,8 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <div class="ld-hero-txt">
         <div class="ld-eyebrow">SOFTWARE // PROGRAMMIERUNG // OPEN RELEASES</div>
         <h1><?php echo e($title); ?></h1>
+        <p class="ld-slogan">Aus dem Kopf. Mit KI gebaut. Für Menschen gemacht.</p>
+        <p class="ld-slogan-sub">Jede Software beginnt als Gedanke – am Ende zählt, was sie für Menschen tut.</p>
         <p class="ld-lead">Wir programmieren eigene Software – Desktop- und Handy-Apps, Discord-Bots, Echtzeit-Server, Web-Plattformen und Server-Automatisierung. Alles selbst geschrieben, getestet und mit Auto-Updates.</p>
         <p class="ld-sub"><?php echo e($settings['site_tagline']); ?></p>
         <div class="ld-cta">

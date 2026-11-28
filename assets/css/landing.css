@@ -153,3 +153,6 @@ body.ld { background: radial-gradient(1200px 600px at 50% -10%, rgba(56, 213, 23
 /* Navigation wie auf allen Seiten: Logo ganz links, Konto ganz rechts, Abschnitte mittig */
 .ld-top-in { max-width: none; flex: 1; width: 100%; box-sizing: border-box; margin: 0; padding: 12px 18px; }
 .ld-nav { flex: 1; justify-content: center; }
+/* Slogan unter dem Titel */
+.ld-slogan { margin: -4px 0 6px; font-size: clamp(1.15rem, 2.4vw, 1.6rem); font-weight: 700; letter-spacing: 1px; background: linear-gradient(90deg, var(--accent-cyan), #b8f3ff 50%, var(--accent-gold)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ld-slogan-sub { margin: 0 0 22px; color: var(--text-muted); font-style: italic; font-size: .95rem; }
