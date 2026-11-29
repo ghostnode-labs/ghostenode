@@ -109,6 +109,10 @@ class Service:
         self.last_attach = 0
         self._uptime = None
 
+    def _fatal(self, e):
+        f = getattr(self.link, 'fatal', None)
+        return f(e) if f else True
+
     def on_event(self, kind, user):
         self.events.put((kind, user))
 
@@ -117,7 +121,7 @@ class Service:
         if self.server_factory is None:
             from .iceglue import IceServer
             self.server_factory = IceServer
-        self.rec = reconcile.Reconciler(self.server_factory(self.link), self.core, self.state.load())
+        self.rec = reconcile.Reconciler(self.server_factory(self.link), self.core, self.state.load(), fatal=self._fatal)
         self.connected = True
         self.last_attach = int(self.clock())
         self._uptime = None
@@ -176,6 +180,11 @@ class Service:
                     except website.SyncError as e:
                         # Webseite weg: Anmeldungen scheitern ohnehin (consume), vorhandene ACL bleibt (fail closed)
                         log.warning('Abgleich mit der Webseite fehlgeschlagen: %s', e)
+                    except Exception as e:
+                        if self._fatal(e):
+                            raise
+                        # z. B. unerwartete Daten oder eine abgelehnte Ice-Aktion: nicht neu verbinden (sonst wäre der Authenticator kurz weg)
+                        log.error('Abgleich unvollständig: %s', type(e).__name__ + (': ' + str(e)[:200] if str(e) else ''))
                     next_sync = self.clock() + self.cfg['interval']
                     next_hb = 0
                 self._events(timeout=1.0)

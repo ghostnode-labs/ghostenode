@@ -168,6 +168,11 @@ class IceLink:
             pass
         self.server.addCallback(self._cb_prx)
 
+    def fatal(self, e):
+        """Verbindung zu murmur weg (Ice-Laufzeitfehler) → neu verbinden; abgelehnte Aktionen (UserException) nicht."""
+        Ice = self.Ice
+        return Ice is None or isinstance(e, Ice.LocalException)
+
     def uptime(self):
         return int(self.meta.getUptime())
 

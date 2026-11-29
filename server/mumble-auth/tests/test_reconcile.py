@@ -133,6 +133,27 @@ class ReconcileTest(unittest.TestCase):
         kicked = self.r.sessions()
         self.assertEqual(sorted(kicked), [1, 2, 4])                  # gesperrt, Mitglied mit Mumble, Admin ohne 18+ im 18+-Kanal
 
+    def test_one_bad_channel_does_not_stop_the_rest(self):
+        orig = self.s.add_channel
+
+        def add(name, parent):
+            if name == 'Club Sternwarte':
+                raise ValueError('Name abgelehnt')      # wie MumbleServer.InvalidChannelException
+            return orig(name, parent)
+        self.s.add_channel = add
+        rep = self.r.run(sample(), self.site)
+        self.assertEqual(sorted(m['id'] for m in rep), [1, 3, 4])
+        self.assertIn(0, self.s.acl)                     # Wurzel-ACL trotzdem gesetzt
+
+    def test_connection_loss_aborts(self):
+        r = Reconciler(self.s, self.c, fatal=lambda e: isinstance(e, ConnectionError))
+
+        def gone(name, parent):
+            raise ConnectionError('Ice weg')
+        self.s.add_channel = gone
+        with self.assertRaises(ConnectionError):
+            r.run(sample(), self.site)
+
     def test_website_down_keeps_acl(self):
         self.r.run(sample(), self.site)
         before = dict(self.s.acl)
