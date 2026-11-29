@@ -463,6 +463,7 @@ function me_export(array $u): array {
         if ($acc) $out['vrchat'] = ['vrc_id' => $acc['vrc_id'] ?? '', 'display_name' => $acc['display_name'] ?? '', 'note' => 'Sitzungs-Cookies werden verschlüsselt gespeichert und nicht exportiert.'];
     } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; if ($c = cr_export($uid)) $out['creator'] = $c; } catch (Throwable $e) { /* 9.3: Creator-Seite, Portfolio, Wartelisten, Board */ }
+    try { require_once __DIR__ . '/roadmapvote.php'; $out['roadmap_votes'] = array_keys(rv_mine($uid)); } catch (Throwable $e) { /* 9.4: Roadmap-Abstimmung */ }
     try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_export($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center */ }
     return $out;
 }
@@ -478,6 +479,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
     try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
     try { require_once __DIR__ . '/newsletter.php'; news_delete_user($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
+    try { require_once __DIR__ . '/roadmapvote.php'; rv_db()->prepare('DELETE FROM roadmap_votes WHERE user_id = ?')->execute([$uid]); rv_db()->prepare('DELETE FROM roadmap_vote_log WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* 9.4: Roadmap-Stimmen */ }
     try { require_once __DIR__ . '/feedback.php'; fb_delete_user($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center (Meldungen, Stimmen, Screenshots) */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)

@@ -5,6 +5,8 @@ declare(strict_types=1);
  * VRC Nexus Roadmap – 5.x-Plan, Rückblick 3.x/4.x, Ideen-Pool.
  * Öffentlich lesbar. Status (erledigt / in Arbeit / geplant) wird serverseitig gespeichert und ist für alle sichtbar;
  * ändern dürfen nur angemeldete Konten mit dem Recht „roadmap.edit“ (Admin → Rollen & Rechte; Administratoren immer).
+ * 9.4: Abstimmung (inc/modules/roadmapvote.php): angemeldete Konten stimmen für geplante Punkte ab (eine Stimme je Konto, zurücknehmbar),
+ *      Sortierung nach Stimmen (?sort=votes), Sperre je Punkt für die Besitzerin (roadmap.edit); 18+-Punkte nur als „🔞 ***“, nicht abstimmbar.
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php'; // Lädt auch das bestehende Auth-System der Website.
@@ -12,8 +14,8 @@ auth_require_setup();
 
 const RM_STATES = ['planned' => 'Geplant', 'wip' => 'In Arbeit', 'done' => 'Erledigt'];
 
-if (session_status() !== PHP_SESSION_ACTIVE) session_start();
-if (empty($_SESSION['roadmap_csrf'])) $_SESSION['roadmap_csrf'] = bin2hex(random_bytes(32));
+// 9.4: erst die Anmelde-Sitzung des Kontos laden (nur mit Cookie), keine zweite Sitzung für Gäste
+if (function_exists('current_user') && current_user() && empty($_SESSION['roadmap_csrf'])) $_SESSION['roadmap_csrf'] = bin2hex(random_bytes(32));
 
 // ---------- Bearbeiten: normale GhostNode-Anmeldung + Recht „roadmap.edit“ (Rollen & Rechte im Admin) ----------
 $edit_requested = isset($_GET['edit']) && $_GET['edit'] === '1';
@@ -35,7 +37,7 @@ function rm_key(string $group, string $item): string { return substr(sha1($group
 if (isset($_GET['api']) && $_GET['api'] === 'status') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$can_edit || !hash_equals($_SESSION['roadmap_csrf'], (string)($_POST['csrf'] ?? ''))) { http_response_code(403); echo json_encode(['error' => 'Nicht erlaubt.']); exit; }
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !$can_edit || !hash_equals((string)($_SESSION['roadmap_csrf'] ?? ''), (string)($_POST['csrf'] ?? ''))) { http_response_code(403); echo json_encode(['error' => 'Nicht erlaubt.']); exit; }
     $key = (string)($_POST['key'] ?? ''); $st = (string)($_POST['status'] ?? '');
     if (!preg_match('/^[0-9a-f]{16}$/', $key) || !isset(RM_STATES[$st])) { http_response_code(400); echo json_encode(['error' => 'Ungültig.']); exit; }
     if (!is_dir(DATA_DIR)) @mkdir(DATA_DIR, 0775, true);
@@ -795,6 +797,63 @@ $done34 = 0; $all34 = 0; foreach ($rows34 as $r) foreach ($r as $x) { $all34++; 
 $all5 = array_sum($count);
 $pct = fn(int $a, int $b) => $b ? (int)round($a / $b * 100) : 0;
 $chip = fn(string $s) => '<span class="rm-st rm-st-' . $s . '">' . e(RM_STATES[$s]) . '</span>';
+
+// ---------- 9.4 Abstimmung ----------
+require_once __DIR__ . '/inc/modules/roadmapvote.php';
+$rm_votable = []; $rm_adult = []; $rm_names = [];
+$rm_scan = function (array $groups) use (&$rm_votable, &$rm_adult, &$rm_names) {
+    foreach ($groups as $g => $rows) foreach ($rows as [$it, $s, $k]) {
+        if (rm_adult((string)$g, (string)$it)) { $rm_adult[$k] = true; continue; }
+        $rm_names[$k] = $it;
+        if ($s !== 'done') $rm_votable[$k] = true;
+    }
+};
+$rm_scan($rows5); $rm_scan($rowsWeb); $rm_scan($rows34);
+foreach ($rowsFuture as $rel => $cols) $rm_scan([$rel => array_merge(...array_values($cols))]);
+$rm_sort = ($_GET['sort'] ?? '') === 'votes';
+$rm_flash = null;
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array((string)($_POST['rm_act'] ?? ''), ['vote', 'lock'], true)) {
+    $a = (string)$_POST['rm_act'];
+    guard_post($a === 'lock' ? 'roadmap.edit' : null);   // angemeldet + gleiche Herkunft (CSRF) + Recht
+    $key = (string)($_POST['key'] ?? '');
+    try {
+        if ($a === 'vote') { [$on, $n] = rv_toggle((int)$rm_user['id'], $key, $rm_votable, $rm_adult); $rm_flash = ['ok', $on ? 'Deine Stimme zählt – danke! (' . $n . ' insgesamt)' : 'Stimme zurückgenommen.']; }
+        else { if (isset($rm_adult[$key])) throw new RvError('Ungültig.'); $on = rv_set_lock($key, !empty($_POST['lock']), (int)$rm_user['id']); audit('Roadmap-Abstimmung ' . ($on ? 'gesperrt' : 'geöffnet'), $key); $rm_flash = ['ok', $on ? 'Abstimmung gesperrt.' : 'Abstimmung geöffnet.']; }
+    } catch (RvError $e) { $rm_flash = ['err', $e->getMessage()]; }
+    $_SESSION['rm_flash'] = $rm_flash;
+    header('Location: Roadmap.php' . ($rm_sort || ($_POST['sort'] ?? '') === 'votes' ? '?sort=votes' : '') . (!empty($_POST['edit']) && $can_edit ? ($rm_sort || ($_POST['sort'] ?? '') === 'votes' ? '&' : '?') . 'edit=1' : '') . '#v' . preg_replace('/[^0-9a-f]/', '', $key));
+    exit;
+}
+if (!empty($_SESSION['rm_flash'])) { $rm_flash = $_SESSION['rm_flash']; unset($_SESSION['rm_flash']); }
+$rm_counts = rv_counts(); $rm_mine = rv_mine((int)($rm_user['id'] ?? 0)); $rm_locks = rv_locks();
+if ($rm_sort) {
+    foreach ($rows5 as $g => $r) $rows5[$g] = rv_sort($r, $rm_counts);
+    foreach ($rowsWeb as $g => $r) $rowsWeb[$g] = rv_sort($r, $rm_counts);
+    foreach ($rowsFuture as $g => $cols) foreach ($cols as $c => $r) $rowsFuture[$g][$c] = rv_sort($r, $rm_counts);
+    foreach ($rows34 as $g => $r) $rows34[$g] = rv_sort($r, $rm_counts);
+}
+$rm_top = [];
+foreach ($rm_counts as $k => $n) if ($n > 0 && isset($rm_votable[$k])) $rm_top[$k] = $n;
+arsort($rm_top); $rm_top = array_slice($rm_top, 0, 10, true);
+/** Text eines Punkts: 18+ nur als „🔞 ***“ */
+$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? '🔞 ***' : e($it);
+/** Stimmen-Knopf bzw. -Anzeige je Punkt (nicht für 18+) */
+$voteUi = function (string $k, string $s) use ($rm_adult, $rm_votable, $rm_counts, $rm_mine, $rm_locks, $rm_user, $rm_sort, $edit_mode): string {
+    if (isset($rm_adult[$k])) return '';
+    $n = $rm_counts[$k] ?? 0; $mine = isset($rm_mine[$k]); $locked = isset($rm_locks[$k]); $can = isset($rm_votable[$k]);
+    $lbl = '▲ ' . $n;
+    $h = '<span class="rm-vote" id="v' . $k . '">';
+    if ($rm_user && ($can && !$locked || $mine)) {
+        $h .= '<form method="POST" action="Roadmap.php" class="rm-vf"><input type="hidden" name="rm_act" value="vote"><input type="hidden" name="key" value="' . $k . '">' . ($rm_sort ? '<input type="hidden" name="sort" value="votes">' : '') . ($edit_mode ? '<input type="hidden" name="edit" value="1">' : '')
+            . '<button class="rm-vb' . ($mine ? ' on' : '') . '" aria-pressed="' . ($mine ? 'true' : 'false') . '" title="' . ($mine ? 'Stimme zurücknehmen' : 'Dafür stimmen') . '">' . $lbl . '<span class="sr"> Stimmen' . ($mine ? ', du hast abgestimmt – zurücknehmen' : ' – dafür stimmen') . '</span></button></form>';
+    } elseif (!$rm_user && $can && !$locked) {
+        $h .= '<a class="rm-vb" href="admin.php?next=' . e(rawurlencode('Roadmap.php#v' . $k)) . '" title="Zum Abstimmen anmelden">' . $lbl . '<span class="sr"> Stimmen – zum Abstimmen anmelden</span></a>';
+    } elseif ($n > 0 || $locked) {
+        $h .= '<span class="rm-vb off" title="' . ($locked ? 'Abstimmung gesperrt' : 'Abstimmung beendet') . '">' . ($locked ? '🔒 ' : '') . $lbl . '<span class="sr"> Stimmen</span></span>';
+    }
+    if ($edit_mode && $s !== 'done') $h .= '<form method="POST" action="Roadmap.php" class="rm-vf"><input type="hidden" name="rm_act" value="lock"><input type="hidden" name="key" value="' . $k . '"><input type="hidden" name="lock" value="' . ($locked ? '0' : '1') . '"><input type="hidden" name="edit" value="1">' . ($rm_sort ? '<input type="hidden" name="sort" value="votes">' : '') . '<button class="rm-vb lock" title="' . ($locked ? 'Abstimmung wieder öffnen' : 'Abstimmung sperren') . '" aria-label="' . ($locked ? 'Abstimmung wieder öffnen' : 'Abstimmung sperren') . '">' . ($locked ? '🔓' : '🔒') . '</button></form>';
+    return $h . '</span>';
+};
 ?>
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roadmap · VRC Nexus</title>
 <meta name="description" content="VRC Nexus Roadmap: Plan für 5.x, Rückblick auf 3.x/4.x und Ideen.">
@@ -853,6 +912,13 @@ button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.75rem}
 @media(max-width:640px){.rm-wrap{padding:14px 16px 40px}.rm-items{grid-template-columns:1fr}.rm-tl{padding-left:20px}.rm-rel:before{left:-17px}}
 .rm-fcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.rm-fcols h4{margin:4px 0 6px;color:var(--accent-cyan);font-size:.85rem;letter-spacing:1px}.rm-fcols .rm-items{grid-template-columns:1fr}@media(max-width:900px){.rm-fcols{grid-template-columns:1fr}}
 .rm-sub{font-size:.85rem;letter-spacing:2px;color:var(--accent-cyan);margin:18px 0 8px}
+.rm-items li{align-items:center}.rm-items li .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.rm-vote{display:inline-flex;gap:4px;align-items:center;flex:none}.rm-vf{margin:0;display:inline}
+.rm-vb{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:28px;padding:0 8px;border:1px solid var(--border-color);background:none;color:var(--text-muted);font:inherit;font-size:.78rem;border-radius:6px;cursor:pointer;text-decoration:none;box-sizing:border-box}
+a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visible{border-color:var(--accent-cyan);color:var(--accent-cyan)}button.rm-vb.on{border-color:var(--accent-gold);color:var(--accent-gold)}.rm-vb.off{cursor:default}
+.rm-vb.lock{min-width:28px;padding:0 4px}.sr{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.rm-flash{margin:12px 0;padding:10px 14px;border:1px solid var(--accent-green,#4ade80)}.rm-flash.err{border-color:var(--accent-red)}
+.rm-top10{margin:0 0 14px;padding:10px 14px;border:1px solid var(--border-color);background:var(--panel-bg)}.rm-top10 ol{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;font-size:.86rem}.rm-top10 a{color:var(--accent-cyan)}
 </style></head><body class="rm">
 <div class="rm-wrap">
 <div class="rm-top">
@@ -861,6 +927,8 @@ button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.75rem}
     <?php elseif ($can_edit): ?><a class="btn btn-sm" href="?edit=1">✎ Bearbeiten</a><?php endif; ?>
 </div>
 <?php if ($show_edit_login): ?><div class="rm-login"><b>Bearbeiten</b><p class="rm-note"><?php if ($rm_user): ?>Deinem Konto fehlt das Recht „Roadmap bearbeiten“ (Admin → Rollen &amp; Rechte).<?php else: ?>Die Roadmap ist öffentlich lesbar. Zum Ändern des Status mit deinem GhostNode-Konto anmelden.<?php endif; ?></p><?php if (!$rm_user): ?><a class="btn btn-sm btn-gold" href="admin.php?next=<?= e(rawurlencode('Roadmap.php?edit=1')) ?>">Anmelden</a><?php endif; ?></div><?php endif; ?>
+
+<?php if ($rm_flash): ?><div class="rm-flash<?= $rm_flash[0] === 'err' ? ' err' : '' ?>" role="<?= $rm_flash[0] === 'err' ? 'alert' : 'status' ?>"><?= $rm_flash[0] === 'err' ? '⚠ ' : '✓ ' ?><?= e($rm_flash[1]) ?></div><?php endif; ?>
 
 <header class="rm-hero">
     <div class="rm-eyebrow">GHOSTNODE · VRC NEXUS · ROADMAP</div>
@@ -887,14 +955,17 @@ button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.75rem}
 </nav>
 
 <section class="rm-pane" data-pane="plan">
-    <div class="rm-tools"><input type="search" id="rmQ" placeholder="Im Plan suchen …" aria-label="Im Plan suchen"><select id="rmF" aria-label="Status filtern"><option value="">Alle Status</option><?php foreach (RM_STATES as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+    <div class="rm-tools"><input type="search" id="rmQ" placeholder="Im Plan suchen …" aria-label="Im Plan suchen"><select id="rmF" aria-label="Status filtern"><option value="">Alle Status</option><?php foreach (RM_STATES as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select>
+        <a class="btn btn-sm" href="Roadmap.php<?= $rm_sort ? '' : '?sort=votes' ?>"<?= $rm_sort ? ' aria-current="true"' : '' ?>><?= $rm_sort ? '▲ nach Stimmen sortiert – zur Plan-Reihenfolge' : '▲ nach Stimmen sortieren' ?></a></div>
+    <p class="rm-note">Mit deinem GhostNode-Konto kannst du für <b>geplante</b> und <b>laufende</b> Punkte abstimmen (eine Stimme je Punkt, jederzeit zurücknehmbar). Abstimmen ist ein Wunsch, kein Versprechen – die Reihenfolge entscheidet das Team.<?= $rm_user ? '' : ' <a href="admin.php?next=Roadmap.php">Anmelden</a>' ?></p>
+    <?php if ($rm_top): ?><div class="rm-top10"><b>Beliebteste Wünsche</b><ol><?php foreach ($rm_top as $k => $n): ?><li><a href="#v<?= e($k) ?>"><?= e($rm_names[$k] ?? '') ?></a> <span class="rm-vb off">▲ <?= (int)$n ?></span></li><?php endforeach; ?></ol></div><?php endif; ?>
     <?php if ($edit_mode): ?><p class="rm-note">Klick auf einen Status schaltet ihn weiter: Geplant → In Arbeit → Erledigt. Änderungen sind sofort für alle sichtbar.</p><?php endif; ?>
     <div class="rm-tl">
     <?php foreach ($plan5 as $rel => [$ic, $desc, $items]): $r = $rows5[$rel]; $d = count(array_filter($r, fn($x) => $x[1] === 'done')); ?>
         <article class="rm-rel<?= $d === count($r) ? ' done' : '' ?>">
             <header><span class="ic"><?= $ic ?></span><h3><?= e(preg_replace('/^5\.\d – /u', '', $rel)) ?></h3><small><?= $d ?>/<?= count($r) ?> erledigt</small></header>
             <p><?= e($desc) ?></p>
-            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= e($it) ?></span><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul>
+            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= $txt($it, $k) ?></span><?= $voteUi($k, $s) ?><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul>
         </article>
     <?php endforeach; ?>
     </div>
@@ -909,7 +980,7 @@ button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.75rem}
         <article class="rm-rel<?= $d === count($r) ? ' done' : '' ?>">
             <header><span class="ic"><?= $ic ?></span><h3><?= e($rel) ?></h3><small><?= $d ?>/<?= count($r) ?> erledigt</small></header>
             <p><?= e($desc) ?></p>
-            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= e($it) ?></span><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul>
+            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= $txt($it, $k) ?></span><?= $voteUi($k, $s) ?><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul>
         </article>
     <?php endforeach; ?>
     </div>
@@ -923,7 +994,7 @@ button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.75rem}
             <header><span class="ic"><?= $ic ?></span><h3><?= e($rel) ?></h3><small><?= $d ?>/<?= count($all) ?> erledigt</small></header>
             <p><?= e($desc) ?></p>
             <div class="rm-fcols"><?php foreach ($rowsFuture[$rel] as $col => $r): ?><div><h4><?= e($col) ?></h4>
-            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= e($it) ?></span><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul></div><?php endforeach; ?></div>
+            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= $txt($it, $k) ?></span><?= $voteUi($k, $s) ?><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul></div><?php endforeach; ?></div>
         </article>
     <?php endforeach; ?>
     </div>
@@ -934,7 +1005,7 @@ button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.75rem}
     <div class="rm-grid2">
     <?php foreach ($rows34 as $mod => $r): $d = count(array_filter($r, fn($x) => $x[1] === 'done')); ?>
         <details class="rm-mod"><summary><b><?= e($mod) ?></b><small><?= $d ?>/<?= count($r) ?></small></summary>
-            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= e($it) ?></span><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul>
+            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= $txt($it, $k) ?></span><?= $voteUi($k, $s) ?><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul>
         </details>
     <?php endforeach; ?>
     </div>
@@ -965,7 +1036,7 @@ button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.75rem}
             r.hidden = !any; }); };
     q.addEventListener('input', filter); f.addEventListener('change', filter);
 <?php if ($edit_mode): ?>
-    const NEXT = { planned: 'wip', wip: 'done', done: 'planned' }, LABEL = <?= json_encode(RM_STATES, JSON_UNESCAPED_UNICODE) ?>, CSRF = <?= json_encode($_SESSION['roadmap_csrf']) ?>;
+    const NEXT = { planned: 'wip', wip: 'done', done: 'planned' }, LABEL = <?= json_encode(RM_STATES, JSON_UNESCAPED_UNICODE) ?>, CSRF = <?= json_encode($_SESSION['roadmap_csrf'] ?? '') ?>;
     const toast = m => { const t = document.createElement('div'); t.className = 'rm-toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 1800); };
     document.addEventListener('click', e => {
         const b = e.target.closest('button.rm-st[data-k]'); if (!b) return;
