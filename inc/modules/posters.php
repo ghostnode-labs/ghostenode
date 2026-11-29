@@ -44,6 +44,16 @@ function ps_migrate(PDO $db): void {
             PRAGMA user_version = 1;
         ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 2) {
+        // 9.3 Poster 2.0: Abrufe aus VRChat/Unity je Tag, Abrufe der festen Adressen ?i=N, Freigaben für Gruppen (Rolle der Webseite oder Nexus-Club)
+        $cols = db_columns($db, 'hits');
+        if (!in_array('vrc', $cols, true)) $db->exec('ALTER TABLE hits ADD COLUMN vrc INTEGER NOT NULL DEFAULT 0');
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS hits_idx (slot_id INTEGER NOT NULL, day TEXT NOT NULL, idx INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (slot_id, day, idx));
+            CREATE TABLE IF NOT EXISTS slot_group_acl (slot_id INTEGER NOT NULL, kind TEXT NOT NULL, ref INTEGER NOT NULL, level TEXT NOT NULL, created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (slot_id, kind, ref));
+            PRAGMA user_version = 2;
+        ");
+    }
 }
 
 // ---------- Einstellungen (Admin → 🖼 Poster) ----------
@@ -57,6 +67,8 @@ function ps_cfg(): array {
         'live_min'   => max(5, (int)setting('ps_live_min', '30')),                // Bildlinks „live“ neu laden
         'keep'       => max(0, (int)setting('ps_keep', '0')),                     // alte Bilder je Slot behalten (0 = alle)
         'public_url' => rtrim(setting('ps_public_url', ''), '/'),                 // z. B. https://example.org (leer = automatisch)
+        'groups'     => setting('ps_groups', '1') === '1',                        // 9.3: Freigaben für Rollen / Nexus-Clubs
+        'group_cap'  => setting('ps_group_cap', '0') === '1',                     // 9.3: Gruppen-Freigaben durch Poster-Rollenrechte begrenzen
     ];
 }
 
@@ -105,6 +117,9 @@ function ps_slot_level(array $slot, ?array $user = null): string {
     $cap = in_array('posters.edit', $perms, true) ? 4 : (in_array('posters.upload', $perms, true) ? 2 : (in_array('posters.view', $perms, true) || $vis === 'public' ? 1 : 0));
     if ($lvl === 'manage' && $cap >= 3) return 'manage';
     $n = min(PS_LEVELS[$lvl], $cap);
+    // 9.3: Freigabe für eine Gruppe (Rolle / Nexus-Club) – höchstens „Bearbeiten“; begrenzt durch die Rollenrechte nur, wenn der Admin das so einstellt
+    $g = ps_group_level($slot, $user);
+    if ($g > 0) $n = max($n, ps_cfg()['group_cap'] ? min($g, $cap) : $g);
     return (string)array_search($n, PS_LEVELS, true);
 }
 function ps_can(array $slot, string $need, ?array $user = null): bool { return PS_LEVELS[ps_slot_level($slot, $user)] >= PS_LEVELS[$need]; }
@@ -123,7 +138,8 @@ function ps_image_level(array $img, array $slot, ?array $user = null): string {
     if (PS_LEVELS[$sl] >= PS_LEVELS['edit']) return 'edit';
     if ($acl === 'edit' && $user && in_array('posters.upload', $user['permissions'], true)) return 'edit';
     if ($user && (int)$img['owner'] === (int)$user['id'] && PS_LEVELS[$sl] >= PS_LEVELS['upload']) return 'edit';   // eigene Uploads
-    $see = $vis === 'public' || ($vis === 'users' && $user && in_array('posters.view', $user['permissions'], true)) || $acl !== '' || (PS_LEVELS[$sl] >= 2 && $vis !== 'private');
+    $see = $vis === 'public' || ($vis === 'users' && $user && in_array('posters.view', $user['permissions'], true)) || $acl !== '' || (PS_LEVELS[$sl] >= 2 && $vis !== 'private')
+        || ($vis === 'users' && ps_group_level($slot, $user) >= 1);   // 9.3: über eine Gruppe freigegeben
     if ($vis === 'private' && PS_LEVELS[$sl] < 3 && $acl === '' && !($user && (int)$img['owner'] === (int)$user['id'])) $see = false;
     if (!$user && $vis !== 'public') $see = false;
     return $see ? 'view' : 'none';
@@ -151,6 +167,14 @@ function ps_need_slot(int $id, string $need): array {
     $s = ps_slot($id);
     if (!$s || !ps_can($s, 'view')) throw new InvalidArgumentException('Slot nicht gefunden.');
     if (!ps_can($s, $need)) throw new InvalidArgumentException('Dafür fehlt dir das Recht in diesem Slot (' . (PS_LEVEL_LABEL[$need] ?? $need) . ').');
+    return $s;
+}
+
+/** wie ps_need_slot, aber für einen ausdrücklich übergebenen Benutzer (Kalender/Statistik, Tests) */
+function ps_need_slot_for(int $id, string $need, ?array $user): array {
+    $s = ps_slot($id);
+    if (!$s || !ps_can($s, 'view', $user)) throw new InvalidArgumentException('Slot nicht gefunden.');
+    if (!ps_can($s, $need, $user)) throw new InvalidArgumentException('Dafür fehlt dir das Recht in diesem Slot (' . (PS_LEVEL_LABEL[$need] ?? $need) . ').');
     return $s;
 }
 
@@ -217,7 +241,7 @@ function ps_slot_delete(int $id): void {
     $st = ps_db()->prepare('SELECT * FROM images WHERE slot_id = ?');
     $st->execute([$id]);
     foreach ($st->fetchAll() as $img) ps_image_unlink($img);
-    foreach (['images WHERE slot_id', 'slot_acl WHERE slot_id', 'hits WHERE slot_id', 'slots WHERE id'] as $t) ps_db()->prepare('DELETE FROM ' . $t . ' = ?')->execute([$id]);
+    foreach (['images WHERE slot_id', 'slot_acl WHERE slot_id', 'slot_group_acl WHERE slot_id', 'hits WHERE slot_id', 'hits_idx WHERE slot_id', 'slots WHERE id'] as $t) ps_db()->prepare('DELETE FROM ' . $t . ' = ?')->execute([$id]);
     ps_db()->prepare('DELETE FROM image_acl WHERE image_id NOT IN (SELECT id FROM images)')->execute();
     if (is_dir(ps_inbox($s['slug']))) { foreach (glob(ps_inbox($s['slug']) . '/*') ?: [] as $f) @unlink($f); @rmdir(ps_inbox($s['slug'])); }
     ps_cache_clear($id);
@@ -586,13 +610,7 @@ function ps_serve(string $slug, ?int $idx = null): void {
     }
     [$file, $mime] = ps_render($s, $img);
     $etag = '"' . substr(sha1($file . filemtime($file)), 0, 20) . '"';
-    // Abrufe zählen (je Tag) – billig, ohne Benutzerdaten
-    try {
-        $day = date('Y-m-d');
-        ps_db()->prepare('UPDATE slots SET hits = hits + 1, last_hit = ? WHERE id = ?')->execute([time(), (int)$s['id']]);
-        $u = ps_db()->prepare('UPDATE hits SET n = n + 1 WHERE slot_id = ? AND day = ?'); $u->execute([(int)$s['id'], $day]);
-        if (!$u->rowCount()) ps_db()->prepare('INSERT INTO hits (slot_id, day, n) VALUES (?, ?, 1)')->execute([(int)$s['id'], $day]);
-    } catch (Throwable $e) { /* Zählen ist unwichtig */ }
+    ps_count((int)$s['id'], $idx);
     header('Content-Type: ' . $mime);
     header('Access-Control-Allow-Origin: *');
     header('X-Content-Type-Options: nosniff');
@@ -603,6 +621,23 @@ function ps_serve(string $slug, ?int $idx = null): void {
     header('Content-Length: ' . filesize($file));
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'HEAD') readfile($file);
     exit;
+}
+
+/** Kommt der Abruf aus VRChat (Unity-Bildlader)? Nur am Programm-Kennzeichen erkannt – nichts davon wird gespeichert. */
+function ps_is_vrc_agent(string $ua): bool { return (bool)preg_match('/UnityPlayer|UnityWebRequest|VRChat/i', $ua); }
+/**
+ * Abruf zählen (je Tag) – billig: ein Upsert je Zähler, kein Join, keine IP, kein Benutzer-Agent gespeichert.
+ * $idx = feste Adresse ?i=N (eigener Zähler, nur wenn benutzt).
+ */
+function ps_count(int $slot, ?int $idx = null, ?string $ua = null): void {
+    try {
+        $db = ps_db();
+        $day = date('Y-m-d');
+        $vrc = ps_is_vrc_agent($ua ?? (string)($_SERVER['HTTP_USER_AGENT'] ?? '')) ? 1 : 0;
+        $db->prepare('UPDATE slots SET hits = hits + 1, last_hit = ? WHERE id = ?')->execute([time(), $slot]);
+        $db->prepare('INSERT INTO hits (slot_id, day, n, vrc) VALUES (?, ?, 1, ?) ON CONFLICT (slot_id, day) DO UPDATE SET n = n + 1, vrc = vrc + ' . $vrc)->execute([$slot, $day, $vrc]);
+        if ($idx !== null && $idx < 1000) $db->prepare('INSERT INTO hits_idx (slot_id, day, idx, n) VALUES (?, ?, ?, 1) ON CONFLICT (slot_id, day, idx) DO UPDATE SET n = n + 1')->execute([$slot, $day, $idx]);
+    } catch (Throwable $e) { /* Zählen ist unwichtig */ }
 }
 
 /** Vorschau im Dashboard (Rechte je Bild beachten) */
@@ -759,7 +794,7 @@ function ps_image_acl_set(int $img, int $user, string $level): void {
 }
 
 function ps_hits(int $slot, int $days = 30): array {
-    $st = ps_db()->prepare('SELECT day, n FROM hits WHERE slot_id = ? AND day >= ? ORDER BY day');
+    $st = ps_db()->prepare('SELECT day, n, vrc FROM hits WHERE slot_id = ? AND day >= ? ORDER BY day');
     $st->execute([$slot, date('Y-m-d', time() - $days * 86400)]);
     return $st->fetchAll();
 }
@@ -773,7 +808,14 @@ function ps_log_list(int $slot): array {
 function ps_task(): string {
     $f = ps_ftp_import();
     $l = ps_refresh_live(30);
+    ps_prune_hits();
     return $f['n'] . ' per FTP übernommen' . ($f['errors'] ? ' (' . count($f['errors']) . ' Fehler)' : '') . ' · ' . $l . ' Live-Bilder aktualisiert';
+}
+
+/** 9.3: Zähler der festen Adressen ?i=N nur so lange behalten, wie die Statistik sie zeigt (90 Tage); Tageszähler „hits“ bleiben wie bisher */
+function ps_prune_hits(): int {
+    try { $st = ps_db()->prepare('DELETE FROM hits_idx WHERE day < ?'); $st->execute([date('Y-m-d', time() - 91 * 86400)]); return $st->rowCount(); }
+    catch (Throwable $e) { return 0; }
 }
 
 /** Übersicht für die Admin-Zentrale */
@@ -782,4 +824,192 @@ function ps_stats(): array {
     return ['slots' => (int)$db->query('SELECT COUNT(*) FROM slots')->fetchColumn(), 'images' => (int)$db->query('SELECT COUNT(*) FROM images')->fetchColumn(),
             'bytes' => (int)$db->query('SELECT COALESCE(SUM(size), 0) FROM images')->fetchColumn(), 'hits' => (int)$db->query('SELECT COALESCE(SUM(hits), 0) FROM slots')->fetchColumn(),
             'live' => (int)$db->query('SELECT COUNT(*) FROM images WHERE live = 1')->fetchColumn()];
+}
+
+// ---------- 9.3: Freigaben für Gruppen (Rolle der Webseite oder Nexus-Club) ----------
+const PS_GROUP_KINDS = ['role' => '🎭 Rolle', 'club' => '🏠 Nexus-Club'];
+const PS_GROUP_LEVELS = ['view' => '👁 Ansehen', 'upload' => '⬆ Hochladen', 'edit' => '✎ Bearbeiten'];   // nie „Verwalten“ über Gruppen
+
+/** Aktive, nicht-18+ Nexus-Clubs, in denen das Konto (über die verbundene VRChat-ID) Mitglied ist → [club_id => Name] */
+function ps_user_clubs(int $uid): array {
+    static $c = [];
+    if (isset($c[$uid])) return $c[$uid];
+    $c[$uid] = [];
+    if ($uid <= 0) return [];
+    try {
+        $vdb = db_get('vrchat');
+        $tables = db_tables($vdb);
+        if (!in_array('accounts', $tables, true) || !in_array('club_members', $tables, true)) return [];
+        $st = $vdb->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?');
+        $st->execute([$uid]);
+        $vid = (string)$st->fetchColumn();
+        $st->closeCursor();
+        if ($vid === '') return [];
+        $adult = in_array('adult', db_columns($vdb, 'clubs'), true);
+        $st = $vdb->prepare("SELECT c.id, c.name FROM club_members m JOIN clubs c ON c.id = m.club_id WHERE m.vrc_id IN (?, ?) AND m.status = 'active' AND c.status = 'active'" . ($adult ? ' AND c.adult = 0' : ''));
+        $st->execute([$vid, strtolower($vid)]);
+        foreach ($st->fetchAll() as $r) $c[$uid][(int)$r['id']] = (string)$r['name'];
+    } catch (Throwable $e) { /* ohne Nexus-Module: keine Clubs */ }
+    return $c[$uid];
+}
+/** Club für eine Freigabe: existiert, aktiv, nie 18+ */
+function ps_club_ok(int $id): ?array {
+    try {
+        $vdb = db_get('vrchat');
+        if (!in_array('clubs', db_tables($vdb), true)) return null;
+        $adult = in_array('adult', db_columns($vdb, 'clubs'), true);
+        $st = $vdb->prepare("SELECT id, name, listed FROM clubs WHERE id = ? AND status = 'active'" . ($adult ? ' AND adult = 0' : ''));
+        $st->execute([$id]);
+        return $st->fetch() ?: null;
+    } catch (Throwable $e) { return null; }
+}
+function ps_group_rows(int $slot): array {
+    if (!array_key_exists($slot, $GLOBALS['__ps_gacl'] ?? [])) {
+        $st = ps_db()->prepare('SELECT kind, ref, level FROM slot_group_acl WHERE slot_id = ?');
+        $st->execute([$slot]);
+        $GLOBALS['__ps_gacl'][$slot] = $st->fetchAll();
+    }
+    return $GLOBALS['__ps_gacl'][$slot];
+}
+/** Höchste Stufe (0–3), die der Benutzer über Gruppen-Freigaben in diesem Slot hat */
+function ps_group_level(array $slot, ?array $user): int {
+    if (!$user || !ps_cfg()['groups']) return 0;
+    $rows = ps_group_rows((int)$slot['id']);
+    if (!$rows) return 0;
+    $best = 0;
+    foreach ($rows as $r) {
+        if (!isset(PS_GROUP_LEVELS[$r['level']])) continue;
+        $hit = $r['kind'] === 'role' ? (int)$r['ref'] === (int)($user['role_id'] ?? 0) : ($r['kind'] === 'club' && isset(ps_user_clubs((int)$user['id'])[(int)$r['ref']]));
+        if ($hit) $best = max($best, PS_LEVELS[$r['level']]);
+    }
+    return min($best, PS_LEVELS['edit']);
+}
+function ps_group_name(string $kind, int $ref): string {
+    if ($kind === 'role') { $st = site_db()->prepare('SELECT name FROM roles WHERE id = ?'); $st->execute([$ref]); return (string)($st->fetchColumn() ?: 'Rolle #' . $ref); }
+    $c = ps_club_ok($ref);
+    return $c ? (string)$c['name'] : 'Club #' . $ref . ' (nicht verfügbar)';
+}
+function ps_group_acl(int $slot): array {
+    ps_need_slot($slot, 'manage');
+    return array_map(fn($r) => ['kind' => $r['kind'], 'ref' => (int)$r['ref'], 'level' => $r['level'], 'name' => ps_group_name($r['kind'], (int)$r['ref'])], ps_group_rows($slot));
+}
+/** Auswahl für „Mit Gruppe teilen“: alle Rollen; Clubs = eigene Clubs (mit „alle Slots verwalten“ auch alle gelisteten) – nie 18+ */
+function ps_group_options(?array $user = null): array {
+    $user = $user ?? current_user();
+    $roles = array_map(fn($r) => ['id' => (int)$r['id'], 'name' => (string)$r['name']], site_db()->query('SELECT id, name FROM roles ORDER BY name')->fetchAll());
+    $clubs = $user ? ps_user_clubs((int)$user['id']) : [];
+    if ($user && in_array('posters.manage', $user['permissions'] ?? [], true)) {
+        try {
+            $vdb = db_get('vrchat');
+            if (in_array('clubs', db_tables($vdb), true)) {
+                $adult = in_array('adult', db_columns($vdb, 'clubs'), true);
+                foreach ($vdb->query("SELECT id, name FROM clubs WHERE status = 'active' AND listed = 1" . ($adult ? ' AND adult = 0' : '') . ' ORDER BY name LIMIT 500')->fetchAll() as $r) $clubs[(int)$r['id']] = (string)$r['name'];
+            }
+        } catch (Throwable $e) { /* egal */ }
+    }
+    asort($clubs, SORT_NATURAL | SORT_FLAG_CASE);
+    return ['roles' => $roles, 'clubs' => array_map(fn($id, $n) => ['id' => $id, 'name' => $n], array_keys($clubs), array_values($clubs)), 'on' => ps_cfg()['groups']];
+}
+function ps_group_set(int $slot, string $kind, int $ref, string $level): void {
+    ps_need_slot($slot, 'manage');
+    if (!ps_cfg()['groups']) throw new InvalidArgumentException('Gruppen-Freigaben sind in den Admin-Einstellungen ausgeschaltet.');
+    if (!isset(PS_GROUP_KINDS[$kind])) throw new InvalidArgumentException('Unbekannte Gruppenart.');
+    if ($level !== 'none' && !isset(PS_GROUP_LEVELS[$level])) throw new InvalidArgumentException('Gruppen bekommen höchstens „Bearbeiten“.');
+    if ($level !== 'none') {
+        if ($kind === 'role') { $st = site_db()->prepare('SELECT id FROM roles WHERE id = ?'); $st->execute([$ref]); if (!$st->fetchColumn()) throw new InvalidArgumentException('Rolle nicht gefunden.'); }
+        else {
+            if (!ps_club_ok($ref)) throw new InvalidArgumentException('Club nicht gefunden.');
+            $u = current_user();
+            if (!in_array('posters.manage', $u['permissions'] ?? [], true) && !isset(ps_user_clubs((int)$u['id'])[$ref])) throw new InvalidArgumentException('Teilen kannst du nur mit Clubs, in denen du Mitglied bist.');
+        }
+    }
+    ps_db()->prepare('DELETE FROM slot_group_acl WHERE slot_id = ? AND kind = ? AND ref = ?')->execute([$slot, $kind, $ref]);
+    if ($level !== 'none') ps_db()->prepare('INSERT INTO slot_group_acl (slot_id, kind, ref, level, created) VALUES (?, ?, ?, ?, ?)')->execute([$slot, $kind, $ref, $level, time()]);
+    unset($GLOBALS['__ps_gacl'][$slot]);
+    ps_log($slot, 'Gruppen-Freigabe', (PS_GROUP_KINDS[$kind]) . ' ' . ps_group_name($kind, $ref) . ': ' . $level);
+}
+
+// ---------- 9.3: Zeitplan-Kalender ----------
+/**
+ * Geplante Bilder (mit „Zeigen ab“ oder „Zeigen bis“) im Zeitraum [$from, $to) aus allen sichtbaren Slots, dazu Konflikte:
+ *  - Modus „Nach Zeitplan“: überlappende Zeitfenster zweier aktiver Bilder → in der Überschneidung gewinnt das spätere „Zeigen ab“.
+ *  - Modus „Festes Bild“: Zeitfenster begrenzen nur (Hinweis), Modus „Rotation“: Überschneidungen teilen sich die Rotation (kein Konflikt).
+ */
+function ps_schedule(int $from, int $to, int $only_slot = 0, ?array $user = null): array {
+    if ($to <= $from || $to - $from > 100 * 86400) throw new InvalidArgumentException('Zeitraum ungültig (höchstens 100 Tage).');
+    $u = $user ?? current_user();
+    $items = []; $conf = []; $slots = [];
+    $q = $only_slot ? [ps_need_slot_for($only_slot, 'view', $u)] : ps_db()->query('SELECT * FROM slots ORDER BY folder, title, id')->fetchAll();
+    foreach ($q as $s) {
+        $lvl = ps_slot_level($s, $u);
+        if (PS_LEVELS[$lvl] < 1) continue;
+        $st = ps_db()->prepare('SELECT * FROM images WHERE slot_id = ? AND (start_at > 0 OR end_at > 0) AND (start_at = 0 OR start_at < ?) AND (end_at = 0 OR end_at > ?) ORDER BY start_at, id');
+        $st->execute([(int)$s['id'], $to, $from]);
+        $mine = [];
+        foreach ($st->fetchAll() as $i) {
+            $il = ps_image_level($i, $s, $u);
+            if ($il === 'none') continue;
+            $mine[] = $i;
+            $items[] = ['id' => (int)$i['id'], 'slot' => (int)$s['id'], 'title' => $i['title'] !== '' ? $i['title'] : 'Bild ' . $i['id'], 'start' => (int)$i['start_at'], 'end' => (int)$i['end_at'],
+                        'enabled' => (int)$i['enabled'], 'edit' => $il === 'edit'];
+        }
+        $slots[] = ['id' => (int)$s['id'], 'title' => $s['title'], 'mode' => $s['mode'], 'level' => $lvl, 'folder' => $s['folder']];
+        $on = array_values(array_filter($mine, fn($i) => (int)$i['enabled']));
+        if ($s['mode'] === 'fixed' && $on) $conf[] = ['slot' => (int)$s['id'], 'type' => 'mode', 'text' => 'Modus „Festes Bild“: Zeitfenster wirken nur als Begrenzung – für einen Zeitplan den Modus „Nach Zeitplan“ wählen.'];
+        if ($s['mode'] !== 'schedule') continue;
+        for ($a = 0; $a < count($on); $a++) for ($b = $a + 1; $b < count($on); $b++) {
+            [$x, $y] = [$on[$a], $on[$b]];
+            $s1 = max((int)$x['start_at'], (int)$y['start_at'], $from);
+            $e1 = min((int)$x['end_at'] ?: PHP_INT_MAX, (int)$y['end_at'] ?: PHP_INT_MAX, $to);
+            if ($s1 >= $e1) continue;
+            $win = (int)$x['start_at'] >= (int)$y['start_at'] ? $x : $y;
+            $lose = $win === $x ? $y : $x;
+            $conf[] = ['slot' => (int)$s['id'], 'type' => 'overlap', 'a' => (int)$win['id'], 'b' => (int)$lose['id'], 'from' => $s1, 'to' => $e1 === PHP_INT_MAX ? 0 : $e1,
+                       'text' => '„' . ($win['title'] ?: 'Bild ' . $win['id']) . '“ verdeckt „' . ($lose['title'] ?: 'Bild ' . $lose['id']) . '“'];
+        }
+    }
+    return ['from' => $from, 'to' => $to, 'items' => $items, 'conflicts' => $conf, 'slots' => $slots];
+}
+/** Bild eines Slots für einen Zeitraum einplanen (Formular oder Ziehen im Kalender); optional den Slot auf „Nach Zeitplan“ stellen */
+function ps_plan(int $slot, int $img, string $start, string $end, bool $set_mode = false): array {
+    $s = ps_need_slot($slot, 'view');
+    if (!ps_own_image($slot, $img)) throw new InvalidArgumentException('Bild gehört nicht zu diesem Slot.');
+    if ($set_mode && $s['mode'] !== 'schedule' && !ps_can($s, 'edit')) throw new InvalidArgumentException('Den Modus ändern darf nur, wer den Slot bearbeiten darf.');
+    $a = $start === '' ? 0 : (int)strtotime($start);
+    $b = $end === '' ? 0 : (int)strtotime($end);
+    if ($start !== '' && $a <= 0 || $end !== '' && $b <= 0) throw new InvalidArgumentException('Datum/Uhrzeit nicht lesbar.');
+    if ($a > 0 && $b > 0 && $b <= $a) throw new InvalidArgumentException('„Zeigen bis“ muss nach „Zeigen ab“ liegen.');
+    ps_image_save($img, ['start_at' => $start, 'end_at' => $end]);   // prüft das Recht je Bild
+    if ($set_mode && $s['mode'] !== 'schedule') ps_slot_save($slot, ['mode' => 'schedule']);   // braucht „Bearbeiten“
+    ps_log($slot, 'Zeitplan', '#' . $img . ' ' . ($a ? date('d.m.Y H:i', $a) : '…') . ' – ' . ($b ? date('d.m.Y H:i', $b) : '…'));
+    return ps_image($img);
+}
+
+// ---------- 9.3: Statistik ----------
+/** Abrufe je Tag (gesamt + aus VRChat/Unity) der letzten $days Tage für einen Slot oder alle Slots, in denen man „Bearbeiten“ hat */
+function ps_stats_data(int $days = 30, int $only_slot = 0, ?array $user = null): array {
+    $days = max(7, min(90, $days));
+    $u = $user ?? current_user();
+    $ids = []; $titles = [];
+    if ($only_slot) { $s = ps_need_slot_for($only_slot, 'edit', $u); $ids[] = (int)$s['id']; $titles[(int)$s['id']] = $s['title']; }
+    else foreach (ps_db()->query('SELECT * FROM slots ORDER BY folder, title, id')->fetchAll() as $s) if (ps_can($s, 'edit', $u)) { $ids[] = (int)$s['id']; $titles[(int)$s['id']] = $s['title']; }
+    $start = date('Y-m-d', time() - ($days - 1) * 86400);
+    $series = [];
+    for ($i = $days - 1; $i >= 0; $i--) $series[date('Y-m-d', time() - $i * 86400)] = ['day' => date('Y-m-d', time() - $i * 86400), 'n' => 0, 'vrc' => 0];
+    $per = [];
+    $idx = [];
+    if ($ids) {
+        $in = implode(',', array_map('intval', $ids));
+        foreach (ps_db()->query("SELECT slot_id, day, n, vrc FROM hits WHERE slot_id IN ($in) AND day >= '" . $start . "'")->fetchAll() as $r) {
+            if (!isset($series[$r['day']])) continue;
+            $series[$r['day']]['n'] += (int)$r['n']; $series[$r['day']]['vrc'] += (int)$r['vrc'];
+            $sid = (int)$r['slot_id'];
+            $per[$sid] = ($per[$sid] ?? ['id' => $sid, 'title' => $titles[$sid] ?? '', 'n' => 0, 'vrc' => 0]);
+            $per[$sid]['n'] += (int)$r['n']; $per[$sid]['vrc'] += (int)$r['vrc'];
+        }
+        if ($only_slot) foreach (ps_db()->query("SELECT idx, SUM(n) AS n FROM hits_idx WHERE slot_id = " . (int)$only_slot . " AND day >= '" . $start . "' GROUP BY idx ORDER BY idx")->fetchAll() as $r) $idx[] = ['idx' => (int)$r['idx'], 'n' => (int)$r['n']];
+    }
+    usort($per, fn($a, $b) => $b['n'] <=> $a['n']);
+    $tot = array_sum(array_column($series, 'n'));
+    return ['days' => $days, 'series' => array_values($series), 'total' => $tot, 'vrc' => array_sum(array_column($series, 'vrc')), 'slots' => array_values($per), 'idx' => $idx, 'count' => count($ids)];
 }
