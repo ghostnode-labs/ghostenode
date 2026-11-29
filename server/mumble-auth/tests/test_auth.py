@@ -51,7 +51,9 @@ class AuthTest(unittest.TestCase):
 
     def test_website_down_fail_closed(self):
         self.site.down = True
-        self.assertEqual(self.c.authenticate('x', tok())[0], -1)
+        self.assertEqual(self.c.authenticate('x', tok())[0], -1)      # abgelehnt, nie durchlassen
+        self.site.down = False
+        self.assertEqual(self.c.authenticate('x', tok())[0], -1)      # dieselbe jti später: lokal schon verbraucht
 
     def test_superuser_emergency(self):
         self.site.down = True

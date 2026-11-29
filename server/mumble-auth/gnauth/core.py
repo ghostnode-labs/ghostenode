@@ -2,7 +2,8 @@
 # GhostNode Mumble-Authenticator – Copyright (C) 2026 GhostNode. Lizenz: GPL-2.0-or-later (siehe COPYING).
 """Anmeldung, Fremd-Client-Regel, Sitzungsprüfung und ACL-Bau – ohne Ice (Ice-Typen baut iceglue.py daraus).
 
-Rückgaben an murmur (authenticate): >= 0 = angenommen (user_id), -1 = abgelehnt (WrongUserPW), -2 = „weiß nicht“
+Rückgaben an murmur (authenticate): >= 0 = angenommen (user_id), -1 = abgelehnt (WrongUserPW, auch wenn die Webseite
+nicht erreichbar ist), -2 = „weiß nicht“
 (murmur prüft selbst – nur für den Namen SuperUser: Notfall-Anmeldung, auch wenn die Webseite nicht erreichbar ist).
 """
 import logging
@@ -172,9 +173,10 @@ class Core:
             offset = self.uid_offset
         try:
             ok = self.consume(jti, uid) is True
-        except Exception as e:          # Webseite nicht erreichbar o. Ä. → ablehnen (fail closed)
+        except Exception as e:          # Webseite nicht erreichbar o. Ä. → ablehnen (fail closed). Bewusst -1 statt -3: bei -3 fällt
+            # murmur 1.5 auf seine eigene Prüfung (Serverpasswort) zurück – im Test so beobachtet; -1 lehnt immer ab
             log.warning('Anmeldung abgelehnt (Konto %d): Webseite nicht erreichbar (%s)', uid, type(e).__name__)
-            ok = False
+            return -1, '', []
         if not ok:
             log.info('Anmeldung abgelehnt (Konto %d): Token von der Webseite nicht bestätigt', uid)
             return -1, '', []

@@ -55,6 +55,14 @@ class WebsiteTest(unittest.TestCase):
         with self.assertRaises(website.SyncError):
             self.site(Recorder(body={'v': 2})).fetch()
 
+    def test_network_error_is_sync_error(self):
+        def boom(*a):
+            raise ConnectionRefusedError(111, 'refused')
+        with self.assertRaises(website.SyncError):
+            self.site(boom).fetch()
+        with self.assertRaises(website.SyncError):
+            self.site(boom).consume('J' * 22, 1)
+
     def test_plain_http_only_loopback(self):
         with self.assertRaises(website.SyncError):
             website.http_transport('GET', 'http://example.invalid/api.php?r=voice/sync', {}, None, 1, '')
@@ -202,3 +210,14 @@ class IceAdapterTest(unittest.TestCase):
             self.assertEqual(a.authenticate('x', 'GEHEIM-TOKEN', [], '', False), (-1, '', []))
         self.assertNotIn('GEHEIM-TOKEN', '\n'.join(cm.output))
         self.assertEqual((a.nameToId('x'), a.idToName(3), a.getInfo(3)), (-2, '', (False, {})))
+
+
+class SliceFallbackTest(unittest.TestCase):
+    def test_without_ice_include(self):
+        t = '#include <Ice/SliceChecksumDict.ice>\nmodule MumbleServer\n{\n\tinterface Meta { idempotent Ice::SliceChecksumDict getSliceChecksums(); };\n};\n'
+        out = iceglue.without_ice_include(t)
+        self.assertNotIn('#include', out)
+        self.assertNotIn('Ice::', out)
+        self.assertIn('dictionary<string, string> GnSliceChecksumDict;', out)
+        self.assertLess(out.index('module MumbleServer'), out.index('GnSliceChecksumDict;'))
+        self.assertEqual(iceglue.without_ice_include('module Murmur {};'), 'module Murmur {};')

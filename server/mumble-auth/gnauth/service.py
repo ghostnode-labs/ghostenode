@@ -139,28 +139,37 @@ class Service:
             self.last_attach = int(self.clock())
         self._uptime = up
 
-    def _events(self):
+    def _events(self, timeout=0.0):
+        """Ereignisse von murmur (verbunden, Zustand geändert, getrennt) – wartet höchstens timeout Sekunden auf das erste."""
+        try:
+            first = self.events.get(timeout=timeout) if timeout > 0 else self.events.get_nowait()
+        except queue.Empty:
+            return
+        items = [first]
         while True:
             try:
-                kind, u = self.events.get_nowait()
+                items.append(self.events.get_nowait())
             except queue.Empty:
-                return
-            if kind == 'user' and self.rec is not None:
-                self.rec.sessions([u])
-            elif kind == 'gone':
+                break
+        for kind, u in items:
+            if kind == 'user' and self.rec is not None and u is not None:
+                self.rec.sessions([u])          # fremdes Programm / 18+-Kanal ohne gn_v18 → sofort trennen
+            elif kind == 'gone' and u is not None:
                 self.core.forget(u.userid)
 
     def run(self):
         backoff = 5
-        next_sync = 0
+        next_sync = next_hb = 0
         while not self.stop.is_set():
             try:
                 if not self.connected:
                     self._connect()
                     backoff = 5
-                    next_sync = 0
-                self._heartbeat()
-                self._events()
+                    next_sync = next_hb = 0
+                if self.clock() >= next_hb:
+                    self._heartbeat()
+                    self.state.status(ok=True, module=getattr(self.link, 'module', ''), attached=self.last_attach, synced=self.last_sync)
+                    next_hb = self.clock() + 5
                 if self.clock() >= next_sync:
                     try:
                         self._sync()
@@ -168,8 +177,8 @@ class Service:
                         # Webseite weg: Anmeldungen scheitern ohnehin (consume), vorhandene ACL bleibt (fail closed)
                         log.warning('Abgleich mit der Webseite fehlgeschlagen: %s', e)
                     next_sync = self.clock() + self.cfg['interval']
-                self.state.status(ok=True, module=getattr(self.link, 'module', ''), attached=self.last_attach, synced=self.last_sync)
-                self.stop.wait(2)
+                    next_hb = 0
+                self._events(timeout=1.0)
             except Exception as e:     # Ice weg o. Ä. → neu verbinden; Logins sind solange ohne Authenticator gesperrt
                 log.warning('Verbindung zu mumble-server (Ice) verloren: %s – neuer Versuch in %d s', type(e).__name__ + (': ' + str(e)[:200] if str(e) else ''), backoff)
                 self.state.status(ok=False, error=type(e).__name__, attached=self.last_attach, synced=self.last_sync)

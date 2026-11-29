@@ -96,7 +96,12 @@ class Website:
                    'Accept': 'application/json', 'User-Agent': 'ghostnode-mumble-auth'}
         if payload is not None:
             headers['Content-Type'] = 'application/json'
-        status, body = self.transport(method, self.url, headers, raw if payload is not None else None, timeout or self.timeout, self.connect)
+        try:
+            status, body = self.transport(method, self.url, headers, raw if payload is not None else None, timeout or self.timeout, self.connect)
+        except SyncError:
+            raise
+        except (OSError, http.client.HTTPException, ValueError) as e:   # Netz/TLS/Zeitüberschreitung – nie als Ice-Fehler behandeln
+            raise SyncError('Webseite nicht erreichbar (%s)' % type(e).__name__)
         try:
             data = json.loads(body.decode('utf-8')) if body else {}
         except (ValueError, UnicodeDecodeError):

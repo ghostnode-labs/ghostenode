@@ -19,6 +19,7 @@ from .reconcile import ChannelInfo
 log = logging.getLogger('gnauth')
 
 SLICE_CANDIDATES = (
+    '/etc/mumble/MumbleServer.ice',                 # Debian 13 / Ubuntu 24.04 (mumble-server 1.5)
     '/usr/share/mumble-server/MumbleServer.ice',
     '/usr/share/slice/MumbleServer.ice',
     '/usr/share/mumble-server/Murmur.ice',
@@ -32,6 +33,16 @@ def slice_module(text):
     """Name des Slice-Moduls aus dem Text der .ice-Datei → 'MumbleServer' | 'Murmur' | ''."""
     m = re.search(r'^\s*module\s+(MumbleServer|Murmur)\b', text or '', re.M)
     return m.group(1) if m else ''
+
+
+def without_ice_include(text):
+    """Ausweg ohne Paket zeroc-ice-slice: das einzige Ice-Include (SliceChecksumDict) durch eine gleichwertige eigene
+    Definition ersetzen (dictionary<string, string>; getSliceChecksums wird nie aufgerufen)."""
+    if '#include <Ice/SliceChecksumDict.ice>' not in text:
+        return text
+    text = text.replace('#include <Ice/SliceChecksumDict.ice>', '')
+    text = re.sub(r'(module\s+(?:MumbleServer|Murmur)\s*\{)', r'\1\n\tdictionary<string, string> GnSliceChecksumDict;', text, count=1)
+    return text.replace('Ice::SliceChecksumDict', 'GnSliceChecksumDict')
 
 
 def empty_encaps(major=1, minor=0):
@@ -92,6 +103,7 @@ class IceLink:
             self.comm.getImplicitContext().put('secret', self.secret)
 
     def _slice_text(self):
+        """→ (Herkunft, Text). Zuerst die Slice-Datei des Pakets, sonst die des laufenden Servers (Meta.getSlice)."""
         for p in ([self.slice_path] if self.slice_path else []) + list(SLICE_CANDIDATES):
             if p and os.path.isfile(p):
                 with open(p, encoding='utf-8', errors='replace') as f:
@@ -101,22 +113,27 @@ class IceLink:
         ok, out = base.ice_invoke('getSlice', self.Ice.OperationMode.Idempotent, empty_encaps())
         if not ok:
             raise RuntimeError('Meta.getSlice abgelehnt (Ice-Geheimnis falsch?)')
-        text = decode_string_result(out)
-        fd, p = tempfile.mkstemp(prefix='mumble-', suffix='.ice', dir=self.state_dir if os.path.isdir(self.state_dir) else None)
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            f.write(text)
-        return p, text
+        return 'Meta.getSlice', decode_string_result(out)
 
     def _load_slice(self):
-        path, text = self._slice_text()
+        src, text = self._slice_text()
         mod = slice_module(text)
         if not mod:
-            raise RuntimeError('Slice-Datei %s ohne Modul MumbleServer/Murmur' % path)
-        args = ['-I' + d for d in ([self.Ice.getSliceDir()] if self.Ice.getSliceDir() else []) + list(SLICE_INCLUDES) if d and os.path.isdir(d)]
-        self.Ice.loadSlice('', args + [path])
+            raise RuntimeError('Slice (%s) ohne Modul MumbleServer/Murmur' % src)
+        incs = [d for d in ([self.Ice.getSliceDir()] if self.Ice.getSliceDir() else []) + list(SLICE_INCLUDES) if d and os.path.isdir(d)]
+        if not any(os.path.isfile(os.path.join(d, 'Ice', 'SliceChecksumDict.ice')) for d in incs):
+            text = without_ice_include(text)
+            log.info('Paket zeroc-ice-slice fehlt – Slice ohne Ice-Include geladen')
+        # immer eine eigene Kopie laden (feste Datei im Zustandsordner bzw. privates Temp – nichts Fremdes wird ausgeführt)
+        d = self.state_dir if os.path.isdir(self.state_dir) else tempfile.gettempdir()
+        path = os.path.join(d, mod + '.ice')
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            f.write(text)
+        os.replace(path + '.tmp', path)
+        self.Ice.loadSlice('', ['-I' + i for i in incs] + [path])
         self.M = __import__(mod)
         self.module = mod
-        log.info('Slice geladen: %s (Modul %s)', path, mod)
+        log.info('Slice geladen: %s (Modul %s)', src, mod)
 
     def connect(self, core_, on_event):
         if self.comm is None:
