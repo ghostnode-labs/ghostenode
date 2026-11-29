@@ -65,7 +65,7 @@ if (mb_strlen($q) >= 2) {
         foreach (widgets_available() as $type => $m) if (empty($m['error']) && widget_allowed($m) && $has((string)$m['name'], (string)$m['description']))
             $hits[] = ['k' => '🧩 Widget', 'icon' => (string)$m['icon'], 't' => (string)$m['name'], 's' => $snip((string)$m['description']), 'h' => 'dashboard.php'];
     } catch (Throwable $e) { /* Widgets optional */ }
-    foreach ([['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['Roadmap.php', '🗺', 'Roadmap'], ['api.php', '🔌', 'API-Dokumentation'], ['market.php', '🧩', 'Marktplatz'], ['nexus.php', '🥽', 'VRC Nexus']] as [$h, $i, $t])
+    foreach ([['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['Roadmap.php', '🗺', 'Roadmap'], ['api.php', '🔌', 'API-Dokumentation'], ['market.php', '🧩', 'Marktplatz'], ['nexus.php', '🥽', 'VRC Nexus'], ['contests.php', '🏆', 'Wettbewerbe & Game-Jams'], ['showcase.php', '✨', 'Showcase'], ['tutorials.php', '📘', 'Tutorials']] as [$h, $i, $t])
         if ($has($t, $h)) $hits[] = ['k' => '🗂 Seite', 'icon' => $i, 't' => $t, 's' => '', 'h' => $h];
     try {   // Changelog
         require_once __DIR__ . '/inc/modules/changelog.php';
@@ -90,6 +90,17 @@ if (mb_strlen($q) >= 2) {
             if ($has($name, $desc)) $hits[] = ['k' => '🧩 Plugin', 'icon' => '🧩', 't' => $name, 's' => $snip($desc), 'h' => 'market.php#' . rawurlencode((string)$id)];
         }
     } catch (Throwable $e) { /* Marktplatz aus */ }
+    // 9.3: Wettbewerbe (keine Entwürfe), veröffentlichte Tutorials, Showcase-Einträge bis zur aktuellen Woche
+    try {
+        require_once __DIR__ . '/inc/modules/showcase.php';
+        foreach (ct_list($u) as $c) if ($c['status'] !== 'draft' && $has((string)$c['title'], (string)$c['theme'], (string)$c['rules']))
+            $hits[] = ['k' => '🏆 Wettbewerb', 'icon' => CT_KINDS[$c['kind']][0] ?? '🏆', 't' => (string)$c['title'], 's' => CT_PHASES[ct_phase($c)][1] . ((string)$c['theme'] !== '' ? ' · ' . $c['theme'] : ''), 'h' => 'contests.php?c=' . rawurlencode((string)$c['slug'])];
+        foreach (tu_list(['q' => $q]) as $t) $hits[] = ['k' => '📘 Tutorial', 'icon' => '📘', 't' => (string)$t['title'], 's' => $snip((string)$t['summary']), 'h' => 'tutorials.php?t=' . rawurlencode((string)$t['slug'])];
+        $st = c93_db()->prepare('SELECT * FROM sc_items WHERE week <= ? ORDER BY week DESC LIMIT 400');
+        $st->execute([gm_week_now()]);
+        foreach ($st->fetchAll() as $it) if ($has((string)$it['title'], (string)$it['description']))
+            $hits[] = ['k' => '✨ Showcase · ' . $it['week'], 'icon' => SC_KINDS[$it['kind']][0] ?? '✨', 't' => (string)$it['title'], 's' => $snip((string)$it['description']), 'h' => 'showcase.php?w=' . $it['week'] . '#h' . (int)$it['id']];
+    } catch (Throwable $e) { /* Bereiche aus */ }
 }
 $hits = array_slice($hits, 0, 80);
 if (!empty($_GET['json'])) {
@@ -103,7 +114,7 @@ if (!empty($_GET['json'])) {
 .sr-hit{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06);text-decoration:none;color:inherit}.sr-hit b{display:block}.sr-hit small{color:var(--text-muted)}
 .sr-k{font-size:.7rem;letter-spacing:1px;color:var(--accent-cyan);text-transform:uppercase}.muted{color:var(--text-muted)}</style></head><body class="sr"><div class="sr-wrap">
 <h1 style="margin:0 0 12px">🔍 Suche</h1>
-<form method="GET" style="display:flex;gap:8px"><input type="search" name="q" value="<?php echo e($q); ?>" placeholder="Seiten, Changelog, Termine, Plugins …" autofocus><button class="btn">Suchen</button></form>
+<form method="GET" style="display:flex;gap:8px"><input type="search" name="q" value="<?php echo e($q); ?>" placeholder="Seiten, Changelog, Termine, Plugins, Tutorials …" autofocus><button class="btn">Suchen</button></form>
 <?php if ($q !== '' && mb_strlen($q) < 2): ?><p class="muted">Mindestens 2 Zeichen.</p><?php endif; ?>
 <?php if (mb_strlen($q) >= 2): ?><p class="muted"><?php echo count($hits); ?> Treffer für „<?php echo e($q); ?>“</p>
 <?php foreach ($hits as $h): ?><a class="sr-hit" href="<?php echo e($h['h']); ?>"<?php echo !empty($h['ext']) ? ' target="_blank" rel="noopener noreferrer"' : ''; ?>><span style="font-size:1.3rem"><?php echo e($h['icon']); ?></span><span><span class="sr-k"><?php echo e($h['k']); ?></span><b><?php echo e($h['t']); ?></b><?php if ($h['s'] !== ''): ?><small><?php echo e($h['s']); ?></small><?php endif; ?></span></a><?php endforeach; ?>

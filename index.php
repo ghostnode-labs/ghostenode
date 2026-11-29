@@ -118,14 +118,16 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <div class="ld-nav">
         <a href="#projekte">Projekte</a><a href="#technik">Technik</a><a href="#news">Neuigkeiten</a><a href="#werkzeuge">Werkzeuge</a><a href="#community">Community</a>
     </div>
+    <div class="ld-right">
     <?php echo sitenav_theme_switch($user !== null); ?>
     <div class="ld-acc">
         <?php if ($user): ?>
-            <a href="dashboard.php" class="btn btn-sm btn-gold">🧭 Dashboard</a>
+            <a href="dashboard.php" class="btn btn-sm btn-gold" title="Dashboard" aria-label="Dashboard">🧭<span class="ld-bt"> Dashboard</span></a>
             <?php if (can('admin.access')): ?><a href="admin.php" class="btn btn-sm">⚙</a><?php endif; ?>
         <?php else: ?>
-            <a href="dashboard.php" class="btn btn-sm">🧭 Dashboard</a><a href="admin.php?next=dashboard.php" class="btn btn-sm btn-gold">🔒 Anmelden</a>
+            <a href="dashboard.php" class="btn btn-sm" title="Dashboard" aria-label="Dashboard">🧭<span class="ld-bt"> Dashboard</span></a><a href="admin.php?next=dashboard.php" class="btn btn-sm btn-gold" title="Anmelden" aria-label="Anmelden">🔒<span class="ld-bt"> Anmelden</span></a>
         <?php endif; ?>
+    </div>
     </div>
 </div></nav>
 

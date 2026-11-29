@@ -17,6 +17,8 @@ function admin_poster_post(string $act, array $in): string {
             set_setting('ps_links', !empty($in['links']) ? '1' : '0');
             set_setting('ps_live_min', (string)max(5, (int)($in['live_min'] ?? 30)));
             set_setting('ps_keep', (string)max(0, (int)($in['keep'] ?? 0)));
+            set_setting('ps_groups', !empty($in['groups']) ? '1' : '0');
+            set_setting('ps_group_cap', !empty($in['group_cap']) ? '1' : '0');
             $u = trim((string)($in['public_url'] ?? ''));
             if ($u !== '' && !preg_match('#^https?://[^\s/]+(/[^\s]*)?$#i', $u)) throw new InvalidArgumentException('Öffentliche Adresse: z. B. https://example.org');
             set_setting('ps_public_url', rtrim($u, '/'));
@@ -54,6 +56,8 @@ function admin_poster_view(): void {
         . '<label class="field">Öffentliche Adresse der Webseite (leer = automatisch, z. B. https://example.org)</label><input type="url" name="public_url" value="' . e($c['public_url']) . '" placeholder="automatisch">'
         . '<label class="check"><input type="checkbox" name="ftp" value="1"' . ($c['ftp'] ? ' checked' : '') . '> FTP-Eingangsordner (' . e(ltrim(str_replace(APP_ROOT, '', ps_dir('inbox')), '/')) . '/&lt;adresse&gt;/)</label>'
         . '<label class="check"><input type="checkbox" name="links" value="1"' . ($c['links'] ? ' checked' : '') . '> Bilder per Bildlink übernehmen</label>'
+        . '<label class="check"><input type="checkbox" name="groups" value="1"' . ($c['groups'] ? ' checked' : '') . '> Slots mit Gruppen teilen (Rolle der Webseite oder Nexus-Club, höchstens „Bearbeiten“; nie 18+-Clubs)</label>'
+        . '<label class="check"><input type="checkbox" name="group_cap" value="1"' . ($c['group_cap'] ? ' checked' : '') . '> Gruppen-Freigaben durch die Poster-Rollenrechte begrenzen (sonst reicht die Freigabe allein, z. B. für Club-Mitglieder ohne Poster-Rolle)</label>'
         . '<button class="btn btn-gold" style="margin-top:10px">Speichern</button></form>';
     echo '<div class="panel"><div class="panel-title"><span>// Rechte nach Rolle</span></div><p class="muted small">Vergeben unter <a href="admin.php?tab=roles">Rollen &amp; Rechte</a> (Gruppe „Poster“). Zusätzlich kann jeder Besitzer seinen Slot und einzelne Bilder für bestimmte Benutzer freigeben. Gäste sehen nur Slots mit „Öffentlich“.</p><table class="tbl"><tr><th>Rolle</th><th>Poster-Rechte</th></tr>';
     foreach ($perm_roles as $r) echo '<tr><td>' . e($r['name']) . '</td><td>' . ((int)$r['is_system'] ? 'alle (Administrator)' : e(str_replace('posters.', '', (string)$r['perms']) ?: '–')) . '</td></tr>';

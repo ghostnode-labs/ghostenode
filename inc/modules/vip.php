@@ -17,7 +17,7 @@
 require_once __DIR__ . '/../core/crypto.php';
 require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over (Bremse je IP)
 
-const VIP_SCHEMA = '2';
+const VIP_SCHEMA = '3';
 /** Sortierung der Einträge je Liste (in der Welt und im Admin) */
 const VIP_SORTS = ['group' => 'Gruppe, dann Name', 'name' => 'Name A–Z', 'new' => 'Neueste zuerst', 'old' => 'Am längsten dabei zuerst', 'expires' => 'Läuft bald ab zuerst', 'manual' => 'Eigene Reihenfolge'];
 const VIP_RATE = 60;          // Abrufe von vip.php je Minute und IP
@@ -25,6 +25,11 @@ const VIP_KOFI_RATE = 30;     // Webhook-Zustellungen je Minute und IP
 const VIP_MAX_ENTRIES = 2000; // je Liste in der Ausgabe
 const VIP_GIST_MIN_GAP = 60;  // Sekunden zwischen zwei Gist-Schreibvorgängen (Drosselung)
 const VIP_KOFI_TYPES = ['Donation', 'Subscription', 'Shop Order', 'Commission'];
+
+/** 9.3: Animationen der Abzeichen (Unity-Tafel liest das Feld „anim“; die Web-Vorschau achtet auf „weniger Bewegung“) */
+const VIP_ANIMS = ['none' => 'Keine', 'shimmer' => '✨ Schimmern', 'pulse' => '💓 Pulsieren', 'glow' => '🌟 Leuchten'];
+const VIP_BOARD_BG = '#0b0f14';   // Standard-Hintergrund der NexusVipBoard-Tafel
+const VIP_MIN_CONTRAST = 4.5;
 
 function vip_db(): PDO { return site_db(); }
 
@@ -49,6 +54,10 @@ function vip_schema(): void {
     if (!in_array('sort', $lc, true)) $db->exec("ALTER TABLE vip_lists ADD COLUMN sort TEXT NOT NULL DEFAULT 'group'");
     if (!in_array('pos', $lc, true)) $db->exec('ALTER TABLE vip_lists ADD COLUMN pos INTEGER NOT NULL DEFAULT 0');
     if (!in_array('pos', db_columns($db, 'vip_entries'), true)) $db->exec('ALTER TABLE vip_entries ADD COLUMN pos INTEGER NOT NULL DEFAULT 0');
+    // Migration 3 (9.3 VIP-Tafel 2.0): Hintergrund der Tafel je Liste + Abzeichen-Farbe/Textfarbe/Animation je Gruppe
+    if (!in_array('board_bg', db_columns($db, 'vip_lists'), true)) $db->exec("ALTER TABLE vip_lists ADD COLUMN board_bg TEXT NOT NULL DEFAULT '" . VIP_BOARD_BG . "'");
+    $db->exec("CREATE TABLE IF NOT EXISTS vip_styles (list_id INTEGER NOT NULL, grp TEXT NOT NULL, color TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', anim TEXT NOT NULL DEFAULT 'none',
+        updated INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (list_id, grp))");
     set_setting('vip_schema', VIP_SCHEMA);
 }
 
@@ -151,6 +160,7 @@ function vip_list_move(int $id, int $dir): void {
 function vip_list_delete(int $id): void {
     vip_schema();
     vip_db()->prepare('DELETE FROM vip_entries WHERE list_id = ?')->execute([$id]);
+    vip_db()->prepare('DELETE FROM vip_styles WHERE list_id = ?')->execute([$id]);
     vip_db()->prepare('DELETE FROM vip_lists WHERE id = ?')->execute([$id]);
     if (setting('vip_kofi_list', '') === (string)$id) set_setting('vip_kofi_list', '');
     vip_changed();
@@ -259,6 +269,126 @@ function vip_entry_approve(int $id): void {
     vip_changed();
 }
 
+// ---------- 9.3: Abzeichen-Farben & Animationen je Gruppe ----------
+
+/** Farbe „#abc“ / „#aabbcc“ (auch ohne #) → „#aabbcc“ oder '' wenn ungültig */
+function vip_hex(string $c): string {
+    $c = strtolower(trim($c));
+    if ($c !== '' && $c[0] !== '#') $c = '#' . $c;
+    if (preg_match('/^#([0-9a-f])([0-9a-f])([0-9a-f])$/', $c, $m)) $c = '#' . $m[1] . $m[1] . $m[2] . $m[2] . $m[3] . $m[3];
+    return preg_match('/^#[0-9a-f]{6}$/', $c) ? $c : '';
+}
+/** relative Helligkeit nach WCAG 2.x */
+function vip_lum(string $hex): float {
+    $f = function (int $v) { $c = $v / 255; return $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4; };
+    [$r, $g, $b] = sscanf($hex, '#%02x%02x%02x');
+    return 0.2126 * $f($r) + 0.7152 * $f($g) + 0.0722 * $f($b);
+}
+/** Kontrastverhältnis zweier Farben (1–21) */
+function vip_contrast(string $a, string $b): float {
+    [$x, $y] = [vip_lum($a), vip_lum($b)];
+    return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
+}
+/** Textfarbe für ein Abzeichen: Schwarz oder Weiß – was mehr Kontrast hat */
+function vip_auto_text(string $bg): string { return vip_contrast('#000000', $bg) >= vip_contrast('#ffffff', $bg) ? '#000000' : '#ffffff'; }
+/** Farbe so weit aufhellen/abdunkeln (Farbton bleibt), bis sie ≥ 4,5:1 zum Hintergrund hat */
+function vip_fix_contrast(string $color, string $bg): string {
+    if (vip_contrast($color, $bg) >= VIP_MIN_CONTRAST) return $color;
+    [$r, $g, $b] = sscanf($color, '#%02x%02x%02x');
+    // zuerst in die Richtung mit mehr Spielraum (dunkler Hintergrund → heller), dann die andere; bei mittleren Tönen gewinnt der kleinere Schritt
+    $dirs = vip_lum($bg) < 0.18 ? [255, 0] : [0, 255];
+    $best = null;
+    foreach ($dirs as $to) for ($t = 0.05; $t <= 1.0001; $t += 0.05) {
+        $c = sprintf('#%02x%02x%02x', (int)round($r + ($to - $r) * $t), (int)round($g + ($to - $g) * $t), (int)round($b + ($to - $b) * $t));
+        if (vip_contrast($c, $bg) >= VIP_MIN_CONTRAST) { if ($best === null || $t < $best[1]) $best = [$c, $t]; break; }
+    }
+    return $best ? $best[0] : vip_auto_text($bg);   // Schwarz oder Weiß erreicht gegen jeden Hintergrund ≥ 4,58:1
+}
+function vip_board_bg(array $list): string { return vip_hex((string)($list['board_bg'] ?? '')) ?: VIP_BOARD_BG; }
+function vip_list_bg_set(int $list_id, string $bg): void {
+    vip_schema();
+    $h = vip_hex($bg);
+    if ($h === '') throw new InvalidArgumentException('Hintergrund bitte als Farbe #RRGGBB.');
+    if (!vip_list($list_id)) throw new InvalidArgumentException('Liste nicht gefunden.');
+    vip_db()->prepare('UPDATE vip_lists SET board_bg = ?, updated = ? WHERE id = ?')->execute([$h, time(), $list_id]);
+    vip_changed();
+}
+/** Stile einer Liste → [GRUPPE => ['color', 'text', 'anim']] (sortiert nach Gruppe) */
+function vip_styles(int $list_id): array {
+    vip_schema();
+    $st = vip_db()->prepare('SELECT grp, color, text, anim FROM vip_styles WHERE list_id = ? ORDER BY grp');
+    $st->execute([$list_id]);
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $out[(string)$r['grp']] = ['color' => (string)$r['color'], 'text' => (string)$r['text'] ?: vip_auto_text((string)$r['color']), 'anim' => isset(VIP_ANIMS[$r['anim']]) ? (string)$r['anim'] : 'none'];
+    return $out;
+}
+/**
+ * Abzeichen einer Gruppe speichern. $in: grp, color, text ('' = automatisch Schwarz/Weiß), anim, fix (Farbe automatisch anpassen).
+ * Prüft: Abzeichen-Farbe ≥ 4,5:1 zum Tafel-Hintergrund (sonst Fehler oder mit „fix“ angepasst), Textfarbe ≥ 4,5:1 zur Abzeichen-Farbe.
+ * → gespeicherter Stil
+ */
+function vip_style_save(int $list_id, array $in): array {
+    vip_schema();
+    $list = vip_list($list_id);
+    if (!$list) throw new InvalidArgumentException('Liste nicht gefunden.');
+    $grp = vip_clean_grp((string)($in['grp'] ?? ''), '');
+    if ($grp === '') throw new InvalidArgumentException('Bitte eine Gruppe angeben (A–Z, 0–9, _ und -).');
+    $color = vip_hex((string)($in['color'] ?? ''));
+    if ($color === '') throw new InvalidArgumentException('Farbe bitte als #RRGGBB (z. B. #f3c262).');
+    $bg = vip_board_bg($list);
+    $ratio = vip_contrast($color, $bg);
+    if ($ratio < VIP_MIN_CONTRAST) {
+        if (empty($in['fix'])) throw new InvalidArgumentException(sprintf('Kontrast der Farbe %s zum Tafel-Hintergrund %s ist nur %s:1 (nötig: 4,5:1). Wähle eine %s Farbe oder „automatisch anpassen“.',
+            $color, $bg, number_format($ratio, 1, ',', ''), vip_lum($bg) < 0.18 ? 'hellere' : 'dunklere'));
+        $color = vip_fix_contrast($color, $bg);
+    }
+    $text = trim((string)($in['text'] ?? '')) === '' ? '' : vip_hex((string)$in['text']);
+    if (trim((string)($in['text'] ?? '')) !== '' && $text === '') throw new InvalidArgumentException('Textfarbe bitte als #RRGGBB oder leer (automatisch).');
+    if ($text !== '' && vip_contrast($text, $color) < VIP_MIN_CONTRAST) throw new InvalidArgumentException(sprintf('Textfarbe %s auf %s hat nur %s:1 – leer lassen, dann wählt die Webseite Schwarz oder Weiß.', $text, $color, number_format(vip_contrast($text, $color), 1, ',', '')));
+    $anim = (string)($in['anim'] ?? 'none');
+    if (!isset(VIP_ANIMS[$anim])) throw new InvalidArgumentException('Unbekannte Animation.');
+    $db = vip_db();
+    $db->prepare('DELETE FROM vip_styles WHERE list_id = ? AND grp = ?')->execute([$list_id, $grp]);
+    $db->prepare('INSERT INTO vip_styles (list_id, grp, color, text, anim, updated) VALUES (?, ?, ?, ?, ?, ?)')->execute([$list_id, $grp, $color, $text, $anim, time()]);
+    vip_changed();
+    return vip_styles($list_id)[$grp];
+}
+function vip_style_delete(int $list_id, string $grp): void {
+    vip_schema();
+    vip_db()->prepare('DELETE FROM vip_styles WHERE list_id = ? AND grp = ?')->execute([$list_id, vip_clean_grp($grp, '')]);
+    vip_changed();
+}
+/** Gruppen einer Liste (Standardgruppe, Gruppen der Einträge, Gruppen mit Stil) */
+function vip_groups(int $list_id): array {
+    $l = vip_list($list_id);
+    $st = vip_db()->prepare('SELECT DISTINCT grp FROM vip_entries WHERE list_id = ?');
+    $st->execute([$list_id]);
+    $g = array_merge($l ? [(string)$l['grp']] : [], array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)), array_keys(vip_styles($list_id)));
+    $g = array_values(array_unique(array_filter($g, fn($x) => $x !== '')));
+    sort($g);
+    return $g;
+}
+/**
+ * Kommentarzeilen für die Tafel (alte Tafeln überspringen „#“-Zeilen → abwärtskompatibel):
+ *   #@board bg=#0b0f14
+ *   #@style VIP color=#f3c262 text=#000000 anim=shimmer
+ * Nur wenn für die Liste Stile gesetzt sind (sonst bleibt der Text genau wie bisher).
+ */
+function vip_style_lines(array $list): string {
+    $st = vip_styles((int)$list['id']);
+    if (!$st) return '';
+    $out = '#@board bg=' . vip_board_bg($list) . "
+";
+    foreach ($st as $g => $s) $out .= '#@style ' . $g . ' color=' . $s['color'] . ' text=' . $s['text'] . ' anim=' . $s['anim'] . "
+";
+    return $out;
+}
+/** JSON-Ausgabe (vip.php?l=…&fmt=json) – neue Felder optional, Einträge wie im Textformat */
+function vip_json(array $list, string $grp = ''): array {
+    return ['list' => (string)$list['slug'], 'title' => vip_clean_name((string)$list['title']), 'board' => ['bg' => vip_board_bg($list)],
+            'groups' => (object)vip_styles((int)$list['id']), 'entries' => array_map(fn($r) => ['name' => $r[0], 'grp' => $r[1]], vip_active((int)$list['id'], $grp))];
+}
+
 // ---------- Ausgabe (Textformat für die Welt) ----------
 
 /** aktive Einträge (freigegeben, nicht abgelaufen) → [[name, grp], …] */
@@ -278,7 +408,7 @@ function vip_active(int $list_id, string $grp = ''): array {
 function vip_text(array $list, string $fmt = '', string $grp = ''): string {
     $rows = vip_active((int)$list['id'], $grp);
     if ($fmt === 'names') return implode("\n", array_map(fn($r) => $r[0], $rows)) . ($rows ? "\n" : '');
-    $out = '# GhostNode VIP-Liste: ' . vip_clean_name((string)$list['title']) . "\n# Format: GRUPPE|Anzeigename\n";
+    $out = '# GhostNode VIP-Liste: ' . vip_clean_name((string)$list['title']) . "\n# Format: GRUPPE|Anzeigename\n" . vip_style_lines($list);
     foreach ($rows as $r) $out .= $r[1] . '|' . $r[0] . "\n";
     return $out;
 }

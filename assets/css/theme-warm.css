@@ -267,6 +267,7 @@
 :root[data-site-theme="warm"] .lic-st-expiring { color: var(--accent-gold, #2d5a87); }
 :root[data-site-theme="warm"] .lic-st-revoked { color: #9b1c1c; }
 :root[data-site-theme="warm"] .lic-log > div { border-bottom: 1px solid rgba(217,119,87,0.08); }
+:root[data-site-theme="warm"] .vb-shimmer::after { background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.55) 50%, transparent 70%); }
 /* ---- api.php ---- */
 :root[data-site-theme="warm"] .ap h3 { color: #141413; }
 :root[data-site-theme="warm"] .ap code { background: rgba(217,119,87,0.1); }
@@ -408,6 +409,19 @@
 :root[data-site-theme="warm"] .cl-new { color: #141413; background: var(--w-green,#788c5d); }
 :root[data-site-theme="warm"] .cl-rel.is-new::before { background: var(--w-green,#788c5d); box-shadow: 0 0 12px var(--accent-green,rgba(120,140,93,0.6)); }
 :root[data-site-theme="warm"] .cl-since { border: 1px solid rgba(120,140,93,0.45); background: rgba(120,140,93,0.07); }
+/* ---- community.css ---- */
+:root[data-site-theme="warm"] .cm-card h3 { color: var(--text-main, #8f3e1f); }
+:root[data-site-theme="warm"] .cm-chip.bad { border-color: var(--accent-red, #e5736a); color: #141413; }
+:root[data-site-theme="warm"] .cm-img { background: var(--bg-color, #faf9f5); }
+:root[data-site-theme="warm"] .gm-flash { color: var(--text-main, #8f3e1f); }
+:root[data-site-theme="warm"] .gm-flash.err { border-color: var(--accent-red, #e5736a); }
+:root[data-site-theme="warm"] .cm-fmt code { background: rgba(255,255,255,0.18); }
+:root[data-site-theme="warm"] .cm-place.p1 { background: rgba(106,155,204,0.16); }
+:root[data-site-theme="warm"] .cm-step h3::before { background: var(--w-orange); color: #141413; }
+:root[data-site-theme="warm"] .cm-help .btn[aria-pressed="true"] { background: var(--w-orange); color: #141413; }
+:root[data-site-theme="warm"] .gm-video { background: var(--bg-color, #faf9f5); }
+:root[data-site-theme="warm"] .cm-dlg { background: var(--bg-color, #faf9f5); color: var(--text-main, #8f3e1f); }
+:root[data-site-theme="warm"] .cm-dlg::backdrop { background: rgba(0,0,0,0.3); }
 /* ---- con.css ---- */
 :root[data-site-theme="warm"] .cn-pick.on { background: rgba(106,155,204,0.1); box-shadow: 0 0 14px rgba(106,155,204,0.11); }
 :root[data-site-theme="warm"] .cn-sub { color: #56544d; }
@@ -1158,6 +1172,19 @@
 :root[data-site-theme="warm"] .ps-toast { background: var(--w-blue); color: #141413; }
 :root[data-site-theme="warm"] .ps-toast.bad { background: var(--w-red); color: #141413; }
 :root[data-site-theme="warm"] .ps-qr { background: #ffffff; }
+:root[data-site-theme="warm"] .ps-views-nav .btn.on, :root[data-site-theme="warm"] .ps-seg .btn.on { background: rgba(217,119,87,0.1); }
+:root[data-site-theme="warm"] .ps-day { border-right: 1px solid rgba(217,119,87,0.12); border-bottom: 1px solid rgba(217,119,87,0.12); }
+:root[data-site-theme="warm"] .ps-day.out { background: rgba(250,249,245,0.38); }
+:root[data-site-theme="warm"] .ps-day.over { background: rgba(106,155,204,0.12); }
+:root[data-site-theme="warm"] .ps-chip { background: rgba(217,119,87,0.14); border: 1px solid rgba(217,119,87,0.45); }
+:root[data-site-theme="warm"] .ps-chip.conf { background: rgba(229,115,106,0.14); }
+:root[data-site-theme="warm"] .ps-sw.vrc, :root[data-site-theme="warm"] .ps-ch-vrc { background: var(--w-orange); }
+:root[data-site-theme="warm"] .ps-sw.oth, :root[data-site-theme="warm"] .ps-ch-oth { background: #b0aea5; fill: #56544d; }
+:root[data-site-theme="warm"] .ps-ch-grid { stroke: rgba(86,84,77,0.85); }
+:root[data-site-theme="warm"] .ps-ch-bar.on .ps-ch-hit { fill: rgba(86,84,77,0.85); }
+:root[data-site-theme="warm"] .ps-tip { background: var(--bg-color, #faf9f5); }
+:root[data-site-theme="warm"] .ps-top-b { background: rgba(176,174,165,0.15); }
+:root[data-site-theme="warm"] .ps-top-b i { background: var(--w-orange); }
 /* ---- search.php ---- */
 :root[data-site-theme="warm"] .sr-hit { border-bottom: 1px solid rgba(20,20,19,0.1); }
 /* ---- status.php ---- */
@@ -1171,6 +1198,8 @@
 :root[data-site-theme="warm"] .st-inc.done { border-color: #788c5d; }
 /* ---- u.php ---- */
 :root[data-site-theme="warm"] .up-av { background: linear-gradient(135deg,var(--w-orange),var(--w-blue)); color: #141413; }
+:root[data-site-theme="warm"] .up-dot { background: #b0aea5; }
+:root[data-site-theme="warm"] .up-dot.on { background: var(--w-green,#788c5d); }
 /* ---- uebersetzen.php ---- */
 :root[data-site-theme="warm"] .tc-bar i { background: var(--w-orange); }
 :root[data-site-theme="warm"] .tc-miss { color: #2d5a87; }
@@ -1312,3 +1341,8 @@
 /* frei wählbare Farben (z. B. Rollenfarbe, im HTML als --rc) als Schrift: mit Dunkel mischen, damit jede Farbe auf Hell lesbar bleibt (≥ 4,5:1) */
 :root[data-site-theme="warm"] [style*="--rc"]:is(small, span:not(.av), a:not(.dh-avatar), b) { color: color-mix(in srgb, var(--rc) 35%, #141413) !important; }
 :root[data-site-theme="warm"] body::before { display: none; }   /* Bildschirm-Zeilenraster der dunklen HUD-Optik entfällt */
+/* 9.3 Poster-Statistik: Balken/Legende gleich eingefärbt, Raster zurückhaltend */
+:root[data-site-theme="warm"] .ps-sw.vrc, :root[data-site-theme="warm"] .ps-ch-vrc { background: #c15f3c; fill: #c15f3c; }
+:root[data-site-theme="warm"] .ps-sw.oth, :root[data-site-theme="warm"] .ps-ch-oth { background: #8a877d; fill: #8a877d; }
+:root[data-site-theme="warm"] .ps-ch-grid { stroke: rgba(86, 84, 77, .25); }
+:root[data-site-theme="warm"] .ps-ch-bar.on .ps-ch-hit { fill: rgba(86, 84, 77, .10); }

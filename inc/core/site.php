@@ -60,6 +60,11 @@ const PERMISSIONS = [
     'collab.moderate'        => ['Kollab-Suche moderieren: gemeldete Gesuche prüfen, ausblenden, freigeben & löschen', 'Community'],
     'newsletter.manage'      => ['Creator-Newsletter: Ausgaben schreiben, Vorschau, Testmail, Versand starten/anhalten, Versand-Protokoll & Einstellungen', 'Inhalte'],
     'voice.moderate'         => ['Sprachräume moderieren: in allen Kanälen stumm schalten, verschieben, hinauswerfen', 'Community'],
+    'contests.create'        => ['Wettbewerbe & Game-Jams: eigene anlegen, bearbeiten und deren Einreichungen/Stimmen moderieren', 'Community'],
+    'contests.manage'        => ['Wettbewerbe & Game-Jams: alle verwalten, disqualifizieren, Stimmen ungültig machen, Meldungen & Einstellungen', 'Community'],
+    'showcase.edit'          => ['Showcase: wöchentliche Highlights auswählen, ordnen und bearbeiten', 'Community'],
+    'tutorials.write'        => ['Tutorials schreiben und zur Prüfung einreichen', 'Community'],
+    'tutorials.review'       => ['Tutorials prüfen, veröffentlichen, ablehnen und zurückziehen + Kategorien', 'Community'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }
