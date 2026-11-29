@@ -377,6 +377,10 @@ try {
     t($r['_code'] === 200 && ($r['updated'] ?? 0) === 1 && vo_channel($mGen)['mumble_id'] === 17, 'HTTP POST voice/sync map');
     $r = call('POST', 'voice/sync', null, $b . ' ', $signed('POST', $b));
     t($r['_code'] === 401, 'HTTP POST voice/sync: veränderter Inhalt → 401');
+    // Anmeldespitze: der Authenticator ruft consume je Anmeldung – eigener Topf (600/min) statt des allgemeinen Limits ohne Schlüssel (30/min)
+    $codes = [];
+    for ($i = 0; $i < 35; $i++) { $b = json_encode(['op' => 'consume', 'jti' => vo_b64u(random_bytes(16)), 'uid' => 1]); $codes[] = call('POST', 'voice/sync', null, $b, $signed('POST', $b))['_code']; }
+    t(!in_array(429, $codes, true) && count(array_unique($codes)) === 1 && $codes[0] === 200, 'HTTP: 35 consume-Aufrufe in einer Minute ohne 429 (eigenes Limit für voice/sync)');
     vo_set(['token_rate' => '2']);
     $codes = []; for ($i = 0; $i < 4; $i++) $codes[] = call('POST', 'voice/token', $K['clubber'], '{}')['_code'];
     t(in_array(429, $codes, true) && $codes[0] === 200, 'HTTP: Rate-Limit je Konto → 429 (' . implode(',', $codes) . ')');
