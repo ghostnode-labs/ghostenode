@@ -769,7 +769,8 @@ function mkt_catalog(?array $viewer = null): array {
         $out[] = ['type' => 'plugin', 'ref' => (string)$p['id'], 'name' => $v['name'], 'icon' => $v['icon'] ?: '🧩', 'description' => $v['description'], 'author' => $v['author'], 'owner' => (int)$p['owner'],
             'tags' => $v['tags'] ?? [], 'category' => MK_CATS[$p['category'] ?? 'other'] ?? '', 'updated' => (int)$v['uploaded'], 'downloads' => (int)($p['downloads'] ?? 0),
             'rating' => $rat['plugin'][$p['id']] ?? [0, 0], 'extra' => ['version' => $v['version'], 'apps' => $v['apps'] ?? ['vrc'], 'permissions' => $v['permissions'], 'size' => (int)$v['size'],
-                'homepage' => $v['homepage'], 'nexus' => $v['nexus'], 'changelog' => $v['changelog'] ?? '', 'groups' => $v['groups'] ?? []]];
+                'homepage' => $v['homepage'], 'nexus' => $v['nexus'], 'changelog' => $v['changelog'] ?? '', 'groups' => $v['groups'] ?? [],
+                'format' => (int)($v['format'] ?? 1), 'settings' => (int)($v['settings'] ?? 0), 'panel' => !empty($v['panel'])]];   // 9.4 Plugins 2.0
     }
     foreach (tm_load() as $t) {
         if (($t['status'] ?? '') !== 'approved') continue;

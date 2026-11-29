@@ -23,6 +23,10 @@ const MK_PERM_APPS = ['chatbox' => ['vrc'], 'osc' => ['vrc'], 'game' => ['vrc'],
 const MK_CATS = ['tools' => '🛠 Werkzeuge', 'chatbox' => '💬 Chatbox', 'osc' => '🎛 OSC & Avatar', 'social' => '👥 Freunde, Clan & Gruppen', 'stream' => '📺 Stream',
     'inventory' => '🎒 Inventar & Loadouts', 'stats' => '📊 Statistik', 'admin' => '🛡 Admin & Moderation', 'fun' => '🎉 Spaß', 'other' => '🧩 Sonstiges'];
 const MK_TAG = '/^[a-z0-9äöüß][a-z0-9äöüß-]{1,19}$/u';
+/** 9.4 Plugins 2.0: erlaubte plugin.json-"format"-Werte (1 = bisher, 2 = Einstellungs-Seite + eigenes Panel, VRC Nexus ab 9.4) */
+const MK_FORMATS = [1, 2];
+/** 9.4: Recht „adult“ (nur Format 2) wird im öffentlichen Marktplatz nie angenommen (18+-Trennung) – nur als Datei direkt in der App */
+const MK_PERMS_PRIVATE = ['adult'];
 const MK_MAX_PACK = 6 * 1024 * 1024;
 const MK_MAX_UNPACKED = 8 * 1024 * 1024;
 const MK_ID = '/^[a-z0-9][a-z0-9-]{1,39}$/';
@@ -61,24 +65,38 @@ function mk_inspect(string $file): array {
     $z = new ZipArchive();
     if ($z->open($file) !== true) throw new InvalidArgumentException('Keine gültige .nxp-Datei (ZIP erwartet).');
     if ($z->numFiles > 200) { $z->close(); throw new InvalidArgumentException('Zu viele Dateien (max. 200).'); }
-    $total = 0; $manifest = null;
+    $total = 0; $manifest = null; $names = [];
     for ($i = 0; $i < $z->numFiles; $i++) {
         $st = $z->statIndex($i); $n = (string)$st['name'];
         if ($n === '' || $n[0] === '/' || strpos($n, '\\') !== false || preg_match('#(^|/)\.\.(/|$)#', $n) || preg_match('/^[a-zA-Z]:/', $n)) { $z->close(); throw new InvalidArgumentException('Unerlaubter Pfad im Paket: ' . $n); }
         $total += (int)$st['size'];
         if ((int)$st['size'] > 3 * 1024 * 1024) { $z->close(); throw new InvalidArgumentException('Datei zu groß (max. 3 MB): ' . $n); }
         if ($n === 'plugin.json') $manifest = $z->getFromIndex($i);
+        $names[] = $n;
     }
     $z->close();
     if ($total > MK_MAX_UNPACKED) throw new InvalidArgumentException('Entpackt zu groß (max. 8 MB).');
     $m = json_decode((string)$manifest, true);
     if (!is_array($m)) throw new InvalidArgumentException('plugin.json fehlt oder ist kein gültiges JSON.');
-    if ((int)($m['format'] ?? 0) !== 1) throw new InvalidArgumentException('plugin.json: "format" muss 1 sein.');
+    $format = (int)($m['format'] ?? 0);
+    if (!in_array($format, MK_FORMATS, true)) throw new InvalidArgumentException('plugin.json: "format" muss 1 oder 2 sein.');
     $id = (string)($m['id'] ?? ''); $ver = (string)($m['version'] ?? '');
     if (!preg_match(MK_ID, $id)) throw new InvalidArgumentException('plugin.json: ungültige "id" (a–z, 0–9, -, 2–40 Zeichen).');
     if (!preg_match(MK_VER, $ver)) throw new InvalidArgumentException('plugin.json: "version" im Format 1.2.3 angeben.');
     $perms = array_values(array_unique(array_map('strval', (array)($m['permissions'] ?? []))));
+    foreach ($perms as $p) if (in_array($p, MK_PERMS_PRIVATE, true)) throw new InvalidArgumentException('Plugins mit dem Recht „' . $p . '“ werden im öffentlichen Marktplatz nicht angenommen.');
     foreach ($perms as $p) if (!isset(MK_PERMS[$p])) throw new InvalidArgumentException('plugin.json: unbekanntes Recht „' . $p . '“.');
+    // 9.4 Plugins 2.0: nur grob prüfen (die App prüft Schema und Panel streng) – Anzahl Einstellungsfelder, Panel-Datei vorhanden
+    $v2 = [];
+    if ($format === 2) {
+        if (isset($m['settings']) && (!is_array($m['settings']) || !array_is_list($m['settings']) || count($m['settings']) > 40)) throw new InvalidArgumentException('plugin.json: "settings" muss eine Liste mit höchstens 40 Feldern sein.');
+        $panel = $m['panel'] ?? null;
+        if ($panel !== null && $panel !== false) {
+            $pf = is_array($panel) ? (string)($panel['file'] ?? 'panel.html') : '';
+            if (!preg_match('#^[\w-]+(/[\w-]+)*\.html$#', $pf) || !in_array($pf, $names, true)) throw new InvalidArgumentException('plugin.json: "panel" braucht eine .html-Datei im Paket.');
+        }
+        $v2 = ['format' => 2, 'settings' => count((array)($m['settings'] ?? [])), 'panel' => $panel !== null && $panel !== false];
+    }
     $groups = array_values(array_filter(array_map('strval', (array)($m['groups'] ?? [])), fn($g) => preg_match('/^grp_[0-9a-f-]{36}$/i', $g)));
     if (in_array('vrchat', $perms, true) && !$groups) throw new InvalidArgumentException('Recht „vrchat“ braucht "groups".');
     $apps = array_values(array_intersect(array_keys(MK_APPS), array_map('strval', (array)($m['apps'] ?? ['vrc']))));
@@ -88,7 +106,7 @@ function mk_inspect(string $file): array {
     $home = (string)($m['homepage'] ?? '');
     return ['id' => $id, 'version' => $ver, 'name' => $cut($m['name'] ?? $id, 60) ?: $id, 'author' => $cut($m['author'] ?? '', 60), 'description' => $cut($m['description'] ?? '', 500),
         'icon' => mb_substr((string)($m['icon'] ?? '🧩'), 0, 4) ?: '🧩', 'nexus' => preg_replace('/[^0-9.<>=]/', '', (string)($m['nexus'] ?? '')), 'd2nexus' => preg_replace('/[^0-9.<>=]/', '', (string)($m['d2nexus'] ?? '')), 'permissions' => $perms, 'groups' => array_slice($groups, 0, 5),
-        'homepage' => preg_match('#^https://[^\s"<>]{3,300}$#', $home) ? $home : '', 'apps' => $apps, 'tags' => mk_tags((array)($m['tags'] ?? []))];
+        'homepage' => preg_match('#^https://[^\s"<>]{3,300}$#', $home) ? $home : '', 'apps' => $apps, 'tags' => mk_tags((array)($m['tags'] ?? []))] + $v2;
 }
 /** Tags säubern: klein, 2–20 Zeichen, höchstens 8 */
 function mk_tags($raw): array {
@@ -169,7 +187,9 @@ function mk_index(): array {
         $out[] = ['id' => $p['id'], 'name' => $v['name'], 'version' => $v['version'], 'author' => $v['author'], 'description' => $v['description'], 'icon' => $v['icon'],
             'category' => $p['category'] ?? 'other', 'apps' => $v['apps'] ?? ['vrc'], 'tags' => $v['tags'] ?? [], 'permissions' => $v['permissions'], 'groups' => $v['groups'], 'nexus' => $v['nexus'], 'd2nexus' => $v['d2nexus'] ?? '', 'homepage' => $v['homepage'],
             'size' => $v['size'], 'sha256' => $v['sha256'], 'updated' => $v['uploaded'], 'downloads' => (int)($p['downloads'] ?? 0), 'changelog' => $v['changelog'] ?? '',
-            'url' => mk_base_url() . '/market.php?dl=' . rawurlencode($p['id']) . '&v=' . rawurlencode($v['version'])];
+            'url' => mk_base_url() . '/market.php?dl=' . rawurlencode($p['id']) . '&v=' . rawurlencode($v['version'])]
+            // 9.4 Plugins 2.0: Zusatzfelder nur bei Format 2 – Einträge für Format 1 bleiben genau wie bisher
+            + (($v['format'] ?? 1) === 2 ? ['format' => 2, 'settings' => (int)($v['settings'] ?? 0), 'panel' => !empty($v['panel'])] : []);
     }
     usort($out, fn($a, $b) => strcasecmp($a['name'], $b['name']));
     $index = json_encode(['format' => 1, 'generated' => time(), 'apps' => array_keys(MK_APPS), 'plugins' => $out], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
