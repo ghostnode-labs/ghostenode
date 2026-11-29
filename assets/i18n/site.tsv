@@ -468,3 +468,41 @@ Meistgesehen	Most viewed	Plus vus	閲覧数順
 Veröffentlicht	Published	Publié	公開済み
 In Prüfung	In review	En vérification	レビュー中
 Überarbeiten	Needs changes	À retravailler	要修正
+// 9.3 Fehlerseiten (inc/core/errors.php)
+Ungültige Anfrage	Invalid request	Requête invalide	無効なリクエスト
+Die Anfrage war unvollständig oder fehlerhaft. Lade die Seite neu oder starte von der Startseite.	The request was incomplete or malformed. Reload the page or start from the home page.	La requête était incomplète ou erronée. Recharge la page ou repars de l'accueil.	リクエストが不完全または不正でした。ページを再読み込みするか、トップページから始めてください。
+Anmeldung nötig	Sign-in required	Connexion requise	ログインが必要です
+Diese Seite ist nur nach der Anmeldung zugänglich.	This page is only available after signing in.	Cette page n'est accessible qu'après connexion.	このページはログイン後のみ利用できます。
+Zutritt verweigert	Access denied	Accès refusé	立ち入り禁止
+Dieser Bereich wird bewacht. Für dich ist hier kein Durchgang vorgesehen.	This area is guarded. There is no way through for you here.	Cette zone est surveillée. Aucun passage n'est prévu pour toi ici.	このエリアは警備されています。あなたの通行は許可されていません。
+Seite nicht gefunden	Page not found	Page introuvable	ページが見つかりません
+Diese Seite gibt es nicht (mehr). Vielleicht hat sich der Link geändert – oder ein Geist hat ihn mitgenommen.	This page does not exist (any more). Maybe the link changed – or a ghost took it away.	Cette page n'existe pas (ou plus). Le lien a peut-être changé – ou un fantôme l'a emporté.	このページは存在しません（または削除されました）。リンクが変わったか、幽霊が持ち去ったのかもしれません。
+Methode nicht erlaubt	Method not allowed	Méthode non autorisée	許可されていないメソッド
+Diese Adresse versteht die Art der Anfrage nicht. Öffne die Seite ganz normal über einen Link.	This address does not accept this kind of request. Open the page normally via a link.	Cette adresse ne comprend pas ce type de requête. Ouvre la page normalement via un lien.	このアドレスはこの種類のリクエストに対応していません。通常のリンクからページを開いてください。
+Zeitüberschreitung	Timeout	Délai dépassé	タイムアウト
+Die Anfrage hat zu lange gedauert und wurde abgebrochen. Bitte versuche es noch einmal.	The request took too long and was cancelled. Please try again.	La requête a pris trop de temps et a été annulée. Réessaie, s'il te plaît.	リクエストに時間がかかりすぎたため中止されました。もう一度お試しください。
+Dauerhaft entfernt	Permanently removed	Supprimée définitivement	完全に削除されました
+Diese Seite wurde bewusst entfernt und kommt nicht wieder.	This page was removed on purpose and will not come back.	Cette page a été retirée volontairement et ne reviendra pas.	このページは意図的に削除され、戻ることはありません。
+Datei oder Anfrage zu groß	File or request too large	Fichier ou requête trop volumineux	ファイルまたはリクエストが大きすぎます
+Das Gesendete ist größer als erlaubt. Wähle eine kleinere Datei oder kürze den Inhalt.	What you sent is larger than allowed. Choose a smaller file or shorten the content.	Ce que tu as envoyé dépasse la taille autorisée. Choisis un fichier plus petit ou raccourcis le contenu.	送信内容が許可サイズを超えています。小さいファイルを選ぶか、内容を短くしてください。
+Zu viele Anfragen	Too many requests	Trop de requêtes	リクエストが多すぎます
+Du warst gerade sehr schnell unterwegs. Warte einen Moment, dann geht es weiter.	You were moving very fast. Wait a moment, then you can continue.	Tu es allé très vite. Attends un instant, puis tu pourras continuer.	とても速く操作されました。少し待ってから続けてください。
+Interner Fehler	Internal error	Erreur interne	内部エラー
+Hier ist etwas schiefgelaufen – nicht deine Schuld. Wir kümmern uns darum. Bitte versuche es gleich noch einmal.	Something went wrong here – not your fault. We are on it. Please try again in a moment.	Quelque chose s'est mal passé – ce n'est pas de ta faute. Nous nous en occupons. Réessaie dans un instant.	問題が発生しました。あなたのせいではありません。対応中です。しばらくしてからもう一度お試しください。
+Server nicht erreichbar	Server unreachable	Serveur injoignable	サーバーに接続できません
+Ein Teil der Webseite antwortet gerade nicht richtig. Meist ist das nach wenigen Minuten wieder vorbei.	Part of the website is not answering properly right now. This is usually over after a few minutes.	Une partie du site ne répond pas correctement pour le moment. C'est généralement résolu en quelques minutes.	ウェブサイトの一部が正しく応答していません。通常は数分で回復します。
+Gerade nicht verfügbar	Currently unavailable	Momentanément indisponible	現在利用できません
+Die Webseite ist kurz nicht erreichbar oder wird gewartet. Bitte versuche es in ein paar Minuten noch einmal.	The website is briefly unavailable or under maintenance. Please try again in a few minutes.	Le site est brièvement indisponible ou en maintenance. Réessaie dans quelques minutes.	ウェブサイトは一時的に利用できないか、メンテナンス中です。数分後にもう一度お試しください。
+Server antwortet nicht	Server not responding	Le serveur ne répond pas	サーバーが応答しません
+Die Antwort hat zu lange gedauert. Bitte versuche es in einer Minute noch einmal.	The answer took too long. Please try again in a minute.	La réponse a pris trop de temps. Réessaie dans une minute.	応答に時間がかかりすぎました。1分後にもう一度お試しください。
+Wartungsarbeiten	Maintenance	Maintenance	メンテナンス中
+Wir arbeiten gerade an GhostNode. Wir sind gleich wieder da.	We are working on GhostNode right now. We will be right back.	Nous travaillons sur GhostNode. Nous revenons tout de suite.	現在GhostNodeを作業中です。まもなく戻ります。
+Angefragte Adresse:	Requested address:	Adresse demandée :	リクエストされたアドレス：
+Bitte versuche es in einigen Minuten noch einmal.	Please try again in a few minutes.	Réessaie dans quelques minutes.	数分後にもう一度お試しください。
+Bitte versuche es in etwa einer Minute noch einmal.	Please try again in about a minute.	Réessaie dans environ une minute.	1分ほど後にもう一度お試しください。
+Neu laden	Reload	Recharger	再読み込み
+Zurück	Back	Retour	戻る
+Suchen	Search	Rechercher	検索
+Status der Dienste	Service status	État des services	サービスの状態
+Fehler-ID	Error ID	ID d'erreur	エラーID
+Nenne uns diese ID, wenn du dich meldest – so finden wir den Eintrag sofort.	Tell us this ID when you get in touch – that way we find the entry right away.	Indique-nous cet ID quand tu nous contactes – nous retrouverons l'entrée tout de suite.	ご連絡の際はこのIDをお知らせください。すぐに該当の記録を確認できます。

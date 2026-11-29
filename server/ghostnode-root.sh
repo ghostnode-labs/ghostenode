@@ -900,6 +900,11 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schre
             echo "        proxy_send_timeout 3600s;"
             echo "    }"
         fi
+        if [ "$kind" = web ] && [ -n "${WEB_DIR:-}" ]; then   # 9.3: Fehlerseiten, die auch ohne PHP/Apache erscheinen (errors/*.html, reines HTML)
+            echo "    error_page 413 /__gn_err/413.html;"; echo "    error_page 500 /__gn_err/500.html;"; echo "    error_page 502 /__gn_err/502.html;"
+            echo "    error_page 503 /__gn_err/503.html;"; echo "    error_page 504 /__gn_err/504.html;"
+            echo "    location ^~ /__gn_err/ { internal; alias $WEB_DIR/errors/; add_header Cache-Control \"no-store\" always; add_header X-Robots-Tag \"noindex\" always; }"
+        fi
         echo "    location / {"
         echo "        proxy_pass http://$up;"
         echo "        proxy_http_version 1.1;"

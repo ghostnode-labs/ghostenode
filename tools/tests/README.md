@@ -270,3 +270,14 @@ https-/VRChat-Links, Videos nur YouTube (nocookie)/Vimeo als Klick-Platzhalter, 
 Stimmen geheim bis zum Ende (auch für die Moderation), alles-oder-nichts beim Abstimm-Formular, gesperrter Zeitplan nach Beginn der Abstimmung,
 Gleichstand (1, 1, 3), Disqualifizieren/Stimmen ungültig, Showcase-Wochen/Archiv/Vorschläge, Tutorial-Prüfung, „hat geholfen“, Suche, Admin-Einstellungen,
 Meldungen nach Recht, CSRF/Herkunft und das Wörterbuch.
+
+## Fehlerseiten (9.3: inc/core/errors.php, errors.php, errors/*.html)
+
+```bash
+php tools/tests/errors_test.php                 # startet kurz einen eingebauten Server auf einer Testkopie (SQLite, Wegwerf-Ordner)
+php tools/build-static-errors.php               # statische Rückfallseiten errors/{413,500,502,503,504}.html neu erzeugen (Test prüft, dass sie aktuell sind)
+```
+
+Geprüft: alle 13 Codes (Statuscode, noindex, no-store, Retry-After bei 429/503, Allow bei 405), keine Interna (Pfade, SQL, Stack-Traces) – auch bei unbehandelter Ausnahme,
+Fehler-ID `GN-XXXXXXXX` (zufällig) steht mit Einzelheiten im PHP-Fehlerprotokoll, JSON für Schnittstellen, Maskierung von Pfad/Wartungstext/Rechte-Hinweis,
+Wartungsmeldung des Admins bleibt erhalten, genau eine hervorgehobene Aktion, keine externen Ressourcen, Wörterbuch, `.htaccess`/nginx-Verweise.

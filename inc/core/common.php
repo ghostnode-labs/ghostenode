@@ -167,3 +167,6 @@ if (PHP_SAPI !== 'cli' && !empty($_SERVER['HTTP_HOST'])) {
 // Webseite 2.0: einheitliches Menü auf allen Seiten
 require_once __DIR__ . '/sitenav.php';
 sitenav_start();
+// 9.3: unbehandelte Fehler → saubere 500er-Seite mit Fehler-ID
+require_once __DIR__ . '/errors.php';
+errors_install_handlers();
