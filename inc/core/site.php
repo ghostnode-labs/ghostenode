@@ -58,6 +58,11 @@ const PERMISSIONS = [
     'licenses.manage'        => ['Nexus-Lizenzen & Tags: Schlüssel ausstellen, verlängern, sperren, Tags ändern, Protokoll & CSV-Export', 'Community'],
     'voice.admin'            => ['Sprachräume (Voice 2.0) verwalten: Kanäle, Sichtbarkeit, Standardwerte, Server-Einstellungen, Tokens – und in der App alle Kanäle sehen (18+ nur mit eigener Freigabe)', 'Community'],
     'voice.moderate'         => ['Sprachräume moderieren: in allen Kanälen stumm schalten, verschieben, hinauswerfen', 'Community'],
+    'contests.create'        => ['Wettbewerbe & Game-Jams: eigene anlegen, bearbeiten und deren Einreichungen/Stimmen moderieren', 'Community'],
+    'contests.manage'        => ['Wettbewerbe & Game-Jams: alle verwalten, disqualifizieren, Stimmen ungültig machen, Meldungen & Einstellungen', 'Community'],
+    'showcase.edit'          => ['Showcase: wöchentliche Highlights auswählen, ordnen und bearbeiten', 'Community'],
+    'tutorials.write'        => ['Tutorials schreiben und zur Prüfung einreichen', 'Community'],
+    'tutorials.review'       => ['Tutorials prüfen, veröffentlichen, ablehnen und zurückziehen + Kategorien', 'Community'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }
