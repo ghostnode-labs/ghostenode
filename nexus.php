@@ -1407,7 +1407,7 @@ session_write_close();
     <section class="vx-tab" data-pane="clubs" hidden><div id="nwClubs" class="nw"></div></section>
     <section class="vx-tab" data-pane="wiki" hidden><div id="nwWiki" class="nw"></div></section>
     <section class="vx-tab" data-pane="pulse" hidden><div id="nwPulse" class="nw"></div></section>
-    <section class="vx-tab" data-pane="erp" hidden><div id="nwErp" class="nw"></div></section>
+    <section class="vx-tab" data-pane="erp" hidden><p class="vx-small" style="margin:0 0 10px"><a href="regeln18.php">📜 Community-Regeln 18+</a> · <a href="daten18.php">🔒 Privatsphäre &amp; Daten (Ein-Klick-Privat, Export, Löschen)</a></p><div id="nwErp" class="nw"></div></section>
     <section class="vx-tab" data-pane="mynx" hidden><div id="nxpPane" class="nw"></div></section>
     <section class="vx-tab" data-pane="client" hidden><div id="clientPane" class="nc"></div></section>
     <section class="vx-tab" data-pane="account" hidden>

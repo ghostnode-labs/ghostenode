@@ -1,0 +1,126 @@
+<?php
+declare(strict_types=1);
+/**
+ * 9.4 🔞 18+: Privatsphäre & Daten – Ein-Klick-Privat (alle Geräte), Export aller 18+-Daten als verschlüsselte Datei, Löschen.
+ * <title>18+: Privatsphäre & Daten</title>
+ * Nur angemeldet und mit verbundenem VRChat-Konto. Zeigt nie 18+-Inhalte, nur Anzahlen – Löschen und Privat gehen deshalb auch,
+ * wenn NSFW aus oder die Altersbestätigung abgelaufen ist (eigene Daten löschen geht immer). Jede Aktion: POST + CSRF (guard_post),
+ * Löschen zusätzlich mit Haken + eingetipptem „LÖSCHEN“. Logik: inc/modules/adult94.php.
+ */
+require_once __DIR__ . '/inc/core/common.php';
+require_once __DIR__ . '/inc/core/pages.php';
+auth_require_setup();
+require_once __DIR__ . '/inc/modules/adult94.php';
+require_once __DIR__ . '/inc/modules/botsso.php';
+
+$me = current_user();
+if (!$me) { header('Location: admin.php?next=daten18.php'); exit; }
+guard_post();
+$uid = (int)$me['id'];
+$va = vrc_account($uid);
+$vid = strtolower((string)($va['vrc_id'] ?? ''));
+if (!nx_uid_ok($vid)) $vid = '';
+$msg = ''; $bad = false;
+header('Referrer-Policy: same-origin');
+header('Cache-Control: no-store');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $act = (string)($_POST['action'] ?? '');
+    try {
+        if (in_array($act, ['private_on', 'private_off'], true)) {
+            if ($vid === '') throw new NxError('Erst ein VRChat-Konto verbinden.');
+            a94_private_set($vid, $act === 'private_on', 'web');
+            audit('18+: Ein-Klick-Privat ' . ($act === 'private_on' ? 'an' : 'aus'));
+            $msg = $act === 'private_on' ? '🕶 Privat ist an – 18+ ist auf der Webseite aus, deine Apps übernehmen es in wenigen Minuten.' : 'Privat auf der Webseite beendet (deine Geräte beendest du je Gerät).';
+        } elseif ($act === 'export') {
+            $bin = a94_seal(a94_collect($uid, $vid), (string)($_POST['pass'] ?? ''));
+            audit('18+: Daten exportiert');
+            header('Content-Type: application/octet-stream');
+            header('Content-Disposition: attachment; filename="ghostnode-18plus-' . date('Y-m-d') . '.gn18"');
+            header('Content-Length: ' . strlen($bin));
+            echo $bin;
+            exit;
+        } elseif ($act === 'delete') {
+            if (empty($_POST['sure']) || mb_strtoupper(trim((string)($_POST['confirm'] ?? ''))) !== 'LÖSCHEN') throw new NxError('Zum Löschen den Haken setzen und „LÖSCHEN“ eintippen.');
+            $n = a94_delete($uid, $vid, 'web');
+            audit('18+: alle 18+-Daten gelöscht', implode(', ', array_keys($n)));
+            $msg = '🗑 Gelöscht: ' . (array_sum($n) ?: 0) . ' Einträge. NSFW ist aus. Deinen Altersstatus verwaltest du auf „Mein Bereich“.';
+        } else throw new NxError('Unbekannte Aktion.');
+    } catch (NxError $e) { $msg = '⚠ ' . $e->getMessage(); $bad = true; }
+}
+$priv = $vid !== '' && a94_private($vid);
+$counts = a94_counts($uid, $vid);
+$v18 = botsso_verified18($me);
+?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>18+: Privatsphäre & Daten · GhostNode</title>
+<meta name="robots" content="noindex">
+<?php echo emoji_favicon('🔒'); ?>
+<link rel="stylesheet" href="assets/css/hud.css">
+<style>
+body.a94{padding:0;display:block}
+.a94-wrap{box-sizing:border-box;width:100%;padding-top:28px;padding-bottom:60px}
+.a94-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:979px){.a94-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:519px){.a94-grid{grid-template-columns:minmax(0,1fr)}}
+.a94-grid>.sz-s{grid-column:span 1}.a94-grid>.sz-m{grid-column:span 2}.a94-grid>.sz-l{grid-column:span 3}.a94-grid>.sz-xl{grid-column:1 / -1}
+@media (max-width:979px){.a94-grid>.sz-l{grid-column:1 / -1}}
+@media (max-width:519px){.a94-grid>*{grid-column:1 / -1 !important}}
+.a94-card{border:1px solid var(--border-color);border-radius:10px;background:var(--panel-bg);padding:18px 20px;min-width:0;box-sizing:border-box}
+.a94-card h1{margin:0 0 6px;font-size:1.5rem}.a94-card h2{margin:0 0 10px;font-size:1rem;color:var(--accent-gold);letter-spacing:.5px}
+.a94-muted{color:var(--text-muted);font-size:.85rem;line-height:1.5}
+.a94-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.a94-row input[type=password],.a94-row input[type=text]{flex:1;min-width:0;min-height:36px;box-sizing:border-box}
+@media (max-width:519px){.a94-row input[type=password],.a94-row input[type=text]{flex-basis:100%}}
+.a94-msg{padding:10px 14px;border-left:3px solid var(--accent-gold);background:rgba(243,194,98,.08);margin:0;overflow-wrap:anywhere}
+.a94-msg.bad{border-left-color:#ff5c5c}
+.a94-list{margin:8px 0 0;padding-left:18px;font-size:.9rem;line-height:1.6;overflow-wrap:anywhere}
+.a94-check{display:flex;gap:8px;align-items:flex-start;font-size:.9rem;min-height:28px;margin-top:8px}
+.a94-check input{margin-top:3px;min-width:18px;min-height:18px}
+.a94-card a{color:var(--accent-cyan)}
+.a94-card a:focus-visible,.a94-card button:focus-visible,.a94-card input:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
+</style></head><body class="a94">
+<main class="wrapper a94-wrap" id="main">
+<div class="a94-grid nx-masonry">
+<section class="a94-card sz-xl">
+    <h1>🔒 18+: Privatsphäre & Daten</h1>
+    <p class="a94-muted" style="margin:0">Deine 18+-Grenzen und Einstellungen liegen nicht hier, sondern Ende-zu-Ende-verschlüsselt in deinen Apps – die Webseite sieht davon nur Zufallsdaten. Hier steuerst du „Privat“ für alle Geräte und verwaltest, was die Webseite selbst an 18+-Daten zu deinem Konto hat.</p>
+</section>
+<?php if ($msg !== ''): ?><section class="a94-card sz-xl" role="status"><p class="a94-msg<?php echo $bad ? ' bad' : ''; ?>"><?php echo e($msg); ?></p></section><?php endif; ?>
+<?php if ($vid === ''): ?>
+<section class="a94-card sz-xl"><h2>Kein VRChat-Konto verbunden</h2><p class="a94-muted">18+-Daten gehören zu deinem Nexus-Konto (VRChat-ID). Verbinde VRChat im Dashboard bzw. in VRC Nexus. Daten der NSFW-Galerie dieses Webseiten-Kontos: <?php echo (int)array_sum(array_intersect_key($counts, array_flip(['nsfw_favs', 'nsfw_saved', 'nsfw_age']))); ?> Einträge.</p></section>
+<?php endif; ?>
+<section class="a94-card sz-m">
+    <h2>🕶 Ein-Klick-Privat (alle Geräte)</h2>
+    <p class="a94-muted">Blendet 18+ hier aus, deine Partner sehen dich als „nicht verfügbar“, und VRC Nexus auf PC, Laptop, Uhr und Handy schaltet in den Privat-Modus. Beenden geht je Gerät – hier nur für die Webseite.</p>
+    <form method="post" class="a94-row">
+        <?php if ($priv): ?><input type="hidden" name="action" value="private_off"><span>🕶 <b>Privat ist an</b></span><button class="btn">Privat hier beenden</button>
+        <?php else: ?><input type="hidden" name="action" value="private_on"><button class="btn btn-gold"<?php echo $vid === '' ? ' disabled' : ''; ?>>🕶 Jetzt privat</button><?php endif; ?>
+    </form>
+</section>
+<section class="a94-card sz-m">
+    <h2>📊 Was die Webseite zu dir hat</h2>
+    <?php if ($counts): ?><ul class="a94-list"><?php
+        $lbl = ['account' => 'Nexus-Konto (NSFW-Schalter, Privat)', 'toy_links' => 'Partner-Verbindungen (Fernsteuerung)', 'toy_log' => 'Fernsteuer-Protokoll', 'toy_rate' => 'Fernsteuer-Bremse', 'adult_couples' => 'Paar-Profil', 'adult_templates' => 'eigene 18+-Vorlagen', 'adult_tpl_votes' => 'Bewertungen von Vorlagen', 'adult_req_limits' => 'Grenzen in 18+-Anfragen', 'adult_clubs' => 'Mitgliedschaften in 18+-Clubs', 'nsfw_favs' => 'Galerie-Favoriten', 'nsfw_saved' => 'gespeicherte Galerie-Suchen', 'nsfw_age' => 'Galerie-Altersbestätigung'];
+        foreach ($counts as $k => $c) echo '<li>' . e($lbl[$k] ?? $k) . ': ' . (int)$c . '</li>'; ?></ul>
+    <?php else: ?><p class="a94-muted">Keine 18+-Daten gespeichert.</p><?php endif; ?>
+</section>
+<section class="a94-card sz-m">
+    <h2>📦 Exportieren (verschlüsselt)</h2>
+    <p class="a94-muted">Alle oben gezählten Daten als Datei, verschlüsselt mit einem Passwort, das du hier wählst (mind. 10 Zeichen, wird nicht gespeichert). Gleiches Format wie der Export in VRC Nexus.</p>
+    <form method="post" class="a94-row"><input type="hidden" name="action" value="export">
+        <input type="password" name="pass" minlength="10" required autocomplete="new-password" placeholder="Export-Passwort" aria-label="Export-Passwort (mindestens 10 Zeichen)">
+        <button class="btn">⬇ Exportieren</button></form>
+</section>
+<section class="a94-card sz-m">
+    <h2>🗑 Alle 18+-Daten löschen</h2>
+    <p class="a94-muted">Löscht Partner-Verbindungen, Fernsteuer-Protokoll, Paar-Profil, eigene 18+-Vorlagen und Bewertungen, Grenzen in Anfragen, 18+-Club-Mitgliedschaften und Galerie-Daten, und schaltet NSFW aus. Dein Altersstatus bleibt (verwaltest du unter „Mein Bereich“). Nicht rückgängig zu machen; Server-Sicherungen werden nach 14 Tagen überschrieben.</p>
+    <form method="post"><input type="hidden" name="action" value="delete">
+        <label class="a94-check"><input type="checkbox" name="sure" value="1" required> Ich möchte alle meine 18+-Daten auf GhostNode endgültig löschen.</label>
+        <div class="a94-row"><input type="text" name="confirm" required autocomplete="off" placeholder="LÖSCHEN" aria-label="Zum Bestätigen LÖSCHEN eintippen"><button class="btn btn-danger">Endgültig löschen</button></div></form>
+</section>
+<section class="a94-card sz-xl">
+    <p class="a94-muted" style="margin:0"><?php if ($v18): ?><a href="regeln18.php">📜 Community-Regeln 18+</a> · <?php endif; ?><a href="me.php#age">🪪 Altersstatus in „Mein Bereich“</a> · Daten in der App: VRC Nexus → 18+ → 🧭 18+-Zentrale → Export & Löschen.</p>
+</section>
+</div>
+</main>
+</body></html>
