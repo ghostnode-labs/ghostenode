@@ -396,6 +396,7 @@ function me_export(array $u): array {
         $acc = vrc_account($uid);
         if ($acc) $out['vrchat'] = ['vrc_id' => $acc['vrc_id'] ?? '', 'display_name' => $acc['display_name'] ?? '', 'note' => 'Sitzungs-Cookies werden verschlüsselt gespeichert und nicht exportiert.'];
     } catch (Throwable $e) { /* ohne VRChat */ }
+    try { require_once APP_ROOT . '/inc/modules/creator.php'; if ($c = cr_export($uid)) $out['creator'] = $c; } catch (Throwable $e) { /* 9.3: Creator-Seite, Portfolio, Wartelisten, Board */ }
     return $out;
 }
 /** Konto löschen – nur mit Bestätigung; Besitzer-/Systemkonten nicht */
@@ -407,6 +408,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     audit('Konto gelöscht', 'auf eigenen Wunsch', 'warn', $u);
     me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower, Schlüssel nach der Zustellung weg
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* ohne VRChat */ }
+    try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }

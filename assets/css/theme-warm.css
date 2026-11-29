@@ -482,6 +482,14 @@
 :root[data-site-theme="warm"] .cd-progress div { background: var(--w-orange); }
 :root[data-site-theme="warm"] .icon-pick button { background: rgba(250,249,245,0.8); }
 :root[data-site-theme="warm"] .icon-pick button:hover, :root[data-site-theme="warm"] .icon-pick button.sel { background: rgba(106,155,204,0.12); }
+/* ---- creator.php ---- */
+:root[data-site-theme="warm"] .cr-av { background: linear-gradient(135deg,var(--w-orange),var(--w-blue)); color: #141413; }
+:root[data-site-theme="warm"] .cr-list li { border-bottom: 1px solid rgba(176,174,165,0.6); }
+:root[data-site-theme="warm"] .cr-tbl th, :root[data-site-theme="warm"] .cr-tbl td { border-bottom: 1px solid rgba(176,174,165,0.6); }
+:root[data-site-theme="warm"] .cr-lb::backdrop { background: rgba(0,0,0,0.35); }
+@media (prefers-reduced-transparency:reduce) {
+:root[data-site-theme="warm"] .cr-lb::backdrop { background: #141413; }
+}
 /* ---- d2nexus.php ---- */
 :root[data-site-theme="warm"] .d2-card .im { background: #faf9f5 center/cover; }
 :root[data-site-theme="warm"] .d2-card .im b { background: linear-gradient(transparent,#faf9f5); }

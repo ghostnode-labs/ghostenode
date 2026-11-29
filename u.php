@@ -66,6 +66,9 @@ if ($pr['links']) { $h = ''; foreach ($pr['links'] as $l) $h .= '<a href="' . e(
 if ($pr['vrc_name'] !== '' || $pr['vrc_url'] !== '') $cards[] = [1, '<h2>VRChat</h2>' . ($pr['vrc_name'] !== '' ? '<p style="margin:0 0 6px" data-no-i18n>' . e($pr['vrc_name']) . '</p>' : '')
     . ($pr['vrc_url'] !== '' ? '<a class="btn btn-sm" href="' . e($pr['vrc_url']) . '" target="_blank" rel="noopener noreferrer nofollow">Profil auf VRChat öffnen ↗</a>' : '')];
 if ($pr['online'] !== null) $cards[] = [1, '<h2>Status</h2><p style="margin:0"><span class="up-dot' . ($pr['online'] ? ' on' : '') . '" aria-hidden="true"></span>' . ($pr['online'] ? 'Gerade in VRChat' : 'Gerade nicht in VRChat') . '</p>'];
+// 9.3: öffentliche Creator-Seite unter derselben Adresse (nur wenn sie veröffentlicht ist)
+try { require_once __DIR__ . '/inc/modules/creator.php'; $crp = cr_on() ? cr_public($pr['slug'], null) : null; } catch (Throwable $e) { $crp = null; }
+if ($crp) $cards[] = [1, '<h2>🎨 Creator</h2><p style="margin:0 0 8px">' . ($crp['page']['comm_status'] === 'open' ? 'Nimmt gerade Aufträge an.' : 'Portfolio, Shops und Warteliste.') . '</p><a class="btn btn-sm" href="' . e(cr_url($crp['slug'])) . '">Creator-Seite öffnen</a>'];
 // erst kleine Karten auf M (dann bleibt auch im 2er-Raster keine Lücke), dann die letzte Karte strecken
 for ($i = count($cards) - 1; $i >= 0 && array_sum(array_column($cards, 0)) % 4; $i--) if ($cards[$i][0] === 1) $cards[$i][0] = 2;
 $sum = array_sum(array_column($cards, 0));
