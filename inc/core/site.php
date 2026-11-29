@@ -68,6 +68,8 @@ const PERMISSIONS = [
     'tutorials.write'        => ['Tutorials schreiben und zur Prüfung einreichen', 'Community'],
     'archive.manage'         => ['Archiv: Webseiten-Versionshinweise und Ankündigungen schreiben, bearbeiten, ausblenden und löschen', 'Inhalte'],
     'feedback.manage'        => ['Rückmelde-Center: Ideen und Fehlermeldungen prüfen, Status setzen, antworten, Duplikate zusammenführen, ausblenden und löschen', 'Community'],
+    'stats.view'             => ['Statistik-Center: zusammengefasste Zahlen (Nutzer, Downloads, Marktplatz, Rückmeldungen, API) ansehen und als CSV exportieren – ohne Einzelpersonen, ohne IP-Adressen', 'Verwaltung'],
+    'help.edit'              => ['Hilfe-Wiki: Artikel in allen Sprachen schreiben, Versionen vergleichen und wiederherstellen, Hilfe aus der App importieren', 'Inhalte'],
     'tutorials.review'       => ['Tutorials prüfen, veröffentlichen, ablehnen und zurückziehen + Kategorien', 'Community'],
 ];
 

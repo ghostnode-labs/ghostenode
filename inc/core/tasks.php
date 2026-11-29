@@ -29,6 +29,7 @@ const TASKS = [
     'newsletter' => ['📰', 'Newsletter-Versand', 'Gestartete Newsletter-Ausgaben in Teilen verschicken (Obergrenze je Lauf und Stunde, Admin → Newsletter) und unbestätigte Anmeldungen nach 48 Std. löschen.', 5, true],
     'collab'    => ['🤝', 'Kollab-Suche', 'Gesuche nach 60 Tagen ablaufen lassen, alte geschlossene Gesuche (90 Tage) und abgelehnte Anfragen (30 Tage) löschen.', 60, true],
     'feedback'  => ['💡', 'Rückmelde-Center', 'Screenshots erledigter, abgelehnter und zusammengeführter Meldungen nach 90 Tagen löschen.', 1440, true],
+    'stats'     => ['📈', 'Statistik-Tageszähler', 'Tageszahlen festhalten (registrierte und aktive Konten, nur Zahlen) – für das Statistik-Center im Admin.', 60, true],
     'vrcstats'  => ['🌍', 'VRChat-Spielerzahl', 'Spieler online bei VRChat messen (öffentlich, ohne Anmeldung) – für die Kurve im Nexus.', 15, true],
 ];
 const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
@@ -109,6 +110,9 @@ function task_run(string $id): string {
         case 'webhooks':
             require_once APP_ROOT . '/inc/modules/me.php';
             return me_hooks_run();
+        case 'stats':
+            require_once APP_ROOT . '/inc/modules/stats.php';
+            return stc_task();
         case 'vrcstats':
             require_once APP_ROOT . '/inc/modules/vrchat_extra.php';
             $n = vrc_visits_sample(true);
@@ -140,6 +144,7 @@ function tasks_cleanup(): string {
         require_once APP_ROOT . '/inc/modules/furhub.php';
         if (fh_db_present()) { $st = fh_db()->prepare('DELETE FROM rate WHERE minute < ?'); $st->execute([(int)floor(time() / 60) - 60]); $n['Zähler'] = $st->rowCount(); }
     } catch (Throwable $e) { /* egal */ }
+    try { require_once APP_ROOT . '/inc/modules/roadmapvote.php'; $n['Roadmap-Stimmen'] = rv_cleanup(); } catch (Throwable $e) { /* 9.4 */ }
     foreach (glob(DATA_DIR . '/cache/*.tmp') ?: [] as $f) if (filemtime($f) < time() - 3600) @unlink($f);
     $parts = [];
     foreach ($n as $k => $v) if ($v) $parts[] = $v . ' ' . $k;

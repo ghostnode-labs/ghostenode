@@ -18,6 +18,7 @@ require_once __DIR__ . '/inc/admin/market_tab.php';   // 9.3: Marktplatz 2.0 –
 require_once __DIR__ . '/inc/admin/creator_tab.php';   // 9.3: Creator-Seiten & Auftrags-Board (Recht creator.moderate)
 require_once __DIR__ . '/inc/admin/community_tab.php';   // 9.3: Newsletter (newsletter.manage) + Kollab-Suche (collab.moderate)
 require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showcase, Tutorials (contests.manage / showcase.edit / tutorials.review)
+require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
 require_once __DIR__ . '/inc/core/accounts.php';
 acc_schema();
@@ -186,7 +187,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS;
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
@@ -230,6 +231,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($perm_for[$act]) && strpos($act, 'mkt_') === 0) { $msg = admin_market_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'cr_') === 0) { $msg = admin_creator_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && (strpos($act, 'news_') === 0 || strpos($act, 'cb_') === 0)) { $msg = admin_community_post($act, $_POST); $act = '__done'; }
+        if (isset(W94B_ADMIN_ACTIONS[$act])) { $msg = admin_w94b_post($act, $_POST); $act = '__done'; }
         if (isset(W94_ADMIN_ACTIONS[$act])) { $msg = admin_w94_post($act, $_POST); $act = '__done'; }
         if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
         switch ($act) {
@@ -902,10 +904,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (InvalidArgumentException $e) {
         if ($db->inTransaction()) $db->rollBack();
-        header('Location: admin.php?tab=' . urlencode($tab) . (isset($_POST['back_user']) ? '&user=' . (int)$_POST['back_user'] : '') . '&error=' . urlencode($e->getMessage()));
+        header('Location: admin.php?tab=' . urlencode($tab) . (isset($_POST['back_user']) ? '&user=' . (int)$_POST['back_user'] : '') . (isset($_POST['back_q']) && preg_match('/^[a-z0-9&=_.-]{1,120}$/i', (string)$_POST['back_q']) ? '&' . $_POST['back_q'] : '') . '&error=' . urlencode($e->getMessage()));
         exit;
     }
-    header('Location: admin.php?tab=' . urlencode($tab) . (isset($_POST['back_user']) ? '&user=' . (int)$_POST['back_user'] : '') . ($msg ? '&msg=' . urlencode($msg) : ''));
+    header('Location: admin.php?tab=' . urlencode($tab) . (isset($_POST['back_user']) ? '&user=' . (int)$_POST['back_user'] : '') . (isset($_POST['back_q']) && preg_match('/^[a-z0-9&=_.-]{1,120}$/i', (string)$_POST['back_q']) ? '&' . $_POST['back_q'] : '') . ($msg ? '&msg=' . urlencode($msg) : ''));
     exit;
 }
 
@@ -925,7 +927,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + [
+    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -951,6 +953,11 @@ if ($mode === 'panel') {
         try { [$mime, $bin] = nc_media_get(['vrc_id' => 'web', '_mod' => true, '_nsfw' => true], (string)$_GET['nx_img']); }
         catch (Throwable $e) { http_response_code(404); exit; }
         header('Content-Type: ' . $mime); header('Cache-Control: private, no-store'); header('X-Content-Type-Options: nosniff'); echo $bin; exit;
+    }
+    if ($tab === 'stats' && isset($_GET['export'])) {   // 9.4: Statistik als CSV (Tab nur mit stats.view sichtbar; hier nochmal geprüft)
+        if (!can('stats.view') || !empty($me['preview'])) { http_response_code(403); exit('Kein Zugriff.'); }
+        admin_stats_export();
+        exit;
     }
     if ($tab === 'nx_lic' && isset($_GET['export'])) {   // 9.0: Lizenzen als CSV (Tab ist nur mit licenses.manage sichtbar – hier trotzdem nochmal geprüft)
         if (!can('licenses.manage') || !empty($me['preview'])) { http_response_code(403); exit('Kein Zugriff.'); }
@@ -2086,6 +2093,8 @@ function bytes(int $b): string {
         <?php admin_creator_view(); ?>
 <?php elseif (isset(CM_ADMIN_TABS[$tab])): ?>
         <?php admin_community_view($tab); ?>
+<?php elseif (isset(W94B_ADMIN_TABS[$tab])): ?>
+        <?php admin_w94b_view($tab); ?>
 <?php elseif (isset(W94_ADMIN_TABS[$tab])): ?>
         <?php admin_w94_view($tab); ?>
 <?php elseif (isset(C93_ADMIN_TABS[$tab])): ?>
