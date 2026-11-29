@@ -28,7 +28,7 @@ function admin_w94b_post(string $act, array $in): string {
                 $files = []; $f = $_FILES['files'] ?? null;
                 if ($f && is_array($f['name'] ?? null)) {
                     foreach ($f['name'] as $i => $name) {
-                        if (($f['error'][$i] ?? 4) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$f['tmp_name'][$i]) && !getenv('HW_TEST_UPLOADS')) continue;
+                        if (($f['error'][$i] ?? 4) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$f['tmp_name'][$i])) continue;
                         $path = (string)(($f['full_path'][$i] ?? '') !== '' ? $f['full_path'][$i] : $name);
                         $files[$path] = (string)@file_get_contents((string)$f['tmp_name'][$i], false, null, 0, HW_IMPORT_MAX_BYTES + 1);
                     }

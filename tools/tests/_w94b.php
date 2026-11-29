@@ -27,7 +27,7 @@ $tag = bin2hex(random_bytes(3));
 $mkrole = function (array $perms) use ($db, $tag) { $db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['W94B' . $tag . bin2hex(random_bytes(2))]); $id = (int)$db->lastInsertId(); foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]); return $id; };
 $mkuser = fn(string $k, int $role) => auth_create($k . $tag, 'Test-Passwort-123!', $role, ucfirst($k) . ' ' . $tag);
 
-/** PHP-Server starten (nur die genannten Seiten); setzt $port, $proc. HW_TEST_UPLOADS lässt Importe über is_uploaded_file hinweg zu (eingebauter Server meldet Uploads korrekt, Sicherheitsnetz). */
+/** PHP-Server starten (nur die genannten Seiten); setzt $port, $proc. */
 function w94b_server(array $pages): void {
     global $tmp, $cfg, $root, $port, $proc;
     file_put_contents($tmp . '/cfg.json', json_encode($cfg));
