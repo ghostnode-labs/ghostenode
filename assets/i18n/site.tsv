@@ -470,3 +470,78 @@ Creator-Seite gespeichert.	Creator page saved.	Page créateur enregistrée.	ク�
 Auftrag eingestellt.	Commission posted.	Commande publiée.	依頼を投稿しました。
 Danke – die Moderation schaut sich das an.	Thanks – the moderators will take a look.	Merci – la modération va examiner cela.	ありがとうございます – モデレーターが確認します。
 Der Creator hat dich von dieser Warteliste genommen – Eintragen geht erst später wieder.	The creator took you off this waiting list – you can join again later.	Le créateur t’a retiré de cette liste d’attente – tu pourras t’inscrire plus tard.	クリエイターがあなたをこの順番待ちリストから外しました – 後で再登録できます。
+// 9.3 Poster 2.0 + VIP-Tafel 2.0
+Zeitplan	Schedule	Planning	スケジュール
+Monat	Month	Mois	月
+Woche	Week	Semaine	週
+Heute	Today	Aujourd’hui	今日
+Einplanen	Add to schedule	Planifier	予約する
+Alle Slots	All slots	Tous les emplacements	すべてのスロット
+Zeigen ab	Show from	Afficher à partir de	表示開始
+Zeigen bis	Show until	Afficher jusqu’à	表示終了
+Zeitfenster entfernen	Remove time window	Supprimer la plage horaire	時間枠を削除
+Als Tabelle anzeigen	Show as table	Afficher sous forme de tableau	表として表示
+Tafel-Hintergrund	Board background	Arrière-plan du tableau	ボードの背景
+// 9.3 Wettbewerbe, Showcase, Tutorials
+Wettbewerbe	Contests	Concours	コンテスト
+Wettbewerbe & Game-Jams	Contests & game jams	Concours et game jams	コンテストとゲームジャム
+Wettbewerb	Contest	Concours	コンテスト
+Game-Jam	Game jam	Game jam	ゲームジャム
+Showcase	Showcase	Vitrine	ショーケース
+Tutorials	Tutorials	Tutoriels	チュートリアル
+Tutorial	Tutorial	Tutoriel	チュートリアル
+Community-Inhalte	Community content	Contenu de la communauté	コミュニティコンテンツ
+Regeln	Rules	Règles	ルール
+Beginn	Start	Début	開始
+Einsendeschluss	Submission deadline	Date limite de soumission	応募締切
+Ende der Abstimmung	End of voting	Fin du vote	投票終了
+Kategorien	Categories	Catégories	カテゴリ
+Stimmen je Kategorie	Votes per category	Votes par catégorie	カテゴリごとの票数
+Einreichungen	Entries	Participations	応募作品
+Abstimmen	Vote	Voter	投票する
+Abstimmung	Voting	Vote	投票
+Stimmen speichern	Save votes	Enregistrer les votes	投票を保存
+Startet bald	Starting soon	Bientôt	まもなく開始
+Beendet	Finished	Terminé	終了
+Abgesagt	Cancelled	Annulé	中止
+Entwurf	Draft	Brouillon	下書き
+Platz	Place	Place	順位
+Punkte	Points	Points	ポイント
+Einreichung	Entry	Participation	応募作品
+geteilt	shared	ex æquo	同順位
+Laufend & demnächst	Running & upcoming	En cours et à venir	開催中・予定
+Wettbewerb anlegen	Create contest	Créer un concours	コンテストを作成
+Neuer Wettbewerb	New contest	Nouveau concours	新しいコンテスト
+Disqualifizieren	Disqualify	Disqualifier	失格にする
+Wieder zulassen	Reinstate	Réadmettre	再承認
+Zurückziehen	Withdraw	Retirer	取り下げ
+Vorwoche	Previous week	Semaine précédente	前の週
+Nächste Woche	Next week	Semaine suivante	次の週
+diese Woche	this week	cette semaine	今週
+Archiv	Archive	Archives	アーカイブ
+Vorschläge	Suggestions	Suggestions	提案
+Übernehmen	Add	Ajouter	追加
+Highlight hinzufügen	Add highlight	Ajouter un temps fort	ハイライトを追加
+Tutorial schreiben	Write a tutorial	Écrire un tutoriel	チュートリアルを書く
+Neues Tutorial	New tutorial	Nouveau tutoriel	新しいチュートリアル
+Meine Tutorials	My tutorials	Mes tutoriels	自分のチュートリアル
+Zur Prüfung	For review	À vérifier	レビュー待ち
+Zur Prüfung einreichen	Submit for review	Soumettre pour vérification	レビューに提出
+Veröffentlichen	Publish	Publier	公開する
+Schritte	Steps	Étapes	ステップ
+Schritt speichern	Save step	Enregistrer l'étape	ステップを保存
+Schritt hinzufügen	Add step	Ajouter une étape	ステップを追加
+Hat dir das geholfen?	Did this help you?	Cela vous a-t-il aidé ?	役に立ちましたか？
+Ja, hat geholfen	Yes, it helped	Oui, ça m'a aidé	はい、役に立った
+Eher nicht	Not really	Pas vraiment	あまり
+Video laden	Load video	Charger la vidéo	動画を読み込む
+Leicht	Easy	Facile	やさしい
+Mittel	Medium	Moyen	ふつう
+Schwer	Hard	Difficile	むずかしい
+Jede Schwierigkeit	Any difficulty	Toute difficulté	すべての難易度
+Neueste	Newest	Plus récents	新着
+Hilfreichste	Most helpful	Plus utiles	役に立った順
+Meistgesehen	Most viewed	Plus vus	閲覧数順
+Veröffentlicht	Published	Publié	公開済み
+In Prüfung	In review	En vérification	レビュー中
+Überarbeiten	Needs changes	À retravailler	要修正

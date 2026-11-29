@@ -6,14 +6,15 @@
  */
 
 const SITENAV_SKIP = ['index.php', 'p.php', 'cron.php', 'session.php', 'toyrelay.php', 'client.php', 'backup.php',
-    'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'vip.php', 'kofi.php', 'botapi.php'];
+    'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php'];
 const SITENAV_MAIN = [
     ['dashboard.php', '🧭', 'Dashboard'], ['nexus.php', '🥽', 'VRC Nexus'], ['poster.php', '🖼️', 'Poster'],
     ['market.php', '🧩', 'Marktplatz'], ['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['events.php', '🗓️', 'Events'], ['wiki.php', '📚', 'Steckbriefe'], ['Roadmap.php', '🗺', 'Roadmap'],
+    ['contests.php', '🏆', 'Wettbewerbe'], ['showcase.php', '✨', 'Showcase'], ['tutorials.php', '📘', 'Tutorials'],
 ];
 
 // Reihenfolge, in der Menüpunkte bei Platzmangel aus der Leiste in „Mehr ▾“ wandern (höher = früher; gemessen per Skript, siehe fit()); nur das Dashboard bleibt immer sichtbar
-const SITENAV_HIDE = ['Roadmap.php' => 8, 'wiki.php' => 7, 'events.php' => 6, 'poster.php' => 5, 'changelog.php' => 4, 'downloads.php' => 3, 'market.php' => 2, 'nexus.php' => 1];
+const SITENAV_HIDE = ['tutorials.php' => 11, 'showcase.php' => 10, 'contests.php' => 9, 'Roadmap.php' => 8, 'wiki.php' => 7, 'events.php' => 6, 'poster.php' => 5, 'changelog.php' => 4, 'downloads.php' => 3, 'market.php' => 2, 'nexus.php' => 1];
 
 function sitenav_start(): void {
     if (PHP_SAPI === 'cli' || isset($GLOBALS['__sitenav'])) return;

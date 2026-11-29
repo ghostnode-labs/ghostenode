@@ -160,3 +160,23 @@ body.ld { background: radial-gradient(1200px 600px at 50% -10%, rgba(56, 213, 23
 /* Handy: nichts ragt über den Rand (Hero-Spalten dürfen schrumpfen, Kopfzeile bricht um) */
 .ld-hero > * { min-width: 0; max-width: 100%; }
 @media (max-width: 520px) { .ld-top-in { flex-wrap: wrap; row-gap: 8px; } .ld-acc { flex-wrap: wrap; } }
+
+/* 9.3: Menü oben wirklich mittig (links Marke, Mitte Menü, rechts Thema + Konto); Seiten nie schmaler als ihr Inhalt → nichts überlappt */
+@media (min-width: 901px) {
+    .ld-top-in { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 18px; }
+    .ld-top-in > .ld-brand { justify-self: start; }
+    .ld-nav { flex: none; justify-self: center; }
+    .ld-right { justify-self: end; }
+}
+.ld-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ld-acc .btn, .ld-right .btn { white-space: nowrap; }
+@media (max-width: 900px) { .ld-right { flex-wrap: wrap; justify-content: flex-end; } }
+@media (min-width: 901px) and (max-width: 1180px) { .ld-nav { gap: 12px; } .ld-nav a { letter-spacing: .5px; } }
+/* mittlere Breiten: rechte Seite kompakt (Symbole statt Text, Text bleibt für Screenreader), damit das Menü mittig bleibt */
+@media (min-width: 1440px) { .ld-right .gn-theme .gi { display: none; } }
+@media (min-width: 901px) and (max-width: 1439px) {
+    .ld-right .gn-theme .gi { display: inline !important; margin: 0; }
+    .ld-right .gn-theme .gt, .ld-acc .ld-bt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .ld-right .gn-theme button { padding: 4px 10px; min-width: 32px; }
+    .ld-acc .btn { min-width: 36px; justify-content: center; padding-left: 10px; padding-right: 10px; }
+}

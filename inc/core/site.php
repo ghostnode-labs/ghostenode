@@ -60,6 +60,11 @@ const PERMISSIONS = [
     'voice.moderate'         => ['Sprachräume moderieren: in allen Kanälen stumm schalten, verschieben, hinauswerfen', 'Community'],
     'creator.page'           => ['Creator: eigene Creator-Seite (Portfolio, Aufträge, Warteliste, Shop-Links, Statistik) und Angebote im Auftrags-Board', 'Creator'],
     'creator.moderate'       => ['Creator: Meldungen bearbeiten, Creator-Seiten, Bilder, Aufträge und Angebote ausblenden, Konten sperren, Einstellungen', 'Creator'],
+    'contests.create'        => ['Wettbewerbe & Game-Jams: eigene anlegen, bearbeiten und deren Einreichungen/Stimmen moderieren', 'Community'],
+    'contests.manage'        => ['Wettbewerbe & Game-Jams: alle verwalten, disqualifizieren, Stimmen ungültig machen, Meldungen & Einstellungen', 'Community'],
+    'showcase.edit'          => ['Showcase: wöchentliche Highlights auswählen, ordnen und bearbeiten', 'Community'],
+    'tutorials.write'        => ['Tutorials schreiben und zur Prüfung einreichen', 'Community'],
+    'tutorials.review'       => ['Tutorials prüfen, veröffentlichen, ablehnen und zurückziehen + Kategorien', 'Community'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }

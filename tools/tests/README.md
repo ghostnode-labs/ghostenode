@@ -26,6 +26,19 @@ node tools/tests/poster_test.js        # optional: SHOT_DIR=/ordner für Screens
 
 `PS_ALLOW_LOCAL=1` erlaubt Bildlinks auf 127.0.0.1 (nur Test), `PS_FTP_NOW=1` übernimmt FTP-Dateien ohne 20-s-Wartezeit. Geprüft werden u. a. Rechte (Gast, ohne Recht, Ansehen, Hochladen, Bearbeiten, Verwalten, Freigaben je Slot und je Bild), Upload mit Duplikat-Erkennung, Poster-URL inkl. Zielgröße, URL-Änderung, Bildlink, FTP-Eingang, Token-Schnittstelle, Rotation/Zeitplan und Schutz gegen fremde Herkunft.
 
+### Poster 2.0 (9.3: Zeitplan-Kalender, Statistik, Gruppen-Freigaben)
+
+Reine PHP-Tests mit Testdaten (Wegwerf-Datenordner, Test-Clubs/-Konten, kein echtes VRChat); starten kurz einen eingebauten PHP-Server für `poster.php` und `p.php`:
+
+```bash
+php tools/tests/poster2_test.php                # SQLite
+php my.php tools/tests/poster2_test.php         # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden Migration 2 (`hits.vrc`, `hits_idx`, `slot_group_acl`), Zähler ohne IP/Benutzer-Agent (ein Upsert je Zähler, VRChat am Programm-Kennzeichen erkannt, `?i=N` getrennt),
+Statistik (30 Tage lückenlos, nur Slots mit „Bearbeiten“), Gruppen-Freigaben (Rolle, Nexus-Club über das VRChat-Konto, nie 18+-Clubs, nie „Verwalten“, Admin-Schalter, fremde Herkunft),
+Upload über eine Gruppe bleibt inaktiv bis zur Freischaltung, Zeitplan-Konflikte je Modus, Einplanen (Rechte je Bild, Ende nach Anfang), Aufräumen alter `?i=N`-Zähler (> 90 Tage) und dass `p.php` unverändert ausliefert.
+
 ## Webseite 9.0 (Dashboard, neue Widgets, Prozessanzeige, Releases)
 
 Reine PHP-Tests mit Mocks (Mock-`/proc`, Mock-GitHub), legen einen Wegwerf-Datenordner an – kein Netz, keine echten Konten:
@@ -86,6 +99,8 @@ Geprüft werden Migration 1 (Tabellen `vip_lists`, `vip_entries`, `vip_kofi_seen
 keine Notizen in der Ausgabe, Cache-Header/ETag/304, 404/405, Rate-Limit (429), Ko-fi-Webhook (ohne Token 503, falsches Token 401, richtiges Token 200, Duplikat per message_id,
 Name aus `vrc: …`, Abo verlängert, private Unterstützung wartet, keine E-Mail/Betrag/Nachricht/Transaktions-ID gespeichert, Token nur verschlüsselt bzw. aus `GN_KOFI_TOKEN`)
 und der Gist-Spiegel (anlegen per POST, ändern per PATCH, gelöschte Listen entfernen, Hash = kein unnötiger Aufruf, Drosselung, Aufgabe `vipgist`, falsches Token).
+9.3 (VIP-Tafel 2.0): Migration 3 (`vip_styles`, `vip_lists.board_bg`), Farbprüfung, Kontrast ≥ 4,5:1 zum Tafel-Hintergrund (ablehnen oder „anpassen“), automatische Schriftfarbe, Animationen nur aus der Liste,
+Kommentarzeilen `#@board` / `#@style` nur mit gesetzten Abzeichen (Einträge und `fmt=names` unverändert), `fmt=json` und „weniger Bewegung“ in der Vorschau.
 
 ## Lizenz-Verwaltung auf der Webseite (Admin → 🔑 Lizenzen & Tags, inc/admin/lic_tab.php)
 
@@ -226,3 +241,18 @@ Geprüft werden Migration 1 (`voice_settings`, `voice_channels`, `voice_tokens`,
 (je eigener Schalter, Archivieren statt Löschen, 18+-Club → 18+-Kanal), Sichtbarkeit (nur eigene Kanäle, Traverse, 18+ auch für Admins nur mit Freigabe, Admin-Sichten),
 Token-Format `gnv1` (HMAC, 120 s, an den Host gebunden, Manipulation abgelehnt, einmalig über `consume`, nur SHA-256 der jti gespeichert, nie im Protokoll), Rate-Limit je Konto (429),
 nur das gno_-Token der VRC-Nexus-App (kein gnk_, keine fremde OAuth-App, Gäste 401), Abgleich mit eigener Signatur (Zeitfenster, Adresse, eigener Schlüssel), Aufräum-Aufgabe und die Admin-Karte.
+
+## Wettbewerbe, Showcase, Tutorials (9.3: contests.php, showcase.php, tutorials.php, media.php, Admin → 🏆 Community-Inhalte)
+
+Reine PHP-Tests mit Testkonten und erzeugten Testbildern (GD) in einem Wegwerf-Ordner; starten kurz einen eingebauten PHP-Server auf einem freien Port:
+
+```bash
+php tools/tests/community93_test.php            # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/community93_test.php     # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden u. a. Migration (11 Tabellen), Rechte, Bild-Uploads (nur PNG/JPG/WebP, neu kodiert, verkleinert, Ordner gesperrt), Mini-Formatierung ohne HTML,
+https-/VRChat-Links, Videos nur YouTube (nocookie)/Vimeo als Klick-Platzhalter, Zeitplan und Phasen, Mindest-Kontoalter, keine Stimme für eigene Einreichungen,
+Stimmen geheim bis zum Ende (auch für die Moderation), alles-oder-nichts beim Abstimm-Formular, gesperrter Zeitplan nach Beginn der Abstimmung,
+Gleichstand (1, 1, 3), Disqualifizieren/Stimmen ungültig, Showcase-Wochen/Archiv/Vorschläge, Tutorial-Prüfung, „hat geholfen“, Suche, Admin-Einstellungen,
+Meldungen nach Recht, CSRF/Herkunft und das Wörterbuch.

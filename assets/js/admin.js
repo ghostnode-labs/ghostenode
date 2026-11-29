@@ -180,3 +180,27 @@
         if (e.key === 'Escape') { closePal(); closeAll(); }
     });
 })();
+
+// 9.3 VIP-Tafel 2.0: Vorschau der Abzeichen live (Farbe, Schrift, Animation, Kontrast zum Tafel-Hintergrund)
+(function () {
+    const board = document.querySelector('[data-vip-board]');
+    if (!board) return;
+    const lum = h => { const v = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(c => c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const hex = s => { s = (s || '').trim().toLowerCase(); if (s && s[0] !== '#') s = '#' + s; if (/^#[0-9a-f]{3}$/.test(s)) s = '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]; return /^#[0-9a-f]{6}$/.test(s) ? s : ''; };
+    const auto = c => ratio('#000000', c) >= ratio('#ffffff', c) ? '#000000' : '#ffffff';
+    const bgIn = document.querySelector('[data-vip-bg]');
+    function update() {
+        const bg = hex(bgIn.value) || '#0b0f14';
+        board.style.setProperty('--vb-bg', bg); board.style.setProperty('--vb-fg', auto(bg));
+        document.querySelectorAll('tr[data-vip-style]').forEach(tr => {
+            const g = tr.dataset.vipStyle;
+            const c = hex(tr.querySelector('[name=color]').value) || '#38d5e6', t = hex(tr.querySelector('[name=text]').value) || auto(c), a = tr.querySelector('[name=anim]').value;
+            const r = ratio(c, bg), chip = tr.querySelector('[data-vip-ratio]');
+            chip.textContent = (r >= 4.5 ? '✔ ' : '✖ ') + r.toFixed(1).replace('.', ',') + ':1'; chip.className = 'vip-chip ' + (r >= 4.5 ? 'ok' : 'bad');
+            board.querySelectorAll('[data-vip-prev="' + CSS.escape(g) + '"] .vip-badge').forEach(b => { b.style.setProperty('--vb-c', c); b.style.setProperty('--vb-t', t); b.className = 'vip-badge vb-' + a; });
+        });
+    }
+    document.addEventListener('input', e => { if (e.target.closest('tr[data-vip-style]') || e.target === bgIn) update(); });
+    document.addEventListener('change', e => { if (e.target.closest('tr[data-vip-style]') || e.target === bgIn) update(); });
+})();
