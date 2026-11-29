@@ -232,7 +232,7 @@ try {
             require_once __DIR__ . '/inc/modules/market2.php';
             if (!is_string($body['text'] ?? null)) nc_reply(['error' => 'Szenen-Text fehlt.'], 400);
             try {
-                $r = mkt_scene_submit($c['user'], (string)$body['text'], (string)($body['category'] ?? ''), $body['tags'] ?? []);
+                $r = mkt_scene_submit($c['user'], (string)$body['text'], is_string($body['category'] ?? null) ? $body['category'] : '', $body['tags'] ?? []);
             } catch (InvalidArgumentException $e) { nc_reply(['error' => $e->getMessage()], 400); }
             nc_reply(['ok' => true, 'id' => $r['slug'], 'status' => $r['status'], 'sha256' => $r['sha256'], 'url' => mk_base_url() . '/market.php?scene=' . rawurlencode($r['slug']),
                 'msg' => $r['status'] === 'approved' ? 'Szene ist veröffentlicht.' : 'Szene ist eingereicht und wartet auf Prüfung.']);

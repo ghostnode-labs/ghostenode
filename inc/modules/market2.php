@@ -498,7 +498,7 @@ function mkt_pkg_submit(array $user, string $kind, string $raw, array $meta = []
 }
 /** Szene aus der App (client.php?a=scene_submit): Text + Kategorie + Tags */
 function mkt_scene_submit(array $user, string $text, string $category, $tags): array {
-    return mkt_pkg_submit($user, 'scene', $text, ['category' => $category, 'tags' => is_array($tags) ? array_slice(array_map('strval', $tags), 0, 8) : (string)$tags]);
+    return mkt_pkg_submit($user, 'scene', $text, ['category' => $category, 'tags' => is_array($tags) ? array_slice(array_map(fn($t) => is_string($t) ? $t : '', array_values($tags)), 0, 8) : (is_string($tags) ? $tags : '')]);
 }
 /** gespeicherten Szenen-Schlüssel eines Kontos löschen (Admin; z. B. nach Geräteverlust) */
 function mkt_scene_key_reset(int $uid, array $by): bool {
@@ -861,6 +861,7 @@ function mkt_asset_save(array $user, array $in, ?string $img = null): array {
     $old = $id ? mkt_asset($id) : null;
     if ($id && !$old) throw new InvalidArgumentException('Asset nicht gefunden.');
     if ($old && $old['owner'] !== $uid && !$manage) throw new InvalidArgumentException('Dieses Asset gehört jemand anderem.');
+    if (nw_rate_over('mkt-asset|' . $uid, 6)) throw new InvalidArgumentException('Zu viele Einträge in kurzer Zeit – bitte kurz warten.');
     if (!$manage && mkt_recent_count($uid) >= $cfg['daily_max']) throw new InvalidArgumentException('Tageslimit erreicht – bitte morgen weiter eintragen.');
     $title = mkt_text($in['title'] ?? '', 80);
     if (mb_strlen($title) < 3) throw new InvalidArgumentException('Titel: 3–80 Zeichen.');

@@ -337,3 +337,56 @@ Neue öffentliche Community-Beiträge automatisch teilen	Share new public commun
 Follower öffentlich zeigen	Show followers publicly	Afficher les abonnés publiquement	フォロワーを公開する
 In Verzeichnissen und Suchen der anderen Server auffindbar	Discoverable in directories and searches of other servers	Visible dans les annuaires et recherches des autres serveurs	他のサーバーのディレクトリや検索に表示する
 VRChat-Profil verlinken (nur wenn auf der Profilseite freigegeben; enthält deine VRChat-ID	Link VRChat profile (only if shared on the profile page; contains your VRChat ID	Lier le profil VRChat (seulement s'il est partagé sur la page de profil ; contient ton ID VRChat	VRChatプロフィールをリンク（プロフィールページで公開している場合のみ。VRChat IDを含みます
+// 9.3 Marktplatz 2.0 und Asset-Sammlung
+Asset-Sammlung	Asset collection	Collection d’assets	アセットコレクション
+Assets für VRChat-Creator mit klarer Lizenz-Angabe – Link zum Download oder Shop	Assets for VRChat creators with a clear licence – link to download or shop	Assets pour créateurs VRChat avec licence claire – lien vers le téléchargement ou la boutique	ライセンスが明確な VRChat クリエイター向けアセット – ダウンロード／ショップへのリンク
+Plugins, Widgets, Themes, Automationen und OSC-Szenen für VRC Nexus, D2 Nexus und das Dashboard – finden, bewerten, einreichen	Plugins, widgets, themes, automations and OSC scenes for VRC Nexus, D2 Nexus and the dashboard – find, rate, submit	Plugins, widgets, thèmes, automatisations et scènes OSC pour VRC Nexus, D2 Nexus et le tableau de bord – trouver, noter, proposer	VRC Nexus・D2 Nexus・ダッシュボード用のプラグイン、ウィジェット、テーマ、オートメーション、OSC シーン – 探す・評価する・投稿する
+Alle	All	Tous	すべて
+Plugins	Plugins	Plugins	プラグイン
+Widgets	Widgets	Widgets	ウィジェット
+Themes	Themes	Thèmes	テーマ
+Automationen	Automations	Automatisations	オートメーション
+OSC-Szenen	OSC scenes	Scènes OSC	OSC シーン
+Plugin	Plugin	Plugin	プラグイン
+Widget	Widget	Widget	ウィジェット
+Theme	Theme	Thème	テーマ
+Automation	Automation	Automatisation	オートメーション
+OSC-Szene	OSC scene	Scène OSC	OSC シーン
+Beliebt (Downloads)	Popular (downloads)	Populaire (téléchargements)	人気（ダウンロード数）
+Beste Bewertung	Best rated	Mieux notés	評価が高い順
+Neueste zuerst	Newest first	Plus récents d’abord	新しい順
+Name A–Z	Name A–Z	Nom A–Z	名前 A–Z
+noch keine Bewertung	no rating yet	pas encore noté	まだ評価なし
+👁 Vorschau: Was macht das Paket?	👁 Preview: what does the package do?	👁 Aperçu : que fait le paquet ?	👁 プレビュー：このパッケージの動作
+★ Bewerten · ⚑ Melden	★ Rate · ⚑ Report	★ Noter · ⚑ Signaler	★ 評価 · ⚑ 報告
+⚑ Melden	⚑ Report	⚑ Signaler	⚑ 報告
+Grund wählen …	Choose a reason …	Choisir un motif …	理由を選択 …
+Funktioniert nicht	Doesn’t work	Ne fonctionne pas	動作しない
+Schädlich oder irreführend	Harmful or misleading	Nuisible ou trompeur	有害または誤解を招く
+18+-Inhalt	18+ content	Contenu 18+	18+ コンテンツ
+Lizenz / Urheberrecht verletzt	Licence / copyright violation	Violation de licence / droit d’auteur	ライセンス／著作権の侵害
+Spam / Werbung	Spam / advertising	Spam / publicité	スパム／広告
+Sonstiges	Other	Autre	その他
+⬆ Einreichen	⬆ Submit	⬆ Proposer	⬆ 投稿
+👤 Meine Einträge	👤 My entries	👤 Mes entrées	👤 自分の投稿
+🛡 So läuft die Prüfung	🛡 How review works	🛡 Comment se passe la vérification	🛡 審査の流れ
+👁 Prüfen & Vorschau	👁 Check & preview	👁 Vérifier & aperçu	👁 チェック＆プレビュー
+Beispiel einfügen	Insert example	Insérer un exemple	例を挿入
+Nichts gefunden – andere Suche oder anderer Typ?	Nothing found – try another search or type?	Rien trouvé – autre recherche ou autre type ?	見つかりません – 別の検索や種類を試してください
+⬇ JSON herunterladen	⬇ Download JSON	⬇ Télécharger le JSON	⬇ JSON をダウンロード
+⬇ Theme-Datei	⬇ Theme file	⬇ Fichier de thème	⬇ テーマファイル
+＋ Zum Dashboard	＋ Add to dashboard	＋ Au tableau de bord	＋ ダッシュボードへ
+📦 Asset-Sammlung	📦 Asset collection	📦 Collection d’assets	📦 アセットコレクション
+📦 Asset-Sammlung ↗	📦 Asset collection ↗	📦 Collection d’assets ↗	📦 アセットコレクション ↗
+Alle Lizenzen	All licences	Toutes les licences	すべてのライセンス
+Keine Assets gefunden.	No assets found.	Aucun asset trouvé.	アセットが見つかりません。
+↗ Zum Download / Shop	↗ To download / shop	↗ Vers le téléchargement / la boutique	↗ ダウンロード／ショップへ
+＋ Asset eintragen	＋ Add asset	＋ Ajouter un asset	＋ アセットを登録
+✎ Asset bearbeiten	✎ Edit asset	✎ Modifier l’asset	✎ アセットを編集
+⚖ Lizenzen kurz erklärt	⚖ Licences explained briefly	⚖ Licences en bref	⚖ ライセンスの簡単な説明
+👤 Meine Assets	👤 My assets	👤 Mes assets	👤 自分のアセット
+Nur ansehen	View only	Consultation uniquement	閲覧のみ
+Eigene Bedingungen	Own terms	Conditions propres	独自の条件
+Lizenztext lesen ↗	Read licence text ↗	Lire le texte de licence ↗	ライセンス文を読む ↗
+Bedingungen der Urheberin/des Urhebers	Terms of the creator	Conditions de l’auteur ou l’autrice	作者の条件
+Keine Rechtsberatung – im Zweifel gilt der Lizenztext beim Anbieter.	Not legal advice – if in doubt, the licence text at the provider applies.	Pas un conseil juridique – en cas de doute, le texte de licence du fournisseur prévaut.	法的助言ではありません – 疑わしい場合は提供元のライセンス文が優先されます。
