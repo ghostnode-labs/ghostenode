@@ -150,7 +150,8 @@
                 + '<table class="ps-tbl"><tr><th>Benutzer</th><th>Stufe</th><th></th></tr><tr><td>👑 ' + esc(s.owner_name) + '</td><td>Besitzer – alle Rechte</td><td></td></tr>'
                 + (cur.acl || []).map(a => '<tr><td>' + esc(a.name) + '</td><td><select data-acl="' + a.user_id + '">' + opts(D.levels, a.level) + '<option value="none">✕ entfernen</option></select></td><td></td></tr>').join('') + '</table>'
                 + (users.length ? '<div class="ps-row"><select id="psAclUser">' + users.map(u => '<option value="' + u.id + '">' + esc(u.name) + '</option>').join('') + '</select><select id="psAclLvl">' + opts(D.levels, 'view') + '</select><button type="button" class="btn btn-sm btn-gold" id="psAclAdd">＋ Freigeben</button>'
-                    + '<span class="ps-sp"></span><button type="button" class="btn btn-sm" id="psOwner">👑 Gewählten Benutzer zum Besitzer machen</button></div>' : '');
+                    + '<span class="ps-sp"></span><button type="button" class="btn btn-sm" id="psOwner">👑 Gewählten Benutzer zum Besitzer machen</button></div>' : '')
+                + groupsPane();
         },
         ways: s => '<div class="ps-form"><div class="wide"><h4>📂 FTP</h4>' + (s.ftp ? '<p class="small">Bilder per FTP in diesen Ordner legen (Plesk-FTP-Zugang zur Webseite). Sie werden automatisch übernommen (Aufgabenplaner, alle 15 min) und sofort aktiv – oder jetzt abholen:</p><div class="ps-url"><input type="text" readonly value="' + esc(s.ftp) + '/"><button type="button" class="btn btn-sm" data-copy="' + esc(s.ftp) + '/">⧉</button><button type="button" class="btn btn-sm btn-gold" id="psFtp">📥 Jetzt abholen</button></div>' : '<p class="muted small">FTP-Eingang ist in den Admin-Einstellungen aus.</p>') + '</div>'
             + '<div class="wide"><h4>🔌 Schnittstelle (ShareX, curl, Skripte)</h4><p class="small">Mit einem geheimen Token lädt jedes Programm direkt in diesen Slot. Der Token wird nur einmal angezeigt.' + (s.has_token ? ' <span class="ps-pill green">Token vorhanden</span>' : '') + '</p>'
@@ -158,8 +159,8 @@
             + '<div class="wide"><h4>🔗 Bildlink</h4><p class="small">Im Reiter „Bilder“: Link einfügen. Mit „live halten“ wird das Bild alle ' + D.cfg.live_min + ' min neu geladen – so lässt sich das Poster auch über eine fremde Adresse steuern.</p></div>'
             + '<div class="wide"><h4>🥽 In VRChat</h4><p class="small">Poster-URL im Bildlader (VRCImageDownloader), im Poster-Prefab oder als Videoplayer-Vorschaubild eintragen. Feste Bilder einer Liste: <code>' + esc(s.url) + '?i=0</code>, <code>?i=1</code> … VRChat lädt Bilder bis 2048 × 2048 px; fremde Domains nur mit „Allow Untrusted URLs“.</p></div></div>',
         stats: () => {
-            const h = cur.hits || [], mx = Math.max(1, ...h.map(x => x.n));
-            return '<h4>📈 Abrufe der letzten 30 Tage</h4>' + (h.length ? '<div class="ps-bars">' + h.map(x => '<span title="' + esc(x.day) + ': ' + x.n + '" style="height:' + Math.round(x.n / mx * 100) + '%"></span>').join('') + '</div>' : '<p class="muted">Noch keine Abrufe.</p>')
+            const h = fillDays(cur.hits || [], 30), tot = h.reduce((a, x) => a + x.n, 0);
+            return '<h4 id="psSlotChH">📈 Abrufe der letzten 30 Tage</h4>' + (tot ? chart(h, 'psSlotChH') + '<details class="ps-sttbl"><summary>Als Tabelle anzeigen</summary>' + table(h) + '</details>' : '<p class="muted">Noch keine Abrufe.</p>')
                 + '<h4>📜 Verlauf</h4><div class="ps-log">' + (cur.log || []).map(l => '<div><span class="muted">' + when(l.ts) + '</span> · <b>' + esc(l.user) + '</b> · ' + esc(l.action) + (l.detail ? ' <span class="muted">– ' + esc(l.detail) + '</span>' : '') + '</div>').join('') + '</div>';
         },
     };
@@ -278,10 +279,196 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { const lb = $('.ps-lb'); if (lb) return lb.remove(); if (cur) close(); } if (e.key === 'Enter' && e.target.matches('.ps-card')) open(+e.target.dataset.slot); });
     ['input', 'change'].forEach(ev => { $('#psSearch').addEventListener(ev, grid); }); $('#psFolder').addEventListener('change', grid); $('#psSort').addEventListener('change', grid);
 
+    // ---------- 9.3: Gruppen-Freigaben (Rolle / Nexus-Club) ----------
+    function groupsPane() {
+        const o = cur.group_opts || { roles: [], clubs: [], on: false };
+        if (!o.on) return '<h4>👥 Mit Gruppen teilen</h4><p class="muted small">Gruppen-Freigaben sind in den Admin-Einstellungen ausgeschaltet.</p>';
+        const G = { view: '👁 Ansehen', upload: '⬆ Hochladen', edit: '✎ Bearbeiten' };
+        const rows = (cur.groups || []).map(g => '<tr><td>' + (g.kind === 'role' ? '🎭 Rolle' : '🏠 Club') + ' · ' + esc(g.name) + '</td><td><select data-gacl="' + g.kind + ':' + g.ref + '" aria-label="Stufe für ' + esc(g.name) + '">' + opts(G, g.level) + '<option value="none">✕ entfernen</option></select></td></tr>').join('');
+        const sel = '<select id="psGrpRef" aria-label="Gruppe">' + (o.roles.length ? '<optgroup label="Rollen der Webseite">' + o.roles.map(r => '<option value="role:' + r.id + '">🎭 ' + esc(r.name) + '</option>').join('') + '</optgroup>' : '')
+            + (o.clubs.length ? '<optgroup label="Nexus-Clubs">' + o.clubs.map(c => '<option value="club:' + c.id + '">🏠 ' + esc(c.name) + '</option>').join('') + '</optgroup>' : '') + '</select>';
+        return '<h4>👥 Mit Gruppen teilen</h4><p class="muted small">Alle Mitglieder einer Rolle oder eines Nexus-Clubs (über das verbundene VRChat-Konto) bekommen die gewählte Stufe – höchstens „Bearbeiten“. '
+            + 'Neue Bilder von Mitgliedern mit „Hochladen“ schaltet weiterhin jemand mit „Bearbeiten“ aktiv. Clubs: nur die, in denen du Mitglied bist.</p>'
+            + '<table class="ps-tbl"><tr><th>Gruppe</th><th>Stufe</th></tr>' + (rows || '<tr><td colspan="2" class="muted">Noch mit keiner Gruppe geteilt.</td></tr>') + '</table>'
+            + '<div class="ps-row">' + sel + '<select id="psGrpLvl" aria-label="Stufe">' + opts(G, 'view') + '</select><button type="button" class="btn btn-sm btn-gold" id="psGrpAdd">＋ Teilen</button></div>';
+    }
+    function groupSet(key, level) {
+        const [kind, ref] = key.split(':');
+        return api('group_set', { id: cur.slot.id, kind, ref, level }).then(r => { cur.groups = r.groups; draw(); toast('Gespeichert.'); }).catch(x => toast(x.message, true));
+    }
+
+    // ---------- 9.3: Diagramm (inline SVG, mit Tabelle) ----------
+    const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const dmy = s => { const [y, m, d] = s.split('-'); return d + '.' + m + '.'; };
+    const nf = n => Number(n).toLocaleString('de-DE');
+    function fillDays(rows, days) {
+        const by = {}; rows.forEach(r => { by[r.day] = r; });
+        const out = [], t = new Date(); t.setHours(12, 0, 0, 0);
+        for (let i = days - 1; i >= 0; i--) { const d = new Date(t); d.setDate(t.getDate() - i); const k = ymd(d), r = by[k] || {}; out.push({ day: k, n: +r.n || 0, vrc: +r.vrc || 0 }); }
+        return out;
+    }
+    function nice(m) { if (m <= 5) return 5; const p = Math.pow(10, Math.floor(Math.log10(m))), f = m / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+    function chart(h, labelId) {
+        const W = 720, H = 220, L = 44, R = 8, T = 10, B = 26, n = h.length, mx = nice(Math.max(1, ...h.map(x => x.n)));
+        const bw = (W - L - R) / n, gap = Math.min(2, bw * 0.25), y = v => T + (H - T - B) * (1 - v / mx);
+        const tot = h.reduce((a, x) => a + x.n, 0), vrc = h.reduce((a, x) => a + x.vrc, 0), peak = h.reduce((a, x) => x.n > a.n ? x : a, h[0]);
+        let g = '';
+        [0, mx / 2, mx].forEach(v => { g += '<line class="ps-ch-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text class="ps-ch-ax" x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + nf(Math.round(v)) + '</text>'; });
+        h.forEach((x, i) => {
+            const x0 = L + i * bw + gap / 2, w = Math.max(1, bw - gap), oth = x.n - x.vrc;
+            const tip = dmy(x.day) + ': ' + nf(x.n) + ' Abrufe, davon ' + nf(x.vrc) + ' aus VRChat';
+            g += '<g class="ps-ch-bar" data-tip="' + esc(tip) + '"><title>' + esc(tip) + '</title><rect class="ps-ch-hit" x="' + (L + i * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - T - B) + '"/>';
+            if (x.vrc) g += '<rect class="ps-ch-vrc" x="' + x0 + '" y="' + y(x.vrc) + '" width="' + w + '" height="' + (y(0) - y(x.vrc)) + '" rx="' + Math.min(2, w / 2) + '"/>';
+            if (oth) g += '<rect class="ps-ch-oth" x="' + x0 + '" y="' + y(x.n) + '" width="' + w + '" height="' + (y(x.vrc) - y(x.n) - (x.vrc ? 1 : 0)) + '" rx="' + Math.min(2, w / 2) + '"/>';
+            g += '</g>';
+            if (i % 7 === (n - 1) % 7) g += '<text class="ps-ch-ax" x="' + (L + i * bw + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + dmy(x.day) + '</text>';
+        });
+        const desc = nf(tot) + ' Abrufe in ' + n + ' Tagen, davon ' + nf(vrc) + ' aus VRChat. Spitzentag ' + dmy(peak.day) + ' mit ' + nf(peak.n) + '.';
+        return '<div class="ps-legend" aria-hidden="true"><span><i class="ps-sw vrc"></i>aus VRChat</span><span><i class="ps-sw oth"></i>andere (Browser, Vorschau …)</span></div>'
+            + '<div class="ps-chwrap"><svg class="ps-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img"' + (labelId ? ' aria-labelledby="' + labelId + ' ' + labelId + 'D"' : '') + ' preserveAspectRatio="none"><desc id="' + (labelId || 'psCh') + 'D">' + esc(desc) + '</desc>' + g + '</svg><div class="ps-tip" hidden></div></div>';
+    }
+    function table(h) {
+        return '<table class="ps-tbl"><thead><tr><th scope="col">Tag</th><th scope="col">Abrufe</th><th scope="col">davon VRChat</th></tr></thead><tbody>'
+            + h.slice().reverse().map(x => '<tr><td>' + dmy(x.day) + x.day.slice(0, 4) + '</td><td>' + nf(x.n) + '</td><td>' + nf(x.vrc) + '</td></tr>').join('') + '</tbody></table>';
+    }
+    // Hover-Hinweis für Balken (Maus); Tastatur/Bildschirmleser nutzen Beschreibung + Tabelle
+    document.addEventListener('mouseover', e => {
+        const b = e.target.closest && e.target.closest('.ps-ch-bar'); const wrap = e.target.closest && e.target.closest('.ps-chwrap');
+        if (!wrap) return; const tip = $('.ps-tip', wrap);
+        $$('.ps-ch-bar.on', wrap).forEach(x => x.classList.remove('on'));
+        if (!b) { tip.hidden = true; return; }
+        b.classList.add('on'); tip.textContent = b.dataset.tip; tip.hidden = false;
+        const r = b.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+        tip.style.left = Math.max(0, Math.min(w.width - tip.offsetWidth, r.left - w.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+    });
+    document.addEventListener('mouseout', e => { const wrap = e.target.closest && e.target.closest('.ps-chwrap'); if (wrap && !wrap.contains(e.relatedTarget)) { $('.ps-tip', wrap).hidden = true; $$('.ps-ch-bar.on', wrap).forEach(x => x.classList.remove('on')); } });
+
+    // ---------- 9.3: Ansichten (Slots | Zeitplan | Statistik) ----------
+    let view = 'slots';
+    function setView(v) {
+        view = v;
+        $$('[data-view]').forEach(b => { b.classList.toggle('on', b.dataset.view === v); b.setAttribute('aria-pressed', b.dataset.view === v ? 'true' : 'false'); });
+        $('#psGrid').hidden = v !== 'slots'; $('#psSlotsBar').hidden = v !== 'slots';
+        if ($('#psPlan')) $('#psPlan').hidden = v !== 'plan';
+        if ($('#psStats')) $('#psStats').hidden = v !== 'stats';
+        try { localStorage.setItem('psView', v); } catch (e) { /* egal */ }
+        if (v === 'plan') calLoad();
+        if (v === 'stats') statsLoad();
+    }
+    const slotOpts = (sel, list, first) => { const v = sel.value; sel.innerHTML = (first ? '<option value="0">' + esc(first) + '</option>' : '') + list.map(s => '<option value="' + s.id + '">' + esc((s.folder ? s.folder + ' · ' : '') + s.title) + '</option>').join(''); if ([...sel.options].some(o => o.value === v)) sel.value = v; };
+
+    // Kalender
+    const cal = { mode: 'month', anchor: new Date(), data: null };
+    const monday = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+    const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+    const hm = ts => new Date(ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    function calRange() {
+        if (cal.mode === 'week') { const a = monday(cal.anchor); return [a, addDays(a, 7)]; }
+        const f = new Date(cal.anchor.getFullYear(), cal.anchor.getMonth(), 1), a = monday(f);
+        return [a, addDays(a, 42)];
+    }
+    function calLoad() {
+        if (!D) return;
+        slotOpts($('#psCalSlot'), D.slots, 'Alle Slots');
+        slotOpts($('#psPlSlot'), D.slots.filter(s => can(s.level, 'upload')), '');
+        if (!$('#psPlImg').options.length) planImgs();
+        const [a, b] = calRange();
+        return fetch('poster.php?api=schedule&from=' + Math.floor(a / 1000) + '&to=' + Math.floor(b / 1000) + '&slot=' + ($('#psCalSlot').value || 0), { credentials: 'same-origin' }).then(j)
+            .then(d => { cal.data = d; calDraw(); }).catch(e => { $('#psCal').innerHTML = '<div class="ps-empty">⚠ ' + esc(e.message) + '</div>'; });
+    }
+    function calDraw() {
+        const d = cal.data, [a, b] = calRange(), month = cal.anchor.getMonth(), today = ymd(new Date());
+        const slotT = {}; d.slots.forEach(s => { slotT[s.id] = s.title; });
+        const bad = new Set(); d.conflicts.filter(c => c.type === 'overlap').forEach(c => { bad.add(c.a); bad.add(c.b); });
+        $('#psCalRange').textContent = cal.mode === 'week' ? 'Woche ' + a.toLocaleDateString('de-DE') + ' – ' + addDays(b, -1).toLocaleDateString('de-DE')
+            : cal.anchor.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+        let h = '<div class="ps-cal-grid ' + cal.mode + '" role="grid" aria-labelledby="psCalRange"><div class="ps-cal-row ps-cal-head" role="row">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => '<div role="columnheader">' + x + '</div>').join('') + '</div>';
+        for (let w = a; w < b; w = addDays(w, 7)) {
+            h += '<div class="ps-cal-row" role="row">';
+            for (let i = 0; i < 7; i++) {
+                const day = addDays(w, i), s0 = day / 1000, s1 = addDays(day, 1) / 1000, k = ymd(day);
+                const its = d.items.filter(x => (x.start || -Infinity) < s1 && (x.end || Infinity) > s0);
+                h += '<div role="gridcell" class="ps-day' + (cal.mode === 'month' && day.getMonth() !== month ? ' out' : '') + (k === today ? ' today' : '') + '" data-day="' + k + '">'
+                    + '<button type="button" class="ps-dnum" data-planday="' + k + '" aria-label="' + esc(day.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })) + ' – ganzen Tag einplanen"><span class="ps-dname">' + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][i] + ' </span>' + day.getDate() + '</button>'
+                    + its.map(x => {
+                        const cont = x.start && x.start < s0, time = cal.mode === 'week' ? (x.start >= s0 ? hm(x.start) : '…') + '–' + (x.end && x.end <= s1 ? hm(x.end) : '…') + ' ' : (!cont && x.start ? hm(x.start) + ' ' : '');
+                        const full = (slotT[x.slot] || '') + ' · ' + x.title + ' (' + (x.start ? when(x.start) : 'offen') + ' – ' + (x.end ? when(x.end) : 'offen') + ')' + (bad.has(x.id) ? ' – Konflikt' : '') + (x.enabled ? '' : ' – aus');
+                        return '<button type="button" class="ps-chip' + (bad.has(x.id) ? ' conf' : '') + (x.enabled ? '' : ' off') + (cont ? ' cont' : '') + '" data-pi="' + x.id + '" data-ps="' + x.slot + '"' + (x.edit ? ' draggable="true"' : '') + ' title="' + esc(full) + '" aria-label="' + esc(full) + '">'
+                            + (bad.has(x.id) ? '⚠ ' : '') + esc(time) + '<b>' + esc(slotT[x.slot] || '') + '</b> · ' + esc(x.title) + '</button>';
+                    }).join('') + '</div>';
+            }
+            h += '</div>';
+        }
+        $('#psCal').innerHTML = h + '</div>' + (d.items.length ? '' : '<p class="muted">In diesem Zeitraum ist nichts geplant.</p>');
+        $('#psConf').innerHTML = d.conflicts.length ? '<ul class="ps-conflist">' + d.conflicts.map(c => '<li class="' + (c.type === 'overlap' ? 'bad' : 'hint') + '">' + (c.type === 'overlap' ? '⚠ ' : 'ℹ ') + '<b>' + esc(slotT[c.slot] || '') + '</b>: ' + esc(c.text)
+            + (c.type === 'overlap' ? ' <span class="muted">(' + when(c.from) + ' – ' + (c.to ? when(c.to) : 'offen') + ')</span>' : '') + '</li>').join('') + '</ul>' : '<p class="muted">✔ Keine Konflikte im gewählten Zeitraum.</p>';
+    }
+    function planImgs(sel) {
+        const sid = +$('#psPlSlot').value; if (!sid) { $('#psPlImg').innerHTML = ''; return Promise.resolve(); }
+        const s = D.slots.find(x => x.id === sid);
+        $('#psPlModeL').hidden = !s || s.mode === 'schedule' || !can(s.level, 'edit');
+        return api('slot', { id: sid }).then(r => { $('#psPlImg').innerHTML = r.images.filter(i => i.level === 'edit').map(i => '<option value="' + i.id + '">' + esc(i.title || 'Bild ' + i.id) + '</option>').join(''); if (sel) $('#psPlImg').value = sel; }).catch(e => toast(e.message, true));
+    }
+    function planFill(it) {
+        $('#psPlSlot').value = it.slot; return planImgs(it.id).then(() => { $('#psPlStart').value = dtl(it.start); $('#psPlEnd').value = dtl(it.end); $('#psPlStart').focus(); });
+    }
+    function planSave(slot, img, start, end, setMode) {
+        return api('plan', { id: slot, img, start_at: start ? new Date(start).toISOString() : '', end_at: end ? new Date(end).toISOString() : '', set_mode: setMode ? '1' : '' })
+            .then(r => { toast(r.msg); return load().then(calLoad); }).catch(x => toast(x.message, true));
+    }
+    if ($('#psPlan')) {
+        $('#psPlSlot').addEventListener('change', () => planImgs());
+        $('#psCalSlot').addEventListener('change', calLoad);
+        $('#psPlanForm').addEventListener('submit', e => { e.preventDefault(); const f = e.target; planSave(+f.slot.value, +f.img.value, f.start_at.value, f.end_at.value, !$('#psPlModeL').hidden && f.set_mode.checked); });
+        $('#psPlClear').addEventListener('click', () => { const f = $('#psPlanForm'); if (!+f.img.value) return; f.start_at.value = ''; f.end_at.value = ''; planSave(+f.slot.value, +f.img.value, '', '', false); });
+        const box = $('#psCal');
+        box.addEventListener('click', e => {
+            const c = e.target.closest('.ps-chip'); if (c) { const it = cal.data.items.find(x => x.id === +c.dataset.pi); if (it && it.edit) planFill(it); else toast('Dieses Bild darfst du nicht einplanen.', true); return; }
+            const pd = e.target.closest('[data-planday]'); if (pd) { const d0 = new Date(pd.dataset.planday + 'T00:00'); $('#psPlStart').value = dtl(d0 / 1000); $('#psPlEnd').value = dtl(addDays(d0, 1) / 1000); $('#psPlImg').focus(); }
+        });
+        let drag = null;
+        box.addEventListener('dragstart', e => { const c = e.target.closest('.ps-chip[draggable]'); if (!c) return; drag = { id: +c.dataset.pi, from: c.closest('.ps-day').dataset.day }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(drag.id)); });
+        box.addEventListener('dragover', e => { const d = e.target.closest('.ps-day'); if (!drag || !d) return; e.preventDefault(); $$('.ps-day.over', box).forEach(x => x !== d && x.classList.remove('over')); d.classList.add('over'); });
+        box.addEventListener('dragend', () => { drag = null; $$('.ps-day.over', box).forEach(x => x.classList.remove('over')); });
+        box.addEventListener('drop', e => {
+            const d = e.target.closest('.ps-day'); if (!drag || !d) return; e.preventDefault();
+            const it = cal.data.items.find(x => x.id === drag.id), delta = Math.round((new Date(d.dataset.day + 'T12:00') - new Date(drag.from + 'T12:00')) / 86400000);
+            drag = null; if (!it || !delta) return;
+            const mv = ts => { if (!ts) return ''; const x = new Date(ts * 1000); x.setDate(x.getDate() + delta); return dtl(x / 1000); };
+            planSave(it.slot, it.id, mv(it.start), mv(it.end), false);
+        });
+    }
+
+    // Statistik
+    function statsLoad() {
+        if (!D) return;
+        slotOpts($('#psStSlot'), D.slots.filter(s => can(s.level, 'edit')), 'Alle meine Slots');
+        const sid = +$('#psStSlot').value, days = +$('#psStDays').value;
+        return fetch('poster.php?api=stats&days=' + days + '&slot=' + sid, { credentials: 'same-origin' }).then(j).then(d => {
+            const h = d.series, peak = h.reduce((a, x) => x.n > a.n ? x : a, h[0] || { n: 0, day: '' });
+            $('#psStKpi').innerHTML = [['Abrufe', nf(d.total)], ['davon aus VRChat', d.total ? Math.round(d.vrc / d.total * 100) + ' %' : '–'], ['Ø je Tag', nf(Math.round(d.total / d.days))], ['Spitzentag', peak.n ? dmy(peak.day) + ' · ' + nf(peak.n) : '–']]
+                .map(([k, v]) => '<div class="ps-kpi"><span>' + k + '</span><b>' + v + '</b></div>').join('');
+            $('#psStChart').innerHTML = !d.count ? '<p class="muted">Statistik gibt es für Slots, die du bearbeiten darfst.</p>' : d.total ? chart(h, 'psStH') : '<p class="muted">Noch keine Abrufe in diesem Zeitraum.</p>';
+            $('#psStTable').innerHTML = table(h);
+            const mx = Math.max(1, ...d.slots.map(s => s.n));
+            $('#psStTop').innerHTML = d.slots.length ? '<ol class="ps-top">' + d.slots.slice(0, 10).map(s => '<li><span class="ps-top-t">' + esc(s.title) + '</span><span class="ps-top-b" aria-hidden="true"><i style="width:' + (s.n / mx * 100).toFixed(1) + '%"></i></span><b>' + nf(s.n) + '</b></li>').join('') + '</ol>' : '<p class="muted">Noch keine Abrufe.</p>';
+            $('#psStIdx').innerHTML = !sid ? '<p class="muted">Einen Slot oben wählen, um die Abrufe der festen Adressen …?i=0, ?i=1 … zu sehen.</p>'
+                : d.idx.length ? '<table class="ps-tbl"><tr><th scope="col">Adresse</th><th scope="col">Abrufe</th></tr>' + d.idx.map(x => '<tr><td><code>?i=' + x.idx + '</code></td><td>' + nf(x.n) + '</td></tr>').join('') + '</table>' : '<p class="muted">Feste Adressen wurden in diesem Zeitraum nicht abgerufen.</p>';
+        }).catch(e => { $('#psStChart').innerHTML = '<div class="ps-empty">⚠ ' + esc(e.message) + '</div>'; });
+    }
+    if ($('#psStats')) { $('#psStSlot').addEventListener('change', statsLoad); $('#psStDays').addEventListener('change', statsLoad); }
+    document.addEventListener('click', e => {
+        const v = e.target.closest('[data-view]'); if (v) return setView(v.dataset.view);
+        const m = e.target.closest('[data-calmode]'); if (m) { cal.mode = m.dataset.calmode; $$('[data-calmode]').forEach(b => { b.classList.toggle('on', b === m); b.setAttribute('aria-pressed', b === m ? 'true' : 'false'); }); return calLoad(); }
+        const n = e.target.closest('[data-calnav]'); if (n) { const k = +n.dataset.calnav; if (!k) cal.anchor = new Date(); else if (cal.mode === 'week') cal.anchor = addDays(cal.anchor, 7 * k); else cal.anchor = new Date(cal.anchor.getFullYear(), cal.anchor.getMonth() + k, 1); return calLoad(); }
+        if (e.target.id === 'psGrpAdd') return groupSet($('#psGrpRef').value, $('#psGrpLvl').value);
+    });
+    document.addEventListener('change', e => { const g = e.target.closest('[data-gacl]'); if (g) groupSet(g.dataset.gacl, g.value); });
+
     function newSlot() {
         const title = prompt('Name des Posters (z. B. „Club Eingang links“):'); if (title === null) return;
         const folder = prompt('Ordner (optional, z. B. Name der Welt):', $('#psFolder').value || '') || '';
         api('create', { title, folder, visibility: 'users' }).then(r => { toast('Slot angelegt.'); return load().then(() => open(r.slot.id)); }).catch(x => toast(x.message, true));
     }
-    load();
+    load().then(() => { let v = 'slots'; try { v = localStorage.getItem('psView') || 'slots'; } catch (e) { /* egal */ } if (window.PS_LOGGED_IN && v !== 'slots' && $('[data-view="' + v + '"]')) setView(v); });
 })();
