@@ -50,36 +50,24 @@ function feed_migrate(PDO $db): void {
 
 // ---------- Netz ----------
 
-/** Mehrere Adressen gleichzeitig laden. $reqs: key => ['url', 'etag', 'modified'] → key => ['code', 'body', 'etag', 'modified', 'error', 'url'] */
+/**
+ * Mehrere Adressen gleichzeitig laden. $reqs: key => ['url', 'etag', 'modified'] → key => ['code', 'body', 'etag', 'modified', 'error', 'url']
+ * 9.4: SSRF-Schutz (inc/core/netguard.php) – jedes Ziel wird einmal aufgelöst und geprüft, die IP festgenagelt; curl folgt keiner
+ * Weiterleitung selbst, jede Weiterleitung wird in der nächsten Runde neu geprüft (höchstens 5).
+ */
 function feed_download(array $reqs, int $timeout = 12): array {
-    $out = [];
-    if (!function_exists('curl_multi_init')) {
-        foreach ($reqs as $k => $r) { $b = @file_get_contents($r['url']); $out[$k] = ['code' => $b === false ? 0 : 200, 'body' => (string)$b, 'etag' => '', 'modified' => '', 'error' => $b === false ? 'nicht erreichbar' : '', 'url' => $r['url']]; }
-        return $out;
-    }
-    $mh = curl_multi_init();
-    $hs = [];
+    require_once __DIR__ . '/../core/netguard.php';
+    $in = [];
     foreach ($reqs as $k => $r) {
-        $hdr = [];
-        $ch = curl_init($r['url']);
-        $headers = ['Accept: application/rss+xml, application/atom+xml, application/feed+json, application/xml;q=0.9, text/html;q=0.8, */*;q=0.5'];
-        if (!empty($r['etag'])) $headers[] = 'If-None-Match: ' . $r['etag'];
-        if (!empty($r['modified'])) $headers[] = 'If-Modified-Since: ' . $r['modified'];
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => $timeout,
-                                CURLOPT_USERAGENT => FEED_UA, CURLOPT_ENCODING => '', CURLOPT_HTTPHEADER => $headers, CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-                                CURLOPT_MAXFILESIZE => 8 * 1024 * 1024,
-                                CURLOPT_HEADERFUNCTION => function ($c, $line) use (&$hdr, $k) { if (preg_match('/^(etag|last-modified):\s*(.+)$/i', trim($line), $m)) $hdr[$k][strtolower($m[1])] = $m[2]; return strlen($line); }]);
-        curl_multi_add_handle($mh, $ch);
-        $hs[$k] = $ch;
+        $h = ['Accept: application/rss+xml, application/atom+xml, application/feed+json, application/xml;q=0.9, text/html;q=0.8, */*;q=0.5'];
+        if (!empty($r['etag'])) $h[] = 'If-None-Match: ' . $r['etag'];
+        if (!empty($r['modified'])) $h[] = 'If-Modified-Since: ' . $r['modified'];
+        $in[$k] = ['url' => (string)$r['url'], 'headers' => $h];
     }
-    do { $st = curl_multi_exec($mh, $running); if ($running) curl_multi_select($mh, 1.0); } while ($running && $st === CURLM_OK);
-    foreach ($hs as $k => $ch) {
-        $out[$k] = ['code' => (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE), 'body' => (string)curl_multi_getcontent($ch), 'etag' => $hdr[$k]['etag'] ?? '', 'modified' => $hdr[$k]['last-modified'] ?? '',
-                    'error' => curl_error($ch), 'url' => (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL)];
-        curl_multi_remove_handle($mh, $ch);
-        curl_close($ch);
-    }
-    curl_multi_close($mh);
+    $out = [];
+    foreach (net_fetch_multi($in, ['timeout' => $timeout, 'connect' => 6, 'agent' => FEED_UA, 'max' => 8 * 1024 * 1024, 'redirects' => 5]) as $k => $r)
+        $out[$k] = ['code' => (int)$r['code'], 'body' => (string)$r['body'], 'etag' => (string)($r['headers']['etag'] ?? ''), 'modified' => (string)($r['headers']['last-modified'] ?? ''),
+                    'error' => (string)$r['error'], 'url' => (string)$r['url']];
     return $out;
 }
 

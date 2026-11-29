@@ -348,12 +348,10 @@ function me_hook_target(string $url): array {
     $p = parse_url($url);
     if (!$p || ($p['scheme'] ?? '') !== 'https' || empty($p['host']) || isset($p['user']) || isset($p['pass'])) throw new RuntimeException('Nur https-Adressen (ohne Zugangsdaten).');
     if (strlen($url) > 400) throw new RuntimeException('Adresse zu lang.');
-    $host = strtolower($p['host']);
-    if (in_array($host, ['localhost', 'localhost.localdomain'], true) || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) throw new RuntimeException('Interne Adressen sind nicht erlaubt.');
-    $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (array)@gethostbynamel($host);
-    if (!$ips) throw new RuntimeException('Adresse nicht auflösbar.');
-    foreach ($ips as $ip) if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) throw new RuntimeException('Interne Adressen sind nicht erlaubt.');
-    return [$url, $host, $ips[0], (int)($p['port'] ?? 443)];
+    require_once __DIR__ . '/../core/netguard.php';   // 9.4: gemeinsamer SSRF-Schutz (A + AAAA, CGNAT, Link-Local …)
+    try { [, $host, $port, $ip] = net_target($url, ['schemes' => ['https']]); }
+    catch (NetGuardError $e) { throw new RuntimeException($e->getMessage()); }
+    return [$url, $host, $ip, $port];
 }
 function me_hooks_save(int $uid, array $in): array {
     $p = me_get($uid); $d = $p['d']; $list = (array)($d['hooks'] ?? []);
@@ -392,7 +390,7 @@ function me_hook_send(string $url, string $text, array $extra = [], string $secr
     if ($secret !== '') $hdr = array_merge($hdr, me_hook_sign($secret, $body, time()));
     $ch = curl_init($u);
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_RESOLVE => [$host . ':' . $port . ':' . $ip], CURLOPT_HTTPHEADER => $hdr, CURLOPT_POSTFIELDS => $body]);
+        CURLOPT_RESOLVE => [$host . ':' . $port . ':' . (strpos($ip, ':') !== false ? '[' . $ip . ']' : $ip)], CURLOPT_HTTPHEADER => $hdr, CURLOPT_POSTFIELDS => $body]);
     curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
     return $code >= 200 && $code < 300;
 }

@@ -368,36 +368,23 @@ function ps_upload_files(array $slot, array $files, array $meta = []): array {
 }
 
 // ---------- Bildlink ----------
+// 9.4: Abruf über den gemeinsamen SSRF-Schutz (inc/core/netguard.php: A+AAAA geprüft, IP festgenagelt, jede Weiterleitung neu geprüft)
+function ps_net_opts(): array { return ['allow_local' => getenv('PS_ALLOW_LOCAL') === '1', 'ports' => getenv('PS_ALLOW_LOCAL') === '1' ? [] : NET_PORTS]; }   // allow_local nur für Tests
 function ps_url_allowed(string $url): bool {
+    require_once __DIR__ . '/../core/netguard.php';
     if (!preg_match('#^https?://#i', $url) || !filter_var($url, FILTER_VALIDATE_URL)) return false;
-    if (getenv('PS_ALLOW_LOCAL') === '1') return true;   // nur für Tests
-    $host = (string)parse_url($url, PHP_URL_HOST);
-    $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
-    if (!$ips) return false;
-    foreach ($ips as $ip) if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return false;
-    return true;
+    return net_url_ok($url, ps_net_opts());
 }
 function ps_fetch(string $url): string {
-    if (!function_exists('curl_init')) throw new RuntimeException('Die PHP-Erweiterung cURL fehlt.');
+    require_once __DIR__ . '/../core/netguard.php';
     if (!ps_url_allowed($url)) throw new InvalidArgumentException('Diese Adresse ist nicht erlaubt (nur öffentliche http(s)-Adressen).');
     $max = ps_cfg()['max_mb'] * 1048576;
-    $body = '';
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => false, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-        CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 40, CURLOPT_USERAGENT => 'GhostNode-Poster/1.0', CURLOPT_HTTPHEADER => ['Accept: image/*'],
-        CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$body, $max) { $body .= $chunk; return strlen($body) > $max ? 0 : strlen($chunk); }]);
-    $ok = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $loc = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
-    curl_close($ch);
-    if ($code >= 300 && $code < 400 && $loc !== '') {   // Weiterleitungen einzeln prüfen (keine internen Ziele)
-        static $hops = 0;
-        if (++$hops > 4) { $hops = 0; throw new RuntimeException('Zu viele Weiterleitungen.'); }
-        try { return ps_fetch($loc); } finally { $hops = 0; }
-    }
-    if (strlen($body) > $max) throw new InvalidArgumentException('Bild zu groß (max. ' . ps_cfg()['max_mb'] . ' MB).');
-    if (!$ok || $code !== 200 || $body === '') throw new RuntimeException('Bild konnte nicht geladen werden (HTTP ' . $code . ').');
-    return $body;
+    $r = net_fetch($url, ps_net_opts() + ['max' => $max, 'timeout' => 40, 'connect' => 10, 'redirects' => 4, 'agent' => 'GhostNode-Poster/1.0', 'headers' => ['Accept: image/*']]);
+    if ($r['error'] === 'Antwort zu groß.') throw new InvalidArgumentException('Bild zu groß (max. ' . ps_cfg()['max_mb'] . ' MB).');
+    if ($r['error'] === 'Zu viele Weiterleitungen.') throw new RuntimeException('Zu viele Weiterleitungen.');
+    if ($r['code'] === 0 && $r['error'] !== '' && stripos($r['error'], 'erlaubt') !== false) throw new InvalidArgumentException('Diese Adresse ist nicht erlaubt (nur öffentliche http(s)-Adressen).');
+    if ((int)$r['code'] !== 200 || $r['body'] === '') throw new RuntimeException('Bild konnte nicht geladen werden (HTTP ' . (int)$r['code'] . ').');
+    return (string)$r['body'];
 }
 function ps_add_url(array $slot, string $url, bool $live, bool $activate): array {
     if (!ps_cfg()['links']) throw new InvalidArgumentException('Bildlinks sind in den Admin-Einstellungen ausgeschaltet.');

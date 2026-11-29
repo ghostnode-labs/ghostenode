@@ -74,104 +74,31 @@ function classify_status(int $code): string {
     return 'broken';
 }
 
-/** Alle URLs parallel prüfen (max. $parallel gleichzeitig). */
+/** Alle URLs parallel prüfen (max. $parallel gleichzeitig). 9.4: über den SSRF-Schutz (inc/core/netguard.php) – interne Ziele und
+ *  Weiterleitungen dorthin werden nicht abgerufen. */
 function check_urls(array $urls, int $parallel = 16, int $timeout = 12): array {
+    require_once __DIR__ . '/../core/netguard.php';
+    $in = [];
+    foreach (array_values($urls) as $i => $u) $in[$i] = ['url' => (string)$u, 'headers' => ['Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 'Accept-Language: de,en;q=0.8']];
+    $res = net_fetch_multi($in, ['parallel' => $parallel, 'timeout' => $timeout, 'connect' => 8, 'redirects' => 6, 'range' => '0-65535', 'max' => 262144,
+        'agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36']);
     $results = [];
-    $queue = array_values($urls);
-    $mh = curl_multi_init();
-    $active = [];
-
-    $start = function (string $url) use ($mh, &$active, $timeout) {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_MAXREDIRS => 6,
-            CURLOPT_CONNECTTIMEOUT => 8,
-            CURLOPT_TIMEOUT => $timeout,
-            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
-            CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', 'Accept-Language: de,en;q=0.8'],
-            CURLOPT_ENCODING => '',
-            // Nur die ersten ~64 KB laden – für den Status reicht das
-            CURLOPT_RANGE => '0-65535',
-        ]);
-        curl_multi_add_handle($mh, $ch);
-        $active[(int)$ch] = [$ch, $url, microtime(true)];
-    };
-
-    while ($queue && count($active) < $parallel) $start(array_shift($queue));
-
-    while ($active) {
-        curl_multi_exec($mh, $running);
-        curl_multi_select($mh, 0.5);
-        while ($info = curl_multi_info_read($mh)) {
-            $ch = $info['handle'];
-            [, $url, $t0] = $active[(int)$ch];
-            $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-            $final = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-            $error = $info['result'] !== CURLE_OK ? curl_strerror($info['result']) : '';
-            // 416 = Server mag den Range-Header nicht, Seite existiert aber
-            if ($code === 416 || $code === 206) $code = 200;
-            $results[$url] = [
-                'code' => $code,
-                'status' => classify_status($code),
-                'final_url' => $final,
-                'error' => $error,
-                'ms' => (int)round((microtime(true) - $t0) * 1000),
-            ];
-            curl_multi_remove_handle($mh, $ch);
-            curl_close($ch);
-            unset($active[(int)$ch]);
-            if ($queue) $start(array_shift($queue));
-        }
+    foreach ($in as $i => $r) {
+        $x = $res[$i] ?? ['code' => 0, 'error' => 'nicht geprüft', 'url' => $r['url'], 'ms' => 0];
+        $code = (int)$x['code'];
+        if ($code === 416 || $code === 206) $code = 200;
+        $results[$r['url']] = ['code' => $code, 'status' => classify_status($code), 'final_url' => (string)$x['url'], 'error' => (string)$x['error'], 'ms' => (int)($x['ms'] ?? 0)];
     }
-    curl_multi_close($mh);
     return $results;
-}
-
-/** Hat die Weiterleitung auf eine andere Domain geführt? (Hinweis: Link evtl. aktualisieren) */
-function moved_to_other_host(string $url, string $final): bool {
-    // Nur die Hauptdomain vergleichen (de.jinxxy.com == jinxxy.com, www egal)
-    $base = function (string $u): string {
-        $parts = explode('.', strtolower((string)parse_url($u, PHP_URL_HOST)));
-        return implode('.', array_slice($parts, -2));
-    };
-    return $final !== '' && $base($url) !== $base($final);
 }
 
 const LINKCHECK_JOB = DATA_DIR . '/cache/linkcheck_job.json';
 const LINKCHECK_BATCH = 12;        // Links pro Anfrage (hält jede Anfrage deutlich unter üblichen 30-Sekunden-Limits)
 const LINKCHECK_RETRY_BATCH = 4;   // zweiter Versuch: weniger auf einmal, mehr Geduld
 
-/** Prüfen mit dem, was der Server kann: curl_multi (parallel), sonst curl einzeln, sonst get_headers. */
+/** Prüfen (9.4: immer über den SSRF-Schutz; ohne curl_multi fällt net_fetch_multi selbst auf Einzelabrufe zurück) */
 function check_urls_any(array $urls, int $parallel, int $timeout): array {
-    if (function_exists('curl_multi_init')) return check_urls($urls, $parallel, $timeout);
-    $results = [];
-    foreach ($urls as $url) {
-        $t0 = microtime(true);
-        $code = 0; $final = $url; $error = '';
-        if (function_exists('curl_init')) {
-            $ch = curl_init($url);
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 6, CURLOPT_CONNECTTIMEOUT => 6,
-                CURLOPT_TIMEOUT => $timeout, CURLOPT_RANGE => '0-65535', CURLOPT_ENCODING => '',
-                CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36']);
-            if (curl_exec($ch) === false) $error = curl_error($ch);
-            $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-            $final = (string)curl_getinfo($ch, CURLINFO_EFFECTIVE_URL);
-            curl_close($ch);
-        } elseif (ini_get('allow_url_fopen')) {
-            $ctx = stream_context_create(['http' => ['method' => 'GET', 'timeout' => $timeout, 'ignore_errors' => true, 'follow_location' => 1,
-                'header' => "User-Agent: Mozilla/5.0 (compatible; GhostNode-Linkcheck)\r\nRange: bytes=0-65535\r\n"]]);
-            $headers = @get_headers($url, false, $ctx);
-            if ($headers) { foreach ($headers as $h) if (preg_match('#^HTTP/\S+\s+(\d{3})#', $h, $m)) $code = (int)$m[1]; }
-            else $error = 'nicht erreichbar';
-        } else {
-            $error = 'Server kann keine Webseiten abrufen (weder cURL noch allow_url_fopen)';
-        }
-        if ($code === 416 || $code === 206) $code = 200;
-        $results[$url] = ['code' => $code, 'status' => classify_status($code), 'final_url' => $final, 'error' => $error, 'ms' => (int)round((microtime(true) - $t0) * 1000)];
-    }
-    return $results;
+    return check_urls($urls, $parallel, $timeout);
 }
 
 /** Zweiten Versuch übernehmen: "nicht erreichbar" nur dann, wenn es beim ersten Mal auch so war */

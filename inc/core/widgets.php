@@ -77,13 +77,10 @@ final class WidgetCtx {
         $key = 'widget_cache_' . md5($url);
         $c = json_decode(setting($key, ''), true);
         if (is_array($c) && ($c['t'] ?? 0) > time() - $ttl) return $c['d'];
-        if (!function_exists('curl_init')) throw new RuntimeException('cURL fehlt auf dem Server.');
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 12, CURLOPT_FOLLOWLOCATION => true,
-                                CURLOPT_USERAGENT => 'GhostNodeDashboard/1.0 (widget)', CURLOPT_HTTPHEADER => array_merge(['Accept: application/json'], $headers)]);
-        $raw = curl_exec($ch);
-        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
+        require_once __DIR__ . '/netguard.php';   // 9.4: SSRF-Schutz (öffentliche Ziele, IP festgenagelt, Weiterleitungen geprüft)
+        $r = net_fetch($url, ['connect' => 6, 'timeout' => 12, 'redirects' => 3, 'max' => 4 * 1048576, 'agent' => 'GhostNodeDashboard/1.0 (widget)', 'headers' => array_merge(['Accept: application/json'], $headers)]);
+        $raw = $r['code'] === 0 ? false : (string)$r['body'];
+        $code = (int)$r['code'];
         $d = $raw !== false && $code < 400 ? json_decode((string)$raw, true) : null;
         if ($d === null) {
             if (is_array($c)) return $c['d'];   // alte Daten sind besser als keine

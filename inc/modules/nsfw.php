@@ -108,18 +108,14 @@ function nsfw_user_agent(): string {
 }
 
 function nsfw_http(string $url, string $method = 'GET', ?array $json = null, array $headers = []) {
-    if (!function_exists('curl_init')) throw new NsfwError('Auf dem Server fehlt die PHP-Erweiterung cURL.');
-    $ch = curl_init($url);
+    require_once __DIR__ . '/../core/netguard.php';   // 9.4: SSRF-Schutz, Weiterleitungen einzeln geprüft
     $h = array_merge(['Accept: application/json'], $headers);
     if ($json !== null) $h[] = 'Content-Type: application/json';
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 15,
-                            CURLOPT_USERAGENT => nsfw_user_agent(), CURLOPT_HTTPHEADER => $h, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
-                            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS]);
-    if ($json !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($json));
-    $raw = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $err = curl_error($ch);
-    curl_close($ch);
+    $r = net_fetch($url, ['method' => $method, 'headers' => $h, 'body' => $json !== null ? (string)json_encode($json) : '', 'connect' => 8, 'timeout' => 15,
+        'agent' => nsfw_user_agent(), 'redirects' => 3, 'max' => 16 * 1048576]);
+    $raw = $r['code'] === 0 ? false : (string)$r['body'];
+    $code = (int)$r['code'];
+    $err = (string)$r['error'];
     if ($raw === false) throw new NsfwError('Die Bilder-Seite ist nicht erreichbar (' . $err . ').');
     if ($code === 401 || $code === 403) throw new NsfwError('Zugriff verweigert (HTTP ' . $code . ') – API-Schlüssel in den Einstellungen prüfen.');
     if ($code === 429 || $code === 503) throw new NsfwError('Die Bilder-Seite bremst gerade (HTTP ' . $code . '). Bitte kurz warten.');
@@ -362,15 +358,13 @@ function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024): array {
         $root = implode('.', array_slice(explode('.', $h), -2));
         if ($host === $h || substr($host, -strlen($root) - 1) === '.' . $root) { $referer = ($p[7] !== '' ? preg_replace('#^(https://[^/]+/).*$#', '$1', $p[7]) : $p[2] . '/'); break; }
     }
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 8, CURLOPT_TIMEOUT => 40, CURLOPT_USERAGENT => nsfw_user_agent(), CURLOPT_FOLLOWLOCATION => true,
-                            CURLOPT_MAXREDIRS => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_MAXFILESIZE => $max,
-                            CURLOPT_HTTPHEADER => array_filter(['Accept: image/avif,image/webp,image/*,video/*;q=0.9,*/*;q=0.5', $referer !== '' ? 'Referer: ' . $referer : ''])]);
-    $data = curl_exec($ch);
-    $type = strtolower((string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE));
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $err = curl_error($ch);
-    curl_close($ch);
+    require_once __DIR__ . '/../core/netguard.php';   // 9.4: SSRF-Schutz – Freigabeliste und öffentliche IP gelten für JEDEN Sprung
+    $r = net_fetch($url, ['connect' => 8, 'timeout' => 40, 'agent' => nsfw_user_agent(), 'redirects' => 3, 'max' => $max, 'host_ok' => 'nsfw_host_allowed',
+        'headers' => array_values(array_filter(['Accept: image/avif,image/webp,image/*,video/*;q=0.9,*/*;q=0.5', $referer !== '' ? 'Referer: ' . $referer : '']))]);
+    $data = $r['code'] === 0 ? false : (string)$r['body'];
+    $type = strtolower((string)($r['headers']['content-type'] ?? ''));
+    $code = (int)$r['code'];
+    $err = (string)$r['error'];
     if ($data === false) return ['', '', 0, 'nicht erreichbar (' . $err . ')'];
     if ($code >= 400) {
         $cf = stripos((string)$data, 'challenge') !== false || stripos((string)$data, 'cloudflare') !== false;

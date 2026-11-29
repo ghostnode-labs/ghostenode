@@ -87,13 +87,13 @@ function webpush_encrypt(string $payload, string $p256dh, string $auth): string 
 function webpush_send(array $sub, array $payload, int $ttl = 3600): int {
     $v = webpush_vapid();
     $body = webpush_encrypt(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $sub['p256dh'], $sub['auth']);
-    $ch = curl_init($sub['endpoint']);
-    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10,
-        CURLOPT_HTTPHEADER => ['Content-Type: application/octet-stream', 'Content-Encoding: aes128gcm', 'TTL: ' . $ttl, 'Urgency: normal',
+    require_once __DIR__ . '/netguard.php';   // 9.4: Push-Adresse kommt vom Browser → nur öffentliche https-Ziele, IP festgenagelt, keine Weiterleitungen
+    $test = getenv('NEXUS_PUSH_TEST') && preg_match('~^http://127\.0\.0\.1:\d+/~', (string)$sub['endpoint']);
+    $r = net_fetch((string)$sub['endpoint'], ['method' => 'POST', 'body' => $body, 'timeout' => 10, 'redirects' => 0, 'max' => 65536,
+        'schemes' => $test ? ['http'] : ['https'], 'allow_local' => (bool)$test, 'ports' => $test ? [] : [443],
+        'headers' => ['Content-Type: application/octet-stream', 'Content-Encoding: aes128gcm', 'TTL: ' . $ttl, 'Urgency: normal',
             'Authorization: vapid t=' . webpush_jwt($sub['endpoint'], $v) . ', k=' . wp_b64u($v['pub'])]]);
-    curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    curl_close($ch);
+    $code = (int)$r['code'];
     return $code;
 }
 
@@ -101,6 +101,8 @@ function webpush_save(int $uid, array $sub, string $ua = ''): void {
     $ep = (string)($sub['endpoint'] ?? '');
     $k = (array)($sub['keys'] ?? []);
     if (!preg_match('~^https://[^\s]+$~', $ep) && !(getenv('NEXUS_PUSH_TEST') && preg_match('~^http://127\.0\.0\.1:\d+/~', $ep))) throw new RuntimeException('Ungültige Push-Adresse.');
+    require_once __DIR__ . '/netguard.php';
+    if (!getenv('NEXUS_PUSH_TEST') && !net_url_ok($ep, ['schemes' => ['https'], 'ports' => [443]])) throw new RuntimeException('Ungültige Push-Adresse (nur öffentliche https-Ziele).');   // 9.4
     if (strlen(wp_unb64u((string)($k['p256dh'] ?? ''))) !== 65 || strlen(wp_unb64u((string)($k['auth'] ?? ''))) < 16) throw new RuntimeException('Ungültige Push-Schlüssel.');
     webpush_db()->prepare('INSERT INTO push_subs (user_id, endpoint, p256dh, auth, ua, created) VALUES (?, ?, ?, ?, ?, ?)
                             ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, ua = excluded.ua, fails = 0')

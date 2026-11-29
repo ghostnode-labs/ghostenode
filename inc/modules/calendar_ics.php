@@ -274,56 +274,25 @@ function cal_normalize_feed_url(string $url): string {
     return $url;
 }
 
-/** Nur öffentliche Internet-Adressen abrufen (keine internen Server-Adressen) */
+/** Nur öffentliche Internet-Adressen abrufen (keine internen Server-Adressen) – 9.4: gemeinsamer SSRF-Schutz (inc/core/netguard.php) */
+function cal_net_opts(): array { return getenv('CAL_ALLOW_LOCAL_FEEDS') === '1' ? ['allow_local' => true, 'ports' => []] : []; }   // nur für Tests
 function cal_url_allowed(string $url): bool {
+    require_once __DIR__ . '/../core/netguard.php';
     if (!preg_match('#^https?://#i', $url) || !filter_var($url, FILTER_VALIDATE_URL)) return false;
-    if (getenv('CAL_ALLOW_LOCAL_FEEDS') === '1') return true;   // nur für Tests
-    $host = parse_url($url, PHP_URL_HOST);
-    $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel((string)$host) ?: []);
-    if (!$ips) return true;   // DNS-Fehler meldet später cURL
-    foreach ($ips as $ip) {
-        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return false;
-    }
-    return true;
+    return net_url_ok($url, cal_net_opts());
 }
 
-/** Feed herunterladen (mit ETag/Last-Modified). Liefert ['code', 'body', 'etag', 'last_modified']. */
+/** Feed herunterladen (mit ETag/Last-Modified). Liefert ['code', 'body', 'etag', 'last_modified']. Weiterleitungen werden einzeln geprüft. */
 function cal_fetch_feed(string $url, string $etag = '', string $last_modified = ''): array {
-    if (!function_exists('curl_init')) throw new RuntimeException('Die PHP-Erweiterung cURL fehlt.');
+    require_once __DIR__ . '/../core/netguard.php';
     if (!cal_url_allowed($url)) throw new RuntimeException('Diese Adresse ist nicht erlaubt (nur öffentliche http(s)-Adressen).');
     $headers = ['Accept: text/calendar, text/x-vcalendar, application/ics, */*;q=0.5'];
     if ($etag !== '') $headers[] = 'If-None-Match: ' . $etag;
     if ($last_modified !== '') $headers[] = 'If-Modified-Since: ' . $last_modified;
-    $resp_headers = [];
-    $body = '';
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => false,
-        CURLOPT_FOLLOWLOCATION => true,
-        CURLOPT_MAXREDIRS => 5,
-        CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-        CURLOPT_CONNECTTIMEOUT => 10,
-        CURLOPT_TIMEOUT => 30,
-        CURLOPT_ENCODING => '',
-        CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; GhostNode-Calendar/1.0)',
-        CURLOPT_HTTPHEADER => $headers,
-        CURLOPT_HEADERFUNCTION => function ($ch, $h) use (&$resp_headers) {
-            if (strpos($h, ':') !== false) { [$k, $v] = explode(':', $h, 2); $resp_headers[strtolower(trim($k))] = trim($v); }
-            return strlen($h);
-        },
-        CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$body) {
-            $body .= $chunk;
-            return strlen($body) > CAL_FEED_MAX_BYTES ? 0 : strlen($chunk);   // zu groß -> abbrechen
-        },
-    ]);
-    $ok = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $err = curl_error($ch);
-    curl_close($ch);
-    if (strlen($body) > CAL_FEED_MAX_BYTES) throw new RuntimeException('Der Kalender ist zu groß (über 15 MB).');
-    if ($ok === false && $code === 0) throw new RuntimeException('Nicht erreichbar: ' . $err);
-    return ['code' => $code, 'body' => $body, 'etag' => $resp_headers['etag'] ?? '', 'last_modified' => $resp_headers['last-modified'] ?? ''];
+    $r = net_fetch($url, cal_net_opts() + ['headers' => $headers, 'connect' => 10, 'timeout' => 30, 'redirects' => 5, 'max' => CAL_FEED_MAX_BYTES, 'agent' => 'Mozilla/5.0 (compatible; GhostNode-Calendar/1.0)']);
+    if ($r['error'] === 'Antwort zu groß.') throw new RuntimeException('Der Kalender ist zu groß (über 15 MB).');
+    if ((int)$r['code'] === 0) throw new RuntimeException('Nicht erreichbar: ' . $r['error']);
+    return ['code' => (int)$r['code'], 'body' => (string)$r['body'], 'etag' => (string)($r['headers']['etag'] ?? ''), 'last_modified' => (string)($r['headers']['last-modified'] ?? '')];
 }
 
 /**
