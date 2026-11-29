@@ -14,7 +14,9 @@
     const left = s => { s = Math.max(0, s | 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? h + ' h ' + m + ' min' : m ? m + ' min ' + x + ' s' : x + ' s'; };
     const when = t => new Date(t * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
     const STATUS = { active: '🟢 aktiv', paused: '⏸ pausiert', expired: '⌛ abgelaufen', ended: '🛑 beendet' };
-    const send = (target, c, extra) => api('nxp_toy_send', Object.assign({ target, c }, extra || {}));
+    // 9.4: Befehle aus dem Browser sind nicht signiert – die Apps nehmen nur den Stopp an. Steuern nur in der App.
+    const WEB_HINT = 'Fernsteuerung im Browser kommt mit signierten Schlüsseln später – nutze die App. Hier geht nur „Stopp“.';
+    const send = (target, c, extra) => c === 'stop' ? api('nxp_toy_send', Object.assign({ target, c }, extra || {})) : (toast(WEB_HINT, true), Promise.reject(new Error(WEB_HINT)));
 
     // ---------- Not-Stopp: immer sichtbar, sobald der Bereich einmal offen war ----------
     function stopAll(why) {

@@ -196,9 +196,33 @@ function auth_register_fail(): void {
     $db->prepare('DELETE FROM login_attempts WHERE last < ?')->execute([time() - 86400]);
 }
 
+
 function auth_clear_fails(): void {
     site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([client_ip()]);
 }
+
+// 9.4: Bremse je Konto (gegen verteiltes Durchprobieren von vielen IPs) – ab AUTH_ACC_FREE Fehlversuchen wachsende Wartezeit
+const AUTH_ACC_FREE = 8;          // so viele Fehlversuche je Konto ohne Wartezeit
+const AUTH_ACC_MAX_WAIT = 900;    // höchstens 15 Minuten
+function auth_acc_key(string $username): string { return 'u:' . substr(hash('sha256', mb_strtolower(trim($username))), 0, 40); }
+function auth_account_wait(string $username): int {
+    $st = site_db()->prepare('SELECT count, last FROM login_attempts WHERE ip = ?');
+    $st->execute([auth_acc_key($username)]);
+    $f = $st->fetch();
+    if (!$f || (int)$f['count'] < AUTH_ACC_FREE) return 0;
+    $wait = min(AUTH_ACC_MAX_WAIT, 30 * (2 ** min(10, (int)$f['count'] - AUTH_ACC_FREE)));
+    return max(0, (int)$f['last'] + $wait - time());
+}
+function auth_account_fail(string $username, ?array $row = null): void {
+    $db = site_db(); $k = auth_acc_key($username);
+    $db->prepare('INSERT INTO login_attempts (ip, count, last) VALUES (:ip, 1, :t)
+                  ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN :t - last > 3600 THEN 1 ELSE count + 1 END, last = :t')
+       ->execute([':ip' => $k, ':t' => time()]);
+    $st = $db->prepare('SELECT count FROM login_attempts WHERE ip = ?'); $st->execute([$k]); $n = (int)$st->fetchColumn();
+    if ($row && $n >= AUTH_ACC_FREE && $n % AUTH_ACC_FREE === 0)   // Hinweis im Sicherheitsprotokoll (Admin → Protokoll)
+        audit('Viele Fehlversuche für ein Konto', $n . ' Fehlversuche in kurzer Zeit (verschiedene IPs möglich) – Konto wird gebremst', 'security', ['id' => $row['id'] ?? null, 'username' => $username]);
+}
+function auth_account_clear(string $username): void { site_db()->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([auth_acc_key($username)]); }
 
 // ---------- Konten ----------
 
@@ -237,6 +261,12 @@ function auth_login(string $username, string $pass, bool $remember) {
     $st = site_db()->prepare('SELECT id, password_hash, active FROM users WHERE username = ? COLLATE NOCASE');
     $st->execute([$username]);
     $row = $st->fetch();
+    if (auth_account_wait($username) > 0) {   // 9.4: Konto gerade gebremst – Passwort wird gar nicht erst geprüft
+        auth_register_fail();
+        audit('Login abgelehnt (Konto gebremst)', 'Benutzername: ' . mb_substr($username, 0, 40), 'security', ['id' => $row['id'] ?? null, 'username' => $username]);
+        usleep(random_int(200000, 500000));
+        return false;
+    }
     $ok = $row && password_verify($pass, $row['password_hash']);
     $exp = $ok ? user_load((int)$row['id']) : null;
     if ($exp && user_expired($exp)) {
@@ -246,10 +276,12 @@ function auth_login(string $username, string $pass, bool $remember) {
     }
     if (!$ok || !$row['active']) {
         auth_register_fail();
+        if (!$ok) auth_account_fail($username, $row ?: null);
         audit($ok ? 'Login abgelehnt (Konto deaktiviert)' : 'Login fehlgeschlagen', 'Benutzername: ' . mb_substr($username, 0, 40), 'security', ['id' => $row['id'] ?? null, 'username' => $username]);
         usleep(random_int(400000, 900000)); // bremst automatisches Durchprobieren
         return false;
     }
+    auth_account_clear($username);
     if (password_needs_rehash($row['password_hash'], PASSWORD_DEFAULT)) {
         site_db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $row['id']]);
     }

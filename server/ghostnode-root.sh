@@ -125,6 +125,8 @@ ${b}Aufruf:${z} ghostnode <befehl> [optionen]      ${d}(oder: bash $(readlink -f
 
 ${b}Täglich${z}
   update            alles aktualisieren: Webseite, Bot, Musik (Lavalink, yt-dlp, ffmpeg), Firewall/fail2ban, Befehl – dann prüfen
+                    (nur Fast-Forward; mit Schlüsseln in /etc/ghostnode/update-signers nur signierte Versionen, siehe server/SECURITY.md;
+                     --unsigned = von Hand bewusst ohne Prüfung)
   bot               nur den Discord-Bot aktualisieren (Git oder neueste Release-ZIP), neu starten, prüfen
   check             alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
   bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
@@ -139,6 +141,7 @@ ${b}Einstellungen${z}
   scripts           installierte eigene Skripte anzeigen      script NAME [arg]  eines ausführen
   musik-login [neu|aus]   YouTube-Anmeldung für die Bot-Musik („This video requires login“)
   sshkey [status|add|list|remove N|lock|unlock]   SSH-Schlüssel für root; „lock“ schaltet die Passwort-Anmeldung sicher ab
+  agent-2fa [status|neu|reset]   Server-Code (Authenticator) für Server-Aufträge aus dem Admin-Bereich – ohne ihn führt der Server sie nicht aus
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
 
@@ -173,7 +176,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login sshkey pma pelican login usedb olddb migrate install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa pma pelican login usedb olddb migrate install cli help" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -185,7 +188,7 @@ _ghostnode() {
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
-        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --rolle=panel --force --neu --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
+        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --rolle=panel --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
     fi
 }
 complete -o nospace -F _ghostnode ghostnode
@@ -197,7 +200,7 @@ EOF
 CMD=${1:-help}; [ $# -gt 0 ] && shift
 case "$CMD" in -h|--help|help|hilfe|'?') show_help; exit 0 ;; esac
 ARGS=("$@")
-YES=0; NO_TLS=0; ONLY=""; SKIP=""; ROLLE_OPT=""; _rolle_next=0; MIG_DB=""; MIG_FILES=""; MIG_FROM=""; MIG_SRC_DB=""; MIG_SRC_USER=""; MIG_SRC_PORT=3306
+AUTO_RUN=0; GN_ALLOW_UNSIGNED=${GN_ALLOW_UNSIGNED:-0}; YES=0; NO_TLS=0; ONLY=""; SKIP=""; ROLLE_OPT=""; _rolle_next=0; MIG_DB=""; MIG_FILES=""; MIG_FROM=""; MIG_SRC_DB=""; MIG_SRC_USER=""; MIG_SRC_PORT=3306
 for a in "$@"; do
     case "$a" in
         --yes|-y) YES=1 ;;
@@ -211,12 +214,14 @@ for a in "$@"; do
         --src-user=*) MIG_SRC_USER=${a#--src-user=} ;;
         --src-port=*) MIG_SRC_PORT=${a#--src-port=} ;;
         --force|--neu) ;;   # für olddb
+        --auto) AUTO_RUN=1 ;;   # 9.4: vom Cron (Auto-Update) – nur mit eingerichteter Signaturprüfung
+        --unsigned) [ -t 0 ] || die "--unsigned nur im Terminal (von Hand)."; GN_ALLOW_UNSIGNED=1 ;;   # 9.4: bewusst ohne Signaturprüfung aktualisieren
         --rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel → zusätzlich das Gameserver-Panel (Pelican)
         --rolle) _rolle_next=1 ;;
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
            [ "$CMD" = pelican ] && continue
-           [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
+           [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
 done
 want() {   # want <teil> → läuft dieser Teil?
@@ -262,7 +267,7 @@ save_kv() {   # save_kv DATEI VAR... – Format VAR='wert', lesbar für bash und
 SECRET_VARS=(HYPERATE_API_KEY DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET
              GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM STATUS_WEBHOOK
              REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET DB_PASS TURN_SECRET FTP_PASS MUMBLE_SUPW MUMBLE_PASS MUMBLE_ICE_SECRET MUMBLE_LOCK_PASS GN_VOICE_AUTH_SECRET GN_VOICE_SYNC_SECRET BOT_SSO_SECRET OLD_DB_PASS LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET LAVALINK_PASSWORD YT_REFRESH_TOKEN GN_KOFI_TOKEN GN_GIST_TOKEN)
-CONF_VARS=(ROLE RUN_MODE DOMAIN LE_EMAIL WEB_DIR DB_ENGINE DB_NAME DB_USER HR_HOST BOT_HOST TURN_HOST VOICE_HOST HR_UPSTREAM BOT_UPSTREAM FTP_USER TZ_NAME OLD_DB_HOST OLD_DB_PORT OLD_DB_NAME OLD_DB_USER OLD_DB_MIRROR AUTO_UPDATE YT_OAUTH)
+CONF_VARS=(ROLE RUN_MODE DOMAIN LE_EMAIL WEB_DIR DB_ENGINE DB_NAME DB_USER HR_HOST BOT_HOST TURN_HOST VOICE_HOST HR_UPSTREAM BOT_UPSTREAM FTP_USER TZ_NAME OLD_DB_HOST OLD_DB_PORT OLD_DB_NAME OLD_DB_USER OLD_DB_MIRROR AUTO_UPDATE YT_OAUTH HSTS_SUBDOMAINS LAVALINK_VERSION LAVALINK_SHA256)
 
 ask_config() {
     step "Einstellungen"
@@ -404,6 +409,96 @@ dns_ok() {   # zeigt der Name auf diesen Server?
     [ -n "$pub" ] && [ "$pub" = "$ip" ]
 }
 git_as() { runuser -u "$APP_USER" -- git "$@"; }
+
+# >>> gn-sec94
+# 9.4 Sicherheit (Root-Server): signierte Updates, eigene Dienst-Benutzer, Code nur für root schreibbar, Docker hinter der Firewall,
+# verschlüsselte Backups. Reine Hilfsfunktionen – getestet in tools/tests/server_root_test.sh (Block „gn-sec94“).
+UPDATE_SIGNERS=${UPDATE_SIGNERS:-/etc/ghostnode/update-signers}      # erlaubte SSH-Signaturschlüssel (Format „allowed_signers“ von ssh-keygen)
+UPDATE_GPG_KEYS=${UPDATE_GPG_KEYS:-/etc/ghostnode/update-keys.asc}   # oder: öffentliche GPG-Schlüssel (ASCII)
+UPDATE_GNUPG=${UPDATE_GNUPG:-/etc/ghostnode/gnupg}                   # eigener Schlüsselbund nur für die Update-Prüfung
+BACKUP_RECIPIENTS=${BACKUP_RECIPIENTS:-/etc/ghostnode/backup-recipients.txt}   # öffentliche age-Schlüssel (age1…), der private liegt NIE auf dem Server
+DOCKER_PORTS_CONF=${DOCKER_PORTS_CONF:-/etc/ghostnode/docker-ports.conf}       # von außen erreichbare Container-Ports (z. B. Spielserver)
+GN_ALLOW_UNSIGNED=${GN_ALLOW_UNSIGNED:-0}
+SVC_USERS=(gn-bot gn-live gn-hr gn-lava)                              # je Dienst ein eigener Systembenutzer (PHP-FPM bleibt $APP_USER)
+signing_configured() { [ -s "$UPDATE_SIGNERS" ] || [ -s "$UPDATE_GPG_KEYS" ]; }
+git_v() {   # git_v DIR ARGS… – git als root mit dem Prüf-Schlüsselbund und den erlaubten SSH-Signierern
+    local dir=$1; shift
+    GNUPGHOME=$UPDATE_GNUPG git -c safe.directory="$dir" -c gpg.ssh.allowedSignersFile="$UPDATE_SIGNERS" -C "$dir" "$@"
+}
+gpg_keys_import() {   # GPG-Schlüssel in den eigenen Schlüsselbund (idempotent)
+    [ -s "$UPDATE_GPG_KEYS" ] || return 0
+    install -d -m 0700 "$UPDATE_GNUPG"
+    gpg --batch --quiet --homedir "$UPDATE_GNUPG" --import "$UPDATE_GPG_KEYS" >/dev/null 2>&1 || warn "GPG-Schlüssel aus $UPDATE_GPG_KEYS ließen sich nicht einlesen."
+}
+git_signed_target() {   # git_signed_target DIR REF → neuester Commit zwischen HEAD und REF (erste Eltern) mit gültiger Signatur (Commit oder Tag)
+    local dir=$1 ref=$2 c t
+    for c in $(git_v "$dir" rev-list --first-parent --max-count=300 "HEAD..$ref" 2>/dev/null); do
+        if git_v "$dir" verify-commit "$c" >/dev/null 2>&1; then echo "$c"; return 0; fi
+        for t in $(git_v "$dir" tag --points-at "$c" 2>/dev/null); do
+            if git_v "$dir" verify-tag "$t" >/dev/null 2>&1; then echo "$c"; return 0; fi
+        done
+    done
+    return 1
+}
+gn_git_update() {   # gn_git_update DIR [--hard] → 0 aktualisiert/aktuell, 1 Fehler, 2 keine freigegebene (signierte) Version; Text in GN_GIT_INFO
+    local dir=$1 mode=${2:-} ref head target
+    GN_GIT_INFO=""
+    git_v "$dir" fetch -q --tags origin main 2>/dev/null || { GN_GIT_INFO="git fetch fehlgeschlagen"; return 1; }
+    ref=$(git_v "$dir" rev-parse -q --verify origin/main 2>/dev/null) || { GN_GIT_INFO="origin/main fehlt"; return 1; }
+    head=$(git_v "$dir" rev-parse -q --verify HEAD 2>/dev/null) || head=""
+    if [ "$head" = "$ref" ]; then GN_GIT_INFO="schon aktuell"; return 0; fi
+    if [ -n "$head" ] && ! git_v "$dir" merge-base --is-ancestor "$head" "$ref" 2>/dev/null; then
+        GN_GIT_INFO="origin/main ist kein Nachfolger des installierten Stands (Historie umgeschrieben?) – nichts geändert"; return 1
+    fi
+    if signing_configured && [ "$GN_ALLOW_UNSIGNED" != 1 ]; then
+        target=$(git_signed_target "$dir" "$ref") || { GN_GIT_INFO="keine neue, gültig signierte Version (erlaubte Schlüssel: $UPDATE_SIGNERS / $UPDATE_GPG_KEYS)"; return 2; }
+    elif [ "$GN_ALLOW_UNSIGNED" = 1 ]; then target=$ref
+    else GN_GIT_INFO="Signaturprüfung nicht eingerichtet – automatische Updates sind aus (nur „ghostnode update“ von Hand)"; return 2; fi
+    if [ "$mode" = --hard ]; then git_v "$dir" reset -q --hard "$target" || { GN_GIT_INFO="reset fehlgeschlagen"; return 1; }
+    else git_v "$dir" merge -q --ff-only "$target" || { GN_GIT_INFO="Fast-Forward fehlgeschlagen (lokale Änderungen?)"; return 1; }; fi
+    GN_GIT_INFO="$(git_v "$dir" log -1 --format='%h %s' | cut -c1-90)$([ "$target" != "$ref" ] && echo " (neuere, unsignierte Commits übersprungen)")"
+    return 0
+}
+svc_user() {   # svc_user NAME – Systembenutzer ohne Anmeldung und ohne Home
+    id -u "$1" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$1"
+}
+code_perms() {   # code_perms DIR [UNTERORDNER:BENUTZER]… – Code gehört root (für Dienste nur lesbar), die genannten Unterordner dem Dienst
+    local dir=$1 sub prune=(); shift
+    [ -d "$dir" ] || return 0
+    for sub in "$@"; do prune+=(-path "$dir/${sub%%:*}" -prune -o); done
+    find "$dir" "${prune[@]}" -exec chown -h root:root {} + 2>/dev/null || true
+    find "$dir" "${prune[@]}" \( -type f -o -type d \) -perm /022 -exec chmod go-w {} + 2>/dev/null || true
+    for sub in "$@"; do
+        [ -d "$dir/${sub%%:*}" ] || install -d -m 0750 "$dir/${sub%%:*}"
+        chown -R "${sub#*:}:${sub#*:}" "$dir/${sub%%:*}"
+    done
+}
+docker_fw_rules() {   # docker_fw_rules IFACE "PORTS" → iptables-Befehle für die Kette DOCKER-USER (ein Befehl je Zeile, auf stdout)
+    # Docker veröffentlicht Ports an ufw vorbei. Hier: von außen (IFACE) nur die freigegebenen Container-Ports, sonst verwerfen.
+    # PORTS: Liste wie „25565 27015:27030 7777/udp“ (ohne /proto = tcp+udp). Ports werden nach DNAT über --ctorigdstport geprüft.
+    local ifc=$1 spec p proto
+    echo "-F DOCKER-USER"
+    echo "-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN"
+    echo "-A DOCKER-USER ! -i $ifc -j RETURN"
+    for spec in $2; do
+        p=${spec%%/*}; proto=${spec#*/}; [ "$proto" = "$spec" ] && proto="tcp udp"
+        [[ "$p" =~ ^[0-9]{1,5}(:[0-9]{1,5})?$ ]] || continue
+        for x in $proto; do
+            case "$x" in tcp|udp) echo "-A DOCKER-USER -i $ifc -p $x -m conntrack --ctorigdstport $p -j RETURN" ;; esac
+        done
+    done
+    echo "-A DOCKER-USER -i $ifc -j DROP"
+}
+docker_ports_from_ps() {   # stdin: „docker ps --format {{.Ports}}“ → je veröffentlichtem Port „PORT[/proto]“ bzw. „VON:BIS/proto“
+    tr ',' '\n' | sed -nE 's#^ *(0\.0\.0\.0|\[::\]|::):([0-9]+)(-([0-9]+))?->[^/]*/(tcp|udp).*$#\2:\4/\5#p' | sed -E 's#:/#/#' | sort -u
+}
+backup_encrypt_cmd() {   # backup_encrypt_cmd EINGABE AUSGABE → Befehl zum Verschlüsseln (age an alle Empfänger), leer ohne Schlüssel
+    [ -s "$BACKUP_RECIPIENTS" ] && grep -qE '^(age1[0-9a-z]{58}|ssh-(ed25519|rsa) )' "$BACKUP_RECIPIENTS" || return 1
+    printf 'age -R %q -o %q %q' "$BACKUP_RECIPIENTS" "$2" "$1"
+}
+# <<< gn-sec94
+# von Hand (nicht --auto) und ohne eingerichtete Schlüssel: wie bisher ohne Signaturprüfung (mit Hinweis); Cron-Läufe nie
+if [ "$AUTO_RUN" != 1 ] && ! signing_configured; then GN_ALLOW_UNSIGNED=1; fi
 
 # ---------------------------------------------------------------- Umgebung erkennen (Pterodactyl, nginx, MySQL)
 FRONT=apache; PTERO=0; WINGS_API=""; WINGS_SFTP=""
@@ -758,20 +853,23 @@ setup_web() {
     ok "PHP $PV mit allen Erweiterungen (sodium, pdo_sqlite, pdo_mysql, curl, mbstring, zip, gd)"
 
     # Code: Git-Checkout als Benutzer ghostnode (Updates = git pull, wie „Pull ausführen“ in Plesk)
-    install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$WEB_DIR"
+    install -d -m 0755 "$WEB_DIR"
     # shellcheck disable=SC2010   # unten werden nur die festen Namen data/ und uploads/ geprüft
     if [ -d "$WEB_DIR/.git" ]; then
-        if git_as -C "$WEB_DIR" pull --ff-only -q; then ok "Webseite aktualisiert"; else warn "git pull der Webseite fehlgeschlagen – lokale Änderungen? (git -C $WEB_DIR status)"; fi
+        local rc=0; gn_git_update "$WEB_DIR" || rc=$?   # 9.4: nur signierte Versionen (wenn eingerichtet), immer nur Fast-Forward
+        case $rc in 0) ok "Webseite: $GN_GIT_INFO" ;; 2) warn "Webseite nicht aktualisiert: $GN_GIT_INFO" ;; *) warn "Webseite nicht aktualisiert: $GN_GIT_INFO (git -C $WEB_DIR status)" ;; esac
     elif [ -z "$(ls -A "$WEB_DIR" | grep -vxE 'data|uploads')" ]; then
         # leer (oder nur data/ und uploads/ aus einem früheren Lauf/Umzug) → in ein Zwischenverzeichnis holen und dazulegen
         local tmp; tmp=$(mktemp -d /var/tmp/ghostnode-web.XXXXXX); chown "$APP_USER:" "$tmp"
-        git_as clone -q "$REPO_WEB" "$tmp/web" || { rm -rf "$tmp"; die "Webseite konnte nicht geholt werden ($REPO_WEB) – Internet/DNS prüfen."; }
+        git clone -q "$REPO_WEB" "$tmp/web" || { rm -rf "$tmp"; die "Webseite konnte nicht geholt werden ($REPO_WEB) – Internet/DNS prüfen."; }
+        signing_configured && ! git_v "$tmp/web" verify-commit HEAD >/dev/null 2>&1 && warn "Frisch geholte Webseite ist nicht signiert – bitte prüfen (git -C $WEB_DIR log --show-signature -1)."
         cp -a -n "$tmp/web/." "$WEB_DIR/"; rm -rf "$tmp"
         ok "Webseite geholt ($REPO_WEB)"
     else warn "$WEB_DIR ist nicht leer und kein Git-Checkout – Code bleibt, wie er ist."; fi
     install -d -o "$APP_USER" -g "$APP_USER" -m 0750 "$WEB_DIR/data" "$WEB_DIR/data/keys"
     install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$WEB_DIR/uploads"
-    chown -R "$APP_USER:$APP_USER" "$WEB_DIR"
+    # 9.4: Code gehört root (PHP als ghostnode kann ihn nicht ändern), nur data/ und uploads/ gehören ghostnode
+    code_perms "$WEB_DIR" "data:$APP_USER" "uploads:$APP_USER"
     chmod 711 "$WEB_DIR/data"   # Apache muss nichts aus data/ lesen (per .htaccess gesperrt), PHP läuft als ghostnode
 
     # PHP-FPM-Pool: läuft als ghostnode, Grenzen für Uploads (Poster, Galerie), Umgebungsvariablen für die Seite
@@ -791,6 +889,7 @@ setup_web() {
             [ -n "${!v:-}" ] && printf 'env[%s] = "%s"\n' "$v" "${!v//\"/}"
         done
         echo 'env[PATH] = /usr/local/bin:/usr/bin:/bin'
+        echo "env[GN_HSTS_SUB] = ${HSTS_SUBDOMAINS:-1}"   # 9.4: HSTS mit Subdomains (0 = nur die Hauptdomain)
     } > "$POOL"
     chmod 640 "$POOL"
     # Standard-Pool „www“ bleibt (das Pterodactyl-Panel nutzt ihn); ältere Script-Versionen hatten ihn abgeschaltet → zurückholen
@@ -812,6 +911,11 @@ ServerSignature Off
 TraceEnable Off
 Header always set X-Content-Type-Options "nosniff"
 Header always set Referrer-Policy "strict-origin-when-cross-origin"
+# 9.4: zentrale Sicherheits-Header (die Webseite setzt dieselben als Rückfall; eigene, strengere Werte einzelner Seiten bleiben)
+Header setifempty X-Frame-Options "SAMEORIGIN"
+Header setifempty Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"
+Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
 EOF
     a2enconf -q ghostnode-security >/dev/null
 
@@ -931,7 +1035,7 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schre
             echo "    server_name $hosts;"
             echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
             echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_cache shared:GhostNodeSSL:10m;"; echo "    ssl_session_timeout 1d;"
-            echo "    add_header Strict-Transport-Security \"max-age=31536000\" always;"
+            echo "    add_header Strict-Transport-Security \"max-age=31536000$([ "${HSTS_SUBDOMAINS:-1}" = 1 ] && echo '; includeSubDomains')\" always;"   # 9.4: mit Subdomains (HSTS_SUBDOMAINS=0 in setup.conf schaltet das ab)
             body
             echo "}"
         fi
@@ -1285,19 +1389,22 @@ setup_olddb() {
 
 setup_live() {
     step "Live-Dienst (Fernsteuerung in Echtzeit, https://$DOMAIN/live/)"
-    local dir=/opt/ghostnode/live src=/opt/ghostnode/src/vrc_nexus
-    install -d -o "$APP_USER" -g "$APP_USER" /opt/ghostnode /opt/ghostnode/src "$dir"
-    if [ -d "$src/.git" ]; then git_as -C "$src" sparse-checkout add apps/nexus-live 2>/dev/null || true; git_as -C "$src" pull --ff-only -q || warn "git pull (vrc_nexus) fehlgeschlagen – alte Version bleibt."
+    local dir=/opt/ghostnode/live src=/opt/ghostnode/src/vrc_nexus rc=0
+    install -d -m 0755 /opt/ghostnode /opt/ghostnode/src "$dir"
+    svc_user gn-live   # 9.4: eigener Benutzer, Code gehört root
+    if [ -d "$src/.git" ]; then git_v "$src" sparse-checkout add apps/nexus-live 2>/dev/null || true; gn_git_update "$src" || rc=$?; [ "$rc" = 0 ] || warn "vrc_nexus nicht aktualisiert: $GN_GIT_INFO – alte Version bleibt."
     else
-        git_as clone -q --depth 1 --filter=blob:none --sparse "$REPO_NEXUS" "$src" || die "Live-Dienst konnte nicht geholt werden ($REPO_NEXUS)."
-        git_as -C "$src" sparse-checkout set apps/hyperate-relay apps/nexus-live
+        git clone -q --depth 1 --filter=blob:none --sparse "$REPO_NEXUS" "$src" || die "Live-Dienst konnte nicht geholt werden ($REPO_NEXUS)."
+        git_v "$src" sparse-checkout set apps/hyperate-relay apps/nexus-live
     fi
+    code_perms "$src"
     [ -f "$src/apps/nexus-live/live.js" ] || { warn "apps/nexus-live fehlt im Repo – Live-Dienst übersprungen (App nutzt den Briefkasten)."; return 0; }
-    install -o "$APP_USER" -g "$APP_USER" -m 0644 "$src/apps/nexus-live/live.js" "$src/apps/nexus-live/package.json" "$dir/"
+    install -o root -g root -m 0644 "$src/apps/nexus-live/live.js" "$src/apps/nexus-live/package.json" "$dir/"
+    code_perms "$dir"
     local PORT=$LIVE_PORT HOST=127.0.0.1 SITE_BACKEND="http://127.0.0.1:$BACKEND_PORT" SITE_HOST="$DOMAIN"
     save_kv "$CONF_DIR/live.env" LIVE_SECRET PORT HOST SITE_BACKEND SITE_HOST; chmod 600 "$CONF_DIR/live.env"
     need_port "$LIVE_PORT" node
-    write_unit ghostnode-live "GhostNode Live (Echtzeit für VRC Nexus)" "$dir" live.js "$CONF_DIR/live.env"
+    write_unit ghostnode-live "GhostNode Live (Echtzeit für VRC Nexus)" "$dir" live.js "$CONF_DIR/live.env" gn-live
     svc enable ghostnode-live; svc restart ghostnode-live
     ok "läuft auf 127.0.0.1:$LIVE_PORT → wss://$DOMAIN/live/ws"
 }
@@ -1309,18 +1416,21 @@ setup_hr() {
         ok "läuft in Pterodactyl (Egg „GhostNode HypeRate-Weiterleitung“, Zuweisung $HR_UPSTREAM) → https://$HR_HOST"
         return 0
     fi
-    local dir=/opt/ghostnode/hyperate-relay src=/opt/ghostnode/src/vrc_nexus
-    install -d -o "$APP_USER" -g "$APP_USER" /opt/ghostnode /opt/ghostnode/src "$dir"
-    if [ -d "$src/.git" ]; then git_as -C "$src" pull --ff-only -q || warn "git pull (vrc_nexus) fehlgeschlagen – alte Version bleibt."
+    local dir=/opt/ghostnode/hyperate-relay src=/opt/ghostnode/src/vrc_nexus rc=0
+    install -d -m 0755 /opt/ghostnode /opt/ghostnode/src "$dir"
+    svc_user gn-hr   # 9.4: eigener Benutzer, Code gehört root
+    if [ -d "$src/.git" ]; then gn_git_update "$src" || rc=$?; [ "$rc" = 0 ] || warn "vrc_nexus nicht aktualisiert: $GN_GIT_INFO – alte Version bleibt."
     else
         rm -rf "$src"
-        git_as clone -q --depth 1 --filter=blob:none --sparse "$REPO_NEXUS" "$src" || die "HypeRate-Weiterleitung konnte nicht geholt werden ($REPO_NEXUS)."
-        git_as -C "$src" sparse-checkout set apps/hyperate-relay
+        git clone -q --depth 1 --filter=blob:none --sparse "$REPO_NEXUS" "$src" || die "HypeRate-Weiterleitung konnte nicht geholt werden ($REPO_NEXUS)."
+        git_v "$src" sparse-checkout set apps/hyperate-relay
     fi
-    install -o "$APP_USER" -g "$APP_USER" -m 0644 "$src/apps/hyperate-relay/app.js" "$src/apps/hyperate-relay/package.json" "$dir/"
+    code_perms "$src"
+    install -o root -g root -m 0644 "$src/apps/hyperate-relay/app.js" "$src/apps/hyperate-relay/package.json" "$dir/"
+    code_perms "$dir"
     save_kv "$CONF_DIR/hr.env" HYPERATE_API_KEY; printf 'PORT=%s\nHOST=127.0.0.1\n' "$HR_PORT" >> "$CONF_DIR/hr.env"; chmod 600 "$CONF_DIR/hr.env"
     need_port "$HR_PORT" node
-    write_unit ghostnode-hr "GhostNode HypeRate-Weiterleitung" "$dir" app.js "$CONF_DIR/hr.env"
+    write_unit ghostnode-hr "GhostNode HypeRate-Weiterleitung" "$dir" app.js "$CONF_DIR/hr.env" gn-hr
     proxy_vhost ghostnode-hr "$HR_HOST" "$HR_PORT" sse
     [ -n "${HYPERATE_API_KEY:-}" ] || warn "Kein HypeRate-Key – die Weiterleitung läuft, verbindet sich aber nicht (später: $0 secrets)."
     svc enable ghostnode-hr; svc restart ghostnode-hr
@@ -1336,20 +1446,27 @@ setup_bot() {
         ok "Im Panel als Variable „Dashboard-Adresse“: https://$BOT_HOST – im Discord-Portal Redirect https://$BOT_HOST/callback"
         return 0
     fi
-    local dir=/opt/ghostnode/discord-bot
-    install -d -o "$APP_USER" -g "$APP_USER" /opt/ghostnode
+    local dir=/opt/ghostnode/discord-bot rc=0
+    install -d -m 0755 /opt/ghostnode
+    svc_user gn-bot   # 9.4: eigener Benutzer; Code gehört root, nur data/ gehört dem Bot
     local before=""; [ -f "$dir/package.json" ] && before=$(grep -o '"version": *"[^"]*"' "$dir/package.json" | cut -d'"' -f4)
     if [ -d "$dir/.git" ]; then
-        # fetch + reset statt pull: klappt auch, wenn am Server etwas an den Programmdateien geändert wurde (data/ und .env sind nicht im Git)
-        if git_as -C "$dir" fetch -q origin main && git_as -C "$dir" reset -q --hard origin/main; then ok "Code: $(git_as -C "$dir" log -1 --format='%h %s' | cut -c1-90)"
-        else warn "Git-Update (Bot) fehlgeschlagen – versuche die Release-ZIP."; bot_zip_update "$dir" || warn "Bot nicht aktualisiert – alte Version bleibt."; fi
+        # Fast-Forward (signiert, wenn eingerichtet) + reset: klappt auch, wenn am Server etwas an den Programmdateien geändert wurde (data/ und .env sind nicht im Git)
+        gn_git_update "$dir" --hard || rc=$?
+        case $rc in 0) ok "Code: $GN_GIT_INFO" ;; 2) warn "Bot bleibt: $GN_GIT_INFO" ;;
+            *) if signing_configured; then warn "Git-Update (Bot) fehlgeschlagen ($GN_GIT_INFO) – Release-ZIP ist ohne Signatur, wird nicht genutzt."
+               else warn "Git-Update (Bot) fehlgeschlagen – versuche die Release-ZIP."; bot_zip_update "$dir" || warn "Bot nicht aktualisiert – alte Version bleibt."; fi ;; esac
     elif [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
-        bot_zip_update "$dir" || warn "Bot nicht aktualisiert (kein Git-Checkout, ZIP nicht ladbar) – alte Version bleibt."
-    else install -d -o "$APP_USER" -g "$APP_USER" "$dir"; git_as clone -q "$REPO_BOT" "$dir" || die "Bot konnte nicht geholt werden ($REPO_BOT)."; fi
+        if signing_configured; then warn "Bot ist kein Git-Checkout – ohne Signatur kein Update (einmal neu holen: Ordner sichern, data/ behalten, git clone $REPO_BOT)."
+        else bot_zip_update "$dir" || warn "Bot nicht aktualisiert (kein Git-Checkout, ZIP nicht ladbar) – alte Version bleibt."; fi
+    else install -d -m 0755 "$dir"; git clone -q "$REPO_BOT" "$dir" || die "Bot konnte nicht geholt werden ($REPO_BOT)."; fi
     local after; after=$(grep -o '"version": *"[^"]*"' "$dir/package.json" 2>/dev/null | cut -d'"' -f4)
     [ -n "$before" ] && [ "$before" != "$after" ] && ok "Version $before → $after" || ok "Version ${after:-?}"
-    install -d -o "$APP_USER" -g "$APP_USER" -m 0750 "$dir/data"
-    local DASHBOARD_URL="https://$BOT_HOST" NEXUS_BASE="https://$DOMAIN" HYPERATE_RELAY="https://$HR_HOST" BOT_DATA="$dir/data" PORT=$BOT_PORT HOST=127.0.0.1
+    install -d -m 0750 "$dir/data"
+    # 9.4: Status-Datei aus dem Code-Ordner in data/ (der Bot darf nur dort schreiben)
+    [ -f "$dir/bot-state.json" ] && [ ! -f "$dir/data/bot-state.json" ] && mv -f "$dir/bot-state.json" "$dir/data/bot-state.json"
+    code_perms "$dir" "data:gn-bot"
+    local DASHBOARD_URL="https://$BOT_HOST" NEXUS_BASE="https://$DOMAIN" HYPERATE_RELAY="https://$HR_HOST" BOT_DATA="$dir/data" PORT=$BOT_PORT HOST=127.0.0.1 BOT_STATE="$dir/data/bot-state.json" XDG_CACHE_HOME="$dir/data/.cache"
     local LAVALINK_URL="" YTDLP="" YTDLP_COOKIES=""
     [ -n "${LAVALINK_PASSWORD:-}" ] || { LAVALINK_PASSWORD=$(rand 40); save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"; }
     if [[ ",$SKIP," != *",music,"* ]] && setup_lavalink; then
@@ -1357,14 +1474,14 @@ setup_bot() {
         if setup_ytdlp; then
             YTDLP=/usr/local/bin/yt-dlp
             if [ -f "$CONF_DIR/yt-cookies.txt" ]; then   # Kopie im Datenordner des Bots (dort darf der Dienst lesen/schreiben; /etc/ghostnode nicht)
-                install -o "$APP_USER" -g "$APP_USER" -m 600 "$CONF_DIR/yt-cookies.txt" "$dir/data/yt-cookies.txt"; YTDLP_COOKIES="$dir/data/yt-cookies.txt"
+                install -o gn-bot -g gn-bot -m 600 "$CONF_DIR/yt-cookies.txt" "$dir/data/yt-cookies.txt"; YTDLP_COOKIES="$dir/data/yt-cookies.txt"
             else rm -f "$dir/data/yt-cookies.txt"; fi
         fi
     fi
-    save_kv "$CONF_DIR/bot.env" DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET DASHBOARD_URL NEXUS_BASE HYPERATE_RELAY BOT_DATA PORT HOST BOT_SSO_SECRET LAVALINK_URL LAVALINK_PASSWORD YTDLP YTDLP_COOKIES
+    save_kv "$CONF_DIR/bot.env" DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET DASHBOARD_URL NEXUS_BASE HYPERATE_RELAY BOT_DATA BOT_STATE XDG_CACHE_HOME PORT HOST BOT_SSO_SECRET LAVALINK_URL LAVALINK_PASSWORD YTDLP YTDLP_COOKIES
     chmod 600 "$CONF_DIR/bot.env"
     need_port "$BOT_PORT" node
-    write_unit ghostnode-bot "GhostNode Discord-Bot (VRC Nexus)" "$dir" bot.js "$CONF_DIR/bot.env"
+    write_unit ghostnode-bot "GhostNode Discord-Bot (VRC Nexus)" "$dir" bot.js "$CONF_DIR/bot.env" gn-bot "$dir/data"
     proxy_vhost ghostnode-bot "$BOT_HOST" "$BOT_PORT"
     [ -n "${DISCORD_TOKEN:-}" ] || warn "Kein Bot-Token – der Bot zeigt nur eine Hinweisseite (später: $0 secrets)."
     [ -n "${DISCORD_CLIENT_SECRET:-}" ] || warn "Kein OAuth2-Secret – Dashboard-Anmeldung aus. Im Discord-Portal Redirect https://$BOT_HOST/callback eintragen."
@@ -1377,8 +1494,11 @@ self_update() {   # Auto-Updater: zuerst dieses Script selbst von GitHub holen, 
     local self_repo; self_repo=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
     if [ -z "${GN_SELF_UPDATED:-}" ] && [ -d "$self_repo/.git" ]; then
         step "Installer-Script aktualisieren"
-        git -C "$self_repo" fetch -q origin main && git -C "$self_repo" reset -q --hard origin/main && ok "$(git -C "$self_repo" log -1 --format='%h %s')" || warn "Script-Update fehlgeschlagen – weiter mit der vorhandenen Fassung."
-        GN_SELF_UPDATED=1 exec bash "$(readlink -f "$0")" "$1" "${ARGS[@]}"
+        # 9.4: nur Fast-Forward auf eine gültig signierte Version (Schlüssel in $UPDATE_SIGNERS / $UPDATE_GPG_KEYS); ohne Schlüssel nur von Hand
+        gpg_keys_import
+        local rc=0; gn_git_update "$self_repo" --hard || rc=$?
+        case $rc in 0) ok "$GN_GIT_INFO" ;; 2) warn "Installer: $GN_GIT_INFO – weiter mit der vorhandenen Fassung." ;; *) warn "Script-Update fehlgeschlagen ($GN_GIT_INFO) – weiter mit der vorhandenen Fassung." ;; esac
+        GN_SELF_UPDATED=1 GN_ALLOW_UNSIGNED=$GN_ALLOW_UNSIGNED exec bash "$(readlink -f "$0")" "$1" "${ARGS[@]}"
     fi
 }
 
@@ -1387,6 +1507,16 @@ gh_latest() {   # gh_latest OWNER/REPO → Tag der neuesten Veröffentlichung
     curl -fsSL -m 20 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$1/releases/latest" 2>/dev/null | python3 -c 'import sys,json
 try: print(json.load(sys.stdin).get("tag_name",""))
 except Exception: print("")' || true
+}
+gh_asset_sha256() {   # gh_asset_sha256 OWNER/REPO TAG DATEI → SHA-256 laut GitHub (Feld „digest“ der Veröffentlichung), leer wenn unbekannt
+    curl -fsSL -m 20 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$1/releases/tags/$2" 2>/dev/null | python3 -c 'import sys,json
+try:
+    for a in json.load(sys.stdin).get("assets",[]):
+        if a.get("name")==sys.argv[1] and str(a.get("digest","")).startswith("sha256:"): print(a["digest"][7:].lower()); break
+except Exception: pass' "$3" || true
+}
+sha256_ok() {   # sha256_ok DATEI ERWARTET → 0 wenn gleich (ERWARTET leer → 1)
+    [ -n "$2" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$(printf '%s' "$2" | tr 'A-F' 'a-f')" ]
 }
 lavalink_yml() {   # lavalink_yml YOUTUBE-VERSION → application.yml (nur 127.0.0.1)
     echo "# erzeugt von ghostnode-root.sh – nur auf 127.0.0.1; Passwort steht nur hier und in $CONF_DIR/bot.env"
@@ -1535,6 +1665,36 @@ CONF
         *) die "Aufruf: ghostnode sshkey [status|add|list|remove N|lock|unlock]" ;;
     esac
 }
+cmd_agent_2fa() {   # ghostnode agent-2fa [status|neu|reset] – 9.4: Server-Code (TOTP) für Server-Aufträge aus dem Admin-Bereich
+    local key=$CONF_DIR/agent-otp.key sub=${ARGS[0]:-} secret uri code
+    [ -n "$sub" ] || { [ -f "$key" ] && sub=status || sub=neu; }
+    case "$sub" in
+        status)
+            if [ -f "$key" ]; then ok "Server-Code ist eingerichtet ($key, nur root). Neu: ghostnode agent-2fa reset"
+            else warn "Server-Code ist noch nicht eingerichtet – Server-Aufträge aus dem Admin-Bereich werden abgelehnt. Einrichten: ghostnode agent-2fa neu"; fi ;;
+        neu|new|einrichten|reset)
+            [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
+            [ -f "$key" ] && [ "$sub" != reset ] && die "Schon eingerichtet – einen neuen Schlüssel gibt es mit: ghostnode agent-2fa reset"
+            secret=$(python3 -c 'import base64,os; print(base64.b32encode(os.urandom(20)).decode().rstrip("="))')
+            uri="otpauth://totp/GhostNode%20Server:$(hostname -s 2>/dev/null || echo server)?secret=$secret&issuer=GhostNode%20Server&digits=6&period=30"
+            echo "In der Authenticator-App einen NEUEN Eintrag „GhostNode Server“ anlegen (nicht derselbe wie für die Webseite):"
+            if command -v qrencode >/dev/null 2>&1; then qrencode -t ANSIUTF8 "$uri"; else echo "  Schlüssel (von Hand eintippen): $secret"; echo "  (QR-Code: apt-get install qrencode, dann erneut)"; fi
+            read -r -p "  6-stelligen Code aus der App zur Probe: " code
+            if ! python3 - "$secret" "$code" <<'PY'
+import base64, hmac, hashlib, struct, sys, time
+s = base64.b32decode(sys.argv[1] + '=' * (-len(sys.argv[1]) % 8)); c = sys.argv[2].strip(); now = int(time.time()) // 30
+def t(step):
+    h = hmac.new(s, struct.pack('>Q', step), hashlib.sha1).digest(); o = h[19] & 15
+    return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 1000000)
+sys.exit(0 if any(hmac.compare_digest(t(now + d), c) for d in (-1, 0, 1)) else 1)
+PY
+            then die "Code stimmt nicht – nichts gespeichert. Uhrzeit von Handy und Server prüfen und erneut versuchen."; fi
+            ( umask 077; printf '%s\n' "$secret" > "$key.tmp" ); chown root:root "$key.tmp"; chmod 600 "$key.tmp"; mv -f "$key.tmp" "$key"
+            rm -f "$CONF_DIR/.agent-otp-last"
+            ok "Server-Code eingerichtet. Im Admin-Bereich → 🖥 Server je Auftrag den Code aus „GhostNode Server“ eingeben." ;;
+        *) die "Aufruf: ghostnode agent-2fa [status|neu|reset]" ;;
+    esac
+}
 cmd_musik_login() {   # YouTube-Anmeldung für den Musik-Dienst (Google-Gerätecode; Zweitkonto empfohlen)
     local dir=/opt/ghostnode/lavalink yt
     [ -s "$dir/Lavalink.jar" ] || die "Musik-Dienst ist nicht eingerichtet (ghostnode bot)."
@@ -1604,32 +1764,34 @@ setup_lavalink() {   # Musik-Dienst für den Bot (Lavalink ≥ 4.2 mit DAVE – 
         install_quiet openjdk-21-jre-headless || install_quiet openjdk-17-jre-headless || { warn "Java 17+ ließ sich nicht installieren – Musik übersprungen."; return 1; }
     fi
     local dir=/opt/ghostnode/lavalink ver yt cur
-    install -d -o "$APP_USER" -g "$APP_USER" "$dir" "$dir/plugins" "$dir/logs"
-    ver=$(gh_latest lavalink-devs/Lavalink); yt=$(gh_latest lavalink-devs/youtube-source)
+    svc_user gn-lava   # 9.4: eigener Benutzer; Lavalink.jar gehört root, schreiben nur in plugins/ und logs/
+    install -d -m 0755 "$dir"; install -d -o gn-lava -g gn-lava -m 0750 "$dir/plugins" "$dir/logs"
+    # 9.4: feste Version + SHA-256 möglich (LAVALINK_VERSION / LAVALINK_SHA256 in setup.conf); sonst neueste Version, geprüft gegen die
+    # Prüfsumme, die GitHub für die Datei angibt – ohne passende Prüfsumme wird nichts ersetzt
+    ver=${LAVALINK_VERSION:-$(gh_latest lavalink-devs/Lavalink)}; yt=$(gh_latest lavalink-devs/youtube-source)
     # Ausweichweg ohne GitHub-API (Rate-Limit): Plugin-Version aus dem Maven-Verzeichnis von Lavalink
     [ -n "$yt" ] || yt=$(curl -fsSL -m 20 https://maven.lavalink.dev/releases/dev/lavalink/youtube/youtube-plugin/maven-metadata.xml 2>/dev/null | sed -n 's:.*<release>\(.*\)</release>.*:\1:p' | head -1)
     cur=$(cat "$dir/VERSION" 2>/dev/null || true)
-    if [ -z "$ver" ] && [ ! -s "$dir/Lavalink.jar" ]; then   # API nicht erreichbar, noch nichts da → direkt die neueste Datei
-        curl -fsSL -m 300 -o "$dir/Lavalink.jar.new" https://github.com/lavalink-devs/Lavalink/releases/latest/download/Lavalink.jar \
-            && mv -f "$dir/Lavalink.jar.new" "$dir/Lavalink.jar" && echo "neueste" > "$dir/VERSION" && ok "Lavalink (neueste) geladen" || rm -f "$dir/Lavalink.jar.new"
-    fi
+    [ -n "$ver" ] || { [ -s "$dir/Lavalink.jar" ] || warn "Lavalink-Version nicht ermittelbar (GitHub nicht erreichbar) – ohne geprüfte Datei kein Download."; }
     if [ -n "$ver" ] && { [ "$ver" != "$cur" ] || [ ! -s "$dir/Lavalink.jar" ]; }; then
-        if curl -fsSL -m 300 -o "$dir/Lavalink.jar.new" "https://github.com/lavalink-devs/Lavalink/releases/download/$ver/Lavalink.jar"; then
-            mv -f "$dir/Lavalink.jar.new" "$dir/Lavalink.jar"; echo "$ver" > "$dir/VERSION"; ok "Lavalink $ver geladen"
-        else rm -f "$dir/Lavalink.jar.new"; warn "Lavalink $ver nicht ladbar – vorhandene Version bleibt."; fi
+        local want_sum=${LAVALINK_SHA256:-}; [ -n "$want_sum" ] && [ -n "${LAVALINK_VERSION:-}" ] || want_sum=$(gh_asset_sha256 lavalink-devs/Lavalink "$ver" Lavalink.jar)
+        if [ -z "$want_sum" ]; then warn "Lavalink $ver: keine Prüfsumme verfügbar – nicht geladen (fest eintragen: LAVALINK_VERSION + LAVALINK_SHA256 in $CONF)."
+        elif curl -fsSL -m 300 -o "$dir/Lavalink.jar.new" "https://github.com/lavalink-devs/Lavalink/releases/download/$ver/Lavalink.jar" && sha256_ok "$dir/Lavalink.jar.new" "$want_sum"; then
+            mv -f "$dir/Lavalink.jar.new" "$dir/Lavalink.jar"; echo "$ver" > "$dir/VERSION"; ok "Lavalink $ver geladen (SHA-256 geprüft)"
+        else rm -f "$dir/Lavalink.jar.new"; warn "Lavalink $ver nicht ladbar oder Prüfsumme falsch – vorhandene Version bleibt."; fi
     fi
     [ -s "$dir/Lavalink.jar" ] || { warn "Lavalink.jar fehlt (GitHub nicht erreichbar?) – Musik übersprungen."; return 1; }
     case "$(cat "$dir/VERSION" 2>/dev/null)" in 3.*|4.0.*|4.1.*) warn "Lavalink $(cat "$dir/VERSION") kann noch kein DAVE – Musik in Sprachkanälen geht erst ab 4.2.";; esac
     [ -n "$yt" ] || yt=$(sed -n 's/.*youtube-plugin:\([^"]*\)".*/\1/p' "$dir/application.yml" 2>/dev/null | head -1)
     [ -n "$yt" ] || warn "YouTube-Erweiterung: Version nicht ermittelbar – Suche läuft dann über SoundCloud."
     ( umask 077; lavalink_yml "$yt" > "$dir/application.yml" )
-    chown -R "$APP_USER:$APP_USER" "$dir"; chmod 600 "$dir/application.yml"
+    code_perms "$dir" "plugins:gn-lava" "logs:gn-lava"; chown root:gn-lava "$dir/application.yml"; chmod 640 "$dir/application.yml"
     {
         echo "# erzeugt von ghostnode-root.sh – Musik-Dienst für den GhostNode-Bot (nur 127.0.0.1)"
         echo "[Unit]"; echo "Description=GhostNode Musik (Lavalink)"; echo "After=network-online.target"; echo "Wants=network-online.target"; echo
-        echo "[Service]"; echo "User=$APP_USER"; echo "WorkingDirectory=$dir"
+        echo "[Service]"; echo "User=gn-lava"; echo "Group=gn-lava"; echo "WorkingDirectory=$dir"; echo "UMask=0077"
         echo "ExecStart=$(command -v java || echo /usr/bin/java) -Xms128m -Xmx${LAVALINK_MEM:-512m} -jar Lavalink.jar"
-        echo "Restart=always"; echo "RestartSec=10"; echo "NoNewPrivileges=true"; echo "ProtectSystem=strict"; echo "ProtectHome=true"; echo "ReadWritePaths=$dir"
+        echo "Restart=always"; echo "RestartSec=10"; echo "NoNewPrivileges=true"; echo "ProtectSystem=strict"; echo "ProtectHome=true"; echo "ReadWritePaths=$dir/plugins $dir/logs"; echo "ProtectProc=invisible"; echo "ProcSubset=pid"
         echo "PrivateTmp=true"; echo "PrivateDevices=true"; echo "ProtectKernelTunables=true"; echo "ProtectControlGroups=true"; echo "RestrictSUIDSGID=true"; echo "LockPersonality=true"; echo
         echo "[Install]"; echo "WantedBy=multi-user.target"
     } > /etc/systemd/system/ghostnode-lavalink.service
@@ -1658,7 +1820,7 @@ except Exception: print("")') || true
     if [ ! -f "$src/bot.js" ] || [ ! -f "$src/package.json" ]; then warn "ZIP enthält keinen Bot (bot.js fehlt)."; rm -rf "$tmp"; return 1; fi
     # nur Programmdateien ersetzen – Daten und Schlüssel bleiben unangetastet
     find "$src" -maxdepth 1 -type f \( -name '*.js' -o -name '*.html' -o -name '*.json' -o -name '*.md' -o -name '*.service' \) ! -name 'bot-state.json' -exec cp -f {} "$dir/" \;
-    chown -R "$APP_USER:$APP_USER" "$dir" 2>/dev/null || true
+    code_perms "$dir" "data:gn-bot"
     rm -rf "$tmp"
     ok "Release-ZIP eingespielt ($(basename "$(dirname "$url")"))"
 }
@@ -1688,8 +1850,10 @@ except Exception: print("?")' 2>/dev/null || echo "?")
     esac
 }
 
-write_unit() {   # write_unit NAME BESCHREIBUNG VERZEICHNIS DATEI ENV
+write_unit() {   # write_unit NAME BESCHREIBUNG VERZEICHNIS DATEI ENV [BENUTZER] [SCHREIBBARE_ORDNER]
     [ "$HAS_SYSTEMD" = 1 ] || return 0
+    # 9.4: je Dienst ein eigener Benutzer; Code-Ordner nur lesbar, schreiben nur in den genannten Ordnern; fremde Prozesse unsichtbar
+    local user=${6:-$APP_USER} rw=${7:-}
     cat > "/etc/systemd/system/$1.service" <<EOF
 # erzeugt von ghostnode-root.sh – Geheimnisse stehen in $5 (chmod 600), nie hier
 [Unit]
@@ -1698,16 +1862,29 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=$APP_USER
+User=$user
+Group=$user
 WorkingDirectory=$3
 EnvironmentFile=$5
 ExecStart=/usr/bin/node $4
 Restart=always
 RestartSec=5
+UMask=0077
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=$3
+$([ -n "$rw" ] && echo "ReadWritePaths=$rw")
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+SystemCallArchitectures=native
 PrivateTmp=true
 PrivateDevices=true
 ProtectKernelTunables=true
@@ -2107,6 +2284,7 @@ set -a; [ -r $CONF_DIR/web.env ] && . $CONF_DIR/web.env; set +a
 exec /usr/bin/php $WEB_DIR/cron.php
 EOF
     chmod 755 /usr/local/sbin/ghostnode-cron; fi
+    command -v age >/dev/null || install_quiet age || warn "Paket „age“ fehlt – Backups bleiben unverschlüsselt."   # 9.4: Backup-Verschlüsselung
     cat > /usr/local/sbin/ghostnode-backup <<EOF
 #!/bin/bash
 # Server-Backup: (Webseite: Datenbank, data/, uploads/), Bot-Daten, Mumble, Einstellungen – 14 Tage aufbewahrt
@@ -2129,9 +2307,17 @@ fi
 # optionale Rollen (z. B. Gameserver-Panel) hängen sich über $CONF_DIR/backup.d/*.sh ein
 for h in $CONF_DIR/backup.d/*.sh; do [ -r "\$h" ] && . "\$h"; done
 tar -czf "\$W/einstellungen.tar.gz" -C / etc/ghostnode
-tar -cf "\$D/ghostnode-\$T.tar" -C "\$W" .
+# 9.4: verschlüsselt an die öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS (privater Schlüssel liegt nur offline bei der Besitzerin)
+if [ -s "$BACKUP_RECIPIENTS" ] && command -v age >/dev/null; then
+    tar -cf - -C "\$W" . | age -R "$BACKUP_RECIPIENTS" -o "\$D/ghostnode-\$T.tar.age.tmp" && mv -f "\$D/ghostnode-\$T.tar.age.tmp" "\$D/ghostnode-\$T.tar.age"
+else
+    echo "WARNUNG: Backup unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen (server/SECURITY.md)." >&2
+    tar -cf "\$D/ghostnode-\$T.tar" -C "\$W" .
+fi
+chmod 600 "\$D"/ghostnode-* 2>/dev/null || true
 rm -rf "\$W"
-find "\$D" -name 'ghostnode-*.tar' -mtime +14 -delete
+find "\$D" \( -name 'ghostnode-*.tar' -o -name 'ghostnode-*.tar.age' \) -mtime +14 -delete
+# alte Klartext-Backups (vor der Verschlüsselung) laufen nach 14 Tagen ab – sofort löschen von Hand: find /var/backups/ghostnode -name 'ghostnode-*.tar' -delete
 exit \${SPIEGEL_FEHLER:-0}
 EOF
     chmod 700 /usr/local/sbin/ghostnode-backup
@@ -2200,8 +2386,39 @@ ROOT_SCRIPT = "$(readlink -f "$0")"
 APP_GROUP = "$APP_USER"
 EOF2
     cat >> /usr/local/sbin/ghostnode-agent <<'EOF2'
-import json, os, re, sys, time, shutil, subprocess, glob, fcntl, grp, socket
+import json, os, re, sys, time, shutil, subprocess, glob, fcntl, grp, socket, hmac, hashlib, base64, struct, stat
 S = '/var/lib/ghostnode'; REQ = S + '/requests'; RES = S + '/results'
+# 9.4: Aufträge, die den Server verändern, brauchen zusätzlich einen Server-Code (TOTP, RFC 6238) aus einem Schlüssel, den nur root
+# lesen kann (/etc/ghostnode/agent-otp.key, eingerichtet mit „ghostnode agent-2fa“). Wer nur als Web-Benutzer Dateien schreiben
+# kann, kommt damit nicht an root. Ohne eingerichteten Schlüssel werden diese Aufträge abgelehnt.
+OTP_KEY = '/etc/ghostnode/agent-otp.key'; OTP_LAST = '/etc/ghostnode/.agent-otp-last'
+PLAIN = {'backup', 'check', 'watchdog', 'logs'}
+LOG = '/var/log/ghostnode-agent.log'
+def otp_code(secret, step):
+    h = hmac.new(secret, struct.pack('>Q', step), hashlib.sha1).digest(); o = h[19] & 15
+    return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 1000000)
+def otp_check(code):
+    # → (True|False, Grund). Schlüssel muss root gehören und darf für niemanden sonst lesbar sein; jeder Code nur einmal.
+    try: st = os.stat(OTP_KEY)
+    except FileNotFoundError: return False, 'Server-Code ist noch nicht eingerichtet – auf dem Server „ghostnode agent-2fa“ ausführen.'
+    if st.st_uid != 0 or st.st_mode & 0o077: return False, 'Schlüssel für den Server-Code hat falsche Rechte (nur root, 0600).'
+    if not re.fullmatch(r'[0-9]{6}', code or ''): return False, 'Server-Code fehlt.'
+    try:
+        raw = open(OTP_KEY).read().strip().upper().replace(' ', '')
+        secret = base64.b32decode(raw + '=' * (-len(raw) % 8))
+    except Exception: return False, 'Schlüssel für den Server-Code ist kaputt – „ghostnode agent-2fa reset“.'
+    now = int(time.time()) // 30
+    try: last = int(open(OTP_LAST).read().strip() or 0)
+    except Exception: last = 0
+    for step in range(now - 6, now + 2):   # Agent läuft jede Minute → bis zu 3 Minuten alter Code zählt, aber nur einmal
+        if step > last and hmac.compare_digest(otp_code(secret, step), code):
+            fd = os.open(OTP_LAST + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.write(fd, str(step).encode()); os.close(fd); os.replace(OTP_LAST + '.tmp', OTP_LAST)
+            return True, ''
+    return False, 'Server-Code falsch oder schon benutzt.'
+def log(line):
+    try:
+        fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600); os.write(fd, (time.strftime('%F %T ') + line + '\n').encode('utf-8', 'replace')); os.close(fd)
+    except Exception: pass
 SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings']
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 900), 'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
@@ -2451,23 +2668,42 @@ def requests():
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError: return   # ein Auftrag läuft noch
     gid = grp.getgrnam(APP_GROUP).gr_gid
-    for f in sorted(glob.glob(REQ + '/*.json'), key=os.path.getmtime):
-        try: r = json.load(open(f))
-        except Exception: os.unlink(f); continue
-        os.unlink(f)
-        rid, act, by, arg = str(r.get('id', '')), str(r.get('action', '')), str(r.get('by', ''))[:60], str(r.get('arg', ''))[:1200]
-        if not re.fullmatch(r'[0-9a-f]{16}', rid) or time.time() - float(r.get('ts', 0)) > 900: continue
+    for f in sorted(glob.glob(REQ + '/*.json'), key=lambda x: os.lstat(x).st_mtime):
+        # 9.4: nur echte, kleine Dateien (keine Links), Felder streng geprüft
+        try:
+            fd = os.open(f, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_NONBLOCK', 0)); st = os.fstat(fd)
+            raw = os.read(fd, 8192) if stat.S_ISREG(st.st_mode) and st.st_size <= 8192 else b''; os.close(fd)
+            r = json.loads(raw.decode('utf-8')) if raw else None
+        except Exception: r = None
+        try: os.unlink(f)
+        except Exception: pass
+        if not isinstance(r, dict): continue
+        rid, act, by, arg, otp = str(r.get('id', '')), str(r.get('action', '')), str(r.get('by', ''))[:60], str(r.get('arg', ''))[:1200], str(r.get('otp', ''))[:6]
+        try: ts = float(r.get('ts', 0))
+        except Exception: ts = 0
+        if not re.fullmatch(r'[0-9a-f]{16}', rid) or not re.fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', act) or abs(time.time() - ts) > 900: continue
+        by = re.sub(r'[^\w .@-]', '?', by)
         special = special_action(act, arg)
         if special is not None: cmd, t = special
         elif act.startswith('restart:') and act[8:] in SERVICES: cmd, t = ['systemctl', 'restart', unit(act[8:])] if os.path.isdir('/run/systemd/system') else ['service', unit(act[8:]), 'restart'], 120
         elif act in ACTIONS: cmd, t = ACTIONS[act]
-        else: continue
+        else: log('abgelehnt (unbekannt) %s von %s' % (act, by)); continue
         res = RES + '/' + rid + '.json'
+        if act not in PLAIN:
+            ok, why = otp_check(otp)
+            if not ok:
+                log('abgelehnt (Server-Code) %s von %s: %s' % (act, by, why))
+                d = {'id': rid, 'action': act, 'arg': '', 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}
+                with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
+                os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
+                continue
+        log('ausgeführt %s von %s' % (act, by))
         def write(d):
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
             os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
         d = {'id': rid, 'action': act, 'arg': ' '.join(arg.split()[2:])[:100] if act == 'ssh_key_add' else arg[:100], 'by': by, 'started': int(time.time()), 'state': 'läuft'}; write(d)
         rc, o = sh(['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-' + act.replace(':', '-')] + cmd, t)
+        log('fertig %s rc=%s' % (act, rc))
         o = SECRET_MASK.sub(r'\1\2\3\4•••', re.sub(r'\x1b\[[0-9;]*m', '', o))   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)
         d.update({'finished': int(time.time()), 'rc': rc, 'state': 'ok' if rc == 0 else 'Fehler', 'out': '\n'.join(o.splitlines()[-60:])}); write(d)
     for f in glob.glob(RES + '/*.json'):
@@ -2487,7 +2723,8 @@ EOF2
         echo "*/5 * * * * root ghostnode-run waechter /usr/local/sbin/ghostnode-watchdog"
         echo "* * * * * root /usr/local/sbin/ghostnode-agent >/dev/null 2>&1"
         echo "17 3 * * * root ghostnode-run backup /usr/local/sbin/ghostnode-backup"
-        [ "${AUTO_UPDATE:-1}" = 1 ] && echo "41 4 * * * root ghostnode-run update bash $(readlink -f "$0") update --yes"
+        # 9.4: Auto-Update nur mit eingerichteter Signaturprüfung (sonst nur „ghostnode update“ von Hand)
+        if [ "${AUTO_UPDATE:-1}" = 1 ] && signing_configured; then echo "41 4 * * * root ghostnode-run update bash $(readlink -f "$0") update --yes --auto"; fi
     } > /etc/cron.d/ghostnode
     printf '/var/log/ghostnode-cron.log {\n    weekly\n    rotate 8\n    compress\n    missingok\n    notifempty\n}\n' > /etc/logrotate.d/ghostnode-cron
     chmod 644 /etc/cron.d/ghostnode
@@ -2500,7 +2737,10 @@ EOF2
         warn "Aufgabenplaner der Seite noch nicht umgestellt – nach dem ersten Login: Admin → System → Aufgaben → Modus „Cron“."
     fi
     ok "Backup täglich 03:17 nach /var/backups/ghostnode (14 Tage)"
-    ok "Wächter alle 5 min (Neustart nach 2 Fehlschlägen)$([ "${AUTO_UPDATE:-1}" = 1 ] && echo ", Auto-Update von GitHub täglich 04:41")"
+    ok "Wächter alle 5 min (Neustart nach 2 Fehlschlägen)$([ "${AUTO_UPDATE:-1}" = 1 ] && signing_configured && echo ", Auto-Update (nur signierte Versionen) täglich 04:41")"
+    signing_configured || warn "Auto-Update ist aus, bis Signaturschlüssel eingerichtet sind ($UPDATE_SIGNERS) – Anleitung: server/SECURITY.md. Bis dahin: ghostnode update von Hand."
+    [ -s "$BACKUP_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen (Anleitung: server/SECURITY.md)."
+    [ -f /etc/ghostnode/agent-otp.key ] || warn "Server-Aufträge aus dem Admin-Bereich brauchen den Server-Code – einrichten mit: ghostnode agent-2fa"
     ok "Übersicht: $0 crons · Protokoll: /var/log/ghostnode-cron.log"
 }
 # ---------------------------------------------------------------- eigene Skripte (server/scripts → Server)
@@ -2598,6 +2838,7 @@ setup_firewall() {
         if [ -n "$other" ]; then u=0; warn "ufw bleibt aus: weitere öffentliche Ports ($other) würden sonst blockiert. Prüfen, mit „ufw allow …“ freigeben, dann „ufw enable“."; fi
     fi
     if [ "$u" = 1 ] && [ "$was" = 0 ]; then ufw default deny incoming >/dev/null; ufw default allow outgoing >/dev/null; ufw --force enable >/dev/null 2>&1 || warn "ufw ließ sich nicht einschalten (Container?) – auf dem Server: ufw status"; fi
+    setup_docker_fw   # 9.4: Container-Ports (Spielserver) nicht mehr an ufw vorbei
     # Jails nur mit vorhandener Protokollquelle – sonst startet fail2ban gar nicht („aus“ im Dashboard)
     local lf=/etc/fail2ban/jail.d/ghostnode.conf
     {
@@ -2620,6 +2861,41 @@ setup_firewall() {
     if ufw status 2>/dev/null | grep -q '^Status: active'; then ok "ufw aktiv (SSH $ssh_port, 80, 443$(want turn && echo ', TURN')$(want voice && [ "$PTERO" = 0 ] && echo ', Mumble')$(want ftp && echo ', FTPS')$([ "$PTERO" = 1 ] && echo ', Wings'))"
     else warn "ufw ist aus – Regeln sind vorbereitet, einschalten mit: ufw enable"; fi
     ok "fail2ban, automatische Sicherheitsupdates"
+}
+
+# 9.4: Docker veröffentlicht Container-Ports an ufw vorbei. Die Kette DOCKER-USER lässt von außen nur die Ports aus
+# $DOCKER_PORTS_CONF durch (beim ersten Lauf: die gerade veröffentlichten Ports, damit laufende Spielserver erreichbar bleiben).
+# Neue Spielserver-Ports dort eintragen (z. B. „25565“, „27015:27030/udp“), dann: ghostnode update --only=fw
+setup_docker_fw() {
+    command -v docker >/dev/null 2>&1 && command -v iptables >/dev/null 2>&1 || return 0
+    local ifc ports
+    ifc=$(ip -4 route show default 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')
+    [ -n "$ifc" ] || { warn "Docker-Firewall: Netzwerkschnittstelle nicht gefunden – übersprungen."; return 0; }
+    if [ ! -f "$DOCKER_PORTS_CONF" ]; then
+        { echo "# von außen erreichbare Container-Ports (Spielserver) – ein Eintrag je Zeile: PORT oder VON:BIS, optional /tcp bzw. /udp"
+          echo "# erzeugt von ghostnode-root.sh aus den beim ersten Lauf veröffentlichten Ports"
+          docker ps --format '{{.Ports}}' 2>/dev/null | docker_ports_from_ps
+        } > "$DOCKER_PORTS_CONF"
+        chmod 644 "$DOCKER_PORTS_CONF"
+    fi
+    ports=$(grep -vE '^[[:space:]]*(#|$)' "$DOCKER_PORTS_CONF" | tr '\n' ' ' || true)
+    {
+        echo "#!/bin/sh"
+        echo "# erzeugt von ghostnode-root.sh – Kette DOCKER-USER: von außen ($ifc) nur freigegebene Container-Ports ($DOCKER_PORTS_CONF)"
+        echo "iptables -N DOCKER-USER 2>/dev/null || true"
+        docker_fw_rules "$ifc" "$ports" | sed 's/^/iptables /'
+        echo "if command -v ip6tables >/dev/null 2>&1 && ip6tables -L DOCKER-USER >/dev/null 2>&1; then"
+        docker_fw_rules "$ifc" "$ports" | sed 's/^/    ip6tables /'
+        echo "fi"
+    } > /usr/local/sbin/ghostnode-docker-fw
+    chmod 700 /usr/local/sbin/ghostnode-docker-fw
+    if [ "$HAS_SYSTEMD" = 1 ]; then
+        printf '%s\n' "# erzeugt von ghostnode-root.sh" "[Unit]" "Description=GhostNode: Docker-Ports hinter der Firewall (DOCKER-USER)" "After=docker.service" "PartOf=docker.service" "" \
+            "[Service]" "Type=oneshot" "RemainAfterExit=yes" "ExecStart=/usr/local/sbin/ghostnode-docker-fw" "" "[Install]" "WantedBy=docker.service" > /etc/systemd/system/ghostnode-docker-fw.service
+        systemctl daemon-reload; systemctl enable ghostnode-docker-fw >/dev/null 2>&1 || true
+    fi
+    if /usr/local/sbin/ghostnode-docker-fw; then ok "Docker-Ports hinter der Firewall: von außen nur ${ports:-keine} ($DOCKER_PORTS_CONF)"
+    else warn "Docker-Firewall (DOCKER-USER) ließ sich nicht setzen – iptables prüfen."; fi
 }
 
 setup_tls() {
@@ -2709,6 +2985,10 @@ http_code() { local c; c=$(lcurl "$1" "$2" -o /dev/null -w '%{http_code}' 2>/dev
 check_all() {
     step "Prüfung"
     FAILS=0
+    # 9.4: Sicherheits-Stand
+    signing_configured && ok "Updates nur mit gültiger Signatur ($UPDATE_SIGNERS)" || warn "Signaturprüfung für Updates nicht eingerichtet – Auto-Update ist aus (server/SECURITY.md)"
+    [ -s "$BACKUP_RECIPIENTS" ] && command -v age >/dev/null && ok "Backups verschlüsselt (age, Empfänger: $BACKUP_RECIPIENTS)" || warn "Backups unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen"
+    [ -f "$CONF_DIR/agent-otp.key" ] && ok "Server-Code für Admin-Aufträge eingerichtet" || warn "Server-Code fehlt – Server-Aufträge aus dem Admin-Bereich gehen erst nach: ghostnode agent-2fa"
     if [ -d /etc/letsencrypt/live/ghostnode ]; then   # HTTPS: leitet ein Name auf sich selbst um? (Schleife)
         local h u r
         for h in $(want web && echo "$DOMAIN") "$HR_HOST" "$BOT_HOST"; do
@@ -2743,6 +3023,7 @@ check_all() {
         runuser -u "$APP_USER" -- php -r 'chdir($argv[1]); $_SERVER["REMOTE_ADDR"]="127.0.0.1"; require "inc/core/pages.php"; echo site_db()->getAttribute(PDO::ATTR_DRIVER_NAME);' "$WEB_DIR" 2>/dev/null | grep -E 'sqlite|mysql' >/dev/null \
             && ok "Datenbank erreichbar ($DB_ENGINE)" || fail "Datenbank nicht erreichbar"
         [ -w "$WEB_DIR/data" ] && [ "$(stat -c %U "$WEB_DIR/data")" = "$APP_USER" ] && ok "data/ gehört $APP_USER" || fail "data/ falsche Rechte"
+        [ "$(stat -c %U "$WEB_DIR/index.php" 2>/dev/null)" = root ] && ok "Code der Webseite gehört root (PHP kann ihn nicht ändern)" || warn "Code der Webseite gehört nicht root – ghostnode update setzt die Rechte"
     fi
     if [ "$FRONT" = nginx ]; then
         nginx -t >/dev/null 2>&1 && ok "nginx-Konfiguration gültig (vorne auf 80/443)" || fail "nginx-Konfiguration fehlerhaft"
@@ -3621,10 +3902,13 @@ case "$CMD" in
         summary ;;
     update)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+        if [ "$AUTO_RUN" = 1 ] && ! signing_configured; then die "Automatisches Update ist aus: keine Signaturschlüssel eingerichtet ($UPDATE_SIGNERS). Von Hand: ghostnode update"; fi
         self_update update
         cred_migrate   # Zugänge von /root/ghostnode-zugaenge.txt nach $CRED (nur root, 0600)
         voice_secrets_ensure   # Voice 2.0: fehlende Schlüssel erzeugen (vorhandene bleiben)
-        if want web; then step "Webseite"; git_as -C "$WEB_DIR" pull --ff-only || die "git pull der Webseite fehlgeschlagen."; ok "aktuell: $(git_as -C "$WEB_DIR" log -1 --format='%h %s')"; svc reload apache2 || true; fi
+        if want web; then step "Webseite"; rc=0; gn_git_update "$WEB_DIR" || rc=$?
+            case $rc in 0) ok "aktuell: $GN_GIT_INFO" ;; 2) warn "Webseite bleibt: $GN_GIT_INFO" ;; *) die "Update der Webseite fehlgeschlagen: $GN_GIT_INFO" ;; esac
+            code_perms "$WEB_DIR" "data:$APP_USER" "uploads:$APP_USER"; svc reload apache2 || true; fi
         want web && setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
         want web && voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
@@ -3687,7 +3971,7 @@ case "$CMD" in
     login)   # Notfall-Zugang zur Webseite über SSH (Sperre aufheben, Passwort, Zwei-Faktor)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."
-        [ -f "$WEB_DIR/tools/login.php" ] || { git_as -C "$WEB_DIR" pull --ff-only -q || true; }
+        [ -f "$WEB_DIR/tools/login.php" ] || { gn_git_update "$WEB_DIR" || true; }
         [ -f "$WEB_DIR/tools/login.php" ] || die "tools/login.php fehlt – zuerst: $0 update"
         runuser -u "$APP_USER" -- php "$WEB_DIR/tools/login.php" "${ARGS[@]}" || exit $? ;;
     olddb)
@@ -3700,12 +3984,13 @@ case "$CMD" in
         fi
         [[ " ${ARGS[*]} " == *" --force "* ]] && rm -f /var/lib/ghostnode/old-db-imported
         setup_olddb; want cron && setup_cron ;;
-    backup) [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; /usr/local/sbin/ghostnode-backup && ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-*.tar | head -1)" ;;
+    backup) [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; /usr/local/sbin/ghostnode-backup && ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
     scriptload) self_update scriptload; scripts_sync ;;
     scripts) cmd_scripts ;;
     script) n=${ARGS[0]:-}; [ -n "$n" ] || die "Aufruf: ghostnode script NAME [Argumente]"; [ -x "$SCRIPTS_DST/$n" ] || n=$(cd "$SCRIPTS_DST" 2>/dev/null && ls | grep -m1 "^${n}\\." || true)
         [ -n "$n" ] && [ -x "$SCRIPTS_DST/$n" ] || die "Skript nicht gefunden: ${ARGS[0]} (Liste: ghostnode scripts)"; exec "$SCRIPTS_DST/$n" "${ARGS[@]:1}" ;;
     sshkey|ssh-key|ssh) cmd_sshkey ;;
+    agent-2fa|agent2fa) cmd_agent_2fa ;;
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;

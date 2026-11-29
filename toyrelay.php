@@ -7,7 +7,7 @@
  *
  *   POST toyrelay.php?a=send  {"token", "to": "<64 hex>", "msg": "<Text, max. 6000 Zeichen>"}   → {"ok":true}
  *   POST toyrelay.php?a=poll  {"token", "to": "<64 hex>", "key": "<Briefkasten-Schlüssel>"}      → {"msgs":[…]}
- *   POST toyrelay.php?a=who   {"token"} + Kopf X-GhostNode-Live (nur der Live-Dienst auf dem Root-Server) → {"box":"<64 hex>"}
+ *   POST toyrelay.php?a=who   {"token"} + Kopf X-GhostNode-Live (nur der Live-Dienst auf dem Root-Server) → {"box":"<64 hex>","vrc_id":"usr_…"}
  *
  * 9.4: Absender legt der SERVER fest – „msg“ muss ein JSON-Objekt sein; ein mitgeschicktes „from“ wird verworfen und durch die
  * VRChat-ID des angemeldeten Nexus-Kontos ersetzt. Alle anderen Felder (z. B. ts, nonce, hmac der Partner-Signatur) gehen
@@ -82,7 +82,7 @@ try { $acc = nx_auth((string)($in['token'] ?? '')); }
 catch (Throwable $e) { tr_out(['error' => 'Fernsteuerung nur mit Nexus-Konto (Verified 18+, NSFW an) – bitte VRC Nexus aktualisieren und das Konto verbinden.'], 401); }
 if (!nx_nsfw_allowed($acc)) tr_out(['error' => 'Fernsteuerung nur mit „Verified 18+“ und eingeschaltetem NSFW.'], 403);
 if (!$is_live && nw_rate_over('tr|' . strtolower((string)$acc['vrc_id']), TR_RATE_ACC)) tr_out(['error' => 'Zu viele Anfragen – kurz warten.'], 429);
-if ($a === 'who') tr_out(['box' => hash('sha256', 'vrcnx-toy|' . strtolower((string)$acc['vrc_id']))]);
+if ($a === 'who') tr_out(['box' => hash('sha256', 'vrcnx-toy|' . strtolower((string)$acc['vrc_id'])), 'vrc_id' => strtolower((string)$acc['vrc_id'])]);   // 9.4: vrc_id für nexus-live (Absender serverseitig)
 if ($a === 'poll' && !hash_equals(hash('sha256', 'vrcnx-toy|' . strtolower((string)$acc['vrc_id'])), $to)) tr_out(['error' => 'Nur der eigene Briefkasten.'], 403);
 
 // ab und zu aufräumen (verwaiste Briefkästen nach 30 Tagen, Bremsen nach 1 Tag)

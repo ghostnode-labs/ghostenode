@@ -65,7 +65,7 @@ if (!$configured) {
     }
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['totp_login'])) {
         $pu = user_load((int)$pending['uid']);
-        if ($locked) $error = 'Zu viele Fehlversuche – bitte warten.';
+        if ($locked || ($pu && auth_account_wait((string)$pu['username']) > 0)) $error = 'Zu viele Fehlversuche – bitte warten.';   // 9.4: auch je Konto
         elseif (!same_origin_request() || !$pu) $error = 'Anfrage abgelehnt.';
         elseif ($how = totp_check_login($pu, (string)($_POST['code'] ?? ''))) {
             auth_finish_login($pu, !empty($pending['remember']), $how === 'recovery' ? 'mit Wiederherstellungscode' : '2FA');
@@ -74,6 +74,7 @@ if (!$configured) {
             exit;
         } else {
             auth_register_fail();
+            auth_account_fail((string)$pu['username'], $pu);   // 9.4: 2FA-Fehlversuche zählen auch je Konto
             $_SESSION['auth_pending']['tries'] = ($pending['tries'] ?? 0) + 1;
             audit('2FA-Code falsch', 'Benutzer: ' . $pu['username'], 'security', $pu);
             if ($_SESSION['auth_pending']['tries'] >= 5) { unset($_SESSION['auth_pending']); header('Location: admin.php?error=' . urlencode('Zu viele falsche Codes – bitte neu anmelden.')); exit; }
@@ -182,7 +183,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'nx_warn_settings' => 'admin.access', 'nx_warn_update' => 'admin.access', 'nx_warn_delete' => 'admin.access', 'nx_warn_clear' => 'admin.access', 'nx_warn_appeal' => 'admin.access',
         'nx_comm' => 'admin.access', 'nx_chat_remove' => 'admin.access',
         // VRChat-Poster
-        'sv_do' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
+        'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
       + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate');
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.

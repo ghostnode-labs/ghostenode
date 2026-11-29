@@ -32,7 +32,7 @@ function websec_header_list(bool $https): array {
         'Content-Security-Policy-Report-Only: ' . WEBSEC_CSP_REPORT,
         'Cross-Origin-Opener-Policy: same-origin-allow-popups',
     ];
-    if ($https) $h[] = 'Strict-Transport-Security: max-age=31536000; includeSubDomains';
+    if ($https) $h[] = 'Strict-Transport-Security: max-age=31536000' . (getenv('GN_HSTS_SUB') === '0' ? '' : '; includeSubDomains');   // GN_HSTS_SUB=0: nur Hauptdomain
     return $h;
 }
 function websec_headers(): void {

@@ -442,10 +442,13 @@ function nxp_link_do(array $who, string $id, string $do): array {
  * Befehl schicken: $target = 'self' (eigene Spielzeuge) oder Link-ID (als Gegenüber).
  * Not-Stopp geht IMMER – auch bei pausiertem, abgelaufenem oder beendetem Link, für beide Seiten.
  */
+const NXP_TOY_WEB_HINT = 'Fernsteuerung im Browser kommt mit signierten Schlüsseln später – nutze die App. Hier geht nur „Stopp“.';
 function nxp_toy_send(array $who, string $target, string $cmd, array $in): array {
     nc_need_nsfw($who);
     $me = (string)$who['vrc_id'];
     if (!in_array($cmd, NXP_TOY_CMDS, true)) throw new NcError('Unbekannter Befehl.');
+    // 9.4: Befehle aus dem Browser sind nicht mit den Paar-Schlüsseln der Apps signiert – die Apps nehmen nur noch den Stopp an.
+    if ($cmd !== 'stop') throw new NcError(NXP_TOY_WEB_HINT);
     if ($cmd !== 'stop') nxp_toy_rate($me);   // der Not-Stopp wird nie gebremst
     $lv = max(0.0, min(1.0, (float)($in['lv'] ?? 0)));
     if ($target === 'self') {

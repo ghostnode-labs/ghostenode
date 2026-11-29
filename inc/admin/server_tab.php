@@ -48,17 +48,49 @@ function sv_arg_ok(string $action, string $arg): bool {
     }
     return $arg === '';
 }
-function sv_request(string $action, string $arg = ''): string {
+// ---------- 9.4: erneute Anmeldung + Server-Code für alles, was den Server verändert ----------
+const SV_STEPUP_TTL = 300;   // Passwort + 2FA gelten 5 Minuten
+const SV_PLAIN = ['backup', 'check', 'watchdog', 'logs'];   // nur diese gehen ohne erneute Bestätigung (lesen/sichern)
+/** verändert dieser Auftrag den Server? (dann Passwort + 2FA auf der Webseite UND Server-Code für den Agent) */
+function sv_critical(string $action): bool { return !in_array($action, SV_PLAIN, true); }
+function sv_stepup_ok(?array $u = null): bool {
+    $u = $u ?? current_user();
+    $s = $_SESSION['sv_stepup'] ?? null;
+    return $u && is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time() && empty($u['preview']);
+}
+/** Passwort + 2FA-Code (keine Wiederherstellungscodes) erneut prüfen → für SV_STEPUP_TTL Sekunden freigeschaltet */
+function sv_stepup(array $u, string $pass, string $code): string {
+    $full = user_load((int)$u['id']);
+    if (!$full || ($full['totp_secret'] ?? '') === '') throw new InvalidArgumentException('Server-Aufträge gehen nur mit Zwei-Faktor-Anmeldung – bitte zuerst unter „Mein Konto“ 2FA einrichten.');
+    if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
+    $okp = (string)$full['password_hash'] !== '' && password_verify($pass, (string)$full['password_hash']);
+    $okc = preg_match('/^\d{3}\s?\d{3}$/', trim($code)) && totp_check_login($full, $code) === 'totp';
+    if (!$okp || !$okc) {
+        auth_register_fail(); auth_account_fail((string)$full['username'], $full);
+        audit('Server: Bestätigung fehlgeschlagen', $okp ? '2FA-Code falsch' : 'Passwort falsch', 'security');
+        throw new InvalidArgumentException('Passwort oder 2FA-Code falsch.');
+    }
+    $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL];
+    audit('Server: erneut bestätigt (Passwort + 2FA)', '5 Minuten', 'security');
+    return 'Bestätigt – Server-Aufträge sind für 5 Minuten freigeschaltet.';
+}
+
+function sv_request(string $action, string $arg = '', string $otp = ''): string {
     $arg = trim(preg_replace('/\s+/', ' ', $arg));
     $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
     if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
+    if (sv_critical($action)) {   // 9.4: Step-up auf der Webseite + Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
+        if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
+        $otp = preg_replace('/\s+/', '', $otp);
+        if (!preg_match('/^\d{6}$/', $otp)) throw new InvalidArgumentException('Bitte den 6-stelligen Server-Code eingeben (Authenticator-Eintrag „GhostNode Server“, eingerichtet mit „ghostnode agent-2fa“ auf dem Server).');
+    } else $otp = '';
     if (!@is_dir(SV_DIR . '/requests') || !@is_writable(SV_DIR . '/requests')) throw new InvalidArgumentException('Aufträge gehen nur auf dem GhostNode-Root-Server (Agent nicht gefunden).');
     foreach (sv_pending() as $p) if (($p['action'] ?? '') === $action && ($p['arg'] ?? '') === $arg) return 'Auftrag wartet schon – der Server holt ihn innerhalb einer Minute ab.';
     $u = current_user();
     $id = bin2hex(random_bytes(8));
     $f = SV_DIR . '/requests/' . $id . '.json';
-    if (@file_put_contents($f . '.tmp', json_encode(['id' => $id, 'action' => $action, 'arg' => $arg, 'by' => (string)($u['username'] ?? '?'), 'ts' => time()])) === false || !@rename($f . '.tmp', $f))
+    if (@file_put_contents($f . '.tmp', json_encode(['id' => $id, 'action' => $action, 'arg' => $arg, 'by' => (string)($u['username'] ?? '?'), 'ts' => time()] + ($otp !== '' ? ['otp' => $otp] : []))) === false || !@rename($f . '.tmp', $f))
         throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.');
     @chmod($f, 0660);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
@@ -67,7 +99,8 @@ function sv_request(string $action, string $arg = ''): string {
 }
 
 function admin_server_post(string $act, array $in): string {
-    if ($act === 'sv_do') return sv_request((string)($in['do'] ?? ''), (string)($in['arg'] ?? ''));
+    if ($act === 'sv_reauth') { $u = current_user(); if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); return sv_stepup($u, (string)($in['password'] ?? ''), (string)($in['code'] ?? '')); }
+    if ($act === 'sv_do') return sv_request((string)($in['do'] ?? ''), (string)($in['arg'] ?? ''), (string)($in['otp'] ?? ''));
     throw new InvalidArgumentException('Unbekannte Aktion.');
 }
 
@@ -147,11 +180,19 @@ function admin_server_view(): void {
     $res = sv_results(); $pend = sv_pending();
     $when = fn($t) => $t ? date('d.m. H:i', (int)$t) : '–';
     $btn = function (string $do, string $label, string $confirm = '', string $arg = '') {
+        $crit = sv_critical(strpos($do, 'restart:') === 0 ? 'restart' : $do);
         return '<form method="POST" style="display:inline"' . ($confirm ? ' onsubmit="return confirm(' . e(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
             . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="' . e($do) . '">'
             . ($arg !== '' ? '<input type="hidden" name="arg" value="' . e($arg) . '">' : '')
+            . ($crit ? '<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" size="7" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:7.5em"> ' : '')
             . '<button class="btn btn-sm">' . e($label) . '</button></form>';
     };
+    $su = sv_stepup_ok();
+    echo '<div class="panel" id="sv-stepup"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
+        . '<p class="muted small">Alles, was den Server verändert (Updates, Neustarts, SSH, Firewall-Sperren), braucht dein Passwort + 2FA-Code (gilt 5 Minuten) und je Auftrag den <b>Server-Code</b> aus dem Authenticator-Eintrag, den du auf dem Server mit <code>ghostnode agent-2fa</code> einrichtest. Den Server-Code prüft der Server selbst – ohne ihn führt er nichts aus.</p>'
+        . ($su ? '' : '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">'
+            . '<input type="password" name="password" autocomplete="current-password" required placeholder="Passwort" aria-label="Passwort"> <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{3} ?\d{3}" required placeholder="2FA-Code" aria-label="2FA-Code" style="width:8em"> <button class="btn btn-sm btn-gold">Bestätigen</button></form>')
+        . '</div>';
     ?>
     <style>
         .sv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
@@ -288,7 +329,7 @@ function admin_server_view(): void {
             <form method="POST" style="margin-top:10px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="ssh_key_add">
                 <label class="field" for="sv-key">Öffentlichen Schlüssel hinzufügen (Inhalt von <code>id_ed25519.pub</code>)</label>
                 <textarea id="sv-key" name="arg" rows="3" placeholder="ssh-ed25519 AAAA… dein-pc" style="width:100%;font-family:monospace;font-size:.78rem"></textarea>
-                <button class="btn btn-sm" style="margin-top:6px">＋ Schlüssel hinzufügen</button></form>
+                <input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:8em;margin-top:6px"> <button class="btn btn-sm" style="margin-top:6px">＋ Schlüssel hinzufügen</button></form>
             <p class="muted small">Schlüssel erzeugen (Windows/Mac/Linux): <code>ssh-keygen -t ed25519</code> – dann den Inhalt der <b>.pub</b>-Datei einfügen. Den privaten Schlüssel nie hier eintragen.</p>
             <?php else: ?><p class="muted">Nach dem nächsten Update des Servers verfügbar.</p><?php endif; ?>
         </div>
