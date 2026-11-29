@@ -53,7 +53,8 @@
 #
 #  Geheimnisse (Bot-Token, Client-Secrets, HypeRate-Key, SMTP-Passwort) werden nur auf dem Server abgefragt und
 #  in /etc/ghostnode/secrets.env (chmod 600) gespeichert – nie im Repository. Erzeugte Zugangsdaten (Datenbank,
-#  FTP, TURN) stehen in /root/ghostnode-zugaenge.txt (chmod 600).
+#  FTP, Mumble-SuperUser) stehen in /etc/ghostnode/zugaenge.txt (chmod 600, root) – auf dem Bildschirm und in Cron-/Update-
+#  Protokollen erscheint immer nur der Pfad, nie ein Passwort.
 # =====================================================================================================
 set -Eeuo pipefail
 SCRIPT_VERSION=1
@@ -62,7 +63,8 @@ umask 022
 CONF_DIR=/etc/ghostnode
 CONF=$CONF_DIR/setup.conf
 SECRETS=$CONF_DIR/secrets.env
-CRED=/root/ghostnode-zugaenge.txt
+CRED=$CONF_DIR/zugaenge.txt          # erzeugte Zugänge (Datenbank, FTP, Mumble) – nur root (0600), nie auf dem Bildschirm/in Protokollen
+CRED_OLD=/root/ghostnode-zugaenge.txt   # früherer Ort → wird ein Verweis auf $CRED
 REPO_WEB=${REPO_WEB:-https://github.com/ghostnode-labs/ghostenode.git}
 REPO_NEXUS=${REPO_NEXUS:-https://github.com/ghostnode-labs/vrc_nexus.git}
 REPO_BOT=${REPO_BOT:-https://github.com/ghostnode-labs/node_discord.git}
@@ -747,13 +749,14 @@ setup_web() {
     chmod 711 "$WEB_DIR/data"   # Apache muss nichts aus data/ lesen (per .htaccess gesperrt), PHP läuft als ghostnode
 
     # PHP-FPM-Pool: läuft als ghostnode, Grenzen für Uploads (Poster, Galerie), Umgebungsvariablen für die Seite
-    local POOL=/etc/php/$PV/fpm/pool.d/ghostnode.conf
+    local POOL=/etc/php/$PV/fpm/pool.d/ghostnode.conf pm_lines
+    TUNE_READY=; pm_lines=$(tune_pm_lines "$POOL")   # vor dem Überschreiben (bei TUNE=off bleiben die vorhandenen Zeilen)
     {
         echo "; erzeugt von ghostnode-root.sh – Änderungen hier werden beim nächsten Lauf überschrieben"
         echo "[ghostnode]"
         echo "user = $APP_USER"; echo "group = $APP_USER"
         echo "listen = /run/php/ghostnode.sock"; echo "listen.owner = www-data"; echo "listen.group = www-data"; echo "listen.mode = 0660"
-        echo "pm = dynamic"; echo "pm.max_children = 24"; echo "pm.start_servers = 4"; echo "pm.min_spare_servers = 2"; echo "pm.max_spare_servers = 8"; echo "pm.max_requests = 1000"
+        printf '%s\n' "$pm_lines"   # Werte aus der Feinabstimmung (tune_pm_lines: Kerne, RAM, Worker-Größe; /etc/ghostnode/tune.conf)
         echo "php_admin_value[upload_max_filesize] = 64M"; echo "php_admin_value[post_max_size] = 70M"; echo "php_admin_value[memory_limit] = 384M"
         echo "php_admin_value[max_execution_time] = 120"; echo "php_admin_value[date.timezone] = $TZ_NAME"; echo "php_admin_flag[expose_php] = off"
         echo "php_admin_value[session.cookie_secure] = 1"; echo "php_admin_value[session.cookie_httponly] = 1"
@@ -952,7 +955,7 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
     done
     echo; echo "--- Geplante Aufgaben"; for u in /var/lib/ghostnode/cron-*.status; do [ -f "$u" ] && { read -r t rc < "$u"; printf '  %-22s %s rc=%s\n' "$(basename "$u" .status | cut -c6-)" "$(date -d "@$t" '+%d.%m. %H:%M')" "$rc"; }; done
     echo; echo "--- Letzte Fehler Webseite (apache)"; tail -n 12 /var/log/apache2/ghostnode-error.log 2>/dev/null | cut -c1-300 | sed -E "$mask" | sed 's/^/  /'
-    echo; echo "--- Letzte Fehler PHP-FPM"; tail -n 8 /var/log/php*-fpm.log 2>/dev/null | cut -c1-300 | sed 's/^/  /'
+    echo; echo "--- Letzte Fehler PHP-FPM"; tail -n 8 /var/log/php*-fpm.log 2>/dev/null | cut -c1-300 | sed -E "$mask" | sed 's/^/  /'
     for u in ghostnode-bot ghostnode-hr ghostnode-live; do echo; echo "--- $u (letzte Zeilen)"; journalctl -u "$u" -n 6 --no-pager -o cat 2>/dev/null | cut -c1-240 | sed -E "$mask" | sed 's/^/  /'; done
     echo; echo "--- Cron-Protokoll"; tail -n 10 /var/log/ghostnode-cron.log 2>/dev/null | sed 's/^/  /'
     echo "===== Ende (enthält keine Passwörter/Schlüssel) ====="
@@ -1014,6 +1017,213 @@ EOF
     fi
     ok "MariaDB: Datenbank „$DB_NAME“, Benutzer „$DB_USER“ (nur lokal)"
 }
+
+# ---------------------------------------------------------------- Feinabstimmung: PHP-FPM + MariaDB nach Kernen und RAM
+# >>> gn-tune (Block wird von tools/tests/server_tune_test.sh herausgelöst und mit Mocks geprüft – keine Abhängigkeit nach außen)
+# Rechnung (alles in MB, ganzzahlig):
+#   frei   = RAM − System (5 %, mind. 1024) − andere Dienste (20 %, höchstens 3072: Bot, Live, HypeRate, Lavalink, Mumble, nginx, Apache)
+#            − Spielserver (50 %, nur wenn Pterodactyl-/Pelican-Wings da ist; TUNE_GAMES_PCT) − TUNE_RESERVE_MB; mindestens RAM/8
+#   InnoDB = min(RAM/4, frei·2/5, 16384), auf 128 MB abgerundet (ab 2 GB auf 1024 MB), mindestens 128 – nur mit lokaler MariaDB/MySQL
+#   PHP    = (frei − InnoDB)/2 ÷ Worker-Größe (Durchschnitt der laufenden ghostnode-Worker, auf 16 MB aufgerundet, sonst 64 MB),
+#            höchstens 6 je Kern (max. 200), mindestens 4; Reserven: min = Kerne/2 (≥ 2), max = Kerne·2, Start = Mitte
+#   max_connections = PHP-Worker + 64 (mind. 151 = MariaDB-Standard), damit Panel, Bot und Cron neben vollem PHP Platz haben
+# Eigene Werte/abschalten: /etc/ghostnode/tune.conf (TUNE=off, TUNE_PHP=off, TUNE_DB=off, PHP_MAX_CHILDREN=…, DB_BUFFER_POOL_MB=… usw.)
+TUNE_CONF=${TUNE_CONF:-${CONF_DIR:-/etc/ghostnode}/tune.conf}
+TUNE_KEYS=(TUNE TUNE_PHP TUNE_DB PHP_MAX_CHILDREN PHP_START_SERVERS PHP_MIN_SPARE PHP_MAX_SPARE PHP_MAX_REQUESTS PHP_WORKER_MB DB_BUFFER_POOL_MB DB_MAX_CONNECTIONS TUNE_RESERVE_MB TUNE_GAMES_PCT)
+tune_load() {   # tune.conf lesen – nur bekannte Schlüssel, nur on/off bzw. Zahlen; die Datei wird nie als Script ausgeführt
+    local line k v
+    for k in "${TUNE_KEYS[@]}"; do printf -v "T_$k" '%s' ''; done
+    [ -r "$TUNE_CONF" ] || return 0
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line%%#*}
+        [[ "$line" =~ ^[[:space:]]*([A-Z_]+)[[:space:]]*=[[:space:]]*[\"\']?([A-Za-z0-9]*)[\"\']?[[:space:]]*$ ]] || continue
+        k=${BASH_REMATCH[1]}; v=${BASH_REMATCH[2]}
+        case " ${TUNE_KEYS[*]} " in *" $k "*) ;; *) continue ;; esac
+        case "$k" in
+            TUNE|TUNE_PHP|TUNE_DB) case "${v,,}" in on|an|1|ja|yes) v=on ;; off|aus|0|nein|no) v=off ;; *) continue ;; esac ;;
+            *) [[ "$v" =~ ^[0-9]{1,7}$ ]] || continue; v=$((10#$v)) ;;
+        esac
+        printf -v "T_$k" '%s' "$v"
+    done < "$TUNE_CONF"
+    return 0
+}
+tune_mem_mb() { awk '/^MemTotal:/{printf "%d", $2/1024; f=1; exit} END{if(!f) print 0}' "${TUNE_MEMINFO:-/proc/meminfo}" 2>/dev/null || echo 0; }
+tune_cores() { local n=${TUNE_NPROC:-}; [ -n "$n" ] || n=$(nproc 2>/dev/null || echo 1); [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] || n=1; echo "$n"; }
+tune_worker_rss_kb() { ps -eo rss=,args= 2>/dev/null | awk '/php-fpm: pool ghostnode *$/ {print $1}' || true; }   # RSS je Worker (KB)
+tune_worker() {   # → TUNE_WORKER_MB + TUNE_WORKER_SRC
+    local n=0 sum=0 r avg
+    if [ -n "${T_PHP_WORKER_MB:-}" ] && [ "$T_PHP_WORKER_MB" -ge 8 ]; then TUNE_WORKER_MB=$T_PHP_WORKER_MB; TUNE_WORKER_SRC="fest ($TUNE_CONF)"; return 0; fi
+    while read -r r; do [[ "$r" =~ ^[0-9]+$ ]] && { n=$((n + 1)); sum=$((sum + r)); }; done < <(tune_worker_rss_kb)
+    if [ "$n" -lt 3 ]; then TUNE_WORKER_MB=64; TUNE_WORKER_SRC="angenommen"; return 0; fi
+    avg=$(( (sum / n + 1023) / 1024 )); avg=$(( (avg + 15) / 16 * 16 )); [ "$avg" -lt 32 ] && avg=32
+    TUNE_WORKER_MB=$avg; TUNE_WORKER_SRC="gemessen, $n Worker"
+}
+tune_calc() {   # tune_calc RAM_MB KERNE WORKER_MB LOKALE_DB(0|1) SPIELSERVER(0|1) → TUNE_PM_* und TUNE_DB_*
+    local mem=$1 cores=$2 wmb=$3 has_db=$4 games=$5
+    [ "$cores" -ge 1 ] || cores=1; [ "$wmb" -ge 8 ] || wmb=64
+    local os=$(( mem * 5 / 100 )) svc=$(( mem * 20 / 100 )) gpct=0
+    [ "$os" -lt 1024 ] && os=1024; [ "$svc" -gt 3072 ] && svc=3072
+    [ "$games" = 1 ] && gpct=50; [ -n "${T_TUNE_GAMES_PCT:-}" ] && gpct=$T_TUNE_GAMES_PCT; [ "$gpct" -gt 90 ] && gpct=90
+    local avail=$(( mem - os - svc - mem * gpct / 100 - ${T_TUNE_RESERVE_MB:-0} ))
+    [ "$avail" -lt $(( mem / 8 )) ] && avail=$(( mem / 8 ))
+    local db=0 c
+    if [ "$has_db" = 1 ]; then
+        db=$(( mem / 4 )); c=$(( avail * 2 / 5 )); [ "$db" -gt "$c" ] && db=$c; [ "$db" -gt 16384 ] && db=16384
+        if [ "$db" -ge 2048 ]; then db=$(( db / 1024 * 1024 )); else db=$(( db / 128 * 128 )); fi
+        [ "$db" -lt 128 ] && db=128
+        [ -n "${T_DB_BUFFER_POOL_MB:-}" ] && [ "$T_DB_BUFFER_POOL_MB" -ge 32 ] && db=$T_DB_BUFFER_POOL_MB
+    fi
+    local budget=$(( (avail - db) / 2 )); [ "$budget" -lt 0 ] && budget=0
+    local ch=$(( budget / wmb )) cap=$(( cores * 6 ))
+    [ "$cap" -gt 200 ] && cap=200; [ "$ch" -gt "$cap" ] && ch=$cap; [ "$ch" -lt 4 ] && ch=4
+    [ -n "${T_PHP_MAX_CHILDREN:-}" ] && ch=$T_PHP_MAX_CHILDREN; [ "$ch" -lt 1 ] && ch=1
+    local mins=$(( cores / 2 )) maxs=$(( cores * 2 ))
+    [ "$mins" -lt 2 ] && mins=2; [ "$maxs" -lt $(( mins + 2 )) ] && maxs=$(( mins + 2 ))
+    [ -n "${T_PHP_MIN_SPARE:-}" ] && mins=$T_PHP_MIN_SPARE; [ -n "${T_PHP_MAX_SPARE:-}" ] && maxs=$T_PHP_MAX_SPARE
+    [ "$maxs" -gt "$ch" ] && maxs=$ch; [ "$mins" -gt "$maxs" ] && mins=$maxs; [ "$mins" -lt 1 ] && mins=1; [ "$maxs" -lt "$mins" ] && maxs=$mins
+    local start=$(( mins + (maxs - mins) / 2 ))
+    [ -n "${T_PHP_START_SERVERS:-}" ] && start=$T_PHP_START_SERVERS
+    [ "$start" -lt "$mins" ] && start=$mins; [ "$start" -gt "$maxs" ] && start=$maxs
+    local req=${T_PHP_MAX_REQUESTS:-1000}; [ "$req" -ge 0 ] || req=1000
+    local conn=0
+    if [ "$has_db" = 1 ]; then conn=$(( ch + 64 )); [ "$conn" -lt 151 ] && conn=151; [ -n "${T_DB_MAX_CONNECTIONS:-}" ] && [ "$T_DB_MAX_CONNECTIONS" -ge 10 ] && conn=$T_DB_MAX_CONNECTIONS; fi
+    TUNE_AVAIL_MB=$avail TUNE_PM_MAX=$ch TUNE_PM_START=$start TUNE_PM_MIN=$mins TUNE_PM_MAXSPARE=$maxs TUNE_PM_REQ=$req TUNE_DB_POOL_MB=$db TUNE_DB_CONN=$conn
+}
+tune_has_db() { [ "${DB_ENGINE:-}" = mariadb ] && want db && command -v mysql >/dev/null 2>&1; }
+tune_has_games() { [ "${PTERO:-0}" = 1 ] || [ -x "${PEL_WINGS_BIN:-/usr/local/bin/pelican-wings}" ]; }
+tune_prepare() {   # Werte einmal je Lauf berechnen
+    [ -n "${TUNE_READY:-}" ] && return 0
+    tune_load; tune_worker
+    TUNE_MEM_MB=$(tune_mem_mb); TUNE_CORES=$(tune_cores)
+    local db=0 g=0; tune_has_db && db=1; tune_has_games && g=1
+    TUNE_GAMES=$g
+    tune_calc "$TUNE_MEM_MB" "$TUNE_CORES" "$TUNE_WORKER_MB" "$db" "$g"
+    TUNE_READY=1
+}
+tune_pm_lines() {   # tune_pm_lines [POOL] – pm-Zeilen für den ghostnode-Pool (abgeschaltet: die vorhandenen Zeilen bzw. die alten Standardwerte)
+    local pool=${1:-}
+    tune_prepare
+    if [ "${T_TUNE:-on}" = off ] || [ "${T_TUNE_PHP:-on}" = off ]; then
+        if [ -n "$pool" ] && [ -f "$pool" ] && grep -qE '^pm\.max_children[[:space:]]*=' "$pool"; then
+            grep -E '^pm(\.(max_children|start_servers|min_spare_servers|max_spare_servers|max_requests))?[[:space:]]*=' "$pool"; return 0
+        fi
+        printf '%s\n' "pm = dynamic" "pm.max_children = 24" "pm.start_servers = 4" "pm.min_spare_servers = 2" "pm.max_spare_servers = 8" "pm.max_requests = 1000"; return 0
+    fi
+    printf '%s\n' "pm = dynamic" "pm.max_children = $TUNE_PM_MAX" "pm.start_servers = $TUNE_PM_START" "pm.min_spare_servers = $TUNE_PM_MIN" \
+        "pm.max_spare_servers = $TUNE_PM_MAXSPARE" "pm.max_requests = $TUNE_PM_REQ"
+}
+tune_pool_render() {   # tune_pool_render POOL – Pool-Datei mit neuen pm-Zeilen auf stdout (alles andere bleibt Zeichen für Zeichen)
+    GN_PM_LINES=$(tune_pm_lines "$1") awk '
+        /^pm(\.(max_children|start_servers|min_spare_servers|max_spare_servers|max_requests))?[[:space:]]*=/ { if (!d) { print ENVIRON["GN_PM_LINES"]; d = 1 }; next }
+        { print } END { if (!d) print ENVIRON["GN_PM_LINES"] }' "$1"
+}
+tune_db_render() {
+    echo "# erzeugt von ghostnode-root.sh (install/update) – eigene Werte bitte in $TUNE_CONF, nicht hier (wird überschrieben)"
+    echo "# Grundlage: $TUNE_MEM_MB MB RAM, $TUNE_CORES Kerne$([ "${TUNE_GAMES:-0}" = 1 ] && echo ', Spielserver-Reserve')"
+    echo "[mysqld]"
+    echo "innodb_buffer_pool_size = ${TUNE_DB_POOL_MB}M"
+    echo "max_connections = $TUNE_DB_CONN"
+}
+tune_backup() {   # tune_backup DATEI – Kopie DATEI.bak-ghostnode-ZEIT (Name endet nie auf .conf/.cnf → wird nicht mitgeladen); die letzten 3 bleiben
+    local f=$1 old
+    TUNE_LAST_BAK=; [ -f "$f" ] || return 0
+    TUNE_LAST_BAK="$f.bak-ghostnode-$(date +%Y%m%d-%H%M%S)"; cp -a "$f" "$TUNE_LAST_BAK"
+    while IFS= read -r old; do rm -f -- "$old"; done < <(ls -1t "$f".bak-ghostnode-* 2>/dev/null | tail -n +4)
+}
+tune_swap() {   # tune_swap DATEI NEU PRÜFBEFEHL… → 0 geändert+gültig, 2 unverändert, 1 ungültig (alter Stand ist zurück)
+    local f=$1 new=$2 had=0; shift 2
+    if [ -f "$f" ] && cmp -s "$f" "$new"; then rm -f "$new"; return 2; fi
+    if [ -f "$f" ]; then had=1; tune_backup "$f"; cat "$new" > "$f"; else install -m 0644 "$new" "$f"; fi
+    rm -f "$new"
+    if "$@" >/dev/null 2>&1; then return 0; fi
+    if [ "$had" = 1 ]; then cat "$TUNE_LAST_BAK" > "$f"; rm -f "$TUNE_LAST_BAK"; else rm -f "$f"; fi   # Stand wie vorher → Kopie unnötig
+    return 1
+}
+tune_fpm_test() { "${TUNE_FPM_BIN:-php-fpm$1}" -t; }
+tune_php() {   # tune_php PHP-VERSION
+    local pv=$1 pool=${TUNE_POOL:-/etc/php/$1/fpm/pool.d/ghostnode.conf} new rc=0 before
+    [ -f "$pool" ] || { warn "PHP-FPM-Pool $pool fehlt – Feinabstimmung übersprungen (zuerst: $0 install)."; return 0; }
+    before=$(awk -F'=' '/^pm\.max_children/{gsub(/ /,"",$2); print $2}' "$pool")
+    new=$(mktemp); tune_pool_render "$pool" > "$new"
+    tune_swap "$pool" "$new" tune_fpm_test "$pv" || rc=$?
+    case $rc in
+        2) ok "PHP-FPM: unverändert – max_children $TUNE_PM_MAX, Start $TUNE_PM_START, Reserve $TUNE_PM_MIN–$TUNE_PM_MAXSPARE, max_requests $TUNE_PM_REQ" ;;
+        1) warn "PHP-FPM: neue Werte ungültig (php-fpm$pv -t) – alter Stand bleibt, nichts neu geladen." ;;
+        0) if svc reload "php$pv-fpm" 2>/dev/null || svc restart "php$pv-fpm" 2>/dev/null; then
+               ok "PHP-FPM: max_children ${before:-?} → $TUNE_PM_MAX, Start $TUNE_PM_START, Reserve $TUNE_PM_MIN–$TUNE_PM_MAXSPARE, max_requests $TUNE_PM_REQ (Sicherung: $pool.bak-ghostnode-…)"
+           else
+               cat "$TUNE_LAST_BAK" > "$pool"; svc restart "php$pv-fpm" 2>/dev/null || true
+               warn "PHP-FPM ließ sich mit den neuen Werten nicht neu laden – alter Stand ist zurück."
+           fi ;;
+    esac
+}
+tune_db_cnf() {
+    if [ -n "${TUNE_DB_CNF:-}" ]; then echo "$TUNE_DB_CNF"
+    elif [ -d /etc/mysql/mariadb.conf.d ]; then echo /etc/mysql/mariadb.conf.d/90-ghostnode.cnf
+    elif [ -d /etc/mysql/mysql.conf.d ]; then echo /etc/mysql/mysql.conf.d/90-ghostnode.cnf
+    else echo /etc/mysql/conf.d/90-ghostnode.cnf; fi
+}
+tune_db_validate() {   # Konfiguration prüfen, ohne den laufenden Server anzufassen
+    local bin; bin=$(command -v mariadbd || command -v mysqld || ls /usr/sbin/mariadbd /usr/sbin/mysqld 2>/dev/null | head -1 || true)
+    [ -n "$bin" ] || return 1
+    if ! "$bin" --version 2>/dev/null | grep -qi mariadb; then "$bin" --validate-config --user=mysql; return; fi   # MySQL ≥ 8.0.16
+    "$bin" --help --verbose --user=mysql >/dev/null                                                              # MariaDB: bricht bei unbekannten/falschen Einträgen ab
+}
+tune_db_sql() { mysql --protocol=socket -uroot -N -e "$1" 2>/dev/null; }
+tune_db() {
+    local f new rc=0 cur_pool cur_conn want_pool
+    f=$(tune_db_cnf)
+    [ -d "$(dirname "$f")" ] || { warn "MariaDB-Konfigurationsordner $(dirname "$f") fehlt – Datenbank-Feinabstimmung übersprungen."; return 0; }
+    new=$(mktemp); tune_db_render > "$new"
+    tune_swap "$f" "$new" tune_db_validate || rc=$?
+    [ "$rc" = 1 ] && { warn "MariaDB: neue Einstellungen ungültig – $f bleibt beim alten Stand, Datenbank wurde nicht angefasst."; return 0; }
+    # beide Werte sind zur Laufzeit änderbar → ohne Neustart übernehmen (InnoDB vergrößert/verkleinert den Puffer im Betrieb)
+    want_pool=$(( TUNE_DB_POOL_MB * 1048576 ))
+    cur_pool=$(tune_db_sql "SELECT @@innodb_buffer_pool_size" || true); cur_conn=$(tune_db_sql "SELECT @@max_connections" || true)
+    if [[ "$cur_pool" =~ ^[0-9]+$ ]]; then
+        if [ "$cur_pool" != "$want_pool" ] && ! tune_db_sql "SET GLOBAL innodb_buffer_pool_size = $want_pool" >/dev/null; then warn "MariaDB: Puffer wird erst beim nächsten Neustart der Datenbank aktiv"; fi
+        if [ "$cur_conn" != "$TUNE_DB_CONN" ]; then tune_db_sql "SET GLOBAL max_connections = $TUNE_DB_CONN" >/dev/null || true; fi
+        if [ "$rc" = 2 ] && [ "$cur_pool" = "$want_pool" ] && [ "$cur_conn" = "$TUNE_DB_CONN" ]; then ok "MariaDB: unverändert – innodb_buffer_pool_size $TUNE_DB_POOL_MB MB, max_connections $TUNE_DB_CONN"
+        else ok "MariaDB: innodb_buffer_pool_size $(( cur_pool / 1048576 )) MB → $TUNE_DB_POOL_MB MB, max_connections ${cur_conn:-?} → $TUNE_DB_CONN (ohne Neustart; $f$([ "$rc" = 0 ] && echo ", Sicherung $f.bak-ghostnode-…"))"; fi
+    else
+        ok "MariaDB: innodb_buffer_pool_size $TUNE_DB_POOL_MB MB, max_connections $TUNE_DB_CONN in $f (gilt ab dem nächsten Start der Datenbank)"
+    fi
+}
+tune_conf_example() {
+    [ -e "$TUNE_CONF" ] && return 0
+    cat > "$TUNE_CONF" <<'EOF'
+# GhostNode – Feinabstimmung (ghostnode install/update). Leer = automatisch nach Kernen und RAM. Nur Zahlen bzw. on/off.
+#TUNE=off                 # gar nichts anpassen (PHP-FPM und Datenbank bleiben, wie sie sind)
+#TUNE_PHP=off             # nur PHP-FPM nicht anfassen
+#TUNE_DB=off              # nur die Datenbank nicht anfassen
+#PHP_MAX_CHILDREN=48
+#PHP_START_SERVERS=12
+#PHP_MIN_SPARE=6
+#PHP_MAX_SPARE=24
+#PHP_MAX_REQUESTS=1000
+#PHP_WORKER_MB=64         # angenommene Größe eines PHP-Workers (sonst gemessen)
+#DB_BUFFER_POOL_MB=8192   # innodb_buffer_pool_size in MB
+#DB_MAX_CONNECTIONS=200
+#TUNE_RESERVE_MB=4096     # zusätzlich freihalten (z. B. für andere Programme)
+#TUNE_GAMES_PCT=50        # Anteil des RAM für Spielserver (Standard 50 mit Wings, sonst 0)
+EOF
+    chmod 644 "$TUNE_CONF"
+}
+tune_server() {   # von install und update: Werte berechnen, PHP-FPM-Pool und MariaDB-Drop-in schreiben, prüfen, nur bei Änderung neu laden
+    step "Feinabstimmung (PHP-FPM, Datenbank)"
+    tune_conf_example 2>/dev/null || true
+    TUNE_READY=; tune_prepare
+    if [ "${T_TUNE:-on}" = off ]; then ok "abgeschaltet (TUNE=off in $TUNE_CONF) – nichts geändert"; return 0; fi
+    ok "Grundlage: $TUNE_CORES Kerne, $TUNE_MEM_MB MB RAM, PHP-Worker ≈ $TUNE_WORKER_MB MB ($TUNE_WORKER_SRC)$([ "$TUNE_GAMES" = 1 ] && echo ', Reserve für Spielserver') → für PHP + Datenbank $TUNE_AVAIL_MB MB"
+    if want web; then
+        if [ "${T_TUNE_PHP:-on}" = off ]; then ok "PHP-FPM: abgeschaltet (TUNE_PHP=off)"; else tune_php "$(php_ver)"; fi
+    fi
+    if tune_has_db; then
+        if [ "${T_TUNE_DB:-on}" = off ]; then ok "MariaDB: abgeschaltet (TUNE_DB=off)"; else tune_db; fi
+    elif want web; then ok "Datenbank: ${DB_ENGINE:-sqlite} – keine MariaDB-Einstellungen nötig"; fi
+    ok "eigene Werte: $TUNE_CONF"
+}
+# <<< gn-tune
 
 # ---------------------------------------------------------------- alte MySQL: einmal übernehmen, danach als Backup-Ziel
 old_db_cnf() {   # Zugang zur alten MySQL (nur root lesbar)
@@ -1567,7 +1777,7 @@ setup_voice() {
         return 0
     fi
     need_port 64738 mumble-server murmurd
-    apt-get install -y -qq mumble-server >/dev/null
+    install_quiet mumble-server   # nicht sofort starten (sonst erzeugt Mumble ein SuperUser-Passwort und schreibt es ins Protokoll)
     local ini=/etc/mumble-server.ini bin
     bin=$(command -v mumble-server || command -v murmurd || echo /usr/sbin/murmurd)
     [ -f "$ini.orig" ] || cp "$ini" "$ini.orig"
@@ -1583,11 +1793,13 @@ setup_voice() {
         setini sslCert /etc/ghostnode/tls/fullchain.pem; setini sslKey /etc/ghostnode/tls/privkey.pem
         chgrp mumble-server /etc/ghostnode/tls /etc/ghostnode/tls/*.pem 2>/dev/null || true; chmod 750 /etc/ghostnode/tls
     fi
+    # SuperUser-Passwort setzen (Verwaltung im Mumble-Client: als „SuperUser“ anmelden) – über stdin (-readsupw), damit es nie in der
+    # Prozessliste oder einem Protokoll steht; vor dem Start, damit Mumble kein eigenes Zufallspasswort erzeugt und ins Protokoll schreibt
+    mumble_supw() { printf '%s\n' "$MUMBLE_SUPW" | runuser -u mumble-server -- "$bin" -ini "$ini" -readsupw >/dev/null 2>&1; }
+    mumble_supw_root() { printf '%s\n' "$MUMBLE_SUPW" | "$bin" -ini "$ini" -readsupw >/dev/null 2>&1; }   # erst nach dem Start (Datenbank gehört dann schon mumble-server)
+    mumble_supw || { svc enable mumble-server; svc restart mumble-server; sleep 2; mumble_supw || mumble_supw_root; } \
+        || warn "SuperUser-Passwort ließ sich nicht setzen – später: $bin -ini $ini -readsupw (Passwort steht in $CRED)"
     svc enable mumble-server; svc restart mumble-server
-    sleep 2
-    # SuperUser-Passwort setzen (Verwaltung im Mumble-Client: als „SuperUser“ anmelden)
-    runuser -u mumble-server -- "$bin" -ini "$ini" -supw "$MUMBLE_SUPW" >/dev/null 2>&1 || "$bin" -ini "$ini" -supw "$MUMBLE_SUPW" >/dev/null 2>&1 || warn "SuperUser-Passwort ließ sich nicht setzen – später: $bin -ini $ini -supw <Passwort>"
-    svc restart mumble-server
     ok "Mumble auf Port 64738 (TCP/UDP)$([ -n "${MUMBLE_PASS:-}" ] && echo ', mit Serverpasswort')$([ -s /etc/ghostnode/tls/fullchain.pem ] && echo ', Zertifikat von Lets Encrypt'); SuperUser-Passwort in $CRED"
 }
 
@@ -1599,7 +1811,7 @@ setup_ftp() {
     install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$WEB_DIR/data/uploads" "$WEB_DIR/data/uploads/posters" "$inbox"
     install -d -m 0755 /etc/vsftpd
     # virtueller Benutzer → arbeitet als ghostnode, sieht nur den Poster-Eingang
-    printf '%s:%s\n' "$FTP_USER" "$(openssl passwd -6 "$FTP_PASS")" > /etc/vsftpd/ftpd.passwd; chmod 600 /etc/vsftpd/ftpd.passwd
+    printf '%s:%s\n' "$FTP_USER" "$(printf '%s\n' "$FTP_PASS" | openssl passwd -6 -stdin)" > /etc/vsftpd/ftpd.passwd; chmod 600 /etc/vsftpd/ftpd.passwd
     printf 'auth required pam_pwdfile.so pwdfile=/etc/vsftpd/ftpd.passwd\naccount required pam_permit.so\n' > /etc/pam.d/vsftpd.ghostnode
     local cert=/etc/ssl/certs/ssl-cert-snakeoil.pem key=/etc/ssl/private/ssl-cert-snakeoil.key
     [ -s /etc/coturn/certs/fullchain.pem ] && { cert=/etc/ghostnode/tls/fullchain.pem; key=/etc/ghostnode/tls/privkey.pem; }
@@ -1714,9 +1926,11 @@ EOF
 n=$1; shift; S=/var/lib/ghostnode; L=/var/log/ghostnode-cron.log; mkdir -p "$S"
 t0=$(date +%s); out=$("$@" 2>&1); rc=$?
 echo "$(date '+%F %T') $n rc=$rc $(( $(date +%s) - t0 ))s" >> "$L"
-[ "$rc" -ne 0 ] && printf '%s\n' "$out" | tail -5 | sed 's/^/    /' >> "$L"
+# Passwörter/Schlüssel in Ausgaben unkenntlich machen (z. B. „Password for 'SuperUser' set to '…'“ aus einem Dienst-Protokoll)
+mask() { sed -E "s/(pass(wor[dt])?|passwd|supw|secret|geheimnis|token|api[-_]?key)([^=:]{0,40}( set to |[=:] *))(['\"]?)[^ '\",;]{6,}/\1\3\5•••/Ig"; }
+[ "$rc" -ne 0 ] && printf '%s\n' "$out" | tail -5 | mask | sed 's/^/    /' >> "$L"
 echo "$(date +%s) $rc" > "$S/cron-$n.status"
-[ -n "$GN_ECHO" ] && printf '%s\n' "$out"   # Aufträge aus dem Admin-Panel zeigen die Ausgabe an
+[ -n "$GN_ECHO" ] && printf '%s\n' "$out" | mask   # Aufträge aus dem Admin-Panel zeigen die Ausgabe an
 exit "$rc"
 EOF2
     chmod 755 /usr/local/sbin/ghostnode-run
@@ -1889,6 +2103,22 @@ def procs_snapshot(top=40):
                      'time': max(0, int(up - start / hz)), 'state': st, 'threads': thr, 'cmd': mask.sub(r'\1•••', cmd or '[%s]' % comm)[:200]})
     rows.sort(key=lambda r: (r['cpu'], r['rss']), reverse=True)
     return {'time': int(time.time()), 'cores': cores, 'tasks': len(rows), 'threads': threads, 'running': running, 'list': rows[:top]}
+def disks(c):   # je Dateisystem einmal: System, Webseite, Datenbank, Backups, Dienste, Spielserver (Warnung ab 80 % im Admin)
+    out, seen = [], {}
+    for label, p in (('System', '/'), ('Webseite', c.get('WEB_DIR', '/var/www/ghostnode')), ('Datenbank', '/var/lib/mysql'), ('Backups', '/var/backups/ghostnode'),
+                     ('Dienste', '/opt/ghostnode'), ('Spielserver', '/var/lib/pelican'), ('Spielserver', '/var/lib/pterodactyl')):
+        try:
+            if not os.path.exists(p): continue
+            dev = os.stat(p).st_dev
+            if dev in seen:
+                if label not in seen[dev]['labels']: seen[dev]['labels'].append(label)
+                continue
+            m = os.path.realpath(p)
+            while m != '/' and not os.path.ismount(m): m = os.path.dirname(m)
+            du = shutil.disk_usage(p)
+            seen[dev] = {'mount': m, 'labels': [label], 'total': du.total, 'used': du.used, 'free': du.free}; out.append(seen[dev])
+        except Exception: pass
+    return out
 def status():
     c = conf(); now = int(time.time())
     mem = {}
@@ -1900,7 +2130,7 @@ def status():
            'uptime': int(float(open('/proc/uptime').read().split()[0])), 'load': [float(x) for x in open('/proc/loadavg').read().split()[:3]],
            'cpus': os.cpu_count(), 'mem': {'total': mem.get('MemTotal', 0), 'avail': mem.get('MemAvailable', 0)},
            'swap': {'total': mem.get('SwapTotal', 0), 'free': mem.get('SwapFree', 0)},
-           'disk': {'total': du.total, 'used': du.used, 'free': du.free},
+           'disk': {'total': du.total, 'used': du.used, 'free': du.free}, 'disks': disks(c),
            'services': [{'name': n, 'active': active(n)} for n in SERVICES if exists(n)], 'cron': [], 'backups': [], 'versions': {}}
     for f in sorted(glob.glob(S + '/cron-*.status')):
         try: t, rc = open(f).read().split(); out['cron'].append({'name': os.path.basename(f)[5:-7], 'time': int(t), 'rc': int(rc)})
@@ -1950,6 +2180,7 @@ def status():
     tmp = S + '/status.json.tmp'
     with open(tmp, 'w') as f: json.dump(out, f)
     os.chmod(tmp, 0o640); os.chown(tmp, 0, grp.getgrnam(APP_GROUP).gr_gid); os.replace(tmp, S + '/status.json')
+SECRET_MASK = re.compile(r"(?i)(pass(?:wor[dt])?|passwd|supw|secret|geheimnis|token|api[-_]?key)([^\n=:]{0,40}?)(\sset to\s|\s*[=:]\s*)(['\"]?)([^\s'\",;]{6,})")
 IPRE = re.compile(r'^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]{2,39}$')
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
@@ -2021,7 +2252,7 @@ def requests():
             os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
         d = {'id': rid, 'action': act, 'arg': ' '.join(arg.split()[2:])[:100] if act == 'ssh_key_add' else arg[:100], 'by': by, 'started': int(time.time()), 'state': 'läuft'}; write(d)
         rc, o = sh(['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-' + act.replace(':', '-')] + cmd, t)
-        o = re.sub(r'\x1b\[[0-9;]*m', '', o)
+        o = SECRET_MASK.sub(r'\1\2\3\4•••', re.sub(r'\x1b\[[0-9;]*m', '', o))   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)
         d.update({'finished': int(time.time()), 'rc': rc, 'state': 'ok' if rc == 0 else 'Fehler', 'out': '\n'.join(o.splitlines()[-60:])}); write(d)
     for f in glob.glob(RES + '/*.json'):
         if time.time() - os.path.getmtime(f) > 7 * 86400: os.unlink(f)
@@ -2229,8 +2460,9 @@ EOF
     return 0
 }
 
-write_credentials() {
-    {
+write_credentials() {   # nur in die Datei (0600 von Anfang an), auf dem Bildschirm steht nur der Pfad
+    install -d -m 0750 "$(dirname "$CRED")"
+    ( umask 077; {
         echo "# GhostNode – erzeugte Zugänge ($(date '+%d.%m.%Y %H:%M')). Nur für root. Nicht weitergeben."
         [ "$DB_ENGINE" = mariadb ] && echo "Datenbank:   MariaDB, Name $DB_NAME, Benutzer $DB_USER, Passwort $DB_PASS (nur localhost)"
         want ftp && echo "Poster-FTPS: Server $DOMAIN, Port 21, explizites TLS, Benutzer $FTP_USER, Passwort $FTP_PASS"
@@ -2238,8 +2470,17 @@ write_credentials() {
         if want voice && [ "$PTERO" = 0 ]; then echo "Mumble:      $VOICE_HOST:64738, SuperUser-Passwort $MUMBLE_SUPW$([ -n "${MUMBLE_PASS:-}" ] && echo ", Serverpasswort $MUMBLE_PASS")"; fi
         echo "Schlüssel:   $SECRETS (ändern mit: $0 secrets)"
         echo "Backups:     /var/backups/ghostnode"
-    } > "$CRED"
-    chmod 600 "$CRED"
+    } > "$CRED.tmp" ) && chown root:root "$CRED.tmp" 2>/dev/null; chmod 600 "$CRED.tmp" && mv -f "$CRED.tmp" "$CRED"
+    cred_migrate
+}
+cred_migrate() {   # alte /root/ghostnode-zugaenge.txt → $CRED (auch bei update), danach nur noch ein Verweis
+    [ -n "${CRED_OLD:-}" ] && [ "$CRED_OLD" != "$CRED" ] || return 0
+    if [ -f "$CRED_OLD" ] && [ ! -L "$CRED_OLD" ]; then
+        [ -s "$CRED" ] || { ( umask 077; cp "$CRED_OLD" "$CRED" ) && chmod 600 "$CRED"; }
+        rm -f "$CRED_OLD"
+    fi
+    [ -e "$CRED_OLD" ] || ln -s "$CRED" "$CRED_OLD" 2>/dev/null || true
+    return 0
 }
 
 # ---------------------------------------------------------------- Prüfung
@@ -3143,6 +3384,7 @@ case "$CMD" in
         want mail && setup_mail
         want web  && setup_web
         want db   && setup_db
+        { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen – erneut mit: $0 update"; }
         want web  && setup_olddb
         want web  && setup_pma   # phpMyAdmin nur mit MariaDB/MySQL (sonst Hinweis)
         want web  && [ "$RUN_MODE" = systemd ] && setup_live
@@ -3162,9 +3404,11 @@ case "$CMD" in
     update)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         self_update update
+        cred_migrate   # Zugänge von /root/ghostnode-zugaenge.txt nach $CRED (nur root, 0600)
         if want web; then step "Webseite"; git_as -C "$WEB_DIR" pull --ff-only || die "git pull der Webseite fehlgeschlagen."; ok "aktuell: $(git_as -C "$WEB_DIR" log -1 --format='%h %s')"; svc reload apache2 || true; fi
         want web && setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
+        { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
         want web && { dpkg -s fonts-dejavu-core >/dev/null 2>&1 || apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true; }   # Schrift für Poster-Platzhalter
         want web && [ "$RUN_MODE" = systemd ] && setup_live
         want hr  && setup_hr

@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034,SC1111,SC2319   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht; $? nach Bedingungen ist Absicht
+# Tests für server/ghostnode-root.sh – nur mit Mocks (falsches /proc/meminfo, Kernzahl, Worker-Größen, php-fpm/MariaDB als Platzhalter).
+# Fasst nie /etc, laufende Dienste oder echte Datenbanken an. Aufruf: bash tools/tests/server_root_test.sh
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
+
+# ---- Syntax
+bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+
+# ---- Block „gn-tune“ herauslösen, Umgebung nachbilden
+eval "$(sed -n '/^# >>> gn-tune/,/^# <<< gn-tune/p' "$SCRIPT")"
+declare -F tune_calc >/dev/null; t $(( $? == 0 )) "gn-tune-Block gefunden"
+CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; TUNE_CONF=$CONF_DIR/tune.conf
+OUT=$T/out.log; : > "$OUT"
+step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }
+SVC_LOG=$T/svc.log; : > "$SVC_LOG"; svc() { echo "$*" >> "$SVC_LOG"; }
+WANT="web db"; want() { [[ " $WANT " == *" $1 "* ]]; }
+php_ver() { echo 8.2; }
+tune_worker_rss_kb() { :; }   # keine laufenden Worker → 64 MB angenommen
+calc() { tune_load; tune_calc "$@"; echo "$TUNE_PM_MAX/$TUNE_PM_START/$TUNE_PM_MIN/$TUNE_PM_MAXSPARE/$TUNE_PM_REQ db=$TUNE_DB_POOL_MB conn=$TUNE_DB_CONN"; }
+
+# ---- Formel (Zielserver: 16 Kerne, 62 GB = 63488 MB)
+is "$(calc 63488 16 64 1 0)" "96/20/8/32/1000 db=15360 conn=160" "16 Kerne/62 GB, MariaDB, ohne Spielserver"
+is "$(calc 63488 16 64 1 1)" "96/20/8/32/1000 db=9216 conn=160" "16 Kerne/62 GB, MariaDB, mit Wings (50 % Reserve)"
+is "$(calc 63488 16 64 0 0)" "96/20/8/32/1000 db=0 conn=0" "16 Kerne/62 GB, SQLite (keine DB-Werte)"
+is "$(calc 63488 16 400 1 1)" "20/14/8/20/1000 db=9216 conn=151" "große Worker (400 MB) → RAM begrenzt statt Kerne"
+is "$(calc 2048 2 64 1 0)" "4/3/2/4/1000 db=128 conn=151" "kleiner Server 2 GB/2 Kerne"
+is "$(calc 4096 2 64 1 0)" "10/3/2/4/1000 db=896 conn=151" "4 GB/2 Kerne"
+is "$(calc 1024 1 64 1 0)" "4/3/2/4/1000 db=128 conn=151" "1 GB/1 Kern: Mindestwerte, keine negativen Zahlen"
+is "$(calc 262144 64 64 1 0)" "200/80/32/128/1000 db=16384 conn=264" "256 GB/64 Kerne: Obergrenzen (200 Worker, 16 GB Puffer)"
+
+# ---- Einlesen von /proc/meminfo + nproc (Mock) und Worker-Messung
+printf 'MemTotal:       65011712 kB\nMemFree:         1000000 kB\nMemAvailable:   50000000 kB\n' > "$T/meminfo"
+TUNE_MEMINFO=$T/meminfo TUNE_NPROC=16; export TUNE_MEMINFO TUNE_NPROC
+is "$(tune_mem_mb)" "63488" "MemTotal aus Mock-meminfo"
+is "$(tune_cores)" "16" "Kerne aus TUNE_NPROC"
+tune_worker_rss_kb() { printf '%s\n' 81000 92000 95000 70000; }
+tune_load; tune_worker; is "$TUNE_WORKER_MB" "96" "Worker-Größe gemessen: Ø 83 MB → auf 16 MB aufgerundet = 96"
+tune_worker_rss_kb() { printf '%s\n' 20000 21000 19000; }
+tune_worker; is "$TUNE_WORKER_MB" "32" "kleine Worker → mindestens 32 MB"
+tune_worker_rss_kb() { printf '%s\n' 50000 abc; }
+tune_worker; is "$TUNE_WORKER_MB/$TUNE_WORKER_SRC" "64/angenommen" "zu wenige Messwerte → 64 MB angenommen"
+tune_worker_rss_kb() { :; }
+PTERO=0; PEL_WINGS_BIN=$T/keine-wings; DB_ENGINE=sqlite
+TUNE_READY=; tune_prepare; is "$TUNE_PM_MAX/$TUNE_DB_POOL_MB/$TUNE_GAMES" "96/0/0" "tune_prepare mit Mock-Werten (SQLite, keine Spielserver)"
+
+# ---- tune.conf: Übersteuern, Abschalten, fremde Inhalte werden nie ausgeführt
+cat > "$TUNE_CONF" <<'EOF'
+PHP_MAX_CHILDREN=48   # Kommentar
+DB_BUFFER_POOL_MB="8192"
+PHP_MAX_REQUESTS=500
+EVIL=$(touch /tmp/gn-tune-evil)
+PHP_MIN_SPARE=$(touch /tmp/gn-tune-evil2)
+UNBEKANNT=5
+TUNE_DB=aus
+EOF
+is "$(calc 63488 16 64 1 0)" "48/20/8/32/500 db=8192 conn=151" "tune.conf: feste Werte (Worker, Puffer, max_requests), max_connections mind. 151"
+tune_load; is "$T_TUNE_DB" "off" "tune.conf: TUNE_DB=aus → off"
+[ ! -e /tmp/gn-tune-evil ] && [ ! -e /tmp/gn-tune-evil2 ]; t $(( $? == 0 )) "tune.conf wird nicht ausgeführt"
+[ -z "${T_UNBEKANNT:-}" ]; t $(( $? == 0 )) "unbekannte Schlüssel ignoriert"
+printf 'PHP_MAX_CHILDREN=2\nPHP_MIN_SPARE=9\nPHP_MAX_SPARE=1\n' > "$TUNE_CONF"
+r=$(calc 63488 16 64 0 0); is "${r%% *}" "2/1/1/1/1000" "unsinnige Reserve-Werte → gültige Reihenfolge min ≤ start ≤ max ≤ max_children"
+rm -f "$TUNE_CONF"
+
+# ---- PHP-FPM-Pool: nur pm-Zeilen ersetzen, prüfen, bei Fehler zurück, nur bei Änderung neu laden
+POOL=$T/pool.d/ghostnode.conf; mkdir -p "$T/pool.d"
+printf '%s\n' '; erzeugt von ghostnode-root.sh' '[ghostnode]' 'user = ghostnode' 'pm = dynamic' 'pm.max_children = 24' 'pm.start_servers = 4' \
+    'pm.min_spare_servers = 2' 'pm.max_spare_servers = 8' 'pm.max_requests = 1000' 'php_admin_value[memory_limit] = 384M' 'env[GN_X] = "geheim"' > "$POOL"
+cp "$POOL" "$T/pool.orig"; export TUNE_POOL=$POOL
+TUNE_READY=; tune_prepare
+TUNE_FPM_BIN=false tune_php 8.2
+cmp -s "$POOL" "$T/pool.orig"; t $(( $? == 0 )) "php-fpm -t schlägt fehl → Pool unverändert zurück"
+grep -q '^WARN PHP-FPM: neue Werte ungültig' "$OUT"; t $(( $? == 0 )) "Warnung bei ungültigem Pool"
+[ ! -s "$SVC_LOG" ]; t $(( $? == 0 )) "kein Neuladen bei ungültigem Pool"
+: > "$OUT"; TUNE_FPM_BIN=true tune_php 8.2
+grep -q '^pm.max_children = 96$' "$POOL" && grep -q '^pm.start_servers = 20$' "$POOL" && grep -q '^pm.min_spare_servers = 8$' "$POOL" && grep -q '^pm.max_spare_servers = 32$' "$POOL"
+t $(( $? == 0 )) "Pool: neue pm-Werte"
+is "$(grep -c '^pm' "$POOL")" "6" "Pool: jede pm-Zeile genau einmal"
+grep -q '^env\[GN_X\] = "geheim"$' "$POOL" && grep -q 'memory_limit\] = 384M' "$POOL"; t $(( $? == 0 )) "Pool: übrige Zeilen unverändert"
+is "$(ls "$POOL".bak-ghostnode-* 2>/dev/null | wc -l | tr -d ' ')" "1" "Pool: Sicherung angelegt (Name endet nicht auf .conf)"
+grep -q '^reload php8.2-fpm$' "$SVC_LOG"; t $(( $? == 0 )) "Pool geändert → php-fpm neu geladen"
+grep -q 'max_children 24 → 96' "$OUT"; t $(( $? == 0 )) "Zusammenfassung zeigt alt → neu"
+: > "$SVC_LOG"; : > "$OUT"; TUNE_FPM_BIN=true tune_php 8.2
+[ ! -s "$SVC_LOG" ] && grep -q 'PHP-FPM: unverändert' "$OUT"; t $(( $? == 0 )) "zweiter Lauf: idempotent, kein Neuladen"
+printf 'TUNE_PHP=off\n' > "$TUNE_CONF"; TUNE_READY=
+is "$(tune_pm_lines "$POOL" | grep max_children)" "pm.max_children = 96" "TUNE_PHP=off: vorhandene Pool-Zeilen bleiben (setup_web)"
+is "$(tune_pm_lines "$T/fehlt.conf" | grep max_children)" "pm.max_children = 24" "TUNE_PHP=off ohne Pool: alte Standardwerte"
+rm -f "$TUNE_CONF"; TUNE_READY=
+
+# ---- MariaDB-Drop-in: prüfen ohne Server anzufassen, Werte zur Laufzeit setzen (Mock-SQL)
+export TUNE_DB_CNF=$T/mariadb.conf.d/90-ghostnode.cnf; mkdir -p "$T/mariadb.conf.d"
+SQL_LOG=$T/sql.log; : > "$SQL_LOG"
+tune_db_sql() { echo "$1" >> "$SQL_LOG"; case "$1" in "SELECT @@innodb_buffer_pool_size") echo 134217728 ;; "SELECT @@max_connections") echo 151 ;; esac; }
+tune_db_validate() { return 1; }
+DB_ENGINE=mariadb; mysql() { :; }; TUNE_READY=; tune_prepare; : > "$OUT"
+tune_db
+[ ! -e "$TUNE_DB_CNF" ] && ! grep -q 'SET GLOBAL' "$SQL_LOG"; t $(( $? == 0 )) "ungültige DB-Konfiguration → Datei entfernt, nichts gesetzt"
+tune_db_validate() { return 0; }; : > "$OUT"
+tune_db
+grep -q '^innodb_buffer_pool_size = 15360M$' "$TUNE_DB_CNF" && grep -q '^max_connections = 160$' "$TUNE_DB_CNF" && grep -q '^\[mysqld\]$' "$TUNE_DB_CNF"
+t $(( $? == 0 )) "Drop-in mit 15360M / 160"
+! grep -qi 'instances\|log_file_size' "$TUNE_DB_CNF"; t $(( $? == 0 )) "keine innodb_buffer_pool_instances/innodb_log_file_size (MariaDB ≥ 10.6 kennt instances nicht mehr)"
+grep -q 'SET GLOBAL innodb_buffer_pool_size = 16106127360' "$SQL_LOG" && grep -q 'SET GLOBAL max_connections = 160' "$SQL_LOG"; t $(( $? == 0 )) "Werte ohne Neustart übernommen"
+grep -q '128 MB → 15360 MB' "$OUT"; t $(( $? == 0 )) "Zusammenfassung DB alt → neu"
+printf 'innodb_buffer_pool_size = 1G\n' > "$TUNE_DB_CNF"; cp "$TUNE_DB_CNF" "$T/cnf.orig"
+tune_db_validate() { return 1; }; tune_db
+cmp -s "$TUNE_DB_CNF" "$T/cnf.orig"; t $(( $? == 0 )) "ungültig bei vorhandener Datei → alter Stand zurück"
+
+# ---- tune_server: TUNE=off fasst nichts an
+printf 'TUNE=off\n' > "$TUNE_CONF"; cp "$POOL" "$T/pool.before"; : > "$SVC_LOG"; : > "$OUT"
+tune_server
+cmp -s "$POOL" "$T/pool.before" && [ ! -s "$SVC_LOG" ] && grep -q 'abgeschaltet (TUNE=off' "$OUT"; t $(( $? == 0 )) "TUNE=off: nichts geändert"
+rm -f "$TUNE_CONF"; : > "$OUT"; tune_server
+grep -q '^OK Grundlage: 16 Kerne, 63488 MB RAM' "$OUT"; t $(( $? == 0 )) "tune_server: Zusammenfassung"
+[ -f "$TUNE_CONF" ] && ! grep -qv '^#' "$TUNE_CONF"; t $(( $? == 0 )) "Beispiel-tune.conf angelegt (nur Kommentare)"
+
+# ---- Geheimnisse: keine Ausgabe von Passwörtern auf dem Bildschirm (landet sonst in Cron-/Update-Protokollen)
+SECRET_RE='\$\{?(DB_PASS|FTP_PASS|MUMBLE_SUPW|MUMBLE_PASS|TURN_SECRET|LIVE_SECRET|BOT_SSO_SECRET|LAVALINK_PASSWORD|SMTP_PASS|OLD_DB_PASS|PEL_DB_PASS|PEL_OIDC_SECRET|DISCORD_TOKEN|DISCORD_CLIENT_SECRET|HYPERATE_API_KEY|YT_REFRESH_TOKEN|GN_[A-Z_]*(SECRET|TOKEN|KEY))\b'
+# Zeilen mit echo/ok/warn/printf und einer Geheimnis-Variable sind nur in Funktionen erlaubt, die ausschließlich in Dateien schreiben
+ALLOWED=' write_credentials lavalink_yml setup_web setup_mail old_db_cnf mig_sql pel_admin setup_turn setup_ftp '
+# nicht gemeint: reine Tests [ -n "${X:-}" ], Weitergabe per Pipe an ein Programm (printf … "$X" | prog) und Umgebungsvariablen für ein Programm (GN_SEC="$X" prog)
+leaks=$(grep -nE "(^|[;&|{(]|then|else|do)[[:space:]]*(echo|ok|warn|fail|step|die|printf)[[:space:]].*$SECRET_RE" "$SCRIPT" | while IFS= read -r l; do
+    c=$(sed -E 's/\[ -n "\$\{[A-Z_]+:-\}" \]//g; s/printf .%s\\n. "\$[A-Z_]+" \|//g; s/ [A-Z_]+="\$[A-Z_]+"//g' <<<"$l")
+    grep -qE "$SECRET_RE" <<<"$c" || continue
+    n=${l%%:*}; fn=$(awk -v n="$n" 'NR<=n && /^[a-z_][a-z_0-9]*\(\)/ {f=$1} END{sub(/\(\).*/, "", f); print f}' "$SCRIPT")
+    [[ "$ALLOWED" == *" $fn "* ]] || echo "$fn: $l"; done)
+[ -z "$leaks" ]; t $(( $? == 0 )) "kein echo/ok/warn mit Passwort/Geheimnis auf stdout${leaks:+:
+$leaks}"
+eval "$(sed -n '/^write_credentials() {/,/^}/p; /^cred_migrate() {/,/^}/p' "$SCRIPT")"
+CRED=$T/etc/zugaenge.txt; CRED_OLD=$T/root-zugaenge.txt; DB_ENGINE=mariadb DB_NAME=gn DB_USER=gn DB_PASS='DbGeheim123' FTP_USER=p FTP_PASS='FtpGeheim456'
+DOMAIN=example.org TURN_HOST=turn.example.org VOICE_HOST=voice.example.org MUMBLE_SUPW='SupwGeheim789' MUMBLE_PASS='' PTERO=0 SECRETS=$T/etc/secrets.env
+WANT="web db ftp turn voice"; printf 'alt\n' > "$CRED_OLD"
+shown=$(write_credentials 2>&1)
+! grep -qE 'DbGeheim123|FtpGeheim456|SupwGeheim789' <<<"$shown"; t $(( $? == 0 )) "write_credentials: keine Passwörter auf dem Bildschirm"
+grep -q 'SupwGeheim789' "$CRED" && grep -q 'DbGeheim123' "$CRED"; t $(( $? == 0 )) "write_credentials: Zugänge in der Datei"
+is "$(stat -c %a "$CRED")" "600" "Zugangsdatei chmod 600"
+[ -L "$CRED_OLD" ] && [ "$(readlink "$CRED_OLD")" = "$CRED" ]; t $(( $? == 0 )) "alte Datei in /root → Verweis auf die neue"
+grep -q -- '-readsupw' "$SCRIPT"; t $(( $? == 0 )) "Mumble: SuperUser-Passwort über stdin (nicht in der Prozessliste)"
+grep -qE 'openssl passwd -6 -stdin' "$SCRIPT"; t $(( $? == 0 )) "FTP: Passwort über stdin an openssl"
+
+echo "server_root_test: $PASS ok, $FAILN Fehler"
+[ "$FAILN" = 0 ]
