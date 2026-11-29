@@ -306,16 +306,13 @@ function user_bump_sessions(int $uid): void {
 
 // ---------- Schutz für Seiten & Formulare ----------
 
-/** Seite mit 403 bzw. Wartungs-Hinweis im HUD-Look beenden */
+/** Seite mit 403/404/503 … beenden (9.3: eigene Fehlerseiten, inc/core/errors.php). $icon bleibt der Kompatibilität wegen, $title wird nur noch bei unbekannten Codes genutzt. */
 function render_notice_page(int $code, string $icon, string $title, string $text, bool $login_link = false): void {
-    http_response_code($code);
-    $next = urlencode(basename($_SERVER['SCRIPT_NAME'] ?? 'index.php') . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : ''));
-    echo '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>' . e($title) . '</title>'
-       . emoji_favicon($icon) . '<link rel="stylesheet" href="assets/css/hud.css"><style>.notice-box{max-width:520px;margin:12vh auto 0;text-align:center;padding:40px 30px;background:var(--panel-bg);border:1px solid var(--border-color);clip-path:var(--cut-md)}'
-       . '.notice-box .big{font-size:3rem;margin-bottom:10px}.notice-box p{color:var(--text-muted);line-height:1.6}.notice-box .btn{margin:6px}</style></head><body><div class="wrapper"><div class="notice-box">'
-       . '<div class="big">' . e($icon) . '</div><div class="hud-tag" style="justify-content:center">System // ' . $code . '</div><h1 style="font-size:1.6rem">' . e($title) . '</h1><p>' . nl2br(e($text)) . '</p>'
-       . ($login_link ? '<a class="btn btn-gold" href="admin.php?next=' . $next . '">Anmelden</a>' : '') . '<a class="btn" href="index.php">Zur Startseite</a></div></div></body></html>';
-    exit;
+    require_once __DIR__ . '/errors.php';
+    $o = $login_link ? ['login' => true] : [];
+    // Standardtexte der Fehlerseite nicht doppeln
+    if ($text === 'Diese Seite gibt es nicht (mehr).' || $text === 'Diese Seite ist für deine Rolle nicht freigegeben.') $text = '';
+    render_error_page($code, $text, $o);
 }
 
 /**
@@ -337,7 +334,9 @@ function auth_require_setup(): void {
         exit;
     }
     if (site_settings()['maintenance'] && !can('admin.access')) {
-        render_notice_page(503, '🛠️', 'Wartungsarbeiten', site_settings()['maintenance_message'], !is_logged_in());
+        require_once __DIR__ . '/errors.php';
+        $st = site_settings(); $until = $st['maintenance_until'] !== '' ? strtotime($st['maintenance_until']) : false;
+        render_error_page(503, (string)$st['maintenance_message'], ['maintenance' => true, 'login' => !is_logged_in(), 'retry' => $until && $until > time() ? min(86400, $until - time()) : 300]);
     }
     if ($script !== 'index.php' && $script !== 'page.php') require_page_access($script);
 }

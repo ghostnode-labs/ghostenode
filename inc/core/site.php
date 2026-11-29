@@ -52,12 +52,21 @@ const PERMISSIONS = [
     'roadmap.edit'           => ['Roadmap: Status der Punkte ändern (Geplant / In Arbeit / Erledigt)', 'Inhalte'],
     'vip.manage'             => ['VIP-Listen für VRChat-Welten: Listen & Einträge, Ko-fi-Webhook, Gist-Spiegel', 'Poster'],
     'market.submit'          => ['Plugin-Marktplatz: eigene VRC-Nexus-Plugins einreichen und aktualisieren', 'Marktplatz'],
-    'market.manage'          => ['Plugin-Marktplatz: Plugins prüfen, freigeben, ablehnen und löschen', 'Marktplatz'],
+    'market.manage'          => ['Marktplatz: Plugins, Themes, Automationen, Szenen und Assets prüfen, freigeben, ablehnen, löschen; Meldungen bearbeiten', 'Marktplatz'],
     'nexus.age'              => ['Nexus: „Verified 18+“ manuell vergeben und entziehen (mit Grund, protokolliert)', 'Community'],
     'nexus.community'        => ['Nexus-Community verwalten: Beiträge, Profile, Weltbeschreibungen, Statistik', 'Community'],
     'licenses.manage'        => ['Nexus-Lizenzen & Tags: Schlüssel ausstellen, verlängern, sperren, Tags ändern, Protokoll & CSV-Export', 'Community'],
     'voice.admin'            => ['Sprachräume (Voice 2.0) verwalten: Kanäle, Sichtbarkeit, Standardwerte, Server-Einstellungen, Tokens – und in der App alle Kanäle sehen (18+ nur mit eigener Freigabe)', 'Community'],
+    'collab.moderate'        => ['Kollab-Suche moderieren: gemeldete Gesuche prüfen, ausblenden, freigeben & löschen', 'Community'],
+    'newsletter.manage'      => ['Creator-Newsletter: Ausgaben schreiben, Vorschau, Testmail, Versand starten/anhalten, Versand-Protokoll & Einstellungen', 'Inhalte'],
     'voice.moderate'         => ['Sprachräume moderieren: in allen Kanälen stumm schalten, verschieben, hinauswerfen', 'Community'],
+    'creator.page'           => ['Creator: eigene Creator-Seite (Portfolio, Aufträge, Warteliste, Shop-Links, Statistik) und Angebote im Auftrags-Board', 'Creator'],
+    'creator.moderate'       => ['Creator: Meldungen bearbeiten, Creator-Seiten, Bilder, Aufträge und Angebote ausblenden, Konten sperren, Einstellungen', 'Creator'],
+    'contests.create'        => ['Wettbewerbe & Game-Jams: eigene anlegen, bearbeiten und deren Einreichungen/Stimmen moderieren', 'Community'],
+    'contests.manage'        => ['Wettbewerbe & Game-Jams: alle verwalten, disqualifizieren, Stimmen ungültig machen, Meldungen & Einstellungen', 'Community'],
+    'showcase.edit'          => ['Showcase: wöchentliche Highlights auswählen, ordnen und bearbeiten', 'Community'],
+    'tutorials.write'        => ['Tutorials schreiben und zur Prüfung einreichen', 'Community'],
+    'tutorials.review'       => ['Tutorials prüfen, veröffentlichen, ablehnen und zurückziehen + Kategorien', 'Community'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }

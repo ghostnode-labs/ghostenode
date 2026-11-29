@@ -102,3 +102,12 @@ function tm_index(): array {
     $kp = mk_keypair();
     return ['index' => $index, 'sig' => base64_encode(sodium_crypto_sign_detached($index, sodium_crypto_sign_secretkey($kp))), 'key' => base64_encode(sodium_crypto_sign_publickey($kp))];
 }
+/** Vorschau-Karte nur aus geprüften Hex-Farben (für market.php; CSS-Klassen tm-prev/tm-side/tm-main/tm-card) */
+function tm_preview_html(array $t): string {
+    $c = $t['colors'] + ['panel2' => $t['colors']['panel'], 'gold' => $t['colors']['accent'], 'line' => $t['colors']['muted']];
+    foreach ($c as $k => $v) if (!preg_match('/^#[0-9a-f]{6}$/', (string)$v)) $c[$k] = '#888888';
+    return '<div class="tm-prev" aria-hidden="true" style="background:' . $c['bg'] . ';color:' . $c['text'] . '">'
+        . '<div class="tm-side" style="background:' . $c['panel'] . ';border-color:' . $c['line'] . '"><i style="background:' . $c['accent'] . '"></i><i style="background:' . $c['panel2'] . '"></i><i style="background:' . $c['panel2'] . '"></i></div>'
+        . '<div class="tm-main"><b style="color:' . $c['accent'] . '">VRC NEXUS</b><span style="color:' . $c['muted'] . '">Freunde · Welten</span>'
+        . '<div class="tm-card" style="background:' . $c['panel'] . ';border-color:' . $c['line'] . '"><span style="color:' . $c['gold'] . '">★</span> Lofi Café</div></div></div>';
+}

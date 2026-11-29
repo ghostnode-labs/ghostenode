@@ -14,6 +14,10 @@ require_once __DIR__ . '/inc/admin/vip_tab.php';
 require_once __DIR__ . '/inc/admin/lic_tab.php';   // 9.0: Lizenzen & Tags (Recht licenses.manage)
 require_once __DIR__ . '/inc/admin/pma_tab.php';   // phpMyAdmin über die Anmeldung der Webseite (Recht database.admin)
 require_once __DIR__ . '/inc/admin/voice_tab.php';   // Voice 2.0: Sprachräume (Recht voice.admin)
+require_once __DIR__ . '/inc/admin/market_tab.php';   // 9.3: Marktplatz 2.0 – Prüfung, Meldungen, Einstellungen (Recht market.manage)
+require_once __DIR__ . '/inc/admin/creator_tab.php';   // 9.3: Creator-Seiten & Auftrags-Board (Recht creator.moderate)
+require_once __DIR__ . '/inc/admin/community_tab.php';   // 9.3: Newsletter (newsletter.manage) + Kollab-Suche (collab.moderate)
+require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showcase, Tutorials (contests.manage / showcase.edit / tutorials.review)
 require_once __DIR__ . '/inc/core/accounts.php';
 acc_schema();
 
@@ -179,7 +183,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'nx_comm' => 'admin.access', 'nx_chat_remove' => 'admin.access',
         // VRChat-Poster
         'sv_do' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
-    ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin');
+    ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate');
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
@@ -220,6 +225,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($perm_for[$act]) && strpos($act, 'vip_') === 0) { $msg = admin_vip_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'lic_') === 0) { $msg = admin_lic_post($act, $_POST); $act = '__done'; }
         if (isset($perm_for[$act]) && strpos($act, 'vo_') === 0) { $msg = admin_voice_post($act, $_POST); $act = '__done'; }
+        if (isset($perm_for[$act]) && strpos($act, 'mkt_') === 0) { $msg = admin_market_post($act, $_POST); $act = '__done'; }
+        if (isset($perm_for[$act]) && strpos($act, 'cr_') === 0) { $msg = admin_creator_post($act, $_POST); $act = '__done'; }
+        if (isset($perm_for[$act]) && (strpos($act, 'news_') === 0 || strpos($act, 'cb_') === 0)) { $msg = admin_community_post($act, $_POST); $act = '__done'; }
+        if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
         switch ($act) {
             case 'logout':
                 audit('Logout');
@@ -913,7 +922,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + [
+    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -1283,7 +1292,7 @@ function bytes(int $b): string {
             <?php
             // 8.2.1: Seitenleiste in Gruppen wie im Nexus-Client
             $groups = ['Start' => ['overview'], 'Benutzer & Zugang' => ['users', 'roles', 'invites', 'sessions', 'security'],
-                'Inhalte' => ['pages', 'posters', 'vip'], 'VRC Nexus' => array_merge(array_keys(NX_ADMIN_TABS), array_keys(LIC_ADMIN_TABS), array_keys(VO_ADMIN_TABS)),
+                'Inhalte' => ['pages', 'posters', 'vip', 'creator', 'community', 'market', 'newsletter', 'collab'], 'VRC Nexus' => array_merge(array_keys(NX_ADMIN_TABS), array_keys(LIC_ADMIN_TABS), array_keys(VO_ADMIN_TABS)),
                 'Server & System' => ['server', 'system', 'database', 'pma', 'audit'], 'Konto' => ['account']];
             $placed = array_merge(...array_values($groups));
             $groups['Weitere'] = array_values(array_diff(array_keys($TABS), $placed));
@@ -2068,6 +2077,14 @@ function bytes(int $b): string {
         <?php admin_vip_view(); ?>
 <?php elseif (isset(VO_ADMIN_TABS[$tab])): ?>
         <?php admin_voice_view(); ?>
+<?php elseif (isset(MKT_ADMIN_TABS[$tab])): ?>
+        <?php admin_market_view(); ?>
+<?php elseif (isset(CR_ADMIN_TABS[$tab])): ?>
+        <?php admin_creator_view(); ?>
+<?php elseif (isset(CM_ADMIN_TABS[$tab])): ?>
+        <?php admin_community_view($tab); ?>
+<?php elseif (isset(C93_ADMIN_TABS[$tab])): ?>
+        <?php admin_c93_view(); ?>
 <?php elseif ($tab === 'account'): ?>
         <div class="grid2">
             <form method="POST" class="panel" autocomplete="off">

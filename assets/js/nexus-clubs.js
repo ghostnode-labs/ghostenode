@@ -153,7 +153,7 @@
             if (d.is_member) tabs.push(['members', '👥 Mitglieder'], ['archive', '🗄 Archiv']);
             if (staff) tabs.push(['apps', '📨 Bewerbungen' + (d.applications && d.applications.length ? ' (' + d.applications.length + ')' : '')]);
             tabs.push(['tickets', '🎫 ' + (staff ? 'Tickets' + (d.tickets_open ? ' (' + d.tickets_open + ')' : '') : 'Kontakt')]);   // 7.2
-            if (staff) tabs.push(['mod', '🛡 Moderation' + (d.queue ? ' (' + d.queue + ')' : '')], ['partner', '🤝 Partner'], ['invites', '🔗 Einladen'], ['stats', '📊 Statistik']);
+            if (staff) tabs.push(['dash', '🧭 Mod-Dashboard'], ['mod', '🛡 Moderation' + (d.queue ? ' (' + d.queue + ')' : '')], ['partner', '🤝 Partner'], ['invites', '🔗 Einladen'], ['stats', '📊 Statistik']);
             body.innerHTML = head + '<div class="nw-row" style="margin:10px 0" data-tabs>' + tabs.map(([k, t]) => '<button type="button" class="btn btn-sm" data-t="' + k + '">' + t + '</button>').join('') + '</div><div data-pane></div>';
             const pane = $('[data-pane]', body);
             const show = t => {
@@ -266,6 +266,46 @@
                             $('[data-idel]', el).onclick = () => call('invite_delete', { club: slug, code: el.dataset.ic }).then(() => show('invites')).catch(fail);
                         });
                     }).catch(fail);
+                }
+                if (t === 'dash') {   // 9.3: Moderations-Dashboard – Rechte je Zeile kommen vom Server (Rangfolge), hier nur Anzeige
+                    pane.innerHTML = '<span class="nw-muted">Lädt …</span>';
+                    const RL = { owner: '👑 Besitzer:in', mod: '🛡 Moderation', member: 'Mitglied', pending: '⏳ Bewerbung' };
+                    const day = ts => new Date(ts * 1000).toLocaleDateString('de-DE');
+                    const load = () => call('moddash', { club: slug }).then(r => {
+                        const durs = Object.entries(r.durations).sort((a, b) => (+a[0] || 1e9) - (+b[0] || 1e9));
+                        const dsel = id => '<select data-bh aria-label="Dauer der Sperre"' + (id ? ' id="' + id + '"' : '') + '>' + durs.map(([h, l]) => '<option value="' + h + '"' + (h === '168' ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
+                        const mrow = m => '<tr data-m="' + esc(m.vrc_id) + '"><td data-l="Name"><b>' + esc(m.name || m.vrc_id) + '</b><div class="nw-muted cl-id">' + esc(m.vrc_id) + '</div></td><td data-l="Rolle">' + (RL[m.role] || esc(m.role)) + '</td><td data-l="seit">' + day(m.joined) + '</td><td data-l="Aktionen"><div class="cl-acts">'
+                            + (m.can.accept ? '<button type="button" class="btn btn-sm btn-gold" data-do="accept">Aufnehmen</button><button type="button" class="btn btn-sm" data-do="decline">Ablehnen</button>' : '')
+                            + (m.can.roles.length ? '<select data-role aria-label="Rolle von ' + esc(m.name || m.vrc_id) + '">' + m.can.roles.map(x => '<option value="' + x + '"' + (x === m.role ? ' selected' : '') + '>' + RL[x] + '</option>').join('') + '</select><button type="button" class="btn btn-sm" data-setrole>Rolle setzen</button>' : '')
+                            + (m.can.kick ? '<button type="button" class="btn btn-sm" data-do="kick">Entfernen</button>' : '')
+                            + (m.can.ban ? '<details class="cl-bandet"><summary class="btn btn-sm">🚫 Sperren</summary><div class="cl-banform">' + dsel('') + '<input data-br maxlength="300" placeholder="Grund (Pflicht, sieht die Person)" aria-label="Grund der Sperre"><button type="button" class="btn btn-sm btn-gold" data-ban>Sperren</button></div></details>' : '')
+                            + (!m.can.accept && !m.can.roles.length && !m.can.kick && !m.can.ban ? '<span class="nw-muted">–</span>' : '') + '</div></td></tr>';
+                        pane.innerHTML = '<div class="cl-mdash nx-masonry">'
+                            + '<div class="nw-card sz-xl cl-kpis2"><span>👥 <b>' + r.counts.members + '</b> Mitglieder</span><span>⏳ <b>' + r.counts.pending + '</b> Bewerbungen</span><span>🚫 <b>' + r.counts.bans + '</b> Sperren</span><span class="nw-muted">Deine Rolle: ' + esc(RL[r.my_role] || (r.my_role === 'site_mod' ? '🛡 Seiten-Moderation' : r.my_role)) + '</span>'
+                            + '<span class="nw-muted">Du kannst nur Personen mit niedrigerer Rolle ändern; die Besitzer:in niemand. Alles landet im Protokoll. VRChat-Gruppen werden hier nicht verändert.</span></div>'
+                            + '<div class="nw-card sz-l"><h3>👥 Mitglieder & Rollen</h3><input type="search" data-mf placeholder="Name oder usr_… filtern" aria-label="Mitglieder filtern" style="width:100%;margin-bottom:8px">'
+                            + '<div class="cl-tblwrap"><table class="cl-tbl cl-stack"><thead><tr><th>Name</th><th>Rolle</th><th>seit</th><th>Aktionen</th></tr></thead><tbody>' + r.members.map(mrow).join('') + '</tbody></table></div>'
+                            + '<details class="cl-bandet" style="margin-top:10px"><summary class="btn btn-sm">🚫 Jemanden sperren, der nicht Mitglied ist</summary><div class="cl-banform"><input data-bt placeholder="usr_…" aria-label="VRChat-ID">' + dsel('') + '<input data-br maxlength="300" placeholder="Grund (Pflicht)" aria-label="Grund der Sperre"><button type="button" class="btn btn-sm btn-gold" data-banx>Sperren</button></div></details></div>'
+                            + '<div class="nw-card sz-s"><h3>🚫 Sperren</h3>' + (r.bans.length ? r.bans.map(b => '<div class="cl-msg" data-b="' + esc(b.vrc_id) + '"><b>' + esc(b.name || b.vrc_id) + '</b><div class="nw-muted">' + (b.until ? 'bis ' + esc(dt(b.until)) : 'dauerhaft') + ' · von ' + esc(b.by) + '</div>'
+                                + (b.reason ? '<div class="nw-text">' + esc(b.reason) + '</div>' : '') + (b.appeal_status === 'open' ? '<div class="nw-text">📨 Einspruch: ' + esc(b.appeal) + '</div>' : '')
+                                + (b.can_unban ? '<div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm" data-unban>Aufheben</button></div>' : '<div class="nw-muted">Aufheben nur durch eine höhere Rolle.</div>') + '</div>').join('') : '<p class="nw-muted">Niemand gesperrt.</p>') + '</div>'
+                            + '<div class="nw-card sz-xl"><h3>📜 Moderations-Protokoll</h3><input type="search" data-lf placeholder="Protokoll durchsuchen" aria-label="Protokoll durchsuchen" style="width:100%;margin-bottom:8px">'
+                            + '<div class="cl-tblwrap"><table class="cl-tbl cl-stack"><thead><tr><th>Zeit</th><th>Wer</th><th>Was</th><th>Wen</th><th>Details</th></tr></thead><tbody>'
+                            + (r.log.length ? r.log.map(l => '<tr><td data-l="Zeit">' + esc(dt(l.ts)) + '</td><td data-l="Wer">' + esc(l.actor) + '</td><td data-l="Was">' + esc(l.action) + '</td><td data-l="Wen">' + esc(l.target) + '</td><td data-l="Details">' + esc(l.detail) + '</td></tr>').join('') : '<tr><td colspan="5" class="nw-muted">Noch keine Einträge.</td></tr>') + '</tbody></table></div></div></div>';
+                        const done = x => { toast(x.msg); load(); };
+                        $$('tr[data-m]', pane).forEach(el => {
+                            const tg = el.dataset.m;
+                            $$('[data-do]', el).forEach(b => b.onclick = () => { if (b.dataset.do === 'kick' && !confirm('Entfernen?')) return; call('manage', { club: slug, do: b.dataset.do, target: tg }).then(done).catch(fail); });
+                            const sr = $('[data-setrole]', el); if (sr) sr.onclick = () => call('mod_role', { club: slug, target: tg, role: $('[data-role]', el).value }).then(done).catch(fail);
+                            const bn = $('[data-ban]', el); if (bn) bn.onclick = () => call('mod_ban', { club: slug, target: tg, hours: +$('[data-bh]', el).value, reason: $('[data-br]', el).value }).then(done).catch(fail);
+                        });
+                        const bx = $('[data-banx]', pane); if (bx) bx.onclick = () => { const f = bx.parentElement; call('mod_ban', { club: slug, target: $('[data-bt]', f).value.trim(), hours: +$('[data-bh]', f).value, reason: $('[data-br]', f).value }).then(done).catch(fail); };
+                        $$('[data-b]', pane).forEach(el => { const u = $('[data-unban]', el); if (u) u.onclick = () => call('mod_unban', { club: slug, target: el.dataset.b }).then(done).catch(fail); });
+                        const filt = (inp, rows) => { inp.oninput = () => { const q = inp.value.trim().toLowerCase(); rows.forEach(tr => { tr.hidden = q !== '' && !tr.textContent.toLowerCase().includes(q); }); }; };
+                        filt($('[data-mf]', pane), $$('tr[data-m]', pane));
+                        filt($('[data-lf]', pane), $$('.cl-tbl', pane)[1] ? $$('tbody tr', $$('.cl-tbl', pane)[1]) : []);
+                    }).catch(e => { pane.innerHTML = '<div class="vx-error">' + esc(e.message) + '</div>'; });
+                    load();
                 }
                 if (t === 'stats') {   // 7.2: Statistik
                     pane.innerHTML = '<span class="nw-muted">Lädt …</span>';

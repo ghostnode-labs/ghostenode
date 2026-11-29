@@ -22,7 +22,7 @@ if (isset($_GET['api'])) {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!is_logged_in()) throw new InvalidArgumentException('Bitte anmelden.');
             if (!same_origin_request()) { audit('Anfrage abgelehnt', 'Poster: fremde Herkunft', 'security'); throw new InvalidArgumentException('Anfrage abgelehnt (fremde Herkunft).'); }
-        } elseif (!in_array($act, ['list', 'slot'], true)) throw new InvalidArgumentException('Nur per POST.');
+        } elseif (!in_array($act, ['list', 'slot', 'schedule', 'stats'], true)) throw new InvalidArgumentException('Nur per POST.');
         $id = (int)($in['id'] ?? $_GET['id'] ?? 0);
         $u = current_user();
         switch ($act) {
@@ -39,8 +39,18 @@ if (isset($_GET['api'])) {
                 $lvl = ps_slot_level($s);
                 $r = ['slot' => ps_slot_public($s, $u), 'images' => ps_images_visible($s)];
                 if (PS_LEVELS[$lvl] >= PS_LEVELS['edit']) { $r['hits'] = ps_hits($id); $r['log'] = ps_log_list($id); }
-                if ($lvl === 'manage') $r['acl'] = ps_acl($id);
+                if ($lvl === 'manage') { $r['acl'] = ps_acl($id); $r['groups'] = ps_group_acl($id); $r['group_opts'] = ps_group_options($u); }
                 $out($r);
+            case 'schedule':   // 9.3: Zeitplan-Kalender (Zeitraum als Unix-Zeit)
+                if (!$u) throw new InvalidArgumentException('Bitte anmelden.');
+                $out(ps_schedule((int)($_GET['from'] ?? 0), (int)($_GET['to'] ?? 0), (int)($_GET['slot'] ?? 0)));
+            case 'stats':      // 9.3: Abrufe je Tag
+                if (!$u) throw new InvalidArgumentException('Bitte anmelden.');
+                $out(ps_stats_data((int)($_GET['days'] ?? 30), (int)($_GET['slot'] ?? 0)));
+            case 'plan':
+                $img = ps_plan($id, (int)($in['img'] ?? 0), (string)($in['start_at'] ?? ''), (string)($in['end_at'] ?? ''), ($in['set_mode'] ?? '') === '1');
+                $out(['msg' => 'Eingeplant.', 'image' => ['id' => (int)$img['id'], 'start' => (int)$img['start_at'], 'end' => (int)$img['end_at']]]);
+            case 'group_set': ps_group_set($id, (string)($in['kind'] ?? ''), (int)($in['ref'] ?? 0), (string)($in['level'] ?? '')); $out(['groups' => ps_group_acl($id)]);
             case 'create': $s = ps_slot_create($in); $out(['slot' => ps_slot_public($s, $u)]);
             case 'save': $s = ps_slot_save($id, $in); $out(['slot' => ps_slot_public($s, $u), 'msg' => 'Gespeichert.']);
             case 'delete': ps_slot_delete($id); $out(['msg' => 'Slot gelöscht.']);
@@ -105,7 +115,14 @@ $me = current_user();
         </div>
         <div class="ps-me" id="psMe"></div>
     </header>
-    <div class="ps-bar">
+    <?php if ($me): ?>
+    <div class="ps-views-nav" role="group" aria-label="Ansicht">
+        <button type="button" class="btn btn-sm on" data-view="slots" aria-pressed="true">🧱 Slots</button>
+        <button type="button" class="btn btn-sm" data-view="plan" aria-pressed="false">🗓 Zeitplan</button>
+        <button type="button" class="btn btn-sm" data-view="stats" aria-pressed="false">📈 Statistik</button>
+    </div>
+    <?php endif; ?>
+    <div class="ps-bar" id="psSlotsBar">
         <input type="search" id="psSearch" placeholder="Slots suchen (Titel, Adresse, Ordner) …" aria-label="Slots suchen">
         <select id="psFolder" aria-label="Ordner"><option value="">Alle Ordner</option></select>
         <select id="psSort" aria-label="Sortierung"><option value="folder">Ordner</option><option value="updated">Zuletzt geändert</option><option value="hits">Meiste Abrufe</option><option value="title">Titel A–Z</option></select>
@@ -113,6 +130,48 @@ $me = current_user();
         <button type="button" class="btn btn-gold" id="psNew" style="display:none">＋ Neuer Slot</button>
     </div>
     <div id="psGrid" class="ps-grid"><div class="muted">Lade …</div></div>
+    <?php if ($me): ?>
+    <div class="ps-v nx-masonry" id="psPlan" hidden>
+        <section class="panel sz-xl ps-calp" aria-labelledby="psCalH">
+            <div class="panel-title"><span id="psCalH">// 🗓 Zeitplan-Kalender</span>
+                <span class="ps-calctl">
+                    <select id="psCalSlot" aria-label="Slot"><option value="0">Alle Slots</option></select>
+                    <span class="ps-seg" role="group" aria-label="Zeitraum"><button type="button" class="btn btn-sm on" data-calmode="month" aria-pressed="true">Monat</button><button type="button" class="btn btn-sm" data-calmode="week" aria-pressed="false">Woche</button></span>
+                    <button type="button" class="btn btn-sm" data-calnav="-1" aria-label="Zurück">◀</button><button type="button" class="btn btn-sm" data-calnav="0">Heute</button><button type="button" class="btn btn-sm" data-calnav="1" aria-label="Weiter">▶</button>
+                </span>
+            </div>
+            <h3 class="ps-calrange" id="psCalRange" aria-live="polite"></h3>
+            <div id="psCal" class="ps-cal"></div>
+            <p class="muted small">Geplante Bilder ziehst du auf einen anderen Tag (Uhrzeit und Dauer bleiben) oder klickst sie an, um sie im Formular zu ändern. Ein Klick auf die Tageszahl plant einen ganzen Tag. ⚠ = Konflikt.</p>
+        </section>
+        <section class="panel sz-m" aria-labelledby="psConfH"><div class="panel-title"><span id="psConfH">// ⚠ Konflikte &amp; Hinweise</span></div><div id="psConf" class="ps-conf"></div></section>
+        <section class="panel sz-m" aria-labelledby="psPlanH"><div class="panel-title"><span id="psPlanH">// ＋ Bild einplanen</span></div>
+            <form id="psPlanForm" class="ps-form">
+                <label>Slot<select name="slot" id="psPlSlot" required></select></label>
+                <label>Bild<select name="img" id="psPlImg" required></select></label>
+                <label>Zeigen ab<input type="datetime-local" name="start_at" id="psPlStart"></label>
+                <label>Zeigen bis<input type="datetime-local" name="end_at" id="psPlEnd"></label>
+                <label class="chk wide" id="psPlModeL"><input type="checkbox" name="set_mode" value="1" checked> Slot auf „Nach Zeitplan“ stellen</label>
+                <div class="wide ps-ia"><button class="btn btn-gold">Einplanen</button><button type="button" class="btn" id="psPlClear">Zeitfenster entfernen</button></div>
+            </form>
+            <p class="muted small">Leer = ohne Grenze. Im Modus „Nach Zeitplan“ zeigt die Poster-URL das Bild mit dem jüngsten „Zeigen ab“, das gerade gilt.</p>
+        </section>
+    </div>
+    <div class="ps-v nx-masonry" id="psStats" hidden>
+        <section class="panel sz-xl" aria-labelledby="psStH">
+            <div class="panel-title"><span id="psStH">// 📈 Abrufe je Tag</span>
+                <span class="ps-calctl"><select id="psStSlot" aria-label="Slot"><option value="0">Alle meine Slots</option></select>
+                <select id="psStDays" aria-label="Zeitraum"><option value="7">7 Tage</option><option value="30" selected>30 Tage</option><option value="90">90 Tage</option></select></span>
+            </div>
+            <div id="psStKpi" class="ps-kpis"></div>
+            <div id="psStChart" class="ps-chart"></div>
+            <details class="ps-sttbl"><summary>Als Tabelle anzeigen</summary><div id="psStTable" class="tbl-wrap"></div></details>
+            <p class="muted small">Gezählt wird nur eine Zahl je Slot und Tag – keine IP-Adressen, keine Benutzerdaten. „Aus VRChat“ erkennt die Webseite am Programm-Kennzeichen des Unity-Bildladers (Schätzung).</p>
+        </section>
+        <section class="panel sz-m" aria-labelledby="psStTopH"><div class="panel-title"><span id="psStTopH">// 🏆 Meiste Abrufe</span></div><div id="psStTop"></div></section>
+        <section class="panel sz-m" aria-labelledby="psStIdxH"><div class="panel-title"><span id="psStIdxH">// # Feste Adressen (?i=N)</span></div><div id="psStIdx"></div></section>
+    </div>
+    <?php endif; ?>
     <p class="muted small ps-foot">Tipp: Dateien direkt auf eine Slot-Kachel ziehen lädt sie in diesen Slot hoch. In VRChat lädt der Bildlader nur Adressen von vertrauenswürdigen Seiten – für eigene Domains muss in VRChat „Allow Untrusted URLs“ aktiv sein, oder die Welt nutzt einen eigenen Lader.</p>
 </div>
 

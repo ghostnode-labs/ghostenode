@@ -51,26 +51,38 @@ body.up{padding:0;display:block}
 <?php if (!$pr): ?>
 <section class="up-card sz-xl"><h1>🔍 Profil nicht gefunden</h1><p class="muted">Diese Adresse gibt es nicht oder das Profil ist nicht öffentlich.</p></section>
 <?php else: ?>
-<section class="up-card sz-xl">
-    <div class="up-head"><div class="up-av" aria-hidden="true" data-no-i18n><?php echo e(mb_strtoupper(mb_substr($pr['name'], 0, 1))); ?></div><div>
-    <h1 data-no-i18n><?php echo e($pr['name']); ?></h1>
-    <?php if ($pr['role'] !== ''): ?><span class="up-role" style="color:<?php echo e($rc); ?>" data-no-i18n><?php echo e($pr['role']); ?></span><?php endif; ?>
-    <?php if ($pr['since'] !== ''): ?><div class="muted">Mitglied seit <span data-no-i18n><?php echo e(date('m/Y', strtotime($pr['since']) ?: time())); ?></span></div><?php endif; ?>
-    </div></div>
-</section>
 <?php
-// weitere Karten: Größe S/M je Inhalt; Karten wachsen, bis jede Reihe voll ist (4er-Raster ohne Lücke rechts)
-$cards = [];
-if ($pr['bio'] !== '') $cards[] = [2, '<h2>Über mich</h2><p class="up-bio user-content">' . e($pr['bio']) . '</p>'];
-if ($pr['links']) { $h = ''; foreach ($pr['links'] as $l) $h .= '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 ' . e((string)preg_replace('#^https://#', '', $l)) . '</a>'; $cards[] = [2, '<h2>Links</h2><div class="up-links user-content">' . $h . '</div>']; }
-if ($pr['vrc_name'] !== '' || $pr['vrc_url'] !== '') $cards[] = [1, '<h2>VRChat</h2>' . ($pr['vrc_name'] !== '' ? '<p style="margin:0 0 6px" data-no-i18n>' . e($pr['vrc_name']) . '</p>' : '')
-    . ($pr['vrc_url'] !== '' ? '<a class="btn btn-sm" href="' . e($pr['vrc_url']) . '" target="_blank" rel="noopener noreferrer nofollow">Profil auf VRChat öffnen ↗</a>' : '')];
-if ($pr['online'] !== null) $cards[] = [1, '<h2>Status</h2><p style="margin:0"><span class="up-dot' . ($pr['online'] ? ' on' : '') . '" aria-hidden="true"></span>' . ($pr['online'] ? 'Gerade in VRChat' : 'Gerade nicht in VRChat') . '</p>'];
-// erst kleine Karten auf M (dann bleibt auch im 2er-Raster keine Lücke), dann die letzte Karte strecken
-for ($i = count($cards) - 1; $i >= 0 && array_sum(array_column($cards, 0)) % 4; $i--) if ($cards[$i][0] === 1) $cards[$i][0] = 2;
-$sum = array_sum(array_column($cards, 0));
-if ($cards && $sum % 4) $cards[count($cards) - 1][0] = min(4, $cards[count($cards) - 1][0] + 4 - $sum % 4);
-foreach ($cards as [$w, $html]) echo '<section class="up-card sz-' . ['', 's', 'm', 'l', 'xl'][$w] . '">' . $html . '</section>';
+// 9.3: Karten nach der Anordnung der Person (eigene oder Standard); Karten ohne Inhalt bzw. Freigabe fehlen immer
+$head = '<div class="up-head"><div class="up-av" aria-hidden="true" data-no-i18n>' . e(mb_strtoupper(mb_substr($pr['name'], 0, 1))) . '</div><div>'
+    . '<h1 data-no-i18n>' . e($pr['name']) . '</h1>'
+    . ($pr['role'] !== '' ? '<span class="up-role" style="color:' . e($rc) . ';--rc:' . e($rc) . '" data-no-i18n>' . e($pr['role']) . '</span>' : '')
+    . ($pr['since'] !== '' ? '<div class="muted">Mitglied seit <span data-no-i18n>' . e(date('m/Y', strtotime($pr['since']) ?: time())) . '</span></div>' : '') . '</div></div>';
+$html = ['head' => $head];
+if ($pr['bio'] !== '') $html['bio'] = '<h2>Über mich</h2><p class="up-bio user-content">' . e($pr['bio']) . '</p>';
+if ($pr['links']) { $h = ''; foreach ($pr['links'] as $l) $h .= '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 ' . e((string)preg_replace('#^https://#', '', $l)) . '</a>'; $html['links'] = '<h2>Links</h2><div class="up-links user-content">' . $h . '</div>'; }
+if ($pr['vrc_name'] !== '' || $pr['vrc_url'] !== '') $html['vrchat'] = '<h2>VRChat</h2>' . ($pr['vrc_name'] !== '' ? '<p style="margin:0 0 6px" data-no-i18n>' . e($pr['vrc_name']) . '</p>' : '')
+    . ($pr['vrc_url'] !== '' ? '<a class="btn btn-sm" href="' . e($pr['vrc_url']) . '" target="_blank" rel="noopener noreferrer nofollow">Profil auf VRChat öffnen ↗</a>' : '');
+if ($pr['online'] !== null) $html['status'] = '<h2>Status</h2><p style="margin:0"><span class="up-dot' . ($pr['online'] ? ' on' : '') . '" aria-hidden="true"></span>' . ($pr['online'] ? 'Gerade in VRChat' : 'Gerade nicht in VRChat') . '</p>';
+if ($pr['projects']) { $h = ''; foreach ($pr['projects'] as $x) $h .= '<a href="collab.php?id=' . (int)$x['id'] . '" data-no-i18n>🤝 ' . e($x['title']) . '</a>'; $html['projects'] = '<h2>Kollab-Gesuche</h2><div class="up-links">' . $h . '</div>'; }
+// 9.3: öffentliche Creator-Seite unter derselben Adresse (nur wenn sie veröffentlicht ist)
+try { require_once __DIR__ . '/inc/modules/creator.php'; $crp = cr_on() ? cr_public($pr['slug'], null) : null; } catch (Throwable $e) { $crp = null; }
+if ($crp) $html['creator'] = '<h2>🎨 Creator</h2><p style="margin:0 0 8px">' . ($crp['page']['comm_status'] === 'open' ? 'Nimmt gerade Aufträge an.' : 'Portfolio, Shops und Warteliste.') . '</p><a class="btn btn-sm" href="' . e(cr_url($crp['slug'])) . '">Creator-Seite öffnen</a>';
+$W = ['s' => 1, 'm' => 2, 'l' => 3, 'xl' => 4];
+if ($pr['custom']) {
+    $widths = [];
+    foreach ($pr['layout'] as $w) if ($w['on'] && isset($html[$w['id']])) $widths[$w['id']] = $W[$w['sz']];
+    if (isset($html['creator']) && !isset($widths['creator'])) $widths['creator'] = 1;   // Creator-Karte erscheint immer, wenn die Seite veröffentlicht ist
+    $widths = me_layout_fill($widths);   // Lücke rechts in der letzten Reihe füllen
+} else {
+    // Standard (wie bisher): Kopf XL, kleine Karten auf M (dann bleibt auch im 2er-Raster keine Lücke), dann die letzte Karte strecken
+    $rest = [];
+    foreach (ME_WIDGET_DEFAULT as $w) if ($w['id'] !== 'head' && isset($html[$w['id']]) && ($w['on'] || $w['id'] === 'projects' && $pr['projects'])) $rest[$w['id']] = $W[$w['sz']];
+    if (isset($html['creator'])) $rest['creator'] = 1;
+    $keys = array_keys($rest);
+    for ($i = count($keys) - 1; $i >= 0 && array_sum($rest) % 4; $i--) if ($rest[$keys[$i]] === 1) $rest[$keys[$i]] = 2;
+    $widths = ['head' => 4] + me_layout_fill($rest);
+}
+foreach ($widths as $id => $w) echo '<section class="up-card sz-' . ['', 's', 'm', 'l', 'xl'][$w] . '" data-w="' . e($id) . '">' . $html[$id] . '</section>';
 ?>
 <?php endif; ?>
 </div>

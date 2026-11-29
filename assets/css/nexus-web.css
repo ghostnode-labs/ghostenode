@@ -216,3 +216,32 @@ body.nav-side .nxp-stopbar { left: calc(50% + var(--nw-side) / 2); }
 .nxp-log td { padding: 4px 6px; border-bottom: 1px solid var(--nw-line); vertical-align: top; }
 /* 8.4: Tags als Abzeichen (Farbe je Tag) */
 .nxp-badge.nxp-tag { border-color: var(--tc, rgba(243, 194, 98, 0.5)); color: var(--tc, var(--accent-gold)); background: color-mix(in srgb, var(--tc, #f3c262) 12%, transparent); font-weight: 600; }
+
+/* 9.3 Moderations-Dashboard der Clubs (4er-Raster: S/M/L/XL) */
+.cl-mdash { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cl-mdash > .sz-s { grid-column: span 1; } .cl-mdash > .sz-m { grid-column: span 2; } .cl-mdash > .sz-l { grid-column: span 3; } .cl-mdash > .sz-xl { grid-column: 1 / -1; }
+@media (max-width: 979px) { .cl-mdash { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cl-mdash > .sz-l { grid-column: 1 / -1; } }
+@media (max-width: 519px) { .cl-mdash { grid-template-columns: minmax(0, 1fr); } .cl-mdash > * { grid-column: 1 / -1 !important; } }
+.cl-mdash > .nw-card { min-width: 0; }
+.cl-kpis2 { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; } .cl-kpis2 b { color: var(--accent-gold); font-size: 1.15rem; }
+.cl-tblwrap { overflow-x: auto; }
+.cl-tbl { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.cl-tbl th, .cl-tbl td { border-bottom: 1px solid var(--border-color); padding: 6px; text-align: left; vertical-align: top; }
+.cl-tbl th { color: var(--text-muted); font-size: .75rem; font-weight: 600; }
+.cl-tbl .cl-id { font-size: .75rem; overflow-wrap: anywhere; }
+.cl-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cl-acts select, .cl-banform select, .cl-banform input { min-height: 32px; }
+.cl-bandet > summary { list-style: none; display: inline-flex; align-items: center; cursor: pointer; }
+.cl-bandet > summary::-webkit-details-marker { display: none; }
+.cl-banform { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .cl-banform input { flex: 1 1 160px; min-width: 0; }
+/* schmale Breiten: Tabellenzeilen als Blöcke (keine abgeschnittenen Knöpfe) */
+@media (max-width: 639px) {
+  .cl-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .cl-stack, .cl-stack tbody, .cl-stack tr, .cl-stack td { display: block; width: 100%; box-sizing: border-box; }
+  .cl-stack tr { border-bottom: 1px solid var(--border-color); padding: 6px 0; }
+  .cl-stack td { border: 0; padding: 3px 0; }
+  .cl-stack td[data-l]::before { content: attr(data-l); display: block; font-size: .75rem; color: var(--text-muted); font-weight: 600; }
+  .cl-stack td[data-l="Name"]::before { display: none; }
+  .cl-acts select { flex: 1 1 140px; }
+}
+@media (pointer: coarse) { .cl-acts .btn, .cl-acts select, .cl-bandet > summary, .cl-banform input, .cl-banform select { min-height: 44px; } }

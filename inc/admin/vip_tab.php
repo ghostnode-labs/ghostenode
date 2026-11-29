@@ -6,7 +6,7 @@
 require_once __DIR__ . '/../modules/vip.php';
 
 const VIP_ADMIN_TABS = ['vip' => ['⭐', 'VIP-Listen', 'vip.manage']];
-const VIP_ADMIN_ACTIONS = ['vip_list_save', 'vip_list_delete', 'vip_entry_save', 'vip_entry_delete', 'vip_entry_approve', 'vip_kofi_settings', 'vip_gist_settings', 'vip_gist_sync', 'vip_list_move', 'vip_list_sort', 'vip_entry_move', 'vip_kofi_test', 'vip_kofi_import', 'vip_kofi_log_clear'];
+const VIP_ADMIN_ACTIONS = ['vip_list_save', 'vip_list_delete', 'vip_entry_save', 'vip_entry_delete', 'vip_entry_approve', 'vip_kofi_settings', 'vip_gist_settings', 'vip_gist_sync', 'vip_list_move', 'vip_list_sort', 'vip_entry_move', 'vip_kofi_test', 'vip_kofi_import', 'vip_kofi_log_clear', 'vip_style_save', 'vip_style_delete', 'vip_board_bg'];
 
 function admin_vip_post(string $act, array $in): string {
     vip_schema();
@@ -113,6 +113,24 @@ function admin_vip_post(string $act, array $in): string {
             $_SESSION['vip_list'] = 'settings';
             audit('VIP-Listen: Gist-Einstellungen gespeichert', '', 'security');
             return 'Gist-Einstellungen gespeichert.';
+        case 'vip_style_save':
+            $lid = (int)($in['list'] ?? 0);
+            $_SESSION['vip_list'] = $lid;
+            $want = vip_hex((string)($in['color'] ?? ''));
+            $st = vip_style_save($lid, ['grp' => (string)($in['grp'] ?? ''), 'color' => (string)($in['color'] ?? ''), 'text' => (string)($in['text'] ?? ''), 'anim' => (string)($in['anim'] ?? 'none'), 'fix' => !empty($in['fix'])]);
+            audit('VIP-Abzeichen gespeichert', vip_clean_grp((string)($in['grp'] ?? ''), '') . ' ' . $st['color'] . ' ' . $st['anim']);
+            return 'Abzeichen gespeichert' . ($want !== '' && $want !== $st['color'] ? ' – Farbe für genug Kontrast auf ' . $st['color'] . ' angepasst.' : '.');
+        case 'vip_style_delete':
+            $lid = (int)($in['list'] ?? 0);
+            $_SESSION['vip_list'] = $lid;
+            vip_style_delete($lid, (string)($in['grp'] ?? ''));
+            return 'Abzeichen entfernt (Standard der Tafel).';
+        case 'vip_board_bg':
+            $lid = (int)($in['list'] ?? 0);
+            $_SESSION['vip_list'] = $lid;
+            vip_list_bg_set($lid, (string)($in['bg'] ?? ''));
+            $low = array_filter(vip_styles($lid), fn($x) => vip_contrast($x['color'], vip_board_bg(vip_list($lid))) < VIP_MIN_CONTRAST);
+            return 'Tafel-Hintergrund gespeichert.' . ($low ? ' ⚠ Zu wenig Kontrast jetzt bei: ' . implode(', ', array_keys($low)) . ' – bitte dort neu speichern.' : '');
         case 'vip_gist_sync':
             $_SESSION['vip_list'] = 'settings';
             try { return vip_gist_sync(true); }
@@ -245,6 +263,9 @@ function admin_vip_view(): void {
     }
     echo '</tbody></table></div>' . (!$rows ? '<p class="muted small vip-none">Noch keine Einträge – oben den ersten Namen eintragen.</p>' : '') . '</div>';
 
+    // ---------- 9.3: Abzeichen & Animationen (mit Vorschau der Tafel) ----------
+    vip_styles_view($cur, $rows);
+
     // ---------- Links + Bearbeiten (Masonry) ----------
     echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// 🔗 Links für Unity</span></div>'
         . '<p class="muted small">In der VIP-Tafel (NexusVipBoard) gehören die Adressen ins Feld „Urls“. Für eine Keypad-Rolle reicht die Namensliste.</p>';
@@ -332,4 +353,46 @@ function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on,
     echo '</select><div class="vip-actions"><button class="btn btn-gold">📥 Importieren</button></div></form></div>';
     if ($gist_on && $gist_tok !== '') echo vip_form('vip_gist_sync', [], ' id="vipSync" hidden') . '</form>';
     echo vip_form('vip_kofi_test', [], ' id="vipKofiTest" hidden') . '</form>';
+}
+
+/** 9.3: Abzeichen-Farben je Gruppe, Animation, Tafel-Hintergrund + Vorschau (respektiert „weniger Bewegung“) */
+function vip_styles_view(array $cur, array $rows): void {
+    $id = (int)$cur['id'];
+    $bg = vip_board_bg($cur);
+    $styles = vip_styles($id);
+    $groups = vip_groups($id);
+    $fg = vip_auto_text($bg);
+    $ratio = fn($a, $b) => number_format(vip_contrast($a, $b), 1, ',', '') . ':1';
+    echo '<div class="panel vip-styles"><div class="panel-title"><span>// 🎨 Abzeichen &amp; Animationen</span>'
+        . vip_form('vip_board_bg', ['list' => $id], ' class="vip-bgform"') . '<label for="vipBg' . $id . '">Tafel-Hintergrund</label><input type="color" id="vipBg' . $id . '" name="bg" value="' . e($bg) . '" data-vip-bg>'
+        . '<button class="btn btn-sm">Speichern</button></form></div>'
+        . '<p class="muted small">Jede Gruppe bekommt eine Abzeichen-Farbe (mindestens 4,5:1 Kontrast zum Hintergrund der Tafel) und optional eine Animation. Die Schrift im Abzeichen wählt die Webseite automatisch (Schwarz oder Weiß), '
+        . 'außer du gibst eine eigene mit genug Kontrast an. Die Tafel in Unity liest das aus Kommentarzeilen <code>#@style …</code> bzw. aus <code>&amp;fmt=json</code> – ältere Tafeln ignorieren sie.</p>'
+        . '<div class="vip-styles-cols"><div class="tbl-wrap"><table class="tbl vip-stbl"><thead><tr><th>Gruppe</th><th>Farbe</th><th>Schrift</th><th>Animation</th><th>Kontrast</th><th></th></tr></thead><tbody>';
+    foreach ($groups as $g) {
+        $s = $styles[$g] ?? null;
+        $fid = 'vips' . $id . '_' . preg_replace('/[^A-Za-z0-9_-]/', '', $g);
+        $c = $s['color'] ?? vip_fix_contrast('#38d5e6', $bg);
+        echo '<tr data-vip-style="' . e($g) . '"><th scope="row">' . e($g) . ($s ? '' : ' <small class="muted">(Standard)</small>') . '</th>'
+            . '<td><input form="' . $fid . '" type="color" name="color" value="' . e($c) . '" aria-label="Abzeichen-Farbe ' . e($g) . '"></td>'
+            . '<td><input form="' . $fid . '" type="text" name="text" value="' . e($s && $s['text'] !== vip_auto_text($s['color']) ? $s['text'] : '') . '" placeholder="auto" maxlength="7" size="9" aria-label="Schriftfarbe im Abzeichen ' . e($g) . ' (leer = automatisch)"></td>'
+            . '<td><select form="' . $fid . '" name="anim" aria-label="Animation ' . e($g) . '">';
+        foreach (VIP_ANIMS as $k => $lbl) echo '<option value="' . e($k) . '"' . (($s['anim'] ?? 'none') === $k ? ' selected' : '') . '>' . e($lbl) . '</option>';
+        $ok = vip_contrast($c, $bg) >= VIP_MIN_CONTRAST;
+        echo '</select></td><td><span class="vip-chip ' . ($ok ? 'ok' : 'bad') . '" data-vip-ratio>' . ($ok ? '✔ ' : '✖ ') . $ratio($c, $bg) . '</span></td><td class="vip-act">'
+            . vip_form('vip_style_save', ['list' => $id, 'grp' => $g], ' id="' . $fid . '"') . '<label class="check vip-fix"><input type="checkbox" name="fix" value="1" checked> anpassen</label><button class="btn btn-sm btn-gold">Speichern</button></form>'
+            . ($s ? vip_form('vip_style_delete', ['list' => $id, 'grp' => $g]) . '<button class="btn btn-sm" title="Abzeichen entfernen" aria-label="Abzeichen ' . e($g) . ' entfernen">🗑</button></form>' : '') . '</td></tr>';
+    }
+    echo '</tbody></table></div>';
+    // Vorschau: so ungefähr sieht die Tafel aus
+    $sample = [];
+    foreach ($rows as $r) if ($r['status'] === 'ok' && count($sample[$r['grp']] ?? []) < 3) $sample[$r['grp']][] = $r['name'];
+    echo '<figure class="vip-board" data-vip-board style="--vb-bg:' . e($bg) . ';--vb-fg:' . e($fg) . '" aria-label="Vorschau der VIP-Tafel"><figcaption>Vorschau · ' . e($cur['title']) . '</figcaption><ul>';
+    foreach ($groups as $g) {
+        $s = $styles[$g] ?? ['color' => vip_fix_contrast('#38d5e6', $bg), 'text' => '', 'anim' => 'none'];
+        $tx = $s['text'] !== '' ? $s['text'] : vip_auto_text($s['color']);
+        foreach ($sample[$g] ?? ['Beispielname'] as $nm)
+            echo '<li data-vip-prev="' . e($g) . '"><span class="vip-badge vb-' . e($s['anim']) . '" style="--vb-c:' . e($s['color']) . ';--vb-t:' . e($tx) . '">' . e($g) . '</span><span class="vb-name">' . e($nm) . '</span></li>';
+    }
+    echo '</ul><p class="vb-note">Animationen ruhen, wenn dein System „Bewegung reduzieren“ eingestellt hat.</p></figure></div></div>';
 }

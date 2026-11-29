@@ -20,6 +20,8 @@ RedirectMatch 404 ^.*/(data|tools|clients|server)/.*$
     RewriteRule ^oauth/(authorize|token|userinfo|revoke|jwks)$ oauth.php?r=$1 [L,QSA]
     # 9.2: öffentliche Profile mit eigener Adresse (freiwillig, „Mein Bereich“ → Öffentliches Profil)
     RewriteRule ^u/([A-Za-z0-9][A-Za-z0-9_-]{2,23})/?$ u.php?n=$1 [L,QSA]
+    # 9.3: öffentliche Creator-Seiten unter derselben Adresse wie das Profil
+    RewriteRule ^c/([A-Za-z0-9][A-Za-z0-9_-]{2,23})/?$ creator.php?u=$1 [L,QSA]
     # 9.2: Fediverse / ActivityPub (ap.php) – WebFinger, NodeInfo, Actor, Outbox, Follower, Inbox, Beiträge, Bilder
     RewriteRule ^\.well-known/webfinger$ ap.php?r=webfinger [L,QSA]
     RewriteRule ^\.well-known/nodeinfo$ ap.php?r=nodeinfo-links [L,QSA]
@@ -41,6 +43,19 @@ Options -Indexes
 
 # 8.1: Kurz-Weiterleitungen (/discord, /dl …) und eigene 404-Seite – verwaltet unter Admin → System → Domains
 ErrorDocument 404 /go.php
+# 9.3: eigene Fehlerseiten (errors.php); 500/502/503/504 statisch (errors/*.html), damit sie auch ohne PHP erscheinen
+ErrorDocument 400 /errors.php?c=400
+ErrorDocument 401 /errors.php?c=401
+ErrorDocument 403 /errors.php?c=403
+ErrorDocument 405 /errors.php?c=405
+ErrorDocument 408 /errors.php?c=408
+ErrorDocument 410 /errors.php?c=410
+ErrorDocument 413 /errors.php?c=413
+ErrorDocument 429 /errors.php?c=429
+ErrorDocument 500 /errors/500.html
+ErrorDocument 502 /errors/502.html
+ErrorDocument 503 /errors/503.html
+ErrorDocument 504 /errors/504.html
 
 # 8.1: Leistung – Browser-Zwischenspeicher für Bilder, Schriften, CSS und JS (Dateinamen ändern sich bei Updates nicht immer → 7 Tage, Bilder 30 Tage)
 <IfModule mod_expires.c>

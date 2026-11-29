@@ -11,6 +11,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/nexuscomm.php';
 require_once __DIR__ . '/clubs2.php';   // 7.2: Moderation 2.0, Tickets, Partner, Einladungslinks, Statistik
 require_once __DIR__ . '/adult.php';    // 7.3.2: 18+-Clubs, Paar-Profile, Vorlagen, Einlass-Liste
+require_once __DIR__ . '/clubs3.php';   // 9.3: Moderations-Dashboard, Club-Protokoll, Rangprüfung
 
 const CL_JOIN = ['open' => 'offen', 'apply' => 'mit Bewerbung', 'invite' => 'nur mit Einladung'];
 const CL_TOPICS = ['allgemein' => '💬 Allgemein', 'furry' => '🦊 Furry', 'musik' => '🎵 Musik & DJ', 'rp' => '🎭 Rollenspiel', 'tanz' => '💃 Tanzen', 'kunst' => '🎨 Kunst & Avatare', 'chill' => '😌 Chillen', 'games' => '🎮 Spiele', 'lernen' => '📚 Lernen & Sprache', 'events' => '🎉 Partys'];
@@ -312,8 +313,16 @@ function cl_ics(string $slug): string {
     return implode("\r\n", array_map($fold, $L)) . "\r\n";
 }
 
-/** gemeinsame Aktionen für App (nexusclubs.php) und Web (nexus.php nw_club_*) */
+/** gemeinsame Aktionen für App (nexusclubs.php) und Web (nexus.php nw_club_*); 9.3: mit Rangprüfung und Moderations-Protokoll (clubs3.php) */
 function cl_action(array $who, string $a, array $in): array {
+    $GLOBALS['cl_adult_ok'] = !empty($who['_nsfw']);
+    $GLOBALS['cl_join_in'] = $in;
+    cl3_before($who, $a, $in);
+    $r = cl3_action($who, $a, $in) ?? cl_action_base($who, $a, $in);
+    cl3_after($who, $a, $in, $r);
+    return $r;
+}
+function cl_action_base(array $who, string $a, array $in): array {
     $GLOBALS['cl_adult_ok'] = !empty($who['_nsfw']);   // 7.3.2: 18+-Clubs nur für freigegebene Konten
     $GLOBALS['cl_join_in'] = $in;
     $k = (string)($in['club'] ?? '');

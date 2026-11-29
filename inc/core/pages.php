@@ -37,7 +37,13 @@ const PAGE_DEFAULTS = [
     'nexus.php'            => ['VRC Nexus', '🥽', 'VRChat-Zentrale: Freunde, Verlauf, Statistik, Welten, Avatare & Gruppen – Direkt-Zugriff per Zwischenablage', 'Community', 'users'],
     'discord.php'          => ['Discord', '💬', 'Discord-Server mit dem GhostNode-Bot verwalten: Nachrichten, Mitglieder & Moderation, Rollen, Kanäle, Events mit Kalender, Begrüßung, Level, AutoMod – Anmeldung mit deinem GhostNode-Konto', 'Community', 'users'],
     'poster.php'           => ['VRChat-Poster', '🖼️', 'Feste Bild-Adressen für VRChat-Welten: Bild tauschen per Upload, Bildlink oder FTP – Rotation, Zeitplan, Rechte', 'Community', 'public'],
-    'market.php'           => ['Plugin-Marktplatz', '🧩', 'Plugins für VRC Nexus finden, prüfen und installieren – oder eigene einreichen', 'Community', 'public'],
+    'market.php'           => ['Marktplatz', '🧩', 'Plugins, Widgets, Themes, Automationen und OSC-Szenen für VRC Nexus, D2 Nexus und das Dashboard – finden, bewerten, einreichen', 'Community', 'public'],
+    'assets.php'           => ['Asset-Sammlung', '📦', 'Assets für VRChat-Creator mit klarer Lizenz-Angabe – Link zum Download oder Shop', 'Community', 'public'],
+    'creator.php'          => ['Creator', '🎨', 'Creator-Seiten mit Portfolio, Auftragsstatus, Warteliste und Shop-Links (ohne Provision)', 'Community', 'public'],
+    'creatorboard.php'     => ['Auftrags-Board', '📋', 'Auftrags-Board für Avatare, Welten und Kunst – Anfragen einstellen, Creator bieten an', 'Community', 'users'],
+    'contests.php'         => ['Wettbewerbe & Game-Jams', '🏆', 'Mitmachen, einreichen und abstimmen – mit Kategorien, geheimer Abstimmung und Ergebnissen', 'Community', 'public'],
+    'showcase.php'         => ['Showcase', '✨', 'Wöchentliche Highlights: Gewinner, Welten, Avatare, Tutorials und Projekte aus der Community – mit Archiv', 'Community', 'public'],
+    'tutorials.php'        => ['Tutorials', '📘', 'Schritt-für-Schritt-Anleitungen mit Bildern und Videos – geprüft von der Redaktion', 'Community', 'public'],
     'nsfw.php'             => ['NSFW-Galerie', '🔞', 'Bilder-APIs (e621, Rule34, Danbooru, Gelbooru …) durchsuchen, Favoriten & Discord – 18+', 'Community', 'users'],
     'linkcheck.php'        => ['Link-Check', '🩺', 'Prüft alle Links der Hubs auf Erreichbarkeit', 'System', 'public'],
     'backup.php'           => ['Backup', '💾', 'Alle Daten als ZIP herunterladen', 'System', 'users'],
@@ -46,6 +52,8 @@ const PAGE_DEFAULTS = [
     'doku.php'             => ['Dokumentation', '📘', 'Anleitung zu VRC Nexus und D2 Nexus: Installation, erste Schritte, Funktionen, Einstellungen und Hilfe', 'Community', 'public'],
     'Roadmap.php'          => ['Roadmap', '🗺️', 'Was als Nächstes kommt: VRC Nexus 5.x, Webseite 2.0 & mehr', 'Community', 'public'],
     'admin.php'            => ['Admin-Zentrale', '⚙️', 'Benutzer, Rechte, Seiten, Protokoll & System', 'System', 'public'],
+    'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
+    'newsletter.php'       => ['Creator-Newsletter', '📰', 'Neuigkeiten für Creator per E-Mail – nur mit Bestätigung, Abmelden mit einem Klick', 'Community', 'public'],
     'datenschutz.php'      => ['Datenschutz', '🛡', 'Datenschutzerklärung für die Webseite und die Apps (VRC Nexus, D2 Nexus, Discord-Bot)', 'System', 'public'],
 ];
 
@@ -55,11 +63,11 @@ const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 
 /** Seiten, die nie im Register auftauchen (Hilfsdateien) */
 const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php', 'nexuswiki.php', 'wiki.php', 'dashboard.php', 'p.php', 'page.php', 'preview.php', 'vrcx.php', 'widgets.php', 'client.php', 'cron.php',
     // Schnittstellen (keine Seiten): App-APIs, Anmeldung, Sitzungs-Wächter
-    'auth-discord.php', 'd2auth.php', 'd2chat.php', 'nexuspulse.php', 'nexuslic.php', 'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'toyrelay.php', 'session.php', 'nexusdeck.php', 'vip.php', 'kofi.php',
+    'auth-discord.php', 'd2auth.php', 'd2chat.php', 'nexuspulse.php', 'nexuslic.php', 'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'toyrelay.php', 'session.php', 'nexusdeck.php', 'vip.php', 'kofi.php', 'media.php',
     // 6.6: eigene Bereiche (im Menü fest bzw. persönlich)
     'me.php', 'u.php', 'search.php', 'downloads.php', 'offline.php',
     // interne Seiten (Anmeldung für Fremd-Apps, Entwickler, Themes, Übersetzen, Föderation, 404, Status) – direkt erreichbar, aber nicht im Menü
-    'oauth.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php',
+    'oauth.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php', 'errors.php',
     // 9.x: Discord-Zentrale + Bot-Dashboard sind ein Menüpunkt „Discord“ (discord.php); botdash.php bleibt als Anmelde-Schritt, botapi.php ist die Bot-Schnittstelle
     'botdash.php', 'botapi.php'];
 

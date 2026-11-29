@@ -26,6 +26,19 @@ node tools/tests/poster_test.js        # optional: SHOT_DIR=/ordner für Screens
 
 `PS_ALLOW_LOCAL=1` erlaubt Bildlinks auf 127.0.0.1 (nur Test), `PS_FTP_NOW=1` übernimmt FTP-Dateien ohne 20-s-Wartezeit. Geprüft werden u. a. Rechte (Gast, ohne Recht, Ansehen, Hochladen, Bearbeiten, Verwalten, Freigaben je Slot und je Bild), Upload mit Duplikat-Erkennung, Poster-URL inkl. Zielgröße, URL-Änderung, Bildlink, FTP-Eingang, Token-Schnittstelle, Rotation/Zeitplan und Schutz gegen fremde Herkunft.
 
+### Poster 2.0 (9.3: Zeitplan-Kalender, Statistik, Gruppen-Freigaben)
+
+Reine PHP-Tests mit Testdaten (Wegwerf-Datenordner, Test-Clubs/-Konten, kein echtes VRChat); starten kurz einen eingebauten PHP-Server für `poster.php` und `p.php`:
+
+```bash
+php tools/tests/poster2_test.php                # SQLite
+php my.php tools/tests/poster2_test.php         # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden Migration 2 (`hits.vrc`, `hits_idx`, `slot_group_acl`), Zähler ohne IP/Benutzer-Agent (ein Upsert je Zähler, VRChat am Programm-Kennzeichen erkannt, `?i=N` getrennt),
+Statistik (30 Tage lückenlos, nur Slots mit „Bearbeiten“), Gruppen-Freigaben (Rolle, Nexus-Club über das VRChat-Konto, nie 18+-Clubs, nie „Verwalten“, Admin-Schalter, fremde Herkunft),
+Upload über eine Gruppe bleibt inaktiv bis zur Freischaltung, Zeitplan-Konflikte je Modus, Einplanen (Rechte je Bild, Ende nach Anfang), Aufräumen alter `?i=N`-Zähler (> 90 Tage) und dass `p.php` unverändert ausliefert.
+
 ## Webseite 9.0 (Dashboard, neue Widgets, Prozessanzeige, Releases)
 
 Reine PHP-Tests mit Mocks (Mock-`/proc`, Mock-GitHub), legen einen Wegwerf-Datenordner an – kein Netz, keine echten Konten:
@@ -86,6 +99,8 @@ Geprüft werden Migration 1 (Tabellen `vip_lists`, `vip_entries`, `vip_kofi_seen
 keine Notizen in der Ausgabe, Cache-Header/ETag/304, 404/405, Rate-Limit (429), Ko-fi-Webhook (ohne Token 503, falsches Token 401, richtiges Token 200, Duplikat per message_id,
 Name aus `vrc: …`, Abo verlängert, private Unterstützung wartet, keine E-Mail/Betrag/Nachricht/Transaktions-ID gespeichert, Token nur verschlüsselt bzw. aus `GN_KOFI_TOKEN`)
 und der Gist-Spiegel (anlegen per POST, ändern per PATCH, gelöschte Listen entfernen, Hash = kein unnötiger Aufruf, Drosselung, Aufgabe `vipgist`, falsches Token).
+9.3 (VIP-Tafel 2.0): Migration 3 (`vip_styles`, `vip_lists.board_bg`), Farbprüfung, Kontrast ≥ 4,5:1 zum Tafel-Hintergrund (ablehnen oder „anpassen“), automatische Schriftfarbe, Animationen nur aus der Liste,
+Kommentarzeilen `#@board` / `#@style` nur mit gesetzten Abzeichen (Einträge und `fmt=names` unverändert), `fmt=json` und „weniger Bewegung“ in der Vorschau.
 
 ## Lizenz-Verwaltung auf der Webseite (Admin → 🔑 Lizenzen & Tags, inc/admin/lic_tab.php)
 
@@ -226,3 +241,62 @@ Geprüft werden Migration 1 (`voice_settings`, `voice_channels`, `voice_tokens`,
 (je eigener Schalter, Archivieren statt Löschen, 18+-Club → 18+-Kanal), Sichtbarkeit (nur eigene Kanäle, Traverse, 18+ auch für Admins nur mit Freigabe, Admin-Sichten),
 Token-Format `gnv1` (HMAC, 120 s, an den Host gebunden, Manipulation abgelehnt, einmalig über `consume`, nur SHA-256 der jti gespeichert, nie im Protokoll), Rate-Limit je Konto (429),
 nur das gno_-Token der VRC-Nexus-App (kein gnk_, keine fremde OAuth-App, Gäste 401), Abgleich mit eigener Signatur (Zeitfenster, Adresse, eigener Schlüssel), Aufräum-Aufgabe und die Admin-Karte.
+
+## Marktplatz 2.0 und Asset-Sammlung (market.php, assets.php, client.php?a=scene_submit, Admin → 🧩 Marktplatz)
+
+Reine PHP-Tests mit Wegwerf-Ed25519-Schlüsseln und Testkonten (keine echten Konten); starten kurz einen eingebauten PHP-Server auf einem freien Port:
+
+```bash
+php tools/tests/market2_test.php                # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/market2_test.php         # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden die Szenen-Prüfung wie in der App (inkl. echter, von VRC Nexus 9.3 erzeugter Texte), Signatur und Schlüssel-Bindung je Konto,
+Ablehnung von 18+-Szenen, Automationen (nur bekannte Schlüssel, kein `webhook`, kein Code), Bewertungen, Meldungen mit automatischer Sperre,
+Assets mit Pflicht-Lizenz und neu kodiertem Vorschaubild, die signierten Kataloge (`api=scenes`, `api=packages`) und dass die bisherigen
+App-Schnittstellen (`market.php?api=index`, `?dl=`, `themes.php?api=index|got`) unverändert antworten.
+
+## Wettbewerbe, Showcase, Tutorials (9.3: contests.php, showcase.php, tutorials.php, media.php, Admin → 🏆 Community-Inhalte)
+
+Reine PHP-Tests mit Testkonten und erzeugten Testbildern (GD) in einem Wegwerf-Ordner; starten kurz einen eingebauten PHP-Server auf einem freien Port:
+
+## Kollab-Suche, Creator-Newsletter, Club-Moderations-Dashboard, Profil-Anordnung (9.3)
+
+Reine PHP-Tests mit Testkonten; Mails gehen nur an einen Mock (`$GLOBALS['__news_mail']`), nie an echte Adressen. Starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/collab93_test.php               # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/collab93_test.php        # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden u. a. Migration (11 Tabellen), Rechte, Bild-Uploads (nur PNG/JPG/WebP, neu kodiert, verkleinert, Ordner gesperrt), Mini-Formatierung ohne HTML,
+https-/VRChat-Links, Videos nur YouTube (nocookie)/Vimeo als Klick-Platzhalter, Zeitplan und Phasen, Mindest-Kontoalter, keine Stimme für eigene Einreichungen,
+Stimmen geheim bis zum Ende (auch für die Moderation), alles-oder-nichts beim Abstimm-Formular, gesperrter Zeitplan nach Beginn der Abstimmung,
+Gleichstand (1, 1, 3), Disqualifizieren/Stimmen ungültig, Showcase-Wochen/Archiv/Vorschläge, Tutorial-Prüfung, „hat geholfen“, Suche, Admin-Einstellungen,
+Meldungen nach Recht, CSRF/Herkunft und das Wörterbuch.
+
+## Fehlerseiten (9.3: inc/core/errors.php, errors.php, errors/*.html)
+
+```bash
+php tools/tests/errors_test.php                 # startet kurz einen eingebauten Server auf einer Testkopie (SQLite, Wegwerf-Ordner)
+php tools/build-static-errors.php               # statische Rückfallseiten errors/{413,500,502,503,504}.html neu erzeugen (Test prüft, dass sie aktuell sind)
+```
+
+Geprüft: alle 13 Codes (Statuscode, noindex, no-store, Retry-After bei 429/503, Allow bei 405), keine Interna (Pfade, SQL, Stack-Traces) – auch bei unbehandelter Ausnahme,
+Fehler-ID `GN-XXXXXXXX` (zufällig) steht mit Einzelheiten im PHP-Fehlerprotokoll, JSON für Schnittstellen, Maskierung von Pfad/Wartungstext/Rechte-Hinweis,
+Wartungsmeldung des Admins bleibt erhalten, genau eine hervorgehobene Aktion, keine externen Ressourcen, Wörterbuch, `.htaccess`/nginx-Verweise.
+## Creator (9.3: creator.php, creatorboard.php, Admin → 🎨 Creator)
+
+Reine PHP-Tests mit Testkonten und Testbildern aus GD (kein echtes VRChat, keine echten Shops); legen einen Wegwerf-Datenordner an und starten kurz einen eingebauten PHP-Server auf einem freien Port:
+
+```bash
+php tools/tests/creator_test.php                 # SQLite
+php my.php tools/tests/creator_test.php          # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden u. a. Rechte (creator.page, Nexus-Tag, „alle“), Upload (Neu-Kodierung, kein SVG, Größen- und Tagesgrenzen), Sortierung und Kategorien, Shop-Links (nur https, keine internen Adressen, Weiterleitung nur auf gespeicherte Ziele), Warteliste mit Platz und Sperre nach Entfernen, Statistik (keine IP-Spalten, Bots/eigene Aufrufe zählen nicht, einmal je Tag), Board (Rate-Limits, Angebote nur für Fragende, Meldungen, Entfernen durch die Moderation), CSRF/Herkunft, Datenexport und Konto-Löschung.
+Geprüft: Kollab-Gesuche (Pflichtfelder, Rollen, Filter, Ablauf nach 60 Tagen, Verlängern, Bremsen je Minute/Tag, höchstens 5 offene), Kontaktanfragen (Kontakt erst
+nach dem Annehmen, beidseitig), Melden + automatisches Ausblenden ab 3 Meldungen, Wortfilter, Moderation nur mit `collab.moderate`; Newsletter mit doppeltem Opt-in
+(Link öffnen bestätigt nicht, POST bestätigt, fremde Herkunft 403, Honigtopf), Abmelde-Token (HMAC) + RFC-8058-One-Click, Versand in Teilen mit Obergrenze je Lauf/Stunde,
+Versand-Protokoll, Rechte `newsletter.manage`, Vorschau im abgeschotteten iframe, Export/Löschen; Club-Dashboard mit Rangprüfung (Moderation ≠ Moderation, Besitzer:in
+unantastbar, Aufheben nur von höher), Protokoll je Club; Profil-Karten (Reihenfolge per ↑/↓, Größen S–XL, zeigen/verbergen, Standard, keine Lücke rechts).
