@@ -332,3 +332,8 @@ je Club ein Kanal	one channel per club	un salon par club	クラブごとに1チ�
 je VRChat-Gruppe ein Kanal	one channel per VRChat group	un salon par groupe VRChat	VRChat グループごとに1チャンネル
 je Webseiten-Rolle ein Kanal	one channel per website role	un salon par rôle du site	サイトのロールごとに1チャンネル
 Andere Mumble-Programme	Other Mumble programs	Autres programmes Mumble	ほかの Mumble プログラム
+Auch auf Partner-Servern zeigen (Föderation – nur Name, Text und Link	Also show on partner servers (federation – only name, text and link	Afficher aussi sur les serveurs partenaires (fédération – uniquement nom, texte et lien	パートナーサーバーにも表示（フェデレーション – 名前・テキスト・リンクのみ
+Neue öffentliche Community-Beiträge automatisch teilen	Share new public community posts automatically	Partager automatiquement les nouvelles publications publiques	新しい公開コミュニティ投稿を自動で共有
+Follower öffentlich zeigen	Show followers publicly	Afficher les abonnés publiquement	フォロワーを公開する
+In Verzeichnissen und Suchen der anderen Server auffindbar	Discoverable in directories and searches of other servers	Visible dans les annuaires et recherches des autres serveurs	他のサーバーのディレクトリや検索に表示する
+VRChat-Profil verlinken (nur wenn auf der Profilseite freigegeben; enthält deine VRChat-ID	Link VRChat profile (only if shared on the profile page; contains your VRChat ID	Lier le profil VRChat (seulement s'il est partagé sur la page de profil ; contient ton ID VRChat	VRChatプロフィールをリンク（プロフィールページで公開している場合のみ。VRChat IDを含みます
