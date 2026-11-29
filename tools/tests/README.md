@@ -300,3 +300,17 @@ nach dem Annehmen, beidseitig), Melden + automatisches Ausblenden ab 3 Meldungen
 (Link öffnen bestätigt nicht, POST bestätigt, fremde Herkunft 403, Honigtopf), Abmelde-Token (HMAC) + RFC-8058-One-Click, Versand in Teilen mit Obergrenze je Lauf/Stunde,
 Versand-Protokoll, Rechte `newsletter.manage`, Vorschau im abgeschotteten iframe, Export/Löschen; Club-Dashboard mit Rangprüfung (Moderation ≠ Moderation, Besitzer:in
 unantastbar, Aufheben nur von höher), Protokoll je Club; Profil-Karten (Reihenfolge per ↑/↓, Größen S–XL, zeigen/verbergen, Standard, keine Lücke rechts).
+
+## Webseite 9.4 (Archiv, Rückmelde-Center, API-Spielwiese)
+
+Reine PHP-Tests mit Testdaten (Wegwerf-Datenordner, GitHub-Antworten aus gefüllten Zwischenspeicher-Dateien – kein Netz, keine echten Konten); starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/web94_test.php                  # SQLite
+php my.php tools/tests/web94_test.php           # gegen ein lokales Test-MariaDB (my.php setzt vorher $GLOBALS['__db_cfg'] = [driver=>mysql, host, port, name, user, pass, prefix] und lädt den Test)
+DEBUG=1 php tools/tests/web94_test.php          # bei Fehlern zusätzlich die HTTP-Antwort ausgeben; KEEP_TMP=1 behält den Wegwerf-Ordner
+```
+
+Geprüft werden: Archiv (Quellen, Filter, Suche, Dauerlinks, 🔞-Schutz, eigene Einträge, Rechte), Rückmelde-Center (Rechte, Sichtbarkeit von Ideen/Fehlern, Wortfilter, Ratenbegrenzung, eine Stimme je Konto, Duplikate zusammenführen,
+Screenshot-Prüfung inkl. SVG/PHP-Tarnung, Aufgabe, Export/Löschen im Datenschutz-Center, CSRF/Herkunft) und API-Katalog (jeder Eintrag hat einen echten Endpunkt, keine internen Endpunkte, curl-Erzeugung, Spielwiese-Daten).
+

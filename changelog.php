@@ -69,7 +69,7 @@ body.cl{padding:0;display:block}
 .cl-since[hidden]{display:none}
 </style></head><body class="cl"><div class="cl-wrap">
 <div class="cl-hero"><div class="hud-tag">GhostNode · VRC Nexus · Changelog</div><h1>CHANGELOG</h1>
-<p><?= count($rel) ?> Versionen – neueste zuerst. Jede Version mit Neuerungen und Downloads für Windows, Android, Wear OS und Stream Deck. Was als Nächstes kommt, steht in der <a href="Roadmap.php" style="color:var(--accent-cyan)">Roadmap</a>.</p></div>
+<p><?= count($rel) ?> Versionen – neueste zuerst. Jede Version mit Neuerungen und Downloads für Windows, Android, Wear OS und Stream Deck. Alle Produkte und Ankündigungen zusammen: <a href="archiv.php" style="color:var(--accent-cyan)">Archiv</a>. Was als Nächstes kommt, steht in der <a href="Roadmap.php" style="color:var(--accent-cyan)">Roadmap</a>.</p></div>
 <?php if (!$rel): ?><p class="cl-empty">Die Versionsliste ist gerade nicht erreichbar (GitHub). Bitte später noch einmal – oder direkt auf <a href="https://github.com/<?= CL_REPO ?>/releases" style="color:var(--accent-cyan)">GitHub</a>.</p>
 <?php else: ?>
 <div class="cl-since" id="clSince" data-seen="<?= e($cl_seen) ?>" data-user="<?= $cl_user ? '1' : '' ?>" data-latest="<?= e($rel[0]['v']) ?>" hidden><span id="clSinceT"></span><button type="button" class="cl-chip" id="clOnlyNew">Nur neue zeigen</button></div>

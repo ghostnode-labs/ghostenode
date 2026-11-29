@@ -107,7 +107,7 @@ body.ap{padding:0;display:block}
 .ap-pg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:12px 0}.ap-pg>.sz-m{grid-column:span 2}.ap-pg>*{min-width:0}
 @media(max-width:979px){.ap-pg{grid-template-columns:minmax(0,1fr)}.ap-pg>*{grid-column:1 / -1 !important}}
 .ap-f{margin:0 0 10px;display:flex;flex-direction:column;gap:4px}.ap-f label{font-size:.82rem;color:var(--text-muted)}.ap-f input,.ap-f select,.ap-f textarea{width:100%;box-sizing:border-box;min-height:36px;font-family:inherit}.ap-f textarea{font-family:monospace;font-size:.82rem}
-.ap-chk{display:flex;gap:8px;align-items:center;min-height:28px;font-size:.85rem;margin:6px 0}.ap-act{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.ap-f[hidden]{display:none}.ap-chk{display:flex;gap:8px;align-items:center;min-height:28px;font-size:.85rem;margin:6px 0}.ap-act{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .ap-pg pre{white-space:pre-wrap;overflow-wrap:anywhere}.ap-pg pre:focus-visible,.ap-pg .btn:focus-visible,.ap-pg input:focus-visible,.ap-pg select:focus-visible,.ap-pg textarea:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
 @media(max-width:820px){.ap-wrap{grid-template-columns:minmax(0,1fr)}.ap-wrap>*{min-width:0}.ap pre{overflow-x:auto}.ap table{display:block;overflow-x:auto}.ap code{overflow-wrap:anywhere}.ap-toc{position:static;flex-direction:row;flex-wrap:wrap}.ap-toc b{width:100%}}
 </style></head><body class="ap"><div class="ap-wrap">

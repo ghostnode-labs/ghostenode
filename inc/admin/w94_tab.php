@@ -44,7 +44,7 @@ function admin_w94_view(string $tab): void {
         . '.w9-row input[type=text],.w9-row input[type=number],.w9-row input[type=date],.w9-row textarea,.w9-row select{width:100%;box-sizing:border-box;min-height:32px}.w9-row textarea{font-size:.85rem;line-height:1.5}'
         . '.w9-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}.w9-actions form{margin:0}.w9-check{display:flex;gap:8px;align-items:flex-start;min-height:28px;margin:8px 0}'
         . '.w9-st{font-size:.75rem;padding:1px 7px;border:1px solid currentColor;border-radius:6px;white-space:nowrap}.w9-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;font-size:.88rem;line-height:1.5}'
-        . '.w9-reply{border-left:3px solid var(--accent-cyan);padding:4px 0 4px 10px;margin:8px 0;font-size:.85rem}.w9-shot{max-width:100%;height:auto;border:1px solid var(--border-color);border-radius:6px}</style>';
+        . '.w9-actions select,.w9-actions input[type=search]{width:auto;min-width:150px}.w9-reply{border-left:3px solid var(--accent-cyan);padding:4px 0 4px 10px;margin:8px 0;font-size:.85rem}.w9-shot{max-width:100%;height:auto;border:1px solid var(--border-color);border-radius:6px}</style>';
     if ($tab === 'archive') { admin_w94_archive(); return; }
     admin_w94_feedback();
 }
