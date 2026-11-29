@@ -37,7 +37,7 @@ php my.php tools/tests/poster2_test.php         # gleiche Tests gegen ein lokale
 
 Geprüft werden Migration 2 (`hits.vrc`, `hits_idx`, `slot_group_acl`), Zähler ohne IP/Benutzer-Agent (ein Upsert je Zähler, VRChat am Programm-Kennzeichen erkannt, `?i=N` getrennt),
 Statistik (30 Tage lückenlos, nur Slots mit „Bearbeiten“), Gruppen-Freigaben (Rolle, Nexus-Club über das VRChat-Konto, nie 18+-Clubs, nie „Verwalten“, Admin-Schalter, fremde Herkunft),
-Upload über eine Gruppe bleibt inaktiv bis zur Freischaltung, Zeitplan-Konflikte je Modus, Einplanen (Rechte je Bild, Ende nach Anfang) und dass `p.php` unverändert ausliefert.
+Upload über eine Gruppe bleibt inaktiv bis zur Freischaltung, Zeitplan-Konflikte je Modus, Einplanen (Rechte je Bild, Ende nach Anfang), Aufräumen alter `?i=N`-Zähler (> 90 Tage) und dass `p.php` unverändert ausliefert.
 
 ## Webseite 9.0 (Dashboard, neue Widgets, Prozessanzeige, Releases)
 
