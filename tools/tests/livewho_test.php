@@ -29,6 +29,7 @@ foreach ($users as $k => $uid) {
     $age = $k === 'adult' ? time() + 86400 : 0;
     $db->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '', 0, ?, ?, ?)")
         ->execute([$uid, 'Test ' . $k, time(), time(), $age, $k === 'adult' ? 1 : 0, $k === 'banned' ? 1 : 0]);
+        $db->exec("UPDATE nexus_accounts SET age_src = 'web' WHERE age_until > 0");   // 9.4: nur über das Profil bestätigte Freigaben zählen
     $tok[$k] = bin2hex(random_bytes(32));
     $db->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen) VALUES (?, ?, ?, ?, ?)')->execute([hash('sha256', $tok[$k]), $uid, 'Test', time(), time()]);
 }

@@ -84,6 +84,7 @@ foreach (['ok' => [$rid, true, true, true], 'off' => [$rid, true, true, false], 
         vrc_save_account($uid, ['id' => $vid, 'displayName' => 'SDA ' . $k], ['auth' => 'test']);
         nx_db()->prepare('INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)')
             ->execute([$vid, 'SDA ' . $k, time(), time(), $v18 ? '18+' : '', time(), $v18 ? time() + 86400 : 0, $on ? 1 : 0]);
+            nx_db()->exec("UPDATE nexus_accounts SET age_src = 'web' WHERE age_until > 0");   // 9.4: nur über das Profil bestätigte Freigaben zählen
     }
     $U[$k] = $uid;
 }

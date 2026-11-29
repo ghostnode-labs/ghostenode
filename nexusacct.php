@@ -3,21 +3,26 @@
  * Nexus-Konto – Schnittstelle für die VRC-Nexus-App und Verwaltung für Admins.
  * <title>Nexus-Konten</title>
  *
- * App (JSON, ohne Sitzung/Cookies):
- *   POST nexusacct.php?a=register {"vrc_id","name","device"}    → {"token","account"}  (seit 3.0.2: direkt mit der VRChat-ID, ohne Code)
- *   POST nexusacct.php?a=code     {"vrc_id"}                    → {"code":"NX-…","expires":…}   (Code in die VRChat-Bio)
+ * App (JSON, ohne Sitzung/Cookies; die Aktion steht in ?act=… oder – wie früher – in ?a=…):
+ *   POST nexusacct.php?act=link_start  {"vrc_id"}                     → {"code":"GN-XXXXXX","expires":…}  (9.4: Code in VRChat-Bio oder Status)
+ *   POST nexusacct.php?act=link_finish {"vrc_id","code","device"?}    → {"token","account"}  (Webseite liest das Profil über ihr Dienst-Konto)
+ *   POST nexusacct.php?a=register  → 410 mit deutschem Hinweis (Verbinden ohne Nachweis ist abgeschaltet)
+ *   POST nexusacct.php?a=code     {"vrc_id"}                    → {"code":"NX-…","expires":…}   (alter Bio-Code-Weg, mit Nachweis)
  *   POST nexusacct.php?a=verify   {"vrc_id","device"}           → {"token":"…","account":{…}}  (Bio wird über das Dienst-Konto geprüft)
  *   POST nexusacct.php?a=me       {"token"}                     → {"account":{…},"devices":[…]}
  *   POST nexusacct.php?a=nsfw     {"token","on":true|false}     → {"account":{…}}              (nur mit Verified 18+)
- *   POST nexusacct.php?a=age      {"token","status"}            → {"account":{…}}  (Ergebnis von VRChat GET /ageVerification/status aus der App)
+ *   POST nexusacct.php?a=age      {"token","status"}            → {"account":{…}}  (9.4: wird ignoriert – 18+ nur über me.php#age)
  *   POST nexusacct.php?a=recheck  {"token"}                     → {"account":{…}}
- *   POST nexusacct.php?a=peer     {"token","uid"}              → {"nsfw":bool}  (nur wenn man selbst NSFW-freigegeben ist)
+ *   POST nexusacct.php?a=peer     {"token","uid"}              → {"nsfw":bool,"known":bool}  (nur mit eigener Freigabe und nur für Personen
+ *        mit Bezug zum Fragenden – sonst nsfw:false, known:false; Bremse je Konto)
+ *   POST nexusacct.php?a=peer_allow {"token","uids":[…],"on"?}  → {"ok":true}  (Freigabeliste der App melden: diese Personen dürfen meinen Stand sehen)
  *   POST nexusacct.php?a=logout   {"token","device"?}
  *   POST nexusacct.php?a=live_who {"token","scope":"push"} + Kopf X-GhostNode-Live → {"box":"<64 hex>"}
  *        9.2: nur für den Live-Dienst (apps/nexus-live, Push-Verbindungen der Handy-App). Prüft nur, ob das Konto-Token gültig
  *        und nicht gesperrt ist – kein Verified 18+ (Push ist kein 18+-Dienst). Antwort nur der Briefkasten (Hash der VRChat-ID).
  * Webseite: GET nexusacct.php → Verwaltung (Recht „admin.access“): Dienst-Konto, Konten, Sperren.
  */
+if (!isset($_GET['a']) && isset($_GET['act'])) $_GET['a'] = (string)$_GET['act'];   // 9.4: ?act=… gleichwertig zu ?a=…
 require_once __DIR__ . '/inc/core/jsonguard.php'; if (isset($_GET['a'])) json_guard();
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/nexusacct.php';
@@ -44,11 +49,17 @@ if (isset($_GET['a'])) {
         $out(['box' => tb_hash((string)$acc['vrc_id'])]);   // gleiche Kennung wie toyrelay.php?a=who, damit /notify beide erreicht
     }
     // Bremse pro IP; Code/Prüfen strenger (fragt VRChat ab)
-    if (nw_rate_over(client_ip(), 60) || (in_array($a, ['code', 'verify', 'register'], true) && nw_rate_over('v|' . client_ip(), 10))) $out(['error' => 'Zu viele Anfragen – kurz warten.'], 429);
+    if (nw_rate_over(client_ip(), 60) || (in_array($a, ['code', 'verify', 'register', 'link_start', 'link_finish'], true) && nw_rate_over('v|' . client_ip(), 10))) $out(['error' => 'Zu viele Anfragen – kurz warten.'], 429);
     $in = json_decode((string)file_get_contents('php://input', false, null, 0, 8000), true);
     if (!is_array($in)) $out(['error' => 'JSON erwartet.'], 400);
     try {
-        if ($a === 'register') $out(nx_register(strtolower(trim((string)($in['vrc_id'] ?? ''))), (string)($in['name'] ?? ''), (string)($in['device'] ?? '')));   // seit 3.0.2: direkt, ohne Code
+        if ($a === 'register') $out(['error' => NX_REGISTER_GONE, 'update_required' => true], 410);   // 9.4: kein Verbinden ohne Nachweis
+        if ($a === 'link_start') $out(nx_link_start(strtolower(trim((string)($in['vrc_id'] ?? '')))));
+        if ($a === 'link_finish') {
+            $vid = strtolower(trim((string)($in['vrc_id'] ?? '')));
+            if (nx_uid_ok($vid) && nw_rate_over('lf|' . $vid, 6)) $out(['error' => 'Zu viele Versuche für dieses Konto – kurz warten.'], 429);
+            $out(nx_link_finish($vid, (string)($in['code'] ?? ''), (string)($in['device'] ?? '')));
+        }
         if ($a === 'code') $out(nx_code(strtolower(trim((string)($in['vrc_id'] ?? '')))));
         if ($a === 'verify') $out(nx_verify(strtolower(trim((string)($in['vrc_id'] ?? ''))), (string)($in['device'] ?? '')));
         if ($a === 'live_who') $out(['error' => 'Nur für den Live-Dienst.'], 403);
@@ -57,16 +68,30 @@ if (isset($_GET['a'])) {
             case 'me': nx_verified18($acc); $out(['account' => nx_public($acc), 'devices' => nx_devices($acc)]);
             case 'nsfw': $out(['account' => nx_set_nsfw($acc, !empty($in['on']))]);
             case 'recheck': $out(['account' => nx_recheck($acc)]);
-            case 'age': $out(['account' => nx_report_age($acc, (string)($in['status'] ?? ''))]);   // VRChat /ageVerification/status, abgefragt von der App
+            case 'age': $out(['account' => nx_report_age($acc, ''), 'ignored' => true, 'msg' => '18+ bestätigst du auf der Webseite: Mein Bereich → „18+ über VRChat bestätigen“.']);   // 9.4: keine Selbstauskunft
             case 'peer': {
-                // Darf die andere Person NSFW (z. B. Spielzeug-Fernsteuerung)? Nur für selbst freigegebene Konten abfragbar.
+                // Darf die andere Person NSFW (z. B. Spielzeug-Fernsteuerung)? Nur mit eigener Freigabe, nur für Personen mit Bezug
+                // zum Fragenden (9.4) und mit Bremse je Konto – sonst ließe sich der 18+-Stand beliebiger IDs abfragen.
                 nx_require_nsfw($acc);
+                if (nw_rate_over('peer|' . $acc['vrc_id'], 30)) $out(['error' => 'Zu viele Abfragen – kurz warten.'], 429);
                 $pid = strtolower(trim((string)($in['uid'] ?? '')));
                 if (!nx_uid_ok($pid)) throw new NxError('Ungültige VRChat-User-ID.');
+                nx_contact_note($acc['vrc_id'], $pid, 'ask');   // wer fragt, hat die Person auf seiner Freigabeliste
+                if (!nx_peer_may_know($acc['vrc_id'], $pid)) $out(['uid' => $pid, 'nsfw' => false, 'known' => false]);
                 $p = nx_account($pid);
                 $ok = $p && empty($p['banned']) && nx_nsfw_allowed($p);
                 if (!$p) { require_once __DIR__ . '/inc/modules/federation.php'; $ok = fed_peer18($pid); }   // 8.2: unbekannt hier → signiert bei Partner-Servern nachfragen
-                $out(['uid' => $pid, 'nsfw' => (bool)$ok]);
+                $out(['uid' => $pid, 'nsfw' => (bool)$ok, 'known' => true]);
+            }
+            case 'peer_allow': {
+                // Freigabeliste der App: diese Personen dürfen meinen 18+/NSFW-Stand über a=peer sehen (on=false → zurücknehmen)
+                $ids = array_slice(array_values(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), (array)($in['uids'] ?? [])), 'nx_uid_ok')), 0, 200);
+                $on = !array_key_exists('on', $in) || !empty($in['on']);
+                foreach ($ids as $pid) {
+                    if ($on) nx_contact_note($acc['vrc_id'], $pid, 'allow');
+                    else nx_db()->prepare('DELETE FROM nexus_contacts WHERE a = ? AND b = ?')->execute([$acc['vrc_id'], $pid]);
+                }
+                $out(['ok' => true, 'count' => count($ids)]);
             }
             case 'logout': nx_logout($acc, preg_replace('/[^0-9a-f]/', '', (string)($in['device'] ?? ''))); $out(['ok' => true]);
         }
@@ -89,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($do === 'service') { set_setting('nexus_service_uid', (string)(int)($_POST['uid'] ?? 0)); $msg = 'Dienst-Konto gespeichert.'; }
         elseif ($do === 'ban' && nx_uid_ok($id)) { nx_db()->prepare('UPDATE nexus_accounts SET banned = ?, nsfw_on = 0 WHERE vrc_id = ?')->execute([empty($_POST['off']) ? 1 : 0, $id]); if (empty($_POST['off'])) nx_db()->prepare('DELETE FROM nexus_devices WHERE vrc_id = ?')->execute([$id]); nw_log('web:' . user_label(), empty($_POST['off']) ? 'Admin: Konto gesperrt' : 'Admin: Konto entsperrt', $id); $msg = 'Gespeichert.'; }
-        elseif ($do === 'recheck' && nx_uid_ok($id)) { $ok = nx_apply_age($id, nx_vrc_user($id)); $msg = $ok ? '✔ Verified 18+' : '✖ Kein sichtbarer 18+-Status – Freigabe entzogen.'; }
+        elseif ($do === 'recheck' && nx_uid_ok($id)) { $ok = nx_apply_age($id, nx_vrc_user($id)); $msg = $ok ? '✔ Verified 18+ (noch gültig)' : '✖ Keine gültige Freigabe (VRChat meldet keine Verifizierung oder sie wurde noch nicht auf dem Profil bestätigt).'; }
         elseif ($do === 'cron') { $msg = nx_cron(20) . ' Konten neu geprüft.'; }
         audit('Nexus-Konten', $do . ' ' . $id, 'info');
     } catch (NxError $e) { $msg = '⚠ ' . $e->getMessage(); }
@@ -123,7 +148,7 @@ $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
 <body>
 <div class="nx-wrap">
     <h1>🪪 NEXUS-KONTEN</h1>
-    <p class="muted">Zentrales Konto der VRC-Nexus-App (an der VRChat-User-ID, Nachweis per Bio-Code). Altersfreigabe „Verified 18+“ nur über den sichtbaren VRChat-Status <code>ageVerificationStatus = 18+</code>, alle 7 Tage neu geprüft.</p>
+    <p class="muted">Zentrales Konto der VRC-Nexus-App (an der VRChat-User-ID, Nachweis per Code in der VRChat-Bio). „Verified 18+“ vergibt nur die Person selbst auf ihrem Webseiten-Profil (VRChats eigene Altersverifizierung, gültig <?= (int)(nx_age_valid() / 86400) ?> Tage). Hier kann man nur entziehen.</p>
     <?php if ($msg !== ''): ?><p class="nx-msg"><?= e($msg) ?></p><?php endif; ?>
     <section class="nx-sec"><h2>Dienst-Konto für die VRChat-Prüfung</h2>
         <form method="post" class="nx-card nx-row"><input type="hidden" name="do" value="service">
@@ -134,7 +159,7 @@ $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
     </section>
     <section class="nx-sec"><h2>Konten (<?= count($list) ?>)</h2>
         <div class="nx-card"><table><thead><tr><th>Name</th><th>VRChat-ID</th><th>Verified 18+</th><th>NSFW</th><th>Geräte</th><th>Zuletzt</th><th></th></tr></thead><tbody>
-        <?php foreach ($list as $a): $v = (int)$a['age_until'] > time(); ?>
+        <?php foreach ($list as $a): $v = nx_verified18($a); ?>
             <tr><td><?= e($a['display_name']) ?><?= $a['banned'] ? ' <span class="bad">gesperrt</span>' : '' ?></td><td><code><?= e($a['vrc_id']) ?></code></td>
                 <td class="<?= $v ? 'ok' : 'bad' ?>"><?= $v ? '✔ bis ' . e($when($a['age_until'])) : '✖ ' . e($a['age_status'] ?: '–') ?></td><td><?= $v && $a['nsfw_on'] ? 'an' : 'aus' ?></td>
                 <td><?= (int)$a['devs'] ?></td><td><?= e($when($a['last_seen'])) ?></td>

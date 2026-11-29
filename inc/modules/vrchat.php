@@ -356,6 +356,21 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 21;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 22) {
+        // 9.4 Sicherheit: Altersfreigabe nur noch über das eigene Webseiten-Profil (age_src = 'web'), Fehlversuche beim
+        // Verknüpfungs-Code, Kontakte für die peer-Abfrage (nur Personen mit echtem Bezug). Alte Freigaben (Selbstauskunft der App
+        // bzw. manuell) gelten nicht mehr: sie werden auf „neu bestätigen“ gesetzt, der alte Stand bleibt in age_old lesbar.
+        $db->exec("
+        ALTER TABLE nexus_accounts ADD COLUMN age_src TEXT NOT NULL DEFAULT '';
+        ALTER TABLE nexus_accounts ADD COLUMN age_old TEXT NOT NULL DEFAULT '';
+        ALTER TABLE nexus_codes ADD COLUMN tries INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE IF NOT EXISTS nexus_contacts (a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (a, b, kind));
+        CREATE INDEX IF NOT EXISTS idx_nexus_contacts_b ON nexus_contacts(b, a);
+        UPDATE nexus_accounts SET age_old = age_status WHERE age_until > 0;
+        UPDATE nexus_accounts SET age_until = 0, nsfw_on = 0, age_manual_until = 0, age_status = 'neu bestätigen' WHERE age_src <> 'web';
+        PRAGMA user_version = 22;
+    ");
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------

@@ -129,12 +129,12 @@ function nc_profile(array $who, string $id): array {
     $own = $id === $who['vrc_id'];
     $out = ['vrc_id' => $id, 'name' => $acc['display_name'], 'bio' => $p['bio'] ?? '', 'pronouns' => $p['pronouns'] ?? '', 'languages' => $p['languages'] ?? '',
         'interests' => $p['interests'] ?? '', 'links' => json_decode($p['links'] ?? '[]', true) ?: [], 'theme' => $p['theme'] ?? '', 'avatar' => $p['avatar'] ?? '', 'banner' => $p['banner'] ?? '',
-        'verified18' => (int)$acc['age_until'] > time(), 'joined' => (int)$acc['created'], 'own' => $own,
+        'verified18' => nx_verified18($acc), 'joined' => (int)$acc['created'], 'own' => $own,
         'facts' => json_decode($p['facts'] ?? '{}', true) ?: (object)[]];
     // 18+-Profilteil nur für freigegebene Betrachter (und nur, wenn die Person selbst NSFW an hat)
     $nf = json_decode($p['nsfw_facts'] ?? '{}', true) ?: [];
     $vis = (string)($nf['visibility'] ?? '');
-    if ($own || ($who['_nsfw'] && !empty($acc['nsfw_on']) && (int)$acc['age_until'] > time() && $vis !== 'hidden' && ($vis !== 'connections' || nc_connected($who['vrc_id'], $id)))) {
+    if ($own || ($who['_nsfw'] && !empty($acc['nsfw_on']) && nx_verified18($acc) && $vis !== 'hidden' && ($vis !== 'connections' || nc_connected($who['vrc_id'], $id)))) {
         $out['nsfw_bio'] = $p['nsfw_bio'] ?? '';
         $out['nsfw_facts'] = $nf ?: (object)[];
     }

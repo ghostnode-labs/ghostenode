@@ -42,6 +42,7 @@ $mk = function (string $k, array $perms, bool $vrc, bool $v18, bool $on) use ($m
         vrc_save_account($id, ['id' => $vid, 'displayName' => 'One ' . $k], ['auth' => 'test']);
         nx_db()->prepare('INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)')
             ->execute([$vid, 'One ' . $k, time(), time(), $v18 ? '18+' : '', time(), $v18 ? time() + 86400 : 0, $on ? 1 : 0]);
+            nx_db()->exec("UPDATE nexus_accounts SET age_src = 'web' WHERE age_until > 0");   // 9.4: nur über das Profil bestätigte Freigaben zählen
     }
     return ['id' => $id, 'did' => $d];
 };
@@ -181,7 +182,7 @@ try {
     $jn = $login('noage'); set_setting('nsfw_age_' . $U['noage']['id'], date('c'));
     $post = json_encode(['provider' => 'e621', 'id' => '1', 'url' => 'https://static1.e621.net/x.png', 'rating' => 'e']);
     $r = req('/nsfw.php', $jn, ['act' => 'discord_post', 'post' => $post, 'channel' => '500000000000000002'], $same);
-    t($r['code'] === 400 && str_contains($r['body'], 'Verified 18+'), 'Galerie: NSFW-Post ohne Verified 18+ abgelehnt');
+    t($r['code'] === 403 && str_contains($r['body'], 'Verified 18+'), 'Galerie: ohne Verified 18+ schon die ganze Galerie gesperrt (9.4), also auch kein NSFW-Post');
 } finally {
     proc_terminate($proc);
 }

@@ -68,6 +68,7 @@ $vrc = function (int $uid, bool $v18, bool $nsfw, bool $banned = false): string 
     vrc_save_account($uid, ['id' => $vid, 'displayName' => 'VRC ' . $uid], ['auth' => 'test']);
     nx_db()->prepare('INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
         ->execute([$vid, 'VRC ' . $uid, time(), time(), $v18 ? '18+' : '', time(), $v18 ? time() + 86400 : 0, $nsfw ? 1 : 0, $banned ? 1 : 0]);
+        nx_db()->exec("UPDATE nexus_accounts SET age_src = 'web' WHERE age_until > 0");   // 9.4: nur über das Profil bestätigte Freigaben zählen
     return $vid;
 };
 $sfx = bin2hex(random_bytes(3));

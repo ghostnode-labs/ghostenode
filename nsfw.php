@@ -2,12 +2,20 @@
 /**
  * NSFW-Galerie: Bilder-APIs (e621, Danbooru, Gelbooru, Rule34, Yande.re, Konachan, waifu.im, waifu.pics) durchsuchen,
  * Favoriten, gespeicherte Suchen und Posten in NSFW-Kanäle über den Discord-Bot.
- * Nur für angemeldete Benutzer mit dem Recht „nsfw.browse“ und nach einmaliger Altersbestätigung (18+).
+ * Nur für angemeldete Benutzer mit dem Recht „nsfw.browse“ UND „Verified 18+“ (9.4: VRChat-Altersverifizierung, auf dem eigenen
+ * Profil bestätigt, NSFW-Schalter an – dieselbe Prüfung wie überall im 18+-Bereich) und nach einmaliger Altersbestätigung.
  */
 require_once __DIR__ . '/inc/modules/nsfw.php';
 
 auth_require_setup();
 require_permission('nsfw.browse');
+require_once __DIR__ . '/inc/modules/botsso.php';
+if (!botsso_verified18(current_user())) {   // 9.4: Recht + Klick reichen nicht – nur mit Verified 18+
+    $why = 'Die NSFW-Galerie gibt es nur mit „Verified 18+“: VRChat-Altersverifizierung abschließen, unter „Mein Bereich“ (me.php#age) „18+ über VRChat bestätigen“ klicken und NSFW in VRC Nexus bzw. Nexus Web einschalten.';
+    if (isset($_GET['img'])) { http_response_code(403); exit; }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') { http_response_code(403); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => $why], JSON_UNESCAPED_UNICODE)); }
+    render_notice_page(403, '🔞', 'Nur mit Verified 18+', $why);
+}
 $uid = nsfw_uid();
 $age_ok = setting('nsfw_age_' . $uid, '') !== '';
 

@@ -23,14 +23,7 @@ function nxweb_who(int $uid): array {
     }
     $a = nx_account($vid);
     if (!empty($a['banned'])) throw new NcError('Dieses Konto ist gesperrt.');
-    // Altersstatus aus dem VRChat-Profil der Sitzung übernehmen (höchstens stündlich)
-    if ((int)$a['age_checked'] < nx_now() - 3600) {
-        try {
-            $u = (array)vrc_call($acc, 'GET', '/auth/user');
-            $age = (string)($u['ageVerificationStatus'] ?? '');
-            if (strtolower((string)($u['id'] ?? '')) === $vid) { nx_report_age($a, !empty($u['ageVerified']) || nx_age_status_ok($age) ? '18+' : $age); $a = nx_account($vid); }
-        } catch (Throwable $e) { /* VRChat gerade nicht erreichbar → alten Stand behalten */ }
-    }
+    // 9.4: Altersstatus wird hier nicht mehr übernommen – nur über „18+ über VRChat bestätigen“ auf dem eigenen Profil (me.php#age)
     nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $vid]);
     $a['_mod'] = function_exists('can') && can('nexus.community');
     $a['_nsfw'] = nx_nsfw_allowed($a);
