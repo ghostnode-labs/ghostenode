@@ -41,6 +41,7 @@ body.hw{padding:0;display:block}
 @media (max-width:519px){.hw-grid>*{grid-column:1 / -1 !important}}
 .hw-card{border:1px solid var(--border-color);border-radius:10px;background:var(--panel-bg);padding:18px 20px;min-width:0;box-sizing:border-box}
 .hw-card h1{margin:0 0 6px;font-size:1.5rem;overflow-wrap:anywhere}.hw-card h2.hw-ct{margin:0 0 10px;font-size:1rem;color:var(--accent-gold);letter-spacing:.5px}
+.hw-card .btn{min-height:28px;display:inline-flex;align-items:center;box-sizing:border-box}
 .hw-muted{color:var(--text-muted);font-size:.85rem}
 .hw-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.hw-row .sp{flex:1}
 .hw-lang{display:flex;flex-wrap:wrap;gap:6px}.hw-lang a{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--border-color);border-radius:6px;text-decoration:none;color:var(--text-muted)}
@@ -62,7 +63,7 @@ body.hw{padding:0;display:block}
     <div class="hw-row"><div><h1><a href="<?php echo e($self()); ?>" style="color:inherit;text-decoration:none">📚 Hilfe-Wiki</a></h1>
     <p class="hw-muted" style="margin:0">Anleitungen zu VRC Nexus und GhostNode – in Deutsch, Englisch, Français und 日本語. Fehlt ein Artikel in deiner Sprache, zeigen wir die nächste Fassung und sagen es dazu.</p></div>
     <span class="sp"></span>
-    <nav class="hw-lang" aria-label="Sprache"><?php foreach (HW_LANGS as $k => $name) {
+    <nav class="hw-lang" aria-label="Sprache" data-no-i18n><?php foreach (HW_LANGS as $k => $name) {
         $has = !$art || in_array($k, $art['langs'], true);
         $href = $art ? $self(['a' => $art['article']['slug']] ) : $self($q !== '' ? ['q' => $q] : []);
         $href = preg_replace('/([?&])l=[a-z]{2}/', '${1}l=' . $k, $href);

@@ -162,6 +162,7 @@
 :root[data-site-theme="warm"] .rm-st-done { color: #141413; border-color: #788c5d; }
 :root[data-site-theme="warm"] .rm-list div { border: 1px solid rgba(217,119,87,0.14); background: rgba(217,119,87,0.04); }
 :root[data-site-theme="warm"] .rm-login { background: rgba(106,155,204,0.06); }
+:root[data-site-theme="warm"] .rm-flash { border: 1px solid var(--accent-green,#788c5d); }
 /* ---- admin.css ---- */
 :root[data-site-theme="warm"] .gate-box { box-shadow: 0 0 40px rgba(217,119,87,0.05); }
 :root[data-site-theme="warm"] .gate-box::before { background: linear-gradient(transparent 0, rgba(217,119,87,0.06) 50%, transparent 100%); }
@@ -277,6 +278,9 @@
 :root[data-site-theme="warm"] .m.POST { color: #2d5a87; border-color: rgba(106,155,204,0.33); }
 :root[data-site-theme="warm"] .ap-key { color: #141413; background: #faf9f5; border: 1px dashed #788c5d; }
 :root[data-site-theme="warm"] .ok { color: #46572f; }
+/* ---- archiv.php ---- */
+:root[data-site-theme="warm"] .ar-chip.on { background: rgba(217,119,87,0.14); }
+:root[data-site-theme="warm"] .ar-body code { background: rgba(217,119,87,0.1); }
 /* ---- assets.php ---- */
 :root[data-site-theme="warm"] .as-card:hover, :root[data-site-theme="warm"] .as-card:focus-within { border-color: rgba(217,119,87,0.55); }
 :root[data-site-theme="warm"] .as-card p { color: #141413; }
@@ -785,6 +789,8 @@
 :root[data-site-theme="warm"] .search-box:focus { box-shadow: 0 0 10px rgba(106,155,204,0.12); }
 :root[data-site-theme="warm"] .card:hover { box-shadow: 0 4px 15px rgba(106,155,204,0.09); }
 :root[data-site-theme="warm"] .icon-wrapper { background-color: rgba(106,155,204,0.08); border: 1px solid rgba(106,155,204,0.2); }
+/* ---- hilfe.php ---- */
+:root[data-site-theme="warm"] .hw-body pre { background: rgba(250,249,245,0.27); }
 /* ---- inc/admin/market_tab.php ---- */
 :root[data-site-theme="warm"] .mka-prev { color: #141413; }
 :root[data-site-theme="warm"] .mka-chip { color: #141413; }

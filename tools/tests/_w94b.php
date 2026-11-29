@@ -35,10 +35,11 @@ function w94b_server(array $pages): void {
     file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
         . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
         . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
-        . ' $f = ltrim($u, "/"); if (!in_array($f, ' . var_export($pages, true) . ', true)) { http_response_code(404); exit; }'
+        . ' $f = ltrim($u, "/"); if (preg_match("#^assets/[A-Za-z0-9_./-]+\\.(css|js|svg|png|woff2?)$#", $f) && is_file($f) && strpos($f, "..") === false) return false;'
+        . ' if (!in_array($f, ' . var_export($pages, true) . ', true)) { http_response_code(404); exit; }'
         . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
     $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
-    $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '3']);
+    $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, $root, ['PHP_CLI_SERVER_WORKERS' => '3']);
     for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 }
 function req(string $path, string $jar = '', ?array $post = null, array $hdr = [], bool $multipart = false): array {

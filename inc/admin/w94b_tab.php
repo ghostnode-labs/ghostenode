@@ -48,13 +48,13 @@ function w94b_form(string $act, string $tab, string $back = '', string $extra = 
         . ($back !== '' ? '<input type="hidden" name="back_q" value="' . e($back) . '">' : '');
 }
 function w94b_css(): void {
-    echo '<style>.w9-tbl{width:100%;border-collapse:collapse;font-size:.85rem}.w9-tbl th,.w9-tbl td{border-bottom:1px solid var(--border-color);padding:6px;text-align:left;vertical-align:top}'
-        . '.w9-tbl th{color:var(--text-muted);font-size:.75rem}.w9-scroll{overflow-x:auto}.w9-row{margin:8px 0}.w9-row label{display:block;font-size:.8rem;margin-bottom:3px;color:var(--text-muted)}'
+    echo '<style>.panel .btn-sm,.w9-actions .btn,.st-filter .btn{min-height:28px;display:inline-flex;align-items:center;box-sizing:border-box}.w9-tbl{width:100%;border-collapse:collapse;font-size:.85rem}.w9-tbl th,.w9-tbl td{border-bottom:1px solid var(--border-color);padding:6px;text-align:left;vertical-align:top}'
+        . '.w9-tbl th{color:var(--text-muted);font-size:.8rem}.w9-scroll{overflow-x:auto}.w9-row{margin:8px 0}.w9-row label{display:block;font-size:.8rem;margin-bottom:3px;color:var(--text-muted)}'
         . '.w9-row input[type=text],.w9-row input[type=number],.w9-row input[type=date],.w9-row textarea,.w9-row select{width:100%;box-sizing:border-box;min-height:32px}.w9-row textarea{font-size:.85rem;line-height:1.5}'
         . '.w9-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}.w9-actions form{margin:0}.w9-check{display:flex;gap:8px;align-items:flex-start;min-height:28px;margin:8px 0}'
-        . '.w9-st{font-size:.75rem;padding:1px 7px;border:1px solid currentColor;border-radius:6px;white-space:nowrap}'
+        . '.w9-st{font-size:.8rem;padding:1px 7px;border:1px solid currentColor;border-radius:6px;white-space:nowrap}'
         . '.st-fig{margin:10px 0 0}.st-svg{display:block;width:100%;height:150px;border:1px solid var(--border-color);border-radius:6px;background:rgba(127,127,127,.05)}'
-        . '.st-axis{display:flex;justify-content:space-between;gap:8px;font-size:.75rem;color:var(--text-muted);margin-top:4px;flex-wrap:wrap}'
+        . '.st-axis{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;color:var(--text-muted);margin-top:4px;flex-wrap:wrap}'
         . '.st-bars{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.st-bars li{display:grid;grid-template-columns:minmax(90px,30%) minmax(0,1fr) auto;gap:8px;align-items:center;font-size:.85rem}'
         . '.st-bl{overflow-wrap:anywhere}.st-bt{height:10px;background:rgba(127,127,127,.18);border-radius:5px;overflow:hidden}.st-bt i{display:block;height:100%;background:var(--accent-cyan)}'
         . '.st-det{margin-top:8px;font-size:.85rem}.st-det summary{cursor:pointer;min-height:28px;display:flex;align-items:center}.st-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:end}'
@@ -213,7 +213,7 @@ function admin_help_view(): void {
             echo '<h3 style="margin:16px 0 6px;font-size:.9rem">Versionen (' . count($revs) . ')</h3><div class="w9-scroll"><table class="w9-tbl"><thead><tr><th scope="col">Version</th><th scope="col">Datum</th><th scope="col">Titel</th><th scope="col">Notiz</th><th scope="col"></th></tr></thead><tbody>';
             foreach ($revs as $r) {
                 echo '<tr><td>' . (int)$r['rev'] . ((int)$r['rev'] === (int)$cur['rev'] ? ' <span class="w9-st">aktuell</span>' : '') . '</td><td>' . e(date('d.m.Y H:i', (int)$r['saved'])) . '</td><td>' . e($r['title']) . '</td><td>' . e($r['note']) . '</td><td>';
-                if ((int)$r['rev'] !== (int)$cur['rev']) echo '<a class="btn btn-sm" href="admin.php?tab=help&amp;a=' . e($a['slug']) . '&amp;l=' . e($lang) . '&amp;diff=' . (int)$r['id'] . '#diff">Vergleichen</a> ' . w94b_form('hw_restore', 'help', $back) . '<input type="hidden" name="rev_id" value="' . (int)$r['id'] . '"><button class="btn btn-sm" style="display:inline">Wiederherstellen</button></form>';
+                if ((int)$r['rev'] !== (int)$cur['rev']) echo '<a class="btn btn-sm" href="admin.php?tab=help&amp;a=' . e($a['slug']) . '&amp;l=' . e($lang) . '&amp;diff=' . (int)$r['id'] . '#diff">Vergleichen</a> ' . w94b_form('hw_restore', 'help', $back) . '<input type="hidden" name="rev_id" value="' . (int)$r['id'] . '"><button class="btn btn-sm">Wiederherstellen</button></form>';
                 echo '</td></tr>';
             }
             echo '</tbody></table></div>';
