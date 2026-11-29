@@ -129,6 +129,67 @@ function me_pub_fields(array $d): array {
     if (isset($d['pub']) && is_array($d['pub'])) return array_values(array_intersect(array_keys(ME_PUB_FIELDS), $d['pub']));
     return array_merge(['since', 'bio', 'links'], !empty($d['show_role']) ? ['role'] : []);
 }
+/**
+ * 9.3: Profil-Karten frei im 4er-Raster anordnen (Reihenfolge, Größe S/M/L/XL, zeigen/verbergen). Ohne eigene Anordnung gilt für alle
+ * die Standard-Anordnung (wie bisher automatisch). Karten ohne Inhalt bzw. ohne Freigabe erscheinen nie – die Anordnung gibt nichts frei.
+ */
+const ME_WIDGETS = ['head' => 'Kopf (Name, Rolle, Mitglied seit)', 'bio' => 'Über mich', 'links' => 'Links', 'vrchat' => 'VRChat', 'status' => 'Online-Status', 'projects' => 'Meine Kollab-Gesuche'];
+const ME_WIDGET_SIZES = ['s' => 'S – 1 Spalte', 'm' => 'M – 2 Spalten', 'l' => 'L – 3 Spalten', 'xl' => 'XL – volle Breite'];
+const ME_WIDGET_DEFAULT = [['id' => 'head', 'sz' => 'xl', 'on' => true], ['id' => 'bio', 'sz' => 'm', 'on' => true], ['id' => 'links', 'sz' => 'm', 'on' => true],
+    ['id' => 'vrchat', 'sz' => 's', 'on' => true], ['id' => 'status', 'sz' => 's', 'on' => true], ['id' => 'projects', 'sz' => 'm', 'on' => false]];
+/** Anordnung (immer vollständig: unbekannte Einträge raus, fehlende Karten hinten an) */
+function me_layout(array $d): array {
+    $def = []; foreach (ME_WIDGET_DEFAULT as $w) $def[$w['id']] = $w;
+    $out = []; $seen = [];
+    foreach ((array)($d['layout'] ?? []) as $w) {
+        $id = (string)($w['id'] ?? '');
+        if (!isset($def[$id]) || isset($seen[$id])) continue;
+        $seen[$id] = true;
+        $sz = (string)($w['sz'] ?? '');
+        $out[] = ['id' => $id, 'sz' => isset(ME_WIDGET_SIZES[$sz]) ? $sz : $def[$id]['sz'], 'on' => $id === 'head' || !empty($w['on'])];
+    }
+    foreach ($def as $id => $w) if (!isset($seen[$id])) $out[] = $w;
+    return $out;
+}
+function me_layout_custom(array $d): bool { return !empty($d['layout']) && is_array($d['layout']); }
+/** Formular speichern: sz[id], on[id], order[] (Reihenfolge), move = "id:up|down", reset = Standard */
+function me_layout_save(int $uid, array $in): array {
+    $p = me_get($uid); $d = $p['d'];
+    if (!empty($in['reset'])) { unset($d['layout']); me_put($uid, $d); return me_layout($d); }
+    $cur = me_layout($d);
+    $ids = array_column($cur, 'id');
+    $order = array_values(array_unique(array_filter(array_map('strval', (array)($in['order'] ?? [])), fn($x) => in_array($x, $ids, true))));
+    foreach ($ids as $x) if (!in_array($x, $order, true)) $order[] = $x;
+    if (preg_match('/^([a-z]+):(up|down)$/', (string)($in['move'] ?? ''), $m) && ($i = array_search($m[1], $order, true)) !== false) {
+        $j = $m[2] === 'up' ? $i - 1 : $i + 1;
+        if ($j >= 0 && $j < count($order)) { [$order[$i], $order[$j]] = [$order[$j], $order[$i]]; }
+    }
+    $sz = (array)($in['sz'] ?? []); $on = (array)($in['on'] ?? []);
+    $byId = []; foreach ($cur as $w) $byId[$w['id']] = $w;
+    $new = [];
+    foreach ($order as $id) {
+        $s = (string)($sz[$id] ?? $byId[$id]['sz']);
+        $new[] = ['id' => $id, 'sz' => isset(ME_WIDGET_SIZES[$s]) ? $s : $byId[$id]['sz'], 'on' => $id === 'head' || !empty($on[$id])];
+    }
+    $d['layout'] = $new;
+    me_put($uid, $d);
+    return me_layout($d);
+}
+/**
+ * Karten ohne Lücke rechts ins 4er-Raster legen: Breiten [id => Spalten] in Reihenfolge; passt die nächste Karte nicht mehr in die Reihe,
+ * wird die letzte Karte der Reihe bis zum Rand gestreckt (ebenso am Ende). So bleibt die Reihenfolge der Person erhalten und keine Reihe hat Lücken.
+ */
+function me_layout_fill(array $widths): array {
+    $out = []; $fill = 0; $last = null;
+    foreach ($widths as $k => $w) {
+        $w = max(1, min(4, (int)$w));
+        if ($last !== null && $fill > 0 && $fill + $w > 4) { $out[$last] += 4 - $fill; $fill = 0; }
+        $out[$k] = $w; $fill += $w; $last = $k;
+        if ($fill >= 4) $fill = 0;
+    }
+    if ($last !== null && $fill > 0) $out[$last] += 4 - $fill;
+    return $out;
+}
 /** Kurze Adresse der Profilseite (/u/<adresse>; ohne Rewrite leitet go.php weiter) */
 function me_profile_url(string $slug): string { return me_site() . '/u/' . rawurlencode($slug); }
 function me_profile_save(int $uid, array $in): array {
@@ -204,6 +265,11 @@ function me_public(string $slug): ?array {
         if ($v && $on('vrc_link')) $out['vrc_url'] = 'https://vrchat.com/home/user/' . rawurlencode($v['id']);
     }
     if ($on('online')) $out['online'] = me_online((int)$r['user_id']);
+    // 9.3: Anordnung der Karten (eigene oder Standard) + Karte „Meine Kollab-Gesuche“ nur, wenn eingeschaltet
+    $out['layout'] = me_layout($d); $out['custom'] = me_layout_custom($d); $out['projects'] = [];
+    foreach ($out['layout'] as $w) if ($w['id'] === 'projects' && $w['on']) {
+        try { require_once __DIR__ . '/collab.php'; $out['projects'] = cb_user_open((int)$r['user_id']); } catch (Throwable $e) { $out['projects'] = []; }
+    }
     return $out;
 }
 /**
@@ -390,6 +456,8 @@ function me_export(array $u): array {
     $p = me_get($uid);
     $out = ['exported' => date('c'), 'site' => acc_base_url(), 'account' => $row, 'preferences' => $p['d'], 'public_profile' => ['address' => $p['slug'], 'public' => (bool)$p['public'], 'fields' => me_pub_fields($p['d']), 'index' => !empty($p['d']['index'])],
         'sessions' => $sess->fetchAll(), 'activity' => $log->fetchAll()];
+    try { require_once __DIR__ . '/collab.php'; $out['collab'] = cb_export($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
+    try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_export($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     try { $out['dashboard'] = user_kv_all($uid); } catch (Throwable $e) { /* 9.0: Dashboard-Anordnung, Notizbuch, Lesezeichen … */ }
     try {
         require_once APP_ROOT . '/inc/modules/vrchat.php';
@@ -407,6 +475,8 @@ function me_delete(array $u, string $confirm, string $password): void {
     audit('Konto gelöscht', 'auf eigenen Wunsch', 'warn', $u);
     me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower, Schlüssel nach der Zustellung weg
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* ohne VRChat */ }
+    try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
+    try { require_once __DIR__ . '/newsletter.php'; news_delete_user($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }
@@ -420,6 +490,8 @@ function me_privacy(int $uid): array {
     try { $out['sessions'] = count(sessions_list($uid)); } catch (Throwable $e) { $out['sessions'] = 0; }
     try { require_once APP_ROOT . '/inc/modules/oauth.php'; $out['apps'] = oa_grants($uid); } catch (Throwable $e) { $out['apps'] = []; }   // 8.1 „Mit GhostNode anmelden“
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; $acc = vrc_account($uid); $out['vrchat'] = !empty($acc['vrc_id']); } catch (Throwable $e) { /* egal */ }
+    try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_sub_of_user($uid); } catch (Throwable $e) { $out['newsletter'] = null; }   // 9.3
+    try { require_once __DIR__ . '/collab.php'; $q = cb_db()->prepare("SELECT COUNT(*) FROM collab_posts WHERE user_id = ? AND status IN ('open', 'review')"); $q->execute([$uid]); $out['collab'] = (int)$q->fetchColumn(); } catch (Throwable $e) { $out['collab'] = 0; }
     return $out;
 }
 function me_privacy_act(int $uid, string $act, array $in): string {
@@ -451,6 +523,15 @@ function me_privacy_act(int $uid, string $act, array $in): string {
             $n = oa_revoke_grants($uid, $act === 'apps_all' ? 0 : max(1, (int)($in['app'] ?? 0)));
             audit('Datenschutz', 'App-Zugriff widerrufen (' . $n . ')', 'info');
             return $n ? 'Zugriff widerrufen.' : 'Nichts zu widerrufen.';
+        case 'newsletter_off':   // 9.3
+            require_once __DIR__ . '/newsletter.php';
+            news_unsubscribe_user($uid);
+            audit('Datenschutz', 'Newsletter abgemeldet', 'info');
+            return 'Vom Newsletter abgemeldet – deine Adresse ist gelöscht.';
+        case 'collab_close':   // 9.3: alle eigenen Kollab-Gesuche schließen
+            require_once __DIR__ . '/collab.php';
+            cb_db()->prepare("UPDATE collab_posts SET status = 'closed', updated = ? WHERE user_id = ? AND status IN ('open', 'review')")->execute([time(), $uid]);
+            return 'Alle deine Kollab-Gesuche sind geschlossen.';
         case 'hooks_off':
             $p = me_get($uid); $d = $p['d']; $d['hooks'] = []; me_put($uid, $d);
             return 'Alle Webhooks entfernt.';
