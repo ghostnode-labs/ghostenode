@@ -417,6 +417,8 @@ UPDATE_SIGNERS=${UPDATE_SIGNERS:-/etc/ghostnode/update-signers}      # erlaubte 
 UPDATE_GPG_KEYS=${UPDATE_GPG_KEYS:-/etc/ghostnode/update-keys.asc}   # oder: öffentliche GPG-Schlüssel (ASCII)
 UPDATE_GNUPG=${UPDATE_GNUPG:-/etc/ghostnode/gnupg}                   # eigener Schlüsselbund nur für die Update-Prüfung
 BACKUP_RECIPIENTS=${BACKUP_RECIPIENTS:-/etc/ghostnode/backup-recipients.txt}   # öffentliche age-Schlüssel (age1…), der private liegt NIE auf dem Server
+# 9.4: öffentlicher Backup-Schlüssel der Besitzerin (age, 29.11.2026) – öffentlich, darf in Git; den privaten Schlüssel hat nur sie offline
+OWNER_BACKUP_RECIPIENT=${OWNER_BACKUP_RECIPIENT:-age1k3yaj2yfn4g8f8vfe8jkxj99m2sm62nupxe0yxgymfuzjhhaw95svsau93}
 DOCKER_PORTS_CONF=${DOCKER_PORTS_CONF:-/etc/ghostnode/docker-ports.conf}       # von außen erreichbare Container-Ports (z. B. Spielserver)
 GN_ALLOW_UNSIGNED=${GN_ALLOW_UNSIGNED:-0}
 SVC_USERS=(gn-bot gn-live gn-hr gn-lava)                              # je Dienst ein eigener Systembenutzer (PHP-FPM bleibt $APP_USER)
@@ -2275,6 +2277,16 @@ EOF
     ok "msmtp → $SMTP_HOST:${SMTP_PORT:-587} (PHP mail() nutzt es automatisch)"
 }
 
+# 9.4: Backup-Schlüssel der Besitzerin eintragen (nur anhängen, nie bestehende Einträge löschen; Datei root-only)
+ensure_backup_recipient() {
+    local k=$OWNER_BACKUP_RECIPIENT
+    [[ $k =~ ^age1[0-9a-z]{58}$ ]] || return 0
+    mkdir -p "$(dirname "$BACKUP_RECIPIENTS")"
+    if ! grep -qxF "$k" "$BACKUP_RECIPIENTS" 2>/dev/null; then
+        printf '%s\n' "$k" >> "$BACKUP_RECIPIENTS" && ok "Backup-Schlüssel der Besitzerin eingetragen ($BACKUP_RECIPIENTS) – Backups ab jetzt verschlüsselt"
+    fi
+    chmod 600 "$BACKUP_RECIPIENTS" 2>/dev/null || true
+}
 setup_cron() {
     step "Aufgaben & Backups"
     if want web; then cat > /usr/local/sbin/ghostnode-cron <<EOF
@@ -2285,6 +2297,7 @@ exec /usr/bin/php $WEB_DIR/cron.php
 EOF
     chmod 755 /usr/local/sbin/ghostnode-cron; fi
     command -v age >/dev/null || install_quiet age || warn "Paket „age“ fehlt – Backups bleiben unverschlüsselt."   # 9.4: Backup-Verschlüsselung
+    ensure_backup_recipient
     cat > /usr/local/sbin/ghostnode-backup <<EOF
 #!/bin/bash
 # Server-Backup: (Webseite: Datenbank, data/, uploads/), Bot-Daten, Mumble, Einstellungen – 14 Tage aufbewahrt
