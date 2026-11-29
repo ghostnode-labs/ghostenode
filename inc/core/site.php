@@ -58,6 +58,8 @@ const PERMISSIONS = [
     'licenses.manage'        => ['Nexus-Lizenzen & Tags: Schlüssel ausstellen, verlängern, sperren, Tags ändern, Protokoll & CSV-Export', 'Community'],
     'voice.admin'            => ['Sprachräume (Voice 2.0) verwalten: Kanäle, Sichtbarkeit, Standardwerte, Server-Einstellungen, Tokens – und in der App alle Kanäle sehen (18+ nur mit eigener Freigabe)', 'Community'],
     'voice.moderate'         => ['Sprachräume moderieren: in allen Kanälen stumm schalten, verschieben, hinauswerfen', 'Community'],
+    'creator.page'           => ['Creator: eigene Creator-Seite (Portfolio, Aufträge, Warteliste, Shop-Links, Statistik) und Angebote im Auftrags-Board', 'Creator'],
+    'creator.moderate'       => ['Creator: Meldungen bearbeiten, Creator-Seiten, Bilder, Aufträge und Angebote ausblenden, Konten sperren, Einstellungen', 'Creator'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }
