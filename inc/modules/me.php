@@ -203,7 +203,9 @@ function me_profile_save(int $uid, array $in): array {
         $st->execute([$slug, $uid]);
         if ($st->fetch()) throw new RuntimeException('Diese Adresse ist schon vergeben.');
     }
+    $oldBio = (string)($d['bio'] ?? '');
     $d['bio'] = mb_substr(trim(str_replace("\r", '', (string)($in['bio'] ?? ''))), 0, 600);
+    me_bio_automod($uid, $d, $oldBio);   // 9.4: Auto-Moderation – auffällige Texte bis zur Prüfung nicht öffentlich
     $links = [];
     foreach (preg_split('/\s+/', (string)($in['links'] ?? '')) as $l) if (preg_match('#^https://[^\s<>"]{4,200}$#', $l) && count($links) < 4) $links[] = $l;
     $d['links'] = $links;
@@ -214,6 +216,25 @@ function me_profile_save(int $uid, array $in): array {
     me_put($uid, $d, $public ? $slug : ($slug !== '' && preg_match(ME_SLUG_RE, $slug) ? $slug : ''), $public);
     me_ap_sync($uid);   // 9.2: Fediverse – Profil privat → sofort Delete(Actor), sonst Update an die Follower
     return me_get($uid);
+}
+/** 9.4: neuer/geänderter Profiltext → Regeln der Auto-Moderation (Bereich Webseite). Zurückgehalten heißt: öffentlich leer, bis ein Mensch prüft. */
+function me_bio_automod(int $uid, array &$d, string $oldBio): void {
+    if ($d['bio'] === $oldBio) return;
+    unset($d['bio_hold']);
+    try {
+        require_once __DIR__ . '/automod.php';
+        am_content_gone('profile', $uid);   // alter Text ist weg → offene Prüfung dazu schließen
+        if ($d['bio'] === '') return;
+        $v = am_evaluate(0, 'profile', $uid, $d['bio']);
+        if (in_array($v['action'], ['hold', 'hide'], true)) $d['bio_hold'] = am_norm_hash($d['bio']);
+        am_enqueue(0, 'profile', $uid, $uid, $v, $d['bio']);
+    } catch (Throwable $e) { error_log('me_bio_automod: ' . $e->getMessage()); }
+}
+/** 9.4: Profiltext wartet auf Prüfung? */
+function me_bio_held(array $d): bool {
+    if (empty($d['bio_hold'])) return false;
+    require_once __DIR__ . '/automod.php';
+    return hash_equals((string)$d['bio_hold'], am_norm_hash((string)($d['bio'] ?? '')));
 }
 /** 9.2: ActivityPub-Abgleich (nur wenn das Modul eingerichtet ist; Fehler stören das Speichern nie) */
 function me_ap_sync(int $uid, bool $deleted = false): void {
@@ -257,7 +278,7 @@ function me_public(string $slug): ?array {
     $f = me_pub_fields($d);
     $on = fn(string $k) => in_array($k, $f, true);
     $out = ['slug' => $slug, 'name' => (string)($r['display_name'] ?: $r['username']), 'fields' => $f, 'index' => !empty($d['index']),
-        'since' => $on('since') ? (string)$r['created_at'] : '', 'bio' => $on('bio') ? (string)($d['bio'] ?? '') : '', 'links' => $on('links') ? (array)($d['links'] ?? []) : [],
+        'since' => $on('since') ? (string)$r['created_at'] : '', 'bio' => $on('bio') && !me_bio_held($d) ? (string)($d['bio'] ?? '') : '', 'links' => $on('links') ? (array)($d['links'] ?? []) : [],
         'role' => $on('role') ? (string)$r['role_name'] : '', 'role_color' => (string)$r['role_color'], 'vrc_name' => '', 'vrc_url' => '', 'online' => null];
     if ($on('vrc_name') || $on('vrc_link')) {
         $v = me_vrc((int)$r['user_id']);
@@ -464,6 +485,7 @@ function me_export(array $u): array {
     } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; if ($c = cr_export($uid)) $out['creator'] = $c; } catch (Throwable $e) { /* 9.3: Creator-Seite, Portfolio, Wartelisten, Board */ }
     try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_export($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center */ }
+    try { require_once __DIR__ . '/spaces.php'; $out['community_spaces'] = cs_export_user($uid); $out['automod'] = am_export_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume, Auto-Moderation */ }
     return $out;
 }
 /** Konto löschen – nur mit Bestätigung; Besitzer-/Systemkonten nicht */
@@ -479,6 +501,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
     try { require_once __DIR__ . '/newsletter.php'; news_delete_user($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     try { require_once __DIR__ . '/feedback.php'; fb_delete_user($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center (Meldungen, Stimmen, Screenshots) */ }
+    try { require_once __DIR__ . '/spaces.php'; cs_delete_user($uid); am_delete_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume (eigene Räume übertragen/löschen), Auto-Moderation */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }

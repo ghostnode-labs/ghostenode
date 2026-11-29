@@ -55,6 +55,8 @@ const PAGE_DEFAULTS = [
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
     'archiv.php'           => ['Archiv', '🗄', 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks', 'Community', 'public'],
     'feedback.php'         => ['Rückmelde-Center', '💡', 'Ideen und Fehler melden, Ideen unterstützen und den Stand verfolgen', 'Community', 'public'],
+    'spaces.php'           => ['Community-Räume', '🏘', 'Verwaltete Räume für Gruppen und Clubs: Mitglieder, Termine, Regeln, Anfragen, Pinnwand und Moderation', 'Community', 'public'],
+    'moderation.php'       => ['Moderations-Hinweise', '🛡', 'Was die Moderation zu deinen Inhalten entschieden hat – mit Grund, Stand und Einspruch', 'Community', 'users'],
     'newsletter.php'       => ['Creator-Newsletter', '📰', 'Neuigkeiten für Creator per E-Mail – nur mit Bestätigung, Abmelden mit einem Klick', 'Community', 'public'],
     'datenschutz.php'      => ['Datenschutz', '🛡', 'Datenschutzerklärung für die Webseite und die Apps (VRC Nexus, D2 Nexus, Discord-Bot)', 'System', 'public'],
 ];

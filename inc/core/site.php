@@ -69,6 +69,9 @@ const PERMISSIONS = [
     'archive.manage'         => ['Archiv: Webseiten-Versionshinweise und Ankündigungen schreiben, bearbeiten, ausblenden und löschen', 'Inhalte'],
     'feedback.manage'        => ['Rückmelde-Center: Ideen und Fehlermeldungen prüfen, Status setzen, antworten, Duplikate zusammenführen, ausblenden und löschen', 'Community'],
     'tutorials.review'       => ['Tutorials prüfen, veröffentlichen, ablehnen und zurückziehen + Kategorien', 'Community'],
+    'spaces.manage'          => ['Community-Räume (Dienst für fremde Gruppen/Clubs): Dienst einschalten, Grenzen, Räume sperren/entsperren, Missbrauchs-Meldungen – ohne Zugriff auf Mitglieder und Inhalte der Räume', 'Community'],
+    'automod.review'         => ['Automatische Moderation der Webseite: markierte Inhalte (Rückmeldungen, Profiltexte) prüfen – freigeben, ablehnen, Einsprüche entscheiden', 'Community'],
+    'automod.manage'         => ['Automatische Moderation der Webseite: Regeln einstellen (Wortliste, Links, Spam, Raten-Ausreißer, Meldeschwelle)', 'Community'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }
