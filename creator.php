@@ -73,6 +73,7 @@ function cr_back(string $url, string $msg = '', string $err = ''): never {
 $back = 'creator.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = (string)($_POST['action'] ?? '');
+    if (!$me) { header('Location: admin.php?next=' . urlencode('creator.php'), true, 303); exit; }
     $uid = (int)$me['id'];
     $tab = preg_replace('/[^a-z]/', '', (string)($_POST['tab'] ?? 'page')) ?: 'page';
     $back = !empty($_POST['slug']) && preg_match(ME_SLUG_RE, (string)$_POST['slug']) && in_array($act, ['wait_join', 'wait_leave', 'report'], true)
