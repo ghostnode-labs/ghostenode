@@ -256,3 +256,14 @@ https-/VRChat-Links, Videos nur YouTube (nocookie)/Vimeo als Klick-Platzhalter, 
 Stimmen geheim bis zum Ende (auch für die Moderation), alles-oder-nichts beim Abstimm-Formular, gesperrter Zeitplan nach Beginn der Abstimmung,
 Gleichstand (1, 1, 3), Disqualifizieren/Stimmen ungültig, Showcase-Wochen/Archiv/Vorschläge, Tutorial-Prüfung, „hat geholfen“, Suche, Admin-Einstellungen,
 Meldungen nach Recht, CSRF/Herkunft und das Wörterbuch.
+
+## Creator (9.3: creator.php, creatorboard.php, Admin → 🎨 Creator)
+
+Reine PHP-Tests mit Testkonten und Testbildern aus GD (kein echtes VRChat, keine echten Shops); legen einen Wegwerf-Datenordner an und starten kurz einen eingebauten PHP-Server auf einem freien Port:
+
+```bash
+php tools/tests/creator_test.php                 # SQLite
+php my.php tools/tests/creator_test.php          # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden u. a. Rechte (creator.page, Nexus-Tag, „alle“), Upload (Neu-Kodierung, kein SVG, Größen- und Tagesgrenzen), Sortierung und Kategorien, Shop-Links (nur https, keine internen Adressen, Weiterleitung nur auf gespeicherte Ziele), Warteliste mit Platz und Sperre nach Entfernen, Statistik (keine IP-Spalten, Bots/eigene Aufrufe zählen nicht, einmal je Tag), Board (Rate-Limits, Angebote nur für Fragende, Meldungen, Entfernen durch die Moderation), CSRF/Herkunft, Datenexport und Konto-Löschung.
