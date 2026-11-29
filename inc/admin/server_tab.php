@@ -78,6 +78,55 @@ function sv_bar(float $pct): string {
     return '<div class="sv-bar"><i style="width:' . round($pct, 1) . '%;background:' . $c . '"></i></div>';
 }
 
+/** Grenze für die Warnung „fast voll“ (RAM und Platten), in Prozent */
+const SV_WARN_PCT = 80;
+/** belegter Anteil in % – mit „frei“ wie df (belegt / (belegt + frei für Benutzer)), sonst belegt / gesamt */
+function sv_usage_pct(float $used, float $total, ?float $free = null): float {
+    $base = $free !== null && $used + $free > 0 ? $used + $free : $total;
+    return $base > 0 ? max(0.0, min(100.0, $used / $base * 100)) : 0.0;
+}
+/** Platten für die Anzeige: vom Agent (je Dateisystem: System, Webseite, Datenbank, Backups …), sonst „/“ aus dem alten Status
+ *  plus das Dateisystem der Webseite selbst (disk_*_space – ohne Datenbank, gleich auf SQLite und MySQL) */
+function sv_disks(?array $s, string $webRoot = APP_ROOT): array {
+    $out = [];
+    foreach ((array)($s['disks'] ?? []) as $d) {
+        if (!is_array($d) || empty($d['total'])) continue;
+        $out[] = ['label' => implode(', ', array_map('strval', (array)($d['labels'] ?? []))) ?: 'Platte', 'mount' => (string)($d['mount'] ?? ''),
+            'total' => (float)$d['total'], 'used' => (float)($d['used'] ?? 0), 'free' => isset($d['free']) ? (float)$d['free'] : null];
+    }
+    if ($out) return $out;
+    if (!empty($s['disk']['total'])) $out[] = ['label' => 'System', 'mount' => '/', 'total' => (float)$s['disk']['total'], 'used' => (float)($s['disk']['used'] ?? 0),
+        'free' => isset($s['disk']['free']) ? (float)$s['disk']['free'] : null];
+    $t = @disk_total_space($webRoot); $f = @disk_free_space($webRoot);
+    if ($t && $f !== false && !($out && abs($out[0]['total'] - $t) < 1048576)) $out[] = ['label' => 'Webseite', 'mount' => $webRoot, 'total' => (float)$t, 'used' => (float)$t - (float)$f, 'free' => (float)$f];
+    return $out;
+}
+/** Warnungen ab SV_WARN_PCT: RAM (gesamt − verfügbar) und jede Platte – Liste aus [Stufe warn|err, Text] */
+function sv_usage_warnings(array $mem, array $disks, float $limit = SV_WARN_PCT): array {
+    $w = [];
+    $total = (float)($mem['total'] ?? 0); $used = max(0.0, $total - (float)($mem['avail'] ?? 0));
+    if ($total > 0 && ($p = sv_usage_pct($used, $total)) >= $limit)
+        $w[] = [$p >= 95 ? 'err' : 'warn', '⚠ Arbeitsspeicher zu ' . (int)floor($p) . ' % belegt (' . sv_bytes($used) . ' von ' . sv_bytes($total) . ') – Prozesse unten prüfen; die PHP- und Datenbank-Grenzen stellt „ghostnode update“ nach dem RAM ein (eigene Werte: /etc/ghostnode/tune.conf).'];
+    foreach ($disks as $d) {
+        $p = sv_usage_pct((float)$d['used'], (float)$d['total'], $d['free'] ?? null);
+        if ($p < $limit) continue;
+        $free = $d['free'] ?? max(0, $d['total'] - $d['used']);
+        $w[] = [$p >= 95 ? 'err' : 'warn', '⚠ Festplatte ' . ($d['mount'] !== '' ? $d['mount'] . ' ' : '') . '(' . $d['label'] . ') zu ' . (int)floor($p) . ' % voll – noch ' . sv_bytes((float)$free) . ' frei. Alte Backups in /var/backups/ghostnode löschen oder die Platte vergrößern.'];
+    }
+    return $w;
+}
+/** RAM ohne Agent (z. B. Webhosting): /proc/meminfo, sonst nichts */
+function sv_local_mem(string $root = '/proc'): array {
+    require_once __DIR__ . '/../modules/procs.php';
+    $m = pr_meminfo($root);
+    return ['total' => (float)($m['total'] ?? 0), 'avail' => (float)(($m['total'] ?? 0) - ($m['used'] ?? 0))];
+}
+function sv_usage_flash(array $warnings): string {
+    $h = '';
+    foreach ($warnings as [$lvl, $txt]) $h .= '<p class="flash ' . ($lvl === 'err' ? 'err' : 'warn') . '" role="alert">' . e($txt) . '</p>';
+    return $h;
+}
+
 /** 9.0: htop-artige Prozessanzeige (Daten: admin.php?sv_procs=1, Skript: assets/js/sv-procs.js) – nur Anzeige */
 function sv_procs_panel(): string {
     return '<div class="panel sv-procs" id="svProcs"><div class="panel-title"><span>// Prozesse</span><span class="sv-p-state muted small" id="svpState">lädt …</span></div>'
@@ -127,6 +176,7 @@ function admin_server_view(): void {
         .sv-p-t tr.hot td{color:var(--accent-gold)}.sv-p-t tr.r td:first-child{box-shadow:inset 2px 0 0 var(--accent-green,#51e57e)}
     </style>
     <?php if (!$s): ?>
+        <?= sv_usage_flash(sv_usage_warnings(sv_local_mem(), sv_disks(null))) ?>
         <div class="panel"><div class="panel-title"><span>// Server</span></div>
             <p>Das Server-Dashboard gibt es auf dem <b>GhostNode-Root-Server</b>. Der Agent schreibt jede Minute den Status, und diese Seite liest ihn.</p>
             <p class="muted">Hier wurde kein Status gefunden (<code><?= e(SV_DIR) ?>/status.json</code>). Auf Plesk oder einem normalen Webhosting steht er nicht zur Verfügung.
@@ -136,13 +186,14 @@ function admin_server_view(): void {
         <?php return; endif;
     $age = time() - (int)($s['time'] ?? 0);
     $mem = $s['mem'] ?? ['total' => 0, 'avail' => 0]; $memUsed = max(0, $mem['total'] - $mem['avail']);
-    $disk = $s['disk'] ?? ['total' => 0, 'used' => 0];
+    $disks = sv_disks($s);
     $cpus = max(1, (int)($s['cpus'] ?? 1)); $load = $s['load'] ?? [0, 0, 0];
     $cert = $s['cert'] ?? null; $certDays = $cert ? intdiv((int)$cert['until'] - time(), 86400) : null;
     $down = array_filter($s['services'] ?? [], fn($x) => empty($x['active']));
     ?>
     <?php if ($age > 180): ?><p class="flash err">⚠ Der Status ist <?= e(sv_dur($age)) ?> alt – läuft der Agent? (Cron: <code>* * * * * root /usr/local/sbin/ghostnode-agent</code>)</p><?php endif; ?>
     <?php if ($down): ?><p class="flash err">✖ Nicht aktiv: <?= e(implode(', ', array_map(fn($x) => SV_LABELS[$x['name']] ?? $x['name'], $down))) ?> – der Wächter startet Dienste nach 2 Fehlversuchen selbst neu, oder unten „↻“.</p><?php endif; ?>
+    <?= sv_usage_flash(sv_usage_warnings($mem, $disks)) ?>
     <?php if (!empty($s['reboot_required'])): ?><p class="flash err">🔁 Ein Sicherheitsupdate braucht einen Neustart des Servers (per SSH: <code>reboot</code>).</p><?php endif; ?>
 
     <div class="sv-grid">
@@ -155,8 +206,10 @@ function admin_server_view(): void {
             <?= sv_bar((float)$load[0] / $cpus * 100) ?>
             <div class="sv-k"><span>Arbeitsspeicher</span><b><?= e(sv_bytes($memUsed)) ?> / <?= e(sv_bytes($mem['total'])) ?></b></div>
             <?= sv_bar($mem['total'] ? $memUsed / $mem['total'] * 100 : 0) ?>
-            <div class="sv-k"><span>Festplatte /</span><b><?= e(sv_bytes($disk['used'])) ?> / <?= e(sv_bytes($disk['total'])) ?></b></div>
-            <?= sv_bar($disk['total'] ? $disk['used'] / $disk['total'] * 100 : 0) ?>
+            <?php foreach ($disks as $d): ?>
+            <div class="sv-k"><span>Festplatte <?= e($d['mount']) ?> (<?= e($d['label']) ?>)</span><b><?= e(sv_bytes($d['used'])) ?> / <?= e(sv_bytes($d['total'])) ?></b></div>
+            <?= sv_bar(sv_usage_pct($d['used'], $d['total'], $d['free'])) ?>
+            <?php endforeach; ?>
             <div class="sv-k"><span>Paket-Updates offen</span><b><?= isset($s['apt_upgradable']) && $s['apt_upgradable'] >= 0 ? (int)$s['apt_upgradable'] . ' (Sicherheitsupdates laufen automatisch)' : '–' ?></b></div>
             <div class="sv-k"><span>HTTPS-Zertifikat</span><b class="<?= $certDays === null ? 'sv-warn' : ($certDays < 14 ? 'sv-bad' : 'sv-ok') ?>"><?= $certDays === null ? 'noch keins' : 'gültig bis ' . e(date('d.m.Y', (int)$cert['until'])) . ' (' . $certDays . ' Tage)' ?></b></div>
             <p class="muted small">Stand: <?= e(date('H:i:s', (int)$s['time'])) ?> · aktualisiert sich jede Minute</p>
