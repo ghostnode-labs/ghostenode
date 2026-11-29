@@ -160,7 +160,7 @@
             + '<div class="wide"><h4>🥽 In VRChat</h4><p class="small">Poster-URL im Bildlader (VRCImageDownloader), im Poster-Prefab oder als Videoplayer-Vorschaubild eintragen. Feste Bilder einer Liste: <code>' + esc(s.url) + '?i=0</code>, <code>?i=1</code> … VRChat lädt Bilder bis 2048 × 2048 px; fremde Domains nur mit „Allow Untrusted URLs“.</p></div></div>',
         stats: () => {
             const h = fillDays(cur.hits || [], 30), tot = h.reduce((a, x) => a + x.n, 0);
-            return '<h4 id="psSlotChH">📈 Abrufe der letzten 30 Tage</h4>' + (tot ? chart(h, 'psSlotChH') + '<details class="ps-sttbl"><summary>Als Tabelle anzeigen</summary>' + table(h) + '</details>' : '<p class="muted">Noch keine Abrufe.</p>')
+            return '<h4 id="psSlotChH">📈 Abrufe der letzten 30 Tage</h4>' + (tot ? chart(h, 'psSlotChH', ($('#psPane') || $('#psBody')).clientWidth) + '<details class="ps-sttbl"><summary>Als Tabelle anzeigen</summary>' + table(h) + '</details>' : '<p class="muted">Noch keine Abrufe.</p>')
                 + '<h4>📜 Verlauf</h4><div class="ps-log">' + (cur.log || []).map(l => '<div><span class="muted">' + when(l.ts) + '</span> · <b>' + esc(l.user) + '</b> · ' + esc(l.action) + (l.detail ? ' <span class="muted">– ' + esc(l.detail) + '</span>' : '') + '</div>').join('') + '</div>';
         },
     };
@@ -308,8 +308,8 @@
         return out;
     }
     function nice(m) { if (m <= 5) return 5; const p = Math.pow(10, Math.floor(Math.log10(m))), f = m / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
-    function chart(h, labelId) {
-        const W = 720, H = 220, L = 44, R = 8, T = 10, B = 26, n = h.length, mx = nice(Math.max(1, ...h.map(x => x.n)));
+    function chart(h, labelId, width) {
+        const W = Math.max(300, Math.round(width || 720)), H = 220, L = 44, R = 8, T = 10, B = 26, n = h.length, mx = nice(Math.max(1, ...h.map(x => x.n)));
         const bw = (W - L - R) / n, gap = Math.min(2, bw * 0.25), y = v => T + (H - T - B) * (1 - v / mx);
         const tot = h.reduce((a, x) => a + x.n, 0), vrc = h.reduce((a, x) => a + x.vrc, 0), peak = h.reduce((a, x) => x.n > a.n ? x : a, h[0]);
         let g = '';
@@ -325,7 +325,7 @@
         });
         const desc = nf(tot) + ' Abrufe in ' + n + ' Tagen, davon ' + nf(vrc) + ' aus VRChat. Spitzentag ' + dmy(peak.day) + ' mit ' + nf(peak.n) + '.';
         return '<div class="ps-legend" aria-hidden="true"><span><i class="ps-sw vrc"></i>aus VRChat</span><span><i class="ps-sw oth"></i>andere (Browser, Vorschau …)</span></div>'
-            + '<div class="ps-chwrap"><svg class="ps-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img"' + (labelId ? ' aria-labelledby="' + labelId + ' ' + labelId + 'D"' : '') + ' preserveAspectRatio="none"><desc id="' + (labelId || 'psCh') + 'D">' + esc(desc) + '</desc>' + g + '</svg><div class="ps-tip" hidden></div></div>';
+            + '<div class="ps-chwrap"><svg class="ps-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img"' + (labelId ? ' aria-labelledby="' + labelId + ' ' + labelId + 'D"' : '') + '><desc id="' + (labelId || 'psCh') + 'D">' + esc(desc) + '</desc>' + g + '</svg><div class="ps-tip" hidden></div></div>';
     }
     function table(h) {
         return '<table class="ps-tbl"><thead><tr><th scope="col">Tag</th><th scope="col">Abrufe</th><th scope="col">davon VRChat</th></tr></thead><tbody>'
@@ -448,7 +448,7 @@
             const h = d.series, peak = h.reduce((a, x) => x.n > a.n ? x : a, h[0] || { n: 0, day: '' });
             $('#psStKpi').innerHTML = [['Abrufe', nf(d.total)], ['davon aus VRChat', d.total ? Math.round(d.vrc / d.total * 100) + ' %' : '–'], ['Ø je Tag', nf(Math.round(d.total / d.days))], ['Spitzentag', peak.n ? dmy(peak.day) + ' · ' + nf(peak.n) : '–']]
                 .map(([k, v]) => '<div class="ps-kpi"><span>' + k + '</span><b>' + v + '</b></div>').join('');
-            $('#psStChart').innerHTML = !d.count ? '<p class="muted">Statistik gibt es für Slots, die du bearbeiten darfst.</p>' : d.total ? chart(h, 'psStH') : '<p class="muted">Noch keine Abrufe in diesem Zeitraum.</p>';
+            $('#psStChart').innerHTML = !d.count ? '<p class="muted">Statistik gibt es für Slots, die du bearbeiten darfst.</p>' : d.total ? chart(h, 'psStH', $('#psStChart').clientWidth) : '<p class="muted">Noch keine Abrufe in diesem Zeitraum.</p>';
             $('#psStTable').innerHTML = table(h);
             const mx = Math.max(1, ...d.slots.map(s => s.n));
             $('#psStTop').innerHTML = d.slots.length ? '<ol class="ps-top">' + d.slots.slice(0, 10).map(s => '<li><span class="ps-top-t">' + esc(s.title) + '</span><span class="ps-top-b" aria-hidden="true"><i style="width:' + (s.n / mx * 100).toFixed(1) + '%"></i></span><b>' + nf(s.n) + '</b></li>').join('') + '</ol>' : '<p class="muted">Noch keine Abrufe.</p>';

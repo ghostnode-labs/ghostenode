@@ -137,7 +137,8 @@
 .ps-sw.vrc, .ps-ch-vrc { background: var(--accent-cyan); fill: var(--accent-cyan); }
 .ps-sw.oth, .ps-ch-oth { background: #6b7c93; fill: #6b7c93; }
 .ps-chwrap { position: relative; }
-.ps-svg { display: block; width: 100%; height: 220px; overflow: visible; }
+.ps-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ps-top li b { text-align: right; font-variant-numeric: tabular-nums; }
 .ps-ch-grid { stroke: rgba(134, 150, 171, .25); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ps-ch-ax { fill: var(--text-muted); font-size: 12px; }
 .ps-ch-hit { fill: transparent; }
@@ -147,7 +148,8 @@
 .ps-sttbl summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; color: var(--accent-cyan); }
 .ps-sttbl .ps-tbl { max-width: 480px; }
 .ps-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: .82rem; }
-.ps-top li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.ps-top li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 5.5em; gap: 10px; align-items: center; }
 .ps-top-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ps-top-b { height: 8px; background: rgba(134, 150, 171, .15); border-radius: 4px; overflow: hidden; }
 .ps-top-b i { display: block; height: 100%; background: var(--accent-cyan); border-radius: 4px; }
+.ps-grid[hidden], .ps-bar[hidden] { display: none !important; }
