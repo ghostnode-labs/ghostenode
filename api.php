@@ -65,6 +65,8 @@ $EP = [
     ['GET', 'calendar', 'read', 'Termine & Countdowns der nächsten Tage (<code>days</code> 1–90)', '{"items":[{"title":"Stammtisch","start":"2026-12-01T19:00:00+01:00"}]}'],
     ['GET', 'community/feed', 'community', 'Nexus-Community (SFW): <code>q</code>, <code>tag</code>, <code>author</code>, <code>before</code>', '{"items":[{"id":12,"text":"…","tags":["vrchat"]}]}'],
     ['GET', 'community/trends', 'community', 'Hashtags, meistbeachtete Beiträge, aktive Leute (7 Tage)', '{"tags":[{"tag":"vrchat","n":4}]}'],
+    ['GET', 'presence', 'presence', 'Foren-Kopplung (9.2): Name und nur die freigegebenen Profil-Felder; <code>online</code>/<code>vrchat</code> = <code>null</code> heißt „nicht freigegeben“', '{"id":3,"name":"Luna","profile_url":"https://…/u/luna","online":true,"vrchat":{"name":"Luna"}}'],
+    ['POST', 'presence/batch', '–', 'Wie <code>presence</code> für viele verbundene Konten auf einmal (JSON <code>{"tokens":["gno_…"]}</code>, höchstens 100; ungültige/widerrufene → <code>null</code>)', '{"items":[{"id":3,"online":false,…},null]}'],
     ['POST', 'community/post', 'community', 'Beitrag posten (JSON <code>{"text":"…","parent":0}</code>)', '{"post":{…},"msg":"Gepostet."}'],
 ];
 $WS_OPS = [

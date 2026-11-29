@@ -8,6 +8,7 @@ require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over
 const WA_SCOPES = [
     'read'      => ['Lesen', 'Profil, Seiten, Kalender, Changelog, News'],
     'community' => ['Community', 'Nexus-Community lesen und posten (braucht ein verbundenes VRChat-Konto in VRC Nexus Web)'],
+    'presence'  => ['Foren-Kopplung', 'Nur Name und die Profil-Felder, die du freigegeben hast (Online-Status, VRChat-Name/-Profil, Profilseite) – z. B. für ein WoltLab-Forum'],
     'admin'     => ['Admin', 'Nur für Konten mit Admin-Rechten: Server-Übersicht, Plugins prüfen, Benutzer, Protokoll, D2-Chat moderieren (Admin-Plugin in VRC Nexus und D2 Nexus)'],
 ];
 
@@ -65,6 +66,23 @@ function wa_auth(): ?array {
     $k['scopes'] = explode(',', (string)$k['scopes']);
     return [$k, $user];
 }
+const WA_PRESENCE_MAX = 100;
+/** 9.2: ein Token aus presence/batch → Freigaben des Kontos oder null (ungültig, widerrufen, ohne Scope „presence“, Konto gesperrt) */
+function wa_presence_one($tok): ?array {
+    if (!is_string($tok) || !preg_match('/^gno_[0-9a-f]{40}$/', $tok)) return null;   // nur Token aus „Mit GhostNode anmelden“, keine eigenen API-Schlüssel
+    wa_schema();
+    $st = site_db()->prepare('SELECT * FROM api_keys WHERE key_hash = ?');
+    $st->execute([hash('sha256', $tok)]);
+    $k = $st->fetch(PDO::FETCH_ASSOC);
+    $st->closeCursor();
+    if (!$k || !in_array('presence', explode(',', (string)$k['scopes']), true)) return null;
+    $u = site_db()->prepare('SELECT * FROM users WHERE id = ?'); $u->execute([(int)$k['user_id']]);
+    $user = $u->fetch(PDO::FETCH_ASSOC);
+    $u->closeCursor();
+    if (!$user || (isset($user['active']) && !(int)$user['active'])) return null;
+    site_db()->prepare('UPDATE api_keys SET last_used = ?, uses = uses + 1 WHERE id = ?')->execute([time(), (int)$k['id']]);
+    return me_presence($user);
+}
 class WaError extends RuntimeException { public int $status; public function __construct(string $m, int $s = 400) { parent::__construct($m); $this->status = $s; } }
 
 /** Endpunkte – $key = [Schlüssel, Benutzer] oder null (öffentlich) */
@@ -114,6 +132,18 @@ function wa_route(string $method, string $path, ?array $key): array {
             $out = ['id' => (int)$u['id'], 'name' => user_label($u), 'username' => $u['username'], 'role_id' => (int)$u['role_id'], 'scopes' => $key[0]['scopes'], 'admin' => in_array('admin.access', $perms, true)];
             if (in_array('admin', $key[0]['scopes'], true)) $out['permissions'] = $perms;
             return $out;
+        }
+        /* ---------- 9.2: Foren-Kopplung (WoltLab-Paket com.ghostnode.vrcnexus) – nur freigegebene Felder ---------- */
+        case 'GET presence': {
+            $u = $need('presence');
+            require_once __DIR__ . '/me.php';
+            return me_presence($u);
+        }
+        case 'POST presence/batch': {   // ein Abruf für die Online-Box eines Forums: jedes Token meldet nur sein eigenes Konto
+            require_once __DIR__ . '/me.php';
+            $toks = (array)($body()['tokens'] ?? []);
+            if (count($toks) > WA_PRESENCE_MAX) throw new WaError('Höchstens ' . WA_PRESENCE_MAX . ' Token je Abruf.', 400);
+            return ['items' => array_map('wa_presence_one', array_values($toks))];
         }
         /* ---------- Admin (Plugin „Admin-Panel“ in VRC Nexus und D2 Nexus) ---------- */
         case 'GET admin/overview': {
