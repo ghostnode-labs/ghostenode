@@ -20,6 +20,8 @@
  *   GET  client.php?a=ap_followers       &state=accepted|pending&page=n → {items:[{actor, handle, name, since, state}], total}
  *   POST client.php?a=ap_follower        {actor, do: accept|reject|remove|block_actor|block_domain}
  *   POST client.php?a=ap_post_share      {post_id, share: 0|1} – nur eigene SFW-Hauptbeiträge
+ *   POST client.php?a=scene_submit       9.3 {text: "NXSCENE1.…", category, tags: []} OSC-Szene im Marktplatz einreichen (signiert, keine 18+-Szenen;
+ *                                        Schlüssel wird beim ersten Upload ans Konto gebunden) → {ok, id, status, sha256, url}. Auch ?act=scene_submit.
  * <title>Nexus Client API</title>
  */
 require_once __DIR__ . '/inc/modules/nexus_client.php';
@@ -85,7 +87,7 @@ $uid = (int)$c['user']['id'];
 $cid = (int)$c['token']['id'];
 nc_touch($c['token'], substr((string)($_SERVER['HTTP_X_CLIENT_VERSION'] ?? ''), 0, 20), substr((string)($_SERVER['HTTP_X_CLIENT_PLATFORM'] ?? ''), 0, 40));
 
-$a = (string)($_GET['a'] ?? 'hello');
+$a = (string)($_GET['a'] ?? $_GET['act'] ?? 'hello');
 $post = $_SERVER['REQUEST_METHOD'] === 'POST';
 $body = [];
 if ($post) {
@@ -223,6 +225,17 @@ try {
                 }
                 nc_reply(ap_post_share($uid, (int)($body['post_id'] ?? 0), !empty($body['share'])));
             } catch (RuntimeException $e) { nc_reply(['error' => $e->getMessage()], 400); }
+        }
+        // ---------- 9.3: OSC-Szene aus der App im Marktplatz einreichen (Prüfung wie die App, Moderation über market.manage) ----------
+        case 'scene_submit': {
+            if (!$post) nc_reply(['error' => 'Nur per POST.'], 405);
+            require_once __DIR__ . '/inc/modules/market2.php';
+            if (!is_string($body['text'] ?? null)) nc_reply(['error' => 'Szenen-Text fehlt.'], 400);
+            try {
+                $r = mkt_scene_submit($c['user'], (string)$body['text'], is_string($body['category'] ?? null) ? $body['category'] : '', $body['tags'] ?? []);
+            } catch (InvalidArgumentException $e) { nc_reply(['error' => $e->getMessage()], 400); }
+            nc_reply(['ok' => true, 'id' => $r['slug'], 'status' => $r['status'], 'sha256' => $r['sha256'], 'url' => mk_base_url() . '/market.php?scene=' . rawurlencode($r['slug']),
+                'msg' => $r['status'] === 'approved' ? 'Szene ist veröffentlicht.' : 'Szene ist eingereicht und wartet auf Prüfung.']);
         }
         default:
             nc_reply(['error' => 'Unbekannte Aktion.'], 404);
