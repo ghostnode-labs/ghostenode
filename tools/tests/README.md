@@ -260,9 +260,13 @@ App-Schnittstellen (`market.php?api=index`, `?dl=`, `themes.php?api=index|got`) 
 
 Reine PHP-Tests mit Testkonten und erzeugten Testbildern (GD) in einem Wegwerf-Ordner; starten kurz einen eingebauten PHP-Server auf einem freien Port:
 
+## Kollab-Suche, Creator-Newsletter, Club-Moderations-Dashboard, Profil-Anordnung (9.3)
+
+Reine PHP-Tests mit Testkonten; Mails gehen nur an einen Mock (`$GLOBALS['__news_mail']`), nie an echte Adressen. Starten kurz einen eingebauten PHP-Server:
+
 ```bash
-php tools/tests/community93_test.php            # SQLite in einem Wegwerf-Ordner
-php my.php tools/tests/community93_test.php     # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+php tools/tests/collab93_test.php               # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/collab93_test.php        # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
 ```
 
 Geprüft werden u. a. Migration (11 Tabellen), Rechte, Bild-Uploads (nur PNG/JPG/WebP, neu kodiert, verkleinert, Ordner gesperrt), Mini-Formatierung ohne HTML,
@@ -291,3 +295,8 @@ php my.php tools/tests/creator_test.php          # gleiche Tests gegen ein lokal
 ```
 
 Geprüft werden u. a. Rechte (creator.page, Nexus-Tag, „alle“), Upload (Neu-Kodierung, kein SVG, Größen- und Tagesgrenzen), Sortierung und Kategorien, Shop-Links (nur https, keine internen Adressen, Weiterleitung nur auf gespeicherte Ziele), Warteliste mit Platz und Sperre nach Entfernen, Statistik (keine IP-Spalten, Bots/eigene Aufrufe zählen nicht, einmal je Tag), Board (Rate-Limits, Angebote nur für Fragende, Meldungen, Entfernen durch die Moderation), CSRF/Herkunft, Datenexport und Konto-Löschung.
+Geprüft: Kollab-Gesuche (Pflichtfelder, Rollen, Filter, Ablauf nach 60 Tagen, Verlängern, Bremsen je Minute/Tag, höchstens 5 offene), Kontaktanfragen (Kontakt erst
+nach dem Annehmen, beidseitig), Melden + automatisches Ausblenden ab 3 Meldungen, Wortfilter, Moderation nur mit `collab.moderate`; Newsletter mit doppeltem Opt-in
+(Link öffnen bestätigt nicht, POST bestätigt, fremde Herkunft 403, Honigtopf), Abmelde-Token (HMAC) + RFC-8058-One-Click, Versand in Teilen mit Obergrenze je Lauf/Stunde,
+Versand-Protokoll, Rechte `newsletter.manage`, Vorschau im abgeschotteten iframe, Export/Löschen; Club-Dashboard mit Rangprüfung (Moderation ≠ Moderation, Besitzer:in
+unantastbar, Aufheben nur von höher), Protokoll je Club; Profil-Karten (Reihenfolge per ↑/↓, Größen S–XL, zeigen/verbergen, Standard, keine Lücke rechts).
