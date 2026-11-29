@@ -1,0 +1,124 @@
+<?php
+/**
+ * 9.4 🔞 18+-Zentrale auf der Webseite (Gegenstück zu backend/nsfwhub.js in VRC Nexus):
+ *  • Ein-Klick-Privat: Konto-Schalter „privat“ (Einstellung nx_priv_<vrc_id>, kein Schema-Umbau). Solange er an ist, gilt das Konto
+ *    auf der Webseite als nicht 18+-freigegeben (nx_nsfw_allowed → false: Galerie, Nexus Web 18+, Toy-Relay, Partner-Abfragen),
+ *    und die Apps übernehmen ihn (nx_public → „private“). Ein: von App, Uhr, Handy oder hier; aus: nur bewusst je Gerät/hier.
+ *  • Export aller 18+-Daten eines Kontos als verschlüsselte Datei – gleiches Format wie die App („GN18“, PBKDF2-SHA256 200 000 +
+ *    AES-256-GCM, Kopf als AAD); das Passwort wird nie gespeichert.
+ *  • Löschen aller 18+-Daten (nur angemeldet + CSRF + Bestätigung, daten18.php). Altersstatus („Verified 18+“) bleibt – den verwaltet
+ *    die Person auf me.php#age; NSFW wird ausgeschaltet. Die tägliche Server-Sicherung überschreibt sich nach 14 Tagen.
+ *  • Community-Regeln 18+ an einem Ort (regeln18.php, nur Verified 18+).
+ * Die Grenzen selbst liegen NICHT auf dem Server: sie werden Ende-zu-Ende verschlüsselt zwischen den Apps abgeglichen und dort
+ * erzwungen (die Webseite sieht nur Chiffretext). Läuft mit SQLite und MySQL/MariaDB.
+ */
+require_once __DIR__ . '/nexusacct.php';
+
+const A94_MAGIC = 'GN18';
+const A94_VER = 1;
+const A94_ITER = 200000;
+
+// ---------- Ein-Klick-Privat ----------
+function a94_private(string $vid): bool { return nx_private_on($vid); }
+function a94_private_set(string $vid, bool $on, string $by): void {
+    $vid = strtolower($vid);
+    if (!nx_uid_ok($vid)) throw new NxError('Ungültige VRChat-User-ID.');
+    set_setting('nx_priv_' . $vid, $on ? json_encode(['on' => 1, 'at' => time(), 'by' => mb_substr($by, 0, 30)]) : '');
+    if (function_exists('nw_log')) nw_log($vid, $on ? '18+: Ein-Klick-Privat an' : '18+: Privat aus', $vid, $by);
+}
+
+// ---------- Verschlüsselte Export-Datei (Format wie die App) ----------
+function a94_seal(array $obj, string $pass): string {
+    if (mb_strlen($pass) < 10) throw new NxError('Das Export-Passwort braucht mindestens 10 Zeichen.');
+    $salt = random_bytes(16); $iv = random_bytes(12);
+    $key = hash_pbkdf2('sha256', $pass, $salt, A94_ITER, 32, true);
+    $head = A94_MAGIC . chr(A94_VER) . $salt;
+    $tag = '';
+    $ct = openssl_encrypt((string)json_encode($obj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, $head, 16);
+    if ($ct === false) throw new NxError('Verschlüsseln fehlgeschlagen.');
+    return $head . $iv . $tag . $ct;
+}
+function a94_open(string $bin, string $pass): array {
+    if (strlen($bin) < 49 || substr($bin, 0, 4) !== A94_MAGIC || ord($bin[4]) !== A94_VER) throw new NxError('Keine 18+-Export-Datei.');
+    $head = substr($bin, 0, 21);
+    $key = hash_pbkdf2('sha256', $pass, substr($bin, 5, 16), A94_ITER, 32, true);
+    $pt = openssl_decrypt(substr($bin, 49), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($bin, 21, 12), substr($bin, 33, 16), $head);
+    $j = $pt === false ? null : json_decode($pt, true);
+    if (!is_array($j)) throw new NxError('Falsches Passwort oder beschädigte Datei.');
+    return $j;
+}
+
+// ---------- 18+-Daten eines Kontos ----------
+/** alle Abfragen [Bereich => [SQL zum Lesen, SQL zum Löschen, Parameter]] – nur Daten, die zu dieser Person gehören */
+function a94_sources(string $vid): array {
+    $v = strtolower($vid);
+    return [
+        'toy_links'        => ['SELECT * FROM toy_links WHERE owner = ? OR partner = ?', 'DELETE FROM toy_links WHERE owner = ? OR partner = ?', [$v, $v]],
+        'toy_log'          => ['SELECT * FROM toy_log WHERE owner = ? OR actor = ?', 'DELETE FROM toy_log WHERE owner = ? OR actor = ?', [$v, $v]],
+        'toy_rate'         => ['SELECT * FROM toy_rate WHERE vrc_id = ?', 'DELETE FROM toy_rate WHERE vrc_id = ?', [$v]],
+        'adult_couples'    => ['SELECT * FROM adult_couples WHERE a = ? OR b = ?', 'DELETE FROM adult_couples WHERE a = ? OR b = ?', [$v, $v]],
+        'adult_tpl_votes'  => ['SELECT * FROM adult_tpl_votes WHERE vrc_id = ? OR tpl_id IN (SELECT id FROM adult_templates WHERE author = ?)', 'DELETE FROM adult_tpl_votes WHERE vrc_id = ? OR tpl_id IN (SELECT id FROM adult_templates WHERE author = ?)', [$v, $v]],
+        'adult_templates'  => ['SELECT * FROM adult_templates WHERE author = ?', 'DELETE FROM adult_templates WHERE author = ?', [$v]],
+        'adult_req_limits' => ['SELECT * FROM adult_req_limits WHERE req_id IN (SELECT id FROM comm_requests WHERE from_id = ? OR to_id = ?)', 'DELETE FROM adult_req_limits WHERE req_id IN (SELECT id FROM comm_requests WHERE from_id = ? OR to_id = ?)', [$v, $v]],
+        'adult_clubs'      => ['SELECT m.* FROM club_members m WHERE m.vrc_id = ? AND m.club_id IN (SELECT id FROM clubs WHERE adult = 1)', 'DELETE FROM club_members WHERE vrc_id = ? AND club_id IN (SELECT id FROM clubs WHERE adult = 1)', [$v]],
+    ];
+}
+function a94_schema(): void {
+    try { require_once __DIR__ . '/clubs.php'; if (function_exists('cl_db')) cl_db(); } catch (Throwable $e) { /* Clubs nicht eingerichtet */ }
+}
+/** Website-Einstellungen (Galerie) des Webseiten-Kontos */
+function a94_site_keys(int $uid): array { return $uid > 0 ? ['nsfw_favs_' . $uid, 'nsfw_saved_' . $uid, 'nsfw_age_' . $uid] : []; }
+
+function a94_collect(int $uid, string $vid): array {
+    a94_schema();
+    $out = ['kind' => 'ghostnode-18plus', 'v' => 1, 'at' => date('c'), 'vrc_id' => strtolower($vid), 'data' => []];
+    if ($vid !== '' && nx_uid_ok(strtolower($vid))) {
+        $acc = nx_account(strtolower($vid));
+        if ($acc) $out['data']['account'] = ['nsfw_on' => (bool)$acc['nsfw_on'], 'verified18' => nx_verified18($acc), 'private' => a94_private($vid)];
+        foreach (a94_sources($vid) as $k => [$sel, , $p]) {
+            try { $st = nx_db()->prepare($sel); $st->execute($p); $rows = $st->fetchAll(PDO::FETCH_ASSOC); if ($rows) $out['data'][$k] = $rows; }
+            catch (Throwable $e) { /* Tabelle gibt es hier nicht */ }
+        }
+    }
+    foreach (a94_site_keys($uid) as $k) { $v = (string)setting($k, ''); if ($v !== '') { $j = json_decode($v, true); $out['data'][preg_replace('/_\d+$/', '', $k)] = $j ?? $v; } }
+    $out['areas'] = array_keys($out['data']);
+    return $out;
+}
+/** Anzahl Einträge je Bereich (für die Übersicht, ohne Inhalte) */
+function a94_counts(int $uid, string $vid): array {
+    $c = [];
+    foreach (a94_collect($uid, $vid)['data'] as $k => $v) $c[$k] = is_array($v) && array_is_list($v) ? count($v) : 1;
+    return $c;
+}
+/** alles 18+ dieses Kontos löschen → Anzahl gelöschter Einträge je Bereich */
+function a94_delete(int $uid, string $vid, string $by = 'web'): array {
+    a94_schema();
+    $n = [];
+    $vid = strtolower($vid);
+    if ($vid !== '' && nx_uid_ok($vid)) {
+        foreach (a94_sources($vid) as $k => [, $del, $p]) {
+            try { $st = nx_db()->prepare($del); $st->execute($p); $n[$k] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle gibt es hier nicht */ }
+        }
+        try { nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vid]); } catch (Throwable $e) { /* kein Konto */ }
+        set_setting('nx_priv_' . $vid, '');
+        if (function_exists('nw_log')) nw_log($vid, '18+: alle 18+-Daten gelöscht', $vid, $by);
+    }
+    foreach (a94_site_keys($uid) as $k) if ((string)setting($k, '') !== '') { set_setting($k, ''); $n[$k] = 1; }
+    return array_filter($n);
+}
+
+// ---------- Regeln ----------
+/** Community-Regeln 18+ (eine Stelle für App, Bot und Webseite) */
+function a94_rules(): array {
+    return [
+        ['🔞', 'Nur Erwachsene', 'Der 18+-Bereich ist nur für Personen mit „Verified 18+“ (VRChat-Altersverifizierung, auf dem eigenen GhostNode-Profil bestätigt). Keine Ausnahmen, keine geteilten Konten.'],
+        ['🤝', 'Einverständnis zuerst', 'Frag vorher, frag nach, respektiere ein Nein. Einverständnis gilt für genau diese Situation und kann jederzeit zurückgenommen werden – auch mitten in einer Szene.'],
+        ['🚦', 'Grenzen & Ampel', 'Grenzen werden vorher abgesprochen und nie „ausgetestet“. 🟢 weiter · 🟡 langsamer · 🔴 sofort Stopp. Ein Safeword beendet alles, ohne Diskussion.'],
+        ['🎮', 'Fernsteuerung & Spielzeug', 'Steuere nur, wer dich ausdrücklich auf die Freigabeliste gesetzt hat. Die Grenzen der anderen Person gelten immer; Stopp und Panik gehen vor.'],
+        ['🕶', 'Privatsphäre', 'Keine Aufnahmen, Screenshots oder Weitergabe ohne Zustimmung aller Beteiligten. Teile keine echten Namen, Adressen oder Kontaktdaten anderer.'],
+        ['🚫', 'Absolut verboten', 'Jede Darstellung oder Andeutung Minderjähriger (auch „junge“ Avatare in sexuellem Zusammenhang), Druck, Erpressung, Belästigung, Hassrede, Gewalt ohne ausdrückliches Einverständnis, illegale Inhalte.'],
+        ['🧭', 'Öffentliche Orte', '18+ bleibt in 18+-Instanzen, 18+-Clubs und 18+-Kanälen. In öffentlichen Welten, normalen Kanälen und auf Streams: nichts Explizites, auch nicht in der Chatbox.'],
+        ['🛡', 'Melden & Hilfe', 'Melde Verstöße über „Melden“ in Nexus Web, im Discord (Ticket) oder in der App (Sicherheit → Melden). Im Notfall: Panik-Knopf – alles 18+ ist sofort aus.'],
+        ['⚖', 'Folgen', 'Verstöße führen je nach Schwere zu Verwarnung, Ausschluss aus 18+-Bereichen, Sperre des Nexus-Kontos und – bei Straftaten – zur Meldung an die zuständigen Stellen.'],
+    ];
+}
