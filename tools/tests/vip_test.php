@@ -235,6 +235,40 @@ t(vip_kofi_import_csv("Datum;Name;Art\n" . date('d.m.Y') . ";Semi Colon;Donation
 $bad = false; try { vip_kofi_import_csv("foo,bar\n1,2\n", $im); } catch (InvalidArgumentException $x) { $bad = true; }
 t($bad, 'CSV ohne Namensspalte: verständlicher Fehler');
 
+// ---------- 9.3: Abzeichen-Farben & Animationen ----------
+t(in_array('vip_styles', db_tables($db), true) && in_array('board_bg', db_columns($db, 'vip_lists'), true) && VIP_SCHEMA === '3', 'Migration 3: Tabelle vip_styles, Spalte vip_lists.board_bg (' . $engine . ')');
+$txt0 = vip_text(vip_list($vip)); $names0 = vip_text(vip_list($vip), 'names');
+$lines0 = array_values(array_filter(explode("\n", $txt0), fn($l) => $l !== '' && $l[0] !== '#'));
+t(!str_contains($txt0, '#@'), 'ohne Abzeichen: Text genau wie bisher (keine neuen Zeilen)');
+t(vip_hex('F3C262') === '#f3c262' && vip_hex('#abc') === '#aabbcc' && vip_hex('red') === '' && vip_hex('#12345g') === '', 'Farben werden geprüft (#RGB/#RRGGBB, sonst ungültig)');
+t(abs(vip_contrast('#000000', '#ffffff') - 21) < 0.01 && abs(vip_contrast('#777777', '#ffffff') - 4.48) < 0.02, 'Kontrast nach WCAG berechnet');
+$bad = ''; try { vip_style_save($vip, ['grp' => 'vip', 'color' => '#1a1f2a', 'anim' => 'none']); } catch (InvalidArgumentException $x) { $bad = $x->getMessage(); }
+t(str_contains($bad, '4,5:1') && !vip_styles($vip), 'zu dunkle Farbe auf dunkler Tafel wird abgelehnt (mit Hinweis)');
+$st = vip_style_save($vip, ['grp' => 'vip', 'color' => '#1a1f2a', 'anim' => 'shimmer', 'fix' => 1]);
+t(vip_contrast($st['color'], VIP_BOARD_BG) >= 4.5 && $st['anim'] === 'shimmer', '„automatisch anpassen“: Farbe aufgehellt bis ≥ 4,5:1 (' . $st['color'] . ')');
+$st = vip_style_save($vip, ['grp' => 'staff', 'color' => '#f3c262', 'anim' => 'glow']);
+t($st['text'] === '#000000' && vip_contrast($st['text'], $st['color']) >= 4.5, 'Schrift im Abzeichen automatisch (Schwarz auf Gold)');
+$bad = false; try { vip_style_save($vip, ['grp' => 'staff', 'color' => '#f3c262', 'text' => '#ffffff']); } catch (InvalidArgumentException $x) { $bad = true; }
+t($bad, 'eigene Schriftfarbe mit zu wenig Kontrast abgelehnt');
+$bad = false; try { vip_style_save($vip, ['grp' => 'staff', 'color' => '#f3c262', 'anim' => 'blink<script>']); } catch (InvalidArgumentException $x) { $bad = true; }
+t($bad && vip_styles($vip)['STAFF']['anim'] === 'glow', 'unbekannte Animation abgelehnt, alter Stil bleibt');
+$txt = vip_text(vip_list($vip));
+$lines = array_values(array_filter(explode("\n", $txt), fn($l) => $l !== '' && $l[0] !== '#'));
+t($lines === $lines0 && in_array('STAFF|Alpha Wolf', $lines, true), 'Einträge unverändert – alte Tafeln (überspringen #-Zeilen) lesen dasselbe');
+t(str_contains($txt, "#@board bg=" . VIP_BOARD_BG . "\n") && str_contains($txt, "#@style STAFF color=#f3c262 text=#000000 anim=glow\n") && preg_match('/#@style VIP color=#[0-9a-f]{6} text=#[0-9a-f]{6} anim=shimmer\n/', $txt), 'Abzeichen als Kommentarzeilen #@board / #@style');
+t(vip_text(vip_list($vip), 'names') === $names0, 'fmt=names bleibt nur Namen (ohne Abzeichen-Zeilen)');
+$js = vip_json(vip_list($vip));
+t($js['board']['bg'] === VIP_BOARD_BG && $js['groups']->STAFF['anim'] === 'glow' && count($js['entries']) === count($lines0) && in_array(['name' => 'Alpha Wolf', 'grp' => 'STAFF'], $js['entries'], true), 'fmt=json: Tafel, Gruppen, Einträge');
+vip_list_bg_set($vip, '#f7f7f2');
+t(vip_board_bg(vip_list($vip)) === '#f7f7f2' && vip_style_save($vip, ['grp' => 'kofi', 'color' => '#ffd700', 'fix' => 1])['color'] !== '#ffd700'
+  && vip_contrast(vip_styles($vip)['KOFI']['color'], '#f7f7f2') >= 4.5, 'heller Hintergrund: helle Farbe wird abgedunkelt');
+$bad = false; try { vip_list_bg_set($vip, 'url(x)'); } catch (InvalidArgumentException $x) { $bad = true; }
+t($bad, 'Hintergrund nur als Farbe');
+vip_list_bg_set($vip, VIP_BOARD_BG); vip_style_delete($vip, 'kofi');
+t(!isset(vip_styles($vip)['KOFI']) && in_array('VIP', vip_groups($vip), true), 'Abzeichen entfernen; Gruppenliste enthält Standardgruppe');
+$css = (string)file_get_contents(__DIR__ . '/../../assets/css/admin.css');
+t(str_contains($css, 'prefers-reduced-motion: reduce') && preg_match('/prefers-reduced-motion: reduce\)\s*\{[^}]*vb-pulse/', $css) === 1, 'Web-Vorschau: Animationen ruhen bei „Bewegung reduzieren“');
+
 // ---------- Endpunkte über einen eingebauten PHP-Server ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
@@ -259,6 +293,9 @@ try {
     $r = req('/vip.php?l=vip-' . $sfx . '&fmt=names');
     t($r['code'] === 200 && !str_contains($r['body'], '|') && !str_contains($r['body'], '#') && str_contains($r['body'], "Alpha Wolf\n"), 'fmt=names über HTTP');
     t(req('/vip.php?l=gibtsnicht-' . $sfx)['code'] === 404, 'unbekannte Liste: 404');
+    $r = req('/vip.php?l=vip-' . $sfx . '&fmt=json');
+    $jj = json_decode($r['body'], true);
+    t($r['code'] === 200 && stripos($r['head'], 'application/json') !== false && ($jj['groups']['STAFF']['color'] ?? '') === '#f3c262' && count($jj['entries']) === count(vip_active($vip)), 'fmt=json über HTTP');
     t(req('/vip.php?l=vip-' . $sfx, ['x' => 1])['code'] === 405, 'POST auf vip.php: 405');
     // Webhook über HTTP (Token aus der verschlüsselten Einstellung)
     $nk = vip_list_save(['title' => 'Kofi HTTP', 'slug' => 'kofih-' . $sfx, 'grp' => 'KOFI', 'kofi' => 1]);

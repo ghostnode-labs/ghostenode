@@ -5,6 +5,9 @@
  *   GET vip.php?l=<slug>                 → „GRUPPE|Anzeigename“ je Zeile, # = Kommentar
  *   GET vip.php?l=<slug>&fmt=names       → nur Anzeigenamen, ein Name je Zeile (z. B. für die Url einer Keypad-Rolle)
  *   GET vip.php?l=<slug>&g=VIP           → nur eine Gruppe
+ *   GET vip.php?l=<slug>&fmt=json        → 9.3: JSON mit Tafel-Hintergrund, Abzeichen je Gruppe (color, text, anim) und Einträgen
+ * 9.3: Sind für die Liste Abzeichen gesetzt, stehen sie im Textformat als Kommentarzeilen „#@board …“ / „#@style GRUPPE color=… text=… anim=…“
+ *      (ältere Tafeln überspringen „#“-Zeilen – das Format bleibt abwärtskompatibel).
  * Ausgeliefert werden nur Anzeigename + Gruppe aktiver Einträge (freigegeben, nicht abgelaufen). Verwaltung: Admin → VIP-Listen.
  */
 require_once __DIR__ . '/inc/core/pages.php';
@@ -19,8 +22,9 @@ if (nw_rate_over('vip|' . client_ip(), VIP_RATE)) { header('Retry-After: 60'); $
 try {
     $list = vip_list_by_slug((string)($_GET['l'] ?? ''));
     if (!$list) $stop(404, 'Liste nicht gefunden.');
-    $fmt = ($_GET['fmt'] ?? '') === 'names' ? 'names' : '';
-    $body = vip_text($list, $fmt, (string)($_GET['g'] ?? ''));
+    $fmt = in_array($_GET['fmt'] ?? '', ['names', 'json'], true) ? (string)$_GET['fmt'] : '';
+    if ($fmt === 'json') { header('Content-Type: application/json; charset=utf-8'); $body = json_encode(vip_json($list, (string)($_GET['g'] ?? '')), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n"; }
+    else $body = vip_text($list, $fmt, (string)($_GET['g'] ?? ''));
 } catch (Throwable $e) {
     error_log('vip: ' . $e->getMessage());
     $stop(500, 'Serverfehler.');

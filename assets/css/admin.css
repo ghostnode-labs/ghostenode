@@ -515,3 +515,27 @@ a.lic-tag:hover, a.lic-tag.on { background: color-mix(in srgb, var(--tc, #38d5e6
 .chart-wrap .chart { min-width: 672px; }   /* Beschriftung bleibt ≥ 12 px, schmale Karten scrollen das Diagramm */
 .role-card .perm-grid { max-height: 340px; overflow: auto; overscroll-behavior: contain; padding-right: 4px; }
 .role-card .perm-grid:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+/* 9.3 VIP-Tafel 2.0: Abzeichen & Animationen */
+.vip-styles { margin-bottom: 18px; }
+.vip-bgform { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text-main); }
+.vip-bgform input[type=color], .vip-stbl input[type=color] { width: 44px; height: 32px; padding: 2px; cursor: pointer; }
+.vip-styles-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .vip-styles-cols { grid-template-columns: minmax(0, 1fr); } }
+.vip-stbl td, .vip-stbl th { vertical-align: middle; }
+.vip-stbl input[type=text] { width: 7.5em; font-family: ui-monospace, Consolas, monospace; }
+.vip-fix { display: inline-flex; margin: 0 6px 0 0; font-size: .75rem; }
+.vip-board { margin: 0; padding: 16px; border-radius: 10px; background: var(--vb-bg); color: var(--vb-fg); border: 1px solid var(--border-color); }
+.vip-board figcaption { font-size: .75rem; letter-spacing: 2px; text-transform: uppercase; opacity: .85; margin-bottom: 10px; }
+.vip-board ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.vip-board li { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+.vb-name { font-weight: 600; }
+.vb-note { font-size: .75rem; opacity: .85; margin: 12px 0 0; }
+.vip-badge { position: relative; overflow: hidden; display: inline-flex; align-items: center; min-width: 52px; justify-content: center; padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 800; letter-spacing: 1px;
+    background: var(--vb-c); color: var(--vb-t); }
+.vb-pulse { animation: vb-pulse 1.8s ease-in-out infinite; }
+.vb-glow { animation: vb-glow 2.4s ease-in-out infinite; }
+.vb-shimmer::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%); transform: translateX(-120%); animation: vb-shimmer 2.6s ease-in-out infinite; }
+@keyframes vb-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes vb-glow { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 12px 2px var(--vb-c); } }
+@keyframes vb-shimmer { 0% { transform: translateX(-120%); } 60%, 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) { .vb-pulse, .vb-glow, .vb-shimmer::after { animation: none !important; } .vb-shimmer::after { display: none; } }
