@@ -1,0 +1,70 @@
+# Sicherheit auf dem Root-Server (ab Webseite 9.4)
+
+Alle Schritte als root auf dem Server. Vorher immer: `ghostnode backup`.
+
+## 1. Server-Code für Admin-Aufträge (Pflicht für „🖥 Server“)
+
+Alles, was den Server verändert (Update, Neustart, Dienste, SSH-Schlüssel, Passwort-Login, Firewall-Sperren, System-Updates), braucht im Admin-Bereich:
+
+1. dein Passwort + 2FA-Code der Webseite (gilt 5 Minuten) und
+2. je Auftrag einen **Server-Code**. Den prüft der Server selbst mit einem Schlüssel, den nur root lesen kann (`/etc/ghostnode/agent-otp.key`).
+
+Einrichten (einmal, im Terminal):
+
+```bash
+ghostnode agent-2fa          # QR-Code bzw. Schlüssel → neuer Eintrag „GhostNode Server“ in der Authenticator-App
+ghostnode agent-2fa status
+ghostnode agent-2fa reset    # neuer Schlüssel (z. B. Handy verloren)
+```
+
+Ohne diesen Schritt lehnt der Server solche Aufträge ab. Backup, Prüfung, Wächter und Protokolle gehen ohne Code. Jeder Auftrag steht in `/var/log/ghostnode-agent.log` (nur root).
+
+## 2. Nur signierte Updates (Auto-Update)
+
+Das tägliche Auto-Update (04:41) läuft nur, wenn Signaturschlüssel eingerichtet sind. Es übernimmt dann nur Versionen, deren Commit (oder ein Tag darauf) mit einem erlaubten Schlüssel signiert ist, und immer nur per Fast-Forward. Unsignierte Commits obendrauf werden übersprungen, bis wieder ein signierter Commit kommt. Ohne Schlüssel gibt es kein Auto-Update; `ghostnode update` von Hand geht weiter wie bisher (mit Hinweis).
+
+**SSH-Signatur (empfohlen):**
+
+1. Auf deinem eigenen Rechner (nicht auf dem Server) signieren:
+   `git config --global gpg.format ssh` · `git config --global user.signingkey ~/.ssh/id_ed25519.pub` · `git config --global commit.gpgsign true`
+2. Auf dem Server die erlaubten Schlüssel eintragen (Format von `ssh-keygen` „allowed signers“):
+   ```bash
+   echo 'besitzerin namespaces="git" ssh-ed25519 AAAA…' > /etc/ghostnode/update-signers
+   chmod 644 /etc/ghostnode/update-signers
+   ```
+3. Freigeben: nach den Commits der Helfer einen signierten Commit oder Tag auf `main` setzen, z. B. `git commit --allow-empty -S -m "Freigabe"` oder `git tag -s freigabe-2026-12-01 -m Freigabe` und pushen. Die Signatur deckt den ganzen Stand dieses Commits ab.
+
+**GPG statt SSH:** öffentlichen Schlüssel als `/etc/ghostnode/update-keys.asc` ablegen (wird in einen eigenen Schlüsselbund `/etc/ghostnode/gnupg` übernommen).
+
+Wichtig: den Schlüssel von GitHub für Web-Commits (Merge über die GitHub-Seite) **nicht** eintragen, sonst könnte jedes übernommene GitHub-Konto „gültig signierte“ Versionen erzeugen.
+Bewusst ohne Prüfung (nur im Terminal): `ghostnode update --unsigned`.
+Gilt für Webseite, Installer, Discord-Bot und vrc_nexus (HypeRate/Live). Die Bot-Release-ZIP hat keine Signatur und wird mit eingerichteten Schlüsseln nicht mehr benutzt.
+
+## 3. Verschlüsselte Backups
+
+```bash
+# auf deinem eigenen Rechner (nicht auf dem Server):
+age-keygen -o ghostnode-backup.key          # privater Schlüssel: offline aufbewahren (Passwort-Manager, USB-Stick)
+age-keygen -y ghostnode-backup.key          # zeigt den öffentlichen Schlüssel (age1…)
+# auf dem Server:
+echo 'age1…' > /etc/ghostnode/backup-recipients.txt
+ghostnode backup                             # → /var/backups/ghostnode/ghostnode-<datum>.tar.age
+```
+
+Wiederherstellen (auf deinem Rechner): `age -d -i ghostnode-backup.key ghostnode-<datum>.tar.age > ghostnode-<datum>.tar`.
+Ältere, unverschlüsselte Backups laufen nach 14 Tagen ab. Sofort löschen: `find /var/backups/ghostnode -name 'ghostnode-*.tar' -delete`.
+Empfehlung: die `.tar.age`-Dateien zusätzlich auf einen zweiten Ort kopieren (ein Backup auf demselben Server fällt mit ihm aus).
+
+## 4. Eigene Dienst-Benutzer
+
+Bot (`gn-bot`), Live-Dienst (`gn-live`), HypeRate (`gn-hr`) und Lavalink (`gn-lava`) laufen ab dem nächsten `ghostnode update` unter eigenen Benutzern. Fremde Prozesse sind für sie unsichtbar (`ProtectProc=invisible`). Der Code gehört root und ist nur lesbar. Schreiben dürfen sie nur in ihre Datenordner (z. B. `/opt/ghostnode/discord-bot/data`). PHP-FPM läuft weiter als `ghostnode`, darf aber nur `data/` und `uploads/` der Webseite ändern.
+
+## 5. Docker-Ports (Spielserver)
+
+Docker veröffentlicht Container-Ports an ufw vorbei. Ab 9.4 lässt die Kette `DOCKER-USER` von außen nur die Ports aus `/etc/ghostnode/docker-ports.conf` durch. Beim ersten Lauf wird die Datei aus den gerade veröffentlichten Ports angelegt. Für neue Spielserver den Port eintragen (z. B. `25565`, `27015:27030/udp`) und dann `ghostnode update --only=fw` ausführen.
+
+## 6. Sonstiges
+
+- HSTS gilt mit Subdomains. Hat eine Subdomain kein HTTPS, dann in `/etc/ghostnode/setup.conf` `HSTS_SUBDOMAINS='0'` setzen und `ghostnode update` ausführen.
+- Lavalink wird nur mit passender SHA-256-Prüfsumme ersetzt (Angabe von GitHub). Für eine feste Version `LAVALINK_VERSION` und `LAVALINK_SHA256` in `setup.conf` eintragen.
+- FTP für Poster geht nur verschlüsselt (FTPS erzwungen). Wer FTP nicht braucht: `ghostnode update --skip=ftp` und den Port in ufw schließen.

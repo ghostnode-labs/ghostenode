@@ -300,3 +300,13 @@ nach dem Annehmen, beidseitig), Melden + automatisches Ausblenden ab 3 Meldungen
 (Link öffnen bestätigt nicht, POST bestätigt, fremde Herkunft 403, Honigtopf), Abmelde-Token (HMAC) + RFC-8058-One-Click, Versand in Teilen mit Obergrenze je Lauf/Stunde,
 Versand-Protokoll, Rechte `newsletter.manage`, Vorschau im abgeschotteten iframe, Export/Löschen; Club-Dashboard mit Rangprüfung (Moderation ≠ Moderation, Besitzer:in
 unantastbar, Aufheben nur von höher), Protokoll je Club; Profil-Karten (Reihenfolge per ↑/↓, Größen S–XL, zeigen/verbergen, Standard, keine Lücke rechts).
+
+## 9.4 Sicherheit (Nexus-Konto mit Nachweis, 18+ nur über das Profil, peer, Relay-Absender, CSRF, Header, SSRF, Login-Bremse, Server-Aufträge)
+
+Reine PHP-Tests mit Testkonten und Mocks (VRChat über `$GLOBALS['__nx_vrc_mock']`, DNS/HTTP über `$GLOBALS['__net_resolve']` / `$GLOBALS['__net_http']`), kein Netz; startet kurz einen eingebauten PHP-Server. Anfragen mit Sitzung brauchen das CSRF-Token (`tools/tests/_csrf.php` berechnet es aus der Cookie-Datei):
+
+```bash
+php tools/tests/sec94_test.php                  # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/sec94_test.php           # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+bash tools/tests/server_root_test.sh            # u. a. signierte Updates (Wegwerf-GPG-Schlüssel), Docker-Firewall, age-Backup, Server-Code des Agents
+```

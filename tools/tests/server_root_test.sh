@@ -226,5 +226,85 @@ if command -v python3 >/dev/null; then
     (cd "$SRC" && python3 -B -m unittest -q >"$T/py.log" 2>&1); t $(( $? == 0 )) "Python-Tests des Authenticators$( [ -s "$T/py.log" ] && grep -q FAILED "$T/py.log" && echo ": $(tail -3 "$T/py.log")")"
 fi
 
+# ---- 9.4: Block „gn-sec94“ (signierte Updates, Rechte, Docker-Firewall, Backup) – nur Wegwerf-Repos und Testschlüssel
+eval "$(sed -n '/^# >>> gn-sec94/,/^# <<< gn-sec94/p' "$SCRIPT")"
+declare -F gn_git_update >/dev/null; t $(( $? == 0 )) "gn-sec94-Block gefunden"
+R=$(docker_fw_rules eth0 "25565 27015:27030/udp bad;rm 7777/tcp")
+grep -q -- "-A DOCKER-USER -i eth0 -p tcp -m conntrack --ctorigdstport 25565 -j RETURN" <<<"$R" && grep -q -- "-p udp -m conntrack --ctorigdstport 25565 " <<<"$R"; t $(( $? == 0 )) "Docker-Firewall: Port ohne Protokoll = tcp + udp"
+grep -q -- "-p udp -m conntrack --ctorigdstport 27015:27030 -j RETURN" <<<"$R" && ! grep -q -- "-p tcp -m conntrack --ctorigdstport 27015" <<<"$R"; t $(( $? == 0 )) "Docker-Firewall: Bereich nur udp"
+! grep -q "bad\|rm" <<<"$R"; t $(( $? == 0 )) "Docker-Firewall: ungültiger Eintrag wird ignoriert"
+[ "$(tail -1 <<<"$R")" = "-A DOCKER-USER -i eth0 -j DROP" ] && [ "$(sed -n 2p <<<"$R")" = "-A DOCKER-USER -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN" ]; t $(( $? == 0 )) "Docker-Firewall: Antworten erlaubt, Rest von außen verworfen"
+is "$(printf '0.0.0.0:25565->25565/tcp, :::25565->25565/tcp, 0.0.0.0:27015-27020->27015-27020/udp, 127.0.0.1:9000->9000/tcp' | docker_ports_from_ps | paste -sd' ' -)" "25565/tcp 27015:27020/udp" "Docker-Ports aus docker ps (nur öffentliche)"
+BACKUP_RECIPIENTS=$T/none; backup_encrypt_cmd a b >/dev/null; t $(( $? != 0 )) "Backup: ohne Empfänger keine Verschlüsselung"
+if command -v age-keygen >/dev/null; then
+    age-keygen -o "$T/bk.key" 2>/dev/null; age-keygen -y "$T/bk.key" > "$T/bk.pub"; BACKUP_RECIPIENTS=$T/bk.pub
+    echo geheim > "$T/plain.tar"; eval "$(backup_encrypt_cmd "$T/plain.tar" "$T/enc.age")"
+    ! grep -q geheim "$T/enc.age" && [ "$(age -d -i "$T/bk.key" "$T/enc.age")" = geheim ]; t $(( $? == 0 )) "Backup: mit age verschlüsselt, nur mit dem privaten Schlüssel lesbar"
+fi
+# Rechte: Code root (hier: aktueller Benutzer), Unterordner bleiben
+mkdir -p "$T/code/data" "$T/code/sub"; echo x > "$T/code/a.php"; chmod 666 "$T/code/a.php"; chmod 777 "$T/code/data"
+chown() { echo "chown $*" >> "$T/chown.log"; }; : > "$T/chown.log"
+code_perms "$T/code" "data:gn-bot"
+[ "$(stat -c %a "$T/code/a.php")" = 644 ] && [ "$(stat -c %a "$T/code/data")" = 777 ]; t $(( $? == 0 )) "Rechte: Code nicht mehr für andere schreibbar, data/ unberührt"
+grep -q "chown -R gn-bot:gn-bot $T/code/data" "$T/chown.log" && ! grep -q "root:root $T/code/data" "$T/chown.log"; t $(( $? == 0 )) "Rechte: data/ gehört dem Dienst, wird nicht an root gegeben"
+unset -f chown
+# Signierte Updates mit Wegwerf-GPG-Schlüssel
+if command -v gpg >/dev/null && command -v git >/dev/null; then
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1   # keine Git-Einstellungen des Rechners (z. B. SSH-Signatur)
+    export GNUPGHOME=$T/gpg-sign; mkdir -m 700 "$GNUPGHOME"
+    gpg --batch --quiet --passphrase '' --quick-gen-key "Test Signer <test@example.invalid>" ed25519 sign never 2>/dev/null
+    FPR=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr/{print $10; exit}')
+    gpg --batch --armor --export "$FPR" > "$T/keys.asc"
+    G() { git -c user.name=t -c user.email=test@example.invalid -c commit.gpgsign=false "$@"; }
+    G init -q -b main "$T/up"; (cd "$T/up" && echo 1 > f && G add f && G commit -q -m eins)
+    G clone -q "$T/up" "$T/inst" 2>/dev/null
+    (cd "$T/up" && echo 2 > f && G commit -qam zwei -S"$FPR" && echo 3 > f && G commit -qam "drei unsigniert")
+    unset GNUPGHOME
+    UPDATE_SIGNERS=$T/none; UPDATE_GPG_KEYS=$T/keys.asc; UPDATE_GNUPG=$T/gpg-check; GN_ALLOW_UNSIGNED=0
+    gpg_keys_import
+    rc=0; gn_git_update "$T/inst" || rc=$?
+    is "$rc/$(git -C "$T/inst" log -1 --format=%s)" "0/zwei" "Update: nur bis zum neuesten signierten Commit, unsignierte obendrauf übersprungen"
+    (cd "$T/up" && echo 4 > f && G commit -qam "vier unsigniert")
+    rc=0; gn_git_update "$T/inst" || rc=$?
+    is "$rc/$(git -C "$T/inst" log -1 --format=%s)" "2/zwei" "Update: ohne neue Signatur bleibt alles, wie es ist"
+    GNUPGHOME=$T/gpg-other; export GNUPGHOME; mkdir -m 700 "$GNUPGHOME"; gpg --batch --quiet --passphrase '' --quick-gen-key "Fremd <x@example.invalid>" ed25519 sign never 2>/dev/null
+    F2=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr/{print $10; exit}'); (cd "$T/up" && echo 5 > f && G commit -qam "fremd signiert" -S"$F2"); unset GNUPGHOME
+    rc=0; gn_git_update "$T/inst" || rc=$?
+    is "$rc/$(git -C "$T/inst" log -1 --format=%s)" "2/zwei" "Update: Signatur mit fremdem Schlüssel zählt nicht"
+    (cd "$T/up" && G tag -s v9 -m frei -u "$FPR" HEAD 2>/dev/null) || (cd "$T/up" && GNUPGHOME=$T/gpg-sign G tag -s v9 -m frei -u "$FPR" HEAD)
+    rc=0; gn_git_update "$T/inst" || rc=$?
+    is "$rc/$(git -C "$T/inst" log -1 --format=%s)" "0/fremd signiert" "Update: signierter Tag gibt einen Commit frei"
+    (cd "$T/up" && G reset -q --hard HEAD~3 && echo 9 > f && GNUPGHOME=$T/gpg-sign G commit -qam umgeschrieben -S"$FPR")
+    rc=0; gn_git_update "$T/inst" || rc=$?
+    is "$rc/$(git -C "$T/inst" log -1 --format=%s)" "1/fremd signiert" "Update: umgeschriebene Historie wird nicht übernommen (nur Fast-Forward)"
+    UPDATE_GPG_KEYS=$T/none; GN_ALLOW_UNSIGNED=0; rc=0; gn_git_update "$T/inst" || rc=$?; t $(( rc != 0 )) "Update: ohne Schlüssel und ohne „von Hand“ kein automatisches Update"
+    unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
+fi
+# Agent: Server-Code (TOTP) – Python-Teil des Agents mit Testpfaden
+sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$SCRIPT" | sed '1d;$d' > "$T/agent_body.py"
+{ echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
+python3 - "$T" <<'PY' > "$T/otp.log" 2>&1
+import sys, os, base64, time, importlib.util
+T = sys.argv[1]
+spec = importlib.util.spec_from_file_location('agent', T + '/agent.py'); a = importlib.util.module_from_spec(spec)
+sys.argv = ['agent']; spec.loader.exec_module(a)
+a.OTP_KEY = T + '/otp.key'; a.OTP_LAST = T + '/otp.last'; a.LOG = T + '/agent.log'
+print('missing', a.otp_check('123456')[0])
+sec = os.urandom(20); open(a.OTP_KEY, 'w').write(base64.b32encode(sec).decode().rstrip('=')); os.chmod(a.OTP_KEY, 0o644)
+print('badperm', a.otp_check(a.otp_code(sec, int(time.time()) // 30))[0])
+os.chmod(a.OTP_KEY, 0o600)
+c = a.otp_code(sec, int(time.time()) // 30)
+print('ok', a.otp_check(c)[0], 'replay', a.otp_check(c)[0])
+print('old', a.otp_check(a.otp_code(sec, int(time.time()) // 30 - 20))[0], 'wrong', a.otp_check('000000' if c != '000000' else '111111')[0])
+print('plain', 'backup' in a.PLAIN and 'ssh_key_add' not in a.PLAIN and 'update' not in a.PLAIN)
+PY
+grep -q "missing False" "$T/otp.log"; t $(( $? == 0 )) "Agent: ohne eingerichteten Server-Code keine Root-Aufträge"
+grep -q "badperm False" "$T/otp.log"; t $(( $? == 0 )) "Agent: Schlüssel mit lesbaren Rechten wird abgelehnt"
+grep -q "ok True replay False" "$T/otp.log"; t $(( $? == 0 )) "Agent: richtiger Code einmal gültig, zweites Mal abgelehnt"
+grep -q "old False wrong False" "$T/otp.log"; t $(( $? == 0 )) "Agent: alter oder falscher Code abgelehnt"
+grep -q "plain True" "$T/otp.log"; t $(( $? == 0 )) "Agent: nur Backup/Prüfung/Wächter/Protokolle ohne Server-Code $(head -c 300 "$T/otp.log")"
+grep -q '41 4 \* \* \* root ghostnode-run update bash .* update --yes --auto"; fi' "$SCRIPT" && grep -q 'signing_configured; then echo "41 4' "$SCRIPT"; t $(( $? == 0 )) "Cron: Auto-Update nur mit Signaturprüfung (--auto)"
+grep -q "ProtectProc=invisible" "$SCRIPT" && grep -q 'write_unit ghostnode-bot .* gn-bot "\$dir/data"' "$SCRIPT"; t $(( $? == 0 )) "Dienste: eigene Benutzer, Prozesse unsichtbar"
+
 echo "server_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

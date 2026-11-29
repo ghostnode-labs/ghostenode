@@ -248,7 +248,7 @@ function nx_web_age_state(int $uid): array {
         'until' => (int)($a['age_until'] ?? 0), 'checked' => (int)($a['age_checked'] ?? 0), 'status' => (string)($a['age_status'] ?? ''), 'banned' => !empty($a['banned']), 'nsfw' => !empty($a['nsfw_on'])];
 }
 /** gültige Freigabe? Nur eine über das Profil bestätigte (age_src = web) und nicht abgelaufene zählt */
-function nx_verified18(array &$a): bool { return (int)($a['age_until'] ?? 0) > nx_now() && ($a['age_src'] ?? '') === 'web' && empty($a['banned']); }
+function nx_verified18(array $a): bool { return (int)($a['age_until'] ?? 0) > nx_now() && ($a['age_src'] ?? '') === 'web' && empty($a['banned']); }
 /** Darf dieses Konto NSFW-Inhalte bekommen? – von JEDEM NSFW-Endpunkt aufzurufen */
 function nx_nsfw_allowed(array &$a): bool {
     if (empty($a['nsfw_on'])) return false;
