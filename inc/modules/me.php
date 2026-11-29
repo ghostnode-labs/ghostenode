@@ -151,7 +151,13 @@ function me_profile_save(int $uid, array $in): array {
     $d['index'] = $public && !empty($in['index']);        // Suchmaschinen: nur auf ausdrücklichen Wunsch (sonst noindex)
     $d['federate'] = $public && !empty($in['federate']);   // 8.1: auch auf Partner-Servern zeigen (Föderation)
     me_put($uid, $d, $public ? $slug : ($slug !== '' && preg_match(ME_SLUG_RE, $slug) ? $slug : ''), $public);
+    me_ap_sync($uid);   // 9.2: Fediverse – Profil privat → sofort Delete(Actor), sonst Update an die Follower
     return me_get($uid);
+}
+/** 9.2: ActivityPub-Abgleich (nur wenn das Modul eingerichtet ist; Fehler stören das Speichern nie) */
+function me_ap_sync(int $uid, bool $deleted = false): void {
+    if (setting('ap_schema', '0') === '0' && setting('ap_enabled', '0') !== '1') return;
+    try { require_once APP_ROOT . '/inc/modules/activitypub.php'; $deleted ? ap_hook_user_deleted($uid) : ap_hook_user($uid); } catch (Throwable $e) { error_log('me_ap_sync: ' . $e->getMessage()); }
 }
 /** VRChat-Verbindung des Kontos (nur Name + ID, nie Sitzungsdaten) */
 function me_vrc(int $uid): array {
@@ -255,6 +261,13 @@ function me_notes(array $u): array {
             foreach (array_slice((array)($in['items'] ?? []), 0, 10) as $x) $out[] = ['t' => (int)($x['created'] ?? 0), 'icon' => '💬', 'title' => (string)($x['name'] ?? 'Jemand') . ' hat geantwortet', 'sub' => mb_substr((string)($x['text'] ?? ''), 0, 90), 'href' => 'nexus.php#community'];
         }
     } catch (Throwable $e) { /* ohne VRChat-Verbindung keine Community */ }
+    try {   // 9.2: offene Folgeanfragen aus dem Fediverse
+        if (setting('ap_schema', '0') !== '0') {
+            $st = site_db()->prepare("SELECT COUNT(*), MAX(created) FROM ap_followers WHERE user_id = ? AND state = 'pending'"); $st->execute([(int)$u['id']]);
+            [$pn, $pt] = $st->fetch(PDO::FETCH_NUM) ?: [0, 0];
+            if ((int)$pn > 0) $out[] = ['t' => (int)$pt, 'icon' => '🐘', 'title' => (int)$pn . ' Folgeanfrage(n) aus dem Fediverse', 'sub' => 'Annehmen oder ablehnen unter „Fediverse“', 'href' => 'me.php?tab=fedi'];
+        }
+    } catch (Throwable $e) { /* ohne ActivityPub */ }
     foreach ($out as &$o) $o['new'] = empty($o['future']) && $o['t'] > $seen;
     unset($o);
     usort($out, fn($a, $b) => $b['t'] <=> $a['t']);
@@ -392,6 +405,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     if ((string)($u['password_hash'] ?? '') !== '' && !password_verify($password, (string)$u['password_hash'])) throw new RuntimeException('Passwort falsch.');
     $uid = (int)$u['id'];
     audit('Konto gelöscht', 'auf eigenen Wunsch', 'warn', $u);
+    me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower, Schlüssel nach der Zustellung weg
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* ohne VRChat */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
@@ -413,6 +427,7 @@ function me_privacy_act(int $uid, string $act, array $in): string {
         case 'public_off':
             me_schema();
             site_db()->prepare('UPDATE user_prefs SET public = 0, updated = ? WHERE user_id = ?')->execute([time(), $uid]);
+            me_ap_sync($uid);   // 9.2: auch im Fediverse sofort weg
             audit('Datenschutz', 'öffentliches Profil ausgeschaltet', 'info');
             return 'Öffentliches Profil ist aus.';
         case 'device_revoke':

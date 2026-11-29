@@ -23,16 +23,17 @@ const TASKS = [
     'webhooks'  => ['🪝', 'Webhooks der Mitglieder', 'Neue VRC-Nexus-Versionen und bald beginnende Termine an die Webhooks aus „Mein Bereich“ schicken.', 15, true],
     'status'    => ['🩺', 'Status-Seite', 'Website, Datenbank, HypeRate-Weiterleitung und Discord-Bot prüfen (status.php), Störungen an den Status-Webhook melden.', 15, true],
     'federation' => ['🛰', 'Föderation', 'Öffentliche Clubs und Profile der Partner-Server abgleichen (Admin → System → Föderation).', 60, true],
+    'activitypub' => ['🐘', 'Fediverse (ActivityPub)', 'Beiträge, Profil-Änderungen, Annahmen und Löschungen an Follower im Fediverse zustellen (Wiederholung mit Wartezeit, nach 3 Tagen aufgeben) und abgemeldete Profile/zurückgezogene Beiträge abgleichen.', 1, true],
     'vipgist'   => ['⭐', 'VIP-Listen → Gist', 'VIP-Listen ins GitHub-Gist spiegeln, wenn sich etwas geändert hat (auch abgelaufene Einträge). Nur mit Gist-Token.', 15, true],
     'vrcstats'  => ['🌍', 'VRChat-Spielerzahl', 'Spieler online bei VRChat messen (öffentlich, ohne Anmeldung) – für die Kurve im Nexus.', 15, true],
 ];
-const TASK_INTERVALS = [15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
+const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
 
 function tasks_mode(): string { $m = setting('tasks_mode', 'pseudo'); return in_array($m, ['pseudo', 'cron', 'off'], true) ? $m : 'pseudo'; }
 
 function task_conf(string $id): array {
     $d = TASKS[$id];
-    return ['on' => setting("task_{$id}_on", $d[4] ? '1' : '0') === '1', 'every' => max(5, (int)setting("task_{$id}_every", (string)$d[3])),
+    return ['on' => setting("task_{$id}_on", $d[4] ? '1' : '0') === '1', 'every' => max($id === 'activitypub' ? 1 : 5, (int)setting("task_{$id}_every", (string)$d[3])),   // 9.2: Zustellung jede Minute
             'last' => (int)setting("task_{$id}_last", '0'), 'result' => setting("task_{$id}_result", ''), 'ok' => setting("task_{$id}_ok", '1') === '1'];
 }
 
@@ -83,6 +84,9 @@ function task_run(string $id): string {
         case 'federation':
             require_once APP_ROOT . '/inc/modules/federation.php';
             return fed_task();
+        case 'activitypub':
+            require_once APP_ROOT . '/inc/modules/activitypub.php';
+            return ap_task();
         case 'status':
             require_once APP_ROOT . '/inc/modules/status.php';
             return st_task();

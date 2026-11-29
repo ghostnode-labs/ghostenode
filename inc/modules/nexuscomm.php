@@ -49,6 +49,11 @@ function nc_can_post(array $who): void {
 function nc_require_mod(array $who): void { if (empty($who['_mod'])) throw new NcError('Nur für Moderatoren.'); }
 function nc_need_nsfw(array $who): void { if (empty($who['_nsfw'])) throw new NcError('NSFW ist für dieses Konto nicht freigegeben (Verified 18+ und NSFW-Schalter nötig).'); }
 function nc_cut(string $s, int $n): string { return mb_substr(trim(str_replace("\r", '', $s)), 0, $n); }
+/** 9.2: Fediverse (ActivityPub) über Änderungen informieren – Create/Update/Delete; stört die Community-Aktion nie */
+function nc_ap(int $id, bool $new = false, string $vrc = ''): void {
+    if (setting('ap_schema', '0') === '0' && setting('ap_enabled', '0') !== '1') return;
+    try { require_once __DIR__ . '/activitypub.php'; if ($vrc !== '') ap_hook_vrc($vrc); else ap_hook_post($id, $new); } catch (Throwable $e) { error_log('nc_ap: ' . $e->getMessage()); }
+}
 
 // ---------- Profile ----------
 /** Steckbrief: nur feste Werte (Liste in der App), alles andere wird verworfen */
@@ -313,6 +318,7 @@ function nc_create(array $who, array $in): array {
     nc_db()->prepare('INSERT INTO comm_posts (author, rating, text, media, parent, created, edited, status, mod_note) VALUES (?, ?, ?, ?, ?, ?, 0, ?, \'\')')
         ->execute([$who['vrc_id'], $rating, $text, json_encode($media), $parent, time(), $pending ? 'pending' : 'visible']);
     $id = (int)nc_db()->lastInsertId();
+    nc_ap($id, true);
     return ['post' => nc_decorate([nc_post_row($id)], $who)[0], 'msg' => $pending ? 'Gepostet – das NSFW-Bild wird vor dem Erscheinen von einem Moderator geprüft.' : 'Gepostet.'];
 }
 function nc_edit(array $who, int $id, string $text): array {
@@ -320,12 +326,14 @@ function nc_edit(array $who, int $id, string $text): array {
     if (!$p || $p['author'] !== $who['vrc_id'] || $p['status'] === 'deleted') throw new NcError('Nur eigene Beiträge.');
     nc_can_post($who);
     nc_db()->prepare('UPDATE comm_posts SET text = ?, edited = ? WHERE id = ?')->execute([nc_cut($text, NC_MAX_TEXT), time(), $id]);
+    nc_ap($id);
     return ['post' => nc_decorate([nc_post_row($id)], $who)[0]];
 }
 function nc_delete(array $who, int $id): array {
     $p = nc_post_row($id);
     if (!$p || ($p['author'] !== $who['vrc_id'] && !$who['_mod'])) throw new NcError('Nur eigene Beiträge.');
     nc_db()->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE id = ?")->execute([$id]);
+    nc_ap($id);
     if ($p['author'] !== $who['vrc_id']) nw_log($who['vrc_id'], 'Mod: Beitrag gelöscht', $p['author'], '#' . $id);
     return ['ok' => true, 'msg' => 'Gelöscht.'];
 }
@@ -374,12 +382,14 @@ function nc_mod(array $who, string $do, array $in): array {
             $db->prepare('UPDATE comm_posts SET status = ?, mod_note = ? WHERE id = ?')->execute([$do === 'hide' ? 'hidden' : 'visible', $note, $id]);
             if ($do === 'approve') foreach (json_decode($p['media'] ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET status = 'ok' WHERE id = ?")->execute([$m]);
             nw_log($who['vrc_id'], 'Mod: Beitrag ' . ['hide' => 'ausgeblendet', 'unhide' => 'wieder sichtbar', 'approve' => 'freigegeben'][$do], $p['author'], '#' . $id . ($note ? ' – ' . $note : ''));
+            nc_ap($id);
             break;
         case 'nsfw':   // falsch als SFW gepostet → in den NSFW-Feed (inkl. Antworten und Bilder)
             if (!$p) throw new NcError('Beitrag nicht gefunden.');
             $db->prepare("UPDATE comm_posts SET rating = 'nsfw' WHERE id = ? OR parent = ?")->execute([$id, $id]);
             foreach (json_decode($p['media'] ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET rating = 'nsfw' WHERE id = ?")->execute([$m]);
             nw_log($who['vrc_id'], 'Mod: als NSFW umgestuft', $p['author'], '#' . $id);
+            nc_ap($id);   // 18+ → sofort Delete im Fediverse
             break;
         case 'delete': return nc_delete($who, $id);
         case 'media_ok': case 'media_reject':
@@ -392,7 +402,7 @@ function nc_mod(array $who, string $do, array $in): array {
                 $ms = json_decode($pp['media'] ?: '[]', true) ?: [];
                 if (!in_array($m['id'], $ms, true)) continue;
                 $left = 0; foreach ($ms as $x) { $r = nc_media_row($x); if ($r && $r['status'] === 'pending') $left++; }
-                if (!$left) $db->prepare("UPDATE comm_posts SET status = 'visible', media = ? WHERE id = ?")->execute([json_encode(array_values(array_filter($ms, function ($x) { $r = nc_media_row($x); return $r && $r['status'] === 'ok'; }))), $pp['id']]);
+                if (!$left) { $db->prepare("UPDATE comm_posts SET status = 'visible', media = ? WHERE id = ?")->execute([json_encode(array_values(array_filter($ms, function ($x) { $r = nc_media_row($x); return $r && $r['status'] === 'ok'; }))), $pp['id']]); nc_ap((int)$pp['id']); }
             }
             nw_log($who['vrc_id'], $do === 'media_ok' ? 'Mod: Bild freigegeben' : 'Mod: Bild abgelehnt', $m['owner'], $m['id']);
             break;
@@ -407,6 +417,7 @@ function nc_mod(array $who, string $do, array $in): array {
             $db->prepare('DELETE FROM comm_sanctions WHERE vrc_id = ?')->execute([$target]);
             $db->prepare('INSERT INTO comm_sanctions (vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, ?, ?, ?, ?)')->execute([$target, $mute, $ban, $note, $who['vrc_id'], time()]);
             nw_log($who['vrc_id'], 'Mod: ' . ['mute' => 'stummgeschaltet', 'ban' => 'gesperrt', 'unban' => 'Sperre aufgehoben'][$do], $target, $note . ($do === 'mute' ? ' bis ' . date('d.m.Y H:i', $mute) : ''));
+            nc_ap(0, false, $target);   // gesperrt → im Fediverse wie ausgeschaltet (Delete(Actor))
             break;
         case 'wnote_del':   // 3.2: NSFW-Weltbeschreibung entfernen
             $w = nc_world_id((string)($in['world'] ?? '')); $a = strtolower((string)($in['vrc_id'] ?? ''));
