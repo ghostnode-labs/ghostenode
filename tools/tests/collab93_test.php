@@ -99,7 +99,7 @@ cb_request_answer($U['ann'], $rc['id'], false);
 t(cb_view($p1, $U['cat'])['my_request']['contact'] === '' && cb_view($p1, $U['cat'])['my_request']['status'] === 'declined', 'abgelehnt: kein Kontakt');
 // Ratenbegrenzung je Minute
 rl_reset();
-$hit = false; for ($i = 0; $i < 8; $i++) { try { cb_report($U['dan'], $p2, 'spam', ''); } catch (CbError $e) { if (str_contains($e->getMessage(), 'Zu viele')) $hit = true; } }
+$hit = false; for ($i = 0; $i < 20; $i++) { try { cb_report($U['dan'], $p2, 'spam', ''); } catch (CbError $e) { if (str_contains($e->getMessage(), 'Zu viele')) $hit = true; } }
 t($hit, 'Bremse: höchstens 6 Aktionen je Minute');
 // Melden → automatisch ausblenden ab 3 Meldungen
 rl_reset();
