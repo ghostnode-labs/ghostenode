@@ -539,7 +539,7 @@ a.lic-tag:hover, a.lic-tag.on { background: color-mix(in srgb, var(--tc, #38d5e6
 @keyframes vb-glow { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 12px 2px var(--vb-c); } }
 @keyframes vb-shimmer { 0% { transform: translateX(-120%); } 60%, 100% { transform: translateX(120%); } }
 @media (prefers-reduced-motion: reduce) { .vb-pulse, .vb-glow, .vb-shimmer::after { animation: none !important; } .vb-shimmer::after { display: none; } }
-.vip-styles .tbl-wrap { overflow-x: auto; max-width: 100%; }
+.vip-styles .tbl-wrap, .tbl-wrap:has(> .vip-tbl) { overflow-x: auto; max-width: 100%; }
 .vip-stbl { min-width: 680px; }
 .vip-stbl select { min-width: 9em; }
 .vip-stbl th { white-space: nowrap; }

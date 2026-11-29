@@ -375,7 +375,7 @@ function vip_styles_view(array $cur, array $rows): void {
         $c = $s['color'] ?? vip_fix_contrast('#38d5e6', $bg);
         echo '<tr data-vip-style="' . e($g) . '"><th scope="row">' . e($g) . ($s ? '' : ' <small class="muted">(Standard)</small>') . '</th>'
             . '<td><input form="' . $fid . '" type="color" name="color" value="' . e($c) . '" aria-label="Abzeichen-Farbe ' . e($g) . '"></td>'
-            . '<td><input form="' . $fid . '" type="text" name="text" value="' . e($s && $s['text'] !== vip_auto_text($s['color']) ? $s['text'] : '') . '" placeholder="automatisch" maxlength="7" size="9" aria-label="Schriftfarbe im Abzeichen ' . e($g) . ' (leer = automatisch)"></td>'
+            . '<td><input form="' . $fid . '" type="text" name="text" value="' . e($s && $s['text'] !== vip_auto_text($s['color']) ? $s['text'] : '') . '" placeholder="auto" maxlength="7" size="9" aria-label="Schriftfarbe im Abzeichen ' . e($g) . ' (leer = automatisch)"></td>'
             . '<td><select form="' . $fid . '" name="anim" aria-label="Animation ' . e($g) . '">';
         foreach (VIP_ANIMS as $k => $lbl) echo '<option value="' . e($k) . '"' . (($s['anim'] ?? 'none') === $k ? ' selected' : '') . '>' . e($lbl) . '</option>';
         $ok = vip_contrast($c, $bg) >= VIP_MIN_CONTRAST;
