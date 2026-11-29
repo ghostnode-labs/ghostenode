@@ -140,6 +140,8 @@ body.cs{padding:0;display:block}
 .cs-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0;font-size:.9rem}.cs-dl dt{color:var(--text-muted)}.cs-dl dd{margin:0;overflow-wrap:anywhere}
 .cs-tbl{width:100%;border-collapse:collapse;font-size:.88rem}.cs-tbl th,.cs-tbl td{border-bottom:1px solid var(--border-color);padding:6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 .cs-tbl th{color:var(--text-muted);font-size:.78rem}.cs-scroll{overflow-x:auto}
+@media (max-width:640px){.cs-tbl,.cs-tbl tbody{display:block}.cs-tbl tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;border-bottom:1px solid var(--border-color);padding:8px 0}
+ .cs-tbl tr:first-child{display:none}.cs-tbl td{border:0;padding:2px 0}.cs-tbl td:first-child{font-weight:600}.cs-tbl td:nth-child(n+3){grid-column:1 / -1}.cs-acts input[type=text],.cs-acts select{max-width:none;flex:1 1 140px}}
 .cs-acts{display:flex;flex-wrap:wrap;gap:6px}.cs-acts form{display:flex;flex-wrap:wrap;gap:6px;margin:0;align-items:center}.cs-acts input[type=text],.cs-acts select{min-height:32px;min-width:0;max-width:220px}
 .cs-post{border-top:1px solid var(--border-color);padding-top:10px;margin-top:10px}.cs-post:first-of-type{border-top:0;margin-top:0;padding-top:0}
 .cs-comment{margin:8px 0 0 14px;padding-left:10px;border-left:2px solid var(--border-color)}

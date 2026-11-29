@@ -324,3 +324,19 @@ DEBUG=1 php tools/tests/web94_test.php          # bei Fehlern zusätzlich die HT
 Geprüft werden: Archiv (Quellen, Filter, Suche, Dauerlinks, 🔞-Schutz, eigene Einträge, Rechte), Rückmelde-Center (Rechte, Sichtbarkeit von Ideen/Fehlern, Wortfilter, Ratenbegrenzung, eine Stimme je Konto, Duplikate zusammenführen,
 Screenshot-Prüfung inkl. SVG/PHP-Tarnung, Aufgabe, Export/Löschen im Datenschutz-Center, CSRF/Herkunft) und API-Katalog (jeder Eintrag hat einen echten Endpunkt, keine internen Endpunkte, curl-Erzeugung, Spielwiese-Daten).
 
+
+## Webseite 9.4 (Community-Räume, Auto-Moderation mit Mensch-Kontrolle)
+
+Reine PHP-Tests mit Testkonten (Wegwerf-Datenordner); starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/spaces94_test.php               # SQLite
+php my.php tools/tests/spaces94_test.php        # gegen ein lokales Test-MariaDB (wie oben)
+DEBUG=1 php tools/tests/spaces94_test.php       # bei Fehlern zusätzlich die HTTP-Antwort bzw. die Fehlermeldung ausgeben
+```
+
+Geprüft werden: Opt-in (Dienst aus, Bedingungen, Kontoalter, Grenzen), Rollen nur je Raum (Rangfolge, Besitzer:in unantastbar, Rechte der Webseite zählen im Raum nicht),
+keine Querzugriffe zwischen Räumen (Mitglieder, Pinnwand, Termine, Warteschlange, Entscheidungen über die URL eines anderen Raums), Einladungslinks, Sperren,
+Regeln der Auto-Moderation (Wortliste, Links, Kurz-/Einladungslinks, neue Konten, Spam-Merkmale, Raten, Meldeschwelle) – nur markieren/zurückhalten/ausblenden, nie löschen –,
+Prüfen mit Grund, Hinweis an die Person, Einspruch mit Vier-Augen-Prinzip, Rückmeldungen und Profiltexte (Bereich Webseite), Export/Löschen durch die Besitzer:in,
+Konto-Löschung, Plattform-Sperre (spaces.manage), Admin-Tabs, CSRF.

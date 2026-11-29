@@ -67,8 +67,8 @@ function admin_am_view(string $tab): void {
         echo am_ui_queue($rows, fn(string $act, int $id) => am_admin_form($act === 'am_decide' ? 'amq_decide' : 'amq_appeal', 'automod', ['id' => $id]), 'cs_name', $mode) . '</div>';
     }
     if (can('automod.manage')) {
-        echo am_admin_form('amq_rules', 'automod') . '<div class="panel sz-m"><div class="panel-title"><span>// 🤖 Regeln der Webseite</span></div>' . am_ui_config_fields(am_config(0), true)
-            . '<button class="btn btn-gold" style="margin-top:10px">Speichern</button></div></form>';
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// 🤖 Regeln der Webseite</span></div>' . am_admin_form('amq_rules', 'automod') . am_ui_config_fields(am_config(0), true)
+            . '<button class="btn btn-gold" style="margin-top:10px">Speichern</button></form></div>';
     }
     echo '</div>';
 }
@@ -81,12 +81,12 @@ function admin_am_spaces(): void {
         . '<div class="kpi"><span class="k">Gesperrt</span><span class="v">' . count(array_filter($ov['spaces'], fn($s) => $s['status'] !== 'active')) . '</span></div>'
         . '<div class="kpi"><span class="k">Offene Meldungen</span><span class="v"' . ($ov['reports'] ? ' style="color:var(--accent-gold)"' : '') . '>' . count($ov['reports']) . '</span></div>'
         . '<div class="kpi"><span class="k">Seite</span><span class="v small"><a href="spaces.php">spaces.php ↗</a></span></div></div><div class="grid2">';
-    echo am_admin_form('csp_service', 'spaces') . '<div class="panel sz-s"><div class="panel-title"><span>// ⚙ Dienst</span></div>'
+    echo '<div class="panel sz-s"><div class="panel-title"><span>// ⚙ Dienst</span></div>' . am_admin_form('csp_service', 'spaces')
         . '<label class="am-check"><input type="checkbox" name="enabled" value="1"' . ($c['enabled'] ? ' checked' : '') . '> Neue Räume anlegen erlauben</label>'
         . '<label class="am-f"><span>Höchstens Räume je Konto</span><input type="number" name="max_per_user" min="1" max="20" value="' . $c['max_per_user'] . '"></label>'
         . '<label class="am-f"><span>Anlegen ab Kontoalter (Tage)</span><input type="number" name="min_age_days" min="0" max="365" value="' . $c['min_age_days'] . '"></label>'
         . '<p class="am-note">Vor dem Einschalten: Rahmen in <code>docs/tenants-framework.md</code> (Verantwortung, Datenschutz, Missbrauch) festlegen. Mit diesem Recht siehst du nur Eckdaten – Mitglieder, Pinnwand, Warteschlange und Protokoll eines Raums sieht nur dessen Team.</p>'
-        . '<button class="btn btn-gold">Speichern</button></div></form>';
+        . '<button class="btn btn-gold">Speichern</button></form></div>';
     echo '<div class="panel sz-l"><div class="panel-title"><span>// ⚑ Missbrauchs-Meldungen</span></div>';
     if (!$ov['reports']) echo '<p class="am-note">Keine offenen Meldungen.</p>';
     else { echo '<div class="am-scroll"><table class="am-tbl"><tr><th>Raum</th><th>Grund</th><th>Hinweis</th><th>Von / wann</th><th></th></tr>';
