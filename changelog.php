@@ -12,34 +12,6 @@ auth_require_setup();
 
 require_once __DIR__ . '/inc/modules/changelog.php';
 
-/** Release-Text → HTML (kleines, sicheres Markdown: Überschriften, Listen, fett, kursiv, Code, Links) – ohne Download-Tabelle und Build-Zeile */
-function cl_md(string $md): array {
-    $md = str_replace("\r", '', $md);
-    $md = preg_replace('/^## VRC Nexus [^\n]*\n/m', '', $md);
-    $md = preg_replace('/\n\| File \|.*$/s', '', $md);   // Download-Tabelle und alles danach (Hinweise, Build)
-    $inline = function (string $t): string {
-        $t = e($t);
-        $t = preg_replace('/`([^`]+)`/', '<code>$1</code>', $t);
-        $t = preg_replace('/\*\*([^*]+)\*\*/', '<b>$1</b>', $t);
-        $t = preg_replace('/(?<![\w*])\*([^*\n]+)\*(?![\w*])/', '<i>$1</i>', $t);
-        $t = preg_replace('/\[([^\]]+)\]\((https:\/\/[^)\s"]+)\)/', '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>', $t);
-        return $t;
-    };
-    $html = ''; $title = ''; $inList = 0;
-    foreach (explode("\n", $md) as $l) {
-        if (preg_match('/^###\s+(.*)$/', $l, $m)) { if ($inList) { $html .= str_repeat('</ul>', $inList); $inList = 0; } $t = preg_replace('/^New in [\d.]+\s*[–-]\s*/u', '', $m[1]); if ($title === '') $title = $t; else $html .= '<h4>' . $inline($t) . '</h4>'; continue; }
-        if (preg_match('/^(\s*)[-*]\s+(.*)$/', $l, $m)) {
-            $lvl = strlen($m[1]) >= 2 ? 2 : 1;
-            while ($inList < $lvl) { $html .= '<ul>'; $inList++; }
-            while ($inList > $lvl) { $html .= '</ul>'; $inList--; }
-            $html .= '<li>' . $inline($m[2]) . '</li>'; continue;
-        }
-        if ($inList) { $html .= str_repeat('</ul>', $inList); $inList = 0; }
-        if (trim($l) !== '') $html .= '<p>' . $inline(trim($l)) . '</p>';
-    }
-    if ($inList) $html .= str_repeat('</ul>', $inList);
-    return [$title, $html];
-}
 $rel = cl_fetch();
 // 9.0: „Neu seit deinem letzten Besuch“ – angemeldet im Konto gemerkt (alle Geräte), Gäste im Browser (siehe Skript unten)
 $cl_user = function_exists('current_user') ? current_user() : null;
@@ -97,7 +69,7 @@ body.cl{padding:0;display:block}
 .cl-since[hidden]{display:none}
 </style></head><body class="cl"><div class="cl-wrap">
 <div class="cl-hero"><div class="hud-tag">GhostNode · VRC Nexus · Changelog</div><h1>CHANGELOG</h1>
-<p><?= count($rel) ?> Versionen – neueste zuerst. Jede Version mit Neuerungen und Downloads für Windows, Android, Wear OS und Stream Deck. Was als Nächstes kommt, steht in der <a href="Roadmap.php" style="color:var(--accent-cyan)">Roadmap</a>.</p></div>
+<p><?= count($rel) ?> Versionen – neueste zuerst. Jede Version mit Neuerungen und Downloads für Windows, Android, Wear OS und Stream Deck. Alle Produkte und Ankündigungen zusammen: <a href="archiv.php" style="color:var(--accent-cyan)">Archiv</a>. Was als Nächstes kommt, steht in der <a href="Roadmap.php" style="color:var(--accent-cyan)">Roadmap</a>.</p></div>
 <?php if (!$rel): ?><p class="cl-empty">Die Versionsliste ist gerade nicht erreichbar (GitHub). Bitte später noch einmal – oder direkt auf <a href="https://github.com/<?= CL_REPO ?>/releases" style="color:var(--accent-cyan)">GitHub</a>.</p>
 <?php else: ?>
 <div class="cl-since" id="clSince" data-seen="<?= e($cl_seen) ?>" data-user="<?= $cl_user ? '1' : '' ?>" data-latest="<?= e($rel[0]['v']) ?>" hidden><span id="clSinceT"></span><button type="button" class="cl-chip" id="clOnlyNew">Nur neue zeigen</button></div>

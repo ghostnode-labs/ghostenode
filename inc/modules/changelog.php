@@ -35,3 +35,32 @@ function cl_fetch(): array {
     @file_put_contents($f, json_encode($all, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
     return $all;
 }
+
+/** Release-Text → HTML (kleines, sicheres Markdown: Überschriften, Listen, fett, kursiv, Code, Links) – ohne Download-Tabelle und Build-Zeile */
+function cl_md(string $md): array {
+    $md = str_replace("\r", '', $md);
+    $md = preg_replace('/^## VRC Nexus [^\n]*\n/m', '', $md);
+    $md = preg_replace('/\n\| File \|.*$/s', '', $md);   // Download-Tabelle und alles danach (Hinweise, Build)
+    $inline = function (string $t): string {
+        $t = e($t);
+        $t = preg_replace('/`([^`]+)`/', '<code>$1</code>', $t);
+        $t = preg_replace('/\*\*([^*]+)\*\*/', '<b>$1</b>', $t);
+        $t = preg_replace('/(?<![\w*])\*([^*\n]+)\*(?![\w*])/', '<i>$1</i>', $t);
+        $t = preg_replace('/\[([^\]]+)\]\((https:\/\/[^)\s"]+)\)/', '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>', $t);
+        return $t;
+    };
+    $html = ''; $title = ''; $inList = 0;
+    foreach (explode("\n", $md) as $l) {
+        if (preg_match('/^###\s+(.*)$/', $l, $m)) { if ($inList) { $html .= str_repeat('</ul>', $inList); $inList = 0; } $t = preg_replace('/^New in [\d.]+\s*[–-]\s*/u', '', $m[1]); if ($title === '') $title = $t; else $html .= '<h4>' . $inline($t) . '</h4>'; continue; }
+        if (preg_match('/^(\s*)[-*]\s+(.*)$/', $l, $m)) {
+            $lvl = strlen($m[1]) >= 2 ? 2 : 1;
+            while ($inList < $lvl) { $html .= '<ul>'; $inList++; }
+            while ($inList > $lvl) { $html .= '</ul>'; $inList--; }
+            $html .= '<li>' . $inline($m[2]) . '</li>'; continue;
+        }
+        if ($inList) { $html .= str_repeat('</ul>', $inList); $inList = 0; }
+        if (trim($l) !== '') $html .= '<p>' . $inline(trim($l)) . '</p>';
+    }
+    if ($inList) $html .= str_repeat('</ul>', $inList);
+    return [$title, $html];
+}

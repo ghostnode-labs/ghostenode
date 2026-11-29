@@ -310,3 +310,17 @@ php tools/tests/sec94_test.php                  # SQLite in einem Wegwerf-Ordner
 php my.php tools/tests/sec94_test.php           # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
 bash tools/tests/server_root_test.sh            # u. a. signierte Updates (Wegwerf-GPG-Schlüssel), Docker-Firewall, age-Backup, Server-Code des Agents
 ```
+
+## Webseite 9.4 (Archiv, Rückmelde-Center, API-Spielwiese)
+
+Reine PHP-Tests mit Testdaten (Wegwerf-Datenordner, GitHub-Antworten aus gefüllten Zwischenspeicher-Dateien – kein Netz, keine echten Konten); starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/web94_test.php                  # SQLite
+php my.php tools/tests/web94_test.php           # gegen ein lokales Test-MariaDB (my.php setzt vorher $GLOBALS['__db_cfg'] = [driver=>mysql, host, port, name, user, pass, prefix] und lädt den Test)
+DEBUG=1 php tools/tests/web94_test.php          # bei Fehlern zusätzlich die HTTP-Antwort ausgeben; KEEP_TMP=1 behält den Wegwerf-Ordner
+```
+
+Geprüft werden: Archiv (Quellen, Filter, Suche, Dauerlinks, 🔞-Schutz, eigene Einträge, Rechte), Rückmelde-Center (Rechte, Sichtbarkeit von Ideen/Fehlern, Wortfilter, Ratenbegrenzung, eine Stimme je Konto, Duplikate zusammenführen,
+Screenshot-Prüfung inkl. SVG/PHP-Tarnung, Aufgabe, Export/Löschen im Datenschutz-Center, CSRF/Herkunft) und API-Katalog (jeder Eintrag hat einen echten Endpunkt, keine internen Endpunkte, curl-Erzeugung, Spielwiese-Daten).
+
