@@ -49,7 +49,7 @@ $u = fn(string $k) => user_load($U[$k]);
 
 // ---------- Szenen: Format der App (NXSCENE1) ----------
 $b64u = fn(string $b) => rtrim(strtr(base64_encode($b), '+/', '-_'), '=');
-$kpA = sodium_crypto_sign_keypair(); $kpB = sodium_crypto_sign_keypair();
+$kpA = sodium_crypto_sign_keypair(); $kpB = sodium_crypto_sign_keypair(); $kpM = sodium_crypto_sign_keypair(); $kpW = sodium_crypto_sign_keypair();
 $scene = function (array $over = [], $kp = null, bool $sign = true, ?callable $mut = null) use ($b64u, $kpA) {
     $kp = $kp ?? $kpA;
     $d = array_merge(['format' => 'nexus-osc-scene', 'v' => 1, 'kind' => 'motion', 'name' => 'Ohren wackeln', 'note' => 'Dreimal wackeln', 'created' => 1764417600000, 'adult' => false,
@@ -95,6 +95,17 @@ $bad = [
     'zu groß' => [fn() => 'NXSCENE1.' . str_repeat('A', 270000) . '.', 'zu groß'],
 ];
 foreach ($bad as $name => [$mk, $needle]) { $m = throws(fn() => mkt_scene_decode($mk()), $needle); t($m !== '' && $m[0] !== '!', 'abgelehnt: ' . $name . ' → ' . $m); }
+// Texte, die die echte App (VRC Nexus 9.3, oscshare.js encode() mit Node-Ed25519, Wegwerf-Schlüssel) erzeugt hat
+$APP = ['ok' => 'NXSCENE1.eyJmb3JtYXQiOiJuZXh1cy1vc2Mtc2NlbmUiLCJ2IjoxLCJraW5kIjoibW90aW9uIiwibmFtZSI6Ik9ocmVuIiwiY3JlYXRlZCI6MTc2NDQxNzYwMDAwMCwiYWR1bHQiOmZhbHNlLCJwYXJhbXMiOlt7Im4iOiJFYXJzIiwidCI6ImJvb2wifSx7Im4iOiJUYWlsIiwidCI6ImZsb2F0In1dLCJzdGVwcyI6W1swLDAsdHJ1ZV0sWzEwMCwxLDAuNV1dLCJzaWduZXIiOnsibmFtZSI6IkZ1Y2hzIiwia2V5IjoiTjZlU2ZIb3cwd3VJNGVXK0FnVTlFbitGcy90SjVVdzFaWmk2dkpLMEhvTT0ifX0.bY0dD8GZFNkLwrWtvOoQw08u_jUB403FFJfm4pWs4OKxUk8E-0PUV3D-_LcHxLt_JVwKxmNlPs1atdtq5ga3Bw',
+    'nbsp' => 'NXSCENE1.eyJmb3JtYXQiOiJuZXh1cy1vc2Mtc2NlbmUiLCJ2IjoxLCJraW5kIjoibW90aW9uIiwibmFtZSI6IsKgT2hyZW7CoCIsImNyZWF0ZWQiOjE3NjQ0MTc2MDAwMDAsImFkdWx0IjpmYWxzZSwicGFyYW1zIjpbeyJuIjoiRWFycyIsInQiOiJib29sIn0seyJuIjoiVGFpbCIsInQiOiJmbG9hdCJ9XSwic3RlcHMiOltbMCwwLHRydWVdLFsxMDAsMSwwLjVdXSwic2lnbmVyIjp7Im5hbWUiOiJGdWNocyIsImtleSI6Ik42ZVNmSG93MHd1STRlVytBZ1U5RW4rRnMvdEo1VXcxWlppNnZKSzBIb009In19.UVAQvYi9R1-4ayiHGc7V36w2p3qatlOCLPS2U7b_4A61-mZGfJqLMSND4QZyXfg0DPkU2GM6-9dqB7BRKLrOCg',
+    'nl' => 'NXSCENE1.eyJmb3JtYXQiOiJuZXh1cy1vc2Mtc2NlbmUiLCJ2IjoxLCJraW5kIjoibW90aW9uIiwibmFtZSI6Ik9ocmVuIiwiY3JlYXRlZCI6MTc2NDQxNzYwMDAwMCwiYWR1bHQiOmZhbHNlLCJwYXJhbXMiOlt7Im4iOiJFYXJzXG4iLCJ0IjoiYm9vbCJ9LHsibiI6IlRhaWwiLCJ0IjoiZmxvYXQifV0sInN0ZXBzIjpbWzAsMCx0cnVlXSxbMTAwLDEsMC41XV0sInNpZ25lciI6eyJuYW1lIjoiRnVjaHMiLCJrZXkiOiJONmVTZkhvdzB3dUk0ZVcrQWdVOUVuK0ZzL3RKNVV3MVpaaTZ2SkswSG9NPSJ9fQ.IvUyl_Y-vnGKmuU6Ltb7pmN6Q40KWTBPWGpM4wtIuVvo2A7sLLksX9YVKz5_DkkXrn2NbMoYuxRDigAjLFEcAw',
+    'tampered' => 'NXSCENE1.eyJmb3JtYXQiOiJuZXh1cy1vc2Mtc2NlbmUiLCJ2IjoxLCJraW5kIjoibW90aW9uIiwibmFtZSI6IlgiLCJjcmVhdGVkIjoxNzY0NDE3NjAwMDAwLCJhZHVsdCI6ZmFsc2UsInBhcmFtcyI6W3sibiI6IkVhcnMiLCJ0IjoiYm9vbCJ9LHsibiI6IlRhaWwiLCJ0IjoiZmxvYXQifV0sInN0ZXBzIjpbWzAsMCx0cnVlXSxbMTAwLDEsMC41XV0sInNpZ25lciI6eyJuYW1lIjoiRnVjaHMiLCJrZXkiOiJONmVTZkhvdzB3dUk0ZVcrQWdVOUVuK0ZzL3RKNVV3MVpaaTZ2SkswSG9NPSJ9fQ.bY0dD8GZFNkLwrWtvOoQw08u_jUB403FFJfm4pWs4OKxUk8E-0PUV3D-_LcHxLt_JVwKxmNlPs1atdtq5ga3Bw'];
+$x = mkt_scene_decode($APP['ok']);
+t($x['signed'] && $x['data']['name'] === 'Ohren' && $x['text'] === $APP['ok'], 'App-Text (Node-Signatur) wird angenommen');
+t(mkt_scene_decode($APP['nbsp'])['data']['name'] === 'Ohren', 'Leerraum wie JavaScript-trim() (geschütztes Leerzeichen)');
+t(throws(fn() => mkt_scene_decode($APP['nl']), 'ungültiger Name') !== '', 'Parametername mit Zeilenumbruch am Ende abgelehnt (wie die App)');
+t(throws(fn() => mkt_scene_decode($APP['tampered']), 'Signatur stimmt nicht') !== '', 'veränderter App-Text abgelehnt');
+t(mkt_scene_decode($APP['ok'] . "\u{00A0}\n")['text'] === $APP['ok'], 'Leerraum am Ende des Textes wird wie in der App entfernt');
 $fl = mkt_scene_decode($scene(['steps' => [[0.0, 0, true], [0, 1, 0], [0, 2, 1.0], [600.0, 0, false]]]));
 t($fl['data']['steps'][3][0] === 600, 'ganze Zahlen auch als 600.0 / 1.0 (wie Number.isInteger in der App)');
 $desc = mkt_describe('scene', $ok['data']);
@@ -112,7 +123,8 @@ $r2 = mkt_pkg_submit($u('a'), 'scene', $scene(['note' => 'neu']));
 t($r2['slug'] === $r1['slug'] && mkt_pkg('scene', $r1['slug'])['rev'] === 2, 'gleicher Name = neue Fassung (Rev. 2)');
 t(mkt_scene_key_reset($U['a'], $u('mod')) && mkt_pkg_submit($u('a'), 'scene', $scene(['name' => 'Neuer Schlüssel'], $kpB))['status'] === 'pending', 'Admin setzt Schlüssel zurück → neuer Schlüssel geht');
 t(throws(fn() => mkt_scene_key_reset($U['a'], $u('b')), 'Berechtigung') !== '', 'Zurücksetzen nur mit market.manage');
-$mod = mkt_pkg_submit($u('mod'), 'scene', $scene(['name' => 'Prüfer-Szene', 'kind' => 'scene', 'steps' => [[0, 0, true], [0, 1, 0.5], [0, 2, 3]]], $kpB));
+t(throws(fn() => mkt_pkg_submit($u('c'), 'scene', $scene(['name' => 'Geklaut'], $kpB)), 'anderen Konto') !== '', 'Schlüssel eines anderen Kontos: abgelehnt (keine fremden Szenen einstellen)');
+$mod = mkt_pkg_submit($u('mod'), 'scene', $scene(['name' => 'Prüfer-Szene', 'kind' => 'scene', 'steps' => [[0, 0, true], [0, 1, 0.5], [0, 2, 3]]], $kpM));
 t($mod['status'] === 'approved', 'Prüfer veröffentlichen sofort');
 
 // ---------- Automationen ----------
@@ -233,7 +245,7 @@ try {
     $ids = array_column($si['scenes'], 'id');
     t($ids === [$mod['slug']], 'api=scenes: nur freigegebene Szenen (wartende fehlen)');
     $e0 = $si['scenes'][0];
-    t($e0['sender']['name'] === 'Fuchs' && $e0['sender']['key'] === base64_encode(sodium_crypto_sign_publickey($kpB)) && $e0['params'] === 3 && $e0['kind'] === 'scene', 'api=scenes: Absender, Schlüssel, Anzahl Parameter');
+    t($e0['sender']['name'] === 'Fuchs' && $e0['sender']['key'] === base64_encode(sodium_crypto_sign_publickey($kpM)) && $e0['params'] === 3 && $e0['kind'] === 'scene', 'api=scenes: Absender, Schlüssel, Anzahl Parameter');
     $dl = req('/market.php?scene=' . rawurlencode($mod['slug']));
     t($dl['code'] === 200 && $dl['body'] === mkt_pkg('scene', $mod['slug'])['data'] && hash('sha256', $dl['body']) === $e0['sha256'] && stripos($dl['head'], '.nxscene') !== false, '?scene= liefert den Text unverändert (SHA-256 wie im Katalog)');
     t(req('/market.php?scene=' . rawurlencode($r1['slug']))['code'] === 404, '?scene= für wartende Szene: 404');
@@ -260,9 +272,9 @@ try {
     // Webseite: Einreichen, Prüfen, Bewerten, Melden über HTTP
     unrate();
     $jb = $login('b');
-    $w = req('/market.php?api=pkg_check', $jb, ['kind' => 'scene', 'json' => $scene(['name' => 'Web-Szene'], $kpB)]);
+    $w = req('/market.php?api=pkg_check', $jb, ['kind' => 'scene', 'json' => $scene(['name' => 'Web-Szene'], $kpW)]);
     t($w['code'] === 200 && $w['json']['signed'] === true && $w['json']['summary'], 'pkg_check: Vorschau vor dem Einreichen');
-    $w = req('/market.php?api=pkg_submit', $jb, ['kind' => 'scene', 'json' => $scene(['name' => 'Web-Szene'], $kpB), 'category' => 'fx', 'tags' => 'web']);
+    $w = req('/market.php?api=pkg_submit', $jb, ['kind' => 'scene', 'json' => $scene(['name' => 'Web-Szene'], $kpW), 'category' => 'fx', 'tags' => 'web']);
     t($w['code'] === 200 && $w['json']['status'] === 'pending', 'pkg_submit über die Webseite');
     t(req('/market.php?api=pkg_submit', '', ['kind' => 'scene', 'json' => 'x'])['code'] === 400, 'pkg_submit ohne Anmeldung abgelehnt');
     t(req('/market.php?api=pkg_submit', $jb, ['kind' => 'scene', 'json' => 'x'], ['Origin: https://evil.example'])['json']['error'] === 'Anfrage abgelehnt (fremde Herkunft).', 'fremde Herkunft abgelehnt');

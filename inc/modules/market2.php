@@ -42,8 +42,10 @@ const MKT_MAX_BYTES = 262144;          // 256 KB je Paket
 const MKT_SCENE_MAX_PARAMS = 128;
 const MKT_SCENE_MAX_STEPS = 2000;
 const MKT_SCENE_MAX_MS = 300000;
-const MKT_PARAM_RE = '/^[A-Za-z0-9_\-.\/ ]{1,64}$/';
+const MKT_PARAM_RE = '/^[A-Za-z0-9_\-.\/ ]{1,64}$/D';   // D: „$“ ohne Zeilenumbruch am Ende (wie JS)
 const MKT_RESERVED = ['__proto__', 'prototype', 'constructor'];
+/** Leerraum, den String.prototype.trim() in JavaScript entfernt (PHP-trim() kennt nur ASCII) */
+const MKT_JS_WS = '[\x{0009}-\x{000D}\x{0020}\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]';
 /** Steuerzeichen, Richtungs-Umschalter und Null-Breite-Zeichen (wie BAD_TEXT in oscshare.js) */
 const MKT_SCENE_BAD_TEXT = '/[\x{0000}-\x{001f}\x{007f}-\x{009f}\x{200b}-\x{200f}\x{202a}-\x{202e}\x{2066}-\x{2069}\x{feff}]/u';
 const MKT_SCENE_CATS = ['emote' => '😊 Ausdruck & Emote', 'motion' => '🕺 Bewegung & Tanz', 'outfit' => '👕 Outfit & Aussehen', 'fx' => '✨ Effekte', 'tool' => '🛠 Werkzeug', 'other' => '🧩 Sonstiges'];
@@ -88,6 +90,7 @@ function mkt_schema(): void {
     $db->exec('CREATE INDEX IF NOT EXISTS idx_mkt_packages_owner ON mkt_packages (owner)');
     // Szenen-Signaturschlüssel je Konto (beim ersten Upload gepinnt)
     $db->exec("CREATE TABLE IF NOT EXISTS mkt_scene_keys (user_id INTEGER NOT NULL, pubkey TEXT NOT NULL, fp TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id))");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_mkt_scene_keys_pub ON mkt_scene_keys (pubkey)');
     $db->exec("CREATE TABLE IF NOT EXISTS mkt_ratings (kind TEXT NOT NULL, ref TEXT NOT NULL, user_id INTEGER NOT NULL, stars INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (kind, ref, user_id))");
     $db->exec("CREATE TABLE IF NOT EXISTS mkt_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, ref TEXT NOT NULL, user_id INTEGER NOT NULL DEFAULT 0,
         reason TEXT NOT NULL DEFAULT 'other', detail TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', created INTEGER NOT NULL DEFAULT 0,
@@ -165,6 +168,8 @@ function mkt_b64u_dec(string $s) {
     if (!preg_match('/^[A-Za-z0-9_-]*$/', $s)) return false;
     return base64_decode(strtr($s, '-_', '+/') . str_repeat('=', (4 - strlen($s) % 4) % 4), true);
 }
+/** trim() wie in JavaScript */
+function mkt_js_trim(string $s): string { return (string)preg_replace('/^' . MKT_JS_WS . '+|' . MKT_JS_WS . '+$/uD', '', $s); }
 function mkt_scene_bad(string $m): void { throw new InvalidArgumentException('Szenen-Datei abgelehnt: ' . $m); }
 /** Objekt (stdClass) mit nur erlaubten Schlüsseln → assoziatives Array */
 function mkt_scene_obj($o, array $allowed, string $where): array {
@@ -179,10 +184,11 @@ function mkt_scene_text(array $a, string $k, int $max, string $where, bool $requ
     if (!array_key_exists($k, $a)) { if ($required) mkt_scene_bad($where . ' fehlt.'); return ''; }
     $v = $a[$k];
     if (!is_string($v)) mkt_scene_bad($where . ' muss Text sein.');
-    $t = trim($v);
+    if (!mb_check_encoding($v, 'UTF-8')) mkt_scene_bad($where . ' enthält unerlaubte Steuerzeichen.');
+    $t = mkt_js_trim($v);
     if ($required && $t === '') mkt_scene_bad($where . ' fehlt.');
     if (mb_strlen($t, 'UTF-8') > $max) mkt_scene_bad($where . ' ist zu lang (höchstens ' . $max . ' Zeichen).');
-    if (!mb_check_encoding($t, 'UTF-8') || preg_match(MKT_SCENE_BAD_TEXT, $t)) mkt_scene_bad($where . ' enthält unerlaubte Steuerzeichen.');
+    if (preg_match(MKT_SCENE_BAD_TEXT, $t)) mkt_scene_bad($where . ' enthält unerlaubte Steuerzeichen.');
     return $t;
 }
 function mkt_scene_value(string $t, $v): bool {
@@ -201,10 +207,10 @@ function mkt_scene_fp(string $keyB64): string { return implode('-', str_split(su
  * 18+-Szenen (adult: true) lehnt der Marktplatz ab – der 18+-Marktplatz kommt später getrennt.
  */
 function mkt_scene_decode(string $input): array {
-    $s = trim($input);
+    $s = mb_check_encoding($input, 'UTF-8') ? mkt_js_trim($input) : trim($input);
     if ($s === '') mkt_scene_bad('leer.');
     if (strlen($s) > MKT_MAX_BYTES) mkt_scene_bad('zu groß (höchstens 256 KB).');
-    if (!preg_match('/^NXSCENE1\.([A-Za-z0-9_-]{4,})\.([A-Za-z0-9_-]*)$/', $s, $m)) mkt_scene_bad('das ist kein VRC-Nexus-Szenen-Text (beginnt mit „NXSCENE1.“).');
+    if (!preg_match('/^NXSCENE1\.([A-Za-z0-9_-]{4,})\.([A-Za-z0-9_-]*)$/D', $s, $m)) mkt_scene_bad('das ist kein VRC-Nexus-Szenen-Text (beginnt mit „NXSCENE1.“).');
     $body = mkt_b64u_dec($m[1]);
     if ($body === false) mkt_scene_bad('beschädigt (base64url).');
     try { $raw = json_decode($body, false, 16, JSON_THROW_ON_ERROR); } catch (JsonException $e) { mkt_scene_bad('beschädigt (kein gültiges JSON).'); }
@@ -260,7 +266,7 @@ function mkt_scene_decode(string $input): array {
         $sg = mkt_scene_obj($p['signer'], ['name', 'key'], 'der Signatur-Angabe');
         $sname = mkt_scene_text($sg, 'name', 40, 'Der Name der Signatur', true);
         $key = $sg['key'] ?? null;
-        if (!is_string($key) || !preg_match('/^[A-Za-z0-9+\/]{43}=$/', $key) || strlen((string)base64_decode($key, true)) !== 32) mkt_scene_bad('ungültiger Signaturschlüssel.');
+        if (!is_string($key) || !preg_match('/^[A-Za-z0-9+\/]{43}=$/D', $key) || strlen((string)base64_decode($key, true)) !== 32) mkt_scene_bad('ungültiger Signaturschlüssel.');
         $signer = ['name' => $sname, 'key' => $key];
     }
     $signed = false;
@@ -455,6 +461,11 @@ function mkt_pkg_submit(array $user, string $kind, string $raw, array $meta = []
         $st = $db->prepare('SELECT pubkey FROM mkt_scene_keys WHERE user_id = ?');
         $st->execute([$uid]);
         $pinned = $st->fetchColumn();
+        if ($pinned === false) {   // ein Schlüssel gehört zu genau einem Konto – fremde signierte Szenen lassen sich nicht unter eigenem Konto einstellen
+            $st = $db->prepare('SELECT user_id FROM mkt_scene_keys WHERE pubkey = ? AND user_id <> ?');
+            $st->execute([$d['signer']['key'], $uid]);
+            if ($st->fetchColumn() !== false) throw new InvalidArgumentException('Dieser Signaturschlüssel (' . $p['fp'] . ') ist schon mit einem anderen Konto verknüpft – nur eigene Szenen einreichen.');
+        }
         if ($pinned === false) $db->prepare('INSERT INTO mkt_scene_keys (user_id, pubkey, fp, name, created) VALUES (?, ?, ?, ?, ?)')->execute([$uid, $d['signer']['key'], $p['fp'], $d['signer']['name'], time()]);
         elseif ((string)$pinned !== $d['signer']['key']) throw new InvalidArgumentException('Diese Szene ist mit einem anderen Schlüssel signiert als deine bisherigen Szenen (' . $p['fp'] . '). Ein Admin kann den gespeicherten Schlüssel zurücksetzen.');
         $category = isset(MKT_SCENE_CATS[$meta['category'] ?? '']) ? (string)$meta['category'] : 'other';
