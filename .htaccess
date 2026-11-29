@@ -18,6 +18,8 @@ RedirectMatch 404 ^.*/(data|tools|clients|server)/.*$
     RewriteEngine On
     RewriteRule ^\.well-known/openid-configuration$ oauth.php?r=oidc [L,QSA]
     RewriteRule ^oauth/(authorize|token|userinfo|revoke|jwks)$ oauth.php?r=$1 [L,QSA]
+    # 9.2: öffentliche Profile mit eigener Adresse (freiwillig, „Mein Bereich“ → Öffentliches Profil)
+    RewriteRule ^u/([A-Za-z0-9][A-Za-z0-9_-]{2,23})/?$ u.php?n=$1 [L,QSA]
 </IfModule>
 
 # Anmelde-Kopfzeile an PHP durchreichen (Nexus-Desktop-Client), auch wenn PHP als CGI/FastCGI läuft

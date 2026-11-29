@@ -275,3 +275,24 @@ Befehle	Commands	Commandes	コマンド
 Kein Zugriff auf phpMyAdmin	No access to phpMyAdmin	Pas d’accès à phpMyAdmin	phpMyAdmin へのアクセス権がありません
 Von phpMyAdmin abgemeldet	Signed out of phpMyAdmin	Déconnecté de phpMyAdmin	phpMyAdmin からサインアウトしました
 Zwei-Faktor einrichten (Mein Konto)	Set up two-factor (My account)	Configurer la double authentification (Mon compte)	2 段階認証を設定（マイアカウント）
+// 9.2: öffentliche Profilseiten (/u/<adresse>) und Foren-Kopplung
+Profil nicht gefunden	Profile not found	Profil introuvable	プロフィールが見つかりません
+Diese Adresse gibt es nicht oder das Profil ist nicht öffentlich.	This address does not exist or the profile is not public.	Cette adresse n’existe pas ou le profil n’est pas public.	このアドレスは存在しないか、プロフィールが公開されていません。
+Mitglied seit	Member since	Membre depuis	登録日
+Über mich	About me	À propos de moi	自己紹介
+Profil auf VRChat öffnen ↗	Open profile on VRChat ↗	Ouvrir le profil sur VRChat ↗	VRChatでプロフィールを開く ↗
+Gerade in VRChat	In VRChat right now	Actuellement dans VRChat	現在VRChat中
+Gerade nicht in VRChat	Not in VRChat right now	Pas dans VRChat en ce moment	現在VRChatにいません
+Öffentliches Profil (freiwillig)	Public profile (optional)	Profil public (facultatif)	公開プロフィール（任意）
+Profil öffentlich zeigen	Show profile publicly	Afficher le profil publiquement	プロフィールを公開する
+Adresse	Address	Adresse	アドレス
+Links (https, max. 4)	Links (https, max. 4)	Liens (https, max. 4)	リンク（https、最大4件）
+Was andere sehen dürfen – jedes Feld einzeln (gilt für deine Profilseite und für Foren, die du mit deinem Konto verbindest):	What others may see – each field separately (applies to your profile page and to forums you link to your account):	Ce que les autres peuvent voir – champ par champ (pour ta page de profil et les forums que tu relies à ton compte) :	他の人に見せる項目 – 項目ごとに選択（プロフィールページと、アカウントに連携したフォーラムに適用）:
+Rolle	Role	Rôle	ロール
+VRChat-Anzeigename	VRChat display name	Nom d’affichage VRChat	VRChat表示名
+Link zum VRChat-Profil (enthält deine VRChat-ID)	Link to your VRChat profile (contains your VRChat ID)	Lien vers ton profil VRChat (contient ton ID VRChat)	VRChatプロフィールへのリンク（VRChat IDを含みます）
+Online-Status (VRChat läuft gerade, über VRC Nexus – ohne Welt)	Online status (VRChat is running, via VRC Nexus – no world)	Statut en ligne (VRChat est lancé, via VRC Nexus – sans monde)	オンライン状態（VRC Nexus経由でVRChat起動中 – ワールドは表示しません）
+🔎 Suchmaschinen dürfen die Seite aufnehmen (sonst „noindex“)	🔎 Search engines may index the page (otherwise “noindex”)	🔎 Les moteurs de recherche peuvent indexer la page (sinon « noindex »)	🔎 検索エンジンへの掲載を許可（許可しない場合は「noindex」）
+Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 🔞-Einstellungen, Geräte oder deine Welt. Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.	Your display name is always visible. E-mail, 🔞 settings, devices and your world are never shown. Your VRChat ID is only part of the link to your VRChat profile – which only appears if you allow it.	Ton nom d’affichage est toujours visible. L’e-mail, les réglages 🔞, les appareils et ton monde ne sont jamais affichés. Ton ID VRChat n’apparaît que dans le lien vers ton profil VRChat – seulement si tu l’autorises.	表示名は常に表示されます。メールアドレス、🔞設定、デバイス、ワールドは表示されません。VRChat IDはVRChatプロフィールへのリンクにのみ含まれ、許可した場合のみ表示されます。
+Foren-Kopplung	Forum link	Liaison de forum	フォーラム連携
+Nur Name und die Profil-Felder, die du freigegeben hast (Online-Status, VRChat-Name/-Profil, Profilseite) – z. B. für ein WoltLab-Forum	Only your name and the profile fields you allowed (online status, VRChat name/profile, profile page) – e.g. for a WoltLab forum	Seulement ton nom et les champs de profil autorisés (statut en ligne, nom/profil VRChat, page de profil) – p. ex. pour un forum WoltLab	名前と許可したプロフィール項目のみ（オンライン状態、VRChat名/プロフィール、プロフィールページ）– 例：WoltLabフォーラム用

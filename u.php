@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
 /**
- * 6.6 Öffentliche Profilseite (freiwillig, in „Mein Bereich“ einzuschalten): u.php?n=<adresse>
+ * 6.6 Öffentliche Profilseite (freiwillig, in „Mein Bereich“ einzuschalten): /u/<adresse> (Rewrite in .htaccess) bzw. u.php?n=<adresse>
+ * 9.2: nur Felder, die die Person einzeln freigegeben hat (inc/modules/me.php, ME_PUB_FIELDS); nie E-Mail, nie 18+-Daten,
+ * VRChat-ID nur mit Freigabe „Link zum VRChat-Profil“. Suchmaschinen: noindex, außer die Person erlaubt es ausdrücklich.
  * <title>Profil</title>
  */
 require_once __DIR__ . '/inc/core/common.php';
@@ -10,24 +12,60 @@ auth_require_setup();
 require_once __DIR__ . '/inc/modules/me.php';
 
 $pr = me_public((string)($_GET['n'] ?? ''));
-if (!$pr) { http_response_code(404); }
+if (!$pr) http_response_code(404);
+$index = $pr && $pr['index'];
+header('X-Robots-Tag: ' . ($index ? 'index, follow' : 'noindex, nofollow'));
+header('Referrer-Policy: strict-origin-when-cross-origin');
 $name = $pr ? $pr['name'] : 'Profil nicht gefunden';
-?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?php echo e($name); ?> · GhostNode</title>
-<meta name="robots" content="noindex">
+// über /u/<adresse> aufgerufen: relative Pfade (CSS, Menü) auf das Verzeichnis der Webseite beziehen
+$baseDir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/u.php'))), '/') . '/';
+$rc = $pr && preg_match('/^#[0-9a-f]{6}$/i', $pr['role_color']) ? $pr['role_color'] : '#38d5e6';
+?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="<?php echo e($baseDir); ?>">
+<title><?php echo e($name); ?> · GhostNode</title>
+<meta name="robots" content="<?php echo $index ? 'index, follow' : 'noindex, nofollow'; ?>">
+<?php if ($pr): ?><link rel="canonical" href="<?php echo e(me_profile_url($pr['slug'])); ?>"><?php if ($index && $pr['bio'] !== ''): ?><meta name="description" content="<?php echo e(mb_substr((string)preg_replace('/\s+/u', ' ', $pr['bio']), 0, 160)); ?>"><?php endif; endif; ?>
+<?php echo emoji_favicon('👤'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
-body.up{padding:0;display:block}.up-wrap{box-sizing:border-box;max-width:640px;margin:0 auto;padding:30px 20px 60px}
-.up-card{border:1px solid var(--border-color);background:var(--panel-bg);padding:24px;clip-path:var(--cut-md)}
-.up-av{width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:800;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-gold));color:#04060a}
-.up-head{display:flex;gap:18px;align-items:center}.up-head h1{margin:0}.up-role{display:inline-block;margin-top:6px;padding:2px 10px;border:1px solid;font-size:.75rem;letter-spacing:1px}
-.up-bio{white-space:pre-wrap;line-height:1.5;margin:18px 0}.up-links a{display:block;margin:6px 0;word-break:break-all}.muted{color:var(--text-muted);font-size:.85rem}
-</style></head><body class="up"><div class="up-wrap"><div class="up-card">
-<?php if (!$pr): ?><h1>🔍 Profil nicht gefunden</h1><p class="muted">Diese Adresse gibt es nicht oder das Profil ist nicht öffentlich.</p>
+body.up{padding:0;display:block}
+.up-wrap{box-sizing:border-box;width:100%;padding-top:30px;padding-bottom:60px}
+.up-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+@media (max-width:979px){.up-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:519px){.up-grid{grid-template-columns:minmax(0,1fr)}}
+.up-grid>.sz-s{grid-column:span 1}.up-grid>.sz-m{grid-column:span 2}.up-grid>.sz-l{grid-column:span 3}.up-grid>.sz-xl{grid-column:1 / -1}
+@media (max-width:979px){.up-grid>.sz-l{grid-column:1 / -1}}
+@media (max-width:519px){.up-grid>*{grid-column:1 / -1 !important}}
+.up-card{border:1px solid var(--border-color);background:var(--panel-bg);padding:20px 22px;min-width:0}
+.up-card h2{margin:0 0 10px;font-size:1rem;color:var(--accent-gold);letter-spacing:1px}
+.up-av{flex:0 0 auto;width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:800;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-gold));color:#04060a}
+.up-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.up-head h1{margin:0;overflow-wrap:anywhere}
+.up-role{display:inline-block;margin-top:6px;padding:2px 10px;border:1px solid;font-size:.75rem;letter-spacing:1px}
+.up-bio{white-space:pre-wrap;line-height:1.55;margin:0;overflow-wrap:anywhere}
+.up-links a{display:flex;align-items:center;min-height:28px;margin:4px 0;word-break:break-all}
+.up-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:#8696ab;vertical-align:middle}.up-dot.on{background:var(--accent-green,#4ade80)}
+.muted{color:var(--text-muted);font-size:.85rem}
+</style></head><body class="up">
+<main class="wrapper up-wrap" id="main">
+<div class="up-grid nx-masonry">
+<?php if (!$pr): ?>
+<section class="up-card sz-xl"><h1>🔍 Profil nicht gefunden</h1><p class="muted">Diese Adresse gibt es nicht oder das Profil ist nicht öffentlich.</p></section>
 <?php else: ?>
-<div class="up-head"><div class="up-av"><?php echo e(mb_strtoupper(mb_substr($pr['name'], 0, 1))); ?></div><div><h1><?php echo e($pr['name']); ?></h1>
-<?php if ($pr['role'] !== ''): ?><span class="up-role" style="color:<?php $rc = e(preg_match('/^#[0-9a-f]{6}$/i', $pr['role_color']) ? $pr['role_color'] : '#38d5e6'); echo $rc; ?>;--rc:<?php echo $rc; ?>"><?php echo e($pr['role']); ?></span><?php endif; ?>
-<div class="muted">Mitglied seit <?php echo e(date('m/Y', strtotime($pr['since']) ?: time())); ?></div></div></div>
-<?php if ($pr['bio'] !== ''): ?><div class="up-bio"><?php echo e($pr['bio']); ?></div><?php endif; ?>
-<?php if ($pr['links']): ?><div class="up-links"><?php foreach ($pr['links'] as $l) echo '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow">🔗 ' . e(preg_replace('#^https://#', '', $l)) . '</a>'; ?></div><?php endif; ?>
+<section class="up-card sz-xl">
+    <div class="up-head"><div class="up-av" aria-hidden="true" data-no-i18n><?php echo e(mb_strtoupper(mb_substr($pr['name'], 0, 1))); ?></div><div>
+    <h1 data-no-i18n><?php echo e($pr['name']); ?></h1>
+    <?php if ($pr['role'] !== ''): ?><span class="up-role" style="color:<?php echo e($rc); ?>" data-no-i18n><?php echo e($pr['role']); ?></span><?php endif; ?>
+    <?php if ($pr['since'] !== ''): ?><div class="muted">Mitglied seit <span data-no-i18n><?php echo e(date('m/Y', strtotime($pr['since']) ?: time())); ?></span></div><?php endif; ?>
+    </div></div>
+</section>
+<?php if ($pr['bio'] !== ''): ?><section class="up-card sz-m"><h2>Über mich</h2><p class="up-bio user-content"><?php echo e($pr['bio']); ?></p></section><?php endif; ?>
+<?php if ($pr['links']): ?><section class="up-card sz-m"><h2>Links</h2><div class="up-links user-content"><?php foreach ($pr['links'] as $l) echo '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 ' . e(preg_replace('#^https://#', '', $l)) . '</a>'; ?></div></section><?php endif; ?>
+<?php if ($pr['vrc_name'] !== '' || $pr['vrc_url'] !== ''): ?><section class="up-card sz-s"><h2>VRChat</h2>
+    <?php if ($pr['vrc_name'] !== ''): ?><p style="margin:0 0 6px" data-no-i18n><?php echo e($pr['vrc_name']); ?></p><?php endif; ?>
+    <?php if ($pr['vrc_url'] !== ''): ?><a class="btn btn-sm" href="<?php echo e($pr['vrc_url']); ?>" target="_blank" rel="noopener noreferrer nofollow">Profil auf VRChat öffnen ↗</a><?php endif; ?>
+</section><?php endif; ?>
+<?php if ($pr['online'] !== null): ?><section class="up-card sz-s"><h2>Status</h2><p style="margin:0"><span class="up-dot<?php echo $pr['online'] ? ' on' : ''; ?>" aria-hidden="true"></span><?php echo $pr['online'] ? 'Gerade in VRChat' : 'Gerade nicht in VRChat'; ?></p></section><?php endif; ?>
 <?php endif; ?>
-</div></div></body></html>
+</div>
+</main>
+</body></html>

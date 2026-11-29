@@ -6,7 +6,7 @@ declare(strict_types=1);
  *   • Benachrichtigungs-Center: neue Versionen, kommende Termine, Antworten in der Community
  *   • Webhooks: eigene Adressen bekommen neue Versionen und Termine (nur https, keine internen Adressen)
  *   • Lizenzen: die NXK1-Schlüssel zum eigenen VRChat-Konto (nur lesen)
- *   • Öffentliches Profil (freiwillig) unter u.php?n=<name>
+ *   • Öffentliches Profil (freiwillig) unter /u/<name> (u.php?n=<name>), Felder einzeln freigeben, noindex außer auf Wunsch
  *   • Datenschutz: alle eigenen Daten als JSON, Konto löschen
  */
 require_once APP_ROOT . '/inc/core/common.php';
@@ -109,13 +109,35 @@ function me_site(): string { $s = setting('site_url', ''); if (preg_match('#^htt
 function me_start(int $uid): string { $s = (string)(me_get($uid)['d']['start'] ?? ''); return isset(ME_STARTS[$s]) ? $s : ''; }
 
 // ---------- Öffentliches Profil ----------
+/**
+ * 9.2: Felder, die man einzeln freigeben kann (öffentliche Seite /u/<adresse> und mit Zustimmung verbundene Foren, Scope „presence“).
+ * Nie dabei: E-Mail, 18+-Status/NSFW, Geräte, Welt/Instanz. Die VRChat-ID erscheint nur mit „vrc_link“.
+ */
+const ME_PUB_FIELDS = [
+    'since'    => 'Mitglied seit',
+    'bio'      => 'Über mich',
+    'links'    => 'Links',
+    'role'     => 'Rolle',
+    'vrc_name' => 'VRChat-Anzeigename',
+    'vrc_link' => 'Link zum VRChat-Profil (enthält deine VRChat-ID)',
+    'online'   => 'Online-Status (VRChat läuft gerade, über VRC Nexus – ohne Welt)',
+];
+const ME_SLUG_RE = '/^[a-z0-9][a-z0-9_-]{2,23}$/';
+const ME_SLUG_RESERVED = ['admin', 'root', 'ghostnode', 'api', 'nexus', 'support', 'mod', 'moderator', 'owner', 'u', 'assets', 'inc', 'data', 'oauth'];
+/** Freigegebene Felder; ältere Profile ohne Auswahl: wie bisher Mitglied seit, Text, Links (+ Rolle, wenn eingeschaltet) */
+function me_pub_fields(array $d): array {
+    if (isset($d['pub']) && is_array($d['pub'])) return array_values(array_intersect(array_keys(ME_PUB_FIELDS), $d['pub']));
+    return array_merge(['since', 'bio', 'links'], !empty($d['show_role']) ? ['role'] : []);
+}
+/** Kurze Adresse der Profilseite (/u/<adresse>; ohne Rewrite leitet go.php weiter) */
+function me_profile_url(string $slug): string { return me_site() . '/u/' . rawurlencode($slug); }
 function me_profile_save(int $uid, array $in): array {
     $p = me_get($uid); $d = $p['d'];
     $slug = strtolower(trim((string)($in['slug'] ?? '')));
     $public = !empty($in['public']) ? 1 : 0;
     if ($public) {
-        if (!preg_match('/^[a-z0-9][a-z0-9_-]{2,23}$/', $slug)) throw new RuntimeException('Adresse: 3–24 Zeichen, nur a–z, 0–9, - und _.');
-        if (in_array($slug, ['admin', 'root', 'ghostnode', 'api', 'nexus', 'support', 'mod', 'moderator', 'owner'], true)) throw new RuntimeException('Diese Adresse ist reserviert.');
+        if (!preg_match(ME_SLUG_RE, $slug)) throw new RuntimeException('Adresse: 3–24 Zeichen, nur a–z, 0–9, - und _.');
+        if (in_array($slug, ME_SLUG_RESERVED, true)) throw new RuntimeException('Diese Adresse ist reserviert.');
         $st = site_db()->prepare('SELECT user_id FROM user_prefs WHERE slug = ? AND user_id <> ?');
         $st->execute([$slug, $uid]);
         if ($st->fetch()) throw new RuntimeException('Diese Adresse ist schon vergeben.');
@@ -124,21 +146,76 @@ function me_profile_save(int $uid, array $in): array {
     $links = [];
     foreach (preg_split('/\s+/', (string)($in['links'] ?? '')) as $l) if (preg_match('#^https://[^\s<>"]{4,200}$#', $l) && count($links) < 4) $links[] = $l;
     $d['links'] = $links;
-    $d['show_role'] = !empty($in['show_role']);
+    $d['pub'] = array_values(array_intersect(array_keys(ME_PUB_FIELDS), array_map('strval', (array)($in['pub'] ?? []))));
+    $d['show_role'] = in_array('role', $d['pub'], true);   // ältere Stellen lesen noch show_role
+    $d['index'] = $public && !empty($in['index']);        // Suchmaschinen: nur auf ausdrücklichen Wunsch (sonst noindex)
     $d['federate'] = $public && !empty($in['federate']);   // 8.1: auch auf Partner-Servern zeigen (Föderation)
-    me_put($uid, $d, $public ? $slug : ($slug !== '' && preg_match('/^[a-z0-9][a-z0-9_-]{2,23}$/', $slug) ? $slug : ''), $public);
+    me_put($uid, $d, $public ? $slug : ($slug !== '' && preg_match(ME_SLUG_RE, $slug) ? $slug : ''), $public);
     return me_get($uid);
+}
+/** VRChat-Verbindung des Kontos (nur Name + ID, nie Sitzungsdaten) */
+function me_vrc(int $uid): array {
+    try {
+        require_once APP_ROOT . '/inc/modules/vrchat.php';
+        $st = vrc_db()->prepare('SELECT vrc_id, display_name FROM accounts WHERE user_id = ?');
+        $st->execute([$uid]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        $st->closeCursor();
+        if ($r && preg_match('/^(usr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-z]{10})$/i', (string)$r['vrc_id'])) return ['id' => (string)$r['vrc_id'], 'name' => (string)$r['display_name']];
+    } catch (Throwable $e) { /* ohne VRChat-Modul */ }
+    return [];
+}
+/** Läuft VRChat gerade? (Status der Desktop-App aus client.php, höchstens 5 Minuten alt) – nur ja/nein, nie Welt oder Instanz */
+function me_online(int $uid): bool {
+    try {
+        require_once APP_ROOT . '/inc/modules/vrchat.php';
+        $st = vrc_db()->prepare('SELECT updated, state FROM client_state WHERE user_id = ?');
+        $st->execute([$uid]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        $st->closeCursor();
+        if (!$r || (int)$r['updated'] < time() - 300) return false;
+        $s = json_decode((string)$r['state'], true) ?: [];
+        return !empty($s['running']);
+    } catch (Throwable $e) { return false; }
 }
 function me_public(string $slug): ?array {
     me_schema();
-    if (!preg_match('/^[a-z0-9][a-z0-9_-]{2,23}$/', $slug)) return null;
+    $slug = strtolower($slug);
+    if (!preg_match(ME_SLUG_RE, $slug)) return null;
     $st = site_db()->prepare('SELECT p.*, u.display_name, u.username, u.created_at, r.name AS role_name, r.color AS role_color FROM user_prefs p JOIN users u ON u.id = p.user_id JOIN roles r ON r.id = u.role_id WHERE p.slug = ? AND p.public = 1 AND u.active = 1');
     $st->execute([$slug]);
     $r = $st->fetch();
     if (!$r) return null;
     $d = json_decode((string)$r['data'], true) ?: [];
-    return ['name' => (string)($r['display_name'] ?: $r['username']), 'since' => (string)$r['created_at'], 'bio' => (string)($d['bio'] ?? ''), 'links' => (array)($d['links'] ?? []),
-        'role' => !empty($d['show_role']) ? (string)$r['role_name'] : '', 'role_color' => (string)$r['role_color']];
+    $f = me_pub_fields($d);
+    $on = fn(string $k) => in_array($k, $f, true);
+    $out = ['slug' => $slug, 'name' => (string)($r['display_name'] ?: $r['username']), 'fields' => $f, 'index' => !empty($d['index']),
+        'since' => $on('since') ? (string)$r['created_at'] : '', 'bio' => $on('bio') ? (string)($d['bio'] ?? '') : '', 'links' => $on('links') ? (array)($d['links'] ?? []) : [],
+        'role' => $on('role') ? (string)$r['role_name'] : '', 'role_color' => (string)$r['role_color'], 'vrc_name' => '', 'vrc_url' => '', 'online' => null];
+    if ($on('vrc_name') || $on('vrc_link')) {
+        $v = me_vrc((int)$r['user_id']);
+        if ($v && $on('vrc_name')) $out['vrc_name'] = $v['name'];
+        if ($v && $on('vrc_link')) $out['vrc_url'] = 'https://vrchat.com/home/user/' . rawurlencode($v['id']);
+    }
+    if ($on('online')) $out['online'] = me_online((int)$r['user_id']);
+    return $out;
+}
+/**
+ * 9.2: Was eine verbundene App mit Scope „presence“ (z. B. ein WoltLab-Forum) über das Konto erfährt – nur freigegebene Felder.
+ * online = null heißt „nicht freigegeben“ (nicht: offline).
+ */
+function me_presence(array $user): array {
+    $uid = (int)$user['id'];
+    $p = me_get($uid); $d = $p['d'];
+    $f = me_pub_fields($d);
+    $on = fn(string $k) => in_array($k, $f, true);
+    $out = ['id' => $uid, 'name' => (string)(($user['display_name'] ?? '') !== '' ? $user['display_name'] : $user['username']),
+        'profile_url' => (int)$p['public'] === 1 && $p['slug'] !== '' ? me_profile_url((string)$p['slug']) : null, 'online' => $on('online') ? me_online($uid) : null, 'vrchat' => null];
+    if ($on('vrc_name') || $on('vrc_link')) {
+        $v = me_vrc($uid);
+        if ($v) $out['vrchat'] = array_filter(['name' => $on('vrc_name') ? $v['name'] : '', 'url' => $on('vrc_link') ? 'https://vrchat.com/home/user/' . rawurlencode($v['id']) : ''], fn($x) => $x !== '') ?: null;
+    }
+    return $out;
 }
 
 // ---------- Benachrichtigungs-Center ----------
@@ -298,7 +375,7 @@ function me_export(array $u): array {
     $sess = $db->prepare('SELECT ip, agent, created, last_seen FROM user_sessions WHERE user_id = ?'); $sess->execute([$uid]);
     $log = $db->prepare('SELECT ts, action, detail, ip FROM audit_log WHERE user_id = ? ORDER BY id DESC LIMIT 500'); $log->execute([$uid]);
     $p = me_get($uid);
-    $out = ['exported' => date('c'), 'site' => acc_base_url(), 'account' => $row, 'preferences' => $p['d'], 'public_profile' => ['address' => $p['slug'], 'public' => (bool)$p['public']],
+    $out = ['exported' => date('c'), 'site' => acc_base_url(), 'account' => $row, 'preferences' => $p['d'], 'public_profile' => ['address' => $p['slug'], 'public' => (bool)$p['public'], 'fields' => me_pub_fields($p['d']), 'index' => !empty($p['d']['index'])],
         'sessions' => $sess->fetchAll(), 'activity' => $log->fetchAll()];
     try { $out['dashboard'] = user_kv_all($uid); } catch (Throwable $e) { /* 9.0: Dashboard-Anordnung, Notizbuch, Lesezeichen … */ }
     try {

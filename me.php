@@ -104,17 +104,19 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <div class="me-row"><label>Startseite nach dem Anmelden</label><select name="start"><?php foreach (ME_STARTS as $k => $l) echo '<option value="' . e($k) . '"' . (($d['start'] ?? '') === $k ? ' selected' : '') . '>' . e($l) . '</option>'; ?></select></div>
 <button class="btn">💾 Speichern</button></form>
 
-<?php elseif ($tab === 'profile'): ?>
+<?php elseif ($tab === 'profile'): $pubF = me_pub_fields($d); $hasVrc = (bool)me_vrc($uid); ?>
 <form method="POST" class="me-card"><input type="hidden" name="tab" value="profile"><input type="hidden" name="action" value="profile"><h3>🌐 Öffentliches Profil (freiwillig)</h3>
 <div class="me-row"><label><input type="checkbox" name="public" value="1"<?php echo $p['public'] ? ' checked' : ''; ?>> Profil öffentlich zeigen</label></div>
-<div class="me-row"><label>Adresse</label><code><?php echo e($base); ?>/u.php?n=</code><input type="text" name="slug" maxlength="24" value="<?php echo e($p['slug']); ?>" placeholder="dein-name"></div>
-<div class="me-row"><label>Über mich</label><textarea name="bio" rows="4" maxlength="600" style="flex:1"><?php echo e($d['bio'] ?? ''); ?></textarea></div>
-<div class="me-row"><label>Links (https, max. 4)</label><input type="text" name="links" value="<?php echo e(implode(' ', (array)($d['links'] ?? []))); ?>" placeholder="https://… https://…"></div>
-<div class="me-row"><label><input type="checkbox" name="show_role" value="1"<?php echo !empty($d['show_role']) ? ' checked' : ''; ?>> Rolle anzeigen</label></div>
+<div class="me-row"><label for="me-slug">Adresse</label><code data-no-i18n><?php echo e(me_site()); ?>/u/</code><input type="text" id="me-slug" name="slug" maxlength="24" value="<?php echo e($p['slug']); ?>" placeholder="dein-name"></div>
+<div class="me-row"><label for="me-bio">Über mich</label><textarea id="me-bio" name="bio" rows="4" maxlength="600" style="flex:1"><?php echo e($d['bio'] ?? ''); ?></textarea></div>
+<div class="me-row"><label for="me-links">Links (https, max. 4)</label><input type="text" id="me-links" name="links" value="<?php echo e(implode(' ', (array)($d['links'] ?? []))); ?>" placeholder="https://… https://…"></div>
+<fieldset class="me-row" style="border:0;padding:0;margin:12px 0"><legend class="muted" style="padding:0;margin-bottom:6px">Was andere sehen dürfen – jedes Feld einzeln (gilt für deine Profilseite und für Foren, die du mit deinem Konto verbindest):</legend>
+<div class="me-themes"><?php foreach (ME_PUB_FIELDS as $k => $l) echo '<label><input type="checkbox" name="pub[]" value="' . e($k) . '"' . (in_array($k, $pubF, true) ? ' checked' : '') . (!$hasVrc && in_array($k, ['vrc_name', 'vrc_link'], true) ? ' title="Erst ein VRChat-Konto in VRC Nexus Web verbinden"' : '') . '> ' . e($l) . '</label>'; ?></div></fieldset>
+<div class="me-row"><label><input type="checkbox" name="index" value="1"<?php echo !empty($d['index']) ? ' checked' : ''; ?>> 🔎 Suchmaschinen dürfen die Seite aufnehmen (sonst „noindex“)</label></div>
 <div class="me-row"><label><input type="checkbox" name="federate" value="1"<?php echo !empty($d['federate']) ? ' checked' : ''; ?>> 🛰 Auch auf Partner-Servern zeigen (Föderation – nur Name, Text und Link)</label></div>
-<button class="btn">💾 Speichern</button>
-<?php if ($p['public'] && $p['slug']): ?> <a class="btn" href="u.php?n=<?php echo e(urlencode($p['slug'])); ?>" target="_blank">👁 Ansehen</a><?php endif; ?>
-<p class="muted">Gezeigt werden nur Anzeigename, „Mitglied seit“, dein Text, Links und – wenn du willst – deine Rolle. Keine E-Mail, kein VRChat-Konto.</p></form>
+<button class="btn btn-gold">💾 Speichern</button>
+<?php if ($p['public'] && $p['slug']): ?> <a class="btn" href="u/<?php echo e(rawurlencode($p['slug'])); ?>" target="_blank" rel="noopener">👁 Ansehen</a><?php endif; ?>
+<p class="muted">Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 🔞-Einstellungen, Geräte oder deine Welt. Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.</p></form>
 
 <?php elseif ($tab === 'hooks'): $hooks = (array)($d['hooks'] ?? []); ?>
 <div class="me-card"><h3>🪝 Webhooks</h3><p class="muted">Deine Adressen (z. B. ein Discord-Webhook) bekommen eine Nachricht bei neuen VRC-Nexus-Versionen und kurz vor Terminen. Nur https, keine internen Adressen; nach 10 Fehlern wird ein Webhook pausiert. 🔏 Jede Nachricht ist signiert: <code>X-GhostNode-Signature: sha256=HMAC(Schlüssel, Zeitstempel + "." + Inhalt)</code> und <code>X-GhostNode-Timestamp</code> – so kann dein Server prüfen, dass sie wirklich von GhostNode kommt (Discord ignoriert das einfach).</p>
@@ -141,7 +143,7 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <?php elseif ($tab === 'privacy'): $pv = me_privacy($uid); $pf = fn($do, $label, $cls = '', $extra = '') => '<form method="POST" style="display:inline"><input type="hidden" name="tab" value="privacy"><input type="hidden" name="action" value="priv"><input type="hidden" name="do" value="' . $do . '">' . $extra . '<button class="btn btn-sm ' . $cls . '">' . $label . '</button></form>'; ?>
 <div class="me-card"><h3>🛡 Datenschutz-Center</h3><p class="muted">Alles, was mit deinen Daten passiert, an einem Ort – mit Sofort-Knöpfen. Keine Werbe- oder Tracking-Cookies; nur ein Sitzungs-Cookie für die Anmeldung.</p>
 <table class="me-priv">
-<tr><td>🌐 Öffentliches Profil</td><td><?php echo $pv['public'] ? '<b>sichtbar</b> unter <a href="u.php?n=' . e(rawurlencode($pv['slug'])) . '">u.php?n=' . e($pv['slug']) . '</a>' : 'aus – niemand sieht ein Profil'; ?></td><td><?php echo $pv['public'] ? $pf('public_off', 'Ausschalten') : '<a class="btn btn-sm" href="me.php?tab=profile">Einstellen</a>'; ?></td></tr>
+<tr><td>🌐 Öffentliches Profil</td><td><?php echo $pv['public'] ? '<b>sichtbar</b> unter <a href="u/' . e(rawurlencode($pv['slug'])) . '">/u/' . e($pv['slug']) . '</a>' : 'aus – niemand sieht ein Profil'; ?></td><td><?php echo $pv['public'] ? $pf('public_off', 'Ausschalten') : '<a class="btn btn-sm" href="me.php?tab=profile">Einstellen</a>'; ?></td></tr>
 <tr><td>🖥 Verbundene Geräte (VRC Nexus)</td><td><?php echo $pv['devices'] ? count($pv['devices']) . ' Gerät(e) mit Zugriff' : 'keine'; ?></td><td><?php echo $pv['devices'] ? $pf('devices_all', 'Alle entfernen', 'btn-danger') : ''; ?></td></tr>
 <?php foreach ($pv['devices'] as $dv): ?><tr class="sub"><td>↳ <?php echo e($dv['name']); ?></td><td class="muted"><?php echo e(trim(($dv['platform'] ?? '') . ' ' . ($dv['version'] ?? ''))); ?> · <?php echo $dv['last_seen'] ? 'zuletzt ' . e(date('d.m.Y H:i', (int)$dv['last_seen'])) : 'nie benutzt'; ?></td><td><?php echo $pf('device_revoke', 'Entfernen', '', '<input type="hidden" name="id" value="' . (int)$dv['id'] . '">'); ?></td></tr><?php endforeach; ?>
 <?php $apps = []; foreach ($pv['apps'] ?? [] as $g) $apps[(int)$g['app_id']] = $g; ?>

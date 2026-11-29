@@ -8,6 +8,11 @@ require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/modules/domains.php';
 $uri = (string)($_SERVER['REDIRECT_URL'] ?? $_SERVER['REQUEST_URI'] ?? '/');
 $qs = (string)($_SERVER['REDIRECT_QUERY_STRING'] ?? '');
+// 9.2: /u/<adresse> ohne mod_rewrite → Profilseite (gleiche Prüfung der Adresse wie in u.php)
+if (preg_match('#^((?:/[A-Za-z0-9._-]+)*)/u/([A-Za-z0-9][A-Za-z0-9_-]{2,23})/?$#', $uri, $um) && strpos($um[1], '..') === false) {   // nur eigene Pfade (kein //fremd.example)
+    header('Cache-Control: no-store'); header('Location: ' . $um[1] . '/u.php?n=' . rawurlencode(strtolower($um[2])), true, 302);
+    exit;
+}
 $to = null;
 try { $to = dom_resolve(dom_cfg(), (string)($_SERVER['HTTP_HOST'] ?? ''), $uri); } catch (Throwable $e) { $to = null; }
 if ($to && $to['from'] !== null) {
