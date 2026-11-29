@@ -161,3 +161,18 @@ php my.php tools/tests/livewho_test.php         # gleiche Tests gegen ein lokale
 Geprüft: genau die Anfrage von `apps/nexus-live/live.js` (`{"token","scope":"push"}` + `X-GhostNode-Live`) → nur `{"box"}` (64 hex, gleicher Briefkasten wie
 `toyrelay.php?a=who`), kein 18+ nötig, keine VRChat-ID/Name/18+-Status in der Antwort, 403 ohne/mit falschem/zu kurzem Schlüssel, 401 bei ungültigem/unbekanntem/
 gesperrtem/abgemeldetem Token, 400 ohne `scope: "push"`, `toyrelay.php?a=who` bleibt 18+-pflichtig, keine IP-Bremse mit Schlüssel, Bremse (429) bei Rateversuchen ohne.
+
+## Öffentliche Profilseiten /u/<adresse> und Foren-Kopplung (Scope „presence“, 9.2)
+
+Reine PHP-Tests mit Testkonten (keine echten VRChat-Konten); starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/profile92_test.php              # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/profile92_test.php       # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft: alte Profile ohne Feld-Auswahl wie bisher, jedes Feld einzeln (Mitglied seit, Text, Links, Rolle, VRChat-Name, VRChat-Link, Online-Status), VRChat-ID nur mit
+Freigabe „Link“, nie Welt/Instanz, E-Mail oder 18+-Daten, noindex (Kopfzeile + Meta) außer auf Wunsch, 404 für private/gesperrte/unbekannte Adressen, `/u/<adresse>`
+(Rewrite in `.htaccess`, sonst Weiterleitung über `go.php` ohne offene Weiterleitung), Föderation nur mit freigegebenem Text, Datenexport; OAuth-Code mit Scope
+`presence` → Token nur als SHA-256, `GET presence` nur freigegebene Felder, Forum-Token darf nicht `read`, `POST presence/batch` (Reihenfolge, `null` für ungültige/
+widerrufene/fremde Schlüssel, höchstens 100), Widerruf durch Forum oder Person, gesperrtes Konto bekommt kein Token; `site.tsv` ohne doppelte Einträge.

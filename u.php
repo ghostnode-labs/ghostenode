@@ -58,13 +58,20 @@ body.up{padding:0;display:block}
     <?php if ($pr['since'] !== ''): ?><div class="muted">Mitglied seit <span data-no-i18n><?php echo e(date('m/Y', strtotime($pr['since']) ?: time())); ?></span></div><?php endif; ?>
     </div></div>
 </section>
-<?php if ($pr['bio'] !== ''): ?><section class="up-card sz-m"><h2>Über mich</h2><p class="up-bio user-content"><?php echo e($pr['bio']); ?></p></section><?php endif; ?>
-<?php if ($pr['links']): ?><section class="up-card sz-m"><h2>Links</h2><div class="up-links user-content"><?php foreach ($pr['links'] as $l) echo '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 ' . e(preg_replace('#^https://#', '', $l)) . '</a>'; ?></div></section><?php endif; ?>
-<?php if ($pr['vrc_name'] !== '' || $pr['vrc_url'] !== ''): ?><section class="up-card sz-s"><h2>VRChat</h2>
-    <?php if ($pr['vrc_name'] !== ''): ?><p style="margin:0 0 6px" data-no-i18n><?php echo e($pr['vrc_name']); ?></p><?php endif; ?>
-    <?php if ($pr['vrc_url'] !== ''): ?><a class="btn btn-sm" href="<?php echo e($pr['vrc_url']); ?>" target="_blank" rel="noopener noreferrer nofollow">Profil auf VRChat öffnen ↗</a><?php endif; ?>
-</section><?php endif; ?>
-<?php if ($pr['online'] !== null): ?><section class="up-card sz-s"><h2>Status</h2><p style="margin:0"><span class="up-dot<?php echo $pr['online'] ? ' on' : ''; ?>" aria-hidden="true"></span><?php echo $pr['online'] ? 'Gerade in VRChat' : 'Gerade nicht in VRChat'; ?></p></section><?php endif; ?>
+<?php
+// weitere Karten: Größe S/M je Inhalt; Karten wachsen, bis jede Reihe voll ist (4er-Raster ohne Lücke rechts)
+$cards = [];
+if ($pr['bio'] !== '') $cards[] = [2, '<h2>Über mich</h2><p class="up-bio user-content">' . e($pr['bio']) . '</p>'];
+if ($pr['links']) { $h = ''; foreach ($pr['links'] as $l) $h .= '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 ' . e((string)preg_replace('#^https://#', '', $l)) . '</a>'; $cards[] = [2, '<h2>Links</h2><div class="up-links user-content">' . $h . '</div>']; }
+if ($pr['vrc_name'] !== '' || $pr['vrc_url'] !== '') $cards[] = [1, '<h2>VRChat</h2>' . ($pr['vrc_name'] !== '' ? '<p style="margin:0 0 6px" data-no-i18n>' . e($pr['vrc_name']) . '</p>' : '')
+    . ($pr['vrc_url'] !== '' ? '<a class="btn btn-sm" href="' . e($pr['vrc_url']) . '" target="_blank" rel="noopener noreferrer nofollow">Profil auf VRChat öffnen ↗</a>' : '')];
+if ($pr['online'] !== null) $cards[] = [1, '<h2>Status</h2><p style="margin:0"><span class="up-dot' . ($pr['online'] ? ' on' : '') . '" aria-hidden="true"></span>' . ($pr['online'] ? 'Gerade in VRChat' : 'Gerade nicht in VRChat') . '</p>'];
+// erst kleine Karten auf M (dann bleibt auch im 2er-Raster keine Lücke), dann die letzte Karte strecken
+for ($i = count($cards) - 1; $i >= 0 && array_sum(array_column($cards, 0)) % 4; $i--) if ($cards[$i][0] === 1) $cards[$i][0] = 2;
+$sum = array_sum(array_column($cards, 0));
+if ($cards && $sum % 4) $cards[count($cards) - 1][0] = min(4, $cards[count($cards) - 1][0] + 4 - $sum % 4);
+foreach ($cards as [$w, $html]) echo '<section class="up-card sz-' . ['', 's', 'm', 'l', 'xl'][$w] . '">' . $html . '</section>';
+?>
 <?php endif; ?>
 </div>
 </main>
