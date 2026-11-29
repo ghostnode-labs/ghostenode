@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "time": 1800000000,
+  "server": {"enabled": true, "host": "voice.test.invalid", "port": 64738, "welcome": "Willkommen (Test)", "bandwidth": 72000, "max_users": 100,
+             "guests": false, "foreign_clients": "admin", "token_ttl": 120, "uid_offset": 1000000, "panic_default": "mute"},
+  "groups": {"gn_user": "Alle", "gn_admin": "Admins", "gn_mod": "Mods", "gn_v18": "18+", "gn_role_3": "Rolle 3", "gn_club_7": "Club 7", "gn_club_7_mod": "Club-Leitung 7"},
+  "channels": [
+    {"id": 1, "mumble_id": -1, "parent": 0, "parent_mumble_id": 0, "server_name": "GhostNode", "description": "Allgemein", "kind": "public", "position": 0, "archived": false,
+     "acl": {"enter": ["gn_user", "gn_admin"], "speak": ["gn_user", "gn_admin"], "moderate": ["gn_admin", "gn_mod"], "require": []}},
+    {"id": 2, "mumble_id": -1, "parent": 0, "parent_mumble_id": 0, "server_name": "Club Sternwarte", "description": "Club-Kanal", "kind": "club", "position": 5, "archived": false,
+     "acl": {"enter": ["gn_club_7", "gn_admin"], "speak": ["gn_club_7", "gn_admin"], "moderate": ["gn_club_7_mod", "gn_admin", "gn_mod"], "require": []}},
+    {"id": 3, "mumble_id": -1, "parent": 0, "parent_mumble_id": 0, "server_name": "R-3", "description": "", "kind": "adult", "position": 9, "archived": false,
+     "acl": {"enter": ["gn_v18", "gn_admin"], "speak": ["gn_v18", "gn_admin"], "moderate": ["gn_admin", "gn_mod"], "require": ["gn_v18"]}},
+    {"id": 4, "mumble_id": -1, "parent": 3, "parent_mumble_id": -1, "server_name": "R-4", "description": "", "kind": "adult", "position": 0, "archived": false,
+     "acl": {"enter": ["gn_role_3", "gn_admin"], "speak": ["gn_role_3", "gn_admin"], "moderate": ["gn_admin", "gn_mod"], "require": ["gn_v18"]}},
+    {"id": 5, "mumble_id": -1, "parent": 0, "parent_mumble_id": 0, "server_name": "Altes Archiv", "description": "weg", "kind": "manual", "position": 20, "archived": true,
+     "acl": {"enter": ["gn_admin"], "speak": [], "moderate": ["gn_admin", "gn_mod"], "require": []}}
+  ],
+  "users": [
+    {"uid": 42, "mumble_uid": 1000042, "active": true, "name": "Lüna", "groups": ["gn_user", "gn_role_3", "gn_club_7", "gn_v18"]},
+    {"uid": 43, "mumble_uid": 1000043, "active": false, "name": "", "groups": []},
+    {"uid": 1, "mumble_uid": 1000001, "active": true, "name": "Owner", "groups": ["gn_user", "gn_admin", "gn_mod", "gn_role_1", "gn_v18"]}
+  ]
+}
