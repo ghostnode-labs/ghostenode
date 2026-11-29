@@ -191,7 +191,7 @@ $idOf = function (string $n) use ($so) { foreach (vip_entries($so) as $r) if ($r
 vip_entry_move($idOf('Charlie'), -1); t($names() === ['Bravo', 'Charlie', 'alpha'], '▲ eine Stelle nach oben');
 vip_entry_move($idOf('alpha'), -2); t($names() === ['alpha', 'Bravo', 'Charlie'], '⤒ ganz nach oben');
 vip_entry_move($idOf('alpha'), 2); t($names() === ['Bravo', 'Charlie', 'alpha'], '⤓ ganz nach unten');
-vip_entry_save($so, ['name' => 'Delta']); t(end(array_values($names())) === 'Delta' || $names()[3] === 'Delta', 'neuer Eintrag landet bei eigener Reihenfolge am Ende');
+vip_entry_save($so, ['name' => 'Delta']); t(array_slice($names(), -1) === ['Delta'] || $names()[3] === 'Delta', 'neuer Eintrag landet bei eigener Reihenfolge am Ende');
 $srt('name'); vip_entry_move($idOf('Charlie'), -1); t(vip_list_sort($so) === 'manual', '▲ bei anderer Sortierung schaltet auf „Eigene Reihenfolge“');
 $ord = fn() => array_map(fn($l) => (int)$l['id'], vip_lists());
 $before = $ord(); $i = array_search($so, $before, true);
@@ -262,6 +262,8 @@ t($js['board']['bg'] === VIP_BOARD_BG && $js['groups']->STAFF['anim'] === 'glow'
 vip_list_bg_set($vip, '#f7f7f2');
 t(vip_board_bg(vip_list($vip)) === '#f7f7f2' && vip_style_save($vip, ['grp' => 'kofi', 'color' => '#ffd700', 'fix' => 1])['color'] !== '#ffd700'
   && vip_contrast(vip_styles($vip)['KOFI']['color'], '#f7f7f2') >= 4.5, 'heller Hintergrund: helle Farbe wird abgedunkelt');
+t(array_reduce(['#777777', '#7a7a7a', '#808080', '#5a6b7c', '#3a7ab8'], fn($ok, $bgx) => $ok && vip_contrast(vip_fix_contrast('#808080', $bgx), $bgx) >= 4.5 && vip_contrast(vip_fix_contrast('#38d5e6', $bgx), $bgx) >= 4.5, true),
+  'mittlere Hintergründe: „anpassen“ erreicht immer ≥ 4,5:1');
 $bad = false; try { vip_list_bg_set($vip, 'url(x)'); } catch (InvalidArgumentException $x) { $bad = true; }
 t($bad, 'Hintergrund nur als Farbe');
 vip_list_bg_set($vip, VIP_BOARD_BG); vip_style_delete($vip, 'kofi');

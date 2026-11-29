@@ -294,13 +294,15 @@ function vip_auto_text(string $bg): string { return vip_contrast('#000000', $bg)
 /** Farbe so weit aufhellen/abdunkeln (Farbton bleibt), bis sie ≥ 4,5:1 zum Hintergrund hat */
 function vip_fix_contrast(string $color, string $bg): string {
     if (vip_contrast($color, $bg) >= VIP_MIN_CONTRAST) return $color;
-    $to = vip_lum($bg) < 0.18 ? 255 : 0;
     [$r, $g, $b] = sscanf($color, '#%02x%02x%02x');
-    for ($t = 0.05; $t <= 1.0001; $t += 0.05) {
+    // zuerst in die Richtung mit mehr Spielraum (dunkler Hintergrund → heller), dann die andere; bei mittleren Tönen gewinnt der kleinere Schritt
+    $dirs = vip_lum($bg) < 0.18 ? [255, 0] : [0, 255];
+    $best = null;
+    foreach ($dirs as $to) for ($t = 0.05; $t <= 1.0001; $t += 0.05) {
         $c = sprintf('#%02x%02x%02x', (int)round($r + ($to - $r) * $t), (int)round($g + ($to - $g) * $t), (int)round($b + ($to - $b) * $t));
-        if (vip_contrast($c, $bg) >= VIP_MIN_CONTRAST) return $c;
+        if (vip_contrast($c, $bg) >= VIP_MIN_CONTRAST) { if ($best === null || $t < $best[1]) $best = [$c, $t]; break; }
     }
-    return $to ? '#ffffff' : '#000000';
+    return $best ? $best[0] : vip_auto_text($bg);   // Schwarz oder Weiß erreicht gegen jeden Hintergrund ≥ 4,58:1
 }
 function vip_board_bg(array $list): string { return vip_hex((string)($list['board_bg'] ?? '')) ?: VIP_BOARD_BG; }
 function vip_list_bg_set(int $list_id, string $bg): void {

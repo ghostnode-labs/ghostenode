@@ -97,6 +97,8 @@ t(ps_stats_data(30, 0, $user('stranger'))['count'] === 0 && ps_stats_data(30, 0,
 $err = ''; try { ps_stats_data(30, $sid, $user('club')); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
 t($err !== '', 'Statistik eines fremden Slots wird abgelehnt');
 t(ps_stats_data(7, $sid, $user('own'))['idx'] === [['idx' => 1, 'n' => 1]], 'Statistik je Slot zeigt die festen Adressen');
+$db->prepare('INSERT INTO hits_idx (slot_id, day, idx, n) VALUES (?, ?, ?, ?)')->execute([$sid, date('Y-m-d', time() - 120 * 86400), 2, 5]);
+t(ps_prune_hits() === 1 && (int)$db->query('SELECT COUNT(*) FROM hits_idx WHERE slot_id = ' . $sid)->fetchColumn() === 1 && (int)$db->query('SELECT COUNT(*) FROM hits WHERE slot_id = ' . $sid)->fetchColumn() === 3, 'Aufräumen: alte ?i=N-Zähler (> 90 Tage) weg, Tageszähler bleiben');
 
 // ---------- Zeitplan & Konflikte ----------
 $day = strtotime('tomorrow 18:00');

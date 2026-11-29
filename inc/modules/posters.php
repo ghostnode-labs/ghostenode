@@ -808,7 +808,14 @@ function ps_log_list(int $slot): array {
 function ps_task(): string {
     $f = ps_ftp_import();
     $l = ps_refresh_live(30);
+    ps_prune_hits();
     return $f['n'] . ' per FTP übernommen' . ($f['errors'] ? ' (' . count($f['errors']) . ' Fehler)' : '') . ' · ' . $l . ' Live-Bilder aktualisiert';
+}
+
+/** 9.3: Zähler der festen Adressen ?i=N nur so lange behalten, wie die Statistik sie zeigt (90 Tage); Tageszähler „hits“ bleiben wie bisher */
+function ps_prune_hits(): int {
+    try { $st = ps_db()->prepare('DELETE FROM hits_idx WHERE day < ?'); $st->execute([date('Y-m-d', time() - 91 * 86400)]); return $st->rowCount(); }
+    catch (Throwable $e) { return 0; }
 }
 
 /** Übersicht für die Admin-Zentrale */
