@@ -22,3 +22,8 @@
 /* frei wählbare Farben (z. B. Rollenfarbe, im HTML als --rc) als Schrift: mit Dunkel mischen, damit jede Farbe auf Hell lesbar bleibt (≥ 4,5:1) */
 :root[data-site-theme="warm"] [style*="--rc"]:is(small, span:not(.av), a:not(.dh-avatar), b) { color: color-mix(in srgb, var(--rc) 35%, #141413) !important; }
 :root[data-site-theme="warm"] body::before { display: none; }   /* Bildschirm-Zeilenraster der dunklen HUD-Optik entfällt */
+/* 9.3 Poster-Statistik: Balken/Legende gleich eingefärbt, Raster zurückhaltend */
+:root[data-site-theme="warm"] .ps-sw.vrc, :root[data-site-theme="warm"] .ps-ch-vrc { background: #c15f3c; fill: #c15f3c; }
+:root[data-site-theme="warm"] .ps-sw.oth, :root[data-site-theme="warm"] .ps-ch-oth { background: #8a877d; fill: #8a877d; }
+:root[data-site-theme="warm"] .ps-ch-grid { stroke: rgba(86, 84, 77, .25); }
+:root[data-site-theme="warm"] .ps-ch-bar.on .ps-ch-hit { fill: rgba(86, 84, 77, .10); }

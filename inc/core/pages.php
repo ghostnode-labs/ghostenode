@@ -39,6 +39,9 @@ const PAGE_DEFAULTS = [
     'poster.php'           => ['VRChat-Poster', '🖼️', 'Feste Bild-Adressen für VRChat-Welten: Bild tauschen per Upload, Bildlink oder FTP – Rotation, Zeitplan, Rechte', 'Community', 'public'],
     'market.php'           => ['Marktplatz', '🧩', 'Plugins, Widgets, Themes, Automationen und OSC-Szenen für VRC Nexus, D2 Nexus und das Dashboard – finden, bewerten, einreichen', 'Community', 'public'],
     'assets.php'           => ['Asset-Sammlung', '📦', 'Assets für VRChat-Creator mit klarer Lizenz-Angabe – Link zum Download oder Shop', 'Community', 'public'],
+    'contests.php'         => ['Wettbewerbe & Game-Jams', '🏆', 'Mitmachen, einreichen und abstimmen – mit Kategorien, geheimer Abstimmung und Ergebnissen', 'Community', 'public'],
+    'showcase.php'         => ['Showcase', '✨', 'Wöchentliche Highlights: Gewinner, Welten, Avatare, Tutorials und Projekte aus der Community – mit Archiv', 'Community', 'public'],
+    'tutorials.php'        => ['Tutorials', '📘', 'Schritt-für-Schritt-Anleitungen mit Bildern und Videos – geprüft von der Redaktion', 'Community', 'public'],
     'nsfw.php'             => ['NSFW-Galerie', '🔞', 'Bilder-APIs (e621, Rule34, Danbooru, Gelbooru …) durchsuchen, Favoriten & Discord – 18+', 'Community', 'users'],
     'linkcheck.php'        => ['Link-Check', '🩺', 'Prüft alle Links der Hubs auf Erreichbarkeit', 'System', 'public'],
     'backup.php'           => ['Backup', '💾', 'Alle Daten als ZIP herunterladen', 'System', 'users'],
@@ -56,7 +59,7 @@ const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 
 /** Seiten, die nie im Register auftauchen (Hilfsdateien) */
 const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php', 'nexuswiki.php', 'wiki.php', 'dashboard.php', 'p.php', 'page.php', 'preview.php', 'vrcx.php', 'widgets.php', 'client.php', 'cron.php',
     // Schnittstellen (keine Seiten): App-APIs, Anmeldung, Sitzungs-Wächter
-    'auth-discord.php', 'd2auth.php', 'd2chat.php', 'nexuspulse.php', 'nexuslic.php', 'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'toyrelay.php', 'session.php', 'nexusdeck.php', 'vip.php', 'kofi.php',
+    'auth-discord.php', 'd2auth.php', 'd2chat.php', 'nexuspulse.php', 'nexuslic.php', 'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'toyrelay.php', 'session.php', 'nexusdeck.php', 'vip.php', 'kofi.php', 'media.php',
     // 6.6: eigene Bereiche (im Menü fest bzw. persönlich)
     'me.php', 'u.php', 'search.php', 'downloads.php', 'offline.php',
     // interne Seiten (Anmeldung für Fremd-Apps, Entwickler, Themes, Übersetzen, Föderation, 404, Status) – direkt erreichbar, aber nicht im Menü
