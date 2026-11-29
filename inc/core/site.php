@@ -66,6 +66,8 @@ const PERMISSIONS = [
     'contests.manage'        => ['Wettbewerbe & Game-Jams: alle verwalten, disqualifizieren, Stimmen ungültig machen, Meldungen & Einstellungen', 'Community'],
     'showcase.edit'          => ['Showcase: wöchentliche Highlights auswählen, ordnen und bearbeiten', 'Community'],
     'tutorials.write'        => ['Tutorials schreiben und zur Prüfung einreichen', 'Community'],
+    'archive.manage'         => ['Archiv: Webseiten-Versionshinweise und Ankündigungen schreiben, bearbeiten, ausblenden und löschen', 'Inhalte'],
+    'feedback.manage'        => ['Rückmelde-Center: Ideen und Fehlermeldungen prüfen, Status setzen, antworten, Duplikate zusammenführen, ausblenden und löschen', 'Community'],
     'tutorials.review'       => ['Tutorials prüfen, veröffentlichen, ablehnen und zurückziehen + Kategorien', 'Community'],
 ];
 

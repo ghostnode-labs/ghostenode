@@ -53,6 +53,8 @@ const PAGE_DEFAULTS = [
     'Roadmap.php'          => ['Roadmap', '🗺️', 'Was als Nächstes kommt: VRC Nexus 5.x, Webseite 2.0 & mehr', 'Community', 'public'],
     'admin.php'            => ['Admin-Zentrale', '⚙️', 'Benutzer, Rechte, Seiten, Protokoll & System', 'System', 'public'],
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
+    'archiv.php'           => ['Archiv', '🗄', 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks', 'Community', 'public'],
+    'feedback.php'         => ['Rückmelde-Center', '💡', 'Ideen und Fehler melden, Ideen unterstützen und den Stand verfolgen', 'Community', 'public'],
     'newsletter.php'       => ['Creator-Newsletter', '📰', 'Neuigkeiten für Creator per E-Mail – nur mit Bestätigung, Abmelden mit einem Klick', 'Community', 'public'],
     'datenschutz.php'      => ['Datenschutz', '🛡', 'Datenschutzerklärung für die Webseite und die Apps (VRC Nexus, D2 Nexus, Discord-Bot)', 'System', 'public'],
 ];

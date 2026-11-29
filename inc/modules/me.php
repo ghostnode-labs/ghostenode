@@ -465,6 +465,7 @@ function me_export(array $u): array {
         if ($acc) $out['vrchat'] = ['vrc_id' => $acc['vrc_id'] ?? '', 'display_name' => $acc['display_name'] ?? '', 'note' => 'Sitzungs-Cookies werden verschlüsselt gespeichert und nicht exportiert.'];
     } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; if ($c = cr_export($uid)) $out['creator'] = $c; } catch (Throwable $e) { /* 9.3: Creator-Seite, Portfolio, Wartelisten, Board */ }
+    try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_export($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center */ }
     return $out;
 }
 /** Konto löschen – nur mit Bestätigung; Besitzer-/Systemkonten nicht */
@@ -479,6 +480,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
     try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
     try { require_once __DIR__ . '/newsletter.php'; news_delete_user($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
+    try { require_once __DIR__ . '/feedback.php'; fb_delete_user($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center (Meldungen, Stimmen, Screenshots) */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }
@@ -494,6 +496,7 @@ function me_privacy(int $uid): array {
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; $acc = vrc_account($uid); $out['vrchat'] = !empty($acc['vrc_id']); } catch (Throwable $e) { /* egal */ }
     try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_sub_of_user($uid); } catch (Throwable $e) { $out['newsletter'] = null; }   // 9.3
     try { require_once __DIR__ . '/collab.php'; $q = cb_db()->prepare("SELECT COUNT(*) FROM collab_posts WHERE user_id = ? AND status IN ('open', 'review')"); $q->execute([$uid]); $out['collab'] = (int)$q->fetchColumn(); } catch (Throwable $e) { $out['collab'] = 0; }
+    try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_count_user($uid); } catch (Throwable $e) { $out['feedback'] = ['items' => 0, 'votes' => 0]; }   // 9.4
     return $out;
 }
 function me_privacy_act(int $uid, string $act, array $in): string {
@@ -530,6 +533,11 @@ function me_privacy_act(int $uid, string $act, array $in): string {
             news_unsubscribe_user($uid);
             audit('Datenschutz', 'Newsletter abgemeldet', 'info');
             return 'Vom Newsletter abgemeldet – deine Adresse ist gelöscht.';
+        case 'feedback_delete':   // 9.4: alle eigenen Meldungen, Stimmen und Screenshots löschen
+            require_once __DIR__ . '/feedback.php';
+            $n = fb_delete_user($uid);
+            audit('Datenschutz', 'Rückmeldungen gelöscht (' . $n . ')', 'info');
+            return $n ? 'Deine ' . $n . ' Meldung(en) samt Screenshots und deine Stimmen sind gelöscht.' : 'Deine Stimmen sind entfernt (keine eigenen Meldungen vorhanden).';
         case 'collab_close':   // 9.3: alle eigenen Kollab-Gesuche schließen
             require_once __DIR__ . '/collab.php';
             cb_db()->prepare("UPDATE collab_posts SET status = 'closed', updated = ? WHERE user_id = ? AND status IN ('open', 'review')")->execute([time(), $uid]);

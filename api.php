@@ -10,6 +10,7 @@ require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/webapi.php';
 require_once __DIR__ . '/inc/modules/market.php';   // mk_base_url (OAuth-Doku)
+require_once __DIR__ . '/inc/modules/webapi_docs.php';   // 9.4: Verzeichnis der dokumentierten Endpunkte (Tabelle + Spielwiese)
 
 $path = (string)($_GET['r'] ?? '');
 $apiV = (string)($_GET['v'] ?? '') === '2' ? 2 : 1;   // 8.1: API v2 (api.php/v2/<endpunkt> oder ?v=2&r=…)
@@ -57,22 +58,7 @@ if ($u && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 $keys = $u ? wa_keys((int)$u['id']) : [];
 $base = ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'ghostnode-labs.dev') . strtok($_SERVER['REQUEST_URI'] ?? '/api.php', '?');
-$EP = [
-    ['GET', 'status', '–', 'Dienst-Status, ob der Schlüssel erkannt wurde', '{"ok":true,"service":"ghostnode-web-api","version":1,"authed":false}'],
-    ['GET', 'versions', '–', 'VRC-Nexus-Versionen mit Downloads (<code>limit</code> 1–100)', '{"items":[{"version":"5.3.0","date":"…","downloads":[…]}]}'],
-    ['GET', 'versions/latest', '–', 'Neueste Version', '{"version":"5.3.0","downloads":[…]}'],
-    ['GET', 'news', '–', 'Offizielle VRChat-News (<code>kind</code>: patch, dev, security, creator, news · <code>limit</code>)', '{"items":[{"title":"…","kind":"patch","url":"…"}]}'],
-    ['GET', 'bot/feed', '–', 'Für Bots: Versionen, Störungen und VRChat-News in einer Liste (<code>since</code>, <code>types</code>=release,incident,resolved,news, <code>limit</code>, <code>format=discord</code>) – siehe <a href="#bots">Bots</a>', '{"items":[{"type":"release","id":"release:8.0.8","time":1764240000,"title":"VRC Nexus 8.0.8","url":"…"}],"next_since":1764240000}'],
-    ['GET', 'market', '–', 'Plugin-Katalog des Marktplatzes', '{"plugins":[…]}'],
-    ['GET', 'me', 'read', 'Wem der Schlüssel gehört', '{"id":3,"name":"Luna","scopes":["read"]}'],
-    ['GET', 'pages', 'read', 'Seiten des Dashboards, die das Konto sehen darf', '{"items":[{"title":"Kalender","url":"calendar.php"}]}'],
-    ['GET', 'calendar', 'read', 'Termine & Countdowns der nächsten Tage (<code>days</code> 1–90)', '{"items":[{"title":"Stammtisch","start":"2026-12-01T19:00:00+01:00"}]}'],
-    ['GET', 'community/feed', 'community', 'Nexus-Community (SFW): <code>q</code>, <code>tag</code>, <code>author</code>, <code>before</code>', '{"items":[{"id":12,"text":"…","tags":["vrchat"]}]}'],
-    ['GET', 'community/trends', 'community', 'Hashtags, meistbeachtete Beiträge, aktive Leute (7 Tage)', '{"tags":[{"tag":"vrchat","n":4}]}'],
-    ['GET', 'presence', 'presence', 'Foren-Kopplung (9.2): Name und nur die freigegebenen Profil-Felder; <code>online</code>/<code>vrchat</code> = <code>null</code> heißt „nicht freigegeben“', '{"id":3,"name":"Luna","profile_url":"https://…/u/luna","online":true,"vrchat":{"name":"Luna"}}'],
-    ['POST', 'presence/batch', '–', 'Wie <code>presence</code> für viele verbundene Konten auf einmal (JSON <code>{"tokens":["gno_…"]}</code>, höchstens 100; ungültige/widerrufene → <code>null</code>)', '{"items":[{"id":3,"online":false,…},null]}'],
-    ['POST', 'community/post', 'community', 'Beitrag posten (JSON <code>{"text":"…","parent":0}</code>)', '{"post":{…},"msg":"Gepostet."}'],
-];
+$EP = wad_endpoints();   // 9.4: ein Verzeichnis für Tabelle, Parameter-Doku und Spielwiese (inc/modules/webapi_docs.php)
 $WS_OPS = [
     ['hello', '–', 'Version, Befehle, Themen (geht ohne Anmeldung; kommt auch automatisch als <code>welcome</code>)'],
     ['auth', '<code>token</code>', 'Anmelden mit dem Zugangsschlüssel aus VRC Nexus (oder <code>?token=</code> in der Adresse)'],
@@ -117,10 +103,16 @@ body.ap{padding:0;display:block}
 .ap-key{font-family:monospace;font-size:.95rem;color:#50fa7b;word-break:break-all;background:#05080d;padding:10px;border:1px dashed #50fa7b}
 .ap-copy{position:absolute;top:6px;right:6px;font-size:.75rem}
 .ok{color:#50fa7b}.bad{color:var(--accent-red)}
+.ap-det{margin-top:8px}.ap-det summary{cursor:pointer;min-height:28px;display:flex;align-items:center;color:var(--accent-cyan)}.ap-ptbl{margin:8px 0}
+.ap-pg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:12px 0}.ap-pg>.sz-m{grid-column:span 2}.ap-pg>*{min-width:0}
+@media(max-width:979px){.ap-pg{grid-template-columns:minmax(0,1fr)}.ap-pg>*{grid-column:1 / -1 !important}}
+.ap-f{margin:0 0 10px;display:flex;flex-direction:column;gap:4px}.ap-f label{font-size:.82rem;color:var(--text-muted)}.ap-f input,.ap-f select,.ap-f textarea{width:100%;box-sizing:border-box;min-height:36px;font-family:inherit}.ap-f textarea{font-family:monospace;font-size:.82rem}
+.ap-chk{display:flex;gap:8px;align-items:center;min-height:28px;font-size:.85rem;margin:6px 0}.ap-act{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.ap-pg pre{white-space:pre-wrap;overflow-wrap:anywhere}.ap-pg pre:focus-visible,.ap-pg .btn:focus-visible,.ap-pg input:focus-visible,.ap-pg select:focus-visible,.ap-pg textarea:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
 @media(max-width:820px){.ap-wrap{grid-template-columns:minmax(0,1fr)}.ap-wrap>*{min-width:0}.ap pre{overflow-x:auto}.ap table{display:block;overflow-x:auto}.ap code{overflow-wrap:anywhere}.ap-toc{position:static;flex-direction:row;flex-wrap:wrap}.ap-toc b{width:100%}}
 </style></head><body class="ap"><div class="ap-wrap">
 <nav class="ap-toc"><b>Überblick</b><a href="#start">Start</a><a href="#keys">API-Schlüssel</a><a href="#oauth">OAuth</a><a href="#bots">Bots</a>
-<b>Web-API</b><a href="#web">Grundlagen</a><a href="#web-ep">Endpunkte</a><a href="#web-ex">Beispiele</a><a href="#errors">Fehler &amp; Limits</a>
+<b>Web-API</b><a href="#web">Grundlagen</a><a href="#web-ep">Endpunkte</a><a href="#playground">Spielwiese</a><a href="#web-ex">Beispiele</a><a href="#errors">Fehler &amp; Limits</a>
 <b>Client-API</b><a href="#client">Verbinden</a><a href="#client-ops">Befehle</a><a href="#client-topics">Ereignisse</a><a href="#client-actions">Aktionen</a><a href="#client-ex">Beispiele</a>
 <b>Sonst</b><a href="#rules">Regeln</a><a href="changelog.php">Changelog</a></nav>
 <main class="ap">
@@ -130,7 +122,7 @@ body.ap{padding:0;display:block}
 <h2 id="keys">🔑 Deine API-Schlüssel</h2>
 <?php if (!$u): ?><div class="ap-card"><a href="admin.php?next=api.php" style="color:var(--accent-cyan)">Anmelden</a>, um Schlüssel zu erstellen. Öffentliche Endpunkte (Status, Versionen, News, Marktplatz) gehen auch ohne.</div>
 <?php else: ?>
-<?php if ($newKey): ?><div class="ap-card"><b class="ok">✓ Neuer Schlüssel – nur jetzt sichtbar, bitte sicher speichern:</b><div class="ap-key" id="nk"><?= e($newKey) ?></div></div><?php endif; ?>
+<?php if ($newKey): ?><div class="ap-card"><b class="ok">✓ Neuer Schlüssel – nur jetzt sichtbar, bitte sicher speichern:</b><div class="ap-key" id="nk"><?= e($newKey) ?></div><p style="margin:10px 0 0"><button type="button" class="btn btn-sm" id="nkUse">🧪 In der Spielwiese verwenden</button></p></div><?php endif; ?>
 <?php if ($msg): ?><p class="ok"><?= e($msg) ?></p><?php endif; ?><?php if ($err): ?><p class="bad"><?= e($err) ?></p><?php endif; ?>
 <div class="ap-card"><form method="POST" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input type="hidden" name="action" value="key_create">
 <input type="text" name="name" maxlength="40" placeholder="Name, z. B. „Discord-Bot“" style="flex:1;min-width:180px">
@@ -148,7 +140,36 @@ body.ap{padding:0;display:block}
 
 <h3 id="web-ep">Endpunkte</h3>
 <table><tr><th>Methode</th><th>Endpunkt</th><th>Recht</th><th>Beschreibung</th></tr>
-<?php foreach ($EP as [$m, $p, $s, $d]): ?><tr><td><span class="m <?= $m ?>"><?= $m ?></span></td><td><code><?= e($p) ?></code></td><td class="sc"><?= e($s) ?></td><td><?= $d ?></td></tr><?php endforeach; ?></table>
+<?php foreach ($EP as $x): ?><tr id="ep-<?= e(str_replace('/', '-', $x['p'])) ?>"><td><span class="m <?= e($x['m']) ?>"><?= e($x['m']) ?></span></td><td><code><?= e($x['p']) ?></code></td><td class="sc"><?= e($x['scope'] ?: '–') ?></td><td><?= $x['sum'] ?>
+<details class="ap-det"><summary>Parameter, Antwort &amp; Ausprobieren</summary>
+<?php if ($x['params']): ?><table class="ap-ptbl"><tr><th>Name</th><th>Ort</th><th>Typ</th><th>Pflicht</th><th>Beschreibung</th></tr>
+<?php foreach ($x['params'] as $pa): ?><tr><td><code><?= e($pa[0]) ?></code></td><td><?= $pa[1] === 'body' ? 'JSON-Inhalt' : 'Adresse' ?></td><td><?= e($pa[2]) ?></td><td><?= $pa[3] ? 'ja' : 'nein' ?></td><td><?= $pa[4] ?></td></tr><?php endforeach; ?></table>
+<?php else: ?><p class="muted" style="margin:6px 0">Keine Parameter.</p><?php endif; ?>
+<p style="margin:6px 0 2px"><b>Beispielantwort</b> (gekürzt, erfundene Werte)</p><pre><?= e($x['res']) ?></pre>
+<a href="#playground" class="btn btn-sm" data-ep="<?= e($x['m'] . ' ' . $x['p']) ?>">🧪 In der Spielwiese öffnen</a></details></td></tr><?php endforeach; ?></table>
+<p class="muted" style="font-size:.85rem">Dokumentiert sind die öffentlichen und die kontobezogenen Endpunkte. Interne Schnittstellen (Verwaltung, Sprach-Dienst, signierte Dienst-Aufrufe) gehören nicht zur offenen API und stehen hier bewusst nicht.</p>
+
+<h3 id="playground">🧪 Spielwiese</h3>
+<p>Probiere die Web-API direkt im Browser aus – mit deinem <b>eigenen</b> API-Schlüssel. Die Anfrage geht an <b>diese</b> Webseite und wird wie jede andere gezählt (<b>30/min</b> ohne, <b>120/min</b> mit Schlüssel). Der Schlüssel bleibt im Browser: er wird nur als <code>Authorization</code>-Kopfzeile gesendet, nie in der Adresse, nie gespeichert und nie in einem Cookie (die Anfrage trägt keine Cookies). Auf Wunsch bleibt er bis zum Schließen des Tabs im Browser-Speicher.</p>
+<div class="ap-pg nx-masonry" id="pg">
+<section class="ap-card sz-m" aria-labelledby="pgT"><h4 id="pgT" style="margin:0 0 10px">Anfrage</h4>
+<div class="ap-f"><label for="pgEp">Endpunkt</label><select id="pgEp"><?php foreach ($EP as $x): ?><option value="<?= e($x['m'] . ' ' . $x['p']) ?>"><?= e($x['m'] . ' /' . $x['p'] . ($x['scope'] ? '  · ' . $x['scope'] : '')) ?></option><?php endforeach; ?></select></div>
+<div class="ap-f"><label for="pgVer">Version</label><select id="pgVer"><option value="1">v1 (Standard)</option><option value="2">v2 (Seiten &amp; einheitliche Hülle)</option></select></div>
+<div class="ap-f"><label for="pgKey">API-Schlüssel (<code>gnk_…</code>) – leer = ohne Schlüssel</label><input type="password" id="pgKey" autocomplete="off" spellcheck="false" placeholder="gnk_…" maxlength="60"></div>
+<label class="ap-chk"><input type="checkbox" id="pgRem"> Schlüssel bis zum Schließen des Tabs merken</label>
+<p class="muted" style="font-size:.8rem;margin:0 0 10px"><?php if ($u): ?>Den vollen Schlüssel zeigt die Seite nur beim Erstellen (<a href="#keys">oben</a>) – danach steht nur eine Prüfsumme. Brauchst du einen neuen? Erstelle einen mit den Rechten, die der Endpunkt braucht.<?php else: ?>Ohne Schlüssel gehen nur die öffentlichen Endpunkte. <a href="admin.php?next=api.php">Anmelden</a>, um einen eigenen Schlüssel zu erstellen.<?php endif; ?></p>
+<div id="pgParams"></div>
+<div class="ap-f" id="pgBodyBox" hidden><label for="pgBody">JSON-Inhalt (POST)</label><textarea id="pgBody" rows="5" spellcheck="false"></textarea></div>
+<div class="ap-f"><label for="pgUrl">Adresse</label><input type="text" id="pgUrl" readonly></div>
+<div class="ap-act"><button type="button" class="btn btn-gold" id="pgSend">▶ Senden</button><button type="button" class="btn" id="pgCurl">📋 Als curl kopieren</button></div>
+<label class="ap-chk"><input type="checkbox" id="pgCurlKey"> Schlüssel im curl-Befehl einsetzen (sonst <code>$GN_KEY</code>)</label>
+</section>
+<section class="ap-card sz-m" aria-labelledby="pgR"><h4 id="pgR" style="margin:0 0 10px">Antwort</h4>
+<p id="pgStat" role="status" aria-live="polite" class="muted" style="margin:0 0 8px">Noch nichts gesendet.</p>
+<pre id="pgOut" tabindex="0" style="max-height:480px;margin:0">–</pre>
+<div class="ap-act"><button type="button" class="btn btn-sm" id="pgCopy">📋 Antwort kopieren</button></div>
+</section>
+</div>
 
 <h3 id="web-ex">Beispiele</h3>
 <pre>curl "<?= e($base) ?>?r=versions/latest"
@@ -253,5 +274,87 @@ asyncio.run(main())</pre>
 <ul><li>Schlüssel sind geheim – nicht in öffentlichen Code, Streams oder Screenshots.</li><li>Keine Massen-Abfragen: Ergebnisse zwischenspeichern, Limits einhalten.</li>
 <li>Posts über die API sind normale Community-Beiträge: gleiche Regeln, Melde- und Moderations-Werkzeuge.</li><li>Missbrauch führt zum Widerruf der Schlüssel bzw. zur Sperre in der Community.</li></ul>
 </main></div>
+<script type="application/json" id="wa-data"><?= json_encode(['path' => (string)parse_url($base, PHP_URL_PATH), 'eps' => wad_playground()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<script>
+// 9.4 Spielwiese: ruft die echte Web-API dieser Webseite auf (gleiche Herkunft, ohne Cookies → kein CSRF-Angriffspunkt; der Schlüssel geht nur als Kopfzeile raus)
+(function () {
+    const D = JSON.parse(document.getElementById('wa-data').textContent), $ = id => document.getElementById(id);
+    const ep = $('pgEp'); if (!ep) return;
+    const KEY_RX = /^gn[ko]_[0-9a-f]{40}$/;
+    let manualBody = false, last = 0, lastText = '';
+    const cur = () => D.eps.find(x => x.m + ' ' + x.p === ep.value) || D.eps[0];
+    const store = { get(k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }, set(k, v) { try { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) {} } };
+    function field(p) {
+        const w = document.createElement('div'); w.className = 'ap-f';
+        const l = document.createElement('label'); l.textContent = p.name + (p.req ? ' *' : '') + ' – ' + p.desc + (p.in === 'body' ? ' (Inhalt)' : ''); l.htmlFor = 'pgp-' + p.name;
+        const i = document.createElement('input'); i.type = 'text'; i.id = 'pgp-' + p.name; i.dataset.name = p.name; i.dataset.in = p.in; i.dataset.type = p.type; i.value = p.ex || ''; i.autocomplete = 'off'; i.maxLength = 3000;
+        i.addEventListener('input', () => { manualBody = false; refresh(); });
+        w.append(l, i); return w;
+    }
+    function build() {
+        const e = cur(), box = $('pgParams'); box.textContent = '';
+        e.params.forEach(p => box.appendChild(field(p)));
+        $('pgBodyBox').hidden = e.m !== 'POST'; manualBody = false; refresh();
+    }
+    function values(where) { const o = {}; document.querySelectorAll('#pgParams input').forEach(i => { if (i.dataset.in === where && i.value.trim() !== '') o[i.dataset.name] = i; }); return o; }
+    function bodyJson() {
+        const o = {}, v = values('body');
+        for (const k in v) { const t = v[k].dataset.type, x = v[k].value.trim(); if (t === 'int') o[k] = Number(x); else if (t === 'json') { try { o[k] = JSON.parse(x); } catch (e) { o[k] = x; } } else o[k] = x; }
+        return JSON.stringify(o);
+    }
+    function url(abs) {
+        const e = cur(), q = values('query'); let u = D.path + '?r=' + encodeURIComponent(e.p);
+        if ($('pgVer').value === '2') u += '&v=2';
+        for (const k in q) u += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(q[k].value.trim());
+        return abs ? location.origin + u : u;
+    }
+    function refresh() { if (cur().m === 'POST' && !manualBody) $('pgBody').value = bodyJson(); $('pgUrl').value = url(true); }
+    function keyOk() { const k = $('pgKey').value.trim(); return k === '' ? '' : (KEY_RX.test(k) ? k : null); }
+    function sq(s) { return "'" + s.replace(/'/g, "'\\''") + "'"; }
+    function curl() {
+        const e = cur(), k = keyOk(); let c = 'curl' + (e.m !== 'GET' ? ' -X ' + e.m : '');
+        if (k !== '' && k !== null) c += ' -H ' + ($('pgCurlKey').checked ? sq('Authorization: Bearer ' + k) : '"Authorization: Bearer $GN_KEY"');
+        if (e.m === 'POST') c += ' -H "Content-Type: application/json" -d ' + sq($('pgBody').value);
+        return c + ' "' + url(true) + '"';
+    }
+    function copy(t, btn) {
+        const done = () => { const o = btn.textContent; btn.textContent = '✓ Kopiert'; setTimeout(() => btn.textContent = o, 1500); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, () => {}); else { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); done(); } catch (e) {} a.remove(); }
+    }
+    async function send() {
+        const e = cur(), btn = $('pgSend'), stat = $('pgStat'), out = $('pgOut');
+        if (Date.now() - last < 800) return; last = Date.now();
+        const k = keyOk();
+        if (k === null) { stat.textContent = '⚠ Der Schlüssel sieht nicht richtig aus (gnk_ + 40 Zeichen).'; return; }
+        if (e.scope && !k) { stat.textContent = '⚠ Für diesen Endpunkt wird ein API-Schlüssel mit dem Recht „' + e.scope + '“ gebraucht.'; return; }
+        if (e.write && !confirm('Dieser Aufruf legt wirklich etwas an (z. B. einen Beitrag in der Community) und wird dem Konto des Schlüssels zugeordnet. Senden?')) return;
+        const opt = { method: e.m, credentials: 'omit', cache: 'no-store', redirect: 'error', headers: { 'Accept': 'application/json' } };
+        if (k) opt.headers.Authorization = 'Bearer ' + k;
+        if (e.m === 'POST') { opt.headers['Content-Type'] = 'application/json'; opt.body = $('pgBody').value; try { JSON.parse(opt.body); } catch (x) { stat.textContent = '⚠ Der JSON-Inhalt ist ungültig.'; return; } }
+        btn.disabled = true; stat.textContent = 'Sende …'; const t0 = performance.now();
+        const ac = new AbortController(), to = setTimeout(() => ac.abort(), 15000); opt.signal = ac.signal;
+        try {
+            const r = await fetch(url(false), opt), ms = Math.round(performance.now() - t0), raw = await r.text();
+            let txt = raw; try { txt = JSON.stringify(JSON.parse(raw), null, 2); } catch (x) {}
+            if (txt.length > 200000) txt = txt.slice(0, 200000) + '\n… (gekürzt)';
+            const h = ['content-type', 'x-api-version'].map(n => r.headers.get(n) ? n + ': ' + r.headers.get(n) : '').filter(Boolean).join(' · ');
+            stat.textContent = (r.ok ? '✓ ' : '⚠ ') + r.status + ' ' + r.statusText + ' · ' + ms + ' ms' + (h ? ' · ' + h : '') + (r.status === 429 ? ' – Limit erreicht, bitte eine Minute warten.' : '') + (r.status === 401 ? ' – Schlüssel fehlt oder ist ungültig.' : '') + (r.status === 403 ? ' – dem Schlüssel fehlt das Recht.' : '');
+            out.textContent = txt; lastText = txt;
+        } catch (x) { stat.textContent = '⚠ ' + (x.name === 'AbortError' ? 'Zeitüberschreitung (15 s).' : 'Anfrage fehlgeschlagen: ' + x.message); }
+        finally { clearTimeout(to); btn.disabled = false; }
+    }
+    ep.addEventListener('change', build); $('pgVer').addEventListener('change', refresh);
+    $('pgBody').addEventListener('input', () => { manualBody = true; });
+    $('pgSend').addEventListener('click', send);
+    $('pgCurl').addEventListener('click', e => copy(curl(), e.currentTarget));
+    $('pgCopy').addEventListener('click', e => copy(lastText || $('pgOut').textContent, e.currentTarget));
+    $('pgRem').addEventListener('change', () => store.set('gn_pg_key', $('pgRem').checked ? $('pgKey').value.trim() : ''));
+    $('pgKey').addEventListener('input', () => { if ($('pgRem').checked) store.set('gn_pg_key', $('pgKey').value.trim()); });
+    const saved = store.get('gn_pg_key'); if (saved && KEY_RX.test(saved)) { $('pgKey').value = saved; $('pgRem').checked = true; }
+    document.querySelectorAll('[data-ep]').forEach(a => a.addEventListener('click', () => { ep.value = a.dataset.ep; build(); }));
+    const nk = $('nkUse'); if (nk) nk.addEventListener('click', () => { $('pgKey').value = $('nk').textContent.trim(); $('pgRem').checked = true; store.set('gn_pg_key', $('pgKey').value); $('pg').scrollIntoView({ block: 'start' }); $('pgKey').focus(); });
+    build();
+})();
+</script>
 <?php if ($newKey): ?><script>try { document.getElementById('nk').scrollIntoView({ block: 'center' }); } catch (e) {}</script><?php endif; ?>
 </body></html>
