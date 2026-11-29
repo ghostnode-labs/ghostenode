@@ -337,3 +337,68 @@ Neue öffentliche Community-Beiträge automatisch teilen	Share new public commun
 Follower öffentlich zeigen	Show followers publicly	Afficher les abonnés publiquement	フォロワーを公開する
 In Verzeichnissen und Suchen der anderen Server auffindbar	Discoverable in directories and searches of other servers	Visible dans les annuaires et recherches des autres serveurs	他のサーバーのディレクトリや検索に表示する
 VRChat-Profil verlinken (nur wenn auf der Profilseite freigegeben; enthält deine VRChat-ID	Link VRChat profile (only if shared on the profile page; contains your VRChat ID	Lier le profil VRChat (seulement s'il est partagé sur la page de profil ; contient ton ID VRChat	VRChatプロフィールをリンク（プロフィールページで公開している場合のみ。VRChat IDを含みます
+// 9.3 Kollab-Suche, Creator-Newsletter, Club-Moderation, Profil-Anordnung
+Kollab-Suche	Collab search	Recherche de collaborations	コラボ募集
+Meine Gesuche	My posts	Mes annonces	自分の募集
+＋ Gesuch erstellen	＋ Create post	＋ Créer une annonce	＋ 募集を作成
+← Alle Gesuche	← All posts	← Toutes les annonces	← すべての募集
+Gesuchte Rolle	Role wanted	Rôle recherché	募集する役割
+alle Rollen	all roles	tous les rôles	すべての役割
+Vergütung	Compensation	Rémunération	報酬
+egal	any	peu importe	指定なし
+Sortierung	Sort order	Tri	並び順
+neueste zuerst	newest first	plus récentes d’abord	新しい順
+läuft bald ab	ending soon	expire bientôt	まもなく終了
+Ansehen	View	Voir	表示
+Details	Details	Détails	詳細
+Von	By	Par	投稿者
+Zeitraum	Time frame	Période	期間
+Erstellt	Created	Créé	作成日
+Läuft ab	Expires	Expire	終了日
+Kontaktanfrage	Contact request	Demande de contact	連絡リクエスト
+Anfrage senden	Send request	Envoyer la demande	リクエストを送信
+Anfrage zurückziehen	Withdraw request	Retirer la demande	リクエストを取り下げる
+Annehmen – Kontakte tauschen	Accept – exchange contacts	Accepter – échanger les contacts	承認して連絡先を交換
+Schließen	Close	Fermer	閉じる
+Melden	Report	Signaler	報告
+Problem mit diesem Gesuch?	Problem with this post?	Un problème avec cette annonce ?	この募集に問題がありますか？
+Grund	Reason	Motif	理由
+Hinweis (optional)	Note (optional)	Remarque (facultatif)	メモ（任意）
+🚀 Veröffentlichen	🚀 Publish	🚀 Publier	🚀 公開する
+3D-Modelling	3D modelling	Modélisation 3D	3D モデリング
+Rigging	Rigging	Rigging	リギング
+Welten-Bau	World building	Création de mondes	ワールド制作
+Kunst & Texturen	Art & textures	Art et textures	アートとテクスチャ
+Musik & Sound	Music & sound	Musique et son	音楽とサウンド
+Testen	Testing	Tests	テスト
+unbezahlt / Hobby	unpaid / hobby	non rémunéré / loisir	無報酬・趣味
+bezahlt	paid	rémunéré	有償
+Tausch / Gegenleistung	trade / exchange	échange / contrepartie	交換・見返り
+so bald wie möglich	as soon as possible	dès que possible	できるだけ早く
+in den nächsten Tagen	in the next few days	dans les prochains jours	数日以内
+innerhalb eines Monats	within a month	d’ici un mois	1か月以内
+in den nächsten 3 Monaten	in the next 3 months	dans les 3 prochains mois	3か月以内
+ohne festen Zeitraum	no fixed time frame	sans période fixe	期間の定めなし
+Creator-Newsletter	Creator newsletter	Newsletter créateurs	クリエイター向けニュースレター
+Archiv	Archive	Archives	アーカイブ
+E-Mail-Adresse	E-mail address	Adresse e-mail	メールアドレス
+Ja, Anmeldung bestätigen	Yes, confirm sign-up	Oui, confirmer l’inscription	はい、登録を確認します
+Anmeldung bestätigen	Confirm sign-up	Confirmer l’inscription	登録を確認
+Abgemeldet	Unsubscribed	Désabonné	登録解除しました
+Bestätigt	Confirmed	Confirmé	確認済み
+Mod-Dashboard	Mod dashboard	Tableau de modération	モデレーション画面
+Mitglieder & Rollen	Members & roles	Membres et rôles	メンバーと役割
+Sperren	Bans	Bannissements	BAN
+Moderations-Protokoll	Moderation log	Journal de modération	モデレーションログ
+Rolle setzen	Set role	Définir le rôle	役割を設定
+Aufnehmen	Admit	Admettre	承認
+Entfernen	Remove	Retirer	削除
+Aufheben	Lift	Lever	解除
+Anordnung deiner Profilseite	Layout of your profile page	Disposition de ta page de profil	プロフィールページの配置
+Anordnung speichern	Save layout	Enregistrer la disposition	配置を保存
+↺ Standard wiederherstellen	↺ Restore default	↺ Rétablir par défaut	↺ 既定に戻す
+zeigen	show	afficher	表示
+Kollab-Gesuche	Collab posts	Annonces de collaboration	コラボ募集
+Abonnieren	Subscribe	S’abonner	購読する
+Abbestellen	Unsubscribe	Se désabonner	購読をやめる
+Anmeldung zurückziehen	Withdraw sign-up	Annuler l’inscription	登録を取り消す

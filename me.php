@@ -123,11 +123,11 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <?php require_once __DIR__ . '/inc/modules/newsletter.php'; $nls = news_sub_of_user($uid); $acctMail = (string)(user_load($uid)['email'] ?? ''); ?>
 <form method="POST" class="me-card" id="newsletter"><input type="hidden" name="tab" value="notes"><input type="hidden" name="action" value="newsletter"><h3>📰 Creator-Newsletter</h3>
 <?php if ($nls && $nls['status'] === 'active'): ?><p>✓ Angemeldet mit <code data-no-i18n><?php echo e($nls['email']); ?></code> – seit <?php echo e(date('d.m.Y', (int)$nls['confirmed'])); ?>.</p>
-<button class="btn" name="do" value="off">Abmelden</button>
+<button class="btn" name="do" value="off">Abbestellen</button>
 <?php else: ?><p class="muted">Neuigkeiten für Creator (neue Werkzeuge, Unity-Helfer, Marktplatz, Events) – selten, ohne Werbung, ohne Tracking. Du bekommst zuerst eine Mail mit Bestätigungslink; jede Ausgabe hat einen Abmelde-Link.</p>
 <?php if ($nls && $nls['status'] === 'pending'): ?><p>⏳ Wartet auf deine Bestätigung (Mail an <code data-no-i18n><?php echo e($nls['email']); ?></code>).</p><?php endif; ?>
 <div class="me-row"><label for="nl-mail">E-Mail-Adresse</label><input type="email" id="nl-mail" name="email" maxlength="190" autocomplete="email" value="<?php echo e($nls['email'] ?? $acctMail); ?>" required style="flex:1;min-width:200px"></div>
-<button class="btn btn-gold" name="do" value="on">Anmelden</button><?php if ($nls): ?> <button class="btn" name="do" value="off" formnovalidate>Anmeldung zurückziehen</button><?php endif; ?>
+<button class="btn btn-gold" name="do" value="on">Abonnieren</button><?php if ($nls): ?> <button class="btn" name="do" value="off" formnovalidate>Anmeldung zurückziehen</button><?php endif; ?>
 <?php endif; ?></form>
 
 <?php elseif ($tab === 'look'): ?>
@@ -167,7 +167,7 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <style>.lay-default{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;margin:-1px}#layout{position:relative}.lay-list{list-style:none;margin:0 0 12px;padding:0}.lay-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border-color)}
 .lay-name{flex:1 1 180px;font-weight:600}.lay-on{display:flex;gap:6px;align-items:center;min-height:28px}.lay-row select{min-height:32px}.lay-mv{display:flex;gap:6px}.lay-mv .btn{min-width:36px;min-height:32px}
 .lay-prev{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 12px}.lay-prev span{border:1px dashed var(--border-color);padding:8px;font-size:.75rem;color:var(--text-muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:519px){.lay-prev span{grid-column:1 / -1 !important}}</style>
+@media (max-width:519px){.lay-prev span{grid-column:1 / -1 !important}}@media (pointer:coarse){.lay-mv .btn,.lay-row select,.lay-on{min-height:44px;min-width:44px}}</style>
 
 <?php elseif ($tab === 'fedi'): require_once __DIR__ . '/inc/modules/activitypub.php'; $as = ap_status($uid); $pend = ap_followers_list($uid, 'pending', 1, 100); $fol = ap_followers_list($uid, 'accepted', 1, 200); $blk = ap_blocks_of($uid);
 $fa = fn($actor, $do, $label, $cls = '') => '<form method="POST" style="display:inline"><input type="hidden" name="tab" value="fedi"><input type="hidden" name="action" value="ap_follower"><input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="actor" value="' . e($actor) . '"><button class="btn btn-sm ' . $cls . '">' . $label . '</button></form>';
@@ -225,7 +225,7 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <tr><td>🔐 Angemeldete Sitzungen</td><td><?php echo (int)$pv['sessions']; ?> Sitzung(en) auf deinen Geräten</td><td><?php echo $pv['sessions'] > 1 ? $pf('sessions_others', 'Andere abmelden') : ''; ?></td></tr>
 <tr><td>🪝 Webhooks</td><td><?php echo $pv['hooks'] ? $pv['hooks'] . ' Adresse(n) bekommen Nachrichten' : 'keine'; ?></td><td><?php echo $pv['hooks'] ? $pf('hooks_off', 'Alle entfernen') : ''; ?></td></tr>
 <tr><td>🟦 VRChat-Verbindung der Website</td><td><?php echo $pv['vrchat'] ? 'verbunden (Sitzungs-Cookie verschlüsselt gespeichert, kein Passwort)' : 'nicht verbunden'; ?></td><td><?php echo $pv['vrchat'] ? '<a class="btn btn-sm" href="vrcx.php">Verwalten</a>' : ''; ?></td></tr>
-<?php $nlp = $pv['newsletter'] ?? null; ?><tr><td>📰 Newsletter</td><td><?php echo $nlp ? ($nlp['status'] === 'active' ? 'angemeldet' : 'wartet auf Bestätigung') . ' mit <code data-no-i18n>' . e($nlp['email']) . '</code>' : 'nicht angemeldet'; ?></td><td><?php echo $nlp ? $pf('newsletter_off', 'Abmelden') : '<a class="btn btn-sm" href="me.php?tab=notes#newsletter">Anmelden</a>'; ?></td></tr>
+<?php $nlp = $pv['newsletter'] ?? null; ?><tr><td>📰 Newsletter</td><td><?php echo $nlp ? ($nlp['status'] === 'active' ? 'angemeldet' : 'wartet auf Bestätigung') . ' mit <code data-no-i18n>' . e($nlp['email']) . '</code>' : 'nicht angemeldet'; ?></td><td><?php echo $nlp ? $pf('newsletter_off', 'Abbestellen') : '<a class="btn btn-sm" href="me.php?tab=notes#newsletter">Abonnieren</a>'; ?></td></tr>
 <tr><td>🤝 Kollab-Gesuche</td><td><?php echo (int)($pv['collab'] ?? 0) ? (int)$pv['collab'] . ' offene(s) Gesuch(e)' : 'keine offenen'; ?></td><td><?php echo (int)($pv['collab'] ?? 0) ? $pf('collab_close', 'Alle schließen') : ''; ?> <a class="btn btn-sm" href="collab.php?mine=1">Verwalten</a></td></tr>
 <tr><td>🍪 Cookies</td><td>nur das Sitzungs-Cookie (und „angemeldet bleiben“, wenn gewählt) – kein Tracking, keine Werbung, keine Dritt-Cookies</td><td></td></tr>
 </table></div>

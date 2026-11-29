@@ -70,7 +70,7 @@ body.cb{padding:0;display:block}
 .cb-grid>.sz-s{grid-column:span 1}.cb-grid>.sz-m{grid-column:span 2}.cb-grid>.sz-l{grid-column:span 3}.cb-grid>.sz-xl{grid-column:1 / -1}
 @media (max-width:979px){.cb-grid>.sz-l{grid-column:1 / -1}}
 @media (max-width:519px){.cb-grid>*{grid-column:1 / -1 !important}}
-.cb-card{border:1px solid var(--border-color);background:var(--panel-bg);padding:18px 20px;min-width:0;box-sizing:border-box}
+.cb-card{border:1px solid var(--border-color);border-radius:10px;background:var(--panel-bg);padding:18px 20px;min-width:0;box-sizing:border-box}
 .cb-card h1{margin:0 0 6px;font-size:1.5rem;overflow-wrap:anywhere}.cb-card h2{margin:0 0 10px;font-size:1rem;color:var(--accent-gold);letter-spacing:.5px;overflow-wrap:anywhere}
 .cb-card h2 a{color:inherit;text-decoration:none}.cb-card h2 a:hover,.cb-card h2 a:focus-visible{text-decoration:underline}
 .cb-muted{color:var(--text-muted);font-size:.85rem}
@@ -154,13 +154,13 @@ details.cb-det summary{cursor:pointer;min-height:28px;display:flex;align-items:c
     <?php echo $chips($post['roles']); ?>
     <p class="cb-text" data-no-i18n><?php echo e($post['descr']); ?></p>
 </article>
-<aside class="cb-card sz-s"><h2>Details</h2><dl class="cb-dl">
+<section class="cb-card sz-s"><h2>Details</h2><dl class="cb-dl">
     <dt>Von</dt><dd data-no-i18n><?php echo e($post['author']); ?></dd>
     <dt>Zeitraum</dt><dd><?php echo e(CB_TIMES[$post['timeframe']] ?? ''); ?></dd>
     <dt>Vergütung</dt><dd><?php echo e(CB_COMP[$post['comp']] ?? ''); ?></dd>
     <dt>Erstellt</dt><dd><?php echo e(date('d.m.Y', $post['created'])); ?></dd>
     <dt><?php echo $post['status'] === 'open' ? 'Läuft ab' : 'Ablauf'; ?></dt><dd><?php echo e(date('d.m.Y', $post['expires'])); ?><?php echo $post['status'] === 'open' ? ' (noch ' . $days($post['expires']) . ' Tage)' : ''; ?></dd>
-</dl></aside>
+</dl></section>
 
 <?php if ($post['own']): $reqs = $post['requests']; $pend = count(array_filter($reqs, fn($r) => $r['status'] === 'pending')); ?>
 <section class="cb-card sz-l"><h2>📨 Kontaktanfragen (<?php echo count($reqs); ?><?php echo $pend ? ', ' . $pend . ' offen' : ''; ?>)</h2>

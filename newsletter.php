@@ -65,7 +65,7 @@ body.nl{padding:0;display:block}
 .nl-grid>.sz-s{grid-column:span 1}.nl-grid>.sz-m{grid-column:span 2}.nl-grid>.sz-l{grid-column:span 3}.nl-grid>.sz-xl{grid-column:1 / -1}
 @media (max-width:979px){.nl-grid>.sz-l{grid-column:1 / -1}}
 @media (max-width:519px){.nl-grid>*{grid-column:1 / -1 !important}}
-.nl-card{border:1px solid var(--border-color);background:var(--panel-bg);padding:18px 20px;min-width:0;box-sizing:border-box}
+.nl-card{border:1px solid var(--border-color);border-radius:10px;background:var(--panel-bg);padding:18px 20px;min-width:0;box-sizing:border-box}
 .nl-card h1{margin:0 0 6px;font-size:1.5rem;overflow-wrap:anywhere}.nl-card h2{margin:0 0 10px;font-size:1rem;color:var(--accent-gold);overflow-wrap:anywhere}
 .nl-muted{color:var(--text-muted);font-size:.85rem}
 .nl-form{display:flex;flex-direction:column;gap:12px}.nl-form label{display:flex;flex-direction:column;gap:5px;font-size:.85rem;color:var(--text-muted)}
@@ -73,7 +73,7 @@ body.nl{padding:0;display:block}
 .nl-form .chk{flex-direction:row;align-items:flex-start;gap:8px;color:inherit;font-size:.9rem;line-height:1.45}
 .nl-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .nl-msg{border-color:var(--accent-green)}.nl-msg.err{border-color:var(--accent-red)}
-.nl-issue{line-height:1.6;overflow-wrap:anywhere}.nl-issue a{color:var(--accent-cyan)}
+.nl-issue{line-height:1.6;overflow-wrap:anywhere}.nl-issue a{color:var(--accent-cyan)!important}
 .nl-list a{display:flex;justify-content:space-between;gap:10px;padding:8px 0;min-height:28px;border-bottom:1px solid var(--border-color);color:inherit;text-decoration:none}
 .nl-list a:hover,.nl-list a:focus-visible{color:var(--accent-cyan)}
 </style></head><body class="nl">
@@ -105,7 +105,7 @@ body.nl{padding:0;display:block}
     <?php if ($err !== ''): ?><p class="nl-card nl-msg err" role="alert">⚠ <?php echo e($err); ?></p><?php endif; ?>
     <?php if ($sub && $sub['status'] === 'active'): ?>
         <p>✓ Du bist angemeldet mit <code data-no-i18n><?php echo e($sub['email']); ?></code>.</p>
-        <form method="POST"><button class="btn" name="do" value="off">Abmelden</button></form>
+        <form method="POST"><button class="btn" name="do" value="off">Abbestellen</button></form>
     <?php elseif (!$uid && !$cfg['guests']): ?>
         <p class="nl-muted">Gerade nur für angemeldete Konten.</p><a class="btn btn-gold" href="admin.php?next=newsletter.php">Anmelden</a>
     <?php else: ?>
@@ -114,7 +114,7 @@ body.nl{padding:0;display:block}
             <label>E-Mail-Adresse<input type="email" name="email" required maxlength="190" autocomplete="email" value="<?php echo e($sub['email'] ?? $acctMail); ?>"></label>
             <label class="nl-hp" aria-hidden="true">Webseite<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
             <label class="chk"><input type="checkbox" name="consent" value="1" required> <span>Ich möchte den Creator-Newsletter per E-Mail bekommen. Abmelden geht jederzeit mit einem Klick.</span></label>
-            <div><button class="btn btn-gold" name="do" value="on">Anmelden</button></div>
+            <div><button class="btn btn-gold" name="do" value="on">Abonnieren</button></div>
         </form>
     <?php endif; ?>
 </section>
