@@ -58,11 +58,14 @@ Widgets that exist only on one side use a prefix: `web:<type>` (website) or `app
 On import, ids the target does not know (or that are not available there, e.g. PC-only widgets on Android) are skipped and
 counted; sizes are clamped to what the target widget supports. Importing never copies widget settings or content –
 the target creates fresh widgets with default settings.
+A widget type that appears twice on one side (e.g. two RSS widgets on the website) is exported once; the app has no
+“hidden” widgets (a widget is on a home tab or not), so app exports always write `hidden: false` and hidden items are skipped on app import.
+App exports describe one home tab (`page: "home:<tab>"`), an app import replaces the current tab.
 
 ## Who reads/writes it
 
 - Website: `widgets.php?act=layout_export` (GET, logged in) and `act=layout_import` (POST, logged in, CSRF);
   import builds the user's own dashboard (“Mein Dashboard”) from the file. Code: `inc/core/widgetlayout.php`.
-- App: home → ✏️ Anpassen → “⇄ Layout exportieren / importieren” (file or clipboard). Code: `renderer/js/nexus-widgetlayout.js`
+- App: home → ✏️ Anpassen → “⇄ Layout exportieren / importieren”. Code: `renderer/js/nexus-widgetlayout.js`
   (pure functions, also used by the tests).
 - Tests: website `tools/tests/design94_test.php`, app `tests/design94.test.js` – both check the same example files.
