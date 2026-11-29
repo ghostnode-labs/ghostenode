@@ -73,18 +73,18 @@ function admin_w94b_view(string $tab): void {
 // ======================= Statistik =======================
 function admin_stats_export(): void {
     if (!can('stats.view')) { http_response_code(403); exit('Kein Zugriff.'); }
-    [$from, $to] = st_range($_GET);
-    $d = st_collect($from, $to, can('nsfw.view'));
+    [$from, $to] = stc_range($_GET);
+    $d = stc_collect($from, $to, can('nsfw.view'));
     audit('Statistik-Export', $from . ' bis ' . $to);
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="statistik-' . $from . '_' . $to . '.csv"');
     header('Cache-Control: no-store');
-    echo st_csv($d);
+    echo stc_csv($d);
 }
 
 function admin_stats_view(): void {
-    [$from, $to] = st_range($_GET);
-    $d = st_collect($from, $to, can('nsfw.view'));
+    [$from, $to] = stc_range($_GET);
+    $d = stc_collect($from, $to, can('nsfw.view'));
     $nf = fn($n) => number_format((int)$n, 0, ',', '.');
     $df = fn(string $d) => date('d.m.Y', strtotime($d . ' 12:00'));
     $days = (int)round((strtotime($to . ' 12:00') - strtotime($from . ' 12:00')) / 86400) + 1;
@@ -102,57 +102,57 @@ function admin_stats_view(): void {
     if ($u = $d['users']) {
         $vals = array_column($u['series'], 'total'); $new = array_column($u['series'], 'new');
         echo '<div class="panel sz-m"><div class="panel-title"><span>// 👥 Registrierte Konten</span></div><div class="kpis"><div class="kpi"><span class="k">Gesamt</span><span class="v">' . $nf($u['total']) . '</span></div><div class="kpi"><span class="k">Neu im Zeitraum</span><span class="v">' . $nf($u['new']) . '</span></div></div>'
-            . '<figure class="st-fig">' . st_svg_line($vals, 'Registrierte Konten im Zeitverlauf: von ' . $nf($vals[0] ?? 0) . ' auf ' . $nf(end($vals) ?: 0)) . '<div class="st-axis"><span>' . e($df($from)) . '</span><span>max. ' . $nf(max($vals ?: [0])) . '</span><span>' . e($df($to)) . '</span></div></figure>'
-            . st_details('Tabelle: Konten je Tag', ['Tag', 'Neu', 'Gesamt'], array_map(fn($r) => [$df($r['day']), $nf($r['new']), $nf($r['total'])], $u['series'])) . '</div>';
+            . '<figure class="st-fig">' . stc_svg_line($vals, 'Registrierte Konten im Zeitverlauf: von ' . $nf($vals[0] ?? 0) . ' auf ' . $nf(end($vals) ?: 0)) . '<div class="st-axis"><span>' . e($df($from)) . '</span><span>max. ' . $nf(max($vals ?: [0])) . '</span><span>' . e($df($to)) . '</span></div></figure>'
+            . stc_details('Tabelle: Konten je Tag', ['Tag', 'Neu', 'Gesamt'], array_map(fn($r) => [$df($r['day']), $nf($r['new']), $nf($r['total'])], $u['series'])) . '</div>';
     }
     // ---- Aktiv
     if ($a = $d['active']) {
         $vals = array_column($a['series'], 'day_n');
         echo '<div class="panel sz-m"><div class="panel-title"><span>// 🟢 Aktive Konten</span></div><div class="kpis"><div class="kpi"><span class="k">Heute</span><span class="v">' . $nf($a['today']) . '</span></div><div class="kpi"><span class="k">Letzte 7 Tage</span><span class="v">' . $nf($a['week']) . '</span></div></div>'
-            . '<figure class="st-fig">' . st_svg_line($vals, 'Aktive Konten je Tag', 'var(--accent-gold)') . '<div class="st-axis"><span>' . e($df($from)) . '</span><span>max. ' . $nf(max(array_filter($vals, fn($v) => $v !== null) ?: [0])) . '</span><span>' . e($df($to)) . '</span></div></figure>'
+            . '<figure class="st-fig">' . stc_svg_line($vals, 'Aktive Konten je Tag', 'var(--accent-gold)') . '<div class="st-axis"><span>' . e($df($from)) . '</span><span>max. ' . $nf(max(array_filter($vals, fn($v) => $v !== null) ?: [0])) . '</span><span>' . e($df($to)) . '</span></div></figure>'
             . '<p class="st-note">Gezählt wird aus Sitzungen und letztem Login, als Tageszahl festgehalten (' . $a['days_with_data'] . ' von ' . count($a['series']) . ' Tagen mit Wert; Lücken = vor dem Statistik-Center).</p>'
-            . st_details('Tabelle: aktive Konten', ['Tag', 'am Tag', '7 Tage'], array_map(fn($r) => [$df($r['day']), $r['day_n'] === null ? '–' : $nf($r['day_n']), $r['week_n'] === null ? '–' : $nf($r['week_n'])], $a['series'])) . '</div>';
+            . stc_details('Tabelle: aktive Konten', ['Tag', 'am Tag', '7 Tage'], array_map(fn($r) => [$df($r['day']), $r['day_n'] === null ? '–' : $nf($r['day_n']), $r['week_n'] === null ? '–' : $nf($r['week_n'])], $a['series'])) . '</div>';
     }
     // ---- Downloads
     if ($dl = $d['downloads']) {
         $rows = array_map(fn($r) => [$r['project'] . ' ' . $r['version'], $r['downloads']], array_slice($dl, 0, 15));
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// ⬇ Downloads je Version</span></div>' . st_bars($rows, 'Downloads je Version')
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// ⬇ Downloads je Version</span></div>' . stc_bars($rows, 'Downloads je Version')
             . '<p class="st-note">Aus den zwischengespeicherten GitHub-Release-Daten (kumuliert seit Veröffentlichung, unabhängig vom Zeitraum) – es wird nichts neu abgerufen.</p>'
-            . st_details('Tabelle: Downloads', ['Version', 'Datum', 'Downloads'], array_map(fn($r) => [$r['project'] . ' ' . $r['version'], $r['date'] !== '' ? $df($r['date']) : '–', $nf($r['downloads'])], $dl)) . '</div>';
+            . stc_details('Tabelle: Downloads', ['Version', 'Datum', 'Downloads'], array_map(fn($r) => [$r['project'] . ' ' . $r['version'], $r['date'] !== '' ? $df($r['date']) : '–', $nf($r['downloads'])], $dl)) . '</div>';
     } else echo '<div class="panel sz-m"><div class="panel-title"><span>// ⬇ Downloads je Version</span></div><p class="st-note">Noch keine zwischengespeicherten Release-Daten (öffne Changelog oder Downloads einmal).</p></div>';
     // ---- Marktplatz
     if ($m = $d['market']) {
         $rows = array_map(fn($r) => [$r['kind'] . ' (' . $nf($r['live']) . ' freigegeben)', $r['installs']], $m['kinds']);
         echo '<div class="panel sz-m"><div class="panel-title"><span>// 🧩 Marktplatz</span></div><div class="kpis"><div class="kpi"><span class="k">Einträge</span><span class="v">' . $nf($m['items']) . '</span></div><div class="kpi"><span class="k">Installationen</span><span class="v">' . $nf($m['installs']) . '</span></div><div class="kpi"><span class="k">Neu im Zeitraum</span><span class="v">' . $nf($m['new']) . '</span></div></div>'
-            . st_bars($rows ?: [['–', 0]], 'Installationen je Art')
-            . st_details('Tabelle: Marktplatz', ['Art', 'Einträge', 'freigegeben', 'wartet', 'Installationen'], array_map(fn($r) => [$r['kind'], $nf($r['items']), $nf($r['live']), $nf($r['pending']), $nf($r['installs'])], $m['kinds'])) . '</div>';
+            . stc_bars($rows ?: [['–', 0]], 'Installationen je Art')
+            . stc_details('Tabelle: Marktplatz', ['Art', 'Einträge', 'freigegeben', 'wartet', 'Installationen'], array_map(fn($r) => [$r['kind'], $nf($r['items']), $nf($r['live']), $nf($r['pending']), $nf($r['installs'])], $m['kinds'])) . '</div>';
     }
     // ---- Rückmeldungen
     if ($f = $d['feedback']) {
         echo '<div class="panel sz-m"><div class="panel-title"><span>// 💡 Rückmeldungen nach Status</span></div><div class="kpis"><div class="kpi"><span class="k">Gesamt</span><span class="v">' . $nf($f['total']) . '</span></div><div class="kpi"><span class="k">Neu im Zeitraum</span><span class="v">' . $nf($f['new']) . '</span></div></div>'
-            . st_bars(array_map(fn($r) => [$r['label'], $r['n']], $f['by_status']), 'Rückmeldungen nach Status')
-            . st_details('Tabelle: Rückmeldungen', ['Status', 'Anzahl'], array_map(fn($r) => [$r['label'], $nf($r['n'])], $f['by_status'])) . '</div>';
+            . stc_bars(array_map(fn($r) => [$r['label'], $r['n']], $f['by_status']), 'Rückmeldungen nach Status')
+            . stc_details('Tabelle: Rückmeldungen', ['Status', 'Anzahl'], array_map(fn($r) => [$r['label'], $nf($r['n'])], $f['by_status'])) . '</div>';
     }
     // ---- Community
     if ($c = $d['community']) {
         $rows = [['Nexus-Konten', $c['accounts']], ['Beiträge (ohne 18+)', $c['posts']], ['Clubs (ohne 18+)', $c['clubs']], ['Club-Mitgliedschaften', $c['club_members']], ['Club-Termine im Zeitraum', $c['events']]];
         echo '<div class="panel sz-m"><div class="panel-title"><span>// 🌐 Community &amp; Clubs</span></div><div class="kpis"><div class="kpi"><span class="k">Neue Nexus-Konten</span><span class="v">' . $nf($c['accounts_new']) . '</span></div><div class="kpi"><span class="k">Neue Beiträge</span><span class="v">' . $nf($c['posts_new']) . '</span></div></div>'
-            . st_bars($rows, 'Community in Zahlen')
-            . st_details('Tabelle: Community', ['Bereich', 'Anzahl'], array_map(fn($r) => [$r[0], $nf($r[1])], $rows)) . '</div>';
+            . stc_bars($rows, 'Community in Zahlen')
+            . stc_details('Tabelle: Community', ['Bereich', 'Anzahl'], array_map(fn($r) => [$r[0], $nf($r[1])], $rows)) . '</div>';
     }
     // ---- API
     if ($p = $d['api']) {
         $rows = [['Schlüssel gesamt', $p['keys']], ['im Zeitraum benutzt', $p['used_in_range']], ['nie benutzt', $p['never_used']], ['Aufrufe (gesamt)', $p['calls']]];
-        echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔌 API-Schlüssel</span></div>' . st_bars($rows, 'API-Schlüssel in Zahlen')
+        echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔌 API-Schlüssel</span></div>' . stc_bars($rows, 'API-Schlüssel in Zahlen')
             . '<p class="st-note">Nur Anzahlen – welche Person welchen Schlüssel nutzt, steht hier nicht.</p>'
-            . st_details('Tabelle: API', ['Zahl', 'Wert'], array_map(fn($r) => [$r[0], $nf($r[1])], $rows)) . '</div>';
+            . stc_details('Tabelle: API', ['Zahl', 'Wert'], array_map(fn($r) => [$r[0], $nf($r[1])], $rows)) . '</div>';
     }
     // ---- 18+ (eine Gesamtzahl, nur mit dem 18+-Recht)
     if ($d['adult_total'] !== null) echo '<div class="panel sz-s"><div class="panel-title"><span>// 🔞 ***</span></div><div class="kpis"><div class="kpi"><span class="k">Verified 18+ (Gesamt)</span><span class="v">' . $nf($d['adult_total']) . '</span></div></div><p class="st-note">Nur diese eine Zahl, nur mit dem Recht „NSFW-Inhalte immer sehen“; keine Verläufe, keine Aufteilung.</p></div>';
     echo '</div>';
 }
 /** Datentabelle als Rückfall für jedes Diagramm */
-function st_details(string $summary, array $head, array $rows): string {
+function stc_details(string $summary, array $head, array $rows): string {
     $h = '<details class="st-det"><summary>' . e($summary) . '</summary><div class="w9-scroll" style="max-height:300px;overflow:auto"><table class="w9-tbl"><thead><tr>' . implode('', array_map(fn($c) => '<th scope="col">' . e($c) . '</th>', $head)) . '</tr></thead><tbody>';
     foreach ($rows as $r) $h .= '<tr>' . implode('', array_map(fn($c) => '<td>' . e((string)$c) . '</td>', $r)) . '</tr>';
     return $h . '</tbody></table></div></details>';

@@ -12,7 +12,7 @@ require $root . '/inc/modules/market2.php';
 require $root . '/inc/modules/feedback.php';
 require $root . '/inc/modules/webapi.php';
 require $root . '/inc/core/tasks.php';
-st_schema(); mkt_schema(); fb_schema(); wa_schema();
+stc_schema(); mkt_schema(); fb_schema(); wa_schema();
 
 // ---------- Rechte, Aufgabe, Tabelle ----------
 t(isset(PERMISSIONS['stats.view']), 'Recht stats.view (' . $engine . ')');
@@ -24,13 +24,13 @@ t(!preg_match('/curl_|file_get_contents\(\s*[\'"]https?:/', file_get_contents($r
 
 // ---------- Bereich (Zeitraum) ----------
 $now = strtotime('2026-11-29 12:00:00');
-t(st_range([], $now) === ['2026-10-31', '2026-11-29'], 'Standardzeitraum: 30 Tage bis heute');
-t(st_range(['days' => '7'], $now) === ['2026-11-23', '2026-11-29'], 'Zeitraum 7 Tage');
-t(st_range(['from' => '2026-11-10', 'to' => '2026-11-12'], $now) === ['2026-11-10', '2026-11-12'], 'Zeitraum von/bis');
-t(st_range(['from' => '2026-11-12', 'to' => '2026-11-10'], $now) === ['2026-11-10', '2026-11-12'], 'vertauschte Grenzen werden sortiert');
-t(st_range(['from' => '2020-01-01', 'to' => '2026-11-29'], $now)[0] === '2025-11-29', 'höchstens 366 Tage');
-t(st_range(['from' => 'x', 'to' => '2099-01-01'], $now)[1] === '2026-11-29', 'ungültig/Zukunft wird abgefangen');
-t(count(st_days('2026-11-27', '2026-12-02')) === 6, 'st_days über Monatsgrenze');
+t(stc_range([], $now) === ['2026-10-31', '2026-11-29'], 'Standardzeitraum: 30 Tage bis heute');
+t(stc_range(['days' => '7'], $now) === ['2026-11-23', '2026-11-29'], 'Zeitraum 7 Tage');
+t(stc_range(['from' => '2026-11-10', 'to' => '2026-11-12'], $now) === ['2026-11-10', '2026-11-12'], 'Zeitraum von/bis');
+t(stc_range(['from' => '2026-11-12', 'to' => '2026-11-10'], $now) === ['2026-11-10', '2026-11-12'], 'vertauschte Grenzen werden sortiert');
+t(stc_range(['from' => '2020-01-01', 'to' => '2026-11-29'], $now)[0] === '2025-11-29', 'höchstens 366 Tage');
+t(stc_range(['from' => 'x', 'to' => '2099-01-01'], $now)[1] === '2026-11-29', 'ungültig/Zukunft wird abgefangen');
+t(count(stc_days('2026-11-27', '2026-12-02')) === 6, 'stc_days über Monatsgrenze');
 
 // ---------- Testdaten ----------
 $rPlain = $mkrole(['admin.access']); $rSt = $mkrole(['admin.access', 'stats.view']); $rAd = $mkrole(['admin.access', 'stats.view', 'nsfw.view']);
@@ -73,17 +73,17 @@ $mem->execute([$cid1, 'usr_a', time()]); $mem->execute([$cid1, 'usr_b', time()])
 
 // ---------- Auswertung ----------
 $from = date('Y-m-d', strtotime('-6 days')); $to = date('Y-m-d');
-$d = st_collect($from, $to, false);
+$d = stc_collect($from, $to, false);
 t($d['errors'] === [], 'alle Abschnitte laden ohne Fehler ' . json_encode($d['errors']));
 t($d['users']['total'] === $total && $d['users']['new'] === 3 && count($d['users']['series']) === 7, 'Konten: gesamt + neu im Zeitraum + Tagesreihe');
 $ser = array_column($d['users']['series'], null, 'day');
 t($ser[$d1]['new'] === 1 && $ser[$d2]['new'] === 2 && end($d['users']['series'])['total'] === $total, 'Konten je Tag und kumuliert');
 t($d['users']['series'][0]['total'] === $total - 3, 'Kumulierter Stand startet mit den Konten vor dem Zeitraum');
 t($d['active']['today'] === 2 && $d['active']['week'] === 3, 'aktiv heute 2 (Sitzungen doppelt zählen nicht, letzter Login zählt), 7 Tage 3 ' . json_encode([$d['active']['today'], $d['active']['week']]));
-$s1 = st_snapshot(); $s2 = st_snapshot();
+$s1 = stc_snapshot(); $s2 = stc_snapshot();
 t($s1 === $s2 && (int)q1('SELECT COUNT(*) FROM stats_daily WHERE day = ?', [date('Y-m-d')]) === 1, 'Tageszähler: mehrfach am Tag = eine Zeile');
 $db->exec("DELETE FROM user_sessions WHERE id LIKE 's%" . $tag . "'"); $db->prepare('UPDATE users SET last_login = NULL')->execute();
-$s3 = st_snapshot();
+$s3 = stc_snapshot();
 t($s3['active_day'] === 2, 'Tageswert sinkt im Laufe des Tages nicht');
 t(!str_contains(json_encode(q1('SELECT COUNT(*) FROM stats_daily')), 'usr_') && count(db_columns($db, 'stats_daily')) === 5, 'stats_daily enthält nur Zahlen (5 Spalten, keine Konten)');
 $dl = array_column($d['downloads'], 'downloads', 'version');
@@ -95,25 +95,25 @@ t($fb['new'] === 1 && $fb['done'] === 1 && $fb['planned'] === 1 && $d['feedback'
 t($d['community']['accounts'] === 3 && $d['community']['posts'] === 1 && $d['community']['clubs'] === 1 && $d['community']['club_members'] === 2, 'Community: Beiträge/Clubs/Mitglieder ohne 18+');
 t($d['api'] === ['keys' => 2, 'used_in_range' => 1, 'never_used' => 1, 'calls' => 10], 'API-Schlüssel: Anzahl und Nutzung');
 t($d['adult_total'] === null, 'ohne 18+-Recht: keine 18+-Zahl');
-$da = st_collect($from, $to, true);
+$da = stc_collect($from, $to, true);
 t($da['adult_total'] === 1, 'mit 18+-Recht: genau eine Gesamtzahl (nur über das Profil bestätigte Konten)');
 $flat = json_encode($d);
 t(!str_contains($flat, 'plain' . $tag) && !str_contains($flat, '203.0.113') && !str_contains($flat, 'usr_aaaa'), 'Auswertung ohne Namen, IP-Adressen oder VRChat-IDs');
 
 // ---------- CSV ----------
-$csv = st_csv($da);
+$csv = stc_csv($da);
 t(str_starts_with($csv, "\xEF\xBB\xBF") && str_contains($csv, '"Bereich";"Zeile"') && str_contains($csv, '"Downloads je Version') && str_contains($csv, '"11.2.0"') === false && str_contains($csv, 'VRC Nexus 11.2.0'), 'CSV: BOM, Kopfzeile, Downloads');
-t(str_contains($csv, '🔞 ***') && !str_contains(st_csv($d), '🔞'), 'CSV: 18+-Zahl nur mit 18+-Recht');
-t(st_csv_cell('=HYPERLINK("x")') === '"\'=HYPERLINK(""x"")"' && st_csv_cell('12') === '"12"' && st_csv_cell('-5') === '"-5"', 'CSV: Formel-Zeichen werden entschärft, Zahlen nicht');
+t(str_contains($csv, '🔞 ***') && !str_contains(stc_csv($d), '🔞'), 'CSV: 18+-Zahl nur mit 18+-Recht');
+t(stc_csv_cell('=HYPERLINK("x")') === '"\'=HYPERLINK(""x"")"' && stc_csv_cell('12') === '"12"' && stc_csv_cell('-5') === '"-5"', 'CSV: Formel-Zeichen werden entschärft, Zahlen nicht');
 
 // ---------- Diagramme ----------
-$svg = st_svg_line([1, 5, null, 3, 9], 'Test <b>');
+$svg = stc_svg_line([1, 5, null, 3, 9], 'Test <b>');
 t(str_contains($svg, '<svg') && str_contains($svg, 'role="img"') && !str_contains($svg, '<text') && str_contains($svg, 'Test &lt;b&gt;') && substr_count($svg, '<polyline') === 2, 'SVG: Lücke trennt Linien, kein Text im SVG, Beschriftung maskiert');
-t(str_contains(st_svg_line([], 'leer'), '<svg') && str_contains(st_svg_line([4], 'ein Punkt'), '<circle'), 'SVG: leer und ein Punkt');
-t(str_contains(st_bars([['<i>x</i>', 5]], 'c'), '&lt;i&gt;x') && !str_contains(st_bars([['a', 0]], 'c'), 'NAN'), 'Balken: maskiert, Nullwerte ok');
+t(str_contains(stc_svg_line([], 'leer'), '<svg') && str_contains(stc_svg_line([4], 'ein Punkt'), '<circle'), 'SVG: leer und ein Punkt');
+t(str_contains(stc_bars([['<i>x</i>', 5]], 'c'), '&lt;i&gt;x') && !str_contains(stc_bars([['a', 0]], 'c'), 'NAN'), 'Balken: maskiert, Nullwerte ok');
 
 // ---------- Aufgabe ----------
-t(str_contains(st_task(), 'aktiv'), 'Aufgabe stats läuft');
+t(str_contains(stc_task(), 'aktiv'), 'Aufgabe stats läuft');
 
 // ---------- HTTP ----------
 w94b_server(['admin.php']);

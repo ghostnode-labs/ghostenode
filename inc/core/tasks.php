@@ -112,7 +112,7 @@ function task_run(string $id): string {
             return me_hooks_run();
         case 'stats':
             require_once APP_ROOT . '/inc/modules/stats.php';
-            return st_task();
+            return stc_task();
         case 'vrcstats':
             require_once APP_ROOT . '/inc/modules/vrchat_extra.php';
             $n = vrc_visits_sample(true);
