@@ -1,52 +1,98 @@
 <?php
 /**
- * 9.5 Chaträume für VRC Nexus – der bisherige Community-Feed wird ein Chat-System mit mehreren Räumen.
+ * 9.5 Chaträume für VRC Nexus – aus dem Community-Feed wird ein Chat-System mit Servern, Kategorien, Kanälen, Rollen und Rechten.
  *
- *  - Räume sind Community-Chat: NICHT Ende-zu-Ende-verschlüsselt (die Webseite speichert die Nachrichten, Moderation kann sie lesen).
- *    Private 1:1-/Gruppen-Chats bleiben wie bisher E2E (nexuschat.php) – das sagt auch die Oberfläche.
- *  - Nachrichten sind Beiträge in comm_posts (gleiche Formatierung, Bilder, Antworten, Reaktionen, Melden wie im Feed).
- *    room_id 0 = Raum „#allgemein“ = der alte Feed: alte Beiträge bleiben unverändert, alte Apps (≤ 9.5.1) sehen und posten dort weiter.
- *  - Raum-Arten: „public“ (von GhostNode, Moderation = Community-Moderatoren mit NXK1-Recht „mod“),
- *    „space“ (gehört einem Community-Raum aus spaces.php: lesen/schreiben nur Mitglieder, moderieren ab Rolle „Moderation“ IN DIESEM Raum –
- *    Rechte der Webseite und globale Community-Moderatoren geben dort keinen Zugriff, wie bei spaces.php).
- *    „invite“ (Einladungsräume) ist vorgesehen, in v1 aber nicht freigeschaltet.
- *  - Nie 18+: Räume nehmen nur SFW-Beiträge (der getrennte 🔞-Feed bleibt unverändert und erscheint in keinem Raum).
- *  - Automatische Moderation aus automod.php (Wortliste inkl. Wortfilter der Webseite, Links, Spam, Raten): nur markieren/zurückhalten,
- *    entscheiden tut ein Mensch (App-Moderation oder Admin → Auto-Moderation). Meldeschwelle → ausblenden bis zur Prüfung.
- *  - Grenzen: Langsam-Modus je Raum, 12 Nachrichten/min und 120/Std. je Konto (Moderation ausgenommen), 2000 Zeichen.
- *  - Echtzeit: nach jeder Änderung meldet die Webseite dem Live-Dienst (apps/nexus-live, POST /room) NUR Raum + Art + Beitrags-ID;
- *    die App holt den Inhalt dann hier ab – so sieht jede Person nur, was sie sehen darf (Quelle der Wahrheit bleibt die Webseite).
+ *  Aufbau: Server → Kategorien → Kanäle.
+ *   - Server 0 = „GhostNode“ (eingebaut, öffentlich, jede Person mit Nexus-Konto ist Mitglied). Server > 0 = ein Community-Raum aus spaces.php
+ *     (Mitglieder, Besitzer:in und Team-Rollen kommen von dort; Webseiten-Konto mit verbundenem VRChat nötig).
+ *   - Kanal-Arten: „text“ und „announce“ (Ankündigungen: schreiben nur mit ausdrücklicher Erlaubnis oder „Nachrichten verwalten“).
+ *     🌐 öffentlich (TLS + Moderation auf der Webseite, NICHT Ende-zu-Ende) oder 🔒 verschlüsselt (nur in Community-Servern: die Webseite
+ *     speichert NUR Chiffretext + Metadaten – Raum, Absender, Gerät, Zeit, Größe; Schlüssel nur auf den Geräten, siehe docs/chatrooms.md der App).
+ *   - Der bisherige Feed ist Kanal „#allgemein“ im GhostNode-Server: room_id 0 = alle alten Beiträge (nichts umgeschrieben); alte Apps (≤ 9.5.1)
+ *     sehen und posten dort weiter. Der 🔞-Feed bleibt getrennt und erscheint in keinem Kanal (Kanäle sind nie 18+).
+ *  Rechte (Bits, unten): Rolle @everyone + zugewiesene Rollen + Team-Rang aus spaces.php (Moderation/Verwaltung) bzw. Community-Moderation (NXK1 „mod“)
+ *   im GhostNode-Server; Besitzer:in hat immer alles. Danach Kanal-Ausnahmen: @everyone, dann alle Rollen (erst verbieten, dann erlauben), dann die Person.
+ *   Personen/Rollen anfassen nur, wer in der Rangfolge echt darüber steht. ALLES prüft die Webseite – die App blendet nur aus.
+ *   (Gedankliche Vorlage: die eigene Rechte-Prüfung für Discord-Kanäle im Bot, ghostnode-labs/node_discord server.js – eigene Umsetzung.)
+ *  Automatische Moderation (automod.php) nur in 🌐-Kanälen und auf gemeldeten Klartext; entscheiden tut immer ein Mensch.
+ *  Grenzen: Langsam-Modus je Kanal, 12 Nachrichten/min und 120/Std. je Konto (Moderation ausgenommen), 2000 Zeichen, 🔒 64 KB je Chiffretext,
+ *   🔒 höchstens 100 Mitglieder je verschlüsseltem Kanal (Schlüssel gehen über 1:1-Sitzungen an jedes Gerät).
+ *  Echtzeit: die Webseite meldet dem Live-Dienst (apps/nexus-live, POST /live/room) NUR Kanal + Art + ID; Inhalte holt die App selbst.
  * Eigene Umsetzung für GhostNode. Tabellen im Modul „vrchat“ (Migration 23).
  */
 require_once __DIR__ . '/nexuscomm.php';
 
-const RM_DEFAULT = [
-    ['allgemein', '#allgemein', 'Alles rund um VRChat und VRC Nexus – der bisherige Feed', 1],
-    ['hilfe', '#hilfe', 'Fragen zu VRC Nexus und VRChat – hier hilft die Community', 0],
-    ['welten', '#welten', 'Welten-Tipps, Entdeckungen und eigene Welten', 0],
-    ['events', '#events', 'Events, Treffen und Partys', 0],
-    ['suche-gruppe', '#suche-gruppe', 'Leute zum Spielen, Erkunden oder für Events finden', 0],
+// ---------- Rechte-Bits ----------
+const RM_P = ['view' => 1, 'send' => 2, 'links' => 4, 'mention_all' => 8, 'manage_messages' => 16, 'pin' => 32, 'timeout' => 64, 'kick' => 128, 'ban' => 256,
+    'manage_channels' => 512, 'manage_roles' => 1024, 'manage_server' => 2048, 'audit' => 4096, 'encrypted' => 8192, 'react' => 16384, 'admin' => 32768];
+const RM_P_LABEL = ['view' => 'Kanal sehen', 'send' => 'Nachrichten senden', 'links' => 'Links und Bilder', 'mention_all' => '@alle und Rollen erwähnen', 'manage_messages' => 'Nachrichten verwalten',
+    'pin' => 'Anheften', 'timeout' => 'Auszeit geben', 'kick' => 'Mitglieder entfernen', 'ban' => 'Mitglieder sperren', 'manage_channels' => 'Kanäle verwalten', 'manage_roles' => 'Rollen verwalten (unter der eigenen)',
+    'manage_server' => 'Server verwalten', 'audit' => 'Protokoll sehen', 'encrypted' => '🔒 verschlüsselte Kanäle nutzen', 'react' => 'Reagieren', 'admin' => 'Administrator (alle Rechte)'];
+const RM_ALL = 65535;
+const RM_EVERYONE = 1 | 2 | 4 | 8192 | 16384;   // sehen, senden, Links, 🔒, reagieren
+const RM_MOD_SET = 16 | 32 | 64 | 128 | 256 | 4096;
+const RM_ADMIN_SET = RM_MOD_SET | 512 | 1024 | 2048 | 8;
+const RM_RANK_POS = [0 => -1, 1 => 0, 2 => 500, 3 => 900, 4 => PHP_INT_MAX];   // Team-Rang aus spaces.php → Position in der Rangfolge
+const RM_GN_CATS = [['Community', 10], ['Info', 0]];
+const RM_DEFAULT = [   // GhostNode-Server: [slug, Name, Thema, alter Feed?, Kategorie, Art]
+    ['ankuendigungen', '#ankündigungen', 'Neuigkeiten von GhostNode und VRC Nexus', 0, 'Info', 'announce'],
+    ['allgemein', '#allgemein', 'Alles rund um VRChat und VRC Nexus – der bisherige Feed', 1, 'Community', 'text'],
+    ['hilfe', '#hilfe', 'Fragen zu VRC Nexus und VRChat – hier hilft die Community', 0, 'Community', 'text'],
+    ['welten', '#welten', 'Welten-Tipps, Entdeckungen und eigene Welten', 0, 'Community', 'text'],
+    ['events', '#events', 'Events, Treffen und Partys', 0, 'Community', 'text'],
+    ['suche-gruppe', '#suche-gruppe', 'Leute zum Spielen, Erkunden oder für Events finden', 0, 'Community', 'text'],
 ];
-const RM_RATE_MIN = 12, RM_RATE_HOUR = 120, RM_SLOW_MAX = 600, RM_TIMEOUT_MAX = 7 * 24 * 60, RM_ONLINE_SECS = 300, RM_SPACE_ROOMS = 10;
+const RM_RATE_MIN = 12, RM_RATE_HOUR = 120, RM_SLOW_MAX = 21600, RM_TIMEOUT_MAX = 28 * 24 * 60, RM_ONLINE_SECS = 300, RM_CHANNELS = 50, RM_ROLES = 50, RM_PINS = 50, RM_ENC_MAX = 65536, RM_ENC_MEMBERS = 100;
+const RM_REPORT_CTX = 'nexus-room-v1';
 
 function rm_db(): PDO { return nc_db(); }
+function rm_bits(array $names): int { $b = 0; foreach ($names as $n) $b |= RM_P[$n] ?? 0; return $b; }
+function rm_bitnames(int $b): array { return array_keys(array_filter(RM_P, fn($v) => ($b & $v) === $v)); }
+function rm_clean_bits(int $b): int { return $b & RM_ALL; }
 
-/** Standard-Räume anlegen (einmal je Anfrage, idempotent) */
+// ---------- Anlegen (idempotent) ----------
 function rm_seed(): void {
     static $done = false;
     if ($done) return;
     $done = true;
     $db = rm_db();
     $have = array_flip($db->query('SELECT slug FROM comm_rooms')->fetchAll(PDO::FETCH_COLUMN));
-    foreach (RM_DEFAULT as $i => [$slug, $name, $topic, $legacy]) {
+    $cats = [];
+    foreach ($db->query('SELECT id, name FROM comm_categories WHERE server_id = 0')->fetchAll(PDO::FETCH_ASSOC) as $c) $cats[$c['name']] = (int)$c['id'];
+    foreach (RM_GN_CATS as [$cn, $pos]) if (!isset($cats[$cn])) { $db->prepare('INSERT INTO comm_categories (server_id, name, position, created) VALUES (0, ?, ?, ?)')->execute([$cn, $pos, time()]); $cats[$cn] = (int)$db->lastInsertId(); }
+    foreach (RM_DEFAULT as $i => [$slug, $name, $topic, $legacy, $cat, $type]) {
         if (isset($have[$slug])) continue;
-        $db->prepare("INSERT INTO comm_rooms (slug, name, topic, kind, space_id, legacy, slow, pinned, sort, archived, by_id, created) VALUES (?, ?, ?, 'public', 0, ?, 0, 0, ?, 0, '', ?)")
-            ->execute([$slug, $name, $topic, $legacy, $i * 10, time()]);
+        $db->prepare("INSERT INTO comm_rooms (slug, name, topic, kind, space_id, category_id, ctype, enc, legacy, slow, pinned, sort, archived, by_id, created) VALUES (?, ?, ?, 'public', 0, ?, ?, 0, ?, 0, 0, ?, 0, '', ?)")
+            ->execute([$slug, $name, $topic, $cats[$cat] ?? 0, $type, $legacy, $i * 10, time()]);
     }
+    rm_everyone(0);
 }
+/** Rolle @everyone eines Servers (wird bei Bedarf angelegt) */
+function rm_everyone(int $sid): array {
+    $st = rm_db()->prepare('SELECT * FROM comm_roles WHERE server_id = ? AND everyone = 1 LIMIT 1'); $st->execute([$sid]);
+    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    if ($r) return $r;
+    rm_db()->prepare("INSERT INTO comm_roles (server_id, name, color, position, perms, everyone, created) VALUES (?, '@everyone', '', 0, ?, 1, ?)")->execute([$sid, RM_EVERYONE, time()]);
+    return rm_everyone($sid);
+}
+/** Community-Server bekommt beim ersten Öffnen eine Kategorie „Text“ und einen 🔒-Kanal #allgemein */
+function rm_seed_space(int $sid): void {
+    $db = rm_db();
+    $n = $db->prepare('SELECT COUNT(*) FROM comm_rooms WHERE space_id = ?'); $n->execute([$sid]);
+    $has = (int)$n->fetchColumn(); $n->closeCursor();
+    if ($has) return;
+    rm_everyone($sid);
+    $db->prepare('INSERT INTO comm_categories (server_id, name, position, created) VALUES (?, ?, 0, ?)')->execute([$sid, 'Text', time()]);
+    $cat = (int)$db->lastInsertId();
+    $db->prepare("INSERT INTO comm_rooms (slug, name, topic, kind, space_id, category_id, ctype, enc, legacy, slow, pinned, sort, archived, by_id, created) VALUES (?, '#allgemein', 'Ende-zu-Ende-verschlüsselt', 'space', ?, ?, 'text', 1, 0, 0, 0, 0, 0, '', ?)")
+        ->execute(['s' . $sid . '-allgemein-' . bin2hex(random_bytes(2)), $sid, $cat, time()]);
+}
+
+// ---------- Kanäle ----------
 function rm_row(?array $r): ?array {
     if (!$r) return null;
-    foreach (['id', 'space_id', 'legacy', 'slow', 'pinned', 'sort', 'archived', 'created'] as $k) $r[$k] = (int)$r[$k];
+    foreach (['id', 'space_id', 'category_id', 'enc', 'legacy', 'slow', 'pinned', 'sort', 'archived', 'created'] as $k) $r[$k] = (int)$r[$k];
+    $r['server'] = $r['space_id'];
     return $r;
 }
 function rm_room(int $id): ?array {
@@ -58,125 +104,225 @@ function rm_room(int $id): ?array {
 function rm_legacy(): array {
     rm_seed();
     $r = rm_db()->query('SELECT * FROM comm_rooms WHERE legacy = 1 ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
-    return rm_row($r ?: null) ?? ['id' => 0, 'slug' => 'allgemein', 'name' => '#allgemein', 'topic' => '', 'kind' => 'public', 'space_id' => 0, 'legacy' => 1, 'slow' => 0, 'pinned' => 0, 'sort' => 0, 'archived' => 0, 'created' => 0, 'by_id' => ''];
+    return rm_row($r ?: null);
 }
-/** Wert in comm_posts.room_id für einen Raum (der alte Feed = 0) */
+/** Wert in comm_posts.room_id (der alte Feed = 0) */
 function rm_pid(array $room): int { return $room['legacy'] ? 0 : (int)$room['id']; }
 function rm_of_post(array $p): ?array { return (int)($p['room_id'] ?? 0) === 0 ? rm_legacy() : rm_room((int)$p['room_id']); }
-/** room_id-Werte aller öffentlichen Räume (für Profil, „Folge ich“, Gemerkt, Trends, Moderation der Community) */
+/** room_id-Werte aller öffentlichen GhostNode-Kanäle (Profil, Folge ich, Gemerkt, Trends, globale Moderation) */
 function rm_public_pids(): array {
     rm_seed();
     $ids = [0];
-    foreach (rm_db()->query("SELECT id, legacy FROM comm_rooms WHERE kind = 'public' AND archived = 0")->fetchAll(PDO::FETCH_ASSOC) as $r) if (!(int)$r['legacy']) $ids[] = (int)$r['id'];
+    foreach (rm_db()->query("SELECT id, legacy FROM comm_rooms WHERE space_id = 0 AND enc = 0 AND archived = 0")->fetchAll(PDO::FETCH_ASSOC) as $r) if (!(int)$r['legacy']) $ids[] = (int)$r['id'];
     return $ids;
 }
 function rm_in(array $ids): string { return implode(',', array_map('intval', $ids ?: [0])); }
 function rm_is_public_post(array $p): bool { return in_array((int)($p['room_id'] ?? 0), rm_public_pids(), true); }
+function rm_get(int $id): array { $r = $id > 0 ? rm_room($id) : null; if (!$r || $r['archived']) throw new NcError('Kanal nicht gefunden.'); return $r; }
 
-/** Webseiten-Konto zur VRChat-ID (für die Rollen eines Community-Raums); 0 = nicht verknüpft */
+// ---------- Server, Mitglieder, Rollen ----------
+/** Webseiten-Konto zur VRChat-ID (Rollen eines Community-Raums); 0 = nicht verknüpft */
 function rm_site_uid(string $vrc): int {
-    static $c = [];
     $vrc = strtolower($vrc);
-    if (isset($c[$vrc])) return $c[$vrc];
-    try { require_once __DIR__ . '/vrchat.php'; $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE lower(vrc_id) = ? ORDER BY user_id LIMIT 1'); $st->execute([$vrc]); $c[$vrc] = (int)$st->fetchColumn(); }
-    catch (Throwable $e) { $c[$vrc] = 0; }
-    return $c[$vrc];
+    try { require_once __DIR__ . '/vrchat.php'; $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE lower(vrc_id) = ? ORDER BY user_id LIMIT 1'); $st->execute([$vrc]); $u = (int)$st->fetchColumn(); $st->closeCursor(); return $u; }
+    catch (Throwable $e) { return 0; }
 }
-function rm_space(array $room): ?array {
-    if ($room['kind'] !== 'space' || $room['space_id'] <= 0) return null;
+function rm_vrc_of_uid(int $uid): string {
+    try { require_once __DIR__ . '/vrchat.php'; $st = vrc_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?'); $st->execute([$uid]); $v = strtolower((string)$st->fetchColumn()); $st->closeCursor(); return $v; } catch (Throwable $e) { return ''; }
+}
+function rm_space(int $sid): ?array {
+    if ($sid <= 0) return null;
     require_once __DIR__ . '/spaces.php';
-    return cs_space_by_id($room['space_id']);
+    return cs_space_by_id($sid);
 }
-function rm_sanction(int $roomId, string $vrc): array {
-    $st = rm_db()->prepare('SELECT * FROM comm_room_sanctions WHERE room_id = ? AND vrc_id = ?'); $st->execute([$roomId, strtolower($vrc)]);
+function rm_space_uids(int $sid): array {
+    $s = rm_space($sid);
+    if (!$s) return [];
+    $st = cs_db()->prepare("SELECT user_id FROM cs_members WHERE space_id = ? AND status = 'active'"); $st->execute([$sid]);
+    return array_values(array_unique(array_merge([(int)$s['owner_id']], array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)))));
+}
+function rm_server_name(int $sid): string { if ($sid === 0) return 'GhostNode'; $s = rm_space($sid); return $s ? (string)$s['name'] : '–'; }
+function rm_sanction(int $sid, string $vrc): array {
+    $st = rm_db()->prepare('SELECT * FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id = ?'); $st->execute([$sid, strtolower($vrc)]);
     $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
-    return $r ?: ['room_id' => $roomId, 'vrc_id' => $vrc, 'mute_until' => 0, 'banned' => 0, 'note' => ''];
+    return $r ?: ['server_id' => $sid, 'vrc_id' => $vrc, 'mute_until' => 0, 'banned' => 0, 'note' => ''];
 }
-
-/**
- * Rechte einer Person in einem Raum (bei jeder Anfrage neu): read, write, mod, rank (nur Community-Räume), why (Grund, wenn nicht).
- */
-function rm_access(array $who, array $room): array {
-    $o = ['read' => false, 'write' => false, 'mod' => false, 'rank' => 0, 'why' => ''];
-    if ($room['archived']) { $o['why'] = 'Dieser Raum ist geschlossen.'; return $o; }
-    if ($room['kind'] === 'public') { $o['read'] = true; $o['mod'] = !empty($who['_mod']); }
-    elseif ($room['kind'] === 'space') {
-        $s = rm_space($room);
-        if (!$s || $s['status'] !== 'active') { $o['why'] = 'Dieser Community-Raum ist gesperrt oder gelöscht.'; return $o; }
-        $o['rank'] = cs_rank($s, rm_site_uid((string)$who['vrc_id']));
-        if ($o['rank'] < CS_RANK['member']) { $o['why'] = 'Nur für Mitglieder dieses Community-Raums.'; return $o; }
-        $o['read'] = true; $o['mod'] = $o['rank'] >= CS_RANK['mod'];
-    } else { $o['why'] = 'Diese Raum-Art gibt es noch nicht.'; return $o; }
-    $sx = rm_sanction($room['id'], (string)$who['vrc_id']);
-    if ((int)$sx['banned'] && !$o['mod']) { $o['read'] = false; $o['why'] = 'Du bist aus diesem Raum ausgeschlossen.'; return $o; }
+/** Mitgliedschaft: member, rank (1 Mitglied, 2 Moderation, 3 Verwaltung, 4 Besitzer:in), joined */
+function rm_membership(array $who, int $sid): array {
+    $vrc = strtolower((string)$who['vrc_id']);
+    if ($sid === 0) return ['member' => true, 'rank' => nw_is_owner($vrc) ? 4 : (!empty($who['_mod']) ? 2 : 1), 'joined' => 0];
+    $s = rm_space($sid);
+    if (!$s || $s['status'] !== 'active') return ['member' => false, 'rank' => 0, 'joined' => 0];
+    $uid = rm_site_uid($vrc);
+    $rank = cs_rank($s, $uid);
+    $joined = (int)$s['created'];
+    if ($rank && $rank < 4) { $m = cs_member($sid, $uid); $joined = (int)($m['joined'] ?? 0); }
+    return ['member' => $rank >= 1, 'rank' => $rank, 'joined' => $joined];
+}
+function rm_roles(int $sid): array {
+    rm_everyone($sid);
+    $st = rm_db()->prepare('SELECT * FROM comm_roles WHERE server_id = ? ORDER BY position DESC, id'); $st->execute([$sid]);
+    return array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'color' => $r['color'], 'position' => (int)$r['position'], 'perms' => (int)$r['perms'], 'everyone' => (bool)$r['everyone']], $st->fetchAll(PDO::FETCH_ASSOC));
+}
+function rm_role(int $id): ?array { $st = rm_db()->prepare('SELECT * FROM comm_roles WHERE id = ?'); $st->execute([$id]); $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor(); return $r ?: null; }
+function rm_user_role_ids(int $sid, string $vrc): array {
+    $st = rm_db()->prepare('SELECT role_id FROM comm_role_members WHERE server_id = ? AND vrc_id = ?'); $st->execute([$sid, strtolower($vrc)]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+/** Server-Rechte + Position in der Rangfolge (ohne Kanal) */
+function rm_base(array $who, int $sid): array {
+    $m = rm_membership($who, $sid);
+    $o = ['perms' => 0, 'top' => -1, 'rank' => $m['rank'], 'member' => $m['member'], 'joined' => $m['joined'], 'owner' => $m['rank'] >= 4, 'roles' => []];
+    if (!$m['member']) return $o;
+    $vrc = (string)$who['vrc_id'];
+    if ((int)rm_sanction($sid, $vrc)['banned'] && !$o['owner']) { $o['member'] = false; $o['banned'] = true; return $o; }
+    if ($o['owner']) { $o['perms'] = RM_ALL; $o['top'] = PHP_INT_MAX; $o['roles'] = rm_user_role_ids($sid, $vrc); return $o; }
+    $perms = (int)rm_everyone($sid)['perms']; $top = 0;
+    $mine = rm_user_role_ids($sid, $vrc);
+    foreach (rm_roles($sid) as $r) if (in_array($r['id'], $mine, true)) { $perms |= $r['perms']; $top = max($top, $r['position']); }
+    if ($m['rank'] >= 3) $perms |= RM_ADMIN_SET; elseif ($m['rank'] >= 2) $perms |= RM_MOD_SET;
+    $top = max($top, RM_RANK_POS[$m['rank']] ?? 0);
+    if ($perms & RM_P['admin']) $perms = RM_ALL;
+    $o['perms'] = $perms; $o['top'] = $top; $o['roles'] = $mine;
+    return $o;
+}
+/** Wirksame Rechte in einem Kanal (Ausnahmen: @everyone → Rollen (verbieten, dann erlauben) → Person; Ankündigung; 🔒; Auszeit) */
+function rm_perms(array $who, array $room, ?array $base = null): int {
+    $b = $base ?? rm_base($who, $room['server']);
+    if (!$b['member'] || $room['archived']) return 0;
+    if ($b['owner'] || ($b['perms'] & RM_P['admin'])) $p = RM_ALL;
+    else {
+        $p = $b['perms'];
+        $ow = rm_db()->prepare('SELECT ttype, target, allow_bits, deny_bits FROM comm_overwrites WHERE room_id = ?'); $ow->execute([$room['id']]);
+        $rows = $ow->fetchAll(PDO::FETCH_ASSOC);
+        $ev = (string)rm_everyone($room['server'])['id'];
+        $explicitSend = false;
+        foreach ($rows as $o) if ($o['ttype'] === 'role' && $o['target'] === $ev) { $p &= ~(int)$o['deny_bits']; $p |= (int)$o['allow_bits']; if ((int)$o['allow_bits'] & RM_P['send']) $explicitSend = true; }
+        $ad = 0; $aa = 0;
+        foreach ($rows as $o) if ($o['ttype'] === 'role' && $o['target'] !== $ev && in_array((int)$o['target'], $b['roles'], true)) { $ad |= (int)$o['deny_bits']; $aa |= (int)$o['allow_bits']; }
+        $p = ($p & ~$ad) | $aa; if ($aa & RM_P['send']) $explicitSend = true;
+        foreach ($rows as $o) if ($o['ttype'] === 'member' && $o['target'] === strtolower((string)$who['vrc_id'])) { $p = ($p & ~(int)$o['deny_bits']) | (int)$o['allow_bits']; if ((int)$o['allow_bits'] & RM_P['send']) $explicitSend = true; }
+        if ($room['ctype'] === 'announce' && !$explicitSend && !($p & RM_P['manage_messages'])) $p &= ~RM_P['send'];
+        if ($room['enc'] && !($p & RM_P['encrypted'])) $p &= ~(RM_P['view'] | RM_P['send']);
+    }
+    if (!($p & RM_P['view'])) return 0;
+    $sx = rm_sanction($room['server'], (string)$who['vrc_id']);
     $g = nc_sanction((string)$who['vrc_id']);
-    $o['write'] = !(int)$g['banned'] && (int)$g['mute_until'] <= time() && ((int)$sx['mute_until'] <= time() || $o['mod']);
-    if (!$o['write']) $o['why'] = (int)$g['banned'] ? 'Du bist in der Community gesperrt.' : ((int)$g['mute_until'] > time() ? 'Du bist gerade stummgeschaltet.' : 'Auszeit in diesem Raum bis ' . date('d.m.Y H:i', (int)$sx['mute_until']) . '.');
+    if (!$b['owner'] && ((int)$sx['mute_until'] > time() || (int)$g['banned'] || (int)$g['mute_until'] > time())) $p &= ~(RM_P['send'] | RM_P['react']);
+    return $p;
+}
+function rm_can(int $perms, string $name): bool { return ($perms & RM_P[$name]) === RM_P[$name]; }
+/** Kompatibel für nexuscomm.php: read / write / mod (+ why) */
+function rm_access(array $who, array $room): array {
+    $p = rm_perms($who, $room);
+    $o = ['read' => rm_can($p, 'view'), 'write' => rm_can($p, 'send'), 'mod' => rm_can($p, 'manage_messages'), 'perms' => $p, 'why' => ''];
+    if (!$o['read']) {
+        $b = rm_base($who, $room['server']);
+        $o['why'] = $room['archived'] ? 'Dieser Kanal ist geschlossen.' : (!empty($b['banned']) ? 'Du bist auf diesem Server gesperrt.' : (!$b['member'] ? ($room['server'] && (!($s = rm_space($room['server'])) || $s['status'] !== 'active') ? 'Dieser Community-Raum ist gesperrt oder gelöscht.' : 'Nur für Mitglieder dieses Servers.') : 'Kein Zugriff auf diesen Kanal.'));
+    } elseif (!$o['write']) {
+        $sx = rm_sanction($room['server'], (string)$who['vrc_id']); $g = nc_sanction((string)$who['vrc_id']);
+        $o['why'] = (int)$g['banned'] ? 'Du bist in der Community gesperrt.' : ((int)$g['mute_until'] > time() ? 'Du bist gerade stummgeschaltet.' : ((int)$sx['mute_until'] > time() ? 'Auszeit bis ' . date('d.m.Y H:i', (int)$sx['mute_until']) . '.' : ($room['ctype'] === 'announce' ? 'In Ankündigungs-Kanälen schreiben nur berechtigte Rollen.' : 'Du darfst hier nicht schreiben.')));
+    }
     return $o;
 }
 function rm_need(array $who, array $room, string $what): array {
     $a = rm_access($who, $room);
-    if (!$a[$what]) throw new NcError($a['why'] !== '' ? $a['why'] : ($what === 'mod' ? 'Nur für die Moderation dieses Raums.' : 'Kein Zugriff auf diesen Raum.'));
+    if (!$a[$what]) throw new NcError($a['why'] !== '' ? $a['why'] : ($what === 'mod' ? 'Nur für die Moderation dieses Kanals.' : 'Kein Zugriff auf diesen Kanal.'));
     return $a;
 }
-function rm_get(int $id): array { $r = $id > 0 ? rm_room($id) : null; if (!$r) throw new NcError('Raum nicht gefunden.'); return $r; }
+/** Server-Recht prüfen (für Verwaltung) → Basis */
+function rm_need_srv(array $who, int $sid, string $perm): array {
+    $b = rm_base($who, $sid);
+    if (!$b['member'] || !rm_can($b['perms'], $perm)) throw new NcError('Dafür fehlt dir auf diesem Server das Recht „' . (RM_P_LABEL[$perm] ?? $perm) . '“.');
+    return $b;
+}
+/** Ziel anfassen: nur wer in der Rangfolge echt darüber steht; die Besitzer:in, sich selbst und die Besitzerin der Webseite nie */
+function rm_need_above(array $who, int $sid, string $target, array $base): void {
+    $target = strtolower($target);
+    if (!nx_uid_ok($target)) throw new NcError('Ungültige VRChat-User-ID.');
+    if ($target === strtolower((string)$who['vrc_id'])) throw new NcError('Bei dir selbst geht das nicht.');
+    if (nw_is_owner($target) && !$base['owner']) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
+    $t = rm_base(['vrc_id' => $target, '_mod' => false], $sid);
+    if ($t['owner']) throw new NcError('Die Besitzer:in des Servers kann niemand anfassen.');
+    if ($t['top'] >= $base['top']) throw new NcError('Das darfst du nur bei Personen mit niedrigerer Rolle.');
+}
+function rm_audit(int $sid, string $actor, string $action, string $target = '', string $detail = ''): void {
+    rm_db()->prepare('INSERT INTO comm_audit (server_id, actor, action, target, detail, at) VALUES (?, ?, ?, ?, ?, ?)')->execute([$sid, $actor, mb_substr($action, 0, 120), $target, mb_substr($detail, 0, 300), time()]);
+    if ($sid > 0 && ($s = rm_space($sid))) { try { cs_log($s, rm_site_uid($actor), 'Chat: ' . $action, $target !== '' ? rm_site_uid($target) : 0, mb_substr($detail, 0, 300)); } catch (Throwable $e) { /* egal */ } }
+}
 
-// ---------- Hooks für nexuscomm.php (Feed = Raum) ----------
-/** SQL-Zusatz für nc_feed: mit Raum → genau dieser Raum (nur SFW); ohne Raum → alter Feed (room_id 0) bzw. bei Profil/Folge ich/Gemerkt alle öffentlichen Räume */
+// ---------- Hooks für nexuscomm.php (🌐-Kanal = Beiträge in comm_posts) ----------
 function rm_feed_scope(array $who, array $opt, string &$rating): array {
     $room = (int)($opt['room'] ?? 0);
     if ($room > 0) {
         $r = rm_get($room);
+        if ($r['enc']) throw new NcError('Verschlüsselter Kanal – Nachrichten nur über die App.');
         rm_need($who, $r, 'read');
-        $rating = 'sfw';   // nie 18+ in Räumen
+        $rating = 'sfw';   // nie 18+ in Kanälen
         if (empty($opt['quiet'])) rm_touch($r, (string)$who['vrc_id']);
         return [' AND p.room_id = ?', [rm_pid($r)]];
     }
     if (($opt['mode'] ?? '') !== '' || ($opt['author'] ?? '') !== '') return [' AND p.room_id IN (' . rm_in(rm_public_pids()) . ')', []];
     return [' AND p.room_id = 0', []];
 }
-/** Anwesenheit („online in diesem Raum“) – höchstens einmal pro Minute schreiben */
+/** Anwesenheit („online“) – höchstens einmal pro Minute schreiben; die App schickt im Privat-Modus „quiet“ */
 function rm_touch(array $room, string $vrc): void {
-    $db = rm_db(); $now = time();
+    $db = rm_db(); $now = time(); $vrc = strtolower($vrc);
     $st = $db->prepare('SELECT at FROM comm_room_seen WHERE room_id = ? AND vrc_id = ?'); $st->execute([$room['id'], $vrc]);
     $at = $st->fetchColumn(); $st->closeCursor();
     if ($at !== false && $now - (int)$at < 60) return;
     if ($at === false) $db->prepare('INSERT INTO comm_room_seen (room_id, vrc_id, at) VALUES (?, ?, ?)')->execute([$room['id'], $vrc, $now]);
     else $db->prepare('UPDATE comm_room_seen SET at = ? WHERE room_id = ? AND vrc_id = ?')->execute([$now, $room['id'], $vrc]);
 }
-/** Vor dem Anlegen eines Beitrags: Raum bestimmen, Rechte, Langsam-Modus, Raten. Rückgabe: [Raum, room_id-Wert] */
+/** Vor dem Anlegen: Kanal, Rechte (senden, Links/Bilder), Langsam-Modus, Raten. Rückgabe: [Kanal, room_id-Wert] */
 function rm_before_post(array $who, array $in, ?array $parent): array {
     $room = $parent ? rm_of_post($parent) : ((int)($in['room'] ?? 0) > 0 ? rm_get((int)$in['room']) : rm_legacy());
-    if (!$room) throw new NcError('Raum nicht gefunden.');
+    if (!$room) throw new NcError('Kanal nicht gefunden.');
+    if ($room['enc']) throw new NcError('Verschlüsselter Kanal – bitte VRC Nexus ab 9.5 verwenden.');
     $a = rm_need($who, $room, 'read');
     if (!$a['write']) throw new NcError($a['why'] ?: 'Du kannst hier gerade nicht schreiben.');
-    $vrc = (string)$who['vrc_id'];
-    if (!$a['mod']) {
-        if ($room['slow'] > 0) {
-            $st = rm_db()->prepare('SELECT MAX(created) FROM comm_posts WHERE author = ? AND room_id = ?'); $st->execute([$vrc, rm_pid($room)]);
-            $left = (int)$st->fetchColumn() + $room['slow'] - time();
-            if ($left > 0) throw new NcError('Langsam-Modus: noch ' . $left . ' s bis zur nächsten Nachricht.');
-        }
-        if (nw_rate_over('room|' . $vrc, RM_RATE_MIN)) throw new NcError('Zu viele Nachrichten – kurz warten.');
-        $n = rm_db()->prepare('SELECT COUNT(*) FROM comm_posts WHERE author = ? AND created > ?'); $n->execute([$vrc, time() - 3600]);
-        if ((int)$n->fetchColumn() >= RM_RATE_HOUR) throw new NcError('Zu viele Beiträge – kurz Pause.');
-    }
+    $text = (string)($in['text'] ?? '');
+    if (!rm_can($a['perms'], 'links') && (preg_match('#https?://|www\.#i', $text) || !empty($in['media']))) throw new NcError('Links und Bilder sind in diesem Kanal für dich nicht erlaubt.');
+    if (!$a['mod']) rm_rate($who, $room);
     return [$room, rm_pid($room)];
 }
-/** Bereich der Auto-Moderation: 0 = GhostNode-Räume, sonst die Nummer des Community-Raums */
-function rm_scope(array $room): int { return $room['kind'] === 'space' ? $room['space_id'] : 0; }
-/** Text prüfen (automod.php). Rückgabe: 'none' | 'flag' | 'hold' – „hold“ heißt: erst nach menschlicher Prüfung sichtbar */
+function rm_rate(array $who, array $room, string $table = 'comm_posts'): void {
+    $vrc = strtolower((string)$who['vrc_id']);
+    if ($room['slow'] > 0) {
+        $st = rm_db()->prepare('SELECT MAX(created) FROM ' . $table . ' WHERE author = ? AND room_id = ?'); $st->execute([$vrc, $table === 'comm_posts' ? rm_pid($room) : $room['id']]);
+        $left = (int)$st->fetchColumn() + $room['slow'] - time(); $st->closeCursor();
+        if ($left > 0) throw new NcError('Langsam-Modus: noch ' . $left . ' s bis zur nächsten Nachricht.');
+    }
+    if (nw_rate_over('room|' . $vrc, RM_RATE_MIN)) throw new NcError('Zu viele Nachrichten – kurz warten.');
+    $n = rm_db()->prepare('SELECT (SELECT COUNT(*) FROM comm_posts WHERE author = ? AND created > ?) + (SELECT COUNT(*) FROM comm_room_enc WHERE author = ? AND created > ?)'); $n->execute([$vrc, time() - 3600, $vrc, time() - 3600]);
+    $cnt = (int)$n->fetchColumn(); $n->closeCursor();
+    if ($cnt >= RM_RATE_HOUR) throw new NcError('Zu viele Beiträge – kurz Pause.');
+}
+/** Erwähnungen (nur 🌐): @Name (Anzeigename ohne Leerzeichen), @Rolle und @alle/@everyone (beides nur mit „@alle und Rollen erwähnen“). Gespeichert als „ u:… r:… all “ */
+function rm_mentions(array $who, array $room, string $text): string {
+    if (!preg_match_all('/(?:^|[^\p{L}\p{N}_])@([\p{L}\p{N}_.\-]{2,32})/u', $text, $m)) return '';
+    $tok = array_values(array_unique(array_map('mb_strtolower', $m[1])));
+    $p = rm_perms($who, $room); $out = [];
+    if (rm_can($p, 'mention_all')) {
+        if (array_intersect($tok, ['alle', 'everyone', 'here'])) $out[] = 'all';
+        foreach (rm_roles($room['server']) as $r) if (!$r['everyone'] && in_array(mb_strtolower(str_replace(' ', '', $r['name'])), $tok, true)) $out[] = 'r:' . $r['id'];
+    }
+    $tok = array_slice($tok, 0, 20);
+    $q = rm_db()->prepare('SELECT vrc_id FROM nexus_accounts WHERE lower(display_name) IN (' . implode(',', array_fill(0, count($tok), '?')) . ') LIMIT 20');
+    $q->execute($tok);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $v) if (rm_perms(['vrc_id' => $v, '_mod' => false], $room) & RM_P['view']) $out[] = 'u:' . strtolower($v);
+    return $out ? ' ' . implode(' ', array_unique($out)) . ' ' : '';
+}
+function rm_scope(array $room): int { return $room['server']; }   // Bereich der Auto-Moderation: 0 = GhostNode, sonst Community-Raum
 function rm_automod(array $who, array $room, string $text, bool $record = true): array {
-    try {
-        require_once __DIR__ . '/automod.php';
-        return am_evaluate(rm_scope($room), 'room_msg', rm_site_uid((string)$who['vrc_id']), $text, $record);
-    } catch (Throwable $e) { error_log('rooms automod: ' . $e->getMessage()); return ['action' => 'none', 'reasons' => [], 'detail' => '']; }
+    try { require_once __DIR__ . '/automod.php'; return am_evaluate(rm_scope($room), 'room_msg', rm_site_uid((string)$who['vrc_id']), $text, $record); }
+    catch (Throwable $e) { error_log('rooms automod: ' . $e->getMessage()); return ['action' => 'none', 'reasons' => [], 'detail' => '']; }
 }
 function rm_automod_queue(array $who, array $room, int $id, array $verdict, string $text): void {
     if (($verdict['action'] ?? 'none') === 'none') return;
     try { am_enqueue(rm_scope($room), 'room_msg', $id, rm_site_uid((string)$who['vrc_id']), $verdict, $text); } catch (Throwable $e) { error_log('rooms automod: ' . $e->getMessage()); }
 }
-/** Zustand aus der Auto-Moderation (Admin → Auto-Moderation) übernehmen – nie löschen */
+/** Zustand aus Admin → Auto-Moderation übernehmen – nie löschen */
 function rm_msg_state(int $id, string $state): void {
     $map = ['visible' => 'visible', 'held' => 'pending', 'hidden' => 'hidden', 'rejected' => 'hidden'];
     $p = nc_post_row($id);
@@ -184,12 +330,8 @@ function rm_msg_state(int $id, string $state): void {
     rm_db()->prepare('UPDATE comm_posts SET status = ? WHERE id = ?')->execute([$map[$state], $id]);
     rm_live_post($p, $state === 'visible' ? 'new' : 'del');
 }
-/** Darf $who diesen Beitrag als Moderation anfassen? (öffentliche Räume: Community-Moderation; Community-Räume: Rolle im Raum) */
-function rm_can_mod_post(array $who, array $p): bool {
-    $r = rm_of_post($p);
-    return $r !== null && rm_access($who, $r)['mod'];
-}
-/** Meldeschwelle: genug verschiedene offene Meldungen → ausblenden bis zur Prüfung (nie löschen) */
+function rm_can_mod_post(array $who, array $p): bool { $r = rm_of_post($p); return $r !== null && rm_access($who, $r)['mod']; }
+/** Meldeschwelle → ausblenden bis zur Prüfung (nie löschen) */
 function rm_after_report(array $p): void {
     $r = rm_of_post($p);
     if (!$r || $p['status'] !== 'visible') return;
@@ -197,7 +339,8 @@ function rm_after_report(array $p): void {
         require_once __DIR__ . '/automod.php';
         $c = am_config(rm_scope($r));
         $st = rm_db()->prepare("SELECT COUNT(DISTINCT reporter) FROM comm_reports WHERE post_id = ? AND status = 'open'"); $st->execute([(int)$p['id']]);
-        if ($c['enabled'] && (int)$st->fetchColumn() >= max(1, (int)$c['reports_n'])) {
+        $n = (int)$st->fetchColumn(); $st->closeCursor();
+        if ($c['enabled'] && $n >= max(1, (int)$c['reports_n'])) {
             rm_db()->prepare("UPDATE comm_posts SET status = 'hidden' WHERE id = ?")->execute([(int)$p['id']]);
             am_enqueue(rm_scope($r), 'room_msg', (int)$p['id'], rm_site_uid((string)$p['author']), ['action' => 'hide', 'reasons' => ['reports'], 'detail' => 'Meldeschwelle erreicht'], (string)$p['text']);
             rm_live_post($p, 'del');
@@ -205,202 +348,547 @@ function rm_after_report(array $p): void {
     } catch (Throwable $e) { error_log('rooms report: ' . $e->getMessage()); }
 }
 
-// ---------- Endpunkte ----------
-/** Raumliste mit Ungelesen-Zählern. $seen = {Raum-ID: zuletzt gesehene Beitrags-ID} (merkt sich die App) */
+// ---------- Liste: Server → Kategorien → Kanäle ----------
+/** $seen = {Kanal-ID: zuletzt gesehene ID} (merkt sich die App) → Ungelesen + Erwähnung je 🌐-Kanal; bei 🔒 nur Ungelesen (Erwähnungen prüft die App nach dem Entschlüsseln) */
 function rm_list(array $who, array $seen = []): array {
     rm_seed();
-    $db = rm_db(); $vrc = (string)$who['vrc_id'];
-    $rows = array_map('rm_row', $db->query('SELECT * FROM comm_rooms WHERE archived = 0 ORDER BY sort, id')->fetchAll(PDO::FETCH_ASSOC));
-    $name = '';
-    $nq = $db->prepare('SELECT display_name FROM nexus_accounts WHERE vrc_id = ?'); $nq->execute([$vrc]); $name = mb_strtolower(trim((string)$nq->fetchColumn())); $nq->closeCursor();
-    $spaces = [];
-    $out = [];
-    foreach ($rows as $r) {
-        $a = rm_access($who, $r);
-        if (!$a['read']) continue;
-        $pid = rm_pid($r);
-        $last = $db->prepare("SELECT MAX(id) FROM comm_posts WHERE room_id = ? AND rating = 'sfw' AND parent = 0 AND status = 'visible'"); $last->execute([$pid]);
-        $lastId = (int)$last->fetchColumn();
-        $since = max(0, (int)($seen[(string)$r['id']] ?? $seen[$r['id']] ?? 0));
-        $unread = 0; $mention = false;
-        if ($since > 0 && $lastId > $since) {
-            $u = $db->prepare("SELECT COUNT(*) FROM (SELECT id FROM comm_posts WHERE room_id = ? AND rating = 'sfw' AND parent = 0 AND status = 'visible' AND id > ? AND author <> ? LIMIT 100) x"); $u->execute([$pid, $since, $vrc]);
-            $unread = (int)$u->fetchColumn();
-            if ($name !== '' && mb_strlen($name) >= 2) {
-                $m = $db->prepare("SELECT COUNT(*) FROM comm_posts WHERE room_id = ? AND rating = 'sfw' AND status = 'visible' AND id > ? AND author <> ? AND lower(text) LIKE ? ESCAPE '\\'");
-                $m->execute([$pid, $since, $vrc, '%@' . addcslashes($name, '%_\\') . '%']);
-                $mention = (int)$m->fetchColumn() > 0;
-            }
-        }
-        $space = null;
-        if ($r['kind'] === 'space') { $s = rm_space($r); $space = $s ? ['slug' => $s['slug'], 'name' => $s['name']] : null; }
-        $out[] = ['id' => $r['id'], 'slug' => $r['slug'], 'name' => $r['name'], 'topic' => $r['topic'], 'kind' => $r['kind'], 'space' => $space, 'legacy' => (bool)$r['legacy'],
-            'slow' => $r['slow'], 'pinned' => $r['pinned'] ? rm_pinned($who, $r) : null, 'last_id' => $lastId, 'unread' => $unread, 'mention' => $mention,
-            'mod' => $a['mod'], 'can_write' => $a['write'], 'why' => $a['write'] ? '' : $a['why'], 'e2e' => false];
+    $db = rm_db(); $vrc = strtolower((string)$who['vrc_id']);
+    $servers = [0];
+    require_once __DIR__ . '/spaces.php';
+    $uid = rm_site_uid($vrc);
+    if ($uid > 0) {
+        foreach (cs_list_mine($uid) as $s) if ($s['status'] === 'active' && $s['my_status'] === 'active') $servers[] = (int)$s['id'];
+        $o = cs_db()->prepare("SELECT id FROM cs_spaces WHERE owner_id = ? AND status = 'active'"); $o->execute([$uid]); foreach ($o->fetchAll(PDO::FETCH_COLUMN) as $x) $servers[] = (int)$x;
     }
-    return ['rooms' => $out, 'e2e' => false, 'limits' => ['text' => NC_MAX_TEXT, 'per_min' => RM_RATE_MIN, 'per_hour' => RM_RATE_HOUR]];
+    $out = [];
+    foreach (array_values(array_unique($servers)) as $sid) {
+        $base = rm_base($who, $sid);
+        if (!$base['member']) continue;
+        if ($sid > 0) rm_seed_space($sid);
+        $cats = $db->prepare('SELECT id, name, position FROM comm_categories WHERE server_id = ? ORDER BY position DESC, id'); $cats->execute([$sid]);
+        $catRows = $cats->fetchAll(PDO::FETCH_ASSOC);
+        $chs = $db->prepare('SELECT * FROM comm_rooms WHERE space_id = ? AND archived = 0 ORDER BY sort, id'); $chs->execute([$sid]);
+        $channels = [];
+        foreach (array_map('rm_row', $chs->fetchAll(PDO::FETCH_ASSOC)) as $r) {
+            $p = rm_perms($who, $r, $base);
+            if (!rm_can($p, 'view')) continue;
+            $since = max(0, (int)($seen[(string)$r['id']] ?? 0));
+            $unread = 0; $mention = false;
+            if ($r['enc']) {
+                $l = $db->prepare("SELECT MAX(id) FROM comm_room_enc WHERE room_id = ? AND status = 'visible' AND created >= ?"); $l->execute([$r['id'], $base['joined']]);
+                $last = (int)$l->fetchColumn();
+                if ($since > 0 && $last > $since) { $u = $db->prepare("SELECT COUNT(*) FROM (SELECT id FROM comm_room_enc WHERE room_id = ? AND status = 'visible' AND id > ? AND author <> ? LIMIT 100) x"); $u->execute([$r['id'], $since, $vrc]); $unread = (int)$u->fetchColumn(); }
+            } else {
+                $pid = rm_pid($r);
+                $l = $db->prepare("SELECT MAX(id) FROM comm_posts WHERE room_id = ? AND rating = 'sfw' AND parent = 0 AND status = 'visible'"); $l->execute([$pid]);
+                $last = (int)$l->fetchColumn();
+                if ($since > 0 && $last > $since) {
+                    $u = $db->prepare("SELECT COUNT(*) FROM (SELECT id FROM comm_posts WHERE room_id = ? AND rating = 'sfw' AND parent = 0 AND status = 'visible' AND id > ? AND author <> ? LIMIT 100) x"); $u->execute([$pid, $since, $vrc]);
+                    $unread = (int)$u->fetchColumn();
+                    $like = ['mentions LIKE ?', 'mentions LIKE ?']; $args = [$pid, $since, $vrc, '% u:' . $vrc . ' %', '% all %'];
+                    foreach ($base['roles'] as $rid) { $like[] = 'mentions LIKE ?'; $args[] = '% r:' . $rid . ' %'; }
+                    $m = $db->prepare("SELECT COUNT(*) FROM comm_posts WHERE room_id = ? AND rating = 'sfw' AND status = 'visible' AND id > ? AND author <> ? AND (" . implode(' OR ', $like) . ')'); $m->execute($args);
+                    $mention = (int)$m->fetchColumn() > 0;
+                }
+            }
+            $pc = $db->prepare('SELECT COUNT(*) FROM comm_pins WHERE room_id = ?'); $pc->execute([$r['id']]);
+            $channels[] = ['id' => $r['id'], 'server' => $sid, 'slug' => $r['slug'], 'name' => $r['name'], 'topic' => $r['topic'], 'type' => $r['ctype'], 'enc' => (bool)$r['enc'], 'category' => $r['category_id'],
+                'legacy' => (bool)$r['legacy'], 'slow' => $r['slow'], 'pins' => (int)$pc->fetchColumn(), 'last_id' => $last, 'unread' => $unread, 'mention' => $mention,
+                'perms' => rm_bitnames($p), 'can_write' => rm_can($p, 'send'), 'mod' => rm_can($p, 'manage_messages'), 'position' => $r['sort']];
+        }
+        $s = $sid ? rm_space($sid) : null;
+        $out[] = ['id' => $sid, 'name' => rm_server_name($sid), 'slug' => $s['slug'] ?? 'ghostnode', 'builtin' => $sid === 0, 'owner' => $base['owner'], 'perms' => rm_bitnames($base['perms']),
+            'categories' => array_map(fn($c) => ['id' => (int)$c['id'], 'name' => $c['name'], 'position' => (int)$c['position']], $catRows), 'channels' => $channels];
+    }
+    return ['servers' => $out, 'rooms' => $out ? array_merge(...array_map(fn($s) => $s['channels'], $out)) : [], 'permissions' => RM_P_LABEL,
+        'limits' => ['text' => NC_MAX_TEXT, 'per_min' => RM_RATE_MIN, 'per_hour' => RM_RATE_HOUR, 'enc_members' => RM_ENC_MEMBERS]];
 }
-function rm_pinned(array $who, array $r): ?array {
-    $p = nc_post_row($r['pinned']);
-    if (!$p || $p['status'] !== 'visible' || (int)$p['room_id'] !== rm_pid($r) || $p['rating'] !== 'sfw') return null;
-    return nc_decorate([$p], $who)[0];
-}
-/** „Online in diesem Raum“: wer in den letzten 5 Minuten hineingeschaut hat (die App schickt im Privat-Modus „quiet“ und erscheint nicht) */
+/** Live-Dienst: welche Kanäle darf dieses Konto mitlesen? (nur Kennungen) */
+function rm_live_rooms(array $who): array { return array_map(fn($r) => (int)$r['id'], rm_list($who)['rooms']); }
+
+/** Mitgliederliste eines Kanals nach Rollen gruppiert, mit „online“ (in den letzten 5 Minuten in einem Kanal des Servers aktiv) */
 function rm_members(array $who, int $roomId): array {
     $r = rm_get($roomId);
     rm_need($who, $r, 'read');
-    $st = rm_db()->prepare('SELECT s.vrc_id, s.at, a.display_name FROM comm_room_seen s LEFT JOIN nexus_accounts a ON a.vrc_id = s.vrc_id WHERE s.room_id = ? AND s.at > ? ORDER BY s.at DESC LIMIT 100');
-    $st->execute([$r['id'], time() - RM_ONLINE_SECS]);
-    $out = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) {
-        $bx = rm_sanction($r['id'], (string)$m['vrc_id']);
-        if ((int)$bx['banned']) continue;
-        $out[] = ['vrc_id' => $m['vrc_id'], 'name' => (string)($m['display_name'] ?? ''), 'at' => (int)$m['at'], 'me' => $m['vrc_id'] === $who['vrc_id']];
+    $db = rm_db(); $sid = $r['server'];
+    $on = $db->prepare('SELECT s.vrc_id, MAX(s.at) AS at FROM comm_room_seen s JOIN comm_rooms c ON c.id = s.room_id WHERE c.space_id = ? AND s.at > ? GROUP BY s.vrc_id'); $on->execute([$sid, time() - RM_ONLINE_SECS]);
+    $online = array_column($on->fetchAll(PDO::FETCH_ASSOC), 'at', 'vrc_id');
+    if ($sid === 0) $ids = array_map('strval', array_keys($online));   // GhostNode: alle sind Mitglied → nur wer gerade da ist
+    else { $ids = []; foreach (rm_space_uids($sid) as $u) { $v = rm_vrc_of_uid($u); if ($v !== '') $ids[] = $v; } $ids = array_values(array_unique($ids)); }
+    $roles = rm_roles($sid);
+    $names = [];
+    if ($ids) { $q = $db->prepare('SELECT vrc_id, display_name FROM nexus_accounts WHERE vrc_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'); $q->execute($ids); $names = $q->fetchAll(PDO::FETCH_KEY_PAIR); }
+    $groups = [];
+    foreach (array_slice($ids, 0, 500) as $v) {
+        $w = ['vrc_id' => $v, '_mod' => false];
+        if (!(rm_perms($w, $r) & RM_P['view'])) continue;
+        $mine = rm_user_role_ids($sid, $v); $top = null;
+        foreach ($roles as $x) if (!$x['everyone'] && in_array($x['id'], $mine, true)) { $top = $x; break; }
+        $b = rm_membership($w, $sid);
+        $label = $b['rank'] >= 4 ? 'Besitzer:in' : ($top ? $top['name'] : ($b['rank'] === 3 ? 'Verwaltung' : ($b['rank'] === 2 ? 'Moderation' : 'Mitglieder')));
+        $groups[$label] = $groups[$label] ?? ['name' => $label, 'color' => $top['color'] ?? '', 'pos' => $b['rank'] >= 4 ? PHP_INT_MAX : ($top['position'] ?? (RM_RANK_POS[$b['rank']] ?? 0)), 'members' => []];
+        $groups[$label]['members'][] = ['vrc_id' => $v, 'name' => (string)($names[$v] ?? ''), 'online' => isset($online[$v]), 'me' => $v === strtolower((string)$who['vrc_id']), 'roles' => $mine];
     }
-    return ['room' => $r['id'], 'members' => $out];
+    $groups = array_values($groups);
+    usort($groups, fn($a, $b) => $b['pos'] <=> $a['pos']);
+    foreach ($groups as &$g) { usort($g['members'], fn($a, $b) => [$b['online'], $a['name']] <=> [$a['online'], $b['name']]); unset($g['pos']); }
+    return ['room' => $r['id'], 'groups' => $groups];
 }
-/** Moderation in einem Raum: delete, approve, hide, timeout, ban, unban, pin, unpin, slow, queue */
+
+// ---------- Moderation ----------
 function rm_mod(array $who, int $roomId, string $do, array $in): array {
     $r = rm_get($roomId);
-    $a = rm_need($who, $r, 'mod');
-    $db = rm_db(); $note = nc_cut((string)($in['note'] ?? ''), 300);
-    $space = rm_space($r);
-    $log = function (string $what, string $target, string $detail) use ($who, $r, $space) {
-        if ($space) { cs_log($space, rm_site_uid((string)$who['vrc_id']), 'Chatraum ' . $r['name'] . ': ' . $what, rm_site_uid($target), mb_substr($detail, 0, 300)); }
-        else nw_log((string)$who['vrc_id'], 'Mod: Raum ' . $r['name'] . ' – ' . $what, $target, $detail);
-    };
+    $sid = $r['server']; $db = rm_db(); $note = nc_cut((string)($in['note'] ?? ''), 300);
+    $base = rm_base($who, $sid); $p = rm_perms($who, $r, $base);
+    $need = function (string $perm) use ($p) { if (!rm_can($p, $perm)) throw new NcError('Dafür fehlt dir das Recht „' . (RM_P_LABEL[$perm] ?? $perm) . '“.'); };
+    $me = strtolower((string)$who['vrc_id']);
     $post = function () use ($in, $r): array {
-        $p = nc_post_row((int)($in['id'] ?? 0));
-        if (!$p || (int)$p['room_id'] !== rm_pid($r)) throw new NcError('Nachricht nicht in diesem Raum.');
-        return $p;
+        $x = nc_post_row((int)($in['id'] ?? 0));
+        if (!$x || (int)$x['room_id'] !== rm_pid($r)) throw new NcError('Nachricht nicht in diesem Kanal.');
+        return $x;
     };
-    $target = function () use ($in, $who, $r, $space, $a): string {
+    $target = function () use ($in, $r, $who, $sid, $base): string {
         $t = strtolower(trim((string)($in['vrc_id'] ?? '')));
-        if ($t === '' && !empty($in['id'])) { $p = nc_post_row((int)$in['id']); $t = $p && (int)$p['room_id'] === rm_pid($r) ? (string)$p['author'] : ''; }
-        if (!nx_uid_ok($t)) throw new NcError('Ungültige VRChat-User-ID.');
-        if ($t === $who['vrc_id']) throw new NcError('Dich selbst kannst du nicht sperren.');
-        if (nw_is_owner($t)) throw new NcError('Die Besitzerin kann nicht gesperrt werden.');
-        if ($space) { $tr = cs_rank($space, rm_site_uid($t)); if ($tr >= $a['rank']) throw new NcError('Das darfst du nur bei Personen mit niedrigerer Rolle.'); }
+        if ($t === '' && !empty($in['id'])) { $x = $r['enc'] ? rm_enc_row((int)$in['id']) : nc_post_row((int)$in['id']); $t = $x ? strtolower((string)$x['author']) : ''; }
+        rm_need_above($who, $sid, $t, $base);
         return $t;
     };
     switch ($do) {
         case 'queue':
-            $pid = rm_pid($r);
-            $pend = $db->prepare("SELECT * FROM comm_posts WHERE room_id = ? AND status IN ('pending', 'hidden') ORDER BY id DESC LIMIT 100"); $pend->execute([$pid]);
-            $rep = $db->prepare("SELECT r.id, r.post_id, r.reason, r.created, p.author, p.text FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.room_id = ? AND r.status = 'open' ORDER BY r.id LIMIT 100"); $rep->execute([$pid]);
-            $san = $db->prepare('SELECT s.vrc_id, s.mute_until, s.banned, s.note, a.display_name AS name FROM comm_room_sanctions s LEFT JOIN nexus_accounts a ON a.vrc_id = s.vrc_id WHERE s.room_id = ? AND (s.banned = 1 OR s.mute_until > ?)'); $san->execute([$r['id'], time()]);
-            return ['held' => nc_decorate($pend->fetchAll(PDO::FETCH_ASSOC), $who), 'reports' => $rep->fetchAll(PDO::FETCH_ASSOC), 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC)];
+            $need('manage_messages');
+            $held = []; $rep = [];
+            if (!$r['enc']) {
+                $pid = rm_pid($r);
+                $pend = $db->prepare("SELECT * FROM comm_posts WHERE room_id = ? AND status IN ('pending', 'hidden') ORDER BY id DESC LIMIT 100"); $pend->execute([$pid]); $held = nc_decorate($pend->fetchAll(PDO::FETCH_ASSOC), $who);
+                $rq = $db->prepare("SELECT r.id, r.post_id, r.reason, r.created, p.author, p.text FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE p.room_id = ? AND r.status = 'open' ORDER BY r.id LIMIT 100"); $rq->execute([$pid]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC);
+            } else { $rq = $db->prepare("SELECT id, enc_id, author, reason, plaintext, verdict, created FROM comm_room_enc_reports WHERE room_id = ? AND status = 'open' ORDER BY id LIMIT 100"); $rq->execute([$r['id']]); $rep = $rq->fetchAll(PDO::FETCH_ASSOC); }
+            $san = $db->prepare('SELECT s.vrc_id, s.mute_until, s.banned, s.note, a.display_name AS name FROM comm_srv_sanctions s LEFT JOIN nexus_accounts a ON a.vrc_id = s.vrc_id WHERE s.server_id = ? AND (s.banned = 1 OR s.mute_until > ?)'); $san->execute([$sid, time()]);
+            return ['held' => $held, 'reports' => $rep, 'sanctions' => $san->fetchAll(PDO::FETCH_ASSOC), 'encrypted' => (bool)$r['enc']];
         case 'delete':
-            $p = $post();
-            $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE id = ?")->execute([(int)$p['id']]);
-            $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], (int)$p['id']]);
-            try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', (int)$p['id'], false, 'app'); } catch (Throwable $e) { /* egal */ }
-            $log('Nachricht gelöscht', (string)$p['author'], '#' . $p['id'] . ($note ? ' – ' . $note : ''));
-            rm_live_post($p, 'del');
+            $need('manage_messages');
+            if ($r['enc']) { rm_enc_delete($who, $roomId, (int)($in['id'] ?? 0)); return ['ok' => true, 'msg' => 'Gelöscht.']; }
+            $x = $post();
+            $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE id = ?")->execute([(int)$x['id']]);
+            $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = 'delete' WHERE post_id = ? AND status = 'open'")->execute([$me, (int)$x['id']]);
+            try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', (int)$x['id'], false, 'app'); } catch (Throwable $e) { /* egal */ }
+            rm_audit($sid, $me, 'Nachricht gelöscht in ' . $r['name'], (string)$x['author'], '#' . $x['id'] . ($note ? ' – ' . $note : ''));
+            rm_live_post($x, 'del');
             break;
         case 'approve': case 'hide':
-            $p = $post();
-            if ($p['status'] === 'deleted') throw new NcError('Schon gelöscht.');
-            $db->prepare('UPDATE comm_posts SET status = ?, mod_note = ? WHERE id = ?')->execute([$do === 'approve' ? 'visible' : 'hidden', $note, (int)$p['id']]);
-            if ($do === 'approve') foreach (json_decode($p['media'] ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET status = 'ok' WHERE id = ? AND rating = 'sfw'")->execute([$m]);
-            $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'")->execute([$who['vrc_id'], $do, (int)$p['id']]);
-            try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', (int)$p['id'], $do === 'approve', 'app'); } catch (Throwable $e) { /* egal */ }
-            $log($do === 'approve' ? 'freigegeben' : 'ausgeblendet', (string)$p['author'], '#' . $p['id'] . ($note ? ' – ' . $note : ''));
-            rm_live_post($p, $do === 'approve' ? 'new' : 'del');
+            $need('manage_messages');
+            $x = $post();
+            if ($x['status'] === 'deleted') throw new NcError('Schon gelöscht.');
+            $db->prepare('UPDATE comm_posts SET status = ?, mod_note = ? WHERE id = ?')->execute([$do === 'approve' ? 'visible' : 'hidden', $note, (int)$x['id']]);
+            if ($do === 'approve') foreach (json_decode($x['media'] ?: '[]', true) ?: [] as $m) $db->prepare("UPDATE comm_media SET status = 'ok' WHERE id = ? AND rating = 'sfw'")->execute([$m]);
+            $db->prepare("UPDATE comm_reports SET status = 'done', resolver = ?, result = ? WHERE post_id = ? AND status = 'open'")->execute([$me, $do, (int)$x['id']]);
+            try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', (int)$x['id'], $do === 'approve', 'app'); } catch (Throwable $e) { /* egal */ }
+            rm_audit($sid, $me, ($do === 'approve' ? 'freigegeben' : 'ausgeblendet') . ' in ' . $r['name'], (string)$x['author'], '#' . $x['id'] . ($note ? ' – ' . $note : ''));
+            rm_live_post($x, $do === 'approve' ? 'new' : 'del');
             break;
-        case 'timeout': case 'ban': case 'unban':
+        case 'report_done':
+            $need('manage_messages');
+            $db->prepare("UPDATE comm_room_enc_reports SET status = 'done', resolver = ? WHERE id = ? AND room_id = ?")->execute([$me, (int)($in['report'] ?? 0), $r['id']]);
+            rm_audit($sid, $me, 'Meldung erledigt', '', '#' . (int)($in['report'] ?? 0));
+            break;
+        case 'timeout': case 'ban': case 'unban': case 'kick':
+            $need($do === 'unban' ? 'ban' : $do);
             $t = $target();
-            $s = rm_sanction($r['id'], $t);
+            $s = rm_sanction($sid, $t);
             $mins = max(1, min(RM_TIMEOUT_MAX, (int)($in['minutes'] ?? 10)));
+            if ($do === 'kick') {
+                if ($sid === 0) throw new NcError('Im GhostNode-Server kann niemand entfernt werden – dafür gibt es Auszeit oder Sperre.');
+                cs_db()->prepare('DELETE FROM cs_members WHERE space_id = ? AND user_id = ?')->execute([$sid, rm_site_uid($t)]);
+                $db->prepare('DELETE FROM comm_role_members WHERE server_id = ? AND vrc_id = ?')->execute([$sid, $t]);
+                rm_audit($sid, $me, 'Mitglied entfernt', $t, $note);
+                require_once __DIR__ . '/toybox.php'; rm_live_server($sid, tb_hash($t));
+                break;
+            }
             $until = $do === 'timeout' ? time() + $mins * 60 : ($do === 'unban' ? 0 : (int)$s['mute_until']);
             $ban = $do === 'ban' ? 1 : ($do === 'unban' ? 0 : (int)$s['banned']);
-            $db->prepare('DELETE FROM comm_room_sanctions WHERE room_id = ? AND vrc_id = ?')->execute([$r['id'], $t]);
-            if ($until > time() || $ban) $db->prepare('INSERT INTO comm_room_sanctions (room_id, vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$r['id'], $t, $until, $ban, $note, $who['vrc_id'], time()]);
-            $log(['timeout' => 'Auszeit ' . $mins . ' min', 'ban' => 'aus dem Raum ausgeschlossen', 'unban' => 'Sperre aufgehoben'][$do], $t, $note);
-            if ($do === 'ban') { require_once __DIR__ . '/toybox.php'; rm_live($r, 'revoked', 0, tb_hash($t)); }
+            $db->prepare('DELETE FROM comm_srv_sanctions WHERE server_id = ? AND vrc_id = ?')->execute([$sid, $t]);
+            if ($until > time() || $ban) $db->prepare('INSERT INTO comm_srv_sanctions (server_id, vrc_id, mute_until, banned, note, by_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$sid, $t, $until, $ban, $note, $me, time()]);
+            rm_audit($sid, $me, ['timeout' => 'Auszeit ' . $mins . ' min', 'ban' => 'gesperrt', 'unban' => 'Sperre/Auszeit aufgehoben'][$do], $t, $note);
+            if ($do === 'ban') { require_once __DIR__ . '/toybox.php'; rm_live_server($sid, tb_hash($t)); }
             break;
         case 'pin': case 'unpin':
-            $id = 0;
-            if ($do === 'pin') { $p = $post(); if ($p['status'] !== 'visible' || (int)$p['parent']) throw new NcError('Nur sichtbare Nachrichten (keine Antworten) lassen sich anheften.'); $id = (int)$p['id']; }
-            $db->prepare('UPDATE comm_rooms SET pinned = ? WHERE id = ?')->execute([$id, $r['id']]);
-            $log($do === 'pin' ? 'Nachricht angeheftet' : 'Anheften aufgehoben', '', $id ? '#' . $id : '');
-            rm_live($r, 'pin', $id);
+            $need('pin');
+            $ref = (string)(int)($in['id'] ?? 0);
+            if ($r['enc']) { $e = rm_enc_row((int)$ref); if (!$e || $e['room_id'] !== $r['id'] || $e['status'] !== 'visible') throw new NcError('Nachricht nicht in diesem Kanal.'); $ref = 'e' . $ref; }
+            else { $x = $post(); if ($x['status'] !== 'visible' || (int)$x['parent']) throw new NcError('Nur sichtbare Nachrichten (keine Antworten) lassen sich anheften.'); }
+            if ($do === 'pin') {
+                $c = $db->prepare('SELECT COUNT(*) FROM comm_pins WHERE room_id = ?'); $c->execute([$r['id']]);
+                if ((int)$c->fetchColumn() >= RM_PINS) throw new NcError('Höchstens ' . RM_PINS . ' angeheftete Nachrichten je Kanal.');
+                $db->prepare('INSERT OR IGNORE INTO comm_pins (room_id, ref, by_id, at) VALUES (?, ?, ?, ?)')->execute([$r['id'], $ref, $me, time()]);
+            } else $db->prepare('DELETE FROM comm_pins WHERE room_id = ? AND ref = ?')->execute([$r['id'], $ref]);
+            rm_audit($sid, $me, ($do === 'pin' ? 'angeheftet' : 'nicht mehr angeheftet') . ' in ' . $r['name'], '', $ref);
+            rm_live($r, 'pin', (int)ltrim($ref, 'e'));
             break;
-        case 'slow':
+        case 'slow':   // Moderations-Werkzeug: „Nachrichten verwalten“ reicht
+            $need('manage_messages');
             $secs = max(0, min(RM_SLOW_MAX, (int)($in['secs'] ?? 0)));
             $db->prepare('UPDATE comm_rooms SET slow = ? WHERE id = ?')->execute([$secs, $r['id']]);
-            $log('Langsam-Modus ' . ($secs ? $secs . ' s' : 'aus'), '', '');
+            rm_audit($sid, $me, 'Langsam-Modus ' . $r['name'] . ': ' . ($secs ? $secs . ' s' : 'aus'));
             rm_live($r, 'room', 0);
             break;
         default: throw new NcError('Unbekannte Aktion.');
     }
     return ['ok' => true, 'msg' => 'Erledigt.'];
 }
-/** Community-Raum (spaces.php) bekommt einen Chatraum – ab Rolle „Verwaltung“, höchstens 10 je Community-Raum */
-function rm_create_space_room(array $who, string $slug, string $name, string $topic): array {
-    require_once __DIR__ . '/spaces.php';
-    $s = cs_space($slug);
-    if (!$s || $s['status'] !== 'active') throw new NcError('Community-Raum nicht gefunden.');
-    if (cs_rank($s, rm_site_uid((string)$who['vrc_id'])) < CS_RANK['admin']) throw new NcError('Chaträume anlegen darf nur die Verwaltung dieses Community-Raums.');
-    $name = nc_cut(str_replace("\n", ' ', $name), 40); $topic = nc_cut(str_replace("\n", ' ', $topic), 200);
-    $plain = trim((string)preg_replace('/[^\p{L}\p{N}_ -]/u', '', ltrim($name, '#')));
-    if (mb_strlen($plain) < 2) throw new NcError('Bitte einen Namen mit mindestens 2 Zeichen.');
-    $db = rm_db();
-    $n = $db->prepare('SELECT COUNT(*) FROM comm_rooms WHERE space_id = ? AND archived = 0'); $n->execute([$s['id']]);
-    if ((int)$n->fetchColumn() >= RM_SPACE_ROOMS) throw new NcError('Höchstens ' . RM_SPACE_ROOMS . ' Chaträume je Community-Raum.');
-    $rs = 's' . $s['id'] . '-' . substr(trim((string)preg_replace('/[^a-z0-9]+/', '-', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $plain) ?: 'raum')), '-') ?: 'raum', 0, 24) . '-' . bin2hex(random_bytes(2));
-    $db->prepare("INSERT INTO comm_rooms (slug, name, topic, kind, space_id, legacy, slow, pinned, sort, archived, by_id, created) VALUES (?, ?, ?, 'space', ?, 0, 0, 0, 1000, 0, ?, ?)")
-        ->execute([$rs, '#' . $plain, $topic, $s['id'], $who['vrc_id'], time()]);
-    $id = (int)$db->lastInsertId();
-    cs_log($s, rm_site_uid((string)$who['vrc_id']), 'Chatraum angelegt', 0, '#' . $plain);
-    return ['ok' => true, 'id' => $id, 'msg' => 'Chatraum angelegt.'];
+/** angeheftete Nachrichten eines Kanals (🌐: Beiträge, 🔒: Chiffretext zum Entschlüsseln in der App) */
+function rm_pins(array $who, int $roomId): array {
+    $r = rm_get($roomId); rm_need($who, $r, 'read');
+    $st = rm_db()->prepare('SELECT ref FROM comm_pins WHERE room_id = ? ORDER BY at DESC'); $st->execute([$r['id']]);
+    $refs = $st->fetchAll(PDO::FETCH_COLUMN);
+    if ($r['enc']) { $b = rm_base($who, $r['server']); return ['encrypted' => true, 'items' => array_values(array_filter(array_map(fn($x) => rm_enc_out(rm_enc_row((int)ltrim($x, 'e'))), $refs), fn($m) => $m && $m['created'] >= $b['joined']))]; }
+    $rows = array_values(array_filter(array_map(fn($x) => nc_post_row((int)$x), $refs), fn($p) => $p && $p['status'] === 'visible'));
+    return ['encrypted' => false, 'items' => nc_decorate($rows, $who)];
 }
-/** Community-Raum gelöscht: seine Chaträume schließen, Nachrichten löschen (die Daten gehören der Community) */
+function rm_audit_list(array $who, int $sid, int $before = 0): array {
+    rm_need_srv($who, $sid, 'audit');
+    $st = rm_db()->prepare('SELECT a.*, x.display_name AS actor_name, y.display_name AS target_name FROM comm_audit a LEFT JOIN nexus_accounts x ON x.vrc_id = a.actor LEFT JOIN nexus_accounts y ON y.vrc_id = a.target WHERE a.server_id = ?' . ($before > 0 ? ' AND a.id < ' . (int)$before : '') . ' ORDER BY a.id DESC LIMIT 100');
+    $st->execute([$sid]);
+    return ['items' => array_map(fn($a) => ['id' => (int)$a['id'], 'actor' => $a['actor'], 'actor_name' => (string)$a['actor_name'], 'action' => $a['action'], 'target' => $a['target'], 'target_name' => (string)$a['target_name'], 'detail' => $a['detail'], 'at' => (int)$a['at']], $st->fetchAll(PDO::FETCH_ASSOC))];
+}
+
+// ---------- Verwaltung: Kategorien, Kanäle, Rollen, Ausnahmen, Einladungen ----------
+function rm_category_save(array $who, int $sid, array $in): array {
+    rm_need_srv($who, $sid, 'manage_channels');
+    $name = nc_cut(str_replace("\n", ' ', (string)($in['name'] ?? '')), 40); $id = (int)($in['id'] ?? 0); $pos = max(-1000, min(1000, (int)($in['position'] ?? 0)));
+    if (mb_strlen($name) < 2) throw new NcError('Bitte einen Namen mit mindestens 2 Zeichen.');
+    $db = rm_db();
+    if ($id) { $c = $db->prepare('UPDATE comm_categories SET name = ?, position = ? WHERE id = ? AND server_id = ?'); $c->execute([$name, $pos, $id, $sid]); if (!$c->rowCount()) throw new NcError('Kategorie nicht gefunden.'); }
+    else { $n = $db->prepare('SELECT COUNT(*) FROM comm_categories WHERE server_id = ?'); $n->execute([$sid]); if ((int)$n->fetchColumn() >= 20) throw new NcError('Höchstens 20 Kategorien.'); $db->prepare('INSERT INTO comm_categories (server_id, name, position, created) VALUES (?, ?, ?, ?)')->execute([$sid, $name, $pos, time()]); $id = (int)$db->lastInsertId(); }
+    rm_audit($sid, strtolower((string)$who['vrc_id']), 'Kategorie gespeichert', '', $name);
+    return ['ok' => true, 'id' => $id, 'msg' => 'Gespeichert.'];
+}
+function rm_category_delete(array $who, int $sid, int $id): array {
+    rm_need_srv($who, $sid, 'manage_channels');
+    $db = rm_db();
+    $db->prepare('UPDATE comm_rooms SET category_id = 0 WHERE category_id = ? AND space_id = ?')->execute([$id, $sid]);
+    $db->prepare('DELETE FROM comm_categories WHERE id = ? AND server_id = ?')->execute([$id, $sid]);
+    rm_audit($sid, strtolower((string)$who['vrc_id']), 'Kategorie gelöscht', '', '#' . $id);
+    return ['ok' => true, 'msg' => 'Kategorie gelöscht – ihre Kanäle bleiben.'];
+}
+/** Kanal anlegen/ändern. 🔒 nur in Community-Servern (öffentlich + Ende-zu-Ende wäre sinnlos); 🌐/🔒 lässt sich nachträglich nicht ändern */
+function rm_channel_save(array $who, int $sid, array $in): array {
+    rm_need_srv($who, $sid, 'manage_channels');
+    $db = rm_db(); $id = (int)($in['id'] ?? 0);
+    $name = trim((string)preg_replace('/[^\p{L}\p{N}_\- ]/u', '', ltrim(nc_cut(str_replace("\n", ' ', (string)($in['name'] ?? '')), 40), '#')));
+    $topic = nc_cut(str_replace("\n", ' ', (string)($in['topic'] ?? '')), 200);
+    $type = ($in['type'] ?? 'text') === 'announce' ? 'announce' : 'text';
+    $cat = (int)($in['category'] ?? 0);
+    if ($cat) { $c = $db->prepare('SELECT COUNT(*) FROM comm_categories WHERE id = ? AND server_id = ?'); $c->execute([$cat, $sid]); if (!(int)$c->fetchColumn()) throw new NcError('Kategorie nicht gefunden.'); }
+    if (mb_strlen($name) < 2) throw new NcError('Bitte einen Namen mit mindestens 2 Zeichen.');
+    $slow = max(0, min(RM_SLOW_MAX, (int)($in['slow'] ?? 0)));
+    $me = strtolower((string)$who['vrc_id']);
+    if ($id) {
+        $r = rm_get($id);
+        if ($r['server'] !== $sid) throw new NcError('Kanal nicht auf diesem Server.');
+        $db->prepare('UPDATE comm_rooms SET name = ?, topic = ?, ctype = ?, category_id = ?, slow = ?, sort = ? WHERE id = ?')->execute(['#' . $name, $topic, $type, $cat, $slow, (int)($in['position'] ?? $r['sort']), $id]);
+        rm_audit($sid, $me, 'Kanal geändert', '', '#' . $name);
+        rm_live($r, 'room', 0);
+        return ['ok' => true, 'id' => $id, 'msg' => 'Gespeichert.'];
+    }
+    $enc = !empty($in['enc']) ? 1 : 0;
+    if ($sid === 0 && $enc) throw new NcError('Im öffentlichen GhostNode-Server gibt es keine verschlüsselten Kanäle (jede Person kann beitreten – Ende-zu-Ende wäre dort sinnlos).');
+    $n = $db->prepare('SELECT COUNT(*) FROM comm_rooms WHERE space_id = ? AND archived = 0'); $n->execute([$sid]);
+    if ((int)$n->fetchColumn() >= RM_CHANNELS) throw new NcError('Höchstens ' . RM_CHANNELS . ' Kanäle je Server.');
+    $ascii = strtolower((string)(@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name) ?: 'kanal'));
+    $slug = 's' . $sid . '-' . (substr(trim((string)preg_replace('/[^a-z0-9]+/', '-', $ascii), '-'), 0, 24) ?: 'kanal') . '-' . bin2hex(random_bytes(3));
+    $db->prepare('INSERT INTO comm_rooms (slug, name, topic, kind, space_id, category_id, ctype, enc, legacy, slow, pinned, sort, archived, by_id, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, 0, ?, ?)')
+        ->execute([$slug, '#' . $name, $topic, $sid ? 'space' : 'public', $sid, $cat, $type, $enc, $slow, (int)($in['position'] ?? 100), $me, time()]);
+    $id = (int)$db->lastInsertId();
+    rm_audit($sid, $me, 'Kanal angelegt', '', ($enc ? '🔒 ' : '🌐 ') . '#' . $name);
+    return ['ok' => true, 'id' => $id, 'msg' => 'Kanal angelegt.'];
+}
+function rm_channel_delete(array $who, int $roomId): array {
+    $r = rm_get($roomId);
+    rm_need_srv($who, $r['server'], 'manage_channels');
+    if ($r['legacy']) throw new NcError('#allgemein (der bisherige Feed) bleibt immer.');
+    rm_db()->prepare('UPDATE comm_rooms SET archived = 1 WHERE id = ?')->execute([$r['id']]);   // Nachrichten bleiben (kein Datenverlust), Kanal ist zu
+    rm_audit($r['server'], strtolower((string)$who['vrc_id']), 'Kanal geschlossen', '', $r['name']);
+    rm_live($r, 'room', 0);
+    return ['ok' => true, 'msg' => 'Kanal geschlossen.'];
+}
+function rm_color(string $c): string { return preg_match('/^#[0-9a-f]{6}$/i', $c) ? strtolower($c) : ''; }
+function rm_role_save(array $who, int $sid, array $in): array {
+    $b = rm_need_srv($who, $sid, 'manage_roles');
+    $db = rm_db(); $id = (int)($in['id'] ?? 0);
+    $perms = rm_clean_bits(is_array($in['perms'] ?? null) ? rm_bits(array_map('strval', $in['perms'])) : (int)($in['perms'] ?? 0));
+    if (!$b['owner'] && ($perms & ~$b['perms'])) throw new NcError('Du kannst nur Rechte vergeben, die du selbst hast.');
+    $pos = max(1, min(899, (int)($in['position'] ?? 1)));
+    if (!$b['owner'] && $pos >= $b['top']) throw new NcError('Rollen nur unter deiner eigenen Position.');
+    $name = nc_cut(str_replace("\n", ' ', (string)($in['name'] ?? '')), 32); $color = rm_color((string)($in['color'] ?? ''));
+    $me = strtolower((string)$who['vrc_id']);
+    if ($id) {
+        $r = rm_role($id);
+        if (!$r || (int)$r['server_id'] !== $sid) throw new NcError('Rolle nicht gefunden.');
+        if ((int)$r['everyone']) { $db->prepare('UPDATE comm_roles SET perms = ? WHERE id = ?')->execute([$perms, $id]); rm_audit($sid, $me, 'Rechte von @everyone geändert', '', implode(',', rm_bitnames($perms))); rm_live_server($sid, ''); return ['ok' => true, 'id' => $id, 'msg' => 'Gespeichert.']; }
+        if (!$b['owner'] && (int)$r['position'] >= $b['top']) throw new NcError('Diese Rolle steht über oder neben dir.');
+        if (mb_strlen($name) < 1) throw new NcError('Bitte einen Namen.');
+        $db->prepare('UPDATE comm_roles SET name = ?, color = ?, position = ?, perms = ? WHERE id = ?')->execute([$name, $color, $pos, $perms, $id]);
+    } else {
+        if (mb_strlen($name) < 1) throw new NcError('Bitte einen Namen.');
+        $n = $db->prepare('SELECT COUNT(*) FROM comm_roles WHERE server_id = ?'); $n->execute([$sid]);
+        if ((int)$n->fetchColumn() >= RM_ROLES) throw new NcError('Höchstens ' . RM_ROLES . ' Rollen.');
+        $db->prepare('INSERT INTO comm_roles (server_id, name, color, position, perms, everyone, created) VALUES (?, ?, ?, ?, ?, 0, ?)')->execute([$sid, $name, $color, $pos, $perms, time()]);
+        $id = (int)$db->lastInsertId();
+    }
+    rm_audit($sid, $me, 'Rolle gespeichert', '', $name . ' (' . implode(',', rm_bitnames($perms)) . ')');
+    rm_live_server($sid, '');
+    return ['ok' => true, 'id' => $id, 'msg' => 'Gespeichert.'];
+}
+function rm_role_delete(array $who, int $sid, int $id): array {
+    $b = rm_need_srv($who, $sid, 'manage_roles');
+    $r = rm_role($id);
+    if (!$r || (int)$r['server_id'] !== $sid || (int)$r['everyone']) throw new NcError('Rolle nicht gefunden.');
+    if (!$b['owner'] && (int)$r['position'] >= $b['top']) throw new NcError('Diese Rolle steht über oder neben dir.');
+    $db = rm_db();
+    $db->prepare('DELETE FROM comm_role_members WHERE role_id = ?')->execute([$id]);
+    $db->prepare("DELETE FROM comm_overwrites WHERE ttype = 'role' AND target = ?")->execute([(string)$id]);
+    $db->prepare('DELETE FROM comm_roles WHERE id = ?')->execute([$id]);
+    rm_audit($sid, strtolower((string)$who['vrc_id']), 'Rolle gelöscht', '', (string)$r['name']);
+    rm_live_server($sid, '');
+    return ['ok' => true, 'msg' => 'Rolle gelöscht.'];
+}
+function rm_role_assign(array $who, int $sid, int $roleId, string $target, bool $on): array {
+    $b = rm_need_srv($who, $sid, 'manage_roles');
+    $r = rm_role($roleId);
+    if (!$r || (int)$r['server_id'] !== $sid || (int)$r['everyone']) throw new NcError('Rolle nicht gefunden.');
+    if (!$b['owner'] && (int)$r['position'] >= $b['top']) throw new NcError('Nur Rollen unter deiner eigenen Position.');
+    $target = strtolower($target);
+    if (!nx_uid_ok($target)) throw new NcError('Ungültige VRChat-User-ID.');
+    if ($target !== strtolower((string)$who['vrc_id'])) rm_need_above($who, $sid, $target, $b);
+    if (!rm_membership(['vrc_id' => $target, '_mod' => false], $sid)['member']) throw new NcError('Diese Person ist kein Mitglied des Servers.');
+    $db = rm_db();
+    $db->prepare('DELETE FROM comm_role_members WHERE role_id = ? AND vrc_id = ?')->execute([$roleId, $target]);
+    if ($on) $db->prepare('INSERT INTO comm_role_members (server_id, role_id, vrc_id) VALUES (?, ?, ?)')->execute([$sid, $roleId, $target]);
+    rm_audit($sid, strtolower((string)$who['vrc_id']), $on ? 'Rolle vergeben' : 'Rolle entzogen', $target, (string)$r['name']);
+    rm_live_server($sid, '');
+    return ['ok' => true, 'msg' => $on ? 'Rolle vergeben.' : 'Rolle entzogen.'];
+}
+/** Kanal-Ausnahme setzen (Rolle oder Person; allow/deny als Bits oder Namensliste; beides leer = Ausnahme entfernen) */
+function rm_overwrite_set(array $who, int $roomId, string $ttype, string $target, $allow, $deny): array {
+    $r = rm_get($roomId);
+    $b = rm_need_srv($who, $r['server'], 'manage_roles');
+    $bits = fn($v) => rm_clean_bits(is_array($v) ? rm_bits(array_map('strval', $v)) : (int)$v);
+    $a = $bits($allow); $d = $bits($deny) & ~$a;
+    if (!$b['owner'] && (($a | $d) & ~$b['perms'])) throw new NcError('Du kannst nur Rechte regeln, die du selbst hast.');
+    if ($ttype === 'role') { $ro = rm_role((int)$target); if (!$ro || (int)$ro['server_id'] !== $r['server']) throw new NcError('Rolle nicht gefunden.'); if (!$b['owner'] && !(int)$ro['everyone'] && (int)$ro['position'] >= $b['top']) throw new NcError('Nur Rollen unter deiner eigenen Position.'); $target = (string)(int)$target; }
+    elseif ($ttype === 'member') { $target = strtolower($target); if (!nx_uid_ok($target)) throw new NcError('Ungültige VRChat-User-ID.'); if ($target !== strtolower((string)$who['vrc_id'])) rm_need_above($who, $r['server'], $target, $b); }
+    else throw new NcError('Unbekannte Art.');
+    $db = rm_db();
+    $db->prepare('DELETE FROM comm_overwrites WHERE room_id = ? AND ttype = ? AND target = ?')->execute([$r['id'], $ttype, $target]);
+    if ($a || $d) $db->prepare('INSERT INTO comm_overwrites (room_id, ttype, target, allow_bits, deny_bits) VALUES (?, ?, ?, ?, ?)')->execute([$r['id'], $ttype, $target, $a, $d]);
+    rm_audit($r['server'], strtolower((string)$who['vrc_id']), 'Kanal-Rechte ' . $r['name'], $ttype === 'member' ? $target : '', $ttype . ':' . $target . ' +' . implode(',', rm_bitnames($a)) . ' -' . implode(',', rm_bitnames($d)));
+    rm_live($r, 'room', 0);
+    return ['ok' => true, 'msg' => 'Gespeichert.'];
+}
+/** Einstellungen eines Servers für die Verwaltung (Rollen, Ausnahmen) */
+function rm_server_info(array $who, int $sid): array {
+    $b = rm_base($who, $sid);
+    if (!$b['member']) throw new NcError('Nur für Mitglieder dieses Servers.');
+    $out = ['id' => $sid, 'name' => rm_server_name($sid), 'perms' => rm_bitnames($b['perms']), 'top' => $b['top'] === PHP_INT_MAX ? 1000000 : $b['top'], 'owner' => $b['owner'], 'roles' => array_map(fn($r) => $r + ['perm_names' => rm_bitnames($r['perms'])], rm_roles($sid)), 'labels' => RM_P_LABEL];
+    if (rm_can($b['perms'], 'manage_roles') || rm_can($b['perms'], 'manage_channels')) {
+        $st = rm_db()->prepare('SELECT o.* FROM comm_overwrites o JOIN comm_rooms c ON c.id = o.room_id WHERE c.space_id = ?'); $st->execute([$sid]);
+        $out['overwrites'] = array_map(fn($o) => ['room' => (int)$o['room_id'], 'type' => $o['ttype'], 'target' => $o['target'], 'allow' => rm_bitnames((int)$o['allow_bits']), 'deny' => rm_bitnames((int)$o['deny_bits'])], $st->fetchAll(PDO::FETCH_ASSOC));
+    }
+    return $out;
+}
+/** Einladungslink für einen Community-Server (nutzt die Einladungen aus spaces.php: Ablauf, Anzahl) – Team ab Moderation oder Recht „Server verwalten“ */
+function rm_invite_new(array $who, int $sid, int $uses, int $days): array {
+    if ($sid === 0) throw new NcError('Dem GhostNode-Server gehört jede Person mit Nexus-Konto schon an.');
+    $b = rm_base($who, $sid);
+    if (!$b['member'] || (!rm_can($b['perms'], 'manage_server') && $b['rank'] < 2)) throw new NcError('Einladungen erstellen darf das Team des Servers.');
+    $s = rm_space($sid);
+    $uid = rm_site_uid((string)$who['vrc_id']);
+    try { cs_invite_new($uid, $s, max(1, min(100, $uses)), max(1, min(30, $days))); } catch (CsError $e) { throw new NcError($e->getMessage()); }
+    $st = cs_db()->prepare('SELECT code, max_uses, uses, expires FROM cs_invites WHERE space_id = ? ORDER BY id DESC LIMIT 1'); $st->execute([$sid]);
+    $inv = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    rm_audit($sid, strtolower((string)$who['vrc_id']), 'Einladung erstellt', '', ($inv['max_uses'] ?? '') . '× bis ' . date('d.m.Y', (int)($inv['expires'] ?? 0)));
+    return ['ok' => true, 'code' => (string)($inv['code'] ?? ''), 'uses' => (int)($inv['max_uses'] ?? 0), 'expires' => (int)($inv['expires'] ?? 0), 'msg' => 'Einladung erstellt.'];
+}
+function rm_join(array $who, string $code): array {
+    $uid = rm_site_uid((string)$who['vrc_id']);
+    if ($uid <= 0) throw new NcError('Für Community-Server brauchst du ein Webseiten-Konto mit verbundenem VRChat (Dashboard → VRC Nexus).');
+    require_once __DIR__ . '/spaces.php';
+    $inv = cs_invite_find($code);
+    try { cs_invite_accept($uid, $code); } catch (CsError $e) { throw new NcError($e->getMessage()); }
+    return ['ok' => true, 'msg' => 'Beigetreten.', 'server' => (int)($inv['space_id'] ?? 0)];
+}
+
+// ---------- 🔒 verschlüsselte Kanäle: die Webseite sieht nur Chiffretext ----------
+function rm_enc_row(int $id): ?array {
+    $st = rm_db()->prepare('SELECT * FROM comm_room_enc WHERE id = ?'); $st->execute([$id]);
+    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    if (!$r) return null;
+    foreach (['id', 'room_id', 'size', 'created'] as $k) $r[$k] = (int)$r[$k];
+    return $r;
+}
+function rm_enc_out(?array $r): ?array {
+    if (!$r) return null;
+    $del = $r['status'] !== 'visible';
+    return ['id' => $r['id'], 'author' => $r['author'], 'device' => $r['device'], 'mid' => $r['mid'], 'env' => $del ? null : json_decode($r['env'], true), 'size' => $r['size'], 'created' => $r['created'], 'deleted' => $del];
+}
+function rm_enc_room(int $roomId): array {
+    $r = rm_get($roomId);
+    if (!$r['enc']) throw new NcError('Das ist kein verschlüsselter Kanal.');
+    return $r;
+}
+/** aktuelle Mitglieder (Sicht-Recht) mit ihren Chat-Geräten + Epoche (Prüfsumme der Mitgliederliste) – bei jedem Wechsel neue Sender-Sitzungen */
+function rm_enc_members(array $who, int $roomId): array {
+    $r = rm_enc_room($roomId);
+    rm_need($who, $r, 'read');
+    $members = rm_enc_member_ids($r);
+    if (count($members) > RM_ENC_MEMBERS) throw new NcError('Zu viele Mitglieder für einen verschlüsselten Kanal (höchstens ' . RM_ENC_MEMBERS . ').');
+    $devs = [];
+    if ($members) {
+        $st = rm_db()->prepare('SELECT device_id, vrc_id, ik_sig FROM chat_devices WHERE vrc_id IN (' . implode(',', array_fill(0, count($members), '?')) . ')'); $st->execute($members);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $d) $devs[strtolower($d['vrc_id'])][] = ['device' => $d['device_id'], 'ik_sig' => $d['ik_sig']];
+    }
+    $b = rm_base($who, $r['server']);
+    return ['room' => $r['id'], 'epoch' => rm_epoch($r['id'], $members), 'joined' => $b['joined'], 'members' => array_map(fn($v) => ['vrc_id' => $v, 'devices' => $devs[$v] ?? []], $members)];
+}
+function rm_enc_member_ids(array $r): array {
+    $ids = [];
+    foreach (rm_space_uids($r['server']) as $u) { $v = rm_vrc_of_uid($u); if ($v !== '' && (rm_perms(['vrc_id' => $v, '_mod' => false], $r) & RM_P['view'])) $ids[] = $v; }
+    $ids = array_values(array_unique($ids)); sort($ids);
+    return $ids;
+}
+function rm_epoch(int $roomId, array $members): string { sort($members); return substr(hash('sha256', 'nexus-room-epoch|' . $roomId . '|' . implode(',', $members)), 0, 32); }
+/** Chiffretext speichern. env = {v, s(Sitzung), i(Index), c(AES-256-GCM), sig(Ed25519 der Sitzung)}; epoch muss zur aktuellen Mitgliederliste passen (sonst neu verschlüsseln) */
+function rm_enc_post(array $who, int $roomId, array $in): array {
+    $r = rm_enc_room($roomId);
+    $a = rm_need($who, $r, 'read');
+    if (!$a['write']) throw new NcError($a['why'] ?: 'Du kannst hier gerade nicht schreiben.');
+    $vrc = strtolower((string)$who['vrc_id']);
+    $env = $in['env'] ?? null; $mid = (string)($in['mid'] ?? ''); $dev = (string)($in['dev'] ?? '');
+    if (!is_array($env) || !preg_match('/^[0-9a-f]{16}$/', $mid) || !preg_match('/^[0-9a-f]{16}$/', $dev)) throw new NcError('Ungültige verschlüsselte Nachricht.');
+    $clean = ['v' => (int)($env['v'] ?? 0), 's' => (string)($env['s'] ?? ''), 'i' => (int)($env['i'] ?? -1), 'c' => (string)($env['c'] ?? ''), 'sig' => (string)($env['sig'] ?? '')];
+    if ($clean['v'] !== 1 || !preg_match('/^[0-9a-f]{16}$/', $clean['s']) || $clean['i'] < 0 || !preg_match('#^[A-Za-z0-9+/=]{24,}$#', $clean['c']) || !preg_match('#^[A-Za-z0-9+/=]{86,90}$#', $clean['sig'])) throw new NcError('Ungültige verschlüsselte Nachricht.');
+    $json = json_encode($clean);
+    if (strlen($json) > RM_ENC_MAX) throw new NcError('Nachricht zu groß.');
+    $d = rm_db()->prepare('SELECT COUNT(*) FROM chat_devices WHERE device_id = ? AND vrc_id = ?'); $d->execute([$dev, $vrc]);
+    $known = (int)$d->fetchColumn(); $d->closeCursor();
+    if (!$known) throw new NcError('Unbekanntes Gerät – bitte den Privat-Chat einmal öffnen.');
+    if (!hash_equals(rm_epoch($r['id'], rm_enc_member_ids($r)), (string)($in['epoch'] ?? ''))) throw new NcError('Mitglieder haben sich geändert – neue Schlüssel nötig (epoch).');
+    if (!$a['mod']) rm_rate($who, $r, 'comm_room_enc');
+    rm_db()->prepare("INSERT INTO comm_room_enc (room_id, author, device, mid, env, size, created, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'visible')")->execute([$r['id'], $vrc, $dev, $mid, $json, strlen($clean['c']), time()]);
+    $id = (int)rm_db()->lastInsertId();
+    rm_touch($r, $vrc);
+    rm_live($r, 'new', $id);
+    return ['ok' => true, 'id' => $id, 'created' => time()];
+}
+/** Verlauf (Chiffretext) ab dem Beitritt; before = ältere, after = neuere */
+function rm_enc_history(array $who, int $roomId, int $before = 0, int $after = 0, bool $quiet = false): array {
+    $r = rm_enc_room($roomId);
+    rm_need($who, $r, 'read');
+    $b = rm_base($who, $r['server']);
+    if (!$quiet) rm_touch($r, strtolower((string)$who['vrc_id']));
+    $sql = 'SELECT * FROM comm_room_enc WHERE room_id = ? AND created >= ?'; $args = [$r['id'], $b['joined']];
+    if ($after > 0) { $sql .= ' AND id > ? ORDER BY id ASC LIMIT 100'; $args[] = $after; }
+    else { if ($before > 0) { $sql .= ' AND id < ?'; $args[] = $before; } $sql .= ' ORDER BY id DESC LIMIT 50'; }
+    $st = rm_db()->prepare($sql); $st->execute($args);
+    $rows = array_map(function ($x) { foreach (['id', 'room_id', 'size', 'created'] as $k) $x[$k] = (int)$x[$k]; return rm_enc_out($x); }, $st->fetchAll(PDO::FETCH_ASSOC));
+    if ($after <= 0) $rows = array_reverse($rows);
+    return ['room' => $r['id'], 'joined' => $b['joined'], 'items' => $rows];
+}
+/** Löschen = Grabstein (Chiffretext weg, ID + Metadaten bleiben, damit Antworten/Reaktionen nicht ins Leere zeigen) */
+function rm_enc_delete(array $who, int $roomId, int $id): array {
+    $r = rm_enc_room($roomId);
+    $a = rm_need($who, $r, 'read');
+    $e = rm_enc_row($id);
+    if (!$e || $e['room_id'] !== $r['id']) throw new NcError('Nachricht nicht gefunden.');
+    $vrc = strtolower((string)$who['vrc_id']);
+    if ($e['author'] !== $vrc && !$a['mod']) throw new NcError('Nur eigene Nachrichten.');
+    rm_db()->prepare("UPDATE comm_room_enc SET status = 'deleted', env = '' WHERE id = ?")->execute([$id]);
+    rm_db()->prepare('DELETE FROM comm_pins WHERE room_id = ? AND ref = ?')->execute([$r['id'], 'e' . $id]);
+    if ($e['author'] !== $vrc) rm_audit($r['server'], $vrc, '🔒 Nachricht gelöscht in ' . $r['name'], $e['author'], '#' . $id);
+    rm_live($r, 'del', $id);
+    return ['ok' => true, 'msg' => 'Gelöscht.'];
+}
+/** Text, den der Absender signiert (Ed25519 mit dem Identitätsschlüssel seines Chat-Geräts) – Grundlage nachprüfbarer Meldungen */
+function rm_report_payload(int $roomId, string $mid, int $ts, string $text): string { return RM_REPORT_CTX . "\n" . $roomId . "\n" . $mid . "\n" . $ts . "\n" . hash('sha256', $text); }
+/** Nachprüfbare Meldung: Mitglied schickt den entschlüsselten Text + Signatur des Absenders; die Webseite prüft sie gegen den öffentlichen Geräte-Schlüssel */
+function rm_enc_report(array $who, int $roomId, array $in): array {
+    $r = rm_enc_room($roomId);
+    rm_need($who, $r, 'read');
+    $e = rm_enc_row((int)($in['id'] ?? 0));
+    if (!$e || $e['room_id'] !== $r['id']) throw new NcError('Nachricht nicht gefunden.');
+    $vrc = strtolower((string)$who['vrc_id']);
+    if ($e['author'] === $vrc) throw new NcError('Eigene Nachrichten kannst du nicht melden.');
+    $text = mb_substr((string)($in['text'] ?? ''), 0, 4000); $ts = (int)($in['ts'] ?? 0); $sig = (string)($in['rsig'] ?? '');
+    $reason = nc_cut((string)($in['reason'] ?? ''), 300);
+    if ($reason === '') throw new NcError('Bitte kurz den Grund angeben.');
+    if (abs($ts - $e['created'] * 1000) > 86400000) throw new NcError('Zeitstempel passt nicht zur Nachricht.');
+    $d = rm_db()->prepare('SELECT ik_sig FROM chat_devices WHERE device_id = ? AND vrc_id = ?'); $d->execute([$e['device'], $e['author']]);
+    $pub = base64_decode((string)$d->fetchColumn(), true); $d->closeCursor(); $raw = base64_decode($sig, true);
+    $ok = $pub !== false && strlen($pub) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES && $raw !== false && strlen($raw) === SODIUM_CRYPTO_SIGN_BYTES
+        && sodium_crypto_sign_verify_detached($raw, rm_report_payload($r['id'], $e['mid'], $ts, $text), $pub);
+    if (!$ok) throw new NcError('Signatur ungültig – die Meldung lässt sich nicht nachprüfen.');
+    $ex = rm_db()->prepare("SELECT COUNT(*) FROM comm_room_enc_reports WHERE enc_id = ? AND reporter = ? AND status = 'open'"); $ex->execute([$e['id'], $vrc]);
+    if ((int)$ex->fetchColumn()) return ['ok' => true, 'verified' => true, 'msg' => 'Schon gemeldet.'];
+    $v = rm_automod($who, $r, $text, false);
+    rm_db()->prepare("INSERT INTO comm_room_enc_reports (room_id, enc_id, reporter, author, reason, plaintext, verdict, created, status, resolver) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', '')")
+        ->execute([$r['id'], $e['id'], $vrc, $e['author'], $reason, $text, ($v['action'] ?? 'none') . (!empty($v['reasons']) ? ':' . implode(',', $v['reasons']) : ''), time()]);
+    return ['ok' => true, 'verified' => true, 'msg' => 'Gemeldet – die Signatur des Absenders ist bestätigt. Das Team sieht es sich an.'];
+}
+
+// ---------- Community-Raum gelöscht ----------
 function rm_space_gone(int $sid): void {
     $db = rm_db();
     $st = $db->prepare('SELECT id FROM comm_rooms WHERE space_id = ?'); $st->execute([$sid]);
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) {
         $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE room_id = ?")->execute([(int)$rid]);
-        foreach (['comm_room_seen', 'comm_room_sanctions'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE room_id = ?')->execute([(int)$rid]);
+        $db->prepare("UPDATE comm_room_enc SET status = 'deleted', env = '' WHERE room_id = ?")->execute([(int)$rid]);
+        foreach (['comm_room_seen', 'comm_pins', 'comm_overwrites', 'comm_room_enc_reports'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE room_id = ?')->execute([(int)$rid]);
     }
+    foreach (['comm_roles', 'comm_role_members', 'comm_categories', 'comm_srv_sanctions'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE server_id = ?')->execute([$sid]);
     $db->prepare('UPDATE comm_rooms SET archived = 1, pinned = 0 WHERE space_id = ?')->execute([$sid]);
 }
-/** Live-Dienst: welche Räume darf dieses Konto mitlesen? (nur Kennungen, kein Inhalt) */
-function rm_live_rooms(array $who): array { return array_map(fn($r) => (int)$r['id'], rm_list($who)['rooms']); }
 
 // ---------- Datenschutz (me.php) ----------
 function rm_export_vrc(string $vrc): array {
-    $db = rm_db();
-    $st = $db->prepare("SELECT p.id, p.room_id, p.parent, p.text, p.media, p.created, p.edited, p.status FROM comm_posts p WHERE p.author = ? AND p.rating = 'sfw' AND p.status <> 'deleted' ORDER BY p.id"); $st->execute([strtolower($vrc)]);
+    $db = rm_db(); $vrc = strtolower($vrc);
+    $st = $db->prepare("SELECT id, room_id, parent, text, media, created, edited, status FROM comm_posts WHERE author = ? AND rating = 'sfw' AND status <> 'deleted' ORDER BY id"); $st->execute([$vrc]);
     $names = [0 => rm_legacy()['name']];
     foreach ($db->query('SELECT id, name FROM comm_rooms WHERE legacy = 0')->fetchAll(PDO::FETCH_ASSOC) as $r) $names[(int)$r['id']] = $r['name'];
-    $msgs = array_map(fn($m) => ['id' => (int)$m['id'], 'room' => $names[(int)$m['room_id']] ?? '#' . $m['room_id'], 'reply_to' => (int)$m['parent'], 'text' => $m['text'], 'images' => json_decode($m['media'] ?: '[]', true) ?: [],
+    $msgs = array_map(fn($m) => ['id' => (int)$m['id'], 'channel' => $names[(int)$m['room_id']] ?? '#' . $m['room_id'], 'reply_to' => (int)$m['parent'], 'text' => $m['text'], 'images' => json_decode($m['media'] ?: '[]', true) ?: [],
         'created' => date('c', (int)$m['created']), 'edited' => $m['edited'] ? date('c', (int)$m['edited']) : '', 'status' => $m['status']], $st->fetchAll(PDO::FETCH_ASSOC));
-    $sn = $db->prepare('SELECT room_id, mute_until, banned, note, at FROM comm_room_sanctions WHERE vrc_id = ?'); $sn->execute([strtolower($vrc)]);
-    return ['messages' => $msgs, 'room_sanctions' => $sn->fetchAll(PDO::FETCH_ASSOC), 'note' => 'Chaträume sind Community-Chat (nicht Ende-zu-Ende-verschlüsselt). Private Chats sind verschlüsselt und nicht Teil dieses Exports.'];
+    $en = $db->prepare("SELECT id, room_id, device, size, created FROM comm_room_enc WHERE author = ? AND status = 'visible' ORDER BY id"); $en->execute([$vrc]);
+    $enc = array_map(fn($m) => ['id' => (int)$m['id'], 'channel' => $names[(int)$m['room_id']] ?? '#' . $m['room_id'], 'device' => $m['device'], 'bytes' => (int)$m['size'], 'created' => date('c', (int)$m['created'])], $en->fetchAll(PDO::FETCH_ASSOC));
+    $sn = $db->prepare('SELECT server_id, mute_until, banned, note, at FROM comm_srv_sanctions WHERE vrc_id = ?'); $sn->execute([$vrc]);
+    $ro = $db->prepare('SELECT r.server_id, r.name FROM comm_role_members m JOIN comm_roles r ON r.id = m.role_id WHERE m.vrc_id = ?'); $ro->execute([$vrc]);
+    return ['messages' => $msgs, 'encrypted_messages' => $enc, 'roles' => $ro->fetchAll(PDO::FETCH_ASSOC), 'sanctions' => $sn->fetchAll(PDO::FETCH_ASSOC),
+        'note' => '🌐-Kanäle sind Community-Chat (nicht Ende-zu-Ende-verschlüsselt). Von 🔒-Kanälen speichert die Webseite nur Chiffretext und Metadaten – den Inhalt kennt nur deine App.'];
 }
 function rm_count_vrc(string $vrc): int {
-    $st = rm_db()->prepare("SELECT COUNT(*) FROM comm_posts WHERE author = ? AND rating = 'sfw' AND status <> 'deleted'"); $st->execute([strtolower($vrc)]);
-    return (int)$st->fetchColumn();
+    $st = rm_db()->prepare("SELECT (SELECT COUNT(*) FROM comm_posts WHERE author = ? AND rating = 'sfw' AND status <> 'deleted') + (SELECT COUNT(*) FROM comm_room_enc WHERE author = ? AND status = 'visible')"); $st->execute([strtolower($vrc), strtolower($vrc)]);
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n;
 }
-/** Eigene Nachrichten in allen Chaträumen löschen (Text + Bilder weg, Platzhalter bleibt für Antworten); Anwesenheit weg. Sanktionen bleiben (Moderations-Nachweis). */
+/** Eigene Nachrichten in allen Kanälen löschen (Platzhalter bleibt), Anwesenheit + Rollen weg; Sanktionen und Protokoll bleiben (Moderations-Nachweis) */
 function rm_delete_vrc(string $vrc): int {
     $db = rm_db(); $vrc = strtolower($vrc);
     $st = $db->prepare("SELECT id FROM comm_posts WHERE author = ? AND rating = 'sfw' AND status <> 'deleted'"); $st->execute([$vrc]);
     $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    $en = $db->prepare("SELECT COUNT(*) FROM comm_room_enc WHERE author = ? AND status = 'visible'"); $en->execute([$vrc]); $ne = (int)$en->fetchColumn(); $en->closeCursor();
     $db->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE author = ? AND rating = 'sfw'")->execute([$vrc]);
-    $db->prepare('DELETE FROM comm_room_seen WHERE vrc_id = ?')->execute([$vrc]);
+    $db->prepare("UPDATE comm_room_enc SET status = 'deleted', env = '' WHERE author = ?")->execute([$vrc]);
+    foreach (['comm_room_seen', 'comm_role_members'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE vrc_id = ?')->execute([$vrc]);
     try { require_once __DIR__ . '/automod.php'; foreach ($ids as $id) am_content_gone('room_msg', $id); } catch (Throwable $e) { /* egal */ }
     foreach ($ids as $id) { try { nc_ap($id); } catch (Throwable $e) { /* Fediverse egal */ } }
-    return count($ids);
+    return count($ids) + $ne;
 }
 
 // ---------- Live-Dienst (apps/nexus-live) ----------
-function rm_live_post(array $p, string $ev): void {
-    $r = rm_of_post($p);
-    if ($r && $p['rating'] === 'sfw') rm_live($r, $ev, (int)$p['id']);
+function rm_live_post(array $p, string $ev): void { $r = rm_of_post($p); if ($r && $p['rating'] === 'sfw') rm_live($r, $ev, (int)$p['id']); }
+/** Rechte auf einem Server geändert (Rolle, Ausschluss): alle Kanäle neu prüfen lassen; revoke = Briefkasten, der sofort raus muss */
+function rm_live_server(int $sid, string $revoke): void {
+    $st = rm_db()->prepare('SELECT * FROM comm_rooms WHERE space_id = ? AND archived = 0'); $st->execute([$sid]);
+    foreach (array_map('rm_row', $st->fetchAll(PDO::FETCH_ASSOC)) as $r) rm_live($r, $revoke !== '' ? 'revoked' : 'room', 0, $revoke);
 }
-/** Meldung an den Live-Dienst: nur Raum, Art und Beitrags-ID (nie Text). Fehler stören nie. revoke = Briefkasten, der den Raum verlassen muss. */
+/** Meldung an den Live-Dienst: nur Kanal, Art und ID (nie Text). Fehler stören nie. */
 function rm_live(array $room, string $ev, int $id, string $revoke = ''): void {
     $msg = ['room' => (int)$room['id'], 'ev' => $ev, 'id' => $id] + ($revoke !== '' ? ['revoke' => $revoke] : []);
     if (isset($GLOBALS['__rm_live_log'])) { $GLOBALS['__rm_live_log'][] = $msg; return; }   // Tests

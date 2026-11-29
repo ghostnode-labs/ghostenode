@@ -324,8 +324,9 @@ function nc_create(array $who, array $in): array {
     if ((int)$n->fetchColumn() >= ($roomPid === 0 ? 60 : RM_RATE_HOUR) && !$who['_mod']) throw new NcError('Zu viele Beiträge – kurz Pause.');
     $verdict = $rating === 'sfw' ? rm_automod($who, $room, $text) : ['action' => 'none'];   // 9.5: Auto-Moderation (nur markieren/zurückhalten)
     $held = ($verdict['action'] ?? 'none') === 'hold' && !rm_access($who, $room)['mod'];
-    nc_db()->prepare('INSERT INTO comm_posts (author, rating, text, media, parent, created, edited, status, mod_note, room_id) VALUES (?, ?, ?, ?, ?, ?, 0, ?, \'\', ?)')
-        ->execute([$who['vrc_id'], $rating, $text, json_encode($media), $parent, time(), $pending || $held ? 'pending' : 'visible', $roomPid]);
+    $mentions = $rating === 'sfw' ? rm_mentions($who, $room, $text) : '';   // 9.5: @Name / @Rolle / @alle
+    nc_db()->prepare('INSERT INTO comm_posts (author, rating, text, media, parent, created, edited, status, mod_note, room_id, mentions) VALUES (?, ?, ?, ?, ?, ?, 0, ?, \'\', ?, ?)')
+        ->execute([$who['vrc_id'], $rating, $text, json_encode($media), $parent, time(), $pending || $held ? 'pending' : 'visible', $roomPid, $mentions]);
     $id = (int)nc_db()->lastInsertId();
     rm_automod_queue($who, $room, $id, $held ? $verdict : (($verdict['action'] ?? '') === 'flag' ? $verdict : ['action' => 'none']), $text);
     if ($roomPid === 0) nc_ap($id, true);   // Fediverse nur wie bisher für den alten Feed
