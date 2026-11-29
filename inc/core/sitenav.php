@@ -35,6 +35,11 @@ function a11y_fix(string $buf): string {
     $b = stripos($buf, '<body');
     if ($b === false) return $buf;
     $head = substr($buf, 0, $b); $body = substr($buf, $b);
+    // 9.4 Design-System: Tokens (CSS-Variablen --gn-*) und gemeinsame Bausteine (gn-*) auf jeder Seite, vor hig.css und vor „Warm“
+    if (strpos($head, 'assets/css/tokens.css') === false && ($hp = strripos($head, '</head>')) !== false) {
+        $dv = static fn(string $f) => (int)(@filemtime(APP_ROOT . '/' . $f) ?: 1);
+        $head = substr($head, 0, $hp) . '<link rel="stylesheet" href="assets/css/tokens.css?v=' . $dv('assets/css/tokens.css') . '"><link rel="stylesheet" href="assets/css/components.css?v=' . $dv('assets/css/components.css') . '">' . substr($head, $hp);
+    }
     // Optionales Thema „Warm“: Auswahl vor dem ersten Zeichnen anwenden (localStorage „gnSiteTheme“) + Styles. Standard bleibt der dunkle GhostNode-Look.
     if (strpos($head, 'theme-warm.css') === false && ($hp = strripos($head, '</head>')) !== false) {
         $tv = (int)(@filemtime(APP_ROOT . '/assets/css/theme-warm.css') ?: 1);

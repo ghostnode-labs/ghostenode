@@ -734,3 +734,26 @@ Parameter, Antwort & Ausprobieren	Parameters, response & try it	Paramètres, ré
 Beispielantwort	Example response	Exemple de réponse	レスポンス例
 In der Spielwiese öffnen	Open in playground	Ouvrir dans le bac à sable	プレイグラウンドで開く
 Eigene Einträge	Own entries	Entrées propres	独自エントリ
+// 9.4 Design-System, Widget-Layout
+⇄ Layout für VRC Nexus	⇄ Layout for VRC Nexus	⇄ Disposition pour VRC Nexus	⇄ VRC Nexus 用レイアウト
+🎨 Design-System	🎨 Design system	🎨 Système de design	🎨 デザインシステム
+Design-System	Design system	Système de design	デザインシステム
+Knöpfe	Buttons	Boutons	ボタン
+Chips, Abzeichen, Schalter	Chips, badges, switches	Puces, badges, interrupteurs	チップ・バッジ・スイッチ
+Eingabe & Reiter	Input & tabs	Saisie et onglets	入力とタブ
+Leerer Zustand & Hinweis	Empty state & notice	État vide et notification	空の状態と通知
+Karten im 4er-Raster	Cards in the 4-column grid	Cartes dans la grille à 4 colonnes	4 列グリッドのカード
+Schrift, Abstände, Ecken, Bewegung	Type, spacing, corners, motion	Typographie, espacements, coins, mouvement	文字・余白・角丸・モーション
+Widget-Layout teilen (Webseite ⇄ App)	Share widget layout (website ⇄ app)	Partager la disposition des widgets (site ⇄ appli)	ウィジェット配置を共有（サイト ⇄ アプリ）
+Zweitrangig	Secondary	Secondaire	サブ
+Gesperrt	Disabled	Désactivé	無効
+Klein	Small	Petit	小
+Klein, zweitrangig	Small, secondary	Petit, secondaire	小・サブ
+Hinweis zeigen	Show notice	Afficher la notification	通知を表示
+Noch nichts hier	Nothing here yet	Rien ici pour l’instant	まだ何もありません
+Anzeigename	Display name	Nom affiché	表示名
+Thema	Theme	Thème	テーマ
+Benachrichtigungen	Notifications	Notifications	通知
+Töne	Sounds	Sons	サウンド
+Schrift	Text	Texte	文字
+Verhältnis	Ratio	Rapport	比率

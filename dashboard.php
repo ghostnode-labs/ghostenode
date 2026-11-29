@@ -361,6 +361,7 @@ if ($user) { try { require_once __DIR__ . '/inc/modules/furhub.php'; $hero_pfp =
                     <div class="wg-tray-list" id="wgTrayList"></div>
                     <div class="wg-tray-actions">
                         <a class="btn btn-sm" href="widgets.php?act=prefs_export">⬇ Exportieren</a>
+                        <a class="btn btn-sm" href="widgets.php?act=layout_export" title="Nur die Anordnung (Widgets, Größen, ausgeblendet) – zum Übernehmen in VRC Nexus. Ohne Inhalte.">⇄ Layout für VRC Nexus</a>
                         <label class="btn btn-sm">⬆ Importieren<input type="file" id="wgImport" accept="application/json,.json" hidden></label>
                         <button type="button" class="btn btn-sm" id="wgReset">↺ Zurücksetzen</button>
                         <button type="button" class="btn btn-sm btn-gold" id="wgDone">✓ Fertig</button>

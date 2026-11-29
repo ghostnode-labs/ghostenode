@@ -1,0 +1,170 @@
+/* GhostNode Design-Tokens 1.0.0 – ERZEUGT aus assets/design/tokens.json mit php tools/build-tokens.php, nicht von Hand ändern.
+ * Quelle sha256:93e01b03f554c3f4c4ffdcc052cdf7cd1a84a0a7698f1a97981ada388230f1a0 · Ziel: website */
+:root {
+    --gn-font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+    --gn-text-xs: 0.75rem;
+    --gn-text-sm: 0.875rem;
+    --gn-text-md: 1rem;
+    --gn-text-lg: 1.125rem;
+    --gn-text-xl: 1.375rem;
+    --gn-text-2xl: 1.75rem;
+    --gn-space-1: 4px;
+    --gn-space-2: 8px;
+    --gn-space-3: 12px;
+    --gn-space-4: 16px;
+    --gn-space-5: 24px;
+    --gn-space-6: 32px;
+    --gn-radius-s: 6px;
+    --gn-radius-m: 10px;
+    --gn-radius-l: 14px;
+    --gn-radius-pill: 999px;
+    --gn-hit: 28px;
+    --gn-hit-touch: 44px;
+    --gn-focus-width: 2px;
+    --gn-focus-offset: 2px;
+    --gn-dur-fast: 120ms;
+    --gn-dur-base: 200ms;
+    --gn-dur-slow: 320ms;
+    --gn-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Thema ghostnode – GhostNode (dunkel, Standard) */
+:root {
+    --gn-scheme: dark;
+    --gn-bg: #040609;
+    --gn-bg-rgb: 4, 6, 9;
+    --gn-surface: #0b121b;
+    --gn-surface-rgb: 11, 18, 27;
+    --gn-surface-2: #121c2a;
+    --gn-surface-2-rgb: 18, 28, 42;
+    --gn-panel: rgba(10, 16, 24, 0.85);
+    --gn-panel-hover: rgba(18, 28, 42, 0.95);
+    --gn-line: rgba(56, 213, 230, 0.3);
+    --gn-line-solid: #3a4456;
+    --gn-line-solid-rgb: 58, 68, 86;
+    --gn-text: #e2e8f0;
+    --gn-text-rgb: 226, 232, 240;
+    --gn-text-strong: #ffffff;
+    --gn-text-strong-rgb: 255, 255, 255;
+    --gn-muted: #8696ab;
+    --gn-muted-rgb: 134, 150, 171;
+    --gn-accent: #38d5e6;
+    --gn-accent-rgb: 56, 213, 230;
+    --gn-accent-2: #f3c262;
+    --gn-accent-2-rgb: 243, 194, 98;
+    --gn-success: #50fa7b;
+    --gn-success-rgb: 80, 250, 123;
+    --gn-danger: #ff5555;
+    --gn-danger-rgb: 255, 85, 85;
+    --gn-info: #bd93f9;
+    --gn-info-rgb: 189, 147, 249;
+    --gn-glow: rgba(56, 213, 230, 0.3);
+    --gn-primary: #f3c262;
+    --gn-primary-rgb: 243, 194, 98;
+    --gn-on-primary: #040609;
+    --gn-on-primary-rgb: 4, 6, 9;
+    --gn-on-accent: #040609;
+    --gn-on-accent-rgb: 4, 6, 9;
+    --gn-on-danger: #040609;
+    --gn-on-danger-rgb: 4, 6, 9;
+    --gn-focus: #f3c262;
+    --gn-focus-rgb: 243, 194, 98;
+    --gn-font-heading: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+    --gn-font-body: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+}
+/* Thema light – Hell (Schnee) */
+:root[data-site-theme="light"] {
+    --gn-scheme: light;
+    --gn-bg: #edf1f7;
+    --gn-bg-rgb: 237, 241, 247;
+    --gn-surface: #ffffff;
+    --gn-surface-rgb: 255, 255, 255;
+    --gn-surface-2: #e2e9f3;
+    --gn-surface-2-rgb: 226, 233, 243;
+    --gn-panel: rgba(255, 255, 255, 0.92);
+    --gn-panel-hover: rgba(232, 238, 247, 0.98);
+    --gn-line: rgba(7, 104, 138, 0.34);
+    --gn-line-solid: #c5cfdc;
+    --gn-line-solid-rgb: 197, 207, 220;
+    --gn-text: #1e293b;
+    --gn-text-rgb: 30, 41, 59;
+    --gn-text-strong: #0b1220;
+    --gn-text-strong-rgb: 11, 18, 32;
+    --gn-muted: #4a586d;
+    --gn-muted-rgb: 74, 88, 109;
+    --gn-accent: #07688a;
+    --gn-accent-rgb: 7, 104, 138;
+    --gn-accent-2: #8a5200;
+    --gn-accent-2-rgb: 138, 82, 0;
+    --gn-success: #10692f;
+    --gn-success-rgb: 16, 105, 47;
+    --gn-danger: #b42020;
+    --gn-danger-rgb: 180, 32, 32;
+    --gn-info: #6d28d9;
+    --gn-info-rgb: 109, 40, 217;
+    --gn-glow: rgba(7, 104, 138, 0.18);
+    --gn-primary: #8a5200;
+    --gn-primary-rgb: 138, 82, 0;
+    --gn-on-primary: #ffffff;
+    --gn-on-primary-rgb: 255, 255, 255;
+    --gn-on-accent: #ffffff;
+    --gn-on-accent-rgb: 255, 255, 255;
+    --gn-on-danger: #ffffff;
+    --gn-on-danger-rgb: 255, 255, 255;
+    --gn-focus: #07688a;
+    --gn-focus-rgb: 7, 104, 138;
+    --gn-font-heading: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+    --gn-font-body: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+}
+/* Thema warm – Warm (hell, optional) */
+:root[data-site-theme="warm"] {
+    --gn-scheme: light;
+    --gn-bg: #faf9f5;
+    --gn-bg-rgb: 250, 249, 245;
+    --gn-surface: #e8e6dc;
+    --gn-surface-rgb: 232, 230, 220;
+    --gn-surface-2: #dfdccf;
+    --gn-surface-2-rgb: 223, 220, 207;
+    --gn-panel: #e8e6dc;
+    --gn-panel-rgb: 232, 230, 220;
+    --gn-panel-hover: #dfdccf;
+    --gn-panel-hover-rgb: 223, 220, 207;
+    --gn-line: #b0aea5;
+    --gn-line-rgb: 176, 174, 165;
+    --gn-line-solid: #b0aea5;
+    --gn-line-solid-rgb: 176, 174, 165;
+    --gn-text: #141413;
+    --gn-text-rgb: 20, 20, 19;
+    --gn-text-strong: #141413;
+    --gn-text-strong-rgb: 20, 20, 19;
+    --gn-muted: #56544d;
+    --gn-muted-rgb: 86, 84, 77;
+    --gn-accent: #8f3e1f;
+    --gn-accent-rgb: 143, 62, 31;
+    --gn-accent-2: #2d5a87;
+    --gn-accent-2-rgb: 45, 90, 135;
+    --gn-success: #46572f;
+    --gn-success-rgb: 70, 87, 47;
+    --gn-danger: #9b1c1c;
+    --gn-danger-rgb: 155, 28, 28;
+    --gn-info: #2d5a87;
+    --gn-info-rgb: 45, 90, 135;
+    --gn-glow: rgba(217, 119, 87, 0.25);
+    --gn-primary: #d97757;
+    --gn-primary-rgb: 217, 119, 87;
+    --gn-on-primary: #141413;
+    --gn-on-primary-rgb: 20, 20, 19;
+    --gn-on-accent: #faf9f5;
+    --gn-on-accent-rgb: 250, 249, 245;
+    --gn-on-danger: #faf9f5;
+    --gn-on-danger-rgb: 250, 249, 245;
+    --gn-focus: #2d5a87;
+    --gn-focus-rgb: 45, 90, 135;
+    --gn-font-heading: Poppins, Arial, "Helvetica Neue", sans-serif;
+    --gn-font-body: Lora, Georgia, "Times New Roman", serif;
+}
+@media (pointer: coarse) {
+    :root { --gn-hit: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    :root { --gn-dur-fast: 0.01ms; --gn-dur-base: 0.01ms; --gn-dur-slow: 0.01ms; }
+}

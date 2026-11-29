@@ -6,10 +6,11 @@
  * Aufbau: head.css (Hand) + AUTO (aus den Seiten-Styles erzeugt: php tools/build-theme-warm.php) + tail.css (Hand, Feinschliff). */
 
 :root[data-site-theme="warm"] {
-    --w-dark: #141413; --w-light: #faf9f5; --w-card: #e8e6dc; --w-card-hover: #dfdccf; --w-mid: #b0aea5;
-    --w-orange: #d97757; --w-blue: #6a9bcc; --w-green: #788c5d; --w-red: #e5736a;
-    --w-orange-t: #8f3e1f; --w-blue-t: #2d5a87; --w-green-t: #46572f; --w-red-t: #9b1c1c;   /* Textvarianten, ≥ 4,5:1 auf Hell und Karte */
-    --w-muted: #56544d;                                                                   /* gedämpfter Text, 5,3:1 auf Karte (Mittelgrau #b0aea5 hat nur 2,1:1) */
+    /* 9.4: Grundwerte aus den Design-Tokens (assets/css/tokens.css, Thema „warm“ in assets/design/tokens.json) */
+    --w-dark: var(--gn-text, #141413); --w-light: var(--gn-bg, #faf9f5); --w-card: var(--gn-surface, #e8e6dc); --w-card-hover: var(--gn-surface-2, #dfdccf); --w-mid: var(--gn-line, #b0aea5);
+    --w-orange: var(--gn-primary, #d97757); --w-blue: #6a9bcc; --w-green: #788c5d; --w-red: #e5736a;
+    --w-orange-t: var(--gn-accent, #8f3e1f); --w-blue-t: var(--gn-accent-2, #2d5a87); --w-green-t: var(--gn-success, #46572f); --w-red-t: var(--gn-danger, #9b1c1c);   /* Textvarianten, ≥ 4,5:1 auf Hell und Karte */
+    --w-muted: var(--gn-muted, #56544d);                                                                 /* gedämpfter Text, 5,3:1 auf Karte (Mittelgrau #b0aea5 hat nur 2,1:1) */
 
     /* gemeinsame HUD-Variablen (hud.css und Seiten) */
     --bg-color: #faf9f5; --panel-bg: #e8e6dc; --panel-hover: #dfdccf;
@@ -124,6 +125,7 @@
 :root[data-site-theme="warm"] .gn-theme button { color: #56544d; }
 :root[data-site-theme="warm"] .gn-theme button:hover { color: #8f3e1f; }
 :root[data-site-theme="warm"] .gn-theme button[aria-pressed="true"] { background: rgba(217,119,87,0.18); color: #8f3e1f; }
+:root[data-site-theme="warm"] .gn-nav .gn-menu > a.on { color: #141413; border-color: var(--gn-accent, #d97757); }
 /* ---- masonry.css ---- */
 :root[data-site-theme="warm"] :is(.panel, .tile, .wg, .nc-card, .nw-card, .nw-tile, .fh-card, .com-card, .ps-card, .kb-card, .sh-card, .hub-card, .sb-card, .wk-card, .dl-card, .ev-card, .cl-card, .rm-rel, .sr-item, .vx-card):not(.nxm-skip-style) { box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
 :root[data-site-theme="warm"] :is(.panel, .nc-card, .nw-card, .fh-card, .kb-card, .sh-card, .hub-card, .sb-card, .dl-card, .ev-card, .cl-card) { background-image: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03)); }
@@ -277,6 +279,9 @@
 :root[data-site-theme="warm"] .m.POST { color: #2d5a87; border-color: rgba(106,155,204,0.33); }
 :root[data-site-theme="warm"] .ap-key { color: #141413; background: #faf9f5; border: 1px dashed #788c5d; }
 :root[data-site-theme="warm"] .ok { color: #46572f; }
+/* ---- archiv.php ---- */
+:root[data-site-theme="warm"] .ar-chip.on { background: rgba(217,119,87,0.14); }
+:root[data-site-theme="warm"] .ar-body code { background: rgba(217,119,87,0.1); }
 /* ---- assets.php ---- */
 :root[data-site-theme="warm"] .as-card:hover, :root[data-site-theme="warm"] .as-card:focus-within { border-color: rgba(217,119,87,0.55); }
 :root[data-site-theme="warm"] .as-card p { color: #141413; }

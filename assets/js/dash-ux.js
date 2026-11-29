@@ -87,7 +87,7 @@
             if (!f) return;
             if (f.size > 300000) return toast('Datei zu groß.', true);
             f.text().then(txt => W.call('prefs_import', { data: txt })).then(r => {
-                toast(r.widgets ? r.widgets + ' Widgets übernommen (Mein Dashboard).' : 'Ansicht übernommen.');
+                toast(r.widgets ? r.widgets + ' Widgets übernommen (Mein Dashboard).' + (r.skipped ? ' ' + r.skipped + ' gibt es nur in der App.' : '') : 'Ansicht übernommen.');
                 setTimeout(() => location.reload(), 700);
             }).catch(x => toast(x.message, true));
         });

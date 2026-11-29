@@ -236,7 +236,7 @@ function emit_nodes(array $nodes, array &$seen, int $lvl = 0): string {
 $sources = [];
 foreach (array_merge(glob($root . '/assets/css/*.css'), glob($root . '/widgets/*/widget.css')) as $f) {
     $b = str_starts_with($f, $root . '/widgets/') ? str_replace($root . '/', '', $f) : basename($f);
-    if ($b === 'theme-warm.css') continue;
+    if (in_array($b, ['theme-warm.css', 'tokens.css', 'components.css'], true)) continue;   // 9.4: Tokens/Bausteine kennen „Warm“ schon selbst
     $sources[$b] = strip_comments((string)file_get_contents($f));
 }
 $phpFiles = array_merge(glob($root . '/*.php'), glob($root . '/inc/*/*.php'));

@@ -5,9 +5,12 @@
  *   action  – Aktion eines Widgets ausführen (z. B. Aufgabe abhaken), danach neu zeichnen
  *   add / remove / size / settings / reorder – Anordnung ändern (Recht „widgets.manage“)
  *   prefs / prefs_reset / prefs_export / prefs_import – 9.0: persönliche Ansicht je Konto (Reihenfolge, ausgeblendet, eingeklappt)
+ *   layout_export / layout_import – 9.4: gemeinsames Widget-Layout mit VRC Nexus (docs/widget-layout-format.md, nur Anordnung, keine Inhalte);
+ *                                   prefs_import erkennt diese Dateien ebenfalls
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/widgets.php';
+require_once __DIR__ . '/inc/core/widgetlayout.php';
 
 auth_require_setup();
 header('Content-Type: application/json; charset=utf-8');
@@ -24,6 +27,25 @@ try {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') throw new RuntimeException('Nur per POST.');
         widgets_mine_set(!empty($in['on']) && $in['on'] !== '0');
         echo json_encode(['ok' => true, 'mine' => widgets_mine()]); exit;
+    }
+    if ($act === 'layout_export') {   // 9.4: Anordnung für VRC Nexus (oder ein anderes Konto) – nur Kennungen, Größen, ausgeblendet
+        if (!is_logged_in()) throw new RuntimeException('Bitte anmelden.');
+        $pr = widgets_prefs();
+        $lay = array_values(array_filter(widgets_apply_prefs(widgets_layout(), $pr), 'widget_visible'));
+        header('Content-Disposition: attachment; filename="ghostnode-widget-layout_' . date('Y-m-d') . '.json"');
+        echo json_encode(wl_from_web($lay, $pr['hidden']), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES); exit;
+    }
+    if ($act === 'prefs_import' && is_string($in['data'] ?? null) && str_contains((string)$in['data'], '"' . WL_FORMAT . '"')) $act = 'layout_import';
+    if ($act === 'layout_import') {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') throw new RuntimeException('Nur per POST.');
+        if (!is_logged_in()) throw new RuntimeException('Bitte anmelden – das eigene Dashboard wird im Konto gespeichert.');
+        $r = wl_to_web(wl_parse((string)($in['data'] ?? '')), widgets_available());
+        if (!$r['layout']) throw new RuntimeException('Kein Widget der Datei gibt es auf der Webseite (' . $r['skipped'] . ' übersprungen).');
+        widgets_mine_set(true);
+        widgets_layout_save($r['layout']);
+        widgets_prefs_save(['order' => array_column($r['layout'], 'uid'), 'hidden' => $r['hidden'], 'min' => [], 'group' => '']);
+        audit('Widget-Layout importiert', count($r['layout']) . ' Widgets, ' . $r['skipped'] . ' übersprungen');
+        echo json_encode(['ok' => true, 'widgets' => count($r['layout']), 'skipped' => $r['skipped']]); exit;
     }
     if (in_array($act, ['prefs', 'prefs_reset', 'prefs_import'], true)) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') throw new RuntimeException('Nur per POST.');
