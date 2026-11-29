@@ -234,3 +234,14 @@ body.nav-side .nxp-stopbar { left: calc(50% + var(--nw-side) / 2); }
 .cl-bandet > summary { list-style: none; display: inline-flex; align-items: center; cursor: pointer; }
 .cl-bandet > summary::-webkit-details-marker { display: none; }
 .cl-banform { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .cl-banform input { flex: 1 1 160px; min-width: 0; }
+/* schmale Breiten: Tabellenzeilen als Blöcke (keine abgeschnittenen Knöpfe) */
+@media (max-width: 639px) {
+  .cl-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .cl-stack, .cl-stack tbody, .cl-stack tr, .cl-stack td { display: block; width: 100%; box-sizing: border-box; }
+  .cl-stack tr { border-bottom: 1px solid var(--border-color); padding: 6px 0; }
+  .cl-stack td { border: 0; padding: 3px 0; }
+  .cl-stack td[data-l]::before { content: attr(data-l); display: block; font-size: .75rem; color: var(--text-muted); font-weight: 600; }
+  .cl-stack td[data-l="Name"]::before { display: none; }
+  .cl-acts select { flex: 1 1 140px; }
+}
+@media (pointer: coarse) { .cl-acts .btn, .cl-acts select, .cl-bandet > summary, .cl-banform input, .cl-banform select { min-height: 44px; } }

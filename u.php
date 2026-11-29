@@ -55,7 +55,7 @@ body.up{padding:0;display:block}
 // 9.3: Karten nach der Anordnung der Person (eigene oder Standard); Karten ohne Inhalt bzw. Freigabe fehlen immer
 $head = '<div class="up-head"><div class="up-av" aria-hidden="true" data-no-i18n>' . e(mb_strtoupper(mb_substr($pr['name'], 0, 1))) . '</div><div>'
     . '<h1 data-no-i18n>' . e($pr['name']) . '</h1>'
-    . ($pr['role'] !== '' ? '<span class="up-role" style="color:' . e($rc) . '" data-no-i18n>' . e($pr['role']) . '</span>' : '')
+    . ($pr['role'] !== '' ? '<span class="up-role" style="color:' . e($rc) . ';--rc:' . e($rc) . '" data-no-i18n>' . e($pr['role']) . '</span>' : '')
     . ($pr['since'] !== '' ? '<div class="muted">Mitglied seit <span data-no-i18n>' . e(date('m/Y', strtotime($pr['since']) ?: time())) . '</span></div>' : '') . '</div></div>';
 $html = ['head' => $head];
 if ($pr['bio'] !== '') $html['bio'] = '<h2>Über mich</h2><p class="up-bio user-content">' . e($pr['bio']) . '</p>';
