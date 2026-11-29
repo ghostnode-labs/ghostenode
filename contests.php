@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'vote':
                 if (!$c) throw new InvalidArgumentException('Wettbewerb nicht gefunden.');
                 $sel = is_array($_POST['v'] ?? null) ? $_POST['v'] : [];
-                foreach (ct_categories((int)$c['id']) as $cat) ct_vote($me, $c, (int)$cat['id'], is_array($sel[$cat['id']] ?? null) ? $sel[$cat['id']] : []);
+                ct_vote_all($me, $c, $sel);
                 gm_flash('Deine Stimmen sind gespeichert. Bis zum Ende der Abstimmung kannst du sie noch ändern.');
                 $to = 'contests.php?c=' . rawurlencode($c['slug']) . '#abstimmen';
                 break;

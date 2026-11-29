@@ -94,6 +94,16 @@ function ct_contest_save(?array $u, array $in, $file = null): int {
     $voted = 0;
     if ($old) { $v = $db->prepare("SELECT COUNT(*) FROM ct_votes WHERE contest_id = ?"); $v->execute([$id]); $voted = (int)$v->fetchColumn(); }
     if ($voted && (int)$old['points'] !== $points) throw new InvalidArgumentException('Es wurde schon abgestimmt – die Punkte je Kategorie lassen sich nicht mehr ändern.');
+    // Zeitplan nach Beginn der Abstimmung sperren: sonst ließe sich das Ende vorziehen (Ergebnis sehen) und danach wieder öffnen
+    if ($old && $old['status'] === 'published') {
+        $ph = ct_phase($old);
+        if ($ph === 'done' && ($starts !== (int)$old['starts'] || $subEnd !== (int)$old['sub_end'] || $voteEnd !== (int)$old['vote_end']))
+            throw new InvalidArgumentException('Der Wettbewerb ist beendet – der Zeitplan lässt sich nicht mehr ändern.');
+        if ($ph === 'vote' && ($starts !== (int)$old['starts'] || $subEnd !== (int)$old['sub_end']))
+            throw new InvalidArgumentException('Die Abstimmung läuft – Beginn und Einsendeschluss lassen sich nicht mehr ändern.');
+        if ($ph === 'vote' && $voteEnd !== (int)$old['vote_end'] && $voteEnd < time() + 3600)
+            throw new InvalidArgumentException('Die Abstimmung läuft – ihr Ende kann frühestens in einer Stunde liegen.');
+    }
     $img = gm_img_store((int)$u['id'], $file);
     $prev = '';
     $db->beginTransaction();
@@ -250,27 +260,42 @@ function ct_vote_denied(?array $u, array $c): ?string {
  * Stimmen einer Kategorie setzen (ersetzt die bisherigen des Kontos in dieser Kategorie).
  * $entryIds: höchstens „points“ verschiedene, gültige, fremde Einreichungen dieses Wettbewerbs; leer = Stimmen zurücknehmen.
  */
-function ct_vote(?array $u, array $c, int $catId, array $entryIds): void {
+function ct_vote(?array $u, array $c, int $catId, array $entryIds): void { ct_vote_all($u, $c, [$catId => $entryIds], false); }
+/**
+ * Stimmen mehrerer Kategorien auf einmal setzen (Formular): erst alles prüfen, dann in EINER Transaktion schreiben.
+ * $sel: [category_id => [entry_id, …]]; mit $all = true zählen fehlende Kategorien als „keine Stimme“.
+ */
+function ct_vote_all(?array $u, array $c, array $sel, bool $all = true): void {
     if ($why = ct_vote_denied($u, $c)) throw new InvalidArgumentException($why);
     $uid = (int)$u['id'];
     $cid = (int)$c['id'];
-    $cat = array_values(array_filter(ct_categories($cid), fn($x) => (int)$x['id'] === $catId));
-    if (!$cat) throw new InvalidArgumentException('Kategorie nicht gefunden.');
+    $cats = [];
+    foreach (ct_categories($cid) as $x) $cats[(int)$x['id']] = $x;
+    foreach (array_keys($sel) as $k) if (!isset($cats[(int)$k])) throw new InvalidArgumentException('Kategorie nicht gefunden.');
     gm_rate('ct-vote', $uid, 30);
-    $ids = array_values(array_unique(array_filter(array_map('intval', $entryIds), fn($x) => $x > 0)));
-    if (count($ids) > (int)$c['points']) throw new InvalidArgumentException('In dieser Kategorie hast du ' . (int)$c['points'] . ((int)$c['points'] === 1 ? ' Stimme.' : ' Stimmen (je Einreichung eine).'));
     $valid = [];
     foreach (ct_entries($cid) as $en) $valid[(int)$en['id']] = (int)$en['user_id'];
-    foreach ($ids as $eid) {
-        if (!isset($valid[$eid])) throw new InvalidArgumentException('Diese Einreichung gibt es nicht (mehr).');
-        if ($valid[$eid] === $uid) throw new InvalidArgumentException('Für eigene Einreichungen kannst du nicht abstimmen.');
+    $plan = [];
+    foreach ($cats as $catId => $cat) {
+        if (!$all && !array_key_exists($catId, $sel)) continue;
+        $raw = is_array($sel[$catId] ?? null) ? $sel[$catId] : [];
+        $ids = array_values(array_unique(array_filter(array_map('intval', $raw), fn($x) => $x > 0)));
+        if (count($ids) > (int)$c['points']) throw new InvalidArgumentException('In „' . $cat['name'] . '“ hast du ' . (int)$c['points'] . ((int)$c['points'] === 1 ? ' Stimme.' : ' Stimmen (je Einreichung eine).'));
+        foreach ($ids as $eid) {
+            if (!isset($valid[$eid])) throw new InvalidArgumentException('Diese Einreichung gibt es nicht (mehr).');
+            if ($valid[$eid] === $uid) throw new InvalidArgumentException('Für eigene Einreichungen kannst du nicht abstimmen.');
+        }
+        $plan[$catId] = $ids;
     }
     $db = c93_db();
     $db->beginTransaction();
     try {
-        $db->prepare("DELETE FROM ct_votes WHERE category_id = ? AND user_id = ? AND status = 'ok'")->execute([$catId, $uid]);
+        $del = $db->prepare("DELETE FROM ct_votes WHERE category_id = ? AND user_id = ? AND status = 'ok'");
         $ins = $db->prepare('INSERT INTO ct_votes (contest_id, category_id, entry_id, user_id, points, iph, created) VALUES (?, ?, ?, ?, 1, ?, ?)');
-        foreach ($ids as $eid) $ins->execute([$cid, $catId, $eid, $uid, gm_ip_hash(), time()]);
+        foreach ($plan as $catId => $ids) {
+            $del->execute([$catId, $uid]);
+            foreach ($ids as $eid) $ins->execute([$cid, $catId, $eid, $uid, gm_ip_hash(), time()]);
+        }
         $db->commit();
     } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
 }

@@ -226,3 +226,18 @@ Geprüft werden Migration 1 (`voice_settings`, `voice_channels`, `voice_tokens`,
 (je eigener Schalter, Archivieren statt Löschen, 18+-Club → 18+-Kanal), Sichtbarkeit (nur eigene Kanäle, Traverse, 18+ auch für Admins nur mit Freigabe, Admin-Sichten),
 Token-Format `gnv1` (HMAC, 120 s, an den Host gebunden, Manipulation abgelehnt, einmalig über `consume`, nur SHA-256 der jti gespeichert, nie im Protokoll), Rate-Limit je Konto (429),
 nur das gno_-Token der VRC-Nexus-App (kein gnk_, keine fremde OAuth-App, Gäste 401), Abgleich mit eigener Signatur (Zeitfenster, Adresse, eigener Schlüssel), Aufräum-Aufgabe und die Admin-Karte.
+
+## Wettbewerbe, Showcase, Tutorials (9.3: contests.php, showcase.php, tutorials.php, media.php, Admin → 🏆 Community-Inhalte)
+
+Reine PHP-Tests mit Testkonten und erzeugten Testbildern (GD) in einem Wegwerf-Ordner; starten kurz einen eingebauten PHP-Server auf einem freien Port:
+
+```bash
+php tools/tests/community93_test.php            # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/community93_test.php     # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden u. a. Migration (11 Tabellen), Rechte, Bild-Uploads (nur PNG/JPG/WebP, neu kodiert, verkleinert, Ordner gesperrt), Mini-Formatierung ohne HTML,
+https-/VRChat-Links, Videos nur YouTube (nocookie)/Vimeo als Klick-Platzhalter, Zeitplan und Phasen, Mindest-Kontoalter, keine Stimme für eigene Einreichungen,
+Stimmen geheim bis zum Ende (auch für die Moderation), alles-oder-nichts beim Abstimm-Formular, gesperrter Zeitplan nach Beginn der Abstimmung,
+Gleichstand (1, 1, 3), Disqualifizieren/Stimmen ungültig, Showcase-Wochen/Archiv/Vorschläge, Tutorial-Prüfung, „hat geholfen“, Suche, Admin-Einstellungen,
+Meldungen nach Recht, CSRF/Herkunft und das Wörterbuch.

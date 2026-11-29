@@ -132,7 +132,8 @@ ct_entry_withdraw($u('f'), $extra);
 t(ct_entry($extra) === null, 'eigene Einreichung zurückgezogen');
 
 // ---------- Abstimmung ----------
-$db->prepare('UPDATE ct_contests SET sub_end = ? WHERE id = ?')->execute([$now - 60, $cid]);
+$subPast = gm_parse_dt(date('Y-m-d\TH:i', $now - 60), 'x');   // minutengenau wie aus dem Formular
+$db->prepare('UPDATE ct_contests SET sub_end = ? WHERE id = ?')->execute([$subPast, $cid]);
 $c = ct_contest($cid);
 [$cat1, $cat2] = array_map(fn($x) => (int)$x['id'], ct_categories($cid));
 t(ct_phase($c) === 'vote' && throws(fn() => ct_entry_save($u('g'), $c, ['title' => 'Zu spät', 'rules_ok' => 1], $png())), 'Phase „Abstimmung“: Einreichen geschlossen');
@@ -151,6 +152,9 @@ ct_vote($u('f'), $c, $cat1, [$e['d']]);
 ct_vote($u('g'), $c, $cat1, [$e['d']]);
 ct_vote($u('b'), $c, $cat2, [$e['e']]);
 ct_vote($u('c'), $c, $cat2, [$e['e']]);
+$before = ct_my_votes($cid, $U['e']);
+t(throws(fn() => ct_vote_all($u('e'), $c, [$cat1 => [$e['c']], $cat2 => [$e['e'], $e['b']]]), 'Stimme') && ct_my_votes($cid, $U['e']) === $before, 'Formular mit mehreren Kategorien: ein Fehler → keine Stimme geändert (alles oder nichts)');
+t(throws(fn() => ct_vote_all($u('e'), $c, [999999 => [$e['c']]]), 'Kategorie'), 'Formular: fremde Kategorie abgelehnt');
 t(ct_results($c) === null, 'Ergebnis vor dem Ende geheim (auch für die Moderation)');
 $voters = ct_voters($cid);
 t(count($voters) === 6 && !array_key_exists('entry_id', $voters[0]) && !str_contains(json_encode($voters), '"entry'), 'Moderation sieht Abstimmende, aber nicht ihre Wahl');
@@ -166,6 +170,9 @@ t(throws(fn() => ct_vote($u('f'), ct_contest($cid), $cat2, [$e['b'], $e['c'], $e
 $db->prepare('UPDATE ct_contests SET points = 1 WHERE id = ?')->execute([$cid]);
 t(throws(fn() => ct_contest_save($u('creator'), ['id' => $cid, 'points' => 3, 'status' => 'published', 'title' => 'Neon Jam ' . $tag] + $in), 'Punkte'), 'nach ersten Stimmen: Punkte nicht mehr änderbar');
 t(throws(fn() => ct_contest_save($u('creator'), ['id' => $cid, 'categories' => 'Welt', 'status' => 'published', 'title' => 'Neon Jam ' . $tag, 'sub_end' => date('Y-m-d\TH:i', $now - 60)] + $in), 'Stimmen'), 'Kategorie mit Stimmen lässt sich nicht entfernen');
+$pub = ['id' => $cid, 'status' => 'published', 'title' => 'Neon Jam ' . $tag, 'sub_end' => date('Y-m-d\TH:i', $now - 60)] + $in;
+t(throws(fn() => ct_contest_save($u('creator'), ['vote_end' => date('Y-m-d\TH:i', $now + 600)] + $pub), 'frühestens'), 'Abstimmung läuft: Ende nicht vorziehen (Ergebnis nicht vorab sichtbar)');
+t(throws(fn() => ct_contest_save($u('creator'), ['sub_end' => date('Y-m-d\TH:i', $now + 3600)] + $pub), 'Einsendeschluss'), 'Abstimmung läuft: Einsendeschluss gesperrt');
 
 // ---------- Ergebnis ----------
 $db->prepare('UPDATE ct_contests SET vote_end = ? WHERE id = ?')->execute([$now - 30, $cid]);
@@ -176,6 +183,7 @@ $pl = array_map(fn($r) => [$r['entry']['title'], $r['points'], $r['place'], $r['
 // Kategorie Welt: B 2 (c, e), C 2 (b, d); D disqualifiziert (f), g ungültig → B und C teilen Platz 1, E Platz 3
 t($pl === [['Werk B2', 2, 1, true], ['Werk C', 2, 1, true], ['Werk E', 0, 3, false]], 'Gleichstand: geteilter Platz 1, nächster Platz 3; disqualifiziert/ungültig zählt nicht ' . json_encode($pl));
 t($res[1]['rows'][0]['entry']['title'] === 'Werk E' && $res[1]['rows'][0]['place'] === 1 && !$res[1]['rows'][0]['tie'], 'Kategorie 2: eindeutiger Sieger');
+t(throws(fn() => ct_contest_save($u('creator'), ['vote_end' => date('Y-m-d\TH:i', $now + 86400)] + $pub), 'beendet'), 'beendet: Abstimmung lässt sich nach dem Ergebnis nicht wieder öffnen');
 $win = ct_recent_winners();
 t(count(array_filter($win, fn($w) => (int)$w['contest']['id'] === $cid)) === 3, 'Gewinner für Showcase-Vorschläge (zwei geteilt + einer)');
 
@@ -199,7 +207,8 @@ t(sc_item($w2)['url'] === 'https://vrchat.com/home/world/wrld_12345678-1234-1234
 $wks = array_column(sc_weeks(), 'week');
 t(in_array($wk, $wks, true) && in_array(gm_week_shift($wk, -1), $wks, true) && !in_array(gm_week_shift($wk, 2), $wks, true) && in_array(gm_week_shift($wk, 2), array_column(sc_weeks(true), 'week'), true), 'Archiv: vergangene Wochen, künftige nur für die Redaktion');
 sc_move($u('manager'), $w2, -1);
-t(array_column(sc_items($wk), 'id') === [$w2, $sid], 'Reihenfolge änderbar');
+$ord = array_map('intval', array_column(sc_items($wk), 'id'));   // Test-MySQL kann Einträge früherer Läufe enthalten → nur die Nachbarschaft prüfen
+t(array_search($w2, $ord, true) + 1 === array_search($sid, $ord, true), 'Reihenfolge änderbar');
 sc_delete($u('manager'), $fut);
 t(sc_item($fut) === null, 'Eintrag entfernt');
 
