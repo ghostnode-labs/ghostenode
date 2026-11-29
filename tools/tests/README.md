@@ -226,3 +226,18 @@ Geprüft werden Migration 1 (`voice_settings`, `voice_channels`, `voice_tokens`,
 (je eigener Schalter, Archivieren statt Löschen, 18+-Club → 18+-Kanal), Sichtbarkeit (nur eigene Kanäle, Traverse, 18+ auch für Admins nur mit Freigabe, Admin-Sichten),
 Token-Format `gnv1` (HMAC, 120 s, an den Host gebunden, Manipulation abgelehnt, einmalig über `consume`, nur SHA-256 der jti gespeichert, nie im Protokoll), Rate-Limit je Konto (429),
 nur das gno_-Token der VRC-Nexus-App (kein gnk_, keine fremde OAuth-App, Gäste 401), Abgleich mit eigener Signatur (Zeitfenster, Adresse, eigener Schlüssel), Aufräum-Aufgabe und die Admin-Karte.
+
+## Kollab-Suche, Creator-Newsletter, Club-Moderations-Dashboard, Profil-Anordnung (9.3)
+
+Reine PHP-Tests mit Testkonten; Mails gehen nur an einen Mock (`$GLOBALS['__news_mail']`), nie an echte Adressen. Starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/community93_test.php            # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/community93_test.php     # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft: Kollab-Gesuche (Pflichtfelder, Rollen, Filter, Ablauf nach 60 Tagen, Verlängern, Bremsen je Minute/Tag, höchstens 5 offene), Kontaktanfragen (Kontakt erst
+nach dem Annehmen, beidseitig), Melden + automatisches Ausblenden ab 3 Meldungen, Wortfilter, Moderation nur mit `collab.moderate`; Newsletter mit doppeltem Opt-in
+(Link öffnen bestätigt nicht, POST bestätigt, fremde Herkunft 403, Honigtopf), Abmelde-Token (HMAC) + RFC-8058-One-Click, Versand in Teilen mit Obergrenze je Lauf/Stunde,
+Versand-Protokoll, Rechte `newsletter.manage`, Vorschau im abgeschotteten iframe, Export/Löschen; Club-Dashboard mit Rangprüfung (Moderation ≠ Moderation, Besitzer:in
+unantastbar, Aufheben nur von höher), Protokoll je Club; Profil-Karten (Reihenfolge per ↑/↓, Größen S–XL, zeigen/verbergen, Standard, keine Lücke rechts).
