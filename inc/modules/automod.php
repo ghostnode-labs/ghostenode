@@ -34,6 +34,7 @@ const AM_ACTIONS = ['flag' => 'markieren (bleibt sichtbar, wird geprüft)', 'hol
 const AM_RANK = ['none' => 0, 'flag' => 1, 'hold' => 2, 'hide' => 3];
 /** Inhalts-Arten → [Bezeichnung, Bereich: site|space] */
 const AM_KINDS = ['space_post' => ['Beitrag in einem Community-Raum', 'space'], 'space_comment' => ['Kommentar in einem Community-Raum', 'space'],
+    'room_msg' => ['Nachricht in einem Chatraum (VRC Nexus)', 'any'],   // 9.5: inc/modules/rooms.php – Bereich 0 = GhostNode-Räume, >0 = Räume eines Community-Raums
     'feedback' => ['Rückmeldung (Idee/Fehler)', 'site'], 'profile' => ['Profiltext „Über mich“', 'site']];
 /** Gründe: Code → Text für die betroffene Person (ohne Details, damit Filter nicht umgangen werden) */
 const AM_REASONS = ['words' => 'enthält Wörter aus der Wortliste', 'links' => 'enthält viele Links', 'shortlink' => 'enthält Kurz- oder Einladungslinks',
@@ -207,6 +208,9 @@ function am_apply(string $kind, int $ref, string $state): void {
         case 'space_post': case 'space_comment':
             require_once __DIR__ . '/spaces.php';
             cs_post_state($ref, $state); return;
+        case 'room_msg':   // 9.5 Chaträume: zurückgehalten = „pending“, abgelehnt/ausgeblendet = „hidden“ (nie gelöscht)
+            require_once __DIR__ . '/rooms.php';
+            rm_msg_state($ref, $state); return;
         case 'feedback':
             require_once __DIR__ . '/feedback.php';
             fb_db()->prepare('UPDATE feedback_items SET hold = ?, updated = ? WHERE id = ?')->execute([$state === 'visible' ? 0 : ($state === 'rejected' ? 2 : 1), time(), $ref]);
@@ -422,6 +426,11 @@ function am_scope_delete(int $scope): void {
     if ($scope <= 0) throw new AmError('Der Bereich der Webseite wird nicht gelöscht.');
     $db = am_db();
     foreach (['am_queue', 'am_reports', 'am_hits', 'am_rules'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE scope_id = ?')->execute([$scope]);
+}
+/** 9.5: woanders (z. B. App-Moderation der Chaträume) von einem Menschen entschieden → offenen Eintrag schließen */
+function am_resolved(string $kind, int $ref, bool $approved, string $by = ''): void {
+    am_db()->prepare("UPDATE am_queue SET status = ?, decided = ?, decision = ? WHERE kind = ? AND ref = ? AND status = 'open'")
+        ->execute([$approved ? 'approved' : 'rejected', time(), mb_substr(($approved ? 'freigegeben' : 'abgelehnt') . ($by !== '' ? ' (App-Moderation)' : ''), 0, 300), $kind, $ref]);
 }
 /** Inhalt gelöscht (von der Person selbst): offene Einträge schließen, Meldungen weg */
 function am_content_gone(string $kind, int $ref): void {

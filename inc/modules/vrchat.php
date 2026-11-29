@@ -371,6 +371,23 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 22;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 23) {
+        // 9.5 Chaträume (inc/modules/rooms.php): der bisherige Feed wird Raum „#allgemein“ (room_id 0 = alle alten Beiträge, nichts wird
+        // umgeschrieben). Weitere Räume: öffentliche GhostNode-Räume und Räume von Community-Räumen (spaces.php). Nur Zusätze.
+        $db->exec("
+        ALTER TABLE comm_posts ADD COLUMN room_id INTEGER NOT NULL DEFAULT 0;
+        CREATE INDEX IF NOT EXISTS idx_comm_room ON comm_posts(room_id, parent, status, id);
+        CREATE TABLE IF NOT EXISTS comm_rooms (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, topic TEXT NOT NULL DEFAULT '',
+                                kind TEXT NOT NULL DEFAULT 'public', space_id INTEGER NOT NULL DEFAULT 0, legacy INTEGER NOT NULL DEFAULT 0, slow INTEGER NOT NULL DEFAULT 0,
+                                pinned INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, by_id TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_comm_rooms_space ON comm_rooms(space_id);
+        CREATE TABLE IF NOT EXISTS comm_room_sanctions (room_id INTEGER NOT NULL, vrc_id TEXT NOT NULL, mute_until INTEGER NOT NULL DEFAULT 0, banned INTEGER NOT NULL DEFAULT 0,
+                                note TEXT NOT NULL DEFAULT '', by_id TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, vrc_id));
+        CREATE TABLE IF NOT EXISTS comm_room_seen (room_id INTEGER NOT NULL, vrc_id TEXT NOT NULL, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, vrc_id));
+        CREATE INDEX IF NOT EXISTS idx_comm_room_seen ON comm_room_seen(room_id, at);
+        PRAGMA user_version = 23;
+    ");
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------

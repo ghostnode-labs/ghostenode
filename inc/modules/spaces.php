@@ -580,6 +580,7 @@ function cs_purge(array $s): void {
     $db = cs_db(); $sid = (int)$s['id'];
     foreach (['cs_members', 'cs_events', 'cs_invites', 'cs_log', 'cs_posts', 'cs_reports'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE space_id = ?')->execute([$sid]);
     am_scope_delete($sid);
+    try { require_once __DIR__ . '/vrchat.php'; $v = vrc_db(); $v->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE room_id IN (SELECT id FROM comm_rooms WHERE space_id = ?)")->execute([$sid]); $v->prepare('UPDATE comm_rooms SET archived = 1, pinned = 0 WHERE space_id = ?')->execute([$sid]); } catch (Throwable $e) { /* 9.5: Chaträume des Raums (ohne VRChat-Modul: keine) */ }
     $db->prepare('DELETE FROM cs_spaces WHERE id = ?')->execute([$sid]);
 }
 

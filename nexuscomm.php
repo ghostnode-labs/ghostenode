@@ -7,6 +7,8 @@
  *   feed {rating:"sfw"|"nsfw", before, author} · thread {id} · post {text, rating, media[], parent} · edit {id,text} · delete {id}
  *   react {id, emoji} · report {id, reason} · upload {data(base64), rating} · media {id} → Bild (binär)
  *   profile {id} · profile_save {…} · mod_queue · mod {do, id, note, hours, vrc_id, media, report}
+ *   9.5 Chaträume: feed {room, quiet} · post {room} · rooms {seen:{Raum-ID: letzte gesehene ID}} · room_members {room} · room_mod {room, do, id, vrc_id, minutes, secs, note}
+ *       room_create {space, name, topic} · live_rooms {token} (nur Live-Dienst mit X-GhostNode-Live) → {box, rooms:[IDs]}
  *   5.3: feed {q, tag, mode:"following"|"saved"} · save {id,on} · follow {id,on} · follows · trends {rating} · inbox {seen}
  * NSFW wird bei jeder Anfrage serverseitig geprüft (Verified 18+ + NSFW an) – auch für Bilder und Antworten.
  */
@@ -19,6 +21,15 @@ header('X-Content-Type-Options: nosniff');
 $out = function (array $o, int $code = 200) { json_guard_clean(); header('Content-Type: application/json; charset=utf-8'); http_response_code($code); echo json_encode($o, JSON_UNESCAPED_UNICODE); exit; };
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $out(['error' => 'Nur POST.'], 405);
 $a = (string)($_GET['a'] ?? '');
+// 9.5: Live-Dienst fragt, welche Chaträume ein Konto mitlesen darf – nur mit dem gemeinsamen Schlüssel (GN_LIVE_SECRET), Vergleich in konstanter Zeit
+$live_secret = (string)getenv('GN_LIVE_SECRET');
+if ($a === 'live_rooms') {
+    if (strlen($live_secret) < 32 || !hash_equals(hash('sha256', $live_secret), hash('sha256', (string)($_SERVER['HTTP_X_GHOSTNODE_LIVE'] ?? '')))) $out(['error' => 'Nur für den Live-Dienst.'], 403);
+    $in = json_decode((string)file_get_contents('php://input', false, null, 0, 4000), true);
+    try { $who = nc_who(['token' => (string)(is_array($in) ? ($in['token'] ?? '') : '')]); require_once __DIR__ . '/inc/modules/toybox.php'; $out(['box' => tb_hash((string)$who['vrc_id']), 'rooms' => rm_live_rooms($who)]); }
+    catch (NxError | NcError $e) { $out(['error' => $e->getMessage()], 401); }
+    catch (Throwable $e) { error_log('nexuscomm live_rooms: ' . $e->getMessage()); $out(['error' => 'Serverfehler.'], 500); }
+}
 if (nw_rate_over('c|' . client_ip(), $a === 'media' ? 600 : 120)) $out(['error' => 'Zu viele Anfragen – kurz warten.'], 429);
 $in = json_decode((string)file_get_contents('php://input', false, null, 0, 8 * 1048576), true);
 if (!is_array($in)) $out(['error' => 'JSON erwartet.'], 400);
@@ -26,7 +37,12 @@ try {
     $who = nc_who($in);
     switch ($a) {
         case 'me': $out(['vrc_id' => $who['vrc_id'], 'mod' => $who['_mod'], 'nsfw' => $who['_nsfw'], 'reactions' => NC_REACTIONS, 'sanction' => nc_sanction($who['vrc_id'])]);
-        case 'feed': $out(['items' => nc_feed($who, (string)($in['rating'] ?? 'sfw'), (int)($in['before'] ?? 0), (string)($in['author'] ?? ''), ['q' => (string)($in['q'] ?? ''), 'tag' => (string)($in['tag'] ?? ''), 'mode' => (string)($in['mode'] ?? '')])]);
+        case 'feed': $out(['items' => nc_feed($who, (string)($in['rating'] ?? 'sfw'), (int)($in['before'] ?? 0), (string)($in['author'] ?? ''), ['q' => (string)($in['q'] ?? ''), 'tag' => (string)($in['tag'] ?? ''), 'mode' => (string)($in['mode'] ?? ''), 'room' => (int)($in['room'] ?? 0), 'quiet' => !empty($in['quiet'])])]);
+        // 9.5 Chaträume
+        case 'rooms': $out(rm_list($who, is_array($in['seen'] ?? null) ? array_map('intval', array_slice($in['seen'], 0, 200, true)) : []));
+        case 'room_members': $out(rm_members($who, (int)($in['room'] ?? 0)));
+        case 'room_mod': $out(rm_mod($who, (int)($in['room'] ?? 0), (string)($in['do'] ?? ''), $in));
+        case 'room_create': $out(rm_create_space_room($who, (string)($in['space'] ?? ''), (string)($in['name'] ?? ''), (string)($in['topic'] ?? '')));
         case 'save': $out(nc_save($who, (int)($in['id'] ?? 0), !empty($in['on'])));
         case 'follow': $out(nc_follow($who, (string)($in['id'] ?? ''), !empty($in['on'])));
         case 'follows': $out(nc_follows($who));
