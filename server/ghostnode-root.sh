@@ -65,6 +65,14 @@ CONF=$CONF_DIR/setup.conf
 SECRETS=$CONF_DIR/secrets.env
 CRED=$CONF_DIR/zugaenge.txt          # erzeugte Zugänge (Datenbank, FTP, Mumble) – nur root (0600), nie auf dem Bildschirm/in Protokollen
 CRED_OLD=/root/ghostnode-zugaenge.txt   # früherer Ort → wird ein Verweis auf $CRED
+# Voice 2.0: Authenticator für mumble-server (Python + ZeroC Ice, GPL-2.0-or-later, Quelle server/mumble-auth/)
+MA_UNIT=ghostnode-mumble-auth
+MA_USER=mumble-auth
+MA_DIR=/opt/ghostnode-mumble-auth
+MA_ENV=$CONF_DIR/mumble-auth.env       # Schlüssel des Dienstes – nur root (0600), systemd liest sie beim Start
+MA_ICE="tcp -h 127.0.0.1 -p 6502"      # Ice nur lokal; Port 6502 wird nie in der Firewall geöffnet
+MUMBLE_INI=${MUMBLE_INI:-}               # leer = automatisch (mumble_ini_path)
+VOICE_WEB_VARS=(GN_VOICE_HOST GN_VOICE_AUTH_SECRET GN_VOICE_SYNC_SECRET)   # für die Webseite (PHP-FPM-Pool + web.env)
 REPO_WEB=${REPO_WEB:-https://github.com/ghostnode-labs/ghostenode.git}
 REPO_NEXUS=${REPO_NEXUS:-https://github.com/ghostnode-labs/vrc_nexus.git}
 REPO_BOT=${REPO_BOT:-https://github.com/ghostnode-labs/node_discord.git}
@@ -253,7 +261,7 @@ save_kv() {   # save_kv DATEI VAR... – Format VAR='wert', lesbar für bash und
 }
 SECRET_VARS=(HYPERATE_API_KEY DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET
              GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM STATUS_WEBHOOK
-             REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET DB_PASS TURN_SECRET FTP_PASS MUMBLE_SUPW MUMBLE_PASS BOT_SSO_SECRET OLD_DB_PASS LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET LAVALINK_PASSWORD YT_REFRESH_TOKEN GN_KOFI_TOKEN GN_GIST_TOKEN)
+             REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET DB_PASS TURN_SECRET FTP_PASS MUMBLE_SUPW MUMBLE_PASS MUMBLE_ICE_SECRET MUMBLE_LOCK_PASS GN_VOICE_AUTH_SECRET GN_VOICE_SYNC_SECRET BOT_SSO_SECRET OLD_DB_PASS LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET LAVALINK_PASSWORD YT_REFRESH_TOKEN GN_KOFI_TOKEN GN_GIST_TOKEN)
 CONF_VARS=(ROLE RUN_MODE DOMAIN LE_EMAIL WEB_DIR DB_ENGINE DB_NAME DB_USER HR_HOST BOT_HOST TURN_HOST VOICE_HOST HR_UPSTREAM BOT_UPSTREAM FTP_USER TZ_NAME OLD_DB_HOST OLD_DB_PORT OLD_DB_NAME OLD_DB_USER OLD_DB_MIRROR AUTO_UPDATE YT_OAUTH)
 
 ask_config() {
@@ -329,10 +337,25 @@ ask_secrets() {
         fi
     fi
     if [ -n "${OLD_DB_HOST:-}" ]; then ask OLD_DB_PASS "Passwort der alten MySQL ($OLD_DB_USER@$OLD_DB_HOST)" "" s; fi
-    if want voice && [ "$PTERO" = 0 ]; then ask MUMBLE_PASS "Mumble-Serverpasswort (leer = offen für alle)" "" s; fi
+    if want voice && [ "$PTERO" = 0 ]; then ask MUMBLE_PASS "Mumble-Serverpasswort (leer = zufällig und niemandem bekannt – Anmeldung nur mit GhostNode-Konto)" "" s; fi
     DB_PASS=${DB_PASS:-$(rand 32)}; TURN_SECRET=${TURN_SECRET:-$(rand 48)}; FTP_PASS=${FTP_PASS:-$(rand 20)}; MUMBLE_SUPW=${MUMBLE_SUPW:-$(rand 24)}; BOT_SSO_SECRET=${BOT_SSO_SECRET:-$(rand 48)}; LAVALINK_PASSWORD=${LAVALINK_PASSWORD:-$(rand 40)}; LIVE_SECRET=${LIVE_SECRET:-$(rand 48)}
+    voice_secrets_gen
     save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
     ok "gespeichert in $SECRETS (nur root lesbar)"
+}
+voice_secrets_gen() {   # Voice 2.0: nur erzeugen, was fehlt (idempotent) – Token-Schlüssel ≠ Abgleich-Schlüssel, Ice-Geheimnis, unbekanntes Serverpasswort
+    GN_VOICE_AUTH_SECRET=${GN_VOICE_AUTH_SECRET:-$(rand 48)}
+    GN_VOICE_SYNC_SECRET=${GN_VOICE_SYNC_SECRET:-$(rand 48)}
+    while [ "$GN_VOICE_SYNC_SECRET" = "$GN_VOICE_AUTH_SECRET" ]; do GN_VOICE_SYNC_SECRET=$(rand 48); done
+    MUMBLE_ICE_SECRET=${MUMBLE_ICE_SECRET:-$(rand 48)}
+    MUMBLE_LOCK_PASS=${MUMBLE_LOCK_PASS:-$(rand 40)}
+}
+voice_secrets_ensure() {   # bei „update“: fehlende Voice-Schlüssel erzeugen und speichern (vorhandene bleiben unverändert)
+    if [ -n "${GN_VOICE_AUTH_SECRET:-}" ] && [ -n "${GN_VOICE_SYNC_SECRET:-}" ] && [ "$GN_VOICE_AUTH_SECRET" != "$GN_VOICE_SYNC_SECRET" ] \
+        && [ -n "${MUMBLE_ICE_SECRET:-}" ] && [ -n "${MUMBLE_LOCK_PASS:-}" ]; then return 0; fi
+    voice_secrets_gen
+    save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
+    ok "Voice-Schlüssel erzeugt (in $SECRETS, nur root lesbar)"
 }
 
 # ---------------------------------------------------------------- Hilfen
@@ -719,6 +742,9 @@ cmd_pma() {   # ghostnode pma [status|update|rollback|remove]
 setup_web() {
     # Bot-Dashboard-Anmeldung über die Webseite (botdash.php): gemeinsamer Schlüssel, automatisch auf beiden Seiten
     local GN_BOT_SSO_SECRET="${BOT_SSO_SECRET:-}" GN_BOT_SSO_URL="https://${BOT_HOST:-discord.$DOMAIN}" GN_LIVE_SECRET="${LIVE_SECRET:-}"
+    # Voice 2.0: Sprach-Host + Token-/Abgleich-Schlüssel für inc/modules/voice.php (Pterodactyl-Modus: kein Ice → leer, Sprachräume bleiben aus)
+    local GN_VOICE_HOST="${VOICE_HOST:-}" GN_VOICE_AUTH_SECRET="${GN_VOICE_AUTH_SECRET:-}" GN_VOICE_SYNC_SECRET="${GN_VOICE_SYNC_SECRET:-}"
+    [ "${PTERO:-0}" = 0 ] || { GN_VOICE_HOST=; GN_VOICE_AUTH_SECRET=; GN_VOICE_SYNC_SECRET=; }
     step "Webseite (Apache + PHP-FPM$([ "$FRONT" = nginx ] && echo ' hinter nginx'))"
     # Vorhandenes PHP (z. B. vom Pterodactyl-Panel) behalten: gleiche Version nachinstallieren, nichts umstellen
     local PV0="" pk; command -v php >/dev/null && PV0=$(php_ver)
@@ -761,7 +787,7 @@ setup_web() {
         echo "php_admin_value[max_execution_time] = 120"; echo "php_admin_value[date.timezone] = $TZ_NAME"; echo "php_admin_flag[expose_php] = off"
         echo "php_admin_value[session.cookie_secure] = 1"; echo "php_admin_value[session.cookie_httponly] = 1"
         [ -x /usr/bin/msmtp ] && echo "php_admin_value[sendmail_path] = \"/usr/bin/msmtp -t -i\""
-        for v in GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET STATUS_WEBHOOK REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET GN_BOT_SSO_SECRET GN_BOT_SSO_URL GN_LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET GN_KOFI_TOKEN GN_GIST_TOKEN; do
+        for v in GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET STATUS_WEBHOOK REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET GN_BOT_SSO_SECRET GN_BOT_SSO_URL GN_LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET GN_KOFI_TOKEN GN_GIST_TOKEN "${VOICE_WEB_VARS[@]}"; do
             [ -n "${!v:-}" ] && printf 'env[%s] = "%s"\n' "$v" "${!v//\"/}"
         done
         echo 'env[PATH] = /usr/local/bin:/usr/bin:/bin'
@@ -770,7 +796,7 @@ setup_web() {
     # Standard-Pool „www“ bleibt (das Pterodactyl-Panel nutzt ihn); ältere Script-Versionen hatten ihn abgeschaltet → zurückholen
     if [ -f "/etc/php/$PV/fpm/pool.d/www.conf.aus" ] && [ ! -f "/etc/php/$PV/fpm/pool.d/www.conf" ]; then mv "/etc/php/$PV/fpm/pool.d/www.conf.aus" "/etc/php/$PV/fpm/pool.d/www.conf"; fi
     # gleiche Variablen für Cron (Kommandozeile)
-    save_kv "$CONF_DIR/web.env" GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET STATUS_WEBHOOK REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET GN_BOT_SSO_SECRET GN_BOT_SSO_URL GN_LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET GN_KOFI_TOKEN GN_GIST_TOKEN
+    save_kv "$CONF_DIR/web.env" GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET STATUS_WEBHOOK REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET GN_BOT_SSO_SECRET GN_BOT_SSO_URL GN_LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET GN_KOFI_TOKEN GN_GIST_TOKEN "${VOICE_WEB_VARS[@]}"
     chown root:"$APP_USER" "$CONF_DIR/web.env" "$CONF_DIR"; chmod 640 "$CONF_DIR/web.env"; chmod 750 "$CONF_DIR"
     setup_lic_key
     # Kommandozeilen-PHP: gleiche Grenzen
@@ -950,13 +976,13 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
         echo "MariaDB:    $(mysql --protocol=socket -uroot -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_NAME'" 2>/dev/null) Tabellen · Präfix ${pre:-–} · Konten: $(mysql --protocol=socket -uroot -N -e "SELECT GROUP_CONCAT(username SEPARATOR ', ') FROM \`$DB_NAME\`.\`${pre}users\`" 2>/dev/null)"
     fi
     echo; echo "--- Dienste"
-    local u; for u in nginx apache2 "php$(php_ver 2>/dev/null)-fpm" mariadb ghostnode-live ghostnode-bot ghostnode-lavalink ghostnode-hr coturn mumble-server vsftpd cron fail2ban; do
+    local u; for u in nginx apache2 "php$(php_ver 2>/dev/null)-fpm" mariadb ghostnode-live ghostnode-bot ghostnode-lavalink ghostnode-hr coturn mumble-server ghostnode-mumble-auth vsftpd cron fail2ban; do
         if [ -f "/lib/systemd/system/$u.service" ] || [ -f "/etc/systemd/system/$u.service" ] || [ -x "/etc/init.d/$u" ]; then printf '  %-22s %s\n' "$u" "$(is_active "$u" && echo läuft || echo AUS)"; fi
     done
     echo; echo "--- Geplante Aufgaben"; for u in /var/lib/ghostnode/cron-*.status; do [ -f "$u" ] && { read -r t rc < "$u"; printf '  %-22s %s rc=%s\n' "$(basename "$u" .status | cut -c6-)" "$(date -d "@$t" '+%d.%m. %H:%M')" "$rc"; }; done
     echo; echo "--- Letzte Fehler Webseite (apache)"; tail -n 12 /var/log/apache2/ghostnode-error.log 2>/dev/null | cut -c1-300 | sed -E "$mask" | sed 's/^/  /'
     echo; echo "--- Letzte Fehler PHP-FPM"; tail -n 8 /var/log/php*-fpm.log 2>/dev/null | cut -c1-300 | sed -E "$mask" | sed 's/^/  /'
-    for u in ghostnode-bot ghostnode-hr ghostnode-live; do echo; echo "--- $u (letzte Zeilen)"; journalctl -u "$u" -n 6 --no-pager -o cat 2>/dev/null | cut -c1-240 | sed -E "$mask" | sed 's/^/  /'; done
+    for u in ghostnode-bot ghostnode-hr ghostnode-live ghostnode-mumble-auth; do echo; echo "--- $u (letzte Zeilen)"; journalctl -u "$u" -n 6 --no-pager -o cat 2>/dev/null | cut -c1-240 | sed -E "$mask" | sed 's/^/  /'; done
     echo; echo "--- Cron-Protokoll"; tail -n 10 /var/log/ghostnode-cron.log 2>/dev/null | sed 's/^/  /'
     echo "===== Ende (enthält keine Passwörter/Schlüssel) ====="
 }
@@ -1769,26 +1795,210 @@ EOF
     [ -n "$tls" ] || warn "TURN ohne TLS – nach „$0 certs“ wird 5349 (TLS) automatisch ergänzt."
 }
 
+# >>> gn-voice (Voice 2.0: Ice-Authenticator; Tests lösen diesen Block heraus – tools/tests/server_root_test.sh)
+kv_upsert() {   # kv_upsert DATEI pool|env VAR… – nur diese Zeilen ersetzen/anhängen (leer = entfernen); Werte über die Umgebung, nie auf der Kommandozeile
+    local f=$1 fmt=$2; shift 2
+    [ -f "$f" ] || return 1
+    # shellcheck disable=SC2163   # Absicht: die genannten Variablen (nicht „$@“ selbst) für awk exportieren
+    ( export "$@"; umask 077
+      KV_NAMES="$*" KV_FMT="$fmt" awk '
+        function line(n) { return ENVIRON["KV_FMT"] == "pool" ? "env[" n "] = \"" ENVIRON[n] "\"" : n "='"'"'" ENVIRON[n] "'"'"'" }
+        function key(l,   m) { if (ENVIRON["KV_FMT"] == "pool") { if (match(l, /^env\[[A-Z_0-9]+\] = /)) return substr(l, 5, index(l, "]") - 5) }
+                               else if (match(l, /^[A-Z_0-9]+=/)) return substr(l, 1, RLENGTH - 1)
+                               return "" }
+        BEGIN { n = split(ENVIRON["KV_NAMES"], names, " "); for (i = 1; i <= n; i++) want[names[i]] = 1 }
+        { k = key($0); if (k in want) { if (!(k in done) && ENVIRON[k] != "") print line(k); done[k] = 1; next } print }
+        END { for (i = 1; i <= n; i++) if (!(names[i] in done) && ENVIRON[names[i]] != "") print line(names[i]) }' "$f" > "$f.kvtmp" )
+    if cmp -s "$f" "$f.kvtmp"; then rm -f "$f.kvtmp"; return 1; fi
+    cat "$f.kvtmp" > "$f"; rm -f "$f.kvtmp"   # cat > behält Besitzer und Rechte der Datei
+    return 0
+}
+voice_web_env() {   # bei „update“: Voice-Werte in den PHP-FPM-Pool und web.env der Webseite (ohne setup_web komplett neu zu schreiben)
+    local GN_VOICE_HOST="${VOICE_HOST:-}" GN_VOICE_AUTH_SECRET="${GN_VOICE_AUTH_SECRET:-}" GN_VOICE_SYNC_SECRET="${GN_VOICE_SYNC_SECRET:-}" pv pool ch=0
+    [ "${PTERO:-0}" = 0 ] || { GN_VOICE_HOST=; GN_VOICE_AUTH_SECRET=; GN_VOICE_SYNC_SECRET=; }
+    pv=$(php_ver 2>/dev/null) || return 0
+    pool=${VOICE_POOL:-/etc/php/$pv/fpm/pool.d/ghostnode.conf}
+    if [ -f "$pool" ]; then
+        if kv_upsert "$pool" pool "${VOICE_WEB_VARS[@]}"; then ch=1; fi
+    fi
+    kv_upsert "$CONF_DIR/web.env" env "${VOICE_WEB_VARS[@]}" || true
+    if [ "$ch" = 1 ]; then svc reload "php$pv-fpm" 2>/dev/null || svc restart "php$pv-fpm"; ok "Webseite kennt den Sprachserver ($VOICE_HOST)"; fi
+    return 0
+}
+mumble_ini_set() {   # mumble_ini_set DATEI SCHLÜSSEL VARIABLE – Wert aus der Variablen (nie in der Prozessliste) → 0 geändert, 1 gleich
+    local f=$1 k=$2
+    [ -f "$f" ] || return 1
+    ( umask 077; MI_K="$k" MI_V="${!3:-}" awk '
+        BEGIN { k = ENVIRON["MI_K"]; v = ENVIRON["MI_V"] }
+        index($0, k "=") == 1 || index($0, ";" k "=") == 1 { if (!d) print k "=" v; d = 1; next }
+        { print } END { if (!d) print k "=" v }' "$f" > "$f.mitmp" )
+    if cmp -s "$f" "$f.mitmp"; then rm -f "$f.mitmp"; return 1; fi
+    cat "$f.mitmp" > "$f"; rm -f "$f.mitmp"
+    return 0
+}
+voice_ice_config() {   # Ice nur an 127.0.0.1 mit Geheimnis, Serverpasswort als zweite Sperre (unbekannt, falls keins gewählt) → 0 geändert
+    local ini=${1:-$(mumble_ini_path)} ch=1
+    # shellcheck disable=SC2034   # Werte werden über den Namen gelesen (mumble_ini_set … VARIABLE)
+    local MI_ICE="\"$MA_ICE\"" MI_SRVPW="${MUMBLE_PASS:-${MUMBLE_LOCK_PASS:-}}" MI_EMPTY=""
+    # MUMBLE_LOCK_PASS='aus' in secrets.env schaltet die zweite Sperre ab (falls ein Server angenommene Konten trotzdem nach dem Serverpasswort fragt)
+    if [ -z "${MUMBLE_PASS:-}" ] && [ "$MI_SRVPW" = aus ]; then MI_SRVPW=""; elif [ -z "$MI_SRVPW" ]; then MI_SRVPW=$(rand 40); fi
+    mumble_ini_set "$ini" ice MI_ICE && ch=0
+    mumble_ini_set "$ini" icesecretwrite MUMBLE_ICE_SECRET && ch=0
+    mumble_ini_set "$ini" icesecretread MUMBLE_ICE_SECRET && ch=0
+    mumble_ini_set "$ini" serverpassword MI_SRVPW && ch=0
+    mumble_ini_set "$ini" dbus MI_EMPTY && ch=0   # D-Bus-Steuerung aus (nur Ice, nur lokal)
+    chown root:mumble-server "$ini" 2>/dev/null || true; chmod 640 "$ini"
+    return "$ch"
+}
+mumble_ini_path() {   # 1.5 (Debian 13, Ubuntu 24.04): /etc/mumble/mumble-server.ini; bis 1.4 (Debian 12): /etc/mumble-server.ini
+    if [ -n "${MUMBLE_INI:-}" ]; then echo "$MUMBLE_INI"; return; fi
+    local f; for f in /etc/mumble/mumble-server.ini /etc/mumble-server.ini; do [ -f "$f" ] && { echo "$f"; return; }; done
+    echo /etc/mumble-server.ini
+}
+mumble_auth_src() { echo "$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/mumble-auth"; }
+mumble_auth_install() {   # mumble_auth_install QUELLE ZIEL – Code root-eigen und nur lesbar ablegen (der Dienst kann nichts daran ändern) → 0 geändert
+    local src=$1 dst=$2 new="$2.new"
+    rm -rf "$new"; install -d -m 0755 "$new"
+    cp -R "$src/gnauth" "$src/ghostnode-mumble-auth.py" "$src/COPYING" "$new/"
+    find "$new" -name '__pycache__' -prune -exec rm -rf {} +
+    if [ -d "$dst" ] && diff -rq -x __pycache__ "$new" "$dst" >/dev/null 2>&1; then rm -rf "$new"; return 1; fi
+    python3 -m compileall -q "$new" >/dev/null 2>&1 || true
+    chown -R root:root "$new"; chmod -R u=rwX,go=rX "$new"
+    rm -rf "$dst.old"; if [ -d "$dst" ]; then mv "$dst" "$dst.old"; fi
+    mv "$new" "$dst"; rm -rf "$dst.old"
+    return 0
+}
+# shellcheck disable=SC2034   # save_kv liest die Werte über den Namen
+mumble_auth_env() {   # /etc/ghostnode/mumble-auth.env (0600 root) – auf dem Bildschirm steht nie ein Wert → 0 geändert
+    local GN_VOICE_HOST="${VOICE_HOST:-}" GN_MUMBLE_ICE="$MA_ICE" GN_MUMBLE_ICE_SECRET="${MUMBLE_ICE_SECRET:-}" GN_VOICE_SYNC_URL GN_VOICE_SYNC_CONNECT=""
+    local old=""
+    if [ -f "${WEB_DIR:-/nonexistent}/api.php" ] || want web; then   # Webseite auf diesem Server: lokal verbinden (Absender 127.0.0.1, erlaubt in voice/sync)
+        if [ -d /etc/letsencrypt/live/ghostnode ]; then GN_VOICE_SYNC_URL="https://$DOMAIN/api.php?r=voice/sync"; GN_VOICE_SYNC_CONNECT="127.0.0.1:443"
+        else GN_VOICE_SYNC_URL="http://$DOMAIN/api.php?r=voice/sync"; GN_VOICE_SYNC_CONNECT="127.0.0.1:80"; fi
+    else GN_VOICE_SYNC_URL="https://$DOMAIN/api.php?r=voice/sync"; fi   # Webseite woanders (Plesk): öffentlich, IP dieses Servers in Admin → Sprachräume freigeben
+    [ -f "$MA_ENV" ] && old=$(cat "$MA_ENV")
+    ( umask 077; save_kv "$MA_ENV" GN_VOICE_AUTH_SECRET GN_VOICE_SYNC_SECRET GN_VOICE_HOST GN_VOICE_SYNC_URL GN_VOICE_SYNC_CONNECT GN_MUMBLE_ICE GN_MUMBLE_ICE_SECRET )
+    chown root:root "$MA_ENV" 2>/dev/null || true; chmod 600 "$MA_ENV"
+    [ "$old" != "$(cat "$MA_ENV")" ]
+}
+mumble_auth_unit() {   # Inhalt der systemd-Unit (auf stdout; ohne Geheimnisse)
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Schlüssel stehen in $MA_ENV (chmod 600, root), nie hier
+[Unit]
+Description=GhostNode Voice-Authenticator für mumble-server (Ice, nur 127.0.0.1)
+After=network-online.target mumble-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$MA_USER
+Group=$MA_USER
+EnvironmentFile=$MA_ENV
+ExecStart=/usr/bin/python3 -I -B $MA_DIR/ghostnode-mumble-auth.py
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=78
+StateDirectory=$MA_UNIT
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+voice_plesk_json() {   # nur in die Datei (0600): Schlüssel für data/keys/voice.json einer Webseite auf Plesk
+    ( umask 077; printf '{"auth_secret":"%s","sync_secret":"%s"}\n' "$GN_VOICE_AUTH_SECRET" "$GN_VOICE_SYNC_SECRET" > "$CONF_DIR/voice-fuer-plesk.json" )
+    chmod 600 "$CONF_DIR/voice-fuer-plesk.json"
+}
+setup_mumble_auth() {   # idempotent (install, update, certs): Paket, Benutzer, Code, Schlüssel, Dienst
+    local src ch=0 unit=/etc/systemd/system/$MA_UNIT.service
+    if ! python3 -c 'import Ice' >/dev/null 2>&1; then apt-get install -y -qq python3-zeroc-ice >/dev/null 2>&1 || true; fi
+    [ -f /usr/share/ice/slice/Ice/SliceChecksumDict.ice ] || apt-get install -y -qq zeroc-ice-slice >/dev/null 2>&1 || true   # sonst eigener Ausweg im Dienst
+    if ! python3 -c 'import Ice' >/dev/null 2>&1; then
+        warn "Paket python3-zeroc-ice nicht verfügbar – der Voice-Authenticator läuft nicht. Mumble bleibt gesperrt (unbekanntes Serverpasswort, nur SuperUser). Paket nachinstallieren (Debian/Ubuntu: apt install python3-zeroc-ice), dann: $0 update"
+        return 0
+    fi
+    src=$(mumble_auth_src)
+    [ -f "$src/ghostnode-mumble-auth.py" ] || { warn "Voice-Authenticator: $src fehlt (Checkout unvollständig?)"; return 0; }
+    id -u "$MA_USER" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$MA_USER"
+    mumble_auth_install "$src" "$MA_DIR" && ch=1
+    mumble_auth_env && ch=1
+    if [ "${PTERO:-0}" = 0 ] && ! { [ -f "${WEB_DIR:-/nonexistent}/api.php" ] || want web; }; then   # Webseite auf Plesk: Schlüssel als data/keys/voice.json hochladen
+        voice_plesk_json
+    fi
+    if [ "$HAS_SYSTEMD" != 1 ]; then warn "ohne systemd: Voice-Authenticator nicht gestartet (nur Testbetrieb)"; return 0; fi
+    mumble_auth_unit > "$unit.tmp"
+    if cmp -s "$unit.tmp" "$unit"; then rm -f "$unit.tmp"; else mv "$unit.tmp" "$unit"; systemctl daemon-reload; ch=1; fi
+    systemctl enable "$MA_UNIT" >/dev/null 2>&1 || true
+    if [ "$ch" = 1 ] || ! is_active "$MA_UNIT"; then systemctl restart "$MA_UNIT"; fi
+    ok "Voice-Authenticator ($MA_UNIT): nur GhostNode-Konten mit Einmal-Token, Ice nur 127.0.0.1; Schlüssel in $MA_ENV"
+}
+voice_update() {   # „update“: Ice-Einstellungen + Authenticator; mumble-server nur neu starten, wenn sich die Konfiguration geändert hat
+    [ "${PTERO:-0}" = 0 ] || return 0
+    local ini; ini=$(mumble_ini_path)
+    [ -f "$ini" ] || return 0
+    step "Mumble-Sprachserver: Voice-Authenticator"
+    if voice_ice_config "$ini"; then svc restart mumble-server; ok "Mumble: Ice-Einstellungen aktualisiert (neu gestartet)"; fi
+    setup_mumble_auth
+}
+voice_check() {   # für „check“: Authenticator läuft, ist angemeldet, Ice nur lokal
+    local st=/var/lib/$MA_UNIT/status.json ice_bad
+    if [ ! -f "/etc/systemd/system/$MA_UNIT.service" ]; then warn "Voice-Authenticator nicht eingerichtet (python3-zeroc-ice?) – Mumble ist gesperrt (nur SuperUser)"; return 0; fi
+    is_active "$MA_UNIT" && ok "Voice-Authenticator läuft" || fail "Voice-Authenticator ($MA_UNIT) läuft nicht – journalctl -u $MA_UNIT"
+    if [ -f "$st" ] && python3 -c 'import json,sys,time; d=json.load(open(sys.argv[1])); sys.exit(0 if d.get("ok") and d.get("attached") and time.time()-d.get("time",0) < 120 else 1)' "$st" 2>/dev/null; then
+        ok "Authenticator an mumble-server angemeldet (Ice)"
+        python3 -c 'import json,sys,time; d=json.load(open(sys.argv[1])); sys.exit(0 if time.time()-d.get("synced",0) < 600 else 1)' "$st" 2>/dev/null \
+            && ok "Abgleich mit der Webseite läuft (Kanäle/ACL)" || warn "Kein Abgleich mit der Webseite seit über 10 min – journalctl -u $MA_UNIT"
+    else fail "Authenticator nicht mit mumble-server verbunden – Anmeldungen sind gesperrt (journalctl -u $MA_UNIT)"; fi
+    ice_bad=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -E ':6502$' | grep -vE '^(127\.0\.0\.1|\[::1\]):6502$' || true)
+    [ -z "$ice_bad" ] && ok "Ice nur auf 127.0.0.1" || fail "Ice (6502) lauscht nicht nur lokal: $ice_bad"
+    grep -qE '^icesecretwrite=.+' "$(mumble_ini_path)" 2>/dev/null && ok "Ice mit Geheimnis (icesecretwrite)" || fail "Ice ohne Geheimnis – $0 update"
+}
+# <<< gn-voice
 setup_voice() {
     step "Mumble-Sprachserver ($VOICE_HOST)"
     if [ "$PTERO" = 1 ]; then
         ok "Pterodactyl erkannt → im Panel einen Server mit dem mitgelieferten Egg „Mumble Server“ (Nest „Voice Servers“) anlegen,"
         ok "Zuweisung <Server-IP>:64738, DNS $VOICE_HOST auf diese IP. Mumble verbindet direkt (ohne nginx); Docker-Ports gehen an ufw vorbei."
+        ok "Voice 2.0 (Anmeldung mit GhostNode-Konto) braucht Ice und läuft dort nicht – nur mit dem direkten Dienst."
         return 0
     fi
     need_port 64738 mumble-server murmurd
     install_quiet mumble-server   # nicht sofort starten (sonst erzeugt Mumble ein SuperUser-Passwort und schreibt es ins Protokoll)
-    local ini=/etc/mumble-server.ini bin
+    local ini bin
+    ini=$(mumble_ini_path)
     bin=$(command -v mumble-server || command -v murmurd || echo /usr/sbin/murmurd)
     [ -f "$ini.orig" ] || cp "$ini" "$ini.orig"
     setini() { if grep -qE "^;?$1=" "$ini"; then sed -i "s|^;\?$1=.*|$1=$2|" "$ini"; else echo "$1=$2" >> "$ini"; fi; }
     setini port 64738
     setini users 100
     setini bandwidth 72000
-    setini serverpassword "${MUMBLE_PASS:-}"
     setini registerName "GhostNode"
     setini welcometext "\"<b>Willkommen bei GhostNode</b> – sei nett zueinander 💙\""
     setini allowhtml true
+    # Voice 2.0: Ice nur lokal + Geheimnis, Serverpasswort (zweite Sperre) – Werte über die Umgebung, nicht über sed/Kommandozeile
+    voice_ice_config "$ini" || true
     if [ -s /etc/ghostnode/tls/fullchain.pem ]; then
         setini sslCert /etc/ghostnode/tls/fullchain.pem; setini sslKey /etc/ghostnode/tls/privkey.pem
         chgrp mumble-server /etc/ghostnode/tls /etc/ghostnode/tls/*.pem 2>/dev/null || true; chmod 750 /etc/ghostnode/tls
@@ -1800,7 +2010,8 @@ setup_voice() {
     mumble_supw || { svc enable mumble-server; svc restart mumble-server; sleep 2; mumble_supw || mumble_supw_root; } \
         || warn "SuperUser-Passwort ließ sich nicht setzen – später: $bin -ini $ini -readsupw (Passwort steht in $CRED)"
     svc enable mumble-server; svc restart mumble-server
-    ok "Mumble auf Port 64738 (TCP/UDP)$([ -n "${MUMBLE_PASS:-}" ] && echo ', mit Serverpasswort')$([ -s /etc/ghostnode/tls/fullchain.pem ] && echo ', Zertifikat von Lets Encrypt'); SuperUser-Passwort in $CRED"
+    ok "Mumble auf Port 64738 (TCP/UDP), Ice nur 127.0.0.1$([ -n "${MUMBLE_PASS:-}" ] && echo ', eigenes Serverpasswort' || echo ', Serverpasswort zufällig (niemandem bekannt)')$([ -s /etc/ghostnode/tls/fullchain.pem ] && echo ', Zertifikat von Lets Encrypt'); SuperUser-Passwort in $CRED"
+    setup_mumble_auth
 }
 
 setup_ftp() {
@@ -1986,7 +2197,7 @@ EOF2
     cat >> /usr/local/sbin/ghostnode-agent <<'EOF2'
 import json, os, re, sys, time, shutil, subprocess, glob, fcntl, grp, socket
 S = '/var/lib/ghostnode'; REQ = S + '/requests'; RES = S + '/results'
-SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings']
+SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings']
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 900), 'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
            'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120)}
@@ -2468,6 +2679,7 @@ write_credentials() {   # nur in die Datei (0600 von Anfang an), auf dem Bildsch
         want ftp && echo "Poster-FTPS: Server $DOMAIN, Port 21, explizites TLS, Benutzer $FTP_USER, Passwort $FTP_PASS"
         want turn && echo "TURN:        $TURN_HOST, Geheimnis steht in $SECRETS (wird nie direkt an Nutzer gegeben)$(want web || echo "; für Plesk: $CONF_DIR/turn-fuer-plesk.json → data/keys/turn.json")"
         if want voice && [ "$PTERO" = 0 ]; then echo "Mumble:      $VOICE_HOST:64738, SuperUser-Passwort $MUMBLE_SUPW$([ -n "${MUMBLE_PASS:-}" ] && echo ", Serverpasswort $MUMBLE_PASS")"; fi
+        if want voice && [ "$PTERO" = 0 ]; then echo "Voice 2.0:   Anmeldung nur mit GhostNode-Konto (Dienst $MA_UNIT); Ice-Geheimnis, Token-/Abgleich-Schlüssel und das unbekannte Serverpasswort stehen nur in $SECRETS bzw. $MA_ENV$(want web || echo "; für Plesk: $CONF_DIR/voice-fuer-plesk.json → data/keys/voice.json")"; fi
         echo "Schlüssel:   $SECRETS (ändern mit: $0 secrets)"
         echo "Backups:     /var/backups/ghostnode"
     } > "$CRED.tmp" ) && chown root:root "$CRED.tmp" 2>/dev/null; chmod 600 "$CRED.tmp" && mv -f "$CRED.tmp" "$CRED"
@@ -2561,6 +2773,7 @@ check_all() {
     if want voice && [ "$PTERO" = 0 ]; then
         is_active mumble-server && ok "Mumble läuft" || fail "Mumble läuft nicht"
         [ -n "$(port_owner 64738)" ] && ok "Mumble lauscht auf 64738" || fail "Mumble lauscht nicht auf 64738"
+        voice_check
     fi
     if want ftp; then
         is_active vsftpd && ok "FTPS (vsftpd) läuft" || fail "vsftpd läuft nicht"
@@ -3405,14 +3618,17 @@ case "$CMD" in
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         self_update update
         cred_migrate   # Zugänge von /root/ghostnode-zugaenge.txt nach $CRED (nur root, 0600)
+        voice_secrets_ensure   # Voice 2.0: fehlende Schlüssel erzeugen (vorhandene bleiben)
         if want web; then step "Webseite"; git_as -C "$WEB_DIR" pull --ff-only || die "git pull der Webseite fehlgeschlagen."; ok "aktuell: $(git_as -C "$WEB_DIR" log -1 --format='%h %s')"; svc reload apache2 || true; fi
         want web && setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
+        want web && voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
         { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
         want web && { dpkg -s fonts-dejavu-core >/dev/null 2>&1 || apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true; }   # Schrift für Poster-Platzhalter
         want web && [ "$RUN_MODE" = systemd ] && setup_live
         want hr  && setup_hr
         want bot && setup_bot
+        want voice && voice_update   # Voice 2.0: Ice-Einstellungen + Authenticator (mumble-server nur bei Änderung neu starten)
         want cron && setup_cron   # Wächter/Backup/Auto-Update mit dem neuesten Stand
         want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle
         scripts_sync || true          # eigene Skripte aus server/scripts
