@@ -39,7 +39,23 @@ const CR_DEFAULTS = [
 const CR_LIMITS = ['max_items' => [1, 500], 'max_mb' => [1, 25], 'uploads_day' => [1, 500], 'max_links' => [1, 30], 'wait_max' => [1, 1000], 'joins_day' => [1, 200],
     'req_day' => [1, 50], 'req_open' => [1, 100], 'offers_day' => [1, 500], 'reports_day' => [1, 100], 'req_days' => [7, 365]];
 const CR_IMG_FULL = 2000;
+/** vom Creator entfernt → so lange (Sekunden) kein neuer Eintrag auf derselben Liste */
+const CR_WAIT_BLOCK = 30 * 86400;
 const CR_IMG_THUMB = 640;
+/** höchstens 16 Megapixel: GD braucht ~5 Byte je Pixel – so bleibt ein Upload sicher unter 256 MB Speicher */
+const CR_IMG_MAXPX = 16000000;
+/** genug Arbeitsspeicher für GD? Hebt das Limit bei Bedarf an (bis 256 MB), sonst false statt eines fatalen Fehlers */
+function cr_mem_ok(int $need): bool {
+    $raw = trim((string)ini_get('memory_limit'));
+    if ($raw === '' || $raw === '-1') return true;
+    $mul = ['k' => 1024, 'm' => 1048576, 'g' => 1073741824][strtolower(substr($raw, -1))] ?? 1;
+    $lim = (int)$raw * $mul;
+    if ($lim <= 0) return true;
+    $want = memory_get_usage() + $need;
+    if ($want <= $lim) return true;
+    if ($want > 268435456) return false;
+    return @ini_set('memory_limit', (string)max($want, 134217728)) !== false;
+}
 
 class CrError extends RuntimeException {}
 
@@ -213,6 +229,8 @@ function cr_slug_set(int $uid, string $slug): string {
 }
 function cr_slug(int $uid): string { $s = (string)me_get($uid)['slug']; return preg_match(ME_SLUG_RE, $s) ? $s : ''; }
 function cr_url(string $slug): string { return 'creator.php?u=' . rawurlencode($slug); }
+/** kurze öffentliche Adresse zum Teilen – wie das Profil /u/<adresse> (Rewrite in .htaccess) */
+function cr_share_url(string $slug): string { return me_site() . '/c/' . rawurlencode($slug); }
 
 /** Ist die Seite gerade öffentlich? (eingeschaltet, nicht ausgeblendet, Konto aktiv und weiterhin Creator, Adresse vorhanden) */
 function cr_live(array $page): bool { return cr_on() && $page['enabled'] === 1 && $page['hidden'] === 0 && $page['created'] > 0 && cr_uid_is_creator((int)$page['user_id']) && cr_slug((int)$page['user_id']) !== ''; }
@@ -293,21 +311,23 @@ function cr_img_encode($im, int $w, int $h, int $max): array {
     return [$data, $mime, $nw, $nh];
 }
 /** Hochgeladenes Bild prüfen, IMMER neu kodieren (Groß- + Vorschaubild) und als Portfolio-Eintrag speichern */
-function cr_item_add(int $uid, array $file, array $meta = []): array {
+function cr_item_add(int $uid, array $file, array $meta = [], bool $trusted_tmp = false): array {
     cr_schema();
     if (!cr_on('portfolio')) throw new CrError('Das Portfolio ist gerade ausgeschaltet.');
     $max = cr_int('max_mb') * 1048576;
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) throw new CrError(($file['error'] ?? 0) === UPLOAD_ERR_INI_SIZE || ($file['error'] ?? 0) === UPLOAD_ERR_FORM_SIZE ? 'Datei zu groß.' : 'Upload fehlgeschlagen.');
     $tmp = (string)($file['tmp_name'] ?? '');
-    if (empty($meta['__test']) && !is_uploaded_file($tmp)) throw new CrError('Upload fehlgeschlagen.');
+    // $trusted_tmp nur aus Tests/CLI – Formulareingaben können das nie setzen
+    if (!($trusted_tmp && PHP_SAPI === 'cli') && !is_uploaded_file($tmp)) throw new CrError('Upload fehlgeschlagen.');
     $size = (int)@filesize($tmp);
     if ($size <= 0 || $size > $max) throw new CrError('Datei zu groß (max. ' . cr_int('max_mb') . ' MB).');
     $info = @getimagesize($tmp);
     $types = [IMAGETYPE_PNG => 1, IMAGETYPE_JPEG => 1, IMAGETYPE_GIF => 1, IMAGETYPE_WEBP => 1];
     if (!$info || !isset($types[$info[2]])) throw new CrError('Nur PNG, JPG, WebP oder GIF (kein SVG).');
     [$w, $h] = [(int)$info[0], (int)$info[1]];
-    if ($w < 16 || $h < 16 || $w > 8000 || $h > 8000 || $w * $h > 25000000) throw new CrError('Ungültige Bildgröße (16–8000 Pixel, höchstens 25 Megapixel).');
+    if ($w < 16 || $h < 16 || $w > 8000 || $h > 8000 || $w * $h > CR_IMG_MAXPX) throw new CrError('Ungültige Bildgröße (16–8000 Pixel, höchstens ' . (int)(CR_IMG_MAXPX / 1000000) . ' Megapixel).');
     if (!function_exists('imagecreatefromstring')) throw new CrError('Bild-Upload braucht die PHP-Erweiterung GD.');
+    if (!cr_mem_ok($w * $h * 5 + CR_IMG_FULL * CR_IMG_FULL * 5 + 32 * 1048576)) throw new CrError('Bild ist zu groß zum Verarbeiten – bitte kleiner speichern.');
     $n = cr_db()->prepare('SELECT COUNT(*) FROM creator_items WHERE user_id = ?'); $n->execute([$uid]);
     if ((int)$n->fetchColumn() >= cr_int('max_items')) throw new CrError('Dein Portfolio ist voll (' . cr_int('max_items') . ' Bilder) – lösche alte Bilder.');
     $n = cr_db()->prepare('SELECT COUNT(*) FROM creator_items WHERE user_id = ? AND created > ?'); $n->execute([$uid, time() - 86400]);
@@ -450,6 +470,7 @@ function cr_wait_join(int $creator, array $user, string $note): int {
     if (!cr_live($page) || !$page['wait_open']) throw new CrError('Diese Warteliste ist gerade geschlossen.');
     $cur = cr_wait_row($creator, $uid);
     if ($cur && $cur['status'] === 'waiting') return cr_wait_position($creator, $uid);
+    if ($cur && $cur['status'] === 'removed' && (int)$cur['updated'] > time() - CR_WAIT_BLOCK) throw new CrError('Der Creator hat dich von dieser Warteliste genommen – Eintragen geht erst später wieder.');
     $n = cr_db()->prepare("SELECT COUNT(*) FROM creator_wait WHERE creator_id = ? AND status = 'waiting'"); $n->execute([$creator]);
     if ((int)$n->fetchColumn() >= cr_int('wait_max')) throw new CrError('Die Warteliste ist voll.');
     $n = cr_db()->prepare('SELECT COUNT(*) FROM creator_wait WHERE user_id = ? AND joined > ?'); $n->execute([$uid, time() - 86400]);
@@ -746,6 +767,14 @@ function cr_admin_pages(): array {
     cr_schema(); me_schema();
     return array_map(fn($r) => $r + ['name' => (string)($r['display_name'] ?: $r['username'])], cr_db()->query('SELECT c.user_id, c.enabled, c.hidden, c.headline, c.updated, p.slug, u.display_name, u.username,
         (SELECT COUNT(*) FROM creator_items i WHERE i.user_id = c.user_id) AS items FROM creator_pages c JOIN users u ON u.id = c.user_id LEFT JOIN user_prefs p ON p.user_id = c.user_id ORDER BY c.updated DESC LIMIT 300')->fetchAll(PDO::FETCH_ASSOC));
+}
+/** von der Moderation ausgeblendete Bilder und entfernte Angebote (zum Wiederherstellen) */
+function cr_admin_hidden(): array {
+    cr_schema();
+    $items = cr_db()->query('SELECT i.id, i.user_id, i.title, i.created, u.display_name, u.username FROM creator_items i LEFT JOIN users u ON u.id = i.user_id WHERE i.hidden = 1 ORDER BY i.id DESC LIMIT 100')->fetchAll(PDO::FETCH_ASSOC);
+    $offers = cr_db()->query("SELECT o.id, o.request_id, o.message, u.display_name, u.username FROM creator_offers o LEFT JOIN users u ON u.id = o.user_id WHERE o.status = 'removed' ORDER BY o.updated DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+    $nm = fn($r) => (string)(($r['display_name'] ?? '') ?: ($r['username'] ?? '?'));
+    return ['items' => array_map(fn($r) => $r + ['name' => $nm($r)], $items), 'offers' => array_map(fn($r) => $r + ['name' => $nm($r)], $offers)];
 }
 function cr_admin_requests(): array {
     cr_schema();

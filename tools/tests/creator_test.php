@@ -92,27 +92,27 @@ $img = function (int $w, int $h, string $type = 'png', string $append = '') use 
     return $f;
 };
 $file = fn(string $f) => ['name' => basename($f), 'tmp_name' => $f, 'error' => UPLOAD_ERR_OK, 'size' => filesize($f)];
-$it1 = cr_item_add($U['ana'], $file($img(800, 600, 'png', "<?php system('id'); ?>")), ['__test' => 1, 'category' => 'avatar', 'title' => 'Fuchs <b>']);
+$it1 = cr_item_add($U['ana'], $file($img(800, 600, 'png', "<?php system('id'); ?>")), ['category' => 'avatar', 'title' => 'Fuchs <b>'], true);
 $raw = (string)file_get_contents(cr_img_dir() . '/' . $it1['file'] . '.f');
 t($it1 && in_array($it1['mime'], ['image/webp', 'image/png'], true) && !str_contains($raw, '<?php') && is_file(cr_img_dir() . '/' . $it1['file'] . '.t'), 'PNG mit angehängtem PHP: neu kodiert, Code entfernt, Vorschaubild angelegt');
 t(str_starts_with(realpath(cr_img_dir()), realpath(DATA_DIR)) && is_file(cr_img_dir() . '/.htaccess'), 'Bilder liegen im gesperrten Datenordner (nicht im Webroot)');
-$it2 = cr_item_add($U['ana'], $file($img(3000, 1500, 'jpg')), ['__test' => 1, 'category' => 'x:Kleidung']);
+$it2 = cr_item_add($U['ana'], $file($img(3000, 1500, 'jpg')), ['category' => 'x:Kleidung'], true);
 t((int)$it2['w'] === CR_IMG_FULL && (int)$it2['h'] === 1000 && $it2['category'] === 'x:Kleidung', 'großes JPG auf 2000 px verkleinert, eigene Kategorie');
-$it3 = cr_item_add($U['ana'], $file($img(200, 200, 'gif')), ['__test' => 1, 'category' => 'nsfw']);
+$it3 = cr_item_add($U['ana'], $file($img(200, 200, 'gif')), ['category' => 'nsfw'], true);
 t($it3['category'] === 'other' && $it3['mime'] !== 'image/gif', 'unbekannte Kategorie → Sonstiges; GIF wird Standbild');
 $svgFile = $tmp . "/x.svg"; file_put_contents($svgFile, '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="10" height="10"/></svg>');
-t(str_contains(err(fn() => cr_item_add($U["ana"], $file($svgFile), ['__test' => 1])), 'kein SVG'), 'SVG abgelehnt');
+t(str_contains(err(fn() => cr_item_add($U["ana"], $file($svgFile), [], true)), 'kein SVG'), 'SVG abgelehnt');
 $fake = $tmp . '/fake.png'; file_put_contents($fake, "GIF89a<?php echo 1; ?>");
-t(err(fn() => cr_item_add($U['ana'], $file($fake), ['__test' => 1])) !== '', 'falsches Bild (nur Kopfzeile) abgelehnt');
-t(err(fn() => cr_item_add($U['ana'], $file($img(10, 10)), ['__test' => 1])) !== '', 'zu kleines Bild abgelehnt');
+t(err(fn() => cr_item_add($U['ana'], $file($fake), [], true)) !== '', 'falsches Bild (nur Kopfzeile) abgelehnt');
+t(err(fn() => cr_item_add($U['ana'], $file($img(10, 10)), [], true)) !== '', 'zu kleines Bild abgelehnt');
 t(err(fn() => cr_item_add($U['ana'], ['name' => 'a.png', 'tmp_name' => $img(100, 100), 'error' => UPLOAD_ERR_OK, 'size' => 1])) === 'Upload fehlgeschlagen.', 'ohne echten Upload (is_uploaded_file) abgelehnt');
 set_setting('creator_max_mb', '1');
 $big = $tmp . '/big.png'; $im = imagecreatetruecolor(1500, 1500); for ($i = 0; $i < 4000; $i++) imagesetpixel($im, random_int(0, 1499), random_int(0, 1499), random_int(0, 0xffffff)); imagepng($im, $big, 0); imagedestroy($im);
-t(filesize($big) > 1048576 && str_contains(err(fn() => cr_item_add($U['ana'], $file($big), ['__test' => 1])), 'zu groß'), 'Größengrenze (MB) aus den Einstellungen');
+t(filesize($big) > 1048576 && str_contains(err(fn() => cr_item_add($U['ana'], $file($big), [], true)), 'zu groß'), 'Größengrenze (MB) aus den Einstellungen');
 set_setting('creator_max_mb', '8'); set_setting('creator_max_items', '3');
-t(str_contains(err(fn() => cr_item_add($U['ana'], $file($img(100, 100)), ['__test' => 1])), 'voll'), 'höchstens N Bilder je Creator');
+t(str_contains(err(fn() => cr_item_add($U['ana'], $file($img(100, 100)), [], true)), 'voll'), 'höchstens N Bilder je Creator');
 set_setting('creator_max_items', '60'); set_setting('creator_uploads_day', '3');
-t(str_contains(err(fn() => cr_item_add($U['ana'], $file($img(100, 100)), ['__test' => 1])), 'Heute'), 'Uploads je Tag begrenzt');
+t(str_contains(err(fn() => cr_item_add($U['ana'], $file($img(100, 100)), [], true)), 'Heute'), 'Uploads je Tag begrenzt');
 set_setting('creator_uploads_day', '30');
 cr_item_move($U['ana'], $it3['id'], -1);
 t(array_column(cr_items($U['ana']), 'id') === [$it1['id'], $it3['id'], $it2['id']], 'Reihenfolge ändern (▲)');
@@ -164,6 +164,15 @@ cr_ban_set($U['dan'], true);
 t(str_contains(err(fn() => cr_wait_join($cid, $u('dan'), '')), 'gesperrt'), 'gesperrtes Konto kann sich nicht eintragen');
 cr_ban_set($U['dan'], false);
 t(count(cr_my_waits($U['cara'])) === 1 && cr_my_waits($U['cara'])[0]['pos'] === 2, '„Meine Wartelisten“ mit Platz');
+// vom Creator entfernt → nicht sofort wieder eintragen (30 Tage)
+$pe = cr_wait_join($cid, $u('dan'), '');
+$rowDan = array_values(array_filter(cr_wait_list($cid), fn($w) => $w['user_id'] === $U['dan']))[0];
+cr_wait_mark($cid, $rowDan['id'], 'removed');
+t($pe > 0 && cr_wait_position($cid, $U['dan']) === 0 && str_contains(err(fn() => cr_wait_join($cid, $u('dan'), '')), 'genommen'), 'vom Creator entfernt: kein sofortiges Wieder-Eintragen');
+$db->prepare('UPDATE creator_wait SET updated = ? WHERE id = ?')->execute([time() - CR_WAIT_BLOCK - 10, $rowDan['id']]);
+t(cr_wait_join($cid, $u('dan'), '') > 0, 'nach der Sperrfrist wieder möglich');
+cr_wait_leave($cid, $U['dan']);
+t(cr_mem_ok(1024) && !cr_mem_ok(600 * 1048576) || ini_get('memory_limit') === '-1', 'Speicher-Prüfung für GD (kein fataler Fehler bei Riesenbildern)');
 
 // ---------- Statistik ----------
 $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0';
@@ -256,7 +265,11 @@ t(cr_item($it1['id'])['hidden'] === 0 && !cr_reports(), 'Meldung verworfen: Inha
 t(str_contains(admin_creator_post('cr_mod', ['kind' => 'page', 'ref' => $U['ben'], 'remove' => 1]), 'ausgeblendet') && cr_page($U['ben'])['hidden'] === 1 && !cr_live(cr_page($U['ben'])), 'Admin: Creator-Seite ausblenden');
 admin_creator_post('cr_mod', ['kind' => 'page', 'ref' => $U['ben'], 'remove' => 0]);
 t(err(fn() => admin_creator_post('cr_mod', ['kind' => 'evil', 'ref' => 1])) !== '' && err(fn() => admin_creator_post('cr_nope', [])) !== '', 'Admin: unbekannte Aktionen abgelehnt');
+admin_creator_post('cr_mod', ['kind' => 'item', 'ref' => $it1['id'], 'remove' => 1]);
 ob_start(); admin_creator_view(); $av = ob_get_clean();
+t(str_contains($av, 'Ausgeblendet (') && str_contains($av, 'name="ref" value="' . $it1['id'] . '"') && str_contains($av, 'Wieder zeigen'), 'Admin: ausgeblendete Bilder mit „Wieder zeigen“');
+admin_creator_post('cr_mod', ['kind' => 'item', 'ref' => $it1['id'], 'remove' => 0]);
+t(cr_item($it1['id'])['hidden'] === 0, 'Admin: Bild wiederhergestellt');
 t(str_contains($av, 'Offene Meldungen') && str_contains($av, 'Einstellungen') && str_contains($av, 'sz-xl') && !str_contains($av, '<script>x</script>'), 'Admin-Ansicht: Einstellungen, Meldungen, Seiten – Namen escaped');
 
 // ---------- eingebauter PHP-Server (Seiten, Bilder, Weiterleitung, Herkunft) ----------
@@ -297,7 +310,8 @@ try {
     t($r['code'] === 200 && preg_match('#Content-Type: image/(webp|png)#i', $r['head']) && stripos($r['head'], 'nosniff') !== false && stripos($r['head'], "default-src 'none'") !== false, 'Bild: fester Bild-Typ, nosniff, CSP');
     t(req('GET', '/creator.php?img=' . $it3['id'])['code'] === 404 && req('GET', '/creator.php?img=999999')['code'] === 404, 'ausgeblendetes / unbekanntes Bild: 404 für Gäste');
     $ja = $login('ana');
-    t(req('GET', '/creator.php?img=' . $it3['id'], null, [], $ja)['code'] === 200, 'ausgeblendetes Bild: Besitzerin sieht es');
+    $r = req('GET', '/creator.php?img=' . $it3['id'], null, [], $ja);
+    t($r['code'] === 200 && stripos($r['head'], 'Cache-Control: private, no-store') !== false, 'ausgeblendetes Bild: Besitzerin sieht es (nie in geteilten Caches)');
     $c0 = cr_stats($cid)['click']['sum'];
     $r = req('GET', '/creator.php?go=' . $l1['id'], null, ['User-Agent: Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Neu']);
     t($r['code'] === 302 && str_contains($r['head'], 'Location: https://ana.booth.pm/items/1') && cr_stats($cid)['click']['sum'] === $c0 + 1, 'Weiterleitung: 302 zum gespeicherten Ziel, Klick gezählt');
@@ -379,6 +393,7 @@ t(cr_req($r1) === null && (int)$db->query('SELECT COUNT(*) FROM creator_offers W
 
 // ---------- Quelltext-Regeln ----------
 $src = (string)file_get_contents(__DIR__ . '/../../inc/modules/creator.php') . file_get_contents(__DIR__ . '/../../creator.php') . file_get_contents(__DIR__ . '/../../creatorboard.php');
+t(!str_contains($src, '__test') && str_contains((string)file_get_contents(__DIR__ . '/../../.htaccess'), 'RewriteRule ^c/([A-Za-z0-9][A-Za-z0-9_-]{2,23})/?$ creator.php?u=$1'), 'kein Test-Schalter aus Formulardaten, Kurzadresse /c/<adresse>');
 t(!preg_match('/image\/svg|IMAGETYPE_SVG|\.svg[\'"]/i', $src) && !str_contains($src, 'move_uploaded_file'), 'kein SVG erlaubt, Bilder nie unverändert übernommen');
 t(!preg_match('/REMOTE_ADDR|client_ip\(\)\s*[,)]\s*\]/', (string)file_get_contents(__DIR__ . '/../../creator.php')) && substr_count($src, 'client_ip()') === 1, 'IP nur im Tages-Hash verwendet');
 

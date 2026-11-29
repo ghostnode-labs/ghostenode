@@ -136,5 +136,19 @@ function admin_creator_view(): void {
         }
         echo '</tbody></table></div>';
     }
+    echo '</div>';
+
+    // ---- Ausgeblendete Bilder & entfernte Angebote (wiederherstellen)
+    $hid = cr_admin_hidden();
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🙈 Ausgeblendet (' . (count($hid['items']) + count($hid['offers'])) . ')</span></div>';
+    if (!$hid['items'] && !$hid['offers']) echo '<p class="muted">Nichts ausgeblendet.</p>';
+    else {
+        echo '<div class="cr-ad-scroll"><table class="cr-ad-tbl"><thead><tr><th>Was</th><th>Inhalt</th><th>Von</th><th>Aktion</th></tr></thead><tbody>';
+        foreach ($hid['items'] as $i) echo '<tr><td>Portfolio-Bild</td><td><a href="creator.php?img=' . (int)$i['id'] . '&amp;s=f" target="_blank" rel="noopener">' . e($i['title'] !== '' ? mb_substr((string)$i['title'], 0, 80) : 'Bild #' . (int)$i['id']) . '</a></td><td>' . e($i['name']) . '</td>'
+            . '<td>' . cr_admin_form('cr_mod', ['kind' => 'item', 'ref' => (int)$i['id'], 'remove' => 0]) . '<button class="btn btn-sm">Wieder zeigen</button></form></td></tr>';
+        foreach ($hid['offers'] as $o) echo '<tr><td>Angebot</td><td><a href="creatorboard.php?r=' . (int)$o['request_id'] . '" target="_blank" rel="noopener">' . e(mb_substr((string)$o['message'], 0, 120)) . '</a></td><td>' . e($o['name']) . '</td>'
+            . '<td>' . cr_admin_form('cr_mod', ['kind' => 'offer', 'ref' => (int)$o['id'], 'remove' => 0]) . '<button class="btn btn-sm">Wiederherstellen</button></form></td></tr>';
+        echo '</tbody></table></div>';
+    }
     echo '</div></div>';
 }

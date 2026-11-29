@@ -29,7 +29,8 @@ if (isset($_GET['img'])) {
     header('X-Content-Type-Options: nosniff');
     header("Content-Security-Policy: default-src 'none'; sandbox");
     header('Content-Disposition: inline; filename="creator-' . $it['id'] . ($it['mime'] === 'image/png' ? '.png' : '.webp') . '"');
-    header('Cache-Control: ' . ($it['hidden'] ? 'private, no-store' : 'public, max-age=86400'));
+    // nur öffentlich sichtbare Bilder dürfen in geteilte Caches; Entwürfe, ausgeblendete und Moderations-Ansichten nie
+    header('Cache-Control: ' . (cr_item_visible($it, null) ? 'public, max-age=3600' : 'private, no-store'));
     header('ETag: ' . $etag);
     if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) { http_response_code(304); exit; }
     header('Content-Length: ' . filesize($f));
@@ -92,7 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ok = 0; $errs = [];
                 if ($files && is_array($files['name'])) foreach ($files['name'] as $k => $n) {
                     if (($files['error'][$k] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) continue;
-                    try { cr_item_add($uid, ['name' => $n, 'tmp_name' => $files['tmp_name'][$k], 'error' => $files['error'][$k], 'size' => $files['size'][$k]], $_POST); $ok++; }
+                    try { cr_item_add($uid, ['name' => $n, 'tmp_name' => $files['tmp_name'][$k], 'error' => $files['error'][$k], 'size' => $files['size'][$k]], ['category' => (string)($_POST['category'] ?? 'other'), 'title' => (string)($_POST['title'] ?? '')]); $ok++; }
                     catch (CrError $e) { $errs[] = '„' . mb_substr(basename((string)$n), 0, 60) . '“: ' . $e->getMessage(); }
                 }
                 if (!$ok && !$errs) throw new CrError('Bitte mindestens ein Bild auswählen.');
@@ -166,10 +167,13 @@ $reportForm = function (string $kind, int $ref, string $slug = '') use ($form, $
     foreach (CR_REPORT_REASONS as $k => $l) $h .= '<option value="' . $k . '">' . e($l) . '</option>';
     return $h . '</select></label><label>Hinweis (optional) <textarea name="detail" rows="2" maxlength="500"></textarea></label><button class="btn btn-sm">Meldung senden</button></form></details>';
 };
+// über /c/<adresse> aufgerufen: relative Pfade (CSS, Menü, Formulare) auf das Verzeichnis der Webseite beziehen (wie u.php)
+$baseDir = rtrim(str_replace('\\', '/', dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/creator.php'))), '/') . '/';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="<?php echo e($baseDir); ?>">
 <title><?php echo e($title); ?> · GhostNode</title>
 <meta name="robots" content="<?php echo $index ? 'index, follow' : 'noindex, nofollow'; ?>">
-<?php if ($pr && $pr['live']): ?><link rel="canonical" href="<?php echo e(me_site() . '/' . cr_url($pr['slug'])); ?>"><?php if ($pr['page']['headline'] !== ''): ?><meta name="description" content="<?php echo e($pr['page']['headline']); ?>"><?php endif; endif; ?>
+<?php if ($pr && $pr['live']): ?><link rel="canonical" href="<?php echo e(cr_share_url($pr['slug'])); ?>"><?php if ($pr['page']['headline'] !== ''): ?><meta name="description" content="<?php echo e($pr['page']['headline']); ?>"><?php endif; endif; ?>
 <?php echo emoji_favicon('🎨'); ?>
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
@@ -368,7 +372,7 @@ else:
         $p = cr_page($uid);
         $slug = cr_slug($uid);
         $live = cr_live($p);
-        echo '<p class="muted">' . ($live ? '✅ Öffentlich unter <a href="' . e(cr_url($slug)) . '">' . e(me_site() . '/' . cr_url($slug)) . '</a>' : ($p['hidden'] ? '⚠ Von der Moderation ausgeblendet.' : 'ℹ Noch nicht öffentlich – „Seite veröffentlichen“ anhaken und eine Adresse wählen.'))
+        echo '<p class="muted">' . ($live ? '✅ Öffentlich unter <a href="' . e(cr_url($slug)) . '">' . e(cr_share_url($slug)) . '</a>' : ($p['hidden'] ? '⚠ Von der Moderation ausgeblendet.' : 'ℹ Noch nicht öffentlich – „Seite veröffentlichen“ anhaken und eine Adresse wählen.'))
             . ($slug !== '' ? ' · <a href="' . e(cr_url($slug)) . '">Vorschau</a>' : '') . '</p>';
         echo '<nav class="cr-tabs" aria-label="Bereiche">';
         foreach ($TABS as $k => $l) echo '<a href="creator.php?studio=1&amp;tab=' . $k . '"' . ($k === $tab ? ' aria-current="page"' : '') . '>' . e($l) . '</a>';
@@ -376,7 +380,7 @@ else:
         $cards = [];
         if ($tab === 'page') {
             $h = $form('page_save', ['tab' => 'page']) . '<h2>📝 Deine Creator-Seite</h2>'
-                . '<label class="cr-check"><input type="checkbox" name="enabled" value="1"' . ($p['enabled'] ? ' checked' : '') . '><span><b>Seite veröffentlichen</b><br><small class="muted">sichtbar für alle unter creator.php?u=&lt;adresse&gt; – nur jugendfreie Inhalte</small></span></label>'
+                . '<label class="cr-check"><input type="checkbox" name="enabled" value="1"' . ($p['enabled'] ? ' checked' : '') . '><span><b>Seite veröffentlichen</b><br><small class="muted">sichtbar für alle unter /c/&lt;adresse&gt; – nur jugendfreie Inhalte</small></span></label>'
                 . '<label class="cr-f"><span>Adresse (wie beim Profil /u/&lt;adresse&gt;; 3–24 Zeichen a–z, 0–9, - und _)</span><input type="text" name="address" maxlength="24" pattern="[a-z0-9][a-z0-9_\-]{2,23}" value="' . e($slug) . '" autocomplete="off" spellcheck="false"></label>'
                 . '<label class="cr-f"><span>Kurzbeschreibung</span><input type="text" name="headline" maxlength="120" value="' . e($p['headline']) . '" placeholder="z. B. Avatare & Kleidung für Quest und PC"></label>'
                 . '<label class="cr-f"><span>Über mich</span><textarea name="about" rows="6" maxlength="3000">' . e($p['about']) . '</textarea></label>'

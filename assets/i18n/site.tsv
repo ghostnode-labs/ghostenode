@@ -337,3 +337,135 @@ Neue öffentliche Community-Beiträge automatisch teilen	Share new public commun
 Follower öffentlich zeigen	Show followers publicly	Afficher les abonnés publiquement	フォロワーを公開する
 In Verzeichnissen und Suchen der anderen Server auffindbar	Discoverable in directories and searches of other servers	Visible dans les annuaires et recherches des autres serveurs	他のサーバーのディレクトリや検索に表示する
 VRChat-Profil verlinken (nur wenn auf der Profilseite freigegeben; enthält deine VRChat-ID	Link VRChat profile (only if shared on the profile page; contains your VRChat ID	Lier le profil VRChat (seulement s'il est partagé sur la page de profil ; contient ton ID VRChat	VRChatプロフィールをリンク（プロフィールページで公開している場合のみ。VRChat IDを含みます
+// 9.3 Creator-Seiten & Auftrags-Board
+Creator	Creators	Créateurs	クリエイター
+Auftrags-Board	Commission board	Tableau des commandes	依頼ボード
+Creator-Studio	Creator studio	Studio créateur	クリエイタースタジオ
+Mein Creator-Studio	My creator studio	Mon studio créateur	マイ クリエイタースタジオ
+Warteliste	Waiting list	Liste d'attente	順番待ちリスト
+Meine Wartelisten	My waiting lists	Mes listes d'attente	参加中の順番待ちリスト
+Käufe laufen direkt über die Shops der Creator – GhostNode nimmt keine Provision.	Purchases go directly through the creators' shops – GhostNode takes no commission.	Les achats passent directement par les boutiques des créateurs – GhostNode ne prend aucune commission.	購入はクリエイターのショップで直接行われます – GhostNode は手数料を取りません。
+Portfolio filtern	Filter portfolio	Filtrer le portfolio	ポートフォリオを絞り込む
+Portfolio	Portfolio	Portfolio	ポートフォリオ
+Aufträge	Commissions	Commandes	依頼
+Aufträge offen	Commissions open	Commandes ouvertes	依頼受付中
+Aufträge geschlossen	Commissions closed	Commandes fermées	依頼受付停止中
+Alle Creator	All creators	Tous les créateurs	すべてのクリエイター
+Shops & Unterstützen	Shops & support	Boutiques et soutien	ショップと支援
+Bearbeiten	Edit	Modifier	編集
+Profil	Profile	Profil	プロフィール
+Melden	Report	Signaler	報告
+Grund	Reason	Motif	理由
+Hinweis (optional)	Note (optional)	Remarque (facultatif)	メモ（任意）
+Meldung senden	Send report	Envoyer le signalement	報告を送信
+Spam / Werbung	Spam / advertising	Spam / publicité	スパム / 広告
+Betrug / Abzocke	Fraud / scam	Fraude / arnaque	詐欺
+18+-Inhalt (hier nicht erlaubt)	18+ content (not allowed here)	Contenu 18+ (interdit ici)	18+ コンテンツ（ここでは禁止）
+Beleidigung / Belästigung	Insult / harassment	Insulte / harcèlement	侮辱 / 嫌がらせ
+Fremde Arbeit / Urheberrecht	Someone else's work / copyright	Travail d'autrui / droit d'auteur	他人の作品 / 著作権
+Sonstiges	Other	Autre	その他
+Auf die Warteliste	Join the waiting list	Rejoindre la liste d'attente	順番待ちに登録
+Warteliste verlassen	Leave the waiting list	Quitter la liste d'attente	順番待ちをやめる
+Was wünschst du dir? (optional, sieht nur der Creator)	What would you like? (optional, only the creator sees it)	Que souhaites-tu ? (facultatif, seul le créateur le voit)	ご希望は？（任意・クリエイターのみ閲覧）
+Ich nehme gerade Aufträge an.	I'm currently taking commissions.	J'accepte actuellement des commandes.	現在依頼を受け付けています。
+Gerade keine neuen Aufträge.	No new commissions right now.	Pas de nouvelles commandes pour le moment.	現在新しい依頼は受け付けていません。
+Du bist auf Platz #.	You are in position #.	Tu es à la place #.	あなたは #番目です。
+Platz #	Position #	Place #	#番目
+# von # Plätzen frei	# of # slots free	# places libres sur #	# / # 枠空き
+Noch keine Bilder.	No images yet.	Pas encore d'images.	まだ画像がありません。
+Noch keine öffentlichen Creator-Seiten.	No public creator pages yet.	Pas encore de pages créateur publiques.	公開中のクリエイターページはまだありません。
+Der Creator-Bereich ist gerade ausgeschaltet.	The creator area is currently switched off.	L'espace créateurs est actuellement désactivé.	クリエイター機能は現在オフです。
+Creator nicht gefunden	Creator not found	Créateur introuvable	クリエイターが見つかりません
+Diese Adresse gibt es nicht oder die Creator-Seite ist nicht öffentlich.	This address doesn't exist or the creator page isn't public.	Cette adresse n'existe pas ou la page créateur n'est pas publique.	このアドレスは存在しないか、クリエイターページが公開されていません。
+Vorheriges Bild	Previous image	Image précédente	前の画像
+Nächstes Bild	Next image	Image suivante	次の画像
+Schließen	Close	Fermer	閉じる
+Seite & Aufträge	Page & commissions	Page et commandes	ページと依頼
+Shop-Links	Shop links	Liens de boutique	ショップリンク
+Statistik	Statistics	Statistiques	統計
+Deine Creator-Seite	Your creator page	Ta page créateur	あなたのクリエイターページ
+Seite veröffentlichen	Publish page	Publier la page	ページを公開
+Kurzbeschreibung	Short description	Description courte	短い説明
+Preisrahmen (Text, z. B. „ab 40 €“ oder „30–120 USD“)	Price range (text, e.g. “from €40” or “30–120 USD”)	Fourchette de prix (texte, p. ex. « dès 40 € » ou « 30–120 USD »)	価格帯（テキスト、例：「40€から」「30–120 USD」）
+Freie Plätze	Free slots	Places libres	空き枠
+Plätze gesamt (0 = nicht anzeigen)	Total slots (0 = hide)	Places au total (0 = masquer)	総枠数（0 = 非表示）
+Hinweis zu Aufträgen	Note on commissions	Remarque sur les commandes	依頼についての注意
+Warteliste offen	Waiting list open	Liste d'attente ouverte	順番待ち受付中
+Speichern	Save	Enregistrer	保存
+Bilder hochladen	Upload images	Téléverser des images	画像をアップロード
+Kategorie	Category	Catégorie	カテゴリー
+Titel (optional)	Title (optional)	Titre (facultatif)	タイトル（任意）
+Hochladen	Upload	Téléverser	アップロード
+Tipps	Tips	Astuces	ヒント
+Deine Bilder	Your images	Tes images	あなたの画像
+Titel	Title	Titre	タイトル
+Beschreibung	Description	Description	説明
+Nach vorne	Move forward	Avancer	前へ
+Nach hinten	Move back	Reculer	後ろへ
+Von der Moderation ausgeblendet	Hidden by moderation	Masqué par la modération	モデレーションにより非表示
+Shop-Link	Shop link	Lien de boutique	ショップリンク
+Adresse (nur https)	Address (https only)	Adresse (https uniquement)	アドレス（https のみ）
+Art	Type	Type	種類
+Anzeigename (optional)	Display name (optional)	Nom affiché (facultatif)	表示名（任意）
+automatisch erkennen	detect automatically	détecter automatiquement	自動判別
+Hinzufügen	Add	Ajouter	追加
+Entfernen	Remove	Retirer	削除
+Erledigt	Done	Terminé	完了
+Niemand wartet gerade.	Nobody is waiting right now.	Personne n'attend pour le moment.	現在待っている人はいません。
+Noch nichts erledigt.	Nothing done yet.	Rien de terminé pour l'instant.	まだ完了したものはありません。
+Letzte 30 Tage	Last 30 days	30 derniers jours	過去30日間
+Seitenaufrufe	Page views	Pages vues	ページビュー
+Portfolio-Aufrufe	Portfolio views	Vues du portfolio	ポートフォリオ閲覧数
+Link-Klicks	Link clicks	Clics sur les liens	リンククリック数
+Wartelisten-Beitritte	Waiting list joins	Inscriptions en liste d'attente	順番待ち登録数
+Seitenaufrufe je Tag	Page views per day	Pages vues par jour	1日あたりのページビュー
+Werte als Tabelle	Values as a table	Valeurs sous forme de tableau	表で表示
+Tag	Day	Jour	日
+Meistgesehene Bilder	Most viewed images	Images les plus vues	よく見られた画像
+Noch keine Aufrufe.	No views yet.	Pas encore de vues.	まだ閲覧はありません。
+Noch keine Klicks.	No clicks yet.	Pas encore de clics.	まだクリックはありません。
+Noch keine Creator-Rechte	No creator rights yet	Pas encore de droits de créateur	まだクリエイター権限がありません
+Offene Aufträge	Open commissions	Commandes ouvertes	受付中の依頼
+Meine Aufträge	My commissions	Mes commandes	自分の依頼
+Neuer Auftrag	New commission	Nouvelle commande	新しい依頼
+Budget (Text, z. B. „bis 80 €“)	Budget (text, e.g. “up to €80”)	Budget (texte, p. ex. « jusqu'à 80 € »)	予算（テキスト、例：「80€まで」）
+Beschreibung (was, Stil, Plattform PC/Quest, Beispiele)	Description (what, style, platform PC/Quest, examples)	Description (quoi, style, plateforme PC/Quest, exemples)	説明（内容、スタイル、PC/Quest、参考例）
+Frist (optional)	Deadline (optional)	Échéance (facultatif)	期限（任意）
+Auftrag einstellen	Post commission	Publier la commande	依頼を投稿
+Alle	All	Tous	すべて
+– bitte wählen –	– please choose –	– veuillez choisir –	– 選択してください –
+Budget	Budget	Budget	予算
+Frist	Deadline	Échéance	期限
+Von	From	De	投稿者
+Eingestellt	Posted	Publiée	投稿日
+keine	none	aucune	なし
+Angebote (#)	Offers (#)	Offres (#)	提案（#）
+# Angebote	# offers	# offres	提案 #件
+Noch keine Angebote.	No offers yet.	Pas encore d'offres.	まだ提案はありません。
+Creator-Seite ansehen	View creator page	Voir la page créateur	クリエイターページを見る
+Angebote sieht nur die Person, die den Auftrag eingestellt hat.	Only the person who posted the commission sees the offers.	Seule la personne qui a publié la commande voit les offres.	提案は依頼を投稿した人だけが見られます。
+Dein Angebot:	Your offer:	Ton offre :	あなたの提案：
+Angebot senden	Send offer	Envoyer l'offre	提案を送信
+Angebot speichern	Save offer	Enregistrer l'offre	提案を保存
+Angebot zurückziehen	Withdraw offer	Retirer l'offre	提案を取り下げる
+Angebote können nur Creator abgeben.	Only creators can make offers.	Seuls les créateurs peuvent faire des offres.	提案できるのはクリエイターだけです。
+Auftrag schließen	Close commission	Fermer la commande	依頼を締め切る
+Wieder öffnen	Reopen	Rouvrir	再開する
+Auftrag nicht gefunden	Commission not found	Commande introuvable	依頼が見つかりません
+offen	open	ouverte	受付中
+geschlossen	closed	fermée	締切
+Frist abgelaufen	Deadline passed	Échéance dépassée	期限切れ
+Das Auftrags-Board ist gerade ausgeschaltet.	The commission board is currently switched off.	Le tableau des commandes est actuellement désactivé.	依頼ボードは現在オフです。
+Du hast noch keine Aufträge eingestellt.	You haven't posted any commissions yet.	Tu n'as encore publié aucune commande.	まだ依頼を投稿していません。
+Gerade keine offenen Aufträge.	No open commissions right now.	Aucune commande ouverte pour le moment.	現在受付中の依頼はありません。
+Creator-Seite öffnen	Open creator page	Ouvrir la page créateur	クリエイターページを開く
+Nimmt gerade Aufträge an.	Currently taking commissions.	Accepte actuellement des commandes.	現在依頼受付中です。
+Portfolio, Shops und Warteliste.	Portfolio, shops and waiting list.	Portfolio, boutiques et liste d'attente.	ポートフォリオ、ショップ、順番待ち。
+Avatar	Avatar	Avatar	アバター
+Welt	World	Monde	ワールド
+Kunst	Art	Art	アート
+Asset	Asset	Asset	アセット
+Creator-Seite gespeichert.	Creator page saved.	Page créateur enregistrée.	クリエイターページを保存しました。
+Auftrag eingestellt.	Commission posted.	Commande publiée.	依頼を投稿しました。
+Danke – die Moderation schaut sich das an.	Thanks – the moderators will take a look.	Merci – la modération va examiner cela.	ありがとうございます – モデレーターが確認します。
+Der Creator hat dich von dieser Warteliste genommen – Eintragen geht erst später wieder.	The creator took you off this waiting list – you can join again later.	Le créateur t’a retiré de cette liste d’attente – tu pourras t’inscrire plus tard.	クリエイターがあなたをこの順番待ちリストから外しました – 後で再登録できます。

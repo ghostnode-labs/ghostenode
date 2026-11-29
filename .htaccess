@@ -20,6 +20,8 @@ RedirectMatch 404 ^.*/(data|tools|clients|server)/.*$
     RewriteRule ^oauth/(authorize|token|userinfo|revoke|jwks)$ oauth.php?r=$1 [L,QSA]
     # 9.2: öffentliche Profile mit eigener Adresse (freiwillig, „Mein Bereich“ → Öffentliches Profil)
     RewriteRule ^u/([A-Za-z0-9][A-Za-z0-9_-]{2,23})/?$ u.php?n=$1 [L,QSA]
+    # 9.3: öffentliche Creator-Seiten unter derselben Adresse wie das Profil
+    RewriteRule ^c/([A-Za-z0-9][A-Za-z0-9_-]{2,23})/?$ creator.php?u=$1 [L,QSA]
     # 9.2: Fediverse / ActivityPub (ap.php) – WebFinger, NodeInfo, Actor, Outbox, Follower, Inbox, Beiträge, Bilder
     RewriteRule ^\.well-known/webfinger$ ap.php?r=webfinger [L,QSA]
     RewriteRule ^\.well-known/nodeinfo$ ap.php?r=nodeinfo-links [L,QSA]
