@@ -15,6 +15,11 @@
  *   POST client.php?a=notes              {"since":ts, "notes":[{vrc_id, note, favorite, tags, watch, updated}]} → neuere Notizen vom Server
  *   POST client.php?a=send               {"kind":"chatbox", "text":…} Befehl an den PC schicken (z. B. vom Handy)
  *   GET  client.php?a=remote             Live-Status des PCs + letzte Befehle (für die Fernbedienung)
+ *   GET  client.php?a=ap_status          9.2 Fediverse: Schalter, Adresse @slug@host, Zahl der Follower/Anfragen
+ *   POST client.php?a=ap_set             {on?, approve?, posts_auto?, followers_public?, discoverable?, vrchat_link?} → wie ap_status
+ *   GET  client.php?a=ap_followers       &state=accepted|pending&page=n → {items:[{actor, handle, name, since, state}], total}
+ *   POST client.php?a=ap_follower        {actor, do: accept|reject|remove|block_actor|block_domain}
+ *   POST client.php?a=ap_post_share      {post_id, share: 0|1} – nur eigene SFW-Hauptbeiträge
  * <title>Nexus Client API</title>
  */
 require_once __DIR__ . '/inc/modules/nexus_client.php';
@@ -202,6 +207,22 @@ try {
             $id = nc_backup_id((string)($body['id'] ?? ''));
             foreach (['bin', 'json', 'part'] as $x) @unlink(nc_backup_dir($uid) . '/' . $id . '.' . $x);
             nc_reply(['ok' => true, 'backups' => nc_backup_list($uid)]);
+        }
+        // ---------- 9.2: Fediverse (ActivityPub) – Einstellungen und Follower für die App ----------
+        case 'ap_status': case 'ap_set': case 'ap_followers': case 'ap_follower': case 'ap_post_share': {
+            require_once __DIR__ . '/inc/modules/activitypub.php';
+            if (in_array($a, ['ap_set', 'ap_follower', 'ap_post_share'], true) && !$post) nc_reply(['error' => 'Nur per POST.'], 405);
+            try {
+                if ($a === 'ap_status') nc_reply(ap_status($uid));
+                if ($a === 'ap_set') nc_reply(ap_set($uid, array_intersect_key($body, AP_USER_KEYS)));
+                if ($a === 'ap_followers') nc_reply(['ok' => true] + ap_followers_list($uid, (string)($_GET['state'] ?? 'accepted'), (int)($_GET['page'] ?? 1)));
+                if ($a === 'ap_follower') {
+                    $do = (string)($body['do'] ?? '');
+                    if (!in_array($do, ['accept', 'reject', 'remove', 'block_actor', 'block_domain'], true)) nc_reply(['error' => 'Unbekannte Aktion.'], 400);
+                    nc_reply(ap_follower_act($uid, (string)($body['actor'] ?? ''), $do) + ['status' => ap_status($uid)]);
+                }
+                nc_reply(ap_post_share($uid, (int)($body['post_id'] ?? 0), !empty($body['share'])));
+            } catch (RuntimeException $e) { nc_reply(['error' => $e->getMessage()], 400); }
         }
         default:
             nc_reply(['error' => 'Unbekannte Aktion.'], 404);

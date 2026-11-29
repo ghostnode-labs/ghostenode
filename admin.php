@@ -171,7 +171,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'db_config' => 'database.manage', 'db_test' => 'database.manage', 'db_transfer' => 'database.manage', 'db_switch' => 'database.manage',
         'db_check' => 'database.manage', 'db_dump' => 'database.manage',
         'reg_save' => 'system.manage',
-        'tasks_save' => 'system.manage', 'domains_save' => 'system.manage', 'fed_save' => 'system.manage', 'task_run' => 'system.manage', 'tasks_newkey' => 'system.manage', 'backup_delete' => 'backup.download', 'backup_now' => 'backup.download',
+        'tasks_save' => 'system.manage', 'domains_save' => 'system.manage', 'fed_save' => 'system.manage', 'ap_save' => 'system.manage', 'task_run' => 'system.manage', 'tasks_newkey' => 'system.manage', 'backup_delete' => 'backup.download', 'backup_now' => 'backup.download',
         // Nexus (VRC Nexus: Konten, Warnliste, Community, Chat)
         'nx_service' => 'admin.access', 'nx_ban' => 'admin.access', 'nx_unban' => 'admin.access', 'nx_age_revoke' => 'nexus.age', 'nx_age_grant' => 'nexus.age', 'nx_cadm' => 'nexus.community', 'nx_cron' => 'admin.access',
         'nx_warn_settings' => 'admin.access', 'nx_warn_update' => 'admin.access', 'nx_warn_delete' => 'admin.access', 'nx_warn_clear' => 'admin.access', 'nx_warn_appeal' => 'admin.access',
@@ -410,6 +410,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime') WHERE id = ?")->execute([password_hash($pw, PASSWORD_DEFAULT), $uid]);
                     }
                     if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid);   // neu anmelden lassen
+                    if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));
                     audit('Benutzer geändert', $username . ' · Rolle #' . $role . ($active ? '' : ' · deaktiviert') . ($pw !== '' ? ' · Passwort neu gesetzt' : ''), 'security');
                     $msg = 'Benutzer „' . $username . '“ gespeichert.';
@@ -429,6 +430,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($uid === (int)$me['id']) throw new InvalidArgumentException('Du kannst dich nicht selbst löschen.');
                 $assert_can_touch($u);
                 if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
+                require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 audit('Benutzer gelöscht', $u['username'], 'security');
                 $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
@@ -708,6 +710,14 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$res[$tid]['ok']) throw new InvalidArgumentException(TASKS[$tid][1] . ': ' . $res[$tid]['text']);
                 $msg = TASKS[$tid][0] . ' ' . TASKS[$tid][1] . ': ' . $res[$tid]['text'] . ' (' . $res[$tid]['seconds'] . ' s)';
                 break;
+            // ---------- 9.2: Fediverse / ActivityPub (nur Inhaber) ----------
+            case 'ap_save': {
+                if (empty($me['role_is_system'])) throw new InvalidArgumentException('Nur der Inhaber darf ActivityPub ändern.');
+                require_once __DIR__ . '/inc/modules/activitypub.php';
+                try { $msg = ap_admin_action($_POST); } catch (RuntimeException $e) { throw new InvalidArgumentException($e->getMessage()); }
+                audit('ActivityPub', (string)($_POST['do'] ?? '') . ' – ' . $msg);
+                break;
+            }
             // ---------- 8.1: Föderation (nur Inhaber) ----------
             case 'fed_save': {
                 if (empty($me['role_is_system'])) throw new InvalidArgumentException('Nur der Inhaber darf die Föderation ändern.');
@@ -2006,6 +2016,7 @@ function bytes(int $b): string {
                     <input type="url" name="url" placeholder="https://partner.example" aria-label="Adresse des Partner-Servers" required style="flex:1"><button class="btn btn-sm btn-gold">➕ Partner</button></form><?php endif; ?>
             </div>
             <?php endif; ?>
+            <?php if (!empty($me['role_is_system'])) { require_once __DIR__ . '/inc/admin/ap_card.php'; ap_admin_card(); } ?>
             <?php if (!empty($me['role_is_system'])): require_once __DIR__ . '/inc/modules/domains.php'; $dc = dom_cfg(); ?>
             <form method="POST" class="panel" id="domains"><input type="hidden" name="tab" value="system"><input type="hidden" name="action" value="domains_save">
                 <div class="panel-title"><span>// 🌐 Domains &amp; Weiterleitungen</span><span class="muted small"><?php echo count($dc['domains']); ?> Domains · <?php echo count($dc['redirects']); ?> Kurz-Links</span></div>

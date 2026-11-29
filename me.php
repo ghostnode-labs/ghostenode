@@ -43,6 +43,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             case 'seen': me_notes_seen($uid); $msg = 'Alles als gelesen markiert.'; break;
             case 'priv': $msg = me_privacy_act($uid, (string)($_POST['do'] ?? ''), $_POST); break;   // 8.1 Datenschutz-Center
+            case 'ap_set':   // 9.2 Fediverse: alle Schalter auf einmal (nicht angehakt = aus)
+                require_once __DIR__ . '/inc/modules/activitypub.php';
+                ap_set($uid, array_combine(array_keys(AP_USER_KEYS), array_map(fn($k) => !empty($_POST[$k]) ? 1 : 0, array_keys(AP_USER_KEYS))));
+                $msg = 'Fediverse-Einstellungen gespeichert.'; break;
+            case 'ap_follower':
+                require_once __DIR__ . '/inc/modules/activitypub.php';
+                $do = (string)($_POST['do'] ?? '');
+                if (!in_array($do, ['accept', 'reject', 'remove', 'block_actor', 'block_domain'], true)) throw new RuntimeException('Unbekannte Aktion.');
+                $msg = ap_follower_act($uid, (string)($_POST['actor'] ?? ''), $do)['msg']; break;
+            case 'ap_unblock':
+                require_once __DIR__ . '/inc/modules/activitypub.php';
+                ap_block_remove((string)($_POST['kind'] ?? '') === 'actor' ? 'actor' : 'domain', (string)($_POST['value'] ?? ''), $uid); $msg = 'Sperre aufgehoben.'; break;
+            case 'ap_share':
+                require_once __DIR__ . '/inc/modules/activitypub.php';
+                $r = ap_post_share($uid, (int)($_POST['post'] ?? 0), !empty($_POST['share']));
+                $msg = $r['share'] ? ($r['federated'] ? 'Beitrag wird im Fediverse geteilt.' : 'Zum Teilen markiert – erscheint, sobald dein Fediverse-Profil an ist.') : 'Beitrag wird nicht mehr geteilt (Löschung an die Follower).'; break;
             case 'delete':
                 me_delete(user_load($uid) + $me, (string)($_POST['confirm'] ?? ''), (string)($_POST['password'] ?? ''));
                 auth_logout();
@@ -52,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $err = $e->getMessage(); }
 }
 $p = me_get($uid); $d = $p['d'];
-$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'privacy' => ['🛡', 'Datenschutz']];
+$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'privacy' => ['🛡', 'Datenschutz']];
 if (!isset($TABS[$tab])) $tab = 'notes';
 $notes = $tab === 'notes' ? me_notes($me) : [];
 $unread = $tab === 'notes' ? count(array_filter($notes, fn($n) => $n['new'])) : 0;
@@ -117,6 +133,28 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <button class="btn btn-gold">💾 Speichern</button>
 <?php if ($p['public'] && $p['slug']): ?> <a class="btn" href="u/<?php echo e(rawurlencode($p['slug'])); ?>" target="_blank" rel="noopener">👁 Ansehen</a><?php endif; ?>
 <p class="muted">Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 🔞-Einstellungen, Geräte oder deine Welt. Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.</p></form>
+
+<?php elseif ($tab === 'fedi'): require_once __DIR__ . '/inc/modules/activitypub.php'; $as = ap_status($uid); $pend = ap_followers_list($uid, 'pending', 1, 100); $fol = ap_followers_list($uid, 'accepted', 1, 200); $blk = ap_blocks_of($uid);
+$fa = fn($actor, $do, $label, $cls = '') => '<form method="POST" style="display:inline"><input type="hidden" name="tab" value="fedi"><input type="hidden" name="action" value="ap_follower"><input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="actor" value="' . e($actor) . '"><button class="btn btn-sm ' . $cls . '">' . $label . '</button></form>';
+$myPosts = []; $vid = ap_vrc_of($uid);
+if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap FROM comm_posts WHERE author = ? AND rating = 'sfw' AND parent = 0 AND status = 'visible' ORDER BY id DESC LIMIT 20"); $st->execute([$vid]); $myPosts = $st->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { $myPosts = []; } } ?>
+<form method="POST" class="me-card"><input type="hidden" name="tab" value="fedi"><input type="hidden" name="action" value="ap_set"><h3>🐘 Profil im Fediverse zeigen (ActivityPub)</h3>
+<?php if (!$as['enabled_site']): ?><p class="muted">ActivityPub ist auf dieser Webseite noch nicht freigegeben. Deine Einstellungen werden gespeichert und gelten, sobald die Besitzerin es einschaltet.</p><?php endif; ?>
+<?php if (!$as['profile_public']): ?><p class="bad">Erst die <a href="me.php?tab=profile">öffentliche Profilseite</a> einschalten – das Fediverse zeigt nur, was dort freigegeben ist.</p><?php endif; ?>
+<p class="muted">Leute auf Mastodon, Misskey, Pixelfed &amp; Co. können dir folgen und sehen deinen Namen, freigegebene Profilfelder und Beiträge, die du teilst. <b>Öffentlich und dauerhaft: Fremde Server können Kopien behalten, auch nach dem Ausschalten.</b> Nie geteilt werden 18+-Inhalte, deine E-Mail und VRChat-IDs (außer dem Link unten, wenn du ihn erlaubst).</p>
+<?php foreach (['on' => 'Profil im Fediverse zeigen', 'approve' => 'Folgeanfragen bestätigen (empfohlen)', 'posts_auto' => 'Neue öffentliche Community-Beiträge automatisch teilen', 'followers_public' => 'Follower öffentlich zeigen', 'discoverable' => 'In Verzeichnissen und Suchen der anderen Server auffindbar', 'vrchat_link' => 'VRChat-Profil verlinken (nur wenn auf der Profilseite freigegeben; enthält deine VRChat-ID)'] as $k => $l): ?>
+<div class="me-row"><label style="min-width:0"><input type="checkbox" name="<?php echo $k; ?>" value="1"<?php echo !empty($as[$k]) ? ' checked' : ''; ?>> <?php echo e($l); ?></label></div><?php endforeach; ?>
+<?php if ($as['handle'] !== '' && $as['profile_public']): ?><div class="me-row"><label>Deine Adresse</label><code data-no-i18n style="user-select:all"><?php echo e($as['handle']); ?></code> <span class="muted"><?php echo $as['live'] ? '🟢 erreichbar' : '⚪ nicht erreichbar'; ?> · <?php echo (int)$as['followers']; ?> Follower · <?php echo (int)$as['pending']; ?> Anfragen</span></div><?php endif; ?>
+<button class="btn btn-gold">💾 Speichern</button></form>
+<div class="me-card"><h3>📨 Folgeanfragen (<?php echo (int)$pend['total']; ?>)</h3><?php if (!$pend['items']): ?><p class="muted">Keine offenen Anfragen.</p><?php endif; ?>
+<?php foreach ($pend['items'] as $f): ?><div class="me-row"><span style="flex:1;min-width:200px"><b><?php echo e($f['name']); ?></b> <small class="muted" data-no-i18n><?php echo e($f['handle']); ?></small></span><?php echo $fa($f['actor'], 'accept', '✓ Annehmen', 'btn-gold') . ' ' . $fa($f['actor'], 'reject', 'Ablehnen') . ' ' . $fa($f['actor'], 'block_actor', '⛔ Sperren') . ' ' . $fa($f['actor'], 'block_domain', '⛔ Ganze Instanz'); ?></div><?php endforeach; ?></div>
+<div class="me-card"><h3>👥 Follower (<?php echo (int)$fol['total']; ?>)</h3><?php if (!$fol['items']): ?><p class="muted">Noch niemand.</p><?php endif; ?>
+<?php foreach ($fol['items'] as $f): ?><div class="me-row"><span style="flex:1;min-width:200px"><b><?php echo e($f['name']); ?></b> <small class="muted" data-no-i18n><?php echo e($f['handle']); ?></small> <small class="muted">seit <?php echo e(date('d.m.Y', (int)$f['since'])); ?></small></span><?php echo $fa($f['actor'], 'remove', 'Entfernen') . ' ' . $fa($f['actor'], 'block_actor', '⛔ Sperren') . ' ' . $fa($f['actor'], 'block_domain', '⛔ Ganze Instanz'); ?></div><?php endforeach; ?>
+<?php if ($blk): ?><h3 style="margin-top:14px">⛔ Meine Sperren</h3><?php foreach ($blk as $b): ?><div class="me-row"><span style="flex:1" data-no-i18n><?php echo e($b['value']); ?></span><form method="POST"><input type="hidden" name="tab" value="fedi"><input type="hidden" name="action" value="ap_unblock"><input type="hidden" name="kind" value="<?php echo e($b['kind']); ?>"><input type="hidden" name="value" value="<?php echo e($b['value']); ?>"><button class="btn btn-sm">Aufheben</button></form></div><?php endforeach; endif; ?></div>
+<div class="me-card"><h3>📝 Meine Community-Beiträge teilen</h3><?php if ($vid === ''): ?><p class="muted">Verbinde dein VRChat-Konto im <a href="nexus.php">VRC Nexus</a>, damit deine Community-Beiträge hier erscheinen.</p><?php elseif (!$myPosts): ?><p class="muted">Keine öffentlichen Beiträge.</p><?php endif; ?>
+<?php foreach ($myPosts as $mp): ?><form method="POST" class="me-row"><input type="hidden" name="tab" value="fedi"><input type="hidden" name="action" value="ap_share"><input type="hidden" name="post" value="<?php echo (int)$mp['id']; ?>"><input type="hidden" name="share" value="<?php echo (int)$mp['ap'] ? 0 : 1; ?>">
+<span style="flex:1;min-width:200px"><?php echo e(mb_substr((string)$mp['text'], 0, 120)); ?> <small class="muted"><?php echo e(date('d.m.Y', (int)$mp['created'])); ?></small></span><button class="btn btn-sm<?php echo (int)$mp['ap'] ? '' : ' btn-gold'; ?>"><?php echo (int)$mp['ap'] ? 'Nicht mehr teilen' : 'Im Fediverse teilen'; ?></button></form><?php endforeach; ?>
+<p class="muted">Nur SFW-Hauptbeiträge mit geprüften SFW-Bildern. 🔞-Beiträge und Antworten werden nie geteilt; ausgeblendete oder gelöschte Beiträge werden sofort zurückgezogen.</p></div>
 
 <?php elseif ($tab === 'hooks'): $hooks = (array)($d['hooks'] ?? []); ?>
 <div class="me-card"><h3>🪝 Webhooks</h3><p class="muted">Deine Adressen (z. B. ein Discord-Webhook) bekommen eine Nachricht bei neuen VRC-Nexus-Versionen und kurz vor Terminen. Nur https, keine internen Adressen; nach 10 Fehlern wird ein Webhook pausiert. 🔏 Jede Nachricht ist signiert: <code>X-GhostNode-Signature: sha256=HMAC(Schlüssel, Zeitstempel + "." + Inhalt)</code> und <code>X-GhostNode-Timestamp</code> – so kann dein Server prüfen, dass sie wirklich von GhostNode kommt (Discord ignoriert das einfach).</p>
