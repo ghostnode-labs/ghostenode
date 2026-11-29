@@ -176,3 +176,22 @@ Freigabe „Link“, nie Welt/Instanz, E-Mail oder 18+-Daten, noindex (Kopfzeile
 (Rewrite in `.htaccess`, sonst Weiterleitung über `go.php` ohne offene Weiterleitung), Föderation nur mit freigegebenem Text, Datenexport; OAuth-Code mit Scope
 `presence` → Token nur als SHA-256, `GET presence` nur freigegebene Felder, Forum-Token darf nicht `read`, `POST presence/batch` (Reihenfolge, `null` für ungültige/
 widerrufene/fremde Schlüssel, höchstens 100), Widerruf durch Forum oder Person, gesperrtes Konto bekommt kein Token; `site.tsv` ohne doppelte Einträge.
+
+## Fediverse / ActivityPub (ap.php, inc/modules/activitypub.php, 9.2)
+
+Reine PHP-Tests mit Testkonten, Wegwerf-RSA-Testschlüsseln und nachgebildeten fremden Servern (`$GLOBALS['__ap_http']` für Antworten, `$GLOBALS['__ap_resolve']` für DNS – der SSRF-Schutz läuft dabei echt); nie echte Fediverse-Server. Starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/activitypub_test.php            # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/activitypub_test.php     # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft: Tabellen `ap_*` + Spalte `comm_posts.ap`, Schlüssel (privater Teil nur mit secretbox verschlüsselt, `data/keys/activitypub.key` 0600), WebFinger/Actor/Outbox/Note/NodeInfo nur für freigegebene Profile
+(404 für private/gesperrte/unbekannte, 410 nach dem Ausschalten), Actor-Felder nur wie auf der Profilseite freigegeben (escapt, nur https-Links, VRChat-Link nur mit beiden Freigaben),
+`ap_publishable_post()` (NSFW, NSFW-/ungeprüfte Bilder, Antworten, ausgeblendet, nicht geteilt, gesperrt), VRChat-IDs in Beitragstexten entfernt, HTTP-Signaturen (gültig, hs2019, falscher Digest,
+Datum ±12 h, keyId-Host ≠ Actor-Host, Owner ≠ Actor, fehlende Kopfzeilen, falscher Host/Pfad, Wiederholung derselben Aktivitäts-ID, Schlüsselwechsel), Follow mit/ohne Bestätigung, Undo, Block,
+Domain-/Actor-Sperre, Obergrenze 5000, Like/Antwort nur gezählt, Flag → Moderations-Warteschlange, Update(Person) frisch geholt, Zustellung (Signatur prüfbar, Digest, geteilte Inbox einmal,
+Backoff 1 min/5 min, Aufgeben nach 3 Tagen, 410 → Follower weg), Create/Delete bei neuen/umgestuften/ausgeblendeten Beiträgen, Ausschalten/privat/Community-Sperre/deaktiviert/gelöscht →
+Delete(Actor) an alle Follower und danach keine Zustellung mehr (Schlüssel zuletzt gelöscht), SSRF (http, Port, private/Loopback/Link-Local/CGNAT/IPv6-ULA, DNS auf private IP,
+Weiterleitung auf private IP, > 2 Weiterleitungen, > 1 MB), Authorized fetch, global aus → 404, Ratenbegrenzung (429), Seiten „Mein Bereich → Fediverse“ und Admin-Karte, und dass in keiner Antwort und
+keiner Zustellung 18+-Inhalte, `nsfw_bio` oder VRChat-IDs ohne Freigabe auftauchen.
