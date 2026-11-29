@@ -252,6 +252,7 @@ function nx_verified18(array $a): bool { return (int)($a['age_until'] ?? 0) > nx
 /** Darf dieses Konto NSFW-Inhalte bekommen? – von JEDEM NSFW-Endpunkt aufzurufen */
 function nx_nsfw_allowed(array &$a): bool {
     if (empty($a['nsfw_on'])) return false;
+    if (nx_private_on((string)($a['vrc_id'] ?? ''))) return false;   // 9.4: Ein-Klick-Privat – 18+ auf der Webseite aus, für Partner „nicht verfügbar“
     if (!nx_verified18($a)) return false;
     return !empty($a['nsfw_on']);
 }
@@ -268,13 +269,19 @@ function nx_set_nsfw(array &$a, bool $on): array {
     return nx_public($a);
 }
 function nx_recheck(array &$a): array { return nx_public($a); }   // 9.4: bestätigt wird nur auf dem eigenen Profil (me.php#age)
+/** 9.4: Ein-Klick-Privat an? (Einstellung nx_priv_<vrc_id>, inc/modules/adult94.php) */
+function nx_private_on(string $vid): bool {
+    if ($vid === '') return false;
+    $j = json_decode((string)setting('nx_priv_' . strtolower($vid), ''), true);
+    return is_array($j) && !empty($j['on']);
+}
 /** Kontoinfo für die App (ohne Interna) */
 function nx_public(array $a): array {
     $v = nx_verified18($a);
     return ['vrc_id' => $a['vrc_id'], 'name' => $a['display_name'], 'created' => (int)$a['created'],
         'verified18' => $v, 'age_source' => 'website', 'age_status' => $a['age_status'], 'age_checked' => (int)$a['age_checked'], 'age_until' => $v ? (int)$a['age_until'] : 0,
         'age_confirm_url' => 'me.php#age',
-        'nsfw_on' => $v && !empty($a['nsfw_on']), 'roles' => array_values(array_filter([$v ? 'Verified 18+' : '', nw_is_owner($a['vrc_id']) ? 'Admin' : '']))];
+        'nsfw_on' => $v && !empty($a['nsfw_on']), 'private' => nx_private_on((string)$a['vrc_id']), 'roles' => array_values(array_filter([$v ? 'Verified 18+' : '', nw_is_owner($a['vrc_id']) ? 'Admin' : '']))];
 }
 function nx_devices(array $a): array {
     $st = nx_db()->prepare('SELECT substr(token_hash, 1, 12) AS id, name, created, last_seen FROM nexus_devices WHERE vrc_id = ? ORDER BY last_seen DESC');

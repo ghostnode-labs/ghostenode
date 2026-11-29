@@ -71,7 +71,7 @@ function fed_local_items(): array {
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $d = json_decode((string)$r['data'], true) ?: [];
             if (empty($d['federate'])) continue;
-            $items[] = ['kind' => 'profile', 'ref' => (string)$r['slug'], 'name' => mb_substr((string)($r['display_name'] ?: $r['slug']), 0, 60), 'text' => in_array('bio', me_pub_fields($d), true) ? mb_substr((string)($d['bio'] ?? ''), 0, 300) : '', 'url' => fed_base() . '/u.php?n=' . rawurlencode((string)$r['slug'])];   // 9.2: Text nur, wenn freigegeben
+            $items[] = ['kind' => 'profile', 'ref' => (string)$r['slug'], 'name' => mb_substr((string)($r['display_name'] ?: $r['slug']), 0, 60), 'text' => in_array('bio', me_pub_fields($d), true) && !me_bio_held($d) ? mb_substr((string)($d['bio'] ?? ''), 0, 300) : '', 'url' => fed_base() . '/u.php?n=' . rawurlencode((string)$r['slug'])];   // 9.2: Text nur, wenn freigegeben
         }
     } catch (Throwable $e) { /* egal */ }
     return array_slice($items, 0, FED_MAX_ITEMS);

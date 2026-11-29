@@ -11,6 +11,7 @@
  *   POST nexusacct.php?a=verify   {"vrc_id","device"}           → {"token":"…","account":{…}}  (Bio wird über das Dienst-Konto geprüft)
  *   POST nexusacct.php?a=me       {"token"}                     → {"account":{…},"devices":[…]}
  *   POST nexusacct.php?a=nsfw     {"token","on":true|false}     → {"account":{…}}              (nur mit Verified 18+)
+ *   POST nexusacct.php?a=private  {"token","on":true|false}     → {"account":{…,"private":bool}}  (9.4 Ein-Klick-Privat, inc/modules/adult94.php)
  *   POST nexusacct.php?a=age      {"token","status"}            → {"account":{…}}  (9.4: wird ignoriert – 18+ nur über me.php#age)
  *   POST nexusacct.php?a=recheck  {"token"}                     → {"account":{…}}
  *   POST nexusacct.php?a=peer     {"token","uid"}              → {"nsfw":bool,"known":bool}  (nur mit eigener Freigabe und nur für Personen
@@ -67,6 +68,11 @@ if (isset($_GET['a'])) {
         switch ($a) {
             case 'me': nx_verified18($acc); $out(['account' => nx_public($acc), 'devices' => nx_devices($acc)]);
             case 'nsfw': $out(['account' => nx_set_nsfw($acc, !empty($in['on']))]);
+            case 'private': {   // 9.4 Ein-Klick-Privat von einem Gerät (an breitet sich auf alle Geräte aus; aus nur bewusst)
+                require_once __DIR__ . '/inc/modules/adult94.php';
+                a94_private_set((string)$acc['vrc_id'], !empty($in['on']), 'app');
+                $out(['account' => nx_public(nx_account((string)$acc['vrc_id']))]);
+            }
             case 'recheck': $out(['account' => nx_recheck($acc)]);
             case 'age': $out(['account' => nx_report_age($acc, ''), 'ignored' => true, 'msg' => '18+ bestätigst du auf der Webseite: Mein Bereich → „18+ über VRChat bestätigen“.']);   // 9.4: keine Selbstauskunft
             case 'peer': {

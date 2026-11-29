@@ -339,3 +339,18 @@ BASE=http://127.0.0.1:8931 PAGES=design.php,index.php node tools/tests/contrast_
 Geprüft werden: tokens.css aus `assets/design/tokens.json` aktuell, Prüfsumme von components.css (gleiche Datei im App-Repo), Kontrast aller Paare in
 GhostNode/Hell/Warm, Einbindung vor hig.css, HUD-Variablen mit Rückfallwerten, die Beispiel-Dateien in `fixtures/widget-layout/` (identisch im App-Repo),
 Export ohne Inhalte, Import (Anmeldung + CSRF, strenge Prüfung, frische Widgets), Rundweg „ausgeblendet“ und design.php öffentlich im 4er-Raster.
+## Webseite 9.4 (Community-Räume, Auto-Moderation mit Mensch-Kontrolle)
+
+Reine PHP-Tests mit Testkonten (Wegwerf-Datenordner); starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/spaces94_test.php               # SQLite
+php my.php tools/tests/spaces94_test.php        # gegen ein lokales Test-MariaDB (wie oben)
+DEBUG=1 php tools/tests/spaces94_test.php       # bei Fehlern zusätzlich die HTTP-Antwort bzw. die Fehlermeldung ausgeben
+```
+
+Geprüft werden: Opt-in (Dienst aus, Bedingungen, Kontoalter, Grenzen), Rollen nur je Raum (Rangfolge, Besitzer:in unantastbar, Rechte der Webseite zählen im Raum nicht),
+keine Querzugriffe zwischen Räumen (Mitglieder, Pinnwand, Termine, Warteschlange, Entscheidungen über die URL eines anderen Raums), Einladungslinks, Sperren,
+Regeln der Auto-Moderation (Wortliste, Links, Kurz-/Einladungslinks, neue Konten, Spam-Merkmale, Raten, Meldeschwelle) – nur markieren/zurückhalten/ausblenden, nie löschen –,
+Prüfen mit Grund, Hinweis an die Person, Einspruch mit Vier-Augen-Prinzip, Rückmeldungen und Profiltexte (Bereich Webseite), Export/Löschen durch die Besitzer:in,
+Konto-Löschung, Plattform-Sperre (spaces.manage), Admin-Tabs, CSRF.

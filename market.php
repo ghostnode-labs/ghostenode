@@ -127,6 +127,9 @@ $allTags = [];
 foreach ($items as $i) foreach ($i['tags'] as $t) $allTags[$t] = ($allTags[$t] ?? 0) + 1;
 arsort($allTags);
 $permChips = fn(array $perms) => implode('', array_map(fn($p) => '<span class="mk-perm">' . (MK_PERMS[$p][0] ?? '?') . ' ' . e(MK_PERMS[$p][1] ?? $p) . '</span>', $perms)) ?: '<span class="mk-perm ok">✔ keine besonderen Rechte</span>';
+/** 9.4 Plugins 2.0: Abzeichen, Einstellungs-Seite, eigenes Panel */
+$v2Chips = fn(array $x) => (($x['format'] ?? 1) === 2 ? '<span class="mk-chip mk-v2" title="Neues Plugin-Format: Rechte einzeln wählbar, Einstellungs-Seite, eigenes Panel (VRC Nexus ab 9.4)">✦ Plugins 2.0</span>' : '')
+    . (!empty($x['settings']) ? '<span class="mk-chip">⚙ Einstellungs-Seite</span>' : '') . (!empty($x['panel']) ? '<span class="mk-chip">🪟 Eigenes Panel</span>' : '');
 $appChips = fn(array $apps) => implode('', array_map(fn($a) => '<span class="mk-chip">' . (MK_APPS[$a][0] ?? '') . ' ' . e(MK_APPS[$a][2] ?? $a) . '</span>', $apps));
 $fmtSize = fn(int $b) => $b > 1048576 ? round($b / 1048576, 1) . ' MB' : max(1, round($b / 1024)) . ' KB';
 $stars = function (array $r): string {
@@ -210,6 +213,7 @@ $ST = MKT_STATUS;
 .mk-chip { font-size: .75rem; padding: 2px 8px; border: 1px solid var(--border-color); color: #c3ccd8; border-radius: 999px; }
 .mk-perm { font-size: .75rem; padding: 2px 8px; border: 1px solid var(--accent-gold); color: var(--accent-gold); border-radius: 999px; }
 .mk-perm.ok { border-color: #4ade80; color: #4ade80; }
+.mk-v2 { border-color: var(--accent-cyan, #38d5e6); }
 .mk-meta { display: flex; gap: 10px; flex-wrap: wrap; font-size: .78rem; color: var(--text-muted); align-items: center; }
 .mk-stars { color: var(--accent-gold); } .mk-stars small { color: var(--text-muted); } .mk-stars.none { color: var(--text-muted); }
 .mk-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
@@ -285,7 +289,7 @@ $ST = MKT_STATUS;
                 <div class="mk-sub"><span class="mk-type"><?= $kindLabel[0] ?> <?= e($kindLabel[2]) ?></span><?= isset($x['version']) && $i['type'] === 'plugin' ? e($x['version']) . ' · ' : '' ?><?= $authorLink($i) ?><?= $i['category'] !== '' ? ' · ' . e($i['category']) : '' ?></div></div></header>
             <?php if ($i['type'] === 'theme'): ?><?= tm_preview_html($x['theme']) ?><?php endif; ?>
             <?php if ($i['description'] !== ''): ?><p><?= nl2br(e($i['description'])) ?></p><?php endif; ?>
-            <?php if ($i['type'] === 'plugin'): ?><div class="mk-chips"><?= $appChips($x['apps']) ?></div><div class="mk-chips"><?= $permChips($x['permissions']) ?></div><?php endif; ?>
+            <?php if ($i['type'] === 'plugin'): ?><div class="mk-chips"><?= $v2Chips($x) ?><?= $appChips($x['apps']) ?></div><div class="mk-chips"><?= $permChips($x['permissions']) ?></div><?php endif; ?>
             <?php if ($i['type'] === 'widget' && $x['login']): ?><div class="mk-chips"><span class="mk-chip">🔒 Anmeldung nötig</span></div><?php endif; ?>
             <?php if ($i['tags']): ?><div class="mk-chips"><?php foreach ($i['tags'] as $t): ?><button type="button" class="mk-tag" data-tag="<?= e($t) ?>" aria-pressed="false">#<?= e($t) ?></button><?php endforeach; ?></div><?php endif; ?>
             <?php if (isset(MKT_PKG_KINDS[$i['type']])): ?>

@@ -164,6 +164,7 @@
 :root[data-site-theme="warm"] .rm-st-done { color: #141413; border-color: #788c5d; }
 :root[data-site-theme="warm"] .rm-list div { border: 1px solid rgba(217,119,87,0.14); background: rgba(217,119,87,0.04); }
 :root[data-site-theme="warm"] .rm-login { background: rgba(106,155,204,0.06); }
+:root[data-site-theme="warm"] .rm-flash { border: 1px solid var(--accent-green,#788c5d); }
 /* ---- admin.css ---- */
 :root[data-site-theme="warm"] .gate-box { box-shadow: 0 0 40px rgba(217,119,87,0.05); }
 :root[data-site-theme="warm"] .gate-box::before { background: linear-gradient(transparent 0, rgba(217,119,87,0.06) 50%, transparent 100%); }
@@ -541,6 +542,9 @@
 :root[data-site-theme="warm"] .cmd-box { background: rgba(250,249,245,0.98); box-shadow: 0 0 40px rgba(217,119,87,0.15); }
 :root[data-site-theme="warm"] .cmd-list li.on, :root[data-site-theme="warm"] .cmd-list li:hover { background: rgba(217,119,87,0.12); }
 :root[data-site-theme="warm"] .cmd-foot { border-top: 1px solid rgba(20,20,19,0.1); }
+/* ---- daten18.php ---- */
+:root[data-site-theme="warm"] .a94-msg { background: rgba(106,155,204,0.08); }
+:root[data-site-theme="warm"] .a94-msg.bad { border-left-color: #e5736a; }
 /* ---- dev.php ---- */
 :root[data-site-theme="warm"] pre.dv { background: rgba(250,249,245,0.53); }
 /* ---- discord.css ---- */
@@ -790,6 +794,8 @@
 :root[data-site-theme="warm"] .search-box:focus { box-shadow: 0 0 10px rgba(106,155,204,0.12); }
 :root[data-site-theme="warm"] .card:hover { box-shadow: 0 4px 15px rgba(106,155,204,0.09); }
 :root[data-site-theme="warm"] .icon-wrapper { background-color: rgba(106,155,204,0.08); border: 1px solid rgba(106,155,204,0.2); }
+/* ---- hilfe.php ---- */
+:root[data-site-theme="warm"] .hw-body pre { background: rgba(250,249,245,0.27); }
 /* ---- inc/admin/market_tab.php ---- */
 :root[data-site-theme="warm"] .mka-prev { color: #141413; }
 :root[data-site-theme="warm"] .mka-chip { color: #141413; }
@@ -916,6 +922,7 @@
 :root[data-site-theme="warm"] .mk-card p { color: #141413; }
 :root[data-site-theme="warm"] .mk-chip { color: #141413; }
 :root[data-site-theme="warm"] .mk-perm.ok { border-color: #788c5d; color: #141413; }
+:root[data-site-theme="warm"] .mk-v2 { border-color: var(--accent-cyan, #d97757); }
 :root[data-site-theme="warm"] .mk-prev { background: rgba(250,249,245,0.38); color: #141413; }
 :root[data-site-theme="warm"] .mk-rate button[aria-pressed="true"] { background: rgba(106,155,204,0.16); }
 :root[data-site-theme="warm"] .mk-form label { color: #141413; }

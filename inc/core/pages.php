@@ -55,6 +55,9 @@ const PAGE_DEFAULTS = [
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
     'archiv.php'           => ['Archiv', '🗄', 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks', 'Community', 'public'],
     'feedback.php'         => ['Rückmelde-Center', '💡', 'Ideen und Fehler melden, Ideen unterstützen und den Stand verfolgen', 'Community', 'public'],
+    'hilfe.php'            => ['Hilfe-Wiki', '📚', 'Hilfe-Artikel zu VRC Nexus in Deutsch, Englisch, Französisch und Japanisch – mit Suche, Kategorien und Verlinkungen', 'Community', 'public'],
+    'spaces.php'           => ['Community-Räume', '🏘', 'Verwaltete Räume für Gruppen und Clubs: Mitglieder, Termine, Regeln, Anfragen, Pinnwand und Moderation', 'Community', 'public'],
+    'moderation.php'       => ['Moderations-Hinweise', '🛡', 'Was die Moderation zu deinen Inhalten entschieden hat – mit Grund, Stand und Einspruch', 'Community', 'users'],
     'newsletter.php'       => ['Creator-Newsletter', '📰', 'Neuigkeiten für Creator per E-Mail – nur mit Bestätigung, Abmelden mit einem Klick', 'Community', 'public'],
     'design.php'           => ['Design-System', '🎨', 'Gemeinsame Farben, Schrift und Bausteine von Webseite und VRC Nexus – lebende Übersicht', 'System', 'public'],
     'datenschutz.php'      => ['Datenschutz', '🛡', 'Datenschutzerklärung für die Webseite und die Apps (VRC Nexus, D2 Nexus, Discord-Bot)', 'System', 'public'],
@@ -72,7 +75,9 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php
     // interne Seiten (Anmeldung für Fremd-Apps, Entwickler, Themes, Übersetzen, Föderation, 404, Status) – direkt erreichbar, aber nicht im Menü
     'oauth.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php', 'errors.php',
     // 9.x: Discord-Zentrale + Bot-Dashboard sind ein Menüpunkt „Discord“ (discord.php); botdash.php bleibt als Anmelde-Schritt, botapi.php ist die Bot-Schnittstelle
-    'botdash.php', 'botapi.php'];
+    'botdash.php', 'botapi.php',
+    // 9.4: 🔞 18+-Zentrale (Daten & Ein-Klick-Privat, Regeln) – nie im öffentlichen Menü, erreichbar aus App, Nexus Web und Bot
+    'daten18.php', 'regeln18.php'];
 
 /** Umbenannte Dateien: alter Name => neuer Name (Einstellungen der Kachel bleiben erhalten) */
 const PAGE_RENAMES = ['vrcx.php' => 'nexus.php'];
