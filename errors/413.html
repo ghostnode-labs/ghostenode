@@ -1,0 +1,53 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="robots" content="noindex,nofollow"><title>413 · Datei oder Anfrage zu groß · GhostNode</title><link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📦</text></svg>"><style>:root{--e-bg:#040609;--e-card:#0a1018;--e-line:#26394d;--e-text:#e6edf5;--e-muted:#8da0b6;--e-cyan:#38d5e6;--e-gold:#f3c262;--e-red:#ff6b6b;--e-btn:#f3c262;--e-btn-t:#040609;--e-glow:.35;color-scheme:dark}
+:root[data-site-theme="warm"]{--e-bg:#faf9f5;--e-card:#e8e6dc;--e-line:#b0aea5;--e-text:#141413;--e-muted:#56544d;--e-cyan:#2d5a87;--e-gold:#8f3e1f;--e-red:#9b1c1c;--e-btn:#d97757;--e-btn-t:#141413;--e-glow:0;color-scheme:light}
+html{background:var(--e-bg)}
+body.gn-eb::before{display:none!important}   /* Raster-Hintergrund der HUD-Seiten stört die Schrift und die Tasten */
+body.gn-eb{margin:0;min-height:100vh;background:var(--e-bg);color:var(--e-text);font:16px/1.6 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;display:flex;flex-direction:column}
+:root[data-site-theme="warm"] body.gn-eb{font-family:Lora,Georgia,serif}
+main.gn-err{flex:1;display:flex;align-items:center;justify-content:center;padding:clamp(24px,6vh,72px) 16px;box-sizing:border-box;width:100%}
+.ge-card{position:relative;overflow:hidden;box-sizing:border-box;width:100%;max-width:720px;background:var(--e-card);border:1px solid var(--e-line);border-radius:14px;padding:clamp(24px,5vw,48px);text-align:center;box-shadow:0 14px 44px rgba(0,0,0,.28)}
+.tone-cyan{--a:var(--e-cyan)}.tone-gold{--a:var(--e-gold)}.tone-red{--a:var(--e-red)}
+.ge-card::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--a)}
+.ge-art{width:clamp(96px,22vw,132px);margin:0 auto 6px}
+.ge-svg{width:100%;height:auto;display:block;overflow:visible}
+.ge-svg .st,.ge-svg .st2,.ge-svg .st3,.ge-svg .st4{fill:none;stroke:var(--a);stroke-linecap:round;stroke-linejoin:round}
+.ge-svg .st{stroke-width:4}.ge-svg .st2{stroke-width:5}.ge-svg .st3{stroke-width:6}.ge-svg .st4{stroke-width:14;stroke-linecap:butt}
+.ge-svg .fl{fill:var(--e-text);fill-opacity:.1;stroke:var(--a);stroke-width:5;stroke-linejoin:round}
+.ge-svg .fl2{fill:var(--a)}.ge-svg .ey{fill:var(--a)}
+.ge-svg .eye{fill:var(--a);filter:drop-shadow(0 0 6px var(--a))}.ge-svg .pup{fill:var(--e-card)}
+.ge-kicker{margin:6px 0 0;font:700 .75rem/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.28em;text-transform:uppercase;color:var(--a)}
+.ge-code{position:relative;margin:0;font:800 clamp(5rem,22vw,9.5rem)/1 "Segoe UI",system-ui,Arial,sans-serif;letter-spacing:.02em;color:var(--a);text-shadow:0 0 32px color-mix(in srgb,var(--a) calc(var(--e-glow)*130%),transparent)}
+:root[data-site-theme="warm"] .ge-code{font-family:Poppins,Arial,sans-serif}
+h1.ge-h{text-transform:none;text-shadow:none;margin:4px 0 10px;font-size:clamp(1.35rem,4.5vw,1.9rem);font-weight:700;line-height:1.25;color:var(--e-text);letter-spacing:.01em}
+:root[data-site-theme="warm"] h1.ge-h{font-family:Poppins,Arial,sans-serif}
+.ge-text,.ge-detail,.ge-hint{margin:0 auto 10px;max-width:56ch;color:var(--e-muted);font-size:1rem}
+.ge-detail{color:var(--e-text)}
+.ge-hint{font-size:.875rem}
+.ge-path{display:inline-block;max-width:100%;overflow-wrap:anywhere;font:.8125rem/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--e-muted);background:rgba(128,128,128,.14);border-radius:6px;padding:2px 8px}
+.ge-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:20px}
+.ge-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 20px;box-sizing:border-box;border-radius:10px;border:1px solid var(--e-line);background:transparent;color:var(--e-text);font-size:.9375rem;font-weight:600;line-height:1;font-family:inherit;text-decoration:none;cursor:pointer}
+.ge-btn:hover{border-color:var(--a);color:var(--a)}
+.ge-btn.pri{background:var(--e-btn);border-color:var(--e-btn);color:var(--e-btn-t)}
+.ge-btn.pri:hover{filter:brightness(1.08);color:var(--e-btn-t)}
+.ge-btn:focus-visible{outline:3px solid var(--e-gold);outline-offset:3px}
+.ge-meta{margin:22px 0 0;font-size:.8125rem;color:var(--e-muted)}
+.ge-meta code{font:700 .875rem ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--e-text);background:rgba(128,128,128,.16);border-radius:6px;padding:2px 8px;user-select:all}
+.ge-meta a{color:var(--a)}
+/* 403: streng und „böse“ – roter Rand, Rasterlinien, flackernder Schriftzug */
+.is-403 .ge-card{border-color:var(--e-red);box-shadow:0 0 0 1px color-mix(in srgb,var(--e-red) 40%,transparent),0 0 60px color-mix(in srgb,var(--e-red) calc(var(--e-glow)*130%),transparent)}
+.is-403 .ge-card::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,60,60,.05) 3px 4px)}
+.is-403 .ge-kicker{letter-spacing:.34em}
+.is-403 .ge-code::before,.is-403 .ge-code::after{content:attr(data-t);position:absolute;left:0;right:0;top:0;opacity:.0}
+.is-403 .ge-svg .eye{animation:ge-eye 3.2s ease-in-out infinite}
+.is-403 .ge-code{animation:ge-flick 5s steps(1,end) infinite}
+.is-403 .ge-code::before{color:var(--e-cyan);clip-path:inset(0 0 55% 0);animation:ge-gl1 5s steps(1,end) infinite}
+.is-403 .ge-code::after{color:#ff2d55;clip-path:inset(55% 0 0 0);animation:ge-gl2 5s steps(1,end) infinite}
+.is-404 .ge-svg{animation:ge-float 4s ease-in-out infinite}
+@keyframes ge-eye{0%,100%{filter:drop-shadow(0 0 3px var(--a))}50%{filter:drop-shadow(0 0 12px var(--a))}}
+@keyframes ge-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@keyframes ge-flick{0%,92%,100%{opacity:1}93%{opacity:.75}94%{opacity:1}96%{opacity:.8}}
+@keyframes ge-gl1{0%,91%,100%{opacity:0;transform:none}92%{opacity:.8;transform:translate(-4px,1px)}95%{opacity:.8;transform:translate(3px,-1px)}97%{opacity:0}}
+@keyframes ge-gl2{0%,93%,100%{opacity:0;transform:none}94%{opacity:.8;transform:translate(4px,-1px)}96%{opacity:.8;transform:translate(-3px,1px)}98%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.is-403 .ge-code::before,.is-403 .ge-code::after{display:none}}
+@media (prefers-contrast:more){.ge-card{border-width:2px}.ge-text,.ge-hint,.ge-meta{color:var(--e-text)}}
+@media (prefers-reduced-transparency:reduce){.is-403 .ge-card::after{display:none}}</style><script>try{if(localStorage.getItem("gnSiteTheme")==="warm")document.documentElement.setAttribute("data-site-theme","warm")}catch(e){}</script></head><body class="gn-eb is-413" data-no-sitenav><main class="gn-err tone-cyan" id="main"><div class="ge-card"><div class="ge-art"><svg class="ge-svg ge-i-box" viewBox="0 0 120 120" role="img" aria-hidden="true" focusable="false"><path class="st3" d="M20 44l40-20 40 20v44l-40 20-40-20z"/><path class="st" d="M20 44l40 20 40-20M60 64v44"/></svg></div><p class="ge-kicker">System // 413</p><p class="ge-code" data-t="413" aria-hidden="true">413</p><h1 class="ge-h">Datei oder Anfrage zu groß</h1><p class="ge-text">Das Gesendete ist größer als erlaubt. Wähle eine kleinere Datei oder kürze den Inhalt.</p><div class="ge-actions"><a class="ge-btn pri" href="/index.php">Zur Startseite</a><a class="ge-btn" href="#" data-back hidden>Zurück</a></div></div></main><script>(function(){var d=document;d.querySelectorAll("[data-reload]").forEach(function(a){a.addEventListener("click",function(e){e.preventDefault();location.reload()})});if(history.length>1)d.querySelectorAll("[data-back]").forEach(function(a){a.hidden=false;a.addEventListener("click",function(e){e.preventDefault();history.back()})});d.querySelectorAll('a[href^="#"]').forEach(function(a){var h=a.getAttribute("href");if(h.length>1)a.setAttribute("href",location.pathname+location.search+h)})})()</script></body></html>
