@@ -540,6 +540,9 @@
 :root[data-site-theme="warm"] .cmd-box { background: rgba(250,249,245,0.98); box-shadow: 0 0 40px rgba(217,119,87,0.15); }
 :root[data-site-theme="warm"] .cmd-list li.on, :root[data-site-theme="warm"] .cmd-list li:hover { background: rgba(217,119,87,0.12); }
 :root[data-site-theme="warm"] .cmd-foot { border-top: 1px solid rgba(20,20,19,0.1); }
+/* ---- daten18.php ---- */
+:root[data-site-theme="warm"] .a94-msg { background: rgba(106,155,204,0.08); }
+:root[data-site-theme="warm"] .a94-msg.bad { border-left-color: #e5736a; }
 /* ---- dev.php ---- */
 :root[data-site-theme="warm"] pre.dv { background: rgba(250,249,245,0.53); }
 /* ---- discord.css ---- */
