@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Test-Doubles: gefälschter mumble-server (statt Ice) und gefälschte Webseite – keine echten Server, keine echten Konten."""
+import json
+import os
+
+from gnauth import core
+from gnauth.reconcile import ChannelInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+AUTH = 'test-only-secret-0123456789abcdef0123456789'
+SYNC = 'test-sync-secret-0123456789abcdef0123456789'
+HOST = 'voice.test.invalid'
+NOW = 1800000000
+
+
+def sample():
+    with open(os.path.join(HERE, 'sample_sync.json'), encoding='utf-8') as f:
+        return json.load(f)
+
+
+class FakeServer:
+    def __init__(self):
+        self.ch = {0: ChannelInfo(0, 'Root', -1, '', 0)}
+        self.acl = {0: ([], [], True)}
+        self.conf = {'welcometext': 'alt', 'bandwidth': '72000', 'users': '100'}
+        self.users = []
+        self.kicked = []
+        self.calls = []
+        self._next = 1
+
+    def get_channels(self):
+        return dict(self.ch)
+
+    def add_channel(self, name, parent):
+        cid = self._next
+        self._next += 1
+        self.ch[cid] = ChannelInfo(cid, name, parent, '', 0)
+        self.acl[cid] = ([], [], True)
+        self.calls.append(('add', name, parent))
+        return cid
+
+    def set_channel(self, info):
+        self.ch[info.id] = info
+        self.calls.append(('state', info.id))
+
+    def get_acl(self, cid):
+        a, g, i = self.acl.get(cid, ([], [], True))
+        return list(a), list(g), i
+
+    def set_acl(self, cid, acls, groups, inherit):
+        self.acl[cid] = (list(acls), list(groups), inherit)
+        self.calls.append(('acl', cid))
+
+    def get_conf(self, key):
+        return self.conf.get(key, '')
+
+    def set_conf(self, key, value):
+        self.conf[key] = value
+        self.calls.append(('conf', key))
+
+    def get_users(self):
+        return list(self.users)
+
+    def kick(self, session, reason):
+        self.kicked.append((session, reason))
+        self.users = [u for u in self.users if u.session != session]
+
+
+class FakeSite:
+    def __init__(self, data=None, consume_ok=True, down=False):
+        self.data = data
+        self.consume_ok = consume_ok
+        self.down = down
+        self.consumed = []
+        self.maps = []
+
+    def consume(self, jti, uid):
+        if self.down:
+            raise OSError('Webseite nicht erreichbar')
+        self.consumed.append((jti, uid))
+        return self.consume_ok
+
+    def fetch(self):
+        if self.down:
+            from gnauth.website import SyncError
+            raise SyncError('down')
+        return self.data
+
+    def report_map(self, m):
+        self.maps.append(m)
+
+
+def user(session, userid, channel=0, release='VRC Nexus 6.0.0'):
+    return core.UserInfo(session, userid, 'n%d' % session, channel, release, 'win')

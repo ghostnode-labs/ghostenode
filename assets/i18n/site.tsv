@@ -303,3 +303,32 @@ Folgeanfragen bestätigen (empfohlen)	Approve follow requests (recommended)	Appr
 Meine Community-Beiträge teilen	Share my community posts	Partager mes publications de la communauté	コミュニティ投稿を共有
 Im Fediverse teilen	Share in the fediverse	Partager dans le fédivers	Fediverseで共有
 Nicht mehr teilen	Stop sharing	Ne plus partager	共有をやめる
+Sprachräume	Voice rooms	Salons vocaux	ボイスルーム
+Sprachräume eingeschaltet	Voice rooms enabled	Salons vocaux activés	ボイスルームを有効にする
+Einstellungen	Settings	Paramètres	設定
+Kanäle	Channels	Salons	チャンネル
+Neuer Kanal	New channel	Nouveau salon	新しいチャンネル
+Kanal anlegen	Create channel	Créer le salon	チャンネルを作成
+Sprach-Tokens	Voice tokens	Jetons vocaux	ボイストークン
+Automatische Kanäle	Automatic channels	Salons automatiques	自動チャンネル
+Automatische Kanäle jetzt abgleichen	Sync automatic channels now	Synchroniser les salons automatiques maintenant	自動チャンネルを今すぐ同期
+Ansicht als	View as	Voir en tant que	表示モード
+Gäste ohne Konto	Guests without an account	Invités sans compte	アカウントのないゲスト
+Gäste ohne GhostNode-Konto	Guests without a GhostNode account	Invités sans compte GhostNode	GhostNode アカウントのないゲスト
+immer aus	always off	toujours désactivé	常にオフ
+Sehen & betreten	See & enter	Voir et entrer	表示と入室
+Sprechen	Speak	Parler	発言
+Moderieren	Moderate	Modérer	モデレート
+Liegt in	Located in	Situé dans	親チャンネル
+Archiviert	Archived	Archivé	アーカイブ済み
+Abgelaufene löschen	Delete expired	Supprimer les expirés	期限切れを削除
+Offene widerrufen	Revoke open ones	Révoquer les jetons ouverts	未使用分を取り消す
+Panik-Standard für neue Nutzer	Panic default for new users	Panique par défaut pour les nouveaux utilisateurs	新規ユーザーのパニック既定値
+Willkommenstext	Welcome text	Texte de bienvenue	ウェルカムテキスト
+Token-Schlüssel	Token key	Clé des jetons	トークン鍵
+Abgleich-Schlüssel	Sync key	Clé de synchronisation	同期鍵
+Letzter Abgleich	Last sync	Dernière synchronisation	最終同期
+je Club ein Kanal	one channel per club	un salon par club	クラブごとに1チャンネル
+je VRChat-Gruppe ein Kanal	one channel per VRChat group	un salon par groupe VRChat	VRChat グループごとに1チャンネル
+je Webseiten-Rolle ein Kanal	one channel per website role	un salon par rôle du site	サイトのロールごとに1チャンネル
+Andere Mumble-Programme	Other Mumble programs	Autres programmes Mumble	ほかの Mumble プログラム

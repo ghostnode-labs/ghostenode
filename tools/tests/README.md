@@ -138,7 +138,24 @@ shellcheck -S warning tools/tests/server_root_test.sh
 
 Geprüft: Formel für `pm.*`, `innodb_buffer_pool_size` und `max_connections` (u. a. 16 Kerne / 62 GB, kleine Server, Obergrenzen), Worker-Messung, `tune.conf`
 (Übersteuern, Abschalten, Inhalt wird nie ausgeführt), Pool-Datei nur pm-Zeilen ersetzt, Prüfung schlägt fehl → alter Stand zurück und kein Neuladen, zweiter Lauf
-ohne Änderung, MariaDB-Drop-in + Übernahme ohne Neustart, keine Ausgabe von Passwörtern auf stdout, Zugangsdatei 0600 unter `/etc/ghostnode`.
+ohne Änderung, MariaDB-Drop-in + Übernahme ohne Neustart, keine Ausgabe von Passwörtern auf stdout, Zugangsdatei 0600 unter `/etc/ghostnode`;
+Voice 2.0: Schlüssel (Token ≠ Abgleich, idempotent), mumble-server.ini (Ice nur 127.0.0.1, Geheimnis, Serverpasswort, zweiter Lauf ohne Änderung),
+Pool/web.env, `mumble-auth.env` (0600), systemd-Unit (eigener Benutzer, Sandbox, keine Geheimnisse), Code-Installation idempotent, Port 6502 nie in der Firewall.
+
+## Voice-Authenticator für mumble-server (server/mumble-auth/, Python 3, GPL-2.0-or-later)
+
+Nur Mocks (gefälschter Server statt Ice, gefälschte Webseite, Test-Schlüssel) – kein echtes Ice nötig:
+
+```bash
+cd server/mumble-auth && python3 -m unittest
+```
+
+Geprüft: gnv1-Token (gültig, abgelaufen, falscher Host, falscher MAC, Payload getauscht, Gast/kein Token, PHP-Goldwert aus `vo_token_make`),
+Einmal-Nutzung (lokal + `consume` der Webseite, Webseite weg → abgelehnt), SuperUser-Notfallzugang, gesperrte Konten, Gruppen-Filter, eindeutige Namen,
+kein Token im Protokoll, ACL (Wurzel fail-closed, Reihenfolge, `!gn_v18` zuletzt), Kanal-Abgleich aus `tests/sample_sync.json` (anlegen, Eltern zuerst,
+übernehmen statt doppelt, umbenennen/verschieben/archivieren, gelöscht → gesperrt statt gelöscht, zweiter Lauf schreibt nichts), Fremd-Client-Regel,
+Kick bei Sperre/Rechteverlust/18+ ohne `gn_v18`, Signatur wie `vo_sync_sign` (PHP-Goldwert), Konfiguration (Ice nur 127.0.0.1, Schlüssel verschieden).
+`bash tools/tests/server_root_test.sh` führt diese Tests mit aus und prüft die Teile des Root-Scripts (ini-Einstellungen, Schlüssel, Unit, idempotent, keine Geheimnisse in der Ausgabe).
 
 ## Admin → 🖥 Server: Warnung bei RAM/Platte ab 80 % (inc/admin/server_tab.php)
 
@@ -195,3 +212,17 @@ Backoff 1 min/5 min, Aufgeben nach 3 Tagen, 410 → Follower weg), Create/Delete
 Delete(Actor) an alle Follower und danach keine Zustellung mehr (Schlüssel zuletzt gelöscht), SSRF (http, Port, private/Loopback/Link-Local/CGNAT/IPv6-ULA, DNS auf private IP,
 Weiterleitung auf private IP, > 2 Weiterleitungen, > 1 MB), Authorized fetch, global aus → 404, Ratenbegrenzung (429), Seiten „Mein Bereich → Fediverse“ und Admin-Karte, und dass in keiner Antwort und
 keiner Zustellung 18+-Inhalte, `nsfw_bio` oder VRChat-IDs ohne Freigabe auftauchen.
+## Voice 2.0: Sprachräume (inc/modules/voice.php, api.php?r=voice/*, Admin → 🎙 Sprachräume)
+
+Reine PHP-Tests mit Testkonten, Test-Clubs, gemockten VRChat-Gruppen (`$GLOBALS['__vo_vrc_groups']`) und zufälligen **Test**-Schlüsseln je Lauf – kein Mumble-Server, kein echtes VRChat; starten kurz einen eingebauten PHP-Server für `api.php`:
+
+```bash
+php tools/tests/voice_test.php                  # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/voice_test.php           # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden Migration 1 (`voice_settings`, `voice_channels`, `voice_tokens`, `voice_audit`, `voice_vrcgroups`), Rechte `voice.admin`/`voice.moderate`, Gruppen je Konto
+(Rolle, Clubs über die VRChat-ID, VRChat-Gruppen, `gn_v18` nur mit Verified 18+ **und** NSFW-Freigabe, gesperrte Konten ohne 18+/Clubs), automatische Kanäle je Club / VRChat-Gruppe / Rolle
+(je eigener Schalter, Archivieren statt Löschen, 18+-Club → 18+-Kanal), Sichtbarkeit (nur eigene Kanäle, Traverse, 18+ auch für Admins nur mit Freigabe, Admin-Sichten),
+Token-Format `gnv1` (HMAC, 120 s, an den Host gebunden, Manipulation abgelehnt, einmalig über `consume`, nur SHA-256 der jti gespeichert, nie im Protokoll), Rate-Limit je Konto (429),
+nur das gno_-Token der VRC-Nexus-App (kein gnk_, keine fremde OAuth-App, Gäste 401), Abgleich mit eigener Signatur (Zeitfenster, Adresse, eigener Schlüssel), Aufräum-Aufgabe und die Admin-Karte.

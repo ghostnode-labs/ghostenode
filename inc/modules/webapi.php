@@ -253,6 +253,14 @@ function wa_route(string $method, string $path, ?array $key): array {
             $in = json_decode((string)file_get_contents('php://input', false, null, 0, 20000), true) ?: [];
             return nc_create($who, ['text' => (string)($in['text'] ?? ''), 'rating' => 'sfw', 'parent' => (int)($in['parent'] ?? 0), 'media' => []]);
         }
+        /* ---------- Voice 2.0: Sprachräume (nur VRC-Nexus-App bzw. Authenticator-Dienst, siehe inc/modules/voice.php) ---------- */
+        case 'POST voice/token':
+        case 'GET voice/channels':
+        case 'GET voice/sync':
+        case 'POST voice/sync': {
+            require_once __DIR__ . '/voice.php';
+            return vo_api($method, $path, $key, (string)file_get_contents('php://input', false, null, 0, 200000));
+        }
     }
     throw new WaError('Unbekannter Endpunkt: ' . $method . ' /' . $path, 404);
 }

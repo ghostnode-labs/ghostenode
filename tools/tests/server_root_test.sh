@@ -120,9 +120,9 @@ grep -q '^OK Grundlage: 16 Kerne, 63488 MB RAM' "$OUT"; t $(( $? == 0 )) "tune_s
 [ -f "$TUNE_CONF" ] && ! grep -qv '^#' "$TUNE_CONF"; t $(( $? == 0 )) "Beispiel-tune.conf angelegt (nur Kommentare)"
 
 # ---- Geheimnisse: keine Ausgabe von Passwörtern auf dem Bildschirm (landet sonst in Cron-/Update-Protokollen)
-SECRET_RE='\$\{?(DB_PASS|FTP_PASS|MUMBLE_SUPW|MUMBLE_PASS|TURN_SECRET|LIVE_SECRET|BOT_SSO_SECRET|LAVALINK_PASSWORD|SMTP_PASS|OLD_DB_PASS|PEL_DB_PASS|PEL_OIDC_SECRET|DISCORD_TOKEN|DISCORD_CLIENT_SECRET|HYPERATE_API_KEY|YT_REFRESH_TOKEN|GN_[A-Z_]*(SECRET|TOKEN|KEY))\b'
+SECRET_RE='\$\{?(DB_PASS|FTP_PASS|MUMBLE_SUPW|MUMBLE_PASS|MUMBLE_ICE_SECRET|MUMBLE_LOCK_PASS|MI_SRVPW|TURN_SECRET|LIVE_SECRET|BOT_SSO_SECRET|LAVALINK_PASSWORD|SMTP_PASS|OLD_DB_PASS|PEL_DB_PASS|PEL_OIDC_SECRET|DISCORD_TOKEN|DISCORD_CLIENT_SECRET|HYPERATE_API_KEY|YT_REFRESH_TOKEN|GN_[A-Z_]*(SECRET|TOKEN|KEY))\b'
 # Zeilen mit echo/ok/warn/printf und einer Geheimnis-Variable sind nur in Funktionen erlaubt, die ausschließlich in Dateien schreiben
-ALLOWED=' write_credentials lavalink_yml setup_web setup_mail old_db_cnf mig_sql pel_admin setup_turn setup_ftp '
+ALLOWED=' write_credentials lavalink_yml setup_web setup_mail old_db_cnf mig_sql pel_admin setup_turn setup_ftp voice_plesk_json '
 # nicht gemeint: reine Tests [ -n "${X:-}" ], Weitergabe per Pipe an ein Programm (printf … "$X" | prog) und Umgebungsvariablen für ein Programm (GN_SEC="$X" prog)
 leaks=$(grep -nE "(^|[;&|{(]|then|else|do)[[:space:]]*(echo|ok|warn|fail|step|die|printf)[[:space:]].*$SECRET_RE" "$SCRIPT" | while IFS= read -r l; do
     c=$(sed -E 's/\[ -n "\$\{[A-Z_]+:-\}" \]//g; s/printf .%s\\n. "\$[A-Z_]+" \|//g; s/ [A-Z_]+="\$[A-Z_]+"//g' <<<"$l")
@@ -134,14 +134,97 @@ $leaks}"
 eval "$(sed -n '/^write_credentials() {/,/^}/p; /^cred_migrate() {/,/^}/p' "$SCRIPT")"
 CRED=$T/etc/zugaenge.txt; CRED_OLD=$T/root-zugaenge.txt; DB_ENGINE=mariadb DB_NAME=gn DB_USER=gn DB_PASS='DbGeheim123' FTP_USER=p FTP_PASS='FtpGeheim456'
 DOMAIN=example.org TURN_HOST=turn.example.org VOICE_HOST=voice.example.org MUMBLE_SUPW='SupwGeheim789' MUMBLE_PASS='' PTERO=0 SECRETS=$T/etc/secrets.env
+MUMBLE_LOCK_PASS='LockGeheim246' MUMBLE_ICE_SECRET='IceGeheim135' MA_UNIT=ghostnode-mumble-auth MA_ENV=$T/etc/mumble-auth.env MA_USER=mumble-auth MA_DIR=/opt/ghostnode-mumble-auth
 WANT="web db ftp turn voice"; printf 'alt\n' > "$CRED_OLD"
 shown=$(write_credentials 2>&1)
-! grep -qE 'DbGeheim123|FtpGeheim456|SupwGeheim789' <<<"$shown"; t $(( $? == 0 )) "write_credentials: keine Passwörter auf dem Bildschirm"
+! grep -qE 'DbGeheim123|FtpGeheim456|SupwGeheim789|LockGeheim246|IceGeheim135' <<<"$shown"; t $(( $? == 0 )) "write_credentials: keine Passwörter auf dem Bildschirm"
+! grep -qE 'LockGeheim246|IceGeheim135' "$CRED"; t $(( $? == 0 )) "write_credentials: Ice-Geheimnis und unbekanntes Serverpasswort nicht in der Zugangsdatei"
+grep -q 'Voice 2.0:' "$CRED"; t $(( $? == 0 )) "write_credentials: Hinweis auf den Voice-Authenticator (nur Pfade)"
 grep -q 'SupwGeheim789' "$CRED" && grep -q 'DbGeheim123' "$CRED"; t $(( $? == 0 )) "write_credentials: Zugänge in der Datei"
 is "$(stat -c %a "$CRED")" "600" "Zugangsdatei chmod 600"
 [ -L "$CRED_OLD" ] && [ "$(readlink "$CRED_OLD")" = "$CRED" ]; t $(( $? == 0 )) "alte Datei in /root → Verweis auf die neue"
 grep -q -- '-readsupw' "$SCRIPT"; t $(( $? == 0 )) "Mumble: SuperUser-Passwort über stdin (nicht in der Prozessliste)"
 grep -qE 'openssl passwd -6 -stdin' "$SCRIPT"; t $(( $? == 0 )) "FTP: Passwort über stdin an openssl"
+
+
+# ---- Voice 2.0: Ice-Authenticator (Block „gn-voice“ + Schlüssel) – nur Dateien unter $T, keine Dienste
+eval "$(sed -n '/^# >>> gn-voice/,/^# <<< gn-voice/p; /^rand() {/p; /^voice_secrets_gen() {/,/^}/p; /^save_kv() {/,/^}/p' "$SCRIPT")"
+declare -F setup_mumble_auth voice_ice_config kv_upsert mumble_auth_unit voice_secrets_gen >/dev/null; t $(( $? == 0 )) "gn-voice-Block gefunden"
+die() { echo "DIE $*" >> "$OUT"; return 1; }
+: > "$OUT"; GN_VOICE_AUTH_SECRET='' GN_VOICE_SYNC_SECRET='' MUMBLE_ICE_SECRET='' MUMBLE_LOCK_PASS=''; MA_ICE="tcp -h 127.0.0.1 -p 6502"
+voice_secrets_gen
+[ ${#GN_VOICE_AUTH_SECRET} -ge 32 ] && [ ${#GN_VOICE_SYNC_SECRET} -ge 32 ] && [ "$GN_VOICE_AUTH_SECRET" != "$GN_VOICE_SYNC_SECRET" ] && [ ${#MUMBLE_ICE_SECRET} -ge 32 ] && [ -n "$MUMBLE_LOCK_PASS" ]
+t $(( $? == 0 )) "Voice-Schlüssel erzeugt: Token ≠ Abgleich, je ≥ 32 Zeichen, Ice-Geheimnis, Sperr-Passwort"
+a1=$GN_VOICE_AUTH_SECRET s1=$GN_VOICE_SYNC_SECRET i1=$MUMBLE_ICE_SECRET l1=$MUMBLE_LOCK_PASS; voice_secrets_gen
+[ "$a1|$s1|$i1|$l1" = "$GN_VOICE_AUTH_SECRET|$GN_VOICE_SYNC_SECRET|$MUMBLE_ICE_SECRET|$MUMBLE_LOCK_PASS" ]; t $(( $? == 0 )) "Voice-Schlüssel: zweiter Lauf behält alles (idempotent)"
+GN_VOICE_SYNC_SECRET=$GN_VOICE_AUTH_SECRET; voice_secrets_gen
+[ "$GN_VOICE_SYNC_SECRET" != "$GN_VOICE_AUTH_SECRET" ]; t $(( $? == 0 )) "gleicher Abgleich-/Token-Schlüssel → Abgleich-Schlüssel neu"
+GN_VOICE_SYNC_SECRET=$s1
+
+# mumble-server.ini (Mock nach Debian-Vorlage)
+INI=$T/mumble-server.ini
+printf '%s\n' '; Murmur-Konfiguration' ';ice="tcp -h 127.0.0.1 -p 6502"' ';icesecretread=' 'icesecretwrite=' 'dbus=session' 'serverpassword=' 'serverpassword=doppelt' 'users=100' > "$INI"
+chmod 600 "$INI"; : > "$OUT"
+shown=$(voice_ice_config "$INI" 2>&1); rc=$?
+is "$rc" "0" "voice_ice_config: erster Lauf ändert die ini"
+grep -qx 'ice="tcp -h 127.0.0.1 -p 6502"' "$INI"; t $(( $? == 0 )) "ini: Ice nur an 127.0.0.1:6502"
+grep -qx "icesecretwrite=$MUMBLE_ICE_SECRET" "$INI" && grep -qx "icesecretread=$MUMBLE_ICE_SECRET" "$INI"; t $(( $? == 0 )) "ini: icesecretwrite/icesecretread gesetzt"
+grep -qx "serverpassword=$MUMBLE_LOCK_PASS" "$INI"; t $(( $? == 0 )) "ini: Serverpasswort = unbekanntes Sperr-Passwort"
+is "$(grep -c '^serverpassword=' "$INI")" "1" "ini: Serverpasswort nur eine Zeile (doppelte entfernt)"
+grep -qx 'dbus=' "$INI"; t $(( $? == 0 )) "ini: D-Bus aus"
+grep -qx 'users=100' "$INI"; t $(( $? == 0 )) "ini: übrige Zeilen unverändert"
+is "$(stat -c %a "$INI")" "640" "ini: chmod 640 (Geheimnis nicht für alle lesbar)"
+! grep -qE "$MUMBLE_ICE_SECRET|$MUMBLE_LOCK_PASS" <<<"$shown$(cat "$OUT")"; t $(( $? == 0 )) "voice_ice_config: keine Geheimnisse auf dem Bildschirm"
+cp "$INI" "$T/ini.1"; voice_ice_config "$INI"; rc=$?
+is "$rc" "1" "voice_ice_config: zweiter Lauf ohne Änderung (kein Neustart von Mumble)"
+cmp -s "$INI" "$T/ini.1"; t $(( $? == 0 )) "ini: zweiter Lauf identisch"
+MUMBLE_PASS='EigenesPw1'; voice_ice_config "$INI"; grep -qx 'serverpassword=EigenesPw1' "$INI"; t $(( $? == 0 )) "eigenes Serverpasswort hat Vorrang"
+MUMBLE_PASS=; MUMBLE_LOCK_PASS=aus; voice_ice_config "$INI"; grep -qx 'serverpassword=' "$INI"; t $(( $? == 0 )) "MUMBLE_LOCK_PASS=aus → zweite Sperre abgeschaltet"
+MUMBLE_LOCK_PASS=$l1; voice_ice_config "$INI"
+
+is "$(MUMBLE_INI=$INI mumble_ini_path)" "$INI" "mumble_ini_path: feste Vorgabe hat Vorrang"
+(MUMBLE_INI=''; p=$(mumble_ini_path); [[ "$p" == /etc/mumble/mumble-server.ini || "$p" == /etc/mumble-server.ini ]]); t $(( $? == 0 )) "mumble_ini_path: 1.5-Pfad (/etc/mumble/…) oder alter Pfad"
+grep -q 'SystemCallFilter=@system-service' <<<"$(mumble_auth_unit)"; t $(( $? == 0 )) "Unit: Systemaufrufe begrenzt"
+
+# kv_upsert: PHP-FPM-Pool und web.env der Webseite
+VOICE_WEB_VARS=(GN_VOICE_HOST GN_VOICE_AUTH_SECRET GN_VOICE_SYNC_SECRET)
+P2=$T/pool2.conf; printf '%s\n' '[ghostnode]' 'env[GN_X] = "1"' 'env[GN_VOICE_HOST] = "alt.example.org"' 'env[PATH] = /usr/bin' > "$P2"
+GN_VOICE_HOST=voice.example.org kv_upsert "$P2" pool "${VOICE_WEB_VARS[@]}"; rc=$?
+is "$rc" "0" "kv_upsert: Pool geändert"
+grep -qx 'env\[GN_VOICE_HOST\] = "voice.example.org"' "$P2" && grep -qx "env\[GN_VOICE_AUTH_SECRET\] = \"$GN_VOICE_AUTH_SECRET\"" "$P2" && grep -qx 'env\[GN_X\] = "1"' "$P2"
+t $(( $? == 0 )) "kv_upsert: Voice-Werte im Pool, andere Zeilen bleiben"
+GN_VOICE_HOST=voice.example.org kv_upsert "$P2" pool "${VOICE_WEB_VARS[@]}"; is "$?" "1" "kv_upsert: zweiter Lauf ohne Änderung (kein Neuladen)"
+E2=$T/web2.env; printf "GN_X='1'\n" > "$E2"; GN_VOICE_HOST=voice.example.org kv_upsert "$E2" env "${VOICE_WEB_VARS[@]}"
+grep -qx "GN_VOICE_SYNC_SECRET='$GN_VOICE_SYNC_SECRET'" "$E2" && grep -qx "GN_X='1'" "$E2"; t $(( $? == 0 )) "kv_upsert: web.env im Format VAR='wert'"
+GN_VOICE_HOST='' GN_VOICE_AUTH_SECRET='' GN_VOICE_SYNC_SECRET='' kv_upsert "$E2" env "${VOICE_WEB_VARS[@]}"
+! grep -q GN_VOICE "$E2"; t $(( $? == 0 )) "kv_upsert: leerer Wert entfernt die Zeile (Pterodactyl-Modus)"
+
+# Dienst: Schlüsseldatei, Unit, Code
+WEB_DIR=$T/web; mkdir -p "$WEB_DIR"; : > "$WEB_DIR/api.php"; WANT="web voice"
+: > "$OUT"; shown=$(mumble_auth_env 2>&1); rc=$?
+is "$rc" "0" "mumble-auth.env angelegt"
+is "$(stat -c %a "$MA_ENV")" "600" "mumble-auth.env chmod 600"
+grep -qx "GN_VOICE_AUTH_SECRET='$GN_VOICE_AUTH_SECRET'" "$MA_ENV" && grep -qx "GN_MUMBLE_ICE_SECRET='$MUMBLE_ICE_SECRET'" "$MA_ENV" && grep -qx "GN_MUMBLE_ICE='tcp -h 127.0.0.1 -p 6502'" "$MA_ENV"
+t $(( $? == 0 )) "mumble-auth.env: Schlüssel, Ice nur lokal"
+grep -qx "GN_VOICE_SYNC_CONNECT='127.0.0.1:80'" "$MA_ENV" && grep -qx "GN_VOICE_SYNC_URL='http://example.org/api.php?r=voice/sync'" "$MA_ENV"; t $(( $? == 0 )) "Webseite auf diesem Server: Abgleich lokal über 127.0.0.1"
+! grep -qE "$GN_VOICE_AUTH_SECRET|$GN_VOICE_SYNC_SECRET|$MUMBLE_ICE_SECRET" <<<"$shown$(cat "$OUT")"; t $(( $? == 0 )) "mumble_auth_env: keine Geheimnisse auf dem Bildschirm"
+mumble_auth_env; is "$?" "1" "mumble-auth.env: zweiter Lauf unverändert (kein Neustart)"
+UNIT_TXT=$(mumble_auth_unit)
+for l in 'User=mumble-auth' 'Restart=on-failure' 'NoNewPrivileges=true' 'ProtectSystem=strict' 'ProtectHome=true' 'PrivateTmp=true' "EnvironmentFile=$MA_ENV" \
+         'ExecStart=/usr/bin/python3 -I -B /opt/ghostnode-mumble-auth/ghostnode-mumble-auth.py' 'StateDirectory=ghostnode-mumble-auth' 'CapabilityBoundingSet=' 'RestartPreventExitStatus=78'; do
+    grep -qxF "$l" <<<"$UNIT_TXT"; t $(( $? == 0 )) "Unit: $l"
+done
+! grep -qE "$GN_VOICE_AUTH_SECRET|$GN_VOICE_SYNC_SECRET|$MUMBLE_ICE_SECRET|$MUMBLE_LOCK_PASS" <<<"$UNIT_TXT"; t $(( $? == 0 )) "Unit enthält keine Geheimnisse"
+SRC=$(cd "$HERE/../../server/mumble-auth" && pwd); DST=$T/opt/mumble-auth; mkdir -p "$T/opt"
+mumble_auth_install "$SRC" "$DST"; is "$?" "0" "Authenticator-Code installiert"
+[ -f "$DST/ghostnode-mumble-auth.py" ] && [ -f "$DST/gnauth/core.py" ] && [ -f "$DST/COPYING" ] && [ ! -e "$DST/tests" ]; t $(( $? == 0 )) "Code: Programm + Lizenz, ohne Tests"
+mumble_auth_install "$SRC" "$DST"; is "$?" "1" "Code: zweiter Lauf unverändert (idempotent)"
+head -3 "$SRC/gnauth/core.py" | grep -q 'SPDX-License-Identifier: GPL-2.0-or-later'; t $(( $? == 0 )) "Authenticator: Lizenzkopf GPL-2.0-or-later"
+! grep -nE 'ufw allow[^#]*6502' "$SCRIPT" >/dev/null; t $(( $? == 0 )) "Ice-Port 6502 wird nie in der Firewall geöffnet"
+! grep -nE '(-supw|setini serverpassword|setini icesecret)' "$SCRIPT" >/dev/null; t $(( $? == 0 )) "kein Passwort/Ice-Geheimnis auf einer Kommandozeile (-supw, sed)"
+if command -v python3 >/dev/null; then
+    (cd "$SRC" && python3 -B -m unittest -q >"$T/py.log" 2>&1); t $(( $? == 0 )) "Python-Tests des Authenticators$( [ -s "$T/py.log" ] && grep -q FAILED "$T/py.log" && echo ": $(tail -3 "$T/py.log")")"
+fi
 
 echo "server_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

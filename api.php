@@ -32,8 +32,12 @@ if ($path !== '') {
     };
     try {
         $key = wa_auth();
-        $who = $key ? 'k' . $key[0]['id'] : 'ip|' . client_ip();
-        if (nw_rate_over('api|' . $who, $key ? 120 : 30)) $out(['error' => 'Zu viele Anfragen (Limit ' . ($key ? 120 : 30) . '/min).'], 429);
+        // Voice 2.0: der Authenticator-Dienst (signiert, nur erlaubte Adressen) ruft voice/sync bei jeder Sprach-Anmeldung auf (consume) –
+        // eigener Topf, damit Anmeldespitzen nicht am allgemeinen Limit ohne Schlüssel (30/min) scheitern
+        $sync = !$key && $path === 'voice/sync';
+        $who = $key ? 'k' . $key[0]['id'] : ($sync ? 'voice_sync|' : 'ip|') . client_ip();
+        $lim = $key ? 120 : ($sync ? 600 : 30);
+        if (nw_rate_over('api|' . $who, $lim)) $out(['error' => 'Zu viele Anfragen (Limit ' . $lim . '/min).'], 429);
         $out(wa_route((string)$_SERVER['REQUEST_METHOD'], $path, $key));
     } catch (WaError $e) { $out(['error' => $e->getMessage()], $e->status); }
     catch (InvalidArgumentException | RuntimeException $e) { $out(['error' => $e->getMessage()], 400); }

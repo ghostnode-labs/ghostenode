@@ -19,7 +19,7 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 | `hr` | HypeRate-Weiterleitung (Node.js, ohne Pakete) | `https://hr.<domain>` |
 | `bot` | GhostNode-Discord-Bot mit Web-Dashboard | `https://discord.<domain>` |
 | `turn` | TURN/STUN (coturn) für Anrufe im Nexus-Chat. Die Zugangsdaten erzeugt die Webseite je Konto. | `turn.<domain>:3478 / 5349` |
-| `voice` | Mumble-Sprachserver | `voice.<domain>:64738` |
+| `voice` | Mumble-Sprachserver + Voice-Authenticator (Anmeldung nur mit GhostNode-Konto, siehe „Sprachräume“) | `voice.<domain>:64738` |
 | `tls` | Let's-Encrypt-Zertifikat für alle Namen mit automatischer Verlängerung (gilt auch für coturn, Mumble und FTPS) | – |
 | `fw` | Firewall (ufw), fail2ban, automatische Sicherheitsupdates | – |
 | `web`, `db`, `ftp`, `mail`, `cron` | nur Rolle `alles`: Webseite, MariaDB, Poster-FTPS, Mailversand, Aufgabenplaner alle 5 min | `https://<domain>` |
@@ -96,6 +96,41 @@ Mit den Knöpfen startest du Backup, Update von GitHub, Prüfung, Zertifikate un
 
 Dafür schreibt ein Root-Agent (`/usr/local/sbin/ghostnode-agent`, jede Minute) den Status nach `/var/lib/ghostnode/status.json`. Er führt nur fest erlaubte Aufträge aus, die die Webseite in `/var/lib/ghostnode/requests/` ablegt. Die Webseite selbst bekommt keine Root-Rechte. Jeder Auftrag erscheint im Protokoll.
 
+## Sprachräume (Voice 2.0): Mumble mit GhostNode-Konto
+
+Mumble-Kanäle sind die Sprachräume von VRC Nexus. Anmelden kann sich nur, wer ein GhostNode-Konto hat – über VRC Nexus mit einem
+kurzlebigen Einmal-Token der Webseite. Gäste gibt es nicht. Plan: `docs/VOICE2-PLAN.md` im App-Repo (`vrc_nexus`).
+
+**Was das Script einrichtet** (`install`, jedes `update`, nach `certs`):
+
+| Teil | Wie |
+|---|---|
+| mumble-server | Ice nur an `127.0.0.1:6502` (`ice=`, `icesecretwrite`/`icesecretread` = zufälliges Geheimnis), D-Bus aus. Port 6502 wird **nie** in der Firewall geöffnet. Werte werden über die Umgebung geschrieben, nie über die Kommandozeile (nicht in `ps` sichtbar). mumble-server 1.5 (Debian 13, Ubuntu 24.04) liest `/etc/mumble/mumble-server.ini`, ältere `/etc/mumble-server.ini` – das Script erkennt beides. Neustart nur, wenn sich die ini wirklich ändert. |
+| Serverpasswort | zweite Sperre: zufällig und niemandem bekannt (`MUMBLE_LOCK_PASS` in `secrets.env`). Vom Authenticator angenommene Konten fragt murmur nicht danach. Fällt der Authenticator aus, kommt so niemand herein (außer SuperUser). Eigenes Passwort: beim `install` angeben (`MUMBLE_PASS`). Abschalten (nicht empfohlen): `MUMBLE_LOCK_PASS='aus'` in `secrets.env`, dann `ghostnode update`. |
+| Schlüssel | `GN_VOICE_AUTH_SECRET` (Token-HMAC) und `GN_VOICE_SYNC_SECRET` (Abgleich) – zwei verschiedene Zufallswerte – und `MUMBLE_ICE_SECRET` in `/etc/ghostnode/secrets.env` (nur root). Die Webseite bekommt `GN_VOICE_HOST`, `GN_VOICE_AUTH_SECRET`, `GN_VOICE_SYNC_SECRET` über den PHP-FPM-Pool und `web.env`. Webseite auf Plesk: `/etc/ghostnode/voice-fuer-plesk.json` als `data/keys/voice.json` hochladen und den Sprach-Host im Admin eintragen. |
+| Dienst `ghostnode-mumble-auth` | Python 3 + ZeroC Ice (Pakete `python3-zeroc-ice`, `zeroc-ice-slice`), Code root-eigen und schreibgeschützt in `/opt/ghostnode-mumble-auth` (Quelle `server/mumble-auth/`, Lizenz **GPL-2.0-or-later**). Läuft als eigener Benutzer `mumble-auth`, `ProtectSystem=strict`, `NoNewPrivileges`, ohne Capabilities, `Restart=on-failure`. Schlüssel nur in `/etc/ghostnode/mumble-auth.env` (0600 root, systemd liest sie beim Start). Zustand (nur Kanal-IDs und Zeitstempel, keine Tokens) in `/var/lib/ghostnode-mumble-auth/`. |
+
+Fehlt `python3-zeroc-ice` in der Paketquelle, warnt das Script deutlich. Mumble bleibt dann gesperrt (nur SuperUser), bis das Paket da ist und `ghostnode update` läuft.
+
+**Wie die Anmeldung läuft:**
+1. VRC Nexus holt mit dem GhostNode-Konto `api.php?r=voice/token` → Token `gnv1.<payload>.<mac>` (120 s gültig, an `voice.<domain>` gebunden).
+2. murmur fragt den Authenticator (`authenticate`). Der prüft das Token **offline**: HMAC-SHA256 in konstanter Zeit, Ablauf, Host, Format.
+3. Einmal-Nutzung: Die jti wird lokal gemerkt und bei der Webseite eingelöst (`voice/sync` `op=consume`). Ist die Webseite nicht erreichbar → **abgelehnt** (fail closed).
+4. Angenommen: Mumble-ID = 1 000 000 + GhostNode-ID, Anzeigename von der Webseite, Gruppen `gn_user`, `gn_admin`, `gn_mod`, `gn_role_<id>`, `gn_club_<id>[_mod]`, `gn_vrcg_…`, `gn_v18`.
+5. Ohne gültiges Token (auch „Gast“ mit Serverpasswort) → abgelehnt. Ausnahme: der Name **SuperUser** – murmur prüft dann selbst das SuperUser-Passwort (Notfallzugang, geht auch ohne Webseite).
+
+**Abgleich (alle 60 s):** Der Dienst holt `voice/sync` (signiert mit `GN_VOICE_SYNC_SECRET`, lokal über 127.0.0.1) und
+- legt Kanäle an, benennt um, verschiebt, sortiert; 18+-Kanäle heißen am Server neutral `R-<id>` ohne Beschreibung; meldet neue Kanal-IDs zurück (`op=map`);
+- archivierte Kanäle: nur noch `gn_admin`. Auf der Webseite gelöschte Kanäle werden am Server **nicht gelöscht**, nur gesperrt (nur `gn_admin`);
+- setzt die ACL „fail closed“: Wurzel `@all` darf nichts (auch nicht registrieren), `gn_user` darf nur durchgehen; jeder Kanal: `@all` verweigert, die Gruppen der Webseite dürfen betreten/sprechen/moderieren, 18+ zusätzlich `!gn_v18` verweigert (gilt auch für Admins);
+- setzt Willkommenstext, Bandbreite, max. Nutzer (Ice `setConf`);
+- trennt Personen, deren Konto gesperrt ist oder deren Rechte weggefallen sind, und alle in einem 18+-Kanal ohne `gn_v18`.
+Ist die Webseite nicht erreichbar, bleibt die letzte ACL stehen; neue Anmeldungen scheitern (fail closed).
+
+**Andere Mumble-Programme:** Nur Konten mit `gn_admin` (Besitzerin/Admins) dürfen sich mit dem normalen Mumble-Client verbinden; alle anderen werden getrennt („Bitte mit VRC Nexus verbinden“). Erkannt wird das an der Programmkennung (`release` beginnt mit „VRC Nexus“). Die Kennung ist fälschbar – das schützt vor Versehen, **nicht vor Angriffen**. Die eigentliche Grenze bleiben Token und ACL. Im Admin → Sprachräume lässt sich das auch ganz verbieten (`foreign_clients = none`).
+
+**Prüfen:** `ghostnode check` zeigt „Voice-Authenticator läuft“, „an mumble-server angemeldet“, „Abgleich mit der Webseite läuft“, „Ice nur auf 127.0.0.1“ und „Ice mit Geheimnis“. Protokoll: `journalctl -u ghostnode-mumble-auth -f` (enthält nie Tokens oder Schlüssel).
+
 ## Feinabstimmung (PHP-FPM und MariaDB)
 
 `ghostnode install` und jedes `ghostnode update` stellen PHP-FPM (Pool `ghostnode`) und MariaDB nach Kernen und RAM ein. Geändert wird nur, wenn sich ein Wert ändert; vorher wird geprüft (`php-fpmX.Y -t`, `mariadbd --help --verbose` bzw. `mysqld --validate-config`). Ist die neue Einstellung ungültig, bleibt der alte Stand. Sicherungen liegen daneben als `*.bak-ghostnode-<Zeit>` (die letzten 3).
@@ -146,14 +181,15 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 
 | Pfad | Inhalt |
 |---|---|
-| `/etc/ghostnode/` | `setup.conf` (Einstellungen), `secrets.env` (Schlüssel, nur root), `bot.env`, `hr.env`, `web.env`, `turn-fuer-plesk.json` |
+| `/etc/ghostnode/` | `setup.conf` (Einstellungen), `secrets.env` (Schlüssel, nur root), `bot.env`, `hr.env`, `web.env`, `mumble-auth.env` (Voice-Authenticator, nur root), `turn-fuer-plesk.json`, `voice-fuer-plesk.json` |
+| `/opt/ghostnode-mumble-auth`, `/var/lib/ghostnode-mumble-auth` | Voice-Authenticator (Code, schreibgeschützt) und sein Zustand |
 | `/opt/ghostnode/hyperate-relay`, `/opt/ghostnode/discord-bot` | Weiterleitung und Bot |
 | `/var/www/ghostnode` | nur Rolle `alles`: Webseite (Git-Checkout); `data/` = Datenbank-Zugang, Schlüssel, Uploads, nie öffentlich |
 | `/etc/ghostnode/zugaenge.txt` | erzeugte Zugänge (Datenbank, Poster-FTPS, Mumble-SuperUser), nur root (0600); `/root/ghostnode-zugaenge.txt` ist nur noch ein Verweis darauf. Passwörter erscheinen nie auf dem Bildschirm oder in Cron-/Update-Protokollen – dort steht nur dieser Pfad |
 | `/etc/ghostnode/tune.conf` | eigene Werte für die Feinabstimmung (PHP-FPM, MariaDB) |
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
 
-Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
+Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
 
 ## Umzug von Plesk auf den Root-Server (alles)
 
@@ -202,8 +238,17 @@ Getestet auf Ubuntu 24.04 mit Testdomain, ohne Let's Encrypt:
   - Webseite über nginx → 200
   - bei absichtlich kaputtem Export: Stand vorher automatisch wiederhergestellt
 
+- **Voice-Authenticator (29.11.2026)** auf Ubuntu 24.04 mit einem Wegwerf-mumble-server **1.5.517** (nur 127.0.0.1, Test-Schlüssel, gefälschte Webseite, keine echten Konten), Client = `backend/mumble.js` aus VRC Nexus:
+  - Ice-Einstellungen des Scripts auf der echten 1.5-ini; ohne Ice-Geheimnis → `InvalidSecretException`
+  - Slice `MumbleServer` aus `/etc/mumble/MumbleServer.ice` (Ausweg `Meta.getSlice` ebenfalls geprüft)
+  - Anmeldung mit Token → Mumble-ID 1 000 042, Name und Gruppen; dasselbe Token noch einmal → abgelehnt; Gast (auch mit dem Serverpasswort) → abgelehnt; Webseite aus → abgelehnt; SuperUser → geht (auch ohne Webseite)
+  - angenommene Konten werden nicht nach dem (unbekannten) Serverpasswort gefragt
+  - ACL: Club-Kanal nur für den Club, 18+-Kanal mit `gn_v18` betretbar, Admin ohne `gn_v18` abgewiesen (`!gn_v18` wirkt), Wurzel-ACL neu gesetzt → Gruppen der verbundenen Personen bleiben
+  - normales Mumble: Mitglied nach < 1 s getrennt, Admin bleibt; mumble-server neu gestartet → Authenticator von selbst wieder angemeldet
+  - zweiter Abgleich ohne Änderung schreibt nichts
+
 Nicht getestet:
 
 - das Holen echter Let's-Encrypt-Zertifikate (braucht öffentliche DNS-Einträge)
-- der native Mumble-Dienst ohne Pterodactyl
+- der Voice-Authenticator unter systemd (Sandbox-Optionen) und mit Debian 12 (mumble-server 1.3, Modul `Murmur`)
 - echter Mailversand
