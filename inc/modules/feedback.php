@@ -68,6 +68,13 @@ function fb_filtered(string $text): bool {
     foreach ($words as $w) if (str_contains($t, $w) || str_contains($sq, (string)preg_replace('/\s+/u', '', $w))) return true;
     return false;
 }
+/** 9.4: Regeln der Auto-Moderation (Bereich Webseite) – Fehler dort stören das Melden nie */
+function fb_automod(int $uid, string $text, bool $record): array {
+    try { require_once __DIR__ . '/automod.php'; return am_evaluate(0, 'feedback', $uid, $text, $record); } catch (Throwable $e) { error_log('fb_automod: ' . $e->getMessage()); return ['action' => 'none', 'reasons' => [], 'detail' => '']; }
+}
+function fb_automod_queue(int $id, int $uid, array $verdict, string $text): void {
+    try { if ($verdict['action'] !== 'none') am_enqueue(0, 'feedback', $id, $uid, $verdict, $text); } catch (Throwable $e) { error_log('fb_automod_queue: ' . $e->getMessage()); }
+}
 function fb_user_ok(int $uid): array {
     $u = $uid > 0 ? user_load($uid) : null;
     if (!$u || empty($u['active'])) throw new FbError('Bitte anmelden.');
@@ -179,9 +186,13 @@ function fb_create(int $uid, array $in, ?array $file = null, ?int $now = null, b
     $shot = '';
     if ($file && ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) $shot = fb_shot_store($file, $trusted_tmp);
     $hold = fb_filtered($c['title'] . "\n" . $c['body']) ? 1 : 0;
+    $am = fb_automod($uid, $c['title'] . "\n" . $c['body'], true);   // 9.4: Auto-Moderation (nur markieren/zurückhalten, nie löschen)
+    if (in_array($am['action'], ['hold', 'hide'], true)) $hold = 1;
     $db->prepare('INSERT INTO feedback_items (user_id, kind, product, title, body, app_version, status, shot, merged_into, hold, votes, created, updated, closed) VALUES (?,?,?,?,?,?,?,?,0,?,0,?,?,0)')
         ->execute([$uid, $c['kind'], $c['product'], $c['title'], $c['body'], $c['app_version'], 'new', $shot, $hold, $now, $now]);
-    return (int)$db->lastInsertId();
+    $id = (int)$db->lastInsertId();
+    fb_automod_queue($id, $uid, $am, $c['title'] . "\n" . $c['body']);
+    return $id;
 }
 
 /** Eigene Meldung ändern, solange sie „neu“ ist (Titel, Text, Version) */
@@ -191,7 +202,9 @@ function fb_update(int $uid, int $id, array $in): void {
     if (!$it || (int)$it['user_id'] !== $uid) throw new FbError('Meldung nicht gefunden.');
     if ($it['status'] !== 'new' || (int)$it['merged_into'] > 0) throw new FbError('Die Meldung wird schon bearbeitet – bitte schreibe stattdessen eine neue oder frage im Team nach.');
     $c = fb_clean(array_merge($in, ['kind' => $it['kind'], 'product' => $in['product'] ?? $it['product']]));
-    $hold = (int)$it['hold'] === 2 ? 2 : (fb_filtered($c['title'] . "\n" . $c['body']) ? 1 : 0);
+    $am = fb_automod($uid, $c['title'] . "\n" . $c['body'], false);
+    $hold = (int)$it['hold'] === 2 ? 2 : (fb_filtered($c['title'] . "\n" . $c['body']) || in_array($am['action'], ['hold', 'hide'], true) ? 1 : 0);
+    fb_automod_queue($id, $uid, $am, $c['title'] . "\n" . $c['body']);
     fb_db()->prepare('UPDATE feedback_items SET product = ?, title = ?, body = ?, app_version = ?, hold = ?, updated = ? WHERE id = ?')
         ->execute([$c['product'], $c['title'], $c['body'], $c['app_version'], $hold, time(), $id]);
 }

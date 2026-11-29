@@ -734,3 +734,69 @@ Parameter, Antwort & Ausprobieren	Parameters, response & try it	Paramètres, ré
 Beispielantwort	Example response	Exemple de réponse	レスポンス例
 In der Spielwiese öffnen	Open in playground	Ouvrir dans le bac à sable	プレイグラウンドで開く
 Eigene Einträge	Own entries	Entrées propres	独自エントリ
+// 9.4 Community-Räume, Auto-Moderation, Moderations-Hinweise
+Community-Räume	Community spaces	Espaces communautaires	コミュニティスペース
+🏘 Community-Räume	🏘 Community spaces	🏘 Espaces communautaires	🏘 コミュニティスペース
+＋ Raum anlegen	＋ Create space	＋ Créer un espace	＋ スペースを作成
+🏘 Raum anlegen	🏘 Create space	🏘 Créer l'espace	🏘 スペースを作成
+＋ Community-Raum anlegen	＋ Create community space	＋ Créer un espace communautaire	＋ コミュニティスペースを作成
+Meine Räume	My spaces	Mes espaces	マイスペース
+← Alle Räume	← All spaces	← Tous les espaces	← すべてのスペース
+🏠 Überblick	🏠 Overview	🏠 Aperçu	🏠 概要
+📜 Regeln	📜 Rules	📜 Règles	📜 ルール
+💬 Pinnwand	💬 Board	💬 Tableau	💬 掲示板
+👥 Mitglieder	👥 Members	👥 Membres	👥 メンバー
+📅 Termine	📅 Events	📅 Événements	📅 イベント
+🛡 Prüfen	🛡 Review	🛡 Vérifier	🛡 確認
+🧾 Protokoll	🧾 Log	🧾 Journal	🧾 ログ
+🔗 Einladungen	🔗 Invites	🔗 Invitations	🔗 招待
+⚙ Einstellungen	⚙ Settings	⚙ Paramètres	⚙ 設定
+📦 Daten	📦 Data	📦 Données	📦 データ
+Über den Raum	About this space	À propos de l'espace	このスペースについて
+Eckdaten	Key facts	Informations clés	基本情報
+📅 Nächste Termine	📅 Upcoming events	📅 Prochains événements	📅 今後のイベント
+Beitreten	Join	Rejoindre	参加
+Austreten	Leave	Quitter	退出
+Anfrage schicken	Send request	Envoyer la demande	リクエストを送信
+💬 Neuer Beitrag	💬 New post	💬 Nouveau message	💬 新しい投稿
+Antworten	Reply	Répondre	返信
+🗑 Löschen	🗑 Delete	🗑 Supprimer	🗑 削除
+Ausblenden	Hide	Masquer	非表示
+📨 Offene Beitritts-Anfragen	📨 Open join requests	📨 Demandes d'adhésion en attente	📨 未処理の参加リクエスト
+✓ Annehmen	✓ Accept	✓ Accepter	✓ 承認
+✕ Ablehnen	✕ Reject	✕ Refuser	✕ 拒否
+Sperre aufheben	Lift ban	Lever le bannissement	禁止を解除
+Raum übertragen	Transfer space	Transférer l'espace	スペースを譲渡
+📅 Anstehend	📅 Upcoming	📅 À venir	📅 予定
+＋ Neuer Termin	＋ New event	＋ Nouvel événement	＋ 新しいイベント
+✏ Termin bearbeiten	✏ Edit event	✏ Modifier l'événement	✏ イベントを編集
+Absagen	Cancel	Annuler	中止
+🛡 Prüf-Warteschlange dieses Raums	🛡 Review queue of this space	🛡 File de vérification de cet espace	🛡 このスペースの確認キュー
+🧾 Moderations-Protokoll	🧾 Moderation log	🧾 Journal de modération	🧾 モデレーションログ
+＋ Einladungslink	＋ Invite link	＋ Lien d'invitation	＋ 招待リンク
+🔗 Einladungslinks	🔗 Invite links	🔗 Liens d'invitation	🔗 招待リンク
+Erstellen	Create	Créer	作成
+🤖 Auto-Moderation dieses Raums	🤖 Auto-moderation of this space	🤖 Modération automatique de cet espace	🤖 このスペースの自動モデレーション
+💾 Regeln speichern	💾 Save rules	💾 Enregistrer les règles	💾 ルールを保存
+📦 Alles exportieren	📦 Export everything	📦 Tout exporter	📦 すべてエクスポート
+⬇ Export herunterladen	⬇ Download export	⬇ Télécharger l'export	⬇ エクスポートをダウンロード
+🔁 Raum übertragen	🔁 Transfer space	🔁 Transférer l'espace	🔁 スペースを譲渡
+🗑 Raum endgültig löschen	🗑 Delete space permanently	🗑 Supprimer définitivement l'espace	🗑 スペースを完全に削除
+Endgültig löschen	Delete permanently	Supprimer définitivement	完全に削除
+Übertragen	Transfer	Transférer	譲渡
+🛡 Moderations-Hinweise	🛡 Moderation notices	🛡 Avis de modération	🛡 モデレーション通知
+Moderations-Hinweise	Moderation notices	Avis de modération	モデレーション通知
+Einspruch einlegen	File an appeal	Faire appel	異議を申し立てる
+Maßnahme	Measure	Mesure	措置
+Entscheidung	Decision	Décision	決定
+Einspruch	Appeal	Appel	異議申し立て
+Auto-Moderation	Auto-moderation	Modération automatique	自動モデレーション
+✓ Freigeben	✓ Approve	✓ Approuver	✓ 承認
+✕ Ablehnen (bleibt verborgen)	✕ Reject (stays hidden)	✕ Refuser (reste masqué)	✕ 拒否（非表示のまま）
+✓ Einspruch annehmen	✓ Accept appeal	✓ Accepter l'appel	✓ 異議を認める
+✕ Einspruch ablehnen	✕ Reject appeal	✕ Rejeter l'appel	✕ 異議を却下
+wartet auf Prüfung	awaiting review	en attente de vérification	確認待ち
+markieren (bleibt sichtbar, wird geprüft)	flag (stays visible, gets reviewed)	signaler (reste visible, sera vérifié)	フラグ（表示のまま確認）
+zurückhalten bis zur Prüfung	hold until reviewed	retenir jusqu'à vérification	確認まで保留
+ausblenden bis zur Prüfung	hide until reviewed	masquer jusqu'à vérification	確認まで非表示
+Auto-Moderation eingeschaltet	Auto-moderation on	Modération automatique activée	自動モデレーション有効

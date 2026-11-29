@@ -71,6 +71,9 @@ const PERMISSIONS = [
     'stats.view'             => ['Statistik-Center: zusammengefasste Zahlen (Nutzer, Downloads, Marktplatz, Rückmeldungen, API) ansehen und als CSV exportieren – ohne Einzelpersonen, ohne IP-Adressen', 'Verwaltung'],
     'help.edit'              => ['Hilfe-Wiki: Artikel in allen Sprachen schreiben, Versionen vergleichen und wiederherstellen, Hilfe aus der App importieren', 'Inhalte'],
     'tutorials.review'       => ['Tutorials prüfen, veröffentlichen, ablehnen und zurückziehen + Kategorien', 'Community'],
+    'spaces.manage'          => ['Community-Räume (Dienst für fremde Gruppen/Clubs): Dienst einschalten, Grenzen, Räume sperren/entsperren, Missbrauchs-Meldungen – ohne Zugriff auf Mitglieder und Inhalte der Räume', 'Community'],
+    'automod.review'         => ['Automatische Moderation der Webseite: markierte Inhalte (Rückmeldungen, Profiltexte) prüfen – freigeben, ablehnen, Einsprüche entscheiden', 'Community'],
+    'automod.manage'         => ['Automatische Moderation der Webseite: Regeln einstellen (Wortliste, Links, Spam, Raten-Ausreißer, Meldeschwelle)', 'Community'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }
