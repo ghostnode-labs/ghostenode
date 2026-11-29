@@ -133,6 +133,7 @@ $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['fil
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 function req(string $path, string $jar = '', ?array $post = null, array $hdr = []): array {
     global $port;
+    require_once __DIR__ . '/_csrf.php'; $hdr = array_merge($hdr, test_csrf_hdr($jar));   // 9.4: CSRF-Token der Sitzung
     $ch = curl_init('http://127.0.0.1:' . $port . $path);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => $hdr]);
     if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]);
@@ -171,7 +172,7 @@ try {
     // Hochladen als Club-Mitglied: Bild wartet (nicht aktiv) – Freigabe-Ablauf bleibt
     $ch = curl_init('http://127.0.0.1:' . $port . '/poster.php?api=upload');
     $f = $tmp . '/up.png'; file_put_contents($f, $png(120));
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_HTTPHEADER => $same, CURLOPT_COOKIEFILE => $jc, CURLOPT_POSTFIELDS => ['id' => $sid, 'activate' => '1', 'files[]' => new CURLFile($f, 'image/png', 'club.png')]]);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_HTTPHEADER => array_merge($same, test_csrf_hdr($jc)), CURLOPT_COOKIEFILE => $jc, CURLOPT_POSTFIELDS => ['id' => $sid, 'activate' => '1', 'files[]' => new CURLFile($f, 'image/png', 'club.png')]]);
     $up = json_decode((string)curl_exec($ch), true); curl_close($ch);
     $act = (int)$db->query('SELECT active_image FROM slots WHERE id = ' . $sid)->fetchColumn();
     t(($up['added'] ?? 0) === 1 && $act !== 0 && $act !== (int)$db->query("SELECT MAX(id) FROM images WHERE slot_id = " . $sid)->fetchColumn(), 'Club-Upload landet im Slot, wird aber nicht sofort aktiv (Bearbeiten-Recht schaltet frei)');

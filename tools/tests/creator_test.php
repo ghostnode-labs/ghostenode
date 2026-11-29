@@ -285,6 +285,7 @@ $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['fil
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
 function req(string $method, string $path, $post = null, array $hdr = [], string $jar = ''): array {
     global $port;
+    require_once __DIR__ . '/_csrf.php'; $hdr = array_merge($hdr, test_csrf_hdr($jar));   // 9.4: CSRF-Token der Sitzung
     $ch = curl_init('http://127.0.0.1:' . $port . $path);
     $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => array_merge(['User-Agent: Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0'], $hdr)];
     if ($post !== null) $o[CURLOPT_POSTFIELDS] = $post;

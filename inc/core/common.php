@@ -152,7 +152,7 @@ function img_pic(string $src, string $alt, string $loading = 'lazy', string $ext
 }
 function emoji_favicon(string $emoji): string {
     // Sitzungs-Wächter: nur wenn ein Anmelde-Cookie da ist (Besucher bekommen nichts); meldet bei Ablauf automatisch ab
-    $watch = isset($_COOKIE['GHOSTNODE']) ? '<script src="assets/js/session-watch.js" defer></script>' : '';
+    $watch = auth_has_cookie() ? '<script src="assets/js/session-watch.js" defer></script>' : '';
     return '<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>' . $emoji . '</text></svg>">' . $watch;
 }
 
@@ -167,6 +167,9 @@ if (PHP_SAPI !== 'cli' && !empty($_SERVER['HTTP_HOST'])) {
 // Webseite 2.0: einheitliches Menü auf allen Seiten
 require_once __DIR__ . '/sitenav.php';
 sitenav_start();
+// 9.4: Sicherheits-Header und CSRF-Token für alle Seiten (inc/core/websec.php)
+require_once __DIR__ . '/websec.php';
+websec_start();
 // 9.3: unbehandelte Fehler → saubere 500er-Seite mit Fehler-ID
 require_once __DIR__ . '/errors.php';
 errors_install_handlers();

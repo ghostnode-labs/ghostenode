@@ -31,7 +31,7 @@ $next = safe_next($_GET['next'] ?? $_POST['next'] ?? null);
 $error = '';
 $configured = auth_configured();
 ip_block_check();
-if (isset($_COOKIE['GHOSTNODE'])) auth_session();
+if (auth_has_cookie()) auth_session();
 $pending = $_SESSION['auth_pending'] ?? null;
 if ($pending && time() - $pending['t'] > 300) { unset($_SESSION['auth_pending']); $pending = null; }
 $invite_code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['invite'] ?? $_POST['invite'] ?? '')));

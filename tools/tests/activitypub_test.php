@@ -446,7 +446,7 @@ try {
     // Seiten: Mein Bereich → Fediverse und Admin → System (Karte)
     $owner = auth_create('own' . $tag, 'Test-Passwort-123!', (function () use ($db, $tag) { $db->prepare('INSERT INTO roles (name, is_system) VALUES (?, 1)')->execute(['ApO' . $tag]); return (int)$db->lastInsertId(); })(), 'Owner');
     $jar = function (int $uid) use ($tmp) { $j = $tmp . '/jar' . $uid; @unlink($j); $ch = curl_init('http://127.0.0.1:' . $GLOBALS['port'] . '/__testlogin/' . $uid); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $j, CURLOPT_COOKIEFILE => $j]); curl_exec($ch); curl_close($ch); return $j; };
-    $page = function (string $path, string $j, ?array $post = null) { $ch = curl_init('http://127.0.0.1:' . $GLOBALS['port'] . $path); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $j, CURLOPT_COOKIEFILE => $j, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => ['Origin: http://127.0.0.1:' . $GLOBALS['port']]]);
+    $page = function (string $path, string $j, ?array $post = null) { $ch = curl_init('http://127.0.0.1:' . $GLOBALS['port'] . $path); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_COOKIEJAR => $j, CURLOPT_COOKIEFILE => $j, CURLOPT_TIMEOUT => 30, CURLOPT_HTTPHEADER => array_merge(['Origin: http://127.0.0.1:' . $GLOBALS['port']], (require_once __DIR__ . '/_csrf.php') ? test_csrf_hdr($j) : [])]);
         if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]); $b = (string)curl_exec($ch); $c = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch); return [$c, $b]; };
     $ja = $jar($A);
     [$c, $b] = $page('/me.php?tab=fedi', $ja);

@@ -64,7 +64,7 @@ function auth_session(): void {
     if (is_dir($dir) && is_writable($dir)) session_save_path($dir);
     ini_set('session.gc_maxlifetime', (string)AUTH_REMEMBER);
     ini_set('session.use_strict_mode', '1');
-    session_name('GHOSTNODE');
+    session_name(auth_cookie_name());   // 9.4: über HTTPS „__Host-GHOSTNODE“
     session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
     session_start();
 }
@@ -97,7 +97,7 @@ function current_user(bool $refresh = false): ?array {
     if ($checked) return $user;
     $checked = true;
     // Ohne Session-Cookie gar keine Session starten (Besucher bekommen kein Cookie)
-    if (session_status() !== PHP_SESSION_ACTIVE && !isset($_COOKIE['GHOSTNODE'])) return null;
+    if (session_status() !== PHP_SESSION_ACTIVE && !auth_has_cookie()) return null;
     auth_session();
     $s = $_SESSION['auth'] ?? null;
     if (!$s || empty($s['uid'])) return null;
@@ -116,7 +116,7 @@ function current_user(bool $refresh = false): ?array {
 
 /** Restzeit der Anmeldung in Sekunden, OHNE sie zu verlängern (für den Sitzungs-Wächter); null = nicht (mehr) angemeldet */
 function auth_remaining(): ?int {
-    if (session_status() !== PHP_SESSION_ACTIVE && !isset($_COOKIE['GHOSTNODE'])) return null;
+    if (session_status() !== PHP_SESSION_ACTIVE && !auth_has_cookie()) return null;
     auth_session();
     $s = $_SESSION['auth'] ?? null;
     if (!$s || empty($s['uid'])) return null;
@@ -382,16 +382,30 @@ function require_admin_page(): void {
     require_permission('admin.access');
 }
 
-/** Formular kommt wirklich von dieser Seite? (Schutz gegen fremde Seiten, die im Namen eines Benutzers Formulare abschicken) */
-function same_origin_request(): bool {
+/** Herkunft laut Origin/Referer: true = eigene Seite, false = fremd (auch „null“), null = keiner der Köpfe da */
+function request_origin_state(): ?bool {
     $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
     foreach (['HTTP_ORIGIN', 'HTTP_REFERER'] as $h) {
         if (!empty($_SERVER[$h])) {
             $src = strtolower((string)parse_url($_SERVER[$h], PHP_URL_HOST) . (parse_url($_SERVER[$h], PHP_URL_PORT) ? ':' . parse_url($_SERVER[$h], PHP_URL_PORT) : ''));
-            return $src === $host;
+            return $host !== '' && $src === $host;
         }
     }
-    return true; // manche Browser/Datenschutz-Add-ons senden keinen der Header
+    return null;
+}
+/**
+ * Formular kommt wirklich von dieser Seite? (Schutz gegen fremde Seiten, die im Namen eines Benutzers Formulare abschicken)
+ * 9.4: Bei Änderungen (POST/PUT/PATCH/DELETE) mit Sitzung zählt das CSRF-Token der Sitzung (Feld „_csrf“ oder Kopf „X-CSRF-Token“,
+ * automatisch eingesetzt von inc/core/websec.php); Origin/Referer werden zusätzlich geprüft, wenn vorhanden. Ohne Sitzung (Gäste,
+ * z. B. Anmeldung) MUSS Origin oder Referer da sein und passen – fehlen beide, wird abgelehnt.
+ */
+function same_origin_request(): bool {
+    $o = request_origin_state();
+    if ($o === false) return false;
+    $m = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    if (in_array($m, ['GET', 'HEAD', 'OPTIONS'], true)) return true;
+    if (session_status() === PHP_SESSION_ACTIVE || auth_has_cookie()) { auth_session(); return csrf_valid(); }
+    return $o === true;
 }
 
 /** Jede Änderung (POST) nur angemeldet, mit Recht und von der eigenen Seite – sonst Abbruch. */
@@ -403,9 +417,9 @@ function guard_post(?string $permission = null): void {
         exit;
     }
     if (!same_origin_request()) {
-        audit('Anfrage abgelehnt', 'Fremde Herkunft: ' . ($_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? ''), 'security');
+        audit('Anfrage abgelehnt', (request_origin_state() === false ? 'Fremde Herkunft: ' . ($_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '') : 'CSRF-Token fehlt/falsch') . ' · ' . basename((string)($_SERVER['SCRIPT_NAME'] ?? '')), 'security');
         http_response_code(403);
-        exit('Anfrage abgelehnt (fremde Herkunft).');
+        exit('Anfrage abgelehnt (fremde Herkunft oder abgelaufenes Formular) – bitte die Seite neu laden und noch einmal versuchen.');
     }
     if ($permission !== null && !can($permission)) {
         audit('Aktion verweigert', 'Fehlendes Recht: ' . $permission . ' auf ' . basename($_SERVER['SCRIPT_NAME']), 'warn');

@@ -14,7 +14,7 @@ header('X-Robots-Tag: noindex, nofollow');
 header('Cache-Control: no-store');
 header('Referrer-Policy: same-origin');
 $back = 'admin.php?tab=pma';
-if (isset($_COOKIE['GHOSTNODE'])) auth_session();
+if (auth_has_cookie()) auth_session();
 
 if (isset($_GET['logout'])) {
     if (pma_signon_end() && ($u = current_user())) audit('phpMyAdmin abgemeldet', '', 'security', $u);
