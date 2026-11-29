@@ -1,0 +1,233 @@
+{
+ "vrc": [
+  {
+   "tag_name": "vrc-nexus-v9.5.0",
+   "draft": false,
+   "prerelease": true,
+   "published_at": "2026-11-29T10:00:00Z",
+   "html_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/tag/vrc-nexus-v9.5.0",
+   "body": "",
+   "assets": [
+    {
+     "name": "VRC-Nexus-9.5.0-Setup.exe",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.5.0-Setup.exe",
+     "size": 1000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    }
+   ]
+  },
+  {
+   "tag_name": "vrc-nexus-v9.4.0",
+   "draft": false,
+   "prerelease": false,
+   "published_at": "2026-11-28T10:00:00Z",
+   "html_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/tag/vrc-nexus-v9.4.0",
+   "body": "",
+   "assets": [
+    {
+     "name": "VRC-Nexus-9.4.0-Setup.exe",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-Setup.exe",
+     "size": 90000000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-9.4.0-Setup.exe.sig",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-Setup.exe.sig",
+     "size": 100,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-9.4.0-Setup.exe.blockmap",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-Setup.exe.blockmap",
+     "size": 5000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "latest.yml",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/latest.yml",
+     "size": 300,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-9.4.0-portable.exe",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-portable.exe",
+     "size": 88000000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-9.4.0-linux-x86_64.AppImage",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-linux-x86_64.AppImage",
+     "size": 95000000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-9.4.0-linux-x86_64.AppImage.sig",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-linux-x86_64.AppImage.sig",
+     "size": 100,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-9.4.0-linux-x64.tar.gz",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-linux-x64.tar.gz",
+     "size": 80000000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-9.4.0-mac-arm64.dmg",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-mac-arm64.dmg",
+     "size": 99000000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-9.4.0-mac-x64.dmg",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-mac-x64.dmg",
+     "size": 99000000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-9.4.0-android.apk",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.4.0-android.apk",
+     "size": 40000000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-Watch-9.4.0-wearos.apk",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-Watch-9.4.0-wearos.apk",
+     "size": 3000000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-WatchFace-9.4.0-wearos.apk",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-WatchFace-9.4.0-wearos.apk",
+     "size": 200000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "Nexus-Pet-1.2.0.apk",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/Nexus-Pet-1.2.0.apk",
+     "size": 5000000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus-Twitch-Extension.zip",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-Twitch-Extension.zip",
+     "size": 20000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus.streamDeckPlugin",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus.streamDeckPlugin",
+     "size": 400000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "VRC-Nexus.streamDeckPlugin.sig",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus.streamDeckPlugin.sig",
+     "size": 100,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "GhostNode-VIP-Board.unitypackage",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/GhostNode-VIP-Board.unitypackage",
+     "size": 70000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "GhostNode-Dance-Station.unitypackage",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/GhostNode-Dance-Station.unitypackage",
+     "size": 90000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    {
+     "name": "mystery.bin",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/mystery.bin",
+     "size": 10,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    }
+   ]
+  },
+  {
+   "tag_name": "vrc-nexus-v9.3.0",
+   "draft": false,
+   "prerelease": false,
+   "published_at": "2026-11-20T10:00:00Z",
+   "html_url": "x",
+   "body": "",
+   "assets": [
+    {
+     "name": "VRC-Nexus-9.3.0-Setup.exe",
+     "browser_download_url": "https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/VRC-Nexus-9.3.0-Setup.exe",
+     "size": 1000,
+     "download_count": 3,
+     "digest": "sha256:abababababababababababababababababababababababababababababababab"
+    }
+   ]
+  }
+ ],
+ "d2": [
+  {
+   "tag_name": "v1.4.0",
+   "draft": false,
+   "prerelease": false,
+   "published_at": "2026-11-27T10:00:00Z",
+   "html_url": "https://github.com/ghostnode-labs/d2_nexus/releases/tag/v1.4.0",
+   "body": "",
+   "assets": [
+    {
+     "name": "D2-Nexus-1.4.0-Setup.exe",
+     "browser_download_url": "https://github.com/ghostnode-labs/d2_nexus/releases/download/v1.4.0/D2-Nexus-1.4.0-Setup.exe",
+     "size": 70000000,
+     "download_count": 1,
+     "digest": ""
+    },
+    {
+     "name": "D2-Nexus-1.4.0-Setup.exe.sig",
+     "browser_download_url": "https://github.com/ghostnode-labs/d2_nexus/releases/download/v1.4.0/D2-Nexus-1.4.0-Setup.exe.sig",
+     "size": 100,
+     "download_count": 1,
+     "digest": ""
+    }
+   ]
+  }
+ ],
+ "bot": [
+  {
+   "tag_name": "v2.9.0",
+   "draft": false,
+   "prerelease": false,
+   "published_at": "2026-11-26T10:00:00Z",
+   "html_url": "https://github.com/ghostnode-labs/node_discord/releases/tag/v2.9.0",
+   "body": "",
+   "assets": [
+    {
+     "name": "ghostnode-bot-2.9.0.zip",
+     "browser_download_url": "https://github.com/ghostnode-labs/node_discord/releases/download/v2.9.0/ghostnode-bot-2.9.0.zip",
+     "size": 300000,
+     "download_count": 1,
+     "digest": ""
+    }
+   ]
+  }
+ ]
+}

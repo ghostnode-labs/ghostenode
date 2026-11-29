@@ -18,6 +18,7 @@
  * Szenen aus der App: client.php?a=scene_submit (Geräte-Token).
  */
 require_once __DIR__ . '/inc/modules/market2.php';
+require_once __DIR__ . '/inc/modules/mkstart.php';
 require_once __DIR__ . '/inc/core/format.php';
 require_once __DIR__ . '/inc/core/widgets.php';
 auth_require_setup();
@@ -88,6 +89,9 @@ if (isset($_GET['api'])) {
                 $kind = (string)($_POST['kind'] ?? '');
                 $r = mkt_pkg_submit($me, $kind, $raw(), $meta(), (string)($_POST['update'] ?? ''));
                 $out(['msg' => (MKT_TYPES[$kind][0] ?? '') . ' ' . $r['name'] . ($r['status'] === 'approved' ? ' ist veröffentlicht.' : ' ist eingereicht und wartet auf Prüfung.'), 'slug' => $r['slug'], 'status' => $r['status']]);
+            case 'start_flag': mks_flag((string)($_POST['kind'] ?? ''), (string)($_POST['ref'] ?? ''), (string)($_POST['on'] ?? '1') === '1', mks_require_manage($me)); $out(['msg' => 'Gespeichert.']);
+            case 'start_add': mks_add((string)($_POST['title'] ?? ''), (string)($_POST['description'] ?? ''), (string)($_POST['url'] ?? ''), mks_require_manage($me)); $out(['msg' => 'Eintrag hinzugefügt.']);
+            case 'start_del': mks_del((int)($_POST['id'] ?? 0), mks_require_manage($me)); $out(['msg' => 'Entfernt.']);
             case 'pkg_delete': mkt_pkg_delete((int)($_POST['id'] ?? 0), $me); $out(['msg' => 'Gelöscht.']);
             case 'rate':
                 $r = mkt_rate($me, (string)($_POST['kind'] ?? ''), (string)($_POST['ref'] ?? ''), (int)($_POST['stars'] ?? 0));
@@ -108,6 +112,7 @@ $canSubmit = $me && (can('market.submit') || can('market.manage'));
 $canManage = $me && can('market.manage');
 $cfg = mkt_cfg();
 $TYPEALIAS = ['plugins' => 'plugin', 'widgets' => 'widget', 'themes' => 'theme', 'automations' => 'automation', 'automationen' => 'automation', 'scenes' => 'scene', 'szenen' => 'scene'];
+$TYPEALIAS['alle'] = '';
 $type = (string)($_GET['type'] ?? '');
 $type = $TYPEALIAS[$type] ?? (isset(MKT_TYPES[$type]) ? $type : '');
 $authorId = max(0, (int)($_GET['author'] ?? 0));
@@ -159,6 +164,11 @@ $HOWTO = ['plugin' => 'In der App: <b>Plugins → Marktplatz</b> (VRC Nexus bzw.
     'automation' => 'Datei herunterladen und in VRC Nexus unter <b>Automatik → Importieren</b> übernehmen. Regeln kommen ausgeschaltet an.',
     'scene' => 'In VRC Nexus 9.3 unter <b>OSC → Szenen → Teilen</b> öffnen oder die <code>.nxscene</code>-Datei dort importieren – die App zeigt vorher, was zu deinem Avatar passt.'];
 $ST = MKT_STATUS;
+/** 9.4 Startseite „⭐ Hauptdownloads“ – erste Ansicht, solange nichts anderes gewählt ist */
+$start = !$authorId && $q === '' && (!isset($_GET['type']) || $_GET['type'] === 'start');
+$startCards = $authorId ? [] : mks_cards($canManage);   // Autorenseite: keine Startseite (nur dessen Einträge)
+$hl = $authorId ? ['new' => [], 'popular' => [], 'assets' => [], 'counts' => []] : mks_highlights($me);
+$mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -252,6 +262,24 @@ $ST = MKT_STATUS;
 .mk-empty { color: var(--text-muted); grid-column: 1 / -1; }
 .mk-toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #0a1018; border: 1px solid var(--accent-cyan); color: var(--text-main); padding: 10px 16px; z-index: 50; border-radius: 8px; max-width: min(90vw, 560px); }
 .mk-author { border: 1px solid var(--accent-gold); border-radius: 10px; padding: 12px 16px; margin: 0 0 14px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.mk-nostart[hidden], #mkStart[hidden] { display: none !important; }
+.mk-start h2 { font-size: 1.05rem; letter-spacing: 2px; text-transform: uppercase; color: var(--accent-cyan); margin: 22px 0 8px; }
+.mk-start .mk-card.is-pinned { border-color: var(--accent-gold); }
+.mk-start .mk-card.is-hidden { opacity: .75; border-style: dashed; }
+.mk-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mk-files li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mk-files .mk-fl { font-size: .8rem; color: var(--text-muted); }
+.mk-files a.btn { word-break: break-all; text-transform: none; letter-spacing: 0; min-height: 36px; }
+.mk-meta { font-size: .8rem; color: var(--text-muted); }
+.mk-meta b { color: var(--text-main); }
+.mk-hl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1100px) { .mk-hl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .mk-hl { grid-template-columns: minmax(0, 1fr); } }
+.mk-hl a.mk-card { text-decoration: none; color: inherit; }
+.mk-hl h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.mk-admin-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.mk-admin-row .btn { min-height: 28px; text-transform: none; letter-spacing: 0; }
+.mk-sform { display: grid; gap: 8px; max-width: 640px; margin-top: 8px; }
 .mk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
@@ -269,18 +297,68 @@ $ST = MKT_STATUS;
     <?php endif; ?>
 
     <div class="mk-tabs" role="group" aria-label="Typ">
-        <button type="button" data-type="" aria-pressed="<?= $type === '' ? 'true' : 'false' ?>">Alle <small><?= count($items) ?></small></button>
-        <?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><button type="button" data-type="<?= e($k) ?>" aria-pressed="<?= $type === $k ? 'true' : 'false' ?>"><?= $ic ?> <?= e($label) ?> <small><?= (int)$counts[$k] ?></small></button><?php endforeach; ?>
+        <?php if (!$authorId): ?><button type="button" data-type="start" aria-pressed="<?= $start ? 'true' : 'false' ?>">⭐ Start</button><?php endif; ?>
+        <button type="button" data-type="" aria-pressed="<?= !$start && $type === '' ? 'true' : 'false' ?>">Alle <small><?= count($items) ?></small></button>
+        <?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><button type="button" data-type="<?= e($k) ?>" aria-pressed="<?= !$start && $type === $k ? 'true' : 'false' ?>"><?= $ic ?> <?= e($label) ?> <small><?= (int)$counts[$k] ?></small></button><?php endforeach; ?>
         <a class="mk-asset-link" href="assets.php">📦 Asset-Sammlung ↗</a>
     </div>
-    <div class="mk-bar">
+
+    <?php if (!$authorId): ?>
+    <section class="mk-start" id="mkStart" aria-label="Start und Hauptdownloads" <?= $start ? '' : 'hidden' ?>>
+        <h2>⭐ Hauptdownloads</h2>
+        <p class="mk-note">Alles, was GhostNode zum Herunterladen anbietet – automatisch aus den aktuellen Releases; neue Dateien erscheinen von selbst. <b>🔏 .sig vorhanden</b> heißt: Zu dieser Datei gibt es eine Signatur-Datei (<code>.sig</code>) am Release. Die App prüft sie beim Aktualisieren selbst – du musst nichts tun.</p>
+        <?php if (!$startCards): ?><p class="mk-note">Gerade keine Versionen erreichbar (GitHub). Bitte später erneut versuchen.</p><?php endif; ?>
+        <div class="mk-grid" id="mkStartGrid">
+        <?php $nSC = count($startCards); foreach ($startCards as $ci => $c): $sz = ($ci === $nSC - 1 && $nSC % 2 === 1) ? 'sz-xl' : 'sz-m'; ?>
+            <article class="mk-card <?= $sz ?><?= $c['pinned'] ? ' is-pinned' : '' ?><?= $c['hidden'] ? ' is-hidden' : '' ?>" data-card="<?= e($c['key']) ?>">
+                <header><span class="ic" aria-hidden="true"><?= e($c['icon']) ?></span><div><h3><?= e($c['title']) ?><?= $c['pinned'] ? ' 📌' : '' ?></h3>
+                    <div class="mk-meta"><?php if ($c['version'] !== ''): ?>Version <b>v<?= e($c['version']) ?></b> · <?php endif; ?><?= e($mkDate((int)$c['date'])) ?><?php if ($c['rel_url'] !== ''): ?> · <a href="<?= e($c['rel_url']) ?>" target="_blank" rel="noopener noreferrer">Release-Notizen</a><?php endif; ?><?= $c['hidden'] ? ' · 🙈 ausgeblendet' : '' ?></div></div></header>
+                <?php if ($c['desc'] !== ''): ?><p class="mk-note"><?= e($c['desc']) ?></p><?php endif; ?>
+                <ul class="mk-files"><?php foreach ($c['files'] as $f): ?>
+                    <li><span class="mk-fl"><?= e($f['label']) ?></span>
+                        <a class="btn btn-sm" href="<?= e($f['url']) ?>" rel="noopener noreferrer">⬇ <?= e($f['name']) ?><?= $f['size'] > 0 ? ' · ' . e($fmtSize((int)$f['size'])) : '' ?></a>
+                        <?php if ($f['sig']): ?><span class="mk-perm ok" title="Zu dieser Datei gibt es eine Signatur (.sig) am Release; die App prüft sie."><?= '🔏 .sig vorhanden ✓' ?></span><?php endif; ?></li>
+                <?php endforeach; ?></ul>
+                <?php if ($canManage): ?><div class="mk-admin-row">
+                    <button type="button" class="btn btn-sm" data-start-flag="pin" data-ref="<?= e($c['key']) ?>" data-on="<?= $c['pinned'] ? '0' : '1' ?>"><?= $c['pinned'] ? '📌 Lösen' : '📌 Anpinnen' ?></button>
+                    <button type="button" class="btn btn-sm" data-start-flag="hide" data-ref="<?= e($c['key']) ?>" data-on="<?= $c['hidden'] ? '0' : '1' ?>"><?= $c['hidden'] ? '👁 Einblenden' : '🙈 Ausblenden' ?></button>
+                    <?php if ($c['manual']): ?><button type="button" class="btn btn-sm btn-danger" data-start-del="<?= (int)$c['id'] ?>">Löschen</button><?php endif; ?></div><?php endif; ?>
+            </article>
+        <?php endforeach; ?>
+        </div>
+        <?php if ($canManage): ?><details class="mk-card" style="margin-top:14px"><summary>⚙ Startseite verwalten: eigenen Download hinzufügen</summary>
+            <form class="mk-sform" id="mkStartAdd" autocomplete="off">
+                <input name="title" maxlength="80" required placeholder="Titel" aria-label="Titel">
+                <input name="description" maxlength="300" placeholder="Kurzbeschreibung (optional)" aria-label="Beschreibung">
+                <input name="url" type="url" maxlength="500" required placeholder="https://github.com/ghostnode-labs/…" aria-label="Download-Adresse">
+                <p class="mk-note">Erlaubt: <code>https://github.com/ghostnode-labs/…</code> oder Uploads dieser Seite (<code>/uploads/…</code>). 18+-Inhalte sind hier nicht möglich.</p>
+                <div><button class="btn btn-gold" type="submit">Hinzufügen</button></div>
+            </form></details><?php endif; ?>
+
+        <h2>✨ Neu im Marktplatz</h2>
+        <div class="mk-hl"><?php foreach ($hl['new'] as $i): ?>
+            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= MKT_TYPES[$i['type']][0] ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= e($mkDate((int)$i['updated'])) ?></span></a>
+        <?php endforeach; if (!$hl['new']): ?><p class="mk-note">Noch nichts veröffentlicht.</p><?php endif; ?></div>
+        <?php if ($hl['popular']): ?><h2>🔥 Beliebt</h2>
+        <div class="mk-hl"><?php foreach ($hl['popular'] as $i): ?>
+            <a class="mk-card" href="market.php?type=<?= e($i['type']) ?>&amp;q=<?= e(rawurlencode($i['name'])) ?>"><span class="mk-type"><?= MKT_TYPES[$i['type']][0] ?> <?= e(MKT_TYPES[$i['type']][2]) ?></span><h3><?= e($i['name']) ?></h3><span class="mk-meta"><?= (int)$i['downloads'] ?> Installationen</span></a>
+        <?php endforeach; ?></div><?php endif; ?>
+        <?php if ($hl['assets']): ?><h2>📦 Neue Assets</h2>
+        <div class="mk-hl"><?php foreach ($hl['assets'] as $a): ?>
+            <a class="mk-card" href="assets.php"><span class="mk-type">📦 Asset</span><h3><?= e($a['title']) ?></h3><span class="mk-meta"><?= e($mkDate((int)$a['updated'])) ?></span></a>
+        <?php endforeach; ?></div><?php endif; ?>
+        <h2>Stöbern</h2>
+        <div class="mk-tabs"><?php foreach (MKT_TYPES as $k => [$ic, $label]): ?><a href="market.php?type=<?= e($k) ?>"><?= $ic ?> <?= e($label) ?> <small><?= (int)($hl['counts'][$k] ?? 0) ?></small></a><?php endforeach; ?><a class="mk-asset-link" href="assets.php">📦 Asset-Sammlung ↗</a><a href="downloads.php">⬇ Alle Downloads mit Prüfsummen ↗</a></div>
+    </section>
+    <?php endif; ?>
+    <div class="mk-bar mk-nostart" <?= $start ? 'hidden' : '' ?>>
         <input type="search" id="mkQ" value="<?= e($q) ?>" placeholder="Alles durchsuchen: Name, Beschreibung, Autor, Tags …" aria-label="Marktplatz durchsuchen">
         <select id="mkSort" aria-label="Sortierung"><option value="dl">Beliebt (Downloads)</option><option value="rating">Beste Bewertung</option><option value="new">Neueste zuerst</option><option value="az">Name A–Z</option></select>
     </div>
-    <?php if ($allTags): ?><div class="mk-tagcloud" aria-label="Tags"><?php foreach (array_slice($allTags, 0, 30, true) as $t => $n): ?><button type="button" class="mk-tag" data-tag="<?= e($t) ?>" aria-pressed="false">#<?= e($t) ?> <small><?= (int)$n ?></small></button><?php endforeach; ?></div><?php endif; ?>
+    <?php if ($allTags): ?><div class="mk-tagcloud mk-nostart" <?= $start ? 'hidden' : '' ?> aria-label="Tags"><?php foreach (array_slice($allTags, 0, 30, true) as $t => $n): ?><button type="button" class="mk-tag" data-tag="<?= e($t) ?>" aria-pressed="false">#<?= e($t) ?> <small><?= (int)$n ?></small></button><?php endforeach; ?></div><?php endif; ?>
     <p class="mk-sr" id="mkCount" aria-live="polite"></p>
 
-    <div class="mk-grid" id="mkGrid">
+    <div class="mk-grid mk-nostart" id="mkGrid" <?= $start ? 'hidden' : '' ?>>
     <?php if (!$items): ?><p class="mk-empty">Noch nichts veröffentlicht.<?= $me ? ' Reich unten das Erste ein!' : '' ?></p><?php endif; ?>
     <?php foreach ($items as $i): $x = $i['extra']; $own = $me && $i['owner'] === (int)$me['id']; $kindLabel = MKT_TYPES[$i['type']]; ?>
         <article class="mk-card sz-s" <?= $i['type'] === 'plugin' ? 'id="' . e($i['ref']) . '"' : '' ?> data-type="<?= e($i['type']) ?>" data-tags="<?= e(implode(' ', $i['tags'])) ?>" data-dl="<?= (int)$i['downloads'] ?>" data-rating="<?= e((string)($i['rating'][0] * 1000 + $i['rating'][1])) ?>" data-upd="<?= (int)$i['updated'] ?>" data-name="<?= e(mb_strtolower($i['name'])) ?>"
@@ -398,15 +476,17 @@ $ST = MKT_STATUS;
     const post = (url, fd) => fetch(url, { method: 'POST', body: fd, credentials: 'same-origin' }).then(r => r.json()).then(d => { if (d.error) throw new Error(d.error); return d; });
     const api = act => 'market.php?api=' + act;
     const grid = $('#mkGrid'), q = $('#mkQ'), sort = $('#mkSort');
-    let type = <?= json_encode($type) ?>, tag = '';
+    let type = <?= json_encode($start ? 'start' : $type) ?>, tag = '';
     const filter = () => {
+        if (type === 'start' && q.value.trim()) type = '';
         const s = q.value.trim().toLowerCase(); let n = 0;
+        const isStart = type === 'start'; const ms = $('#mkStart'); if (ms) ms.hidden = !isStart; $$('.mk-nostart').forEach(el => { el.hidden = isStart; });
         $$('.mk-card[data-type]', grid).forEach(el => { const ok = (!type || el.dataset.type === type) && (!s || el.dataset.q.includes(s)) && (!tag || el.dataset.tags.split(' ').includes(tag)); el.hidden = !ok; if (ok) n++; });
         $$('.mk-tag').forEach(t => t.setAttribute('aria-pressed', t.dataset.tag === tag ? 'true' : 'false'));
         $$('.mk-tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.type === type ? 'true' : 'false'));
         const none = $('#mkNone'); if (none) none.hidden = n > 0 || !$$('.mk-card[data-type]', grid).length;
-        $('#mkCount').textContent = n + ' Einträge';
-        const u = new URL(location.href); if (type) u.searchParams.set('type', type); else u.searchParams.delete('type'); if (s) u.searchParams.set('q', s); else u.searchParams.delete('q'); history.replaceState(null, '', u);
+        $('#mkCount').textContent = isStart ? 'Startseite' : n + ' Einträge';
+        const u = new URL(location.href); if (isStart) u.searchParams.delete('type'); else u.searchParams.set('type', type || 'alle'); if (s) u.searchParams.set('q', s); else u.searchParams.delete('q'); history.replaceState(null, '', u);
     };
     const resort = () => {
         const k = sort.value, cards = $$('.mk-card[data-type]', grid);
@@ -418,6 +498,17 @@ $ST = MKT_STATUS;
     $$('.mk-tabs button').forEach(b => b.addEventListener('click', () => { type = b.dataset.type; filter(); }));
     document.addEventListener('click', e => { const t = e.target.closest('.mk-tag'); if (t) { tag = tag === t.dataset.tag ? '' : t.dataset.tag; filter(); } });
     filter();
+    // Startseite (Admin): anpinnen, ausblenden, eigene Einträge
+    document.addEventListener('click', e => {
+        const f = e.target.closest('[data-start-flag]'), d = e.target.closest('[data-start-del]');
+        if (!f && !d) return;
+        const fd = new FormData(); let act;
+        if (f) { fd.append('kind', f.dataset.startFlag); fd.append('ref', f.dataset.ref); fd.append('on', f.dataset.on); act = 'start_flag'; }
+        else { if (!confirm('Eintrag wirklich entfernen?')) return; fd.append('id', d.dataset.startDel); act = 'start_del'; }
+        post(api(act), fd).then(x => { toast(x.msg); setTimeout(() => { const u = new URL(location.href); u.searchParams.delete('type'); location.href = u.toString(); }, 600); }).catch(er => toast('⚠ ' + er.message));
+    });
+    const sa = $('#mkStartAdd');
+    if (sa) sa.addEventListener('submit', e => { e.preventDefault(); post(api('start_add'), new FormData(sa)).then(x => { toast(x.msg); setTimeout(() => location.reload(), 600); }).catch(er => toast('⚠ ' + er.message)); });
 
     // Bewerten + Melden
     document.addEventListener('click', e => {

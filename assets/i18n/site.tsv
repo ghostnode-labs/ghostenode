@@ -823,3 +823,14 @@ markieren (bleibt sichtbar, wird geprüft)	flag (stays visible, gets reviewed)	s
 zurückhalten bis zur Prüfung	hold until reviewed	retenir jusqu'à vérification	確認まで保留
 ausblenden bis zur Prüfung	hide until reviewed	masquer jusqu'à vérification	確認まで非表示
 Auto-Moderation eingeschaltet	Auto-moderation on	Modération automatique activée	自動モデレーション有効
+// 9.4 Marktplatz-Startseite
+⭐ Start	⭐ Start	⭐ Accueil	⭐ スタート
+⭐ Hauptdownloads	⭐ Main downloads	⭐ Téléchargements principaux	⭐ メインダウンロード
+✨ Neu im Marktplatz	✨ New in the marketplace	✨ Nouveau sur la place de marché	✨ マーケットの新着
+🔥 Beliebt	🔥 Popular	🔥 Populaire	🔥 人気
+📦 Neue Assets	📦 New assets	📦 Nouveaux assets	📦 新しいアセット
+Stöbern	Browse	Parcourir	見て回る
+⬇ Alle Downloads mit Prüfsummen ↗	⬇ All downloads with checksums ↗	⬇ Tous les téléchargements avec sommes de contrôle ↗	⬇ チェックサム付きのすべてのダウンロード ↗
+🔏 .sig vorhanden ✓	🔏 .sig present ✓	🔏 .sig présent ✓	🔏 .sig あり ✓
+Release-Notizen	Release notes	Notes de version	リリースノート
+Gerade keine Versionen erreichbar (GitHub). Bitte später erneut versuchen.	No versions reachable right now (GitHub). Please try again later.	Aucune version accessible pour le moment (GitHub). Réessayez plus tard.	現在バージョンを取得できません(GitHub)。後でもう一度お試しください。
