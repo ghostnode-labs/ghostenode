@@ -138,7 +138,24 @@ shellcheck -S warning tools/tests/server_root_test.sh
 
 Geprüft: Formel für `pm.*`, `innodb_buffer_pool_size` und `max_connections` (u. a. 16 Kerne / 62 GB, kleine Server, Obergrenzen), Worker-Messung, `tune.conf`
 (Übersteuern, Abschalten, Inhalt wird nie ausgeführt), Pool-Datei nur pm-Zeilen ersetzt, Prüfung schlägt fehl → alter Stand zurück und kein Neuladen, zweiter Lauf
-ohne Änderung, MariaDB-Drop-in + Übernahme ohne Neustart, keine Ausgabe von Passwörtern auf stdout, Zugangsdatei 0600 unter `/etc/ghostnode`.
+ohne Änderung, MariaDB-Drop-in + Übernahme ohne Neustart, keine Ausgabe von Passwörtern auf stdout, Zugangsdatei 0600 unter `/etc/ghostnode`;
+Voice 2.0: Schlüssel (Token ≠ Abgleich, idempotent), mumble-server.ini (Ice nur 127.0.0.1, Geheimnis, Serverpasswort, zweiter Lauf ohne Änderung),
+Pool/web.env, `mumble-auth.env` (0600), systemd-Unit (eigener Benutzer, Sandbox, keine Geheimnisse), Code-Installation idempotent, Port 6502 nie in der Firewall.
+
+## Voice-Authenticator für mumble-server (server/mumble-auth/, Python 3, GPL-2.0-or-later)
+
+Nur Mocks (gefälschter Server statt Ice, gefälschte Webseite, Test-Schlüssel) – kein echtes Ice nötig:
+
+```bash
+cd server/mumble-auth && python3 -m unittest
+```
+
+Geprüft: gnv1-Token (gültig, abgelaufen, falscher Host, falscher MAC, Payload getauscht, Gast/kein Token, PHP-Goldwert aus `vo_token_make`),
+Einmal-Nutzung (lokal + `consume` der Webseite, Webseite weg → abgelehnt), SuperUser-Notfallzugang, gesperrte Konten, Gruppen-Filter, eindeutige Namen,
+kein Token im Protokoll, ACL (Wurzel fail-closed, Reihenfolge, `!gn_v18` zuletzt), Kanal-Abgleich aus `tests/sample_sync.json` (anlegen, Eltern zuerst,
+übernehmen statt doppelt, umbenennen/verschieben/archivieren, gelöscht → gesperrt statt gelöscht, zweiter Lauf schreibt nichts), Fremd-Client-Regel,
+Kick bei Sperre/Rechteverlust/18+ ohne `gn_v18`, Signatur wie `vo_sync_sign` (PHP-Goldwert), Konfiguration (Ice nur 127.0.0.1, Schlüssel verschieden).
+`bash tools/tests/server_root_test.sh` führt diese Tests mit aus und prüft die Teile des Root-Scripts (ini-Einstellungen, Schlüssel, Unit, idempotent, keine Geheimnisse in der Ausgabe).
 
 ## Admin → 🖥 Server: Warnung bei RAM/Platte ab 80 % (inc/admin/server_tab.php)
 
