@@ -51,9 +51,15 @@ function mk_update(callable $fn) {
 /** Signaturschlüssel (Ed25519) – wird einmalig erzeugt, bleibt auf dem Server */
 function mk_keypair(): string {
     $f = mk_dir() . '/sign.key';
-    if (is_file($f)) { $k = base64_decode((string)file_get_contents($f), true); if ($k !== false && strlen($k) === SODIUM_CRYPTO_SIGN_KEYPAIRBYTES) return $k; }
+    if (is_file($f)) {
+        $raw = @file_get_contents($f);
+        $k = $raw === false ? false : base64_decode((string)$raw, true);
+        if ($k !== false && strlen($k) === SODIUM_CRYPTO_SIGN_KEYPAIRBYTES) return $k;
+        // 9.4: vorhandenen Schlüssel NIE still ersetzen (z. B. bei falschen Dateirechten) – sonst lehnen alle Apps den Katalog ab
+        throw new RuntimeException('Marktplatz-Signaturschlüssel ' . $f . ' ist nicht lesbar oder beschädigt – Rechte prüfen (ghostnode update).');
+    }
     $k = sodium_crypto_sign_keypair();
-    file_put_contents($f, base64_encode($k), LOCK_EX);
+    if (@file_put_contents($f, base64_encode($k), LOCK_EX) === false) throw new RuntimeException('Marktplatz-Signaturschlüssel kann nicht gespeichert werden (' . $f . ').');
     @chmod($f, 0600);
     return $k;
 }
