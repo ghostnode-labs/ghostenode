@@ -5,7 +5,7 @@
     /** Raster, die immer als Mauerwerk laufen (Karten unterschiedlicher Höhe) */
     var CONTAINERS = '.grid, .grid2, .grid3, .roles, .tpl-info, .sv-grid, .cards, .bd-grid, .bd-goals, .bd-2col, .cn-grid2, .cn-calcs, .cn-packs, .dc-cols, .dc-members, '
         + '.fh-grid, .com-grid, .gloss, .paws, .toys, .ld-feat, .ld-proj, .ld-news, .ld-links, .nw-grid, .nxp-wishes, .nxp-devs, '
-        + '.vx-inst, .vx-cols, .vx-u-cols, .vx-groups, .vx-fgrid, .nc-grid, .sh-grid, .ns-cols, .cnt-grid, .ps-grid, .dl-grid, .rm-items';
+        + '.vx-inst, .vx-cols, .vx-u-cols, .vx-groups, .vx-fgrid, .nc-grid, .sh-grid, .ns-cols, .cnt-grid, .ps-grid, .dl-grid, .rm-items, .mk-grid, .as-grid';
     /** Karten: ist ihr Elternelement ein mehrspaltiges Grid, wird es automatisch zum Mauerwerk */
     var CARDS = '.panel, .card, .nc-card, .nw-card, .fh-card';
     /** nie anfassen: Dashboard-Widgets (eigenes Mauerwerk mit gespeicherter Reihenfolge/Drag & Drop), Kalender, Seitengerüste

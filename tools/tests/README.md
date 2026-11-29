@@ -226,3 +226,17 @@ Geprüft werden Migration 1 (`voice_settings`, `voice_channels`, `voice_tokens`,
 (je eigener Schalter, Archivieren statt Löschen, 18+-Club → 18+-Kanal), Sichtbarkeit (nur eigene Kanäle, Traverse, 18+ auch für Admins nur mit Freigabe, Admin-Sichten),
 Token-Format `gnv1` (HMAC, 120 s, an den Host gebunden, Manipulation abgelehnt, einmalig über `consume`, nur SHA-256 der jti gespeichert, nie im Protokoll), Rate-Limit je Konto (429),
 nur das gno_-Token der VRC-Nexus-App (kein gnk_, keine fremde OAuth-App, Gäste 401), Abgleich mit eigener Signatur (Zeitfenster, Adresse, eigener Schlüssel), Aufräum-Aufgabe und die Admin-Karte.
+
+## Marktplatz 2.0 und Asset-Sammlung (market.php, assets.php, client.php?a=scene_submit, Admin → 🧩 Marktplatz)
+
+Reine PHP-Tests mit Wegwerf-Ed25519-Schlüsseln und Testkonten (keine echten Konten); starten kurz einen eingebauten PHP-Server auf einem freien Port:
+
+```bash
+php tools/tests/market2_test.php                # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/market2_test.php         # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden die Szenen-Prüfung wie in der App (inkl. echter, von VRC Nexus 9.3 erzeugter Texte), Signatur und Schlüssel-Bindung je Konto,
+Ablehnung von 18+-Szenen, Automationen (nur bekannte Schlüssel, kein `webhook`, kein Code), Bewertungen, Meldungen mit automatischer Sperre,
+Assets mit Pflicht-Lizenz und neu kodiertem Vorschaubild, die signierten Kataloge (`api=scenes`, `api=packages`) und dass die bisherigen
+App-Schnittstellen (`market.php?api=index`, `?dl=`, `themes.php?api=index|got`) unverändert antworten.

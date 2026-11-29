@@ -180,6 +180,7 @@ $ST = MKT_STATUS;
 .mk-bar select { flex: 0 1 220px; width: auto; }
 .mk-tagcloud { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
 .mk-tag { display: inline-flex; align-items: center; min-height: 28px; font-size: .78rem; padding: 2px 9px; background: rgba(255, 255, 255, .06); color: #a9b6c8; cursor: pointer; border: 1px solid transparent; border-radius: 999px; font-family: inherit; }
+.mk-tag small { margin-left: 4px; color: var(--text-muted); }
 .mk-tag[aria-pressed="true"], .mk-tag:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
 .mk-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .mk-grid > .sz-s { grid-column: span 1; } .mk-grid > .sz-m { grid-column: span 2; } .mk-grid > .sz-l { grid-column: span 3; } .mk-grid > .sz-xl { grid-column: 1 / -1; }
@@ -189,7 +190,16 @@ $ST = MKT_STATUS;
 .mk-card[hidden] { display: none !important; }
 .mk-card:hover, .mk-card:focus-within { border-color: rgba(56, 213, 230, .55); }
 .mk-card header { display: flex; gap: 12px; align-items: flex-start; }
+.mk-card header { margin: 0; padding: 0; border: 0; }
 .mk-card .ic { font-size: 1.9rem; line-height: 1; }
+.mk-tl { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 6px; font-size: .75rem; }
+.mk-tl-row { display: grid; grid-template-columns: minmax(0, 40%) 1fr; gap: 8px; align-items: center; min-height: 18px; }
+.mk-tl-n { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.mk-tl-v { color: var(--accent-cyan); font-family: ui-monospace, Menlo, Consolas, monospace; }
+.mk-tl-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .06); }
+.mk-tl-bar i { position: absolute; top: 1px; width: 4px; height: 8px; margin-left: -2px; border-radius: 2px; background: var(--accent-cyan); }
+.mk-tl-axis { display: flex; justify-content: space-between; margin-left: calc(40% + 8px); color: var(--text-muted); }
+.mk-tl-more { color: var(--text-muted); }
 .mk-card h3 { margin: 0; font-size: 1.02rem; overflow-wrap: anywhere; }
 .mk-card h2 { margin: 0 0 4px; font-size: 1rem; letter-spacing: 1px; color: var(--accent-cyan); }
 .mk-sub { color: var(--text-muted); font-size: .8rem; line-height: 1.45; }
@@ -221,6 +231,7 @@ $ST = MKT_STATUS;
 .tm-card { border: 1px solid; padding: 6px; border-radius: 4px; margin-top: auto; }
 .mk-sec { margin: 34px 0 12px; font-size: 1rem; letter-spacing: 2px; color: var(--accent-cyan); border-bottom: 1px solid var(--border-color); padding-bottom: 6px; }
 .mk-form { display: grid; gap: 10px; }
+.mk-form[hidden], .mk-form [hidden] { display: none !important; }
 .mk-form textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; }
 .mk-form label { font-size: .82rem; color: #c3ccd8; display: grid; gap: 4px; }
 .mk-form .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
@@ -278,6 +289,7 @@ $ST = MKT_STATUS;
             <?php if ($i['type'] === 'widget' && $x['login']): ?><div class="mk-chips"><span class="mk-chip">🔒 Anmeldung nötig</span></div><?php endif; ?>
             <?php if ($i['tags']): ?><div class="mk-chips"><?php foreach ($i['tags'] as $t): ?><button type="button" class="mk-tag" data-tag="<?= e($t) ?>" aria-pressed="false">#<?= e($t) ?></button><?php endforeach; ?></div><?php endif; ?>
             <?php if (isset(MKT_PKG_KINDS[$i['type']])): ?>
+                <?php if (($x['timeline'] ?? '') !== ''): ?><?= $x['timeline'] ?><?php endif; ?>
                 <details><summary>👁 Vorschau: Was macht das Paket?</summary><ul class="mk-prev"><?php foreach ($x['summary'] as $line): ?><li><?= e($line) ?></li><?php endforeach; ?></ul>
                     <p class="mk-sha">SHA-256 <?= e($x['sha256']) ?> · <?= $fmtSize($x['size']) ?> · Rev. <?= (int)$x['rev'] ?><?= $x['fp'] !== '' ? ' · 🔏 ' . e($x['fp']) : '' ?></p></details>
             <?php elseif ($i['type'] === 'plugin' && ($x['changelog'] ?? '') !== ''): ?>

@@ -85,6 +85,13 @@ function admin_market_view(): void {
     .mka-chip.warn { border-color: var(--accent-gold); color: var(--accent-gold); }
     .mka-sha { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .75rem; color: var(--text-muted); }
     .mka-set { display: grid; gap: 10px; }
+    .mk-tl { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 6px; font-size: .75rem; margin-bottom: 6px; }
+    .mk-tl-row { display: grid; grid-template-columns: minmax(0, 40%) 1fr; gap: 8px; align-items: center; }
+    .mk-tl-n, .mk-tl-more, .mk-tl-axis { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mk-tl-v { color: var(--accent-cyan); }
+    .mk-tl-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .06); }
+    .mk-tl-bar i { position: absolute; top: 1px; width: 4px; height: 8px; margin-left: -2px; border-radius: 2px; background: var(--accent-cyan); }
+    .mk-tl-axis { display: flex; justify-content: space-between; margin-left: calc(40% + 8px); }
     .mka-set label { display: flex; gap: 8px; align-items: center; font-size: .86rem; }
     .mka-set input[type=number] { width: 100px; }
     @media (max-width: 760px) { .mka-tbl thead { display: none; } .mka-tbl tr, .mka-tbl td { display: block; } .mka-tbl tr { border-bottom: 1px solid var(--border-color); padding: 6px 0; } .mka-tbl td { border: 0; padding: 3px 0; } }
@@ -123,8 +130,8 @@ function admin_market_view(): void {
                     <b><?= e($p['name']) ?></b> <small class="muted"><?= e($p['slug']) ?> · Rev. <?= (int)$p['rev'] ?></small><br><small class="muted">von <?= $user($p['owner']) ?><?= $p['author'] !== '' ? ' („' . e($p['author']) . '“)' : '' ?> · <?= date('d.m.Y H:i', $p['updated']) ?></small>
                     <?= $p['description'] !== '' ? '<p class="muted small">' . nl2br(e($p['description'])) . '</p>' : '' ?>
                     <div class="mka-sha">SHA-256 <?= e(substr($p['sha256'], 0, 24)) ?>… · <?= max(1, (int)round($p['size'] / 1024)) ?> KB</div></td>
-                    <td><ul class="mka-prev"><?php foreach (mkt_describe($p['kind'], $d, 25) as $l): ?><li><?= e($l) ?></li><?php endforeach; ?></ul>
-                        <a class="btn btn-sm" href="market.php?api=pkg&amp;kind=<?= e($p['kind']) ?>&amp;id=<?= e(rawurlencode($p['slug'])) ?>&amp;dl=1">⬇ JSON</a></td>
+                    <td><?= $p['kind'] === 'scene' ? mkt_scene_timeline_html($d) : '' ?><ul class="mka-prev"><?php foreach (mkt_describe($p['kind'], $d, 25) as $l): ?><li><?= e($l) ?></li><?php endforeach; ?></ul>
+                        <a class="btn btn-sm" href="market.php?api=pkg&amp;kind=<?= e($p['kind']) ?>&amp;id=<?= e(rawurlencode($p['slug'])) ?>&amp;dl=1"><?= $p['kind'] === 'scene' ? '⬇ .nxscene' : '⬇ JSON' ?></a></td>
                     <td><?= mkt_admin_decide(['type' => $p['kind'], 'id' => $p['id']]) ?></td></tr>
             <?php endforeach; ?>
             </tbody></table>

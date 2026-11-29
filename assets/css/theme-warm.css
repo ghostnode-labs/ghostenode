@@ -276,6 +276,19 @@
 :root[data-site-theme="warm"] .m.POST { color: #2d5a87; border-color: rgba(106,155,204,0.33); }
 :root[data-site-theme="warm"] .ap-key { color: #141413; background: #faf9f5; border: 1px dashed #788c5d; }
 :root[data-site-theme="warm"] .ok { color: #46572f; }
+/* ---- assets.php ---- */
+:root[data-site-theme="warm"] .as-card:hover, :root[data-site-theme="warm"] .as-card:focus-within { border-color: rgba(217,119,87,0.55); }
+:root[data-site-theme="warm"] .as-card p { color: #141413; }
+:root[data-site-theme="warm"] .as-img { background: rgba(250,249,245,0.45); }
+:root[data-site-theme="warm"] .as-noimg { background: rgba(255,255,255,0.1); }
+:root[data-site-theme="warm"] .as-lic { border: 1px solid #788c5d; color: #141413; }
+:root[data-site-theme="warm"] .as-lic b { color: #46572f; }
+:root[data-site-theme="warm"] .as-lic.view { border-color: #e5736a; }
+:root[data-site-theme="warm"] .as-lic.view b { color: #9b1c1c; }
+:root[data-site-theme="warm"] .as-chip { color: #141413; }
+:root[data-site-theme="warm"] .as-rate button[aria-pressed="true"] { background: rgba(106,155,204,0.16); }
+:root[data-site-theme="warm"] .as-form label { color: #141413; }
+:root[data-site-theme="warm"] .as-toast { background: #faf9f5; }
 /* ---- botdash.php ---- */
 :root[data-site-theme="warm"] .bd-msg { background: rgba(106,155,204,0.08); }
 :root[data-site-theme="warm"] .bd-key { background: rgba(250,249,245,0.45); }
@@ -750,6 +763,11 @@
 :root[data-site-theme="warm"] .search-box:focus { box-shadow: 0 0 10px rgba(106,155,204,0.12); }
 :root[data-site-theme="warm"] .card:hover { box-shadow: 0 4px 15px rgba(106,155,204,0.09); }
 :root[data-site-theme="warm"] .icon-wrapper { background-color: rgba(106,155,204,0.08); border: 1px solid rgba(106,155,204,0.2); }
+/* ---- inc/admin/market_tab.php ---- */
+:root[data-site-theme="warm"] .mka-prev { color: #141413; }
+:root[data-site-theme="warm"] .mka-chip { color: #141413; }
+:root[data-site-theme="warm"] .mk-tl-bar { background: rgba(255,255,255,0.15); }
+:root[data-site-theme="warm"] .mk-tl-bar i { background: var(--w-orange); }
 /* ---- inc/admin/server_tab.php ---- */
 :root[data-site-theme="warm"] .sv-bar { background: rgba(255,255,255,0.2); }
 :root[data-site-theme="warm"] .sv-t td { border-bottom: 1px solid rgba(217,119,87,0.12); }
@@ -865,10 +883,17 @@
 :root[data-site-theme="warm"] .lc-bar div { background: linear-gradient(90deg, var(--w-orange), var(--w-blue)); }
 :root[data-site-theme="warm"] .lc-error { background: rgba(229,115,106,0.07); }
 /* ---- market.php ---- */
+:root[data-site-theme="warm"] .mk-tabs button[aria-pressed="true"] { background: rgba(217,119,87,0.1); }
+:root[data-site-theme="warm"] .mk-tag { background: rgba(255,255,255,0.15); color: #56544d; }
+:root[data-site-theme="warm"] .mk-card:hover, :root[data-site-theme="warm"] .mk-card:focus-within { border-color: rgba(217,119,87,0.55); }
+:root[data-site-theme="warm"] .mk-card p { color: #141413; }
+:root[data-site-theme="warm"] .mk-chip { color: #141413; }
 :root[data-site-theme="warm"] .mk-perm.ok { border-color: #788c5d; color: #141413; }
-:root[data-site-theme="warm"] .mk-app-d2 { border-color: #9b7bff; color: #572aff; }
-:root[data-site-theme="warm"] .mk-tag { background: rgba(255,255,255,0.15); }
-:root[data-site-theme="warm"] .mk-games button.on { background: rgba(217,119,87,0.08); }
+:root[data-site-theme="warm"] .mk-prev { background: rgba(250,249,245,0.38); color: #141413; }
+:root[data-site-theme="warm"] .mk-rate button[aria-pressed="true"] { background: rgba(106,155,204,0.16); }
+:root[data-site-theme="warm"] .mk-form label { color: #141413; }
+:root[data-site-theme="warm"] .mk-kinds button[aria-pressed="true"] { background: rgba(106,155,204,0.1); }
+:root[data-site-theme="warm"] .mk-toast { background: #faf9f5; }
 /* ---- me.php ---- */
 :root[data-site-theme="warm"] .me-tabs a.on { background: rgba(217,119,87,0.08); }
 :root[data-site-theme="warm"] .me-note { border-bottom: 1px solid rgba(20,20,19,0.1); }
@@ -1171,6 +1196,8 @@
 :root[data-site-theme="warm"] .st-inc.done { border-color: #788c5d; }
 /* ---- u.php ---- */
 :root[data-site-theme="warm"] .up-av { background: linear-gradient(135deg,var(--w-orange),var(--w-blue)); color: #141413; }
+:root[data-site-theme="warm"] .up-dot { background: #b0aea5; }
+:root[data-site-theme="warm"] .up-dot.on { background: var(--w-green,#788c5d); }
 /* ---- uebersetzen.php ---- */
 :root[data-site-theme="warm"] .tc-bar i { background: var(--w-orange); }
 :root[data-site-theme="warm"] .tc-miss { color: #2d5a87; }

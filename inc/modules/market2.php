@@ -397,6 +397,30 @@ function mkt_describe(string $kind, array $d, int $max = 40): array {
     return $l;
 }
 
+/**
+ * Kleine Zeitleiste einer OSC-Szene (HTML, alles escaped): je Parameter eine Zeile mit Markierungen zur Zeit des Schritts.
+ * Szenen (alles bei 0 ms) zeigen stattdessen die gesetzten Werte. Höchstens 8 Parameter, je Zeile höchstens 60 Markierungen.
+ */
+function mkt_scene_timeline_html(array $d): string {
+    if (!$d || !$d['params']) return '';
+    $dur = $d['steps'] ? max(1, (int)end($d['steps'])[0]) : 1;
+    $motion = $d['kind'] === 'motion' && $dur > 1;
+    $h = '<div class="mk-tl" role="img" aria-label="' . e(($motion ? 'Zeitleiste, Dauer ' . mkt_ms($dur) : 'Gesetzte Werte') . ': ' . count($d['params']) . ' Parameter, ' . count($d['steps']) . ' Schritte') . '">';
+    foreach (array_slice($d['params'], 0, 8, true) as $i => $p) {
+        $marks = array_values(array_filter($d['steps'], fn($st) => $st[1] === $i));
+        $h .= '<div class="mk-tl-row"><span class="mk-tl-n" title="' . e($p['n'] . ' (' . $p['t'] . ')') . '">' . e($p['n']) . '</span>';
+        if ($motion) {
+            $h .= '<span class="mk-tl-bar" aria-hidden="true">';
+            foreach (array_slice($marks, 0, 60) as $st) $h .= '<i style="left:' . round($st[0] / $dur * 100, 2) . '%"></i>';
+            $h .= '</span>';
+        } else $h .= '<span class="mk-tl-v">= ' . e(mkt_val_text($marks[0][2] ?? '')) . '</span>';
+        $h .= '</div>';
+    }
+    if (count($d['params']) > 8) $h .= '<div class="mk-tl-more">… und ' . (count($d['params']) - 8) . ' weitere Parameter</div>';
+    if ($motion) $h .= '<div class="mk-tl-axis" aria-hidden="true"><span>0 s</span><span>' . e(mkt_ms($dur)) . '</span></div>';
+    return $h . '</div>';
+}
+
 // ---------------------------------------------------------------- Pakete (Automationen, Szenen)
 
 function mkt_pkg_row(array $r): array {
@@ -763,7 +787,7 @@ function mkt_catalog(?array $viewer = null): array {
         $d = mkt_pkg_data($p);
         $out[] = ['type' => $p['kind'], 'ref' => $p['slug'], 'name' => $p['name'], 'icon' => MKT_TYPES[$p['kind']][0], 'description' => $p['description'], 'author' => $p['author'], 'owner' => $p['owner'],
             'tags' => $p['tags'], 'category' => $p['kind'] === 'scene' ? (MKT_SCENE_CATS[$p['category']] ?? MKT_SCENE_CATS['other']) : '', 'updated' => $p['updated'], 'downloads' => $p['downloads'], 'rating' => $rat[$p['kind']][$p['slug']] ?? [0, 0],
-            'extra' => ['summary' => mkt_describe($p['kind'], $d), 'sha256' => $p['sha256'], 'size' => $p['size'], 'rev' => $p['rev'], 'fp' => $p['signer_fp'], 'motion' => ($d['kind'] ?? '') === 'motion']];
+            'extra' => ['summary' => mkt_describe($p['kind'], $d), 'sha256' => $p['sha256'], 'size' => $p['size'], 'rev' => $p['rev'], 'fp' => $p['signer_fp'], 'motion' => ($d['kind'] ?? '') === 'motion', 'timeline' => $p['kind'] === 'scene' ? mkt_scene_timeline_html($d) : '']];
     }
     return $out;
 }

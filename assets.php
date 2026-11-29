@@ -108,8 +108,8 @@ $host = fn(string $u) => preg_replace('/^www\./', '', strtolower((string)parse_u
 .as-card h2 { margin: 0 0 4px; font-size: 1rem; letter-spacing: 1px; color: var(--accent-cyan); }
 .as-card p { margin: 0; color: #c3ccd8; font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
 .as-card a { color: var(--accent-cyan); }
-.as-img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; background: rgba(0, 0, 0, .3); display: block; }
-.as-noimg { width: 100%; aspect-ratio: 16 / 10; border-radius: 6px; background: rgba(255, 255, 255, .04); display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
+.as-img { width: 100%; height: auto; flex: none; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 6px; background: rgba(0, 0, 0, .3); display: block; }
+.as-noimg { width: 100%; flex: none; aspect-ratio: 16 / 10; border-radius: 6px; background: rgba(255, 255, 255, .04); display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
 .as-sub { color: var(--text-muted); font-size: .8rem; line-height: 1.45; }
 .as-lic { border: 1px solid #4ade80; border-radius: 8px; padding: 8px 10px; font-size: .8rem; line-height: 1.45; color: #c3ccd8; }
 .as-lic b { color: #4ade80; }

@@ -58,7 +58,7 @@ pre.dv{background:rgba(0,0,0,.35);border:1px solid var(--border-color);padding:1
 <body>
 <?php auth_corner(); ?>
 <div class="wrapper dv-wrap">
-    <div class="nav-bar"><a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a><div class="nav-tabs"><a href="api.php" class="nav-tab">📡 API</a><a href="market.php" class="nav-tab">🧩 Plugins</a><a href="themes.php" class="nav-tab">🎨 Themes</a><a href="status.php" class="nav-tab">🩺 Status</a></div></div>
+    <div class="nav-bar"><a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a><div class="nav-tabs"><a href="api.php" class="nav-tab">📡 API</a><a href="market.php" class="nav-tab">🧩 Marktplatz</a><a href="market.php?type=themes" class="nav-tab">🎨 Themes</a><a href="status.php" class="nav-tab">🩺 Status</a></div></div>
     <header><div class="dv-eyebrow">GHOST NODE // DEVELOPERS</div><h1>🛠 Entwickler-Portal</h1>
         <p class="muted">Alles, um mit GhostNode und VRC Nexus zu bauen: Schnittstellen, Plugins, Themes und Webhooks. Regeln für alle: keine 🔞-Inhalte über die API, keine Geheimnisse in Plugins, kein Scraping fremder Konten.</p>
         <div class="dv-stats"><span>🧩 <?= $pub ?> Plugins im Marktplatz</span><span>🎨 <?= $pubT ?> Themes</span><span>📡 Web-API v1 + v2</span><span>🔏 signierte Webhooks</span></div>
@@ -69,7 +69,7 @@ pre.dv{background:rgba(0,0,0,.35);border:1px solid var(--border-color);padding:1
         <?= $card('📡', 'Web-API (PHP)', 'Versionen, News, Marktplatz, eigene Seiten, Kalender, Community – JSON, CORS offen. <b>v2</b> mit Seiten (<code>limit</code>/<code>cursor</code>) und einheitlicher Hülle.', [['Doku', 'api.php#web', true], ['v2', 'api.php#v2'], ['Fehler & Limits', 'api.php#errors']]) ?>
         <?= $card('🖥', 'Client-API (WebSocket)', 'Live-Daten aus der VRC-Nexus-App am PC: Ereignisse abonnieren, Aktionen auslösen – nur lokal, mit App-Schlüssel und Rechten je Verbindung.', [['Doku', 'api.php#client', true], ['Beispiele', 'api.php#client-ex']]) ?>
         <?= $card('🧩', 'Plugin-SDK', 'Plugins als <code>.nxp</code>: eigene Oberfläche aus Bausteinen, Rechte-Modell, abgeschotteter Prozess, verschlüsselter Speicher. Beispiel-Plugin liegt der App bei.', [['PLUGINS.md', $REPO . '/docs/PLUGINS.md', true], ['Marktplatz', 'market.php'], ['Einreichen', 'market.php#mkSubmit']]) ?>
-        <?= $card('🎨', 'Themes', 'Farbschemata für App und Handy – nur 13 Hex-Farben, Kontrast-Prüfung. In der App bauen, als JSON teilen, hier einreichen.', [['Marktplatz', 'themes.php', true], ['Einreichen', 'themes.php#tmSubmit']]) ?>
+        <?= $card('🎨', 'Themes', 'Farbschemata für App und Handy – nur 13 Hex-Farben, Kontrast-Prüfung. In der App bauen, als JSON teilen, hier einreichen.', [['Marktplatz', 'market.php?type=themes', true], ['Einreichen', 'market.php?type=themes#tmSubmit']]) ?>
         <?= $card('🔏', 'Webhooks', 'Neue Versionen, Termine und Störungen an deine Adresse – jede Nachricht mit <code>X-GhostNode-Signature</code> (HMAC-SHA256) und Zeitstempel.', [['Signatur prüfen', 'api.php#hooksig', true], ['Meine Webhooks', 'me.php?tab=hooks']]) ?>
         <?= $card('🔗', 'Mit GhostNode anmelden', 'OAuth 2.0 (Autorisierungscode + PKCE) für eigene Apps, Bots und Webseiten: Leute melden sich mit ihrem GhostNode-Konto an und geben nur die Rechte frei, die du brauchst.', [['Doku', 'api.php#oauth', true], ['Meine Apps', '#oauth']]) ?>
         <?= $card('🤖', 'Für Bots', 'Ein Aufruf ohne Schlüssel: neue Versionen, Störungen und VRChat-News für Discord-, Matrix- oder Forum-Bots anderer Communities – auf Wunsch als fertige Discord-Nachricht.', [['Doku', 'api.php#bots', true], ['Ausprobieren', 'api.php/v1/bot/feed?limit=5']]) ?>
@@ -100,7 +100,7 @@ curl "<?= e(mk_base_url()) ?>/status.php?api=1"</pre>
                 <div class="dv-links"><a class="btn btn-sm" href="market.php">Marktplatz</a></div></article>
             <article class="dv-card"><h3>🎨 Meine Themes (<?= count($themes) ?>)</h3>
                 <?php if ($themes): ?><table class="dv-tbl"><?php foreach ($themes as $t): ?><tr><td><?= e($t['name']) ?></td><td><?= e($ST[$t['status']] ?? $t['status']) ?></td><td class="muted">⬇ <?= (int)($t['installs'] ?? 0) ?></td></tr><?php endforeach; ?></table><?php else: ?><p>Noch keine eingereicht.</p><?php endif; ?>
-                <div class="dv-links"><a class="btn btn-sm" href="themes.php">Themes</a></div></article>
+                <div class="dv-links"><a class="btn btn-sm" href="market.php?type=themes">Themes</a></div></article>
         </div>
         <article class="dv-card" id="oauth" style="margin-top:12px"><h3>🔗 Meine OAuth-Apps (<?= count($apps) ?>)</h3>
             <?php if ($oaErr): ?><p style="color:#ff5d73">⚠ <?= e($oaErr) ?></p><?php endif; ?><?php if ($oaMsg): ?><p>✅ <?= e($oaMsg) ?></p><?php endif; ?>
