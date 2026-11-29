@@ -148,3 +148,16 @@ php my.php tools/tests/server_tab_test.php     # gleiche Tests gegen ein lokales
 ```
 
 Geprüft: Schwelle 80 % (≥ 95 % rot) für RAM und jede Platte (Agent-Status je Dateisystem, alter Status nur „/“, ohne Agent über `/proc` und `disk_*_space`), Escaping.
+
+## GhostNode Live: Prüfweg für Push-Verbindungen (nexusacct.php?a=live_who, 9.2)
+
+Reine PHP-Tests mit Testkonten und einem Wegwerf-Schlüssel in `GN_LIVE_SECRET` (nie der echte aus `/etc/ghostnode`); starten kurz eingebaute PHP-Server:
+
+```bash
+php tools/tests/livewho_test.php                # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/livewho_test.php         # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft: genau die Anfrage von `apps/nexus-live/live.js` (`{"token","scope":"push"}` + `X-GhostNode-Live`) → nur `{"box"}` (64 hex, gleicher Briefkasten wie
+`toyrelay.php?a=who`), kein 18+ nötig, keine VRChat-ID/Name/18+-Status in der Antwort, 403 ohne/mit falschem/zu kurzem Schlüssel, 401 bei ungültigem/unbekanntem/
+gesperrtem/abgemeldetem Token, 400 ohne `scope: "push"`, `toyrelay.php?a=who` bleibt 18+-pflichtig, keine IP-Bremse mit Schlüssel, Bremse (429) bei Rateversuchen ohne.

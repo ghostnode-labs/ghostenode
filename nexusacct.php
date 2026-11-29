@@ -13,6 +13,9 @@
  *   POST nexusacct.php?a=recheck  {"token"}                     → {"account":{…}}
  *   POST nexusacct.php?a=peer     {"token","uid"}              → {"nsfw":bool}  (nur wenn man selbst NSFW-freigegeben ist)
  *   POST nexusacct.php?a=logout   {"token","device"?}
+ *   POST nexusacct.php?a=live_who {"token","scope":"push"} + Kopf X-GhostNode-Live → {"box":"<64 hex>"}
+ *        9.2: nur für den Live-Dienst (apps/nexus-live, Push-Verbindungen der Handy-App). Prüft nur, ob das Konto-Token gültig
+ *        und nicht gesperrt ist – kein Verified 18+ (Push ist kein 18+-Dienst). Antwort nur der Briefkasten (Hash der VRChat-ID).
  * Webseite: GET nexusacct.php → Verwaltung (Recht „admin.access“): Dienst-Konto, Konten, Sperren.
  */
 require_once __DIR__ . '/inc/core/jsonguard.php'; if (isset($_GET['a'])) json_guard();
@@ -26,6 +29,20 @@ if (isset($_GET['a'])) {
     $out = function (array $o, int $code = 200) { json_guard_clean(); http_response_code($code); echo json_encode($o, JSON_UNESCAPED_UNICODE); exit; };
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $out(['error' => 'Nur POST.'], 405);
     $a = (string)$_GET['a'];
+    // 9.2: Prüfweg für Push-Verbindungen des Live-Dienstes – gemeinsamer Schlüssel (GN_LIVE_SECRET), Vergleich in konstanter Zeit.
+    // Mit gültigem Schlüssel ohne IP-Bremse (alle Verbindungen kommen vom selben Dienst); ohne Schlüssel greift die normale Bremse.
+    $live_secret = (string)getenv('GN_LIVE_SECRET');
+    $is_live = $a === 'live_who' && strlen($live_secret) >= 32
+        && hash_equals(hash('sha256', $live_secret), hash('sha256', (string)($_SERVER['HTTP_X_GHOSTNODE_LIVE'] ?? '')));
+    if ($is_live) {
+        $in = json_decode((string)file_get_contents('php://input', false, null, 0, 4000), true);
+        if (!is_array($in) || ($in['scope'] ?? '') !== 'push') $out(['error' => 'Nur scope „push“.'], 400);
+        try { $acc = nx_auth((string)($in['token'] ?? '')); }
+        catch (NxError $e) { $out(['error' => $e->getMessage()], 401); }
+        catch (Throwable $e) { error_log('nexusacct live_who: ' . $e->getMessage()); $out(['error' => 'Serverfehler.'], 500); }
+        require_once __DIR__ . '/inc/modules/toybox.php';
+        $out(['box' => tb_hash((string)$acc['vrc_id'])]);   // gleiche Kennung wie toyrelay.php?a=who, damit /notify beide erreicht
+    }
     // Bremse pro IP; Code/Prüfen strenger (fragt VRChat ab)
     if (nw_rate_over(client_ip(), 60) || (in_array($a, ['code', 'verify', 'register'], true) && nw_rate_over('v|' . client_ip(), 10))) $out(['error' => 'Zu viele Anfragen – kurz warten.'], 429);
     $in = json_decode((string)file_get_contents('php://input', false, null, 0, 8000), true);
@@ -34,6 +51,7 @@ if (isset($_GET['a'])) {
         if ($a === 'register') $out(nx_register(strtolower(trim((string)($in['vrc_id'] ?? ''))), (string)($in['name'] ?? ''), (string)($in['device'] ?? '')));   // seit 3.0.2: direkt, ohne Code
         if ($a === 'code') $out(nx_code(strtolower(trim((string)($in['vrc_id'] ?? '')))));
         if ($a === 'verify') $out(nx_verify(strtolower(trim((string)($in['vrc_id'] ?? ''))), (string)($in['device'] ?? '')));
+        if ($a === 'live_who') $out(['error' => 'Nur für den Live-Dienst.'], 403);
         $acc = nx_auth((string)($in['token'] ?? ''));
         switch ($a) {
             case 'me': nx_verified18($acc); $out(['account' => nx_public($acc), 'devices' => nx_devices($acc)]);
