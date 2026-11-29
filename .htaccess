@@ -20,6 +20,16 @@ RedirectMatch 404 ^.*/(data|tools|clients|server)/.*$
     RewriteRule ^oauth/(authorize|token|userinfo|revoke|jwks)$ oauth.php?r=$1 [L,QSA]
     # 9.2: öffentliche Profile mit eigener Adresse (freiwillig, „Mein Bereich“ → Öffentliches Profil)
     RewriteRule ^u/([A-Za-z0-9][A-Za-z0-9_-]{2,23})/?$ u.php?n=$1 [L,QSA]
+    # 9.2: Fediverse / ActivityPub (ap.php) – WebFinger, NodeInfo, Actor, Outbox, Follower, Inbox, Beiträge, Bilder
+    RewriteRule ^\.well-known/webfinger$ ap.php?r=webfinger [L,QSA]
+    RewriteRule ^\.well-known/nodeinfo$ ap.php?r=nodeinfo-links [L,QSA]
+    RewriteRule ^ap/nodeinfo/2\.1$ ap.php?r=nodeinfo [L,QSA]
+    RewriteRule ^ap/inbox$ ap.php?r=inbox [L,QSA]
+    RewriteRule ^ap/u/([a-z0-9][a-z0-9_-]{2,23})$ ap.php?r=actor&n=$1 [L,QSA]
+    RewriteRule ^ap/u/([a-z0-9][a-z0-9_-]{2,23})/(outbox|followers|following|inbox)$ ap.php?r=$2&n=$1 [L,QSA]
+    RewriteRule ^ap/p/([0-9]{1,12})$ ap.php?r=note&id=$1 [L,QSA]
+    RewriteRule ^ap/a/(create-[0-9]{1,12})$ ap.php?r=activity&id=$1 [L,QSA]
+    RewriteRule ^ap/m/([0-9a-f]{24})$ ap.php?r=media&id=$1 [L,QSA]
 </IfModule>
 
 # Anmelde-Kopfzeile an PHP durchreichen (Nexus-Desktop-Client), auch wenn PHP als CGI/FastCGI läuft
