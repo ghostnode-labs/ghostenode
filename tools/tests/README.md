@@ -148,3 +148,18 @@ php my.php tools/tests/server_tab_test.php     # gleiche Tests gegen ein lokales
 ```
 
 Geprüft: Schwelle 80 % (≥ 95 % rot) für RAM und jede Platte (Agent-Status je Dateisystem, alter Status nur „/“, ohne Agent über `/proc` und `disk_*_space`), Escaping.
+
+## Voice 2.0: Sprachräume (inc/modules/voice.php, api.php?r=voice/*, Admin → 🎙 Sprachräume)
+
+Reine PHP-Tests mit Testkonten, Test-Clubs, gemockten VRChat-Gruppen (`$GLOBALS['__vo_vrc_groups']`) und zufälligen **Test**-Schlüsseln je Lauf – kein Mumble-Server, kein echtes VRChat; starten kurz einen eingebauten PHP-Server für `api.php`:
+
+```bash
+php tools/tests/voice_test.php                  # SQLite in einem Wegwerf-Ordner
+php my.php tools/tests/voice_test.php           # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+```
+
+Geprüft werden Migration 1 (`voice_settings`, `voice_channels`, `voice_tokens`, `voice_audit`, `voice_vrcgroups`), Rechte `voice.admin`/`voice.moderate`, Gruppen je Konto
+(Rolle, Clubs über die VRChat-ID, VRChat-Gruppen, `gn_v18` nur mit Verified 18+ **und** NSFW-Freigabe, gesperrte Konten ohne 18+/Clubs), automatische Kanäle je Club / VRChat-Gruppe / Rolle
+(je eigener Schalter, Archivieren statt Löschen, 18+-Club → 18+-Kanal), Sichtbarkeit (nur eigene Kanäle, Traverse, 18+ auch für Admins nur mit Freigabe, Admin-Sichten),
+Token-Format `gnv1` (HMAC, 120 s, an den Host gebunden, Manipulation abgelehnt, einmalig über `consume`, nur SHA-256 der jti gespeichert, nie im Protokoll), Rate-Limit je Konto (429),
+nur das gno_-Token der VRC-Nexus-App (kein gnk_, keine fremde OAuth-App, Gäste 401), Abgleich mit eigener Signatur (Zeitfenster, Adresse, eigener Schlüssel), Aufräum-Aufgabe und die Admin-Karte.
