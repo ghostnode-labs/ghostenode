@@ -296,3 +296,10 @@ Online-Status (VRChat läuft gerade, über VRC Nexus – ohne Welt)	Online statu
 Der Anzeigename ist immer zu sehen. Nie gezeigt werden E-Mail, 🔞-Einstellungen, Geräte oder deine Welt. Die VRChat-ID steckt nur im Link zum VRChat-Profil – den gibt es nur, wenn du ihn freigibst.	Your display name is always visible. E-mail, 🔞 settings, devices and your world are never shown. Your VRChat ID is only part of the link to your VRChat profile – which only appears if you allow it.	Ton nom d’affichage est toujours visible. L’e-mail, les réglages 🔞, les appareils et ton monde ne sont jamais affichés. Ton ID VRChat n’apparaît que dans le lien vers ton profil VRChat – seulement si tu l’autorises.	表示名は常に表示されます。メールアドレス、🔞設定、デバイス、ワールドは表示されません。VRChat IDはVRChatプロフィールへのリンクにのみ含まれ、許可した場合のみ表示されます。
 Foren-Kopplung	Forum link	Liaison de forum	フォーラム連携
 Nur Name und die Profil-Felder, die du freigegeben hast (Online-Status, VRChat-Name/-Profil, Profilseite) – z. B. für ein WoltLab-Forum	Only your name and the profile fields you allowed (online status, VRChat name/profile, profile page) – e.g. for a WoltLab forum	Seulement ton nom et les champs de profil autorisés (statut en ligne, nom/profil VRChat, page de profil) – p. ex. pour un forum WoltLab	名前と許可したプロフィール項目のみ（オンライン状態、VRChat名/プロフィール、プロフィールページ）– 例：WoltLabフォーラム用
+// 9.2 Fediverse (ActivityPub)
+Profil im Fediverse zeigen (ActivityPub)	Show profile in the fediverse (ActivityPub)	Afficher le profil dans le fédivers (ActivityPub)	Fediverseにプロフィールを表示（ActivityPub）
+Profil im Fediverse zeigen	Show profile in the fediverse	Afficher le profil dans le fédivers	Fediverseにプロフィールを表示
+Folgeanfragen bestätigen (empfohlen)	Approve follow requests (recommended)	Approuver les demandes d’abonnement (recommandé)	フォローリクエストを承認制にする（推奨）
+Meine Community-Beiträge teilen	Share my community posts	Partager mes publications de la communauté	コミュニティ投稿を共有
+Im Fediverse teilen	Share in the fediverse	Partager dans le fédivers	Fediverseで共有
+Nicht mehr teilen	Stop sharing	Ne plus partager	共有をやめる
