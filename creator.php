@@ -190,7 +190,7 @@ body.cr{padding:0;display:block}
 .cr-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 .cr-av{flex:0 0 auto;width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-gold));color:#04060a}
 .cr-chip{display:inline-flex;align-items:center;min-height:24px;padding:2px 10px;margin:4px 6px 0 0;font-size:.8rem;border:1px solid var(--border-color);border-radius:999px;color:var(--text-main)}
-.cr-chip.ok{border-color:var(--accent-green);color:var(--accent-green)}.cr-chip.off{color:var(--text-muted)}.cr-chip.badge{border-color:#a78bfa;color:#c4b5fd}
+.cr-chip.ok{border-color:var(--accent-green);color:var(--accent-green)}.cr-chip.off{color:var(--text-muted)}.cr-chip.badge{border-color:var(--accent-purple);color:var(--accent-purple)}
 .cr-text{white-space:pre-wrap;line-height:1.55;margin:0;overflow-wrap:anywhere}
 .muted{color:var(--text-muted);font-size:.85rem}
 .cr-ok{border-color:var(--accent-green)}.cr-bad{border-color:var(--accent-red);color:var(--text-main)}
@@ -206,7 +206,7 @@ body.cr{padding:0;display:block}
 .cr-filter a{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid var(--border-color);border-radius:999px;text-decoration:none;color:var(--text-main);font-size:.85rem}
 .cr-filter a[aria-current]{border-color:var(--accent-cyan);color:var(--accent-cyan);font-weight:600}
 .cr-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
-.cr-th{display:block;text-decoration:none;color:inherit;border:1px solid var(--border-color);border-radius:8px;overflow:hidden;background:rgba(0,0,0,.25)}
+.cr-th{display:block;text-decoration:none;color:inherit;border:1px solid var(--border-color);border-radius:8px;overflow:hidden;background:var(--panel-bg)}
 .cr-th img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
 .cr-th span{display:block;padding:6px 10px;font-size:.85rem;overflow-wrap:anywhere}.cr-th small{display:block;color:var(--text-muted);font-size:.75rem}
 .cr-links a.cr-link{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;margin:6px 0;border:1px solid var(--border-color);border-radius:8px;text-decoration:none;color:var(--text-main);overflow-wrap:anywhere}
@@ -222,7 +222,7 @@ body.cr{padding:0;display:block}
 .cr-dir img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;border:1px solid var(--border-color)}
 .cr-dir .ph{display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;border-radius:8px;border:1px dashed var(--border-color);font-size:2rem}
 .cr-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cr-kpi{border:1px solid var(--border-color);border-radius:8px;padding:10px}.cr-kpi b{display:block;font-size:1.4rem}
-.cr-chart{width:100%;height:190px;display:block}.cr-bar{fill:var(--accent-cyan)}.cr-axis{stroke:var(--text-muted);stroke-width:1}.cr-tick{fill:var(--text-muted);font-size:11px}
+.cr-fig{margin:0}.cr-plot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:stretch}.cr-y{display:flex;flex-direction:column;justify-content:space-between;font-size:.75rem;color:var(--text-muted);text-align:right}.cr-chart{width:100%;height:180px;display:block}.cr-bar{fill:var(--accent-cyan)}.cr-axis{stroke:var(--text-muted);stroke-width:1}.cr-x{display:flex;justify-content:space-between;gap:6px;margin:4px 0 0 28px;font-size:.75rem;color:var(--text-muted)}.cr-kpis.wide{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:700px){.cr-kpis.wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .cr-tbl{width:100%;border-collapse:collapse;font-size:.85rem}.cr-tbl th,.cr-tbl td{text-align:left;padding:4px 6px;border-bottom:1px solid rgba(134,150,171,.25)}
 /* Großansicht: immer im Inhaltsrahmen (zwischen den Seitenrändern), unter dem Menü */
 .cr-lb{position:fixed;inset:64px max(var(--gn-page-pad,20px),calc((100vw - var(--gn-page-w,1600px)) / 2 + var(--gn-page-pad,20px))) 16px;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;
@@ -467,15 +467,15 @@ else:
             $cards[] = [1, $d];
         } elseif ($tab === 'stats') {
             $s = cr_stats($uid, 30);
-            $k = '<h2>📊 Letzte 30 Tage</h2><div class="cr-kpis">';
+            $k = '<h2>📊 Letzte 30 Tage</h2><div class="cr-kpis wide">';
             foreach (CR_METRICS as $m => $l) $k .= '<div class="cr-kpi"><b>' . $s[$m]['sum'] . '</b><span class="muted">' . e($l) . '</span></div>';
-            $cards[] = [1, $k . '</div><p class="cr-hint">Ohne IP-Adressen: nur Tageszähler. Jede Person zählt höchstens einmal am Tag; Bots und deine eigenen Aufrufe zählen nicht.</p>'];
+            $k .= '</div><p class="cr-hint">Ohne IP-Adressen: nur Tageszähler. Jede Person zählt höchstens einmal am Tag; Bots und deine eigenen Aufrufe zählen nicht.</p>';
             $tbl = '<details><summary class="muted" style="cursor:pointer;min-height:28px">Werte als Tabelle</summary><div style="overflow-x:auto"><table class="cr-tbl"><thead><tr><th scope="col">Tag</th>';
             foreach (CR_METRICS as $l) $tbl .= '<th scope="col">' . e($l) . '</th>';
             $tbl .= '</tr></thead><tbody>';
             foreach (array_reverse(array_keys($s['view']['days'])) as $day) { $tbl .= '<tr><td>' . e(date('d.m.', strtotime($day))) . '</td>'; foreach (array_keys(CR_METRICS) as $m) $tbl .= '<td>' . $s[$m]['days'][$day] . '</td>'; $tbl .= '</tr>'; }
             $tbl .= '</tbody></table></div></details>';
-            $cards[] = [3, '<h2>Seitenaufrufe je Tag</h2>' . cr_chart_svg($s['view']['days'], 'Seitenaufrufe je Tag') . $tbl];
+            $cards[] = [4, $k . '<h2 style="margin-top:16px">Seitenaufrufe je Tag</h2>' . cr_chart_svg($s['view']['days'], 'Seitenaufrufe je Tag') . $tbl];
             $items = []; foreach (cr_items($uid, '', true) as $it) $items[$it['id']] = $it;
             $t = '<h2>🖼 Meistgesehene Bilder</h2>';
             if (!$s['top']['item']) $t .= '<p class="muted">Noch keine Aufrufe.</p>';

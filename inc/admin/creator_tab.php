@@ -58,10 +58,10 @@ function admin_creator_view(): void {
     $chk = fn(string $k, string $label, string $hint = '') => '<label class="cr-ad-check"><input type="checkbox" name="' . $k . '" value="1"' . (cr_cfg($k) === '1' ? ' checked' : '') . '><span><b>' . e($label) . '</b>' . ($hint !== '' ? '<small>' . e($hint) . '</small>' : '') . '</span></label>';
     $num = fn(string $k, string $label) => '<label class="cr-ad-row"><span>' . e($label) . '</span><input type="number" name="' . $k . '" min="' . CR_LIMITS[$k][0] . '" max="' . CR_LIMITS[$k][1] . '" value="' . cr_int($k) . '"></label>';
     echo '<style>.cr-ad-check{display:flex;gap:10px;align-items:flex-start;margin:8px 0;min-height:28px;cursor:pointer}.cr-ad-check input{width:20px;height:20px;flex:none;margin-top:2px}'
-        . '.cr-ad-check small{display:block;color:#8696ab;font-size:.75rem}.cr-ad-row{display:block;margin:8px 0}.cr-ad-row span{display:block;font-size:.8rem;margin-bottom:3px}.cr-ad-row input,.cr-ad-row select{width:100%;box-sizing:border-box;min-height:32px}'
+        . '.cr-ad-check small{display:block;color:var(--text-muted);font-size:.75rem}.cr-ad-row{display:block;margin:8px 0}.cr-ad-row span{display:block;font-size:.8rem;margin-bottom:3px}.cr-ad-row input,.cr-ad-row select{width:100%;box-sizing:border-box;min-height:32px}'
         . '.cr-ad-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}@media(max-width:700px){.cr-ad-two{grid-template-columns:1fr}}'
-        . '.cr-ad-tbl{width:100%;border-collapse:collapse;font-size:.85rem}.cr-ad-tbl th,.cr-ad-tbl td{border-bottom:1px solid rgba(56,213,230,.15);padding:6px;text-align:left;vertical-align:top}.cr-ad-tbl th{color:#8696ab;font-size:.75rem}'
-        . '.cr-ad-tbl td{overflow-wrap:anywhere}.cr-ad-act{display:flex;flex-wrap:wrap;gap:6px}.cr-ad-act form{margin:0}.cr-ad-scroll{overflow-x:auto}</style>';
+        . '.cr-ad-tbl{width:100%;border-collapse:collapse;font-size:.85rem}.cr-ad-tbl th,.cr-ad-tbl td{border-bottom:1px solid rgba(56,213,230,.15);padding:6px;text-align:left;vertical-align:top}.cr-ad-tbl th{color:var(--text-muted);font-size:.75rem;white-space:nowrap}'
+        . '.cr-ad-tbl td{overflow-wrap:break-word;hyphens:auto}.cr-ad-act{display:flex;flex-wrap:wrap;gap:6px}.cr-ad-act form{margin:0}.cr-ad-scroll{overflow-x:auto}</style>';
     echo '<div class="grid2">';
     echo '<div class="panel sz-s"><div class="panel-title"><span>// 🎨 Überblick</span></div>'
         . '<div class="kv"><span class="muted">Bereich</span><b>' . (cr_on() ? '✔ an' : 'aus') . '</b></div>'

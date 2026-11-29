@@ -567,26 +567,33 @@ function cr_stats(int $creator, int $days = 30): array {
     foreach ($top->fetchAll(PDO::FETCH_ASSOC) as $r) if (count($out['top'][$r['metric']]) < 10) $out['top'][$r['metric']][(int)$r['ref']] = (int)$r['n'];
     return $out;
 }
-/** Barrierearmes Säulendiagramm (inline SVG): Titel + Beschreibung für Screenreader, Werte zusätzlich als Tabelle */
+/**
+ * Barrierearmes Säulendiagramm: Säulen als inline SVG (Titel + Beschreibung für Screenreader, jede Säule mit Tooltip),
+ * Achsenbeschriftung als normaler Text daneben (bleibt auf dem Handy ≥ 12 px lesbar und wird nicht verzerrt); Werte zusätzlich als Tabelle.
+ */
 function cr_chart_svg(array $days, string $label): string {
-    $vals = array_values($days); $keys = array_keys($days);
+    $vals = array_map('intval', array_values($days)); $keys = array_keys($days);
+    $n = count($vals);
+    if (!$n) return '';
     $max = max(1, ...$vals);
-    $n = count($vals); $W = 600; $H = 160; $pad = 22; $bw = ($W - $pad) / max(1, $n);
+    $W = 600; $H = 160; $bw = $W / $n;
     $id = 'crc' . substr(md5($label . implode(',', $vals)), 0, 6);
     $sum = array_sum($vals);
     $peak = $sum ? $keys[array_search(max($vals), $vals, true)] : '';
     $desc = $label . ': ' . $sum . ' in ' . $n . ' Tagen' . ($peak !== '' ? ', höchster Wert ' . max($vals) . ' am ' . date('d.m.', strtotime($peak)) : '') . '.';
-    $s = '<svg class="cr-chart" viewBox="0 0 ' . $W . ' ' . ($H + 20) . '" role="img" aria-labelledby="' . $id . 't ' . $id . 'd" preserveAspectRatio="none">'
+    $s = '<figure class="cr-fig"><div class="cr-plot"><div class="cr-y" aria-hidden="true"><span>' . $max . '</span><span>0</span></div>'
+        . '<svg class="cr-chart" viewBox="0 0 ' . $W . ' ' . $H . '" role="img" aria-labelledby="' . $id . 't ' . $id . 'd" preserveAspectRatio="none" focusable="false">'
         . '<title id="' . $id . 't">' . e($label) . '</title><desc id="' . $id . 'd">' . e($desc) . '</desc>'
-        . '<line x1="' . $pad . '" y1="' . $H . '" x2="' . $W . '" y2="' . $H . '" class="cr-axis"/>'
-        . '<text x="0" y="12" class="cr-tick">' . $max . '</text><text x="0" y="' . $H . '" class="cr-tick">0</text>';
+        . '<line x1="0" y1="' . ($H - .5) . '" x2="' . $W . '" y2="' . ($H - .5) . '" class="cr-axis" vector-effect="non-scaling-stroke"/>';
     foreach ($vals as $i => $v) {
-        $bh = $v ? max(2, round($v / $max * ($H - 16))) : 0;
-        $x = $pad + $i * $bw + 1;
-        $s .= '<rect x="' . round($x, 1) . '" y="' . ($H - $bh) . '" width="' . round(max(1, $bw - 2), 1) . '" height="' . $bh . '" class="cr-bar"><title>' . e(date('d.m.', strtotime($keys[$i]))) . ': ' . $v . '</title></rect>';
-        if ($i % 7 === 0 || $i === $n - 1) $s .= '<text x="' . round($x, 1) . '" y="' . ($H + 16) . '" class="cr-tick">' . e(date('d.m.', strtotime($keys[$i]))) . '</text>';
+        $bh = $v ? max(2, round($v / $max * ($H - 6))) : 0;
+        $s .= '<rect x="' . round($i * $bw + $bw * .12, 2) . '" y="' . ($H - $bh) . '" width="' . round($bw * .76, 2) . '" height="' . $bh . '" class="cr-bar"><title>' . e(date('d.m.', strtotime($keys[$i]))) . ': ' . $v . '</title></rect>';
     }
-    return $s . '</svg>';
+    $s .= '</svg></div><div class="cr-x" aria-hidden="true">';
+    // fünf gleichmäßig verteilte Daten (erstes, letztes, dazwischen) – überlappen nie
+    $marks = array_unique(array_map(fn($k) => (int)round($k * ($n - 1) / 4), range(0, 4)));
+    foreach ($marks as $m) $s .= '<span>' . e(date('d.m.', strtotime($keys[$m]))) . '</span>';
+    return $s . '</div></figure>';
 }
 
 // ---------------------------------------------------------------- Auftrags-Board

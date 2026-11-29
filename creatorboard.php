@@ -112,7 +112,7 @@ $cardOf = function (array $r) use ($status) {
         . ($r['budget'] !== '' ? '<span class="cr-chip">💶 <span class="user-content">' . e($r['budget']) . '</span></span>' : '')
         . ($r['deadline'] !== '' ? '<span class="cr-chip">⏰ bis ' . e(date('d.m.Y', strtotime($r['deadline']))) . '</span>' : '')
         . '<p class="muted user-content">' . e($r['descr']) . '</p>'
-        . '<small class="muted"><span data-no-i18n>' . e($r['name']) . '</span> · ' . e(date('d.m.Y', $r['created'])) . ' · ' . (int)$r['offers'] . ' Angebote</small></a>';
+        . '<small class="muted"><span data-no-i18n>' . e($r['name']) . '</span> · ' . e(date('d.m.Y', $r['created'])) . ' · ' . ((int)$r['offers'] === 1 ? '1 Angebot' : (int)$r['offers'] . ' Angebote') . '</small></a>';
 };
 $head = '<h1>📋 Auftrags-Board</h1><p class="muted" style="margin:8px 0 0">Auftrags-Board für Avatare, Welten und Kunst: Beschreibe, was du suchst – Creator melden sich mit einem Angebot. Bezahlt wird nie über GhostNode, sondern direkt beim Creator; GhostNode nimmt keine Provision. Nur jugendfreie Aufträge.</p>'
     . '<div class="cr-row" style="margin-top:12px"><a class="btn" href="creatorboard.php">Offene Aufträge</a><a class="btn" href="creatorboard.php?mine=1">Meine Aufträge</a><a class="btn" href="creator.php">🎨 Creator</a>' . ($isCreator ? '<a class="btn" href="creator.php?studio=1">🛠 Creator-Studio</a>' : '') . '</div>';
