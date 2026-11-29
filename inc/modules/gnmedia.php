@@ -391,7 +391,8 @@ function gm_fill(array $w): array {
     if (!$w) return $w;
     for ($i = count($w) - 1; $i >= 0 && array_sum($w) % 2; $i--) if ($w[$i] === 1) $w[$i] = 2;
     $need = (4 - array_sum($w) % 4) % 4;
-    for ($i = count($w) - 1; $i >= 0 && $need > 0; $i--) { $add = min($need, 4 - $w[$i]); $w[$i] += $add; $need -= $add; }
+    // erst mehrere kleine Karten auf M (gleichmäßiger), erst danach eine Karte über die halbe Breite strecken
+    foreach ([2, 4] as $cap) for ($i = count($w) - 1; $i >= 0 && $need > 0; $i--) { $add = min($need, $cap - $w[$i]); if ($add > 0) { $w[$i] += $add; $need -= $add; } }
     return $w;
 }
 function gm_sz(int $w): string { return 'sz-' . ['s', 's', 'm', 'l', 'xl'][max(1, min(4, $w))]; }
