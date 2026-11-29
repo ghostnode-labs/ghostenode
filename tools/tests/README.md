@@ -324,3 +324,18 @@ DEBUG=1 php tools/tests/web94_test.php          # bei Fehlern zusätzlich die HT
 Geprüft werden: Archiv (Quellen, Filter, Suche, Dauerlinks, 🔞-Schutz, eigene Einträge, Rechte), Rückmelde-Center (Rechte, Sichtbarkeit von Ideen/Fehlern, Wortfilter, Ratenbegrenzung, eine Stimme je Konto, Duplikate zusammenführen,
 Screenshot-Prüfung inkl. SVG/PHP-Tarnung, Aufgabe, Export/Löschen im Datenschutz-Center, CSRF/Herkunft) und API-Katalog (jeder Eintrag hat einen echten Endpunkt, keine internen Endpunkte, curl-Erzeugung, Spielwiese-Daten).
 
+
+## Design-System und Widget-Layout (9.4: tokens.css, components.css, design.php, layout_export/layout_import)
+
+Reine PHP-Tests mit Testdaten (Wegwerf-Datenordner, kein Netz); starten kurz einen eingebauten PHP-Server:
+
+```bash
+php tools/tests/design94_test.php               # SQLite
+php my.php tools/tests/design94_test.php        # gleiche Tests gegen ein lokales Test-MySQL
+php tools/build-tokens.php --check              # tokens.css aktuell, components.css unverändert, Kontrast ≥ 4,5:1
+BASE=http://127.0.0.1:8931 PAGES=design.php,index.php node tools/tests/contrast_sweep.js   # Browser: Schrift ≥ 12 px, Kontrast, kein Quer-Scroll (Testkopie, Playwright)
+```
+
+Geprüft werden: tokens.css aus `assets/design/tokens.json` aktuell, Prüfsumme von components.css (gleiche Datei im App-Repo), Kontrast aller Paare in
+GhostNode/Hell/Warm, Einbindung vor hig.css, HUD-Variablen mit Rückfallwerten, die Beispiel-Dateien in `fixtures/widget-layout/` (identisch im App-Repo),
+Export ohne Inhalte, Import (Anmeldung + CSRF, strenge Prüfung, frische Widgets), Rundweg „ausgeblendet“ und design.php öffentlich im 4er-Raster.
