@@ -88,13 +88,24 @@ bash /root/ghostenode/server/ghostnode-root.sh login aktivieren BENUTZER
 ## Server-Dashboard im Admin-Panel
 
 Unter Admin → **🖥 Server** (Recht „System“) siehst du:
-- CPU, RAM und Festplatte
+- CPU, RAM und Festplatte (jedes Dateisystem einzeln: System, Webseite, Datenbank, Backups …) – ab 80 % Belegung erscheint oben eine Warnung, ab 95 % rot
 - alle Dienste mit Knopf zum Neustarten
 - geplante Aufgaben, Backups, Zertifikat, Versionen, offene Paket-Updates und das Protokoll
 
 Mit den Knöpfen startest du Backup, Update von GitHub, Prüfung, Zertifikate und den Wächter.
 
 Dafür schreibt ein Root-Agent (`/usr/local/sbin/ghostnode-agent`, jede Minute) den Status nach `/var/lib/ghostnode/status.json`. Er führt nur fest erlaubte Aufträge aus, die die Webseite in `/var/lib/ghostnode/requests/` ablegt. Die Webseite selbst bekommt keine Root-Rechte. Jeder Auftrag erscheint im Protokoll.
+
+## Feinabstimmung (PHP-FPM und MariaDB)
+
+`ghostnode install` und jedes `ghostnode update` stellen PHP-FPM (Pool `ghostnode`) und MariaDB nach Kernen und RAM ein. Geändert wird nur, wenn sich ein Wert ändert; vorher wird geprüft (`php-fpmX.Y -t`, `mariadbd --help --verbose` bzw. `mysqld --validate-config`). Ist die neue Einstellung ungültig, bleibt der alte Stand. Sicherungen liegen daneben als `*.bak-ghostnode-<Zeit>` (die letzten 3).
+
+- frei = RAM − System (5 %, mind. 1 GB) − andere Dienste (20 %, höchstens 3 GB) − Spielserver (50 %, nur mit Pterodactyl-/Pelican-Wings)
+- MariaDB `innodb_buffer_pool_size` = min(RAM/4, frei·2/5, 16 GB), Datei `/etc/mysql/mariadb.conf.d/90-ghostnode.cnf`; wird ohne Neustart übernommen (`SET GLOBAL`), ebenso `max_connections` = PHP-Worker + 64 (mind. 151)
+- PHP `pm.max_children` = (frei − Puffer)/2 ÷ Worker-Größe (gemessen, sonst 64 MB), höchstens 6 je Kern (max. 200); Reserve Kerne/2 … Kerne·2
+- Beispiel 16 Kerne / 62 GB: 96 Worker (Start 20, Reserve 8–32), Puffer 15 GB, max_connections 160 (mit Wings: Puffer 9 GB)
+
+Eigene Werte oder abschalten in `/etc/ghostnode/tune.conf` (wird beim ersten Lauf mit Beispielen angelegt): `TUNE=off`, `TUNE_PHP=off`, `TUNE_DB=off`, `PHP_MAX_CHILDREN=48`, `DB_BUFFER_POOL_MB=8192`, `TUNE_RESERVE_MB=4096` …
 
 ## Alte MySQL übernehmen und als Backup nutzen
 
@@ -138,7 +149,8 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/` | `setup.conf` (Einstellungen), `secrets.env` (Schlüssel, nur root), `bot.env`, `hr.env`, `web.env`, `turn-fuer-plesk.json` |
 | `/opt/ghostnode/hyperate-relay`, `/opt/ghostnode/discord-bot` | Weiterleitung und Bot |
 | `/var/www/ghostnode` | nur Rolle `alles`: Webseite (Git-Checkout); `data/` = Datenbank-Zugang, Schlüssel, Uploads, nie öffentlich |
-| `/root/ghostnode-zugaenge.txt` | erzeugte Zugänge (Datenbank, Poster-FTPS, Mumble-SuperUser), nur root |
+| `/etc/ghostnode/zugaenge.txt` | erzeugte Zugänge (Datenbank, Poster-FTPS, Mumble-SuperUser), nur root (0600); `/root/ghostnode-zugaenge.txt` ist nur noch ein Verweis darauf. Passwörter erscheinen nie auf dem Bildschirm oder in Cron-/Update-Protokollen – dort steht nur dieser Pfad |
+| `/etc/ghostnode/tune.conf` | eigene Werte für die Feinabstimmung (PHP-FPM, MariaDB) |
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
 
 Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.

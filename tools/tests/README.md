@@ -127,3 +127,24 @@ Geprüft: Recht `panel.access`, Migration (oauth_codes.oidc, oauth_apps.req_perm
 nur Konten mit Recht, normale OAuth-Apps unverändert, API-Schlüssel verschlüsselt je Konto, Client-API nur mit eigenem Schlüssel, Start/Stopp nur per POST +
 gleiche Herkunft + Anmeldung + Recht, Admin-Karte.
 
+## Root-Server-Script: Feinabstimmung und Geheimnisse (server/ghostnode-root.sh)
+
+Nur Mocks (falsches `/proc/meminfo`, Kernzahl, Worker-Größen; `php-fpm -t`, MariaDB-Prüfung und SQL als Platzhalter) – fasst nie `/etc`, Dienste oder Datenbanken an:
+
+```bash
+bash tools/tests/server_root_test.sh
+shellcheck -S warning tools/tests/server_root_test.sh
+```
+
+Geprüft: Formel für `pm.*`, `innodb_buffer_pool_size` und `max_connections` (u. a. 16 Kerne / 62 GB, kleine Server, Obergrenzen), Worker-Messung, `tune.conf`
+(Übersteuern, Abschalten, Inhalt wird nie ausgeführt), Pool-Datei nur pm-Zeilen ersetzt, Prüfung schlägt fehl → alter Stand zurück und kein Neuladen, zweiter Lauf
+ohne Änderung, MariaDB-Drop-in + Übernahme ohne Neustart, keine Ausgabe von Passwörtern auf stdout, Zugangsdatei 0600 unter `/etc/ghostnode`.
+
+## Admin → 🖥 Server: Warnung bei RAM/Platte ab 80 % (inc/admin/server_tab.php)
+
+```bash
+php tools/tests/server_tab_test.php            # SQLite
+php my.php tools/tests/server_tab_test.php     # gleiche Tests gegen ein lokales Test-MySQL
+```
+
+Geprüft: Schwelle 80 % (≥ 95 % rot) für RAM und jede Platte (Agent-Status je Dateisystem, alter Status nur „/“, ohne Agent über `/proc` und `disk_*_space`), Escaping.
