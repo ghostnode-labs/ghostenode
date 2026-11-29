@@ -371,6 +371,45 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 22;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 23) {
+        // 9.5 Chaträume (inc/modules/rooms.php): Server (GhostNode = 0 oder Community-Raum aus spaces.php) → Kategorien → Kanäle,
+        // Rollen mit Rechte-Bits, Kanal-Ausnahmen, Sanktionen, Anheftungen, Protokoll, 🔒 verschlüsselte Kanäle (nur Chiffretext).
+        // Der bisherige Feed wird Kanal „#allgemein“ im GhostNode-Server (room_id 0 = alle alten Beiträge, nichts wird umgeschrieben). Nur Zusätze.
+        $db->exec("
+        ALTER TABLE comm_posts ADD COLUMN room_id INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE comm_posts ADD COLUMN mentions TEXT NOT NULL DEFAULT '';
+        CREATE INDEX IF NOT EXISTS idx_comm_room ON comm_posts(room_id, parent, status, id);
+        CREATE TABLE IF NOT EXISTS comm_rooms (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, topic TEXT NOT NULL DEFAULT '',
+                                kind TEXT NOT NULL DEFAULT 'public', space_id INTEGER NOT NULL DEFAULT 0, category_id INTEGER NOT NULL DEFAULT 0, ctype TEXT NOT NULL DEFAULT 'text',
+                                enc INTEGER NOT NULL DEFAULT 0, legacy INTEGER NOT NULL DEFAULT 0, slow INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0,
+                                sort INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, by_id TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_comm_rooms_space ON comm_rooms(space_id);
+        CREATE TABLE IF NOT EXISTS comm_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, server_id INTEGER NOT NULL, name TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_comm_categories ON comm_categories(server_id);
+        CREATE TABLE IF NOT EXISTS comm_roles (id INTEGER PRIMARY KEY AUTOINCREMENT, server_id INTEGER NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL DEFAULT '',
+                                position INTEGER NOT NULL DEFAULT 0, perms INTEGER NOT NULL DEFAULT 0, everyone INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_comm_roles ON comm_roles(server_id);
+        CREATE TABLE IF NOT EXISTS comm_role_members (server_id INTEGER NOT NULL, role_id INTEGER NOT NULL, vrc_id TEXT NOT NULL, PRIMARY KEY (role_id, vrc_id));
+        CREATE INDEX IF NOT EXISTS idx_comm_role_members ON comm_role_members(server_id, vrc_id);
+        CREATE TABLE IF NOT EXISTS comm_overwrites (room_id INTEGER NOT NULL, ttype TEXT NOT NULL, target TEXT NOT NULL, allow_bits INTEGER NOT NULL DEFAULT 0, deny_bits INTEGER NOT NULL DEFAULT 0,
+                                PRIMARY KEY (room_id, ttype, target));
+        CREATE TABLE IF NOT EXISTS comm_srv_sanctions (server_id INTEGER NOT NULL, vrc_id TEXT NOT NULL, mute_until INTEGER NOT NULL DEFAULT 0, banned INTEGER NOT NULL DEFAULT 0,
+                                note TEXT NOT NULL DEFAULT '', by_id TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (server_id, vrc_id));
+        CREATE TABLE IF NOT EXISTS comm_room_seen (room_id INTEGER NOT NULL, vrc_id TEXT NOT NULL, at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, vrc_id));
+        CREATE INDEX IF NOT EXISTS idx_comm_room_seen ON comm_room_seen(room_id, at);
+        CREATE TABLE IF NOT EXISTS comm_pins (room_id INTEGER NOT NULL, ref TEXT NOT NULL, by_id TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (room_id, ref));
+        CREATE TABLE IF NOT EXISTS comm_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, server_id INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '',
+                                detail TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_comm_audit ON comm_audit(server_id, id);
+        CREATE TABLE IF NOT EXISTS comm_room_enc (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER NOT NULL, author TEXT NOT NULL, device TEXT NOT NULL, mid TEXT NOT NULL,
+                                env TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'visible');
+        CREATE INDEX IF NOT EXISTS idx_comm_room_enc ON comm_room_enc(room_id, id);
+        CREATE INDEX IF NOT EXISTS idx_comm_room_enc_author ON comm_room_enc(author);
+        CREATE TABLE IF NOT EXISTS comm_room_enc_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, room_id INTEGER NOT NULL, enc_id INTEGER NOT NULL, reporter TEXT NOT NULL, author TEXT NOT NULL,
+                                reason TEXT NOT NULL DEFAULT '', plaintext TEXT NOT NULL DEFAULT '', verdict TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolver TEXT NOT NULL DEFAULT '');
+        PRAGMA user_version = 23;
+    ");
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------

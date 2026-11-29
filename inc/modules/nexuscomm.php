@@ -258,9 +258,10 @@ function nc_decorate(array $rows, array $who): array {
  * 5.3: q = Volltextsuche, tag = #Hashtag, mode = following (nur Leute, denen ich folge) | saved (meine Merkliste)
  */
 function nc_feed(array $who, string $rating, int $before = 0, string $author = '', array $opt = []): array {
+    [$rsql, $rargs] = rm_feed_scope($who, $opt + ['author' => $author], $rating);   // 9.5 Chaträume: Raum (nur SFW) oder alter Feed
     if ($rating === 'nsfw') nc_need_nsfw($who); else $rating = 'sfw';
-    $sql = "SELECT p.* FROM comm_posts p WHERE p.rating = ? AND p.parent = 0 AND (p.status = 'visible' OR (p.status = 'pending' AND p.author = ?))";
-    $args = [$rating, $who['vrc_id']];
+    $sql = "SELECT p.* FROM comm_posts p WHERE p.rating = ? AND p.parent = 0 AND (p.status = 'visible' OR (p.status = 'pending' AND p.author = ?))" . $rsql;
+    $args = array_merge([$rating, $who['vrc_id']], $rargs);
     if ($before > 0) { $sql .= ' AND p.id < ?'; $args[] = $before; }
     if ($author !== '' && nx_uid_ok($author)) { $sql .= ' AND p.author = ?'; $args[] = strtolower($author); }
     $q = nc_cut((string)($opt['q'] ?? ''), 80);
@@ -285,7 +286,10 @@ function nc_tags(string $text): array {
 function nc_post_row(int $id): ?array { $st = nc_db()->prepare('SELECT * FROM comm_posts WHERE id = ?'); $st->execute([$id]); return $st->fetch(PDO::FETCH_ASSOC) ?: null; }
 function nc_visible(array $who, array $p): void {
     if ($p['rating'] === 'nsfw') nc_need_nsfw($who);
-    if ($p['status'] !== 'visible' && $p['author'] !== $who['vrc_id'] && !$who['_mod']) throw new NcError('Beitrag nicht verfügbar.');
+    $room = rm_of_post($p);   // 9.5: Raum lesen dürfen (Community-Räume nur Mitglieder, ausgeschlossen = kein Zugriff)
+    if (!$room) throw new NcError('Beitrag nicht verfügbar.');
+    $acc = rm_need($who, $room, 'read');
+    if ($p['status'] !== 'visible' && $p['author'] !== $who['vrc_id'] && !$acc['mod']) throw new NcError('Beitrag nicht verfügbar.');
 }
 function nc_thread(array $who, int $id): array {
     $p = nc_post_row($id);
@@ -303,7 +307,10 @@ function nc_create(array $who, array $in): array {
     if (count($media) > 4) throw new NcError('Höchstens 4 Bilder.');
     $parent = (int)($in['parent'] ?? 0);
     $rating = ($in['rating'] ?? 'sfw') === 'nsfw' ? 'nsfw' : 'sfw';
+    $pp = null;
     if ($parent) { $pp = nc_post_row($parent); if (!$pp || $pp['parent']) throw new NcError('Antwort nicht möglich.'); nc_visible($who, $pp); $rating = $pp['rating']; }   // Antworten erben die Einstufung
+    [$room, $roomPid] = rm_before_post($who, $in, $pp);   // 9.5: Raum, Rechte, Langsam-Modus, Raten
+    if ($roomPid !== 0 && $rating === 'nsfw') throw new NcError('Chaträume sind nie 18+ – 🔞-Beiträge gehören in den getrennten NSFW-Feed.');
     if ($rating === 'nsfw') nc_need_nsfw($who);
     $pending = false;
     foreach ($media as $m) {
@@ -314,26 +321,40 @@ function nc_create(array $who, array $in): array {
     }
     $n = nc_db()->prepare('SELECT COUNT(*) FROM comm_posts WHERE author = ? AND created > ?');
     $n->execute([$who['vrc_id'], time() - 3600]);
-    if ((int)$n->fetchColumn() >= 60 && !$who['_mod']) throw new NcError('Zu viele Beiträge – kurz Pause.');
-    nc_db()->prepare('INSERT INTO comm_posts (author, rating, text, media, parent, created, edited, status, mod_note) VALUES (?, ?, ?, ?, ?, ?, 0, ?, \'\')')
-        ->execute([$who['vrc_id'], $rating, $text, json_encode($media), $parent, time(), $pending ? 'pending' : 'visible']);
+    if ((int)$n->fetchColumn() >= ($roomPid === 0 ? 60 : RM_RATE_HOUR) && !$who['_mod']) throw new NcError('Zu viele Beiträge – kurz Pause.');
+    $verdict = $rating === 'sfw' ? rm_automod($who, $room, $text) : ['action' => 'none'];   // 9.5: Auto-Moderation (nur markieren/zurückhalten)
+    $held = ($verdict['action'] ?? 'none') === 'hold' && !rm_access($who, $room)['mod'];
+    $mentions = $rating === 'sfw' ? rm_mentions($who, $room, $text) : '';   // 9.5: @Name / @Rolle / @alle
+    nc_db()->prepare('INSERT INTO comm_posts (author, rating, text, media, parent, created, edited, status, mod_note, room_id, mentions) VALUES (?, ?, ?, ?, ?, ?, 0, ?, \'\', ?, ?)')
+        ->execute([$who['vrc_id'], $rating, $text, json_encode($media), $parent, time(), $pending || $held ? 'pending' : 'visible', $roomPid, $mentions]);
     $id = (int)nc_db()->lastInsertId();
-    nc_ap($id, true);
-    return ['post' => nc_decorate([nc_post_row($id)], $who)[0], 'msg' => $pending ? 'Gepostet – das NSFW-Bild wird vor dem Erscheinen von einem Moderator geprüft.' : 'Gepostet.'];
+    rm_automod_queue($who, $room, $id, $held ? $verdict : (($verdict['action'] ?? '') === 'flag' ? $verdict : ['action' => 'none']), $text);
+    if ($roomPid === 0) nc_ap($id, true);   // Fediverse nur wie bisher für den alten Feed
+    if (!$pending && !$held) rm_live($room, 'new', $id);
+    return ['post' => nc_decorate([nc_post_row($id)], $who)[0], 'msg' => $pending ? 'Gepostet – das NSFW-Bild wird vor dem Erscheinen von einem Moderator geprüft.' : ($held ? 'Gesendet – die Nachricht erscheint nach einer kurzen Prüfung durch die Moderation.' : 'Gepostet.')];
 }
 function nc_edit(array $who, int $id, string $text): array {
     $p = nc_post_row($id);
     if (!$p || $p['author'] !== $who['vrc_id'] || $p['status'] === 'deleted') throw new NcError('Nur eigene Beiträge.');
     nc_can_post($who);
-    nc_db()->prepare('UPDATE comm_posts SET text = ?, edited = ? WHERE id = ?')->execute([nc_cut($text, NC_MAX_TEXT), time(), $id]);
+    $room = rm_of_post($p);
+    if ($room) { $acc = rm_need($who, $room, 'read'); if (!$acc['write']) throw new NcError($acc['why'] ?: 'Du kannst hier gerade nicht schreiben.'); }
+    $text = nc_cut($text, NC_MAX_TEXT);
+    $verdict = $room && $p['rating'] === 'sfw' ? rm_automod($who, $room, $text, false) : ['action' => 'none'];   // 9.5: auch Änderungen prüfen
+    $held = ($verdict['action'] ?? 'none') === 'hold' && !rm_access($who, $room)['mod'];
+    nc_db()->prepare('UPDATE comm_posts SET text = ?, edited = ?' . ($held ? ", status = 'pending'" : '') . ' WHERE id = ?')->execute([$text, time(), $id]);
+    if ($room && ($verdict['action'] ?? 'none') !== 'none') rm_automod_queue($who, $room, $id, $verdict, $text);
     nc_ap($id);
+    if ($room) rm_live_post($p, $held ? 'del' : 'edit');
     return ['post' => nc_decorate([nc_post_row($id)], $who)[0]];
 }
 function nc_delete(array $who, int $id): array {
     $p = nc_post_row($id);
-    if (!$p || ($p['author'] !== $who['vrc_id'] && !$who['_mod'])) throw new NcError('Nur eigene Beiträge.');
+    if (!$p || ($p['author'] !== $who['vrc_id'] && !rm_can_mod_post($who, $p))) throw new NcError('Nur eigene Beiträge.');   // 9.5: Moderation je Raum
     nc_db()->prepare("UPDATE comm_posts SET status = 'deleted', text = '', media = '[]' WHERE id = ?")->execute([$id]);
+    try { require_once __DIR__ . '/automod.php'; am_content_gone('room_msg', $id); } catch (Throwable $e) { /* egal */ }
     nc_ap($id);
+    rm_live_post($p, 'del');
     if ($p['author'] !== $who['vrc_id']) nw_log($who['vrc_id'], 'Mod: Beitrag gelöscht', $p['author'], '#' . $id);
     return ['ok' => true, 'msg' => 'Gelöscht.'];
 }
@@ -356,6 +377,7 @@ function nc_report(array $who, int $id, string $reason): array {
     $ex = nc_db()->prepare("SELECT COUNT(*) FROM comm_reports WHERE post_id = ? AND reporter = ? AND status = 'open'"); $ex->execute([$id, $who['vrc_id']]);
     if ((int)$ex->fetchColumn()) return ['ok' => true, 'msg' => 'Schon gemeldet.'];
     nc_db()->prepare("INSERT INTO comm_reports (post_id, reporter, reason, created, status, resolver, result) VALUES (?, ?, ?, ?, 'open', '', '')")->execute([$id, $who['vrc_id'], $reason, time()]);
+    rm_after_report($p);   // 9.5: Meldeschwelle → ausblenden bis zur Prüfung
     return ['ok' => true, 'msg' => 'Gemeldet – danke! Ein Moderator sieht es sich an.'];
 }
 
@@ -363,8 +385,9 @@ function nc_report(array $who, int $id, string $reason): array {
 function nc_mod_queue(array $who): array {
     nc_require_mod($who);
     $db = nc_db();
-    $reports = $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' ORDER BY r.id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
-    $pending = $db->query("SELECT * FROM comm_posts WHERE status = 'pending' ORDER BY id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    $pub = rm_in(rm_public_pids());   // 9.5: Community-Räume moderiert ihr eigenes Team – nie die globale Community-Moderation
+    $reports = $db->query("SELECT r.*, p.author, p.rating, p.text, p.status AS post_status, p.media, p.room_id FROM comm_reports r JOIN comm_posts p ON p.id = r.post_id WHERE r.status = 'open' AND p.room_id IN ($pub) ORDER BY r.id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    $pending = $db->query("SELECT * FROM comm_posts WHERE status = 'pending' AND room_id IN ($pub) ORDER BY id LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     $media = $db->query("SELECT id, owner, mime, size, rating, created FROM comm_media WHERE status = 'pending' ORDER BY created LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     $sanctions = $db->query('SELECT * FROM comm_sanctions WHERE banned = 1 OR mute_until > ' . time())->fetchAll(PDO::FETCH_ASSOC);
     $log = $db->query("SELECT * FROM warn_log WHERE action LIKE 'Mod:%' ORDER BY id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
@@ -376,6 +399,8 @@ function nc_mod(array $who, string $do, array $in): array {
     $id = (int)($in['id'] ?? 0);
     $note = nc_cut((string)($in['note'] ?? ''), 300);
     $p = $id ? nc_post_row($id) : null;
+    if ($p && !rm_is_public_post($p)) throw new NcError('Diese Nachricht gehört zu einem Community-Raum – dort moderiert dessen Team.');   // 9.5
+    if ($p && in_array($do, ['hide', 'unhide', 'approve'], true)) { try { require_once __DIR__ . '/automod.php'; am_resolved('room_msg', $id, $do !== 'hide', 'app'); } catch (Throwable $e) { /* egal */ } rm_live_post($p, $do === 'hide' ? 'del' : 'new'); }
     switch ($do) {
         case 'hide': case 'unhide': case 'approve':
             if (!$p) throw new NcError('Beitrag nicht gefunden.');
@@ -466,17 +491,18 @@ function nc_follows(array $who): array {
 function nc_trends(array $who, string $rating = 'sfw'): array {
     if ($rating === 'nsfw') nc_need_nsfw($who); else $rating = 'sfw';
     $since = time() - 7 * 86400;
-    $st = nc_db()->prepare("SELECT text FROM comm_posts WHERE rating = ? AND status = 'visible' AND created > ? ORDER BY id DESC LIMIT 2000");
+    $pub = rm_in(rm_public_pids());   // 9.5: nur öffentliche Räume
+    $st = nc_db()->prepare("SELECT text FROM comm_posts WHERE rating = ? AND status = 'visible' AND created > ? AND room_id IN ($pub) ORDER BY id DESC LIMIT 2000");
     $st->execute([$rating, $since]);
     $tags = [];
     foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $t) foreach (nc_tags((string)$t) as $g) $tags[$g] = ($tags[$g] ?? 0) + 1;
     arsort($tags);
     $tp = nc_db()->prepare("SELECT p.*, (SELECT COUNT(*) FROM comm_reactions r WHERE r.post_id = p.id) + 2 * (SELECT COUNT(*) FROM comm_posts c WHERE c.parent = p.id AND c.status = 'visible') AS score
-        FROM comm_posts p WHERE p.rating = ? AND p.parent = 0 AND p.status = 'visible' AND p.created > ? ORDER BY score DESC, p.id DESC LIMIT 5");
+        FROM comm_posts p WHERE p.rating = ? AND p.parent = 0 AND p.status = 'visible' AND p.created > ? AND p.room_id IN ($pub) ORDER BY score DESC, p.id DESC LIMIT 5");
     $tp->execute([$rating, $since]);
     $top = array_values(array_filter($tp->fetchAll(PDO::FETCH_ASSOC), fn($r) => (int)$r['score'] > 0));
     $pp = nc_db()->prepare("SELECT p.author AS vrc_id, a.display_name AS name, COUNT(*) AS n FROM comm_posts p LEFT JOIN nexus_accounts a ON a.vrc_id = p.author
-        WHERE p.rating = ? AND p.status = 'visible' AND p.created > ? GROUP BY p.author ORDER BY n DESC LIMIT 5");
+        WHERE p.rating = ? AND p.status = 'visible' AND p.created > ? AND p.room_id IN ($pub) GROUP BY p.author ORDER BY n DESC LIMIT 5");
     $pp->execute([$rating, $since]);
     $out = [];
     foreach (array_slice($tags, 0, 10, true) as $g => $n) $out[] = ['tag' => (string)$g, 'n' => $n];
@@ -664,3 +690,6 @@ function nc_sess_end(array $who, int $id, string $reason): array {
     nc_db()->prepare("UPDATE comm_sessions SET status = 'ended', ended = ?, ended_by = ?, end_reason = ? WHERE id = ?")->execute([time(), $who['vrc_id'], $reason, $id]);
     return ['msg' => $reason === 'safeword' ? '🛑 Safeword – beendet.' : 'Beendet.'];
 }
+
+// 9.5 Chaträume (Feed = Raum „#allgemein“)
+require_once __DIR__ . '/rooms.php';

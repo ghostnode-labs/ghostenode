@@ -580,6 +580,7 @@ function cs_purge(array $s): void {
     $db = cs_db(); $sid = (int)$s['id'];
     foreach (['cs_members', 'cs_events', 'cs_invites', 'cs_log', 'cs_posts', 'cs_reports'] as $t) $db->prepare('DELETE FROM ' . $t . ' WHERE space_id = ?')->execute([$sid]);
     am_scope_delete($sid);
+    try { require_once __DIR__ . '/rooms.php'; rm_space_gone($sid); } catch (Throwable $e) { error_log('spaces: Chaträume ' . $e->getMessage()); }   // 9.5: Kanäle, Rollen, Nachrichten des Servers
     $db->prepare('DELETE FROM cs_spaces WHERE id = ?')->execute([$sid]);
 }
 
