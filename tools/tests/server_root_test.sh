@@ -433,4 +433,6 @@ bash "$HERE/cloud_root_test.sh"; CR=$?
 bash "$HERE/postfach_root_test.sh"; PR=$?
 # 9.6: optionale Instagram-Brücke (Block „gn-instagram“: Deploy-Key 0600, nur öffentlicher Schlüssel, feste GitHub-Host-Schlüssel)
 bash "$HERE/instagram_root_test.sh"; IR=$?
-[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$IR" = 0 ]
+# 9.6: eigene F-Droid-Paketquelle (Block „gn-fdroid“: Schlüssel 0600, Passwort nie auf argv, nur geprüfte APKs, atomar veröffentlicht)
+bash "$HERE/fdroid_root_test.sh"; FR=$?
+[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ]

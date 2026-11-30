@@ -41,3 +41,6 @@ clients/nexus-desktop/dist/
 GhostNodeNexus-windows.zip
 data/roadmap_status.json
 ghostnode-selfhost*.zip
+
+# 9.6: F-Droid-Paketquelle – schreibt „ghostnode fdroid update“ (root, signiert auf dem Server), nie in Git
+/fdroid/
