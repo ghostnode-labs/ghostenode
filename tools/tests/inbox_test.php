@@ -95,7 +95,7 @@ $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$UX]);
 $cntA = fn() => (int)(function () use ($db, $UA) { $s = $db->prepare('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ?'); $s->execute([$UA]); $c = $s->fetchColumn(); $s->closeCursor(); return $c; })();
 t(inbox_deliver($alt, 'u999999@post.example.org') === 67 && inbox_deliver($alt, 'admin@post.example.org') === 67 && inbox_deliver($alt, 'u' . $UX . '@post.example.org') === 67 && inbox_deliver($alt, 'u' . $UA . '@post.anders.org') === 67,
     'Zustellung: unbekanntes/gesperrtes Konto, Name statt ID, fremde Domain → 67 (EX_NOUSER)');
-t(inbox_deliver(str_repeat('x', INBOX_MAX_BYTES + 1), 'u' . $UA . '@post.example.org') === 65 && $cntA() === 0, 'Zustellung: über 5 MB → 65, nichts gespeichert');
+t(inbox_deliver(str_repeat('x', INBOX_MAX_BYTES + 1), 'u' . $UA . '@post.example.org') === 65 && $cntA() === 0, 'Zustellung: über 10 MB → 65, nichts gespeichert');
 $now = time();
 t(inbox_deliver($alt . '', 'u' . $UA . '@post.example.org', $now) === 0 && $cntA() === 1, 'Zustellung: gültige Mail gespeichert (0)');
 $dupMail = "Message-ID: <same@x>\nFrom: a@example.org\nSubject: Doppelt\n\nx";
@@ -222,7 +222,7 @@ t(isset(PAGE_DEFAULTS['postfach.php']) && PAGE_DEFAULTS['postfach.php'][4] === '
 $w = require $root . '/widgets/postfach/widget.php';
 t(is_array($w) && $w['login'] === true && is_callable($w['render']) && is_callable($w['action']), 'Widget „📬 Postfach“: nur angemeldet');
 $cli = (string)file_get_contents($root . '/tools/inbox-deliver.php');
-t(str_starts_with($cli, "<?php\n") && str_contains($cli, "if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }") && str_contains($cli, 'INBOX_MAX_BYTES + 1'), 'inbox-deliver.php: nur Kommandozeile, liest höchstens 5 MB + 1 Byte');
+t(str_starts_with($cli, "<?php\n") && str_contains($cli, "if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }") && str_contains($cli, 'INBOX_MAX_BYTES + 1'), 'inbox-deliver.php: nur Kommandozeile, liest höchstens 10 MB + 1 Byte');
 $nav = (string)file_get_contents($root . '/inc/core/sitenav.php');
 t(str_contains($nav, 'inbox_unread((int)$u[\'id\'])') && str_contains($nav, 'gn-mail'), 'Menü: Zähler ungelesener Mails');
 

@@ -431,10 +431,12 @@ bash "$HERE/mastodon_root_test.sh"; MR=$?
 bash "$HERE/cloud_root_test.sh"; CR=$?
 # internes Postfach (Block „gn-postfach“: Postfix nur lokal, Port 25 nie öffentlich, SASL 0600)
 bash "$HERE/postfach_root_test.sh"; PR=$?
+# 9.7: öffentlicher Mailserver (Block „gn-mail“: kein offenes Relay, postscreen, rspamd/DKIM 0600, Port 25 nur mit „mail an“)
+bash "$HERE/mail_root_test.sh"; MLR=$?
 # 9.6: optionale Instagram-Brücke (Block „gn-instagram“: Deploy-Key 0600, nur öffentlicher Schlüssel, feste GitHub-Host-Schlüssel)
 bash "$HERE/instagram_root_test.sh"; IR=$?
 # 9.6: eigene F-Droid-Paketquelle (Block „gn-fdroid“: Schlüssel 0600, Passwort nie auf argv, nur geprüfte APKs, atomar veröffentlicht)
 bash "$HERE/fdroid_root_test.sh"; FR=$?
 # GhostNode-Anmeldung als Standard (Panel + Mastodon), Superuser → Admin, Agent-Aufträge für die eigene Anmeldung (Block „gn-sso“)
 bash "$HERE/sso_root_test.sh"; SR=$?
-[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ]
+[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ]

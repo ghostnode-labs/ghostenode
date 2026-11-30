@@ -403,6 +403,21 @@ RFC 2047/2231, Zeichensätze), HTML-Bereinigung (Skripte, Styles, `on*`, fremde 
 Obergrenzen 500 Mails / 50 MB, 90 Tage, Zugriff nur auf eigene Mails (Funktionen und HTTP mit CSRF), sowie im Root-Script: Postfix nur auf Loopback + Docker-Gateway,
 `mynetworks` nur Loopback + Docker-Netz, Port 25 nie öffentlich in ufw, SASL-Datei 0600, Panel/Mastodon nur bei Vorgabewerten umgestellt.
 
+### 📧 Öffentlicher Mailserver (9.7, Phase 2: inbox.php, postfach.php, inc/admin/mail_card.php, Root-Script-Block „gn-mail“)
+
+```bash
+php tools/tests/mail_test.php                   # SQLite
+php my.php tools/tests/mail_test.php            # gleiche Tests gegen ein lokales Test-MySQL
+bash tools/tests/mail_root_test.sh              # Postfix/rspamd/Agent mit Mocks (läuft auch in server_root_test.sh)
+```
+
+Geprüft werden Migration 6 (`inbox_mail.spam/rcpt/kind`, `inbox_alias`, `inbox_sent`), Adressen `<name>@<domain>` (Benutzername, Alias 90 Tage nach Umbenennung
+mit Vorrang vor einem neuen Konto gleichen Namens, reservierte/ungeeignete Namen, RFC-2142-Adressen an die Superuser), Empfänger-Liste für Postfix, Spam-Markierung
+von rspamd + Ordner, Bounces ins Postfach des Absenders, Schreiben/Antworten (eigener Absender, ≤ 10 Empfänger, ≤ 50 am Tag, Recht `mail.send`, neue/gesperrte/
+abgelaufene Konten, Header-Injection in Betreff/Name/Empfängern, sendmail-Attrappe ohne Shell), Admin-Karte; im Root-Script: kein offenes Relay
+(`reject_unauth_destination` vor jedem `permit` für fremde Absender), postscreen, TLS-Pfade, ufw Port 25 nur mit „mail an“, DKIM-Schlüssel 0600 (nie ausgegeben),
+rspamd als Milter, Relay-Umschaltung, „mail aus“ = Phase 1, DNS-Hilfe/-Prüfung (dig-Attrappe), Agent-Auftrag `mail_server an|aus`.
+
 ## 📸 Zusatzmodule / Instagram-Brücke (9.6: inc/modules/ext.php, inc/admin/ext_tab.php, Root-Script-Block „gn-instagram“)
 
 Nur Mocks: Platzhalter-Module in einem Wegwerf-Ordner, gefälschtes `ssh`/`ssh-keygen`, Wegwerf-Git-Repos – kein GitHub, keine Meta-API.
