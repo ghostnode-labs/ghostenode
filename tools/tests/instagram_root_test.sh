@@ -38,8 +38,9 @@ mkdir -p "$T/bin"
 cat > "$T/bin/ssh-keygen" <<'MOCK'
 #!/bin/bash
 echo "ssh-keygen $*" >> "$MOCK_LOG"
-f=; l=0; while [ $# -gt 0 ]; do case "$1" in -f) f=$2; shift 2 ;; -l) l=1; shift ;; *) shift ;; esac; done
+f=; l=0; while [ $# -gt 0 ]; do case "$1" in -f) f=$2; shift 2 ;; -l) l=1; shift ;; -lf) l=1; shift 2 ;; *) shift ;; esac; done
 if [ "$l" = 1 ]; then echo "256 SHA256:testfingerprint comment (ED25519)"; exit 0; fi
+[ -n "$f" ] || exit 1
 printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\nPRIVATE-TEST-KEY-MATERIAL-DO-NOT-PRINT\n-----END OPENSSH PRIVATE KEY-----\n' > "$f"
 echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITESTPUBLICKEYxxxxxxxxxxxxxxxxxxxxxxxxxxxx ghostnode-deploy-instagramm-bridge@test" > "$f.pub"
 MOCK
