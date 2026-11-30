@@ -45,7 +45,7 @@ if (isset($_GET['go'])) {
     if (!$l || !cr_on('links') || !(cr_live($page) || ($me && (int)$me['id'] === $l['user_id'])) || !cr_link_ok((string)$l['url'])) { http_response_code(404); render_notice_page(404, '🔗', 'Link nicht gefunden', 'Diesen Link gibt es nicht (mehr).'); }
     cr_stat_hit($l['user_id'], 'click', $l['id'], $me);
     header('Cache-Control: no-store');
-    header('Referrer-Policy: no-referrer');
+    header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen „Origin: null“ → guard_post lehnt ab; nach außen geht weiterhin nichts
     header('X-Robots-Tag: noindex, nofollow');
     header('Location: ' . $l['url'], true, 302);
     exit;

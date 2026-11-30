@@ -30,7 +30,7 @@ if (isset($_GET['go'])) {
     $a = mkt_asset((int)$_GET['go']);
     if (!$a || $a['status'] !== 'approved') { http_response_code(404); exit('Nicht gefunden.'); }
     if (!nw_rate_over('mkt-go|' . client_ip(), 60)) mkt_db()->prepare('UPDATE mkt_assets SET clicks = clicks + 1 WHERE id = ?')->execute([$a['id']]);
-    header('Referrer-Policy: no-referrer');
+    header('Referrer-Policy: same-origin');   // nicht no-referrer: Chromium schickt sonst bei Formularen „Origin: null“ → guard_post lehnt ab; nach außen geht weiterhin nichts
     header('Location: ' . $a['url'], true, 302);
     exit;
 }
