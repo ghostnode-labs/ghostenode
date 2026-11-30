@@ -19,6 +19,7 @@ const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Web
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/cloud_card.php';
+require_once __DIR__ . '/fdroid_card.php';
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -337,6 +338,7 @@ function admin_server_view(): void {
             </table>
         </div>
         <?= sv_cloud_card($s['cloud'] ?? null) ?>
+        <?= sv_fdroid_card() ?>
         <?= sv_pelican_card($s['pelican'] ?? null) ?>
         <?= sv_mastodon_card($s['mastodon'] ?? null) ?>
         <?= sv_procs_panel() ?>

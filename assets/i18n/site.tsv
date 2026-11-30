@@ -1015,3 +1015,35 @@ Passwort + zwei verschiedene Arten – du wählst beim Anmelden, welche zwei	Pas
 Passwort + Code + Passkey + Sicherheitsschlüssel (alle drei)	Password + code + passkey + security key (all three)	Mot de passe + code + clé d'accès + clé de sécurité (les trois)	パスワード＋コード＋パスキー＋セキュリティキー（3つすべて）
 Name (z. B. „YubiKey blau“, „Handy“)	Name (e.g. “blue YubiKey”, “phone”)	Nom (p. ex. « YubiKey bleue », « téléphone »)	名前（例：「青いYubiKey」「スマホ」）
 Bestätige mit einem zweiten Faktor	Confirm with a second factor	Confirmez avec un second facteur	第2要素で確認してください
+// 9.6 F-Droid-Paketquelle (fdroid.php, Downloads, Hauptdownloads)
+F-Droid-Paketquelle	F-Droid repository	Dépôt F-Droid	F-Droid リポジトリ
+Alle GhostNode-Android-Apps in der F-Droid-App: einmal hinzufügen, danach kommen Updates automatisch	All GhostNode Android apps in the F-Droid app: add once, updates then arrive automatically	Toutes les applis Android GhostNode dans l’appli F-Droid : à ajouter une fois, les mises à jour arrivent ensuite automatiquement	F-Droid アプリで GhostNode の全 Android アプリを入手：一度追加すれば、以後は自動で更新されます
+Noch nicht eingerichtet	Not set up yet	Pas encore configuré	まだ設定されていません
+Die Paketquelle ist gerade nicht verfügbar. Die Apps gibt es weiterhin direkt als APK	The repository is currently unavailable. The apps are still available directly as APK	Le dépôt n’est pas disponible pour le moment. Les applis restent disponibles directement en APK	リポジトリは現在利用できません。アプリは引き続き APK として直接入手できます
+Zu den Downloads	Go to downloads	Vers les téléchargements	ダウンロードへ
+Paketquelle hinzufügen	Add repository	Ajouter le dépôt	リポジトリを追加
+F-Droid öffnen (oder eine kompatible App wie Droid-ify).	Open F-Droid (or a compatible app such as Droid-ify).	Ouvrez F-Droid (ou une appli compatible comme Droid-ify).	F-Droid（または Droid-ify などの対応アプリ）を開きます。
+Einstellungen → Paketquellen →	Settings → Repositories →	Paramètres → Dépôts →	設定 → リポジトリ →
+QR-Code scannen – oder die Adresse unten einfügen.	Scan the QR code – or paste the address below.	Scannez le code QR – ou collez l’adresse ci-dessous.	QR コードをスキャンするか、下のアドレスを貼り付けます。
+Prüfen, dass der Fingerabdruck übereinstimmt, dann „Hinzufügen“.	Check that the fingerprint matches, then “Add”.	Vérifiez que l’empreinte correspond, puis « Ajouter ».	フィンガープリントが一致することを確認してから「追加」を押します。
+Kopiert	Copied	Copié	コピーしました
+Auf dem Handy direkt	Directly on the phone	Directement sur le téléphone	スマートフォンで直接
+Paketquelle in F-Droid öffnen	Open the repository in F-Droid	Ouvrir le dépôt dans F-Droid	F-Droid でリポジトリを開く
+QR-Code	QR code	Code QR	QR コード
+Mit F-Droid scannen	Scan with F-Droid	Scanner avec F-Droid	F-Droid でスキャン
+QR-Code mit der Adresse der Paketquelle	QR code with the repository address	Code QR avec l’adresse du dépôt	リポジトリのアドレスを含む QR コード
+Fingerabdruck (SHA-256)	Fingerprint (SHA-256)	Empreinte (SHA-256)	フィンガープリント（SHA-256）
+Damit prüft F-Droid, dass jedes Update wirklich von diesem Server signiert wurde. Der Schlüssel liegt nur auf dem GhostNode-Server	F-Droid uses it to check that every update really was signed by this server. The key is kept only on the GhostNode server	F-Droid vérifie ainsi que chaque mise à jour a bien été signée par ce serveur. La clé reste uniquement sur le serveur GhostNode	F-Droid はこれで、すべての更新が本当にこのサーバーで署名されたかを確認します。鍵は GhostNode サーバーにのみ保管されています
+So funktioniert es	How it works	Comment ça marche	仕組み
+Es sind dieselben APK-Dateien wie auf GitHub. Der Server prüft jede Datei (Größe, SHA-256 und – wenn vorhanden – die Signatur) und hält die letzten drei Versionen je App bereit	These are the same APK files as on GitHub. The server checks every file (size, SHA-256 and – if present – the signature) and keeps the last three versions of each app	Ce sont les mêmes fichiers APK que sur GitHub. Le serveur vérifie chaque fichier (taille, SHA-256 et – si présente – la signature) et garde les trois dernières versions de chaque appli	GitHub と同じ APK ファイルです。サーバーは各ファイル（サイズ、SHA-256、あれば署名）を確認し、アプリごとに最新 3 バージョンを保持します
+Stand: # #	As of: # #	État : # #	更新：# #
+täglich aktualisiert	updated daily	mis à jour chaque jour	毎日更新
+Direkt-Downloads	Direct downloads	Téléchargements directs	直接ダウンロード
+Apps in der Paketquelle	Apps in the repository	Applis du dépôt	リポジトリ内のアプリ
+Noch keine Apps veröffentlicht	No apps published yet	Aucune appli publiée pour l’instant	まだアプリは公開されていません
+Hinweise wie „nicht freier Netzdienst“ zeigt auch F-Droid an. 🔞 *** gibt es in VRC Nexus nur nach Altersprüfung.	F-Droid also shows notes such as “non-free network service”. 🔞 *** in VRC Nexus only after age verification.	F-Droid affiche aussi des mentions comme « service réseau non libre ». 🔞 *** dans VRC Nexus uniquement après vérification de l’âge.	F-Droid にも「非フリーのネットワークサービス」などの注意が表示されます。VRC Nexus の 🔞 *** は年齢確認後のみです。
+nicht freier Netzdienst	non-free network service	service réseau non libre	非フリーのネットワークサービス
+Alle GhostNode-Android-Apps (VRC Nexus, Nexus Watch, Zifferblatt, Nexus Pet) über die F-Droid-App: einmal per QR-Code hinzufügen, Updates kommen automatisch	All GhostNode Android apps (VRC Nexus, Nexus Watch, watch face, Nexus Pet) via the F-Droid app: add once with the QR code, updates arrive automatically	Toutes les applis Android GhostNode (VRC Nexus, Nexus Watch, cadran, Nexus Pet) via l’appli F-Droid : à ajouter une fois par code QR, les mises à jour arrivent automatiquement	GhostNode の全 Android アプリ（VRC Nexus、Nexus Watch、ウォッチフェイス、Nexus Pet）を F-Droid アプリで：QR コードで一度追加すれば、更新は自動で届きます
+Die F-Droid-Paketquelle ist gerade nicht verfügbar – die APKs oben funktionieren wie gewohnt	The F-Droid repository is currently unavailable – the APKs above work as usual	Le dépôt F-Droid n’est pas disponible pour le moment – les APK ci-dessus fonctionnent comme d’habitude	F-Droid リポジトリは現在利用できません。上の APK は通常どおり使えます
+Mehr zur F-Droid-Paketquelle	More about the F-Droid repository	En savoir plus sur le dépôt F-Droid	F-Droid リポジトリについて詳しく
+Alle GhostNode-Android-Apps über die F-Droid-App: einmal hinzufügen (QR-Code), Updates kommen automatisch – # Apps	All GhostNode Android apps via the F-Droid app: add once (QR code), updates arrive automatically – # apps	Toutes les applis Android GhostNode via l’appli F-Droid : à ajouter une fois (code QR), mises à jour automatiques – # applis	F-Droid アプリで GhostNode の全 Android アプリ：一度追加（QR コード）すれば自動更新 – # 個のアプリ

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# shellcheck disable=SC2034,SC1111   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
+# shellcheck disable=SC2034,SC1111,SC2319   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
 # Tests für die F-Droid-Paketquelle in server/ghostnode-root.sh (Block „gn-fdroid“) – nur mit Mocks:
 # fdroid, keytool, curl und apache2ctl sind Platzhalter; kein Netz, kein GitHub, kein echter Schlüssel. Signaturen: Wegwerf-Ed25519-Schlüssel.
 # Aufruf: bash tools/tests/fdroid_root_test.sh   (läuft auch am Ende von tools/tests/server_root_test.sh mit)

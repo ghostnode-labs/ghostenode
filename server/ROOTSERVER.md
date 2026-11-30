@@ -258,6 +258,36 @@ Anmeldungen nicht ab (Panel sucht nur über die OIDC-Kennung, Mastodon über die
 ändern sich nur die Eingangs-Funktionen im Block `gn-postfach` (`pf_in_interfaces`, `pf_in_networks`, `pf_in_restrictions`,
 `pf_in_domains`) plus Firewall/TLS; `tools/inbox-deliver.php` bleibt gleich (bekommt nur Rohtext + Empfänger).
 
+## F-Droid-Paketquelle (📦, Webseite 9.6)
+
+Eigene Paketquelle unter `https://<domain>/fdroid/repo` für die Android-Apps aus den Releases von `ghostnode-labs/vrc_nexus`
+(`VRC-Nexus-<ver>-android.apk` → `de.ghostnode.vrcnexus`, `VRC-Nexus-Watch-<ver>-wearos.apk` → `dev.ghostnode.nexuswatch`,
+`VRC-Nexus-WatchFace-<ver>-wearos.apk` → `dev.ghostnode.nexuswatch.face`, `Nexus-Pet-<ver>.apk` → `dev.ghostnode.nexuspet`).
+Nutzer fügen sie einmal in F-Droid hinzu (QR-Code auf `fdroid.php`), danach kommen Updates automatisch.
+
+```bash
+ghostnode fdroid init     # einmalig: Signier-Schlüssel anlegen, zeigt nur den Fingerabdruck (SHA-256 des Zertifikats)
+ghostnode fdroid update   # Releases prüfen, APKs laden, Index signieren, veröffentlichen (auch täglich 05:52 und in „ghostnode update“)
+ghostnode fdroid status   # Schlüssel, Fingerabdruck, Stand, Versionen je App
+ghostnode fdroid aus      # aus der Webseite nehmen (Schlüssel + Arbeitsordner bleiben → gleicher Fingerabdruck beim Wiedereinschalten)
+```
+
+| Teil | Was |
+|---|---|
+| Signieren | nur auf dem Server, keine GitHub-Secrets: `/etc/ghostnode/fdroid/keystore.p12` (PKCS12, RSA 4096, 0600 root), Passwort zufällig in `/etc/ghostnode/fdroid/secrets.env` (0600 root). `keytool`/`fdroid` lesen es aus der Umgebung (`-storepass:env`, `{env: FD_KS_PASS}` in `config.yml`) – nie auf dem Bildschirm oder auf argv. `init` überschreibt einen vorhandenen Schlüssel nie (sonst müssten alle die Quelle neu hinzufügen). Beides liegt im täglichen Server-Backup (`/etc/ghostnode`). |
+| Prüfung je APK | nur die vier Namensmuster, nur `https://github.com/ghostnode-labs/vrc_nexus/releases/download/…`, keine Vorabversionen; Größe und SHA-256 (GitHub-`digest`) müssen stimmen, eine `<Datei>.sha256` wird verglichen, eine `<Datei>.sig` (Ed25519, Format wie `backend/updsig.js` der App, fest eingetragener Schlüssel `MCowBQYDK2VwAyEAZz6/…`) muss gültig sein. Hat ein Release signierte APKs, werden unsignierte APKs dieses Releases abgelehnt. Je App bleiben die letzten 3 Versionen. |
+| Quelle der Releases | der Release-Zwischenspeicher der Webseite (`data/cache/releases_vrc.json`, ≤ 6 h), sonst die GitHub-API (eigener Zwischenspeicher 1 h) – alles wird wie oben geprüft. |
+| Veröffentlichen | Arbeitsordner `/var/lib/ghostnode-fdroid` (0700 root: `config.yml`, `metadata/`, `repo/`). Nach `fdroid update` wird `repo/` nach `$WEB_DIR/fdroid/.snap/<Zeit>/` kopiert (rsync, unveränderte APKs als harte Links) und der Link `fdroid/repo` per rename umgehängt – atomar; der vorige Stand bleibt als Rückfall. Schlägt `fdroid update` fehl, bleibt der alte Stand online. `fdroid/status.json` (Fingerabdruck, Stand) liest die Webseite. |
+| Webserver | `fdroid/` ist root-eigen, nur statisch: `.htaccess` und `/etc/apache2/ghostnode-fdroid.conf` (im VirtualHost eingebunden) sperren PHP/CGI (`SetHandler none`, `Require all denied`, `php_flag engine off`), erlauben die JSON-Indizes und setzen die Typen für `.apk`, `.jar`, `.json`. PHP-Dateien und `.user.ini` werden nie mit veröffentlicht. |
+| Metadaten | Lizenz AGPL-3.0-only, Quelltext/Issues auf GitHub, Changelog der Webseite, Beschreibungen Deutsch + Englisch. VRC Nexus trägt die Anti-Features `NSFW` (🔞 *** nur nach Altersprüfung – keine Details) und `NonFreeNet` (VRChat-API). |
+| Webseite | `fdroid.php` (Adresse, QR-Code, Fingerabdruck, Schritte, Apps mit Versionen aus `index-v2.json`), Karte „F-Droid-Paketquelle“ in „⭐ Start / Hauptdownloads“, Verweis in `downloads.php`, Admin → 🖥 Server: Karte nur zur Anzeige. |
+
+**Lizenz:**
+
+| Teil | Version | Lizenz |
+|---|---|---|
+| fdroidserver (Debian/Ubuntu-Paket `fdroidserver`, gitlab.com/fdroid/fdroidserver) | aus der Distribution, mindestens 2.2 (index-v2 und Anti-Feature „NSFW“): Debian 12 2.2.1, Debian 13 2.4.2, Ubuntu 24.04 2.2.1 – ältere werden abgelehnt | AGPL-3.0-or-later – eigenständiges Programm, unverändert; das Script ruft nur `fdroid update` auf (bringt `apksigner`, `androguard`, ein JDK mit) |
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
@@ -307,6 +337,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/tune.conf` | eigene Werte für die Feinabstimmung (PHP-FPM, MariaDB) |
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
 | `/etc/ghostnode/cloud.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.status` | nur mit Cloud-Kopie: Ziel (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis |
+| `/etc/ghostnode/fdroid/`, `/var/lib/ghostnode-fdroid/`, `$WEB_DIR/fdroid/` | nur mit F-Droid-Paketquelle: Signier-Schlüssel + Passwort (0600, nur root), Arbeitsordner (0700), veröffentlichte Quelle (statisch, root-eigen) |
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
 | `/etc/postfix/main.cf`, `/etc/postfix/gn_*`, `/etc/ghostnode/postfach.conf` | internes Postfach: Postfix (nur lokal, erzeugt vom Script), Transport, SMTP-Zugang für außen (0600) |
 

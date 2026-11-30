@@ -299,6 +299,9 @@
 :root[data-site-theme="warm"] body.ad-app .ad-side, :root[data-site-theme="warm"] .ad-info { background: #faf9f5; }
 :root[data-site-theme="warm"] .ad-scrim { background: #faf9f5; }
 }
+:root[data-site-theme="warm"] .wa-status.wa-bad { color: var(--accent-red, #9b1c1c); }
+:root[data-site-theme="warm"] .wa-more summary { color: var(--accent-cyan, #8f3e1f); }
+:root[data-site-theme="warm"] .wa-more summary:focus-visible { outline: 2px solid var(--accent-cyan, #d97757); }
 /* ---- api.php ---- */
 :root[data-site-theme="warm"] .ap h3 { color: #141413; }
 :root[data-site-theme="warm"] .ap code { background: rgba(217,119,87,0.1); }
@@ -642,6 +645,11 @@
 :root[data-site-theme="warm"] .sha { background: rgba(255,255,255,0.13); }
 :root[data-site-theme="warm"] pre { background: rgba(255,255,255,0.13); }
 :root[data-site-theme="warm"] .dl-ver b { color: #141413; }
+/* ---- fdroid.php ---- */
+:root[data-site-theme="warm"] .fdr-url code { background: rgba(255,255,255,0.13); }
+:root[data-site-theme="warm"] .fdr-fp { background: rgba(255,255,255,0.13); }
+:root[data-site-theme="warm"] .fdr-qr canvas { background: #ffffff; }
+:root[data-site-theme="warm"] .fdr-empty { color: var(--text-main,#8f3e1f); }
 /* ---- feed.css ---- */
 :root[data-site-theme="warm"] .fd-side { background: rgba(250,249,245,0.92); }
 :root[data-site-theme="warm"] .fd-back:hover { background: rgba(217,119,87,0.12); }

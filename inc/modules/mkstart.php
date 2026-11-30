@@ -10,6 +10,7 @@
  */
 require_once __DIR__ . '/market2.php';
 require_once __DIR__ . '/releases.php';
+require_once __DIR__ . '/fdroid.php';
 
 const MKS_OWN_HOSTS = ['ghostnode-labs.dev', 'www.ghostnode-labs.dev'];
 const MKS_MAX_ROWS = 200;
@@ -90,6 +91,16 @@ function mks_auto_cards(array $status): array {
     return array_values(array_filter($cards, fn($c) => $c['files']));
 }
 
+/** 9.6: Karte „F-Droid-Paketquelle“ – nur, wenn der Server sie veröffentlicht hat (fdroid/status.json + index-v2.json) */
+function mks_fdroid_card(?array $fd = null): ?array {
+    $fd = $fd ?? fd_info();
+    if (empty($fd['published'])) return null;
+    $n = count($fd['apps']);
+    return ['key' => 'fdroid', 'icon' => '📦', 'title' => 'F-Droid-Paketquelle', 'desc' => 'Alle GhostNode-Android-Apps über die F-Droid-App: einmal hinzufügen (QR-Code), Updates kommen automatisch'
+        . ($n ? ' – ' . $n . ' App' . ($n === 1 ? '' : 's') . '.' : '.'), 'version' => '', 'date' => (int)$fd['updated'], 'rel_url' => '', 'manual' => false, 'id' => 0,
+        'files' => [['label' => '📦 F-Droid', 'name' => 'Paketquelle hinzufügen', 'url' => 'fdroid.php', 'size' => 0, 'sig' => false, 'sig_url' => '']]];
+}
+
 function mks_rows(string $kind = ''): array {
     mks_schema();
     $st = site_db()->prepare('SELECT * FROM mkt_start' . ($kind !== '' ? ' WHERE kind = ?' : '') . ' ORDER BY id');
@@ -156,6 +167,7 @@ function mks_del(int $id, array $by): void {
 /** alle Karten (automatisch + manuell) mit Flags pinned/hidden; pinned zuerst. $admin = false blendet ausgeblendete Karten aus. */
 function mks_cards(bool $admin = false, ?array $status = null): array {
     $cards = mks_auto_cards($status ?? rel_status(['vrc', 'd2', 'bot']));
+    if ($fc = mks_fdroid_card()) $cards[] = $fc;   // 9.6: eigene F-Droid-Paketquelle (nur wenn veröffentlicht)
     foreach (mks_rows('manual') as $m) {
         if (!mks_url_ok((string)$m['url']) || mkt_adult_hit($m['title'], $m['description'])) continue;
         $cards[] = ['key' => $m['ref'], 'icon' => '⬇', 'title' => $m['title'], 'desc' => $m['description'], 'version' => '', 'date' => (int)$m['created'], 'rel_url' => '', 'manual' => true, 'id' => (int)$m['id'],
