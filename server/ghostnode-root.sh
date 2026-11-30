@@ -3723,8 +3723,30 @@ pel_cert() {   # eigenes Zertifikat für panel.<domain> (Name = Host, so wie Win
     ok "Zertifikat für $PEL_HOST (Verlängerung automatisch)"
 }
 
+pel_plugin_heal() {   # 9.5.3: Plugin-Tabelle fehlt → Panel bootet nicht (Plugin liest beim Start „generic_oidc_providers“).
+    # Plugin kurz parken, Migrationen (Panel + Plugin) nachholen, zurücklegen. Klappt das nicht: Plugin bleibt geparkt, Panel läuft ohne GhostNode-Anmeldung.
+    local p=$PEL_DIR/plugins/generic-oidc-providers park=$PEL_HOME/plugin-park out
+    [ -d "$p" ] || return 0
+    out=$(pel_php_boot 'echo PHP_EOL, "GNBOOT=ok", PHP_EOL;' 2>&1) || true
+    grep -q '^GNBOOT=ok' <<<"$out" && return 0
+    grep -q 'generic_oidc_providers' <<<"$out" || return 0
+    warn "Plugin-Tabelle „generic_oidc_providers“ fehlt – wird nachgeholt (Plugin dafür kurz geparkt)."
+    rm -rf "$park"; install -d -m 0750 -o "$PEL_USER" -g "$PEL_USER" "$park"
+    mv "$p" "$park/"
+    pel_artisan migrate --force --no-interaction >/dev/null 2>&1 || true
+    if [ -d "$park/generic-oidc-providers/database/migrations" ]; then
+        pel_artisan migrate --force --no-interaction --realpath --path="$park/generic-oidc-providers/database/migrations" >/dev/null 2>&1 || true
+    fi
+    mv "$park/generic-oidc-providers" "$PEL_DIR/plugins/"
+    out=$(pel_php_boot 'echo PHP_EOL, "GNBOOT=ok", PHP_EOL;' 2>&1) || true
+    if grep -q '^GNBOOT=ok' <<<"$out"; then ok "Plugin-Tabelle angelegt – Panel startet wieder"; rm -rf "$park"; return 0; fi
+    mv "$p" "$park/"; PEL_SSO_SKIP=1
+    warn "Plugin „Generic OIDC Providers“ geparkt ($park) – Panel läuft mit eigener Anmeldung; „Mit GhostNode anmelden“ bleibt aus."
+}
+
 pel_sso() {   # „Mit GhostNode anmelden“: offizielles Plugin „Generic OIDC Providers“ + OIDC-App auf der Webseite (Recht panel.access)
     PEL_SSO=0
+    [ "${PEL_SSO_SKIP:-0}" = 1 ] && return 0
     if ! want web; then warn "Webseite läuft nicht auf diesem Server – Anmeldung mit GhostNode bitte später einrichten (Panel geht mit eigener Anmeldung)."; return 0; fi
     [ -f "$WEB_DIR/tools/pelican-oidc.php" ] || { warn "Webseite zu alt für die Panel-Anmeldung – zuerst: $0 update"; return 0; }
     [ -s "/etc/letsencrypt/live/$PEL_HOST/fullchain.pem" ] || { warn "Anmeldung mit GhostNode erst mit HTTPS für $PEL_HOST."; return 0; }
@@ -3929,6 +3951,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
         pel_panel_files
         pel_env
         pel_db_setup
+        pel_plugin_heal
         pel_artisan p:plugin:composer --no-interaction >/dev/null 2>&1 || true   # Composer-Pakete der Plugins nach dem Austausch
         pel_migrate
         pel_perms
@@ -3936,7 +3959,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
         [ "$fresh" = 0 ] && { pel_artisan queue:restart --no-interaction >/dev/null 2>&1 || true; }
         pel_artisan up --no-interaction >/dev/null 2>&1 || true
     else
-        pel_env; pel_db_setup
+        pel_env; pel_db_setup; pel_plugin_heal
         ok "Panel ist auf $PEL_PANEL_VERSION"
     fi
     pel_admin

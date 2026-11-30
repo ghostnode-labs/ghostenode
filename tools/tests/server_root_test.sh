@@ -233,6 +233,18 @@ pel_env_set DB_PASSWORD 'ab/&c'; pel_env_set DB_SOCKET /run/mysqld/mysqld.sock
 is "$(grep -c '^DB_PASSWORD=' "$PEL_DIR/.env")/$(sed -n 's/^DB_PASSWORD=//p' "$PEL_DIR/.env")/$(grep -c '^DB_SOCKET=' "$PEL_DIR/.env")/$(stat -c %a "$PEL_DIR/.env")" "1/ab/&c/1/600" "Panel-.env: Passwort ersetzt (keine doppelte Zeile), fehlende Zeile ergänzt, bleibt 0600"
 grep -q 'enthielt Zeichen, die Laravel anders liest' "$SCRIPT" && grep -qF '[[ ! "$PEL_DB_PASS" =~ ^[A-Za-z0-9]{16,}$ ]]' "$SCRIPT"; t $(( $? == 0 )) "Panel: Passwort mit Sonderzeichen wird durch ein reines Buchstaben/Ziffern-Passwort ersetzt"
 grep -q 'Datenbank-Passwort des Panels fehlte – neues erzeugt' "$SCRIPT" && ! grep -q 'die "Datenbank-Passwort des Panels fehlt' "$SCRIPT"; t $(( $? == 0 )) "Panel-Update: fehlendes Datenbank-Passwort bricht nicht mehr ab"
+# ---- 9.5.3: Plugin-Tabelle fehlt → Plugin parken, Migration nachholen (Panel-Befehle nachgebildet)
+eval "$(sed -n '/^pel_plugin_heal()/,/^}/p' "$SCRIPT")"
+PEL_DIR=$T/pelheal; PEL_HOME=$T/pelhome; PEL_USER=$(id -un); mkdir -p "$PEL_DIR/plugins/generic-oidc-providers/database/migrations" "$PEL_HOME"; : > "$T/heal.log"
+install() { command install "${@/#-o/-v}" 2>/dev/null || mkdir -p "${@: -1}"; }
+pel_php_boot() { if [ -f "$T/heal.migrated" ] || [ ! -d "$PEL_DIR/plugins/generic-oidc-providers" ]; then echo; echo GNBOOT=ok; else echo "SQLSTATE[42S02] Table 'x.generic_oidc_providers' doesn't exist"; fi; }
+pel_artisan() { echo "artisan $* | plugin-da=$([ -d "$PEL_DIR/plugins/generic-oidc-providers" ] && echo ja || echo nein)" >> "$T/heal.log"; [[ "$*" == *--path=*generic-oidc-providers/database/migrations* ]] && touch "$T/heal.migrated"; return 0; }
+ok() { :; }; warn() { :; }
+PEL_SSO_SKIP=0; pel_plugin_heal
+[ -d "$PEL_DIR/plugins/generic-oidc-providers" ] && [ "$PEL_SSO_SKIP" = 0 ] && grep -q 'realpath --path=.*plugin-park/generic-oidc-providers/database/migrations | plugin-da=nein' "$T/heal.log"; t $(( $? == 0 )) "Panel: fehlende Plugin-Tabelle wird bei geparktem Plugin nachgeholt, Plugin danach zurück"
+rm -f "$T/heal.migrated"; rm -rf "$PEL_DIR/plugins/generic-oidc-providers/database"; PEL_SSO_SKIP=0; pel_plugin_heal
+[ ! -d "$PEL_DIR/plugins/generic-oidc-providers" ] && [ "$PEL_SSO_SKIP" = 1 ]; t $(( $? == 0 )) "Panel: klappt das Nachholen nicht, bleibt das Plugin geparkt und die GhostNode-Anmeldung aus (Panel startet)"
+unset -f install pel_php_boot pel_artisan ok warn
 # ---- 9.4: Block „gn-sec94“ (signierte Updates, Rechte, Docker-Firewall, Backup) – nur Wegwerf-Repos und Testschlüssel
 eval "$(sed -n '/^# >>> gn-sec94/,/^# <<< gn-sec94/p' "$SCRIPT")"
 declare -F gn_git_update >/dev/null; t $(( $? == 0 )) "gn-sec94-Block gefunden"
