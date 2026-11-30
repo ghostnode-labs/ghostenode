@@ -3597,8 +3597,12 @@ pel_migrate() {
 }
 
 pel_admin() {   # erster Admin: Einmal-Passwort nur in $PEL_ADMIN_FILE (0600), nie auf dem Bildschirm
-    local have; have=$(pel_php_boot 'echo App\Models\User::count();' 2>/dev/null | tail -1) || true
-    [[ "$have" =~ ^[0-9]+$ ]] || die "Das Panel startet nicht (Benutzer nicht lesbar) – Protokoll: $PEL_DIR/storage/logs/"
+    local have out; out=$(pel_php_boot 'echo PHP_EOL, "GNCOUNT=", App\Models\User::count(), PHP_EOL;' 2>&1) || true
+    have=$(sed -n 's/^GNCOUNT=//p' <<<"$out" | tail -1)
+    if ! [[ "$have" =~ ^[0-9]+$ ]]; then   # 9.5.3: Grund zeigen (erste Fehlerzeile, Geheimnisse maskiert)
+        grep -m3 -E 'SQLSTATE|Exception|Error|error' <<<"$out" | cut -c1-260 | sed -E 's/(pass(word)?|secret|token|key)([=:] *)[^ ,;]{6,}/\1\3•••/Ig; s/^/    /' >&2 || true
+        die "Das Panel startet nicht (Benutzer nicht lesbar, Grund oben) – Protokoll: $PEL_DIR/storage/logs/"
+    fi
     [ "$have" = 0 ] || { ok "Panel-Konten vorhanden ($have) – kein neuer Admin"; return 0; }
     local pw mail="${LE_EMAIL:-admin@$DOMAIN}"
     pw="$(rand 20)-$(rand 6)"
