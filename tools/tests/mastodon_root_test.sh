@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC1111   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
+# shellcheck disable=SC2034,SC1111,SC2218   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
 # Tests für die optionale Mastodon-Rolle in server/ghostnode-root.sh (Block „gn-mastodon“) – nur mit Mocks:
 # kein Docker, kein Netz, keine Dienste; alle Pfade zeigen in einen Wegwerf-Ordner. Aufruf: bash tools/tests/mastodon_root_test.sh
 # (läuft auch am Ende von tools/tests/server_root_test.sh mit)
@@ -183,8 +183,77 @@ mv "$MSTDN_CONF.entfernt" "$MSTDN_CONF"; mkdir -p "$MSTDN_COMPOSE_DIR"; mstdn_co
 [ -f "$MSTDN_DATA/postgres17/PG_VERSION" ] && [ -f "$MSTDN_ENV" ] && [ -f "$MSTDN_CONF" ]; t $(( $? == 0 )) "… und nichts gelöscht"
 grep -q '^DIE Daten löschen geht nur im Terminal' "$OUT"; t $(( $? == 0 )) "… mit Hinweis auf die zwei Bestätigungen"
 
+# ---- GhostNode-Look (eigenes CSS): Datei, Kontrast, Übergabe nur über stdin, markierter Abschnitt
+CSSF="$HERE/../../server/themes/mastodon-ghostnode.css"; MSTDN_THEME_CSS=$CSSF
+[ -s "$CSSF" ]; t $(( $? == 0 )) "Theme: server/themes/mastodon-ghostnode.css vorhanden"
+! grep -qiE '@import|url\(' "$CSSF"; t $(( $? == 0 )) "Theme: kein @import, keine url() (nichts von fremden Servern)"
+! grep -qiE '(pass(wor[dt])?|secret|token|api[-_]?key)[[:space:]]*[:=]|BEGIN [A-Z ]*PRIVATE KEY' "$CSSF"; t $(( $? == 0 )) "Theme: keine Geheimnisse"
+! grep -qF -e '>>> ghostnode-theme */' -e '<<< ghostnode-theme */' -e '</' "$CSSF"; t $(( $? == 0 )) "Theme: enthält keine Abschnitts-Marken und kein „</“"
+grep -q '#38d5e6' "$CSSF" && grep -q '#f3c262' "$CSSF" && grep -q '#8696ab' "$CSSF" && grep -q -- '--color-text-error: #ff5555' "$CSSF"; t $(( $? == 0 )) "Theme: Werte der Website-Tokens (Cyan, Gold, Muted, Rot bleibt Rot)"
+grep -q 'assets/css/tokens.css' "$CSSF" && grep -q 'Mastodon v4.7.6' "$CSSF"; t $(( $? == 0 )) "Theme: Quellen (Tokens, gelesene Mastodon-Fassung) im Kommentar"
+grep -q -- '--fs-3xs: 0.75rem' "$CSSF" && grep -q 'prefers-reduced-motion: reduce' "$CSSF" && grep -q ':focus-visible' "$CSSF"; t $(( $? == 0 )) "Theme: Schrift ≥ 12px, weniger Bewegung, sichtbarer Fokus"
+CR=$(python3 -I "$HERE/theme_contrast.py" mastodon "$CSSF"); rc=$?
+t $(( rc == 0 )) "Theme: alle Text/Hintergrund-Paare ≥ 4.5:1 (dunkel, hell, erhöhter Kontrast) $(grep -m3 '^FAIL' <<<"$CR" | tr '\n' ' ')"
+grep -q '^PAARE=1[0-9][0-9] FEHLER=0$' <<<"$CR"; t $(( $? == 0 )) "Theme: Kontrast-Prüfung hat über 100 Paare gerechnet"
+
+ARGV_LOG=$T/theme.argv; STDIN_LOG=$T/theme.stdin
+mstdn_dc() { printf '%s\n' "$*" >> "$ARGV_LOG"; case "$*" in ps*) echo web; return 0 ;; esac; cat > "$STDIN_LOG"; echo "GNCSS=${THEME_RESULT:-changed}"; }
+: > "$ARGV_LOG"; : > "$OUT"; THEME_RESULT=changed; mstdn_theme_apply an; rc=$?
+is "$rc" "0" "theme an: gesetzt"
+grep -q '^exec -T -e GN_MODE=an web bin/rails runner ' "$ARGV_LOG"; t $(( $? == 0 )) "theme an: bin/rails runner im laufenden web-Container"
+cmp -s "$STDIN_LOG" "$CSSF"; t $(( $? == 0 )) "theme an: CSS kommt über stdin"
+! grep -qF -e '--color-text-brand' -e '#38d5e6' "$ARGV_LOG"; t $(( $? == 0 )) "theme an: CSS nie auf der Befehlszeile"
+grep -q '^OK Mastodon: GhostNode-Look eingeschaltet' "$OUT"; t $(( $? == 0 )) "theme an: Meldung"
+: > "$ARGV_LOG"; : > "$OUT"; THEME_RESULT=same; mstdn_theme_apply aus; rc=$?
+is "$rc" "0" "theme aus: läuft"
+grep -q '^exec -T -e GN_MODE=aus web bin/rails runner ' "$ARGV_LOG" && [ ! -s "$STDIN_LOG" ]; t $(( $? == 0 )) "theme aus: ohne CSS (stdin leer)"
+mstdn_dc() { printf '%s\n' "$*" >> "$ARGV_LOG"; case "$*" in ps*) return 0 ;; esac; cat > /dev/null; echo "GNCSS=same"; }
+: > "$ARGV_LOG"; mstdn_theme_apply an >/dev/null; grep -q '^run --rm -T -e GN_MODE=an web bin/rails runner ' "$ARGV_LOG"; t $(( $? == 0 )) "theme an: ohne laufendes web → Wegwerf-Container"
+mstdn_dc() { case "$*" in ps*) echo web; return 0 ;; esac; cat > /dev/null; echo "Error: ActiveRecord::ConnectionNotEstablished" >&2; return 1; }
+: > "$OUT"; mstdn_theme_apply an; rc=$?
+t $(( rc != 0 )) "theme an: Fehler im Container → Rückgabe ≠ 0"; grep -q '^WARN Mastodon: GhostNode-Look nicht gesetzt' "$OUT"; t $(( $? == 0 )) "… mit Warnung (install/update laufen weiter)"
+( MSTDN_THEME_CSS=$T/fehlt.css; mstdn_theme_apply an ) >/dev/null 2>&1; t $(( $? != 0 )) "theme an: fehlende CSS-Datei → kein Container-Aufruf, Rückgabe ≠ 0"
+mstdn_dc() { echo "DC $*" >> "$DC_LOG"; return 0; }
+: > "$OUT"; ( ARGS=(theme vielleicht); cmd_mastodon ) >/dev/null 2>&1; t $(( $? != 0 )) "ghostnode mastodon theme vielleicht → Abbruch"
+grep -q '^DIE Aufruf: ghostnode mastodon theme \[an|aus\]' "$OUT"; t $(( $? == 0 )) "… mit Aufruf-Hinweis"
+mstdn_theme_apply() { echo "APPLY $1" >> "$OUT"; return 0; }
+: > "$OUT"; ( ARGS=(theme aus); cmd_mastodon ) >/dev/null 2>&1; mstdn_load; is "$MSTDN_THEME" "0" "theme aus: MSTDN_THEME=0 gespeichert"
+( ARGS=(theme an); cmd_mastodon ) >/dev/null 2>&1; mstdn_load; is "$MSTDN_THEME" "1" "theme an: MSTDN_THEME=1 gespeichert"
+grep -q '^APPLY aus' "$OUT" && grep -q '^APPLY an' "$OUT"; t $(( $? == 0 )) "theme an|aus wenden das CSS an"
+unset -f mstdn_theme_apply; eval "$(sed -n '/^mstdn_theme_apply() {/,/^}/p' "$SCRIPT")"
+( unset MSTDN_THEME; sed -i '/^MSTDN_THEME=/d' "$MSTDN_CONF"; mstdn_load; [ "$MSTDN_THEME" = 1 ] ); t $(( $? == 0 )) "MSTDN_THEME fehlt in alter mastodon.conf → Standard an"
+grep -q 'if \[ "\$MSTDN_THEME" = 1 \]; then mstdn_theme_apply an || true; fi' "$SCRIPT"; t $(( $? == 0 )) "install/update: Look automatisch (Fehler halten nichts auf)"
+
+# Ruby-Teil (läuft in Mastodon über bin/rails runner) mit nachgebildetem Setting + Rails.cache – nur wenn ruby da ist
+if command -v ruby >/dev/null; then
+    RB_STUB=$T/stub.rb
+    cat > "$RB_STUB" <<'RB'
+require 'json'
+F = ENV['GN_STATE']
+class Setting
+  def self.custom_css; v = JSON.parse(File.read(F))['css']; v; end
+  def self.custom_css=(v); File.write(F, JSON.dump('css' => v)); end
+end
+module Rails; class C; def delete(k); File.write(F + '.cache', k.to_s); end; end; def self.cache; C.new; end; end
+eval(ENV['GN_CODE'])
+RB
+    rb() { GN_STATE=$T/rb.json GN_CODE=$MSTDN_THEME_RB GN_MODE=$1 ruby "$RB_STUB" < "${2:-/dev/null}" 2>&1; }
+    rbcss() { ruby -rjson -e 'v = JSON.parse(File.read(ARGV[0]))["css"]; print(v.nil? ? "<nil>" : v)' "$T/rb.json"; }
+    printf '%s' '{"css":".eigen { color: red; }\n"}' > "$T/rb.json"
+    o1=$(rb an "$CSSF"); c1=$(rbcss)
+    is "$o1" "GNCSS=changed" "Ruby: erstes „an“ ändert die Einstellung"
+    [[ "$c1" == ".eigen { color: red; }"*'/* >>> ghostnode-theme */'*'--color-text-brand: #38d5e6;'*'/* <<< ghostnode-theme */' ]]; t $(( $? == 0 )) "Ruby: eigenes CSS des Admins bleibt, GhostNode-Abschnitt dahinter"
+    is "$(cat "$T/rb.json.cache")" "setting_digest_custom_css" "Ruby: Cache-Schlüssel des CSS-Digests gelöscht (neue Datei-Adresse)"
+    o2=$(rb an "$CSSF"); is "$o2" "GNCSS=same" "Ruby: zweites „an“ ohne Änderung (idempotent)"
+    o3=$(rb aus); c3=$(rbcss)
+    is "$o3/$c3" "GNCSS=changed/.eigen { color: red; }" "Ruby: „aus“ entfernt nur den GhostNode-Abschnitt"
+    printf '%s' '{"css":null}' > "$T/rb.json"; o4=$(rb aus); is "$o4" "GNCSS=same" "Ruby: „aus“ ohne CSS → unverändert"
+    rb an "$CSSF" >/dev/null; rb aus >/dev/null; is "$(rbcss)" "<nil>" "Ruby: nur GhostNode-CSS → „aus“ leert die Einstellung"
+    o5=$(rb an /dev/null); [[ "$o5" == *GNCSS=leer* ]] && [ "$(rbcss)" = "<nil>" ]; t $(( $? == 0 )) "Ruby: leeres CSS über stdin → Abbruch, nichts geschrieben"
+fi
+
 # ---- Einbindung ins Script (Hilfe, Vervollständigung, install --rolle=social, update, check, Agent, Admin-Karte)
-grep -q '^  mastodon \[status|install|update|remove|logs\]' "$SCRIPT"; t $(( $? == 0 )) "Hilfe: mastodon"
+grep -q '^  mastodon \[status|install|update|remove|logs\]' "$SCRIPT" && grep -q '^           theme \[an|aus\]   *GhostNode-Look (eigenes CSS' "$SCRIPT"; t $(( $? == 0 )) "Hilfe: mastodon (+ theme)"
 grep -q 'install --rolle=social' "$SCRIPT"; t $(( $? == 0 )) "Hilfe: install --rolle=social"
 grep -q 'pma pelican mastodon login' "$SCRIPT" && grep -q 'compgen -W "zu antrag offen"' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: mastodon + register"
 grep -q "case \"\$ROLLE_OPT\" in ''|panel|social)" "$SCRIPT"; t $(( $? == 0 )) "install --rolle=social erlaubt"

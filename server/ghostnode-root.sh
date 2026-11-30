@@ -158,8 +158,10 @@ ${b}Einstellungen${z}
   superuser [@name|-d @name|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
+           theme [an|aus]                          GhostNode-Look im Panel (Standard: an)
   mastodon [status|install|update|remove|logs]    Mastodon auf social.<domain> – optional (Docker Compose)
            admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
+           theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
 
 ${b}Notfall & Umzug${z}
@@ -198,11 +200,13 @@ _ghostnode() {
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update remove logs theme" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs admin register" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update remove logs admin register theme" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "${COMP_WORDS[2]:-}" = register ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "zu antrag offen" -- "$cur"))
+    elif [ "$prev" = theme ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "an aus" -- "$cur"))
     elif [ "$prev" = sshkey ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status add list remove lock unlock" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -3353,7 +3357,7 @@ PEL_STATE=/var/lib/ghostnode/pelican.json
 PEL_WINGS_BIN=/usr/local/bin/pelican-wings
 PEL_DB_NAME=pelican_panel
 PEL_DB_USER=pelican
-PEL_CONF_VARS=(PEL_HOST PEL_PHPV PEL_DB PEL_PANEL_INSTALLED PEL_WINGS_INSTALLED PEL_WINGS_API PEL_WINGS_SFTP PEL_SSO)
+PEL_CONF_VARS=(PEL_HOST PEL_PHPV PEL_DB PEL_PANEL_INSTALLED PEL_WINGS_INSTALLED PEL_WINGS_API PEL_WINGS_SFTP PEL_SSO PEL_THEME)
 PEL_SECRET_VARS=(PEL_DB_PASS PEL_OIDC_CLIENT_ID PEL_OIDC_SECRET)
 
 pel_installed() { [ -f "$PEL_CONF" ]; }
@@ -3362,7 +3366,7 @@ pel_load() {
     if [ -f "$PEL_CONF" ]; then . "$PEL_CONF"; fi
     # shellcheck source=/dev/null
     if [ -f "$PEL_SECRETS" ]; then . "$PEL_SECRETS"; fi
-    PEL_HOST=${PEL_HOST:-panel.${DOMAIN:-example.org}}; PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}
+    PEL_HOST=${PEL_HOST:-panel.${DOMAIN:-example.org}}; PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}; PEL_THEME=${PEL_THEME:-1}
     return 0
 }
 pel_save() {
@@ -3783,6 +3787,67 @@ pel_sso() {   # „Mit GhostNode anmelden“: offizielles Plugin „Generic OIDC
     ok "„Mit GhostNode anmelden“ im Panel (nur Konten mit Recht „panel.access“; Panel-Admin + 2FA bleiben als Rückfall)"
 }
 
+# GhostNode-Look: eigenes Theme-Plugin server/themes/pelican-ghostnode-theme → $PEL_DIR/plugins/ghostnode-theme.
+# Bewusst OHNE „p:plugin:install“: für Plugins der Kategorie „theme“ ruft das Panel dabei „yarn install && yarn build“ auf (kein Node/yarn
+# auf dem Server → Installation scheitert). Unser Plugin braucht weder Build noch Composer-Pakete, Migrationen oder Datenbank – „aktiviert“
+# ist nur der Eintrag meta.status in seiner plugin.json (so liest das Panel den Status, app/Models/Plugin.php). Vorgabe-Thema über
+# FILAMENT_DEFAULT_THEME in der Panel-.env (nur, wenn dort kein anderes Thema gewählt ist). Startet das Panel danach nicht → Plugin wieder weg.
+pel_theme_src() { echo "${PEL_THEME_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/themes/pelican-ghostnode-theme}"; }
+pel_boot_ok() { local out; out=$(pel_php_boot 'echo PHP_EOL, "GNBOOT=ok", PHP_EOL;' 2>&1) || true; grep -q '^GNBOOT=ok' <<<"$out"; }
+pel_env_get() { [ -f "$PEL_DIR/.env" ] && sed -n "s/^$1=//p" "$PEL_DIR/.env" | tail -1; return 0; }
+pel_theme_off() {   # Plugin-Ordner weg, Vorgabe-Thema zurück auf „none“ (nur wenn es unseres war)
+    local dst=$PEL_DIR/plugins/ghostnode-theme changed=0
+    if [ -d "$dst" ]; then rm -rf "$dst"; changed=1; fi
+    if [ "$(pel_env_get FILAMENT_DEFAULT_THEME)" = ghostnode-theme ]; then pel_env_set FILAMENT_DEFAULT_THEME none; changed=1; fi
+    if [ "$changed" = 1 ]; then pel_artisan optimize:clear --no-interaction >/dev/null 2>&1 || true; fi
+    return 0
+}
+pel_theme() {   # pel_theme an|aus → 0 ok/aktuell, 1 nicht eingespielt (Panel läuft dann ohne GhostNode-Look)
+    local mode=${1:-an} src dst=$PEL_DIR/plugins/ghostnode-theme tmp def
+    if [ "$mode" = aus ]; then pel_theme_off; ok "Panel: GhostNode-Look aus (Panel-eigenes Aussehen)"; return 0; fi
+    src=$(pel_theme_src)
+    if [ ! -f "$src/plugin.json" ] || [ ! -f "$src/src/GhostNodeThemePlugin.php" ]; then warn "GhostNode-Look für das Panel fehlt ($src) – übersprungen."; return 1; fi
+    if ! pel_boot_ok; then   # startet das Panel gerade nicht? Liegt es an einer alten Fassung des Looks, kommt sie weg – sonst nichts anfassen
+        if [ -d "$dst" ]; then pel_theme_off; fi
+        if ! pel_boot_ok; then warn "Panel startet schon ohne GhostNode-Look nicht – Look übersprungen (erst das Panel reparieren: ghostnode pelican logs)."; return 1; fi
+        warn "Panel startete mit der alten Fassung des GhostNode-Looks nicht – entfernt, neue Fassung wird geprüft."
+    fi
+    install -d -m 0750 -o "$PEL_USER" -g "$PEL_USER" "$PEL_DIR/plugins" "$PEL_HOME"
+    tmp=$(mktemp -d "$PEL_HOME/ghostnode-theme.XXXXXX") || return 1
+    cp -a "$src/." "$tmp/"
+    # plugin.json aus der Quelle + meta.status=enabled (vorhandene Meta-Werte wie load_order bleiben)
+    if ! python3 -I - "$tmp/plugin.json" "$dst/plugin.json" <<'PY'
+import json, sys
+new = json.load(open(sys.argv[1], encoding='utf-8'))
+try:
+    meta = json.load(open(sys.argv[2], encoding='utf-8')).get('meta') or {}
+except Exception:
+    meta = {}
+meta['status'] = 'enabled'
+meta['status_message'] = None
+new['meta'] = meta
+with open(sys.argv[1], 'w', encoding='utf-8') as f:
+    json.dump(new, f, indent=4, ensure_ascii=False)
+    f.write('\n')
+PY
+    then rm -rf "$tmp"; warn "plugin.json des GhostNode-Looks nicht lesbar – übersprungen."; return 1; fi
+    def=$(pel_env_get FILAMENT_DEFAULT_THEME)
+    if [ -d "$dst" ] && diff -rq "$tmp" "$dst" >/dev/null 2>&1 && case "$def" in ''|none|default) false ;; *) true ;; esac; then
+        rm -rf "$tmp"; ok "Panel: GhostNode-Look aktuell"; return 0
+    fi
+    chown -R "$PEL_USER:$PEL_USER" "$tmp"; chmod -R u+rwX,g+rX,g-w,o-rwx "$tmp"
+    rm -rf "$dst"; mv "$tmp" "$dst"
+    case "$def" in ''|none|default|ghostnode-theme) pel_env_set FILAMENT_DEFAULT_THEME ghostnode-theme ;; *) ok "Panel: eigenes Vorgabe-Thema „$def“ bleibt – GhostNode-Look ist wählbar (Benutzermenü)" ;; esac
+    pel_artisan optimize:clear --no-interaction >/dev/null 2>&1 || true
+    if ! pel_boot_ok; then
+        pel_theme_off
+        warn "Panel startete mit dem GhostNode-Look nicht – Look wieder entfernt, Panel läuft im eigenen Aussehen. Protokoll: $PEL_DIR/storage/logs/"
+        return 1
+    fi
+    pel_artisan filament:optimize --no-interaction >/dev/null 2>&1 || true
+    ok "Panel: GhostNode-Look aktiv (dunkel, Cyan/Gold; ausschalten: ghostnode pelican theme aus)"
+}
+
 pel_docker() {
     if command -v docker >/dev/null; then ok "Docker vorhanden ($(docker --version 2>/dev/null | cut -d, -f1))"; svc enable docker; return 0; fi
     step "Docker CE $PEL_DOCKER_MAJOR.x (offizielle Paketquelle)"
@@ -3971,6 +4036,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
     pel_units
     pel_nginx; pel_cert; pel_nginx
     pel_sso
+    if [ "$PEL_THEME" = 1 ]; then pel_theme an || true; fi   # GhostNode-Look – ein Fehler hält das Panel nie auf
     pel_docker
     pel_wings
     pel_node
@@ -4019,6 +4085,7 @@ pel_status() {
     echo "  Panel:      ${PEL_PANEL_INSTALLED:-?} (fest: $PEL_PANEL_VERSION) · PHP $PEL_PHPV · Datenbank $PEL_DB$([ "$PEL_DB" = mariadb ] && echo " ($PEL_DB_NAME)")"
     echo "  Wings:      ${PEL_WINGS_INSTALLED:-?} (fest: $PEL_WINGS_VERSION) · API $PEL_WINGS_API · SFTP $PEL_WINGS_SFTP · Konfiguration $([ -f /etc/pelican/config.yml ] && echo vorhanden || echo fehlt)"
     echo "  Anmeldung:  $([ "${PEL_SSO:-0}" = 1 ] && echo 'mit GhostNode (Recht panel.access) + eigene Panel-Konten' || echo 'nur eigene Panel-Konten')"
+    echo "  Aussehen:   GhostNode-Look $([ "$PEL_THEME" = 1 ] && echo an || echo aus)$([ "$PEL_THEME" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-theme/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican theme an)') · ghostnode pelican theme an|aus"
     local u; for u in pelican-queue pelican-wings "php$PEL_PHPV-fpm" docker; do printf '  %-18s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
 }
 
@@ -4028,11 +4095,18 @@ cmd_pelican() {
         status) pel_status ;;
         install|update) if [ "$sub" = update ] && ! pel_installed; then die "Nicht eingerichtet – zuerst: ghostnode pelican install"; fi; pel_install || exit 1 ;;
         remove|entfernen) pel_remove ;;
+        theme|design) pel_installed || die "Nicht eingerichtet – zuerst: ghostnode pelican install"; pel_load
+            case "${ARGS[1]:-}" in
+                '') echo "GhostNode-Look im Panel: $([ "$PEL_THEME" = 1 ] && echo an || echo aus)  (ändern: ghostnode pelican theme an|aus)" ;;
+                an) pel_theme an || exit 1; PEL_THEME=1; pel_save ;;
+                aus) pel_theme aus; PEL_THEME=0; pel_save ;;
+                *) die "Aufruf: ghostnode pelican theme [an|aus]" ;;
+            esac ;;
         logs|log) pel_installed || die "Nicht eingerichtet."; pel_load
             journalctl -u pelican-queue -u pelican-wings -n 80 --no-pager 2>/dev/null || true
             local l; l=$(ls -t "$PEL_DIR"/storage/logs/*.log 2>/dev/null | head -1 || true)
             if [ -n "$l" ]; then echo "── $l"; tail -n 40 "$l"; fi ;;
-        *) die "Aufruf: ghostnode pelican [status|install|update|remove|logs]" ;;
+        *) die "Aufruf: ghostnode pelican [status|install|update|remove|logs|theme [an|aus]]" ;;
     esac
 }
 
@@ -4069,14 +4143,14 @@ MSTDN_NGINX_DIR=/etc/nginx
 MSTDN_CRON_FILE=/etc/cron.d/ghostnode-mastodon
 MSTDN_PFLEGE=/usr/local/sbin/ghostnode-mastodon-pflege
 MSTDN_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
-MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY)
+MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME)
 
 mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
 mstdn_load() {
     # shellcheck source=/dev/null
     if [ -f "$MSTDN_CONF" ]; then . "$MSTDN_CONF"; fi
     MSTDN_HOST=${MSTDN_HOST:-social.${DOMAIN:-example.org}}; MSTDN_REG=${MSTDN_REG:-zu}; MSTDN_SSO=${MSTDN_SSO:-0}
-    MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}
+    MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}; MSTDN_THEME=${MSTDN_THEME:-1}
     return 0
 }
 mstdn_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MSTDN_CONF" "${MSTDN_CONF_VARS[@]}"; chmod 640 "$MSTDN_CONF"; }
@@ -4557,6 +4631,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     if [ "${MSTDN_INSTALLED:-}" != "$MSTDN_VERSION" ] || [ "${MSTDN_DB_READY:-0}" != 1 ]; then mstdn_db; fi
     MSTDN_INSTALLED=$MSTDN_VERSION; mstdn_save
     mstdn_unit
+    if [ "$MSTDN_THEME" = 1 ]; then mstdn_theme_apply an || true; fi   # GhostNode-Look; ein Fehler hält das Update nie auf
     mstdn_backup_hook
     mstdn_state
     mstdn_check
@@ -4579,6 +4654,48 @@ mstdn_register() {
 mstdn_tootctl() {   # läuft „web“, dann im laufenden Container, sonst in einem Wegwerf-Container
     if mstdn_dc ps --status running --services 2>/dev/null | grep -qx web; then mstdn_dc exec -T web bin/tootctl "$@"
     else mstdn_dc run --rm -T web bin/tootctl "$@"; fi
+}
+# GhostNode-Look: server/themes/mastodon-ghostnode.css als markierter Abschnitt in der Einstellung custom_css (Admin → Darstellung → Eigenes CSS).
+# Das CSS geht über stdin in den Container (nie über die Befehlszeile); eigenes CSS des Admins außerhalb des Abschnitts bleibt.
+# Eine Einstellung „dunkles Thema als Standard“ gibt es in Mastodon 4.7 nicht (Farbschema ist je Konto: auto/hell/dunkel) –
+# das CSS färbt deshalb beide Schemata (dunkel = GhostNode, hell = GhostNode „Schnee“).
+mstdn_theme_css() { echo "${MSTDN_THEME_CSS:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/themes/mastodon-ghostnode.css}"; }
+MSTDN_THEME_RB='b = "/* >>> ghostnode-theme */"; e = "/* <<< ghostnode-theme */"; on = ENV["GN_MODE"] == "an"
+css = on ? $stdin.read.to_s.dup.force_encoding("UTF-8").strip : ""
+abort "GNCSS=leer" if on && css.empty?
+old = Setting.custom_css.to_s.dup.force_encoding("UTF-8")
+rest = old.gsub(/#{Regexp.escape(b)}.*?#{Regexp.escape(e)}/m, "").strip
+neu = [rest, (on ? b + "\n" + css + "\n" + e : "")].reject(&:empty?).join("\n\n")
+neu += "\n" unless neu.empty?
+if neu == old then puts "GNCSS=same"
+else Setting.custom_css = (neu.empty? ? nil : neu); Rails.cache.delete(:setting_digest_custom_css); puts "GNCSS=changed" end'
+mstdn_rails_in() {   # mstdn_rails_in ARGS… – im laufenden „web“-Container (sonst Wegwerf-Container); stdin wird durchgereicht
+    if mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -qx web; then mstdn_dc exec -T "$@"
+    else mstdn_dc run --rm -T "$@"; fi
+}
+mstdn_theme_apply() {   # mstdn_theme_apply an|aus → 0 gesetzt/unverändert, 1 Fehler (Mastodon bleibt, wie es war)
+    local mode=$1 css out src=/dev/null
+    if [ "$mode" = an ]; then
+        css=$(mstdn_theme_css)
+        [ -s "$css" ] || { warn "GhostNode-Look für Mastodon fehlt ($css) – übersprungen."; return 1; }
+        src=$css
+    fi
+    out=$(mstdn_rails_in -e "GN_MODE=$mode" web bin/rails runner "$MSTDN_THEME_RB" < "$src" 2>>"$MSTDN_LOG") || true
+    case "$out" in
+        *GNCSS=changed*) ok "Mastodon: GhostNode-Look $([ "$mode" = an ] && echo eingeschaltet/aktualisiert || echo ausgeschaltet)" ;;
+        *GNCSS=same*) ok "Mastodon: GhostNode-Look $([ "$mode" = an ] && echo aktuell || echo 'ist aus')" ;;
+        *) warn "Mastodon: GhostNode-Look nicht $([ "$mode" = an ] && echo gesetzt || echo entfernt) – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1 ;;
+    esac
+}
+mstdn_theme_cmd() {   # ghostnode mastodon theme [an|aus]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    case "${1:-}" in
+        '') echo "GhostNode-Look in Mastodon: $([ "$MSTDN_THEME" = 1 ] && echo an || echo aus)  (ändern: ghostnode mastodon theme an|aus)" ;;
+        an|aus) mstdn_theme_apply "$1" || exit 1
+            MSTDN_THEME=$([ "$1" = an ] && echo 1 || echo 0); mstdn_save ;;
+        *) die "Aufruf: ghostnode mastodon theme [an|aus]" ;;
+    esac
 }
 mstdn_admin() {   # mstdn_admin @name E-MAIL – Besitzer-Konto; Passwort nur in $MSTDN_ADMIN_FILE (0600)
     local name=${1:-} mail=${2:-} out pw
@@ -4640,6 +4757,7 @@ mstdn_status() {
     echo "  Version:      ${MSTDN_INSTALLED:-?} (fest: $MSTDN_VERSION) · PostgreSQL ${MSTDN_PG_IMAGE##*:} · Valkey ${MSTDN_KV_IMAGE##*:}" | sed -E 's/@sha256:[0-9a-f]{64}//g'
     echo "  Registrierung: $MSTDN_REG · Anmeldung: $([ "$MSTDN_SSO" = 1 ] && echo 'eigene Konten + mit GhostNode (Recht social.access)' || echo 'nur eigene Konten')"
     echo "  Backup:       Datenbank + Schlüssel täglich$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo ' + Medien' || echo ' (ohne Medien)')"
+    echo "  Aussehen:     GhostNode-Look $([ "$MSTDN_THEME" = 1 ] && echo an || echo aus) (ghostnode mastodon theme an|aus)"
     local run s; run=$(mstdn_dc ps --status running --services 2>/dev/null || true)
     for s in db redis web streaming sidekiq; do printf '  %-14s %s\n' "$s" "$(grep -qx "$s" <<<"$run" && echo läuft || echo aus)"; done
 }
@@ -4659,7 +4777,8 @@ cmd_mastodon() {
             [ -f "$MSTDN_LOG" ] && { echo "── $MSTDN_LOG"; tail -n 30 "$MSTDN_LOG"; } ;;
         admin) mstdn_admin "${pos[1]:-}" "${pos[2]:-}" ;;
         register|registrierung) mstdn_register "${pos[1]:-}" ;;
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu]" ;;
+        theme|design) mstdn_theme_cmd "${pos[1]:-}" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]]" ;;
     esac
 }
 # <<< gn-mastodon

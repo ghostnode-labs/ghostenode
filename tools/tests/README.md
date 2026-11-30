@@ -150,6 +150,8 @@ Nur Testdaten und Mocks – kein Docker, kein Netz, kein echtes Mastodon:
 php tools/tests/mastodon_test.php               # SQLite
 php my.php tools/tests/mastodon_test.php        # gleiche Tests gegen ein lokales Test-MySQL
 bash tools/tests/mastodon_root_test.sh          # Block „gn-mastodon“ aus ghostnode-root.sh (läuft auch in server_root_test.sh mit)
+python3 -I tools/tests/theme_contrast.py mastodon server/themes/mastodon-ghostnode.css   # GhostNode-Look: alle Text/Hintergrund-Paare ≥ 4.5:1
+python3 -I tools/tests/theme_contrast.py pelican server/themes/pelican-ghostnode-theme/src/GhostNodeThemePlugin.php
 ```
 
 Geprüft: Recht `social.access`, Mastodon-App getrennt von der Panel-App (idempotent, `--rotate`, remove widerruft nur sie), Anmeldung nur mit Recht +

@@ -246,6 +246,87 @@ rm -f "$T/heal.migrated"; rm -rf "$PEL_DIR/plugins/generic-oidc-providers/databa
 [ ! -d "$PEL_DIR/plugins/generic-oidc-providers" ] && [ "$PEL_SSO_SKIP" = 1 ]; t $(( $? == 0 )) "Panel: klappt das Nachholen nicht, bleibt das Plugin geparkt und die GhostNode-Anmeldung aus (Panel startet)"
 unset -f install pel_php_boot pel_artisan ok warn
 grep -q 'Wings-Konfiguration zeigte nicht auf https://\$PEL_HOST' "$SCRIPT"; t $(( $? == 0 )) "Wings: Konfiguration mit falscher Panel-Adresse (panel.test) wird neu erzeugt"
+# ---- GhostNode-Look im Panel: eigenes Theme-Plugin (Panel-Befehle nachgebildet; kein echtes Pelican)
+eval "$(sed -n '/^pel_theme_src()/,/^pel_docker() {/p' "$SCRIPT" | sed '$d')"
+declare -F pel_theme pel_theme_off pel_boot_ok >/dev/null; t $(( $? == 0 )) "Panel-Theme: Funktionen gefunden"
+TH="$HERE/../../server/themes/pelican-ghostnode-theme"
+PEL_DIR=$T/pelth; PEL_HOME=$T/pelthhome; PEL_USER=$(id -un); mkdir -p "$PEL_DIR/plugins" "$PEL_HOME"; printf 'APP_KEY=base64:x\nAPP_ENV=production\n' > "$PEL_DIR/.env"; chmod 600 "$PEL_DIR/.env"
+install() { command install "${@/#-o/-v}" 2>/dev/null || mkdir -p "${@: -1}"; }
+chown() { :; }
+pel_php_boot() { if [ -e "$PEL_DIR/plugins/ghostnode-theme/BREAK" ]; then echo "PHP Fatal error: Class not found"; else echo; echo GNBOOT=ok; fi; }
+pel_artisan() { echo "artisan $*" >> "$T/th.log"; return 0; }
+TH_OUT=$T/th.out; ok() { echo "OK $*" >> "$TH_OUT"; }; warn() { echo "WARN $*" >> "$TH_OUT"; }
+: > "$T/th.log"; : > "$TH_OUT"; PEL_THEME_SRC=$TH pel_theme an; rc=$?
+is "$rc" "0" "Panel-Theme an: eingespielt"
+D=$PEL_DIR/plugins/ghostnode-theme
+[ -f "$D/src/GhostNodeThemePlugin.php" ] && [ -f "$D/resources/css/ghostnode.css" ]; t $(( $? == 0 )) "Panel-Theme: Dateien in plugins/ghostnode-theme"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["id"]=="ghostnode-theme" and d["category"]=="theme" and d["meta"]["status"]=="enabled" and d["api_version"]==1 and not d.get("composer_packages")' "$D/plugin.json"
+t $(( $? == 0 )) "Panel-Theme: plugin.json gültig, Kategorie theme, Status enabled (ohne Composer-Pakete)"
+grep -qx 'FILAMENT_DEFAULT_THEME=ghostnode-theme' "$PEL_DIR/.env" && is "$(stat -c %a "$PEL_DIR/.env")" "600" "Panel-Theme: Vorgabe-Thema in .env, .env bleibt 0600"
+grep -q 'artisan optimize:clear' "$T/th.log" && ! grep -q 'p:plugin:install\|yarn' "$T/th.log"; t $(( $? == 0 )) "Panel-Theme: Cache geleert, kein p:plugin:install (würde yarn build verlangen)"
+: > "$T/th.log"; : > "$TH_OUT"; PEL_THEME_SRC=$TH pel_theme an; rc=$?
+[ "$rc" = 0 ] && [ ! -s "$T/th.log" ] && grep -q 'GhostNode-Look aktuell' "$TH_OUT"; t $(( $? == 0 )) "Panel-Theme: zweiter Lauf ohne Änderung (idempotent)"
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["meta"]["load_order"]=7; json.dump(d,open(p,"w"))' "$D/plugin.json"
+PEL_THEME_SRC=$TH pel_theme an >/dev/null; python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["meta"]["load_order"]==7 and d["meta"]["status"]=="enabled"' "$D/plugin.json"
+t $(( $? == 0 )) "Panel-Theme: Update behält meta (z. B. load_order)"
+pel_env_set FILAMENT_DEFAULT_THEME nord-theme; : > "$TH_OUT"; PEL_THEME_SRC=$TH pel_theme an >/dev/null
+grep -qx 'FILAMENT_DEFAULT_THEME=nord-theme' "$PEL_DIR/.env"; t $(( $? == 0 )) "Panel-Theme: anderes Vorgabe-Thema des Admins bleibt"
+pel_env_set FILAMENT_DEFAULT_THEME ghostnode-theme
+# Panel startet mit dem Look nicht → wieder entfernen
+cp -a "$TH" "$T/thbroken"; : > "$T/thbroken/BREAK"; : > "$TH_OUT"; : > "$T/th.log"; PEL_THEME_SRC=$T/thbroken pel_theme an; rc=$?
+t $(( rc != 0 )) "Panel-Theme: Start-Prüfung scheitert → Rückgabe ≠ 0"
+[ ! -d "$D" ] && grep -qx 'FILAMENT_DEFAULT_THEME=none' "$PEL_DIR/.env"; t $(( $? == 0 )) "Panel-Theme: Plugin wieder entfernt, Vorgabe-Thema zurück auf none (Panel startet)"
+grep -q '^WARN Panel startete mit dem GhostNode-Look nicht' "$TH_OUT"; t $(( $? == 0 )) "… mit Warnung"
+# alte kaputte Fassung blockiert den Start → wird vor dem Einspielen entfernt
+mkdir -p "$D"; cp -a "$T/thbroken/." "$D/"; : > "$TH_OUT"; PEL_THEME_SRC=$TH pel_theme an; rc=$?
+[ "$rc" = 0 ] && [ ! -e "$D/BREAK" ] && [ -f "$D/plugin.json" ]; t $(( $? == 0 )) "Panel-Theme: kaputte alte Fassung wird ersetzt"
+# Panel startet auch ohne Look nicht → nichts anfassen
+pel_php_boot() { echo "SQLSTATE[HY000] connection refused"; }
+rm -rf "$D"; : > "$TH_OUT"; PEL_THEME_SRC=$TH pel_theme an; rc=$?
+[ "$rc" != 0 ] && [ ! -d "$D" ] && grep -q 'Panel startet schon ohne GhostNode-Look nicht' "$TH_OUT"; t $(( $? == 0 )) "Panel-Theme: Panel kaputt ohne Look → nichts eingespielt"
+pel_php_boot() { echo; echo GNBOOT=ok; }
+PEL_THEME_SRC=$TH pel_theme an >/dev/null; pel_theme aus >/dev/null
+[ ! -d "$D" ] && grep -qx 'FILAMENT_DEFAULT_THEME=none' "$PEL_DIR/.env"; t $(( $? == 0 )) "Panel-Theme aus: Plugin weg, Vorgabe-Thema none"
+( PEL_THEME_SRC=$T/gibtsnicht; pel_theme an ) >/dev/null 2>&1; t $(( $? != 0 )) "Panel-Theme: fehlende Quelle → Rückgabe ≠ 0"
+unset -f install chown pel_php_boot pel_artisan ok warn
+# Plugin selbst: keine Datenbank, keine fremden Quellen, Kontrast der Paletten
+TP=$TH/src/GhostNodeThemePlugin.php; TC=$TH/resources/css/ghostnode.css
+TPCODE=$(php -r 'foreach (token_get_all(file_get_contents($argv[1])) as $x) { if (!is_array($x) || !in_array($x[0], [T_COMMENT, T_DOC_COMMENT], true)) echo is_array($x) ? $x[1] : $x; }' "$TP" 2>/dev/null || sed 's|^ *\*.*||; s|//.*||' "$TP")
+[ -n "$TPCODE" ] && ! grep -qE 'DB::|Schema::|Illuminate\\Database|Eloquent|->table\(|Model|Setting|getCustomization|user\(\)|\bquery\(' <<<"$TPCODE" && [ ! -d "$TH/database" ]; t $(( $? == 0 )) "Panel-Theme-Plugin fasst die Datenbank nie an (kein Model, keine Migration)"
+! grep -qiE '@import|url\(|https?://' "$TC" && ! grep -qF '</' "$TC"; t $(( $? == 0 )) "Panel-Theme-CSS: keine Importe/fremden Adressen, kein „</“"
+! grep -qiE '(pass(wor[dt])?|secret|token|api[-_]?key)[[:space:]]*[:=]' "$TP" "$TC" "$TH/plugin.json"; t $(( $? == 0 )) "Panel-Theme: keine Geheimnisse"
+grep -q 'return null;' <<<"$(sed -n '/function getThemeFont/,/}/p' "$TP")" && grep -q 'return null;' <<<"$(sed -n '/function getThemeViteEntry/,/}/p' "$TP")"; t $(( $? == 0 )) "Panel-Theme: keine Web-Schrift (Bunny) und kein Vite-Build"
+CR=$(python3 -I "$HERE/theme_contrast.py" pelican "$TP"); rc=$?
+t $(( rc == 0 )) "Panel-Theme: Text-, Hilfstext-, Cyan-, Gold-, Rot- und Knopf-Paare ≥ 4.5:1 (dunkel + hell) $(grep -m3 '^FAIL' <<<"$CR" | tr '\n' ' ')"
+grep -qE '^PAARE=[0-9]{2} FEHLER=0$' <<<"$CR"; t $(( $? == 0 )) "Panel-Theme: Kontrast-Prüfung hat die Paletten gefunden"
+if command -v php >/dev/null; then   # Plugin-Klasse mit nachgebildeten Panel/Filament-Klassen laden
+    cat > "$T/thstub.php" <<'PHP'
+<?php
+namespace App\Contracts\Plugins { interface HasTheme { } }
+namespace Filament { class Panel { public $mode; public function defaultThemeMode($m) { $this->mode = $m; return $this; } } }
+namespace Filament\Enums { enum ThemeMode: string { case System = 'system'; case Light = 'light'; case Dark = 'dark'; } }
+namespace Filament\Support\Colors { class Color { public static function hex(string $c): array { return [500 => $c]; } } }
+namespace Filament\View { class PanelsRenderHook { const STYLES_AFTER = 'panels::styles.after'; } }
+namespace {
+    require $argv[1];
+    $p = new GhostNode\Theme\GhostNodeThemePlugin();
+    $panel = new Filament\Panel(); $p->register($panel);
+    $c = $p->getThemeColors(); $h = $p->getThemeRenderHooks();
+    $html = $h['panels::styles.after']();
+    $plugin = json_decode(file_get_contents($argv[2]), true);
+    echo json_encode(['id' => $p->getId() === $plugin['id'], 'cls' => get_class($p) === $plugin['namespace'] . '\\' . $plugin['class'],
+        'keys' => array_keys($c), 'p400' => $c['primary'][400], 'w400' => $c['warning'][400], 'd400' => $c['danger'][400], 'g950' => $c['gray'][950],
+        'style' => str_starts_with($html, '<style id="ghostnode-theme">') && str_contains($html, '--font-family') && str_ends_with($html, '</style>'),
+        'dark' => $panel->mode === Filament\Enums\ThemeMode::Dark, 'font' => $p->getThemeFont(), 'vite' => $p->getThemeViteEntry()]), "\n";
+}
+PHP
+    J=$(php "$T/thstub.php" "$TP" "$TH/plugin.json" 2>&1)
+    python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["id"] and d["cls"], d; assert {"gray","primary","warning","danger","success","info"} <= set(d["keys"]), d; assert (d["p400"],d["w400"],d["d400"],d["g950"])==("#38d5e6","#f3c262","#ff5555","#040609"), d; assert d["style"] and d["dark"] and d["font"] is None and d["vite"] is None, d' "$J" 2>/dev/null
+    t $(( $? == 0 )) "Panel-Theme-Plugin lädt (Stub): Id/Klasse passen zu plugin.json, Cyan/Gold/Rot/Hintergrund aus den Tokens, Stylesheet-Hook, Vorgabe dunkel ($J)"
+fi
+grep -q 'if \[ "\$PEL_THEME" = 1 \]; then pel_theme an || true; fi' "$SCRIPT" && [ "$(grep -n 'pel_theme an || true' "$SCRIPT" | cut -d: -f1)" -gt "$(grep -n '^    pel_sso$' "$SCRIPT" | cut -d: -f1)" ]
+t $(( $? == 0 )) "pel_install: Look nach pel_sso, Fehler halten das Panel nicht auf"
+grep -q 'PEL_CONF_VARS=(.* PEL_THEME)' "$SCRIPT" && grep -q 'PEL_THEME=${PEL_THEME:-1}' "$SCRIPT"; t $(( $? == 0 )) "Panel-Theme: Zustand in pelican.conf, Standard an"
 # ---- 9.4: Block „gn-sec94“ (signierte Updates, Rechte, Docker-Firewall, Backup) – nur Wegwerf-Repos und Testschlüssel
 eval "$(sed -n '/^# >>> gn-sec94/,/^# <<< gn-sec94/p' "$SCRIPT")"
 declare -F gn_git_update >/dev/null; t $(( $? == 0 )) "gn-sec94-Block gefunden"

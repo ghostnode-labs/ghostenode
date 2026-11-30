@@ -1,0 +1,16 @@
+{
+    "id": "ghostnode-theme",
+    "name": "GhostNode",
+    "author": "GhostNode Labs",
+    "version": "1.0.0",
+    "description": "GhostNode-Look für das Gameserver-Panel: dunkel, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr. Ohne Datenbank, ohne externe Dateien.",
+    "category": "theme",
+    "url": "https://ghostnode-labs.dev",
+    "update_url": null,
+    "namespace": "GhostNode\\Theme",
+    "class": "GhostNodeThemePlugin",
+    "panels": null,
+    "panel_version": null,
+    "api_version": 1,
+    "composer_packages": null
+}

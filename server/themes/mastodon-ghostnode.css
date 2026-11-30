@@ -1,0 +1,173 @@
+/* GhostNode-Look für Mastodon (Admin → Server-Einstellungen → Darstellung → „Eigenes CSS“)
+ * Eigene Umsetzung für GhostNode Labs. Wird von „ghostnode mastodon theme an“ (und bei install/update) als markierter Abschnitt
+ * in die Einstellung custom_css geschrieben – eigenes CSS des Admins außerhalb des Abschnitts bleibt unverändert.
+ *
+ * Werte: aus den Website-Tokens assets/css/tokens.css (erzeugt von tools/build-tokens.php aus assets/design/tokens.json),
+ *        Thema „ghostnode“ (dunkel, Standard) und Thema „light“ (Schnee), Fokus wie assets/css/hig.css.
+ * Recherche (nur gelesen, nichts übernommen): Mastodon v4.7.6 (AGPL-3.0), Namen der CSS-Variablen aus
+ *        app/javascript/styles/mastodon/tokens/theme/_dark.scss, _light.scss, tokens/_type.scss, _shape.scss, basics.scss
+ *        und app/javascript/inline/theme-selection.js (html[data-color-scheme], html[data-contrast]).
+ * Nur CSS-Variablen + wenige allgemeine Regeln (Fokus, Bewegung) – keine tiefen Selektoren, damit Updates nichts zerbrechen.
+ * Keine Importe, keine fremden Schriften oder Bilder.
+ */
+
+/* ---- gemeinsam: Schriften, Radien, Mindest-Schriftgröße 12px (Mastodon: --fs-3xs = 11px) */
+html,
+html[data-redesign] {
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;   /* --gn-font-body */
+  --font-heading: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif; /* --gn-font-heading */
+  --font-monospace: ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Consolas, "Liberation Mono", monospace;                    /* --gn-font-mono */
+  --fs-3xs: 0.75rem;     /* --gn-text-xs */
+  --fs-2xs: 0.75rem;
+  --radius-xs: 6px;      /* --gn-radius-s */
+  --radius-sm: 10px;     /* --gn-radius-m */
+  --radius-md: 14px;     /* --gn-radius-l */
+  --radius-lg: 14px;
+  --radius-xl: 14px;
+}
+
+/* ---- dunkel (Standard): Thema „ghostnode“ */
+html[data-color-scheme='dark'],
+html:not([data-color-scheme]) {
+  --color-text-primary: #e2e8f0;          /* --gn-text */
+  --color-text-secondary: #8696ab;        /* --gn-muted (≥ 4.5:1 auf allen Flächen) */
+  --color-text-tertiary: #8696ab;
+  --color-text-inverted: #040609;         /* --gn-bg */
+  --color-text-brand: #38d5e6;            /* --gn-accent (Cyan, Hauptakzent) */
+  --color-text-brand-soft: #38d5e6;
+  --color-text-on-brand-base: #040609;    /* --gn-on-accent */
+  --color-text-brand-on-inverted: #07688a;
+  --color-text-error: #ff5555;            /* --gn-danger – Rot bleibt Rot */
+  --color-text-on-error-base: #040609;    /* --gn-on-danger */
+  --color-text-warning: #f3c262;          /* --gn-accent-2 (Gold, Zweitakzent) */
+  --color-text-on-warning-base: #040609;
+  --color-text-success: #50fa7b;          /* --gn-success */
+  --color-text-on-success-base: #040609;
+  --color-text-disabled: #5d6b80;
+  --color-text-on-disabled: #8696ab;
+  --color-text-status-links: #38d5e6;
+
+  --color-bg-primary: #040609;            /* --gn-bg */
+  --color-bg-secondary: #0b121b;          /* --gn-surface */
+  --color-bg-tertiary: #121c2a;           /* --gn-surface-2 */
+  --color-bg-inverted: #e2e8f0;
+  --color-bg-disabled: #3a4456;
+  --color-bg-brand-base: #38d5e6;
+  --color-bg-brand-base-hover: #22b8c9;
+  --color-bg-brand-soft: #0e3439;
+  --color-bg-brand-softest: #082226;
+  --color-bg-error-base: #ff5555;
+  --color-bg-error-base-hover: #e64545;
+  --color-bg-error-soft: #3b1010;
+  --color-bg-error-softest: #220909;
+  --color-bg-warning-base: #f3c262;
+  --color-bg-warning-soft: #3d2e0c;
+  --color-bg-warning-softest: #1f1708;
+  --color-bg-success-base: #50fa7b;
+  --color-bg-success-soft: #0f3a1d;
+  --color-bg-success-softest: #082012;
+
+  --color-border-primary: #3a4456;        /* --gn-line-solid */
+  --color-border-strong: #e2e8f0;
+  --color-border-brand: #38d5e6;
+  --color-border-brand-soft: rgba(56, 213, 230, 0.3);   /* --gn-line */
+  --color-border-error: #ff5555;
+  --color-border-success-soft: #0f3a1d;
+
+  --outline-focus-default: 2px solid #f3c262;           /* --gn-focus */
+  --gn-focus: #f3c262;
+}
+
+/* ---- hell: Thema „light“ (Schnee) – wer in Mastodon „Hell“ oder das System-Hell nutzt */
+html[data-color-scheme='light'] {
+  --color-text-primary: #1e293b;          /* --gn-text */
+  --color-text-secondary: #4a586d;        /* --gn-muted */
+  --color-text-tertiary: #4a586d;
+  --color-text-inverted: #ffffff;
+  --color-text-brand: #07688a;            /* --gn-accent */
+  --color-text-brand-soft: #07688a;
+  --color-text-on-brand-base: #ffffff;    /* --gn-on-accent */
+  --color-text-brand-on-inverted: #38d5e6;
+  --color-text-error: #b42020;            /* --gn-danger */
+  --color-text-on-error-base: #ffffff;
+  --color-text-warning: #8a5200;          /* --gn-accent-2 */
+  --color-text-on-warning-base: #ffffff;
+  --color-text-success: #10692f;          /* --gn-success */
+  --color-text-on-success-base: #ffffff;
+  --color-text-disabled: #8696ab;
+  --color-text-on-disabled: #4a586d;
+  --color-text-status-links: #07688a;
+
+  --color-bg-primary: #ffffff;            /* --gn-surface */
+  --color-bg-secondary: #edf1f7;          /* --gn-bg */
+  --color-bg-tertiary: #e2e9f3;           /* --gn-surface-2 */
+  --color-bg-inverted: #1e293b;
+  --color-bg-disabled: #c5cfdc;
+  --color-bg-brand-base: #07688a;
+  --color-bg-brand-base-hover: #055470;
+  --color-bg-brand-soft: #d9eef4;
+  --color-bg-brand-softest: #eaf6f9;
+  --color-bg-error-base: #b42020;
+  --color-bg-error-base-hover: #921a1a;
+  --color-bg-error-soft: #f9dcdc;
+  --color-bg-error-softest: #fcecec;
+  --color-bg-warning-base: #8a5200;
+  --color-bg-warning-soft: #f7ead2;
+  --color-bg-warning-softest: #fbf4e7;
+  --color-bg-success-base: #10692f;
+  --color-bg-success-soft: #d6f0de;
+  --color-bg-success-softest: #ebf7ef;
+
+  --color-border-primary: #c5cfdc;        /* --gn-line-solid */
+  --color-border-strong: #1e293b;
+  --color-border-brand: #07688a;
+  --color-border-brand-soft: rgba(7, 104, 138, 0.34);   /* --gn-line */
+  --color-border-error: #b42020;
+  --color-border-success-soft: #d6f0de;
+
+  --outline-focus-default: 2px solid #07688a;           /* --gn-focus (hell) */
+  --gn-focus: #07688a;
+}
+
+/* ---- erhöhter Kontrast (Mastodon-Einstellung oder System „Mehr Kontrast“) */
+html[data-color-scheme='dark'][data-contrast='high'] {
+  --color-text-primary: #ffffff;          /* --gn-text-strong */
+  --color-text-secondary: #b4c0cf;
+  --color-text-status-links: #38d5e6;
+  --color-bg-error-base: #ff5555;
+  --color-border-primary: #8696ab;
+}
+html[data-color-scheme='light'][data-contrast='high'] {
+  --color-text-primary: #0b121b;          /* --gn-text-strong */
+  --color-text-secondary: #1e293b;
+  --color-text-tertiary: #1e293b;
+  --color-text-brand: #055470;
+  --color-bg-error-base: #921a1a;
+  --color-border-primary: #4a586d;
+}
+
+/* ---- sichtbarer Fokus (Tastatur) */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--gn-focus, #f3c262) !important;
+  outline-offset: 2px;
+}
+
+/* ---- weniger Bewegung respektieren (System-Einstellung; Mastodon hat zusätzlich eine eigene) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- weniger Transparenz: keine Unschärfe hinter schwebenden Leisten */
+@media (prefers-reduced-transparency: reduce) {
+  * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}

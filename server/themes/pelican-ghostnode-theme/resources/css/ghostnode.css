@@ -1,0 +1,46 @@
+/* GhostNode-Look für das Pelican-Panel (Filament) – eigene Umsetzung für GhostNode Labs.
+ * Farben kommen als Paletten aus src/GhostNodeThemePlugin.php (Filament wählt die Textfarbe darauf selbst mit ≥ 4.5:1);
+ * hier nur Schriften, Fokus und Rücksicht auf Systemeinstellungen. Werte aus den Website-Tokens assets/css/tokens.css
+ * (--gn-font-body, --gn-font-mono, --gn-focus) und assets/css/hig.css. Keine Importe, keine fremden Schriften.
+ * Recherche (nur gelesen): Filament v5.11 panels/resources/views/components/layout/base.blade.php (--font-family, --font-family-mono). */
+
+html:root {
+  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
+  --font-family-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Consolas, "Liberation Mono", monospace;
+  --gn-focus: #07688a;                       /* --gn-focus (hell) */
+}
+html.dark:root {
+  --gn-focus: #f3c262;                       /* --gn-focus (dunkel, Gold) */
+  color-scheme: dark;
+}
+
+/* sichtbarer Fokus für Tastatur (Filament zeigt teils nur einen schwachen Ring) */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--gn-focus) !important;
+  outline-offset: 2px;
+}
+
+/* weniger Bewegung */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* weniger Transparenz: keine Unschärfe hinter schwebenden Leisten */
+@media (prefers-reduced-transparency: reduce) {
+  * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* mehr Kontrast: Fokus in Weiß */
+@media (prefers-contrast: more) {
+  html.dark:root { --gn-focus: #ffffff; }
+}

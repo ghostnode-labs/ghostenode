@@ -192,6 +192,19 @@ ghostnode mastodon status | logs | update | remove [--daten-loeschen]
 | Valkey (`valkey/valkey:8.1.12-alpine`) | 8.1.12 | BSD-3-Clause. Bewusst statt Redis: Redis ≥ 7.4 steht unter RSALv2/SSPL (8.x zusätzlich AGPLv3); Valkey ist der BSD-lizenzierte, mit Redis 7.2 kompatible Fork der Linux Foundation. |
 | Docker CE + Compose-Plugin | `PEL_DOCKER_MAJOR` | Apache-2.0 |
 
+## GhostNode-Look für Mastodon und Gameserver-Panel
+
+Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
+
+```bash
+ghostnode mastodon theme [an|aus]   # Zustand MSTDN_THEME in /etc/ghostnode/mastodon.conf (Standard: an)
+ghostnode pelican theme [an|aus]    # Zustand PEL_THEME in /etc/ghostnode/pelican.conf (Standard: an)
+```
+
+- **Mastodon:** `server/themes/mastodon-ghostnode.css` setzt nur Mastodons CSS-Variablen (Farben, Radien, Schriften, kleinste Schrift 12px) für Dunkel, Hell und „mehr Kontrast“. Das Script schreibt es als markierten Abschnitt (`/* >>> ghostnode-theme */ … /* <<< ghostnode-theme */`) in die Einstellung „Eigenes CSS“ (Admin → Server-Einstellungen → Darstellung) – über `bin/rails runner` im Container, das CSS über stdin. Eigenes CSS außerhalb des Abschnitts bleibt; `aus` entfernt nur den Abschnitt. Ein Server-weites „dunkel als Standard“ gibt es in Mastodon 4.7 nicht (Farbschema stellt jedes Konto selbst ein); Hell bekommt deshalb die helle GhostNode-Variante.
+- **Gameserver-Panel:** eigenes Theme-Plugin `server/themes/pelican-ghostnode-theme` → `/var/www/pelican/plugins/ghostnode-theme` (Farbpaletten für Filament, Schriften, Fokus; Vorgabe dunkel). Es fasst die Datenbank nie an und braucht keinen Build. Das Script aktiviert es über die `plugin.json` (`meta.status`) statt `p:plugin:install` (das würde für Themes `yarn build` verlangen) und setzt `FILAMENT_DEFAULT_THEME=ghostnode-theme` in der Panel-`.env` – nur, wenn dort kein anderes Thema gewählt ist. Jede Person kann im Benutzermenü ein anderes Thema oder Hell/Dunkel wählen. Startet das Panel mit dem Plugin nicht, nimmt das Script es sofort wieder heraus (Warnung, Panel läuft im eigenen Aussehen).
+- **Ausschalten:** `ghostnode mastodon theme aus` bzw. `ghostnode pelican theme aus` – bleibt bei späteren Updates aus.
+
 ## Befehl „ghostnode“
 
 Nach `install` oder `update` gibt es den Befehl `ghostnode` (Link auf dieses Script, mit Tab-Vervollständigung). Einmalig von Hand anlegen: `bash /root/ghostenode/server/ghostnode-root.sh cli`. Übersicht: `ghostnode help`.
