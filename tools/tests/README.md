@@ -159,6 +159,22 @@ Zwei-Faktor (HTTP-Basic wie Mastodon), Admin-Karte nur Anzeige und maskiert; im 
 Compose nur an 127.0.0.1, Datenbank-Container ohne die übrigen Geheimnisse, nginx (WebSocket-Streaming, kein Klartext-HTTP), `mastodon.env` 0600 +
 idempotent + nichts auf dem Bildschirm, Registrierung nur zu/antrag/offen, Besitzer-Passwort nur in der Datei, `remove` behält Daten ohne `--daten-loeschen`.
 
+## Cloud-Kopie der Backups (optional): Root-Script-Block „gn-cloud“, Admin-Karte
+
+Nur Mocks – rclone ist ein Platzhalter-Script, die „Cloud“ ein Wegwerf-Ordner; kein Netz, keine echten Konten:
+
+```bash
+bash tools/tests/cloud_root_test.sh             # läuft auch in server_root_test.sh mit
+php tools/tests/cloud_card_test.php             # SQLite
+php my.php tools/tests/cloud_card_test.php      # gleiche Tests gegen ein lokales Test-MySQL
+```
+
+Geprüft: unverschlüsseltes neuestes Backup (`.tar` oder `.tar.age` ohne age-Kopf) wird nie hochgeladen, `copyto --immutable`, Größe nachgeprüft,
+Aufräumen nur `ghostnode-*.tar.age` (neueste N bleiben, andere Dateien/Unterordner unberührt), `--bwlimit`, Fehler ohne Token in Ausgabe/`cloud.status`,
+letzter Erfolg bleibt bei Fehlern, Upload nur eingeschaltet und nur nach Backup-Code 0/3 (Backup-Code bleibt), eigenständiges Upload-Script, `einrichten`
+nur im Terminal, `status` zeigt nur den Typ (keine Tokens), `cloud.conf` wird nie ausgeführt, feste rclone-Version (TODO/falsche Prüfsumme → nichts installiert),
+`check` warnt nach 2 Tagen ohne Erfolg, Agent-JSON ohne Geheimnisse; Admin-Karte nur Anzeige, escaped, Warnung wie `check`.
+
 ## Root-Server-Script: Feinabstimmung und Geheimnisse (server/ghostnode-root.sh)
 
 Nur Mocks (falsches `/proc/meminfo`, Kernzahl, Worker-Größen; `php-fpm -t`, MariaDB-Prüfung und SQL als Platzhalter) – fasst nie `/etc`, Dienste oder Datenbanken an:
