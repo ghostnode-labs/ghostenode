@@ -65,9 +65,16 @@ $err = ''; $req = null;
 try { $req = oa_check_request($_GET); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
 $u = current_user();
 if ($req && !$u) { header('Location: admin.php?next=' . urlencode('oauth.php?' . http_build_query($_GET))); exit; }
-if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B. panel.access für das Gameserver-Panel)
-    audit('App-Anmeldung verweigert', $req[0]['name'] . ' – fehlendes Recht ' . $req[0]['req_perm'], 'warn');
-    $err = 'Deinem Konto fehlt die Freigabe für „' . $req[0]['name'] . '“ (' . (PERMISSIONS[$req[0]['req_perm']][0] ?? $req[0]['req_perm']) . '). Bitte bei der Verwaltung anfragen.';
+if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B. panel.access für das Gameserver-Panel) + Zwei-Faktor
+    $rp = (string)($req[0]['req_perm'] ?? '');
+    $hasPerm = in_array($rp, $u['permissions'] ?? wa_permissions($u), true);
+    if ($hasPerm) {   // Recht da, aber keine Zwei-Faktor-Anmeldung – eigene, klare Meldung statt „fehlende Freigabe“
+        audit('App-Anmeldung verweigert', $req[0]['name'] . ' – keine Zwei-Faktor-Anmeldung', 'warn');
+        $err = 'Für „' . $req[0]['name'] . '“ brauchst du eine Zwei-Faktor-Anmeldung auf der Webseite (Code aus der Authenticator-App, Passkey oder Sicherheitsschlüssel). Richte sie unter „Mein Konto“ ein und versuche es dann noch einmal.';
+    } else {
+        audit('App-Anmeldung verweigert', $req[0]['name'] . ' – fehlendes Recht ' . $rp, 'warn');
+        $err = 'Deinem Konto fehlt die Freigabe für „' . $req[0]['name'] . '“ (' . (PERMISSIONS[$rp][0] ?? $rp) . '). Bitte bei der Verwaltung anfragen.';
+    }
     $req = null;
 }
 // 9.7: Apps mit eigenem Recht (Gameserver-Panel, Mastodon) nur, wenn DIESE Anmeldung die Sicherheitsstufe des Kontos erfüllt (2FA/3FA/4FA)
