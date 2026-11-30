@@ -263,5 +263,11 @@ grep -q 'want web && fd_check' "$SCRIPT" && grep -q -- '--- F-Droid-Paketquelle'
 grep -q 'IncludeOptional /etc/apache2/ghostnode-fdroid\*.conf' "$SCRIPT"; t $(( $? == 0 )) "VirtualHost bindet die F-Droid-Regeln ein"
 ! sed -n '/^# >>> gn-fdroid/,/^# <<< gn-fdroid/p' "$SCRIPT" | grep -E 'storepass [^:]|keypass [^:]|-storepass "|--ks-pass pass:|echo .*FD_KS_PASS'; t $(( $? == 0 )) "nirgends ein Passwort auf argv/stdout im Block"
 
+# fd_prune unter set -eE/pipefail mit ERR-Falle (wie im echten Script): letzte Datei passt nicht zum Muster → kein Abbruch
+PW=$T/prune; mkdir -p "$PW/repo"; for v in 9.5.1 9.5.2 9.5.3 9.5.4; do : > "$PW/repo/VRC-Nexus-$v-android.apk"; done; : > "$PW/repo/zz-fremd.apk"
+pr=$( set -eE -o pipefail; trap 'echo TRAP' ERR; FD_WORK=$PW FD_KEEP=3 fd_prune; echo FERTIG ) 2>&1
+! grep -q TRAP <<<"$pr" && grep -q FERTIG <<<"$pr"; t $(( $? == 0 )) "fd_prune: kein Abbruch, wenn die letzte Datei nicht zum Muster passt"
+is "$(ls "$PW/repo" | tr '\n' ' ')" "VRC-Nexus-9.5.2-android.apk VRC-Nexus-9.5.3-android.apk VRC-Nexus-9.5.4-android.apk " "fd_prune: neueste 3 bleiben, alte und fremde weg"
+
 echo "fdroid_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -6826,7 +6826,7 @@ fd_prune() {   # je App nur die neuesten $FD_KEEP Versionen; fremde Dateien (nic
         while IFS= read -r n; do
             [ -n "$n" ] || continue
             cnt=$((cnt + 1)); if [ "$cnt" -le "$FD_KEEP" ]; then keep_list+=("$n"); else rm -f "$FD_WORK/repo/$n"; fi
-        done < <(for f in "$FD_WORK"/repo/*.apk; do [ -e "$f" ] || continue; n=${f##*/}; [[ "$n" =~ $rx ]] && printf '%s %s\n' "${BASH_REMATCH[1]}" "$n"; done | sort -V -r -k1,1 | awk '{print $2}')
+        done < <(for f in "$FD_WORK"/repo/*.apk; do [ -e "$f" ] || continue; n=${f##*/}; if [[ "$n" =~ $rx ]]; then printf '%s %s\n' "${BASH_REMATCH[1]}" "$n"; fi; done | sort -V -r -k1,1 | awk '{print $2}')
     done
     for f in "$FD_WORK"/repo/*.apk; do
         [ -e "$f" ] || continue; n=${f##*/}
@@ -6927,7 +6927,11 @@ fd_update() {   # „update“ (auch aus „ghostnode update“ und dem Cron): R
     fd_prune
     ( cd "$FD_WORK" && fd_env && exec fdroid update ) > "$FD_WORK/fdroid-update.log" 2>&1 || rc=$?
     chmod 600 "$FD_WORK/fdroid-update.log" 2>/dev/null || true
-    [ "$rc" = 0 ] || { warn "F-Droid: „fdroid update“ fehlgeschlagen (Protokoll: $FD_WORK/fdroid-update.log) – alter Stand bleibt online."; return 1; }
+    if [ "$rc" != 0 ]; then
+        warn "F-Droid: „fdroid update“ fehlgeschlagen (Protokoll: $FD_WORK/fdroid-update.log) – alter Stand bleibt online."
+        grep -E 'ERROR|CRITICAL|Error|error:|Traceback|Exception|No such|not found' "$FD_WORK/fdroid-update.log" 2>/dev/null | grep -viE 'pass(word)?=' | tail -6 | cut -c1-220 | sed 's/^/      /'
+        return 1
+    fi
     fd_publish || return 1
     fd_cron_write
     ok "F-Droid-Paketquelle veröffentlicht: https://$DOMAIN/fdroid/repo ($(ls "$FD_WORK"/repo/*.apk 2>/dev/null | wc -l) APKs)"
