@@ -67,11 +67,12 @@
         l[i].focus();
         l[i].scrollIntoView({ block: 'nearest' });
     }
+    // Erfassungsphase: „/“ gehört hier der Postfach-Suche (nicht der Seitensuche im Menü)
     document.addEventListener('keydown', function (e) {
         if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
         var t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
         if (typing) { if (e.key === 'Escape' && t === q) { q.blur(); e.preventDefault(); } return; }
-        if (document.querySelector('.gn-drop:not([hidden]) :focus, [role="dialog"]:focus-within')) return;   // Menü/Dialog offen
+        if (document.querySelector('[role="dialog"]:focus-within, .gn-nav [aria-expanded="true"]')) return;   // Menü/Dialog offen
         var inList = t && t.closest && t.closest('[data-pf-row]');
         var el = null;
         switch (e.key) {
@@ -90,6 +91,6 @@
             default: return;
         }
         if (['r', 'u', 's', 'e', 'Delete', 'Escape'].indexOf(e.key) >= 0) { if (!el) return; el.click(); }
-        e.preventDefault();
-    });
+        e.preventDefault(); e.stopPropagation();
+    }, true);
 })();
