@@ -226,6 +226,12 @@ if command -v python3 >/dev/null; then
     (cd "$SRC" && python3 -B -m unittest -q >"$T/py.log" 2>&1); t $(( $? == 0 )) "Python-Tests des Authenticators$( [ -s "$T/py.log" ] && grep -q FAILED "$T/py.log" && echo ": $(tail -3 "$T/py.log")")"
 fi
 
+# ---- 9.5.3: Panel-.env reparieren (fehlendes Datenbank-Passwort) – nur Wegwerf-Datei
+eval "$(sed -n '/^pel_env_set()/,/^}/p' "$SCRIPT")"
+PEL_DIR=$T/pelenv; PEL_USER=$(id -un); mkdir -p "$PEL_DIR"; printf 'APP_KEY=base64:x\nDB_PASSWORD=\nDB_HOST=a\n' > "$PEL_DIR/.env"; chmod 600 "$PEL_DIR/.env"
+pel_env_set DB_PASSWORD 'ab/&c'; pel_env_set DB_SOCKET /run/mysqld/mysqld.sock
+is "$(grep -c '^DB_PASSWORD=' "$PEL_DIR/.env")/$(sed -n 's/^DB_PASSWORD=//p' "$PEL_DIR/.env")/$(grep -c '^DB_SOCKET=' "$PEL_DIR/.env")/$(stat -c %a "$PEL_DIR/.env")" "1/ab/&c/1/600" "Panel-.env: Passwort ersetzt (keine doppelte Zeile), fehlende Zeile ergänzt, bleibt 0600"
+grep -q 'Datenbank-Passwort des Panels fehlte – neues erzeugt' "$SCRIPT" && ! grep -q 'die "Datenbank-Passwort des Panels fehlt' "$SCRIPT"; t $(( $? == 0 )) "Panel-Update: fehlendes Datenbank-Passwort bricht nicht mehr ab"
 # ---- 9.4: Block „gn-sec94“ (signierte Updates, Rechte, Docker-Firewall, Backup) – nur Wegwerf-Repos und Testschlüssel
 eval "$(sed -n '/^# >>> gn-sec94/,/^# <<< gn-sec94/p' "$SCRIPT")"
 declare -F gn_git_update >/dev/null; t $(( $? == 0 )) "gn-sec94-Block gefunden"

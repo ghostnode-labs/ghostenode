@@ -3540,10 +3540,27 @@ pel_env() {   # .env einmal anlegen (APP_KEY per artisan, Datenbank-Zugang zufä
     if ! grep -q '^APP_KEY=base64:' "$env"; then pel_artisan key:generate --force --no-interaction >/dev/null || die "APP_KEY konnte nicht erzeugt werden."; ok "APP_KEY erzeugt"; fi
 }
 
+pel_env_set() {   # pel_env_set KEY WERT – Zeile in der Panel-.env setzen/ergänzen (Wert nie auf einer Kommandozeile, Datei bleibt 0600)
+    local env=$PEL_DIR/.env tmp
+    tmp=$(mktemp "$env.XXXXXX") || return 1
+    K=$1 V=$2 awk 'BEGIN{k=ENVIRON["K"]; v=ENVIRON["V"]} index($0, k "=") == 1 { if (!d) print k "=" v; d=1; next } { print } END { if (!d) print k "=" v }' "$env" > "$tmp"
+    chmod 600 "$tmp"; chown "$PEL_USER:$PEL_USER" "$tmp" 2>/dev/null || true; mv -f "$tmp" "$env"
+}
 pel_db_setup() {
     [ "$PEL_DB" = mariadb ] || return 0
-    PEL_DB_PASS=${PEL_DB_PASS:-$(sed -n 's/^DB_PASSWORD=//p' "$PEL_DIR/.env" 2>/dev/null)}
-    [ -n "$PEL_DB_PASS" ] || die "Datenbank-Passwort des Panels fehlt ($PEL_SECRETS / .env)."
+    local env=$PEL_DIR/.env
+    if [ -f "$env" ] && grep -q '^DB_CONNECTION=sqlite' "$env"; then   # früher mit SQLite eingerichtet → dabei bleiben (Daten liegen dort)
+        PEL_DB=sqlite; warn "Panel-.env nutzt SQLite – bleibt bei SQLite (Daten liegen in database/database.sqlite)."; return 0
+    fi
+    local envpw; envpw=$(sed -n 's/^DB_PASSWORD=//p' "$env" 2>/dev/null | head -n1 | sed "s/^[\"']//; s/[\"']\$//")
+    PEL_DB_PASS=${PEL_DB_PASS:-$envpw}
+    if [ -z "$PEL_DB_PASS" ]; then   # 9.5.3: fehlt überall → neues zufälliges Passwort (wird unten per ALTER USER gesetzt)
+        PEL_DB_PASS=$(rand 32); ok "Datenbank-Passwort des Panels fehlte – neues erzeugt (nur in $env und $PEL_SECRETS)"
+    fi
+    if [ "$envpw" != "$PEL_DB_PASS" ] && [ -f "$env" ]; then   # .env muss zum Passwort passen, das unten gesetzt wird
+        pel_env_set DB_CONNECTION mariadb; pel_env_set DB_HOST localhost; pel_env_set DB_PORT 3306; pel_env_set DB_SOCKET /run/mysqld/mysqld.sock
+        pel_env_set DB_DATABASE "$PEL_DB_NAME"; pel_env_set DB_USERNAME "$PEL_DB_USER"; pel_env_set DB_PASSWORD "$PEL_DB_PASS"
+    fi
     mysql --protocol=socket -uroot <<EOF
 CREATE DATABASE IF NOT EXISTS \`$PEL_DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$PEL_DB_USER'@'localhost' IDENTIFIED BY '$PEL_DB_PASS';
