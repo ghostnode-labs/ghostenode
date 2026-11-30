@@ -4472,8 +4472,18 @@ mstdn_check() {
     local s run; run=$(mstdn_dc ps --status running --services 2>/dev/null || true)
     for s in db redis web streaming sidekiq; do grep -qx "$s" <<<"$run" || fail "Mastodon-Container „$s“ läuft nicht (ghostnode mastodon logs)"; done
     if [ -s "/etc/letsencrypt/live/$MSTDN_HOST/fullchain.pem" ]; then
-        local c; c=$(curl --noproxy '*' -sk -m 10 -o /dev/null -w '%{http_code}' --resolve "$MSTDN_HOST:443:127.0.0.1" "https://$MSTDN_HOST/health" 2>/dev/null) || true
-        [ "${c:-000}" = 200 ] && ok "https://$MSTDN_HOST/health → 200" || fail "Mastodon antwortet mit ${c:-000} (ghostnode mastodon logs)"
+        local c i
+        for i in $(seq 1 18); do   # 9.5.3: Web (Puma) braucht nach dem Start bis ~1,5 min – solange gibt nginx 502
+            c=$(curl --noproxy '*' -sk -m 10 -o /dev/null -w '%{http_code}' --resolve "$MSTDN_HOST:443:127.0.0.1" "https://$MSTDN_HOST/health" 2>/dev/null) || true
+            [ "${c:-000}" = 200 ] && break
+            [ "${c:-000}" = 502 ] || [ "${c:-000}" = 000 ] || break
+            sleep 5
+        done
+        if [ "${c:-000}" = 200 ]; then ok "https://$MSTDN_HOST/health → 200"
+        else
+            fail "Mastodon antwortet mit ${c:-000} – letzte Zeilen von „web“ (ganz: ghostnode mastodon logs):"
+            mstdn_dc logs --no-color --tail 12 web 2>&1 | cut -c1-220 | sed -E 's/(pass(word)?|secret|token|key)([=:] *)[^ ,;]{6,}/\1\3•••/Ig; s/^/    /' || true
+        fi
     else warn "Mastodon noch ohne HTTPS ($MSTDN_HOST)"; fi
     return 0
 }
