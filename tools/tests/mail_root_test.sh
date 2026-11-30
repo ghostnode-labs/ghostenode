@@ -209,5 +209,8 @@ grep -q '^counts {"bounced": 1, "in": 1, "out": 1, "rejected": 2}' "$T/agent.log
 grep -q '^info False 2 1 True' "$T/agent.log"; t $(( $? == 0 )) "Agent: mail.json nur mit bekannten Feldern weitergegeben, Warteschlange gezählt"
 [[ "mail_server" =~ ^[a-z_]{2,20}$ ]] && grep -q "if act == 'mail_server':" "$SCRIPT" && grep -q "ok, why = superuser_ok(by)" "$SCRIPT"; t $(( $? == 0 )) "Agent: Auftragsname passt ins Muster, läuft durch die Superuser-Prüfung"
 
+# Regression: „ghostnode mail init/dns“ lief ohne pf_load → PF_DOMAIN: unbound variable (set -u)
+sed -n '/^mail_load() {/,/^}/p' "$SCRIPT" | grep -q '^    pf_load'; t $(( $? == 0 )) "mail_load lädt auch die Postfach-Einstellungen (PF_DOMAIN) – kein Abbruch unter set -u"
+( set -u; unset PF_DOMAIN; eval "$(sed -n '/^pf_load() {/p' "$SCRIPT")"; eval "$(sed -n '/^mail_load() {/,/^}/p' "$SCRIPT")"; PF_CONF=/nonexistent MAIL_CONF=/nonexistent DOMAIN=example.org; mail_load >/dev/null 2>&1; [ "$PF_DOMAIN" = post.example.org ] ); t $(( $? == 0 )) "mail_load setzt PF_DOMAIN auch ohne postfach.conf"
 echo "mail_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
