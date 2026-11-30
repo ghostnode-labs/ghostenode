@@ -27,3 +27,11 @@
 :root[data-site-theme="warm"] .ps-sw.oth, :root[data-site-theme="warm"] .ps-ch-oth { background: #8a877d; fill: #8a877d; }
 :root[data-site-theme="warm"] .ps-ch-grid { stroke: rgba(86, 84, 77, .25); }
 :root[data-site-theme="warm"] .ps-ch-bar.on .ps-ch-hit { fill: rgba(86, 84, 77, .10); }
+
+/* 9.7 Postfach: Zeilen und Ordner in Textfarbe (Ungelesenes nur fett), Initialen-Kreise in den dunklen Textvarianten der Akzente mit weißer Schrift (≥ 4,5:1) – nie Rot */
+:root[data-site-theme="warm"] .pf-list a, :root[data-site-theme="warm"] .pf-folders a { color: var(--w-dark); }
+:root[data-site-theme="warm"] .pf-av { color: #fff; }
+:root[data-site-theme="warm"] :is(.pf-c0, .pf-c4) { background: #8f3e1f; }
+:root[data-site-theme="warm"] :is(.pf-c1, .pf-c5) { background: #2d5a87; }
+:root[data-site-theme="warm"] :is(.pf-c2, .pf-c6) { background: #46572f; }
+:root[data-site-theme="warm"] :is(.pf-c3, .pf-c7) { background: #56544d; }
