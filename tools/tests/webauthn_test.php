@@ -132,7 +132,7 @@ $O = 'https://ghostnode.test';
 t(webauthn_rp()['id'] === 'ghostnode.test' && webauthn_rp()['origins'] === ['https://ghostnode.test'], 'rpId/Herkunft aus dem Host der Anfrage');
 $_SERVER['HTTP_HOST'] = 'app.ghostnode.test'; set_setting('webauthn_rp_id', 'ghostnode.test');
 t(webauthn_rp()['id'] === 'ghostnode.test' && webauthn_rp()['origins'] === ['https://app.ghostnode.test'], 'rpId einstellbar (Hauptdomain für Subdomains), Herkunft bleibt die Subdomain');
-$_SERVER['HTTP_HOST'] = 'other.example'; t(webauthn_rp()['id'] === 'other.example', 'eingestellte rpId gilt nicht für fremde Hosts');
+$_SERVER['HTTP_HOST'] = 'other.example'; $refused = false; try { webauthn_rp(); } catch (PkError $e) { $refused = true; } t($refused, 'fremder Host-Header bei eingestellter rpId wird abgelehnt (kein Rückfall)');
 set_setting('webauthn_rp_id', ''); $_SERVER['HTTP_HOST'] = 'ghostnode.test';
 t(pk_origin_ok('https://ghostnode.test', $RP) && !pk_origin_ok('http://ghostnode.test', $RP) && !pk_origin_ok('https://evil.test', $RP) && !pk_origin_ok('https://ghostnode.test.evil.test', $RP)
   && !pk_origin_ok('https://x.ghostnode.test', $RP) && !pk_origin_ok('https://ghostnode.test/pfad', $RP), 'Herkunft: nur https://eigene Seite (keine Fremd-/Unter-Domain ohne Freigabe, kein http, kein Pfad)');

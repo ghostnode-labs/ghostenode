@@ -386,6 +386,8 @@ function webauthn_rp(): array {
     $cfg = strtolower(trim((string)(getenv('GN_WEBAUTHN_RP_ID') ?: setting('webauthn_rp_id', ''))));
     if ($cfg === '') $cfg = preg_replace('/^www\./', '', strtolower((string)parse_url((string)setting('site_url', ''), PHP_URL_HOST)));
     $under = fn(string $id) => $id !== '' && preg_match('/^[a-z0-9.\-]+$/', $id) && ($req === $id || substr($req, -strlen('.' . $id)) === '.' . $id);
+    if ($cfg !== '' && !$under((string)$cfg) && $req !== 'localhost' && $req !== '127.0.0.1')
+        throw new PkError('Passkeys gehen nur über die eingestellte Adresse der Webseite (' . $cfg . ').');   // Lead-Review: kein Rückfall auf fremde Host-Header
     $id = $under((string)$cfg) ? (string)$cfg : $req;
     $hostport = strtolower(preg_replace('/[^A-Za-z0-9.\-:\[\]]/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
     $origins = ['https://' . $hostport];
