@@ -1,0 +1,499 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests für Passkeys & Sicherheitsschlüssel (inc/core/webauthn.php, webauthn.php, admin.php) und die Sicherheitsstufen 2FA/3FA/4FA.
+ * Nur Mocks: Test-Authenticatoren werden hier mit openssl/sodium erzeugt (authenticatorData, clientDataJSON, CBOR-Attestation selbst gebaut
+ * und signiert) – keine echten Konten, kein Netz außer einem kurz gestarteten eingebauten PHP-Server auf 127.0.0.1.
+ *   php tools/tests/webauthn_test.php            (SQLite in einem Wegwerf-Ordner)
+ *   php my.php tools/tests/webauthn_test.php     (Test-MySQL/MariaDB, $GLOBALS['__db_cfg'] vorher setzen)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnwa-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_SERVER['HTTP_HOST'] = 'ghostnode.test';
+$cfg = $GLOBALS['__db_cfg'] ?? null;
+$root = realpath(__DIR__ . '/../..');
+require $root . '/inc/core/pages.php';
+require $root . '/inc/modules/oidc.php';
+require $root . '/inc/admin/server_tab.php';
+require_once __DIR__ . '/_csrf.php';
+session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start();   // CLI: Sitzung vor jeder Ausgabe
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function err(callable $f, string $rx = ''): bool { try { $f(); } catch (Throwable $e) { return $rx === '' || (bool)preg_match($rx, $e->getMessage()); } return false; }
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db();
+// Warnungen/Notices sind in diesem Test Fehler
+$warns = [];
+set_error_handler(function ($no, $str, $file, $line) use (&$warns) {
+    if (!(error_reporting() & $no) || str_contains($str, 'headers have already been sent')) return true;   // mit @ unterdrückt bzw. nur CLI (Sitzungs-Cookie) – echte Anfragen prüft das Server-Protokoll
+    $warns[] = "$str @ " . basename($file) . ":$line"; return true;
+});
+
+// ---------------------------------------------------------------- Test-Authenticator (eigener Code, nur für Tests)
+function cb_head(int $mt, int $n): string {
+    if ($n < 24) return chr(($mt << 5) | $n);
+    if ($n < 256) return chr(($mt << 5) | 24) . chr($n);
+    if ($n < 65536) return chr(($mt << 5) | 25) . pack('n', $n);
+    if ($n < 4294967296) return chr(($mt << 5) | 26) . pack('N', $n);
+    return chr(($mt << 5) | 27) . pack('J', $n);
+}
+function cb($v): string {
+    if ($v instanceof PkBytes) return cb_head(2, strlen($v->b)) . $v->b;
+    if (is_int($v)) return $v >= 0 ? cb_head(0, $v) : cb_head(1, -1 - $v);
+    if (is_string($v)) return cb_head(3, strlen($v)) . $v;
+    if (is_bool($v)) return chr($v ? 0xf5 : 0xf4);
+    if ($v === null) return chr(0xf6);
+    if (is_array($v) && array_is_list($v) && !isset($v['__map'])) { $o = cb_head(4, count($v)); foreach ($v as $x) $o .= cb($x); return $o; }
+    unset($v['__map']);
+    $o = cb_head(5, count($v)); foreach ($v as $k => $x) $o .= cb($k) . cb($x); return $o;
+}
+function B(string $b): PkBytes { return new PkBytes($b); }
+
+final class TestAuth {
+    public int $alg; public string $credId; public int $counter = 0; public $priv; public string $edSk = ''; public array $cose;
+    public function __construct(int $alg) {
+        $this->alg = $alg; $this->credId = random_bytes(32);
+        if ($alg === -7) {
+            $this->priv = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+            $d = openssl_pkey_get_details($this->priv)['ec'];
+            $this->cose = [1 => 2, 3 => -7, -1 => 1, -2 => B(str_pad($d['x'], 32, "\0", STR_PAD_LEFT)), -3 => B(str_pad($d['y'], 32, "\0", STR_PAD_LEFT))];
+        } elseif ($alg === -257) {
+            $this->priv = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
+            $d = openssl_pkey_get_details($this->priv)['rsa'];
+            $this->cose = [1 => 3, 3 => -257, -1 => B($d['n']), -2 => B($d['e'])];
+        } else {
+            $kp = sodium_crypto_sign_keypair();
+            $this->edSk = sodium_crypto_sign_secretkey($kp);
+            $this->cose = [1 => 1, 3 => -8, -1 => 6, -2 => B(sodium_crypto_sign_publickey($kp))];
+        }
+    }
+    public function sign(string $data): string {
+        if ($this->alg === -8) return sodium_crypto_sign_detached($data, $this->edSk);
+        openssl_sign($data, $sig, $this->priv, OPENSSL_ALGO_SHA256);
+        return $sig;
+    }
+    public function authData(string $rpId, int $flags, bool $attested, ?int $count = null): string {
+        $ad = hash('sha256', $rpId, true) . chr($flags) . pack('N', $count ?? $this->counter);
+        if ($attested) $ad .= str_repeat("\x11", 16) . pack('n', strlen($this->credId)) . $this->credId . cb($this->cose + ['__map' => 1]);
+        return $ad;
+    }
+}
+function cdj(string $type, string $challenge, string $origin, array $extra = []): string {
+    return json_encode(['type' => $type, 'challenge' => pk_b64u($challenge), 'origin' => $origin, 'crossOrigin' => false] + $extra, JSON_UNESCAPED_SLASHES);
+}
+/** Registrierungs-Antwort wie aus dem Browser */
+function mkreg(TestAuth $a, string $rpId, string $challenge, string $origin, array $o = []): array {
+    $flags = $o['flags'] ?? (PK_F_UP | PK_F_UV | PK_F_AT | (!empty($o['be']) ? PK_F_BE : 0));
+    $ad = $a->authData($o['rpId'] ?? $rpId, $flags, true);
+    $c = cdj($o['type'] ?? 'webauthn.create', $o['challenge'] ?? $challenge, $origin);
+    $fmt = $o['fmt'] ?? 'none';
+    $st = ['__map' => 1];
+    if ($fmt === 'packed') $st = ['alg' => $a->alg, 'sig' => B($a->sign($ad . hash('sha256', $c, true)))];
+    if ($fmt === 'packed-x5c' || $fmt === 'fido-u2f') {
+        [$ck, $der] = test_cert();
+        if ($fmt === 'packed-x5c') { $fmt = 'packed'; openssl_sign($ad . hash('sha256', $c, true), $sig, $ck, OPENSSL_ALGO_SHA256); $st = ['alg' => -7, 'sig' => B($sig), 'x5c' => [B($der)]]; }
+        else {
+            $pub = "\x04" . $a->cose[-2]->b . $a->cose[-3]->b;
+            openssl_sign("\x00" . hash('sha256', $rpId, true) . hash('sha256', $c, true) . $a->credId . $pub, $sig, $ck, OPENSSL_ALGO_SHA256);
+            $st = ['sig' => B($sig), 'x5c' => [B($der)]];
+        }
+    }
+    if (isset($o['stmt'])) $st = $o['stmt'];
+    $att = ['fmt' => $fmt, 'attStmt' => $st, 'authData' => B($ad)];
+    return ['id' => pk_b64u($a->credId), 'clientDataJSON' => pk_b64u($c), 'attestationObject' => pk_b64u(cb($att)), 'transports' => $o['transports'] ?? ['usb']];
+}
+/** Anmelde-Antwort */
+function mkget(TestAuth $a, string $rpId, string $challenge, string $origin, array $o = []): array {
+    if (!isset($o['count'])) $a->counter++;
+    $ad = $a->authData($o['rpId'] ?? $rpId, $o['flags'] ?? (PK_F_UP | PK_F_UV), false, $o['count'] ?? null);
+    $c = cdj($o['type'] ?? 'webauthn.get', $o['challenge'] ?? $challenge, $o['origin'] ?? $origin);
+    $sig = $a->sign($ad . hash('sha256', $c, true));
+    if (!empty($o['badsig'])) $sig[10] = chr(ord($sig[10]) ^ 0xff);
+    return ['id' => pk_b64u($o['credId'] ?? $a->credId), 'clientDataJSON' => pk_b64u($c), 'authenticatorData' => pk_b64u($ad), 'signature' => pk_b64u($sig), 'userHandle' => $o['uh'] ?? ''];
+}
+function test_cert(): array {
+    static $c = null;
+    if ($c) return $c;
+    $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+    $csr = openssl_csr_new(['commonName' => 'Test Attestation'], $k, ['digest_alg' => 'sha256']);
+    $x = openssl_csr_sign($csr, null, $k, 30, ['digest_alg' => 'sha256']);
+    openssl_x509_export($x, $pem);
+    return $c = [$k, base64_decode(preg_replace('/-----[A-Z ]+-----|\s+/', '', $pem))];
+}
+
+$RP = ['id' => 'ghostnode.test', 'name' => 'T', 'origins' => ['https://ghostnode.test']];
+$O = 'https://ghostnode.test';
+
+// ================================================================ 1. reine Prüfungen
+t(webauthn_rp()['id'] === 'ghostnode.test' && webauthn_rp()['origins'] === ['https://ghostnode.test'], 'rpId/Herkunft aus dem Host der Anfrage');
+$_SERVER['HTTP_HOST'] = 'app.ghostnode.test'; set_setting('webauthn_rp_id', 'ghostnode.test');
+t(webauthn_rp()['id'] === 'ghostnode.test' && webauthn_rp()['origins'] === ['https://app.ghostnode.test'], 'rpId einstellbar (Hauptdomain für Subdomains), Herkunft bleibt die Subdomain');
+$_SERVER['HTTP_HOST'] = 'other.example'; t(webauthn_rp()['id'] === 'other.example', 'eingestellte rpId gilt nicht für fremde Hosts');
+set_setting('webauthn_rp_id', ''); $_SERVER['HTTP_HOST'] = 'ghostnode.test';
+t(pk_origin_ok('https://ghostnode.test', $RP) && !pk_origin_ok('http://ghostnode.test', $RP) && !pk_origin_ok('https://evil.test', $RP) && !pk_origin_ok('https://ghostnode.test.evil.test', $RP)
+  && !pk_origin_ok('https://x.ghostnode.test', $RP) && !pk_origin_ok('https://ghostnode.test/pfad', $RP), 'Herkunft: nur https://eigene Seite (keine Fremd-/Unter-Domain ohne Freigabe, kein http, kein Pfad)');
+t(pk_origin_ok('http://localhost:8080', ['id' => 'localhost', 'origins' => ['http://localhost:8080']]), 'localhost über http nur für Tests');
+
+foreach ([-7 => 'ES256', -8 => 'EdDSA', -257 => 'RS256'] as $alg => $label) {
+    $a = new TestAuth($alg); $ch = random_bytes(32);
+    $reg = pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['fmt' => 'packed']));
+    t($reg['alg'] === $alg && $reg['credId'] === $a->credId && $reg['attType'] === 'self' && str_contains($reg['pem'], 'BEGIN PUBLIC KEY'), "$label: Registrierung (packed, Selbst-Bescheinigung)");
+    $ch2 = random_bytes(32);
+    $r = pk_login_verify($RP, $ch2, mkget($a, 'ghostnode.test', $ch2, $O), ['cred_raw' => $a->credId, 'alg' => $reg['alg'], 'public_key' => $reg['pem'], 'sign_count' => 0], true);
+    t($r['signCount'] === 1 && $r['uv'] && !$r['clone'], "$label: Anmeldung mit Signatur");
+    t(err(fn() => pk_login_verify($RP, $ch2, mkget($a, 'ghostnode.test', $ch2, $O, ['badsig' => true]), ['cred_raw' => $a->credId, 'alg' => $reg['alg'], 'public_key' => $reg['pem'], 'sign_count' => 0]), '/Signatur/'), "$label: falsche Signatur abgelehnt");
+}
+$a = new TestAuth(-7); $ch = random_bytes(32);
+t(pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O))['attType'] === 'none', 'Bescheinigung „none“');
+t(pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['fmt' => 'fido-u2f']))['attType'] === 'basic', 'Bescheinigung „fido-u2f“ (Zertifikat nur zur Signaturprüfung, ohne Vertrauen)');
+t(pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['fmt' => 'packed-x5c']))['attType'] === 'basic', 'Bescheinigung „packed“ mit x5c');
+t(err(fn() => pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['fmt' => 'tpm'])), '/nicht unterstützt/'), 'unbekannte Bescheinigung (tpm) abgelehnt');
+t(err(fn() => pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['stmt' => ['x' => 1]]))), '„none“ mit Daten abgelehnt');
+t(err(fn() => pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['fmt' => 'packed', 'stmt' => ['alg' => -7, 'sig' => B(str_repeat('x', 70))]])), '/Signatur/'), 'packed mit falscher Signatur abgelehnt');
+t(err(fn() => pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, 'https://evil.test')), '/Herkunft/'), 'Registrierung: falsche Herkunft');
+t(err(fn() => pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['rpId' => 'evil.test'])), '/rpId/'), 'Registrierung: falsche rpId');
+t(err(fn() => pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['challenge' => random_bytes(32)])), '/abgelaufen/'), 'Registrierung: fremde Challenge');
+t(err(fn() => pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['type' => 'webauthn.get'])), '/type/'), 'Registrierung: falscher type');
+t(err(fn() => pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['flags' => PK_F_AT])), '/berührt/'), 'Registrierung: ohne UP abgelehnt');
+t(err(fn() => pk_register_verify($RP, $ch, mkreg($a, 'ghostnode.test', $ch, $O, ['flags' => PK_F_UP | PK_F_AT]), true), '/PIN/'), 'Registrierung: UV verlangt, aber nicht geliefert');
+$cdjX = json_encode(['type' => 'webauthn.create', 'challenge' => pk_b64u($ch), 'origin' => $O, 'crossOrigin' => true]);
+t(err(fn() => pk_client_data($cdjX, 'webauthn.create', $ch, $RP), '/crossOrigin/'), 'crossOrigin = true abgelehnt');
+$cred = ['cred_raw' => $a->credId, 'alg' => -7, 'public_key' => pk_cose_to_pem($a->cose)[1], 'sign_count' => 5];
+$ch = random_bytes(32);
+t(pk_login_verify($RP, $ch, mkget($a, 'ghostnode.test', $ch, $O, ['count' => 3]), $cred)['clone'], 'Zähler zurückgesprungen → als möglicher Klon erkannt');
+t(!pk_login_verify($RP, $ch, mkget($a, 'ghostnode.test', $ch, $O, ['count' => 0]), ['sign_count' => 0] + $cred)['clone'], 'Zähler 0 → 0 (synchronisierte Passkeys) ist in Ordnung');
+t(err(fn() => pk_login_verify($RP, $ch, mkget($a, 'ghostnode.test', $ch, $O, ['flags' => PK_F_UP]), $cred, true), '/PIN|Fingerabdruck/'), 'ohne Passwort: UV fehlt → abgelehnt');
+t(err(fn() => pk_login_verify($RP, $ch, mkget($a, 'ghostnode.test', $ch, $O, ['flags' => PK_F_UV]), $cred), '/berührt/'), 'Anmeldung ohne UP abgelehnt');
+t(err(fn() => pk_login_verify($RP, $ch, mkget($a, 'ghostnode.test', $ch, $O, ['origin' => 'https://evil.test']), $cred), '/Herkunft/'), 'Anmeldung: falsche Herkunft');
+t(err(fn() => pk_login_verify($RP, $ch, mkget($a, 'ghostnode.test', $ch, $O, ['rpId' => 'evil.test']), $cred), '/rpId/'), 'Anmeldung: falsche rpId');
+t(err(fn() => pk_login_verify($RP, $ch, mkget($a, 'ghostnode.test', $ch, $O, ['credId' => random_bytes(16)]), $cred), '/gehört nicht/'), 'Anmeldung: andere Schlüssel-ID');
+
+// CBOR: kaputte Daten werden sauber (ohne Warnungen) abgelehnt
+$w0 = count($warns);
+$good = cb(['fmt' => 'none', 'attStmt' => ['__map' => 1], 'authData' => B(str_repeat('a', 40))]);
+$bad = [
+    'abgeschnitten' => substr($good, 0, -5),
+    'zu tief' => str_repeat("\x81", 40) . "\x01",
+    'riesige Länge' => "\x5b\x7f\xff\xff\xff\xff\xff\xff\xff",
+    'Länge > Daten' => "\x5a\x00\x10\x00\x00ab",
+    'riesige Map' => "\xbb\x00\x00\x00\x00\x10\x00\x00\x00",
+    'unbestimmte Länge' => "\x5f\x41a\xff",
+    'Tag' => "\xc0\x61a",
+    'Fließkomma' => "\xfb" . str_repeat("\0", 8),
+    'doppelter Schlüssel' => "\xa2\x61a\x01\x61a\x02",
+    'überzählige Daten' => $good . "\x00",
+    'leer' => '',
+    'Zahl > 2^63' => "\x1b\xff\xff\xff\xff\xff\xff\xff\xff",
+    'kaputtes UTF-8' => "\x62\xff\xfe",
+];
+foreach ($bad as $k => $d) t(err(fn() => pk_cbor_decode($d)), 'CBOR abgelehnt: ' . $k);
+$ad = (new TestAuth(-7))->authData('ghostnode.test', PK_F_UP | PK_F_AT, true);
+t(err(fn() => pk_parse_authdata(substr($ad, 0, -3))) && err(fn() => pk_parse_authdata($ad . 'x')) && err(fn() => pk_parse_authdata(substr($ad, 0, 36))), 'authenticatorData: abgeschnitten/überzählig abgelehnt');
+t(err(fn() => pk_parse_authdata(hash('sha256', 'x', true) . chr(PK_F_UP | PK_F_BS) . "\0\0\0\0")), 'authenticatorData: BS ohne BE abgelehnt');
+t(err(fn() => pk_cose_to_pem([1 => 2, 3 => -7, -1 => 1, -2 => B(str_repeat("\x01", 32)), -3 => B(str_repeat("\x02", 32))])), 'ES256: Punkt nicht auf der Kurve abgelehnt');
+t(err(fn() => pk_cose_to_pem([1 => 3, 3 => -257, -1 => B(str_repeat("\xff", 64)), -2 => B("\x01\x00\x01")]), '/2048/'), 'RS256: zu kurzer Schlüssel abgelehnt');
+t(err(fn() => pk_cose_to_pem([1 => 2, 3 => -35]), '/nicht unterstützt/'), 'unbekannter Algorithmus (ES384) abgelehnt');
+t(pk_b64u_dec('a+b') === null && pk_b64u_dec('abcde') === null && pk_b64u_dec(pk_b64u("\xfb\xff")) === "\xfb\xff", 'base64url streng');
+t(count($warns) === $w0, 'keine PHP-Warnungen bei kaputten Daten' . ($warns ? ' (' . implode('; ', array_slice($warns, $w0, 3)) . ')' : ''));
+
+// ================================================================ 2. Datenbank + Abläufe (Sitzung als Array)
+t(in_array('webauthn_credentials', db_tables($db), true) && in_array('sec_level', db_columns($db, 'users'), true) && in_array('cls', db_columns($db, 'webauthn_credentials'), true), 'Migration 5: Tabelle webauthn_credentials + users.sec_level (' . $engine . ')');
+$tag = bin2hex(random_bytes(3));
+$roleU = (int)$db->query('SELECT id FROM roles WHERE is_system = 0 ORDER BY id LIMIT 1')->fetchColumn();
+$mk = function (string $k, int $role = 0) use ($tag, $roleU) { return user_load(auth_create('wa' . $k . $tag, 'Test-Passwort-123!', $role ?: $roleU)); };
+$ann = $mk('ann'); $bob = $mk('bob');
+$regFor = function (array $u, TestAuth $a, array $o = []) use ($O) {
+    $opt = webauthn_reg_options($u);
+    $ch = pk_b64u_dec($opt['challenge']);
+    return webauthn_reg_finish($u, mkreg($a, $opt['rp']['id'], $ch, $O, $o), $o['name'] ?? '');
+};
+$loginWith = function (string $mode, TestAuth $a, int $uid = 0, array $o = [], array $cls = []) use ($O) {
+    $opt = webauthn_login_options($mode, $uid, $cls);
+    $ch = pk_b64u_dec($opt['challenge']);
+    return webauthn_login_finish($mode, mkget($a, $opt['rpId'], $ch, $O, $o), $uid);
+};
+$opt = webauthn_reg_options($ann);
+t(strlen(pk_b64u_dec($opt['challenge'])) === 32 && $opt['rp']['id'] === 'ghostnode.test' && $opt['attestation'] === 'none' && $opt['user']['id'] === pk_b64u(webauthn_user_handle((int)$ann['id']))
+  && $opt['user']['id'] !== pk_b64u((string)$ann['id']) && array_column($opt['pubKeyCredParams'], 'alg') === [-8, -7, -257], 'Optionen: 32-Byte-Challenge, rpId, attestation none, undurchsichtige user.id, ES256/EdDSA/RS256');
+$A = [];
+foreach ([-7 => 'es', -8 => 'ed', -257 => 'rs'] as $alg => $k) {
+    $A[$k] = new TestAuth($alg);
+    $row = $regFor($ann, $A[$k], ['name' => 'Stick ' . $k, 'transports' => ['usb']]);
+    t($row && (int)$row['alg'] === $alg && $row['cls'] === 'key' && $row['name'] === 'Stick ' . $k, 'gespeichert: ' . $k . ' als Sicherheitsschlüssel (usb, BE=0)');
+}
+t(err(fn() => webauthn_reg_finish($ann, mkreg($A['es'], 'ghostnode.test', random_bytes(32), $O), 'x'), '/abgelaufen/'), 'Registrierung ohne offene Challenge abgelehnt');
+$opt = webauthn_reg_options($ann); $ch = pk_b64u_dec($opt['challenge']);
+t(err(fn() => webauthn_reg_finish($ann, mkreg($A['es'], 'ghostnode.test', $ch, $O), 'dup'), '/schon eingetragen/'), 'derselbe Schlüssel nicht doppelt');
+t(count(array_column($opt['excludeCredentials'], 'id')) === 3, 'excludeCredentials listet vorhandene Schlüssel');
+// Klassen
+$P = new TestAuth(-7); $prow = $regFor($ann, $P, ['be' => true, 'transports' => ['internal', 'hybrid'], 'name' => 'Handy']);
+t($prow['cls'] === 'passkey' && !(int)$prow['cls_amb'] && webauthn_kind_label($prow) === 'Passkey (synchronisiert)', 'BE=1 → Passkey (synchronisiert)');
+$M = new TestAuth(-8); $mrow = $regFor($ann, $M, ['transports' => [], 'name' => 'Unklar']);
+t($mrow['cls'] === 'passkey' && (int)$mrow['cls_amb'] === 1, 'ohne Angaben → Passkey, als unklar markiert');
+t(webauthn_classify(false, ['internal'])[0] === 'passkey' && webauthn_classify(false, ['nfc', 'usb']) === ['key', 0] && webauthn_classify(false, ['usb', 'internal']) === ['passkey', 1], 'Klassen: Gerät/Handy = Passkey, Stick = Sicherheitsschlüssel, gemischt = unklar');
+t(err(fn() => webauthn_set_class((int)$ann['id'], (int)$prow['id'], 'key')), 'eindeutiger Passkey lässt sich nicht umstufen');
+webauthn_set_class((int)$ann['id'], (int)$mrow['id'], 'key');
+t(webauthn_kind(webauthn_get((int)$ann['id'], (int)$mrow['id'])) === 'key' && err(fn() => webauthn_set_class((int)$ann['id'], (int)$mrow['id'], 'passkey')), 'unklar → nur zur strengeren Klasse (Sicherheitsschlüssel), nie zurück');
+
+// zweiter Faktor + ohne Passwort
+[$u1, $r1] = $loginWith('second', $A['ed'], (int)$ann['id']);
+t((int)$u1['id'] === (int)$ann['id'] && (int)$r1['sign_count'] === 1 && $r1['last_used'] !== null, 'zweiter Faktor (EdDSA): Konto erkannt, Zähler + „zuletzt benutzt“ gespeichert');
+[$u2] = $loginWith('passwordless', $A['rs'], 0, ['uh' => pk_b64u(webauthn_user_handle((int)$ann['id']))]);
+t((int)$u2['id'] === (int)$ann['id'], 'ohne Passwort (RS256, UV=1, userHandle passt)');
+t(err(fn() => $loginWith('passwordless', $A['es'], 0, ['flags' => PK_F_UP, 'uh' => pk_b64u(webauthn_user_handle((int)$ann['id']))]), '/PIN|Fingerabdruck/'), 'ohne Passwort ohne UV → abgelehnt (Rückfall auf Passwort)');
+t(err(fn() => $loginWith('passwordless', $A['es'], 0, ['uh' => pk_b64u(webauthn_user_handle((int)$bob['id']))]), '/anderes Konto/'), 'ohne Passwort: userHandle eines anderen Kontos → abgelehnt');
+$bobA = new TestAuth(-7); $regFor($bob, $bobA);
+t(err(fn() => webauthn_login_options('second', (int)$ann['id']) && webauthn_login_finish('second', mkget($bobA, 'ghostnode.test', pk_b64u_dec($_SESSION['webauthn']['second']['c']), $O), (int)$ann['id']), '/gehört nicht/'), 'Schlüssel eines anderen Kontos als zweiter Faktor → abgelehnt');
+// Wiederholung / Ablauf
+$opt = webauthn_login_options('second', (int)$ann['id']); $ch = pk_b64u_dec($opt['challenge']);
+$resp = mkget($A['es'], 'ghostnode.test', $ch, $O);
+webauthn_login_finish('second', $resp, (int)$ann['id']);
+t(err(fn() => webauthn_login_finish('second', $resp, (int)$ann['id']), '/abgelaufen|schon benutzt/'), 'dieselbe Antwort noch einmal (Replay) → abgelehnt');
+$opt = webauthn_login_options('second', (int)$ann['id']); $ch = pk_b64u_dec($opt['challenge']);
+$_SESSION['webauthn']['second']['t'] = time() - PK_CHALLENGE_TTL - 1;
+t(err(fn() => webauthn_login_finish('second', mkget($A['es'], 'ghostnode.test', $ch, $O), (int)$ann['id']), '/abgelaufen/'), 'Challenge älter als 5 Minuten → abgelehnt');
+// Klon
+$cnt = (int)webauthn_find($A['es']->credId)['sign_count'];
+t(err(fn() => $loginWith('second', $A['es'], (int)$ann['id'], ['count' => max(0, $cnt - 1)]), '/auffälligen Zähler/'), 'Zähler zurückgesprungen → Anmeldung abgelehnt');
+t((int)webauthn_find($A['es']->credId)['flagged'] === 1 && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Passkey: möglicher Klon erkannt'")->fetchColumn() === 1, '… Schlüssel markiert + Sicherheitsprotokoll');
+t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Passkey hinzugefügt' AND level = 'security'")->fetchColumn() >= 5
+  && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Passkey-Anmeldung fehlgeschlagen' AND level = 'security'")->fetchColumn() >= 4, 'Protokoll: Hinzufügen + Fehlversuche auf Stufe „security“');
+auth_clear_fails(); auth_account_clear((string)$ann['username']);
+
+// 2FA-Regeln: Passkey zählt
+$cat = $mk('cat');
+t(!user_has_2fa($cat) && sec_required($cat) === 0, 'ohne Faktoren: kein zweiter Schritt');
+$C = new TestAuth(-7); $regFor($cat, $C, ['be' => true, 'transports' => ['internal']]);
+$cat = user_load((int)$cat['id']);
+t(user_has_2fa($cat) && sec_required($cat) === 1 && auth_login((string)$cat['username'], 'Test-Passwort-123!', false) === '2fa', 'nur Passkey: zählt als 2FA, Passwort-Login verlangt den zweiten Schritt');
+$app = ['req_perm' => 'panel.access'];
+$catP = ['permissions' => ['panel.access']] + $cat;
+t(oidc_user_allowed($app, $catP) && !oidc_user_allowed($app, ['totp_secret' => '', 'id' => (int)$bob['id'] + 99999, 'permissions' => ['panel.access']]), 'oidc_user_allowed: Passkey zählt als Zwei-Faktor');
+// Löschen: letzter Faktor bei Pflicht-2FA
+$adm = $mk('adm', 1);
+set_setting('pw_admin_2fa', '1');
+$AD = new TestAuth(-7); $arow = $regFor($adm, $AD, ['transports' => ['usb']]);
+$adm = user_load((int)$adm['id']);
+t(err(fn() => webauthn_delete($adm, (int)$arow['id']), '/Pflicht/'), 'Admin (2FA Pflicht): letzten Faktor löschen blockiert');
+$AD2 = new TestAuth(-8); $arow2 = $regFor($adm, $AD2, ['transports' => ['nfc']]);
+t(!err(fn() => webauthn_delete(user_load((int)$adm['id']), (int)$arow['id'])) && webauthn_count((int)$adm['id']) === 1, '… mit einem weiteren Schlüssel geht es');
+t(webauthn_factor_remove_block(user_load((int)$adm['id']), 'totp') === '' && webauthn_factor_remove_block(user_load((int)$adm['id']), 'key', (int)$arow2['id']) !== '', 'Regel auch für TOTP (Schlüssel bleibt) bzw. letzten Schlüssel');
+set_setting('pw_admin_2fa', '0');
+t(err(fn() => webauthn_delete(user_load((int)$cat['id']), (int)$arow2['id']), '/gibt es nicht/'), 'fremden Schlüssel löschen geht nicht');
+
+// erneute Bestätigung
+$_SESSION['pk_proof'] = null;
+t(!webauthn_reauth_ok($cat, 'falsch', false) && webauthn_reauth_ok($cat, 'Test-Passwort-123!', false), 'Bestätigung: Passwort');
+$loginWith('stepup', $C, (int)$cat['id']); webauthn_proof_add((int)$cat['id'], 'passkey');
+t(webauthn_reauth_ok($cat, '', true) && !webauthn_reauth_ok($cat, '', true), 'Bestätigung: frischer Passkey (einmal verwendbar)');
+webauthn_proof_add((int)$cat['id'], 'passkey'); $_SESSION['pk_proof']['f']['passkey'] = time() - 1;
+t(!webauthn_reauth_ok($cat, '', true), 'Passkey-Bestätigung läuft nach 2 Minuten ab');
+
+// ================================================================ 3. Sicherheitsstufen
+$dan = $mk('dan');
+$secret = totp_new_secret(); totp_enable((int)$dan['id'], $secret);
+$code = function (array $u) use ($secret) { set_setting('totp_last_' . $u['id'], '0'); return totp_code($secret, intdiv(time(), 30)); };
+$DP = new TestAuth(-7); $DK = new TestAuth(-8);
+$dan = user_load((int)$dan['id']);
+t(err(fn() => sec_set_level($dan, '3fa', ['password', 'totp']), '/2 verschiedene/'), '3FA nur mit mindestens zwei eingerichteten Arten');
+$regFor($dan, $DP, ['be' => true, 'transports' => ['internal']]);
+$dan = user_load((int)$dan['id']);
+t(err(fn() => sec_set_level($dan, '4fa', ['password', 'totp']), '/3 verschiedene/'), '4FA nur mit allen drei Arten');
+t(err(fn() => sec_set_level($dan, '2fa', ['password']), '/aktuellen Stufe/'), 'Stufe ändern mit Passwort allein → abgelehnt (Standard mit 2FA braucht einen Faktor)');
+t(err(fn() => sec_set_level($dan, '2fa', ['totp']), '/Passwort/'), 'Stufe ändern ohne Passwort → abgelehnt');
+sec_set_level($dan, '3fa', ['password', 'totp']); $dan = user_load((int)$dan['id']);
+t(sec_level($dan) === '3fa' && sec_required($dan) === 2 && sec_badge($dan) === '3FA', 'Stufe 3FA gesetzt (Passwort + Code bestätigt)');
+t(err(fn() => sec_set_level($dan, '2fa', ['password', 'totp']), '/aktuellen Stufe/'), 'Senken 3FA → 2FA nur mit Passwort + einem Faktor → abgelehnt');
+t(err(fn() => sec_set_level($dan, '', ['password']), '/aktuellen Stufe/'), 'Senken auf Standard nur mit Passwort → abgelehnt');
+$regFor($dan, $DK, ['transports' => ['usb']]); $dan = user_load((int)$dan['id']);
+t(err(fn() => sec_set_level($dan, '4fa', ['password', 'passkey']), '/aktuellen Stufe/'), 'Erhöhen 3FA → 4FA braucht die zwei Faktoren der aktuellen Stufe');
+sec_set_level($dan, '4fa', ['password', 'passkey', 'key']); $dan = user_load((int)$dan['id']);
+t(sec_level($dan) === '4fa' && sec_required($dan) === 3, 'Stufe 4FA (Passwort + Passkey + Schlüssel bestätigt)');
+t(webauthn_factor_remove_block($dan, 'totp') !== '' && webauthn_factor_remove_block($dan, 'key', (int)webauthn_find($DK->credId)['id']) !== '', '4FA: kein Faktor löschbar, solange die Stufe ihn braucht');
+// Teil-Anmeldungen (auth_pending_* wie admin.php/webauthn.php)
+$_SESSION['auth_pending'] = ['uid' => (int)$dan['id'], 'remember' => false, 't' => time(), 'tries' => 0, 'done' => ['password'], 'rec' => false];
+[, $c1] = auth_pending_add('passkey'); [, $c2] = auth_pending_add('passkey');
+t(!$c1 && !$c2, '4FA: Passwort + Passkey (auch doppelt) reicht nicht');
+[, $c3] = auth_pending_add('totp');
+t(!$c3, '4FA: Passwort + Passkey + Code reicht nicht');
+[, $c4] = auth_pending_add('key');
+t($c4, '4FA: alle drei → fertig');
+$_SESSION['auth_pending'] = ['uid' => (int)$dan['id'], 'remember' => false, 't' => time(), 'tries' => 0, 'done' => ['password', 'passkey'], 'rec' => false];   // wie „ohne Passwort“
+auth_pending_add('totp'); [, $c5] = auth_pending_add('recovery');
+t($c5, '4FA: Wiederherstellungscode ersetzt EINEN fehlenden Faktor (Passkey ohne Passwort + Code + Code-Ersatz)');
+$_SESSION['auth_pending'] = ['uid' => (int)$dan['id'], 'remember' => false, 't' => time(), 'tries' => 0, 'done' => ['password'], 'rec' => false];
+[, $c6] = auth_pending_add('recovery'); [, $c7] = auth_pending_add('totp');
+t(!$c6 && !$c7 && !sec_satisfied(3, ['password', 'totp'], true), '4FA: Code + Wiederherstellungscode = nur zwei → nicht fertig');
+$_SESSION['auth_pending']['t'] = time() - 301;
+t(auth_pending() === null && auth_pending_add('key')[0] === null, 'offene Anmeldung verfällt nach 5 Minuten');
+// 3FA: zwei beliebige verschiedene Arten
+sec_set_level($dan, '3fa', ['password', 'passkey', 'key', 'totp']); $dan = user_load((int)$dan['id']);
+foreach ([['totp', 'key'], ['passkey', 'key'], ['totp', 'passkey']] as $pair) {
+    $_SESSION['auth_pending'] = ['uid' => (int)$dan['id'], 'remember' => false, 't' => time(), 'tries' => 0, 'done' => ['password'], 'rec' => false];
+    [, $x1] = auth_pending_add($pair[0]); [, $x2] = auth_pending_add($pair[1]);
+    t(!$x1 && $x2, '3FA: ' . implode(' + ', $pair) . ' → erst mit beiden fertig');
+}
+// 2FA: jeder einzelne Faktor
+sec_set_level($dan, '2fa', ['password', 'passkey', 'totp']); $dan = user_load((int)$dan['id']);
+foreach (['totp', 'passkey', 'key'] as $f) { $_SESSION['auth_pending'] = ['uid' => (int)$dan['id'], 'remember' => false, 't' => time(), 'tries' => 0, 'done' => ['password'], 'rec' => false]; t(auth_pending_add($f)[1], '2FA: ' . $f . ' allein genügt'); }
+// Sitzung + OIDC + Server-Bestätigung erzwingen die Stufe
+sec_set_level($dan, '3fa', ['password', 'totp']); $dan = user_load((int)$dan['id']);
+$_SESSION['auth'] = ['uid' => (int)$dan['id'], 'factors' => ['password', 'totp']];
+t(!sec_session_ok($dan), 'OIDC: Sitzung mit nur einem Faktor erfüllt 3FA nicht');
+$_SESSION['auth']['factors'] = ['password', 'totp', 'key'];
+t(sec_session_ok($dan), 'OIDC: Sitzung mit zwei Faktoren erfüllt 3FA');
+$_SESSION['auth'] = ['uid' => (int)$dan['id']];
+t(!sec_session_ok($dan) && sec_session_ok(['id' => (int)$dan['id'], 'sec_level' => '']), 'alte Sitzung ohne Angabe: nur bei Stufe „Standard“');
+$_SESSION['pk_proof'] = null;
+t(err(fn() => sv_stepup($dan, 'Test-Passwort-123!', $code($dan)), '/2 verschiedene/'), 'Server-Bestätigung bei 3FA: Passwort + Code allein reicht nicht');
+webauthn_proof_add((int)$dan['id'], 'key');
+t(!err(fn() => sv_stepup($dan, 'Test-Passwort-123!', $code($dan), true)) && sv_stepup_ok($dan), 'Server-Bestätigung bei 3FA: Passwort + Code + Sicherheitsschlüssel');
+unset($_SESSION['sv_stepup']); auth_clear_fails(); auth_account_clear((string)$dan['username']);
+webauthn_proof_add((int)$cat['id'], 'passkey');
+t(!err(fn() => sv_stepup($cat, 'Test-Passwort-123!', '', true)), 'Server-Bestätigung (Standard): Passwort + Passkey statt Code');
+webauthn_proof_add((int)$cat['id'], 'passkey');
+t(err(fn() => sv_stepup($cat, 'falsch', '', true), '/falsch/'), 'Server-Bestätigung: falsches Passwort trotz Passkey → abgelehnt');
+auth_clear_fails(); auth_account_clear((string)$cat['username']);
+
+// ================================================================ 4. HTTP (eingebauter Server, Host localhost)
+file_put_contents($tmp . '/cfg.json', json_encode($cfg));
+$router = $tmp . '/router.php';
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
+    . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); $_SESSION["auth"]["factors"] = ["password"]; echo "ok"; exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["webauthn.php", "admin.php"], true)) { http_response_code(404); exit; }'
+    . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2'] + getenv());
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+$HO = 'http://localhost:' . $port;
+function req(string $path, string $jar = '', $post = null, array $hdr = [], bool $csrf = true): array {
+    global $port, $HO;
+    if ($csrf) $hdr = array_merge($hdr, test_csrf_hdr($jar));
+    $ch = curl_init($HO . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => $hdr, CURLOPT_RESOLVE => ['localhost:' . $port . ':127.0.0.1']]);
+    if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => is_array($post) ? http_build_query($post) : $post]);
+    if ($jar !== '') curl_setopt_array($ch, [CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
+    $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
+    return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs), 'json' => json_decode(substr($r, $hs), true)];
+}
+$wa = function (string $a, array $body, string $jar, array $extra = []) use ($HO) {
+    return req('/webauthn.php?a=' . $a, $jar, json_encode($body), array_merge(['Content-Type: application/json', 'Origin: ' . $HO], $extra));
+};
+try {
+    $eve = $mk('eve');
+    $jar = $tmp . '/jar_eve'; req('/__testlogin/' . $eve['id'], $jar);
+    $r = $wa('reg_options', ['confirm' => 'falsch'], $jar);
+    t($r['code'] === 403 && !isset($r['json']['options']), 'HTTP reg_options: falsches Passwort → 403');
+    auth_clear_fails(); auth_account_clear((string)$eve['username']);
+    $r = $wa('reg_options', ['confirm' => 'Test-Passwort-123!'], $jar, ['X-CSRF-Token: falsch']);
+    t($r['code'] === 403, 'HTTP: falsches CSRF-Token → 403');
+    $r = req('/webauthn.php?a=reg_options', $jar, json_encode(['confirm' => 'Test-Passwort-123!']), ['Content-Type: application/json', 'Origin: https://evil.test']);
+    t($r['code'] === 403, 'HTTP: fremde Herkunft → 403');
+    $r = $wa('reg_options', ['confirm' => 'Test-Passwort-123!'], $jar);
+    t($r['code'] === 200 && ($r['json']['options']['rp']['id'] ?? '') === 'localhost', 'HTTP reg_options mit Passwort → Optionen (rpId localhost)');
+    $E = new TestAuth(-7);
+    $resp = mkreg($E, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO, ['transports' => ['usb']]);
+    $r = $wa('reg_finish', ['credential' => $resp, 'name' => 'Mein Stick'], $jar);
+    t($r['code'] === 200 && !empty($r['json']['ok']) && str_contains((string)$r['json']['msg'], 'Mein Stick'), 'HTTP reg_finish → gespeichert');
+    $r = $wa('reg_finish', ['credential' => $resp, 'name' => 'nochmal'], $jar);
+    t($r['code'] === 400, 'HTTP reg_finish: Antwort noch einmal → abgelehnt');
+    $page = req('/admin.php?tab=account', $jar);
+    t(str_contains($page['body'], 'id="passkeys"') && str_contains($page['body'], 'Mein Stick') && str_contains($page['body'], 'Sicherheitsschlüssel (Stick)') && str_contains($page['body'], 'id="seclevel"')
+      && str_contains($page['body'], 'assets/js/webauthn.js'), 'Mein Konto: Liste mit Name + Art, Sicherheitsstufen, Skript eingebunden');
+    // ohne Passwort anmelden (Gast)
+    $g = $tmp . '/jar_g1'; @unlink($g);
+    $r = $wa('login_options', ['mode' => 'passwordless'], $g);
+    t($r['code'] === 200 && ($r['json']['options']['userVerification'] ?? '') === 'required' && $r['json']['options']['allowCredentials'] === [] && ($r['json']['csrf'] ?? '') !== '', 'HTTP login_options (ohne Passwort): UV Pflicht, keine Liste, CSRF-Token');
+    $resp = mkget($E, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO, ['uh' => pk_b64u(webauthn_user_handle((int)$eve['id']))]);
+    $r = $wa('login_finish', ['mode' => 'passwordless', 'credential' => $resp, 'next' => 'admin.php'], $g, ['X-CSRF-Token: ' . $r['json']['csrf']]);
+    t($r['code'] === 200 && !empty($r['json']['ok']) && empty($r['json']['more']), 'HTTP ohne Passwort angemeldet');
+    t(str_contains(req('/admin.php?tab=account', $g)['body'], 'id="passkeys"'), '… Sitzung gilt');
+    t((int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Login' AND detail LIKE '%Passkey ohne Passwort%'")->fetchColumn() === 1, 'Protokoll: Login „Passkey ohne Passwort“');
+    $g2 = $tmp . '/jar_g2'; @unlink($g2);
+    $r = $wa('login_options', ['mode' => 'passwordless'], $g2);
+    $resp = mkget($E, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO, ['flags' => PK_F_UP, 'uh' => pk_b64u(webauthn_user_handle((int)$eve['id']))]);
+    $r = $wa('login_finish', ['mode' => 'passwordless', 'credential' => $resp], $g2, ['X-CSRF-Token: ' . $r['json']['csrf']]);
+    t($r['code'] === 400 && empty($r['json']['ok']), 'HTTP ohne Passwort ohne UV → abgelehnt');
+    // Sicherheitsschlüssel ohne gespeicherte Anmeldung (nicht auffindbar): erst Benutzername, dann allowCredentials, kein userHandle
+    $g3 = $tmp . '/jar_g3'; @unlink($g3);
+    $r = $wa('login_options', ['mode' => 'passwordless', 'cls' => 'key', 'username' => strtoupper((string)$eve['username'])], $g3);
+    t($r['code'] === 200 && count($r['json']['options']['allowCredentials']) === 1 && $r['json']['options']['allowCredentials'][0]['id'] === pk_b64u($E->credId) && $r['json']['options']['userVerification'] === 'required', 'HTTP Stick ohne Passwort: mit Benutzername → allowCredentials des Kontos, UV Pflicht');
+    $resp = mkget($E, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO);
+    $r = $wa('login_finish', ['mode' => 'passwordless', 'credential' => $resp], $g3, ['X-CSRF-Token: ' . $r['json']['csrf']]);
+    t($r['code'] === 200 && !empty($r['json']['ok']) && empty($r['json']['more']), 'HTTP Stick ohne Passwort (PIN = UV, ohne userHandle) → angemeldet (2FA vollständig)');
+    $g4 = $tmp . '/jar_g4'; @unlink($g4);
+    $r = $wa('login_options', ['mode' => 'passwordless'], $g4);
+    $resp = mkget($E, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO);
+    $r = $wa('login_finish', ['mode' => 'passwordless', 'credential' => $resp], $g4, ['X-CSRF-Token: ' . $r['json']['csrf']]);
+    t($r['code'] === 400 && str_contains((string)$r['json']['error'], 'Benutzernamen'), 'HTTP: ohne userHandle und ohne vorher genannten Namen → abgelehnt');
+    $r = $wa('login_options', ['mode' => 'passwordless', 'cls' => 'key', 'username' => 'gibtsnicht' . $tag], $g4);
+    t($r['code'] === 200 && $r['json']['options']['allowCredentials'] === [], 'HTTP: unbekannter Benutzername → leere Liste (verrät nichts)');
+    $g5 = $tmp . '/jar_g5'; @unlink($g5);
+    $r = $wa('login_options', ['mode' => 'passwordless', 'cls' => 'key', 'username' => (string)$eve['username']], $g5);
+    $resp = mkget($E, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO, ['flags' => PK_F_UP]);
+    $r = $wa('login_finish', ['mode' => 'passwordless', 'credential' => $resp], $g5, ['X-CSRF-Token: ' . $r['json']['csrf']]);
+    t($r['code'] === 400 && !str_contains(req('/admin.php?tab=account', $g5)['body'], 'id="passkeys"'), 'HTTP Stick ohne PIN (UV=0) → nie ohne Passwort');
+    auth_clear_fails(); auth_account_clear((string)$eve['username']);
+    $r = $wa('login_options', ['mode' => 'second'], $g2);
+    t($r['code'] === 400 && !empty($r['json']['restart']), 'HTTP zweiter Faktor ohne offene Anmeldung → abgelehnt');
+    auth_clear_fails(); auth_account_clear((string)$eve['username']);
+
+    // 3FA über HTTP: Passwort → Passkey → Code (Stufe in der DB setzen wie oben geprüft)
+    $fay = $mk('fay'); $fs = totp_new_secret(); totp_enable((int)$fay['id'], $fs);
+    $F = new TestAuth(-8); $_SERVER['HTTP_HOST'] = 'localhost:' . $port;
+    $o = webauthn_reg_options(user_load((int)$fay['id'])); webauthn_reg_finish(user_load((int)$fay['id']), mkreg($F, 'localhost', pk_b64u_dec($o['challenge']), $HO, ['be' => true, 'transports' => ['internal']]), 'Laptop');
+    $_SERVER['HTTP_HOST'] = 'ghostnode.test';
+    $db->prepare("UPDATE users SET sec_level = '3fa' WHERE id = ?")->execute([(int)$fay['id']]);
+    $j = $tmp . '/jar_fay'; @unlink($j);
+    $r = req('/admin.php', $j, ['username' => $fay['username'], 'password' => 'Test-Passwort-123!', 'login' => '1', 'next' => 'admin.php'], ['Origin: ' . $HO], false);
+    t($r['code'] === 302, 'HTTP 3FA: Passwort → weiter zum nächsten Schritt');
+    $p = req('/admin.php', $j);
+    t(str_contains($p['body'], 'noch 2 von 2') && str_contains($p['body'], 'data-wa-login="second"') && str_contains($p['body'], 'name="code"'), 'Schritt-Seite: „noch 2 von 2“, Passkey-Knopf + Code-Feld');
+    $r = $wa('login_options', ['mode' => 'second'], $j);
+    $resp = mkget($F, 'localhost', pk_b64u_dec($r['json']['options']['challenge']), $HO);
+    $r = $wa('login_finish', ['mode' => 'second', 'credential' => $resp], $j);
+    t($r['code'] === 200 && !empty($r['json']['more']), 'HTTP 3FA: Passkey bestätigt → noch nicht angemeldet (more)');
+    t(!str_contains(req('/admin.php?tab=account', $j)['body'], 'id="passkeys"'), '… nach zwei von drei Schritten nicht angemeldet');
+    $r = $wa('login_options', ['mode' => 'second'], $j);
+    t($r['code'] === 400, 'HTTP 3FA: Passkey ein zweites Mal zählt nicht (keine weitere Passkey-Art)');
+    set_setting('totp_last_' . $fay['id'], '0');
+    $r = req('/admin.php', $j, ['code' => totp_code($fs, intdiv(time(), 30)), 'totp_login' => '1', 'next' => 'admin.php'], ['Origin: ' . $HO]);
+    t($r['code'] === 302 && str_contains(req('/admin.php?tab=account', $j)['body'], 'id="seclevel"'), 'HTTP 3FA: Code als zweiter Faktor → angemeldet');
+    // Wiederherstellungscode ersetzt einen Faktor
+    $plain = totp_enable((int)$fay['id'], $fs);
+    $j2 = $tmp . '/jar_fay2'; @unlink($j2);
+    req('/admin.php', $j2, ['username' => $fay['username'], 'password' => 'Test-Passwort-123!', 'login' => '1', 'next' => 'admin.php'], ['Origin: ' . $HO], false);
+    $r = req('/admin.php', $j2, ['code' => $plain[0], 'totp_login' => '1', 'next' => 'admin.php'], ['Origin: ' . $HO]);
+    t($r['code'] === 302 && !str_contains(req('/admin.php?tab=account', $j2)['body'], 'id="seclevel"'), 'HTTP 3FA: Wiederherstellungscode ersetzt einen Faktor – einer fehlt noch');
+    $r = req('/admin.php', $j2, ['code' => $plain[1], 'totp_login' => '1', 'next' => 'admin.php'], ['Origin: ' . $HO]);
+    t(str_contains($r['body'], 'nur ein Wiederherstellungscode'), 'HTTP: zweiter Wiederherstellungscode in derselben Anmeldung abgelehnt (Code bleibt gültig)');
+    set_setting('totp_last_' . $fay['id'], '0');
+    $r = req('/admin.php', $j2, ['code' => totp_code($fs, intdiv(time(), 30)), 'totp_login' => '1', 'next' => 'admin.php'], ['Origin: ' . $HO]);
+    t(str_contains(req('/admin.php?tab=account', $j2)['body'], 'id="seclevel"') && count(json_decode(user_load((int)$fay['id'])['totp_recovery'], true)) === 7, 'HTTP: Wiederherstellungscode + Code → angemeldet (ein Code verbraucht, Stufe bleibt 3FA)');
+    t(sec_level(user_load((int)$fay['id'])) === '3fa' && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Wiederherstellungscode benutzt' AND detail LIKE '%ersetzt%'")->fetchColumn() === 1, '… protokolliert, Stufe unverändert');
+    // Senken über das Formular nur mit den Faktoren der aktuellen Stufe
+    set_setting('totp_last_' . $fay['id'], '0');
+    $r = req('/admin.php', $j2, ['tab' => 'account', 'action' => 'sec_level', 'level' => '', 'current' => 'Test-Passwort-123!', 'code' => totp_code($fs, intdiv(time(), 30))], ['Origin: ' . $HO]);
+    t(str_contains((string)urldecode($r['head']), 'aktuellen Stufe') && sec_level(user_load((int)$fay['id'])) === '3fa', 'HTTP: 3FA → Standard mit Passwort + nur einem Faktor → abgelehnt');
+    auth_clear_fails(); auth_account_clear((string)$fay['username']);
+    // Passkey löschen mit Passwort
+    $kid = (int)webauthn_find($E->credId)['id'];
+    $r = req('/admin.php', $jar, ['tab' => 'account', 'action' => 'wa_delete', 'id' => $kid, 'confirm' => 'falsch'], ['Origin: ' . $HO]);
+    t(webauthn_get((int)$eve['id'], $kid) !== null, 'HTTP: Löschen mit falschem Passwort → bleibt');
+    auth_clear_fails(); auth_account_clear((string)$eve['username']);
+    $r = req('/admin.php', $jar, ['tab' => 'account', 'action' => 'wa_delete', 'id' => $kid, 'confirm' => 'Test-Passwort-123!'], ['Origin: ' . $HO]);
+    t(webauthn_get((int)$eve['id'], $kid) === null && (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Passkey entfernt' AND level = 'security'")->fetchColumn() === 1, 'HTTP: Löschen mit Passwort → entfernt + protokolliert');
+} finally {
+    proc_terminate($proc);
+}
+$srvlog = (string)@file_get_contents($tmp . '/srv.log');
+t(!preg_match('/PHP (Warning|Notice|Fatal|Deprecated)/', $srvlog), 'Server-Protokoll ohne PHP-Warnungen' . (preg_match('/PHP (Warning|Notice|Fatal|Deprecated)[^\n]*/', $srvlog, $mm) ? ': ' . $mm[0] : ''));
+t($warns === [], 'keine PHP-Warnungen im ganzen Test' . ($warns ? ': ' . implode('; ', array_slice($warns, 0, 3)) : ''));
+restore_error_handler();
+echo "\n" . ($n - $fails) . "/$n ok ($engine)\n";
+exit($fails ? 1 : 0);

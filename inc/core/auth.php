@@ -10,6 +10,7 @@
  */
 require_once __DIR__ . '/site.php';
 require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/webauthn.php';   // 9.7: Passkeys & Sicherheitsschlüssel
 
 const AUTH_MAX_FAILS = 5;          // Fehlversuche pro IP …
 const AUTH_LOCK_SECONDS = 600;     // … dann 10 Minuten Sperre
@@ -286,23 +287,52 @@ function auth_login(string $username, string $pass, bool $remember) {
         site_db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')->execute([password_hash($pass, PASSWORD_DEFAULT), $row['id']]);
     }
     $u = user_load((int)$row['id']);
-    if ($u['totp_secret'] !== '') {
-        auth_session();
-        $_SESSION['auth_pending'] = ['uid' => (int)$u['id'], 'remember' => $remember, 't' => time(), 'tries' => 0];
+    if (sec_required($u) > 0) {   // 9.7: Code, Passkey oder Sicherheitsschlüssel – so viele Arten, wie die Sicherheitsstufe verlangt
+        auth_pending_begin($u, $remember, ['password']);
         return '2fa';
     }
-    auth_finish_login($u, $remember);
+    auth_finish_login($u, $remember, '', ['password']);
     return true;
 }
 
+/** 9.7: erster Schritt geschafft (Passwort, Discord oder Passkey ohne Passwort), weitere Faktoren offen */
+function auth_pending_begin(array $u, bool $remember, array $done): void {
+    auth_session();
+    session_regenerate_id(true);
+    $_SESSION['auth_pending'] = ['uid' => (int)$u['id'], 'remember' => $remember, 't' => time(), 'tries' => 0, 'done' => array_values(array_unique($done)), 'rec' => false];
+}
+/** Offene Anmeldung (höchstens 5 Minuten alt) oder null */
+function auth_pending(): ?array {
+    $p = $_SESSION['auth_pending'] ?? null;
+    if (!is_array($p) || time() - (int)($p['t'] ?? 0) > 300) { unset($_SESSION['auth_pending']); return null; }
+    $p['done'] = (array)($p['done'] ?? ['password']);
+    return $p;
+}
+/** Faktor eintragen ('totp', 'passkey', 'key' oder 'recovery' = Wiederherstellungscode ersetzt EINEN Faktor) → [Benutzer, fertig?] */
+function auth_pending_add(string $factor): array {
+    $p = auth_pending();
+    if (!$p) return [null, false];
+    $u = user_load((int)$p['uid']);
+    if ($factor === 'recovery') $p['rec'] = true; elseif (!in_array($factor, $p['done'], true)) $p['done'][] = $factor;
+    $_SESSION['auth_pending'] = $p;
+    return [$u, $u && sec_satisfied(sec_required($u), $p['done'], !empty($p['rec']))];
+}
+/** Offene Anmeldung abschließen (nach auth_pending_add() mit fertig = true) */
+function auth_pending_finish(array $u, string $how): void {
+    $p = auth_pending() ?? ['remember' => false, 'done' => ['password'], 'rec' => false];
+    auth_finish_login($u, !empty($p['remember']), $how, $p['done'], !empty($p['rec']));
+}
+
 /** Anmeldung abschließen (nach Passwort bzw. Zwei-Faktor-Code) */
-function auth_finish_login(array $u, bool $remember, string $how = ''): void {
+function auth_finish_login(array $u, bool $remember, string $how = '', array $factors = ['password'], bool $recovery = false): void {
     site_db()->prepare("UPDATE users SET last_login = datetime('now','localtime'), last_ip = ? WHERE id = ?")->execute([client_ip(), $u['id']]);
     // Passwort zu alt? → beim nächsten Seitenaufruf Wechsel erzwingen
     $age = password_policy()['max_age'];
     if ($age > 0 && strtotime($u['password_changed']) < time() - $age * 86400) site_db()->prepare('UPDATE users SET must_change_pw = 1 WHERE id = ?')->execute([$u['id']]);
     unset($_SESSION['auth_pending']);
     auth_start_session(user_load((int)$u['id']), $remember);
+    $_SESSION['auth']['factors'] = array_values(array_unique($factors));   // 9.7: womit angemeldet (für OIDC-Freigaben nach Sicherheitsstufe)
+    $_SESSION['auth']['rec'] = $recovery;
     auth_clear_fails();
     audit('Login', trim(($remember ? 'angemeldet bleiben' : '') . ($how ? ' · ' . $how : ''), ' ·'), 'info', $u);
 }

@@ -64,9 +64,10 @@ try {
             break;
         case '2fa-aus': case '2fa-off':
             $u = $find($user);
-            $db->prepare("UPDATE users SET totp_secret = '', totp_recovery = '[]', session_version = session_version + 1 WHERE id = ?")->execute([(int)$u['id']]);
+            $db->prepare("UPDATE users SET totp_secret = '', totp_recovery = '[]', sec_level = '', session_version = session_version + 1 WHERE id = ?")->execute([(int)$u['id']]);
+            $db->prepare('DELETE FROM webauthn_credentials WHERE user_id = ?')->execute([(int)$u['id']]);   // 9.7: auch Passkeys/Sicherheitsschlüssel, Stufe auf Standard
             $log('Zwei-Faktor abgeschaltet', $u['username']);
-            $say("✔ Zwei-Faktor-Anmeldung für „{$u['username']}“ ist aus. Nach dem Login unter „Mein Konto“ neu einrichten (Admins müssen das wieder tun).");
+            $say("✔ Zwei-Faktor-Anmeldung für „{$u['username']}“ ist aus (App-Code, Passkeys, Sicherheitsschlüssel; Stufe = Standard). Nach dem Login unter „Mein Konto“ neu einrichten (Admins müssen das wieder tun).");
             break;
         case 'aktivieren': case 'activate':
             $u = $find($user);

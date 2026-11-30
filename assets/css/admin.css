@@ -715,3 +715,28 @@ body.ad-app .ad-side .ad-bt small { display: block; border: 0; padding: 0; margi
     .ad-grid .kpi .v { font-size: 1.5rem; }
 }
 .ad-bt .nw { white-space: nowrap; }
+
+/* 9.7: Passkeys & Sicherheitsschlüssel (admin.php: Anmeldung + Mein Konto, assets/js/webauthn.js) */
+.wa-btn { width: 100%; min-height: 44px; margin-top: 8px; }
+.wa-status { margin: 8px 0 0; font-size: .8rem; color: var(--text-muted); }
+.wa-status.wa-bad { color: var(--accent-red, #ff6b6b); }
+.wa-key { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border-color); }
+.wa-key .wa-ic { font-size: 1.3rem; line-height: 1.4; }
+.wa-key .wa-main { flex: 1; min-width: 0; }
+.wa-key .wa-main > b { overflow-wrap: anywhere; }
+.wa-key small { display: block; color: var(--text-muted); font-size: .75rem; margin-top: 2px; }
+.wa-more { margin-top: 6px; }
+.wa-more summary { cursor: pointer; font-size: .8rem; color: var(--accent-cyan, #38d5e6); min-height: 28px; display: inline-flex; align-items: center; }
+.wa-more summary:focus-visible { outline: 2px solid var(--accent-cyan, #38d5e6); outline-offset: 2px; }
+.wa-more form { margin-top: 6px; }
+.wa-add { margin-top: 12px; }
+.wa-steps, .wa-have { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; color: var(--text-muted); }
+.wa-steps li.done, .wa-have li.on { color: var(--accent-green); }
+.wa-level fieldset { border: 0; padding: 0; margin: 0 0 8px; }
+.wa-lv { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; margin: 4px 0; border: 1px solid var(--border-color); cursor: pointer; min-height: 44px; }
+.wa-lv input { margin-top: 3px; width: auto; }
+.wa-lv small { display: block; color: var(--text-muted); font-size: .75rem; }
+.wa-lv.cur { border-color: var(--accent-cyan); }
+.wa-lv.off { cursor: not-allowed; border-style: dashed; }
+.wa-lv:focus-within { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
+.wa-level input[type=password], .wa-level .code-input { margin: 4px 0; }

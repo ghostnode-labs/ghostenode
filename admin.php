@@ -60,22 +60,42 @@ if (!$configured) {
         }
     }
 } elseif (!is_logged_in() && $pending) {
-    // Zweiter Schritt: Code aus der Authenticator-App oder Wiederherstellungscode
+    // Weitere Schritte (9.7: so viele verschiedene Faktor-Arten, wie die Sicherheitsstufe verlangt): Code aus der App,
+    // Passkey, Sicherheitsschlüssel – oder EIN Wiederherstellungscode als Ersatz für einen fehlenden Faktor
     $mode = 'totp';
     $locked = auth_locked_seconds();
+    $pending = auth_pending() ?? $pending;
+    $pv = user_load((int)$pending['uid']);
+    $pv_av = $pv ? sec_available($pv) : ['totp' => false, 'passkey' => false, 'key' => false];
+    $pv_done = sec_done_types((array)$pending['done']);
+    $pv_need = $pv ? sec_required($pv) : 1;
+    $pv_left = $pv ? sec_missing($pv_need, (array)$pending['done'], !empty($pending['rec'])) : 1;
+    $pv_totp = $pv_av['totp'] && !in_array('totp', $pv_done, true);
+    $pv_cls = array_values(array_filter(['passkey', 'key'], fn($c) => $pv_av[$c] && !in_array($c, $pv_done, true)));
+    $pv_keys = count($pv_cls);
+    $pv_rec = $pv_av['totp'] && empty($pending['rec']);   // Wiederherstellungscodes gibt es nur mit eingerichteter App
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['totp_cancel'])) {
         unset($_SESSION['auth_pending']);
         header('Location: admin.php');
         exit;
     }
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['totp_login'])) {
-        $pu = user_load((int)$pending['uid']);
+        $pu = $pv;
+        $code = (string)($_POST['code'] ?? '');
+        $is_num = (bool)preg_match('/^\s*\d{3}\s?\d{3}\s*$/', $code);
         if ($locked || ($pu && auth_account_wait((string)$pu['username']) > 0)) $error = 'Zu viele Fehlversuche – bitte warten.';   // 9.4: auch je Konto
         elseif (!same_origin_request() || !$pu) $error = 'Anfrage abgelehnt.';
-        elseif ($how = totp_check_login($pu, (string)($_POST['code'] ?? ''))) {
-            auth_finish_login($pu, !empty($pending['remember']), $how === 'recovery' ? 'mit Wiederherstellungscode' : '2FA');
-            if ($how === 'recovery') audit('Wiederherstellungscode benutzt', count(json_decode(user_load((int)$pu['id'])['totp_recovery'], true) ?: []) . ' übrig', 'security');
-            header('Location: ' . me_after_login($next));   // 6.6: eigene Startseite
+        elseif ($is_num && !$pv_totp) $error = 'Der Code aus der App ist bei dieser Anmeldung schon bestätigt – bitte einen anderen Faktor benutzen.';
+        elseif (!$is_num && !$pv_rec) $error = !empty($pending['rec']) ? 'Je Anmeldung geht nur ein Wiederherstellungscode.' : 'Das ist kein gültiger Code.';
+        elseif ($how = totp_check_login($pu, $code)) {
+            [$pu2, $complete] = auth_pending_add($how === 'recovery' ? 'recovery' : 'totp');
+            if ($how === 'recovery') audit('Wiederherstellungscode benutzt', 'ersetzt einen fehlenden Faktor · Stufe ' . SEC_LEVELS[sec_level($pu)][0] . ' bleibt · ' . count(json_decode(user_load((int)$pu['id'])['totp_recovery'], true) ?: []) . ' übrig', 'security', $pu);
+            if ($complete) {
+                auth_pending_finish($pu, $how === 'recovery' ? 'mit Wiederherstellungscode' : '2FA');
+                header('Location: ' . me_after_login($next));   // 6.6: eigene Startseite
+                exit;
+            }
+            header('Location: admin.php?next=' . urlencode($next) . '&msg=' . urlencode('Bestätigt – jetzt noch den nächsten Faktor.'));
             exit;
         } else {
             auth_register_fail();
@@ -195,7 +215,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
     // Offener Passwortwechsel: nur das eigene Konto ist bedienbar
-    if (!empty($me['must_change_pw']) && empty($me['preview']) && !in_array($act, ['logout', 'account_save', 'totp_begin', 'totp_confirm', 'totp_disable', 'totp_recovery', 'session_revoke', 'account_logout_everywhere', 'preview_end'], true)) {
+    if (!empty($me['must_change_pw']) && empty($me['preview']) && !in_array($act, ['logout', 'account_save', 'totp_begin', 'totp_confirm', 'totp_disable', 'totp_recovery', 'wa_rename', 'wa_delete', 'wa_cls', 'sec_level', 'session_revoke', 'account_logout_everywhere', 'preview_end'], true)) {
         header('Location: admin.php?tab=account&error=' . urlencode('Bitte zuerst dein Passwort ändern.'));
         exit;
     }
@@ -336,9 +356,11 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'totp_disable':
             case 'totp_recovery':
                 $row = $db->query('SELECT password_hash FROM users WHERE id = ' . (int)$me['id'])->fetchColumn();
-                if (!password_verify((string)($_POST['current'] ?? ''), $row)) throw new InvalidArgumentException('Das Passwort ist falsch.');
+                // 9.7: statt Passwort geht auch eine frische Bestätigung mit Passkey
+                if (!password_verify((string)($_POST['current'] ?? ''), $row) && !(($_POST['current'] ?? '') === '' && !empty($_POST['wa_ok']) && webauthn_stepup_take((int)$me['id'])))
+                    throw new InvalidArgumentException('Das Passwort ist falsch.');
                 if ($act === 'totp_disable') {
-                    if (password_policy()['admin_2fa'] && $i_am_admin) throw new InvalidArgumentException('Für Administratoren ist Zwei-Faktor Pflicht (Sicherheit → Richtlinie).');
+                    if ($b = webauthn_factor_remove_block(user_load((int)$me['id']), 'totp')) throw new InvalidArgumentException($b . ' (Sicherheit → Richtlinie)');
                     totp_disable((int)$me['id']);
                     audit('Zwei-Faktor-Anmeldung ausgeschaltet', '', 'security');
                     $msg = 'Zwei-Faktor-Anmeldung ausgeschaltet.';
@@ -350,6 +372,59 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     header('Location: admin.php?tab=account&totp=codes#tfa');
                     exit;
                 }
+                break;
+
+            // ----- 9.7: Passkeys & Sicherheitsschlüssel (eigenes Konto; Hinzufügen läuft über webauthn.php) -----
+            case 'wa_rename':
+                if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+                $wk = webauthn_get((int)$me['id'], (int)($_POST['id'] ?? 0));
+                if (!$wk) throw new InvalidArgumentException('Diesen Schlüssel gibt es nicht (mehr).');
+                webauthn_rename((int)$me['id'], (int)$wk['id'], (string)($_POST['name'] ?? ''));
+                audit('Passkey umbenannt', $wk['name'] . ' → ' . webauthn_clean_name((string)($_POST['name'] ?? ''), 'Schlüssel'), 'info');
+                $msg = 'Name gespeichert.';
+                break;
+
+            case 'wa_cls':   // unklare Art nur zur strengeren „Sicherheitsschlüssel“ korrigieren
+                if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+                $wk = webauthn_get((int)$me['id'], (int)($_POST['id'] ?? 0));
+                webauthn_set_class((int)$me['id'], (int)($_POST['id'] ?? 0), (string)($_POST['cls'] ?? ''));
+                audit('Passkey-Art geändert', ($wk['name'] ?? '') . ' → Sicherheitsschlüssel', 'security');
+                $msg = 'Als Sicherheitsschlüssel eingetragen.';
+                break;
+
+            case 'sec_level':   // 9.7: Sicherheitsstufe (Standard / 2FA / 3FA / 4FA) – jede Änderung mit den Faktoren der aktuellen Stufe
+                if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+                $full = user_load((int)$me['id']);
+                if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
+                $proof = webauthn_proof_take((int)$full['id']);
+                if ((string)$full['password_hash'] !== '' && password_verify((string)($_POST['current'] ?? ''), (string)$full['password_hash'])) $proof[] = 'password';
+                $code = trim((string)($_POST['code'] ?? ''));
+                if ($code !== '' && preg_match('/^\d{3}\s?\d{3}$/', $code) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $code) === 'totp') $proof[] = 'totp';
+                $old_level = sec_level($full);
+                $new_level = (string)($_POST['level'] ?? '');
+                try { sec_set_level($full, $new_level, $proof); }
+                catch (InvalidArgumentException $e) {
+                    if (!in_array('password', $proof, true) || sec_missing(sec_required($full), $proof) > 0) { auth_register_fail(); auth_account_fail((string)$full['username'], $full); }
+                    audit('Sicherheitsstufe: Änderung abgelehnt', SEC_LEVELS[$old_level][0] . ' → ' . (SEC_LEVELS[$new_level][0] ?? '?') . ' · ' . $e->getMessage(), 'security');
+                    throw $e;
+                }
+                $_SESSION['auth']['factors'] = array_values(array_unique(array_merge((array)($_SESSION['auth']['factors'] ?? ['password']), $proof)));
+                audit('Sicherheitsstufe geändert', SEC_LEVELS[$old_level][0] . ' → ' . SEC_LEVELS[$new_level][0] . ' · bestätigt mit ' . implode(' + ', $proof), 'security');
+                $msg = 'Sicherheitsstufe: ' . SEC_LEVELS[$new_level][0] . '.';
+                break;
+
+            case 'wa_delete':
+                if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+                $full = user_load((int)$me['id']);
+                if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
+                if (!webauthn_reauth_ok($full, (string)($_POST['confirm'] ?? ''), !empty($_POST['wa_ok']))) {
+                    auth_register_fail(); auth_account_fail((string)$full['username'], $full);
+                    audit('Passkey entfernen: Bestätigung falsch', '', 'security');
+                    throw new InvalidArgumentException('Zum Entfernen bitte mit Passwort, 2FA-Code oder einem Passkey bestätigen.');
+                }
+                $wk = webauthn_delete($full, (int)($_POST['id'] ?? 0));
+                audit('Passkey entfernt', $wk['name'] . ' · ' . webauthn_kind_label($wk), 'security');
+                $msg = '„' . $wk['name'] . '“ entfernt.';
                 break;
 
             case 'session_revoke':
@@ -519,7 +594,9 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$u) break;
                 $assert_can_touch($u);
                 totp_disable((int)$u['id']);
-                audit('Zwei-Faktor zurückgesetzt', $u['username'], 'security');
+                $wn = webauthn_delete_all((int)$u['id']);   // 9.7: auch Passkeys/Sicherheitsschlüssel + Sicherheitsstufe zurück auf Standard
+                $db->prepare("UPDATE users SET sec_level = '' WHERE id = ?")->execute([(int)$u['id']]);
+                audit('Zwei-Faktor zurückgesetzt', $u['username'] . ($wn ? ' · ' . $wn . ' Passkey(s) entfernt' : ''), 'security');
                 $msg = 'Zwei-Faktor für „' . $u['username'] . '“ zurückgesetzt.';
                 break;
 
@@ -940,7 +1017,7 @@ if ($mode === 'panel') {
     if (!isset($TABS[$tab])) $tab = 'account';
     // Pflichten zuerst: Passwort ändern bzw. Zwei-Faktor für Admins einrichten
     $must_pw = !empty($me['must_change_pw']) && empty($me['preview']);
-    $must_2fa = !$must_pw && empty($me['preview']) && !empty($me['role_is_system']) && password_policy()['admin_2fa'] && $me['totp_secret'] === '';
+    $must_2fa = !$must_pw && empty($me['preview']) && !empty($me['role_is_system']) && password_policy()['admin_2fa'] && !user_has_2fa($me);   // 9.7: Passkey zählt
     if ($must_pw || $must_2fa) $tab = 'account';
     $pol = password_policy();
 
@@ -985,6 +1062,9 @@ if ($mode === 'panel') {
         exit;
     }
 
+    $wa_ids = array_flip(webauthn_user_ids());   // 9.7: Konten mit Passkey/Sicherheitsschlüssel (zählen als 2FA)
+    $has2 = function (array $u) use ($wa_ids): bool { return (string)($u['totp_secret'] ?? '') !== '' || isset($wa_ids[(int)$u['id']]); };
+    $lvl_badge = function (array $u): string { $b = sec_badge($u); return $b === '' ? '' : '<span class="bdg ok" title="Sicherheitsstufe ' . e(SEC_LEVELS[sec_level($u)][0]) . '">' . $b . '</span>'; };
     $roles = $db->query('SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id) AS user_count FROM roles r ORDER BY r.is_system DESC, r.id')->fetchAll();
     $settings = site_settings();
     $flash = $_GET['msg'] ?? '';
@@ -1022,7 +1102,7 @@ if ($mode === 'panel') {
         $recent = $db->query('SELECT * FROM audit_log ORDER BY id DESC LIMIT 8')->fetchAll();
         $stats['online'] = (int)$db->query("SELECT COUNT(DISTINCT user_id) FROM user_sessions WHERE last_seen > datetime('now','localtime','-15 minutes')")->fetchColumn();
         $stats['sessions'] = (int)$db->query('SELECT COUNT(*) FROM user_sessions')->fetchColumn();
-        $stats['tfa'] = (int)$db->query("SELECT COUNT(*) FROM users WHERE active = 1 AND totp_secret <> ''")->fetchColumn();
+        $stats['tfa'] = (int)$db->query("SELECT COUNT(*) FROM users u WHERE active = 1 AND (totp_secret <> '' OR EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id))")->fetchColumn();
         $stats['blocked'] = count(ip_rules());
         $ann = announcement();
     }
@@ -1138,6 +1218,8 @@ if ($mode === 'panel') {
         $totp_codes = ($_GET['totp'] ?? '') === 'codes' ? ($_SESSION['totp_codes'] ?? []) : [];
         unset($_SESSION['totp_codes']);
         $recovery_left = count(json_decode($me['totp_recovery'] ?: '[]', true) ?: []);
+        $my_keys = webauthn_list((int)$me['id']);   // 9.7
+        $my_pw = (int)(user_load((int)$me['id'])['pw_set'] ?? 1) !== 0;
     }
 
     // Befehlspalette (Strg+K)
@@ -1208,7 +1290,9 @@ function bytes(int $b): string {
     'totp'     => ['🔐', 'System // Zweiter Faktor', 'Bestätigen', 'Code aus deiner Authenticator-App eingeben'],
     'register' => ['🎟️', 'System // Einladung', 'Konto erstellen', 'Du wurdest eingeladen – lege dein Konto an'],
     'signup'   => ['✨', 'GhostNode // Registrierung', 'Konto erstellen', 'Ein Konto für die ganze GhostNode-Webseite'],
-][$mode]; ?>
+][$mode];
+if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])][0] . ': noch ' . $pv_left . ' von ' . $pv_need . ' Faktoren – wähle selbst, welche' : 'Bestätige mit einem zweiten Faktor')
+    . ' (' . implode(', ', array_filter([$pv_totp ? 'Code aus der App' : '', in_array('passkey', $pv_cls, true) ? 'Passkey' : '', in_array('key', $pv_cls, true) ? 'Sicherheitsschlüssel' : ''])) . ')'; ?>
 <div class="wrapper">
     <div class="gate">
         <div class="gate-box">
@@ -1224,16 +1308,25 @@ function bytes(int $b): string {
             <?php if ($mode === 'setup'): ?><div class="info">Willkommen! Das Dashboard hat noch kein Konto. Wer dieses Formular als Erstes ausfüllt, wird Administrator – also am besten direkt nach dem Hochladen erledigen.</div><?php endif; ?>
 
             <?php if ($mode === 'totp'): ?>
+                <?php if ($pv_need > 1): ?><ol class="wa-steps" aria-label="Faktoren dieser Anmeldung"><?php foreach (SEC_FACTORS as $fk => $fl): if (!$pv_av[$fk]) continue; ?><li class="<?php echo in_array($fk, $pv_done, true) ? 'done' : ''; ?>"><?php echo in_array($fk, $pv_done, true) ? '✓' : '○'; ?> <?php echo e($fl); ?></li><?php endforeach; ?><?php if (!empty($pending['rec'])): ?><li class="done">✓ Wiederherstellungscode (ersetzt einen Faktor)</li><?php endif; ?></ol><?php endif; ?>
+                <?php if (!empty($pv_keys)): ?>
+                    <?php foreach ($pv_cls as $pc): ?><button type="button" class="btn <?php echo $pc === $pv_cls[0] ? 'btn-gold ' : ''; ?>wa-btn" data-wa-need data-wa-login="second" data-wa-cls="<?php echo $pc; ?>" hidden <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>><?php echo $pc === 'key' ? '🗝️ Mit Sicherheitsschlüssel bestätigen' : '🔑 Mit Passkey bestätigen'; ?></button><?php endforeach; ?>
+                    <p class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys – nutze einen anderen Browser<?php echo !empty($pv_totp) ? ' oder den Code aus der App' : ''; ?>.</p>
+                    <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
+                    <?php if (!empty($pv_totp)): ?><div class="or-sep"><span>oder</span></div><?php endif; ?>
+                <?php endif; ?>
                 <form method="POST" autocomplete="off">
                     <input type="hidden" name="next" value="<?php echo e($next); ?>">
+                    <?php if (!empty($pv_totp) || !empty($pv_rec)): ?>
                     <div class="field-wrap">
-                        <label class="field" for="code">6-stelliger Code oder Wiederherstellungscode</label>
+                        <label class="field" for="code"><?php echo $pv_totp ? ($pv_rec ? '6-stelliger Code oder Wiederherstellungscode' : '6-stelliger Code aus der App') : 'Wiederherstellungscode (ersetzt einen fehlenden Faktor)'; ?></label>
                         <input type="text" id="code" name="code" required autofocus inputmode="numeric" autocomplete="one-time-code" maxlength="12" class="code-input" placeholder="123 456">
                     </div>
                     <button type="submit" name="totp_login" class="btn btn-gold" <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>Bestätigen</button>
+                    <?php endif; ?>
                     <button type="submit" name="totp_cancel" class="btn" formnovalidate style="margin-top: 8px;">Abbrechen</button>
                 </form>
-                <p class="muted small" style="text-align: center;">Handy verloren? Nutze einen deiner Wiederherstellungscodes (Format <code>abcd-efgh</code>) oder bitte einen Administrator, die Zwei-Faktor-Anmeldung zurückzusetzen.</p>
+                <p class="muted small" style="text-align: center;"><?php if (!empty($pv_rec)): ?>Gerät verloren? Nutze einen deiner Wiederherstellungscodes (Format <code>abcd-efgh</code>) oder bitte einen Administrator, die Zwei-Faktor-Anmeldung zurückzusetzen.<?php else: ?>Schlüssel verloren? Bitte einen Administrator, die Zwei-Faktor-Anmeldung zurückzusetzen.<?php endif; ?></p>
             <?php elseif ($mode === 'signup'): ?>
                 <?php if (acc_open()): ?>
                     <?php if (acc_discord_ready()): ?><a class="btn btn-discord" href="auth-discord.php?go=register">🎮 Mit Discord registrieren</a><div class="or-sep"><span>oder</span></div><?php endif; ?>
@@ -1298,6 +1391,7 @@ function bytes(int $b): string {
                     <button type="submit" name="login" class="btn btn-gold" <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>Zugriff anfordern</button>
                 <?php endif; ?>
             </form>
+            <?php if ($mode === 'login'): ?><div class="or-sep" data-wa-need hidden><span>oder</span></div><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" hidden <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>🔑 Mit Passkey anmelden</button><button type="button" class="btn wa-btn" data-wa-need data-wa-login="passwordless" data-wa-cls="key" hidden <?php echo ($locked ?? 0) ? 'disabled' : ''; ?>>🗝️ Mit Sicherheitsschlüssel anmelden</button><p class="muted small" data-wa-need hidden>Ohne Passwort nur mit PIN, Fingerabdruck oder Gesicht am Gerät bzw. Stick. Stick ohne gespeicherte Anmeldung? Erst oben den Benutzernamen eintragen.</p><p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p><?php endif; ?>
             <?php if ($mode === 'login' && acc_discord_ready()): ?><div class="or-sep"><span>oder</span></div><a class="btn btn-discord" href="auth-discord.php?go=login&amp;next=<?php echo e(rawurlencode($next)); ?>">🎮 Mit Discord anmelden</a><?php endif; ?>
             <?php if ($mode === 'login'): ?><p class="muted small" style="text-align: center; margin-top: 14px;"><?php if (acc_open()): ?>Neu hier? <a href="admin.php?signup=1">Konto erstellen</a> · <?php endif; ?><?php if (acc_reg_mode() !== 'off'): ?>Du hast einen Einladungscode? <a href="admin.php?invite=-">Einlösen</a><?php endif; ?></p><?php endif; ?>
             <?php endif; ?>
@@ -1441,7 +1535,7 @@ function bytes(int $b): string {
                     <small>@<?php echo e($dd['username']); ?> · <span style="color: <?php echo e($dd['role_color']); ?>; --rc: <?php echo e($dd['role_color']); ?>;"><?php echo e($dd['role_name']); ?></span> · <?php echo $dd['active'] ? '<span class="dot-ok">aktiv</span>' : '<span class="dot-off">deaktiviert</span>'; ?></small>
                     <small>dabei seit <?php echo e(date('d.m.Y', strtotime($dd['created_at']))); ?> · Passwort geändert <?php echo e(ago($dd['password_changed'])); ?><?php echo $dd['invited_by'] ? ' · eingeladen von ' . e($dd['invited_by']) : ''; ?></small>
                     <div class="badges">
-                        <?php echo $dd['totp_secret'] !== '' ? '<span class="bdg ok">🔐 2FA aktiv</span>' : '<span class="bdg">🔓 ohne 2FA</span>'; ?>
+                        <?php echo $has2($dd) ? '<span class="bdg ok">🔐 2FA aktiv</span>' : '<span class="bdg">🔓 ohne 2FA</span>'; ?><?php echo $lvl_badge($dd); ?>
                         <?php if ($dd['must_change_pw']): ?><span class="bdg warn">🔑 muss Passwort ändern</span><?php endif; ?>
                         <?php if ($dd['expires_at']): ?><span class="bdg <?php echo user_expired($dd) ? 'bad' : 'warn'; ?>">⌛ <?php echo user_expired($dd) ? 'abgelaufen' : 'läuft ab'; ?> <?php echo e(date('d.m.Y', strtotime($dd['expires_at']))); ?></span><?php endif; ?>
                         <?php if ($dd['note'] !== ''): ?><span class="bdg">📝 <?php echo e($dd['note']); ?></span><?php endif; ?>
@@ -1451,7 +1545,7 @@ function bytes(int $b): string {
                     <?php if ($can_um && ($dd['role_is_system'] ? !empty($me['role_is_system']) : true)): ?>
                         <button type="button" class="btn btn-sm btn-gold" data-user-edit="<?php echo e(json_encode(['id' => $dd['id'], 'username' => $dd['username'], 'display_name' => $dd['display_name'], 'role_id' => $dd['role_id'], 'active' => $dd['active'], 'note' => $dd['note'], 'expires_at' => $dd['expires_at'] ? substr($dd['expires_at'], 0, 10) : '', 'must_change_pw' => $dd['must_change_pw']])); ?>">✎ Bearbeiten</button>
                     <?php endif; ?>
-                    <?php if (can('security.manage') && $dd['totp_secret'] !== ''): ?>
+                    <?php if (can('security.manage') && $has2($dd)): ?>
                         <form method="POST" onsubmit="return confirm('Zwei-Faktor für diesen Benutzer zurücksetzen?');"><input type="hidden" name="tab" value="users"><input type="hidden" name="back_user" value="<?php echo (int)$dd['id']; ?>"><input type="hidden" name="action" value="user_2fa_reset"><input type="hidden" name="id" value="<?php echo (int)$dd['id']; ?>"><button class="btn btn-sm">🔓 2FA zurücksetzen</button></form>
                     <?php endif; ?>
                     <?php if (can('sessions.manage') && $detail_sessions): ?>
@@ -1514,7 +1608,7 @@ function bytes(int $b): string {
                     <tbody>
                     <?php foreach ($users as $u):
                         $online = !empty($u['online']);
-                        $flags = trim(($u['active'] ? 'active' : 'off') . ($online ? ' online' : '') . ($u['totp_secret'] === '' ? ' no2fa' : '') . ($u['expires_at'] ? ' expiring' : '') . ($u['must_change_pw'] ? ' must' : ''));
+                        $flags = trim(($u['active'] ? 'active' : 'off') . ($online ? ' online' : '') . (!$has2($u) ? ' no2fa' : '') . ($u['expires_at'] ? ' expiring' : '') . ($u['must_change_pw'] ? ' must' : ''));
                         $touch = !$u['is_system'] || !empty($me['role_is_system']); ?>
                         <tr class="<?php echo $u['active'] ? '' : 'off'; ?>" data-role="<?php echo (int)$u['role_id']; ?>" data-flags="<?php echo $flags; ?>" data-search="<?php echo e(mb_strtolower($u['username'] . ' ' . $u['display_name'] . ' ' . $u['note'] . ' ' . $u['last_ip'])); ?>">
                             <?php if ($can_um): ?><td class="cb"><?php if ($touch): ?><input type="checkbox" name="ids[]" value="<?php echo (int)$u['id']; ?>" form="bulkForm" class="u-cb"><?php endif; ?></td><?php endif; ?>
@@ -1522,7 +1616,7 @@ function bytes(int $b): string {
                             <td><span class="role-pill" style="--rc: <?php echo e($u['role_color']); ?>;"><?php echo e($u['role_name']); ?></span><?php if (function_exists('sv_is_superuser') && sv_is_superuser($u)): ?> <span class="role-pill" style="--rc: #ff5ec4;" title="Darf Server-Aufträge geben (ghostnode superuser)">SuperUser</span><?php endif; ?></td>
                             <td>
                                 <?php echo $u['active'] ? (user_expired($u) ? '<span class="dot-off">abgelaufen</span>' : '<span class="dot-ok">aktiv</span>') : '<span class="dot-off">deaktiviert</span>'; ?>
-                                <span class="mini-badges"><?php echo $u['totp_secret'] !== '' ? '<i title="Zwei-Faktor aktiv">🔐</i>' : ''; ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">🔑</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '">⌛</i>' : ''; ?></span>
+                                <span class="mini-badges"><?php echo $has2($u) ? '<i title="Zwei-Faktor aktiv">🔐</i>' : ''; ?><?php echo $lvl_badge($u); ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">🔑</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '">⌛</i>' : ''; ?></span>
                             </td>
                             <td><?php echo e(ago($u['last_login'])); ?><?php echo $u['last_ip'] ? '<small class="muted"> · ' . e($u['last_ip']) . '</small>' : ''; ?></td>
                             <td><?php echo (int)$u['session_count']; ?><?php echo $online ? ' <span class="dot-ok">online</span>' : ''; ?></td>
@@ -1763,10 +1857,10 @@ function bytes(int $b): string {
                 <?php if (!$locks): ?><div class="muted small">Keine.</div><?php endif; ?>
             </div>
             <div class="panel">
-                <div class="panel-title"><span>// 🔐 Zwei-Faktor-Status</span><span class="muted small"><?php echo count(array_filter($users, function ($u) { return $u['totp_secret'] !== ''; })); ?>/<?php echo count($users); ?> geschützt</span></div>
+                <div class="panel-title"><span>// 🔐 Zwei-Faktor-Status</span><span class="muted small"><?php echo count(array_filter($users, $has2)); ?>/<?php echo count($users); ?> geschützt</span></div>
                 <?php foreach ($users as $u): ?>
                     <div class="kv"><span class="ucell"><?php echo avatar($u); ?><span><b><?php echo e($u['display_name'] ?: $u['username']); ?></b> <small class="muted"><?php echo e($u['role_name']); ?> · Passwort <?php echo e(ago($u['password_changed'])); ?></small></span></span>
-                        <?php if ($u['totp_secret'] !== ''): ?>
+                        <?php if ($has2($u)): ?>
                             <form method="POST" onsubmit="return confirm('Zwei-Faktor zurücksetzen?');"><input type="hidden" name="tab" value="security"><input type="hidden" name="action" value="user_2fa_reset"><input type="hidden" name="id" value="<?php echo (int)$u['id']; ?>"><span class="bdg ok">🔐 aktiv</span> <button class="btn btn-sm" title="Zurücksetzen">↺</button></form>
                         <?php else: ?><span class="bdg <?php echo $u['is_system'] ? 'warn' : ''; ?>">🔓 aus</span><?php endif; ?></div>
                 <?php endforeach; ?>
@@ -2180,10 +2274,70 @@ function bytes(int $b): string {
                     <form method="POST"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="totp_begin"><button class="btn btn-gold" style="width: 100%;">🔐 Zwei-Faktor einrichten</button></form>
                 <?php else: ?>
                     <p class="muted">Beim Anmelden wird nach dem Passwort ein Code aus deiner App abgefragt. Noch <b><?php echo $recovery_left; ?></b> von 8 Wiederherstellungscodes übrig.</p>
-                    <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><input type="password" name="current" required placeholder="Passwort zur Bestätigung" autocomplete="current-password">
+                    <form method="POST" class="ip-add"<?php echo $my_keys ? ' data-wa-confirm data-wa-has="1"' : ''; ?>><input type="hidden" name="tab" value="account"><input type="hidden" name="wa_ok" value=""><input type="password" name="current" <?php echo $my_keys ? '' : 'required '; ?>placeholder="<?php echo $my_keys ? 'Passwort (leer = mit Passkey bestätigen)' : 'Passwort zur Bestätigung'; ?>" aria-label="Passwort zur Bestätigung" autocomplete="current-password">
                         <button name="action" value="totp_recovery" class="btn btn-sm">♻ Neue Codes</button>
                         <button name="action" value="totp_disable" class="btn btn-sm btn-danger" onclick="return confirm('Zwei-Faktor wirklich ausschalten?');">Ausschalten</button></form>
                 <?php endif; ?>
+            </div>
+            <div class="panel" id="passkeys">
+                <div class="panel-title"><span>// 🔑 Passkeys &amp; Sicherheitsschlüssel</span><?php echo $my_keys ? '<span class="dot-ok">' . count($my_keys) . ' aktiv</span>' : '<span class="dot-off">keine</span>'; ?></div>
+                <p class="muted">Anmelden mit Fingerabdruck, Gesicht oder Geräte-PIN – oder mit einem USB-/NFC-Stick (z. B. YubiKey). Ein Passkey zählt als zweiter Faktor; mit PIN oder Biometrie am Gerät klappt auch „Mit Passkey anmelden“ ganz ohne Passwort.</p>
+                <p class="muted small">Tipp: Richte zwei ein (z. B. Handy und Stick), falls einer verloren geht.</p>
+                <p class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys – zum Einrichten bitte einen aktuellen Browser nutzen.</p>
+                <?php $mfull = user_load((int)$me['id']); foreach ($my_keys as $wk): $wkind = webauthn_kind($wk); $wa_block = webauthn_factor_remove_block($mfull, $wkind, (int)$wk['id']); ?>
+                    <div class="wa-key">
+                        <span class="wa-ic" aria-hidden="true"><?php echo $wkind === 'passkey' ? '🔑' : '🗝️'; ?></span>
+                        <div class="wa-main">
+                            <b><?php echo e($wk['name']); ?></b> <span class="bdg"><?php echo e(webauthn_kind_label($wk)); ?></span><?php if (!empty($wk['flagged'])): ?> <span class="bdg warn" title="Der Zähler des Schlüssels ist zurückgesprungen – möglicherweise wurde er kopiert.">⚠ auffällig</span><?php endif; ?>
+                            <small>hinzugefügt <?php echo e(ago($wk['created'])); ?> · <?php echo $wk['last_used'] ? 'zuletzt benutzt ' . e(ago($wk['last_used'])) : 'noch nie benutzt'; ?></small>
+                            <details class="wa-more"><summary>Umbenennen oder entfernen</summary>
+                                <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="wa_rename"><input type="hidden" name="id" value="<?php echo (int)$wk['id']; ?>">
+                                    <input type="text" name="name" maxlength="60" required value="<?php echo e($wk['name']); ?>" aria-label="Neuer Name"><button class="btn btn-sm">Umbenennen</button></form>
+                                <?php if ($wkind === 'passkey' && !empty($wk['cls_amb'])): ?>
+                                <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="wa_cls"><input type="hidden" name="id" value="<?php echo (int)$wk['id']; ?>"><input type="hidden" name="cls" value="key">
+                                    <span class="muted small">Art unklar – ist das ein Stick (YubiKey o. ä.)?</span><button class="btn btn-sm">Als Sicherheitsschlüssel eintragen</button></form>
+                                <?php endif; ?>
+                                <?php if ($wa_block): ?><p class="muted small"><?php echo e($wa_block); ?></p><?php else: ?>
+                                <form method="POST" class="ip-add" data-wa-confirm data-wa-has="1"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="wa_delete"><input type="hidden" name="id" value="<?php echo (int)$wk['id']; ?>"><input type="hidden" name="wa_ok" value="">
+                                    <input type="password" name="confirm" autocomplete="current-password" placeholder="Passwort oder 2FA-Code (leer = mit Passkey)" aria-label="Bestätigung: Passwort oder 2FA-Code, leer lassen für Passkey"><button class="btn btn-sm btn-danger">Entfernen</button></form>
+                                <?php endif; ?>
+                                <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
+                            </details>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+                <form method="POST" class="wa-add" data-wa-add data-wa-has="<?php echo $my_keys ? '1' : '0'; ?>">
+                    <label class="field" for="waName">Name (z. B. „YubiKey blau“, „Handy“)</label>
+                    <input type="text" id="waName" name="wa_name" maxlength="60" autocomplete="off" placeholder="Mein Passkey">
+                    <?php if ($my_pw || $me['totp_secret'] !== '' || $my_keys): ?>
+                        <label class="field" for="waConf">Passwort oder 2FA-Code zur Bestätigung<?php echo $my_keys ? ' (leer = mit vorhandenem Passkey bestätigen)' : ''; ?></label>
+                        <input type="password" id="waConf" name="wa_confirm" autocomplete="current-password" <?php echo $my_keys ? '' : 'required'; ?>>
+                    <?php endif; ?>
+                    <button type="button" class="btn btn-gold wa-btn" data-wa-register data-wa-need hidden>＋ Passkey oder Sicherheitsschlüssel hinzufügen</button>
+                    <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
+                </form>
+            </div>
+            <?php $sl_full = user_load((int)$me['id']); $sl_cur = sec_level($sl_full); $sl_av = sec_available($sl_full); $sl_have = count(array_filter($sl_av)); $sl_need = sec_required($sl_full);
+                  $sl_desc = ['' => 'Passwort + ein zweiter Faktor, falls einer eingerichtet ist (wie bisher)', '2fa' => 'Passwort + einer davon: Code, Passkey oder Sicherheitsschlüssel – du wählst beim Anmelden',
+                              '3fa' => 'Passwort + zwei verschiedene Arten – du wählst beim Anmelden, welche zwei', '4fa' => 'Passwort + Code + Passkey + Sicherheitsschlüssel (alle drei)']; ?>
+            <div class="panel" id="seclevel">
+                <div class="panel-title"><span>// 🛡️ Sicherheitsstufe</span><span class="bdg ok"><?php echo e(SEC_LEVELS[$sl_cur][0]); ?></span></div>
+                <p class="muted">Lege fest, wie viele Faktoren deine Anmeldung braucht. Welche du benutzt, entscheidest du bei jeder Anmeldung selbst. „Mit Passkey anmelden“ ersetzt das Passwort und zählt als Passkey – fehlende Faktoren werden danach abgefragt.</p>
+                <ul class="wa-have" aria-label="Eingerichtete Faktoren"><?php foreach (SEC_FACTORS as $fk => $fl): ?><li class="<?php echo $sl_av[$fk] ? 'on' : ''; ?>"><?php echo $sl_av[$fk] ? '✓' : '✕'; ?> <?php echo e($fl); ?></li><?php endforeach; ?></ul>
+                <form method="POST" class="wa-level" autocomplete="off"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="sec_level"><input type="hidden" name="wa_ok" value="">
+                    <fieldset><legend class="field">Stufe wählen</legend>
+                    <?php foreach (SEC_LEVELS as $lk => [$ln, $lnum]): $l_ok = $sl_have >= $lnum; ?>
+                        <label class="wa-lv<?php echo $lk === $sl_cur ? ' cur' : ''; ?><?php echo $l_ok ? '' : ' off'; ?>"><input type="radio" name="level" value="<?php echo e($lk); ?>" <?php echo $lk === $sl_cur ? 'checked' : ''; ?> <?php echo $l_ok ? '' : 'disabled'; ?>>
+                            <span><b><?php echo e($ln); ?></b><small><?php echo e($sl_desc[$lk]); ?><?php echo $l_ok ? '' : ' · noch nicht möglich: ' . $lnum . ' Arten nötig, ' . $sl_have . ' eingerichtet'; ?></small></span></label>
+                    <?php endforeach; ?>
+                    </fieldset>
+                    <p class="muted small">Zum Ändern (auch zum Senken) bestätigst du mit Passwort<?php echo $sl_need ? ' und ' . ($sl_need === 1 ? 'einem Faktor' : $sl_need . ' verschiedenen Faktoren') . ' deiner aktuellen Stufe' : ''; ?>.</p>
+                    <?php if ($my_pw): ?><input type="password" name="current" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort zur Bestätigung" required><?php endif; ?>
+                    <?php if ($sl_need && $sl_av['totp']): ?><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="2FA-Code" aria-label="2FA-Code aus der App" class="code-input"><?php endif; ?>
+                    <?php if ($sl_need): foreach (['passkey' => '🔑 Passkey bestätigen', 'key' => '🗝️ Sicherheitsschlüssel bestätigen'] as $c => $l): if ($sl_av[$c]): ?><button type="button" class="btn btn-sm" data-wa-need data-wa-prove="<?php echo $c; ?>" hidden><?php echo $l; ?></button> <?php endif; endforeach; endif; ?>
+                    <button class="btn btn-gold wa-btn">Stufe speichern</button>
+                    <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
+                </form>
             </div>
             <div class="panel">
                 <div class="panel-title"><span>// 🖥️ Meine Geräte (<?php echo count($my_sessions); ?>)</span></div>
@@ -2221,6 +2375,7 @@ function bytes(int $b): string {
 
 <script src="assets/js/qr.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/qr.js'); ?>"></script>
 <script src="assets/js/admin.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/admin.js'); ?>"></script>
+<script src="assets/js/webauthn.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/webauthn.js'); ?>"></script>
 <script src="assets/js/gender.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/gender.js'); ?>"></script>
 </body>
 </html>

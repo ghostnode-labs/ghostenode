@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 4;
+const SITE_SCHEMA_VERSION = 5;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -242,6 +242,33 @@ function site_migrate(PDO $db): void {
                 attachments         INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_inbox_user ON inbox_mail(user_id, received);
+        ");
+    }
+    if ($version < 5) {
+        // 9.7: Passkeys & Sicherheitsschlüssel (WebAuthn, inc/core/webauthn.php) + Sicherheitsstufe je Konto (users.sec_level: '' | 2fa | 3fa | 4fa) – cred_hash = SHA-256 der Schlüssel-ID (feste Länge, eindeutig auch unter MySQL)
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS webauthn_credentials (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                cred_hash       TEXT NOT NULL UNIQUE,
+                cred_id         TEXT NOT NULL,
+                public_key      TEXT NOT NULL,
+                alg             INTEGER NOT NULL,
+                sign_count      INTEGER NOT NULL DEFAULT 0,
+                transports      TEXT NOT NULL DEFAULT '',
+                aaguid          TEXT NOT NULL DEFAULT '',
+                name            TEXT NOT NULL DEFAULT '',
+                backup_eligible INTEGER NOT NULL DEFAULT 0,
+                backup_state    INTEGER NOT NULL DEFAULT 0,
+                uv_init         INTEGER NOT NULL DEFAULT 0,
+                flagged         INTEGER NOT NULL DEFAULT 0,
+                cls             TEXT NOT NULL DEFAULT 'passkey',   -- passkey | key (Sicherheitsschlüssel), bei der Registrierung bestimmt
+                cls_amb         INTEGER NOT NULL DEFAULT 0,        -- 1 = unklar → darf zu „key“ korrigiert werden
+                created         TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+                last_used       TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_webauthn_user ON webauthn_credentials(user_id);
+            ALTER TABLE users ADD COLUMN sec_level TEXT NOT NULL DEFAULT '';
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

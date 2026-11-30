@@ -117,8 +117,8 @@ function oidc_user_allowed(array $app, ?array $u): bool {
     $perms = $u['permissions'] ?? wa_permissions($u);
     if (!in_array($perm, $perms, true)) return false;
     // Apps mit eigenem Recht (z. B. Gameserver-Panel) umgehen per SSO deren eigene Zwei-Faktor-Abfrage –
-    // darum muss das Konto auf der Webseite Zwei-Faktor eingerichtet haben.
-    return (string)($u['totp_secret'] ?? '') !== '';
+    // darum muss das Konto auf der Webseite Zwei-Faktor eingerichtet haben (Authenticator-App oder – 9.7 – Passkey/Sicherheitsschlüssel).
+    return user_has_2fa($u);
 }
 
 // ---------------------------------------------------------------- Dienst-Apps (vom Root-Script angelegt: Gameserver-Panel, Mastodon)

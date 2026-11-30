@@ -6,7 +6,8 @@ if (!function_exists('ac_checks')) {
         $now = $now ?: time();
         $pwAge = ($t = strtotime((string)($u['password_changed'] ?? ''))) ? intdiv($now - $t, 86400) : null;
         $out = [];
-        $out[] = [($u['totp_secret'] ?? '') !== '', '🔐', ($u['totp_secret'] ?? '') !== '' ? 'Zwei-Faktor-Anmeldung ist an' : 'Zwei-Faktor-Anmeldung einschalten', 'admin.php?tab=account', 35];
+        $tfa = ($u['totp_secret'] ?? '') !== '' || !empty($u['wa_keys']);   // 9.7: Passkeys zählen (wa_keys setzt der Aufrufer)
+        $out[] = [$tfa, '🔐', $tfa ? 'Zwei-Faktor-Anmeldung ist an' : 'Zwei-Faktor-Anmeldung einschalten', 'admin.php?tab=account', 35];
         if ((int)($u['pw_set'] ?? 1)) {
             $max = (int)($policy['max_age'] ?? 0);
             $ok = $pwAge === null || ($max ? $pwAge < $max : $pwAge < 365);
@@ -35,7 +36,7 @@ return [
         $st = site_db()->prepare('SELECT * FROM users WHERE id = ?'); $st->execute([(int)$me['id']]);
         $u = $st->fetch() ?: [];
         $sc = site_db()->prepare('SELECT COUNT(*) FROM user_sessions WHERE user_id = ?'); $sc->execute([(int)$me['id']]);
-        $checks = ac_checks($u, (int)$sc->fetchColumn(), password_policy());
+        $checks = ac_checks($u + ['wa_keys' => function_exists('webauthn_count') ? webauthn_count((int)$u['id']) : 0], (int)$sc->fetchColumn(), password_policy());
         $total = array_sum(array_column($checks, 4));
         $score = (int)round(array_sum(array_map(fn($c) => $c[0] ? $c[4] : 0, $checks)) / max(1, $total) * 100);
         $cls = $score >= 80 ? 'ok' : ($score >= 50 ? 'warn' : 'bad');

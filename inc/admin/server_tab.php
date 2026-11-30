@@ -73,21 +73,42 @@ function sv_stepup_ok(?array $u = null): bool {
     $s = $_SESSION['sv_stepup'] ?? null;
     return $u && is_array($s) && (int)($s['uid'] ?? 0) === (int)$u['id'] && (int)($s['until'] ?? 0) > time() && empty($u['preview']);
 }
-/** Passwort + 2FA-Code (keine Wiederherstellungscodes) erneut prüfen → für SV_STEPUP_TTL Sekunden freigeschaltet */
-function sv_stepup(array $u, string $pass, string $code): string {
+/**
+ * Passwort + zweite Faktoren (keine Wiederherstellungscodes) erneut prüfen → für SV_STEPUP_TTL Sekunden freigeschaltet.
+ * 9.7: so viele verschiedene Faktor-Arten, wie die Sicherheitsstufe des Kontos verlangt (mindestens eine): Code aus der App und/oder
+ * frische Bestätigungen mit Passkey/Sicherheitsschlüssel (webauthn.php?a=stepup_*, in der Sitzung, $passkey = Formular meldet sie).
+ */
+function sv_stepup(array $u, string $pass, string $code, bool $passkey = false): string {
     $full = user_load((int)$u['id']);
-    if (!$full || ($full['totp_secret'] ?? '') === '') throw new InvalidArgumentException('Server-Aufträge gehen nur mit Zwei-Faktor-Anmeldung – bitte zuerst unter „Mein Konto“ 2FA einrichten.');
+    if (!$full || !user_has_2fa($full)) throw new InvalidArgumentException('Server-Aufträge gehen nur mit Zwei-Faktor-Anmeldung – bitte zuerst unter „Mein Konto“ 2FA oder einen Passkey einrichten.');
     if (auth_account_wait((string)$full['username']) > 0 || auth_locked_seconds() > 0) throw new InvalidArgumentException('Zu viele Fehlversuche – bitte warten.');
     $okp = (string)$full['password_hash'] !== '' && password_verify($pass, (string)$full['password_hash']);
-    $okc = preg_match('/^\d{3}\s?\d{3}$/', trim($code)) && totp_check_login($full, $code) === 'totp';
+    $done = webauthn_proof_take((int)$full['id']);
+    if (trim($code) !== '' && preg_match('/^\d{3}\s?\d{3}$/', trim($code)) && (string)$full['totp_secret'] !== '' && totp_check_login($full, $code) === 'totp') $done[] = 'totp';
+    $need = max(1, sec_required($full));
+    $okc = sec_satisfied($need, $done);
     if (!$okp || !$okc) {
         auth_register_fail(); auth_account_fail((string)$full['username'], $full);
-        audit('Server: Bestätigung fehlgeschlagen', $okp ? '2FA-Code falsch' : 'Passwort falsch', 'security');
-        throw new InvalidArgumentException('Passwort oder 2FA-Code falsch.');
+        audit('Server: Bestätigung fehlgeschlagen', $okp ? 'zweite Faktoren fehlen/falsch (' . count(sec_done_types($done)) . ' von ' . $need . ')' : 'Passwort falsch', 'security');
+        throw new InvalidArgumentException($okp && $need > 1 ? 'Deine Sicherheitsstufe verlangt ' . $need . ' verschiedene Faktoren (Code, Passkey, Sicherheitsschlüssel) – bitte alle bestätigen.' : 'Passwort oder 2FA-Code falsch.');
     }
     $_SESSION['sv_stepup'] = ['uid' => (int)$full['id'], 'until' => time() + SV_STEPUP_TTL];
-    audit('Server: erneut bestätigt (Passwort + 2FA)', '5 Minuten', 'security');
+    audit('Server: erneut bestätigt (Passwort + ' . implode(' + ', sec_done_types($done)) . ')', '5 Minuten', 'security');
     return 'Bestätigt – Server-Aufträge sind für 5 Minuten freigeschaltet.';
+}
+
+/** 9.7: Eingaben für die Bestätigung je nach eingerichteten Faktoren und Sicherheitsstufe */
+function sv_stepup_fields(array $u): string {
+    $full = isset($u['id']) ? user_load((int)$u['id']) : null;
+    $av = $full ? sec_available($full) : ['totp' => false, 'passkey' => false, 'key' => false];
+    $need = $full ? max(1, sec_required($full)) : 1;
+    $keys = $av['passkey'] || $av['key'];
+    $h = '<input type="hidden" name="wa_ok" value=""><input type="password" name="password" autocomplete="current-password" required placeholder="Passwort" aria-label="Passwort">';
+    if ($av['totp']) $h .= ' <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{3} ?\d{3}"' . ($keys ? ' data-wa-optional' : ' required') . ' placeholder="2FA-Code" aria-label="2FA-Code" style="width:8em">';
+    foreach (['passkey' => '🔑 Passkey bestätigen', 'key' => '🗝️ Sicherheitsschlüssel bestätigen'] as $c => $l)
+        if ($av[$c]) $h .= ' <button type="button" class="btn btn-sm" data-wa-need data-wa-prove="' . $c . '" hidden>' . $l . '</button>';
+    if ($need > 1) $h .= ' <span class="muted small">Deine Stufe ' . e(SEC_LEVELS[sec_level($full)][0]) . ': ' . $need . ' verschiedene Faktoren nötig.</span>';
+    return $h;
 }
 
 function sv_request(string $action, string $arg = '', string $otp = ''): string {
@@ -115,7 +136,7 @@ function sv_request(string $action, string $arg = '', string $otp = ''): string 
 }
 
 function admin_server_post(string $act, array $in): string {
-    if ($act === 'sv_reauth') { $u = current_user(); if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); return sv_stepup($u, (string)($in['password'] ?? ''), (string)($in['code'] ?? '')); }
+    if ($act === 'sv_reauth') { $u = current_user(); if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); return sv_stepup($u, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok'])); }
     if ($act === 'sv_do') return sv_request((string)($in['do'] ?? ''), (string)($in['arg'] ?? ''), (string)($in['otp'] ?? ''));
     throw new InvalidArgumentException('Unbekannte Aktion.');
 }
@@ -209,7 +230,7 @@ function admin_server_view(): void {
     if (sv_strict()) echo '<div class="panel" id="sv-stepup"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
         . '<p class="muted small">Alles, was den Server verändert (Updates, Neustarts, SSH, Firewall-Sperren), braucht dein Passwort + 2FA-Code (gilt 5 Minuten) und je Auftrag den <b>Server-Code</b> aus dem Authenticator-Eintrag, den du auf dem Server mit <code>ghostnode agent-2fa</code> einrichtest. Den Server-Code prüft der Server selbst – ohne ihn führt er nichts aus.</p>'
         . ($su ? '' : '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">'
-            . '<input type="password" name="password" autocomplete="current-password" required placeholder="Passwort" aria-label="Passwort"> <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{3} ?\d{3}" required placeholder="2FA-Code" aria-label="2FA-Code" style="width:8em"> <button class="btn btn-sm btn-gold">Bestätigen</button></form>')
+            . sv_stepup_fields(current_user() ?: []) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>')
         . '</div>';
     ?>
     <style>
@@ -351,6 +372,7 @@ function admin_server_view(): void {
                 <textarea id="sv-key" name="arg" rows="3" placeholder="ssh-ed25519 AAAA… dein-pc" style="width:100%;font-family:monospace;font-size:.78rem"></textarea>
                 <?php if (sv_needs_code('ssh_key_add')): ?><input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:8em;margin-top:6px"><?php endif; ?> <button class="btn btn-sm" style="margin-top:6px"<?= sv_is_superuser() ? '' : ' disabled title="Nur Superuser"' ?>>＋ Schlüssel hinzufügen</button></form>
             <p class="muted small">Schlüssel erzeugen (Windows/Mac/Linux): <code>ssh-keygen -t ed25519</code> – dann den Inhalt der <b>.pub</b>-Datei einfügen. Den privaten Schlüssel nie hier eintragen.</p>
+            <p class="muted small">🔑 Mit Sicherheitsschlüssel (Stick, z. B. YubiKey): Stick einstecken und <code>ssh-keygen -t ed25519-sk</code> (ältere Sticks: <code>ssh-keygen -t ecdsa-sk</code>; mit <code>-O resident</code> liegt der Schlüssel auf dem Stick) – dann die <b>.pub</b>-Datei (beginnt mit <code>sk-ssh-ed25519@openssh.com</code>) einfügen. Bei jeder SSH-Anmeldung den Stick berühren.</p>
             <?php else: ?><p class="muted">Nach dem nächsten Update des Servers verfügbar.</p><?php endif; ?>
         </div>
 

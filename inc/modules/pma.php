@@ -85,8 +85,8 @@ function pma_denied_reason(?array $u): ?string {
     if (!in_array(PMA_PERMISSION, $u['permissions'] ?? [], true)) return 'Dafür fehlt deiner Rolle das Recht „' . (PERMISSIONS[PMA_PERMISSION][0] ?? PMA_PERMISSION) . '“.';
     if (!empty($u['must_change_pw'])) return 'Bitte zuerst dein Passwort ändern.';
     // Immer Pflicht (unabhängig von der Passwort-Richtlinie pw_admin_2fa): direkter Datenbank-Zugriff nur mit Zwei-Faktor
-    if ((string)($u['totp_secret'] ?? '') === '')
-        return 'phpMyAdmin geht nur mit Zwei-Faktor-Anmeldung. Richte sie unter „Mein Konto → Zwei-Faktor“ ein, dann lässt sich phpMyAdmin öffnen.';
+    if (!user_has_2fa($u))   // 9.7: Authenticator-App oder Passkey/Sicherheitsschlüssel
+        return 'phpMyAdmin geht nur mit Zwei-Faktor-Anmeldung. Richte sie unter „Mein Konto → Zwei-Faktor“ ein (Authenticator-App oder Passkey), dann lässt sich phpMyAdmin öffnen.';
     return null;
 }
 

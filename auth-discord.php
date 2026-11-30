@@ -48,13 +48,11 @@ try {
         acc_link_discord((int)$u['id'], $me);   // Name/Bild auffrischen
     }
     if (!$u['active'] || user_expired($u)) { audit('Discord-Login abgelehnt (Konto gesperrt/abgelaufen)', acc_discord_label($me), 'security', $u); $back('admin.php', 'Dieses Konto ist gesperrt oder abgelaufen.'); }
-    if ((string)$u['totp_secret'] !== '') {
-        auth_session();
-        session_regenerate_id(true);
-        $_SESSION['auth_pending'] = ['uid' => (int)$u['id'], 'remember' => false, 't' => time(), 'tries' => 0];
+    if (sec_required($u) > 0) {   // 9.7: Sicherheitsstufe (Code, Passkey, Sicherheitsschlüssel)
+        auth_pending_begin($u, false, ['discord']);
         $back('admin.php?next=' . rawurlencode($next ?: 'admin.php'));
     }
-    auth_finish_login($u, false, 'Discord');
+    auth_finish_login($u, false, 'Discord', ['discord']);
     if (!empty($new)) $back('admin.php?tab=account&welcome=1', '👋 Willkommen! Dein Konto ist angelegt – du kannst hier ein Passwort setzen.', false);
     header('Location: ' . ($next !== '' ? $next : (can('admin.access') ? 'admin.php' : 'dashboard.php')));
     exit;

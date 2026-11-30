@@ -70,6 +70,12 @@ if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B
     $err = 'Deinem Konto fehlt die Freigabe für „' . $req[0]['name'] . '“ (' . (PERMISSIONS[$req[0]['req_perm']][0] ?? $req[0]['req_perm']) . '). Bitte bei der Verwaltung anfragen.';
     $req = null;
 }
+// 9.7: Apps mit eigenem Recht (Gameserver-Panel, Mastodon) nur, wenn DIESE Anmeldung die Sicherheitsstufe des Kontos erfüllt (2FA/3FA/4FA)
+if ($req && (string)($req[0]['req_perm'] ?? '') !== '' && !sec_session_ok(user_load((int)$u['id']) ?: $u)) {
+    audit('App-Anmeldung verweigert', $req[0]['name'] . ' – Sicherheitsstufe ' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . ' bei dieser Anmeldung nicht erfüllt', 'security');
+    $err = 'Deine Sicherheitsstufe „' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . '“ verlangt für „' . $req[0]['name'] . '“ eine Anmeldung mit allen Faktoren dieser Stufe. Bitte abmelden und mit allen Faktoren neu anmelden.';
+    $req = null;
+}
 if ($req && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     guard_post();
     [$app, $scopes, $red, $state, $ch, $oidc] = $req;
