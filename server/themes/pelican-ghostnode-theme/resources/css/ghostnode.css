@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-only – Copyright © GhostNode Labs */
 /* GhostNode-Look für das Pelican-Panel (Filament) – eigene Umsetzung für GhostNode Labs.
  * Farben kommen als Paletten aus src/GhostNodeThemePlugin.php (Filament wählt die Textfarbe darauf selbst mit ≥ 4.5:1);
  * hier nur Schriften, Fokus und Rücksicht auf Systemeinstellungen. Werte aus den Website-Tokens assets/css/tokens.css

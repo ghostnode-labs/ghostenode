@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-only – Copyright © GhostNode Labs */
 /* GhostNode-Look für Mastodon (Admin → Server-Einstellungen → Darstellung → „Eigenes CSS“)
  * Eigene Umsetzung für GhostNode Labs. Wird von „ghostnode mastodon theme an“ (und bei install/update) als markierter Abschnitt
  * in die Einstellung custom_css geschrieben – eigenes CSS des Admins außerhalb des Abschnitts bleibt unverändert.

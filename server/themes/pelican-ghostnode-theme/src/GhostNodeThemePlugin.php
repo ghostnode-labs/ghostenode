@@ -1,4 +1,5 @@
 <?php
+// SPDX-License-Identifier: AGPL-3.0-only – Copyright © GhostNode Labs
 
 /*
  * GhostNode-Look für das Pelican-Gameserver-Panel – eigene Umsetzung für GhostNode Labs.
