@@ -6222,6 +6222,7 @@ mail_dns() {   # DNS-Einträge zum Anlegen ausgeben (öffentlicher DKIM-Schlüss
     printf '    %-34s %-5s %s\n' "$PF_DOMAIN." MX "10 $MAIL_HOST."
     printf '    %-34s %-5s "%s"\n' "$MAIL_DOMAIN." TXT "$spf"
     printf '    %-34s %-5s "%s"\n' "$PF_DOMAIN." TXT "$spf"
+    printf '    %-34s %-5s "%s"\n' "$MAIL_HOST." TXT "v=spf1 a -all"   # SPF für den HELO-Namen (sonst SPF_HELO_NONE)
     if [ -n "$pub" ]; then
         local v="v=DKIM1; k=rsa; p=$pub"
         printf '    %-34s %-5s "%s"\n' "$MAIL_DKIM_SELECTOR._domainkey.$MAIL_DOMAIN." TXT "$v"
