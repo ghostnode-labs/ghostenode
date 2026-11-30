@@ -52,7 +52,16 @@ function sv_arg_ok(string $action, string $arg): bool {
 const SV_STEPUP_TTL = 300;   // Passwort + 2FA gelten 5 Minuten
 const SV_PLAIN = ['backup', 'check', 'watchdog', 'logs'];   // nur diese gehen ohne erneute Bestätigung (lesen/sichern)
 /** verändert dieser Auftrag den Server? (dann Passwort + 2FA auf der Webseite UND Server-Code für den Agent) */
-function sv_critical(string $action): bool { return !in_array($action, SV_PLAIN, true); }
+function sv_critical(string $action): bool { return sv_strict() && !in_array($action, SV_PLAIN, true); }
+/** 9.5.3 (Besitzerin): Superuser-Liste vom Server (ghostnode superuser @name) – leer/fehlend = alle mit system.manage */
+function sv_superusers(): array {
+    $f = '/etc/ghostnode/superusers';
+    $l = @is_readable($f) ? (array)@file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
+    return array_values(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), $l), fn($x) => $x !== '' && $x[0] !== '#'));
+}
+function sv_is_superuser(?array $u = null): bool { $u = $u ?? current_user(); return $u && empty($u['preview']) && in_array(strtolower((string)$u['username']), array_map(fn($x) => ltrim($x, '@'), sv_superusers()), true); }
+/** 9.5.3 (Besitzerin): zusätzliche Bestätigung (Passwort + 2FA + Server-Code) nur, wenn ausdrücklich eingeschaltet – Standard aus */
+function sv_strict(): bool { return setting('server_stepup', '0') === '1'; }
 function sv_stepup_ok(?array $u = null): bool {
     $u = $u ?? current_user();
     $s = $_SESSION['sv_stepup'] ?? null;
@@ -79,6 +88,7 @@ function sv_request(string $action, string $arg = '', string $otp = ''): string 
     $arg = trim(preg_replace('/\s+/', ' ', $arg));
     $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
     if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
+    if (!sv_is_superuser()) throw new InvalidArgumentException('Nur Superuser dürfen Server-Aufträge geben – du kannst hier nur schauen. Freischalten auf dem Server: ghostnode superuser @' . (string)(current_user()['username'] ?? 'name'));
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
     if (sv_critical($action)) {   // 9.4: Step-up auf der Webseite + Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
         if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
@@ -180,6 +190,7 @@ function admin_server_view(): void {
     $res = sv_results(); $pend = sv_pending();
     $when = fn($t) => $t ? date('d.m. H:i', (int)$t) : '–';
     $btn = function (string $do, string $label, string $confirm = '', string $arg = '') {
+        if (!sv_is_superuser()) return '<button class="btn btn-sm" disabled title="Nur Superuser (ghostnode superuser @name)">' . e($label) . '</button>';
         $crit = sv_critical(strpos($do, 'restart:') === 0 ? 'restart' : $do);
         return '<form method="POST" style="display:inline"' . ($confirm ? ' onsubmit="return confirm(' . e(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
             . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="' . e($do) . '">'
@@ -188,7 +199,8 @@ function admin_server_view(): void {
             . '<button class="btn btn-sm">' . e($label) . '</button></form>';
     };
     $su = sv_stepup_ok();
-    echo '<div class="panel" id="sv-stepup"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
+    if (!sv_is_superuser()) echo '<div class="panel"><p class="sv-warn">👁 Nur Ansicht: Du bist auf diesem Server kein Superuser und kannst hier nichts ausführen. Freischalten (auf dem Server, als root): <code>ghostnode superuser @' . e((string)(current_user()['username'] ?? 'name')) . '</code></p></div>';
+    if (sv_strict()) echo '<div class="panel" id="sv-stepup"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
         . '<p class="muted small">Alles, was den Server verändert (Updates, Neustarts, SSH, Firewall-Sperren), braucht dein Passwort + 2FA-Code (gilt 5 Minuten) und je Auftrag den <b>Server-Code</b> aus dem Authenticator-Eintrag, den du auf dem Server mit <code>ghostnode agent-2fa</code> einrichtest. Den Server-Code prüft der Server selbst – ohne ihn führt er nichts aus.</p>'
         . ($su ? '' : '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">'
             . '<input type="password" name="password" autocomplete="current-password" required placeholder="Passwort" aria-label="Passwort"> <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{3} ?\d{3}" required placeholder="2FA-Code" aria-label="2FA-Code" style="width:8em"> <button class="btn btn-sm btn-gold">Bestätigen</button></form>')
@@ -329,7 +341,7 @@ function admin_server_view(): void {
             <form method="POST" style="margin-top:10px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="ssh_key_add">
                 <label class="field" for="sv-key">Öffentlichen Schlüssel hinzufügen (Inhalt von <code>id_ed25519.pub</code>)</label>
                 <textarea id="sv-key" name="arg" rows="3" placeholder="ssh-ed25519 AAAA… dein-pc" style="width:100%;font-family:monospace;font-size:.78rem"></textarea>
-                <input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:8em;margin-top:6px"> <button class="btn btn-sm" style="margin-top:6px">＋ Schlüssel hinzufügen</button></form>
+                <?php if (sv_strict()): ?><input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:8em;margin-top:6px"><?php endif; ?> <button class="btn btn-sm" style="margin-top:6px"<?= sv_is_superuser() ? '' : ' disabled title="Nur Superuser"' ?>>＋ Schlüssel hinzufügen</button></form>
             <p class="muted small">Schlüssel erzeugen (Windows/Mac/Linux): <code>ssh-keygen -t ed25519</code> – dann den Inhalt der <b>.pub</b>-Datei einfügen. Den privaten Schlüssel nie hier eintragen.</p>
             <?php else: ?><p class="muted">Nach dem nächsten Update des Servers verfügbar.</p><?php endif; ?>
         </div>

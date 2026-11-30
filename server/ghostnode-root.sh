@@ -141,7 +141,8 @@ ${b}Einstellungen${z}
   scripts           installierte eigene Skripte anzeigen      script NAME [arg]  eines ausführen
   musik-login [neu|aus]   YouTube-Anmeldung für die Bot-Musik („This video requires login“)
   sshkey [status|add|list|remove N|lock|unlock]   SSH-Schlüssel für root; „lock“ schaltet die Passwort-Anmeldung sicher ab
-  agent-2fa [status|neu|reset]   Server-Code (Authenticator) für Server-Aufträge aus dem Admin-Bereich – ohne ihn führt der Server sie nicht aus
+  agent-2fa [status|neu|reset|aus]  optionaler Server-Code (Authenticator) für Server-Aufträge aus dem Admin-Bereich
+  superuser [@name|-d @name|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
 
@@ -176,7 +177,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa pma pelican login usedb olddb migrate install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser pma pelican login usedb olddb migrate install cli help" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -221,7 +222,7 @@ for a in "$@"; do
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
            [ "$CMD" = pelican ] && continue
-           [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
+           [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
 done
 want() {   # want <teil> → läuft dieser Teil?
@@ -1673,7 +1674,7 @@ cmd_agent_2fa() {   # ghostnode agent-2fa [status|neu|reset] – 9.4: Server-Cod
     case "$sub" in
         status)
             if [ -f "$key" ]; then ok "Server-Code ist eingerichtet ($key, nur root). Neu: ghostnode agent-2fa reset"
-            else warn "Server-Code ist noch nicht eingerichtet – Server-Aufträge aus dem Admin-Bereich werden abgelehnt. Einrichten: ghostnode agent-2fa neu"; fi ;;
+            else ok "Server-Code ist aus (optional) – einschalten: ghostnode agent-2fa neu"; fi ;;
         neu|new|einrichten|reset)
             [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
             [ -f "$key" ] && [ "$sub" != reset ] && die "Schon eingerichtet – einen neuen Schlüssel gibt es mit: ghostnode agent-2fa reset"
@@ -1694,7 +1695,29 @@ PY
             ( umask 077; printf '%s\n' "$secret" > "$key.tmp" ); chown root:root "$key.tmp"; chmod 600 "$key.tmp"; mv -f "$key.tmp" "$key"
             rm -f "$CONF_DIR/.agent-otp-last"
             ok "Server-Code eingerichtet. Im Admin-Bereich → 🖥 Server je Auftrag den Code aus „GhostNode Server“ eingeben." ;;
-        *) die "Aufruf: ghostnode agent-2fa [status|neu|reset]" ;;
+        aus|off|entfernen)
+            rm -f "$key" "$CONF_DIR/.agent-otp-last"
+            ok "Server-Code ausgeschaltet – Server-Aufträge aus dem Admin-Bereich brauchen nur noch den Admin-Login (Recht system.manage)." ;;
+        *) die "Aufruf: ghostnode agent-2fa [status|neu|reset|aus]" ;;
+    esac
+}
+cmd_superuser() {   # ghostnode superuser [name|-d name|list] – 9.5.3: wer Server-Aufträge aus dem Admin-Bereich geben darf
+    local f=$CONF_DIR/superusers sub=${ARGS[0]:-list} name=${ARGS[1]:-}
+    sub=${sub#@}; name=${name#@}   # auch als „@name“ (wie auf der Webseite)
+    touch "$f"; chown root:root "$f"; chmod 644 "$f"
+    case "$sub" in
+        list|-l|liste)
+            if grep -qv '^\s*\(#\|$\)' "$f" 2>/dev/null; then ok "Superuser (dürfen Server-Aufträge geben):"; grep -v '^\s*\(#\|$\)' "$f" | sed 's/^/    /'
+            else ok "Keine Superuser eingetragen – alle Admins mit dem Recht system.manage dürfen Server-Aufträge geben. Eintragen: ghostnode superuser <Benutzername>"; fi ;;
+        -d|--del|entfernen|weg)
+            [ -n "$name" ] || die "Aufruf: ghostnode superuser -d <Benutzername>"
+            grep -vix -- "$name" "$f" > "$f.tmp" || true; mv -f "$f.tmp" "$f"; chmod 644 "$f"
+            ok "„$name“ ist kein Superuser mehr." ;;
+        *)
+            name=$sub
+            [[ $name =~ ^[A-Za-z0-9_.@\ -]{2,60}$ ]] || die "Ungültiger Benutzername: $name"
+            grep -qix -- "$name" "$f" || printf '%s\n' "$name" >> "$f"
+            ok "„$name“ ist jetzt Superuser – nur noch eingetragene Superuser dürfen Server-Aufträge geben (Liste: ghostnode superuser list)." ;;
     esac
 }
 cmd_musik_login() {   # YouTube-Anmeldung für den Musik-Dienst (Google-Gerätecode; Zweitkonto empfohlen)
@@ -2405,6 +2428,15 @@ S = '/var/lib/ghostnode'; REQ = S + '/requests'; RES = S + '/results'
 # lesen kann (/etc/ghostnode/agent-otp.key, eingerichtet mit „ghostnode agent-2fa“). Wer nur als Web-Benutzer Dateien schreiben
 # kann, kommt damit nicht an root. Ohne eingerichteten Schlüssel werden diese Aufträge abgelehnt.
 OTP_KEY = '/etc/ghostnode/agent-otp.key'; OTP_LAST = '/etc/ghostnode/.agent-otp-last'
+# 9.5.3 (Besitzerin): wer Server-Aufträge geben darf, legt root fest – „ghostnode superuser <name>“ (eine Zeile je Webseiten-Benutzername).
+SUPERUSERS = '/etc/ghostnode/superusers'
+def superuser_ok(by):
+    # → (True|False, Grund). Nur eingetragene Superuser dürfen Aufträge geben; alle anderen Admins können nur schauen.
+    try: st = os.stat(SUPERUSERS)
+    except FileNotFoundError: return False, 'Noch kein Superuser eingetragen – auf dem Server: ghostnode superuser @' + by
+    if st.st_uid != 0 or st.st_mode & 0o022: return False, 'Superuser-Liste hat falsche Rechte (nur root darf schreiben).'
+    names = {l.strip().lstrip('@').lower() for l in open(SUPERUSERS) if l.strip() and not l.lstrip().startswith('#')}
+    return (True, '') if by.strip().lower() in names else (False, 'Nur Superuser dürfen Server-Aufträge geben – auf dem Server: ghostnode superuser ' + by)
 PLAIN = {'backup', 'check', 'watchdog', 'logs'}
 LOG = '/var/log/ghostnode-agent.log'
 def otp_code(secret, step):
@@ -2413,7 +2445,7 @@ def otp_code(secret, step):
 def otp_check(code):
     # → (True|False, Grund). Schlüssel muss root gehören und darf für niemanden sonst lesbar sein; jeder Code nur einmal.
     try: st = os.stat(OTP_KEY)
-    except FileNotFoundError: return False, 'Server-Code ist noch nicht eingerichtet – auf dem Server „ghostnode agent-2fa“ ausführen.'
+    except FileNotFoundError: return True, ''   # 9.5.3 (Besitzerin): Server-Code ist optional – ohne Schlüssel keine Prüfung (Admin-Login + Recht system.manage reichen)
     if st.st_uid != 0 or st.st_mode & 0o077: return False, 'Schlüssel für den Server-Code hat falsche Rechte (nur root, 0600).'
     if not re.fullmatch(r'[0-9]{6}', code or ''): return False, 'Server-Code fehlt.'
     try:
@@ -2702,14 +2734,15 @@ def requests():
         elif act in ACTIONS: cmd, t = ACTIONS[act]
         else: log('abgelehnt (unbekannt) %s von %s' % (act, by)); continue
         res = RES + '/' + rid + '.json'
-        if act not in PLAIN:
-            ok, why = otp_check(otp)
-            if not ok:
-                log('abgelehnt (Server-Code) %s von %s: %s' % (act, by, why))
-                d = {'id': rid, 'action': act, 'arg': '', 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}
-                with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
-                os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
-                continue
+        ok, why = superuser_ok(by)   # 9.5.3: jeder Auftrag nur von Superusern (ghostnode superuser @name)
+        if ok and act not in PLAIN:
+            ok, why = otp_check(otp)   # optionaler Server-Code (ghostnode agent-2fa)
+        if not ok:
+            log('abgelehnt %s von %s: %s' % (act, by, why))
+            d = {'id': rid, 'action': act, 'arg': '', 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}
+            with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
+            os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
+            continue
         log('ausgeführt %s von %s' % (act, by))
         def write(d):
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
@@ -2753,7 +2786,6 @@ EOF2
     ok "Wächter alle 5 min (Neustart nach 2 Fehlschlägen)$([ "${AUTO_UPDATE:-1}" = 1 ] && signing_configured && echo ", Auto-Update (nur signierte Versionen) täglich 04:41")"
     signing_configured || warn "Auto-Update ist aus, bis Signaturschlüssel eingerichtet sind ($UPDATE_SIGNERS) – Anleitung: server/SECURITY.md. Bis dahin: ghostnode update von Hand."
     [ -s "$BACKUP_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen (Anleitung: server/SECURITY.md)."
-    [ -f /etc/ghostnode/agent-otp.key ] || warn "Server-Aufträge aus dem Admin-Bereich brauchen den Server-Code – einrichten mit: ghostnode agent-2fa"
     ok "Übersicht: $0 crons · Protokoll: /var/log/ghostnode-cron.log"
 }
 # ---------------------------------------------------------------- eigene Skripte (server/scripts → Server)
@@ -3001,7 +3033,7 @@ check_all() {
     # 9.4: Sicherheits-Stand
     signing_configured && ok "Updates nur mit gültiger Signatur ($UPDATE_SIGNERS)" || warn "Signaturprüfung für Updates nicht eingerichtet – Auto-Update ist aus (server/SECURITY.md)"
     [ -s "$BACKUP_RECIPIENTS" ] && command -v age >/dev/null && ok "Backups verschlüsselt (age, Empfänger: $BACKUP_RECIPIENTS)" || warn "Backups unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen"
-    [ -f "$CONF_DIR/agent-otp.key" ] && ok "Server-Code für Admin-Aufträge eingerichtet" || warn "Server-Code fehlt – Server-Aufträge aus dem Admin-Bereich gehen erst nach: ghostnode agent-2fa"
+    [ -f "$CONF_DIR/agent-otp.key" ] && ok "Server-Code für Admin-Aufträge eingeschaltet (aus: ghostnode agent-2fa aus)" || ok "Server-Code aus (optional)"
     if [ -d /etc/letsencrypt/live/ghostnode ]; then   # HTTPS: leitet ein Name auf sich selbst um? (Schleife)
         local h u r
         for h in $(want web && echo "$DOMAIN") "$HR_HOST" "$BOT_HOST"; do
@@ -4004,6 +4036,7 @@ case "$CMD" in
         [ -n "$n" ] && [ -x "$SCRIPTS_DST/$n" ] || die "Skript nicht gefunden: ${ARGS[0]} (Liste: ghostnode scripts)"; exec "$SCRIPTS_DST/$n" "${ARGS[@]:1}" ;;
     sshkey|ssh-key|ssh) cmd_sshkey ;;
     agent-2fa|agent2fa) cmd_agent_2fa ;;
+    superuser|superusers) cmd_superuser ;;
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;

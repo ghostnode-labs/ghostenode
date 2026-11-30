@@ -172,9 +172,11 @@ $db->exec('DELETE FROM login_attempts');
 
 // ---------- Server-Aufträge: Step-up + Server-Code ----------
 require_once $root . '/inc/admin/server_tab.php';
-t(sv_critical('ssh_key_add') && sv_critical('update') && sv_critical('restart:nginx') && !sv_critical('backup') && !sv_critical('logs'), 'Server: alles Verändernde braucht Bestätigung, nur Backup/Prüfung/Protokolle nicht');
+t(!sv_critical('ssh_key_add') && !sv_critical('update'), 'Server: zusätzliche Bestätigung ist standardmäßig aus (Besitzerin, 9.5.3)');
+set_setting('server_stepup', '1');
+t(sv_critical('ssh_key_add') && sv_critical('update') && sv_critical('restart:nginx') && !sv_critical('backup') && !sv_critical('logs'), 'Server: eingeschaltet braucht alles Verändernde Bestätigung, nur Backup/Prüfung/Protokolle nicht');
 $agent = (string)file_get_contents($root . '/server/ghostnode-root.sh');
-t(strpos($agent, "if act not in PLAIN:\n            ok, why = otp_check(otp)") !== false && strpos($agent, "PLAIN = {'backup', 'check', 'watchdog', 'logs'}") !== false, 'Agent prüft den Server-Code selbst (gleiche Liste wie die Webseite)');
+t(strpos($agent, "ok, why = superuser_ok(by)") !== false && strpos($agent, "if ok and act not in PLAIN:\n            ok, why = otp_check(otp)") !== false && strpos($agent, "PLAIN = {'backup', 'check', 'watchdog', 'logs'}") !== false, 'Agent prüft den Server-Code selbst (gleiche Liste wie die Webseite)');
 
 // ---------- HTTP ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg)); $saveVrc();
@@ -267,7 +269,7 @@ try {
     // Server-Aufträge: ohne Step-up abgelehnt
     $jo = $login('adm');
     $r = req('/admin.php', $jo, ['tab' => 'server', 'action' => 'sv_do', 'do' => 'ssh_key_add', 'arg' => 'ssh-ed25519 ' . str_repeat('A', 68) . ' test', 'otp' => '123456'], $same);
-    t(str_contains(urldecode($r['head']), 'Passwort und 2FA-Code bestätigen'), 'Admin → Server: SSH-Schlüssel ohne erneute Bestätigung abgelehnt');
+    t(str_contains(urldecode($r['head']), 'Nur Superuser'), 'Admin → Server: ohne Superuser-Eintrag nur Ansicht – SSH-Schlüssel abgelehnt (9.5.3)');
     $r = req('/admin.php', $jo, ['tab' => 'server', 'action' => 'sv_reauth', 'password' => 'Test-Passwort-123!', 'code' => '123456'], $same);
     t(str_contains(urldecode($r['head']), 'Zwei-Faktor'), 'Admin → Server: Bestätigung nur mit eingerichteter 2FA');
 } finally {

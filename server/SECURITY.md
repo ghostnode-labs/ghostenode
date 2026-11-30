@@ -68,3 +68,10 @@ Docker veröffentlicht Container-Ports an ufw vorbei. Ab 9.4 lässt die Kette `D
 - HSTS gilt mit Subdomains. Hat eine Subdomain kein HTTPS, dann in `/etc/ghostnode/setup.conf` `HSTS_SUBDOMAINS='0'` setzen und `ghostnode update` ausführen.
 - Lavalink wird nur mit passender SHA-256-Prüfsumme ersetzt (Angabe von GitHub). Für eine feste Version `LAVALINK_VERSION` und `LAVALINK_SHA256` in `setup.conf` eintragen.
 - FTP für Poster geht nur verschlüsselt (FTPS erzwungen). Wer FTP nicht braucht: `ghostnode update --skip=ftp` und den Port in ufw schließen.
+
+## Server-Aufträge aus dem Admin-Bereich (ab 9.5.3)
+
+- **Superuser:** Nur Webseiten-Benutzer, die root auf dem Server freischaltet, dürfen Server-Aufträge geben (Backup, Updates, Neustarts, SSH, Firewall …). Alle anderen Admins sehen die Server-Seite nur an.
+  `ghostnode superuser @name` (freischalten), `ghostnode superuser -d @name` (entziehen), `ghostnode superuser list`.
+  Die Liste liegt in `/etc/ghostnode/superusers` (nur root darf schreiben); der Server prüft sie selbst bei jedem Auftrag. In der Benutzerliste steht bei diesen Konten „SuperUser“.
+- **Zusätzliche Bestätigung (optional, Standard aus):** Passwort + 2FA auf der Webseite (Einstellung `server_stepup = 1`) und/oder Server-Code je Auftrag (`ghostnode agent-2fa neu`, ausschalten mit `ghostnode agent-2fa aus`).

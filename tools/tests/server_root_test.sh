@@ -298,7 +298,7 @@ print('ok', a.otp_check(c)[0], 'replay', a.otp_check(c)[0])
 print('old', a.otp_check(a.otp_code(sec, int(time.time()) // 30 - 20))[0], 'wrong', a.otp_check('000000' if c != '000000' else '111111')[0])
 print('plain', 'backup' in a.PLAIN and 'ssh_key_add' not in a.PLAIN and 'update' not in a.PLAIN)
 PY
-grep -q "missing False" "$T/otp.log"; t $(( $? == 0 )) "Agent: ohne eingerichteten Server-Code keine Root-Aufträge"
+grep -q "missing True" "$T/otp.log"; t $(( $? == 0 )) "Agent: Server-Code ist optional (ohne Schlüssel keine Prüfung)"
 grep -q "badperm False" "$T/otp.log"; t $(( $? == 0 )) "Agent: Schlüssel mit lesbaren Rechten wird abgelehnt"
 grep -q "ok True replay False" "$T/otp.log"; t $(( $? == 0 )) "Agent: richtiger Code einmal gültig, zweites Mal abgelehnt"
 grep -q "old False wrong False" "$T/otp.log"; t $(( $? == 0 )) "Agent: alter oder falscher Code abgelehnt"
