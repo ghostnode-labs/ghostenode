@@ -3559,7 +3559,7 @@ pel_db_setup() {
     [ "$PEL_DB" = mariadb ] || return 0
     local env=$PEL_DIR/.env
     local envpw; envpw=$(sed -n 's/^DB_PASSWORD=//p' "$env" 2>/dev/null | head -n1 | sed "s/^[\"']//; s/[\"']\$//")
-    PEL_DB_PASS=${PEL_DB_PASS:-$envpw}
+    PEL_DB_PASS=${envpw:-${PEL_DB_PASS:-}}   # 9.5.3: die .env gilt (das Panel liest nur sie); pel_save übernimmt den Wert
     if [ -z "$PEL_DB_PASS" ]; then   # 9.5.3: fehlt überall → neues zufälliges Passwort (wird unten per ALTER USER gesetzt)
         PEL_DB_PASS=$(rand 32); ok "Datenbank-Passwort des Panels fehlte – neues erzeugt (nur in $env und $PEL_SECRETS)"
     fi
@@ -3567,14 +3567,20 @@ pel_db_setup() {
         pel_env_set DB_CONNECTION mariadb; pel_env_set DB_HOST localhost; pel_env_set DB_PORT 3306; pel_env_set DB_SOCKET /run/mysqld/mysqld.sock
         pel_env_set DB_DATABASE "$PEL_DB_NAME"; pel_env_set DB_USERNAME "$PEL_DB_USER"; pel_env_set DB_PASSWORD "$PEL_DB_PASS"
     fi
-    mysql --protocol=socket -uroot <<EOF
+    mysql --protocol=socket -uroot <<EOF || die "Panel-Datenbank/-Benutzer konnte nicht eingerichtet werden (MariaDB als root über den Socket)."
 CREATE DATABASE IF NOT EXISTS \`$PEL_DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$PEL_DB_USER'@'localhost' IDENTIFIED BY '$PEL_DB_PASS';
 ALTER USER '$PEL_DB_USER'@'localhost' IDENTIFIED BY '$PEL_DB_PASS';
 GRANT ALL PRIVILEGES ON \`$PEL_DB_NAME\`.* TO '$PEL_DB_USER'@'localhost';
 FLUSH PRIVILEGES;
 EOF
-    ok "Datenbank „$PEL_DB_NAME“, Benutzer „$PEL_DB_USER“ (nur lokal)"
+    # 9.5.3: zwischengespeicherte Laravel-Einstellungen (altes Passwort) verwerfen, Warteschlange mit neuem Zugang starten
+    pel_artisan config:clear --no-interaction >/dev/null 2>&1 || true
+    PEL_RESTART_QUEUE=1
+    # Probe: Anmeldung so, wie das Panel sie macht (Passwort über die Umgebung, nie auf der Kommandozeile)
+    MYSQL_PWD=$PEL_DB_PASS mysql --protocol=socket -S /run/mysqld/mysqld.sock -u"$PEL_DB_USER" -N -e 'SELECT 1' "$PEL_DB_NAME" >/dev/null 2>&1 \
+        || die "Anmeldung als „$PEL_DB_USER“ an „$PEL_DB_NAME“ klappt nicht – bitte „ghostnode bericht“ schicken (enthält keine Passwörter)."
+    ok "Datenbank „$PEL_DB_NAME“, Benutzer „$PEL_DB_USER“ (nur lokal, Anmeldung geprüft)"
 }
 
 pel_migrate() {
