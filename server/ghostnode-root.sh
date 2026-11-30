@@ -1385,7 +1385,10 @@ tune_db_validate() {   # Konfiguration prüfen, ohne den laufenden Server anzufa
     local bin; bin=$(command -v mariadbd || command -v mysqld || ls /usr/sbin/mariadbd /usr/sbin/mysqld 2>/dev/null | head -1 || true)
     [ -n "$bin" ] || return 1
     if ! "$bin" --version 2>/dev/null | grep -qi mariadb; then "$bin" --validate-config --user=mysql; return; fi   # MySQL ≥ 8.0.16
-    "$bin" --help --verbose --user=mysql >/dev/null                                                              # MariaDB: bricht bei unbekannten/falschen Einträgen ab
+    # MariaDB: bricht bei unbekannten/falschen Einträgen ab. Als root mit --user=root: kein Benutzerwechsel nötig – auf manchen VPS
+    # (Container ohne setuid/setgroups) scheitert --user=mysql sonst mit „Cannot change uid/gid (errno: 1)“, obwohl die Datei stimmt.
+    local u=mysql; [ "$(id -u)" = 0 ] && u=root
+    "$bin" --help --verbose --user="$u" >/dev/null
 }
 tune_db_sql() { mysql --protocol=socket -uroot -N -e "$1" 2>/dev/null; }
 tune_db() {
@@ -1400,7 +1403,7 @@ tune_db() {
             warn "MariaDB: neue Einstellungen ungültig – $f bleibt beim alten Stand, Datenbank wurde nicht angefasst.${why:+ Grund: $why}"
         else
             # Prüfung scheitert auch mit dem alten Stand → ein Fehler in einer anderen Datei unter /etc/mysql, nicht in unseren Werten
-            warn "MariaDB: Feinabstimmung übersprungen – die vorhandene MariaDB-Konfiguration besteht die Prüfung schon ohne GhostNode-Werte nicht (Datenbank läuft weiter wie bisher).${why:+ Meldung: $why} Prüfen: mariadbd --help --verbose --user=mysql >/dev/null"
+            warn "MariaDB: Feinabstimmung übersprungen – die vorhandene MariaDB-Konfiguration besteht die Prüfung schon ohne GhostNode-Werte nicht (Datenbank läuft weiter wie bisher).${why:+ Meldung: $why} Prüfen: mariadbd --help --verbose --user=root >/dev/null"
         fi
         return 0
     fi
