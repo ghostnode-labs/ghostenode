@@ -418,4 +418,6 @@ grep -q "ProtectProc=invisible" "$SCRIPT" && grep -q 'write_unit ghostnode-bot .
 echo "server_root_test: $PASS ok, $FAILN Fehler"
 # optionale Mastodon-Rolle (eigene Datei, gleiche Regeln: nur Mocks)
 bash "$HERE/mastodon_root_test.sh"; MR=$?
-[ "$FAILN" = 0 ] && [ "$MR" = 0 ]
+# optionale Cloud-Kopie der Backups (eigene Datei, nur Mocks)
+bash "$HERE/cloud_root_test.sh"; CR=$?
+[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ]
