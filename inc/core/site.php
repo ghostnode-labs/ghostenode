@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 6;
+const SITE_SCHEMA_VERSION = 7;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -301,6 +301,62 @@ function site_migrate(PDO $db): void {
                 deleted_at  INTEGER
             );
             CREATE INDEX IF NOT EXISTS idx_inbox_sent_user ON inbox_sent(user_id, sent_at);
+        ");
+    }
+    if ($version < 7) {
+        // 9.7: Mail-Filter im Postfach (inc/modules/inbox_filter.php) – eigene Ordner, Papierkorb (nie endgültig durch Regeln), Stern,
+        // Spam-Punkte von rspamd (×10), Regeln, Absender sperren/erlauben, Abwesenheitsnotiz (+ Protokoll: höchstens eine Antwort je Absender in 7 Tagen)
+        $db->exec("
+            ALTER TABLE inbox_mail ADD COLUMN folder_id INTEGER;
+            ALTER TABLE inbox_mail ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE inbox_mail ADD COLUMN trashed_at INTEGER;
+            ALTER TABLE inbox_mail ADD COLUMN score INTEGER NOT NULL DEFAULT 0;
+            CREATE TABLE IF NOT EXISTS inbox_folder (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name     TEXT NOT NULL DEFAULT '',
+                sort     INTEGER NOT NULL DEFAULT 0,
+                created  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_inbox_folder_user ON inbox_folder(user_id);
+            CREATE TABLE IF NOT EXISTS inbox_rule (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                sort     INTEGER NOT NULL DEFAULT 0,
+                field    TEXT NOT NULL DEFAULT 'from',
+                op       TEXT NOT NULL DEFAULT 'contains',
+                value    TEXT NOT NULL DEFAULT '',
+                action   TEXT NOT NULL DEFAULT 'read',
+                arg      INTEGER NOT NULL DEFAULT 0,
+                stop     INTEGER NOT NULL DEFAULT 1,
+                enabled  INTEGER NOT NULL DEFAULT 1,
+                hits     INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_inbox_rule_user ON inbox_rule(user_id, sort);
+            CREATE TABLE IF NOT EXISTS inbox_sender (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                pattern  TEXT NOT NULL DEFAULT '',
+                kind     TEXT NOT NULL DEFAULT 'block',
+                created  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_inbox_sender_user ON inbox_sender(user_id);
+            CREATE TABLE IF NOT EXISTS inbox_vacation (
+                user_id   INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                enabled   INTEGER NOT NULL DEFAULT 0,
+                subject   TEXT NOT NULL DEFAULT '',
+                body      TEXT NOT NULL DEFAULT '',
+                date_from TEXT NOT NULL DEFAULT '',
+                date_to   TEXT NOT NULL DEFAULT '',
+                updated   INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS inbox_vacation_log (
+                id       INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                sender   TEXT NOT NULL DEFAULT '',
+                sent_at  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_inbox_vac_user ON inbox_vacation_log(user_id, sent_at);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

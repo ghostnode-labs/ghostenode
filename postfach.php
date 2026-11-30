@@ -9,6 +9,9 @@ declare(strict_types=1);
  *   postfach.php?ordner=gesendet    gesendete Mails (&gesendet=N öffnet eine)
  *   postfach.php?id=N               Lesen (wird dabei als gelesen markiert); &ansicht=html zeigt die bereinigte HTML-Fassung
  *   postfach.php?neu=1 | ?antwort=N Schreiben / Antworten (nur mit Recht mail.send, siehe mail_send_denied)
+ *   postfach.php?ordner=papierkorb  Papierkorb (Löschen dort = endgültig) · ?ordner=f<ID> eigener Ordner
+ *   postfach.php?ordner=filter      ⚙ Filter: Regeln (&test=ID prüft gegen die letzten 20 Mails), Ordner, Absender sperren/erlauben, Abwesenheitsnotiz
+ * Logik der Filter: inc/modules/inbox_filter.php.
  * Immer nur die eigenen Mails (inbox_get/inbox_list/mail_sent_* prüfen user_id). Logik: inc/modules/inbox.php.
  */
 require_once __DIR__ . '/inc/core/common.php';
@@ -27,7 +30,30 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     switch ((string)($_POST['action'] ?? '')) {
         case 'unread': inbox_mark($uid, $id, false); $_SESSION['pf_flash'] = ['ok', 'Als ungelesen markiert.']; break;
         case 'read':   inbox_mark($uid, $id, true); $back .= '?id=' . $id; break;
-        case 'delete': $_SESSION['pf_flash'] = inbox_delete($uid, $id) ? ['ok', 'Nachricht gelöscht.'] : ['err', 'Nachricht nicht gefunden.']; break;
+        case 'delete':   // erst Papierkorb, im Papierkorb endgültig
+            $row = inbox_get($uid, $id);
+            if ($row && $row['trashed_at'] === null) { inbox_trash($uid, $id); $_SESSION['pf_flash'] = ['ok', 'In den Papierkorb verschoben.']; }
+            else { $_SESSION['pf_flash'] = inbox_delete($uid, $id) ? ['ok', 'Nachricht endgültig gelöscht.'] : ['err', 'Nachricht nicht gefunden.']; if ($row) $back .= '?ordner=papierkorb'; }
+            break;
+        case 'star': case 'unstar': inbox_star($uid, $id, $_POST['action'] === 'star'); $back .= '?id=' . $id; break;
+        case 'move': $_SESSION['pf_flash'] = inbox_move($uid, $id, (int)($_POST['folder'] ?? 0)) ? ['ok', 'Verschoben.'] : ['err', 'Nachricht oder Ordner nicht gefunden.']; break;
+        case 'trash_empty': $_SESSION['pf_flash'] = ['ok', 'Papierkorb geleert (' . inbox_trash_empty($uid) . ' Nachricht(en)).']; $back .= '?ordner=papierkorb'; break;
+        case 'folder_add': case 'folder_rename': case 'folder_delete': case 'rule_save': case 'rule_delete': case 'rule_up': case 'rule_down':
+        case 'sender_add': case 'sender_del': case 'vacation_save':
+            $back .= '?ordner=filter';
+            try {
+                $a = (string)$_POST['action'];
+                if ($a === 'folder_add') { inbox_folder_add($uid, (string)($_POST['name'] ?? '')); $_SESSION['pf_flash'] = ['ok', 'Ordner angelegt.']; }
+                elseif ($a === 'folder_rename') $_SESSION['pf_flash'] = inbox_folder_rename($uid, $id, (string)($_POST['name'] ?? '')) ? ['ok', 'Ordner umbenannt.'] : ['err', 'Ordner nicht gefunden.'];
+                elseif ($a === 'folder_delete') $_SESSION['pf_flash'] = inbox_folder_delete($uid, $id) ? ['ok', 'Ordner gelöscht – seine Mails sind wieder im Posteingang.'] : ['err', 'Ordner nicht gefunden.'];
+                elseif ($a === 'rule_save') { inbox_rule_save($uid, ['enabled' => !empty($_POST['enabled']), 'action' => (string)($_POST['rule_action'] ?? '')] + $_POST, $id); $_SESSION['pf_flash'] = ['ok', 'Regel gespeichert.']; }
+                elseif ($a === 'rule_delete') $_SESSION['pf_flash'] = inbox_rule_delete($uid, $id) ? ['ok', 'Regel gelöscht.'] : ['err', 'Regel nicht gefunden.'];
+                elseif ($a === 'rule_up' || $a === 'rule_down') inbox_rule_move($uid, $id, $a === 'rule_up' ? -1 : 1);
+                elseif ($a === 'sender_add') { inbox_sender_add($uid, (string)($_POST['kind'] ?? ''), (string)($_POST['pattern'] ?? '')); $_SESSION['pf_flash'] = ['ok', 'Eingetragen.']; }
+                elseif ($a === 'sender_del') $_SESSION['pf_flash'] = inbox_sender_del($uid, $id) ? ['ok', 'Eintrag entfernt.'] : ['err', 'Eintrag nicht gefunden.'];
+                elseif ($a === 'vacation_save') { inbox_vacation_save($uid, !empty($_POST['enabled']), (string)($_POST['subject'] ?? ''), (string)($_POST['body'] ?? ''), (string)($_POST['date_from'] ?? ''), (string)($_POST['date_to'] ?? '')); $_SESSION['pf_flash'] = ['ok', 'Abwesenheitsnotiz gespeichert.']; }
+            } catch (InboxError $e) { $_SESSION['pf_flash'] = ['err', $e->getMessage()]; }
+            break;
         case 'spam':   $_SESSION['pf_flash'] = inbox_mark_spam($uid, $id, true) ? ['ok', 'In den Spam-Ordner verschoben.'] : ['err', 'Nachricht nicht gefunden.']; break;
         case 'nospam': $_SESSION['pf_flash'] = inbox_mark_spam($uid, $id, false) ? ['ok', 'Zurück in den Posteingang verschoben.'] : ['err', 'Nachricht nicht gefunden.']; $back .= '?ordner=spam'; break;
         case 'readall': $_SESSION['pf_flash'] = ['ok', inbox_mark_all($uid) . ' Nachricht(en) als gelesen markiert.']; break;
@@ -53,9 +79,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 $msg = $_SESSION['pf_flash'] ?? null; unset($_SESSION['pf_flash']);
-$folder = in_array($_GET['ordner'] ?? '', ['spam', 'gesendet'], true) ? (string)$_GET['ordner'] : 'eingang';
+$folders = inbox_folders($uid);
+$fids = array_map(fn($f) => (int)$f['id'], $folders);
+$og = (string)($_GET['ordner'] ?? '');
+$folder = in_array($og, ['spam', 'gesendet', 'papierkorb', 'filter'], true) || (preg_match('/^f(\d{1,10})$/', $og, $fm) && in_array((int)$fm[1], $fids, true)) ? $og : 'eingang';
 $cur = isset($_GET['id']) ? inbox_get($uid, (int)$_GET['id']) : null;
-if ($cur && (int)$cur['spam'] === 1) $folder = 'spam';
+if ($cur) $folder = $cur['trashed_at'] !== null ? 'papierkorb' : ((int)$cur['spam'] === 1 ? 'spam' : ($cur['folder_id'] !== null ? 'f' . (int)$cur['folder_id'] : 'eingang'));
+$lf = ['eingang' => 'inbox', 'spam' => 'spam', 'papierkorb' => 'trash'][$folder] ?? $folder;
+$back2 = $folder === 'eingang' ? 'postfach.php' : 'postfach.php?ordner=' . $folder;
 if ($cur && $cur['read_at'] === null) { inbox_mark($uid, (int)$cur['id'], true); $cur['read_at'] = time(); }
 $html = $cur && ($_GET['ansicht'] ?? '') === 'html' && (string)$cur['body_html_sanitized'] !== '';
 $sentCur = isset($_GET['gesendet']) ? mail_sent_get($uid, (int)$_GET['gesendet']) : null;
@@ -76,7 +107,7 @@ if ($canSend && (isset($_GET['neu']) || isset($_GET['antwort']))) {
     if (isset($_GET['neu']) && is_array($_SESSION['pf_draft'] ?? null)) $compose = $_SESSION['pf_draft'] + $compose;
     unset($_SESSION['pf_draft']);
 }
-$list = $folder === 'gesendet' ? [] : inbox_list($uid, 100, 0, $folder === 'spam' ? 'spam' : 'inbox');
+$list = in_array($folder, ['gesendet', 'filter'], true) ? [] : inbox_list($uid, 100, 0, $lf);
 $sent = $folder === 'gesendet' ? mail_sent_list($uid, 100) : [];
 $cnt = inbox_counts($uid);
 $addr = inbox_address($uid);
@@ -86,6 +117,8 @@ $left = max(0, MAIL_DAILY_CAP - mail_sent_today($uid));
 $fmtSize = fn(int $b) => $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.') . ' MB' : max(1, (int)ceil($b / 1024)) . ' KB';
 $sender = fn(array $r) => (string)($r['from_name'] !== '' ? $r['from_name'] : ($r['from_addr'] !== '' ? $r['from_addr'] : 'Unbekannt'));
 $wide = $cur || $sentCur || $compose;
+$fname = []; foreach ($folders as $f) $fname['f' . (int)$f['id']] = (string)$f['name'];
+$title = ['eingang' => 'Nachrichten', 'spam' => 'Spam', 'papierkorb' => 'Papierkorb'][$folder] ?? ($fname[$folder] ?? 'Nachrichten');
 
 // Mail-Inhalte kommen von außen: keine fremden Bilder/Medien/Rahmen, Formulare nur an die eigene Seite (zusätzlich zur Bereinigung)
 header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; media-src 'none'; "
@@ -133,6 +166,10 @@ body.pf{padding:0;display:block}
 .pf-form{display:grid;gap:10px}.pf-form label{display:grid;gap:4px;font-size:.85rem;color:var(--text-muted)}
 .pf-form input,.pf-form textarea{width:100%;box-sizing:border-box;font:inherit;font-size:.95rem;padding:8px 10px;min-height:36px}
 .pf-form textarea{min-height:16em;resize:vertical;line-height:1.5}
+.pf-form select,.pf-acts select{font:inherit;font-size:.9rem;min-height:32px;padding:4px 8px}
+.pf-rules{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pf-rules li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px}
+.pf-rules li.off{opacity:.7}.pf-rules .pf-acts{margin:0}.pf-row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.pf-chk{display:flex !important;grid-auto-flow:column;align-items:center;gap:8px;min-height:28px}
 .pf-card .btn{min-height:28px}
 @media (pointer:coarse){.pf-card .btn,.pf-acts label,.pf-tabs a{min-height:44px}}
 </style></head><body class="pf">
@@ -153,7 +190,10 @@ body.pf{padding:0;display:block}
     <p class="pf-muted" style="margin:0"><?php echo mail_enabled() ? '' : 'Nur Mails von Diensten dieses Servers kommen an. '; ?><?php echo $cnt['n']; ?> Nachricht(en), <?php echo $cnt['unread']; ?> ungelesen, <?php echo e($fmtSize($cnt['bytes'])); ?> von <?php echo INBOX_CAP_BYTES / 1048576; ?> MB · Nachrichten werden nach <?php echo INBOX_RETENTION_DAYS; ?> Tagen gelöscht, Anhänge nie gespeichert.</p>
     <nav aria-label="Ordner"><ul class="pf-tabs">
         <li><a href="postfach.php"<?php echo $folder === 'eingang' && !$compose ? ' aria-current="page"' : ''; ?>>📥 Posteingang<?php echo $cnt['unread'] ? ' (' . $cnt['unread'] . ')' : ''; ?></a></li>
+        <?php foreach ($folders as $f): ?><li><a href="postfach.php?ordner=f<?php echo (int)$f['id']; ?>"<?php echo $folder === 'f' . (int)$f['id'] ? ' aria-current="page"' : ''; ?> data-no-i18n>📁 <?php echo e((string)$f['name']); ?><?php echo (int)$f['unread'] ? ' (' . (int)$f['unread'] . ')' : ''; ?></a></li><?php endforeach; ?>
         <li><a href="postfach.php?ordner=spam"<?php echo $folder === 'spam' ? ' aria-current="page"' : ''; ?>>🚫 Spam<?php echo $cnt['spam'] ? ' (' . $cnt['spam'] . ')' : ''; ?></a></li>
+        <li><a href="postfach.php?ordner=papierkorb"<?php echo $folder === 'papierkorb' ? ' aria-current="page"' : ''; ?>>🗑 Papierkorb<?php echo $cnt['trash'] ? ' (' . $cnt['trash'] . ')' : ''; ?></a></li>
+        <li><a href="postfach.php?ordner=filter"<?php echo $folder === 'filter' ? ' aria-current="page"' : ''; ?>>⚙ Filter</a></li>
         <?php if (mail_enabled()): ?><li><a href="postfach.php?ordner=gesendet"<?php echo $folder === 'gesendet' ? ' aria-current="page"' : ''; ?>>📤 Gesendet</a></li>
         <li><?php if ($canSend): ?><a href="postfach.php?neu=1"<?php echo $compose ? ' aria-current="page"' : ''; ?>>✏ Neue Nachricht</a><?php else: ?><span class="pf-muted" data-pf-deny><?php echo e($deny); ?></span><?php endif; ?></li><?php endif; ?>
     </ul></nav>
@@ -176,14 +216,16 @@ body.pf{padding:0;display:block}
 <?php endif; ?>
     <p class="pf-muted">Heute noch <?php echo $left; ?> von <?php echo MAIL_DAILY_CAP; ?> Empfängern.</p>
 </section>
+<?php elseif ($folder === 'filter'): require __DIR__ . '/inc/modules/inbox_filter_view.php'; ?>
 <?php else: ?>
-<section class="pf-card <?php echo $wide ? 'sz-m' : 'sz-xl'; ?>" aria-label="Nachrichten"><h2><?php echo $folder === 'spam' ? 'Spam' : 'Nachrichten'; ?></h2>
-<?php if (!$list): ?><p class="pf-muted" style="margin:0"><?php echo $folder === 'spam' ? 'Kein Spam.' : 'Noch keine Nachrichten.'; ?></p><?php else: ?>
+<section class="pf-card <?php echo $wide ? 'sz-m' : 'sz-xl'; ?>" aria-label="<?php echo e($title); ?>"><h2 data-no-i18n><?php echo e($title); ?></h2>
+<?php if ($folder === 'papierkorb' && $list): ?><form method="POST" action="postfach.php" class="pf-acts" style="margin:0 0 10px"><input type="hidden" name="action" value="trash_empty"><button class="btn btn-sm btn-danger">🗑 Papierkorb leeren</button><span class="pf-muted">Wird nach <?php echo INBOX_TRASH_DAYS; ?> Tagen automatisch geleert.</span></form><?php endif; ?>
+<?php if (!$list): ?><p class="pf-muted" style="margin:0"><?php echo $folder === 'spam' ? 'Kein Spam.' : ($folder === 'papierkorb' ? 'Der Papierkorb ist leer.' : 'Noch keine Nachrichten.'); ?></p><?php else: ?>
     <?php if ($folder === 'spam'): ?><p class="pf-muted">Vom Spamfilter markiert – Links und Absender mit Vorsicht behandeln.</p><?php endif; ?>
     <ul class="pf-list">
     <?php foreach ($list as $r): $isNew = $r['read_at'] === null; ?>
         <li class="<?php echo $isNew ? 'new' : ''; ?>"><a href="postfach.php?id=<?php echo (int)$r['id']; ?>"<?php echo $cur && (int)$cur['id'] === (int)$r['id'] ? ' class="on" aria-current="true"' : ''; ?>>
-            <span class="pf-from" data-no-i18n><?php echo $isNew ? '<span class="pf-dot" aria-hidden="true"></span><span class="pf-sr">Ungelesen: </span>' : ''; ?><?php echo $r['kind'] === 'bounce' ? '↩ ' : ''; ?><?php echo e($sender($r)); ?></span>
+            <span class="pf-from" data-no-i18n><?php echo $isNew ? '<span class="pf-dot" aria-hidden="true"></span><span class="pf-sr">Ungelesen: </span>' : ''; ?><?php echo (int)$r['starred'] ? '⭐ ' : ''; ?><?php echo $r['kind'] === 'bounce' ? '↩ ' : ''; ?><?php echo e($sender($r)); ?></span>
             <span class="pf-when"><?php echo e(date('d.m.Y H:i', (int)$r['received'])); ?></span>
             <span class="pf-sub" data-no-i18n><?php echo e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)'); ?><?php echo (int)$r['attachments'] ? ' · 📎 entfernt' : ''; ?></span></a></li>
     <?php endforeach; ?>
@@ -214,9 +256,11 @@ body.pf{padding:0;display:block}
         <?php if ($canSend && $cur['kind'] !== 'bounce'): ?><a class="btn btn-sm btn-gold" href="postfach.php?antwort=<?php echo (int)$cur['id']; ?>">↩ Antworten</a><?php endif; ?>
         <?php if ((string)$cur['body_html_sanitized'] !== ''): ?><a class="btn btn-sm" href="postfach.php?id=<?php echo (int)$cur['id']; ?><?php echo $html ? '' : '&amp;ansicht=html'; ?>"><?php echo $html ? '📝 Als Text' : '🖼 HTML-Ansicht (ohne Bilder)'; ?></a><?php endif; ?>
         <form method="POST" action="postfach.php"><input type="hidden" name="action" value="unread"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><button class="btn btn-sm">✉ Ungelesen</button></form>
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="<?php echo (int)$cur['starred'] ? 'unstar' : 'star'; ?>"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><button class="btn btn-sm" aria-pressed="<?php echo (int)$cur['starred'] ? 'true' : 'false'; ?>"><?php echo (int)$cur['starred'] ? '⭐ Stern entfernen' : '☆ Stern'; ?></button></form>
         <form method="POST" action="postfach.php"><input type="hidden" name="action" value="<?php echo (int)$cur['spam'] === 1 ? 'nospam' : 'spam'; ?>"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><button class="btn btn-sm"><?php echo (int)$cur['spam'] === 1 ? '📥 Kein Spam' : '🚫 Spam'; ?></button></form>
-        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><button class="btn btn-sm btn-danger">🗑 Löschen</button></form>
-        <a class="btn btn-sm" href="postfach.php<?php echo (int)$cur['spam'] === 1 ? '?ordner=spam' : ''; ?>">✕ Schließen</a>
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="move"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><label class="pf-sr" for="pf-mv">Verschieben nach</label><select name="folder" id="pf-mv"><option value="0">📥 Posteingang</option><?php foreach ($folders as $f): ?><option value="<?php echo (int)$f['id']; ?>"<?php echo (int)($cur['folder_id'] ?? 0) === (int)$f['id'] ? ' selected' : ''; ?> data-no-i18n>📁 <?php echo e((string)$f['name']); ?></option><?php endforeach; ?></select><button class="btn btn-sm">↪ Verschieben</button></form>
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><button class="btn btn-sm btn-danger"><?php echo $cur['trashed_at'] !== null ? '🗑 Endgültig löschen' : '🗑 Löschen'; ?></button></form>
+        <a class="btn btn-sm" href="<?php echo e($back2); ?>">✕ Schließen</a>
     </div>
     <?php if ($html): ?><div class="pf-body pf-html" data-no-i18n><?php echo (string)$cur['body_html_sanitized']; /* bereits streng bereinigt: inbox_html_sanitize() */ ?></div>
     <?php else: ?><div class="pf-body" data-no-i18n><?php echo e((string)$cur['body_text'] !== '' ? $cur['body_text'] : '(kein Text)'); ?></div><?php endif; ?>

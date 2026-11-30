@@ -204,7 +204,9 @@ try {
     $r = req('/postfach.php', $jar, ['action' => 'delete', 'id' => $idA], false);
     t($r['code'] === 403 && inbox_get($UA, $idA) !== null, 'HTTP: ohne CSRF-Token abgelehnt');
     $r = req('/postfach.php', $jar, ['action' => 'delete', 'id' => $idA]);
-    t($r['code'] === 302 && inbox_get($UA, $idA) === null, 'HTTP: eigene Mail gelöscht');
+    t($r['code'] === 302 && inbox_get($UA, $idA)['trashed_at'] !== null && !in_array($idA, array_map('intval', array_column(inbox_list($UA), 'id')), true), 'HTTP: Löschen legt die eigene Mail in den Papierkorb');
+    $r = req('/postfach.php', $jar, ['action' => 'delete', 'id' => $idA]);
+    t($r['code'] === 302 && inbox_get($UA, $idA) === null, 'HTTP: im Papierkorb gelöscht = endgültig');
     $r = req('/postfach.php', $jar, ['action' => 'empty']);
     t(count(inbox_list($UA)) > 0, 'HTTP: Leeren nur mit Bestätigung');
     $r = req('/postfach.php', $jar, ['action' => 'empty', 'confirm' => '1']);

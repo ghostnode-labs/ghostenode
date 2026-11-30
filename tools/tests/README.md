@@ -418,6 +418,17 @@ abgelaufene Konten, Header-Injection in Betreff/Name/Empfängern, sendmail-Attra
 (`reject_unauth_destination` vor jedem `permit` für fremde Absender), postscreen, TLS-Pfade, ufw Port 25 nur mit „mail an“, DKIM-Schlüssel 0600 (nie ausgegeben),
 rspamd als Milter, Relay-Umschaltung, „mail aus“ = Phase 1, DNS-Hilfe/-Prüfung (dig-Attrappe), Agent-Auftrag `mail_server an|aus`.
 
+Mail-Filter (Ordner, Papierkorb, Regeln, Absender-Listen, Abwesenheitsnotiz – `inc/modules/inbox_filter.php`, `postfach.php?ordner=filter`):
+
+```bash
+php tools/tests/mailfilter_test.php             # SQLite
+php my.php tools/tests/mailfilter_test.php      # MySQL
+```
+
+Geprüft: Migration 7, Ordner (Grenze 30, feste Namen, fremde Ordner), Regeln (Felder/Vergleiche ohne Regex, Grenze 50, Reihenfolge, erster Treffer/weiter,
+ausgeschaltet, alle Aktionen inkl. Papierkorb statt Löschen und Absender sperren, Test gegen die letzten 20 Mails, kein ReDoS), Sperr-/Erlaubt-Liste,
+Papierkorb (leeren, 30 Tage), Abwesenheitsnotiz (7 Tage je Absender, 50 am Tag, alle Unterdrückungs-Fälle, Header-Injection), HTTP mit CSRF.
+
 ## 📸 Zusatzmodule / Instagram-Brücke (9.6: inc/modules/ext.php, inc/admin/ext_tab.php, Root-Script-Block „gn-instagram“)
 
 Nur Mocks: Platzhalter-Module in einem Wegwerf-Ordner, gefälschtes `ssh`/`ssh-keygen`, Wegwerf-Git-Repos – kein GitHub, keine Meta-API.

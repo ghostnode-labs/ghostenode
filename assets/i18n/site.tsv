@@ -909,6 +909,36 @@ Neue Mails von Diensten wie dem Gameserver-Panel und Mastodon an deine interne A
 Alle gelesen	All read	Tout lu	すべて既読
 Nichts Neues	Nothing new	Rien de nouveau	新着なし
 // 📧 Mailserver (9.7: postfach.php – Spam, Gesendet, Schreiben; Admin-Karte „📧 Mailserver“)
+Papierkorb	Trash	Corbeille	ゴミ箱
+Filter	Filters	Filtres	フィルター
+Neue Regel	New rule	Nouvelle règle	新しいルール
+Regel ändern	Edit rule	Modifier la règle	ルールを編集
+Noch keine Regeln	No rules yet	Pas encore de règles	ルールはまだありません
+Wenn	If	Si	条件
+Vergleich	Comparison	Comparaison	比較
+Dann	Then	Alors	動作
+Ordner	Folders	Dossiers	フォルダー
+Anlegen	Create	Créer	作成
+Verschieben	Move	Déplacer	移動
+Ändern	Edit	Modifier	編集
+Eintragen	Add	Ajouter	追加
+Stern	Star	Étoile	スター
+Stern entfernen	Remove star	Retirer l'étoile	スターを外す
+Papierkorb leeren	Empty trash	Vider la corbeille	ゴミ箱を空にする
+Der Papierkorb ist leer	The trash is empty	La corbeille est vide	ゴミ箱は空です
+Wird nach # Tagen automatisch geleert	Emptied automatically after # days	Vidée automatiquement après # jours	# 日後に自動で空になります
+Absender sperren & erlauben	Block & allow senders	Bloquer et autoriser des expéditeurs	送信者のブロックと許可
+Erlaubt	Allowed	Autorisés	許可済み
+Mails landen sofort im Papierkorb	Mail goes straight to the trash	Les e-mails vont directement à la corbeille	メールはすぐにゴミ箱へ移動します
+Nie im Spam-Ordner (die Prüfung des Mailservers bleibt)	Never in the spam folder (the mail server's checks still apply)	Jamais dans le dossier spam (les contrôles du serveur mail restent)	迷惑メールフォルダーには入りません(メールサーバーの検査は有効のまま)
+Abwesenheitsnotiz	Out-of-office reply	Réponse d'absence	不在通知
+Gerade aktiv	Active right now	Active en ce moment	現在有効
+eingeschaltet	enabled	activé	有効
+danach weitere Regeln prüfen	check further rules afterwards	vérifier ensuite les autres règles	続けて他のルールも確認する
+In den Papierkorb verschoben	Moved to the trash	Déplacé dans la corbeille	ゴミ箱に移動しました
+Regel gespeichert	Rule saved	Règle enregistrée	ルールを保存しました
+Abwesenheitsnotiz gespeichert	Out-of-office reply saved	Réponse d'absence enregistrée	不在通知を保存しました
+Automatisches Weiterleiten an andere Adressen gibt es bewusst noch nicht (Spam-Rückläufer, braucht SRS)	Automatic forwarding to other addresses is deliberately not available yet (spam backscatter, needs SRS)	Le transfert automatique vers d'autres adresses n'existe volontairement pas encore (rétrodiffusion de spam, nécessite SRS)	他のアドレスへの自動転送は意図的にまだ提供していません(スパムの跳ね返り対策、SRS が必要)
 Posteingang	Inbox	Boîte de réception	受信トレイ
 Spam	Spam	Spam	迷惑メール
 Gesendet	Sent	Envoyés	送信済み

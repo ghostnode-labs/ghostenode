@@ -24,6 +24,7 @@ const INBOX_MAX_BYTES = 10 * 1024 * 1024;   // 9.7: wie message_size_limit des �
 const INBOX_CAP_COUNT = 500;
 const INBOX_CAP_BYTES = 50 * 1024 * 1024;
 const INBOX_RETENTION_DAYS = 90;
+const INBOX_TRASH_DAYS = 30;              // Papierkorb wird nach 30 Tagen geleert
 const INBOX_PURGE_DELETED_SEC = 86400;   // gelöschte Mails (Inhalt schon leer) nach einem Tag ganz entfernen
 const INBOX_MAX_PARTS = 100;
 const INBOX_MAX_DEPTH = 10;
@@ -296,7 +297,10 @@ function inbox_parse(string $raw): array {
     [$fa, $fn] = inbox_addr(inbox_h($h, 'from'));
     $out = ['from_addr' => $fa, 'from_name' => $fn, 'subject' => mb_substr(inbox_hdr_decode(inbox_h($h, 'subject')), 0, 300),
         'message_id' => mb_substr(trim(inbox_h($h, 'message-id'), " <>\t"), 0, 250), 'text' => '', 'html' => '', 'attachments' => 0,
-        'spam' => inbox_spam_flag($h), 'bounce' => inbox_is_bounce($h, $fa)];
+        'spam' => inbox_spam_flag($h), 'bounce' => inbox_is_bounce($h, $fa), 'score' => inbox_spam_score($h),
+        'to_hdr' => mb_substr(inbox_hdr_decode(implode(', ', array_merge((array)($h['to'] ?? []), (array)($h['cc'] ?? [])))), 0, 1000),
+        'list' => (bool)array_filter(array_keys($h), fn($k) => strpos((string)$k, 'list-') === 0),
+        'auto' => strtolower(trim(inbox_h($h, 'auto-submitted'))), 'precedence' => strtolower(trim(inbox_h($h, 'precedence')))];
     $st = ['text' => [], 'html' => [], 'att' => 0, 'parts' => 0];
     inbox_walk($h, $body, $st, 0);
     $out['text'] = implode("\n\n", $st['text']);
@@ -308,6 +312,12 @@ function inbox_parse(string $raw): array {
 function inbox_spam_flag(array $h): bool {
     foreach (['x-spam', 'x-spam-flag', 'x-spam-status'] as $k) foreach ((array)($h[$k] ?? []) as $v) if (preg_match('/^\s*(yes|true)\b/i', (string)$v)) return true;
     return false;
+}
+/** Spam-Punkte aus „X-Spam-Status: …, score=9.1“ (höchster Wert zählt – ein gefälschter niedriger Wert senkt nichts) */
+function inbox_spam_score(array $h): float {
+    $best = 0.0;
+    foreach ((array)($h['x-spam-status'] ?? []) as $v) if (preg_match('/score=(-?\d{1,4}(?:\.\d{1,3})?)/i', (string)$v, $m)) $best = max($best, (float)$m[1]);
+    return min($best, 999.0);
 }
 /** Unzustellbar-Meldung (RFC 3464) oder vom Mail-System */
 function inbox_is_bounce(array $h, string $from): bool {
@@ -421,7 +431,7 @@ function inbox_html_text(string $html): string {
  * Rohe Mail für einen Empfänger speichern → sysexits-Code: 0 ok, 67 unbekanntes Konto, 65 zu groß/kaputt, 75 später nochmal.
  * Unabhängig davon, wie die Mail ankam (heute nur lokale Dienste, später ggf. ein öffentlicher MX mit eigenem Filter davor).
  */
-function inbox_deliver(string $raw, string $rcpt, ?int $now = null): int {
+function inbox_deliver(string $raw, string $rcpt, ?int $now = null, ?callable $transport = null): int {
     $now = $now ?? time();
     try { $uids = inbox_resolve($rcpt, $now); } catch (Throwable $e) { error_log('inbox: ' . $e->getMessage()); return INBOX_EX_TEMPFAIL; }
     if (!$uids) return INBOX_EX_NOUSER;
@@ -442,11 +452,14 @@ function inbox_deliver(string $raw, string $rcpt, ?int $now = null): int {
                 $dup = (int)$st->fetchColumn(); $st->closeCursor();
                 if ($dup > 0) continue;
             }
-            $db->prepare('INSERT INTO inbox_mail (user_id, from_addr, from_name, subject, body_text, body_html_sanitized, received, size, message_id, attachments, spam, rcpt, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$uid, $m['from_addr'], $m['from_name'], $m['subject'], $text, $html, $now, strlen($raw), $m['message_id'], $m['attachments'], $m['spam'] ? 1 : 0, $to, $m['bounce'] ? 'bounce' : '']);
+            $f = inbox_filter_apply($uid, $m, $to, $text, $now);   // Sperr-/Erlaubt-Liste + Regeln des Kontos (inbox_filter.php)
+            $db->prepare('INSERT INTO inbox_mail (user_id, from_addr, from_name, subject, body_text, body_html_sanitized, received, size, message_id, attachments, spam, rcpt, kind, folder_id, read_at, starred, trashed_at, score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$uid, $m['from_addr'], $m['from_name'], $m['subject'], $text, $html, $now, strlen($raw), $m['message_id'], $m['attachments'], $f['spam'], $to, $m['bounce'] ? 'bounce' : '',
+                    $f['folder_id'], $f['read_at'], $f['starred'], $f['trashed_at'], (int)round($m['score'] * 10)]);
             inbox_enforce_cap($uid);
         } catch (Throwable $e) { error_log('inbox: ' . $e->getMessage()); $code = INBOX_EX_TEMPFAIL; continue; }
-        if (!$m['spam']) inbox_push($uid, $m, $now);
+        if (!$f['spam'] && $f['trashed_at'] === null && $f['read_at'] === null) inbox_push($uid, $m, $now);
+        if (!$f['spam'] && $f['trashed_at'] === null) { try { inbox_vacation_maybe($uid, $m, $now, $transport); } catch (Throwable $e) { error_log('inbox vacation: ' . $e->getMessage()); } }
     }
     return $code;
 }
@@ -471,10 +484,18 @@ function inbox_push(int $uid, array $m, int $now): void {
 }
 
 // ------------------------------------------------------------------ Lesen (immer nur die eigenen Mails)
-/** $folder: inbox (ohne Spam) | spam */
+/** SQL-Bedingung für einen Ordner: inbox | spam | trash | f<ID> (eigener Ordner) */
+function inbox_folder_sql(string $folder): array {
+    if ($folder === 'spam') return ['spam = 1 AND trashed_at IS NULL', []];
+    if ($folder === 'trash') return ['trashed_at IS NOT NULL', []];
+    if (preg_match('/^f([1-9]\d{0,9})$/', $folder, $m)) return ['spam = 0 AND trashed_at IS NULL AND folder_id = ?', [(int)$m[1]]];
+    return ['spam = 0 AND trashed_at IS NULL AND folder_id IS NULL', []];
+}
+/** $folder: inbox (ohne Spam/Papierkorb/eigene Ordner) | spam | trash | f<ID> */
 function inbox_list(int $uid, int $limit = 50, int $offset = 0, string $folder = 'inbox'): array {
-    $st = site_db()->prepare('SELECT id, from_addr, from_name, subject, received, read_at, size, attachments, spam, kind FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL AND spam = ? ORDER BY received DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset));
-    $st->execute([$uid, $folder === 'spam' ? 1 : 0]);
+    [$w, $p] = inbox_folder_sql($folder);
+    $st = site_db()->prepare('SELECT id, from_addr, from_name, subject, received, read_at, size, attachments, spam, kind, starred, folder_id, trashed_at FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL AND ' . $w . ' ORDER BY received DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset));
+    $st->execute(array_merge([$uid], $p));
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 function inbox_get(int $uid, int $id): ?array {
@@ -485,10 +506,11 @@ function inbox_get(int $uid, int $id): ?array {
 }
 /** n/unread/last nur Posteingang (ohne Spam), bytes alles, spam = Zahl im Spam-Ordner */
 function inbox_counts(int $uid): array {
-    $st = site_db()->prepare('SELECT SUM(CASE WHEN spam = 0 THEN 1 ELSE 0 END) AS n, SUM(CASE WHEN read_at IS NULL AND spam = 0 THEN 1 ELSE 0 END) AS unread, SUM(size) AS bytes, MAX(CASE WHEN spam = 0 THEN received ELSE 0 END) AS last, SUM(spam) AS spam FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL');
+    $in = 'spam = 0 AND trashed_at IS NULL AND folder_id IS NULL';
+    $st = site_db()->prepare("SELECT SUM(CASE WHEN $in THEN 1 ELSE 0 END) AS n, SUM(CASE WHEN read_at IS NULL AND $in THEN 1 ELSE 0 END) AS unread, SUM(size) AS bytes, MAX(CASE WHEN $in THEN received ELSE 0 END) AS last, SUM(CASE WHEN spam = 1 AND trashed_at IS NULL THEN 1 ELSE 0 END) AS spam, SUM(CASE WHEN trashed_at IS NOT NULL THEN 1 ELSE 0 END) AS trash FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL");
     $st->execute([$uid]);
     $r = $st->fetch(PDO::FETCH_ASSOC) ?: []; $st->closeCursor();
-    return ['n' => (int)($r['n'] ?? 0), 'unread' => (int)($r['unread'] ?? 0), 'bytes' => (int)($r['bytes'] ?? 0), 'last' => (int)($r['last'] ?? 0), 'spam' => (int)($r['spam'] ?? 0)];
+    return ['n' => (int)($r['n'] ?? 0), 'unread' => (int)($r['unread'] ?? 0), 'bytes' => (int)($r['bytes'] ?? 0), 'last' => (int)($r['last'] ?? 0), 'spam' => (int)($r['spam'] ?? 0), 'trash' => (int)($r['trash'] ?? 0)];
 }
 /** Spam ↔ Posteingang verschieben (nur eigene Mails) */
 function inbox_mark_spam(int $uid, int $id, bool $spam): bool {
@@ -507,7 +529,7 @@ function inbox_mark(int $uid, int $id, bool $read = true, ?int $now = null): boo
     return $st->rowCount() > 0;
 }
 function inbox_mark_all(int $uid, ?int $now = null): int {
-    $st = site_db()->prepare('UPDATE inbox_mail SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL AND spam = 0');
+    $st = site_db()->prepare('UPDATE inbox_mail SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL AND spam = 0 AND trashed_at IS NULL AND folder_id IS NULL');
     $st->execute([$now ?? time(), $uid]);
     return $st->rowCount();
 }
@@ -529,6 +551,8 @@ function inbox_cleanup(?int $now = null): string {
     $db = site_db();
     $a = $db->prepare('DELETE FROM inbox_mail WHERE received < ?'); $a->execute([$now - INBOX_RETENTION_DAYS * 86400]);
     $b = $db->prepare('DELETE FROM inbox_mail WHERE deleted_at IS NOT NULL AND deleted_at < ?'); $b->execute([$now - INBOX_PURGE_DELETED_SEC]);
+    $db->prepare("UPDATE inbox_mail SET deleted_at = ?, body_text = '', body_html_sanitized = '', subject = '', from_name = '' WHERE trashed_at IS NOT NULL AND trashed_at < ? AND deleted_at IS NULL")->execute([$now, $now - INBOX_TRASH_DAYS * 86400]);   // Papierkorb: nach 30 Tagen leeren
+    $db->prepare('DELETE FROM inbox_vacation_log WHERE sent_at < ?')->execute([$now - 8 * 86400]);
     $c = $db->prepare('DELETE FROM inbox_alias WHERE expires <= ?'); $c->execute([$now]);
     $d = $db->prepare('DELETE FROM inbox_sent WHERE sent_at < ?'); $d->execute([$now - INBOX_RETENTION_DAYS * 86400]);
     return $a->rowCount() . ' alte, ' . $b->rowCount() . ' gelöschte Mail(s) entfernt' . ($c->rowCount() || $d->rowCount() ? ', ' . $c->rowCount() . ' abgelaufene Alias(se), ' . $d->rowCount() . ' alte gesendete' : '');
@@ -538,7 +562,7 @@ function inbox_cleanup(?int $now = null): string {
 function inbox_note(int $uid): ?array {
     $c = inbox_counts($uid);
     if ($c['unread'] < 1) return null;
-    $st = site_db()->prepare('SELECT from_name, from_addr, subject, received FROM inbox_mail WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL AND spam = 0 ORDER BY received DESC, id DESC LIMIT 1');
+    $st = site_db()->prepare('SELECT from_name, from_addr, subject, received FROM inbox_mail WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL AND spam = 0 AND trashed_at IS NULL AND folder_id IS NULL ORDER BY received DESC, id DESC LIMIT 1');
     $st->execute([$uid]); $r = $st->fetch(PDO::FETCH_ASSOC) ?: []; $st->closeCursor();
     return ['t' => (int)($r['received'] ?? $c['last']), 'icon' => '📬', 'title' => $c['unread'] === 1 ? '1 neue Nachricht im Postfach' : $c['unread'] . ' neue Nachrichten im Postfach',
         'sub' => mb_substr((($r['from_name'] ?? '') !== '' ? $r['from_name'] : ($r['from_addr'] ?? '')) . ': ' . ($r['subject'] ?? ''), 0, 90), 'href' => 'postfach.php'];
@@ -597,13 +621,14 @@ function mail_hdr_addr(string $name, string $addr): string {
     return '"' . addcslashes($n, '"\\') . '" <' . $addr . '>';
 }
 /** eine Mail zusammensetzen (text/plain, UTF-8, quoted-printable) → [Message-ID, Rohtext mit LF] */
-function mail_build(string $from, string $fromName, array $to, string $subject, string $body, string $inReplyTo = '', ?int $now = null): array {
+function mail_build(string $from, string $fromName, array $to, string $subject, string $body, string $inReplyTo = '', ?int $now = null, bool $autoReply = false): array {
     $now = $now ?? time();
     $dom = substr(strrchr($from, '@'), 1);
     $mid = bin2hex(random_bytes(12)) . '.' . $now . '@' . $dom;
     $h = ['Date: ' . date('r', $now), 'From: ' . mail_hdr_addr($fromName, $from), 'To: ' . implode(",\r\n ", $to), 'Subject: ' . mail_hdr_text($subject),
         'Message-ID: <' . $mid . '>', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8; format=fixed', 'Content-Transfer-Encoding: quoted-printable'];
     if ($inReplyTo !== '' && preg_match('/^[\x21-\x3b\x3d\x3f-\x7e]{3,250}$/', $inReplyTo)) { $h[] = 'In-Reply-To: <' . $inReplyTo . '>'; $h[] = 'References: <' . $inReplyTo . '>'; }
+    if ($autoReply) { $h[] = 'Auto-Submitted: auto-replied'; $h[] = 'X-Auto-Response-Suppress: All'; }   // RFC 3834
     $body = str_replace(["\r\n", "\r"], "\n", mb_scrub($body, 'UTF-8'));
     $body = preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', '', $body);
     $raw = implode("\r\n", $h) . "\r\n\r\n" . quoted_printable_encode(str_replace("\n", "\r\n", $body)) . "\r\n";
@@ -674,3 +699,5 @@ function mail_stats(?int $now = null): array {
     return ['in' => $q('SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND spam = 0'), 'spam' => $q('SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND spam = 1'),
         'sent' => $q("SELECT COALESCE(SUM(rcpt_count), 0) FROM inbox_sent WHERE sent_at > ? AND status = 'sent'"), 'bounce' => $q("SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND kind = 'bounce'")];
 }
+
+require_once __DIR__ . '/inbox_filter.php';   // 9.7: Ordner, Regeln, Absender-Listen, Abwesenheitsnotiz
