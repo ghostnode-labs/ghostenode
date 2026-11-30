@@ -167,12 +167,17 @@ ${b}Einstellungen${z}
   sshkey [status|add|list|remove N|lock|unlock]   SSH-Schlüssel für root; „lock“ schaltet die Passwort-Anmeldung sicher ab
   agent-2fa [status|neu|reset|aus]  optionaler Server-Code (Authenticator) für Server-Aufträge aus dem Admin-Bereich
   superuser [@name|-d @name|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
+                    (Superuser werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon)
+  sso [status|admin-sync]   GhostNode-Anmeldung der Dienste · Superuser → Admin jetzt abgleichen (sonst alle 10 min)
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
            theme [an|aus]                          GhostNode-Look im Panel (Standard: an)
+           sso [an|aus|status]                     Anmeldung nur über GhostNode (automatisch, Standard: an) – Notzugang /login?lokal=1
   mastodon [status|install|update|remove|logs]    Mastodon auf social.<domain> – optional (Docker Compose)
            admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
            theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
+           sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
+                                                   /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
@@ -271,6 +276,7 @@ for a in "$@"; do
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
            [ "$CMD" = pelican ] && continue
+           [ "$CMD" = sso ] && continue        # status|admin-sync
            [ "$CMD" = cloud ] && continue      # Unterbefehl, --zugang-loeschen
            [ "$CMD" = mastodon ] && continue   # Unterbefehl, @name, E-Mail, --daten-loeschen, --host=
            [ "$CMD" = postfach ] && continue   # status|test ID|an|aus
@@ -1781,12 +1787,14 @@ cmd_superuser() {   # ghostnode superuser [name|-d name|list] – 9.5.3: wer Ser
         -d|--del|entfernen|weg)
             [ -n "$name" ] || die "Aufruf: ghostnode superuser -d <Benutzername>"
             grep -vix -- "$name" "$f" > "$f.tmp" || true; mv -f "$f.tmp" "$f"; chmod 644 "$f"
-            ok "„$name“ ist kein Superuser mehr." ;;
+            ok "„$name“ ist kein Superuser mehr."
+            ARGS=(admin-sync); sso_cmd || true ;;   # Admin in Panel/Mastodon wieder entziehen (nur, was der Abgleich vergeben hat)
         *)
             name=$sub
             [[ $name =~ ^[A-Za-z0-9_.@\ -]{2,60}$ ]] || die "Ungültiger Benutzername: $name"
             grep -qix -- "$name" "$f" || printf '%s\n' "$name" >> "$f"
-            ok "„$name“ ist jetzt Superuser – nur noch eingetragene Superuser dürfen Server-Aufträge geben (Liste: ghostnode superuser list)." ;;
+            ok "„$name“ ist jetzt Superuser – nur noch eingetragene Superuser dürfen Server-Aufträge geben (Liste: ghostnode superuser list)."
+            ARGS=(admin-sync); sso_cmd || true ;;   # Admin in Panel/Mastodon (sobald das Konto einmal über GhostNode angemeldet war)
     esac
 }
 cmd_musik_login() {   # YouTube-Anmeldung für den Musik-Dienst (Google-Gerätecode; Zweitkonto empfohlen)
@@ -2792,6 +2800,9 @@ def special_action(act, arg):
         if arg not in SERVICES: return (['sh', '-c', 'echo "Unbekannter Dienst"; exit 1'], 5)
         if arg == 'apache2': return (['tail', '-n', '80', '/var/log/apache2/ghostnode-error.log'], 20)
         return (['journalctl', '-u', unit(arg), '-n', '80', '--no-pager', '-o', 'short-iso'], 30)
+    if act in ('pel_local_login', 'mstdn_local_login'):   # eigene Anmeldung ein-/ausblenden: „an“ = Name+Passwort zeigen (= SSO-Automatik aus)
+        if arg not in ('an', 'aus'): return (['sh', '-c', 'echo "Ungültige Angabe (an|aus)"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'pelican' if act == 'pel_local_login' else 'mastodon', 'sso', 'aus' if arg == 'an' else 'an'], 180)
     if act == 'apt_upgrade': return (['sh', '-c', 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -q -o Dpkg::Options::=--force-confold upgrade'], 1800)
     if act == 'reboot': return (['shutdown', '-r', '+1', 'GhostNode: Neustart aus dem Admin-Panel'], 30)
     return None
@@ -2822,6 +2833,18 @@ def ssh_password(mode):
     unitn = 'ssh' if os.path.exists('/lib/systemd/system/ssh.service') else 'sshd'
     sh(['systemctl', 'reload', unitn], 20)
     print('✔ Passwort-Login per SSH ist jetzt ' + ('an' if mode == 'on' else 'aus (nur noch mit Schlüssel)') + '.'); return 0
+# Superuser → Admin im Gameserver-Panel / in Mastodon (über die GhostNode-Anmeldung): alle SSO_SYNC_EVERY Sekunden im Hintergrund
+# „ghostnode sso admin-sync“ starten (nur, wenn eines der beiden eingerichtet ist; ein Lauf zur Zeit – Sperre im Root-Script).
+SSO_SYNC_EVERY = 600; SSO_SYNC_MARK = S + '/.sso-admin-sync'
+def sso_admin_tick(now=None):
+    now = time.time() if now is None else now
+    if not (os.path.exists('/etc/ghostnode/pelican.conf') or os.path.exists('/etc/ghostnode/mastodon.conf')): return False
+    try:
+        if now - os.path.getmtime(SSO_SYNC_MARK) < SSO_SYNC_EVERY: return False
+    except FileNotFoundError: pass
+    open(SSO_SYNC_MARK, 'w').close(); os.utime(SSO_SYNC_MARK, (now, now))
+    subprocess.Popen(['bash', ROOT_SCRIPT, 'sso', 'admin-sync'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return True
 def requests():
     lock = open('/run/ghostnode-agent.lock', 'w')
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -2874,6 +2897,8 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--ssh-password': sys.exit(ssh_password(sys.argv[2]))
     try: status()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + repr(e) + '\n')
+    try: sso_admin_tick()
+    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'sso: ' + repr(e) + '\n')
     requests()
 EOF2
     chmod 700 /usr/local/sbin/ghostnode-agent
@@ -3428,7 +3453,7 @@ PEL_STATE=/var/lib/ghostnode/pelican.json
 PEL_WINGS_BIN=/usr/local/bin/pelican-wings
 PEL_DB_NAME=pelican_panel
 PEL_DB_USER=pelican
-PEL_CONF_VARS=(PEL_HOST PEL_PHPV PEL_DB PEL_PANEL_INSTALLED PEL_WINGS_INSTALLED PEL_WINGS_API PEL_WINGS_SFTP PEL_SSO PEL_THEME)
+PEL_CONF_VARS=(PEL_HOST PEL_PHPV PEL_DB PEL_PANEL_INSTALLED PEL_WINGS_INSTALLED PEL_WINGS_API PEL_WINGS_SFTP PEL_SSO PEL_SSO_AUTO PEL_THEME)
 PEL_SECRET_VARS=(PEL_DB_PASS PEL_OIDC_CLIENT_ID PEL_OIDC_SECRET)
 
 pel_installed() { [ -f "$PEL_CONF" ]; }
@@ -3437,7 +3462,7 @@ pel_load() {
     if [ -f "$PEL_CONF" ]; then . "$PEL_CONF"; fi
     # shellcheck source=/dev/null
     if [ -f "$PEL_SECRETS" ]; then . "$PEL_SECRETS"; fi
-    PEL_HOST=${PEL_HOST:-panel.${DOMAIN:-example.org}}; PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}; PEL_THEME=${PEL_THEME:-1}
+    PEL_HOST=${PEL_HOST:-panel.${DOMAIN:-example.org}}; PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}; PEL_THEME=${PEL_THEME:-1}; PEL_SSO_AUTO=${PEL_SSO_AUTO:-1}
     return 0
 }
 pel_save() {
@@ -3723,6 +3748,67 @@ EOF
     ok "Warteschlange (pelican-queue) und Aufgabenplaner (Cron jede Minute)"
 }
 
+# GhostNode-Anmeldung als Standard im Panel (nur mit PEL_SSO=1 und PEL_SSO_AUTO=1, „ghostnode pelican sso an|aus“).
+# Quelle gelesen (nur zur Orientierung): Pelican v1.0.0-rc.4 routes/auth.php (GET /auth/oauth/redirect/{driver}), Filament-Panels
+# app (/login), admin (/admin/login), server (/server/login), Abmelden POST …/logout → Weiterleitung auf die Login-Seite;
+# app/Http/Controllers/Auth/OAuthController.php (Fehler → /auth/login → /login, Erfolg → „/“). Plugin „Generic OIDC Providers“ 1.2.0:
+# Anbieter-Kennung „ghostnode“ = {driver}.
+#   GET …/login         → 302 /auth/oauth/redirect/ghostnode, außer: ?lokal=1 (Notzugang: normale Panel-Anmeldung für das Admin-Konto),
+#                         Abmelde-Marke gn_pel_lo (nach „Abmelden“ bis zum Schließen des Browsers bzw. bis zum Klick auf „GhostNode“),
+#                         Versuchs-Marke gn_pel_try (60 s – schlägt die Anmeldung fehl, zeigt das Panel seine Login-Seite mit Fehler
+#                         statt einer Schleife), Livewire-Seitenwechsel (X-Livewire-Navigate) und alles außer GET.
+#   POST …/logout        setzt gn_pel_lo (keine sofortige Neu-Anmeldung nach dem Abmelden).
+#   GET /auth/oauth/redirect/ghostnode   löscht gn_pel_lo (die Person wählt die GhostNode-Anmeldung ausdrücklich).
+#   /admin/login → nach der Anmeldung (das Panel leitet immer auf „/“) einmal weiter nach /admin (nur dieser feste Pfad).
+pel_sso_auto_on() { [ "${PEL_SSO:-0}" = 1 ] && [ "${PEL_SSO_AUTO:-1}" = 1 ]; }
+pel_nginx_sec() {   # Sicherheits-Header (in Blöcken mit eigenem add_header werden die des Servers nicht geerbt)
+    echo "$1add_header Strict-Transport-Security \"max-age=31536000\" always;"
+    echo "$1add_header X-Content-Type-Options nosniff always;"
+    echo "$1add_header Referrer-Policy strict-origin-when-cross-origin always;"
+}
+pel_nginx_front() {   # Anfrage direkt an index.php des Panels (Laravel liest REQUEST_URI)
+    echo "        include fastcgi_params;"
+    echo "        fastcgi_param SCRIPT_FILENAME \$document_root/index.php;"
+    echo "        fastcgi_param SCRIPT_NAME /index.php;"
+    echo "        fastcgi_param HTTP_PROXY \"\";"
+    echo "        fastcgi_pass unix:/run/php/pelican.sock;"
+}
+pel_nginx_sso_map() {   # http-Ebene (vor den server-Blöcken)
+    echo "map \"\$request_method:\$arg_lokal:\$cookie_gn_pel_lo:\$cookie_gn_pel_try:\$http_x_livewire_navigate\" \$gn_pel_sso { default 0; \"GET::::\" 1; }"
+    echo "map \$uri \$gn_pel_next { default \"\"; ~^/admin/ /admin; }"
+    echo "map \"\$request_method:\$cookie_gn_pel_next\" \$gn_pel_go { default 0; \"GET:/admin\" 1; }"
+}
+pel_nginx_sso_locations() {   # im HTTPS-Block
+    local ck="Path=/; Secure; HttpOnly; SameSite=Lax"
+    echo "    # GhostNode-Anmeldung als Standard – Notzugang: https://$PEL_HOST/login?lokal=1"
+    echo "    location ~ ^/(admin/|server/)?login\$ {"
+    echo "        if (\$gn_pel_sso) {"
+    echo "            add_header Set-Cookie \"gn_pel_try=1; Max-Age=60; $ck\" always;"
+    echo "            add_header Set-Cookie \"gn_pel_next=\$gn_pel_next; Max-Age=300; $ck\" always;"
+    echo "            add_header Cache-Control \"no-store\" always;"
+    echo "            return 302 /auth/oauth/redirect/ghostnode;"
+    echo "        }"
+    echo "        try_files \$uri /index.php?\$query_string;"
+    echo "    }"
+    echo "    location = /auth/oauth/redirect/ghostnode {"
+    echo "        add_header Set-Cookie \"gn_pel_lo=; Max-Age=0; $ck\" always;"
+    pel_nginx_sec "        "
+    pel_nginx_front
+    echo "    }"
+    echo "    location ~ ^/(admin/|server/)?logout\$ {"
+    echo "        add_header Set-Cookie \"gn_pel_lo=1; $ck\" always;"
+    pel_nginx_sec "        "
+    pel_nginx_front
+    echo "    }"
+    echo "    location = / {"
+    echo "        if (\$gn_pel_go) {"
+    echo "            add_header Set-Cookie \"gn_pel_next=; Max-Age=0; $ck\" always;"
+    echo "            return 302 /admin;"
+    echo "        }"
+    echo "        try_files \$uri /index.php?\$query_string;"
+    echo "    }"
+}
+
 pel_nginx() {   # eigener Block für panel.<domain>: ohne Zertifikat nur ACME + Hinweis (kein Login über http), mit Zertifikat HTTPS
     local f=/etc/nginx/sites-available/ghostnode-pelican.conf cert=/etc/letsencrypt/live/$PEL_HOST v6="" tls="" bak=""
     [ -s /proc/net/if_inet6 ] && v6=1
@@ -3731,6 +3817,7 @@ pel_nginx() {   # eigener Block für panel.<domain>: ohne Zertifikat nur ACME + 
     [ -f "$f" ] && { bak=$(mktemp); cp -a "$f" "$bak"; }
     {
         echo "# erzeugt von ghostnode-root.sh – Gameserver-Panel (Pelican) $PEL_HOST (nicht von Hand ändern)"
+        if [ -n "$tls" ] && pel_sso_auto_on; then pel_nginx_sso_map; fi
         echo "server {"
         echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
         echo "    server_name $PEL_HOST;"
@@ -3751,6 +3838,7 @@ pel_nginx() {   # eigener Block für panel.<domain>: ohne Zertifikat nur ACME + 
             echo "    add_header Referrer-Policy strict-origin-when-cross-origin always;"
             echo "    access_log /var/log/nginx/ghostnode-pelican.access.log;"; echo "    error_log /var/log/nginx/ghostnode-pelican.error.log error;"
             echo "    client_max_body_size 100m;"; echo "    client_body_timeout 120s;"; echo "    sendfile off;"
+            if pel_sso_auto_on; then pel_nginx_sso_locations; fi
             echo "    location / { try_files \$uri \$uri/ /index.php?\$query_string; }"
             echo "    location ~ \\.php\$ {"
             echo "        fastcgi_split_path_info ^(.+\\.php)(/.+)\$;"
@@ -3776,7 +3864,7 @@ pel_nginx() {   # eigener Block für panel.<domain>: ohne Zertifikat nur ACME + 
     fi
     rm -f "$bak"
     svc reload nginx 2>/dev/null || svc restart nginx
-    ok "nginx: $PEL_HOST → $PEL_DIR/public$([ -n "$tls" ] && echo ' (HTTPS)' || echo ' (noch ohne Zertifikat)')"
+    ok "nginx: $PEL_HOST → $PEL_DIR/public$([ -n "$tls" ] && echo ' (HTTPS)' || echo ' (noch ohne Zertifikat)')$([ -n "$tls" ] && pel_sso_auto_on && echo ' · Anmeldung: nur GhostNode (automatisch, Notzugang /login?lokal=1)')"
 }
 
 pel_cert() {   # eigenes Zertifikat für panel.<domain> (Name = Host, so wie Wings es erwartet), gleiches Webroot-Verfahren wie „certs“
@@ -3857,6 +3945,96 @@ pel_sso() {   # „Mit GhostNode anmelden“: offizielles Plugin „Generic OIDC
     PEL_SSO=1
     ok "„Mit GhostNode anmelden“ im Panel (nur Konten mit Recht „panel.access“; Panel-Admin + 2FA bleiben als Rückfall)"
 }
+
+# >>> gn-sso (Superuser → Admin in Panel/Mastodon, GhostNode-Anmeldung als Standard – Tests: tools/tests/sso_root_test.sh)
+# Wer auf der Webseite Superuser ist (/etc/ghostnode/superusers, „ghostnode superuser @name“), wird im Gameserver-Panel „Root Admin“
+# und in Mastodon „Admin“ – aber nur das Konto, das über „Mit GhostNode anmelden“ mit genau diesem Webseiten-Konto verknüpft ist
+# (OIDC-„sub“ = Konto-Nummer der Webseite, inc/modules/oidc.php). Entzogen wird nur, was dieser Abgleich selbst vergeben hat
+# (Liste in /etc/ghostnode/sso-admin-<dienst>.json, 0600 root). Das lokale Panel-Konto „admin“ und Mastodon-„Owner“ bleiben unberührt.
+# Läuft bei „ghostnode pelican|mastodon update“, nach „ghostnode superuser …“ und alle 10 Minuten über den Agent.
+sso_superusers_text() { if [ -f "$CONF_DIR/superusers" ]; then grep -v '^[[:space:]]*\(#\|$\)' "$CONF_DIR/superusers" || true; fi; }
+sso_web_tool() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/sso-admin.php" "$@"); }
+sso_web_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/sso-admin.php" ]; }
+sso_subs() {   # sso_subs DIENST → Komma-Liste der „sub“ aller Superuser mit dem Recht des Dienstes (Rückgabe 1 = Webseite nicht erreichbar)
+    local out
+    out=$(sso_superusers_text | sso_web_tool subs "--dienst=$1" 2>/dev/null) || return 1
+    printf '%s' "$out" | python3 -I -c 'import sys,json,re; d=json.load(sys.stdin)["subs"]; print(",".join(sorted({str(v) for v in d.values() if re.fullmatch(r"\d{1,12}", str(v))})))' 2>/dev/null
+}
+sso_state_get() { local f=$CONF_DIR/sso-admin-$1.json; if [ -s "$f" ]; then cat "$f"; else echo "$2"; fi; }
+sso_state_put() { local f=$CONF_DIR/sso-admin-$1.json; ( umask 077; printf '%s\n' "$2" > "$f.tmp" ); chmod 600 "$f.tmp"; chown root:root "$f.tmp" 2>/dev/null || true; mv -f "$f.tmp" "$f"; }
+sso_result() { printf '%s\n' "$1" | sed -n 's/^GNSYNC=\({.*}\)[[:space:]]*$/\1/p' | tail -1; }   # JSON hinter „GNSYNC=“
+sso_json() {   # sso_json JSON SCHLÜSSEL → Wert (Liste/Objekt als JSON, Zahl als Anzahl mit „#“)
+    python3 -I -c 'import sys,json
+d=json.loads(sys.argv[1]); k=sys.argv[2]
+if k.startswith("#"): print(len(d.get(k[1:]) or []))
+else: print(json.dumps(d.get(k, []), separators=(",", ":")))' "$1" "$2" 2>/dev/null
+}
+sso_valid() { python3 -I -c 'import sys,json; d=json.loads(sys.argv[1]); assert isinstance(d, dict) and all(k in d for k in ("managed","granted","revoked","admins"))' "$1" 2>/dev/null; }
+
+# Panel (Laravel, im gestarteten Panel über pel_php_boot): Rolle „Root Admin“ (Pelican rc.4: app/Models/Role.php ROOT_ADMIN, Spatie-Rollen),
+# Verknüpfung users.oauth->ghostnode = sub (OAuthService::linkUser). Nie die letzte Root-Admin-Rolle entziehen.
+PEL_ADMIN_SYNC_PHP='$want = array_values(array_filter(explode(",", (string)getenv("GN_SUBS")), fn($s) => (bool)preg_match("/^[0-9]{1,12}$/", $s)));
+$prev = array_values(array_map("intval", (array)(json_decode((string)getenv("GN_PREV"), true) ?: [])));
+$role = App\Models\Role::getRootAdmin();
+$managed = []; $granted = []; $revoked = []; $admins = [];
+foreach ($want as $sub) {
+    $u = App\Models\User::query()->whereJsonContains("oauth->ghostnode", $sub)->first();
+    if (!$u) continue;
+    if ($u->isRootAdmin()) { if (in_array((int)$u->id, $prev, true)) $managed[] = (int)$u->id; $admins[] = $sub; continue; }
+    $u->assignRole($role); $managed[] = (int)$u->id; $granted[] = $sub; $admins[] = $sub;
+}
+foreach ($prev as $id) {
+    if (in_array($id, $managed, true)) continue;
+    $u = App\Models\User::find($id);
+    if (!$u || !$u->isRootAdmin()) continue;
+    if ($u->isLastRootAdmin()) { $managed[] = $id; continue; }
+    $u->removeRole($role); $revoked[] = (string)(($u->oauth ?? [])["ghostnode"] ?? "");
+}
+echo PHP_EOL, "GNSYNC=", json_encode(["managed" => $managed, "granted" => $granted, "revoked" => $revoked, "admins" => $admins]), PHP_EOL;'
+pel_admin_sync() {   # → 0 abgeglichen/nichts zu tun, 1 Fehler (nichts verändert am Zustand)
+    pel_installed || return 0
+    pel_load
+    [ "${PEL_SSO:-0}" = 1 ] || return 0
+    sso_web_ok || return 0
+    local subs prev out res
+    subs=$(sso_subs pelican) || { warn "Panel-Admin für Superuser: Webseite nicht erreichbar – übersprungen."; return 1; }
+    prev=$(sso_state_get pelican '{"managed":[],"granted":[],"revoked":[],"admins":[]}')
+    out=$(pel_php_boot "$PEL_ADMIN_SYNC_PHP" GN_SUBS="$subs" GN_PREV="$(sso_json "$prev" managed)" 2>&1) || true
+    res=$(sso_result "$out")
+    sso_valid "$res" || { warn "Panel-Admin für Superuser: Abgleich im Panel fehlgeschlagen (Protokoll: $PEL_DIR/storage/logs/)."; return 1; }
+    sso_state_put pelican "$res"
+    printf '%s' "$res" | sso_web_tool log --dienst=pelican >/dev/null 2>&1 || true
+    pel_state
+    ok "Panel-Admin für Superuser: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+}
+pel_sso_cmd() {   # ghostnode pelican sso [an|aus|status]
+    pel_installed || die "Nicht eingerichtet – zuerst: ghostnode pelican install"
+    pel_load
+    case "${1:-status}" in
+        status) echo "Anmeldung im Panel: $(pel_sso_auto_on && echo 'nur GhostNode (automatisch) – Notzugang https://'"$PEL_HOST"'/login?lokal=1' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostNode + eigene (Knopf auf der Login-Seite)' || echo 'nur eigene Panel-Konten (GhostNode nicht eingerichtet)'; })"
+            echo "  Superuser = Panel-Admin (über GhostNode-Anmeldung): $(sso_json "$(sso_state_get pelican '{}')" '#admins') verknüpft · ändern: ghostnode pelican sso an|aus" ;;
+        an|aus)
+            [ "$1" = an ] && [ "${PEL_SSO:-0}" != 1 ] && die "„Mit GhostNode anmelden“ ist im Panel nicht eingerichtet – zuerst: ghostnode pelican update"
+            local want_v; want_v=$([ "$1" = an ] && echo 1 || echo 0)
+            PEL_SSO_AUTO=$want_v; pel_save; pel_nginx; pel_state
+            ok "Panel-Anmeldung: $([ "$want_v" = 1 ] && echo 'nur GhostNode (automatisch) · Notzugang /login?lokal=1' || echo 'GhostNode + eigene (normale Login-Seite)')" ;;
+        *) die "Aufruf: ghostnode pelican sso [an|aus|status]" ;;
+    esac
+}
+sso_cmd() {   # ghostnode sso [status|admin-sync]
+    case "${ARGS[0]:-status}" in
+        admin-sync|abgleich)
+            exec 9>/run/ghostnode-sso-sync.lock 2>/dev/null || exec 9>"$CONF_DIR/.sso-sync.lock"
+            flock -n 9 || { ok "Abgleich läuft schon."; return 0; }
+            local rc=0
+            pel_admin_sync || rc=1
+            if declare -F mstdn_admin_sync >/dev/null; then mstdn_admin_sync || rc=1; fi
+            return $rc ;;
+        status) pel_installed && pel_sso_cmd status; if mstdn_installed; then mstdn_sso_cmd status; fi; return 0 ;;
+        *) die "Aufruf: ghostnode sso [status|admin-sync]" ;;
+    esac
+}
+# <<< gn-sso
 
 # GhostNode-Look: eigenes Theme-Plugin server/themes/pelican-ghostnode-theme → $PEL_DIR/plugins/ghostnode-theme.
 # Bewusst OHNE „p:plugin:install“: für Plugins der Kategorie „theme“ ruft das Panel dabei „yarn install && yarn build“ auf (kein Node/yarn
@@ -4044,9 +4222,10 @@ EOF
 
 pel_state() {   # Status für Admin → Server (der Agent ergänzt, ob die Dienste laufen)
     install -d -m 0750 -o root -g "$APP_USER" /var/lib/ghostnode 2>/dev/null || true
-    printf '{"installed":true,"url":"https://%s","panel_version":"%s","wings_version":"%s","php":"%s","fpm_unit":"php%s-fpm","db":"%s","sso":%s,"wings_config":%s,"updated":%s}\n' \
+    local admins; admins=$(sso_json "$(sso_state_get pelican '{}')" admins); [[ "$admins" =~ ^\[(\"[0-9]{1,12}\"(,\"[0-9]{1,12}\")*)?\]$ ]] || admins='[]'
+    printf '{"installed":true,"url":"https://%s","panel_version":"%s","wings_version":"%s","php":"%s","fpm_unit":"php%s-fpm","db":"%s","sso":%s,"sso_auto":%s,"admin_subs":%s,"wings_config":%s,"updated":%s}\n' \
         "$PEL_HOST" "${PEL_PANEL_INSTALLED:-?}" "${PEL_WINGS_INSTALLED:-?}" "$PEL_PHPV" "$PEL_PHPV" "$PEL_DB" "$([ "${PEL_SSO:-0}" = 1 ] && echo true || echo false)" \
-        "$([ -f /etc/pelican/config.yml ] && echo true || echo false)" "$(date +%s)" > "$PEL_STATE.tmp"
+        "$(pel_sso_auto_on && echo true || echo false)" "$admins" "$([ -f /etc/pelican/config.yml ] && echo true || echo false)" "$(date +%s)" > "$PEL_STATE.tmp"
     chown root:"$APP_USER" "$PEL_STATE.tmp" 2>/dev/null || true; chmod 640 "$PEL_STATE.tmp"; mv "$PEL_STATE.tmp" "$PEL_STATE"
 }
 
@@ -4107,6 +4286,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
     pel_units
     pel_nginx; pel_cert; pel_nginx
     pel_sso
+    pel_nginx   # GhostNode-Anmeldung als Standard (nur mit eingerichtetem SSO + PEL_SSO_AUTO=1)
     pf_pelican_mail || true   # 9.6: Panel-Mails ins interne Postfach (nur wenn eingerichtet und keine eigenen Mail-Werte)
     if [ "$PEL_THEME" = 1 ]; then pel_theme an || true; fi   # GhostNode-Look – ein Fehler hält das Panel nie auf
     pel_docker
@@ -4115,6 +4295,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
     pel_save
     pel_backup_hook
     pel_state
+    pel_admin_sync || true   # Superuser → Panel-Admin (über die GhostNode-Anmeldung)
     pel_check
     if [ "$fresh" = 1 ]; then
         echo
@@ -4156,7 +4337,7 @@ pel_status() {
     echo "${c_b}Gameserver-Panel (Pelican)${c_0}  https://$PEL_HOST"
     echo "  Panel:      ${PEL_PANEL_INSTALLED:-?} (fest: $PEL_PANEL_VERSION) · PHP $PEL_PHPV · Datenbank $PEL_DB$([ "$PEL_DB" = mariadb ] && echo " ($PEL_DB_NAME)")"
     echo "  Wings:      ${PEL_WINGS_INSTALLED:-?} (fest: $PEL_WINGS_VERSION) · API $PEL_WINGS_API · SFTP $PEL_WINGS_SFTP · Konfiguration $([ -f /etc/pelican/config.yml ] && echo vorhanden || echo fehlt)"
-    echo "  Anmeldung:  $([ "${PEL_SSO:-0}" = 1 ] && echo 'mit GhostNode (Recht panel.access) + eigene Panel-Konten' || echo 'nur eigene Panel-Konten')"
+    echo "  Anmeldung:  $(pel_sso_auto_on && echo 'nur GhostNode (automatisch, Recht panel.access) · Notzugang /login?lokal=1 · ghostnode pelican sso an|aus' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostNode (Recht panel.access) + eigene Panel-Konten · ghostnode pelican sso an|aus' || echo 'nur eigene Panel-Konten'; })"
     echo "  Aussehen:   GhostNode-Look $([ "$PEL_THEME" = 1 ] && echo an || echo aus)$([ "$PEL_THEME" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-theme/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican theme an)') · ghostnode pelican theme an|aus"
     local u; for u in pelican-queue pelican-wings "php$PEL_PHPV-fpm" docker; do printf '  %-18s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
 }
@@ -4167,6 +4348,7 @@ cmd_pelican() {
         status) pel_status ;;
         install|update) if [ "$sub" = update ] && ! pel_installed; then die "Nicht eingerichtet – zuerst: ghostnode pelican install"; fi; pel_install || exit 1 ;;
         remove|entfernen) pel_remove ;;
+        sso) pel_sso_cmd "${ARGS[1]:-status}" ;;
         theme|design) pel_installed || die "Nicht eingerichtet – zuerst: ghostnode pelican install"; pel_load
             case "${ARGS[1]:-}" in
                 '') echo "GhostNode-Look im Panel: $([ "$PEL_THEME" = 1 ] && echo an || echo aus)  (ändern: ghostnode pelican theme an|aus)" ;;
@@ -4178,7 +4360,7 @@ cmd_pelican() {
             journalctl -u pelican-queue -u pelican-wings -n 80 --no-pager 2>/dev/null || true
             local l; l=$(ls -t "$PEL_DIR"/storage/logs/*.log 2>/dev/null | head -1 || true)
             if [ -n "$l" ]; then echo "── $l"; tail -n 40 "$l"; fi ;;
-        *) die "Aufruf: ghostnode pelican [status|install|update|remove|logs|theme [an|aus]]" ;;
+        *) die "Aufruf: ghostnode pelican [status|install|update|remove|logs|theme [an|aus]|sso [an|aus|status]]" ;;
     esac
 }
 
@@ -4215,14 +4397,14 @@ MSTDN_NGINX_DIR=/etc/nginx
 MSTDN_CRON_FILE=/etc/cron.d/ghostnode-mastodon
 MSTDN_PFLEGE=/usr/local/sbin/ghostnode-mastodon-pflege
 MSTDN_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
-MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME)
+MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME MSTDN_SSO_AUTO)
 
 mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
 mstdn_load() {
     # shellcheck source=/dev/null
     if [ -f "$MSTDN_CONF" ]; then . "$MSTDN_CONF"; fi
     MSTDN_HOST=${MSTDN_HOST:-social.${DOMAIN:-example.org}}; MSTDN_REG=${MSTDN_REG:-zu}; MSTDN_SSO=${MSTDN_SSO:-0}
-    MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}; MSTDN_THEME=${MSTDN_THEME:-1}
+    MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}; MSTDN_THEME=${MSTDN_THEME:-1}; MSTDN_SSO_AUTO=${MSTDN_SSO_AUTO:-1}
     return 0
 }
 mstdn_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MSTDN_CONF" "${MSTDN_CONF_VARS[@]}"; chmod 640 "$MSTDN_CONF"; }
@@ -4428,11 +4610,66 @@ TimeoutStopSec=180
 WantedBy=multi-user.target
 EOF
 }
+# GhostNode-Anmeldung als Standard (nur mit MSTDN_SSO=1 und MSTDN_SSO_AUTO=1, „ghostnode mastodon sso an|aus“).
+# Quelle gelesen (nur zur Orientierung): Mastodon v4.7.6 – app/views/auth/sessions/new.html.haml, app/helpers/application_helper.rb
+# (provider_sign_in_link: POST), Gemfile (omniauth 2 + omniauth-rails_csrf_protection → Anmelde-Start NUR per POST mit CSRF-Token),
+# app/controllers/application_controller.rb (after_sign_out_path_for: mit OMNIAUTH_ONLY=true → /auth/auth/openid_connect/logout, das ohne
+# end_session_endpoint ins Leere läuft), config/initializers/content_security_policy.rb (script-src 'self').
+# Darum bewusst NICHT OMNIAUTH_ONLY=true (das blendet die Passwort-Anmeldung aus – das lokale Owner-Konto käme nicht mehr hinein):
+# nginx hängt an die Anmeldeseite /auth/sign_in ein kleines Skript vom eigenen Host (CSP 'self'), das den Knopf „GhostNode“ sofort
+# auslöst (POST mit dem CSRF-Token der Seite) – außer: ?lokal=1 (Notzugang mit Passwort), Abmelde-Marke gn_mstdn_lo (nach „Abmelden“
+# bis zum Schließen des Browsers oder bis zum Klick auf „GhostNode“), Versuchs-Marke gn_mstdn_try (60 s, keine Schleife bei Fehlern).
+MSTDN_SSO_JS='(function(){if(/[?&]lokal=1/.test(location.search))return;var t=document.querySelector("meta[name=csrf-token]"),p=document.querySelector("meta[name=csrf-param]");if(!t||!p)return;var f=document.createElement("form");f.method="post";f.action="/auth/auth/openid_connect";var i=document.createElement("input");i.type="hidden";i.name=p.content;i.value=t.content;f.appendChild(i);document.body.appendChild(f);f.submit();})();'
+mstdn_sso_auto_on() { [ "${MSTDN_SSO:-0}" = 1 ] && [ "${MSTDN_SSO_AUTO:-1}" = 1 ]; }
+mstdn_nginx_sub_ok() { nginx -V 2>&1 | grep -q -- '--with-http_sub_module'; }   # Debian/Ubuntu „nginx“/„nginx-core“: ja
+mstdn_nginx_proxy() {   # Weiterleitung an Mastodon-Web (gleiche Kopfzeilen wie location /)
+    echo "        proxy_pass http://127.0.0.1:$MSTDN_WEB_PORT;"
+    echo "        proxy_http_version 1.1;"
+    echo "        proxy_set_header Host \$host;"
+    echo "        proxy_set_header X-Real-IP \$remote_addr;"
+    echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+    echo "        proxy_set_header X-Forwarded-Proto https;"
+    echo "        proxy_set_header Proxy \"\";"
+    echo "        proxy_set_header Connection \"\";"
+    echo "        proxy_redirect off;"
+    echo "        proxy_read_timeout 120s;"
+}
+mstdn_nginx_sso_map() {
+    echo "map \"\$request_method:\$arg_lokal:\$cookie_gn_mstdn_lo:\$cookie_gn_mstdn_try\" \$gn_mstdn_sso_tag { default \"\"; \"GET:::\" '<script src=\"/ghostnode-sso.js\" defer></script>'; }"
+}
+mstdn_nginx_sso_locations() {
+    local ck="Path=/; Secure; HttpOnly; SameSite=Lax"
+    echo "    # GhostNode-Anmeldung als Standard – Notzugang mit Passwort: https://$MSTDN_HOST/auth/sign_in?lokal=1"
+    echo "    location = /auth/sign_in {"
+    mstdn_nginx_proxy
+    echo "        proxy_set_header Accept-Encoding \"\";"
+    echo "        sub_filter_once on;"
+    echo "        sub_filter '</head>' '\$gn_mstdn_sso_tag</head>';"
+    echo "    }"
+    echo "    location = /ghostnode-sso.js {"
+    echo "        default_type application/javascript;"
+    echo "        add_header Cache-Control \"no-store\" always;"
+    echo "        add_header X-Content-Type-Options nosniff always;"
+    echo "        return 200 '$MSTDN_SSO_JS';"
+    echo "    }"
+    echo "    location = /auth/auth/openid_connect {"
+    echo "        add_header Set-Cookie \"gn_mstdn_lo=; Max-Age=0; $ck\" always;"
+    echo "        add_header Set-Cookie \"gn_mstdn_try=1; Max-Age=60; $ck\" always;"
+    echo "        add_header Strict-Transport-Security \"max-age=31536000\" always;"
+    mstdn_nginx_proxy
+    echo "    }"
+    echo "    location = /auth/sign_out {"
+    echo "        add_header Set-Cookie \"gn_mstdn_lo=1; $ck\" always;"
+    echo "        add_header Strict-Transport-Security \"max-age=31536000\" always;"
+    mstdn_nginx_proxy
+    echo "    }"
+}
 mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + Hinweis (keine Anmeldung über http)
     local tls=$1 cert=/etc/letsencrypt/live/$MSTDN_HOST v6=""
     [ -s /proc/net/if_inet6 ] && v6=1
     echo "# erzeugt von ghostnode-root.sh – Mastodon $MSTDN_HOST (nicht von Hand ändern)"
     echo "map \$http_upgrade \$gn_mstdn_conn { default upgrade; '' close; }"
+    local sso=""; if [ "$tls" = 1 ] && mstdn_sso_auto_on && mstdn_nginx_sub_ok; then sso=1; mstdn_nginx_sso_map; fi
     echo "server {"
     echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
     echo "    server_name $MSTDN_HOST;"
@@ -4462,6 +4699,7 @@ mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME 
     echo "        proxy_buffering off;"; echo "        proxy_redirect off;"
     echo "        proxy_read_timeout 3600s;"; echo "        proxy_send_timeout 3600s;"
     echo "    }"
+    if [ -n "$sso" ]; then mstdn_nginx_sso_locations; fi
     echo "    location / {"
     echo "        proxy_pass http://127.0.0.1:$MSTDN_WEB_PORT;"
     echo "        proxy_http_version 1.1;"
@@ -4629,13 +4867,123 @@ mstdn_sso() {   # „Mit GhostNode anmelden“ (OIDC der Webseite, Recht social.
             mstdn_env_put OIDC_SECURITY_ASSUME_EMAIL_IS_VERIFIED false || true   # E-Mail bestätigt Mastodon selbst
             mstdn_env_put OMNIAUTH_ONLY false || true
             MSTDN_SSO=1
-            ok "„Mit GhostNode anmelden“ in Mastodon (nur Konten mit Recht „social.access“ + Zwei-Faktor auf der Webseite)"
+            ok "„Mit GhostNode anmelden“ in Mastodon (nur Konten mit Recht „social.access“; Passwort-Anmeldung bleibt als Notzugang)"
         else
             warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus (Mastodon nutzt eigene Konten)."
         fi
     fi
     if [ "$MSTDN_SSO" = 0 ] && [ "$was" = 1 ]; then mstdn_env_put OIDC_ENABLED false || true; fi
     return 0
+}
+# Superuser → Mastodon-Rolle „Admin“ (gn-sso): nur Konten mit einer Identity provider=openid_connect, uid = sub (OIDC_UID_FIELD=sub).
+# Owner (höhere Rolle) und Konten, die schon Admin waren, bleiben unberührt; entzogen wird nur, was hier vergeben wurde (alte Rolle wieder).
+MSTDN_ADMIN_SYNC_RB='want = ENV["GN_SUBS"].to_s.split(",").grep(/\A\d{1,12}\z/)
+prev = (JSON.parse(ENV["GN_PREV"].to_s) rescue {}); prev = {} unless prev.is_a?(Hash)
+admin = UserRole.find_by(name: "Admin")
+if admin.nil? then puts "GNSYNC-FEHLER=keine Rolle Admin"; exit 1 end
+managed = {}; granted = []; revoked = []; admins = []
+want.each do |sub|
+  u = Identity.find_by(provider: "openid_connect", uid: sub)&.user
+  next if u.nil?
+  k = u.id.to_s
+  if u.role_id == admin.id
+    managed[k] = prev[k] if prev.key?(k)
+    admins << sub
+    next
+  end
+  if u.role.position > admin.position then admins << sub; next end
+  begin
+    old = prev.key?(k) ? prev[k] : (u.role_id || 0)
+    u.update!(role_id: admin.id)
+    managed[k] = old; granted << sub; admins << sub
+  rescue => e
+    puts "GNSYNC-FEHLER=#{k} #{e.class}"
+  end
+end
+prev.each do |k, old|
+  next if managed.key?(k)
+  u = User.find_by(id: k.to_i)
+  next if u.nil? || u.role_id != admin.id
+  begin
+    u.update!(role_id: old.to_i > 0 ? old.to_i : nil)
+    revoked << Identity.find_by(user_id: u.id, provider: "openid_connect")&.uid.to_s
+  rescue => e
+    managed[k] = old; puts "GNSYNC-FEHLER=#{k} #{e.class}"
+  end
+end
+puts "GNSYNC=" + JSON.generate({managed: managed, granted: granted, revoked: revoked, admins: admins})'
+mstdn_admin_sync() {   # → 0 abgeglichen/nichts zu tun, 1 Fehler
+    mstdn_installed || return 0
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || return 0
+    sso_web_ok || return 0
+    local subs prev out res
+    subs=$(sso_subs mastodon) || { warn "Mastodon-Admin für Superuser: Webseite nicht erreichbar – übersprungen."; return 1; }
+    prev=$(sso_state_get mastodon '{"managed":{},"granted":[],"revoked":[],"admins":[]}')
+    out=$(mstdn_rails_in -e "GN_SUBS=$subs" -e "GN_PREV=$(sso_json "$prev" managed)" web bin/rails runner "$MSTDN_ADMIN_SYNC_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    res=$(sso_result "$out")
+    sso_valid "$res" || { warn "Mastodon-Admin für Superuser: Abgleich fehlgeschlagen – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1; }
+    sso_state_put mastodon "$res"
+    printf '%s' "$res" | sso_web_tool log --dienst=mastodon >/dev/null 2>&1 || true
+    mstdn_state
+    ok "Mastodon-Admin für Superuser: $(sso_json "$res" '#admins') Admin(s) über GhostNode · $(sso_json "$res" '#granted') vergeben · $(sso_json "$res" '#revoked') entzogen"
+}
+# Eigenes (z. B. mit Passwort angelegtes Owner-)Konto mit dem GhostNode-Konto verknüpfen: Identity provider=openid_connect, uid=sub.
+# Nur, wenn die E-Mail beider Konten gleich ist – sonst nur im Terminal nach ausdrücklicher Bestätigung. Nie ein fremdes sub übernehmen.
+MSTDN_LINK_RB='u = Account.find_local(ENV["GN_ACCT"].to_s)&.user
+if u.nil? then puts "GNLINK=nouser"; exit end
+sub = ENV["GN_SUB"].to_s
+if ENV["GN_STEP"] == "check"
+  puts "GNLINK=mail:" + (u.email.to_s.casecmp?(ENV["GN_MAIL"].to_s) ? "gleich" : "anders"); exit
+end
+other = Identity.find_by(provider: "openid_connect", uid: sub)
+if other && other.user_id != u.id then puts "GNLINK=taken"; exit end
+if Identity.where(user_id: u.id, provider: "openid_connect").where.not(uid: sub).exists? then puts "GNLINK=other"; exit end
+if other then puts "GNLINK=same" else Identity.create!(provider: "openid_connect", uid: sub, user: u); puts "GNLINK=ok" end'
+mstdn_sso_link() {   # mstdn_sso_link @konto WEBSEITEN-NAME
+    local acct=${1#@} web=${2#@} info sub mail out a
+    [[ "$acct" =~ ^[A-Za-z0-9_]{1,30}$ ]] && [[ "$web" =~ ^[A-Za-z0-9_.@\ -]{2,60}$ ]] || die "Aufruf: ghostnode mastodon sso verknuepfen @mastodon-konto WEBSEITEN-NAME"
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet."
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || die "„Mit GhostNode anmelden“ ist in Mastodon nicht eingerichtet – zuerst: ghostnode mastodon update"
+    sso_web_ok || die "Webseite nicht auf diesem Server – verknüpfen geht nur hier."
+    info=$(sso_web_tool user "$web" 2>/dev/null) || die "Kein aktives Webseiten-Konto „$web“."
+    sub=$(sso_json "$info" sub | tr -d '"'); mail=$(sso_json "$info" email | tr -d '"')
+    [[ "$sub" =~ ^[0-9]{1,12}$ ]] || die "Webseite: unerwartete Antwort."
+    out=$(mstdn_rails_in -e "GN_ACCT=$acct" -e GN_STEP=check -e "GN_MAIL=$mail" web bin/rails runner "$MSTDN_LINK_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    case "$out" in
+        *GNLINK=nouser*) die "Kein lokales Mastodon-Konto @$acct." ;;
+        *GNLINK=mail:gleich*) ;;
+        *GNLINK=mail:anders*)
+            [ -t 0 ] || die "E-Mail von @$acct und vom Webseiten-Konto „$web“ sind verschieden – verknüpfen nur im Terminal mit Bestätigung."
+            read -r -p "  E-Mail-Adressen sind verschieden. @$acct trotzdem mit dem Webseiten-Konto „$web“ (#$sub) verknüpfen? Tippe VERKNUEPFEN: " a
+            [ "$a" = VERKNUEPFEN ] || die "Abgebrochen." ;;
+        *) die "Mastodon antwortet nicht – läuft es? (ghostnode mastodon status)" ;;
+    esac
+    out=$(mstdn_rails_in -e "GN_ACCT=$acct" -e "GN_SUB=$sub" web bin/rails runner "$MSTDN_LINK_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    case "$out" in
+        *GNLINK=ok*) ok "@$acct ist mit dem GhostNode-Konto „$web“ verknüpft – „Mit GhostNode anmelden“ landet jetzt in diesem Konto (Passwort bleibt als Notzugang)." ;;
+        *GNLINK=same*) ok "@$acct war schon mit „$web“ verknüpft." ;;
+        *GNLINK=taken*) die "Das GhostNode-Konto „$web“ gehört in Mastodon schon zu einem anderen Konto – dort zuerst trennen (Mastodon → Einstellungen)." ;;
+        *GNLINK=other*) die "@$acct ist schon mit einem anderen GhostNode-Konto verknüpft." ;;
+        *) die "Verknüpfen fehlgeschlagen – Protokoll: $MSTDN_LOG" ;;
+    esac
+    mstdn_admin_sync || true
+}
+mstdn_sso_cmd() {   # ghostnode mastodon sso [an|aus|status|verknuepfen @konto NAME]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    case "${1:-status}" in
+        status) echo "Anmeldung in Mastodon: $(mstdn_sso_auto_on && echo 'nur GhostNode (automatisch) – Notzugang https://'"$MSTDN_HOST"'/auth/sign_in?lokal=1' || { [ "${MSTDN_SSO:-0}" = 1 ] && echo 'GhostNode + eigene (Knopf auf der Anmeldeseite)' || echo 'nur eigene Konten (GhostNode nicht eingerichtet)'; })"
+            if declare -F sso_json >/dev/null; then echo "  Superuser = Mastodon-Admin (über GhostNode-Anmeldung): $(sso_json "$(sso_state_get mastodon '{}')" '#admins') verknüpft · eigenes Konto verknüpfen: ghostnode mastodon sso verknuepfen @konto NAME"; fi ;;
+        an|aus)
+            [ "$1" = an ] && [ "${MSTDN_SSO:-0}" != 1 ] && die "„Mit GhostNode anmelden“ ist in Mastodon nicht eingerichtet – zuerst: ghostnode mastodon update"
+            MSTDN_SSO_AUTO=$([ "$1" = an ] && echo 1 || echo 0); mstdn_save; mstdn_nginx; mstdn_state
+            if [ "$1" = an ] && ! mstdn_nginx_sub_ok; then warn "nginx ohne Modul „sub“ – automatische Anmeldung nicht möglich, GhostNode-Knopf bleibt."; fi
+            ok "Mastodon-Anmeldung: $([ "$1" = an ] && echo 'nur GhostNode (automatisch) · Notzugang /auth/sign_in?lokal=1' || echo 'GhostNode + eigene (normale Anmeldeseite)')" ;;
+        verknuepfen|verknüpfen|link) mstdn_sso_link "${2:-}" "${3:-}" ;;
+        *) die "Aufruf: ghostnode mastodon sso [an|aus|status|verknuepfen @konto WEBSEITEN-NAME]" ;;
+    esac
 }
 mstdn_backup_hook() {
     install -d -m 0750 "$CONF_DIR/backup.d"
@@ -4645,9 +4993,11 @@ mstdn_backup_hook() {
 }
 mstdn_state() {   # Status für Admin → Server (der Agent ergänzt die laufenden Container)
     install -d -m 0750 -o root -g "$APP_USER" "$(dirname "$MSTDN_STATE")" 2>/dev/null || true
-    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","registrations":"%s","sso":%s,"media_backup":%s,"updated":%s}\n' \
+    local admins='[]'
+    if declare -F sso_json >/dev/null; then admins=$(sso_json "$(sso_state_get mastodon '{}')" admins); [[ "$admins" =~ ^\[(\"[0-9]{1,12}\"(,\"[0-9]{1,12}\")*)?\]$ ]] || admins='[]'; fi
+    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","registrations":"%s","sso":%s,"sso_auto":%s,"admin_subs":%s,"media_backup":%s,"updated":%s}\n' \
         "$MSTDN_HOST" "$MSTDN_HOST" "${MSTDN_INSTALLED:-?}" "$MSTDN_REG" "$([ "$MSTDN_SSO" = 1 ] && echo true || echo false)" \
-        "$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo true || echo false)" "$(date +%s)" > "$MSTDN_STATE.tmp"
+        "$(mstdn_sso_auto_on && mstdn_nginx_sub_ok && echo true || echo false)" "$admins" "$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo true || echo false)" "$(date +%s)" > "$MSTDN_STATE.tmp"
     chown root:"$APP_USER" "$MSTDN_STATE.tmp" 2>/dev/null || true; chmod 640 "$MSTDN_STATE.tmp"; mv "$MSTDN_STATE.tmp" "$MSTDN_STATE"
 }
 mstdn_check() {
@@ -4702,12 +5052,14 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     mstdn_env_tool_secrets
     mstdn_nginx; mstdn_cert; mstdn_nginx
     mstdn_sso
+    mstdn_nginx   # GhostNode-Anmeldung als Standard (nur mit eingerichtetem SSO + MSTDN_SSO_AUTO=1)
     if [ "${MSTDN_INSTALLED:-}" != "$MSTDN_VERSION" ] || [ "${MSTDN_DB_READY:-0}" != 1 ]; then mstdn_db; fi
     MSTDN_INSTALLED=$MSTDN_VERSION; mstdn_save
     mstdn_unit
     if [ "$MSTDN_THEME" = 1 ]; then mstdn_theme_apply an || true; fi   # GhostNode-Look; ein Fehler hält das Update nie auf
     mstdn_backup_hook
     mstdn_state
+    if declare -F mstdn_admin_sync >/dev/null && declare -F sso_web_ok >/dev/null; then mstdn_admin_sync || true; fi   # Superuser → Mastodon-Admin
     mstdn_check
     if [ "$fresh" = 1 ]; then
         echo
@@ -4829,7 +5181,7 @@ mstdn_status() {
     mstdn_load
     echo "${c_b}Mastodon${c_0}  https://$MSTDN_HOST"
     echo "  Version:      ${MSTDN_INSTALLED:-?} (fest: $MSTDN_VERSION) · PostgreSQL ${MSTDN_PG_IMAGE##*:} · Valkey ${MSTDN_KV_IMAGE##*:}" | sed -E 's/@sha256:[0-9a-f]{64}//g'
-    echo "  Registrierung: $MSTDN_REG · Anmeldung: $([ "$MSTDN_SSO" = 1 ] && echo 'eigene Konten + mit GhostNode (Recht social.access)' || echo 'nur eigene Konten')"
+    echo "  Registrierung: $MSTDN_REG · Anmeldung: $(mstdn_sso_auto_on && echo 'nur GhostNode (automatisch, Recht social.access) · Notzugang /auth/sign_in?lokal=1' || { [ "$MSTDN_SSO" = 1 ] && echo 'eigene Konten + mit GhostNode (Recht social.access)' || echo 'nur eigene Konten'; })"
     echo "  Backup:       Datenbank + Schlüssel täglich$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo ' + Medien' || echo ' (ohne Medien)')"
     echo "  Aussehen:     GhostNode-Look $([ "$MSTDN_THEME" = 1 ] && echo an || echo aus) (ghostnode mastodon theme an|aus)"
     local run s; run=$(mstdn_dc ps --status running --services 2>/dev/null || true)
@@ -4852,7 +5204,8 @@ cmd_mastodon() {
         admin) mstdn_admin "${pos[1]:-}" "${pos[2]:-}" ;;
         register|registrierung) mstdn_register "${pos[1]:-}" ;;
         theme|design) mstdn_theme_cmd "${pos[1]:-}" ;;
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]]" ;;
+        sso) mstdn_sso_cmd "${pos[1]:-status}" "${pos[2]:-}" "${pos[3]:-}" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|sso [an|aus|status|verknuepfen @konto NAME]]" ;;
     esac
 }
 # <<< gn-mastodon
@@ -6214,6 +6567,7 @@ case "$CMD" in
     sshkey|ssh-key|ssh) cmd_sshkey ;;
     agent-2fa|agent2fa) cmd_agent_2fa ;;
     superuser|superusers) cmd_superuser ;;
+    sso) sso_cmd ;;
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
     mastodon|social) cmd_mastodon ;;
