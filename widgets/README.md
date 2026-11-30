@@ -35,7 +35,8 @@ widgets/
 ├── online/          ← Wer ist online (Recht users.view)
 ├── auditlive/       ← Letzte Aktivitäten aus dem Protokoll (Recht audit.view)
 ├── sunmoon/         ← Sonne & Mond (ohne fremden Dienst)
-└── gameserver/      ← 🎮 eigene Spielserver im Pelican-Panel (Recht panel.access, eigener API-Schlüssel, verschlüsselt)
+├── gameserver/      ← 🎮 eigene Spielserver im Pelican-Panel (Recht panel.access, eigener API-Schlüssel, verschlüsselt)
+└── postfach/        ← 📬 ungelesene Mails der Dienste an die interne Adresse (nur eigene)
 ```
 
 **Eigenes Widget:** `_vorlage` kopieren, Ordner umbenennen (z. B. `mein-widget`), `widget.php` anpassen.

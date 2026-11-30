@@ -57,6 +57,7 @@ const PAGE_DEFAULTS = [
     'feedback.php'         => ['Rückmelde-Center', '💡', 'Ideen und Fehler melden, Ideen unterstützen und den Stand verfolgen', 'Community', 'public'],
     'hilfe.php'            => ['Hilfe-Wiki', '📚', 'Hilfe-Artikel zu VRC Nexus in Deutsch, Englisch, Französisch und Japanisch – mit Suche, Kategorien und Verlinkungen', 'Community', 'public'],
     'spaces.php'           => ['Community-Räume', '🏘', 'Verwaltete Räume für Gruppen und Clubs: Mitglieder, Termine, Regeln, Anfragen, Pinnwand und Moderation', 'Community', 'public'],
+    'postfach.php'         => ['Postfach', '📬', 'Mails von Diensten wie dem Gameserver-Panel und Mastodon an deine interne Adresse – lesen, als gelesen markieren, löschen', 'System', 'users'],
     'moderation.php'       => ['Moderations-Hinweise', '🛡', 'Was die Moderation zu deinen Inhalten entschieden hat – mit Grund, Stand und Einspruch', 'Community', 'users'],
     'newsletter.php'       => ['Creator-Newsletter', '📰', 'Neuigkeiten für Creator per E-Mail – nur mit Bestätigung, Abmelden mit einem Klick', 'Community', 'public'],
     'design.php'           => ['Design-System', '🎨', 'Gemeinsame Farben, Schrift und Bausteine von Webseite und VRC Nexus – lebende Übersicht', 'System', 'public'],

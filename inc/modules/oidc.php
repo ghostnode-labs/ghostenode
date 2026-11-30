@@ -5,7 +5,7 @@
  *   /.well-known/openid-configuration   Metadaten (Rewrite in .htaccess → oauth.php?r=oidc)
  *   /oauth/authorize|token|userinfo|jwks Endpunkte ohne „?“ im Pfad (OIDC-Bibliotheken hängen ihre Parameter mit „?“ an)
  *   id_token: RS256, Schlüssel in data/keys (einmal erzeugt, nie im Git), öffentlicher Teil unter /oauth/jwks.
- * Scopes: openid (Pflicht), profile (Name), email (E-Mail – sonst eine Ersatzadresse „u<ID>@users.ghostnode.invalid“).
+ * Scopes: openid (Pflicht), profile (Name), email (E-Mail – sonst die interne Postfach-Adresse „u<ID>@post.<domain>“, inc/modules/inbox.php).
  * Apps können ein Recht verlangen (oauth_apps.req_perm, z. B. „panel.access“, „social.access“) – ohne dieses Recht keine Anmeldung.
  * Zweite Dienst-App: Mastodon (ghostnode mastodon install, tools/mastodon-oidc.php) – gleicher Ablauf, eigene client_id.
  */
@@ -81,10 +81,15 @@ function oidc_request(array $q): ?array {
     return ['s' => array_values(array_intersect(OIDC_SCOPES, $req)), 'n' => $nonce];
 }
 
-/** E-Mail für das id_token: eigene (falls gesetzt und gültig), sonst eine nicht zustellbare Ersatzadresse (.invalid, RFC 2606) */
+/**
+ * E-Mail für das id_token: eigene (falls gesetzt und gültig), sonst die interne Postfach-Adresse u<ID>@post.<domain> (9.6) –
+ * stabil je Konto (ID, nicht Name); Mails der Dienste landen dann im „📬 Postfach“ der Webseite statt verloren zu gehen.
+ */
 function oidc_email(array $u): string {
     $m = trim((string)($u['email'] ?? ''));
-    return filter_var($m, FILTER_VALIDATE_EMAIL) ? $m : 'u' . (int)$u['id'] . '@users.ghostnode.invalid';
+    if (filter_var($m, FILTER_VALIDATE_EMAIL)) return $m;
+    require_once __DIR__ . '/inbox.php';
+    return inbox_address((int)$u['id']);
 }
 
 /** signiertes id_token (RS256) */

@@ -348,6 +348,10 @@ function me_notes(array $u): array {
             foreach (array_slice((array)($in['items'] ?? []), 0, 10) as $x) $out[] = ['t' => (int)($x['created'] ?? 0), 'icon' => '💬', 'title' => (string)($x['name'] ?? 'Jemand') . ' hat geantwortet', 'sub' => mb_substr((string)($x['text'] ?? ''), 0, 90), 'href' => 'nexus.php#community'];
         }
     } catch (Throwable $e) { /* ohne VRChat-Verbindung keine Community */ }
+    try {   // 9.6: ungelesene Mails im internen Postfach
+        require_once APP_ROOT . '/inc/modules/inbox.php';
+        if ($n = inbox_note((int)$u['id'])) $out[] = $n;
+    } catch (Throwable $e) { /* Postfach optional */ }
     try {   // 9.2: offene Folgeanfragen aus dem Fediverse
         if (setting('ap_schema', '0') !== '0') {
             $st = site_db()->prepare("SELECT COUNT(*), MAX(created) FROM ap_followers WHERE user_id = ? AND state = 'pending'"); $st->execute([(int)$u['id']]);

@@ -872,3 +872,39 @@ SFTP (z. B. Hetzner Storage Box)	SFTP (e.g. Hetzner Storage Box)	SFTP (p. ex. He
 rclone fehlt auf dem Server –	rclone is missing on the server –	rclone manque sur le serveur –	サーバーにrcloneがありません –
 Seit mehr als # Tagen keine erfolgreiche Cloud-Kopie – auf dem Server prüfen	No successful cloud copy for more than # days – check on the server	Aucune copie cloud réussie depuis plus de # jours – vérifier sur le serveur	# 日以上クラウドコピーが成功していません – サーバーで確認
 Nur verschlüsselte Backups (.tar.age) verlassen den Server. Ändern nur auf dem Server	Only encrypted backups (.tar.age) leave the server. Change only on the server	Seules les sauvegardes chiffrées (.tar.age) quittent le serveur. Modifier uniquement sur le serveur	暗号化されたバックアップ（.tar.age）だけがサーバー外へ出ます。変更はサーバー上でのみ
+// 📬 Postfach (postfach.php, widgets/postfach, Menü-Zähler)
+Postfach	Mailbox	Boîte de réception	メールボックス
+Deine interne Adresse für Dienste auf diesem Server, zum Beispiel das Gameserver-Panel und Mastodon. Bestätigungen, Passwort-Links und Hinweise dieser Dienste landen hier – auch wenn du keine eigene E-Mail-Adresse hinterlegt hast	Your internal address for services on this server, for example the game server panel and Mastodon. Confirmations, password links and notices from these services arrive here – even if you have not added your own e-mail address	Ton adresse interne pour les services de ce serveur, par exemple le panneau des serveurs de jeu et Mastodon. Confirmations, liens de mot de passe et avis de ces services arrivent ici – même sans adresse e-mail personnelle	このサーバーのサービス(ゲームサーバーパネルやMastodonなど)用の内部アドレスです。確認メール、パスワードリンク、お知らせはここに届きます(自分のメールアドレスを登録していなくても届きます)
+Nur Mails von Diensten dieses Servers kommen an. # Nachricht(en), # ungelesen, # KB von # MB	Only mail from services on this server arrives. # message(s), # unread, # KB of # MB	Seuls les e-mails des services de ce serveur arrivent. # message(s), # non lu(s), # Ko sur # Mo	このサーバーのサービスからのメールだけが届きます。# 件、未読 # 件、# KB / # MB
+Nur Mails von Diensten dieses Servers kommen an. # Nachricht(en), # ungelesen, # MB von # MB	Only mail from services on this server arrives. # message(s), # unread, # MB of # MB	Seuls les e-mails des services de ce serveur arrivent. # message(s), # non lu(s), # Mo sur # Mo	このサーバーのサービスからのメールだけが届きます。# 件、未読 # 件、# MB / # MB
+Nachrichten werden nach # Tagen gelöscht, Anhänge nie gespeichert	Messages are deleted after # days, attachments are never stored	Les messages sont supprimés après # jours, les pièces jointes ne sont jamais conservées	メッセージは # 日後に削除され、添付ファイルは保存されません
+Adresse kopieren	Copy address	Copier l'adresse	アドレスをコピー
+Alle als gelesen markieren	Mark all as read	Tout marquer comme lu	すべて既読にする
+alle Nachrichten endgültig löschen	delete all messages permanently	supprimer définitivement tous les messages	すべてのメッセージを完全に削除
+Postfach leeren	Empty mailbox	Vider la boîte	メールボックスを空にする
+Nachrichten	Messages	Messages	メッセージ
+Noch keine Nachrichten	No messages yet	Pas encore de messages	まだメッセージはありません
+Ungelesen	Unread	Non lu	未読
+Empfangen	Received	Reçu	受信日時
+Als Text	As text	En texte	テキストで表示
+HTML-Ansicht (ohne Bilder)	HTML view (no images)	Vue HTML (sans images)	HTML表示(画像なし)
+(kein Text)	(no text)	(aucun texte)	(本文なし)
+Diese Nachricht gibt es nicht (mehr)	This message does not exist (any more)	Ce message n'existe pas (ou plus)	このメッセージは存在しません
+Als ungelesen markiert	Marked as unread	Marqué comme non lu	未読にしました
+Nachricht gelöscht	Message deleted	Message supprimé	メッセージを削除しました
+Nachricht nicht gefunden	Message not found	Message introuvable	メッセージが見つかりません
+Bitte das Leeren bestätigen	Please confirm emptying	Veuillez confirmer la suppression	空にする操作を確認してください
+Postfach geleert (# Nachricht(en))	Mailbox emptied (# message(s))	Boîte vidée (# message(s))	メールボックスを空にしました(# 件)
+# Nachricht(en) als gelesen markiert	# message(s) marked as read	# message(s) marqué(s) comme lu(s)	# 件を既読にしました
+# ungelesen	# unread	# non lu(s)	未読 # 件
+Zum Postfach	Open mailbox	Ouvrir la boîte	メールボックスを開く
+Keine Nachrichten. Deine Adresse	No messages. Your address	Aucun message. Ton adresse	メッセージはありません。あなたのアドレス
+Postfach: # ungelesen	Mailbox: # unread	Boîte : # non lu(s)	メールボックス:未読 # 件
+# neue Nachrichten im Postfach	# new messages in the mailbox	# nouveaux messages dans la boîte	メールボックスに新着 # 件
+1 neue Nachricht im Postfach	1 new message in the mailbox	1 nouveau message dans la boîte	メールボックスに新着 1 件
+Postfach aufräumen	Clean up mailbox	Nettoyer la boîte	メールボックスの整理
+Mails im internen Postfach nach 90 Tagen und gelöschte Mails nach einem Tag endgültig entfernen	Permanently remove mails in the internal mailbox after 90 days and deleted mails after one day	Supprimer définitivement les e-mails de la boîte interne après 90 jours et les e-mails supprimés après un jour	内部メールボックスのメールを90日後に、削除済みメールを1日後に完全に削除します
+Mails von Diensten wie dem Gameserver-Panel und Mastodon an deine interne Adresse – lesen, als gelesen markieren, löschen	Mail from services such as the game server panel and Mastodon to your internal address – read, mark as read, delete	E-mails des services comme le panneau des serveurs de jeu et Mastodon vers ton adresse interne – lire, marquer comme lu, supprimer	ゲームサーバーパネルやMastodonなどのサービスから内部アドレスに届いたメール – 閲覧、既読、削除
+Neue Mails von Diensten wie dem Gameserver-Panel und Mastodon an deine interne Adresse – mit „Alle gelesen“	New mail from services such as the game server panel and Mastodon to your internal address – with “Mark all read”	Nouveaux e-mails des services comme le panneau des serveurs de jeu et Mastodon vers ton adresse interne – avec « Tout lu »	ゲームサーバーパネルやMastodonなどから内部アドレスに届いた新着メール –「すべて既読」付き
+Alle gelesen	All read	Tout lu	すべて既読
+Nichts Neues	Nothing new	Rien de nouveau	新着なし

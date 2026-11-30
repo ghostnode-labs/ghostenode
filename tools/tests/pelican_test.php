@@ -97,7 +97,7 @@ t(throws(fn() => $login($UA, 'gns_' . str_repeat('0', 48)), '/Geheimnis/'), 'Tok
 $um = user_load($UC);
 $code = oa_issue_code($app, $UC, $req[1], $red, $req[4], $req[5]);
 $pc = json_decode(b64ud(explode('.', oa_token(['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $red, 'client_id' => $c1['client_id'], 'client_secret' => $c1['secret'], 'code_verifier' => $verifier])['id_token'])[1]), true);
-t(($pc['email'] ?? '') === 'u' . $UC . '@users.ghostnode.invalid', 'ohne E-Mail im Profil: nicht zustellbare Ersatzadresse (.invalid)');
+t(($pc['email'] ?? '') === 'u' . $UC . '@post.site.test', 'ohne E-Mail im Profil: interne Postfach-Adresse u<ID>@post.<domain> (statt .invalid)');
 $rot = oidc_pelican_client($red, true);
 t($rot['client_id'] === $c1['client_id'] && $rot['secret'] !== '' && $rot['secret'] !== $c1['secret'] && throws(fn() => $login($UA, $c1['secret']), '/Geheimnis/') && isset($login($UA, $rot['secret'])['id_token']), '--rotate: neues Geheimnis, altes ungültig');
 $d = oidc_discovery();

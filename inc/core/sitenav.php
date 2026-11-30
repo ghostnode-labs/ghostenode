@@ -142,6 +142,9 @@ function sitenav_html(): string {
     $o .= '<div class="gn-search"><input type="search" placeholder="Suchen … ( / )" aria-label="Seiten suchen" autocomplete="off"><div class="gn-res" hidden></div></div>';
     $o .= sitenav_theme_switch($u !== null);
     if ($u) { try { require_once APP_ROOT . '/inc/modules/me.php'; $o = me_style((int)$u['id']) . me_site_theme_sync((int)$u['id']) . $o; } catch (Throwable $e) { /* ohne Darstellung */ } }   // 6.6: Darstellung je Konto
+    if ($u) { try { require_once APP_ROOT . '/inc/modules/inbox.php'; $pf = inbox_unread((int)$u['id']);   // 9.6: ungelesene Mails im Postfach
+        if ($pf > 0) $o .= '<a class="gn-mail' . ($here === 'postfach.php' ? ' on' : '') . '" href="postfach.php" title="Postfach" aria-label="Postfach: ' . $pf . ' ungelesen">📬<b>' . ($pf > 99 ? '99+' : $pf) . '</b></a>';
+    } catch (Throwable $e) { /* ohne Postfach */ } }
     $o .= $u ? '<a class="gn-user" href="me.php" title="Mein Bereich · ' . $h($u['role_name'] ?? '') . '">👤 ' . $h(function_exists('user_label') ? user_label($u) : ($u['username'] ?? '')) . '</a>'
              : '<a class="gn-user" href="admin.php?next=' . $h(urlencode($here)) . '">🔒 Anmelden</a>';
     $o .= '</div></nav><div class="gn-spacer"></div>';
@@ -173,6 +176,7 @@ function sitenav_html(): string {
 .gn-res{position:absolute;right:0;top:110%;width:320px;max-height:60vh;overflow:auto;background:rgba(6,9,13,.97);border:1px solid rgba(56,213,230,.35);z-index:61}
 .gn-res a{display:block;padding:8px 10px;color:#e2e8f0;text-decoration:none;font-size:.85rem}.gn-res a small{display:block;color:#94a3b8;font-size:.72rem}.gn-res a.sel,.gn-res a:hover{background:rgba(56,213,230,.12)}
 .gn-user{color:#f3c262!important;border-color:rgba(243,194,98,.35)!important}
+.gn-mail{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:4px 8px;color:#e2e8f0;text-decoration:none;font-size:.85rem;border:1px solid rgba(56,213,230,.35);border-radius:6px;flex:none}.gn-mail b{background:#38d5e6;color:#04121a;border-radius:9px;padding:0 6px;font-size:.75rem;line-height:1.4}.gn-mail:hover,.gn-mail.on{border-color:#38d5e6}
 .gn-nav .gn-burger{display:none;margin-left:auto;background:none;border:1px solid rgba(56,213,230,.35);color:#e2e8f0;font-size:1.1rem;padding:4px 10px;cursor:pointer}
 .gn-tile.gn-dup{display:none}.gn-tile[hidden]{display:none!important}
 /* Platzmangel (nur Breiten > 900 px): ein Skript misst, ob Menü + Suche + Thema + Sprache + Konto in die Leiste passen, und wechselt stufenweise

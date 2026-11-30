@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 3;
+const SITE_SCHEMA_VERSION = 4;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -220,6 +220,27 @@ function site_migrate(PDO $db): void {
                 updated TEXT NOT NULL DEFAULT (datetime('now','localtime')),
                 PRIMARY KEY (user_id, pkey)
             );
+        ");
+    }
+    if ($version < 4) {
+        // 9.6: internes Postfach (inc/modules/inbox.php) – Mails lokaler Dienste (Gameserver-Panel, Mastodon …) an u<ID>@post.<domain>
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS inbox_mail (
+                id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                from_addr           TEXT NOT NULL DEFAULT '',
+                from_name           TEXT NOT NULL DEFAULT '',
+                subject             TEXT NOT NULL DEFAULT '',
+                body_text           TEXT NOT NULL DEFAULT '',
+                body_html_sanitized TEXT NOT NULL DEFAULT '',
+                received            INTEGER NOT NULL DEFAULT 0,
+                read_at             INTEGER,
+                deleted_at          INTEGER,
+                size                INTEGER NOT NULL DEFAULT 0,
+                message_id          TEXT NOT NULL DEFAULT '',
+                attachments         INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_inbox_user ON inbox_mail(user_id, received);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

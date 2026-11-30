@@ -65,6 +65,7 @@ $tok = oa_token(['grant_type' => 'authorization_code', 'code' => $code, 'redirec
 $pl = json_decode(b64ud(explode('.', $tok['id_token'] ?? '..')[1]), true);
 t(($pl['iss'] ?? '') === 'https://site.test' && ($pl['aud'] ?? '') === $m1['client_id'] && ($pl['sub'] ?? '') === (string)$US && ($pl['nonce'] ?? '') === 'mst-n0nce' && ($pl['preferred_username'] ?? '') === $us['username'],
     'id_token: iss = OIDC_ISSUER, aud = Mastodon-App, sub = stabile Konto-ID (OIDC_UID_FIELD=sub), nonce');
+t(($pl['email'] ?? '') === ((string)($us['email'] ?? '') !== '' ? $us['email'] : 'u' . $US . '@post.site.test'), 'id_token: ohne eigene E-Mail die interne Postfach-Adresse (Bestätigungsmail von Mastodon landet im 📬 Postfach)');
 t(throws(fn() => oa_token(['grant_type' => 'authorization_code', 'code' => oa_issue_code($app, $UP, $req[1], $red, $req[4], $req[5]), 'redirect_uri' => $red, 'code_verifier' => $verifier], $m1['client_id'], $m1['secret']), '/Recht/'),
     'Token: Konto ohne social.access bekommt keins');
 t(throws(fn() => oa_token(['grant_type' => 'authorization_code', 'code' => oa_issue_code($app, $US, $req[1], $red, $req[4], $req[5]), 'redirect_uri' => $red, 'code_verifier' => $verifier], $pel['client_id'], $pel['secret'])),

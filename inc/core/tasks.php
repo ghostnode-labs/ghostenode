@@ -30,6 +30,7 @@ const TASKS = [
     'collab'    => ['🤝', 'Kollab-Suche', 'Gesuche nach 60 Tagen ablaufen lassen, alte geschlossene Gesuche (90 Tage) und abgelehnte Anfragen (30 Tage) löschen.', 60, true],
     'feedback'  => ['💡', 'Rückmelde-Center', 'Screenshots erledigter, abgelehnter und zusammengeführter Meldungen nach 90 Tagen löschen.', 1440, true],
     'stats'     => ['📈', 'Statistik-Tageszähler', 'Tageszahlen festhalten (registrierte und aktive Konten, nur Zahlen) – für das Statistik-Center im Admin.', 60, true],
+    'postfach'  => ['📬', 'Postfach aufräumen', 'Mails im internen Postfach nach 90 Tagen und gelöschte Mails nach einem Tag endgültig entfernen.', 1440, true],
     'vrcstats'  => ['🌍', 'VRChat-Spielerzahl', 'Spieler online bei VRChat messen (öffentlich, ohne Anmeldung) – für die Kurve im Nexus.', 15, true],
 ];
 const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
@@ -113,6 +114,9 @@ function task_run(string $id): string {
         case 'stats':
             require_once APP_ROOT . '/inc/modules/stats.php';
             return stc_task();
+        case 'postfach':
+            require_once APP_ROOT . '/inc/modules/inbox.php';
+            return inbox_cleanup();
         case 'vrcstats':
             require_once APP_ROOT . '/inc/modules/vrchat_extra.php';
             $n = vrc_visits_sample(true);
