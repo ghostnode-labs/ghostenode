@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 480" width="400" height="480">
+  <!-- GhostNode-Maskottchen „Geistling“ – eigene Zeichnung für GhostNode Labs (AGPL-3.0-only) -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4fbff"/><stop offset="1" stop-color="#cfeef5"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.55">
+      <stop offset="0" stop-color="#38d5e6" stop-opacity=".45"/><stop offset="1" stop-color="#38d5e6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="200" cy="215" rx="190" ry="200" fill="url(#glow)"/>
+  <ellipse cx="200" cy="455" rx="95" ry="14" fill="#07141c" opacity=".35"/>
+  <!-- Körper mit Wellen-Saum -->
+  <path d="M200 60c-78 0-130 58-130 140v170c0 10 11 15 19 9l24-18 26 22c7 6 17 6 24 0l26-22 26 22c7 6 17 6 24 0l26-22 26 22c7 6 17 6 24 0l26-22 24 18c8 6 19 1 19-9V200c0-82-52-140-130-140z"
+        fill="url(#body)" stroke="#38d5e6" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Ärmchen -->
+  <path d="M72 250c-26 6-42 22-44 40 18 4 34-4 46-16" fill="url(#body)" stroke="#38d5e6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M328 236c24-14 44-12 54 2-10 18-30 24-52 22" fill="url(#body)" stroke="#38d5e6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Augen -->
+  <ellipse cx="160" cy="200" rx="22" ry="28" fill="#0b1726"/>
+  <ellipse cx="244" cy="200" rx="22" ry="28" fill="#0b1726"/>
+  <circle cx="168" cy="190" r="8" fill="#fff"/><circle cx="252" cy="190" r="8" fill="#fff"/>
+  <circle cx="154" cy="210" r="4" fill="#38d5e6"/><circle cx="238" cy="210" r="4" fill="#38d5e6"/>
+  <!-- Wangen + Mund -->
+  <ellipse cx="128" cy="240" rx="16" ry="9" fill="#ff9fb8" opacity=".7"/>
+  <ellipse cx="276" cy="240" rx="16" ry="9" fill="#ff9fb8" opacity=".7"/>
+  <path d="M184 238q18 20 36 0" fill="none" stroke="#0b1726" stroke-width="7" stroke-linecap="round"/>
+  <!-- Knoten-Antenne (Node) in Gold -->
+  <path d="M200 60V30" stroke="#f3c262" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="200" cy="24" r="14" fill="#f3c262" stroke="#7a5310" stroke-width="4"/>
+  <circle cx="196" cy="20" r="4" fill="#fff6dc"/>
+  <!-- kleine Sprechblase: sozial -->
+  <g transform="translate(300 70)">
+    <path d="M0 0h70a16 16 0 0 1 16 16v28a16 16 0 0 1-16 16H30l-18 16 4-16H0a16 16 0 0 1-16-16V16A16 16 0 0 1 0 0z" fill="#0b1726" stroke="#38d5e6" stroke-width="5"/>
+    <circle cx="14" cy="30" r="6" fill="#38d5e6"/><circle cx="35" cy="30" r="6" fill="#f3c262"/><circle cx="56" cy="30" r="6" fill="#38d5e6"/>
+  </g>
+</svg>

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 480" width="430" height="480">
+  <!-- GhostNode-Maskottchen „Geisterfuchs“ – eigene Zeichnung für GhostNode Labs (AGPL-3.0-only) -->
+  <defs>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6fcff"/><stop offset="1" stop-color="#c9ecf4"/>
+    </linearGradient>
+    <linearGradient id="tail" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#c9ecf4"/><stop offset=".75" stop-color="#f6fcff"/><stop offset="1" stop-color="#38d5e6"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#38d5e6" stop-opacity=".40"/><stop offset="1" stop-color="#38d5e6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="210" cy="240" r="205" fill="url(#glow)"/>
+  <ellipse cx="200" cy="458" rx="100" ry="13" fill="#07141c" opacity=".3"/>
+  <!-- flauschiger Schweif hinten rechts -->
+  <path d="M318 392c62 4 96-52 94-120-2-50-30-96-64-110 14 40 8 82-8 112-14 28-22 50-22 118z" fill="url(#tail)" stroke="#38d5e6" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M364 186c18 16 30 40 32 70" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".8"/>
+  <!-- Ohren -->
+  <path d="M108 160L86 22l106 92z" fill="url(#fur)" stroke="#38d5e6" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M292 160l22-138-106 92z" fill="url(#fur)" stroke="#38d5e6" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M114 136l-12-80 54 46z" fill="#ff9fb8" opacity=".85"/>
+  <path d="M286 136l12-80-54 46z" fill="#ff9fb8" opacity=".85"/>
+  <!-- Geisterkörper mit Wellensaum -->
+  <path d="M200 88c-80 0-130 60-130 140v152c0 9 10 14 17 8l24-18 26 22c7 6 17 6 24 0l26-22 26 22c7 6 17 6 24 0l26-22 26 22c7 6 17 6 24 0l26-22 24 18c7 6 17 1 17-8V228c0-80-50-140-130-140z"
+        fill="url(#fur)" stroke="#38d5e6" stroke-width="8" stroke-linejoin="round"/>
+  <!-- Fellbüschel auf dem Kopf + Wangenfell -->
+  <path d="M178 92q12 -22 22 0q10 -22 22 0" fill="url(#fur)" stroke="#38d5e6" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M72 262q-22 8 -26 26q20 4 30 -8M328 262q22 8 26 26q-20 4 -30 -8" fill="url(#fur)" stroke="#38d5e6" stroke-width="6" stroke-linejoin="round"/>
+  <!-- helle Schnauze -->
+  <ellipse cx="200" cy="262" rx="58" ry="40" fill="#ffffff"/>
+  <!-- Augen -->
+  <ellipse cx="148" cy="214" rx="21" ry="26" fill="#0b1726"/>
+  <ellipse cx="252" cy="214" rx="21" ry="26" fill="#0b1726"/>
+  <circle cx="156" cy="204" r="8" fill="#fff"/><circle cx="260" cy="204" r="8" fill="#fff"/>
+  <circle cx="142" cy="224" r="4" fill="#38d5e6"/><circle cx="246" cy="224" r="4" fill="#38d5e6"/>
+  <!-- Nase, Mund, Wangen -->
+  <path d="M188 246h24l-12 12z" fill="#0b1726" stroke="#0b1726" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M200 258v8M182 270q9 10 18 -4q9 14 18 4" fill="none" stroke="#0b1726" stroke-width="5" stroke-linecap="round"/>
+  <ellipse cx="114" cy="254" rx="15" ry="8" fill="#ff9fb8" opacity=".7"/>
+  <ellipse cx="286" cy="254" rx="15" ry="8" fill="#ff9fb8" opacity=".7"/>
+  <!-- Pfötchen -->
+  <ellipse cx="160" cy="330" rx="22" ry="16" fill="#fff" stroke="#38d5e6" stroke-width="6"/>
+  <ellipse cx="240" cy="330" rx="22" ry="16" fill="#fff" stroke="#38d5e6" stroke-width="6"/>
+  <circle cx="152" cy="330" r="3.5" fill="#ff9fb8"/><circle cx="160" cy="325" r="3.5" fill="#ff9fb8"/><circle cx="168" cy="330" r="3.5" fill="#ff9fb8"/>
+  <circle cx="232" cy="330" r="3.5" fill="#ff9fb8"/><circle cx="240" cy="325" r="3.5" fill="#ff9fb8"/><circle cx="248" cy="330" r="3.5" fill="#ff9fb8"/>
+  <!-- goldenes Node-Halsband -->
+  <path d="M128 300q72 28 144 0" fill="none" stroke="#f3c262" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="200" cy="318" r="12" fill="#f3c262" stroke="#7a5310" stroke-width="4"/>
+  <circle cx="196" cy="314" r="3.5" fill="#fff6dc"/>
+  <!-- Sprechblase „sozial“ -->
+  <g transform="translate(18 40)">
+    <path d="M16 0h66a16 16 0 0 1 16 16v26a16 16 0 0 1-16 16H62l6 18-24-18H16A16 16 0 0 1 0 42V16A16 16 0 0 1 16 0z" fill="#0b1726" stroke="#38d5e6" stroke-width="5"/>
+    <circle cx="28" cy="29" r="6" fill="#38d5e6"/><circle cx="49" cy="29" r="6" fill="#f3c262"/><circle cx="70" cy="29" r="6" fill="#38d5e6"/>
+  </g>
+</svg>
