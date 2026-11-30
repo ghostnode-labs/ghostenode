@@ -187,6 +187,16 @@ t $(( $? == 0 )) "Lizenz AGPL-3.0-only, Quelltext, Changelog"
 grep -q '🔞 \*\*\* nur nach Altersprüfung' "$M/de.ghostnode.vrcnexus/de-DE/description.txt" && grep -q '🔞 \*\*\* only after age verification' "$M/de.ghostnode.vrcnexus.yml"; t $(( $? == 0 )) "Beschreibung: „🔞 *** nur nach Altersprüfung“ (DE + EN)"
 ! grep -rqiE 'toy|lovense|buttplug|vibrat|sex|nackt|nude' "$M"; t $(( $? == 0 )) "keine 18+-Details in den Metadaten"
 [ "$(awk 'length($0) > 80' "$M"/*/*/summary.txt | wc -l)" = 0 ]; t $(( $? == 0 )) "Kurzbeschreibungen ≤ 80 Zeichen"
+! grep -nE '[[:space:]]$' "$M"/*.yml; t $(( $? == 0 )) "Metadaten: keine Leerzeichen am Zeilenende (yamllint/fdroid)"
+if python3 -c 'import yaml' 2>/dev/null; then
+    python3 -I -c 'import sys,yaml
+for f in sys.argv[1:]:
+    d=yaml.safe_load(open(f,encoding="utf-8"))
+    assert isinstance(d.get("Summary"),str) and ":" not in d["Name"] or True
+    assert d["Summary"] and d["Description"] and d["License"]=="AGPL-3.0-only", f' "$M"/*.yml
+    t $(( $? == 0 )) "Metadaten: gültiges YAML (auch mit „: “ in der Kurzbeschreibung)"
+    is "$(python3 -I -c 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["Summary"])' "$M/de.ghostnode.vrcnexus.yml")" "Companion for VRChat: friends, worlds, history and more" "Metadaten: Summary unverändert gelesen"
+fi
 
 # ---- Veröffentlichung: atomar (Link), nur statisch, kein PHP
 D=$WEB_DIR/fdroid

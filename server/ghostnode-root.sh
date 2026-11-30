@@ -6653,8 +6653,11 @@ keypass: {env: FD_KS_PASS}
 keydname: CN=GhostNode F-Droid Repo, O=GhostNode Labs
 EOF
     ) && chmod 600 "$FD_WORK/config.yml.tmp" && mv -f "$FD_WORK/config.yml.tmp" "$FD_WORK/config.yml"
-    if [ -f "$WEB_DIR/assets/img/pwa-512.png" ]; then install -d -m 0755 "$FD_WORK/repo/icons"; install -m 0644 "$WEB_DIR/assets/img/pwa-512.png" "$FD_WORK/repo/icons/ghostnode.png"; fi
+    local ic; for ic in "${WEB_DIR:-}/assets/img/pwa-512.png" "$(cd "$(dirname "$(readlink -f "$0")")/.." 2>/dev/null && pwd)/assets/img/pwa-512.png"; do   # Webseite, sonst Checkout des Scripts
+        if [ -f "$ic" ]; then install -d -m 0755 "$FD_WORK/repo/icons"; install -m 0644 "$ic" "$FD_WORK/repo/icons/ghostnode.png"; break; fi
+    done
 }
+fd_yq() { local v=${1//\\/\\\\}; v=${v//\"/\\\"}; printf '"%s"' "$v"; }   # YAML-Text in doppelten Anführungszeichen
 fd_meta() {   # fd_meta ID NAME "KATEGORIEN" "ANTI-FEATURES" SUMMARY_DE SUMMARY_EN DESC_DE DESC_EN
     local id=$1 name=$2 cats=$3 af=$4 c l d=$FD_WORK/metadata
     install -d -m 0755 "$d/$id/de-DE" "$d/$id/en-US"
@@ -6666,10 +6669,10 @@ fd_meta() {   # fd_meta ID NAME "KATEGORIEN" "ANTI-FEATURES" SUMMARY_DE SUMMARY_
         echo "SourceCode: https://github.com/$FD_SRC_REPO"
         echo "IssueTracker: https://github.com/$FD_SRC_REPO/issues"
         echo "Changelog: https://$DOMAIN/changelog.php"
-        echo "Name: $name"
+        echo "Name: $(fd_yq "$name")"
         if [ -n "$af" ]; then echo "AntiFeatures:"; for c in $af; do echo "  - $c"; done; fi
-        echo "Summary: $6"
-        echo "Description: |-"; printf '%s\n' "$8" | sed 's/^/  /'
+        echo "Summary: $(fd_yq "$6")"   # in Anführungszeichen: „: “ im Text wäre sonst ein YAML-Fehler
+        echo "Description: |-"; printf '%s\n' "$8" | sed 's/^\(.\)/  \1/'   # Leerzeilen ohne Leerzeichen (yamllint: trailing spaces)
     } > "$d/$id.yml"
     printf '%s\n' "$5" > "$d/$id/de-DE/summary.txt"; printf '%s\n' "$7" > "$d/$id/de-DE/description.txt"
     printf '%s\n' "$6" > "$d/$id/en-US/summary.txt"; printf '%s\n' "$8" > "$d/$id/en-US/description.txt"
