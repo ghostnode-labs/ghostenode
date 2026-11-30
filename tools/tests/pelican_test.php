@@ -62,7 +62,8 @@ t($req[1] === [] && $req[5] === ['s' => ['openid', 'profile', 'email'], 'n' => '
 t(throws(fn() => oa_check_request(['nonce' => "x\ny"] + $q), '/nonce/'), 'authorize: ungültige nonce abgelehnt');
 $ua = user_load($UA); $ub = user_load($UB);
 t(oidc_user_allowed($app, $ua) && !oidc_user_allowed($app, $ub) && !oidc_user_allowed($app, null), 'Recht: nur Konten mit panel.access dürfen sich anmelden');
-t(!oidc_user_allowed($app, ['totp_secret' => ''] + $ua), 'Panel-SSO: ohne Zwei-Faktor auf der Webseite keine Anmeldung');
+t(oidc_user_allowed($app, ['totp_secret' => ''] + $ua), 'Panel-SSO: ohne Zwei-Faktor erlaubt (Standard, Besitzerin 2026-11-30)');
+set_setting('oidc_require_2fa', '1'); t(!oidc_user_allowed($app, ['totp_secret' => ''] + $ua), 'Panel-SSO mit oidc_require_2fa=1: ohne Zwei-Faktor keine Anmeldung'); set_setting('oidc_require_2fa', '0');
 $login = function (int $uid, string $secret) use ($app, $req, $red, $verifier, $c1) {
     $code = oa_issue_code($app, $uid, $req[1], $red, $req[4], $req[5]);
     return oa_token(['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $red, 'client_id' => $c1['client_id'], 'client_secret' => $secret, 'code_verifier' => $verifier]);

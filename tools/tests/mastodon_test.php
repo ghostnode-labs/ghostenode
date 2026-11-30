@@ -51,7 +51,8 @@ t(throws(fn() => oidc_mastodon_client('http://social.site.test/cb')) && throws(f
 // ---------- Anmeldung: nur mit social.access + Zwei-Faktor ----------
 $us = user_load($US); $up = user_load($UP); $un = user_load($UN);
 t(oidc_user_allowed($app, $us) && !oidc_user_allowed($app, $up) && !oidc_user_allowed($app, $un) && !oidc_user_allowed($app, null), 'Recht: nur social.access darf zu Mastodon (panel.access reicht nicht)');
-t(!oidc_user_allowed($app, ['totp_secret' => ''] + $us), 'ohne Zwei-Faktor auf der Webseite keine Anmeldung');
+t(oidc_user_allowed($app, ['totp_secret' => ''] + $us), 'ohne Zwei-Faktor erlaubt (Standard, Besitzerin 2026-11-30)');
+set_setting('oidc_require_2fa', '1'); t(!oidc_user_allowed($app, ['totp_secret' => ''] + $us), 'mit oidc_require_2fa=1: ohne Zwei-Faktor keine Anmeldung'); set_setting('oidc_require_2fa', '0');
 t(!oidc_user_allowed($papp, $us), 'social.access öffnet nicht das Gameserver-Panel');
 $verifier = str_repeat('m', 60);
 $chal = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');

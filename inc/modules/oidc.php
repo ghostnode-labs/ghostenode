@@ -116,9 +116,10 @@ function oidc_user_allowed(array $app, ?array $u): bool {
     if (!$u) return false;
     $perms = $u['permissions'] ?? wa_permissions($u);
     if (!in_array($perm, $perms, true)) return false;
-    // Apps mit eigenem Recht (z. B. Gameserver-Panel) umgehen per SSO deren eigene Zwei-Faktor-Abfrage –
-    // darum muss das Konto auf der Webseite Zwei-Faktor eingerichtet haben (Authenticator-App oder – 9.7 – Passkey/Sicherheitsschlüssel).
-    return user_has_2fa($u);
+    // Besitzerin 2026-11-30: Zwei-Faktor ist für „Mit GhostNode anmelden“ NICHT mehr Pflicht (man meldet sich ja auf der Webseite an).
+    // Wieder einschaltbar mit der Einstellung „oidc_require_2fa“ = 1. Hat ein Konto selbst eine Sicherheitsstufe gewählt (2FA/3FA/4FA),
+    // gilt die weiterhin (Prüfung sec_session_ok in oauth.php).
+    return setting('oidc_require_2fa', '0') === '1' ? user_has_2fa($u) : true;
 }
 
 // ---------------------------------------------------------------- Dienst-Apps (vom Root-Script angelegt: Gameserver-Panel, Mastodon)

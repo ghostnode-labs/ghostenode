@@ -272,7 +272,7 @@ $cat = user_load((int)$cat['id']);
 t(user_has_2fa($cat) && sec_required($cat) === 1 && auth_login((string)$cat['username'], 'Test-Passwort-123!', false) === '2fa', 'nur Passkey: zählt als 2FA, Passwort-Login verlangt den zweiten Schritt');
 $app = ['req_perm' => 'panel.access'];
 $catP = ['permissions' => ['panel.access']] + $cat;
-t(oidc_user_allowed($app, $catP) && !oidc_user_allowed($app, ['totp_secret' => '', 'id' => (int)$bob['id'] + 99999, 'permissions' => ['panel.access']]), 'oidc_user_allowed: Passkey zählt als Zwei-Faktor');
+set_setting('oidc_require_2fa', '1'); t(oidc_user_allowed($app, $catP) && !oidc_user_allowed($app, ['totp_secret' => '', 'id' => (int)$bob['id'] + 99999, 'permissions' => ['panel.access']]), 'oidc_user_allowed (mit 2FA-Pflicht): Passkey zählt als Zwei-Faktor'); set_setting('oidc_require_2fa', '0');
 // Löschen: letzter Faktor bei Pflicht-2FA
 $adm = $mk('adm', 1);
 set_setting('pw_admin_2fa', '1');
