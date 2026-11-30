@@ -278,6 +278,14 @@ if command -v gpg >/dev/null && command -v git >/dev/null; then
     rc=0; gn_git_update "$T/inst" || rc=$?
     is "$rc/$(git -C "$T/inst" log -1 --format=%s)" "1/fremd signiert" "Update: umgeschriebene Historie wird nicht übernommen (nur Fast-Forward)"
     UPDATE_GPG_KEYS=$T/none; GN_ALLOW_UNSIGNED=0; rc=0; gn_git_update "$T/inst" || rc=$?; t $(( rc != 0 )) "Update: ohne Schlüssel und ohne „von Hand“ kein automatisches Update"
+    # 9.5.3: Repo ohne „main“ (Standard-Zweig anders benannt, flacher Sparse-Klon wie auf dem Server)
+    G init -q -b claude/x "$T/up2"; (cd "$T/up2" && mkdir -p apps/a && echo 1 > apps/a/f && G add . && G commit -q -m eins)
+    G clone -q --depth 1 --filter=blob:none --sparse "file://$T/up2" "$T/inst2" 2>/dev/null; git -C "$T/inst2" sparse-checkout set apps/a
+    (cd "$T/up2" && echo 2 > apps/a/f && G commit -qam zwei)
+    is "$(gn_git_default_branch "$T/inst2")" "claude/x" "Update: Standard-Zweig des Repos wird erkannt"
+    UPDATE_GPG_KEYS=$T/none; GN_ALLOW_UNSIGNED=1; rc=0; gn_git_update "$T/inst2" || rc=$?
+    is "$rc/$(git -C "$T/inst2" log -1 --format=%s)/$(cat "$T/inst2/apps/a/f")" "0/zwei/2" "Update: Repo ohne main wird aktualisiert (kein „git fetch fehlgeschlagen“)"
+    GN_ALLOW_UNSIGNED=0
     unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
 fi
 # Agent: Server-Code (TOTP) – Python-Teil des Agents mit Testpfaden

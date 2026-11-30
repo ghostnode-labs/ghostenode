@@ -443,15 +443,22 @@ git_signed_target() {   # git_signed_target DIR REF → neuester Commit zwischen
     done
     return 1
 }
+gn_git_default_branch() {   # gn_git_default_branch DIR → Standard-Zweig von origin (HEAD des Remotes), sonst „main“
+    local b
+    b=$(git_v "$1" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\(.*\)\tHEAD$#\1#p' | head -n1)
+    echo "${b:-main}"
+}
 gn_git_update() {   # gn_git_update DIR [--hard] → 0 aktualisiert/aktuell, 1 Fehler, 2 keine freigegebene (signierte) Version; Text in GN_GIT_INFO
-    local dir=$1 mode=${2:-} ref head target
+    local dir=$1 mode=${2:-} ref head target br
     GN_GIT_INFO=""
-    git_v "$dir" fetch -q --tags origin main 2>/dev/null || { GN_GIT_INFO="git fetch fehlgeschlagen"; return 1; }
-    ref=$(git_v "$dir" rev-parse -q --verify origin/main 2>/dev/null) || { GN_GIT_INFO="origin/main fehlt"; return 1; }
+    # 9.5.3: Standard-Zweig des Repos statt fest „main“ (vrc_nexus hat kein main → vorher „git fetch fehlgeschlagen“)
+    br=${GN_GIT_BRANCH:-$(gn_git_default_branch "$dir")}
+    git_v "$dir" fetch -q --tags origin "+refs/heads/$br:refs/remotes/origin/$br" 2>/dev/null || { GN_GIT_INFO="git fetch fehlgeschlagen (Zweig $br)"; return 1; }
+    ref=$(git_v "$dir" rev-parse -q --verify "refs/remotes/origin/$br" 2>/dev/null) || { GN_GIT_INFO="origin/$br fehlt"; return 1; }
     head=$(git_v "$dir" rev-parse -q --verify HEAD 2>/dev/null) || head=""
     if [ "$head" = "$ref" ]; then GN_GIT_INFO="schon aktuell"; return 0; fi
     if [ -n "$head" ] && ! git_v "$dir" merge-base --is-ancestor "$head" "$ref" 2>/dev/null; then
-        GN_GIT_INFO="origin/main ist kein Nachfolger des installierten Stands (Historie umgeschrieben?) – nichts geändert"; return 1
+        GN_GIT_INFO="origin/$br ist kein Nachfolger des installierten Stands (Historie umgeschrieben?) – nichts geändert"; return 1
     fi
     if signing_configured && [ "$GN_ALLOW_UNSIGNED" != 1 ]; then
         target=$(git_signed_target "$dir" "$ref") || { GN_GIT_INFO="keine neue, gültig signierte Version (erlaubte Schlüssel: $UPDATE_SIGNERS / $UPDATE_GPG_KEYS)"; return 2; }
