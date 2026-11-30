@@ -20,7 +20,8 @@ function admin_ext_post(string $act, array $in): string {
 function ext_admin_card(string $id): string {
     [$icon, $name] = EXT_MODULES[$id];
     $st = ext_state($id);
-    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ' . e($icon . ' ' . $name) . '</span>';
+    $h = '<style>.sv-ok{color:var(--accent-green,#51e57e)}.sv-bad{color:#ff5c5c}.sv-warn{color:var(--accent-gold)}</style>'   // wie im Bereich „🖥 Server“ (Warm-Theme überschreibt)
+       . '<div class="panel sz-m"><div class="panel-title"><span>// ' . e($icon . ' ' . $name) . '</span>';
     if ($st['state'] === 'missing') {
         return $h . '<span class="sv-bad">● nicht installiert</span></div><p>Modul nicht installiert.</p>'
             . '<p class="muted small">Das Modul liegt in einem eigenen, privaten Repository. Einrichten auf dem Server (als root): <code>ghostnode instagram schluessel</code> '
