@@ -3819,7 +3819,7 @@ pel_node() {   # Node „GhostNode“ für diesen Server im Panel anlegen und Wi
 
 run_backup() {   # run_backup → Rückgabe von ghostnode-backup (0 ok, 3 nur Spiegel fehlgeschlagen); letzte Zeilen (Geheimnisse maskiert) in GN_BACKUP_OUT
     local out rc=0
-    out=$(/usr/local/sbin/ghostnode-backup 2>&1) || rc=$?
+    out=$("${1:-/usr/local/sbin/ghostnode-backup}" 2>&1) || rc=$?
     GN_BACKUP_OUT=$(printf '%s\n' "$out" | tail -n 5 | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig")
     return $rc
 }
@@ -4459,7 +4459,13 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     mstdn_preflight
     step "Mastodon $MSTDN_VERSION – $MSTDN_HOST"
     if [ "$fresh" = 0 ] && [ "${MSTDN_INSTALLED:-}" != "$MSTDN_VERSION" ] && [ -x "$MSTDN_BACKUP_BIN" ]; then
-        "$MSTDN_BACKUP_BIN" >/dev/null 2>&1 && ok "Backup vor dem Mastodon-Update" || die "Backup fehlgeschlagen – Mastodon-Update abgebrochen (nichts verändert)."
+        local brc=0; run_backup "$MSTDN_BACKUP_BIN" || brc=$?
+        case $brc in
+            0) ok "Backup vor dem Mastodon-Update" ;;
+            3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Mastodon-Update läuft weiter." ;;
+            *) printf '%s\n' "$GN_BACKUP_OUT" | sed 's/^/    /' >&2
+               die "Backup fehlgeschlagen (Code $brc, Grund oben) – Mastodon-Update abgebrochen (nichts verändert)." ;;
+        esac
     fi
     mstdn_docker
     mstdn_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode mastodon install“ setzt fort)
@@ -4530,7 +4536,8 @@ mstdn_remove() {   # Dienst, Container, nginx weg – Daten + Schlüssel bleiben
     fi
     step "Mastodon entfernen"
     if [ -x "$MSTDN_BACKUP_BIN" ]; then
-        if "$MSTDN_BACKUP_BIN" >/dev/null 2>&1; then ok "Backup vorher (/var/backups/ghostnode)"
+        local brc=0; run_backup "$MSTDN_BACKUP_BIN" || brc=$?
+        if [ "$brc" = 0 ] || [ "$brc" = 3 ]; then ok "Backup vorher (/var/backups/ghostnode)"
         elif [ "$wipe" = 1 ]; then die "Backup fehlgeschlagen – Daten werden NICHT gelöscht."
         else warn "Backup fehlgeschlagen – weiter, Daten bleiben ohnehin."; fi
     elif [ "$wipe" = 1 ]; then die "Kein Backup möglich (ghostnode-backup fehlt) – Daten werden NICHT gelöscht."; fi
