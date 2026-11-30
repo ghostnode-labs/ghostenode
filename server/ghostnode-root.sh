@@ -2618,8 +2618,11 @@ def ssh_info():
     unit = 'ssh' if os.path.exists('/lib/systemd/system/ssh.service') else 'sshd'
     info = {'active': active(unit) if exists(unit) else False, 'port': sshd_opt('port'), 'password': sshd_opt('passwordauthentication'),
             'root': sshd_opt('permitrootlogin'), 'keys': keys(), 'logins': [], 'failed_24h': None}
-    rc, o = sh(['last', '-n', '12', '-i', '-w'], 10)
-    info['logins'] = [l for l in o.splitlines() if l.strip() and not l.startswith('wtmp')][:12]
+    # 9.6: Debian 13 hat kein „last“ mehr (util-linux) – dann „wtmpdb last“; fehlt beides, bleibt die Liste leer (keine Fehlermeldung)
+    import shutil
+    lastcmd = ['last', '-n', '12', '-i', '-w'] if shutil.which('last') else (['wtmpdb', 'last', '-n', '12'] if shutil.which('wtmpdb') else None)
+    rc, o = sh(lastcmd, 10) if lastcmd else (1, '')
+    info['logins'] = [l for l in o.splitlines() if l.strip() and not l.startswith('wtmp')][:12] if rc == 0 else []
     rc, o = sh(['journalctl', '-u', unit, '--since', '-24h', '--no-pager', '-o', 'cat'], 20)
     if rc == 0: info['failed_24h'] = len([l for l in o.splitlines() if 'Failed password' in l or 'Invalid user' in l])
     return info
@@ -2841,7 +2844,7 @@ def requests():
             ok, why = otp_check(otp)   # optionaler Server-Code (ghostnode agent-2fa)
         if not ok:
             log('abgelehnt %s von %s: %s' % (act, by, why))
-            d = {'id': rid, 'action': act, 'arg': '', 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}
+            d = {'id': rid, 'action': act, 'arg': ('' if act == 'ssh_key_add' else arg[:100]), 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
             os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
             continue
