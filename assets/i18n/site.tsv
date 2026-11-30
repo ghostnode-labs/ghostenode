@@ -921,3 +921,42 @@ Kommentare	Comments	Commentaires	コメント
 In die Warteschlange	Add to queue	Ajouter à la file	キューに追加
 Sofort posten	Post now	Publier maintenant	今すぐ投稿
 Neue Releases automatisch posten	Post new releases automatically	Publier automatiquement les nouvelles versions	新しいリリースを自動投稿
+// Admin-Zentrale: Aufbau wie die VRC-Nexus-App (Menü-Gruppen, Schnellinfo)
+Admin-Zentrale	Admin centre	Centre d’administration	管理センター
+Admin-Bereiche	Admin areas	Zones d’administration	管理エリア
+Bereiche	Areas	Zones	エリア
+Übersicht	Overview	Vue d’ensemble	概要
+Benutzer & Rechte	Users & permissions	Utilisateurs et droits	ユーザーと権限
+Inhalte & Seiten	Content & pages	Contenus et pages	コンテンツとページ
+Community & Moderation	Community & moderation	Communauté et modération	コミュニティとモデレーション
+Nexus & Apps	Nexus & apps	Nexus et applis	Nexus とアプリ
+Server & Dienste	Server & services	Serveur et services	サーバーとサービス
+System & Sicherheit	System & security	Système et sécurité	システムとセキュリティ
+Mein Konto	My account	Mon compte	マイアカウント
+Weitere	More	Autres	その他
+Schnellinfo	Quick info	Infos rapides	クイック情報
+Schnellinfo schließen	Close quick info	Fermer les infos rapides	クイック情報を閉じる
+Schnellinfo ein-/ausblenden	Show/hide quick info	Afficher/masquer les infos rapides	クイック情報の表示切替
+Menü einklappen	Collapse menu	Réduire le menu	メニューを折りたたむ
+Menü ausklappen	Expand menu	Développer le menu	メニューを展開
+Menü ein-/ausklappen	Collapse/expand menu	Réduire/développer le menu	メニューの折りたたみ切替
+Server-Agent	Server agent	Agent serveur	サーバーエージェント
+Dienste	Services	Services	サービス
+CPU-Last	CPU load	Charge CPU	CPU 負荷
+Server öffnen	Open server	Ouvrir le serveur	サーバーを開く
+keiner (Webhosting)	none (web hosting)	aucun (hébergement web)	なし（Web ホスティング）
+Fehlversuche 24 Std.	Failed attempts 24 h	Échecs 24 h	失敗 24 時間
+Gerade online	Online now	En ligne maintenant	現在オンライン
+Zuletzt im Protokoll	Latest in the log	Derniers dans le journal	ログの最新
+Ganzes Protokoll	Full log	Journal complet	ログ全体
+Schnellaktionen	Quick actions	Actions rapides	クイック操作
+Schnellzugriff	Quick access	Accès rapide	クイックアクセス
+Nichts offen	Nothing open	Rien en attente	未処理なし
+nichts zu prüfen	nothing to review	rien à vérifier	確認事項なし
+Niemand außer dir	Nobody but you	Personne d’autre que toi	あなた以外いません
+neue Rückmeldungen	new feedback	nouveaux retours	新しいフィードバック
+zur Prüfung (Auto-Moderation)	to review (auto-moderation)	à vérifier (modération auto)	確認待ち（自動モデレーション）
+Marktplatz: Meldungen & Prüfungen	Marketplace: reports & reviews	Marketplace : signalements et vérifications	マーケット：報告と審査
+VIP-Einträge warten	VIP entries waiting	Entrées VIP en attente	VIP エントリー待ち
+Creator-Meldungen	Creator reports	Signalements créateurs	クリエイターの報告
+Fehlversuche (# Std.) · # IP gesperrt	Failed attempts (# h) · # IP blocked	Échecs (# h) · # IP bloquée(s)	失敗（# 時間）· # IP ブロック

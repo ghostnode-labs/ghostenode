@@ -1,0 +1,175 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Admin-Zentrale – Aufbau wie die VRC-Nexus-App: links das gruppierte Menü, in der Mitte die Karten im 4er-Raster,
+ * rechts die Schnellinfo (gerade online, Offenes, Server-Status, letzte Protokoll-Einträge, Schnellaktionen).
+ * Eigene Umsetzung; Vorbild ist nur die Anordnung der App (apps/vrc-nexus/renderer: Seitenleiste mit Abschnitten, rechte Leiste).
+ * Alles hier ist reine Darstellung – Rechte prüft admin.php ($TABS, $perm_for, guard_post) unverändert.
+ */
+
+/**
+ * EINE Stelle für die Gruppen des linken Menüs: Gruppe => [Symbol, Name, Bereiche].
+ * Bereiche, die hier fehlen (z. B. neue Module), landen automatisch unter „Weitere“ – vor „Mein Konto“.
+ */
+const ADMIN_NAV_GROUPS = [
+    'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
+    'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'invites', 'sessions']],
+    'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
+    'community' => ['🫂', 'Community & Moderation', ['community', 'creator', 'collab', 'feedback', 'automod', 'spaces']],
+    'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'voice']],
+    'server'    => ['🖥️', 'Server & Dienste', ['server', 'database', 'pma']],
+    'system'    => ['🛡️', 'System & Sicherheit', ['system', 'security', 'audit']],
+    'account'   => ['👤', 'Mein Konto', ['account']],
+];
+
+/** Gruppen mit den Bereichen, die die Person sehen darf (leere Gruppen fallen weg) */
+function admin_nav_groups(array $tabs): array {
+    $out = []; $placed = [];
+    foreach (ADMIN_NAV_GROUPS as $id => [$ic, $name, $keys]) {
+        $placed = array_merge($placed, $keys);
+        $out[$id] = [$ic, $name, array_values(array_filter($keys, fn($k) => isset($tabs[$k])))];
+    }
+    $rest = array_values(array_diff(array_keys($tabs), $placed));
+    if ($rest) {
+        $acc = $out['account'];
+        unset($out['account']);
+        $out['more'] = ['➕', 'Weitere', $rest];
+        $out['account'] = $acc;
+    }
+    return array_filter($out, fn($g) => $g[2] !== []);
+}
+
+/** Name der Gruppe eines Bereichs (für die Brotkrume über der Überschrift) */
+function admin_nav_group_of(array $groups, string $tab): string {
+    foreach ($groups as [, $name, $keys]) if (in_array($tab, $keys, true)) return $name;
+    return '';
+}
+
+/** Schnellaktionen (Übersicht und rechte Leiste) – nur, was die Person darf */
+function admin_quick_actions(): array {
+    $q = [];
+    if (can('users.manage')) $q[] = ['➕', 'Benutzer anlegen', 'admin.php?tab=users#new'];
+    if (can('invites.manage')) $q[] = ['🎟️', 'Einladung', 'admin.php?tab=invites'];
+    if (can('security.manage')) $q[] = ['🔐', 'Sicherheit', 'admin.php?tab=security'];
+    if (can('pages.manage')) { $q[] = ['✨', 'Neue Seite', 'dashboard.php?edit=1#new']; $q[] = ['✎', 'Index sortieren', 'dashboard.php?edit=1']; }
+    if (can('linkcheck.run')) $q[] = ['🩺', 'Link-Check', 'linkcheck.php'];
+    if (can('backup.download')) $q[] = ['💾', 'Backup', 'backup.php'];
+    $q[] = ['📅', 'Kalender', 'calendar.php'];
+    if (can('admin.access')) { $q[] = ['⚠️', 'Nexus-Warnliste', 'nexuswarn.php']; $q[] = ['🪪', 'Nexus-Konten', 'nexusacct.php']; }
+    if (can('budget.access')) $q[] = ['💶', 'Budget', 'budget.php'];
+    return $q;
+}
+
+/**
+ * Offene Aufgaben (Meldungen, Prüfungen) je Bereich: [Bereich => [Symbol, Text, Anzahl]] – nur mit dem Recht des Bereichs.
+ * Jede Quelle für sich abgesichert: fehlt ein Modul oder klemmt seine Tabelle, fehlt nur diese Zeile.
+ */
+function admin_open_items(array $tabs): array {
+    $src = [
+        'feedback' => ['💡', 'neue Rückmeldungen', fn() => function_exists('fb_counts') ? (int)fb_counts()['new'] : 0],
+        'automod'  => ['🤖', 'zur Prüfung (Auto-Moderation)', function () { if (!function_exists('am_counts')) return 0; $c = am_counts(0); return (int)$c['open'] + (int)$c['appeals']; }],
+        'market'   => ['🧩', 'Marktplatz: Meldungen & Prüfungen', fn() => function_exists('mkt_report_count') ? mkt_report_count() + count(mkt_pkgs('pending')) : 0],
+        'vip'      => ['⭐', 'VIP-Einträge warten', fn() => function_exists('vip_lists') ? array_sum(array_map(fn($l) => (int)$l['pending'], vip_lists())) : 0],
+        'creator'  => ['🎨', 'Creator-Meldungen', fn() => function_exists('cr_reports') ? count(cr_reports('open')) : 0],
+    ];
+    $out = [];
+    foreach ($src as $tab => [$ic, $label, $fn]) {
+        if (!isset($tabs[$tab])) continue;   // Bereich unsichtbar = kein Recht
+        try { $n = (int)$fn(); } catch (Throwable $e) { continue; }
+        if ($n > 0) $out[$tab] = [$ic, $label, $n];
+    }
+    return $out;
+}
+
+/** Daten der rechten Leiste (Schnellinfo) */
+function admin_info_data(array $tabs): array {
+    $db = site_db();
+    $d = ['online' => [], 'open' => admin_open_items($tabs), 'recent' => [], 'server' => null, 'fails' => 0];
+    try {
+        $d['online'] = $db->query("SELECT u.id, u.username, u.display_name, r.name AS role_name, r.color AS role_color, MAX(s.last_seen) AS seen
+            FROM user_sessions s JOIN users u ON u.id = s.user_id JOIN roles r ON r.id = u.role_id
+            WHERE s.last_seen > datetime('now','localtime','-15 minutes') GROUP BY u.id, u.username, u.display_name, r.name, r.color ORDER BY seen DESC LIMIT 8")->fetchAll();
+    } catch (Throwable $e) { /* Sitzungstabelle fehlt */ }
+    if (can('audit.view')) {
+        try { $d['recent'] = $db->query('SELECT action, username, level, ts FROM audit_log ORDER BY id DESC LIMIT 5')->fetchAll(); } catch (Throwable $e) { /* leer */ }
+    }
+    if (can('security.manage') || can('audit.view')) {
+        try { $d['fails'] = (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE level = 'security' AND action LIKE 'Login fehl%' AND ts > datetime('now','localtime','-1 day')")->fetchColumn(); } catch (Throwable $e) { /* leer */ }
+    }
+    if (can('system.manage') && function_exists('sv_status')) {
+        $s = sv_status();
+        if ($s) {
+            $svc = (array)($s['services'] ?? []);
+            $d['server'] = ['age' => time() - (int)($s['time'] ?? 0), 'up' => count(array_filter($svc, fn($x) => !empty($x['active']))), 'all' => count($svc),
+                'load' => (float)(($s['load'] ?? [0])[0] ?? 0), 'cpus' => max(1, (int)($s['cpus'] ?? 1)), 'reboot' => !empty($s['reboot_required'])];
+        } else $d['server'] = false;   // kein Server-Agent (Webhosting)
+    }
+    return $d;
+}
+
+/** Rechte Leiste ausgeben. $settings = site_settings() */
+function admin_info_view(array $info, array $settings): void {
+    $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+    $ago = function (?string $ts): string {
+        if (!$ts) return '';
+        $d = time() - strtotime($ts);
+        return $d < 60 ? 'gerade eben' : ($d < 3600 ? 'vor ' . floor($d / 60) . ' Min.' : ($d < 86400 ? 'vor ' . floor($d / 3600) . ' Std.' : date('d.m.', strtotime($ts))));
+    };
+    echo '<div class="ai-head"><b>Schnellinfo</b><button type="button" class="ad-ibtn" data-ad-act="info-close" aria-label="Schnellinfo schließen" title="Schließen">✕</button></div><div class="ai-body">';
+
+    // Status der Webseite (immer)
+    $maint = !empty($settings['maintenance']);
+    echo '<section class="ai-sec" aria-labelledby="aiSt"><h2 id="aiSt">Status</h2><ul class="ai-kv">'
+        . '<li><span>Webseite</span><b class="' . ($maint ? 'gold' : 'green') . '">' . ($maint ? '🛠️ Wartung' : '● Online') . '</b></li>'
+        . '<li><span>Datenbank</span><b>' . (db_is_mysql() ? 'MySQL/MariaDB' : 'SQLite') . '</b></li>'
+        . '<li><span>PHP</span><b>' . $h(PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION) . '</b></li>';
+    if ($info['fails']) echo '<li><span>Fehlversuche 24 Std.</span><b class="red">' . (int)$info['fails'] . '</b></li>';
+    if ($info['server']) {
+        $s = $info['server'];
+        echo '<li><span>Server-Agent</span><b class="' . ($s['age'] > 180 ? 'red' : 'green') . '">' . ($s['age'] > 180 ? '⚠ veraltet' : '● aktuell') . '</b></li>'
+            . '<li><span>Dienste</span><b class="' . ($s['up'] < $s['all'] ? 'red' : 'green') . '">' . $s['up'] . ' / ' . $s['all'] . ' aktiv</b></li>'
+            . '<li><span>CPU-Last</span><b>' . $h(number_format($s['load'], 2, ',', '')) . ' · ' . $s['cpus'] . ' Kerne</b></li>'
+            . ($s['reboot'] ? '<li><span>Neustart</span><b class="gold">nötig</b></li>' : '');
+    } elseif ($info['server'] === false) {
+        echo '<li><span>Server-Agent</span><b class="muted">keiner (Webhosting)</b></li>';
+    }
+    echo '</ul>' . ($info['server'] !== null ? '<a class="ai-more" href="admin.php?tab=server">Server öffnen →</a>' : '') . '</section>';
+
+    // Offene Aufgaben
+    echo '<section class="ai-sec" aria-labelledby="aiOpen"><h2 id="aiOpen">Offen</h2>';
+    if ($info['open']) {
+        echo '<ul class="ai-list">';
+        foreach ($info['open'] as $tab => [$ic, $label, $n]) echo '<li><a href="admin.php?tab=' . $h($tab) . '"><span class="ai-ic" aria-hidden="true">' . $ic . '</span><span class="ai-t">' . $h($label) . '</span><span class="ad-badge">' . (int)$n . '</span></a></li>';
+        echo '</ul>';
+    } else echo '<p class="ai-empty">✓ Nichts offen</p>';
+    echo '</section>';
+
+    // Gerade online
+    echo '<section class="ai-sec" aria-labelledby="aiOn"><h2 id="aiOn">Gerade online <small>' . count($info['online']) . '</small></h2>';
+    if ($info['online']) {
+        echo '<ul class="ai-list ai-people">';
+        foreach ($info['online'] as $u) echo '<li><span class="ai-p">' . avatar($u, 'online') . '<span class="ai-t"><b>' . $h($u['display_name'] ?: $u['username']) . '</b><small>' . $h($u['role_name']) . ' · ' . $h($ago($u['seen'])) . '</small></span></span></li>';
+        echo '</ul>';
+    } else echo '<p class="ai-empty">Niemand außer dir</p>';
+    echo '</section>';
+
+    // Letzte Protokoll-Einträge
+    if (can('audit.view')) {
+        echo '<section class="ai-sec" aria-labelledby="aiLog"><h2 id="aiLog">Zuletzt im Protokoll</h2>';
+        if ($info['recent']) {
+            echo '<ul class="ai-log">';
+            foreach ($info['recent'] as $r) echo '<li class="lv-' . $h($r['level']) . '"><span class="fl-dot" aria-hidden="true"></span><span class="ai-t"><b>' . $h($r['action']) . '</b><small>' . $h($r['username'] ?: 'System') . ' · ' . $h($ago($r['ts'])) . '</small></span></li>';
+            echo '</ul><a class="ai-more" href="admin.php?tab=audit">Ganzes Protokoll →</a>';
+        } else echo '<p class="ai-empty">Noch keine Einträge</p>';
+        echo '</section>';
+    }
+
+    // Schnellaktionen
+    $qa = admin_quick_actions();
+    if ($qa) {
+        echo '<section class="ai-sec" aria-labelledby="aiQa"><h2 id="aiQa">Schnellaktionen</h2><ul class="ai-qa">';
+        foreach ($qa as [$ic, $label, $href]) echo '<li><a href="' . $h($href) . '"><span aria-hidden="true">' . $ic . '</span>' . $h($label) . '</a></li>';
+        echo '</ul></section>';
+    }
+    echo '</div>';
+}

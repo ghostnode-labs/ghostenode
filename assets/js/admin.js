@@ -1,4 +1,62 @@
 /* Admin-Zentrale: Passwort-Anzeige & -Stärke, Dialoge, Zähler-Animation, Befehlspalette (Strg+K) */
+
+// Aufbau wie die VRC-Nexus-App: Menü einklappen, Schnellinfo ein-/ausblenden, auf schmalen Fenstern beide als Schublade.
+// Eingeklappt/ausgeblendet merkt sich der Browser per Cookie (nur Darstellung), damit admin.php es schon beim Laden setzt.
+(function () {
+    const body = document.body;
+    if (!body.classList.contains('ad-app')) return;
+    const side = document.getElementById('adSide'), info = document.getElementById('adInfo'), scrim = document.querySelector('.ad-scrim');
+    const navBtn = document.querySelector('[data-ad-act="nav"]'), infoBtn = document.querySelector('[data-ad-act="info"]');
+    const narrowInfo = matchMedia('(max-width: 1279px)'), narrowNav = matchMedia('(max-width: 899px)');
+    const remember = (k, v) => { document.cookie = k + '=' + v + '; path=/; max-age=' + (v ? 31536000 : 0) + '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); };
+    let back = null;
+    const sync = () => {
+        const open = body.classList.contains('ad-nav-open') || body.classList.contains('ad-info-open');
+        if (scrim) scrim.hidden = !open;
+        if (navBtn) navBtn.setAttribute('aria-expanded', body.classList.contains('ad-nav-open') ? 'true' : 'false');
+        if (infoBtn) infoBtn.setAttribute('aria-expanded', (narrowInfo.matches ? body.classList.contains('ad-info-open') : !body.classList.contains('ad-noinfo')) ? 'true' : 'false');
+        // Schublade zu = nicht per Tab erreichbar; offen = Rest der Seite bleibt bedienbar über die Abdeckung (Klick schließt)
+        if (side) side.toggleAttribute('inert', narrowNav.matches && !body.classList.contains('ad-nav-open'));
+        if (info) info.toggleAttribute('inert', narrowInfo.matches && !body.classList.contains('ad-info-open'));
+    };
+    const close = (refocus) => {
+        const was = body.classList.contains('ad-nav-open') || body.classList.contains('ad-info-open');
+        body.classList.remove('ad-nav-open', 'ad-info-open');
+        sync();
+        if (was && refocus && back) back.focus();
+    };
+    const openDrawer = (cls, panel, btn) => {
+        body.classList.remove('ad-nav-open', 'ad-info-open');
+        body.classList.add(cls);
+        back = btn;
+        sync();
+        const f = panel && (panel.querySelector('a[aria-current]') || panel.querySelector('a:not([tabindex="-1"]), button'));
+        if (f) { f.focus({ preventScroll: true }); if (document.activeElement !== f) setTimeout(() => f.focus(), 220); }
+    };
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-ad-act]');
+        if (!b) return;
+        const act = b.dataset.adAct;
+        if (act === 'mini') {
+            const on = body.classList.toggle('ad-mini');
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+            b.setAttribute('aria-label', on ? 'Menü ausklappen' : 'Menü einklappen');
+            remember('gn_adnav', on ? 'mini' : '');
+        } else if (act === 'nav') {
+            body.classList.contains('ad-nav-open') ? close(true) : openDrawer('ad-nav-open', side, b);
+        } else if (act === 'info' || act === 'info-close') {
+            if (narrowInfo.matches) { act === 'info' && !body.classList.contains('ad-info-open') ? openDrawer('ad-info-open', info, b) : close(true); }
+            else { const off = act === 'info-close' ? true : !body.classList.contains('ad-noinfo'); body.classList.toggle('ad-noinfo', off); remember('gn_adinfo', off ? 'off' : ''); sync(); }
+        } else if (act === 'nav-close' || act === 'close') {
+            close(true);
+        }   // „palette“ öffnet die Befehlspalette (unten)
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && (body.classList.contains('ad-nav-open') || body.classList.contains('ad-info-open'))) close(true); });
+    const onChange = () => { close(false); };
+    [narrowInfo, narrowNav].forEach(m => m.addEventListener ? m.addEventListener('change', onChange) : m.addListener(onChange));
+    sync();
+})();
+
 (function () {
     const $ = (s, r = document) => r.querySelector(s);
     const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -167,7 +225,7 @@
     }
     const openPal = () => { pal.hidden = false; input.value = ''; sel = 0; render(); input.focus(); };
     const closePal = () => { pal.hidden = true; };
-    $('#paletteBtn').addEventListener('click', openPal);
+    $$('#paletteBtn, [data-ad-act="palette"]').forEach(b => b.addEventListener('click', openPal));
     pal.addEventListener('click', e => { if (e.target === pal) closePal(); });
     input.addEventListener('input', () => { sel = 0; render(); });
     input.addEventListener('keydown', e => {

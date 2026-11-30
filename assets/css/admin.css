@@ -215,13 +215,6 @@ kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--border-colo
     .tpl-info { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 760px) {
-    .shell { grid-template-columns: 1fr; }
-    .side { position: static; height: auto; padding: 12px; }
-    .brand { margin-bottom: 10px; }
-    .side nav { flex-direction: row; overflow-x: auto; gap: 2px; }
-    .side nav a { white-space: nowrap; border-left: none; border-bottom: 2px solid transparent; padding: 8px 10px; }
-    .side nav a.active { border-bottom-color: var(--accent-cyan); }
-    .side-foot { display: none; }
     .main { padding: 18px 14px 40px; }
     .kpis, .quick, .perm-grid, .f2, .tpl-info { grid-template-columns: 1fr 1fr; }
     .perm-grid { grid-template-columns: 1fr; }
@@ -319,7 +312,7 @@ a.ucell:hover b { color: var(--accent-cyan); }
 .codes code { padding: 6px 10px; border: 1px dashed var(--border-color); text-align: center; font-size: 0.95rem; letter-spacing: 2px; color: #fff; }
 .my-perms em { font-style: normal; font-size: .75rem; letter-spacing: 2px; text-transform: uppercase; color: var(--accent-cyan); margin-top: 8px; }
 @media (max-width: 1000px) { .grid3 { grid-template-columns: 1fr; } }
-@media (max-width: 760px) { .shell { grid-template-columns: minmax(0, 1fr); } .side, .main { min-width: 0; } .side nav { max-width: 100%%; } .matrix th:first-child { min-width: 180px; } }
+@media (max-width: 760px) { .matrix th:first-child { min-width: 180px; } }
 .matrix-wrap { min-width: 0; max-width: 100%; overflow: hidden; } .matrix-wrap .table-wrap { max-width: 100%; }
 .rc-actions { flex-wrap: wrap; } .roles > * { min-width: 0; }
 .av.has-img { background: #1d3557; overflow: hidden; padding: 0; }
@@ -345,12 +338,10 @@ code.wrap { word-break: break-all; display: inline-block; }
 /* =====================================================================
    8.2.1: Nexus-Look – Seitenleiste mit Gruppen, kompakte Einträge, ruhige Karten (wie VRC Nexus / Web-Nexus)
    ===================================================================== */
-.shell { grid-template-columns: 236px 1fr; }
 .side { padding: 14px 8px 12px; background: rgba(6, 10, 16, 0.97); border-right: 1px solid var(--border-color); }
 .side .ad-brand { display: flex; align-items: center; gap: 8px; padding: 4px 12px 12px; text-decoration: none; font-weight: 800; letter-spacing: 2px;
     text-transform: uppercase; color: var(--accent-gold); font-size: 1.05rem; }
 .side .ad-brand b { color: var(--accent-cyan); }
-.side .ad-brand small { font-size: .75rem; letter-spacing: 1px; color: var(--text-muted); border: 1px solid rgba(56, 213, 230, 0.22); padding: 1px 6px; font-weight: 700; }
 .side nav { gap: 1px; overflow-y: auto; scrollbar-width: thin; padding-bottom: 8px; }
 .side .ad-sec { margin: 12px 12px 4px; padding-top: 10px; border-top: 1px solid rgba(56, 213, 230, 0.22); font-size: .75rem; font-weight: 700;
     letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
@@ -368,13 +359,6 @@ code.wrap { word-break: break-all; display: inline-block; }
 .panel { background: var(--panel-bg, #0b1118); border: 1px solid var(--border-color); clip-path: none; padding: 14px 16px; }
 .panel-title { margin-bottom: 10px; padding-bottom: 8px; }
 .panel-title span:first-child { font-size: 0.78rem; letter-spacing: 2px; color: var(--accent-cyan); }
-@media (max-width: 900px) {
-    .shell { grid-template-columns: 1fr; }
-    .side { position: static; height: auto; }
-    .side nav { flex-direction: row; flex-wrap: wrap; overflow: visible; }
-    .side .ad-sec { width: 100%; }
-    .side nav a { flex: 0 0 auto; }
-}
 
 /* ---------- VIP-Listen (inc/admin/vip_tab.php) ---------- */
 .vip-kpis { grid-template-columns: repeat(4, 1fr); }
@@ -543,3 +527,191 @@ a.lic-tag:hover, a.lic-tag.on { background: color-mix(in srgb, var(--tc, #38d5e6
 .vip-stbl { min-width: 680px; }
 .vip-stbl select { min-width: 9em; }
 .vip-stbl th { white-space: nowrap; }
+
+/* =====================================================================
+   2026-11: Aufbau wie die VRC-Nexus-App (inc/admin/nav.php)
+   Menü links (Gruppen, eingeklappt = nur Symbole) | Inhalt im 4er-Raster | Schnellinfo rechts.
+   Schmal: Schnellinfo als Schublade (< 1280 px), darunter auch das Menü (< 900 px). Fenster/Popups liegen immer zwischen den Leisten.
+   ===================================================================== */
+body.ad-app { --ad-top: 52px; --ad-side-w: 244px; --ad-info-w: 284px; --ad-l: var(--ad-side-w); --ad-r: var(--ad-info-w); }
+body.ad-app.ad-mini { --ad-side-w: 68px; }
+body.ad-app.ad-noinfo { --ad-r: 0px; }
+body.ad-app .ad-shell { display: grid; grid-template-columns: var(--ad-side-w) minmax(0, 1fr) var(--ad-info-w); min-height: calc(100vh - var(--ad-top)); align-items: start; }
+body.ad-app.ad-noinfo .ad-shell { grid-template-columns: var(--ad-side-w) minmax(0, 1fr); }
+body.ad-app.ad-noinfo .ad-info { display: none; }
+
+/* ---------- linke Leiste ---------- */
+body.ad-app .ad-side { position: sticky; top: var(--ad-top); height: calc(100vh - var(--ad-top)); min-width: 0; padding: 10px 8px 10px; display: flex; flex-direction: column;
+    background: rgba(6, 10, 16, 0.97); border-right: 1px solid var(--border-color); backdrop-filter: none; z-index: 5; }
+.ad-side-top { display: flex; align-items: center; gap: 4px; padding: 2px 0 10px; border-bottom: 1px solid rgba(56, 213, 230, 0.22); margin-bottom: 6px; }
+body.ad-app .ad-side .ad-brand { flex: 1; min-width: 0; margin: 0; padding: 4px 8px; display: flex; align-items: center; gap: 8px; font-size: 1rem; color: var(--accent-gold); }
+.ad-logo { color: var(--accent-cyan); font-size: 1.1rem; }
+.ad-bt { white-space: nowrap; }
+body.ad-app .ad-side nav { flex: 1; min-height: 0; display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 0 8px; }
+body.ad-app .ad-side .ad-sec { display: flex; align-items: center; gap: 8px; margin: 12px 8px 4px; padding: 10px 4px 0; border-top: 1px solid rgba(56, 213, 230, 0.16); font-size: .75rem; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text-muted); }
+body.ad-app .ad-side .ad-sec:first-child { margin-top: 4px; padding-top: 0; border-top: 0; }
+.ad-sec-ic { font-size: .85rem; width: 18px; text-align: center; filter: saturate(.7); }
+.ad-grp { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+body.ad-app .ad-side nav a { position: relative; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border: 1px solid transparent; border-radius: 6px;
+    color: var(--text-muted); font-size: .86rem; font-weight: 600; letter-spacing: .2px; text-decoration: none; }
+body.ad-app .ad-side nav a .ni { flex: 0 0 22px; width: 22px; text-align: center; font-size: 1rem; }
+.ad-side .nt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.ad-app .ad-side nav a:hover { color: var(--text-main); background: rgba(56, 213, 230, 0.06); border-color: rgba(56, 213, 230, 0.22); }
+body.ad-app .ad-side nav a.active { color: #fff; background: rgba(56, 213, 230, 0.12); border-color: var(--accent-cyan); box-shadow: none; }
+body.ad-app .ad-side nav a.active::before { content: ""; position: absolute; left: -9px; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent-cyan); }
+body.ad-app .ad-side nav a.locked { opacity: .45; pointer-events: none; }
+body.ad-app .ad-side .side-foot { display: flex; flex-direction: column; gap: 2px; padding-top: 8px; border-top: 1px solid rgba(56, 213, 230, 0.22); }
+body.ad-app .ad-side .side-link { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 10px; border-radius: 6px; font-size: .8rem; color: var(--text-muted); }
+body.ad-app .ad-side .side-link .ni { flex: 0 0 22px; width: 22px; text-align: center; }
+body.ad-app .ad-side .side-link:hover { color: var(--accent-cyan); background: rgba(56, 213, 230, 0.06); }
+.ad-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: .75rem; font-weight: 800; line-height: 1;
+    background: var(--accent-gold); color: #040609; font-variant-numeric: tabular-nums; }
+.ad-ibtn { display: inline-grid; place-items: center; position: relative; flex: 0 0 auto; min-width: 32px; height: 32px; padding: 0 6px; border: 1px solid var(--border-color); border-radius: 6px;
+    background: transparent; color: var(--text-muted); font: inherit; font-size: .9rem; cursor: pointer; }
+.ad-ibtn:hover, .ad-ibtn[aria-expanded="true"] { color: var(--accent-cyan); border-color: var(--accent-cyan); background: rgba(56, 213, 230, 0.08); }
+.ad-close-btn, .ad-menu-btn { display: none; }
+
+/* eingeklappt: nur Symbole (wie die App) */
+body.ad-mini .ad-side .ad-bt, body.ad-mini .ad-side .ad-brand small, body.ad-mini .ad-side .nt, body.ad-mini .ad-side .ad-sec-t { display: none; }
+body.ad-mini .ad-side-top { flex-direction: column; gap: 6px; }
+body.ad-mini .ad-side .ad-brand { justify-content: center; padding: 4px 0; }
+body.ad-mini .ad-mini-btn { transform: scaleX(-1); }
+body.ad-mini .ad-side .ad-sec { justify-content: center; margin: 8px 4px 4px; padding: 8px 0 0; }
+body.ad-mini .ad-side nav a, body.ad-mini .ad-side .side-link { justify-content: center; padding: 6px 0; gap: 0; }
+body.ad-mini .ad-side nav a .ad-badge { position: absolute; top: 1px; right: 2px; min-width: 18px; height: 16px; padding: 0 4px; }
+body.ad-mini .ad-side nav a.active::before { left: -5px; }
+
+/* ---------- Inhalt ---------- */
+body.ad-app .ad-main { min-width: 0; max-width: none; padding: 18px 24px 48px; }
+body.ad-app .ad-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; padding: 0 0 12px; border-bottom: 1px solid var(--border-color); }
+.ad-title { flex: 1 1 260px; min-width: 0; }
+body.ad-app .ad-top .ad-crumb { font-size: .75rem; letter-spacing: 2px; margin-bottom: 2px; }
+body.ad-app .ad-top h1 { margin: 0; font-size: 1.4rem; letter-spacing: 1.5px; overflow-wrap: anywhere; }
+.ad-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.ad-search { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.ad-search kbd { margin: 0; }
+.ad-info-btn .ad-dot { position: absolute; top: -7px; right: -8px; min-width: 18px; height: 16px; padding: 0 4px; }
+body.ad-app .ad-top .me { gap: 8px; }
+body.ad-app .ad-top .me-t { min-width: 0; }
+body.ad-app .ad-top .me-t b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16ch; }
+
+/* Karten-Raster der Übersicht (assets/js/masonry.js, 4 Spalten ab 840 px Inhaltsbreite, sonst 2 bzw. 1) */
+.ad-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.ad-grid > * { min-width: 0; margin: 0 !important; }
+.ad-grid > .sz-s { grid-column: span 1; } .ad-grid > .sz-m { grid-column: span 2; } .ad-grid > .sz-l { grid-column: span 3; } .ad-grid > .sz-xl { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .ad-grid:not(.nxm-on) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ad-grid:not(.nxm-on) > :is(.sz-m, .sz-l) { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .ad-grid:not(.nxm-on) { grid-template-columns: minmax(0, 1fr); } .ad-grid:not(.nxm-on) > * { grid-column: 1 / -1; } }
+.ad-grid .kpi { border-radius: 10px; clip-path: none; min-height: 112px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.ad-grid .kpi.warn { border-color: rgba(243, 194, 98, 0.6); }
+.ad-grid .kpi .v { font-size: 1.8rem; }
+.ad-grid a.kpi[href="#"] { pointer-events: none; }
+.quick .qi { font-size: 1.3rem; color: inherit; text-transform: none; letter-spacing: 0; }
+.ad-grid .quick { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+
+/* ---------- rechte Leiste: Schnellinfo ---------- */
+.ad-info { position: sticky; top: var(--ad-top); height: calc(100vh - var(--ad-top)); min-width: 0; display: flex; flex-direction: column;
+    background: rgba(6, 10, 16, 0.97); border-left: 1px solid var(--border-color); z-index: 5; }
+.ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid rgba(56, 213, 230, 0.22); }
+.ai-head b { font-size: .8rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent-cyan); }
+.ai-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 10px 16px; }
+.ai-sec { padding: 10px 4px 12px; border-bottom: 1px solid rgba(56, 213, 230, 0.1); }
+.ai-sec:last-child { border-bottom: 0; }
+.ai-sec h2 { margin: 0 0 8px; font-size: .75rem; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+.ai-sec h2 small { font-size: .75rem; color: var(--text-muted); letter-spacing: 0; }
+.ai-kv { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .8rem; }
+.ai-kv li { display: flex; justify-content: space-between; gap: 10px; min-height: 22px; align-items: center; }
+.ai-kv span { color: var(--text-muted); }
+.ai-kv b { font-weight: 600; text-align: right; }
+.ai-list, .ai-log, .ai-qa { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ai-list a { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 6px; border-radius: 6px; color: var(--text-main); text-decoration: none; font-size: .82rem; }
+.ai-list a:hover { background: rgba(56, 213, 230, 0.08); }
+.ai-ic { flex: 0 0 20px; text-align: center; }
+.ai-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ai-t b { font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-t small { font-size: .75rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-people li { padding: 3px 2px; }
+.ai-p { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ai-log li { display: flex; gap: 8px; align-items: flex-start; padding: 4px 2px; }
+.ai-log .fl-dot { margin-top: 6px; }
+.ai-log li.lv-warn .fl-dot { background: var(--accent-gold); box-shadow: 0 0 6px var(--accent-gold); }
+.ai-log li.lv-security .fl-dot { background: var(--accent-red); box-shadow: 0 0 6px var(--accent-red); }
+.ai-qa { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.ai-qa a { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 10px; border: 1px solid var(--border-color); border-radius: 6px; color: var(--text-main); text-decoration: none; font-size: .78rem; }
+.ai-qa a:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+.ai-more { display: inline-flex; align-items: center; min-height: 28px; margin-top: 6px; font-size: .78rem; color: var(--accent-cyan); text-decoration: none; }
+.ai-more:hover { text-decoration: underline; }
+.ai-empty { margin: 0; padding: 8px 10px; font-size: .8rem; color: var(--text-muted); border: 1px dashed var(--border-color); border-radius: 6px; }
+
+/* Fenster und Popups (Befehlspalette, Dialoge) zwischen den Leisten – die Leisten bleiben sichtbar */
+body.ad-app .palette, body.ad-app .modal-overlay { top: var(--ad-top); left: var(--ad-l); right: var(--ad-r); bottom: 0; }
+body.ad-app .palette { padding-top: 8vh; }
+.ad-scrim { position: fixed; inset: var(--ad-top) 0 0 0; z-index: 69; background: rgba(4, 6, 9, 0.6); }
+.ad-scrim[hidden] { display: none; }
+
+/* ---------- schmal: Schnellinfo als Schublade ---------- */
+@media (max-width: 1279px) {
+    body.ad-app { --ad-r: 0px; }
+    body.ad-app .ad-shell, body.ad-app.ad-noinfo .ad-shell { grid-template-columns: var(--ad-side-w) minmax(0, 1fr); }
+    body.ad-app .ad-info, body.ad-app.ad-noinfo .ad-info { display: flex; position: fixed; top: var(--ad-top); right: 0; bottom: 0; height: auto; width: min(var(--ad-info-w), 88vw); z-index: 70;
+        transform: translateX(100%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; box-shadow: -10px 0 30px rgba(0, 0, 0, .35); backdrop-filter: blur(10px); }
+    body.ad-info-open .ad-info, body.ad-info-open.ad-noinfo .ad-info { transform: none; visibility: visible; transition: transform .2s ease; }
+}
+@media (min-width: 1280px) { .ai-head .ad-ibtn { display: none; } }
+/* ---------- noch schmaler: Menü als Schublade ---------- */
+@media (max-width: 899px) {
+    body.ad-app, body.ad-app.ad-mini { --ad-l: 0px; }
+    body.ad-app .ad-shell, body.ad-app.ad-noinfo .ad-shell { grid-template-columns: minmax(0, 1fr); }
+    body.ad-app .ad-side { position: fixed; top: var(--ad-top); left: 0; bottom: 0; height: auto; width: min(300px, 86vw); z-index: 70;
+        transform: translateX(-100%); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; box-shadow: 10px 0 30px rgba(0, 0, 0, .35); backdrop-filter: blur(10px); }
+    body.ad-nav-open .ad-side { transform: none; visibility: visible; transition: transform .2s ease; }
+    /* in der Schublade immer mit Text, auch wenn am Desktop eingeklappt */
+    body.ad-mini .ad-side .ad-bt, body.ad-mini .ad-side .ad-brand small, body.ad-mini .ad-side .nt, body.ad-mini .ad-side .ad-sec-t { display: revert; }
+    body.ad-mini .ad-side-top { flex-direction: row; }
+    body.ad-mini .ad-side nav a, body.ad-mini .ad-side .side-link { justify-content: flex-start; padding: 6px 10px; gap: 10px; }
+    body.ad-mini .ad-side .ad-sec { justify-content: flex-start; margin: 12px 8px 4px; padding: 10px 4px 0; }
+    body.ad-mini .ad-side nav a .ad-badge { position: static; }
+    .ad-mini-btn { display: none; }
+    .ad-close-btn, .ad-menu-btn { display: inline-grid; }
+    body.ad-app .ad-main { padding: 14px 16px 40px; }
+    body.ad-app .ad-top h1 { font-size: 1.2rem; }
+    .ad-search .ad-st, .ad-search kbd { display: none; }
+}
+@media (max-width: 560px) {
+    body.ad-app .ad-top .me-t { display: none; }
+    .ad-title { flex-basis: 0; }
+}
+@media (pointer: coarse) {
+    body.ad-app .ad-side nav a, body.ad-app .ad-side .side-link, .ai-list a, .ai-qa a { min-height: 44px; }
+    .ad-ibtn { min-width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { body.ad-app .ad-side, body.ad-app .ad-info { transition: none !important; } }
+@media (prefers-reduced-transparency: reduce) {
+    body.ad-app .ad-side, .ad-info { background: #060a10; backdrop-filter: none !important; }
+    .ad-scrim { background: #040609; }
+}
+@media (prefers-contrast: more) {
+    body.ad-app .ad-side, .ad-info { border-color: var(--accent-cyan); }
+    body.ad-app .ad-side nav a.active { outline: 2px solid var(--accent-cyan); }
+    .ad-ibtn, .ai-qa a, .ai-empty { border-width: 2px; }
+}
+body.ad-app .ad-side .ad-brand { font-size: .95rem; letter-spacing: 1.5px; overflow: hidden; }
+body.ad-app .ad-side .ad-brand small { padding: 1px 5px; letter-spacing: .5px; }
+.ad-grid .kpi .k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ad-tools .gm-btn { min-width: 32px; height: 32px; margin: 0; border-radius: 6px; }
+.ad-grid .quick a, .ad-grid .quick button { padding: 10px 6px; gap: 4px; }
+@media (pointer: coarse) { .ad-tools .gm-btn { min-width: 44px; height: 44px; } }
+/* Marke: zweizeilig, damit neben dem Einklapp-Knopf nichts abgeschnitten wird */
+body.ad-app .ad-side .ad-brand { align-items: center; }
+body.ad-app .ad-side .ad-bt { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+body.ad-app .ad-side .ad-bt small { display: block; border: 0; padding: 0; margin-top: 2px; font-size: .75rem; font-weight: 600; letter-spacing: .5px; text-transform: none; color: var(--text-muted); }
+.ad-menu-btn { gap: 6px; grid-auto-flow: column; padding: 0 10px; font-size: .82rem; font-weight: 600; }
+@media (max-width: 899px) { .ad-menu-btn { display: inline-flex; align-items: center; } }
+@media (max-width: 560px) {
+    body.ad-app .ad-top { gap: 10px; }
+    .ad-title { flex: 1 1 0; }
+    body.ad-app .ad-top h1 { font-size: 1.1rem; overflow-wrap: normal; hyphens: auto; }
+    .ad-tools { flex: 1 0 100%; justify-content: flex-start; }
+    .ad-grid .kpi { min-height: 0; padding: 12px 16px; }
+    .ad-grid .kpi .v { font-size: 1.5rem; }
+}
+.ad-bt .nw { white-space: nowrap; }

@@ -40,7 +40,8 @@
         sizeOf.set(k, z);
         return z;
     }
-    function colsFor(c) { var w = c.getBoundingClientRect().width; return w >= 980 ? 4 : w >= 520 ? 2 : 1; }
+    // Ab welcher Breite 4 Spalten: Standard 980 px; Seiten mit zwei Seitenleisten (Admin) setzen data-nxm-c4 an einem Vorfahren (min. 720)
+    function colsFor(c) { var w = c.getBoundingClientRect().width, a = c.closest('[data-nxm-c4]'), m = a ? Math.max(720, parseFloat(a.getAttribute('data-nxm-c4')) || 980) : 980; return w >= m ? 4 : w >= 520 ? 2 : 1; }
     var BOXES = [CONTAINERS, '.nx-masonry'].filter(Boolean).join(',');
     var known = new Set(), gaps = new WeakMap(), touched = new WeakSet(), seen = new WeakSet();
     var dirty = new Set(), full = false, raf = 0;

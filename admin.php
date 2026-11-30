@@ -22,6 +22,7 @@ require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.vi
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
 require_once __DIR__ . '/inc/admin/am_tab.php';      // 9.4: Auto-Moderation (automod.review / automod.manage) + Community-Räume (spaces.manage)
 require_once __DIR__ . '/inc/admin/ext_tab.php';     // 9.6: optionale Zusatzmodule (📸 Instagram, Recht instagram.manage) – ohne Modul: „nicht installiert“
+require_once __DIR__ . '/inc/admin/nav.php';      // Aufbau wie die VRC-Nexus-App: Menü-Gruppen (eine Tabelle), Schnellinfo rechts
 require_once __DIR__ . '/inc/core/accounts.php';
 acc_schema();
 
@@ -1154,6 +1155,14 @@ if ($mode === 'panel') {
     foreach ($db->query('SELECT * FROM pages ORDER BY title') as $p) {
         if (page_access_ok($p)) $palette[] = ['icon' => $p['icon'] ?: '📄', 'label' => $p['title'], 'hint' => 'Seite', 'href' => page_href($p)];
     }
+
+    // Aufbau wie die App: Menü-Gruppen links, Schnellinfo rechts; eingeklappt/ausgeblendet merkt sich der Browser (Cookie, nur Darstellung)
+    $nav_groups = admin_nav_groups($TABS);
+    $nav_group = admin_nav_group_of($nav_groups, $tab);
+    $locked_ui = $must_pw || $must_2fa;
+    $info = $locked_ui ? null : admin_info_data($TABS);
+    $nav_mini = ($_COOKIE['gn_adnav'] ?? '') === 'mini';
+    $info_off = ($_COOKIE['gn_adinfo'] ?? '') === 'off';
 }
 
 /** Kleine Helfer für die Ansicht */
@@ -1189,7 +1198,7 @@ function bytes(int $b): string {
     <link rel="stylesheet" href="assets/css/hud.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/hud.css'); ?>">
     <link rel="stylesheet" href="assets/css/admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/admin.css'); ?>">
 </head>
-<body class="<?php echo $mode === 'panel' ? 'panel-mode' : 'gate-mode'; ?>">
+<body class="<?php echo $mode === 'panel' ? 'panel-mode ad-app' . ($nav_mini ? ' ad-mini' : '') . ($info_off ? ' ad-noinfo' : '') : 'gate-mode'; ?>">
 
 <?php if ($mode !== 'panel'): ?>
 <!-- ======================= Einrichtung / Login / 2FA / Einladung ======================= -->
@@ -1299,44 +1308,46 @@ function bytes(int $b): string {
 
 <?php else: ?>
 <!-- ======================= Admin-Zentrale ======================= -->
-<div class="shell">
-    <aside class="side">
-        <a href="index.php" class="brand ad-brand"><span>GHOST<b>NODE</b></span><small>Admin</small></a>
-        <nav>
-            <?php
-            // 8.2.1: Seitenleiste in Gruppen wie im Nexus-Client
-            $groups = ['Start' => ['overview'], 'Benutzer & Zugang' => ['users', 'roles', 'invites', 'sessions', 'security'],
-                'Inhalte' => ['pages', 'posters', 'vip', 'creator', 'community', 'market', 'newsletter', 'collab', 'automod', 'spaces'], 'VRC Nexus' => array_merge(array_keys(NX_ADMIN_TABS), array_keys(LIC_ADMIN_TABS), array_keys(VO_ADMIN_TABS)),
-                'Server & System' => ['server', 'system', 'database', 'pma', 'audit'], 'Konto' => ['account']];
-            $placed = array_merge(...array_values($groups));
-            $groups['Weitere'] = array_values(array_diff(array_keys($TABS), $placed));
-            foreach ($groups as $gname => $keys):
-                $keys = array_values(array_filter($keys, fn($k) => isset($TABS[$k])));
-                if (!$keys) continue; ?>
-                <div class="ad-sec"><?php echo e($gname); ?></div>
-                <?php foreach ($keys as $k): [$ic, $label] = $TABS[$k]; ?>
-                <a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k ? 'active' : ''; ?><?php echo ($must_pw || $must_2fa) && $k !== 'account' ? ' locked' : ''; ?>"><span class="ni"><?php echo $ic; ?></span><?php echo e($label); ?></a>
+<div class="shell ad-shell">
+    <aside class="side ad-side" id="adSide" aria-label="Admin-Menü">
+        <div class="ad-side-top">
+            <a href="index.php" class="brand ad-brand" title="Zur Startseite"><span class="ad-logo" aria-hidden="true">◈</span><span class="ad-bt"><span class="nw">GHOST<b>NODE</b></span><small>Admin-Zentrale</small></span></a>
+            <button type="button" class="ad-ibtn ad-mini-btn" data-ad-act="mini" aria-pressed="<?php echo $nav_mini ? 'true' : 'false'; ?>" aria-label="Menü einklappen" title="Menü ein-/ausklappen">⇤</button>
+            <button type="button" class="ad-ibtn ad-close-btn" data-ad-act="nav-close" aria-label="Menü schließen" title="Schließen">✕</button>
+        </div>
+        <nav aria-label="Bereiche">
+            <?php foreach ($nav_groups as $gid => [$gic, $gname, $keys]): ?>
+                <div class="ad-sec" id="adg-<?php echo e($gid); ?>"><span class="ad-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="ad-sec-t"><?php echo e($gname); ?></span></div>
+                <ul class="ad-grp" aria-labelledby="adg-<?php echo e($gid); ?>">
+                <?php foreach ($keys as $k): [$ic, $label] = $TABS[$k]; $lk = $locked_ui && $k !== 'account'; $nb = $info['open'][$k][2] ?? 0; ?>
+                    <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo $ic; ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="ad-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
                 <?php endforeach; ?>
+                </ul>
             <?php endforeach; ?>
         </nav>
         <div class="side-foot">
-            <a href="index.php" class="side-link">← Zur Startseite</a>
-            <button type="button" class="side-link" id="paletteBtn">⌘ Befehle <kbd>Strg K</kbd></button>
+            <button type="button" class="side-link" id="paletteBtn" title="Befehle (Strg K)"><span class="ni" aria-hidden="true">⌘</span><span class="nt">Befehle <kbd>Strg K</kbd></span></button>
+            <a href="index.php" class="side-link" title="Zur Startseite"><span class="ni" aria-hidden="true">←</span><span class="nt">Zur Startseite</span></a>
         </div>
     </aside>
 
-    <main class="main">
-        <div class="topbar">
-            <div>
-                <div class="hud-tag">Admin Core // <?php echo e($TABS[$tab][1]); ?></div>
-                <h1><?php echo $TABS[$tab][0] . ' ' . e($TABS[$tab][1]); ?></h1>
+    <main class="main ad-main" data-nxm-c4="840">
+        <header class="topbar ad-top">
+            <button type="button" class="ad-ibtn ad-menu-btn" data-ad-act="nav" aria-controls="adSide" aria-expanded="false" title="Admin-Bereiche"><span aria-hidden="true">▦</span> <span>Bereiche</span></button>
+            <div class="ad-title">
+                <div class="hud-tag ad-crumb">Admin<?php echo $nav_group !== '' && $nav_group !== $TABS[$tab][1] ? ' › ' . e($nav_group) : ''; ?></div>
+                <h1><span aria-hidden="true"><?php echo $TABS[$tab][0]; ?></span> <?php echo e($TABS[$tab][1]); ?></h1>
             </div>
-            <div class="me">
-                <?php echo avatar($me, 'lg'); ?>
-                <div><b><?php echo e(user_label($me)); ?></b><small style="color: <?php echo e($me['role_color']); ?>; --rc: <?php echo e($me['role_color']); ?>;"><?php echo e($me['role_name']); ?></small></div>
-                <form method="POST"><input type="hidden" name="action" value="logout"><button class="btn btn-sm btn-danger" title="Abmelden">⏻</button></form>
+            <div class="ad-tools user-bar">
+                <button type="button" class="btn btn-sm ad-search" data-ad-act="palette" title="Befehle und Bereiche suchen (Strg K)"><span aria-hidden="true">⌕</span><span class="ad-st"> Suchen</span> <kbd>Strg K</kbd></button>
+                <button type="button" class="ad-ibtn ad-info-btn" data-ad-act="info" aria-controls="adInfo" aria-expanded="<?php echo $info_off ? 'false' : 'true'; ?>" aria-label="Schnellinfo ein-/ausblenden" title="Schnellinfo"><span aria-hidden="true">ℹ</span><?php $open_n = $info ? array_sum(array_column($info['open'], 2)) : 0; if ($open_n): ?><span class="ad-badge ad-dot"><?php echo $open_n; ?></span><?php endif; ?></button>
+                <div class="me">
+                    <?php echo avatar($me, 'lg'); ?>
+                    <div class="me-t"><b><?php echo e(user_label($me)); ?></b><small style="color: <?php echo e($me['role_color']); ?>; --rc: <?php echo e($me['role_color']); ?>;"><?php echo e($me['role_name']); ?></small></div>
+                    <form method="POST"><input type="hidden" name="action" value="logout"><button class="btn btn-sm btn-danger" title="Abmelden" aria-label="Abmelden">⏻</button></form>
+                </div>
             </div>
-        </div>
+        </header>
 
         <?php site_banners(); ?>
         <?php if ($must_pw): ?><div class="flash warn">🔑 <b>Bitte ändere jetzt dein Passwort.</b> <?php echo strtotime($me['password_changed']) < time() - max(1, $pol['max_age']) * 86400 && $pol['max_age'] ? 'Es ist älter als ' . $pol['max_age'] . ' Tage.' : 'Ein Administrator hat einen Passwortwechsel angefordert.'; ?> Bis dahin sind die anderen Bereiche gesperrt.</div><?php endif; ?>
@@ -1348,53 +1359,19 @@ function bytes(int $b): string {
         <?php if ($flash_err): ?><div class="flash err"><?php echo e($flash_err); ?></div><?php endif; ?>
         <?php if ($settings['maintenance']): ?><div class="flash warn">🛠️ Wartungsmodus ist aktiv – Besucher sehen nur den Wartungshinweis. <?php if (can('system.manage')): ?><a href="admin.php?tab=system">Ausschalten</a><?php endif; ?></div><?php endif; ?>
 
-<?php if ($tab === 'overview'): ?>
-        <div class="kpis">
-            <a class="kpi" href="admin.php?tab=users"><span class="k">Benutzer</span><span class="v" data-count="<?php echo $stats['users']; ?>">0</span><span class="s"><?php echo $stats['users_all'] - $stats['users']; ?> deaktiviert · <?php echo count($roles); ?> Rollen</span><i aria-hidden="true">👥</i></a>
-            <a class="kpi" href="admin.php?tab=pages"><span class="k">Seiten</span><span class="v" data-count="<?php echo $stats['pages']; ?>">0</span><span class="s"><?php echo $stats['custom']; ?> eigene · <?php echo $stats['protected']; ?> geschützt</span><i aria-hidden="true">🗂️</i></a>
-            <a class="kpi" href="linkcheck.php"><span class="k">Links</span><span class="v" data-count="<?php echo count($links); ?>">0</span><span class="s <?php echo $lc_bad ? 'red' : ''; ?>"><?php echo $lc['checked_at'] ? ($lc_bad ? "⚠ $lc_bad kaputt" : '✓ alle erreichbar') : 'noch nicht geprüft'; ?></span><i aria-hidden="true">🔗</i></a>
-            <a class="kpi" href="calendar.php"><span class="k">Termine</span><span class="v" data-count="<?php echo $cal_events; ?>">0</span><span class="s"><?php echo $cal_subs; ?> Abos · <?php echo $upcoming ? e($upcoming[0]['title'] . ' ' . relative_days($upcoming[0]['ts'])) : 'kein Countdown'; ?></span><i aria-hidden="true">📅</i></a>
-            <div class="kpi <?php echo $stats['fails24'] ? 'alert' : ''; ?>"><span class="k">Sicherheit (24 Std.)</span><span class="v" data-count="<?php echo $stats['fails24']; ?>">0</span><span class="s">Fehlversuche · <?php echo $stats['locked']; ?> IP gesperrt</span><i aria-hidden="true">🛡️</i></div>
-            <a class="kpi" href="<?php echo can('sessions.manage') ? 'admin.php?tab=sessions' : '#'; ?>"><span class="k">Gerade online</span><span class="v" data-count="<?php echo $stats['online']; ?>">0</span><span class="s"><?php echo $stats['sessions']; ?> Sitzungen · 🔐 2FA <?php echo $stats['tfa']; ?>/<?php echo $stats['users']; ?></span><i aria-hidden="true">🟢</i></a>
-            <div class="kpi"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW für Besucher: <?php echo $settings['show_nsfw'] ? 'sichtbar' : 'versteckt'; ?><?php echo $stats['blocked'] ? ' · 🚫 ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i aria-hidden="true">🛰️</i></div>
-        </div>
+<?php if ($tab === 'overview'): $open_tabs = $info['open'] ?? []; $open_first = array_key_first($open_tabs); ?>
+        <div class="ad-grid nx-masonry">
+            <a class="kpi sz-s" href="<?php echo isset($TABS['users']) ? 'admin.php?tab=users' : '#'; ?>"><span class="k">Benutzer</span><span class="v" data-count="<?php echo $stats['users']; ?>">0</span><span class="s"><?php echo $stats['users_all'] - $stats['users']; ?> deaktiviert · <?php echo count($roles); ?> Rollen</span><i aria-hidden="true">👥</i></a>
+            <a class="kpi sz-s" href="<?php echo can('sessions.manage') ? 'admin.php?tab=sessions' : '#'; ?>"><span class="k">Gerade online</span><span class="v" data-count="<?php echo $stats['online']; ?>">0</span><span class="s"><?php echo $stats['sessions']; ?> Sitzungen · 🔐 2FA <?php echo $stats['tfa']; ?>/<?php echo $stats['users']; ?></span><i aria-hidden="true">🟢</i></a>
+            <a class="kpi sz-s <?php echo $open_tabs ? 'warn' : ''; ?>" href="<?php echo $open_first ? 'admin.php?tab=' . e($open_first) : '#'; ?>"><span class="k">Offen</span><span class="v" data-count="<?php echo $open_n; ?>">0</span><span class="s"><?php echo $open_tabs ? count($open_tabs) . ' Bereich' . (count($open_tabs) === 1 ? '' : 'e') . ' · ' . e($open_tabs[$open_first][1]) : '✓ nichts zu prüfen'; ?></span><i aria-hidden="true">📥</i></a>
+            <div class="kpi sz-s <?php echo $stats['fails24'] ? 'alert' : ''; ?>"><span class="k">Sicherheit</span><span class="v" data-count="<?php echo $stats['fails24']; ?>">0</span><span class="s">Fehlversuche (24 Std.) · <?php echo $stats['locked']; ?> IP gesperrt</span><i aria-hidden="true">🛡️</i></div>
+            <a class="kpi sz-s" href="<?php echo isset($TABS['pages']) ? 'admin.php?tab=pages' : '#'; ?>"><span class="k">Seiten</span><span class="v" data-count="<?php echo $stats['pages']; ?>">0</span><span class="s"><?php echo $stats['custom']; ?> eigene · <?php echo $stats['protected']; ?> geschützt</span><i aria-hidden="true">🗂️</i></a>
+            <a class="kpi sz-s" href="linkcheck.php"><span class="k">Links</span><span class="v" data-count="<?php echo count($links); ?>">0</span><span class="s <?php echo $lc_bad ? 'red' : ''; ?>"><?php echo $lc['checked_at'] ? ($lc_bad ? "⚠ $lc_bad kaputt" : '✓ alle erreichbar') : 'noch nicht geprüft'; ?></span><i aria-hidden="true">🔗</i></a>
+            <a class="kpi sz-s" href="calendar.php"><span class="k">Termine</span><span class="v" data-count="<?php echo $cal_events; ?>">0</span><span class="s"><?php echo $cal_subs; ?> Abos · <?php echo $upcoming ? e($upcoming[0]['title'] . ' ' . relative_days($upcoming[0]['ts'])) : 'kein Countdown'; ?></span><i aria-hidden="true">📅</i></a>
+            <div class="kpi sz-s"><span class="k">Status</span><span class="v small <?php echo $settings['maintenance'] ? 'gold' : 'green'; ?>"><?php echo $settings['maintenance'] ? 'Wartung' : 'Online'; ?></span><span class="s">NSFW für Besucher: <?php echo $settings['show_nsfw'] ? 'sichtbar' : 'versteckt'; ?><?php echo $stats['blocked'] ? ' · 🚫 ' . $stats['blocked'] . ' IP-Sperren' : ''; ?></span><i aria-hidden="true">🛰️</i></div>
 
-        <div class="grid2">
-            <div class="panel">
-                <div class="panel-title"><span>// Aktivität – 14 Tage</span><span class="legend"><i class="l1"></i>Logins <i class="l2"></i>Aktionen <i class="l3"></i>Fehlversuche</span></div>
-                <?php $max = max(1, max(array_map(function ($a) { return $a['login'] + $a['other'] + $a['sec']; }, $activity))); ?>
-                <div class="chart-wrap scroll-x"><svg class="chart" viewBox="0 0 560 170" role="img" aria-label="Aktivität der letzten 14 Tage">
-                    <?php $i = 0; foreach ($activity as $day => $a): $x = 10 + $i * 39; $y = 140; ?>
-                        <?php foreach ([['login', 'var(--accent-cyan)'], ['other', 'var(--accent-gold)'], ['sec', 'var(--accent-red)']] as [$k, $col]): $h = $a[$k] / $max * 120; if ($h <= 0) continue; $y -= $h; ?>
-                            <rect x="<?php echo $x; ?>" y="<?php echo round($y, 1); ?>" width="26" height="<?php echo round($h, 1); ?>" fill="<?php echo $col; ?>" class="bar"><title><?php echo date('d.m.', strtotime($day)) . ': ' . $a[$k] . ' ' . ['login' => 'Logins', 'other' => 'Aktionen', 'sec' => 'Fehlversuche'][$k]; ?></title></rect>
-                        <?php endforeach; ?>
-                        <text x="<?php echo $x + 13; ?>" y="160" text-anchor="middle"><?php echo date('d.', strtotime($day)); ?></text>
-                    <?php $i++; endforeach; ?>
-                    <line x1="5" y1="140.5" x2="555" y2="140.5" />
-                </svg></div>
-            </div>
-            <div class="panel">
-                <div class="panel-title"><span>// Schnellzugriff</span></div>
-                <div class="quick">
-                    <?php if (can('users.manage')): ?><a href="admin.php?tab=users#new">➕<span>Benutzer anlegen</span></a><?php endif; ?>
-                    <?php if (can('invites.manage')): ?><a href="admin.php?tab=invites">🎟️<span>Einladung</span></a><?php endif; ?>
-                    <?php if (can('security.manage')): ?><a href="admin.php?tab=security">🔐<span>Sicherheit</span></a><?php endif; ?>
-                    <?php if (can('pages.manage')): ?><a href="dashboard.php?edit=1#new">✨<span>Neue Seite</span></a><a href="dashboard.php?edit=1">✎<span>Index sortieren</span></a><?php endif; ?>
-                    <?php if (can('linkcheck.run')): ?><a href="linkcheck.php">🩺<span>Link-Check</span></a><?php endif; ?>
-                    <?php if (can('backup.download')): ?><a href="backup.php">💾<span>Backup</span></a><?php endif; ?>
-                    <a href="calendar.php">📅<span>Kalender</span></a>
-                    <?php if (can('admin.access')): ?><a href="nexuswarn.php">⚠<span>Nexus-Warnliste</span></a><?php endif; ?>
-                    <?php if (can('admin.access')): ?><a href="nexusacct.php">🪪<span>Nexus-Konten</span></a><?php endif; ?>
-                    <?php if (can('budget.access')): ?><a href="budget.php">💶<span>Budget</span></a><?php endif; ?>
-                    <?php if (can('settings.nsfw')): ?>
-                        <form method="POST"><input type="hidden" name="action" value="toggle_nsfw"><input type="hidden" name="back" value="admin.php"><button>🔞<span>NSFW <?php echo $settings['show_nsfw'] ? 'ausblenden' : 'einblenden'; ?></span></button></form>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-
-        <?php if (can('announce.manage')): ?>
-        <form method="POST" class="panel announce" id="announce">
+            <?php if (can('announce.manage')): ?>
+            <form method="POST" class="panel announce sz-xl" id="announce">
             <input type="hidden" name="tab" value="overview"><input type="hidden" name="action" value="announce_save">
             <div class="panel-title"><span>// 📢 Ankündigung für alle</span><?php if (announcement_active($ann)): ?><span class="dot-ok">sichtbar</span><?php elseif (trim($ann['text']) !== ''): ?><span class="dot-off">abgelaufen / Zielgruppe</span><?php endif; ?></div>
             <textarea name="text" rows="2" maxlength="500" placeholder="z. B. Heute ab 22 Uhr Wartung · Neue Galerie online!"><?php echo e($ann['text']); ?></textarea>
@@ -1407,11 +1384,34 @@ function bytes(int $b): string {
                 <?php if (trim($ann['text']) !== ''): ?><button type="submit" name="clear" value="1" class="btn btn-sm btn-danger" formnovalidate>Entfernen</button><?php endif; ?>
                 <button class="btn btn-sm btn-gold">Veröffentlichen</button>
             </div>
-        </form>
-        <?php endif; ?>
+            </form>
+            <?php endif; ?>
 
-        <div class="grid2">
-            <div class="panel">
+            <section class="panel sz-m" aria-label="Aktivität der letzten 14 Tage">
+                <div class="panel-title"><span>// Aktivität – 14 Tage</span><span class="legend"><i class="l1"></i>Logins <i class="l2"></i>Aktionen <i class="l3"></i>Fehlversuche</span></div>
+                <?php $max = max(1, max(array_map(function ($a) { return $a['login'] + $a['other'] + $a['sec']; }, $activity))); ?>
+                <div class="chart-wrap scroll-x"><svg class="chart" viewBox="0 0 560 170" role="img" aria-label="Aktivität der letzten 14 Tage">
+                    <?php $i = 0; foreach ($activity as $day => $a): $x = 10 + $i * 39; $y = 140; ?>
+                        <?php foreach ([['login', 'var(--accent-cyan)'], ['other', 'var(--accent-gold)'], ['sec', 'var(--accent-red)']] as [$k, $col]): $h = $a[$k] / $max * 120; if ($h <= 0) continue; $y -= $h; ?>
+                            <rect x="<?php echo $x; ?>" y="<?php echo round($y, 1); ?>" width="26" height="<?php echo round($h, 1); ?>" fill="<?php echo $col; ?>" class="bar"><title><?php echo date('d.m.', strtotime($day)) . ': ' . $a[$k] . ' ' . ['login' => 'Logins', 'other' => 'Aktionen', 'sec' => 'Fehlversuche'][$k]; ?></title></rect>
+                        <?php endforeach; ?>
+                        <text x="<?php echo $x + 13; ?>" y="160" text-anchor="middle"><?php echo date('d.', strtotime($day)); ?></text>
+                    <?php $i++; endforeach; ?>
+                    <line x1="5" y1="140.5" x2="555" y2="140.5" />
+                </svg></div>
+            </section>
+            <section class="panel sz-m" aria-label="Schnellzugriff">
+                <div class="panel-title"><span>// Schnellzugriff</span></div>
+                <div class="quick">
+                    <?php foreach (admin_quick_actions() as [$qic, $qlabel, $qhref]): ?><a href="<?php echo e($qhref); ?>"><span class="qi" aria-hidden="true"><?php echo $qic; ?></span><span><?php echo e($qlabel); ?></span></a><?php endforeach; ?>
+                    <?php if (can('settings.nsfw')): ?>
+                        <form method="POST"><input type="hidden" name="action" value="toggle_nsfw"><input type="hidden" name="back" value="admin.php"><button><span class="qi" aria-hidden="true">🔞</span><span>NSFW <?php echo $settings['show_nsfw'] ? 'ausblenden' : 'einblenden'; ?></span></button></form>
+                    <?php endif; ?>
+                </div>
+            </section>
+
+
+            <section class="panel sz-m" aria-label="Zuletzt passiert">
                 <div class="panel-title"><span>// Zuletzt passiert</span><?php if (can('audit.view')): ?><a href="admin.php?tab=audit" class="btn btn-sm">Alles</a><?php endif; ?></div>
                 <div class="feed-list">
                     <?php foreach ($recent as $r): ?>
@@ -1419,15 +1419,15 @@ function bytes(int $b): string {
                     <?php endforeach; ?>
                     <?php if (!$recent): ?><div class="muted">Noch keine Einträge.</div><?php endif; ?>
                 </div>
-            </div>
-            <div class="panel">
+            </section>
+            <section class="panel sz-m" aria-label="Team">
                 <div class="panel-title"><span>// Team</span><?php if (isset($TABS['users'])): ?><a href="admin.php?tab=users" class="btn btn-sm">Verwalten</a><?php endif; ?></div>
                 <div class="team scroll">
                     <?php foreach ($users as $u): ?>
                         <div class="tm <?php echo $u['active'] ? '' : 'off'; ?>"><?php echo avatar($u, !empty($u['online']) ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><small style="color: <?php echo e($u['role_color']); ?>; --rc: <?php echo e($u['role_color']); ?>;"><?php echo e($u['role_name']); ?></small></div><span class="muted"><?php echo e(ago($u['last_login'])); ?></span></div>
                     <?php endforeach; ?>
                 </div>
-            </div>
+            </section>
         </div>
 
 <?php elseif ($tab === 'users'): ?>
@@ -1993,7 +1993,7 @@ function bytes(int $b): string {
             </form>
         </div>
         <div class="grid2">
-            <form method="POST" class="panel">
+            <form method="POST" class="panel sz-xl">
                 <input type="hidden" name="tab" value="system"><input type="hidden" name="action" value="tasks_save">
                 <div class="panel-title"><span>// ⏱️ Aufgabenplaner</span><span class="muted small"><?php $lr = (int)setting('tasks_last_run', '0'); echo $lr ? 'zuletzt ' . e(date('d.m. H:i', $lr)) : 'noch nie gelaufen'; ?></span></div>
                 <label class="field">Auslöser</label>
@@ -2198,6 +2198,14 @@ function bytes(int $b): string {
         </div>
 <?php endif; ?>
     </main>
+
+    <aside class="ad-info" id="adInfo" aria-label="Schnellinfo">
+        <?php if ($info !== null): admin_info_view($info, $settings); else: ?>
+            <div class="ai-head"><b>Schnellinfo</b><button type="button" class="ad-ibtn" data-ad-act="info-close" aria-label="Schnellinfo schließen" title="Schließen">✕</button></div>
+            <div class="ai-body"><p class="ai-empty">🔒 Erst <a href="admin.php?tab=account">Mein Konto</a> absichern – dann erscheinen hier Status, Offenes und Aktivität.</p></div>
+        <?php endif; ?>
+    </aside>
+    <div class="ad-scrim" data-ad-act="close" hidden></div>
 </div>
 
 <!-- Befehlspalette -->
