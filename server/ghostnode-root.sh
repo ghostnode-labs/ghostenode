@@ -2339,8 +2339,9 @@ mkdir -p "\$D"
 if [ "$(want web && echo 1)" = 1 ]; then
     if [ "$DB_ENGINE" = mariadb ]; then mysqldump --single-transaction --routines "$DB_NAME" | gzip > "\$W/datenbank.sql.gz"; fi
     # alte MySQL (z. B. Plesk) als zweites Backup-Ziel: Tabellen dort werden mit dem heutigen Stand überschrieben
+    # neue Sortierregeln (MariaDB 11: utf8mb4_uca1400_*, MySQL 8: utf8mb4_0900_*) kennt die alte MySQL nicht → utf8mb4_unicode_ci
     if [ "${OLD_DB_MIRROR:-0}" = 1 ] && [ -r $CONF_DIR/old-db.cnf ]; then
-        gunzip -c "\$W/datenbank.sql.gz" | sed -e '/^\/\*M!999999/d' | mysql --defaults-extra-file=$CONF_DIR/old-db.cnf --connect-timeout=20 "${OLD_DB_NAME:-}" \
+        gunzip -c "\$W/datenbank.sql.gz" | sed -e '/^\/\*M!999999/d' -e 's/utf8mb4_uca1400_[a-z_]*/utf8mb4_unicode_ci/g' -e 's/utf8mb4_0900_[a-z_]*/utf8mb4_unicode_ci/g' | mysql --defaults-extra-file=$CONF_DIR/old-db.cnf --connect-timeout=20 "${OLD_DB_NAME:-}" \
             && echo "Spiegel in alte MySQL ($OLD_DB_HOST): ok" || { echo "Spiegel in alte MySQL ($OLD_DB_HOST) fehlgeschlagen" >&2; SPIEGEL_FEHLER=3; }
     fi
     tar -czf "\$W/webseite-data.tar.gz" -C "$WEB_DIR" data \$( [ -d "$WEB_DIR/uploads" ] && echo uploads )
