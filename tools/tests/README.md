@@ -402,3 +402,16 @@ Geprüft werden Migration 4 (`inbox_mail`), Adresse `u<ID>@post.<domain>` (auch 
 RFC 2047/2231, Zeichensätze), HTML-Bereinigung (Skripte, Styles, `on*`, fremde Bilder, `javascript:`), Zustellung (0 / 65 / 67 / 75, auch als eigener Prozess),
 Obergrenzen 500 Mails / 50 MB, 90 Tage, Zugriff nur auf eigene Mails (Funktionen und HTTP mit CSRF), sowie im Root-Script: Postfix nur auf Loopback + Docker-Gateway,
 `mynetworks` nur Loopback + Docker-Netz, Port 25 nie öffentlich in ufw, SASL-Datei 0600, Panel/Mastodon nur bei Vorgabewerten umgestellt.
+
+## 📸 Zusatzmodule / Instagram-Brücke (9.6: inc/modules/ext.php, inc/admin/ext_tab.php, Root-Script-Block „gn-instagram“)
+
+Nur Mocks: Platzhalter-Module in einem Wegwerf-Ordner, gefälschtes `ssh`/`ssh-keygen`, Wegwerf-Git-Repos – kein GitHub, keine Meta-API.
+
+```bash
+php tools/tests/ext_test.php                  # Lader: Modul fehlt / vorhanden / kaputt / falsche API, Admin-Karte, Verdrahtung (SQLite)
+php my.php tools/tests/ext_test.php           # dasselbe gegen ein lokales Test-MySQL
+bash tools/tests/instagram_root_test.sh       # Deploy-Key 0600, nur öffentlicher Schlüssel, GitHub-Host-Schlüssel fest, StrictHostKeyChecking=yes,
+                                              # signierte Updates wie die Webseite, Einspielen nach ext/instagram, aus (läuft auch in server_root_test.sh mit)
+```
+
+Die Tests des Moduls selbst liegen im privaten Repo `ghostnode-labs/instagramm-bridge` (`php tests/bridge_test.php --web=/pfad/zur/webseite`, `php tests/token_test.php`).

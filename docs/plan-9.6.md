@@ -1,0 +1,64 @@
+# 9.6 – Instagram-Anbindung (Stand 2026-11-30)
+
+## Was gebaut wurde
+
+**Privates Repo `ghostnode-labs/instagramm-bridge`** (AGPL-3.0-only, eigener Code, nur Meta-Doku studiert – im Kopf von `src/graph.php` genannt):
+- Offizielle **Instagram Graph API**, Version an einer Stelle festgelegt: `IG_GRAPH_VERSION = 'v27.0'`.
+  Ablauf: `POST /{ig-user-id}/media` (image_url + caption) → Status `FINISHED` abwarten → `POST /{ig-user-id}/media_publish`;
+  Karussell (2–10 Bilder) über Kind-Container (`is_carousel_item`) + `media_type=CAROUSEL`/`children`; Grenze über `content_publishing_limit`.
+- **Auto-Post** neuer Releases (VRC Nexus, D2 Nexus, Discord-Bot) aus dem Release-Zwischenspeicher der Webseite (`inc/modules/releases.php`):
+  Abschnitt „### New in X“, gekürzt, ohne Links/Markdown und nie 🔞-Zeilen; Bild = eigenes JPEG (Einstellung) oder erzeugte Karte.
+  Beim Einschalten gilt die aktuelle Version als bekannt (keine Flut), danach jede neue Version genau einmal (`ikey` UNIQUE).
+- **„Auf Instagram posten“** im Admin (📸 Instagram → Beitrag erstellen): öffentliche VRChat-Poster (1–10 = Karussell) und öffentliche Club-Events
+  (wie `events.php` für Gäste, nie 18+-Clubs), mit Vorschau und Texteditor; „In die Warteschlange“ oder „Sofort posten“.
+- **Kommentare** der letzten Beiträge im Admin: lesen, antworten, aus-/einblenden. **DMs: später (braucht App-Prüfung bei Meta).**
+- Warteschlange `ig_queue` + Protokoll `ig_log` (eigene Tabellen, beim ersten Gebrauch idempotent angelegt – SQLite und MySQL),
+  eigene Tagesgrenze (Standard 20) + Instagram-Grenze, Wiederholung mit Wartezeit (2, 4, 8 … min, höchstens 6 h, 6 Versuche),
+  nie doppelt (gemerkter Container wird vor einem neuen Versuch geprüft).
+- **Harte Regeln:** nie 18+ (Kennzeichen, `nsfw.php`/`daten18.php`/`regeln18.php`, 18+-Clubs, 🔞/NSFW-Texte – geprüft beim Einreihen UND vor dem Senden);
+  Not-Aus der Webseite (`discord_nsfw_off`, „🛑 18+ überall aus“), Wartungsmodus und die eigene Pause halten jedes Posten und Antworten an;
+  jeder Beitrag braucht das Recht `instagram.manage` (auch noch beim Senden) oder den Auto-Post-Schalter; alles steht im Protokoll der Webseite.
+- Token-Erneuerung: `bin/refresh-token.php` (täglich per Cron als root).
+
+**Webseite (dieses Repo):**
+- `inc/modules/ext.php` – Lader für optionale Module (`ext/<id>/module.php`, Ordner per `GN_EXT_DIR`); fehlt das Modul, läuft alles unverändert.
+- `inc/admin/ext_tab.php` – Admin-Bereich „📸 Instagram“; ohne Modul Karte „Modul nicht installiert“ mit Anleitung.
+- Recht `instagram.manage` (`inc/core/site.php`), Aufgabe „🧩 Zusatzmodule“ alle 5 min (`inc/core/tasks.php`), `ext/` in `.gitignore`,
+  `.htaccess` und Apache gesperrt.
+- Root-Script: `ghostnode instagram [status|schluessel|update|zugang|aus]`; `ghostnode update` aktualisiert das Modul, wenn eingerichtet.
+- Datenbank: das Modul legt eigene Tabellen beim ersten Gebrauch an (`CREATE … IF NOT EXISTS`, nur hinzufügen) – die feste Migrationsliste
+  der Webseite (`DB_MODULES`) bleibt unverändert.
+
+## Was die Besitzerin bei Meta tun muss
+
+1. **Instagram-Konto** auf *Business* oder *Creator* umstellen und mit der **Facebook-Seite** von GhostNode verbinden
+   (Instagram → Einstellungen → Kontotyp; Meta Business Suite → Einstellungen → Instagram-Konten).
+2. **Meta-App anlegen:** developers.facebook.com → Meine Apps → App erstellen → Anwendungsfall „Mit Instagram interagieren“ /
+   Typ *Business*. Produkt **Instagram** (Graph API) hinzufügen.
+3. **Berechtigungen** (Standard-Zugriff reicht, solange nur das eigene Konto benutzt wird – keine App-Prüfung nötig):
+   - mit **Facebook Login** (Standard in der Zugangsdatei, `graph.facebook.com`): `instagram_basic`, `instagram_content_publish`,
+     `instagram_manage_comments`, `pages_show_list`, `pages_read_engagement` (bei Business-Manager-Rolle zusätzlich `ads_management`, `ads_read`);
+   - oder mit **Instagram Login** (`graph.instagram.com`): `instagram_business_basic`, `instagram_business_content_publish`,
+     `instagram_business_manage_comments`.
+   - DMs (`instagram_business_manage_messages` / `instagram_manage_messages`) **nicht** anfragen – kommt später mit eigener App-Prüfung.
+4. **Langlebiges Token holen:**
+   - Facebook Login: im *Graph API Explorer* die App wählen, Rechte aus Punkt 3 erteilen → kurzlebiges User-Token →
+     über `oauth/access_token?grant_type=fb_exchange_token` (oder den *Access Token Debugger* → „Extend“) in ein langlebiges tauschen →
+     `GET /me/accounts` liefert das **Seiten-Token** (läuft nicht ab) → `GET /{page-id}?fields=instagram_business_account` liefert die **Konto-ID**.
+   - Instagram Login: im App-Dashboard (Instagram → API-Einrichtung) das Konto hinzufügen und das Token erzeugen (60 Tage, wird automatisch erneuert);
+     die Konto-ID steht dort ebenfalls.
+5. **Auf dem Server eintragen** (nie in Chat, Git oder die Webseite):
+   ```
+   ghostnode instagram schluessel     # öffentlichen Schlüssel bei GitHub → instagramm-bridge → Settings → Deploy keys → Add (nur Lesen)
+   ghostnode instagram update         # ohne Signaturschlüssel einmalig von Hand: ghostnode instagram update --unsigned
+   ghostnode instagram zugang         # Anmeldung (graph.facebook.com), Konto-ID, Art (page), App-ID, App-Geheimnis, Token – unsichtbar
+   ghostnode instagram status
+   ```
+   Gespeichert wird nur in `/etc/ghostnode/instagram.env` (0640 root:ghostnode). Der Admin zeigt nur „Token gültig bis …“.
+6. Im Admin **📸 Instagram → Einstellungen**: öffentliche Adresse der Webseite (`https://ghostnode-labs.dev`), Tagesgrenze,
+   Auto-Post je Projekt; die Rolle, die posten darf, bekommt das Recht „Instagram (optionales Modul) …“ (`instagram.manage`).
+
+## Offen / später
+- Direktnachrichten (braucht App-Prüfung + Webhooks bei Meta).
+- Webhooks für neue Kommentare statt Abfrage beim Öffnen der Seite.
+- Videos/Reels (heute nur Bilder als JPEG).
