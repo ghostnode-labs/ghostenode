@@ -851,3 +851,24 @@ Datenbank + Schlüssel (ohne Medien)	Database + keys (without media)	Base de don
 ● läuft	● running	● en service	● 稼働中
 ● aus	● off	● arrêté	● 停止
 Mastodon öffnen ↗	Open Mastodon ↗	Ouvrir Mastodon ↗	Mastodonを開く ↗
+// Admin → Server: Karte „☁ Cloud-Kopie der Backups“ (inc/admin/cloud_card.php)
+Cloud-Kopie der Backups	Cloud copy of the backups	Copie cloud des sauvegardes	バックアップのクラウドコピー
+Nicht eingerichtet.	Not set up.	Non configurée.	未設定です。
+Zweite, verschlüsselte Kopie der täglichen Backups in Google Drive, OneDrive, Dropbox, S3/B2 oder eine Storage Box – auf dem Server	Second, encrypted copy of the daily backups in Google Drive, OneDrive, Dropbox, S3/B2 or a Storage Box – on the server	Deuxième copie chiffrée des sauvegardes quotidiennes dans Google Drive, OneDrive, Dropbox, S3/B2 ou une Storage Box – sur le serveur	毎日のバックアップの暗号化された2つ目のコピーをGoogle Drive、OneDrive、Dropbox、S3/B2またはStorage Boxへ – サーバーで
+● an	● on	● activée	● オン
+Anbieter	Provider	Fournisseur	プロバイダー
+Ziel	Destination	Destination	保存先
+Aufbewahren	Keep	Conserver	保持数
+# Backups	# backups	# sauvegardes	# 件のバックアップ
+Letzter Lauf	Last run	Dernière exécution	前回の実行
+Datei	File	Fichier	ファイル
+Letzter Erfolg	Last success	Dernier succès	前回の成功
+In der Cloud	In the cloud	Dans le cloud	クラウド内
+noch nie	never	jamais	まだなし
+noch keiner	none yet	aucune pour l’instant	まだありません
+Fehler	Error	Erreur	エラー
+S3-kompatibel	S3-compatible	Compatible S3	S3互換
+SFTP (z. B. Hetzner Storage Box)	SFTP (e.g. Hetzner Storage Box)	SFTP (p. ex. Hetzner Storage Box)	SFTP（例：Hetzner Storage Box）
+rclone fehlt auf dem Server –	rclone is missing on the server –	rclone manque sur le serveur –	サーバーにrcloneがありません –
+Seit mehr als # Tagen keine erfolgreiche Cloud-Kopie – auf dem Server prüfen	No successful cloud copy for more than # days – check on the server	Aucune copie cloud réussie depuis plus de # jours – vérifier sur le serveur	# 日以上クラウドコピーが成功していません – サーバーで確認
+Nur verschlüsselte Backups (.tar.age) verlassen den Server. Ändern nur auf dem Server	Only encrypted backups (.tar.age) leave the server. Change only on the server	Seules les sauvegardes chiffrées (.tar.age) quittent le serveur. Modifier uniquement sur le serveur	暗号化されたバックアップ（.tar.age）だけがサーバー外へ出ます。変更はサーバー上でのみ

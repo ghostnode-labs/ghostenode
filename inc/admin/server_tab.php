@@ -18,6 +18,7 @@ const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Web
     'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)'];
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
+require_once __DIR__ . '/cloud_card.php';
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -310,6 +311,7 @@ function admin_server_view(): void {
             <?php endforeach; if (empty($s['backups'])): ?><tr><td class="muted">noch keine</td></tr><?php endif; ?>
             </table>
         </div>
+        <?= sv_cloud_card($s['cloud'] ?? null) ?>
         <?= sv_pelican_card($s['pelican'] ?? null) ?>
         <?= sv_mastodon_card($s['mastodon'] ?? null) ?>
         <?= sv_procs_panel() ?>
