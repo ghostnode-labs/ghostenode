@@ -298,7 +298,16 @@ TPCODE=$(php -r 'foreach (token_get_all(file_get_contents($argv[1])) as $x) { if
 grep -q 'return null;' <<<"$(sed -n '/function getThemeFont/,/}/p' "$TP")" && grep -q 'return null;' <<<"$(sed -n '/function getThemeViteEntry/,/}/p' "$TP")"; t $(( $? == 0 )) "Panel-Theme: keine Web-Schrift (Bunny) und kein Vite-Build"
 CR=$(python3 -I "$HERE/theme_contrast.py" pelican "$TP"); rc=$?
 t $(( rc == 0 )) "Panel-Theme: Text-, Hilfstext-, Cyan-, Gold-, Rot- und Knopf-Paare ≥ 4.5:1 (dunkel + hell) $(grep -m3 '^FAIL' <<<"$CR" | tr '\n' ' ')"
-grep -qE '^PAARE=[0-9]{2} FEHLER=0$' <<<"$CR"; t $(( $? == 0 )) "Panel-Theme: Kontrast-Prüfung hat die Paletten gefunden"
+grep -qE '^PAARE=[0-9]{2,3} FEHLER=0$' <<<"$CR"; t $(( $? == 0 )) "Panel-Theme: Kontrast-Prüfung hat die Paletten gefunden"
+[ "$(grep -c '^ok .* Verwaltung ' <<<"$CR")" -ge 40 ] && [ "$(grep -c '^ok .* Abzeichen ' <<<"$CR")" -ge 8 ] && grep -q '^ok .*dunkel+Kontrast Verwaltung --gn-muted' <<<"$CR"
+t $(( $? == 0 )) "Panel-Theme: Verwaltung (Seitenleiste, aktiver Eintrag, Tabellen, Abzeichen) in hell/dunkel/erhöhtem Kontrast geprüft"
+# Verwaltung: Plugin gilt für ALLE Filament-Bereiche (admin, app, server) – Pelican rc.4 Plugin::shouldLoad filtert „panels“ nur bei Kategorie plugin
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["panels"] is None and d["category"]=="theme"' "$TH/plugin.json"
+t $(( $? == 0 )) "Panel-Theme: gilt für alle Bereiche (panels null, Kategorie theme) – auch panel/admin"
+miss=""; for sel in '.fi-sidebar-group-label' '.fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before' '.fi-topbar-item.fi-active' '.fi-tabs-item.fi-active' '.fi-ta-header-cell' '.fi-ta-row' '.fi-section' '.fi-modal-window' '.fi-btn.fi-color-primary'; do grep -qF -- "$sel" "$TC" || miss="$miss $sel"; done
+[ -z "$miss" ]; t $(( $? == 0 )) "Panel-Theme-CSS: Seitenleiste, Kopfleiste, Reiter, Tabellen, Abschnitte, Fenster, Hauptknopf gestaltet$miss"
+! grep -oiE 'font-size:[^;]+' "$TC" | grep -vqE 'font-size: *(0\.75rem|0\.8125rem|0\.875rem|1rem|inherit)$'; t $(( $? == 0 )) "Panel-Theme-CSS: keine Schrift unter 12px"
+! grep -qE '@layer|!important *;? *}' <(sed -n '/==== Seitenleiste/,/weniger Bewegung/p' "$TC"); t $(( $? == 0 )) "Panel-Theme-CSS: Verwaltung ohne @layer/!important (Filament-Updates bleiben vorne)"
 if command -v php >/dev/null; then   # Plugin-Klasse mit nachgebildeten Panel/Filament-Klassen laden
     cat > "$T/thstub.php" <<'PHP'
 <?php

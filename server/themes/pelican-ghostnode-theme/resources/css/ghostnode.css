@@ -3,16 +3,130 @@
  * Farben kommen als Paletten aus src/GhostNodeThemePlugin.php (Filament wählt die Textfarbe darauf selbst mit ≥ 4.5:1);
  * hier nur Schriften, Fokus und Rücksicht auf Systemeinstellungen. Werte aus den Website-Tokens assets/css/tokens.css
  * (--gn-font-body, --gn-font-mono, --gn-focus) und assets/css/hig.css. Keine Importe, keine fremden Schriften.
- * Recherche (nur gelesen): Filament v5.11 panels/resources/views/components/layout/base.blade.php (--font-family, --font-family-mono). */
+ * Recherche (nur gelesen): Filament v5.11 panels/resources/views/components/layout/base.blade.php (--font-family, --font-family-mono).
+ * Verwaltung (Admin-, Server- und App-Bereich): Klassennamen gelesen in Filament v5.11.4 (MIT, so in composer.lock von Pelican
+ * v1.0.0-rc.4 festgelegt) – panels/resources/css/components/{sidebar,topbar}.css, tables/resources/css/{table,row,header-cell,
+ * container}.css, support/resources/css/components/{button,badge,tabs,section,modal}.css und dist/theme.css (Ebenen theme/base/
+ * components/utilities, Radien über --radius-*). Nichts übernommen; eigene Regeln nur über die Filament-Klassen (fi-*) und
+ * Variablen. Dieses Stylesheet steht OHNE @layer hinter dem Filament-CSS und gewinnt deshalb auch mit niedriger Spezifität. */
 
 html:root {
   --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", sans-serif;
   --font-family-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Cascadia Code", Consolas, "Liberation Mono", monospace;
   --gn-focus: #07688a;                       /* --gn-focus (hell) */
+  /* Radien wie die Webseite (--gn-radius-m / --gn-radius-l); Filament nutzt sie über rounded-lg / rounded-xl */
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  /* Flächen und Texte der Verwaltung – nur Stufen der Paletten aus src/GhostNodeThemePlugin.php (Kontrast: tools/tests/theme_contrast.py) */
+  --gn-surface: #ffffff;                     /* --gn-surface (hell): Seitenleiste, Kopfleiste, Karten */
+  --gn-surface-2: var(--gray-50);            /* --gn-bg (hell): Tabellenkopf */
+  --gn-hover: var(--gray-50);                /* Zeile/Eintrag unter dem Zeiger (gray-500-Hilfstext bleibt ≥ 4.5:1) */
+  --gn-line: var(--gray-200);                /* --gn-line-solid (hell) */
+  --gn-text: var(--gray-950);
+  --gn-text-2: var(--gray-700);              /* Einträge der Seitenleiste */
+  --gn-muted: var(--gray-600);               /* --gn-muted (hell): Gruppentitel, Symbole */
+  --gn-accent: var(--primary-600);           /* --gn-accent (hell): Leiste am aktiven Eintrag */
+  --gn-accent-text: var(--primary-700);      /* Text des aktiven Eintrags */
+  --gn-accent-soft: var(--primary-50);       /* leichter Cyan-Hintergrund des aktiven Eintrags */
 }
 html.dark:root {
   --gn-focus: #f3c262;                       /* --gn-focus (dunkel, Gold) */
   color-scheme: dark;
+  --gn-surface: var(--gray-900);             /* --gn-surface */
+  --gn-surface-2: var(--gray-800);           /* --gn-surface-2 */
+  --gn-hover: var(--gray-800);
+  --gn-line: var(--gray-700);                /* --gn-line-solid */
+  --gn-text: var(--gray-100);                /* --gn-text */
+  --gn-text-2: var(--gray-200);
+  --gn-muted: var(--gray-400);               /* --gn-muted */
+  --gn-accent: var(--primary-400);           /* --gn-accent (Cyan) */
+  --gn-accent-text: var(--primary-400);
+  --gn-accent-soft: var(--primary-950);
+}
+
+/* ==== Seitenleiste: klare Gruppen, aktiver Eintrag mit Cyan-Leiste ==== */
+.fi-sidebar {
+  background-color: var(--gn-surface);
+  border-inline-end: 1px solid var(--gn-line);
+}
+.fi-sidebar-nav-groups { row-gap: 1.25rem; }
+.fi-sidebar-group-label {
+  font-size: 0.75rem;                        /* 12px – nie kleiner */
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gn-muted);
+}
+.fi-sidebar-group-btn .fi-icon,
+.fi-sidebar-group-dropdown-trigger-btn .fi-icon,
+.fi-sidebar-item-btn > .fi-icon,
+.fi-sidebar-database-notifications-btn > .fi-icon { color: var(--gn-muted); }
+.fi-sidebar-item-btn,
+.fi-sidebar-database-notifications-btn { min-height: 2.25rem; }   /* Trefferfläche ≥ 28px (36px) */
+.fi-sidebar-item-label,
+.fi-sidebar-database-notifications-btn-label { color: var(--gn-text-2); }
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover,
+.fi-sidebar-database-notifications-btn:hover,
+.fi-sidebar-group-dropdown-trigger-btn:hover { background-color: var(--gn-hover); }
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn { background-color: var(--gn-accent-soft); }
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.375rem;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 3px;
+  background-color: var(--gn-accent);
+}
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon,
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label {
+  color: var(--gn-accent-text);
+  font-weight: 600;
+}
+.fi-sidebar-footer { border-color: var(--gn-line); }
+
+/* ==== Kopfleiste und Navigation oben (Einstellung „Navigation oben“) ==== */
+.fi-topbar {
+  background-color: var(--gn-surface);
+  --tw-ring-color: var(--gn-line);
+}
+.fi-topbar-item-btn > .fi-icon { color: var(--gn-muted); }
+.fi-topbar-item-label { color: var(--gn-text-2); }
+.fi-topbar-item-btn:hover { background-color: var(--gn-hover); }
+.fi-topbar-item.fi-active .fi-topbar-item-btn {
+  background-color: var(--gn-accent-soft);
+  box-shadow: inset 0 -2px 0 var(--gn-accent);
+}
+.fi-topbar-item.fi-active .fi-topbar-item-btn > .fi-icon,
+.fi-topbar-item.fi-active .fi-topbar-item-label { color: var(--gn-accent-text); font-weight: 600; }
+
+/* ==== Karten, Abschnitte, Fenster: Rand der Webseite statt Weiß-Schimmer ==== */
+.fi-section,
+.fi-ta-ctn,
+.fi-modal-window,
+.fi-tabs:not(.fi-contained) { --tw-ring-color: var(--gn-line); }
+
+/* ==== Reiter: aktiver Reiter mit Cyan-Unterstrich ==== */
+.fi-tabs-item.fi-active {
+  background-color: var(--gn-accent-soft);
+  box-shadow: inset 0 -2px 0 var(--gn-accent);
+}
+.fi-tabs-item.fi-active .fi-tabs-item-label,
+.fi-tabs-item.fi-active > .fi-icon { color: var(--gn-accent-text); }
+
+/* ==== Tabellen: abgesetzter Kopf, Zeile unter dem Zeiger hervorgehoben ==== */
+.fi-ta-table > thead > tr:not(.fi-ta-table-head-groups-row) { background-color: var(--gn-surface-2); }
+.fi-ta-header-cell { color: var(--gn-text); }
+.fi-ta-table > tbody > .fi-ta-row:not(.fi-selected):not(.fi-ta-group-header-row):hover { background-color: var(--gn-hover); }
+
+/* ==== Hauptknöpfe im Dunkeln: Cyan mit dunkler Schrift wie auf der Webseite (--gn-on-accent);
+ *      hell bleibt Filaments Wahl (Cyan-600 mit Weiß = --gn-accent/--gn-on-accent hell). Rot (danger) bleibt Rot. */
+:where(.dark) .fi-btn.fi-color-primary:not(.fi-outlined):not(label):not([aria-pressed]) {
+  --dark-bg: var(--primary-400);
+  --dark-text: var(--gray-950);
+  --dark-hover-bg: var(--primary-300);
+  --dark-hover-text: var(--gray-950);
 }
 
 /* sichtbarer Fokus für Tastatur (Filament zeigt teils nur einen schwachen Ring) */
@@ -43,5 +157,6 @@ html.dark:root {
 
 /* mehr Kontrast: Fokus in Weiß */
 @media (prefers-contrast: more) {
-  html.dark:root { --gn-focus: #ffffff; }
+  html:root { --gn-muted: var(--gray-700); --gn-text-2: var(--gray-950); --gn-line: var(--gray-400); }
+  html.dark:root { --gn-focus: #ffffff; --gn-muted: var(--gray-300); --gn-text-2: var(--gray-50); --gn-line: var(--gray-500); }
 }
