@@ -387,3 +387,18 @@ keine Querzugriffe zwischen Räumen (Mitglieder, Pinnwand, Termine, Warteschlang
 Regeln der Auto-Moderation (Wortliste, Links, Kurz-/Einladungslinks, neue Konten, Spam-Merkmale, Raten, Meldeschwelle) – nur markieren/zurückhalten/ausblenden, nie löschen –,
 Prüfen mit Grund, Hinweis an die Person, Einspruch mit Vier-Augen-Prinzip, Rückmeldungen und Profiltexte (Bereich Webseite), Export/Löschen durch die Besitzer:in,
 Konto-Löschung, Plattform-Sperre (spaces.manage), Admin-Tabs, CSRF.
+
+## 📬 Internes Postfach (9.6: inbox.php, postfach.php, tools/inbox-deliver.php, Root-Script-Block „gn-postfach“)
+
+Reine Tests mit Testdaten (Wegwerf-Datenordner, Test-Konten, kein Postfix, keine echten Mails):
+
+```bash
+php tools/tests/inbox_test.php                  # SQLite
+php my.php tools/tests/inbox_test.php           # gleiche Tests gegen ein lokales Test-MySQL
+bash tools/tests/postfach_root_test.sh          # Postfix-Konfiguration mit Mocks (läuft auch in server_root_test.sh)
+```
+
+Geprüft werden Migration 4 (`inbox_mail`), Adresse `u<ID>@post.<domain>` (auch als OIDC-Ersatz), eigener MIME-Parser (plain, multipart, QP, base64,
+RFC 2047/2231, Zeichensätze), HTML-Bereinigung (Skripte, Styles, `on*`, fremde Bilder, `javascript:`), Zustellung (0 / 65 / 67 / 75, auch als eigener Prozess),
+Obergrenzen 500 Mails / 50 MB, 90 Tage, Zugriff nur auf eigene Mails (Funktionen und HTTP mit CSRF), sowie im Root-Script: Postfix nur auf Loopback + Docker-Gateway,
+`mynetworks` nur Loopback + Docker-Netz, Port 25 nie öffentlich in ufw, SASL-Datei 0600, Panel/Mastodon nur bei Vorgabewerten umgestellt.

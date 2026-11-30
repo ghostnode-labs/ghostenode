@@ -143,6 +143,76 @@ t(inbox_counts($UB)['n'] === 0 && (int)(function () use ($db, $UB) { $s = $db->p
     'Aufräumen: älter als 90 Tage und gelöschte (> 1 Tag) endgültig weg, Frisches bleibt (' . $r . ')');
 t(isset(TASKS['postfach']) && TASKS['postfach'][4] === true, 'Aufgabe „postfach“ im Aufgabenplaner (standardmäßig an)');
 
+// ---------- Zustell-Skript als eigener Prozess (wie von Postfix aufgerufen) ----------
+$pre = $tmp . '/prepend.php';
+file_put_contents($pre, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); ' . (db_is_mysql() ? '$GLOBALS["__db_cfg"] = ' . var_export(db_config(), true) . ';' : ''));
+$run = function (string $rcpt, string $mail, string $extra = '') use ($pre, $root): array {
+    $p = proc_open([PHP_BINARY, '-d', 'auto_prepend_file=' . $pre, '-d', 'display_errors=stderr', $root . '/tools/inbox-deliver.php', $rcpt], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    fwrite($pipes[0], $mail); fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]); stream_get_contents($pipes[2]);
+    return [proc_close($p), $out];
+};
+$before = count(inbox_list($UA));
+[$c1] = $run('u' . $UA . '@post.example.org', "From: Pipe <pipe@example.org>\nSubject: Ueber die Pipe\nMessage-ID: <pipe-1@x>\n\nHallo Pipe\n");
+[$c2, $o2] = $run('u999999@post.example.org', "Subject: x\n\nx");
+[$c3] = $run('--status', '');
+t($c1 === 0 && count(inbox_list($UA)) === $before + 1 && in_array('Ueber die Pipe', array_column(inbox_list($UA), 'subject'), true), 'inbox-deliver.php: Mail von stdin gespeichert, Rückgabe 0');
+t($c2 === 67 && str_contains($o2, '5.1.1'), 'inbox-deliver.php: unbekanntes Konto → 67 mit Text für die Unzustellbar-Meldung');
+file_put_contents($pre, '<?php define("DATA_DIR", "/nonexistent/gn-inbox-test"); function inbox_parse() {}');
+[$c4] = $run('u' . $UA . '@post.example.org', "Subject: x\n\nx");
+t($c3 === 0 && $c4 === 75, 'inbox-deliver.php: Absturz → 75 (Postfix behält die Mail und versucht es später)');
+
+// ---------- postfach.php über HTTP (eingebauter PHP-Server, gleiche Datenbank) ----------
+inbox_deliver("From: Bert-Dienst <b@example.org>\nSubject: Nur fuer Bert\n\nGeheim fuer Bert", 'u' . $UB . '@post.example.org');
+$idB = (int)inbox_list($UB)[0]['id'];
+$idA = 0; foreach (inbox_list($UA) as $r) if ($r['subject'] === 'Ueber die Pipe') $idA = (int)$r['id'];
+inbox_mark($UA, $idA, false);
+file_put_contents($tmp . '/cfg.json', json_encode(db_is_mysql() ? db_config() : null));
+$router = $tmp . '/router.php';
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
+    . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
+    . ' if ($u !== "/postfach.php") { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = "/postfach.php"; require "postfach.php";');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes);
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+function req(string $path, string $jar = '', ?array $post = null, bool $csrf = true): array {
+    global $port;
+    $hdr = ['Origin: http://127.0.0.1:' . $port];
+    if ($post !== null && $csrf) { require_once __DIR__ . '/_csrf.php'; $hdr = array_merge($hdr, test_csrf_hdr($jar)); }
+    $ch = curl_init('http://127.0.0.1:' . $port . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => $hdr]);
+    if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => http_build_query($post)]);
+    if ($jar !== '') curl_setopt_array($ch, [CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
+    $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
+    return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs)];
+}
+try {
+    $r = req('/postfach.php');
+    t($r['code'] === 302 && str_contains($r['head'], 'admin.php?next=postfach.php'), 'HTTP: ohne Anmeldung → Anmeldung');
+    $jar = $tmp . '/jarA'; req('/__testlogin/' . $UA, $jar);
+    $r = req('/postfach.php', $jar);
+    t($r['code'] === 200 && str_contains($r['body'], 'u' . $UA . '@post.example.org') && str_contains($r['body'], 'Ueber die Pipe') && !str_contains($r['body'], 'Nur fuer Bert')
+        && preg_match('/class="pf-grid nx-masonry"/', $r['body']) && preg_match('/class="pf-card sz-xl"/', $r['body']), 'HTTP: Liste im 4er-Raster mit eigener Adresse, nur eigene Mails');
+    t(stripos($r['head'], "Content-Security-Policy: default-src 'self'") !== false && stripos($r['head'], "img-src 'self' data:") !== false && stripos($r['head'], 'Cache-Control: private, no-store') !== false, 'HTTP: eigene CSP (keine fremden Bilder), nicht zwischenspeichern');
+    $r = req('/postfach.php?id=' . $idB, $jar);
+    t($r['code'] === 200 && !str_contains($r['body'], 'Geheim fuer Bert') && str_contains($r['body'], 'gibt es nicht'), 'HTTP: fremde Mail (ID von B) nicht lesbar');
+    $r = req('/postfach.php?id=' . $idA, $jar);
+    t($r['code'] === 200 && str_contains($r['body'], 'Hallo Pipe') && preg_match('/pf-card sz-m" aria-labelledby/', $r['body']) && inbox_get($UA, $idA)['read_at'] !== null, 'HTTP: Lesen öffnet die Mail im Raster und markiert sie gelesen');
+    $r = req('/postfach.php', $jar, ['action' => 'delete', 'id' => $idB]);
+    t($r['code'] === 302 && inbox_get($UB, $idB) !== null, 'HTTP: Löschen einer fremden Mail ändert nichts');
+    $r = req('/postfach.php', $jar, ['action' => 'delete', 'id' => $idA], false);
+    t($r['code'] === 403 && inbox_get($UA, $idA) !== null, 'HTTP: ohne CSRF-Token abgelehnt');
+    $r = req('/postfach.php', $jar, ['action' => 'delete', 'id' => $idA]);
+    t($r['code'] === 302 && inbox_get($UA, $idA) === null, 'HTTP: eigene Mail gelöscht');
+    $r = req('/postfach.php', $jar, ['action' => 'empty']);
+    t(count(inbox_list($UA)) > 0, 'HTTP: Leeren nur mit Bestätigung');
+    $r = req('/postfach.php', $jar, ['action' => 'empty', 'confirm' => '1']);
+    t(inbox_list($UA) === [] && inbox_list($UB) !== [], 'HTTP: Leeren betrifft nur das eigene Postfach');
+} finally { proc_terminate($proc); proc_close($proc); }
+$log = (string)@file_get_contents($tmp . '/srv.log');
+t(!preg_match('/PHP (Warning|Fatal|Notice|Deprecated)/', $log), 'HTTP: keine PHP-Warnungen' . (preg_match('/PHP (Warning|Fatal|Notice|Deprecated)[^\n]*/', $log, $m) ? ' – ' . $m[0] : ''));
+
 // ---------- Seite, Widget, Zustell-Skript (statisch) ----------
 $page = (string)file_get_contents($root . '/postfach.php');
 t(str_contains($page, 'inbox_get($uid,') && str_contains($page, 'inbox_list($uid,') && str_contains($page, 'guard_post()') && !preg_match('/\son[a-z]+="/i', $page) && !preg_match('/<script>/i', $page),

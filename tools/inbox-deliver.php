@@ -11,7 +11,12 @@
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $_SERVER['REMOTE_ADDR'] = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-require_once __DIR__ . '/../inc/core/common.php';
+// Absturz (z. B. Datenbank weg, Programmfehler) → 75: Postfix behält die Mail und versucht es später – nie stillschweigend verlieren
+register_shutdown_function(function () {
+    $e = error_get_last();
+    if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) { fwrite(STDOUT, "4.3.0 Postfach vorübergehend nicht erreichbar.\n"); exit(75); }
+});
+require_once __DIR__ . '/../inc/core/auth.php';
 require_once __DIR__ . '/../inc/modules/inbox.php';
 
 $arg = (string)($argv[1] ?? '');
@@ -29,7 +34,7 @@ if ($arg === '' || $arg[0] === '-') { fwrite(STDERR, "Aufruf: inbox-deliver.php 
 
 $raw = stream_get_contents(STDIN, INBOX_MAX_BYTES + 1);
 if ($raw === false) exit(INBOX_EX_TEMPFAIL);
-$code = inbox_deliver($raw, $arg);
+try { $code = inbox_deliver($raw, $arg); } catch (Throwable $e) { error_log('inbox-deliver: ' . $e->getMessage()); $code = INBOX_EX_TEMPFAIL; }
 if ($code === INBOX_EX_NOUSER) fwrite(STDOUT, "5.1.1 Kein GhostNode-Konto zu dieser Adresse.\n");
 elseif ($code === INBOX_EX_DATAERR) fwrite(STDOUT, "5.3.4 Nachricht zu groß für das Postfach (höchstens 5 MB).\n");
 exit($code);

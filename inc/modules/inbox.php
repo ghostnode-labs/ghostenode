@@ -14,7 +14,7 @@ declare(strict_types=1);
  * Eigener MIME-Parser (RFC 2045–2047, 2231 nur für Dateinamen-Erkennung); Vorbild für Ablauf und Randfälle waren die RFCs selbst,
  * kein fremder Code.
  */
-require_once APP_ROOT . '/inc/core/common.php';
+require_once __DIR__ . '/../core/site.php';
 
 const INBOX_MAX_BYTES = 5 * 1024 * 1024;
 const INBOX_CAP_COUNT = 500;

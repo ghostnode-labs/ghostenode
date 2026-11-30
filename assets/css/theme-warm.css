@@ -840,6 +840,9 @@
 :root[data-site-theme="warm"] .gn-res a small { color: #56544d; }
 :root[data-site-theme="warm"] .gn-res a.sel, :root[data-site-theme="warm"] .gn-res a:hover { background: rgba(217,119,87,0.12); }
 :root[data-site-theme="warm"] .gn-user { color: #2d5a87 !important; border-color: rgba(106,155,204,0.35) !important; }
+:root[data-site-theme="warm"] .gn-mail { color: #8f3e1f; border: 1px solid rgba(217,119,87,0.35); }
+:root[data-site-theme="warm"] .gn-mail b { background: #d97757; color: #141413; }
+:root[data-site-theme="warm"] .gn-mail:hover, :root[data-site-theme="warm"] .gn-mail.on { border-color: #d97757; }
 :root[data-site-theme="warm"] .gn-nav .gn-burger { border: 1px solid rgba(217,119,87,0.35); color: #8f3e1f; }
 @media(max-width:900px) {
 :root[data-site-theme="warm"] .gn-menu { background: rgba(250,249,245,0.97); border-bottom: 1px solid rgba(217,119,87,0.25); }
@@ -1230,6 +1233,11 @@
 :root[data-site-theme="warm"] .ps-tip { background: var(--bg-color, #faf9f5); }
 :root[data-site-theme="warm"] .ps-top-b { background: rgba(176,174,165,0.15); }
 :root[data-site-theme="warm"] .ps-top-b i { background: var(--w-orange); }
+/* ---- postfach.php ---- */
+:root[data-site-theme="warm"] .pf-list a:hover, :root[data-site-theme="warm"] .pf-list a:focus-visible { background: rgba(217,119,87,0.08); }
+:root[data-site-theme="warm"] .pf-list a.on { background: rgba(106,155,204,0.1); outline: 1px solid rgba(106,155,204,0.4); }
+:root[data-site-theme="warm"] .pf-list .new .pf-from, :root[data-site-theme="warm"] .pf-list .new .pf-sub { color: var(--text-color,#8f3e1f); }
+:root[data-site-theme="warm"] .pf-dot { background: var(--w-orange); }
 /* ---- search.php ---- */
 :root[data-site-theme="warm"] .sr-hit { border-bottom: 1px solid rgba(20,20,19,0.1); }
 /* ---- status.php ---- */
