@@ -231,6 +231,7 @@ eval "$(sed -n '/^pel_env_set()/,/^}/p' "$SCRIPT")"
 PEL_DIR=$T/pelenv; PEL_USER=$(id -un); mkdir -p "$PEL_DIR"; printf 'APP_KEY=base64:x\nDB_PASSWORD=\nDB_HOST=a\n' > "$PEL_DIR/.env"; chmod 600 "$PEL_DIR/.env"
 pel_env_set DB_PASSWORD 'ab/&c'; pel_env_set DB_SOCKET /run/mysqld/mysqld.sock
 is "$(grep -c '^DB_PASSWORD=' "$PEL_DIR/.env")/$(sed -n 's/^DB_PASSWORD=//p' "$PEL_DIR/.env")/$(grep -c '^DB_SOCKET=' "$PEL_DIR/.env")/$(stat -c %a "$PEL_DIR/.env")" "1/ab/&c/1/600" "Panel-.env: Passwort ersetzt (keine doppelte Zeile), fehlende Zeile ergänzt, bleibt 0600"
+grep -q 'enthielt Zeichen, die Laravel anders liest' "$SCRIPT" && grep -qF '[[ ! "$PEL_DB_PASS" =~ ^[A-Za-z0-9]{16,}$ ]]' "$SCRIPT"; t $(( $? == 0 )) "Panel: Passwort mit Sonderzeichen wird durch ein reines Buchstaben/Ziffern-Passwort ersetzt"
 grep -q 'Datenbank-Passwort des Panels fehlte – neues erzeugt' "$SCRIPT" && ! grep -q 'die "Datenbank-Passwort des Panels fehlt' "$SCRIPT"; t $(( $? == 0 )) "Panel-Update: fehlendes Datenbank-Passwort bricht nicht mehr ab"
 # ---- 9.4: Block „gn-sec94“ (signierte Updates, Rechte, Docker-Firewall, Backup) – nur Wegwerf-Repos und Testschlüssel
 eval "$(sed -n '/^# >>> gn-sec94/,/^# <<< gn-sec94/p' "$SCRIPT")"

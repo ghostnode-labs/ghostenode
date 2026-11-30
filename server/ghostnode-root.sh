@@ -3560,6 +3560,11 @@ pel_db_setup() {
     local env=$PEL_DIR/.env
     local envpw; envpw=$(sed -n 's/^DB_PASSWORD=//p' "$env" 2>/dev/null | head -n1 | sed "s/^[\"']//; s/[\"']\$//")
     PEL_DB_PASS=${envpw:-${PEL_DB_PASS:-}}   # 9.5.3: die .env gilt (das Panel liest nur sie); pel_save übernimmt den Wert
+    # 9.5.3: Sonderzeichen ($, #, Leerzeichen …) liest Laravel anders als mysql (z. B. „$x“ als Variable) → Anmeldung scheitert.
+    # Nur Buchstaben/Ziffern sind auf beiden Seiten gleich – sonst ein neues Passwort (wird unten in .env und MariaDB gesetzt).
+    if [ -n "$PEL_DB_PASS" ] && [[ ! "$PEL_DB_PASS" =~ ^[A-Za-z0-9]{16,}$ ]]; then
+        PEL_DB_PASS=$(rand 32); warn "Datenbank-Passwort des Panels enthielt Zeichen, die Laravel anders liest – neues erzeugt (nur in $env und $PEL_SECRETS)"
+    fi
     if [ -z "$PEL_DB_PASS" ]; then   # 9.5.3: fehlt überall → neues zufälliges Passwort (wird unten per ALTER USER gesetzt)
         PEL_DB_PASS=$(rand 32); ok "Datenbank-Passwort des Panels fehlte – neues erzeugt (nur in $env und $PEL_SECRETS)"
     fi
