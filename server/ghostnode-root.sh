@@ -2752,6 +2752,7 @@ def status():
     except Exception: pass
     try: out['cloud'] = cloud_info()
     except Exception as e: out['cloud'] = {'configured': False, 'error': str(e)[:200]}
+    out['otp'] = os.path.exists(OTP_KEY)   # 9.6: Webseite zeigt das Feld „Server-Code“ nur, wenn der Agent ihn auch verlangt
     try: out['ssh'] = ssh_info()
     except Exception as e: out['ssh'] = {'error': str(e)[:200]}
     try: out['f2b'] = f2b_info()

@@ -64,6 +64,10 @@ function sv_superusers(): array {
 function sv_is_superuser(?array $u = null): bool { $u = $u ?? current_user(); return $u && empty($u['preview']) && in_array(strtolower((string)$u['username']), array_map(fn($x) => ltrim($x, '@'), sv_superusers()), true); }
 /** 9.5.3 (Besitzerin): zusätzliche Bestätigung (Passwort + 2FA + Server-Code) nur, wenn ausdrücklich eingeschaltet – Standard aus */
 function sv_strict(): bool { return setting('server_stepup', '0') === '1'; }
+/** 9.6: verlangt der Agent einen Server-Code? (Schlüssel aus „ghostnode agent-2fa“ vorhanden – meldet der Agent im Status) */
+function sv_otp_on(): bool { $s = sv_status(); return !empty($s['otp']); }
+/** braucht dieser Auftrag das Feld „Server-Code“? (alles außer Lesen/Sichern, sobald Step-up an ist oder der Agent einen Code verlangt) */
+function sv_needs_code(string $action): bool { return !in_array($action, SV_PLAIN, true) && (sv_strict() || sv_otp_on()); }
 function sv_stepup_ok(?array $u = null): bool {
     $u = $u ?? current_user();
     $s = $_SESSION['sv_stepup'] ?? null;
@@ -92,8 +96,8 @@ function sv_request(string $action, string $arg = '', string $otp = ''): string 
     if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if (!sv_is_superuser()) throw new InvalidArgumentException('Nur Superuser dürfen Server-Aufträge geben – du kannst hier nur schauen. Freischalten auf dem Server: ghostnode superuser @' . (string)(current_user()['username'] ?? 'name'));
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
-    if (sv_critical($action)) {   // 9.4: Step-up auf der Webseite + Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
-        if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
+    if (sv_critical($action) && !sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
+    if (sv_needs_code($action)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
         $otp = preg_replace('/\s+/', '', $otp);
         if (!preg_match('/^\d{6}$/', $otp)) throw new InvalidArgumentException('Bitte den 6-stelligen Server-Code eingeben (Authenticator-Eintrag „GhostNode Server“, eingerichtet mit „ghostnode agent-2fa“ auf dem Server).');
     } else $otp = '';
@@ -193,7 +197,7 @@ function admin_server_view(): void {
     $when = fn($t) => $t ? date('d.m. H:i', (int)$t) : '–';
     $btn = function (string $do, string $label, string $confirm = '', string $arg = '') {
         if (!sv_is_superuser()) return '<button class="btn btn-sm" disabled title="Nur Superuser (ghostnode superuser @name)">' . e($label) . '</button>';
-        $crit = sv_critical(strpos($do, 'restart:') === 0 ? 'restart' : $do);
+        $crit = sv_needs_code(strpos($do, 'restart:') === 0 ? 'restart' : $do);
         return '<form method="POST" style="display:inline"' . ($confirm ? ' onsubmit="return confirm(' . e(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
             . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="' . e($do) . '">'
             . ($arg !== '' ? '<input type="hidden" name="arg" value="' . e($arg) . '">' : '')
@@ -345,7 +349,7 @@ function admin_server_view(): void {
             <form method="POST" style="margin-top:10px"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="ssh_key_add">
                 <label class="field" for="sv-key">Öffentlichen Schlüssel hinzufügen (Inhalt von <code>id_ed25519.pub</code>)</label>
                 <textarea id="sv-key" name="arg" rows="3" placeholder="ssh-ed25519 AAAA… dein-pc" style="width:100%;font-family:monospace;font-size:.78rem"></textarea>
-                <?php if (sv_strict()): ?><input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:8em;margin-top:6px"><?php endif; ?> <button class="btn btn-sm" style="margin-top:6px"<?= sv_is_superuser() ? '' : ' disabled title="Nur Superuser"' ?>>＋ Schlüssel hinzufügen</button></form>
+                <?php if (sv_needs_code('ssh_key_add')): ?><input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:8em;margin-top:6px"><?php endif; ?> <button class="btn btn-sm" style="margin-top:6px"<?= sv_is_superuser() ? '' : ' disabled title="Nur Superuser"' ?>>＋ Schlüssel hinzufügen</button></form>
             <p class="muted small">Schlüssel erzeugen (Windows/Mac/Linux): <code>ssh-keygen -t ed25519</code> – dann den Inhalt der <b>.pub</b>-Datei einfügen. Den privaten Schlüssel nie hier eintragen.</p>
             <?php else: ?><p class="muted">Nach dem nächsten Update des Servers verfügbar.</p><?php endif; ?>
         </div>
