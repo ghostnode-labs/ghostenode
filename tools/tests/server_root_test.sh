@@ -186,6 +186,17 @@ is "$(MUMBLE_INI=$INI mumble_ini_path)" "$INI" "mumble_ini_path: feste Vorgabe h
 (MUMBLE_INI=''; p=$(mumble_ini_path); [[ "$p" == /etc/mumble/mumble-server.ini || "$p" == /etc/mumble-server.ini ]]); t $(( $? == 0 )) "mumble_ini_path: 1.5-Pfad (/etc/mumble/…) oder alter Pfad"
 grep -q 'SystemCallFilter=@system-service' <<<"$(mumble_auth_unit)"; t $(( $? == 0 )) "Unit: Systemaufrufe begrenzt"
 
+# mumble_tls: eigene Zertifikatskopie (mumble-server darf /etc/ghostnode nicht betreten → „Failed to read …/fullchain.pem“)
+LE=$T/le; mkdir -p "$LE"; printf 'CERT\n' > "$LE/fullchain.pem"; printf 'KEY\n' > "$LE/privkey.pem"
+INI3=$T/mumble3.ini; printf '%s\n' 'sslCert=/etc/ghostnode/tls/fullchain.pem' 'sslKey=/etc/ghostnode/tls/privkey.pem' 'users=100' > "$INI3"
+MUMBLE_TLS=$T/mtls MUMBLE_TLS_SRC=$LE mumble_tls "$INI3"; is "$?" "0" "mumble_tls: alter Pfad → geändert"
+grep -qx "sslCert=$T/mtls/fullchain.pem" "$INI3" && grep -qx "sslKey=$T/mtls/privkey.pem" "$INI3"; t $(( $? == 0 )) "mumble_tls: ini zeigt auf die eigene Kopie"
+cmp -s "$LE/privkey.pem" "$T/mtls/privkey.pem" && [ "$(stat -c %a "$T/mtls")" = 750 ] && [ "$(stat -c %a "$T/mtls/privkey.pem")" = 640 ]; t $(( $? == 0 )) "mumble_tls: Kopie vorhanden, Ordner 750, Schlüssel 640"
+MUMBLE_TLS=$T/mtls MUMBLE_TLS_SRC=$LE mumble_tls "$INI3"; is "$?" "1" "mumble_tls: zweiter Lauf ohne Änderung (kein Neustart)"
+printf 'NEU\n' > "$LE/fullchain.pem"; MUMBLE_TLS=$T/mtls MUMBLE_TLS_SRC=$LE mumble_tls "$INI3"; is "$?" "0" "mumble_tls: verlängertes Zertifikat → neu kopiert"
+INI4=$T/mumble4.ini; printf '%s\n' 'sslCert=/etc/ghostnode/tls/fullchain.pem' 'sslKey=/etc/ghostnode/tls/privkey.pem' > "$INI4"
+MUMBLE_TLS=$T/mtls2 MUMBLE_TLS_SRC=$T/fehlt mumble_tls "$INI4"; grep -qx 'sslCert=' "$INI4" && grep -qx 'sslKey=' "$INI4"; t $(( $? == 0 )) "mumble_tls: ohne Zertifikat → alter Pfad geleert (Mumble startet mit eigenem)"
+
 # kv_upsert: PHP-FPM-Pool und web.env der Webseite
 VOICE_WEB_VARS=(GN_VOICE_HOST GN_VOICE_AUTH_SECRET GN_VOICE_SYNC_SECRET)
 P2=$T/pool2.conf; printf '%s\n' '[ghostnode]' 'env[GN_X] = "1"' 'env[GN_VOICE_HOST] = "alt.example.org"' 'env[PATH] = /usr/bin' > "$P2"

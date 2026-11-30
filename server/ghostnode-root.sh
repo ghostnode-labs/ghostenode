@@ -2243,12 +2243,38 @@ setup_mumble_auth() {   # idempotent (install, update, certs): Paket, Benutzer, 
     if [ "$ch" = 1 ] || ! is_active "$MA_UNIT"; then systemctl restart "$MA_UNIT"; fi
     ok "Voice-Authenticator ($MA_UNIT): nur GhostNode-Konten mit Einmal-Token, Ice nur 127.0.0.1; Schlüssel in $MA_ENV"
 }
+MUMBLE_TLS=${MUMBLE_TLS:-/etc/mumble/tls}   # eigene Zertifikatskopie: /etc/ghostnode ist für mumble-server nicht betretbar (root:Webbenutzer 0750)
+mumble_tls() {   # mumble_tls INI – Let's-Encrypt-Kopie für Mumble bereitstellen und sslCert/sslKey darauf zeigen lassen → 0 geändert
+    local ini=$1 src=${MUMBLE_TLS_SRC:-/etc/letsencrypt/live/ghostnode} ch=1
+    [ -f "$ini" ] || return 1
+    # shellcheck disable=SC2034   # Werte werden über den Namen gelesen (mumble_ini_set … VARIABLE)
+    local MT_CERT="$MUMBLE_TLS/fullchain.pem" MT_KEY="$MUMBLE_TLS/privkey.pem" MT_EMPTY=""
+    if [ -s "$src/fullchain.pem" ] && [ -s "$src/privkey.pem" ]; then
+        install -d -m 0750 "$MUMBLE_TLS"
+        if ! cmp -s "$src/fullchain.pem" "$MT_CERT" || ! cmp -s "$src/privkey.pem" "$MT_KEY"; then
+            install -m 0640 "$src/fullchain.pem" "$src/privkey.pem" "$MUMBLE_TLS/"; ch=0
+        fi
+        chgrp mumble-server "$MUMBLE_TLS" "$MT_CERT" "$MT_KEY" 2>/dev/null || true
+        mumble_ini_set "$ini" sslCert MT_CERT && ch=0
+        mumble_ini_set "$ini" sslKey MT_KEY && ch=0
+    elif grep -qE '^sslCert=/etc/ghostnode/' "$ini"; then
+        # alter, für Mumble unlesbarer Pfad ohne Zertifikat zum Kopieren → leer (Mumble erzeugt ein eigenes), statt dass der Dienst nicht startet
+        mumble_ini_set "$ini" sslCert MT_EMPTY && ch=0
+        mumble_ini_set "$ini" sslKey MT_EMPTY && ch=0
+    fi
+    return $ch
+}
 voice_update() {   # „update“: Ice-Einstellungen + Authenticator; mumble-server nur neu starten, wenn sich die Konfiguration geändert hat
     [ "${PTERO:-0}" = 0 ] || return 0
     local ini; ini=$(mumble_ini_path)
     [ -f "$ini" ] || return 0
     step "Mumble-Sprachserver: Voice-Authenticator"
-    if voice_ice_config "$ini"; then svc restart mumble-server; ok "Mumble: Ice-Einstellungen aktualisiert (neu gestartet)"; fi
+    local re=""
+    voice_ice_config "$ini" && re=1
+    # bestehende Server: Verlängerungs-Hook neu schreiben, damit er die Mumble-Kopie mit erneuert
+    [ -f /etc/letsencrypt/renewal-hooks/deploy/ghostnode.sh ] && ! grep -q /etc/mumble/tls /etc/letsencrypt/renewal-hooks/deploy/ghostnode.sh && tls_deploy_hook
+    mumble_tls "$ini" && re=1
+    if [ -n "$re" ] || ! is_active mumble-server; then svc restart mumble-server; ok "Mumble: Einstellungen/Zertifikat aktualisiert (neu gestartet)"; fi
     setup_mumble_auth
 }
 voice_check() {   # für „check“: Authenticator läuft, ist angemeldet, Ice nur lokal
@@ -2288,10 +2314,7 @@ setup_voice() {
     setini allowhtml true
     # Voice 2.0: Ice nur lokal + Geheimnis, Serverpasswort (zweite Sperre) – Werte über die Umgebung, nicht über sed/Kommandozeile
     voice_ice_config "$ini" || true
-    if [ -s /etc/ghostnode/tls/fullchain.pem ]; then
-        setini sslCert /etc/ghostnode/tls/fullchain.pem; setini sslKey /etc/ghostnode/tls/privkey.pem
-        chgrp mumble-server /etc/ghostnode/tls /etc/ghostnode/tls/*.pem 2>/dev/null || true; chmod 750 /etc/ghostnode/tls
-    fi
+    mumble_tls "$ini" || true
     # SuperUser-Passwort setzen (Verwaltung im Mumble-Client: als „SuperUser“ anmelden) – über stdin (-readsupw), damit es nie in der
     # Prozessliste oder einem Protokoll steht; vor dem Start, damit Mumble kein eigenes Zufallspasswort erzeugt und ins Protokoll schreibt
     mumble_supw() { printf '%s\n' "$MUMBLE_SUPW" | runuser -u mumble-server -- "$bin" -ini "$ini" -readsupw >/dev/null 2>&1; }
@@ -2299,7 +2322,7 @@ setup_voice() {
     mumble_supw || { svc enable mumble-server; svc restart mumble-server; sleep 2; mumble_supw || mumble_supw_root; } \
         || warn "SuperUser-Passwort ließ sich nicht setzen – später: $bin -ini $ini -readsupw (Passwort steht in $CRED)"
     svc enable mumble-server; svc restart mumble-server
-    ok "Mumble auf Port 64738 (TCP/UDP), Ice nur 127.0.0.1$([ -n "${MUMBLE_PASS:-}" ] && echo ', eigenes Serverpasswort' || echo ', Serverpasswort zufällig (niemandem bekannt)')$([ -s /etc/ghostnode/tls/fullchain.pem ] && echo ', Zertifikat von Lets Encrypt'); SuperUser-Passwort in $CRED"
+    ok "Mumble auf Port 64738 (TCP/UDP), Ice nur 127.0.0.1$([ -n "${MUMBLE_PASS:-}" ] && echo ', eigenes Serverpasswort' || echo ', Serverpasswort zufällig (niemandem bekannt)')$([ -s "$MUMBLE_TLS/fullchain.pem" ] && echo ', Zertifikat von Lets Encrypt'); SuperUser-Passwort in $CRED"
     setup_mumble_auth
 }
 
@@ -3135,6 +3158,27 @@ setup_docker_fw() {
     else warn "Docker-Firewall (DOCKER-USER) ließ sich nicht setzen – iptables prüfen."; fi
 }
 
+tls_deploy_hook() {   # Verlängerungs-Hook (install/certs/update): Kopien für coturn, vsftpd, Mumble; Dienste neu laden
+    install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+    # Kopie für coturn und vsftpd (eigene Benutzer) – wird bei jeder Verlängerung erneuert
+    cat > /etc/letsencrypt/renewal-hooks/deploy/ghostnode.sh <<'EOF'
+#!/bin/sh
+# Zertifikat für coturn und vsftpd bereitstellen (erzeugt von ghostnode-root.sh)
+L=/etc/letsencrypt/live/ghostnode
+install -d -m 0750 /etc/ghostnode/tls /etc/coturn/certs
+install -m 0640 "$L/fullchain.pem" "$L/privkey.pem" /etc/ghostnode/tls/
+install -m 0640 "$L/fullchain.pem" "$L/privkey.pem" /etc/coturn/certs/
+chgrp -R turnserver /etc/coturn/certs 2>/dev/null || true
+if getent group mumble-server >/dev/null 2>&1; then
+    install -d -m 0750 -g mumble-server /etc/mumble/tls
+    install -m 0640 -g mumble-server "$L/fullchain.pem" "$L/privkey.pem" /etc/mumble/tls/
+fi
+for s in coturn vsftpd mumble-server; do (systemctl try-restart "$s" || service "$s" restart) >/dev/null 2>&1 || true; done
+(systemctl try-reload-or-restart postfix || true) >/dev/null 2>&1
+for s in apache2 nginx; do (systemctl try-reload-or-restart "$s" || service "$s" reload) >/dev/null 2>&1 || true; done
+EOF
+    chmod 755 /etc/letsencrypt/renewal-hooks/deploy/ghostnode.sh
+}
 setup_tls() {
     step "Zertifikate (Let's Encrypt)"
     [ "$NO_TLS" = 1 ] && { warn "--no-tls: keine Zertifikate. Später: $0 certs"; return; }
@@ -3167,21 +3211,7 @@ setup_tls() {
     else
         certbot --apache --non-interactive --agree-tos -m "$LE_EMAIL" --redirect --expand --cert-name ghostnode "${names[@]}" >/dev/null
     fi
-    # Kopie für coturn und vsftpd (eigene Benutzer) – wird bei jeder Verlängerung erneuert
-    cat > /etc/letsencrypt/renewal-hooks/deploy/ghostnode.sh <<'EOF'
-#!/bin/sh
-# Zertifikat für coturn und vsftpd bereitstellen (erzeugt von ghostnode-root.sh)
-L=/etc/letsencrypt/live/ghostnode
-install -d -m 0750 /etc/ghostnode/tls /etc/coturn/certs
-install -m 0640 "$L/fullchain.pem" "$L/privkey.pem" /etc/ghostnode/tls/
-install -m 0640 "$L/fullchain.pem" "$L/privkey.pem" /etc/coturn/certs/
-chgrp -R turnserver /etc/coturn/certs 2>/dev/null || true
-chgrp mumble-server /etc/ghostnode/tls /etc/ghostnode/tls/*.pem 2>/dev/null && chmod 750 /etc/ghostnode/tls
-for s in coturn vsftpd mumble-server; do (systemctl try-restart "$s" || service "$s" restart) >/dev/null 2>&1 || true; done
-(systemctl try-reload-or-restart postfix || true) >/dev/null 2>&1
-for s in apache2 nginx; do (systemctl try-reload-or-restart "$s" || service "$s" reload) >/dev/null 2>&1 || true; done
-EOF
-    chmod 755 /etc/letsencrypt/renewal-hooks/deploy/ghostnode.sh
+    tls_deploy_hook
     /etc/letsencrypt/renewal-hooks/deploy/ghostnode.sh
     ok "Zertifikat „ghostnode“ für: ${names[*]//-d /}; Verlängerung automatisch (certbot.timer)"
     # TURN/FTPS jetzt mit TLS neu schreiben
