@@ -5191,7 +5191,9 @@ rest = old.gsub(/#{Regexp.escape(b)}.*?#{Regexp.escape(e)}/m, "").strip
 neu = [rest, (on ? b + "\n" + css + "\n" + e : "")].reject(&:empty?).join("\n\n")
 neu += "\n" unless neu.empty?
 if neu == old then puts "GNCSS=same"
-else Setting.custom_css = (neu.empty? ? nil : neu); Rails.cache.delete(:setting_digest_custom_css); puts "GNCSS=changed" end'
+else Setting.custom_css = (neu.empty? ? nil : neu); Rails.cache.delete(:setting_digest_custom_css); puts "GNCSS=changed" end
+st = Setting.site_title.to_s.strip   # Servername nur ändern, solange er noch die Vorgabe ist – ein eigener Name des Admins bleibt
+if on && (st.empty? || st.casecmp?("mastodon")) then Setting.site_title = "GhostNode Sozial"; puts "GNTITLE=changed" end'
 mstdn_rails_in() {   # mstdn_rails_in ARGS… – im laufenden „web“-Container (sonst Wegwerf-Container); stdin wird durchgereicht
     if mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -qx web; then mstdn_dc exec -T "$@"
     else mstdn_dc run --rm -T "$@"; fi

@@ -242,6 +242,45 @@ html[data-color-scheme='light'][data-contrast='high'] {
 .dashboard__counters > div > a:focus-visible { background: var(--color-bg-brand-softest); }
 .dashboard__counters__label { color: var(--color-text-secondary); }
 
+/* ---- Name „GhostNode Sozial“ statt des Mastodon-Schriftzugs (Seitenleiste, Anmeldeseiten, Verwaltung).
+ * Stellen gelesen in Mastodon v4.7.6: components/logo.tsx (WordmarkLogo in .column-link--logo), helpers/branding_helper.rb,
+ * layouts/auth.html.haml (.logo-container), layouts/admin.html.haml (.sidebar > a > img.logo). Nur ausblenden + eigener Text –
+ * der Linkname kommt aus dem erzeugten Text (Screenreader lesen „GhostNode Sozial“). */
+.column-link--logo .logo--wordmark,
+.logo-container .logo--wordmark,
+.admin-wrapper .sidebar > a > .logo { display: none !important; }
+.column-link--logo::before,
+.logo-container > a::before,
+.logo-container:not(:has(> a))::before,
+.admin-wrapper .sidebar > a:has(> .logo)::before {
+  content: "👻 GhostNode";
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 1.5rem;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+.column-link--logo::after,
+.logo-container > a::after,
+.logo-container:not(:has(> a))::after,
+.admin-wrapper .sidebar > a:has(> .logo)::after {
+  content: " Sozial";
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  color: var(--color-text-brand);
+  white-space: pre;
+}
+.column-link--logo,
+.logo-container > a,
+.admin-wrapper .sidebar > a:has(> .logo) { display: inline-flex; align-items: baseline; text-decoration: none; }
+.logo-container { text-align: center; }
+.admin-wrapper .sidebar > a:has(> .logo)::before,
+.admin-wrapper .sidebar > a:has(> .logo)::after { font-size: 1.15rem; }
+
 /* ---- sichtbarer Fokus (Tastatur) */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--gn-focus, #f3c262) !important;

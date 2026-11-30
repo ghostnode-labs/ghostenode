@@ -200,7 +200,7 @@ ADM=$(sed -n '/==== Verwaltung/,/---- sichtbarer Fokus/p' "$CSSF")
 miss=""; for sel in '.admin-wrapper .sidebar-wrapper' '.simple-navigation-active-leaf > a::before' 'li:has(> ul) > a' '.content__heading__tabs a' '.table > thead > tr > th' '.batch-table__row' '.dashboard__counters' '.flash-message'; do grep -qF -- "$sel" <<<"$ADM" || miss="$miss $sel"; done
 [ -n "$ADM" ] && [ -z "$miss" ]; t $(( $? == 0 )) "Theme: Verwaltung – Seitenleiste, Gruppen, Reiter, Tabellen, Kacheln, Meldungen gestaltet$miss"
 ! grep -qE '#[0-9a-fA-F]{3,8}\b|rgba?\(' <<<"$ADM"; t $(( $? == 0 )) "Theme: Verwaltung nur über Variablen (hell/dunkel/Kontrast automatisch)"
-! grep -oiE 'font-size:[^;]+' "$CSSF" | grep -vqE 'font-size: *(0\.75rem|0\.8125rem|0\.875rem|1rem|inherit)$'; t $(( $? == 0 )) "Theme: keine Schrift unter 12px"
+! grep -oiE 'font-size:[^;]+' "$CSSF" | grep -vqE 'font-size: *(0\.75rem|0\.8125rem|0\.875rem|[1-9](\.[0-9]+)?rem|inherit)$'; t $(( $? == 0 )) "Theme: keine Schrift unter 12px"
 
 ARGV_LOG=$T/theme.argv; STDIN_LOG=$T/theme.stdin
 mstdn_dc() { printf '%s\n' "$*" >> "$ARGV_LOG"; case "$*" in ps*) echo web; return 0 ;; esac; cat > "$STDIN_LOG"; echo "GNCSS=${THEME_RESULT:-changed}"; }
@@ -237,8 +237,11 @@ if command -v ruby >/dev/null; then
 require 'json'
 F = ENV['GN_STATE']
 class Setting
-  def self.custom_css; v = JSON.parse(File.read(F))['css']; v; end
-  def self.custom_css=(v); File.write(F, JSON.dump('css' => v)); end
+  def self.st; JSON.parse(File.read(F)); end
+  def self.custom_css; st['css']; end
+  def self.custom_css=(v); File.write(F, JSON.dump(st.merge('css' => v))); end
+  def self.site_title; st.key?('title') ? st['title'] : 'Mastodon'; end
+  def self.site_title=(v); File.write(F, JSON.dump(st.merge('title' => v))); end
 end
 module Rails; class C; def delete(k); File.write(F + '.cache', k.to_s); end; end; def self.cache; C.new; end; end
 eval(ENV['GN_CODE'])
@@ -247,7 +250,8 @@ RB
     rbcss() { ruby -rjson -e 'v = JSON.parse(File.read(ARGV[0]))["css"]; print(v.nil? ? "<nil>" : v)' "$T/rb.json"; }
     printf '%s' '{"css":".eigen { color: red; }\n"}' > "$T/rb.json"
     o1=$(rb an "$CSSF"); c1=$(rbcss)
-    is "$o1" "GNCSS=changed" "Ruby: erstes „an“ ändert die Einstellung"
+    is "$o1" "GNCSS=changed"$'\n'"GNTITLE=changed" "Ruby: erstes „an“ ändert die Einstellung (und den Vorgabe-Namen)"
+    is "$(ruby -rjson -e 'print JSON.parse(File.read(ARGV[0]))["title"]' "$T/rb.json")" "GhostNode Sozial" "Ruby: Servername „Mastodon“ → „GhostNode Sozial“"
     [[ "$c1" == ".eigen { color: red; }"*'/* >>> ghostnode-theme */'*'--color-text-brand: #38d5e6;'*'/* <<< ghostnode-theme */' ]]; t $(( $? == 0 )) "Ruby: eigenes CSS des Admins bleibt, GhostNode-Abschnitt dahinter"
     is "$(cat "$T/rb.json.cache")" "setting_digest_custom_css" "Ruby: Cache-Schlüssel des CSS-Digests gelöscht (neue Datei-Adresse)"
     o2=$(rb an "$CSSF"); is "$o2" "GNCSS=same" "Ruby: zweites „an“ ohne Änderung (idempotent)"
@@ -255,6 +259,9 @@ RB
     is "$o3/$c3" "GNCSS=changed/.eigen { color: red; }" "Ruby: „aus“ entfernt nur den GhostNode-Abschnitt"
     printf '%s' '{"css":null}' > "$T/rb.json"; o4=$(rb aus); is "$o4" "GNCSS=same" "Ruby: „aus“ ohne CSS → unverändert"
     rb an "$CSSF" >/dev/null; rb aus >/dev/null; is "$(rbcss)" "<nil>" "Ruby: nur GhostNode-CSS → „aus“ leert die Einstellung"
+    printf '%s' '{"css":null,"title":"Mein Server"}' > "$T/rb.json"; o6=$(rb an "$CSSF")
+    is "$o6/$(ruby -rjson -e 'print JSON.parse(File.read(ARGV[0]))["title"]' "$T/rb.json")" "GNCSS=changed/Mein Server" "Ruby: eigener Servername des Admins bleibt"
+    printf '%s' '{"css":null}' > "$T/rb.json"
     o5=$(rb an /dev/null); [[ "$o5" == *GNCSS=leer* ]] && [ "$(rbcss)" = "<nil>" ]; t $(( $? == 0 )) "Ruby: leeres CSS über stdin → Abbruch, nichts geschrieben"
 fi
 
