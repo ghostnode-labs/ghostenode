@@ -204,7 +204,7 @@ $rm_default = [
     'VRChat-Poster: alte Bild-Adressen bleiben gültig (Welten nutzen sie fest)' => 'done', 'VRC Nexus: neue Server-Adressen per Update, alte als Rückfall' => 'done',
     'HypeRate-Weiterleitung und Nexus-Dienste auf Subdomains der neuen Domain' => 'done', 'Discord, GitHub, Patreon und Downloads auf die neue Adresse umstellen' => 'wip',
     'Einheitlicher Kopfbereich mit Menü auf allen Seiten (statt einzelner Zurück-Links)' => 'done', 'Mobiles Menü und durchgehend handytaugliche Seiten' => 'done',
-    'Anmelden mit Discord oder dem Nexus-Konto (VRChat-ID)' => 'wip', 'Passkeys und Zwei-Faktor-Anmeldung' => 'wip',
+    'Anmelden mit Discord oder dem Nexus-Konto (VRChat-ID)' => 'wip', 'Passkeys und Zwei-Faktor-Anmeldung' => 'done',
     'Persönliches Dashboard: Widgets per Drag & Drop anordnen' => 'done', 'Benachrichtigungen auf der Website (neue Poster, Events, Releases)' => 'wip',
     'Download-Center: alle Versionen, Changelog, Prüfsummen, Android und Windows' => 'wip', 'Nexus-Web-Dashboard: Freunde, Welten, Kalender im Browser' => 'done',
     'Poster 2.0: Zeitplan-Kalender, Statistiken, Freigaben für Gruppen' => 'wip', 'Öffentlicher Event-Kalender mit VRChat-Gruppen-Events' => 'done',

@@ -960,3 +960,58 @@ Marktplatz: Meldungen & Prüfungen	Marketplace: reports & reviews	Marketplace : 
 VIP-Einträge warten	VIP entries waiting	Entrées VIP en attente	VIP エントリー待ち
 Creator-Meldungen	Creator reports	Signalements créateurs	クリエイターの報告
 Fehlversuche (# Std.) · # IP gesperrt	Failed attempts (# h) · # IP blocked	Échecs (# h) · # IP bloquée(s)	失敗（# 時間）· # IP ブロック
+// 9.7 Passkeys & Sicherheitsschlüssel, Sicherheitsstufen
+🔑 Mit Passkey anmelden	🔑 Sign in with a passkey	🔑 Se connecter avec une clé d'accès	🔑 パスキーでサインイン
+🗝️ Mit Sicherheitsschlüssel anmelden	🗝️ Sign in with a security key	🗝️ Se connecter avec une clé de sécurité	🗝️ セキュリティキーでサインイン
+Ohne Passwort nur mit PIN, Fingerabdruck oder Gesicht am Gerät bzw. Stick. Stick ohne gespeicherte Anmeldung? Erst oben den Benutzernamen eintragen.	Without a password only with PIN, fingerprint or face on the device or key. Key without a stored sign-in? Enter your username above first.	Sans mot de passe uniquement avec PIN, empreinte ou visage sur l'appareil ou la clé. Clé sans connexion enregistrée ? Saisissez d'abord votre nom d'utilisateur ci-dessus.	パスワードなしは端末またはキーのPIN・指紋・顔認証がある場合のみ。サインイン情報が保存されていないキーの場合は、先に上でユーザー名を入力してください。
+🔑 Mit Passkey bestätigen	🔑 Confirm with a passkey	🔑 Confirmer avec une clé d'accès	🔑 パスキーで確認
+🗝️ Mit Sicherheitsschlüssel bestätigen	🗝️ Confirm with a security key	🗝️ Confirmer avec une clé de sécurité	🗝️ セキュリティキーで確認
+// 🔑 Passkeys & Sicherheitsschlüssel	// 🔑 Passkeys & security keys	// 🔑 Clés d'accès et clés de sécurité	// 🔑 パスキーとセキュリティキー
+Tipp: Richte zwei ein (z. B. Handy und Stick), falls einer verloren geht.	Tip: set up two (e.g. phone and key) in case you lose one.	Astuce : configurez-en deux (p. ex. téléphone et clé) au cas où vous en perdriez une.	ヒント：紛失に備えて2つ（例：スマホとキー）登録しましょう。
+Dieser Browser kann keine Passkeys – zum Einrichten bitte einen aktuellen Browser nutzen.	This browser does not support passkeys – please use an up-to-date browser to set one up.	Ce navigateur ne prend pas en charge les clés d'accès – utilisez un navigateur à jour pour en configurer une.	このブラウザーはパスキーに対応していません。最新のブラウザーで設定してください。
+＋ Passkey oder Sicherheitsschlüssel hinzufügen	＋ Add a passkey or security key	＋ Ajouter une clé d'accès ou de sécurité	＋ パスキーまたはセキュリティキーを追加
+Umbenennen oder entfernen	Rename or remove	Renommer ou supprimer	名前を変更または削除
+Umbenennen	Rename	Renommer	名前を変更
+Als Sicherheitsschlüssel eintragen	Mark as security key	Marquer comme clé de sécurité	セキュリティキーとして登録
+Art unklar – ist das ein Stick (YubiKey o. ä.)?	Type unclear – is this a hardware key (YubiKey or similar)?	Type incertain – s'agit-il d'une clé matérielle (YubiKey ou similaire) ?	種類が不明です。ハードウェアキー（YubiKeyなど）ですか？
+Passkey (synchronisiert)	Passkey (synced)	Clé d'accès (synchronisée)	パスキー（同期）
+Passkey (auf dem Gerät)	Passkey (on this device)	Clé d'accès (sur l'appareil)	パスキー（端末内）
+Sicherheitsschlüssel (Stick)	Security key (hardware)	Clé de sécurité (matérielle)	セキュリティキー（ハードウェア）
+noch nie benutzt	never used	jamais utilisée	未使用
+// 🛡️ Sicherheitsstufe	// 🛡️ Security level	// 🛡️ Niveau de sécurité	// 🛡️ セキュリティレベル
+Stufe wählen	Choose level	Choisir le niveau	レベルを選択
+Stufe speichern	Save level	Enregistrer le niveau	レベルを保存
+Standard	Standard	Standard	標準
+🔑 Passkey bestätigen	🔑 Confirm passkey	🔑 Confirmer la clé d'accès	🔑 パスキーを確認
+🗝️ Sicherheitsschlüssel bestätigen	🗝️ Confirm security key	🗝️ Confirmer la clé de sécurité	🗝️ セキュリティキーを確認
+Bitte Passkey bestätigen bzw. Sicherheitsschlüssel berühren …	Please confirm the passkey or touch the security key …	Veuillez confirmer la clé d'accès ou toucher la clé de sécurité …	パスキーを確認するか、セキュリティキーに触れてください…
+Bitte den neuen Passkey bzw. Sicherheitsschlüssel bestätigen …	Please confirm the new passkey or security key …	Veuillez confirmer la nouvelle clé d'accès ou de sécurité …	新しいパスキーまたはセキュリティキーを確認してください…
+Erst mit einem vorhandenen Passkey bestätigen …	First confirm with an existing passkey …	Confirmez d'abord avec une clé d'accès existante …	まず既存のパスキーで確認してください…
+Bitte mit einem Passkey bestätigen …	Please confirm with a passkey …	Veuillez confirmer avec une clé d'accès …	パスキーで確認してください…
+Bitte den Sicherheitsschlüssel berühren …	Please touch the security key …	Veuillez toucher la clé de sécurité …	セキュリティキーに触れてください…
+Bitte Passkey bestätigen …	Please confirm the passkey …	Veuillez confirmer la clé d'accès …	パスキーを確認してください…
+Bestätigt – gilt 2 Minuten.	Confirmed – valid for 2 minutes.	Confirmé – valable 2 minutes.	確認しました（2分間有効）。
+Bestätigt – jetzt noch den nächsten Faktor.	Confirmed – now the next factor.	Confirmé – maintenant le facteur suivant.	確認しました。次の要素に進んでください。
+Angemeldet – einen Moment …	Signed in – one moment …	Connecté – un instant …	サインインしました…
+Passkey bestätigt	Passkey confirmed	Clé d'accès confirmée	パスキーを確認しました
+Sicherheitsschlüssel bestätigt	Security key confirmed	Clé de sécurité confirmée	セキュリティキーを確認しました
+Abgebrochen.	Cancelled.	Annulé.	キャンセルしました。
+Abgebrochen – oder der Browser hat die Anfrage nicht erlaubt. Bitte noch einmal versuchen.	Cancelled – or the browser did not allow the request. Please try again.	Annulé – ou le navigateur n'a pas autorisé la demande. Veuillez réessayer.	キャンセルされたか、ブラウザーが要求を許可しませんでした。もう一度お試しください。
+Zeitüberschreitung – der Schlüssel hat nicht rechtzeitig geantwortet. Bitte noch einmal versuchen.	Timed out – the key did not respond in time. Please try again.	Délai dépassé – la clé n'a pas répondu à temps. Veuillez réessayer.	タイムアウト：キーが時間内に応答しませんでした。もう一度お試しください。
+Dieser Schlüssel ist für dein Konto schon eingetragen.	This key is already registered for your account.	Cette clé est déjà enregistrée pour votre compte.	このキーはすでにアカウントに登録されています。
+Stick nicht erkannt – bitte einstecken bzw. an das Handy halten und erneut versuchen.	Key not detected – please plug it in or hold it to the phone and try again.	Clé non détectée – branchez-la ou approchez-la du téléphone et réessayez.	キーが検出されません。差し込むかスマホにかざして、もう一度お試しください。
+Dein Browser oder Schlüssel unterstützt das nicht.	Your browser or key does not support this.	Votre navigateur ou votre clé ne le prend pas en charge.	お使いのブラウザーまたはキーは対応していません。
+Nur über die sichere Adresse der Webseite (https) möglich.	Only possible via the website's secure address (https).	Possible uniquement via l'adresse sécurisée du site (https).	サイトの安全なアドレス（https）からのみ利用できます。
+Der Schlüssel kann dich nicht prüfen (PIN/Fingerabdruck fehlt) – bitte am Schlüssel einrichten.	The key cannot verify you (no PIN/fingerprint) – please set this up on the key.	La clé ne peut pas vous vérifier (PIN/empreinte manquant) – configurez-la sur la clé.	キーで本人確認できません（PIN/指紋なし）。キーで設定してください。
+Stick nicht erkannt oder der Schlüssel hat einen Fehler gemeldet.	Key not detected or the key reported an error.	Clé non détectée ou la clé a signalé une erreur.	キーが検出されないか、キーがエラーを報告しました。
+Unbekannter Fehler.	Unknown error.	Erreur inconnue.	不明なエラー。
+Antwort der Webseite unlesbar.	Unreadable response from the website.	Réponse du site illisible.	サイトからの応答を読み取れません。
+Gespeichert.	Saved.	Enregistré.	保存しました。
+Anmelden mit Fingerabdruck, Gesicht oder Geräte-PIN – oder mit einem USB-/NFC-Stick (z. B. YubiKey). Ein Passkey zählt als zweiter Faktor; mit PIN oder Biometrie am Gerät klappt auch „Mit Passkey anmelden“ ganz ohne Passwort.	Sign in with fingerprint, face or device PIN – or with a USB/NFC key (e.g. YubiKey). A passkey counts as a second factor; with PIN or biometrics on the device, “Sign in with a passkey” works without any password.	Connectez-vous avec empreinte, visage ou PIN de l'appareil – ou avec une clé USB/NFC (p. ex. YubiKey). Une clé d'accès compte comme second facteur ; avec PIN ou biométrie sur l'appareil, « Se connecter avec une clé d'accès » fonctionne sans mot de passe.	指紋・顔・端末PIN、またはUSB/NFCキー（YubiKeyなど）でサインインできます。パスキーは第2要素として数えられ、端末でPINや生体認証を使えば「パスキーでサインイン」でパスワードなしでもサインインできます。
+Lege fest, wie viele Faktoren deine Anmeldung braucht. Welche du benutzt, entscheidest du bei jeder Anmeldung selbst. „Mit Passkey anmelden“ ersetzt das Passwort und zählt als Passkey – fehlende Faktoren werden danach abgefragt.	Choose how many factors your sign-in needs. You decide at each sign-in which ones you use. “Sign in with a passkey” replaces the password and counts as the passkey – missing factors are asked for afterwards.	Choisissez combien de facteurs votre connexion exige. Vous décidez à chaque connexion lesquels utiliser. « Se connecter avec une clé d'accès » remplace le mot de passe et compte comme clé d'accès – les facteurs manquants sont demandés ensuite.	サインインに必要な要素の数を選びます。どれを使うかは毎回自分で決められます。「パスキーでサインイン」はパスワードの代わりになりパスキーとして数えられ、不足している要素はその後に求められます。
+Passwort + ein zweiter Faktor, falls einer eingerichtet ist (wie bisher)	Password + a second factor, if one is set up (as before)	Mot de passe + un second facteur, s'il est configuré (comme avant)	パスワード＋第2要素（設定されている場合、従来どおり）
+Passwort + einer davon: Code, Passkey oder Sicherheitsschlüssel – du wählst beim Anmelden	Password + one of: code, passkey or security key – you choose when signing in	Mot de passe + l'un d'eux : code, clé d'accès ou clé de sécurité – vous choisissez à la connexion	パスワード＋コード・パスキー・セキュリティキーのいずれか（サインイン時に選択）
+Passwort + zwei verschiedene Arten – du wählst beim Anmelden, welche zwei	Password + two different types – you choose which two when signing in	Mot de passe + deux types différents – vous choisissez lesquels à la connexion	パスワード＋異なる2種類（サインイン時にどの2つか選択）
+Passwort + Code + Passkey + Sicherheitsschlüssel (alle drei)	Password + code + passkey + security key (all three)	Mot de passe + code + clé d'accès + clé de sécurité (les trois)	パスワード＋コード＋パスキー＋セキュリティキー（3つすべて）
+Name (z. B. „YubiKey blau“, „Handy“)	Name (e.g. “blue YubiKey”, “phone”)	Nom (p. ex. « YubiKey bleue », « téléphone »)	名前（例：「青いYubiKey」「スマホ」）
+Bestätige mit einem zweiten Faktor	Confirm with a second factor	Confirmez avec un second facteur	第2要素で確認してください
