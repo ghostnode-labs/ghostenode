@@ -263,6 +263,32 @@ RB
     is "$o6/$(ruby -rjson -e 'print JSON.parse(File.read(ARGV[0]))["title"]' "$T/rb.json")" "GNCSS=changed/Mein Server" "Ruby: eigener Servername des Admins bleibt"
     printf '%s' '{"css":null}' > "$T/rb.json"
     o5=$(rb an /dev/null); [[ "$o5" == *GNCSS=leer* ]] && [ "$(rbcss)" = "<nil>" ]; t $(( $? == 0 )) "Ruby: leeres CSS über stdin → Abbruch, nichts geschrieben"
+    # Maskottchen: SiteUpload-Nachbau (Datei = Bytes in einer Zustandsdatei)
+    MS=$T/mascot.state; MS_STUB=$T/mstub.rb
+    cat > "$MS_STUB" <<'RB'
+F = ENV['GN_MSTATE']
+class FileStub; def initialize(b); @b = b; end; def present?; !@b.nil? && !@b.empty?; end; end
+class SiteUpload
+  attr_accessor :var
+  def self.find_by(var:); File.exist?(F) ? (u = new(var: var); u.instance_variable_set(:@bytes, File.binread(F)); u) : nil; end
+  def initialize(var:); @var = var; end
+  def file; FileStub.new(@bytes); end
+  def file=(t); @bytes = t.read; end
+  def save!; File.binwrite(F, @bytes); end
+  def destroy!; File.delete(F); end
+end
+eval(ENV['GN_CODE'])
+RB
+    mrb() { GN_MSTATE=$MS GN_CODE=$MSTDN_MASCOT_RB GN_MASCOT=$1 GN_FORCE=${2:-0} ruby "$MS_STUB" < "${3:-/dev/null}" 2>&1; }
+    MSTDN_MASCOT_DIR=$HERE/../../server/themes; FOX=$(mstdn_mascot_png fuchs); GEIST=$(mstdn_mascot_png geist)
+    [ -s "$FOX" ] && [ -s "$GEIST" ]; t $(( $? == 0 )) "Maskottchen: beide PNGs im Repo (Geisterfuchs, Geistling)"
+    rm -f "$MS"; is "$(mrb fuchs 0 "$FOX")" "GNMASCOT=changed" "Maskottchen: ohne vorhandenes → gesetzt"
+    cmp -s "$MS" "$FOX"; t $(( $? == 0 )) "Maskottchen: Datei unverändert übernommen"
+    is "$(mrb geist 0 "$GEIST")" "GNMASCOT=kept" "Maskottchen: vorhandenes bleibt beim Update (eigenes des Admins)"
+    is "$(mrb geist 1 "$GEIST")" "GNMASCOT=changed" "Maskottchen: ausdrücklich gewählt → ersetzt"
+    cmp -s "$MS" "$GEIST"; t $(( $? == 0 )) "Maskottchen: jetzt Geistling"
+    o=$(mrb fuchs 1 "$CSSF"); [[ "$o" == *GNMASCOT=leer* ]] && cmp -s "$MS" "$GEIST"; t $(( $? == 0 )) "Maskottchen: keine PNG über stdin → Abbruch, nichts geändert"
+    is "$(mrb aus)" "GNMASCOT=removed" "Maskottchen: „aus“ entfernt"; is "$(mrb aus)" "GNMASCOT=same" "Maskottchen: „aus“ ohne → unverändert"
 fi
 
 # ---- Einbindung ins Script (Hilfe, Vervollständigung, install --rolle=social, update, check, Agent, Admin-Karte)

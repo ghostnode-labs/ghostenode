@@ -176,6 +176,7 @@ ${b}Einstellungen${z}
   mastodon [status|install|update|remove|logs]    Mastodon auf social.<domain> – optional (Docker Compose)
            admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
            theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
+           maskottchen [fuchs|geist|aus]           eigenes Maskottchen (Standard: Geisterfuchs, nur wenn noch keins da ist)
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
@@ -4494,7 +4495,7 @@ MSTDN_NGINX_DIR=/etc/nginx
 MSTDN_CRON_FILE=/etc/cron.d/ghostnode-mastodon
 MSTDN_PFLEGE=/usr/local/sbin/ghostnode-mastodon-pflege
 MSTDN_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
-MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME MSTDN_SSO_AUTO)
+MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME MSTDN_SSO_AUTO MSTDN_MASCOT)
 
 mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
 mstdn_load() {
@@ -5154,6 +5155,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     MSTDN_INSTALLED=$MSTDN_VERSION; mstdn_save
     mstdn_unit
     if [ "$MSTDN_THEME" = 1 ]; then mstdn_theme_apply an || true; fi   # GhostNode-Look; ein Fehler hält das Update nie auf
+    if [ "$MSTDN_THEME" = 1 ] && [ "${MSTDN_MASCOT:-fuchs}" != aus ]; then mstdn_mascot_apply "${MSTDN_MASCOT:-fuchs}" 0 || true; fi   # nur, wenn noch keins gesetzt ist
     mstdn_backup_hook
     mstdn_state
     if declare -F mstdn_admin_sync >/dev/null && declare -F sso_web_ok >/dev/null; then mstdn_admin_sync || true; fi   # Superuser → Mastodon-Admin
@@ -5210,6 +5212,46 @@ mstdn_theme_apply() {   # mstdn_theme_apply an|aus → 0 gesetzt/unverändert, 1
         *GNCSS=changed*) ok "Mastodon: GhostNode-Look $([ "$mode" = an ] && echo eingeschaltet/aktualisiert || echo ausgeschaltet)" ;;
         *GNCSS=same*) ok "Mastodon: GhostNode-Look $([ "$mode" = an ] && echo aktuell || echo 'ist aus')" ;;
         *) warn "Mastodon: GhostNode-Look nicht $([ "$mode" = an ] && echo gesetzt || echo entfernt) – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1 ;;
+    esac
+}
+# Maskottchen (Einstellung „Eigenes Maskottchen“ = SiteUpload var „mascot“, gelesen in Mastodon v4.7.6 app/models/site_upload.rb):
+# eigene Zeichnungen server/themes/mastodon-maskottchen{-fuchs,}.png. Bei install/update nur setzen, wenn noch keins da ist –
+# ein selbst hochgeladenes bleibt; „ghostnode mastodon maskottchen fuchs|geist|aus“ setzt/entfernt ausdrücklich.
+mstdn_mascot_png() { local d; d=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/themes; case "$1" in geist) echo "${MSTDN_MASCOT_DIR:-$d}/mastodon-maskottchen.png" ;; *) echo "${MSTDN_MASCOT_DIR:-$d}/mastodon-maskottchen-fuchs.png" ;; esac; }
+MSTDN_MASCOT_RB='kind = ENV["GN_MASCOT"].to_s; force = ENV["GN_FORCE"] == "1"
+u = SiteUpload.find_by(var: "mascot")
+if kind == "aus"
+  if u then u.destroy!; puts "GNMASCOT=removed" else puts "GNMASCOT=same" end
+else
+  data = $stdin.binmode.read.to_s
+  abort "GNMASCOT=leer" if data.bytesize < 100 || data.byteslice(0, 8) != "\x89PNG\r\n\x1A\n".b
+  if u && u.file.present? && !force then puts "GNMASCOT=kept"
+  else
+    require "tempfile"
+    t = Tempfile.new(["ghostnode-maskottchen", ".png"]); t.binmode; t.write(data); t.flush; t.rewind
+    u ||= SiteUpload.new(var: "mascot"); u.file = t; u.save!; t.close!
+    puts "GNMASCOT=changed"
+  end
+end'
+mstdn_mascot_apply() {   # mstdn_mascot_apply fuchs|geist|aus [force] → 0 ok, 1 Fehler (nie fatal)
+    local kind=$1 force=${2:-0} png src=/dev/null out
+    if [ "$kind" != aus ]; then png=$(mstdn_mascot_png "$kind"); [ -s "$png" ] || { warn "Mastodon-Maskottchen fehlt ($png) – übersprungen."; return 1; }; src=$png; fi
+    out=$(mstdn_rails_in -e "GN_MASCOT=$kind" -e "GN_FORCE=$force" web bin/rails runner "$MSTDN_MASCOT_RB" < "$src" 2>>"$MSTDN_LOG") || true
+    case "$out" in
+        *GNMASCOT=changed*) ok "Mastodon: Maskottchen „$([ "$kind" = geist ] && echo Geistling || echo Geisterfuchs)“ gesetzt" ;;
+        *GNMASCOT=kept*) ok "Mastodon: eigenes Maskottchen bleibt (ändern: ghostnode mastodon maskottchen fuchs|geist|aus)" ;;
+        *GNMASCOT=removed*) ok "Mastodon: Maskottchen entfernt (Mastodon-Standard)" ;;
+        *GNMASCOT=same*) ok "Mastodon: kein Maskottchen gesetzt" ;;
+        *) warn "Mastodon: Maskottchen nicht gesetzt – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1 ;;
+    esac
+}
+mstdn_mascot_cmd() {   # ghostnode mastodon maskottchen [fuchs|geist|aus]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    case "${1:-}" in
+        '') echo "Maskottchen bei install/update: ${MSTDN_MASCOT:-fuchs}  (ändern: ghostnode mastodon maskottchen fuchs|geist|aus)" ;;
+        fuchs|geist|aus) mstdn_mascot_apply "$1" 1 || exit 1; MSTDN_MASCOT=$1; mstdn_save ;;
+        *) die "Aufruf: ghostnode mastodon maskottchen [fuchs|geist|aus]" ;;
     esac
 }
 mstdn_theme_cmd() {   # ghostnode mastodon theme [an|aus]
@@ -5303,8 +5345,9 @@ cmd_mastodon() {
         admin) mstdn_admin "${pos[1]:-}" "${pos[2]:-}" ;;
         register|registrierung) mstdn_register "${pos[1]:-}" ;;
         theme|design) mstdn_theme_cmd "${pos[1]:-}" ;;
+        maskottchen|mascot) mstdn_mascot_cmd "${pos[1]:-}" ;;
         sso) mstdn_sso_cmd "${pos[1]:-status}" "${pos[2]:-}" "${pos[3]:-}" ;;
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|sso [an|aus|status|verknuepfen @konto NAME]]" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]]" ;;
     esac
 }
 # <<< gn-mastodon

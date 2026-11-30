@@ -337,6 +337,7 @@ Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Wer
 
 ```bash
 ghostnode mastodon theme [an|aus]   # Zustand MSTDN_THEME in /etc/ghostnode/mastodon.conf (Standard: an)
+ghostnode mastodon maskottchen [fuchs|geist|aus]   # eigenes Maskottchen (server/themes/mastodon-maskottchen*.png); bei update nur, wenn noch keins gesetzt ist
 ghostnode pelican theme [an|aus]    # Zustand PEL_THEME in /etc/ghostnode/pelican.conf (Standard: an)
 ```
 
