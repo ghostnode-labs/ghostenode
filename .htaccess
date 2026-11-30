@@ -3,8 +3,9 @@
     Require all denied
 </FilesMatch>
 
-# Versteckte Dateien (Zugangsdaten, Protokoll, Einstellungen) sperren
-<FilesMatch "^\.">
+# Versteckte Dateien (Zugangsdaten, Protokoll, Einstellungen) sperren – außer /.well-known/ (WebFinger, NodeInfo, OpenID-Metadaten:
+# der Ordner existiert nicht, Apache sieht „.well-known“ sonst als Dateinamen und sperrt ihn vor den RewriteRules unten)
+<FilesMatch "^\.(?!well-known$)">
     Require all denied
 </FilesMatch>
 
