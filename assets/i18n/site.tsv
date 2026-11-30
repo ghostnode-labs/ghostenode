@@ -1047,3 +1047,18 @@ Alle GhostNode-Android-Apps (VRC Nexus, Nexus Watch, Zifferblatt, Nexus Pet) üb
 Die F-Droid-Paketquelle ist gerade nicht verfügbar – die APKs oben funktionieren wie gewohnt	The F-Droid repository is currently unavailable – the APKs above work as usual	Le dépôt F-Droid n’est pas disponible pour le moment – les APK ci-dessus fonctionnent comme d’habitude	F-Droid リポジトリは現在利用できません。上の APK は通常どおり使えます
 Mehr zur F-Droid-Paketquelle	More about the F-Droid repository	En savoir plus sur le dépôt F-Droid	F-Droid リポジトリについて詳しく
 Alle GhostNode-Android-Apps über die F-Droid-App: einmal hinzufügen (QR-Code), Updates kommen automatisch – # Apps	All GhostNode Android apps via the F-Droid app: add once (QR code), updates arrive automatically – # apps	Toutes les applis Android GhostNode via l’appli F-Droid : à ajouter une fois (code QR), mises à jour automatiques – # applis	F-Droid アプリで GhostNode の全 Android アプリ：一度追加（QR コード）すれば自動更新 – # 個のアプリ
+Anmeldung	Sign-in	Connexion	ログイン
+nur GhostNode (automatisch)	GhostNode only (automatic)	GhostNode uniquement (automatique)	GhostNode のみ（自動）
+GhostNode + eigene	GhostNode + own	GhostNode + propre	GhostNode + 独自
+nur eigene Konten	own accounts only	comptes propres uniquement	独自アカウントのみ
+Eigene Anmeldung	Own sign-in	Connexion propre	独自ログイン
+ausgeblendet	hidden	masquée	非表示
+eingeblendet	shown	affichée	表示
+Eigene Anmeldung einblenden	Show own sign-in	Afficher la connexion propre	独自ログインを表示
+Eigene Anmeldung ausblenden	Hide own sign-in	Masquer la connexion propre	独自ログインを非表示
+Superuser = Panel-Admin (über GhostNode-Anmeldung)	Superuser = panel admin (via GhostNode sign-in)	Superutilisateur = admin du panneau (via la connexion GhostNode)	スーパーユーザー = パネル管理者（GhostNode ログイン経由）
+Superuser = Mastodon-Admin (über GhostNode-Anmeldung)	Superuser = Mastodon admin (via GhostNode sign-in)	Superutilisateur = admin Mastodon (via la connexion GhostNode)	スーパーユーザー = Mastodon 管理者（GhostNode ログイン経由）
+# verknüpft	# linked	# lié(s)	# 件連携
+🔑 Panel-Admin öffnen ↗	🔑 Open panel admin ↗	🔑 Ouvrir l’admin du panneau ↗	🔑 パネル管理を開く ↗
+🔑 Mastodon-Verwaltung öffnen ↗	🔑 Open Mastodon administration ↗	🔑 Ouvrir l’administration Mastodon ↗	🔑 Mastodon 管理を開く ↗
+Panel öffnen ↗	Open panel ↗	Ouvrir le panneau ↗	パネルを開く ↗
