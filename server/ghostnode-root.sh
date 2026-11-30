@@ -3844,6 +3844,11 @@ EOF
 
 pel_node() {   # Node „GhostNode“ für diesen Server im Panel anlegen und Wings-Konfiguration schreiben (nur, wenn noch keine da ist)
     local yml=/etc/pelican/config.yml
+    # 9.5.3: Datei aus der Zeit der Panel-Vorlage (remote: http://panel.test) → Wings findet das Panel nicht; beiseitelegen und neu erzeugen
+    if [ -f "$yml" ] && ! grep -qE "^remote: *['\"]?https://$PEL_HOST/?['\"]? *\$" "$yml"; then
+        mv -f "$yml" "$yml.alt-$(date +%Y%m%d-%H%M%S)"; chmod 600 "$yml".alt-* 2>/dev/null || true
+        warn "Wings-Konfiguration zeigte nicht auf https://$PEL_HOST – wird neu erzeugt (alte Datei: $yml.alt-*)."
+    fi
     if [ -f "$yml" ]; then
         PEL_WINGS_API=$(awk '/^api:/{a=1;next} a&&/^[^ ]/{a=0} a&&/^  port:/{print $2; exit}' "$yml"); PEL_WINGS_SFTP=$(awk '/bind_port:/{print $2; exit}' "$yml")
         PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}
