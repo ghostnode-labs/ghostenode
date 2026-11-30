@@ -5784,11 +5784,11 @@ fd_metadata_write() {   # Beschreibungen (Deutsch + Englisch). 🔞: nur „***�
         "$(printf '%s\n' "VRC Nexus by GhostNode Labs – the standalone Android version of the VRChat companion (without PC features)." "" \
             "* Friends and locations, history and statistics" "* Worlds, avatars and groups" "* Data stays local on the device" "" \
             "The app uses the VRChat API (a non-free network service)." "🔞 *** only after age verification." "" "Source code: AGPL-3.0-only.")"
-    fd_meta dev.ghostnode.nexuswatch "VRC Nexus Watch" "Sports_&_Health Connectivity" "" \
+    fd_meta dev.ghostnode.nexuswatch "VRC Nexus Watch" "Sports_&_Health Connectivity" "NSFW" \
         "Wear-OS-App zu VRC Nexus: Puls, Panic, Schnellaktionen" \
         "Wear OS app for VRC Nexus: heart rate, panic, quick actions" \
-        "$(printf '%s\n' "Die Uhr-App zu VRC Nexus (Wear OS 3 oder neuer): Puls messen, Panic-Taste, Schnellaktionen und Akkustände." "Verbindet sich im Heimnetz mit der VRC-Nexus-App auf dem PC." "" "Quelltext: AGPL-3.0-only.")" \
-        "$(printf '%s\n' "The watch app for VRC Nexus (Wear OS 3 or newer): heart rate, panic button, quick actions and battery levels." "Connects to the VRC Nexus desktop app on your local network." "" "Source code: AGPL-3.0-only.")"
+        "$(printf '%s\n' "Die Uhr-App zu VRC Nexus (Wear OS 3 oder neuer): Puls messen, Panic-Taste, Schnellaktionen und Akkustände." "Verbindet sich im Heimnetz mit der VRC-Nexus-App auf dem PC." "🔞 *** nur, wenn am PC nach Altersprüfung freigeschaltet." "" "Quelltext: AGPL-3.0-only.")" \
+        "$(printf '%s\n' "The watch app for VRC Nexus (Wear OS 3 or newer): heart rate, panic button, quick actions and battery levels." "Connects to the VRC Nexus desktop app on your local network." "🔞 *** only when unlocked on the PC after age verification." "" "Source code: AGPL-3.0-only.")"
     fd_meta dev.ghostnode.nexuswatch.face "VRC Nexus Zifferblatt" "Theming Time" "" \
         "Zifferblatt „VRC Nexus“ für Wear OS" \
         "VRC Nexus watch face for Wear OS" \
