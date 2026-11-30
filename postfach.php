@@ -13,6 +13,10 @@ declare(strict_types=1);
  *   postfach.php?ordner=filter      ⚙ Filter: Regeln (&test=ID prüft gegen die letzten 20 Mails), Ordner, Absender sperren/erlauben, Abwesenheitsnotiz
  * Logik der Filter: inc/modules/inbox_filter.php.
  * Immer nur die eigenen Mails (inbox_get/inbox_list/mail_sent_* prüfen user_id). Logik: inc/modules/inbox.php.
+ * Layout-Idee (Ordner | Liste | Lesebereich, Schnellfilter) angelehnt an Thunderbird Desktop (MPL-2.0) – nur das Konzept, eigener Code/eigenes Design.
+ *   Ebenso nur als Idee übernommen: Suchbereiche des Schnellfilters, Zeilenhöhe, „nur Ordner mit Ungelesenem“, aufklappbarer Nachrichtenkopf.
+ *   Raster: Ordner S | Liste L – mit offener Nachricht Ordner S | Liste S | Lesebereich M. Tastenkürzel: assets/js/postfach.js.
+ *   Schnellfilter (GET): q, in[] = from|to|subject|body, nur = ungelesen|stern|anhang (siehe inbox_list_where).
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
@@ -78,6 +82,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     header('Location: ' . $back); exit;
 }
 
+
 $msg = $_SESSION['pf_flash'] ?? null; unset($_SESSION['pf_flash']);
 $folders = inbox_folders($uid);
 $fids = array_map(fn($f) => (int)$f['id'], $folders);
@@ -86,7 +91,6 @@ $folder = in_array($og, ['spam', 'gesendet', 'papierkorb', 'filter'], true) || (
 $cur = isset($_GET['id']) ? inbox_get($uid, (int)$_GET['id']) : null;
 if ($cur) $folder = $cur['trashed_at'] !== null ? 'papierkorb' : ((int)$cur['spam'] === 1 ? 'spam' : ($cur['folder_id'] !== null ? 'f' . (int)$cur['folder_id'] : 'eingang'));
 $lf = ['eingang' => 'inbox', 'spam' => 'spam', 'papierkorb' => 'trash'][$folder] ?? $folder;
-$back2 = $folder === 'eingang' ? 'postfach.php' : 'postfach.php?ordner=' . $folder;
 if ($cur && $cur['read_at'] === null) { inbox_mark($uid, (int)$cur['id'], true); $cur['read_at'] = time(); }
 $html = $cur && ($_GET['ansicht'] ?? '') === 'html' && (string)$cur['body_html_sanitized'] !== '';
 $sentCur = isset($_GET['gesendet']) ? mail_sent_get($uid, (int)$_GET['gesendet']) : null;
@@ -107,7 +111,19 @@ if ($canSend && (isset($_GET['neu']) || isset($_GET['antwort']))) {
     if (isset($_GET['neu']) && is_array($_SESSION['pf_draft'] ?? null)) $compose = $_SESSION['pf_draft'] + $compose;
     unset($_SESSION['pf_draft']);
 }
-$list = in_array($folder, ['gesendet', 'filter'], true) ? [] : inbox_list($uid, 100, 0, $lf);
+
+// Schnellfilter (GET): q = Suchtext, in[] = Suchbereiche, nur = ungelesen | stern | anhang
+$fq = trim(mb_substr((string)($_GET['q'] ?? ''), 0, 100));
+$fin = array_values(array_intersect(array_keys(INBOX_SEARCH_IN), array_map('strval', (array)($_GET['in'] ?? []))));
+if (!$fin) $fin = ['from', 'subject'];
+$fnur = in_array($_GET['nur'] ?? '', ['ungelesen', 'stern', 'anhang'], true) ? (string)$_GET['nur'] : '';
+$filtered = $fq !== '' || $fnur !== '';
+$opt = ['q' => $fq, 'in' => $fin, 'unread' => $fnur === 'ungelesen', 'starred' => $fnur === 'stern', 'attach' => $fnur === 'anhang'];
+$fqs = $filtered ? http_build_query(array_filter(['q' => $fq, 'in' => $fq !== '' && $fin !== ['from', 'subject'] ? $fin : null, 'nur' => $fnur])) : '';
+$keep = $fqs !== '' ? '&amp;' . e($fqs) : '';   // Filter bleibt beim Öffnen/Schließen erhalten
+
+$list = in_array($folder, ['gesendet', 'filter'], true) ? [] : inbox_list($uid, 100, 0, $lf, $opt);
+$hits = $filtered && !in_array($folder, ['gesendet', 'filter'], true) ? inbox_list_count($uid, $lf, $opt) : 0;
 $sent = $folder === 'gesendet' ? mail_sent_list($uid, 100) : [];
 $cnt = inbox_counts($uid);
 $addr = inbox_address($uid);
@@ -118,7 +134,36 @@ $fmtSize = fn(int $b) => $b >= 1048576 ? number_format($b / 1048576, 1, ',', '.'
 $sender = fn(array $r) => (string)($r['from_name'] !== '' ? $r['from_name'] : ($r['from_addr'] !== '' ? $r['from_addr'] : 'Unbekannt'));
 $wide = $cur || $sentCur || $compose;
 $fname = []; foreach ($folders as $f) $fname['f' . (int)$f['id']] = (string)$f['name'];
-$title = ['eingang' => 'Nachrichten', 'spam' => 'Spam', 'papierkorb' => 'Papierkorb'][$folder] ?? ($fname[$folder] ?? 'Nachrichten');
+$title = ['eingang' => 'Posteingang', 'spam' => 'Spam', 'papierkorb' => 'Papierkorb'][$folder] ?? ($fname[$folder] ?? 'Nachrichten');
+$folderUrl = fn(string $f) => $f === 'eingang' ? 'postfach.php' : 'postfach.php?ordner=' . $f;
+$back2 = $folderUrl($folder) . ($fqs !== '' ? ($folder === 'eingang' ? '?' : '&') . $fqs : '');
+
+// Kopf der Zeilen: Initialen-Kreis (Farbe fest aus der Adresse, 8 Farben mit weißer Schrift ≥ 4,5:1), relatives Datum, Datumsgruppe
+$initials = function (string $name, string $addr): string {
+    $n = trim(preg_replace('/[^\p{L}\p{N} ]+/u', ' ', $name) ?? '');
+    $w = $n !== '' ? preg_split('/\s+/', $n) : [];
+    $s = $w ? mb_substr($w[0], 0, 1) . (count($w) > 1 ? mb_substr($w[count($w) - 1], 0, 1) : '') : mb_substr(preg_replace('/[^\p{L}\p{N}]/u', '', $addr) ?: '?', 0, 1);
+    return mb_strtoupper($s);
+};
+$avatar = fn(string $name, string $addr, string $cls = '') => '<span class="pf-av pf-c' . (crc32(mb_strtolower($addr !== '' ? $addr : $name)) % 8) . ($cls !== '' ? ' ' . $cls : '') . '" aria-hidden="true">' . e($initials($name, $addr)) . '</span>';
+$day0 = (int)strtotime('today');
+$group = fn(int $t) => $t >= $day0 ? 'Heute' : ($t >= $day0 - 86400 ? 'Gestern' : ($t >= $day0 - 6 * 86400 ? 'Diese Woche' : 'Älter'));
+$wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+$when = function (int $t) use ($day0, $wd): string {
+    $s = $t >= $day0 ? date('H:i', $t) : ($t >= $day0 - 86400 ? 'Gestern' : ($t >= $day0 - 6 * 86400 ? $wd[(int)date('w', $t)] : date('d.m.y', $t)));
+    return '<time datetime="' . e(date('c', $t)) . '" title="' . e(date('d.m.Y H:i', $t)) . '">' . e($s) . '</time>';
+};
+// Unterhaltungen: gleicher Betreff ohne Re:/AW:/Fwd:/WG: → kleine Zahl an der Zeile (nur Anzeige, keine Gruppierung der Zeilen)
+$norm = fn(string $s) => mb_strtolower(trim((string)preg_replace('/^\s*(?:(?:re|aw|fwd?|wg)\s*(?:\[\d+\])?\s*:\s*)+/iu', '', $s)));
+$thread = [];
+foreach ($list as $r) { $k = $norm((string)$r['subject']); if ($k !== '') $thread[$k] = ($thread[$k] ?? 0) + 1; }
+$pct = min(100, (int)round($cnt['bytes'] * 100 / INBOX_CAP_BYTES));
+$nav = [['eingang', '📥 Posteingang', $cnt['unread'], true, false]];
+foreach ($folders as $f) $nav[] = ['f' . (int)$f['id'], '📁 ' . (string)$f['name'], (int)$f['unread'], true, true];
+if (mail_enabled()) $nav[] = ['gesendet', '📤 Gesendet', 0, false, false];
+$nav[] = ['spam', '🚫 Spam', $cnt['spam'], false, false];
+$nav[] = ['papierkorb', '🗑 Papierkorb', $cnt['trash'], false, false];
+$nav[] = ['filter', '⚙ Filter', 0, false, false];
 
 // Mail-Inhalte kommen von außen: keine fremden Bilder/Medien/Rahmen, Formulare nur an die eigene Seite (zusätzlich zur Bereinigung)
 header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; media-src 'none'; "
@@ -132,151 +177,288 @@ header('Cache-Control: private, no-store');
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.pf{padding:0;display:block}
-.pf-wrap{box-sizing:border-box;width:100%;padding-top:28px;padding-bottom:60px}
+.pf-wrap{box-sizing:border-box;width:100%;padding-top:24px;padding-bottom:60px}
 .pf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:start}
 @media (max-width:979px){.pf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:519px){.pf-grid{grid-template-columns:minmax(0,1fr)}}
 .pf-grid>.sz-s{grid-column:span 1}.pf-grid>.sz-m{grid-column:span 2}.pf-grid>.sz-l{grid-column:span 3}.pf-grid>.sz-xl{grid-column:1 / -1}
-@media (max-width:979px){.pf-grid>.sz-l{grid-column:1 / -1}}
+@media (max-width:979px){.pf-grid>.sz-l,.pf-grid>.pf-side,.pf-grid>.pf-listc{grid-column:1 / -1 !important}}
 @media (max-width:519px){.pf-grid>*{grid-column:1 / -1 !important}}
-.pf-card{border:1px solid var(--border-color);border-radius:10px;background:var(--panel-bg);padding:18px 20px;min-width:0;box-sizing:border-box}
-.pf-card h1{margin:0 0 6px;font-size:1.5rem}.pf-card h2{margin:0 0 10px;font-size:1.05rem;color:var(--accent-gold);overflow-wrap:anywhere}
-.pf-muted{color:var(--text-muted);font-size:.85rem}
-.pf-addr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.pf-addr code{font-size:1rem;padding:6px 10px;border:1px solid var(--border-color);border-radius:6px;overflow-wrap:anywhere}
-.pf-addr .pf-muted{flex-basis:100%;margin:0}
-.pf-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.pf-acts form{display:inline-flex;gap:8px;align-items:center;margin:0}
-.pf-acts label{font-size:.85rem;color:var(--text-muted);display:inline-flex;gap:6px;align-items:center;min-height:28px}
-.pf-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
-.pf-tabs a{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border:1px solid var(--border-color);border-radius:16px;color:inherit;text-decoration:none;font-size:.9rem}
-.pf-tabs a[aria-current="page"]{border-color:var(--accent-cyan);background:rgba(56,213,230,.12)}
-.pf-tabs a:focus-visible,.pf-list a:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
+/* Mauerwerk mit 2 Spalten (Fensterbreite egal): Ordner, Liste und Lesebereich je über die ganze Breite */
+.pf-grid.nxm-c2>.pf-side,.pf-grid.nxm-c2>.pf-listc,.pf-grid.nxm-c2>.sz-l{grid-column:1 / -1 !important}
+.pf-grid>.pf-toast{order:-3}
+@media (max-width:519px){.pf-grid>.pf-reader{order:-2}}
+.pf-grid.nxm-c1>.pf-reader{order:-2}
+.pf-grid.nxm-c2>.pf-side,.pf-grid.nxm-c1>.pf-side{order:-1}
+.pf-grid.nxm-c2:has(.pf-reader)>.pf-listc{order:1}
+.pf-dens[hidden],.pf-toggle[hidden]{display:none}
+.pf-card{border:1px solid var(--border-color);border-radius:10px;background:var(--panel-bg);padding:16px 18px;min-width:0;box-sizing:border-box}
+.pf-card h2{margin:0;font-size:1.05rem;color:var(--accent-gold);overflow-wrap:anywhere}
+.pf-muted{color:var(--text-muted);font-size:.8rem}
+.pf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pf-card .btn{min-height:28px;text-transform:none;letter-spacing:.02em;border-radius:6px;display:inline-flex;align-items:center;gap:6px;line-height:1.2}
+.pf-card .btn-sm{padding:5px 10px;font-size:.8rem}
+.pf-card a:focus-visible,.pf-card button:focus-visible,.pf-card summary:focus-visible,.pf-card input:focus-visible,.pf-card select:focus-visible,.pf-card textarea:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
+/* Hinweis-Leiste */
+.pf-toast{display:flex;align-items:center;gap:10px;padding:8px 14px;border-left:4px solid var(--accent-green);font-size:.9rem}
+.pf-toast.err{border-left-color:var(--accent-red)}
+/* Ordnerleiste */
+.pf-side{display:flex;flex-direction:column;gap:14px}
+.pf-side h1{margin:0;font-size:1.15rem;letter-spacing:.04em;text-transform:none;text-shadow:none;display:flex;align-items:center;gap:8px}
+.pf-compose{width:100%;justify-content:center;min-height:40px !important;font-size:.9rem}
+.pf-deny{margin:0;padding:8px 10px;border:1px dashed var(--border-color);border-radius:8px}
+.pf-folders{list-style:none;margin:0 -6px;padding:0;display:grid;gap:2px}
+.pf-folders a{display:flex;align-items:center;gap:8px;min-height:34px;padding:4px 10px;border-radius:8px;color:inherit;text-decoration:none;font-size:.9rem;overflow-wrap:anywhere}
+.pf-folders a:hover{background:rgba(56,213,230,.08)}
+.pf-folders a[aria-current="page"]{background:rgba(56,213,230,.14);box-shadow:inset 3px 0 0 var(--accent-cyan);font-weight:700}
+.pf-n{margin-left:auto;min-width:22px;padding:1px 7px;border-radius:11px;font-size:.75rem;font-weight:700;text-align:center;background:var(--accent-cyan);color:#040609;box-sizing:border-box}
+.pf-side .pf-folders .pf-n.tot{background:transparent;color:var(--text-muted);border:1px solid var(--border-color);font-weight:400}
+.pf-only-unread .pf-folders li[data-zero]{display:none}
+.pf-toggle{background:none;border:1px solid var(--border-color);border-radius:14px;color:var(--text-muted);font:inherit;font-size:.75rem;min-height:28px;padding:2px 10px;cursor:pointer}
+.pf-toggle[aria-pressed="true"]{border-color:var(--accent-cyan);color:var(--accent-cyan)}
+.pf-foot{display:grid;gap:8px;border-top:1px solid var(--border-color);padding-top:12px}
+.pf-addr{display:flex;align-items:center;gap:6px;min-width:0}
+.pf-addr code{flex:1;min-width:0;font-size:.8rem;padding:5px 8px;border:1px solid var(--border-color);border-radius:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-meter{height:6px;border-radius:3px;background:rgba(134,150,171,.25);overflow:hidden}.pf-meter span{display:block;height:100%;background:var(--accent-cyan);border-radius:3px}
+.pf-meter.hi span{background:var(--accent-gold)}
+.pf-dets{display:grid;gap:2px}.pf-grid.nxm-c2 .pf-dets{display:flex;flex-wrap:wrap;gap:4px 20px}.pf-grid.nxm-c2 .pf-dets details[open]{flex-basis:100%}
+.pf-side details{font-size:.8rem}.pf-side summary{cursor:pointer;color:var(--text-muted);min-height:28px;display:flex;align-items:center;gap:6px}
+.pf-side details p{margin:6px 0;color:var(--text-muted);overflow-wrap:anywhere}
+.pf-keys{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:6px 0 0;color:var(--text-muted)}.pf-keys dd{margin:0}
+.pf-keys kbd{display:inline-block;min-width:1.4em;padding:0 5px;border:1px solid var(--border-color);border-bottom-width:2px;border-radius:4px;text-align:center;color:var(--text-color,#e2e8f0)}
+.pf-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pf-acts form{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
+.pf-acts label{font-size:.8rem;color:var(--text-muted);display:inline-flex;gap:6px;align-items:center;min-height:28px}
+/* 2 Spalten / Handy: Ordner als umbrechende Leiste */
+.pf-grid.nxm-c2 .pf-folders,.pf-grid.nxm-c1 .pf-folders{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.pf-grid.nxm-c2 .pf-folders a,.pf-grid.nxm-c1 .pf-folders a{border:1px solid var(--border-color);border-radius:16px}
+@media (max-width:979px){.pf-folders{display:flex;flex-wrap:wrap;gap:6px;margin:0}.pf-folders a{border:1px solid var(--border-color);border-radius:16px}}
+/* Liste */
+.pf-lh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}.pf-lh h2{margin-right:auto}
+.pf-dens{display:inline-flex;border:1px solid var(--border-color);border-radius:14px;overflow:hidden}
+.pf-dens button{background:none;border:0;color:var(--text-muted);font:inherit;font-size:.75rem;min-height:28px;padding:2px 9px;cursor:pointer}
+.pf-dens button+button{border-left:1px solid var(--border-color)}.pf-dens button[aria-pressed="true"]{background:rgba(56,213,230,.14);color:var(--accent-cyan)}
+.pf-qf{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;padding:8px;border:1px solid var(--border-color);border-radius:10px;background:rgba(4,6,9,.35)}
+.pf-qf input[type=search]{flex:1 1 160px;min-width:0;width:auto;min-height:32px;padding:5px 10px;font-size:.85rem;letter-spacing:0;border-radius:6px}
+.pf-chips{display:contents}
+.pf-qf:not(:focus-within):not(.has-q) .pf-chips,.pf-qf:not(:focus-within):not(.has-q) .pf-scope{display:none}
+.pf-scope{border:0;margin:0;padding:0;min-width:0;flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.75rem;color:var(--text-muted)}
+.pf-chip{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:2px 10px;border:1px solid var(--border-color);border-radius:14px;background:none;color:var(--text-muted);font:inherit;font-size:.75rem;cursor:pointer;text-decoration:none;box-sizing:border-box}
+.pf-chip input{position:absolute;opacity:0;width:1px;height:1px}
+.pf-chip:has(input:checked),.pf-chip[aria-pressed="true"]{border-color:var(--accent-cyan);color:var(--accent-cyan);background:rgba(56,213,230,.12)}
+.pf-chip:has(input:focus-visible){outline:2px solid var(--accent-cyan);outline-offset:2px}
+.pf-qsep{width:1px;align-self:stretch;background:var(--border-color);margin:0 2px}
+.pf-hits{margin:0 0 8px;font-size:.8rem;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}.pf-hits a{color:var(--accent-cyan)}
+.pf-gh{margin:10px 0 2px;padding:0 4px;font-size:.75rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.pf-gh:first-child{margin-top:0}
 .pf-list{list-style:none;margin:0;padding:0}
-.pf-list a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 12px;margin:0 -12px;border-radius:8px;color:inherit;text-decoration:none;min-height:44px;box-sizing:border-box}
+.pf-list a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"av from when" "av sub mk" "av pre mk";column-gap:10px;align-items:center;padding:8px 10px;margin:1px 0;border-radius:8px;border-left:3px solid transparent;color:inherit;text-decoration:none;min-height:44px;box-sizing:border-box}
 .pf-list a:hover{background:rgba(56,213,230,.08)}.pf-list a.on{background:rgba(243,194,98,.10);outline:1px solid rgba(243,194,98,.4)}
-.pf-list .pf-from{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pf-list .pf-sub{grid-column:1 / -1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-muted);font-size:.85rem}
-.pf-list .pf-when{font-size:.75rem;color:var(--text-muted);white-space:nowrap}
-.pf-list .new .pf-from,.pf-list .new .pf-sub{font-weight:700;color:var(--text-color,#e2e8f0)}.pf-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent-cyan);margin-right:6px;vertical-align:middle}
-.pf-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 12px;font-size:.9rem}.pf-dl dt{color:var(--text-muted)}.pf-dl dd{margin:0;overflow-wrap:anywhere}
-.pf-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;line-height:1.55;padding:12px 14px;border:1px solid var(--border-color);border-radius:8px;max-height:70vh;overflow:auto}
+.pf-list a:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:-2px}
+.pf-av{grid-area:av;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;font-size:.8rem;font-weight:700;color:#fff;flex:none;letter-spacing:0;align-self:start}
+.pf-c0{background:#0e6b75}.pf-c1{background:#8a5a00}.pf-c2{background:#1d5fa8}.pf-c3{background:#6b4aa0}.pf-c4{background:#2f7a3a}.pf-c5{background:#a0346a}.pf-c6{background:#5b6472}.pf-c7{background:#9a4b16}
+.pf-from{grid-area:from;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}
+.pf-when{grid-area:when;font-size:.75rem;color:var(--text-muted);white-space:nowrap;text-align:right}
+.pf-sub{grid-area:sub;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem}
+.pf-pre{grid-area:pre;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;color:var(--text-muted)}
+.pf-mk{grid-area:mk;display:flex;gap:4px;justify-content:flex-end;align-items:center;font-size:.8rem;white-space:nowrap}
+.pf-th{font-size:.75rem;color:var(--text-muted);border:1px solid var(--border-color);border-radius:9px;padding:0 6px}
+.pf-list .new .pf-from{font-weight:700;color:var(--text-color,#e2e8f0)}.pf-list .new .pf-sub{color:var(--text-color,#e2e8f0);font-weight:600}
+.pf-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent-cyan);margin-right:6px;vertical-align:middle}
+.pf-list .spam a{border-left-color:var(--accent-red);background:rgba(255,85,85,.07)}
+.pf-list .spam a:hover{background:rgba(255,85,85,.12)}
+/* Zeilenhöhe: Kompakt / Normal / Groß (Touch) */
+.pf-d-c .pf-list a{padding:3px 8px;min-height:32px;grid-template-areas:"av from when" "av sub mk"}.pf-d-c .pf-pre{display:none}.pf-d-c .pf-av{width:24px;height:24px;font-size:.75rem}
+.pf-d-l .pf-list a{padding:12px;min-height:64px}.pf-d-l .pf-av{width:40px;height:40px}
+@media (pointer:coarse){.pf-list a{min-height:48px}.pf-d-c .pf-list a{min-height:44px}}
+.pf-grid.nxm-c4 .pf-scroll{max-height:calc(100vh - 230px);overflow:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px}
+/* Lesebereich */
+.pf-tb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;padding:0 0 10px;border-bottom:1px solid var(--border-color)}
+.pf-tb form{display:inline-flex;gap:6px;align-items:center;margin:0}
+.pf-tb select{font:inherit;font-size:.8rem;min-height:30px;padding:3px 6px;width:auto;letter-spacing:0;border-radius:6px}
+.pf-subjrow{display:flex;gap:10px;align-items:flex-start;margin:0 0 10px}.pf-subjrow h2{flex:1;min-width:0;font-size:1.2rem;margin:0}.pf-subjrow .btn{flex:none}
+.pf-hd{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"av nm tm" "av ad tm";gap:0 12px;align-items:center;margin:0 0 6px}
+.pf-hd .pf-av{width:40px;height:40px;font-size:.9rem}
+.pf-hd b{grid-area:nm;overflow-wrap:anywhere}.pf-hd .pf-muted{grid-area:ad;overflow-wrap:anywhere}.pf-hd time{grid-area:tm;font-size:.8rem;color:var(--text-muted);white-space:nowrap;align-self:start}
+.pf-more{margin:0 0 12px;font-size:.8rem}.pf-more summary{cursor:pointer;color:var(--text-muted);min-height:28px;display:inline-flex;align-items:center}
+.pf-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:.85rem}.pf-dl dt{color:var(--text-muted)}.pf-dl dd{margin:0;overflow-wrap:anywhere}
+.pf-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.95rem;line-height:1.55;padding:14px 16px;border:1px solid var(--border-color);border-radius:8px;max-height:70vh;overflow:auto;background:rgba(4,6,9,.35)}
 .pf-html{white-space:normal}.pf-html a{color:var(--accent-cyan)}.pf-html table{border-collapse:collapse;max-width:100%}.pf-html td,.pf-html th{padding:4px 6px;vertical-align:top}
 .pf-img{display:inline-block;font-size:.8rem;color:var(--text-muted);border:1px dashed var(--border-color);border-radius:4px;padding:1px 6px}
-.pf-msg{padding:12px 16px;border:1px solid var(--accent-green)}.pf-msg.err{border-color:var(--accent-red)}
-.pf-warn{color:var(--accent-gold);font-size:.85rem}
-.pf-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pf-warn{color:var(--accent-gold);font-size:.85rem;margin:0 0 10px}
+.pf-view{margin:0 0 8px;font-size:.8rem}.pf-view a{color:var(--accent-cyan)}
+/* Schreiben, Filter */
 .pf-form{display:grid;gap:10px}.pf-form label{display:grid;gap:4px;font-size:.85rem;color:var(--text-muted)}
-.pf-form input,.pf-form textarea{width:100%;box-sizing:border-box;font:inherit;font-size:.95rem;padding:8px 10px;min-height:36px}
+.pf-form input,.pf-form textarea{width:100%;box-sizing:border-box;font:inherit;font-size:.95rem;padding:8px 10px;min-height:36px;letter-spacing:0}
 .pf-form textarea{min-height:16em;resize:vertical;line-height:1.5}
 .pf-form select,.pf-acts select{font:inherit;font-size:.9rem;min-height:32px;padding:4px 8px}
+.pf-fv{min-width:0}
+.pf-fv .pf-card h2{margin:0 0 10px}
 .pf-rules{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pf-rules li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px}
 .pf-rules li.off{opacity:.7}.pf-rules .pf-acts{margin:0}.pf-row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .pf-chk{display:flex !important;grid-auto-flow:column;align-items:center;gap:8px;min-height:28px}
-.pf-card .btn{min-height:28px}
-@media (pointer:coarse){.pf-card .btn,.pf-acts label,.pf-tabs a{min-height:44px}}
+.pf-fv .pf-list a{grid-template-areas:"from when" "sub sub";grid-template-columns:minmax(0,1fr) auto}
+@media (pointer:coarse){.pf-card .btn,.pf-acts label,.pf-folders a,.pf-chip,.pf-dens button,.pf-toggle,.pf-side summary,.pf-more summary{min-height:44px}}
+@media (prefers-reduced-motion:reduce){.pf-scroll{scroll-behavior:auto}}
+@media (prefers-contrast:more){.pf-muted,.pf-pre,.pf-when,.pf-gh{color:var(--text-color,#e2e8f0)}.pf-chip,.pf-folders a{border-color:currentColor}}
 </style></head><body class="pf">
 <main class="wrapper pf-wrap" id="main">
 <div class="pf-grid nx-masonry">
-<?php if ($msg): ?><div class="pf-card sz-xl pf-msg<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><?php echo e($msg[1]); ?></div><?php endif; ?>
-<section class="pf-card sz-xl"><h1>📬 Postfach</h1>
-<?php if (mail_enabled()): ?>
-    <p class="pf-muted" style="margin:0">Deine E-Mail-Adresse auf diesem Server. Mails von außen und von Diensten dieses Servers (Gameserver-Panel, Mastodon …) landen hier; verdächtige Mails sortiert der Spamfilter in den Ordner „Spam“.</p>
-    <div class="pf-addr"><code data-no-i18n id="pf-addr"><?php echo e($main); ?></code><button type="button" class="btn btn-sm" data-pf-copy="<?php echo e($main); ?>" aria-label="Adresse kopieren">⧉ Kopieren</button>
-        <?php if ($main !== $addr): ?><p class="pf-muted">Feste Adresse (bleibt immer gleich, auch nach einer Namensänderung): <code data-no-i18n><?php echo e($addr); ?></code></p><?php else: ?><p class="pf-muted">Dein Benutzername taugt nicht als E-Mail-Adresse (Umlaute, Sonderzeichen oder ein reservierter Name) – du hast die feste Adresse oben.</p><?php endif; ?>
-        <?php foreach ($aliases as $a): ?><p class="pf-muted">Alte Adresse nach Namensänderung, gilt bis <?php echo e(date('d.m.Y', (int)$a['expires'])); ?>: <code data-no-i18n><?php echo e($a['local'] . '@' . mail_domain()); ?></code></p><?php endforeach; ?>
+<?php if ($msg): ?><div class="pf-card sz-xl pf-toast<?php echo $msg[0] === 'err' ? ' err' : ''; ?>" role="<?php echo $msg[0] === 'err' ? 'alert' : 'status'; ?>"><span aria-hidden="true"><?php echo $msg[0] === 'err' ? '⚠' : '✓'; ?></span><span><?php echo e($msg[1]); ?></span></div><?php endif; ?>
+<section class="pf-side pf-card sz-s" aria-labelledby="pf-h1" id="pf-side">
+    <h1 id="pf-h1">📬 Postfach</h1>
+    <?php if (!mail_enabled() || $canSend): ?>
+        <?php if (mail_enabled()): ?><a class="btn <?php echo $cur || $compose ? '' : 'btn-gold '; ?>pf-compose" href="postfach.php?neu=1"<?php echo $compose && !$compose['reply'] ? ' aria-current="page"' : ''; ?>>✏ Verfassen</a><?php endif; ?>
+    <?php else: ?><p class="pf-muted pf-deny" data-pf-deny><?php echo e($deny); ?></p><?php endif; ?>
+    <nav aria-label="Ordner" id="pf-nav">
+        <ul class="pf-folders">
+        <?php foreach ($nav as [$key, $label, $num, $unread, $own]): $on = $folder === $key && !($key === 'eingang' && $compose); ?>
+            <li<?php echo !$on && $key !== 'eingang' && $key !== 'filter' && (!$unread || !$num) ? ' data-zero' : ''; ?>><a href="<?php echo e($folderUrl($key)); ?>"<?php echo $on ? ' aria-current="page"' : ''; ?><?php echo $own ? ' data-no-i18n' : ''; ?>><?php echo e($label); ?><?php if ($num): ?><span class="pf-n<?php echo $unread ? '' : ' tot'; ?>"><?php echo (int)$num; ?><span class="pf-sr"><?php echo $unread ? ' ungelesen' : ' Nachrichten'; ?></span></span><?php endif; ?></a></li>
+        <?php endforeach; ?>
+        </ul>
+    </nav>
+    <button type="button" class="pf-toggle" data-pf-folders aria-pressed="false" hidden>Nur Ordner mit Ungelesenem</button>
+    <div class="pf-foot">
+        <div class="pf-addr"><code data-no-i18n id="pf-addr" title="<?php echo e(mail_enabled() ? $main : $addr); ?>"><?php echo e(mail_enabled() ? $main : $addr); ?></code><button type="button" class="btn btn-sm" data-pf-copy="<?php echo e(mail_enabled() ? $main : $addr); ?>" aria-label="Adresse kopieren">⧉</button></div>
+        <div class="pf-meter<?php echo $pct >= 80 ? ' hi' : ''; ?>" aria-hidden="true"><span style="width:<?php echo max(1, $pct); ?>%"></span></div>
+        <p class="pf-muted" style="margin:0"><?php echo e($fmtSize($cnt['bytes'])); ?> von <?php echo INBOX_CAP_BYTES / 1048576; ?> MB belegt · <?php echo $cnt['n']; ?> im Posteingang</p>
+        <div class="pf-dets">
+        <details><summary>ℹ Über dein Postfach</summary>
+        <?php if (mail_enabled()): ?>
+            <p>Deine E-Mail-Adresse auf diesem Server. Mails von außen und von Diensten dieses Servers (Gameserver-Panel, Mastodon …) landen hier; verdächtige Mails sortiert der Spamfilter in den Ordner „Spam“.</p>
+            <?php if ($main !== $addr): ?><p>Feste Adresse (bleibt immer gleich, auch nach einer Namensänderung): <code data-no-i18n><?php echo e($addr); ?></code></p><?php else: ?><p>Dein Benutzername taugt nicht als E-Mail-Adresse (Umlaute, Sonderzeichen oder ein reservierter Name) – du hast die feste Adresse oben.</p><?php endif; ?>
+            <?php foreach ($aliases as $a): ?><p>Alte Adresse nach Namensänderung, gilt bis <?php echo e(date('d.m.Y', (int)$a['expires'])); ?>: <code data-no-i18n><?php echo e($a['local'] . '@' . mail_domain()); ?></code></p><?php endforeach; ?>
+        <?php else: ?>
+            <p>Deine interne Adresse für Dienste auf diesem Server, zum Beispiel das Gameserver-Panel und Mastodon. Bestätigungen, Passwort-Links und Hinweise dieser Dienste landen hier – auch wenn du keine eigene E-Mail-Adresse hinterlegt hast. Nur Mails von Diensten dieses Servers kommen an.</p>
+        <?php endif; ?>
+            <p>Nachrichten werden nach <?php echo INBOX_RETENTION_DAYS; ?> Tagen gelöscht, Anhänge nie gespeichert.</p>
+        </details>
+        <?php if ($cnt['n'] && $folder === 'eingang'): ?><details><summary>🧹 Aufräumen</summary>
+            <form method="POST" action="postfach.php" class="pf-acts" style="margin-top:6px"><input type="hidden" name="action" value="empty"><label><input type="checkbox" name="confirm" value="1" required> alle Nachrichten endgültig löschen</label><button class="btn btn-sm btn-danger">🗑 Postfach leeren</button></form>
+        </details><?php endif; ?>
+        <details><summary>⌨ Tastenkürzel</summary>
+            <dl class="pf-keys">
+                <dt><kbd>j</kbd> <kbd>↓</kbd></dt><dd>nächste Nachricht</dd><dt><kbd>k</kbd> <kbd>↑</kbd></dt><dd>vorige Nachricht</dd>
+                <dt><kbd>Enter</kbd></dt><dd>öffnen</dd><dt><kbd>r</kbd></dt><dd>antworten</dd><dt><kbd>e</kbd> <kbd>Entf</kbd></dt><dd>löschen</dd>
+                <dt><kbd>u</kbd></dt><dd>als ungelesen markieren</dd><dt><kbd>s</kbd></dt><dd>Stern an/aus</dd><dt><kbd>/</kbd></dt><dd>suchen</dd><dt><kbd>Esc</kbd></dt><dd>schließen</dd>
+            </dl>
+        </details>
+        </div>
     </div>
-<?php else: ?>
-    <p class="pf-muted" style="margin:0">Deine interne Adresse für Dienste auf diesem Server, zum Beispiel das Gameserver-Panel und Mastodon. Bestätigungen, Passwort-Links und Hinweise dieser Dienste landen hier – auch wenn du keine eigene E-Mail-Adresse hinterlegt hast.</p>
-    <div class="pf-addr"><code data-no-i18n id="pf-addr"><?php echo e($addr); ?></code><button type="button" class="btn btn-sm" data-pf-copy="<?php echo e($addr); ?>" aria-label="Adresse kopieren">⧉ Kopieren</button></div>
-<?php endif; ?>
-    <p class="pf-muted" style="margin:0"><?php echo mail_enabled() ? '' : 'Nur Mails von Diensten dieses Servers kommen an. '; ?><?php echo $cnt['n']; ?> Nachricht(en), <?php echo $cnt['unread']; ?> ungelesen, <?php echo e($fmtSize($cnt['bytes'])); ?> von <?php echo INBOX_CAP_BYTES / 1048576; ?> MB · Nachrichten werden nach <?php echo INBOX_RETENTION_DAYS; ?> Tagen gelöscht, Anhänge nie gespeichert.</p>
-    <nav aria-label="Ordner"><ul class="pf-tabs">
-        <li><a href="postfach.php"<?php echo $folder === 'eingang' && !$compose ? ' aria-current="page"' : ''; ?>>📥 Posteingang<?php echo $cnt['unread'] ? ' (' . $cnt['unread'] . ')' : ''; ?></a></li>
-        <?php foreach ($folders as $f): ?><li><a href="postfach.php?ordner=f<?php echo (int)$f['id']; ?>"<?php echo $folder === 'f' . (int)$f['id'] ? ' aria-current="page"' : ''; ?> data-no-i18n>📁 <?php echo e((string)$f['name']); ?><?php echo (int)$f['unread'] ? ' (' . (int)$f['unread'] . ')' : ''; ?></a></li><?php endforeach; ?>
-        <li><a href="postfach.php?ordner=spam"<?php echo $folder === 'spam' ? ' aria-current="page"' : ''; ?>>🚫 Spam<?php echo $cnt['spam'] ? ' (' . $cnt['spam'] . ')' : ''; ?></a></li>
-        <li><a href="postfach.php?ordner=papierkorb"<?php echo $folder === 'papierkorb' ? ' aria-current="page"' : ''; ?>>🗑 Papierkorb<?php echo $cnt['trash'] ? ' (' . $cnt['trash'] . ')' : ''; ?></a></li>
-        <li><a href="postfach.php?ordner=filter"<?php echo $folder === 'filter' ? ' aria-current="page"' : ''; ?>>⚙ Filter</a></li>
-        <?php if (mail_enabled()): ?><li><a href="postfach.php?ordner=gesendet"<?php echo $folder === 'gesendet' ? ' aria-current="page"' : ''; ?>>📤 Gesendet</a></li>
-        <li><?php if ($canSend): ?><a href="postfach.php?neu=1"<?php echo $compose ? ' aria-current="page"' : ''; ?>>✏ Neue Nachricht</a><?php else: ?><span class="pf-muted" data-pf-deny><?php echo e($deny); ?></span><?php endif; ?></li><?php endif; ?>
-    </ul></nav>
-    <?php if ($cnt['n'] && $folder === 'eingang'): ?><div class="pf-acts">
-        <?php if ($cnt['unread']): ?><form method="POST" action="postfach.php"><input type="hidden" name="action" value="readall"><button class="btn btn-sm">✓ Alle als gelesen markieren</button></form><?php endif; ?>
-        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="empty"><label><input type="checkbox" name="confirm" value="1" required> alle Nachrichten endgültig löschen</label><button class="btn btn-sm btn-danger">🗑 Postfach leeren</button></form>
-    </div><?php endif; ?>
 </section>
 <?php if ($folder === 'gesendet'): ?>
-<section class="pf-card <?php echo $wide ? 'sz-m' : 'sz-xl'; ?>" aria-label="Gesendet"><h2>Gesendet</h2>
+<section class="pf-listc pf-card <?php echo $wide ? 'sz-s' : 'sz-l'; ?>" aria-label="Gesendet" id="pf-listc">
+    <div class="pf-lh"><h2>📤 Gesendet</h2><span class="pf-muted">Heute noch <?php echo $left; ?> von <?php echo MAIL_DAILY_CAP; ?> Empfängern.</span></div>
 <?php if (!$sent): ?><p class="pf-muted" style="margin:0">Noch nichts gesendet.</p><?php else: ?>
-    <ul class="pf-list">
-    <?php foreach ($sent as $r): ?>
-        <li><a href="postfach.php?gesendet=<?php echo (int)$r['id']; ?>"<?php echo $sentCur && (int)$sentCur['id'] === (int)$r['id'] ? ' class="on" aria-current="true"' : ''; ?>>
-            <span class="pf-from" data-no-i18n>An: <?php echo e((string)$r['to_addrs']); ?></span>
-            <span class="pf-when"><?php echo e(date('d.m.Y H:i', (int)$r['sent_at'])); ?></span>
-            <span class="pf-sub" data-no-i18n><?php echo e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)'); ?><?php echo $r['status'] !== 'sent' ? ' · ⚠ nicht gesendet' : ''; ?></span></a></li>
+    <div class="pf-scroll"><ul class="pf-list">
+    <?php foreach ($sent as $r): $to = (string)$r['to_addrs']; ?>
+        <li><a href="postfach.php?gesendet=<?php echo (int)$r['id']; ?>" data-pf-row<?php echo $sentCur && (int)$sentCur['id'] === (int)$r['id'] ? ' class="on" aria-current="true"' : ''; ?>>
+            <?php echo $avatar('', (string)strtok($to, ',')); ?>
+            <span class="pf-from" data-no-i18n>An: <?php echo e($to); ?></span>
+            <span class="pf-when"><?php echo $when((int)$r['sent_at']); ?></span>
+            <span class="pf-sub" data-no-i18n><?php echo e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)'); ?></span>
+            <span class="pf-mk"><?php echo $r['status'] !== 'sent' ? '<span title="nicht gesendet">⚠</span><span class="pf-sr"> nicht gesendet</span>' : ''; ?></span></a></li>
     <?php endforeach; ?>
-    </ul>
+    </ul></div>
 <?php endif; ?>
-    <p class="pf-muted">Heute noch <?php echo $left; ?> von <?php echo MAIL_DAILY_CAP; ?> Empfängern.</p>
 </section>
-<?php elseif ($folder === 'filter'): require __DIR__ . '/inc/modules/inbox_filter_view.php'; ?>
+<?php elseif ($folder === 'filter'): ?>
+<div class="pf-fv sz-l pf-grid nx-masonry" data-nxm-c4="720">
+<?php require __DIR__ . '/inc/modules/inbox_filter_view.php'; ?>
+</div>
 <?php else: ?>
-<section class="pf-card <?php echo $wide ? 'sz-m' : 'sz-xl'; ?>" aria-label="<?php echo e($title); ?>"><h2 data-no-i18n><?php echo e($title); ?></h2>
-<?php if ($folder === 'papierkorb' && $list): ?><form method="POST" action="postfach.php" class="pf-acts" style="margin:0 0 10px"><input type="hidden" name="action" value="trash_empty"><button class="btn btn-sm btn-danger">🗑 Papierkorb leeren</button><span class="pf-muted">Wird nach <?php echo INBOX_TRASH_DAYS; ?> Tagen automatisch geleert.</span></form><?php endif; ?>
-<?php if (!$list): ?><p class="pf-muted" style="margin:0"><?php echo $folder === 'spam' ? 'Kein Spam.' : ($folder === 'papierkorb' ? 'Der Papierkorb ist leer.' : 'Noch keine Nachrichten.'); ?></p><?php else: ?>
-    <?php if ($folder === 'spam'): ?><p class="pf-muted">Vom Spamfilter markiert – Links und Absender mit Vorsicht behandeln.</p><?php endif; ?>
-    <ul class="pf-list">
-    <?php foreach ($list as $r): $isNew = $r['read_at'] === null; ?>
-        <li class="<?php echo $isNew ? 'new' : ''; ?>"><a href="postfach.php?id=<?php echo (int)$r['id']; ?>"<?php echo $cur && (int)$cur['id'] === (int)$r['id'] ? ' class="on" aria-current="true"' : ''; ?>>
-            <span class="pf-from" data-no-i18n><?php echo $isNew ? '<span class="pf-dot" aria-hidden="true"></span><span class="pf-sr">Ungelesen: </span>' : ''; ?><?php echo (int)$r['starred'] ? '⭐ ' : ''; ?><?php echo $r['kind'] === 'bounce' ? '↩ ' : ''; ?><?php echo e($sender($r)); ?></span>
-            <span class="pf-when"><?php echo e(date('d.m.Y H:i', (int)$r['received'])); ?></span>
-            <span class="pf-sub" data-no-i18n><?php echo e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)'); ?><?php echo (int)$r['attachments'] ? ' · 📎 entfernt' : ''; ?></span></a></li>
+<section class="pf-listc pf-card <?php echo $wide ? 'sz-s' : 'sz-l'; ?>" aria-labelledby="pf-lt" id="pf-listc">
+    <div class="pf-lh"><h2 id="pf-lt" data-no-i18n><?php echo e($title); ?></h2>
+        <div class="pf-dens" role="group" aria-label="Zeilenhöhe" hidden><button type="button" data-pf-dens="c" aria-pressed="false" title="Kompakt">Kompakt</button><button type="button" data-pf-dens="n" aria-pressed="true" title="Normal">Normal</button><button type="button" data-pf-dens="l" aria-pressed="false" title="Groß (Touch)">Groß</button></div>
+        <?php if ($folder === 'eingang' && $cnt['unread']): ?><form method="POST" action="postfach.php" style="margin:0"><input type="hidden" name="action" value="readall"><button class="btn btn-sm" title="Alle als gelesen markieren">✓ Alle gelesen</button></form><?php endif; ?>
+    </div>
+    <form method="GET" action="postfach.php" class="pf-qf<?php echo $fq !== '' ? ' has-q' : ''; ?>" role="search" aria-label="Schnellfilter">
+        <?php if ($folder !== 'eingang'): ?><input type="hidden" name="ordner" value="<?php echo e($folder); ?>"><?php endif; ?>
+        <label class="pf-sr" for="pf-q">Nachrichten durchsuchen</label>
+        <input type="search" id="pf-q" name="q" maxlength="100" value="<?php echo e($fq); ?>" placeholder="Suchen …  ( / )" autocomplete="off" data-no-i18n>
+        <button class="btn btn-sm" type="submit" data-pf-go>🔍<span class="pf-sr"> Suchen</span></button>
+        <?php if ($fnur !== ''): ?><input type="hidden" name="nur" value="<?php echo e($fnur); ?>" data-pf-nur><?php endif; ?>
+        <?php foreach (['ungelesen' => '● Ungelesen', 'stern' => '⭐ Markiert', 'anhang' => '📎 Anhang'] as $k => $l): ?><button class="pf-chip" name="nur" value="<?php echo $fnur === $k ? '' : $k; ?>" aria-pressed="<?php echo $fnur === $k ? 'true' : 'false'; ?>"><?php echo $l; ?></button><?php endforeach; ?>
+        <fieldset class="pf-scope"><legend class="pf-sr">Suchen in</legend><span aria-hidden="true">Suchen in:</span>
+        <?php foreach (['from' => 'Absender', 'to' => 'Empfänger', 'subject' => 'Betreff', 'body' => 'Text'] as $k => $l): ?><label class="pf-chip"><input type="checkbox" name="in[]" value="<?php echo $k; ?>"<?php echo in_array($k, $fin, true) ? ' checked' : ''; ?>><?php echo $l; ?></label><?php endforeach; ?>
+        </fieldset>
+    </form>
+    <?php if ($filtered): ?><p class="pf-hits" role="status"><span><b><?php echo $hits; ?></b> Treffer<?php echo $hits > count($list) ? ' (die neuesten ' . count($list) . ' angezeigt)' : ''; ?></span><a href="<?php echo e($folderUrl($folder)); ?>">✕ Filter zurücksetzen</a></p><?php endif; ?>
+<?php if ($folder === 'papierkorb' && $list && !$filtered): ?><form method="POST" action="postfach.php" class="pf-acts" style="margin:0 0 10px"><input type="hidden" name="action" value="trash_empty"><button class="btn btn-sm btn-danger">🗑 Papierkorb leeren</button><span class="pf-muted">Wird nach <?php echo INBOX_TRASH_DAYS; ?> Tagen automatisch geleert.</span></form><?php endif; ?>
+<?php if (!$list): ?><p class="pf-muted" style="margin:0"><?php echo $filtered ? 'Keine passenden Nachrichten.' : ($folder === 'spam' ? 'Kein Spam.' : ($folder === 'papierkorb' ? 'Der Papierkorb ist leer.' : 'Noch keine Nachrichten.')); ?></p><?php else: ?>
+    <?php if ($folder === 'spam'): ?><p class="pf-muted" style="margin:0 0 8px">Vom Spamfilter markiert – Links und Absender mit Vorsicht behandeln.</p><?php endif; ?>
+    <div class="pf-scroll" id="pf-scroll">
+    <?php $g = null; foreach ($list as $r): $isNew = $r['read_at'] === null; $gr = $group((int)$r['received']);
+        if ($gr !== $g): if ($g !== null) echo '</ul>'; $g = $gr; ?><h3 class="pf-gh"><?php echo $gr; ?></h3><ul class="pf-list"><?php endif;
+        $tn = $thread[$norm((string)$r['subject'])] ?? 0; $pv = trim((string)preg_replace('/\s+/u', ' ', (string)($r['preview'] ?? ''))); ?>
+        <li class="<?php echo trim(($isNew ? 'new ' : '') . ((int)$r['spam'] === 1 ? 'spam' : '')); ?>"><a href="postfach.php?id=<?php echo (int)$r['id']; ?><?php echo $keep; ?>" data-pf-row<?php echo $cur && (int)$cur['id'] === (int)$r['id'] ? ' class="on" aria-current="true"' : ''; ?>>
+            <?php echo $avatar((string)$r['from_name'], (string)$r['from_addr']); ?>
+            <span class="pf-from" data-no-i18n><?php echo $isNew ? '<span class="pf-dot" aria-hidden="true"></span><span class="pf-sr">Ungelesen: </span>' : ''; ?><?php echo e($sender($r)); ?></span>
+            <span class="pf-when"><?php echo $when((int)$r['received']); ?></span>
+            <span class="pf-sub" data-no-i18n><?php echo e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)'); ?></span>
+            <span class="pf-pre" data-no-i18n><?php echo e(mb_substr($pv, 0, 140)); ?></span>
+            <span class="pf-mk"><?php
+                if ($tn > 1) echo '<span class="pf-th" title="' . $tn . ' Nachrichten mit diesem Betreff">' . $tn . '</span><span class="pf-sr"> Nachrichten in dieser Unterhaltung</span>';
+                if ((int)$r['starred']) echo '<span title="Markiert">⭐</span><span class="pf-sr"> markiert</span>';
+                if ((int)$r['attachments']) echo '<span title="Anhang entfernt">📎</span><span class="pf-sr"> Anhang entfernt</span>';
+                if ($r['kind'] === 'bounce') echo '<span title="Unzustellbar-Meldung">↩</span><span class="pf-sr"> Unzustellbar-Meldung</span>';
+                if ((int)$r['spam'] === 1 && $folder !== 'spam') echo '<span title="Spam">🚫</span><span class="pf-sr"> Spam</span>';
+            ?></span></a></li>
     <?php endforeach; ?>
-    </ul>
+    </ul></div>
 <?php endif; ?>
 </section>
 <?php endif; ?>
 <?php if ($compose): ?>
-<section class="pf-card sz-m" aria-labelledby="pf-new"><h2 id="pf-new"><?php echo $compose['reply'] ? '↩ Antworten' : '✏ Neue Nachricht'; ?></h2>
+<section class="pf-reader pf-card sz-m" aria-labelledby="pf-new"><h2 id="pf-new" style="margin:0 0 12px"><?php echo $compose['reply'] ? '↩ Antworten' : '✏ Neue Nachricht'; ?></h2>
     <form method="POST" action="postfach.php" class="pf-form"><input type="hidden" name="action" value="send"><input type="hidden" name="reply" value="<?php echo (int)$compose['reply']; ?>">
         <p class="pf-muted" style="margin:0">Von: <code data-no-i18n><?php echo e(user_label($me) . ' <' . $main . '>'); ?></code></p>
         <label>An (Adressen mit Komma getrennt, höchstens <?php echo MAIL_MAX_RCPT; ?>)<input name="to" required maxlength="3000" autocomplete="off" inputmode="email" value="<?php echo e((string)$compose['to']); ?>" data-no-i18n></label>
         <label>Betreff<input name="subject" maxlength="200" value="<?php echo e((string)$compose['subject']); ?>" data-no-i18n></label>
         <label>Nachricht (nur Text, keine Anhänge)<textarea name="body" maxlength="<?php echo MAIL_MAX_BODY; ?>" data-no-i18n><?php echo e((string)$compose['body']); ?></textarea></label>
-        <div class="pf-acts" style="margin:0"><button class="btn btn-gold">📤 Senden</button><a class="btn btn-sm" href="postfach.php">Abbrechen</a>
+        <div class="pf-acts"><button class="btn btn-gold">📤 Senden</button><a class="btn btn-sm" href="postfach.php" data-pf-key="esc">Abbrechen</a>
             <span class="pf-muted">Heute noch <?php echo $left; ?> von <?php echo MAIL_DAILY_CAP; ?> Empfängern · jede gesendete Mail wird protokolliert.</span></div>
     </form>
 </section>
-<?php elseif ($cur): ?>
-<article class="pf-card sz-m" aria-labelledby="pf-subj">
-    <h2 id="pf-subj" data-no-i18n><?php echo e($cur['subject'] !== '' ? $cur['subject'] : '(ohne Betreff)'); ?></h2>
+<?php elseif ($cur): $id = (int)$cur['id']; $trash = $cur['trashed_at'] !== null; ?>
+<article class="pf-reader pf-card sz-m" aria-labelledby="pf-subj">
+    <div class="pf-tb" role="toolbar" aria-label="Nachricht">
+        <?php if ($canSend && $cur['kind'] !== 'bounce'): ?><a class="btn btn-sm btn-gold" href="postfach.php?antwort=<?php echo $id; ?>" data-pf-key="r">↩ Antworten</a><?php endif; ?>
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="unread"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm" data-pf-key="u" title="Als ungelesen markieren (u)">✉ Ungelesen</button></form>
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="<?php echo (int)$cur['starred'] ? 'unstar' : 'star'; ?>"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm" data-pf-key="s" aria-pressed="<?php echo (int)$cur['starred'] ? 'true' : 'false'; ?>" title="Stern (s)"><?php echo (int)$cur['starred'] ? '⭐ Markiert' : '☆ Stern'; ?></button></form>
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="<?php echo (int)$cur['spam'] === 1 ? 'nospam' : 'spam'; ?>"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm"><?php echo (int)$cur['spam'] === 1 ? '📥 Kein Spam' : '🚫 Spam'; ?></button></form>
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="move"><input type="hidden" name="id" value="<?php echo $id; ?>"><label class="pf-sr" for="pf-mv">Verschieben nach</label><select name="folder" id="pf-mv"><option value="0">📥 Posteingang</option><?php foreach ($folders as $f): ?><option value="<?php echo (int)$f['id']; ?>"<?php echo (int)($cur['folder_id'] ?? 0) === (int)$f['id'] ? ' selected' : ''; ?> data-no-i18n>📁 <?php echo e((string)$f['name']); ?></option><?php endforeach; ?></select><button class="btn btn-sm" title="Verschieben">↪<span class="pf-sr"> Verschieben</span></button></form>
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo $id; ?>"><button class="btn btn-sm btn-danger" data-pf-key="e"<?php echo $trash ? ' data-pf-final' : ''; ?> title="Löschen (e / Entf)"><?php echo $trash ? '🗑 Endgültig löschen' : '🗑 Löschen'; ?></button></form>
+    </div>
+    <div class="pf-subjrow"><h2 id="pf-subj" data-no-i18n><?php echo e($cur['subject'] !== '' ? $cur['subject'] : '(ohne Betreff)'); ?></h2>
+        <a class="btn btn-sm" href="<?php echo e($back2); ?>" data-pf-key="esc" title="Schließen (Esc)">✕ Schließen</a></div>
     <?php if ((int)$cur['spam'] === 1): ?><p class="pf-warn" role="note">⚠ Vom Spamfilter markiert – nicht auf Links klicken, wenn du den Absender nicht kennst.</p><?php endif; ?>
     <?php if ($cur['kind'] === 'bounce'): ?><p class="pf-warn" role="note">↩ Unzustellbar-Meldung: eine deiner Mails ist nicht angekommen (Grund steht unten).</p><?php endif; ?>
-    <dl class="pf-dl"><dt>Von</dt><dd data-no-i18n><?php echo e($cur['from_name'] !== '' ? $cur['from_name'] . ' <' . $cur['from_addr'] . '>' : $cur['from_addr']); ?></dd>
-        <?php if ((string)$cur['rcpt'] !== ''): ?><dt>An</dt><dd data-no-i18n><?php echo e((string)$cur['rcpt']); ?></dd><?php endif; ?>
-        <dt>Empfangen</dt><dd><?php echo e(date('d.m.Y H:i', (int)$cur['received'])); ?> · <?php echo e($fmtSize((int)$cur['size'])); ?></dd></dl>
-    <div class="pf-acts" style="margin:0 0 12px">
-        <?php if ($canSend && $cur['kind'] !== 'bounce'): ?><a class="btn btn-sm btn-gold" href="postfach.php?antwort=<?php echo (int)$cur['id']; ?>">↩ Antworten</a><?php endif; ?>
-        <?php if ((string)$cur['body_html_sanitized'] !== ''): ?><a class="btn btn-sm" href="postfach.php?id=<?php echo (int)$cur['id']; ?><?php echo $html ? '' : '&amp;ansicht=html'; ?>"><?php echo $html ? '📝 Als Text' : '🖼 HTML-Ansicht (ohne Bilder)'; ?></a><?php endif; ?>
-        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="unread"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><button class="btn btn-sm">✉ Ungelesen</button></form>
-        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="<?php echo (int)$cur['starred'] ? 'unstar' : 'star'; ?>"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><button class="btn btn-sm" aria-pressed="<?php echo (int)$cur['starred'] ? 'true' : 'false'; ?>"><?php echo (int)$cur['starred'] ? '⭐ Stern entfernen' : '☆ Stern'; ?></button></form>
-        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="<?php echo (int)$cur['spam'] === 1 ? 'nospam' : 'spam'; ?>"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><button class="btn btn-sm"><?php echo (int)$cur['spam'] === 1 ? '📥 Kein Spam' : '🚫 Spam'; ?></button></form>
-        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="move"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><label class="pf-sr" for="pf-mv">Verschieben nach</label><select name="folder" id="pf-mv"><option value="0">📥 Posteingang</option><?php foreach ($folders as $f): ?><option value="<?php echo (int)$f['id']; ?>"<?php echo (int)($cur['folder_id'] ?? 0) === (int)$f['id'] ? ' selected' : ''; ?> data-no-i18n>📁 <?php echo e((string)$f['name']); ?></option><?php endforeach; ?></select><button class="btn btn-sm">↪ Verschieben</button></form>
-        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo (int)$cur['id']; ?>"><button class="btn btn-sm btn-danger"><?php echo $cur['trashed_at'] !== null ? '🗑 Endgültig löschen' : '🗑 Löschen'; ?></button></form>
-        <a class="btn btn-sm" href="<?php echo e($back2); ?>">✕ Schließen</a>
+    <div class="pf-hd"><?php echo $avatar((string)$cur['from_name'], (string)$cur['from_addr']); ?>
+        <b data-no-i18n><?php echo e($sender($cur)); ?></b>
+        <time datetime="<?php echo e(date('c', (int)$cur['received'])); ?>"><?php echo e(date('d.m.Y H:i', (int)$cur['received'])); ?></time>
+        <span class="pf-muted" data-no-i18n><?php echo e((string)$cur['from_addr']); ?></span>
     </div>
+    <details class="pf-more"><summary>Details (An, Größe)</summary>
+        <dl class="pf-dl"><dt>Von</dt><dd data-no-i18n><?php echo e($cur['from_name'] !== '' ? $cur['from_name'] . ' <' . $cur['from_addr'] . '>' : $cur['from_addr']); ?></dd>
+            <?php if ((string)$cur['rcpt'] !== ''): ?><dt>An</dt><dd data-no-i18n><?php echo e((string)$cur['rcpt']); ?></dd><?php endif; ?>
+            <dt>Empfangen</dt><dd><?php echo e(date('d.m.Y H:i', (int)$cur['received'])); ?></dd><dt>Größe</dt><dd><?php echo e($fmtSize((int)$cur['size'])); ?><?php echo (int)$cur['attachments'] ? ' · 📎 Anhang entfernt' : ''; ?></dd></dl>
+    </details>
+    <?php if ((string)$cur['body_html_sanitized'] !== ''): ?><p class="pf-view"><a href="postfach.php?id=<?php echo $id; ?><?php echo $html ? '' : '&amp;ansicht=html'; ?><?php echo $keep; ?>"><?php echo $html ? '📝 Als Text anzeigen' : '🖼 HTML-Ansicht (ohne Bilder)'; ?></a></p><?php endif; ?>
     <?php if ($html): ?><div class="pf-body pf-html" data-no-i18n><?php echo (string)$cur['body_html_sanitized']; /* bereits streng bereinigt: inbox_html_sanitize() */ ?></div>
     <?php else: ?><div class="pf-body" data-no-i18n><?php echo e((string)$cur['body_text'] !== '' ? $cur['body_text'] : '(kein Text)'); ?></div><?php endif; ?>
 </article>
 <?php elseif ($sentCur): ?>
-<article class="pf-card sz-m" aria-labelledby="pf-subj">
-    <h2 id="pf-subj" data-no-i18n><?php echo e($sentCur['subject'] !== '' ? $sentCur['subject'] : '(ohne Betreff)'); ?></h2>
-    <dl class="pf-dl"><dt>Von</dt><dd data-no-i18n><?php echo e((string)$sentCur['from_addr']); ?></dd><dt>An</dt><dd data-no-i18n><?php echo e((string)$sentCur['to_addrs']); ?></dd>
-        <dt>Gesendet</dt><dd><?php echo e(date('d.m.Y H:i', (int)$sentCur['sent_at'])); ?><?php echo $sentCur['status'] !== 'sent' ? ' · ⚠ vom Mailserver nicht angenommen' : ''; ?></dd></dl>
-    <div class="pf-acts" style="margin:0 0 12px">
-        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="sent_delete"><input type="hidden" name="id" value="<?php echo (int)$sentCur['id']; ?>"><button class="btn btn-sm btn-danger">🗑 Löschen</button></form>
-        <a class="btn btn-sm" href="postfach.php?ordner=gesendet">✕ Schließen</a>
+<article class="pf-reader pf-card sz-m" aria-labelledby="pf-subj">
+    <div class="pf-tb" role="toolbar" aria-label="Gesendete Nachricht">
+        <form method="POST" action="postfach.php"><input type="hidden" name="action" value="sent_delete"><input type="hidden" name="id" value="<?php echo (int)$sentCur['id']; ?>"><button class="btn btn-sm btn-danger" data-pf-key="e" data-pf-final title="Löschen (e / Entf)">🗑 Löschen</button></form>
     </div>
+    <div class="pf-subjrow"><h2 id="pf-subj" data-no-i18n><?php echo e($sentCur['subject'] !== '' ? $sentCur['subject'] : '(ohne Betreff)'); ?></h2>
+        <a class="btn btn-sm" href="postfach.php?ordner=gesendet" data-pf-key="esc" title="Schließen (Esc)">✕ Schließen</a></div>
+    <dl class="pf-dl" style="margin:0 0 12px"><dt>Von</dt><dd data-no-i18n><?php echo e((string)$sentCur['from_addr']); ?></dd><dt>An</dt><dd data-no-i18n><?php echo e((string)$sentCur['to_addrs']); ?></dd>
+        <dt>Gesendet</dt><dd><?php echo e(date('d.m.Y H:i', (int)$sentCur['sent_at'])); ?><?php echo $sentCur['status'] !== 'sent' ? ' · ⚠ vom Mailserver nicht angenommen' : ''; ?></dd></dl>
     <div class="pf-body" data-no-i18n><?php echo e((string)$sentCur['body_text'] !== '' ? (string)$sentCur['body_text'] : '(kein Text)'); ?></div>
 </article>
-<?php elseif (isset($_GET['id']) || isset($_GET['gesendet'])): ?><section class="pf-card sz-xl" role="alert"><p style="margin:0">Diese Nachricht gibt es nicht (mehr).</p></section><?php endif; ?>
+<?php elseif (isset($_GET['id']) || isset($_GET['gesendet'])): ?><section class="pf-card sz-xl pf-toast err" role="alert"><p style="margin:0">Diese Nachricht gibt es nicht (mehr).</p></section><?php endif; ?>
 </div>
 </main>
 <script src="assets/js/postfach.js"></script>

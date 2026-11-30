@@ -224,12 +224,17 @@ try {
     $jar = $tmp . '/jarA'; req('/__testlogin/' . $UA, $jar);
     $r = req('/postfach.php', $jar);
     t($r['code'] === 200 && str_contains($r['body'], 'u' . $UA . '@post.example.org') && str_contains($r['body'], 'Ueber die Pipe') && !str_contains($r['body'], 'Nur fuer Bert')
-        && preg_match('/class="pf-grid nx-masonry"/', $r['body']) && preg_match('/class="pf-card sz-xl"/', $r['body']), 'HTTP: Liste im 4er-Raster mit eigener Adresse, nur eigene Mails');
+        && preg_match('/class="pf-grid nx-masonry"/', $r['body']) && preg_match('/class="pf-side pf-card sz-s"/', $r['body']) && preg_match('/class="pf-listc pf-card sz-l"/', $r['body']), 'HTTP: Ordner (S) + Liste (L) im 4er-Raster mit eigener Adresse, nur eigene Mails');
+    $r2 = req('/postfach.php?q=' . rawurlencode('Pipe') . '&nur=ungelesen', $jar);
+    t($r2['code'] === 200 && str_contains($r2['body'], 'Ueber die Pipe') && str_contains($r2['body'], '<b>1</b> Treffer') && str_contains($r2['body'], 'Filter zurücksetzen') && !str_contains($r2['body'], 'Nur fuer Bert')
+        && preg_match('/name="nur" value="" aria-pressed="true">● Ungelesen/', $r2['body']), 'HTTP: Schnellfilter (Suche + Ungelesen) mit Trefferzahl, nur eigene Mails');
+    $r2 = req('/postfach.php?q=' . rawurlencode('Geheim fuer Bert') . '&in[]=body', $jar);
+    t(str_contains($r2['body'], '<b>0</b> Treffer') && !str_contains($r2['body'], 'Geheim fuer Bert</span>'), 'HTTP: Textsuche findet keine fremden Mails');
     t(stripos($r['head'], "Content-Security-Policy: default-src 'self'") !== false && stripos($r['head'], "img-src 'self' data:") !== false && stripos($r['head'], 'Cache-Control: private, no-store') !== false, 'HTTP: eigene CSP (keine fremden Bilder), nicht zwischenspeichern');
     $r = req('/postfach.php?id=' . $idB, $jar);
     t($r['code'] === 200 && !str_contains($r['body'], 'Geheim fuer Bert') && str_contains($r['body'], 'gibt es nicht'), 'HTTP: fremde Mail (ID von B) nicht lesbar');
     $r = req('/postfach.php?id=' . $idA, $jar);
-    t($r['code'] === 200 && str_contains($r['body'], 'Hallo Pipe') && preg_match('/pf-card sz-m" aria-labelledby/', $r['body']) && inbox_get($UA, $idA)['read_at'] !== null, 'HTTP: Lesen öffnet die Mail im Raster und markiert sie gelesen');
+    t($r['code'] === 200 && str_contains($r['body'], 'Hallo Pipe') && preg_match('/pf-card sz-m" aria-labelledby/', $r['body']) && preg_match('/class="pf-listc pf-card sz-s"/', $r['body']) && inbox_get($UA, $idA)['read_at'] !== null, 'HTTP: Lesen öffnet die Mail im Raster (Ordner S | Liste S | Lesebereich M) und markiert sie gelesen');
     $r = req('/postfach.php', $jar, ['action' => 'delete', 'id' => $idB]);
     t($r['code'] === 302 && inbox_get($UB, $idB) !== null, 'HTTP: Löschen einer fremden Mail ändert nichts');
     $r = req('/postfach.php', $jar, ['action' => 'delete', 'id' => $idA], false);
