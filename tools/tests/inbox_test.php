@@ -162,6 +162,37 @@ file_put_contents($pre, '<?php define("DATA_DIR", "/nonexistent/gn-inbox-test");
 [$c4] = $run('u' . $UA . '@post.example.org', "Subject: x\n\nx");
 t($c3 === 0 && $c4 === 75, 'inbox-deliver.php: Absturz → 75 (Postfix behält die Mail und versucht es später)');
 
+// ---------- Schnellfilter: inbox_list($uid, …, $opt) ----------
+$UC = auth_create('inc' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $rid, 'Carla');
+$UD = auth_create('ind' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $rid, 'Dieter');
+$dc = 'u' . $UC . '@post.example.org';
+inbox_deliver("From: Shop <shop@example.org>\nSubject: Rabatt 100% heute\n\nNur heute: alles reduziert. " . str_repeat('lang ', 60), $dc, $now + 10);
+inbox_deliver("From: Panel <panel@example.org>\nSubject: Server_neu gestartet\n\nDein Gameserver laeuft wieder.", $dc, $now + 11);
+inbox_deliver("From: Anna Beispiel <anna@example.org>\nSubject: Hallo\n\nTreffen wir uns zum Kaffee?", $dc, $now + 12);
+inbox_deliver($mixed, $dc, $now + 13);
+inbox_deliver("From: Shop <shop@example.org>\nSubject: Rabatt 100% heute\n\nFremd", 'u' . $UD . '@post.example.org', $now + 14);
+$lc = inbox_list($UC);
+$sub = fn(array $l) => array_column($l, 'subject');
+t(count($lc) === 4 && inbox_list($UC, 50, 0, 'inbox', []) === $lc, 'Filter: ohne Optionen wie bisher (rückwärtskompatibel)');
+t(isset($lc[0]['preview']) && $sub(inbox_list($UC, 50, 0, 'inbox', ['q' => 'Rabatt'])) === ['Rabatt 100% heute'] && mb_strlen((string)inbox_list($UC, 50, 0, 'inbox', ['q' => 'Rabatt'])[0]['preview']) === 160
+    && str_starts_with((string)inbox_list($UC, 50, 0, 'inbox', ['q' => 'Rabatt'])[0]['preview'], 'Nur heute'), 'Filter: Vorschau = erste 160 Zeichen des Texts');
+t($sub(inbox_list($UC, 50, 0, 'inbox', ['q' => '100%'])) === ['Rabatt 100% heute'] && inbox_list($UC, 50, 0, 'inbox', ['q' => '%']) !== $lc && count(inbox_list($UC, 50, 0, 'inbox', ['q' => '%'])) === 1,
+    'Filter: % wird als Zeichen gesucht, nicht als Platzhalter');
+t($sub(inbox_list($UC, 50, 0, 'inbox', ['q' => '_'])) === ['Server_neu gestartet'] && inbox_list($UC, 50, 0, 'inbox', ['q' => 'Server_ne']) && !inbox_list($UC, 50, 0, 'inbox', ['q' => 'Serv_r']) && !inbox_list($UC, 50, 0, 'inbox', ['q' => '!']),
+    'Filter: _ und ! werden maskiert');
+t($sub(inbox_list($UC, 50, 0, 'inbox', ['q' => 'anna@example'])) === ['Hallo'] && $sub(inbox_list($UC, 50, 0, 'inbox', ['q' => 'beispiel'])) === ['Hallo'] && !inbox_list($UC, 50, 0, 'inbox', ['q' => 'Kaffee']),
+    'Filter: Standard sucht Absender (Name/Adresse, ohne Groß/klein) und Betreff, nicht den Text');
+t($sub(inbox_list($UC, 50, 0, 'inbox', ['q' => 'Kaffee', 'in' => ['body']])) === ['Hallo'] && !inbox_list($UC, 50, 0, 'inbox', ['q' => 'Hallo', 'in' => ['body']]) && count(inbox_list($UC, 50, 0, 'inbox', ['q' => 'u' . $UC . '@', 'in' => ['to']])) === 4
+    && $sub(inbox_list($UC, 50, 0, 'inbox', ['q' => 'Hallo', 'in' => ['x; DROP TABLE inbox_mail']])) === ['Hallo'] && count(inbox_list($UC)) === 4, 'Filter: Suchbereiche Text/Empfänger, unbekannte Bereiche ignoriert');
+$hallo = (int)inbox_list($UC, 50, 0, 'inbox', ['q' => 'Hallo'])[0]['id'];
+inbox_mark($UC, $hallo, true); inbox_star($UC, $hallo, true);
+t(count(inbox_list($UC, 50, 0, 'inbox', ['unread' => true])) === 3 && !in_array($hallo, array_map('intval', array_column(inbox_list($UC, 50, 0, 'inbox', ['unread' => true]), 'id')), true), 'Filter: nur ungelesene');
+t(array_map('intval', array_column(inbox_list($UC, 50, 0, 'inbox', ['starred' => true]), 'id')) === [$hallo] && !inbox_list($UC, 50, 0, 'inbox', ['starred' => true, 'unread' => true]), 'Filter: nur markierte (Stern), kombinierbar');
+t(count(inbox_list($UC, 50, 0, 'inbox', ['attach' => true])) === 1 && (int)inbox_list($UC, 50, 0, 'inbox', ['attach' => true])[0]['attachments'] === 2, 'Filter: nur mit Anhang');
+t(inbox_list_count($UC, 'inbox', ['q' => 'Rabatt']) === 1 && inbox_list_count($UC) === 4 && inbox_list_count($UD, 'inbox', ['q' => 'Rabatt']) === 1 && inbox_list_count($UC, 'spam', ['q' => 'Rabatt']) === 0, 'Filter: Trefferzahl je Konto und Ordner');
+$fremd = array_merge(inbox_list($UC, 200, 0, 'inbox', ['q' => 'Rabatt']), inbox_list($UC, 200, 0, 'inbox', ['q' => 'Fremd', 'in' => ['body', 'from', 'to', 'subject']]), inbox_list($UC, 200, 0, 'inbox', ['q' => 'u' . $UD, 'in' => ['to']]));
+t(count($fremd) === 1 && !inbox_list($UD, 50, 0, 'inbox', ['q' => 'Kaffee', 'in' => ['body']]) && !inbox_list($UC, 50, 0, 'inbox', ['q' => 'Fremd', 'in' => ['body']]), 'Filter: Mails anderer Konten kommen nie zurück');
+
 // ---------- postfach.php über HTTP (eingebauter PHP-Server, gleiche Datenbank) ----------
 inbox_deliver("From: Bert-Dienst <b@example.org>\nSubject: Nur fuer Bert\n\nGeheim fuer Bert", 'u' . $UB . '@post.example.org');
 $idB = (int)inbox_list($UB)[0]['id'];

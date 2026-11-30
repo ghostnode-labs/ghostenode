@@ -491,12 +491,45 @@ function inbox_folder_sql(string $folder): array {
     if (preg_match('/^f([1-9]\d{0,9})$/', $folder, $m)) return ['spam = 0 AND trashed_at IS NULL AND folder_id = ?', [(int)$m[1]]];
     return ['spam = 0 AND trashed_at IS NULL AND folder_id IS NULL', []];
 }
-/** $folder: inbox (ohne Spam/Papierkorb/eigene Ordner) | spam | trash | f<ID> */
-function inbox_list(int $uid, int $limit = 50, int $offset = 0, string $folder = 'inbox'): array {
+/** Suchbereiche des Schnellfilters (postfach.php): Schlüssel → Spalten */
+const INBOX_SEARCH_IN = ['from' => ['from_name', 'from_addr'], 'to' => ['rcpt'], 'subject' => ['subject'], 'body' => ['body_text']];
+/**
+ * Bedingung für Liste und Trefferzahl. $opt (alles optional):
+ *   q        Suchtext (LIKE, % und _ werden maskiert, immer als Parameter)   in  Suchbereiche aus INBOX_SEARCH_IN (Standard: from + subject)
+ *   unread   nur ungelesene    starred  nur markierte (Stern)    attach  nur mit (entferntem) Anhang
+ * user_id ist immer die erste Bedingung – fremde Mails kommen nie zurück.
+ */
+function inbox_list_where(int $uid, string $folder, array $opt = []): array {
     [$w, $p] = inbox_folder_sql($folder);
-    $st = site_db()->prepare('SELECT id, from_addr, from_name, subject, received, read_at, size, attachments, spam, kind, starred, folder_id, trashed_at FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL AND ' . $w . ' ORDER BY received DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset));
-    $st->execute(array_merge([$uid], $p));
+    $sql = 'user_id = ? AND deleted_at IS NULL AND ' . $w; $args = array_merge([$uid], $p);
+    if (!empty($opt['unread'])) $sql .= ' AND read_at IS NULL';
+    if (!empty($opt['starred'])) $sql .= ' AND starred = 1';
+    if (!empty($opt['attach'])) $sql .= ' AND attachments > 0';
+    $q = trim(mb_substr((string)($opt['q'] ?? ''), 0, 100));
+    if ($q !== '') {
+        $in = array_values(array_intersect(array_keys(INBOX_SEARCH_IN), (array)($opt['in'] ?? [])));
+        if (!$in) $in = ['from', 'subject'];
+        $like = '%' . strtr($q, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $or = [];
+        foreach ($in as $k) foreach (INBOX_SEARCH_IN[$k] as $col) { $or[] = $col . " LIKE ? ESCAPE '!'"; $args[] = $like; }
+        $sql .= ' AND (' . implode(' OR ', $or) . ')';
+    }
+    return [$sql, $args];
+}
+/** $folder: inbox (ohne Spam/Papierkorb/eigene Ordner) | spam | trash | f<ID>; $opt siehe inbox_list_where. preview = erste 160 Zeichen des Texts */
+function inbox_list(int $uid, int $limit = 50, int $offset = 0, string $folder = 'inbox', array $opt = []): array {
+    [$w, $p] = inbox_list_where($uid, $folder, $opt);
+    $st = site_db()->prepare('SELECT id, from_addr, from_name, subject, received, read_at, size, attachments, spam, kind, starred, folder_id, trashed_at, SUBSTR(body_text, 1, 160) AS preview FROM inbox_mail WHERE ' . $w . ' ORDER BY received DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset));
+    $st->execute($p);
     return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+/** Trefferzahl zu inbox_list (gleiche Bedingung, ohne Grenze) */
+function inbox_list_count(int $uid, string $folder = 'inbox', array $opt = []): int {
+    [$w, $p] = inbox_list_where($uid, $folder, $opt);
+    $st = site_db()->prepare('SELECT COUNT(*) FROM inbox_mail WHERE ' . $w);
+    $st->execute($p);
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n;
 }
 function inbox_get(int $uid, int $id): ?array {
     $st = site_db()->prepare('SELECT * FROM inbox_mail WHERE id = ? AND user_id = ? AND deleted_at IS NULL');
