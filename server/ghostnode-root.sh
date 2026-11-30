@@ -2341,7 +2341,7 @@ if [ "$(want web && echo 1)" = 1 ]; then
     # alte MySQL (z. B. Plesk) als zweites Backup-Ziel: Tabellen dort werden mit dem heutigen Stand überschrieben
     if [ "${OLD_DB_MIRROR:-0}" = 1 ] && [ -r $CONF_DIR/old-db.cnf ]; then
         gunzip -c "\$W/datenbank.sql.gz" | sed -e '/^\/\*M!999999/d' | mysql --defaults-extra-file=$CONF_DIR/old-db.cnf --connect-timeout=20 "${OLD_DB_NAME:-}" \
-            && echo "Spiegel in alte MySQL ($OLD_DB_HOST): ok" || { echo "Spiegel in alte MySQL ($OLD_DB_HOST) fehlgeschlagen" >&2; SPIEGEL_FEHLER=1; }
+            && echo "Spiegel in alte MySQL ($OLD_DB_HOST): ok" || { echo "Spiegel in alte MySQL ($OLD_DB_HOST) fehlgeschlagen" >&2; SPIEGEL_FEHLER=3; }
     fi
     tar -czf "\$W/webseite-data.tar.gz" -C "$WEB_DIR" data \$( [ -d "$WEB_DIR/uploads" ] && echo uploads )
 fi
@@ -2361,6 +2361,7 @@ chmod 600 "\$D"/ghostnode-* 2>/dev/null || true
 rm -rf "\$W"
 find "\$D" \( -name 'ghostnode-*.tar' -o -name 'ghostnode-*.tar.age' \) -mtime +14 -delete
 # alte Klartext-Backups (vor der Verschlüsselung) laufen nach 14 Tagen ab – sofort löschen von Hand: find /var/backups/ghostnode -name 'ghostnode-*.tar' -delete
+# 3 = Backup gespeichert, nur der Spiegel in die alte MySQL fehlte (Aufrufer dürfen weitermachen)
 exit \${SPIEGEL_FEHLER:-0}
 EOF
     chmod 700 /usr/local/sbin/ghostnode-backup
@@ -3782,6 +3783,12 @@ pel_node() {   # Node „GhostNode“ für diesen Server im Panel anlegen und Wi
     return 0
 }
 
+run_backup() {   # run_backup → Rückgabe von ghostnode-backup (0 ok, 3 nur Spiegel fehlgeschlagen); letzte Zeilen (Geheimnisse maskiert) in GN_BACKUP_OUT
+    local out rc=0
+    out=$(/usr/local/sbin/ghostnode-backup 2>&1) || rc=$?
+    GN_BACKUP_OUT=$(printf '%s\n' "$out" | tail -n 5 | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig")
+    return $rc
+}
 pel_backup_hook() {   # eingebunden von ghostnode-backup: Panel-Datenbank + .env (APP_KEY!) – NICHT die Spielserver-Daten
     install -d -m 0750 "$CONF_DIR/backup.d"
     cat > "$CONF_DIR/backup.d/pelican.sh" <<EOF
@@ -3826,7 +3833,15 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
     step "Gameserver-Panel (Pelican $PEL_PANEL_VERSION, Wings $PEL_WINGS_VERSION) – $PEL_HOST"
     local fresh=0; pel_installed || fresh=1
     if [ "$fresh" = 0 ] && [ "${PEL_PANEL_INSTALLED:-}" != "$PEL_PANEL_VERSION" ]; then
-        if [ -x /usr/local/sbin/ghostnode-backup ]; then /usr/local/sbin/ghostnode-backup >/dev/null 2>&1 && ok "Backup vor dem Panel-Update" || die "Backup fehlgeschlagen – Panel-Update abgebrochen (nichts verändert)."; fi
+        if [ -x /usr/local/sbin/ghostnode-backup ]; then
+            local brc=0; run_backup || brc=$?
+            case $brc in
+                0) ok "Backup vor dem Panel-Update" ;;
+                3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Panel-Update läuft weiter." ;;
+                *) printf '%s\n' "$GN_BACKUP_OUT" | sed 's/^/    /' >&2
+                   die "Backup fehlgeschlagen (Code $brc, Grund oben; ganze Ausgabe: ghostnode backup) – Panel-Update abgebrochen (nichts verändert)." ;;
+            esac
+        fi
     fi
     pel_user
     pel_db_choose
@@ -3881,7 +3896,7 @@ pel_remove() {
         local a; read -r -p "  Gameserver-Panel entfernen? Spielserver stoppen dabei. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
     fi
     step "Gameserver-Panel entfernen"
-    [ -x /usr/local/sbin/ghostnode-backup ] && { /usr/local/sbin/ghostnode-backup >/dev/null 2>&1 && ok "Backup vorher" || warn "Backup fehlgeschlagen – weiter, Panel-Ordner wird nur verschoben."; }
+    [ -x /usr/local/sbin/ghostnode-backup ] && { run_backup && ok "Backup vorher" || warn "Backup fehlgeschlagen ($(printf '%s' "$GN_BACKUP_OUT" | tail -n1)) – weiter, Panel-Ordner wird nur verschoben."; }
     local u; for u in pelican-wings pelican-queue; do systemctl disable --now "$u" >/dev/null 2>&1 || true; rm -f "/etc/systemd/system/$u.service"; done
     [ "$HAS_SYSTEMD" = 1 ] && systemctl daemon-reload
     rm -f /etc/cron.d/ghostnode-pelican /etc/nginx/sites-enabled/ghostnode-pelican.conf /etc/nginx/sites-available/ghostnode-pelican.conf /etc/letsencrypt/renewal-hooks/deploy/ghostnode-pelican.sh
@@ -4036,7 +4051,10 @@ case "$CMD" in
         fi
         [[ " ${ARGS[*]} " == *" --force "* ]] && rm -f /var/lib/ghostnode/old-db-imported
         setup_olddb; want cron && setup_cron ;;
-    backup) [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; /usr/local/sbin/ghostnode-backup && ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
+    backup) [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
+            case $brc in 0) ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
+                3) warn "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)) – nur der Spiegel in die alte MySQL ist fehlgeschlagen." ;;
+                *) die "Backup fehlgeschlagen (Code $brc) – Grund steht oben." ;; esac ;;
     scriptload) self_update scriptload; scripts_sync ;;
     scripts) cmd_scripts ;;
     script) n=${ARGS[0]:-}; [ -n "$n" ] || die "Aufruf: ghostnode script NAME [Argumente]"; [ -x "$SCRIPTS_DST/$n" ] || n=$(cd "$SCRIPTS_DST" 2>/dev/null && ls | grep -m1 "^${n}\\." || true)
