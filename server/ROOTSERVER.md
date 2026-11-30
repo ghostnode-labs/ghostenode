@@ -236,6 +236,28 @@ ghostnode mastodon status | logs | update | remove [--daten-loeschen]
 | Valkey (`valkey/valkey:8.1.12-alpine`) | 8.1.12 | BSD-3-Clause. Bewusst statt Redis: Redis ≥ 7.4 steht unter RSALv2/SSPL (8.x zusätzlich AGPLv3); Valkey ist der BSD-lizenzierte, mit Redis 7.2 kompatible Fork der Linux Foundation. |
 | Docker CE + Compose-Plugin | `PEL_DOCKER_MAJOR` | Apache-2.0 |
 
+## Internes Postfach (📬, Webseite 9.6)
+
+Jedes Konto der Webseite hat die feste Adresse `u<ID>@post.<domain>` (ID-basiert, ändert sich nie). Dienste auf diesem Server
+(Gameserver-Panel, Mastodon, später weitere) schicken ihre Mails dorthin; sie erscheinen auf der Webseite unter **📬 Postfach**
+(`postfach.php`, Zähler im Menü, Widget, Hinweis in „Mein Bereich → Benachrichtigungen“). Die OIDC-Anmeldung gibt diese Adresse
+an Panel und Mastodon weiter, wenn im Konto keine eigene E-Mail steht (früher: nicht zustellbare `…@users.ghostnode.invalid`).
+
+| Teil | Was |
+|---|---|
+| Postfix (Debian-Paket `postfix`, Lizenz **EPL-2.0 / IPL-1.0**) | nimmt **nur lokal** an: `127.0.0.1` und das Gateway `10.95.25.1` des Docker-Netzes `ghostnode-mail` (Bridge `gn-mail0`, über das Mastodon sendet). `mynetworks` = Loopback + dieses Netz, kein offenes Relay, keine MX-Einträge nötig. Port 25 wird nie öffentlich geöffnet – die einzige ufw-Regel erlaubt Port 25 nur über `gn-mail0` an `10.95.25.1`. |
+| Zustellung | `post.<domain>` → Pipe-Transport `gnpostfach` → `php tools/inbox-deliver.php EMPFÄNGER` als Web-Benutzer. Unbekanntes Konto → Unzustellbar (67), über 5 MB → abgelehnt. Anhänge werden nie gespeichert, HTML nur streng bereinigt (keine Skripte, keine fremden Bilder). 500 Mails / 50 MB je Konto, 90 Tage (Aufgabe „postfach“). |
+| Nach außen | über das SMTP-Konto aus `secrets.env` (`SMTP_*`, wie msmtp), Zugang nur in `/etc/postfix/gn_sasl_passwd` (0600 root). Ohne SMTP-Konto werden Mails an fremde Domains klar abgelehnt. msmtp bleibt für PHP `mail()`; Postfix ersetzt nur das Paket `msmtp-mta`. |
+| Dienste | Panel-`.env`: `MAIL_MAILER=smtp`, `127.0.0.1:25`, ohne Anmeldung, Absender `panel@<domain>`. Mastodon: `SMTP_SERVER=10.95.25.1`, Port 25, `SMTP_AUTH_METHOD=none`, `SMTP_ENABLE_STARTTLS=never`, Absender `social@<domain>`. Beides nur, solange dort noch die Vorgaben dieses Scripts stehen – eigene Werte bleiben. |
+| Befehl | `ghostnode postfach [status\|test [KONTO-ID]\|an\|aus]` – `aus` stoppt Postfix und stellt Panel/Mastodon zurück (Mails auf der Webseite bleiben). Install/Update richten es mit der Webseite ein (`--skip=postfach` lässt es aus). |
+
+Bestehende Konten in Panel/Mastodon mit `…@users.ghostnode.invalid` behalten diese Adresse: Beide gleichen die E-Mail bei späteren
+Anmeldungen nicht ab (Panel sucht nur über die OIDC-Kennung, Mastodon über die Identität). Neue Konten bekommen die interne Adresse.
+
+**Phase 2 (eigener Mail-Hoster, noch nicht gebaut):** öffentliche Annahme mit MX, postscreen/rspamd, DKIM/SPF/DMARC, ggf. IMAP. Dafür
+ändern sich nur die Eingangs-Funktionen im Block `gn-postfach` (`pf_in_interfaces`, `pf_in_networks`, `pf_in_restrictions`,
+`pf_in_domains`) plus Firewall/TLS; `tools/inbox-deliver.php` bleibt gleich (bekommt nur Rohtext + Empfänger).
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
@@ -286,6 +308,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
 | `/etc/ghostnode/cloud.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.status` | nur mit Cloud-Kopie: Ziel (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis |
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
+| `/etc/postfix/main.cf`, `/etc/postfix/gn_*`, `/etc/ghostnode/postfach.conf` | internes Postfach: Postfix (nur lokal, erzeugt vom Script), Transport, SMTP-Zugang für außen (0600) |
 
 Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
 
