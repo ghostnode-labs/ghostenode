@@ -20,6 +20,7 @@
 #    cron  Aufgabenplaner der Webseite alle 5 Minuten (nur Rolle „alles“) + tägliches Server-Backup
 #    fw    Firewall (ufw), fail2ban, automatische Sicherheitsupdates
 #    panel Gameserver-Panel Pelican + Wings (optional: ghostnode pelican install / install --rolle=panel, panel.<domain>)
+#    social Mastodon (optional: ghostnode mastodon install / install --rolle=social, social.<domain>, Docker Compose)
 #
 #  Aufruf (als root):   ghostnode <befehl>   (Befehl wird bei install/update angelegt; sonst einmal: bash ghostnode-root.sh cli)
 #    bash ghostnode-root.sh install            alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
@@ -104,6 +105,18 @@ PEL_DOCKER_FPR=9DC858229FC7DD38854AE2D88D81803C0EBFCD88       # Docker-Paketschl
 PEL_SURY_FPR=15058500A0235D97F5D10063B188E2B695BD4743         # packages.sury.org (Debian, PHP)
 PEL_ONDREJ_FPR=14AA40EC0831756756D7F66C4F4EA0AAE5267A6C       # PPA ondrej/php (Ubuntu)
 
+# Mastodon (optional – „ghostnode mastodon install“): offizielle Abbilder, fest mit Tag UND Digest (Stand 2026-11-30, neueste stabile 4.7.6).
+# Neue Version: Tag aus „git ls-remote --tags https://github.com/mastodon/mastodon“ (ohne rc/beta), Release-Hinweise lesen (Migrationen,
+# Mindestversionen PostgreSQL/Valkey), Digest des Multi-Arch-Index holen: Token von https://ghcr.io/token?scope=repository:mastodon/mastodon:pull,
+# dann HEAD https://ghcr.io/v2/mastodon/mastodon/manifests/<tag> (Accept: application/vnd.oci.image.index.v1+json) → docker-content-digest;
+# beide Mastodon-Zeilen + MSTDN_VERSION ändern, dann „ghostnode update“ (Backup vorher, Migrationen vor/nach dem Neustart).
+# Ohne gültigen Tag+Digest (z. B. „TODO“) verweigert das Script die Installation.
+MSTDN_VERSION=v4.7.6
+MSTDN_IMAGE=ghcr.io/mastodon/mastodon:v4.7.6@sha256:8d46d6d8ac86f16f00a8944e3ba8cd8d1e3de23b33a59354c751e071b58e18a9
+MSTDN_STREAMING_IMAGE=ghcr.io/mastodon/mastodon-streaming:v4.7.6@sha256:5b95d22c22f1d101fd2eb5dac62ad0ca2a93a5b60e410dc071ae645e98cc73e6
+MSTDN_PG_IMAGE=docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73   # PostgreSQL-Lizenz; Mastodon braucht ≥ 14
+MSTDN_KV_IMAGE=docker.io/valkey/valkey:8.1.12-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc     # Valkey (BSD-3-Clause) statt Redis ≥ 7.4 (RSALv2/SSPL)
+
 # ---------------------------------------------------------------- Ausgabe
 c_ok=$'\e[32m'; c_warn=$'\e[33m'; c_err=$'\e[31m'; c_dim=$'\e[2m'; c_b=$'\e[1m'; c_0=$'\e[0m'
 [ -t 1 ] || { c_ok=; c_warn=; c_err=; c_dim=; c_b=; c_0=; }
@@ -145,6 +158,9 @@ ${b}Einstellungen${z}
   superuser [@name|-d @name|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
+  mastodon [status|install|update|remove|logs]    Mastodon auf social.<domain> – optional (Docker Compose)
+           admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
+           remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
 
 ${b}Notfall & Umzug${z}
   login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | aktivieren BENUTZER
@@ -155,6 +171,7 @@ ${b}Notfall & Umzug${z}
 ${b}Einrichtung${z}
   install           alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
   install --rolle=panel   zusätzlich das Gameserver-Panel (Pelican) einrichten
+  install --rolle=social  zusätzlich Mastodon (social.<domain>) einrichten
   cli               den Befehl „ghostnode“ (und Tab-Vervollständigung) neu anlegen
   help              diese Hilfe
 
@@ -177,11 +194,15 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser pma pelican login usedb olddb migrate install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser pma pelican mastodon login usedb olddb migrate install cli help" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs" -- "$cur"))
+    elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update remove logs admin register" -- "$cur"))
+    elif [ "$prev" = mastodon ] && [ "${COMP_WORDS[2]:-}" = register ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "zu antrag offen" -- "$cur"))
     elif [ "$prev" = sshkey ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status add list remove lock unlock" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -189,7 +210,7 @@ _ghostnode() {
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
-        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --rolle=panel --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
+        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --rolle=panel --rolle=social --daten-loeschen --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
     fi
 }
 complete -o nospace -F _ghostnode ghostnode
@@ -217,11 +238,12 @@ for a in "$@"; do
         --force|--neu) ;;   # für olddb
         --auto) AUTO_RUN=1 ;;   # 9.4: vom Cron (Auto-Update) – nur mit eingerichteter Signaturprüfung
         --unsigned) [ -t 0 ] || die "--unsigned nur im Terminal (von Hand)."; GN_ALLOW_UNSIGNED=1 ;;   # 9.4: bewusst ohne Signaturprüfung aktualisieren
-        --rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel → zusätzlich das Gameserver-Panel (Pelican)
+        --rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel|social → zusätzlich Gameserver-Panel (Pelican) bzw. Mastodon
         --rolle) _rolle_next=1 ;;
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
            [ "$CMD" = pelican ] && continue
+           [ "$CMD" = mastodon ] && continue   # Unterbefehl, @name, E-Mail, --daten-loeschen, --host=
            [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
 done
@@ -1098,6 +1120,8 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
     local u; for u in nginx apache2 "php$(php_ver 2>/dev/null)-fpm" mariadb ghostnode-live ghostnode-bot ghostnode-lavalink ghostnode-hr coturn mumble-server ghostnode-mumble-auth vsftpd cron fail2ban; do
         if [ -f "/lib/systemd/system/$u.service" ] || [ -f "/etc/systemd/system/$u.service" ] || [ -x "/etc/init.d/$u" ]; then printf '  %-22s %s\n' "$u" "$(is_active "$u" && echo läuft || echo AUS)"; fi
     done
+    if mstdn_installed; then (mstdn_load; echo; echo "--- Mastodon"; echo "  https://$MSTDN_HOST · ${MSTDN_INSTALLED:-?} (fest $MSTDN_VERSION) · Registrierung $MSTDN_REG · SSO $MSTDN_SSO"
+        mstdn_dc ps --format '{{.Service}} {{.State}}' 2>/dev/null | sed 's/^/  /'); fi
     echo; echo "--- Geplante Aufgaben"; for u in /var/lib/ghostnode/cron-*.status; do [ -f "$u" ] && { read -r t rc < "$u"; printf '  %-22s %s rc=%s\n' "$(basename "$u" .status | cut -c6-)" "$(date -d "@$t" '+%d.%m. %H:%M')" "$rc"; }; done
     echo; echo "--- Letzte Fehler Webseite (apache)"; tail -n 12 /var/log/apache2/ghostnode-error.log 2>/dev/null | cut -c1-300 | sed -E "$mask" | sed 's/^/  /'
     echo; echo "--- Letzte Fehler PHP-FPM"; tail -n 8 /var/log/php*-fpm.log 2>/dev/null | cut -c1-300 | sed -E "$mask" | sed 's/^/  /'
@@ -2473,7 +2497,7 @@ def log(line):
     try:
         fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600); os.write(fd, (time.strftime('%F %T ') + line + '\n').encode('utf-8', 'replace')); os.close(fd)
     except Exception: pass
-SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings']
+SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon']
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 900), 'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
            'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120)}
@@ -2655,6 +2679,14 @@ def status():
             fu = str(p.get('fpm_unit', ''))
             p['fpm'] = active(fu) if re.fullmatch(r'php[0-9.]+-fpm', fu) else None
             out['pelican'] = p
+    except Exception: pass
+    try:   # Mastodon (optional): Stand vom Root-Script, Container live (Docker Compose, Projekt ghostnode-mastodon)
+        m = json.load(open(S + '/mastodon.json'))
+        if m.get('installed'):
+            rc, o = sh(['docker', 'ps', '-a', '--filter', 'label=com.docker.compose.project=ghostnode-mastodon', '--format', '{{.Label "com.docker.compose.service"}} {{.State}}'], 10)
+            m['containers'] = {} if rc else {l.split()[0]: l.split()[1] == 'running' for l in o.splitlines() if len(l.split()) == 2}
+            m['unit'] = active('ghostnode-mastodon') if exists('ghostnode-mastodon') else None
+            out['mastodon'] = m
     except Exception: pass
     try: out['ssh'] = ssh_info()
     except Exception as e: out['ssh'] = {'error': str(e)[:200]}
@@ -3127,6 +3159,7 @@ check_all() {
         else ok "Aufgabenplaner läuft durch ($(head -1 <<<"$out"))"; fi
     fi
     if pel_installed; then pel_check; fi
+    if mstdn_installed; then mstdn_check; fi
     if [ -d /etc/letsencrypt/live/ghostnode ]; then
         local exp; exp=$(openssl x509 -enddate -noout -in /etc/letsencrypt/live/ghostnode/fullchain.pem | cut -d= -f2)
         ok "Zertifikat gültig bis $exp"
@@ -3937,14 +3970,626 @@ cmd_pelican() {
     esac
 }
 
+# >>> gn-mastodon (optionale Rolle „social“ – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/mastodon_root_test.sh)
+# ---------------------------------------------------------------- Soziales Netzwerk: Mastodon (optional)
+# Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): docs.joinmastodon.org – admin/install, admin/config
+# (Umgebungsvariablen, OIDC), admin/tootctl, admin/upgrading, admin/backups, admin/migrating – sowie docker-compose.yml und
+# lib/tasks/{db,mastodon}.rake der Veröffentlichung v4.7.6 (github.com/mastodon/mastodon), um Dienstnamen, Ports und die
+# Reihenfolge der Migrationen zu verstehen.
+# Installiert nur mit „ghostnode mastodon install“ (oder „install --rolle=social“); danach hält „ghostnode update“ es auf den festen
+# Abbildern oben (MSTDN_*), mit Backup vor jedem Versionswechsel. Für Server ohne Mastodon ändert sich nichts.
+#   Adresse     eigene Subdomain social.<domain> (LOCAL_DOMAIN = WEB_DOMAIN) – die Hauptdomain hat schon eigenes ActivityPub/WebFinger (ap.php)
+#   Betrieb     Docker Compose (offizielle, unveränderte Abbilder), Projekt „ghostnode-mastodon“, Dienst ghostnode-mastodon.service
+#   Ports       Web 127.0.0.1:18095, Streaming 127.0.0.1:18096 – nur lokal; nginx auf dem Host ist der einzige Weg nach außen (HTTPS)
+#   Dateien     /opt/ghostnode/mastodon (Compose), /var/lib/ghostnode-mastodon (PostgreSQL, Valkey, Medien) – bleiben bei update/remove
+#   Geheimnisse /etc/ghostnode/mastodon.env + mastodon-db.env (0600, einmal erzeugt, nie überschrieben, nie auf dem Bildschirm)
+MSTDN_COMPOSE_DIR=/opt/ghostnode/mastodon
+MSTDN_DATA=/var/lib/ghostnode-mastodon
+MSTDN_CONF=$CONF_DIR/mastodon.conf
+MSTDN_ENV=$CONF_DIR/mastodon.env
+MSTDN_DB_ENV=$CONF_DIR/mastodon-db.env
+MSTDN_ADMIN_FILE=$CONF_DIR/mastodon-admin.txt
+MSTDN_STATE=/var/lib/ghostnode/mastodon.json
+MSTDN_LOG=/var/log/ghostnode-mastodon.log
+MSTDN_UNIT=ghostnode-mastodon
+MSTDN_PROJECT=ghostnode-mastodon
+MSTDN_WEB_PORT=18095
+MSTDN_STREAM_PORT=18096
+MSTDN_PG_DIR=postgres17                    # Ordner je PostgreSQL-Hauptversion (ein Wechsel braucht pg_dump/restore, siehe ROOTSERVER.md)
+MSTDN_DB_NAME=mastodon_production
+MSTDN_DB_USER=mastodon
+MSTDN_UNIT_DIR=/etc/systemd/system
+MSTDN_NGINX_DIR=/etc/nginx
+MSTDN_CRON_FILE=/etc/cron.d/ghostnode-mastodon
+MSTDN_PFLEGE=/usr/local/sbin/ghostnode-mastodon-pflege
+MSTDN_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
+MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY)
+
+mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
+mstdn_load() {
+    # shellcheck source=/dev/null
+    if [ -f "$MSTDN_CONF" ]; then . "$MSTDN_CONF"; fi
+    MSTDN_HOST=${MSTDN_HOST:-social.${DOMAIN:-example.org}}; MSTDN_REG=${MSTDN_REG:-zu}; MSTDN_SSO=${MSTDN_SSO:-0}
+    MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}
+    return 0
+}
+mstdn_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MSTDN_CONF" "${MSTDN_CONF_VARS[@]}"; chmod 640 "$MSTDN_CONF"; }
+mstdn_dc() { docker compose -p "$MSTDN_PROJECT" -f "$MSTDN_COMPOSE_DIR/docker-compose.yml" "$@"; }
+
+mstdn_pins_ok() {   # alle Abbilder mit Tag UND Digest? (sonst – z. B. „TODO“ – wird nichts installiert)
+    local p bad=0
+    for p in "$MSTDN_IMAGE" "$MSTDN_STREAMING_IMAGE" "$MSTDN_PG_IMAGE" "$MSTDN_KV_IMAGE"; do
+        [[ "$p" =~ ^[a-z0-9.-]+(/[a-z0-9._-]+)+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]] || { echo "  ✖ Abbild nicht fest eingetragen (Tag + Digest nötig): ${p:-leer}" >&2; bad=1; }
+    done
+    [[ "$MSTDN_IMAGE" == *":$MSTDN_VERSION@sha256:"* && "$MSTDN_STREAMING_IMAGE" == *":$MSTDN_VERSION@sha256:"* ]] \
+        || { echo "  ✖ Mastodon-Abbilder passen nicht zu MSTDN_VERSION=$MSTDN_VERSION" >&2; bad=1; }
+    return $bad
+}
+mstdn_host_ok() {   # gültiger Name, nicht die Hauptdomain (dort antwortet die Webseite selbst auf WebFinger/ActivityPub)
+    [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] && [ "${#1}" -le 200 ] && [ "$1" != "${DOMAIN:-}" ] && [ "$1" != "www.${DOMAIN:-}" ]
+}
+mstdn_reg_arg() {   # zu|antrag|offen → Wort für „tootctl settings registrations …“ (sonst Fehler)
+    case "${1:-}" in
+        zu|close|geschlossen) echo close ;;
+        antrag|approved|freigabe) echo approved ;;
+        offen|open) echo open ;;
+        *) return 1 ;;
+    esac
+}
+mstdn_reg_name() { case "$1" in close) echo zu ;; approved) echo antrag ;; open) echo offen ;; *) echo "$1" ;; esac; }
+
+# ---- Geheimnisse (mastodon.env): Werte nur in der Datei; vorhandene Schlüssel werden nie verändert (außer den OIDC-Zeilen)
+mstdn_env_get() { [ -f "$MSTDN_ENV" ] || return 0; sed -n "s/^$1=//p" "$MSTDN_ENV" | head -1 | sed "s/^'\\(.*\\)'\$/\\1/"; }
+mstdn_env_line() {   # mstdn_env_line SCHLÜSSEL (Wert in GN_V) → Zeile im Format für Docker Compose (einfache Anführungszeichen, wenn nötig)
+    case "$GN_V" in *"'"*|*$'\n'*) echo "  ✖ Wert für $1 darf kein ' und keinen Zeilenumbruch enthalten." >&2; return 1 ;; esac
+    if [[ "$GN_V" =~ ^[A-Za-z0-9._@:/+=,-]*$ ]]; then printf '%s=%s\n' "$1" "$GN_V"; else printf "%s='%s'\n" "$1" "$GN_V"; fi
+}
+mstdn_env_add() {   # mstdn_env_add SCHLÜSSEL WERT → 0 = angehängt, 1 = schon vorhanden (bleibt unverändert)
+    grep -q "^$1=" "$MSTDN_ENV" 2>/dev/null && return 1
+    local line; line=$(GN_V=$2 mstdn_env_line "$1") || die "Ungültiger Wert für $1 in $MSTDN_ENV."
+    printf '%s\n' "$line" >> "$MSTDN_ENV"
+}
+mstdn_env_put() {   # mstdn_env_put SCHLÜSSEL WERT – nur für veränderliche Zeilen (OIDC); leerer Wert entfernt die Zeile
+    local line="" tmp
+    if [ -n "$2" ]; then line=$(GN_V=$2 mstdn_env_line "$1") || die "Ungültiger Wert für $1."; fi
+    [ "$(grep -m1 "^$1=" "$MSTDN_ENV" 2>/dev/null || true)" = "$line" ] && return 1
+    tmp=$(umask 077; mktemp "$MSTDN_ENV.XXXXXX")
+    GN_K=$1 GN_L=$line awk 'BEGIN{k=ENVIRON["GN_K"]"="; l=ENVIRON["GN_L"]} index($0,k)==1 {if(!d && l!="") print l; d=1; next} {print} END{if(!d && l!="") print l}' "$MSTDN_ENV" > "$tmp"
+    chmod 600 "$tmp"; mv "$tmp" "$MSTDN_ENV"
+}
+mstdn_hex() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
+mstdn_env_ensure() {   # mastodon.env + mastodon-db.env anlegen bzw. ergänzen (idempotent) → 0 geändert, 1 unverändert
+    local before=""; [ -f "$MSTDN_ENV" ] && before=$(cksum < "$MSTDN_ENV")
+    install -d -m 0750 "$CONF_DIR"
+    if [ ! -f "$MSTDN_ENV" ]; then
+        ( umask 077; printf '%s\n' "# erzeugt von ghostnode-root.sh – Mastodon ($MSTDN_HOST). Nur root. Nicht weitergeben, nicht ins Git." \
+            "# Geheimnisse hier NIE ändern (Datenverlust); SMTP_*-Zeilen dürfen angepasst werden (danach: ghostnode mastodon update)." > "$MSTDN_ENV" )
+    fi
+    chmod 600 "$MSTDN_ENV"; chown root:root "$MSTDN_ENV" 2>/dev/null || true
+    local have; have=$(mstdn_env_get LOCAL_DOMAIN)
+    if [ -n "$have" ] && [ "$have" != "$MSTDN_HOST" ]; then
+        die "Mastodon läuft schon unter $have – LOCAL_DOMAIN lässt sich nachträglich nicht ändern (Föderation). MSTDN_HOST in $MSTDN_CONF zurück auf $have setzen."
+    fi
+    mstdn_env_add LOCAL_DOMAIN "$MSTDN_HOST" || true
+    mstdn_env_add WEB_DOMAIN "$MSTDN_HOST" || true
+    mstdn_env_add RAILS_ENV production || true
+    mstdn_env_add NODE_ENV production || true
+    mstdn_env_add DEFAULT_LOCALE de || true
+    mstdn_env_add SINGLE_USER_MODE false || true
+    mstdn_env_add RAILS_LOG_LEVEL warn || true
+    mstdn_env_add DB_HOST db || true
+    mstdn_env_add DB_PORT 5432 || true
+    mstdn_env_add DB_NAME "$MSTDN_DB_NAME" || true
+    mstdn_env_add DB_USER "$MSTDN_DB_USER" || true
+    mstdn_env_add DB_PASS "$(rand 40)" || true
+    mstdn_env_add REDIS_HOST redis || true
+    mstdn_env_add REDIS_PORT 6379 || true
+    mstdn_env_add ES_ENABLED false || true
+    mstdn_env_add S3_ENABLED false || true
+    mstdn_env_add SECRET_KEY_BASE "$(mstdn_hex 64)" || true
+    # Mail: vorhandener Mailversand des Servers (secrets.env, Teil „mail“) – nur, wenn hier noch nichts steht
+    if [ -n "${SMTP_HOST:-}" ] && ! grep -q '^SMTP_SERVER=' "$MSTDN_ENV"; then
+        mstdn_env_add SMTP_SERVER "$SMTP_HOST" || true
+        mstdn_env_add SMTP_PORT "${SMTP_PORT:-587}" || true
+        mstdn_env_add SMTP_LOGIN "${SMTP_USER:-}" || true
+        mstdn_env_add SMTP_PASSWORD "${SMTP_PASS:-}" || true
+        mstdn_env_add SMTP_FROM_ADDRESS "${SMTP_FROM:-noreply@${DOMAIN:-$MSTDN_HOST}}" || true
+        mstdn_env_add SMTP_AUTH_METHOD plain || true
+        mstdn_env_add SMTP_OPENSSL_VERIFY_MODE peer || true
+        if [ "${SMTP_PORT:-587}" = 465 ]; then mstdn_env_add SMTP_TLS true || true; else mstdn_env_add SMTP_ENABLE_STARTTLS auto || true; fi
+    fi
+    # Zugang der Datenbank für den PostgreSQL-Container – eigene Datei, damit er die übrigen Geheimnisse nie sieht
+    if [ ! -f "$MSTDN_DB_ENV" ]; then
+        local pw; pw=$(mstdn_env_get DB_PASS)
+        ( umask 077; printf '%s\n' "# erzeugt von ghostnode-root.sh – nur für den PostgreSQL-Container von Mastodon (nicht ändern)" \
+            "POSTGRES_USER=$MSTDN_DB_USER" "POSTGRES_DB=$MSTDN_DB_NAME" "POSTGRES_PASSWORD=$pw" > "$MSTDN_DB_ENV" )
+    fi
+    chmod 600 "$MSTDN_DB_ENV"; chown root:root "$MSTDN_DB_ENV" 2>/dev/null || true
+    [ "$before" != "$(cksum < "$MSTDN_ENV")" ]
+}
+mstdn_env_tool_secrets() {   # Schlüssel, die Mastodon selbst erzeugt (Verschlüsselung, Web-Push) – Ausgabe wird nur gelesen, nie angezeigt
+    local out k n=0
+    if ! grep -q '^ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY=' "$MSTDN_ENV"; then
+        out=$(mstdn_dc run --rm --no-deps -T web bin/rails db:encryption:init 2>/dev/null) || die "Mastodon-Schlüssel (db:encryption:init) nicht erzeugt – Details: ghostnode mastodon logs"
+        for k in ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY; do
+            local v; v=$(printf '%s\n' "$out" | sed -n "s/^[[:space:]]*$k=\\([A-Za-z0-9]\\{32,\\}\\)[[:space:]]*\$/\\1/p" | head -1)
+            [ -n "$v" ] || die "Mastodon-Schlüssel ($k) nicht erkannt – nichts gespeichert. Abbild-Version prüfen."
+            mstdn_env_add "$k" "$v" || true; n=$((n+1))
+        done
+    fi
+    if ! grep -q '^VAPID_PRIVATE_KEY=' "$MSTDN_ENV"; then
+        out=$(mstdn_dc run --rm --no-deps -T web bundle exec rails mastodon:webpush:generate_vapid_key 2>/dev/null) || die "Web-Push-Schlüssel (VAPID) nicht erzeugt – Details: ghostnode mastodon logs"
+        local priv pub
+        priv=$(printf '%s\n' "$out" | sed -n 's/^[[:space:]]*VAPID_PRIVATE_KEY=\([A-Za-z0-9_=-]\{20,\}\)[[:space:]]*$/\1/p' | head -1)
+        pub=$(printf '%s\n' "$out" | sed -n 's/^[[:space:]]*VAPID_PUBLIC_KEY=\([A-Za-z0-9_=-]\{20,\}\)[[:space:]]*$/\1/p' | head -1)
+        [ -n "$priv" ] && [ -n "$pub" ] || die "Web-Push-Schlüssel nicht erkannt – nichts gespeichert."
+        mstdn_env_add VAPID_PRIVATE_KEY "$priv" || true; mstdn_env_add VAPID_PUBLIC_KEY "$pub" || true; n=$((n+2))
+    fi
+    [ "$n" = 0 ] || ok "Mastodon-Schlüssel erzeugt ($n) – nur in $MSTDN_ENV"
+    return 0
+}
+
+# ---- Dateien, die das Script schreibt (Text auf stdout – so prüfbar)
+mstdn_compose_yml() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Mastodon $MSTDN_VERSION auf $MSTDN_HOST (nicht von Hand ändern; wird bei install/update neu geschrieben)
+# Alle Ports nur an 127.0.0.1 – von außen geht es nur über nginx (HTTPS). Daten: $MSTDN_DATA (bleibt bei update/remove).
+name: $MSTDN_PROJECT
+services:
+  db:
+    image: $MSTDN_PG_IMAGE
+    restart: always
+    shm_size: 256mb
+    env_file: $MSTDN_DB_ENV
+    networks: [internal_network]
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', '$MSTDN_DB_USER', '-d', '$MSTDN_DB_NAME']
+    volumes:
+      - $MSTDN_DATA/$MSTDN_PG_DIR:/var/lib/postgresql/data
+  redis:
+    image: $MSTDN_KV_IMAGE
+    restart: always
+    networks: [internal_network]
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+    volumes:
+      - $MSTDN_DATA/redis:/data
+  web:
+    image: $MSTDN_IMAGE
+    restart: always
+    env_file: $MSTDN_ENV
+    command: bundle exec puma -C config/puma.rb
+    networks: [external_network, internal_network]
+    healthcheck:
+      test: ['CMD-SHELL', "curl -s --noproxy localhost localhost:3000/health | grep -q 'OK' || exit 1"]
+    ports:
+      - '127.0.0.1:$MSTDN_WEB_PORT:3000'
+    depends_on: [db, redis]
+    volumes:
+      - $MSTDN_DATA/system:/mastodon/public/system
+  streaming:
+    image: $MSTDN_STREAMING_IMAGE
+    restart: always
+    env_file: $MSTDN_ENV
+    command: node ./streaming/index.js
+    networks: [external_network, internal_network]
+    healthcheck:
+      test: ['CMD-SHELL', "curl -s --noproxy localhost localhost:4000/api/v1/streaming/health | grep -q 'OK' || exit 1"]
+    ports:
+      - '127.0.0.1:$MSTDN_STREAM_PORT:4000'
+    depends_on: [db, redis]
+  sidekiq:
+    image: $MSTDN_IMAGE
+    restart: always
+    env_file: $MSTDN_ENV
+    command: bundle exec sidekiq
+    networks: [external_network, internal_network]
+    depends_on: [db, redis]
+    volumes:
+      - $MSTDN_DATA/system:/mastodon/public/system
+networks:
+  external_network:
+  internal_network:
+    internal: true
+EOF
+}
+mstdn_unit_text() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Mastodon (Docker Compose, Projekt $MSTDN_PROJECT)
+[Unit]
+Description=Mastodon $MSTDN_HOST (GhostNode)
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=$MSTDN_COMPOSE_DIR
+ExecStart=/usr/bin/docker compose -p $MSTDN_PROJECT -f $MSTDN_COMPOSE_DIR/docker-compose.yml up -d --remove-orphans
+ExecStop=/usr/bin/docker compose -p $MSTDN_PROJECT -f $MSTDN_COMPOSE_DIR/docker-compose.yml down
+TimeoutStartSec=900
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + Hinweis (keine Anmeldung über http)
+    local tls=$1 cert=/etc/letsencrypt/live/$MSTDN_HOST v6=""
+    [ -s /proc/net/if_inet6 ] && v6=1
+    echo "# erzeugt von ghostnode-root.sh – Mastodon $MSTDN_HOST (nicht von Hand ändern)"
+    echo "map \$http_upgrade \$gn_mstdn_conn { default upgrade; '' close; }"
+    echo "server {"
+    echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+    echo "    server_name $MSTDN_HOST;"
+    echo "    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"
+    if [ "$tls" = 1 ]; then echo "    location / { return 301 https://\$host\$request_uri; }"
+    else echo "    location / { default_type text/plain; return 503 \"Mastodon: HTTPS-Zertifikat fehlt noch (ghostnode mastodon install).\"; }"; fi
+    echo "}"
+    [ "$tls" = 1 ] || return 0
+    echo "server {"
+    echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+    echo "    server_name $MSTDN_HOST;"
+    echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
+    echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_timeout 1d;"
+    echo "    add_header Strict-Transport-Security \"max-age=31536000\" always;"
+    echo "    access_log /var/log/nginx/ghostnode-mastodon.access.log;"; echo "    error_log /var/log/nginx/ghostnode-mastodon.error.log error;"
+    echo "    client_max_body_size 100m;"   # Mastodon erlaubt Videos bis ~99 MB
+    echo "    keepalive_timeout 70;"; echo "    tcp_nodelay on;"
+    echo "    location ^~ /api/v1/streaming {"
+    echo "        proxy_pass http://127.0.0.1:$MSTDN_STREAM_PORT;"
+    echo "        proxy_http_version 1.1;"
+    echo "        proxy_set_header Host \$host;"
+    echo "        proxy_set_header X-Real-IP \$remote_addr;"
+    echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+    echo "        proxy_set_header X-Forwarded-Proto https;"
+    echo "        proxy_set_header Upgrade \$http_upgrade;"
+    echo "        proxy_set_header Connection \$gn_mstdn_conn;"
+    echo "        proxy_buffering off;"; echo "        proxy_redirect off;"
+    echo "        proxy_read_timeout 3600s;"; echo "        proxy_send_timeout 3600s;"
+    echo "    }"
+    echo "    location / {"
+    echo "        proxy_pass http://127.0.0.1:$MSTDN_WEB_PORT;"
+    echo "        proxy_http_version 1.1;"
+    echo "        proxy_set_header Host \$host;"
+    echo "        proxy_set_header X-Real-IP \$remote_addr;"
+    echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+    echo "        proxy_set_header X-Forwarded-Proto https;"
+    echo "        proxy_set_header Proxy \"\";"
+    echo "        proxy_set_header Connection \"\";"
+    echo "        proxy_redirect off;"
+    echo "        proxy_read_timeout 120s;"
+    echo "    }"
+    echo "    location ~ /\\.(?!well-known) { deny all; }"
+    echo "}"
+}
+mstdn_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): Datenbank (pg_dump -Fc) + Einstellungen, Medien nur auf Wunsch
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner). Wiederherstellen: server/ROOTSERVER.md → Mastodon.
+if [ -f $MSTDN_CONF ] && [ -f $MSTDN_COMPOSE_DIR/docker-compose.yml ]; then
+    { docker compose -p $MSTDN_PROJECT -f $MSTDN_COMPOSE_DIR/docker-compose.yml exec -T db pg_dump -U $MSTDN_DB_USER -Fc $MSTDN_DB_NAME > "\$W/mastodon-datenbank.dump" \\
+      && [ -s "\$W/mastodon-datenbank.dump" ] \\
+      && tar -czf "\$W/mastodon-einstellungen.tar.gz" -C $CONF_DIR $(basename "$MSTDN_CONF") $(basename "$MSTDN_ENV") $(basename "$MSTDN_DB_ENV") \\
+      && { ! grep -q "^MSTDN_MEDIA_BACKUP='1'" $MSTDN_CONF || tar -czf "\$W/mastodon-medien.tar.gz" -C $MSTDN_DATA system; }; } \\
+        || { echo "Mastodon-Backup fehlgeschlagen (läuft der Datenbank-Container?)" >&2; MSTDN_BACKUP_FEHLER=1; }
+fi
+EOF
+}
+mstdn_pflege_text() {   # tägliche Aufräumarbeit (fremde Medien + Vorschaukarten) – Docs: admin/setup → „Cleaning up“
+    cat <<EOF
+#!/bin/sh
+# erzeugt von ghostnode-root.sh – Mastodon: zwischengespeicherte fremde Medien (> 14 Tage) und Vorschaubilder (> 30 Tage) löschen
+set -e
+dc="docker compose -p $MSTDN_PROJECT -f $MSTDN_COMPOSE_DIR/docker-compose.yml"
+\$dc exec -T web bin/tootctl media remove --days 14
+\$dc exec -T web bin/tootctl preview_cards remove --days 30
+EOF
+}
+
+# ---- Schritte der Einrichtung
+mstdn_preflight() {
+    [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+    mstdn_pins_ok || die "Mastodon-Abbilder sind nicht fest eingetragen (MSTDN_* oben im Script: Tag + sha256-Digest) – nichts installiert."
+    mstdn_host_ok "$MSTDN_HOST" || die "Ungültige Adresse für Mastodon: $MSTDN_HOST (eigene Subdomain, z. B. social.${DOMAIN:-example.org} – nicht die Hauptdomain)."
+    command -v nginx >/dev/null || die "nginx fehlt – zuerst: $0 install"
+    [ "$HAS_SYSTEMD" = 1 ] || warn "Ohne systemd (Container?) startet Mastodon nicht automatisch – nur zum Testen."
+    case "$(dpkg --print-architecture 2>/dev/null)" in amd64|arm64) ;; *) die "Die offiziellen Mastodon-Abbilder gibt es nur für amd64/arm64." ;; esac
+    local mem free; mem=$(awk '/^MemTotal:/{print int($2/1024)}' "${MSTDN_MEMINFO:-/proc/meminfo}" 2>/dev/null || echo 0)
+    install -d -m 0755 "$(dirname "$MSTDN_DATA")"
+    free=$(df -Pm "$(dirname "$MSTDN_DATA")" 2>/dev/null | awk 'NR==2{print $4}' || echo 0)
+    [ "${mem:-0}" -ge 3900 ] || warn "Nur ${mem:-?} MB RAM – Mastodon braucht mit Datenbank und Sidekiq meist ≥ 4 GB (läuft, aber langsam/knapp)."
+    [ "${free:-0}" -ge 20480 ] || warn "Nur $(( ${free:-0} / 1024 )) GB frei unter $(dirname "$MSTDN_DATA") – für Medien und Datenbank sind ≥ 20 GB empfohlen."
+    return 0
+}
+mstdn_docker() {   # Docker CE wie beim Gameserver-Panel (gleiche Paketquelle, PEL_DOCKER_MAJOR) + Compose-Plugin
+    pel_docker
+    if ! docker compose version >/dev/null 2>&1; then
+        apt-get install -y -qq docker-compose-plugin >/dev/null 2>&1 || apt-get install -y -qq docker-compose-v2 >/dev/null 2>&1 \
+            || die "Docker Compose (Plugin „docker compose“) ließ sich nicht installieren."
+    fi
+    ok "Docker Compose $(docker compose version --short 2>/dev/null || echo '?')"
+}
+mstdn_files() {   # Compose-Datei, Datenordner (Medien gehören dem Mastodon-Benutzer im Abbild: UID 991)
+    install -d -m 0750 "$MSTDN_COMPOSE_DIR" "$MSTDN_DATA"
+    install -d -m 0700 "$MSTDN_DATA/$MSTDN_PG_DIR" "$MSTDN_DATA/redis"
+    install -d -m 0755 -o 991 -g 991 "$MSTDN_DATA/system"
+    local tmp; tmp=$(mktemp "$MSTDN_COMPOSE_DIR/.compose.XXXXXX")
+    mstdn_compose_yml > "$tmp"; chmod 640 "$tmp"; mv "$tmp" "$MSTDN_COMPOSE_DIR/docker-compose.yml"
+}
+mstdn_images_present() { local p; for p in "$MSTDN_IMAGE" "$MSTDN_STREAMING_IMAGE" "$MSTDN_PG_IMAGE" "$MSTDN_KV_IMAGE"; do docker image inspect "$p" >/dev/null 2>&1 || return 1; done; }
+mstdn_has_schema() { mstdn_dc exec -T db psql -U "$MSTDN_DB_USER" -d "$MSTDN_DB_NAME" -tAc "SELECT to_regclass('public.accounts') IS NOT NULL" 2>/dev/null | tr -d '[:space:]'; }
+mstdn_db_wait() {
+    local i
+    for i in $(seq 1 "${MSTDN_WAIT:-60}"); do
+        mstdn_dc exec -T db pg_isready -U "$MSTDN_DB_USER" -d "$MSTDN_DB_NAME" >/dev/null 2>&1 && return 0
+        sleep 2
+    done
+    return 1
+}
+mstdn_run_log() { "$@" >>"$MSTDN_LOG" 2>&1; }   # Ausgaben der Rails-Aufgaben nur ins Protokoll (0600), nicht auf den Bildschirm
+mstdn_db() {   # erste Einrichtung: db:setup; Update: Migrationen in der dokumentierten Reihenfolge (vor/nach dem Neustart)
+    ( umask 077; : >> "$MSTDN_LOG" ); chmod 600 "$MSTDN_LOG"
+    mstdn_run_log mstdn_dc up -d db redis || die "Datenbank/Valkey starten nicht – Protokoll: $MSTDN_LOG"
+    mstdn_db_wait || die "PostgreSQL antwortet nicht – Protokoll: ghostnode mastodon logs"
+    if [ "$(mstdn_has_schema)" = t ]; then
+        mstdn_run_log mstdn_dc run --rm -T -e SKIP_POST_DEPLOYMENT_MIGRATIONS=true web bundle exec rails db:migrate \
+            || die "Migration (vor dem Neustart) fehlgeschlagen – Backup liegt in /var/backups/ghostnode. Protokoll: $MSTDN_LOG"
+        mstdn_run_log mstdn_dc up -d --remove-orphans || die "Mastodon startet nicht – Protokoll: $MSTDN_LOG"
+        mstdn_run_log mstdn_dc run --rm -T web bundle exec rails db:migrate || die "Migration (nach dem Neustart) fehlgeschlagen – Protokoll: $MSTDN_LOG"
+        MSTDN_DB_READY=1
+        ok "Datenbank migriert (vor und nach dem Neustart)"
+    else
+        mstdn_run_log mstdn_dc run --rm -T web bundle exec rails db:setup || die "db:setup fehlgeschlagen – Protokoll: $MSTDN_LOG"
+        MSTDN_DB_READY=1; MSTDN_REG=zu
+        mstdn_run_log mstdn_dc run --rm -T web bin/tootctl settings registrations close || warn "Registrierung nicht geschlossen – bitte: ghostnode mastodon register zu"
+        ok "Datenbank eingerichtet (Registrierung: geschlossen)"
+    fi
+}
+mstdn_unit() {
+    if [ "$HAS_SYSTEMD" = 1 ]; then
+        mstdn_unit_text > "$MSTDN_UNIT_DIR/$MSTDN_UNIT.service"
+        systemctl daemon-reload; systemctl enable "$MSTDN_UNIT" >/dev/null 2>&1 || true
+        # kein „restart“ (wäre down + up = Ausfall bei jedem nächtlichen Update): starten, falls aus; sonst nur geänderte Container neu erstellen
+        if is_active "$MSTDN_UNIT"; then mstdn_run_log mstdn_dc up -d --remove-orphans || die "Mastodon startet nicht – Protokoll: $MSTDN_LOG"
+        else systemctl start "$MSTDN_UNIT" || die "Mastodon startet nicht – journalctl -u $MSTDN_UNIT; ghostnode mastodon logs"; fi
+    else
+        mstdn_run_log mstdn_dc up -d --remove-orphans || die "Mastodon startet nicht – Protokoll: $MSTDN_LOG"
+    fi
+    mstdn_pflege_text > "$MSTDN_PFLEGE"; chmod 700 "$MSTDN_PFLEGE"
+    local run=$MSTDN_PFLEGE; [ -x /usr/local/sbin/ghostnode-run ] && run="/usr/local/sbin/ghostnode-run mastodon-pflege $run"
+    printf '# erzeugt von ghostnode-root.sh – Mastodon aufräumen (täglich 05:23)\nSHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n23 5 * * * root %s >/dev/null 2>&1\n' "$run" > "$MSTDN_CRON_FILE"
+    chmod 644 "$MSTDN_CRON_FILE"
+    ok "Dienst $MSTDN_UNIT (Docker Compose) + tägliches Aufräumen der Medien (05:23)"
+}
+mstdn_nginx() {
+    local f="$MSTDN_NGINX_DIR/sites-available/ghostnode-mastodon.conf" tls=0 bak=""
+    [ -s "/etc/letsencrypt/live/$MSTDN_HOST/fullchain.pem" ] && [ -s "/etc/letsencrypt/live/$MSTDN_HOST/privkey.pem" ] && tls=1
+    install -d -m 0755 /var/www/letsencrypt
+    [ -f "$f" ] && { bak=$(mktemp); cp -a "$f" "$bak"; }
+    mstdn_nginx_conf "$tls" > "$f"
+    ln -sf "$f" "$MSTDN_NGINX_DIR/sites-enabled/ghostnode-mastodon.conf"
+    if ! nginx -t >/dev/null 2>&1; then
+        local why; why=$(nginx -t 2>&1 | tail -2 || true)
+        if [ -n "$bak" ]; then mv "$bak" "$f"; else rm -f "$MSTDN_NGINX_DIR/sites-enabled/ghostnode-mastodon.conf" "$f"; fi
+        die "nginx-Konfiguration für $MSTDN_HOST fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"
+    fi
+    rm -f "$bak"
+    svc reload nginx 2>/dev/null || svc restart nginx
+    ok "nginx: $MSTDN_HOST → 127.0.0.1:$MSTDN_WEB_PORT / Streaming :$MSTDN_STREAM_PORT$([ "$tls" = 1 ] && echo ' (HTTPS)' || echo ' (noch ohne Zertifikat)')"
+}
+mstdn_cert() {   # eigenes Zertifikat für social.<domain> (Webroot wie beim Panel); Verlängerung lädt nginx über den vorhandenen Deploy-Hook neu
+    [ -s "/etc/letsencrypt/live/$MSTDN_HOST/fullchain.pem" ] && return 0
+    [ "$NO_TLS" = 1 ] && { warn "--no-tls: kein Zertifikat für $MSTDN_HOST – später: $0 mastodon install"; return 0; }
+    [ -n "${LE_EMAIL:-}" ] || { warn "Keine E-Mail für Let's Encrypt (setup.conf) – kein Zertifikat für $MSTDN_HOST. Später: $0 certs, dann $0 mastodon install"; return 0; }
+    if ! dns_ok "$MSTDN_HOST"; then warn "$MSTDN_HOST zeigt (noch) nicht auf diesen Server – DNS-Eintrag (A/AAAA oder Wildcard „*“) prüfen, dann: $0 mastodon install"; return 0; fi
+    command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+    local out; out=$(certbot certonly --webroot -w /var/www/letsencrypt --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --cert-name "$MSTDN_HOST" -d "$MSTDN_HOST" 2>&1) \
+        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $MSTDN_HOST nicht erhalten – Port 80 offen? Später: $0 mastodon install"; return 0; }
+    ok "Zertifikat für $MSTDN_HOST (Verlängerung automatisch)"
+}
+mstdn_sso() {   # „Mit GhostNode anmelden“ (OIDC der Webseite, Recht social.access) – Mastodons eigene Anmeldung bleibt
+    local was=${MSTDN_SSO:-0}
+    MSTDN_SSO=0
+    if ! want web || [ ! -f "${WEB_DIR:-/nonexistent}/tools/mastodon-oidc.php" ]; then
+        warn "Anmeldung mit GhostNode bleibt aus (Webseite nicht auf diesem Server oder zu alt) – Mastodon nutzt eigene Konten."
+    elif [ ! -s "/etc/letsencrypt/live/$MSTDN_HOST/fullchain.pem" ]; then
+        warn "Anmeldung mit GhostNode erst mit HTTPS für $MSTDN_HOST."
+    else
+        local rot=() out cid sec
+        [ -n "$(mstdn_env_get OIDC_CLIENT_SECRET)" ] || rot=(--rotate)
+        if out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/mastodon-oidc.php" ensure "--url=https://$MSTDN_HOST" "${rot[@]}" 2>/dev/null); then
+            cid=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["client_id"])' 2>/dev/null) || cid=""
+            sec=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])' 2>/dev/null) || sec=""
+        fi
+        if [[ "${cid:-}" =~ ^gnc_[0-9a-f]{24}$ ]]; then
+            if [ -n "$sec" ]; then mstdn_env_put OIDC_CLIENT_SECRET "$sec" || true; fi
+            mstdn_env_put OIDC_CLIENT_ID "$cid" || true
+            mstdn_env_put OIDC_ENABLED true || true
+            mstdn_env_put OIDC_DISPLAY_NAME GhostNode || true
+            mstdn_env_put OIDC_ISSUER "https://$DOMAIN" || true
+            mstdn_env_put OIDC_DISCOVERY true || true
+            mstdn_env_put OIDC_SCOPE openid,profile,email || true
+            mstdn_env_put OIDC_UID_FIELD sub || true
+            mstdn_env_put OIDC_REDIRECT_URI "https://$MSTDN_HOST/auth/auth/openid_connect/callback" || true
+            mstdn_env_put OIDC_USE_PKCE true || true
+            mstdn_env_put OIDC_SECURITY_ASSUME_EMAIL_IS_VERIFIED false || true   # E-Mail bestätigt Mastodon selbst
+            mstdn_env_put OMNIAUTH_ONLY false || true
+            MSTDN_SSO=1
+            ok "„Mit GhostNode anmelden“ in Mastodon (nur Konten mit Recht „social.access“ + Zwei-Faktor auf der Webseite)"
+        else
+            warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus (Mastodon nutzt eigene Konten)."
+        fi
+    fi
+    if [ "$MSTDN_SSO" = 0 ] && [ "$was" = 1 ]; then mstdn_env_put OIDC_ENABLED false || true; fi
+    return 0
+}
+mstdn_backup_hook() {
+    install -d -m 0750 "$CONF_DIR/backup.d"
+    mstdn_backup_hook_text > "$CONF_DIR/backup.d/mastodon.sh"; chmod 640 "$CONF_DIR/backup.d/mastodon.sh"
+    if [ -f "$MSTDN_BACKUP_BIN" ] && ! grep -q 'backup.d' "$MSTDN_BACKUP_BIN"; then want cron && setup_cron; fi
+    ok "tägliches Backup enthält Mastodon-Datenbank (pg_dump) + Schlüssel$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo ' + Medien' || echo ' (Medien nicht – MSTDN_MEDIA_BACKUP=1 in mastodon.conf)')"
+}
+mstdn_state() {   # Status für Admin → Server (der Agent ergänzt die laufenden Container)
+    install -d -m 0750 -o root -g "$APP_USER" "$(dirname "$MSTDN_STATE")" 2>/dev/null || true
+    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","registrations":"%s","sso":%s,"media_backup":%s,"updated":%s}\n' \
+        "$MSTDN_HOST" "$MSTDN_HOST" "${MSTDN_INSTALLED:-?}" "$MSTDN_REG" "$([ "$MSTDN_SSO" = 1 ] && echo true || echo false)" \
+        "$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo true || echo false)" "$(date +%s)" > "$MSTDN_STATE.tmp"
+    chown root:"$APP_USER" "$MSTDN_STATE.tmp" 2>/dev/null || true; chmod 640 "$MSTDN_STATE.tmp"; mv "$MSTDN_STATE.tmp" "$MSTDN_STATE"
+}
+mstdn_check() {
+    mstdn_load
+    if [ "$HAS_SYSTEMD" = 1 ]; then is_active "$MSTDN_UNIT" && ok "Mastodon-Dienst läuft" || fail "Mastodon-Dienst läuft nicht (journalctl -u $MSTDN_UNIT)"; fi
+    local s run; run=$(mstdn_dc ps --status running --services 2>/dev/null || true)
+    for s in db redis web streaming sidekiq; do grep -qx "$s" <<<"$run" || fail "Mastodon-Container „$s“ läuft nicht (ghostnode mastodon logs)"; done
+    if [ -s "/etc/letsencrypt/live/$MSTDN_HOST/fullchain.pem" ]; then
+        local c; c=$(curl --noproxy '*' -sk -m 10 -o /dev/null -w '%{http_code}' --resolve "$MSTDN_HOST:443:127.0.0.1" "https://$MSTDN_HOST/health" 2>/dev/null) || true
+        [ "${c:-000}" = 200 ] && ok "https://$MSTDN_HOST/health → 200" || fail "Mastodon antwortet mit ${c:-000} (ghostnode mastodon logs)"
+    else warn "Mastodon noch ohne HTTPS ($MSTDN_HOST)"; fi
+    return 0
+}
+
+mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder bringen
+    mstdn_load
+    local fresh=0; mstdn_installed || fresh=1
+    if [ "$fresh" = 1 ] && [ -z "${MSTDN_HOST_SET:-}" ]; then   # Vorgabe: früherer Name (Daten nach „remove“ behalten) oder social.<domain>
+        local def; def=$(mstdn_env_get LOCAL_DOMAIN); def=${def:-social.$DOMAIN}
+        MSTDN_HOST=""; ask MSTDN_HOST "Adresse für Mastodon (eigene Subdomain)" "$def"
+    fi
+    mstdn_preflight
+    step "Mastodon $MSTDN_VERSION – $MSTDN_HOST"
+    if [ "$fresh" = 0 ] && [ "${MSTDN_INSTALLED:-}" != "$MSTDN_VERSION" ] && [ -x "$MSTDN_BACKUP_BIN" ]; then
+        "$MSTDN_BACKUP_BIN" >/dev/null 2>&1 && ok "Backup vor dem Mastodon-Update" || die "Backup fehlgeschlagen – Mastodon-Update abgebrochen (nichts verändert)."
+    fi
+    mstdn_docker
+    mstdn_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode mastodon install“ setzt fort)
+    mstdn_env_ensure || true
+    mstdn_files
+    if ! mstdn_images_present; then
+        mstdn_run_log mstdn_dc pull -q || die "Abbilder nicht ladbar (ghcr.io / Docker Hub erreichbar?) – Protokoll: $MSTDN_LOG"
+        ok "Abbilder geladen (Tag + Digest geprüft): Mastodon $MSTDN_VERSION, PostgreSQL, Valkey"
+    fi
+    mstdn_env_tool_secrets
+    mstdn_nginx; mstdn_cert; mstdn_nginx
+    mstdn_sso
+    if [ "${MSTDN_INSTALLED:-}" != "$MSTDN_VERSION" ] || [ "${MSTDN_DB_READY:-0}" != 1 ]; then mstdn_db; fi
+    MSTDN_INSTALLED=$MSTDN_VERSION; mstdn_save
+    mstdn_unit
+    mstdn_backup_hook
+    mstdn_state
+    mstdn_check
+    if [ "$fresh" = 1 ]; then
+        echo
+        echo "  ${c_b}Mastodon:${c_0} https://$MSTDN_HOST   (Registrierung ist geschlossen)"
+        echo "   1. Eigenes Admin-Konto: ghostnode mastodon admin @name DEINE-E-MAIL – das Passwort steht danach in $MSTDN_ADMIN_FILE."
+        echo "   2. Webseite → Admin → Rollen: Recht „social.access“ an Rollen geben, die sich mit GhostNode anmelden dürfen."
+        echo "   3. Registrierung: ghostnode mastodon register zu|antrag|offen  (Mailversand nötig – SMTP_* in $MSTDN_ENV)."
+    fi
+}
+mstdn_register() {
+    local w; w=$(mstdn_reg_arg "${1:-}") || die "Aufruf: ghostnode mastodon register offen|antrag|zu"
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    mstdn_tootctl settings registrations "$w" >/dev/null 2>&1 || die "Einstellung nicht übernommen – läuft Mastodon? (ghostnode mastodon status)"
+    MSTDN_REG=$(mstdn_reg_name "$w"); mstdn_save; mstdn_state
+    ok "Registrierung: $MSTDN_REG"
+}
+mstdn_tootctl() {   # läuft „web“, dann im laufenden Container, sonst in einem Wegwerf-Container
+    if mstdn_dc ps --status running --services 2>/dev/null | grep -qx web; then mstdn_dc exec -T web bin/tootctl "$@"
+    else mstdn_dc run --rm -T web bin/tootctl "$@"; fi
+}
+mstdn_admin() {   # mstdn_admin @name E-MAIL – Besitzer-Konto; Passwort nur in $MSTDN_ADMIN_FILE (0600)
+    local name=${1:-} mail=${2:-} out pw
+    name=${name#@}
+    [[ "$name" =~ ^[A-Za-z0-9_]{1,30}$ ]] || die "Aufruf: ghostnode mastodon admin @name E-MAIL (Name: Buchstaben, Ziffern, _ – höchstens 30 Zeichen)"
+    [[ "$mail" =~ ^[^[:space:]@\'\"]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] && [ "${#mail}" -le 200 ] || die "Aufruf: ghostnode mastodon admin @name E-MAIL (gültige E-Mail-Adresse)"
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    out=$(mstdn_tootctl accounts create "$name" --email "$mail" --confirmed --approve --role Owner 2>&1) || true
+    pw=$(printf '%s\n' "$out" | sed -n 's/^New password: \([A-Za-z0-9]\{16,\}\)[[:space:]]*$/\1/p' | head -1)
+    if [ -z "$pw" ]; then
+        if grep -qi 'in use\|taken' <<<"$out"; then die "Der Name @$name ist schon vergeben."; fi
+        die "Konto nicht angelegt – läuft Mastodon? E-Mail gültig? (ghostnode mastodon logs)"
+    fi
+    ( umask 077; printf '%s\n' "# Mastodon – Besitzer-Konto ($(date '+%d.%m.%Y %H:%M')). Nur für root. Nach der ersten Anmeldung Passwort ändern," \
+        "# Zwei-Faktor einschalten und diese Datei löschen." "Adresse:  https://$MSTDN_HOST" "Konto:    @$name" "E-Mail:   $mail" "Passwort: $pw" > "$MSTDN_ADMIN_FILE" )
+    chmod 600 "$MSTDN_ADMIN_FILE"
+    ok "Konto @$name (Rolle Owner) angelegt – Zugang steht in $MSTDN_ADMIN_FILE (nur root). Passwort bei der ersten Anmeldung ändern."
+}
+mstdn_remove() {   # Dienst, Container, nginx weg – Daten + Schlüssel bleiben (außer mit --daten-loeschen nach zwei Bestätigungen und Backup)
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet."
+    mstdn_load
+    local wipe=0 a; [ "${MSTDN_WIPE:-0}" = 1 ] && wipe=1
+    if [ "$wipe" = 1 ]; then
+        [ -t 0 ] || die "Daten löschen geht nur im Terminal (zwei Bestätigungen) – --yes reicht dafür nicht."
+        read -r -p "  ALLE Mastodon-Daten (Beiträge, Konten, Medien, Schlüssel) endgültig löschen? Tippe LÖSCHEN: " a; [ "$a" = LÖSCHEN ] || die "Abgebrochen."
+        read -r -p "  Zur Sicherheit: tippe die Adresse ($MSTDN_HOST): " a; [ "$a" = "$MSTDN_HOST" ] || die "Abgebrochen."
+    elif [ "$YES" != 1 ]; then
+        [ -t 0 ] || die "Zum Entfernen bitte im Terminal ausführen oder --yes angeben."
+        read -r -p "  Mastodon abschalten und entfernen? Daten und Schlüssel bleiben. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
+    fi
+    step "Mastodon entfernen"
+    if [ -x "$MSTDN_BACKUP_BIN" ]; then
+        if "$MSTDN_BACKUP_BIN" >/dev/null 2>&1; then ok "Backup vorher (/var/backups/ghostnode)"
+        elif [ "$wipe" = 1 ]; then die "Backup fehlgeschlagen – Daten werden NICHT gelöscht."
+        else warn "Backup fehlgeschlagen – weiter, Daten bleiben ohnehin."; fi
+    elif [ "$wipe" = 1 ]; then die "Kein Backup möglich (ghostnode-backup fehlt) – Daten werden NICHT gelöscht."; fi
+    if [ "$HAS_SYSTEMD" = 1 ]; then systemctl disable --now "$MSTDN_UNIT" >/dev/null 2>&1 || true; rm -f "$MSTDN_UNIT_DIR/$MSTDN_UNIT.service"; systemctl daemon-reload; fi
+    [ -f "$MSTDN_COMPOSE_DIR/docker-compose.yml" ] && { mstdn_dc down --remove-orphans >/dev/null 2>&1 || warn "Container nicht sauber gestoppt – docker ps prüfen."; }
+    rm -f "$MSTDN_CRON_FILE" "$MSTDN_PFLEGE" "$MSTDN_NGINX_DIR/sites-enabled/ghostnode-mastodon.conf" "$MSTDN_NGINX_DIR/sites-available/ghostnode-mastodon.conf"
+    nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
+    if want web && [ -f "${WEB_DIR:-/nonexistent}/tools/mastodon-oidc.php" ]; then (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/mastodon-oidc.php" remove >/dev/null 2>&1) && ok "OIDC-App auf der Webseite entfernt"; fi
+    rm -f "$MSTDN_STATE" "$CONF_DIR/backup.d/mastodon.sh"
+    rm -rf "$MSTDN_COMPOSE_DIR"
+    if [ "$wipe" = 1 ]; then
+        rm -rf "$MSTDN_DATA"; rm -f "$MSTDN_ENV" "$MSTDN_DB_ENV" "$MSTDN_ADMIN_FILE" "$MSTDN_CONF"
+        ok "Mastodon und alle Daten gelöscht (Backup: /var/backups/ghostnode). Zertifikat bleibt: certbot delete --cert-name $MSTDN_HOST"
+    else
+        mv "$MSTDN_CONF" "$MSTDN_CONF.entfernt"
+        ok "Entfernt. Behalten: Daten $MSTDN_DATA, Schlüssel $MSTDN_ENV (+ mastodon-db.env), Docker, Zertifikat $MSTDN_HOST."
+        echo "  Wieder einschalten: ghostnode mastodon install (nutzt Daten und Schlüssel weiter).  Ganz löschen: ghostnode mastodon remove --daten-loeschen"
+    fi
+}
+mstdn_status() {
+    if ! mstdn_installed; then echo "Mastodon: nicht eingerichtet – ghostnode mastodon install (optional, eigene Subdomain social.<domain>)"; return 0; fi
+    mstdn_load
+    echo "${c_b}Mastodon${c_0}  https://$MSTDN_HOST"
+    echo "  Version:      ${MSTDN_INSTALLED:-?} (fest: $MSTDN_VERSION) · PostgreSQL ${MSTDN_PG_IMAGE##*:} · Valkey ${MSTDN_KV_IMAGE##*:}" | sed -E 's/@sha256:[0-9a-f]{64}//g'
+    echo "  Registrierung: $MSTDN_REG · Anmeldung: $([ "$MSTDN_SSO" = 1 ] && echo 'eigene Konten + mit GhostNode (Recht social.access)' || echo 'nur eigene Konten')"
+    echo "  Backup:       Datenbank + Schlüssel täglich$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo ' + Medien' || echo ' (ohne Medien)')"
+    local run s; run=$(mstdn_dc ps --status running --services 2>/dev/null || true)
+    for s in db redis web streaming sidekiq; do printf '  %-14s %s\n' "$s" "$(grep -qx "$s" <<<"$run" && echo läuft || echo aus)"; done
+}
+cmd_mastodon() {
+    local pos=() a
+    for a in "${ARGS[@]}"; do case "$a" in --daten-loeschen) MSTDN_WIPE=1 ;; --host=*) MSTDN_HOST=${a#--host=}; MSTDN_HOST_SET=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
+    local sub=${pos[0]:-status}
+    case "$sub" in
+        status) mstdn_status ;;
+        install|update)
+            if [ "$sub" = update ] && ! mstdn_installed; then die "Nicht eingerichtet – zuerst: ghostnode mastodon install"; fi
+            mstdn_install ;;
+        remove|entfernen) mstdn_remove ;;
+        logs|log) mstdn_installed || die "Nicht eingerichtet."; mstdn_load
+            journalctl -u "$MSTDN_UNIT" -n 20 --no-pager 2>/dev/null || true
+            mstdn_dc logs --no-color --tail 60 web streaming sidekiq 2>&1 | sed -E "s/(pass(wor[dt])?|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig" || true
+            [ -f "$MSTDN_LOG" ] && { echo "── $MSTDN_LOG"; tail -n 30 "$MSTDN_LOG"; } ;;
+        admin) mstdn_admin "${pos[1]:-}" "${pos[2]:-}" ;;
+        register|registrierung) mstdn_register "${pos[1]:-}" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu]" ;;
+    esac
+}
+# <<< gn-mastodon
+
 # ---------------------------------------------------------------- Befehle
 load_conf
 detect_env
 if [ -f "$CONF" ]; then apply_role; fi
 case "$CMD" in
     install)
-        case "$ROLLE_OPT" in ''|panel) ;; *) die "Unbekannte Rolle: $ROLLE_OPT (möglich: --rolle=panel)" ;; esac
+        case "$ROLLE_OPT" in ''|panel|social) ;; *) die "Unbekannte Rolle: $ROLLE_OPT (möglich: --rolle=panel, --rolle=social)" ;; esac
         if [ "$ROLLE_OPT" = panel ] && [ -f "$CONF" ]; then pel_install || exit 1; exit 0; fi   # schon eingerichtet → nur das Panel dazu
+        if [ "$ROLLE_OPT" = social ] && [ -f "$CONF" ]; then mstdn_install || exit 1; exit 0; fi   # schon eingerichtet → nur Mastodon dazu
         ask_config; ask_secrets
         base_packages
         if { want hr || want bot; } && [ "$RUN_MODE" = systemd ]; then install_node; fi
@@ -3966,6 +4611,7 @@ case "$CMD" in
         write_credentials
         install_cli
         if [ "$ROLLE_OPT" = panel ] || pel_installed; then ( pel_install ) || warn "Gameserver-Panel nicht fertig eingerichtet – erneut: $0 pelican install"; fi
+        if [ "$ROLLE_OPT" = social ] || mstdn_installed; then ( mstdn_install ) || warn "Mastodon nicht fertig eingerichtet – erneut: $0 mastodon install"; fi
         check_all || true
         summary ;;
     update)
@@ -3990,6 +4636,7 @@ case "$CMD" in
         want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle
         scripts_sync || true          # eigene Skripte aus server/scripts
         if pel_installed; then ( pel_install ) || warn "Gameserver-Panel: Update übersprungen/fehlgeschlagen – Details: $0 pelican install"; fi   # nur wenn eingerichtet: feste Versionen, Backup vor Updates (eigene Subshell: Fehler stoppen das übrige Update nicht)
+        if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
         install_cli
         check_all ;;
     bot)   # nur der Discord-Bot: Code holen (Git oder Release-ZIP), Einstellungen schreiben, neu starten, prüfen
@@ -4065,6 +4712,7 @@ case "$CMD" in
     superuser|superusers) cmd_superuser ;;
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
+    mastodon|social) cmd_mastodon ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
     cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;
     *) die "Unbekannter Befehl: $CMD – Hilfe: ghostnode help" ;;

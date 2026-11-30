@@ -315,4 +315,6 @@ grep -q '41 4 \* \* \* root ghostnode-run update bash .* update --yes --auto"; f
 grep -q "ProtectProc=invisible" "$SCRIPT" && grep -q 'write_unit ghostnode-bot .* gn-bot "\$dir/data"' "$SCRIPT"; t $(( $? == 0 )) "Dienste: eigene Benutzer, Prozesse unsichtbar"
 
 echo "server_root_test: $PASS ok, $FAILN Fehler"
-[ "$FAILN" = 0 ]
+# optionale Mastodon-Rolle (eigene Datei, gleiche Regeln: nur Mocks)
+bash "$HERE/mastodon_root_test.sh"; MR=$?
+[ "$FAILN" = 0 ] && [ "$MR" = 0 ]
