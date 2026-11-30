@@ -61,18 +61,40 @@ if (preg_match('#/oauth/authorize(\?|$)#', (string)($_SERVER['REQUEST_URI'] ?? '
 header('X-Frame-Options: DENY');
 header("Content-Security-Policy: frame-ancestors 'none'");
 auth_require_setup();
-$err = ''; $req = null;
+$err = ''; $req = null; $prompt = [];
 try { $req = oa_check_request($_GET); } catch (InvalidArgumentException $e) { $err = $e->getMessage(); }
+/** Antwort an die App (nur nach geprüfter Weiterleitungs-Adresse): Code oder OIDC-Fehler, immer mit state */
+$back = function (array $p) use (&$req): void {
+    if ((string)$req[3] !== '') $p['state'] = $req[3];
+    header('Cache-Control: no-store');
+    header('Location: ' . oa_redirect_url($req[2], $p), true, 302); exit;
+};
+if ($req) { try { $prompt = oidc_prompt($_GET); } catch (InvalidArgumentException $e) { $back(['error' => 'invalid_request', 'error_description' => $e->getMessage()]); } }
+$none = in_array('none', $prompt, true);
+$toLogin = function (): void { header('Location: admin.php?next=' . urlencode('oauth.php?' . http_build_query($_GET))); exit; };
 $u = current_user();
-if ($req && !$u) { header('Location: admin.php?next=' . urlencode('oauth.php?' . http_build_query($_GET))); exit; }
+// nicht angemeldet: Anmeldeseite der Webseite, danach (next=, auch über 2FA/Passkey/Discord) zurück hierher – bei prompt=none Fehler an die App
+if ($req && !$u) {
+    if ($none) $back(['error' => 'login_required']);
+    if (in_array('login', $prompt, true)) { auth_session(); $_SESSION['oa_relogin'] = time(); }
+    $toLogin();
+}
+// prompt=login: frische Anmeldung erzwingen (abmelden, Marke setzen, neu anmelden – danach geht es mit derselben Anfrage weiter)
+if ($req && in_array('login', $prompt, true) && !oidc_login_fresh()) {
+    audit('App-Anmeldung: neu anmelden', $req[0]['name'] . ' verlangt eine frische Anmeldung (prompt=login)');
+    auth_logout(); auth_session(); $_SESSION['oa_relogin'] = time();
+    $toLogin();
+}
 if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B. panel.access für das Gameserver-Panel) + Zwei-Faktor
     $rp = (string)($req[0]['req_perm'] ?? '');
     $hasPerm = in_array($rp, $u['permissions'] ?? wa_permissions($u), true);
     if ($hasPerm) {   // Recht da, aber keine Zwei-Faktor-Anmeldung – eigene, klare Meldung statt „fehlende Freigabe“
         audit('App-Anmeldung verweigert', $req[0]['name'] . ' – keine Zwei-Faktor-Anmeldung', 'warn');
+        if ($none) $back(['error' => 'interaction_required']);
         $err = 'Für „' . $req[0]['name'] . '“ brauchst du eine Zwei-Faktor-Anmeldung auf der Webseite (Code aus der Authenticator-App, Passkey oder Sicherheitsschlüssel). Richte sie unter „Mein Konto“ ein und versuche es dann noch einmal.';
     } else {
         audit('App-Anmeldung verweigert', $req[0]['name'] . ' – fehlendes Recht ' . $rp, 'warn');
+        if ($none) $back(['error' => 'access_denied']);
         $err = 'Deinem Konto fehlt die Freigabe für „' . $req[0]['name'] . '“ (' . (PERMISSIONS[$rp][0] ?? $rp) . '). Bitte bei der Verwaltung anfragen.';
     }
     $req = null;
@@ -80,8 +102,20 @@ if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B
 // 9.7: Apps mit eigenem Recht (Gameserver-Panel, Mastodon) nur, wenn DIESE Anmeldung die Sicherheitsstufe des Kontos erfüllt (2FA/3FA/4FA)
 if ($req && (string)($req[0]['req_perm'] ?? '') !== '' && !sec_session_ok(user_load((int)$u['id']) ?: $u)) {
     audit('App-Anmeldung verweigert', $req[0]['name'] . ' – Sicherheitsstufe ' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . ' bei dieser Anmeldung nicht erfüllt', 'security');
+    if ($none) $back(['error' => 'login_required']);
     $err = 'Deine Sicherheitsstufe „' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . '“ verlangt für „' . $req[0]['name'] . '“ eine Anmeldung mit allen Faktoren dieser Stufe. Bitte abmelden und mit allen Faktoren neu anmelden.';
     $req = null;
+}
+// SSO: eigene Dienst-Apps (Panel, Mastodon) ohne Zustimmungs-Seite – angemeldet, Recht + Sicherheitsstufe geprüft (oben) → sofort zurück.
+// Fremde Apps behalten die Zustimmung (prompt=none → consent_required, es gibt keine gespeicherte Zustimmung).
+$auto = $req && oidc_first_party($req[0]) && !in_array('consent', $prompt, true);
+if ($req && $none && !$auto) $back(['error' => 'consent_required']);
+if ($auto) {
+    [$app, $scopes, $red, $state, $ch, $oidc] = $req;
+    $code = oa_issue_code($app, (int)$u['id'], $scopes, $red, $ch, $oidc);
+    unset($_SESSION['oa_relogin']);
+    audit('App verbunden', $app['name'] . ' (automatisch – eigene App' . ($scopes ? ', ' . implode(', ', $scopes) : '') . ')');
+    $back(['code' => $code]);
 }
 if ($req && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     guard_post();
@@ -93,7 +127,7 @@ if ($req && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     else {
         $p = ($_POST['do'] ?? '') === 'allow' ? ['code' => oa_issue_code($app, (int)$u['id'], $scopes, $red, $ch, $oidc)] : ['error' => 'access_denied'];
         if ($state !== '') $p['state'] = $state;
-        if (isset($p['code'])) audit('App verbunden', $app['name'] . ' (' . implode(', ', $scopes) . ')');
+        if (isset($p['code'])) { audit('App verbunden', $app['name'] . ' (' . implode(', ', $scopes) . ')'); unset($_SESSION['oa_relogin']); }
         header('Location: ' . oa_redirect_url($red, $p));
         exit;
     }

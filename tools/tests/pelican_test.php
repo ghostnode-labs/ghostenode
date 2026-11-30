@@ -213,7 +213,9 @@ try {
     $r = req('/oauth.php?' . http_build_query(['r' => 'authorize'] + $q), $jb);
     t(str_contains($r['body'], 'fehlt die Freigabe') && !str_contains($r['body'], 'name="do" value="allow"'), 'Zustimmungs-Seite: ohne panel.access keine Anmeldung');
     $r = req('/oauth.php?' . http_build_query(['r' => 'authorize'] + $q), $ja);
-    t(str_contains($r['body'], 'value="allow"') && str_contains($r['body'], 'E-Mail-Adresse'), 'Zustimmungs-Seite: mit Recht, E-Mail wird genannt');
+    t($r['code'] === 302 && str_contains($r['head'], 'Location: ' . $red . '?code=') && !str_contains($r['body'], 'value="allow"'), 'SSO: mit Recht ohne Zustimmungs-Seite sofort zurück ins Panel (eigene Dienst-App)');
+    $r = req('/oauth.php?' . http_build_query(['r' => 'authorize', 'prompt' => 'consent'] + $q), $ja);
+    t(str_contains($r['body'], 'value="allow"') && str_contains($r['body'], 'E-Mail-Adresse'), 'Zustimmungs-Seite (prompt=consent): mit Recht, E-Mail wird genannt');
 } finally {
     proc_terminate($proc);
     if ($fails) echo "--- Server-Log ---\n" . @file_get_contents($tmp . '/srv.log');

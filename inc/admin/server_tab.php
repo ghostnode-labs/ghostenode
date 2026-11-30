@@ -12,7 +12,7 @@ const SV_SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live',
 const SV_ACTIONS = ['backup' => '💾 Backup jetzt', 'update' => '⬆ Alles aktualisieren (GitHub)', 'check' => '🩺 Prüfung', 'certs' => '🔒 Zertifikate erneuern', 'watchdog' => '🐕 Wächter jetzt',
     'apt_upgrade' => '🧩 System-Updates einspielen', 'reboot' => '🔁 Server neu starten'];
 /** Aufträge mit Argument (geprüft hier und noch einmal im Agent) */
-const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs'];
+const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'pel_local_login', 'mstdn_local_login'];
 const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Webseite)', 'php-fpm' => 'PHP-FPM', 'mariadb' => 'MariaDB (Datenbank)',
     'ghostnode-live' => 'Live-Dienst (Echtzeit)', 'ghostnode-bot' => 'Discord-Bot', 'ghostnode-hr' => 'HypeRate-Weiterleitung', 'coturn' => 'TURN (Anrufe)', 'mumble-server' => 'Mumble (Voice)',
     'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)'];
@@ -48,6 +48,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'ssh_password': return in_array($arg, ['on', 'off'], true);
         case 'f2b_unban': return (bool)filter_var($arg, FILTER_VALIDATE_IP);
         case 'logs': return in_array($arg, SV_SERVICES, true);
+        case 'pel_local_login': case 'mstdn_local_login': return in_array($arg, ['an', 'aus'], true);   // eigene Anmeldung ein-/ausblenden (SSO)
     }
     return $arg === '';
 }
@@ -132,7 +133,7 @@ function sv_request(string $action, string $arg = '', string $otp = ''): string 
         throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.');
     @chmod($f, 0660);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info');
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info');
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -339,8 +340,8 @@ function admin_server_view(): void {
         </div>
         <?= sv_cloud_card($s['cloud'] ?? null) ?>
         <?= sv_fdroid_card() ?>
-        <?= sv_pelican_card($s['pelican'] ?? null) ?>
-        <?= sv_mastodon_card($s['mastodon'] ?? null) ?>
+        <?= sv_pelican_card($s['pelican'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
+        <?= sv_mastodon_card($s['mastodon'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
         <?= sv_procs_panel() ?>
     </div>
     <script src="assets/js/sv-procs.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-procs.js') ?>"></script>

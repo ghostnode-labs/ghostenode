@@ -185,3 +185,28 @@ function oidc_pelican_client_remove(): bool { return oidc_service_client_remove(
 /** Mastodon-App (Recht social.access) */
 function oidc_mastodon_client(string $redirect, bool $rotate = false): array { return oidc_service_client('mastodon', $redirect, $rotate); }
 function oidc_mastodon_client_remove(): bool { return oidc_service_client_remove('mastodon'); }
+
+// ---------------------------------------------------------------- Nahtlose Anmeldung (SSO) für die eigenen Dienst-Apps
+// Eigene Umsetzung nach OpenID Connect Core 1.0, Abschnitt 3.1.2.1 (Parameter „prompt“) und 3.1.2.6 (Fehler login_required,
+// consent_required, interaction_required) – nur die Spezifikation gelesen, kein fremder Code.
+/**
+ * Ist das eine eigene Dienst-App (Gameserver-Panel, Mastodon)? Nur Apps ohne Besitzer-Konto (user_id 0), deren client_id in der
+ * Einstellung einer OIDC_SERVICE_APPS steht – die legt allein ghostnode-root.sh an. Diese Apps brauchen keine Zustimmungs-Seite.
+ */
+function oidc_first_party(array $app): bool {
+    if ((int)($app['user_id'] ?? -1) !== 0 || (string)($app['client_id'] ?? '') === '') return false;
+    foreach (OIDC_SERVICE_APPS as $s) if (setting($s[1], '') === $app['client_id']) return true;
+    return false;
+}
+/** „prompt“ einer authorize-Anfrage → Liste (none, login, consent, select_account); none zusammen mit anderen Werten ist ungültig */
+function oidc_prompt(array $q): array {
+    $p = array_values(array_unique(array_filter(preg_split('/\s+/', trim((string)($q['prompt'] ?? ''))) ?: [])));
+    $p = array_values(array_intersect($p, ['none', 'login', 'consent', 'select_account']));
+    if (in_array('none', $p, true) && count($p) > 1) throw new InvalidArgumentException('prompt=none darf nicht mit anderen Werten kombiniert werden.');
+    return $p;
+}
+/** prompt=login: erfüllt, wenn die Anmeldung NACH der erzwungenen Abmeldung stattfand (Marke „oa_relogin“ in der Sitzung) */
+function oidc_login_fresh(): bool {
+    $mark = $_SESSION['oa_relogin'] ?? null;
+    return $mark !== null && (int)($_SESSION['auth']['since'] ?? 0) >= (int)$mark;
+}

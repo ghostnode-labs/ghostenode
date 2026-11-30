@@ -98,7 +98,7 @@ t(sv_mastodon_card(null) === '' && sv_mastodon_card(['installed' => false]) === 
 $bad = sv_mastodon_card(['installed' => true, 'url' => 'javascript:alert(1)', 'domain' => '<b>x</b>', 'registrations' => 'irgendwas']);
 t(!str_contains($bad, 'href=') && !str_contains($bad, '<b>x') && str_contains($bad, '>?<') && str_contains($bad, '>–<'), 'Admin-Karte: kein Link mit fremdem Schema, unbekannte Werte als „?“/„–“');
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
-t(str_contains($tab, "require_once __DIR__ . '/mastodon_card.php'") && str_contains($tab, "sv_mastodon_card(\$s['mastodon'] ?? null)") && str_contains($tab, "'ghostnode-mastodon' => 'Mastodon (Docker)'"), 'Server-Bereich: Karte neben dem Panel, Dienst in der Liste');
+t(str_contains($tab, "require_once __DIR__ . '/mastodon_card.php'") && str_contains($tab, "sv_mastodon_card(\$s['mastodon'] ?? null, \$btn") && str_contains($tab, "'ghostnode-mastodon' => 'Mastodon (Docker)'"), 'Server-Bereich: Karte neben dem Panel, Dienst in der Liste');
 $tsv = (string)file_get_contents(__DIR__ . '/../../assets/i18n/site.tsv');
 t(str_contains($tsv, "Mastodon öffnen ↗\t") && str_contains($tsv, "Anmeldung mit GhostNode\t"), 'Übersetzungen der Karte in site.tsv');
 
