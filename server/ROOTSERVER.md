@@ -23,6 +23,7 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 | `tls` | Let's-Encrypt-Zertifikat für alle Namen mit automatischer Verlängerung (gilt auch für coturn, Mumble und FTPS) | – |
 | `fw` | Firewall (ufw), fail2ban, automatische Sicherheitsupdates | – |
 | `web`, `db`, `ftp`, `mail`, `cron` | nur Rolle `alles`: Webseite, MariaDB, Poster-FTPS, Mailversand, Aufgabenplaner alle 5 min | `https://<domain>` |
+| `social` (optional) | Mastodon über Docker Compose – nur mit `ghostnode mastodon install` bzw. `install --rolle=social` (siehe „Mastodon“) | `https://social.<domain>` |
 
 Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`).
 
@@ -153,6 +154,44 @@ Später geht das mit: `… olddb` (erneut versuchen), `… olddb --force` (neu h
 
 In Plesk muss beim Datenbank-Benutzer der Fernzugriff erlaubt sein, entweder von der IP des neuen Servers oder von „beliebig“.
 
+## Mastodon (optional)
+
+Eigener Mastodon-Server auf **`social.<domain>`** (eigene Subdomain, weil die Hauptdomain schon das ActivityPub/WebFinger der Webseite beantwortet – `ap.php`, `/.well-known/webfinger`). Ohne den Befehl ändert sich auf dem Server nichts.
+
+```bash
+ghostnode mastodon install                 # oder: ghostnode install --rolle=social (fragt die Adresse, Vorgabe social.<domain>)
+ghostnode mastodon admin @name E-MAIL      # Besitzer-Konto (Rolle Owner); Passwort nur in /etc/ghostnode/mastodon-admin.txt (0600)
+ghostnode mastodon register zu|antrag|offen  # Registrierung (Standard nach der Einrichtung: zu)
+ghostnode mastodon status | logs | update | remove [--daten-loeschen]
+```
+
+- **Betrieb:** offizielle, unveränderte Abbilder `ghcr.io/mastodon/mastodon` + `mastodon-streaming`, dazu PostgreSQL 17 und Valkey 8.1 als Container – alle fest mit Tag **und** sha256-Digest oben im Script (`MSTDN_*`). Steht dort kein gültiger Digest (z. B. `TODO`), verweigert das Script die Installation. Docker CE kommt aus derselben Paketquelle wie beim Gameserver-Panel (`PEL_DOCKER_MAJOR`), dazu das Compose-Plugin.
+- **Netz:** Web `127.0.0.1:18095`, Streaming `127.0.0.1:18096` – nur lokal. Nach außen geht es nur über nginx (HTTPS, HSTS, WebSocket für `/api/v1/streaming`, Uploads bis 100 MB). Ohne Zertifikat liefert `http://social.<domain>` nur einen Hinweis (503), nie Mastodon selbst. Die Firewall öffnet keine zusätzlichen Ports.
+- **Dateien:** Compose `/opt/ghostnode/mastodon`, Daten `/var/lib/ghostnode-mastodon` (`postgres17/`, `redis/`, `system/` = Medien), Dienst `ghostnode-mastodon.service`, Protokoll der Einrichtung `/var/log/ghostnode-mastodon.log` (0600). Täglich 05:23 räumt `tootctl media remove --days 14` und `preview_cards remove --days 30` fremde Medien auf.
+- **Geheimnisse:** `/etc/ghostnode/mastodon.env` (0600, einmal erzeugt, nie überschrieben: `SECRET_KEY_BASE`, `ACTIVE_RECORD_ENCRYPTION_*` über `bin/rails db:encryption:init`, VAPID-Schlüssel über `mastodon:webpush:generate_vapid_key`, zufälliges Datenbank-Passwort) und `mastodon-db.env` (nur für den PostgreSQL-Container). Nichts davon erscheint auf dem Bildschirm, in Protokollen oder im Git. `OTP_SECRET` braucht Mastodon 4.7 bei neuen Servern nicht mehr. **Diese Schlüssel nie ändern** – sonst sind verschlüsselte Daten verloren.
+- **Mail:** Ist der Mailversand des Servers eingerichtet (`SMTP_*` in `secrets.env`), übernimmt das Script den Zugang einmal nach `mastodon.env` (`SMTP_SERVER`, `SMTP_LOGIN` …). Sonst dort `SMTP_*` von Hand eintragen und `ghostnode mastodon update` ausführen – ohne Mail gibt es keine Bestätigungs-E-Mails (offene Registrierung erst danach).
+- **Mit GhostNode anmelden (optional):** Läuft die Webseite auf diesem Server und hat `social.<domain>` ein Zertifikat, legt das Script auf der Webseite die OIDC-App „🐘 GhostNode-Mastodon“ an (eigene client_id neben der Panel-App) und trägt `OIDC_*` in `mastodon.env` ein. Anmelden dürfen nur Konten mit dem Recht **`social.access`** (Admin → Rollen) und Zwei-Faktor auf der Webseite; beim ersten Mal legt Mastodon dabei ein Konto an (auch bei geschlossener Registrierung – das Recht ist die Schranke). Die E-Mail bestätigt Mastodon selbst. Mastodons eigene Anmeldung bleibt.
+- **Updates:** `ghostnode update` hält Mastodon auf der festen Version. Bei einem Versionswechsel (neue `MSTDN_*`-Werte) läuft zuerst `ghostnode backup`, dann in der dokumentierten Reihenfolge: `SKIP_POST_DEPLOYMENT_MIGRATIONS=true rails db:migrate` → Neustart mit den neuen Abbildern → `rails db:migrate`. Vorher die Release-Hinweise lesen (Mindestversionen, besondere Schritte).
+- **Backup:** `ghostnode backup` (täglich 03:17) enthält `mastodon-datenbank.dump` (`pg_dump -Fc`) und `mastodon-einstellungen.tar.gz` (`mastodon.conf`, `mastodon.env`, `mastodon-db.env`). Medien nur mit `MSTDN_MEDIA_BACKUP='1'` in `/etc/ghostnode/mastodon.conf` (`mastodon-medien.tar.gz`, kann groß werden). Fremde Medien lädt Mastodon bei Bedarf neu.
+- **Entfernen:** `ghostnode mastodon remove` stoppt Container, Dienst, nginx-Block, Cron und Backup-Hook – **Daten und Schlüssel bleiben** (erneut `ghostnode mastodon install` macht weiter). `--daten-loeschen` löscht auch Daten und Schlüssel: nur im Terminal, mit zwei Bestätigungen und erst nach einem erfolgreichen Backup.
+
+**Wiederherstellen** (z. B. auf neuem Server):
+1. `ghostnode install`, dann `mastodon.conf`, `mastodon.env` und `mastodon-db.env` aus `mastodon-einstellungen.tar.gz` nach `/etc/ghostnode/` (0600) legen.
+2. `ghostnode mastodon install` (gleiche Adresse – `LOCAL_DOMAIN` darf sich nie ändern). Danach `systemctl stop ghostnode-mastodon`.
+3. `cd /opt/ghostnode/mastodon && docker compose up -d db`, dann
+   `docker compose exec -T db pg_restore -U mastodon -d mastodon_production --clean --if-exists --no-owner < mastodon-datenbank.dump`
+4. Medien (falls gesichert): `tar -xzf mastodon-medien.tar.gz -C /var/lib/ghostnode-mastodon && chown -R 991:991 /var/lib/ghostnode-mastodon/system`
+5. `systemctl start ghostnode-mastodon`, dann `ghostnode mastodon update` (migriert, falls die Sicherung älter ist).
+
+**Lizenzen** (alles läuft als eigenständige Programme in unveränderten offiziellen Abbildern; das Script lädt sie nur):
+
+| Teil | Version | Lizenz |
+|---|---|---|
+| Mastodon (`ghcr.io/mastodon/mastodon`, `mastodon-streaming`) | 4.7.6 | AGPL-3.0 – Quelltext: github.com/mastodon/mastodon (Tag v4.7.6). Unverändert betrieben; wer den Code ändert, muss den geänderten Quelltext den Nutzern anbieten. |
+| PostgreSQL (`postgres:17.12-alpine`) | 17.12 | PostgreSQL License (BSD-artig) |
+| Valkey (`valkey/valkey:8.1.12-alpine`) | 8.1.12 | BSD-3-Clause. Bewusst statt Redis: Redis ≥ 7.4 steht unter RSALv2/SSPL (8.x zusätzlich AGPLv3); Valkey ist der BSD-lizenzierte, mit Redis 7.2 kompatible Fork der Linux Foundation. |
+| Docker CE + Compose-Plugin | `PEL_DOCKER_MAJOR` | Apache-2.0 |
+
 ## Befehl „ghostnode“
 
 Nach `install` oder `update` gibt es den Befehl `ghostnode` (Link auf dieses Script, mit Tab-Vervollständigung). Einmalig von Hand anlegen: `bash /root/ghostenode/server/ghostnode-root.sh cli`. Übersicht: `ghostnode help`.
@@ -188,6 +227,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/zugaenge.txt` | erzeugte Zugänge (Datenbank, Poster-FTPS, Mumble-SuperUser), nur root (0600); `/root/ghostnode-zugaenge.txt` ist nur noch ein Verweis darauf. Passwörter erscheinen nie auf dem Bildschirm oder in Cron-/Update-Protokollen – dort steht nur dieser Pfad |
 | `/etc/ghostnode/tune.conf` | eigene Werte für die Feinabstimmung (PHP-FPM, MariaDB) |
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
+| `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
 
 Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
 

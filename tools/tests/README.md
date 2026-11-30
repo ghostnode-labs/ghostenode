@@ -142,6 +142,21 @@ Geprüft: Recht `panel.access`, Migration (oauth_codes.oidc, oauth_apps.req_perm
 nur Konten mit Recht, normale OAuth-Apps unverändert, API-Schlüssel verschlüsselt je Konto, Client-API nur mit eigenem Schlüssel, Start/Stopp nur per POST +
 gleiche Herkunft + Anmeldung + Recht, Admin-Karte.
 
+## Mastodon (optional): OIDC-App, Recht `social.access`, Admin-Karte, Root-Script-Rolle
+
+Nur Testdaten und Mocks – kein Docker, kein Netz, kein echtes Mastodon:
+
+```bash
+php tools/tests/mastodon_test.php               # SQLite
+php my.php tools/tests/mastodon_test.php        # gleiche Tests gegen ein lokales Test-MySQL
+bash tools/tests/mastodon_root_test.sh          # Block „gn-mastodon“ aus ghostnode-root.sh (läuft auch in server_root_test.sh mit)
+```
+
+Geprüft: Recht `social.access`, Mastodon-App getrennt von der Panel-App (idempotent, `--rotate`, remove widerruft nur sie), Anmeldung nur mit Recht +
+Zwei-Faktor (HTTP-Basic wie Mastodon), Admin-Karte nur Anzeige und maskiert; im Root-Script: Abbilder mit Tag + Digest (TODO → Installation verweigert),
+Compose nur an 127.0.0.1, Datenbank-Container ohne die übrigen Geheimnisse, nginx (WebSocket-Streaming, kein Klartext-HTTP), `mastodon.env` 0600 +
+idempotent + nichts auf dem Bildschirm, Registrierung nur zu/antrag/offen, Besitzer-Passwort nur in der Datei, `remove` behält Daten ohne `--daten-loeschen`.
+
 ## Root-Server-Script: Feinabstimmung und Geheimnisse (server/ghostnode-root.sh)
 
 Nur Mocks (falsches `/proc/meminfo`, Kernzahl, Worker-Größen; `php-fpm -t`, MariaDB-Prüfung und SQL als Platzhalter) – fasst nie `/etc`, Dienste oder Datenbanken an:
