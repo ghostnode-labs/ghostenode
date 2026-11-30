@@ -12,7 +12,7 @@ const SV_SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live',
 const SV_ACTIONS = ['backup' => '💾 Backup jetzt', 'update' => '⬆ Alles aktualisieren (GitHub)', 'check' => '🩺 Prüfung', 'certs' => '🔒 Zertifikate erneuern', 'watchdog' => '🐕 Wächter jetzt',
     'apt_upgrade' => '🧩 System-Updates einspielen', 'reboot' => '🔁 Server neu starten'];
 /** Aufträge mit Argument (geprüft hier und noch einmal im Agent) */
-const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'pel_local_login', 'mstdn_local_login', 'mail_server'];
+const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'mail_server', 'pel_local_login', 'mstdn_local_login'];
 const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Webseite)', 'php-fpm' => 'PHP-FPM', 'mariadb' => 'MariaDB (Datenbank)',
     'ghostnode-live' => 'Live-Dienst (Echtzeit)', 'ghostnode-bot' => 'Discord-Bot', 'ghostnode-hr' => 'HypeRate-Weiterleitung', 'coturn' => 'TURN (Anrufe)', 'mumble-server' => 'Mumble (Voice)',
     'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)', 'postfix' => 'Postfix (Mail)', 'rspamd' => 'rspamd (Spamfilter)'];

@@ -33,6 +33,7 @@ Lege A-Einträge auf die IP des Servers an: `hr.<domain>`, `discord.<domain>`, `
 Bei Rolle `alles` kommen `<domain>` und `www.<domain>` dazu.
 Bei Rolle `dienste` zeigen `<domain>`/`www` weiter auf Plesk.
 Stehen die Einträge noch nicht, läuft trotzdem alles. Die Zertifikate holst du später mit `… certs`.
+Für den öffentlichen Mailserver (optional, `ghostnode mail an`) zeigt `ghostnode mail dns` die nötigen Einträge (MX, `mail.<domain>`, SPF, DKIM, DMARC).
 
 ## Einrichten
 
@@ -246,7 +247,7 @@ an Panel und Mastodon weiter, wenn im Konto keine eigene E-Mail steht (früher: 
 | Teil | Was |
 |---|---|
 | Postfix (Debian-Paket `postfix`, Lizenz **EPL-2.0 / IPL-1.0**) | nimmt **nur lokal** an: `127.0.0.1` und das Gateway `10.95.25.1` des Docker-Netzes `ghostnode-mail` (Bridge `gn-mail0`, über das Mastodon sendet). `mynetworks` = Loopback + dieses Netz, kein offenes Relay, keine MX-Einträge nötig. Port 25 wird nie öffentlich geöffnet – die einzige ufw-Regel erlaubt Port 25 nur über `gn-mail0` an `10.95.25.1`. |
-| Zustellung | `post.<domain>` → Pipe-Transport `gnpostfach` → `php tools/inbox-deliver.php EMPFÄNGER` als Web-Benutzer. Unbekanntes Konto → Unzustellbar (67), über 5 MB → abgelehnt. Anhänge werden nie gespeichert, HTML nur streng bereinigt (keine Skripte, keine fremden Bilder). 500 Mails / 50 MB je Konto, 90 Tage (Aufgabe „postfach“). |
+| Zustellung | `post.<domain>` → Pipe-Transport `gnpostfach` → `php tools/inbox-deliver.php EMPFÄNGER` als Web-Benutzer. Unbekanntes Konto → Unzustellbar (67), über 10 MB → abgelehnt (Postfix selbst nimmt im internen Betrieb höchstens 5 MB an). Anhänge werden nie gespeichert, HTML nur streng bereinigt (keine Skripte, keine fremden Bilder). 500 Mails / 50 MB je Konto, 90 Tage (Aufgabe „postfach“). |
 | Nach außen | über das SMTP-Konto aus `secrets.env` (`SMTP_*`, wie msmtp), Zugang nur in `/etc/postfix/gn_sasl_passwd` (0600 root). Ohne SMTP-Konto werden Mails an fremde Domains klar abgelehnt. msmtp bleibt für PHP `mail()`; Postfix ersetzt nur das Paket `msmtp-mta`. |
 | Dienste | Panel-`.env`: `MAIL_MAILER=smtp`, `127.0.0.1:25`, ohne Anmeldung, Absender `panel@<domain>`. Mastodon: `SMTP_SERVER=10.95.25.1`, Port 25, `SMTP_AUTH_METHOD=none`, `SMTP_ENABLE_STARTTLS=never`, Absender `social@<domain>`. Beides nur, solange dort noch die Vorgaben dieses Scripts stehen – eigene Werte bleiben. |
 | Befehl | `ghostnode postfach [status\|test [KONTO-ID]\|an\|aus]` – `aus` stoppt Postfix und stellt Panel/Mastodon zurück (Mails auf der Webseite bleiben). Install/Update richten es mit der Webseite ein (`--skip=postfach` lässt es aus). |
@@ -254,9 +255,50 @@ an Panel und Mastodon weiter, wenn im Konto keine eigene E-Mail steht (früher: 
 Bestehende Konten in Panel/Mastodon mit `…@users.ghostnode.invalid` behalten diese Adresse: Beide gleichen die E-Mail bei späteren
 Anmeldungen nicht ab (Panel sucht nur über die OIDC-Kennung, Mastodon über die Identität). Neue Konten bekommen die interne Adresse.
 
-**Phase 2 (eigener Mail-Hoster, noch nicht gebaut):** öffentliche Annahme mit MX, postscreen/rspamd, DKIM/SPF/DMARC, ggf. IMAP. Dafür
-ändern sich nur die Eingangs-Funktionen im Block `gn-postfach` (`pf_in_interfaces`, `pf_in_networks`, `pf_in_restrictions`,
-`pf_in_domains`) plus Firewall/TLS; `tools/inbox-deliver.php` bleibt gleich (bekommt nur Rohtext + Empfänger).
+## Öffentlicher Mailserver (📧, Phase 2 des Postfachs, Webseite 9.7)
+
+Mit `ghostnode mail an` wird aus dem internen Postfach ein echter Mailserver: jedes Konto bekommt zusätzlich **`<benutzername>@<domain>`**
+(klein geschrieben; `u<ID>@post.<domain>` bleibt als feste Adresse). `ghostnode mail aus` stellt Phase 1 wieder her (nur lokal, Port 25 zu) –
+Mails in den Postfächern bleiben, der DKIM-Schlüssel auch (DNS bleibt gültig). Standard: **aus**.
+
+```bash
+ghostnode mail dns            # DNS-Einträge zum Anlegen (MX, A, SPF, DKIM gn2026, DMARC) + PTR-Hinweis für den Server-Anbieter
+ghostnode mail an             # einschalten (fragt einmal nach; aus dem Admin-Bereich: Superuser-Auftrag „mail_server an“)
+ghostnode mail check          # DNS prüfen (auch stündlich per Cron → Admin-Karte „📧 Mailserver“)
+ghostnode mail test-ausgang   # ist Port 25 nach außen offen? (nur Verbindung + Gruß + QUIT zu gmail-smtp-in.l.google.com, nichts wird gesendet)
+ghostnode mail status | init | sync | relay an|aus|auto | virenscan an|aus | sperrlisten an|aus | aus
+```
+
+| Teil | Was |
+|---|---|
+| Adressen | Benutzername als lokaler Teil, nur `a–z 0–9 . _ -` (Umlaute/Sonderzeichen → nur `u<ID>@post.<domain>`). **Nie** einem Konto: `postmaster, abuse, hostmaster, webmaster, root, admin, noreply, no-reply, mailer-daemon, panel, social, security, info, support`. `postmaster@`, `abuse@`, `hostmaster@`, `security@` (RFC 2142) gehen an alle Superuser (`/etc/ghostnode/superusers`, ohne Liste an die Administratoren). Nach einer Umbenennung (Admin → Benutzer) bleibt der alte Name **90 Tage** Alias (`inbox_alias`) – mit Vorrang vor einem neuen Konto gleichen Namens (Passwort-Mails der bisherigen Person landen nie bei jemand anderem), danach Unzustellbar. `+zusatz` geht. |
+| Annahme | Postfix lauscht öffentlich auf Port 25 (ufw-Regel `25/tcp` nur solange an), **postscreen** vor smtpd, `smtpd_relay_restrictions = permit_mynetworks, reject_unauth_destination` (mynetworks bleibt Loopback + Docker-Netz der Dienste – **kein offenes Relay**, keine SMTP-Anmeldung), `reject_non_fqdn_*`, `reject_unknown_sender_domain`, eigene Domains als Absender von außen gesperrt, unbekannte Empfänger schon beim RCPT abgelehnt (5.1.1). Gültige Empfänger kennt Postfix nur aus `/etc/postfix/gn_recipients` – erzeugt alle 2 Minuten von `inbox-deliver.php --export-addresses` als Web-Benutzer (Postfix bekommt nie Zugang zur Datenbank; kaputte Zeilen werden verworfen, bei Fehlern bleibt die alte Liste). 10 MB je Mail, Ratenbegrenzung (anvil), fail2ban-Jail `postfix`. TLS mit dem Let's-Encrypt-Zertifikat `ghostnode`, in das `ghostnode certs` dann `mail.<domain>` aufnimmt (gleiches Webroot-Verfahren; Postfix lädt nach jeder Verlängerung neu). |
+| Spam/Viren | **rspamd** als Milter (`127.0.0.1:11332`, Steuerung nur per Unix-Socket 0600): ab 15 Punkten abgelehnt, ab 6 mit `X-Spam-Status: Yes` → Postfach-Ordner **Spam** (Spalte `inbox_mail.spam`). Ohne Redis/Valkey (rspamd läuft ohne; Greylisting, Bayes-Lernen und Ratenbegrenzung von rspamd sind dann aus). Fällt rspamd aus, hält Postfix Mails zurück (`milter_default_action = tempfail`), statt sie ungeprüft/unsigniert durchzulassen. DNS-Sperrlisten (Spamhaus in postscreen + rspamd-RBL-Modul) standardmäßig **aus** – `ghostnode mail sperrlisten an` nur, wenn die Bedingungen passen (Spamhaus: frei nur für kleine, nicht-kommerzielle Nutzung; Anfragen über öffentliche Resolver wie 8.8.8.8 werden geblockt). **ClamAV** optional (`ghostnode mail virenscan an`, braucht ~1–1,5 GB RAM). |
+| Ausgang | Postfächer schreiben/antworten in **📬 Postfach** (nur Text, höchstens 10 Empfänger je Mail und 50 in 24 Stunden, Absender immer die eigene Hauptadresse `Anzeigename <name@domain>`, jede Mail im Protokoll mit Zahl + Domains der Empfänger). Die Webseite gibt die Mail an das lokale `sendmail` (Argumente als Liste, `--` vor den Empfängern, nie eine Shell); rspamd signiert mit **DKIM** (Selektor `gn2026`, RSA 2048, Schlüssel `/var/lib/rspamd/dkim/<domain>.gn2026.key`, 0600, nur `_rspamd`, wird nie ausgegeben). Versand **direkt** über Port 25 (braucht PTR `mail.<domain>` beim Server-Anbieter) oder über das SMTP-Konto (`MAIL_RELAY=1` – bei `mail an` automatisch, wenn Port 25 nach außen gesperrt ist; der Anbieter muss die Domain als Absender erlauben). Unzustellbar-Meldungen gehen an die eigene Adresse und landen damit im Postfach des Absenders (`kind = bounce`). |
+| Wer schreiben darf | neues Recht **`mail.send`** – standardmäßig nur Administratoren (haben alle Rechte); Admins geben es weiteren Rollen in der Rollenverwaltung. Zusätzlich: Konto aktiv und nicht abgelaufen, keine „Ansicht als Rolle“, und Konten unter 3 Tagen schreiben noch nicht (außer Administratoren). Panik/NSFW-Regeln sind davon unberührt. |
+| Admin | Karte **📧 Mailserver** im Bereich 🖥 Server: an/aus, Postfix/rspamd, Ausgang, TLS, DKIM, Warteschlange, letzte 24 h (Postfix-Protokoll: an/raus/abgewiesen/unzustellbar; Postfächer: zugestellt/Spam/angeschrieben), DNS-Prüfung. Superuser: Knopf „Mailserver an/aus“ (Auftrag `mail_server` nur mit `an|aus`, protokolliert, Server-Code wie alle Aufträge). |
+| Dateien | `/etc/ghostnode/mail.conf` (`MAIL_ON`, `MAIL_DOMAIN` = Standard die Domain der Webseite, `MAIL_RELAY`, `MAIL_RBL`, `MAIL_VIRUS`, `MAIL_IPV6`), `/etc/postfix/gn_recipients`, `gn_own_sender`, `/etc/rspamd/local.d/*` (vom Script), `/etc/cron.d/ghostnode-mail`, `/etc/fail2ban/jail.d/ghostnode-mail.conf`, `/var/lib/ghostnode/mail.json` (Stand für den Agent, ohne Schlüssel). |
+
+⚠ Der **MX-Eintrag leitet alle Mails der Domain** auf diesen Server – Postfächer bei einem anderen Anbieter (z. B. die bisherige Kontaktadresse)
+bekommen danach nichts mehr. Vorher umziehen oder `MAIL_DOMAIN` in `/etc/ghostnode/mail.conf` auf eine eigene (Unter-)Domain setzen.
+Port 25 von außen lässt sich vom Server selbst nicht prüfen (mit einem externen SMTP-Test nachsehen). Viele Anbieter sperren ausgehend Port 25 für neue Server
+– dann `MAIL_RELAY=1` oder beim Anbieter freischalten lassen; PTR setzt man im Kundenbereich des Server-Anbieters.
+
+**Lizenzen** (Debian-Pakete der Distribution, unverändert; Version = die der Debian-Version, Sicherheitsupdates über `unattended-upgrades`):
+
+| Teil | Lizenz |
+|---|---|
+| Postfix (`postfix`) | EPL-2.0 / IPL-1.0 |
+| rspamd (`rspamd`) | Apache-2.0 |
+| ClamAV (`clamav-daemon`, `clamav-freshclam`, nur mit Virenscan) | GPL-2.0 |
+| dig (`dnsutils`/`bind9-dnsutils`, nur für `mail check`) | MPL-2.0 |
+
+**Phase 3 (nicht gebaut – nur Notiz):** Mail-Programme (Thunderbird, Handy) per IMAP und Versand per Submission. Nötig wären: ein IMAP-Server
+(z. B. Dovecot, MIT/LGPL-2.1) mit echten Postfächern (Maildir) statt nur der Datenbank – oder eine Brücke, die `inbox_mail` als IMAP anbietet;
+**App-Passwörter** je Konto (eigene Tabelle, nur Hash, einzeln widerrufbar, nie das Webseiten-Passwort, 2FA bleibt für die Webseite); Port 587 (STARTTLS)
+und 465/993 mit `smtpd_sasl_auth_enable` + `reject_sender_login_mismatch` (Absender nur die eigenen Adressen), `permit_sasl_authenticated` erst **nach**
+der Anmeldung, die gleichen Grenzen wie im Web (10 Empfänger, 50/Tag) per Policy-Dienst, fail2ban für Fehlanmeldungen, Anhänge (Größe, Virenscan an),
+Quota je Konto und Backups der Maildirs.
 
 ## F-Droid-Paketquelle (📦, Webseite 9.6)
 
@@ -340,6 +382,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/fdroid/`, `/var/lib/ghostnode-fdroid/`, `$WEB_DIR/fdroid/` | nur mit F-Droid-Paketquelle: Signier-Schlüssel + Passwort (0600, nur root), Arbeitsordner (0700), veröffentlichte Quelle (statisch, root-eigen) |
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
 | `/etc/postfix/main.cf`, `/etc/postfix/gn_*`, `/etc/ghostnode/postfach.conf` | internes Postfach: Postfix (nur lokal, erzeugt vom Script), Transport, SMTP-Zugang für außen (0600) |
+| `/etc/ghostnode/mail.conf`, `/etc/rspamd/local.d/`, `/var/lib/rspamd/dkim/`, `/etc/cron.d/ghostnode-mail` | nur mit Mailserver (`ghostnode mail an`): Einstellungen, rspamd, DKIM-Schlüssel (0600, nur `_rspamd`), Empfänger-Liste alle 2 min |
 
 Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
 

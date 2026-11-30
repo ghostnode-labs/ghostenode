@@ -151,6 +151,9 @@ t(!preg_match('/^Bcc:/mi', $hd) && preg_match_all('/^Subject:/mi', $hd) === 1 &&
 t(preg_match('/^From: =\?UTF-8\?B\?/m', $hd) === 1 && str_contains($hd, '<' . $la . '@example.org>') && preg_match('/^Message-ID: <[0-9a-f]{24}\.\d+@example\.org>$/m', $hd) === 1 && str_contains($hd, 'Content-Transfer-Encoding: quoted-printable'), 'From mit kodiertem Anzeigenamen, eigene Message-ID, quoted-printable');
 $s1 = mail_build('a@example.org', 'Bob "the" \\ X', ['c@d.org'], 'Plain', 'x', '', $now)[1];
 t(str_contains($s1, 'From: "Bob \"the\" \\\\ X" <a@example.org>'), 'ASCII-Anzeigename als quoted-string mit Maskierung');
+$s2 = mail_build('a@example.org', "Eve\r\nBcc: opfer@x.example\r\n", ['c@d.org'], "S\nX-Evil: 1", "x", "<bad>\r\nX: y", $now)[1];
+[$h2] = explode("\n\n", $s2, 2);
+t(!preg_match('/^(Bcc|X-Evil|X):/mi', $h2) && !str_contains($h2, 'In-Reply-To') && preg_match_all('/^From:/m', $h2) === 1, 'Header-Injection im Anzeigenamen, Betreff und in der Antwort-Kennung wirkungslos');
 t(str_contains($err(fn() => mail_send(user_load($UA), "ziel@fremd.org\r\nBcc: opfer@x.example", 'x', 'y', 0, $tr, $now)), 'Zeilenumbruch') && str_contains($err(fn() => mail_send(user_load($UA), 'Opfer <o@x.example>', 'x', 'y', 0, $tr, $now)), 'Ungültige')
     && str_contains($err(fn() => mail_send(user_load($UA), '-oQ/tmp@x.example', 'x', 'y', 0, $tr, $now)), 'Ungültige') && str_contains($err(fn() => mail_send(user_load($UA), 'kein-at', 'x', 'y', 0, $tr, $now)), 'Ungültige') && count($sent) === 1,
     'Empfänger mit Zeilenumbruch, Namen/Klammern, Option („-…“) oder ohne @ abgelehnt – nichts gesendet');
@@ -274,7 +277,7 @@ t(str_contains($h, '● an') && str_contains($h, 'Selektor gn2026') && str_conta
 $h = sv_mail_card(['on' => true, 'domain' => '<script>x</script>', 'dkim_selector' => '"><b>', 'queue' => '<i>'], null);
 t(!str_contains($h, '<script>') && !str_contains($h, '"><b>') && !str_contains($h, '<i>') && !str_contains($h, 'data-do'), 'Karte: fremde Werte maskiert, ohne Superuser kein Knopf');
 $tab = (string)file_get_contents($root . '/inc/admin/server_tab.php');
-t(str_contains($tab, "'mstdn_local_login', 'mail_server'];") && str_contains($tab, "case 'mail_server': return in_array(\$arg, ['an', 'aus'], true);") && str_contains($tab, "sv_mail_card(\$s['mail'] ?? null, \$btn, \$mstats)"), 'Server-Bereich: Auftrag mail_server nur mit an|aus, Karte eingebunden');
+t(str_contains($tab, "'logs', 'mail_server', 'pel_local_login'") && str_contains($tab, "case 'mail_server': return in_array(\$arg, ['an', 'aus'], true);") && str_contains($tab, "sv_mail_card(\$s['mail'] ?? null, \$btn, \$mstats)"), 'Server-Bereich: Auftrag mail_server nur mit an|aus, Karte eingebunden');
 require_once $root . '/inc/admin/server_tab.php';
 t(sv_arg_ok('mail_server', 'an') && sv_arg_ok('mail_server', 'aus') && !sv_arg_ok('mail_server', 'an; reboot') && !sv_arg_ok('mail_server', ''), 'sv_arg_ok: mail_server an|aus, sonst nichts');
 $page = (string)file_get_contents($root . '/postfach.php');

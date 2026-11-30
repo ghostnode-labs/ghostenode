@@ -908,6 +908,47 @@ Mails von Diensten wie dem Gameserver-Panel und Mastodon an deine interne Adress
 Neue Mails von Diensten wie dem Gameserver-Panel und Mastodon an deine interne Adresse – mit „Alle gelesen“	New mail from services such as the game server panel and Mastodon to your internal address – with “Mark all read”	Nouveaux e-mails des services comme le panneau des serveurs de jeu et Mastodon vers ton adresse interne – avec « Tout lu »	ゲームサーバーパネルやMastodonなどから内部アドレスに届いた新着メール –「すべて既読」付き
 Alle gelesen	All read	Tout lu	すべて既読
 Nichts Neues	Nothing new	Rien de nouveau	新着なし
+// 📧 Mailserver (9.7: postfach.php – Spam, Gesendet, Schreiben; Admin-Karte „📧 Mailserver“)
+Posteingang	Inbox	Boîte de réception	受信トレイ
+Spam	Spam	Spam	迷惑メール
+Gesendet	Sent	Envoyés	送信済み
+Neue Nachricht	New message	Nouveau message	新規メッセージ
+Kein Spam	Not spam	Pas du spam	迷惑メールではない
+Abbrechen	Cancel	Annuler	キャンセル
+Betreff	Subject	Objet	件名
+Noch nichts gesendet	Nothing sent yet	Rien d'envoyé pour l'instant	まだ送信したメッセージはありません
+Kein Spam.	No spam.	Aucun spam.	迷惑メールはありません。
+Heute noch # von # Empfängern	# of # recipients left today	Encore # destinataires sur # aujourd'hui	本日あと # / # 件の宛先
+Deine E-Mail-Adresse auf diesem Server. Mails von außen und von Diensten dieses Servers (Gameserver-Panel, Mastodon …) landen hier; verdächtige Mails sortiert der Spamfilter in den Ordner „Spam“	Your e-mail address on this server. Mail from outside and from services on this server (game server panel, Mastodon …) arrives here; the spam filter moves suspicious mail to the “Spam” folder	Ton adresse e-mail sur ce serveur. Les e-mails de l'extérieur et des services de ce serveur (panneau des serveurs de jeu, Mastodon …) arrivent ici ; le filtre anti-spam range les e-mails suspects dans le dossier « Spam »	このサーバー上のあなたのメールアドレスです。外部やこのサーバーのサービス(ゲームサーバーパネル、Mastodon など)からのメールがここに届きます。怪しいメールはスパムフィルターが「迷惑メール」フォルダーに振り分けます
+Feste Adresse (bleibt immer gleich, auch nach einer Namensänderung)	Permanent address (never changes, even after a name change)	Adresse fixe (ne change jamais, même après un changement de nom)	固定アドレス(名前を変更しても変わりません)
+Dein Benutzername taugt nicht als E-Mail-Adresse (Umlaute, Sonderzeichen oder ein reservierter Name) – du hast die feste Adresse oben	Your username cannot be used as an e-mail address (umlauts, special characters or a reserved name) – you have the permanent address above	Ton nom d'utilisateur ne peut pas servir d'adresse e-mail (accents, caractères spéciaux ou nom réservé) – tu as l'adresse fixe ci-dessus	ユーザー名はメールアドレスとして使えません(ウムラウト、特殊文字、予約名)。上の固定アドレスをお使いください
+Alte Adresse nach Namensänderung, gilt bis #	Old address after a name change, valid until #	Ancienne adresse après changement de nom, valable jusqu'au #	名前変更前の旧アドレス(# まで有効)
+Vom Spamfilter markiert – Links und Absender mit Vorsicht behandeln	Marked by the spam filter – treat links and senders with caution	Marqué par le filtre anti-spam – prudence avec les liens et l'expéditeur	スパムフィルターが判定しました。リンクや送信者に注意してください
+Vom Spamfilter markiert – nicht auf Links klicken, wenn du den Absender nicht kennst	Marked by the spam filter – do not click links if you do not know the sender	Marqué par le filtre anti-spam – ne clique pas sur les liens si tu ne connais pas l'expéditeur	スパムフィルターが判定しました。知らない送信者のリンクはクリックしないでください
+Unzustellbar-Meldung: eine deiner Mails ist nicht angekommen (Grund steht unten)	Delivery failure: one of your messages did not arrive (reason below)	Échec de remise : un de tes e-mails n'est pas arrivé (raison ci-dessous)	配信不能通知:送信したメールが届きませんでした(理由は下記)
+An (Adressen mit Komma getrennt, höchstens #)	To (addresses separated by commas, at most #)	À (adresses séparées par des virgules, # au maximum)	宛先(カンマ区切り、最大 # 件)
+Nachricht (nur Text, keine Anhänge)	Message (text only, no attachments)	Message (texte seulement, sans pièces jointes)	本文(テキストのみ、添付なし)
+Heute noch # von # Empfängern · jede gesendete Mail wird protokolliert	# of # recipients left today · every sent mail is logged	Encore # destinataires sur # aujourd'hui · chaque e-mail envoyé est journalisé	本日あと # / # 件の宛先 · 送信したメールはすべて記録されます
+nicht gesendet	not sent	non envoyé	未送信
+vom Mailserver nicht angenommen	not accepted by the mail server	refusé par le serveur mail	メールサーバーに受け付けられませんでした
+In den Spam-Ordner verschoben	Moved to the spam folder	Déplacé dans le dossier spam	迷惑メールフォルダーに移動しました
+Zurück in den Posteingang verschoben	Moved back to the inbox	Remis dans la boîte de réception	受信トレイに戻しました
+Gesendete Nachricht gelöscht	Sent message deleted	Message envoyé supprimé	送信済みメッセージを削除しました
+Nachricht gesendet. Kommt sie nicht an, meldet sich der Mailserver hier im Posteingang	Message sent. If it does not arrive, the mail server will notify you here in the inbox	Message envoyé. S'il n'arrive pas, le serveur mail te le signalera ici dans la boîte de réception	送信しました。届かなかった場合はメールサーバーからこの受信トレイに通知が届きます
+Der Mailserver ist aus – Schreiben nach außen geht erst, wenn er auf dem Server eingeschaltet ist (ghostnode mail an)	The mail server is off – sending to outside addresses works once it is switched on on the server (ghostnode mail an)	Le serveur mail est éteint – l'envoi vers l'extérieur fonctionne une fois activé sur le serveur (ghostnode mail an)	メールサーバーはオフです。サーバーで有効にすると外部へ送信できます(ghostnode mail an)
+Zum Schreiben nach außen fehlt das Recht „mail.send“ – ein Admin kann es deiner Rolle geben	Sending to outside addresses needs the “mail.send” permission – an admin can grant it to your role	Il manque le droit « mail.send » pour écrire vers l'extérieur – un admin peut l'accorder à ton rôle	外部への送信には「mail.send」権限が必要です。管理者があなたのロールに付与できます
+Neue Konten können erst nach # Tagen schreiben (Schutz vor Spam)	New accounts can only send after # days (spam protection)	Les nouveaux comptes ne peuvent écrire qu'après # jours (protection anti-spam)	新しいアカウントは # 日後から送信できます(スパム対策)
+Dieses Konto ist gesperrt oder abgelaufen	This account is locked or expired	Ce compte est bloqué ou expiré	このアカウントはロックされているか期限切れです
+Mailserver	Mail server	Serveur mail	メールサーバー
+Mailserver einschalten	Switch on mail server	Activer le serveur mail	メールサーバーを有効にする
+Mailserver ausschalten	Switch off mail server	Désactiver le serveur mail	メールサーバーを無効にする
+Spamfilter (rspamd)	Spam filter (rspamd)	Filtre anti-spam (rspamd)	スパムフィルター (rspamd)
+Virenscan (ClamAV)	Virus scan (ClamAV)	Antivirus (ClamAV)	ウイルススキャン (ClamAV)
+Sperrlisten (Spamhaus)	Blocklists (Spamhaus)	Listes de blocage (Spamhaus)	ブロックリスト (Spamhaus)
+Warteschlange	Queue	File d'attente	キュー
+DNS-Prüfung	DNS check	Vérification DNS	DNS チェック
+Letzte # h (Postfix)	Last # h (Postfix)	Dernières # h (Postfix)	過去 # 時間 (Postfix)
+Letzte # h (Postfächer)	Last # h (mailboxes)	Dernières # h (boîtes)	過去 # 時間 (メールボックス)
 // 9.6 Zusatzmodule: Instagram-Brücke (Admin)
 Instagram	Instagram	Instagram	Instagram
 Zusatzmodule	Add-on modules	Modules complémentaires	追加モジュール

@@ -173,7 +173,7 @@ grep -q "^MAIL_ON='0'" "$MAIL_CONF" && grep -q '^ufw delete allow 25/tcp$' "$LOG
 ! grep -nE "ufw (allow|insert [0-9]+ allow) +(25|smtp)(/tcp)?( |\"|'|$)" "$SCRIPT" >/dev/null; t $(( $? == 0 )) "Script: sonst nirgends „ufw allow 25/smtp“"
 
 # ---- Einbindung ins Script
-grep -q '    mail|mailserver) cmd_mail ;;' "$SCRIPT" && grep -q '\[ "\$CMD" = mail \] && continue' "$SCRIPT" && grep -q 'postfach mail instagram' "$SCRIPT"; t $(( $? == 0 )) "Befehl „ghostnode mail“ eingehängt (Hilfe, Tab-Vervollständigung)"
+grep -q '    mail|mailserver) cmd_mail ;;' "$SCRIPT" && grep -q '\[ "\$CMD" = mail \] && continue' "$SCRIPT" && grep -q 'migrate mail postfach instagram' "$SCRIPT"; t $(( $? == 0 )) "Befehl „ghostnode mail“ eingehängt (Hilfe, Tab-Vervollständigung)"
 sed -n '/^setup_tls() {/,/^}/p' "$SCRIPT" | grep -q 'mh=mail.$(pf_mail_domain); all+=("$mh")' && grep -q 'systemctl try-reload-or-restart postfix' "$SCRIPT"; t $(( $? == 0 )) "Zertifikat: mail.<domain> im Webroot-Zertifikat, Postfix lädt nach Verlängerung neu"
 
 # ---- Agent: Auftrag mail_server + Zahlen aus dem Protokoll

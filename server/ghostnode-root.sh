@@ -219,7 +219,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser pma pelican mastodon login usedb olddb migrate postfach mail instagram fdroid install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -3070,6 +3070,7 @@ setup_firewall() {
     if [ "$was" = 0 ] && [ "$u" = 1 ]; then
         # ufw war aus: nur einschalten, wenn kein unbekannter Dienst öffentlich lauscht (sonst würde er plötzlich blockiert)
         local known=" $ssh_port 80 443 21 3478 5349 64738 ${WINGS_API:-} ${WINGS_SFTP:-} " other p
+        if declare -F pf_mail_on >/dev/null && pf_mail_on; then known+="25 "; fi   # 9.7: öffentlicher Mailserver (eigene ufw-Regel in mail_apply_host)
         other=$(ss -ltnH 2>/dev/null | awk '{print $4}' | grep -vE '^(127\.|\[::1\]|\[::ffff:127\.)' | sed 's/.*://' | sort -un | while read -r p; do [[ "$known" == *" $p "* ]] || [ "$(port_owner "$p")" = docker-proxy ] || echo "$p"; done | paste -sd ' ' -)
         if [ -n "$other" ]; then u=0; warn "ufw bleibt aus: weitere öffentliche Ports ($other) würden sonst blockiert. Prüfen, mit „ufw allow …“ freigeben, dann „ufw enable“."; fi
     fi
@@ -6235,7 +6236,7 @@ mail_txt() { dig +short TXT "$1" 2>/dev/null | sed 's/" "//g; s/^"//; s/"$//'; }
 mail_check() {   # DNS prüfen (MX, A, SPF, DKIM = eigener Schlüssel, DMARC, PTR) → Ausgabe + Stand für die Admin-Karte
     mail_load
     local quiet=0 ip r k v pub; [ "${1:-}" = --leise ] && quiet=1
-    command -v dig >/dev/null 2>&1 || apt-get install -y -qq dnsutils >/dev/null 2>&1 || true
+    command -v dig >/dev/null 2>&1 || apt-get install -y -qq bind9-dnsutils >/dev/null 2>&1 || apt-get install -y -qq dnsutils >/dev/null 2>&1 || true
     ip=$(public_ip)
     declare -A R
     r=$(dig +short MX "$MAIL_DOMAIN" 2>/dev/null); if [ -z "$r" ]; then R[mx]=fehlt; elif grep -qiE "(^| )$MAIL_HOST\.?$" <<<"$r"; then R[mx]=ok; else R[mx]=falsch; fi
