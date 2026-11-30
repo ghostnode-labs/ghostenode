@@ -20,6 +20,7 @@ const PERMISSIONS = [
     'pages.manage'           => ['Seiten anlegen, Index sortieren & Kategorien verwalten', 'Verwaltung'],
     'system.manage'          => ['System, Wartungsmodus & Einstellungen', 'Verwaltung'],
     'panel.access'           => ['Gameserver-Panel (Pelican): mit dem GhostNode-Konto anmelden + Widget „🎮 Gameserver“', 'Verwaltung'],
+    'social.access'          => ['Mastodon (social.<domain>): mit dem GhostNode-Konto anmelden (legt beim ersten Mal ein Mastodon-Konto an)', 'Verwaltung'],
     'audit.view'             => ['Protokoll ansehen', 'Verwaltung'],
     'audit.export'           => ['Protokoll als CSV exportieren', 'Verwaltung'],
     'announce.manage'        => ['Ankündigungs-Banner für alle setzen', 'Verwaltung'],

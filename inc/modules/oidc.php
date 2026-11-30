@@ -6,7 +6,8 @@
  *   /oauth/authorize|token|userinfo|jwks Endpunkte ohne „?“ im Pfad (OIDC-Bibliotheken hängen ihre Parameter mit „?“ an)
  *   id_token: RS256, Schlüssel in data/keys (einmal erzeugt, nie im Git), öffentlicher Teil unter /oauth/jwks.
  * Scopes: openid (Pflicht), profile (Name), email (E-Mail – sonst eine Ersatzadresse „u<ID>@users.ghostnode.invalid“).
- * Apps können ein Recht verlangen (oauth_apps.req_perm, z. B. „panel.access“) – ohne dieses Recht keine Anmeldung.
+ * Apps können ein Recht verlangen (oauth_apps.req_perm, z. B. „panel.access“, „social.access“) – ohne dieses Recht keine Anmeldung.
+ * Zweite Dienst-App: Mastodon (ghostnode mastodon install, tools/mastodon-oidc.php) – gleicher Ablauf, eigene client_id.
  */
 require_once __DIR__ . '/oauth.php';
 
@@ -14,6 +15,8 @@ const OIDC_SCOPES = ['openid', 'profile', 'email'];
 const OIDC_TTL = 600;
 /** feste Kennung der Panel-App (Einstellung „pelican_oidc_client“ zeigt auf die client_id) */
 const OIDC_PELICAN_NAME = '🎮 GhostNode-Gameserver-Panel';
+/** feste Kennung der Mastodon-App (Einstellung „mastodon_oidc_client“) */
+const OIDC_MASTODON_NAME = '🐘 GhostNode-Mastodon';
 
 /** Zusatz-Spalten für OIDC (additiv, SQLite + MySQL): oauth_codes.oidc (Nonce + Scopes), oauth_apps.req_perm */
 function oidc_schema(): void {
@@ -113,42 +116,52 @@ function oidc_user_allowed(array $app, ?array $u): bool {
     return (string)($u['totp_secret'] ?? '') !== '';
 }
 
-// ---------------------------------------------------------------- Panel-App (vom Root-Script angelegt)
+// ---------------------------------------------------------------- Dienst-Apps (vom Root-Script angelegt: Gameserver-Panel, Mastodon)
+/** feste Dienst-Apps: Kennung → [Name, Einstellung mit der client_id, Standard-Recht] */
+const OIDC_SERVICE_APPS = [
+    'pelican'  => [OIDC_PELICAN_NAME, 'pelican_oidc_client', 'panel.access'],
+    'mastodon' => [OIDC_MASTODON_NAME, 'mastodon_oidc_client', 'social.access'],
+];
 /**
- * Panel-App anlegen oder prüfen (idempotent). Gehört keinem Konto (user_id 0), vertraulich (Geheimnis nur als Hash), Recht panel.access.
+ * Dienst-App anlegen oder prüfen (idempotent). Gehört keinem Konto (user_id 0), vertraulich (Geheimnis nur als Hash), mit Recht.
  * → ['client_id' => …, 'secret' => neues Geheimnis oder '' (unverändert), 'created' => bool]
  * Ein neues Geheimnis gibt es nur beim Anlegen oder mit $rotate (z. B. wenn die Datei auf dem Server fehlt).
  */
-function oidc_pelican_client(string $redirect, bool $rotate = false, string $perm = 'panel.access'): array {
+function oidc_service_client(string $svc, string $redirect, bool $rotate = false, ?string $perm = null): array {
+    if (!isset(OIDC_SERVICE_APPS[$svc])) throw new InvalidArgumentException('Unbekannter Dienst: ' . $svc);
+    [$name, $key, $defPerm] = OIDC_SERVICE_APPS[$svc];
+    $perm = $perm ?? $defPerm;
     oidc_schema();
     if (!isset(PERMISSIONS[$perm])) throw new InvalidArgumentException('Unbekanntes Recht: ' . $perm);
     $red = oa_clean_redirects($redirect);
     if (count($red) !== 1 || strpos($red[0], 'https://') !== 0) throw new InvalidArgumentException('Weiterleitung muss genau eine https-Adresse sein.');
     $db = site_db();
     $app = null;
-    $cid = setting('pelican_oidc_client', '');
+    $cid = setting($key, '');
     if ($cid !== '') $app = oa_app_by_client($cid);
     $secret = '';
     if (!$app) {
         $cid = 'gnc_' . bin2hex(random_bytes(12));
         $secret = 'gns_' . bin2hex(random_bytes(24));
         $db->prepare('INSERT INTO oauth_apps (user_id, name, client_id, secret_hash, redirects, homepage, created, req_perm) VALUES (0, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([OIDC_PELICAN_NAME, $cid, hash('sha256', $secret), json_encode($red, JSON_UNESCAPED_SLASHES), preg_replace('#^(https://[^/]+).*$#', '$1', $red[0]), time(), $perm]);
-        set_setting('pelican_oidc_client', $cid);
-        audit('OAuth-App angelegt', OIDC_PELICAN_NAME . ' (' . $cid . ')', 'security', ['id' => null, 'username' => 'ghostnode-root']);
+            ->execute([$name, $cid, hash('sha256', $secret), json_encode($red, JSON_UNESCAPED_SLASHES), preg_replace('#^(https://[^/]+).*$#', '$1', $red[0]), time(), $perm]);
+        set_setting($key, $cid);
+        audit('OAuth-App angelegt', $name . ' (' . $cid . ')', 'security', ['id' => null, 'username' => 'ghostnode-root']);
         return ['client_id' => $cid, 'secret' => $secret, 'created' => true];
     }
-    $sets = ['redirects = ?', 'req_perm = ?', 'name = ?']; $vals = [json_encode($red, JSON_UNESCAPED_SLASHES), $perm, OIDC_PELICAN_NAME];
+    $sets = ['redirects = ?', 'req_perm = ?', 'name = ?']; $vals = [json_encode($red, JSON_UNESCAPED_SLASHES), $perm, $name];
     if ($rotate) { $secret = 'gns_' . bin2hex(random_bytes(24)); $sets[] = 'secret_hash = ?'; $vals[] = hash('sha256', $secret); }
     $vals[] = (int)$app['id'];
     $db->prepare('UPDATE oauth_apps SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($vals);
-    if ($rotate) audit('OAuth-App: neues Geheimnis', OIDC_PELICAN_NAME . ' (' . $cid . ')', 'security', ['id' => null, 'username' => 'ghostnode-root']);
+    if ($rotate) audit('OAuth-App: neues Geheimnis', $name . ' (' . $cid . ')', 'security', ['id' => null, 'username' => 'ghostnode-root']);
     return ['client_id' => $cid, 'secret' => $secret, 'created' => false];
 }
-/** Panel-App entfernen (ghostnode pelican remove) – widerruft alle Anmeldungen */
-function oidc_pelican_client_remove(): bool {
+/** Dienst-App entfernen (ghostnode pelican|mastodon remove) – widerruft alle Anmeldungen */
+function oidc_service_client_remove(string $svc): bool {
+    if (!isset(OIDC_SERVICE_APPS[$svc])) throw new InvalidArgumentException('Unbekannter Dienst: ' . $svc);
+    $key = OIDC_SERVICE_APPS[$svc][1];
     oidc_schema();
-    $cid = setting('pelican_oidc_client', '');
+    $cid = setting($key, '');
     $app = $cid !== '' ? oa_app_by_client($cid) : null;
     if ($app) {
         $db = site_db();
@@ -157,6 +170,12 @@ function oidc_pelican_client_remove(): bool {
         foreach (['oauth_grants', 'oauth_codes'] as $t) $db->prepare("DELETE FROM $t WHERE app_id = ?")->execute([(int)$app['id']]);
         $db->prepare('DELETE FROM oauth_apps WHERE id = ?')->execute([(int)$app['id']]);
     }
-    set_setting('pelican_oidc_client', '');
+    set_setting($key, '');
     return (bool)$app;
 }
+/** Panel-App (Pelican, Recht panel.access) – unverändertes Verhalten */
+function oidc_pelican_client(string $redirect, bool $rotate = false, string $perm = 'panel.access'): array { return oidc_service_client('pelican', $redirect, $rotate, $perm); }
+function oidc_pelican_client_remove(): bool { return oidc_service_client_remove('pelican'); }
+/** Mastodon-App (Recht social.access) */
+function oidc_mastodon_client(string $redirect, bool $rotate = false): array { return oidc_service_client('mastodon', $redirect, $rotate); }
+function oidc_mastodon_client_remove(): bool { return oidc_service_client_remove('mastodon'); }

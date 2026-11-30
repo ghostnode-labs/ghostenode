@@ -836,3 +836,18 @@ Release-Notizen	Release notes	Notes de version	リリースノート
 Gerade keine Versionen erreichbar (GitHub). Bitte später erneut versuchen.	No versions reachable right now (GitHub). Please try again later.	Aucune version accessible pour le moment (GitHub). Réessayez plus tard.	現在バージョンを取得できません(GitHub)。後でもう一度お試しください。
 Chaträume (VRC Nexus)	Chat rooms (VRC Nexus)	Salons de discussion (VRC Nexus)	チャットルーム (VRC Nexus)
 keine Nachrichten	no messages	aucun message	メッセージなし
+// Admin → Server: Karte „🐘 Mastodon“ (inc/admin/mastodon_card.php)
+Version	Version	Version	バージョン
+Dienst	Service	Service	サービス
+Web (Puma)	Web (Puma)	Web (Puma)	Web（Puma）
+Hintergrund (Sidekiq)	Background (Sidekiq)	Arrière-plan (Sidekiq)	バックグラウンド（Sidekiq）
+Valkey (Cache)	Valkey (cache)	Valkey (cache)	Valkey（キャッシュ）
+Registrierung	Registrations	Inscriptions	新規登録
+mit Freigabe	with approval	avec validation	承認制
+Anmeldung mit GhostNode	Sign in with GhostNode	Connexion avec GhostNode	GhostNodeでログイン
+eingerichtet (Recht „social.access“)	set up (permission “social.access”)	configurée (droit « social.access »)	設定済み（権限「social.access」）
+Datenbank + Schlüssel + Medien	Database + keys + media	Base de données + clés + médias	データベース + 鍵 + メディア
+Datenbank + Schlüssel (ohne Medien)	Database + keys (without media)	Base de données + clés (sans médias)	データベース + 鍵（メディアなし）
+● läuft	● running	● en service	● 稼働中
+● aus	● off	● arrêté	● 停止
+Mastodon öffnen ↗	Open Mastodon ↗	Ouvrir Mastodon ↗	Mastodonを開く ↗
