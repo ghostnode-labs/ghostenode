@@ -831,7 +831,7 @@ setup_pma() {   # setup_pma [force] – idempotent: von install und update aufge
     local PV mods; PV=$(php_ver); mods=$(php -m)
     for m in mysqli mbstring xml zip gd sodium; do grep -qix "$m" <<<"$mods" || apt-get install -y -qq "php$PV-$([ "$m" = mysqli ] && echo mysql || echo "$m")" >/dev/null 2>&1 || true; done
     grep -qix mysqli <<<"$(php -m)" || { fail "PHP-Erweiterung mysqli fehlt (php$PV-mysql) – phpMyAdmin nicht eingerichtet."; return 0; }
-    php -r 'exit(version_compare(PHP_VERSION, "8.4.0", ">=") ? 1 : 0);' || warn "PHP $PV: phpMyAdmin $PMA_VERSION ist offiziell nur bis PHP 8.3 freigegeben – bei Problemen neuere phpMyAdmin-Version im Script festlegen."
+    php -r 'exit(version_compare(PHP_VERSION, "8.4.0", ">=") ? 1 : 0);' || echo "  ℹ PHP $PV: phpMyAdmin $PMA_VERSION ist die neueste Version, offiziell aber nur bis PHP 8.3 freigegeben – die Funktionsprüfungen unten zeigen, ob es läuft. Neuere Version: PMA_VERSION/PMA_SHA256 im Script."   # Stand 2026-11: 5.2.3 ist aktuell (version.json: <8.4); kein Warnpunkt, solange es nichts Neueres gibt
     pma_load
     PMA_PINNED=$PMA_VERSION
     PMA_DB_NAME=$(pma_site_db); PMA_DB_HOST=${PMA_DB_HOST:-localhost}; PMA_DB_USER=ghostnode_pma
@@ -1353,7 +1353,7 @@ tune_swap() {   # tune_swap DATEI NEU PRÜFBEFEHL… → 0 geändert+gültig, 2 
     if [ -f "$f" ] && cmp -s "$f" "$new"; then rm -f "$new"; return 2; fi
     if [ -f "$f" ]; then had=1; tune_backup "$f"; cat "$new" > "$f"; else install -m 0644 "$new" "$f"; fi
     rm -f "$new"
-    if "$@" >/dev/null 2>&1; then return 0; fi
+    TUNE_LAST_ERR=$("$@" 2>&1 >/dev/null) && { TUNE_LAST_ERR=""; return 0; }
     if [ "$had" = 1 ]; then cat "$TUNE_LAST_BAK" > "$f"; rm -f "$TUNE_LAST_BAK"; else rm -f "$f"; fi   # Stand wie vorher → Kopie unnötig
     return 1
 }
@@ -1394,7 +1394,16 @@ tune_db() {
     [ -d "$(dirname "$f")" ] || { warn "MariaDB-Konfigurationsordner $(dirname "$f") fehlt – Datenbank-Feinabstimmung übersprungen."; return 0; }
     new=$(mktemp); tune_db_render > "$new"
     tune_swap "$f" "$new" tune_db_validate || rc=$?
-    [ "$rc" = 1 ] && { warn "MariaDB: neue Einstellungen ungültig – $f bleibt beim alten Stand, Datenbank wurde nicht angefasst."; return 0; }
+    if [ "$rc" = 1 ]; then
+        local why; why=$(printf '%s\n' "$TUNE_LAST_ERR" | grep -v '\[Warning\]' | grep -v '^[[:space:]]*$' | tail -3 | cut -c1-200)
+        if tune_db_validate >/dev/null 2>&1; then
+            warn "MariaDB: neue Einstellungen ungültig – $f bleibt beim alten Stand, Datenbank wurde nicht angefasst.${why:+ Grund: $why}"
+        else
+            # Prüfung scheitert auch mit dem alten Stand → ein Fehler in einer anderen Datei unter /etc/mysql, nicht in unseren Werten
+            warn "MariaDB: Feinabstimmung übersprungen – die vorhandene MariaDB-Konfiguration besteht die Prüfung schon ohne GhostNode-Werte nicht (Datenbank läuft weiter wie bisher).${why:+ Meldung: $why} Prüfen: mariadbd --help --verbose --user=mysql >/dev/null"
+        fi
+        return 0
+    fi
     # beide Werte sind zur Laufzeit änderbar → ohne Neustart übernehmen (InnoDB vergrößert/verkleinert den Puffer im Betrieb)
     want_pool=$(( TUNE_DB_POOL_MB * 1048576 ))
     cur_pool=$(tune_db_sql "SELECT @@innodb_buffer_pool_size" || true); cur_conn=$(tune_db_sql "SELECT @@max_connections" || true)

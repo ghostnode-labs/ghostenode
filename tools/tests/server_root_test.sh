@@ -110,6 +110,10 @@ grep -q '128 MB → 15360 MB' "$OUT"; t $(( $? == 0 )) "Zusammenfassung DB alt �
 printf 'innodb_buffer_pool_size = 1G\n' > "$TUNE_DB_CNF"; cp "$TUNE_DB_CNF" "$T/cnf.orig"
 tune_db_validate() { return 1; }; tune_db
 cmp -s "$TUNE_DB_CNF" "$T/cnf.orig"; t $(( $? == 0 )) "ungültig bei vorhandener Datei → alter Stand zurück"
+tune_db_validate() { echo "[ERROR] unknown variable 'foo=1'" >&2; return 1; }; : > "$OUT"; tune_db
+grep -q 'schon ohne GhostNode-Werte' "$OUT" && grep -q "unknown variable 'foo=1'" "$OUT"; t $(( $? == 0 )) "Fehler auch mit altem Stand → Hinweis auf andere Datei, Meldung sichtbar"
+tune_db_validate() { if grep -q max_connections "$TUNE_DB_CNF" 2>/dev/null; then echo "[ERROR] bad max_connections" >&2; return 1; fi; return 0; }; : > "$OUT"; tune_db
+grep -q 'neue Einstellungen ungültig' "$OUT" && grep -q 'Grund: \[ERROR\] bad max_connections' "$OUT"; t $(( $? == 0 )) "nur neue Werte ungültig → Grund angezeigt"
 
 # ---- tune_server: TUNE=off fasst nichts an
 printf 'TUNE=off\n' > "$TUNE_CONF"; cp "$POOL" "$T/pool.before"; : > "$SVC_LOG"; : > "$OUT"
