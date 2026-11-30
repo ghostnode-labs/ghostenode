@@ -195,6 +195,12 @@ grep -q -- '--fs-3xs: 0.75rem' "$CSSF" && grep -q 'prefers-reduced-motion: reduc
 CR=$(python3 -I "$HERE/theme_contrast.py" mastodon "$CSSF"); rc=$?
 t $(( rc == 0 )) "Theme: alle Text/Hintergrund-Paare ≥ 4.5:1 (dunkel, hell, erhöhter Kontrast) $(grep -m3 '^FAIL' <<<"$CR" | tr '\n' ' ')"
 grep -q '^PAARE=1[0-9][0-9] FEHLER=0$' <<<"$CR"; t $(( $? == 0 )) "Theme: Kontrast-Prüfung hat über 100 Paare gerechnet"
+grep -q '^ok .*--color-text-brand auf --color-bg-brand-softest' <<<"$CR" && grep -q '^ok .*hell+Kontrast --color-text-error auf --color-bg-error-softest' <<<"$CR"; t $(( $? == 0 )) "Theme: Verwaltung (aktiver Eintrag, Meldungen, Abzeichen) im Kontrast geprüft"
+ADM=$(sed -n '/==== Verwaltung/,/---- sichtbarer Fokus/p' "$CSSF")
+miss=""; for sel in '.admin-wrapper .sidebar-wrapper' '.simple-navigation-active-leaf > a::before' 'li:has(> ul) > a' '.content__heading__tabs a' '.table > thead > tr > th' '.batch-table__row' '.dashboard__counters' '.flash-message'; do grep -qF -- "$sel" <<<"$ADM" || miss="$miss $sel"; done
+[ -n "$ADM" ] && [ -z "$miss" ]; t $(( $? == 0 )) "Theme: Verwaltung – Seitenleiste, Gruppen, Reiter, Tabellen, Kacheln, Meldungen gestaltet$miss"
+! grep -qE '#[0-9a-fA-F]{3,8}\b|rgba?\(' <<<"$ADM"; t $(( $? == 0 )) "Theme: Verwaltung nur über Variablen (hell/dunkel/Kontrast automatisch)"
+! grep -oiE 'font-size:[^;]+' "$CSSF" | grep -vqE 'font-size: *(0\.75rem|0\.8125rem|0\.875rem|1rem|inherit)$'; t $(( $? == 0 )) "Theme: keine Schrift unter 12px"
 
 ARGV_LOG=$T/theme.argv; STDIN_LOG=$T/theme.stdin
 mstdn_dc() { printf '%s\n' "$*" >> "$ARGV_LOG"; case "$*" in ps*) echo web; return 0 ;; esac; cat > "$STDIN_LOG"; echo "GNCSS=${THEME_RESULT:-changed}"; }

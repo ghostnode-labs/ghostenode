@@ -9,6 +9,9 @@
  *        app/javascript/styles/mastodon/tokens/theme/_dark.scss, _light.scss, tokens/_type.scss, _shape.scss, basics.scss
  *        und app/javascript/inline/theme-selection.js (html[data-color-scheme], html[data-contrast]).
  * Nur CSS-Variablen + wenige allgemeine Regeln (Fokus, Bewegung) – keine tiefen Selektoren, damit Updates nichts zerbrechen.
+ * Verwaltung (/admin/*, /settings/*): Aufbau gelesen in Mastodon v4.7.6 app/views/layouts/admin.html.haml, config/navigation.rb,
+ *        app/javascript/styles/mastodon/admin.scss, tables.scss, forms.scss, dashboard.scss (nur gelesen). Die Regeln unten nutzen
+ *        ausschließlich die Mastodon-Variablen oben – hell, dunkel und erhöhter Kontrast gelten dadurch automatisch.
  * Keine Importe, keine fremden Schriften oder Bilder.
  */
 
@@ -146,6 +149,98 @@ html[data-color-scheme='light'][data-contrast='high'] {
   --color-bg-error-base: #921a1a;
   --color-border-primary: #4a586d;
 }
+
+/* ==== Verwaltung (/admin/*, /settings/*): Seitenleiste, Reiter, Tabellen, Kacheln, Meldungen ==== */
+/* Seitenleiste als eigene Fläche mit Rand (das leere Gegenstück rechts bleibt Hintergrund) */
+.admin-wrapper .sidebar-wrapper:not(.sidebar-wrapper--empty) {
+  background: var(--color-bg-secondary);
+  border-inline-end: 1px solid var(--color-border-primary);
+}
+.admin-wrapper .sidebar ul a {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 44px;                       /* Trefferfläche ≥ 44px (auch Touch) */
+  margin: 2px 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-primary);
+}
+.admin-wrapper .sidebar ul ul a { padding-inline-start: 36px; }
+.admin-wrapper .sidebar ul a .icon { color: var(--color-text-secondary); }
+.admin-wrapper .sidebar ul a:hover { background: var(--color-bg-tertiary); }
+/* Gruppen (Moderation, Administration, geöffnete Untermenüs): Titel in gedämpften Großbuchstaben */
+.admin-wrapper .sidebar nav > ul > li > span,
+.admin-wrapper .sidebar nav > ul > li:has(> ul) > a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 8px 2px;
+  padding: 6px 12px;
+  min-height: 0;
+  font-size: 0.75rem;                     /* 12px – nie kleiner */
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  background: transparent;
+}
+.admin-wrapper .sidebar nav > ul > li:has(> ul) > a { min-height: 32px; }
+.admin-wrapper .sidebar nav > ul > li:has(> ul) > a:hover { color: var(--color-text-primary); background: var(--color-bg-tertiary); }
+/* aktiver Eintrag: Cyan-Leiste + leichter Cyan-Hintergrund */
+.admin-wrapper .sidebar ul .simple-navigation-active-leaf > a {
+  color: var(--color-text-brand);
+  background: var(--color-bg-brand-softest);
+  font-weight: 600;
+}
+.admin-wrapper .sidebar ul .simple-navigation-active-leaf > a::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--color-border-brand);
+}
+.admin-wrapper .sidebar ul .simple-navigation-active-leaf > a .icon { color: var(--color-text-brand); }
+.admin-wrapper .sidebar ul .warning a { color: var(--color-text-warning); }
+
+/* Reiter über dem Inhalt */
+.admin-wrapper .content__heading__tabs a {
+  min-height: 36px;
+  box-sizing: border-box;
+  border-radius: var(--radius-sm);
+}
+.admin-wrapper .content__heading__tabs a:hover { background: var(--color-bg-tertiary); }
+.admin-wrapper .content__heading__tabs a.selected { background: var(--color-bg-brand-base); color: var(--color-text-on-brand-base); }
+
+/* Tabellen: abgesetzter Kopf, Streifen, Zeile unter dem Zeiger */
+.table > thead > tr > th {
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+.table:not(.inline-table, .horizontal-table, .mini-table) > tbody > tr:nth-child(even) > td,
+.table:not(.inline-table, .horizontal-table, .mini-table) > tbody > tr:nth-child(even) > th { background: var(--color-bg-secondary); }
+.table:not(.inline-table, .horizontal-table, .mini-table) > tbody > tr:hover > td,
+.table:not(.inline-table, .horizontal-table, .mini-table) > tbody > tr:hover > th { background: var(--color-bg-tertiary); }
+.batch-table__toolbar,
+.batch-table__select-all { background: var(--color-bg-tertiary); }
+.batch-table__toolbar { border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.batch-table__row:nth-child(even) { background: var(--color-bg-secondary); }
+.batch-table__row:hover { background: var(--color-bg-tertiary); }
+
+/* Kacheln, Hinweise, Meldungen: Radius der Webseite */
+.dashboard__counters > div > div,
+.dashboard__counters > div > a,
+.admin-wrapper .callout,
+.flash-message,
+.batch-table__form,
+.report-card,
+.account-card,
+.strike-card { border-radius: var(--radius-sm); }
+.dashboard__counters > div > a:hover,
+.dashboard__counters > div > a:focus-visible { background: var(--color-bg-brand-softest); }
+.dashboard__counters__label { color: var(--color-text-secondary); }
 
 /* ---- sichtbarer Fokus (Tastatur) */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
