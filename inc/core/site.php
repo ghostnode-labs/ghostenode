@@ -75,6 +75,7 @@ const PERMISSIONS = [
     'spaces.manage'          => ['Community-Räume (Dienst für fremde Gruppen/Clubs): Dienst einschalten, Grenzen, Räume sperren/entsperren, Missbrauchs-Meldungen – ohne Zugriff auf Mitglieder und Inhalte der Räume', 'Community'],
     'automod.review'         => ['Automatische Moderation der Webseite: markierte Inhalte (Rückmeldungen, Profiltexte) prüfen – freigeben, ablehnen, Einsprüche entscheiden', 'Community'],
     'automod.manage'         => ['Automatische Moderation der Webseite: Regeln einstellen (Wortliste, Links, Spam, Raten-Ausreißer, Meldeschwelle)', 'Community'],
+    'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
 
 function site_db_file(): string { return db_sqlite_file('site'); }

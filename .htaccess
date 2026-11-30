@@ -12,7 +12,7 @@
 # Interne PHP-Bausteine nicht direkt aufrufbar
 RedirectMatch 404 ^.*/inc/.*$
 # Private Daten, Werkzeuge und Client-Quelltext (Download nur angemeldet über nexus.php)
-RedirectMatch 404 ^.*/(data|tools|clients|server)/.*$
+RedirectMatch 404 ^.*/(data|tools|clients|server|ext)/.*$
 
 # OpenID Connect für „Mit GhostNode anmelden“ (z. B. Gameserver-Panel): Pfade ohne „?“, Metadaten unter /.well-known
 <IfModule mod_rewrite.c>

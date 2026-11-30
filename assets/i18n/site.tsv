@@ -908,3 +908,16 @@ Mails von Diensten wie dem Gameserver-Panel und Mastodon an deine interne Adress
 Neue Mails von Diensten wie dem Gameserver-Panel und Mastodon an deine interne Adresse – mit „Alle gelesen“	New mail from services such as the game server panel and Mastodon to your internal address – with “Mark all read”	Nouveaux e-mails des services comme le panneau des serveurs de jeu et Mastodon vers ton adresse interne – avec « Tout lu »	ゲームサーバーパネルやMastodonなどから内部アドレスに届いた新着メール –「すべて既読」付き
 Alle gelesen	All read	Tout lu	すべて既読
 Nichts Neues	Nothing new	Rien de nouveau	新着なし
+// 9.6 Zusatzmodule: Instagram-Brücke (Admin)
+Instagram	Instagram	Instagram	Instagram
+Zusatzmodule	Add-on modules	Modules complémentaires	追加モジュール
+Modul nicht installiert.	Module not installed.	Module non installé.	モジュールはインストールされていません。
+● nicht installiert	● not installed	● non installé	● 未インストール
+● Fehler	● Error	● Erreur	● エラー
+Beitrag erstellen	Create post	Créer une publication	投稿を作成
+Kommentare	Comments	Commentaires	コメント
+⏸ Pausieren	⏸ Pause	⏸ Mettre en pause	⏸ 一時停止
+▶ Pause beenden	▶ End pause	▶ Reprendre	▶ 一時停止を解除
+In die Warteschlange	Add to queue	Ajouter à la file	キューに追加
+Sofort posten	Post now	Publier maintenant	今すぐ投稿
+Neue Releases automatisch posten	Post new releases automatically	Publier automatiquement les nouvelles versions	新しいリリースを自動投稿

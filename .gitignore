@@ -23,6 +23,8 @@ data/*/
 data/.layout-v2
 data/config.php
 uploads/
+# 9.6: optionale Zusatzmodule aus eigenen Repos (z. B. ext/instagram) – spielt „ghostnode instagram update“ ein, nie in Git
+ext/
 *.v1-backup
 budget_settings.json
 data/index.html
