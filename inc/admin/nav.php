@@ -115,7 +115,7 @@ function admin_info_view(array $info, array $settings): void {
         $d = time() - strtotime($ts);
         return $d < 60 ? 'gerade eben' : ($d < 3600 ? 'vor ' . floor($d / 60) . ' Min.' : ($d < 86400 ? 'vor ' . floor($d / 3600) . ' Std.' : date('d.m.', strtotime($ts))));
     };
-    echo '<div class="ai-head"><b>Schnellinfo</b><button type="button" class="ad-ibtn" data-ad-act="info-close" aria-label="Schnellinfo schließen" title="Schließen">✕</button></div><div class="ai-body">';
+    echo '<div class="ai-head"><b>Schnellinfo</b><button type="button" class="gna-ibtn" data-gna-act="info-close" aria-label="Schnellinfo schließen" title="Schließen">✕</button></div><div class="ai-body">';
 
     // Status der Webseite (immer)
     $maint = !empty($settings['maintenance']);
@@ -139,7 +139,7 @@ function admin_info_view(array $info, array $settings): void {
     echo '<section class="ai-sec" aria-labelledby="aiOpen"><h2 id="aiOpen">Offen</h2>';
     if ($info['open']) {
         echo '<ul class="ai-list">';
-        foreach ($info['open'] as $tab => [$ic, $label, $n]) echo '<li><a href="admin.php?tab=' . $h($tab) . '"><span class="ai-ic" aria-hidden="true">' . $ic . '</span><span class="ai-t">' . $h($label) . '</span><span class="ad-badge">' . (int)$n . '</span></a></li>';
+        foreach ($info['open'] as $tab => [$ic, $label, $n]) echo '<li><a href="admin.php?tab=' . $h($tab) . '"><span class="ai-ic" aria-hidden="true">' . $ic . '</span><span class="ai-t">' . $h($label) . '</span><span class="gna-badge">' . (int)$n . '</span></a></li>';
         echo '</ul>';
     } else echo '<p class="ai-empty">✓ Nichts offen</p>';
     echo '</section>';

@@ -9,7 +9,7 @@
     const $ = (s, r) => r.querySelector(s), $$ = (s, r) => [...r.querySelectorAll(s)];
     const call = (a, data) => api((APP ? 'club_' : 'nw_club_') + a, { data: JSON.stringify(data || {}) });
     const fail = e => toast(e.message || String(e), 'error');
-    const stars = (n, pick) => [1, 2, 3, 4, 5].map(i => pick ? '<button type="button" class="ad-star' + (i <= n ? ' on' : '') + '" data-star="' + i + '">★</button>' : (i <= Math.round(n) ? '★' : '☆')).join('');
+    const stars = (n, pick) => [1, 2, 3, 4, 5].map(i => pick ? '<button type="button" class="gnx-star' + (i <= n ? ' on' : '') + '" data-star="' + i + '">★</button>' : (i <= Math.round(n) ? '★' : '☆')).join('');
     const KIND = { fantasy: '🎭 Fantasie', scene: '🧱 Szene' };
     let filt = { kind: '', sort: 'top', q: '', mine: false };
 
@@ -28,7 +28,7 @@
                 mine = '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">💞 ' + esc(m.name) + '</h3><span class="sp"></span><span class="nw-muted">' + who + '</span></div>'
                     + (m.status === 'pending' ? '<p>' + (m.waiting_for_me ? '📨 Du wurdest zu diesem Paar-Profil eingeladen.' : '⏳ Wartet auf die Bestätigung deines Gegenübers.') + '</p>' : '')
                     + '<div class="nw-text">' + esc(m.bio) + '</div>' + (m.looking ? '<div class="nw-muted">🔎 ' + esc(m.looking) + '</div>' : '')
-                    + (m.draft ? '<div class="nw-card ad-draft"><b>📝 Vorgeschlagene Änderung</b><div><b>' + esc(m.draft.name) + '</b></div><div class="nw-text">' + esc(m.draft.bio) + '</div>' + (m.draft.looking ? '<div class="nw-muted">🔎 ' + esc(m.draft.looking) + '</div>' : '') + '</div>' : '')
+                    + (m.draft ? '<div class="nw-card gnx-draft"><b>📝 Vorgeschlagene Änderung</b><div><b>' + esc(m.draft.name) + '</b></div><div class="nw-text">' + esc(m.draft.bio) + '</div>' + (m.draft.looking ? '<div class="nw-muted">🔎 ' + esc(m.draft.looking) + '</div>' : '') + '</div>' : '')
                     + '<div class="nw-row" style="margin-top:8px"><span class="sp"></span>'
                     + (m.waiting_for_me ? '<button type="button" class="btn btn-sm btn-gold" data-cyes>✅ Bestätigen</button><button type="button" class="btn btn-sm" data-cno>Ablehnen</button>' : '')
                     + (m.status === 'active' ? '<button type="button" class="btn btn-sm" data-cedit>✏ Ändern</button>' : '')
@@ -36,7 +36,7 @@
             }
             const list = d.items.filter(x => !x.mine);
             box.innerHTML = mine + '<div class="nw-card"><div class="nw-row"><h3 style="margin:0">💑 Paare</h3><span class="sp"></span><input data-cq placeholder="Suchen …" style="max-width:200px"></div>'
-                + (list.length ? list.map(x => '<div class="ad-couple"><b>💞 ' + esc(x.name) + '</b> <span class="nw-muted">' + x.members.map(p => esc(p.name || '?')).join(' & ') + '</span><div class="nw-text">' + esc(x.bio) + '</div>' + (x.looking ? '<div class="nw-muted">🔎 ' + esc(x.looking) + '</div>' : '') + '</div>').join('') : '<div class="nw-muted">Noch keine Paar-Profile.</div>') + '</div>';
+                + (list.length ? list.map(x => '<div class="gnx-couple"><b>💞 ' + esc(x.name) + '</b> <span class="nw-muted">' + x.members.map(p => esc(p.name || '?')).join(' & ') + '</span><div class="nw-text">' + esc(x.bio) + '</div>' + (x.looking ? '<div class="nw-muted">🔎 ' + esc(x.looking) + '</div>' : '') + '</div>').join('') : '<div class="nw-muted">Noch keine Paar-Profile.</div>') + '</div>';
             const v = (k, r) => { const el = $('[data-c="' + k + '"]', r || box); return el ? el.value : ''; };
             const inv = $('[data-cinv]', box); if (inv) inv.onclick = () => call('couple_invite', { partner: v('partner').trim(), name: v('name'), bio: v('bio'), looking: v('looking') }).then(r => { toast(r.msg); couple(box); }).catch(fail);
             const y = $('[data-cyes]', box); if (y) y.onclick = () => call('couple_answer', { yes: 1 }).then(r => { toast(r.msg); couple(box); }).catch(fail);
@@ -44,8 +44,8 @@
             const e = $('[data-cend]', box); if (e) e.onclick = () => confirm('Paar-Profil wirklich ' + (m.status === 'pending' ? 'zurückziehen' : 'löschen') + '?') && call('couple_end', {}).then(r => { toast(r.msg); couple(box); }).catch(fail);
             const ed = $('[data-cedit]', box); if (ed) ed.onclick = () => { const f = $('[data-cform]', box); f.innerHTML = form(m, '<div class="nw-row"><span class="nw-muted">Dein Gegenüber bestätigt die Änderung.</span><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-csave>Vorschlagen</button></div>');
                 $('[data-csave]', f).onclick = () => call('couple_edit', { name: v('name', f), bio: v('bio', f), looking: v('looking', f) }).then(r => { toast(r.msg); couple(box); }).catch(fail); };
-            const q = $('[data-cq]', box); q.onkeydown = ev => { if (ev.key === 'Enter') call('couple_list', { q: q.value }).then(r => { d.items = r.items; const l = r.items.filter(x => !x.mine); q.closest('.nw-card').querySelectorAll('.ad-couple').forEach(x => x.remove());
-                q.closest('.nw-card').insertAdjacentHTML('beforeend', l.map(x => '<div class="ad-couple"><b>💞 ' + esc(x.name) + '</b> <span class="nw-muted">' + x.members.map(p => esc(p.name || '?')).join(' & ') + '</span><div class="nw-text">' + esc(x.bio) + '</div></div>').join('')); }).catch(fail); };
+            const q = $('[data-cq]', box); q.onkeydown = ev => { if (ev.key === 'Enter') call('couple_list', { q: q.value }).then(r => { d.items = r.items; const l = r.items.filter(x => !x.mine); q.closest('.nw-card').querySelectorAll('.gnx-couple').forEach(x => x.remove());
+                q.closest('.nw-card').insertAdjacentHTML('beforeend', l.map(x => '<div class="gnx-couple"><b>💞 ' + esc(x.name) + '</b> <span class="nw-muted">' + x.members.map(p => esc(p.name || '?')).join(' & ') + '</span><div class="nw-text">' + esc(x.bio) + '</div></div>').join('')); }).catch(fail); };
         }).catch(e => { box.innerHTML = '<div class="vx-error">' + esc(e.message) + '</div>'; });
     }
 
@@ -63,8 +63,8 @@
             + '<input data-q placeholder="Suchen …" value="' + esc(filt.q) + '" style="max-width:160px"><label class="cl-chk"><input type="checkbox" data-mine' + (filt.mine ? ' checked' : '') + '> nur meine</label></div>'
             + '<p class="nw-muted">Fantasien und Szenen aus der Community – vor dem Spielen immer mit dem Gegenüber absprechen. ' + (APP ? 'Eigene teilst du in „🛡 Grenzen &amp; Sicherheit → 🎭 Fantasien“ bzw. im Szenen-Baukasten mit „📤 Teilen“.' : 'Teilen geht aus der Desktop-App (Fantasien und Szenen-Baukasten).') + '</p><div data-list class="nw-muted">Lade …</div></div>';
         const rd = () => call('tpl_list', filt).then(d => {
-            $('[data-list]', box).innerHTML = d.items.length ? d.items.map(t => '<div class="nw-card ad-tpl" data-t="' + t.id + '" style="cursor:pointer"><div class="nw-row"><b>' + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</b>'
-                + (t.status !== 'ok' ? ' <span class="nw-muted">⏳ wird geprüft</span>' : '') + '<span class="sp"></span><span class="ad-stars">' + stars(t.avg) + '</span> <span class="nw-muted">(' + t.count + ') · 📥 ' + t.uses + '</span></div>'
+            $('[data-list]', box).innerHTML = d.items.length ? d.items.map(t => '<div class="nw-card gnx-tpl" data-t="' + t.id + '" style="cursor:pointer"><div class="nw-row"><b>' + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</b>'
+                + (t.status !== 'ok' ? ' <span class="nw-muted">⏳ wird geprüft</span>' : '') + '<span class="sp"></span><span class="gnx-stars">' + stars(t.avg) + '</span> <span class="nw-muted">(' + t.count + ') · 📥 ' + t.uses + '</span></div>'
                 + (t.descr ? '<div class="nw-text">' + esc(t.descr) + '</div>' : '') + '<div class="nw-muted">von ' + esc(t.author || '?') + '</div></div>').join('') : 'Nichts gefunden.';
             $$('[data-t]', box).forEach(el => el.onclick = () => one(box, +el.dataset.t));
         }).catch(e => { $('[data-list]', box).innerHTML = '<div class="vx-error">' + esc(e.message) + '</div>'; });
@@ -77,9 +77,9 @@
     function one(box, id) {
         call('tpl_get', { id }).then(d => {
             const t = d.item;
-            box.innerHTML = '<div class="nw-card"><div class="nw-row"><button type="button" class="btn btn-sm" data-back>← Zurück</button><span class="sp"></span><span class="ad-stars">' + stars(t.avg) + '</span> <span class="nw-muted">(' + t.count + ') · 📥 ' + t.uses + '</span></div>'
+            box.innerHTML = '<div class="nw-card"><div class="nw-row"><button type="button" class="btn btn-sm" data-back>← Zurück</button><span class="sp"></span><span class="gnx-stars">' + stars(t.avg) + '</span> <span class="nw-muted">(' + t.count + ') · 📥 ' + t.uses + '</span></div>'
                 + '<h3>' + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</h3>' + (t.descr ? '<div class="nw-text">' + esc(t.descr) + '</div>' : '')
-                + '<pre class="ad-body">' + esc(bodyText(t)) + '</pre><div class="nw-muted">von ' + esc(t.author || '?') + '</div>'
+                + '<pre class="gnx-body">' + esc(bodyText(t)) + '</pre><div class="nw-muted">von ' + esc(t.author || '?') + '</div>'
                 + '<div class="nw-row" style="margin-top:8px">' + (t.own ? '' : '<span>Deine Bewertung:</span> <span data-rate>' + stars(t.my_stars, true) + '</span>') + '<span class="sp"></span>'
                 + (APP ? '<button type="button" class="btn btn-sm btn-gold" data-use>📥 Übernehmen</button>' : '') + (t.own ? '<button type="button" class="btn btn-sm btn-danger" data-del>Löschen</button>' : '') + '</div></div>';
             $('[data-back]', box).onclick = () => library(box);

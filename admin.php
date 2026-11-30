@@ -1280,7 +1280,7 @@ function bytes(int $b): string {
     <link rel="stylesheet" href="assets/css/hud.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/hud.css'); ?>">
     <link rel="stylesheet" href="assets/css/admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/admin.css'); ?>">
 </head>
-<body class="<?php echo $mode === 'panel' ? 'panel-mode ad-app' . ($nav_mini ? ' ad-mini' : '') . ($info_off ? ' ad-noinfo' : '') : 'gate-mode'; ?>">
+<body class="<?php echo $mode === 'panel' ? 'panel-mode gna-app' . ($nav_mini ? ' gna-mini' : '') . ($info_off ? ' gna-noinfo' : '') : 'gate-mode'; ?>">
 
 <?php if ($mode !== 'panel'): ?>
 <!-- ======================= Einrichtung / Login / 2FA / Einladung ======================= -->
@@ -1402,19 +1402,19 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 
 <?php else: ?>
 <!-- ======================= Admin-Zentrale ======================= -->
-<div class="shell ad-shell">
-    <aside class="side ad-side" id="adSide" aria-label="Admin-Menü">
-        <div class="ad-side-top">
-            <a href="index.php" class="brand ad-brand" title="Zur Startseite"><span class="ad-logo" aria-hidden="true">◈</span><span class="ad-bt"><span class="nw">GHOST<b>NODE</b></span><small>Admin-Zentrale</small></span></a>
-            <button type="button" class="ad-ibtn ad-mini-btn" data-ad-act="mini" aria-pressed="<?php echo $nav_mini ? 'true' : 'false'; ?>" aria-label="Menü einklappen" title="Menü ein-/ausklappen">⇤</button>
-            <button type="button" class="ad-ibtn ad-close-btn" data-ad-act="nav-close" aria-label="Menü schließen" title="Schließen">✕</button>
+<div class="shell gna-shell">
+    <aside class="side gna-side" id="adSide" aria-label="Admin-Menü">
+        <div class="gna-side-top">
+            <a href="index.php" class="brand gna-brand" title="Zur Startseite"><span class="gna-logo" aria-hidden="true">◈</span><span class="gna-bt"><span class="nw">GHOST<b>NODE</b></span><small>Admin-Zentrale</small></span></a>
+            <button type="button" class="gna-ibtn gna-mini-btn" data-gna-act="mini" aria-pressed="<?php echo $nav_mini ? 'true' : 'false'; ?>" aria-label="Menü einklappen" title="Menü ein-/ausklappen">⇤</button>
+            <button type="button" class="gna-ibtn gna-close-btn" data-gna-act="nav-close" aria-label="Menü schließen" title="Schließen">✕</button>
         </div>
         <nav aria-label="Bereiche">
             <?php foreach ($nav_groups as $gid => [$gic, $gname, $keys]): ?>
-                <div class="ad-sec" id="adg-<?php echo e($gid); ?>"><span class="ad-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="ad-sec-t"><?php echo e($gname); ?></span></div>
-                <ul class="ad-grp" aria-labelledby="adg-<?php echo e($gid); ?>">
+                <div class="gna-sec" id="adg-<?php echo e($gid); ?>"><span class="gna-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="gna-sec-t"><?php echo e($gname); ?></span></div>
+                <ul class="gna-grp" aria-labelledby="adg-<?php echo e($gid); ?>">
                 <?php foreach ($keys as $k): [$ic, $label] = $TABS[$k]; $lk = $locked_ui && $k !== 'account'; $nb = $info['open'][$k][2] ?? 0; ?>
-                    <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo $ic; ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="ad-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
+                    <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo $ic; ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="gna-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
                 <?php endforeach; ?>
                 </ul>
             <?php endforeach; ?>
@@ -1425,16 +1425,16 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
     </aside>
 
-    <main class="main ad-main" data-nxm-c4="840">
-        <header class="topbar ad-top">
-            <button type="button" class="ad-ibtn ad-menu-btn" data-ad-act="nav" aria-controls="adSide" aria-expanded="false" title="Admin-Bereiche"><span aria-hidden="true">▦</span> <span>Bereiche</span></button>
-            <div class="ad-title">
-                <div class="hud-tag ad-crumb">Admin<?php echo $nav_group !== '' && $nav_group !== $TABS[$tab][1] ? ' › ' . e($nav_group) : ''; ?></div>
+    <main class="main gna-main" data-nxm-c4="840">
+        <header class="topbar gna-top">
+            <button type="button" class="gna-ibtn gna-menu-btn" data-gna-act="nav" aria-controls="adSide" aria-expanded="false" title="Admin-Bereiche"><span aria-hidden="true">▦</span> <span>Bereiche</span></button>
+            <div class="gna-title">
+                <div class="hud-tag gna-crumb">Admin<?php echo $nav_group !== '' && $nav_group !== $TABS[$tab][1] ? ' › ' . e($nav_group) : ''; ?></div>
                 <h1><span aria-hidden="true"><?php echo $TABS[$tab][0]; ?></span> <?php echo e($TABS[$tab][1]); ?></h1>
             </div>
-            <div class="ad-tools user-bar">
-                <button type="button" class="btn btn-sm ad-search" data-ad-act="palette" title="Befehle und Bereiche suchen (Strg K)"><span aria-hidden="true">⌕</span><span class="ad-st"> Suchen</span> <kbd>Strg K</kbd></button>
-                <button type="button" class="ad-ibtn ad-info-btn" data-ad-act="info" aria-controls="adInfo" aria-expanded="<?php echo $info_off ? 'false' : 'true'; ?>" aria-label="Schnellinfo ein-/ausblenden" title="Schnellinfo"><span aria-hidden="true">ℹ</span><?php $open_n = $info ? array_sum(array_column($info['open'], 2)) : 0; if ($open_n): ?><span class="ad-badge ad-dot"><?php echo $open_n; ?></span><?php endif; ?></button>
+            <div class="gna-tools user-bar">
+                <button type="button" class="btn btn-sm gna-search" data-gna-act="palette" title="Befehle und Bereiche suchen (Strg K)"><span aria-hidden="true">⌕</span><span class="gna-st"> Suchen</span> <kbd>Strg K</kbd></button>
+                <button type="button" class="gna-ibtn gna-info-btn" data-gna-act="info" aria-controls="adInfo" aria-expanded="<?php echo $info_off ? 'false' : 'true'; ?>" aria-label="Schnellinfo ein-/ausblenden" title="Schnellinfo"><span aria-hidden="true">ℹ</span><?php $open_n = $info ? array_sum(array_column($info['open'], 2)) : 0; if ($open_n): ?><span class="gna-badge gna-dot"><?php echo $open_n; ?></span><?php endif; ?></button>
                 <div class="me">
                     <?php echo avatar($me, 'lg'); ?>
                     <div class="me-t"><b><?php echo e(user_label($me)); ?></b><small style="color: <?php echo e($me['role_color']); ?>; --rc: <?php echo e($me['role_color']); ?>;"><?php echo e($me['role_name']); ?></small></div>
@@ -1454,7 +1454,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php if ($settings['maintenance']): ?><div class="flash warn">🛠️ Wartungsmodus ist aktiv – Besucher sehen nur den Wartungshinweis. <?php if (can('system.manage')): ?><a href="admin.php?tab=system">Ausschalten</a><?php endif; ?></div><?php endif; ?>
 
 <?php if ($tab === 'overview'): $open_tabs = $info['open'] ?? []; $open_first = array_key_first($open_tabs); ?>
-        <div class="ad-grid nx-masonry">
+        <div class="gna-grid nx-masonry">
             <a class="kpi sz-s" href="<?php echo isset($TABS['users']) ? 'admin.php?tab=users' : '#'; ?>"><span class="k">Benutzer</span><span class="v" data-count="<?php echo $stats['users']; ?>">0</span><span class="s"><?php echo $stats['users_all'] - $stats['users']; ?> deaktiviert · <?php echo count($roles); ?> Rollen</span><i aria-hidden="true">👥</i></a>
             <a class="kpi sz-s" href="<?php echo can('sessions.manage') ? 'admin.php?tab=sessions' : '#'; ?>"><span class="k">Gerade online</span><span class="v" data-count="<?php echo $stats['online']; ?>">0</span><span class="s"><?php echo $stats['sessions']; ?> Sitzungen · 🔐 2FA <?php echo $stats['tfa']; ?>/<?php echo $stats['users']; ?></span><i aria-hidden="true">🟢</i></a>
             <a class="kpi sz-s <?php echo $open_tabs ? 'warn' : ''; ?>" href="<?php echo $open_first ? 'admin.php?tab=' . e($open_first) : '#'; ?>"><span class="k">Offen</span><span class="v" data-count="<?php echo $open_n; ?>">0</span><span class="s"><?php echo $open_tabs ? count($open_tabs) . ' Bereich' . (count($open_tabs) === 1 ? '' : 'e') . ' · ' . e($open_tabs[$open_first][1]) : '✓ nichts zu prüfen'; ?></span><i aria-hidden="true">📥</i></a>
@@ -2353,13 +2353,13 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 <?php endif; ?>
     </main>
 
-    <aside class="ad-info" id="adInfo" aria-label="Schnellinfo">
+    <aside class="gna-info" id="adInfo" aria-label="Schnellinfo">
         <?php if ($info !== null): admin_info_view($info, $settings); else: ?>
-            <div class="ai-head"><b>Schnellinfo</b><button type="button" class="ad-ibtn" data-ad-act="info-close" aria-label="Schnellinfo schließen" title="Schließen">✕</button></div>
+            <div class="ai-head"><b>Schnellinfo</b><button type="button" class="gna-ibtn" data-gna-act="info-close" aria-label="Schnellinfo schließen" title="Schließen">✕</button></div>
             <div class="ai-body"><p class="ai-empty">🔒 Erst <a href="admin.php?tab=account">Mein Konto</a> absichern – dann erscheinen hier Status, Offenes und Aktivität.</p></div>
         <?php endif; ?>
     </aside>
-    <div class="ad-scrim" data-ad-act="close" hidden></div>
+    <div class="gna-scrim" data-gna-act="close" hidden></div>
 </div>
 
 <!-- Befehlspalette -->
