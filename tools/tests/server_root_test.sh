@@ -422,4 +422,6 @@ bash "$HERE/mastodon_root_test.sh"; MR=$?
 bash "$HERE/cloud_root_test.sh"; CR=$?
 # internes Postfach (Block „gn-postfach“: Postfix nur lokal, Port 25 nie öffentlich, SASL 0600)
 bash "$HERE/postfach_root_test.sh"; PR=$?
-[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ]
+# 9.6: optionale Instagram-Brücke (Block „gn-instagram“: Deploy-Key 0600, nur öffentlicher Schlüssel, feste GitHub-Host-Schlüssel)
+bash "$HERE/instagram_root_test.sh"; IR=$?
+[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$IR" = 0 ]

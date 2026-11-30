@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034,SC1111   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
+# Tests für die optionale Instagram-Brücke in server/ghostnode-root.sh (Block „gn-instagram“) – nur mit Mocks:
+# ssh-keygen und ssh sind Platzhalter (ssh führt git-upload-pack auf einem Wegwerf-Repo aus), kein Netz, kein GitHub, keine echten Schlüssel.
+# Aufruf: bash tools/tests/instagram_root_test.sh   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
+T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
+has() { grep -qE -- "$2" "$1"; }
+
+bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+
+# ---- Blöcke herauslösen (gn-sec94 für gn_git_update, save_kv), Umgebung nachbilden
+CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
+UPDATE_SIGNERS=$T/none; UPDATE_GPG_KEYS=$T/none; UPDATE_GNUPG=$T/gpg-check
+eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
+eval "$(sed -n '/^# >>> gn-sec94/,/^# <<< gn-sec94/p' "$SCRIPT")"
+UPDATE_SIGNERS=$T/none; UPDATE_GPG_KEYS=$T/none; UPDATE_GNUPG=$T/gpg-check
+IG_REPO=git@github.com:$T/up; IG_SRC=$T/opt/src/instagramm-bridge; IG_CRON_FILE=$T/cron.d/ghostnode-instagram; mkdir -p "$T/cron.d"
+eval "$(sed -n '/^# >>> gn-instagram/,/^# <<< gn-instagram/p' "$SCRIPT")"
+declare -F ig_key ig_fetch ig_install_web ig_update ig_off ig_status ig_zugang ig_known_hosts_write ig_ssh_cmd cmd_instagram >/dev/null; t $(( $? == 0 )) "gn-instagram-Block gefunden"
+OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
+step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
+die() { echo "DIE $*" >> "$OUT"; exit 1; }   # Aufrufe, die abbrechen sollen, laufen in einer Subshell ( … )
+chown() { echo "chown $*" >> "$LOG"; }
+install_quiet() { return 1; }
+APP_USER=ghostnode; WEB_DIR=$T/web; mkdir -p "$WEB_DIR"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# keine Git-Einstellungen der Umgebung (z. B. url.…insteadOf, das git@github.com auf https umbiegt)
+for v in $(env | sed -n 's/^\(GIT_CONFIG_\(COUNT\|KEY_[0-9]*\|VALUE_[0-9]*\|PARAMETERS\)\)=.*/\1/p'); do unset "$v"; done
+G() { git -c user.name=t -c user.email=test@example.invalid -c commit.gpgsign=false "$@"; }
+
+# ---- Platzhalter: ssh-keygen (legt Testschlüssel an) und ssh (protokolliert, führt den Git-Befehl lokal aus)
+mkdir -p "$T/bin"
+cat > "$T/bin/ssh-keygen" <<'MOCK'
+#!/bin/bash
+echo "ssh-keygen $*" >> "$MOCK_LOG"
+f=; l=0; while [ $# -gt 0 ]; do case "$1" in -f) f=$2; shift 2 ;; -l) l=1; shift ;; *) shift ;; esac; done
+if [ "$l" = 1 ]; then echo "256 SHA256:testfingerprint comment (ED25519)"; exit 0; fi
+printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\nPRIVATE-TEST-KEY-MATERIAL-DO-NOT-PRINT\n-----END OPENSSH PRIVATE KEY-----\n' > "$f"
+echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITESTPUBLICKEYxxxxxxxxxxxxxxxxxxxxxxxxxxxx ghostnode-deploy-instagramm-bridge@test" > "$f.pub"
+MOCK
+cat > "$T/bin/ssh" <<'MOCK'
+#!/bin/bash
+echo "ssh $*" >> "$MOCK_LOG"
+for a in "$@"; do case "$a" in StrictHostKeyChecking=no|StrictHostKeyChecking=accept-new) exit 255 ;; esac; done
+eval "exec ${!#}"
+MOCK
+chmod +x "$T/bin/"*; export PATH="$T/bin:$PATH" MOCK_LOG=$T/mock.log; : > "$MOCK_LOG"
+
+# ---- GitHubs Host-Schlüssel: fest, Fingerabdrücke wie veröffentlicht
+ig_known_hosts_write; rc=$?
+fp() { awk '{print $3}' | base64 -d | openssl dgst -sha256 -binary | base64 | tr -d '='; }
+is "$rc/$(wc -l < "$IG_KNOWN_HOSTS" | tr -d ' ')/$(stat -c %a "$IG_KNOWN_HOSTS")/$(stat -c %a "$IG_DEPLOY_DIR")" "0/3/644/700" "known_hosts: drei Schlüssel, Datei 0644, Ordner 0700"
+is "$(grep ' ssh-ed25519 ' "$IG_KNOWN_HOSTS" | fp)" "+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU" "known_hosts: Ed25519-Fingerabdruck = GitHub-Doku"
+is "$(grep ' ecdsa-sha2-nistp256 ' "$IG_KNOWN_HOSTS" | fp)" "p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM" "known_hosts: ECDSA-Fingerabdruck = GitHub-Doku"
+is "$(grep ' ssh-rsa ' "$IG_KNOWN_HOSTS" | fp)" "uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s" "known_hosts: RSA-Fingerabdruck = GitHub-Doku"
+! grep -qvE '^github\.com ' "$IG_KNOWN_HOSTS"; t $(( $? == 0 )) "known_hosts: nur github.com"
+( IG_GITHUB_HOSTKEYS=("github.com ssh-ed25519 TODO"); ig_known_hosts_write ); t $(( $? != 0 )) "Platzhalter statt Host-Schlüssel → Abruf verweigert"
+C=$(ig_ssh_cmd)
+[[ "$C" == *"-o StrictHostKeyChecking=yes"* && "$C" == *"-o IdentitiesOnly=yes"* && "$C" == *"-o UserKnownHostsFile=$IG_KNOWN_HOSTS"* && "$C" == *"-o BatchMode=yes"* && "$C" == *"-i $IG_DEPLOY_KEY"* && "$C" == *"GlobalKnownHostsFile=/dev/null"* ]]
+t $(( $? == 0 )) "GIT_SSH_COMMAND: nur der Deploy-Key, StrictHostKeyChecking=yes, feste known_hosts, nie nachfragen"
+! grep -nE 'StrictHostKeyChecking=(no|accept-new)' "$SCRIPT" | grep -q 'IG_\|ig_'; t $(( $? == 0 )) "Nirgends StrictHostKeyChecking=no/accept-new für das Modul"
+
+# ---- Deploy-Key: 0600, nur der öffentliche Schlüssel wird gezeigt
+KO=$(ig_key 2>&1)
+is "$(stat -c %a "$IG_DEPLOY_KEY")" "600" "Deploy-Key 0600"
+[[ "$IG_DEPLOY_KEY" == "$CONF_DIR/deploy/instagramm-bridge" ]]; t $(( $? == 0 )) "Deploy-Key liegt unter /etc/ghostnode/deploy/instagramm-bridge"
+grep -q "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITESTPUBLICKEY" <<<"$KO" && grep -q "Deploy keys" <<<"$KO" && grep -q "read-only\|nur Lesen" <<<"$KO"; t $(( $? == 0 )) "Ausgabe: öffentlicher Schlüssel + Hinweis „Deploy keys → Add (nur Lesen)“"
+! grep -q "PRIVATE" <<<"$KO" && ! grep -q "PRIVATE-TEST-KEY-MATERIAL" "$OUT"; t $(( $? == 0 )) "Ausgabe: nie der private Schlüssel"
+grep -q -- "^ssh-keygen -q -t ed25519 -N  -C ghostnode-deploy-instagramm-bridge@" "$MOCK_LOG"; t $(( $? == 0 )) "ssh-keygen: ed25519 ohne Passphrase (für Cron), eindeutiger Kommentar"
+ig_key >/dev/null 2>&1; is "$(grep -c '^ssh-keygen -q' "$MOCK_LOG")" "1" "Zweites „schluessel“ legt keinen neuen Schlüssel an"
+
+# ---- Upstream-Repo (Wegwerf) mit Modul
+G init -q -b main "$T/up"
+( cd "$T/up" && mkdir -p src tests bin && printf "<?php\nconst IG_MODULE_VERSION = '1.0.0';\n" > module.php && echo x > src/a.php && echo t > tests/x_test.php && echo b > bin/refresh-token.php && echo r > README.md && echo c > CLAUDE.md && G add . && G commit -q -m eins )
+
+# ---- erste Installation: ohne Signaturprüfung nur von Hand (--unsigned)
+GN_ALLOW_UNSIGNED=0; rc=0; ig_fetch || rc=$?
+is "$rc" "2" "Ohne Signaturschlüssel und ohne --unsigned: nichts geholt (wie die Webseite)"
+[ ! -e "$WEB_DIR/ext/instagram" ]; t $(( $? == 0 )) "… und nichts eingespielt"
+: > "$MOCK_LOG"; GN_ALLOW_UNSIGNED=1; rc=0; ( ig_update ) >/dev/null 2>&1 || rc=$?
+is "$rc/$(git -C "$IG_SRC" log -1 --format=%s 2>/dev/null)" "0/eins" "update --unsigned: Quelle geholt"
+grep -q "^ssh -i $IG_DEPLOY_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$IG_KNOWN_HOSTS .*git@github.com" "$MOCK_LOG"; t $(( $? == 0 )) "Git holt über ssh mit Deploy-Key + StrictHostKeyChecking=yes von git@github.com"
+ig_update >/dev/null 2>&1   # im selben Prozess für die Dateiprüfungen
+D=$WEB_DIR/ext/instagram
+[ -f "$D/module.php" ] && [ -f "$D/src/a.php" ] && [ -f "$D/bin/refresh-token.php" ] && [ ! -e "$D/tests" ] && [ ! -e "$D/.git" ] && [ ! -e "$D/CLAUDE.md" ]; t $(( $? == 0 )) "Eingespielt nach ext/instagram: nur eingecheckte Dateien, ohne Tests und .git"
+[ -z "$(find "$D" -type f ! -perm 644)" ] && [ -z "$(find "$D" -type d ! -perm 755)" ]; t $(( $? == 0 )) "Rechte: Dateien 0644, Ordner 0755 (für den Web-Benutzer nur lesbar)"
+grep -q "chown -R root:root $WEB_DIR/ext/.instagram.new" "$LOG"; t $(( $? == 0 )) "Besitzer root (chown -R root:root)"
+is "$(cat "$WEB_DIR/ext/.htaccess")" "Require all denied" "ext/ per .htaccess gesperrt"
+has "$IG_CRON_FILE" "^23 5 \* \* \* root .*ghostnode-run instagram-token php $D/bin/refresh-token.php --env=$CONF_DIR/instagram.env$"; t $(( $? == 0 )) "Cron: Token täglich als root erneuern (ohne Geheimnisse in der Zeile)"
+! grep -qi "token=\|secret=" "$IG_CRON_FILE"; t $(( $? == 0 )) "Cron-Datei ohne Werte"
+
+# ---- Update: neuer Stand wird übernommen (Fast-Forward), alter Ordner ersetzt
+( cd "$T/up" && echo y > src/b.php && G add . && G commit -q -m zwei )
+ig_update >/dev/null 2>&1
+is "$(git -C "$IG_SRC" log -1 --format=%s)/$( [ -f "$D/src/b.php" ] && echo da)/$( [ -e "$D.old" ] && echo alt || echo sauber)" "zwei/da/sauber" "Update: neuer Stand eingespielt, kein Rest"
+
+# ---- Signierte Versionen (wie gn_git_update der Webseite) – Wegwerf-GPG-Schlüssel
+if command -v gpg >/dev/null; then
+    export GNUPGHOME=$T/gpg-sign; mkdir -m 700 "$GNUPGHOME"
+    gpg --batch --quiet --passphrase '' --quick-gen-key "Test Signer <test@example.invalid>" ed25519 sign never 2>/dev/null
+    FPR=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr/{print $10; exit}'); gpg --batch --armor --export "$FPR" > "$T/keys.asc"
+    ( cd "$T/up" && echo s > src/c.php && G add . && G commit -q -m "drei signiert" -S"$FPR" && echo u > src/d.php && G add . && G commit -q -m "vier unsigniert" )
+    unset GNUPGHOME
+    UPDATE_GPG_KEYS=$T/keys.asc; GN_ALLOW_UNSIGNED=0; gpg_keys_import
+    ig_update >/dev/null 2>&1
+    is "$(git -C "$IG_SRC" log -1 --format=%s)/$( [ -f "$D/src/c.php" ] && echo c)/$( [ -f "$D/src/d.php" ] && echo d || echo -)" "drei signiert/c/-" "Mit Signaturschlüsseln: nur bis zum neuesten signierten Commit"
+    # erste Installation (leeres Repo) mit Signaturprüfung: neuester signierter Stand
+    rm -rf "$IG_SRC" "$D"
+    rc=0; ig_fetch || rc=$?
+    is "$rc/$(git -C "$IG_SRC" log -1 --format=%s)" "0/drei signiert" "Erste Installation mit Signaturprüfung: neuester signierter Commit (unsignierte obendrauf ausgelassen)"
+    UPDATE_GPG_KEYS=$T/none; GN_ALLOW_UNSIGNED=1
+fi
+
+# ---- Status zeigt nie das Token
+printf "IG_API_HOST='graph.facebook.com'\nIG_USER_ID='17841400000000001'\nIG_TOKEN='EAAGtestTOKENnichtzeigen123456'\nIG_TOKEN_KIND='user'\nIG_TOKEN_EXPIRES='1900000000'\nIG_TOKEN_UPDATED='1'\nIG_APP_ID='1'\nIG_APP_SECRET='appgeheimnis123'\n" > "$IG_ENV_FILE"; chmod 640 "$IG_ENV_FILE"
+: > "$OUT"; ig_update >/dev/null 2>&1; ig_status >/dev/null 2>&1
+grep -q "gültig bis 2030-03-17" "$OUT" && ! grep -q "EAAGtestTOKEN\|appgeheimnis" "$OUT"; t $(( $? == 0 )) "Status: „Token gültig bis …“, nie Token oder App-Geheimnis"
+( ig_zugang </dev/null ) >/dev/null 2>&1; t $(( $? != 0 )) "„zugang“ nur im Terminal (Eingabe unsichtbar)"
+grep -q 'read -r -s -p "  $lbl ($st, unsichtbar): " nv' "$SCRIPT" && grep -q 'save_kv "$IG_ENV_FILE" "${IG_ENV_VARS\[@\]}"; chown root:"$APP_USER" "$IG_ENV_FILE" 2>/dev/null || true; chmod 640 "$IG_ENV_FILE"' "$SCRIPT"
+t $(( $? == 0 )) "„zugang“: Geheimnisse unsichtbar, Datei 0640 root:Web-Benutzer"
+
+# ---- aus: nur aus der Webseite nehmen
+: > "$OUT"; ig_off
+[ ! -e "$D" ] && [ ! -e "$IG_CRON_FILE" ] && [ -f "$IG_ENV_FILE" ] && [ -s "$IG_DEPLOY_KEY" ] && [ -d "$IG_SRC/.git" ]; t $(( $? == 0 )) "aus: Modul + Cron entfernt, Zugang, Deploy-Key und Quelle bleiben"
+( WEB_DIR=""; ig_off ) >/dev/null 2>&1; t $(( $? != 0 )) "aus: ohne Webseiten-Ordner wird nichts gelöscht"
+
+# ---- Verdrahtung im Script
+grep -q '    instagram|insta) \[ -f "\$CONF" \]' "$SCRIPT" && grep -q 'want web && ig_configured && { ig_update ||' "$SCRIPT" && grep -q '\[ "\$CMD" = instagram \] && continue' "$SCRIPT"
+t $(( $? == 0 )) "Befehl „ghostnode instagram“, Aufruf aus „ghostnode update“ (nur wenn eingerichtet), Unterbefehle erlaubt"
+grep -q 'instagram \[status|schluessel|update|zugang|aus\]' "$SCRIPT" && grep -q 'compgen -W "status schluessel update zugang aus"' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -qF 'DirectoryMatch "^$WEB_DIR/(\.git|data|inc|tools|server|ext)(/|$)"' "$SCRIPT"; t $(( $? == 0 )) "Apache: ext/ nie direkt ausliefern"
+
+echo "instagram_root_test: $PASS ok, $FAILN Fehler"
+[ "$FAILN" = 0 ]
