@@ -3536,6 +3536,15 @@ pel_env() {   # .env einmal anlegen (APP_KEY per artisan, Datenbank-Zugang zufä
         chown "$PEL_USER:$PEL_USER" "$env"; chmod 600 "$env"
         ok ".env angelegt (Datenbank-Zugang zufällig, nur in $env und $PEL_SECRETS)"
     fi
+    # 9.5.3: .env kann aus der Panel-Vorlage stammen (APP_URL=http://panel.test, Web-Installer an, kein DB-Zugang) → eigene Werte erzwingen
+    if ! grep -qx "APP_URL=https://$PEL_HOST" "$env" || ! grep -qx 'APP_INSTALLED=true' "$env" || ! grep -qx 'APP_ENV=production' "$env"; then
+        local kv
+        for kv in APP_ENV=production APP_DEBUG=false "APP_URL=https://$PEL_HOST" APP_INSTALLED=true APP_LOCALE=de "APP_TIMEZONE=$TZ_NAME" \
+                  CACHE_STORE=file SESSION_DRIVER=file SESSION_SECURE_COOKIE=true QUEUE_CONNECTION=database; do pel_env_set "${kv%%=*}" "${kv#*=}"; done
+        [ "$PEL_DB" = sqlite ] && { pel_env_set DB_CONNECTION sqlite; pel_env_set DB_DATABASE database.sqlite; }
+        pel_artisan optimize:clear --no-interaction >/dev/null 2>&1 || true
+        ok ".env angepasst: Adresse https://$PEL_HOST, Web-Installer aus (Einrichtung macht dieses Script)"
+    fi
     if [ "$PEL_DB" = sqlite ] && [ ! -f "$PEL_DIR/database/database.sqlite" ]; then install -o "$PEL_USER" -g "$PEL_USER" -m 0640 /dev/null "$PEL_DIR/database/database.sqlite"; fi
     if ! grep -q '^APP_KEY=base64:' "$env"; then pel_artisan key:generate --force --no-interaction >/dev/null || die "APP_KEY konnte nicht erzeugt werden."; ok "APP_KEY erzeugt"; fi
 }
@@ -3549,15 +3558,12 @@ pel_env_set() {   # pel_env_set KEY WERT – Zeile in der Panel-.env setzen/erg�
 pel_db_setup() {
     [ "$PEL_DB" = mariadb ] || return 0
     local env=$PEL_DIR/.env
-    if [ -f "$env" ] && grep -q '^DB_CONNECTION=sqlite' "$env"; then   # früher mit SQLite eingerichtet → dabei bleiben (Daten liegen dort)
-        PEL_DB=sqlite; warn "Panel-.env nutzt SQLite – bleibt bei SQLite (Daten liegen in database/database.sqlite)."; return 0
-    fi
     local envpw; envpw=$(sed -n 's/^DB_PASSWORD=//p' "$env" 2>/dev/null | head -n1 | sed "s/^[\"']//; s/[\"']\$//")
     PEL_DB_PASS=${PEL_DB_PASS:-$envpw}
     if [ -z "$PEL_DB_PASS" ]; then   # 9.5.3: fehlt überall → neues zufälliges Passwort (wird unten per ALTER USER gesetzt)
         PEL_DB_PASS=$(rand 32); ok "Datenbank-Passwort des Panels fehlte – neues erzeugt (nur in $env und $PEL_SECRETS)"
     fi
-    if [ "$envpw" != "$PEL_DB_PASS" ] && [ -f "$env" ]; then   # .env muss zum Passwort passen, das unten gesetzt wird
+    if [ -f "$env" ] && { [ "$envpw" != "$PEL_DB_PASS" ] || ! grep -qx 'DB_CONNECTION=mariadb' "$env"; }; then   # .env muss zum Passwort passen, das unten gesetzt wird
         pel_env_set DB_CONNECTION mariadb; pel_env_set DB_HOST localhost; pel_env_set DB_PORT 3306; pel_env_set DB_SOCKET /run/mysqld/mysqld.sock
         pel_env_set DB_DATABASE "$PEL_DB_NAME"; pel_env_set DB_USERNAME "$PEL_DB_USER"; pel_env_set DB_PASSWORD "$PEL_DB_PASS"
     fi
