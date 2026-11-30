@@ -25,7 +25,7 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 | `web`, `db`, `ftp`, `mail`, `cron` | nur Rolle `alles`: Webseite, MariaDB, Poster-FTPS, Mailversand, Aufgabenplaner alle 5 min | `https://<domain>` |
 | `social` (optional) | Mastodon über Docker Compose – nur mit `ghostnode mastodon install` bzw. `install --rolle=social` (siehe „Mastodon“) | `https://social.<domain>` |
 
-Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`).
+Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“.
 
 ## Vorher: DNS
 
@@ -154,6 +154,50 @@ Später geht das mit: `… olddb` (erneut versuchen), `… olddb --force` (neu h
 
 In Plesk muss beim Datenbank-Benutzer der Fernzugriff erlaubt sein, entweder von der IP des neuen Servers oder von „beliebig“.
 
+## Cloud-Kopie der Backups (optional)
+
+Das tägliche Backup bleibt zuerst auf dem Server (`/var/backups/ghostnode`). Auf Wunsch kommt eine zweite Kopie in eine Cloud – damit ist es auch dann noch da, wenn der Server selbst ausfällt. Ohne `ghostnode cloud einrichten` ändert sich nichts.
+
+```bash
+ghostnode cloud einrichten   # nur im Terminal: rclone installieren, Zugang anlegen (rclone config), Ziel/Ordner/Anzahl wählen, Test
+ghostnode cloud status       # an/aus, Ziel und Typ (drive, s3 …), letzter Lauf, letzter Erfolg – nie Tokens oder Schlüssel
+ghostnode cloud test         # kleine Testdatei hochladen, zurücklesen, löschen
+ghostnode cloud jetzt        # neuestes Backup sofort hochladen
+ghostnode cloud liste        # Backups in der Cloud (Name, Größe, Datum)
+ghostnode cloud aus          # ausschalten (Zugang bleibt); „aus --zugang-loeschen“ löscht auch rclone.conf (mit Bestätigung)
+ghostnode cloud an           # wieder einschalten
+```
+
+- **Nur verschlüsselt:** hochgeladen wird ausschließlich `ghostnode-*.tar.age` (age an die öffentlichen Schlüssel in `/etc/ghostnode/backup-recipients.txt`, siehe `server/SECURITY.md`); die Datei muss außerdem mit einem age-Kopf beginnen. Ist das neueste Backup unverschlüsselt (`.tar`), wird **nichts** hochgeladen und `status`/`check` warnen. Der private Schlüssel liegt nie auf dem Server – ein Zugriff auf die Cloud allein reicht also nicht zum Lesen.
+- **Täglich:** `ghostnode-backup` (03:17) ruft nach einem erfolgreichen Backup (Code 0, oder 3 = nur der Spiegel in die alte MySQL fehlte) `/usr/local/sbin/ghostnode-cloud-upload` auf: `rclone copyto --immutable` (eine vorhandene Datei gleichen Namens wird nie überschrieben), danach Vergleich der Größe in der Cloud. Ein Fehler der Cloud-Kopie ändert den Code des Backups nicht; er steht in `/var/lib/ghostnode/cloud.status` und im Admin-Bereich (🖥 Server → Backups), `ghostnode check` warnt, wenn der letzte Erfolg älter als 2 Tage ist.
+- **Aufräumen:** in der Cloud bleiben die neuesten `CLOUD_KEEP` (Standard 14) Dateien `ghostnode-*.tar.age` im Zielordner. Andere Dateien im Ordner (und Unterordner) fasst das Script nie an.
+- **Anbieter:** alles, was rclone kann – Google Drive (`drive`), OneDrive (`onedrive`), Dropbox (`dropbox`), S3-kompatibel (`s3`: Backblaze B2, Hetzner Object Storage, Wasabi …), `b2`, Hetzner Storage Box (`sftp`, am besten mit SSH-Schlüssel). Google Drive/OneDrive/Dropbox brauchen eine Anmeldung im Browser: bei „Use web browser to automatically authenticate?“ `n` wählen, auf dem eigenen PC `rclone authorize "drive"` (bzw. `"onedrive"`, `"dropbox"`) ausführen und den Token-Block im Server-Terminal einfügen. Für Google Drive reicht der Bereich `drive.file`; für S3/B2 einen Schlüssel nur für den einen Bucket anlegen.
+- **Dateien:** Zugang `/etc/ghostnode/rclone.conf` (0600, nur root – enthält Tokens/Schlüssel), Einstellungen `/etc/ghostnode/cloud.conf` (ohne Geheimnisse: `CLOUD_ENABLED`, `CLOUD_REMOTE`, `CLOUD_TYPE`, `CLOUD_DIR` = `ghostnode-backups`, `CLOUD_KEEP` = 14, `CLOUD_BWLIMIT` – leer = unbegrenzt, z. B. `10M` oder `4M:20M` für hoch:runter). Beide liegen im Backup (`einstellungen.tar.gz`) – verschlüsselt.
+- **Version:** rclone wird als feste Version aus der offiziellen GitHub-Veröffentlichung geladen und per SHA-256 geprüft (`RCLONE_VERSION`, `RCLONE_SHA256_AMD64/ARM64` oben im Script; bei falscher Prüfsumme bleibt alles, wie es war). Nicht das Debian-Paket – das ist für die Änderungen bei Google Drive zu alt. `ghostnode update` hält die feste Version, solange die Cloud-Kopie an ist.
+
+**Wiederherstellen aus der Cloud:**
+
+```bash
+ghostnode cloud liste                                    # Namen der Backups in der Cloud
+rclone --config /etc/ghostnode/rclone.conf copy "ZIEL:ghostnode-backups/ghostnode-<datum>.tar.age" /root/
+# oder auf dem eigenen PC (eigene rclone-Anmeldung) bzw. direkt über die Weboberfläche des Anbieters herunterladen
+```
+
+Entschlüsseln **nur auf dem eigenen Rechner** (dort liegt der private Schlüssel, nie auf dem Server):
+
+```bash
+age -d -i ghostnode-backup.key ghostnode-<datum>.tar.age > ghostnode-<datum>.tar
+tar -xf ghostnode-<datum>.tar   # datenbank.sql.gz, webseite-data.tar.gz, bot-data.tar.gz, mumble.tar.gz, einstellungen.tar.gz …
+```
+
+Danach die benötigten Teile auf den (neuen) Server kopieren – z. B. mit `… migrate --db=datenbank.sql.gz --files=webseite-data.tar.gz`.
+
+**Lizenz:**
+
+| Teil | Version | Lizenz |
+|---|---|---|
+| rclone (github.com/rclone/rclone, offizielle Release-ZIP) | 1.76.0 (`RCLONE_VERSION`) | MIT – eigenständiges Programm, unverändert; das Script lädt und startet es nur |
+
 ## Mastodon (optional)
 
 Eigener Mastodon-Server auf **`social.<domain>`** (eigene Subdomain, weil die Hauptdomain schon das ActivityPub/WebFinger der Webseite beantwortet – `ap.php`, `/.well-known/webfinger`). Ohne den Befehl ändert sich auf dem Server nichts.
@@ -240,6 +284,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/zugaenge.txt` | erzeugte Zugänge (Datenbank, Poster-FTPS, Mumble-SuperUser), nur root (0600); `/root/ghostnode-zugaenge.txt` ist nur noch ein Verweis darauf. Passwörter erscheinen nie auf dem Bildschirm oder in Cron-/Update-Protokollen – dort steht nur dieser Pfad |
 | `/etc/ghostnode/tune.conf` | eigene Werte für die Feinabstimmung (PHP-FPM, MariaDB) |
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
+| `/etc/ghostnode/cloud.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.status` | nur mit Cloud-Kopie: Ziel (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis |
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
 
 Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
