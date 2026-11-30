@@ -26,7 +26,7 @@ return [
             $h .= '<li class="gx-row' . ($r['read_at'] === null ? ' is-new' : '') . '"><span class="gx-ic">✉</span><span class="gx-main"><a href="postfach.php?id=' . (int)$r['id'] . '" data-no-i18n>'
                 . e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)') . '</a><small data-no-i18n>' . e($from) . ' · ' . date('d.m. H:i', (int)$r['received']) . '</small></span></li>';
         }
-        if (!$c['n']) $h .= '<li class="wg-empty">Keine Nachrichten. Deine Adresse: <code data-no-i18n>' . e(inbox_address($uid)) . '</code></li>';
+        if (!$c['n']) $h .= '<li class="wg-empty">Keine Nachrichten. Deine Adresse: <code data-no-i18n>' . e(inbox_user_address($u)) . '</code></li>';
         return $h . '</ul><a class="wg-more" href="postfach.php">Zum Postfach →</a>';
     },
     'action' => function (WidgetCtx $w, string $op, array $in): ?string {

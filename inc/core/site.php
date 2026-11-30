@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 5;
+const SITE_SCHEMA_VERSION = 6;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -75,6 +75,7 @@ const PERMISSIONS = [
     'spaces.manage'          => ['Community-Räume (Dienst für fremde Gruppen/Clubs): Dienst einschalten, Grenzen, Räume sperren/entsperren, Missbrauchs-Meldungen – ohne Zugriff auf Mitglieder und Inhalte der Räume', 'Community'],
     'automod.review'         => ['Automatische Moderation der Webseite: markierte Inhalte (Rückmeldungen, Profiltexte) prüfen – freigeben, ablehnen, Einsprüche entscheiden', 'Community'],
     'automod.manage'         => ['Automatische Moderation der Webseite: Regeln einstellen (Wortliste, Links, Spam, Raten-Ausreißer, Meldeschwelle)', 'Community'],
+    'mail.send'              => ['📧 Mailserver: aus dem Postfach E-Mails nach außen schreiben und beantworten (Absender nur die eigene Adresse, höchstens 10 Empfänger je Mail und 50 am Tag, protokolliert)', 'Community'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
 
@@ -269,6 +270,37 @@ function site_migrate(PDO $db): void {
             );
             CREATE INDEX IF NOT EXISTS idx_webauthn_user ON webauthn_credentials(user_id);
             ALTER TABLE users ADD COLUMN sec_level TEXT NOT NULL DEFAULT '';
+        ");
+    }
+    if ($version < 6) {
+        // 9.7: öffentlicher Mailserver (Phase 2, inc/modules/inbox.php) – Spam-Markierung + Empfangsadresse je Mail, alte Adressen nach
+        // einer Umbenennung (90 Tage), gesendete Mails (Tagesgrenze zählt auch gelöschte: Zeile bleibt, Inhalt wird geleert)
+        $db->exec("
+            ALTER TABLE inbox_mail ADD COLUMN spam INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE inbox_mail ADD COLUMN rcpt TEXT NOT NULL DEFAULT '';
+            ALTER TABLE inbox_mail ADD COLUMN kind TEXT NOT NULL DEFAULT '';
+            CREATE TABLE IF NOT EXISTS inbox_alias (
+                local      TEXT PRIMARY KEY,
+                user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created    INTEGER NOT NULL DEFAULT 0,
+                expires    INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_inbox_alias_user ON inbox_alias(user_id);
+            CREATE TABLE IF NOT EXISTS inbox_sent (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                from_addr   TEXT NOT NULL DEFAULT '',
+                to_addrs    TEXT NOT NULL DEFAULT '',
+                subject     TEXT NOT NULL DEFAULT '',
+                body_text   TEXT NOT NULL DEFAULT '',
+                sent_at     INTEGER NOT NULL DEFAULT 0,
+                message_id  TEXT NOT NULL DEFAULT '',
+                rcpt_count  INTEGER NOT NULL DEFAULT 0,
+                status      TEXT NOT NULL DEFAULT 'sent',
+                reply_to    INTEGER,
+                deleted_at  INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_inbox_sent_user ON inbox_sent(user_id, sent_at);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

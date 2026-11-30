@@ -505,6 +505,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         if ($e = auth_validate_password($pw, $pw, $username)) throw new InvalidArgumentException($e);
                         $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime') WHERE id = ?")->execute([password_hash($pw, PASSWORD_DEFAULT), $uid]);
                     }
+                    if (strtolower((string)$was['username']) !== strtolower($username)) {   // 9.7: alte Mail-Adresse bleibt 90 Tage als Alias
+                        require_once __DIR__ . '/inc/modules/inbox.php';
+                        try { if (inbox_alias_on_rename($uid, (string)$was['username'], $username)) audit('Postfach: alte Adresse bleibt Alias', $was['username'] . ' → ' . $username . ' (' . MAIL_ALIAS_DAYS . ' Tage)', 'info'); } catch (Throwable $e) { error_log('inbox alias: ' . $e->getMessage()); }
+                    }
                     if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid);   // neu anmelden lassen
                     if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));

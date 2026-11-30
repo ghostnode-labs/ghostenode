@@ -8,18 +8,19 @@
 
 const SV_ADMIN_TABS = ['server' => ['🖥', 'Server', 'system.manage']];
 const SV_DIR = '/var/lib/ghostnode';
-const SV_SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon'];
+const SV_SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'postfix', 'rspamd'];
 const SV_ACTIONS = ['backup' => '💾 Backup jetzt', 'update' => '⬆ Alles aktualisieren (GitHub)', 'check' => '🩺 Prüfung', 'certs' => '🔒 Zertifikate erneuern', 'watchdog' => '🐕 Wächter jetzt',
     'apt_upgrade' => '🧩 System-Updates einspielen', 'reboot' => '🔁 Server neu starten'];
 /** Aufträge mit Argument (geprüft hier und noch einmal im Agent) */
-const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'pel_local_login', 'mstdn_local_login'];
+const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'pel_local_login', 'mstdn_local_login', 'mail_server'];
 const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Webseite)', 'php-fpm' => 'PHP-FPM', 'mariadb' => 'MariaDB (Datenbank)',
     'ghostnode-live' => 'Live-Dienst (Echtzeit)', 'ghostnode-bot' => 'Discord-Bot', 'ghostnode-hr' => 'HypeRate-Weiterleitung', 'coturn' => 'TURN (Anrufe)', 'mumble-server' => 'Mumble (Voice)',
-    'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)'];
+    'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)', 'postfix' => 'Postfix (Mail)', 'rspamd' => 'rspamd (Spamfilter)'];
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/cloud_card.php';
 require_once __DIR__ . '/fdroid_card.php';
+require_once __DIR__ . '/mail_card.php';
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -49,6 +50,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'f2b_unban': return (bool)filter_var($arg, FILTER_VALIDATE_IP);
         case 'logs': return in_array($arg, SV_SERVICES, true);
         case 'pel_local_login': case 'mstdn_local_login': return in_array($arg, ['an', 'aus'], true);   // eigene Anmeldung ein-/ausblenden (SSO)
+        case 'mail_server': return in_array($arg, ['an', 'aus'], true);   // 9.7: öffentlicher Mailserver (ghostnode mail an|aus)
     }
     return $arg === '';
 }
@@ -133,7 +135,7 @@ function sv_request(string $action, string $arg = '', string $otp = ''): string 
         throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.');
     @chmod($f, 0660);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info');
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info');
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -342,6 +344,8 @@ function admin_server_view(): void {
         <?= sv_fdroid_card() ?>
         <?= sv_pelican_card($s['pelican'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
         <?= sv_mastodon_card($s['mastodon'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
+        <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
+        <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
         <?= sv_procs_panel() ?>
     </div>
     <script src="assets/js/sv-procs.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-procs.js') ?>"></script>

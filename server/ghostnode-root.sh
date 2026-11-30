@@ -45,7 +45,7 @@
 #  Optionen:
 #    --yes            keine Rückfragen (Werte aus /etc/ghostnode/setup.conf bzw. Umgebung)
 #    --no-tls         keine Zertifikate holen (Test / DNS noch nicht umgestellt)
-#    --only=a,b       nur diese Teile (web,db,tls,hr,bot,turn,voice,ftp,mail,cron,fw,postfach)
+#    --only=a,b       nur diese Teile (web,db,tls,hr,bot,turn,voice,ftp,mail,cron,fw,postfach) – „ghostnode mail an“ (9.7) gehört zu postfach
 #    --skip=a,b       diese Teile auslassen (music = Musik-Dienst Lavalink für den Bot)
 #
 #  Neben Pterodactyl (Panel + Wings) oder einem anderen nginx: wird automatisch erkannt. Dann bleibt nginx vorne auf 80/443
@@ -180,6 +180,8 @@ ${b}Einstellungen${z}
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
+  mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
+       relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
@@ -217,7 +219,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser pma pelican mastodon login usedb olddb migrate postfach instagram fdroid install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser pma pelican mastodon login usedb olddb migrate postfach mail instagram fdroid install cli help" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -234,6 +236,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status einrichten test jetzt liste an aus" -- "$cur"))
     elif [ "$prev" = postfach ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status test an aus" -- "$cur"))
+    elif [ "$prev" = mail ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status an aus init dns check test-ausgang relay virenscan sperrlisten" -- "$cur"))
     elif [ "$prev" = instagram ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status schluessel update zugang aus" -- "$cur"))
     elif [ "$prev" = fdroid ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -280,6 +284,7 @@ for a in "$@"; do
            [ "$CMD" = cloud ] && continue      # Unterbefehl, --zugang-loeschen
            [ "$CMD" = mastodon ] && continue   # Unterbefehl, @name, E-Mail, --daten-loeschen, --host=
            [ "$CMD" = postfach ] && continue   # status|test ID|an|aus
+           [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
            [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
            [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
@@ -2548,7 +2553,7 @@ def log(line):
     try:
         fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600); os.write(fd, (time.strftime('%F %T ') + line + '\n').encode('utf-8', 'replace')); os.close(fd)
     except Exception: pass
-SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon']
+SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'postfix', 'rspamd']
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 3600),   # 1 h: mit Cloud-Kopie dauert das Hochladen großer Backups länger
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
@@ -2708,6 +2713,46 @@ def disks(c):   # je Dateisystem einmal: System, Webseite, Datenbank, Backups, D
             seen[dev] = {'mount': m, 'labels': [label], 'total': du.total, 'used': du.used, 'free': du.free}; out.append(seen[dev])
         except Exception: pass
     return out
+def kv_on(f, key):
+    # „KEY='1'“ in einer Einstellungsdatei des Root-Scripts (save_kv)?
+    try: return any(l.strip() == "%s='1'" % key for l in open(f))
+    except Exception: return False
+def svc_wanted(n):
+    # Postfix nur mit eingeschaltetem Postfach, rspamd nur mit Mailserver – sonst wären sie absichtlich aus und würden als Fehler gemeldet
+    if n == 'postfix': return kv_on('/etc/ghostnode/postfach.conf', 'PF_ON')
+    if n == 'rspamd': return kv_on('/etc/ghostnode/mail.conf', 'MAIL_ON')
+    return True
+MAIL_COUNTS = S + '/mail-counts.json'
+def mail_counts(now=None, journal=None):
+    # 9.7: Zahlen der letzten 24 h aus dem Postfix-Protokoll (nur Summen, keine Adressen) – höchstens alle 5 Minuten neu gezählt
+    now = time.time() if now is None else now
+    try:
+        if now - os.path.getmtime(MAIL_COUNTS) < 300: return json.load(open(MAIL_COUNTS))
+    except Exception: pass
+    if journal is None:
+        rc, journal = sh(['journalctl', '-u', 'postfix@-', '--since', '-24h', '--no-pager', '-o', 'cat'], 60)
+        if rc: return None
+    c = {'in': 0, 'out': 0, 'rejected': 0, 'bounced': 0}
+    for l in journal.splitlines():
+        if 'status=sent' in l: c['in' if 'relay=gnpostfach' in l else 'out'] += 1
+        elif 'status=bounced' in l: c['bounced'] += 1
+        elif 'NOQUEUE: reject' in l or 'milter-reject' in l: c['rejected'] += 1
+    try:
+        with open(MAIL_COUNTS + '.tmp', 'w') as f: json.dump(c, f)
+        os.replace(MAIL_COUNTS + '.tmp', MAIL_COUNTS)
+    except Exception: pass
+    return c
+def mail_queue():
+    rc, o = sh(['postqueue', '-j'], 20)
+    return len([l for l in o.splitlines() if l.strip().startswith('{')]) if rc == 0 else None
+def mail_info():
+    m = json.load(open(S + '/mail.json'))
+    if not isinstance(m, dict): return None
+    keep = {k: m.get(k) for k in ('on', 'domain', 'relay', 'rbl', 'virus', 'tls', 'dkim', 'dkim_selector', 'dns', 'dns_time', 'updated', 'direct_ok')}
+    keep['postfix'] = active('postfix') if exists('postfix') else None
+    keep['rspamd'] = active('rspamd') if exists('rspamd') else None
+    if keep.get('on'): keep['queue'] = mail_queue(); keep['last24'] = mail_counts()
+    return keep
 def status():
     c = conf(); now = int(time.time())
     mem = {}
@@ -2720,7 +2765,7 @@ def status():
            'cpus': os.cpu_count(), 'mem': {'total': mem.get('MemTotal', 0), 'avail': mem.get('MemAvailable', 0)},
            'swap': {'total': mem.get('SwapTotal', 0), 'free': mem.get('SwapFree', 0)},
            'disk': {'total': du.total, 'used': du.used, 'free': du.free}, 'disks': disks(c),
-           'services': [{'name': n, 'active': active(n)} for n in SERVICES if exists(n)], 'cron': [], 'backups': [], 'versions': {}}
+           'services': [{'name': n, 'active': active(n)} for n in SERVICES if exists(n) and svc_wanted(n)], 'cron': [], 'backups': [], 'versions': {}}
     for f in sorted(glob.glob(S + '/cron-*.status')):
         try: t, rc = open(f).read().split(); out['cron'].append({'name': os.path.basename(f)[5:-7], 'time': int(t), 'rc': int(rc)})
         except Exception: pass
@@ -2766,6 +2811,10 @@ def status():
             m['unit'] = active('ghostnode-mastodon') if exists('ghostnode-mastodon') else None
             out['mastodon'] = m
     except Exception: pass
+    try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
+        mi = mail_info()
+        if mi: out['mail'] = mi
+    except Exception: pass
     try: out['cloud'] = cloud_info()
     except Exception as e: out['cloud'] = {'configured': False, 'error': str(e)[:200]}
     out['otp'] = os.path.exists(OTP_KEY)   # 9.6: Webseite zeigt das Feld „Server-Code“ nur, wenn der Agent ihn auch verlangt
@@ -2803,6 +2852,9 @@ def special_action(act, arg):
     if act in ('pel_local_login', 'mstdn_local_login'):   # eigene Anmeldung ein-/ausblenden: „an“ = Name+Passwort zeigen (= SSO-Automatik aus)
         if arg not in ('an', 'aus'): return (['sh', '-c', 'echo "Ungültige Angabe (an|aus)"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'pelican' if act == 'pel_local_login' else 'mastodon', 'sso', 'aus' if arg == 'an' else 'an'], 180)
+    if act == 'mail_server':   # 9.7: öffentlicher Mailserver an/aus (ghostnode mail an|aus) – nur diese zwei Werte
+        if arg not in ('an', 'aus'): return (['sh', '-c', 'echo "Ungültige Angabe (an|aus)"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'mail', arg, '--yes'], 900)
     if act == 'apt_upgrade': return (['sh', '-c', 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -q -o Dpkg::Options::=--force-confold upgrade'], 1800)
     if act == 'reboot': return (['shutdown', '-r', '+1', 'GhostNode: Neustart aus dem Admin-Panel'], 30)
     return None
@@ -3092,13 +3144,14 @@ setup_tls() {
     fi
     local names=() n
     local all=("$HR_HOST" "$BOT_HOST" "$TURN_HOST" "$VOICE_HOST"); if want web; then all=("$DOMAIN" "www.$DOMAIN" "${all[@]}"); fi
+    local mh=""; if want web && declare -F pf_mail_on >/dev/null && pf_mail_on; then mh=mail.$(pf_mail_domain); all+=("$mh"); fi   # 9.7: TLS für den Mailserver
     for n in "${all[@]}"; do
         if dns_ok "$n"; then names+=(-d "$n"); else warn "$n zeigt (noch) nicht auf diesen Server – ausgelassen."; fi
     done
     [ ${#names[@]} -gt 0 ] || { warn "Kein Name zeigt auf diesen Server – DNS prüfen, dann $0 certs"; return; }
     # turn.<domain> braucht einen (leeren) Webserver-Eintrag für die Prüfung
-    if [[ " ${names[*]} " == *" $TURN_HOST "* ]] || [[ " ${names[*]} " == *" $VOICE_HOST "* ]]; then
-        if [ "$FRONT" = nginx ]; then nginx_site ghostnode-turn "$TURN_HOST $VOICE_HOST" 0 redirect
+    if [[ " ${names[*]} " == *" $TURN_HOST "* ]] || [[ " ${names[*]} " == *" $VOICE_HOST "* ]] || { [ -n "$mh" ] && [[ " ${names[*]} " == *" $mh "* ]]; }; then
+        if [ "$FRONT" = nginx ]; then nginx_site ghostnode-turn "$TURN_HOST $VOICE_HOST${mh:+ $mh}" 0 redirect
         else
             printf '<VirtualHost *:80>\n    ServerName %s\n    Redirect 302 / https://%s/\n</VirtualHost>\n' "$TURN_HOST" "$DOMAIN" > /etc/apache2/sites-available/ghostnode-turn.conf
             a2ensite -q ghostnode-turn >/dev/null; svc reload apache2
@@ -3124,6 +3177,7 @@ install -m 0640 "$L/fullchain.pem" "$L/privkey.pem" /etc/coturn/certs/
 chgrp -R turnserver /etc/coturn/certs 2>/dev/null || true
 chgrp mumble-server /etc/ghostnode/tls /etc/ghostnode/tls/*.pem 2>/dev/null && chmod 750 /etc/ghostnode/tls
 for s in coturn vsftpd mumble-server; do (systemctl try-restart "$s" || service "$s" restart) >/dev/null 2>&1 || true; done
+(systemctl try-reload-or-restart postfix || true) >/dev/null 2>&1
 for s in apache2 nginx; do (systemctl try-reload-or-restart "$s" || service "$s" reload) >/dev/null 2>&1 || true; done
 EOF
     chmod 755 /etc/letsencrypt/renewal-hooks/deploy/ghostnode.sh
@@ -5575,8 +5629,9 @@ cmd_cloud() {   # ghostnode cloud [status|einrichten|test|jetzt|liste|an|aus [--
 #   • gibt Mails an andere Domains über das vorhandene SMTP-Konto (SMTP_* aus secrets.env, wie msmtp) weiter – ohne SMTP-Konto: klare Ablehnung.
 # Kein offenes Relay (mynetworks = Loopback + dieses Docker-Netz), Port 25 nie öffentlich in ufw, keine MX-Einträge nötig.
 # msmtp bleibt für PHP mail() (sendmail_path im PHP-FPM-Pool/CLI zeigt schon auf msmtp, setup_web); Postfix ersetzt nur das Paket msmtp-mta.
-# Phase 2 (eigener Mail-Hoster mit öffentlichem MX, DKIM/SPF/DMARC, Spamfilter, IMAP) ändert nur die „Eingang“-Funktionen
-# (pf_in_interfaces, pf_in_networks, pf_in_restrictions, pf_in_domains) und ergänzt postscreen/rspamd – Zustellung bleibt gleich.
+# Phase 2 (9.7, Block „gn-mail“, „ghostnode mail an“): öffentlicher MX für <name>@<domain>, postscreen/rspamd, DKIM/SPF/DMARC. Ändert nur
+# die „Eingang“-Funktionen (pf_in_interfaces, pf_in_domains) und schreibt main.cf/master.cf über mail_main_cf/mail_master_cf_merge –
+# Zustellung (Pipe → tools/inbox-deliver.php) bleibt gleich. pf_in_networks (wer weiterleiten darf) bleibt immer lokal.
 PF_CONF=$CONF_DIR/postfach.conf
 PF_CONF_VARS=(PF_ON PF_DOMAIN PF_MSTDN_NET)
 PF_POSTFIX_DIR=/etc/postfix
@@ -5590,20 +5645,25 @@ PF_NET_GW=10.95.25.1
 PF_NET_BRIDGE=gn-mail0                             # fester Name der Bridge → eindeutige Firewall-Regel
 PF_DROPIN_DIR=/etc/systemd/system/postfix@-.service.d
 
+MAIL_CONF=$CONF_DIR/mail.conf                      # Phase 2 (Block gn-mail): MAIL_ON='1' = öffentlicher Mailserver
+pf_mail_on() { [ -f "$MAIL_CONF" ] && grep -qx "MAIL_ON='1'" "$MAIL_CONF"; }
+pf_mail_domain() { local d; d=$(sed -n "s/^MAIL_DOMAIN='\([a-z0-9.-]*\)'$/\1/p" "$MAIL_CONF" 2>/dev/null | head -1); echo "${d:-${DOMAIN:-example.org}}"; }
+
 pf_load() { if [ -f "$PF_CONF" ]; then . "$PF_CONF"; fi; PF_ON=${PF_ON:-1}; PF_DOMAIN=${PF_DOMAIN:-post.${DOMAIN:-example.org}}; PF_MSTDN_NET=${PF_MSTDN_NET:-0}; return 0; }
 pf_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$PF_CONF" "${PF_CONF_VARS[@]}"; chmod 640 "$PF_CONF"; }
 pf_enabled() { [ -f "$PF_CONF" ] && pf_load && [ "$PF_ON" = 1 ]; }
 pf_net_exists() { command -v docker >/dev/null 2>&1 && docker network inspect "$PF_NET_NAME" >/dev/null 2>&1; }
 
 # ---- Eingang (Phase 1: nur lokal) – die einzigen Stellen, die eine spätere öffentliche Annahme ändern müsste
-pf_in_interfaces() {   # pf_in_interfaces MIT_BRIDGE(0|1) – nie 0.0.0.0/all
+pf_in_interfaces() {   # pf_in_interfaces MIT_BRIDGE(0|1) – Phase 1 nie 0.0.0.0/all; nur der öffentliche Mailserver (Phase 2) lauscht überall
+    if pf_mail_on; then echo "all"; return; fi
     if [ "${1:-0}" = 1 ]; then echo "127.0.0.1, $PF_NET_GW"; else echo "127.0.0.1"; fi
 }
 pf_in_networks() {     # pf_in_networks MIT_BRIDGE(0|1) – wer weiterleiten darf: nur Loopback + Docker-Netz der Dienste
     if [ "${1:-0}" = 1 ]; then echo "127.0.0.0/8 $PF_NET_SUBNET"; else echo "127.0.0.0/8"; fi
 }
 pf_in_restrictions() { echo "permit_mynetworks, reject_unauth_destination"; }
-pf_in_domains() { echo "$PF_DOMAIN"; }   # Domains, die Postfix annimmt und ins Postfach zustellt
+pf_in_domains() { if pf_mail_on; then echo "$PF_DOMAIN $(pf_mail_domain)"; else echo "$PF_DOMAIN"; fi; }   # Domains, die Postfix annimmt und ins Postfach zustellt
 
 pf_relay_ok() {   # SMTP-Konto für Mails nach außen brauchbar? (kein Leerzeichen/Zeilenumbruch in Benutzer/Passwort – texthash-Format)
     [ -n "${SMTP_HOST:-}" ] && [ -n "${SMTP_USER:-}" ] && [ -n "${SMTP_PASS:-}" ] || return 1
@@ -5614,6 +5674,7 @@ pf_relay_ok() {   # SMTP-Konto für Mails nach außen brauchbar? (kein Leerzeich
 
 pf_main_cf() {   # pf_main_cf MIT_BRIDGE(0|1) RELAY(0|1) → main.cf auf stdout (enthält keine Geheimnisse)
     local br=${1:-0} relay=${2:-0}
+    if pf_mail_on && declare -F mail_main_cf >/dev/null; then mail_main_cf "$br" "$relay"; return; fi   # Phase 2: eigener, öffentlicher Teil
     cat <<EOF
 # erzeugt von ghostnode-root.sh (ghostnode postfach) – nicht von Hand ändern, wird bei install/update neu geschrieben
 # Internes Postfach: nur lokale Annahme (127.0.0.1 + Docker-Netz $PF_NET_NAME), Zustellung u<ID>@$PF_DOMAIN → Webseite
@@ -5650,8 +5711,19 @@ transport_maps = texthash:$PF_TRANSPORT_MAP
 ${PF_TRANSPORT}_destination_recipient_limit = 1
 EOF
     if [ "$relay" = 1 ]; then
-        local wrap=no lvl=encrypt; [ "${SMTP_PORT:-587}" = 465 ] && wrap=yes
+        pf_relay_cf
+    else
         cat <<EOF
+
+# ---- Nach außen: kein SMTP-Konto eingerichtet → klare Ablehnung statt Warteschlange
+default_transport = error:5.7.1 Kein Mailversand nach aussen eingerichtet (ghostnode secrets: SMTP_HOST/SMTP_USER/SMTP_PASS)
+relay_transport = error:5.7.1 Kein Mailversand nach aussen eingerichtet (ghostnode secrets: SMTP_HOST/SMTP_USER/SMTP_PASS)
+EOF
+    fi
+}
+pf_relay_cf() {   # Weitergabe nach außen über das SMTP-Konto (Phase 1 und Phase 2 mit MAIL_RELAY=1)
+    local wrap=no lvl=encrypt; [ "${SMTP_PORT:-587}" = 465 ] && wrap=yes
+    cat <<EOF
 
 # ---- Nach außen: über das SMTP-Konto aus secrets.env (Zugang nur in $PF_SASL)
 relayhost = [$SMTP_HOST]:${SMTP_PORT:-587}
@@ -5663,14 +5735,6 @@ smtp_tls_security_level = $lvl
 smtp_tls_wrappermode = $wrap
 smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
 EOF
-    else
-        cat <<EOF
-
-# ---- Nach außen: kein SMTP-Konto eingerichtet → klare Ablehnung statt Warteschlange
-default_transport = error:5.7.1 Kein Mailversand nach aussen eingerichtet (ghostnode secrets: SMTP_HOST/SMTP_USER/SMTP_PASS)
-relay_transport = error:5.7.1 Kein Mailversand nach aussen eingerichtet (ghostnode secrets: SMTP_HOST/SMTP_USER/SMTP_PASS)
-EOF
-    fi
 }
 pf_master_block() {   # Pipe-Transport (master.cf) – läuft als Web-App-Benutzer, nie als root
     local php; php=$(command -v php 2>/dev/null || echo /usr/bin/php)
@@ -5728,13 +5792,21 @@ setup_postbox() {   # setup_postbox – idempotent (install/update mit Webseite)
     if [ "${PF_MSTDN_NET:-0}" = 1 ] || mstdn_installed 2>/dev/null; then pf_docker_net && br=1; fi
     pf_net_exists && br=1
     PF_MSTDN_NET=$br
+    local mon=0; pf_mail_on && declare -F mail_prepare >/dev/null && mon=1   # Phase 2: öffentlicher Mailserver
     if pf_relay_ok; then relay=1; pf_sasl_write; else rm -f "$PF_SASL"; [ -n "${SMTP_HOST:-}" ] && warn "SMTP-Zugang ungeeignet (Leerzeichen?) – Mails nach außen werden abgelehnt."; fi
+    if [ "$mon" = 1 ]; then mail_load; { [ "$MAIL_RELAY" = 1 ] && [ "$relay" = 1 ]; } || relay=0; fi   # Phase 2: direkt, außer MAIL_RELAY=1
     install -d -m 0755 "$PF_POSTFIX_DIR"
-    printf '# erzeugt von ghostnode-root.sh\n%s %s:\n' "$PF_DOMAIN" "$PF_TRANSPORT" > "$PF_TRANSPORT_MAP"
+    { printf '# erzeugt von ghostnode-root.sh\n%s %s:\n' "$PF_DOMAIN" "$PF_TRANSPORT"; if [ "$mon" = 1 ]; then printf '%s %s:\n' "$(pf_mail_domain)" "$PF_TRANSPORT"; fi; } > "$PF_TRANSPORT_MAP"
+    if [ "$mon" = 1 ]; then mail_prepare || { warn "Mailserver: Empfänger-Liste/Spamfilter nicht bereit – Postfix bleibt unverändert."; return 1; }; fi
     local bak; bak=$(mktemp -d)
     cp -p "$PF_POSTFIX_DIR/main.cf" "$PF_POSTFIX_DIR/master.cf" "$bak/" 2>/dev/null || true
     pf_main_cf "$br" "$relay" > "$PF_POSTFIX_DIR/main.cf.gn"; mv -f "$PF_POSTFIX_DIR/main.cf.gn" "$PF_POSTFIX_DIR/main.cf"
-    if [ -f "$PF_POSTFIX_DIR/master.cf" ]; then pf_master_cf_merge "$PF_POSTFIX_DIR/master.cf" > "$PF_POSTFIX_DIR/master.cf.gn" && mv -f "$PF_POSTFIX_DIR/master.cf.gn" "$PF_POSTFIX_DIR/master.cf"; fi
+    if [ -f "$PF_POSTFIX_DIR/master.cf" ]; then
+        pf_master_cf_merge "$PF_POSTFIX_DIR/master.cf" > "$PF_POSTFIX_DIR/master.cf.gn1"
+        if declare -F mail_master_cf_merge >/dev/null; then mail_master_cf_merge "$PF_POSTFIX_DIR/master.cf.gn1" "$mon" > "$PF_POSTFIX_DIR/master.cf.gn"; rm -f "$PF_POSTFIX_DIR/master.cf.gn1"
+        else mv -f "$PF_POSTFIX_DIR/master.cf.gn1" "$PF_POSTFIX_DIR/master.cf.gn"; fi
+        mv -f "$PF_POSTFIX_DIR/master.cf.gn" "$PF_POSTFIX_DIR/master.cf"
+    fi
     if ! postfix check >/dev/null 2>&1; then
         cp -p "$bak"/main.cf "$bak"/master.cf "$PF_POSTFIX_DIR/" 2>/dev/null || true; rm -rf "$bak"
         warn "Postfix-Konfiguration ungültig – alter Stand zurück (Details: postfix check)."; return 1
@@ -5745,10 +5817,14 @@ setup_postbox() {   # setup_postbox – idempotent (install/update mit Webseite)
         # shellcheck disable=SC2046
         ufw $(pf_ufw_rule) comment 'Postfach (nur Docker-Netz)' >/dev/null 2>&1 || warn "ufw-Regel für $PF_NET_BRIDGE nicht gesetzt – Mastodon erreicht das Postfach dann nicht."
     fi
+    if declare -F mail_apply_host >/dev/null; then mail_apply_host "$mon"; fi   # Phase 2: Port 25 öffentlich, Cron, fail2ban – oder alles davon wieder weg
     svc enable postfix; svc restart postfix
     runuser -u "$APP_USER" -- php "$WEB_DIR/tools/inbox-deliver.php" --set-domain="$PF_DOMAIN" >/dev/null 2>&1 || warn "Domain $PF_DOMAIN nicht in der Webseite gespeichert (Einstellung inbox_domain)."
+    if declare -F mail_apply_host >/dev/null; then runuser -u "$APP_USER" -- php "$WEB_DIR/tools/inbox-deliver.php" --set-mail-domain="$(if [ "$mon" = 1 ]; then pf_mail_domain; fi)" >/dev/null 2>&1 || warn "Mail-Domain nicht in der Webseite gespeichert (Einstellung mail_domain)."; fi
     pf_save
-    if is_active postfix; then ok "Postfach: Postfix lauscht auf $(pf_in_interfaces "$br"), nach außen $([ "$relay" = 1 ] && echo "über $SMTP_HOST" || echo "abgelehnt (kein SMTP-Konto)")"
+    if declare -F mail_state_write >/dev/null; then mail_state_write; fi
+    local outw="abgelehnt (kein SMTP-Konto)"; [ "$mon" = 1 ] && outw="direkt (Port 25)"; [ "$relay" = 1 ] && outw="über $SMTP_HOST"
+    if is_active postfix; then ok "Postfach: Postfix lauscht auf $(pf_in_interfaces "$br"), nach außen $outw"
     else warn "Postfix läuft nicht – journalctl -u postfix@- -n 30"; fi
 }
 
@@ -5800,6 +5876,7 @@ pf_mastodon_prepare() {   # aus mstdn_install: Netz anlegen (Postfix lauscht dan
 pf_status() {
     pf_load
     echo "  Postfach:      $([ "$PF_ON" = 1 ] && [ -f "$PF_CONF" ] && echo an || echo aus) – Adressen u<ID>@$PF_DOMAIN"
+    echo "  Mailserver:    $(if pf_mail_on; then echo "an – <name>@$(pf_mail_domain) (Details: ghostnode mail status)"; else echo 'aus (nur lokal) – einschalten: ghostnode mail an'; fi)"
     echo "  Postfix:       $(is_active postfix && echo läuft || echo 'läuft nicht')"
     echo "  lauscht auf:   $(ss -ltnH 'sport = :25' 2>/dev/null | awk '{print $4}' | paste -sd ' ' - || true)"
     echo "  nach außen:    $([ -s "$PF_SASL" ] && echo "über ${SMTP_HOST:-?}" || echo 'abgelehnt (kein SMTP-Konto)')"
@@ -5819,6 +5896,7 @@ pf_test() {   # Testmail an u<ID>@post.<domain> über Postfix
     ok "Testmail an u$id@$PF_DOMAIN übergeben – Webseite → 📬 Postfach (Konto $id) prüfen; Zustellung: journalctl -u postfix@- -n 20"
 }
 pf_off() {   # Postfach abschalten: Postfix aus, Dienste zurück auf die Vorgaben (Mails in der Webseite bleiben)
+    if pf_mail_on && declare -F mail_off >/dev/null; then mail_off; fi   # ohne Postfach kein öffentlicher Mailserver
     pf_load; PF_ON=0; pf_save
     if [ -f "${PEL_DIR:-/nonexistent}/.env" ] && [ "$(pel_env_get MAIL_HOST)" = 127.0.0.1 ]; then pel_env_set MAIL_MAILER log; pel_artisan optimize:clear --no-interaction >/dev/null 2>&1 || true; ok "Panel-Mail wieder „log“"; fi
     if [ -f "${MSTDN_ENV:-/nonexistent}" ] && [ "$(mstdn_env_get SMTP_SERVER)" = "$PF_NET_GW" ]; then
@@ -5849,6 +5927,432 @@ cmd_postfach() {   # ghostnode postfach [status|test [ID]|an|aus]
     esac
 }
 # <<< gn-postfach
+# >>> gn-mail (9.7: Phase 2 des Postfachs – öffentlicher Mailserver; Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/mail_root_test.sh)
+# „ghostnode mail an“: jedes Konto bekommt <name>@<domain> (u<ID>@post.<domain> bleibt), Postfix nimmt öffentlich auf Port 25 an
+# (postscreen + strenge smtpd-Regeln, gültige Empfänger nur aus der Liste der Webseite), rspamd (Debian-Paket, Apache-2.0) filtert
+# Spam als Milter und signiert ausgehende Mails mit DKIM (Selektor gn2026, 2048 Bit, Schlüssel nur für rspamd lesbar, 0600).
+# Nie ein offenes Relay: weiterleiten dürfen nur Loopback + das Docker-Netz der Dienste (pf_in_networks) – keine SMTP-Anmeldung (Phase 3).
+# Ausgang direkt über Port 25 (braucht PTR beim Server-Anbieter) oder über das SMTP-Konto (MAIL_RELAY=1, Standard wenn Port 25 nach außen zu ist).
+# „ghostnode mail aus“ stellt Phase 1 wieder her (nur lokal, Port 25 zu). Vorbild für Abläufe waren die Postfix-Doku (postscreen, SMTPD_ACCESS,
+# ADDRESS_VERIFICATION/relay_recipient_maps) und die rspamd-Doku (milter, dkim_signing) – kein fremder Code.
+MAIL_CONF_VARS=(MAIL_ON MAIL_DOMAIN MAIL_RELAY MAIL_RBL MAIL_VIRUS MAIL_IPV6)
+MAIL_STATE=/var/lib/ghostnode/mail.json            # für den Agent (Admin-Karte „📧 Mailserver“) – ohne Schlüssel
+MAIL_DNS_CACHE=/var/lib/ghostnode/mail-dns.state   # Ergebnis von „ghostnode mail check“
+MAIL_RCPT_MAP=$PF_POSTFIX_DIR/gn_recipients         # gültige Empfänger (texthash, aus der Webseite: inbox-deliver.php --export-addresses)
+MAIL_SENDER_MAP=$PF_POSTFIX_DIR/gn_own_sender       # eigene Domains als Absender nur von hier (Schutz gegen Fälschung von außen)
+MAIL_MAX_BYTES=10485760                             # 10 MB (wie INBOX_MAX_BYTES der Webseite)
+MAIL_DKIM_SELECTOR=gn2026
+MAIL_DKIM_DIR=/var/lib/rspamd/dkim
+MAIL_RSPAMD_DIR=/etc/rspamd
+MAIL_RSPAMD_USER=_rspamd
+MAIL_MILTER=inet:127.0.0.1:11332
+MAIL_CRON=/etc/cron.d/ghostnode-mail
+MAIL_F2B=/etc/fail2ban/jail.d/ghostnode-mail.conf
+MAIL_CERT_DIR=/etc/letsencrypt/live/ghostnode       # gemeinsames Zertifikat (setup_tls nimmt mail.<domain> dazu, solange der Mailserver an ist)
+MAIL_PROBE_HOST=gmail-smtp-in.l.google.com          # nur Verbindungstest Port 25 (nichts wird gesendet)
+
+mail_domain_ok() { [[ "${1:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] && [ "${#1}" -le 200 ]; }
+mail_load() {
+    if [ -f "$MAIL_CONF" ]; then . "$MAIL_CONF"; fi
+    MAIL_ON=${MAIL_ON:-0}; MAIL_DOMAIN=${MAIL_DOMAIN:-${DOMAIN:-example.org}}; MAIL_RELAY=${MAIL_RELAY:-auto}
+    MAIL_RBL=${MAIL_RBL:-0}; MAIL_VIRUS=${MAIL_VIRUS:-0}; MAIL_IPV6=${MAIL_IPV6:-0}
+    MAIL_HOST=mail.$MAIL_DOMAIN; MAIL_DKIM_KEY=$MAIL_DKIM_DIR/$MAIL_DOMAIN.$MAIL_DKIM_SELECTOR.key
+    return 0
+}
+mail_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MAIL_CONF" "${MAIL_CONF_VARS[@]}"; chmod 640 "$MAIL_CONF"; }
+mail_tls_ok() { [ -s "$MAIL_CERT_DIR/fullchain.pem" ] && [ -s "$MAIL_CERT_DIR/privkey.pem" ]; }
+
+mail_main_cf() {   # mail_main_cf MIT_BRIDGE(0|1) RELAY(0|1) → main.cf für den öffentlichen Mailserver (enthält keine Geheimnisse)
+    local br=${1:-0} relay=${2:-0} protos=ipv4
+    mail_load; [ "$MAIL_IPV6" = 1 ] && protos=all
+    cat <<EOF
+# erzeugt von ghostnode-root.sh (ghostnode mail) – nicht von Hand ändern, wird bei install/update/„ghostnode mail …“ neu geschrieben
+# Öffentlicher Mailserver: <name>@$MAIL_DOMAIN + u<ID>@$PF_DOMAIN → Webseite (Pipe), kein offenes Relay, keine SMTP-Anmeldung
+compatibility_level = 3.6
+myhostname = $MAIL_HOST
+mydomain = $MAIL_DOMAIN
+myorigin = \$mydomain
+mydestination =
+local_recipient_maps =
+local_transport = error:5.1.1 keine lokalen Postfaecher auf diesem Server
+alias_maps =
+alias_database =
+biff = no
+append_dot_mydomain = no
+readme_directory = no
+smtputf8_enable = no
+recipient_delimiter = +
+authorized_submit_users = root, $APP_USER
+
+# ---- Eingang (öffentlich). Weiterleiten nur für mynetworks (Loopback + Docker-Netz der Dienste) – reject_unauth_destination vor allem anderen
+inet_interfaces = $(pf_in_interfaces "$br")
+inet_protocols = $protos
+mynetworks = $(pf_in_networks "$br")
+smtpd_relay_restrictions = $(pf_in_restrictions)
+smtpd_recipient_restrictions = permit_mynetworks, reject_unauth_destination, reject_non_fqdn_recipient, reject_unlisted_recipient
+smtpd_helo_required = yes
+smtpd_helo_restrictions = permit_mynetworks, reject_invalid_helo_hostname, reject_non_fqdn_helo_hostname
+smtpd_sender_restrictions = permit_mynetworks, reject_non_fqdn_sender, reject_unknown_sender_domain, check_sender_access texthash:$MAIL_SENDER_MAP
+smtpd_data_restrictions = reject_unauth_pipelining, reject_multi_recipient_bounce
+smtpd_reject_unlisted_recipient = yes
+relay_recipient_maps = texthash:$MAIL_RCPT_MAP
+disable_vrfy_command = yes
+strict_rfc821_envelopes = yes
+smtpd_banner = \$myhostname ESMTP
+message_size_limit = $MAIL_MAX_BYTES
+mailbox_size_limit = 0
+
+# ---- Grenzen je Absender-Adresse (anvil) – lokale Dienste ausgenommen
+anvil_rate_time_unit = 60s
+smtpd_client_connection_count_limit = 10
+smtpd_client_connection_rate_limit = 30
+smtpd_client_message_rate_limit = 60
+smtpd_client_recipient_rate_limit = 120
+smtpd_client_event_limit_exceptions = \$mynetworks
+smtpd_recipient_limit = 50
+smtpd_soft_error_limit = 5
+smtpd_hard_error_limit = 10
+smtpd_error_sleep_time = 1s
+
+# ---- postscreen (vor smtpd, master.cf): Bots, die zu früh senden, fliegen raus; Sperrlisten nur mit „ghostnode mail sperrlisten an“
+postscreen_access_list = permit_mynetworks
+postscreen_denylist_action = drop
+postscreen_greet_action = enforce
+EOF
+    if [ "$MAIL_RBL" = 1 ]; then
+        printf 'postscreen_dnsbl_sites = zen.spamhaus.org*3\npostscreen_dnsbl_threshold = 3\npostscreen_dnsbl_action = enforce\n'
+    else
+        printf 'postscreen_dnsbl_sites =\n'
+    fi
+    if mail_tls_ok; then
+        cat <<EOF
+
+# ---- TLS (Let's-Encrypt-Zertifikat „ghostnode“ mit $MAIL_HOST, erneuert über das Webroot-Verfahren von „ghostnode certs“)
+smtpd_tls_cert_file = $MAIL_CERT_DIR/fullchain.pem
+smtpd_tls_key_file = $MAIL_CERT_DIR/privkey.pem
+smtpd_tls_security_level = may
+smtpd_tls_protocols = !SSLv2, !SSLv3
+smtpd_tls_mandatory_protocols = !SSLv2, !SSLv3, !TLSv1, !TLSv1.1
+smtpd_tls_loglevel = 1
+smtpd_tls_received_header = yes
+EOF
+    else
+        printf '\n# ---- TLS: noch kein Zertifikat (ghostnode certs) – Annahme ohne Verschlüsselung\nsmtpd_tls_security_level = none\n'
+    fi
+    cat <<EOF
+
+# ---- Spamfilter + DKIM-Signatur: rspamd als Milter (ein Ausfall hält Mails an, statt sie ungeprüft/unsigniert durchzulassen)
+smtpd_milters = $MAIL_MILTER
+non_smtpd_milters = \$smtpd_milters
+milter_default_action = tempfail
+milter_protocol = 6
+milter_mail_macros = i {mail_addr} {client_addr} {client_name} {auth_authen}
+
+# ---- Zustellung ins Postfach der Webseite
+relay_domains = $(pf_in_domains)
+transport_maps = texthash:$PF_TRANSPORT_MAP
+${PF_TRANSPORT}_destination_recipient_limit = 1
+EOF
+    if [ "$relay" = 1 ]; then pf_relay_cf
+    else
+        cat <<EOF
+
+# ---- Nach außen: direkt (Port 25, TLS wenn möglich) – braucht PTR $MAIL_HOST beim Server-Anbieter
+smtp_tls_security_level = may
+smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
+smtp_tls_loglevel = 1
+smtp_helo_name = \$myhostname
+smtp_address_preference = ipv4
+EOF
+    fi
+}
+mail_master_block() {   # postscreen vor smtpd (master.cf)
+    cat <<'EOF'
+# >>> ghostnode-mail (erzeugt von ghostnode-root.sh – öffentlicher Mailserver: postscreen vor smtpd)
+smtp      inet  n       -       y       -       1       postscreen
+smtpd     pass  -       -       y       -       -       smtpd
+dnsblog   unix  -       -       y       -       0       dnsblog
+tlsproxy  unix  -       -       y       -       0       tlsproxy
+# <<< ghostnode-mail
+EOF
+}
+mail_master_cf_merge() {   # mail_master_cf_merge DATEI AN(0|1) → master.cf: an = eigene smtp/smtpd/dnsblog/tlsproxy-Zeilen (alte auskommentiert), aus = Originale zurück
+    awk -v on="${2:-0}" '
+        /^# >>> ghostnode-mail/ { skip = 1; next }
+        /^# <<< ghostnode-mail/ { skip = 0; next }
+        skip { next }
+        { line = $0; if (substr(line, 1, 10) == "#gn-mail# ") line = substr(line, 11) }
+        on == 1 && line ~ /^(smtp[ \t]+inet|smtpd[ \t]+pass|dnsblog[ \t]+unix|tlsproxy[ \t]+unix)[ \t]/ { print "#gn-mail# " line; cont = 1; next }
+        on == 1 && cont && line ~ /^[ \t]+[^ \t]/ { print "#gn-mail# " line; next }
+        { cont = 0; print line }' "$1"
+    if [ "${2:-0}" = 1 ]; then mail_master_block; fi
+}
+mail_ufw_rule() { echo "allow 25/tcp"; }   # die einzige öffentliche Port-25-Regel – nur, solange der Mailserver an ist
+
+mail_sender_map() {   # eigene Domains als Absender (MAIL FROM) von außen ablehnen – lokale Dienste/Webseite sind vorher per permit_mynetworks durch
+    printf '# erzeugt von ghostnode-root.sh (ghostnode mail)\n%s REJECT Absender dieser Domain nur ueber diesen Server\n%s REJECT Absender dieser Domain nur ueber diesen Server\n' "$MAIL_DOMAIN" "$PF_DOMAIN"
+}
+mail_sync() {   # Empfänger-Liste aus der Webseite (als Web-Benutzer, ohne DB-Zugang für Postfix) → texthash; nur bei Änderung neu laden
+    mail_load
+    local out tmp
+    out=$(runuser -u "$APP_USER" -- php "$WEB_DIR/tools/inbox-deliver.php" --export-addresses 2>/dev/null) || { warn "Empfänger-Liste nicht gelesen – die alte bleibt."; return 1; }
+    out=$(printf '%s\n' "$out" | grep -E '^[a-z0-9._-]{1,64}@[a-z0-9.-]{4,200} OK$' || true)
+    [ -n "$out" ] || { warn "Empfänger-Liste leer – die alte bleibt."; return 1; }
+    if [ -f "$MAIL_RCPT_MAP" ] && [ "$(grep -v '^#' "$MAIL_RCPT_MAP")" = "$out" ]; then return 0; fi
+    tmp=$(mktemp "$MAIL_RCPT_MAP.XXXXXX")
+    { echo "# erzeugt von ghostnode-root.sh (ghostnode mail sync, alle 2 min) – gültige Empfänger aus der Webseite, nicht von Hand ändern"; printf '%s\n' "$out"; } > "$tmp"
+    chmod 644 "$tmp"; mv -f "$tmp" "$MAIL_RCPT_MAP"
+    if is_active postfix; then postfix reload >/dev/null 2>&1 || true; fi
+    return 0
+}
+mail_dkim_key() {   # 2048-Bit-RSA, nur für rspamd lesbar (0600) – wird nie ausgegeben; vorhandener Schlüssel bleibt (DNS bleibt gültig)
+    mail_load
+    install -d -m 0750 "$MAIL_DKIM_DIR"; chown "$MAIL_RSPAMD_USER:$MAIL_RSPAMD_USER" "$MAIL_DKIM_DIR" 2>/dev/null || true
+    if [ ! -s "$MAIL_DKIM_KEY" ]; then
+        local tmp; tmp=$(umask 077; mktemp "$MAIL_DKIM_KEY.XXXXXX")
+        openssl genrsa -out "$tmp" 2048 >/dev/null 2>&1 || { rm -f "$tmp"; warn "DKIM-Schlüssel ließ sich nicht erzeugen (openssl)."; return 1; }
+        mv -f "$tmp" "$MAIL_DKIM_KEY"
+        ok "DKIM-Schlüssel erzeugt (Selektor $MAIL_DKIM_SELECTOR, 2048 Bit) – DNS-Eintrag: ghostnode mail dns"
+    fi
+    chown "$MAIL_RSPAMD_USER:$MAIL_RSPAMD_USER" "$MAIL_DKIM_KEY" 2>/dev/null || true; chmod 600 "$MAIL_DKIM_KEY"
+}
+mail_dkim_pub() {   # öffentlicher Teil (Base64, eine Zeile) – der private Schlüssel verlässt die Datei nie
+    openssl rsa -in "$MAIL_DKIM_KEY" -pubout 2>/dev/null | grep -v '^-----' | tr -d '\n'
+}
+mail_rspamd_files() {   # mail_rspamd_files ZIEL – eigene Einstellungen in local.d (Rest bleibt die Paket-Vorgabe)
+    local d=$1/local.d
+    install -d -m 0755 "$d"
+    printf '# erzeugt von ghostnode-root.sh – Milter nur auf 127.0.0.1\nbind_socket = "127.0.0.1:11332";\nmilter = yes;\ntimeout = 120s;\nupstream "local" {\n  default = yes;\n  self_scan = yes;\n}\n' > "$d/worker-proxy.inc"
+    printf '# erzeugt von ghostnode-root.sh – Steuerung nur über einen Unix-Socket (root/_rspamd), nie im Netz\nbind_socket = "/run/rspamd/controller.sock mode=0600";\n' > "$d/worker-controller.inc"
+    printf '# erzeugt von ghostnode-root.sh – ab 15 Punkten abgelehnt, ab 6 als Spam markiert (Postfach: Ordner „Spam“); Greylisting aus (braucht Redis)\nreject = 15;\nadd_header = 6;\ngreylist = null;\n' > "$d/actions.conf"
+    printf '# erzeugt von ghostnode-root.sh – X-Spam-Status setzen und fremde gleichnamige Kopfzeilen entfernen\nuse = ["x-spam-status", "authentication-results"];\nskip_local = false;\nskip_authenticated = true;\nextended_spam_headers = false;\nroutines {\n  x-spam-status { remove = 1; }\n  authentication-results { remove = 1; }\n}\n' > "$d/milter_headers.conf"
+    printf '# erzeugt von ghostnode-root.sh – nur diese Netze gelten als „lokal“ (DKIM-Signatur): Loopback + Docker-Netz der Dienste\nlocal_addrs = ["127.0.0.0/8", "::1", "%s"];\n' "$PF_NET_SUBNET" > "$d/options.inc"
+    cat > "$d/dkim_signing.conf" <<EOF
+# erzeugt von ghostnode-root.sh – ausgehende Mails von $MAIL_DOMAIN (und Unterdomains wie $PF_DOMAIN) mit Selektor $MAIL_DKIM_SELECTOR signieren
+enabled = true;
+sign_local = true;
+sign_authenticated = true;
+use_domain = "header";
+use_esld = true;
+allow_username_mismatch = true;
+allow_hdrfrom_mismatch = false;
+selector = "$MAIL_DKIM_SELECTOR";
+domain {
+  "$MAIL_DOMAIN" {
+    selector = "$MAIL_DKIM_SELECTOR";
+    path = "$MAIL_DKIM_KEY";
+  }
+}
+EOF
+    printf '# erzeugt von ghostnode-root.sh – Greylisting braucht Redis (nicht eingerichtet)\nenabled = false;\n' > "$d/greylist.conf"
+    if [ "$MAIL_RBL" = 1 ]; then rm -f "$d/rbl.conf"
+    else printf '# erzeugt von ghostnode-root.sh – DNS-Sperrlisten aus (Nutzungsbedingungen der Listen prüfen; an: ghostnode mail sperrlisten an)\nenabled = false;\n' > "$d/rbl.conf"; fi
+    if [ "$MAIL_VIRUS" = 1 ]; then
+        printf '# erzeugt von ghostnode-root.sh – ClamAV (ghostnode mail virenscan an): Viren werden abgelehnt\nclamav {\n  type = "clamav";\n  action = "reject";\n  scan_mime_parts = true;\n  symbol = "CLAM_VIRUS";\n  servers = "/run/clamav/clamd.ctl";\n  log_clean = false;\n}\n' > "$d/antivirus.conf"
+    else rm -f "$d/antivirus.conf"; fi
+}
+mail_init() {   # rspamd (Debian-Paket) + DKIM-Schlüssel + eigene Einstellungen; ClamAV nur mit MAIL_VIRUS=1
+    mail_load
+    mail_domain_ok "$MAIL_DOMAIN" || { warn "Ungültige Mail-Domain „$MAIL_DOMAIN“ (MAIL_DOMAIN in $MAIL_CONF)."; return 1; }
+    if ! dpkg -s rspamd >/dev/null 2>&1; then
+        apt-get install -y -qq rspamd >/dev/null || { warn "rspamd ließ sich nicht installieren."; return 1; }
+        ok "rspamd installiert (Debian-Paket, Apache-2.0)"
+    fi
+    if [ "$MAIL_VIRUS" = 1 ] && ! dpkg -s clamav-daemon >/dev/null 2>&1; then
+        apt-get install -y -qq clamav-daemon clamav-freshclam >/dev/null || { warn "ClamAV ließ sich nicht installieren – Virenscan bleibt aus."; MAIL_VIRUS=0; mail_save; }
+    fi
+    mail_dkim_key || return 1
+    mail_rspamd_files "$MAIL_RSPAMD_DIR"
+    if command -v rspamadm >/dev/null 2>&1 && ! rspamadm configtest >/dev/null 2>&1; then warn "rspamd-Einstellungen ungültig (rspamadm configtest)."; return 1; fi
+    if [ "$MAIL_VIRUS" = 1 ]; then svc enable clamav-freshclam || true; svc enable clamav-daemon || true
+    else svc stop clamav-daemon >/dev/null 2>&1 || true; [ "$HAS_SYSTEMD" = 1 ] && systemctl disable clamav-daemon >/dev/null 2>&1 || true; fi
+    svc enable rspamd; svc restart rspamd
+    return 0
+}
+mail_prepare() {   # aus setup_postbox (nur Phase 2): Karten + rspamd bereit, bevor main.cf sie nennt
+    mail_load
+    mail_sender_map > "$MAIL_SENDER_MAP"; chmod 644 "$MAIL_SENDER_MAP"
+    mail_sync || [ -s "$MAIL_RCPT_MAP" ] || return 1   # ohne Liste lieber gar nicht öffentlich annehmen
+    [ -s "$MAIL_DKIM_KEY" ] && [ -f "$MAIL_RSPAMD_DIR/local.d/dkim_signing.conf" ] || mail_init || return 1
+    local before after
+    before=$(cat "$MAIL_RSPAMD_DIR"/local.d/* 2>/dev/null | md5sum)
+    mail_rspamd_files "$MAIL_RSPAMD_DIR"
+    after=$(cat "$MAIL_RSPAMD_DIR"/local.d/* 2>/dev/null | md5sum)
+    if [ "$before" != "$after" ]; then svc restart rspamd || true; fi   # nur bei Änderung (z. B. nach einem Update)
+    return 0
+}
+mail_cron_text() {
+    local self; self=$(readlink -f "$0")
+    printf '# erzeugt von ghostnode-root.sh (ghostnode mail) – Empfänger-Liste aus der Webseite, DNS-Prüfung stündlich\nSHELL=/bin/sh\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n*/2 * * * * root bash %s mail sync >/dev/null 2>&1\n23 * * * * root bash %s mail check --leise >/dev/null 2>&1\n' "$self" "$self"
+}
+mail_f2b_text() { printf '# erzeugt von ghostnode-root.sh (ghostnode mail) – wiederholte SMTP-Angriffe sperren\n[postfix]\nenabled = true\nbackend = systemd\nmode = aggressive\n'; }
+mail_apply_host() {   # mail_apply_host AN(0|1) – Firewall, Cron, fail2ban passend zum Zustand (idempotent)
+    # shellcheck disable=SC2046
+    if [ "${1:-0}" = 1 ]; then
+        if command -v ufw >/dev/null 2>&1; then ufw $(mail_ufw_rule) comment 'Mailserver (SMTP)' >/dev/null 2>&1 || warn "ufw-Regel für Port 25 nicht gesetzt."; fi
+        mail_cron_text > "$MAIL_CRON"; chmod 644 "$MAIL_CRON"
+        if [ -d "$(dirname "$MAIL_F2B")" ]; then mail_f2b_text > "$MAIL_F2B"; svc restart fail2ban >/dev/null 2>&1 || true; fi
+    else
+        if command -v ufw >/dev/null 2>&1; then ufw delete $(mail_ufw_rule) >/dev/null 2>&1 || true; fi
+        rm -f "$MAIL_CRON"
+        if [ -f "$MAIL_F2B" ]; then rm -f "$MAIL_F2B"; svc restart fail2ban >/dev/null 2>&1 || true; fi
+    fi
+}
+mail_tcp_probe() {   # mail_tcp_probe HOST PORT → 0, wenn ein SMTP-Gruß (220) kommt; sendet nur QUIT
+    timeout 10 bash -c 'exec 3<>"/dev/tcp/$1/$2" || exit 1; IFS= read -r -t 8 l <&3 || exit 1; printf "QUIT\r\n" >&3; case "$l" in 220*) exit 0 ;; *) exit 1 ;; esac' _ "$1" "$2" 2>/dev/null
+}
+mail_test_out() {   # Port 25 nach außen erreichbar? (nur Verbindung + Gruß, es wird nichts gesendet)
+    if mail_tcp_probe "$MAIL_PROBE_HOST" 25; then ok "Port 25 nach außen offen ($MAIL_PROBE_HOST antwortet) – direkter Versand möglich (PTR $MAIL_HOST beim Server-Anbieter setzen)."; return 0; fi
+    warn "Port 25 nach außen gesperrt oder gefiltert ($MAIL_PROBE_HOST antwortet nicht) – Versand über das SMTP-Konto nötig (MAIL_RELAY=1) oder beim Anbieter freischalten lassen."
+    return 1
+}
+mail_public_ip6() { ip -6 route get 2001:4860:4860::8888 2>/dev/null | awk '/src/ {for (i=1;i<=NF;i++) if ($i=="src") print $(i+1)}' | head -1; }
+mail_dns() {   # DNS-Einträge zum Anlegen ausgeben (öffentlicher DKIM-Schlüssel, nie der private)
+    mail_load
+    local ip ip6 pub spf="v=spf1 mx -all"
+    ip=$(public_ip); ip6=""; [ "$MAIL_IPV6" = 1 ] && ip6=$(mail_public_ip6)
+    [ "$MAIL_RELAY" = 1 ] && spf="v=spf1 mx include:<SPF-Eintrag des SMTP-Anbieters ${SMTP_HOST:-?}> -all"
+    pub=$( [ -s "$MAIL_DKIM_KEY" ] && mail_dkim_pub )
+    echo "  DNS-Einträge für $MAIL_DOMAIN (beim DNS-Anbieter anlegen, TTL z. B. 3600):"
+    printf '    %-34s %-5s %s\n' "$MAIL_HOST." A "${ip:-<öffentliche IPv4>}"
+    [ -n "$ip6" ] && printf '    %-34s %-5s %s\n' "$MAIL_HOST." AAAA "$ip6"
+    printf '    %-34s %-5s %s\n' "$MAIL_DOMAIN." MX "10 $MAIL_HOST."
+    printf '    %-34s %-5s %s\n' "$PF_DOMAIN." MX "10 $MAIL_HOST."
+    printf '    %-34s %-5s "%s"\n' "$MAIL_DOMAIN." TXT "$spf"
+    printf '    %-34s %-5s "%s"\n' "$PF_DOMAIN." TXT "$spf"
+    if [ -n "$pub" ]; then
+        local v="v=DKIM1; k=rsa; p=$pub"
+        printf '    %-34s %-5s "%s"\n' "$MAIL_DKIM_SELECTOR._domainkey.$MAIL_DOMAIN." TXT "$v"
+        echo "      (viele Anbieter brauchen lange TXT-Werte in Stücken: $(printf '%s' "$v" | fold -w 250 | sed 's/.*/"&"/' | paste -sd ' ' -))"
+    else echo "    DKIM: noch kein Schlüssel – zuerst: ghostnode mail init"; fi
+    printf '    %-34s %-5s "%s"\n' "_dmarc.$MAIL_DOMAIN." TXT "v=DMARC1; p=quarantine; rua=mailto:postmaster@$MAIL_DOMAIN"
+    echo "  PTR (Rückwärtsauflösung) – beim Server-Anbieter, nicht im DNS der Domain: ${ip:-<IPv4>} → $MAIL_HOST${ip6:+ und $ip6 → $MAIL_HOST}"
+    echo "  ⚠ Der MX-Eintrag leitet ALLE Mails für $MAIL_DOMAIN hierher – Postfächer bei einem anderen Anbieter bekommen danach nichts mehr."
+    [ "$MAIL_RELAY" = 1 ] && echo "  Versand läuft über das SMTP-Konto (${SMTP_HOST:-?}): dort muss $MAIL_DOMAIN als Absender-Domain erlaubt sein; den genauen SPF-include nennt der Anbieter."
+    return 0
+}
+mail_txt() { dig +short TXT "$1" 2>/dev/null | sed 's/" "//g; s/^"//; s/"$//'; }
+mail_check() {   # DNS prüfen (MX, A, SPF, DKIM = eigener Schlüssel, DMARC, PTR) → Ausgabe + Stand für die Admin-Karte
+    mail_load
+    local quiet=0 ip r k v pub; [ "${1:-}" = --leise ] && quiet=1
+    command -v dig >/dev/null 2>&1 || apt-get install -y -qq dnsutils >/dev/null 2>&1 || true
+    ip=$(public_ip)
+    declare -A R
+    r=$(dig +short MX "$MAIL_DOMAIN" 2>/dev/null); if [ -z "$r" ]; then R[mx]=fehlt; elif grep -qiE "(^| )$MAIL_HOST\.?$" <<<"$r"; then R[mx]=ok; else R[mx]=falsch; fi
+    r=$(dig +short A "$MAIL_HOST" 2>/dev/null); if [ -z "$r" ]; then R[a]=fehlt; elif [ -n "$ip" ] && grep -qx "$ip" <<<"$r"; then R[a]=ok; else R[a]=falsch; fi
+    r=$(mail_txt "$MAIL_DOMAIN" | grep -i '^v=spf1' || true); if [ -z "$r" ]; then R[spf]=fehlt; elif grep -qiE '(^| )(mx|a:'"$MAIL_HOST"'|ip4:'"${ip:-x}"')( |$)|include:' <<<"$r"; then R[spf]=ok; else R[spf]=falsch; fi
+    r=$(mail_txt "$MAIL_DKIM_SELECTOR._domainkey.$MAIL_DOMAIN"); pub=$( [ -s "$MAIL_DKIM_KEY" ] && mail_dkim_pub )
+    if [ -z "$r" ]; then R[dkim]=fehlt; elif [ -n "$pub" ] && [ "$(sed -n 's/.*p=\([A-Za-z0-9+\/=]*\).*/\1/p' <<<"${r// /}")" = "$pub" ]; then R[dkim]=ok; else R[dkim]=falsch; fi
+    r=$(mail_txt "_dmarc.$MAIL_DOMAIN" | grep -i '^v=DMARC1' || true); if [ -z "$r" ]; then R[dmarc]=fehlt; else R[dmarc]=ok; fi
+    r=$( [ -n "$ip" ] && dig +short -x "$ip" 2>/dev/null ); if [ -z "$r" ]; then R[ptr]=fehlt; elif grep -qix "$MAIL_HOST\.\?" <<<"$r"; then R[ptr]=ok; else R[ptr]=falsch; fi
+    { for k in mx a spf dkim dmarc ptr; do echo "$k=${R[$k]}"; done; echo "time=$(date +%s)"; } > "$MAIL_DNS_CACHE.tmp" && mv -f "$MAIL_DNS_CACHE.tmp" "$MAIL_DNS_CACHE"
+    mail_state_write
+    if [ "$quiet" = 0 ]; then
+        for k in mx a spf dkim dmarc ptr; do v=${R[$k]}; if [ "$v" = ok ]; then ok "$k: passt"; else warn "$k: $v"; fi; done
+        echo "  Port 25 von außen lässt sich vom Server selbst nicht prüfen – mit einem externen SMTP-Test (z. B. Telnet von einem anderen Rechner) nachsehen."
+    fi
+    for k in mx a spf dkim dmarc ptr; do [ "${R[$k]}" = ok ] || return 1; done
+    return 0
+}
+mail_state_write() {   # Stand für den Agent (Admin-Karte) – nur Ja/Nein-Werte, Domain und DNS-Ergebnisse, nie Schlüssel
+    mail_load
+    local d="" t=0 k v tls=false dkim=false
+    if [ -f "$MAIL_DNS_CACHE" ]; then
+        while IFS='=' read -r k v; do
+            case "$k" in mx|a|spf|dkim|dmarc|ptr) [[ "$v" =~ ^(ok|fehlt|falsch)$ ]] && d+="${d:+,}\"$k\":\"$v\"" ;; time) [[ "$v" =~ ^[0-9]{1,12}$ ]] && t=$v ;; esac
+        done < "$MAIL_DNS_CACHE"
+    fi
+    mail_tls_ok && tls=true; [ -s "$MAIL_DKIM_KEY" ] && dkim=true
+    mail_domain_ok "$MAIL_DOMAIN" || return 0
+    install -d -m 0750 "$(dirname "$MAIL_STATE")"
+    printf '{"on":%s,"domain":"%s","relay":%s,"rbl":%s,"virus":%s,"tls":%s,"dkim":%s,"dkim_selector":"%s","dns":{%s},"dns_time":%s,"updated":%s}\n' \
+        "$([ "$MAIL_ON" = 1 ] && echo true || echo false)" "$MAIL_DOMAIN" "$([ "$MAIL_RELAY" = 1 ] && echo true || echo false)" \
+        "$([ "$MAIL_RBL" = 1 ] && echo true || echo false)" "$([ "$MAIL_VIRUS" = 1 ] && echo true || echo false)" "$tls" "$dkim" "$MAIL_DKIM_SELECTOR" "$d" "$t" "$(date +%s)" > "$MAIL_STATE.tmp"
+    chmod 640 "$MAIL_STATE.tmp"; mv -f "$MAIL_STATE.tmp" "$MAIL_STATE"
+}
+mail_status() {
+    mail_load
+    echo "  Mailserver:    $([ "$MAIL_ON" = 1 ] && echo an || echo aus) – Adressen <name>@$MAIL_DOMAIN (+ u<ID>@$PF_DOMAIN)"
+    echo "  Postfix:       $(is_active postfix && echo läuft || echo 'läuft nicht') · rspamd: $(is_active rspamd && echo läuft || echo 'läuft nicht')"
+    echo "  Ausgang:       $(case "$MAIL_RELAY" in 1) echo "über das SMTP-Konto (${SMTP_HOST:-fehlt})" ;; 0) echo 'direkt (Port 25)' ;; *) echo 'automatisch (wird bei „mail an“ getestet)' ;; esac)"
+    echo "  DKIM:          $([ -s "$MAIL_DKIM_KEY" ] && echo "Selektor $MAIL_DKIM_SELECTOR (Schlüssel vorhanden, 0$(stat -c '%a' "$MAIL_DKIM_KEY" 2>/dev/null))" || echo 'kein Schlüssel (ghostnode mail init)')"
+    echo "  TLS:           $(mail_tls_ok && echo "$MAIL_CERT_DIR" || echo 'kein Zertifikat (ghostnode certs)')"
+    echo "  Sperrlisten:   $([ "$MAIL_RBL" = 1 ] && echo an || echo aus) · Virenscan: $([ "$MAIL_VIRUS" = 1 ] && echo an || echo aus)"
+    echo "  Empfänger:     $(grep -vc '^#' "$MAIL_RCPT_MAP" 2>/dev/null || echo 0) Adressen in der Liste"
+    echo "  Warteschlange: $(postqueue -p 2>/dev/null | tail -1 || true)"
+}
+mail_on_cmd() {   # ghostnode mail an
+    mail_load
+    mail_domain_ok "$MAIL_DOMAIN" && [ "$MAIL_DOMAIN" != "$PF_DOMAIN" ] || die "Ungültige Mail-Domain „$MAIL_DOMAIN“ (MAIL_DOMAIN in $MAIL_CONF)."
+    if [ "${YES:-0}" != 1 ] && [ -t 0 ]; then
+        echo "  ⚠ Danach nimmt dieser Server Mails für $MAIL_DOMAIN an (Port 25 öffentlich). Der MX-Eintrag leitet ALLE Mails der Domain hierher –"
+        echo "    Postfächer bei einem anderen Anbieter bekommen dann nichts mehr. DNS-Einträge: ghostnode mail dns"
+        local a; read -r -p "  Mailserver einschalten? (ja/nein) " a; [ "$a" = ja ] || die "Abgebrochen – nichts geändert."
+    fi
+    pf_load; PF_ON=1; pf_save
+    step "Öffentlicher Mailserver – <name>@$MAIL_DOMAIN"
+    mail_init || die "Spamfilter/DKIM nicht eingerichtet – Mailserver bleibt aus."
+    if [ "$MAIL_RELAY" != 0 ] && [ "$MAIL_RELAY" != 1 ]; then   # automatisch: direkt, wenn Port 25 nach außen offen ist
+        if mail_test_out; then MAIL_RELAY=0; elif pf_relay_ok; then MAIL_RELAY=1; ok "Versand nach außen über das SMTP-Konto ($SMTP_HOST)."
+        else MAIL_RELAY=0; warn "Kein SMTP-Konto für den Versand (ghostnode secrets) – Mails nach außen bleiben in der Warteschlange, bis Port 25 frei ist."; fi
+    fi
+    MAIL_ON=1; mail_save
+    ( mail_cert ) || warn "Kein Zertifikat für $MAIL_HOST – Mails kommen zunächst ohne TLS an (später: ghostnode certs)."
+    if ! ( setup_postbox ); then
+        MAIL_ON=0; mail_save; ( setup_postbox ) || true
+        die "Mailserver nicht eingeschaltet – zurück auf das interne Postfach (Details oben)."
+    fi
+    mail_check --leise || warn "DNS noch nicht vollständig – Einträge: ghostnode mail dns · prüfen: ghostnode mail check"
+    ok "Mailserver an – Adressen <name>@$MAIL_DOMAIN. Admin-Karte: 🖥 Server → 📧 Mailserver"
+}
+mail_off() {   # ghostnode mail aus – zurück auf Phase 1 (nur lokal, Port 25 zu); DKIM-Schlüssel bleibt (DNS bleibt gültig)
+    mail_load; MAIL_ON=0; mail_save
+    if pf_enabled; then ( setup_postbox ) || warn "Postfix nicht neu eingerichtet – ghostnode postfach status"; fi
+    mail_apply_host 0
+    svc stop rspamd >/dev/null 2>&1 || true; [ "$HAS_SYSTEMD" = 1 ] && systemctl disable rspamd >/dev/null 2>&1 || true
+    svc stop clamav-daemon >/dev/null 2>&1 || true
+    runuser -u "$APP_USER" -- php "$WEB_DIR/tools/inbox-deliver.php" --set-mail-domain= >/dev/null 2>&1 || true
+    mail_state_write
+    ok "Mailserver aus – Postfix nimmt nur noch lokal an, Port 25 ist zu. Mails in den Postfächern bleiben. Wieder an: ghostnode mail an"
+}
+mail_cert() {   # mail.<domain> ins gemeinsame Zertifikat „ghostnode“ aufnehmen (gleiches Webroot-Verfahren wie „ghostnode certs“)
+    mail_load
+    if [ -s "$MAIL_CERT_DIR/fullchain.pem" ] && openssl x509 -in "$MAIL_CERT_DIR/fullchain.pem" -noout -text 2>/dev/null | grep -q "DNS:$MAIL_HOST\b"; then return 0; fi
+    declare -F setup_tls >/dev/null || return 1
+    setup_tls
+}
+mail_toggle() {   # mail_toggle VAR an|aus TEXT
+    local var=$1 val
+    case "${2:-}" in an|on|1) val=1 ;; aus|off|0) val=0 ;; *) die "Aufruf: ghostnode mail $3 an|aus" ;; esac
+    mail_load; printf -v "$var" '%s' "$val"; mail_save
+    if [ "$MAIL_ON" = 1 ]; then mail_init || warn "rspamd nicht neu eingerichtet."; ( setup_postbox ) || warn "Postfix nicht neu eingerichtet."; fi
+    ok "$3: $([ "$val" = 1 ] && echo an || echo aus)"
+}
+cmd_mail() {   # ghostnode mail [status|an|aus|init|dns|check|test-ausgang|sync|relay an|aus|auto|virenscan an|aus|sperrlisten an|aus]
+    [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+    want web || die "Die Webseite läuft nicht auf diesem Server – der Mailserver gehört zum Postfach der Webseite."
+    mail_load
+    local sub=${ARGS[0]:-status}
+    case "$sub" in
+        status) mail_status ;;
+        an|ein|on) mail_on_cmd ;;
+        aus|off) mail_off ;;
+        init) mail_init || die "rspamd/DKIM nicht eingerichtet."; mail_state_write; mail_dns ;;
+        dns) mail_dns ;;
+        check|pruefen|prüfen) mail_check "${ARGS[1]:-}" || exit 1 ;;
+        test-ausgang|ausgang) mail_test_out || exit 1 ;;
+        sync) [ "$MAIL_ON" = 1 ] || exit 0; mail_sync || exit 1 ;;
+        relay)
+            case "${ARGS[1]:-}" in an|1) MAIL_RELAY=1 ;; aus|0) MAIL_RELAY=0 ;; auto) MAIL_RELAY=auto ;; *) die "Aufruf: ghostnode mail relay an|aus|auto" ;; esac
+            [ "$MAIL_RELAY" = 1 ] && ! pf_relay_ok && warn "Kein brauchbares SMTP-Konto (ghostnode secrets) – Versand bleibt direkt."
+            mail_save; if [ "$MAIL_ON" = 1 ]; then ( setup_postbox ) || warn "Postfix nicht neu eingerichtet."; fi; ok "Versand nach außen: MAIL_RELAY=$MAIL_RELAY" ;;
+        virenscan|clamav) mail_toggle MAIL_VIRUS "${ARGS[1]:-}" Virenscan ;;
+        sperrlisten|rbl) mail_toggle MAIL_RBL "${ARGS[1]:-}" Sperrlisten
+            [ "$MAIL_RBL" = 1 ] && echo "  Hinweis: Spamhaus ist nur für kleine, nicht-kommerzielle Nutzung frei und blockt Anfragen über öffentliche Resolver (8.8.8.8 …) – Bedingungen prüfen." ;;
+        *) die "Aufruf: ghostnode mail [status|an|aus|init|dns|check|test-ausgang|sync|relay an|aus|auto|virenscan an|aus|sperrlisten an|aus]" ;;
+    esac
+}
+# <<< gn-mail
 # >>> gn-instagram (9.6: optionale Instagram-Brücke aus dem privaten Repo – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/instagram_root_test.sh)
 # Zugriff nur über einen Deploy-Key (nur Lesen) für dieses eine Repo; GitHubs Host-Schlüssel sind fest eingetragen (kein „trust on first use“).
 # Updates nach derselben Regel wie die Webseite (gn_git_update: nur Fast-Forward, mit Schlüsseln in update-signers nur signierte Versionen).
@@ -6573,6 +7077,7 @@ case "$CMD" in
     mastodon|social) cmd_mastodon ;;
     cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
     postfach|mailbox) cmd_postfach ;;
+    mail|mailserver) cmd_mail ;;
     fdroid|f-droid) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_fdroid ;;
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;

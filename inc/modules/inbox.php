@@ -9,14 +9,18 @@ declare(strict_types=1);
  *                sonst post.<Host der Webseite>.
  *   • Speicher   Tabelle inbox_mail (Site-Datenbank, Migration 4 in inc/core/site.php) – Text immer, HTML nur nach strenger
  *                Bereinigung (eigene Allowlist, keine Skripte/Styles/fremden Bilder). Anhänge werden nie gespeichert.
- *   • Grenzen    5 MB je Mail, 500 Mails / 50 MB je Konto (älteste fallen weg), 90 Tage Aufbewahrung (Aufgabe „postfach“).
- *   • Zustellung unabhängig davon, wie die Mail ankam (lokal oder später über einen öffentlichen MX) – nur Rohtext + Empfänger.
+ *   • Grenzen    10 MB je Mail, 500 Mails / 50 MB je Konto (älteste fallen weg), 90 Tage Aufbewahrung (Aufgabe „postfach“).
+ *   • Zustellung unabhängig davon, wie die Mail ankam (lokal oder über den öffentlichen MX) – nur Rohtext + Empfänger.
+ *   • Phase 2 (9.7, „ghostnode mail an“): zusätzlich <benutzername>@<domain> (Einstellung „mail_domain“, setzt das Root-Script),
+ *                alte Namen 90 Tage als Alias (inbox_alias), RFC-2142-Adressen an die Superuser, Spam-Markierung von rspamd,
+ *                Schreiben/Antworten nach außen (mail_send: eigener Absender, ≤ 10 Empfänger, ≤ 50 am Tag, Recht mail.send).
+ *                Postfix kennt die gültigen Empfänger nur über die Liste aus „inbox-deliver.php --export-addresses“ (kein DB-Zugang).
  * Eigener MIME-Parser (RFC 2045–2047, 2231 nur für Dateinamen-Erkennung); Vorbild für Ablauf und Randfälle waren die RFCs selbst,
  * kein fremder Code.
  */
 require_once __DIR__ . '/../core/site.php';
 
-const INBOX_MAX_BYTES = 5 * 1024 * 1024;
+const INBOX_MAX_BYTES = 10 * 1024 * 1024;   // 9.7: wie message_size_limit des öffentlichen Mailservers
 const INBOX_CAP_COUNT = 500;
 const INBOX_CAP_BYTES = 50 * 1024 * 1024;
 const INBOX_RETENTION_DAYS = 90;
@@ -50,6 +54,145 @@ function inbox_recipient_uid(string $rcpt): int {
     if (!preg_match('/^u([1-9]\d{0,9})(?:\+[a-z0-9._=-]{0,64})?(?:@([a-z0-9.-]+))?$/', $rcpt, $m)) return 0;
     if (isset($m[2]) && $m[2] !== '' && $m[2] !== inbox_domain()) return 0;
     return (int)$m[1];
+}
+
+// ------------------------------------------------------------------ Phase 2: <benutzername>@<domain>, Aliasse, Sammeladressen
+/** Lokale Teile, die nie einem Konto gehören (Rollen, Dienste, typische Missbrauchsziele) */
+const MAIL_RESERVED = ['postmaster', 'abuse', 'hostmaster', 'webmaster', 'root', 'admin', 'noreply', 'no-reply', 'mailer-daemon', 'panel', 'social', 'security', 'info', 'support'];
+/** RFC 2142: diese gehen an die Postfächer aller Superuser */
+const MAIL_ROLE_ADDRS = ['postmaster', 'abuse', 'hostmaster', 'security'];
+const MAIL_ALIAS_DAYS = 90;     // alte Adresse nach einer Umbenennung
+const MAIL_MAX_RCPT = 10;       // Empfänger je Mail
+const MAIL_DAILY_CAP = 50;      // Empfänger je Konto in 24 Stunden
+const MAIL_MIN_AGE_DAYS = 3;    // neue Konten schreiben erst nach 3 Tagen (Administratoren sofort)
+const MAIL_MAX_BODY = 100000;   // Zeichen je Mail
+if (!defined('MAIL_SENDMAIL')) define('MAIL_SENDMAIL', '/usr/sbin/sendmail');
+if (!defined('INBOX_SUPERUSERS_FILE')) define('INBOX_SUPERUSERS_FILE', '/etc/ghostnode/superusers');
+
+/** Domain der öffentlichen Adressen (z. B. ghostnode-labs.dev) – leer, solange der Mailserver aus ist */
+function mail_domain(): string {
+    $d = strtolower(trim(setting('mail_domain', '')));
+    return preg_match('/^(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $d) && $d !== inbox_domain() ? $d : '';
+}
+function mail_enabled(): bool { return mail_domain() !== ''; }
+
+/** taugt als lokaler Teil einer Adresse? (nur a–z, 0–9, . _ -, nicht am Rand, keine zwei Punkte, kein „+“) */
+function inbox_local_ok(string $l): bool {
+    return strlen($l) <= 64 && (bool)preg_match('/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/', $l) && strpos($l, '..') === false;
+}
+/** Benutzername → lokaler Teil, '' wenn ungeeignet (Umlaute, Sonderzeichen, reserviert) – dann gibt es nur u<ID>@post.<domain> */
+function inbox_username_local(string $username): string {
+    if (preg_match('/[^\x21-\x7e]/', $username)) return '';
+    $l = strtolower($username);
+    return inbox_local_ok($l) && !in_array($l, MAIL_RESERVED, true) ? $l : '';
+}
+/** nur aktive Konten aus der Liste */
+function inbox_active_ids(array $ids): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($x) => $x > 0)));
+    if (!$ids) return [];
+    $st = site_db()->prepare('SELECT id FROM users WHERE active = 1 AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY id');
+    $st->execute($ids);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+/** Superuser (Liste des Servers, „ghostnode superuser @name“); ohne Liste die aktiven Administratoren */
+function inbox_superuser_ids(): array {
+    $names = [];
+    $f = INBOX_SUPERUSERS_FILE;
+    if (@is_readable($f)) foreach ((array)@file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $l) {
+        $l = strtolower(ltrim(trim((string)$l), '@'));
+        if ($l !== '' && $l[0] !== '#') $names[] = $l;
+    }
+    $db = site_db(); $ids = [];
+    foreach (array_unique($names) as $n) { $st = $db->prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND active = 1'); $st->execute([$n]); if ($id = (int)$st->fetchColumn()) $ids[] = $id; $st->closeCursor(); }
+    if (!$ids) $ids = array_map('intval', $db->query('SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.is_system = 1 AND u.active = 1 ORDER BY u.id')->fetchAll(PDO::FETCH_COLUMN));
+    return inbox_active_ids($ids);
+}
+/** gültiger Alias (alter Name nach Umbenennung) → Konto-ID oder 0 */
+function inbox_alias_uid(string $local, ?int $now = null): int {
+    $st = site_db()->prepare('SELECT user_id FROM inbox_alias WHERE local = ? AND expires > ?');
+    $st->execute([$local, $now ?? time()]);
+    $id = (int)$st->fetchColumn(); $st->closeCursor();
+    return $id;
+}
+
+/**
+ * Empfänger → Konto-IDs (leer = unbekannt → 5.1.1). Für Zustellung UND die Empfänger-Liste von Postfix:
+ *   u<ID>[+x]@post.<domain> · postmaster|abuse@post.<domain> → Superuser
+ *   <name>[+x]@<mail_domain>: reservierte Namen nie ein Konto (RFC 2142 → Superuser), sonst zuerst ein gültiger Alias
+ *   (schützt die bisherige Person 90 Tage lang), dann der aktuelle Benutzername. Nur aktive Konten.
+ */
+function inbox_resolve(string $rcpt, ?int $now = null): array {
+    $a = strtolower(trim($rcpt, " \t\r\n<>"));
+    if (!preg_match('/^([^@\s]{1,64})(?:@([a-z0-9.-]{1,253}))?$/', $a, $m)) return [];
+    $local = $m[1]; $dom = $m[2] ?? '';
+    if (($p = strpos($local, '+')) !== false) $local = substr($local, 0, $p);
+    if ($local === '') return [];
+    if ($dom === '' || $dom === inbox_domain()) {
+        if (preg_match('/^u([1-9]\d{0,9})$/', $local, $u)) return inbox_active_ids([(int)$u[1]]);
+        if ($dom !== '' && in_array($local, ['postmaster', 'abuse'], true)) return inbox_superuser_ids();
+        return [];
+    }
+    $main = mail_domain();
+    if ($main === '' || $dom !== $main || !inbox_local_ok($local)) return [];
+    if (in_array($local, MAIL_RESERVED, true)) return in_array($local, MAIL_ROLE_ADDRS, true) ? inbox_superuser_ids() : [];
+    if ($aid = inbox_alias_uid($local, $now)) return inbox_active_ids([$aid]);
+    $st = site_db()->prepare('SELECT id, username FROM users WHERE username = ? COLLATE NOCASE AND active = 1');
+    $st->execute([$local]);
+    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $r && inbox_username_local((string)$r['username']) === $local ? [(int)$r['id']] : [];
+}
+/** Hauptadresse eines Kontos: <name>@<domain>, sonst (Mailserver aus, Name ungeeignet, Name noch als Alias belegt) u<ID>@post.<domain> */
+function inbox_user_address(array $u, ?int $now = null): string {
+    $id = (int)($u['id'] ?? 0);
+    $main = mail_domain();
+    $l = inbox_username_local((string)($u['username'] ?? ''));
+    if ($main !== '' && $l !== '' && inbox_resolve($l . '@' . $main, $now) === [$id]) return $l . '@' . $main;
+    return inbox_address($id);
+}
+/** nach einer Umbenennung: alter Name bleibt 90 Tage Alias (nur wenn er eine Adresse war); zurück zum alten Namen löscht den Alias */
+function inbox_alias_on_rename(int $uid, string $oldName, string $newName, ?int $now = null): bool {
+    $now = $now ?? time();
+    $db = site_db();
+    $new = inbox_username_local($newName);
+    if ($new !== '') $db->prepare('DELETE FROM inbox_alias WHERE local = ? AND user_id = ?')->execute([$new, $uid]);
+    $old = inbox_username_local($oldName);
+    if ($old === '' || $old === $new) return false;
+    $holder = inbox_alias_uid($old, $now);
+    if ($holder && $holder !== $uid) return false;   // gehört schon (als Alias) jemand anderem – nicht übernehmen
+    $db->prepare('DELETE FROM inbox_alias WHERE local = ?')->execute([$old]);
+    $db->prepare('INSERT INTO inbox_alias (local, user_id, created, expires) VALUES (?, ?, ?, ?)')->execute([$old, $uid, $now, $now + MAIL_ALIAS_DAYS * 86400]);
+    return true;
+}
+/** Aliasse eines Kontos (für die Anzeige) */
+function inbox_aliases(int $uid, ?int $now = null): array {
+    $st = site_db()->prepare('SELECT local, expires FROM inbox_alias WHERE user_id = ? AND expires > ? ORDER BY expires DESC');
+    $st->execute([$uid, $now ?? time()]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+/**
+ * Empfänger-Liste für Postfix (relay_recipient_maps, texthash): „adresse OK“ je Zeile. Nur geprüfte lokale Teile – kein Leerzeichen,
+ * kein Zeilenumbruch kann hineinkommen. Postfix selbst bekommt so nie Zugang zur Datenbank.
+ */
+function inbox_export_addresses(?int $now = null): array {
+    $now = $now ?? time();
+    $db = site_db(); $post = inbox_domain(); $main = mail_domain();
+    $out = [];
+    $users = $db->query('SELECT id, username FROM users WHERE active = 1 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($users as $u) $out[] = 'u' . (int)$u['id'] . '@' . $post;
+    $super = inbox_superuser_ids();
+    if ($super) { $out[] = 'postmaster@' . $post; $out[] = 'abuse@' . $post; }
+    if ($main !== '') {
+        $active = array_flip(array_map(fn($u) => (int)$u['id'], $users));
+        $alias = [];
+        $st = $db->prepare('SELECT local, user_id FROM inbox_alias WHERE expires > ?'); $st->execute([$now]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) if (inbox_local_ok((string)$a['local']) && !in_array($a['local'], MAIL_RESERVED, true) && isset($active[(int)$a['user_id']])) $alias[(string)$a['local']] = (int)$a['user_id'];
+        foreach ($alias as $l => $_) $out[] = $l . '@' . $main;
+        foreach ($users as $u) { $l = inbox_username_local((string)$u['username']); if ($l !== '' && !isset($alias[$l])) $out[] = $l . '@' . $main; }
+        if ($super) foreach (MAIL_ROLE_ADDRS as $r) $out[] = $r . '@' . $main;
+    }
+    $out = array_values(array_unique(array_filter($out, fn($x) => (bool)preg_match('/^[a-z0-9._-]{1,64}@[a-z0-9.-]{4,200}$/', $x))));
+    sort($out);
+    return $out;
 }
 
 // ------------------------------------------------------------------ MIME
@@ -152,13 +295,24 @@ function inbox_parse(string $raw): array {
     [$h, $body] = inbox_split($raw);
     [$fa, $fn] = inbox_addr(inbox_h($h, 'from'));
     $out = ['from_addr' => $fa, 'from_name' => $fn, 'subject' => mb_substr(inbox_hdr_decode(inbox_h($h, 'subject')), 0, 300),
-        'message_id' => mb_substr(trim(inbox_h($h, 'message-id'), " <>\t"), 0, 250), 'text' => '', 'html' => '', 'attachments' => 0];
+        'message_id' => mb_substr(trim(inbox_h($h, 'message-id'), " <>\t"), 0, 250), 'text' => '', 'html' => '', 'attachments' => 0,
+        'spam' => inbox_spam_flag($h), 'bounce' => inbox_is_bounce($h, $fa)];
     $st = ['text' => [], 'html' => [], 'att' => 0, 'parts' => 0];
     inbox_walk($h, $body, $st, 0);
     $out['text'] = implode("\n\n", $st['text']);
     $out['html'] = implode("\n<hr>\n", $st['html']);
     $out['attachments'] = $st['att'];
     return $out;
+}
+/** rspamd (Milter) setzt bei „add header“ X-Spam: Yes bzw. X-Spam-Status: Yes, … – irgendein „yes“ zählt (ein gefälschtes „No“ hebt es nie auf) */
+function inbox_spam_flag(array $h): bool {
+    foreach (['x-spam', 'x-spam-flag', 'x-spam-status'] as $k) foreach ((array)($h[$k] ?? []) as $v) if (preg_match('/^\s*(yes|true)\b/i', (string)$v)) return true;
+    return false;
+}
+/** Unzustellbar-Meldung (RFC 3464) oder vom Mail-System */
+function inbox_is_bounce(array $h, string $from): bool {
+    [$t, $p] = inbox_params(inbox_h($h, 'content-type'));
+    return ($t === 'multipart/report' && strtolower((string)($p['report-type'] ?? '')) === 'delivery-status') || (bool)preg_match('/^(mailer-daemon|postmaster)@/i', $from);
 }
 function inbox_walk(array $h, string $body, array &$st, int $depth): void {
     if (++$st['parts'] > INBOX_MAX_PARTS || $depth > INBOX_MAX_DEPTH) { $st['att']++; return; }
@@ -178,6 +332,7 @@ function inbox_walk(array $h, string $body, array &$st, int $depth): void {
         return;
     }
     $isAtt = $disp === 'attachment' || isset($dp['filename']) || isset($p['name']);
+    if (!$isAtt && ($type === 'message/delivery-status' || $type === 'text/rfc822-headers')) { $st['text'][] = rtrim(inbox_utf8(inbox_decode_body($body, inbox_h($h, 'content-transfer-encoding')), 'utf-8')); return; }   // Bounce: Zustellbericht lesbar
     if (!$isAtt && ($type === 'text/plain' || $type === 'text/html' || $type === '')) {
         $txt = inbox_utf8(inbox_decode_body($body, inbox_h($h, 'content-transfer-encoding')), (string)($p['charset'] ?? 'us-ascii'));
         if ($type === 'text/html') $st['html'][] = $txt; else $st['text'][] = rtrim($txt);
@@ -268,33 +423,32 @@ function inbox_html_text(string $html): string {
  */
 function inbox_deliver(string $raw, string $rcpt, ?int $now = null): int {
     $now = $now ?? time();
-    $uid = inbox_recipient_uid($rcpt);
-    if ($uid <= 0) return INBOX_EX_NOUSER;
+    try { $uids = inbox_resolve($rcpt, $now); } catch (Throwable $e) { error_log('inbox: ' . $e->getMessage()); return INBOX_EX_TEMPFAIL; }
+    if (!$uids) return INBOX_EX_NOUSER;
     if (strlen($raw) > INBOX_MAX_BYTES) return INBOX_EX_DATAERR;
-    try {
-        $db = site_db();
-        $st = $db->prepare('SELECT id, active FROM users WHERE id = ?'); $st->execute([$uid]);
-        $u = $st->fetch(); $st->closeCursor();
-        if (!$u || (int)$u['active'] !== 1) return INBOX_EX_NOUSER;
-    } catch (Throwable $e) { error_log('inbox: ' . $e->getMessage()); return INBOX_EX_TEMPFAIL; }
     $m = inbox_parse($raw);
     $html = inbox_html_sanitize($m['html']);
     $text = $m['text'] !== '' ? $m['text'] : ($m['html'] !== '' ? inbox_html_text($m['html']) : '');
     $text = mb_substr(str_replace("\r", '', $text), 0, 1000000);
     if ($m['attachments'] > 0) $text = rtrim($text) . "\n\n[" . $m['attachments'] . ' Anhang/Anhänge entfernt – das Postfach speichert keine Anhänge]';
-    try {
-        if ($m['message_id'] !== '') {   // dieselbe Mail nicht doppelt (z. B. nach einer Wiederholung durch Postfix)
-            $st = $db->prepare('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND message_id = ? AND received >= ?');
-            $st->execute([$uid, $m['message_id'], $now - 7 * 86400]);
-            $dup = (int)$st->fetchColumn(); $st->closeCursor();
-            if ($dup > 0) return INBOX_EX_OK;
-        }
-        $db->prepare('INSERT INTO inbox_mail (user_id, from_addr, from_name, subject, body_text, body_html_sanitized, received, size, message_id, attachments) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$uid, $m['from_addr'], $m['from_name'], $m['subject'], $text, $html, $now, strlen($raw), $m['message_id'], $m['attachments']]);
-        inbox_enforce_cap($uid);
-    } catch (Throwable $e) { error_log('inbox: ' . $e->getMessage()); return INBOX_EX_TEMPFAIL; }
-    inbox_push($uid, $m, $now);
-    return INBOX_EX_OK;
+    $to = mb_substr(strtolower(trim($rcpt, " \t\r\n<>")), 0, 250);
+    $code = INBOX_EX_OK;
+    foreach ($uids as $uid) {   // Sammeladressen (postmaster@ …) gehen an mehrere Konten
+        try {
+            $db = site_db();
+            if ($m['message_id'] !== '') {   // dieselbe Mail nicht doppelt (z. B. nach einer Wiederholung durch Postfix)
+                $st = $db->prepare('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND message_id = ? AND received >= ?');
+                $st->execute([$uid, $m['message_id'], $now - 7 * 86400]);
+                $dup = (int)$st->fetchColumn(); $st->closeCursor();
+                if ($dup > 0) continue;
+            }
+            $db->prepare('INSERT INTO inbox_mail (user_id, from_addr, from_name, subject, body_text, body_html_sanitized, received, size, message_id, attachments, spam, rcpt, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$uid, $m['from_addr'], $m['from_name'], $m['subject'], $text, $html, $now, strlen($raw), $m['message_id'], $m['attachments'], $m['spam'] ? 1 : 0, $to, $m['bounce'] ? 'bounce' : '']);
+            inbox_enforce_cap($uid);
+        } catch (Throwable $e) { error_log('inbox: ' . $e->getMessage()); $code = INBOX_EX_TEMPFAIL; continue; }
+        if (!$m['spam']) inbox_push($uid, $m, $now);
+    }
+    return $code;
 }
 /** höchstens INBOX_CAP_COUNT Mails bzw. INBOX_CAP_BYTES je Konto – die ältesten fallen weg */
 function inbox_enforce_cap(int $uid): int {
@@ -317,9 +471,10 @@ function inbox_push(int $uid, array $m, int $now): void {
 }
 
 // ------------------------------------------------------------------ Lesen (immer nur die eigenen Mails)
-function inbox_list(int $uid, int $limit = 50, int $offset = 0): array {
-    $st = site_db()->prepare('SELECT id, from_addr, from_name, subject, received, read_at, size, attachments FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL ORDER BY received DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset));
-    $st->execute([$uid]);
+/** $folder: inbox (ohne Spam) | spam */
+function inbox_list(int $uid, int $limit = 50, int $offset = 0, string $folder = 'inbox'): array {
+    $st = site_db()->prepare('SELECT id, from_addr, from_name, subject, received, read_at, size, attachments, spam, kind FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL AND spam = ? ORDER BY received DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset));
+    $st->execute([$uid, $folder === 'spam' ? 1 : 0]);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 function inbox_get(int $uid, int $id): ?array {
@@ -328,11 +483,18 @@ function inbox_get(int $uid, int $id): ?array {
     $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     return $r ?: null;
 }
+/** n/unread/last nur Posteingang (ohne Spam), bytes alles, spam = Zahl im Spam-Ordner */
 function inbox_counts(int $uid): array {
-    $st = site_db()->prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread, SUM(size) AS bytes, MAX(received) AS last FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL');
+    $st = site_db()->prepare('SELECT SUM(CASE WHEN spam = 0 THEN 1 ELSE 0 END) AS n, SUM(CASE WHEN read_at IS NULL AND spam = 0 THEN 1 ELSE 0 END) AS unread, SUM(size) AS bytes, MAX(CASE WHEN spam = 0 THEN received ELSE 0 END) AS last, SUM(spam) AS spam FROM inbox_mail WHERE user_id = ? AND deleted_at IS NULL');
     $st->execute([$uid]);
     $r = $st->fetch(PDO::FETCH_ASSOC) ?: []; $st->closeCursor();
-    return ['n' => (int)($r['n'] ?? 0), 'unread' => (int)($r['unread'] ?? 0), 'bytes' => (int)($r['bytes'] ?? 0), 'last' => (int)($r['last'] ?? 0)];
+    return ['n' => (int)($r['n'] ?? 0), 'unread' => (int)($r['unread'] ?? 0), 'bytes' => (int)($r['bytes'] ?? 0), 'last' => (int)($r['last'] ?? 0), 'spam' => (int)($r['spam'] ?? 0)];
+}
+/** Spam ↔ Posteingang verschieben (nur eigene Mails) */
+function inbox_mark_spam(int $uid, int $id, bool $spam): bool {
+    $st = site_db()->prepare('UPDATE inbox_mail SET spam = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL');
+    $st->execute([$spam ? 1 : 0, $id, $uid]);
+    return $st->rowCount() > 0;
 }
 /** Zahl ungelesener Mails – für Menü und Dashboard; nie ein Fehler nach außen */
 function inbox_unread(int $uid): int {
@@ -345,7 +507,7 @@ function inbox_mark(int $uid, int $id, bool $read = true, ?int $now = null): boo
     return $st->rowCount() > 0;
 }
 function inbox_mark_all(int $uid, ?int $now = null): int {
-    $st = site_db()->prepare('UPDATE inbox_mail SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL');
+    $st = site_db()->prepare('UPDATE inbox_mail SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL AND spam = 0');
     $st->execute([$now ?? time(), $uid]);
     return $st->rowCount();
 }
@@ -367,15 +529,148 @@ function inbox_cleanup(?int $now = null): string {
     $db = site_db();
     $a = $db->prepare('DELETE FROM inbox_mail WHERE received < ?'); $a->execute([$now - INBOX_RETENTION_DAYS * 86400]);
     $b = $db->prepare('DELETE FROM inbox_mail WHERE deleted_at IS NOT NULL AND deleted_at < ?'); $b->execute([$now - INBOX_PURGE_DELETED_SEC]);
-    return $a->rowCount() . ' alte, ' . $b->rowCount() . ' gelöschte Mail(s) entfernt';
+    $c = $db->prepare('DELETE FROM inbox_alias WHERE expires <= ?'); $c->execute([$now]);
+    $d = $db->prepare('DELETE FROM inbox_sent WHERE sent_at < ?'); $d->execute([$now - INBOX_RETENTION_DAYS * 86400]);
+    return $a->rowCount() . ' alte, ' . $b->rowCount() . ' gelöschte Mail(s) entfernt' . ($c->rowCount() || $d->rowCount() ? ', ' . $c->rowCount() . ' abgelaufene Alias(se), ' . $d->rowCount() . ' alte gesendete' : '');
 }
 
 /** für „Mein Bereich → Benachrichtigungen“ (me_notes): ein Eintrag, wenn Ungelesenes da ist */
 function inbox_note(int $uid): ?array {
     $c = inbox_counts($uid);
     if ($c['unread'] < 1) return null;
-    $st = site_db()->prepare('SELECT from_name, from_addr, subject, received FROM inbox_mail WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL ORDER BY received DESC, id DESC LIMIT 1');
+    $st = site_db()->prepare('SELECT from_name, from_addr, subject, received FROM inbox_mail WHERE user_id = ? AND read_at IS NULL AND deleted_at IS NULL AND spam = 0 ORDER BY received DESC, id DESC LIMIT 1');
     $st->execute([$uid]); $r = $st->fetch(PDO::FETCH_ASSOC) ?: []; $st->closeCursor();
     return ['t' => (int)($r['received'] ?? $c['last']), 'icon' => '📬', 'title' => $c['unread'] === 1 ? '1 neue Nachricht im Postfach' : $c['unread'] . ' neue Nachrichten im Postfach',
         'sub' => mb_substr((($r['from_name'] ?? '') !== '' ? $r['from_name'] : ($r['from_addr'] ?? '')) . ': ' . ($r['subject'] ?? ''), 0, 90), 'href' => 'postfach.php'];
+}
+
+// ------------------------------------------------------------------ Schreiben & Antworten (Phase 2, nur mit „ghostnode mail an“)
+/** Darf dieses Konto gerade schreiben? '' = ja, sonst der Grund (deutsch, für die Anzeige) */
+function mail_send_denied(array $u, ?int $now = null): string {
+    $now = $now ?? time();
+    if (!mail_enabled()) return 'Der Mailserver ist aus – Schreiben nach außen geht erst, wenn er auf dem Server eingeschaltet ist (ghostnode mail an).';
+    if (!empty($u['preview'])) return 'Nicht während „Ansicht als Rolle“.';
+    $full = isset($u['id']) ? user_load((int)$u['id']) : null;
+    if (!$full || (int)$full['active'] !== 1 || user_expired($full)) return 'Dieses Konto ist gesperrt oder abgelaufen.';
+    if (!in_array('mail.send', (array)$full['permissions'], true)) return 'Zum Schreiben nach außen fehlt das Recht „mail.send“ – ein Admin kann es deiner Rolle geben.';
+    $age = $now - (int)strtotime((string)$full['created_at']);
+    if (empty($full['role_is_system']) && $age < MAIL_MIN_AGE_DAYS * 86400) return 'Neue Konten können erst nach ' . MAIL_MIN_AGE_DAYS . ' Tagen schreiben (Schutz vor Spam).';
+    return '';
+}
+/** Empfänger in den letzten 24 Stunden (auch gelöschte und fehlgeschlagene zählen) */
+function mail_sent_today(int $uid, ?int $now = null): int {
+    $st = site_db()->prepare('SELECT SUM(rcpt_count) FROM inbox_sent WHERE user_id = ? AND sent_at > ?');
+    $st->execute([$uid, ($now ?? time()) - 86400]);
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n;
+}
+/** „a@b.de, c@d.org“ → geprüfte Liste. Nur reine Adressen (kein Name, keine Klammern, kein Zeilenumbruch), 1–10, ohne Doppelte. */
+function mail_parse_rcpts(string $s): array {
+    if (preg_match('/[\r\n\0]/', $s)) throw new InboxError('Ungültige Empfänger (Zeilenumbruch).');
+    $out = [];
+    foreach (preg_split('/[\s,;]+/', trim($s), -1, PREG_SPLIT_NO_EMPTY) as $a) {
+        if (strlen($a) > 254 || preg_match('/[^\x21-\x7e]|[<>()"\[\]\\\\:]/', $a) || !filter_var($a, FILTER_VALIDATE_EMAIL)) throw new InboxError('Ungültige Empfänger-Adresse: ' . mb_substr($a, 0, 80));
+        [$l, $d] = explode('@', $a, 2);
+        if (strlen($l) > 64 || $l[0] === '-') throw new InboxError('Ungültige Empfänger-Adresse: ' . mb_substr($a, 0, 80));
+        $a = $l . '@' . strtolower($d);
+        $out[strtolower($a)] = $a;
+    }
+    if (!$out) throw new InboxError('Bitte mindestens einen Empfänger angeben.');
+    if (count($out) > MAIL_MAX_RCPT) throw new InboxError('Höchstens ' . MAIL_MAX_RCPT . ' Empfänger je Nachricht.');
+    return array_values($out);
+}
+/** Kopfzeilen-Text: Steuerzeichen (auch CR/LF – Header-Injection) werden Leerzeichen; Nicht-ASCII als RFC-2047-Wörter (B) */
+function mail_hdr_text(string $s, int $max = 200): string {
+    $s = trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x1f\x7f]+/', ' ', mb_scrub($s, 'UTF-8'))));
+    $s = mb_substr($s, 0, $max);
+    if (!preg_match('/[^\x20-\x7e]/', $s)) return $s;
+    $words = []; $cur = '';
+    foreach (mb_str_split($s) as $ch) { if (strlen($cur . $ch) > 45) { $words[] = $cur; $cur = ''; } $cur .= $ch; }
+    if ($cur !== '') $words[] = $cur;
+    return implode("\r\n ", array_map(fn($w) => '=?UTF-8?B?' . base64_encode($w) . '?=', $words));
+}
+/** „Anzeigename <adresse>“ – Name als quoted-string bzw. kodiertes Wort */
+function mail_hdr_addr(string $name, string $addr): string {
+    $n = mail_hdr_text($name, 80);
+    if ($n === '') return $addr;
+    if (strpos($n, '=?') === 0) return $n . ' <' . $addr . '>';
+    return '"' . addcslashes($n, '"\\') . '" <' . $addr . '>';
+}
+/** eine Mail zusammensetzen (text/plain, UTF-8, quoted-printable) → [Message-ID, Rohtext mit LF] */
+function mail_build(string $from, string $fromName, array $to, string $subject, string $body, string $inReplyTo = '', ?int $now = null): array {
+    $now = $now ?? time();
+    $dom = substr(strrchr($from, '@'), 1);
+    $mid = bin2hex(random_bytes(12)) . '.' . $now . '@' . $dom;
+    $h = ['Date: ' . date('r', $now), 'From: ' . mail_hdr_addr($fromName, $from), 'To: ' . implode(",\r\n ", $to), 'Subject: ' . mail_hdr_text($subject),
+        'Message-ID: <' . $mid . '>', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8; format=fixed', 'Content-Transfer-Encoding: quoted-printable'];
+    if ($inReplyTo !== '' && preg_match('/^[\x21-\x3b\x3d\x3f-\x7e]{3,250}$/', $inReplyTo)) { $h[] = 'In-Reply-To: <' . $inReplyTo . '>'; $h[] = 'References: <' . $inReplyTo . '>'; }
+    $body = str_replace(["\r\n", "\r"], "\n", mb_scrub($body, 'UTF-8'));
+    $body = preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', '', $body);
+    $raw = implode("\r\n", $h) . "\r\n\r\n" . quoted_printable_encode(str_replace("\n", "\r\n", $body)) . "\r\n";
+    return [$mid, str_replace("\r\n", "\n", $raw)];
+}
+/** Übergabe an das lokale Postfix (sendmail-Programm, Argumente als Liste – keine Shell) → [ok, Meldung] */
+function mail_transport_sendmail(string $from, array $rcpts, string $raw): array {
+    if (!is_executable(MAIL_SENDMAIL)) return [false, 'sendmail fehlt'];
+    $p = @proc_open(array_merge([MAIL_SENDMAIL, '-i', '-f', $from, '--'], $rcpts), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (!is_resource($p)) return [false, 'sendmail startet nicht'];
+    fwrite($pipes[0], $raw); fclose($pipes[0]);
+    $o = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]);
+    $rc = proc_close($p);
+    return [$rc === 0, mb_substr(trim((string)$o), 0, 200)];
+}
+/**
+ * Schreiben/Antworten: Absender ist IMMER die eigene Hauptadresse (nie frei wählbar), ≤ 10 Empfänger, ≤ 50 Empfänger in 24 h,
+ * Recht mail.send, Konto aktiv. Zustellfehler kommen als Unzustellbar-Meldung von Postfix ins eigene Postfach (Absender = eigene Adresse).
+ * $transport(from, rcpts, raw) → [ok, info] (Tests: Attrappe). Liefert die ID in inbox_sent.
+ */
+function mail_send(array $u, string $to, string $subject, string $body, int $replyId = 0, ?callable $transport = null, ?int $now = null): int {
+    $now = $now ?? time();
+    if (($why = mail_send_denied($u, $now)) !== '') throw new InboxError($why);
+    $full = user_load((int)$u['id']);
+    $rcpts = mail_parse_rcpts($to);
+    $left = MAIL_DAILY_CAP - mail_sent_today((int)$full['id'], $now);
+    if (count($rcpts) > $left) throw new InboxError('Tagesgrenze erreicht: höchstens ' . MAIL_DAILY_CAP . ' Empfänger in 24 Stunden (noch ' . max(0, $left) . ').');
+    $subject = trim($subject);
+    if (mb_strlen($body) > MAIL_MAX_BODY) throw new InboxError('Die Nachricht ist zu lang (höchstens ' . MAIL_MAX_BODY . ' Zeichen).');
+    if ($subject === '' && trim($body) === '') throw new InboxError('Betreff oder Text fehlt.');
+    $irt = '';
+    if ($replyId > 0) { $orig = inbox_get((int)$full['id'], $replyId); if (!$orig) throw new InboxError('Die Nachricht, auf die du antwortest, gibt es nicht (mehr).'); $irt = (string)$orig['message_id']; }
+    $from = inbox_user_address($full, $now);
+    if (inbox_resolve($from, $now) !== [(int)$full['id']]) throw new InboxError('Deine Absender-Adresse ist gerade nicht verfügbar.');   // nie eine fremde Adresse
+    [$mid, $raw] = mail_build($from, user_label($full), $rcpts, $subject, $body, $irt, $now);
+    $db = site_db();
+    $db->prepare('INSERT INTO inbox_sent (user_id, from_addr, to_addrs, subject, body_text, sent_at, message_id, rcpt_count, status, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([(int)$full['id'], $from, implode(', ', $rcpts), mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/', ' ', $subject)), 0, 200), $body, $now, $mid, count($rcpts), 'pending', $replyId ?: null]);
+    $id = (int)$db->lastInsertId();
+    try { [$ok, $info] = ($transport ?? 'mail_transport_sendmail')($from, $rcpts, $raw); } catch (Throwable $e) { $ok = false; $info = $e->getMessage(); }
+    $db->prepare('UPDATE inbox_sent SET status = ? WHERE id = ?')->execute([$ok ? 'sent' : 'failed', $id]);
+    $doms = implode(', ', array_unique(array_map(fn($a) => substr(strrchr($a, '@'), 1), $rcpts)));
+    audit($ok ? 'Postfach: Mail gesendet' : 'Postfach: Senden fehlgeschlagen', count($rcpts) . ' Empfänger (' . $doms . ')' . ($ok ? '' : ' · ' . $info), $ok ? 'info' : 'warn', $full);
+    if (!$ok) throw new InboxError('Der Mailserver hat die Nachricht nicht angenommen – bitte später noch einmal.');
+    return $id;
+}
+function mail_sent_list(int $uid, int $limit = 50): array {
+    $st = site_db()->prepare('SELECT id, to_addrs, subject, sent_at, rcpt_count, status FROM inbox_sent WHERE user_id = ? AND deleted_at IS NULL ORDER BY sent_at DESC, id DESC LIMIT ' . max(1, min(200, $limit)));
+    $st->execute([$uid]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+function mail_sent_get(int $uid, int $id): ?array {
+    $st = site_db()->prepare('SELECT * FROM inbox_sent WHERE id = ? AND user_id = ? AND deleted_at IS NULL');
+    $st->execute([$id, $uid]);
+    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $r ?: null;
+}
+/** gesendete löschen = Inhalt leeren, Zeile bleibt für die Tagesgrenze */
+function mail_sent_delete(int $uid, int $id, ?int $now = null): bool {
+    $st = site_db()->prepare("UPDATE inbox_sent SET deleted_at = ?, body_text = '', subject = '', to_addrs = '' WHERE id = ? AND user_id = ? AND deleted_at IS NULL");
+    $st->execute([$now ?? time(), $id, $uid]);
+    return $st->rowCount() > 0;
+}
+/** Zahlen für die Admin-Karte (letzte 24 h, nur Summen – keine Inhalte, keine Adressen) */
+function mail_stats(?int $now = null): array {
+    $now = $now ?? time(); $db = site_db();
+    $q = function (string $sql) use ($db, $now) { $st = $db->prepare($sql); $st->execute([$now - 86400]); $n = (int)$st->fetchColumn(); $st->closeCursor(); return $n; };
+    return ['in' => $q('SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND spam = 0'), 'spam' => $q('SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND spam = 1'),
+        'sent' => $q("SELECT COALESCE(SUM(rcpt_count), 0) FROM inbox_sent WHERE sent_at > ? AND status = 'sent'"), 'bounce' => $q("SELECT COUNT(*) FROM inbox_mail WHERE received > ? AND kind = 'bounce'")];
 }
