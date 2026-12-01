@@ -65,5 +65,34 @@ t($threw, 'Favorit mit Sperr-Tag wird abgelehnt');
 $pl = nsfw_discord_payload($in);
 t(($pl['embeds'][0]['url'] ?? '') === 'https://www.iwara.tv/video/aaaa1111' && !isset($pl['content']), 'Discord: Link + Vorschaubild, kein Video-Upload');
 
+// ---- Abspielen (Detail → fileUrl → Qualitäten); der Browser lädt das Video direkt von Iwara
+$detail = []; $files = [];
+$GLOBALS['__net_http'] = function (string $m, string $url, string $ip, array $hd, string $b) use (&$calls, &$detail, &$files) {
+    $calls[] = $url;
+    $body = strpos($url, 'https://api.iwara.tv/video/') === 0 ? $detail : (strpos($url, 'https://files.iwara.tv/file/') === 0 ? $files : ['message' => 'nope']);
+    return ['code' => 200, 'headers' => ['content-type: application/json'], 'body' => json_encode($body), 'error' => ''];
+};
+$detail = $vid('pppp1111') + ['fileUrl' => 'https://files.iwara.tv/file/' . $fid . '?expires=1&hash=abc'];
+$files = [['name' => 'preview', 'src' => ['view' => '//phoebe.iwara.tv/view?f=p.mp4']], ['name' => '360', 'src' => ['view' => '//phoebe.iwara.tv/view?f=360.mp4']],
+          ['name' => 'Source', 'src' => ['view' => '//phoebe.iwara.tv/view?f=src.mp4']], ['name' => '540', 'src' => ['view' => '//phoebe.iwara.tv/view?f=540.mp4']],
+          ['name' => '720', 'src' => ['view' => 'https://evil.example/x.mp4']], ['name' => '480"><x', 'src' => ['view' => '//phoebe.iwara.tv/v']]];
+$r = nsfw_iwara_sources('pppp1111', true);
+t(array_column($r['sources'], 'q') === ['Source', '540', '360'], 'Qualitäten: beste zuerst, fremde Hosts/kaputte Namen weg, Vorschau nur als Notlösung – ' . implode(',', array_column($r['sources'], 'q')));
+t($r['sources'][1]['src'] === 'https://phoebe.iwara.tv/view?f=540.mp4' && $r['rating'] === 'e', '„//…“ wird zu https://, Bewertung mitgeliefert');
+$files = [['name' => 'preview', 'src' => ['view' => '//phoebe.iwara.tv/view?f=p.mp4']]];
+t(array_column(nsfw_iwara_sources('pppp1111', true)['sources'], 'q') === ['Vorschau'], 'nur Vorschau vorhanden → Vorschau');
+$err = function (callable $f) { try { $f(); } catch (NsfwError $e) { return $e->getMessage(); } return ''; };
+t($err(fn() => nsfw_iwara_sources('pppp1111', false)) !== '', '18+-Video ohne Freigabe → abgelehnt');
+t($err(fn() => nsfw_iwara_sources('../x', true)) === 'Ungültiges Video.', 'ungültige Kennung → abgelehnt (keine Anfrage)');
+$detail = $vid('pppp1111', ['tags' => [['id' => 'loli']]]) + ['fileUrl' => 'https://files.iwara.tv/file/x'];
+t($err(fn() => nsfw_iwara_sources('pppp1111', true)) === 'Dieses Video ist gesperrt.', 'Sperr-Tag → gesperrt');
+$detail = $vid('pppp1111', ['private' => true]) + ['fileUrl' => 'https://files.iwara.tv/file/x'];
+t($err(fn() => nsfw_iwara_sources('pppp1111', true)) === 'Dieses Video ist nicht öffentlich.', 'privat → abgelehnt');
+$detail = $vid('pppp1111') + ['fileUrl' => 'https://evil.example/file/x'];
+t(strpos($err(fn() => nsfw_iwara_sources('pppp1111', true)), 'keine Datei') !== false, 'fileUrl auf fremdem Host → abgelehnt (keine Anfrage dorthin)');
+t(!array_filter($calls, fn($u) => strpos($u, 'evil.example') !== false), 'nie eine Anfrage an fremde Hosts');
+t(!nsfw_iwara_url_ok('https://iwara.tv.evil.example/x') && !nsfw_iwara_url_ok('http://files.iwara.tv/x') && nsfw_iwara_url_ok('https://files.iwara.tv/file/x?a=1'), 'Adressprüfung: nur https://*.iwara.tv');
+t(!nsfw_iwara_url_ok('https://files.iwara.tv/x"onerror=1') && !nsfw_iwara_url_ok('https://files.iwara.tv/a b') && !nsfw_iwara_url_ok('https://files.iwara.tv/a\\b'), 'Adressprüfung: keine Anführungszeichen, Leerzeichen, Backslashes');
+
 echo ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
 exit($fails ? 1 : 0);

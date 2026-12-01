@@ -308,6 +308,47 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
     return ['posts' => $posts, 'more' => $before >= min($limit, 20) && !in_array($P['fmt'], ['waifuim', 'waifupics'], true), 'hidden' => $before - count($posts)];
 }
 
+/**
+ * 9.6: Abspiel-Adressen eines Iwara-Videos – wie bei e621 liefert die öffentliche Schnittstelle sie mit (Detail → fileUrl →
+ * Liste der Qualitäten), ohne Anmeldung und ohne Zusatz-Kopf (geprüft vom eigenen Server, 2026-12-01). Der Browser lädt das Video
+ * danach direkt von Iwara – nie über diesen Server. Gleiche Sperren wie in der Suche (privat/gelöscht, Sperr-Tags, Sperrwörter, Bewertung).
+ * → ['title' => …, 'rating' => 's'|'e', 'sources' => [['q' => '540', 'src' => 'https://…'], …]] (beste zuerst, „preview“ nur als Notlösung)
+ */
+function nsfw_iwara_sources(string $id, bool $nsfw_ok): array {
+    if (!preg_match('/^[A-Za-z0-9_-]{4,40}$/', $id)) throw new NsfwError('Ungültiges Video.');
+    $P = nsfw_provider('iwara');
+    $d = nsfw_http($P['base'] . '/video/' . rawurlencode($id));
+    if (!empty($d['private']) || ($d['status'] ?? 'active') !== 'active') throw new NsfwError('Dieses Video ist nicht öffentlich.');
+    $rating = ($d['rating'] ?? '') === 'general' ? 's' : 'e';
+    if ($rating === 'e' && !$nsfw_ok) throw new NsfwError('Dieses Video ist 18+.');
+    $title = (string)($d['title'] ?? '');
+    $tags = array_map(function ($t) { return nsfw_norm_tag((string)($t['id'] ?? '')); }, (array)($d['tags'] ?? []));
+    if (!nsfw_allowed(['tags' => $tags, 'rating' => $rating], 'all')) throw new NsfwError('Dieses Video ist gesperrt.');
+    foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($title)) ?: [] as $w) if (in_array($w, NSFW_FORCED_BLACKLIST, true)) throw new NsfwError('Dieses Video ist gesperrt.');
+    $fu = (string)($d['fileUrl'] ?? '');
+    if (!nsfw_iwara_url_ok($fu)) throw new NsfwError('Für dieses Video gibt es keine Datei bei Iwara (z. B. nur eingebettet).');
+    $list = nsfw_http($fu);
+    $out = []; $prev = [];
+    foreach ((array)$list as $q) {
+        $name = (string)($q['name'] ?? '');
+        $src = $q['src'] ?? '';
+        $src = is_array($src) ? (string)($src['view'] ?? '') : (string)$src;
+        if (strpos($src, '//') === 0) $src = 'https:' . $src;
+        if (!preg_match('/^[A-Za-z0-9]{1,12}$/', $name) || !nsfw_iwara_url_ok($src)) continue;
+        if ($name === 'preview') { $prev[] = ['q' => 'Vorschau', 'src' => $src]; continue; }
+        $out[] = ['q' => $name, 'src' => $src];
+    }
+    usort($out, function ($a, $b) { $n = fn($x) => $x['q'] === 'Source' ? 99999 : (int)$x['q']; return $n($b) <=> $n($a); });
+    $out = $out ?: $prev;
+    if (!$out) throw new NsfwError('Iwara hat keine abspielbare Datei geliefert.');
+    return ['title' => mb_substr($title, 0, 200), 'rating' => $rating, 'sources' => array_slice($out, 0, 6)];
+}
+/** nur https und nur Iwara-Server (die Adressen kommen von außen) */
+function nsfw_iwara_url_ok(string $u): bool {
+    if (!preg_match('#^https://([a-z0-9-]+\.)*iwara\.tv(/|\?|$)#i', $u) || strlen($u) > 2000) return false;
+    return preg_match('/["\'<>\s\\\\]/', $u) === 0;   // === 0: ein Regex-Fehler (false) gilt nie als „in Ordnung“
+}
+
 function nsfw_post(string $p, string $id, string $url, string $sample, string $preview, string $ext, int $w, int $h, string $rating, int $score, int $favs,
                    array $tags, array $artists, array $sources, array $P, string $created): array {
     $ext = strtolower($ext ?: pathinfo(parse_url($url, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION));

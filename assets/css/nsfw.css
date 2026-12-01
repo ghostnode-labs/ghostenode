@@ -104,3 +104,12 @@
 .ns-diag { margin: 10px 0; font-size: 0.82rem; display: flex; flex-direction: column; gap: 4px; }
 .ns-diaghint { border-left: 3px solid var(--accent-gold); padding: 6px 10px; margin: 6px 0 0; line-height: 1.5; }
 .ns-lbmedia .ns-error a { color: var(--accent-gold); }
+/* 9.6: Iwara – Vorschaubild mit Abspielknopf, Qualitätswahl unter dem Video */
+.ns-iw { position: relative; display: flex; align-items: center; justify-content: center; max-width: 100%; max-height: 100%; }
+.ns-iw img { max-width: 100%; max-height: 80vh; object-fit: contain; }
+.ns-iwplay { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: 76px; height: 76px; border-radius: 50%; border: 2px solid #fff; background: rgba(4, 6, 9, .72); color: #fff; font-size: 2rem; cursor: pointer; }
+.ns-iwplay:hover, .ns-iwplay:focus-visible { background: rgba(4, 6, 9, .9); outline: 2px solid var(--accent-gold, #f3c262); outline-offset: 3px; }
+.ns-iwbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin-top: 8px; font-size: .85rem; }
+.ns-iwbar select { min-height: 32px; font: inherit; }
+.ns-lbmedia video { max-width: 100%; max-height: 78vh; }
+@media (prefers-reduced-transparency: reduce) { .ns-iwplay { background: #040609; } }

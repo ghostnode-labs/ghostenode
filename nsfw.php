@@ -67,6 +67,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } catch (Throwable $e) { $res['api'] = '✗ ' . $e->getMessage(); }
                 $out = $res;
                 break;
+            case 'iwara_play':   // 9.6: Abspiel-Adressen (Browser lädt das Video direkt von Iwara)
+                $out = nsfw_iwara_sources((string)($in['id'] ?? ''), true);
+                break;
             case 'autocomplete':
                 $out = ['tags' => nsfw_autocomplete((string)($in['provider'] ?? 'e621'), (string)($in['term'] ?? ''))];
                 break;

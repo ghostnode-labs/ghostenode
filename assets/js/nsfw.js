@@ -193,7 +193,9 @@
         const p = lbList[lbIdx];
         if (!p) return;
         const P = NS.providers[p.provider] || { icon: '', name: p.provider };
-        $('#lbMedia').innerHTML = p.video ? media('video', sources(p, 'url'), 'controls autoplay loop playsinline referrerpolicy="no-referrer"')
+        $('#lbMedia').innerHTML = p.provider === 'iwara'   // 9.6: erst Vorschaubild, Abspielen holt frische Adressen (laufen bei Iwara ab)
+            ? '<div class="ns-iw">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"') + '<button type="button" class="ns-iwplay" data-a="iwplay" aria-label="Video abspielen">▶</button></div>'
+            : p.video ? media('video', sources(p, 'url'), 'controls autoplay loop playsinline referrerpolicy="no-referrer"')
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer" data-full="1" title="Klicken für volle Auflösung"');
         const artist = new Set(p.artists);
         $('#lbSide').innerHTML = '<div class="ns-lbtitle">' + esc(P.icon + ' ' + P.name) + ' #' + esc(p.id) + '</div>' + (p.title ? '<div class="ns-lbtitle" data-no-i18n>' + esc(p.title) + '</div>' : '')
@@ -232,7 +234,22 @@
         if (a.dataset.a === 'copy') (navigator.clipboard ? navigator.clipboard.writeText(p.page) : Promise.reject()).then(() => toast('Link kopiert.')).catch(() => prompt('Link:', p.page));
         if (a.dataset.a === 'discord') discordBox(p);
         if (a.dataset.a === 'slide') toggleSlide();
+        if (a.dataset.a === 'iwplay') iwPlay(p, a);
     });
+    // 9.6: Iwara-Video direkt abspielen – der Browser lädt von Iwara, die Seite holt nur die (kurzlebigen) Adressen
+    function iwPlay(p, btn) {
+        btn.disabled = true; btn.textContent = '…';
+        api('iwara_play', { id: p.id }).then(r => {
+            if (lbList[lbIdx] !== p) return;
+            const opts = r.sources.map((s, i) => '<option value="' + i + '"' + (s.q === '540' ? ' selected' : '') + '>' + esc(s.q === 'Source' ? 'Original' : s.q === 'Vorschau' ? s.q : s.q + 'p') + '</option>').join('');
+            const pick = Math.max(0, r.sources.findIndex(s => s.q === '540'));
+            $('#lbMedia').innerHTML = '<video controls autoplay playsinline preload="metadata" referrerpolicy="no-referrer" src="' + esc(r.sources[pick].src) + '"></video>'
+                + '<div class="ns-iwbar"><label>Qualität <select class="ns-iwq">' + opts + '</select></label><a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Auf Iwara ansehen</a></div>';
+            const v = $('#lbMedia video');
+            v.addEventListener('error', () => { $('#lbMedia').insertAdjacentHTML('beforeend', '<div class="ns-error">Iwara hat das Abspielen hier abgelehnt – „▶ Auf Iwara ansehen“ geht immer.</div>'); }, { once: true });
+            $('#lbMedia .ns-iwq').addEventListener('change', e => { const t = v.currentTime; v.src = r.sources[+e.target.value].src; v.addEventListener('loadedmetadata', () => { v.currentTime = t; v.play().catch(() => {}); }, { once: true }); });
+        }).catch(x => { btn.disabled = false; btn.textContent = '▶'; toast(x.message, true); });
+    }
     document.addEventListener('keydown', e => {
         if (lb.hidden) return;
         if (e.key === 'Escape') closeLb();
