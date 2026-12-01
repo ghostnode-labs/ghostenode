@@ -847,6 +847,7 @@
 :root[data-site-theme="warm"] .sv-bar { background: rgba(255,255,255,0.2); }
 :root[data-site-theme="warm"] .sv-t td { border-bottom: 1px solid rgba(217,119,87,0.12); }
 :root[data-site-theme="warm"] .sv-log { background: rgba(250,249,245,0.38); }
+:root[data-site-theme="warm"] .sv-fw-form { border-top: 1px solid rgba(217,119,87,0.12); }
 :root[data-site-theme="warm"] .sv-p-scroll { border: 1px solid rgba(217,119,87,0.12); }
 :root[data-site-theme="warm"] .sv-p-t th { background: #faf9f5; }
 :root[data-site-theme="warm"] .sv-p-t th[data-s]:hover { color: #141413; }
@@ -1198,6 +1199,11 @@
 :root[data-site-theme="warm"] .ns-meta .ns-rt { color: #141413; }
 :root[data-site-theme="warm"] .ns-tags button { background: rgba(255,255,255,0.1); border: 1px solid rgba(20,20,19,0.13); }
 :root[data-site-theme="warm"] .ns-saved { border-bottom: 1px solid rgba(20,20,19,0.1); }
+:root[data-site-theme="warm"] .ns-iwplay { border: 2px solid #ffffff; background: rgba(250,249,245,0.72); color: #141413; }
+:root[data-site-theme="warm"] .ns-iwplay:hover, :root[data-site-theme="warm"] .ns-iwplay:focus-visible { background: rgba(250,249,245,0.9); outline: 2px solid var(--accent-gold, #6a9bcc); }
+@media (prefers-reduced-transparency: reduce) {
+:root[data-site-theme="warm"] .ns-iwplay { background: #faf9f5; }
+}
 /* ---- oauth.php ---- */
 :root[data-site-theme="warm"] .oa-app { color: var(--accent-gold,#2d5a87); }
 :root[data-site-theme="warm"] .oa-err { color: #9b1c1c; }
@@ -1306,6 +1312,7 @@
 :root[data-site-theme="warm"] .pf-list .spam a { background: rgba(229,115,106,0.07); }
 :root[data-site-theme="warm"] .pf-list .spam a:hover { background: rgba(229,115,106,0.12); }
 :root[data-site-theme="warm"] .pf-body { background: rgba(250,249,245,0.35); }
+:root[data-site-theme="warm"] .pf-mp-pw { background: rgba(106,155,204,0.08); }
 @media (prefers-contrast:more) {
 :root[data-site-theme="warm"] .pf-muted, :root[data-site-theme="warm"] .pf-pre, :root[data-site-theme="warm"] .pf-when, :root[data-site-theme="warm"] .pf-gh { color: var(--text-color,#8f3e1f); }
 }

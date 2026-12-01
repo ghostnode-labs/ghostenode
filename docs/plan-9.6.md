@@ -99,3 +99,9 @@
 - Anzeige im Postfach: Karte „📱 Mail-Programm einrichten“ mit Server, Ports, Verschlüsselung, Benutzername, Knopf „App-Passwort erstellen“, Autoconfig/Autodiscover (Thunderbird `autoconfig.<domain>`, Outlook `autodiscover`, Apple .mobileconfig) und QR-Code fürs Handy.
 - Firewall: 993, 995, 587, 465 als System-Ports.
 - **Webmailer** (Besitzerin, 2026-12-01): Roundcube (GPL-3.0-or-later, eigenständiges Programm – Lizenz und Version festhalten, Prüfsumme/Signatur wie bei phpMyAdmin) unter `https://mail.<domain>/`, Anmeldung über „Mit GhostNode anmelden“ (OIDC → Dovecot per XOAUTH2/OAUTHBEARER, kein Passwort nötig), GhostNode-Look als eigenes Skin-CSS (Warm-Theme optional), Recht `mail.webmail`. Das Postfach der Webseite bleibt als schnelle Übersicht und liest dieselben Mails (IMAP), Admin-Postfach als geteilter Ordner. Eigener Befehl `ghostnode mail webmail [status|an|aus|update]`, Backup über den vorhandenen Hook.
+- **Stand (2026-12-01, gebaut – Einschalten auf dem Server steht aus):** `ghostnode mail programme an` (Dovecot 2.3, Maildir `/var/vmail/u<ID>`, Zustellung
+  als **Kopie** per LMTP zusätzlich zum Postfach der Webseite, App-Passwörter über `mailauth.php`, Submission 587/465 mit Absender-Bindung und gemeinsamer
+  Tagesgrenze, Karte „📱 Mail-Programm einrichten“, Autoconfig/Autodiscover/.mobileconfig, Ports als System-Ports) und `ghostnode mail webmail an`
+  (Roundcube 1.7.7 mit Prüfsumme + Signatur, „Mit GhostNode anmelden“ über ein 12-h-Sitzungspasswort statt XOAUTH2, Recht `mail.webmail`).
+  Offen: gemeinsame Ablage (Webseite liest dasselbe Maildir per IMAP), Übernahme alter Mails ins Maildir, Admin-Postfach als geteilter Ordner,
+  QR-Code fürs Handy, Dovecot 2.4 (Debian 13). Einzelheiten: `server/ROOTSERVER.md` → „Mail-Programme und Webmail“.

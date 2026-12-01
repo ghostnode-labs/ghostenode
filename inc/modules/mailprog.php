@@ -8,7 +8,8 @@ declare(strict_types=1);
  *   • App-Passwörter   Mail-Programme melden sich NIE mit dem Webseiten-Passwort an, sondern mit einem App-Passwort aus dem Postfach
  *                      (24 Zeichen, nur einmal sichtbar, nur als password_hash gespeichert, einzeln widerrufbar, höchstens 10 je Konto).
  *   • Anmeldung        Dovecot fragt über einen kleinen Helfer die Adresse mailauth.php (nur 127.0.0.1 + gemeinsames Geheimnis aus
- *                      /etc/ghostnode/mailprog.env) → mp_auth(). Gebremst (Fehlversuche je Adresse und je IP), protokolliert.
+ *                      /etc/ghostnode/mailprog.env) → mp_auth(). Gebremst (Fehlversuche je Adresse+IP und je IP – nie über alle IPs,
+ *                      damit niemand ein fremdes Postfach aussperren kann), protokolliert.
  *   • Rechte           IMAP/POP3/Filter (lesen): jedes aktive Konto mit einem App-Passwort. SMTP (senden): zusätzlich alles, was auch
  *                      das Schreiben im Postfach verlangt (mail_send_denied: Recht mail.send, Konto ≥ 3 Tage, Mailserver an).
  *                      Webmail: Recht mail.webmail (bei jeder Verbindung neu geprüft).
@@ -38,8 +39,8 @@ const MP_SELECTOR_LEN = 6;            // erste Zeichen = Kennung der Zeile (nur 
 const MP_WEBMAIL_TTL = 43200;         // 12 h – so lange gilt eine Webmail-Sitzung (danach nahtlos neu über „Mit GhostNode anmelden“)
 const MP_WEBMAIL_KEEP = 5;            // gleichzeitige Webmail-Sitzungen je Konto
 const MP_FAIL_WINDOW = 900;           // 15 min
-const MP_FAIL_MAX_LOGIN = 10;         // Fehlversuche je Adresse im Fenster
-const MP_FAIL_MAX_IP = 30;            // Fehlversuche je IP im Fenster
+const MP_FAIL_MAX_LOGIN = 10;         // Fehlversuche je Adresse VON DERSELBEN IP im Fenster (nie über alle IPs: sonst könnte jeder ein fremdes Postfach aussperren)
+const MP_FAIL_MAX_IP = 30;            // Fehlversuche je IP (IPv6: je /64) im Fenster, egal für welche Adresse
 const MP_SERVICES = ['imap', 'pop3', 'smtp', 'sieve'];
 const MP_PORTS = ['imap' => 993, 'pop3' => 995, 'smtp_tls' => 465, 'smtp_starttls' => 587];
 const MP_ROUNDCUBE_NAME = '🌐 GhostNode-Webmail';
@@ -183,6 +184,11 @@ function mp_fail_count(string $k, int $now): int {
 }
 function mp_ip_clean(string $ip): string { return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : ''; }
 function mp_ip_local(string $ip): bool { return $ip === '' || $ip === '127.0.0.1' || $ip === '::1'; }
+/** Schlüssel einer IP für die Bremse: IPv4 ganz, IPv6 nur das /64-Netz (ein Anschluss hat dort beliebig viele Adressen) */
+function mp_ip_key(string $ip): string {
+    $b = @inet_pton($ip);
+    return is_string($b) && strlen($b) === 16 ? bin2hex(substr($b, 0, 8)) . '::/64' : $ip;
+}
 
 /**
  * Prüft Anmeldename + Passwort eines Mail-Programms. → ['ok' => bool, 'user' => Postfach-Name, 'uid' => ID, 'why' => Kurzgrund]
@@ -197,8 +203,11 @@ function mp_auth(string $login, string $pass, string $service, string $ip = '', 
     if (!in_array($service, MP_SERVICES, true)) return $no('dienst');
     if (!mp_enabled()) return $no('aus');
     $db = site_db();
-    $kl = 'l:' . hash('sha256', $login); $ki = mp_ip_local($ip) ? '' : 'i:' . $ip;
-    if (mp_fail_count($kl, $now) >= MP_FAIL_MAX_LOGIN || ($ki !== '' && mp_fail_count($ki, $now) >= MP_FAIL_MAX_IP)) return $no('bremse');
+    // Bremse nur für Verbindungen von außen: je (Adresse + IP) und je IP. Vom Server selbst (Webmailer) bremst Roundcube (login_rate_limit);
+    // dort gelten ohnehin nur 192-Bit-Sitzungspasswörter, App-Passwörter werden vor jeder Hash-Prüfung abgelehnt.
+    $remote = !mp_ip_local($ip);
+    $ki = $remote ? 'i:' . mp_ip_key($ip) : ''; $kl = 'p:' . hash('sha256', $login . '|' . ($remote ? mp_ip_key($ip) : 'lokal'));
+    if ($remote && (mp_fail_count($kl, $now) >= MP_FAIL_MAX_LOGIN || mp_fail_count($ki, $now) >= MP_FAIL_MAX_IP)) return $no('bremse');
     $fail = function (string $why, ?array $u = null) use ($db, $kl, $ki, $now, $login, $service, $ip, $no) {
         $db->prepare('INSERT INTO mail_auth_fail (k, t) VALUES (?, ?)')->execute([$kl, $now]);
         if ($ki !== '') $db->prepare('INSERT INTO mail_auth_fail (k, t) VALUES (?, ?)')->execute([$ki, $now]);

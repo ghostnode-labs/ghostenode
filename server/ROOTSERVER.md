@@ -34,6 +34,7 @@ Bei Rolle `alles` kommen `<domain>` und `www.<domain>` dazu.
 Bei Rolle `dienste` zeigen `<domain>`/`www` weiter auf Plesk.
 Stehen die Einträge noch nicht, läuft trotzdem alles. Die Zertifikate holst du später mit `… certs`.
 Für den öffentlichen Mailserver (optional, `ghostnode mail an`) zeigt `ghostnode mail dns` die nötigen Einträge (MX, `mail.<domain>`, SPF, DKIM, DMARC).
+Für die Mail-Programme (optional, `ghostnode mail programme an`) kommen freiwillig `autoconfig.<domain>` und `autodiscover.<domain>` dazu (automatische Einrichtung in Thunderbird/Outlook).
 
 ## Einrichten
 
@@ -315,12 +316,74 @@ Port 25 von außen lässt sich vom Server selbst nicht prüfen (mit einem extern
 | ClamAV (`clamav-daemon`, `clamav-freshclam`, nur mit Virenscan) | GPL-2.0 |
 | dig (`dnsutils`/`bind9-dnsutils`, nur für `mail check`) | MPL-2.0 |
 
-**Phase 3 (nicht gebaut – nur Notiz):** Mail-Programme (Thunderbird, Handy) per IMAP und Versand per Submission. Nötig wären: ein IMAP-Server
-(z. B. Dovecot, MIT/LGPL-2.1) mit echten Postfächern (Maildir) statt nur der Datenbank – oder eine Brücke, die `inbox_mail` als IMAP anbietet;
-**App-Passwörter** je Konto (eigene Tabelle, nur Hash, einzeln widerrufbar, nie das Webseiten-Passwort, 2FA bleibt für die Webseite); Port 587 (STARTTLS)
-und 465/993 mit `smtpd_sasl_auth_enable` + `reject_sender_login_mismatch` (Absender nur die eigenen Adressen), `permit_sasl_authenticated` erst **nach**
-der Anmeldung, die gleichen Grenzen wie im Web (10 Empfänger, 50/Tag) per Policy-Dienst, fail2ban für Fehlanmeldungen, Anhänge (Größe, Virenscan an),
-Quota je Konto und Backups der Maildirs.
+**Phase 3** (Mail-Programme per IMAP/POP3/SMTP und der Webmailer) ist gebaut – siehe den nächsten Abschnitt.
+
+## Mail-Programme und Webmail (📱 / 🌐, Phase 3 des Postfachs, Webseite 9.6)
+
+Thunderbird, Outlook und die Mail-App auf dem Handy lesen und schreiben über **IMAP/POP3/SMTP**; im Browser gibt es dazu den Webmailer
+**Roundcube** unter `https://mail.<domain>/`. Beides ist **aus**, bis du es einschaltest – `ghostnode update` schaltet nichts von selbst an
+und hält nur, was an ist.
+
+```bash
+ghostnode mail an                 # Voraussetzung: öffentlicher Mailserver (siehe oben) + Zertifikat für mail.<domain>
+ghostnode mail programme an       # Dovecot + Postfix-Submission + Firewall-Ports 993/995/587/465
+ghostnode mail webmail an         # Roundcube unter https://mail.<domain>/ (braucht „programme an“)
+ghostnode mail dns                # zeigt zusätzlich die (freiwilligen) Einträge für die automatische Einrichtung
+ghostnode certs                   # nimmt autoconfig./autodiscover.<domain> ins Zertifikat, sobald die Einträge stehen
+ghostnode mail check              # Dienste, Ports, Zertifikat (keine Anmeldung mit echten Konten)
+ghostnode mail programme status | aus      ghostnode mail webmail status | aus | update
+```
+
+Danach in der Webseite: **Admin → Rollen** das Recht `mail.webmail` vergeben (wer den Webmailer öffnen darf; Senden braucht wie im Postfach
+zusätzlich `mail.send`). Jedes Konto findet unter **📬 Postfach → 📱 Mail-Programm** Server, Ports und den Knopf „🔑 App-Passwort erstellen“.
+
+| Was | Wie |
+|---|---|
+| Angaben fürs Mail-Programm | Server `mail.<domain>` · IMAP **993** (SSL/TLS) · POP3 **995** (SSL/TLS) · SMTP **465** (SSL/TLS) oder **587** (STARTTLS) · Benutzername = volle eigene Adresse (`<name>@<domain>` oder `u<ID>@post.<domain>`) · Passwort = ein **App-Passwort** |
+| App-Passwörter | 24 Zeichen (in Vierergruppen angezeigt, Bindestriche/Leerzeichen/Großschreibung egal), nur **einmal** sichtbar, in der Datenbank nur als `password_hash` (Tabelle `mail_app_pw`, Migration 8), höchstens 10 je Konto, einzeln widerrufbar, „zuletzt benutzt“ mit Dienst und IP. Das **Webseiten-Passwort wird nie angenommen** (und bleibt mit 2FA nur für die Webseite). |
+| Rechte | Lesen (IMAP/POP3/Filter): jedes aktive Konto mit App-Passwort. Senden (SMTP): zusätzlich alles, was das Schreiben im Postfach verlangt (`mail.send`, Konto ≥ 3 Tage, Mailserver an). Webmail: `mail.webmail`, bei **jeder** Verbindung neu geprüft – entzogen heißt sofort draußen. |
+| Anmeldung (Technik) | Dovecot `passdb checkpassword` → Helfer `/usr/local/lib/ghostnode/gn-mail-auth` (läuft als Benutzer `dovecot`, bekommt Name+Passwort auf Dateinummer 3, nie als Argument) → `http://127.0.0.1:<Apache>/mailauth.php` mit gemeinsamem Geheimnis. `mailauth.php` antwortet nur dem Server selbst (über nginx kommt nie 127.0.0.1 an) und nur mit dem Geheimnis – von außen immer 404. Rechte, Bremse (in 15 Minuten 10 Fehlversuche je Adresse von derselben IP, 30 je IP bzw. je IPv6-/64 – nie über alle IPs, damit niemand ein fremdes Postfach aussperren kann), Protokoll: `inc/modules/mailprog.php`. Kein Zwischenspeicher in Dovecot → Widerruf wirkt sofort. Zusätzlich fail2ban-Jail `dovecot`. |
+| Herkunft | App-Passwörter gelten nur von außen, **nicht** von 127.0.0.1 (so lässt sich `mail.webmail` nicht über das Anmeldeformular von Roundcube umgehen); das Webmail-Sitzungspasswort gilt nur von 127.0.0.1. |
+| Speicher | Dovecot (Debian-Pakete, **nur Version 2.3**: Debian 12, Ubuntu 22.04/24.04 – 2.4 aus Debian 13 hat eine andere Konfigurations-Sprache und wird abgelehnt statt halb eingerichtet). Maildir unter `/var/vmail/u<ID>` (Benutzer `vmail`, 0700), 1024 MB je Postfach (`MP_QUOTA_MB` in `/etc/ghostnode/mailprog.conf`), Ordner Drafts/Sent/Junk/Trash/Archive mit Sondernutzung; Junk und Trash leeren sich nach 30 Tagen. Die eigene `dovecot.conf` ersetzt die des Pakets vollständig (kein PAM, keine System-Konten; Original: `dovecot.conf.gn-orig`). |
+| Zustellung | **doppelt**: jede Mail geht wie bisher ins Postfach der Webseite (Pipe → Datenbank) **und** als Kopie per LMTP nach Dovecot – über `virtual_alias_maps` „adresse → adresse, u<ID>@mailbox.ghostnode.invalid“ (Liste aus der Webseite, alle 2 Minuten mit `ghostnode mail sync`). Die interne Domain `mailbox.ghostnode.invalid` wird von außen nie angenommen. Sammeladressen (postmaster@ …) landen in den Postfächern der Superuser. Spam (`X-Spam-Status: Yes` von rspamd) sortiert ein Sieve-Skript vor den eigenen Regeln in **Junk**. |
+| Senden | Postfix-Dienste `587` und `465` (eigener Block in `master.cf`): nur mit TLS, nur angemeldet (SASL über Dovecot), Absender nur die eigenen Adressen (`smtpd_sender_login_maps` + `reject_sender_login_mismatch`), höchstens 10 Empfänger je Mail, **Tagesgrenze gemeinsam mit dem Postfach** (50 Empfänger in 24 h) über den Policy-Dienst `tools/mail-policy.php` (läuft als Web-Benutzer; prüft `mail.send` bei jeder Mail neu; Ausfall = 451, nie durchlassen). DKIM signiert der vorhandene rspamd-Milter. **Port 25 bleibt ohne Anmeldung** und ohne Relay – alle SASL-Einstellungen stehen nur an den beiden Submission-Diensten. Die Kopie in „Gesendet“ legt das Mail-Programm selbst per IMAP ab (wie üblich). |
+| Filter | ManageSieve nur auf `127.0.0.1:4190` (für den Webmailer: Filter + Abwesenheitsnotiz). Weiterleiten nach außen ist aus (`sieve_max_redirects = 0`), Abwesenheitsnotiz höchstens einmal am Tag je Absender, Absender = die Hauptadresse des Kontos. |
+| Automatische Einrichtung | `https://<domain>/.well-known/autoconfig/mail/config-v1.1.xml` (Thunderbird) und `https://<domain>/autodiscover/autodiscover.xml` (Outlook) gehen sofort; mit den DNS-Einträgen unten auch `autoconfig.<domain>` / `autodiscover.<domain>` (eigener nginx-Block, nur diese zwei Pfade). Apple: Profil-Datei aus dem Postfach (`.mobileconfig`, unsigniert – iOS zeigt „Nicht signiert“). Nirgends ein Passwort. |
+| Webmail (Roundcube) | feste Version aus den GitHub-Releases (`RC_VERSION`, `RC_SHA256`, `RC_GPG_FPR` oben im Script): das „complete“-Archiv wird gegen die **feste SHA-256** und die **Signatur des Release-Schlüssels** geprüft – stimmt etwas nicht, wird nichts entpackt. Code in `/var/www/roundcube` (root, nur lesbar; `installer/` entfernt), nginx zeigt nur auf `public_html`, eigener PHP-FPM-Pool und Benutzer `roundcube` (`open_basedir`), SQLite in `/var/lib/roundcube/db` (0700), Protokoll `/var/log/roundcube`. Plugins: archive, zipdownload, markasjunk, managesieve + eigenes `ghostnode_look` (Zusatz-CSS über dem Skin Elastic, dunkel, Cyan/Gold; Quelle `server/themes/roundcube-ghostnode`). |
+| Anmeldung am Webmailer | **„Mit GhostNode anmelden“** (OIDC, Dienst-App „🌐 GhostNode-Webmail“, ohne Zustimmungs-Seite wie Panel/Mastodon). Roundcube nutzt seine eingebaute Einstellung `oauth_password_claim`: Die Webseite gibt **nur dieser App** im `userinfo` die Mail-Adresse (`gn_mail_address`) und ein **12-Stunden-Sitzungspasswort** (`gn_mail_pw`, nur als SHA-256 gespeichert, höchstens 5 Sitzungen je Konto) – damit meldet sich Roundcube per IMAP/SMTP (immer TLS, Zertifikat gegen `mail.<domain>` geprüft) an. Bewusst **kein Master-Passwort** (ein Generalschlüssel für alle Postfächer) und **kein XOAUTH2** (bräuchte die OAuth2-Anbindung von Dovecot samt Abfrage-Endpunkt und Zwischenspeicher). Nach 12 Stunden meldet Roundcube nahtlos neu an. |
+| Firewall | 993, 995, 587, 465 werden mit „programme an“ in ufw geöffnet und sind dann **geschützte System-Ports** (Admin → 🧱 Firewall kann sie nicht überschreiben); „aus“ schließt sie wieder. 4190 wird nie geöffnet. |
+| Backup | Hook `/etc/ghostnode/backup.d/mailprog.sh`: `mail-postfaecher.tar.gz` (ganz `/var/vmail`) und `webmail-datenbank.tar.gz` (`/var/lib/roundcube/db`) im täglichen `ghostnode-backup`. Wiederherstellen: `tar -xzf mail-postfaecher.tar.gz -C /var` und `tar -xzf webmail-datenbank.tar.gz -C /var/lib/roundcube`, danach `chown -R vmail:vmail /var/vmail` und `chown -R roundcube:roundcube /var/lib/roundcube`. |
+| Dateien | `/etc/ghostnode/mailprog.conf` (`MP_ON`, `MP_QUOTA_MB`, `RCW_ON`, Roundcube-Version), `/etc/ghostnode/mailprog.env` (Geheimnis Helfer ↔ Webseite, 0640 root:ghostnode), `/etc/ghostnode/roundcube.env` (des_key, OIDC-Geheimnis; 0600 root), Arbeitskopien für die Dienste in `/etc/ghostnode-mail/` (`mail-auth.secret` 0640 root:dovecot, `roundcube.env` 0640 root:roundcube – diese Dienste dürfen `/etc/ghostnode` nicht betreten), `/etc/dovecot/dovecot.conf` + `gn-users`, `/etc/postfix/gn_mailprog_alias` + `gn_mailprog_senders`, `/var/lib/ghostnode/sieve/spam.sieve`. Geheimnisse erscheinen nie auf dem Bildschirm oder in einer Befehlszeile. |
+
+**DNS für die automatische Einrichtung** (freiwillig, `ghostnode mail dns` zeigt die fertigen Zeilen): `autoconfig.<domain>` und
+`autodiscover.<domain>` als A-Einträge auf den Server (danach `ghostnode certs`), dazu SRV `_imaps._tcp` → `0 1 993 mail.<domain>.`,
+`_pop3s._tcp` → `10 1 995`, `_submissions._tcp` → `0 1 465`, `_submission._tcp` → `10 1 587`, `_autodiscover._tcp` → `0 1 443 autodiscover.<domain>.`
+
+**Abschalten:** `ghostnode mail webmail aus` nimmt nur den Webmailer weg (nginx-Block, OIDC-App; Einstellungen/Adressbücher bleiben).
+`ghostnode mail programme aus` schließt die Ports, stoppt Dovecot und stellt Postfix zurück – **Postfächer in `/var/vmail` bleiben liegen**,
+nichts wird gelöscht. `ghostnode mail aus` schaltet die Mail-Programme mit ab.
+
+**Bekannte Grenzen (bewusst, später):**
+- Postfach der Webseite und IMAP sind **zwei Kopien**: gelesen/gelöscht/verschoben wird je Seite getrennt; im Postfach der Webseite geschriebene
+  Mails stehen nur dort unter „Gesendet“. Eine gemeinsame Ablage (Webseite liest per IMAP) ist der nächste Schritt.
+- Mails, die **vor** dem Einschalten ankamen, liegen nur im Postfach der Webseite (keine Übernahme ins Maildir).
+- Die Abwesenheitsnotiz im Postfach der Webseite und die im Webmailer sind getrennt – nur eine von beiden einschalten.
+- Beim Senden über SMTP wird der Absender im Umschlag erzwungen; die Kopfzeile „From:“ prüft Postfix nicht. Jede Mail trägt die Anmeldung im
+  `Received`-Kopf (`Authenticated sender`), Missbrauch ist damit nachvollziehbar.
+- Wird ein Konto gelöscht, bleibt sein Maildir liegen (kein automatisches Löschen von Nutzerdaten) – von Hand: `rm -rf /var/vmail/u<ID>`.
+- Die Verbindung Helfer → Webseite kostet je Anmeldung einen kurzen PHP-Aufruf; der Webmailer öffnet je Seitenaufruf eine IMAP-Verbindung.
+
+**Lizenzen** (eigenständige Programme, unverändert):
+
+| Teil | Version | Lizenz |
+|---|---|---|
+| Dovecot (`dovecot-core`, `-imapd`, `-pop3d`, `-lmtpd`) | Debian-/Ubuntu-Paket, 2.3.x, Sicherheitsupdates über `unattended-upgrades` | MIT und LGPL-2.1 |
+| Pigeonhole (`dovecot-sieve`, `dovecot-managesieved`) | Paket der Distribution | LGPL-2.1 |
+| Roundcube Webmail (roundcube/roundcubemail, „complete“-Archiv mit den mitgelieferten Bibliotheken) | **1.7.7**, SHA-256 `cc9358a27cda7b3e62c4b6758897bc0f132fe58420d02b2e842be7e10a1dd3fb`, Signatur des Schlüssels `F3E4C04BB3DB5D4215C45F7F5AB2BAA141C4F7D5` („Roundcube Developers“) | GPL-3.0-or-later (mit Ausnahmen für Skins und Plugins); Skin Elastic CC BY-SA 3.0 |
+| Plugin `ghostnode_look` (`server/themes/roundcube-ghostnode`) | eigener Code | GPL-3.0-or-later |
+
+Neue Roundcube-Version: `RC_VERSION` und `RC_SHA256` oben im Script ändern (Prüfsumme von roundcube.net/download bzw. der Release-Seite), Tests
+laufen lassen, dann auf dem Server `ghostnode mail webmail update` – die alte Fassung bleibt als `/var/www/roundcube.alt` liegen.
 
 ## F-Droid-Paketquelle (📦, Webseite 9.6)
 
@@ -446,6 +509,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
 | `/etc/postfix/main.cf`, `/etc/postfix/gn_*`, `/etc/ghostnode/postfach.conf` | internes Postfach: Postfix (nur lokal, erzeugt vom Script), Transport, SMTP-Zugang für außen (0600) |
 | `/etc/ghostnode/mail.conf`, `/etc/rspamd/local.d/`, `/var/lib/rspamd/dkim/`, `/etc/cron.d/ghostnode-mail` | nur mit Mailserver (`ghostnode mail an`): Einstellungen, rspamd, DKIM-Schlüssel (0600, nur `_rspamd`), Empfänger-Liste alle 2 min |
+| `/etc/ghostnode/mailprog.conf`, `/etc/ghostnode/mailprog.env`, `/etc/ghostnode/roundcube.env`, `/etc/ghostnode-mail/`, `/etc/dovecot/`, `/var/vmail`, `/var/www/roundcube`, `/var/lib/roundcube` | nur mit Mail-Programmen/Webmail (`ghostnode mail programme an`, `… webmail an`): Einstellungen, Geheimnisse (0600/0640), Dovecot, Postfächer (Maildir, 0700 vmail), Roundcube (Code root, Daten 0700 roundcube) |
 
 Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
 
@@ -505,8 +569,26 @@ Getestet auf Ubuntu 24.04 mit Testdomain, ohne Let's Encrypt:
   - normales Mumble: Mitglied nach < 1 s getrennt, Admin bleibt; mumble-server neu gestartet → Authenticator von selbst wieder angemeldet
   - zweiter Abgleich ohne Änderung schreibt nichts
 
+- **Mail-Programme und Webmail (01.12.2026)** auf Ubuntu 24.04 in einem abgeschotteten Namensraum (eigene Mounts + eigenes Netz, entpackte Pakete
+  **Dovecot 2.3.21** und **Postfix 3.8.6**, Test-Konten in einer Wegwerf-SQLite, selbst signiertes Zertifikat, keine echten Konten) – mit den vom
+  Script erzeugten Dateien (`dovecot.conf`, `main.cf`, `master.cf`, Helfer, Karten), unverändert bis auf: Postfix ohne chroot und ohne rspamd-Milter:
+  - `doveconf -n` und `postfix check` ohne Fehler; IMAP 993 / POP3 995 mit App-Passwort, 143 gibt es nicht, System-Konto und Webseiten-Passwort abgelehnt
+  - App-Passwort von 127.0.0.1 abgelehnt, Webmail-Sitzungspasswort von außen abgelehnt, ManageSieve nur lokal
+  - 587 (Anmeldung erst nach STARTTLS) und 465: eigener Absender ja, fremder Absender/fremde Domain nein, ohne `mail.send` keine SMTP-Anmeldung,
+    höchstens 10 Empfänger, Tagesgrenze über den Policy-Dienst (5.7.1), Port 25 bietet keine Anmeldung an
+  - Zustellung doppelt (Postfach der Webseite über die Pipe **und** Maildir über LMTP), Sammeladresse an die Superuserin, Spam-Kopf → Ordner Junk
+  - Abwesenheitsnotiz über Sieve: Antwort mit der Hauptadresse als Absender (nicht dem internen Namen); Widerruf eines App-Passworts wirkt sofort
+  - **Roundcube 1.7.7** (echtes Archiv: Download, SHA-256 und Signatur mit echtem `curl`/`gpg` geprüft; falscher Fingerabdruck → Abbruch): Anmeldung über
+    OIDC der Webseite (PKCE, id_token, `userinfo` mit Adresse + Sitzungspasswort) → IMAP/TLS mit Zertifikatsprüfung zu Dovecot → Postfach-Seite mit
+    GhostNode-Look, Filter-Seite (ManageSieve), unter dem `open_basedir` des Pools ohne Meldungen; SQLite legt sich selbst an (18 Tabellen)
+  - die nginx-Blöcke (Webmail, autoconfig/autodiscover) mit dem echten `nginx -t`
+
 Nicht getestet:
 
 - das Holen echter Let's-Encrypt-Zertifikate (braucht öffentliche DNS-Einträge)
+- Mail-Programme/Webmail auf einem echten Server: systemd-Dienste und Paket-Installation, Postfix im chroot, DKIM-Signatur des rspamd-Milters an
+  587/465, ufw und fail2ban (Jail `dovecot`), der PHP-FPM-Pool `roundcube` hinter nginx (`index.php/login/oauth`), Senden aus Roundcube, echte
+  Mail-Programme (Thunderbird, Outlook, iOS) samt Autoconfig/Autodiscover/Apple-Profil, das Aussehen des GhostNode-Looks im Browser,
+  Debian 12 und Ubuntu 22.04 (Dovecot 2.3.19/2.3.16)
 - der Voice-Authenticator unter systemd (Sandbox-Optionen) und mit Debian 12 (mumble-server 1.3, Modul `Murmur`)
 - echter Mailversand

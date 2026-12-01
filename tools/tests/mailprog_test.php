@@ -117,16 +117,21 @@ t($thrown, 'nicht während „Ansicht als Rolle“');
 // ---------- Bremse ----------
 $bad = 'zzzzzzzzzzzzzzzzzzzzzzzz';
 $audBefore = (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Mail-Programm: Anmeldung abgelehnt' AND detail LIKE ?", ['%' . $lb . '%']);
-for ($i = 0; $i < MP_FAIL_MAX_LOGIN; $i++) $last = mp_auth($lb, $bad, 'imap', '198.51.100.' . ($i + 1), $now);
-t($last['why'] === 'falsches Passwort' && mp_auth($lb, $pwB, 'imap', '198.51.100.99', $now)['why'] === 'bremse', 'nach ' . MP_FAIL_MAX_LOGIN . ' Fehlversuchen je Adresse: gebremst (auch das richtige Passwort)');
-t(mp_auth($lb, $pwB, 'imap', '198.51.100.99', $now + MP_FAIL_WINDOW + 1)['ok'], 'nach 15 Minuten wieder frei');
+for ($i = 0; $i < MP_FAIL_MAX_LOGIN; $i++) $last = mp_auth($lb, $bad, 'imap', '198.51.100.7', $now);
+t($last['why'] === 'falsches Passwort' && mp_auth($lb, $pwB, 'imap', '198.51.100.7', $now)['why'] === 'bremse', 'nach ' . MP_FAIL_MAX_LOGIN . ' Fehlversuchen je Adresse von derselben IP: gebremst (auch das richtige Passwort)');
+t(mp_auth($lb, $pwB, 'imap', '198.51.100.99', $now)['ok'], 'die Bremse sperrt niemanden aus: dieselbe Adresse von einer anderen IP (das echte Mail-Programm) geht weiter');
+t(mp_auth($lb, $pwB, 'imap', '198.51.100.7', $now + MP_FAIL_WINDOW + 1)['ok'], 'nach 15 Minuten wieder frei');
 t((int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Mail-Programm: Anmeldung abgelehnt' AND detail LIKE ?", ['%' . $lb . '%']) - $audBefore === 4, 'Protokoll: erste 3 Fehlversuche + die Sperre (kein Fluten)');
 $db->prepare('DELETE FROM mail_auth_fail')->execute();
 for ($i = 0; $i < MP_FAIL_MAX_IP; $i++) mp_auth('niemand' . $i . '@example.org', $bad, 'imap', '198.51.100.200', $now);
 t(mp_auth($lb, $pwB, 'imap', '198.51.100.200', $now)['why'] === 'bremse' && mp_auth($lb, $pwB, 'imap', '198.51.100.201', $now)['ok'], 'nach ' . MP_FAIL_MAX_IP . ' Fehlversuchen je IP: diese IP gebremst, andere nicht');
 $db->prepare('DELETE FROM mail_auth_fail')->execute();
-for ($i = 0; $i < MP_FAIL_MAX_IP + 5; $i++) mp_auth('niemand' . $i . '@example.org', $bad, 'imap', '127.0.0.1', $now);
-t(mp_auth($lc, mp_webmail_pw(user_load($UC), $now), 'imap', '127.0.0.1', $now)['ok'], 'Webmail (127.0.0.1) wird nicht je IP gebremst (nur je Adresse)');
+for ($i = 0; $i < MP_FAIL_MAX_IP; $i++) mp_auth('niemand' . $i . '@example.org', $bad, 'imap', '2001:db8:1:2::' . dechex($i + 1), $now);
+t(mp_auth($lb, $pwB, 'imap', '2001:db8:1:2:ffff::1', $now)['why'] === 'bremse' && mp_auth($lb, $pwB, 'imap', '2001:db8:1:3::1', $now)['ok'] && mp_ip_key('2001:db8:1:2::9') === '20010db800010002::/64' && mp_ip_key('203.0.113.5') === '203.0.113.5',
+    'IPv6: gebremst wird das ganze /64-Netz (wechselnde Adressen eines Anschlusses helfen nicht)');
+$db->prepare('DELETE FROM mail_auth_fail')->execute();
+for ($i = 0; $i < MP_FAIL_MAX_IP + 5; $i++) mp_auth($lc, $bad, 'imap', '127.0.0.1', $now);
+t(mp_auth($lc, mp_webmail_pw(user_load($UC), $now), 'imap', '127.0.0.1', $now)['ok'], 'Webmailer (127.0.0.1): Fehlversuche am Anmeldeformular sperren die laufende Webmail-Sitzung nicht aus');
 t(mp_auth($lb, $pwB, 'imap', '127.0.0.1', $now)['why'] === 'App-Passwort nicht über den Webmailer' && mp_auth($lb, $pwB, 'imap', '::1', $now)['ok'] === false && mp_auth($lb, $pwB, 'imap', '203.0.113.5', $now)['ok'],
     'Herkunft: App-Passwort nicht von 127.0.0.1/::1 (kein Umgehen von mail.webmail über das Anmeldeformular des Webmailers)');
 $db->prepare('DELETE FROM mail_auth_fail')->execute();

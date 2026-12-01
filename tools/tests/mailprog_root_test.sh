@@ -305,5 +305,7 @@ grep -q 'COMPREPLY=($(compgen -W "status an aus init dns check test-ausgang rela
 grep -q 'declare -F mp_update >/dev/null; } && { mp_update || true; }' "$SCRIPT" && grep -q 'try-reload-or-restart dovecot' "$SCRIPT" && grep -q 'autoconfig.$(pf_mail_domain)' "$SCRIPT"; t $(( $? == 0 )) "eingehängt: ghostnode update, Zertifikats-Verlängerung (Dovecot lädt neu), Namen fürs Zertifikat"
 ! sed -n '/^# >>> gn-mailprog/,/^# <<< gn-mailprog/p' "$SCRIPT" | grep -nE 'doveadm auth (test|login)|LOGIN .*\$|curl .*imaps?://' ; t $(( $? == 0 )) "Block enthält keinen Anmelde-Test gegen Konten"
 
+DOC="$HERE/../../server/ROOTSERVER.md"; PINV=$(sed -n 's/^RC_VERSION=//p' "$SCRIPT"); PINS=$(sed -n 's/^RC_SHA256=//p' "$SCRIPT"); PINF=$(sed -n 's/^RC_GPG_FPR=\([0-9A-F]*\).*/\1/p' "$SCRIPT")
+grep -q "Roundcube Webmail.*\*\*$PINV\*\*.*$PINS.*$PINF.*GPL-3.0-or-later" "$DOC" && grep -q 'Dovecot.*MIT und LGPL-2.1' "$DOC" && grep -q 'ghostnode mail programme an' "$DOC" && grep -q 'ghostnode mail webmail an' "$DOC" && grep -q 'autoconfig.<domain>' "$DOC"; t $(( $? == 0 )) "ROOTSERVER.md: Roundcube (Version, Prüfsumme, Fingerabdruck wie im Script) + Lizenzen, Befehle, DNS"
 echo "mailprog_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
