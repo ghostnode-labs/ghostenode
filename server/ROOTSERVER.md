@@ -390,6 +390,22 @@ ghostnode pelican grenzen sync       # jetzt voll abgleichen (läuft auch bei �
 - **Protokolle:** Root `/var/log/ghostnode-pellimits.log`; Änderungen (gesperrt, freigegeben, Grenzen übernommen, neu zu viele Server) zusätzlich im Protokoll der Webseite (von `ghostnode-root`). Anzeige für die Karte: `/var/lib/ghostnode/pellimits.json` (0640 root:Web-Benutzer).
 - **Lizenz des Plugins:** „User Creatable Servers“ steht unter **GPL-3.0** (Datei `LICENSE` im Plugin-Ordner). Wir liefern es nicht mit und haben keinen Code daraus übernommen – das Script liest und schreibt nur die Tabelle des Plugins im laufenden Panel. Installiert wird es im Panel selbst (Admin → Plugins); es ist ein getrenntes Programm unter seiner eigenen Lizenz.
 
+## Gameserver-Panel: Unterbenutzer aus vorhandenen Konten wählen (Plugin „GhostNode Subuser Picker“)
+
+Eigenes Panel-Plugin `server/pelican-plugins/ghostnode-subusers` → `/var/www/pelican/plugins/ghostnode-subusers`. Auf der Seite **Server → Benutzer** gibt es neben Pelicans „Benutzer einladen“ (per E-Mail) den Knopf **„Vorhandenes Konto hinzufügen“**: durchsuchbare Auswahl nach Benutzername, darunter dieselben Rechte-Häkchen wie in Pelicans eigenem Dialog.
+
+```bash
+ghostnode pelican subuser-picker [an|aus]   # Zustand PEL_SUBPICK in /etc/ghostnode/pelican.conf (Standard: an)
+```
+
+- **Wer:** nur, wer auf genau diesem Server Unterbenutzer anlegen darf – Pelicans eigene Prüfung `user.create` (Besitzer, Unterbenutzer mit dem Recht, Root-Admin); beim Absenden wird erneut geprüft.
+- **Suche:** ab 2 Zeichen, entprellt, höchstens 20 Treffer, nur im Benutzernamen; ohne Besitzer und ohne Konten, die schon Unterbenutzer sind (gesperrte Konten fehlen, falls das Panel so eine Spalte hat – Pelican v1.0.0-rc.4 hat keine). **E-Mail-Adressen werden nie angezeigt oder an den Browser geschickt**; ein Benutzername, der wie eine E-Mail-Adresse aussieht, wird gekürzt (`max@…`). Nur Eloquent, kein rohes SQL; Beschriftungen escaped Filament.
+- **Anlegen:** über Pelicans eigenen `SubuserCreationService` (Prüfungen, Rechte-Filter, Ereignis `SubUserAdded` → Wings) und dasselbe Aktivitäts-Ereignis `server:subuser.create` wie Pelicans Dialog. Hinweis: Pelicans eigene Benutzer-Tabelle und das Aktivitätsprotokoll zeigen die E-Mail-Adresse eines Unterbenutzers weiterhin (Panel-Verhalten, nicht von diesem Plugin).
+- **Einspielen:** bei `ghostnode pelican install|update` (und damit bei `ghostnode update`) wie der GhostNode-Look ohne `p:plugin:install` – keine Composer-Pakete, keine Migration, keine Datenbank-Tabelle; aktiviert über `meta.status` in der `plugin.json` (vorhandene Meta-Werte wie `load_order` bleiben). `plugins/` bleibt bei Panel-Updates erhalten. Startet das Panel mit dem Plugin nicht, nimmt das Script es sofort wieder heraus (Warnung; Pelicans eigener Dialog bleibt). Lädt das Panel den ServiceProvider nicht, meldet das Script das ebenfalls.
+- **Erweiterungspunkt:** `ListSubusers::registerCustomHeaderActions()` (Trait `CanCustomizeHeaderActions` von Pelican v1.0.0-rc.4); fehlt er in einer anderen Panel-Fassung, tut das Plugin nichts.
+- **Sprachen:** Deutsch und Englisch (`lang/de`, `lang/en`, Namensraum `ghostnode-subusers::`).
+- **Tests:** `php tools/tests/pelsubusers_test.php` (Such-/Abfrage-Logik gegen einen Platzhalter-Builder), `bash tools/tests/pelsub_root_test.sh` (Block „gn-pelsub“, läuft in `server_root_test.sh` mit).
+
 ## Befehl „ghostnode“
 
 Nach `install` oder `update` gibt es den Befehl `ghostnode` (Link auf dieses Script, mit Tab-Vervollständigung). Einmalig von Hand anlegen: `bash /root/ghostenode/server/ghostnode-root.sh cli`. Übersicht: `ghostnode help`.

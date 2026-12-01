@@ -142,6 +142,15 @@ Geprüft: Recht `panel.access`, Migration (oauth_codes.oidc, oauth_apps.req_perm
 nur Konten mit Recht, normale OAuth-Apps unverändert, API-Schlüssel verschlüsselt je Konto, Client-API nur mit eigenem Schlüssel, Start/Stopp nur per POST +
 gleiche Herkunft + Anmeldung + Recht, Admin-Karte.
 
+## Gameserver-Panel: Plugin „GhostNode Subuser Picker“ (Unterbenutzer aus vorhandenen Konten)
+
+Nur Platzhalter – kein Panel, keine Datenbank, keine echten Konten:
+
+```bash
+php tools/tests/pelsubusers_test.php            # Such-/Abfrage-Logik (≥ 2 Zeichen, ≤ 20 Treffer, ohne Besitzer/Unterbenutzer, nie E-Mail) + Quelltext-Prüfungen
+bash tools/tests/pelsub_root_test.sh            # Root-Script-Block „gn-pelsub“ (läuft auch in server_root_test.sh mit)
+```
+
 ## Gameserver-Panel: Grenzen je Rolle + Sperren bei entzogenem Recht (Plugin „User Creatable Servers“)
 
 Nur Testdaten und Mocks – kein Panel, keine Webseite im Root-Test, keine echten Konten:
