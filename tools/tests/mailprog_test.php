@@ -126,7 +126,9 @@ for ($i = 0; $i < MP_FAIL_MAX_IP; $i++) mp_auth('niemand' . $i . '@example.org',
 t(mp_auth($lb, $pwB, 'imap', '198.51.100.200', $now)['why'] === 'bremse' && mp_auth($lb, $pwB, 'imap', '198.51.100.201', $now)['ok'], 'nach ' . MP_FAIL_MAX_IP . ' Fehlversuchen je IP: diese IP gebremst, andere nicht');
 $db->prepare('DELETE FROM mail_auth_fail')->execute();
 for ($i = 0; $i < MP_FAIL_MAX_IP + 5; $i++) mp_auth('niemand' . $i . '@example.org', $bad, 'imap', '127.0.0.1', $now);
-t(mp_auth($lb, $pwB, 'imap', '127.0.0.1', $now)['ok'], 'Webmail (127.0.0.1) wird nicht je IP gebremst (nur je Adresse)');
+t(mp_auth($lc, mp_webmail_pw(user_load($UC), $now), 'imap', '127.0.0.1', $now)['ok'], 'Webmail (127.0.0.1) wird nicht je IP gebremst (nur je Adresse)');
+t(mp_auth($lb, $pwB, 'imap', '127.0.0.1', $now)['why'] === 'App-Passwort nicht über den Webmailer' && mp_auth($lb, $pwB, 'imap', '::1', $now)['ok'] === false && mp_auth($lb, $pwB, 'imap', '203.0.113.5', $now)['ok'],
+    'Herkunft: App-Passwort nicht von 127.0.0.1/::1 (kein Umgehen von mail.webmail über das Anmeldeformular des Webmailers)');
 $db->prepare('DELETE FROM mail_auth_fail')->execute();
 
 // ---------- Helfer-Geheimnis ----------
@@ -136,10 +138,12 @@ t(mp_helper_ok('127.0.0.1', $SECRET) && !mp_helper_ok('203.0.113.9', $SECRET) &&
 $thrown = false; try { mp_webmail_pw(user_load($UB)); } catch (MailProgError $e) { $thrown = true; }
 t($thrown, 'Webmail: ohne Recht mail.webmail kein Sitzungspasswort');
 $wp = mp_webmail_pw(user_load($UC), $now);
-$wrow = $db->query("SELECT * FROM mail_app_pw WHERE kind = 'webmail' AND user_id = " . (int)$UC)->fetch(PDO::FETCH_ASSOC);
+$wrow = $db->query("SELECT * FROM mail_app_pw WHERE kind = 'webmail' AND user_id = " . (int)$UC . ' ORDER BY id DESC')->fetch(PDO::FETCH_ASSOC);
 t((bool)preg_match('/^gnw[0-9a-f]{48}$/', $wp) && $wrow['pw_hash'] === 'sha256:' . hash('sha256', $wp) && (int)$wrow['expires'] === $now + MP_WEBMAIL_TTL, 'Webmail: Zufall 192 Bit, nur als SHA-256 gespeichert, 12 h gültig');
 t(mp_auth($lc, $wp, 'imap', '127.0.0.1', $now)['ok'] && !mp_auth($lc, $wp, 'smtp', '127.0.0.1', $now)['ok'] && !mp_auth($la, $wp, 'imap', '127.0.0.1', $now)['ok'], 'Webmail: IMAP ja, SMTP nur mit mail.send, nie für ein anderes Konto');
 t(!mp_auth($lc, $wp, 'imap', '127.0.0.1', $now + MP_WEBMAIL_TTL + 1)['ok'], 'Webmail: nach 12 h abgelaufen');
+$db->prepare('DELETE FROM mail_auth_fail')->execute();
+t(mp_auth($lc, $wp, 'imap', '203.0.113.5', $now)['why'] === 'Sitzungspasswort nur für den Webmailer' && mp_auth($lc, $wp, 'imap', '', $now)['ok'] === false, 'Herkunft: Webmail-Sitzungspasswort gilt nur von 127.0.0.1 (nicht für ein Mail-Programm von außen)');
 $db->prepare('DELETE FROM mail_auth_fail')->execute();
 $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$rWeb, 'mail.webmail']);
 t(mp_auth($lc, $wp, 'imap', '127.0.0.1', $now)['why'] === 'Recht mail.webmail fehlt', 'Webmail: Recht entzogen → sofort keine Verbindung mehr');
@@ -273,8 +277,11 @@ $post = ['user' => $lc, 'pass' => $pwC, 'service' => 'imap', 'ip' => '203.0.113.
 [$h4] = $http('POST', '/mailauth.php', [], $post);
 [$h5] = $http('GET', '/mailauth.php?user=' . urlencode($lc) . '&pass=' . $pwC . '&service=imap', ['X-GN-Mail-Auth: ' . $SECRET]);
 [$h6] = $http('POST', '/mailauth.php', ['X-GN-Mail-Auth: ' . $SECRET, 'X-Test-Remote: 203.0.113.1'], $post);
+[$h7] = $http('POST', '/mailauth.php', ['X-GN-Mail-Auth: ' . $SECRET], ['ip' => ''] + $post);
+[$h8] = $http('POST', '/mailauth.php', ['X-GN-Mail-Auth: ' . $SECRET], ['ip' => '127.0.0.1'] + $post);
 t($h1 === 200 && $b1 === 'OK u' . $UC . '@' . MP_LMTP_DOMAIN . "\n", 'mailauth.php: richtiges Geheimnis + App-Passwort → „OK <Postfach>“');
 t($h2 === 403 && $h3 === 404 && $h4 === 404 && $h5 === 404 && $h6 === 404, 'mailauth.php: falsches Passwort 403; falsches/fehlendes Geheimnis, GET, nicht vom Server selbst → 404');
+t($h7 === 403 && $h8 === 403, 'mailauth.php: ohne Adresse des Mail-Programms oder App-Passwort von 127.0.0.1 → 403');
 [$a1, $ab1] = $http('GET', '/mailconfig.php?t=thunderbird');
 [$a2, $ab2] = $http('POST', '/mailconfig.php?t=outlook', ['Content-Type: text/xml'], '<Autodiscover><Request><EMailAddress>' . $lc . '</EMailAddress></Request></Autodiscover>');
 [$a3] = $http('GET', '/mailconfig.php?t=apple');

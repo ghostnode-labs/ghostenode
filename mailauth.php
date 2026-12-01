@@ -16,7 +16,8 @@ try {
     require_once __DIR__ . '/inc/core/auth.php';
     require_once __DIR__ . '/inc/modules/mailprog.php';
     if (!mp_helper_ok((string)$_SERVER['REMOTE_ADDR'], (string)($_SERVER['HTTP_X_GN_MAIL_AUTH'] ?? ''))) $deny();
-    $r = mp_auth((string)($_POST['user'] ?? ''), (string)($_POST['pass'] ?? ''), (string)($_POST['service'] ?? ''), (string)($_POST['ip'] ?? ''));
+    $ip = mp_ip_clean((string)($_POST['ip'] ?? ''));   // Adresse des Mail-Programms (von Dovecot) – ohne sie keine Anmeldung (Herkunfts-Regel, Bremse)
+    $r = $ip === '' ? ['ok' => false] : mp_auth((string)($_POST['user'] ?? ''), (string)($_POST['pass'] ?? ''), (string)($_POST['service'] ?? ''), $ip);
 } catch (Throwable $e) {
     error_log('mailauth: ' . $e->getMessage());
     http_response_code(500); header('Content-Type: text/plain; charset=utf-8'); echo "ERR\n"; exit;

@@ -1,0 +1,116 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * GhostNode-Look für Roundcube – Zusatz-CSS über dem Skin „Elastic“ (dunkler Modus). Eigener Code für GhostNode Labs.
+ * Farben wie auf der Webseite: Grund #05080d / Fläche #0c121b, Rand #223041, Text #e2e8f0, gedämpft #8696ab,
+ * Hauptakzent Cyan #38d5e6, Nebenakzent Gold #f3c262, Gefahr Rot #ff5d73.
+ * Kontrast (WCAG, gerechnet gegen die hellste Fläche #111a26): Text 14,2:1 · gedämpft 5,8:1 · Cyan 9,9:1 · Gold 10,6:1 · Rot 5,9:1;
+ * dunkle Schrift #04121a auf Cyan 10,7:1. Schriftgrößen von Elastic bleiben (≥ 12px), sichtbarer Fokus, weniger Bewegung wird beachtet.
+ */
+html.dark-mode {
+    --gn-bg: #05080d;
+    --gn-panel: #0c121b;
+    --gn-panel-2: #111a26;
+    --gn-border: #223041;
+    --gn-text: #e2e8f0;
+    --gn-muted: #8696ab;
+    --gn-cyan: #38d5e6;
+    --gn-gold: #f3c262;
+    --gn-red: #ff5d73;
+    scrollbar-color: #2b3d52 var(--gn-bg);
+}
+html.dark-mode body { background-color: var(--gn-bg); color: var(--gn-text); }
+
+/* Flächen */
+html.dark-mode #layout-menu { background: var(--gn-panel); border-right: 1px solid var(--gn-border); }
+html.dark-mode #layout-sidebar,
+html.dark-mode #layout-list { background-color: var(--gn-panel); border-color: var(--gn-border); }
+html.dark-mode #layout-content { background-color: var(--gn-bg); border-color: var(--gn-border); }
+html.dark-mode #layout > div > .header,
+html.dark-mode #layout > div > .footer { background-color: var(--gn-panel-2); border-color: var(--gn-border); color: var(--gn-text); }
+html.dark-mode .popover,
+html.dark-mode .popover-body,
+html.dark-mode .ui-dialog,
+html.dark-mode .ui-dialog .ui-dialog-titlebar,
+html.dark-mode .ui-dialog .ui-dialog-buttonpane { background-color: var(--gn-panel-2); border-color: var(--gn-border); color: var(--gn-text); }
+
+/* Überschriften und Marke: Gold */
+html.dark-mode #layout > div > .header .header-title,
+html.dark-mode .ui-dialog .ui-dialog-title,
+html.dark-mode .boxtitle,
+html.dark-mode legend,
+html.dark-mode h1, html.dark-mode h2, html.dark-mode h3.subject { color: var(--gn-gold); }
+html.dark-mode #logo { opacity: 1; }
+
+/* Links, Auswahl, Hauptknopf: Cyan */
+html.dark-mode a,
+html.dark-mode .listing li a:hover,
+html.dark-mode .menu a.selected,
+html.dark-mode #taskmenu a.selected { color: var(--gn-cyan); }
+html.dark-mode a:hover { color: #7ee6f1; }
+html.dark-mode #taskmenu a { color: var(--gn-muted); }
+html.dark-mode #taskmenu a:hover { color: var(--gn-text); background-color: rgba(56, 213, 230, .08); }
+html.dark-mode #taskmenu a.selected { background-color: rgba(56, 213, 230, .14); box-shadow: inset 3px 0 0 var(--gn-cyan); }
+html.dark-mode .listing li.selected > a,
+html.dark-mode .listing li.selected,
+html.dark-mode .messagelist tr.selected td,
+html.dark-mode .messagelist tr.selected td a { background-color: rgba(56, 213, 230, .14); color: var(--gn-text); }
+html.dark-mode .messagelist tr.unread td.subject a,
+html.dark-mode .messagelist tr.unread td.subject span.fromto { color: var(--gn-text); font-weight: 700; }
+html.dark-mode .messagelist td,
+html.dark-mode .listing li,
+html.dark-mode .listing li a { color: var(--gn-text); border-color: var(--gn-border); }
+html.dark-mode .messagelist td.subject span.date,
+html.dark-mode .messagelist td.subject span.size,
+html.dark-mode .hint, html.dark-mode .text-muted, html.dark-mode small { color: var(--gn-muted); }
+html.dark-mode .unreadcount { background-color: var(--gn-cyan); color: #04121a; }
+
+html.dark-mode .btn-primary,
+html.dark-mode button.btn.btn-primary,
+html.dark-mode a.btn.btn-primary,
+html.dark-mode .floating-action-buttons a.button { background-color: var(--gn-cyan); border-color: var(--gn-cyan); color: #04121a; }
+html.dark-mode .btn-primary:hover,
+html.dark-mode button.btn.btn-primary:hover { background-color: #7ee6f1; border-color: #7ee6f1; color: #04121a; }
+html.dark-mode .btn-secondary,
+html.dark-mode button.btn.btn-secondary { background-color: transparent; border-color: var(--gn-border); color: var(--gn-text); }
+html.dark-mode .btn-danger,
+html.dark-mode button.btn.btn-danger { background-color: transparent; border-color: var(--gn-red); color: var(--gn-red); }
+
+/* Formulare */
+html.dark-mode .form-control,
+html.dark-mode .custom-select,
+html.dark-mode .input-group-text,
+html.dark-mode textarea,
+html.dark-mode select,
+html.dark-mode input[type="text"],
+html.dark-mode input[type="password"],
+html.dark-mode input[type="email"] { background-color: var(--gn-bg); border-color: var(--gn-border); color: var(--gn-text); }
+html.dark-mode .form-control::placeholder { color: var(--gn-muted); opacity: 1; }
+html.dark-mode .form-control:focus,
+html.dark-mode .custom-select:focus { border-color: var(--gn-cyan); box-shadow: 0 0 0 2px rgba(56, 213, 230, .35); }
+
+/* sichtbarer Fokus für Tastatur */
+html.dark-mode a:focus-visible,
+html.dark-mode button:focus-visible,
+html.dark-mode .btn:focus-visible,
+html.dark-mode [tabindex]:focus-visible { outline: 2px solid var(--gn-cyan); outline-offset: 2px; }
+
+/* Anmeldeseite (erscheint nur kurz bzw. bei Fehlern – die Anmeldung läuft über „Mit GhostNode anmelden“) */
+html.dark-mode body.task-login,
+html.dark-mode body.task-logout,
+html.dark-mode body.task-error { background-color: var(--gn-bg); }
+html.dark-mode #layout-content.selected.no-navbar { background-color: var(--gn-bg); }
+html.dark-mode #login-form { background-color: var(--gn-panel); border: 1px solid var(--gn-border); border-radius: 10px; padding: 20px 24px; }
+html.dark-mode #login-footer { color: var(--gn-muted); }
+
+/* Hinweise */
+html.dark-mode .ui.alert.error, html.dark-mode .boxerror { color: var(--gn-red); border-color: var(--gn-red); }
+html.dark-mode .ui.alert.warning, html.dark-mode .boxwarning { color: var(--gn-gold); border-color: var(--gn-gold); }
+html.dark-mode .ui.alert.success, html.dark-mode .boxconfirmation,
+html.dark-mode .ui.alert.info, html.dark-mode .boxinformation { color: var(--gn-cyan); border-color: var(--gn-cyan); }
+html.dark-mode .ui.alert { background-color: var(--gn-panel-2); }
+
+@media (prefers-contrast: more) {
+    html.dark-mode { --gn-muted: #c3cedb; --gn-border: #5b6f87; }
+}
+@media (prefers-reduced-motion: reduce) {
+    html.dark-mode *, html.dark-mode *::before, html.dark-mode *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}

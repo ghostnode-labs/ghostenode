@@ -460,4 +460,6 @@ bash "$HERE/fw_root_test.sh"; FWR=$?
 bash "$HERE/pellimits_root_test.sh"; PLR=$?
 # eigenes Panel-Plugin „GhostNode Subuser Picker“ (Block „gn-pelsub“: einspielen/aktivieren/zurücknehmen, Befehl subuser-picker an|aus)
 bash "$HERE/pelsub_root_test.sh"; PSR=$?
-[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ]
+# 9.6: Mail-Programme + Webmailer (Block „gn-mailprog“: Dovecot nur TLS/kein PAM, Submission nur angemeldet, Roundcube mit Prüfsumme + Signatur)
+bash "$HERE/mailprog_root_test.sh"; MPR=$?
+[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ]

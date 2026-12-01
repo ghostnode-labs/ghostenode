@@ -12,6 +12,8 @@ declare(strict_types=1);
  *   • Rechte           IMAP/POP3/Filter (lesen): jedes aktive Konto mit einem App-Passwort. SMTP (senden): zusätzlich alles, was auch
  *                      das Schreiben im Postfach verlangt (mail_send_denied: Recht mail.send, Konto ≥ 3 Tage, Mailserver an).
  *                      Webmail: Recht mail.webmail (bei jeder Verbindung neu geprüft).
+ *   • Herkunft         App-Passwörter gelten nur von außen (nicht von 127.0.0.1 = Webmailer), das Webmail-Sitzungspasswort nur von
+ *                      127.0.0.1 – der Helfer nennt immer die Adresse des Mail-Programms (ohne Adresse: abgelehnt, mailauth.php).
  *   • Webmail          Roundcube meldet über „Mit GhostNode anmelden“ (OIDC) an. Die Webseite gibt der Dienst-App „roundcube“ im
  *                      userinfo zusätzlich die Mail-Adresse (gn_mail_address) und ein kurzlebiges Sitzungspasswort (gn_mail_pw, 12 h,
  *                      nur als SHA-256 gespeichert) – Roundcube nutzt dafür seine eingebaute Einstellung „oauth_password_claim“.
@@ -212,6 +214,11 @@ function mp_auth(string $login, string $pass, string $service, string $ip = '', 
     if (preg_match('/^gnw[0-9a-f]{48}$/', $pw)) { $kind = 'webmail'; $sel = substr($pw, 3, 12); }
     elseif (strlen($pw) === MP_APP_LEN && strspn($pw, MP_APP_ALPHABET) === MP_APP_LEN) { $kind = 'app'; $sel = substr($pw, 0, MP_SELECTOR_LEN); }
     else return $fail('kein App-Passwort');
+    // Herkunft: App-Passwörter sind für Mail-Programme von außen, das Sitzungspasswort nur für den Webmailer auf diesem Server (127.0.0.1).
+    // So lässt sich das Recht mail.webmail nicht mit einem App-Passwort am Anmeldeformular von Roundcube umgehen – und ein
+    // abgefangenes Sitzungspasswort taugt nicht für ein Mail-Programm.
+    if ($kind === 'app' && $ip !== '' && mp_ip_local($ip)) return $fail('App-Passwort nicht über den Webmailer');
+    if ($kind === 'webmail' && !in_array($ip, ['127.0.0.1', '::1'], true)) return $fail('Sitzungspasswort nur für den Webmailer');
     $uid = mp_login_uid($login, $now);
     if (!$uid) return $fail('unbekannte Adresse');
     $st = $db->prepare('SELECT * FROM mail_app_pw WHERE selector = ? AND user_id = ? AND kind = ? AND revoked_at IS NULL');
