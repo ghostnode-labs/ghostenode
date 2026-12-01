@@ -62,3 +62,14 @@
 - Direktnachrichten (braucht App-Prüfung + Webhooks bei Meta).
 - Webhooks für neue Kommentare statt Abfrage beim Öffnen der Seite.
 - Videos/Reels (heute nur Bilder als JPEG).
+
+## Geplant für 9.6 (Start Freitag, 2026-12-04)
+
+- **Nexus Pulse – Subreddits frei wählbar** (Besitzerin, 2026-12-01): Liste in der Zentrale statt der festen `NP_SUBS` (Name prüfen
+  `^[A-Za-z0-9_]{2,21}$`, Kennzeichen „18+“ je Subreddit → nur mit Nexus-Konto + Verified 18+ wie heute r/VRchatERP), App-Schnittstelle
+  `nexuspulse.php?a=subs` liefert die Liste; Nexus Web, Widget und Web-API nutzen dieselbe Liste. Ohne Reddit-Schlüssel weiter über Open RSS
+  (`OPENRSS_TOKEN`), mit Schlüssel über die offizielle API.
+- **Reddit → Discord:** öffentlicher RSS-Ausgang der Webseite für jugendfreie Subreddits (z. B. `nexuspulse.php?rss=vrchat`, aus dem
+  10-Minuten-Zwischenspeicher, nie 18+). Der Bot kann RSS-Auto-Posts schon (Dashboard → Auto-Posts → RSS) – nur Adresse eintragen,
+  optional eine Vorlage „Reddit über GhostNode“ im Bot-Dashboard.
+- Mit Tests (Mocks, SQLite + MySQL).
