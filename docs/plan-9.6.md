@@ -104,3 +104,9 @@
 - Ein Profilbild je GhostNode-Konto auf der Webseite (Upload, zuschneiden, 512×512 WebP/PNG, Bildprüfung + Metadaten entfernen; Alternativen: Fursona-Bild aus dem Furry Hub, VRChat-Bild, Discord-Bild, Geistling-Standardbild in Rollenfarbe). Nie 18+ (öffentlich sichtbar).
 - Weitergabe per OIDC-Claim `picture` und Abgleich: Mastodon (Avatar beim SSO-Login/Abgleich setzen – **GhostNode ist die einzige Quelle**: in Mastodon/Pelican selbst geänderte Bilder werden beim nächsten Abgleich wieder durch das GhostNode-Bild ersetzt, Besitzerin 2026-12-01), Pelican (Avatar-Anbieter/Plugin statt Gravatar), Roundcube (eigenes Kontaktbild), Postfach/Nexus Web/Zentrale/Menü, Discord-Dashboard, VRC Nexus App (Community-Profil).
 - Moderation: melden + entfernen durch Moderation, Wechsel-Grenze, Protokoll.
+
+## Backups: mehrere Cloud-Ziele (Besitzerin, 2026-12-01)
+- `ghostnode cloud` mit mehreren Zielen gleichzeitig (z. B. Google Drive mit eigenem client_id/`drive.file` UND Hetzner Object Storage S3), je Ziel eigene Einstellungen (Ordner/Bucket, Anzahl, Bandbreite), eigener Status und eigene Warnung; ein Fehler bei einem Ziel blockiert die anderen nicht.
+- Befehle: `ghostnode cloud ziele` (Liste), `cloud einrichten [name]`, `cloud test|jetzt|liste [name]`, `cloud an|aus [name]`; bestehende Einrichtung wird beim Update als Ziel „1“ übernommen (keine Neueinrichtung nötig).
+- Zentrale → Server → Backups: Tabelle je Ziel (Typ, letzter Erfolg, Anzahl, Größe), Hinweis auf Object Lock bei S3.
+- Hinweis in der Doku: rclone-Standard-client_id für Google Drive wird 2026 abgeschaltet → eigener Client (Desktop-App, Bereich drive.file, App veröffentlicht).
