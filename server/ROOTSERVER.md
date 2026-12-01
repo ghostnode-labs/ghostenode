@@ -571,7 +571,8 @@ Getestet auf Ubuntu 24.04 mit Testdomain, ohne Let's Encrypt:
 
 - **Mail-Programme und Webmail (01.12.2026)** auf Ubuntu 24.04 in einem abgeschotteten Namensraum (eigene Mounts + eigenes Netz, entpackte Pakete
   **Dovecot 2.3.21** und **Postfix 3.8.6**, Test-Konten in einer Wegwerf-SQLite, selbst signiertes Zertifikat, keine echten Konten) – mit den vom
-  Script erzeugten Dateien (`dovecot.conf`, `main.cf`, `master.cf`, Helfer, Karten), unverändert bis auf: Postfix ohne chroot und ohne rspamd-Milter:
+  Script erzeugten Dateien (`dovecot.conf`, `main.cf`, `master.cf`, Helfer, Karten), unverändert bis auf: Postfix ohne chroot und ohne rspamd-Milter
+  (wiederholbar: `bash tools/tests/sandbox/mailprog_sandbox.sh` – braucht root, installiert nichts):
   - `doveconf -n` und `postfix check` ohne Fehler; IMAP 993 / POP3 995 mit App-Passwort, 143 gibt es nicht, System-Konto und Webseiten-Passwort abgelehnt
   - App-Passwort von 127.0.0.1 abgelehnt, Webmail-Sitzungspasswort von außen abgelehnt, ManageSieve nur lokal
   - 587 (Anmeldung erst nach STARTTLS) und 465: eigener Absender ja, fremder Absender/fremde Domain nein, ohne `mail.send` keine SMTP-Anmeldung,

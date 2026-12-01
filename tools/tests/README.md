@@ -474,6 +474,11 @@ php my.php tools/tests/mailprog_test.php        # gleiche Tests gegen ein lokale
 bash tools/tests/mailprog_root_test.sh          # Dovecot/Postfix/Roundcube mit Mocks (läuft auch in server_root_test.sh)
 ```
 
+Zusätzlich (von Hand, nicht Teil der normalen Läufe): `bash tools/tests/sandbox/mailprog_sandbox.sh` startet ein **echtes** Dovecot 2.3, Postfix und
+Roundcube aus entpackten Paketen bzw. dem geprüften Archiv in einem privaten Namensraum (eigene Mounts, Prozesse, Netz) und spielt Anmeldung, Senden,
+Zustellung, Spam-Ordner, Abwesenheitsnotiz und die Webmail-Anmeldung über OIDC mit Test-Konten durch – braucht root und Netz für die Downloads,
+installiert und verändert nichts am System, keine echten Konten.
+
 Geprüft werden Migration 8 (`mail_app_pw`, `mail_submit_log`, `mail_auth_fail`), App-Passwörter (nur als Hash, einmal sichtbar, widerrufen, höchstens 10),
 Anmeldung der Mail-Programme (nie das Webseiten-Passwort, Rechte je Dienst, Herkunft: App-Passwort nur von außen / Sitzungspasswort nur vom Webmailer,
 Bremse je Adresse+IP und je IP ohne Aussperren, Protokoll), der Helfer-Endpunkt (nur 127.0.0.1 + Geheimnis, sonst 404), das Webmail-Sitzungspasswort nur
