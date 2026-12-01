@@ -43,7 +43,7 @@ const SITENAV_NOT_IN_MORE = ['index.php', 'admin.php', 'postfach.php', 'pma.php'
 /** Kurze Beschreibung je Kachel (sonst die gekürzte Beschreibung aus der Seitenverwaltung) */
 const SITENAV_SHORT = [
     'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten',
-    'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Steckbriefe der Community', 'contests.php' => 'Wettbewerbe und Game-Jams',
+    'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
     'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten',
     'furhub.php' => 'Fursona, Minispiele, Quiz', 'furry.php' => 'Cons, Stammtische, Shops', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
     'tutorials.php' => 'Anleitungen Schritt für Schritt', 'assets.php' => 'Assets mit klarer Lizenz', 'creator.php' => 'Portfolios und Aufträge', 'creatorboard.php' => 'Aufträge anfragen und anbieten',
@@ -292,18 +292,19 @@ function sitenav_html(): string {
 .gn-menu>a,.gn-more>button{color:#94a3b8;text-decoration:none;font-size:.78rem;letter-spacing:1px;padding:7px 10px;border:1px solid transparent;background:none;cursor:pointer;font-family:inherit;white-space:nowrap}
 .gn-menu>a:hover,.gn-more>button:hover,.gn-menu>a.on{color:#38d5e6;border-color:rgba(56,213,230,.35)}
 .gn-more{position:relative}
-.gn-drop{display:none;position:fixed;top:62px;left:50%;transform:translateX(-50%);width:min(940px,calc(100vw - 32px));max-height:calc(100vh - 84px);overflow:auto;background:rgba(6,9,13,.98);border:1px solid rgba(56,213,230,.35);border-radius:10px;padding:14px;z-index:61;box-shadow:0 0 0 100vmax rgba(0,0,0,.55),0 20px 60px rgba(0,0,0,.6);box-sizing:border-box}
+.gn-drop{display:none;position:fixed;top:62px;left:50%;transform:translateX(-50%);width:min(1180px,calc(100vw - 32px));max-height:calc(100vh - 84px);overflow:auto;background:rgba(6,9,13,.98);border:1px solid rgba(56,213,230,.35);border-radius:10px;padding:14px;z-index:61;box-shadow:0 0 0 100vmax rgba(0,0,0,.55),0 20px 60px rgba(0,0,0,.6);box-sizing:border-box}
 .gn-more.open .gn-drop{display:block;animation:gnPop .14s ease-out}@keyframes gnPop{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
 .gn-drop-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}.gn-drop-h b{color:#38d5e6;letter-spacing:2px;font-size:.8rem;white-space:nowrap}
 .gn-drop-q{flex:1;min-width:0;padding:7px 10px;font-size:.85rem;background:rgba(255,255,255,.04);border:1px solid rgba(56,213,230,.25);color:#e2e8f0;border-radius:6px}
 .gn-drop-x{background:none;border:1px solid rgba(56,213,230,.25);color:#94a3b8;border-radius:6px;padding:5px 10px;cursor:pointer;font-family:inherit}.gn-drop-x:hover{color:#38d5e6;border-color:#38d5e6}
 .gn-grp{margin:0 0 16px}.gn-grp[hidden]{display:none}.gn-grp-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 2px 8px;padding-bottom:5px;border-bottom:1px solid rgba(56,213,230,.15)}.gn-grp-h h2{margin:0;font-size:.82rem;font-weight:700;letter-spacing:1px;color:#38d5e6}.gn-grp-h>span{color:#94a3b8;font-size:.75rem}.gn-grp-private .gn-grp-h h2{color:#f3c262}
-.gn-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.gn-tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:16px 10px 12px;border:1px solid rgba(56,213,230,.16);border-radius:10px;background:linear-gradient(160deg,rgba(56,213,230,.06),rgba(255,255,255,.015));color:#e2e8f0;text-decoration:none;transition:transform .12s,border-color .12s,background .12s;min-height:96px;box-sizing:border-box}
+.gn-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.gn-tile{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:center;text-align:left;gap:2px 12px;padding:10px 12px;border:1px solid rgba(56,213,230,.16);border-radius:10px;background:linear-gradient(160deg,rgba(56,213,230,.06),rgba(255,255,255,.015));color:#e2e8f0;text-decoration:none;transition:transform .12s,border-color .12s,background .12s;min-height:58px;box-sizing:border-box}
 .gn-tile:hover,.gn-tile:focus-visible{transform:translateY(-2px);border-color:rgba(56,213,230,.6);background:linear-gradient(160deg,rgba(56,213,230,.14),rgba(255,255,255,.03))}
 .gn-tile.on{border-color:#f3c262;background:linear-gradient(160deg,rgba(243,194,98,.14),rgba(255,255,255,.02))}
-.gn-tile .gi{font-size:1.7rem;line-height:1}.gn-tile .gt{font-weight:700;font-size:.86rem}.gn-tile .gt i{font-style:normal;font-size:.75rem}
-.gn-tile small{color:#94a3b8;font-size:.75rem;line-height:1.3}
+.gn-nav .gn-tile{display:grid}   /* hig.css setzt .gn-nav a auf inline-flex */
+.gn-tile .gi{grid-row:1 / span 2;font-size:1.5rem;line-height:1;width:1.6em;text-align:center}.gn-tile .gt{font-weight:700;font-size:.86rem}.gn-tile .gt i{font-style:normal;font-size:.75rem}
+.gn-tile small{grid-column:2;color:#94a3b8;font-size:.75rem;line-height:1.3}
 .gn-tiles-none{color:#94a3b8;text-align:center;padding:18px;font-size:.85rem}
 .gn-web{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:7px 10px;font-size:.75rem;color:#8b9bab;border-top:1px solid rgba(56,213,230,.15)}.gn-web a{display:inline-block!important;padding:2px 8px!important;border:1px solid rgba(56,213,230,.25);border-radius:4px}.gn-search{position:relative;margin-left:auto}.gn-search input{width:200px;padding:6px 10px;font-size:.8rem;background:rgba(255,255,255,.04);border:1px solid rgba(56,213,230,.25);color:#e2e8f0}
 .gn-res{position:absolute;right:0;top:110%;width:320px;max-height:60vh;overflow:auto;background:rgba(6,9,13,.97);border:1px solid rgba(56,213,230,.35);z-index:61}
@@ -314,14 +315,14 @@ function sitenav_html(): string {
 .gn-tile.gn-dup{display:none}.gn-tile[hidden]{display:none!important}
 /* Platzmangel (nur Breiten > 900 px): ein Skript misst, ob Menü + Suche + Thema + Sprache + Konto in die Leiste passen, und wechselt stufenweise
    (1) kompakte Bedienelemente → (2) Menüpunkte nach und nach in „Mehr ▾“ (data-h, höher = früher) → (3) noch kompakter. Nichts darf abgeschnitten werden. */
-.gn-menu>a.gn-hid{display:none}.gn-tile.gn-dup.gn-show{display:flex}
+.gn-menu>a.gn-hid{display:none}.gn-nav .gn-tile.gn-dup.gn-show{display:grid}
 .gn-nav.gn-c1 .gn-theme .gi{display:inline;margin:0}.gn-nav.gn-c1 .gn-theme .gt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .gn-nav.gn-c1 .gn-theme button{padding:4px 9px;position:relative}.gn-nav.gn-c1 .gn-menu{gap:2px}.gn-nav.gn-c1 .gn-menu>a,.gn-nav.gn-c1 .gn-more>button{padding:7px 6px;letter-spacing:0}
 .gn-nav.gn-c1 .gn-search input{width:134px!important}.gn-nav.gn-c2 .gn-search input{width:92px!important}.gn-nav.gn-c2 .gn-user{max-width:110px}.gn-nav.gn-c2 .gn-brand{letter-spacing:1px}
 .gn-user{max-width:190px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .auth-corner,.nav-back[href="dashboard.php"],.nav-back[href="index.php"]{display:none!important}
 @media(max-width:900px){.gn-nav .gn-burger{display:inline-flex}.gn-menu{display:none;position:fixed;top:50px;left:0;right:0;flex-direction:column;align-items:stretch;background:rgba(4,6,9,.97);border-bottom:1px solid rgba(56,213,230,.25);padding:10px 16px;max-height:calc(100vh - 50px);overflow:auto}
-.gn-nav.open .gn-menu{display:flex}.gn-menu>a,.gn-more>button{padding:11px 8px;text-align:left}.gn-drop{position:static;display:block;transform:none;width:auto;border:none;background:none;padding:4px 0;min-width:0;max-height:none;box-shadow:none;animation:none!important}.gn-nav .gn-more>button{display:none}.gn-drop-h{display:none}.gn-grp{margin:10px 0 6px}.gn-grp-h{margin:0 0 6px}.gn-tiles{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.gn-tile{min-height:44px;padding:10px 6px}.gn-tile .gi{font-size:1.4rem}.gn-tile small{display:none}
+.gn-nav.open .gn-menu{display:flex}.gn-menu>a,.gn-more>button{padding:11px 8px;text-align:left}.gn-drop{position:static;display:block;transform:none;width:auto;border:none;background:none;padding:4px 0;min-width:0;max-height:none;box-shadow:none;animation:none!important}.gn-nav .gn-more>button{display:none}.gn-drop-h{display:none}.gn-grp{margin:10px 0 6px}.gn-grp-h{margin:0 0 6px}.gn-tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.gn-tile{min-height:44px;padding:8px 10px}.gn-tile .gi{font-size:1.4rem}.gn-tile small{display:none}
 .gn-search{margin:6px 0}.gn-search input{width:100%;box-sizing:border-box}.gn-res{position:static;width:auto}}
 </style>
 CSS

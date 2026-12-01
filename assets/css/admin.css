@@ -748,7 +748,7 @@ body.gna-app .gna-side .gna-super + .gna-sec { margin-top: 6px; padding-top: 4px
 body.gna-mini .gna-side .gna-super { justify-content: center; margin: 10px 4px 0; padding: 8px 0 0; }
 body.gna-mini .gna-side .gna-super .gna-sec-t, body.gna-mini .gna-side .gna-ext { display: none; }
 .gna-ext { font-size: .75rem; color: var(--text-muted); }
-.gna-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 0 0 16px; }
+.gna-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 16px; }
 .gna-qt { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 10px; background: rgba(56, 213, 230, 0.04);
     color: var(--text-main); text-decoration: none; }
 .gna-qt:hover, .gna-qt:focus-visible { border-color: var(--accent-cyan); background: rgba(56, 213, 230, 0.1); }
