@@ -76,6 +76,13 @@
 
 ## Pelican: Nutzer-Grenzen automatisch aus den Webseiten-Rollen (Besitzerin, 2026-12-01)
 - Plugin „User Creatable Servers“ (Tabelle der Nutzer-Grenzen) per Agent-Abgleich aus den GhostNode-Rollen füllen (vorher Datenmodell + Lizenz des Plugins prüfen).
-- Superuser/Besitzerin und Rolle „GhostNode Admin“: unbegrenzt · Redakteure: 5 · Supporter: 2 · Mitglied: 1 (Einheit laut Besitzerin klären: Server-Anzahl oder CPU-Kerne; RAM/Festplatte je Stufe festlegen).
+- Grenzen je Person (Summe über alle eigenen Server; Server: 16 Kerne, 64 GB RAM – ca. 20 GB bleiben für Webseite, Datenbank, Mastodon, Mail, Voice):
+  | Rolle | Server | CPU | RAM | Festplatte |
+  |---|---|---|---|---|
+  | Superuser/Besitzerin, „GhostNode Admin“ | unbegrenzt | unbegrenzt | unbegrenzt | unbegrenzt |
+  | Redakteure | 5 | 600 % (6 Kerne) | 16 GB | 120 GB |
+  | Supporter | 2 | 300 % (3 Kerne) | 8 GB | 50 GB |
+  | Mitglied (mit panel.access) | 1 | 200 % (2 Kerne) | 4 GB | 20 GB |
+  Bei mehreren Rollen gilt die höchste Stufe. Festplatten-Werte an den freien Platz des Servers anpassen (ghostnode check zeigt ihn).
 - Werte je Rolle in der Zentrale einstellbar; von Hand als „manuell“ markierte Einträge bleiben.
 - Wird `panel.access` entzogen (oder Person gebannt): alle Server der Person im Panel **suspendieren** (nicht löschen), beim Zurückgeben wieder freigeben; Protokoll.
