@@ -99,3 +99,8 @@
 - Anzeige im Postfach: Karte „📱 Mail-Programm einrichten“ mit Server, Ports, Verschlüsselung, Benutzername, Knopf „App-Passwort erstellen“, Autoconfig/Autodiscover (Thunderbird `autoconfig.<domain>`, Outlook `autodiscover`, Apple .mobileconfig) und QR-Code fürs Handy.
 - Firewall: 993, 995, 587, 465 als System-Ports.
 - **Webmailer** (Besitzerin, 2026-12-01): Roundcube (GPL-3.0-or-later, eigenständiges Programm – Lizenz und Version festhalten, Prüfsumme/Signatur wie bei phpMyAdmin) unter `https://mail.<domain>/`, Anmeldung über „Mit GhostNode anmelden“ (OIDC → Dovecot per XOAUTH2/OAUTHBEARER, kein Passwort nötig), GhostNode-Look als eigenes Skin-CSS (Warm-Theme optional), Recht `mail.webmail`. Das Postfach der Webseite bleibt als schnelle Übersicht und liest dieselben Mails (IMAP), Admin-Postfach als geteilter Ordner. Eigener Befehl `ghostnode mail webmail [status|an|aus|update]`, Backup über den vorhandenen Hook.
+
+## Profilbilder überall (Besitzerin, 2026-12-01)
+- Ein Profilbild je GhostNode-Konto auf der Webseite (Upload, zuschneiden, 512×512 WebP/PNG, Bildprüfung + Metadaten entfernen; Alternativen: Fursona-Bild aus dem Furry Hub, VRChat-Bild, Discord-Bild, Geistling-Standardbild in Rollenfarbe). Nie 18+ (öffentlich sichtbar).
+- Weitergabe per OIDC-Claim `picture` und Abgleich: Mastodon (Avatar beim SSO-Login/Abgleich setzen, nur wenn dort keins selbst hochgeladen), Pelican (Avatar-Anbieter/Plugin statt Gravatar), Roundcube (eigenes Kontaktbild), Postfach/Nexus Web/Zentrale/Menü, Discord-Dashboard, VRC Nexus App (Community-Profil).
+- Moderation: melden + entfernen durch Moderation, Wechsel-Grenze, Protokoll.
