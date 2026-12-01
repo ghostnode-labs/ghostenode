@@ -7,14 +7,146 @@
 
 const SITENAV_SKIP = ['index.php', 'p.php', 'cron.php', 'session.php', 'toyrelay.php', 'client.php', 'backup.php',
     'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php'];
-const SITENAV_MAIN = [
-    ['dashboard.php', '🧭', 'Dashboard'], ['nexus.php', '🥽', 'VRC Nexus'], ['poster.php', '🖼️', 'Poster'],
-    ['market.php', '🧩', 'Marktplatz'], ['changelog.php', '📜', 'Changelog'], ['downloads.php', '⬇', 'Downloads'], ['events.php', '🗓️', 'Events'], ['wiki.php', '📚', 'Steckbriefe'], ['Roadmap.php', '🗺', 'Roadmap'],
-    ['contests.php', '🏆', 'Wettbewerbe'], ['showcase.php', '✨', 'Showcase'], ['tutorials.php', '📘', 'Tutorials'],
+// Leiste (owner, 2026-12-01): nur das Wichtigste – alles andere steht gruppiert unter „Mehr ▾“.
+// [Ziel, Symbol, Name, nötiges Recht]; Ziel „@social“/„@panel“ = eigener Dienst (Adresse aus der OIDC-App, siehe sitenav_service_urls()).
+const SITENAV_MAIN_USER = [
+    ['dashboard.php', '🧭', 'Dashboard', null], ['nexus.php', '🥽', 'VRC Nexus', 'vrcx.access'], ['@social', '🐘', 'Sozial', 'social.access'],
+    ['@panel', '🎮', 'Panel', 'panel.access'], ['downloads.php', '⬇', 'Downloads', null], ['events.php', '🗓️', 'Events', null],
+];
+const SITENAV_MAIN_GUEST = [['downloads.php', '⬇', 'Downloads', null], ['market.php', '🧩', 'Marktplatz', null], ['events.php', '🗓️', 'Events', null], ['changelog.php', '📜', 'Changelog', null]];
+/** Kompatibel: alle Ziele, die je in der Leiste stehen können */
+const SITENAV_MAIN = [...SITENAV_MAIN_USER, ...SITENAV_MAIN_GUEST];
+
+// Reihenfolge, in der Menüpunkte bei Platzmangel aus der Leiste in „Mehr ▾“ wandern (höher = früher; gemessen per Skript, siehe fit());
+// angemeldet bleibt das Dashboard, als Gast „Downloads“ immer sichtbar
+const SITENAV_HIDE = ['events.php' => 5, 'downloads.php' => 4, '@panel' => 3, '@social' => 2, 'nexus.php' => 1];
+const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php' => 2];
+
+/**
+ * Gruppen in „Mehr ▾“ (auch im Burger-Menü): Schlüssel => [Symbol, Überschrift, kurze Beschreibung, Seiten in dieser Reihenfolge].
+ * Seiten, die hier fehlen (eigene Seiten aus der Seitenverwaltung, neue Dateien), landen unter „Weitere Seiten“.
+ * Sichtbar ist nur, was die Person öffnen darf (page_visible_in_index bzw. das Recht am Eintrag der Leiste).
+ */
+const SITENAV_GROUPS = [
+    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@social', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'spaces.php', 'discord.php', 'furhub.php', 'furry.php']],
+    'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
+    'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', 'nexus.php', 'downloads.php', 'd2nexus.php', '3hueter-Zentrale.php', '@panel', 'fdroid.php', 'api.php']],
+    'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
+    'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'moderation.php', 'design.php', 'datenschutz.php']],
+    'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['1linkseite.php', 'linkcheck.php', 'backup.php']],
+];
+/** Nur für die Besitzerin (erstes Administrator-Konto, page_is_site_owner()): eigene Gruppe für PAGE_OWNER_ONLY */
+const SITENAV_GROUP_PRIVATE = ['🔒', 'Privat', 'Nur für dich sichtbar'];
+const SITENAV_GROUP_OTHER = ['📁', 'Weitere Seiten', 'Eigene Seiten und alles Übrige'];
+/** Nie in „Mehr ▾“: eigene Bereiche oben rechts (Zentrale, Postfach) und Schnittstellen */
+const SITENAV_NOT_IN_MORE = ['index.php', 'admin.php', 'postfach.php', 'pma.php', 'ap.php'];
+/** Kurze Beschreibung je Kachel (sonst die gekürzte Beschreibung aus der Seitenverwaltung) */
+const SITENAV_SHORT = [
+    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten',
+    'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
+    'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten',
+    'furhub.php' => 'Fursona, Minispiele, Quiz', 'furry.php' => 'Cons, Stammtische, Shops', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
+    'tutorials.php' => 'Anleitungen Schritt für Schritt', 'assets.php' => 'Assets mit klarer Lizenz', 'creator.php' => 'Portfolios und Aufträge', 'creatorboard.php' => 'Aufträge anfragen und anbieten',
+    '2VRchat.php' => 'Assets, Shader, Prefabs', 'newsletter.php' => 'News für Creator per Mail', 'd2nexus.php' => 'Destiny 2: Reset, Xûr, App', '3hueter-Zentrale.php' => 'Destiny 2: Builds und Guides',
+    'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',
+    'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
+    'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
+    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
+    'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'con.php' => 'Con-Budget und Planung',
 ];
 
-// Reihenfolge, in der Menüpunkte bei Platzmangel aus der Leiste in „Mehr ▾“ wandern (höher = früher; gemessen per Skript, siehe fit()); nur das Dashboard bleibt immer sichtbar
-const SITENAV_HIDE = ['tutorials.php' => 11, 'showcase.php' => 10, 'contests.php' => 9, 'Roadmap.php' => 8, 'wiki.php' => 7, 'events.php' => 6, 'poster.php' => 5, 'changelog.php' => 4, 'downloads.php' => 3, 'market.php' => 2, 'nexus.php' => 1];
+/**
+ * Adressen der eigenen Dienste (🐘 Sozial = Mastodon, 🎮 Panel = Pelican) aus ihrer OIDC-App (Einstellungen „mastodon_oidc_client“ /
+ * „pelican_oidc_client“, siehe OIDC_SERVICE_APPS in inc/modules/oidc.php; gleiche Abfrage wie oa_app_by_client()): Startseite der App
+ * oder Host ihrer einzigen https-Weiterleitung. Nur lesend (legt keine Tabellen an – läuft im Ausgabe-Handler), streng geprüft,
+ * einmal je Aufruf; wirft nie. → ['social' => 'https://host/' | '', 'panel' => …]
+ */
+function sitenav_service_urls(bool $reset = false): array {
+    static $cache = null;
+    if ($reset) $cache = null;
+    if ($cache !== null) return $cache;
+    $cache = ['social' => '', 'panel' => ''];
+    if (!function_exists('setting') || !function_exists('site_db')) return $cache;
+    foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client'] as $k => $key) {
+        try {
+            $cid = setting($key, '');
+            if (!preg_match('/^gnc_[0-9a-f]{24}$/', $cid)) continue;
+            $st = site_db()->prepare('SELECT homepage, redirects FROM oauth_apps WHERE client_id = ?');
+            $st->execute([$cid]);
+            $a = $st->fetch(PDO::FETCH_ASSOC);
+            $st->closeCursor();
+            if (!$a) continue;
+            $url = trim((string)$a['homepage']);
+            if (!preg_match('#^https://[a-z0-9.-]+/?$#', $url)) {
+                $red = json_decode((string)$a['redirects'], true);
+                $url = is_array($red) && count($red) === 1 && is_string($red[0]) && preg_match('#^https://([a-z0-9.-]+)(?:/|$)#', $red[0], $m) ? 'https://' . $m[1] . '/' : '';
+            }
+            // streng: nur https://<host>/ mit Kleinbuchstaben, Ziffern, Punkt, Bindestrich; kein Punkt am Rand, keine leeren Teile
+            if (preg_match('#^https://([a-z0-9.-]+)/?$#', $url, $m) && preg_match('/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?$/', $m[1])) $cache[$k] = 'https://' . $m[1] . '/';
+        } catch (Throwable $e) { /* Datenbank oder Tabelle fehlt → kein Eintrag */ }
+    }
+    return $cache;
+}
+
+/** Ziel eines Eintrags der Leiste für $u: '' = ausblenden (kein Recht oder Dienst nicht eingerichtet) */
+function sitenav_target(string $href, ?string $perm, ?array $u): string {
+    if ($perm !== null && !($u && in_array($perm, (array)($u['permissions'] ?? []), true))) return '';
+    if ($href === '@social' || $href === '@panel') return sitenav_service_urls()[substr($href, 1)];
+    return $href;
+}
+
+/**
+ * Leiste + „Mehr ▾“ als Daten (ohne HTML) – für sitenav_html() und die Tests. $u = angemeldete Person (current_user()) oder null.
+ * → ['main' => [[key, href, icon, title, hide]], 'groups' => [Schlüssel => [Symbol, Überschrift, Beschreibung, Kacheln]], 'search' => […]]
+ */
+function sitenav_model(?array $u): array {
+    require_once __DIR__ . '/pages.php';
+    $main = []; $hideMap = $u ? SITENAV_HIDE : SITENAV_HIDE_GUEST;
+    foreach ($u ? SITENAV_MAIN_USER : SITENAV_MAIN_GUEST as [$href, $icon, $title, $perm]) {
+        $t = sitenav_target($href, $perm, $u);
+        if ($t !== '') $main[] = ['key' => $href, 'href' => $t, 'icon' => $icon, 'title' => $title, 'hide' => $hideMap[$href] ?? 0];
+    }
+    // Kandidaten für „Mehr ▾“: Seitenverwaltung (nur sichtbare; Rechte, Rollen und „nur Besitzerin“ prüft page_visible_in_index) + Steckbriefe (nicht in der Verwaltung)
+    $cand = []; $known = [];
+    try {
+        foreach (site_db()->query('SELECT * FROM pages ORDER BY sort, title')->fetchAll() as $p) {
+            $known[page_href($p)] = true;
+            if (!page_visible_in_index($p, false)) continue;
+            if (!$u && $p['kind'] === 'file' && isset(PAGE_REQUIRED_PERMISSION[$p['slug']])) continue;   // Gäste: nur Seiten mit 🔒, die jedes Mitglied öffnen darf (nicht 18+, Backup …)
+            $href = page_href($p);
+            if (in_array($href, SITENAV_NOT_IN_MORE, true) || isset($cand[$href])) continue;
+            $cand[$href] = ['href' => $href, 'icon' => (string)(($p['icon'] ?? '') !== '' ? $p['icon'] : '📄'), 'title' => (string)$p['title'], 'desc' => (string)($p['description'] ?? ''),
+                'lock' => !$u && ($p['access'] ?? '') !== 'public', 'private' => $p['kind'] === 'file' && in_array($p['slug'], PAGE_OWNER_ONLY, true)];
+        }
+    } catch (Throwable $e) { /* Seitenverwaltung nicht verfügbar */ }
+    // noch nicht im Register (z. B. frische Installation vor dem ersten Index-Aufruf): öffentliche Standardseiten der Gruppen trotzdem zeigen;
+    // ausgeblendete/geschützte Seiten aus der Verwaltung bleiben ausgeblendet
+    foreach (SITENAV_GROUPS as [, , , $keys]) foreach ($keys as $k) {
+        if (isset($known[$k]) || isset($cand[$k]) || !isset(PAGE_DEFAULTS[$k]) || PAGE_DEFAULTS[$k][4] !== 'public' || !is_file(APP_ROOT . '/' . $k)) continue;
+        $cand[$k] = ['href' => $k, 'icon' => PAGE_DEFAULTS[$k][1], 'title' => PAGE_DEFAULTS[$k][0], 'desc' => PAGE_DEFAULTS[$k][2], 'lock' => false, 'private' => false];
+    }
+    $cand += ['wiki.php' =>['href' => 'wiki.php', 'icon' => '📚', 'title' => 'Steckbriefe', 'desc' => '', 'lock' => false, 'private' => false]];
+    // Einträge der Leiste stehen in „Mehr“ nur als Doppel (sichtbar, wenn sie bei Platzmangel aus der Leiste wandern)
+    $dups = [];
+    foreach ($main as $m) { unset($cand[$m['key']]); if ($m['hide']) $dups[$m['key']] = ['href' => $m['href'], 'icon' => $m['icon'], 'title' => $m['title'], 'desc' => '', 'lock' => false, 'private' => false, 'dup' => $m['hide']]; }
+    $groups = []; $placed = [];
+    foreach (SITENAV_GROUPS as $g => [, , , $keys]) foreach ($keys as $k) {
+        if (isset($dups[$k])) { $groups[$g][] = $dups[$k] + ['key' => $k]; $placed[$k] = true; }
+        elseif (isset($cand[$k]) && !$cand[$k]['private']) { $groups[$g][] = $cand[$k] + ['key' => $k, 'dup' => 0]; $placed[$k] = true; }
+    }
+    foreach ($dups as $k => $d) if (!isset($placed[$k])) $groups['other'][] = $d + ['key' => $k];
+    foreach ($cand as $k => $c) if (!isset($placed[$k])) $groups[$c['private'] ? 'private' : 'other'][] = $c + ['key' => $k, 'dup' => 0];
+    $out = [];
+    foreach (['private' => SITENAV_GROUP_PRIVATE] + SITENAV_GROUPS + ['other' => SITENAV_GROUP_OTHER] as $g => $meta) {
+        if (empty($groups[$g])) continue;
+        $out[$g] = [$meta[0], $meta[1], $meta[2], array_map(fn($i) => $i + ['short' => SITENAV_SHORT[$i['key']] ?? ($i['desc'] !== '' ? mb_strimwidth($i['desc'], 0, 48, '…') : '')], $groups[$g])];
+    }
+    $search = [];
+    foreach ($main as $m) $search[] = ['h' => $m['href'], 'i' => $m['icon'], 't' => $m['title'], 'd' => SITENAV_SHORT[$m['key']] ?? ''];
+    foreach ($out as [, , , $items]) foreach ($items as $i) if (!$i['dup']) $search[] = ['h' => $i['href'], 'i' => $i['icon'], 't' => $i['title'], 'd' => $i['desc'] !== '' ? $i['desc'] : $i['short']];
+    if ($u) $search[] = ['h' => 'admin.php', 'i' => '🏠', 't' => 'Zentrale', 'd' => 'Dein Konto, Sicherheit und Verwaltung'];
+    return ['main' => $main, 'groups' => $out, 'search' => $search];
+}
 
 function sitenav_start(): void {
     if (PHP_SAPI === 'cli' || isset($GLOBALS['__sitenav'])) return;
@@ -108,44 +240,44 @@ function sitenav_html(): string {
     $here = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
     // im Ausgabe-Handler keine neue Sitzung starten (Header sind dann schon unterwegs)
     $u = function_exists('current_user') && session_status() === PHP_SESSION_ACTIVE ? current_user() : null;
-    $main = array_column(SITENAV_MAIN, 0);
-    // weitere Seiten aus der Seitenverwaltung (nur sichtbare)
-    $more = [];
-    try {
-        foreach (site_db()->query('SELECT * FROM pages ORDER BY sort, title')->fetchAll() as $p) {
-            if (!page_visible_in_index($p, false)) continue;
-            $href = page_href($p);
-            if (in_array($href, $main, true) || $href === 'index.php') continue;
-            $more[] = ['href' => $href, 'icon' => (string)($p['icon'] ?? '📄'), 'title' => (string)$p['title'], 'desc' => (string)($p['description'] ?? ''),
-                'lock' => !$u && ($p['access'] ?? '') !== 'public'];
-        }
-    } catch (Throwable $e) { /* Seitenverwaltung nicht verfügbar */ }
-    $search = [];
-    foreach (SITENAV_MAIN as [$h, $i, $t]) $search[] = ['h' => $h, 'i' => $i, 't' => $t, 'd' => ''];
-    foreach ($more as $m) $search[] = ['h' => $m['href'], 'i' => $m['icon'], 't' => $m['title'], 'd' => $m['desc']];
+    $model = sitenav_model($u);
+    $search = $model['search'];
 
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+    $ext = fn(string $href) => strpos($href, 'https://') === 0;   // eigene Dienste (Sozial, Panel) öffnen im selben Tab, aber ohne Referrer
     $o = '<nav class="gn-nav" aria-label="Hauptmenü"><a class="gn-brand" href="index.php"><span>◈</span> GHOST<b>NODE</b></a>'
         . '<button type="button" class="gn-burger" aria-label="Menü" aria-expanded="false">☰</button><div class="gn-menu">';
-    foreach (SITENAV_MAIN as [$href, $icon, $title]) $o .= '<a href="' . $h($href) . '"' . (isset(SITENAV_HIDE[$href]) ? ' data-h="' . SITENAV_HIDE[$href] . '"' : '') . ($here === $href ? ' class="on" aria-current="page"' : '') . '>' . $icon . ' ' . $h($title) . '</a>';
+    foreach ($model['main'] as $m) $o .= '<a href="' . $h($m['href']) . '"' . ($m['hide'] ? ' data-h="' . $m['hide'] . '"' : '') . ($ext($m['href']) ? ' rel="noreferrer"' : '')
+        . ($here === $m['href'] ? ' class="on" aria-current="page"' : '') . '>' . $m['icon'] . ' ' . $h($m['title']) . '</a>';
     {
-        // Kachel-Popup mit allen weiteren Seiten (Filter, Esc schließt)
+        // Kachel-Popup mit allen weiteren Seiten, gruppiert (Filter, Esc schließt); im Burger-Menü dieselben Gruppen
         $o .= '<div class="gn-more"><button type="button" aria-expanded="false" aria-haspopup="dialog">Mehr ▾</button><div class="gn-drop" role="dialog" aria-label="Weitere Seiten">'
-            . '<div class="gn-drop-h"><b>◈ Alle Seiten</b><input type="search" class="gn-drop-q" placeholder="Filtern …" aria-label="Seiten filtern" autocomplete="off"><button type="button" class="gn-drop-x" aria-label="Schließen">✕</button></div><div class="gn-tiles">';
-        // Menüpunkte, die bei schmalen Fenstern aus der Leiste wandern, stehen dann hier (sonst ausgeblendet)
-        foreach (SITENAV_MAIN as [$href, $icon, $title]) if (isset(SITENAV_HIDE[$href])) $o .= '<a class="gn-tile gn-dup' . ($here === $href ? ' on' : '') . '" data-h="' . SITENAV_HIDE[$href] . '" href="' . $h($href) . '" data-q="' . $h(mb_strtolower($title)) . '"><span class="gi">' . $icon . '</span><span class="gt">' . $h($title) . '</span></a>';
-        foreach ($more as $m) $o .= '<a class="gn-tile' . ($here === $m['href'] ? ' on' : '') . '" href="' . $h($m['href']) . '" title="' . $h($m['desc']) . '" data-q="' . $h(mb_strtolower($m['title'] . ' ' . $m['desc'])) . '">'
-            . '<span class="gi">' . $h($m['icon']) . '</span><span class="gt">' . $h($m['title']) . ($m['lock'] ? ' <i title="Nur nach Anmeldung">🔒</i>' : '') . '</span>'
-            . ($m['desc'] !== '' ? '<small>' . $h(mb_strimwidth($m['desc'], 0, 70, '…')) . '</small>' : '') . '</a>';
-        $o .= '</div><div class="gn-tiles-none" hidden>Keine Seite gefunden.</div></div></div>';
+            . '<div class="gn-drop-h"><b>◈ Alle Seiten</b><input type="search" class="gn-drop-q" placeholder="Filtern …" aria-label="Seiten filtern" autocomplete="off"><button type="button" class="gn-drop-x" aria-label="Schließen">✕</button></div>';
+        foreach ($model['groups'] as $g => [$gi, $gt, $gd, $items]) {
+            $o .= '<section class="gn-grp gn-grp-' . $h($g) . '" aria-labelledby="gn-grp-' . $h($g) . '"><div class="gn-grp-h"><h2 id="gn-grp-' . $h($g) . '"><span aria-hidden="true">' . $gi . '</span> ' . $h($gt) . '</h2><span>' . $h($gd) . '</span></div><div class="gn-tiles">';
+            foreach ($items as $m) {
+                // Menüpunkte, die bei schmalen Fenstern aus der Leiste wandern, stehen dann hier (sonst ausgeblendet: gn-dup)
+                $o .= '<a class="gn-tile' . ($m['dup'] ? ' gn-dup' : '') . ($here === $m['href'] ? ' on' : '') . '"' . ($m['dup'] ? ' data-h="' . (int)$m['dup'] . '"' : '') . ' href="' . $h($m['href']) . '"'
+                    . ($ext($m['href']) ? ' rel="noreferrer"' : '') . ($m['desc'] !== '' ? ' title="' . $h($m['desc']) . '"' : '') . ' data-q="' . $h(mb_strtolower($m['title'] . ' ' . $m['short'] . ' ' . $m['desc'] . ' ' . $gt)) . '">'
+                    . '<span class="gi" aria-hidden="true">' . $h($m['icon']) . '</span><span class="gt">' . $h($m['title']) . ($m['lock'] ? ' <i title="Nur nach Anmeldung">🔒</i>' : '') . '</span>'
+                    . ($m['short'] !== '' ? '<small>' . $h($m['short']) . '</small>' : '') . '</a>';
+            }
+            $o .= '</div></section>';
+        }
+        $o .= '<div class="gn-tiles-none" hidden>Keine Seite gefunden.</div></div></div>';
     }
     $o .= '<div class="gn-search"><input type="search" placeholder="Suchen … ( / )" aria-label="Seiten suchen" autocomplete="off"><div class="gn-res" hidden></div></div>';
     $o .= sitenav_theme_switch($u !== null);
     if ($u) { try { require_once APP_ROOT . '/inc/modules/me.php'; $o = me_style((int)$u['id']) . me_site_theme_sync((int)$u['id']) . $o; } catch (Throwable $e) { /* ohne Darstellung */ } }   // 6.6: Darstellung je Konto
-    if ($u) { try { require_once APP_ROOT . '/inc/modules/inbox.php'; $pf = inbox_unread((int)$u['id']);   // 9.6: ungelesene Mails im Postfach
-        if ($pf > 0) $o .= '<a class="gn-mail' . ($here === 'postfach.php' ? ' on' : '') . '" href="postfach.php" title="Postfach" aria-label="Postfach: ' . $pf . ' ungelesen">📬<b>' . ($pf > 99 ? '99+' : $pf) . '</b></a>';
-    } catch (Throwable $e) { /* ohne Postfach */ } }
-    $o .= $u ? '<a class="gn-user" href="me.php" title="Mein Bereich · ' . $h($u['role_name'] ?? '') . '">👤 ' . $h(function_exists('user_label') ? user_label($u) : ($u['username'] ?? '')) . '</a>'
+    if ($u) {   // 📬 Postfach: für Mitglieder immer da, Zähler nur bei ungelesenen Mails (9.6)
+        $pf = 0;
+        try { require_once APP_ROOT . '/inc/modules/inbox.php'; $pf = inbox_unread((int)$u['id']); } catch (Throwable $e) { /* ohne Zähler */ }
+        $o .= '<a class="gn-mail' . ($here === 'postfach.php' ? ' on' : '') . '" href="postfach.php" title="Postfach" aria-label="' . ($pf > 0 ? 'Postfach: ' . $pf . ' ungelesen' : 'Postfach') . '"' . ($here === 'postfach.php' ? ' aria-current="page"' : '') . '>📬'
+            . ($pf > 0 ? '<b>' . ($pf > 99 ? '99+' : $pf) . '</b>' : '') . '</a>';
+    }
+    // EIN hervorgehobenes Element rechts: angemeldet die 🏠 Zentrale (admin.php = Konto, Sicherheit, Verwaltung je nach Recht), sonst „Anmelden“
+    $o .= $u ? '<a class="gn-user' . ($here === 'admin.php' ? ' on' : '') . '" href="admin.php" title="Zentrale · ' . $h(function_exists('user_label') ? user_label($u) : ($u['username'] ?? '')) . ' (' . $h($u['role_name'] ?? '') . ')"'
+                . ($here === 'admin.php' ? ' aria-current="page"' : '') . '>🏠 Zentrale</a>'
              : '<a class="gn-user" href="admin.php?next=' . $h(urlencode($here)) . '">🔒 Anmelden</a>';
     $o .= '</div></nav><div class="gn-spacer"></div>';
     // 6.6: installierbare Web-App (PWA) – Manifest + Service Worker (nur https, nur Offline-Hinweis, nichts Persönliches im Zwischenspeicher)
@@ -160,17 +292,19 @@ function sitenav_html(): string {
 .gn-menu>a,.gn-more>button{color:#94a3b8;text-decoration:none;font-size:.78rem;letter-spacing:1px;padding:7px 10px;border:1px solid transparent;background:none;cursor:pointer;font-family:inherit;white-space:nowrap}
 .gn-menu>a:hover,.gn-more>button:hover,.gn-menu>a.on{color:#38d5e6;border-color:rgba(56,213,230,.35)}
 .gn-more{position:relative}
-.gn-drop{display:none;position:fixed;top:62px;left:50%;transform:translateX(-50%);width:min(940px,calc(100vw - 32px));max-height:calc(100vh - 84px);overflow:auto;background:rgba(6,9,13,.98);border:1px solid rgba(56,213,230,.35);border-radius:10px;padding:14px;z-index:61;box-shadow:0 0 0 100vmax rgba(0,0,0,.55),0 20px 60px rgba(0,0,0,.6);box-sizing:border-box}
+.gn-drop{display:none;position:fixed;top:62px;left:50%;transform:translateX(-50%);width:min(1180px,calc(100vw - 32px));max-height:calc(100vh - 84px);overflow:auto;background:rgba(6,9,13,.98);border:1px solid rgba(56,213,230,.35);border-radius:10px;padding:14px;z-index:61;box-shadow:0 0 0 100vmax rgba(0,0,0,.55),0 20px 60px rgba(0,0,0,.6);box-sizing:border-box}
 .gn-more.open .gn-drop{display:block;animation:gnPop .14s ease-out}@keyframes gnPop{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
 .gn-drop-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}.gn-drop-h b{color:#38d5e6;letter-spacing:2px;font-size:.8rem;white-space:nowrap}
 .gn-drop-q{flex:1;min-width:0;padding:7px 10px;font-size:.85rem;background:rgba(255,255,255,.04);border:1px solid rgba(56,213,230,.25);color:#e2e8f0;border-radius:6px}
 .gn-drop-x{background:none;border:1px solid rgba(56,213,230,.25);color:#94a3b8;border-radius:6px;padding:5px 10px;cursor:pointer;font-family:inherit}.gn-drop-x:hover{color:#38d5e6;border-color:#38d5e6}
-.gn-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.gn-tile{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:16px 10px 12px;border:1px solid rgba(56,213,230,.16);border-radius:10px;background:linear-gradient(160deg,rgba(56,213,230,.06),rgba(255,255,255,.015));color:#e2e8f0;text-decoration:none;transition:transform .12s,border-color .12s,background .12s;min-height:104px;box-sizing:border-box}
+.gn-grp{margin:0 0 16px}.gn-grp[hidden]{display:none}.gn-grp-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 2px 8px;padding-bottom:5px;border-bottom:1px solid rgba(56,213,230,.15)}.gn-grp-h h2{margin:0;font-size:.82rem;font-weight:700;letter-spacing:1px;color:#38d5e6}.gn-grp-h>span{color:#94a3b8;font-size:.75rem}.gn-grp-private .gn-grp-h h2{color:#f3c262}
+.gn-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.gn-tile{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;align-content:center;text-align:left;gap:2px 12px;padding:10px 12px;border:1px solid rgba(56,213,230,.16);border-radius:10px;background:linear-gradient(160deg,rgba(56,213,230,.06),rgba(255,255,255,.015));color:#e2e8f0;text-decoration:none;transition:transform .12s,border-color .12s,background .12s;min-height:58px;box-sizing:border-box}
 .gn-tile:hover,.gn-tile:focus-visible{transform:translateY(-2px);border-color:rgba(56,213,230,.6);background:linear-gradient(160deg,rgba(56,213,230,.14),rgba(255,255,255,.03))}
 .gn-tile.on{border-color:#f3c262;background:linear-gradient(160deg,rgba(243,194,98,.14),rgba(255,255,255,.02))}
-.gn-tile .gi{font-size:1.9rem;line-height:1}.gn-tile .gt{font-weight:700;font-size:.86rem}.gn-tile .gt i{font-style:normal;font-size:.75rem}
-.gn-tile small{color:#94a3b8;font-size:.75rem;line-height:1.3}
+.gn-nav .gn-tile{display:grid}   /* hig.css setzt .gn-nav a auf inline-flex */
+.gn-tile .gi{grid-row:1 / span 2;font-size:1.5rem;line-height:1;width:1.6em;text-align:center}.gn-tile .gt{font-weight:700;font-size:.86rem}.gn-tile .gt i{font-style:normal;font-size:.75rem}
+.gn-tile small{grid-column:2;color:#94a3b8;font-size:.75rem;line-height:1.3}
 .gn-tiles-none{color:#94a3b8;text-align:center;padding:18px;font-size:.85rem}
 .gn-web{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:7px 10px;font-size:.75rem;color:#8b9bab;border-top:1px solid rgba(56,213,230,.15)}.gn-web a{display:inline-block!important;padding:2px 8px!important;border:1px solid rgba(56,213,230,.25);border-radius:4px}.gn-search{position:relative;margin-left:auto}.gn-search input{width:200px;padding:6px 10px;font-size:.8rem;background:rgba(255,255,255,.04);border:1px solid rgba(56,213,230,.25);color:#e2e8f0}
 .gn-res{position:absolute;right:0;top:110%;width:320px;max-height:60vh;overflow:auto;background:rgba(6,9,13,.97);border:1px solid rgba(56,213,230,.35);z-index:61}
@@ -181,14 +315,14 @@ function sitenav_html(): string {
 .gn-tile.gn-dup{display:none}.gn-tile[hidden]{display:none!important}
 /* Platzmangel (nur Breiten > 900 px): ein Skript misst, ob Menü + Suche + Thema + Sprache + Konto in die Leiste passen, und wechselt stufenweise
    (1) kompakte Bedienelemente → (2) Menüpunkte nach und nach in „Mehr ▾“ (data-h, höher = früher) → (3) noch kompakter. Nichts darf abgeschnitten werden. */
-.gn-menu>a.gn-hid{display:none}.gn-tile.gn-dup.gn-show{display:flex}
+.gn-menu>a.gn-hid{display:none}.gn-nav .gn-tile.gn-dup.gn-show{display:grid}
 .gn-nav.gn-c1 .gn-theme .gi{display:inline;margin:0}.gn-nav.gn-c1 .gn-theme .gt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .gn-nav.gn-c1 .gn-theme button{padding:4px 9px;position:relative}.gn-nav.gn-c1 .gn-menu{gap:2px}.gn-nav.gn-c1 .gn-menu>a,.gn-nav.gn-c1 .gn-more>button{padding:7px 6px;letter-spacing:0}
 .gn-nav.gn-c1 .gn-search input{width:134px!important}.gn-nav.gn-c2 .gn-search input{width:92px!important}.gn-nav.gn-c2 .gn-user{max-width:110px}.gn-nav.gn-c2 .gn-brand{letter-spacing:1px}
 .gn-user{max-width:190px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .auth-corner,.nav-back[href="dashboard.php"],.nav-back[href="index.php"]{display:none!important}
 @media(max-width:900px){.gn-nav .gn-burger{display:inline-flex}.gn-menu{display:none;position:fixed;top:50px;left:0;right:0;flex-direction:column;align-items:stretch;background:rgba(4,6,9,.97);border-bottom:1px solid rgba(56,213,230,.25);padding:10px 16px;max-height:calc(100vh - 50px);overflow:auto}
-.gn-nav.open .gn-menu{display:flex}.gn-menu>a,.gn-more>button{padding:11px 8px;text-align:left}.gn-drop{position:static;display:block;transform:none;width:auto;border:none;background:none;padding:4px 0;min-width:0;max-height:none;box-shadow:none;animation:none!important}.gn-nav .gn-more>button{display:none}.gn-drop-h{display:none}.gn-tiles{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.gn-tile{min-height:0;padding:10px 6px}.gn-tile .gi{font-size:1.4rem}.gn-tile small{display:none}
+.gn-nav.open .gn-menu{display:flex}.gn-menu>a,.gn-more>button{padding:11px 8px;text-align:left}.gn-drop{position:static;display:block;transform:none;width:auto;border:none;background:none;padding:4px 0;min-width:0;max-height:none;box-shadow:none;animation:none!important}.gn-nav .gn-more>button{display:none}.gn-drop-h{display:none}.gn-grp{margin:10px 0 6px}.gn-grp-h{margin:0 0 6px}.gn-tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.gn-tile{min-height:44px;padding:8px 10px}.gn-tile .gi{font-size:1.4rem}.gn-tile small{display:none}
 .gn-search{margin:6px 0}.gn-search input{width:100%;box-sizing:border-box}.gn-res{position:static;width:auto}}
 </style>
 CSS
@@ -199,15 +333,19 @@ CSS
     const ITEMS = __ITEMS__;
     const b = nav.querySelector('.gn-burger'), more = nav.querySelector('.gn-more'), inp = nav.querySelector('.gn-search input'), res = nav.querySelector('.gn-res');
     b.addEventListener('click', () => { const o = nav.classList.toggle('open'); b.setAttribute('aria-expanded', o); });
+    let syncGroups = () => {};
     if (more) {
         const mb = more.querySelector('button'), drop = more.querySelector('.gn-drop'), fq = more.querySelector('.gn-drop-q'), tiles = [...more.querySelectorAll('.gn-tile')], none = more.querySelector('.gn-tiles-none');
+        // sichtbar = passt zum Filter und ist kein ausgeblendetes Doppel der Leiste; leere Gruppen samt Überschrift ausblenden
+        const shown = t => !t.hidden && (!t.classList.contains('gn-dup') || t.classList.contains('gn-show'));
+        syncGroups = () => { more.querySelectorAll('.gn-grp').forEach(g => { g.hidden = ![...g.querySelectorAll('.gn-tile')].some(shown); }); none.hidden = tiles.some(shown); };
         const close = () => { more.classList.remove('open'); mb.setAttribute('aria-expanded', 'false'); };
-        const filter = () => { const q = fq.value.trim().toLowerCase(); let n = 0; tiles.forEach(t => { const ok = !q || t.dataset.q.includes(q); t.hidden = !ok; if (ok) n++; }); none.hidden = n > 0; };
+        const filter = () => { const q = fq.value.trim().toLowerCase(); tiles.forEach(t => { t.hidden = !(!q || t.dataset.q.includes(q)); }); syncGroups(); };
         mb.addEventListener('click', e => { e.stopPropagation(); const o = more.classList.toggle('open'); mb.setAttribute('aria-expanded', o); if (o && matchMedia('(min-width:901px)').matches) { fq.value = ''; filter(); setTimeout(() => fq.focus(), 30); } });
         drop.addEventListener('click', e => e.stopPropagation());
         more.querySelector('.gn-drop-x').addEventListener('click', () => { close(); mb.focus(); });
         fq.addEventListener('input', filter);
-        fq.addEventListener('keydown', e => { if (e.key === 'Enter') { const t = tiles.find(x => !x.hidden); if (t) location.href = t.getAttribute('href'); } });
+        fq.addEventListener('keydown', e => { if (e.key === 'Enter') { const t = tiles.find(shown); if (t) location.href = t.getAttribute('href'); } });
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && more.classList.contains('open')) { close(); mb.focus(); } });
         document.addEventListener('click', close);
     }
@@ -217,12 +355,13 @@ CSS
     if (inp) inp.dataset.ph = inp.placeholder;
     const fit = () => {
         hideable.forEach(a => a.classList.remove('gn-hid')); dups.forEach(t => t.classList.remove('gn-show')); nav.classList.remove('gn-c1', 'gn-c2');
-        if (innerWidth <= 900 || !over()) return;
+        if (innerWidth <= 900 || !over()) { syncGroups(); return; }
         nav.classList.add('gn-c1');
         for (const a of hideable) { if (!over()) break; a.classList.add('gn-hid'); }
         if (over()) nav.classList.add('gn-c2');
         if (inp) inp.placeholder = nav.classList.contains('gn-c2') ? 'Suchen …' : (inp.dataset.ph || inp.placeholder);
         dups.forEach(t => t.classList.toggle('gn-show', !!menu.querySelector(':scope > a.gn-hid[data-h="' + t.dataset.h + '"]')));
+        syncGroups();
     };
     document.documentElement.classList.add('gn-js');
     let fitT = 0; const refit = () => { cancelAnimationFrame(fitT); fitT = requestAnimationFrame(fit); };
