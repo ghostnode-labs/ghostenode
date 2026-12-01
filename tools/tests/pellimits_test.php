@@ -1,0 +1,135 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests für die Panel-Grenzen je Rolle (inc/modules/pellimits.php, tools/pel-limits.php, inc/admin/pellimits_card.php):
+ * Prüfung der Einstellung, Speichern + Protokoll, Stufen je Rolle/Superuser, Soll-Stand fürs Root-Script, Protokoll der Abgleiche,
+ * Admin-Karte. Nur Testdaten – keine echten Konten, kein Panel.
+ *   php tools/tests/pellimits_test.php            (SQLite in einem Wegwerf-Ordner)
+ *   php my.php tools/tests/pellimits_test.php     (dasselbe gegen ein lokales Test-MySQL/MariaDB)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnplim-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+require __DIR__ . '/../../inc/core/pages.php';
+require __DIR__ . '/../../inc/modules/oidc.php';
+require __DIR__ . '/../../inc/admin/pellimits_card.php';
+require __DIR__ . '/../pel-limits.php';   // nur die Funktionen (Kommandozeilen-Teil läuft nur bei direktem Aufruf)
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function throws(callable $f): bool { try { $f(); return false; } catch (InvalidArgumentException $e) { return true; } }
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db();
+if (db_is_mysql()) { set_setting(PLIM_SETTING, ''); set_setting('pelican_oidc_client', ''); }
+
+// ---------- Prüfung ----------
+$def = plim_config();
+t($def['tiers']['redakteure'] === ['roles' => ['Redakteure', 'Redakteur'], 'unlimited' => false, 'servers' => 5, 'cpu' => 600, 'ram_gb' => 16, 'disk_gb' => 120], 'Vorgabe Redakteure: 5 Server, 600 % CPU, 16 GB, 120 GB');
+t($def['tiers']['supporter']['servers'] === 2 && $def['tiers']['supporter']['cpu'] === 300 && $def['tiers']['supporter']['ram_gb'] === 8 && $def['tiers']['supporter']['disk_gb'] === 50, 'Vorgabe Supporter: 2 / 300 / 8 / 50');
+t($def['tiers']['mitglied']['servers'] === 1 && $def['tiers']['mitglied']['cpu'] === 200 && $def['tiers']['mitglied']['ram_gb'] === 4 && $def['tiers']['mitglied']['disk_gb'] === 20, 'Vorgabe Mitglied: 1 / 200 / 4 / 20');
+t($def['tiers']['admin']['unlimited'] === true && $def['tiers']['admin']['roles'] === ['GhostNode Admin'] && $def['manual'] === [], 'Vorgabe GhostNode Admin: unbegrenzt, keine manuellen Einträge');
+$v = plim_validate(['tiers' => ['supporter' => ['roles' => ' Supporter ,supporter, Helfer  Team ', 'servers' => '3', 'cpu' => '', 'ram_gb' => 8, 'disk_gb' => '50']], 'manual' => '7, 3 ;7']);
+t($v['tiers']['supporter']['roles'] === ['Supporter', 'Helfer Team'] && $v['tiers']['supporter']['servers'] === 3 && $v['tiers']['supporter']['cpu'] === 0, 'Rollen: getrimmt, ohne Doppelte (Groß/Klein egal), leere Zahl = 0 (unbegrenzt)');
+t($v['manual'] === [3, 7] && $v['tiers']['redakteure'] === $def['tiers']['redakteure'], 'manuelle Nummern sortiert ohne Doppelte; fehlende Stufen = Vorgabe');
+$bad = [
+    ['tiers' => ['mitglied' => ['servers' => '-1']]], ['tiers' => ['mitglied' => ['cpu' => '2.5']]], ['tiers' => ['mitglied' => ['ram_gb' => '1e3']]],
+    ['tiers' => ['mitglied' => ['disk_gb' => '100001']]], ['tiers' => ['mitglied' => ['servers' => '1001']]], ['tiers' => ['mitglied' => ['cpu' => [1]]]],
+    ['tiers' => ['supporter' => ['roles' => '<script>alert(1)</script>']]], ['tiers' => ['supporter' => ['roles' => "x'; DROP TABLE users;--"]]],
+    ['tiers' => ['supporter' => ['roles' => implode(',', array_map(fn($i) => 'R' . $i, range(1, 11)))]]], ['tiers' => ['supporter' => ['roles' => [['x']]]]],
+    ['manual' => '1; DROP'], ['manual' => '0'], ['manual' => '-3'], ['manual' => '99999999999'], ['manual' => [1.5]], ['manual' => range(1, 501)],
+];
+$all = true; foreach ($bad as $i => $b) if (!throws(fn() => plim_validate($b))) { $all = false; echo "  angenommen: #$i\n"; }
+t($all, 'ungültige Werte (negativ, Komma, zu groß, HTML/SQL in Rollen, zu viele Rollen, falsche Nummern) → abgelehnt');
+
+// ---------- Speichern + Protokoll ----------
+$admin = ['id' => null, 'username' => 'test-admin'];
+$cnt = fn(string $a) => (int)$db->query("SELECT COUNT(*) FROM audit_log WHERE action = " . $db->quote($a))->fetchColumn();
+$a0 = $cnt('Panel-Grenzen geändert');
+$msg = plim_save(['tiers' => ['supporter' => ['roles' => 'Supporter', 'servers' => 3, 'cpu' => 300, 'ram_gb' => 8, 'disk_gb' => 50]], 'manual' => '12'], $admin);
+$cfg = plim_config();
+t(strpos($msg, 'gespeichert') !== false && $cfg['tiers']['supporter']['servers'] === 3 && $cfg['manual'] === [12], 'speichern: Wert und manuelle Liste übernommen');
+t($cnt('Panel-Grenzen geändert') === $a0 + 1, 'speichern: Protokoll-Eintrag');
+$st = $db->prepare('SELECT detail, level FROM audit_log WHERE action = ? ORDER BY id DESC'); $st->execute(['Panel-Grenzen geändert']); $row = $st->fetch();
+t(strpos($row['detail'], 'Supporter: 3 Server') !== false && strpos($row['detail'], 'manuell neu: #12') !== false && $row['level'] === 'security', 'Protokoll nennt die Änderung (Stufe + manuell), Stufe „security“');
+t(strpos(plim_save(['tiers' => $cfg['tiers'], 'manual' => [12]], $admin), 'unverändert') !== false && $cnt('Panel-Grenzen geändert') === $a0 + 1, 'unverändert: kein neuer Protokoll-Eintrag');
+t(throws(fn() => plim_save(['tiers' => ['mitglied' => ['servers' => 'viele']]], $admin)) && plim_config()['tiers']['supporter']['servers'] === 3, 'ungültig: nichts gespeichert');
+set_setting(PLIM_SETTING, '{kaputt'); t(plim_config()['tiers']['supporter']['servers'] === 2, 'kaputte Einstellung → Vorgabe der Besitzerin');
+set_setting(PLIM_SETTING, json_encode(['tiers' => ['mitglied' => ['servers' => -5]]])); t(plim_config()['tiers']['mitglied']['servers'] === 1, 'ungültig gespeicherte Werte → Vorgabe');
+plim_save(['tiers' => PLIM_DEFAULT, 'manual' => [12]], $admin);
+
+// ---------- Stufen ----------
+$cfg = plim_config();
+t(plim_effective($cfg, ['Redakteure'], false) === 'redakteure' && plim_effective($cfg, ['redakteur'], false) === 'redakteure', 'Rolle „Redakteure“/„Redakteur“ (Groß/Klein egal) → Redakteure');
+t(plim_effective($cfg, ['Supporter'], false) === 'supporter' && plim_effective($cfg, ['Mitglied'], false) === 'mitglied' && plim_effective($cfg, ['Irgendwas'], false) === 'mitglied', 'Supporter → Supporter, sonst Mitglied');
+t(plim_effective($cfg, ['Supporter'], true) === 'admin' && plim_effective($cfg, ['GhostNode Admin'], false) === 'admin', 'Superuser oder Rolle „GhostNode Admin“ → unbegrenzt');
+t(plim_candidates($cfg, ['Supporter', 'Redakteure'], false) === ['redakteure', 'supporter', 'mitglied'], 'mehrere Rollen: alle passenden Stufen, höchste zuerst');
+t(plim_tier_text($cfg['tiers']['redakteure']) === '5 Server · 600 % CPU · 16 GB RAM · 120 GB Platte' && plim_tier_text($cfg['tiers']['admin']) === 'unbegrenzt', 'Kurztext einer Stufe');
+
+// ---------- Soll-Stand fürs Root-Script ----------
+$sfx = bin2hex(random_bytes(3));
+$mkrole = function (string $name, array $perms, int $sys = 0) use ($db) {
+    $db->prepare('INSERT INTO roles (name, is_system) VALUES (?, ?)')->execute([$name, $sys]); $id = (int)$db->lastInsertId();
+    foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$id, $p]);
+    return $id;
+};
+// eigene Rollen-Namen je Lauf (MySQL-Testdatenbank wird geteilt) – Zuordnung über die Einstellung
+plim_save(['tiers' => ['admin' => ['roles' => 'GhostNode Admin ' . $sfx, 'unlimited' => 1], 'redakteure' => ['roles' => 'Redakteure ' . $sfx, 'servers' => 5, 'cpu' => 600, 'ram_gb' => 16, 'disk_gb' => 120],
+    'supporter' => ['roles' => 'Supporter ' . $sfx, 'servers' => 2, 'cpu' => 300, 'ram_gb' => 8, 'disk_gb' => 50], 'mitglied' => PLIM_DEFAULT['mitglied']], 'manual' => [12, 40]], $admin);
+$rA = $mkrole('GhostNode Admin ' . $sfx, ['panel.access']); $rR = $mkrole('Redakteure ' . $sfx, ['panel.access']); $rS = $mkrole('Supporter ' . $sfx, ['panel.access']);
+$rM = $mkrole('Mitglied ' . $sfx, ['panel.access']); $rN = $mkrole('Ohne ' . $sfx, ['links.edit']); $rSys = $mkrole('System ' . $sfx, [], 1);
+$mk = fn(string $n, int $r) => auth_create($n . $sfx, 'Test-Passwort-123!', $r);
+$uA = $mk('pa', $rA); $uR = $mk('pr', $rR); $uS = $mk('ps', $rS); $uM = $mk('pm', $rM); $uN = $mk('pn', $rN); $uSys = $mk('py', $rSys);
+$uSup = $mk('pz', $rS); $uOff = $mk('po', $rR); $uExp = $mk('pe', $rR); $uSuNo = $mk('pq', $rN);
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$uOff]);
+$db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute(['2000-01-01 00:00:00', $uExp]);
+$ex = json_decode(json_encode(plim_export("# Kommentar\n@pz" . $sfx . "\nPQ" . $sfx . "\n")), true);
+$u = $ex['users'];
+t($ex['v'] === 1 && $ex['ok'] === true && $ex['perm'] === 'panel.access' && $ex['manual'] === [12, 40], 'Soll-Stand: Version, Recht, manuelle Liste');
+t(($u[(string)$uA] ?? null) === ['admin', 'mitglied'] && ($u[(string)$uR] ?? null) === ['redakteure', 'mitglied'] && ($u[(string)$uS] ?? null) === ['supporter', 'mitglied'] && ($u[(string)$uM] ?? null) === ['mitglied'], 'Stufen je Rolle (Kandidaten, höchste zuerst)');
+t(($u[(string)$uSup] ?? null) === ['admin', 'supporter', 'mitglied'], 'Superuser (Liste von root über stdin, „@“ und Groß/Klein egal) → admin');
+t(isset($u[(string)$uSys]) && !isset($u[(string)$uN]) && !isset($u[(string)$uSuNo]), 'System-Rolle hat alle Rechte; ohne Panel-Recht fehlt man (auch als Superuser)');
+t(!isset($u[(string)$uOff]) && !isset($u[(string)$uExp]), 'deaktivierte und abgelaufene Konten fehlen (→ Server werden gesperrt)');
+$tiers = array_column($ex['tiers'], null, 'key');
+t(array_keys($tiers) === ['admin', 'redakteure', 'supporter', 'mitglied'] && $tiers['redakteure']['memory'] === 16384 && $tiers['redakteure']['disk'] === 122880 && $tiers['admin'] === ['key' => 'admin', 'servers' => 0, 'cpu' => 0, 'memory' => 0, 'disk' => 0], 'Stufen in Rangfolge, RAM/Platte in MiB, unbegrenzt = 0');
+t(strpos((string)json_encode(plim_export('')), '"users":{') !== false, 'Soll-Stand: „users“ ist ein JSON-Objekt');
+// Recht der Panel-App aus der OIDC-App (vom Root-Script eingestellt)
+oidc_schema(); oidc_pelican_client('https://panel.site.test/auth/oauth/callback/ghostnode', false, 'links.edit');
+$ex2 = json_decode(json_encode(plim_export('')), true);
+t($ex2['perm'] === 'links.edit' && isset($ex2['users'][(string)$uN]) && !isset($ex2['users'][(string)$uR]), 'Recht der Panel-App (OIDC) gilt für die Auswahl');
+oidc_pelican_client('https://panel.site.test/auth/oauth/callback/ghostnode', false, 'panel.access');
+
+// ---------- Protokoll der Abgleiche (vom Root-Script) ----------
+$s0 = $cnt('Panel-Server gesperrt'); $f0 = $cnt('Panel-Server freigegeben'); $o0 = $cnt('Panel: mehr Server als erlaubt'); $g0 = $cnt('Panel-Grenzen übernommen');
+$nlog = plim_log(['suspended' => [['server' => 12, 'user' => 2, 'sub' => (string)$uR]], 'unsuspended' => [['server' => 13, 'user' => 3, 'sub' => '99999999']],
+    'over' => [['user' => 1, 'sub' => (string)$uS, 'servers' => 3, 'allowed' => 2]], 'limits' => [['user' => 1, 'sub' => (string)$uS, 'tier' => 'supporter<x>']], 'quatsch' => [1]]);
+t($nlog === 4 && $cnt('Panel-Server gesperrt') === $s0 + 1 && $cnt('Panel-Server freigegeben') === $f0 + 1 && $cnt('Panel: mehr Server als erlaubt') === $o0 + 1 && $cnt('Panel-Grenzen übernommen') === $g0 + 1, 'Abgleich-Ergebnis → Protokoll (gesperrt, freigegeben, zu viele, Grenzen)');
+$st = $db->prepare('SELECT detail, username FROM audit_log WHERE action = ? ORDER BY id DESC'); $st->execute(['Panel-Server gesperrt']); $row = $st->fetch();
+t(strpos($row['detail'], '@pr' . $sfx) !== false && strpos($row['detail'], 'Server #12') !== false && $row['username'] === 'ghostnode-root', 'Protokoll: Webseiten-Name, Server, von ghostnode-root');
+$st->execute(['Panel-Grenzen übernommen']); t(strpos($st->fetch()['detail'], '<x>') === false, 'Protokoll: Stufen-Name bereinigt');
+t(plim_log([]) === 0 && plim_log(['suspended' => ['kaputt']]) === 0, 'leeres/kaputtes Ergebnis: kein Eintrag');
+
+// ---------- Admin-Karte ----------
+t(sv_plim_card(null) === '' && sv_plim_card(['installed' => false]) === '', 'Karte nur mit eingerichtetem Panel');
+$stat = ['updated' => time() - 60, 'plugin' => true, 'suspended_total' => 1, 'errors' => [],
+    'users' => [['id' => 12, 'username' => '<b>evil</b>', 'sub' => (string)$uR, 'tier' => 'redakteure', 'servers' => 6, 'over' => true, 'suspended' => 0, 'manual' => true],
+                ['id' => 13, 'username' => 'bert', 'sub' => '999999', 'tier' => '', 'servers' => 2, 'over' => false, 'suspended' => 2, 'manual' => false]]];
+$h = sv_plim_card(['installed' => true], $stat, true);
+t(strpos($h, '🎮 Panel-Grenzen je Rolle') !== false && strpos($h, 'name="action" value="plim_save"') !== false && strpos($h, ' disabled') === false, 'Karte: Formular für Superuser');
+t(strpos($h, '<b>evil</b>') === false && strpos($h, '&lt;b&gt;evil&lt;/b&gt;') !== false, 'Karte: Namen aus dem Panel werden maskiert');
+t(strpos($h, 'value="12" checked') !== false && strpos($h, 'value="13">') !== false && strpos($h, 'name="plim_manual_extra"') !== false && strpos($h, 'value="40"') !== false, 'Karte: manuelle Häkchen + weitere Nummern (40 nicht in der Liste)');
+t(strpos($h, '⚠ mehr als erlaubt') !== false && strpos($h, 'kein Panel-Recht · Server gesperrt') !== false && strpos($h, '@pr' . $sfx) !== false, 'Karte: zu viele Server, gesperrte Person, Webseiten-Name');
+t(strpos($h, 'name="plim[redakteure][servers]" value="5"') !== false && strpos($h, 'name="plim[redakteure][ram_gb]" value="16"') !== false, 'Karte: Werte der Stufen');
+$h2 = sv_plim_card(['installed' => true], null, false);
+t(substr_count($h2, ' disabled') >= 10 && strpos($h2, 'noch kein Abgleich') !== false && strpos($h2, 'Noch keine Liste vom Server') !== false, 'Karte: ohne Superuser nur Ansicht, ohne Abgleich Hinweis');
+t(strpos(sv_plim_card(['installed' => true], ['updated' => time() - 9000, 'plugin' => false, 'users' => [], 'errors' => ['x<y']], true), 'über 2 Stunden alt') !== false, 'Karte: alter Abgleich wird angezeigt');
+$fi = plim_form_input(['plim' => ['mitglied' => ['roles' => 'Mitglied', 'servers' => '1', 'cpu' => '200', 'ram_gb' => '4', 'disk_gb' => '20', 'unlimited' => '1']], 'plim_manual' => ['12'], 'plim_manual_extra' => '40, 41']);
+$vv = plim_validate($fi);
+t($vv['manual'] === [12, 40, 41] && $vv['tiers']['mitglied']['unlimited'] === true && $vv['tiers']['supporter']['servers'] === 0, 'Formular → Einstellung (Häkchen + weitere Nummern; leere Stufe = 0)');
+t(isset(PLIM_ADMIN_ACTIONS['plim_save']) && PLIM_ADMIN_ACTIONS['plim_save'] === 'system.manage', 'Aktion braucht system.manage (Superuser prüft admin_plim_post)');
+t(throws(fn() => admin_plim_post('plim_save', [])), 'ohne Anmeldung / ohne Superuser: abgelehnt');
+
+echo "\npellimits_test ($engine): " . ($n - $fails) . " ok, $fails Fehler\n";
+exec('rm -rf ' . escapeshellarg($tmp));
+exit($fails ? 1 : 0);

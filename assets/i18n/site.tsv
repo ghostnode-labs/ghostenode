@@ -1213,3 +1213,37 @@ Links der Hubs prüfen	Check the hub links	Vérifier les liens des hubs	ハブ�
 Daten als ZIP sichern	Back up data as ZIP	Sauvegarder les données en ZIP	データを ZIP でバックアップ
 Monatsbudget und Sparziele	Monthly budget and savings goals	Budget mensuel et objectifs d’épargne	月の予算と貯金目標
 Con-Budget und Planung	Con budget and planning	Budget et planning de convention	コンベンションの予算と計画
+// Admin → Server: Karte „🎮 Panel-Grenzen je Rolle“ (inc/admin/pellimits_card.php)
+Panel-Grenzen je Rolle	Panel limits per role	Limites du panneau par rôle	ロール別パネル上限
+noch kein Abgleich	not synced yet	pas encore synchronisé	未同期
+Plugin fehlt	plugin missing	plugin manquant	プラグインなし
+abgeglichen	synced	synchronisé	同期済み
+Stufe	Tier	Niveau	ランク
+Rollen (Komma)	Roles (comma)	Rôles (virgule)	ロール(カンマ区切り)
+Unbegrenzt	Unlimited	Illimité	無制限
+CPU %	CPU %	CPU %	CPU %
+RAM GB	RAM GB	RAM Go	RAM GB
+Platte GB	Disk GB	Disque Go	ディスク GB
+GhostNode Admin / Superuser	GhostNode Admin / superuser	GhostNode Admin / superutilisateur	GhostNode Admin / スーパーユーザー
+Redakteure	Editors	Rédacteurs	編集者
+Supporter	Supporters	Supporters	サポーター
+Mitglied (alle mit Panel-Recht)	Member (everyone with panel access)	Membre (toute personne avec accès au panneau)	メンバー(パネル権限を持つ全員)
++ alle anderen mit Panel-Recht	+ everyone else with panel access	+ toutes les autres personnes avec accès au panneau	+ パネル権限を持つその他全員
++ Superuser	+ superusers	+ superutilisateurs	+ スーパーユーザー
+Panel-Konten (mit GhostNode verknüpft)	Panel accounts (linked with GhostNode)	Comptes du panneau (liés à GhostNode)	パネルアカウント(GhostNode と連携)
+Panel-Konto	Panel account	Compte du panneau	パネルアカウント
+Manuell	Manual	Manuel	手動
+manuell	manual	manuel	手動
+kein Panel-Recht · Server gesperrt	no panel access · servers suspended	pas d'accès au panneau · serveurs suspendus	パネル権限なし · サーバー停止中
+⚠ mehr als erlaubt	⚠ more than allowed	⚠ plus que permis	⚠ 上限超過
+Weitere manuelle Panel-Benutzer-Nummern	More manual panel user numbers	Autres numéros d'utilisateurs du panneau manuels	その他の手動パネルユーザー番号
+„Manuell“: Grenzen und Sperren dieses Panel-Kontos stellst du im Panel selbst ein – der Abgleich ändert dort nichts.	“Manual”: you set the limits and suspensions of this panel account in the panel yourself – the sync changes nothing there.	« Manuel » : tu règles toi-même les limites et suspensions de ce compte dans le panneau – la synchronisation n'y change rien.	「手動」:このパネルアカウントの上限と停止はパネルで自分で設定します。同期では何も変更しません。
+Grenzen speichern	Save limits	Enregistrer les limites	上限を保存
+Plugin „User Creatable Servers“	Plugin “User Creatable Servers”	Plugin « User Creatable Servers »	プラグイン「User Creatable Servers」
+nicht installiert – nur Sperren aktiv	not installed – only suspensions active	non installé – seules les suspensions sont actives	未インストール – 停止のみ有効
+Von uns gesperrte Server	Servers suspended by us	Serveurs suspendus par nous	こちらで停止したサーバー
+Mehr Server als erlaubt	More servers than allowed	Plus de serveurs que permis	上限を超えるサーバー
+⚠ Der letzte Abgleich ist über 2 Stunden alt – läuft der Agent?	⚠ The last sync is more than 2 hours old – is the agent running?	⚠ La dernière synchronisation date de plus de 2 heures – l'agent tourne-t-il ?	⚠ 前回の同期から2時間以上経過しています – エージェントは動いていますか?
+Panel-Grenzen gespeichert – der Server übernimmt sie innerhalb einer Minute.	Panel limits saved – the server applies them within a minute.	Limites du panneau enregistrées – le serveur les applique en moins d'une minute.	パネル上限を保存しました – サーバーが1分以内に反映します。
+Panel-Grenzen unverändert.	Panel limits unchanged.	Limites du panneau inchangées.	パネル上限は変更されていません。
+Nur Superuser können die Panel-Grenzen ändern (ghostnode superuser @name).	Only superusers can change the panel limits (ghostnode superuser @name).	Seuls les superutilisateurs peuvent modifier les limites du panneau (ghostnode superuser @name).	パネル上限を変更できるのはスーパーユーザーのみです(ghostnode superuser @name)。

@@ -645,5 +645,5 @@ In dem Fall in der nginx-Konfiguration `location /data/ { deny all; }` und `loca
 Copyright © GhostNode Labs. Der Code der Webseite steht unter der **GNU Affero General Public License v3.0 (nur diese Version)** – SPDX `AGPL-3.0-only`, Volltext in [`LICENSE`](LICENSE), genau wie die App VRC Nexus.
 
 - Wer eine geänderte Fassung öffentlich betreibt (auch nur als Webseite/Dienst), muss den Nutzerinnen und Nutzern den geänderten Quelltext anbieten (§ 13 AGPL).
-- Fremde Teile behalten ihre eigene Lizenz und stehen im jeweiligen Dateikopf bzw. in `server/ROOTSERVER.md` (z. B. der Mumble-Authenticator unter `server/gnauth` mit GPL-2.0-or-later, Mastodon/Pelican/rclone/Postfix als getrennte Programme).
+- Fremde Teile behalten ihre eigene Lizenz und stehen im jeweiligen Dateikopf bzw. in `server/ROOTSERVER.md` (z. B. der Mumble-Authenticator unter `server/gnauth` mit GPL-2.0-or-later, Mastodon/Pelican/rclone/Postfix als getrennte Programme; Pelican-Plugins wie „User Creatable Servers“ (GPL-3.0) installiert man im Panel selbst – siehe `server/ROOTSERVER.md`).
 - Inhalte (Texte, Bilder, Uploads der Nutzerinnen und Nutzer) und die Marke „GhostNode“ fallen nicht unter diese Lizenz.

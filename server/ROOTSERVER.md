@@ -345,6 +345,30 @@ ghostnode pelican theme [an|aus]    # Zustand PEL_THEME in /etc/ghostnode/pelica
 - **Gameserver-Panel:** eigenes Theme-Plugin `server/themes/pelican-ghostnode-theme` → `/var/www/pelican/plugins/ghostnode-theme` (Farbpaletten für Filament, Schriften, Fokus; Vorgabe dunkel). Es fasst die Datenbank nie an und braucht keinen Build. Das Script aktiviert es über die `plugin.json` (`meta.status`) statt `p:plugin:install` (das würde für Themes `yarn build` verlangen) und setzt `FILAMENT_DEFAULT_THEME=ghostnode-theme` in der Panel-`.env` – nur, wenn dort kein anderes Thema gewählt ist. Jede Person kann im Benutzermenü ein anderes Thema oder Hell/Dunkel wählen. Startet das Panel mit dem Plugin nicht, nimmt das Script es sofort wieder heraus (Warnung, Panel läuft im eigenen Aussehen).
 - **Ausschalten:** `ghostnode mastodon theme aus` bzw. `ghostnode pelican theme aus` – bleibt bei späteren Updates aus.
 
+## Gameserver-Panel: Grenzen je Rolle und Sperren ohne Panel-Recht (Webseite 9.6)
+
+Mit dem Panel-Plugin **„User Creatable Servers“** (Boy132, offizielle Sammlung github.com/pelican-dev/plugins) legen Personen ihre Server selbst an – innerhalb einer Grenze je Person (Summe über ihre Server). Die Grenzen kommen automatisch aus den Rollen der Webseite:
+
+| Rolle auf der Webseite | Server | CPU | RAM | Platte |
+|---|---|---|---|---|
+| Superuser (`/etc/ghostnode/superusers`) oder Rolle „GhostNode Admin“ | unbegrenzt | unbegrenzt | unbegrenzt | unbegrenzt |
+| „Redakteure“ / „Redakteur“ | 5 | 600 % | 16 GB | 120 GB |
+| „Supporter“ | 2 | 300 % | 8 GB | 50 GB |
+| „Mitglied“ und alle anderen mit `panel.access` | 1 | 200 % | 4 GB | 20 GB |
+
+```bash
+ghostnode pelican grenzen [status]   # letzter Abgleich, gesperrte Server, Fehler, letzte Protokoll-Zeilen
+ghostnode pelican grenzen sync       # jetzt voll abgleichen (läuft auch bei „ghostnode update“ und jede Minute über den Agent)
+```
+
+- **Einstellen:** Webseite → Admin → 🖥 Server → „🎮 Panel-Grenzen je Rolle“ (nur Superuser; Einstellung `pel_limits`, geprüft, Protokoll-Eintrag). Rollen-Namen je Stufe sind frei wählbar, bei mehreren passenden Stufen gilt die höchste, 0 = unbegrenzt. Panel-Konten, die dort als **„manuell“** markiert sind, fasst der Abgleich nie an (weder Grenzen noch Sperren).
+- **Verknüpfung:** wie beim Superuser-Abgleich über „Mit GhostNode anmelden“ – Panel-Spalte `users.oauth` → `ghostnode` = Konto-Nummer der Webseite (OIDC-„sub“). Konten ohne diese Verknüpfung (z. B. das lokale `admin`) bleiben unberührt.
+- **Grenzen:** Tabelle `user_resource_limits` des Plugins (`cpu` %, `memory`/`disk` MiB, `server_limit`; 0/leer = unbegrenzt). Die Server-Anzahl prüft das Plugin selbst beim Anlegen; hat jemand schon mehr Server als erlaubt (z. B. nach einer Herabstufung), wird **nichts gelöscht** – nur gemeldet (Karte, Protokoll). Ist das Plugin nicht installiert, laufen nur die Sperren.
+- **Sperren:** Verliert eine Person `panel.access` (oder wird ihr Konto deaktiviert/läuft ab), sperrt der Abgleich alle ihre Server über Pelicans eigenen `SuspensionService` (setzt den Status und meldet ihn an Wings). Bekommt sie das Recht zurück, werden **nur die Server freigegeben, die der Abgleich selbst gesperrt hat** (Liste in `/etc/ghostnode/pellimits-state.json`, 0600). Panel-Root-Admins werden nie gesperrt (Hinweis in der Karte). Meldet die Webseite niemanden mit Panel-Recht, sperrt der Abgleich niemanden (Sicherheitsstopp).
+- **Ablauf:** Der Agent startet jede Minute `ghostnode pelican grenzen auto`; das holt den Soll-Stand von der Webseite (`tools/pel-limits.php export`, Superuser-Liste über stdin) und startet das Panel nur, wenn sich der Soll-Stand geändert hat (Hash) oder der letzte volle Abgleich älter als 15 Minuten ist. Der Soll-Stand geht als JSON über stdin ins Panel, nie in den Code oder auf die Kommandozeile.
+- **Protokolle:** Root `/var/log/ghostnode-pellimits.log`; Änderungen (gesperrt, freigegeben, Grenzen übernommen, neu zu viele Server) zusätzlich im Protokoll der Webseite (von `ghostnode-root`). Anzeige für die Karte: `/var/lib/ghostnode/pellimits.json` (0640 root:Web-Benutzer).
+- **Lizenz des Plugins:** „User Creatable Servers“ steht unter **GPL-3.0** (Datei `LICENSE` im Plugin-Ordner). Wir liefern es nicht mit und haben keinen Code daraus übernommen – das Script liest und schreibt nur die Tabelle des Plugins im laufenden Panel. Installiert wird es im Panel selbst (Admin → Plugins); es ist ein getrenntes Programm unter seiner eigenen Lizenz.
+
 ## Befehl „ghostnode“
 
 Nach `install` oder `update` gibt es den Befehl `ghostnode` (Link auf dieses Script, mit Tab-Vervollständigung). Einmalig von Hand anlegen: `bash /root/ghostenode/server/ghostnode-root.sh cli`. Übersicht: `ghostnode help`.
