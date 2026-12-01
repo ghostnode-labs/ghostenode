@@ -175,6 +175,7 @@ ${b}Einstellungen${z}
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
            theme [an|aus]                          GhostNode-Look im Panel (Standard: an)
+           subuser-picker [an|aus]                 Unterbenutzer aus vorhandenen Panel-Konten wählen (Suche ohne E-Mail; Standard: an)
            sso [an|aus|status]                     Anmeldung nur über GhostNode (automatisch, Standard: an) – Notzugang /login?lokal=1
            grenzen [status|sync]                   Grenzen je Rolle (Server, CPU, RAM, Platte) ins Panel; Server ohne Panel-Recht sperren
   mastodon [status|install|update|remove|logs]    Mastodon auf social.<domain> – optional (Docker Compose)
@@ -228,7 +229,9 @@ _ghostnode() {
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs theme sso grenzen" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update remove logs theme sso grenzen subuser-picker" -- "$cur"))
+    elif [ "$prev" = theme ] || [ "$prev" = subuser-picker ] && [ "${COMP_WORDS[1]:-}" = pelican ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "an aus" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs admin register theme" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "${COMP_WORDS[2]:-}" = register ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -3650,7 +3653,7 @@ PEL_STATE=/var/lib/ghostnode/pelican.json
 PEL_WINGS_BIN=/usr/local/bin/pelican-wings
 PEL_DB_NAME=pelican_panel
 PEL_DB_USER=pelican
-PEL_CONF_VARS=(PEL_HOST PEL_PHPV PEL_DB PEL_PANEL_INSTALLED PEL_WINGS_INSTALLED PEL_WINGS_API PEL_WINGS_SFTP PEL_SSO PEL_SSO_AUTO PEL_THEME)
+PEL_CONF_VARS=(PEL_HOST PEL_PHPV PEL_DB PEL_PANEL_INSTALLED PEL_WINGS_INSTALLED PEL_WINGS_API PEL_WINGS_SFTP PEL_SSO PEL_SSO_AUTO PEL_SUBPICK PEL_THEME)
 PEL_SECRET_VARS=(PEL_DB_PASS PEL_OIDC_CLIENT_ID PEL_OIDC_SECRET)
 
 pel_installed() { [ -f "$PEL_CONF" ]; }
@@ -3659,7 +3662,7 @@ pel_load() {
     if [ -f "$PEL_CONF" ]; then . "$PEL_CONF"; fi
     # shellcheck source=/dev/null
     if [ -f "$PEL_SECRETS" ]; then . "$PEL_SECRETS"; fi
-    PEL_HOST=${PEL_HOST:-panel.${DOMAIN:-example.org}}; PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}; PEL_THEME=${PEL_THEME:-1}; PEL_SSO_AUTO=${PEL_SSO_AUTO:-1}
+    PEL_HOST=${PEL_HOST:-panel.${DOMAIN:-example.org}}; PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}; PEL_THEME=${PEL_THEME:-1}; PEL_SUBPICK=${PEL_SUBPICK:-1}; PEL_SSO_AUTO=${PEL_SSO_AUTO:-1}
     return 0
 }
 pel_save() {
@@ -4468,6 +4471,90 @@ plim_cmd() {   # ghostnode pelican grenzen [status|sync|auto]
 }
 # <<< gn-pellimits
 
+# >>> gn-pelsub (eigenes Panel-Plugin „GhostNode Subuser Picker“ – Tests: tools/tests/pelsub_root_test.sh)
+# Server → Benutzer → „Vorhandenes Konto hinzufügen“: Unterbenutzer aus vorhandenen Panel-Konten wählen (Suche nach Benutzername,
+# ohne E-Mail-Adressen; Rechte-Prüfung und Anlage bleiben Pelicans eigene). Quelle server/pelican-plugins/ghostnode-subusers →
+# $PEL_DIR/plugins/ghostnode-subusers. Wie der GhostNode-Look ohne „p:plugin:install“ (kein Composer, kein Build, keine Migration):
+# „aktiviert“ ist nur meta.status in seiner plugin.json. plugins/ bleibt bei Panel-Updates erhalten (pel_panel_files), pel_install
+# spielt die Quelle bei jedem „ghostnode update“ neu ein. Startet das Panel danach nicht → Plugin wieder weg (Pelicans Dialog bleibt).
+PELSUB_ID=ghostnode-subusers
+PELSUB_PROVIDER='GhostNode\\Subusers\\Providers\\GhostNodeSubusersPluginProvider'   # in PHP-"…": \\ → \
+pelsub_src() { echo "${PELSUB_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/pelican-plugins/$PELSUB_ID}"; }
+pelsub_dst() { echo "$PEL_DIR/plugins/$PELSUB_ID"; }
+pelsub_off() {   # Plugin-Ordner weg (nur unserer) – Pelicans eigener „per E-Mail einladen“-Dialog bleibt
+    local dst; dst=$(pelsub_dst)
+    if [ -d "$dst" ]; then rm -rf "$dst"; pel_artisan optimize:clear --no-interaction >/dev/null 2>&1 || true; fi
+    return 0
+}
+pelsub_loaded() {   # hat das Panel den ServiceProvider des Plugins wirklich geladen?
+    local out; out=$(pel_php_boot 'echo PHP_EOL, "GNSUB=", $app->providerIsLoaded("'"$PELSUB_PROVIDER"'") ? "ok" : "fehlt", PHP_EOL;' 2>&1) || true
+    grep -q '^GNSUB=ok' <<<"$out"
+}
+pelsub_json() {   # pelsub_json NEU ALT – plugin.json aus der Quelle + meta.status=enabled (vorhandene Meta-Werte wie load_order bleiben)
+    python3 -I - "$1" "$2" <<'PY'
+import json, sys
+new = json.load(open(sys.argv[1], encoding='utf-8'))
+if not isinstance(new, dict) or new.get('id') != 'ghostnode-subusers' or new.get('composer_packages'):
+    sys.exit(1)
+try:
+    meta = json.load(open(sys.argv[2], encoding='utf-8')).get('meta') or {}
+except Exception:
+    meta = {}
+meta['status'] = 'enabled'
+meta['status_message'] = None
+new['meta'] = meta
+with open(sys.argv[1], 'w', encoding='utf-8') as f:
+    json.dump(new, f, indent=4, ensure_ascii=False)
+    f.write('\n')
+PY
+}
+pelsub_apply() {   # pelsub_apply an|aus → 0 ok/aktuell, 1 nicht eingespielt (Panel läuft dann mit Pelicans eigenem Dialog)
+    local mode=${1:-an} src dst tmp
+    dst=$(pelsub_dst)
+    if [ "$mode" = aus ]; then pelsub_off; ok "Panel: Konto-Auswahl für Unterbenutzer aus (nur Pelicans Einladung per E-Mail)"; return 0; fi
+    src=$(pelsub_src)
+    if [ ! -f "$src/plugin.json" ] || [ ! -f "$src/src/Providers/GhostNodeSubusersPluginProvider.php" ]; then
+        warn "Plugin GhostNode Subuser Picker fehlt ($src) – übersprungen."; return 1
+    fi
+    if ! pel_boot_ok; then   # startet das Panel gerade nicht? Liegt es an einer alten Fassung des Plugins, kommt sie weg – sonst nichts anfassen
+        if [ -d "$dst" ]; then pelsub_off; fi
+        if ! pel_boot_ok; then warn "Panel startet schon ohne Konto-Auswahl nicht – Plugin übersprungen (erst das Panel reparieren: ghostnode pelican logs)."; return 1; fi
+        warn "Panel startete mit der alten Fassung der Konto-Auswahl nicht – entfernt, neue Fassung wird geprüft."
+    fi
+    install -d -m 0750 -o "$PEL_USER" -g "$PEL_USER" "$PEL_DIR/plugins" "$PEL_HOME"
+    tmp=$(mktemp -d "$PEL_HOME/$PELSUB_ID.XXXXXX") || return 1
+    cp -a "$src/." "$tmp/"
+    if ! pelsub_json "$tmp/plugin.json" "$dst/plugin.json"; then rm -rf "$tmp"; warn "plugin.json der Konto-Auswahl nicht lesbar – übersprungen."; return 1; fi
+    if [ -d "$dst" ] && diff -rq "$tmp" "$dst" >/dev/null 2>&1; then
+        rm -rf "$tmp"; ok "Panel: Konto-Auswahl für Unterbenutzer aktuell"; return 0
+    fi
+    chown -R "$PEL_USER:$PEL_USER" "$tmp"; chmod -R u+rwX,g+rX,g-w,o-rwx "$tmp"
+    rm -rf "$dst"; mv "$tmp" "$dst"
+    pel_artisan optimize:clear --no-interaction >/dev/null 2>&1 || true
+    if ! pel_boot_ok; then
+        pelsub_off
+        warn "Panel startete mit der Konto-Auswahl nicht – Plugin wieder entfernt, Pelicans eigener Dialog bleibt. Protokoll: $PEL_DIR/storage/logs/"
+        return 1
+    fi
+    pel_artisan filament:optimize --no-interaction >/dev/null 2>&1 || true
+    if ! pelsub_loaded; then
+        warn "Konto-Auswahl eingespielt, aber vom Panel nicht geladen (Panel → Admin → Plugins prüfen) – Pelicans eigener Dialog bleibt."
+        return 1
+    fi
+    ok "Panel: Konto-Auswahl für Unterbenutzer aktiv (Server → Benutzer; ausschalten: ghostnode pelican subuser-picker aus)"
+}
+pelsub_cmd() {   # ghostnode pelican subuser-picker [an|aus]
+    pel_installed || die "Nicht eingerichtet – zuerst: ghostnode pelican install"
+    pel_load
+    case "${1:-}" in
+        '') echo "Konto-Auswahl für Unterbenutzer im Panel: $([ "$PEL_SUBPICK" = 1 ] && echo an || echo aus)$([ "$PEL_SUBPICK" = 1 ] && [ ! -f "$(pelsub_dst)/plugin.json" ] && echo ' (nicht eingespielt)')  (ändern: ghostnode pelican subuser-picker an|aus)" ;;
+        an|on) pelsub_apply an || exit 1; PEL_SUBPICK=1; pel_save ;;
+        aus|off) pelsub_apply aus; PEL_SUBPICK=0; pel_save ;;
+        *) die "Aufruf: ghostnode pelican subuser-picker [an|aus]" ;;
+    esac
+}
+# <<< gn-pelsub
+
 # GhostNode-Look: eigenes Theme-Plugin server/themes/pelican-ghostnode-theme → $PEL_DIR/plugins/ghostnode-theme.
 # Bewusst OHNE „p:plugin:install“: für Plugins der Kategorie „theme“ ruft das Panel dabei „yarn install && yarn build“ auf (kein Node/yarn
 # auf dem Server → Installation scheitert). Unser Plugin braucht weder Build noch Composer-Pakete, Migrationen oder Datenbank – „aktiviert“
@@ -4721,6 +4808,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
     pel_nginx   # GhostNode-Anmeldung als Standard (nur mit eingerichtetem SSO + PEL_SSO_AUTO=1)
     pf_pelican_mail || true   # 9.6: Panel-Mails ins interne Postfach (nur wenn eingerichtet und keine eigenen Mail-Werte)
     if [ "$PEL_THEME" = 1 ]; then pel_theme an || true; fi   # GhostNode-Look – ein Fehler hält das Panel nie auf
+    if [ "$PEL_SUBPICK" = 1 ]; then pelsub_apply an || true; fi   # Konto-Auswahl für Unterbenutzer (Block „gn-pelsub“) – dito
     pel_docker
     pel_wings
     pel_node
@@ -4772,6 +4860,7 @@ pel_status() {
     echo "  Wings:      ${PEL_WINGS_INSTALLED:-?} (fest: $PEL_WINGS_VERSION) · API $PEL_WINGS_API · SFTP $PEL_WINGS_SFTP · Konfiguration $([ -f /etc/pelican/config.yml ] && echo vorhanden || echo fehlt)"
     echo "  Anmeldung:  $(pel_sso_auto_on && echo 'nur GhostNode (automatisch, Recht panel.access) · Notzugang /login?lokal=1 · ghostnode pelican sso an|aus' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostNode (Recht panel.access) + eigene Panel-Konten · ghostnode pelican sso an|aus' || echo 'nur eigene Panel-Konten'; })"
     echo "  Aussehen:   GhostNode-Look $([ "$PEL_THEME" = 1 ] && echo an || echo aus)$([ "$PEL_THEME" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-theme/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican theme an)') · ghostnode pelican theme an|aus"
+    echo "  Unterbenutzer: Konto-Auswahl $([ "$PEL_SUBPICK" = 1 ] && echo an || echo aus)$([ "$PEL_SUBPICK" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-subusers/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican subuser-picker an)') · ghostnode pelican subuser-picker an|aus"
     local u; for u in pelican-queue pelican-wings "php$PEL_PHPV-fpm" docker; do printf '  %-18s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
 }
 
@@ -4783,6 +4872,7 @@ cmd_pelican() {
         remove|entfernen) pel_remove ;;
         sso) pel_sso_cmd "${ARGS[1]:-status}" ;;
         grenzen|limits) plim_cmd "${ARGS[1]:-status}" ;;   # 9.6: Panel-Grenzen je Rolle (Block „gn-pellimits“)
+        subuser-picker|kontowahl) pelsub_cmd "${ARGS[1]:-}" ;;   # eigenes Plugin: Unterbenutzer aus vorhandenen Konten (Block „gn-pelsub“)
         theme|design) pel_installed || die "Nicht eingerichtet – zuerst: ghostnode pelican install"; pel_load
             case "${ARGS[1]:-}" in
                 '') echo "GhostNode-Look im Panel: $([ "$PEL_THEME" = 1 ] && echo an || echo aus)  (ändern: ghostnode pelican theme an|aus)" ;;
@@ -4794,7 +4884,7 @@ cmd_pelican() {
             journalctl -u pelican-queue -u pelican-wings -n 80 --no-pager 2>/dev/null || true
             local l; l=$(ls -t "$PEL_DIR"/storage/logs/*.log 2>/dev/null | head -1 || true)
             if [ -n "$l" ]; then echo "── $l"; tail -n 40 "$l"; fi ;;
-        *) die "Aufruf: ghostnode pelican [status|install|update|remove|logs|theme [an|aus]|sso [an|aus|status]|grenzen [status|sync]]" ;;
+        *) die "Aufruf: ghostnode pelican [status|install|update|remove|logs|theme [an|aus]|subuser-picker [an|aus]|sso [an|aus|status]|grenzen [status|sync]]" ;;
     esac
 }
 

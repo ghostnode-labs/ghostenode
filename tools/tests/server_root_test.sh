@@ -458,4 +458,6 @@ bash "$HERE/sso_root_test.sh"; SR=$?
 bash "$HERE/fw_root_test.sh"; FWR=$?
 # 9.6: Panel-Grenzen je Rolle + Sperren bei entzogenem Panel-Recht (Block „gn-pellimits“, Panel-PHP gegen Platzhalter-Klassen)
 bash "$HERE/pellimits_root_test.sh"; PLR=$?
-[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ]
+# eigenes Panel-Plugin „GhostNode Subuser Picker“ (Block „gn-pelsub“: einspielen/aktivieren/zurücknehmen, Befehl subuser-picker an|aus)
+bash "$HERE/pelsub_root_test.sh"; PSR=$?
+[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ]
