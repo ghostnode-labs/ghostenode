@@ -465,3 +465,26 @@ bash tools/tests/instagram_root_test.sh       # Deploy-Key 0600, nur öffentlich
 ```
 
 Die Tests des Moduls selbst liegen im privaten Repo `ghostnode-labs/instagramm-bridge` (`php tests/bridge_test.php --web=/pfad/zur/webseite`, `php tests/token_test.php`).
+
+### 📱 Mail-Programme und Webmail (9.6, Phase 3: inc/modules/mailprog.php, mailauth.php, mailconfig.php, Root-Script-Block „gn-mailprog“)
+
+```bash
+php tools/tests/mailprog_test.php               # SQLite
+php my.php tools/tests/mailprog_test.php        # gleiche Tests gegen ein lokales Test-MySQL
+bash tools/tests/mailprog_root_test.sh          # Dovecot/Postfix/Roundcube mit Mocks (läuft auch in server_root_test.sh)
+```
+
+Zusätzlich (von Hand, nicht Teil der normalen Läufe): `bash tools/tests/sandbox/mailprog_sandbox.sh` startet ein **echtes** Dovecot 2.3, Postfix und
+Roundcube aus entpackten Paketen bzw. dem geprüften Archiv in einem privaten Namensraum (eigene Mounts, Prozesse, Netz) und spielt Anmeldung, Senden,
+Zustellung, Spam-Ordner, Abwesenheitsnotiz und die Webmail-Anmeldung über OIDC mit Test-Konten durch – braucht root und Netz für die Downloads,
+installiert und verändert nichts am System, keine echten Konten.
+
+Geprüft werden Migration 8 (`mail_app_pw`, `mail_submit_log`, `mail_auth_fail`), App-Passwörter (nur als Hash, einmal sichtbar, widerrufen, höchstens 10),
+Anmeldung der Mail-Programme (nie das Webseiten-Passwort, Rechte je Dienst, Herkunft: App-Passwort nur von außen / Sitzungspasswort nur vom Webmailer,
+Bremse je Adresse+IP und je IP ohne Aussperren, Protokoll), der Helfer-Endpunkt (nur 127.0.0.1 + Geheimnis, sonst 404), das Webmail-Sitzungspasswort nur
+für die Dienst-App „roundcube“ (`userinfo`), die gemeinsame Tagesgrenze über die Postfix-Policy, die Listen für das Root-Script, Autoconfig/Autodiscover/
+Apple-Profil (gültiges XML, Escaping, keine Passwörter) und die Karte im Postfach; im Root-Script: Dovecot nur TLS, kein PAM/keine System-Konten, IMAP/POP3
+nur 993/995, Filter nur lokal, Submission nur angemeldet + TLS + eigene Absender + Policy vor dem `permit`, Port 25 weiter ohne Anmeldung, Listen (ungültige
+Zeilen verworfen), Helfer gegen eine Attrappe der Webseite (Rückgaben 0/1/111, nichts über Argumente), Geheimnisse nie auf dem Bildschirm/in Befehlszeilen,
+ufw + geschützte Ports, an/aus/idempotent, Dovecot 2.4 abgelehnt, Roundcube: feste Version, Prüfsumme + Signatur (falsch/fremd/fehlend → Abbruch),
+Konfiguration ohne Geheimnisse, nginx-Block, OIDC-App, Backup-Hook, Doku = Script (Version, Prüfsumme, Fingerabdruck).

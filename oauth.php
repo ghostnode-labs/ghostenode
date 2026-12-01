@@ -48,7 +48,10 @@ if ($r === 'userinfo') {
         $k = wa_auth();
         if (!$k) $json(['error' => 'invalid_token'], 401);
         [$key, $user] = $k;
-        $json(['sub' => (string)$user['id'], 'preferred_username' => $user['username'], 'name' => ($user['display_name'] ?? '') !== '' ? $user['display_name'] : $user['username'], 'scope' => implode(' ', $key['scopes'])]);
+        $info = ['sub' => (string)$user['id'], 'preferred_username' => $user['username'], 'name' => ($user['display_name'] ?? '') !== '' ? $user['display_name'] : $user['username'], 'scope' => implode(' ', $key['scopes'])];
+        // 9.6 Webmail: nur die Dienst-App „roundcube“ bekommt zusätzlich die Mail-Adresse und ein kurzlebiges Sitzungspasswort (inc/modules/mailprog.php)
+        if (setting('roundcube_oidc_client', '') !== '') { require_once __DIR__ . '/inc/modules/mailprog.php'; $info += mp_userinfo_extra($key, $user); }
+        $json($info);
     } catch (WaError $e) { $json(['error' => 'invalid_token', 'error_description' => $e->getMessage()], $e->status); }
 }
 

@@ -110,3 +110,9 @@
 - Befehle: `ghostnode cloud ziele` (Liste), `cloud einrichten [name]`, `cloud test|jetzt|liste [name]`, `cloud an|aus [name]`; bestehende Einrichtung wird beim Update als Ziel „1“ übernommen (keine Neueinrichtung nötig).
 - Zentrale → Server → Backups: Tabelle je Ziel (Typ, letzter Erfolg, Anzahl, Größe), Hinweis auf Object Lock bei S3.
 - Hinweis in der Doku: rclone-Standard-client_id für Google Drive wird 2026 abgeschaltet → eigener Client (Desktop-App, Bereich drive.file, App veröffentlicht).
+- **Stand (2026-12-01, gebaut – Einschalten auf dem Server steht aus):** `ghostnode mail programme an` (Dovecot 2.3, Maildir `/var/vmail/u<ID>`, Zustellung
+  als **Kopie** per LMTP zusätzlich zum Postfach der Webseite, App-Passwörter über `mailauth.php`, Submission 587/465 mit Absender-Bindung und gemeinsamer
+  Tagesgrenze, Karte „📱 Mail-Programm einrichten“, Autoconfig/Autodiscover/.mobileconfig, Ports als System-Ports) und `ghostnode mail webmail an`
+  (Roundcube 1.7.7 mit Prüfsumme + Signatur, „Mit GhostNode anmelden“ über ein 12-h-Sitzungspasswort statt XOAUTH2, Recht `mail.webmail`).
+  Offen: gemeinsame Ablage (Webseite liest dasselbe Maildir per IMAP), Übernahme alter Mails ins Maildir, Admin-Postfach als geteilter Ordner,
+  QR-Code fürs Handy, Dovecot 2.4 (Debian 13). Einzelheiten: `server/ROOTSERVER.md` → „Mail-Programme und Webmail“.

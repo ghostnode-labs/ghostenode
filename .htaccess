@@ -19,6 +19,10 @@ RedirectMatch 404 ^.*/(data|tools|clients|server|ext)/.*$
     RewriteEngine On
     RewriteRule ^\.well-known/openid-configuration$ oauth.php?r=oidc [L,QSA]
     RewriteRule ^oauth/(authorize|token|userinfo|revoke|jwks)$ oauth.php?r=$1 [L,QSA]
+    # 9.6 Mail-Programme: automatische Einrichtung (Thunderbird-Autoconfig, Outlook-Autodiscover) – mailconfig.php, ohne Passwörter
+    RewriteRule ^\.well-known/autoconfig/mail/config-v1\.1\.xml$ mailconfig.php?t=thunderbird [L]
+    RewriteRule ^mail/config-v1\.1\.xml$ mailconfig.php?t=thunderbird [L]
+    RewriteRule ^autodiscover/autodiscover\.xml$ mailconfig.php?t=outlook [NC,L]
     # 9.2: öffentliche Profile mit eigener Adresse (freiwillig, „Mein Bereich“ → Öffentliches Profil)
     RewriteRule ^u/([A-Za-z0-9][A-Za-z0-9_-]{2,23})/?$ u.php?n=$1 [L,QSA]
     # 9.3: öffentliche Creator-Seiten unter derselben Adresse wie das Profil

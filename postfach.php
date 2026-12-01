@@ -10,6 +10,7 @@ declare(strict_types=1);
  *   postfach.php?id=N               Lesen (wird dabei als gelesen markiert); &ansicht=html zeigt die bereinigte HTML-Fassung
  *   postfach.php?neu=1 | ?antwort=N Schreiben / Antworten (nur mit Recht mail.send, siehe mail_send_denied)
  *   postfach.php?ordner=papierkorb  Papierkorb (Löschen dort = endgültig) · ?ordner=f<ID> eigener Ordner
+ *   postfach.php?ordner=programme   📱 Mail-Programm einrichten (9.6): Server, App-Passwörter, Webmail – inc/modules/mailprog.php + mailprog_view.php
  *   postfach.php?ordner=filter      ⚙ Filter: Regeln (&test=ID prüft gegen die letzten 20 Mails), Ordner, Absender sperren/erlauben, Abwesenheitsnotiz
  * Logik der Filter: inc/modules/inbox_filter.php.
  * Immer nur die eigenen Mails (inbox_get/inbox_list/mail_sent_* prüfen user_id). Logik: inc/modules/inbox.php.
@@ -22,6 +23,7 @@ require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/inbox.php';
+require_once __DIR__ . '/inc/modules/mailprog.php';
 
 $me = current_user();
 $uid = $me ? (int)$me['id'] : 0;
@@ -58,6 +60,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 elseif ($a === 'vacation_save') { inbox_vacation_save($uid, !empty($_POST['enabled']), (string)($_POST['subject'] ?? ''), (string)($_POST['body'] ?? ''), (string)($_POST['date_from'] ?? ''), (string)($_POST['date_to'] ?? '')); $_SESSION['pf_flash'] = ['ok', 'Abwesenheitsnotiz gespeichert.']; }
             } catch (InboxError $e) { $_SESSION['pf_flash'] = ['err', $e->getMessage()]; }
             break;
+        case 'apppw_create': case 'apppw_revoke':   // 9.6: App-Passwörter für Mail-Programme (Klartext nur dieses eine Mal, über die Sitzung an die nächste Seite)
+            $back .= '?ordner=programme';
+            try {
+                if ($_POST['action'] === 'apppw_create') { [, $pw] = mp_pw_create($me, (string)($_POST['name'] ?? '')); $_SESSION['pf_apppw'] = mp_pw_format($pw); $_SESSION['pf_flash'] = ['ok', 'App-Passwort erstellt – es wird nur jetzt einmal angezeigt.']; }
+                else $_SESSION['pf_flash'] = mp_pw_revoke($uid, $id) ? ['ok', 'App-Passwort widerrufen – Programme mit diesem Passwort kommen nicht mehr ins Postfach.'] : ['err', 'App-Passwort nicht gefunden.'];
+            } catch (MailProgError $e) { $_SESSION['pf_flash'] = ['err', $e->getMessage()]; }
+            break;
         case 'spam':   $_SESSION['pf_flash'] = inbox_mark_spam($uid, $id, true) ? ['ok', 'In den Spam-Ordner verschoben.'] : ['err', 'Nachricht nicht gefunden.']; break;
         case 'nospam': $_SESSION['pf_flash'] = inbox_mark_spam($uid, $id, false) ? ['ok', 'Zurück in den Posteingang verschoben.'] : ['err', 'Nachricht nicht gefunden.']; $back .= '?ordner=spam'; break;
         case 'readall': $_SESSION['pf_flash'] = ['ok', inbox_mark_all($uid) . ' Nachricht(en) als gelesen markiert.']; break;
@@ -87,7 +96,7 @@ $msg = $_SESSION['pf_flash'] ?? null; unset($_SESSION['pf_flash']);
 $folders = inbox_folders($uid);
 $fids = array_map(fn($f) => (int)$f['id'], $folders);
 $og = (string)($_GET['ordner'] ?? '');
-$folder = in_array($og, ['spam', 'gesendet', 'papierkorb', 'filter'], true) || (preg_match('/^f(\d{1,10})$/', $og, $fm) && in_array((int)$fm[1], $fids, true)) ? $og : 'eingang';
+$folder = in_array($og, ['spam', 'gesendet', 'papierkorb', 'filter'], true) || ($og === 'programme' && mp_enabled()) || (preg_match('/^f(\d{1,10})$/', $og, $fm) && in_array((int)$fm[1], $fids, true)) ? $og : 'eingang';
 $cur = isset($_GET['id']) ? inbox_get($uid, (int)$_GET['id']) : null;
 if ($cur) $folder = $cur['trashed_at'] !== null ? 'papierkorb' : ((int)$cur['spam'] === 1 ? 'spam' : ($cur['folder_id'] !== null ? 'f' . (int)$cur['folder_id'] : 'eingang'));
 $lf = ['eingang' => 'inbox', 'spam' => 'spam', 'papierkorb' => 'trash'][$folder] ?? $folder;
@@ -122,8 +131,8 @@ $opt = ['q' => $fq, 'in' => $fin, 'unread' => $fnur === 'ungelesen', 'starred' =
 $fqs = $filtered ? http_build_query(array_filter(['q' => $fq, 'in' => $fq !== '' && $fin !== ['from', 'subject'] ? $fin : null, 'nur' => $fnur])) : '';
 $keep = $fqs !== '' ? '&amp;' . e($fqs) : '';   // Filter bleibt beim Öffnen/Schließen erhalten
 
-$list = in_array($folder, ['gesendet', 'filter'], true) ? [] : inbox_list($uid, 100, 0, $lf, $opt);
-$hits = $filtered && !in_array($folder, ['gesendet', 'filter'], true) ? inbox_list_count($uid, $lf, $opt) : 0;
+$list = in_array($folder, ['gesendet', 'filter', 'programme'], true) ? [] : inbox_list($uid, 100, 0, $lf, $opt);
+$hits = $filtered && !in_array($folder, ['gesendet', 'filter', 'programme'], true) ? inbox_list_count($uid, $lf, $opt) : 0;
 $sent = $folder === 'gesendet' ? mail_sent_list($uid, 100) : [];
 $cnt = inbox_counts($uid);
 $addr = inbox_address($uid);
@@ -164,6 +173,8 @@ if (mail_enabled()) $nav[] = ['gesendet', '📤 Gesendet', 0, false, false];
 $nav[] = ['spam', '🚫 Spam', $cnt['spam'], false, false];
 $nav[] = ['papierkorb', '🗑 Papierkorb', $cnt['trash'], false, false];
 $nav[] = ['filter', '⚙ Filter', 0, false, false];
+if (mp_enabled()) $nav[] = ['programme', '📱 Mail-Programm', 0, false, false];
+$appPw = $_SESSION['pf_apppw'] ?? null; unset($_SESSION['pf_apppw']);   // neues App-Passwort: genau einmal anzeigen
 
 // Mail-Inhalte kommen von außen: keine fremden Bilder/Medien/Rahmen, Formulare nur an die eigene Seite (zusätzlich zur Bereinigung)
 header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data:; media-src 'none'; "
@@ -296,6 +307,12 @@ body.pf{padding:0;display:block}
 .pf-rules{list-style:none;margin:0;padding:0;display:grid;gap:8px}.pf-rules li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px}
 .pf-rules li.off{opacity:.7}.pf-rules .pf-acts{margin:0}.pf-row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .pf-chk{display:flex !important;grid-auto-flow:column;align-items:center;gap:8px;min-height:28px}
+.pf-mp-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0 0 12px;font-size:.9rem}.pf-mp-dl dt{color:var(--text-muted)}.pf-mp-dl dd{margin:0;overflow-wrap:anywhere}
+.pf-mp-dl code,.pf-mp-pw code{font-size:.9rem;padding:2px 6px;border:1px solid var(--border-color);border-radius:6px}
+.pf-mp-pw{margin:0 0 12px;padding:12px 14px;border:1px solid var(--accent-gold);border-radius:8px;background:rgba(243,194,98,.08)}
+.pf-mp-pw code{display:inline-block;font-size:1.05rem;letter-spacing:.06em;user-select:all;border-color:var(--accent-gold)}
+.pf-mp-list{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}.pf-mp-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 10px;border:1px solid var(--border-color);border-radius:8px}
+.pf-mp-list form{margin:0}
 .pf-fv .pf-list a{grid-template-areas:"from when" "sub sub";grid-template-columns:minmax(0,1fr) auto}
 @media (pointer:coarse){.pf-card .btn,.pf-acts label,.pf-folders a,.pf-chip,.pf-dens button,.pf-toggle,.pf-side summary,.pf-more summary{min-height:44px}}
 @media (prefers-reduced-motion:reduce){.pf-scroll{scroll-behavior:auto}}
@@ -312,7 +329,7 @@ body.pf{padding:0;display:block}
     <nav aria-label="Ordner" id="pf-nav">
         <ul class="pf-folders">
         <?php foreach ($nav as [$key, $label, $num, $unread, $own]): $on = $folder === $key && !($key === 'eingang' && $compose); ?>
-            <li<?php echo !$on && $key !== 'eingang' && $key !== 'filter' && (!$unread || !$num) ? ' data-zero' : ''; ?>><a href="<?php echo e($folderUrl($key)); ?>"<?php echo $on ? ' aria-current="page"' : ''; ?><?php echo $own ? ' data-no-i18n' : ''; ?>><?php echo e($label); ?><?php if ($num): ?><span class="pf-n<?php echo $unread ? '' : ' tot'; ?>"><?php echo (int)$num; ?><span class="pf-sr"><?php echo $unread ? ' ungelesen' : ' Nachrichten'; ?></span></span><?php endif; ?></a></li>
+            <li<?php echo !$on && $key !== 'eingang' && $key !== 'filter' && $key !== 'programme' && (!$unread || !$num) ? ' data-zero' : ''; ?>><a href="<?php echo e($folderUrl($key)); ?>"<?php echo $on ? ' aria-current="page"' : ''; ?><?php echo $own ? ' data-no-i18n' : ''; ?>><?php echo e($label); ?><?php if ($num): ?><span class="pf-n<?php echo $unread ? '' : ' tot'; ?>"><?php echo (int)$num; ?><span class="pf-sr"><?php echo $unread ? ' ungelesen' : ' Nachrichten'; ?></span></span><?php endif; ?></a></li>
         <?php endforeach; ?>
         </ul>
     </nav>
@@ -364,6 +381,10 @@ body.pf{padding:0;display:block}
 <?php elseif ($folder === 'filter'): ?>
 <div class="pf-fv sz-l pf-grid nx-masonry" data-nxm-c4="720">
 <?php require __DIR__ . '/inc/modules/inbox_filter_view.php'; ?>
+</div>
+<?php elseif ($folder === 'programme'): ?>
+<div class="pf-fv sz-l pf-grid nx-masonry" data-nxm-c4="720">
+<?php require __DIR__ . '/inc/modules/mailprog_view.php'; ?>
 </div>
 <?php else: ?>
 <section class="pf-listc pf-card <?php echo $wide ? 'sz-s' : 'sz-l'; ?>" aria-labelledby="pf-lt" id="pf-listc">

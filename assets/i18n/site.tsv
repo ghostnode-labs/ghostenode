@@ -1277,3 +1277,38 @@ Mehr Server als erlaubt	More servers than allowed	Plus de serveurs que permis	�
 Panel-Grenzen gespeichert – der Server übernimmt sie innerhalb einer Minute.	Panel limits saved – the server applies them within a minute.	Limites du panneau enregistrées – le serveur les applique en moins d'une minute.	パネル上限を保存しました – サーバーが1分以内に反映します。
 Panel-Grenzen unverändert.	Panel limits unchanged.	Limites du panneau inchangées.	パネル上限は変更されていません。
 Nur Superuser können die Panel-Grenzen ändern (ghostnode superuser @name).	Only superusers can change the panel limits (ghostnode superuser @name).	Seuls les superutilisateurs peuvent modifier les limites du panneau (ghostnode superuser @name).	パネル上限を変更できるのはスーパーユーザーのみです(ghostnode superuser @name)。
+// 9.6 Mail-Programme (postfach.php?ordner=programme, inc/modules/mailprog_view.php)
+Mail-Programm	Mail app	Logiciel de messagerie	メールアプリ
+Mail-Programm einrichten	Set up a mail app	Configurer un logiciel de messagerie	メールアプリの設定
+Lies und schreibe deine Mails auch in Thunderbird, Outlook oder der Mail-App auf dem Handy. Viele Programme finden die Angaben von selbst, wenn du deine Adresse eingibst.	Read and write your mail in Thunderbird, Outlook or the mail app on your phone as well. Many apps find the settings on their own once you enter your address.	Lis et écris tes e-mails aussi dans Thunderbird, Outlook ou l'application Mail de ton téléphone. Beaucoup de logiciels trouvent les réglages tout seuls dès que tu saisis ton adresse.	Thunderbird、Outlook、スマートフォンのメールアプリでもメールを読み書きできます。多くのアプリはアドレスを入力するだけで設定を自動で見つけます。
+Benutzername	Username	Nom d'utilisateur	ユーザー名
+Passwort	Password	Mot de passe	パスワード
+ein App-Passwort von dieser Seite – nie dein Passwort der Webseite	an app password from this page – never your website password	un mot de passe d'application de cette page – jamais ton mot de passe du site	このページのアプリパスワード（サイトのパスワードは絶対に使いません）
+Server	Server	Serveur	サーバー
+Servernamen kopieren	Copy server name	Copier le nom du serveur	サーバー名をコピー
+Posteingang (IMAP)	Incoming mail (IMAP)	Courrier entrant (IMAP)	受信（IMAP）
+Posteingang (POP3)	Incoming mail (POP3)	Courrier entrant (POP3)	受信（POP3）
+Postausgang (SMTP)	Outgoing mail (SMTP)	Courrier sortant (SMTP)	送信（SMTP）
+oder	or	ou	または
+Senden über ein Mail-Programm geht erst, wenn du auch im Postfach schreiben darfst (Recht „mail.send“). Lesen geht sofort.	Sending from a mail app only works once you may also write in the mailbox (permission “mail.send”). Reading works right away.	L'envoi depuis un logiciel de messagerie ne fonctionne que si tu peux aussi écrire dans la boîte (droit « mail.send »). La lecture fonctionne tout de suite.	メールアプリからの送信は、メールボックスで書き込みが許可されている場合（権限「mail.send」）のみ可能です。受信はすぐに使えます。
+Webmail öffnen	Open webmail	Ouvrir le webmail	ウェブメールを開く
+Profil für iPhone, iPad und Mac	Profile for iPhone, iPad and Mac	Profil pour iPhone, iPad et Mac	iPhone・iPad・Mac 用プロファイル
+Das Apple-Profil enthält nur Server und Adresse, kein Passwort. Das App-Passwort gibst du danach am Gerät ein.	The Apple profile only contains the servers and your address, no password. You enter the app password on the device afterwards.	Le profil Apple ne contient que les serveurs et l'adresse, aucun mot de passe. Tu saisis ensuite le mot de passe d'application sur l'appareil.	Apple プロファイルにはサーバーとアドレスだけが含まれ、パスワードは含まれません。アプリパスワードはその後デバイスで入力します。
+App-Passwörter	App passwords	Mots de passe d'application	アプリパスワード
+Dein neues App-Passwort	Your new app password	Ton nouveau mot de passe d'application	新しいアプリパスワード
+App-Passwort kopieren	Copy app password	Copier le mot de passe d'application	アプリパスワードをコピー
+Jetzt ins Mail-Programm eintragen (mit oder ohne Bindestriche). Es wird nicht noch einmal angezeigt.	Enter it in your mail app now (with or without the dashes). It will not be shown again.	Saisis-le maintenant dans ton logiciel de messagerie (avec ou sans tirets). Il ne sera plus affiché.	今すぐメールアプリに入力してください（ハイフンはあってもなくても構いません）。再表示はされません。
+Jedes Gerät bekommt ein eigenes Passwort. Geht ein Gerät verloren, widerrufst du nur dieses eine.	Each device gets its own password. If a device is lost, you revoke just that one.	Chaque appareil reçoit son propre mot de passe. Si un appareil est perdu, tu ne révoques que celui-là.	デバイスごとに専用のパスワードを作ります。デバイスを失くしたら、そのパスワードだけを取り消せます。
+erstellt	created	créé	作成
+zuletzt benutzt	last used	dernière utilisation	最終使用
+Widerrufen	Revoke	Révoquer	取り消す
+Noch kein App-Passwort.	No app password yet.	Pas encore de mot de passe d'application.	アプリパスワードはまだありません。
+Name (z. B. „Handy“ oder „Thunderbird“)	Name (e.g. “Phone” or “Thunderbird”)	Nom (p. ex. « Téléphone » ou « Thunderbird »)	名前（例：「スマホ」「Thunderbird」）
+App-Passwort erstellen	Create app password	Créer un mot de passe d'application	アプリパスワードを作成
+App-Passwort erstellt – es wird nur jetzt einmal angezeigt.	App password created – it is shown only once, now.	Mot de passe d'application créé – il n'est affiché qu'une seule fois, maintenant.	アプリパスワードを作成しました。表示されるのは今回の一度だけです。
+App-Passwort widerrufen – Programme mit diesem Passwort kommen nicht mehr ins Postfach.	App password revoked – apps using this password can no longer reach the mailbox.	Mot de passe d'application révoqué – les logiciels qui l'utilisent n'accèdent plus à la boîte.	アプリパスワードを取り消しました。このパスワードを使うアプリはメールボックスに接続できなくなります。
+App-Passwort nicht gefunden.	App password not found.	Mot de passe d'application introuvable.	アプリパスワードが見つかりません。
+Mail-Programme sind auf diesem Server nicht eingeschaltet.	Mail apps are not enabled on this server.	Les logiciels de messagerie ne sont pas activés sur ce serveur.	このサーバーではメールアプリが有効になっていません。
+Dieses Konto ist gesperrt oder abgelaufen.	This account is blocked or expired.	Ce compte est bloqué ou expiré.	このアカウントは停止中または期限切れです。
+Höchstens 10 App-Passwörter – bitte erst eines widerrufen.	At most 10 app passwords – please revoke one first.	Au plus 10 mots de passe d'application – révoque-en d'abord un.	アプリパスワードは最大 10 個です。先に 1 つ取り消してください。
+Nicht während „Ansicht als Rolle“.	Not while “View as role” is active.	Pas pendant « Voir en tant que rôle ».	「ロールとして表示」中は使用できません。

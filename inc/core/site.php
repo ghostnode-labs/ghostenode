@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 7;
+const SITE_SCHEMA_VERSION = 8;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -76,6 +76,7 @@ const PERMISSIONS = [
     'automod.review'         => ['Automatische Moderation der Webseite: markierte Inhalte (Rückmeldungen, Profiltexte) prüfen – freigeben, ablehnen, Einsprüche entscheiden', 'Community'],
     'automod.manage'         => ['Automatische Moderation der Webseite: Regeln einstellen (Wortliste, Links, Spam, Raten-Ausreißer, Meldeschwelle)', 'Community'],
     'mail.send'              => ['📧 Mailserver: aus dem Postfach E-Mails nach außen schreiben und beantworten (Absender nur die eigene Adresse, höchstens 10 Empfänger je Mail und 50 am Tag, protokolliert)', 'Community'],
+    'mail.webmail'           => ['🌐 Webmail: Roundcube unter mail.<domain> mit dem GhostNode-Konto öffnen (ohne eigenes Passwort; Senden dort braucht zusätzlich mail.send)', 'Community'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
 
@@ -357,6 +358,41 @@ function site_migrate(PDO $db): void {
                 sent_at  INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_inbox_vac_user ON inbox_vacation_log(user_id, sent_at);
+        ");
+    }
+    if ($version < 8) {
+        // 9.6: Mail-Programme (inc/modules/mailprog.php) – App-Passwörter für IMAP/POP3/SMTP (nur als Hash, nie das Webseiten-Passwort),
+        // kurzlebige Webmail-Sitzungspasswörter (kind = 'webmail'), Zähler für die Tagesgrenze beim Senden über SMTP, Fehlversuche (Bremse)
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS mail_app_pw (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                kind         TEXT NOT NULL DEFAULT 'app',
+                name         TEXT NOT NULL DEFAULT '',
+                selector     TEXT NOT NULL DEFAULT '',
+                pw_hash      TEXT NOT NULL DEFAULT '',
+                created      INTEGER NOT NULL DEFAULT 0,
+                expires      INTEGER,
+                last_used    INTEGER,
+                last_ip      TEXT NOT NULL DEFAULT '',
+                last_service TEXT NOT NULL DEFAULT '',
+                revoked_at   INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_mail_app_pw_user ON mail_app_pw(user_id, kind);
+            CREATE INDEX IF NOT EXISTS idx_mail_app_pw_sel ON mail_app_pw(selector);
+            CREATE TABLE IF NOT EXISTS mail_submit_log (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                sent_at    INTEGER NOT NULL DEFAULT 0,
+                rcpt_count INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE INDEX IF NOT EXISTS idx_mail_submit_user ON mail_submit_log(user_id, sent_at);
+            CREATE TABLE IF NOT EXISTS mail_auth_fail (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                k       TEXT NOT NULL DEFAULT '',
+                t       INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_mail_auth_fail ON mail_auth_fail(k, t);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

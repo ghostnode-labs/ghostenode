@@ -17,6 +17,9 @@ const OIDC_TTL = 600;
 const OIDC_PELICAN_NAME = '🎮 GhostNode-Gameserver-Panel';
 /** feste Kennung der Mastodon-App (Einstellung „mastodon_oidc_client“) */
 const OIDC_MASTODON_NAME = '🐘 GhostNode-Mastodon';
+/** feste Kennung der Webmail-App (Roundcube, Einstellung „roundcube_oidc_client“, Recht mail.webmail – inc/modules/mailprog.php) */
+const OIDC_ROUNDCUBE_NAME = '🌐 GhostNode-Webmail';
+const OIDC_WEBMAIL_TTL = 43200;   // = MP_WEBMAIL_TTL: so lange gilt eine Roundcube-Sitzung (Roundcube beendet sie nach „expires_in“)
 
 /** Zusatz-Spalten für OIDC (additiv, SQLite + MySQL): oauth_codes.oidc (Nonce + Scopes), oauth_apps.req_perm */
 function oidc_schema(): void {
@@ -127,6 +130,7 @@ function oidc_user_allowed(array $app, ?array $u): bool {
 const OIDC_SERVICE_APPS = [
     'pelican'  => [OIDC_PELICAN_NAME, 'pelican_oidc_client', 'panel.access'],
     'mastodon' => [OIDC_MASTODON_NAME, 'mastodon_oidc_client', 'social.access'],
+    'roundcube' => [OIDC_ROUNDCUBE_NAME, 'roundcube_oidc_client', 'mail.webmail'],
 ];
 /**
  * Dienst-App anlegen oder prüfen (idempotent). Gehört keinem Konto (user_id 0), vertraulich (Geheimnis nur als Hash), mit Recht.
@@ -182,6 +186,11 @@ function oidc_service_client_remove(string $svc): bool {
 /** Panel-App (Pelican, Recht panel.access) – unverändertes Verhalten */
 function oidc_pelican_client(string $redirect, bool $rotate = false, string $perm = 'panel.access'): array { return oidc_service_client('pelican', $redirect, $rotate, $perm); }
 function oidc_pelican_client_remove(): bool { return oidc_service_client_remove('pelican'); }
+/** Angabe „expires_in“ der Token-Antwort: Roundcube hält seine Sitzung genau so lange (kein refresh_token) – dort 12 h, sonst 10 min */
+function oidc_expires_in(array $app): int {
+    $rc = setting('roundcube_oidc_client', '');
+    return $rc !== '' && (int)($app['user_id'] ?? -1) === 0 && hash_equals($rc, (string)($app['client_id'] ?? '')) ? OIDC_WEBMAIL_TTL : OIDC_TTL;
+}
 /** Mastodon-App (Recht social.access) */
 function oidc_mastodon_client(string $redirect, bool $rotate = false): array { return oidc_service_client('mastodon', $redirect, $rotate); }
 function oidc_mastodon_client_remove(): bool { return oidc_service_client_remove('mastodon'); }
