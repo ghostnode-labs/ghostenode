@@ -73,3 +73,9 @@
   10-Minuten-Zwischenspeicher, nie 18+). Der Bot kann RSS-Auto-Posts schon (Dashboard → Auto-Posts → RSS) – nur Adresse eintragen,
   optional eine Vorlage „Reddit über GhostNode“ im Bot-Dashboard.
 - Mit Tests (Mocks, SQLite + MySQL).
+
+## Pelican: Nutzer-Grenzen automatisch aus den Webseiten-Rollen (Besitzerin, 2026-12-01)
+- Plugin „User Creatable Servers“ (Tabelle der Nutzer-Grenzen) per Agent-Abgleich aus den GhostNode-Rollen füllen (vorher Datenmodell + Lizenz des Plugins prüfen).
+- Superuser/Besitzerin und Rolle „GhostNode Admin“: unbegrenzt · Redakteure: 5 · Supporter: 2 · Mitglied: 1 (Einheit laut Besitzerin klären: Server-Anzahl oder CPU-Kerne; RAM/Festplatte je Stufe festlegen).
+- Werte je Rolle in der Zentrale einstellbar; von Hand als „manuell“ markierte Einträge bleiben.
+- Wird `panel.access` entzogen (oder Person gebannt): alle Server der Person im Panel **suspendieren** (nicht löschen), beim Zurückgeben wieder freigeben; Protokoll.
