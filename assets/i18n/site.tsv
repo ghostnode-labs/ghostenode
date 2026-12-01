@@ -1213,3 +1213,34 @@ Links der Hubs prüfen	Check the hub links	Vérifier les liens des hubs	ハブ�
 Daten als ZIP sichern	Back up data as ZIP	Sauvegarder les données en ZIP	データを ZIP でバックアップ
 Monatsbudget und Sparziele	Monthly budget and savings goals	Budget mensuel et objectifs d’épargne	月の予算と貯金目標
 Con-Budget und Planung	Con budget and planning	Budget et planning de convention	コンベンションの予算と計画
+// 🧱 Firewall (9.8: Admin → Server, inc/admin/fw_card.php)
+Port	Port	Port	ポート
+Protokoll	Protocol	Protocole	プロトコル
+Quelle	Source	Source	送信元
+Kommentar	Comment	Commentaire	コメント
+Herkunft	Origin	Origine	由来
+Aktion	Action	Action	操作
+Manuell	Manual	Manuel	手動
+alle	all	toutes	すべて
+beide	both	les deux	両方
+aktiv	active	actif	有効
+geschützt	protected	protégé	保護済み
+System 🔒	System 🔒	Système 🔒	システム 🔒
+TCP + UDP	TCP + UDP	TCP + UDP	TCP + UDP
+Vorlagen:	Presets:	Modèles :	テンプレート:
+Port freigeben	Open port	Ouvrir le port	ポートを開放
+Port oder Bereich	Port or range	Port ou plage	ポートまたは範囲
+Quelle (optional)	Source (optional)	Source (facultatif)	送信元(任意)
+Server-Code	Server code	Code serveur	サーバーコード
+✕ schließen	✕ close	✕ fermer	✕ 閉じる
+wird automatisch verwaltet	managed automatically	géré automatiquement	自動で管理されます
+Automatik ausschalten	Turn off automatic mode	Désactiver le mode automatique	自動モードをオフにする
+Automatik einschalten	Turn on automatic mode	Activer le mode automatique	自動モードをオンにする
+Noch keine eigenen Freigaben.	No custom rules yet.	Aucune règle personnalisée pour l’instant.	独自のルールはまだありません。
+Letzter Abgleich:	Last sync:	Dernière synchronisation :	最終同期:
+Docker-Kette (Spielserver):	Docker chain (game servers):	Chaîne Docker (serveurs de jeu) :	Docker チェーン(ゲームサーバー):
+kein Docker	no Docker	pas de Docker	Docker なし
+mit Fehlern	with errors	avec des erreurs	エラーあり
+Pelican-Ports automatisch freigeben:	Open Pelican ports automatically:	Ouvrir automatiquement les ports Pelican :	Pelican のポートを自動で開放:
+● ufw aktiv	● ufw active	● ufw actif	● ufw 有効
+● ufw aus	● ufw off	● ufw désactivé	● ufw オフ

@@ -98,6 +98,27 @@ Mit den Knöpfen startest du Backup, Update von GitHub, Prüfung, Zertifikate un
 
 Dafür schreibt ein Root-Agent (`/usr/local/sbin/ghostnode-agent`, jede Minute) den Status nach `/var/lib/ghostnode/status.json`. Er führt nur fest erlaubte Aufträge aus, die die Webseite in `/var/lib/ghostnode/requests/` ablegt. Die Webseite selbst bekommt keine Root-Rechte. Jeder Auftrag erscheint im Protokoll.
 
+## Firewall: Ports freigeben (🧱, Webseite 9.8)
+
+Admin → 🖥 Server → **🧱 Firewall** oder im Terminal:
+
+```bash
+ghostnode firewall status
+ghostnode firewall auf 25565 tcp Minecraft Java            # Port freigeben (tcp|udp|beide), Rest = Kommentar
+ghostnode firewall auf 2456-2458 udp Valheim --von=203.0.113.0/24   # Bereich (höchstens 1000 Ports), nur von einem Netz
+ghostnode firewall zu 25565 tcp                            # schließen (nur eigene, manuelle Regeln)
+ghostnode firewall pelican [an|aus]                        # Ports der Pelican-Server automatisch freigeben (Standard: an)
+ghostnode firewall sync                                    # alles neu abgleichen (läuft auch bei install/update)
+```
+
+- **Regeln:** `/etc/ghostnode/firewall.rules` (0644 root), eine je Zeile: `PROTO PORT QUELLE HERKUNFT KOMMENTAR` (z. B. `both 2456-2458 any manual Valheim`, `both 27015 any pelican:2 Pelican: CS2`). Kommentar nur `A–Z a–z 0–9 äöüß . _ : ( ) -`, höchstens 60 Bytes.
+- **Zwei Ebenen:** ufw (`ufw allow …` mit Kommentar `gn-fw:<schlüssel> …`) **und** die eigene iptables/ip6tables-Kette `GN-FW`. Spielserver in Docker (Pelican/Wings) laufen per DNAT an ufw vorbei; `ghostnode-docker-fw` springt deshalb aus `DOCKER-USER` vor dem DROP in `GN-FW` (ACCEPT über `--ctorigdstport`). Nach einem Neustart stellt `/usr/local/sbin/ghostnode-fw-docker` die Kette wieder her (aufgerufen von `ghostnode-docker-fw`).
+- **Nur eigene Regeln:** Abgleich Soll ↔ Ist – fehlende kommen dazu, eigene nicht mehr gewollte gehen weg. Regeln ohne `gn-fw:`-Markierung (SSH, HTTP, Wings, von Hand angelegte) und die übrigen Ketten werden nie verändert; es wird nie geleert oder zurückgesetzt. Gibt es dieselbe Regel schon ohne Markierung, bleibt sie, wie sie ist (Hinweis in der Karte).
+- **Geschützt** (lassen sich hierüber weder öffnen noch schließen): SSH-Port (aus `sshd -T`), 80, 443, 25, TURN (3478, 5349, 49160–49400), FTPS (21, 40000–40050), Wings-API/SFTP (Pelican/Pterodactyl), 64738 nur wenn der eigene mumble-server läuft. Pelican-Zuweisungen auf diesen Ports werden nicht angewendet (Warnung).
+- **Pelican-Automatik:** liest nur lesend die Panel-Datenbank (`allocations` mit `server_id`, MariaDB über den root-Socket bzw. SQLite `-readonly`) und öffnet jeden zugewiesenen Port für TCP + UDP (Herkunft `pelican:<server-id>`, Kommentar `Pelican: <name>`); Ports gelöschter Server/Zuweisungen werden wieder geschlossen. Der Agent ruft jede Minute `ghostnode firewall tick` auf – angewendet wird nur, wenn sich die Zuweisungen geändert haben (Hash in `/var/lib/ghostnode/firewall-pelican.hash`). Ist die Datenbank nicht lesbar, bleiben die Pelican-Ports, wie sie sind. Schalter: `/etc/ghostnode/firewall.conf` (`FW_PELICAN='0'|'1'`).
+- **Admin-Panel:** Aufträge `fw_open`, `fw_close`, `fw_pelican` (nur Superuser, mit Server-Code/Passwort + 2FA wie alle verändernden Aufträge, alles im Audit-Protokoll). Die Argumente prüfen Webseite, Agent (Python, feste Muster) und Root-Script (bash) jeweils selbst; der Agent ruft das Script ohne Shell auf. Vorlagen (Minecraft, Valheim, Palworld, Satisfactory, TeamSpeak, ARK …) füllen nur das Formular.
+- **Stand:** `/var/lib/ghostnode/firewall.json` (0640) → `status.json` → Karte.
+
 ## Sprachräume (Voice 2.0): Mumble mit GhostNode-Konto
 
 Mumble-Kanäle sind die Sprachräume von VRC Nexus. Anmelden kann sich nur, wer ein GhostNode-Konto hat – über VRC Nexus mit einem
