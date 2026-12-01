@@ -454,4 +454,6 @@ bash "$HERE/instagram_root_test.sh"; IR=$?
 bash "$HERE/fdroid_root_test.sh"; FR=$?
 # GhostNode-Anmeldung als Standard (Panel + Mastodon), Superuser → Admin, Agent-Aufträge für die eigene Anmeldung (Block „gn-sso“)
 bash "$HERE/sso_root_test.sh"; SR=$?
-[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ]
+# 9.6: Panel-Grenzen je Rolle + Sperren bei entzogenem Panel-Recht (Block „gn-pellimits“, Panel-PHP gegen Platzhalter-Klassen)
+bash "$HERE/pellimits_root_test.sh"; PLR=$?
+[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$PLR" = 0 ]
