@@ -9,9 +9,12 @@
 
 /**
  * EINE Stelle für die Gruppen des linken Menüs: Gruppe => [Symbol, Name, Bereiche].
- * Bereiche, die hier fehlen (z. B. neue Module), landen automatisch unter „Weitere“ – vor „Mein Konto“.
+ * „Mein Bereich“ (für alle Mitglieder) steht zuerst; alle übrigen Gruppen erscheinen unter der Überschrift „Verwaltung“ –
+ * jeweils nur mit den Bereichen, für die die Person das Recht hat ($TABS ist in admin.php schon nach Rechten gefiltert).
+ * Bereiche, die hier fehlen (z. B. neue Module), landen automatisch unter „Weitere“ (am Ende der Verwaltung).
  */
 const ADMIN_NAV_GROUPS = [
+    'account'   => ['👤', 'Mein Bereich', ['account']],
     'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
     'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'invites', 'sessions']],
     'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
@@ -19,8 +22,9 @@ const ADMIN_NAV_GROUPS = [
     'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'voice']],
     'server'    => ['🖥️', 'Server & Dienste', ['server', 'database', 'pma']],
     'system'    => ['🛡️', 'System & Sicherheit', ['system', 'security', 'audit']],
-    'account'   => ['👤', 'Mein Konto', ['account']],
 ];
+/** Gruppen, die zu „Mein Bereich“ gehören (alles andere = „Verwaltung“) */
+const ADMIN_NAV_MINE = ['account'];
 
 /** Gruppen mit den Bereichen, die die Person sehen darf (leere Gruppen fallen weg) */
 function admin_nav_groups(array $tabs): array {
@@ -30,13 +34,24 @@ function admin_nav_groups(array $tabs): array {
         $out[$id] = [$ic, $name, array_values(array_filter($keys, fn($k) => isset($tabs[$k])))];
     }
     $rest = array_values(array_diff(array_keys($tabs), $placed));
-    if ($rest) {
-        $acc = $out['account'];
-        unset($out['account']);
-        $out['more'] = ['➕', 'Weitere', $rest];
-        $out['account'] = $acc;
-    }
+    if ($rest) $out['more'] = ['➕', 'Weitere', $rest];
     return array_filter($out, fn($g) => $g[2] !== []);
+}
+
+/**
+ * Links in „Mein Bereich“ (Menü links + Schnellzugriff in „Mein Konto“): nur Seiten, die die Person öffnen darf.
+ * 🐘 Sozial / 🎮 Panel nur mit Recht (social.access / panel.access) und eingerichtetem Dienst (sitenav_service_urls()).
+ * → [[Symbol, Name, Ziel, kurze Beschreibung]]
+ */
+function admin_member_links(?array $u, bool $tiles = false): array {
+    if (!$u) return [];
+    $l = [['🪪', 'Mein Profil', 'me.php', 'Profil, Darstellung, Sichtbarkeit'], ['📬', 'Postfach', 'postfach.php', 'Mails von Panel, Mastodon und Co.']];
+    if (function_exists('sitenav_target')) {
+        if (($s = sitenav_target('@social', 'social.access', $u)) !== '') $l[] = ['🐘', 'Sozial', $s, 'Unser Mastodon'];
+        if (($s = sitenav_target('@panel', 'panel.access', $u)) !== '') $l[] = ['🎮', 'Panel', $s, 'Gameserver verwalten'];
+    }
+    if ($tiles) { $l[] = ['🧭', 'Dashboard', 'dashboard.php', 'Deine Startseite mit Widgets']; $l[] = ['⬇', 'Downloads', 'downloads.php', 'Alle Apps und Tools']; }
+    return $l;
 }
 
 /** Name der Gruppe eines Bereichs (für die Brotkrume über der Überschrift) */
@@ -56,7 +71,7 @@ function admin_quick_actions(): array {
     if (can('backup.download')) $q[] = ['💾', 'Backup', 'backup.php'];
     $q[] = ['📅', 'Kalender', 'calendar.php'];
     if (can('admin.access')) { $q[] = ['⚠️', 'Nexus-Warnliste', 'nexuswarn.php']; $q[] = ['🪪', 'Nexus-Konten', 'nexusacct.php']; }
-    if (can('budget.access')) $q[] = ['💶', 'Budget', 'budget.php'];
+    if (can('budget.access') && function_exists('page_is_site_owner') && page_is_site_owner()) $q[] = ['💶', 'Budget', 'budget.php'];   // private Seite der Besitzerin (PAGE_OWNER_ONLY)
     return $q;
 }
 

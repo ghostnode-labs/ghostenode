@@ -32,7 +32,8 @@ $tables = db_tables($db);
 t(count(array_intersect(['gm_images', 'gm_reports', 'ct_contests', 'ct_categories', 'ct_entries', 'ct_votes', 'sc_items', 'tu_tutorials', 'tu_steps', 'tu_feedback', 'tu_seen'], $tables)) === 11 && setting('c93_schema') === C93_SCHEMA, 'Migration 1: alle 11 Tabellen (' . $engine . ')');
 t(isset(PERMISSIONS['contests.create'], PERMISSIONS['contests.manage'], PERMISSIONS['showcase.edit'], PERMISSIONS['tutorials.write'], PERMISSIONS['tutorials.review']), 'neue Rechte registriert');
 t(isset(PAGE_DEFAULTS['contests.php'], PAGE_DEFAULTS['showcase.php'], PAGE_DEFAULTS['tutorials.php']) && in_array('media.php', PAGE_IGNORE, true) && in_array('media.php', SITENAV_SKIP, true), 'Seitenregister: drei Seiten, media.php ausgeblendet');
-t(count(array_intersect(['contests.php', 'showcase.php', 'tutorials.php'], array_column(SITENAV_MAIN, 0))) === 3 && SITENAV_HIDE['tutorials.php'] > SITENAV_HIDE['Roadmap.php'], 'Menü: drei Einträge, wandern bei Platzmangel zuerst in „Mehr“');
+$grp = array_merge(...array_map(fn($g) => $g[3], array_values(SITENAV_GROUPS)));
+t(!array_intersect(['contests.php', 'showcase.php', 'tutorials.php'], array_column(SITENAV_MAIN, 0)) && count(array_intersect(['contests.php', 'showcase.php', 'tutorials.php'], $grp)) === 3, 'Menü: drei Einträge stehen gruppiert unter „Mehr“ (Leiste nur das Wichtigste)');
 t(isset(C93_ADMIN_TABS['community']) && strpos((string)file_get_contents(__DIR__ . '/../../admin.php'), 'admin_c93_view()') !== false, 'Admin-Reiter „Community-Inhalte“ eingebunden');
 
 // ---------- Testkonten ----------

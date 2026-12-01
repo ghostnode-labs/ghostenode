@@ -51,7 +51,7 @@ const PAGE_DEFAULTS = [
     'changelog.php'        => ['Changelog', '📜', 'Alle Versionen von VRC Nexus mit Neuerungen und Downloads', 'Community', 'public'],
     'doku.php'             => ['Dokumentation', '📘', 'Anleitung zu VRC Nexus und D2 Nexus: Installation, erste Schritte, Funktionen, Einstellungen und Hilfe', 'Community', 'public'],
     'Roadmap.php'          => ['Roadmap', '🗺️', 'Was als Nächstes kommt: VRC Nexus 5.x, Webseite 2.0 & mehr', 'Community', 'public'],
-    'admin.php'            => ['Admin-Zentrale', '⚙️', 'Benutzer, Rechte, Seiten, Protokoll & System', 'System', 'public'],
+    'admin.php'            => ['Zentrale', '🏠', 'Dein Konto, Sicherheit und Postfach – dazu Verwaltung je nach Recht', 'System', 'public'],
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
     'archiv.php'           => ['Archiv', '🗄', 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks', 'Community', 'public'],
     'feedback.php'         => ['Rückmelde-Center', '💡', 'Ideen und Fehler melden, Ideen unterstützen und den Stand verfolgen', 'Community', 'public'],
@@ -66,6 +66,20 @@ const PAGE_DEFAULTS = [
 
 /** Rechte, ohne die eine Dateiseite für angemeldete Benutzer ausgeblendet wird */
 const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access', 'nsfw.php' => 'nsfw.browse'];
+
+/**
+ * Private Seiten der Besitzerin (owner, 2026-12-01: „Con und Budget sind meine eigenen Seiten“): erscheinen in Menü, „Mehr“, Index und Suche
+ * nur für die Besitzerin (erstes Administrator-Konto, page_is_site_owner()). Der Zugriff auf die Seite selbst bleibt beim Recht (PAGE_REQUIRED_PERMISSION).
+ */
+const PAGE_OWNER_ONLY = ['budget.php', 'con.php'];
+
+/** Ist die angemeldete Person die Besitzerin der Webseite? = das erste/älteste Administrator-Konto (auth_account(), wie bei der Ersteinrichtung angelegt) */
+function page_is_site_owner(?array $u = null): bool {
+    $u = $u ?? current_user();
+    if (!$u) return false;
+    try { $o = auth_account(); } catch (Throwable $e) { return false; }
+    return $o !== null && (int)$o['id'] === (int)$u['id'];
+}
 
 /** Seiten, die nie im Register auftauchen (Hilfsdateien) */
 const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php', 'nexuswiki.php', 'wiki.php', 'dashboard.php', 'p.php', 'page.php', 'preview.php', 'vrcx.php', 'widgets.php', 'client.php', 'cron.php',
@@ -189,6 +203,7 @@ function page_href(array $p): string {
 function page_visible_in_index(array $p, bool $edit_mode): bool {
     if ($edit_mode) return true;
     if ($p['hidden']) return false;
+    if (($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_OWNER_ONLY, true) && !page_is_site_owner()) return false;   // private Seiten der Besitzerin
     if (!is_logged_in()) return !in_array($p['access'], ['roles', 'members'], true) && empty($p['_cat_members']);   // Gäste: öffentliche + "nur angemeldet" (mit Schloss); „unsichtbar“ und Mitglieder-Kategorien gar nicht
     if (!page_access_ok($p)) return false;
     $perm = PAGE_REQUIRED_PERMISSION[$p['slug']] ?? null;

@@ -740,3 +740,20 @@ body.gna-app .gna-side .gna-bt small { display: block; border: 0; padding: 0; ma
 .wa-lv.off { cursor: not-allowed; border-style: dashed; }
 .wa-lv:focus-within { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 .wa-level input[type=password], .wa-level .code-input { margin: 4px 0; }
+
+/* ---------- Zentrale: „Mein Bereich“ für alle, darunter „Verwaltung“ (nur mit Rechten) ---------- */
+body.gna-app .gna-side .gna-super { display: flex; align-items: center; gap: 8px; margin: 16px 8px 0; padding: 10px 4px 2px; border-top: 2px solid rgba(243, 194, 98, 0.35);
+    font-size: .75rem; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--accent-gold); }
+body.gna-app .gna-side .gna-super + .gna-sec { margin-top: 6px; padding-top: 4px; border-top: 0; }
+body.gna-mini .gna-side .gna-super { justify-content: center; margin: 10px 4px 0; padding: 8px 0 0; }
+body.gna-mini .gna-side .gna-super .gna-sec-t, body.gna-mini .gna-side .gna-ext { display: none; }
+.gna-ext { font-size: .75rem; color: var(--text-muted); }
+.gna-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 0 0 16px; }
+.gna-qt { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 10px; background: rgba(56, 213, 230, 0.04);
+    color: var(--text-main); text-decoration: none; }
+.gna-qt:hover, .gna-qt:focus-visible { border-color: var(--accent-cyan); background: rgba(56, 213, 230, 0.1); }
+.gna-qi { font-size: 1.5rem; line-height: 1; flex: 0 0 auto; }
+.gna-qx { display: flex; flex-direction: column; min-width: 0; }
+.gna-qx b { font-size: .9rem; }
+.gna-qx small { color: var(--text-muted); font-size: .75rem; line-height: 1.3; }
+@media (pointer: coarse) { .gna-qt { min-height: 60px; } }

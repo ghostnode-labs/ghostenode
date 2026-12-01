@@ -1,6 +1,7 @@
 <?php
 /**
- * Admin-Zentrale: Ersteinrichtung, Login, Übersicht, Benutzer, Rollen & Rechte, Seiten, Protokoll, System, Mein Konto.
+ * Zentrale (früher „Admin-Zentrale“): für alle Mitglieder „Mein Bereich“ (Konto, Sicherheit, Postfach, Sozial/Panel), dazu je nach Recht die Verwaltung –
+ * Ersteinrichtung, Login, Übersicht, Benutzer, Rollen & Rechte, Seiten, Protokoll, System, Mein Konto.
  */
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/me.php';   // 6.6: Startseite nach dem Anmelden
@@ -1239,11 +1240,12 @@ if ($mode === 'panel') {
         $palette[] = ['icon' => '✎', 'label' => 'Index bearbeiten & sortieren', 'hint' => 'Aktion', 'href' => 'dashboard.php?edit=1'];
     }
     foreach ($db->query('SELECT * FROM pages ORDER BY title') as $p) {
-        if (page_access_ok($p)) $palette[] = ['icon' => $p['icon'] ?: '📄', 'label' => $p['title'], 'hint' => 'Seite', 'href' => page_href($p)];
+        if (page_access_ok($p) && page_visible_in_index($p, false)) $palette[] = ['icon' => $p['icon'] ?: '📄', 'label' => $p['title'], 'hint' => 'Seite', 'href' => page_href($p)];   // Rechte + private Seiten wie im Menü
     }
 
     // Aufbau wie die App: Menü-Gruppen links, Schnellinfo rechts; eingeklappt/ausgeblendet merkt sich der Browser (Cookie, nur Darstellung)
     $nav_groups = admin_nav_groups($TABS);
+    $member_links = admin_member_links($me);   // „Mein Bereich“: Profil, Postfach, Sozial/Panel (nur mit Recht + eingerichtetem Dienst)
     $nav_group = admin_nav_group_of($nav_groups, $tab);
     $locked_ui = $must_pw || $must_2fa;
     $info = $locked_ui ? null : admin_info_data($TABS);
@@ -1279,7 +1281,7 @@ function bytes(int $b): string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
-    <title>ADMIN CORE</title>
+    <title>Zentrale · GhostNode</title>
     <?php echo emoji_favicon('⚙️'); ?>
     <link rel="stylesheet" href="assets/css/hud.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/hud.css'); ?>">
     <link rel="stylesheet" href="assets/css/admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/admin.css'); ?>">
@@ -1405,20 +1407,24 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 </div>
 
 <?php else: ?>
-<!-- ======================= Admin-Zentrale ======================= -->
+<!-- ======================= Zentrale (Mein Bereich für alle, Verwaltung je nach Recht) ======================= -->
 <div class="shell gna-shell">
-    <aside class="side gna-side" id="adSide" aria-label="Admin-Menü">
+    <aside class="side gna-side" id="adSide" aria-label="Menü der Zentrale">
         <div class="gna-side-top">
-            <a href="index.php" class="brand gna-brand" title="Zur Startseite"><span class="gna-logo" aria-hidden="true">◈</span><span class="gna-bt"><span class="nw">GHOST<b>NODE</b></span><small>Admin-Zentrale</small></span></a>
+            <a href="index.php" class="brand gna-brand" title="Zur Startseite"><span class="gna-logo" aria-hidden="true">◈</span><span class="gna-bt"><span class="nw">GHOST<b>NODE</b></span><small>Zentrale</small></span></a>
             <button type="button" class="gna-ibtn gna-mini-btn" data-gna-act="mini" aria-pressed="<?php echo $nav_mini ? 'true' : 'false'; ?>" aria-label="Menü einklappen" title="Menü ein-/ausklappen">⇤</button>
             <button type="button" class="gna-ibtn gna-close-btn" data-gna-act="nav-close" aria-label="Menü schließen" title="Schließen">✕</button>
         </div>
         <nav aria-label="Bereiche">
-            <?php foreach ($nav_groups as $gid => [$gic, $gname, $keys]): ?>
+            <?php $mgmt_head = false; foreach ($nav_groups as $gid => [$gic, $gname, $keys]): ?>
+                <?php if (!$mgmt_head && !in_array($gid, ADMIN_NAV_MINE, true)): $mgmt_head = true; ?><div class="gna-super" role="presentation"><span class="gna-sec-ic" aria-hidden="true">⚙️</span><span class="gna-sec-t">Verwaltung</span></div><?php endif; ?>
                 <div class="gna-sec" id="adg-<?php echo e($gid); ?>"><span class="gna-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="gna-sec-t"><?php echo e($gname); ?></span></div>
                 <ul class="gna-grp" aria-labelledby="adg-<?php echo e($gid); ?>">
                 <?php foreach ($keys as $k): [$ic, $label] = $TABS[$k]; $lk = $locked_ui && $k !== 'account'; $nb = $info['open'][$k][2] ?? 0; ?>
                     <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo $ic; ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="gna-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
+                <?php endforeach; ?>
+                <?php if ($gid === 'account') foreach ($member_links as [$lic, $llabel, $lhref]): ?>
+                    <li><a href="<?php echo e($lhref); ?>" class="gna-link<?php echo $locked_ui ? ' locked' : ''; ?>"<?php echo $locked_ui ? ' aria-disabled="true" tabindex="-1"' : ''; ?><?php echo strpos($lhref, 'https://') === 0 ? ' rel="noreferrer"' : ''; ?> title="<?php echo e($llabel); ?>"><span class="ni" aria-hidden="true"><?php echo $lic; ?></span><span class="nt"><?php echo e($llabel); ?></span><?php if (strpos($lhref, 'https://') === 0): ?><span class="gna-ext" aria-label="(eigener Dienst)">↗</span><?php endif; ?></a></li>
                 <?php endforeach; ?>
                 </ul>
             <?php endforeach; ?>
@@ -1431,9 +1437,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 
     <main class="main gna-main" data-nxm-c4="840">
         <header class="topbar gna-top">
-            <button type="button" class="gna-ibtn gna-menu-btn" data-gna-act="nav" aria-controls="adSide" aria-expanded="false" title="Admin-Bereiche"><span aria-hidden="true">▦</span> <span>Bereiche</span></button>
+            <button type="button" class="gna-ibtn gna-menu-btn" data-gna-act="nav" aria-controls="adSide" aria-expanded="false" title="Bereiche der Zentrale"><span aria-hidden="true">▦</span> <span>Bereiche</span></button>
             <div class="gna-title">
-                <div class="hud-tag gna-crumb">Admin<?php echo $nav_group !== '' && $nav_group !== $TABS[$tab][1] ? ' › ' . e($nav_group) : ''; ?></div>
+                <div class="hud-tag gna-crumb">Zentrale<?php echo $nav_group !== '' && $nav_group !== $TABS[$tab][1] ? ' › ' . e($nav_group) : ''; ?></div>
                 <h1><span aria-hidden="true"><?php echo $TABS[$tab][0]; ?></span> <?php echo e($TABS[$tab][1]); ?></h1>
             </div>
             <div class="gna-tools user-bar">
@@ -2206,6 +2212,11 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 <?php elseif (isset(C93_ADMIN_TABS[$tab])): ?>
         <?php admin_c93_view(); ?>
 <?php elseif ($tab === 'account'): ?>
+        <?php $quick = $locked_ui ? [] : admin_member_links($me, true); if ($quick): ?>
+        <nav class="gna-quick" aria-label="Schnellzugriff">
+            <?php foreach ($quick as [$qic, $qlabel, $qhref, $qdesc]): ?><a class="gna-qt" href="<?php echo e($qhref); ?>"<?php echo strpos($qhref, 'https://') === 0 ? ' rel="noreferrer"' : ''; ?>><span class="gna-qi" aria-hidden="true"><?php echo $qic; ?></span><span class="gna-qx"><b><?php echo e($qlabel); ?></b><small><?php echo e($qdesc); ?></small></span></a><?php endforeach; ?>
+        </nav>
+        <?php endif; ?>
         <div class="grid2">
             <form method="POST" class="panel" autocomplete="off">
                 <input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="account_save">

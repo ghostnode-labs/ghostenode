@@ -1133,3 +1133,83 @@ Superuser = Mastodon-Admin (über GhostNode-Anmeldung)	Superuser = Mastodon admi
 🔑 Panel-Admin öffnen ↗	🔑 Open panel admin ↗	🔑 Ouvrir l’admin du panneau ↗	🔑 パネル管理を開く ↗
 🔑 Mastodon-Verwaltung öffnen ↗	🔑 Open Mastodon administration ↗	🔑 Ouvrir l’administration Mastodon ↗	🔑 Mastodon 管理を開く ↗
 Panel öffnen ↗	Open panel ↗	Ouvrir le panneau ↗	パネルを開く ↗
+// Leiste (nur das Wichtige, „Mehr ▾“ gruppiert) + Zentrale für alle Mitglieder (inc/core/sitenav.php, admin.php, inc/admin/nav.php)
+Sozial	Social	Social	ソーシャル
+Panel	Panel	Panneau	パネル
+Zentrale	Hub	Centre	センター
+Zentrale · GhostNode	Hub · GhostNode	Centre · GhostNode	センター · GhostNode
+Mein Bereich	My area	Mon espace	マイエリア
+Verwaltung	Administration	Administration	管理
+Privat	Private	Privé	プライベート
+Mehr	More	Plus	その他
+Weitere Seiten	More pages	Autres pages	その他のページ
+Events	Events	Événements	イベント
+Downloads	Downloads	Téléchargements	ダウンロード
+Steckbriefe	Profiles	Fiches	プロフィール
+VRC Nexus	VRC Nexus	VRC Nexus	VRC Nexus
+Alle Seiten	All pages	Toutes les pages	すべてのページ
+Keine Seite gefunden.	No page found.	Aucune page trouvée.	ページが見つかりません。
+Seiten filtern	Filter pages	Filtrer les pages	ページを絞り込む
+Filtern …	Filter …	Filtrer …	絞り込み…
+Nur nach Anmeldung	Sign-in required	Connexion requise	ログインが必要
+Hauptmenü	Main menu	Menu principal	メインメニュー
+Menü der Zentrale	Hub menu	Menu du centre	センターのメニュー
+Bereiche der Zentrale	Hub sections	Sections du centre	センターのセクション
+Dein Konto, Sicherheit und Verwaltung	Your account, security and administration	Ton compte, la sécurité et l’administration	アカウント、セキュリティ、管理
+Dein Konto, Sicherheit und Postfach – dazu Verwaltung je nach Recht	Your account, security and mailbox – plus administration depending on your rights	Ton compte, la sécurité et la boîte – plus l’administration selon tes droits	アカウント、セキュリティ、メールボックス – 権限に応じて管理も
+(eigener Dienst)	(own service)	(service maison)	（独自サービス）
+Mein Profil	My profile	Mon profil	マイプロフィール
+Profil, Darstellung, Sichtbarkeit	Profile, appearance, visibility	Profil, apparence, visibilité	プロフィール、表示、公開範囲
+Mails von Panel, Mastodon und Co.	Mails from the panel, Mastodon and more	E-mails du panneau, de Mastodon et autres	パネルや Mastodon などからのメール
+Unser Mastodon	Our Mastodon	Notre Mastodon	私たちの Mastodon
+Gameserver verwalten	Manage game servers	Gérer les serveurs de jeu	ゲームサーバーを管理
+Deine Startseite mit Widgets	Your start page with widgets	Ta page d’accueil avec widgets	ウィジェット付きのスタートページ
+Alle Apps und Tools	All apps and tools	Toutes les apps et outils	すべてのアプリとツール
+Mitmachen, Leute finden, zusammen feiern	Join in, meet people, celebrate together	Participer, rencontrer, fêter ensemble	参加して、仲間を見つけて、一緒に楽しむ
+Für alle, die Avatare, Welten und Kunst bauen	For everyone building avatars, worlds and art	Pour qui crée avatars, mondes et art	アバター・ワールド・アートを作るすべての人へ
+Apps & Spiele	Apps & games	Apps et jeux	アプリとゲーム
+Unsere Apps und Spiele-Begleiter	Our apps and game companions	Nos apps et compagnons de jeu	私たちのアプリとゲームのお供
+Neuigkeiten & Planung	News & planning	Actualités et planning	ニュースと予定
+Was neu ist, was kommt und wann	What is new, what is coming and when	Ce qui est nouveau, ce qui arrive et quand	新着、予定、そしていつ
+Hilfe & Infos	Help & info	Aide et infos	ヘルプと情報
+Anleitungen, Rückmeldungen, Regeln	Guides, feedback, rules	Guides, retours, règles	ガイド、フィードバック、ルール
+Links und Helfer	Links and helpers	Liens et outils	リンクとヘルパー
+Nur für dich sichtbar	Only visible to you	Visible uniquement pour toi	あなたにだけ表示
+Eigene Seiten und alles Übrige	Custom pages and everything else	Pages perso et tout le reste	独自ページとその他
+VRChat-Freunde, Welten, Avatare	VRChat friends, worlds, avatars	Amis, mondes et avatars VRChat	VRChat のフレンド、ワールド、アバター
+Termine und Treffen	Dates and meetups	Dates et rencontres	予定と集まり
+Steckbriefe der Community	Community profiles	Fiches de la communauté	コミュニティのプロフィール
+Wettbewerbe und Game-Jams	Contests and game jams	Concours et game jams	コンテストとゲームジャム
+Highlights der Woche	Highlights of the week	Temps forts de la semaine	今週のハイライト
+Leute für Projekte finden	Find people for projects	Trouver des gens pour des projets	プロジェクトの仲間探し
+Räume für Gruppen und Clubs	Spaces for groups and clubs	Espaces pour groupes et clubs	グループとクラブのスペース
+Discord-Server verwalten	Manage Discord servers	Gérer les serveurs Discord	Discord サーバーを管理
+Fursona, Minispiele, Quiz	Fursona, mini games, quiz	Fursona, mini-jeux, quiz	ファーソナ、ミニゲーム、クイズ
+Cons, Stammtische, Shops	Cons, meetups, shops	Conventions, rencontres, boutiques	コンベンション、オフ会、ショップ
+Bilder für VRChat-Welten	Images for VRChat worlds	Images pour mondes VRChat	VRChat ワールド用の画像
+Plugins, Themes, Widgets	Plugins, themes, widgets	Plugins, thèmes, widgets	プラグイン、テーマ、ウィジェット
+Anleitungen Schritt für Schritt	Step-by-step guides	Guides pas à pas	ステップごとのガイド
+Assets mit klarer Lizenz	Assets with a clear licence	Assets avec licence claire	ライセンスが明確なアセット
+Portfolios und Aufträge	Portfolios and commissions	Portfolios et commandes	ポートフォリオと依頼
+Aufträge anfragen und anbieten	Request and offer commissions	Demander et proposer des commandes	依頼の募集と提案
+Assets, Shader, Prefabs	Assets, shaders, prefabs	Assets, shaders, prefabs	アセット、シェーダー、プレハブ
+News für Creator per Mail	News for creators by e-mail	Actus pour créateurs par e-mail	クリエイター向けメールニュース
+Destiny 2: Reset, Xûr, App	Destiny 2: reset, Xûr, app	Destiny 2 : reset, Xûr, app	Destiny 2：リセット、シュール、アプリ
+Destiny 2: Builds und Guides	Destiny 2: builds and guides	Destiny 2 : builds et guides	Destiny 2：ビルドとガイド
+Android-Apps per F-Droid	Android apps via F-Droid	Apps Android via F-Droid	F-Droid で Android アプリ
+Web-API und Schlüssel	Web API and keys	API web et clés	Web API とキー
+Alle Versionen von VRC Nexus	All versions of VRC Nexus	Toutes les versions de VRC Nexus	VRC Nexus の全バージョン
+Alle Versionen und Ankündigungen	All versions and announcements	Toutes les versions et annonces	全バージョンとお知らせ
+Neuigkeiten aus dem Netz	News from the web	Actualités du web	ウェブのニュース
+Termine und Kalender-Abos	Dates and calendar subscriptions	Dates et abonnements de calendrier	予定とカレンダー購読
+Countdowns bis zum Ereignis	Countdowns to the event	Comptes à rebours jusqu’à l’événement	イベントまでのカウントダウン
+Anleitung zu den Apps	Guide to the apps	Guide des apps	アプリのガイド
+Hilfe-Artikel mit Suche	Help articles with search	Articles d’aide avec recherche	検索付きヘルプ記事
+Ideen und Fehler melden	Report ideas and bugs	Signaler idées et bugs	アイデアと不具合を報告
+Entscheidungen zu deinen Inhalten	Decisions about your content	Décisions sur ton contenu	あなたのコンテンツへの判断
+Farben, Schrift, Bausteine	Colours, type, components	Couleurs, typo, composants	色、フォント、パーツ
+Tools, News und Ressourcen	Tools, news and resources	Outils, actus et ressources	ツール、ニュース、リソース
+Links der Hubs prüfen	Check the hub links	Vérifier les liens des hubs	ハブのリンクを確認
+Daten als ZIP sichern	Back up data as ZIP	Sauvegarder les données en ZIP	データを ZIP でバックアップ
+Monatsbudget und Sparziele	Monthly budget and savings goals	Budget mensuel et objectifs d’épargne	月の予算と貯金目標
+Con-Budget und Planung	Con budget and planning	Budget et planning de convention	コンベンションの予算と計画
