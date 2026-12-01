@@ -1,5 +1,6 @@
 #!/bin/bash
-# Sandbox (nur innerhalb „unshare -m“): echtes Dovecot 2.3 + Postfix aus entpackten Paketen in einem privaten Mount-Namensraum.
+# Sandbox (nur innerhalb „unshare -m“): echtes Dovecot + Postfix in einem privaten Mount-Namensraum – entweder aus entpackten Paketen über dem
+# laufenden System (Dovecot 2.3) oder in einem eigenen Wurzelbaum (GN_SBX_ROOTFS, z. B. Ubuntu 26.04 mit Dovecot 2.4).
 # Prüft die vom Root-Script erzeugten Konfigurationen und den ganzen Ablauf mit Test-Konten (SQLite im tmpfs) – nichts davon berührt das System.
 set -u
 S=${GN_SBX_DIR:?Arbeitsordner fehlt – über mailprog_sandbox.sh starten}
@@ -7,13 +8,29 @@ SBX=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 W=${GN_SBX_REPO:?Repo fehlt – über mailprog_sandbox.sh starten}
 STAGE=${1:-all}
 mount --make-rprivate / 2>/dev/null || true
+if [ -n "${GN_SBX_ROOTFS:-}" ] && [ -z "${GN_SBX_INROOT:-}" ]; then
+    # Wurzelbaum einer anderen Distribution (z. B. Ubuntu 26.04 mit Dovecot 2.4): schreibbare Schicht im tmpfs darüber, dann dort hinein wechseln.
+    # Der Wurzelbaum selbst bleibt unverändert; Repo, Arbeitsordner und diese Skripte werden hineingebunden.
+    mount -t tmpfs tmpfs /mnt || { echo "kein tmpfs"; exit 2; }
+    mkdir -p /mnt/up /mnt/wk /mnt/root
+    mount -t overlay overlay -o "lowerdir=$GN_SBX_ROOTFS,upperdir=/mnt/up,workdir=/mnt/wk" /mnt/root || { echo "overlay über den Wurzelbaum fehlgeschlagen"; exit 2; }
+    mkdir -p /mnt/root/sbx/repo /mnt/root/sbx/work /mnt/root/sbx/scripts
+    mount -t proc proc /mnt/root/proc; mount --bind /dev /mnt/root/dev
+    mount --bind "$W" /mnt/root/sbx/repo; mount --bind "$S" /mnt/root/sbx/work; mount --bind "$SBX" /mnt/root/sbx/scripts
+    exec chroot /mnt/root env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 HOME=/root \
+        GN_SBX_INROOT=1 GN_SBX_DIR=/sbx/work GN_SBX_REPO=/sbx/repo GN_SBX_STAGE="${GN_SBX_STAGE:-mail}" bash /sbx/scripts/run.sh "$@"
+fi
 ip link set lo up 2>/dev/null || { echo "kein lo"; exit 2; }
 mount -t tmpfs tmpfs /srv || { echo "kein tmpfs"; exit 2; }
-mkdir -p /srv/o/usr-up /srv/o/usr-wk /srv/o/etc-up /srv/o/etc-wk /srv/o/var-up /srv/o/var-wk /srv/web /srv/data /srv/log
-mount -t overlay overlay -o "lowerdir=$S/mroot/usr:/usr,upperdir=/srv/o/usr-up,workdir=/srv/o/usr-wk" /usr || { echo "overlay /usr fehlgeschlagen"; exit 2; }
-mount -t overlay overlay -o "lowerdir=$S/mroot/etc:/etc,upperdir=/srv/o/etc-up,workdir=/srv/o/etc-wk" /etc || { echo "overlay /etc fehlgeschlagen"; exit 2; }
-mount -t overlay overlay -o "lowerdir=$S/mroot/var:/var,upperdir=/srv/o/var-up,workdir=/srv/o/var-wk" /var || { echo "overlay /var fehlgeschlagen"; exit 2; }
+mkdir -p /srv/web /srv/data /srv/log
+if [ -z "${GN_SBX_INROOT:-}" ]; then   # entpackte Pakete über das laufende System legen (nur in diesem Namensraum)
+    mkdir -p /srv/o/usr-up /srv/o/usr-wk /srv/o/etc-up /srv/o/etc-wk /srv/o/var-up /srv/o/var-wk
+    mount -t overlay overlay -o "lowerdir=$S/mroot/usr:/usr,upperdir=/srv/o/usr-up,workdir=/srv/o/usr-wk" /usr || { echo "overlay /usr fehlgeschlagen"; exit 2; }
+    mount -t overlay overlay -o "lowerdir=$S/mroot/etc:/etc,upperdir=/srv/o/etc-up,workdir=/srv/o/etc-wk" /etc || { echo "overlay /etc fehlgeschlagen"; exit 2; }
+    mount -t overlay overlay -o "lowerdir=$S/mroot/var:/var,upperdir=/srv/o/var-up,workdir=/srv/o/var-wk" /var || { echo "overlay /var fehlgeschlagen"; exit 2; }
+fi
 mount -t tmpfs tmpfs /run
+echo "== Umgebung: $(. /etc/os-release; echo "$PRETTY_NAME") · Dovecot $(dovecot --version 2>/dev/null) · Postfix $(postconf -d -h mail_version 2>/dev/null) · PHP $(php -r 'echo PHP_VERSION;') · $(nginx -v 2>&1)"
 mkdir -p /run/php
 # Benutzer
 add() { grep -q "^$1:" /etc/passwd || { echo "$1:x:$2:$2::$3:/usr/sbin/nologin" >> /etc/passwd; echo "$1:x:$2:" >> /etc/group; }; }
@@ -96,6 +113,7 @@ runuser -u ghostnode -- env PHP_CLI_SERVER_WORKERS=3 php -S 127.0.0.1:18080 /srv
 WEBPID=$!; RCPID=""
 mkdir -p /var/vmail; chown vmail:vmail /var/vmail; chmod 700 /var/vmail
 mkdir -p /var/lib/dovecot /run/dovecot
+mkdir -p /var/spool/postfix/private; chown postfix:root /var/spool/postfix/private; chmod 700 /var/spool/postfix/private   # wie nach der Paket-Installation (Dovecot legt dort nur seine Sockets ab)
 cleanup() { dovecot stop >/dev/null 2>&1; command postfix stop >/dev/null 2>&1; [ -n "${WEBPID:-}" ] && kill "$WEBPID" 2>/dev/null; [ -n "${RCPID:-}" ] && kill "$RCPID" 2>/dev/null; return 0; }
 trap cleanup EXIT; trap 'exit 143' TERM INT
 dovecot -c /etc/dovecot/dovecot.conf > /srv/log/dovecot-start.log 2>&1; sleep 1

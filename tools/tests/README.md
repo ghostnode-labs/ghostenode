@@ -474,10 +474,11 @@ php my.php tools/tests/mailprog_test.php        # gleiche Tests gegen ein lokale
 bash tools/tests/mailprog_root_test.sh          # Dovecot/Postfix/Roundcube mit Mocks (läuft auch in server_root_test.sh)
 ```
 
-Zusätzlich (von Hand, nicht Teil der normalen Läufe): `bash tools/tests/sandbox/mailprog_sandbox.sh` startet ein **echtes** Dovecot 2.3, Postfix und
+Zusätzlich (von Hand, nicht Teil der normalen Läufe): `bash tools/tests/sandbox/mailprog_sandbox.sh` startet ein **echtes** Dovecot, Postfix und
 Roundcube aus entpackten Paketen bzw. dem geprüften Archiv in einem privaten Namensraum (eigene Mounts, Prozesse, Netz) und spielt Anmeldung, Senden,
 Zustellung, Spam-Ordner, Abwesenheitsnotiz und die Webmail-Anmeldung über OIDC mit Test-Konten durch – braucht root und Netz für die Downloads,
-installiert und verändert nichts am System, keine echten Konten.
+installiert und verändert nichts am System, keine echten Konten. Ohne Option: Pakete der laufenden Distribution (Ubuntu 24.04: Dovecot 2.3);
+`--release=26.04` baut einen eigenen Wurzelbaum von Ubuntu 26.04 (Dovecot 2.4, Postfix 3.10, PHP 8.5, nginx 1.28) und lässt alle Stufen darin laufen.
 
 Geprüft werden Migration 8 (`mail_app_pw`, `mail_submit_log`, `mail_auth_fail`), App-Passwörter (nur als Hash, einmal sichtbar, widerrufen, höchstens 10),
 Anmeldung der Mail-Programme (nie das Webseiten-Passwort, Rechte je Dienst, Herkunft: App-Passwort nur von außen / Sitzungspasswort nur vom Webmailer,
@@ -486,5 +487,6 @@ für die Dienst-App „roundcube“ (`userinfo`), die gemeinsame Tagesgrenze üb
 Apple-Profil (gültiges XML, Escaping, keine Passwörter) und die Karte im Postfach; im Root-Script: Dovecot nur TLS, kein PAM/keine System-Konten, IMAP/POP3
 nur 993/995, Filter nur lokal, Submission nur angemeldet + TLS + eigene Absender + Policy vor dem `permit`, Port 25 weiter ohne Anmeldung, Listen (ungültige
 Zeilen verworfen), Helfer gegen eine Attrappe der Webseite (Rückgaben 0/1/111, nichts über Argumente), Geheimnisse nie auf dem Bildschirm/in Befehlszeilen,
-ufw + geschützte Ports, an/aus/idempotent, Dovecot 2.4 abgelehnt, Roundcube: feste Version, Prüfsumme + Signatur (falsch/fremd/fehlend → Abbruch),
+ufw + geschützte Ports, an/aus/idempotent, Dovecot 2.4 (eigene Konfigurations-Sprache, `passdb lua` statt checkpassword, Umstieg 2.3 → 2.4 und zurück,
+unbekannte Version abgelehnt), eigener fail2ban-Filter (2.3 + 2.4, keine eingeschleusten Treffer), Roundcube: feste Version, Prüfsumme + Signatur (falsch/fremd/fehlend → Abbruch),
 Konfiguration ohne Geheimnisse, nginx-Block, OIDC-App, Backup-Hook, Doku = Script (Version, Prüfsumme, Fingerabdruck).

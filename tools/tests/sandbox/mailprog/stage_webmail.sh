@@ -70,17 +70,27 @@ chk "Roundcube leitet zur Anmeldung der Webseite (authorize, PKCE S256, nonce, s
 chk "Rückleitung genau auf index.php/login/oauth (so ist die App registriert)" '[[ "$CB" == http://127.0.0.1:18090/index.php/login/oauth\?code=* ]]' "$CB"
 chk "anna (mail.webmail): Roundcube meldet an und geht ins Postfach" '[[ "$r" == *_task=mail* ]]' "$r | $(tail -3 /srv/rclog/errors.log 2>/dev/null | cut -c1-300)"
 sleep 1
-chk "Dovecot: Anmeldung des Webmailers als u<ID>@mailbox… von 127.0.0.1 über TLS" 'grep -q "imap-login: Info: Login: user=<u'"$UA"'@mailbox.ghostnode.invalid>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, .*TLS" /var/log/dovecot.log' "$(tail -3 /var/log/dovecot.log)"
+chk "Dovecot: Anmeldung des Webmailers als u<ID>@mailbox… von 127.0.0.1 über TLS" 'grep -Eq "imap-login: Info: (Login|Logged in): user=<u'"$UA"'@mailbox.ghostnode.invalid>, method=PLAIN, rip=127.0.0.1, lip=127.0.0.1, .*TLS" /var/log/dovecot.log' "$(tail -3 /var/log/dovecot.log)"
 b=$(curl -s -m 40 -b /srv/jarA -c /srv/jarA 'http://127.0.0.1:18090/?_task=mail&_mbox=INBOX');
 chk "Postfach-Seite lädt, zeigt die eigene Adresse, GhostNode-Look ist eingebunden" '[[ "$b" == *"anna@example.org"* && "$b" == *"ghostnode_look/ghostnode.css"* && "$b" == *"ghostnode_look/ghostnode.js"* ]]' "$(echo "$b" | head -c 300)"
 l=$(curl -s -m 40 -b /srv/jarA -c /srv/jarA -H 'X-Roundcube-Request: 1' 'http://127.0.0.1:18090/?_task=mail&_action=list&_mbox=INBOX&_remote=1')
 chk "Nachrichtenliste über IMAP (zweite Verbindung mit demselben Sitzungspasswort)" '[[ "$l" == *"exec"* || "$l" == *"env"* ]]' "$(echo "$l" | head -c 200)"
 sv=$(curl -s -m 40 -b /srv/jarA -c /srv/jarA 'http://127.0.0.1:18090/?_task=settings&_action=plugin.managesieve')
-chk "Filter-Seite (managesieve-Plugin) verbindet sich mit Dovecot (kein Verbindungsfehler)" '[[ "$sv" != *"Unable to connect"* && "$sv" != *"Verbindung zum Server"*"fehlgeschlagen"* ]] && grep -q "managesieve-login: Info: Login: user=<u'"$UA"'@mailbox.ghostnode.invalid>" /var/log/dovecot.log' "$(grep managesieve /var/log/dovecot.log | tail -2)"
+chk "Filter-Seite (managesieve-Plugin) verbindet sich mit Dovecot (kein Verbindungsfehler)" '[[ "$sv" != *"Unable to connect"* && "$sv" != *"Verbindung zum Server"*"fehlgeschlagen"* ]] && grep -Eq "managesieve-login: Info: (Login|Logged in): user=<u'"$UA"'@mailbox.ghostnode.invalid>" /var/log/dovecot.log' "$(grep managesieve /var/log/dovecot.log | tail -2)"
 n=$(runuser -u ghostnode -- php -r 'require "/srv/web/inc/core/auth.php"; require "/srv/web/inc/modules/mailprog.php"; $s = site_db()->query("SELECT COUNT(*) FROM audit_log WHERE action = \"Webmail: angemeldet\""); echo $s->fetchColumn();')
 chk "Webseite protokolliert die Webmail-Anmeldung" '[ "$n" -ge 2 ]' "$n"
 r=$(login "$UB" /srv/jarB)
 chk "bert (ohne mail.webmail): Webseite gibt keinen Code aus" '[ "$r" = DENIED ]' "$r"
 chk "kein Geheimnis im Roundcube-Protokoll außerhalb des Debug-Protokolls" '! grep -rqsF -e "$SEC" /srv/rclog/errors.log /srv/log/rc.log /var/log/dovecot.log' "-"
 echo "   Roundcube-Fehlerprotokoll: $(cat /srv/rclog/errors.log 2>/dev/null | wc -l) Zeilen · open_basedir-Meldungen: $(grep -c open_basedir /srv/rclog/errors.log /srv/log/rc.log 2>/dev/null | paste -sd" " -)"; grep -h open_basedir /srv/rclog/errors.log /srv/log/rc.log 2>/dev/null | sed "s/.*open_basedir restriction in effect. //" | sort | uniq -c | head -8
+# nginx-Blöcke des Root-Scripts (Webmail, autoconfig/autodiscover) mit dem nginx dieser Umgebung prüfen
+if command -v nginx >/dev/null 2>&1 && [ -f /etc/nginx/fastcgi_params ]; then
+    mkdir -p /srv/ngx/sites /srv/ngx/logs /srv/ngx/tmp /etc/nginx/sites-enabled /var/www/letsencrypt
+    ( RCW_DIR=/var/www/roundcube; rcw_nginx_text 1 ) | sed "s#/var/log/nginx/#/srv/ngx/logs/#g" > /srv/ngx/sites/webmail.conf
+    MP_AUTO_SITE=/srv/ngx/sites/ghostnode-mailauto.conf; mp_auto_site 1
+    cp /etc/nginx/fastcgi_params /srv/ngx/
+    printf 'pid /srv/ngx/nginx.pid; error_log /srv/ngx/logs/error.log;\nevents {}\nhttp {\n    client_body_temp_path /srv/ngx/tmp; proxy_temp_path /srv/ngx/tmp; fastcgi_temp_path /srv/ngx/tmp; uwsgi_temp_path /srv/ngx/tmp; scgi_temp_path /srv/ngx/tmp;\n    access_log off;\n    include /srv/ngx/sites/*.conf;\n}\n' > /srv/ngx/nginx.conf
+    r=$(command nginx -t -c /srv/ngx/nginx.conf 2>&1)
+    chk "nginx -t: Blöcke für Webmail und autoconfig/autodiscover ($(command nginx -v 2>&1 | sed 's/.*: //'))" '[[ "$r" == *"test is successful"* ]] && grep -q "server_name mail.example.org" /srv/ngx/sites/webmail.conf && grep -q "autoconfig.example.org" /srv/ngx/sites/ghostnode-mailauto.conf' "$r"
+fi
 echo "== Ergebnis: $P ok, $F Fehler"

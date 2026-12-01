@@ -34,7 +34,7 @@ step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() {
 die() { echo "DIE $*" >> "$OUT"; exit 1; }
 svc() { echo "svc $*" >> "$LOG"; }; is_active() { return 0; }
 ufw() { echo "ufw $*" >> "$LOG"; }; docker() { return 1; }
-apt-get() { echo "apt-get $*" >> "$LOG"; [ -x "$MP_POLICY_RC" ] && sh "$MP_POLICY_RC" >/dev/null 2>&1; echo "policy-rc=$?" >> "$LOG"; for a in "$@"; do case "$a" in dovecot-*) touch "$T/pkg-$a" ;; esac; done; }
+apt-get() { echo "apt-get $*" >> "$LOG"; [ -f "$T/apt-bad" ] && return 100; [ -x "$MP_POLICY_RC" ] && sh "$MP_POLICY_RC" >/dev/null 2>&1; echo "policy-rc=$?" >> "$LOG"; for a in "$@"; do case "$a" in dovecot-*) touch "$T/pkg-$a" ;; esac; done; }
 install_quiet() { echo "install_quiet $*" >> "$LOG"; }
 dpkg() { if [ "$1" = --compare-versions ]; then command dpkg "$@"; return; fi; [ -f "$T/pkg-$2" ]; }; debconf-set-selections() { cat >> "$LOG"; }
 postfix() { echo "postfix $*" >> "$LOG"; [ ! -f "$T/postfix-bad" ]; }; postqueue() { echo "Mail queue is empty"; }
@@ -69,10 +69,10 @@ MAIL_CONF=$CONF_DIR/mail.conf; MAIL_RCPT_MAP=$PF_POSTFIX_DIR/gn_recipients; MAIL
 MAIL_DKIM_DIR=$T/dkim; MAIL_RSPAMD_DIR=$T/rspamd; MAIL_CRON=$T/cron.d/ghostnode-mail; MAIL_F2B=$T/f2b/jail.d/ghostnode-mail.conf; MAIL_CERT_DIR=$T/le/ghostnode
 MP_CONF=$CONF_DIR/mailprog.conf; MP_ENV=$CONF_DIR/mailprog.env; MP_RUN_DIR=$T/etc-mail; MP_HELPER_SECRET=$MP_RUN_DIR/mail-auth.secret
 MP_DOVECOT_DIR=$T/dovecot; MP_DOVECOT_USERS=$MP_DOVECOT_DIR/gn-users; MP_SIEVE_DIR=$T/sieve; MP_LIB=$T/lib; MP_HELPER=$MP_LIB/gn-mail-auth; MP_VMAIL_DIR=$T/vmail
-MP_ALIAS_MAP=$PF_POSTFIX_DIR/gn_mailprog_alias; MP_SENDER_MAP=$PF_POSTFIX_DIR/gn_mailprog_senders; MP_F2B=$T/f2b/jail.d/ghostnode-mailprog.conf; MP_BACKUP_HOOK=$CONF_DIR/backup.d/mailprog.sh
+MP_ALIAS_MAP=$PF_POSTFIX_DIR/gn_mailprog_alias; MP_SENDER_MAP=$PF_POSTFIX_DIR/gn_mailprog_senders; MP_F2B=$T/f2b/jail.d/ghostnode-mailprog.conf; MP_F2B_FILTER=$T/f2b/filter.d/ghostnode-dovecot.conf; MP_HELPER_LUA=$MP_LIB/gn-mail-auth.lua; MP_BACKUP_HOOK=$CONF_DIR/backup.d/mailprog.sh
 MP_AUTO_SITE=$T/nginx/ghostnode-mailauto.conf; MP_POLICY_RC=$T/policy-rc.d
 RCW_DIR=$T/www/roundcube; RCW_STATE=$T/rcstate; RCW_LOG=$T/rclog; RCW_ENV=$CONF_DIR/roundcube.env; RCW_ENV_RUN=$MP_RUN_DIR/roundcube.env; RCW_SITE=$T/nginx/ghostnode-webmail.conf; RCW_SOCK=$T/run/roundcube.sock
-mkdir -p "$PF_POSTFIX_DIR" "$T/state" "$T/cron.d" "$T/f2b/jail.d" "$MP_DOVECOT_DIR" "$T/nginx" "$T/www" "$T/run" "$T/dkim" "$T/rspamd/local.d"
+mkdir -p "$PF_POSTFIX_DIR" "$T/state" "$T/cron.d" "$T/f2b/jail.d" "$T/f2b/filter.d" "$MP_DOVECOT_DIR" "$T/nginx" "$T/www" "$T/run" "$T/dkim" "$T/rspamd/local.d"
 echo k > "$T/dkim/example.org.gn2026.key"; : > "$T/rspamd/local.d/dkim_signing.conf"
 cat > "$T/master.orig" <<'EOF'
 # Postfix master process configuration file (Ausschnitt wie Debian, submission von Hand eingeschaltet)
@@ -202,7 +202,7 @@ grep -q '^# erzeugt von ghostnode-root.sh' "$MP_DOVECOT_DIR/dovecot.conf" && gre
 for p in 993 995 587 465; do grep -q "ufw allow $p/tcp comment Mail-Programme" "$LOG" || { false; break; }; done; t $(( $? == 0 )) "programme an: ufw öffnet 993, 995, 587, 465"
 grep -q '^587 ' "$PF_POSTFIX_DIR/master.cf" && grep -q "^$MP_LMTP_DOMAIN lmtp:unix:private/dovecot-lmtp" "$PF_TRANSPORT_MAP" && grep -q '^virtual_alias_maps' "$PF_POSTFIX_DIR/main.cf" && grep -q 'postfix check' "$LOG"; t $(( $? == 0 )) "programme an: Postfix mit Submission, LMTP-Transport, Kopie – geprüft mit postfix check"
 grep -q 'svc enable dovecot' "$LOG" && grep -q 'svc restart dovecot' "$LOG" && grep -q 'mailprog.php set --programme=1' "$LOG"; t $(( $? == 0 )) "programme an: Dovecot gestartet, Webseite eingeschaltet (mailprog_on)"
-[ -f "$MP_F2B" ] && grep -q '^\[dovecot\]' "$MP_F2B" && [ -f "$MP_BACKUP_HOOK" ] && grep -q 'mail-postfaecher.tar.gz' "$MP_BACKUP_HOOK" && grep -q 'webmail-datenbank.tar.gz' "$MP_BACKUP_HOOK" && bash -n "$MP_BACKUP_HOOK"; t $(( $? == 0 )) "programme an: fail2ban-Jail dovecot, Backup-Hook (Maildir + Webmail-Datenbank)"
+[ -f "$MP_F2B" ] && grep -q '^\[ghostnode-dovecot\]' "$MP_F2B" && grep -q '^filter = ghostnode-dovecot$' "$MP_F2B" && [ -f "$MP_F2B_FILTER" ] && [ -f "$MP_BACKUP_HOOK" ] && grep -q 'mail-postfaecher.tar.gz' "$MP_BACKUP_HOOK" && grep -q 'webmail-datenbank.tar.gz' "$MP_BACKUP_HOOK" && bash -n "$MP_BACKUP_HOOK"; t $(( $? == 0 )) "programme an: fail2ban-Jail dovecot, Backup-Hook (Maildir + Webmail-Datenbank)"
 [ -f "$MP_AUTO_SITE" ] && grep -q 'server_name autoconfig.example.org autodiscover.example.org;' "$MP_AUTO_SITE" && grep -qF 'location = /mail/config-v1.1.xml { proxy_pass http://127.0.0.1:18080; proxy_set_header Host example.org;' "$MP_AUTO_SITE" && grep -qF 'location ~* ^/autodiscover/autodiscover\.xml$ { proxy_pass http://127.0.0.1:18080; proxy_set_header Host example.org;' "$MP_AUTO_SITE" && ! grep -q 'proxy_pass http://[^;]*/' "$MP_AUTO_SITE" && grep -q 'location / { return 404; }' "$MP_AUTO_SITE" && ! grep -q 'listen 443' "$MP_AUTO_SITE"; t $(( $? == 0 )) "programme an: nginx-Block autoconfig/autodiscover (nur die zwei Pfade; HTTPS erst, wenn die Namen im Zertifikat stehen)"
 S2=$(cat "$MP_HELPER_SECRET"); ! grep -qF "$S2" "$T/screen.txt" "$OUT" "$LOG"; t $(( $? == 0 )) "Geheimnis steht weder auf dem Bildschirm noch in einer Befehlszeile"
 FW_PROT_CACHE=""; p=$(fw_protected); for x in 993 995 587 465; do grep -q "^$x " <<<"$p" || { false; break; }; done; t $(( $? == 0 )) "an: 993/995/587/465 sind geschützte System-Ports"
@@ -214,10 +214,66 @@ o=$(mp_dns); grep -q '_imaps._tcp.example.org.' <<<"$o" && grep -q '0 1 993 mail
 touch "$T/ports-open"; mkdir -p /tmp >/dev/null; : > "$OUT"; mp_check >/dev/null 2>&1; grep -q 'OK Port 993 offen' "$OUT" && grep -q 'OK Zertifikat für mail.example.org' "$OUT" && ! grep -qi 'app-passwort.*getestet\|LOGIN' "$LOG"; t $(( $? == 0 )) "mail check: nur Dienste, Ports, Zertifikat – keine Anmeldung"
 rm -f "$T/ports-open"; : > "$OUT"; ! mp_check >/dev/null 2>&1 && grep -q 'WARN Port 993 lauscht nicht' "$OUT"; t $(( $? == 0 )) "mail check: geschlossener Port wird gemeldet"
 
+# ---- fail2ban: eigener Filter (Dovecot 2.3 + 2.4), kein Sperren fremder IPs über eingeschleuste Texte
+python3 -I - "$MP_F2B_FILTER" <<'PY'; t $(( $? == 0 )) "fail2ban-Filter: Fehlanmeldungen von Dovecot 2.3 und 2.4 (Datei + Journal, IPv4/IPv6) erkannt; Erfolg, Abbruch ohne Versuch und eingeschleuster Text nicht"
+import re, sys
+rx = None
+for l in open(sys.argv[1], encoding='utf-8'):
+    if l.startswith('failregex = '): rx = l[len('failregex = '):].strip()
+assert rx and rx.startswith('^'), 'Filter muss am Zeilenanfang verankert sein'
+rx = re.compile(rx.replace('<HOST>', r'(?P<host>[0-9A-Fa-f:.]+)'))
+hit = {
+ ' pop3-login: Info: Login aborted: Connection closed (auth failed, 1 attempts in 2 secs) (auth_failed): user=<bert@example.org>, method=PLAIN, rip=198.51.100.9, lip=10.99.0.1, TLS, session=<e5>': '198.51.100.9',
+ ' host dovecot[123]: imap-login: Login aborted: Connection closed (auth failed, 3 attempts in 9 secs) (auth_failed): user=<bert@example.org>, method=PLAIN, rip=2001:db8::7, lip=2001:db8::1, TLS, session=<e5>': '2001:db8::7',
+ ' host dovecot[99]: pop3-login: Disconnected: Connection closed (auth failed, 1 attempts in 2 secs): user=<bert@example.org>, method=PLAIN, rip=198.51.100.9, lip=127.0.0.1, TLS, session=<w>': '198.51.100.9',
+ ' host dovecot[99]: imap-login: Aborted login (auth failed, 2 attempts in 4 secs): user=<x@example.org>, method=LOGIN, rip=203.0.113.4, lip=127.0.0.1, TLS, session=<a>': '203.0.113.4',
+}
+miss = [
+ ' host dovecot[1]: imap-login: Logged in: user=<u1@mailbox.ghostnode.invalid>, method=PLAIN, rip=198.51.100.9, lip=127.0.0.1, mpid=636, TLS, session=<T>',
+ ' host dovecot[1]: imap-login: Login: user=<u1@mailbox.ghostnode.invalid>, method=PLAIN, rip=198.51.100.9, lip=127.0.0.1, mpid=1, TLS, session=<T>',
+ ' host dovecot[1]: imap-login: Login aborted: Connection closed (no auth attempts in 0 secs) (no_auth_attempts): user=<>, rip=198.51.100.9, lip=127.0.0.1, TLS, session=<T>',
+ ' host dovecot[1]: lmtp(u1@mailbox.ghostnode.invalid)<1><x>: sieve: msgid=<imap-login: Login aborted: x (auth failed, 1 attempts) (auth_failed): user=<a>, rip=8.8.8.8, lip=1.1.1.1>: stored mail into mailbox',
+ ' host postfix/smtpd[1]: NOQUEUE: reject: RCPT from x[9.9.9.9]: imap-login: Disconnected (auth failed, 1 attempts): user=<a>, rip=8.8.8.8, lip=1.1.1.1',
+]
+for l, ip in hit.items():
+    m = rx.search(l); assert m and m.group('host') == ip, 'nicht erkannt: ' + l
+for l in miss:
+    assert not rx.search(l), 'fälschlich erkannt: ' + l
+PY
+
+# ---- Dovecot 2.4 (Debian 13, Ubuntu 26.04): andere Konfigurations-Sprache, Anmeldung über passdb lua statt checkpassword
+mp_dovecot_conf 2.4 > "$T/dc24.conf"
+has "$T/dc24.conf" '^dovecot_config_version = 2\.4\.0$' && has "$T/dc24.conf" '^dovecot_storage_version = 2\.4\.0$' && has "$T/dc24.conf" '^mail_driver = maildir$' && has "$T/dc24.conf" '^mail_path = ~/Maildir$'; t $(( $? == 0 )) "Dovecot 2.4: Kopf (dovecot_config_version/-storage_version), mail_driver/mail_path"
+has "$T/dc24.conf" '^ssl = required$' && has "$T/dc24.conf" '^ssl_min_protocol = TLSv1.2$' && has "$T/dc24.conf" '^auth_allow_cleartext = no$' && hasf "$T/dc24.conf" "ssl_server_cert_file = $MAIL_CERT_DIR/fullchain.pem" && hasf "$T/dc24.conf" "ssl_server_key_file = $MAIL_CERT_DIR/privkey.pem" && ! has "$T/dc24.conf" '^ssl_cert|^ssl_key|disable_plaintext_auth|mail_location'; t $(( $? == 0 )) "Dovecot 2.4: TLS Pflicht (≥ 1.2), Zertifikat des Mailservers, kein Klartext – keine 2.3-Schreibweisen"
+[ "$(grep -c '^passdb ' "$T/dc24.conf")" = 1 ] && [ "$(grep -c '^userdb ' "$T/dc24.conf")" = 1 ] && has "$T/dc24.conf" '^passdb lua \{$' && hasf "$T/dc24.conf" "  lua_file = $MP_HELPER_LUA" && has "$T/dc24.conf" '^userdb passwd-file \{$' && hasf "$T/dc24.conf" "  passwd_file_path = $MP_DOVECOT_USERS" && ! has "$T/dc24.conf" 'passdb (pam|passwd|static|oauth2)|userdb (passwd|static) |^!include|checkpassword|auth-master|master_user|passdb .*master'; t $(( $? == 0 )) "Dovecot 2.4: genau eine Anmelde-Quelle (Lua → Webseite) – kein PAM, keine System-Konten, kein Include, kein Master-Benutzer"
+has "$T/dc24.conf" '^auth_mechanisms = plain login$' && has "$T/dc24.conf" '^auth_verbose_passwords = no$' && has "$T/dc24.conf" '^auth_cache_size = 0$' && awk '/^service auth-worker \{/{f=1} f&&/user = dovecot/{a=1} f&&/^\}/{f=0} END{exit !a}' "$T/dc24.conf"; t $(( $? == 0 )) "Dovecot 2.4: nur PLAIN/LOGIN über TLS, keine Passwörter im Protokoll, kein Zwischenspeicher, auth-worker (Lua) läuft als dovecot statt root"
+awk '/inet_listener imap \{/{f=1} f&&/port = 0/{a=1} /inet_listener imaps \{/{f=0;g=1} g&&/port = 993/{b=1} /inet_listener pop3 \{/{g=0;h=1} h&&/port = 0/{c=1} /inet_listener pop3s \{/{h=0;i=1} i&&/port = 995/{d=1} END{exit !(a&&b&&c&&d)}' "$T/dc24.conf" \
+    && awk '/inet_listener sieve \{/{f=1} f&&/listen = 127.0.0.1/{a=1} f&&/port = 4190/{b=1} f&&/\}/{f=0} END{exit !(a&&b)}' "$T/dc24.conf" \
+    && awk '/private\/dovecot-lmtp \{/{f=1} f&&/mode = 0600/{a=1} f&&/user = postfix/{b=1} f&&/\}/{f=0} /private\/auth \{/{g=1} g&&/mode = 0660/{c=1} g&&/user = postfix/{d=1} g&&/\}/{g=0} END{exit !(a&&b&&c&&d)}' "$T/dc24.conf"; t $(( $? == 0 )) "Dovecot 2.4: IMAP nur 993, POP3 nur 995, Filter nur 127.0.0.1, Sockets nur für Postfix"
+has "$T/dc24.conf" '^quota "User quota" \{$' && has "$T/dc24.conf" '^  storage_size = 1024M$' && has "$T/dc24.conf" '^sieve_max_redirects = 0$' && hasf "$T/dc24.conf" "  path = $MP_SIEVE_DIR/spam.sieve" && has "$T/dc24.conf" '^  type = before$' && has "$T/dc24.conf" 'special_use = \\Junk' && has "$T/dc24.conf" '^first_valid_uid = 5000$' && has "$T/dc24.conf" '^last_valid_uid = 5000$' && hasf "$T/dc24.conf" "home:default = $MP_VMAIL_DIR/%{user | username}"; t $(( $? == 0 )) "Dovecot 2.4: Speichergrenze, Spam-Filter vor eigenen Regeln, kein Weiterleiten, Sonder-Ordner, nur der Benutzer vmail"
+! grep -qiE 'secret|passwor[dt] *=' "$T/dc24.conf"; t $(( $? == 0 )) "Dovecot-2.4-Konfiguration enthält keine Geheimnisse"
+mp_dovecot_conf 2.3 | cmp -s - "$T/dc.conf" && [ "$(mp_dovecot_conf | head -3)" = "$(head -3 "$T/dc.conf")" ]; t $(( $? == 0 )) "Dovecot 2.3: Konfiguration unverändert (Version aus „dovecot --version“)"
+mp_helper_lua > "$T/helper.lua"
+hasf "$T/helper.lua" "local SECRET_FILE = \"$MP_HELPER_SECRET\"" && hasf "$T/helper.lua" 'local URL = "http://127.0.0.1:18080/mailauth.php"' && hasf "$T/helper.lua" 'local HOST = "example.org"' && hasf "$T/helper.lua" 'r:add_header("X-GN-Mail-Auth", s)' && hasf "$T/helper.lua" 'function auth_password_verify(req, password)'; t $(( $? == 0 )) "Lua-Helfer: fragt mailauth.php am internen Apache (127.0.0.1) mit dem Geheimnis aus der Datei"
+hasf "$T/helper.lua" 'local MAILBOX = "^OK (u[1-9][0-9]*@mailbox%.ghostnode%.invalid)\n?$"' && hasf "$T/helper.lua" 'elseif code == 403 then' && [ "$(grep -c 'PASSDB_RESULT_OK' "$T/helper.lua")" = 1 ] && [ "$(grep -c 'PASSDB_RESULT_INTERNAL_FAILURE' "$T/helper.lua")" = 3 ] && hasf "$T/helper.lua" 'return dovecot.auth.PASSDB_RESULT_USER_UNKNOWN'; t $(( $? == 0 )) "Lua-Helfer: angenommen nur bei 200 + erwartetem Postfach-Namen, 403 = abgelehnt, alles andere = vorübergehender Fehler; kein Nachschlagen ohne Passwort"
+! grep -qE 'os\.execute|io\.popen|i_info|i_debug|print\(|loadstring|dofile' "$T/helper.lua" && ! grep -q "$S1" "$T/helper.lua"; t $(( $? == 0 )) "Lua-Helfer: startet kein Programm, schreibt nichts ins Protokoll, enthält das Geheimnis nicht"
+if command -v luac >/dev/null 2>&1; then luac -p "$T/helper.lua"; t $(( $? == 0 )) "Lua-Helfer: gültiges Lua (luac -p)"; fi
+# Umstieg der Distribution (2.3 → 2.4) bei eingeschalteten Mail-Programmen: „ghostnode update“ stellt alles um
+ARGS=(programme an); ( cmd_mailprog ) >/dev/null 2>&1; mp_on && [ -x "$MP_HELPER" ]; t $(( $? == 0 )) "(an mit Dovecot 2.3 für den Umstieg)"
+DOVE_VER="2.4.2 (0962ed2104)"; rm -f "$T/pkg-dovecot-auth-lua"; : > "$LOG"; : > "$OUT"; ( setup_postbox ) >/dev/null 2>&1; rc=$?
+[ $rc = 0 ] && grep -q '^dovecot_config_version = 2.4.0$' "$MP_DOVECOT_DIR/dovecot.conf" && grep -q 'apt-get install -y -qq dovecot-auth-lua' "$LOG" && [ -f "$MP_HELPER_LUA" ] && [ ! -e "$MP_HELPER" ] && [ ! -e "$MP_LIB/gn-mail-auth.php" ] && grep -q 'svc restart dovecot' "$LOG" && grep -q "doveconf -c $MP_DOVECOT_DIR/dovecot.conf.gn -n" "$LOG"; t $(( $? == 0 )) "Dovecot 2.4: dovecot-auth-lua installiert, 2.4-Konfiguration (geprüft) + Lua-Helfer, alter Helfer entfernt, Dovecot neu gestartet ($(grep -m1 -E '^(DIE|WARN)' "$OUT"))"
+[ "$(stat -c %a "$MP_HELPER_LUA")" = 644 ] && grep -q '^# Paket-Vorgabe' "$MP_DOVECOT_DIR/dovecot.conf.gn-orig" && grep -q '^587 ' "$PF_POSTFIX_DIR/master.cf"; t $(( $? == 0 )) "Dovecot 2.4: Lua-Datei 0644 (ohne Geheimnis), Original-Sicherung bleibt, Postfix-Teil unverändert"
+: > "$LOG"; ( setup_postbox ) >/dev/null 2>&1; ! grep -q 'svc restart dovecot\|apt-get install' "$LOG"; t $(( $? == 0 )) "Dovecot 2.4: zweiter Lauf ändert nichts (kein Neustart, keine Installation)"
+ARGS=(programme aus); ( cmd_mailprog ) >/dev/null 2>&1; ARGS=(programme an); : > "$LOG"; : > "$OUT"; ( cmd_mailprog ) > "$T/screen24.txt" 2>&1; rc=$?
+[ $rc = 0 ] && mp_on && ! grep -qF "$(cat "$MP_HELPER_SECRET")" "$T/screen24.txt" "$OUT" "$LOG" "$MP_HELPER_LUA" "$MP_DOVECOT_DIR/dovecot.conf"; t $(( $? == 0 )) "Dovecot 2.4: aus und wieder an; Geheimnis weder auf dem Bildschirm noch in Befehlszeile, Lua-Datei oder Konfiguration"
+touch "$T/apt-bad"; rm -f "$T/pkg-dovecot-auth-lua"; ARGS=(programme aus); ( cmd_mailprog ) >/dev/null 2>&1; ARGS=(programme an); : > "$OUT"; ( cmd_mailprog ) >/dev/null 2>&1; rc=$?; rm -f "$T/apt-bad"
+[ $rc != 0 ] && ! mp_on && grep -q 'dovecot-auth-lua ließ sich nicht installieren' "$OUT"; t $(( $? == 0 )) "Dovecot 2.4 ohne dovecot-auth-lua: klare Meldung, Mail-Programme bleiben aus"
+DOVE_VER="2.3.21 (47349e2482)"; ( cmd_mailprog ) >/dev/null 2>&1; mp_on && [ -x "$MP_HELPER" ] && [ ! -e "$MP_HELPER_LUA" ] && grep -q '^  driver = checkpassword$' "$MP_DOVECOT_DIR/dovecot.conf"; t $(( $? == 0 )) "(zurück auf Dovecot 2.3: checkpassword-Helfer wieder da, Lua-Datei weg)"
+
 # ---- Fehlerfälle beim Einschalten: nichts Halbes
 rm -f "$MP_CONF"; ( mp_load; MP_ON=0; mp_save ); cp "$T/master.orig" "$PF_POSTFIX_DIR/master.cf"; ( setup_postbox ) >/dev/null 2>&1
-DOVE_VER="2.4.1 (7d8c0e5759)"; : > "$OUT"; : > "$LOG"; ARGS=(programme an); ( cmd_mailprog ) >/dev/null 2>&1; rc=$?
-[ $rc != 0 ] && ! mp_on && grep -q 'Dovecot 2.4 wird noch nicht unterstützt' "$OUT" && ! grep -q '^587 ' "$PF_POSTFIX_DIR/master.cf" && ! grep -q 'ufw allow 993' "$LOG"; t $(( $? == 0 )) "Dovecot 2.4 (andere Konfigurations-Sprache): abgelehnt, Mailserver läuft wie vorher, keine Ports"
+DOVE_VER="2.5.0 (abcdef)"; : > "$OUT"; : > "$LOG"; ARGS=(programme an); ( cmd_mailprog ) >/dev/null 2>&1; rc=$?
+[ $rc != 0 ] && ! mp_on && grep -q 'Dovecot 2.5 wird nicht unterstützt' "$OUT" && ! grep -q '^587 ' "$PF_POSTFIX_DIR/master.cf" && ! grep -q 'ufw allow 993' "$LOG"; t $(( $? == 0 )) "unbekannte Dovecot-Version (2.5): abgelehnt statt halb eingerichtet, Mailserver läuft wie vorher, keine Ports"
 DOVE_VER="2.3.21 (47349e2482)"; touch "$T/dove-bad"; cp "$MP_DOVECOT_DIR/dovecot.conf.gn-orig" "$MP_DOVECOT_DIR/dovecot.conf"; : > "$OUT"; ( cmd_mailprog ) >/dev/null 2>&1; rc=$?
 [ $rc != 0 ] && ! mp_on && grep -q '^# Paket-Vorgabe' "$MP_DOVECOT_DIR/dovecot.conf" && [ ! -e "$MP_DOVECOT_DIR/dovecot.conf.gn" ]; t $(( $? == 0 )) "ungültige Dovecot-Konfiguration (doveconf): alter Stand bleibt, aus"
 rm -f "$T/dove-bad"; mv "$MAIL_CERT_DIR/fullchain.pem" "$T/fc"; : > "$OUT"; ( cmd_mailprog ) >/dev/null 2>&1; rc=$?
@@ -292,7 +348,7 @@ grep -q 'listen 443 ssl;' "$MP_AUTO_SITE" && grep -q '    server_name autoconfig
 mkdir -p "$MP_VMAIL_DIR/u1/Maildir"; echo mail > "$MP_VMAIL_DIR/u1/Maildir/x"
 : > "$LOG"; : > "$OUT"; ARGS=(programme aus); ( cmd_mailprog ) >/dev/null 2>&1
 ! mp_on && ! rcw_on && ! grep -q '^587 \|^465 \|^gnpolicy\|gn-mailprog' "$PF_POSTFIX_DIR/master.cf" && grep -q '^submission inet' "$PF_POSTFIX_DIR/master.cf" && grep -q '^smtps ' "$PF_POSTFIX_DIR/master.cf" && ! grep -q 'virtual_alias_maps\|vmail' "$PF_POSTFIX_DIR/main.cf" && ! grep -q "$MP_LMTP_DOMAIN" "$PF_TRANSPORT_MAP"; t $(( $? == 0 )) "programme aus: Postfix wie vorher (eigener Block weg, alte submission/smtps-Zeilen zurück, keine Kopie, kein LMTP), Webmail mit aus"
-for p in 993 995 587 465; do grep -q "ufw delete allow $p/tcp" "$LOG" || { false; break; }; done && grep -q 'svc stop dovecot' "$LOG" && grep -q 'mailprog.php set --programme=0 --webmail=$' "$LOG" && [ ! -e "$MP_F2B" ] && [ ! -e "$MP_AUTO_SITE" ]; t $(( $? == 0 )) "programme aus: Ports zu, Dovecot gestoppt, Webseite aus, fail2ban-Jail und autoconfig-Block weg"
+for p in 993 995 587 465; do grep -q "ufw delete allow $p/tcp" "$LOG" || { false; break; }; done && grep -q 'svc stop dovecot' "$LOG" && grep -q 'mailprog.php set --programme=0 --webmail=$' "$LOG" && [ ! -e "$MP_F2B" ] && [ ! -e "$MP_F2B_FILTER" ] && [ ! -e "$MP_AUTO_SITE" ]; t $(( $? == 0 )) "programme aus: Ports zu, Dovecot gestoppt, Webseite aus, fail2ban-Jail und autoconfig-Block weg"
 [ -f "$MP_VMAIL_DIR/u1/Maildir/x" ] && [ -d "$RCW_STATE/db" ]; t $(( $? == 0 )) "programme aus: Postfächer (Maildir) und Webmail-Daten bleiben – nichts wird gelöscht"
 FW_PROT_CACHE=""; ! fw_protected | grep -qE '^(993|995|587|465) '; t $(( $? == 0 )) "aus: Mail-Ports nicht mehr geschützt"
 

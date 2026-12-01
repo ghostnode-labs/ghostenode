@@ -12,7 +12,7 @@ awk '!/^[ \t#]/ && NF >= 8 { $5 = "n" } { print }' /etc/postfix/master.cf > /etc
 postconf -e 'smtpd_milters=' 'non_smtpd_milters=' 'maillog_file=/var/log/postfix.log' 'smtpd_tls_loglevel=0'
 chgrp postdrop /usr/sbin/postdrop /usr/sbin/postqueue; chmod 2555 /usr/sbin/postdrop /usr/sbin/postqueue
 mkdir -p /var/lib/postfix; chown postfix /var/lib/postfix
-command postfix start > /srv/log/postfix-start.log 2>&1
+command postfix start > /srv/log/postfix-start.log 2>&1 || { echo "postfix start fehlgeschlagen:"; grep -v "warning: not owned\|symlink leaves" /srv/log/postfix-start.log | head -12; tail -8 /var/log/postfix.log 2>/dev/null; }
 sleep 2
 # Dovecot neu starten, damit die Sockets in /var/spool/postfix/private liegen (Ordner gibt es erst jetzt)
 echo "log_path = /var/log/dovecot.log" >> /etc/dovecot/dovecot.conf; dovecot stop 2>/dev/null; sleep 1; dovecot -c /etc/dovecot/dovecot.conf; sleep 1
@@ -81,4 +81,11 @@ echo "== Protokoll (Auszug, keine Passwörter)"
 chk "kein Passwort in den Protokollen" '! grep -rqsF -e "$PA" -e "$PB" -e "$WP" /var/log /srv/log' "-"
 grep -h 'auth' /var/log/dovecot*.log /var/log/syslog 2>/dev/null | tail -3
 tail -4 /var/log/postfix.log 2>/dev/null | cut -c1-220
+if command -v fail2ban-regex >/dev/null 2>&1; then   # eigener fail2ban-Filter gegen die ECHTEN Zeilen dieses Dovecot
+    mp_f2b_filter_text > /srv/f2b-filter.conf
+    grep -E -- '-login: .*auth failed' /var/log/dovecot.log > /srv/f2b-bad.log; grep -E -- '-login: .*(Login|Logged in): user=' /var/log/dovecot.log > /srv/f2b-good.log
+    rb=$(fail2ban-regex /srv/f2b-bad.log /srv/f2b-filter.conf 2>&1 | grep '^Lines:'); rg=$(fail2ban-regex /srv/f2b-good.log /srv/f2b-filter.conf 2>&1 | grep '^Lines:')
+    nb=$(wc -l < /srv/f2b-bad.log)
+    chk "fail2ban-Filter: alle $nb Fehlanmeldungen dieses Dovecot erkannt, keine erfolgreiche" '[ "$nb" -ge 3 ] && [[ "$rb" == *"$nb matched, 0 missed"* ]] && [[ "$rg" == *" 0 matched"* ]]' "$rb | $rg"
+fi
 echo "== Ergebnis: $P ok, $F Fehler"

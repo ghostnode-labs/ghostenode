@@ -1,6 +1,6 @@
 <?php
 /**
- * 📱 Anmeldung der Mail-Programme – wird NUR vom Server selbst aufgerufen (Dovecot → Helfer /usr/local/lib/ghostnode/gn-mail-auth,
+ * 📱 Anmeldung der Mail-Programme – wird NUR vom Server selbst aufgerufen (Dovecot → Helfer /usr/local/lib/ghostnode/gn-mail-auth bzw. unter Dovecot 2.4 gn-mail-auth.lua,
  * eingerichtet von „ghostnode mail programme an“), nie aus dem Browser:
  *   POST mailauth.php   user=<Adresse>  pass=<App-Passwort>  service=imap|pop3|smtp|sieve  ip=<Adresse des Mail-Programms>
  *   Kopf X-GN-Mail-Auth: gemeinsames Geheimnis aus /etc/ghostnode/mailprog.env (der Helfer liest seine Kopie /etc/ghostnode/mail-auth.secret)

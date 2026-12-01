@@ -6920,8 +6920,13 @@ cmd_mail() {   # ghostnode mail [status|an|aus|init|dns|check|test-ausgang|sync|
 # „ghostnode mail webmail an“: Roundcube (GPL-3.0-or-later, feste Version + SHA-256 + Signatur des Release-Schlüssels) unter https://mail.<domain>/,
 #   eigener PHP-FPM-Pool/Benutzer „roundcube“, SQLite in /var/lib/roundcube (0700), Anmeldung über „Mit GhostNode anmelden“ (Recht mail.webmail):
 #   Roundcube bekommt von der Webseite ein 12-h-Sitzungspasswort (oauth_password_claim) – kein Master-Passwort, kein XOAUTH2.
-# Nichts davon wird ohne den Befehl eingeschaltet; „ghostnode update“ hält nur, was an ist. Dovecot 2.4 (Debian 13: neue Konfig-Sprache) wird
-# erkannt und abgelehnt statt halb eingerichtet. Vorbild für Abläufe: Dovecot-/Postfix-/Roundcube-Doku (siehe inc/modules/mailprog.php) – kein fremder Code.
+# Nichts davon wird ohne den Befehl eingeschaltet; „ghostnode update“ hält nur, was an ist.
+# Dovecot 2.3 (Debian 12, Ubuntu 22.04/24.04) UND 2.4 (Debian 13, Ubuntu 26.04) – erkannt über „dovecot --version“:
+#   2.3: alte Konfigurations-Sprache, Anmeldung über passdb „checkpassword“ (Helfer gn-mail-auth: Shell + PHP).
+#   2.4: neue Konfigurations-Sprache (dovecot_config_version, mail_driver/mail_path, ssl_server_cert_file, benannte Blöcke); „checkpassword“ gibt es
+#        dort nicht mehr → passdb „lua“ (Paket dovecot-auth-lua) mit gn-mail-auth.lua: dieselbe Anfrage an mailauth.php über den eingebauten
+#        HTTP-Client von Dovecot – kein fremdes Programm, nichts über Argumente, Geheimnis aus derselben Datei, auth-worker läuft als „dovecot“.
+#   Andere Versionen werden abgelehnt statt halb eingerichtet. Vorbild für Abläufe: Dovecot-/Postfix-/Roundcube-Doku (siehe inc/modules/mailprog.php) – kein fremder Code.
 MP_CONF=$CONF_DIR/mailprog.conf
 MP_CONF_VARS=(MP_ON MP_QUOTA_MB RCW_ON RCW_INSTALLED RCW_PREV RCW_UPDATED)
 MP_ENV=$CONF_DIR/mailprog.env                      # MP_AUTH_SECRET für die Webseite (0640 root:$APP_USER) – Hauptkopie, im Backup der Einstellungen
@@ -6936,9 +6941,11 @@ MP_DOVECOT_GROUP=dovecot
 MP_SIEVE_DIR=/var/lib/ghostnode/sieve
 MP_LIB=/usr/local/lib/ghostnode
 MP_HELPER=$MP_LIB/gn-mail-auth
+MP_HELPER_LUA=$MP_LIB/gn-mail-auth.lua             # Dovecot 2.4: passdb lua
 MP_ALIAS_MAP=$PF_POSTFIX_DIR/gn_mailprog_alias      # adresse → adresse, u<ID>@mailbox… (Kopie nach Dovecot)
 MP_SENDER_MAP=$PF_POSTFIX_DIR/gn_mailprog_senders   # adresse → u<ID>@mailbox… (wer darf mit welchem Absender senden)
 MP_F2B=/etc/fail2ban/jail.d/ghostnode-mailprog.conf
+MP_F2B_FILTER=/etc/fail2ban/filter.d/ghostnode-dovecot.conf   # eigener Filter: der mitgelieferte „dovecot“-Filter (fail2ban 1.1) erkennt die Zeilen von Dovecot 2.4 nicht
 MP_BACKUP_HOOK=$CONF_DIR/backup.d/mailprog.sh
 MP_PORTS=(993 995 587 465)
 MP_SIEVE_PORT=4190
@@ -7017,7 +7024,236 @@ EOF
 mp_sieve_text() {   # vor den eigenen Filtern: von rspamd markierter Spam → Ordner „Junk“
     printf '# erzeugt von ghostnode-root.sh – Spam (X-Spam-Status: Yes, gesetzt vom rspamd-Milter) in den Ordner Junk\nrequire ["fileinto", "mailbox"];\nif header :matches "X-Spam-Status" "Yes*" {\n    fileinto :create "Junk";\n    stop;\n}\n'
 }
-mp_dovecot_conf() {   # vollständige dovecot.conf (Dovecot 2.3) – enthält keine Geheimnisse
+mp_helper_lua() {   # Dovecot 2.4 (passdb lua): fragt mailauth.php direkt am internen Apache – läuft im auth-worker (Benutzer dovecot)
+    cat <<EOF
+-- erzeugt von ghostnode-root.sh (ghostnode mail programme) – Anmeldung der Mail-Programme unter Dovecot 2.4 (passdb lua).
+-- Fragt die Webseite (nur 127.0.0.1, gemeinsames Geheimnis aus $MP_HELPER_SECRET); das Passwort steht nie in einer Befehlszeile oder im Protokoll.
+-- Antworten: 200 „OK <Postfach>“ = angenommen · 403 = abgelehnt · alles andere = vorübergehender Fehler (nie „falsches Passwort“).
+-- Eigener Code für GhostNode Labs; gelesen wurde die Dovecot-Doku (Lua-Authentifizierung, dovecot.http.client).
+local SECRET_FILE = "$MP_HELPER_SECRET"
+local URL = "http://127.0.0.1:$BACKEND_PORT/mailauth.php"
+local HOST = "$DOMAIN"
+local MAILBOX = "^OK (u[1-9][0-9]*@${MP_LMTP_DOMAIN//./%.})\n?\$"
+local client = nil
+
+local function urlencode(s)
+  return (tostring(s):gsub("[^%w%-%._~]", function(c) return string.format("%%%02X", string.byte(c)) end))
+end
+local function secret()
+  local f = io.open(SECRET_FILE, "r")
+  if not f then return nil end
+  local s = f:read("*l")
+  f:close()
+  if not s or #s < 32 or s:find("[^%w]") then return nil end
+  return s
+end
+local function field(req, name)
+  local ok, v = pcall(function() return req[name] end)
+  if ok and type(v) == "string" and v ~= "" then return v end
+  return nil
+end
+
+function auth_password_verify(req, password)
+  local user = field(req, "user") or ""
+  if user == "" or #user > 254 or password == nil or password == "" or #password > 128 then
+    return dovecot.auth.PASSDB_RESULT_PASSWORD_MISMATCH, ""
+  end
+  local s = secret()
+  if not s then return dovecot.auth.PASSDB_RESULT_INTERNAL_FAILURE, "Geheimnis fehlt" end
+  if not client then client = dovecot.http.client { request_timeout = "8s", request_max_attempts = 1, request_max_redirects = 0 } end
+  local r = client:request { url = URL, method = "POST" }
+  r:add_header("Host", HOST)
+  r:add_header("X-GN-Mail-Auth", s)
+  r:add_header("Content-Type", "application/x-www-form-urlencoded")
+  r:set_payload("user=" .. urlencode(user) .. "&pass=" .. urlencode(password)
+    .. "&service=" .. urlencode(field(req, "protocol") or field(req, "service") or "")
+    .. "&ip=" .. urlencode(field(req, "remote_ip") or field(req, "rip") or ""))
+  local resp = r:submit()
+  local code = resp:status()
+  if code == 200 then
+    local u = string.match(resp:payload() or "", MAILBOX)
+    if u then return dovecot.auth.PASSDB_RESULT_OK, { user = u } end
+    return dovecot.auth.PASSDB_RESULT_INTERNAL_FAILURE, "unerwartete Antwort der Webseite"
+  elseif code == 403 then
+    return dovecot.auth.PASSDB_RESULT_PASSWORD_MISMATCH, ""
+  end
+  return dovecot.auth.PASSDB_RESULT_INTERNAL_FAILURE, "Webseite antwortet mit " .. tostring(code)
+end
+
+-- Nachschlagen ohne Passwort gibt es nicht (keine Passwörter herausgeben, keine anderen Anmelde-Verfahren)
+function auth_passdb_lookup(req)
+  return dovecot.auth.PASSDB_RESULT_USER_UNKNOWN, ""
+end
+EOF
+}
+mp_dovecot_conf24() {   # vollständige dovecot.conf in der Sprache von Dovecot 2.4 – enthält keine Geheimnisse
+    mp_load
+    local listen="*"; [ "$MAIL_IPV6" = 1 ] && listen="*, ::"
+    local vuid; vuid=$(id -u "$MP_VMAIL_USER" 2>/dev/null || echo 5000)
+    cat <<EOF
+# erzeugt von ghostnode-root.sh (ghostnode mail programme) – nicht von Hand ändern, wird bei install/update neu geschrieben.
+# Vollständige Konfiguration für Dovecot 2.4: conf.d/ des Pakets wird NICHT eingebunden (keine System-Konten, kein PAM). Original: dovecot.conf.gn-orig
+dovecot_config_version = 2.4.0
+dovecot_storage_version = 2.4.0
+protocols = imap pop3 lmtp sieve
+listen = $listen
+login_greeting = $MAIL_HOST bereit.
+
+# ---- Anmeldung: nur mit TLS, nur App-Passwörter der Webseite (Lua fragt mailauth.php), keine Passwörter im Protokoll, kein Zwischenspeicher
+ssl = required
+ssl_server_cert_file = $MAIL_CERT_DIR/fullchain.pem
+ssl_server_key_file = $MAIL_CERT_DIR/privkey.pem
+ssl_min_protocol = TLSv1.2
+auth_allow_cleartext = no
+auth_mechanisms = plain login
+auth_username_format = %{user | lower}
+auth_failure_delay = 2 secs
+auth_verbose = yes
+auth_verbose_passwords = no
+auth_cache_size = 0
+passdb lua {
+  lua_file = $MP_HELPER_LUA
+}
+userdb passwd-file {
+  auth_username_format = %{user}
+  passwd_file_path = $MP_DOVECOT_USERS
+  fields {
+    uid:default = $MP_VMAIL_USER
+    gid:default = $MP_VMAIL_USER
+    home:default = $MP_VMAIL_DIR/%{user | username}
+  }
+}
+
+# ---- Postfächer: Maildir je Konto (u<ID>), nur der Benutzer $MP_VMAIL_USER
+mail_driver = maildir
+mail_path = ~/Maildir
+mail_privileged_group =
+first_valid_uid = $vuid
+last_valid_uid = $vuid
+recipient_delimiter = +
+mail_plugins {
+  quota = yes
+}
+quota "User quota" {
+  storage_size = ${MP_QUOTA_MB}M
+  storage_grace = $(( MP_QUOTA_MB / 10 ))M
+}
+namespace inbox {
+  inbox = yes
+  separator = /
+  mailbox Drafts {
+    special_use = \Drafts
+    auto = subscribe
+  }
+  mailbox Sent {
+    special_use = \Sent
+    auto = subscribe
+  }
+  mailbox Junk {
+    special_use = \Junk
+    auto = subscribe
+    autoexpunge = 30d
+  }
+  mailbox Trash {
+    special_use = \Trash
+    auto = subscribe
+    autoexpunge = 30d
+    quota_storage_extra = $(( MP_QUOTA_MB / 10 ))M
+  }
+  mailbox Archive {
+    special_use = \Archive
+    auto = subscribe
+  }
+}
+
+# ---- Dienste: IMAP/POP3 nur verschlüsselt (993/995), Filter nur für den Webmailer (127.0.0.1), LMTP + Anmeldung für Postfix
+service imap-login {
+  inet_listener imap {
+    port = 0
+  }
+  inet_listener imaps {
+    port = 993
+    ssl = yes
+  }
+}
+service pop3-login {
+  inet_listener pop3 {
+    port = 0
+  }
+  inet_listener pop3s {
+    port = 995
+    ssl = yes
+  }
+}
+service managesieve-login {
+  inet_listener sieve {
+    listen = 127.0.0.1
+    port = $MP_SIEVE_PORT
+  }
+}
+service lmtp {
+  unix_listener /var/spool/postfix/private/dovecot-lmtp {
+    mode = 0600
+    user = postfix
+    group = postfix
+  }
+}
+service auth {
+  unix_listener /var/spool/postfix/private/auth {
+    mode = 0660
+    user = postfix
+    group = postfix
+  }
+  unix_listener auth-userdb {
+    mode = 0600
+    user = $MP_VMAIL_USER
+  }
+}
+service auth-worker {
+  user = $MP_DOVECOT_GROUP
+}
+protocol imap {
+  mail_plugins {
+    imap_quota = yes
+  }
+  mail_max_userip_connections = 20
+}
+protocol pop3 {
+  mail_max_userip_connections = 5
+}
+protocol lmtp {
+  mail_plugins {
+    sieve = yes
+  }
+  postmaster_address = postmaster@$MAIL_DOMAIN
+}
+protocol sieve {
+  managesieve_max_line_length = 65536
+}
+
+# ---- Filter (Spam → Junk vor den eigenen Regeln; kein Weiterleiten nach außen)
+sieve_script personal {
+  driver = file
+  path = ~/sieve
+  active_path = ~/.dovecot.sieve
+}
+sieve_script spam {
+  type = before
+  driver = file
+  path = $MP_SIEVE_DIR/spam.sieve
+}
+sieve_max_redirects = 0
+sieve_max_script_size = 1M
+sieve_quota_script_count = 20
+sieve_quota_storage_size = 1M
+sieve_vacation_min_period = 1d
+sieve_vacation_send_from_recipient = yes
+EOF
+}
+mp_dovecot_conf() {   # mp_dovecot_conf [VERSION] – dovecot.conf passend zur installierten Version (2.3 oder 2.4)
+    case "${1:-$(mp_dovecot_major)}" in 2.4) mp_dovecot_conf24 ;; *) mp_dovecot_conf23 ;; esac
+}
+mp_dovecot_conf23() {   # vollständige dovecot.conf (Dovecot 2.3) – enthält keine Geheimnisse
     mp_load
     local listen="*"; [ "$MAIL_IPV6" = 1 ] && listen="*, ::"
     cat <<EOF
@@ -7257,7 +7493,17 @@ mp_ufw() {   # mp_ufw AN(0|1) – Ports der Mail-Programme (nur, solange sie an 
         else ufw delete allow "$p/tcp" >/dev/null 2>&1 || true; fi
     done
 }
-mp_f2b_text() { printf '# erzeugt von ghostnode-root.sh (ghostnode mail programme) – wiederholte falsche Anmeldungen an IMAP/POP3 sperren (SMTP: Jail „postfix“, aggressiv)\n[dovecot]\nenabled = true\nbackend = systemd\n'; }
+mp_f2b_text() { printf '# erzeugt von ghostnode-root.sh (ghostnode mail programme) – wiederholte falsche Anmeldungen an IMAP/POP3 sperren (SMTP: Jail „postfix“, aggressiv)\n[ghostnode-dovecot]\nenabled = true\nfilter = ghostnode-dovecot\nbackend = systemd\nport = 993,995\nmaxretry = 5\nfindtime = 10m\nbantime = 1h\n'; }
+mp_f2b_filter_text() {   # Fehlanmeldungen von Dovecot 2.3 („Disconnected/Aborted login … (auth failed …)“) und 2.4 („Login aborted … (auth_failed)“).
+    # Am Zeilenanfang verankert (nur Zeilen der Anmelde-Prozesse): Text aus Mails oder Benutzernamen kann keine fremde IP sperren lassen.
+    cat <<'EOF'
+# erzeugt von ghostnode-root.sh (ghostnode mail programme) – eigener Filter für Dovecot 2.3 und 2.4
+[Definition]
+failregex = ^\s*(?:\S+\s+dovecot(?:\[\d+\])?:\s+)?(?:imap|pop3|managesieve)-login: (?:Info: )?(?:Login aborted|Aborted login|Disconnected)[^(]*\(auth failed, \d+ attempts[^)]*\)(?: \(auth_failed\))?: user=<[^>]*>, (?:method=[A-Za-z0-9_-]+, )?rip=<HOST>, lip=\S+
+ignoreregex =
+journalmatch = _SYSTEMD_UNIT=dovecot.service
+EOF
+}
 mp_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): Postfächer (Maildir) + Roundcube-Datenbank
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner). Wiederherstellen: server/ROOTSERVER.md → Mail-Programme.
@@ -7335,21 +7581,37 @@ mp_prepare() {   # aus setup_postbox (nur wenn an): Pakete, Benutzer, Helfer, Do
         ok "Dovecot installiert (Debian-Pakete, MIT/LGPL-2.1): ${need[*]}"
     fi
     local v; v=$(mp_dovecot_major)
-    case "$v" in 2.3) ;; *) warn "Dovecot ${v:-?} wird noch nicht unterstützt (nur 2.3: Debian 12, Ubuntu 22.04/24.04 – 2.4 hat eine andere Konfigurations-Sprache). Mail-Programme bleiben aus."; return 1 ;; esac
+    case "$v" in
+        2.3) ;;
+        2.4)   # 2.4 kennt „checkpassword“ nicht mehr → Lua-Anbindung (eigenes Paket)
+            if ! dpkg -s dovecot-auth-lua >/dev/null 2>&1; then
+                apt-get install -y -qq dovecot-auth-lua >/dev/null || { warn "Paket dovecot-auth-lua ließ sich nicht installieren – ohne es können sich Mail-Programme unter Dovecot 2.4 nicht anmelden. Mail-Programme bleiben aus."; return 1; }
+                MP_DOVECOT_CHANGED=1; ok "dovecot-auth-lua installiert (Anmeldung der Mail-Programme unter Dovecot 2.4)"
+            fi ;;
+        *) warn "Dovecot ${v:-?} wird nicht unterstützt (nur 2.3 und 2.4). Mail-Programme bleiben aus."; return 1 ;;
+    esac
     id -u "$MP_VMAIL_USER" >/dev/null 2>&1 || useradd --system --home-dir "$MP_VMAIL_DIR" --no-create-home --shell /usr/sbin/nologin --user-group "$MP_VMAIL_USER" \
         || { warn "Benutzer $MP_VMAIL_USER ließ sich nicht anlegen."; return 1; }
     install -d -m 0700 -o "$MP_VMAIL_USER" -g "$MP_VMAIL_USER" "$MP_VMAIL_DIR"
     mp_secret || return 1
     install -d -m 0755 "$MP_LIB"
-    mp_helper_php > "$MP_LIB/gn-mail-auth.php.tmp" && chmod 644 "$MP_LIB/gn-mail-auth.php.tmp" && mv -f "$MP_LIB/gn-mail-auth.php.tmp" "$MP_LIB/gn-mail-auth.php"
-    mp_helper_sh > "$MP_HELPER.tmp" && chmod 755 "$MP_HELPER.tmp" && mv -f "$MP_HELPER.tmp" "$MP_HELPER"
+    if [ "$v" = 2.4 ]; then   # Lua-Datei wird beim Start von Dovecot geladen → bei Änderung neu starten
+        if [ ! -f "$MP_HELPER_LUA" ] || [ "$(cat "$MP_HELPER_LUA")" != "$(mp_helper_lua)" ]; then
+            mp_helper_lua > "$MP_HELPER_LUA.tmp" && chmod 644 "$MP_HELPER_LUA.tmp" && mv -f "$MP_HELPER_LUA.tmp" "$MP_HELPER_LUA"; MP_DOVECOT_CHANGED=1
+        fi
+        rm -f "$MP_HELPER" "$MP_LIB/gn-mail-auth.php"   # Helfer der 2.3-Fassung (nach einem Upgrade der Distribution)
+    else
+        mp_helper_php > "$MP_LIB/gn-mail-auth.php.tmp" && chmod 644 "$MP_LIB/gn-mail-auth.php.tmp" && mv -f "$MP_LIB/gn-mail-auth.php.tmp" "$MP_LIB/gn-mail-auth.php"
+        mp_helper_sh > "$MP_HELPER.tmp" && chmod 755 "$MP_HELPER.tmp" && mv -f "$MP_HELPER.tmp" "$MP_HELPER"
+        rm -f "$MP_HELPER_LUA"
+    fi
     [ -f "$MP_DOVECOT_USERS" ] || { : > "$MP_DOVECOT_USERS"; chown root:"$MP_DOVECOT_GROUP" "$MP_DOVECOT_USERS" 2>/dev/null || true; chmod 640 "$MP_DOVECOT_USERS"; }
     mp_sync || [ -s "$MP_ALIAS_MAP" ] || return 1   # ohne Listen lieber gar nicht einschalten
     [ -f "$MP_SENDER_MAP" ] || : > "$MP_SENDER_MAP"
     local c=$MP_DOVECOT_DIR/dovecot.conf new before=""
     if [ -f "$c" ] && ! grep -q '^# erzeugt von ghostnode-root.sh' "$c" && [ ! -f "$c.gn-orig" ]; then cp -p "$c" "$c.gn-orig"; fi
     [ -f "$c" ] && before=$(cat "$c")
-    new=$(mp_dovecot_conf)
+    new=$(mp_dovecot_conf "$v")
     if [ "$before" != "$new" ]; then
         printf '%s\n' "$new" > "$c.gn"; chmod 644 "$c.gn"
         if ! doveconf -c "$c.gn" -n >/dev/null 2>&1; then
@@ -7370,7 +7632,9 @@ mp_apply_host() {   # mp_apply_host AN(0|1) – nach dem Postfix-Neustart: Dovec
         svc enable dovecot
         if [ "${MP_DOVECOT_CHANGED:-0}" = 1 ]; then svc restart dovecot; MP_DOVECOT_CHANGED=0; fi
         mp_ufw 1
-        if [ -d "$(dirname "$MP_F2B")" ] && { [ ! -f "$MP_F2B" ] || [ "$(cat "$MP_F2B")" != "$(mp_f2b_text)" ]; }; then mp_f2b_text > "$MP_F2B"; svc restart fail2ban >/dev/null 2>&1 || true; fi
+        if [ -d "$(dirname "$MP_F2B")" ] && [ -d "$(dirname "$MP_F2B_FILTER")" ] && { [ ! -f "$MP_F2B" ] || [ "$(cat "$MP_F2B")" != "$(mp_f2b_text)" ] || [ ! -f "$MP_F2B_FILTER" ] || [ "$(cat "$MP_F2B_FILTER")" != "$(mp_f2b_filter_text)" ]; }; then
+            mp_f2b_filter_text > "$MP_F2B_FILTER"; mp_f2b_text > "$MP_F2B"; svc restart fail2ban >/dev/null 2>&1 || true
+        fi
         install -d -m 0750 "$(dirname "$MP_BACKUP_HOOK")"; mp_backup_hook_text > "$MP_BACKUP_HOOK"; chmod 640 "$MP_BACKUP_HOOK"
         mp_auto_site 1
         mp_site set --programme=1 >/dev/null 2>&1 || warn "Mail-Programme nicht in der Webseite eingeschaltet (Einstellung mailprog_on)."
@@ -7378,7 +7642,7 @@ mp_apply_host() {   # mp_apply_host AN(0|1) – nach dem Postfix-Neustart: Dovec
         [ -f "$MP_CONF" ] || return 0   # nie eingerichtet → nichts anfassen
         mp_site set --programme=0 --webmail= >/dev/null 2>&1 || true
         mp_ufw 0
-        if [ -f "$MP_F2B" ]; then rm -f "$MP_F2B"; svc restart fail2ban >/dev/null 2>&1 || true; fi
+        if [ -f "$MP_F2B" ]; then rm -f "$MP_F2B" "$MP_F2B_FILTER"; svc restart fail2ban >/dev/null 2>&1 || true; fi
         mp_auto_site 0
         if dpkg -s dovecot-core >/dev/null 2>&1; then svc stop dovecot >/dev/null 2>&1 || true; [ "$HAS_SYSTEMD" = 1 ] && systemctl disable dovecot >/dev/null 2>&1 || true; fi
     fi

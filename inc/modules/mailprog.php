@@ -7,7 +7,7 @@ declare(strict_types=1);
  *
  *   • App-Passwörter   Mail-Programme melden sich NIE mit dem Webseiten-Passwort an, sondern mit einem App-Passwort aus dem Postfach
  *                      (24 Zeichen, nur einmal sichtbar, nur als password_hash gespeichert, einzeln widerrufbar, höchstens 10 je Konto).
- *   • Anmeldung        Dovecot fragt über einen kleinen Helfer die Adresse mailauth.php (nur 127.0.0.1 + gemeinsames Geheimnis aus
+ *   • Anmeldung        Dovecot fragt über einen kleinen Helfer (2.3: checkpassword-Programm, 2.4: passdb lua) mailauth.php (nur 127.0.0.1 + gemeinsames Geheimnis aus
  *                      /etc/ghostnode/mailprog.env) → mp_auth(). Gebremst (Fehlversuche je Adresse+IP und je IP – nie über alle IPs,
  *                      damit niemand ein fremdes Postfach aussperren kann), protokolliert.
  *   • Rechte           IMAP/POP3/Filter (lesen): jedes aktive Konto mit einem App-Passwort. SMTP (senden): zusätzlich alles, was auch
@@ -25,7 +25,7 @@ declare(strict_types=1);
  *
  * Postfächer in Dovecot heißen u<ID>@mailbox.ghostnode.invalid (ID-basiert, bleibt bei Namensänderung gleich); die Anmeldung im
  * Mail-Programm erfolgt mit der vollen eigenen Adresse (<name>@<domain> oder u<ID>@post.<domain>).
- * Studiert (nur Dokumentation, kein fremder Code): Dovecot-Doku (checkpassword, LMTP, Sieve), Postfix-Doku (SMTPD_POLICY_README,
+ * Studiert (nur Dokumentation, kein fremder Code): Dovecot-Doku (checkpassword, Lua-Authentifizierung, LMTP, Sieve), Postfix-Doku (SMTPD_POLICY_README,
  * SASL_README), Roundcube config/defaults.inc.php (oauth_*), Mozilla „Autoconfiguration file format“, Microsoft „POX Autodiscover“,
  * Apple „Configuration Profile Reference“ (com.apple.mail.managed).
  */
