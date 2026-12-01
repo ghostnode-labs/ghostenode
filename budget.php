@@ -6,6 +6,8 @@ require_once __DIR__ . '/inc/modules/budget.php';
 
 // Nur für angemeldete Admins sichtbar – alle anderen landen beim Login
 require_permission('budget.access');
+if (!function_exists('page_is_site_owner')) require_once __DIR__ . '/inc/core/pages.php';
+if (!page_is_site_owner()) render_notice_page(403, '🔒', 'Private Seite', 'Diese Seite ist privat und nur für die Besitzerin der Webseite.');   // 9.6 (Besitzerin): eigene Seite
 guard_post('budget.access');
 
 // Dateipfade

@@ -123,6 +123,11 @@ t($b === 'private' && $c === 'private' && $s && $v && $first === 'private', 'Bes
 t($b === null && $c === null && !$s && !$v, 'zweite Administratorin (alle Rechte): Budget/Con nirgends im Menü, Index oder Suche');
 [$b, $c, $s, $v] = $priv($RICH);
 t($b === null && $c === null && !$s && !$v, 'Mitglied MIT budget.access/con.access: trotzdem nicht im Menü (private Seiten)');
+require_once __DIR__ . '/../../inc/core/widgets.php';
+$wm = ['permission' => 'budget.access', 'owner' => true];
+$as($OWNER); $wo = widget_allowed($wm); $as($ADMIN2); $wa = widget_allowed($wm); $as($RICH); $wr = widget_allowed($wm);
+t($wo && !$wa && !$wr, 'Widgets Budget/Con: nur für die Besitzerin (nicht zweite Admin, nicht Mitglied mit Recht)');
+foreach (['budget.php', 'con.php'] as $pf) { $src = (string)file_get_contents(__DIR__ . '/../../' . $pf); t(preg_match('/require_permission\([^)]*\);\s*\n[^\n]*\n[^\n]*page_is_site_owner\(\)\) render_notice_page\(403/', $src) === 1, $pf . ': direkter Aufruf nur für die Besitzerin (403 sonst)'); }
 t(page_is_site_owner(user_load($OWNER)) && !page_is_site_owner(user_load($ADMIN2)) && !page_is_site_owner(null), 'page_is_site_owner: nur das erste Administrator-Konto');
 $as($ADMIN2);
 t(!in_array('budget.php', array_column(admin_quick_actions(), 2), true), 'Zentrale-Schnellaktionen: Budget nur für die Besitzerin');

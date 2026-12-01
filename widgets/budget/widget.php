@@ -9,6 +9,7 @@ return [
     'author' => 'GHOST NODE',
     'size' => 's',
     'permission' => 'budget.access',
+    'owner' => true,   // 9.6: private Seite der Besitzerin
     'settings' => [
         'blur' => ['label' => 'Beträge verwischt (Maus darüber zeigt sie)', 'type' => 'checkbox', 'default' => false],
         'cats' => ['label' => 'Größte Kategorien', 'type' => 'number', 'default' => 3, 'min' => 0, 'max' => 8],

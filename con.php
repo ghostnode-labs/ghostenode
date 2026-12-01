@@ -10,6 +10,8 @@ require_once __DIR__ . '/inc/modules/con.php';
 require_once __DIR__ . '/inc/core/templates.php';
 
 require_permission('con.access');
+if (!function_exists('page_is_site_owner')) require_once __DIR__ . '/inc/core/pages.php';
+if (!page_is_site_owner()) render_notice_page(403, '🔒', 'Private Seite', 'Diese Seite ist privat und nur für die Besitzerin der Webseite.');   // 9.6 (Besitzerin): eigene Seite
 guard_post('con.access');
 
 $data = con_load();

@@ -9,6 +9,7 @@ return [
     'author' => 'GHOST NODE',
     'size' => 's',
     'permission' => 'con.access',
+    'owner' => true,   // 9.6: private Seite der Besitzerin
     'render' => function (WidgetCtx $w): string {
         $data = con_load();
         $c = null;

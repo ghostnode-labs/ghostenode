@@ -122,6 +122,10 @@ function widget_allowed(array $m): bool {
     if (!empty($m['error'])) return can('widgets.manage');
     if (!empty($m['login']) && !is_logged_in()) return false;
     if (!empty($m['permission']) && !can($m['permission'])) return false;
+    if (!empty($m['owner'])) {   // 9.6: Widgets privater Seiten (Budget, Con) nur für die Besitzerin
+        if (!function_exists('page_is_site_owner')) require_once __DIR__ . '/pages.php';
+        if (!page_is_site_owner()) return false;
+    }
     return true;
 }
 

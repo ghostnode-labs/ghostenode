@@ -119,11 +119,12 @@ function live_info(array $p): string {
     try {
         switch ($p['slug']) {
             case 'con.php':
-                if (!can('con.access')) return '';
+                if (!can('con.access') || !page_is_site_owner()) return '';   // 9.6: private Seite der Besitzerin
                 require_once __DIR__ . '/inc/modules/con.php';
                 con_load();   // übernimmt ggf. das alte Format
                 return con_live_info();
             case 'budget.php':
+                if (!can('budget.access') || !page_is_site_owner()) return '';   // 9.6: private Seite der Besitzerin
                 $b = load_json(DATA_DIR . '/json/budget_data.json', null);
                 if (!$b) return '';
                 require_once __DIR__ . '/inc/modules/budget.php';
