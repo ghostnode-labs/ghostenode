@@ -25,6 +25,7 @@ require_once __DIR__ . '/cloud_card.php';
 require_once __DIR__ . '/fdroid_card.php';
 require_once __DIR__ . '/mail_card.php';
 require_once __DIR__ . '/fw_card.php';
+require_once __DIR__ . '/pellimits_card.php';   // 9.6: Panel-Grenzen je Rolle (Pelican, Plugin „User Creatable Servers“)
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -365,6 +366,7 @@ function admin_server_view(): void {
         <?= sv_cloud_card($s['cloud'] ?? null) ?>
         <?= sv_fdroid_card() ?>
         <?= sv_pelican_card($s['pelican'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
+        <?= sv_plim_card($s['pelican'] ?? null, plim_status(), sv_is_superuser()) ?>
         <?= sv_mastodon_card($s['mastodon'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
         <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
         <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>

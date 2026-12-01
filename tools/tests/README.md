@@ -142,6 +142,21 @@ Geprüft: Recht `panel.access`, Migration (oauth_codes.oidc, oauth_apps.req_perm
 nur Konten mit Recht, normale OAuth-Apps unverändert, API-Schlüssel verschlüsselt je Konto, Client-API nur mit eigenem Schlüssel, Start/Stopp nur per POST +
 gleiche Herkunft + Anmeldung + Recht, Admin-Karte.
 
+## Gameserver-Panel: Grenzen je Rolle + Sperren bei entzogenem Recht (Plugin „User Creatable Servers“)
+
+Nur Testdaten und Mocks – kein Panel, keine Webseite im Root-Test, keine echten Konten:
+
+```bash
+php tools/tests/pellimits_test.php              # SQLite: Einstellung prüfen/speichern, Stufen, Soll-Stand, Protokoll, Admin-Karte
+php my.php tools/tests/pellimits_test.php       # gleiche Tests gegen ein lokales Test-MySQL/MariaDB
+bash tools/tests/pellimits_root_test.sh         # Root-Script-Block „gn-pellimits“ (läuft auch in server_root_test.sh mit)
+```
+
+Geprüft: Vorgaben (Redakteure 5/600 %/16 GB/120 GB, Supporter 2/300 %/8 GB/50 GB, Mitglied 1/200 %/4 GB/20 GB, Admin/Superuser unbegrenzt), strenge Prüfung
+(keine negativen/Komma-Werte, kein HTML/SQL in Rollen-Namen), höchste Stufe gewinnt, deaktivierte/abgelaufene Konten und Konten ohne Panel-Recht fehlen im
+Soll-Stand, Hash-Sperre (Panel nur bei Änderung), „manuell“ wird nie angefasst, nur von uns gesperrte Server werden freigegeben, Panel-Root-Admins nie gesperrt,
+Sicherheitsstopp bei leerer Liste, Panel-PHP gegen Platzhalter-Klassen (nur SuspensionService + Tabelle user_resource_limits, kein rohes SQL).
+
 ## Mastodon (optional): OIDC-App, Recht `social.access`, Admin-Karte, Root-Script-Rolle
 
 Nur Testdaten und Mocks – kein Docker, kein Netz, kein echtes Mastodon:

@@ -456,4 +456,6 @@ bash "$HERE/fdroid_root_test.sh"; FR=$?
 bash "$HERE/sso_root_test.sh"; SR=$?
 # 9.8: Firewall (Block „gn-fw“: Eingaben, geschützte Ports, nur gn-fw-Regeln auf ufw + Docker-Kette, Pelican-Abgleich, Agent-Aufträge)
 bash "$HERE/fw_root_test.sh"; FWR=$?
-[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ]
+# 9.6: Panel-Grenzen je Rolle + Sperren bei entzogenem Panel-Recht (Block „gn-pellimits“, Panel-PHP gegen Platzhalter-Klassen)
+bash "$HERE/pellimits_root_test.sh"; PLR=$?
+[ "$FAILN" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ]
