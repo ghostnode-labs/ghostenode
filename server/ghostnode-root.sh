@@ -4342,7 +4342,7 @@ plim_sync() {   # plim_sync [auto|full] → 0 abgeglichen/nichts zu tun, 1 Fehle
     plim_state_get > "$tmp/state"; plim_py get "@$tmp/state" hash >/dev/null || echo '{}' > "$tmp/state"
     now=$(date +%s)
     if [ "$mode" = auto ] && [ "$(plim_py get "@$tmp/state" hash)" = "$hash" ]; then
-        local full; full=$(plim_py get "@$tmp/state" full); [[ "$full" =~ ^[0-9]+$ ]] || full=0
+        local full; full=$(plim_py get "@$tmp/state" full) || full=0; [[ "$full" =~ ^[0-9]+$ ]] || full=0
         if [ $(( now - full )) -lt "$PLIM_FULL_EVERY" ]; then rm -rf "$tmp"; return 0; fi
     fi
     plim_py input "@$tmp/want" "@$tmp/state" > "$tmp/in" || { rm -rf "$tmp"; return 1; }
@@ -4354,11 +4354,11 @@ plim_sync() {   # plim_sync [auto|full] → 0 abgeglichen/nichts zu tun, 1 Fehle
         warn "Panel-Grenzen: Abgleich im Panel fehlgeschlagen (Protokoll: $PEL_DIR/storage/logs/) – nichts gemerkt, nächster Versuch beim nächsten Lauf."
         plim_log "FEHLER Abgleich im Panel fehlgeschlagen"; return 1
     fi
-    weblog=$(plim_py weblog "@$tmp/res" "@$tmp/state")
+    weblog=$(plim_py weblog "@$tmp/res" "@$tmp/state") || weblog='{}'
     plim_py state "@$tmp/res" "@$tmp/state" "$hash" "$now" "$PLIM_FULL_EVERY" > "$tmp/nstate" || { rm -rf "$tmp"; return 1; }
     plim_state_put "$(cat "$tmp/nstate")"
     plim_status_put "$(plim_py status "@$tmp/res" "$now")"
-    plim_py lines "@$tmp/res" | while IFS= read -r l; do plim_log "$l"; done
+    plim_py lines "@$tmp/res" | while IFS= read -r l; do plim_log "$l"; done || true
     if [ -n "$weblog" ] && [ "$weblog" != '{}' ]; then printf '%s' "$weblog" | plim_web_tool log >/dev/null 2>&1 || true; fi
     if [ "$mode" != auto ] || { [ -n "$weblog" ] && [ "$weblog" != '{}' ]; }; then ok "Panel-Grenzen: $(plim_py sum "@$tmp/res")"; fi
     rm -rf "$tmp"

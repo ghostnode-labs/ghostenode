@@ -101,6 +101,12 @@ is "$(boots)" "$B0" "Fehler im Panel: nächster Versuch erst nach 5 Minuten (nic
 grep -q '"plugin":false' "$PLIM_STATUS" && grep -q 'FEHLER Server #4' "$PLIM_LOG"; t $(( $? == 0 )) "Plugin fehlt + Fehler: in Status und Protokoll"
 : > "$OUT"; ( plim_cmd status ) > "$T/status.out"; grep -q 'Plugin: fehlt (nur Sperren)' "$T/status.out" && grep -q 'Fehler: 1' "$T/status.out"; t $(( $? == 0 )) "ghostnode pelican grenzen status"
 ( plim_cmd quatsch ); grep -q 'DIE Aufruf: ghostnode pelican grenzen' "$OUT"; t $(( $? == 0 )) "unbekannter Unterbefehl: Aufruf-Hilfe"
+# wie im echten Script: set -Eeuo pipefail – voller Lauf, Hash-Sperre, Status und kaputte Antwort dürfen das Script nicht abbrechen
+B0=$(boots); MOCK_RES=$RES0; rm -f "$PLIM_STATE"; exec 8>&-   # Sperre des Test-Shells lösen (echtes Script: eigener Prozess je Lauf)
+( set -Eeuo pipefail; plim_sync full; plim_sync auto; plim_cmd status >/dev/null; echo STRICT-OK ) > "$T/strict.out" 2>&1
+grep -q STRICT-OK "$T/strict.out" && [ "$(boots)" -gt "$B0" ]; t $(( $? == 0 )) "unter set -Eeuo pipefail: Abgleich + Status laufen durch $(tail -c 200 "$T/strict.out")"
+( set -Eeuo pipefail; MOCK_RES='kaputt'; plim_sync full || echo RC1 ) > "$T/strict2.out" 2>&1
+grep -q RC1 "$T/strict2.out"; t $(( $? == 0 )) "unter set -Eeuo pipefail: Fehler im Panel → Rückgabe 1 (kein Abbruch mittendrin)"
 
 # ---- Verdrahtung im Script
 grep -q '^        grenzen|limits) plim_cmd "\${ARGS\[1\]:-status}" ;;' "$SCRIPT"; t $(( $? == 0 )) "ghostnode pelican grenzen …"
