@@ -7,12 +7,15 @@
  */
 
 const SV_ADMIN_TABS = ['server' => ['🖥', 'Server', 'system.manage']];
-const SV_DIR = '/var/lib/ghostnode';
+if (!defined('SV_DIR')) define('SV_DIR', '/var/lib/ghostnode');   // Tests lenken auf einen Wegwerf-Ordner um
 const SV_SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'postfix', 'rspamd'];
 const SV_ACTIONS = ['backup' => '💾 Backup jetzt', 'update' => '⬆ Alles aktualisieren (GitHub)', 'check' => '🩺 Prüfung', 'certs' => '🔒 Zertifikate erneuern', 'watchdog' => '🐕 Wächter jetzt',
     'apt_upgrade' => '🧩 System-Updates einspielen', 'reboot' => '🔁 Server neu starten'];
 /** Aufträge mit Argument (geprüft hier und noch einmal im Agent) */
 const SV_ARG_ACTIONS = ['ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'logs', 'mail_server', 'pel_local_login', 'mstdn_local_login'];
+/** 9.8: Firewall-Aufträge (Argumente: sv_fw_arg_ok in fw_card.php – gleiche Form prüfen der Agent und das Root-Script) */
+const SV_FW_ACTIONS = ['fw_open', 'fw_close', 'fw_pelican'];
+if (!defined('SV_SUPERUSERS_FILE')) define('SV_SUPERUSERS_FILE', '/etc/ghostnode/superusers');
 const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Webseite)', 'php-fpm' => 'PHP-FPM', 'mariadb' => 'MariaDB (Datenbank)',
     'ghostnode-live' => 'Live-Dienst (Echtzeit)', 'ghostnode-bot' => 'Discord-Bot', 'ghostnode-hr' => 'HypeRate-Weiterleitung', 'coturn' => 'TURN (Anrufe)', 'mumble-server' => 'Mumble (Voice)',
     'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)', 'postfix' => 'Postfix (Mail)', 'rspamd' => 'rspamd (Spamfilter)'];
@@ -21,6 +24,7 @@ require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/cloud_card.php';
 require_once __DIR__ . '/fdroid_card.php';
 require_once __DIR__ . '/mail_card.php';
+require_once __DIR__ . '/fw_card.php';
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -51,6 +55,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'logs': return in_array($arg, SV_SERVICES, true);
         case 'pel_local_login': case 'mstdn_local_login': return in_array($arg, ['an', 'aus'], true);   // eigene Anmeldung ein-/ausblenden (SSO)
         case 'mail_server': return in_array($arg, ['an', 'aus'], true);   // 9.7: öffentlicher Mailserver (ghostnode mail an|aus)
+        case 'fw_open': case 'fw_close': case 'fw_pelican': return sv_fw_arg_ok($action, $arg);   // 9.8: Firewall
     }
     return $arg === '';
 }
@@ -61,7 +66,7 @@ const SV_PLAIN = ['backup', 'check', 'watchdog', 'logs'];   // nur diese gehen o
 function sv_critical(string $action): bool { return sv_strict() && !in_array($action, SV_PLAIN, true); }
 /** 9.5.3 (Besitzerin): Superuser-Liste vom Server (ghostnode superuser @name) – leer/fehlend = alle mit system.manage */
 function sv_superusers(): array {
-    $f = '/etc/ghostnode/superusers';
+    $f = SV_SUPERUSERS_FILE;
     $l = @is_readable($f) ? (array)@file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
     return array_values(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), $l), fn($x) => $x !== '' && $x[0] !== '#'));
 }
@@ -117,7 +122,7 @@ function sv_stepup_fields(array $u): string {
 
 function sv_request(string $action, string $arg = '', string $otp = ''): string {
     $arg = trim(preg_replace('/\s+/', ' ', $arg));
-    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
     if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if (!sv_is_superuser()) throw new InvalidArgumentException('Nur Superuser dürfen Server-Aufträge geben – du kannst hier nur schauen. Freischalten auf dem Server: ghostnode superuser @' . (string)(current_user()['username'] ?? 'name'));
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
@@ -135,12 +140,17 @@ function sv_request(string $action, string $arg = '', string $otp = ''): string 
         throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.');
     @chmod($f, 0660);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info');
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info');
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
 function admin_server_post(string $act, array $in): string {
     if ($act === 'sv_reauth') { $u = current_user(); if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); return sv_stepup($u, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok'])); }
+    if ($act === 'sv_fw_open') {   // 9.8: Formular „Port freigeben“ → ein Auftrag (auch mehrere Ports, damit ein Server-Code reicht)
+        try { $arg = sv_fw_open_arg((string)($in['ports'] ?? ''), (string)($in['proto'] ?? ''), (string)($in['src'] ?? ''), (string)($in['comment'] ?? ''), (array)(sv_status()['firewall']['protected'] ?? [])); }
+        catch (InvalidArgumentException $e) { audit('Server: Firewall-Freigabe abgelehnt', mb_substr($e->getMessage(), 0, 160), 'security'); throw $e; }
+        return sv_request('fw_open', $arg, (string)($in['otp'] ?? ''));
+    }
     if ($act === 'sv_do') return sv_request((string)($in['do'] ?? ''), (string)($in['arg'] ?? ''), (string)($in['otp'] ?? ''));
     throw new InvalidArgumentException('Unbekannte Aktion.');
 }
@@ -246,6 +256,18 @@ function admin_server_view(): void {
         .sv-log{font-family:monospace;font-size:.75rem;white-space:pre-wrap;max-height:280px;overflow:auto;background:rgba(0,0,0,.25);padding:8px;margin:6px 0 0}
         .sv-actions{display:flex;flex-wrap:wrap;gap:6px}
         .sv-procs{grid-column:span 2;min-width:0}
+        .sv-fw{grid-column:1/-1;min-width:0}.sv-fw-state{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 8px}.sv-fw-state span{color:var(--text-muted)}
+        .sv-fw-scroll{overflow-x:auto;max-height:420px;overflow-y:auto}.sv-fw-t th{text-align:left;color:var(--text-muted);font-weight:700;padding:5px 4px}
+        .sv-fw-t tr.sv-fw-sys td{color:var(--text-muted)}
+        .sv-fw-badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.75rem;border:1px solid currentColor;white-space:nowrap}
+        .sv-fw-badge.sys{color:var(--text-muted)}.sv-fw-badge.man{color:var(--accent-cyan)}.sv-fw-badge.pel{color:var(--accent-gold)}
+        .sv-fw-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:10px 0 0}
+        .sv-fw-form{margin-top:14px;border-top:1px solid rgba(56,213,230,.12);padding-top:10px}
+        .sv-fw-presets{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+        .sv-fw-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end}
+        .sv-fw-fields label.field{display:flex;flex-direction:column;gap:4px;font-size:.85rem}
+        .sv-fw-proto{border:0;margin:0;padding:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:.85rem}.sv-fw-proto legend{color:var(--text-muted);padding:0;margin-bottom:4px}
+        .sv-fw-proto label{display:inline-flex;align-items:center;gap:4px;min-height:28px}
         .panel details summary,.sv-t code{overflow-wrap:anywhere;word-break:break-word}
         @media (max-width:760px){.sv-procs{grid-column:auto}}
         .sv-p-head{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;margin-bottom:10px}
@@ -346,9 +368,11 @@ function admin_server_view(): void {
         <?= sv_mastodon_card($s['mastodon'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
         <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
         <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
+        <?= sv_fw_card($s['firewall'] ?? null, sv_is_superuser() ? $btn : null, sv_is_superuser(), sv_needs_code('fw_open')) ?>
         <?= sv_procs_panel() ?>
     </div>
     <script src="assets/js/sv-procs.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-procs.js') ?>"></script>
+    <script src="assets/js/sv-fw.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-fw.js') ?>"></script>
 
     <?php $ssh = $s['ssh'] ?? null; ?>
     <div class="sv-grid" style="margin-top:12px">

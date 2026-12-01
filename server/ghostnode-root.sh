@@ -7124,7 +7124,7 @@ cmd_fdroid() {   # ghostnode fdroid [status|init|update|aus]
 #   ufw     „ufw allow …“ mit Kommentar „gn-fw:<schlüssel> …“ – nur Regeln mit dieser Markierung werden je entfernt
 #   Docker  eigene Kette GN-FW (iptables + ip6tables), aus DOCKER-USER vor dem DROP angesprungen (ghostnode-docker-fw): Spielserver-
 #           Ports (Pelican/Wings) laufen per DNAT an ufw vorbei, deshalb dort zusätzlich ACCEPT über --ctorigdstport
-# Geschützte Ports (SSH, 80, 443, Mail, Mumble, TURN, FTPS, Wings) lassen sich hierüber weder öffnen noch schließen.
+# Geschützte Ports (SSH, 80, 443, Mail, TURN, FTPS, Wings, eigener Mumble) lassen sich hierüber weder öffnen noch schließen.
 FW_RULES=${FW_RULES:-/etc/ghostnode/firewall.rules}
 FW_CONF=${FW_CONF:-/etc/ghostnode/firewall.conf}
 FW_STATE=${FW_STATE:-/var/lib/ghostnode/firewall.json}
@@ -7169,8 +7169,10 @@ fw_protected() {   # → „PORT|VON-BIS BESCHREIBUNG“ je Zeile (alle Protokol
         local ssh="" w
         if command -v sshd >/dev/null 2>&1; then ssh=$( { sshd -T 2>/dev/null || true; } | awk '$1=="port"{print $2; exit}'); fi
         [[ "$ssh" =~ ^[1-9][0-9]{0,4}$ ]] || ssh=22
-        FW_PROT_CACHE="$ssh SSH"$'\n'"80 HTTP"$'\n'"443 HTTPS (Webseite, Panel)"$'\n'"25 Mail (SMTP)"$'\n'"64738 Mumble"$'\n'"3478 TURN"$'\n'"5349 TURN-TLS"
+        FW_PROT_CACHE="$ssh SSH"$'\n'"80 HTTP"$'\n'"443 HTTPS (Webseite, Panel)"$'\n'"25 Mail (SMTP)"$'\n'"3478 TURN"$'\n'"5349 TURN-TLS"
         FW_PROT_CACHE+=$'\n'"${TURN_MIN:-49160}-${TURN_MAX:-49400} TURN-Relais"$'\n'"21 FTPS"$'\n'"${FTP_PASV_MIN:-40000}-${FTP_PASV_MAX:-40050} FTPS passiv"
+        # Mumble nur, wenn der eigene mumble-server läuft (sonst darf z. B. ein Mumble-Gameserver 64738 bekommen)
+        if [ -e "${FW_MUMBLE_UNIT:-/lib/systemd/system/mumble-server.service}" ] || [ -e /etc/init.d/mumble-server ]; then FW_PROT_CACHE+=$'\n'"64738 Mumble"; fi
         for w in "${PEL_WINGS_API:-}" "${WINGS_API:-}"; do [[ "$w" =~ ^[1-9][0-9]{0,4}$ ]] && FW_PROT_CACHE+=$'\n'"$w Wings-API"; done
         for w in "${PEL_WINGS_SFTP:-}" "${WINGS_SFTP:-}"; do [[ "$w" =~ ^[1-9][0-9]{0,4}$ ]] && FW_PROT_CACHE+=$'\n'"$w Wings-SFTP"; done
     fi

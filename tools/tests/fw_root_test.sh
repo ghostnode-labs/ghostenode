@@ -98,7 +98,9 @@ fw_origin_ok manual && fw_origin_ok pelican:12 && fw_origin_ok pelican:0a1b2c3d-
 t $(( $? == 0 )) "Herkunft nur manual oder pelican:<id/uuid>"
 
 # ---- geschützte Ports
-PEL_WINGS_API=8080; PEL_WINGS_SFTP=2022; FW_PROT_CACHE=""
+PEL_WINGS_API=8080; PEL_WINGS_SFTP=2022; FW_PROT_CACHE=""; FW_MUMBLE_UNIT=$T/nicht-da
+fails fw_conflict 64738; t $(( $? == 0 )) "Mumble-Port frei, wenn kein eigener mumble-server läuft (z. B. für einen Mumble-Gameserver)"
+FW_MUMBLE_UNIT=$T/mumble-server.service; : > "$FW_MUMBLE_UNIT"; FW_PROT_CACHE=""
 for p in 22 80 443 25 64738 3478 5349 49200 21 40010 8080 2022 20-30 440-450 64000-64738; do
     fw_conflict "$p" >/dev/null; t $(( $? == 0 )) "geschützt: $p"
 done
