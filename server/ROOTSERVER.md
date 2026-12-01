@@ -377,7 +377,7 @@ nichts wird gelöscht. `ghostnode mail aus` schaltet die Mail-Programme mit ab.
 
 | Teil | Version | Lizenz |
 |---|---|---|
-| Dovecot (`dovecot-core`, `-imapd`, `-pop3d`, `-lmtpd`; unter 2.4 zusätzlich `dovecot-auth-lua`) | Debian-/Ubuntu-Paket, 2.3.x oder 2.4.x, Sicherheitsupdates über `unattended-upgrades` | MIT und LGPL-2.1 |
+| Dovecot (`dovecot-core`, `-imapd`, `-pop3d`, `-lmtpd`; unter 2.4 zusätzlich `dovecot-auth-lua` – bei Ubuntu aus „universe“) | Debian-/Ubuntu-Paket, 2.3.x oder 2.4.x, Sicherheitsupdates über `unattended-upgrades` | MIT und LGPL-2.1 |
 | Pigeonhole (`dovecot-sieve`, `dovecot-managesieved`) | Paket der Distribution | LGPL-2.1 |
 | Roundcube Webmail (roundcube/roundcubemail, „complete“-Archiv mit den mitgelieferten Bibliotheken) | **1.7.7**, SHA-256 `cc9358a27cda7b3e62c4b6758897bc0f132fe58420d02b2e842be7e10a1dd3fb`, Signatur des Schlüssels `F3E4C04BB3DB5D4215C45F7F5AB2BAA141C4F7D5` („Roundcube Developers“) | GPL-3.0-or-later (mit Ausnahmen für Skins und Plugins); Skin Elastic CC BY-SA 3.0 |
 | Plugin `ghostnode_look` (`server/themes/roundcube-ghostnode`) | eigener Code | GPL-3.0-or-later |

@@ -7585,7 +7585,7 @@ mp_prepare() {   # aus setup_postbox (nur wenn an): Pakete, Benutzer, Helfer, Do
         2.3) ;;
         2.4)   # 2.4 kennt „checkpassword“ nicht mehr → Lua-Anbindung (eigenes Paket)
             if ! dpkg -s dovecot-auth-lua >/dev/null 2>&1; then
-                apt-get install -y -qq dovecot-auth-lua >/dev/null || { warn "Paket dovecot-auth-lua ließ sich nicht installieren – ohne es können sich Mail-Programme unter Dovecot 2.4 nicht anmelden. Mail-Programme bleiben aus."; return 1; }
+                apt-get install -y -qq dovecot-auth-lua >/dev/null || { warn "Paket dovecot-auth-lua ließ sich nicht installieren (Ubuntu: Paketquelle „universe“ nötig) – ohne es können sich Mail-Programme unter Dovecot 2.4 nicht anmelden. Mail-Programme bleiben aus."; return 1; }
                 MP_DOVECOT_CHANGED=1; ok "dovecot-auth-lua installiert (Anmeldung der Mail-Programme unter Dovecot 2.4)"
             fi ;;
         *) warn "Dovecot ${v:-?} wird nicht unterstützt (nur 2.3 und 2.4). Mail-Programme bleiben aus."; return 1 ;;
