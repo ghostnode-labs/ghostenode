@@ -1,0 +1,18 @@
+{
+    "id": "ghostnode-subusers",
+    "name": "GhostNode Subuser Picker",
+    "author": "GhostNode Labs",
+    "version": "1.0.0",
+    "description": "Unterbenutzer aus vorhandenen Panel-Konten auswählen (Suche nach Benutzername, ohne E-Mail-Adressen). Nutzt Pelicans eigene Rechte-Prüfung und Anlage.",
+    "category": "plugin",
+    "url": "https://ghostnode-labs.dev",
+    "update_url": null,
+    "namespace": "GhostNode\\Subusers",
+    "class": "GhostNodeSubusersPlugin",
+    "panels": [
+        "server"
+    ],
+    "panel_version": null,
+    "api_version": 1,
+    "composer_packages": null
+}
