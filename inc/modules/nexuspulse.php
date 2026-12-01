@@ -3,6 +3,9 @@
  * Nexus Pulse – gemeinsame Funktionen (App-Schnittstelle nexuspulse.php und Nexus Web):
  * Reddit über die offizielle API (Umgebungsvariablen REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET, optional REDDIT_USER_AGENT)
  * und VRChat-News von Steam. Antworten werden 10 Minuten zwischengespeichert.
+ * 9.6 (Besitzerin): ohne Reddit-Schlüssel über Open RSS (openrss.org, gemeinnütziger Dienst: kostenlos für nicht kommerzielle Nutzung,
+ * Abfragen sparsam – hier höchstens alle 10 Minuten je Subreddit). Neue Feeds brauchen dort einen kostenlosen Token
+ * (per E-Mail von openrss.org) → Umgebungsvariable OPENRSS_TOKEN. Nur Beiträge, keine Kommentare (die gibt es nur über die API).
  */
 const NP_SUBS = ['vrchat' => 'VRChat', 'vrchaterp' => 'VRchatERP'];
 const NP_TTL = 600;
@@ -40,6 +43,49 @@ function np_cached(string $key, callable $fn): array {
     @file_put_contents($f, json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
     return $v;
 }
+function np_reddit_api(): bool { $c = np_cfg(); return $c['id'] !== '' && $c['secret'] !== ''; }
+const NP_OPENRSS = 'https://openrss.org/feed/www.reddit.com/r/';
+/** Reddit über Open RSS (RSS 2.0 oder Atom) → dieselben Einträge wie np_post */
+function np_openrss(string $sub, string $src, ?string $xml = null): array {
+    if ($xml === null) {
+        $tok = (string)getenv('OPENRSS_TOKEN');
+        $url = NP_OPENRSS . rawurlencode($sub) . ($tok !== '' ? '?token=' . rawurlencode($tok) : '');
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_MAXFILESIZE => 4 * 1048576,
+            CURLOPT_HTTPHEADER => ['User-Agent: GhostNodePulse/1.0 (+https://ghostnode-labs.dev)', 'Accept: application/rss+xml, application/atom+xml, application/xml;q=0.9']]);
+        $xml = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        if ($code !== 200 || stripos(ltrim($xml), '<!doctype html') === 0) throw new RuntimeException($code === 503 || stripos($xml, 'token') !== false
+            ? 'Open RSS braucht für diesen Feed einen Token (kostenlos auf openrss.org anfordern, dann OPENRSS_TOKEN auf dem Server eintragen).'
+            : 'Open RSS antwortet mit HTTP ' . $code . '.');
+    }
+    $prev = libxml_use_internal_errors(true);
+    $x = simplexml_load_string($xml, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA);
+    libxml_use_internal_errors($prev);
+    if ($x === false || stripos($xml, '<!ENTITY') !== false) throw new RuntimeException('Open RSS: Feed unlesbar.');
+    $items = isset($x->channel->item) ? $x->channel->item : ($x->entry ?? []);
+    $o = [];
+    foreach ($items as $it) {
+        $link = (string)($it->link['href'] ?? '') ?: trim((string)$it->link);
+        if (!preg_match('#^https://(www\.|old\.)?reddit\.com/r/[A-Za-z0-9_]+/comments/([a-z0-9]{1,12})/#i', $link, $m)) continue;
+        $html = (string)($it->description ?? '') ?: (string)($it->content ?? '');
+        $dc = $it->children('http://purl.org/dc/elements/1.1/');
+        $author = trim((string)($dc->creator ?? '') ?: (string)($it->author->name ?? '') ?: (string)($it->author ?? ''));
+        $img = '';
+        $media = $it->children('http://search.yahoo.com/mrss/');
+        if (isset($media->content)) $img = np_https((string)$media->content->attributes()->url);
+        if ($img === '' && isset($media->thumbnail)) $img = np_https((string)$media->thumbnail->attributes()->url);
+        if ($img === '' && isset($it->enclosure) && str_starts_with((string)$it->enclosure['type'], 'image/')) $img = np_https((string)$it->enclosure['url']);
+        if ($img === '' && preg_match('#<img[^>]+src="(https://[^"]+)"#i', $html, $im)) $img = np_https($im[1]);
+        $ts = strtotime((string)($it->pubDate ?? '') ?: (string)($it->published ?? '') ?: (string)($it->updated ?? '')) ?: 0;
+        $text = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(preg_replace(['#<(script|style)\b[^>]*>.*?</\1>#is', '#<(br|p|div)[^>]*>#i'], ['', ' '], $html)), ENT_QUOTES)));
+        $o[] = ['id' => 'reddit:t3_' . strtolower($m[2]), 'src' => $src, 'kind' => $src, 'title' => mb_substr(trim((string)$it->title), 0, 300),
+            'url' => 'https://www.reddit.com/r/' . $sub . '/comments/' . strtolower($m[2]) . '/', 'author' => mb_substr(preg_replace('#^/?u/#', '', $author), 0, 60), 'ts' => $ts,
+            'text' => mb_substr($text, 0, 400), 'img' => $img, 'comments' => 0, 'nsfw' => $src === 'erp'];
+        if (count($o) >= 30) break;
+    }
+    return $o;
+}
 function np_https(?string $u): string { $u = html_entity_decode((string)$u, ENT_QUOTES); return preg_match('#^https://[^\s"<>]{4,600}$#', $u) ? $u : ''; }
 function np_post(array $d, string $src): array {
     $img = '';
@@ -54,6 +100,7 @@ function np_post(array $d, string $src): array {
 function np_feed(string $subKey, string $sort): array {
     $sub = NP_SUBS[$subKey] ?? 'VRChat'; $src = $subKey === 'vrchaterp' ? 'erp' : 'reddit';
     $sort = in_array($sort, ['hot', 'top'], true) ? $sort : 'new';
+    if (!np_reddit_api()) return np_cached($sub . '_openrss', fn() => np_openrss($sub, $src));   // 9.6: ohne Schlüssel – nur „neu“
     return np_cached($sub . '_' . $sort, function () use ($sub, $sort, $src) {
         [$code, $j] = np_http('https://oauth.reddit.com/r/' . $sub . '/' . $sort . '?limit=30&raw_json=1' . ($sort === 'top' ? '&t=week' : ''), ['bearer' => np_token()]);
         if ($code !== 200 || !isset($j['data']['children'])) throw new RuntimeException('Reddit antwortet mit HTTP ' . $code . '.');
@@ -66,6 +113,7 @@ function np_comments(string $subKey, string $id): array {
     $sub = NP_SUBS[$subKey] ?? 'VRChat';
     $id = preg_replace('/[^a-z0-9]/', '', strtolower($id));
     if ($id === '' || strlen($id) > 12) throw new RuntimeException('Ungültiger Beitrag.');
+    if (!np_reddit_api()) throw new RuntimeException('Kommentare gibt es nur mit Reddit-Schlüssel – öffne den Beitrag auf Reddit.');
     return np_cached($sub . '_c_' . $id, function () use ($sub, $id) {
         [$code, $j] = np_http('https://oauth.reddit.com/r/' . $sub . '/comments/' . $id . '?limit=40&depth=1&raw_json=1', ['bearer' => np_token()]);
         if ($code !== 200 || !isset($j[1]['data']['children'])) throw new RuntimeException('Reddit antwortet mit HTTP ' . $code . '.');
