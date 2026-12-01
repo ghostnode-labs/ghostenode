@@ -34,7 +34,7 @@ step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() {
 die() { echo "DIE $*" >> "$OUT"; exit 1; }
 svc() { echo "svc $*" >> "$LOG"; }; is_active() { return 0; }
 ufw() { echo "ufw $*" >> "$LOG"; }; docker() { return 1; }
-apt-get() { echo "apt-get $*" >> "$LOG"; for a in "$@"; do case "$a" in dovecot-*) touch "$T/pkg-$a" ;; esac; done; }
+apt-get() { echo "apt-get $*" >> "$LOG"; [ -x "$MP_POLICY_RC" ] && sh "$MP_POLICY_RC" >/dev/null 2>&1; echo "policy-rc=$?" >> "$LOG"; for a in "$@"; do case "$a" in dovecot-*) touch "$T/pkg-$a" ;; esac; done; }
 install_quiet() { echo "install_quiet $*" >> "$LOG"; }
 dpkg() { if [ "$1" = --compare-versions ]; then command dpkg "$@"; return; fi; [ -f "$T/pkg-$2" ]; }; debconf-set-selections() { cat >> "$LOG"; }
 postfix() { echo "postfix $*" >> "$LOG"; [ ! -f "$T/postfix-bad" ]; }; postqueue() { echo "Mail queue is empty"; }
@@ -70,7 +70,7 @@ MAIL_DKIM_DIR=$T/dkim; MAIL_RSPAMD_DIR=$T/rspamd; MAIL_CRON=$T/cron.d/ghostnode-
 MP_CONF=$CONF_DIR/mailprog.conf; MP_ENV=$CONF_DIR/mailprog.env; MP_RUN_DIR=$T/etc-mail; MP_HELPER_SECRET=$MP_RUN_DIR/mail-auth.secret
 MP_DOVECOT_DIR=$T/dovecot; MP_DOVECOT_USERS=$MP_DOVECOT_DIR/gn-users; MP_SIEVE_DIR=$T/sieve; MP_LIB=$T/lib; MP_HELPER=$MP_LIB/gn-mail-auth; MP_VMAIL_DIR=$T/vmail
 MP_ALIAS_MAP=$PF_POSTFIX_DIR/gn_mailprog_alias; MP_SENDER_MAP=$PF_POSTFIX_DIR/gn_mailprog_senders; MP_F2B=$T/f2b/jail.d/ghostnode-mailprog.conf; MP_BACKUP_HOOK=$CONF_DIR/backup.d/mailprog.sh
-MP_AUTO_SITE=$T/nginx/ghostnode-mailauto.conf
+MP_AUTO_SITE=$T/nginx/ghostnode-mailauto.conf; MP_POLICY_RC=$T/policy-rc.d
 RCW_DIR=$T/www/roundcube; RCW_STATE=$T/rcstate; RCW_LOG=$T/rclog; RCW_ENV=$CONF_DIR/roundcube.env; RCW_ENV_RUN=$MP_RUN_DIR/roundcube.env; RCW_SITE=$T/nginx/ghostnode-webmail.conf; RCW_SOCK=$T/run/roundcube.sock
 mkdir -p "$PF_POSTFIX_DIR" "$T/state" "$T/cron.d" "$T/f2b/jail.d" "$MP_DOVECOT_DIR" "$T/nginx" "$T/www" "$T/run" "$T/dkim" "$T/rspamd/local.d"
 echo k > "$T/dkim/example.org.gn2026.key"; : > "$T/rspamd/local.d/dkim_signing.conf"
@@ -124,7 +124,7 @@ mp_sieve_text > "$T/spam.sieve"; hasf "$T/spam.sieve" 'if header :matches "X-Spa
 mp_helper_sh > "$T/helper.sh"; mp_helper_php > "$T/helper.php"
 sh -n "$T/helper.sh" && php -l "$T/helper.php" >/dev/null 2>&1; t $(( $? == 0 )) "Helfer: Shell- und PHP-Teil sind syntaktisch gültig"
 hasf "$T/helper.php" "php://fd/3" && hasf "$T/helper.php" "http://127.0.0.1:18080/mailauth.php" && hasf "$T/helper.php" "Host: example.org" && hasf "$T/helper.php" "$MP_HELPER_SECRET" && ! grep -q 'argv' "$T/helper.php"; t $(( $? == 0 )) "Helfer: Name/Passwort von Dateinummer 3, fragt den internen Apache direkt, nichts über Argumente"
-hasf "$T/helper.sh" '[ "${AUTHORIZED:-}" = 1 ] && exit 1' && hasf "$T/helper.sh" 'CREDENTIALS_LOOKUP' && hasf "$T/helper.sh" 'exec "$@"'; t $(( $? == 0 )) "Helfer: kein Nachschlagen ohne Passwort, keine Herausgabe von Passwörtern"
+hasf "$T/helper.sh" 'php -d pcre.jit=0 ' && hasf "$T/helper.sh" '[ "${AUTHORIZED:-}" = 1 ] && exit 1' && hasf "$T/helper.sh" 'CREDENTIALS_LOOKUP' && hasf "$T/helper.sh" 'exec "$@"'; t $(( $? == 0 )) "Helfer: kein Nachschlagen ohne Passwort, keine Herausgabe von Passwörtern"
 # Helfer mit einer Attrappe der Webseite durchspielen (php -S, keine echten Konten)
 mkdir -p "$T/site"; cat > "$T/site/mailauth.php" <<'EOF'
 <?php $ok = ($_SERVER['HTTP_X_GN_MAIL_AUTH'] ?? '') === trim(file_get_contents(getenv('SECRET_FILE'))) && ($_SERVER['HTTP_HOST'] ?? '') === 'example.org';
@@ -196,7 +196,7 @@ mp_secret; [ "$(sed -n "s/^MP_AUTH_SECRET='\(.*\)'$/\1/p" "$MP_ENV")" = "$S1" ];
 : > "$LOG"; : > "$OUT"; rm -f "$MP_CONF" "$T"/pkg-dovecot-* "$T/user-vmail"; ARGS=(programme an)
 ( cmd_mailprog ) > "$T/screen.txt" 2>&1; rc=$?
 [ $rc = 0 ] && mp_on; t $(( $? == 0 )) "programme an: läuft durch, MP_ON=1 ($(grep -m1 -E '^(DIE|WARN)' "$OUT"))"
-grep -q 'apt-get install -y -qq dovecot-core dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved' "$LOG" && grep -q "useradd --system .* vmail$" "$LOG"; t $(( $? == 0 )) "programme an: Dovecot-Pakete + Benutzer vmail"
+grep -q 'apt-get install -y -qq dovecot-core dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved' "$LOG" && grep -q "useradd --system .* vmail$" "$LOG" && grep -qx 'policy-rc=101' "$LOG" && [ ! -e "$MP_POLICY_RC" ]; t $(( $? == 0 )) "programme an: Dovecot-Pakete (ohne Start mit der Paket-Vorgabe: policy-rc.d nur während der Installation) + Benutzer vmail"
 grep -q '^# erzeugt von ghostnode-root.sh' "$MP_DOVECOT_DIR/dovecot.conf" && grep -q '^# Paket-Vorgabe' "$MP_DOVECOT_DIR/dovecot.conf.gn-orig" && grep -q "doveconf -c $MP_DOVECOT_DIR/dovecot.conf.gn -n" "$LOG"; t $(( $? == 0 )) "programme an: eigene dovecot.conf (vorher geprüft), Original gesichert"
 [ -x "$MP_HELPER" ] && [ -f "$MP_LIB/gn-mail-auth.php" ] && [ -f "$MP_SIEVE_DIR/spam.svbin" ] && grep -q "sievec $MP_SIEVE_DIR/spam.sieve" "$LOG"; t $(( $? == 0 )) "programme an: Helfer installiert, Spam-Filter übersetzt"
 for p in 993 995 587 465; do grep -q "ufw allow $p/tcp comment Mail-Programme" "$LOG" || { false; break; }; done; t $(( $? == 0 )) "programme an: ufw öffnet 993, 995, 587, 465"

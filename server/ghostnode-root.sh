@@ -6942,6 +6942,7 @@ MP_F2B=/etc/fail2ban/jail.d/ghostnode-mailprog.conf
 MP_BACKUP_HOOK=$CONF_DIR/backup.d/mailprog.sh
 MP_PORTS=(993 995 587 465)
 MP_SIEVE_PORT=4190
+MP_POLICY_RC=/usr/sbin/policy-rc.d                  # nur während der Installation von Dovecot (kein Start mit der Paket-Vorgabe)
 MP_AUTO_SITE=/etc/nginx/sites-available/ghostnode-mailauto.conf   # autoconfig.<domain> / autodiscover.<domain> → Webseite (.htaccess → mailconfig.php)
 
 RCW_DIR=/var/www/roundcube
@@ -6986,7 +6987,8 @@ mp_helper_sh() {   # Dovecot (checkpassword) ruft dies als Benutzer „dovecot�
 # Rückgabe nach dem checkpassword-Protokoll von Dovecot: 0 = weiter mit dem Antwort-Programm (\$@), 1 = abgelehnt, 111 = später nochmal.
 [ "\${AUTHORIZED:-}" = 1 ] && exit 1          # Nachschlagen ohne Passwort gibt es hier nicht
 [ -n "\${CREDENTIALS_LOOKUP:-}" ] && exit 1   # Passwörter werden nie herausgegeben
-u=\$(/usr/bin/php -d display_errors=0 -d log_errors=0 $MP_LIB/gn-mail-auth.php 2>/dev/null); rc=\$?
+# pcre.jit=0: läuft auch, wenn der Dienst kein ausführbares Speicher-Mapping erlaubt (systemd: MemoryDenyWriteExecute) – sonst schlüge jede Anmeldung fehl
+u=\$(/usr/bin/php -d pcre.jit=0 -d display_errors=0 -d log_errors=0 $MP_LIB/gn-mail-auth.php 2>/dev/null); rc=\$?
 [ "\$rc" = 0 ] || { [ "\$rc" = 1 ] && exit 1; exit 111; }
 case "\$u" in u[1-9]*@$MP_LMTP_DOMAIN) ;; *) exit 111 ;; esac
 case "\$u" in *[!a-z0-9@.]*) exit 111 ;; esac
@@ -7322,7 +7324,14 @@ mp_prepare() {   # aus setup_postbox (nur wenn an): Pakete, Benutzer, Helfer, Do
     local p need=()
     for p in dovecot-core dovecot-imapd dovecot-pop3d dovecot-lmtpd dovecot-sieve dovecot-managesieved; do dpkg -s "$p" >/dev/null 2>&1 || need+=("$p"); done
     if [ ${#need[@]} -gt 0 ]; then
-        apt-get install -y -qq "${need[@]}" >/dev/null || { warn "Dovecot ließ sich nicht installieren (${need[*]})."; return 1; }
+        # Dovecot soll NICHT mit der Paket-Vorgabe (PAM, System-Konten, Port 143) anlaufen: Start während der Installation unterbinden
+        # (policy-rc.d, Debian-Verfahren) – gestartet wird erst mit der eigenen Konfiguration (mp_apply_host).
+        local prc=$MP_POLICY_RC made=0 irc=0
+        if [ ! -e "$prc" ]; then printf '#!/bin/sh\n# vorübergehend von ghostnode-root.sh (Installation von Dovecot)\nexit 101\n' > "$prc" && chmod 755 "$prc" && made=1; fi
+        apt-get install -y -qq "${need[@]}" >/dev/null || irc=1
+        if [ "$made" = 1 ]; then rm -f "$prc"; fi
+        [ "$irc" = 0 ] || { warn "Dovecot ließ sich nicht installieren (${need[*]})."; return 1; }
+        MP_DOVECOT_CHANGED=1
         ok "Dovecot installiert (Debian-Pakete, MIT/LGPL-2.1): ${need[*]}"
     fi
     local v; v=$(mp_dovecot_major)
