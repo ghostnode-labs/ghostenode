@@ -176,7 +176,7 @@ function oa_token(array $p, string $basicUser = '', string $basicPass = ''): arr
     if (is_array($oidc)) {
         $out['scope'] = trim(implode(' ', $oidc['s']) . ' ' . $out['scope']);
         $out['id_token'] = oidc_id_token($app, $u, $oidc);
-        $out['expires_in'] = OIDC_TTL;   // Angabe für OIDC-Bibliotheken; das Token gilt bis zum Widerruf bzw. zur nächsten Anmeldung
+        $out['expires_in'] = oidc_expires_in($app);   // Angabe für OIDC-Bibliotheken; das Token gilt bis zum Widerruf bzw. zur nächsten Anmeldung
     }
     return $out;
 }

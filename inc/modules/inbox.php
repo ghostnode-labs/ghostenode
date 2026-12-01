@@ -614,11 +614,13 @@ function mail_send_denied(array $u, ?int $now = null): string {
     if (empty($full['role_is_system']) && $age < MAIL_MIN_AGE_DAYS * 86400) return 'Neue Konten können erst nach ' . MAIL_MIN_AGE_DAYS . ' Tagen schreiben (Schutz vor Spam).';
     return '';
 }
-/** Empfänger in den letzten 24 Stunden (auch gelöschte und fehlgeschlagene zählen) */
+/** Empfänger in den letzten 24 Stunden (auch gelöschte und fehlgeschlagene zählen) – Postfach der Webseite UND Mail-Programme (SMTP, mail_submit_log) zusammen */
 function mail_sent_today(int $uid, ?int $now = null): int {
-    $st = site_db()->prepare('SELECT SUM(rcpt_count) FROM inbox_sent WHERE user_id = ? AND sent_at > ?');
-    $st->execute([$uid, ($now ?? time()) - 86400]);
-    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    $since = ($now ?? time()) - 86400; $n = 0;
+    foreach (['SELECT SUM(rcpt_count) FROM inbox_sent WHERE user_id = ? AND sent_at > ?', 'SELECT SUM(rcpt_count) FROM mail_submit_log WHERE user_id = ? AND sent_at > ?'] as $q) {
+        $st = site_db()->prepare($q); $st->execute([$uid, $since]);
+        $n += (int)$st->fetchColumn(); $st->closeCursor();
+    }
     return $n;
 }
 /** „a@b.de, c@d.org“ → geprüfte Liste. Nur reine Adressen (kein Name, keine Klammern, kein Zeilenumbruch), 1–10, ohne Doppelte. */
