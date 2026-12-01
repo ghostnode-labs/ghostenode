@@ -102,5 +102,5 @@
 
 ## Profilbilder überall (Besitzerin, 2026-12-01)
 - Ein Profilbild je GhostNode-Konto auf der Webseite (Upload, zuschneiden, 512×512 WebP/PNG, Bildprüfung + Metadaten entfernen; Alternativen: Fursona-Bild aus dem Furry Hub, VRChat-Bild, Discord-Bild, Geistling-Standardbild in Rollenfarbe). Nie 18+ (öffentlich sichtbar).
-- Weitergabe per OIDC-Claim `picture` und Abgleich: Mastodon (Avatar beim SSO-Login/Abgleich setzen, nur wenn dort keins selbst hochgeladen), Pelican (Avatar-Anbieter/Plugin statt Gravatar), Roundcube (eigenes Kontaktbild), Postfach/Nexus Web/Zentrale/Menü, Discord-Dashboard, VRC Nexus App (Community-Profil).
+- Weitergabe per OIDC-Claim `picture` und Abgleich: Mastodon (Avatar beim SSO-Login/Abgleich setzen – **GhostNode ist die einzige Quelle**: in Mastodon/Pelican selbst geänderte Bilder werden beim nächsten Abgleich wieder durch das GhostNode-Bild ersetzt, Besitzerin 2026-12-01), Pelican (Avatar-Anbieter/Plugin statt Gravatar), Roundcube (eigenes Kontaktbild), Postfach/Nexus Web/Zentrale/Menü, Discord-Dashboard, VRC Nexus App (Community-Profil).
 - Moderation: melden + entfernen durch Moderation, Wechsel-Grenze, Protokoll.
