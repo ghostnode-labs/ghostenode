@@ -277,16 +277,22 @@ function mp_policy(array $a, ?int $now = null): string {
 
 // ------------------------------------------------------------------ Listen für das Root-Script (Postfix/Dovecot bekommen nie DB-Zugang)
 /**
- * „adresse ids art“ je Zeile: ids = Konto-IDs (Komma), art = p (persönlich: Anmeldename + erlaubter Absender) oder r (Sammeladresse).
+ * „adresse ids art“ je Zeile: ids = Konto-IDs (Komma), art = m (Hauptadresse des Kontos), p (weitere persönliche Adresse) oder
+ * r (Sammeladresse). m und p sind Anmeldename + erlaubter Absender; m ist zusätzlich die Absender-Adresse der Abwesenheitsnotiz.
  * Daraus baut „ghostnode mail sync“ die Zustell-Karte (Kopie nach Dovecot), die Postfach-Liste und die Absender-Karte.
  */
 function mp_export(?int $now = null): array {
     $now = $now ?? time();
-    $out = [];
+    $out = []; $main = [];
     foreach (inbox_export_addresses($now) as $addr) {
         $ids = inbox_resolve($addr, $now);
         if (!$ids) continue;
-        $out[] = $addr . ' ' . implode(',', $ids) . ' ' . (mp_login_uid($addr, $now) ? 'p' : 'r');
+        $kind = 'r';
+        if ($uid = mp_login_uid($addr, $now)) {
+            if (!array_key_exists($uid, $main)) { $u = user_load($uid); $main[$uid] = $u ? inbox_user_address($u, $now) : ''; }
+            $kind = $main[$uid] === $addr ? 'm' : 'p';
+        }
+        $out[] = $addr . ' ' . implode(',', $ids) . ' ' . $kind;
     }
     return $out;
 }

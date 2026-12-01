@@ -6931,7 +6931,7 @@ MP_LMTP_DOMAIN=mailbox.ghostnode.invalid           # interne Zustell-Domain (= M
 MP_VMAIL_USER=vmail
 MP_VMAIL_DIR=/var/vmail
 MP_DOVECOT_DIR=/etc/dovecot
-MP_DOVECOT_USERS=$MP_DOVECOT_DIR/gn-users           # Postfach-Liste (passwd-file, ohne Passwörter)
+MP_DOVECOT_USERS=$MP_DOVECOT_DIR/gn-users           # Postfach-Liste (passwd-file, ohne Passwörter; Zusatz: Hauptadresse für die Abwesenheitsnotiz)
 MP_DOVECOT_GROUP=dovecot
 MP_SIEVE_DIR=/var/lib/ghostnode/sieve
 MP_LIB=/usr/local/lib/ghostnode
@@ -6942,7 +6942,7 @@ MP_F2B=/etc/fail2ban/jail.d/ghostnode-mailprog.conf
 MP_BACKUP_HOOK=$CONF_DIR/backup.d/mailprog.sh
 MP_PORTS=(993 995 587 465)
 MP_SIEVE_PORT=4190
-MP_AUTO_SITE=/etc/nginx/sites-available/ghostnode-mailauto.conf   # autoconfig.<domain> / autodiscover.<domain> → mailconfig.php der Webseite
+MP_AUTO_SITE=/etc/nginx/sites-available/ghostnode-mailauto.conf   # autoconfig.<domain> / autodiscover.<domain> → Webseite (.htaccess → mailconfig.php)
 
 RCW_DIR=/var/www/roundcube
 RCW_STATE=/var/lib/roundcube                        # db/ (SQLite), temp/ – gehört dem Benutzer roundcube, 0700
@@ -7218,18 +7218,22 @@ mp_transport_line() { if mp_on; then printf '%s lmtp:unix:private/dovecot-lmtp\n
 
 mp_sync() {   # Listen aus der Webseite → Zustell-Karte, Absender-Karte, Postfach-Liste; nur bei Änderung neu laden. Fehler → die alten bleiben.
     mp_on || return 0
-    local out tmp alias senders users ch=0 a ids kind id t f new
+    local out tmp alias senders users ch=0 a ids kind id t f new mains
     out=$(mp_site export 2>/dev/null) || { warn "Mail-Programme: Listen der Webseite nicht gelesen – die alten bleiben."; return 1; }
-    out=$(printf '%s\n' "$out" | grep -E '^[a-z0-9._-]{1,64}@[a-z0-9.-]{4,200} [1-9][0-9]{0,9}(,[1-9][0-9]{0,9})* [pr]$' || true)
+    out=$(printf '%s\n' "$out" | grep -E '^[a-z0-9._-]{1,64}@[a-z0-9.-]{4,200} [1-9][0-9]{0,9}(,[1-9][0-9]{0,9})* [mpr]$' || true)
     [ -n "$out" ] || { warn "Mail-Programme: Listen der Webseite leer – die alten bleiben."; return 1; }
     alias="# erzeugt von ghostnode-root.sh (ghostnode mail sync) – Kopie jeder Mail nach Dovecot, nicht von Hand ändern"
     senders="# erzeugt von ghostnode-root.sh (ghostnode mail sync) – erlaubte Absender je Anmeldung, nicht von Hand ändern"
-    users=""
+    users=""; mains=$(awk '$3 == "m" && $2 !~ /,/ && !s[$2]++ { print $2, $1 }' <<<"$out")   # Konto-ID → Hauptadresse (für die Abwesenheitsnotiz)
     while read -r a ids kind; do
         t=""
-        for id in ${ids//,/ }; do t+=", u$id@$MP_LMTP_DOMAIN"; users+="u$id@$MP_LMTP_DOMAIN::::::"$'\n'; done
+        for id in ${ids//,/ }; do
+            t+=", u$id@$MP_LMTP_DOMAIN"
+            f=$(awk -v id="$id" '$1 == id { print $2; exit }' <<<"$mains")
+            users+="u$id@$MP_LMTP_DOMAIN:::::::${f:+userdb_sieve_user_email=$f}"$'\n'   # passwd-file: 7 Doppelpunkte, dann Zusatzfelder
+        done
         alias+=$'\n'"$a $a$t"
-        if [ "$kind" = p ] && [[ "$ids" != *,* ]]; then senders+=$'\n'"$a u$ids@$MP_LMTP_DOMAIN"; fi
+        if [ "$kind" != r ] && [[ "$ids" != *,* ]]; then senders+=$'\n'"$a u$ids@$MP_LMTP_DOMAIN"; fi
     done <<<"$out"
     users=$(printf '%s' "$users" | sort -u)
     for f in "$MP_ALIAS_MAP" "$MP_SENDER_MAP" "$MP_DOVECOT_USERS"; do
@@ -7278,9 +7282,10 @@ mp_auto_site() {   # mp_auto_site AN(0|1) – nginx-Block: autoconfig./autodisco
     done
     [ -n "$names" ] && tls=1
     [ -f "$f" ] && { bak=$(mktemp); cp -a "$f" "$bak"; }
-    loc() {
-        echo "    location = /mail/config-v1.1.xml { proxy_pass http://127.0.0.1:$BACKEND_PORT/mailconfig.php?t=thunderbird; proxy_set_header Host $DOMAIN; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Forwarded-Proto \$scheme; }"
-        echo "    location ~* ^/autodiscover/autodiscover\\.xml\$ { proxy_pass http://127.0.0.1:$BACKEND_PORT/mailconfig.php?t=outlook; proxy_set_header Host $DOMAIN; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Forwarded-Proto \$scheme; client_max_body_size 16k; }"
+    loc() {   # beide Pfade unverändert an den internen Apache – dort leitet die .htaccess der Webseite auf mailconfig.php (kein proxy_pass mit Pfad in einer Muster-Location)
+        local px="proxy_pass http://127.0.0.1:$BACKEND_PORT; proxy_set_header Host $DOMAIN; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Forwarded-Proto \$scheme;"
+        echo "    location = /mail/config-v1.1.xml { $px }"
+        echo "    location ~* ^/autodiscover/autodiscover\\.xml\$ { $px client_max_body_size 16k; }"
         echo "    location / { return 404; }"
     }
     {

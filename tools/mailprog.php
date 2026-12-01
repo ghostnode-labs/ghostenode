@@ -2,7 +2,7 @@
 /**
  * 📱 Mail-Programme/Webmail ↔ Webseite – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite):
  *   php tools/mailprog.php set --programme=0|1 [--webmail=https://mail.<domain>|--webmail=]   Einstellungen „mailprog_on“ / „webmail_url“
- *   php tools/mailprog.php export        „adresse ids p|r“ je Zeile (Zustell-Karte, Postfach-Liste, Absender-Karte – keine Namen, keine Inhalte)
+ *   php tools/mailprog.php export        „adresse ids m|p|r“ je Zeile (Zustell-Karte, Postfach-Liste, Absender-Karte – keine Namen, keine Inhalte)
  *   php tools/mailprog.php status        an/aus, Zahl der App-Passwörter (keine Inhalte, keine Hashes)
  *   php tools/mailprog.php oidc ensure --url=https://mail.<domain> [--rotate]
  *       legt die OIDC-App „🌐 GhostNode-Webmail“ an (Recht mail.webmail, Weiterleitung <url>/index.php/login/oauth – so erwartet es

@@ -203,11 +203,14 @@ t($pc === 0 && (bool)preg_match('/^action=DUNNO\n\naction=REJECT 5\.7\.1 [^\n]+\
 
 // ---------- Listen für das Root-Script ----------
 $ex = mp_export($now);
-t(in_array($la . ' ' . $UA . ' p', $ex, true) && in_array('u' . $UA . '@post.example.org ' . $UA . ' p', $ex, true) && in_array('postmaster@example.org ' . $UADM . ' r', $ex, true)
-    && in_array($lb . ' ' . $UB . ' p', $ex, true) && in_array('berta' . $sfx . '@example.org ' . $UB . ' p', $ex, true), 'Export: persönliche Adressen (p, auch Alias), Sammeladressen (r)');
-t(!array_filter($ex, fn($l) => !preg_match('/^[a-z0-9._-]{1,64}@[a-z0-9.-]{4,200} [0-9]+(,[0-9]+)* [pr]$/', $l)), 'Export: jede Zeile im festen Format (keine Namen, keine Leerzeichen)');
+t(in_array($la . ' ' . $UA . ' m', $ex, true) && in_array('u' . $UA . '@post.example.org ' . $UA . ' p', $ex, true) && in_array('postmaster@example.org ' . $UADM . ' r', $ex, true)
+    && in_array($lb . ' ' . $UB . ' p', $ex, true) && in_array('u' . $UB . '@post.example.org ' . $UB . ' p', $ex, true) && in_array('berta' . $sfx . '@example.org ' . $UB . ' m', $ex, true),
+    'Export: Hauptadresse (m, nach Umbenennung der neue Name), weitere persönliche (p: feste Adresse, alter Name als Alias), Sammeladressen (r)');
+$mains = []; foreach ($ex as $l) { [$ad, $ids, $k] = explode(' ', $l); if ($k === 'm') $mains[$ids] = ($mains[$ids] ?? 0) + 1; }
+t($mains && max($mains) === 1, 'Export: je Konto genau eine Hauptadresse');
+t(!array_filter($ex, fn($l) => !preg_match('/^[a-z0-9._-]{1,64}@[a-z0-9.-]{4,200} [0-9]+(,[0-9]+)* [mpr]$/', $l)), 'Export: jede Zeile im festen Format (keine Namen, keine Leerzeichen)');
 [$ec, $eo] = $cli([$root . '/tools/mailprog.php', 'export']);
-t($ec === 0 && in_array($la . ' ' . $UA . ' p', explode("\n", trim($eo)), true), 'tools/mailprog.php export');
+t($ec === 0 && in_array($la . ' ' . $UA . ' m', explode("\n", trim($eo)), true), 'tools/mailprog.php export');
 [$sc, $so] = $cli([$root . '/tools/mailprog.php', 'status']);
 t($sc === 0 && strpos($so, 'programme=an') !== false && !preg_match('/\$2y\$|sha256:/', $so), 'tools/mailprog.php status: ohne Hashes');
 [$c1, $o1] = $cli([$root . '/tools/mailprog.php', 'set', '--programme=0', '--webmail=']);
