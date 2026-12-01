@@ -1,6 +1,9 @@
 <?php
 /**
  * Bilder-APIs (SFW & NSFW): e621/e926, Danbooru, Gelbooru, Rule34, Yande.re, Konachan, waifu.im, waifu.pics.
+ * 9.6: Iwara (MMD-/3D-Videos) – keine offizielle API; genutzt wird nur die öffentliche JSON-Liste, die auch die Webseite iwara.tv
+ *      selbst lädt (api.iwara.tv/videos, ohne Anmeldung). Aufbau der Antwort per Abfrage vom eigenen Server ermittelt (2026-12-01),
+ *      kein fremder Code. Nur Vorschaubild + Link: abgespielt wird auf iwara.tv, Videos werden nie geladen oder weitergegeben.
  * Alles wird auf ein gemeinsames Format gebracht. Eine feste Sperrliste (Darstellungen Minderjähriger) wird
  * IMMER angewendet – in der Suche selbst (soweit die Seite es erlaubt) und zusätzlich beim Filtern der Ergebnisse.
  * Wird von nsfw.php (Galerie), discord.php (Slash-Befehle, Auto-Posts) genutzt.
@@ -21,7 +24,9 @@ const NSFW_PROVIDERS = [
     'konachan'  => ['Konachan', '🌌', 'https://konachan.com', 'moebooru', true, true, 'Anime-Wallpaper', 'https://konachan.com/post/show/'],
     'waifuim'   => ['waifu.im', '💮', 'https://api.waifu.im', 'waifuim', true, true, 'Zufallsbilder nach Kategorie', ''],
     'waifupics' => ['waifu.pics', '💕', 'https://api.waifu.pics', 'waifupics', true, true, 'Zufallsbilder & Reaktions-GIFs nach Kategorie', ''],
+    'iwara'     => ['Iwara (Videos)', '🎞️', 'https://api.iwara.tv', 'iwara', true, true, 'MMD-/3D-Videos; Suche über Tags (z. B. mmd dance), abgespielt wird auf iwara.tv', 'https://www.iwara.tv/video/'],
 ];
+const IWARA_THUMB_BASE = 'https://i.iwara.tv/image/thumbnail/';
 
 /** Kategorien der Zufalls-APIs (statt Tags) */
 const NSFW_CATEGORIES = [
@@ -90,7 +95,7 @@ function nsfw_provider(string $p): array {
 /** Zugelassene Bild-Hosts (für den Bild-Proxy) */
 function nsfw_host_allowed(string $host): bool {
     $host = strtolower($host);
-    foreach (['e621.net', 'e926.net', 'donmai.us', 'gelbooru.com', 'rule34.xxx', 'yande.re', 'konachan.com', 'waifu.im', 'waifu.pics', 'catbox.moe'] as $h) {
+    foreach (['e621.net', 'e926.net', 'donmai.us', 'gelbooru.com', 'rule34.xxx', 'yande.re', 'konachan.com', 'waifu.im', 'waifu.pics', 'catbox.moe', 'iwara.tv'] as $h) {
         if ($host === $h || substr($host, -strlen($h) - 1) === '.' . $h) return true;
     }
     foreach (NSFW_PROVIDERS as $p => $_) {
@@ -242,6 +247,35 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
                 $posts[] = nsfw_post($p, (string)$x['id'], $x['file_url'], $x['sample_url'] ?? '', $x['preview_url'] ?? '', (string)($x['file_ext'] ?? ''),
                     (int)($x['width'] ?? 0), (int)($x['height'] ?? 0), (string)($x['rating'] ?? 'q'), (int)($x['score'] ?? 0), 0,
                     explode(' ', (string)($x['tags'] ?? '')), array_filter([(string)($x['author'] ?? '')]), array_filter([(string)($x['source'] ?? '')]), $P, isset($x['created_at']) ? date('c', (int)$x['created_at']) : '');
+            }
+            break;
+        case 'iwara':
+            // Bewertung: general = jugendfrei, ecchi = 18+; Sortierung wie auf iwara.tv; Seiten zählen dort ab 0
+            $r = ['safe' => 'general', 'nsfw' => 'ecchi', 'questionable' => 'ecchi', 'explicit' => 'ecchi'][$rating] ?? 'all';
+            $o = ['score' => 'popularity', 'favs' => 'likes', 'random' => 'trending'][$order] ?? 'date';
+            $qs = ['rating' => $r, 'sort' => $o, 'limit' => min($limit, 50), 'page' => $page - 1];
+            if ($tags) $qs['tags'] = implode(',', array_slice($tags, 0, 10));
+            $j = nsfw_http($P['base'] . '/videos?' . http_build_query($qs));
+            foreach ((array)($j['results'] ?? []) as $x) {
+                $id = (string)($x['id'] ?? '');
+                $fid = (string)($x['file']['id'] ?? '');
+                if (!preg_match('/^[A-Za-z0-9_-]{4,40}$/', $id) || !empty($x['private']) || ($x['status'] ?? 'active') !== 'active') continue;
+                if (!empty($x['embedUrl']) && $fid === '') continue;   // nur eingebettete YouTube-Videos ohne eigene Datei – kein Vorschaubild
+                $thumb = preg_match('/^[0-9a-f-]{36}$/', $fid) ? IWARA_THUMB_BASE . $fid . '/thumbnail-' . sprintf('%02d', max(0, min(99, (int)($x['thumbnail'] ?? 0)))) . '.jpg' : '';
+                if ($thumb === '') continue;
+                $tg = array_map(function ($t) { return (string)($t['id'] ?? ''); }, (array)($x['tags'] ?? []));
+                // Titelwörter zusätzlich gegen die feste Sperrliste (Tags allein reichen bei Videos nicht)
+                $title = (string)($x['title'] ?? '');
+                foreach (preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($title)) ?: [] as $w) if (in_array($w, NSFW_FORCED_BLACKLIST, true)) continue 2;
+                $slug = preg_match('/^[A-Za-z0-9_-]{1,120}$/', (string)($x['slug'] ?? '')) ? '/' . $x['slug'] : '';
+                $page_url = 'https://www.iwara.tv/video/' . rawurlencode($id) . $slug;
+                $post = nsfw_post($p, $id, $page_url, $thumb, $thumb, 'jpg', (int)($x['file']['width'] ?? 0), (int)($x['file']['height'] ?? 0),
+                    ($x['rating'] ?? '') === 'general' ? 's' : 'e', (int)($x['numViews'] ?? 0), (int)($x['numLikes'] ?? 0), $tg,
+                    array_filter([(string)($x['user']['username'] ?? '')]), [], $P, (string)($x['createdAt'] ?? ''));
+                $post['page'] = $page_url;
+                $post['title'] = mb_substr($title, 0, 200);
+                $post['duration'] = (int)($x['file']['duration'] ?? 0);
+                $posts[] = $post;
             }
             break;
         case 'waifuim':
@@ -414,7 +448,7 @@ function nsfw_favs_save(int $uid, array $l): void {
 
 /** Beitrag für Favoriten/Posts auf das Nötigste kürzen */
 function nsfw_slim(array $p): array {
-    $keep = ['key', 'provider', 'id', 'url', 'sample', 'preview', 'ext', 'video', 'w', 'h', 'rating', 'score', 'tags', 'artists', 'sources', 'page'];
+    $keep = ['key', 'provider', 'id', 'url', 'sample', 'preview', 'ext', 'video', 'w', 'h', 'rating', 'score', 'tags', 'artists', 'sources', 'page', 'title', 'duration'];
     $o = array_intersect_key($p, array_flip($keep));
     $o['tags'] = array_slice((array)($o['tags'] ?? []), 0, 80);
     return $o;
@@ -432,6 +466,8 @@ function nsfw_post_from_input(string $json): array {
     $p['id'] = mb_substr((string)($p['id'] ?? ''), 0, 40);
     $p['key'] = $p['provider'] . ':' . $p['id'];
     $p['video'] = !empty($p['video']);
+    $p['title'] = mb_substr(trim((string)($p['title'] ?? '')), 0, 200);   // 9.6: Iwara
+    $p['duration'] = max(0, min(86400, (int)($p['duration'] ?? 0)));
     if (!nsfw_allowed($p, 'all')) throw new NsfwError('Dieser Beitrag ist gesperrt.');
     return nsfw_slim($p);
 }

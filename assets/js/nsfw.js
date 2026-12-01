@@ -134,10 +134,11 @@
         store.set('autoproxy', true);
         toast('Dein Browser konnte die Bilder nicht direkt laden – sie kommen ab jetzt über deinen Server.');
     }, true);
+    const dur = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');   // 9.6: Iwara-Videolänge
     function renderGrid(box, list) {
-        box.innerHTML = list.map((p, i) => '<button type="button" class="ns-item r-' + esc(p.rating) + '" data-i="' + i + '" title="' + esc(p.tags.slice(0, 12).join(' ')) + '">'
+        box.innerHTML = list.map((p, i) => '<button type="button" class="ns-item r-' + esc(p.rating) + '" data-i="' + i + '" title="' + esc(p.title || p.tags.slice(0, 12).join(' ')) + '">'
             + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
-            + '<span class="ns-badges"><b class="ns-rt">' + RT[p.rating][0] + '</b>' + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">⭐</b>' : '') + '</span>'
+            + '<span class="ns-badges"><b class="ns-rt">' + RT[p.rating][0] + '</b>' + (p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">⭐</b>' : '') + '</span>'
             + (p.score ? '<span class="ns-score">⬆ ' + p.score + '</span>' : '') + '</button>').join('');
         box._list = list;
     }
@@ -195,10 +196,11 @@
         $('#lbMedia').innerHTML = p.video ? media('video', sources(p, 'url'), 'controls autoplay loop playsinline referrerpolicy="no-referrer"')
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer" data-full="1" title="Klicken für volle Auflösung"');
         const artist = new Set(p.artists);
-        $('#lbSide').innerHTML = '<div class="ns-lbtitle">' + esc(P.icon + ' ' + P.name) + ' #' + esc(p.id) + '</div>'
+        $('#lbSide').innerHTML = '<div class="ns-lbtitle">' + esc(P.icon + ' ' + P.name) + ' #' + esc(p.id) + '</div>' + (p.title ? '<div class="ns-lbtitle" data-no-i18n>' + esc(p.title) + '</div>' : '')
             + '<div class="ns-meta"><span class="ns-rt r-' + esc(p.rating) + '">' + RT[p.rating][1] + '</span>' + (p.w ? '<span>' + p.w + '×' + p.h + '</span>' : '') + (p.ext ? '<span>' + esc(p.ext.toUpperCase()) + '</span>' : '') + (p.score ? '<span>⬆ ' + p.score + '</span>' : '') + (p.favs ? '<span>♥ ' + p.favs + '</span>' : '') + '</div>'
             + '<div class="ns-acts"><button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav">' + (p.fav ? '⭐ Favorit' : '☆ Favorit') + '</button>'
-            + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">🔗 Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">⬇ Original</a>'
+            + (p.provider === 'iwara' ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Auf Iwara ansehen</a>'
+                : '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">🔗 Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">⬇ Original</a>')
             + '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button><button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? '⏸ Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord ? '<button type="button" class="btn btn-sm" data-a="discord">📨 Discord</button>' : '') + '</div>'
             + '<div id="dcBox"></div>'
             + (p.artists.length ? '<h4>🎨 Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
@@ -238,7 +240,7 @@
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { lbIdx = (lbIdx + (e.key === 'ArrowRight' ? 1 : -1) + lbList.length) % lbList.length; renderLb(); }
         if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) toggleFav(lbList[lbIdx]).then(renderLb);
     });
-    const slim = p => JSON.stringify({ provider: p.provider, id: p.id, url: p.url, sample: p.sample, preview: p.preview, ext: p.ext, video: p.video, w: p.w, h: p.h, rating: p.rating, score: p.score, tags: p.tags, artists: p.artists, sources: p.sources, page: p.page });
+    const slim = p => JSON.stringify({ provider: p.provider, id: p.id, url: p.url, sample: p.sample, preview: p.preview, ext: p.ext, video: p.video, w: p.w, h: p.h, rating: p.rating, score: p.score, tags: p.tags, artists: p.artists, sources: p.sources, page: p.page, title: p.title, duration: p.duration });
     function toggleFav(p) {
         return api('fav_toggle', { post: slim(p) }).then(r => {
             p.fav = r.fav;
