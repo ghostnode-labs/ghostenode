@@ -92,3 +92,9 @@
 - **Ausgang** aller System-Mails (Webseite, Panel, Mastodon, Bestätigungen, Passwort-Links, Benachrichtigungen) über `no-reply@<domain>`; Mails an no-reply werden mit kurzer Antwort „Bitte an contact@… schreiben“ abgelehnt bzw. ins Admin-Postfach umgeleitet (Einstellung).
 - Diese Namen sind für Benutzernamen gesperrt (kein Konto „admin“ bekommt admin@).
 - Tests auf SQLite + MySQL, Root-Script-Tests (Empfängerkarte).
+
+## Mail-Programme (Thunderbird, Outlook, Handy) – IMAP/POP3/SMTP (Besitzerin, 2026-12-01)
+- Heute: Mails liegen nur in der Webseiten-Datenbank (Postfach im Browser); es gibt keinen IMAP/POP3-Server und kein SMTP-Senden mit Anmeldung.
+- Plan: Dovecot (IMAP 993, POP3 995, nur TLS) + Postfix-Submission (587 STARTTLS / 465 TLS) mit Anmeldung über **App-Passwörter** aus der Webseite (nie das Webseiten-Passwort, 2FA bleibt gültig); Speicherung als Maildir, die Webseite liest/schreibt dasselbe Maildir (oder Dovecot-Anbindung) – Entwurf vor dem Bau prüfen (Migration vorhandener Mails, Speichergrenzen, Filter/Sieve, Spam-Ordner).
+- Anzeige im Postfach: Karte „📱 Mail-Programm einrichten“ mit Server, Ports, Verschlüsselung, Benutzername, Knopf „App-Passwort erstellen“, Autoconfig/Autodiscover (Thunderbird `autoconfig.<domain>`, Outlook `autodiscover`, Apple .mobileconfig) und QR-Code fürs Handy.
+- Firewall: 993, 995, 587, 465 als System-Ports.
