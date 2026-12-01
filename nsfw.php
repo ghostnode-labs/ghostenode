@@ -148,6 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $cfg = nsfw_cfg();
 $providers = [];
 foreach (NSFW_PROVIDERS as $id => $_) {
+    if (!nsfw_provider_on($id)) continue;   // 9.6: Iwara nur mit schriftlicher Erlaubnis
     $P = nsfw_provider($id);
     $k = nsfw_key($id);
     $providers[$id] = ['name' => $P['name'], 'icon' => $P['icon'], 'hint' => $P['hint'], 'nsfw' => $P['nsfw'], 'sfw' => $P['sfw'], 'fmt' => $P['fmt'],

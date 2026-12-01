@@ -32,6 +32,11 @@ $GLOBALS['__net_http'] = function (string $m, string $url, string $ip, array $hd
     return ['code' => 200, 'headers' => ['content-type: application/json'], 'body' => json_encode(['count' => count($results), 'limit' => 32, 'page' => 0, 'results' => $results]), 'error' => ''];
 };
 
+$off = ''; try { nsfw_search('iwara', '', 'nsfw'); } catch (NsfwError $e) { $off = $e->getMessage(); }
+t($off === 'Unbekannte Bilder-Quelle.' && !nsfw_provider_on('iwara') && $calls === [], 'Iwara ohne Erlaubnis AUS (Nutzungsbedingungen) – keine Anfrage');
+$e2 = ''; try { nsfw_iwara_sources('aaaa1111', true); } catch (NsfwError $e) { $e2 = $e->getMessage(); }
+t($e2 === 'Unbekannte Bilder-Quelle.' && $calls === [], 'Abspielen ohne Erlaubnis AUS');
+set_setting('nsfw_iwara_erlaubt', '1');
 t(isset(NSFW_PROVIDERS['iwara']) && NSFW_PROVIDERS['iwara'][3] === 'iwara', 'Quelle „Iwara“ vorhanden');
 t(nsfw_host_allowed('i.iwara.tv') && nsfw_host_allowed('files.iwara.tv') && !nsfw_host_allowed('iwara.tv.evil.example'), 'Bild-Proxy: nur *.iwara.tv');
 

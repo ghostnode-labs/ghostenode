@@ -84,8 +84,16 @@ function nsfw_norm_tag(string $t): string {
     return mb_strtolower(trim(str_replace(' ', '_', $t)));
 }
 
+/**
+ * 9.6: Iwara ist AUS, bis Iwara es schriftlich erlaubt. Ihre Nutzungsbedingungen (Stand 2023-03-28, Abschnitte 3 und 5) verbieten
+ * Zugriffe über Bots/Skripte, systematisches Abrufen und Datensammeln ohne schriftliche Erlaubnis. Erst mit Erlaubnis
+ * (Anfrage über support.iwara.tv) die Einstellung nsfw_iwara_erlaubt = 1 setzen – dann gilt die Quelle für Galerie, Abspielen und Bot.
+ */
+function nsfw_provider_on(string $p): bool {
+    return $p !== 'iwara' || setting('nsfw_iwara_erlaubt', '0') === '1';
+}
 function nsfw_provider(string $p): array {
-    if (!isset(NSFW_PROVIDERS[$p])) throw new NsfwError('Unbekannte Bilder-Quelle.');
+    if (!isset(NSFW_PROVIDERS[$p]) || !nsfw_provider_on($p)) throw new NsfwError('Unbekannte Bilder-Quelle.');
     [$name, $icon, $base, $fmt, $nsfw, $sfw, $hint, $page] = NSFW_PROVIDERS[$p];
     // Basis-URL lässt sich für Tests oder Spiegel-Server überschreiben
     $base = rtrim(setting('nsfw_base_' . $p, $base), '/');
