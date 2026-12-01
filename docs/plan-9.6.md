@@ -86,3 +86,9 @@
   Bei mehreren Rollen gilt die höchste Stufe. Festplatten-Werte an den freien Platz des Servers anpassen (ghostnode check zeigt ihn).
 - Werte je Rolle in der Zentrale einstellbar; von Hand als „manuell“ markierte Einträge bleiben.
 - Wird `panel.access` entzogen (oder Person gebannt): alle Server der Person im Panel **suspendieren** (nicht löschen), beim Zurückgeben wieder freigeben; Protokoll.
+
+## Admin-Postfach und Systemadressen (Besitzerin, 2026-12-01)
+- **Eingang** `contact@`, `admin@`, `mail@` (dazu Pflicht-Adressen `postmaster@` und `abuse@`, DMARC-Berichte) → gemeinsames **Admin-Postfach** im Postfach der Webseite (eigener Ordner/Umschalter „🛡️ Admin-Postfach“), sichtbar nur mit neuem Recht `mail.admin`; Antworten gehen mit der Adresse raus, an die geschrieben wurde; wer was gelesen/beantwortet hat, steht dabei.
+- **Ausgang** aller System-Mails (Webseite, Panel, Mastodon, Bestätigungen, Passwort-Links, Benachrichtigungen) über `no-reply@<domain>`; Mails an no-reply werden mit kurzer Antwort „Bitte an contact@… schreiben“ abgelehnt bzw. ins Admin-Postfach umgeleitet (Einstellung).
+- Diese Namen sind für Benutzernamen gesperrt (kein Konto „admin“ bekommt admin@).
+- Tests auf SQLite + MySQL, Root-Script-Tests (Empfängerkarte).
