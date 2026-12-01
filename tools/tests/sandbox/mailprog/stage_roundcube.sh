@@ -46,8 +46,6 @@ $db = $rc->get_dbh(); $db->db_connect('w');
 echo '  DB verbunden: ', ($db->is_connected() ? 'ja' : 'NEIN: ' . $db->is_error()), ' · Tabellen: ', count($db->list_tables()), "\n";
 $rc->plugins->load_plugins((array)$c->get('plugins'), []);
 echo '  geladene Plugins: ', implode(',', $rc->plugins->loaded_plugins()), "\n";
-$o = rcmail_oauth::get_instance();
-echo '  OAuth eingeschaltet: ', var_export($o->is_enabled(), true), ' · Weiterleitung: ', $o->get_redirect_uri(), "\n";
 EOF
 ( cd "$RCW_DIR" && HTTP_HOST=mail.example.org HTTPS=on php "$T/probe.php" "$RCW_DIR" 2>&1 | grep -v '^$' | cut -c1-300 | head -20 )
 ls -la "$RCW_STATE/db" 2>/dev/null | tail -2
