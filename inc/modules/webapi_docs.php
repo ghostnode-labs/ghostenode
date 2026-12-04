@@ -23,6 +23,10 @@ function wad_endpoints(): array {
         ['m' => 'GET', 'p' => 'news', 'scope' => '', 'sum' => 'Offizielle VRChat-News', 'params' => [
             ['kind', 'query', 'string', false, 'patch, dev, security, creator oder news', 'patch'], ['limit', 'query', 'int', false, 'Anzahl (1–30)', '5']],
          'res' => '{"items":[{"title":"…","kind":"patch","url":"https://…"}]}'],
+        ['m' => 'GET', 'p' => 'reddit/subs', 'scope' => '', 'sum' => 'Subreddits von Nexus Pulse (nur jugendfreie)', 'params' => [], 'res' => '{"subs":[{"key":"vrchat","name":"VRChat"}]}'],
+        ['m' => 'GET', 'p' => 'reddit', 'scope' => '', 'sum' => 'Neue Beiträge eines Subreddits (nur jugendfrei, alle 10 Minuten aktualisiert)', 'params' => [
+            ['sub', 'query', 'string', false, 'Schlüssel aus <code>reddit/subs</code> (Standard: der erste)', 'vrchat'], ['limit', 'query', 'int', false, 'Anzahl (1–30)', '10']],
+         'res' => '{"sub":"vrchat","items":[{"id":"reddit:t3_abc123","title":"…","url":"https://www.reddit.com/…","author":"…","ts":1764240000}]}'],
         ['m' => 'GET', 'p' => 'bot/feed', 'scope' => '', 'sum' => 'Für Bots: Versionen, Störungen und VRChat-News in einer Liste – siehe <a href="#bots">Bots</a>', 'params' => [
             ['since', 'query', 'int', false, 'Nur Neueres als dieser Unix-Zeitpunkt (<code>next_since</code> der letzten Antwort)', '0'],
             ['types', 'query', 'string', false, 'Kommagetrennt: release, incident, resolved, news', 'release,incident'], ['limit', 'query', 'int', false, 'Anzahl (1–50)', '10'],

@@ -41,7 +41,8 @@ function nxweb_action(int $uid, string $act, array $in): array {
         case 'nw_me': {
             $a = nx_public($who);
             return ['account' => $a, 'mod' => $who['_mod'], 'nsfw' => $who['_nsfw'], 'reactions' => NC_REACTIONS, 'sanction' => nc_sanction($who['vrc_id']),
-                    'pulse' => np_cfg()['id'] !== ''];
+                    'pulse' => np_cfg()['id'] !== '',
+                    'subs' => array_map(fn($s) => ['key' => $s['key'], 'name' => $s['name'], 'adult' => $s['adult']], np_subs(!empty($who['_nsfw'])))];   // 9.6: Liste aus der Zentrale (18+ nur freigeschaltet)
         }
         case 'nw_nsfw': return ['account' => nx_set_nsfw($who, !empty($in['on']) && $in['on'] !== '0'), 'msg' => !empty($in['on']) && $in['on'] !== '0' ? '🔞 NSFW eingeschaltet.' : 'NSFW ausgeschaltet.'];
         // ---------- Community ----------
@@ -74,14 +75,19 @@ function nxweb_action(int $uid, string $act, array $in): array {
         case 'nw_pulse': {
             $src = (string)($in['src'] ?? 'vrchat');
             if ($src === 'vrchat') return ['items' => np_steam()];
-            if ($src === 'erp') { nc_need_nsfw($who); return ['items' => np_feed('vrchaterp', (string)($in['sort'] ?? 'new'))]; }
-            return ['items' => np_feed('vrchat', (string)($in['sort'] ?? 'new'))];
+            // 9.6: „sub:<schluessel>“ aus der Liste; „reddit“/„erp“ bleiben für ältere Seiten (r/VRChat bzw. r/VRchatERP)
+            $key = strncmp($src, 'sub:', 4) === 0 ? substr($src, 4) : ($src === 'erp' ? 'vrchaterp' : 'vrchat');
+            $e = np_sub($key);
+            if (!$e) throw new NcError('Unbekannter Subreddit.');
+            if ($e['adult']) nc_need_nsfw($who);
+            return ['items' => np_feed($e['key'], (string)($in['sort'] ?? 'new'))];
         }
         case 'nw_pulse_comments': {
-            if (!preg_match('#^https://(?:www\.|old\.)?reddit\.com/r/(VRChat|VRchatERP)/comments/([a-z0-9]{2,12})/#i', (string)($in['url'] ?? ''), $m)) throw new NcError('Kein Reddit-Beitrag.');
-            $erp = stripos($m[1], 'erp') !== false;
-            if ($erp) nc_need_nsfw($who);
-            return ['items' => np_comments($erp ? 'vrchaterp' : 'vrchat', $m[2])];
+            if (!preg_match('#^https://(?:www\.|old\.)?reddit\.com/r/([A-Za-z0-9_]{2,21})/comments/([a-z0-9]{2,12})/#i', (string)($in['url'] ?? ''), $m)) throw new NcError('Kein Reddit-Beitrag.');
+            $e = np_sub($m[1]);
+            if (!$e) throw new NcError('Unbekannter Subreddit.');
+            if ($e['adult']) nc_need_nsfw($who);
+            return ['items' => np_comments($e['key'], $m[2])];
         }
     }
     throw new NcError('Unbekannte Aktion.');

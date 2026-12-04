@@ -239,8 +239,14 @@
     const KINDS = { all: 'Alle', patch: 'Patchnotes', dev: 'Developer-Updates', security: 'Sicherheit', creator: 'Creator', news: 'News' };
     function openPulse(box, erp) {
         box = box || $('#nwPulse');
-        if (erp) ps.src = 'erp'; else if (ps.src === 'erp') ps.src = 'vrchat';
-        const srcs = erp ? '' : '<button type="button" class="chip' + (ps.src === 'vrchat' ? ' on' : '') + '" data-src="vrchat">📣 VRChat offiziell</button><button type="button" class="chip' + (ps.src === 'reddit' ? ' on' : '') + '" data-src="reddit">👽 r/VRChat</button>';
+        // 9.6: Subreddits aus der Liste der Zentrale (me.subs); 18+-Einträge nur im 18+-Bereich
+        const all = (me && me.subs) || [{ key: 'vrchat', name: 'VRChat', adult: false }, { key: 'vrchaterp', name: 'VRchatERP', adult: true }];
+        const list = all.filter(x => !!x.adult === !!erp);
+        const cur = ps.src.indexOf('sub:') === 0 ? ps.src.slice(4) : '';
+        if (erp) { if (!list.some(x => x.key === cur)) ps.src = list.length ? 'sub:' + list[0].key : 'vrchat'; }
+        else if (ps.src !== 'vrchat' && !list.some(x => x.key === cur)) ps.src = 'vrchat';
+        const srcs = (erp ? '' : '<button type="button" class="chip' + (ps.src === 'vrchat' ? ' on' : '') + '" data-src="vrchat">📣 VRChat offiziell</button>')
+            + (erp && list.length < 2 ? '' : list.map(x => '<button type="button" class="chip' + (ps.src === 'sub:' + x.key ? ' on' : '') + '" data-src="sub:' + esc(x.key) + '">' + (x.adult ? '🔞 ' : '👽 ') + 'r/' + esc(x.name) + '</button>').join(''));
         const sorts = ps.src === 'vrchat' ? Object.entries(KINDS).map(([k, l]) => '<button type="button" class="chip' + (ps.kind === k ? ' on' : '') + '" data-kind="' + k + '">' + l + '</button>').join('')
             : ['new', 'hot', 'top'].map(k => '<button type="button" class="chip' + (ps.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + { new: '🆕 Neu', hot: '🔥 Beliebt', top: '🏆 Top der Woche' }[k] + '</button>').join('');
         box.innerHTML = '<div class="nw-card"><div class="nw-row">' + srcs + '<span class="sp"></span>' + sorts + '</div>'
@@ -262,7 +268,7 @@
         api('nw_pulse', { src: ps.src, sort: ps.sort }).then(d => {
             const items = ps.src === 'vrchat' && ps.kind !== 'all' ? d.items.filter(x => x.kind === ps.kind) : d.items;
             $('#nwPGrid', box).innerHTML = items.length ? items.map(x => '<div class="nw-pitem">' + (x.img ? '<img src="' + esc(x.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '')
-                + '<div class="in"><span class="nw-kind ' + esc(x.kind) + '">' + esc(KINDS[x.kind] || (x.src === 'erp' ? '🔞 r/VRchatERP' : 'r/VRChat')) + '</span>'
+                + '<div class="in"><span class="nw-kind ' + esc(x.kind) + '">' + esc(KINDS[x.kind] || (x.src === 'erp' ? '🔞 r/' : 'r/') + (x.sub || 'VRChat')) + '</span>'
                 + '<a class="t" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + esc(x.title) + '</a>'
                 + (x.text ? '<span class="nw-muted">' + esc(x.text.slice(0, 220)) + '</span>' : '')
                 + '<span class="nw-muted">' + esc(x.author) + ' · ' + when(x.ts) + '</span>'

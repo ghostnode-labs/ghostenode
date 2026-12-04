@@ -230,6 +230,20 @@ function wa_route(string $method, string $path, ?array $key): array {
             return ['items' => array_map(fn($it) => ['title' => (string)($it['title'] ?? ''), 'start' => $it['start'] instanceof DateTimeInterface ? $it['start']->format(DATE_ATOM) : '', 'end' => isset($it['end']) && $it['end'] instanceof DateTimeInterface ? $it['end']->format(DATE_ATOM) : '',
                 'all_day' => !empty($it['all_day']), 'kind' => (string)($it['layer'] ?? $it['kind'] ?? ''), 'location' => (string)($it['location'] ?? '')], array_slice($items, 0, 200))];
         }
+        // 9.6: Subreddit-Liste der Zentrale – nur jugendfreie, eingeschaltete Einträge (18+ gibt es hier nie)
+        case 'GET reddit/subs': {
+            require_once __DIR__ . '/nexuspulse.php';
+            return ['subs' => array_map(fn($s) => ['key' => $s['key'], 'name' => $s['name']], np_subs(false))];
+        }
+        case 'GET reddit': {
+            require_once __DIR__ . '/nexuspulse.php';
+            $pub = np_subs(false);
+            $e = (string)$q('sub') === '' ? ($pub[0] ?? null) : np_sub((string)$q('sub'));
+            if (!$e || $e['adult']) throw new WaError('Unbekannter Subreddit.', 404);
+            try { $items = np_feed($e['key'], 'new'); } catch (Throwable $ex) { throw new WaError('Reddit gerade nicht erreichbar.', 502); }
+            $items = array_values(array_filter($items, fn($x) => empty($x['nsfw'])));
+            return ['sub' => $e['key'], 'items' => array_map(fn($x) => array_intersect_key($x, array_flip(['id', 'title', 'url', 'author', 'ts', 'text', 'img'])), array_slice($items, 0, max(1, min(30, (int)$q('limit', 10)))))];
+        }
         case 'GET bot/feed': {   // 8.1: offene Schnittstelle für Bots anderer Communities – ohne Schlüssel, ein Aufruf für alles
             require_once __DIR__ . '/changelog.php'; require_once __DIR__ . '/status.php'; require_once __DIR__ . '/nexuspulse.php';
             $rel = []; $inc = []; $news = [];

@@ -7,8 +7,48 @@
  * Abfragen sparsam – hier höchstens alle 10 Minuten je Subreddit). Neue Feeds brauchen dort einen kostenlosen Token
  * (per E-Mail von openrss.org) → Umgebungsvariable OPENRSS_TOKEN. Nur Beiträge, keine Kommentare (die gibt es nur über die API).
  */
-const NP_SUBS = ['vrchat' => 'VRChat', 'vrchaterp' => 'VRchatERP'];
 const NP_TTL = 600;
+const NP_SUBS_MAX = 12;
+/** 9.6: Standardliste (wie bisher fest eingebaut) – Besitzerin kann sie in der Zentrale ändern (Einstellung np_subs) */
+const NP_SUBS_DEFAULT = [['key' => 'vrchat', 'name' => 'VRChat', 'adult' => false, 'enabled' => true], ['key' => 'vrchaterp', 'name' => 'VRchatERP', 'adult' => true, 'enabled' => true]];
+
+/** Liste prüfen und normalisieren ({key, name, adult, enabled}); wirft InvalidArgumentException bei ungültigen Namen/Doppelten */
+function np_subs_validate(array $in): array {
+    $out = []; $seen = [];
+    foreach ($in as $r) {
+        if (!is_array($r)) throw new InvalidArgumentException('Ungültiger Eintrag.');
+        $name = trim((string)($r['name'] ?? ''));
+        if ($name === '') continue;
+        if (!preg_match('/^[A-Za-z0-9_]{2,21}$/', $name)) throw new InvalidArgumentException('Ungültiger Subreddit-Name „' . mb_substr($name, 0, 30) . '“ (2–21 Zeichen: Buchstaben, Ziffern, _).');
+        $key = strtolower($name);
+        if (isset($seen[$key])) throw new InvalidArgumentException('Subreddit „' . $name . '“ steht doppelt in der Liste.');
+        $seen[$key] = true;
+        $out[] = ['key' => $key, 'name' => $name, 'adult' => !empty($r['adult']) && $r['adult'] !== '0', 'enabled' => !isset($r['enabled']) || (!empty($r['enabled']) && $r['enabled'] !== '0')];
+    }
+    if (count($out) > NP_SUBS_MAX) throw new InvalidArgumentException('Höchstens ' . NP_SUBS_MAX . ' Subreddits.');
+    return $out;
+}
+/** Alle konfigurierten Subreddits (auch abgeschaltete); ohne/mit kaputter Einstellung die Standardliste */
+function np_subs_all(): array {
+    $j = json_decode(setting('np_subs', ''), true);
+    if (!is_array($j)) return NP_SUBS_DEFAULT;
+    try { return np_subs_validate($j); } catch (InvalidArgumentException $e) { return NP_SUBS_DEFAULT; }
+}
+function np_subs_save(array $in): array {
+    $l = np_subs_validate($in);
+    set_setting('np_subs', json_encode($l, JSON_UNESCAPED_UNICODE));
+    return $l;
+}
+/** Eingeschaltete Subreddits; 18+-Einträge nur mit $adultOk (Nexus-Konto, Verified 18+, NSFW an – vom Aufrufer geprüft) */
+function np_subs(bool $adultOk = false): array {
+    return array_values(array_filter(np_subs_all(), fn($s) => $s['enabled'] && ($adultOk || !$s['adult'])));
+}
+/** Ein eingeschalteter Subreddit nach Schlüssel (ohne 18+-Prüfung!) oder null */
+function np_sub(string $key): ?array {
+    $key = strtolower($key);
+    foreach (np_subs_all() as $s) if ($s['key'] === $key && $s['enabled']) return $s;
+    return null;
+}
 
 function np_cfg(): array {
     return ['id' => (string)getenv('REDDIT_CLIENT_ID'), 'secret' => (string)getenv('REDDIT_CLIENT_SECRET'),
@@ -96,21 +136,26 @@ function np_post(array $d, string $src): array {
         'text' => mb_substr(trim((string)($d['selftext'] ?? '')), 0, 400), 'img' => $img, 'comments' => 1, 'nsfw' => !empty($d['over_18'])];
 }
 
-/** Reddit-Beiträge eines erlaubten Subreddits ($sub = Schlüssel aus NP_SUBS) */
+/** Reddit-Beiträge eines Subreddits aus der Liste ($subKey = Schlüssel; die 18+-Prüfung macht der Aufrufer) */
 function np_feed(string $subKey, string $sort): array {
-    $sub = NP_SUBS[$subKey] ?? 'VRChat'; $src = $subKey === 'vrchaterp' ? 'erp' : 'reddit';
+    $e = np_sub($subKey);
+    if (!$e) throw new RuntimeException('Unbekannter Subreddit.');
+    $sub = $e['name']; $src = $e['adult'] ? 'erp' : 'reddit'; $ck = $sub . ($e['adult'] ? '_a' : '');   // 18+-Kennzeichen im Cache-Schlüssel: Umschalten mischt nichts
     $sort = in_array($sort, ['hot', 'top'], true) ? $sort : 'new';
-    if (!np_reddit_api()) return np_cached($sub . '_openrss', fn() => np_openrss($sub, $src));   // 9.6: ohne Schlüssel – nur „neu“
-    return np_cached($sub . '_' . $sort, function () use ($sub, $sort, $src) {
+    $add = fn(array $o) => array_map(fn($x) => $x + ['sub' => $sub], $o);
+    if (!np_reddit_api()) return $add(np_cached($ck . '_openrss', fn() => np_openrss($sub, $src)));   // 9.6: ohne Schlüssel – nur „neu“
+    return $add(np_cached($ck . '_' . $sort, function () use ($sub, $sort, $src) {
         [$code, $j] = np_http('https://oauth.reddit.com/r/' . $sub . '/' . $sort . '?limit=30&raw_json=1' . ($sort === 'top' ? '&t=week' : ''), ['bearer' => np_token()]);
         if ($code !== 200 || !isset($j['data']['children'])) throw new RuntimeException('Reddit antwortet mit HTTP ' . $code . '.');
         $o = [];
         foreach ($j['data']['children'] as $c) if (($c['kind'] ?? '') === 't3') $o[] = np_post($c['data'], $src);
         return $o;
-    });
+    }));
 }
 function np_comments(string $subKey, string $id): array {
-    $sub = NP_SUBS[$subKey] ?? 'VRChat';
+    $e = np_sub($subKey);
+    if (!$e) throw new RuntimeException('Unbekannter Subreddit.');
+    $sub = $e['name'];
     $id = preg_replace('/[^a-z0-9]/', '', strtolower($id));
     if ($id === '' || strlen($id) > 12) throw new RuntimeException('Ungültiger Beitrag.');
     if (!np_reddit_api()) throw new RuntimeException('Kommentare gibt es nur mit Reddit-Schlüssel – öffne den Beitrag auf Reddit.');
@@ -155,4 +200,29 @@ function np_steam(): array {
         }
         return $o;
     });
+}
+
+/** 9.6: RSS 2.0 aus Beiträgen (für Discord u. a.). Nur https-Bilder, nur Beiträge ohne 18+-Kennzeichen; alles XML-escaped. */
+function np_rss_xml(array $e, array $items, string $selfUrl): string {
+    $x = fn($v) => htmlspecialchars((string)$v, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $strip = fn($v) => preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string)$v);   // in XML 1.0 verbotene Steuerzeichen
+    $o = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom"><channel>'
+        . '<title>' . $x('r/' . $e['name'] . ' · Nexus Pulse') . '</title><link>' . $x('https://www.reddit.com/r/' . $e['name'] . '/') . '</link>'
+        . '<description>' . $x('Neue Beiträge aus r/' . $e['name'] . ' (GhostNode Nexus Pulse, alle 10 Minuten aktualisiert)') . '</description><language>en</language><ttl>10</ttl>'
+        . '<atom:link href="' . $x($selfUrl) . '" rel="self" type="application/rss+xml"/>';
+    $n = 0;
+    foreach ($items as $it) {
+        if (!empty($it['nsfw'])) continue;
+        $url = (string)($it['url'] ?? '');
+        if (!preg_match('#^https://(www\.)?reddit\.com/r/[A-Za-z0-9_]+/comments/#', $url)) continue;
+        $o .= '<item><title>' . $x($strip($it['title'] ?? '')) . '</title><link>' . $x($url) . '</link><guid isPermaLink="false">' . $x($strip($it['id'] ?? $url)) . '</guid>';
+        if (!empty($it['ts'])) $o .= '<pubDate>' . gmdate('D, d M Y H:i:s', (int)$it['ts']) . ' GMT</pubDate>';
+        if (($it['author'] ?? '') !== '') $o .= '<author>' . $x('noreply@reddit.invalid (u/' . $strip($it['author']) . ')') . '</author>';
+        $o .= '<description>' . $x($strip($it['text'] ?? '')) . '</description>';
+        $img = np_https((string)($it['img'] ?? ''));
+        if ($img !== '') $o .= '<enclosure url="' . $x($img) . '" length="0" type="image/jpeg"/><media:thumbnail url="' . $x($img) . '"/>';
+        $o .= '</item>';
+        if (++$n >= 30) break;
+    }
+    return $o . '</channel></rss>' . "\n";
 }

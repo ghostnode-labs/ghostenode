@@ -9,7 +9,8 @@
  */
 require_once __DIR__ . '/../modules/nexuscomm.php';   // lädt auch nexusacct + nexuswarn
 require_once __DIR__ . '/nexus_cadm.php';   // 5.1: Community-Verwaltung
-require_once __DIR__ . '/../modules/nexuslic.php';   // 5.6: Lizenzen 2.0
+require_once __DIR__ . '/../modules/nexuslic.php';
+require_once __DIR__ . '/../modules/nexuspulse.php';   // 9.6: Subreddit-Liste   // 5.6: Lizenzen 2.0
 
 const NX_ADMIN_TABS = [
     'nx_accounts' => ['🪪', 'Nexus-Konten', 'admin.access'],
@@ -59,6 +60,14 @@ function admin_nexus_post(string $act, array $in): string {
                 $r = nc_mod($who, $do, $in);
                 audit('Nexus-Community', $do . ' ' . ($in['id'] ?? $id));
                 return (string)($r['msg'] ?? 'Erledigt.');
+            // --- Nexus Pulse (9.6): Subreddit-Liste ---
+            case 'nx_pulse_subs': {
+                $rows = [];
+                foreach ((array)($in['pn'] ?? []) as $i => $n) $rows[] = ['name' => (string)$n, 'adult' => !empty($in['pa'][$i]), 'enabled' => !empty($in['pe'][$i])];
+                $l = np_subs_save($rows);
+                audit('Nexus Pulse: Subreddits', implode(', ', array_map(fn($s) => $s['name'] . ($s['adult'] ? ' (18+)' : '') . ($s['enabled'] ? '' : ' (aus)'), $l)) ?: 'leer');
+                return 'Gespeichert (' . count($l) . ' Subreddits).';
+            }
             // --- Chat ---
             case 'nx_chat_remove':
                 $dev = preg_replace('/[^0-9a-f]/', '', (string)($in['device'] ?? ''));
@@ -169,6 +178,18 @@ function admin_nexus_view(string $tab): void {
         echo '</div><div class="panel"><div class="panel-title"><span>// Sanktionen</span></div>';
         foreach ($q['sanctions'] as $s) echo '<div class="nx-item"><code>' . e($s['vrc_id']) . '</code> ' . ($s['banned'] ? '⛔ gesperrt' : '🔇 bis ' . e(nx_adm_when($s['mute_until']))) . ($s['note'] ? ' · ' . e($s['note']) : '') . ' ' . $mod('unban', 'Aufheben', ['vrc_id' => $s['vrc_id']]) . '</div>';
         echo nx_adm_form('nx_comm', 'nx_comm', '<input type="hidden" name="do" value="mute"><input type="text" name="vrc_id" placeholder="usr_…"> <input type="number" name="hours" min="1" max="2160" value="24" style="width:80px"> Std. <input type="text" name="note" placeholder="Notiz"> <button class="btn">🔇 Stummschalten</button>', '');
+        echo '</div>';
+        // 9.6: Nexus Pulse – Subreddits frei wählbar
+        if (!function_exists('mk_base_url')) require_once __DIR__ . '/../modules/market.php';
+        $subs = np_subs_all(); for ($i = 0; $i < 3; $i++) $subs[] = ['key' => '', 'name' => '', 'adult' => false, 'enabled' => true];
+        $rows = ''; foreach ($subs as $i => $s) $rows .= '<tr><td>r/ <input type="text" name="pn[' . $i . ']" value="' . e($s['name']) . '" maxlength="21" pattern="[A-Za-z0-9_]{2,21}" placeholder="Name" style="width:170px"></td>'
+            . '<td><label><input type="checkbox" name="pa[' . $i . ']" value="1"' . ($s['adult'] ? ' checked' : '') . '> 18+</label></td><td><label><input type="checkbox" name="pe[' . $i . ']" value="1"' . ($s['enabled'] ? ' checked' : '') . '> an</label></td></tr>';
+        echo '<div class="panel"><div class="panel-title"><span>// Nexus Pulse: Subreddits</span></div><p class="muted small">Diese Liste nutzen App, Nexus Web, Widget und Web-API. 🔞-Einträge erscheinen nur mit Nexus-Konto + Verified 18+ + NSFW an – nie öffentlich und nie im RSS. Name leer = Eintrag entfernen. Quelle: Reddit-API (mit Schlüssel) oder Open RSS.</p>'
+            . nx_adm_form('nx_comm', 'nx_pulse_subs', '<table class="tbl"><tbody>' . $rows . '</tbody></table> <button class="btn btn-gold">Speichern</button>', '');
+        $pub = array_filter(np_subs(false));
+        echo '<p class="muted small" style="margin-top:10px">Für Discord: Bot-Dashboard → Auto-Posts → RSS → Adresse …</p>';
+        foreach ($pub as $s) echo '<div class="small"><b>r/' . e($s['name']) . '</b> <code>' . e(rtrim(mk_base_url(), '/') . '/nexuspulse.php?rss=' . $s['key']) . '</code></div>';
+        if (!$pub) echo '<p class="muted small">Kein jugendfreier Subreddit eingeschaltet.</p>';
         echo '</div><div class="panel"><div class="panel-title"><span>// Protokoll</span></div><div class="nx-log">';
         foreach ($q['log'] as $l) echo '<div>' . e(nx_adm_when($l['ts'])) . ' · <b>' . e($l['action']) . '</b> ' . ($l['target'] ? '<code>' . e($l['target']) . '</code> ' : '') . '<span class="muted">' . e($l['actor']) . ' ' . e($l['detail']) . '</span></div>';
         echo '</div></div>';
