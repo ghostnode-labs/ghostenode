@@ -175,8 +175,8 @@ unset MOCK_LINK
 SD=$(sed -n '/^sso_cmd() {/,/^}/p' "$SCRIPT"); grep -q 'flock -n 9' <<<"$SD" && grep -q 'pel_admin_sync || rc=1' <<<"$SD" && grep -q 'mstdn_admin_sync || rc=1' <<<"$SD"; t $(( $? == 0 )) "ghostnode sso admin-sync: Panel + Mastodon, ein Lauf zur Zeit"
 [ "$(sed -n '/^cmd_superuser() {/,/^}/p' "$SCRIPT" | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "ghostnode superuser @name / -d @name: Abgleich gleich danach"
 grep -q '    sso) sso_cmd ;;' "$SCRIPT" && grep -q '\[ "\$CMD" = sso \] && continue' "$SCRIPT"; t $(( $? == 0 )) "Befehl „ghostnode sso“ eingehängt"
-sed -n '/^pel_install() {/,/^}/p' "$SCRIPT" | grep -q 'pel_admin_sync || true'; t $(( $? == 0 )) "ghostnode pelican update: Abgleich"
-sed -n '/^mstdn_install() {/,/^}/p' "$SCRIPT" | grep -q 'mstdn_admin_sync || true'; t $(( $? == 0 )) "ghostnode mastodon update: Abgleich"
+grep -q 'pel_admin_sync || true' <<<"$(sed -n '/^pel_install() {/,/^}/p' "$SCRIPT")"; t $(( $? == 0 )) "ghostnode pelican update: Abgleich"
+grep -q 'mstdn_admin_sync || true' <<<"$(sed -n '/^mstdn_install() {/,/^}/p' "$SCRIPT")"; t $(( $? == 0 )) "ghostnode mastodon update: Abgleich"
 
 # ---- Agent: Aufträge + 10-Minuten-Abgleich
 AG=$T/agent.py
