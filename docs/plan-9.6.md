@@ -170,6 +170,19 @@
   Die Null-Toleranz-Gründe sind immer dauerhaft; Bann-Umgehung macht eine temporäre Sperre dauerhaft.
   **Mastodon-Löschfrist gilt nur für dauerhafte Banne** – bei temporären Sperren wird das Mastodon-Konto nur gesperrt und nach Ablauf
   wieder freigegeben, es wird nie etwas gelöscht (sonst gingen bei langen Sperren Daten verloren). Wird eine Sperre dauerhaft, beginnt die Frist ab dann.
+- **Stand (2026-12-04, gebaut – Bot-Aktion `ban` und Mastodon-Hooks stehen aus):** Migration 10 (`bans`, `ban_links`, `ban_log`, `ban_jobs`),
+  Recht `bans.manage`, Modul `inc/modules/bans.php`, Zentrale „🚫 Banne“ unter „Benutzer & Rechte“ (`inc/admin/bans_tab.php`), Seite `bann.php`
+  (Grund, Ende, Einspruch einmal in 30 Tagen – nach Anmeldung mit richtigem Passwort). Bann je Person mit verknüpften Konten (Webseite, Zweitkonten,
+  Discord-ID automatisch vom Konto, VRChat-/Nexus-ID); dauerhaft oder zeitlich (1 h, 24 h, 3 d, 7 d, 30 d, eigenes Ende); vier Null-Toleranz-Gründe
+  (Minderjährige, Gewalt/Terror, Erpressung/Sextortion/Doxxing, illegale Inhalte – **Liste bitte bestätigen**) immer dauerhaft; Zweitkonto verknüpfen =
+  Umgehung → dauerhaft. Wirkung: `active = 0` + Sitzungen beendet, OAuth/OIDC-Tokens widerrufen, eigene API-Schlüssel/App-Tokens blockiert (nicht
+  gelöscht), offene Voice-Tokens zu, OIDC verweigert gebannte Konten (`oidc_user_allowed`), Nexus `banned` + Geräte weg, Discord-Auftrag `ban` an den Bot
+  (Warteschlange mit Wiederholung, Aufgabe „bans“ jede Minute), Mastodon-Aufträge `suspend`/`unsuspend`/`delete` für das Root-Script (Block „gn-bann“,
+  `ghostnode bann status|sync`, Agent jede Minute, `tools/bans.php export|ack`; Hooks `mstdn_account_suspend SUB GRUND LOESCHDATUM`,
+  `mstdn_account_unsuspend SUB`, `mstdn_account_delete SUB` aus dem Mastodon-Block, nur mit `declare -F`). Löschfrist in der Zentrale (Vorgabe 30, 0 = nie),
+  nur für dauerhafte Banne, ab „dauerhaft seit“. Aufheben stellt alles wieder her außer Beweisen; Ablauf über Aufgabe + Prüfung beim Login.
+  Geschützt: Besitzerin, man selbst, Admins nur durch Admins; gebannte Konten lassen sich nicht über „👥 Benutzer“ wieder aktivieren.
+  Tests: `tools/tests/bans_test.php` (SQLite + MySQL), `tools/tests/bann_root_test.sh`.
 
 ## Logs erweitert + an Discord senden (Besitzerin, 2026-12-04)
 - **Mehr Protokolle:** Bann/Sperren (setzen, ändern, ablaufen, aufheben, Umgehung), Mastodon (Rollen-Abgleich, Altersfrage, IP-Sperren, IFTAS-Import),
@@ -184,3 +197,11 @@
   in der Zentrale je Strom und Bereich: Kanal, Ein/Aus, Mindest-Stufe (Info/Warnung/Fehler), Sammeln (sofort oder alle N Minuten als Zusammenfassung).
   Warteschlange mit Wiederholung, wenn der Bot nicht erreichbar ist; 🔞-Ereignisse nur als „🔞 ***“ ohne Einzelheiten und nur in einen Kanal mit 18+-Freigabe.
   Bot-Seite (node_discord): Aktion `log` → Embed in den gewählten Kanal, eigene Tests; kommt mit dem Bot-Umbau.
+- **Stand (2026-12-04, Webseite gebaut – Bot-Aktion `log` steht aus):** `inc/core/logs.php`: Ereignis-Log `event_log` (jeder bisherige `audit()`-Aufruf
+  landet zusätzlich dort, Bereich aus dem Text abgeleitet) und Audit-Log `admin_audit` (Verwaltungs-Aktionen in `admin.php` außer „Mein Konto“ +
+  `log_admin()`; nur anhängen, SHA-256-Kette, Prüfung in der Ansicht). Das alte `audit_log` bleibt unverändert (alte Einträge gehen nicht verloren).
+  Nie im Log: Passwörter/Schlüssel (maskiert), Mail-Adressen gekürzt, IPs gekürzt (a.b.c.x, IPv6 /48). Zentrale: „📋 Ereignis-Log“, „🧾 Audit-Log“
+  (Filter: Suche, Bereich, Stufe, Ergebnis, Person, Zeitraum) und „📣 Logs → Discord“ (je Strom und Bereich Kanal, an/aus, Mindest-Stufe, sofort oder
+  alle 5/15/60/1440 min; 18+-Kanal). Warteschlange `log_outbox` (Aufgabe „logs“ jede Minute, Wiederholung bis 1 h Abstand, nach 3 Tagen aufgegeben);
+  🔞-Ereignisse nur als „🔞 ***“ und nur in den 18+-Kanal. Noch nicht an jede Stelle eigene `log_event()`-Aufrufe (Mastodon-Rollen, IFTAS, Firewall,
+  Backups je Ziel …) – die laufen bis dahin über ihre bestehenden `audit()`-Aufrufe ins Ereignis-Log.

@@ -1385,3 +1385,76 @@ Noch kein Abgleich gelaufen	No sync has run yet	Aucune synchronisation effectué
 Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen	This username is reserved for system addresses – please choose another one	Ce nom d'utilisateur est réservé aux adresses système – choisis-en un autre	このユーザー名はシステムアドレス用に予約されています。別の名前を選んでください
 Mailcow-Abgleich	Mailcow sync	Synchronisation Mailcow	Mailcow 同期
 Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts	Sync mailboxes in Mailcow from the website accounts (permissions mail.webmail/mail.send, admin mailbox for mail.admin; lock instead of delete) and fetch new mails into the mailbox overview. Without Mailcow nothing happens	Synchroniser les boîtes Mailcow avec les comptes du site (droits mail.webmail/mail.send, boîte d'administration pour mail.admin ; bloquer au lieu de supprimer) et récupérer les nouveaux courriels dans l'aperçu de la boîte. Sans Mailcow, rien ne se passe	サイトのアカウントから Mailcow のメールボックスを同期し（権限 mail.webmail/mail.send、mail.admin 用の管理メールボックス、削除せずロック）、新着メールをメールボックスの一覧に取り込みます。Mailcow がなければ何もしません
+// 🚫 GhostNode-Bann + erweiterte Protokolle (9.6: inc/admin/bans_tab.php, inc/admin/logs_tab.php, bann.php)
+Banne	Bans	Bannissements	BAN
+Ereignis-Log	Event log	Journal des événements	イベントログ
+Audit-Log	Audit log	Journal d'audit	監査ログ
+Logs → Discord	Logs → Discord	Journaux → Discord	ログ → Discord
+Banne & Sperren	Bans & suspensions	Bannissements et suspensions	BAN と一時停止
+Logs → Discord senden	Send logs → Discord	Envoyer les journaux → Discord	ログを Discord に送信
+Webseiten-Konto	Website account	Compte du site	サイトのアカウント
+Bezeichnung (intern)	Label (internal)	Libellé (interne)	ラベル（内部）
+Discord-ID (optional)	Discord ID (optional)	ID Discord (facultatif)	Discord ID（任意）
+VRChat-/Nexus-ID (optional)	VRChat/Nexus ID (optional)	ID VRChat/Nexus (facultatif)	VRChat/Nexus ID（任意）
+Zweitkonten (Webseite, Umgehung → dauerhaft)	Alt accounts (website, evasion → permanent)	Comptes secondaires (site, contournement → définitif)	サブアカウント（サイト、回避 → 永久）
+Dauerhafter Bann	Permanent ban	Bannissement définitif	永久 BAN
+Zeitliche Sperre	Temporary suspension	Suspension temporaire	一時停止
+Dauer (nur Sperre)	Duration (suspension only)	Durée (suspension uniquement)	期間（一時停止のみ）
+Eigenes Ende	Custom end	Fin personnalisée	終了日時を指定
+Eigenes Ende (Datum unten)	Custom end (date below)	Fin personnalisée (date ci-dessous)	終了日時を指定（下の日付）
+Grund-Art	Reason type	Type de motif	理由の種類
+Interne Notiz / Beweise (sieht nur das Team, bleibt nach dem Aufheben)	Internal note / evidence (team only, kept after lifting)	Note interne / preuves (équipe uniquement, conservées après la levée)	内部メモ／証拠（チームのみ、解除後も保持）
+🚫 Bannen / sperren	🚫 Ban / suspend	🚫 Bannir / suspendre	🚫 BAN／一時停止
+Null-Toleranz (immer dauerhaft)	Zero tolerance (always permanent)	Tolérance zéro (toujours définitif)	ゼロトレランス（常に永久）
+Weitere Gründe	Other reasons	Autres motifs	その他の理由
+Gefährdung oder Sexualisierung Minderjähriger	Endangering or sexualising minors	Mise en danger ou sexualisation de mineurs	未成年者の危険化または性的対象化
+Gewaltandrohung, Terror oder Aufruf zu Gewalt	Threats of violence, terrorism or incitement to violence	Menaces de violence, terrorisme ou appel à la violence	暴力の脅迫、テロ、暴力の扇動
+Erpressung, Sextortion oder Doxxing	Extortion, sextortion or doxxing	Extorsion, sextorsion ou doxxing	恐喝、セクストーション、晒し行為
+Illegale Inhalte oder Handel mit verbotenen Gütern	Illegal content or trade in prohibited goods	Contenus illégaux ou commerce de biens interdits	違法コンテンツまたは禁制品の取引
+Belästigung oder Hassrede	Harassment or hate speech	Harcèlement ou discours haineux	嫌がらせまたはヘイトスピーチ
+Spam, Betrug oder Phishing	Spam, fraud or phishing	Spam, fraude ou hameçonnage	スパム、詐欺、フィッシング
+Bann-Umgehung	Ban evasion	Contournement de bannissement	BAN 回避
+Wiederholte Regelverstöße	Repeated rule violations	Infractions répétées aux règles	繰り返しの規約違反
+Mastodon-Daten löschen nach (Tage, 0 = nie)	Delete Mastodon data after (days, 0 = never)	Supprimer les données Mastodon après (jours, 0 = jamais)	Mastodon のデータを削除するまで（日数、0 = しない）
+Einsprüche	Appeals	Recours	異議申し立て
+Aufgehoben	Lifted	Levé	解除済み
+Abgelaufen	Expired	Expiré	期限切れ
+Verknüpfte Konten	Linked accounts	Comptes liés	連携アカウント
+Zweitkonto (Umgehung → dauerhaft)	Alt account (evasion → permanent)	Compte secondaire (contournement → définitif)	サブアカウント（回避 → 永久）
+Zweitkonto (Webseite)	Alt account (website)	Compte secondaire (site)	サブアカウント（サイト）
+VRChat-/Nexus-ID	VRChat/Nexus ID	ID VRChat/Nexus	VRChat/Nexus ID
+Name, #Nummer oder ID	Name, #number or ID	Nom, #numéro ou ID	名前、#番号、または ID
+Verknüpfen	Link	Lier	連携
+Lösen	Unlink	Délier	解除
+Neue Dauer ab jetzt	New duration from now	Nouvelle durée à partir de maintenant	今からの新しい期間
+– Dauer unverändert –	– Duration unchanged –	– Durée inchangée –	– 期間は変更なし –
+Dauerhaft machen (Mastodon-Frist beginnt ab jetzt)	Make permanent (Mastodon period starts now)	Rendre définitif (le délai Mastodon commence maintenant)	永久にする（Mastodon の期限は今から開始）
+Warum? (steht im Protokoll)	Why? (recorded in the log)	Pourquoi ? (consigné dans le journal)	理由は？（ログに記録）
+Bann aufheben	Lift ban	Lever le bannissement	BAN を解除
+Bann-Protokoll	Ban log	Journal du bannissement	BAN ログ
+✓ Annehmen (Bann aufheben)	✓ Accept (lift ban)	✓ Accepter (lever le bannissement)	✓ 承認（BAN を解除）
+Antwort (sieht die Person)	Answer (shown to the person)	Réponse (visible par la personne)	回答（本人に表示）
+Einsprüche gegen Banne	Appeals against bans	Recours contre des bannissements	BAN への異議申し立て
+Konto gesperrt	Account suspended	Compte suspendu	アカウント停止中
+🚫 Konto gesperrt	🚫 Account suspended	🚫 Compte suspendu	🚫 アカウント停止中
+🚫 Dein Konto ist gebannt	🚫 Your account is banned	🚫 Ton compte est banni	🚫 あなたのアカウントは BAN されています
+🚫 Dein Konto ist vorübergehend gesperrt	🚫 Your account is temporarily suspended	🚫 Ton compte est temporairement suspendu	🚫 あなたのアカウントは一時停止中です
+Was gilt	What applies	Ce qui s'applique	適用内容
+Erklärung	Explanation	Explication	説明
+kein Ende	no end	sans fin	終了なし
+Dein Einspruch liegt vor und wird geprüft.	Your appeal has been received and is being reviewed.	Ton recours a été reçu et est en cours d'examen.	異議申し立てを受け付け、審査中です。
+Danke – dein Einspruch ist eingegangen. Das Team prüft ihn.	Thanks – your appeal has been received. The team will review it.	Merci – ton recours a bien été reçu. L'équipe va l'examiner.	ありがとうございます。異議申し立てを受け付けました。チームが審査します。
+Mindest-Stufe	Minimum level	Niveau minimum	最低レベル
+Kanal-ID	Channel ID	ID du salon	チャンネル ID
+Kanal-ID mit 18+-Freigabe	Channel ID with 18+ clearance	ID de salon autorisé 18+	18+ 許可済みチャンネル ID
+wie Ereignis-Log	as event log	comme le journal des événements	イベントログと同じ
+eigene	own	propre	個別
+Jetzt senden	Send now	Envoyer maintenant	今すぐ送信
+Einzelheiten	Details	Détails	詳細
+Ergebnis	Result	Résultat	結果
+Warnung	Warning	Avertissement	警告
+Bann & Sperren	Bans & suspensions	Bannissements et suspensions	BAN と一時停止
+Anmeldungen	Sign-ins	Connexions	サインイン
+Rechte & Rollen	Permissions & roles	Droits et rôles	権限とロール
+Social API	Social API	API sociale	ソーシャル API
+Inhalte & Moderation	Content & moderation	Contenus et modération	コンテンツとモデレーション

@@ -87,6 +87,7 @@ function admin_open_items(array $tabs): array {
         'vip'      => ['⭐', 'VIP-Einträge warten', fn() => function_exists('vip_lists') ? array_sum(array_map(fn($l) => (int)$l['pending'], vip_lists())) : 0],
         'creator'  => ['🎨', 'Creator-Meldungen', fn() => function_exists('cr_reports') ? count(cr_reports('open')) : 0],
         'avatars'  => ['🖼', 'gemeldete Profilbilder', fn() => function_exists('av_open_count') ? av_open_count() : 0],
+        'bans'     => ['🚫', 'Einsprüche gegen Banne', fn() => function_exists('ban_get') ? (int)site_db()->query("SELECT COUNT(*) FROM bans WHERE appeal_state = 'open'")->fetchColumn() : 0],
     ];
     $out = [];
     foreach ($src as $tab => [$ic, $label, $fn]) {
