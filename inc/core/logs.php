@@ -110,7 +110,9 @@ function log_row(string $area, string $action, array $o): array {
     $u = $o['user'] ?? null;
     if ($u === null && !array_key_exists('actor', $o) && function_exists('current_user')) { try { $u = current_user(); } catch (Throwable $e) { $u = null; } }
     $area = isset(LOG_AREAS[$area]) ? $area : log_area_guess($action, (string)($o['detail'] ?? ''));
-    $detail = log_scrub((string)($o['detail'] ?? ''));
+    $detail = (string)($o['detail'] ?? '');
+    if (($via = (string)($GLOBALS['__log_via'] ?? '')) !== '') $detail = trim($detail . ' · ' . $via, ' ·');   // Admin-App: „über Admin-App (Gerät …)“
+    $detail = log_scrub($detail);
     $target = log_scrub((string)($o['target'] ?? ''), 160);
     $action = log_scrub($action, 120);
     $result = in_array($o['result'] ?? 'ok', LOG_RESULTS, true) ? (string)($o['result'] ?? 'ok') : 'ok';
@@ -194,6 +196,7 @@ function log_audit_verify(): array {
 
 /** Verwaltungs-Aktion? (POST mit „action“ in admin.php, nicht der eigene Bereich „Mein Konto“) */
 function log_is_admin_request(): bool {
+    if (!empty($GLOBALS['__log_admin_ctx'])) return true;   // Aktion über die Admin-App (adminapi.php, signiert und geprüft)
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') return false;   // Kommandozeile hat keine Anfrage-Methode
     if (basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== 'admin.php') return false;
     $act = (string)($_POST['action'] ?? '');

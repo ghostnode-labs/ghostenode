@@ -1523,3 +1523,37 @@ Kein passender Beitrag.	No matching post.	Aucune publication correspondante.	該
 Bitte zuerst einen Subreddit wählen.	Please choose a subreddit first.	Choisissez d'abord un subreddit.	先にサブレディットを選んでください。
 Subreddit eingeben oder aus den Vorschlägen wählen.	Enter a subreddit or pick one from the suggestions.	Saisissez un subreddit ou choisissez une suggestion.	サブレディットを入力するか、候補から選んでください。
 Die Liste war durch – es geht von vorn los.	The list is done – starting over.	La liste est épuisée – on recommence.	リストを見終わりました。最初から始めます。
+// Admin-App: Zentrale → 📱 Admin-Geräte (inc/admin/admindev_tab.php)
+Admin-Geräte	Admin devices	Appareils d'administration	管理デバイス
+Meine Admin-Geräte	My admin devices	Mes appareils d'administration	自分の管理デバイス
+Alle Admin-Geräte	All admin devices	Tous les appareils d'administration	すべての管理デバイス
+Gerät hinzufügen	Add device	Ajouter un appareil	デバイスを追加
+Neues Gerät	New device	Nouvel appareil	新しいデバイス
+Einmal-Code für die Admin-App	One-time code for the admin app	Code à usage unique pour l'app d'administration	管理アプリ用のワンタイムコード
+Konto (Admin)	Account (admin)	Compte (admin)	アカウント（管理者）
+Gerätename	Device name	Nom de l'appareil	デバイス名
+Gültig (Tage)	Valid (days)	Valide (jours)	有効期間（日）
+Gültig bis	Valid until	Valide jusqu'au	有効期限
+Zuletzt benutzt	Last used	Dernière utilisation	最終使用
+Freigaben	Permissions	Autorisations	許可
+Gerät	Device	Appareil	デバイス
+Handy	Phone	Téléphone	スマートフォン
+Uhr	Watch	Montre	ウォッチ
+Aktiv	Active	Actif	有効
+Wartet	Waiting	En attente	待機中
+Gerät sperren	Block device	Bloquer l'appareil	デバイスをブロック
+📱 Gerät ausstellen	📱 Issue device	📱 Émettre l'appareil	📱 デバイスを発行
+Noch keine Geräte.	No devices yet.	Aucun appareil pour l'instant.	デバイスはまだありません。
+Ansehen (Übersicht, Logs, Banne, Geräte)	View (overview, logs, bans, devices)	Consulter (aperçu, journaux, bannissements, appareils)	閲覧（概要、ログ、BAN、デバイス）
+Panik-Schalter	Panic switch	Bouton panique	パニックスイッチ
+Einfache Bestätigungen (Backup starten, eigene Geräte sperren)	Simple confirmations (start backup, block own devices)	Confirmations simples (lancer une sauvegarde, bloquer ses appareils)	簡単な確認（バックアップ開始、自分のデバイスをブロック）
+Verwalten (Wartungsmodus, Geräte anderer sperren)	Manage (maintenance mode, block other people's devices)	Gérer (mode maintenance, bloquer les appareils des autres)	管理（メンテナンスモード、他人のデバイスをブロック）
+Gefährliche Aktionen (Bann, Sperre, Firewall)	Dangerous actions (ban, suspension, firewall)	Actions dangereuses (bannissement, suspension, pare-feu)	危険な操作（BAN、一時停止、ファイアウォール）
+Uhr darf gefährliche Aktionen (nur mit Freigabe „Gefährliche Aktionen“)	Watch may run dangerous actions (only with the “Dangerous actions” permission)	La montre peut lancer des actions dangereuses (seulement avec l'autorisation « Actions dangereuses »)	ウォッチで危険な操作を許可（「危険な操作」の許可がある場合のみ）
+Freigaben (leer = Vorgabe: Uhr ansehen + Panik + Bestätigen · Handy alles, begrenzt durch die Rechte der Person)	Permissions (empty = default: watch view + panic + confirm · phone everything, limited by the person's rights)	Autorisations (vide = par défaut : montre consulter + panique + confirmer · téléphone tout, limité par les droits de la personne)	許可（空欄＝既定：ウォッチは閲覧＋パニック＋確認・スマートフォンはすべて、本人の権限まで）
+Zur Sicherheit Passwort und 2FA erneut bestätigen:	For security, confirm your password and 2FA again:	Par sécurité, confirmez à nouveau votre mot de passe et la 2FA :	安全のため、パスワードと2FAをもう一度確認してください：
+✓ Bestätigt (gilt noch einige Minuten).	✓ Confirmed (valid for a few more minutes).	✓ Confirmé (valable encore quelques minutes).	✓ 確認済み（あと数分有効）。
+In der Admin-App „Gerät anmelden“ wählen und den QR-Code scannen oder den Code eintippen:	In the admin app choose “Register device” and scan the QR code or type the code:	Dans l'app d'administration, choisissez « Enregistrer l'appareil » et scannez le QR code ou saisissez le code :	管理アプリで「デバイスを登録」を選び、QRコードを読み取るかコードを入力してください：
+Neue Admin-Geräte stellen nur Superuser aus. Bitte eine Person mit Superuser-Recht fragen.	Only superusers issue new admin devices. Please ask a person with superuser rights.	Seuls les superutilisateurs émettent de nouveaux appareils d'administration. Demandez à une personne ayant ce droit.	新しい管理デバイスを発行できるのはスーパーユーザーだけです。スーパーユーザー権限を持つ人に依頼してください。
+Uhr oder Handy verloren? Hier sofort sperren – auch aus der Handy-App. Ein Bann oder der Entzug des Admin-Rechts sperrt alle Geräte automatisch.	Lost your watch or phone? Block it here right away – also from the phone app. A ban or losing the admin right blocks all devices automatically.	Montre ou téléphone perdu ? Bloquez-le ici immédiatement – aussi depuis l'app mobile. Un bannissement ou le retrait du droit d'admin bloque automatiquement tous les appareils.	ウォッチやスマートフォンを紛失しましたか？ここですぐにブロックできます（スマートフォンアプリからも可）。BANまたは管理者権限の剥奪で、すべてのデバイスが自動的にブロックされます。
+Gerät ausgestellt – Einmal-Code unten (10 Minuten gültig).	Device issued – one-time code below (valid for 10 minutes).	Appareil émis – code à usage unique ci-dessous (valable 10 minutes).	デバイスを発行しました。ワンタイムコードは下にあります（10分間有効）。

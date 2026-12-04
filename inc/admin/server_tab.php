@@ -121,27 +121,29 @@ function sv_stepup_fields(array $u): string {
     return $h;
 }
 
-function sv_request(string $action, string $arg = '', string $otp = ''): string {
+/** $as: Person bei Aufträgen aus der Admin-App (adminapi.php) – ohne Sitzung, daher ohne „erneut bestätigen“ (Zusatz-Bestätigung an → abgelehnt) */
+function sv_request(string $action, string $arg = '', string $otp = '', ?array $as = null): string {
+    $me = $as ?? current_user();
     $arg = trim(preg_replace('/\s+/', ' ', $arg));
     $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
     if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
-    if (!sv_is_superuser()) throw new InvalidArgumentException('Nur Superuser dürfen Server-Aufträge geben – du kannst hier nur schauen. Freischalten auf dem Server: ghostnode superuser @' . (string)(current_user()['username'] ?? 'name'));
+    if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser dürfen Server-Aufträge geben – du kannst hier nur schauen. Freischalten auf dem Server: ghostnode superuser @' . (string)($me['username'] ?? 'name'));
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
-    if (sv_critical($action) && !sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
+    if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
         $otp = preg_replace('/\s+/', '', $otp);
         if (!preg_match('/^\d{6}$/', $otp)) throw new InvalidArgumentException('Bitte den 6-stelligen Server-Code eingeben (Authenticator-Eintrag „GhostNode Server“, eingerichtet mit „ghostnode agent-2fa“ auf dem Server).');
     } else $otp = '';
     if (!@is_dir(SV_DIR . '/requests') || !@is_writable(SV_DIR . '/requests')) throw new InvalidArgumentException('Aufträge gehen nur auf dem GhostNode-Root-Server (Agent nicht gefunden).');
     foreach (sv_pending() as $p) if (($p['action'] ?? '') === $action && ($p['arg'] ?? '') === $arg) return 'Auftrag wartet schon – der Server holt ihn innerhalb einer Minute ab.';
-    $u = current_user();
+    $u = $me;
     $id = bin2hex(random_bytes(8));
     $f = SV_DIR . '/requests/' . $id . '.json';
     if (@file_put_contents($f . '.tmp', json_encode(['id' => $id, 'action' => $action, 'arg' => $arg, 'by' => (string)($u['username'] ?? '?'), 'ts' => time()] + ($otp !== '' ? ['otp' => $otp] : []))) === false || !@rename($f . '.tmp', $f))
         throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.');
     @chmod($f, 0660);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info');
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
