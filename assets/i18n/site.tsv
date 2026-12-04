@@ -1557,3 +1557,24 @@ In der Admin-App „Gerät anmelden“ wählen und den QR-Code scannen oder den 
 Neue Admin-Geräte stellen nur Superuser aus. Bitte eine Person mit Superuser-Recht fragen.	Only superusers issue new admin devices. Please ask a person with superuser rights.	Seuls les superutilisateurs émettent de nouveaux appareils d'administration. Demandez à une personne ayant ce droit.	新しい管理デバイスを発行できるのはスーパーユーザーだけです。スーパーユーザー権限を持つ人に依頼してください。
 Uhr oder Handy verloren? Hier sofort sperren – auch aus der Handy-App. Ein Bann oder der Entzug des Admin-Rechts sperrt alle Geräte automatisch.	Lost your watch or phone? Block it here right away – also from the phone app. A ban or losing the admin right blocks all devices automatically.	Montre ou téléphone perdu ? Bloquez-le ici immédiatement – aussi depuis l'app mobile. Un bannissement ou le retrait du droit d'admin bloque automatiquement tous les appareils.	ウォッチやスマートフォンを紛失しましたか？ここですぐにブロックできます（スマートフォンアプリからも可）。BANまたは管理者権限の剥奪で、すべてのデバイスが自動的にブロックされます。
 Gerät ausgestellt – Einmal-Code unten (10 Minuten gültig).	Device issued – one-time code below (valid for 10 minutes).	Appareil émis – code à usage unique ci-dessous (valable 10 minutes).	デバイスを発行しました。ワンタイムコードは下にあります（10分間有効）。
+// 🔄 Updates: Admin → Server, Karte „Updates“ (inc/admin/versionen_card.php, ghostnode versionen)
+Updates	Updates	Mises à jour	アップデート
+aktuell	up to date	à jour	最新
+# Sicherheitsupdate	# security update	# mise à jour de sécurité	# 件のセキュリティアップデート
+# Sicherheitsupdates	# security updates	# mises à jour de sécurité	# 件のセキュリティアップデート
+# verfügbar	# available	# disponible(s)	# 件あり
+Letzte Prüfung ist älter als # Tage: # # – läuft der Agent? Auf dem Server	Last check is older than # days: # # – is the agent running? On the server	La dernière vérification date de plus de # jours : # # – l’agent tourne-t-il ? Sur le serveur	最後の確認から # 日以上経過しています：# # – エージェントは動いていますか？サーバーで
+Alle fest eingetragenen Werkzeuge sind auf der neuesten stabilen Version	All pinned tools are on the latest stable version	Tous les outils épinglés sont à la dernière version stable	固定されたツールはすべて最新の安定版です
+Zuletzt geprüft: # #	Last checked: # #	Dernière vérification : # #	最終確認：# #
+täglich, nur prüfen – installiert wird nie automatisch	daily, check only – nothing is ever installed automatically	quotidien, vérification seule – rien n’est jamais installé automatiquement	毎日確認のみ – 自動でインストールされることはありません
+Werkzeug	Tool	Outil	ツール
+Installiert	Installed	Installé	インストール済み
+Neu	New	Nouveau	新規
+Hinweis	Note	Remarque	備考
+Sicherheitsupdate	Security update	Mise à jour de sécurité	セキュリティアップデート
+Sicherheit: unbekannt	Security: unknown	Sécurité : inconnue	セキュリティ：不明
+Hauptversion – Upgrade-Hinweise lesen	Major version – read the upgrade notes	Version majeure – lire les notes de mise à niveau	メジャーバージョン – アップグレードノートを確認
+hier nicht eingerichtet	not set up here	non configuré ici	ここでは未設定
+festgelegt v#	pinned v#	épinglé v#	固定 v#
+festgelegt #	pinned #	épinglé #	固定 #
+Auf dem Server im Terminal ausführen: prüft Version und Prüfdaten aus der offiziellen Quelle, fragt nach „ja“ und macht vorher ein Backup. Alle auf einmal, ohne Hauptversionen	Run on the server in the terminal: checks the version and verification data from the official source, asks for “ja” and makes a backup first. All at once, without major versions	À exécuter sur le serveur dans le terminal : vérifie la version et les données de contrôle à la source officielle, demande « ja » et fait d’abord une sauvegarde. Tout d’un coup, sans versions majeures	サーバーのターミナルで実行：公式ソースからバージョンと検証データを確認し、「ja」を求め、先にバックアップを作成します。メジャーバージョンを除いて一括で
