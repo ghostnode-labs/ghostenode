@@ -118,6 +118,26 @@
   mit Status, Link zur Mailcow-Admin-Oberfläche (nur Recht `mail.admin`) und SOGo (Kalender/Kontakte), Anleitung für Mail-Programme (CalDAV/CardDAV dazu).
 - Roundcube/eigener Dovecot werden nach erfolgreichem Umstieg abgeschaltet (Code bleibt bis 9.7 für `zurueck`).
 - Tests: Root-Script-Suite `mailcow` (Mocks für docker/curl/API), PHP-Tests SQLite + MySQL.
+- **Stand (2026-12-04, gebaut – Einrichten und Umschalten auf dem Server stehen aus):**
+  - Root-Script, Block „gn-mailcow“: `ghostnode mailcow status|install|update|sync|import|umschalten|zurueck|logs|remove`, feste Version
+    **2026-11b** + Commit `4721f2e7…` (fail closed), `ghostnode update` hält es aktuell, `ghostnode check` prüft es. Stufen wie oben;
+    `umschalten` verlangt ein Backup ≤ 6 h, Zertifikat und erreichbare API und rollt bei belegten Ports oder Startfehler sofort zurück.
+    Solange Mailcow die Ports hält, ruht der eigene Stack (kein Update/Befehl startet ihn wieder). Mail-Ports nur über IPv4
+    (Schutz vor offenem Relay über IPv6), API nur lokal, Start-Passwort der Verwaltung wird sofort ersetzt.
+  - Webseite: `inc/modules/mailcow.php` (Abgleich über die Mailcow-API als Aufgabe alle 5 min, IMAP/SMTP-Übersicht über den
+    Dovecot-Master-Benutzer, Dienst-App „mailcow“ für OIDC mit `email` = Postfach-Adresse und `picture` falls vorhanden),
+    `tools/mailcow.php`, Karte „✉️ Mail“ (`inc/admin/mailcow_card.php`, Zentrale → Mein Konto), Recht `mail.admin`, reservierte
+    Benutzernamen (`USERNAME_RESERVED`, `inc/core/auth.php`), Migration 9 (`mailcow_box`, `mailcow_imap`).
+  - **Entscheidungen (bitte bestätigen):** (1) Aktive Konten **ohne** `mail.webmail`/`mail.send` bekommen ein Postfach „nur Empfang,
+    Anmeldung gesperrt“, damit Mails von Panel und Mastodon weiter ankommen (heute hat jedes Konto das Postfach der Webseite);
+    streng nach Rechten: Einstellung `mailcow_scope` = `rechte`. (2) Das Postfach der Webseite bleibt eine **Übersicht mit Abgleich**
+    (holt per IMAP, spiegelt gelesen/Papierkorb zurück) statt eines vollständigen IMAP-Clients – eigene Ordner und Filter der Webseite
+    gelten nur dort. (3) Admin-Postfach als Mailcow-Postfach-Gruppe (IMAP-Freigabe + Senden als), Hauptadresse `contact@`.
+    (4) Mail nur über IPv4 – kein AAAA für `mail.<domain>`.
+  - **Offen:** Probelauf auf dem echten Server (Docker/Mailcow/doveadm wurden nur mit Attrappen getestet), „wer hat was gelesen/
+    beantwortet“ im Admin-Postfach (in Mailcow nur über gemeinsame IMAP-Kennzeichen), Server-Karte im Admin → Server, Profilbild-Modul
+    (der Claim `picture` nutzt bis dahin das Bild aus dem Furry Hub), Roundcube/Dovecot-Code entfernen (9.7, nach Bestätigung).
+    Einzelheiten und Schritte: `server/ROOTSERVER.md` → „Mailcow“.
 
 ## Profilbilder überall (Besitzerin, 2026-12-01)
 - Ein Profilbild je GhostNode-Konto auf der Webseite (Upload, zuschneiden, 512×512 WebP/PNG, Bildprüfung + Metadaten entfernen; Alternativen: Fursona-Bild aus dem Furry Hub, VRChat-Bild, Discord-Bild, Geistling-Standardbild in Rollenfarbe). Nie 18+ (öffentlich sichtbar).

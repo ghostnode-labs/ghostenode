@@ -24,6 +24,7 @@ require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (fee
 require_once __DIR__ . '/inc/admin/avatar_tab.php';  // 9.6: Profilbilder moderieren (avatars.moderate)
 require_once __DIR__ . '/inc/admin/am_tab.php';      // 9.4: Auto-Moderation (automod.review / automod.manage) + Community-Räume (spaces.manage)
 require_once __DIR__ . '/inc/admin/ext_tab.php';     // 9.6: optionale Zusatzmodule (📸 Instagram, Recht instagram.manage) – ohne Modul: „nicht installiert“
+require_once __DIR__ . '/inc/admin/mailcow_card.php';   // 9.6: Karte „✉️ Mail“ in „Mein Konto“ (nur mit eingerichtetem Mailcow; Verwaltungs-Link nur mit mail.admin)
 require_once __DIR__ . '/inc/admin/nav.php';      // Aufbau wie die VRC-Nexus-App: Menü-Gruppen (eine Tabelle), Schnellinfo rechts
 require_once __DIR__ . '/inc/core/accounts.php';
 acc_schema();
@@ -495,6 +496,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $expires = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['expires_at'] ?? '') ? $_POST['expires_at'] . ' 23:59:59' : null;
                 $must = !empty($_POST['must_change_pw']) ? 1 : 0;
                 if (!preg_match('/^[\p{L}\p{N}_.\-]{3,32}$/u', $username)) throw new InvalidArgumentException('Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -).');
+                // 9.6: Systemadressen (admin, contact, no-reply …) sind für neue Namen gesperrt – ein bestehendes Konto darf seinen Namen behalten
+                if (auth_username_reserved($username)) { $keep = $uid ? user_load($uid) : null; if (!$keep || mb_strtolower((string)$keep['username']) !== mb_strtolower($username)) throw new InvalidArgumentException('Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen.'); }
                 $dupe = $db->prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id <> ?');
                 $dupe->execute([$username, $uid]);
                 if ($dupe->fetchColumn()) throw new InvalidArgumentException('Den Benutzernamen gibt es schon.');
@@ -2227,6 +2230,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </nav>
         <?php endif; ?>
         <div class="grid2">
+            <?php echo $locked_ui ? '' : mcow_card_html($me); /* 9.6: ✉️ Mail (Mailcow) */ ?>
             <form method="POST" class="panel" autocomplete="off">
                 <input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="account_save">
                 <div class="panel-title"><span>// Profil &amp; Passwort</span></div>

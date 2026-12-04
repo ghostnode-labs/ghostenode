@@ -33,6 +33,7 @@ const TASKS = [
     'postfach'  => ['📬', 'Postfach aufräumen', 'Mails im internen Postfach nach 90 Tagen und gelöschte Mails nach einem Tag endgültig entfernen.', 1440, true],
     'vrcstats'  => ['🌍', 'VRChat-Spielerzahl', 'Spieler online bei VRChat messen (öffentlich, ohne Anmeldung) – für die Kurve im Nexus.', 15, true],
     'ext'       => ['🧩', 'Zusatzmodule', 'Aufgaben optionaler Module, z. B. 📸 Instagram: neue Releases (Auto-Post) einreihen und fällige Beiträge senden (Grenzen, Wiederholung mit Wartezeit, Pause/Not-Aus). Ohne Modul passiert nichts.', 5, true],
+    'mailcow'   => ['✉️', 'Mailcow-Abgleich', 'Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts.', 5, true],
 ];
 const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
 
@@ -71,6 +72,9 @@ function task_run(string $id): string {
             return cal_sync_due(20) . ' Abos abgeglichen';
         case 'cleanup':
             return tasks_cleanup();
+        case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
+            require_once APP_ROOT . '/inc/modules/mailcow.php';
+            return mcow_task();
         case 'ext':   // 9.6: optionale Zusatzmodule (inc/modules/ext.php)
             require_once APP_ROOT . '/inc/modules/ext.php';
             return ext_tasks_run();

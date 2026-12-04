@@ -139,6 +139,7 @@ function acc_free_username(string $want): string {
     $st = site_db()->prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE');
     for ($i = 0; $i < 50; $i++) {
         $name = $i === 0 ? $base : $base . '_' . ($i < 10 ? $i : random_int(100, 9999));
+        if (auth_username_reserved($name)) continue;   // 9.6: Systemadressen (admin, contact, no-reply …) nie als Benutzername
         $st->execute([$name]);
         if (!$st->fetchColumn()) return $name;
     }

@@ -490,3 +490,25 @@ Zeilen verworfen), Helfer gegen eine Attrappe der Webseite (Rückgaben 0/1/111, 
 ufw + geschützte Ports, an/aus/idempotent, Dovecot 2.4 (eigene Konfigurations-Sprache, `passdb lua` statt checkpassword, Umstieg 2.3 → 2.4 und zurück,
 unbekannte Version abgelehnt), eigener fail2ban-Filter (2.3 + 2.4, keine eingeschleusten Treffer), Roundcube: feste Version, Prüfsumme + Signatur (falsch/fremd/fehlend → Abbruch),
 Konfiguration ohne Geheimnisse, nginx-Block, OIDC-App, Backup-Hook, Doku = Script (Version, Prüfsumme, Fingerabdruck).
+
+## Mailcow statt eigenem Mail-Stack (9.6: inc/modules/mailcow.php, tools/mailcow.php, Karte „✉️ Mail“, Root-Script-Block „gn-mailcow“)
+
+Nur Attrappen: die Mailcow-API, IMAP und SMTP sind kleine Nachbauten im Speicher; Docker, die Quellverwaltung, curl, nginx und ufw sind
+Shell-Attrappen – kein Netz, keine echten Konten, kein echter Mailserver:
+
+```bash
+php tools/tests/mailcow_test.php                # SQLite
+php my.php tools/tests/mailcow_test.php         # gleiche Tests gegen ein lokales Test-MySQL ($GLOBALS['__db_cfg'] in my.php setzen)
+bash tools/tests/mailcow_root_test.sh           # läuft auch am Ende von tools/tests/server_root_test.sh mit (GN_TEST_DEBUG=1 zeigt bei Fehlern die letzten Zeilen)
+```
+
+Geprüft werden Migration 9 (`mailcow_box`, `mailcow_imap`), das Recht `mail.admin`, reservierte Benutzernamen, der Schalter aus `mailcow.env`
+(nur bekannte Namen, API nur 127.0.0.1), der Soll-Stand aus den Konten (Recht → an, ohne Recht → nur Empfang, Bann/gelöscht → gesperrt, nie löschen),
+der Abgleich (idempotent, Umbenennung, eigene Aliasse nur mit Kennzeichen, Admin-Postfach + Gruppe, no-reply mit automatischer Antwort, Fehler halten
+nichts auf, keine Geheimnisse in Meldungen), die Übersicht per IMAP (Master-Anmeldung, doppelte, zu große, neue UIDVALIDITY, zurückspiegeln), Senden per
+SMTP (STARTTLS vor der Anmeldung, Punkt-Verdopplung, keine Einschleusung), OIDC (`email` = Postfach nur für die App „mailcow“), der Maildir-Export und
+die Karte; im Root-Script: fester Tag + Commit (falscher Commit/fremde Quelle → Abbruch), Stufen parallel → umschalten → zurueck (Bedingungen: frisches
+Backup, Zertifikat, API; Rückrollen bei belegten Ports/Startfehler), `mailcow.conf`/`mailcow.env` (Rechte, nie überschrieben), nur IPv4-Bindungen,
+Zertifikat + Hook, nginx (kein API-Schlüssel von außen, ohne Zertifikat keine Freigabe), Start-Passwort ersetzt, Geheimnisse nie auf dem Bildschirm/in
+Befehlszeilen, alter Stack nur angehalten und durch keinen anderen Befehl wieder gestartet, Firewall (System-Ports, Docker-Kette), System-Mails über
+no-reply@, Übernahme alter Mails (nur lesen), Entfernen ohne Datenverlust.

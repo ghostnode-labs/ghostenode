@@ -320,7 +320,7 @@ function inbox_vacation_maybe(int $uid, array $m, int $now, ?callable $transport
     $subj = trim((string)$v['subject']) !== '' ? (string)$v['subject'] : 'Automatische Antwort: ' . mb_substr((string)$m['subject'], 0, 120);
     [, $raw] = mail_build($from, user_label($u), $rc, $subj, (string)$v['body'], (string)($m['message_id'] ?? ''), $now, true);
     site_db()->prepare('INSERT INTO inbox_vacation_log (user_id, sender, sent_at) VALUES (?, ?, ?)')->execute([$uid, $to, $now]);   // vorher eintragen: nie doppelt
-    try { [$ok] = ($transport ?? 'mail_transport_sendmail')($from, $rc, $raw); } catch (Throwable $e) { $ok = false; }
+    try { [$ok] = ($transport ?? mail_default_transport())($from, $rc, $raw); } catch (Throwable $e) { $ok = false; }
     audit($ok ? 'Postfach: Abwesenheitsnotiz gesendet' : 'Postfach: Abwesenheitsnotiz fehlgeschlagen', '1 Empfänger (' . substr(strrchr($to, '@'), 1) . ')', $ok ? 'info' : 'warn', $u);
     return (bool)$ok;
 }

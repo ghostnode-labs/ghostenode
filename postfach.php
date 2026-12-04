@@ -24,6 +24,7 @@ require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/inbox.php';
 require_once __DIR__ . '/inc/modules/mailprog.php';
+require_once __DIR__ . '/inc/modules/mailcow.php';   // 9.6: nach dem Umstieg auf Mailcow ist dieses Postfach die schnelle Übersicht (holt per IMAP, spiegelt gelesen/gelöscht)
 
 $me = current_user();
 $uid = $me ? (int)$me['id'] : 0;
@@ -34,11 +35,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $id = (int)($_POST['id'] ?? 0);
     $back = 'postfach.php';
     switch ((string)($_POST['action'] ?? '')) {
-        case 'unread': inbox_mark($uid, $id, false); $_SESSION['pf_flash'] = ['ok', 'Als ungelesen markiert.']; break;
-        case 'read':   inbox_mark($uid, $id, true); $back .= '?id=' . $id; break;
+        case 'unread': inbox_mark($uid, $id, false); mcow_mirror_mail($uid, $id, 'unseen'); $_SESSION['pf_flash'] = ['ok', 'Als ungelesen markiert.']; break;
+        case 'read':   inbox_mark($uid, $id, true); mcow_mirror_mail($uid, $id, 'seen'); $back .= '?id=' . $id; break;
         case 'delete':   // erst Papierkorb, im Papierkorb endgültig
             $row = inbox_get($uid, $id);
-            if ($row && $row['trashed_at'] === null) { inbox_trash($uid, $id); $_SESSION['pf_flash'] = ['ok', 'In den Papierkorb verschoben.']; }
+            if ($row && $row['trashed_at'] === null) { inbox_trash($uid, $id); mcow_mirror_mail($uid, $id, 'trash'); $_SESSION['pf_flash'] = ['ok', 'In den Papierkorb verschoben.']; }
             else { $_SESSION['pf_flash'] = inbox_delete($uid, $id) ? ['ok', 'Nachricht endgültig gelöscht.'] : ['err', 'Nachricht nicht gefunden.']; if ($row) $back .= '?ordner=papierkorb'; }
             break;
         case 'star': case 'unstar': inbox_star($uid, $id, $_POST['action'] === 'star'); $back .= '?id=' . $id; break;
@@ -93,6 +94,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
 
 $msg = $_SESSION['pf_flash'] ?? null; unset($_SESSION['pf_flash']);
+if (!isset($_GET['id'])) mcow_pull_maybe($uid);   // 9.6: neue Mails aus Mailcow in die Übersicht holen (höchstens alle 30 s; ohne Mailcow nichts)
 $folders = inbox_folders($uid);
 $fids = array_map(fn($f) => (int)$f['id'], $folders);
 $og = (string)($_GET['ordner'] ?? '');
@@ -100,7 +102,7 @@ $folder = in_array($og, ['spam', 'gesendet', 'papierkorb', 'filter'], true) || (
 $cur = isset($_GET['id']) ? inbox_get($uid, (int)$_GET['id']) : null;
 if ($cur) $folder = $cur['trashed_at'] !== null ? 'papierkorb' : ((int)$cur['spam'] === 1 ? 'spam' : ($cur['folder_id'] !== null ? 'f' . (int)$cur['folder_id'] : 'eingang'));
 $lf = ['eingang' => 'inbox', 'spam' => 'spam', 'papierkorb' => 'trash'][$folder] ?? $folder;
-if ($cur && $cur['read_at'] === null) { inbox_mark($uid, (int)$cur['id'], true); $cur['read_at'] = time(); }
+if ($cur && $cur['read_at'] === null) { inbox_mark($uid, (int)$cur['id'], true); mcow_mirror_mail($uid, (int)$cur['id'], 'seen'); $cur['read_at'] = time(); }
 $html = $cur && ($_GET['ansicht'] ?? '') === 'html' && (string)$cur['body_html_sanitized'] !== '';
 $sentCur = isset($_GET['gesendet']) ? mail_sent_get($uid, (int)$_GET['gesendet']) : null;
 if ($sentCur) $folder = 'gesendet';
@@ -353,6 +355,7 @@ body.pf{padding:0;display:block}
             <p>Deine interne Adresse für Dienste auf diesem Server, zum Beispiel das Gameserver-Panel und Mastodon. Bestätigungen, Passwort-Links und Hinweise dieser Dienste landen hier – auch wenn du keine eigene E-Mail-Adresse hinterlegt hast. Nur Mails von Diensten dieses Servers kommen an.</p>
         <?php endif; ?>
             <p>Nachrichten werden nach <?php echo INBOX_RETENTION_DAYS; ?> Tagen gelöscht, Anhänge nie gespeichert.</p>
+            <?php if (mcow_active()): ?><p>Dieses Postfach ist die schnelle Übersicht. Alle Mails mit Anhängen, Kalender und Kontakte findest du im Webmailer; Mail-Programme richtest du in der <a href="admin.php?tab=account#mailcow">Zentrale unter „✉️ Mail“</a> ein.</p><?php endif; ?>
         </details>
         <?php if ($cnt['n'] && $folder === 'eingang'): ?><details><summary>🧹 Aufräumen</summary>
             <form method="POST" action="postfach.php" class="pf-acts" style="margin-top:6px"><input type="hidden" name="action" value="empty"><label><input type="checkbox" name="confirm" value="1" required> alle Nachrichten endgültig löschen</label><button class="btn btn-sm btn-danger">🗑 Postfach leeren</button></form>
