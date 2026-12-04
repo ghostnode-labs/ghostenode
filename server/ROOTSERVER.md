@@ -573,6 +573,66 @@ ghostnode socialapi remove      # Dienst, Code, Zwischenspeicher und Schlüssel 
 
 **Lizenzen:** der Dienst benutzt keine fremden Pakete (nur Node.js selbst, MIT). Gelesen, aber nicht übernommen: der Discord-Bot Lawliet (GPL-3.0) als Anschauung für die Idee; die Schnittstellen der Plattformen sind nach deren öffentlicher Dokumentation umgesetzt (Quellen stehen in den Dateien unter `server/socialapi/lib/providers/`).
 
+## MCP-Server für den Obsidian-Vault (🧠 optional)
+
+Ein [MCP](https://modelcontextprotocol.io)-Server unter `https://mcp.<domain>/mcp`, über den KI-Clients (Claude als Konnektor, Claude Code, Claude Desktop und andere MCP-Clients) den Obsidian-Vault suchen, lesen und vorsichtig ändern. Der Vault ist das private GitHub-Repo `ghostnode-labs/obsidian-vault` (Obsidian gleicht es über das Plugin „Obsidian Git“ ab); der Server arbeitet mit einem eigenen Git-Klon davon. Ohne den Befehl ändert sich auf dem Server nichts.
+
+**Einrichten – genau diese Schritte:**
+
+1. **DNS:** beim Domain-Anbieter einen **A-Eintrag `mcp`** auf die IPv4-Adresse des Servers setzen (gibt es schon eine Wildcard `*`, ist nichts zu tun). Prüfen: `getent hosts mcp.<domain>`.
+2. **Installieren** (als root auf dem Server):
+   ```bash
+   ghostnode mcp install       # Node.js 22, Benutzer gn-mcp, Code nach /opt/ghostnode/mcpvault, Dienst ghostnode-mcp (nur 127.0.0.1:18099),
+                               # Deploy-Key, Zertifikat für mcp.<domain>, nginx-Block mit HTTPS
+   ```
+   Zeigt DNS noch nicht auf den Server, gibt es noch kein Zertifikat und nginx antwortet nur mit 503 – nach dem DNS-Eintrag `ghostnode mcp install` einfach noch einmal ausführen.
+3. **Deploy-Key bei GitHub eintragen:**
+   ```bash
+   ghostnode mcp deploykey     # zeigt NUR den öffentlichen Schlüssel (ssh-ed25519 …)
+   ```
+   GitHub → Repo `ghostnode-labs/obsidian-vault` → **Settings → Deploy keys → Add deploy key** → Titel z. B. „GhostNode MCP“, den angezeigten Schlüssel einfügen, **„Allow write access“ ankreuzen** (der Server speichert Änderungen als Commits) → *Add key*. Danach `ghostnode mcp status` – unter „Vault“ steht dann „bereit“.
+4. **Token ausstellen** (ein Token je Client, damit jeder einzeln gesperrt werden kann):
+   - Webseite: **Zentrale → System & Sicherheit → 🧠 MCP-Zugänge** (nur Superuser; Passwort + 2FA werden erneut abgefragt), oder
+   - Server: `ghostnode mcp token neu claude-desktop` (mit `--nur-lesen` nur suchen/lesen).
+
+   Das Token (`gnmcp_…`) erscheint **genau einmal**; gespeichert wird nur sein SHA-256.
+5. **Im KI-Client eintragen:**
+   - **Claude (Konnektor hinzufügen):** Name `ghostnode-vault`, URL `https://mcp.<domain>/mcp`, das Token ins (optionale) Feld für das Token.
+   - **Claude Code:** `claude mcp add --transport http ghostnode-vault https://mcp.<domain>/mcp --header "Authorization: Bearer gnmcp_…"`
+   - **Clients mit Konfigurationsdatei** (z. B. Claude Desktop `claude_desktop_config.json`), über den Adapter `mcp-remote` (npm, MIT – wird vom Client geladen, nicht vom Server):
+     ```json
+     {
+       "mcpServers": {
+         "ghostnode-vault": {
+           "command": "npx",
+           "args": ["-y", "mcp-remote", "https://mcp.<domain>/mcp", "--header", "Authorization:${GN_MCP_TOKEN}"],
+           "env": { "GN_MCP_TOKEN": "Bearer gnmcp_…" }
+         }
+       }
+     }
+     ```
+   Das Token gehört nie in einen Chat, ein Repo oder einen Screenshot. Verloren → in der Zentrale (oder `ghostnode mcp token sperren ID`) sperren und neu ausstellen.
+
+```bash
+ghostnode mcp status                       # Dienst, Adresse, Deploy-Key, Stand des Vaults, Tokens, geschützte Ordner
+ghostnode mcp token neu NAME [--nur-lesen] # Token ausstellen (einmal angezeigt)
+ghostnode mcp token liste                  # ID, Name, Rechte, zuletzt benutzt, Zustand (nie das Token)
+ghostnode mcp token sperren ID             # sofort gesperrt, offene Verbindungen enden
+ghostnode mcp update                       # Code abgleichen, nur bei Änderung neu starten (macht auch „ghostnode update“)
+ghostnode mcp remove                       # Dienst, Code, nginx-Block entfernen – Klon, Tokens, Audit-Log und Deploy-Key bleiben
+```
+
+- **Werkzeuge:** `memory_search` (Volltext, Ordner-Filter, Anzahl), `memory_read` (Inhalt + `sha`), `memory_list`, `memory_history` (Git-Verlauf einer Notiz) – Recht *lesen*; `memory_create` (Pfad darf nicht existieren), `memory_update` (braucht die vorige `sha` → keine verlorenen Änderungen), `memory_append`, `memory_link` (Wikilink im Abschnitt „## Links“), `memory_move_to_trash` (nach `.trash/`, nie endgültig gelöscht) – Recht *schreiben*. Namen und Regeln aus dem Entwurf „GhostNode Shared Memory“ (Branch `backup/shared-memory` im Vault-Repo).
+- **Git:** vor dem Lesen höchstens alle 30 s, vor jedem Schreiben immer `fetch` + Abgleich; jede Änderung = ein Commit (Autor „GhostNode MCP“ `mcp@<domain>`, Nachricht = Werkzeug + Pfad + Client-Name) + Push. Wird der Push abgelehnt (Obsidian hat gleichzeitig gepusht), einmal `rebase` und erneut pushen; klappt das nicht, wird der lokale Commit verworfen und der Client bekommt einen klaren Fehler („neu lesen und erneut ändern“). Nie `--force`.
+- **Grenzen:** nur `.md` (Bilder png/jpg/gif/webp nur lesen), kein `..`, keine versteckten Ordner (`.obsidian`, `.git`, `.trash`), keine Symlinks, höchstens 512 KB je Notiz; geschützt (nur lesen) ist `00-Core` (`MCPVAULT_PROTECTED` in `mcp.env`, Komma-Liste, leer = nichts geschützt); je Token 20 Änderungen/min und 200/h (`MCPVAULT_WRITES_PER_MIN`, `MCPVAULT_WRITES_PER_HOUR`), 120 Anfragen/min; 20 Fehlversuche/min je Adresse; nginx: 2 MB je Anfrage, 5 Anfragen/s je Adresse (Spitze 40).
+- **Netz:** der Dienst lauscht nur auf `127.0.0.1:18099`; nginx leitet ausschließlich `/mcp` und `/health` weiter (HTTPS, HSTS), ohne Zertifikat gar nichts. Die Verwaltung (`/admin/…`, Tokens) ist nur lokal erreichbar und lehnt alles ab, was über nginx kommt. Die Firewall bleibt unverändert (nur 443).
+- **Geheimnisse:** `/etc/ghostnode/mcp.env` (0600 root) enthält nur den SHA-256 des Verwaltungsschlüssels; der Schlüssel selbst liegt in `/etc/ghostnode/mcp-web.env` (0640 `root:<Web-Benutzer>`) für die Zentrale und geht an `curl` nur über stdin. Deploy-Key und Tokens (nur SHA-256, `tokens.json` 0600) liegen in `/var/lib/ghostnode-mcp` (0700 `gn-mcp`), GitHubs Host-Schlüssel sind fest eingetragen.
+- **Audit:** jede Änderung (auch abgelehnte) und jedes Ausstellen/Sperren landet in `/var/lib/ghostnode-mcp/audit.log` (0600; Zeit, Client, Werkzeug, Pfad, alte/neue `sha`, Commit – nie Inhalte oder Tokens) und in der Zentrale unter „Letzte Änderungen“. Ausstellen/Sperren über die Webseite steht zusätzlich im Audit-Log der Webseite.
+- **Protokoll:** OAuth (die „Anmelden“-Variante von Konnektoren) ist noch nicht eingebaut – unterstützt ist der Token-Modus. Später möglich über die vorhandene GhostNode-Anmeldung (`inc/modules/oidc.php`, nur Superuser).
+- **Backup:** der Vault liegt bei GitHub (und in Obsidian); `/var/lib/ghostnode-mcp` ist nur ein Arbeitsklon. `mcp.env` liegt in `/etc/ghostnode` und ist im täglichen Backup.
+
+**Lizenzen:** keine fremden Pakete im Dienst (nur Node.js, MIT, und das Programm `git`). MCP ist nach der offiziellen Spezifikation (modelcontextprotocol.io, Streamable HTTP, Versionen 2025-03-26 bis 2025-11-25) selbst umgesetzt; das offizielle SDK wurde nicht verwendet.
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
@@ -702,12 +762,13 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/cloud.d/<name>.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.d/<name>.status` | nur mit Cloud-Kopie: Ziele (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis je Ziel (bis 9.5: `cloud.conf`/`cloud.status`, bleibt als `cloud.conf.vor-9.6`) |
 | `/etc/ghostnode/fdroid/`, `/var/lib/ghostnode-fdroid/`, `$WEB_DIR/fdroid/` | nur mit F-Droid-Paketquelle: Signier-Schlüssel + Passwort (0600, nur root), Arbeitsordner (0700), veröffentlichte Quelle (statisch, root-eigen) |
 | `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit Social API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
+| `/opt/ghostnode/mcpvault`, `/var/lib/ghostnode-mcp`, `/etc/ghostnode/mcp*.env` | nur mit MCP-Server: Code (root-eigen), Vault-Klon + Tokens (SHA-256) + Audit-Log + Deploy-Key (0700 `gn-mcp`), Einstellungen (0600) und Verwaltungsschlüssel der Zentrale (0640) |
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
 | `/etc/postfix/main.cf`, `/etc/postfix/gn_*`, `/etc/ghostnode/postfach.conf` | internes Postfach: Postfix (nur lokal, erzeugt vom Script), Transport, SMTP-Zugang für außen (0600) |
 | `/etc/ghostnode/mail.conf`, `/etc/rspamd/local.d/`, `/var/lib/rspamd/dkim/`, `/etc/cron.d/ghostnode-mail` | nur mit Mailserver (`ghostnode mail an`): Einstellungen, rspamd, DKIM-Schlüssel (0600, nur `_rspamd`), Empfänger-Liste alle 2 min |
 | `/etc/ghostnode/mailprog.conf`, `/etc/ghostnode/mailprog.env`, `/etc/ghostnode/roundcube.env`, `/etc/ghostnode-mail/`, `/etc/dovecot/`, `/var/vmail`, `/var/www/roundcube`, `/var/lib/roundcube` | nur mit Mail-Programmen/Webmail (`ghostnode mail programme an`, `… webmail an`): Einstellungen, Geheimnisse (0600/0640), Dovecot, Postfächer (Maildir, 0700 vmail), Roundcube (Code root, Daten 0700 roundcube) |
 
-Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `journalctl -u ghostnode-socialapi -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
+Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `journalctl -u ghostnode-socialapi -f`, `journalctl -u ghostnode-mcp -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
 
 ## Umzug von Plesk auf den Root-Server (alles)
 
