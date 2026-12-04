@@ -74,6 +74,7 @@ const PERMISSIONS = [
     'tutorials.review'       => ['Tutorials prüfen, veröffentlichen, ablehnen und zurückziehen + Kategorien', 'Community'],
     'spaces.manage'          => ['Community-Räume (Dienst für fremde Gruppen/Clubs): Dienst einschalten, Grenzen, Räume sperren/entsperren, Missbrauchs-Meldungen – ohne Zugriff auf Mitglieder und Inhalte der Räume', 'Community'],
     'automod.review'         => ['Automatische Moderation der Webseite: markierte Inhalte (Rückmeldungen, Profiltexte) prüfen – freigeben, ablehnen, Einsprüche entscheiden', 'Community'],
+    'avatars.moderate'       => ['Profilbilder moderieren: gemeldete Bilder prüfen und entfernen (zurück auf den Geistling, Grund Pflicht, protokolliert)', 'Community'],
     'automod.manage'         => ['Automatische Moderation der Webseite: Regeln einstellen (Wortliste, Links, Spam, Raten-Ausreißer, Meldeschwelle)', 'Community'],
     'mail.send'              => ['📧 Mailserver: aus dem Postfach E-Mails nach außen schreiben und beantworten (Absender nur die eigene Adresse, höchstens 10 Empfänger je Mail und 50 am Tag, protokolliert)', 'Community'],
     'mail.webmail'           => ['🌐 Webmail: Roundcube unter mail.<domain> mit dem GhostNode-Konto öffnen (ohne eigenes Passwort; Senden dort braucht zusätzlich mail.send)', 'Community'],

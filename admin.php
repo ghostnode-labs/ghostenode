@@ -21,6 +21,7 @@ require_once __DIR__ . '/inc/admin/community_tab.php';   // 9.3: Newsletter (new
 require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showcase, Tutorials (contests.manage / showcase.edit / tutorials.review)
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
+require_once __DIR__ . '/inc/admin/avatar_tab.php';  // 9.6: Profilbilder moderieren (avatars.moderate)
 require_once __DIR__ . '/inc/admin/am_tab.php';      // 9.4: Auto-Moderation (automod.review / automod.manage) + Community-Räume (spaces.manage)
 require_once __DIR__ . '/inc/admin/ext_tab.php';     // 9.6: optionale Zusatzmodule (📸 Instagram, Recht instagram.manage) – ohne Modul: „nicht installiert“
 require_once __DIR__ . '/inc/admin/nav.php';      // Aufbau wie die VRC-Nexus-App: Menü-Gruppen (eine Tabelle), Schnellinfo rechts
@@ -211,7 +212,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS;
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
@@ -258,6 +259,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(W94B_ADMIN_ACTIONS[$act])) { $msg = admin_w94b_post($act, $_POST); $act = '__done'; }
         if (isset(W94_ADMIN_ACTIONS[$act])) { $msg = admin_w94_post($act, $_POST); $act = '__done'; }
         if (isset(AM_ADMIN_ACTIONS[$act])) { $msg = admin_am_post($act, $_POST); $act = '__done'; }
+        if (isset(AV_ADMIN_ACTIONS[$act])) { $msg = admin_av_post($act, $_POST); $act = '__done'; }   // 9.6: Profilbilder
         if (isset($perm_for[$act]) && ext_module_for_action($act) !== null) { $msg = admin_ext_post($act, $_POST); $act = '__done'; }   // 9.6: Zusatzmodule
         if (isset(PLIM_ADMIN_ACTIONS[$act])) { $msg = admin_plim_post($act, $_POST); $act = '__done'; }   // 9.6: Panel-Grenzen je Rolle (Server-Bereich)
         if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
@@ -533,6 +535,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $assert_can_touch($u);
                 if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                 require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower
+                av_delete_user($uid);   // 9.6: Profilbild samt Dateien
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 audit('Benutzer gelöscht', $u['username'], 'security');
                 $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
@@ -583,6 +586,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         case 'delete':
                             if ($self) continue 2;
                             if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
+                            av_delete_user($uid);   // 9.6: Profilbild samt Dateien
                             $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                             break;
                         default: throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -1015,7 +1019,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + EXT_ADMIN_TABS + [
+    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + EXT_ADMIN_TABS + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -1266,10 +1270,12 @@ function ago(?string $ts): string {
 }
 function avatar(array $u, string $cls = ''): string {
     $name = $u['display_name'] ?: $u['username'];
-    // Furry-Hub-Avatar als Profilbild (Sitzungs-Zeilen haben user_id, Benutzer-Zeilen id)
-    require_once __DIR__ . '/inc/modules/furhub.php';
+    // 9.6: Profilbild der Webseite (inc/modules/avatar.php – eigenes Bild, Fursona, Discord, VRChat oder Geistling in Rollenfarbe);
+    // Sitzungs-Zeilen haben user_id, Benutzer-Zeilen id
+    require_once __DIR__ . '/inc/modules/avatar.php';
     $uid = (int)($u['user_id'] ?? (is_numeric($u['id'] ?? null) ? $u['id'] : 0));
-    $img = $uid ? fh_avatar_img($uid, 'av-img', $name) : '';
+    $px = $cls === 'xl' ? 58 : ($cls === 'lg' ? 40 : 32);
+    $img = $uid ? '<img class="av-img" src="' . e(user_avatar_url($uid, $px * 2)) . '" width="' . $px . '" height="' . $px . '" alt="' . e($name) . '" loading="lazy" decoding="async">' : '';
     return '<span class="av ' . $cls . ($img ? ' has-img' : '') . '" style="--rc: ' . e($u['role_color']) . ';">' . ($img ?: e(mb_strtoupper(mb_substr($name, 0, 1)))) . '</span>';
 }
 function bytes(int $b): string {
@@ -2206,6 +2212,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_w94b_view($tab); ?>
 <?php elseif (isset(AM_ADMIN_TABS[$tab])): ?>
         <?php admin_am_view($tab); ?>
+<?php elseif (isset(AV_ADMIN_TABS[$tab])): ?>
+        <?php admin_av_view(); ?>
 <?php elseif (isset(EXT_ADMIN_TABS[$tab])): ?>
         <?php admin_ext_view($tab); ?>
 <?php elseif (isset(W94_ADMIN_TABS[$tab])): ?>

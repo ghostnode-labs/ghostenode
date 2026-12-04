@@ -110,7 +110,7 @@ grep -q RC1 "$T/strict2.out"; t $(( $? == 0 )) "unter set -Eeuo pipefail: Fehler
 
 # ---- Verdrahtung im Script
 grep -q '^        grenzen|limits) plim_cmd "\${ARGS\[1\]:-status}" ;;' "$SCRIPT"; t $(( $? == 0 )) "ghostnode pelican grenzen …"
-sed -n '/^pel_install() {/,/^}/p' "$SCRIPT" | grep -q '^    plim_sync full || true'; t $(( $? == 0 )) "ghostnode update/pelican update: voller Abgleich"
+grep -q '^    plim_sync full || true' <<<"$(sed -n '/^pel_install() {/,/^}/p' "$SCRIPT")"; t $(( $? == 0 )) "ghostnode update/pelican update: voller Abgleich"
 grep -q 'grenzen \[status|sync\]' "$SCRIPT" && grep -q 'logs theme sso grenzen' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
 grep -q "subprocess.Popen(\['bash', ROOT_SCRIPT, 'pelican', 'grenzen', 'auto'\]" "$SCRIPT" && grep -q '^    try: plim_tick()' "$SCRIPT"; t $(( $? == 0 )) "Agent startet jede Minute „grenzen auto“"
 

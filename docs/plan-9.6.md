@@ -123,6 +123,10 @@
 - Ein Profilbild je GhostNode-Konto auf der Webseite (Upload, zuschneiden, 512×512 WebP/PNG, Bildprüfung + Metadaten entfernen; Alternativen: Fursona-Bild aus dem Furry Hub, VRChat-Bild, Discord-Bild, Geistling-Standardbild in Rollenfarbe). Nie 18+ (öffentlich sichtbar).
 - Weitergabe per OIDC-Claim `picture` und Abgleich: Mastodon (Avatar beim SSO-Login/Abgleich setzen – **GhostNode ist die einzige Quelle**: in Mastodon/Pelican selbst geänderte Bilder werden beim nächsten Abgleich wieder durch das GhostNode-Bild ersetzt, Besitzerin 2026-12-01), Pelican (Avatar-Anbieter/Plugin statt Gravatar), Roundcube (eigenes Kontaktbild), Postfach/Nexus Web/Zentrale/Menü, Discord-Dashboard, VRC Nexus App (Community-Profil).
 - Moderation: melden + entfernen durch Moderation, Wechsel-Grenze, Protokoll.
+- **Stand (2026-12-04, gebaut):** Upload mit Zuschnitt in „Mein Bereich → 🖼 Profilbild“ (`inc/modules/avatar.php`, `avatar.php`), Quellen Fursona/Discord/VRChat/Geistling,
+  OIDC-Claim `picture`, überall auf der Seite (Menü, Zentrale, Benutzerlisten, Postfach, Profilseiten, Nexus Web), `avatar_url` in `nexusacct.php?a=me`, `api.php?r=me`,
+  presence und Nexus-Community; Moderation (Recht `avatars.moderate`, Admin → 🖼 Profilbilder); Abgleich `ghostnode avatare` (Block „gn-avatar“): Mastodon
+  (UpdateAccountService) + Panel-Plugin `ghostnode-avatars`. Roundcube: bewusst nicht (kein Konto-Bild). Offen: VRC-Nexus-App liest `avatar_url` (anderes Repo), Discord-Dashboard.
 
 ## Backups: mehrere Cloud-Ziele (Besitzerin, 2026-12-01)
 - `ghostnode cloud` mit mehreren Zielen gleichzeitig (z. B. Google Drive mit eigenem client_id/`drive.file` UND Hetzner Object Storage S3), je Ziel eigene Einstellungen (Ordner/Bucket, Anzahl, Bandbreite), eigener Status und eigene Warnung; ein Fehler bei einem Ziel blockiert die anderen nicht.

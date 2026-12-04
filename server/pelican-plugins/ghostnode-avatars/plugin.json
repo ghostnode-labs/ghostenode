@@ -1,0 +1,16 @@
+{
+    "id": "ghostnode-avatars",
+    "name": "GhostNode Avatars",
+    "author": "GhostNode Labs",
+    "version": "1.0.0",
+    "description": "Profilbilder kommen von der GhostNode-Webseite (einzige Quelle): Avatar-Anbieter „GhostNode“ für Konten, die mit „Mit GhostNode anmelden“ verknüpft sind. Ohne Datenbank, ohne Composer-Pakete.",
+    "category": "plugin",
+    "url": "https://ghostnode-labs.dev",
+    "update_url": null,
+    "namespace": "GhostNode\\Avatars",
+    "class": "GhostNodeAvatarsPlugin",
+    "panels": null,
+    "panel_version": null,
+    "api_version": 1,
+    "composer_packages": null
+}

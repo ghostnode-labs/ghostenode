@@ -276,8 +276,11 @@ function sitenav_html(): string {
             . ($pf > 0 ? '<b>' . ($pf > 99 ? '99+' : $pf) . '</b>' : '') . '</a>';
     }
     // EIN hervorgehobenes Element rechts: angemeldet die 🏠 Zentrale (admin.php = Konto, Sicherheit, Verwaltung je nach Recht), sonst „Anmelden“
+    // 9.6: mit eigenem Profilbild (inc/modules/avatar.php) statt 🏠 – fehlt das Modul, bleibt das Symbol
+    $zav = '🏠 ';
+    if ($u) { try { require_once APP_ROOT . '/inc/modules/avatar.php'; $zav = user_avatar_img((int)$u['id'], 22, 'gn-av', ''); } catch (Throwable $e) { $zav = '🏠 '; } }
     $o .= $u ? '<a class="gn-user' . ($here === 'admin.php' ? ' on' : '') . '" href="admin.php" title="Zentrale · ' . $h(function_exists('user_label') ? user_label($u) : ($u['username'] ?? '')) . ' (' . $h($u['role_name'] ?? '') . ')"'
-                . ($here === 'admin.php' ? ' aria-current="page"' : '') . '>🏠 Zentrale</a>'
+                . ($here === 'admin.php' ? ' aria-current="page"' : '') . '>' . $zav . 'Zentrale</a>'
              : '<a class="gn-user" href="admin.php?next=' . $h(urlencode($here)) . '">🔒 Anmelden</a>';
     $o .= '</div></nav><div class="gn-spacer"></div>';
     // 6.6: installierbare Web-App (PWA) – Manifest + Service Worker (nur https, nur Offline-Hinweis, nichts Persönliches im Zwischenspeicher)
@@ -309,7 +312,7 @@ function sitenav_html(): string {
 .gn-web{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:7px 10px;font-size:.75rem;color:#8b9bab;border-top:1px solid rgba(56,213,230,.15)}.gn-web a{display:inline-block!important;padding:2px 8px!important;border:1px solid rgba(56,213,230,.25);border-radius:4px}.gn-search{position:relative;margin-left:auto}.gn-search input{width:200px;padding:6px 10px;font-size:.8rem;background:rgba(255,255,255,.04);border:1px solid rgba(56,213,230,.25);color:#e2e8f0}
 .gn-res{position:absolute;right:0;top:110%;width:320px;max-height:60vh;overflow:auto;background:rgba(6,9,13,.97);border:1px solid rgba(56,213,230,.35);z-index:61}
 .gn-res a{display:block;padding:8px 10px;color:#e2e8f0;text-decoration:none;font-size:.85rem}.gn-res a small{display:block;color:#94a3b8;font-size:.72rem}.gn-res a.sel,.gn-res a:hover{background:rgba(56,213,230,.12)}
-.gn-user{color:#f3c262!important;border-color:rgba(243,194,98,.35)!important}
+.gn-user{color:#f3c262!important;border-color:rgba(243,194,98,.35)!important}.gn-user .gn-av{width:22px;height:22px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none;object-fit:cover;background:#0b121b;border:1px solid rgba(243,194,98,.45)}
 .gn-mail{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:4px 8px;color:#e2e8f0;text-decoration:none;font-size:.85rem;border:1px solid rgba(56,213,230,.35);border-radius:6px;flex:none}.gn-mail b{background:#38d5e6;color:#04121a;border-radius:9px;padding:0 6px;font-size:.75rem;line-height:1.4}.gn-mail:hover,.gn-mail.on{border-color:#38d5e6}
 .gn-nav .gn-burger{display:none;margin-left:auto;background:none;border:1px solid rgba(56,213,230,.35);color:#e2e8f0;font-size:1.1rem;padding:4px 10px;cursor:pointer}
 .gn-tile.gn-dup{display:none}.gn-tile[hidden]{display:none!important}

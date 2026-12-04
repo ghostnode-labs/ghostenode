@@ -469,6 +469,20 @@ ghostnode pelican subuser-picker [an|aus]   # Zustand PEL_SUBPICK in /etc/ghostn
 - **Sprachen:** Deutsch und Englisch (`lang/de`, `lang/en`, Namensraum `ghostnode-subusers::`).
 - **Tests:** `php tools/tests/pelsubusers_test.php` (Such-/Abfrage-Logik gegen einen Platzhalter-Builder), `bash tools/tests/pelsub_root_test.sh` (Block „gn-pelsub“, läuft in `server_root_test.sh` mit).
 
+## Profilbilder: GhostNode ist die einzige Quelle (Webseite 9.6)
+
+Jedes Konto hat auf der Webseite **ein** Profilbild (Mein Bereich → 🖼 Profilbild: eigenes Bild mit Zuschnitt, Fursona aus dem Furry Hub, Discord-, VRChat-Bild oder der „Geistling“ in der Rollenfarbe). Gespeichert neu kodiert unter `data/uploads/avatars/` (512/128/64 px, WebP + PNG, ohne Metadaten), ausgeliefert nur über `avatar.php` mit signiertem Link (Version im Link, ein Jahr zwischenspeicherbar). OIDC gibt es als Claim `picture` weiter (Scope `profile`).
+
+```bash
+ghostnode avatare [status|sync]   # sonst automatisch: bei ghostnode update und jede Minute über den Agent (nur bei Änderung)
+```
+
+- **Mastodon:** für Konten mit GhostNode-Anmeldung (Identity `openid_connect`, uid = Konto-Nummer) setzt der Abgleich das Bild über Mastodons eigenen `UpdateAccountService` (+ Update an die Follower). Bild über stdin in den Container, nie über die Befehlszeile. **Ein in Mastodon selbst hochgeladenes Bild wird beim nächsten vollen Abgleich (spätestens nach 10 Minuten) wieder durch das GhostNode-Bild ersetzt** (Fingerabdruck Dateiname|Zeit in `/etc/ghostnode/avatar-sync.json`, 0600). Höchstens 40 Bilder je Lauf, der Rest im nächsten.
+- **Gameserver-Panel:** eigenes Plugin `server/pelican-plugins/ghostnode-avatars` (Avatar-Anbieter „GhostNode“ über Pelicans `AvatarService`, gelesen in v1.0.0-rc.4: `app/Extensions/Avatar/`). Das Script setzt in der Panel-`.env` `FILAMENT_AVATAR_PROVIDER=ghostnode` und `FILAMENT_UPLOADABLE_AVATARS=false` (im Panel hochgeladene Bilder gelten nicht; eine Umstellung in den Panel-Einstellungen wird beim nächsten Abgleich zurückgesetzt). Die signierten Bild-Adressen stehen in `storage/app/ghostnode-avatars.json` (nur bei Änderung neu geschrieben) – das Panel fragt die Webseite nie selbst. Nicht verknüpfte Panel-Konten behalten Pelicans Standard (Initialen). Eingespielt wie die anderen eigenen Plugins (ohne `p:plugin:install`, Rücknahme, wenn das Panel nicht startet).
+- **Roundcube:** nicht abgeglichen – Roundcube hat kein Konto-Bild (nur Kontaktfotos im Adressbuch).
+- **Moderation:** Bilder sind öffentlich, nie 18+. Melden auf der Profilseite, Entfernen in Admin → 🖼 Profilbilder (Recht `avatars.moderate`), höchstens 5 Wechsel in 24 Stunden, alles im Protokoll.
+- **Tests:** `php tools/tests/avatar_test.php` (SQLite + MySQL), `bash tools/tests/avatar_root_test.sh` (läuft in `server_root_test.sh` mit).
+
 ## Befehl „ghostnode“
 
 Nach `install` oder `update` gibt es den Befehl `ghostnode` (Link auf dieses Script, mit Tab-Vervollständigung). Einmalig von Hand anlegen: `bash /root/ghostenode/server/ghostnode-root.sh cli`. Übersicht: `ghostnode help`.

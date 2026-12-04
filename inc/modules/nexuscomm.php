@@ -131,6 +131,7 @@ function nc_profile(array $who, string $id): array {
         'interests' => $p['interests'] ?? '', 'links' => json_decode($p['links'] ?? '[]', true) ?: [], 'theme' => $p['theme'] ?? '', 'avatar' => $p['avatar'] ?? '', 'banner' => $p['banner'] ?? '',
         'verified18' => nx_verified18($acc), 'joined' => (int)$acc['created'], 'own' => $own,
         'facts' => json_decode($p['facts'] ?? '{}', true) ?: (object)[]];
+    try { require_once __DIR__ . '/avatar.php'; $av = av_urls_for_vrc([$id], 512); if (isset($av[$id])) $out['avatar_url'] = $av[$id]; } catch (Throwable $e) { /* ohne Profilbild */ }   // 9.6
     // 18+-Profilteil nur für freigegebene Betrachter (und nur, wenn die Person selbst NSFW an hat)
     $nf = json_decode($p['nsfw_facts'] ?? '{}', true) ?: [];
     $vis = (string)($nf['visibility'] ?? '');
@@ -251,7 +252,10 @@ function nc_decorate(array $rows, array $who): array {
     $saved = array_flip(array_map('intval', $sv->fetchAll(PDO::FETCH_COLUMN)));
     $by = []; foreach ($re as $r) $by[$r['post_id']][$r['emoji']] = (int)$r['n'];
     $my = []; foreach ($mine->fetchAll(PDO::FETCH_ASSOC) as $r) $my[$r['post_id']][] = $r['emoji'];
-    return array_map(function ($r) use ($by, $my, $rc, $who, $names, $saved) { $r['_reactions'] = $by[$r['id']] ?? []; $r['_mine'] = $my[$r['id']] ?? []; $r['replies'] = $rc[$r['id']] ?? 0; $r['_saved'] = isset($saved[(int)$r['id']]); return nc_row($r, $who, $names); }, $rows);
+    // 9.6: Profilbild der Webseite (GhostNode ist die einzige Quelle) für Autorinnen mit verbundenem GhostNode-Konto – sonst fehlt avatar_url
+    try { require_once __DIR__ . '/avatar.php'; $avs = av_urls_for_vrc($authors); } catch (Throwable $e) { $avs = []; }
+    return array_map(function ($r) use ($by, $my, $rc, $who, $names, $saved, $avs) { $r['_reactions'] = $by[$r['id']] ?? []; $r['_mine'] = $my[$r['id']] ?? []; $r['replies'] = $rc[$r['id']] ?? 0; $r['_saved'] = isset($saved[(int)$r['id']]);
+        $o = nc_row($r, $who, $names); if (isset($avs[strtolower((string)$r['author'])])) $o['avatar_url'] = $avs[strtolower((string)$r['author'])]; return $o; }, $rows);
 }
 /**
  * Feed: rating = sfw (Timeline) oder nsfw (eigener Feed, nur freigegeben).

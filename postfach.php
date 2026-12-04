@@ -154,7 +154,11 @@ $initials = function (string $name, string $addr): string {
     $s = $w ? mb_substr($w[0], 0, 1) . (count($w) > 1 ? mb_substr($w[count($w) - 1], 0, 1) : '') : mb_substr(preg_replace('/[^\p{L}\p{N}]/u', '', $addr) ?: '?', 0, 1);
     return mb_strtoupper($s);
 };
-$avatar = fn(string $name, string $addr, string $cls = '') => '<span class="pf-av pf-c' . (crc32(mb_strtolower($addr !== '' ? $addr : $name)) % 8) . ($cls !== '' ? ' ' . $cls : '') . '" aria-hidden="true">' . e($initials($name, $addr)) . '</span>';
+// 9.6: lokale Konten zeigen ihr Profilbild (inc/modules/avatar.php) – nur bei Mails, die nicht als Spam gelten ($trusted)
+require_once __DIR__ . '/inc/modules/avatar.php';
+$avatar = fn(string $name, string $addr, string $cls = '', bool $trusted = true) => ($trusted && ($avu = av_uid_for_mail($addr)) > 0)
+    ? '<span class="pf-av pf-av-img' . ($cls !== '' ? ' ' . $cls : '') . '" aria-hidden="true">' . user_avatar_img($avu, 40, 'gn-av', '') . '</span>'
+    : '<span class="pf-av pf-c' . (crc32(mb_strtolower($addr !== '' ? $addr : $name)) % 8) . ($cls !== '' ? ' ' . $cls : '') . '" aria-hidden="true">' . e($initials($name, $addr)) . '</span>';
 $day0 = (int)strtotime('today');
 $group = fn(int $t) => $t >= $day0 ? 'Heute' : ($t >= $day0 - 86400 ? 'Gestern' : ($t >= $day0 - 6 * 86400 ? 'Diese Woche' : 'Älter'));
 $wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -266,6 +270,7 @@ body.pf{padding:0;display:block}
 .pf-list a:hover{background:rgba(56,213,230,.08)}.pf-list a.on{background:rgba(243,194,98,.10);outline:1px solid rgba(243,194,98,.4)}
 .pf-list a:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:-2px}
 .pf-av{grid-area:av;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;font-size:.8rem;font-weight:700;color:#fff;flex:none;letter-spacing:0;align-self:start}
+.pf-av-img{overflow:hidden;background:#0b121b}.pf-av-img img{width:100%;height:100%;display:block;border-radius:50%;object-fit:cover}
 .pf-c0{background:#0e6b75}.pf-c1{background:#8a5a00}.pf-c2{background:#1d5fa8}.pf-c3{background:#6b4aa0}.pf-c4{background:#2f7a3a}.pf-c5{background:#a0346a}.pf-c6{background:#5b6472}.pf-c7{background:#9a4b16}
 .pf-from{grid-area:from;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}
 .pf-when{grid-area:when;font-size:.75rem;color:var(--text-muted);white-space:nowrap;text-align:right}
@@ -412,7 +417,7 @@ body.pf{padding:0;display:block}
         if ($gr !== $g): if ($g !== null) echo '</ul>'; $g = $gr; ?><h3 class="pf-gh"><?php echo $gr; ?></h3><ul class="pf-list"><?php endif;
         $tn = $thread[$norm((string)$r['subject'])] ?? 0; $pv = trim((string)preg_replace('/\s+/u', ' ', (string)($r['preview'] ?? ''))); ?>
         <li class="<?php echo trim(($isNew ? 'new ' : '') . ((int)$r['spam'] === 1 ? 'spam' : '')); ?>"><a href="postfach.php?id=<?php echo (int)$r['id']; ?><?php echo $keep; ?>" data-pf-row<?php echo $cur && (int)$cur['id'] === (int)$r['id'] ? ' class="on" aria-current="true"' : ''; ?>>
-            <?php echo $avatar((string)$r['from_name'], (string)$r['from_addr']); ?>
+            <?php echo $avatar((string)$r['from_name'], (string)$r['from_addr'], '', empty($r['spam'])); ?>
             <span class="pf-from" data-no-i18n><?php echo $isNew ? '<span class="pf-dot" aria-hidden="true"></span><span class="pf-sr">Ungelesen: </span>' : ''; ?><?php echo e($sender($r)); ?></span>
             <span class="pf-when"><?php echo $when((int)$r['received']); ?></span>
             <span class="pf-sub" data-no-i18n><?php echo e($r['subject'] !== '' ? $r['subject'] : '(ohne Betreff)'); ?></span>
@@ -454,7 +459,7 @@ body.pf{padding:0;display:block}
         <a class="btn btn-sm" href="<?php echo e($back2); ?>" data-pf-key="esc" title="Schließen (Esc)">✕ Schließen</a></div>
     <?php if ((int)$cur['spam'] === 1): ?><p class="pf-warn" role="note">⚠ Vom Spamfilter markiert – nicht auf Links klicken, wenn du den Absender nicht kennst.</p><?php endif; ?>
     <?php if ($cur['kind'] === 'bounce'): ?><p class="pf-warn" role="note">↩ Unzustellbar-Meldung: eine deiner Mails ist nicht angekommen (Grund steht unten).</p><?php endif; ?>
-    <div class="pf-hd"><?php echo $avatar((string)$cur['from_name'], (string)$cur['from_addr']); ?>
+    <div class="pf-hd"><?php echo $avatar((string)$cur['from_name'], (string)$cur['from_addr'], '', empty($cur['spam'])); ?>
         <b data-no-i18n><?php echo e($sender($cur)); ?></b>
         <time datetime="<?php echo e(date('c', (int)$cur['received'])); ?>"><?php echo e(date('d.m.Y H:i', (int)$cur['received'])); ?></time>
         <span class="pf-muted" data-no-i18n><?php echo e((string)$cur['from_addr']); ?></span>

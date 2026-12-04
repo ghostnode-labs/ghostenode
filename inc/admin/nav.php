@@ -18,7 +18,7 @@ const ADMIN_NAV_GROUPS = [
     'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
     'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'invites', 'sessions']],
     'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
-    'community' => ['🫂', 'Community & Moderation', ['community', 'creator', 'collab', 'feedback', 'automod', 'spaces']],
+    'community' => ['🫂', 'Community & Moderation', ['community', 'creator', 'collab', 'feedback', 'automod', 'avatars', 'spaces']],
     'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'voice']],
     'server'    => ['🖥️', 'Server & Dienste', ['server', 'database', 'pma']],
     'system'    => ['🛡️', 'System & Sicherheit', ['system', 'security', 'audit']],
@@ -86,6 +86,7 @@ function admin_open_items(array $tabs): array {
         'market'   => ['🧩', 'Marktplatz: Meldungen & Prüfungen', fn() => function_exists('mkt_report_count') ? mkt_report_count() + count(mkt_pkgs('pending')) : 0],
         'vip'      => ['⭐', 'VIP-Einträge warten', fn() => function_exists('vip_lists') ? array_sum(array_map(fn($l) => (int)$l['pending'], vip_lists())) : 0],
         'creator'  => ['🎨', 'Creator-Meldungen', fn() => function_exists('cr_reports') ? count(cr_reports('open')) : 0],
+        'avatars'  => ['🖼', 'gemeldete Profilbilder', fn() => function_exists('av_open_count') ? av_open_count() : 0],
     ];
     $out = [];
     foreach ($src as $tab => [$ic, $label, $fn]) {
