@@ -93,6 +93,12 @@ t($throws(fn() => ban_create($M, ['who' => '#' . $tgt, 'reason' => 'kurz']), 'Gr
 t($throws(fn() => ban_create($M, ['who' => '#' . $tgt, 'reason' => 'Test Grund', 'kind' => 'temp', 'preset' => '', 'until' => '2001-01-01']), 'Zukunft'), 'eigenes Ende in der Vergangenheit: abgelehnt');
 t($throws(fn() => ban_create($M, ['vrc' => 'usr_kaputt', 'reason' => 'Test Grund']), 'usr_'), 'VRChat-ID wird geprüft');
 
+// ---------- ohne Mastodon keine Mastodon-Aufträge ----------
+$_SERVER['SCRIPT_NAME'] = '/admin.php'; $_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = ['action' => 'ban_create', 'tab' => 'bans'];
+$B0 = ban_create($M, ['vrc' => 'usr_99999999-2222-3333-4444-555555555555', 'discord' => '923456789012345678', 'reason' => 'Nur Discord und VRChat']);
+t(!ban_mstdn_on() && (int)$one("SELECT COUNT(*) FROM ban_jobs WHERE target = 'mastodon'") === 0 && (int)$one("SELECT COUNT(*) FROM ban_jobs WHERE target = 'discord' AND ban_id = ?", [$B0]) === 1, 'ohne Mastodon: keine Mastodon-Aufträge; Bann nur mit Discord-/VRChat-ID geht');
+set_setting('mastodon_oidc_client', 'gn-mastodon-test');
+
 // ---------- Zeitliche Sperre (24 h) ----------
 $_SERVER['SCRIPT_NAME'] = '/admin.php'; $_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = ['action' => 'ban_create', 'tab' => 'bans'];
 $t0 = time();

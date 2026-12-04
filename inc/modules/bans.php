@@ -146,7 +146,11 @@ function ban_mstdn_delete_at(array $b): int {
     $d = ban_mstdn_days();
     return ($b['kind'] === 'perm' && $d > 0) ? (int)$b['perm_since'] + $d * 86400 : 0;
 }
+/** Mastodon eingerichtet? (das Root-Script legt die Dienst-App an – Einstellung mastodon_oidc_client). Ohne Mastodon keine Aufträge;
+ *  ein später eingerichtetes Mastodon kennt gebannte Konten nicht, die SSO-Anmeldung verweigert ihnen aber oidc_user_allowed(). */
+function ban_mstdn_on(): bool { return setting('mastodon_oidc_client', '') !== ''; }
 function ban_mstdn_suspend(array $b, int $uid): void {
+    if (!ban_mstdn_on()) return;
     $del = ban_mstdn_delete_at($b);
     ban_job_add((int)$b['id'], 'mastodon', 'suspend', (string)$uid, ['reason' => ban_short_reason($b), 'delete_at' => $del]);
     site_db()->prepare("UPDATE ban_jobs SET done = ?, err = 'neu geplant' WHERE done = 0 AND target = 'mastodon' AND action = 'delete' AND ref = ?")->execute([ban_now(), (string)$uid]);
@@ -210,7 +214,7 @@ function ban_unapply_link(array $b, array $l): string {
             $uid = (int)$v;
             $db->prepare('UPDATE users SET active = ? WHERE id = ?')->execute([array_key_exists('active', $prev) ? (int)$prev['active'] : 1, $uid]);
             try { require_once __DIR__ . '/me.php'; if (function_exists('me_ap_sync')) me_ap_sync($uid); } catch (Throwable $e) { /* egal */ }
-            ban_job_add((int)$b['id'], 'mastodon', 'unsuspend', (string)$uid);
+            if (ban_mstdn_on()) ban_job_add((int)$b['id'], 'mastodon', 'unsuspend', (string)$uid);
             return 'Konto #' . $uid . (array_key_exists('active', $prev) && !(int)$prev['active'] ? ' bleibt deaktiviert (war schon vorher aus)' : ' wieder aktiv');
         case 'discord':
             ban_job_add((int)$b['id'], 'discord', 'unban', $v, ['reason' => 'GhostNode: Bann aufgehoben']);
@@ -456,7 +460,7 @@ function ban_set_mstdn_days(?array $actor, int $days): string {
         $due = (int)$b['perm_since'] + $days * 86400;
         $db->prepare('UPDATE ban_jobs SET due = ?, payload = ? WHERE id = ?')->execute([$due, json_encode(['delete_at' => $due]), (int)$j['id']]); $n++;
     }
-    if ($old === 0 && $days > 0) {   // vorher „nie“: für aktive dauerhafte Banne jetzt planen
+    if ($old === 0 && $days > 0 && ban_mstdn_on()) {   // vorher „nie“: für aktive dauerhafte Banne jetzt planen
         foreach ($db->query("SELECT * FROM bans WHERE state = 'active' AND kind = 'perm'")->fetchAll(PDO::FETCH_ASSOC) as $b)
             foreach (ban_links((int)$b['id']) as $l) if (in_array($l['kind'], ['user', 'alt'], true)) { ban_job_add((int)$b['id'], 'mastodon', 'delete', (string)$l['value'], ['delete_at' => (int)$b['perm_since'] + $days * 86400], (int)$b['perm_since'] + $days * 86400); $n++; }
     }

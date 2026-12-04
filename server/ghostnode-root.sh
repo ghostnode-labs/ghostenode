@@ -182,6 +182,7 @@ ${b}Einstellungen${z}
                     pelican an|aus = Ports der Pelican-Server automatisch freigeben (Standard: an, jede Minute abgeglichen)
   sso [status|admin-sync]   GhostNode-Anmeldung der Dienste · Superuser → Admin jetzt abgleichen (sonst alle 10 min)
   avatare [status|sync]     Profilbilder der Webseite → Mastodon + Gameserver-Panel (GhostNode ist die einzige Quelle; sonst automatisch)
+  bann [status|sync]        GhostNode-Bann → Mastodon: sperren/entsperren, Löschung nach der Frist (sonst automatisch jede Minute)
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
            theme [an|aus]                          GhostNode-Look im Panel (Standard: an)
@@ -242,7 +243,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud mailcow secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud mailcow secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican bann mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten zurueck logs remove" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -3078,6 +3079,17 @@ def avs_tick(now=None):
     open(AVS_MARK, 'w').close(); os.utime(AVS_MARK, (now, now))
     subprocess.Popen(['bash', ROOT_SCRIPT, 'avatare', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return True
+# 9.6: GhostNode-Bann (Block „gn-bann“): jede Minute „ghostnode bann auto“ – holt fällige Mastodon-Aufträge der Webseite (nur mit Mastodon)
+BANN_EVERY = 55; BANN_MARK = S + '/.bann-tick'
+def bann_tick(now=None):
+    now = time.time() if now is None else now
+    if not os.path.exists('/etc/ghostnode/mastodon.conf'): return False
+    try:
+        if now - os.path.getmtime(BANN_MARK) < BANN_EVERY: return False
+    except FileNotFoundError: pass
+    open(BANN_MARK, 'w').close(); os.utime(BANN_MARK, (now, now))
+    subprocess.Popen(['bash', ROOT_SCRIPT, 'bann', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return True
 def requests():
     lock = open('/run/ghostnode-agent.lock', 'w')
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -3138,6 +3150,8 @@ if __name__ == '__main__':
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'pellimits: ' + repr(e) + '\n')
     try: avs_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'avatare: ' + repr(e) + '\n')
+    try: bann_tick()
+    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'bann: ' + repr(e) + '\n')
     requests()
 EOF2
     chmod 700 /usr/local/sbin/ghostnode-agent
@@ -4878,6 +4892,96 @@ avs_cmd() {   # ghostnode avatare [status|sync|auto]
     esac
 }
 # <<< gn-avatar
+
+# >>> gn-bann (9.6 GhostNode-Bann → Mastodon – Tests: tools/tests/bann_root_test.sh)
+# Die Webseite (inc/modules/bans.php) führt EINE Bann-Liste für alle Dienste. Für Mastodon legt sie Aufträge an (sperren, entsperren,
+# löschen nach der Frist – nur bei dauerhaftem Bann, Frist in der Zentrale, 0 = nie); hier werden sie abgeholt und ausgeführt:
+#   php tools/bans.php export  → fällige Aufträge {id, action suspend|unsuspend|delete, sub = Konto-Nummer (OIDC-„sub“), reason, delete_at}
+#   Ausführung über die Mastodon-Hooks aus dem Mastodon-Block (eigener Agent, daher nur mit declare -F):
+#     mstdn_account_suspend SUB GRUND LOESCHDATUM   (Mastodons eigener Löschauftrag wird dabei entfernt; LOESCHDATUM nur zur Info, 0 = nie)
+#     mstdn_account_unsuspend SUB
+#     mstdn_account_delete SUB                      (erst, wenn die Webseite den Auftrag nach Ablauf der Frist herausgibt)
+#   php tools/bans.php ack < {"done":[…],"failed":{id:"Meldung"}} – Fehler wiederholt die Webseite mit wachsender Wartezeit.
+# Fehlen die Hooks noch, bleibt alles offen (nichts wird als erledigt gemeldet). Ohne Mastodon legt die Webseite keine Aufträge an.
+# Läuft mit „ghostnode bann sync“ und jede Minute über den Agent („auto“). Grund und Nummern werden streng geprüft, nie über eval.
+BANN_LOG=/var/log/ghostnode-bann.log
+BANN_LOCK=/run/ghostnode-bann.lock
+BANN_MAX=50
+bann_log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$BANN_LOG" 2>/dev/null || true; }
+bann_web_tool() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/bans.php" "$@"); }
+bann_web_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/bans.php" ]; }
+bann_hooks_ok() { declare -F mstdn_account_suspend >/dev/null && declare -F mstdn_account_unsuspend >/dev/null; }
+# Python-Helfer: jobs N → Zeilen „id<TAB>aktion<TAB>sub<TAB>löschdatum<TAB>grund“ (Exit 1 = ungültige Liste) · ack DONE FAILED → JSON für „ack“
+BANN_PY='import sys, json, re
+SUB = re.compile(r"[0-9]{1,12}"); ACT = {"suspend", "unsuspend", "delete"}; BAD = re.compile(r"[^0-9A-Za-zÄÖÜäöüß .,:()+\-]")
+c = sys.argv[1]
+try:
+    if c == "jobs":
+        d = json.load(sys.stdin)
+        if not isinstance(d, dict) or d.get("v") != 1 or not isinstance(d.get("jobs"), list): raise ValueError("Liste")
+        for j in d["jobs"][:int(sys.argv[2])]:
+            if not isinstance(j, dict) or not isinstance(j.get("id"), int) or j["id"] <= 0 or j.get("action") not in ACT: raise ValueError("Eintrag")
+            if not isinstance(j.get("sub"), str) or not SUB.fullmatch(j["sub"]) or not isinstance(j.get("delete_at", 0), int): raise ValueError("Eintrag")
+            r = BAD.sub("", str(j.get("reason", "")))[:200].strip() or "GhostNode-Bann"
+            print("%d\t%s\t%s\t%d\t%s" % (j["id"], j["action"], j["sub"], max(0, j.get("delete_at", 0)), r))
+    elif c == "ack":
+        done = [int(x) for x in sys.argv[2].split()] if sys.argv[2].strip() else []
+        failed = {}
+        for l in open(sys.argv[3], encoding="utf-8"):
+            i, _, m = l.rstrip("\n").partition(" ")
+            if i.isdigit(): failed[i] = BAD.sub("", m)[:200]
+        print(json.dumps({"done": done, "failed": failed}, separators=(",", ":")))
+    else: sys.exit(2)
+except Exception as e:
+    print("bann: " + str(e)[:200], file=sys.stderr); sys.exit(1)'
+bann_py() { python3 -I -c "$BANN_PY" "$@"; }
+
+bann_sync() {   # bann_sync auto|full → 0 ok, 1 Fehler
+    local mode=${1:-full} d raw id act sub del reason done='' rc=0 n=0
+    bann_web_ok || return 0
+    mstdn_installed || return 0
+    exec 7>"$BANN_LOCK" 2>/dev/null || exec 7>"$CONF_DIR/.bann.lock"
+    flock -n 7 || return 0
+    if ! bann_hooks_ok; then bann_log "Mastodon-Hooks fehlen – Aufträge bleiben offen"; [ "$mode" = auto ] || warn "Bann: Mastodon-Hooks (mstdn_account_suspend/unsuspend) fehlen – Aufträge bleiben offen."; return 0; fi
+    d=$(mktemp -d) || return 1
+    chmod 700 "$d"
+    if ! raw=$(bann_web_tool export 2>/dev/null); then rm -rf "$d"; bann_log "Webseite nicht erreichbar"; [ "$mode" = auto ] || warn "Bann: Webseite nicht erreichbar – übersprungen."; return 1; fi
+    if ! printf '%s' "$raw" | bann_py jobs "$BANN_MAX" > "$d/jobs.tsv"; then rm -rf "$d"; bann_log "Liste ungültig"; warn "Bann: unerwartete Antwort der Webseite – nichts geändert."; return 1; fi
+    : > "$d/failed"
+    mstdn_load
+    while IFS=$'\t' read -r id act sub del reason; do
+        [[ "$id" =~ ^[0-9]+$ && "$sub" =~ ^[0-9]{1,12}$ && "$del" =~ ^[0-9]+$ ]] || continue
+        n=$((n + 1))
+        case "$act" in
+            suspend) if mstdn_account_suspend "$sub" "$reason" "$del" </dev/null >>"$BANN_LOG" 2>&1; then done+="$id "; bann_log "gesperrt #$sub (Löschung: $([ "$del" = 0 ] && echo nie || date -d "@$del" '+%F'))"; else echo "$id Sperren fehlgeschlagen" >> "$d/failed"; rc=1; fi ;;
+            unsuspend) if mstdn_account_unsuspend "$sub" </dev/null >>"$BANN_LOG" 2>&1; then done+="$id "; bann_log "entsperrt #$sub"; else echo "$id Entsperren fehlgeschlagen" >> "$d/failed"; rc=1; fi ;;
+            delete)
+                if [ "$del" -gt 0 ] && [ "$del" -gt "$(date +%s)" ]; then continue; fi   # nie vor dem Löschdatum
+                if ! declare -F mstdn_account_delete >/dev/null; then echo "$id Lösch-Hook fehlt" >> "$d/failed"; rc=1
+                elif mstdn_account_delete "$sub" </dev/null >>"$BANN_LOG" 2>&1; then done+="$id "; bann_log "gelöscht #$sub (Frist abgelaufen)"
+                else echo "$id Löschen fehlgeschlagen" >> "$d/failed"; rc=1; fi ;;
+        esac
+    done < "$d/jobs.tsv"
+    if [ "$n" -gt 0 ]; then
+        bann_py ack "$done" "$d/failed" > "$d/ack.json" && bann_web_tool ack < "$d/ack.json" >/dev/null 2>&1 || { bann_log "Rückmeldung an die Webseite fehlgeschlagen"; rc=1; }
+    fi
+    rm -rf "$d"
+    return $rc
+}
+bann_cmd() {   # ghostnode bann [status|sync|auto]
+    case "${1:-status}" in
+        status)
+            local s
+            if bann_web_ok; then s=$(bann_web_tool status 2>/dev/null || echo '{}'); else s='{}'; fi
+            echo "GhostNode-Bann: $(python3 -I -c 'import sys,json; d=json.loads(sys.argv[1] or "{}"); print("%s aktiv · %s Mastodon-Aufträge offen · Löschfrist %s" % (d.get("active","?"), d.get("open","?"), (str(d["delete_days"]) + " Tage") if d.get("delete_days") else "nie"))' "$s" 2>/dev/null || echo 'Webseite nicht erreichbar')"
+            echo "  Mastodon: $(if ! mstdn_installed; then echo 'nicht eingerichtet'; elif bann_hooks_ok; then echo 'Hooks vorhanden – Abgleich jede Minute'; else echo 'Hooks fehlen (Block Mastodon) – Aufträge bleiben offen'; fi)"
+            echo "  Protokoll: $BANN_LOG" ;;
+        sync|abgleich) bann_sync full || exit 1 ;;
+        auto) bann_sync auto || true ;;
+        *) die "Aufruf: ghostnode bann [status|sync]" ;;
+    esac
+}
+# <<< gn-bann
 
 # GhostNode-Look: eigenes Theme-Plugin server/themes/pelican-ghostnode-theme → $PEL_DIR/plugins/ghostnode-theme.
 # Bewusst OHNE „p:plugin:install“: für Plugins der Kategorie „theme“ ruft das Panel dabei „yarn install && yarn build“ auf (kein Node/yarn
@@ -10411,6 +10515,7 @@ case "$CMD" in
     superuser|superusers) cmd_superuser ;;
     sso) sso_cmd ;;
     avatare|avatar|profilbilder) avs_cmd "${ARGS[0]:-status}" ;;   # 9.6: Profilbilder → Mastodon/Panel (Block „gn-avatar“)
+    bann|banne) bann_cmd "${ARGS[0]:-status}" ;;   # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“)
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
     mastodon|social) cmd_mastodon ;;
