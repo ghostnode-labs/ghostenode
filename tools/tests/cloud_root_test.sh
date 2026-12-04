@@ -20,7 +20,8 @@ declare -F cloud_upload cloud_prune cloud_setup cloud_status cloud_check cloud_r
 OUT=$T/out.log; : > "$OUT"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
 die() { echo "DIE $*" >> "$OUT"; exit 1; }   # Aufrufe, die abbrechen sollen, laufen in einer Subshell ( … )
-CLOUD_CONF=$CONF_DIR/cloud.conf; CLOUD_RCLONE_CONF=$CONF_DIR/rclone.conf; CLOUD_STATUS=$T/var/lib/ghostnode/cloud.status
+CLOUD_OLD_CONF=$CONF_DIR/cloud.conf; CLOUD_OLD_STATUS=$T/var/lib/ghostnode/cloud.status; CLOUD_CONF_D=$CONF_DIR/cloud.d; CLOUD_STATUS_D=$T/var/lib/ghostnode/cloud.d
+CLOUD_RCLONE_CONF=$CONF_DIR/rclone.conf
 CLOUD_BACKUP_DIR=$T/backups; CLOUD_BIN=$T/bin/rclone; CLOUD_UPLOADER=$T/sbin/ghostnode-cloud-upload; CLOUD_RECIPIENTS=$CONF_DIR/backup-recipients.txt
 mkdir -p "$CLOUD_BACKUP_DIR" "$T/bin" "$T/sbin" "$T/remote"
 
@@ -36,7 +37,7 @@ cmd=${args[0]}
 case "$cmd" in
   version) echo "rclone v1.76.0"; echo "- os/version: mock" ;;
   copyto)
-    [ "${MOCK_FAIL_COPY:-0}" = 1 ] && { echo "ERROR : Failed to copy: couldn't upload: token=ya29.GEHEIMTOKEN1234 invalid" >&2; exit 1; }
+    { [ "${MOCK_FAIL_COPY:-0}" = 1 ] || [ "${MOCK_FAIL_REMOTE:-}" = "${args[2]%%:*}" ]; } && { echo "ERROR : Failed to copy: couldn't upload: token=ya29.GEHEIMTOKEN1234 invalid" >&2; exit 1; }
     d=$(path "${args[2]}"); mkdir -p "$(dirname "$d")"
     if [[ " ${args[*]} " == *" --immutable "* ]] && [ -e "$d" ] && ! cmp -s "${args[1]}" "$d"; then echo "ERROR : immutable file modified" >&2; exit 1; fi
     cp -p "${args[1]}" "$d"
@@ -48,7 +49,7 @@ case "$cmd" in
     if [ -f "$d" ]; then files=("$d"); else files=(); for f in "$d"/*; do [ -f "$f" ] && files+=("$f"); done; fi
     for f in ${files[@]+"${files[@]}"}; do
       line=; for (( k=0; k<${#fmt}; k++ )); do c=${fmt:$k:1}; [ $k -gt 0 ] && line+=$sep
-        case $c in t) line+=$(date -r "$f" '+%Y-%m-%d %H:%M:%S') ;; s) line+=$(stat -c %s "$f") ;; p) line+=${f##*/} ;; esac; done
+        case $c in t) if [ "${MOCK_BADTIME:-0}" = 1 ]; then line+=unbekannt; else line+=$(date -r "$f" '+%Y-%m-%d %H:%M:%S'); fi ;; s) line+=$(stat -c %s "$f") ;; p) line+=${f##*/} ;; esac; done
       echo "$line"
     done ;;
   deletefile) f=$(path "${args[1]}"); rm -- "${f:?}" ;;
@@ -84,11 +85,16 @@ is "$rc/$("$IB" version 2>/dev/null)" "0/rclone $RCLONE_VERSION" "richtige Prüf
 : > "$DL_LOG"; ( CLOUD_BIN=$IB; cloud_rclone_install ); [ ! -s "$DL_LOG" ]; t $(( $? == 0 )) "schon installiert → kein erneuter Download"
 
 # ---- Einstellungen: prüfen, nie ausführen
-printf "CLOUD_ENABLED='1'\nCLOUD_REMOTE='\$(touch %s/evil)'\nBOESE='x'\n" "$T" > "$CLOUD_CONF"; cloud_load
+cloud_use test; mkdir -p "$CLOUD_CONF_D"; printf "CLOUD_ENABLED='1'\nCLOUD_REMOTE='\$(touch %s/evil)'\nBOESE='x'\n" "$T" > "$CLOUD_CONF"; cloud_load
 [ ! -e "$T/evil" ] && [ -z "${BOESE:-}" ]; t $(( $? == 0 )) "cloud.conf wird nie ausgeführt, unbekannte Schlüssel ignoriert"
 cloud_valid 2>/dev/null; t $(( $? != 0 )) "Ziel-Name mit \$( ) abgelehnt"
 v() { ( CLOUD_REMOTE=$1; CLOUD_DIR=$2; CLOUD_KEEP=$3; CLOUD_BWLIMIT=$4; cloud_valid 2>/dev/null ) && echo 1 || echo 0; }
 is "$(v gdrive ghostnode-backups 14 '')$(v b2 bucket/ordner 1 10M)$(v sb x 365 4M:20M)" "111" "gültige Werte (Ordner, bucket/ordner, Bandbreite)"
+l() { ( CLOUD_REMOTE=s3box; CLOUD_DIR=b/x; CLOUD_KEEP=7; CLOUD_BWLIMIT=; CLOUD_LOCK_DAYS=$1; cloud_valid 2>/dev/null ) && echo 1 || echo 0; }
+is "$(l 0)$(l 30)$(l 3650)$(l 3651)$(l -1)$(l 030)$(l x)" "1110000" "Object-Lock-Tage: 0–3650, sonst abgelehnt"
+for n in 1 gdrive hetzner-s3 a_b; do cloud_name_ok "$n" || echo "BAD $n"; done | grep -q BAD; t $(( $? != 0 )) "gültige Zielnamen"
+cloud_name_ok ../x || cloud_name_ok 'a b' || cloud_name_ok '' || cloud_name_ok -x || cloud_name_ok "$(printf 'x%.0s' {1..33})" || cloud_name_ok 'a;b'; t $(( $? != 0 )) "ungültige Zielnamen (.., Leerzeichen, leer, -, zu lang, ;)"
+rm -f "$CLOUD_CONF"
 is "$(v gdrive ../x 14 '')$(v gdrive a/../b 14 '')$(v gdrive /abs 14 '')$(v 'a;b' x 14 '')$(v gdrive x 0 '')$(v gdrive x 999 '')$(v gdrive x 014 '')$(v gdrive x 14 '10M;rm')$(v gdrive 'x y' 14 '')" "000000000" "ungültige Werte abgelehnt (.., absolut, ;, Anzahl 0/999/014, Bandbreite, Leerzeichen)"
 
 # ---- eingerichtet: Zugang (mit Token) + Ziel
@@ -106,8 +112,19 @@ access_key_id = AKIAGEHEIMKEYID
 secret_access_key = GEHEIMSECRETKEY
 EOF
 chmod 600 "$CLOUD_RCLONE_CONF"
-CLOUD_ENABLED=1; CLOUD_REMOTE=gdrive; CLOUD_TYPE=drive; CLOUD_DIR=ghostnode-backups; CLOUD_KEEP=14; CLOUD_BWLIMIT=; cloud_save
-grep -q "^CLOUD_REMOTE='gdrive'$" "$CLOUD_CONF" && ! grep -qi 'token\|secret' "$CLOUD_CONF"; t $(( $? == 0 )) "cloud.conf ohne Geheimnisse"
+# bis 9.5: ein Ziel in cloud.conf + cloud.status → wird beim ersten Aufruf Ziel „1“
+CLOUD_ENABLED=1; CLOUD_REMOTE=gdrive; CLOUD_TYPE=drive; CLOUD_DIR=ghostnode-backups; CLOUD_KEEP=14; CLOUD_BWLIMIT=
+save_kv "$CLOUD_OLD_CONF" CLOUD_ENABLED CLOUD_REMOTE CLOUD_TYPE CLOUD_DIR CLOUD_KEEP CLOUD_BWLIMIT
+mkdir -p "$(dirname "$CLOUD_OLD_STATUS")"; printf 'time=1700000000\nrc=0\nfile=ghostnode-alt.tar.age\nsize=5\ncount=3\nok_time=1700000000\nmsg=ok\n' > "$CLOUD_OLD_STATUS"
+N=$(cloud_names 2>"$T/mig"); is "$N" "1" "alte cloud.conf → Ziel „1“"
+[ ! -e "$CLOUD_OLD_CONF" ] && [ -f "$CLOUD_OLD_CONF.vor-9.6" ] && grep -q '„1“ übernommen' "$T/mig"; t $(( $? == 0 )) "… alte Datei bleibt als cloud.conf.vor-9.6, mit Hinweis"
+cloud_use 1; cloud_load; is "$CLOUD_ENABLED/$CLOUD_REMOTE/$CLOUD_DIR/$CLOUD_KEEP/$CLOUD_LOCK_DAYS" "1/gdrive/ghostnode-backups/14/0" "… Einstellungen übernommen (Object Lock 0)"
+cloud_last; is "$CL_OK/$CL_COUNT/$CL_FILE" "1700000000/3/ghostnode-alt.tar.age" "… letztes Ergebnis kopiert"; [ -f "$CLOUD_OLD_STATUS" ]; t $(( $? == 0 )) "… alte cloud.status bleibt"
+[ "$(stat -c %a "$CLOUD_CONF")" = 640 ] && [ "$(stat -c %a "$CLOUD_CONF_D")" = 750 ]; t $(( $? == 0 )) "… Rechte 640 / Ordner 750"
+N=$(cloud_names 2>"$T/mig"); is "$N/$(wc -c < "$T/mig")" "1/0" "zweiter Aufruf: nichts mehr zu übernehmen"
+printf "CLOUD_ENABLED='0'\n" > "$CLOUD_OLD_CONF"; cloud_names >/dev/null 2>&1; cloud_load
+is "$CLOUD_ENABLED" "1" "neue alte cloud.conf überschreibt Ziel „1“ nie"; ls "$CONF_DIR" | grep -q '^cloud.conf.vor-9.6\.[0-9]*$' && [ ! -e "$CLOUD_OLD_CONF" ]; t $(( $? == 0 )) "… sie wird nur umbenannt"
+cloud_save; grep -q "^CLOUD_REMOTE='gdrive'$" "$CLOUD_CONF" && ! grep -qi 'token\|secret' "$CLOUD_CONF"; t $(( $? == 0 )) "Ziel-Datei ohne Geheimnisse"
 R=$MOCK_ROOT/gdrive/ghostnode-backups; mkdir -p "$R"
 
 # ---- nie Klartext hochladen
@@ -117,7 +134,7 @@ mkbk ghostnode-2026-11-30_0317.tar "KLARTEXT-TAR" "2026-11-30 03:17"
 is "$rc" "2" "neuestes Backup unverschlüsselt (.tar) → abgelehnt (Code 2)"
 is "$(calls copyto)" "0" "… nichts hochgeladen (auch nicht das ältere .tar.age)"
 grep -q 'NICHT verschlüsselt' "$T/o"; t $(( $? == 0 )) "… mit deutlicher Warnung"
-cloud_last; is "$CL_RC/$CL_OK" "2/0" "… Ergebnis in cloud.status (Code 2, kein Erfolg)"
+cloud_last; is "$CL_RC/$CL_OK" "2/1700000000" "… Ergebnis im Status (Code 2, letzter Erfolg bleibt)"
 rm -f "${CLOUD_BACKUP_DIR:?}/ghostnode-2026-11-30_0317.tar"
 mkbk ghostnode-2026-11-30_0317.tar.age "KEIN-AGE-KOPF" "2026-11-30 03:17"
 : > "$MOCK_LOG"; rc=0; cloud_upload >/dev/null 2>&1 || rc=$?
@@ -140,7 +157,8 @@ is "$(ls "$R" | grep -c '^ghostnode-.*\.tar\.age$')" "14" "Aufräumen: genau 14 
 [ -e "$R/notiz.txt" ] && [ -e "$R/ghostnode-2026-01-01_0317.tar" ] && [ -e "$R/anders-ghostnode-1.tar.age" ] && [ -e "$R/ghostnode-2026-01-01_0317.tar.age.bak" ] && [ -e "$R/unterordner/ghostnode-2020-01-01_0317.tar.age" ]; t $(( $? == 0 )) "… andere Dateien im Ordner unberührt"
 is "$(calls deletefile)" "3" "… genau drei Löschaufrufe"
 ! grep '^deletefile' "$MOCK_LOG" | grep -vq '/ghostnode-[0-9_-]*\.tar\.age$'; t $(( $? == 0 )) "… nur ghostnode-*.tar.age gelöscht"
-cloud_last; is "$CL_RC/$CL_FILE/$CL_COUNT/$CL_SIZE" "0/ghostnode-2026-11-30_0317.tar.age/14/$(stat -c %s "$CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age")" "cloud.status: Code, Datei, Anzahl, Größe"
+cloud_last; is "$CL_RC/$CL_FILE/$CL_COUNT/$CL_SIZE" "0/ghostnode-2026-11-30_0317.tar.age/14/$(stat -c %s "$CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age")" "Status: Code, Datei, Anzahl, Größe"
+is "$CL_TOTAL/$CL_CLIENT/$CL_LOCK" "$(( 13 * 3 + $(stat -c %s "$CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age") ))/eigen/0" "Status: Gesamtgröße in der Cloud, eigener Drive-Client, Object Lock"
 [ "$CL_OK" -gt 0 ] && [ "$(stat -c %a "$CLOUD_STATUS")" = 640 ]; t $(( $? == 0 )) "cloud.status: Zeit des Erfolgs, Rechte 640"
 : > "$MOCK_LOG"; rc=0; cloud_upload >/dev/null 2>&1 || rc=$?; is "$rc/$(calls deletefile)" "0/0" "zweiter Lauf: gleiche Datei → nichts überschrieben, nichts gelöscht"
 CLOUD_KEEP=3; cloud_save; cloud_upload >/dev/null 2>&1; is "$(ls "$R" | grep -c '^ghostnode-.*\.tar\.age$')" "3" "CLOUD_KEEP=3 → drei bleiben"
@@ -151,12 +169,12 @@ mkbk ghostnode-2026-12-01_0317.tar.age "" "2026-12-01 03:17"
 CLOUD_BWLIMIT=; cloud_save
 
 # ---- Fehler: Meldung ohne Geheimnisse, letzter Erfolg bleibt
-cloud_last; OK_BEFORE=$CL_OK
+cloud_last; OK_BEFORE=$CL_OK; TOT_BEFORE=$CL_TOTAL
 mkbk ghostnode-2026-12-02_0317.tar.age "" "2026-12-02 03:17"
 rc=0; MOCK_FAIL_COPY=1 cloud_upload >"$T/o" 2>&1 || rc=$?
 is "$rc" "1" "Hochladen fehlgeschlagen → Code 1"
 ! grep -q 'GEHEIMTOKEN' "$T/o" "$CLOUD_STATUS"; t $(( $? == 0 )) "… Token aus der rclone-Meldung nicht in Ausgabe/cloud.status"
-cloud_last; is "$CL_RC/$CL_OK" "1/$OK_BEFORE" "… letzter Erfolg bleibt erhalten"
+cloud_last; is "$CL_RC/$CL_OK/$CL_TOTAL" "1/$OK_BEFORE/$TOT_BEFORE" "… letzter Erfolg und Gesamtgröße bleiben erhalten"
 rc=0; MOCK_TRUNC=1 cloud_upload >/dev/null 2>&1 || rc=$?; is "$rc" "1" "Größe in der Cloud anders → nicht als kopiert gezählt"
 rm -f "${R:?}/ghostnode-2026-12-02_0317.tar.age"; cloud_upload >/dev/null 2>&1
 
@@ -190,8 +208,8 @@ is "$(mkbs 'true' 'SPIEGEL_FEHLER=3')" "3:--auto 3" "nur Spiegel fehlte → Clou
 : > "$OUT"; : > "$MOCK_LOG"; ( cloud_setup ) </dev/null >/dev/null 2>&1; rc=$?
 t $(( rc != 0 )) "einrichten ohne Terminal → abgebrochen"; grep -q '^DIE .*nur direkt im Terminal' "$OUT" && ! grep -q '^config' "$MOCK_LOG"; t $(( $? == 0 )) "… mit Hinweis, rclone config nicht gestartet"
 S=$(cloud_status 2>&1)
-grep -q 'Typ: drive' <<<"$S"; t $(( $? == 0 )) "status zeigt den Typ (drive)"
-! grep -qiE 'GEHEIM|ya29|GOCSPX|AKIA|refresh|client_secret|access_key' <<<"$S"; t $(( $? == 0 )) "status zeigt keine Tokens/Schlüssel aus rclone.conf"
+grep -q 'Typ: drive' <<<"$S" && grep -q 'Ziel „1“' <<<"$S"; t $(( $? == 0 )) "status zeigt Ziel und Typ (drive)"
+! grep -qiE 'GEHEIM|ya29|GOCSPX|AKIA|refresh|client_secret|access_key|123-abc' <<<"$S"; t $(( $? == 0 )) "status zeigt keine Tokens/Schlüssel aus rclone.conf"
 grep -q '^config show gdrive$' "$MOCK_LOG"; t $(( $? == 0 )) "… Typ kommt aus „rclone config show“"
 is "$(cloud_remote_type s3box)" "s3" "Typ eines S3-Ziels"
 is "$(cloud_remote_type fehlt)" "?" "unbekanntes Ziel → ?"
@@ -205,40 +223,134 @@ is "$rc/$(calls copyto)/$(calls cat)/$(calls deletefile)" "0/1/1/1" "test: hochl
 ! grep '^copyto' "$MOCK_LOG" | grep -q '\.tar\.age'; t $(( $? == 0 )) "… Testdatei heißt nicht wie ein Backup"
 
 # ---- check: Warnung, wenn der letzte Erfolg älter als 2 Tage ist
-: > "$OUT"; cloud_check; grep -q '^OK Cloud-Kopie: zuletzt erfolgreich' "$OUT"; t $(( $? == 0 )) "check: frischer Erfolg → ok"
-sed -i "s/^ok_time=.*/ok_time=$(( $(date +%s) - 3 * 86400 ))/" "$CLOUD_STATUS"; : > "$OUT"; cloud_check; grep -q '^WARN Cloud-Kopie: letzte erfolgreiche .*älter als 2 Tage' "$OUT"; t $(( $? == 0 )) "check: Erfolg vor 3 Tagen → Warnung"
-rm -f "${CLOUD_STATUS:?}"; : > "$OUT"; cloud_check; grep -q '^WARN Cloud-Kopie: letzte erfolgreiche noch nie' "$OUT"; t $(( $? == 0 )) "check: noch nie → Warnung"
+: > "$OUT"; cloud_check; grep -q '^OK Cloud-Kopie „1“: zuletzt erfolgreich' "$OUT"; t $(( $? == 0 )) "check: frischer Erfolg → ok"
+sed -i "s/^ok_time=.*/ok_time=$(( $(date +%s) - 3 * 86400 ))/" "$CLOUD_STATUS"; : > "$OUT"; cloud_check; grep -q '^WARN Cloud-Kopie „1“: letzte erfolgreiche .*älter als 2 Tage' "$OUT"; t $(( $? == 0 )) "check: Erfolg vor 3 Tagen → Warnung"
+rm -f "${CLOUD_STATUS:?}"; : > "$OUT"; cloud_check; grep -q '^WARN Cloud-Kopie „1“: letzte erfolgreiche noch nie' "$OUT"; t $(( $? == 0 )) "check: noch nie → Warnung"
 CLOUD_ENABLED=0; cloud_save; : > "$OUT"; cloud_check; ! grep -q '^WARN' "$OUT"; t $(( $? == 0 )) "check: ausgeschaltet → keine Warnung"
+cloud_use 1
 
 # ---- aus: Zugang bleibt; --zugang-loeschen nur im Terminal
-CLOUD_ENABLED=1; cloud_save; : > "$OUT"; cloud_off >/dev/null; cloud_load
+CLOUD_ENABLED=1; cloud_save; : > "$OUT"; cloud_off >/dev/null; cloud_use 1; cloud_load
 is "$CLOUD_ENABLED" "0" "aus → ausgeschaltet"; [ -s "$CLOUD_RCLONE_CONF" ]; t $(( $? == 0 )) "… Zugang bleibt"
 ( CLOUD_WIPE=1; cloud_off ) </dev/null >/dev/null 2>&1; [ -s "$CLOUD_RCLONE_CONF" ] && grep -q '^DIE --zugang-loeschen nur direkt im Terminal' "$OUT"; t $(( $? == 0 )) "--zugang-loeschen ohne Terminal → nichts gelöscht"
-( cloud_on ) >/dev/null 2>&1; cloud_load; is "$CLOUD_ENABLED" "1" "an → wieder eingeschaltet"
+( cloud_on ) >/dev/null 2>&1; cloud_use 1; cloud_load; is "$CLOUD_ENABLED" "1" "an → wieder eingeschaltet"
+
+# ---- mehrere Ziele: zweites Ziel (S3 mit Object Lock), drittes (Drive mit Standard-client_id)
+cat >> "$CLOUD_RCLONE_CONF" <<'EOF'
+
+[gdrive2]
+type = drive
+scope = drive.file
+token = {"access_token":"ya29.GEHEIMZWEI","refresh_token":"1//GEHEIMREFRESH2"}
+EOF
+cloud_use 1; cloud_load; CLOUD_ENABLED=1; cloud_save
+cloud_use s3; CLOUD_ENABLED=1; CLOUD_REMOTE=s3box; CLOUD_TYPE=s3; CLOUD_DIR=bucket/gn; CLOUD_KEEP=2; CLOUD_BWLIMIT=; CLOUD_LOCK_DAYS=30; cloud_save
+cloud_use drive2; CLOUD_ENABLED=1; CLOUD_REMOTE=gdrive2; CLOUD_TYPE=drive; CLOUD_DIR=gn; CLOUD_KEEP=5; CLOUD_BWLIMIT=; CLOUD_LOCK_DAYS=0; cloud_save
+is "$(cloud_names | tr '\n' ' ')" "1 drive2 s3 " "drei Ziele, sortiert"
+printf 'x' > "$CLOUD_CONF_D/kaputt name.conf"; printf 'x' > "$CLOUD_CONF_D/s3.conf.entfernt-1"
+is "$(cloud_names | tr '\n' ' ')" "1 drive2 s3 " "… ungültige Namen und umbenannte Dateien zählen nicht"; rm -f "$CLOUD_CONF_D/kaputt name.conf"
+SR=$MOCK_ROOT/s3box/bucket/gn; mkdir -p "$SR"
+for d in 2026-09-01 2026-09-02 2026-09-03; do printf 'alt' > "$SR/ghostnode-${d}_0317.tar.age"; touch -d "$d 03:17" "$SR/ghostnode-${d}_0317.tar.age"; done
+for h in 30 50; do f="$SR/ghostnode-jung-$h.tar.age"; printf 'jung' > "$f"; touch -d "@$(( $(date +%s) - h * 3600 ))" "$f"; done
+mkbk ghostnode-2026-12-04_0317.tar.age "" "@$(( $(date +%s) - 60 ))"
+
+# jedes Ziel für sich: Fehler bei „1“ hält die anderen nicht auf, Gesamtcode = höchster
+: > "$MOCK_LOG"; rc=0; MOCK_FAIL_REMOTE=gdrive cloud_each cloud_upload >"$T/o" 2>&1 || rc=$?
+is "$rc" "1" "Ziel „1“ scheitert → Gesamtcode 1"
+[ -e "$SR/ghostnode-2026-12-04_0317.tar.age" ] && [ -e "$MOCK_ROOT/gdrive2/gn/ghostnode-2026-12-04_0317.tar.age" ]; t $(( $? == 0 )) "… die anderen Ziele bekommen das Backup trotzdem"
+grep -q '── Ziel „s3“' "$T/o" && grep -q '── Ziel „drive2“' "$T/o"; t $(( $? == 0 )) "… Ausgabe je Ziel getrennt"
+(cloud_use 1; cloud_last; [ "$CL_RC" = 1 ]); t $(( $? == 0 )) "… Fehler steht im Status von „1“"
+(cloud_use s3; cloud_last; [ "$CL_RC/$CL_LOCK" = 0/30 ]); t $(( $? == 0 )) "… Erfolg im Status von „s3“ (mit Object-Lock-Tagen)"
+! grep -q GEHEIM "$T/o"; t $(( $? == 0 )) "… keine Geheimnisse in der Ausgabe"
+
+# Object Lock: nie jünger als Sperrtage + 1 löschen
+ls "$SR" > "$T/s3ls"
+grep -q 'ghostnode-jung-30' "$T/s3ls" && grep -q 'ghostnode-jung-50' "$T/s3ls"; t $(( $? == 0 )) "Object Lock: über CLOUD_KEEP=2 hinaus bleiben junge Backups (< 31 Tage)"
+! grep -q 'ghostnode-2026-09-0' "$T/s3ls"; t $(( $? == 0 )) "… ältere als 31 Tage werden gelöscht"
+(cloud_use s3; cloud_last; [ "$CL_COUNT" = 3 ]); t $(( $? == 0 )) "… Anzahl zählt die gesperrten mit"
+for d in 2026-09-01 2026-09-02; do printf 'alt' > "$SR/ghostnode-${d}_0317.tar.age"; touch -d "$d 03:17" "$SR/ghostnode-${d}_0317.tar.age"; done
+: > "$MOCK_LOG"; ( cloud_use s3; MOCK_BADTIME=1 cloud_upload ) >/dev/null 2>&1
+is "$(calls deletefile)" "0" "Object Lock: Alter unbekannt → nichts gelöscht"
+( cloud_use s3; cloud_load; CLOUD_LOCK_DAYS=0; cloud_save; cloud_upload ) >/dev/null 2>&1; is "$(ls "$SR" | grep -c '\.tar\.age$')" "2" "ohne Object Lock → nur CLOUD_KEEP=2 bleiben"
+( cloud_use s3; cloud_load; CLOUD_LOCK_DAYS=30; cloud_save )
+
+# Google Drive mit Standard-client_id → Warnung (ohne den Wert), eigener Client → keine
+(cloud_use drive2; cloud_last; [ "$CL_CLIENT" = standard ]); t $(( $? == 0 )) "Drive ohne eigene client_id → Status „standard“"
+(cloud_use 1; cloud_upload >/dev/null 2>"$T/e1"); ! grep -q 'Standard-client_id' "$T/e1"; t $(( $? == 0 )) "eigener Client → keine Warnung"
+(cloud_use drive2; cloud_upload >/dev/null 2>"$T/e2"); grep -q 'Standard-client_id von rclone' "$T/e2"; t $(( $? == 0 )) "Standard-client_id → Warnung beim Hochladen"
+: > "$OUT"; cloud_check; grep -q '^WARN Ziel „drive2“ (Google Drive) nutzt die Standard-client_id' "$OUT"; t $(( $? == 0 )) "check warnt je Ziel vor der Standard-client_id"
+S=$(cloud_status 2>&1); grep -q 'Ziel „drive2“' <<<"$S" && grep -q 'Ziel „s3“' <<<"$S" && grep -q 'Object Lock: 30 Tage' <<<"$S" && grep -q '⚠ Ziel „drive2“' <<<"$S"; t $(( $? == 0 )) "status ohne Namen: alle Ziele, Object Lock, client-Warnung"
+! grep -qiE 'GEHEIM|ya29|123-abc|client_id = ' <<<"$S$(cat "$OUT" "$T/e2")"; t $(( $? == 0 )) "… client_id und Tokens erscheinen nie"
+S=$(cloud_status s3 2>&1); grep -q 'Ziel „s3“' <<<"$S" && ! grep -q 'Ziel „drive2“' <<<"$S"; t $(( $? == 0 )) "status NAME: nur dieses Ziel"
+Z=$(cloud_targets 2>&1); grep -qE '^  s3 +an +s3 +s3box:bucket/gn +2 ' <<<"$Z" && grep -qE '^  drive2 +an +drive ' <<<"$Z" && grep -qE '^  1 ' <<<"$Z"; t $(( $? == 0 )) "ziele: Übersicht aller Ziele"
+rc=0; cloud_each cloud_list fehlt >/dev/null 2>&1 || rc=$?; is "$rc" "1" "unbekanntes Ziel → Fehler"
+rc=0; cloud_each cloud_list '../x' >/dev/null 2>&1 || rc=$?; is "$rc" "1" "ungültiger Zielname → Fehler"
+
+# an/aus je Ziel und für alle; täglich nur eingeschaltete Ziele
+( cloud_off s3 ) >/dev/null 2>&1; is "$(cloud_enabled_names | tr '\n' ' ')" "1 drive2 " "aus s3 → nur s3 aus"
+mkbk ghostnode-2026-12-04_0400.tar.age "" "@$(( $(date +%s) - 30 ))"
+: > "$MOCK_LOG"; cloud_auto 0 >/dev/null 2>&1; rc=$?
+is "$rc/$(calls copyto)" "0/2" "cloud_auto: zwei eingeschaltete Ziele → zwei Uploads"
+! grep -q '^copyto .* s3box:' "$MOCK_LOG"; t $(( $? == 0 )) "… das ausgeschaltete Ziel nicht"
+rc=0; cloud_each cloud_upload s3 >/dev/null 2>&1 || rc=$?; is "$rc" "4" "jetzt s3 (aus) → Code 4"
+( cloud_off ) >/dev/null 2>&1; is "$(cloud_enabled_names | wc -l)" "0" "aus ohne Namen → alle aus"
+: > "$MOCK_LOG"; cloud_auto 0 >/dev/null 2>&1; is "$(wc -l < "$MOCK_LOG")" "0" "alle aus → täglich kein rclone-Aufruf"
+rc=0; cloud_each cloud_upload >/dev/null 2>&1 || rc=$?; is "$rc" "4" "jetzt (alle aus) → Code 4"
+( cloud_on ) >/dev/null 2>&1; is "$(cloud_enabled_names | tr '\n' ' ')" "1 drive2 s3 " "an ohne Namen → alle an"
+( CLOUD_WIPE=1; cloud_off s3 ) </dev/null >/dev/null 2>&1; [ -s "$CLOUD_RCLONE_CONF" ]; t $(( $? == 0 )) "--zugang-loeschen mit Namen → abgelehnt, Zugang bleibt"
+( cloud_on s3 ) >/dev/null 2>&1
+
+# Upload-Script mit mehreren Zielen (leere Umgebung)
+cloud_install_uploader
+mkbk ghostnode-2026-12-04_0500.tar.age "" "@$(( $(date +%s) - 10 ))"
+: > "$MOCK_LOG"; env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" MOCK_FAIL_REMOTE=gdrive2 bash "$CLOUD_UPLOADER" --auto 0 >/dev/null 2>&1; rc=$?
+is "$rc/$(calls copyto)" "1/3" "Upload-Script: drei Ziele versucht, eins scheitert → Code 1"
+[ -e "$SR/ghostnode-2026-12-04_0500.tar.age" ] && [ -e "$R/ghostnode-2026-12-04_0500.tar.age" ]; t $(( $? == 0 )) "… die anderen beiden angekommen"
+: > "$MOCK_LOG"; env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" bash "$CLOUD_UPLOADER" --ziel s3 >/dev/null 2>&1; rc=$?
+is "$rc/$(calls copyto)" "0/1" "Upload-Script --ziel s3 → nur dieses Ziel"
+grep -q 'cloud_migrate' "$CLOUD_UPLOADER"; t $(( $? == 0 )) "Upload-Script übernimmt eine alte cloud.conf selbst"
+
+# entfernen: nur im Terminal, nur umbenennen
+: > "$OUT"; ( cloud_remove drive2 ) </dev/null >/dev/null 2>&1; [ -f "$CLOUD_CONF_D/drive2.conf" ] && grep -q '^DIE .*nur direkt im Terminal' "$OUT"; t $(( $? == 0 )) "entfernen ohne Terminal → nichts verändert"
+: > "$OUT"; ( cloud_remove fehlt ) </dev/null >/dev/null 2>&1; grep -q '^DIE Ziel „fehlt“ gibt es nicht' "$OUT"; t $(( $? == 0 )) "entfernen: unbekanntes Ziel → Hinweis"
+: > "$OUT"; ( cloud_remove ) </dev/null >/dev/null 2>&1; grep -q '^DIE Aufruf: ghostnode cloud entfernen NAME' "$OUT"; t $(( $? == 0 )) "entfernen ohne Namen → Aufruf-Hinweis"
+grep -qF 'mv -f "$CLOUD_CONF" "$CLOUD_CONF.entfernt-$stamp"' "$SCRIPT" && ! sed -n '/^cloud_remove() {/,/^}/p' "$SCRIPT" | grep -qE '\brm |shred|deletefile'; t $(( $? == 0 )) "entfernen benennt nur um (kein rm, kein Löschen in der Cloud)"
 
 # ---- Agent: cloud-Angaben in status.json (ohne Geheimnisse)
 sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$SCRIPT" | sed '1d;$d' > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
-cloud_status_write 0 ghostnode-2026-12-03_0317.tar.age 1234 14 ok
-python3 - "$T" "$CLOUD_CONF" "$CLOUD_STATUS" <<'PY' > "$T/agent.log" 2>&1
+( cloud_use 1; cloud_status_write 0 ghostnode-2026-12-03_0317.tar.age 1234 14 ok 99999 )
+mkdir -p "$T/old/etc"; printf "CLOUD_ENABLED='1'\nCLOUD_REMOTE='alt'\nCLOUD_TYPE='sftp'\nCLOUD_DIR='x'\nCLOUD_KEEP='7'\n" > "$T/old/etc/cloud.conf"
+cat > "$T/agent_t.py" <<'PYT'
 import sys, json, importlib.util
-T, conf, st = sys.argv[1:4]
+T, cd, sd = sys.argv[1:4]
 spec = importlib.util.spec_from_file_location('agent', T + '/agent.py'); a = importlib.util.module_from_spec(spec)
 sys.argv = ['agent']; spec.loader.exec_module(a)
-a.CLOUD_CONF = conf; a.CLOUD_STATUS = st; a.CLOUD_BIN = T + '/bin/rclone'
-c = a.cloud_info(); print(json.dumps(c, sort_keys=True))
+a.CLOUD_CONF_D = cd; a.CLOUD_STATUS_D = sd; a.CLOUD_CONF = T + '/fehlt'; a.CLOUD_BIN = T + '/bin/rclone'
+print(json.dumps(a.cloud_info(), sort_keys=True))
+a.CLOUD_CONF_D = T + '/fehlt.d'; a.CLOUD_CONF = T + '/old/etc/cloud.conf'; a.CLOUD_STATUS = T + '/fehlt'; print(json.dumps(a.cloud_info(), sort_keys=True))
 a.CLOUD_CONF = T + '/fehlt'; print('none', json.dumps(a.cloud_info()))
-PY
-J=$(head -1 "$T/agent.log")
-python3 -c 'import json,sys; c=json.loads(sys.argv[1]); assert c["configured"] and c["enabled"] and c["type"]=="drive" and c["remote"]=="gdrive" and c["keep"]==14 and c["count"]==14 and c["last"]["rc"]==0 and c["last"]["size"]==1234 and c["ok_time"]>0 and c["rclone"]' "$J" 2>/dev/null; t $(( $? == 0 )) "Agent: cloud_info liest cloud.conf + cloud.status $(head -c 300 "$T/agent.log")"
-! grep -qiE 'GEHEIM|ya29|token' <<<"$J"; t $(( $? == 0 )) "Agent: keine Geheimnisse in den Cloud-Angaben"
-grep -q '^none {"configured": false}$' "$T/agent.log"; t $(( $? == 0 )) "Agent: ohne cloud.conf → configured false"
+PYT
+python3 "$T/agent_t.py" "$T" "$CLOUD_CONF_D" "$CLOUD_STATUS_D" > "$T/agent.log" 2>&1
+J=$(sed -n 1p "$T/agent.log")
+python3 -c '
+import json,sys; c=json.loads(sys.argv[1]); t=c["targets"]
+assert [x["name"] for x in t]==["1","drive2","s3"]
+o=t[0]; assert c["configured"] and c["rclone"] and o["type"]=="drive" and o["remote"]=="gdrive" and o["keep"]==14 and o["count"]==14 and o["last"]["rc"]==0 and o["total"]==99999 and o["client"]=="eigen" and o["ok_time"]>0
+assert t[1]["client"]=="standard" and t[2]["lock_days"]==30 and t[2]["type"]=="s3" and t[2]["dir"]=="bucket/gn"
+assert c["enabled"] and c["remote"]=="gdrive" and c["count"]==14 and c["last"]["size"]==1234' "$J" 2>"$T/aerr"; t $(( $? == 0 )) "Agent: „targets“ je Ziel (Typ, Anzahl, Gesamtgröße, Client, Object Lock) + alte Felder $(head -c 300 "$T/aerr") $(head -c 300 "$T/agent.log")"
+! grep -qiE 'GEHEIM|ya29|123-abc|refresh' <<<"$J"; t $(( $? == 0 )) "Agent: keine Geheimnisse in den Cloud-Angaben"
+python3 -c 'import json,sys; c=json.loads(sys.argv[1]); assert [x["name"] for x in c["targets"]]==["1"] and c["remote"]=="alt" and c["keep"]==7' "$(sed -n 2p "$T/agent.log")" 2>/dev/null; t $(( $? == 0 )) "Agent: alte cloud.conf (noch nicht übernommen) → Ziel „1“"
+grep -q '^none {"configured": false, "targets": \[\]}$' "$T/agent.log"; t $(( $? == 0 )) "Agent: nichts eingerichtet → configured false"
 grep -q "out\['cloud'\] = cloud_info()" "$SCRIPT"; t $(( $? == 0 )) "Agent: status.json bekommt „cloud“"
+grep -q "'backup': (\[ '/usr/local/sbin/ghostnode-backup'\], 7200)" "$SCRIPT"; t $(( $? == 0 )) "Agent: Backup-Aktion darf 2 h laufen (mehrere Ziele)"
 
 # ---- Befehl, Hilfe, Vervollständigung, Prüfung
 grep -q '^    cloud) \[ -f "\$CONF" \] || die .*cmd_cloud ;;$' "$SCRIPT"; t $(( $? == 0 )) "Befehl „ghostnode cloud“ eingebaut"
-grep -q '^  cloud \[status|einrichten|test|jetzt|liste|an|aus\]' "$SCRIPT" && grep -q 'compgen -W "status einrichten test jetzt liste an aus"' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -qF '  cloud [ziele|status|einrichten|test|jetzt|liste|an|aus|entfernen] [NAME]' "$SCRIPT" && grep -q 'compgen -W "ziele status einrichten test jetzt liste an aus entfernen"' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
 grep -q '^    cloud_check$' "$SCRIPT"; t $(( $? == 0 )) "„ghostnode check“ prüft die Cloud-Kopie"
+grep -q 'cloud_migrate || warn' "$SCRIPT" && grep -qF 'if [ -n "$(cloud_enabled_names)" ]; then ( cloud_rclone_install )' "$SCRIPT"; t $(( $? == 0 )) "update: Übernahme + rclone, sobald ein Ziel an ist"
+grep -qF -- '--- Cloud-Kopie (je Ziel)' "$SCRIPT"; t $(( $? == 0 )) "bericht: Cloud-Kopie je Ziel"
 
 echo "cloud_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
