@@ -171,6 +171,8 @@
   **Mastodon-Löschfrist gilt nur für dauerhafte Banne** – bei temporären Sperren wird das Mastodon-Konto nur gesperrt und nach Ablauf
   wieder freigegeben, es wird nie etwas gelöscht (sonst gingen bei langen Sperren Daten verloren). Wird eine Sperre dauerhaft, beginnt die Frist ab dann.
 
+**Stand Mastodon (Umsetzung, 2026-12-04, Branch `work/mastodon96`):** gebaut – Rollen-Abgleich (`social.moderate`, `mstdn_role_map`, Agent jede Minute, nur verknüpfte Konten, nie letzter Owner), Altersfrage mit HMAC-IP-Sperre (`inc/modules/mstdn.php`, Hook in `oauth.php`, Karte im Server-Bereich, Audit-Log), nginx sperrt Selbst-Registrierung, IFTAS-Import (`ghostnode mastodon sperrliste`, an, Übernahme des Handimports, Probelauf), Hooks `mstdn_account_suspend|unsuspend` (+ Löschfrist `mstdn_account_delete_due`), Datenschutz-Zeile, ROOTSERVER.md. Tests: `tools/tests/mstdn_test.php` (SQLite + MySQL), `tools/tests/mastodon_root_test.sh`. Offen: IFTAS-Lizenz; echte Mastodon-Läufe (Ruby nur gegen Nachbauten getestet: `DomainBlockWorker`, `UnblockDomainService`, `Account#suspend!`, `Admin::AccountDeletionWorker` am echten v4.7.6 prüfen); Bann-Sync (anderer Agent) ruft die Hooks.
+
 ## Logs erweitert + an Discord senden (Besitzerin, 2026-12-04)
 - **Mehr Protokolle:** Bann/Sperren (setzen, ändern, ablaufen, aufheben, Umgehung), Mastodon (Rollen-Abgleich, Altersfrage, IP-Sperren, IFTAS-Import),
   Mail/Mailcow (Postfach gesperrt/freigegeben, Admin-Postfach-Zugriff), Panel (Server suspendiert/freigegeben, Grenzen), Firewall (Ports auf/zu),
