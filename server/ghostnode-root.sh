@@ -1644,7 +1644,7 @@ setup_bot() {
     save_kv "$CONF_DIR/bot.env" DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET DASHBOARD_URL NEXUS_BASE HYPERATE_RELAY BOT_DATA BOT_STATE XDG_CACHE_HOME PORT HOST BOT_SSO_SECRET LAVALINK_URL LAVALINK_PASSWORD YTDLP YTDLP_COOKIES
     chmod 600 "$CONF_DIR/bot.env"
     need_port "$BOT_PORT" node
-    write_unit ghostnode-bot "GhostNode Discord-Bot (VRC Nexus)" "$dir" bot.js "$CONF_DIR/bot.env" gn-bot "$dir/data"
+    write_unit ghostnode-bot "GhostNode Discord-Bot (VRC Nexus)" "$dir" bot.js "$CONF_DIR/bot.env" gn-bot "$dir/data" "$CONF_DIR/socialapi-bot.env"
     proxy_vhost ghostnode-bot "$BOT_HOST" "$BOT_PORT"
     [ -n "${DISCORD_TOKEN:-}" ] || warn "Kein Bot-Token – der Bot zeigt nur eine Hinweisseite (später: $0 secrets)."
     [ -n "${DISCORD_CLIENT_SECRET:-}" ] || warn "Kein OAuth2-Secret – Dashboard-Anmeldung aus. Im Discord-Portal Redirect https://$BOT_HOST/callback eintragen."
@@ -2053,6 +2053,7 @@ User=$user
 Group=$user
 WorkingDirectory=$3
 EnvironmentFile=$5
+${8:+EnvironmentFile=-$8}
 ExecStart=/usr/bin/node $4
 Restart=always
 RestartSec=5
@@ -11054,7 +11055,7 @@ SA_WEB_ENV=${SA_WEB_ENV:-$CONF_DIR/socialapi-web.env}
 SA_BOT_ENV=${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}
 SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REDDITAPIS_KEY OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN)
 SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
-SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER)
+SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER SOCIALAPI_CLIENT_BOTOWNER)
 sa_src() { echo "${SA_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/socialapi}"; }
 sa_installed() { [ -f "$SA_DIR/app.js" ] && [ -f "$SA_ENV" ]; }
 sa_install_code() {   # sa_install_code QUELLE ZIEL – nur Laufzeit-Dateien (ohne Tests), root-eigen und nur lesbar, atomar getauscht → 0 geändert, 1 unverändert, 2 Fehler
@@ -11086,7 +11087,7 @@ sa_client() {   # sa_client NAME RECHTE DATEI VARIABLE – Schlüssel behalten, 
     printf -v "$cvar" '%s' "$scopes:$(sa_sha256 "$key")"; SA_KEY=$key; SA_KEYS_NEW=1
 }
 sa_env_write() {   # $SA_ENV (0600 root) + Schlüsseldateien der Aufrufer; vorhandene Werte bleiben, Fehlendes kommt aus secrets.env bzw. Vorgaben
-    local v GN_SOCIALAPI_URL GN_SOCIALAPI_KEY GN_SOCIALAPI_OWNER_KEY SOCIALAPI_URL SOCIALAPI_KEY SA_KEY='' grp
+    local v GN_SOCIALAPI_URL GN_SOCIALAPI_KEY GN_SOCIALAPI_OWNER_KEY SOCIALAPI_URL SOCIALAPI_KEY SOCIALAPI_OWNER_KEY OWNER_ID SA_KEY='' grp
     local PORT=$SA_PORT HOST=127.0.0.1 SOCIALAPI_DATA=$SA_DATA NODE_OPTIONS=--disable-warning=ExperimentalWarning
     install -d -m 0750 "$CONF_DIR"
     for v in "${SA_SECRET_VARS[@]}"; do local "g_$v"; printf -v "g_$v" '%s' "${!v:-}"; done   # Werte aus secrets.env merken, bevor die Namen lokal werden
@@ -11115,7 +11116,15 @@ sa_env_write() {   # $SA_ENV (0600 root) + Schlüsseldateien der Aufrufer; vorha
     sa_client BOT read,adult "$SA_BOT_ENV" SOCIALAPI_KEY; SOCIALAPI_KEY=$SA_KEY
     save_kv "$SA_WEB_ENV" GN_SOCIALAPI_URL GN_SOCIALAPI_KEY GN_SOCIALAPI_OWNER_KEY
     chown root:"$APP_USER" "$SA_WEB_ENV" 2>/dev/null || true; chmod 640 "$SA_WEB_ENV"
-    save_kv "$SA_BOT_ENV" SOCIALAPI_URL SOCIALAPI_KEY
+    # 2.11: Grauzone im Bot nur für die Besitzerin (OWNER_ID = ihre Discord-ID; der Bot nutzt den Schlüssel nur für sie) – ohne ID kein Schlüssel
+    OWNER_ID=${SA_SET[OWNER_ID]-$(sa_file_val "$SA_BOT_ENV" OWNER_ID)}
+    if [[ "$OWNER_ID" =~ ^[1-9][0-9]{16,19}$ ]]; then
+        sa_client BOTOWNER read,adult,grauzone "$SA_BOT_ENV" SOCIALAPI_OWNER_KEY; SOCIALAPI_OWNER_KEY=$SA_KEY
+        save_kv "$SA_BOT_ENV" SOCIALAPI_URL SOCIALAPI_KEY SOCIALAPI_OWNER_KEY OWNER_ID
+    else
+        OWNER_ID=''; SOCIALAPI_CLIENT_BOTOWNER=''
+        save_kv "$SA_BOT_ENV" SOCIALAPI_URL SOCIALAPI_KEY
+    fi
     grp=root; id -u gn-bot >/dev/null 2>&1 && grp=gn-bot
     chown root:"$grp" "$SA_BOT_ENV" 2>/dev/null || true; chmod 640 "$SA_BOT_ENV"
     save_kv "$SA_ENV" PORT HOST SOCIALAPI_DATA NODE_OPTIONS "${SA_CLIENT_VARS[@]}" "${SA_SECRET_VARS[@]}" "${SA_PLAIN_VARS[@]}"
@@ -11209,6 +11218,10 @@ sa_zugang() {   # Zugangsdaten der Plattformen eintragen (unsichtbar, nie auf de
         [ "$nv" = - ] && nv=''
         SA_SET[$v]=$nv
     done
+    nv=$(sa_file_val "$SA_BOT_ENV" OWNER_ID)
+    read -r -p "  Discord-Bot: deine Discord-ID (Grauzonen-Quellen im Bot nur für dich; ${nv:-leer}): " v
+    v=$(printf '%s' "$v" | tr -d '[:space:]')
+    if [ "$v" = - ]; then SA_SET[OWNER_ID]=''; elif [[ "$v" =~ ^[1-9][0-9]{16,19}$ ]]; then SA_SET[OWNER_ID]=$v; elif [ -n "$v" ]; then warn "Keine gültige Discord-ID – unverändert."; fi
     sa_env_write
     svc restart "$SA_UNIT"
     ok "Gespeichert: $SA_ENV (0600) – Dienst neu gestartet. Stand: ghostnode socialapi status"

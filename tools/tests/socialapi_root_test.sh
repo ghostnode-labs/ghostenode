@@ -163,5 +163,9 @@ has "$LOG" '^systemctl disable --now ghostnode-socialapi$'; t $(( $? == 0 )) "re
 : > "$OUT"; ( SA_DIR=$T/opt/irgendwas; sa_remove ) >/dev/null 2>&1; has "$OUT" 'DIE Ordner unklar'; t $(( $? == 0 )) "remove: löscht nur den eigenen Ordner"
 : > "$OUT"; ( sa_update ) >/dev/null 2>&1; has "$OUT" 'WARN Social API ist nicht eingerichtet'; t $(( $? == 0 )) "update ohne Einrichtung: Hinweis statt Fehler im Code"
 
+# 2.11: Bot-Schlüssel für die Besitzerin nur mit gültiger Discord-ID; der Bot-Dienst lädt die Social-API-Datei
+grep -q 'sa_client BOTOWNER read,adult,grauzone "$SA_BOT_ENV" SOCIALAPI_OWNER_KEY' "$SCRIPT" && grep -qF "OWNER_ID=''; SOCIALAPI_CLIENT_BOTOWNER=''" "$SCRIPT"; t $(( $? == 0 )) "Bot: Besitzer-Schlüssel nur mit OWNER_ID, sonst kein Eintrag"
+grep -q 'gn-bot "$dir/data" "$CONF_DIR/socialapi-bot.env"' "$SCRIPT" && grep -q '^${8:+EnvironmentFile=-$8}$' "$SCRIPT"; t $(( $? == 0 )) "Bot-Dienst lädt socialapi-bot.env (optional)"
+
 echo "socialapi_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
