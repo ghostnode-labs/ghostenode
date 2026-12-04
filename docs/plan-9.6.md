@@ -184,3 +184,8 @@
   in der Zentrale je Strom und Bereich: Kanal, Ein/Aus, Mindest-Stufe (Info/Warnung/Fehler), Sammeln (sofort oder alle N Minuten als Zusammenfassung).
   Warteschlange mit Wiederholung, wenn der Bot nicht erreichbar ist; 🔞-Ereignisse nur als „🔞 ***“ ohne Einzelheiten und nur in einen Kanal mit 18+-Freigabe.
   Bot-Seite (node_discord): Aktion `log` → Embed in den gewählten Kanal, eigene Tests; kommt mit dem Bot-Umbau.
+
+## Stand: Wegwerf-Mails und Status-Seite (2026-12-04, Branch work/status96)
+- **Wegwerf-Mails: fertig.** Liste `inc/data/disposable-domains.txt` (CC0, Quelle in `docs/third-party.md`), `inc/modules/disposable.php`, Haken bei Registrierung / E-Mail ändern / Discord-Anmeldung, Zentrale → Benutzer & Rechte → 🚫 Wegwerf-Mails (Recht users.manage), Hinweis-Symbol in der Benutzerliste. Test `tools/tests/disposable_test.php` (SQLite + MySQL).
+- **Status-Seite: fertig.** `status.php` neu (90-Tage-Balken je Dienst mit Form + Farbe, up/langsam/gestört, Hinweise, Banner für Teilausfall, 4-Spalten-Raster), `?format=json` (alt: `?api=1`), Zentrale → System & Sicherheit → 🩺 Status-Hinweise (Recht `status.manage`, erbt von `system.manage`, protokolliert). Lavalink bleibt draußen, Mumble fest Port 64738. Test `tools/tests/status96_test.php` (SQLite + MySQL).
+- Offen: Texte in Zentrale (Tab-Namen, Formulare) sind nicht im Wörterbuch; Server-Agent-Stand weiterhin nur aus `/var/lib/ghostnode/status.json`.
