@@ -65,7 +65,10 @@ function av_me_view(array $me): void {
     echo '</div><script src="assets/js/avatar-crop.js" defer></script>';
 }
 
-const AV_ME_CSS = '.av-grid{margin-bottom:14px}.av-card{border:1px solid var(--border-color);background:var(--panel-bg);padding:16px 18px;min-width:0;box-sizing:border-box}'
+const AV_ME_CSS = '.av-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}'
+    . '.av-grid>.sz-s{grid-column:span 1}.av-grid>.sz-m{grid-column:span 2}.av-grid>.sz-l{grid-column:span 3}.av-grid>.sz-xl{grid-column:1 / -1}'
+    . '@media (max-width:979px){.av-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.av-grid>.sz-l{grid-column:1 / -1}}@media (max-width:519px){.av-grid{grid-template-columns:minmax(0,1fr)}.av-grid>*{grid-column:1 / -1 !important}}'
+    . '.av-card{border:1px solid var(--border-color);background:var(--panel-bg);padding:16px 18px;min-width:0;box-sizing:border-box}'
     . '.av-card h3{margin:0 0 10px;font-size:1rem;color:var(--accent-gold);letter-spacing:1px}'
     . '.av-now{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;margin-bottom:10px}.av-now img{border-radius:50%;border:2px solid var(--border-color);background:#0b121b}'
     . '.av-big{width:128px;height:128px}.av-mid{width:64px;height:64px}.av-sm{width:32px;height:32px}.av-meta{display:flex;flex-direction:column;gap:4px;min-width:160px;flex:1}'

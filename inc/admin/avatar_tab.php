@@ -33,7 +33,7 @@ function admin_av_view(): void {
     echo '<style>.avm-row{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--border-color)}.avm-row img{width:72px;height:72px;border-radius:50%;object-fit:cover;background:#0b121b}'
         . '.avm-row ul{margin:4px 0 8px;padding-left:18px;font-size:.85rem}.avm-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.avm-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0}'
         . '.avm-f input[type=text]{min-height:32px;min-width:200px;flex:1}.avm-f .btn{min-height:32px}@media (pointer:coarse){.avm-f .btn,.avm-f input[type=text]{min-height:44px}}</style>';
-    echo '<div class="grid"><div class="panel sz-l"><div class="panel-title"><span>// Gemeldete Profilbilder (' . count($open) . ')</span></div>';
+    echo '<div class="grid"><div class="panel sz-xl"><div class="panel-title"><span>// Gemeldete Profilbilder (' . count($open) . ')</span></div>';
     if (!$open) echo '<p class="muted">Keine offenen Meldungen. 🎉</p>';
     foreach ($open as $r) {
         echo '<div class="avm-row"><img src="' . $h(user_avatar_url($r['user_id'], 128)) . '" width="72" height="72" alt="Gemeldetes Profilbild von ' . $h($r['name']) . '"><div>'
@@ -42,7 +42,7 @@ function admin_av_view(): void {
         echo '</ul><div class="avm-acts">' . $form('avm_remove', (int)$r['user_id']) . '<input type="text" name="reason" maxlength="200" required placeholder="Grund (sieht die Person)" aria-label="Grund für ' . $h($r['name']) . '">'
             . '<button class="btn btn-danger">🗑 Entfernen</button></form>' . $form('avm_dismiss', (int)$r['user_id']) . '<button class="btn">✓ Bild bleibt</button></form></div></div></div>';
     }
-    echo '</div><div class="panel sz-s"><div class="panel-title"><span>// Bild eines Kontos entfernen</span></div>'
+    echo '</div><div class="panel sz-xl"><div class="panel-title"><span>// Bild eines Kontos entfernen</span></div>'
         . '<form method="POST" action="admin.php?tab=avatars" class="avm-f"><input type="hidden" name="tab" value="avatars"><input type="hidden" name="action" value="avm_remove">'
         . '<input type="text" name="who" required placeholder="Benutzername oder #Nummer" aria-label="Benutzername oder Konto-Nummer">'
         . '<input type="text" name="reason" maxlength="200" required placeholder="Grund (sieht die Person)" aria-label="Grund"><button class="btn btn-danger">🗑 Entfernen</button></form>'
