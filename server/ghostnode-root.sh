@@ -21,6 +21,7 @@
 #    fw    Firewall (ufw), fail2ban, automatische Sicherheitsupdates
 #    panel Gameserver-Panel Pelican + Wings (optional: ghostnode pelican install / install --rolle=panel, panel.<domain>)
 #    social Mastodon (optional: ghostnode mastodon install / install --rolle=social, social.<domain>, Docker Compose)
+#    mailcow Mailcow (optional: ghostnode mailcow install → import → umschalten; ersetzt Postfix/Dovecot/rspamd/Roundcube, mail.<domain>)
 #
 #  Aufruf (als root):   ghostnode <befehl>   (Befehl wird bei install/update angelegt; sonst einmal: bash ghostnode-root.sh cli)
 #    bash ghostnode-root.sh install            alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
@@ -117,6 +118,14 @@ MSTDN_STREAMING_IMAGE=ghcr.io/mastodon/mastodon-streaming:v4.7.6@sha256:5b95d22c
 MSTDN_PG_IMAGE=docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73   # PostgreSQL-Lizenz; Mastodon braucht ≥ 14
 MSTDN_KV_IMAGE=docker.io/valkey/valkey:8.1.12-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc     # Valkey (BSD-3-Clause) statt Redis ≥ 7.4 (RSALv2/SSPL)
 
+# Mailcow (optional – „ghostnode mailcow install“, ersetzt in Stufen den eigenen Mail-Stack): mailcow-dockerized (GPL-3.0), offizielles
+# Git-Repository, fest mit Tag UND vollem Commit (Stand 2026-12-04; neueste stabile 2026-11b). Die Abbilder legt docker-compose.yml dieses
+# Commits fest. Neue Version: Tag aus „git ls-remote --tags https://github.com/mailcow/mailcow-dockerized“ (Form JJJJ-MM[x], kein nightly),
+# Release-Hinweise lesen (neue Zeilen in mailcow.conf, Mindest-Docker), Commit des Tags hier eintragen, dann „ghostnode update“
+# (Backup vorher). Ohne gültige Werte (z. B. „TODO“) verweigert das Script die Installation.
+MCOW_VERSION=2026-11b
+MCOW_COMMIT=4721f2e7060e2bec35f1d8c2d32683d49ea78760
+
 # Cloud-Kopie der Backups (optional – „ghostnode cloud einrichten“): rclone (MIT-Lizenz), offizielle Release-ZIP von GitHub, fest mit
 # SHA-256 (Stand 2026-11-30; v1.76.0 vom 2026-11-06, SHA256SUMS mit der PGP-Signatur von Nick Craig-Wood FBF737EC…FF3B54FA geprüft).
 # Neue Version: Tag aus „git ls-remote --tags https://github.com/rclone/rclone“ (nur vX.Y.Z), SHA256SUMS der Veröffentlichung laden,
@@ -191,6 +200,10 @@ ${b}Einstellungen${z}
        programme [status|an|aus]            📱 Mail-Programme: IMAP 993, POP3 995, SMTP 587/465 auf mail.<domain> (Dovecot) – Anmeldung
                                             mit App-Passwörtern aus dem Postfach der Webseite, nie mit dem Webseiten-Passwort
        webmail [status|an|aus|update]       🌐 Webmailer Roundcube unter https://mail.<domain>/ – Anmeldung über „Mit GhostNode anmelden“
+  mailcow [status|install|update|sync|import|umschalten|zurueck|logs|remove]
+                    ✉️ Mailcow statt eigenem Mail-Stack, in Stufen: install = läuft parallel (nur 127.0.0.1), sync = Postfächer aus den
+                    Webseiten-Konten, import = alte Mails übernehmen, umschalten = Mailcow bekommt 25/465/587/993/995/4190 (braucht ein
+                    frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
@@ -228,7 +241,9 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud mailcow secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
+    elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update sync import umschalten zurueck logs remove" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -305,6 +320,7 @@ for a in "$@"; do
            [ "$CMD" = cloud ] && continue      # Unterbefehl, --zugang-loeschen
            [ "$CMD" = mastodon ] && continue   # Unterbefehl, @name, E-Mail, --daten-loeschen, --host=
            [ "$CMD" = postfach ] && continue   # status|test ID|an|aus
+           [ "$CMD" = mailcow ] && continue    # status|install|update|sync|import|umschalten|zurueck|logs|remove
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
            [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
@@ -2788,6 +2804,10 @@ def kv_on(f, key):
     except Exception: return False
 def svc_wanted(n):
     # Postfix nur mit eingeschaltetem Postfach, rspamd nur mit Mailserver – sonst wären sie absichtlich aus und würden als Fehler gemeldet
+    if n in ('postfix', 'rspamd'):   # 9.6: Mailcow hält die Mail-Ports → der eigene Stack ruht absichtlich
+        try:
+            if any(l.strip() == "MCOW_STAGE='live'" for l in open('/etc/ghostnode/mailcow.conf')): return False
+        except Exception: pass
     if n == 'postfix': return kv_on('/etc/ghostnode/postfach.conf', 'PF_ON')
     if n == 'rspamd': return kv_on('/etc/ghostnode/mail.conf', 'MAIL_ON')
     return True
@@ -3482,6 +3502,7 @@ check_all() {
     fi
     if pel_installed; then pel_check; fi
     if mstdn_installed; then mstdn_check; fi
+    if mcow_installed; then mcow_check; fi   # 9.6: Mailcow (Container, API, Zertifikat, Ports)
     cloud_check
     want web && fd_check   # 9.6: F-Droid-Paketquelle (nur wenn eingerichtet)
     if [ -d /etc/letsencrypt/live/ghostnode ]; then
@@ -5101,7 +5122,7 @@ services:
     restart: always
     env_file: $MSTDN_ENV
     command: bundle exec puma -C config/puma.rb
-    networks: [external_network, internal_network${MSTDN_MAIL_NETS:-}]
+    networks: [external_network, internal_network${MSTDN_MAIL_NETS:-}]${MSTDN_MAIL_HOSTS:-}
     healthcheck:
       test: ['CMD-SHELL', "curl -s --noproxy localhost localhost:3000/health | grep -q 'OK' || exit 1"]
     ports:
@@ -5125,7 +5146,7 @@ services:
     restart: always
     env_file: $MSTDN_ENV
     command: bundle exec sidekiq
-    networks: [external_network, internal_network${MSTDN_MAIL_NETS:-}]
+    networks: [external_network, internal_network${MSTDN_MAIL_NETS:-}]${MSTDN_MAIL_HOSTS:-}
     depends_on: [db, redis]
     volumes:
       - $MSTDN_DATA/system:/mastodon/public/system
@@ -6187,6 +6208,9 @@ MAIL_CONF=$CONF_DIR/mail.conf                      # Phase 2 (Block gn-mail): MA
 pf_mail_on() { [ -f "$MAIL_CONF" ] && grep -qx "MAIL_ON='1'" "$MAIL_CONF"; }
 pf_mail_domain() { local d; d=$(sed -n "s/^MAIL_DOMAIN='\([a-z0-9.-]*\)'$/\1/p" "$MAIL_CONF" 2>/dev/null | head -1); echo "${d:-${DOMAIN:-example.org}}"; }
 
+pf_mcow_live() { grep -qx "MCOW_STAGE='live'" "${MCOW_CONF:-$CONF_DIR/mailcow.conf}" 2>/dev/null; }   # 9.6: Mailcow hält die Mail-Ports (ghostnode mailcow umschalten) → der eigene Stack ruht
+pf_mcow_host() { local h; h=$(sed -n "s/^MCOW_HOST='\([a-z0-9.-]*\)'\$/\1/p" "${MCOW_CONF:-$CONF_DIR/mailcow.conf}" 2>/dev/null | head -1); echo "${h:-mail.$(pf_mail_domain)}"; }
+
 pf_load() { if [ -f "$PF_CONF" ]; then . "$PF_CONF"; fi; PF_ON=${PF_ON:-1}; PF_DOMAIN=${PF_DOMAIN:-post.${DOMAIN:-example.org}}; PF_MSTDN_NET=${PF_MSTDN_NET:-0}; return 0; }
 pf_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$PF_CONF" "${PF_CONF_VARS[@]}"; chmod 640 "$PF_CONF"; }
 pf_enabled() { [ -f "$PF_CONF" ] && pf_load && [ "$PF_ON" = 1 ]; }
@@ -6315,6 +6339,7 @@ pf_docker_net() {   # Docker-Netz für Dienste anlegen (fester Bereich + Bridge-
 }
 setup_postbox() {   # setup_postbox – idempotent (install/update mit Webseite); „ghostnode postfach aus“ schaltet es dauerhaft ab
     pf_load
+    if pf_mcow_live; then ok "Mailcow hält die Mail-Ports – der eigene Mail-Stack (Postfix) ruht (zurück: ghostnode mailcow zurueck)"; return 0; fi
     if [ "$PF_ON" != 1 ]; then ok "Postfach ist aus (einschalten: ghostnode postfach an)"; return 0; fi
     step "Internes Postfach (Postfix, nur lokal) – u<ID>@$PF_DOMAIN"
     [ -f "$WEB_DIR/tools/inbox-deliver.php" ] || { warn "tools/inbox-deliver.php fehlt – zuerst die Webseite aktualisieren."; return 1; }
@@ -6388,7 +6413,13 @@ pf_pelican_mail() {   # Gameserver-Panel (.env, Laravel-Mail: MAIL_MAILER/HOST/P
     fi
 }
 pf_mstdn_vars() {   # Compose-Zusatz für Mastodon (web + sidekiq im Netz $PF_NET_NAME) – leer, wenn das Postfach aus ist
-    MSTDN_MAIL_NETS=""; MSTDN_MAIL_NETDEF=""
+    MSTDN_MAIL_NETS=""; MSTDN_MAIL_NETDEF=""; MSTDN_MAIL_HOSTS=""
+    if pf_mcow_live; then   # 9.6: Mailcow aktiv → web + sidekiq ins Mailcow-Netz; mail.<domain> zeigt dort direkt auf dessen Postfix (Zertifikat passt zum Namen)
+        MSTDN_MAIL_NETS=", mailcow_mail"
+        MSTDN_MAIL_NETDEF=$'  mailcow_mail:\n    external: true\n    name: '"${MCOW_NET:-mailcowdockerized_mailcow-network}"
+        MSTDN_MAIL_HOSTS=$'\n    extra_hosts:\n      - "'"$(pf_mcow_host):${MCOW_NET_PREFIX:-172.22.1}.253"'"'
+        return 0
+    fi
     pf_enabled && [ "${PF_MSTDN_NET:-0}" = 1 ] || return 0
     MSTDN_MAIL_NETS=", ghostnode_mail"
     MSTDN_MAIL_NETDEF=$'  ghostnode_mail:\n    external: true\n    name: '"$PF_NET_NAME"
@@ -6458,6 +6489,7 @@ cmd_postfach() {   # ghostnode postfach [status|test [ID]|an|aus]
     [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
     want web || die "Die Webseite läuft nicht auf diesem Server – das Postfach gehört zur Webseite."
     local sub=${ARGS[0]:-status}
+    if [ "$sub" != status ] && pf_mcow_live; then die "Mailcow hält die Mail-Ports – der eigene Mail-Stack ruht. Zuerst: ghostnode mailcow zurueck"; fi
     case "$sub" in
         status) pf_status ;;
         test) pf_test "${ARGS[1]:-1}" ;;
@@ -6879,6 +6911,7 @@ cmd_mail() {   # ghostnode mail [status|an|aus|init|dns|check|test-ausgang|sync|
     want web || die "Die Webseite läuft nicht auf diesem Server – der Mailserver gehört zum Postfach der Webseite."
     mail_load
     local sub=${ARGS[0]:-status}
+    case "$sub" in status|dns|check|pruefen|prüfen|test-ausgang|ausgang) ;; *) if pf_mcow_live; then [ "$sub" = sync ] && exit 0; die "Mailcow hält die Mail-Ports – der eigene Mail-Stack ruht. Zuerst: ghostnode mailcow zurueck"; fi ;; esac
     case "$sub" in
         status) mail_status
             if declare -F mp_on >/dev/null; then echo "  Mail-Programme: $(mp_on && echo an || echo aus) · Webmail: $(rcw_on && echo an || echo aus) – Details: ghostnode mail programme status"; fi ;;
@@ -7988,6 +8021,7 @@ rcw_status() {
 }
 mp_update() {   # aus „ghostnode update“: nur was an ist, auf den Stand des Scripts bringen (nie von selbst einschalten)
     mp_on || return 0
+    pf_mcow_live && return 0   # 9.6: Mailcow aktiv – Roundcube/Dovecot ruhen
     if rcw_on; then ( rcw_install ) || warn "Webmail: Update übersprungen/fehlgeschlagen – Details: ghostnode mail webmail status"; fi
     return 0
 }
@@ -8008,6 +8042,854 @@ cmd_webmail() {   # ghostnode mail webmail [status|an|aus|update]
     esac
 }
 # <<< gn-mailprog
+# >>> gn-mailcow (9.6: Mailcow statt eigenem Mail-Stack – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/mailcow_root_test.sh)
+# ---------------------------------------------------------------- Mailcow (optional, ersetzt Postfix/Dovecot/rspamd/Roundcube in Stufen)
+# Eigene Umsetzung. Studiert (nur zur Orientierung, nichts übernommen): mailcow-dockerized $MCOW_VERSION (GPL-3.0, github.com/mailcow/
+# mailcow-dockerized) – docs.mailcow.email (Installation, „Reverse Proxy“, „IP bindings“, „Disable IPv6“, API, Identity Provider, Backup),
+# generate_config.sh (Namen der Einstellungen in mailcow.conf), docker-compose.yml (Ports, Netz, Volumes), data/web/json_api.php (Form der
+# API-Aufrufe), Dovecot-Doku (doveadm import, Master-Benutzer). Mailcow selbst wird unverändert als eigenständiges Programm aus dem
+# offiziellen Git-Repository geholt (fester Tag + Commit, MCOW_* oben) – in dieses Repository wird nichts davon kopiert.
+#   Befehl      ghostnode mailcow [status|install|update|import|sync|umschalten|zurueck|logs|remove]
+#   Stufen      1 install     Mailcow läuft NEBEN dem bisherigen Stack: Weboberfläche 127.0.0.1:18097 (hinter unserem nginx),
+#                             Mail-Ports nur 127.0.0.1:10025/10465/10587/10993/10995/14190 – von außen ändert sich nichts.
+#               2 import      Domains, Postfächer (aus den Webseiten-Konten), Aliasse, vorhandener DKIM-Schlüssel (DNS bleibt gültig),
+#                             alte Mails (Maildir /var/vmail/u<ID> + Postfach der Webseite) – beliebig oft wiederholbar.
+#               3 umschalten  braucht ein frisches „ghostnode backup“; hält Postfix/Dovecot/rspamd/Roundcube an (nichts wird gelöscht
+#                             oder deinstalliert) und gibt Mailcow die Ports 25/465/587/993/995/4190.
+#               4 zurueck     gibt die Ports zurück und startet den alten Stack wieder. Mailcow läuft parallel weiter.
+#   Netz        Mailcows nginx nur an 127.0.0.1; unser nginx ist der einzige Weg nach außen (mail.<domain>, unsere Zertifikate,
+#               SKIP_LETS_ENCRYPT=y, Kopie nach data/assets/ssl + eigener Verlängerungs-Hook). Mail-Ports nach dem Umschalten nur
+#               über IPv4 (0.0.0.0): mit IPv6 sähe Postfix im Container die Adresse des Docker-Netzes und würde ihr vertrauen
+#               (offenes Relay, siehe Mailcow-Doku „Disable IPv6“) – deshalb ENABLE_IPV6=false UND keine IPv6-Bindung.
+#   Geheimnisse /etc/ghostnode/mailcow.env (0640 root:Web-Benutzer): API-Schlüssel, Dovecot-Master-Passwort, no-reply-Passwort – einmal
+#               erzeugt, nie überschrieben, nie auf dem Bildschirm, nie in Befehlszeilen (curl liest Kopfzeilen aus einer 0600-Datei,
+#               JSON kommt über stdin). Mailcows eigene Datenbank-Passwörter stehen nur in /opt/ghostnode/mailcow/mailcow.conf (0600 root).
+#   Firewall    die Mail-Ports bleiben System-Ports (ghostnode firewall kann sie weder öffnen noch schließen); weil Docker an ufw vorbei
+#               veröffentlicht, stehen sie nach dem Umschalten zusätzlich in docker-ports.conf (Kette DOCKER-USER, ghostnode-docker-fw).
+MCOW_REPO=${MCOW_REPO:-https://github.com/mailcow/mailcow-dockerized}
+MCOW_DIR=/opt/ghostnode/mailcow
+MCOW_CONF=$CONF_DIR/mailcow.conf                  # Stand der Rolle – ohne Geheimnisse
+MCOW_ENV=$CONF_DIR/mailcow.env                    # Geheimnisse + Schalter für die Webseite (0640 root:$APP_USER)
+MCOW_ADMIN_FILE=$CONF_DIR/mailcow-admin.txt          # erstes Admin-Passwort der Mailcow-Oberfläche (0600 root) – nie auf dem Bildschirm
+MCOW_PREV=$CONF_DIR/mailcow-vorher.env            # Mail-Einstellungen von Panel/Mastodon vor dem Umschalten (0600 root) – für „zurueck“
+MCOW_LOG=/var/log/ghostnode-mailcow.log
+MCOW_UNIT=ghostnode-mailcow
+MCOW_UNIT_DIR=/etc/systemd/system
+MCOW_NGINX_DIR=/etc/nginx
+MCOW_SITE=ghostnode-mailcow.conf
+MCOW_HTTP_PORT=18097                              # nur 127.0.0.1 – Weboberfläche + API hinter unserem nginx
+MCOW_HTTPS_PORT=18098                             # nur 127.0.0.1 – ungenutzt (TLS macht unser nginx), muss aber einen freien Port haben
+MCOW_NET=mailcowdockerized_mailcow-network        # Docker-Netz von Mailcow (COMPOSE_PROJECT_NAME=mailcowdockerized)
+MCOW_NET_PREFIX=172.22.1                          # IPV4_NETWORK in mailcow.conf; Gateway .1, Postfix .253
+MCOW_LIVE_PORTS=(25 465 587 993 995 4190)         # gehören nach dem Umschalten Mailcow (TCP)
+MCOW_OLD_UNITS=(postfix dovecot rspamd clamav-daemon)
+MCOW_VMAIL_OLD=${MP_VMAIL_DIR:-/var/vmail}        # Maildirs des bisherigen Dovecot (u<ID>/Maildir) – werden nur gelesen
+MCOW_IMPORT_DIR=/var/lib/ghostnode/mailcow-import # Mails aus der Datenbank der Webseite als Maildir (Zwischenablage für doveadm import)
+MCOW_BACKUP_DIR=/var/backups/ghostnode
+MCOW_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
+MCOW_BACKUP_MAX_AGE=21600                         # „umschalten“ verlangt ein Backup, das höchstens 6 Stunden alt ist
+MCOW_MSMTPRC=/etc/msmtprc
+MCOW_CERT_HOOK=/etc/letsencrypt/renewal-hooks/deploy/ghostnode-mailcow.sh
+MCOW_LE_DIR=/etc/letsencrypt/live
+MCOW_CRON=/etc/cron.d/ghostnode-mailcow
+MCOW_MIN_RAM_MB=5900                              # Mailcow mit ClamAV, SOGo und Volltextsuche braucht ≥ 6 GB
+MCOW_CONF_VARS=(MCOW_HOST MCOW_DOMAIN MCOW_INSTALLED MCOW_STAGE MCOW_OIDC MCOW_IMPORTED MCOW_SWITCHED MCOW_WAS_ACTIVE MCOW_WAS_SITES MCOW_UFW_ADDED MCOW_VMAIL_BACKUP)
+MCOW_ENV_VARS=(MCOW_API_URL MCOW_API_KEY MCOW_HOST MCOW_LIVE MCOW_IMAP MCOW_SMTP MCOW_MASTER_USER MCOW_MASTER_PASS MCOW_NOREPLY_PASS)
+
+mcow_installed() { [ -f "$MCOW_CONF" ]; }
+mcow_live() { [ -f "$MCOW_CONF" ] && grep -qx "MCOW_STAGE='live'" "$MCOW_CONF"; }
+mcow_load() {
+    # shellcheck source=/dev/null
+    if [ -f "$MCOW_CONF" ]; then . "$MCOW_CONF"; fi
+    MCOW_DOMAIN=${MCOW_DOMAIN:-$(pf_mail_domain)}; MCOW_HOST=${MCOW_HOST:-mail.$MCOW_DOMAIN}; MCOW_STAGE=${MCOW_STAGE:-parallel}
+    MCOW_OIDC=${MCOW_OIDC:-0}; MCOW_IMPORTED=${MCOW_IMPORTED:-0}; MCOW_SWITCHED=${MCOW_SWITCHED:-0}; MCOW_VMAIL_BACKUP=${MCOW_VMAIL_BACKUP:-1}
+    MCOW_WAS_ACTIVE=${MCOW_WAS_ACTIVE:-}; MCOW_WAS_SITES=${MCOW_WAS_SITES:-}; MCOW_UFW_ADDED=${MCOW_UFW_ADDED:-}
+    return 0
+}
+mcow_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MCOW_CONF" "${MCOW_CONF_VARS[@]}"; chmod 640 "$MCOW_CONF"; }
+mcow_dc() { ( cd "$MCOW_DIR" && docker compose "$@" ); }
+mcow_run_log() { "$@" >>"$MCOW_LOG" 2>&1; }
+mcow_host_ok() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] && [ "${#1}" -le 200 ] && [ "$1" != "${DOMAIN:-}" ] && [ "$1" != "www.${DOMAIN:-}" ]; }
+mcow_pins_ok() {   # fester Tag (JJJJ-MM[x]) UND voller Commit – sonst (z. B. „TODO“) wird nichts installiert
+    [[ "${MCOW_VERSION:-}" =~ ^20[0-9]{2}-[0-9]{2}[a-z]?$ ]] && [[ "${MCOW_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] && [[ "$MCOW_REPO" == https://github.com/mailcow/mailcow-dockerized ]]
+}
+
+# ---- Geheimnisse (mailcow.env): einmal erzeugt, danach nie verändert; nur MCOW_LIVE/MCOW_IMAP/MCOW_SMTP folgen der Stufe
+mcow_env_get() { [ -f "$MCOW_ENV" ] || return 0; sed -n "s/^$1='\\([^']*\\)'\$/\\1/p" "$MCOW_ENV" | head -1; }
+mcow_env_write() {   # mcow_env_write parallel|live – fehlende Geheimnisse erzeugen, Schalter für die Webseite setzen (atomar, 0640 root:Web-Benutzer)
+    local stage=${1:-parallel}
+    local MCOW_API_KEY MCOW_MASTER_USER MCOW_MASTER_PASS MCOW_NOREPLY_PASS MCOW_API_URL MCOW_LIVE MCOW_IMAP MCOW_SMTP
+    MCOW_API_KEY=$(mcow_env_get MCOW_API_KEY); MCOW_MASTER_USER=$(mcow_env_get MCOW_MASTER_USER)
+    MCOW_MASTER_PASS=$(mcow_env_get MCOW_MASTER_PASS); MCOW_NOREPLY_PASS=$(mcow_env_get MCOW_NOREPLY_PASS)
+    [[ "$MCOW_API_KEY" =~ ^[A-Za-z0-9-]{24,128}$ ]] || MCOW_API_KEY="gn-$(rand 44)"
+    [[ "$MCOW_MASTER_USER" =~ ^[a-z0-9]{6,40}$ ]] || MCOW_MASTER_USER="gnm$(rand 14 | tr 'A-Z' 'a-z')"
+    [[ "$MCOW_MASTER_PASS" =~ ^[A-Za-z0-9]{24,128}$ ]] || MCOW_MASTER_PASS=$(rand 48)
+    [[ "$MCOW_NOREPLY_PASS" =~ ^[A-Za-z0-9]{24,128}$ ]] || MCOW_NOREPLY_PASS=$(rand 48)
+    MCOW_API_URL="http://127.0.0.1:$MCOW_HTTP_PORT"
+    if [ "$stage" = live ]; then MCOW_LIVE=1; MCOW_IMAP=127.0.0.1:993; MCOW_SMTP=127.0.0.1:587
+    else MCOW_LIVE=0; MCOW_IMAP=127.0.0.1:10993; MCOW_SMTP=127.0.0.1:10587; fi
+    install -d -m 0750 "$CONF_DIR"
+    save_kv "$MCOW_ENV" "${MCOW_ENV_VARS[@]}"
+    chown root:"$APP_USER" "$MCOW_ENV" 2>/dev/null || true; chmod 640 "$MCOW_ENV"
+}
+
+# ---- mailcow.conf (gehört Mailcow; wir legen sie einmal an und pflegen danach nur „unsere“ Zeilen)
+mcow_conf_get() { [ -f "$MCOW_DIR/mailcow.conf" ] || return 0; sed -n "s/^$1=//p" "$MCOW_DIR/mailcow.conf" | head -1; }
+mcow_conf_put() {   # mcow_conf_put SCHLÜSSEL (Wert in GN_V – nie als Argument) → 0 geändert, 1 unverändert
+    local f=$MCOW_DIR/mailcow.conf tmp
+    case "$GN_V" in *$'\n'*|*"'"*|*'"'*|*' '*|*'$'*) die "Ungültiger Wert für $1 in mailcow.conf." ;; esac
+    [ "$(grep -m1 "^$1=" "$f" 2>/dev/null || true)" = "$1=$GN_V" ] && return 1
+    tmp=$(umask 077; mktemp "$f.XXXXXX")
+    GN_K=$1 awk 'BEGIN{k=ENVIRON["GN_K"]"="; l=k ENVIRON["GN_V"]} index($0,k)==1 {if(!d) print l; d=1; next} {print} END{if(!d) print l}' "$f" > "$tmp"
+    chmod 600 "$tmp"; mv -f "$tmp" "$f"
+}
+mcow_conf_new() {   # erste mailcow.conf: Zufallspasswörter für Mailcows eigene Datenbank/Redis (bleiben nur dort), Rest setzt mcow_conf_apply
+    local f=$MCOW_DIR/mailcow.conf
+    [ -s "$f" ] && return 0
+    ( umask 077; printf '%s\n' "# erzeugt von ghostnode-root.sh – Einstellungen für Mailcow $MCOW_VERSION (Datei gehört Mailcow; unsere Zeilen pflegt „ghostnode mailcow install“)." \
+        "# Nur root. Passwörter hier NIE ändern (Datenverlust)." \
+        "MAILCOW_PASS_SCHEME=BLF-CRYPT" "DBNAME=mailcow" "DBUSER=mailcow" "DBPASS=$(rand 32)" "DBROOT=$(rand 32)" "REDISPASS=$(rand 32)" \
+        "SOGO_URL_ENCRYPTION_KEY=$(rand 16)" "COMPOSE_PROJECT_NAME=mailcowdockerized" "DOVEADM_PORT=127.0.0.1:19991" "SQL_PORT=127.0.0.1:13306" "REDIS_PORT=127.0.0.1:7654" \
+        "NGINX_MAX_BODY_SIZE=128m" "ACL_ANYONE=disallow" "MAILDIR_GC_TIME=7200" "MAILDIR_SUB=Maildir" "SOGO_EXPIRE_SESSION=480" "LOG_LINES=9999" \
+        "ADDITIONAL_SAN=" "AUTODISCOVER_SAN=n" "SKIP_IP_CHECK=y" "SKIP_HTTP_VERIFICATION=y" "SKIP_UNBOUND_HEALTHCHECK=n" "SKIP_OLEFY=n" "SKIP_SOGO=n" "SKIP_FTS=n" \
+        "FTS_HEAP=128" "FTS_PROCS=1" "ALLOW_ADMIN_EMAIL_LOGIN=n" "USE_WATCHDOG=y" "WATCHDOG_NOTIFY_BAN=n" "WATCHDOG_NOTIFY_START=n" "WATCHDOG_EXTERNAL_CHECKS=n" \
+        "WATCHDOG_VERBOSE=n" "IPV6_NETWORK=fd4d:6169:6c63:6f77::/64" "WEBAUTHN_ONLY_TRUSTED_VENDORS=n" "SPAMHAUS_DQS_KEY=" "DISABLE_NETFILTER_ISOLATION_RULE=n" > "$f" )
+    chmod 600 "$f"
+}
+mcow_port_lines() {   # mcow_port_lines parallel|live → „SCHLÜSSEL WERT“ je Zeile (Bindungen der Mail-Ports)
+    if [ "${1:-parallel}" = live ]; then
+        printf '%s\n' "SMTP_PORT 0.0.0.0:25" "SMTPS_PORT 0.0.0.0:465" "SUBMISSION_PORT 0.0.0.0:587" "IMAPS_PORT 0.0.0.0:993" "POPS_PORT 0.0.0.0:995" "SIEVE_PORT 0.0.0.0:4190"
+    else
+        printf '%s\n' "SMTP_PORT 127.0.0.1:10025" "SMTPS_PORT 127.0.0.1:10465" "SUBMISSION_PORT 127.0.0.1:10587" "IMAPS_PORT 127.0.0.1:10993" "POPS_PORT 127.0.0.1:10995" "SIEVE_PORT 127.0.0.1:14190"
+    fi
+    printf '%s\n' "IMAP_PORT 127.0.0.1:10143" "POP_PORT 127.0.0.1:10110"   # unverschlüsselte Ports nie öffentlich
+}
+mcow_conf_apply() {   # mcow_conf_apply parallel|live → unsere Zeilen in mailcow.conf (→ 0, wenn sich etwas geändert hat)
+    local stage=${1:-parallel} ch=1 k v mem clam=y
+    mcow_conf_new
+    ln -sfn mailcow.conf "$MCOW_DIR/.env"
+    mem=$(awk '/^MemTotal:/{print int($2/1024)}' "${MCOW_MEMINFO:-/proc/meminfo}" 2>/dev/null || echo 0)
+    [ "${mem:-0}" -ge 7600 ] && clam=n   # ClamAV braucht allein ~1,5 GB – erst ab 8 GB eingeschaltet (nur beim ersten Anlegen gesetzt)
+    [ -n "$(mcow_conf_get SKIP_CLAMD)" ] || { GN_V=$clam mcow_conf_put SKIP_CLAMD && ch=0; }
+    while read -r k v; do
+        [ -n "$k" ] || continue
+        GN_V=$v mcow_conf_put "$k" && ch=0
+    done <<EOF
+MAILCOW_HOSTNAME $MCOW_HOST
+TZ ${TZ_NAME:-Europe/Berlin}
+HTTP_BIND 127.0.0.1
+HTTP_PORT $MCOW_HTTP_PORT
+HTTPS_BIND 127.0.0.1
+HTTPS_PORT $MCOW_HTTPS_PORT
+HTTP_REDIRECT n
+SKIP_LETS_ENCRYPT y
+ENABLE_SSL_SNI n
+ENABLE_IPV6 false
+IPV4_NETWORK $MCOW_NET_PREFIX
+API_ALLOW_FROM $MCOW_NET_PREFIX.1,127.0.0.1
+$(mcow_port_lines "$stage")
+EOF
+    GN_V=$(mcow_env_get MCOW_API_KEY) mcow_conf_put API_KEY && ch=0
+    GN_V=$(mcow_env_get MCOW_MASTER_USER) mcow_conf_put DOVECOT_MASTER_USER && ch=0
+    GN_V=$(mcow_env_get MCOW_MASTER_PASS) mcow_conf_put DOVECOT_MASTER_PASS && ch=0
+    return $ch
+}
+mcow_override_text() {   # docker-compose.override.yml (von Mailcow vorgesehen): alte Maildirs + Zwischenablage nur lesbar für „doveadm import“
+    cat <<EOF
+# erzeugt von ghostnode-root.sh (ghostnode mailcow) – nicht von Hand ändern
+services:
+  dovecot-mailcow:
+    volumes:
+      - $MCOW_IMPORT_DIR:/ghostnode-import/web:ro
+$( [ -d "$MCOW_VMAIL_OLD" ] && echo "      - $MCOW_VMAIL_OLD:/ghostnode-import/vmail:ro" )
+EOF
+}
+
+# ---- Quelle: offizielles Git-Repository, fester Tag, Commit geprüft (fail closed)
+mcow_fetch() {
+    local head
+    install -d -m 0750 "$(dirname "$MCOW_DIR")"
+    if [ ! -d "$MCOW_DIR/.git" ]; then
+        [ -e "$MCOW_DIR" ] && [ -n "$(ls -A "$MCOW_DIR" 2>/dev/null)" ] && die "$MCOW_DIR existiert, ist aber kein Mailcow-Checkout – bitte prüfen (nichts verändert)."
+        mcow_run_log git clone --quiet --no-checkout "$MCOW_REPO" "$MCOW_DIR" || die "Mailcow nicht ladbar ($MCOW_REPO) – Protokoll: $MCOW_LOG"
+    else
+        [ "$(git -C "$MCOW_DIR" config --get remote.origin.url 2>/dev/null)" = "$MCOW_REPO" ] || die "$MCOW_DIR zeigt auf eine andere Quelle als $MCOW_REPO – nichts verändert."
+        if [ "$(git -C "$MCOW_DIR" rev-parse HEAD 2>/dev/null || true)" != "$MCOW_COMMIT" ]; then
+            mcow_run_log git -C "$MCOW_DIR" fetch --quiet --tags origin || die "Mailcow-Update nicht ladbar – Protokoll: $MCOW_LOG"
+        fi
+    fi
+    head=$(git -C "$MCOW_DIR" rev-parse "refs/tags/$MCOW_VERSION^{commit}" 2>/dev/null || true)
+    [ "$head" = "$MCOW_COMMIT" ] || die "Mailcow-Tag $MCOW_VERSION zeigt auf ${head:-nichts} statt auf den eingetragenen Commit $MCOW_COMMIT – nichts installiert."
+    if [ "$(git -C "$MCOW_DIR" rev-parse HEAD 2>/dev/null || true)" != "$MCOW_COMMIT" ] || [ ! -f "$MCOW_DIR/docker-compose.yml" ]; then
+        mcow_run_log git -C "$MCOW_DIR" checkout --quiet --detach "$MCOW_COMMIT" || die "Mailcow $MCOW_VERSION ließ sich nicht auschecken (eigene Änderungen in $MCOW_DIR?) – Protokoll: $MCOW_LOG"
+    fi
+    [ "$(git -C "$MCOW_DIR" rev-parse HEAD)" = "$MCOW_COMMIT" ] && [ -f "$MCOW_DIR/docker-compose.yml" ] || die "Mailcow-Checkout stimmt nicht mit $MCOW_COMMIT überein."
+    chmod 750 "$MCOW_DIR"
+    ok "Mailcow $MCOW_VERSION (Commit ${MCOW_COMMIT:0:12}, geprüft) in $MCOW_DIR"
+}
+
+# ---- Zertifikat: unseres (Let's Encrypt über unser nginx) → Kopie für Postfix/Dovecot/nginx in den Containern
+mcow_cert_names() { openssl x509 -in "$1" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2; }
+mcow_cert_src() {   # → Ordner mit fullchain.pem + privkey.pem, dessen Zertifikat mail.<domain> enthält (eigenes vor dem gemeinsamen); sonst Rückgabe 1
+    local d
+    for d in "$MCOW_LE_DIR/$MCOW_HOST" "$MCOW_LE_DIR/ghostnode"; do
+        if [ -s "$d/fullchain.pem" ] && [ -s "$d/privkey.pem" ] && mcow_cert_names "$d/fullchain.pem" | grep -qx "$MCOW_HOST"; then echo "$d"; return 0; fi
+    done
+    return 1
+}
+mcow_cert_get() {   # eigenes Zertifikat nur, wenn mail.<domain> in keinem vorhandenen steht (Webroot wie bei Mastodon)
+    mcow_cert_src >/dev/null && return 0
+    [ "${NO_TLS:-0}" = 1 ] && { warn "--no-tls: kein Zertifikat für $MCOW_HOST – später: ghostnode mailcow install"; return 0; }
+    [ -n "${LE_EMAIL:-}" ] || { warn "Keine E-Mail für Let's Encrypt (setup.conf) – kein Zertifikat für $MCOW_HOST."; return 0; }
+    dns_ok "$MCOW_HOST" || { warn "$MCOW_HOST zeigt (noch) nicht auf diesen Server – DNS-Eintrag (A) anlegen, dann: ghostnode mailcow install"; return 0; }
+    command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+    local names=(-d "$MCOW_HOST") n out
+    for n in "autoconfig.$MCOW_DOMAIN" "autodiscover.$MCOW_DOMAIN"; do dns_ok "$n" && names+=(-d "$n"); done
+    out=$(certbot certonly --webroot -w /var/www/letsencrypt --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --cert-name "$MCOW_HOST" "${names[@]}" 2>&1) \
+        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $MCOW_HOST nicht erhalten – Port 80 offen? Später: ghostnode mailcow install"; return 0; }
+    ok "Zertifikat für $MCOW_HOST (Verlängerung automatisch)"
+}
+mcow_cert_hook_text() {   # Verlängerungs-Hook (wie tls_deploy_hook): Kopie erneuern, betroffene Container neu starten
+    cat <<EOF
+#!/bin/sh
+# erzeugt von ghostnode-root.sh (ghostnode mailcow) – Zertifikat für Mailcow bereitstellen (Postfix, Dovecot, nginx im Container)
+D=$MCOW_DIR
+[ -f "\$D/mailcow.conf" ] || exit 0
+for L in $MCOW_LE_DIR/$MCOW_HOST $MCOW_LE_DIR/ghostnode; do
+    if [ -s "\$L/fullchain.pem" ] && [ -s "\$L/privkey.pem" ] && openssl x509 -in "\$L/fullchain.pem" -noout -text 2>/dev/null | grep -q "DNS:$MCOW_HOST\\b"; then
+        install -d -m 0755 "\$D/data/assets/ssl"
+        cmp -s "\$L/fullchain.pem" "\$D/data/assets/ssl/cert.pem" && cmp -s "\$L/privkey.pem" "\$D/data/assets/ssl/key.pem" && exit 0
+        install -m 0644 "\$L/fullchain.pem" "\$D/data/assets/ssl/cert.pem.neu" && install -m 0600 "\$L/privkey.pem" "\$D/data/assets/ssl/key.pem.neu" || exit 1
+        mv -f "\$D/data/assets/ssl/cert.pem.neu" "\$D/data/assets/ssl/cert.pem"; mv -f "\$D/data/assets/ssl/key.pem.neu" "\$D/data/assets/ssl/key.pem"
+        (cd "\$D" && docker compose restart postfix-mailcow dovecot-mailcow nginx-mailcow) >/dev/null 2>&1 || true
+        exit 0
+    fi
+done
+exit 0
+EOF
+}
+mcow_certs() {   # Zertifikat in data/assets/ssl; ohne eigenes ein selbst erzeugtes (nur damit die Container starten – Warnung)
+    local ssl=$MCOW_DIR/data/assets/ssl src
+    install -d -m 0755 "$ssl"
+    [ -s "$ssl/dhparams.pem" ] || { [ -s "$MCOW_DIR/data/assets/ssl-example/dhparams.pem" ] && install -m 0644 "$MCOW_DIR/data/assets/ssl-example/dhparams.pem" "$ssl/dhparams.pem"; } || true
+    install -d -m 0755 "$(dirname "$MCOW_CERT_HOOK")"
+    mcow_cert_hook_text > "$MCOW_CERT_HOOK"; chmod 755 "$MCOW_CERT_HOOK"
+    if src=$(mcow_cert_src); then
+        if ! cmp -s "$src/fullchain.pem" "$ssl/cert.pem" || ! cmp -s "$src/privkey.pem" "$ssl/key.pem"; then
+            install -m 0644 "$src/fullchain.pem" "$ssl/cert.pem"; install -m 0600 "$src/privkey.pem" "$ssl/key.pem"; MCOW_CERT_CHANGED=1
+        fi
+        ok "Zertifikat für $MCOW_HOST → Mailcow (Kopie aus $src, Verlängerung über $(basename "$MCOW_CERT_HOOK"))"
+    elif [ ! -s "$ssl/cert.pem" ] || [ ! -s "$ssl/key.pem" ]; then
+        ( umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$MCOW_HOST" -keyout "$ssl/key.pem" -out "$ssl/cert.pem" >/dev/null 2>&1 ) || die "Vorläufiges Zertifikat ließ sich nicht erzeugen (openssl)."
+        chmod 644 "$ssl/cert.pem"; MCOW_CERT_CHANGED=1
+        warn "Noch kein gültiges Zertifikat für $MCOW_HOST – Mailcow startet mit einem vorläufigen, selbst erzeugten. Vor dem Umschalten: DNS + ghostnode certs, dann ghostnode mailcow install"
+    fi
+    return 0
+}
+
+# ---- nginx: mail.<domain> → Mailcow (127.0.0.1); der API-Schlüssel-Kopf von außen wird nie durchgereicht
+mcow_nginx_text() {   # mcow_nginx_text ZERT-ORDNER|"" "NAMEN"
+    local v6=""; [ -s /proc/net/if_inet6 ] && v6=1
+    echo "# erzeugt von ghostnode-root.sh – Mailcow $MCOW_HOST (nicht von Hand ändern)"
+    echo "server {"
+    echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+    echo "    server_name $2;"
+    echo "    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"
+    if [ -n "$1" ]; then echo "    location / { return 301 https://\$host\$request_uri; }"
+    else echo "    location / { default_type text/plain; return 503 \"Mail: HTTPS-Zertifikat fehlt noch (ghostnode certs).\"; }"; fi
+    echo "}"
+    [ -n "$1" ] || return 0
+    echo "server {"
+    echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+    echo "    server_name $2;"
+    echo "    ssl_certificate $1/fullchain.pem;"; echo "    ssl_certificate_key $1/privkey.pem;"
+    echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_timeout 1d;"
+    echo "    add_header Strict-Transport-Security \"max-age=31536000\" always;"
+    echo "    add_header X-Robots-Tag \"noindex, nofollow\" always;"
+    echo "    access_log /var/log/nginx/ghostnode-mailcow.access.log;"; echo "    error_log /var/log/nginx/ghostnode-mailcow.error.log error;"
+    echo "    client_max_body_size 128m;"
+    echo "    location / {"
+    echo "        proxy_pass http://127.0.0.1:$MCOW_HTTP_PORT;"
+    echo "        proxy_http_version 1.1;"
+    echo "        proxy_set_header Host \$http_host;"
+    echo "        proxy_set_header X-Real-IP \$remote_addr;"
+    echo "        proxy_set_header X-Forwarded-For \$remote_addr;"
+    echo "        proxy_set_header X-Forwarded-Proto https;"
+    echo "        proxy_set_header X-API-Key \"\";"
+    echo "        proxy_set_header Upgrade \$http_upgrade;"
+    echo "        proxy_set_header Connection \"upgrade\";"
+    echo "        proxy_connect_timeout 75; proxy_send_timeout 3650; proxy_read_timeout 3650;"
+    echo "        proxy_buffer_size 128k; proxy_buffers 64 512k; proxy_busy_buffers_size 512k;"
+    echo "    }"
+    echo "}"
+}
+mcow_site_enabled() { [ -e "$MCOW_NGINX_DIR/sites-enabled/$1" ]; }
+mcow_nginx() {   # nginx-Block schreiben und einschalten – solange Roundcube unter mail.<domain> läuft (vor dem Umschalten) nur schreiben
+    local f=$MCOW_NGINX_DIR/sites-available/$MCOW_SITE en=$MCOW_NGINX_DIR/sites-enabled/$MCOW_SITE src="" hosts=$MCOW_HOST n bak="" was=0
+    src=$(mcow_cert_src) || src=""
+    if [ -n "$src" ]; then for n in "autoconfig.$MCOW_DOMAIN" "autodiscover.$MCOW_DOMAIN"; do mcow_cert_names "$src/fullchain.pem" | grep -qx "$n" && hosts+=" $n"; done; fi
+    install -d -m 0755 /var/www/letsencrypt "$MCOW_NGINX_DIR/sites-available" "$MCOW_NGINX_DIR/sites-enabled"
+    [ -f "$f" ] && { bak=$(mktemp); cp -a "$f" "$bak"; }
+    mcow_site_enabled "$MCOW_SITE" && was=1
+    mcow_nginx_text "$src" "$hosts" > "$f"
+    if [ "$MCOW_STAGE" != live ] && mcow_site_enabled "$(basename "${RCW_SITE:-ghostnode-webmail.conf}")"; then
+        rm -f "$en"; rm -f "$bak"
+        ok "nginx: Block für $MCOW_HOST vorbereitet – bis zum Umschalten bleibt dort der bisherige Webmailer. Vorher ansehen: ssh -L $MCOW_HTTP_PORT:127.0.0.1:$MCOW_HTTP_PORT root@SERVER → http://127.0.0.1:$MCOW_HTTP_PORT"
+        return 0
+    fi
+    if [ "$MCOW_STAGE" = live ]; then   # mail./autoconfig./autodiscover. gehören jetzt Mailcow – alte Blöcke nur abschalten (Dateien bleiben für „zurueck“)
+        for n in "$(basename "${RCW_SITE:-ghostnode-webmail.conf}")" "$(basename "${MP_AUTO_SITE:-ghostnode-mailauto.conf}")"; do rm -f "$MCOW_NGINX_DIR/sites-enabled/$n"; done
+    fi
+    if declare -F rcw_front >/dev/null; then ( MAIL_HOST=$MCOW_HOST; rcw_front 1 ) || true; fi   # Name aus der Umleitung im Block „ghostnode-turn“ nehmen
+    ln -sf "$f" "$en"
+    if ! nginx -t >/dev/null 2>&1; then
+        local why; why=$(nginx -t 2>&1 | tail -2 || true)
+        if [ -n "$bak" ]; then mv "$bak" "$f"; [ "$was" = 1 ] || rm -f "$en"; else rm -f "$en" "$f"; fi
+        warn "nginx-Konfiguration für $MCOW_HOST fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"; return 1
+    fi
+    rm -f "$bak"
+    svc reload nginx 2>/dev/null || svc restart nginx
+    ok "nginx: $hosts → 127.0.0.1:$MCOW_HTTP_PORT$([ -n "$src" ] && echo ' (HTTPS)' || echo ' (noch ohne Zertifikat)')"
+}
+
+mcow_unit_text() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Mailcow $MCOW_VERSION (Docker Compose in $MCOW_DIR)
+[Unit]
+Description=GhostNode: Mailcow (Docker Compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=$MCOW_DIR
+ExecStart=/usr/bin/docker compose up -d --remove-orphans
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=900
+TimeoutStopSec=300
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+mcow_up() {   # Container (neu) erstellen – nur geänderte werden ersetzt; mit systemd als Dienst für den Neustart des Servers
+    if [ "${HAS_SYSTEMD:-0}" = 1 ]; then
+        mcow_unit_text > "$MCOW_UNIT_DIR/$MCOW_UNIT.service"
+        systemctl daemon-reload; systemctl enable "$MCOW_UNIT" >/dev/null 2>&1 || true
+    fi
+    mcow_run_log mcow_dc up -d --remove-orphans || return 1
+    if [ "${MCOW_CERT_CHANGED:-0}" = 1 ]; then mcow_run_log mcow_dc restart postfix-mailcow dovecot-mailcow nginx-mailcow || true; MCOW_CERT_CHANGED=0; fi
+    return 0
+}
+
+# ---- Mailcow-API vom Server aus (nur 127.0.0.1): Schlüssel aus einer 0600-Datei, Daten über stdin – nie in Argumenten
+mcow_api() {   # mcow_api GET|POST PFAD [JSON auf stdin] → Antwort auf stdout; Rückgabe 0 nur bei HTTP 2xx
+    local m=$1 path=$2 hdr out rc=0 code
+    [[ "$path" =~ ^(get|add|edit)/[A-Za-z0-9_./@,-]{1,200}$ ]] && [[ "$path" != *..* ]] || return 2
+    hdr=$(umask 077; mktemp "${MCOW_RUN_DIR:-/run}/gn-mailcow.XXXXXX") || return 1
+    { printf 'X-API-Key: %s\n' "$(mcow_env_get MCOW_API_KEY)"; printf 'Host: %s\n' "$MCOW_HOST"; printf 'Accept: application/json\n'; } > "$hdr"
+    if [ "$m" = GET ]; then out=$(curl --noproxy '*' -sS -m "${MCOW_API_TIMEOUT:-60}" -H @"$hdr" -w '\n%{http_code}' "http://127.0.0.1:$MCOW_HTTP_PORT/api/v1/$path" 2>/dev/null) || rc=1
+    else out=$(curl --noproxy '*' -sS -m "${MCOW_API_TIMEOUT:-60}" -H @"$hdr" -H 'Content-Type: application/json' -X POST --data-binary @- -w '\n%{http_code}' "http://127.0.0.1:$MCOW_HTTP_PORT/api/v1/$path" 2>/dev/null) || rc=1; fi
+    rm -f "$hdr"
+    code=${out##*$'\n'}; [[ "$out" == *$'\n'* ]] && out=${out%$'\n'*} || out=""
+    printf '%s\n' "$out"
+    [ "$rc" = 0 ] && [[ "$code" =~ ^2[0-9][0-9]$ ]]
+}
+mcow_api_ok() {   # stdin: Antwort eines Schreibaufrufs → 0, wenn kein Eintrag vom Typ danger/error dabei ist
+    python3 -I -c 'import json, sys
+try: r = json.load(sys.stdin)
+except Exception: sys.exit(1)
+r = r if isinstance(r, list) else [r]
+sys.exit(1 if (not r or any(isinstance(x, dict) and x.get("type") in ("danger", "error") for x in r)) else 0)'
+}
+mcow_api_wait() {   # nach dem Start: bis die API antwortet (Datenbank-Schema, PHP-FPM) – höchstens MCOW_WAIT × 5 s
+    local i
+    for i in $(seq 1 "${MCOW_WAIT:-60}"); do
+        mcow_api GET get/status/version >/dev/null 2>&1 && return 0
+        sleep "${MCOW_WAIT_SLEEP:-5}"
+    done
+    return 1
+}
+mcow_site() { ( cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/mailcow.php" "$@" ); }
+mcow_site_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/mailcow.php" ]; }
+
+mcow_oidc() {   # „Mit GhostNode anmelden“: OIDC-App der Webseite ↔ generischer OIDC-Anbieter in Mailcow (Geheimnis nur über Pipes)
+    if ! mcow_site_ok; then warn "Anmeldung mit GhostNode bleibt aus (Webseite nicht auf diesem Server oder zu alt)."; return 0; fi
+    if ! mcow_cert_src >/dev/null; then MCOW_OIDC=0; warn "Anmeldung mit GhostNode wartet auf das Zertifikat für $MCOW_HOST (ghostnode certs, dann ghostnode mailcow install)."; return 0; fi
+    local rot=() j
+    [ "$MCOW_OIDC" = 1 ] || rot=(--rotate)
+    j=$(mcow_site oidc ensure --url="https://$MCOW_HOST" "${rot[@]}" 2>/dev/null) || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."; return 0; }
+    if printf '%s' "$j" | grep -q '"secret":""'; then ok "Anmeldung mit GhostNode: unverändert (Rechte mail.webmail / mail.send)"; return 0; fi
+    if printf '%s' "$j" | python3 -I -c 'import json, sys
+d = json.load(sys.stdin)
+for k in ("client_id", "secret", "authorize_url", "token_url", "userinfo_url", "redirect_url"):
+    if not isinstance(d.get(k), str) or not d[k]: sys.exit(1)
+print(json.dumps({"items": ["identity-provider"], "attr": {"authsource": "generic-oidc", "authorize_url": d["authorize_url"], "token_url": d["token_url"],
+    "userinfo_url": d["userinfo_url"], "client_id": d["client_id"], "client_secret": d["secret"], "redirect_url": d["redirect_url"],
+    "client_scopes": "openid profile email", "ignore_ssl_error": False, "login_provisioning": False}}))' | mcow_api POST edit/identity-provider | mcow_api_ok; then
+        MCOW_OIDC=1; mcow_save
+        mcow_site oidc an >/dev/null 2>&1 || true
+        ok "Anmeldung mit GhostNode eingerichtet (Mailcow-Oberfläche + SOGo; Rechte mail.webmail / mail.send)"
+    else
+        MCOW_OIDC=0; mcow_save
+        warn "Mailcow hat die Anmeldung mit GhostNode nicht übernommen – erneut: ghostnode mailcow install"
+    fi
+    j=""
+    return 0
+}
+mcow_admin_pw() {   # Mailcow kommt mit dem bekannten Start-Passwort (admin/moohoo) – sofort durch ein zufälliges ersetzen (nur in $MCOW_ADMIN_FILE, 0600 root)
+    [ -s "$MCOW_ADMIN_FILE" ] && return 0
+    local pw; pw="$(rand 28)-$(rand 4)9"
+    if GN_PW=$pw python3 -I -c 'import json, os
+p = os.environ["GN_PW"]
+print(json.dumps({"items": ["admin"], "attr": {"password": p, "password2": p, "active": 1}}))' | mcow_api POST edit/admin | mcow_api_ok; then
+        ( umask 077; printf 'Mailcow-Verwaltung https://%s/admin\nBenutzer: admin\nPasswort: %s\n(erzeugt von ghostnode-root.sh am %s – nach der ersten Anmeldung Zwei-Faktor einrichten)\n' "$MCOW_HOST" "$pw" "$(date '+%d.%m.%Y %H:%M')" > "$MCOW_ADMIN_FILE" )
+        chmod 600 "$MCOW_ADMIN_FILE"
+        ok "Start-Passwort der Mailcow-Verwaltung ersetzt – Zugang steht in $MCOW_ADMIN_FILE (nur root)"
+    else
+        warn "Start-Passwort der Mailcow-Verwaltung NICHT ersetzt (admin/moohoo gilt noch!) – erneut: ghostnode mailcow install; bis dahin bleibt $MCOW_HOST gesperrt."; pw=""; return 1
+    fi
+    pw=""
+}
+mcow_dkim_import() {   # vorhandenen DKIM-Schlüssel (rspamd, Selektor gn2026) nach Mailcow – der DNS-Eintrag bleibt gültig; der Schlüssel geht nur über eine Pipe
+    declare -F mail_load >/dev/null || return 0
+    mail_load
+    [ -s "${MAIL_DKIM_KEY:-/nonexistent}" ] || { ok "Kein vorhandener DKIM-Schlüssel – Mailcow erzeugt beim Anlegen der Domain einen eigenen (DNS-Eintrag: Mailcow-Oberfläche → Domain → DKIM)"; return 0; }
+    local have pub
+    pub=$(mail_dkim_pub)
+    have=$(mcow_api GET "get/dkim/$MCOW_DOMAIN" 2>/dev/null | python3 -I -c 'import json, sys
+try: d = json.load(sys.stdin)
+except Exception: d = {}
+print((d.get("dkim_selector") or "") + " " + (d.get("pubkey") or "") if isinstance(d, dict) else " ")' 2>/dev/null || true)
+    if [ -n "$pub" ] && [ "$have" = "$MAIL_DKIM_SELECTOR $pub" ]; then ok "DKIM: Mailcow signiert mit dem vorhandenen Schlüssel (Selektor $MAIL_DKIM_SELECTOR)"; return 0; fi
+    if GN_F=$MAIL_DKIM_KEY GN_D=$MCOW_DOMAIN GN_S=$MAIL_DKIM_SELECTOR python3 -I -c 'import json, os
+print(json.dumps({"domain": os.environ["GN_D"], "dkim_selector": os.environ["GN_S"], "overwrite_existing": 1, "private_key_file": open(os.environ["GN_F"]).read()}))' \
+        | mcow_api POST add/dkim_import | mcow_api_ok; then ok "DKIM-Schlüssel übernommen (Selektor $MAIL_DKIM_SELECTOR) – der vorhandene DNS-Eintrag bleibt gültig"
+    else warn "DKIM-Schlüssel nicht übernommen – in der Mailcow-Oberfläche (Domain → DKIM → Importieren) nachholen, sonst passt der DNS-Eintrag nicht mehr."; return 1; fi
+}
+mcow_sync() {   # Abgleich Webseite → Mailcow (Domains, Postfächer, Aliasse, Admin-Postfach) – die Logik liegt in der Webseite (inc/modules/mailcow.php)
+    mcow_site_ok || { warn "Abgleich braucht die Webseite auf diesem Server (tools/mailcow.php)."; return 1; }
+    local out rc=0
+    out=$(mcow_site sync 2>&1) || rc=$?
+    printf '%s\n' "$out" | cut -c1-300 | sed 's/^/    /'
+    [ "$rc" = 0 ] && ok "Abgleich Webseite → Mailcow" || warn "Abgleich mit Fehlern – Details oben; erneut: ghostnode mailcow sync"
+    return $rc
+}
+
+# ---- Übernahme alter Mails (nur lesen): /var/vmail/u<ID>/Maildir + Postfach der Webseite → doveadm import (überspringt schon vorhandene)
+mcow_import() {
+    mcow_load
+    mcow_site_ok || { warn "Übernahme braucht die Webseite auf diesem Server."; return 1; }
+    local boxes uid addr state n=0 bad=0 old web q date
+    boxes=$(mcow_site boxes 2>/dev/null) || { warn "Liste der Postfächer nicht gelesen."; return 1; }
+    [ -n "$boxes" ] || { warn "Noch keine Postfächer in Mailcow – zuerst: ghostnode mailcow sync"; return 1; }
+    install -d -m 0750 -o root -g "$APP_USER" "$(dirname "$MCOW_IMPORT_DIR")" 2>/dev/null || true
+    install -d -m 0750 -o "$APP_USER" -g "$APP_USER" "$MCOW_IMPORT_DIR"
+    mcow_site maildir --dir="$MCOW_IMPORT_DIR" >>"$MCOW_LOG" 2>&1 || warn "Mails aus der Datenbank der Webseite nicht vollständig bereitgestellt – Protokoll: $MCOW_LOG"
+    chmod -R a+rX "$MCOW_IMPORT_DIR" 2>/dev/null || true   # im Container liest der Benutzer vmail (5000); von außen schützt /var/lib/ghostnode (0750)
+    local ov=$MCOW_DIR/docker-compose.override.yml
+    if [ -f "$ov" ] && ! grep -q 'erzeugt von ghostnode-root.sh' "$ov"; then warn "Eigene docker-compose.override.yml in $MCOW_DIR – Übernahme übersprungen (Ordner /ghostnode-import dort selbst einhängen)."; return 1; fi
+    if [ "$(mcow_override_text)" != "$(cat "$ov" 2>/dev/null || true)" ]; then mcow_override_text > "$ov"; chmod 640 "$ov"; mcow_run_log mcow_dc up -d dovecot-mailcow || { warn "Dovecot-Container nicht neu erstellt – Protokoll: $MCOW_LOG"; return 1; }; sleep "${MCOW_WAIT_SLEEP:-5}"; fi
+    while read -r uid addr state; do
+        [[ "$uid" =~ ^[1-9][0-9]{0,9}$ ]] && [[ "$addr" =~ ^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?@[a-z0-9.-]{4,200}$ ]] && [ "${state:-0}" != 0 ] || continue
+        old=$MCOW_VMAIL_OLD/u$uid/Maildir; web=$MCOW_IMPORT_DIR/$addr/Maildir; q=(all)
+        if [ -d "$old" ]; then
+            mcow_run_log mcow_dc exec -T dovecot-mailcow doveadm import -s -u "$addr" "maildir:/ghostnode-import/vmail/u$uid/Maildir" "" all || { bad=$((bad+1)); continue; }
+            # Mails, die schon als Kopie im alten Maildir lagen, nicht ein zweites Mal aus der Datenbank holen: nur was älter ist als dessen älteste Mail
+            date=$(find "$old/cur" "$old/new" -type f -printf '%T@\n' 2>/dev/null | sort -n | head -1 | cut -d. -f1)
+            if [[ "$date" =~ ^[0-9]{6,12}$ ]]; then q=(BEFORE "$(LC_ALL=C date -d "@$date" '+%d-%b-%Y')"); fi
+        fi
+        if [ -d "$web/cur" ] && [ -n "$(ls -A "$web/cur" 2>/dev/null)" ]; then
+            mcow_run_log mcow_dc exec -T dovecot-mailcow doveadm import -s -u "$addr" "maildir:/ghostnode-import/web/$addr/Maildir" "" "${q[@]}" || { bad=$((bad+1)); continue; }
+        fi
+        n=$((n+1))
+    done <<<"$boxes"
+    MCOW_IMPORTED=$(date +%s); mcow_save
+    if [ "$bad" = 0 ]; then ok "Alte Mails übernommen: $n Postfächer (Quelle bleibt unverändert: $MCOW_VMAIL_OLD, Postfach der Webseite)"
+    else warn "Alte Mails: $n Postfächer übernommen, $bad mit Fehlern – Protokoll: $MCOW_LOG; erneut: ghostnode mailcow import"; return 1; fi
+}
+
+# ---- Backup: Mailcows eigenes Sicherungs-Script (helper-scripts/backup_and_restore.sh) im täglichen ghostnode-backup
+mcow_backup_hook_text() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner). Wiederherstellen: server/ROOTSERVER.md → Mailcow.
+if [ -f $MCOW_CONF ] && [ -x $MCOW_DIR/helper-scripts/backup_and_restore.sh ]; then
+    mkdir -p "\$W/mailcow"
+    WAS="crypt redis rspamd postfix mysql"
+    if grep -q "^MCOW_VMAIL_BACKUP='1'" $MCOW_CONF; then WAS="\$WAS vmail"; fi
+    { MAILCOW_BACKUP_LOCATION="\$W/mailcow" THREADS=2 $MCOW_DIR/helper-scripts/backup_and_restore.sh backup \$WAS >/dev/null 2>&1 \\
+      && tar -czf "\$W/mailcow-einstellungen.tar.gz" -C $CONF_DIR $(basename "$MCOW_CONF") $(basename "$MCOW_ENV") -C $MCOW_DIR mailcow.conf; } \\
+        || { echo "Mailcow-Backup fehlgeschlagen (laufen die Container? ghostnode mailcow status)" >&2; MAILCOW_BACKUP_FEHLER=1; }
+fi
+EOF
+}
+mcow_backup_hook() {
+    install -d -m 0750 "$CONF_DIR/backup.d"
+    mcow_backup_hook_text > "$CONF_DIR/backup.d/mailcow.sh"; chmod 640 "$CONF_DIR/backup.d/mailcow.sh"
+    ok "tägliches Backup enthält Mailcow (Datenbank, Schlüssel, Einstellungen$([ "$MCOW_VMAIL_BACKUP" = 1 ] && echo ', Postfächer' || echo ' – ohne Postfächer: MCOW_VMAIL_BACKUP=1 in mailcow.conf'))"
+}
+mcow_backup_fresh() {   # gibt es ein Backup, das höchstens MCOW_BACKUP_MAX_AGE Sekunden alt ist?
+    local f age
+    f=$(ls -t "$MCOW_BACKUP_DIR"/ghostnode-* 2>/dev/null | head -1) || true
+    [ -n "$f" ] && [ -s "$f" ] || return 1
+    age=$(( $(date +%s) - $(stat -c %Y "$f" 2>/dev/null || echo 0) ))
+    [ "$age" -ge 0 ] && [ "$age" -le "$MCOW_BACKUP_MAX_AGE" ]
+}
+
+# ---- Firewall: Mail-Ports bleiben System-Ports; Docker-Kette (DOCKER-USER) lässt sie nach dem Umschalten von außen durch
+mcow_port_busy() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
+mcow_fw() {   # mcow_fw AN(0|1)
+    local p f=${DOCKER_PORTS_CONF:-/etc/ghostnode/docker-ports.conf} tmp
+    if command -v ufw >/dev/null 2>&1; then
+        if [ "${1:-0}" = 1 ]; then
+            local have; have=$(ufw status 2>/dev/null || true)
+            for p in "${MCOW_LIVE_PORTS[@]}"; do
+                grep -qE "^$p/tcp +ALLOW" <<<"$have" && continue   # Regel des bisherigen Stacks – bleibt unverändert
+                if ufw allow "$p/tcp" comment 'Mailcow' >/dev/null 2>&1; then [[ " ${MCOW_UFW_ADDED:-} " == *" $p "* ]] || MCOW_UFW_ADDED="${MCOW_UFW_ADDED:+$MCOW_UFW_ADDED }$p"; else warn "ufw-Regel für Port $p nicht gesetzt."; fi
+            done
+        else
+            for p in ${MCOW_UFW_ADDED:-}; do [[ "$p" =~ ^[0-9]{1,5}$ ]] && { ufw delete allow "$p/tcp" >/dev/null 2>&1 || true; }; done   # nur, was Mailcow selbst geöffnet hat
+            MCOW_UFW_ADDED=""
+        fi
+        mcow_save
+    fi
+    [ -f "$f" ] || { [ "${1:-0}" = 1 ] && declare -F setup_docker_fw >/dev/null && setup_docker_fw; }
+    if [ -f "$f" ]; then
+        tmp=$(mktemp "$f.XXXXXX")
+        grep -v ' # gn-mailcow$' "$f" > "$tmp" || true
+        if [ "${1:-0}" = 1 ]; then for p in "${MCOW_LIVE_PORTS[@]}"; do echo "$p/tcp # gn-mailcow" >> "$tmp"; done; fi
+        chmod 644 "$tmp"; mv -f "$tmp" "$f"
+        if declare -F setup_docker_fw >/dev/null; then setup_docker_fw >/dev/null 2>&1 || warn "Docker-Firewall nicht neu geschrieben – ghostnode update --only=fw"; fi
+    fi
+    FW_PROT_CACHE=""
+    return 0
+}
+
+# ---- System-Mails (Webseite, Panel, Mastodon) über no-reply@ per Submission; vorherige Einstellungen bleiben für „zurueck“ erhalten
+mcow_msmtp_text() {
+    local pw; pw=$(mcow_env_get MCOW_NOREPLY_PASS)
+    cat <<EOF
+# erzeugt von ghostnode-root.sh (ghostnode mailcow umschalten) – System-Mails über Mailcow als no-reply@$MCOW_DOMAIN
+defaults
+auth on
+tls on
+tls_starttls on
+tls_trust_file /etc/ssl/certs/ca-certificates.crt
+syslog LOG_MAIL
+account default
+host $MCOW_HOST
+port 587
+from no-reply@$MCOW_DOMAIN
+user no-reply@$MCOW_DOMAIN
+password "$pw"
+EOF
+}
+mcow_prev_put() {   # mcow_prev_put SCHLÜSSEL (Wert in GN_V) – einmal merken, nie überschreiben (damit „zurueck“ den Stand VOR Mailcow kennt)
+    grep -q "^$1=" "$MCOW_PREV" 2>/dev/null && return 0
+    ( umask 077; printf '%s=%s\n' "$1" "$(printf '%s' "$GN_V" | base64 -w0)" >> "$MCOW_PREV" )
+}
+mcow_prev_get() { [ -f "$MCOW_PREV" ] || return 1; local v; v=$(sed -n "s/^$1=//p" "$MCOW_PREV" | head -1); grep -q "^$1=" "$MCOW_PREV" || return 1; printf '%s' "$v" | base64 -d 2>/dev/null; }
+mcow_sysmail() {   # mcow_sysmail AN(0|1)
+    local k v pw
+    if [ "${1:-0}" = 1 ]; then
+        if [ -f "$MCOW_MSMTPRC" ] && ! grep -q 'ghostnode mailcow umschalten' "$MCOW_MSMTPRC"; then cp -a "$MCOW_MSMTPRC" "$MCOW_MSMTPRC.vor-mailcow"; fi
+        command -v msmtp >/dev/null 2>&1 || apt-get install -y -qq msmtp >/dev/null 2>&1 || true
+        ( umask 077; mcow_msmtp_text > "$MCOW_MSMTPRC.tmp" ); chown root:"$APP_USER" "$MCOW_MSMTPRC.tmp" 2>/dev/null || true; chmod 640 "$MCOW_MSMTPRC.tmp"; mv -f "$MCOW_MSMTPRC.tmp" "$MCOW_MSMTPRC"
+        ok "System-Mails der Webseite → $MCOW_HOST:587 als no-reply@$MCOW_DOMAIN"
+        if declare -F pel_installed >/dev/null && pel_installed && [ -f "${PEL_DIR:-/nonexistent}/.env" ]; then
+            for k in MAIL_MAILER MAIL_HOST MAIL_PORT MAIL_SCHEME MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS; do GN_V=$(pel_env_get "$k") mcow_prev_put "PEL_$k"; done
+            pw=$(mcow_env_get MCOW_NOREPLY_PASS)
+            pel_env_set MAIL_MAILER smtp; pel_env_set MAIL_HOST "$MCOW_HOST"; pel_env_set MAIL_PORT 587; pel_env_set MAIL_SCHEME smtp
+            pel_env_set MAIL_USERNAME "no-reply@$MCOW_DOMAIN"; pel_env_set MAIL_PASSWORD "$pw"; pel_env_set MAIL_FROM_ADDRESS "no-reply@$MCOW_DOMAIN"
+            pel_artisan optimize:clear --no-interaction >/dev/null 2>&1 || true; pel_artisan queue:restart --no-interaction >/dev/null 2>&1 || true
+            ok "Panel-Mail → Mailcow (no-reply@$MCOW_DOMAIN)"
+        fi
+        if declare -F mstdn_installed >/dev/null && mstdn_installed && [ -f "${MSTDN_ENV:-/nonexistent}" ]; then
+            for k in SMTP_SERVER SMTP_PORT SMTP_LOGIN SMTP_PASSWORD SMTP_FROM_ADDRESS SMTP_AUTH_METHOD SMTP_OPENSSL_VERIFY_MODE SMTP_ENABLE_STARTTLS SMTP_TLS SMTP_SSL; do GN_V=$(mstdn_env_get "$k") mcow_prev_put "MSTDN_$k"; done
+            pw=$(mcow_env_get MCOW_NOREPLY_PASS)
+            mstdn_env_put SMTP_SERVER "$MCOW_HOST" || true; mstdn_env_put SMTP_PORT 587 || true; mstdn_env_put SMTP_LOGIN "no-reply@$MCOW_DOMAIN" || true
+            mstdn_env_put SMTP_PASSWORD "$pw" || true; mstdn_env_put SMTP_FROM_ADDRESS "no-reply@$MCOW_DOMAIN" || true; mstdn_env_put SMTP_AUTH_METHOD plain || true
+            mstdn_env_put SMTP_OPENSSL_VERIFY_MODE peer || true; mstdn_env_put SMTP_ENABLE_STARTTLS always || true; mstdn_env_put SMTP_TLS "" || true; mstdn_env_put SMTP_SSL "" || true
+            ( mstdn_load; pf_mstdn_vars; mstdn_files; mstdn_run_log mstdn_dc up -d --remove-orphans ) || warn "Mastodon nicht neu gestartet – ghostnode mastodon install"
+            ok "Mastodon-Mail → Mailcow (no-reply@$MCOW_DOMAIN, über das Mailcow-Netz)"
+        fi
+    else
+        if [ -f "$MCOW_MSMTPRC.vor-mailcow" ]; then mv -f "$MCOW_MSMTPRC.vor-mailcow" "$MCOW_MSMTPRC"; ok "msmtp wieder wie vor dem Umschalten"
+        elif grep -q 'ghostnode mailcow umschalten' "$MCOW_MSMTPRC" 2>/dev/null; then rm -f "$MCOW_MSMTPRC"; if declare -F setup_mail >/dev/null && want mail; then ( setup_mail ) || true; fi; fi
+        if declare -F pel_installed >/dev/null && pel_installed && [ -f "${PEL_DIR:-/nonexistent}/.env" ] && [ "$(pel_env_get MAIL_HOST)" = "$MCOW_HOST" ]; then
+            for k in MAIL_MAILER MAIL_HOST MAIL_PORT MAIL_SCHEME MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS; do if v=$(mcow_prev_get "PEL_$k"); then pel_env_set "$k" "$v"; fi; done
+            pel_artisan optimize:clear --no-interaction >/dev/null 2>&1 || true; pel_artisan queue:restart --no-interaction >/dev/null 2>&1 || true
+            ok "Panel-Mail wieder wie vor dem Umschalten"
+        fi
+        if declare -F mstdn_installed >/dev/null && mstdn_installed && [ -f "${MSTDN_ENV:-/nonexistent}" ] && [ "$(mstdn_env_get SMTP_SERVER)" = "$MCOW_HOST" ]; then
+            for k in SMTP_SERVER SMTP_PORT SMTP_LOGIN SMTP_PASSWORD SMTP_FROM_ADDRESS SMTP_AUTH_METHOD SMTP_OPENSSL_VERIFY_MODE SMTP_ENABLE_STARTTLS SMTP_TLS SMTP_SSL; do if v=$(mcow_prev_get "MSTDN_$k"); then mstdn_env_put "$k" "$v" || true; fi; done
+            ( mstdn_load; pf_mstdn_vars; mstdn_files; mstdn_run_log mstdn_dc up -d --remove-orphans ) || warn "Mastodon nicht neu gestartet – ghostnode mastodon install"
+            ok "Mastodon-Mail wieder wie vor dem Umschalten"
+        fi
+    fi
+    return 0
+}
+
+# ---- alter Stack: nur anhalten/wieder starten – Pakete, Einstellungen, Maildirs und die Mails der Webseite bleiben unangetastet
+mcow_old_stop() {
+    local u act="" sites="" n
+    for u in "${MCOW_OLD_UNITS[@]}"; do if is_active "$u"; then act+="${act:+ }$u"; fi; done
+    for n in "$(basename "${RCW_SITE:-ghostnode-webmail.conf}")" "$(basename "${MP_AUTO_SITE:-ghostnode-mailauto.conf}")"; do mcow_site_enabled "$n" && sites+="${sites:+ }$n"; done
+    [ -n "${MCOW_WAS_ACTIVE:-}" ] || MCOW_WAS_ACTIVE=${act:-keine}
+    [ -n "${MCOW_WAS_SITES:-}" ] || MCOW_WAS_SITES=${sites:-keine}
+    mcow_save
+    for u in $act; do
+        svc stop "$u" >/dev/null 2>&1 || true
+        if [ "${HAS_SYSTEMD:-0}" = 1 ]; then systemctl disable "$u" >/dev/null 2>&1 || true; fi
+    done
+    [ -f "${MAIL_CRON:-/nonexistent}" ] && mv -f "$MAIL_CRON" "$MAIL_CRON.pause"   # Namen mit Punkt übergeht cron – kein „postfix reload“ alle 2 min
+    ok "Bisheriger Mail-Stack angehalten (${act:-lief nicht}) – nichts gelöscht, nichts deinstalliert"
+}
+mcow_old_start() {
+    local u n
+    [ -f "${MAIL_CRON:-/nonexistent}.pause" ] && mv -f "$MAIL_CRON.pause" "$MAIL_CRON"
+    for u in ${MCOW_WAS_ACTIVE:-}; do
+        [ "$u" = keine ] && continue
+        if [ "${HAS_SYSTEMD:-0}" = 1 ]; then systemctl enable "$u" >/dev/null 2>&1 || true; fi
+        svc start "$u" >/dev/null 2>&1 || warn "$u startet nicht – journalctl -u $u"
+    done
+    for n in ${MCOW_WAS_SITES:-}; do
+        [ "$n" = keine ] && continue
+        [ -f "$MCOW_NGINX_DIR/sites-available/$n" ] && ln -sf "$MCOW_NGINX_DIR/sites-available/$n" "$MCOW_NGINX_DIR/sites-enabled/$n"
+    done
+    ok "Bisheriger Mail-Stack läuft wieder (${MCOW_WAS_ACTIVE:-nichts})"
+}
+
+mcow_switch() {   # ghostnode mailcow umschalten
+    mcow_installed || die "Mailcow ist hier nicht eingerichtet – zuerst: ghostnode mailcow install"
+    mcow_load
+    [ "$MCOW_STAGE" != live ] || { ok "Mailcow hat die Mail-Ports schon (umgeschaltet am $(date -d "@${MCOW_SWITCHED:-0}" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?'))."; return 0; }
+    [ "${MCOW_INSTALLED:-}" = "$MCOW_VERSION" ] || die "Mailcow ist nicht fertig eingerichtet – zuerst: ghostnode mailcow install"
+    mcow_cert_src >/dev/null || die "Für $MCOW_HOST gibt es noch kein gültiges Zertifikat – zuerst DNS + ghostnode certs, dann ghostnode mailcow install. Nichts umgeschaltet."
+    mcow_api GET get/status/version >/dev/null 2>&1 || die "Die Mailcow-API antwortet nicht – ghostnode mailcow status. Nichts umgeschaltet."
+    mcow_backup_fresh || die "Vor dem Umschalten bitte ein frisches Backup: ghostnode backup (höchstens $((MCOW_BACKUP_MAX_AGE / 3600)) Stunden alt). Nichts umgeschaltet."
+    if [ "${YES:-0}" != 1 ]; then
+        [ -t 0 ] || die "Zum Umschalten bitte im Terminal ausführen oder --yes angeben."
+        echo "  ⚠ Danach nimmt Mailcow alle Mails an (Ports ${MCOW_LIVE_PORTS[*]}). Postfix, Dovecot, rspamd und der bisherige Webmailer werden angehalten"
+        echo "    (nicht gelöscht). Bisherige App-Passwörter der Webseite gelten dann nicht mehr – neue gibt es in der Mailcow-Oberfläche. Zurück: ghostnode mailcow zurueck"
+        local a; read -r -p "  Jetzt auf Mailcow umschalten? Tippe UMSCHALTEN: " a; [ "$a" = UMSCHALTEN ] || die "Abgebrochen – nichts geändert."
+    fi
+    step "Mailcow übernimmt die Mail-Ports – $MCOW_HOST"
+    ( mcow_sync ) || die "Abgleich der Postfächer fehlgeschlagen – nichts umgeschaltet."
+    ( mcow_dkim_import ) || warn "DKIM bitte vor dem Umschalten prüfen (siehe oben)."
+    ( mcow_import ) || warn "Alte Mails nicht vollständig übernommen – nachholen mit: ghostnode mailcow import (die Quelle bleibt erhalten)"
+    mcow_old_stop
+    local p busy=""
+    for p in "${MCOW_LIVE_PORTS[@]}"; do if mcow_port_busy "$p"; then busy+=" $p"; fi; done
+    if [ -n "$busy" ]; then mcow_old_start; MCOW_WAS_ACTIVE=""; MCOW_WAS_SITES=""; mcow_save; die "Port(s)$busy sind noch belegt (ss -ltnp) – alter Stack läuft wieder, nichts umgeschaltet."; fi
+    MCOW_STAGE=live; mcow_conf_apply live || true
+    if ! mcow_up; then
+        MCOW_STAGE=parallel; mcow_conf_apply parallel || true; mcow_up || true; mcow_old_start; MCOW_WAS_ACTIVE=""; MCOW_WAS_SITES=""; mcow_save
+        die "Mailcow ließ sich nicht an die Mail-Ports binden – alter Stack läuft wieder (Protokoll: $MCOW_LOG)."
+    fi
+    MCOW_SWITCHED=$(date +%s); mcow_save
+    mcow_env_write live
+    mcow_fw 1
+    mcow_nginx || warn "nginx für $MCOW_HOST nicht umgestellt – ghostnode mailcow install"
+    mcow_sysmail 1
+    if mcow_site_ok && [ -f "$WEB_DIR/tools/mailprog.php" ]; then ( cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/mailprog.php" set --programme=0 --webmail= >/dev/null 2>&1 ) || true; fi
+    mcow_state
+    ok "Umgeschaltet: Mailcow nimmt jetzt Mails an. Prüfen: ghostnode mailcow status · ghostnode mail check · Testmail von außen."
+    echo "  Zurück (alter Stack wieder aktiv, Mailcow läuft parallel weiter): ghostnode mailcow zurueck"
+}
+mcow_back() {   # ghostnode mailcow zurueck
+    mcow_installed || die "Mailcow ist hier nicht eingerichtet."
+    mcow_load
+    [ "$MCOW_STAGE" = live ] || { ok "Der bisherige Mail-Stack ist aktiv – nichts zurückzuschalten."; return 0; }
+    if [ "${YES:-0}" != 1 ]; then
+        [ -t 0 ] || die "Zum Zurückschalten bitte im Terminal ausführen oder --yes angeben."
+        echo "  ⚠ Mails, die seit dem Umschalten nur in Mailcow angekommen sind, bleiben dort (Weboberfläche über den SSH-Tunnel, siehe ROOTSERVER.md)."
+        local a; read -r -p "  Zurück zum bisherigen Mail-Stack? Tippe ZURUECK: " a; [ "$a" = ZURUECK ] || die "Abgebrochen – nichts geändert."
+    fi
+    step "Zurück zum bisherigen Mail-Stack"
+    MCOW_STAGE=parallel; mcow_conf_apply parallel || true
+    mcow_up || warn "Mailcow nicht neu gebunden – Protokoll: $MCOW_LOG"
+    local p busy=""
+    for p in "${MCOW_LIVE_PORTS[@]}"; do if mcow_port_busy "$p"; then busy+=" $p"; fi; done
+    [ -z "$busy" ] || warn "Port(s)$busy sind noch belegt – der alte Stack startet evtl. nicht (ss -ltnp)."
+    mcow_save
+    mcow_env_write parallel
+    mcow_fw 0
+    rm -f "$MCOW_NGINX_DIR/sites-enabled/$MCOW_SITE"
+    mcow_sysmail 0
+    mcow_old_start
+    ( mcow_nginx ) || true
+    if command -v nginx >/dev/null 2>&1 && nginx -t >/dev/null 2>&1; then svc reload nginx 2>/dev/null || true; fi
+    if mcow_site_ok && [ -f "$WEB_DIR/tools/mailprog.php" ]; then
+        local args=()
+        declare -F mp_on >/dev/null && mp_on && args+=(--programme=1)
+        declare -F rcw_on >/dev/null && rcw_on && args+=(--webmail="https://$MCOW_HOST")
+        [ ${#args[@]} -eq 0 ] || ( cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/mailprog.php" set "${args[@]}" >/dev/null 2>&1 ) || true
+    fi
+    MCOW_WAS_ACTIVE=""; MCOW_WAS_SITES=""; mcow_save
+    mcow_state
+    ok "Zurückgeschaltet: der bisherige Stack nimmt wieder Mails an; Mailcow läuft parallel weiter (nur 127.0.0.1). Erneut: ghostnode mailcow umschalten"
+}
+
+mcow_state() {   # Stand für Admin → Server (ohne Geheimnisse)
+    install -d -m 0750 -o root -g "$APP_USER" /var/lib/ghostnode 2>/dev/null || true
+    local f=${MCOW_STATE:-/var/lib/ghostnode/mailcow.json}
+    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","stage":"%s","oidc":%s,"imported":%s,"switched":%s,"updated":%s}\n' \
+        "$MCOW_HOST" "$MCOW_DOMAIN" "${MCOW_INSTALLED:-?}" "$MCOW_STAGE" "$([ "$MCOW_OIDC" = 1 ] && echo true || echo false)" "${MCOW_IMPORTED:-0}" "${MCOW_SWITCHED:-0}" "$(date +%s)" > "$f.tmp"
+    chown root:"$APP_USER" "$f.tmp" 2>/dev/null || true; chmod 640 "$f.tmp"; mv -f "$f.tmp" "$f"
+}
+mcow_services() { echo "unbound-mailcow mysql-mailcow redis-mailcow rspamd-mailcow php-fpm-mailcow sogo-mailcow dovecot-mailcow postfix-mailcow nginx-mailcow"; }
+mcow_check() {   # für „ghostnode check“: Container, API, Zertifikat, Ports – nie eine Anmeldung mit echten Konten
+    mcow_load
+    local s run p
+    run=$(mcow_dc ps --status running --services 2>/dev/null || true)
+    for s in $(mcow_services); do grep -qx "$s" <<<"$run" || fail "Mailcow-Container „$s“ läuft nicht (ghostnode mailcow logs)"; done
+    if mcow_api GET get/status/version >/dev/null 2>&1; then ok "Mailcow-API antwortet (127.0.0.1:$MCOW_HTTP_PORT)"; else fail "Mailcow-API antwortet nicht (ghostnode mailcow logs)"; fi
+    if mcow_cert_src >/dev/null; then ok "Zertifikat für $MCOW_HOST"; else warn "Mailcow noch ohne gültiges Zertifikat ($MCOW_HOST)"; fi
+    if [ "$MCOW_STAGE" = live ]; then
+        for p in "${MCOW_LIVE_PORTS[@]}"; do mcow_port_busy "$p" || fail "Mail-Port $p ist nicht offen (Mailcow sollte ihn halten)"; done
+        if ss -ltnH 'sport = :25' 2>/dev/null | grep -q '\[::\]\|\*:25'; then fail "Port 25 lauscht auch über IPv6 – mit ENABLE_IPV6=false wäre das ein offenes Relay. Bindungen in $MCOW_DIR/mailcow.conf prüfen (0.0.0.0:25)."; fi
+        for s in postfix dovecot; do if is_active "$s"; then warn "$s (alter Stack) läuft trotz Mailcow – ghostnode mailcow status"; fi; done
+    else ok "Mailcow läuft parallel (Mail-Ports nur 127.0.0.1) – Umschalten: ghostnode mailcow umschalten"; fi
+    return 0
+}
+mcow_status() {
+    if ! mcow_installed; then echo "Mailcow: nicht eingerichtet – ghostnode mailcow install (optional, ersetzt in Stufen den eigenen Mail-Stack; RAM ≥ 6 GB)"; return 0; fi
+    mcow_load
+    echo "${c_b}Mailcow${c_0}  https://$MCOW_HOST"
+    echo "  Version:    ${MCOW_INSTALLED:-?} (fest: $MCOW_VERSION, Commit ${MCOW_COMMIT:0:12})"
+    echo "  Stufe:      $([ "$MCOW_STAGE" = live ] && echo "umgeschaltet – Mailcow hält die Ports ${MCOW_LIVE_PORTS[*]} (seit $(date -d "@${MCOW_SWITCHED:-0}" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?'))" || echo 'parallel – Mail-Ports nur 127.0.0.1 (10025/10465/10587/10993/10995/14190); der bisherige Stack nimmt die Mails an')"
+    echo "  Anmeldung:  $([ "$MCOW_OIDC" = 1 ] && echo 'mit GhostNode (Rechte mail.webmail / mail.send)' || echo 'noch nicht eingerichtet (braucht das Zertifikat)')"
+    echo "  Übernahme:  $([ "${MCOW_IMPORTED:-0}" -gt 0 ] 2>/dev/null && date -d "@$MCOW_IMPORTED" '+alte Mails zuletzt am %d.%m.%Y %H:%M' || echo 'alte Mails noch nicht übernommen (ghostnode mailcow import)')"
+    echo "  Zertifikat: $(mcow_cert_src 2>/dev/null || echo 'fehlt (vorläufiges, selbst erzeugtes)')"
+    echo "  Backup:     täglich über $CONF_DIR/backup.d/mailcow.sh$([ "$MCOW_VMAIL_BACKUP" = 1 ] && echo ' (mit Postfächern)' || echo ' (ohne Postfächer)')"
+    if mcow_site_ok; then mcow_site status 2>/dev/null | sed 's/^/  Webseite:   /' || true; fi
+    local run s; run=$(mcow_dc ps --status running --services 2>/dev/null || true)
+    for s in $(mcow_services); do printf '  %-20s %s\n' "$s" "$(grep -qx "$s" <<<"$run" && echo läuft || echo aus)"; done
+    [ "$MCOW_STAGE" = live ] || echo "  Nächste Schritte: ghostnode mailcow sync → ghostnode mailcow import → ghostnode backup → ghostnode mailcow umschalten"
+}
+
+mcow_preflight() {
+    [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+    mcow_pins_ok || die "Mailcow ist nicht fest eingetragen (MCOW_VERSION + MCOW_COMMIT oben im Script) – nichts installiert."
+    want web || die "Die Webseite läuft nicht auf diesem Server – Mailcow gehört zum Postfach der Webseite."
+    mail_domain_ok "$MCOW_DOMAIN" || die "Ungültige Mail-Domain: $MCOW_DOMAIN"
+    mcow_host_ok "$MCOW_HOST" || die "Ungültiger Name für Mailcow: $MCOW_HOST (erwartet mail.$MCOW_DOMAIN)."
+    command -v nginx >/dev/null || die "nginx fehlt – zuerst: $0 install"
+    [ "${HAS_SYSTEMD:-0}" = 1 ] || warn "Ohne systemd (Container?) startet Mailcow nicht automatisch – nur zum Testen."
+    case "$(dpkg --print-architecture 2>/dev/null)" in amd64|arm64) ;; *) die "Mailcow-Abbilder gibt es nur für amd64/arm64." ;; esac
+    local mem free p
+    mem=$(awk '/^MemTotal:/{print int($2/1024)}' "${MCOW_MEMINFO:-/proc/meminfo}" 2>/dev/null || echo 0)
+    [ "${mem:-0}" -ge "$MCOW_MIN_RAM_MB" ] || die "Nur ${mem:-?} MB RAM – Mailcow braucht mindestens 6 GB (mit ClamAV 8 GB). Nichts installiert."
+    free=$(df -Pm /var/lib 2>/dev/null | awk 'NR==2{print $4}' || echo 0)
+    [ "${free:-0}" -ge 20480 ] || warn "Nur $(( ${free:-0} / 1024 )) GB frei unter /var/lib – für Mailcow (Abbilder + Postfächer) sind ≥ 20 GB empfohlen."
+    if ! mcow_installed; then
+        for p in "$MCOW_HTTP_PORT" "$MCOW_HTTPS_PORT" 10025 10465 10587 10143 10993 10110 10995 14190; do
+            mcow_port_busy "$p" && die "Port $p (für Mailcow, nur 127.0.0.1) ist schon belegt – nichts installiert."
+        done
+    fi
+    return 0
+}
+mcow_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen – läuft immer in der aktuellen Stufe weiter (nie von selbst umschalten)
+    mcow_load
+    local fresh=0; mcow_installed || fresh=1
+    mcow_preflight
+    step "Mailcow $MCOW_VERSION – $MCOW_HOST ($([ "$MCOW_STAGE" = live ] && echo umgeschaltet || echo 'parallel zum bisherigen Mail-Stack'))"
+    if [ "$fresh" = 0 ] && [ "${MCOW_INSTALLED:-}" != "$MCOW_VERSION" ] && [ -x "$MCOW_BACKUP_BIN" ]; then
+        local brc=0; run_backup "$MCOW_BACKUP_BIN" || brc=$?
+        case $brc in
+            0) ok "Backup vor dem Mailcow-Update" ;;
+            3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Mailcow-Update läuft weiter." ;;
+            *) printf '%s\n' "${GN_BACKUP_OUT:-}" | sed 's/^/    /' >&2
+               die "Backup fehlgeschlagen (Code $brc, Grund oben) – Mailcow-Update abgebrochen (nichts verändert)." ;;
+        esac
+    fi
+    mstdn_docker
+    command -v git >/dev/null 2>&1 || apt-get install -y -qq git >/dev/null
+    mcow_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode mailcow install“ setzt fort)
+    mcow_fetch
+    mcow_env_write "$MCOW_STAGE"
+    mcow_conf_apply "$MCOW_STAGE" || true
+    mcow_cert_get
+    mcow_certs
+    if [ "${MCOW_INSTALLED:-}" != "$MCOW_VERSION" ]; then
+        mcow_run_log mcow_dc pull -q || die "Mailcow-Abbilder nicht ladbar (ghcr.io erreichbar?) – Protokoll: $MCOW_LOG"
+        ok "Abbilder geladen (wie in docker-compose.yml des geprüften Commits festgelegt)"
+    fi
+    mcow_up || die "Mailcow startet nicht – Protokoll: $MCOW_LOG; ghostnode mailcow logs"
+    mcow_api_wait || die "Die Mailcow-API antwortet nicht (erster Start braucht einige Minuten) – später erneut: ghostnode mailcow install"
+    mcow_admin_pw || die "Mailcow läuft (nur 127.0.0.1), wird aber erst nach außen freigegeben, wenn das Start-Passwort ersetzt ist."
+    MCOW_INSTALLED=$MCOW_VERSION; mcow_save
+    ( mcow_nginx ) || true
+    if mcow_site_ok && [ -f "$WEB_DIR/tools/inbox-deliver.php" ] && ! pf_mail_on; then   # ohne bisherigen Mailserver: Domain der Adressen in der Webseite setzen
+        ( cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/inbox-deliver.php" --set-mail-domain="$MCOW_DOMAIN" >/dev/null 2>&1 ) || warn "Mail-Domain nicht in der Webseite gespeichert."
+    fi
+    mcow_oidc
+    ( mcow_sync ) || true
+    ( mcow_dkim_import ) || true
+    mcow_backup_hook
+    if [ "$MCOW_STAGE" = live ]; then mcow_fw 1; fi
+    mcow_state
+    mcow_check
+    if [ "$fresh" = 1 ]; then
+        echo
+        echo "  ${c_b}Mailcow läuft parallel${c_0} – von außen hat sich nichts geändert. Weiter in dieser Reihenfolge:"
+        echo "   1. Webseite → Admin → Rollen: Rechte „mail.webmail“/„mail.send“ (Postfach mit Anmeldung) und „mail.admin“ (Admin-Postfach) vergeben."
+        echo "   2. ghostnode mailcow sync      Postfächer, Aliasse, Admin-Postfach anlegen (läuft danach alle 5 min von selbst)"
+        echo "   3. ghostnode mailcow import    alte Mails übernehmen (wiederholbar, Quelle bleibt)"
+        echo "   4. ghostnode backup && ghostnode mailcow umschalten     · zurück jederzeit: ghostnode mailcow zurueck"
+        echo "  Zugang zur Mailcow-Verwaltung (Benutzer admin): $MCOW_ADMIN_FILE – dort Zwei-Faktor einrichten. Einzelheiten: server/ROOTSERVER.md → Mailcow"
+    fi
+}
+mcow_remove() {   # Container + nginx + Dienst weg – Postfächer (Docker-Volumes), Schlüssel und Einstellungen bleiben; nur im parallelen Betrieb
+    mcow_installed || die "Mailcow ist hier nicht eingerichtet."
+    mcow_load
+    [ "$MCOW_STAGE" != live ] || die "Mailcow hält gerade die Mail-Ports – zuerst: ghostnode mailcow zurueck"
+    if [ "${YES:-0}" != 1 ]; then
+        [ -t 0 ] || die "Zum Entfernen bitte im Terminal ausführen oder --yes angeben."
+        local a; read -r -p "  Mailcow abschalten und entfernen? Postfächer (Docker-Volumes) und Schlüssel bleiben. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
+    fi
+    step "Mailcow entfernen"
+    if [ -x "$MCOW_BACKUP_BIN" ]; then
+        local brc=0; run_backup "$MCOW_BACKUP_BIN" || brc=$?
+        if [ "$brc" = 0 ] || [ "$brc" = 3 ]; then ok "Backup vorher ($MCOW_BACKUP_DIR)"; else warn "Backup fehlgeschlagen – weiter, Daten bleiben ohnehin."; fi
+    fi
+    if [ "${HAS_SYSTEMD:-0}" = 1 ]; then systemctl disable "$MCOW_UNIT" >/dev/null 2>&1 || true; rm -f "$MCOW_UNIT_DIR/$MCOW_UNIT.service"; systemctl daemon-reload; fi
+    [ -f "$MCOW_DIR/docker-compose.yml" ] && { mcow_run_log mcow_dc down --remove-orphans || warn "Container nicht sauber gestoppt – docker ps prüfen."; }   # ohne -v: die Volumes (Postfächer, Datenbank) bleiben
+    rm -f "$MCOW_NGINX_DIR/sites-enabled/$MCOW_SITE" "$MCOW_NGINX_DIR/sites-available/$MCOW_SITE" "$MCOW_CERT_HOOK" "$CONF_DIR/backup.d/mailcow.sh" "${MCOW_STATE:-/var/lib/ghostnode/mailcow.json}"
+    if command -v nginx >/dev/null 2>&1 && nginx -t >/dev/null 2>&1; then svc reload nginx 2>/dev/null || true; fi
+    if ! { declare -F rcw_on >/dev/null && rcw_on; }; then if declare -F rcw_front >/dev/null; then ( MAIL_HOST=$MCOW_HOST; rcw_front 0 ) || true; fi; fi
+    if mcow_site_ok; then mcow_site oidc remove >/dev/null 2>&1 && ok "OIDC-App auf der Webseite entfernt"; fi
+    mv -f "$MCOW_ENV" "$MCOW_ENV.entfernt" 2>/dev/null || true   # die Webseite erkennt Mailcow an dieser Datei – ohne sie läuft alles mit dem bisherigen Stack
+    chmod 600 "$MCOW_ENV.entfernt" 2>/dev/null || true
+    mv -f "$MCOW_CONF" "$MCOW_CONF.entfernt"
+    ok "Entfernt. Behalten: Postfächer und Datenbank (Docker-Volumes mailcowdockerized_*), $MCOW_DIR (mailcow.conf), Schlüssel $MCOW_ENV.entfernt, $MCOW_ADMIN_FILE, Zertifikat."
+    echo "  Wieder einschalten: mv $MCOW_ENV.entfernt $MCOW_ENV; ghostnode mailcow install   ·   Ganz löschen (von Hand, endgültig): cd $MCOW_DIR && docker compose down -v"
+}
+cmd_mailcow() {
+    local pos=() a
+    for a in "${ARGS[@]}"; do case "$a" in -*) ;; *) pos+=("$a") ;; esac; done
+    local sub=${pos[0]:-status}
+    [ "$sub" = status ] || [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+    case "$sub" in
+        status) mcow_status ;;
+        install|update)
+            if [ "$sub" = update ] && ! mcow_installed; then die "Nicht eingerichtet – zuerst: ghostnode mailcow install"; fi
+            mcow_install ;;
+        sync|abgleich) mcow_installed || die "Nicht eingerichtet."; mcow_load; mcow_sync || exit 1 ;;
+        import|uebernehmen|übernehmen) mcow_installed || die "Nicht eingerichtet."; mcow_load; step "Alte Mails nach Mailcow übernehmen"; ( mcow_sync ) || true; ( mcow_dkim_import ) || true; mcow_import || exit 1 ;;
+        umschalten|switch) mcow_switch ;;
+        zurueck|zurück|rollback) mcow_back ;;
+        remove|entfernen) mcow_remove ;;
+        logs|log) mcow_installed || die "Nicht eingerichtet."; mcow_load
+            mcow_dc logs --no-color --tail 40 nginx-mailcow php-fpm-mailcow postfix-mailcow dovecot-mailcow 2>&1 | cut -c1-300 | sed -E "s/(pass(wor[dt])?|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig" || true
+            if [ -f "$MCOW_LOG" ]; then echo "── $MCOW_LOG"; tail -n 30 "$MCOW_LOG"; fi ;;
+        *) die "Aufruf: ghostnode mailcow [status|install|update|sync|import|umschalten|zurueck|logs|remove]" ;;
+    esac
+}
+# <<< gn-mailcow
 # >>> gn-instagram (9.6: optionale Instagram-Brücke aus dem privaten Repo – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/instagram_root_test.sh)
 # Zugriff nur über einen Deploy-Key (nur Lesen) für dieses eine Repo; GitHubs Host-Schlüssel sind fest eingetragen (kein „trust on first use“).
 # Updates nach derselben Regel wie die Webseite (gn_git_update: nur Fast-Forward, mit Schlüsseln in update-signers nur signierte Versionen).
@@ -8659,6 +9541,10 @@ fw_protected() {   # → „PORT|VON-BIS BESCHREIBUNG“ je Zeile (alle Protokol
         if [ -f "$mpc" ] && grep -qx "MP_ON='1'" "$mpc" && [ -f "$mlc" ] && grep -qx "MAIL_ON='1'" "$mlc"; then
             FW_PROT_CACHE+=$'\n'"993 IMAP (Mail-Programme)"$'\n'"995 POP3 (Mail-Programme)"$'\n'"587 SMTP mit Anmeldung (Mail-Programme)"$'\n'"465 SMTP mit Anmeldung, TLS (Mail-Programme)"
         fi
+        # 9.6: Mailcow hält die Mail-Ports (ghostnode mailcow umschalten) – System-Ports, über „ghostnode firewall“ weder zu öffnen noch zu schließen
+        if grep -qx "MCOW_STAGE='live'" "${MCOW_CONF:-${CONF_DIR:-/etc/ghostnode}/mailcow.conf}" 2>/dev/null; then
+            FW_PROT_CACHE+=$'\n'"465 Mail (Mailcow)"$'\n'"587 Mail (Mailcow)"$'\n'"993 Mail (Mailcow)"$'\n'"995 Mail (Mailcow)"$'\n'"4190 Mail-Filter (Mailcow)"
+        fi
         for w in "${PEL_WINGS_API:-}" "${WINGS_API:-}"; do [[ "$w" =~ ^[1-9][0-9]{0,4}$ ]] && FW_PROT_CACHE+=$'\n'"$w Wings-API"; done
         for w in "${PEL_WINGS_SFTP:-}" "${WINGS_SFTP:-}"; do [[ "$w" =~ ^[1-9][0-9]{0,4}$ ]] && FW_PROT_CACHE+=$'\n'"$w Wings-SFTP"; done
     fi
@@ -9113,6 +9999,7 @@ case "$CMD" in
         { want web && want postfach && declare -F mp_update >/dev/null; } && { mp_update || true; }   # 9.6: Mail-Programme/Webmail – nur, wenn eingeschaltet (feste Roundcube-Version)
         if pel_installed; then ( pel_install ) || warn "Gameserver-Panel: Update übersprungen/fehlgeschlagen – Details: $0 pelican install"; fi   # nur wenn eingerichtet: feste Versionen, Backup vor Updates (eigene Subshell: Fehler stoppen das übrige Update nicht)
         if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
+        if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi   # nur wenn eingerichtet: fester Tag + Commit, Backup vor Versionswechsel, Stufe bleibt
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
         install_cli
         check_all ;;
@@ -9194,6 +10081,7 @@ case "$CMD" in
     mastodon|social) cmd_mastodon ;;
     cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
     postfach|mailbox) cmd_postfach ;;
+    mailcow) cmd_mailcow ;;
     mail|mailserver) cmd_mail ;;
     firewall|fw) cmd_firewall ;;
     fdroid|f-droid) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_fdroid ;;

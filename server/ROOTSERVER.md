@@ -385,6 +385,107 @@ nichts wird gelöscht. `ghostnode mail aus` schaltet die Mail-Programme mit ab.
 Neue Roundcube-Version: `RC_VERSION` und `RC_SHA256` oben im Script ändern (Prüfsumme von roundcube.net/download bzw. der Release-Seite), Tests
 laufen lassen, dann auf dem Server `ghostnode mail webmail update` – die alte Fassung bleibt als `/var/www/roundcube.alt` liegen.
 
+## Mailcow (✉️, ersetzt den eigenen Mail-Stack in Stufen – Webseite 9.6)
+
+`ghostnode mailcow …` richtet **mailcow-dockerized** als eigene Rolle ein und löst damit Postfix, Dovecot, rspamd und Roundcube ab
+(Abschnitte „Öffentlicher Mailserver“ und „Mail-Programme und Webmail“ oben). Der Umstieg läuft in Stufen und lässt sich jederzeit
+zurücknehmen; **nie wird dabei etwas gelöscht oder deinstalliert**. Nichts davon passiert ohne den Befehl – `ghostnode update` hält
+Mailcow nur aktuell, wenn es eingerichtet ist, und schaltet nie von selbst um.
+
+**Voraussetzungen:** Webseite auf diesem Server (Rolle `alles`), **RAM ≥ 6 GB** (unter 6 GB bricht die Einrichtung ab; ClamAV läuft erst
+ab 8 GB mit), ≥ 20 GB frei unter `/var/lib`, amd64/arm64, DNS für `mail.<domain>` (A-Eintrag auf diesen Server). Docker kommt aus
+derselben Paketquelle wie bei Panel und Mastodon.
+
+| Stufe | Befehl | Was passiert |
+|---|---|---|
+| 1 | `ghostnode mailcow install` | Mailcow läuft **neben** dem bisherigen Stack: Weboberfläche/API nur `127.0.0.1:18097`, Mail-Ports nur `127.0.0.1:10025/10465/10587/10993/10995/14190`. Von außen ändert sich nichts. Start-Passwort der Verwaltung wird sofort ersetzt (`/etc/ghostnode/mailcow-admin.txt`, nur root). |
+| 2 | `ghostnode mailcow sync` · `ghostnode mailcow import` | Domains, Postfächer aus den Webseiten-Konten, Aliasse, Admin-Postfach, no-reply; vorhandener DKIM-Schlüssel (Selektor `gn2026` – der DNS-Eintrag bleibt gültig); alte Mails aus `/var/vmail/u<ID>` und aus dem Postfach der Webseite. Beliebig oft wiederholbar, die Quelle wird nur gelesen. |
+| 3 | `ghostnode backup` · `ghostnode mailcow umschalten` | Verlangt ein Backup, das höchstens 6 Stunden alt ist, ein gültiges Zertifikat für `mail.<domain>` und eine erreichbare API. Hält Postfix, Dovecot, rspamd und ClamAV an (Dienste abgemeldet, Cron pausiert, nginx-Blöcke von Roundcube/Autoconfig abgeschaltet) und gibt Mailcow die Ports **25, 465, 587, 993, 995, 4190**. Sind die Ports danach noch belegt oder startet Mailcow nicht, läuft sofort wieder der alte Stack. |
+| 4 | `ghostnode mailcow zurueck` | Mailcow gibt die Ports zurück (läuft parallel weiter), der alte Stack startet wieder – genau die Dienste, die vorher liefen; msmtp, Panel- und Mastodon-Mail, Firewall und nginx wie vor dem Umschalten. Mails, die inzwischen nur in Mailcow angekommen sind, bleiben dort. |
+
+Weitere Befehle: `ghostnode mailcow status` (Stufe, Version, Container, nächste Schritte), `logs`, `update`, `remove` (nur im
+parallelen Betrieb; Container weg, Postfächer in den Docker-Volumes `mailcowdockerized_*`, `mailcow.conf` und Schlüssel bleiben).
+Solange Mailcow die Ports hält, lehnen `ghostnode mail an|programme|webmail …` und `ghostnode postfach an|aus` mit einem Hinweis ab –
+kein Update startet den alten Stack versehentlich wieder.
+
+**Netz und Zertifikate:** Mailcows eigenes nginx lauscht nur an `127.0.0.1`. Davor steht unser nginx (`mail.<domain>`, dazu
+`autoconfig.`/`autodiscover.<domain>`, wenn sie im Zertifikat stehen) mit unseren Let's-Encrypt-Zertifikaten; in Mailcow ist
+`SKIP_LETS_ENCRYPT=y` gesetzt. Das Zertifikat wird nach `/opt/ghostnode/mailcow/data/assets/ssl` kopiert, ein eigener Verlängerungs-Hook
+(`/etc/letsencrypt/renewal-hooks/deploy/ghostnode-mailcow.sh`) erneuert die Kopie und startet Postfix/Dovecot/nginx im Container neu.
+Steht `mail.<domain>` in keinem vorhandenen Zertifikat, holt das Script ein eigenes (Webroot). Ohne Zertifikat gibt unser nginx
+Mailcow nicht nach außen frei (nur ACME + 503), und `umschalten` verweigert. Den API-Schlüssel-Kopf (`X-API-Key`) reicht unser nginx
+nie durch – die API ist nur vom Server selbst benutzbar.
+
+**IPv6:** Die Mail-Ports werden nach dem Umschalten bewusst nur über IPv4 gebunden (`0.0.0.0:25` usw., `ENABLE_IPV6=false`). Mit dem
+Docker-Standard sähe Postfix im Container bei IPv6-Verbindungen die Adresse des Docker-Netzes und würde ihr vertrauen – ein offenes
+Relay (Mailcow-Doku „Disable IPv6“). Für `mail.<domain>` deshalb **keinen AAAA-Eintrag** anlegen (die Weboberfläche läuft über unser
+nginx und wäre davon unabhängig, Mailserver fragen aber denselben Namen ab). `ghostnode check` meldet einen Fehler, falls Port 25
+doch über IPv6 lauscht.
+
+**DNS** (wie beim bisherigen Mailserver, `ghostnode mail dns` zeigt die Werte): `mail.<domain>` A, MX für `<domain>` und
+`post.<domain>` auf `mail.<domain>`, SPF (`v=spf1 mx -all`), DKIM `gn2026._domainkey.<domain>` (bleibt, weil der Schlüssel übernommen
+wird), DMARC (`rua=mailto:dmarc@<domain>` landet im Admin-Postfach), PTR beim Server-Anbieter. Neu und freiwillig: `autoconfig.` und
+`autodiscover.<domain>` (CNAME auf `mail.<domain>`) für die automatische Einrichtung von Mail-Programmen.
+
+**Konten:** Die Webseite gleicht alle 5 Minuten ab (Aufgabe „✉️ Mailcow-Abgleich“, `inc/modules/mailcow.php`; von Hand
+`ghostnode mailcow sync`):
+
+- Recht `mail.webmail` oder `mail.send` → Postfach **an** (Anmeldung an Mailcow/SOGo über „Mit GhostNode anmelden“, Mail-Programme mit
+  App-Passwörtern aus der Mailcow-Oberfläche – nie mit dem Webseiten-Passwort).
+- aktives Konto ohne diese Rechte → **nur Empfang**, Anmeldung gesperrt (damit Mails von Panel und Mastodon weiter im Postfach der
+  Webseite ankommen). Wer nur Konten mit Recht ein Postfach geben will: Einstellung `mailcow_scope` = `rechte`.
+- Bann, abgelaufen, deaktiviert oder gelöscht → Postfach **gesperrt**, nie gelöscht. Umbenennung → das Postfach wandert mit, die alte
+  Adresse bleibt Alias.
+- Reservierte Namen (`admin`, `contact`, `mail`, `postmaster`, `abuse`, `no-reply`, `noreply`, `hostmaster`, `webmaster`, `root`,
+  `security`) sind für neue Benutzernamen gesperrt; ein altes Konto mit so einem Namen behält ihn, bekommt aber nie diese Adresse.
+- Von Hand in Mailcow angelegte Postfächer und Aliasse fasst der Abgleich nie an.
+
+**Admin-Postfach:** geteiltes Postfach `contact@<domain>` (ohne eigene Anmeldung) mit den Aliassen `admin@`, `mail@`, `postmaster@`,
+`abuse@`, `hostmaster@`, `webmaster@`, `root@`, `security@`, `dmarc@`. Zugriff für alle mit dem Recht `mail.admin` über die
+Mailcow-Postfach-Gruppe „GhostNode Admin-Postfach“ (IMAP-Freigabe unter „Shared“, Senden als diese Adressen) – der Abgleich setzt und
+entzieht die Mitgliedschaft. System-Mails (Webseite über msmtp, Panel, Mastodon) gehen nach dem Umschalten als `no-reply@<domain>` per
+Submission raus; Mails an `no-reply@`/`noreply@` bekommen eine kurze automatische Antwort mit dem Hinweis auf `contact@`.
+
+**Postfach der Webseite:** bleibt die schnelle Übersicht. Nach dem Umschalten holt es neue Mails per IMAP aus Mailcow (Dovecot-Master-
+Benutzer, kein Passwort der Person), sendet über Mailcows Submission, legt eine Kopie in „Sent“ ab und spiegelt gelesen/ungelesen/
+Papierkorb zurück. Erkannt wird das allein an `/etc/ghostnode/mailcow.env` (`MCOW_LIVE='1'`) – ohne die Datei läuft alles wie bisher.
+Anhänge, Kalender und Kontakte gibt es im Webmailer (SOGo); die Karte „✉️ Mail“ in der Zentrale → Mein Konto zeigt die Wege dorthin
+und die Angaben für Mail-Programme inkl. CalDAV/CardDAV (Link zur Mailcow-Verwaltung nur mit `mail.admin`).
+
+**Geheimnisse:** nur in `/etc/ghostnode/mailcow.env` (0640 root:Web-Benutzer): API-Schlüssel, Dovecot-Master-Passwort,
+no-reply-Passwort – einmal erzeugt, nie überschrieben, nie auf dem Bildschirm, nie in Befehlszeilen. Mailcows eigene Datenbank-
+Passwörter stehen nur in `/opt/ghostnode/mailcow/mailcow.conf` (0600 root), das erste Admin-Passwort in
+`/etc/ghostnode/mailcow-admin.txt` (0600 root – dort bitte gleich Zwei-Faktor einrichten), die Mail-Einstellungen von Panel/Mastodon
+vor dem Umschalten in `/etc/ghostnode/mailcow-vorher.env` (0600 root, für `zurueck`).
+
+**Firewall:** Die Mail-Ports bleiben System-Ports (`ghostnode firewall` kann sie weder öffnen noch schließen). Weil Docker an ufw
+vorbei veröffentlicht, trägt `umschalten` sie zusätzlich in `/etc/ghostnode/docker-ports.conf` ein (Kette `DOCKER-USER`,
+`ghostnode-docker-fw`); `zurueck` nimmt genau diese Einträge und nur die selbst geöffneten ufw-Regeln wieder heraus. Mailcows eigener
+Schutz (Container `netfilter-mailcow`, Kette `MAILCOW`) läuft unabhängig davon.
+
+**Backup und Wiederherstellen:** Der Hook `/etc/ghostnode/backup.d/mailcow.sh` ruft im täglichen `ghostnode-backup` Mailcows eigenes
+Sicherungs-Script auf (`helper-scripts/backup_and_restore.sh backup crypt redis rspamd postfix mysql vmail`; ohne Postfächer:
+`MCOW_VMAIL_BACKUP='0'` in `/etc/ghostnode/mailcow.conf`) und packt `mailcow.conf` + `mailcow.env` dazu. Wiederherstellen: Backup
+entpacken, `mailcow.conf` nach `/opt/ghostnode/mailcow/`, `mailcow.env` nach `/etc/ghostnode/`, `ghostnode mailcow install`, dann
+`cd /opt/ghostnode/mailcow && MAILCOW_BACKUP_LOCATION=<entpackter Ordner>/mailcow ./helper-scripts/backup_and_restore.sh restore`.
+
+**Vor dem Umschalten ansehen** (solange unter `mail.<domain>` noch der bisherige Webmailer läuft):
+`ssh -L 18097:127.0.0.1:18097 root@SERVER`, dann im Browser `http://127.0.0.1:18097`.
+
+**Lizenz** (eigenständiges Programm, unverändert aus dem offiziellen Repository – in dieses Repository wird nichts davon kopiert):
+
+| Teil | Version | Lizenz |
+|---|---|---|
+| mailcow-dockerized (github.com/mailcow/mailcow-dockerized; enthält u. a. Postfix, Dovecot, rspamd, SOGo, ClamAV, MariaDB, Redis/Valkey, nginx als Container-Abbilder mit ihren eigenen Lizenzen) | **2026-11b**, Commit `4721f2e7060e2bec35f1d8c2d32683d49ea78760` (`MCOW_VERSION` / `MCOW_COMMIT` oben im Script; die Abbilder legt `docker-compose.yml` dieses Commits fest) | GPL-3.0 |
+
+Neue Version: Tag aus `git ls-remote --tags https://github.com/mailcow/mailcow-dockerized` (Form `JJJJ-MM[x]`), Release-Hinweise lesen
+(neue Zeilen in `mailcow.conf`, Mindest-Docker), `MCOW_VERSION` + `MCOW_COMMIT` ändern, Tests laufen lassen, dann `ghostnode update`
+(macht vorher ein Backup). Zeigt der Tag nicht auf den eingetragenen Commit, wird nichts installiert.
+
+**Noch nicht am echten Server geprüft** (die Tests laufen nur mit Attrappen für Docker, Git und die Mailcow-API): erster Start der
+Container, die Form der API-Antworten der festen Version, `doveadm import` (überspringt laut Dovecot-Doku schon vorhandene Mails),
+Master-Anmeldung für IMAP/SMTP und Mastodon im Mailcow-Netz. Deshalb zuerst Stufe 1 und 2 in Ruhe ansehen, dann erst umschalten.
+
 ## F-Droid-Paketquelle (📦, Webseite 9.6)
 
 Eigene Paketquelle unter `https://<domain>/fdroid/repo` für die Android-Apps aus den Releases von `ghostnode-labs/vrc_nexus`
