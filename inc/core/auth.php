@@ -227,9 +227,17 @@ function auth_account_clear(string $username): void { site_db()->prepare('DELETE
 
 // ---------- Konten ----------
 
+/**
+ * 9.6 (Mailcow): Namen der Systemadressen (admin@, contact@, no-reply@ …) – für NEUE Benutzernamen gesperrt, damit kein Konto
+ * „admin“ die Adresse admin@<domain> bekommt. Bestehende Konten bleiben, bekommen aber nie diese Adresse (MAIL_RESERVED, inbox.php).
+ */
+const USERNAME_RESERVED = ['admin', 'contact', 'mail', 'postmaster', 'abuse', 'no-reply', 'noreply', 'hostmaster', 'webmaster', 'root', 'security'];
+function auth_username_reserved(string $user): bool { return in_array(mb_strtolower(trim($user)), USERNAME_RESERVED, true); }
+
 /** Prüft Benutzername/Passwort-Regeln, liefert Fehlermeldung oder '' */
 function auth_validate(string $user, string $pass, string $pass2): string {
     if (!preg_match('/^[\p{L}\p{N}_.\-]{3,32}$/u', $user)) return 'Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -).';
+    if (auth_username_reserved($user)) return 'Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen.';
     return auth_validate_password($pass, $pass2, $user);
 }
 

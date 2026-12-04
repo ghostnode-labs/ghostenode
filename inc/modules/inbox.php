@@ -59,7 +59,7 @@ function inbox_recipient_uid(string $rcpt): int {
 
 // ------------------------------------------------------------------ Phase 2: <benutzername>@<domain>, Aliasse, Sammeladressen
 /** Lokale Teile, die nie einem Konto gehören (Rollen, Dienste, typische Missbrauchsziele) */
-const MAIL_RESERVED = ['postmaster', 'abuse', 'hostmaster', 'webmaster', 'root', 'admin', 'noreply', 'no-reply', 'mailer-daemon', 'panel', 'social', 'security', 'info', 'support'];
+const MAIL_RESERVED = ['postmaster', 'abuse', 'hostmaster', 'webmaster', 'root', 'admin', 'noreply', 'no-reply', 'mailer-daemon', 'panel', 'social', 'security', 'info', 'support', 'contact', 'mail', 'dmarc'];
 /** RFC 2142: diese gehen an die Postfächer aller Superuser */
 const MAIL_ROLE_ADDRS = ['postmaster', 'abuse', 'hostmaster', 'security'];
 const MAIL_ALIAS_DAYS = 90;     // alte Adresse nach einer Umbenennung
@@ -669,6 +669,14 @@ function mail_build(string $from, string $fromName, array $to, string $subject, 
     $raw = implode("\r\n", $h) . "\r\n\r\n" . quoted_printable_encode(str_replace("\n", "\r\n", $body)) . "\r\n";
     return [$mid, str_replace("\r\n", "\n", $raw)];
 }
+/**
+ * Übertragung für ausgehende Mails: nach dem Umstieg auf Mailcow (ghostnode mailcow umschalten) über dessen Submission + Kopie nach „Sent“
+ * (inc/modules/mailcow.php), sonst wie bisher das lokale Postfix. Erkannt allein an /etc/ghostnode/mailcow.env.
+ */
+function mail_default_transport(): callable {
+    if (is_file(__DIR__ . '/mailcow.php')) { require_once __DIR__ . '/mailcow.php'; if (mcow_active()) return 'mail_transport_mailcow'; }
+    return 'mail_transport_sendmail';
+}
 /** Übergabe an das lokale Postfix (sendmail-Programm, Argumente als Liste – keine Shell) → [ok, Meldung] */
 function mail_transport_sendmail(string $from, array $rcpts, string $raw): array {
     if (!is_executable(MAIL_SENDMAIL)) return [false, 'sendmail fehlt'];
@@ -703,7 +711,7 @@ function mail_send(array $u, string $to, string $subject, string $body, int $rep
     $db->prepare('INSERT INTO inbox_sent (user_id, from_addr, to_addrs, subject, body_text, sent_at, message_id, rcpt_count, status, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         ->execute([(int)$full['id'], $from, implode(', ', $rcpts), mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]+/', ' ', $subject)), 0, 200), $body, $now, $mid, count($rcpts), 'pending', $replyId ?: null]);
     $id = (int)$db->lastInsertId();
-    try { [$ok, $info] = ($transport ?? 'mail_transport_sendmail')($from, $rcpts, $raw); } catch (Throwable $e) { $ok = false; $info = $e->getMessage(); }
+    try { [$ok, $info] = ($transport ?? mail_default_transport())($from, $rcpts, $raw); } catch (Throwable $e) { $ok = false; $info = $e->getMessage(); }
     $db->prepare('UPDATE inbox_sent SET status = ? WHERE id = ?')->execute([$ok ? 'sent' : 'failed', $id]);
     $doms = implode(', ', array_unique(array_map(fn($a) => substr(strrchr($a, '@'), 1), $rcpts)));
     audit($ok ? 'Postfach: Mail gesendet' : 'Postfach: Senden fehlgeschlagen', count($rcpts) . ' Empfänger (' . $doms . ')' . ($ok ? '' : ' · ' . $info), $ok ? 'info' : 'warn', $full);

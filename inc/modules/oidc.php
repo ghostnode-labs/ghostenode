@@ -19,6 +19,8 @@ const OIDC_PELICAN_NAME = '🎮 GhostNode-Gameserver-Panel';
 const OIDC_MASTODON_NAME = '🐘 GhostNode-Mastodon';
 /** feste Kennung der Webmail-App (Roundcube, Einstellung „roundcube_oidc_client“, Recht mail.webmail – inc/modules/mailprog.php) */
 const OIDC_ROUNDCUBE_NAME = '🌐 GhostNode-Webmail';
+/** feste Kennung der Mailcow-App (Mailcow-Oberfläche + SOGo, Einstellung „mailcow_oidc_client“ – inc/modules/mailcow.php) */
+const OIDC_MAILCOW_NAME = '✉️ GhostNode-Mail (Mailcow)';
 const OIDC_WEBMAIL_TTL = 43200;   // = MP_WEBMAIL_TTL: so lange gilt eine Roundcube-Sitzung (Roundcube beendet sie nach „expires_in“)
 
 /** Zusatz-Spalten für OIDC (additiv, SQLite + MySQL): oauth_codes.oidc (Nonce + Scopes), oauth_apps.req_perm */
@@ -105,6 +107,12 @@ function oidc_id_token(array $app, array $u, array $o, ?int $now = null): string
         $c['name'] = ($u['display_name'] ?? '') !== '' ? (string)$u['display_name'] : (string)$u['username'];
     }
     if (in_array('email', $o['s'], true)) $c['email'] = oidc_email($u);
+    // 9.6: die Dienst-App „mailcow“ bekommt als E-Mail immer die Adresse des Postfachs (darüber findet Mailcow das Postfach), nie die private
+    if (isset($c['email']) && (int)($app['user_id'] ?? -1) === 0 && ($mc = setting('mailcow_oidc_client', '')) !== '' && hash_equals($mc, (string)$app['client_id'])) {
+        require_once __DIR__ . '/mailcow.php';
+        $box = mcow_box((int)$u['id']);
+        if ($box && (int)$box['state'] === 1) $c['email'] = (string)$box['address']; else unset($c['email']);
+    }
     $jwk = oidc_jwk();
     $head = oidc_b64u(json_encode(['alg' => 'RS256', 'typ' => 'JWT', 'kid' => $jwk['kid']]));
     $body = oidc_b64u(json_encode($c, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
@@ -118,7 +126,7 @@ function oidc_user_allowed(array $app, ?array $u): bool {
     if ($perm === '') return true;
     if (!$u) return false;
     $perms = $u['permissions'] ?? wa_permissions($u);
-    if (!in_array($perm, $perms, true)) return false;
+    if (!array_intersect(oidc_perm_list($perm), $perms)) return false;
     // Besitzerin 2026-11-30: Zwei-Faktor ist für „Mit GhostNode anmelden“ NICHT mehr Pflicht (man meldet sich ja auf der Webseite an).
     // Wieder einschaltbar mit der Einstellung „oidc_require_2fa“ = 1. Hat ein Konto selbst eine Sicherheitsstufe gewählt (2FA/3FA/4FA),
     // gilt die weiterhin (Prüfung sec_session_ok in oauth.php).
@@ -131,7 +139,10 @@ const OIDC_SERVICE_APPS = [
     'pelican'  => [OIDC_PELICAN_NAME, 'pelican_oidc_client', 'panel.access'],
     'mastodon' => [OIDC_MASTODON_NAME, 'mastodon_oidc_client', 'social.access'],
     'roundcube' => [OIDC_ROUNDCUBE_NAME, 'roundcube_oidc_client', 'mail.webmail'],
+    'mailcow'  => [OIDC_MAILCOW_NAME, 'mailcow_oidc_client', 'mail.webmail|mail.send'],   // eines der beiden Rechte genügt („a|b“)
 ];
+/** Recht(e) einer App: „a“ oder „a|b“ (eines genügt) → Liste; leer = kein Recht nötig */
+function oidc_perm_list(string $perm): array { return array_values(array_filter(explode('|', $perm), fn($p) => $p !== '')); }
 /**
  * Dienst-App anlegen oder prüfen (idempotent). Gehört keinem Konto (user_id 0), vertraulich (Geheimnis nur als Hash), mit Recht.
  * → ['client_id' => …, 'secret' => neues Geheimnis oder '' (unverändert), 'created' => bool]
@@ -142,7 +153,7 @@ function oidc_service_client(string $svc, string $redirect, bool $rotate = false
     [$name, $key, $defPerm] = OIDC_SERVICE_APPS[$svc];
     $perm = $perm ?? $defPerm;
     oidc_schema();
-    if (!isset(PERMISSIONS[$perm])) throw new InvalidArgumentException('Unbekanntes Recht: ' . $perm);
+    foreach (oidc_perm_list($perm) ?: [''] as $one) if (!isset(PERMISSIONS[$one])) throw new InvalidArgumentException('Unbekanntes Recht: ' . $perm);
     $red = oa_clean_redirects($redirect);
     if (count($red) !== 1 || strpos($red[0], 'https://') !== 0) throw new InvalidArgumentException('Weiterleitung muss genau eine https-Adresse sein.');
     $db = site_db();

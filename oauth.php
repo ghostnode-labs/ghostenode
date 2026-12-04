@@ -51,6 +51,8 @@ if ($r === 'userinfo') {
         $info = ['sub' => (string)$user['id'], 'preferred_username' => $user['username'], 'name' => ($user['display_name'] ?? '') !== '' ? $user['display_name'] : $user['username'], 'scope' => implode(' ', $key['scopes'])];
         // 9.6 Webmail: nur die Dienst-App „roundcube“ bekommt zusätzlich die Mail-Adresse und ein kurzlebiges Sitzungspasswort (inc/modules/mailprog.php)
         if (setting('roundcube_oidc_client', '') !== '') { require_once __DIR__ . '/inc/modules/mailprog.php'; $info += mp_userinfo_extra($key, $user); }
+        // 9.6 Mailcow: nur die Dienst-App „mailcow“ bekommt die Adresse des Postfachs als „email“ (+ Profilbild, falls vorhanden) – inc/modules/mailcow.php
+        if (setting('mailcow_oidc_client', '') !== '') { require_once __DIR__ . '/inc/modules/mailcow.php'; $info = mcow_userinfo_extra($key, $user) + $info; }
         $json($info);
     } catch (WaError $e) { $json(['error' => 'invalid_token', 'error_description' => $e->getMessage()], $e->status); }
 }
@@ -90,7 +92,7 @@ if ($req && in_array('login', $prompt, true) && !oidc_login_fresh()) {
 }
 if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B. panel.access für das Gameserver-Panel) + Zwei-Faktor
     $rp = (string)($req[0]['req_perm'] ?? '');
-    $hasPerm = in_array($rp, $u['permissions'] ?? wa_permissions($u), true);
+    $hasPerm = (bool)array_intersect(oidc_perm_list($rp), $u['permissions'] ?? wa_permissions($u));   // „a|b“: eines genügt (Mailcow)
     if ($hasPerm) {   // Recht da, aber keine Zwei-Faktor-Anmeldung – eigene, klare Meldung statt „fehlende Freigabe“
         audit('App-Anmeldung verweigert', $req[0]['name'] . ' – keine Zwei-Faktor-Anmeldung', 'warn');
         if ($none) $back(['error' => 'interaction_required']);
@@ -98,7 +100,7 @@ if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B
     } else {
         audit('App-Anmeldung verweigert', $req[0]['name'] . ' – fehlendes Recht ' . $rp, 'warn');
         if ($none) $back(['error' => 'access_denied']);
-        $err = 'Deinem Konto fehlt die Freigabe für „' . $req[0]['name'] . '“ (' . (PERMISSIONS[$rp][0] ?? $rp) . '). Bitte bei der Verwaltung anfragen.';
+        $err = 'Deinem Konto fehlt die Freigabe für „' . $req[0]['name'] . '“ (' . (PERMISSIONS[oidc_perm_list($rp)[0] ?? $rp][0] ?? $rp) . '). Bitte bei der Verwaltung anfragen.';
     }
     $req = null;
 }

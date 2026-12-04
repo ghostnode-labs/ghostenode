@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 8;
+const SITE_SCHEMA_VERSION = 9;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -77,6 +77,7 @@ const PERMISSIONS = [
     'automod.manage'         => ['Automatische Moderation der Webseite: Regeln einstellen (Wortliste, Links, Spam, Raten-Ausreißer, Meldeschwelle)', 'Community'],
     'mail.send'              => ['📧 Mailserver: aus dem Postfach E-Mails nach außen schreiben und beantworten (Absender nur die eigene Adresse, höchstens 10 Empfänger je Mail und 50 am Tag, protokolliert)', 'Community'],
     'mail.webmail'           => ['🌐 Webmail: Roundcube unter mail.<domain> mit dem GhostNode-Konto öffnen (ohne eigenes Passwort; Senden dort braucht zusätzlich mail.send)', 'Community'],
+    'mail.admin'             => ['🛡️ Admin-Postfach: gemeinsames Postfach für contact@, admin@, mail@, postmaster@ und abuse@ lesen und beantworten (Mailcow-Freigabe) und die Mailcow-Verwaltung öffnen', 'Community'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
 
@@ -393,6 +394,28 @@ function site_migrate(PDO $db): void {
                 t       INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_mail_auth_fail ON mail_auth_fail(k, t);
+        ");
+    }
+    if ($version < 9) {
+        // 9.6: Mailcow (inc/modules/mailcow.php) – bestätigte Postfächer je Konto (Adresse + Stand: 1 = an, 2 = nur Empfang, 0 = gesperrt;
+        // Zeilen bleiben auch nach dem Löschen eines Kontos, damit das Postfach gesperrt statt vergessen wird) und der Lesestand der
+        // Übersicht im Postfach der Webseite (IMAP: UIDVALIDITY + letzte UID je Konto)
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS mailcow_box (
+                user_id  INTEGER PRIMARY KEY,
+                address  TEXT NOT NULL DEFAULT '',
+                state    INTEGER NOT NULL DEFAULT 0,
+                created  INTEGER NOT NULL DEFAULT 0,
+                updated  INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS mailcow_imap (
+                user_id     INTEGER PRIMARY KEY,
+                uidvalidity INTEGER NOT NULL DEFAULT 0,
+                last_uid    INTEGER NOT NULL DEFAULT 0,
+                checked     INTEGER NOT NULL DEFAULT 0,
+                fails       INTEGER NOT NULL DEFAULT 0,
+                err         TEXT NOT NULL DEFAULT ''
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
