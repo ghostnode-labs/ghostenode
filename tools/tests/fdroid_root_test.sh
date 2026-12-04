@@ -253,6 +253,71 @@ fd_sig_check "$F.sig" VRC-Nexus-9.3.0-android.apk "$(sz VRC-Nexus-9.3.0-android.
 ( FD_UPD_PUBKEY=GHOSTNODE_UPDATE_PUBKEY_PLACEHOLDER; ! fd_sig_check "$F.sig" VRC-Nexus-9.3.0-android.apk "$(sz VRC-Nexus-9.3.0-android.apk)" "$(sha VRC-Nexus-9.3.0-android.apk)" 9.3.0 ); t $(( $? == 0 )) "Signatur: ohne gültigen Prüfschlüssel → ungültig"
 head -c 5000 /dev/zero | tr '\0' ' ' > "$T/big.sig"; ! fd_sig_check "$T/big.sig" a.apk 1 "$(printf 'a%.0s' {1..64})" 9.3.0; t $(( $? == 0 )) "Signatur: zu große Datei → ungültig"
 
+# ---- Prüfliste „…-signaturen.json“ (Format v2): hat Vorrang vor .sig; schlechte Liste = Release abgelehnt
+mklist() {   # mklist AUSGABE VERSION SCHLÜSSEL-PEM [reverse|ver=X|size=NAME:N|hash=NAME] NAME… → Liste (sortierte Nachricht, oder bewusst falsch sortiert)
+    local out=$1 ver=$2 key=$3 mode=$4; shift 4
+    python3 -I - "$out" "$ver" "$T/f" "$mode" "$@" <<'PY'
+import hashlib, json, os, sys
+out, ver, d, mode = sys.argv[1:5]; names = sys.argv[5:]
+files = {}
+for n in names:
+    b = open(os.path.join(d, n), 'rb').read(); files[n] = {'size': len(b), 'sha256': hashlib.sha256(b).hexdigest()}
+signed_ver = ver
+if mode.startswith('ver='): signed_ver = mode[4:]
+rows = sorted(files); rows = rows[::-1] if mode == 'reverse' else rows
+msg = '\n'.join(['ghostnode-update-list-v2', 'vrc-nexus', signed_ver, '2026-12-04T10:00:00Z', str(len(rows))] + ['%s\t%d\t%s' % (n, files[n]['size'], files[n]['sha256']) for n in rows])
+open(out + '.msg', 'w').write(msg)
+if mode.startswith('size='): n, z = mode[5:].split(':'); files[n]['size'] = int(z)
+if mode.startswith('hash='): files[mode[5:]]['sha256'] = '0' * 64
+json.dump({'v': 2, 'alg': 'ed25519', 'app': 'vrc-nexus', 'version': signed_ver, 'files': files, 'signed_at': '2026-12-04T10:00:00Z', 'sig': ''}, open(out, 'w'))
+PY
+    openssl pkeyutl -sign -inkey "$key" -rawin -in "$out.msg" -out "$out.bin" 2>/dev/null
+    python3 -I -c 'import json,sys,base64; s=json.load(open(sys.argv[1])); s["sig"]=base64.b64encode(open(sys.argv[1]+".bin","rb").read()).decode(); json.dump(s,open(sys.argv[1],"w"))' "$out"
+}
+openssl genpkey -algorithm ed25519 -out "$T/other.pem" 2>/dev/null
+LA=VRC-Nexus-9.8.0-android.apk; LW=VRC-Nexus-Watch-9.8.0-wearos.apk; LN=VRC-Nexus-9.8.0-signaturen.json
+mkf "$LA" 3100; mkf "$LW" 3200; mkf VRC-Nexus-9.8.0-Setup.exe 900
+listcase() {   # listcase NR MODUS [SCHLÜSSEL] [NAMEN…] → Ergebnis in $T/lc$NR (repo/), Mock-Protokoll bleibt in $MOCK_LOG
+    local nr=$1 mode=$2 key=${3:-$T/upd.pem}; shift 3 2>/dev/null || shift $#; local names=("${@:-$LA $LW}")
+    [ $# -gt 0 ] || names=("$LA" "$LW")
+    mklist "$T/f/$LN" 9.8.0 "$key" "$mode" "${names[@]}"
+    TAG=vrc-nexus-v9.8.0
+    local r; r=$(printf '{"tag_name":"vrc-nexus-v9.8.0","draft":false,"prerelease":false,"assets":[%s,%s,%s,%s]}' "$(asset "$LA")" "$(asset "$LW")" "$(asset VRC-Nexus-9.8.0-Setup.exe)" "$(asset "$LN")")
+    printf '[%s]' "$r" > "$T/lc.json"
+    ( FD_WORK=$T/lc$nr; install -d -m 0700 "$FD_WORK/tmp" "$FD_WORK/repo"; : > "$MOCK_LOG"; : > "$OUT"
+      plan=$(fd_plan "$T/lc.json"); echo "$plan" > "$T/lc$nr.plan"
+      while IFS=$'\t' read -r -a line; do [ "${#line[@]}" = 11 ] && { fd_fetch "${line[@]}" || true; }; done <<< "$plan"
+      cp "$OUT" "$T/lc$nr.out"; cp "$MOCK_LOG" "$T/lc$nr.log"; ls "$FD_WORK/repo" > "$T/lc$nr.repo" )
+}
+listcase 1 plain "$T/upd.pem"
+P=$T/lc1.plan
+is "$(cut -f4 "$P" | sort | tr '\n' ' ')" "$LA $LW " "Plan mit Prüfliste: nur die APKs (Liste und .exe nie als APK)"
+[ "$(cut -f11 "$P" | sort -u)" = "$REL/vrc-nexus-v9.8.0/$LN" ] && [ "$(cut -f10 "$P" | sort -u)" = 1 ]; t $(( $? == 0 )) "Plan: Listen-URL im Release, Signaturpflicht an"
+is "$(tr '\n' ' ' < $T/lc1.repo)" "$LA $LW " "gültige Liste: beide APKs übernommen (Größe + SHA-256 aus der Liste)"
+grep -q "Signatur ✓" "$T/lc1.out"; t $(( $? == 0 )) "Meldung: mit Signatur übernommen"
+! grep -q '\.sig' "$T/lc1.log"; t $(( $? == 0 )) "mit Liste wird keine .sig geladen"
+listcase 2 hash="$LW" "$T/upd.pem"
+is "$(wc -c < $T/lc2.repo | tr -d ' ')" "0" "verfälschter Hash in der Liste → Signatur ungültig → ganzes Release abgelehnt"
+grep -q "Prüfliste hat keine gültige Signatur" "$T/lc2.out" && ! grep -q "android.apk$" "$T/lc2.log"; t $(( $? == 0 )) "…und es wird keine APK geladen"
+listcase 3 size="$LA:1" "$T/upd.pem"
+is "$(wc -c < $T/lc3.repo | tr -d ' ')" "0" "verfälschte Größe in der Liste → abgelehnt"
+listcase 4 plain "$T/other.pem"
+is "$(wc -c < $T/lc4.repo | tr -d ' ')" "0" "Liste mit fremdem Schlüssel signiert → abgelehnt"
+listcase 5 ver=9.7.0 "$T/upd.pem"
+is "$(wc -c < $T/lc5.repo | tr -d ' ')" "0" "gültig signierte Liste einer anderen Version → abgelehnt"
+listcase 6 reverse "$T/upd.pem"
+is "$(wc -c < $T/lc6.repo | tr -d ' ')" "0" "in falscher Reihenfolge signiert → abgelehnt"
+listcase 7 plain "$T/upd.pem" "$LA"
+is "$(tr '\n' ' ' < $T/lc7.repo)" "$LA " "APK, die nicht in der Liste steht → abgelehnt, die gelistete wird übernommen"
+grep -q "$LW abgelehnt – steht nicht" "$T/lc7.out"; t $(( $? == 0 )) "Meldung: nicht in der Prüfliste"
+# zu große Liste (> 64 KiB)
+mklist "$T/f/$LN" 9.8.0 "$T/upd.pem" plain "$LA" "$LW"; head -c 70000 /dev/zero | tr '\0' ' ' >> "$T/f/$LN"
+TAG=vrc-nexus-v9.8.0; r=$(printf '{"tag_name":"vrc-nexus-v9.8.0","draft":false,"prerelease":false,"assets":[%s,%s,%s]}' "$(asset "$LA")" "$(asset "$LW")" "$(asset "$LN")"); printf '[%s]' "$r" > "$T/lc.json"
+( FD_WORK=$T/lc8; install -d -m 0700 "$FD_WORK/tmp" "$FD_WORK/repo"; : > "$OUT"; while IFS=$'\t' read -r -a line; do fd_fetch "${line[@]}" || true; done <<< "$(fd_plan "$T/lc.json")"; ls "$FD_WORK/repo" | wc -l > "$T/lc8.n" )
+is "$(tr -d ' ' < $T/lc8.n)" "0" "Liste über 64 KiB → abgelehnt"
+# ohne Liste bleibt die .sig-Prüfung (siehe oben) – Rückfall nur, wenn keine Liste am Release hängt
+is "$(awk -F'\t' '$4=="VRC-Nexus-9.6.0-android.apk"{print $11}' <<<"$PLAN")" "-" "Release ohne Liste: Listen-URL „-“ (Rückfall auf .sig)"
+
 # ---- Status, Prüfung
 : > "$OUT"; fd_status >/dev/null 2>&1
 grep -q "Fingerabdruck: $WANT_FP" "$OUT" && grep -q "Veröffentlicht: https://gn.example.test/fdroid/repo" "$OUT" && ! grep -qF "$PW" "$OUT"; t $(( $? == 0 )) "status: Fingerabdruck, Stand – nie das Passwort"
