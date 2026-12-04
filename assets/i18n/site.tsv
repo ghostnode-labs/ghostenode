@@ -1422,3 +1422,16 @@ Status-Hinweise	Status notices	Avis d'état	ステータスのお知らせ
 Wegwerf-Mails	Disposable emails	E-mails jetables	使い捨てメール
 Status-Seite	Status page	Page d'état	ステータスページ
 Alle öffentlichen Dienste prüfen (Website, Datenbank, Nexus, Live, Mastodon, Mail, Panel, Mumble … – nur, was eingerichtet ist), Tagesverlauf (90 Tage) für status.php führen, Störungen an Status-Webhook und E-Mail melden.	Check all public services (website, database, Nexus, Live, Mastodon, mail, panel, Mumble … – only what is set up), keep the daily history (90 days) for status.php and report incidents to the status webhook and by email.	Vérifier tous les services publics (site, base de données, Nexus, Live, Mastodon, e-mail, panneau, Mumble … – uniquement ce qui est configuré), tenir l'historique quotidien (90 jours) pour status.php et signaler les incidents au webhook d'état et par e-mail.	すべての公開サービス(ウェブサイト、データベース、Nexus、Live、Mastodon、メール、パネル、Mumble など、設定済みのもののみ)をチェックし、status.php 用の日次履歴(90日)を保持して、障害をステータス Webhook とメールで通知します。
+// Mastodon (9.6): Altersfrage, Rollen, IP-Sperre, Sperrliste
+Bevor du Mastodon nutzt, brauchen wir eine kurze Angabe:	Before you use Mastodon we need a short confirmation:	Avant d'utiliser Mastodon, nous avons besoin d'une courte confirmation :	Mastodon を使う前に、簡単な確認が必要です:
+Bist du mindestens 18 Jahre alt?	Are you at least 18 years old?	As-tu au moins 18 ans ?	あなたは18歳以上ですか?
+Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 🔞-Inhalte frei.	This is only for Mastodon and is not an age verification (Verified 18+) – it unlocks no 🔞 content anywhere.	Cela ne concerne que Mastodon et ne remplace pas la vérification d'âge (Verified 18+) – cela ne débloque aucun contenu 🔞.	これは Mastodon 専用で、年齢確認(Verified 18+)の代わりにはならず、🔞コンテンツは一切解除されません。
+Bei „Nein“ bleibt Mastodon für dein Konto dauerhaft aus; zum Schutz vor Umgehung merken wir uns deine Verbindung für begrenzte Zeit nur als nicht rückrechenbaren Hash. Bitte antworte ehrlich.	With “No”, Mastodon stays off for your account permanently; to prevent circumvention we remember your connection for a limited time only as a hash that cannot be reversed. Please answer honestly.	Avec « Non », Mastodon reste désactivé pour ton compte ; pour éviter les contournements, nous conservons ta connexion un temps limité, uniquement sous forme de hachage irréversible. Réponds honnêtement.	「いいえ」の場合、あなたのアカウントでは Mastodon が恒久的に無効になります。回避防止のため、接続情報は元に戻せないハッシュとして一定期間のみ保存します。正直にお答えください。
+Hilfe und Regeln	Help and rules	Aide et règles	ヘルプとルール
+Nein	No	Non	いいえ
+Ja, ich bin mindestens 18	Yes, I am at least 18	Oui, j'ai au moins 18 ans	はい、18歳以上です
+Mastodon steht für dieses Konto nicht zur Verfügung.	Mastodon is not available for this account.	Mastodon n'est pas disponible pour ce compte.	このアカウントでは Mastodon を利用できません。
+zurücksetzen	reset	réinitialiser	リセット
+entfernen	remove	retirer	削除
+alle IP-Sperren entfernen	remove all IP blocks	retirer tous les blocages d'IP	すべての IP ブロックを削除
+Ändern: nur Superuser.	Changing: superusers only.	Modification : superutilisateurs uniquement.	変更: スーパーユーザーのみ。
