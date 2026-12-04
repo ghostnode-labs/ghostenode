@@ -516,6 +516,39 @@ ghostnode fdroid aus      # aus der Webseite nehmen (Schlüssel + Arbeitsordner 
 |---|---|---|
 | fdroidserver (Debian/Ubuntu-Paket `fdroidserver`, gitlab.com/fdroid/fdroidserver) | aus der Distribution, mindestens 2.2 (index-v2 und Anti-Feature „NSFW“): Debian 12 2.2.1, Debian 13 2.4.2, Ubuntu 24.04 2.2.1 – ältere werden abgelehnt | AGPL-3.0-or-later – eigenständiges Programm, unverändert; das Script ruft nur `fdroid update` auf (bringt `apksigner`, `androguard`, ein JDK mit) |
 
+## Social API (🌐 optional)
+
+Ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube und X: Webseite (Nexus Pulse) und später der Discord-Bot fragen nur noch ihn, nicht mehr jede Plattform einzeln. Konzept, Rechtsprüfung je Plattform, Endpunkte und Modelle: [`docs/social-api.md`](../docs/social-api.md). Ohne den Befehl ändert sich auf dem Server nichts.
+
+```bash
+ghostnode socialapi install     # Node.js 22, Benutzer gn-social, Code nach /opt/ghostnode/socialapi, Dienst ghostnode-socialapi
+ghostnode socialapi zugang      # Zugänge der Plattformen eintragen (unsichtbar): Reddit, Open-RSS-Token, YouTube, X, Mastodon-Token
+ghostnode socialapi status      # Dienst, Rechte der Dateien, Anbieter mit Einstufung und Tagesbudget
+ghostnode socialapi update      # Code abgleichen, nur bei Änderung neu starten (macht auch „ghostnode update“)
+ghostnode socialapi remove      # Dienst, Code, Zwischenspeicher und Schlüssel der Aufrufer entfernen – Zugänge bleiben
+```
+
+- **Netz:** nur `127.0.0.1:18094`. Es gibt **keinen** nginx-Block und keine Firewall-Regel – der Dienst ist von außen nicht erreichbar. Apps sprechen mit der Webseite (die Konto und 18+-Freigabe prüft), nie mit dem Dienst.
+- **Code:** aus `server/socialapi/` dieses Repos (Node.js, nur eingebaute Module, AGPL-3.0-only), root-eigen und nur lesbar; der Dienst läuft als `gn-social` mit derselben Abschottung wie Bot und Live-Dienst (`ProtectSystem=strict`), schreiben darf er nur nach `/var/lib/ghostnode-socialapi` (Zwischenspeicher `cache.sqlite`, Not-Aus-Merker `panic.json`). Fehlerhafter neuer Code wird nicht eingespielt (`node --check`), die alte Version läuft weiter.
+- **Schlüssel je Aufrufer:** `install` erzeugt drei zufällige Schlüssel. Im Dienst (`/etc/ghostnode/socialapi.env`, 0600) steht nur ihr SHA-256 mit den Rechten; der Klartext liegt nur beim Aufrufer und erscheint nie auf dem Bildschirm, in Protokollen oder Befehlszeilen:
+
+  | Aufrufer | Datei | Rechte |
+  |---|---|---|
+  | Webseite | `/etc/ghostnode/socialapi-web.env` (0640 `root:<Web-Benutzer>`), `GN_SOCIALAPI_KEY` | `read,adult,panic` |
+  | Webseite, nur Superuser-Sitzungen | dieselbe Datei, `GN_SOCIALAPI_OWNER_KEY` | `read,adult,grauzone,admin` |
+  | Discord-Bot (wird erst mit dem Bot-Umbau genutzt) | `/etc/ghostnode/socialapi-bot.env` (0640 `root:gn-bot`), `SOCIALAPI_KEY` | `read,adult` |
+
+- **Zugänge der Plattformen** stehen nur in `socialapi.env`. Bei der Einrichtung werden vorhandene Werte aus `secrets.env` übernommen (`REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `OPENRSS_TOKEN`); eine eigene Mastodon-Instanz wird als Vorgabe eingetragen. Ohne Zugang: Bluesky und Mastodon gehen sofort, YouTube nur als Kanal-Feed, X ist aus, Reddit nur über Open RSS.
+- **Grauzone – nur Besitzerin:** Reddit über Open RSS verstößt gegen deren Bedingungen (Weitergabe der Feeds) und läuft deshalb nur mit dem Besitzerin-Schlüssel (`SOCIALAPI_REDDIT_OPENRSS='besitzerin'`, Vorgabe). `alle` erst eintragen, wenn Open RSS es schriftlich erlaubt hat; `aus` schaltet den Weg ab. Ungültige Werte fallen auf `besitzerin` zurück. Mit Reddit-Zugangsdaten nutzt der Dienst die offizielle API – dann für alle.
+- **X kostet:** die offizielle API rechnet je gelesenem Beitrag ab. Der Dienst bleibt ohne `X_BEARER_TOKEN` aus und hält das Tagesbudget `SOCIALAPI_X_DAILY_READS` (Vorgabe 200) hart ein. Ein inoffizieller Zugang ist nicht eingebaut.
+- **🔞:** der Dienst liefert 18+ nie von sich aus – nur mit dem Recht `adult` **und** ausdrücklichem `adult=1`; ob eine Person das sehen darf, prüft immer der Aufrufer (Webseite: Verified 18+, Bot: sein 18+-Tor). Der 18+-Not-Aus der Webseite (Admin → Discord) wird zusätzlich an den Dienst gemeldet und überlebt Neustarts. `SOCIALAPI_ADULT='0'` schaltet 18+ im Dienst fest ab.
+- **Nexus Pulse:** ist der Dienst eingerichtet und liefert er Reddit für alle (offizielle API), holt Pulse die Beiträge dort; sonst bleibt alles beim bisherigen Weg. Abschalten ohne den Dienst zu entfernen: Einstellung `np_socialapi` = `0`.
+- **Weitere Einstellungen** in `socialapi.env` (danach `systemctl restart ghostnode-socialapi`): `SOCIALAPI_MASTODON_HOSTS` (nur diese fremden Instanzen), `SOCIALAPI_REDDIT_SFW` (Subreddits, die über Open RSS als jugendfrei gelten; alles andere gilt dort als 18+), `SOCIALAPI_YOUTUBE_SEARCH_PER_DAY`, `SOCIALAPI_WORKERS`, `SOCIALAPI_REDIS_URL` (Valkey/Redis statt SQLite), `SOCIALAPI_TTL_<ANBIETER>_<ART>`.
+- **Backup:** `socialapi.env` liegt in `/etc/ghostnode` und ist im täglichen Backup. Der Zwischenspeicher wird nicht gesichert (er füllt sich neu).
+- **Protokoll:** `journalctl -u ghostnode-socialapi -f` – eine JSON-Zeile je Anfrage (Aufrufer, Anbieter, Art, Status, Dauer), ohne Adressen, Suchtexte oder Schlüssel.
+
+**Lizenzen:** der Dienst benutzt keine fremden Pakete (nur Node.js selbst, MIT). Gelesen, aber nicht übernommen: der Discord-Bot Lawliet (GPL-3.0) als Anschauung für die Idee; die Schnittstellen der Plattformen sind nach deren öffentlicher Dokumentation umgesetzt (Quellen stehen in den Dateien unter `server/socialapi/lib/providers/`).
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
@@ -621,12 +654,13 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
 | `/etc/ghostnode/cloud.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.status` | nur mit Cloud-Kopie: Ziel (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis |
 | `/etc/ghostnode/fdroid/`, `/var/lib/ghostnode-fdroid/`, `$WEB_DIR/fdroid/` | nur mit F-Droid-Paketquelle: Signier-Schlüssel + Passwort (0600, nur root), Arbeitsordner (0700), veröffentlichte Quelle (statisch, root-eigen) |
+| `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit Social API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
 | `/etc/postfix/main.cf`, `/etc/postfix/gn_*`, `/etc/ghostnode/postfach.conf` | internes Postfach: Postfix (nur lokal, erzeugt vom Script), Transport, SMTP-Zugang für außen (0600) |
 | `/etc/ghostnode/mail.conf`, `/etc/rspamd/local.d/`, `/var/lib/rspamd/dkim/`, `/etc/cron.d/ghostnode-mail` | nur mit Mailserver (`ghostnode mail an`): Einstellungen, rspamd, DKIM-Schlüssel (0600, nur `_rspamd`), Empfänger-Liste alle 2 min |
 | `/etc/ghostnode/mailprog.conf`, `/etc/ghostnode/mailprog.env`, `/etc/ghostnode/roundcube.env`, `/etc/ghostnode-mail/`, `/etc/dovecot/`, `/var/vmail`, `/var/www/roundcube`, `/var/lib/roundcube` | nur mit Mail-Programmen/Webmail (`ghostnode mail programme an`, `… webmail an`): Einstellungen, Geheimnisse (0600/0640), Dovecot, Postfächer (Maildir, 0700 vmail), Roundcube (Code root, Daten 0700 roundcube) |
 
-Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
+Logs: `journalctl -u ghostnode-bot -f`, `journalctl -u ghostnode-hr -f`, `journalctl -u ghostnode-mumble-auth -f`, `journalctl -u ghostnode-socialapi -f`, `/var/log/nginx/`, `/var/log/apache2/ghostnode-error.log`.
 
 ## Umzug von Plesk auf den Root-Server (alles)
 

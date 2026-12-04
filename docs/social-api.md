@@ -350,6 +350,19 @@ Abrufe werden zusammengelegt. Laufzeiten in Sekunden (änderbar: `SOCIALAPI_TTL_
 - Protokoll (journald, eine JSON-Zeile je Anfrage): Zeit, Aufrufer-Name, Anbieter, Art, Status, Dauer, Treffer – **keine**
   IP-Adressen, keine Suchtexte, keine Schlüssel, keine Inhalte. Letzte 50 Fehler in `GET /v1/status`.
 
+### 4.9 Anbindung der Webseite (im MVP)
+
+- `inc/modules/socialapi.php`: `sa_ready()`, `sa_call()`, `sa_owner_ok()`, `sa_panic()`. Zugang nur aus
+  `/etc/ghostnode/socialapi-web.env` (wird gelesen, nie ausgeführt); als Adresse ist nur der eigene Server erlaubt.
+- **Nexus Pulse** (`np_social_feed()` in `inc/modules/nexuspulse.php`): ist der Dienst eingerichtet, fragt `np_feed()` zuerst ihn und
+  setzt die Antwort ins bisherige Pulse-Format um (App, Nexus Web, Widget, RSS-Ausgang und Web-API merken keinen Unterschied). Jede
+  andere Antwort als „200 mit Beiträgen“ – nicht eingerichtet, Grauzone nur Besitzerin, Not-Aus, Fehler – führt auf den bisherigen
+  Weg zurück. Abschaltbar über die Einstellung `np_socialapi` = `0`.
+- Pulse nutzt **immer den normalen Schlüssel**, nie den der Besitzerin: das Ergebnis liegt im gemeinsamen 10-Minuten-Speicher der
+  Webseite, Grauzonen-Daten dürfen dort nicht hineingeraten. Grauzonen-Wege sind über `sa_call(…, ['owner' => true])` nur in
+  Superuser-Sitzungen erreichbar; eine Oberfläche dafür gibt es noch nicht (Phase 3).
+- Der 18+-Not-Aus (`botlink_nsfw_set`) wird zusätzlich an den Dienst gemeldet.
+
 ---
 
 ## 5. Umzug des Discord-Bots (Entwurf – eigene Aufgabe, hier nichts gebaut)
@@ -374,15 +387,23 @@ Abrufe werden zusammengelegt. Laufzeiten in Sekunden (änderbar: `SOCIALAPI_TTL_
 
 ## 6. Fahrplan
 
-| Phase | Inhalt | Stufe | Warum |
+| Phase | Inhalt | Stufe | Warum (schwierigste Dimension) |
 |---|---|---|---|
-| 0 | Konzept, Rechtsprüfung, Architektur (dieses Dokument) | Opus | Urteil, Lizenzen, Grauzonen |
+| 0 | Konzept, Rechtsprüfung, Architektur (dieses Dokument) | Opus | Urteil ohne äußere Prüfung (Lizenzen, Grauzonen) |
 | 1 | **MVP (gebaut):** Dienst, Zwischenspeicher, Reddit/Bluesky/Mastodon/YouTube/X-offiziell, Root-Script-Rolle, Tests, Pulse wahlweise über den Dienst | Opus | Sicherheit (Schlüssel, Abrufe nach außen), systemübergreifend |
-| 2 | Bot: `social.js`, `/reddit` mit Autovervollständigung, Auto-Post-Art `social`, 🔞 *** nur über `adult.js` | Opus (Entwurf des 18+-Wegs und Abnahme), Sonnet (Befehle nach fester Vorgabe mit Tests) | 18+-Tor = hohes Risiko, wird nicht heruntergestuft |
-| 3 | Webseite: Admin-Karte (Status, Schalter, Budget; 4-Spalten-Raster, HIG), Hinweis „YouTube API Services“ in `datenschutz.php`, Social-Widget | Sonnet (Karte/Widget mit Kontrast- und Rasterprüfung), Opus (Rechte, Datenschutztext) | messbar prüfbar bzw. Urteil |
-| 4 | Nexus-App: Pulse-Quellen über die Webseite (Bluesky, Mastodon, YouTube), Übersetzungen | Sonnet (App), Haiku (Texte de/en/fr/ja nach Glossar) | klarer Auftrag bzw. Fleißarbeit |
-| 5 | Weitere Anbieter (X-oEmbed, Bluesky mit App-Passwort, Twitch, Pixiv-Grauzone nur Besitzerin), Redis-Betrieb, mehrere Worker unter Last | Opus (Grauzone, Zugangsdaten), Sonnet (offizielle Anbieter nach Schnittstelle) | je nach Risiko |
-| – | scheitert ein Opus-Durchgang oder wird es sehr lang und systemübergreifend | Fable | laut Hauptregel |
+| 2a | Bot: Entwurf des 18+-Wegs über `adult.js`, Vorgabe für `social.js` mit allen Entscheidungen geschlossen; am Ende Abnahme | Opus | Fehler wären teuer und still (18+ ohne Tor) – Prüfung wird nie heruntergestuft |
+| 2b | Bot: `social.js`, `/reddit` mit Autovervollständigung, Auto-Post-Art `social` nach dieser Vorgabe, mit Tests | Sonnet | klarer Auftrag, Tests fangen Fehler |
+| 3a | Webseite: Admin-Karte (Status, Schalter, Budget; 4-Spalten-Raster, HIG), Social-Widget | Sonnet | messbar prüfbar (Raster- und Kontrastprüfung) |
+| 3b | Rechte der Karte, Hinweis „YouTube API Services“ in `datenschutz.php` | Opus | Urteil, Rechtstext |
+| 4a | Nexus-App: Pulse-Quellen über die Webseite (Bluesky, Mastodon, YouTube) | Sonnet | klarer Auftrag mit Tests |
+| 4b | neue Texte de/en/fr/ja nach Glossar | Haiku | festes Muster, viel Menge |
+| 5a | weitere offizielle Anbieter nach der Anbieter-Schnittstelle (X-oEmbed, Bluesky mit App-Passwort, Twitch) | Sonnet | Schnittstelle und Tests stehen |
+| 5b | Grauzonen-Anbieter nur für die Besitzerin (Pixiv), Zugangsdaten, Redis-Betrieb unter Last | Opus | Urteil, Sicherheit |
+
+Regeln dazu (Hauptregel der Besitzerin, Skill `model-routing`): die schwierigste Dimension entscheidet, nie die Größe. Aufteilung als
+„Sandwich“ – starke Stufe schreibt die Vorgabe, günstige führt aus, starke nimmt ab. Meldet eine Stufe „unsicher“ oder scheitert sie,
+geht es eine Stufe höher (Sonnet → Opus → Fable) und der gescheiterte Versuch wird mitgegeben. Fable direkt nur für sehr lange Arbeit
+über mehrere Systeme zugleich (z. B. Bot + Webseite + App in einem Zug).
 
 ---
 

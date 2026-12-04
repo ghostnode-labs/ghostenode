@@ -466,4 +466,6 @@ bash "$HERE/mailprog_root_test.sh"; MPR=$?
 bash "$HERE/avatar_root_test.sh"; AVR=$?
 # 9.6: Mailcow statt eigenem Mail-Stack (Block „gn-mailcow“: fester Tag + Commit, Stufen parallel → umschalten → zurueck, Geheimnisse nie auf argv, nichts wird gelöscht)
 bash "$HERE/mailcow_root_test.sh"; MCR=$?
-[ "$FAILN" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ]
+# Social API (Block „gn-socialapi“: nur 127.0.0.1, Schlüssel je Aufrufer nur als SHA-256 im Dienst, Grauzone nur Besitzerin, Schlüssel nie auf argv/Bildschirm)
+bash "$HERE/socialapi_root_test.sh"; SAR=$?
+[ "$FAILN" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ]
