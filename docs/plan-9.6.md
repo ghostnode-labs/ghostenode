@@ -100,6 +100,25 @@
 - Firewall: 993, 995, 587, 465 als System-Ports.
 - **Webmailer** (Besitzerin, 2026-12-01): Roundcube (GPL-3.0-or-later, eigenständiges Programm – Lizenz und Version festhalten, Prüfsumme/Signatur wie bei phpMyAdmin) unter `https://mail.<domain>/`, Anmeldung über „Mit GhostNode anmelden“ (OIDC → Dovecot per XOAUTH2/OAUTHBEARER, kein Passwort nötig), GhostNode-Look als eigenes Skin-CSS (Warm-Theme optional), Recht `mail.webmail`. Das Postfach der Webseite bleibt als schnelle Übersicht und liest dieselben Mails (IMAP), Admin-Postfach als geteilter Ordner. Eigener Befehl `ghostnode mail webmail [status|an|aus|update]`, Backup über den vorhandenen Hook.
 
+## Mailcow statt eigenem Mail-Stack (Besitzerin, 2026-12-04: „ja“)
+- **Ziel:** mailcow-dockerized (GPL-3.0, feste Version + Commit-SHA) als eigene Rolle `ghostnode mailcow install|status|update|umschalten|zurueck|sync|remove`,
+  gebaut wie Mastodon (Docker, Backup-Hook `/etc/ghostnode/backup.d/`, Geheimnisse nur in `/etc/ghostnode/mailcow.env`).
+- Mailcow-eigenes nginx nur auf 127.0.0.1, davor unser nginx (`mail.<domain>`, Zertifikate von uns, `SKIP_LETS_ENCRYPT`), Ports 25/465/587/993/995/4190
+  gehören nach dem Umschalten Mailcow; Firewall-System-Ports bleiben.
+- **Sicherer Umstieg in Stufen:** (1) Installation parallel mit Mail-Ports nur auf 127.0.0.1, (2) Domains, Postfächer, Aliase, DKIM-Schlüssel und alte Mails
+  (Maildir `/var/vmail` + Webseiten-Postfach) übernehmen, (3) `ghostnode mailcow umschalten` stoppt unser Postfix/Dovecot und gibt Mailcow die Ports,
+  (4) `ghostnode mailcow zurueck` stellt den alten Stand wieder her. Vorher immer `ghostnode backup`. Altes System bleibt bis zur Bestätigung installiert.
+- **Konten:** Postfächer automatisch aus den Webseiten-Konten (Mailcow-API, Agent-Abgleich; Recht `mail.webmail`/`mail.send` → Postfach aktiv,
+  Bann oder Rechte-Entzug → Postfach gesperrt, nie gelöscht), Anmeldung „Mit GhostNode“ (Mailcow-OIDC-Identity-Provider), App-Passwörter über Mailcow,
+  Profilbild aus GhostNode, reservierte Namen (admin, contact, mail, postmaster, abuse, no-reply, hostmaster, webmaster, root, security) für Benutzernamen gesperrt.
+- **Admin-Postfach in Mailcow:** gemeinsames Postfach für `contact@`, `admin@`, `mail@`, `postmaster@`, `abuse@` (+ DMARC-Berichte), Zugriff für alle mit
+  Recht `mail.admin` (Mailcow-Freigabe/ACL, beim Abgleich gesetzt). Ausgang aller System-Mails (Webseite, Panel, Mastodon) über `no-reply@` per Submission;
+  Mails an no-reply bekommen eine kurze automatische Antwort „Bitte an contact@… schreiben“.
+- **Webseite:** Postfach der Webseite liest/schreibt über IMAP/SMTP von Mailcow (Dovecot-Master-Benutzer aus `/etc/ghostnode`), Zentrale-Karte „✉️ Mail“
+  mit Status, Link zur Mailcow-Admin-Oberfläche (nur Recht `mail.admin`) und SOGo (Kalender/Kontakte), Anleitung für Mail-Programme (CalDAV/CardDAV dazu).
+- Roundcube/eigener Dovecot werden nach erfolgreichem Umstieg abgeschaltet (Code bleibt bis 9.7 für `zurueck`).
+- Tests: Root-Script-Suite `mailcow` (Mocks für docker/curl/API), PHP-Tests SQLite + MySQL.
+
 ## Profilbilder überall (Besitzerin, 2026-12-01)
 - Ein Profilbild je GhostNode-Konto auf der Webseite (Upload, zuschneiden, 512×512 WebP/PNG, Bildprüfung + Metadaten entfernen; Alternativen: Fursona-Bild aus dem Furry Hub, VRChat-Bild, Discord-Bild, Geistling-Standardbild in Rollenfarbe). Nie 18+ (öffentlich sichtbar).
 - Weitergabe per OIDC-Claim `picture` und Abgleich: Mastodon (Avatar beim SSO-Login/Abgleich setzen – **GhostNode ist die einzige Quelle**: in Mastodon/Pelican selbst geänderte Bilder werden beim nächsten Abgleich wieder durch das GhostNode-Bild ersetzt, Besitzerin 2026-12-01), Pelican (Avatar-Anbieter/Plugin statt Gravatar), Roundcube (eigenes Kontaktbild), Postfach/Nexus Web/Zentrale/Menü, Discord-Dashboard, VRC Nexus App (Community-Profil).
