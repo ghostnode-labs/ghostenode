@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 'use strict';
 /* Anbieter-Verzeichnis: neuer Anbieter = eine Datei mit derselben Schnittstelle + ein Eintrag hier. */
-const FACTORIES = { reddit: require('./reddit'), 'reddit-direkt': require('./reddit-direkt'), redditapis: require('./redditapis'), bluesky: require('./bluesky'), mastodon: require('./mastodon'), youtube: require('./youtube'), x: require('./x'), pixiv: require('./pixiv') };
+const FACTORIES = { reddit: require('./reddit'), 'reddit-direkt': require('./reddit-direkt'), redditapis: require('./redditapis'), arcticshift: require('./arcticshift'), bluesky: require('./bluesky'), mastodon: require('./mastodon'), youtube: require('./youtube'), x: require('./x'), pixiv: require('./pixiv') };
 function createProviders(ctx) { const out = {}; for (const [id, f] of Object.entries(FACTORIES)) out[id] = f(ctx); return out; }
 module.exports = { createProviders, IDS: Object.keys(FACTORIES) };

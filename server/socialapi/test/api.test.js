@@ -150,7 +150,7 @@ test('nichts Geheimes in Antworten, Status oder Protokoll; Protokoll ohne Suchte
     const line = s.logs.find(l => l.event === 'request' && l.type === 'search');
     assert.deepEqual(Object.keys(line).sort(), ['client', 'event', 'hit', 'level', 'ms', 'provider', 'stale', 'status', 'type']);
     const st = out[3].body;
-    assert.deepEqual(st.providers.map(p => p.id), ['reddit', 'reddit-direkt', 'redditapis', 'bluesky', 'mastodon', 'youtube', 'x', 'pixiv']);
+    assert.deepEqual(st.providers.map(p => p.id), ['reddit', 'reddit-direkt', 'redditapis', 'arcticshift', 'bluesky', 'mastodon', 'youtube', 'x', 'pixiv']);
     assert.equal(st.providers.find(p => p.id === 'x').budget.limit, 200);
     assert.ok(st.errors.length >= 1 && st.cache.backend === 'memory');
 });
@@ -161,7 +161,7 @@ test('echter HTTP-Server auf 127.0.0.1: Kopfzeilen, 401, zu großer Körper', as
     const req = (method, p, headers = {}, body) => new Promise((resolve, reject) => { const q = http.request({ host: '127.0.0.1', port, path: p, method, headers }, res => { let d = ''; res.on('data', c => d += c); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: d })); }); q.on('error', reject); q.end(body); });
     let r = await req('GET', '/health'); assert.equal(r.status, 200); assert.equal(r.headers['x-content-type-options'], 'nosniff'); assert.equal(JSON.parse(r.body).ok, true);
     r = await req('GET', '/v1/status'); assert.equal(r.status, 401);
-    r = await req('GET', '/v1/providers', { Authorization: 'Bearer ' + KEYS.plain }); assert.equal(JSON.parse(r.body).providers.length, 8);
+    r = await req('GET', '/v1/providers', { Authorization: 'Bearer ' + KEYS.plain }); assert.equal(JSON.parse(r.body).providers.length, 9);
     await assert.rejects(req('POST', '/v1/admin/panic', { Authorization: 'Bearer ' + KEYS.web }, 'x'.repeat(10000)));   // Verbindung wird getrennt
     await new Promise(r2 => server.close(r2));
 });

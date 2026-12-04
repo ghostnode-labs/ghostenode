@@ -9,9 +9,10 @@
  *
  * Quelle je Anfrage:
  *   1. offizielle Data API (Anbieter „reddit“, Zugangsdaten gesetzt) – für alle Aufrufer mit Recht „read“;
- *   2. sonst „redditapis“ (Dienst eines Dritten, Grauzone: nur Recht „grauzone“);
- *   3. sonst „reddit-direkt“ (Grauzone) – nur Schlüssel mit Recht „grauzone“, und nur wenn SOCIALAPI_REDDIT_DIREKT=besitzerin;
- *   4. sonst 503.
+ *   2. „arcticshift“ (kostenloses Archiv eines Dritten, Grauzone, nur „new“) – nur Recht „grauzone“;
+ *   3. „redditapis“ (Dienst eines Dritten, bezahlt, Grauzone);
+ *   4. „reddit-direkt“ (Grauzone, Vorgabe aus);
+ *   5. sonst 503. Bei Fehler/Pause/Budget/nicht unterstützter Sortierung geht es zum nächsten Anbieter (Rückfall).
  * 18+ gilt wie überall: nur mit Recht „adult“ UND nsfw=1 UND ohne Not-Aus; sonst werden 18+-Beiträge nie geliefert.
  */
 const { err } = require('./model');
@@ -26,16 +27,37 @@ const grey = client => { if (!client.scopes.has('grauzone')) throw err(403, 'gra
 function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, textParam, intParam, cached, random = Math.random, providerCall }) {
     const bg = new Map();   // laufende Hintergrund-Aktualisierungen (Schlüssel → Versprechen; settle() wartet darauf, nützlich für Tests)
 
-    /** Quelle wählen → { id, p, mode } oder wirft */
-    function source(client) {
+    /** Quellen in Vorrang-Reihenfolge für diesen Aufrufer → [{ id, p, mode }] oder wirft.
+     *  offiziell (alle) → arcticshift (kostenlos) → redditapis (bezahlt) → reddit-direkt; die Grauzonen-Anbieter nur mit Recht „grauzone“. */
+    const GREY_ORDER = [['arcticshift', 'arcticshift'], ['redditapis', 'redditapis'], ['reddit-direkt', 'direkt']];
+    function sources(client) {
         const off = providers.reddit, st = off.status();
-        if (st.enabled && st.mode === 'api') return { id: 'reddit', p: off, mode: 'api' };   // offiziell: für alle
-        const ra = providers.redditapis, rs = ra.status();   // 2. RedditAPIs (Dritter): nur wenn für diesen Aufrufer erlaubt
-        if (rs.enabled && client.scopes.has('grauzone')) return { id: 'redditapis', p: ra, mode: 'redditapis' };
-        const d = providers['reddit-direkt'], ds = d.status();   // 3. direkt (nur Besitzerin)
-        if (ds.enabled) { grey(client); return { id: 'reddit-direkt', p: d, mode: 'direkt' }; }
-        if (rs.enabled) grey(client);   // RedditAPIs an, aber nur für die Besitzerin → 403 statt „nicht eingerichtet“
-        throw err(503, 'provider_not_configured', 'Reddit-Webcache: ' + off.status().hint + ' – oder „ghostnode socialapi redditapis an“ / „reddit-direkt an“ (Grauzone).', { provider: 'reddit' });
+        if (st.enabled && st.mode === 'api') {   // offiziell: für alle, danach nur noch die Grauzonen-Anbieter der Besitzerin als Rückfall
+            const out = [{ id: 'reddit', p: off, mode: 'api' }];
+            if (client.scopes.has('grauzone')) for (const [id, mode] of GREY_ORDER) if (providers[id].status().enabled) out.push({ id, p: providers[id], mode });
+            return out;
+        }
+        const enabled = GREY_ORDER.filter(([id]) => providers[id].status().enabled);
+        if (enabled.length) {
+            if (!client.scopes.has('grauzone')) grey(client);   // 403 statt „nicht eingerichtet“
+            return enabled.map(([id, mode]) => ({ id, p: providers[id], mode }));
+        }
+        throw err(503, 'provider_not_configured', 'Reddit-Webcache: ' + off.status().hint + ' – oder „ghostnode socialapi arcticshift|redditapis|reddit-direkt an“ (Grauzone).', { provider: 'reddit' });
+    }
+    /** Rückfall zum nächsten Anbieter bei Fehler/Pause/Limit/Budget; nicht bei Rechte-/Eingabefehlern oder „nicht lesbar“ */
+    const fallsThrough = e => !!e && typeof e.status === 'number' && (e.status >= 429 || e.status === 410) && e.code !== 'adult_paused';
+    /** fn(src) der Reihe nach für jede Quelle; „Sortierung nicht möglich“ überspringt die Quelle ohne Abruf */
+    async function chain(client, fn) {
+        const all = sources(client);
+        let last = null;
+        for (let i = 0; i < all.length; i++) {
+            try { return await fn(all[i]); }
+            catch (e) {
+                if (!(e && e.skip) && !fallsThrough(e)) throw e;
+                if (!last || !e.skip) last = e;
+            }
+        }
+        throw last;
     }
     function adultFlag(client, query) {
         const v = query.get('nsfw') != null ? query.get('nsfw') : query.get('adult');
@@ -52,10 +74,10 @@ function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, t
         if (!segs.length || segs.length > 2) throw err(400, 'bad_request', 'Aufbau: …/<subreddit>[/<hot|new|top|rising>].');
         const sub = src.p.key('feed', segs[0]);
         const sort = (segs[1] || query.get('sort') || 'hot').toLowerCase();
-        if (!src.p.sorts.includes(sort)) throw err(400, 'bad_request', 'Sortierung nicht möglich – erlaubt: ' + src.p.sorts.join(', ') + '.');
+        if (!src.p.sorts.includes(sort)) { const e = err(400, 'bad_request', 'Sortierung nicht möglich – erlaubt: ' + src.p.sorts.join(', ') + '.'); e.skip = true; throw e; }
         let t = textParam(query.get('t'), 8, 't').toLowerCase();
         const times = src.p.times || TIMES;
-        if (t && !times.includes(t)) throw err(400, 'bad_request', '„t“ muss ' + times.join(', ') + ' sein.');
+        if (t && !times.includes(t)) { const e = err(400, 'bad_request', '„t“ muss ' + (times.join(', ') || 'leer') + ' sein.'); e.skip = true; throw e; }
         t = (src.p.timeSorts || ['top']).includes(sort) ? (t || 'week') : '';
         return { sub, sort, t };
     }
@@ -80,7 +102,10 @@ function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, t
 
     async function call(client, type, rest, query) {
         need(client, 'read');
-        const src = source(client), adult = adultFlag(client, query);
+        const adult = adultFlag(client, query);
+        return chain(client, src => callWith(src, adult, type, rest, query));
+    }
+    async function callWith(src, adult, type, rest, query) {
         if (type === 'bulk') {
             const lp = listParams(src, rest, query), out = await list(src, lp);
             const all = out.data.items || [], items = adult ? all : all.filter(i => !i.nsfw);
@@ -106,15 +131,14 @@ function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, t
         return { source: lp.sub, sort: lp.sort, t: lp.t, mode: src.mode, via: src.id, item: pick, remaining: fresh.length - 1, cycle_reset: reset, adult_filtered: all.length - pool.length, cache: out.cache };
     }
 
-    /** Vorschläge: offiziell → bestehender Weg des Anbieters „reddit“; sonst reddit-direkt (Grauzone). rest = Suchtext (Pfadform) oder ?q= */
+    /** Vorschläge: Quellen der Reihe nach (Rückfall bei Fehler/Pause); rest = Suchtext (Pfadform) oder ?q= */
     async function autocomplete(client, rest, query) {
         need(client, 'read');
-        const src = source(client);
         const q = new URLSearchParams(query); if (rest) q.set('q', rest);
         if (q.get('nsfw') != null && q.get('adult') == null) q.set('adult', q.get('nsfw'));
-        return Object.assign(await providerCall(client, src.id, 'autocomplete', '', q), { via: src.id });
+        return chain(client, async src => Object.assign(await providerCall(client, src.id, 'autocomplete', '', q), { via: src.id }));
     }
     const settle = () => Promise.all([...bg.values()]);
-    return { call, autocomplete, settle, source };
+    return { call, autocomplete, settle, sources };
 }
 module.exports = { createWebcache };

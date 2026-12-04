@@ -209,7 +209,7 @@ ${b}Einstellungen${z}
                     frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
-  socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|reddit-direkt an|aus|status|redditapis an|aus|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X
+  socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|reddit-direkt an|aus|status|redditapis an|aus|status|arcticshift an|aus|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X
                     (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
                     „reddit <subreddit> [neu|hot|top] [--nsfw]“ zeigt die ersten 10 Beiträge (Titel, Autorin, Punkte, Link); --nsfw nur mit Absicht
   webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
@@ -284,10 +284,10 @@ _ghostnode() {
     elif [ "$prev" = instagram ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status schluessel update zugang aus" -- "$cur"))
     elif { [ "$prev" = socialapi ] || [ "$prev" = webcache ]; } && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update zugang remove reddit reddit-direkt redditapis" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update zugang remove reddit reddit-direkt redditapis arcticshift" -- "$cur"))
     elif [ "$COMP_CWORD" -eq 4 ] && [ "${COMP_WORDS[2]}" = reddit ] && { [ "${COMP_WORDS[1]}" = socialapi ] || [ "${COMP_WORDS[1]}" = webcache ]; }; then
         COMPREPLY=($(compgen -W "neu hot top --nsfw" -- "$cur"))
-    elif { [ "$prev" = reddit-direkt ] || [ "$prev" = redditapis ]; } && [ "$COMP_CWORD" -eq 3 ]; then
+    elif { [ "$prev" = reddit-direkt ] || [ "$prev" = redditapis ] || [ "$prev" = arcticshift ]; } && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = fdroid ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status init update aus" -- "$cur"))
@@ -11053,7 +11053,7 @@ SA_ENV=${SA_ENV:-$CONF_DIR/socialapi.env}
 SA_WEB_ENV=${SA_WEB_ENV:-$CONF_DIR/socialapi-web.env}
 SA_BOT_ENV=${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}
 SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REDDITAPIS_KEY OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN)
-SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
+SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
 SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER)
 sa_src() { echo "${SA_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/socialapi}"; }
 sa_installed() { [ -f "$SA_DIR/app.js" ] && [ -f "$SA_ENV" ]; }
@@ -11102,6 +11102,7 @@ sa_env_write() {   # $SA_ENV (0600 root) + Schlüsseldateien der Aufrufer; vorha
     case "${SOCIALAPI_REDDIT_DIREKT:-}" in besitzerin) ;; *) SOCIALAPI_REDDIT_DIREKT=aus ;; esac               # Webcache direkt (Grauzone): Vorgabe aus
     case "${SOCIALAPI_REDDITAPIS:-}" in aus|besitzerin) ;; *) SOCIALAPI_REDDITAPIS='' ;; esac                   # leer = Dienst entscheidet: mit REDDITAPIS_KEY besitzerin, sonst aus
     [ -n "${SOCIALAPI_REDDITAPIS_BUDGET:-}" ] || SOCIALAPI_REDDITAPIS_BUDGET=500
+    case "${SOCIALAPI_ARCTICSHIFT:-}" in aus) ;; *) SOCIALAPI_ARCTICSHIFT=besitzerin ;; esac                    # Arctic Shift (Grauzone, kostenlos): Vorgabe besitzerin, nie „alle“
     [ -n "${SOCIALAPI_REDDIT_SFW:-}" ] || SOCIALAPI_REDDIT_SFW=vrchat
     [ -n "${SOCIALAPI_X_DAILY_READS:-}" ] || SOCIALAPI_X_DAILY_READS=200
     [ -n "${SOCIALAPI_ADULT:-}" ] || SOCIALAPI_ADULT=1
@@ -11147,11 +11148,17 @@ sa_install() {   # „install“: Node, Benutzer, Code, Einstellungen, Dienst �
     ok "Einstellungen: $SA_ENV (0600) – Zugänge eintragen: ghostnode socialapi zugang"
     echo "  Grauzonen-Wege (Reddit über Open RSS, reddit-direkt, RedditAPIs) laufen nur mit dem Besitzerin-Schlüssel (Superuser auf der Webseite)."
 }
+sa_provider_hint() {   # sa_provider_hint ID – Zeile aus dem Dienststatus des Anbieters (pausiert / letzter Fehler), still wenn der Dienst nicht antwortet
+    local j; j=$(sa_api /v1/status 2>/dev/null) || return 0
+    [ -n "$j" ] && command -v node >/dev/null 2>&1 || return 0
+    printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const p=(JSON.parse(s).providers||[]).find(x=>x.id===process.argv[1]);if(p)console.log("  Dienst: "+(p.enabled?"an":"aus")+" – "+String(p.hint||"").replace(/[^\x20-\x7e]/g,"").slice(0,160))}catch(e){}})' "$1" 2>/dev/null || true
+}
 sa_switch() {   # sa_switch UNTERBEFEHL VARIABLE ARG – Grauzonen-Schalter setzen/anzeigen: an|besitzerin | aus | status (es gibt kein „alle“)
     local sub=$1 var=$2 arg=${3:-status} cur
     sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
     case "$arg" in
-        status) cur=$(sa_file_val "$SA_ENV" "$var"); echo "  $sub: ${cur:-(Vorgabe)}  – Grauzone, nur mit dem Besitzerin-Schlüssel; Übersicht: ghostnode socialapi status"; return 0 ;;
+        status) cur=$(sa_file_val "$SA_ENV" "$var"); echo "  $sub: ${cur:-(Vorgabe)}  – Grauzone, nur mit dem Besitzerin-Schlüssel; Übersicht: ghostnode socialapi status"
+            [ "$sub" = arcticshift ] && sa_provider_hint arcticshift; return 0 ;;
         an|besitzerin) SA_SET[$var]=besitzerin ;;
         aus) SA_SET[$var]=aus ;;
         alle) die "„alle“ gibt es nicht: Grauzonen-Wege sind nur für die Besitzerin (Schlüssel mit Recht grauzone)." ;;
@@ -11260,8 +11267,9 @@ cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang
         remove|aus) sa_remove ;;
         reddit-direkt) sa_switch reddit-direkt SOCIALAPI_REDDIT_DIREKT "${pos[1]:-status}" ;;
         redditapis) sa_switch redditapis SOCIALAPI_REDDITAPIS "${pos[1]:-status}" ;;
+        arcticshift) sa_switch arcticshift SOCIALAPI_ARCTICSHIFT "${pos[1]:-status}" ;;
         reddit) sa_reddit "${pos[1]:-}" "${pos[2]:-hot}" ;;
-        *) die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|reddit-direkt an|aus|status|redditapis an|aus|status]  (Alias: ghostnode webcache …)" ;;
+        *) die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|reddit-direkt an|aus|status|redditapis an|aus|status|arcticshift an|aus|status]  (Alias: ghostnode webcache …)" ;;
     esac
 }
 # <<< gn-socialapi
