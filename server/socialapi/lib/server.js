@@ -202,7 +202,7 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep
         const pid = segs[1], type = segs[2], rest = segs.slice(3).join('/');
         Object.assign(meta, { provider: pid, type });
         const wc = pid === 'reddit' && (type === 'single' || type === 'bulk'
-            || (type === 'autocomplete' && (rest !== '' || (providers.reddit.status().mode !== 'api' && (providers.arcticshift.status().enabled || providers.redditapis.status().enabled || providers['reddit-direkt'].status().enabled)))));
+            || (type === 'autocomplete' && (rest !== '' || (providers.reddit.status().mode !== 'api' && (providers.arcticshift.status().enabled || providers['reddit-app'].status().enabled || providers.redditapis.status().enabled || providers['reddit-direkt'].status().enabled)))));
         if (wc) {   // Webcache für Reddit (lib/webcache.js)
             try {
                 const r = type === 'autocomplete' ? await webcache.autocomplete(client, rest, u.searchParams) : await webcache.call(client, type, rest, u.searchParams);

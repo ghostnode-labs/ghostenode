@@ -10,9 +10,10 @@
  * Quelle je Anfrage:
  *   1. offizielle Data API (Anbieter „reddit“, Zugangsdaten gesetzt) – für alle Aufrufer mit Recht „read“;
  *   2. „arcticshift“ (kostenloses Archiv eines Dritten, Grauzone, nur „new“) – nur Recht „grauzone“;
- *   3. „redditapis“ (Dienst eines Dritten, bezahlt, Grauzone);
- *   4. „reddit-direkt“ (Grauzone, Vorgabe aus);
- *   5. sonst 503. Bei Fehler/Pause/Budget/nicht unterstützter Sortierung geht es zum nächsten Anbieter (Rückfall).
+ *   3. „reddit-app“ (anonymer Client einer Reddit-App, Grauzone, Vorgabe aus, kann hot/top/rising);
+ *   4. „redditapis“ (Dienst eines Dritten, bezahlt, Grauzone);
+ *   5. „reddit-direkt“ (Grauzone, Vorgabe aus);
+ *   6. sonst 503. Bei Fehler/Pause/Budget/nicht unterstützter Sortierung geht es zum nächsten Anbieter (Rückfall).
  * 18+ gilt wie überall: nur mit Recht „adult“ UND nsfw=1 UND ohne Not-Aus; sonst werden 18+-Beiträge nie geliefert.
  */
 const { err } = require('./model');
@@ -29,7 +30,7 @@ function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, t
 
     /** Quellen in Vorrang-Reihenfolge für diesen Aufrufer → [{ id, p, mode }] oder wirft.
      *  offiziell (alle) → arcticshift (kostenlos) → redditapis (bezahlt) → reddit-direkt; die Grauzonen-Anbieter nur mit Recht „grauzone“. */
-    const GREY_ORDER = [['arcticshift', 'arcticshift'], ['redditapis', 'redditapis'], ['reddit-direkt', 'direkt']];
+    const GREY_ORDER = [['arcticshift', 'arcticshift'], ['reddit-app', 'app'], ['redditapis', 'redditapis'], ['reddit-direkt', 'direkt']];
     function sources(client) {
         const off = providers.reddit, st = off.status();
         if (st.enabled && st.mode === 'api') {   // offiziell: für alle, danach nur noch die Grauzonen-Anbieter der Besitzerin als Rückfall
@@ -42,7 +43,7 @@ function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, t
             if (!client.scopes.has('grauzone')) grey(client);   // 403 statt „nicht eingerichtet“
             return enabled.map(([id, mode]) => ({ id, p: providers[id], mode }));
         }
-        throw err(503, 'provider_not_configured', 'Reddit-Webcache: ' + off.status().hint + ' – oder „ghostnode socialapi arcticshift|redditapis|reddit-direkt an“ (Grauzone).', { provider: 'reddit' });
+        throw err(503, 'provider_not_configured', 'Reddit-Webcache: ' + off.status().hint + ' – oder „ghostnode socialapi arcticshift|reddit-app|redditapis|reddit-direkt an“ (Grauzone).', { provider: 'reddit' });
     }
     /** Rückfall zum nächsten Anbieter bei Fehler/Pause/Limit/Budget; nicht bei Rechte-/Eingabefehlern oder „nicht lesbar“ */
     const fallsThrough = e => !!e && typeof e.status === 'number' && (e.status >= 429 || e.status === 410) && e.code !== 'adult_paused';

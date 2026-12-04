@@ -11,6 +11,7 @@ const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     reddit:   { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 86400 },
     redditapis: { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 3600 },   // bezahlt je Abruf → lange Laufzeiten
     arcticshift: { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 3600 },   // kostenlos, aber fremder Dienst: Listen 10 min, Vorschläge 1 h
+    'reddit-app': { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 3600 },   // Grauzone (anonymer App-Client): Listen 10 min, Vorschläge 1 h
     'reddit-direkt': { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 3600 },   // Webcache: Beitragslisten 10 min, Subreddit-Vorschläge 1 h
     bluesky:  { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
     mastodon: { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
@@ -18,12 +19,26 @@ const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     x:        { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
     pixiv:    { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
 };
-const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 6 };
+const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 6 };
 const TTL_MAX = 86400, STALE_MAX = 6 * 3600, NEG_TTL = 300;
 
 const int = (v, def, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
 const list = v => String(v || '').split(/[\s,]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
 const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+
+/** REDDIT_APP_HEADERS: JSON-Objekt {"Kopf":"Wert"}; Anmelde-/Verbindungsköpfe sind tabu (kommen vom Dienst); Werte nie in Meldungen */
+const APP_HEADER_DENY = /^(authorization|cookie|host|content-length|content-type|accept-encoding|connection|proxy-.*|user-agent|accept)$/i;
+function appHeaders(raw, warnings) {
+    if (!raw) return {};
+    let j; try { j = JSON.parse(raw); } catch (e) { warnings.push('REDDIT_APP_HEADERS ist kein gültiges JSON – ignoriert.'); return {}; }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) { warnings.push('REDDIT_APP_HEADERS muss ein JSON-Objekt sein – ignoriert.'); return {}; }
+    const out = {};
+    for (const [k, v] of Object.entries(j)) {
+        if (Object.keys(out).length >= 12 || !/^[A-Za-z0-9-]{1,40}$/.test(k) || APP_HEADER_DENY.test(k) || typeof v !== 'string' || !/^[\x20-\x7e]{1,300}$/.test(v)) { warnings.push('REDDIT_APP_HEADERS: ein Eintrag (Kopf „' + String(k).replace(/[^A-Za-z0-9-]/g, '').slice(0, 40) + '“) ist nicht erlaubt – ignoriert.'); continue; }
+        out[k] = v;
+    }
+    return out;
+}
 
 function load(env = process.env) {
     const warnings = [];
@@ -44,6 +59,7 @@ function load(env = process.env) {
     }
     const openrss = String(env.SOCIALAPI_REDDIT_OPENRSS || 'besitzerin').toLowerCase();
     const direkt = String(env.SOCIALAPI_REDDIT_DIREKT || 'aus').toLowerCase();   // Grauzone: Vorgabe aus; es gibt bewusst keinen Modus „alle“
+    const app = String(env.SOCIALAPI_REDDIT_APP || 'aus').toLowerCase();   // Grauzone (anonymer App-Client): Vorgabe aus, nur Besitzerin, es gibt keinen Modus „alle“
     const ra = String(env.SOCIALAPI_REDDITAPIS || (env.REDDITAPIS_KEY ? 'besitzerin' : 'aus')).toLowerCase();   // Grauzone (Dritter): nur Besitzerin; ohne Schlüssel aus
     const as = String(env.SOCIALAPI_ARCTICSHIFT || 'besitzerin').toLowerCase();   // Grauzone (Dritter, kostenlos): nur Besitzerin, Vorgabe an; es gibt keinen Modus „alle“
     const mastoDefault = String(env.SOCIALAPI_MASTODON_DEFAULT || '').toLowerCase();
@@ -66,6 +82,9 @@ function load(env = process.env) {
             direktUserAgent: String(env.REDDIT_DIREKT_USER_AGENT || 'GhostNodeWebcache/0.1 (+https://ghostnode-labs.dev; read-only listing cache)').replace(/[^\x20-\x7e]/g, '').slice(0, 200),
             openrssToken: env.OPENRSS_TOKEN || '', sfw: new Set(list(env.SOCIALAPI_REDDIT_SFW == null ? 'vrchat' : env.SOCIALAPI_REDDIT_SFW)),
         },
+        redditApp: { mode: app === 'besitzerin' ? 'besitzerin' : 'aus', intervalMs: int(env.SOCIALAPI_REDDIT_APP_INTERVAL_MS, 2000, 2000, 60000),   // höchstens 1 Abruf je 2 s, nie schneller
+            clientId: String(env.REDDIT_APP_CLIENT_ID || '').replace(/[^\x21-\x7e]/g, '').slice(0, 100),
+            userAgent: String(env.REDDIT_APP_USER_AGENT || '').replace(/[^\x20-\x7e]/g, '').slice(0, 300), headers: appHeaders(env.REDDIT_APP_HEADERS, warnings) },
         redditapis: { mode: ra === 'besitzerin' && env.REDDITAPIS_KEY ? 'besitzerin' : 'aus', key: env.REDDITAPIS_KEY || '', budget: int(env.SOCIALAPI_REDDITAPIS_BUDGET, 500, 0, 1000000) },   // Aufrufe je Tag
         arcticshift: { mode: as === 'aus' ? 'aus' : 'besitzerin', intervalMs: int(env.SOCIALAPI_ARCTICSHIFT_INTERVAL_MS, 1000, 1000, 60000), userAgent: String(env.ARCTICSHIFT_USER_AGENT || 'GhostNodeWebcache/0.1 (+https://ghostnode-labs.dev; read-only listing cache)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         bluesky: { host: HOST.test(String(env.SOCIALAPI_BLUESKY_HOST || '')) ? env.SOCIALAPI_BLUESKY_HOST : 'public.api.bsky.app', on: env.SOCIALAPI_BLUESKY !== '0' },
