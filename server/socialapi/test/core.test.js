@@ -60,6 +60,9 @@ test('Einstellungen: Aufrufer nur mit gültigem Eintrag, Vorgaben sicher', () =>
     assert.equal(c.reddit.openrss, 'besitzerin'); assert.equal(c.host, '127.0.0.1'); assert.equal(c.port, 18094);
     assert.equal(c.mastodon.defaultHost, 'social.example.org');
     assert.equal(load({ SOCIALAPI_REDDIT_OPENRSS: 'irgendwas' }).reddit.openrss, 'besitzerin');
+    assert.equal(load({ SOCIALAPI_REDDIT_OPENRSS: 'alle' }).reddit.openrss, 'besitzerin');
+    assert.equal(load({ SOCIALAPI_REDDIT_DIREKT: 'alle' }).reddit.direkt, 'aus'); assert.equal(load({}).reddit.direkt, 'aus');
+    assert.deepEqual([load({}).redditapis.mode, load({ REDDITAPIS_KEY: 'k' }).redditapis.mode, load({ REDDITAPIS_KEY: 'k', SOCIALAPI_REDDITAPIS: 'alle' }).redditapis.mode, load({ REDDITAPIS_KEY: 'k', SOCIALAPI_REDDITAPIS: 'aus' }).redditapis.mode], ['aus', 'besitzerin', 'aus', 'aus']);
     assert.equal(load({ SOCIALAPI_ADULT: '0' }).adult, false);
     assert.ok(load({}).warnings.some(w => /Kein Aufrufer/.test(w)));
 });

@@ -11,19 +11,20 @@ const path = require('path');
 const crypto = require('crypto');
 const { ApiError, err } = require('./model');
 const { TYPES } = require('./config');
+const { createWebcache } = require('./webcache');
 const { createProviders } = require('./providers');
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 const short = s => sha(s).toString('hex').slice(0, 24);
 
-function createApp({ cfg, cache, upstream, now = Date.now, log = () => {} }) {
+function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep, random }) {
     const started = now(), errors = [], counters = { requests: 0, denied: 0 };
     const note = (level, event, f = {}) => { if (level !== 'info') { errors.push(Object.assign({ t: new Date(now()).toISOString(), event }, f)); if (errors.length > 50) errors.shift(); } log(level, event, f); };
     const kv = {   // kleine Ablage der Anbieter (Token, IDs, Tagesbudgets) im selben Zwischenspeicher
         async get(k) { const e = await cache.get('kv|' + k); return e && e.fresh ? e.value : null; },
         async set(k, v, ttl) { await cache.set('kv|' + k, v, Math.max(30, Math.min(2 * 86400, Math.floor(ttl) || 60)), 0); },
     };
-    const providers = createProviders({ cfg, kv, now, http: (bucket, url, opt) => upstream.request(bucket, url, opt) });
+    const providers = createProviders({ cfg, kv, now, sleep, http: (bucket, url, opt) => upstream.request(bucket, url, opt) });
 
     // ---- Not-Aus (18+): Datei im Datenordner, damit er Neustarts überlebt und für alle Worker gilt
     const panicFile = cfg.dataDir ? path.join(cfg.dataDir, 'panic.json') : '';
@@ -108,7 +109,7 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {} }) {
         if (st.grey && !client.scopes.has('grauzone')) throw err(403, 'grauzone_only', p.label + ': Grauzone – nur Besitzerin.', { provider: pid });
         if (!st.caps[type]) throw err(501, 'not_supported', p.label + ' kann das in diesem Modus nicht.', { provider: pid });
 
-        const adult = query.get('adult') === '1';
+        const adult = query.get('adult') === '1' || query.get('nsfw') === '1';   // „nsfw“ = Schreibweise des Webcache (Reddit)
         if (adult) {
             if (!client.scopes.has('adult')) throw err(403, 'adult_scope', 'Dieser Schlüssel darf keine 18+-Inhalte abrufen.');
             if (!cfg.adult || panicOn()) throw err(403, 'adult_paused', '18+ ist abgeschaltet (Not-Aus).');
@@ -146,6 +147,8 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {} }) {
         const all = out.data.items || [], items = adult ? all : all.filter(i => !i.nsfw);
         return { mode: st.mode, items, adult_filtered: all.length - items.length, cache: out.cache };
     }
+
+    const webcache = createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, textParam, intParam, cached, random, providerCall });
 
     async function statusBody() {
         const list = [];
@@ -198,6 +201,15 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {} }) {
         if (segs.length < 3) throw err(404, 'not_found', 'Diesen Weg gibt es nicht.');
         const pid = segs[1], type = segs[2], rest = segs.slice(3).join('/');
         Object.assign(meta, { provider: pid, type });
+        const wc = pid === 'reddit' && (type === 'single' || type === 'bulk'
+            || (type === 'autocomplete' && (rest !== '' || (providers.reddit.status().mode !== 'api' && (providers.redditapis.status().enabled || providers['reddit-direkt'].status().enabled)))));
+        if (wc) {   // Webcache für Reddit (lib/webcache.js)
+            try {
+                const r = type === 'autocomplete' ? await webcache.autocomplete(client, rest, u.searchParams) : await webcache.call(client, type, rest, u.searchParams);
+                meta.hit = r.cache.hit; meta.stale = r.cache.stale;
+                return { meta, body: Object.assign({ ok: true, provider: pid, type }, r) };
+            } catch (e) { if (e instanceof ApiError && !e.provider) e.provider = pid; throw e; }
+        }
         if ((type === 'search' || type === 'autocomplete') ? rest !== '' : rest === '') throw err(type === 'search' || type === 'autocomplete' ? 404 : 400, type === 'search' || type === 'autocomplete' ? 'not_found' : 'bad_request', 'Quelle oder ID fehlt bzw. ist hier nicht erlaubt.');
         try {
             const r = await providerCall(client, pid, type, rest, u.searchParams);
@@ -225,6 +237,6 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {} }) {
         log('info', 'request', Object.assign({ status, ms: now() - t0 }, meta));   // keine Adresse, kein Suchtext, kein Schlüssel
         return { status, headers, body };
     }
-    return { handle, providers, panicOn, panicSet };
+    return { handle, providers, panicOn, panicSet, settle: webcache.settle };
 }
 module.exports = { createApp };

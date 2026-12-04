@@ -65,7 +65,7 @@ test('Not-Aus überlebt Neustart; unlesbare Datei ⇒ im Zweifel aus', async () 
     assert.equal((await b.get('/v1/reddit/feed/vrchat?adult=1')).body.error.code, 'adult_paused');
     b.cache.close(); fs.rmSync(dir, { recursive: true, force: true });
 });
-test('Grauzone: Open RSS nur mit Recht „grauzone“ (Vorgabe), „alle“ erst nach Freigabe, „aus“ = aus', async () => {
+test('Grauzone: Open RSS nur mit Recht „grauzone“; „alle“ gibt es nicht (fällt auf besitzerin), „aus“ = aus', async () => {
     const routes = [['https://openrss.org/feed/www.reddit.com/r/', { text: RSS }]];
     let s = mk({ routes });
     for (const k of [KEYS.web, KEYS.bot, KEYS.plain]) { const r = await s.get('/v1/reddit/feed/vrchat', k); assert.equal(r.status, 403); assert.equal(r.body.error.code, 'grauzone_only'); }
@@ -79,7 +79,8 @@ test('Grauzone: Open RSS nur mit Recht „grauzone“ (Vorgabe), „alle“ erst
     r = await s.get('/v1/reddit/post/abc123', KEYS.owner); assert.equal(r.body.error.code, 'not_supported');
     assert.equal((await s.get('/v1/providers', KEYS.plain)).body.providers.find(p => p.id === 'reddit').verdict, 'grauzone');
     s = mk({ env: { SOCIALAPI_REDDIT_OPENRSS: 'alle', OPENRSS_TOKEN: 'ORTOKEN' }, routes });
-    r = await s.get('/v1/reddit/feed/vrchat', KEYS.plain); assert.equal(r.status, 200);
+    r = await s.get('/v1/reddit/feed/vrchat', KEYS.plain); assert.equal(r.status, 403); assert.equal(s.calls.length, 0);   // „alle“ ist kein Modus mehr
+    r = await s.get('/v1/reddit/feed/vrchat', KEYS.owner); assert.equal(r.status, 200);
     assert.ok(s.calls[0].url.endsWith('?token=ORTOKEN'));
     s = mk({ env: { SOCIALAPI_REDDIT_OPENRSS: 'aus' }, routes });
     r = await s.get('/v1/reddit/feed/vrchat', KEYS.owner); assert.equal(r.status, 503); assert.equal(r.body.error.code, 'provider_not_configured');
@@ -149,7 +150,7 @@ test('nichts Geheimes in Antworten, Status oder Protokoll; Protokoll ohne Suchte
     const line = s.logs.find(l => l.event === 'request' && l.type === 'search');
     assert.deepEqual(Object.keys(line).sort(), ['client', 'event', 'hit', 'level', 'ms', 'provider', 'stale', 'status', 'type']);
     const st = out[3].body;
-    assert.deepEqual(st.providers.map(p => p.id), ['reddit', 'bluesky', 'mastodon', 'youtube', 'x', 'pixiv']);
+    assert.deepEqual(st.providers.map(p => p.id), ['reddit', 'reddit-direkt', 'redditapis', 'bluesky', 'mastodon', 'youtube', 'x', 'pixiv']);
     assert.equal(st.providers.find(p => p.id === 'x').budget.limit, 200);
     assert.ok(st.errors.length >= 1 && st.cache.backend === 'memory');
 });
@@ -160,7 +161,7 @@ test('echter HTTP-Server auf 127.0.0.1: Kopfzeilen, 401, zu großer Körper', as
     const req = (method, p, headers = {}, body) => new Promise((resolve, reject) => { const q = http.request({ host: '127.0.0.1', port, path: p, method, headers }, res => { let d = ''; res.on('data', c => d += c); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: d })); }); q.on('error', reject); q.end(body); });
     let r = await req('GET', '/health'); assert.equal(r.status, 200); assert.equal(r.headers['x-content-type-options'], 'nosniff'); assert.equal(JSON.parse(r.body).ok, true);
     r = await req('GET', '/v1/status'); assert.equal(r.status, 401);
-    r = await req('GET', '/v1/providers', { Authorization: 'Bearer ' + KEYS.plain }); assert.equal(JSON.parse(r.body).providers.length, 6);
+    r = await req('GET', '/v1/providers', { Authorization: 'Bearer ' + KEYS.plain }); assert.equal(JSON.parse(r.body).providers.length, 8);
     await assert.rejects(req('POST', '/v1/admin/panic', { Authorization: 'Bearer ' + KEYS.web }, 'x'.repeat(10000)));   // Verbindung wird getrennt
     await new Promise(r2 => server.close(r2));
 });

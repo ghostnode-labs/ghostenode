@@ -6,15 +6,18 @@
  */
 const SCOPES = ['read', 'adult', 'grauzone', 'panic', 'admin'];
 const TYPES = ['feed', 'post', 'user', 'search', 'autocomplete'];
+const WEBCACHE_TYPES = ['single', 'bulk'];   // nur unter /v1/reddit/… (docs/social-api.md, „Webcache für Reddit“)
 const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     reddit:   { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 86400 },
+    redditapis: { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 3600 },   // bezahlt je Abruf → lange Laufzeiten
+    'reddit-direkt': { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 3600 },   // Webcache: Beitragslisten 10 min, Subreddit-Vorschläge 1 h
     bluesky:  { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
     mastodon: { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
     youtube:  { feed: 900, post: 3600, user: 21600, search: 21600, autocomplete: 86400 },
     x:        { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
     pixiv:    { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
 };
-const UPSTREAM_PER_MIN = { reddit: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 6 };
+const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, redditapis: 120, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 6 };
 const TTL_MAX = 86400, STALE_MAX = 6 * 3600, NEG_TTL = 300;
 
 const int = (v, def, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
@@ -36,9 +39,11 @@ function load(env = process.env) {
     const ttl = {};
     for (const [p, row] of Object.entries(TTL)) {
         ttl[p] = {};
-        for (const t of TYPES) ttl[p][t] = int(env['SOCIALAPI_TTL_' + p.toUpperCase() + '_' + t.toUpperCase()], row[t], 30, TTL_MAX);
+        for (const t of TYPES) ttl[p][t] = int(env['SOCIALAPI_TTL_' + p.toUpperCase().replace(/-/g, '_') + '_' + t.toUpperCase()], row[t], 30, TTL_MAX);
     }
     const openrss = String(env.SOCIALAPI_REDDIT_OPENRSS || 'besitzerin').toLowerCase();
+    const direkt = String(env.SOCIALAPI_REDDIT_DIREKT || 'aus').toLowerCase();   // Grauzone: Vorgabe aus; es gibt bewusst keinen Modus „alle“
+    const ra = String(env.SOCIALAPI_REDDITAPIS || (env.REDDITAPIS_KEY ? 'besitzerin' : 'aus')).toLowerCase();   // Grauzone (Dritter): nur Besitzerin; ohne Schlüssel aus
     const mastoDefault = String(env.SOCIALAPI_MASTODON_DEFAULT || '').toLowerCase();
     const cfg = {
         version: '0.1.0',
@@ -48,14 +53,18 @@ function load(env = process.env) {
         clients, clientPerMin: int(env.SOCIALAPI_CLIENT_PER_MIN, 300, 10, 6000),
         adult: String(env.SOCIALAPI_ADULT == null || env.SOCIALAPI_ADULT === '' ? '1' : env.SOCIALAPI_ADULT) === '1',
         ttl, ttlMax: TTL_MAX, staleMax: int(env.SOCIALAPI_STALE, STALE_MAX, 0, STALE_MAX), negTtl: NEG_TTL,
-        upstreamPerMin: Object.fromEntries(Object.entries(UPSTREAM_PER_MIN).map(([p, n]) => [p, int(env['SOCIALAPI_UPSTREAM_' + p.toUpperCase() + '_PER_MIN'], n, 1, 600)])),
+        upstreamPerMin: Object.fromEntries(Object.entries(UPSTREAM_PER_MIN).map(([p, n]) => [p, int(env['SOCIALAPI_UPSTREAM_' + p.toUpperCase().replace(/-/g, '_') + '_PER_MIN'], n, 1, 600)])),
         userAgent: String(env.SOCIALAPI_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev)').replace(/[^\x20-\x7e]/g, '').slice(0, 200),
         reddit: {
             id: env.REDDIT_CLIENT_ID || '', secret: env.REDDIT_CLIENT_SECRET || '',
             userAgent: String(env.REDDIT_USER_AGENT || 'web:dev.ghostnode-labs.socialapi:0.1 (by GhostNode)').replace(/[^\x20-\x7e]/g, '').slice(0, 200),
-            openrss: ['aus', 'besitzerin', 'alle'].includes(openrss) ? openrss : 'besitzerin',   // Grauzone: Vorgabe nur Besitzerin
+            openrss: openrss === 'aus' ? 'aus' : 'besitzerin',   // Grauzone: nur Besitzerin, es gibt keinen Modus „alle“ (Entscheidung der Besitzerin)
+            direkt: direkt === 'besitzerin' ? 'besitzerin' : 'aus',
+            direktIntervalMs: int(env.SOCIALAPI_REDDIT_DIREKT_INTERVAL_MS, 2000, 2000, 60000),   // höchstens 1 Abruf je 2 s, nie schneller
+            direktUserAgent: String(env.REDDIT_DIREKT_USER_AGENT || 'GhostNodeWebcache/0.1 (+https://ghostnode-labs.dev; read-only listing cache)').replace(/[^\x20-\x7e]/g, '').slice(0, 200),
             openrssToken: env.OPENRSS_TOKEN || '', sfw: new Set(list(env.SOCIALAPI_REDDIT_SFW == null ? 'vrchat' : env.SOCIALAPI_REDDIT_SFW)),
         },
+        redditapis: { mode: ra === 'besitzerin' && env.REDDITAPIS_KEY ? 'besitzerin' : 'aus', key: env.REDDITAPIS_KEY || '', budget: int(env.SOCIALAPI_REDDITAPIS_BUDGET, 500, 0, 1000000) },   // Aufrufe je Tag
         bluesky: { host: HOST.test(String(env.SOCIALAPI_BLUESKY_HOST || '')) ? env.SOCIALAPI_BLUESKY_HOST : 'public.api.bsky.app', on: env.SOCIALAPI_BLUESKY !== '0' },
         mastodon: { on: env.SOCIALAPI_MASTODON !== '0', defaultHost: HOST.test(mastoDefault) ? mastoDefault : '', token: env.SOCIALAPI_MASTODON_TOKEN || '', hosts: list(env.SOCIALAPI_MASTODON_HOSTS).filter(h => HOST.test(h)) },
         youtube: { on: env.SOCIALAPI_YOUTUBE !== '0', key: env.YOUTUBE_API_KEY || '', searchPerDay: int(env.SOCIALAPI_YOUTUBE_SEARCH_PER_DAY, 90, 0, 100) },
@@ -63,8 +72,9 @@ function load(env = process.env) {
         pixiv: { grey: env.SOCIALAPI_GREY_PIXIV === '1' },
         warnings,
     };
+    if (ra === 'besitzerin' && !env.REDDITAPIS_KEY) warnings.push('SOCIALAPI_REDDITAPIS ist an, aber REDDITAPIS_KEY fehlt.');
     if (mastoDefault && !cfg.mastodon.defaultHost) warnings.push('SOCIALAPI_MASTODON_DEFAULT ist kein gültiger Rechnername – ignoriert.');
     if (!clients.length) warnings.push('Kein Aufrufer eingetragen (SOCIALAPI_CLIENT_…) – jede Anfrage wird abgelehnt.');
     return cfg;
 }
-module.exports = { load, SCOPES, TYPES, HOST };
+module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST };
