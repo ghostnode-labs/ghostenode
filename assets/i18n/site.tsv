@@ -1312,3 +1312,20 @@ Mail-Programme sind auf diesem Server nicht eingeschaltet.	Mail apps are not ena
 Dieses Konto ist gesperrt oder abgelaufen.	This account is blocked or expired.	Ce compte est bloqué ou expiré.	このアカウントは停止中または期限切れです。
 Höchstens 10 App-Passwörter – bitte erst eines widerrufen.	At most 10 app passwords – please revoke one first.	Au plus 10 mots de passe d'application – révoque-en d'abord un.	アプリパスワードは最大 10 個です。先に 1 つ取り消してください。
 Nicht während „Ansicht als Rolle“.	Not while “View as role” is active.	Pas pendant « Voir en tant que rôle ».	「ロールとして表示」中は使用できません。
+// ✉️ Mailcow (9.6: Karte „✉️ Mail“ in der Zentrale, reservierte Benutzernamen, Aufgabe „Mailcow-Abgleich“)
+// ✉️ Mail	// ✉️ Mail	// ✉️ Courriel	// ✉️ メール
+● Mailcow aktiv	● Mailcow active	● Mailcow actif	● Mailcow 稼働中
+● Umstieg in Vorbereitung	● Switch in preparation	● Migration en préparation	● 移行準備中
+Deine Adresse	Your address	Ton adresse	あなたのアドレス
+nur Empfang – Anmeldung gesperrt (Recht fehlt)	receive only – sign-in locked (permission missing)	réception seule – connexion bloquée (droit manquant)	受信のみ – サインイン不可（権限なし）
+wird angelegt (Abgleich alle 5 min)	being created (sync every 5 min)	en cours de création (synchronisation toutes les 5 min)	作成中（5 分ごとに同期）
+Mailcow läuft noch neben dem bisherigen Mailserver. Bis zum Umschalten bleibt alles wie gewohnt (Postfach der Webseite, bisherige App-Passwörter)	Mailcow still runs next to the previous mail server. Until the switch everything stays as usual (website mailbox, existing app passwords)	Mailcow fonctionne encore à côté de l'ancien serveur de messagerie. Jusqu'à la bascule, tout reste comme d'habitude (boîte du site, mots de passe d'application existants)	Mailcow はまだ従来のメールサーバーと並行して動作しています。切り替えまではこれまで通りです（サイトのメールボックス、既存のアプリパスワード）
+Webmail, Kalender & Kontakte öffnen	Open webmail, calendar & contacts	Ouvrir le webmail, l'agenda et les contacts	ウェブメール・カレンダー・連絡先を開く
+Postfach-Einstellungen & App-Passwörter	Mailbox settings & app passwords	Réglages de la boîte et mots de passe d'application	メールボックス設定とアプリパスワード
+Mailcow-Verwaltung	Mailcow administration	Administration Mailcow	Mailcow 管理
+📱 Mail-Programm, Kalender und Kontakte einrichten	📱 Set up mail app, calendar and contacts	📱 Configurer messagerie, agenda et contacts	📱 メールアプリ・カレンダー・連絡先の設定
+🛡️ Admin-Postfach	🛡️ Admin mailbox	🛡️ Boîte d'administration	🛡️ 管理用メールボックス
+Noch kein Abgleich gelaufen	No sync has run yet	Aucune synchronisation effectuée pour l'instant	まだ同期は実行されていません
+Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen	This username is reserved for system addresses – please choose another one	Ce nom d'utilisateur est réservé aux adresses système – choisis-en un autre	このユーザー名はシステムアドレス用に予約されています。別の名前を選んでください
+Mailcow-Abgleich	Mailcow sync	Synchronisation Mailcow	Mailcow 同期
+Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts	Sync mailboxes in Mailcow from the website accounts (permissions mail.webmail/mail.send, admin mailbox for mail.admin; lock instead of delete) and fetch new mails into the mailbox overview. Without Mailcow nothing happens	Synchroniser les boîtes Mailcow avec les comptes du site (droits mail.webmail/mail.send, boîte d'administration pour mail.admin ; bloquer au lieu de supprimer) et récupérer les nouveaux courriels dans l'aperçu de la boîte. Sans Mailcow, rien ne se passe	サイトのアカウントから Mailcow のメールボックスを同期し（権限 mail.webmail/mail.send、mail.admin 用の管理メールボックス、削除せずロック）、新着メールをメールボックスの一覧に取り込みます。Mailcow がなければ何もしません
