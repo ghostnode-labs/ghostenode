@@ -238,7 +238,7 @@ sed -n '/^setup_docker_fw() {/,/^}/p' "$SCRIPT" | grep -q 'docker_fw_rules "$ifc
 t $(( $? == 0 )) "ghostnode-docker-fw: Kette GN-FW + Wiederherstellung nach Docker-Neustart"
 
 # ---- Einbindung ins Script
-grep -q '    firewall|fw) cmd_firewall ;;' "$SCRIPT" && grep -q '\[ "\$CMD" = firewall \] && continue' "$SCRIPT" && grep -q 'superuser firewall pma pelican' "$SCRIPT" \
+grep -q '    firewall|fw) cmd_firewall ;;' "$SCRIPT" && grep -q '\[ "\$CMD" = firewall \] && continue' "$SCRIPT" && grep -q 'superuser avatare firewall pma pelican' "$SCRIPT" \
     && grep -q 'compgen -W "status auf zu sync pelican"' "$SCRIPT" && grep -q '^  firewall \[status|auf <port\[-port\]> <tcp|udp|beide> \[kommentar\] \[--von=CIDR\]|zu' "$SCRIPT"
 t $(( $? == 0 )) "Befehl „ghostnode firewall“ eingehängt (Hilfe, Tab-Vervollständigung)"
 [ "$(grep -c 'want fw && { ( if pel_installed; then pel_load; fi; fw_sync )' "$SCRIPT")" = 2 ]; t $(( $? == 0 )) "install + update gleichen die Firewall ab"
