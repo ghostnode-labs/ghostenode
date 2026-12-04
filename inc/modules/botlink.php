@@ -69,6 +69,7 @@ function botlink_nsfw_on(): bool { return setting('discord_nsfw_off', '') !== '1
 function botlink_nsfw_set(bool $on, array $who): array {
     set_setting('discord_nsfw_off', $on ? '' : '1');
     audit($on ? 'Discord: 18+ im Bot wieder erlaubt' : 'Discord: 18+-Not-Aus für den Bot', '', $on ? 'info' : 'security', $who);
+    try { if (!function_exists('sa_panic')) require_once __DIR__ . '/socialapi.php'; sa_panic(!$on); } catch (Throwable $e) { /* Social API ist optional – das Tor des Bots gilt unabhängig davon */ }
     if ($on) return ['pushed' => false];
     try { botlink_call('nsfw_off', []); return ['pushed' => true]; } catch (Throwable $e) { return ['pushed' => false, 'error' => $e->getMessage()]; }
 }

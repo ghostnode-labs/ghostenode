@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034,SC1111   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
+# Tests für die Social-API-Rolle in server/ghostnode-root.sh (Block „gn-socialapi“) – nur mit Mocks:
+# systemctl/useradd/curl sind Platzhalter, alle Pfade liegen in einem Wegwerf-Ordner; kein Netz, kein /etc, kein echter Dienst.
+# Aufruf: bash tools/tests/socialapi_root_test.sh   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
+T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
+has() { grep -qE -- "$2" "$1"; }
+
+bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+
+# ---- Block herauslösen, Umgebung nachbilden
+CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
+SA_DIR=$T/opt/socialapi; SA_DATA=$T/var/socialapi; SA_SRC=$HERE/../../server/socialapi; mkdir -p "$T/opt"
+eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
+eval "$(sed -n '/^# >>> gn-socialapi/,/^# <<< gn-socialapi/p' "$SCRIPT")"
+declare -F sa_install sa_update sa_status sa_zugang sa_remove sa_env_write sa_client sa_install_code cmd_socialapi >/dev/null; t $(( $? == 0 )) "gn-socialapi-Block gefunden"
+OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
+step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
+die() { echo "DIE $*" >> "$OUT"; exit 1; }
+chown() { echo "chown $*" >> "$LOG"; }
+svc() { echo "svc $*" >> "$LOG"; }; svc_user() { echo "svc_user $*" >> "$LOG"; }; install_node() { echo "install_node" >> "$LOG"; }
+need_port() { echo "need_port $*" >> "$LOG"; }; is_active() { return 0; }
+write_unit() { echo "write_unit $*" >> "$LOG"; }
+systemctl() { echo "systemctl $*" >> "$LOG"; }
+sleep() { :; }
+HEALTH=200
+curl() { echo "curl $*" >> "$LOG"; local a cfg=''; for a in "$@"; do [ "$a" = - ] && cfg=$(cat); done; [ -n "$cfg" ] && echo "$cfg" > "$T/curl.cfg"
+    case "$*" in *"/health"*) printf '%s' "$HEALTH" ;; *"/v1/status"*) printf '%s' '{"ok":true,"adult":true,"panic":false,"cache":{"backend":"sqlite"},"warnings":[],"providers":[{"id":"reddit","label":"Reddit","enabled":true,"grey":true,"hint":"Open RSS – Grauzone – nur Besitzerin"},{"id":"x","label":"X","enabled":false,"grey":false,"hint":"aus","budget":{"used":0,"limit":200}}]}' ;; esac; }
+HAS_SYSTEMD=1; APP_USER=ghostnode; DOMAIN=example.org; ARGS=()
+REDDIT_CLIENT_ID=; REDDIT_CLIENT_SECRET=; OPENRSS_TOKEN=ORTOKEN-aus-secrets
+
+# ---- install
+( sa_install ) > "$T/screen.txt" 2>&1; is "$?" "0" "install läuft durch"
+[ -f "$SA_DIR/app.js" ] && [ -f "$SA_DIR/lib/server.js" ] && [ -f "$SA_DIR/lib/providers/reddit.js" ] && [ -f "$SA_DIR/package.json" ]; t $(( $? == 0 )) "Code eingespielt"
+[ ! -e "$SA_DIR/test" ]; t $(( $? == 0 )) "Tests werden nicht auf den Server kopiert"
+is "$(find "$SA_DIR" -perm /022 | wc -l | tr -d ' ')" "0" "Code für Gruppe/andere nicht schreibbar"
+is "$(stat -c %a "$CONF_DIR/socialapi.env")/$(stat -c %a "$CONF_DIR/socialapi-web.env")/$(stat -c %a "$CONF_DIR/socialapi-bot.env")/$(stat -c %a "$SA_DATA")" "600/640/640/700" "Rechte: Einstellungen 0600, Schlüsseldateien 0640, Daten 0700"
+has "$LOG" '^chown root:ghostnode .*/socialapi-web\.env$'; t $(( $? == 0 )) "Schlüssel der Webseite gehört root:Web-Benutzer"
+has "$LOG" "^write_unit ghostnode-socialapi .* $SA_DIR app.js $CONF_DIR/socialapi.env gn-social $SA_DATA\$"; t $(( $? == 0 )) "Unit: eigener Benutzer gn-social, schreibbar nur der Datenordner"
+has "$LOG" '^svc_user gn-social$' && has "$LOG" '^need_port 18094 node$' && has "$LOG" '^svc enable ghostnode-socialapi$'; t $(( $? == 0 )) "Benutzer, Port 18094, Dienst eingeschaltet"
+E=$CONF_DIR/socialapi.env
+has "$E" "^HOST='127\.0\.0\.1'\$" && has "$E" "^PORT='18094'\$"; t $(( $? == 0 )) "Dienst lauscht nur auf 127.0.0.1"
+has "$E" "^SOCIALAPI_REDDIT_OPENRSS='besitzerin'\$"; t $(( $? == 0 )) "Grauzone: Open RSS nur für die Besitzerin (Vorgabe)"
+has "$E" "^OPENRSS_TOKEN='ORTOKEN-aus-secrets'\$"; t $(( $? == 0 )) "vorhandene Zugänge aus secrets.env übernommen"
+has "$E" "^SOCIALAPI_X_DAILY_READS='200'\$" && has "$E" "^X_BEARER_TOKEN=''\$"; t $(( $? == 0 )) "X ohne Token aus, Budget vorbelegt"
+W=$(sed -n "s/^GN_SOCIALAPI_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-web.env"); O=$(sed -n "s/^GN_SOCIALAPI_OWNER_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-web.env"); B=$(sed -n "s/^SOCIALAPI_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-bot.env")
+[ "${#W}" -ge 60 ] && [ "${#O}" -ge 60 ] && [ "${#B}" -ge 60 ] && [ "$W" != "$O" ] && [ "$W" != "$B" ] && [ "$O" != "$B" ]; t $(( $? == 0 )) "drei verschiedene, lange Schlüssel"
+sha() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+has "$E" "^SOCIALAPI_CLIENT_WEB='read,adult,panic:$(sha "$W")'\$"; t $(( $? == 0 )) "Webseite: read,adult,panic – nur der SHA-256 im Dienst"
+has "$E" "^SOCIALAPI_CLIENT_BOT='read,adult:$(sha "$B")'\$"; t $(( $? == 0 )) "Bot: read,adult – kein grauzone, kein admin"
+has "$E" "^SOCIALAPI_CLIENT_OWNER='read,adult,grauzone,admin:$(sha "$O")'\$"; t $(( $? == 0 )) "Besitzerin: einziger Schlüssel mit grauzone"
+! grep -qF -e "$W" -e "$O" -e "$B" "$E" "$T/screen.txt" "$OUT" "$LOG"; t $(( $? == 0 )) "Klartext-Schlüssel weder im Dienst noch auf dem Bildschirm noch in Befehlszeilen"
+! grep -q "grauzone" "$CONF_DIR/socialapi-bot.env" && ! grep -qF "$O" "$CONF_DIR/socialapi-bot.env"; t $(( $? == 0 )) "Bot-Datei enthält den Besitzerin-Schlüssel nicht"
+has "$CONF_DIR/socialapi-web.env" "^GN_SOCIALAPI_URL='http://127\.0\.0\.1:18094'\$"; t $(( $? == 0 )) "Adresse für die Webseite"
+
+# ---- der eingespielte Dienst nimmt genau diese Einträge an (echte Einstellungs-Leselogik, ohne Netz)
+R=$(set -a; . "$E"; set +a; W=$W B=$B O=$O node -e '
+const c=require(process.argv[1]+"/lib/config").load(), h=k=>require("crypto").createHash("sha256").update(k).digest("hex");
+const by=k=>c.clients.find(x=>x.hash.toString("hex")===h(k));
+console.log([c.host,c.port,c.reddit.openrss,c.clients.length,[...by(process.env.W).scopes].join("+"),[...by(process.env.B).scopes].join("+"),by(process.env.O).scopes.has("grauzone"),c.warnings.length].join(" "))' "$SA_DIR" 2>&1)
+is "$R" "127.0.0.1 18094 besitzerin 3 read+adult+panic read+adult true 0" "Dienst liest die geschriebene Datei: 3 Aufrufer, Rechte wie vorgesehen"
+
+# ---- wiederholen: Schlüssel bleiben, unveränderter Code startet nicht neu
+: > "$LOG"; ( sa_update ) >/dev/null 2>&1; is "$?" "0" "update läuft durch"
+! has "$LOG" '^svc restart'; t $(( $? == 0 )) "update ohne Änderung: kein Neustart"
+is "$(sed -n "s/^GN_SOCIALAPI_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-web.env")" "$W" "update: Schlüssel unverändert"
+( sa_install ) >/dev/null 2>&1
+is "$(sed -n "s/^SOCIALAPI_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-bot.env")/$(sed -n "s/^GN_SOCIALAPI_OWNER_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-web.env")" "$B/$O" "erneutes install: Schlüssel bleiben"
+SRC2=$T/src2; cp -R "$SA_SRC" "$SRC2"; echo "// neu" >> "$SRC2/lib/model.js"; : > "$LOG"
+( SA_SRC=$SRC2; sa_update ) >/dev/null 2>&1
+has "$LOG" '^svc restart ghostnode-socialapi$' && grep -q '^// neu$' "$SA_DIR/lib/model.js"; t $(( $? == 0 )) "update mit neuem Code: eingespielt und neu gestartet"
+echo "das ist ( kein gültiges js" > "$SRC2/lib/model.js"; : > "$LOG"; : > "$OUT"
+( SA_SRC=$SRC2; sa_update ) >/dev/null 2>&1; rc=$?
+[ "$rc" != 0 ] && grep -q '^// neu$' "$SA_DIR/lib/model.js" && ! has "$LOG" '^svc restart' && has "$OUT" 'WARN Social API: Code fehlerhaft'; t $(( $? == 0 )) "fehlerhafter Code wird nicht eingespielt, alte Version läuft weiter"
+
+# ---- passt die Schlüsseldatei nicht mehr zum Eintrag, wird neu gewürfelt (nie ein halber Zustand)
+sed -i "s/^SOCIALAPI_KEY='.*'\$/SOCIALAPI_KEY='manipuliert-manipuliert-manipuliert-manipuliert-1234'/" "$CONF_DIR/socialapi-bot.env"
+( sa_env_write ) >/dev/null 2>&1
+B2=$(sed -n "s/^SOCIALAPI_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-bot.env")
+[ "$B2" != "$B" ] && [ "$B2" != "manipuliert-manipuliert-manipuliert-manipuliert-1234" ] && has "$E" "^SOCIALAPI_CLIENT_BOT='read,adult:$(sha "$B2")'\$"; t $(( $? == 0 )) "fremder Schlüssel in der Bot-Datei wird ersetzt"
+is "$(sed -n "s/^GN_SOCIALAPI_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-web.env")" "$W" "die anderen Schlüssel bleiben dabei"
+
+# ---- Einstellungen von Hand bleiben; ungültiger Grauzonen-Schalter fällt auf „besitzerin“ zurück; Rechte lassen sich nicht hochsetzen
+sed -i "s/^SOCIALAPI_REDDIT_OPENRSS='.*'\$/SOCIALAPI_REDDIT_OPENRSS='alle'/; s/^YOUTUBE_API_KEY='.*'\$/YOUTUBE_API_KEY='YT-von-hand'/" "$E"
+( sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_REDDIT_OPENRSS='alle'\$" && has "$E" "^YOUTUBE_API_KEY='YT-von-hand'\$"; t $(( $? == 0 )) "bewusst gesetzte Werte bleiben erhalten"
+sed -i "s/^SOCIALAPI_REDDIT_OPENRSS='.*'\$/SOCIALAPI_REDDIT_OPENRSS='jeder'/; s/^SOCIALAPI_CLIENT_BOT='read,adult:/SOCIALAPI_CLIENT_BOT='read,adult,grauzone,admin:/" "$E"
+( sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_REDDIT_OPENRSS='besitzerin'\$"; t $(( $? == 0 )) "ungültiger Wert → besitzerin (nie von selbst „alle“)"
+has "$E" "^SOCIALAPI_CLIENT_BOT='read,adult:[0-9a-f]{64}'\$"; t $(( $? == 0 )) "Rechte des Bots werden immer auf read,adult zurückgesetzt"
+is "${OPENRSS_TOKEN}/${REDDIT_CLIENT_ID}" "ORTOKEN-aus-secrets/" "globale Geheimnisse (secrets.env) werden nicht verändert"
+
+# ---- status: Schlüssel geht über stdin an curl, nie über die Befehlszeile
+: > "$LOG"; : > "$OUT"; sa_status > "$T/status.txt" 2>&1
+grep -q "Authorization: Bearer $O" "$T/curl.cfg" && ! grep -qF "$O" "$LOG" "$T/status.txt"; t $(( $? == 0 )) "status: Besitzerin-Schlüssel nur über stdin (curl -K -)"
+grep -q 'Reddit .*Grauzone – nur Besitzerin' "$T/status.txt" && grep -q '– X .*heute 0/200' "$T/status.txt"; t $(( $? == 0 )) "status: Anbieter mit Einstufung und Budget"
+has "$OUT" 'OK Dienst ghostnode-socialapi läuft' && has "$OUT" 'OK antwortet auf 127.0.0.1:18094'; t $(( $? == 0 )) "status: Dienst und Erreichbarkeit"
+HEALTH=000; : > "$OUT"; sa_status >/dev/null 2>&1; has "$OUT" 'WARN antwortet nicht'; t $(( $? == 0 )) "status: warnt, wenn der Dienst nicht antwortet"; HEALTH=200
+
+# ---- zugang nur im Terminal; Befehl, Hilfe, Update-Haken
+: > "$OUT"; ( sa_zugang ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Bitte direkt im Terminal'; t $(( $? == 0 )) "zugang: nur im Terminal (keine Geheimnisse über Pipes/Cron)"
+: > "$OUT"; ( ARGS=(quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
+grep -q '^    socialapi|social-api) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove\]' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
+grep -q 'sa_installed && { sa_update || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update aktualisiert die Social API (nur wenn eingerichtet)"
+! sed -n '/^# >>> gn-socialapi/,/^# <<< gn-socialapi/p' "$SCRIPT" | grep -v '^#' | grep -qE 'nginx|proxy_vhost|ufw|0\.0\.0\.0'; t $(( $? == 0 )) "kein nginx-Block, keine Firewall-Öffnung: der Dienst bleibt intern"
+
+# ---- remove: Dienst, Code, Zwischenspeicher, Schlüssel der Aufrufer weg – Zugänge bleiben
+touch "$SA_DATA/cache.sqlite" "$SA_DATA/panic.json"; : > "$LOG"
+( sa_remove ) >/dev/null 2>&1
+[ ! -e "$SA_DIR" ] && [ ! -e "$CONF_DIR/socialapi-web.env" ] && [ ! -e "$CONF_DIR/socialapi-bot.env" ] && [ ! -e "$SA_DATA/cache.sqlite" ]; t $(( $? == 0 )) "remove: Code, Schlüssel der Aufrufer und Zwischenspeicher entfernt"
+[ -f "$E" ] && [ -f "$SA_DATA/panic.json" ] && has "$E" "^YOUTUBE_API_KEY='YT-von-hand'\$"; t $(( $? == 0 )) "remove: Zugänge und Not-Aus-Merker bleiben"
+has "$LOG" '^systemctl disable --now ghostnode-socialapi$'; t $(( $? == 0 )) "remove: Dienst gestoppt und abgeschaltet"
+: > "$OUT"; ( SA_DIR=$T/opt/irgendwas; sa_remove ) >/dev/null 2>&1; has "$OUT" 'DIE Ordner unklar'; t $(( $? == 0 )) "remove: löscht nur den eigenen Ordner"
+: > "$OUT"; ( sa_update ) >/dev/null 2>&1; has "$OUT" 'WARN Social API ist nicht eingerichtet'; t $(( $? == 0 )) "update ohne Einrichtung: Hinweis statt Fehler im Code"
+
+echo "socialapi_root_test: $PASS ok, $FAILN Fehler"
+[ "$FAILN" = 0 ]

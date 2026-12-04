@@ -143,6 +143,8 @@ function np_feed(string $subKey, string $sort): array {
     $sub = $e['name']; $src = $e['adult'] ? 'erp' : 'reddit'; $ck = $sub . ($e['adult'] ? '_a' : '');   // 18+-Kennzeichen im Cache-Schlüssel: Umschalten mischt nichts
     $sort = in_array($sort, ['hot', 'top'], true) ? $sort : 'new';
     $add = fn(array $o) => array_map(fn($x) => $x + ['sub' => $sub], $o);
+    $soc = np_social_feed($e, $sort);   // Social API (falls eingerichtet und der Weg für alle erlaubt ist) – sonst weiter wie bisher
+    if ($soc !== null) return $add($soc);
     if (!np_reddit_api()) return $add(np_cached($ck . '_openrss', fn() => np_openrss($sub, $src)));   // 9.6: ohne Schlüssel – nur „neu“
     return $add(np_cached($ck . '_' . $sort, function () use ($sub, $sort, $src) {
         [$code, $j] = np_http('https://oauth.reddit.com/r/' . $sub . '/' . $sort . '?limit=30&raw_json=1' . ($sort === 'top' ? '&t=week' : ''), ['bearer' => np_token()]);
@@ -151,6 +153,44 @@ function np_feed(string $subKey, string $sort): array {
         foreach ($j['data']['children'] as $c) if (($c['kind'] ?? '') === 't3') $o[] = np_post($c['data'], $src);
         return $o;
     }));
+}
+/**
+ * Reddit über die GhostNode Social API (docs/social-api.md) – wahlweise: nur wenn der Dienst eingerichtet ist und die Einstellung
+ * np_socialapi nicht '0' ist. Ergebnis im selben Format wie np_post(); null = nicht nutzbar → der Aufrufer nimmt den bisherigen Weg.
+ * Immer mit dem normalen Schlüssel der Webseite (nie dem der Besitzerin): das Ergebnis landet im gemeinsamen 10-Minuten-Speicher,
+ * Grauzonen-Wege des Dienstes dürfen dort nie hineingeraten. 18+ (adult=1) nur für als 18+ markierte Subreddits – ob die Person
+ * das sehen darf, hat wie bisher der Aufrufer geprüft.
+ */
+function np_social_feed(array $e, string $sort): ?array {
+    if (!function_exists('sa_ready')) require_once __DIR__ . '/socialapi.php';
+    if (!sa_ready() || setting('np_socialapi', '1') === '0') return null;
+    $sub = $e['name']; $src = $e['adult'] ? 'erp' : 'reddit';
+    $down = DATA_DIR . '/cache/pulse_social_down_' . preg_replace('/[^a-z0-9_]/', '', strtolower($sub)) . ($e['adult'] ? '_a' : '');
+    if (is_file($down) && time() - filemtime($down) < 60) return null;   // gerade nicht nutzbar: eine Minute nicht erneut fragen
+    try {
+        return np_cached($sub . ($e['adult'] ? '_a' : '') . '_social_' . $sort, function () use ($sub, $sort, $src, $e) {
+            [$code, $j] = sa_call('/v1/reddit/feed/' . rawurlencode($sub), ['sort' => $sort, 'limit' => 30] + ($e['adult'] ? ['adult' => 1] : []));
+            if ($code !== 200 || empty($j['ok']) || !isset($j['items']) || !is_array($j['items'])) throw new RuntimeException('social_unavailable');
+            $o = [];
+            foreach ($j['items'] as $p) {
+                if (!is_array($p) || !preg_match('/^[a-z0-9]{1,12}$/', (string)($p['id'] ?? ''))) continue;
+                $url = np_https((string)($p['url'] ?? ''));
+                if (!preg_match('#^https://www\.reddit\.com/r/[A-Za-z0-9_]+/comments/#', $url)) continue;
+                if (!$e['adult'] && !empty($p['nsfw'])) continue;   // doppelt gesichert: der Dienst filtert ohne adult=1 schon selbst
+                $img = '';
+                foreach ((array)($p['media'] ?? []) as $m) {
+                    if (!is_array($m)) continue;
+                    $img = in_array($m['type'] ?? '', ['image', 'gif'], true) ? np_https((string)($m['url'] ?? '')) : np_https((string)($m['preview'] ?? ''));
+                    if ($img !== '') break;
+                }
+                $o[] = ['id' => 'reddit:t3_' . $p['id'], 'src' => $src, 'kind' => $src, 'title' => mb_substr((string)($p['title'] ?? ''), 0, 300), 'url' => $url,
+                    'author' => mb_substr((string)($p['author']['handle'] ?? ''), 0, 60), 'ts' => (int)(strtotime((string)($p['created_at'] ?? '')) ?: 0),
+                    'text' => mb_substr(trim((string)($p['description'] ?? '')), 0, 400), 'img' => $img, 'comments' => np_reddit_api() ? 1 : 0, 'nsfw' => !empty($p['nsfw'])];
+                if (count($o) >= 30) break;
+            }
+            return $o;
+        });
+    } catch (RuntimeException $ex) { @touch($down); return null; }
 }
 function np_comments(string $subKey, string $id): array {
     $e = np_sub($subKey);
