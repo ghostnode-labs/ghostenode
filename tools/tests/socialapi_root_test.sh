@@ -86,12 +86,14 @@ B2=$(sed -n "s/^SOCIALAPI_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-bot.env")
 is "$(sed -n "s/^GN_SOCIALAPI_KEY='\(.*\)'\$/\1/p" "$CONF_DIR/socialapi-web.env")" "$W" "die anderen Schlüssel bleiben dabei"
 
 # ---- Einstellungen von Hand bleiben; ungültiger Grauzonen-Schalter fällt auf „besitzerin“ zurück; Rechte lassen sich nicht hochsetzen
-sed -i "s/^SOCIALAPI_REDDIT_OPENRSS='.*'\$/SOCIALAPI_REDDIT_OPENRSS='alle'/; s/^YOUTUBE_API_KEY='.*'\$/YOUTUBE_API_KEY='YT-von-hand'/" "$E"
+sed -i "s/^SOCIALAPI_REDDIT_OPENRSS='.*'\$/SOCIALAPI_REDDIT_OPENRSS='aus'/; s/^YOUTUBE_API_KEY='.*'\$/YOUTUBE_API_KEY='YT-von-hand'/" "$E"
 ( sa_env_write ) >/dev/null 2>&1
-has "$E" "^SOCIALAPI_REDDIT_OPENRSS='alle'\$" && has "$E" "^YOUTUBE_API_KEY='YT-von-hand'\$"; t $(( $? == 0 )) "bewusst gesetzte Werte bleiben erhalten"
+has "$E" "^SOCIALAPI_REDDIT_OPENRSS='aus'\$" && has "$E" "^YOUTUBE_API_KEY='YT-von-hand'\$"; t $(( $? == 0 )) "bewusst gesetzte Werte bleiben erhalten"
 sed -i "s/^SOCIALAPI_REDDIT_OPENRSS='.*'\$/SOCIALAPI_REDDIT_OPENRSS='jeder'/; s/^SOCIALAPI_CLIENT_BOT='read,adult:/SOCIALAPI_CLIENT_BOT='read,adult,grauzone,admin:/" "$E"
 ( sa_env_write ) >/dev/null 2>&1
-has "$E" "^SOCIALAPI_REDDIT_OPENRSS='besitzerin'\$"; t $(( $? == 0 )) "ungültiger Wert → besitzerin (nie von selbst „alle“)"
+has "$E" "^SOCIALAPI_REDDIT_OPENRSS='besitzerin'\$"; t $(( $? == 0 )) "ungültiger Wert → besitzerin (es gibt kein „alle“)"
+sed -i "s/^SOCIALAPI_REDDIT_OPENRSS='.*'\$/SOCIALAPI_REDDIT_OPENRSS='alle'/" "$E"; ( sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_REDDIT_OPENRSS='besitzerin'\$"; t $(( $? == 0 )) "„alle“ wird zu besitzerin zurückgesetzt"
 has "$E" "^SOCIALAPI_CLIENT_BOT='read,adult:[0-9a-f]{64}'\$"; t $(( $? == 0 )) "Rechte des Bots werden immer auf read,adult zurückgesetzt"
 is "${OPENRSS_TOKEN}/${REDDIT_CLIENT_ID}" "ORTOKEN-aus-secrets/" "globale Geheimnisse (secrets.env) werden nicht verändert"
 
@@ -105,9 +107,29 @@ HEALTH=000; : > "$OUT"; sa_status >/dev/null 2>&1; has "$OUT" 'WARN antwortet ni
 # ---- zugang nur im Terminal; Befehl, Hilfe, Update-Haken
 : > "$OUT"; ( sa_zugang ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Bitte direkt im Terminal'; t $(( $? == 0 )) "zugang: nur im Terminal (keine Geheimnisse über Pipes/Cron)"
 : > "$OUT"; ( ARGS=(quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
-grep -q '^    socialapi|social-api) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove\]' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
+grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit-direkt an|aus|status|redditapis an|aus|status\]' "$SCRIPT" && grep -q '^  webcache \[' "$SCRIPT" && grep -q 'socialapi|social-api|webcache)' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
 grep -q 'sa_installed && { sa_update || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update aktualisiert die Social API (nur wenn eingerichtet)"
 ! sed -n '/^# >>> gn-socialapi/,/^# <<< gn-socialapi/p' "$SCRIPT" | grep -v '^#' | grep -qE 'nginx|proxy_vhost|ufw|0\.0\.0\.0'; t $(( $? == 0 )) "kein nginx-Block, keine Firewall-Öffnung: der Dienst bleibt intern"
+
+# ---- Webcache-Schalter (Grauzone, nur Besitzerin): reddit-direkt und redditapis – Vorgaben, an/aus/status, kein „alle“
+has "$E" "^SOCIALAPI_REDDIT_DIREKT='aus'\$"; t $(( $? == 0 )) "reddit-direkt: Vorgabe aus"
+has "$E" "^SOCIALAPI_REDDITAPIS=''\$" && has "$E" "^SOCIALAPI_REDDITAPIS_BUDGET='500'\$" && has "$E" "^REDDITAPIS_KEY=''\$"; t $(( $? == 0 )) "redditapis: Modus leer (Dienst: mit Schlüssel besitzerin, sonst aus), Budget 500/Tag, Schlüssel leer"
+: > "$LOG"; : > "$OUT"; ( ARGS=(webcache-unsinn reddit-direkt an); ARGS=(reddit-direkt an); cmd_socialapi ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_REDDIT_DIREKT='besitzerin'\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "reddit-direkt an → besitzerin, Dienst neu gestartet"
+( ARGS=(reddit-direkt aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDDIT_DIREKT='aus'\$"; t $(( $? == 0 )) "reddit-direkt aus"
+: > "$OUT"; ( ARGS=(reddit-direkt alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht' && has "$E" "^SOCIALAPI_REDDIT_DIREKT='aus'\$"; t $(( $? == 0 )) "reddit-direkt alle: abgelehnt, Wert unverändert"
+: > "$OUT"; ( ARGS=(redditapis an); cmd_socialapi ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_REDDITAPIS='besitzerin'\$" && has "$OUT" 'WARN RedditAPIs: noch kein Schlüssel'; t $(( $? == 0 )) "redditapis an → besitzerin, Warnung ohne Schlüssel"
+( ARGS=(redditapis alle); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDDITAPIS='besitzerin'\$"; t $(( $? == 0 )) "redditapis alle: abgelehnt"
+( ARGS=(redditapis aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDDITAPIS='aus'\$"; t $(( $? == 0 )) "redditapis aus"
+sed -i "s/^REDDITAPIS_KEY='.*'\$/REDDITAPIS_KEY='RA-geheim-1234567890'/" "$E"; : > "$OUT"; : > "$LOG"
+( ARGS=(redditapis status); cmd_socialapi ) > "$T/sw.txt" 2>&1; grep -q 'redditapis: aus' "$T/sw.txt" && ! grep -q 'RA-geheim' "$T/sw.txt" "$OUT" "$LOG"; t $(( $? == 0 )) "status zeigt nur den Modus, nie den Schlüssel"
+( ARGS=(redditapis quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDDITAPIS='aus'\$"; t $(( $? == 0 )) "ungültiger Unterbefehl ändert nichts"
+( sa_env_write ) >/dev/null 2>&1; has "$E" "^REDDITAPIS_KEY='RA-geheim-1234567890'\$" && [ "$(stat -c %a "$E")" = 600 ]; t $(( $? == 0 )) "RedditAPIs-Schlüssel nur in der 0600-Datei, bleibt beim Neuschreiben"
+R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log([c.reddit.openrss,c.reddit.direkt,c.redditapis.mode,c.redditapis.budget].join(" "))' "$SA_DIR" 2>&1)
+is "$R" "besitzerin aus aus 500" "Dienst liest die Webcache-Einstellungen (redditapis aus trotz Schlüssel)"
+sed -i "s/^SOCIALAPI_REDDITAPIS='.*'\$/SOCIALAPI_REDDITAPIS=''/" "$E"
+R=$(set -a; . "$E"; set +a; node -e 'console.log(require(process.argv[1]+"/lib/config").load().redditapis.mode)' "$SA_DIR" 2>&1); is "$R" "besitzerin" "redditapis: leer + Schlüssel ⇒ besitzerin (nie alle)"
 
 # ---- remove: Dienst, Code, Zwischenspeicher, Schlüssel der Aufrufer weg – Zugänge bleiben
 touch "$SA_DATA/cache.sqlite" "$SA_DATA/panic.json"; : > "$LOG"
