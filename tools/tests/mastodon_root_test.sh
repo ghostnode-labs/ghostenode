@@ -309,10 +309,16 @@ declare -F mstdn_roles_sync mstdn_iftas_sync mstdn_account_suspend mstdn_account
 
 # ---- nginx: keine Selbst-Registrierung, solange die Anmeldung mit GhostNode an ist
 MSTDN_SSO=1; N=$(mstdn_nginx_conf 1)
-grep -q 'location = /auth/sign_up { return 302 /auth/sign_in; }' <<<"$N" && grep -q 'location = /api/v1/accounts { return 403; }' <<<"$N" && grep -q 'if (\$request_method = POST) { return 403; }' <<<"$N"; t $(( $? == 0 )) "nginx: Registrierung (sign_up, POST /auth, POST /api/v1/accounts) gesperrt bei GhostNode-Anmeldung"
+grep -qF 'location ~* ^/auth/sign_up(/+|\.[^/]*)?$ { return 302 /auth/sign_in; }' <<<"$N" && grep -qF 'location ~* ^/(auth|api/v1/accounts)/*(\.[^/]*)?$ {' <<<"$N" && grep -q 'if (\$request_method = POST) { return 403; }' <<<"$N"; t $(( $? == 0 )) "nginx: Registrierung (sign_up, POST /auth, POST /api/v1/accounts) gesperrt bei GhostNode-Anmeldung"
+# Umgehung über Schrägstrich am Ende, Format-Endung, Groß-/Kleinschreibung (Rails nimmt /auth/ und /auth.json ebenso an)
+RX_UP=$(grep -F 'location ~* ^/auth/sign_up' <<<"$N" | awk '{print $3}'); RX_REG=$(grep -F 'location ~* ^/(auth|' <<<"$N" | awk '{print $3}')
+ok=1; for p in /auth /auth/ /auth// /auth.json /AUTH /api/v1/accounts /api/v1/accounts/ /api/v1/accounts.json; do grep -qiP "$RX_REG" <<<"$p" || ok=0; done
+for p in /auth/sign_up /auth/sign_up/ /auth/sign_up.json /Auth/Sign_Up; do grep -qiP "$RX_UP" <<<"$p" || ok=0; done
+for p in /auth/sign_in /auth/auth/openid_connect /auth/auth/openid_connect/callback /api/v1/accounts/1/follow /api/v1/accounts/verify_credentials /auth/edit; do grep -qiP "$RX_REG" <<<"$p" && ok=0; grep -qiP "$RX_UP" <<<"$p" && ok=0; done
+t $ok "nginx: Sperre auch für /auth/, /auth.json, /api/v1/accounts/ und …/sign_up/ – Anmeldung, GhostNode-Rückweg und Konto-API bleiben frei"
 MSTDN_SSO=0; N0=$(mstdn_nginx_conf 1); ! grep -q 'sign_up' <<<"$N0"; t $(( $? == 0 )) "nginx: ohne GhostNode-Anmeldung bleibt Mastodons Registrierung wie eingestellt"
 MSTDN_SSO=1
-[ "$(grep -n 'location = /auth {' <<<"$N" | head -1 | cut -d: -f1)" -lt "$(grep -n '^    location / {$' <<<"$N" | head -1 | cut -d: -f1)" ]; t $(( $? == 0 )) "nginx: Sperren stehen vor location /"
+[ "$(grep -nF 'location ~* ^/(auth|' <<<"$N" | head -1 | cut -d: -f1)" -lt "$(grep -n '^    location / {$' <<<"$N" | head -1 | cut -d: -f1)" ]; t $(( $? == 0 )) "nginx: Sperren stehen vor location /"
 
 # ---- Python-Helfer: Rollenplan
 E='{"v":1,"map":{"moderator":"Moderator","admin":"Admin","owner":"Owner"},"roles":{"7":"Moderator","3":"Owner"}}'

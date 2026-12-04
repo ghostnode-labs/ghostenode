@@ -5531,9 +5531,11 @@ mstdn_nginx_sso_locations() {
 mstdn_noreg_on() { [ "${MSTDN_SSO:-0}" = 1 ]; }
 mstdn_nginx_noreg_locations() {   # 9.6: neue Konten nur über die Webseite (Altersfrage dort) – keine Selbst-Registrierung in Mastodon
     echo "    # keine eigene Registrierung: neue Konten kommen nur über „Mit GhostNode anmelden“ (Altersfrage auf der Webseite)"
-    echo "    location = /auth/sign_up { return 302 /auth/sign_in; }"
-    echo "    location = /api/v1/accounts { return 403; }"
-    echo "    location = /auth {"
+    # Regex statt „location =“: Rails nimmt auch /auth/, /auth.json, /api/v1/accounts/ und /api/v1/accounts.json an (Schrägstrich am Ende
+    # und Format-Endung) – die müssen ebenso gesperrt sein. Nur POST (Anlegen) sperren: PUT/PATCH/DELETE /auth = eigenes Konto bearbeiten/löschen,
+    # GET /api/v1/accounts?id[]= = mehrere Konten abfragen. Einladungen (/invite/:code) führen zu /auth/sign_up und POST /auth – beides gesperrt.
+    echo "    location ~* ^/auth/sign_up(/+|\\.[^/]*)?\$ { return 302 /auth/sign_in; }"
+    echo "    location ~* ^/(auth|api/v1/accounts)/*(\\.[^/]*)?\$ {"
     echo "        if (\$request_method = POST) { return 403; }"
     mstdn_nginx_proxy
     echo "    }"
