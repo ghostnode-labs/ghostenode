@@ -21,6 +21,7 @@ const PERMISSIONS = [
     'system.manage'          => ['System, Wartungsmodus & Einstellungen', 'Verwaltung'],
     'panel.access'           => ['Gameserver-Panel (Pelican): mit dem GhostNode-Konto anmelden + Widget „🎮 Gameserver“', 'Verwaltung'],
     'social.access'          => ['Mastodon (social.<domain>): mit dem GhostNode-Konto anmelden (legt beim ersten Mal ein Mastodon-Konto an)', 'Verwaltung'],
+    'social.moderate'        => ['Mastodon: Moderator-Rolle in Mastodon (Meldungen, Sperren, Konten prüfen) – gleicht der Root-Agent für verknüpfte Konten ab', 'Verwaltung'],
     'audit.view'             => ['Protokoll ansehen', 'Verwaltung'],
     'audit.export'           => ['Protokoll als CSV exportieren', 'Verwaltung'],
     'announce.manage'        => ['Ankündigungs-Banner für alle setzen', 'Verwaltung'],
@@ -80,6 +81,7 @@ const PERMISSIONS = [
     'mail.webmail'           => ['🌐 Webmail: Roundcube unter mail.<domain> mit dem GhostNode-Konto öffnen (ohne eigenes Passwort; Senden dort braucht zusätzlich mail.send)', 'Community'],
     'mail.admin'             => ['🛡️ Admin-Postfach: gemeinsames Postfach für contact@, admin@, mail@, postmaster@ und abuse@ lesen und beantworten (Mailcow-Freigabe) und die Mailcow-Verwaltung öffnen', 'Community'],
     'bans.manage'            => ['🚫 Banne & Sperren: Personen dauerhaft bannen oder zeitlich sperren (Webseite, Discord, VRChat/Nexus, Mastodon, verknüpfte Zweitkonten), ändern, aufheben, Einsprüche – Besitzerin geschützt, Admins nur durch Admins, protokolliert', 'Sicherheit'],
+    'status.manage'          => ['Status-Seite: Hinweise zu Störungen und Wartungen schreiben, ändern, erledigen (erbt jede Rolle mit „System“; protokolliert)', 'Verwaltung'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
 

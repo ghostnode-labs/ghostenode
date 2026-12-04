@@ -854,7 +854,7 @@ Mastodon öffnen ↗	Open Mastodon ↗	Ouvrir Mastodon ↗	Mastodonを開く ↗
 // Admin → Server: Karte „☁ Cloud-Kopie der Backups“ (inc/admin/cloud_card.php)
 Cloud-Kopie der Backups	Cloud copy of the backups	Copie cloud des sauvegardes	バックアップのクラウドコピー
 Nicht eingerichtet.	Not set up.	Non configurée.	未設定です。
-Zweite, verschlüsselte Kopie der täglichen Backups in Google Drive, OneDrive, Dropbox, S3/B2 oder eine Storage Box – auf dem Server	Second, encrypted copy of the daily backups in Google Drive, OneDrive, Dropbox, S3/B2 or a Storage Box – on the server	Deuxième copie chiffrée des sauvegardes quotidiennes dans Google Drive, OneDrive, Dropbox, S3/B2 ou une Storage Box – sur le serveur	毎日のバックアップの暗号化された2つ目のコピーをGoogle Drive、OneDrive、Dropbox、S3/B2またはStorage Boxへ – サーバーで
+Zweite, verschlüsselte Kopie der täglichen Backups in Google Drive, OneDrive, Dropbox, S3/B2 oder eine Storage Box – auch in mehrere Ziele gleichzeitig. Auf dem Server	Second, encrypted copy of the daily backups in Google Drive, OneDrive, Dropbox, S3/B2 or a Storage Box – also to several destinations at once. On the server	Deuxième copie chiffrée des sauvegardes quotidiennes dans Google Drive, OneDrive, Dropbox, S3/B2 ou une Storage Box – aussi vers plusieurs destinations à la fois. Sur le serveur	毎日のバックアップの暗号化された2つ目のコピーをGoogle Drive、OneDrive、Dropbox、S3/B2またはStorage Boxへ – 複数の保存先にも同時に可能。サーバーで
 ● an	● on	● activée	● オン
 Anbieter	Provider	Fournisseur	プロバイダー
 Ziel	Destination	Destination	保存先
@@ -872,6 +872,20 @@ SFTP (z. B. Hetzner Storage Box)	SFTP (e.g. Hetzner Storage Box)	SFTP (p. ex. He
 rclone fehlt auf dem Server –	rclone is missing on the server –	rclone manque sur le serveur –	サーバーにrcloneがありません –
 Seit mehr als # Tagen keine erfolgreiche Cloud-Kopie – auf dem Server prüfen	No successful cloud copy for more than # days – check on the server	Aucune copie cloud réussie depuis plus de # jours – vérifier sur le serveur	# 日以上クラウドコピーが成功していません – サーバーで確認
 Nur verschlüsselte Backups (.tar.age) verlassen den Server. Ändern nur auf dem Server	Only encrypted backups (.tar.age) leave the server. Change only on the server	Seules les sauvegardes chiffrées (.tar.age) quittent le serveur. Modifier uniquement sur le serveur	暗号化されたバックアップ（.tar.age）だけがサーバー外へ出ます。変更はサーバー上でのみ
+// 9.6: mehrere Cloud-Ziele (inc/admin/cloud_card.php)
+Typ	Type	Type	種類
+Zustand	State	État	状態
+Anzahl	Count	Nombre	件数
+Größe	Size	Taille	サイズ
+# von # Zielen an	# of # destinations on	# destinations actives sur #	# / # 件の保存先がオン
+● an · ✔ ok	● on · ✔ ok	● activée · ✔ ok	● オン · ✔ OK
+● an · noch keiner	● on · none yet	● activée · aucune pour l’instant	● オン · まだありません
+● an · ✖ Fehler	● on · ✖ error	● activée · ✖ erreur	● オン · ✖ エラー
+● an · ✖ abgelehnt	● on · ✖ rejected	● activée · ✖ refusée	● オン · ✖ 拒否
+Object Lock # Tage	Object Lock # days	Object Lock # jours	Object Lock # 日
+Object Lock aktiv – ältere Backups werden erst nach Ablauf der Sperrtage gelöscht	Object Lock active – older backups are only deleted after the lock days have passed	Object Lock actif – les anciennes sauvegardes ne sont supprimées qu’après la période de verrouillage	Object Lock有効 – 古いバックアップはロック期間の経過後にのみ削除されます
+Tipp für S3: Object Lock im Bucket (beim Anlegen einschalten) schützt die Backups auch bei gestohlenem Zugang, alte Versionen räumt eine Lebenszyklus-Regel im Bucket auf. Sperrtage eintragen	Tip for S3: Object Lock in the bucket (enable it when creating the bucket) protects the backups even if the access key is stolen; a lifecycle rule in the bucket cleans up old versions. Enter the lock days	Astuce pour S3 : Object Lock dans le bucket (à activer à sa création) protège les sauvegardes même si l’accès est volé ; une règle de cycle de vie du bucket supprime les anciennes versions. Saisir les jours de verrouillage	S3のヒント：バケットのObject Lock(作成時に有効化)は、アクセスキーが盗まれてもバックアップを守ります。古いバージョンはバケットのライフサイクルルールで削除されます。ロック日数を入力
+Google Drive nutzt die Standard-client_id von rclone – sie wird # abgeschaltet. Eigenen Client anlegen (Desktop-App, Bereich drive.file), dann	Google Drive uses rclone’s default client_id – it will be shut down in #. Create your own client (desktop app, scope drive.file), then	Google Drive utilise le client_id par défaut de rclone – il sera désactivé en #. Créer son propre client (application de bureau, portée drive.file), puis	Google Driveはrcloneの標準client_idを使用しています – # 年に停止されます。独自のクライアント(デスクトップアプリ、スコープ drive.file)を作成してから
 // 📬 Postfach (postfach.php, widgets/postfach, Menü-Zähler)
 Postfach	Mailbox	Boîte de réception	メールボックス
 Deine interne Adresse für Dienste auf diesem Server, zum Beispiel das Gameserver-Panel und Mastodon. Bestätigungen, Passwort-Links und Hinweise dieser Dienste landen hier – auch wenn du keine eigene E-Mail-Adresse hinterlegt hast	Your internal address for services on this server, for example the game server panel and Mastodon. Confirmations, password links and notices from these services arrive here – even if you have not added your own e-mail address	Ton adresse interne pour les services de ce serveur, par exemple le panneau des serveurs de jeu et Mastodon. Confirmations, liens de mot de passe et avis de ces services arrivent ici – même sans adresse e-mail personnelle	このサーバーのサービス(ゲームサーバーパネルやMastodonなど)用の内部アドレスです。確認メール、パスワードリンク、お知らせはここに届きます(自分のメールアドレスを登録していなくても届きます)
@@ -1458,3 +1472,39 @@ Anmeldungen	Sign-ins	Connexions	サインイン
 Rechte & Rollen	Permissions & roles	Droits et rôles	権限とロール
 Social API	Social API	API sociale	ソーシャル API
 Inhalte & Moderation	Content & moderation	Contenus et modération	コンテンツとモデレーション
+Noch keine Messung – die Prüfung läuft alle 15 Minuten.	No measurement yet – the check runs every 15 minutes.	Pas encore de mesure – la vérification a lieu toutes les 15 minutes.	まだ測定がありません – チェックは15分ごとに実行されます。
+Einzelne Dienste antworten langsamer als sonst.	Some services are responding more slowly than usual.	Certains services répondent plus lentement que d'habitude.	一部のサービスの応答がいつもより遅くなっています。
+Teilausfall: # von # Diensten gestört.	Partial outage: # of # services disrupted.	Panne partielle : # services sur # perturbés.	一部障害: # 件中 # 件のサービスに障害があります。
+Größere Störung: Alle Dienste sind gestört.	Major outage: all services are disrupted.	Panne majeure : tous les services sont perturbés.	大規模障害: すべてのサービスに障害があります。
+langsam	slow	lent	低速
+(letzte Messung älter als 1 Stunde)	(last check older than 1 hour)	(dernière mesure datant de plus d'1 heure)	(最終チェックから1時間以上経過)
+📣 Hinweise	📣 Notices	📣 Avis	📣 お知らせ
+Wir untersuchen	We are investigating	Nous enquêtons	調査中
+Behoben – wird beobachtet	Fixed – monitoring	Corrigé – sous surveillance	修正済み – 経過観察中
+# h	# h	# h	# 時間
+# Tage	# days	# jours	# 日
+vor 90 Tagen	90 days ago	il y a 90 jours	90日前
+heute	today	aujourd'hui	今日
+Legende	Legend	Légende	凡例
+alles in Ordnung	all good	tout va bien	問題なし
+zeitweise gestört oder langsam	temporarily disrupted or slow	temporairement perturbé ou lent	一時的な障害または低速
+länger gestört	disrupted for longer	perturbé plus longtemps	長時間の障害
+keine Messung	no measurement	pas de mesure	測定なし
+Seite lädt alle 2 Minuten neu	Page reloads every 2 minutes	La page se recharge toutes les 2 minutes	ページは2分ごとに再読み込みされます
+Status-Hinweise	Status notices	Avis d'état	ステータスのお知らせ
+Wegwerf-Mails	Disposable emails	E-mails jetables	使い捨てメール
+Status-Seite	Status page	Page d'état	ステータスページ
+Alle öffentlichen Dienste prüfen (Website, Datenbank, Nexus, Live, Mastodon, Mail, Panel, Mumble … – nur, was eingerichtet ist), Tagesverlauf (90 Tage) für status.php führen, Störungen an Status-Webhook und E-Mail melden.	Check all public services (website, database, Nexus, Live, Mastodon, mail, panel, Mumble … – only what is set up), keep the daily history (90 days) for status.php and report incidents to the status webhook and by email.	Vérifier tous les services publics (site, base de données, Nexus, Live, Mastodon, e-mail, panneau, Mumble … – uniquement ce qui est configuré), tenir l'historique quotidien (90 jours) pour status.php et signaler les incidents au webhook d'état et par e-mail.	すべての公開サービス(ウェブサイト、データベース、Nexus、Live、Mastodon、メール、パネル、Mumble など、設定済みのもののみ)をチェックし、status.php 用の日次履歴(90日)を保持して、障害をステータス Webhook とメールで通知します。
+// Mastodon (9.6): Altersfrage, Rollen, IP-Sperre, Sperrliste
+Bevor du Mastodon nutzt, brauchen wir eine kurze Angabe:	Before you use Mastodon we need a short confirmation:	Avant d'utiliser Mastodon, nous avons besoin d'une courte confirmation :	Mastodon を使う前に、簡単な確認が必要です:
+Bist du mindestens 18 Jahre alt?	Are you at least 18 years old?	As-tu au moins 18 ans ?	あなたは18歳以上ですか?
+Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 🔞-Inhalte frei.	This is only for Mastodon and is not an age verification (Verified 18+) – it unlocks no 🔞 content anywhere.	Cela ne concerne que Mastodon et ne remplace pas la vérification d'âge (Verified 18+) – cela ne débloque aucun contenu 🔞.	これは Mastodon 専用で、年齢確認(Verified 18+)の代わりにはならず、🔞コンテンツは一切解除されません。
+Bei „Nein“ bleibt Mastodon für dein Konto dauerhaft aus; zum Schutz vor Umgehung merken wir uns deine Verbindung für begrenzte Zeit nur als nicht rückrechenbaren Hash. Bitte antworte ehrlich.	With “No”, Mastodon stays off for your account permanently; to prevent circumvention we remember your connection for a limited time only as a hash that cannot be reversed. Please answer honestly.	Avec « Non », Mastodon reste désactivé pour ton compte ; pour éviter les contournements, nous conservons ta connexion un temps limité, uniquement sous forme de hachage irréversible. Réponds honnêtement.	「いいえ」の場合、あなたのアカウントでは Mastodon が恒久的に無効になります。回避防止のため、接続情報は元に戻せないハッシュとして一定期間のみ保存します。正直にお答えください。
+Hilfe und Regeln	Help and rules	Aide et règles	ヘルプとルール
+Nein	No	Non	いいえ
+Ja, ich bin mindestens 18	Yes, I am at least 18	Oui, j'ai au moins 18 ans	はい、18歳以上です
+Mastodon steht für dieses Konto nicht zur Verfügung.	Mastodon is not available for this account.	Mastodon n'est pas disponible pour ce compte.	このアカウントでは Mastodon を利用できません。
+zurücksetzen	reset	réinitialiser	リセット
+entfernen	remove	retirer	削除
+alle IP-Sperren entfernen	remove all IP blocks	retirer tous les blocages d'IP	すべての IP ブロックを削除
+Ändern: nur Superuser.	Changing: superusers only.	Modification : superutilisateurs uniquement.	変更: スーパーユーザーのみ。

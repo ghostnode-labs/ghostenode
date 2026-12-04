@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+'use strict';
+/*
+ * GhostNode Social API – Einstellungen aus der Umgebung (/etc/ghostnode/socialapi.env, vom Root-Script geschrieben).
+ * Schlüssel der Aufrufer stehen dort nur als SHA-256:  SOCIALAPI_CLIENT_<NAME>='<rechte,…>:<sha256-hex>'
+ */
+const SCOPES = ['read', 'adult', 'grauzone', 'panic', 'admin'];
+const TYPES = ['feed', 'post', 'user', 'search', 'autocomplete'];
+const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
+    reddit:   { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 86400 },
+    bluesky:  { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
+    mastodon: { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
+    youtube:  { feed: 900, post: 3600, user: 21600, search: 21600, autocomplete: 86400 },
+    x:        { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
+    pixiv:    { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
+};
+const UPSTREAM_PER_MIN = { reddit: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 6 };
+const TTL_MAX = 86400, STALE_MAX = 6 * 3600, NEG_TTL = 300;
+
+const int = (v, def, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
+const list = v => String(v || '').split(/[\s,]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+
+function load(env = process.env) {
+    const warnings = [];
+    const clients = [];
+    for (const [k, v] of Object.entries(env)) {
+        const m = /^SOCIALAPI_CLIENT_([A-Z0-9_]{1,24})$/.exec(k);
+        if (!m || !v) continue;
+        const p = /^([a-z,]+):([0-9a-f]{64})$/.exec(String(v).trim());
+        if (!p) { warnings.push('Aufrufer ' + m[1] + ': Eintrag ungültig (erwartet „rechte:sha256“) – ignoriert.'); continue; }
+        const scopes = p[1].split(',').filter(s => SCOPES.includes(s));
+        if (!scopes.includes('read') && !scopes.includes('panic') && !scopes.includes('admin')) { warnings.push('Aufrufer ' + m[1] + ': keine gültigen Rechte – ignoriert.'); continue; }
+        clients.push({ name: m[1].toLowerCase(), scopes: new Set(scopes), hash: Buffer.from(p[2], 'hex') });
+    }
+    const ttl = {};
+    for (const [p, row] of Object.entries(TTL)) {
+        ttl[p] = {};
+        for (const t of TYPES) ttl[p][t] = int(env['SOCIALAPI_TTL_' + p.toUpperCase() + '_' + t.toUpperCase()], row[t], 30, TTL_MAX);
+    }
+    const openrss = String(env.SOCIALAPI_REDDIT_OPENRSS || 'besitzerin').toLowerCase();
+    const mastoDefault = String(env.SOCIALAPI_MASTODON_DEFAULT || '').toLowerCase();
+    const cfg = {
+        version: '0.1.0',
+        host: env.HOST || '127.0.0.1', port: int(env.PORT, 18094, 1, 65535), workers: int(env.SOCIALAPI_WORKERS, 1, 1, 8),
+        dataDir: env.SOCIALAPI_DATA || '', cacheBackend: ['auto', 'sqlite', 'files', 'memory'].includes(env.SOCIALAPI_CACHE) ? env.SOCIALAPI_CACHE : 'auto',
+        redisUrl: /^rediss?:\/\//.test(env.SOCIALAPI_REDIS_URL || '') ? env.SOCIALAPI_REDIS_URL : '',
+        clients, clientPerMin: int(env.SOCIALAPI_CLIENT_PER_MIN, 300, 10, 6000),
+        adult: String(env.SOCIALAPI_ADULT == null || env.SOCIALAPI_ADULT === '' ? '1' : env.SOCIALAPI_ADULT) === '1',
+        ttl, ttlMax: TTL_MAX, staleMax: int(env.SOCIALAPI_STALE, STALE_MAX, 0, STALE_MAX), negTtl: NEG_TTL,
+        upstreamPerMin: Object.fromEntries(Object.entries(UPSTREAM_PER_MIN).map(([p, n]) => [p, int(env['SOCIALAPI_UPSTREAM_' + p.toUpperCase() + '_PER_MIN'], n, 1, 600)])),
+        userAgent: String(env.SOCIALAPI_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev)').replace(/[^\x20-\x7e]/g, '').slice(0, 200),
+        reddit: {
+            id: env.REDDIT_CLIENT_ID || '', secret: env.REDDIT_CLIENT_SECRET || '',
+            userAgent: String(env.REDDIT_USER_AGENT || 'web:dev.ghostnode-labs.socialapi:0.1 (by GhostNode)').replace(/[^\x20-\x7e]/g, '').slice(0, 200),
+            openrss: ['aus', 'besitzerin', 'alle'].includes(openrss) ? openrss : 'besitzerin',   // Grauzone: Vorgabe nur Besitzerin
+            openrssToken: env.OPENRSS_TOKEN || '', sfw: new Set(list(env.SOCIALAPI_REDDIT_SFW == null ? 'vrchat' : env.SOCIALAPI_REDDIT_SFW)),
+        },
+        bluesky: { host: HOST.test(String(env.SOCIALAPI_BLUESKY_HOST || '')) ? env.SOCIALAPI_BLUESKY_HOST : 'public.api.bsky.app', on: env.SOCIALAPI_BLUESKY !== '0' },
+        mastodon: { on: env.SOCIALAPI_MASTODON !== '0', defaultHost: HOST.test(mastoDefault) ? mastoDefault : '', token: env.SOCIALAPI_MASTODON_TOKEN || '', hosts: list(env.SOCIALAPI_MASTODON_HOSTS).filter(h => HOST.test(h)) },
+        youtube: { on: env.SOCIALAPI_YOUTUBE !== '0', key: env.YOUTUBE_API_KEY || '', searchPerDay: int(env.SOCIALAPI_YOUTUBE_SEARCH_PER_DAY, 90, 0, 100) },
+        x: { bearer: env.X_BEARER_TOKEN || '', dailyReads: int(env.SOCIALAPI_X_DAILY_READS, 200, 0, 100000) },
+        pixiv: { grey: env.SOCIALAPI_GREY_PIXIV === '1' },
+        warnings,
+    };
+    if (mastoDefault && !cfg.mastodon.defaultHost) warnings.push('SOCIALAPI_MASTODON_DEFAULT ist kein gültiger Rechnername – ignoriert.');
+    if (!clients.length) warnings.push('Kein Aufrufer eingetragen (SOCIALAPI_CLIENT_…) – jede Anfrage wird abgelehnt.');
+    return cfg;
+}
+module.exports = { load, SCOPES, TYPES, HOST };

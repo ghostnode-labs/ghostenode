@@ -3,6 +3,9 @@
  * 8.1: 🩺 Status-Seite für alle Dienste – Website, Datenbank, Nexus-Schnittstelle, HypeRate-Weiterleitung, Discord-Bot.
  * Geprüft von der Aufgabe „status“ (alle 15 min, Admin → System → Aufgaben). Verlauf und Störungen liegen in DATA_DIR/status.json.
  * Bei einem Wechsel (gestört ↔ wieder da) geht eine Meldung an den Status-Webhook (Einstellung „status_webhook“, z. B. Discord) – signiert wie die Mitglieder-Webhooks.
+ * 9.6: Alle öffentlichen Dienste (Live, Mastodon, Mail, Webmail, Panel, Mumble, F-Droid, D2-Vermittlung …) – nur wenn eingerichtet (Stand des Server-Agents
+ * /var/lib/ghostnode/status.json + Module); 90-Tage-Verlauf in Tabelle status_days (Tageszähler, alt wird gelöscht), Hinweise der Verwaltung in status_notes.
+ * Öffentlich sind nur Name, Zustand, Antwortzeit und Verfügbarkeit – nie Rechner-Namen, Ports oder Fehlertexte (st_public_msg).
  * Externe Adressen sind einstellbar (Einstellung „status_targets“, JSON); ohne Einstellung die bekannten GhostNode-Dienste.
  */
 require_once APP_ROOT . '/inc/core/common.php';
@@ -46,7 +49,7 @@ function st_probe(string $url, ?callable $fetch = null): array {
     return [true, $ms, $ms > 3000 ? 'langsam' : 'ok'];
 }
 /** alle Prüfungen → [id => [icon, name, ok, ms, msg]] */
-function st_check(?callable $fetch = null): array {
+function st_check(?callable $fetch = null, ?callable $tcp = null): array {
     $r = [];
     $t0 = microtime(true);
     try { site_db()->query('SELECT 1')->fetchColumn(); $r['db'] = ['🗄', 'Datenbank', true, (int)round((microtime(true) - $t0) * 1000), 'ok']; }
@@ -55,7 +58,194 @@ function st_check(?callable $fetch = null): array {
     $r['site'] = ['🌐', 'Website', $w, 0, $w ? 'ok' : 'Datenordner nicht beschreibbar'];
     $r['api'] = ['🥽', 'Nexus-Schnittstelle (App ↔ Website)', $r['db'][2] && is_file(APP_ROOT . '/client.php'), 0, $r['db'][2] ? 'ok' : 'Datenbank fehlt'];
     foreach (st_targets() as $id => [$ic, $name, $url]) { [$ok, $ms, $msg] = st_probe($url, $fetch); $r[$id] = [$ic, $name, $ok, $ms, $msg]; }
+    // 9.6: weitere öffentliche Dienste (nur wenn eingerichtet); mit Test-$fetch ohne $tcp keine echten Verbindungen
+    foreach (st_public_services() as $id => [$ic, $name, $kind, $a, $b]) {
+        if (isset($r[$id])) continue;
+        if ($kind === 'unit') { $r[$id] = [$ic, $name, (bool)$a, 0, $a ? 'ok' : 'nicht aktiv']; continue; }
+        if ($kind === 'http') { [$ok, $ms, $msg] = st_http($a, $b, $fetch); }
+        elseif ($fetch && !$tcp) continue;
+        else { [$ok, $ms, $msg] = st_tcp($a, (int)$b, $tcp); }
+        $r[$id] = [$ic, $name, $ok, $ms, $msg];
+    }
     return $r;
+}
+/** Stand des Server-Agents (status.json) oder null; frisch = nicht älter als 15 min */
+function st_agent(): ?array {
+    if (isset($GLOBALS['__st_agent'])) return $GLOBALS['__st_agent'] ?: null;
+    $f = (defined('SV_DIR') ? SV_DIR : '/var/lib/ghostnode') . '/status.json';
+    if (!@is_readable($f)) return null;
+    $j = json_decode((string)@file_get_contents($f), true);
+    return is_array($j) && (int)($j['time'] ?? 0) > time() - 900 ? $j : null;
+}
+/** Kennzeichen: Dienst aus der Liste des Agents laufend? true/false, null = unbekannt/nicht eingerichtet */
+function st_agent_unit(?array $ag, string $unit): ?bool {
+    foreach ((array)($ag['services'] ?? []) as $sv) if (is_array($sv) && ($sv['name'] ?? '') === $unit) return (bool)($sv['active'] ?? false);
+    return null;
+}
+/**
+ * Öffentliche Dienste, die hier eingerichtet sind: id => [icon, name, art, a, b]
+ *   art 'http' → a = URL, b = erlaubte Codes ('2xx' | '2xx3xx' | '405'); 'tcp' → a = Host, b = Port; 'unit' → a = läuft? (nur Agent-Angabe)
+ * Erkennung wie die Module: Agent (Pelican, Mastodon, Mail, Dienste), Mailcow-Datei, F-Droid-Stand, D2-Zugang.
+ */
+function st_public_services(): array {
+    $out = []; $ag = st_agent();
+    $base = rtrim(me_site_url_safe(), '/');
+    $host = (string)parse_url($base, PHP_URL_HOST);
+    $out['live'] = null;
+    if (st_agent_unit($ag, 'ghostnode-live') !== null) $out['live'] = ['⚡', 'Nexus Live (Echtzeit)', 'http', $base . '/live/health', '2xx'];
+    else unset($out['live']);
+    $m = $ag['mastodon'] ?? null;
+    if (is_array($m) && !empty($m['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($m['url'] ?? ''))) $out['mastodon'] = ['🐘', 'Mastodon', 'http', $m['url'] . '/health', '2xx'];
+    // Mail: Mailcow (Datei) oder eigener Stack (Agent); Webmail/SOGo nur mit Mailcow
+    $mh = '';
+    if (function_exists('mcow_host') && function_exists('mcow_installed') && mcow_installed()) $mh = mcow_host();
+    elseif (is_array($ag['mail'] ?? null) && !empty($ag['mail']['on']) && $host !== '') $mh = 'mail.' . preg_replace('/^www\./', '', $host);
+    if ($mh !== '' && preg_match('/^[a-z0-9.-]{4,200}$/i', $mh)) {
+        $out['smtp'] = ['✉️', 'E-Mail senden (SMTP)', 'tcp', $mh, 465];
+        $out['imap'] = ['📥', 'E-Mail abrufen (IMAP)', 'tcp', $mh, 993];
+        if (function_exists('mcow_installed') && mcow_installed()) $out['webmail'] = ['📬', 'Webmail (SOGo)', 'http', 'https://' . $mh . '/SOGo/', '2xx3xx'];
+    }
+    $p = $ag['pelican'] ?? null;
+    if (is_array($p) && !empty($p['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($p['url'] ?? ''))) {
+        $out['panel'] = ['🎮', 'Gameserver-Panel', 'http', $p['url'] . '/', '2xx3xx'];
+        if (array_key_exists('wings', $p) && $p['wings'] !== null) $out['wings'] = ['🛰', 'Gameserver-Wings', 'unit', (bool)$p['wings'], null];
+    }
+    if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'Mumble (Sprachchat)', 'tcp', $host, 64738];
+    if (function_exists('fd_info') || is_file(APP_ROOT . '/inc/modules/fdroid.php')) {
+        require_once APP_ROOT . '/inc/modules/fdroid.php';
+        try { $fd = fd_info(); if (!empty($fd['published'])) $out['fdroid'] = ['📲', 'F-Droid-Paketquelle', 'http', $fd['repo_url'] . '/index-v2.json', '2xx']; } catch (Throwable $e) { /* nicht eingerichtet */ }
+    }
+    if (is_file(APP_ROOT . '/inc/modules/d2.php')) {
+        require_once APP_ROOT . '/inc/modules/d2.php';
+        try { if (function_exists('d2_oauth') && d2_oauth()) $out['d2'] = ['🛡', 'D2-Nexus-Anmeldung', 'http', $base . '/d2auth.php', '405']; } catch (Throwable $e) { /* nicht eingerichtet */ }
+    }
+    return $out;
+}
+function me_site_url_safe(): string { require_once APP_ROOT . '/inc/modules/me.php'; return me_site(); }
+/** HTTP-Prüfung mit erlaubten Codes → [ok, ms, msg]; $fetch(url) → [code, body] zum Austauschen */
+function st_http(string $url, string $codes, ?callable $fetch = null): array {
+    if (!preg_match('#^https://[^\s]+$#', $url)) return [false, 0, 'ungültig'];
+    $t0 = microtime(true);
+    try {
+        if ($fetch) [$code, ] = $fetch($url);
+        else {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => false, CURLOPT_NOBODY => false, CURLOPT_RANGE => '0-2047', CURLOPT_USERAGENT => 'GhostNode-Status']);
+            curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+            if ($code === 0) return [false, (int)round((microtime(true) - $t0) * 1000), $err !== '' ? mb_substr($err, 0, 80) : 'keine Antwort'];
+        }
+    } catch (Throwable $e) { return [false, (int)round((microtime(true) - $t0) * 1000), mb_substr($e->getMessage(), 0, 80)]; }
+    $ms = (int)round((microtime(true) - $t0) * 1000);
+    $good = $codes === '405' ? $code === 405 : ($code >= 200 && $code < ($codes === '2xx3xx' ? 400 : 300) || $code === 206);
+    if (!$good) return [false, $ms, 'HTTP ' . $code];
+    return [true, $ms, $ms > 3000 ? 'langsam' : 'ok'];
+}
+/** TCP-Verbindung → [ok, ms, msg]; $tcp(host, port) → bool zum Austauschen */
+function st_tcp(string $host, int $port, ?callable $tcp = null): array {
+    $t0 = microtime(true);
+    try {
+        if ($tcp) $ok = (bool)$tcp($host, $port);
+        else { $fp = @stream_socket_client('tcp://' . $host . ':' . $port, $en, $es, 3); $ok = (bool)$fp; if ($fp) fclose($fp); }
+    } catch (Throwable $e) { $ok = false; }
+    $ms = (int)round((microtime(true) - $t0) * 1000);
+    return [$ok, $ms, $ok ? ($ms > 3000 ? 'langsam' : 'ok') : 'keine Verbindung'];
+}
+/** Zustand für die Anzeige: up | degraded | down */
+function st_state(bool $ok, string $msg): string { return !$ok ? 'down' : ($msg === 'langsam' ? 'degraded' : 'up'); }
+/** Text ohne Rechner-Namen, Ports, Fehlertexte – nur das, was öffentlich sein darf */
+function st_public_msg(bool $ok, string $msg): string {
+    if ($ok) return $msg === 'langsam' ? 'langsam' : 'ok';
+    return preg_match('/^HTTP (\d{3})$/', $msg, $m) ? 'Fehler (' . $m[1] . ')' : 'nicht erreichbar';
+}
+
+// ---------- 9.6: Tabellen (nur hinzufügen, beim ersten Gebrauch) ----------
+const ST_DAYS_KEEP = 90;
+function st_schema(): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    $db = site_db();
+    $db->exec("CREATE TABLE IF NOT EXISTS status_days (
+        svc     TEXT NOT NULL,
+        daynum  INTEGER NOT NULL,
+        n       INTEGER NOT NULL DEFAULT 0,
+        up      INTEGER NOT NULL DEFAULT 0,
+        deg     INTEGER NOT NULL DEFAULT 0,
+        down    INTEGER NOT NULL DEFAULT 0,
+        ms_sum  INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (svc, daynum)
+    )");
+    $db->exec("CREATE TABLE IF NOT EXISTS status_notes (
+        id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        svc     TEXT NOT NULL DEFAULT '',
+        title   TEXT NOT NULL DEFAULT '',
+        body    TEXT NOT NULL DEFAULT '',
+        state   TEXT NOT NULL DEFAULT 'open',
+        created INTEGER NOT NULL DEFAULT 0,
+        updated INTEGER NOT NULL DEFAULT 0,
+        author  TEXT NOT NULL DEFAULT ''
+    )");
+}
+function st_daynum(int $t): int { return (int)date('Ymd', $t); }
+/** Messung in den Tageszähler eintragen; alte Tage und lang erledigte Hinweise löschen */
+function st_days_add(array $res, int $now): void {
+    st_schema();
+    $db = site_db(); $d = st_daynum($now);
+    $up = $db->prepare('UPDATE status_days SET n = n + 1, up = up + ?, deg = deg + ?, down = down + ?, ms_sum = ms_sum + ? WHERE svc = ? AND daynum = ?');
+    $in = $db->prepare('INSERT INTO status_days (svc, daynum, n, up, deg, down, ms_sum) VALUES (?, ?, 1, ?, ?, ?, ?)');
+    foreach ($res as $id => [$ic, $name, $ok, $ms, $msg]) {
+        $st = st_state((bool)$ok, (string)$msg);
+        $a = [$st === 'up' ? 1 : 0, $st === 'degraded' ? 1 : 0, $st === 'down' ? 1 : 0, max(0, (int)$ms)];
+        $up->execute(array_merge($a, [(string)$id, $d]));
+        if ($up->rowCount() === 0) $in->execute(array_merge([(string)$id, $d], $a));
+    }
+    $db->prepare('DELETE FROM status_days WHERE daynum < ?')->execute([st_daynum($now - (ST_DAYS_KEEP + 1) * 86400)]);
+    $db->prepare("DELETE FROM status_notes WHERE state = 'resolved' AND updated < ?")->execute([$now - 180 * 86400]);
+}
+/** Verlauf je Dienst: [daynum, …] 90 Werte (alt → neu): -1 keine Daten, 0 ok, 1 teils/langsam, 2 gestört; dazu Verfügbarkeit 90 Tage */
+function st_days(string $svc, int $now): array {
+    st_schema();
+    $first = st_daynum($now - (ST_DAYS_KEEP - 1) * 86400);
+    $q = site_db()->prepare('SELECT daynum, n, up, deg, down FROM status_days WHERE svc = ? AND daynum >= ?');
+    $q->execute([$svc, $first]);
+    $by = []; $n = 0; $good = 0;
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $by[(int)$r['daynum']] = $r; $n += (int)$r['n']; $good += (int)$r['up'] + (int)$r['deg'];
+    }
+    $bars = [];
+    for ($i = ST_DAYS_KEEP - 1; $i >= 0; $i--) {
+        $r = $by[st_daynum($now - $i * 86400)] ?? null;
+        if (!$r || !(int)$r['n']) { $bars[] = -1; continue; }
+        $bars[] = (int)$r['down'] > 0 ? ((int)$r['down'] * 10 >= (int)$r['n'] ? 2 : 1) : ((int)$r['deg'] > 0 ? 1 : 0);
+    }
+    return ['bars' => $bars, 'up90' => $n ? round($good / $n * 100, 2) : null];
+}
+
+// ---------- 9.6: Hinweise der Verwaltung ----------
+const ST_NOTE_STATES = ['open' => 'Wir untersuchen', 'monitoring' => 'Behoben – wird beobachtet', 'resolved' => 'Erledigt'];
+function st_note_add(string $svc, string $title, string $body, string $state, string $author, int $now = 0): int {
+    st_schema();
+    $title = trim(mb_substr($title, 0, 120)); $body = trim(mb_substr($body, 0, 2000)); $now = $now ?: time();
+    if ($title === '') throw new InvalidArgumentException('Bitte einen Titel angeben.');
+    if (!isset(ST_NOTE_STATES[$state])) $state = 'open';
+    if ($svc !== '' && !preg_match('/^[a-z0-9_-]{1,20}$/', $svc)) $svc = '';
+    site_db()->prepare('INSERT INTO status_notes (svc, title, body, state, created, updated, author) VALUES (?, ?, ?, ?, ?, ?, ?)')->execute([$svc, $title, $body, $state, $now, $now, mb_substr($author, 0, 60)]);
+    return (int)site_db()->lastInsertId();
+}
+function st_note_state(int $id, string $state, int $now = 0): void {
+    st_schema();
+    if (!isset(ST_NOTE_STATES[$state])) throw new InvalidArgumentException('Unbekannter Zustand.');
+    site_db()->prepare('UPDATE status_notes SET state = ?, updated = ? WHERE id = ?')->execute([$state, $now ?: time(), $id]);
+}
+function st_note_delete(int $id): void { st_schema(); site_db()->prepare('DELETE FROM status_notes WHERE id = ?')->execute([$id]); }
+/** Hinweise: offene + in den letzten 14 Tagen erledigte (öffentlich: ohne Verfasser); $all = alle (Verwaltung) */
+function st_notes(int $now = 0, bool $all = false): array {
+    st_schema(); $now = $now ?: time();
+    $q = site_db()->prepare($all ? 'SELECT * FROM status_notes ORDER BY created DESC, id DESC LIMIT 100'
+        : "SELECT * FROM status_notes WHERE state <> 'resolved' OR updated > ? ORDER BY created DESC, id DESC LIMIT 20");
+    $q->execute($all ? [] : [$now - 14 * 86400]);
+    return array_map(fn($r) => ['id' => (int)$r['id'], 'svc' => (string)$r['svc'], 'title' => (string)$r['title'], 'body' => (string)$r['body'], 'state' => (string)$r['state'],
+        'created' => (int)$r['created'], 'updated' => (int)$r['updated']] + ($all ? ['author' => (string)$r['author']] : []), $q->fetchAll(PDO::FETCH_ASSOC));
 }
 /** Ergebnis speichern, Störungen öffnen/schließen → Liste der Wechsel [[id, name, ok]] */
 function st_record(array $res, int $now = 0): array {
@@ -78,6 +268,7 @@ function st_record(array $res, int $now = 0): array {
     foreach (array_keys($s['last']) as $id) if (!isset($res[$id])) { unset($s['last'][$id], $s['hist'][$id]); }   // entfernte Dienste
     $s['at'] = $now;
     st_save($s);
+    try { st_days_add($res, $now); } catch (Throwable $e) { /* Verlauf ist ergänzend – Prüfung nie daran scheitern lassen */ }
     return $changes;
 }
 /** Verfügbarkeit in % über die letzten $sec Sekunden */
@@ -86,16 +277,24 @@ function st_uptime(array $hist, int $sec, int $now = 0): ?float {
     foreach ($hist as [$t, $v]) if ($t >= $now - $sec) { $n++; $ok += $v; }
     return $n ? round($ok / $n * 100, 2) : null;
 }
-/** öffentliche Zusammenfassung (Seite + JSON) */
+/** öffentliche Zusammenfassung (Seite + JSON) – nur öffentliche Felder (keine Rechner, Ports, Fehlertexte) */
 function st_summary(int $now = 0): array {
     $now = $now ?: time(); $s = st_load(); $svc = [];
     foreach ($s['last'] as $id => $l) {
         $h = $s['hist'][$id] ?? [];
-        $svc[] = ['id' => $id, 'icon' => $l['icon'], 'name' => $l['name'], 'ok' => (bool)$l['ok'], 'ms' => (int)$l['ms'], 'msg' => $l['msg'], 'at' => (int)$l['at'],
-            'up24' => st_uptime($h, 86400, $now), 'up7' => st_uptime($h, 604800, $now), 'bars' => array_map(fn($x) => (int)$x[1], array_slice($h, -96))];
+        $d = ['bars' => [], 'up90' => null];
+        try { $d = st_days((string)$id, $now); } catch (Throwable $e) { /* Tabelle fehlt: nur 7-Tage-Verlauf */ }
+        $svc[] = ['id' => $id, 'icon' => $l['icon'], 'name' => $l['name'], 'ok' => (bool)$l['ok'], 'state' => st_state((bool)$l['ok'], (string)$l['msg']), 'ms' => (int)$l['ms'],
+            'msg' => st_public_msg((bool)$l['ok'], (string)$l['msg']), 'at' => (int)$l['at'],
+            'up24' => st_uptime($h, 86400, $now), 'up7' => st_uptime($h, 604800, $now), 'up90' => $d['up90'], 'days' => $d['bars'],
+            'bars' => array_map(fn($x) => (int)$x[1], array_slice($h, -96))];
     }
-    $down = count(array_filter($svc, fn($x) => !$x['ok']));
-    return ['ok' => $down === 0, 'down' => $down, 'checked' => (int)$s['at'], 'stale' => $s['at'] && $now - $s['at'] > 3600, 'services' => $svc, 'incidents' => array_slice($s['incidents'], 0, 15)];
+    $down = count(array_filter($svc, fn($x) => $x['state'] === 'down'));
+    $deg = count(array_filter($svc, fn($x) => $x['state'] === 'degraded'));
+    $inc = array_map(fn($i) => ['id' => $i['id'], 'name' => $i['name'], 'start' => (int)$i['start'], 'end' => (int)$i['end'], 'msg' => ''], array_slice($s['incidents'], 0, 15));
+    try { $notes = st_notes($now); } catch (Throwable $e) { $notes = []; }
+    return ['ok' => $down === 0, 'down' => $down, 'degraded' => $deg, 'checked' => (int)$s['at'], 'stale' => $s['at'] && $now - $s['at'] > 3600, 'days_end' => st_daynum($now),
+        'services' => $svc, 'incidents' => $inc, 'notes' => $notes];
 }
 /** 8.1: Störungsmeldung per E-Mail (PHP mail() – unter Plesk ohne weitere Einrichtung). Adresse aus Einstellung „status_email“. */
 function st_mail(string $to, string $text, ?callable $send = null): bool {

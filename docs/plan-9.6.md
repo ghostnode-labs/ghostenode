@@ -153,6 +153,15 @@
 - Befehle: `ghostnode cloud ziele` (Liste), `cloud einrichten [name]`, `cloud test|jetzt|liste [name]`, `cloud an|aus [name]`; bestehende Einrichtung wird beim Update als Ziel „1“ übernommen (keine Neueinrichtung nötig).
 - Zentrale → Server → Backups: Tabelle je Ziel (Typ, letzter Erfolg, Anzahl, Größe), Hinweis auf Object Lock bei S3.
 - Hinweis in der Doku: rclone-Standard-client_id für Google Drive wird 2026 abgeschaltet → eigener Client (Desktop-App, Bereich drive.file, App veröffentlicht).
+- **Stand (2026-12-04, gebaut + mit Mocks getestet – Übernahme auf dem Server steht aus):** je Ziel `/etc/ghostnode/cloud.d/<name>.conf` +
+  `/var/lib/ghostnode/cloud.d/<name>.status` (mit Gesamtgröße, Object-Lock-Tagen, Art des Drive-Clients); jedes Ziel in eigener Subshell,
+  Gesamtcode = höchster; `cloud.conf` wird automatisch Ziel „1“ (alte Datei bleibt als `cloud.conf.vor-9.6`); Befehle
+  `ghostnode cloud ziele | status [name] | einrichten [name] | test|jetzt|liste [name] | an|aus [name] | entfernen NAME` (entfernen nur im
+  Terminal, mit Bestätigung, nur umbenennen); S3 Object Lock: Aufräumen löscht nie jünger als Sperrtage + 1 oder bei unbekanntem Alter;
+  Warnung bei Drive mit rclone-Standard-client_id (Wert wird nie gezeigt); Agent schickt `targets` (alte Felder bleiben), Backup-Aktion 2 h;
+  Zentrale-Karte als Tabelle je Ziel mit Object-Lock-Hinweis; Doku `server/ROOTSERVER.md` → „Cloud-Kopie der Backups“ (Storage Box Port 23 +
+  `ssh-copy-id -p 23 -s`, eigener Drive-Client mit `drive.file`, Lebenszyklus-Regel für Versionen, Provider „Hetzner“, sonst „Other“).
+  Tests: `tools/tests/cloud_root_test.sh`, `tools/tests/cloud_card_test.php`.
 - **Stand (2026-12-01, gebaut – Einschalten auf dem Server steht aus):** `ghostnode mail programme an` (Dovecot 2.3 und 2.4 – Ubuntu 26.04 –, Maildir `/var/vmail/u<ID>`, Zustellung
   als **Kopie** per LMTP zusätzlich zum Postfach der Webseite, App-Passwörter über `mailauth.php`, Submission 587/465 mit Absender-Bindung und gemeinsamer
   Tagesgrenze, Karte „📱 Mail-Programm einrichten“, Autoconfig/Autodiscover/.mobileconfig, Ports als System-Ports) und `ghostnode mail webmail an`
@@ -184,6 +193,8 @@
   Geschützt: Besitzerin, man selbst, Admins nur durch Admins; gebannte Konten lassen sich nicht über „👥 Benutzer“ wieder aktivieren.
   Tests: `tools/tests/bans_test.php` (SQLite + MySQL), `tools/tests/bann_root_test.sh`.
 
+**Stand Mastodon (Umsetzung, 2026-12-04, Branch `work/mastodon96`):** gebaut – Rollen-Abgleich (`social.moderate`, `mstdn_role_map`, Agent jede Minute, nur verknüpfte Konten, nie letzter Owner), Altersfrage mit HMAC-IP-Sperre (`inc/modules/mstdn.php`, Hook in `oauth.php`, Karte im Server-Bereich, Audit-Log), nginx sperrt Selbst-Registrierung, IFTAS-Import (`ghostnode mastodon sperrliste`, an, Übernahme des Handimports, Probelauf), Hooks `mstdn_account_suspend|unsuspend` (+ Löschfrist `mstdn_account_delete_due`), Datenschutz-Zeile, ROOTSERVER.md. Tests: `tools/tests/mstdn_test.php` (SQLite + MySQL), `tools/tests/mastodon_root_test.sh`. Offen: IFTAS-Lizenz; echte Mastodon-Läufe (Ruby nur gegen Nachbauten getestet: `DomainBlockWorker`, `UnblockDomainService`, `Account#suspend!`, `Admin::AccountDeletionWorker` am echten v4.7.6 prüfen); Bann-Sync (anderer Agent) ruft die Hooks.
+
 ## Logs erweitert + an Discord senden (Besitzerin, 2026-12-04)
 - **Mehr Protokolle:** Bann/Sperren (setzen, ändern, ablaufen, aufheben, Umgehung), Mastodon (Rollen-Abgleich, Altersfrage, IP-Sperren, IFTAS-Import),
   Mail/Mailcow (Postfach gesperrt/freigegeben, Admin-Postfach-Zugriff), Panel (Server suspendiert/freigegeben, Grenzen), Firewall (Ports auf/zu),
@@ -205,3 +216,8 @@
   alle 5/15/60/1440 min; 18+-Kanal). Warteschlange `log_outbox` (Aufgabe „logs“ jede Minute, Wiederholung bis 1 h Abstand, nach 3 Tagen aufgegeben);
   🔞-Ereignisse nur als „🔞 ***“ und nur in den 18+-Kanal. Noch nicht an jede Stelle eigene `log_event()`-Aufrufe (Mastodon-Rollen, IFTAS, Firewall,
   Backups je Ziel …) – die laufen bis dahin über ihre bestehenden `audit()`-Aufrufe ins Ereignis-Log.
+
+## Stand: Wegwerf-Mails und Status-Seite (2026-12-04, Branch work/status96)
+- **Wegwerf-Mails: fertig.** Liste `inc/data/disposable-domains.txt` (CC0, Quelle in `docs/third-party.md`), `inc/modules/disposable.php`, Haken bei Registrierung / E-Mail ändern / Discord-Anmeldung, Zentrale → Benutzer & Rechte → 🚫 Wegwerf-Mails (Recht users.manage), Hinweis-Symbol in der Benutzerliste. Test `tools/tests/disposable_test.php` (SQLite + MySQL).
+- **Status-Seite: fertig.** `status.php` neu (90-Tage-Balken je Dienst mit Form + Farbe, up/langsam/gestört, Hinweise, Banner für Teilausfall, 4-Spalten-Raster), `?format=json` (alt: `?api=1`), Zentrale → System & Sicherheit → 🩺 Status-Hinweise (Recht `status.manage`, erbt von `system.manage`, protokolliert). Lavalink bleibt draußen, Mumble fest Port 64738. Test `tools/tests/status96_test.php` (SQLite + MySQL).
+- Offen: Texte in Zentrale (Tab-Namen, Formulare) sind nicht im Wörterbuch; Server-Agent-Stand weiterhin nur aus `/var/lib/ghostnode/status.json`.

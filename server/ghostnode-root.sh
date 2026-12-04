@@ -163,8 +163,9 @@ ${b}Täglich${z}
   bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
   crons             geplante Aufgaben mit letztem Ergebnis
   backup            Server-Backup jetzt
-  cloud [status|einrichten|test|jetzt|liste|an|aus]   Kopie der verschlüsselten Backups in eine Cloud (Google Drive, OneDrive,
-                    Dropbox, S3/B2, Hetzner Storage Box …) über rclone – optional; aus --zugang-loeschen löscht auch den Zugang
+  cloud [ziele|status|einrichten|test|jetzt|liste|an|aus|entfernen] [NAME]   Kopie der verschlüsselten Backups in eine oder
+                    mehrere Clouds (Google Drive, OneDrive, Dropbox, S3/B2, Hetzner Storage Box …) über rclone – optional; ohne NAME
+                    alle Ziele; aus --zugang-loeschen löscht auch den Zugang
 
 ${b}Einstellungen${z}
   secrets           Schlüssel (Discord, HypeRate, SMTP …) ändern und übernehmen
@@ -208,6 +209,8 @@ ${b}Einstellungen${z}
                     frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
+  socialapi [status|install|update|zugang|remove]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X
+                    (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
 
@@ -243,7 +246,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud mailcow secrets bungie certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican bann mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud mailcow secrets bungie socialapi certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican bann mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten zurueck logs remove" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -267,7 +270,7 @@ _ghostnode() {
     elif [ "$prev" = sshkey ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status add list remove lock unlock" -- "$cur"))
     elif [ "$prev" = cloud ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status einrichten test jetzt liste an aus" -- "$cur"))
+        COMPREPLY=($(compgen -W "ziele status einrichten test jetzt liste an aus entfernen" -- "$cur"))
     elif [ "$prev" = postfach ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status test an aus" -- "$cur"))
     elif [ "$prev" = mail ] && [ "${COMP_WORDS[2]:-}" = programme ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -278,6 +281,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status an aus init dns check test-ausgang relay virenscan sperrlisten programme webmail" -- "$cur"))
     elif [ "$prev" = instagram ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status schluessel update zugang aus" -- "$cur"))
+    elif [ "$prev" = socialapi ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update zugang remove" -- "$cur"))
     elif [ "$prev" = fdroid ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status init update aus" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -326,6 +331,7 @@ for a in "$@"; do
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
            [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
+           [ "$CMD" = socialapi ] && continue   # status|install|update|zugang|remove
            [ "$CMD" = firewall ] && continue   # 9.8: auf|zu PORT PROTO [kommentar] --von=CIDR --kommentar=… | sync | tick | pelican an|aus
            [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
@@ -1220,8 +1226,11 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
     done
     if mstdn_installed; then (mstdn_load; echo; echo "--- Mastodon"; echo "  https://$MSTDN_HOST · ${MSTDN_INSTALLED:-?} (fest $MSTDN_VERSION) · Registrierung $MSTDN_REG · SSO $MSTDN_SSO"
         mstdn_dc ps --format '{{.Service}} {{.State}}' 2>/dev/null | sed 's/^/  /'); fi
-    if [ -f "$CLOUD_CONF" ]; then (cloud_load; cloud_last; echo; echo "--- Cloud-Kopie"
-        echo "  $([ "$CLOUD_ENABLED" = 1 ] && echo an || echo aus) · ${CLOUD_TYPE:-?} · $CLOUD_REMOTE:$CLOUD_DIR · behalten $CLOUD_KEEP · letzter Lauf $(cloud_when "$CL_TIME") rc=${CL_RC:-–} · letzter Erfolg $(cloud_when "$CL_OK")"); fi
+    _cl_names=$(cloud_names 2>/dev/null || true)
+    if [ -n "$_cl_names" ]; then (echo; echo "--- Cloud-Kopie (je Ziel)"
+        while IFS= read -r _n; do cloud_use "$_n" && cloud_load && cloud_last || continue
+            echo "  $_n: $([ "$CLOUD_ENABLED" = 1 ] && echo an || echo aus) · ${CLOUD_TYPE:-?} · $CLOUD_REMOTE:$CLOUD_DIR · behalten $CLOUD_KEEP$([ "${CLOUD_LOCK_DAYS:-0}" -gt 0 ] && echo " · Object Lock $CLOUD_LOCK_DAYS T") · letzter Lauf $(cloud_when "$CL_TIME") rc=${CL_RC:-–} · letzter Erfolg $(cloud_when "$CL_OK")${CL_COUNT:+ · $CL_COUNT Backups}${CL_TOTAL:+ · $(cloud_size "$CL_TOTAL")}$([ "$CL_CLIENT" = standard ] && echo " · ⚠ Standard-client_id")"
+        done <<<"$_cl_names"); fi
     if fd_enabled; then echo; echo "--- F-Droid-Paketquelle"; echo "  https://$DOMAIN/fdroid/repo · $(grep -oE '"updated":[0-9]+' "$(fd_web_dir)/status.json" 2>/dev/null | cut -d: -f2 | xargs -r -I{} date -d @{} '+%d.%m. %H:%M' || true) · $(ls "$FD_WORK"/repo/*.apk 2>/dev/null | wc -l) APKs"; fi
     echo; echo "--- Geplante Aufgaben"; for u in /var/lib/ghostnode/cron-*.status; do [ -f "$u" ] && { read -r t rc < "$u"; printf '  %-22s %s rc=%s\n' "$(basename "$u" .status | cut -c6-)" "$(date -d "@$t" '+%d.%m. %H:%M')" "$rc"; }; done
     echo; echo "--- Letzte Fehler Webseite (apache)"; tail -n 12 /var/log/apache2/ghostnode-error.log 2>/dev/null | cut -c1-300 | sed -E "$mask" | sed 's/^/  /'
@@ -2531,8 +2540,8 @@ EOF
     chmod 700 /usr/local/sbin/ghostnode-backup
     # optionale Cloud-Kopie: Upload-Script immer aktuell halten (tut nichts, solange „ghostnode cloud einrichten“ nicht lief)
     cloud_install_uploader || warn "Cloud-Kopie: Upload-Script ließ sich nicht schreiben ($CLOUD_UPLOADER)."
-    cloud_load
-    if [ "$CLOUD_ENABLED" = 1 ]; then ( cloud_rclone_install ) || warn "Cloud-Kopie: rclone $RCLONE_VERSION ließ sich nicht installieren – Uploads bleiben aus, bis es klappt."; fi
+    cloud_migrate || warn "Cloud-Kopie: alte Einrichtung ließ sich nicht als Ziel „1“ übernehmen – ghostnode cloud ziele"
+    if [ -n "$(cloud_enabled_names)" ]; then ( cloud_rclone_install ) || warn "Cloud-Kopie: rclone $RCLONE_VERSION ließ sich nicht installieren – Uploads bleiben aus, bis es klappt."; fi
     # Cron-Dienst: jeder Lauf wird protokolliert (/var/log/ghostnode-cron.log, letzter Stand in /var/lib/ghostnode/cron-*.status)
     cat > /usr/local/sbin/ghostnode-run <<'EOF2'
 #!/bin/sh
@@ -2641,33 +2650,46 @@ def log(line):
         fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600); os.write(fd, (time.strftime('%F %T ') + line + '\n').encode('utf-8', 'replace')); os.close(fd)
     except Exception: pass
 SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'postfix', 'rspamd']
-ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 3600),   # 1 h: mit Cloud-Kopie dauert das Hochladen großer Backups länger
+ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
            'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120)}
-CLOUD_CONF = '/etc/ghostnode/cloud.conf'; CLOUD_STATUS = S + '/cloud.status'; CLOUD_BIN = '/usr/local/bin/rclone'
-def cloud_info():
-    # Cloud-Kopie der Backups (ghostnode cloud …): nur Einstellungen ohne Geheimnisse + letztes Ergebnis – rclone.conf wird nie gelesen
-    if not os.path.exists(CLOUD_CONF): return {'configured': False}
+CLOUD_CONF = '/etc/ghostnode/cloud.conf'; CLOUD_STATUS = S + '/cloud.status'; CLOUD_BIN = '/usr/local/bin/rclone'   # bis 9.5 (ein Ziel)
+CLOUD_CONF_D = '/etc/ghostnode/cloud.d'; CLOUD_STATUS_D = S + '/cloud.d'                                          # ab 9.6: je Ziel <name>.conf/.status
+def cloud_target(name, conf, status):
+    # ein Ziel: nur Einstellungen ohne Geheimnisse + letztes Ergebnis – rclone.conf wird nie gelesen
     c = {}
-    for l in open(CLOUD_CONF):
-        m = re.match(r"^(CLOUD_[A-Z]+)='([^']*)'$", l.strip())
+    for l in open(conf):
+        m = re.match(r"^(CLOUD_[A-Z_]+)='([^']*)'$", l.strip())
         if m: c[m.group(1)] = m.group(2)
-    num = lambda v: int(v) if re.fullmatch(r'[0-9]{1,15}', v or '') else None
+    num = lambda v: int(v) if re.fullmatch(r'[0-9]{1,18}', v or '') else None
     last = None
     try:
         st = {}
-        for l in open(CLOUD_STATUS):
+        for l in open(status):
             k, _, v = l.rstrip('\n').partition('=')
-            if k in ('time', 'rc', 'size', 'count', 'ok_time'): st[k] = num(v)
+            if k in ('time', 'rc', 'size', 'count', 'ok_time', 'total', 'lock_days'): st[k] = num(v)
             elif k in ('file', 'msg'): st[k] = v[:300]
+            elif k == 'client': st[k] = v if v in ('eigen', 'standard') else ''
         if st.get('time'): last = st
     except (FileNotFoundError, UnicodeDecodeError): pass
     typ = c.get('CLOUD_TYPE', '')
-    return {'configured': True, 'enabled': c.get('CLOUD_ENABLED') == '1', 'remote': c.get('CLOUD_REMOTE', '')[:64],
+    return {'name': name, 'enabled': c.get('CLOUD_ENABLED') == '1', 'remote': c.get('CLOUD_REMOTE', '')[:64],
             'type': typ if re.fullmatch(r'[a-z0-9_-]{1,32}', typ) else '', 'dir': c.get('CLOUD_DIR', '')[:200], 'keep': num(c.get('CLOUD_KEEP')),
-            'bwlimit': c.get('CLOUD_BWLIMIT', '')[:40], 'rclone': os.path.exists(CLOUD_BIN), 'last': last,
-            'ok_time': (last or {}).get('ok_time') or None, 'count': (last or {}).get('count')}
+            'bwlimit': c.get('CLOUD_BWLIMIT', '')[:40], 'lock_days': num(c.get('CLOUD_LOCK_DAYS')) or 0, 'last': last,
+            'ok_time': (last or {}).get('ok_time') or None, 'count': (last or {}).get('count'), 'total': (last or {}).get('total'),
+            'client': (last or {}).get('client') or ''}
+def cloud_info():
+    # Cloud-Kopie der Backups (ghostnode cloud …): Liste „targets“ je Ziel; die alten Einzelfelder (erstes Ziel) bleiben für ältere Webseiten
+    try: names = [f[:-5] for f in os.listdir(CLOUD_CONF_D) if f.endswith('.conf') and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,31}', f[:-5])]
+    except FileNotFoundError: names = []
+    names.sort(key=lambda n: (not n.isdigit(), int(n) if n.isdigit() else 0, n))
+    targets = [cloud_target(n, CLOUD_CONF_D + '/' + n + '.conf', CLOUD_STATUS_D + '/' + n + '.status') for n in names[:20]]
+    if not targets and os.path.exists(CLOUD_CONF): targets = [cloud_target('1', CLOUD_CONF, CLOUD_STATUS)]   # noch nicht übernommen
+    if not targets: return {'configured': False, 'targets': []}
+    out = {'configured': True, 'rclone': os.path.exists(CLOUD_BIN), 'targets': targets}
+    for k in ('enabled', 'remote', 'type', 'dir', 'keep', 'bwlimit', 'last', 'ok_time', 'count'): out[k] = targets[0][k]
+    return out
 def sh(cmd, t=20):
     try: r = subprocess.run(cmd, capture_output=True, text=True, timeout=t); return r.returncode, (r.stdout + r.stderr)
     except Exception as e: return 1, str(e)
@@ -3067,6 +3089,18 @@ def plim_tick(now=None):
     open(PLIM_MARK, 'w').close(); os.utime(PLIM_MARK, (now, now))
     subprocess.Popen(['bash', ROOT_SCRIPT, 'pelican', 'grenzen', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return True
+# 9.6: Mastodon (Block „gn-mastodon“): jede Minute „ghostnode mastodon auto“ – Rollen (Hash, spätestens alle 5 Minuten), Löschfristen gesperrter
+# Konten, IFTAS-Sperrliste (höchstens alle 24 h). Das Root-Script prüft selbst, ob es etwas zu tun gibt.
+MSR_EVERY = 55; MSR_MARK = S + '/.mastodon-tick'
+def msr_tick(now=None):
+    now = time.time() if now is None else now
+    if not os.path.exists('/etc/ghostnode/mastodon.conf'): return False
+    try:
+        if now - os.path.getmtime(MSR_MARK) < MSR_EVERY: return False
+    except FileNotFoundError: pass
+    open(MSR_MARK, 'w').close(); os.utime(MSR_MARK, (now, now))
+    subprocess.Popen(['bash', ROOT_SCRIPT, 'mastodon', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return True
 # 9.6: Profilbilder (Block „gn-avatar“): jede Minute „ghostnode avatare auto“ – das Root-Script fragt die Webseite und gleicht nur ab,
 # wenn sich die Liste geändert hat (Hash) oder der letzte volle Abgleich älter als 10 Minuten ist (Änderungen direkt in Mastodon).
 AVS_EVERY = 55; AVS_MARK = S + '/.avatar-tick'
@@ -3152,6 +3186,8 @@ if __name__ == '__main__':
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'avatare: ' + repr(e) + '\n')
     try: bann_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'bann: ' + repr(e) + '\n')
+    try: msr_tick()
+    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'mastodon: ' + repr(e) + '\n')
     requests()
 EOF2
     chmod 700 /usr/local/sbin/ghostnode-agent
@@ -3174,7 +3210,7 @@ EOF2
     else
         warn "Aufgabenplaner der Seite noch nicht umgestellt – nach dem ersten Login: Admin → System → Aufgaben → Modus „Cron“."
     fi
-    ok "Backup täglich 03:17 nach /var/backups/ghostnode (14 Tage)$([ "$CLOUD_ENABLED" = 1 ] && echo " + Cloud-Kopie nach $CLOUD_REMOTE:$CLOUD_DIR (neueste $CLOUD_KEEP)")"
+    ok "Backup täglich 03:17 nach /var/backups/ghostnode (14 Tage)$(_cl=$(cloud_enabled_names 2>/dev/null | tr '\n' ' '); [ -n "$_cl" ] && echo " + Cloud-Kopie (Ziele: ${_cl% })")"
     ok "Wächter alle 5 min (Neustart nach 2 Fehlschlägen)$([ "${AUTO_UPDATE:-1}" = 1 ] && signing_configured && echo ", Auto-Update (nur signierte Versionen) täglich 04:41")"
     signing_configured || warn "Auto-Update ist aus, bis Signaturschlüssel eingerichtet sind ($UPDATE_SIGNERS) – Anleitung: server/SECURITY.md. Bis dahin: ghostnode update von Hand."
     [ -s "$BACKUP_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen (Anleitung: server/SECURITY.md)."
@@ -5618,6 +5654,18 @@ mstdn_nginx_sso_locations() {
     mstdn_nginx_proxy
     echo "    }"
 }
+mstdn_noreg_on() { [ "${MSTDN_SSO:-0}" = 1 ]; }
+mstdn_nginx_noreg_locations() {   # 9.6: neue Konten nur über die Webseite (Altersfrage dort) – keine Selbst-Registrierung in Mastodon
+    echo "    # keine eigene Registrierung: neue Konten kommen nur über „Mit GhostNode anmelden“ (Altersfrage auf der Webseite)"
+    # Regex statt „location =“: Rails nimmt auch /auth/, /auth.json, /api/v1/accounts/ und /api/v1/accounts.json an (Schrägstrich am Ende
+    # und Format-Endung) – die müssen ebenso gesperrt sein. Nur POST (Anlegen) sperren: PUT/PATCH/DELETE /auth = eigenes Konto bearbeiten/löschen,
+    # GET /api/v1/accounts?id[]= = mehrere Konten abfragen. Einladungen (/invite/:code) führen zu /auth/sign_up und POST /auth – beides gesperrt.
+    echo "    location ~* ^/auth/sign_up(/+|\\.[^/]*)?\$ { return 302 /auth/sign_in; }"
+    echo "    location ~* ^/(auth|api/v1/accounts)/*(\\.[^/]*)?\$ {"
+    echo "        if (\$request_method = POST) { return 403; }"
+    mstdn_nginx_proxy
+    echo "    }"
+}
 mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + Hinweis (keine Anmeldung über http)
     local tls=$1 cert=/etc/letsencrypt/live/$MSTDN_HOST v6=""
     [ -s /proc/net/if_inet6 ] && v6=1
@@ -5654,6 +5702,7 @@ mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME 
     echo "        proxy_read_timeout 3600s;"; echo "        proxy_send_timeout 3600s;"
     echo "    }"
     if [ -n "$sso" ]; then mstdn_nginx_sso_locations; fi
+    if mstdn_noreg_on; then mstdn_nginx_noreg_locations; fi
     echo "    location / {"
     echo "        proxy_pass http://127.0.0.1:$MSTDN_WEB_PORT;"
     echo "        proxy_http_version 1.1;"
@@ -6016,6 +6065,8 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     mstdn_state
     if declare -F mstdn_admin_sync >/dev/null && declare -F sso_web_ok >/dev/null; then mstdn_admin_sync || true; fi   # Superuser → Mastodon-Admin
     if declare -F avs_sync >/dev/null; then avs_sync full || true; fi   # 9.6: Profilbilder → Mastodon (Block „gn-avatar“, GhostNode ist die einzige Quelle)
+    mstdn_roles_sync full || true   # 9.6: Moderator/Admin/Owner aus der Webseite
+    mstdn_iftas_sync auto || true   # 9.6: IFTAS-Sperrliste (an, solange in der Zentrale nicht ausgeschaltet)
     mstdn_check
     if [ "$fresh" = 1 ]; then
         echo
@@ -6185,6 +6236,429 @@ mstdn_status() {
     local run s; run=$(mstdn_dc ps --status running --services 2>/dev/null || true)
     for s in db redis web streaming sidekiq; do printf '  %-14s %s\n' "$s" "$(grep -qx "$s" <<<"$run" && echo läuft || echo aus)"; done
 }
+# ---------------------------------------------------------------- 9.6: Rollen, Altersfrage-Schutz, IFTAS-Sperrliste, Sperr-Hooks
+# Eigene Umsetzung. Gelesen (nur zur Orientierung): docs.joinmastodon.org (admin/roles, admin/moderation, admin/tootctl) und
+# github.com/mastodon/mastodon v4.7.6 (app/models/user_role.rb – Positionen Moderator 10 / Admin 100 / Owner 1000, domain_block.rb,
+# app/services/unblock_domain_service.rb, app/models/account.rb suspend!/unsuspend!, app/workers/domain_block_worker.rb).
+# IFTAS „Do Not Interact“-Liste (DNI): https://about.iftas.org/wp-content/uploads/2025/10/iftas-dni-latest.csv (Mastodon-Importformat),
+# Quelle von IFTAS (iftas.org), Abruf automatisch alle 24 h; Stand der Dokumentation 2026-12-04. Lizenz/Nutzungsbedingungen der Liste sind
+# NICHT geklärt (offen, siehe server/ROOTSERVER.md) – deshalb nur Domain + Wirkung, kein Weiterverteilen, in der Zentrale abschaltbar.
+MSTDN_ROLES_STATE=$CONF_DIR/mastodon-roles.json       # 0600 root: Hash, letzter voller Lauf, {Mastodon-Nutzer: vorherige Rolle} der selbst vergebenen Rollen
+MSTDN_IFTAS_STATE=$CONF_DIR/mastodon-iftas.json       # 0600 root: von IFTAS verwaltete Domains {domain: Fingerabdruck}, adopted, last
+MSTDN_SUSP_STATE=$CONF_DIR/mastodon-suspend.json      # 0600 root: von mstdn_account_suspend gesperrte Konten {sub: {since, delete_after, started}}
+MSTDN_IFTAS_LOG=/var/log/ghostnode-mastodon-iftas.log
+MSTDN_IFTAS_URL_DEFAULT=https://about.iftas.org/wp-content/uploads/2025/10/iftas-dni-latest.csv
+MSTDN_IFTAS_MAX_BYTES=5242880                          # Datei höchstens 5 MB
+MSTDN_IFTAS_MAX_ROWS=20000                             # höchstens so viele Einträge (sonst Abbruch, nichts geändert)
+MSTDN_IFTAS_MAX_NEW=500                                # höchstens so viele neue Sperren je Lauf (Rest beim nächsten)
+MSTDN_IFTAS_EVERY=86400
+MSTDN_ROLES_FULL_EVERY=300                             # auch ohne Änderung auf der Webseite alle 5 Minuten (neue Mastodon-Konten über die Anmeldung)
+mstdn_web_tool() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/mastodon-roles.php" "$@"); }
+mstdn_web_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/mastodon-roles.php" ]; }
+mstdn_st_get() { if [ -s "$1" ]; then cat "$1"; else echo "$2"; fi; }
+mstdn_st_put() { ( umask 077; printf '%s\n' "$2" > "$1.tmp" ); chmod 600 "$1.tmp"; chown root:root "$1.tmp" 2>/dev/null || true; mv -f "$1.tmp" "$1"; }
+mstdn_iftas_log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$MSTDN_IFTAS_LOG" 2>/dev/null || true; }
+mstdn_web_log() {   # mstdn_web_log AKTION TEXT → Protokoll der Webseite (Admin → Protokoll); Fehler egal
+    mstdn_web_ok || return 0
+    python3 -I -c 'import sys,json; print(json.dumps({"events":[{"a":sys.argv[1],"d":sys.argv[2][:300]}]}))' "$1" "$2" | mstdn_web_tool log >/dev/null 2>&1 || true
+}
+# Python-Helfer (streng prüfen; große Werte nur über Dateien)
+#   rplan             stdin = Export der Webseite → geprüft {"map":{…},"roles":{sub:name}} (Exit 1 = ungültig)
+#   rvalid W          Ergebnis des Ruby-Laufs gültig? (managed/granted/revoked)
+#   rstate H N M      neuer Zustand {hash, full, managed}
+#   get J K · hash F  Wert aus JSON · SHA-256 einer Datei
+#   ifcsv F OWN       IFTAS-CSV (Mastodon-Importformat) → [{d,s,m,r,o,c}] sortiert; Exit 1 bei Header-/Größenfehler; stderr: Zahl ungültiger Zeilen
+#   ifplan L C S N    Plan: Liste, aktuelle Sperren, Zustand, höchstens N neue
+#   ifstate P R NOW   neuer Zustand nach dem Anwenden (nur, was gelungen ist)
+#   susp… / due       Zustand der Sperr-Hooks
+MSTDN_PY='import sys, json, re, hashlib, csv, io
+NAME = re.compile(r"[A-Za-z0-9 _-]{1,40}"); SUB = re.compile(r"[0-9]{1,12}")
+DOM = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
+SEV = ("silence", "suspend", "noop")
+def load(p):
+    with open(p, encoding="utf-8") as f: return json.load(f)
+def fp(e): return "%s|%d|%d|%d" % (e["s"], e["m"], e["r"], e["o"])
+def boo(v): return 1 if str(v).strip().lower() in ("true", "1", "yes", "ja") else 0
+c = sys.argv[1]; a = sys.argv[2:]
+try:
+    if c == "rplan":
+        d = json.load(sys.stdin)
+        m = d.get("map"); r = d.get("roles")
+        if d.get("v") != 1 or not isinstance(m, dict) or not isinstance(r, dict) or set(m) != {"moderator", "admin", "owner"}: raise ValueError("Export")
+        if not all(isinstance(v, str) and NAME.fullmatch(v) for v in m.values()) or len(set(m.values())) != 3: raise ValueError("Namen")
+        for k, v in r.items():
+            if not SUB.fullmatch(str(k)) or v not in m.values(): raise ValueError("Rolle")
+        print(json.dumps({"map": m, "roles": dict(sorted(((str(k), v) for k, v in r.items()), key=lambda x: int(x[0])))}, separators=(",", ":"), sort_keys=True))
+    elif c == "rvalid":
+        d = json.loads(a[0])
+        if not (isinstance(d.get("managed"), dict) and isinstance(d.get("granted"), list) and isinstance(d.get("revoked"), list) and isinstance(d.get("errors"), int)): raise ValueError("Ergebnis")
+    elif c == "rstate": print(json.dumps({"hash": a[0], "full": int(a[1]), "managed": json.loads(a[2])}, separators=(",", ":")))
+    elif c == "get":
+        v = json.loads(a[0]).get(a[1], ""); print(json.dumps(v, separators=(",", ":")) if isinstance(v, (dict, list)) else ("true" if v is True else "false" if v is False else v))
+    elif c == "hash": print(hashlib.sha256(open(a[0], "rb").read()).hexdigest())
+    elif c == "ifcsv":
+        own = set(x for x in a[1].split(",") if x)
+        raw = open(a[0], "rb").read()
+        txt = raw.decode("utf-8", "replace").lstrip("﻿")
+        rd = csv.reader(io.StringIO(txt))
+        head = next(rd, None)
+        if not head: raise ValueError("leer")
+        h = [x.strip().lstrip("#").lower() for x in head]
+        if "domain" not in h: raise ValueError("Kopfzeile ohne #domain")
+        ix = {k: h.index(k) for k in ("domain", "severity", "reject_media", "reject_reports", "public_comment", "obfuscate") if k in h}
+        out = {}; bad = 0; rows = 0
+        for row in rd:
+            if not row: continue
+            rows += 1
+            if rows > int(a[2]): raise ValueError("zu viele Einträge")
+            g = lambda k: row[ix[k]].strip() if k in ix and ix[k] < len(row) else ""
+            d = g("domain").lower()
+            sv = g("severity").lower() or "suspend"
+            if not DOM.fullmatch(d) or len(d) > 253 or sv not in SEV or d in own: bad += 1; continue
+            cm = re.sub(r"[\x00-\x1f\x7f]", "", g("public_comment"))[:200]
+            out[d] = {"d": d, "s": sv, "m": boo(g("reject_media")), "r": boo(g("reject_reports")), "o": boo(g("obfuscate")), "c": cm}
+        print(json.dumps([out[k] for k in sorted(out)], separators=(",", ":"))); print(bad, file=sys.stderr)
+    elif c == "ifplan":
+        lst = load(a[0]); cur = load(a[1]); st = load(a[2]) if a[2] != "-" else {}; mx = int(a[3])
+        want = {e["d"]: e for e in lst}; have = {b["d"]: b for b in cur}
+        first = not st.get("adopted")
+        old = st.get("managed") if isinstance(st.get("managed"), dict) else {}
+        managed = {}; adopt = []; release = []; update = []; lift = []; skipped = 0
+        for d, f in old.items():
+            if d not in have: continue                       # Sperre gibt es nicht mehr: nur aus dem Zustand
+            if fp(have[d]) != f: release.append(d); continue   # von Hand geändert: nie mehr anfassen
+            managed[d] = f
+        if first:
+            for d, e in want.items():
+                if d in have and d not in managed and fp(have[d]) == fp(e): managed[d] = fp(e); adopt.append(d)
+        for d in sorted(managed):
+            if d in want and fp(want[d]) != managed[d]: update.append(want[d])
+        lift = sorted(d for d in managed if d not in want)
+        cap = max(50, len(managed) // 4)
+        if len(lift) > cap: skipped = len(lift); lift = []
+        add = [want[d] for d in sorted(want) if d not in have][:mx]
+        print(json.dumps({"first": first, "base": managed, "adopt": sorted(adopt), "release": sorted(release), "add": add, "update": update, "lift": lift, "skipped_lift": skipped,
+                          "more": max(0, len([d for d in want if d not in have]) - mx), "total": len(want)}, separators=(",", ":")))
+    elif c == "ifstate":
+        p = load(a[0]); r = load(a[1]); m = dict(p["base"])
+        for e in p["add"]:
+            if e["d"] in r.get("add", []): m[e["d"]] = fp(e)
+        for e in p["update"]:
+            if e["d"] in r.get("update", []): m[e["d"]] = fp(e)
+        for d in p["lift"]:
+            if d in r.get("lift", []): m.pop(d, None)
+        print(json.dumps({"adopted": True, "last": int(a[2]), "managed": dict(sorted(m.items()))}, separators=(",", ":")))
+    elif c == "ifsum":
+        p = load(a[0]); r = load(a[1]) if len(a) > 1 and a[1] != "-" else {"add": [], "update": [], "lift": []}
+        if len(a) > 1 and a[1] == "-": r = {"add": [e["d"] for e in p["add"]], "update": [e["d"] for e in p["update"]], "lift": p["lift"]}   # Probelauf: der Plan
+        print("%d neu, %d geändert, %d aufgehoben, %d übernommen, %d freigegeben%s%s" % (len(r.get("add", [])), len(r.get("update", [])), len(r.get("lift", [])), len(p["adopt"]), len(p["release"]),
+              (", %d Aufhebungen zurückgehalten (zu viele auf einmal)" % p["skipped_lift"]) if p["skipped_lift"] else "", (", %d weitere beim nächsten Lauf" % p["more"]) if p["more"] else ""))
+    elif c == "ifdiff":
+        p = load(a[0]); print(json.dumps({k: [e["d"] if isinstance(e, dict) else e for e in p[k]][:20] for k in ("adopt", "release", "add", "update", "lift")}, ensure_ascii=False))
+    elif c == "suspset":
+        s = load(a[0]) if a[0] != "-" else {}; s[a[1]] = {"since": int(a[2]), "delete_after": a[3], "started": bool(s.get(a[1], {}).get("started"))}; print(json.dumps(s, separators=(",", ":"), sort_keys=True))
+    elif c == "suspdel":
+        s = load(a[0]); s.pop(a[1], None); print(json.dumps(s, separators=(",", ":"), sort_keys=True))
+    elif c == "suspstart":
+        s = load(a[0]); s[a[1]]["started"] = True; print(json.dumps(s, separators=(",", ":"), sort_keys=True))
+    elif c == "suspdue":
+        s = load(a[0]); print(" ".join(k for k, v in sorted(s.items()) if SUB.fullmatch(k) and not v.get("started") and v.get("delete_after") not in ("", "nie", None) and v["delete_after"] <= a[1]))
+    elif c == "suspin": print("1" if a[1] in load(a[0]) else "0")
+    elif c == "suspstarted": print("1" if load(a[0]).get(a[1], {}).get("started") else "0")
+    else: sys.exit(2)
+except Exception as e:
+    print("mstdn: " + str(e)[:200], file=sys.stderr); sys.exit(1)'
+mstdn_py() { python3 -I -c "$MSTDN_PY" "$@"; }
+
+# ---- Rollen: nur Konten mit Identity provider=openid_connect, uid = sub; nur selbst vergebene Rollen werden entzogen (zurück auf die vorherige);
+# nie der letzte Owner; Rollen müssen in Mastodon existieren und die Positionen 10 / 100 / 1000 haben (sonst Fehler, nichts geändert).
+MSTDN_ROLES_RB='want = (JSON.parse(ENV["GN_WANT"].to_s) rescue {}); prev = (JSON.parse(ENV["GN_PREV"].to_s) rescue {}); map = (JSON.parse(ENV["GN_MAP"].to_s) rescue {})
+want = {} unless want.is_a?(Hash); prev = {} unless prev.is_a?(Hash)
+abort "GNROLES-FEHLER=Zuordnung" unless map.is_a?(Hash) && %w[moderator admin owner].all? { |k| map[k].is_a?(String) }
+pos = { map["moderator"] => 10, map["admin"] => 100, map["owner"] => 1000 }
+roles = {}; errors = 0
+pos.each do |name, p|
+  r = UserRole.find_by(name: name)
+  if r.nil? || r.position != p then errors += 1; puts "GNROLES-FEHLER=Rolle #{name}"; else roles[name] = r end
+end
+mgd = {}; granted = []; revoked = []
+sole_owner = ->(u) { u.role_id && u.role.position >= 1000 && User.where(role_id: u.role_id).count <= 1 }
+want.each do |sub, name|
+  u = Identity.find_by(provider: "openid_connect", uid: sub.to_s)&.user
+  next if u.nil?
+  k = u.id.to_s
+  target = roles[name]
+  if target.nil? then mgd[k] = prev[k] if prev.key?(k); next end
+  if u.role_id == target.id then mgd[k] = prev[k] if prev.key?(k); next end
+  cur = u.role_id ? u.role.position : -1
+  ours = prev.key?(k)
+  next if cur > target.position && !ours
+  next if !ours && cur == target.position
+  if ours && sole_owner.(u) then mgd[k] = prev[k]; next end
+  begin
+    old = ours ? prev[k] : (u.role_id || 0)
+    u.update!(role_id: target.id)
+    mgd[k] = old; granted << sub.to_s
+  rescue => e
+    errors += 1; mgd[k] = prev[k] if ours; puts "GNROLES-FEHLER=#{k} #{e.class}"
+  end
+end
+prev.each do |k, old|
+  next if mgd.key?(k)
+  u = User.find_by(id: k.to_i)
+  next if u.nil? || u.role_id.nil? || !pos.key?(u.role.name)
+  if sole_owner.(u) then mgd[k] = old; next end
+  begin
+    back = old.to_i > 0 && UserRole.exists?(id: old.to_i) ? old.to_i : nil
+    u.update!(role_id: back)
+    revoked << Identity.find_by(user_id: u.id, provider: "openid_connect")&.uid.to_s
+  rescue => e
+    errors += 1; mgd[k] = old; puts "GNROLES-FEHLER=#{k} #{e.class}"
+  end
+end
+puts "GNROLES=" + JSON.generate({managed: mgd, granted: granted, revoked: revoked, errors: errors})'
+mstdn_roles_sync() {   # mstdn_roles_sync [auto|full] → 0 abgeglichen/nichts zu tun, 1 Fehler (Zustand bleibt)
+    local mode=${1:-full}
+    mstdn_installed || return 0
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || return 0
+    if ! mstdn_web_ok; then [ "$mode" = auto ] || warn "Mastodon-Rollen: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
+    { exec 7>"$CONF_DIR/.mastodon-roles.lock"; } 2>/dev/null || true
+    flock -n 7 || return 0
+    local tmp exp hash now st prev out res
+    tmp=$(mktemp -d) || return 1; chmod 700 "$tmp"
+    exp=$(mstdn_web_tool export 2>/dev/null) || { rm -rf "$tmp"; warn "Mastodon-Rollen: Webseite nicht erreichbar – nichts geändert."; return 1; }
+    printf '%s' "$exp" | mstdn_py rplan > "$tmp/want" || { rm -rf "$tmp"; warn "Mastodon-Rollen: Antwort der Webseite ungültig – nichts geändert."; return 1; }
+    hash=$(mstdn_py hash "$tmp/want"); now=$(date +%s)
+    st=$(mstdn_st_get "$MSTDN_ROLES_STATE" '{}'); mstdn_py get "$st" hash >/dev/null 2>&1 || st='{}'
+    if [ "$mode" = auto ] && [ "$(mstdn_py get "$st" hash)" = "$hash" ]; then
+        local full; full=$(mstdn_py get "$st" full); [[ "$full" =~ ^[0-9]+$ ]] || full=0
+        if [ $(( now - full )) -lt "$MSTDN_ROLES_FULL_EVERY" ]; then rm -rf "$tmp"; return 0; fi
+    fi
+    prev=$(mstdn_py get "$st" managed); [ -n "$prev" ] || prev='{}'
+    out=$(mstdn_rails_in -e "GN_WANT=$(mstdn_py get "$(cat "$tmp/want")" roles)" -e "GN_MAP=$(mstdn_py get "$(cat "$tmp/want")" map)" -e "GN_PREV=$prev" web bin/rails runner "$MSTDN_ROLES_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    res=$(printf '%s\n' "$out" | sed -n 's/^GNROLES=\({.*}\)[[:space:]]*$/\1/p' | tail -1)
+    if [ -z "$res" ] || ! mstdn_py rvalid "$res" 2>/dev/null; then
+        rm -rf "$tmp"; warn "Mastodon-Rollen: Abgleich fehlgeschlagen – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1
+    fi
+    mstdn_st_put "$MSTDN_ROLES_STATE" "$(mstdn_py rstate "$hash" "$now" "$(mstdn_py get "$res" managed)")"
+    local g r e; g=$(mstdn_py get "$res" granted | python3 -I -c 'import sys,json; print(len(json.load(sys.stdin)))'); r=$(mstdn_py get "$res" revoked | python3 -I -c 'import sys,json; print(len(json.load(sys.stdin)))'); e=$(mstdn_py get "$res" errors)
+    if [ "$g" != 0 ] || [ "$r" != 0 ] || [ "$e" != 0 ]; then
+        mstdn_web_log roles "$g vergeben, $r entzogen, $e Fehler (verknüpfte Konten, Rollen Moderator/Admin/Owner)"
+        ok "Mastodon-Rollen: $g vergeben · $r entzogen · $e Fehler"
+    elif [ "$mode" != auto ]; then ok "Mastodon-Rollen: nichts zu ändern"; fi
+    rm -rf "$tmp"
+    return 0
+}
+
+# ---- IFTAS-Sperrliste (Domain-Sperren): Dump der vorhandenen Sperren, Plan (Python), Anwenden (Ruby, höchstens MSTDN_IFTAS_MAX_NEW neue je Lauf)
+MSTDN_IFTAS_DUMP_RB='puts "GNIF=" + JSON.generate(DomainBlock.all.map { |b| { d: b.domain.to_s.downcase, s: b.severity.to_s, m: b.reject_media ? 1 : 0, r: b.reject_reports ? 1 : 0, o: b.obfuscate ? 1 : 0 } })'
+MSTDN_IFTAS_APPLY_RB='plan = (JSON.parse($stdin.read.to_s) rescue nil)
+abort "GNIFAPPLY=leer" unless plan.is_a?(Hash)
+done = { "add" => [], "update" => [], "lift" => [] }; failed = []
+attrs = ->(e) { { severity: e["s"], reject_media: e["m"] == 1, reject_reports: e["r"] == 1, obfuscate: e["o"] == 1, public_comment: e["c"].to_s } }
+(plan["add"] || []).each do |e|
+  begin
+    next if DomainBlock.find_by(domain: e["d"])
+    b = DomainBlock.create!({ domain: e["d"] }.merge(attrs.(e)))
+    DomainBlockWorker.perform_async(b.id)
+    done["add"] << e["d"]
+  rescue => x
+    failed << e["d"]
+  end
+end
+(plan["update"] || []).each do |e|
+  begin
+    b = DomainBlock.find_by(domain: e["d"]); next if b.nil?
+    b.update!(attrs.(e)); DomainBlockWorker.perform_async(b.id, true)
+    done["update"] << e["d"]
+  rescue => x
+    failed << e["d"]
+  end
+end
+(plan["lift"] || []).each do |d|
+  begin
+    b = DomainBlock.find_by(domain: d)
+    if b then UnblockDomainService.new.call(b) end
+    done["lift"] << d
+  rescue => x
+    failed << d
+  end
+end
+puts "GNIFAPPLY=" + JSON.generate(done.merge("failed" => failed))'
+mstdn_iftas_fetch() {   # mstdn_iftas_fetch URL DATEI → 0 ok (https, höchstens $MSTDN_IFTAS_MAX_BYTES)
+    curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize "$MSTDN_IFTAS_MAX_BYTES" -m 60 -A 'ghostnode-root' -o "$2" "$1" 2>/dev/null || return 1
+    [ -s "$2" ] && [ "$(wc -c < "$2")" -le "$MSTDN_IFTAS_MAX_BYTES" ]
+}
+mstdn_iftas_url_ok() { [[ "$1" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~%/?=\&+-]*)?$ ]] && [ "${#1}" -le 300 ]; }
+mstdn_iftas_sync() {   # mstdn_iftas_sync [auto|jetzt|probelauf] → 0 ok/nichts zu tun, 1 Fehler (Mastodon bleibt, wie es war)
+    local mode=${1:-auto}
+    mstdn_installed || return 0
+    mstdn_load
+    local cfg on url st now tmp own
+    cfg='{"on":true,"url":"'"$MSTDN_IFTAS_URL_DEFAULT"'"}'
+    if mstdn_web_ok; then cfg=$(mstdn_web_tool iftas-config 2>/dev/null) || cfg='{"on":true,"url":"'"$MSTDN_IFTAS_URL_DEFAULT"'"}'; fi
+    on=$(mstdn_py get "$cfg" on 2>/dev/null) || on=true; url=$(mstdn_py get "$cfg" url 2>/dev/null) || url=""
+    mstdn_iftas_url_ok "$url" || url=$MSTDN_IFTAS_URL_DEFAULT
+    if [ "$mode" = auto ] && [ "$on" != true ]; then return 0; fi
+    if [ "$mode" != auto ] && [ "$on" != true ] && [ "$mode" = jetzt ]; then warn "Sperrliste ist ausgeschaltet (ghostnode mastodon sperrliste an) – „jetzt“ läuft trotzdem einmal."; fi
+    { exec 6>"$CONF_DIR/.mastodon-iftas.lock"; } 2>/dev/null || true
+    flock -n 6 || { [ "$mode" = auto ] || warn "Sperrliste: ein Lauf ist schon aktiv."; return 0; }
+    now=$(date +%s); st=$(mstdn_st_get "$MSTDN_IFTAS_STATE" '{}'); mstdn_py get "$st" last >/dev/null 2>&1 || st='{}'
+    if [ "$mode" = auto ]; then
+        local last; last=$(mstdn_py get "$st" last); [[ "$last" =~ ^[0-9]+$ ]] || last=0
+        [ $(( now - last )) -ge "$MSTDN_IFTAS_EVERY" ] || return 0
+    fi
+    tmp=$(mktemp -d) || return 1; chmod 700 "$tmp"
+    own="${DOMAIN:-},${MSTDN_HOST:-}"
+    if ! mstdn_iftas_fetch "$url" "$tmp/raw.csv"; then rm -rf "$tmp"; warn "Sperrliste: Abruf von ${url%%/[!/]*}… fehlgeschlagen – nichts geändert."; mstdn_iftas_log "FEHLER Abruf"; return 1; fi
+    if ! mstdn_py ifcsv "$tmp/raw.csv" "$own" "$MSTDN_IFTAS_MAX_ROWS" > "$tmp/list.json" 2> "$tmp/bad"; then rm -rf "$tmp"; warn "Sperrliste: Datei ungültig oder zu groß (höchstens $MSTDN_IFTAS_MAX_ROWS Einträge) – nichts geändert."; mstdn_iftas_log "FEHLER Datei ungültig"; return 1; fi
+    local out cur
+    out=$(mstdn_rails_in -e GN_STEP=dump web bin/rails runner "$MSTDN_IFTAS_DUMP_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    cur=$(printf '%s\n' "$out" | sed -n 's/^GNIF=\(\[.*\]\)[[:space:]]*$/\1/p' | tail -1)
+    if [ -z "$cur" ]; then rm -rf "$tmp"; warn "Sperrliste: Mastodon antwortet nicht – läuft es? Nichts geändert."; return 1; fi
+    printf '%s' "$cur" > "$tmp/cur.json"; printf '%s' "$st" > "$tmp/state.json"
+    mstdn_py ifplan "$tmp/list.json" "$tmp/cur.json" "$tmp/state.json" "$MSTDN_IFTAS_MAX_NEW" > "$tmp/plan.json" || { rm -rf "$tmp"; warn "Sperrliste: Plan nicht berechenbar – nichts geändert."; return 1; }
+    local sum; sum=$(mstdn_py ifsum "$tmp/plan.json" -)
+    if [ "$mode" = probelauf ]; then
+        ok "Sperrliste (Probelauf, nichts geändert): $sum"
+        mstdn_py ifdiff "$tmp/plan.json" | python3 -I -c 'import sys,json
+for k, v in json.load(sys.stdin).items():
+    if v: print("  %-8s %s%s" % (k, ", ".join(v), " …" if len(v) >= 20 else ""))'
+        rm -rf "$tmp"; return 0
+    fi
+    out=$(mstdn_rails_in -e GN_STEP=apply web bin/rails runner "$MSTDN_IFTAS_APPLY_RB" < "$tmp/plan.json" 2>>"$MSTDN_LOG") || true
+    local res; res=$(printf '%s\n' "$out" | sed -n 's/^GNIFAPPLY=\({.*}\)[[:space:]]*$/\1/p' | tail -1)
+    if [ -z "$res" ] || ! mstdn_py get "$res" failed >/dev/null 2>&1; then rm -rf "$tmp"; warn "Sperrliste: Anwenden fehlgeschlagen – Zustand unverändert (Protokoll: $MSTDN_LOG)."; mstdn_iftas_log "FEHLER Anwenden"; return 1; fi
+    printf '%s' "$res" > "$tmp/res.json"
+    mstdn_st_put "$MSTDN_IFTAS_STATE" "$(mstdn_py ifstate "$tmp/plan.json" "$tmp/res.json" "$now")"
+    sum=$(mstdn_py ifsum "$tmp/plan.json" "$tmp/res.json")
+    mstdn_iftas_log "$sum (Einträge in der Liste: $(mstdn_py get "$(cat "$tmp/plan.json")" total), ungültige Zeilen: $(cat "$tmp/bad"))"
+    mstdn_web_log iftas "$sum"
+    ok "Sperrliste (IFTAS): $sum"
+    rm -rf "$tmp"
+    return 0
+}
+mstdn_iftas_cmd() {   # ghostnode mastodon sperrliste [status|jetzt|an|aus|probelauf]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    case "${1:-status}" in
+        status)
+            local st last n cfg; st=$(mstdn_st_get "$MSTDN_IFTAS_STATE" '{}'); last=$(mstdn_py get "$st" last 2>/dev/null); n=$(mstdn_py get "$st" managed 2>/dev/null | python3 -I -c 'import sys,json; print(len(json.load(sys.stdin)))' 2>/dev/null) || n=0
+            cfg='{"on":true,"url":"'"$MSTDN_IFTAS_URL_DEFAULT"'"}'; if mstdn_web_ok; then cfg=$(mstdn_web_tool iftas-config 2>/dev/null) || true; fi
+            echo "IFTAS-Sperrliste (DNI): $([ "$(mstdn_py get "$cfg" on 2>/dev/null)" = true ] && echo an || echo aus) · Quelle $(mstdn_py get "$cfg" url 2>/dev/null)"
+            echo "  Von IFTAS verwaltete Sperren: ${n:-0} · letzter Lauf: $([[ "$last" =~ ^[0-9]+$ ]] && date -d "@$last" '+%d.%m.%Y %H:%M' 2>/dev/null || echo noch keiner) · von Hand gesetzte Sperren bleiben unberührt"
+            echo "  Einstellen: Webseite → Admin → Server → Mastodon · Probelauf: ghostnode mastodon sperrliste probelauf"
+            [ -f "$MSTDN_IFTAS_LOG" ] && { echo "  Letzte Einträge ($MSTDN_IFTAS_LOG):"; tail -n 5 "$MSTDN_IFTAS_LOG" | sed 's/^/    /'; }
+            return 0 ;;
+        jetzt|sync) mstdn_iftas_sync jetzt ;;
+        probelauf|test) mstdn_iftas_sync probelauf ;;
+        an|aus)
+            mstdn_web_ok || die "Webseite nicht auf diesem Server – bitte in der Zentrale umschalten (Admin → Server → Mastodon)."
+            mstdn_web_tool iftas-set "$1" >/dev/null || die "Konnte die Einstellung nicht speichern."
+            ok "Sperrliste: $1 (gilt ab dem nächsten Lauf; sofort: ghostnode mastodon sperrliste jetzt)" ;;
+        *) die "Aufruf: ghostnode mastodon sperrliste [status|jetzt|an|aus|probelauf]" ;;
+    esac
+}
+
+# ---- Hooks für den Bann-Abgleich (Aufruf aus ghostnode-root.sh oder: ghostnode mastodon konto sperren|freigeben|faellig …)
+#   mstdn_account_suspend <oidc-sub> <grund> [loeschen_ab=YYYY-MM-DD|nie]   sperrt das verknüpfte Mastodon-Konto (Account#suspend!) und entfernt
+#       Mastodons eigenen Löschauftrag; die Löschung startet erst nach dem Datum (mstdn_account_delete_due, läuft jede Minute im Agent). 0 = ok/kein Konto, 1 = Fehler, 2 = Aufruf falsch.
+#   mstdn_account_unsuspend <oidc-sub>                                      hebt NUR Sperren auf, die dieser Hook gesetzt hat (Zustand $MSTDN_SUSP_STATE); ist die Löschung
+#       schon gestartet, bleibt das Konto weg (Rückgabe 1, Meldung).
+MSTDN_SUSP_RB='sub = ENV["GN_SUB"].to_s
+u = Identity.find_by(provider: "openid_connect", uid: sub)&.user
+a = u&.account
+if a.nil? then puts "GNSUSP=nouser"; exit end
+case ENV["GN_STEP"]
+when "suspend"
+  if a.suspended? && ENV["GN_OURS"] != "1" then puts "GNSUSP=fremd"; exit end
+  a.suspend!(origin: :local) unless a.suspended?
+  a.deletion_request&.destroy
+  puts "GNSUSP=ok"
+when "unsuspend"
+  if a.suspended? then a.unsuspend!; puts "GNSUSP=ok" else puts "GNSUSP=same" end
+when "delete"
+  if a.suspended? then Admin::AccountDeletionWorker.perform_async(a.id); puts "GNSUSP=ok" else puts "GNSUSP=same" end
+else puts "GNSUSP=schritt" end'
+mstdn_susp_run() {   # mstdn_susp_run SCHRITT SUB [ours] → Ausgabe: ok|same|nouser|fremd|fehler
+    local out; out=$(mstdn_rails_in -e "GN_STEP=$1" -e "GN_SUB=$2" -e "GN_OURS=${3:-0}" web bin/rails runner "$MSTDN_SUSP_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    out=$(printf '%s\n' "$out" | sed -n 's/^GNSUSP=\([a-z]*\)$/\1/p' | tail -1)
+    echo "${out:-fehler}"
+}
+mstdn_account_suspend() {
+    local sub=${1:-} why=${2:-} del=${3:-nie} r ours=0 st
+    [[ "$sub" =~ ^[0-9]{1,12}$ ]] || { warn "Mastodon-Sperre: ungültige Konto-Nummer."; return 2; }
+    if [ "$del" != nie ]; then
+        [[ "$del" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [ "$(date -d "$del" +%F 2>/dev/null)" = "$del" ] || { warn "Mastodon-Sperre: loeschen_ab muss YYYY-MM-DD oder „nie“ sein."; return 2; }
+    fi
+    why=$(printf '%s' "$why" | tr -d '\000-\037' | cut -c1-200)
+    mstdn_installed || return 0
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || return 0
+    st=$(mstdn_st_get "$MSTDN_SUSP_STATE" '{}'); mstdn_py get "$st" x >/dev/null 2>&1 || st='{}'
+    [ "$(mstdn_py suspin <(printf '%s' "$st") "$sub")" = 1 ] && ours=1
+    r=$(mstdn_susp_run suspend "$sub" "$ours")
+    case "$r" in
+        ok) mstdn_st_put "$MSTDN_SUSP_STATE" "$(mstdn_py suspset <(printf '%s' "$st") "$sub" "$(date +%s)" "$del")"
+            mstdn_web_log suspend "Konto #$sub in Mastodon gesperrt (Grund: ${why:-–}), Löschung: $del"
+            ok "Mastodon: Konto #$sub gesperrt (Löschung: $del)"; return 0 ;;
+        nouser) return 0 ;;
+        fremd) warn "Mastodon: Konto #$sub ist schon von Hand gesperrt – unverändert."; return 1 ;;
+        *) warn "Mastodon: Konto #$sub nicht gesperrt – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1 ;;
+    esac
+}
+mstdn_account_unsuspend() {
+    local sub=${1:-} st r
+    [[ "$sub" =~ ^[0-9]{1,12}$ ]] || { warn "Mastodon-Freigabe: ungültige Konto-Nummer."; return 2; }
+    mstdn_installed || return 0
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || return 0
+    st=$(mstdn_st_get "$MSTDN_SUSP_STATE" '{}'); mstdn_py get "$st" x >/dev/null 2>&1 || st='{}'
+    [ "$(mstdn_py suspin <(printf '%s' "$st") "$sub")" = 1 ] || { ok "Mastodon: Konto #$sub wurde nicht von uns gesperrt – unverändert."; return 0; }
+    if [ "$(mstdn_py suspstarted <(printf '%s' "$st") "$sub")" = 1 ]; then
+        mstdn_st_put "$MSTDN_SUSP_STATE" "$(mstdn_py suspdel <(printf '%s' "$st") "$sub")"
+        mstdn_web_log unsuspend "Konto #$sub: Löschung in Mastodon war schon gestartet – keine Wiederherstellung"
+        warn "Mastodon: Löschung von #$sub war schon gestartet – das Konto lässt sich nicht wiederherstellen (Webseiten-Daten bleiben)."; return 1
+    fi
+    r=$(mstdn_susp_run unsuspend "$sub")
+    case "$r" in
+        ok|same|nouser) mstdn_st_put "$MSTDN_SUSP_STATE" "$(mstdn_py suspdel <(printf '%s' "$st") "$sub")"
+            mstdn_web_log unsuspend "Konto #$sub in Mastodon freigegeben"; ok "Mastodon: Konto #$sub freigegeben"; return 0 ;;
+        *) warn "Mastodon: Konto #$sub nicht freigegeben – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1 ;;
+    esac
+}
+mstdn_account_delete_due() {   # startet Mastodons eigene Löschung für gesperrte Konten, deren Frist (loeschen_ab) erreicht ist
+    mstdn_installed || return 0
+    [ -s "$MSTDN_SUSP_STATE" ] || return 0
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || return 0
+    local st sub r rc=0
+    st=$(cat "$MSTDN_SUSP_STATE")
+    for sub in $(mstdn_py suspdue <(printf '%s' "$st") "$(date +%F)" 2>/dev/null); do
+        [[ "$sub" =~ ^[0-9]{1,12}$ ]] || continue
+        r=$(mstdn_susp_run delete "$sub")
+        case "$r" in
+            ok|same|nouser) st=$(mstdn_py suspstart <(printf '%s' "$st") "$sub"); mstdn_st_put "$MSTDN_SUSP_STATE" "$st"
+                mstdn_web_log suspend "Konto #$sub: Löschung in Mastodon gestartet (Frist erreicht)"; ok "Mastodon: Löschung von #$sub gestartet" ;;
+            *) warn "Mastodon: Löschung von #$sub nicht gestartet – nächster Versuch beim nächsten Lauf."; rc=1 ;;
+        esac
+    done
+    return $rc
+}
+mstdn_auto() {   # jede Minute (Agent): Rollen (Hash/5 Minuten), Löschfristen, IFTAS (alle 24 h)
+    mstdn_roles_sync auto || true
+    mstdn_account_delete_due || true
+    mstdn_iftas_sync auto || true
+}
+mstdn_account_cmd() {   # ghostnode mastodon konto sperren SUB GRUND [YYYY-MM-DD|nie] | freigeben SUB | faellig
+    case "${1:-}" in
+        sperren|suspend) mstdn_account_suspend "${2:-}" "${3:-}" "${4:-nie}" ;;
+        freigeben|unsuspend) mstdn_account_unsuspend "${2:-}" ;;
+        faellig|due) mstdn_account_delete_due ;;
+        *) die "Aufruf: ghostnode mastodon konto sperren SUB GRUND [YYYY-MM-DD|nie] | freigeben SUB | faellig" ;;
+    esac
+}
 cmd_mastodon() {
     local pos=() a
     for a in "${ARGS[@]}"; do case "$a" in --daten-loeschen) MSTDN_WIPE=1 ;; --host=*) MSTDN_HOST=${a#--host=}; MSTDN_HOST_SET=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
@@ -6204,55 +6678,102 @@ cmd_mastodon() {
         theme|design) mstdn_theme_cmd "${pos[1]:-}" ;;
         maskottchen|mascot) mstdn_mascot_cmd "${pos[1]:-}" ;;
         sso) mstdn_sso_cmd "${pos[1]:-status}" "${pos[2]:-}" "${pos[3]:-}" ;;
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]]" ;;
+        rollen|roles) mstdn_roles_sync full || exit 1 ;;   # 9.6: Moderator/Admin/Owner aus der Webseite
+        sperrliste|blocklist) mstdn_iftas_cmd "${pos[1]:-status}" ;;   # 9.6: IFTAS-Sperrliste
+        konto|account) mstdn_installed || die "Nicht eingerichtet."; mstdn_account_cmd "${pos[1]:-}" "${pos[2]:-}" "${pos[3]:-}" "${pos[4]:-}" ;;   # 9.6: Hooks für den Bann-Abgleich
+        auto) mstdn_auto ;;   # jede Minute über den Agent
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|sperrliste [status|jetzt|an|aus|probelauf]|konto sperren|freigeben …]" ;;
     esac
 }
 # <<< gn-mastodon
 
 # >>> gn-cloud (optionale Cloud-Kopie der Backups – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/cloud_root_test.sh)
-# ---------------------------------------------------------------- Cloud-Kopie der täglichen Backups (optional)
+# ---------------------------------------------------------------- Cloud-Kopie der täglichen Backups (optional, ab 9.6 mehrere Ziele)
 # Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): rclone.org/docs – commands/rclone_copyto, rclone_lsf,
 # rclone_deletefile, rclone_cat, rclone_config, remote_setup („headless“: rclone authorize auf einem Rechner mit Browser), flags
-# (--immutable, --bwlimit, --config). Werkzeug: rclone (MIT-Lizenz), feste Version RCLONE_VERSION oben, SHA-256 geprüft.
+# (--immutable, --bwlimit, --config), drive („Making your own client_id“), s3 (Object Lock). Werkzeug: rclone (MIT-Lizenz),
+# feste Version RCLONE_VERSION oben, SHA-256 geprüft.
 #   Regel    Nur verschlüsselte Backups (ghostnode-*.tar.age, age an die öffentlichen Schlüssel der Besitzerin) verlassen den Server.
 #            Ist das neueste Backup unverschlüsselt, wird nichts hochgeladen. Gelöscht werden in der Cloud nur ghostnode-*.tar.age
-#            im Zielordner (die neuesten CLOUD_KEEP bleiben) – nie etwas anderes.
-#   Zugang   /etc/ghostnode/rclone.conf (0600 root, von „rclone config“) – Tokens/Schlüssel erscheinen nie auf dem Bildschirm
-#   Ziel     /etc/ghostnode/cloud.conf (ohne Geheimnisse: Name des Ziels, Typ, Ordner, Anzahl, Bandbreite)
-#   Ergebnis /var/lib/ghostnode/cloud.status (Zeit, Code, Datei, Größe, Anzahl) – für status, check und den Agent (Admin → Server)
+#            im Zielordner (die neuesten CLOUD_KEEP bleiben; mit CLOUD_LOCK_DAYS > 0 nie eine Datei, die jünger als Sperrtage + 1 ist
+#            oder deren Alter unbekannt ist) – nie etwas anderes.
+#   Ziele    je Ziel eine Datei /etc/ghostnode/cloud.d/<name>.conf (ohne Geheimnisse: rclone-Zugang, Typ, Ordner, Anzahl,
+#            Bandbreite, Object-Lock-Tage) und ein Ergebnis /var/lib/ghostnode/cloud.d/<name>.status. Jedes Ziel läuft in einer
+#            eigenen Subshell – ein Fehler bei einem Ziel hält die anderen nicht auf; Gesamtcode = höchster Code der Ziele.
+#            Bis 9.5 gab es nur /etc/ghostnode/cloud.conf: sie wird beim ersten Aufruf zu Ziel „1“ (Ergebnis kopiert,
+#            alte Datei bleibt als cloud.conf.vor-9.6).
+#   Zugang   /etc/ghostnode/rclone.conf (0600 root, von „rclone config“, für alle Ziele) – Tokens/Schlüssel erscheinen nie auf dem Bildschirm
 #   Täglich  ghostnode-backup ruft nach einem erfolgreichen Backup (Code 0 oder 3) ghostnode-cloud-upload auf; Fehler der Cloud-Kopie
-#            ändern den Code des Backups nicht (stehen in cloud.status, „ghostnode check“ warnt nach 2 Tagen ohne Erfolg).
-CLOUD_CONF=$CONF_DIR/cloud.conf
+#            ändern den Code des Backups nicht (stehen im Ergebnis je Ziel, „ghostnode check“ warnt nach 2 Tagen ohne Erfolg).
+CLOUD_OLD_CONF=$CONF_DIR/cloud.conf             # bis 9.5 (ein Ziel) – wird zu Ziel „1“
+CLOUD_OLD_STATUS=/var/lib/ghostnode/cloud.status
+CLOUD_CONF_D=$CONF_DIR/cloud.d
+CLOUD_STATUS_D=/var/lib/ghostnode/cloud.d
 CLOUD_RCLONE_CONF=$CONF_DIR/rclone.conf
-CLOUD_STATUS=/var/lib/ghostnode/cloud.status
 CLOUD_BACKUP_DIR=/var/backups/ghostnode
 CLOUD_BIN=/usr/local/bin/rclone
 CLOUD_UPLOADER=/usr/local/sbin/ghostnode-cloud-upload
 CLOUD_RECIPIENTS=${BACKUP_RECIPIENTS:-$CONF_DIR/backup-recipients.txt}
 CLOUD_MAX_AGE=172800                       # „check“ warnt, wenn die letzte erfolgreiche Cloud-Kopie älter ist (2 Tage)
-CLOUD_CONF_VARS=(CLOUD_ENABLED CLOUD_REMOTE CLOUD_TYPE CLOUD_DIR CLOUD_KEEP CLOUD_BWLIMIT)
+CLOUD_CONF_VARS=(CLOUD_ENABLED CLOUD_REMOTE CLOUD_TYPE CLOUD_DIR CLOUD_KEEP CLOUD_BWLIMIT CLOUD_LOCK_DAYS)
 CLOUD_WIPE=0
+CLOUD_NAME=; CLOUD_CONF=; CLOUD_STATUS=; CLOUD_CLIENT=   # aktuelles Ziel (cloud_use NAME)
 
 cloud_say() { echo "  $*"; }
 cloud_err() { echo "  ✖ $*" >&2; }
 cloud_mask() { sed -E "s/(pass(wor[dt])?|passwd|secret|token|key|signature|sig|credential)([^=:]{0,40}[=:] *)([\"']?)[^ \"',;&]{6,}/\1\3\4•••/Ig"; }
-cloud_load() {   # cloud.conf lesen – nur bekannte Schlüssel, die Datei wird nie als Script ausgeführt
-    CLOUD_ENABLED=0; CLOUD_REMOTE=; CLOUD_TYPE=; CLOUD_DIR=ghostnode-backups; CLOUD_KEEP=14; CLOUD_BWLIMIT=
-    [ -r "$CLOUD_CONF" ] || return 0
-    local line re="^(CLOUD_[A-Z]+)='([^']*)'\$"
+cloud_name_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$ ]]; }
+cloud_use() {   # cloud_use NAME – Ziel wählen (Pfade für Einstellungen und Ergebnis)
+    cloud_name_ok "${1:-}" || { cloud_err "Name des Ziels ungültig: „${1:-}“ (Buchstaben, Ziffern, _ -; höchstens 32 Zeichen)"; return 1; }
+    CLOUD_NAME=$1; CLOUD_CONF=$CLOUD_CONF_D/$1.conf; CLOUD_STATUS=$CLOUD_STATUS_D/$1.status; CLOUD_CLIENT=
+}
+cloud_load() {   # Einstellungen des aktuellen Ziels lesen – nur bekannte Schlüssel, die Datei wird nie als Script ausgeführt
+    CLOUD_ENABLED=0; CLOUD_REMOTE=; CLOUD_TYPE=; CLOUD_DIR=ghostnode-backups; CLOUD_KEEP=14; CLOUD_BWLIMIT=; CLOUD_LOCK_DAYS=0
+    [ -n "$CLOUD_CONF" ] && [ -r "$CLOUD_CONF" ] || return 0
+    local line re="^(CLOUD_[A-Z_]+)='([^']*)'\$"
     while IFS= read -r line || [ -n "$line" ]; do
         [[ "$line" =~ $re ]] || continue
         case " ${CLOUD_CONF_VARS[*]} " in *" ${BASH_REMATCH[1]} "*) printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}" ;; esac
     done < "$CLOUD_CONF"
     return 0
 }
+cloud_save() {   # Einstellungen des aktuellen Ziels schreiben (0640, ohne Geheimnisse)
+    [ -n "$CLOUD_CONF" ] || return 1
+    mkdir -p "$(dirname "$CLOUD_CONF")" && chmod 750 "$(dirname "$CLOUD_CONF")" 2>/dev/null
+    save_kv "$CLOUD_CONF" "${CLOUD_CONF_VARS[@]}" && chmod 640 "$CLOUD_CONF"
+}
+cloud_migrate() {   # bis 9.5: /etc/ghostnode/cloud.conf → Ziel „1“ (einmalig; Ergebnis kopiert, alte Datei bleibt als cloud.conf.vor-9.6)
+    [ -f "$CLOUD_OLD_CONF" ] || return 0
+    local bak="$CLOUD_OLD_CONF.vor-9.6"
+    if [ ! -e "$CLOUD_CONF_D/1.conf" ]; then
+        ( CLOUD_CONF=$CLOUD_OLD_CONF; cloud_load; CLOUD_LOCK_DAYS=0; CLOUD_CONF=$CLOUD_CONF_D/1.conf; cloud_save ) || { cloud_err "Cloud-Kopie: Übernahme von $CLOUD_OLD_CONF fehlgeschlagen."; return 1; }
+        if [ -f "$CLOUD_OLD_STATUS" ] && [ ! -e "$CLOUD_STATUS_D/1.status" ]; then
+            mkdir -p "$CLOUD_STATUS_D" && cp -p "$CLOUD_OLD_STATUS" "$CLOUD_STATUS_D/1.status" && chmod 640 "$CLOUD_STATUS_D/1.status"
+        fi
+        cloud_say "Cloud-Kopie: bisherige Einrichtung als Ziel „1“ übernommen (alte Datei bleibt als ${bak##*/})."
+    else
+        cloud_say "Cloud-Kopie: Ziel „1“ gibt es schon – alte $CLOUD_OLD_CONF wird nur umbenannt."
+    fi
+    [ -e "$bak" ] && bak="$bak.$(date +%s)"
+    mv -f "$CLOUD_OLD_CONF" "$bak"
+}
+cloud_names() {   # eingerichtete Ziele (Name je Zeile, sortiert); übernimmt vorher eine alte cloud.conf
+    cloud_migrate >&2 || true
+    local f n
+    for f in "$CLOUD_CONF_D"/*.conf; do
+        [ -f "$f" ] || continue
+        n=${f##*/}; n=${n%.conf}; cloud_name_ok "$n" && printf '%s\n' "$n"
+    done | sort -V
+}
+cloud_enabled_names() { local n; while IFS= read -r n; do [ -n "$n" ] || continue; ( cloud_use "$n" && cloud_load && [ "$CLOUD_ENABLED" = 1 ] ) && echo "$n"; done < <(cloud_names); return 0; }
 cloud_valid() {   # Einstellungen prüfen → 0 gültig, sonst Grund auf stderr
-    [[ "$CLOUD_REMOTE" =~ ^[A-Za-z0-9_][A-Za-z0-9_.+@-]{0,63}$ ]] || { cloud_err "Name des Ziels ungültig: „${CLOUD_REMOTE}“ (Buchstaben, Ziffern, _ . + @ -)"; return 1; }
+    [[ "$CLOUD_REMOTE" =~ ^[A-Za-z0-9_][A-Za-z0-9_.+@-]{0,63}$ ]] || { cloud_err "rclone-Zugang ungültig: „${CLOUD_REMOTE}“ (Buchstaben, Ziffern, _ . + @ -)"; return 1; }
     [[ "$CLOUD_DIR" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}$ ]] && [[ "/$CLOUD_DIR/" != *"/../"* && "/$CLOUD_DIR/" != *"/./"* && "$CLOUD_DIR" != */ && "$CLOUD_DIR" != *//* ]] \
         || { cloud_err "Ordner ungültig: „${CLOUD_DIR}“ (z. B. ghostnode-backups oder bucket/ordner)"; return 1; }
     [[ "$CLOUD_KEEP" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$CLOUD_KEEP" -le 365 ] || { cloud_err "Anzahl ungültig: „${CLOUD_KEEP}“ (1–365)"; return 1; }
     [ -z "$CLOUD_BWLIMIT" ] || [[ "$CLOUD_BWLIMIT" =~ ^[0-9]{1,6}(\.[0-9]{1,3})?[KMG]?(:[0-9]{1,6}(\.[0-9]{1,3})?[KMG]?)?$ ]] \
         || { cloud_err "Bandbreite ungültig: „${CLOUD_BWLIMIT}“ (z. B. 10M = 10 MiB/s, 4M:20M = hoch:runter; leer = unbegrenzt)"; return 1; }
+    [[ "$CLOUD_LOCK_DAYS" =~ ^(0|[1-9][0-9]{0,3})$ ]] && [ "$CLOUD_LOCK_DAYS" -le 3650 ] || { cloud_err "Object-Lock-Tage ungültig: „${CLOUD_LOCK_DAYS}“ (0 = aus, sonst 1–3650)"; return 1; }
     [ -z "$CLOUD_TYPE" ] || [[ "$CLOUD_TYPE" =~ ^[a-z0-9_-]{1,32}$ ]] || CLOUD_TYPE=
     return 0
 }
@@ -6267,9 +6788,25 @@ cloud_is_age() {   # beginnt die Datei mit einem age-Kopf? (zweite Sperre neben 
     local h; h=$(head -c 34 "$1" 2>/dev/null | tr -d '\000' || true)
     [[ "$h" == "age-encryption.org/v1"* || "$h" == "-----BEGIN AGE ENCRYPTED FILE-----"* ]]
 }
-cloud_last() {   # cloud.status lesen → CL_TIME CL_RC CL_FILE CL_SIZE CL_COUNT CL_OK CL_MSG (nur bekannte Schlüssel, Zahlen geprüft)
-    CL_TIME=0; CL_RC=; CL_FILE=; CL_SIZE=0; CL_COUNT=; CL_OK=0; CL_MSG=
-    [ -r "$CLOUD_STATUS" ] || return 0
+cloud_remote_info() {   # cloud_remote_info ZUGANG → CR_TYPE (drive, s3, sftp … oder ?) und CR_CLIENT (bei drive: eigen|standard)
+    # liest „rclone config show“ nur hier in der Funktion aus – Tokens, Schlüssel und client_id verlassen sie nie
+    CR_TYPE='?'; CR_CLIENT=
+    local out t
+    out=$(cloud_rc config show "$1" 2>/dev/null) || return 0
+    t=$(sed -n 's/^type[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\)[[:space:]]*$/\1/p' <<<"$out" | head -n 1)
+    [[ "$t" =~ ^[a-z0-9_-]{1,32}$ ]] && CR_TYPE=$t
+    if [ "$CR_TYPE" = drive ]; then
+        if grep -qE '^client_id[[:space:]]*=[[:space:]]*[^[:space:]]' <<<"$out"; then CR_CLIENT=eigen; else CR_CLIENT=standard; fi
+    fi
+    return 0
+}
+cloud_remote_type() { cloud_remote_info "$1"; echo "$CR_TYPE"; }
+cloud_client_hint() {   # Hinweis, wenn ein Google-Drive-Ziel die Standard-client_id von rclone nutzt (der Wert selbst wird nie gezeigt)
+    echo "Ziel „$CLOUD_NAME“ (Google Drive) nutzt die Standard-client_id von rclone – sie wird 2026 abgeschaltet. Eigenen Client anlegen (Desktop-App, Bereich drive.file): server/ROOTSERVER.md → Cloud-Kopie, dann: ghostnode cloud einrichten $CLOUD_NAME"
+}
+cloud_last() {   # Ergebnis lesen → CL_TIME CL_RC CL_FILE CL_SIZE CL_COUNT CL_OK CL_MSG CL_TOTAL CL_CLIENT CL_LOCK (nur bekannte Schlüssel, Zahlen geprüft)
+    CL_TIME=0; CL_RC=; CL_FILE=; CL_SIZE=0; CL_COUNT=; CL_OK=0; CL_MSG=; CL_TOTAL=; CL_CLIENT=; CL_LOCK=0
+    [ -n "$CLOUD_STATUS" ] && [ -r "$CLOUD_STATUS" ] || return 0
     local k v
     while IFS='=' read -r k v; do
         case "$k" in
@@ -6278,46 +6815,61 @@ cloud_last() {   # cloud.status lesen → CL_TIME CL_RC CL_FILE CL_SIZE CL_COUNT
             size) [[ "$v" =~ ^[0-9]{1,15}$ ]] && CL_SIZE=$v ;;
             count) [[ "$v" =~ ^[0-9]{1,6}$ ]] && CL_COUNT=$v ;;
             ok_time) [[ "$v" =~ ^[0-9]{1,12}$ ]] && CL_OK=$v ;;
+            total) [[ "$v" =~ ^[0-9]{1,18}$ ]] && CL_TOTAL=$v ;;
+            client) [[ "$v" =~ ^(eigen|standard)$ ]] && CL_CLIENT=$v ;;
+            lock_days) [[ "$v" =~ ^[0-9]{1,4}$ ]] && CL_LOCK=$v ;;
             file) CL_FILE=${v:0:120} ;;
             msg) CL_MSG=${v:0:300} ;;
         esac
     done < "$CLOUD_STATUS"
     return 0
 }
-cloud_status_write() {   # cloud_status_write CODE DATEI GRÖSSE ANZAHL MELDUNG – letzter Erfolg (ok_time) und Anzahl bleiben bei Fehlern erhalten
-    local okt cnt msg d
-    cloud_last; okt=$CL_OK; cnt=${4:-$CL_COUNT}
+cloud_status_write() {   # cloud_status_write CODE DATEI GRÖSSE ANZAHL MELDUNG [GESAMTGRÖSSE] – letzter Erfolg, Anzahl, Gesamtgröße bleiben bei Fehlern
+    local okt cnt tot msg d
+    cloud_last; okt=$CL_OK; cnt=${4:-$CL_COUNT}; tot=${6:-$CL_TOTAL}
     [ "$1" = 0 ] && okt=$(date +%s)
     msg=$(printf '%s' "${5:-}" | tr '\r\n\t' '   ' | tr -d '\000-\037\177' | cloud_mask | cut -c1-300 || true)
     d=$(dirname "$CLOUD_STATUS"); [ -d "$d" ] || mkdir -p "$d"
-    { echo "time=$(date +%s)"; echo "rc=$1"; echo "file=${2:-}"; echo "size=${3:-0}"; echo "count=${cnt}"; echo "ok_time=${okt:-0}"; echo "msg=$msg"; } > "$CLOUD_STATUS.tmp" \
+    { echo "time=$(date +%s)"; echo "rc=$1"; echo "file=${2:-}"; echo "size=${3:-0}"; echo "count=${cnt}"; echo "ok_time=${okt:-0}"
+      echo "total=${tot}"; echo "client=${CLOUD_CLIENT:-$CL_CLIENT}"; echo "lock_days=${CLOUD_LOCK_DAYS:-0}"; echo "msg=$msg"; } > "$CLOUD_STATUS.tmp" \
         && chmod 640 "$CLOUD_STATUS.tmp" && mv -f "$CLOUD_STATUS.tmp" "$CLOUD_STATUS"
 }
-cloud_ready() {   # eingerichtet + rclone + Zugang da? (für test/liste/jetzt)
+cloud_ready() {   # aktuelles Ziel eingerichtet + rclone + Zugang da? (für test/liste/jetzt)
     cloud_load
-    [ -f "$CLOUD_CONF" ] || { cloud_err "Cloud-Kopie ist nicht eingerichtet – zuerst: ghostnode cloud einrichten"; return 1; }
+    [ -n "$CLOUD_CONF" ] && [ -f "$CLOUD_CONF" ] || { cloud_err "Ziel „${CLOUD_NAME:-?}“ ist nicht eingerichtet – zuerst: ghostnode cloud einrichten ${CLOUD_NAME}"; return 1; }
     cloud_valid || return 1
     [ -x "$CLOUD_BIN" ] || { cloud_err "rclone fehlt ($CLOUD_BIN) – ghostnode cloud einrichten oder ghostnode update"; return 1; }
     [ -s "$CLOUD_RCLONE_CONF" ] || { cloud_err "Zugang fehlt ($CLOUD_RCLONE_CONF) – ghostnode cloud einrichten"; return 1; }
     return 0
 }
-cloud_prune() {   # nur ghostnode-*.tar.age im Zielordner; die neuesten CLOUD_KEEP bleiben → CLOUD_COUNT, CLOUD_DELETED
-    local list t s p n=0 del=0 tgt; tgt=$(cloud_target)
-    CLOUD_COUNT=; CLOUD_DELETED=0
+cloud_prune() {   # nur ghostnode-*.tar.age im Zielordner; die neuesten CLOUD_KEEP bleiben → CLOUD_COUNT, CLOUD_DELETED, CLOUD_TOTAL, CLOUD_LOCKED
+    # S3 Object Lock (CLOUD_LOCK_DAYS > 0): nie löschen, was jünger als Sperrtage + 1 ist oder dessen Alter unbekannt ist
+    local list t s p ts n=0 del=0 tot=0 tgt now lock; tgt=$(cloud_target); now=$(date +%s)
+    lock=${CLOUD_LOCK_DAYS:-0}; [[ "$lock" =~ ^[0-9]{1,4}$ ]] || lock=0
+    CLOUD_COUNT=; CLOUD_DELETED=0; CLOUD_TOTAL=; CLOUD_LOCKED=0
     list=$(cloud_rc lsf --files-only --format tsp --separator '|' "$tgt" 2>&1) || { CLOUD_ERR=$(printf '%s\n' "$list" | tail -n 2 | cloud_mask || true); return 1; }
     while IFS='|' read -r t s p; do
         cloud_is_backup "$p" || continue
+        [[ "$s" =~ ^[0-9]{1,15}$ ]] || s=0
         n=$((n + 1))
-        [ "$n" -gt "$CLOUD_KEEP" ] || continue
-        if cloud_rc deletefile "$tgt/$p" >/dev/null 2>&1; then del=$((del + 1)); else cloud_err "Altes Backup in der Cloud ließ sich nicht löschen: $p"; fi
+        if [ "$n" -le "$CLOUD_KEEP" ]; then tot=$((tot + s)); continue; fi
+        if [ "$lock" -gt 0 ]; then
+            ts=; [ -n "$t" ] && ts=$(date -d "$t" +%s 2>/dev/null || true)
+            if ! [[ "$ts" =~ ^[0-9]{1,12}$ ]] || [ $((now - ts)) -le $(( (lock + 1) * 86400 )) ]; then
+                CLOUD_LOCKED=$((CLOUD_LOCKED + 1)); tot=$((tot + s)); continue
+            fi
+        fi
+        if cloud_rc deletefile "$tgt/$p" >/dev/null 2>&1; then del=$((del + 1)); else cloud_err "Altes Backup in der Cloud ließ sich nicht löschen: $p"; tot=$((tot + s)); fi
     done < <(printf '%s\n' "$list" | sort -t'|' -k1,1r -k3,3r)
-    CLOUD_COUNT=$((n - del)); CLOUD_DELETED=$del
+    CLOUD_COUNT=$((n - del)); CLOUD_DELETED=$del; CLOUD_TOTAL=$tot
     return 0
 }
-cloud_upload() {   # neuestes verschlüsseltes Backup hochladen → 0 ok, 1 Fehler, 2 abgelehnt (unverschlüsselt/keins), 4 ausgeschaltet
+cloud_upload() {   # neuestes verschlüsseltes Backup ins aktuelle Ziel → 0 ok, 1 Fehler, 2 abgelehnt (unverschlüsselt/keins), 4 ausgeschaltet
     cloud_load
-    if [ "$CLOUD_ENABLED" != 1 ]; then cloud_say "Cloud-Kopie ist aus – einschalten: ghostnode cloud einrichten (oder: ghostnode cloud an)"; return 4; fi
+    if [ "$CLOUD_ENABLED" != 1 ]; then cloud_say "Ziel „$CLOUD_NAME“ ist aus – übersprungen (einschalten: ghostnode cloud an $CLOUD_NAME)"; return 4; fi
     if ! cloud_ready; then cloud_status_write 1 "" 0 "" "nicht bereit (Einstellungen, rclone oder Zugang fehlen)"; return 1; fi
+    cloud_remote_info "$CLOUD_REMOTE"; CLOUD_CLIENT=$CR_CLIENT
+    [ "$CLOUD_CLIENT" = standard ] && cloud_err "WARNUNG: $(cloud_client_hint)"
     local f name size out rs tgt bw=()
     f=$(cloud_newest); name=${f##*/}; tgt=$(cloud_target)
     if [ -z "$f" ]; then cloud_err "Kein Backup in $CLOUD_BACKUP_DIR – zuerst: ghostnode backup"; cloud_status_write 2 "" 0 "" "kein Backup gefunden"; return 2; fi
@@ -6344,31 +6896,55 @@ cloud_upload() {   # neuestes verschlüsseltes Backup hochladen → 0 ok, 1 Fehl
         cloud_err "Alte Backups in der Cloud konnten nicht aufgeräumt werden: ${CLOUD_ERR:-}"
         cloud_status_write 0 "$name" "$size" "" "hochgeladen; Aufräumen fehlgeschlagen"
     else
-        cloud_status_write 0 "$name" "$size" "$CLOUD_COUNT" "ok"
+        cloud_status_write 0 "$name" "$size" "$CLOUD_COUNT" "ok" "$CLOUD_TOTAL"
     fi
     local extra=${CLOUD_COUNT:+ · $CLOUD_COUNT Backups in der Cloud}
     [ "${CLOUD_DELETED:-0}" -gt 0 ] && extra="$extra · $CLOUD_DELETED alte gelöscht"
-    cloud_say "✔ Cloud-Kopie: $name ($size Bytes) → $tgt$extra"
+    [ "${CLOUD_LOCKED:-0}" -gt 0 ] && extra="$extra · $CLOUD_LOCKED noch gesperrt (Object Lock $CLOUD_LOCK_DAYS Tage)"
+    cloud_say "✔ Cloud-Kopie „$CLOUD_NAME“: $name ($size Bytes) → $tgt$extra"
     return 0
 }
-cloud_auto() {   # vom täglichen Backup: nur nach Erfolg (0, oder 3 = nur der Spiegel in die alte MySQL fehlte) und nur, wenn eingeschaltet
+cloud_each() {   # cloud_each FUNKTION [NAME] – ein Ziel oder alle, jedes in einer eigenen Subshell → höchster Code (4 nur, wenn alle aus sind)
+    local fn=$1 one=${2:-} n rc worst=0 off=0 names=()
+    if [ -n "$one" ]; then
+        cloud_name_ok "$one" || { cloud_use "$one"; return 1; }
+        cloud_migrate >&2 || true
+        [ -f "$CLOUD_CONF_D/$one.conf" ] || { cloud_err "Ziel „$one“ gibt es nicht (vorhanden: $(cloud_names | tr '\n' ' ')) – anlegen: ghostnode cloud einrichten $one"; return 1; }
+        names=("$one")
+    else
+        mapfile -t names < <(cloud_names)
+    fi
+    [ "${#names[@]}" -gt 0 ] && [ -n "${names[0]}" ] || { cloud_err "Keine Cloud-Kopie eingerichtet – zuerst: ghostnode cloud einrichten"; return 1; }
+    for n in "${names[@]}"; do
+        [ -z "$one" ] && [ "${#names[@]}" -gt 1 ] && echo "── Ziel „$n“"
+        rc=0; ( cloud_use "$n" && "$fn" ) || rc=$?
+        if [ "$rc" = 4 ]; then off=$((off + 1)); continue; fi
+        [ "$rc" -gt "$worst" ] && worst=$rc
+    done
+    [ "$worst" = 0 ] && [ "$off" -gt 0 ] && [ "$off" = "${#names[@]}" ] && return 4
+    return "$worst"
+}
+cloud_auto_one() { cloud_load; [ "$CLOUD_ENABLED" = 1 ] || return 0; cloud_upload; }
+cloud_auto() {   # vom täglichen Backup: nur nach Erfolg (0, oder 3 = nur der Spiegel in die alte MySQL fehlte), alle eingeschalteten Ziele
     case "${1:-}" in 0|3) ;; *) cloud_say "Cloud-Kopie übersprungen (Backup-Code ${1:-?})."; return 0 ;; esac
-    cloud_load
-    [ "$CLOUD_ENABLED" = 1 ] || return 0
-    cloud_upload
+    [ -n "$(cloud_enabled_names)" ] || return 0
+    cloud_each cloud_auto_one
 }
 cloud_uploader_script() {   # eigenständiges Script für das tägliche Backup – dieselben Funktionen wie „ghostnode cloud jetzt“
     local v
     echo '#!/bin/bash'
-    echo '# erzeugt von ghostnode-root.sh (Block gn-cloud) – lädt das neueste VERSCHLÜSSELTE Backup in die Cloud (rclone).'
-    echo '# Aufruf: ghostnode-cloud-upload [--auto CODE]   (von Hand besser: ghostnode cloud jetzt)'
+    echo '# erzeugt von ghostnode-root.sh (Block gn-cloud) – lädt das neueste VERSCHLÜSSELTE Backup in alle eingeschalteten Cloud-Ziele (rclone).'
+    echo '# Aufruf: ghostnode-cloud-upload [--auto CODE | --ziel NAME]   (von Hand besser: ghostnode cloud jetzt [NAME])'
     echo 'set -uo pipefail'
     echo 'umask 077'
-    for v in CLOUD_CONF CLOUD_RCLONE_CONF CLOUD_STATUS CLOUD_BACKUP_DIR CLOUD_BIN CLOUD_RECIPIENTS; do printf '%s=%q\n' "$v" "${!v}"; done
+    for v in CLOUD_OLD_CONF CLOUD_OLD_STATUS CLOUD_CONF_D CLOUD_STATUS_D CLOUD_RCLONE_CONF CLOUD_BACKUP_DIR CLOUD_BIN CLOUD_RECIPIENTS; do printf '%s=%q\n' "$v" "${!v}"; done
+    echo 'CLOUD_NAME=; CLOUD_CONF=; CLOUD_STATUS=; CLOUD_CLIENT='
     declare -p CLOUD_CONF_VARS
-    declare -f cloud_say cloud_err cloud_mask cloud_load cloud_valid cloud_rc cloud_target cloud_is_backup cloud_newest cloud_is_age \
-        cloud_last cloud_status_write cloud_ready cloud_prune cloud_upload cloud_auto
-    echo 'case "${1:-}" in --auto) cloud_auto "${2:-}" ;; *) cloud_upload ;; esac'
+    echo 'die() { echo "  ✖ $*" >&2; exit 1; }'
+    declare -f save_kv cloud_say cloud_err cloud_mask cloud_name_ok cloud_use cloud_load cloud_save cloud_migrate cloud_names cloud_enabled_names \
+        cloud_valid cloud_rc cloud_target cloud_is_backup cloud_newest cloud_is_age cloud_remote_info cloud_client_hint cloud_last \
+        cloud_status_write cloud_ready cloud_prune cloud_upload cloud_each cloud_auto_one cloud_auto
+    echo 'case "${1:-}" in --auto) cloud_auto "${2:-}" ;; --ziel) cloud_each cloud_upload "${2:-}" ;; *) cloud_each cloud_upload ;; esac'
 }
 cloud_install_uploader() {
     local tmp="$CLOUD_UPLOADER.tmp"
@@ -6379,8 +6955,8 @@ cloud_backup_hook() {   # Zeilen am Ende von ghostnode-backup (wörtlich eingef�
     local up; up=$(printf '%q' "$CLOUD_UPLOADER")
     cat <<EOF
 GN_RC=\${SPIEGEL_FEHLER:-0}
-# optionale Cloud-Kopie („ghostnode cloud einrichten“): nur verschlüsselte Backups, nur wenn eingeschaltet – Fehler ändern den Backup-Code nicht
-if [ -x $up ]; then $up --auto "\$GN_RC" || echo "WARNUNG: Cloud-Kopie fehlgeschlagen – Details: ghostnode cloud status" >&2; fi
+# optionale Cloud-Kopie („ghostnode cloud einrichten“): nur verschlüsselte Backups, nur eingeschaltete Ziele – Fehler ändern den Backup-Code nicht
+if [ -x $up ]; then $up --auto "\$GN_RC" || echo "WARNUNG: Cloud-Kopie fehlgeschlagen (mindestens ein Ziel) – Details: ghostnode cloud status" >&2; fi
 exit "\$GN_RC"
 EOF
 }
@@ -6417,77 +6993,111 @@ cloud_rclone_install() {   # → 0 installiert/aktuell, 1 Fehler (nichts veränd
     cloud_rclone_ok || { cloud_err "rclone meldet eine andere Version als $RCLONE_VERSION."; return 1; }
     return 0
 }
-cloud_remote_type() {   # cloud_remote_type NAME → nur der Typ (drive, onedrive, dropbox, s3, b2, sftp …) – nichts sonst aus der Konfiguration
-    local t; t=$(cloud_rc config show "$1" 2>/dev/null | sed -n 's/^type[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\)[[:space:]]*$/\1/p' || true)
-    t=${t%%$'\n'*}
-    if [[ "$t" =~ ^[a-z0-9_-]{1,32}$ ]]; then echo "$t"; else echo "?"; fi
-}
-cloud_save() { mkdir -p "$(dirname "$CLOUD_CONF")"; save_kv "$CLOUD_CONF" "${CLOUD_CONF_VARS[@]}"; chmod 640 "$CLOUD_CONF"; }
 cloud_when() { if [ "${1:-0}" -gt 0 ]; then date -d "@$1" '+%d.%m.%Y %H:%M'; else echo "noch nie"; fi; }
+cloud_size() { if [[ "${1:-}" =~ ^[0-9]+$ ]]; then numfmt --to=iec --suffix=B "$1" 2>/dev/null || echo "$1 B"; else echo "–"; fi; }
 
-cloud_status() {
+cloud_targets() {   # ghostnode cloud ziele – kurze Übersicht aller Ziele (ohne rclone-Aufruf, ohne Geheimnisse)
+    local n names
+    names=$(cloud_names)
+    echo "Cloud-Ziele der Backups"
+    if [ -z "$names" ]; then echo "  keine – anlegen: ghostnode cloud einrichten (Google Drive, OneDrive, Dropbox, S3/B2, Hetzner Storage Box …)"; return 0; fi
+    printf '  %-12s %-4s %-9s %-34s %-9s %-17s %s\n' Name an? Typ "Zugang:Ordner" Behalten "Letzter Erfolg" "In der Cloud"
+    while IFS= read -r n; do
+        ( cloud_use "$n" && cloud_load && cloud_last
+          printf '  %-12s %-4s %-9s %-34s %-9s %-17s %s\n' "$n" "$([ "$CLOUD_ENABLED" = 1 ] && echo an || echo aus)" "${CLOUD_TYPE:-?}" \
+              "$(cloud_target)" "$CLOUD_KEEP" "$(cloud_when "$CL_OK")" "${CL_COUNT:-–} · $(cloud_size "$CL_TOTAL")" )
+    done <<<"$names"
+    echo "  Einzelheiten: ghostnode cloud status NAME · neues Ziel: ghostnode cloud einrichten NAME"
+}
+cloud_status_one() {   # Status des aktuellen Ziels
     cloud_load
-    echo "Cloud-Kopie der Backups"
-    if [ ! -f "$CLOUD_CONF" ]; then echo "  nicht eingerichtet – ghostnode cloud einrichten (Google Drive, OneDrive, Dropbox, S3/B2, Hetzner Storage Box …)"; return 0; fi
-    local typ="${CLOUD_TYPE:-?}" ver
-    [ -x "$CLOUD_BIN" ] && [ -s "$CLOUD_RCLONE_CONF" ] && [ -n "$CLOUD_REMOTE" ] && typ=$(cloud_remote_type "$CLOUD_REMOTE")
-    ver=$( { [ -x "$CLOUD_BIN" ] && "$CLOUD_BIN" version 2>/dev/null | head -n 1; } || true)
+    local typ="${CLOUD_TYPE:-?}"
+    CR_CLIENT=
+    if [ -x "$CLOUD_BIN" ] && [ -s "$CLOUD_RCLONE_CONF" ] && [ -n "$CLOUD_REMOTE" ]; then cloud_remote_info "$CLOUD_REMOTE"; typ=$CR_TYPE; fi
+    echo "Ziel „$CLOUD_NAME“"
     echo "  Zustand:      $([ "$CLOUD_ENABLED" = 1 ] && echo "an (täglich nach dem Backup um 03:17)" || echo aus)"
     echo "  Ziel:         $CLOUD_REMOTE:$CLOUD_DIR (Typ: $typ)"
-    echo "  Aufbewahren:  die neuesten $CLOUD_KEEP · Bandbreite: ${CLOUD_BWLIMIT:-unbegrenzt}"
-    echo "  rclone:       ${ver:-fehlt} (fest: $RCLONE_VERSION) · Zugang: $([ -s "$CLOUD_RCLONE_CONF" ] && echo "$CLOUD_RCLONE_CONF (nur root)" || echo fehlt)"
+    echo "  Aufbewahren:  die neuesten $CLOUD_KEEP · Bandbreite: ${CLOUD_BWLIMIT:-unbegrenzt}$([ "${CLOUD_LOCK_DAYS:-0}" -gt 0 ] && echo " · Object Lock: $CLOUD_LOCK_DAYS Tage (jüngere Backups werden nie gelöscht)")"
     cloud_last
     if [ "${CL_TIME:-0}" -gt 0 ]; then
         echo "  Letzter Lauf: $(cloud_when "$CL_TIME") · $([ "$CL_RC" = 0 ] && echo ok || echo "FEHLER (Code $CL_RC)")${CL_FILE:+ · $CL_FILE}${CL_MSG:+ · $CL_MSG}"
-        echo "  Letzter Erfolg: $(cloud_when "$CL_OK")${CL_COUNT:+ · $CL_COUNT Backups in der Cloud}"
-    else echo "  Letzter Lauf: noch keiner (jetzt: ghostnode cloud jetzt)"; fi
+        echo "  Letzter Erfolg: $(cloud_when "$CL_OK")${CL_COUNT:+ · $CL_COUNT Backups in der Cloud}${CL_TOTAL:+ · $(cloud_size "$CL_TOTAL") gesamt}"
+    else echo "  Letzter Lauf: noch keiner (jetzt: ghostnode cloud jetzt $CLOUD_NAME)"; fi
+    [ "${CR_CLIENT:-$CL_CLIENT}" = standard ] && echo "  ⚠ $(cloud_client_hint)"
+    case "$typ" in s3|b2) [ "${CLOUD_LOCK_DAYS:-0}" -gt 0 ] || echo "  Tipp: Object Lock im Bucket schützt die Backups auch bei gestohlenem Zugang – Tage eintragen mit: ghostnode cloud einrichten $CLOUD_NAME" ;; esac
+    return 0
+}
+cloud_status() {   # ghostnode cloud status [NAME]
+    echo "Cloud-Kopie der Backups"
+    local names ver; names=$(cloud_names)
+    if [ -z "$names" ]; then echo "  nicht eingerichtet – ghostnode cloud einrichten (Google Drive, OneDrive, Dropbox, S3/B2, Hetzner Storage Box …)"; return 0; fi
+    ver=$( { [ -x "$CLOUD_BIN" ] && "$CLOUD_BIN" version 2>/dev/null | head -n 1; } || true)
+    echo "  rclone:       ${ver:-fehlt} (fest: $RCLONE_VERSION) · Zugang: $([ -s "$CLOUD_RCLONE_CONF" ] && echo "$CLOUD_RCLONE_CONF (nur root)" || echo fehlt)"
     [ -s "$CLOUD_RECIPIENTS" ] || echo "  ⚠ Backups sind unverschlüsselt – die Cloud-Kopie lehnt sie ab, bis ein age-Schlüssel in $CLOUD_RECIPIENTS steht."
+    echo
+    cloud_each cloud_status_one "${1:-}"
+}
+cloud_check() {   # für „ghostnode check“ (nur Warnungen, keine Fehler) – je Ziel
+    local n names on=0 now; names=$(cloud_names); now=$(date +%s)
+    [ -n "$names" ] || return 0
+    while IFS= read -r n; do
+        cloud_use "$n" || continue; cloud_load
+        if [ "$CLOUD_ENABLED" != 1 ]; then ok "Cloud-Kopie „$n“ ist aus (an: ghostnode cloud an $n)"; continue; fi
+        on=$((on + 1)); cloud_last
+        if [ "${CL_OK:-0}" -gt 0 ] && [ $((now - CL_OK)) -le "$CLOUD_MAX_AGE" ]; then
+            ok "Cloud-Kopie „$n“: zuletzt erfolgreich $(cloud_when "$CL_OK") → $CLOUD_REMOTE:$CLOUD_DIR${CL_COUNT:+ ($CL_COUNT Backups)}"
+        else
+            warn "Cloud-Kopie „$n“: letzte erfolgreiche $(cloud_when "$CL_OK") – älter als 2 Tage${CL_MSG:+ (zuletzt: $CL_MSG)}. Prüfen: ghostnode cloud test $n"
+        fi
+        [ "$CL_CLIENT" = standard ] && warn "$(cloud_client_hint)"
+    done <<<"$names"
+    [ "$on" -gt 0 ] && [ ! -x "$CLOUD_BIN" ] && warn "Cloud-Kopie: rclone fehlt – ghostnode update"
     return 0
 }
-cloud_check() {   # für „ghostnode check“ (nur Warnungen, keine Fehler)
-    cloud_load
-    if [ "$CLOUD_ENABLED" != 1 ]; then [ -f "$CLOUD_CONF" ] && ok "Cloud-Kopie der Backups ist aus (an: ghostnode cloud an)"; return 0; fi
-    [ -x "$CLOUD_BIN" ] || { warn "Cloud-Kopie: rclone fehlt – ghostnode update"; return 0; }
-    cloud_last
-    local now; now=$(date +%s)
-    if [ "${CL_OK:-0}" -gt 0 ] && [ $((now - CL_OK)) -le "$CLOUD_MAX_AGE" ]; then
-        ok "Cloud-Kopie: zuletzt erfolgreich $(cloud_when "$CL_OK") → $CLOUD_REMOTE:$CLOUD_DIR${CL_COUNT:+ ($CL_COUNT Backups)}"
-    else
-        warn "Cloud-Kopie: letzte erfolgreiche $(cloud_when "$CL_OK") – älter als 2 Tage${CL_MSG:+ (zuletzt: $CL_MSG)}. Prüfen: ghostnode cloud test"
-    fi
-    return 0
-}
-cloud_test() {   # kleine Testdatei hochladen, zurücklesen, vergleichen, löschen
+cloud_test() {   # Verbindungstest des aktuellen Ziels: kleine Testdatei hochladen, zurücklesen, vergleichen, löschen
     cloud_ready || return 1
     local w name tgt rc=0
     w=$(mktemp -d); tgt=$(cloud_target); name="ghostnode-verbindungstest-$(date +%s)-$RANDOM.txt"
     printf 'GhostNode Verbindungstest %s %s\n' "$(date -u +%FT%TZ)" "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" > "$w/$name"
-    echo "Verbindungstest → $tgt"
+    echo "Verbindungstest „$CLOUD_NAME“ → $tgt"
     if ! cloud_rc copyto "$w/$name" "$tgt/$name" --stats 0 >/dev/null 2>"$w/err"; then cloud_err "Hochladen fehlgeschlagen: $(tail -n 2 "$w/err" | cloud_mask | tr '\n' ' ')"; rc=1
     elif ! cloud_rc cat "$tgt/$name" > "$w/back" 2>"$w/err" || ! cmp -s "$w/$name" "$w/back"; then cloud_err "Zurücklesen fehlgeschlagen oder Inhalt anders."; rc=1
     else cloud_say "✔ hochladen und zurücklesen ok"; fi
     if cloud_rc deletefile "$tgt/$name" >/dev/null 2>&1; then [ "$rc" = 0 ] && cloud_say "✔ Testdatei wieder gelöscht"
     elif [ "$rc" = 0 ]; then cloud_err "Testdatei ließ sich nicht löschen ($name) – fehlt das Recht zum Löschen? Dann räumt die Cloud-Kopie alte Backups nicht auf."; rc=1; fi
     rm -rf "$w"
+    cloud_remote_info "$CLOUD_REMOTE"; [ "$CR_CLIENT" = standard ] && cloud_err "WARNUNG: $(cloud_client_hint)"
     return $rc
 }
-cloud_list() {   # Backups in der Cloud (nur ghostnode-*.tar.age)
+cloud_list() {   # Backups im aktuellen Ziel (nur ghostnode-*.tar.age)
     cloud_ready || return 1
     local out t s p n=0 tgt; tgt=$(cloud_target)
     out=$(cloud_rc lsf --files-only --format tsp --separator '|' "$tgt" 2>&1) || { cloud_err "Liste fehlgeschlagen: $(printf '%s' "$out" | tail -n 2 | cloud_mask | tr '\n' ' ')"; return 1; }
-    echo "Backups in $tgt (neueste zuerst):"
+    echo "Backups in $tgt (Ziel „$CLOUD_NAME“, neueste zuerst):"
     while IFS='|' read -r t s p; do
         cloud_is_backup "$p" || continue
-        n=$((n + 1)); printf '  %-40s %10s  %s\n' "$p" "$(numfmt --to=iec --suffix=B "$s" 2>/dev/null || echo "$s B")" "$t"
+        n=$((n + 1)); printf '  %-40s %10s  %s\n' "$p" "$(cloud_size "$s")" "$t"
     done < <(printf '%s\n' "$out" | sort -t'|' -k1,1r -k3,3r)
     [ "$n" -gt 0 ] || echo "  (noch keine)"
     echo "  $n Backup(s) · zurückholen: rclone --config $CLOUD_RCLONE_CONF copy \"$tgt/NAME\" /root/  · entschlüsseln nur auf deinem PC: age -d -i schluessel.txt NAME > backup.tar"
     return 0
 }
-cloud_setup() {   # nur im Terminal: rclone einrichten (Zugang), dann Ziel, Ordner, Anzahl und Bandbreite festlegen
+cloud_next_name() { local i=1; while [ -e "$CLOUD_CONF_D/$i.conf" ]; do i=$((i + 1)); done; echo "$i"; }
+cloud_setup() {   # nur im Terminal: rclone einrichten (Zugang), dann Ziel NAME (neu oder ändern): Zugang, Ordner, Anzahl, Bandbreite, Object Lock
     [ -t 0 ] || die "„ghostnode cloud einrichten“ nur direkt im Terminal (Eingaben nötig)."
+    local names name r
+    names=$(cloud_names)
+    name=${1:-}
+    if [ -z "$name" ]; then
+        if [ -z "$names" ]; then name=1
+        else
+            echo "  Vorhandene Ziele: $(tr '\n' ' ' <<<"$names")"
+            read -r -p "  Welches Ziel ändern – oder Name für ein neues Ziel? [$(cloud_next_name)]: " name; name=${name:-$(cloud_next_name)}
+        fi
+    fi
+    cloud_use "$name" || die "Name ungültig – nichts verändert."
     cloud_load
-    step "Cloud-Kopie der Backups einrichten"
+    step "Cloud-Kopie der Backups einrichten – Ziel „$CLOUD_NAME“$([ -f "$CLOUD_CONF" ] && echo " (ändern)" || echo " (neu)")"
     cloud_rclone_install || die "rclone konnte nicht installiert werden – nichts verändert."
     ok "rclone $RCLONE_VERSION ($CLOUD_BIN)"
     mkdir -p "$(dirname "$CLOUD_RCLONE_CONF")"
@@ -6495,76 +7105,121 @@ cloud_setup() {   # nur im Terminal: rclone einrichten (Zugang), dann Ziel, Ordn
     chown root:root "$CLOUD_RCLONE_CONF" 2>/dev/null || true; chmod 600 "$CLOUD_RCLONE_CONF"
     cat <<EOF
 
-  Gleich startet „rclone config“ (Zugang landet nur in $CLOUD_RCLONE_CONF, 0600, nur root):
-    n = neues Ziel, Name z. B. gdrive · Anbieter: drive (Google Drive), onedrive, dropbox, s3 (Backblaze B2 / Hetzner Object
-    Storage / anderes S3), b2, sftp (Hetzner Storage Box) · vorhandenes Ziel behalten: q
-  Google Drive, OneDrive, Dropbox (Server ohne Browser):
-    Frage „Use web browser to automatically authenticate?“ mit n beantworten. Auf deinem PC (mit Browser) rclone installieren
-    und dort ausführen:  rclone authorize "drive"   (bzw. "onedrive" / "dropbox") – den angezeigten Token-Block hier einfügen.
-    Google Drive: Bereich „drive.file“ reicht (rclone sieht dann nur die eigenen Dateien).
-  S3/B2: einen Schlüssel nur für diesen einen Bucket anlegen. Storage Box: SFTP mit SSH-Schlüssel statt Passwort.
+  Gleich startet „rclone config“ (Zugänge landen nur in $CLOUD_RCLONE_CONF, 0600, nur root – alle Ziele teilen sich die Datei):
+    n = neuer Zugang (Name z. B. gdrive, hetzner-s3, storagebox) · vorhandenen Zugang behalten: q
+  Google Drive – mit EIGENEM Client (die Standard-client_id von rclone wird 2026 abgeschaltet):
+    Google Cloud Console → Projekt → „Google Drive API“ aktivieren → OAuth-Zustimmungsbildschirm (extern, Bereich
+    …/auth/drive.file, App veröffentlichen) → Anmeldedaten → OAuth-Client „Desktop-App“. client_id und client_secret bei rclone
+    eintragen, scope = drive.file. „Use web browser …?“ mit n beantworten; auf deinem PC (mit Browser):
+    rclone authorize "drive" "CLIENT_ID" "CLIENT_SECRET"  – den Token-Block hier einfügen. OneDrive/Dropbox genauso („onedrive“/„dropbox“).
+  Hetzner Object Storage (S3): Typ s3, Provider „Hetzner“ (fehlt er in der Liste: „Other“), Endpoint z. B. fsn1.your-objectstorage.com,
+    Schlüssel nur für diesen Bucket. Object Lock beim Anlegen des Buckets einschalten – die Tage fragt dieses Script gleich.
+  Hetzner Storage Box: Typ sftp, Host uNNNNN.your-storagebox.de, Port 23, Benutzer uNNNNN, SSH-Schlüssel statt Passwort
+    (vorher einmal: ssh-copy-id -p 23 -s uNNNNN@uNNNNN.your-storagebox.de).
   Die Backups sind schon mit age verschlüsselt – ein zusätzliches „crypt“-Ziel ist nicht nötig.
 
 EOF
     cloud_rc config || warn "rclone config wurde mit Fehler beendet."
     chmod 600 "$CLOUD_RCLONE_CONF" 2>/dev/null || true
-    local remotes first r
+    local remotes first
     remotes=$(cloud_rc listremotes 2>/dev/null | sed 's/:$//' || true)
-    [ -n "$remotes" ] || die "Kein Ziel angelegt – erneut: ghostnode cloud einrichten"
+    [ -n "$remotes" ] || die "Kein Zugang angelegt – erneut: ghostnode cloud einrichten $CLOUD_NAME"
     first=${remotes%%$'\n'*}
-    echo "  Vorhandene Ziele: $(tr '\n' ' ' <<<"$remotes")"
-    read -r -p "  Welches Ziel für die Backups? [${CLOUD_REMOTE:-$first}]: " r; CLOUD_REMOTE=${r:-${CLOUD_REMOTE:-$first}}; CLOUD_REMOTE=${CLOUD_REMOTE%:}
-    grep -qxF -- "$CLOUD_REMOTE" <<<"$remotes" || die "Ziel „$CLOUD_REMOTE“ gibt es nicht (vorhanden: $(tr '\n' ' ' <<<"$remotes"))."
+    echo "  Vorhandene Zugänge: $(tr '\n' ' ' <<<"$remotes")"
+    read -r -p "  Welcher Zugang für Ziel „$CLOUD_NAME“? [${CLOUD_REMOTE:-$first}]: " r; CLOUD_REMOTE=${r:-${CLOUD_REMOTE:-$first}}; CLOUD_REMOTE=${CLOUD_REMOTE%:}
+    grep -qxF -- "$CLOUD_REMOTE" <<<"$remotes" || die "Zugang „$CLOUD_REMOTE“ gibt es nicht (vorhanden: $(tr '\n' ' ' <<<"$remotes"))."
     read -r -p "  Ordner im Ziel (bei S3/B2: bucket/ordner) [$CLOUD_DIR]: " r; CLOUD_DIR=${r:-$CLOUD_DIR}; CLOUD_DIR=${CLOUD_DIR#/}
     read -r -p "  Wie viele Backups in der Cloud behalten? [$CLOUD_KEEP]: " r; CLOUD_KEEP=${r:-$CLOUD_KEEP}
     read -r -p "  Bandbreite begrenzen (z. B. 10M; Enter = ${CLOUD_BWLIMIT:-unbegrenzt}, - = unbegrenzt): " r
     if [ "$r" = - ]; then CLOUD_BWLIMIT=; elif [ -n "$r" ]; then CLOUD_BWLIMIT=$r; fi
+    cloud_remote_info "$CLOUD_REMOTE"; CLOUD_TYPE=$CR_TYPE; [ "$CLOUD_TYPE" = "?" ] && CLOUD_TYPE=
+    case "$CLOUD_TYPE" in
+        s3|b2) read -r -p "  Object Lock im Bucket – Sperrtage (0 = aus; alte Backups werden erst nach Sperrtage + 1 gelöscht) [$CLOUD_LOCK_DAYS]: " r
+               CLOUD_LOCK_DAYS=${r:-$CLOUD_LOCK_DAYS} ;;
+        *) CLOUD_LOCK_DAYS=0 ;;
+    esac
     cloud_valid || die "Eingabe ungültig – nichts gespeichert."
-    CLOUD_TYPE=$(cloud_remote_type "$CLOUD_REMOTE"); [ "$CLOUD_TYPE" = "?" ] && CLOUD_TYPE=
-    CLOUD_ENABLED=1; cloud_save
+    local other n
+    other=$(while IFS= read -r n; do [ -n "$n" ] && [ "$n" != "$CLOUD_NAME" ] && ( cloud_use "$n" && cloud_load && [ "$(cloud_target)" = "$CLOUD_REMOTE:$CLOUD_DIR" ] ) && echo "$n"; done <<<"$names")
+    [ -n "$other" ] && warn "Ziel „$other“ nutzt schon denselben Ordner $CLOUD_REMOTE:$CLOUD_DIR – beide räumen dort auf (anderen Ordner nehmen ist sicherer)."
+    CLOUD_ENABLED=1; cloud_save || die "Einstellungen ließen sich nicht speichern ($CLOUD_CONF)."
     cloud_install_uploader || warn "Upload-Script ließ sich nicht schreiben ($CLOUD_UPLOADER)."
-    ok "Gespeichert: $CLOUD_REMOTE:$CLOUD_DIR (Typ ${CLOUD_TYPE:-?}), behalten: $CLOUD_KEEP – ab jetzt täglich nach dem Backup"
-    if cloud_test; then ok "Verbindungstest bestanden"; else warn "Verbindungstest fehlgeschlagen – Zugang prüfen und erneut: ghostnode cloud test"; fi
+    ok "Gespeichert: Ziel „$CLOUD_NAME“ = $CLOUD_REMOTE:$CLOUD_DIR (Typ ${CLOUD_TYPE:-?}), behalten: $CLOUD_KEEP$([ "$CLOUD_LOCK_DAYS" -gt 0 ] && echo ", Object Lock $CLOUD_LOCK_DAYS Tage") – ab jetzt täglich nach dem Backup"
+    [ "$CR_CLIENT" = standard ] && warn "$(cloud_client_hint)"
+    if cloud_test; then ok "Verbindungstest bestanden"; else warn "Verbindungstest fehlgeschlagen – Zugang prüfen und erneut: ghostnode cloud test $CLOUD_NAME"; fi
     [ -s "$CLOUD_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – die Cloud-Kopie lehnt sie ab, bis ein öffentlicher age-Schlüssel in $CLOUD_RECIPIENTS steht (server/SECURITY.md)."
-    read -r -p "  Neuestes Backup jetzt hochladen? [j/N]: " r
+    read -r -p "  Neuestes Backup jetzt in Ziel „$CLOUD_NAME“ hochladen? [j/N]: " r
     case "$r" in j|J|ja|y|yes) cloud_upload || true ;; esac
     return 0
 }
-cloud_on() {
+cloud_on_one() {
     cloud_load
-    [ -f "$CLOUD_CONF" ] || die "Noch nicht eingerichtet – zuerst: ghostnode cloud einrichten"
-    cloud_valid || die "Einstellungen ungültig – ghostnode cloud einrichten"
-    [ -s "$CLOUD_RCLONE_CONF" ] || die "Zugang fehlt ($CLOUD_RCLONE_CONF) – ghostnode cloud einrichten"
-    CLOUD_ENABLED=1; cloud_save; cloud_install_uploader || true
-    ok "Cloud-Kopie eingeschaltet ($CLOUD_REMOTE:$CLOUD_DIR)"
+    [ -f "$CLOUD_CONF" ] || die "Ziel „$CLOUD_NAME“ ist nicht eingerichtet – zuerst: ghostnode cloud einrichten $CLOUD_NAME"
+    cloud_valid || die "Einstellungen von „$CLOUD_NAME“ ungültig – ghostnode cloud einrichten $CLOUD_NAME"
+    [ -s "$CLOUD_RCLONE_CONF" ] || die "Zugang fehlt ($CLOUD_RCLONE_CONF) – ghostnode cloud einrichten $CLOUD_NAME"
+    CLOUD_ENABLED=1; cloud_save || die "Speichern fehlgeschlagen ($CLOUD_CONF)."
+    ok "Cloud-Kopie „$CLOUD_NAME“ eingeschaltet ($CLOUD_REMOTE:$CLOUD_DIR)"
 }
-cloud_off() {   # ausschalten; Zugang bleibt, außer mit --zugang-loeschen (nur im Terminal, mit Bestätigung)
+cloud_off_one() {
     cloud_load
-    if [ -f "$CLOUD_CONF" ]; then CLOUD_ENABLED=0; cloud_save; ok "Cloud-Kopie ausgeschaltet – vorhandene Backups in der Cloud bleiben (wieder an: ghostnode cloud an)"
+    CLOUD_ENABLED=0; cloud_save || die "Speichern fehlgeschlagen ($CLOUD_CONF)."
+    ok "Cloud-Kopie „$CLOUD_NAME“ ausgeschaltet – vorhandene Backups in der Cloud bleiben (wieder an: ghostnode cloud an $CLOUD_NAME)"
+}
+cloud_on() {   # ghostnode cloud an [NAME] – ohne Namen alle Ziele
+    local rc=0
+    cloud_each cloud_on_one "${1:-}" || rc=$?
+    cloud_install_uploader || true
+    return "$rc"
+}
+cloud_off() {   # ghostnode cloud aus [NAME] – ohne Namen alle Ziele; Zugang bleibt, außer mit --zugang-loeschen (alle Ziele, nur im Terminal, mit Bestätigung)
+    local rc=0
+    if [ -n "$(cloud_names)" ] || [ -n "${1:-}" ]; then cloud_each cloud_off_one "${1:-}" || rc=$?
     else echo "  Cloud-Kopie war nicht eingerichtet."; fi
     if [ "$CLOUD_WIPE" != 1 ]; then
-        [ -f "$CLOUD_RCLONE_CONF" ] && echo "  Zugang bleibt in $CLOUD_RCLONE_CONF (löschen: ghostnode cloud aus --zugang-loeschen)"
-        return 0
+        [ -f "$CLOUD_RCLONE_CONF" ] && echo "  Zugang bleibt in $CLOUD_RCLONE_CONF (löschen – gilt für alle Ziele: ghostnode cloud aus --zugang-loeschen)"
+        return "$rc"
     fi
+    [ -z "${1:-}" ] || die "--zugang-loeschen nur ohne Namen – der Zugang gilt für alle Ziele (ghostnode cloud aus --zugang-loeschen)."
     [ -t 0 ] || die "--zugang-loeschen nur direkt im Terminal (Bestätigung nötig)."
     [ -f "$CLOUD_RCLONE_CONF" ] || { echo "  Kein Zugang gespeichert."; return 0; }
-    local a; read -r -p "  Zugang ($CLOUD_RCLONE_CONF mit Tokens/Schlüsseln) wirklich löschen? Zum Bestätigen LÖSCHEN eingeben: " a
+    local a; read -r -p "  Zugang ($CLOUD_RCLONE_CONF mit Tokens/Schlüsseln, für ALLE Ziele) wirklich löschen? Zum Bestätigen LÖSCHEN eingeben: " a
     [ "$a" = "LÖSCHEN" ] || { echo "  Abgebrochen – Zugang bleibt."; return 0; }
     shred -u "$CLOUD_RCLONE_CONF" 2>/dev/null || rm -f "$CLOUD_RCLONE_CONF"
     ok "Zugang gelöscht. Tipp: den Zugriff auch beim Anbieter widerrufen (z. B. Google-Konto → Sicherheit → Drittanbieter-Apps, S3-Schlüssel löschen)."
 }
-cmd_cloud() {   # ghostnode cloud [status|einrichten|test|jetzt|liste|an|aus [--zugang-loeschen]]
+cloud_remove() {   # ghostnode cloud entfernen NAME – nur im Terminal, mit Bestätigung; die Datei wird nur umbenannt (nichts gelöscht)
+    local name=${1:-} a stamp n used rem
+    [ -n "$name" ] || die "Aufruf: ghostnode cloud entfernen NAME (Namen: ghostnode cloud ziele)"
+    cloud_use "$name" || die "Name ungültig."
+    cloud_migrate >&2 || true
+    [ -f "$CLOUD_CONF" ] || die "Ziel „$name“ gibt es nicht (vorhanden: $(cloud_names | tr '\n' ' '))."
+    [ -t 0 ] || die "„ghostnode cloud entfernen“ nur direkt im Terminal (Bestätigung nötig)."
+    cloud_load; rem=$CLOUD_REMOTE
+    echo "  Ziel „$name“: $(cloud_target) – wird nicht mehr beschickt. Backups in der Cloud und der rclone-Zugang bleiben."
+    read -r -p "  Zum Bestätigen den Namen des Ziels eingeben: " a
+    [ "$a" = "$name" ] || { echo "  Abgebrochen – nichts verändert."; return 0; }
+    stamp=$(date +%Y%m%d-%H%M%S)
+    mv -f "$CLOUD_CONF" "$CLOUD_CONF.entfernt-$stamp" || die "Umbenennen fehlgeschlagen."
+    [ -f "$CLOUD_STATUS" ] && mv -f "$CLOUD_STATUS" "$CLOUD_STATUS.entfernt-$stamp"
+    ok "Ziel „$name“ entfernt (Einstellungen bleiben als ${CLOUD_CONF##*/}.entfernt-$stamp)."
+    used=$(while IFS= read -r n; do [ -n "$n" ] && ( cloud_use "$n" && cloud_load && [ "$CLOUD_REMOTE" = "$rem" ] ) && echo "$n"; done < <(cloud_names))
+    [ -n "$used" ] || echo "  Zugang „$rem“ nutzt kein anderes Ziel mehr – löschen, falls nicht mehr gebraucht: rclone --config $CLOUD_RCLONE_CONF config delete $rem"
+    return 0
+}
+cmd_cloud() {   # ghostnode cloud [ziele|status [NAME]|einrichten [NAME]|test|jetzt|liste [NAME]|an|aus [NAME] [--zugang-loeschen]|entfernen NAME]
     local pos=() a rc=0
     for a in "${ARGS[@]}"; do case "$a" in --zugang-loeschen) CLOUD_WIPE=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
     case "${pos[0]:-status}" in
-        status) cloud_status ;;
-        einrichten|setup) cloud_setup ;;
-        test) cloud_test || exit 1 ;;
-        jetzt|upload) cloud_upload || rc=$?; [ "$rc" = 0 ] || exit "$rc" ;;
-        liste|list) cloud_list || exit 1 ;;
-        an|on) cloud_on ;;
-        aus|off) cloud_off ;;
-        *) die "Aufruf: ghostnode cloud [status|einrichten|test|jetzt|liste|an|aus [--zugang-loeschen]]" ;;
+        ziele|targets) cloud_targets ;;
+        status) cloud_status "${pos[1]:-}" || exit 1 ;;
+        einrichten|setup) cloud_setup "${pos[1]:-}" ;;
+        test) cloud_each cloud_test "${pos[1]:-}" || exit 1 ;;
+        jetzt|upload) cloud_each cloud_upload "${pos[1]:-}" || rc=$?; [ "$rc" = 0 ] || exit "$rc" ;;
+        liste|list) cloud_each cloud_list "${pos[1]:-}" || exit 1 ;;
+        an|on) cloud_on "${pos[1]:-}" || exit 1 ;;
+        aus|off) cloud_off "${pos[1]:-}" || exit 1 ;;
+        entfernen|remove) cloud_remove "${pos[1]:-}" ;;
+        *) die "Aufruf: ghostnode cloud [ziele|status [NAME]|einrichten [NAME]|test|jetzt|liste [NAME]|an|aus [NAME]|entfernen NAME] (aus --zugang-loeschen löscht auch den Zugang)" ;;
     esac
 }
 # <<< gn-cloud
@@ -10373,6 +11028,194 @@ cmd_firewall() {   # ghostnode firewall [status|auf …|zu …|sync|tick|pelican
     esac
 }
 # <<< gn-fw
+# >>> gn-socialapi (Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/socialapi_root_test.sh)
+# Konzept und Rechtsprüfung je Plattform: docs/social-api.md. Code: server/socialapi/ (Node.js, nur eingebaute Module) → $SA_DIR, root-eigen.
+# Netz:        nur 127.0.0.1:$SA_PORT – kein nginx-Block, von außen nicht erreichbar. Apps sprechen mit der Webseite, nicht mit dem Dienst.
+# Geheimnisse: $SA_ENV (0600 root): Zugangsdaten der Plattformen + je Aufrufer NUR der SHA-256 seines Schlüssels.
+#              Klartext-Schlüssel nur beim Aufrufer: $SA_WEB_ENV (0640 root:Web-Benutzer), $SA_BOT_ENV (0640 root:gn-bot). Nie auf dem Bildschirm.
+# Grauzone:    Wege gegen Nutzungsbedingungen (z. B. Reddit über Open RSS) sind nur mit dem Besitzerin-Schlüssel nutzbar
+#              (SOCIALAPI_REDDIT_OPENRSS=besitzerin ist die Vorgabe; „alle“ erst mit schriftlicher Erlaubnis).
+SA_UNIT=ghostnode-socialapi
+SA_USER=gn-social
+SA_PORT=${SA_PORT:-18094}                                  # nur 127.0.0.1
+SA_DIR=${SA_DIR:-/opt/ghostnode/socialapi}
+SA_DATA=${SA_DATA:-/var/lib/ghostnode-socialapi}           # Zwischenspeicher (SQLite) + Not-Aus-Merker, gehört dem Dienst (0700)
+SA_ENV=${SA_ENV:-$CONF_DIR/socialapi.env}
+SA_WEB_ENV=${SA_WEB_ENV:-$CONF_DIR/socialapi-web.env}
+SA_BOT_ENV=${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}
+SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN)
+SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
+SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER)
+sa_src() { echo "${SA_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/socialapi}"; }
+sa_installed() { [ -f "$SA_DIR/app.js" ] && [ -f "$SA_ENV" ]; }
+sa_install_code() {   # sa_install_code QUELLE ZIEL – nur Laufzeit-Dateien (ohne Tests), root-eigen und nur lesbar, atomar getauscht → 0 geändert, 1 unverändert, 2 Fehler
+    local src=$1 dst=$2 new="$2.new"
+    [ -f "$src/app.js" ] && [ -d "$src/lib/providers" ] && [ -f "$src/package.json" ] || { warn "Social API: Quelle unvollständig ($src)."; return 2; }
+    rm -rf "$new"; install -d -m 0755 "$new"
+    cp -R "$src/app.js" "$src/package.json" "$src/lib" "$new/" || { rm -rf "$new"; return 2; }
+    [ -f "$src/README.md" ] && cp "$src/README.md" "$new/"
+    if command -v node >/dev/null 2>&1; then
+        ( cd "$new" && find . -name '*.js' -print0 | xargs -0 -n1 node --check ) >/dev/null 2>&1 || { rm -rf "$new"; warn "Social API: Code fehlerhaft – alte Version bleibt."; return 2; }
+    fi
+    if [ -d "$dst" ] && diff -rq "$new" "$dst" >/dev/null 2>&1; then rm -rf "$new"; return 1; fi
+    chown -R root:root "$new" 2>/dev/null || true; chmod -R u=rwX,go=rX "$new"
+    rm -rf "$dst.old"; if [ -d "$dst" ]; then mv "$dst" "$dst.old"; fi
+    mv "$new" "$dst"; rm -rf "$dst.old"
+    return 0
+}
+sa_sha256() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+sa_file_val() {   # sa_file_val DATEI VAR → Wert aus einer save_kv-Datei (VAR='wert'), ohne die Datei auszuführen
+    [ -f "$1" ] || return 0
+    sed -n "s/^$2='\(.*\)'\$/\1/p" "$1" | tail -n 1
+}
+sa_client() {   # sa_client NAME RECHTE DATEI VARIABLE – Schlüssel behalten, wenn Datei und Eintrag zusammenpassen; sonst neu würfeln. Nie eine Ausgabe des Schlüssels.
+    local name=$1 scopes=$2 file=$3 var=$4 key cur cvar="SOCIALAPI_CLIENT_$1"
+    key=$(sa_file_val "$file" "$var"); cur=${!cvar:-}
+    if [[ "$key" =~ ^[A-Za-z0-9_-]{40,128}$ ]] && [ "${cur##*:}" = "$(sa_sha256 "$key")" ]; then printf -v "$cvar" '%s' "$scopes:${cur##*:}"; SA_KEY=$key; return 0; fi
+    key=$(openssl rand -base64 48 | tr -d '\n=' | tr '+/' '-_')
+    [ "${#key}" -ge 60 ] || die "Social API: Schlüssel ließ sich nicht erzeugen (openssl)."
+    printf -v "$cvar" '%s' "$scopes:$(sa_sha256 "$key")"; SA_KEY=$key; SA_KEYS_NEW=1
+}
+sa_env_write() {   # $SA_ENV (0600 root) + Schlüsseldateien der Aufrufer; vorhandene Werte bleiben, Fehlendes kommt aus secrets.env bzw. Vorgaben
+    local v GN_SOCIALAPI_URL GN_SOCIALAPI_KEY GN_SOCIALAPI_OWNER_KEY SOCIALAPI_URL SOCIALAPI_KEY SA_KEY='' grp
+    local PORT=$SA_PORT HOST=127.0.0.1 SOCIALAPI_DATA=$SA_DATA NODE_OPTIONS=--disable-warning=ExperimentalWarning
+    install -d -m 0750 "$CONF_DIR"
+    for v in "${SA_SECRET_VARS[@]}"; do local "g_$v"; printf -v "g_$v" '%s' "${!v:-}"; done   # Werte aus secrets.env merken, bevor die Namen lokal werden
+    for v in "${SA_SECRET_VARS[@]}" "${SA_PLAIN_VARS[@]}" "${SA_CLIENT_VARS[@]}"; do
+        local "sa_$v"; printf -v "sa_$v" '%s' "$(sa_file_val "$SA_ENV" "$v")"
+        local "$v"                                                                              # nie die globalen Werte verändern
+    done
+    for v in "${SA_SECRET_VARS[@]}" "${SA_PLAIN_VARS[@]}" "${SA_CLIENT_VARS[@]}"; do          # Rang: „zugang“ → eigene Datei → secrets.env (REDDIT_*, OPENRSS_TOKEN)
+        local nv="sa_$v" gv="g_$v"
+        if [ -n "${SA_SET[$v]+x}" ]; then printf -v "$v" '%s' "${SA_SET[$v]}"; elif [ -n "${!nv}" ]; then printf -v "$v" '%s' "${!nv}"; else printf -v "$v" '%s' "${!gv:-}"; fi
+    done
+    case "${SOCIALAPI_REDDIT_OPENRSS:-}" in aus|besitzerin|alle) ;; *) SOCIALAPI_REDDIT_OPENRSS=besitzerin ;; esac   # Grauzone: nie von selbst „alle“
+    [ -n "${SOCIALAPI_REDDIT_SFW:-}" ] || SOCIALAPI_REDDIT_SFW=vrchat
+    [ -n "${SOCIALAPI_X_DAILY_READS:-}" ] || SOCIALAPI_X_DAILY_READS=200
+    [ -n "${SOCIALAPI_ADULT:-}" ] || SOCIALAPI_ADULT=1
+    [ -n "${SOCIALAPI_WORKERS:-}" ] || SOCIALAPI_WORKERS=1
+    if [ -z "${SOCIALAPI_MASTODON_DEFAULT:-}" ] && declare -F mstdn_installed >/dev/null && mstdn_installed; then SOCIALAPI_MASTODON_DEFAULT=$( (mstdn_load >/dev/null 2>&1; echo "${MSTDN_HOST:-}") ); fi
+    SA_KEYS_NEW=0
+    GN_SOCIALAPI_URL="http://127.0.0.1:$SA_PORT"; SOCIALAPI_URL=$GN_SOCIALAPI_URL
+    sa_client WEB read,adult,panic "$SA_WEB_ENV" GN_SOCIALAPI_KEY; GN_SOCIALAPI_KEY=$SA_KEY
+    sa_client OWNER read,adult,grauzone,admin "$SA_WEB_ENV" GN_SOCIALAPI_OWNER_KEY; GN_SOCIALAPI_OWNER_KEY=$SA_KEY
+    sa_client BOT read,adult "$SA_BOT_ENV" SOCIALAPI_KEY; SOCIALAPI_KEY=$SA_KEY
+    save_kv "$SA_WEB_ENV" GN_SOCIALAPI_URL GN_SOCIALAPI_KEY GN_SOCIALAPI_OWNER_KEY
+    chown root:"$APP_USER" "$SA_WEB_ENV" 2>/dev/null || true; chmod 640 "$SA_WEB_ENV"
+    save_kv "$SA_BOT_ENV" SOCIALAPI_URL SOCIALAPI_KEY
+    grp=root; id -u gn-bot >/dev/null 2>&1 && grp=gn-bot
+    chown root:"$grp" "$SA_BOT_ENV" 2>/dev/null || true; chmod 640 "$SA_BOT_ENV"
+    save_kv "$SA_ENV" PORT HOST SOCIALAPI_DATA NODE_OPTIONS "${SA_CLIENT_VARS[@]}" "${SA_SECRET_VARS[@]}" "${SA_PLAIN_VARS[@]}"
+    chown root:root "$SA_ENV" 2>/dev/null || true; chmod 600 "$SA_ENV"
+}
+declare -A SA_SET=()
+sa_health() { [ "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$SA_PORT/health" 2>/dev/null)" = 200 ]; }
+sa_api() {   # sa_api WEG – Abruf mit dem Besitzerin-Schlüssel; der Schlüssel geht über stdin an curl, nie über die Befehlszeile
+    local key; key=$(sa_file_val "$SA_WEB_ENV" GN_SOCIALAPI_OWNER_KEY)
+    [ -n "$key" ] || return 1
+    printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -s -m 8 -K - "http://127.0.0.1:$SA_PORT$1" 2>/dev/null
+}
+sa_install() {   # „install“: Node, Benutzer, Code, Einstellungen, Dienst – wiederholbar
+    local rc=0
+    step "Social API (ein Dienst vor Reddit, Bluesky, Mastodon, YouTube, X – nur 127.0.0.1:$SA_PORT)"
+    [ "$HAS_SYSTEMD" = 1 ] || die "Die Social API braucht systemd."
+    install_node
+    install -d -m 0755 /opt/ghostnode
+    svc_user "$SA_USER"
+    sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
+    [ "$rc" = 2 ] && { [ -f "$SA_DIR/app.js" ] || die "Social API: Code ließ sich nicht einspielen."; }
+    install -d -m 0700 "$SA_DATA"; chown "$SA_USER:$SA_USER" "$SA_DATA" 2>/dev/null || true
+    sa_env_write
+    need_port "$SA_PORT" node
+    write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA"
+    svc enable "$SA_UNIT"; svc restart "$SA_UNIT"
+    local i=0; while [ $i -lt 10 ] && ! sa_health; do sleep 1; i=$((i + 1)); done
+    if sa_health; then ok "läuft auf 127.0.0.1:$SA_PORT (von außen nicht erreichbar)"; else warn "Social API antwortet noch nicht – Protokoll: journalctl -u $SA_UNIT -n 30"; fi
+    [ "$SA_KEYS_NEW" = 1 ] && ok "Schlüssel der Aufrufer erzeugt: $SA_WEB_ENV (Webseite), $SA_BOT_ENV (Bot) – stehen nie auf dem Bildschirm"
+    ok "Einstellungen: $SA_ENV (0600) – Zugänge eintragen: ghostnode socialapi zugang"
+    echo "  Grauzonen-Wege (z. B. Reddit über Open RSS) laufen nur mit dem Besitzerin-Schlüssel (Superuser auf der Webseite)."
+}
+sa_update() {   # „update“ (auch aus „ghostnode update“): Code abgleichen, nur bei Änderung neu starten
+    local rc=0
+    sa_installed || { warn "Social API ist nicht eingerichtet – ghostnode socialapi install"; return 1; }
+    step "Social API"
+    sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
+    case $rc in
+        0) sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA"; svc restart "$SA_UNIT"; ok "aktualisiert und neu gestartet" ;;
+        1) ok "unverändert" ;;
+        *) return 1 ;;
+    esac
+}
+sa_zugang() {   # Zugangsdaten der Plattformen eintragen (unsichtbar, nie auf dem Bildschirm oder in der Prozessliste) → $SA_ENV
+    local v nv lbl st
+    [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    echo "Zugänge der Social API – Enter = Wert behalten, ein einzelnes Minus (-) = Wert löschen. Hinweise je Plattform: docs/social-api.md"
+    for v in "${SA_SECRET_VARS[@]}" SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_X_DAILY_READS SOCIALAPI_REDDIT_OPENRSS; do
+        case $v in
+            REDDIT_CLIENT_ID) lbl="Reddit: Client-ID (offizielle Data API)";;
+            REDDIT_CLIENT_SECRET) lbl="Reddit: Client-Secret";;
+            OPENRSS_TOKEN) lbl="Open RSS: Token (Grauzone – nur Besitzerin)";;
+            YOUTUBE_API_KEY) lbl="YouTube: API-Schlüssel (Data API v3)";;
+            X_BEARER_TOKEN) lbl="X: Bearer-Token (offizielle API, kostet je Abruf)";;
+            SOCIALAPI_MASTODON_TOKEN) lbl="Mastodon: Token der eigenen Instanz (read:statuses, read:search; optional)";;
+            SOCIALAPI_MASTODON_DEFAULT) lbl="Mastodon: eigene Instanz (z. B. social.$DOMAIN)";;
+            SOCIALAPI_X_DAILY_READS) lbl="X: Tagesbudget in Lesezugriffen (0 = aus)";;
+            SOCIALAPI_REDDIT_OPENRSS) lbl="Reddit über Open RSS: aus | besitzerin | alle (alle NUR mit schriftlicher Erlaubnis von Open RSS)";;
+        esac
+        nv=$(sa_file_val "$SA_ENV" "$v"); [ -n "$nv" ] && st="gesetzt" || st="leer"
+        case " ${SA_SECRET_VARS[*]} " in
+            *" $v "*) read -r -s -p "  $lbl ($st, unsichtbar): " nv; echo ;;
+            *) read -r -p "  $lbl ($st${nv:+: $nv}): " nv ;;
+        esac
+        nv=$(printf '%s' "$nv" | tr -d '[:space:]')
+        [ -n "$nv" ] || continue
+        [ "$nv" = - ] && nv=''
+        SA_SET[$v]=$nv
+    done
+    sa_env_write
+    svc restart "$SA_UNIT"
+    ok "Gespeichert: $SA_ENV (0600) – Dienst neu gestartet. Stand: ghostnode socialapi status"
+}
+sa_status() {
+    local j
+    step "Social API"
+    if ! sa_installed; then warn "nicht eingerichtet – ghostnode socialapi install"; return 0; fi
+    is_active "$SA_UNIT" && ok "Dienst $SA_UNIT läuft" || warn "Dienst $SA_UNIT läuft nicht (journalctl -u $SA_UNIT -n 30)"
+    sa_health && ok "antwortet auf 127.0.0.1:$SA_PORT" || warn "antwortet nicht auf 127.0.0.1:$SA_PORT"
+    ok "Einstellungen: $SA_ENV ($(stat -c '%a %U:%G' "$SA_ENV" 2>/dev/null))"
+    [ -f "$SA_WEB_ENV" ] && ok "Schlüssel Webseite: $SA_WEB_ENV ($(stat -c '%a %U:%G' "$SA_WEB_ENV" 2>/dev/null))" || warn "Schlüssel der Webseite fehlt – ghostnode socialapi install"
+    [ -f "$SA_BOT_ENV" ] && ok "Schlüssel Bot: $SA_BOT_ENV ($(stat -c '%a %U:%G' "$SA_BOT_ENV" 2>/dev/null))"
+    j=$(sa_api /v1/status) || j=''
+    if [ -n "$j" ] && command -v node >/dev/null 2>&1; then
+        printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);if(!j.ok)throw 0;
+console.log("  Zwischenspeicher: "+j.cache.backend+" · 18+ "+(j.adult?"möglich (nur mit Recht und Tor des Aufrufers)":"AUS"+(j.panic?" (Not-Aus)":"")));
+for(const p of j.providers)console.log("  "+(p.enabled?"✔":"–")+" "+p.label.padEnd(9)+" "+(p.grey?"Grauzone – nur Besitzerin":"offiziell").padEnd(26)+" "+String(p.hint||"").replace(/[^\x20-\x7e -￿]/g,"").slice(0,120)+(p.budget?" · heute "+p.budget.used+"/"+p.budget.limit:""));
+for(const w of j.warnings||[])console.log("  ⚠ "+String(w).slice(0,160));}catch(e){console.log("  (Status nicht lesbar)")}})' 2>/dev/null || true
+    fi
+}
+sa_remove() {   # Dienst und Code entfernen, Schlüssel der Aufrufer löschen (Webseite/Bot nutzen dann wieder ihre eigenen Wege); Einstellungen bleiben
+    step "Social API entfernen"
+    if [ "$HAS_SYSTEMD" = 1 ]; then systemctl disable --now "$SA_UNIT" >/dev/null 2>&1 || true; rm -f "/etc/systemd/system/$SA_UNIT.service"; systemctl daemon-reload 2>/dev/null || true; fi
+    [ -n "$SA_DIR" ] && [ "$(basename "$SA_DIR")" = socialapi ] || die "Ordner unklar – nichts gelöscht."
+    rm -rf "${SA_DIR:?}" "$SA_DIR.new" "$SA_DIR.old"
+    rm -f "$SA_WEB_ENV" "$SA_BOT_ENV"
+    [ -d "$SA_DATA" ] && rm -rf "${SA_DATA:?}/cache.sqlite" "$SA_DATA/cache.sqlite-wal" "$SA_DATA/cache.sqlite-shm" "$SA_DATA/cache"
+    ok "Dienst, Code, Zwischenspeicher und die Schlüssel der Aufrufer entfernt. Zugänge bleiben in $SA_ENV – wieder an: ghostnode socialapi install"
+}
+cmd_socialapi() {   # ghostnode socialapi [status|install|update|zugang|remove]
+    local pos=() a rc=0
+    for a in "${ARGS[@]}"; do case "$a" in -*) ;; *) pos+=("$a") ;; esac; done
+    case "${pos[0]:-status}" in
+        status) sa_status ;;
+        install|an) sa_install ;;
+        update) sa_update || rc=$?; [ "$rc" = 0 ] || exit "$rc" ;;
+        zugang) sa_zugang ;;
+        remove|aus) sa_remove ;;
+        *) die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove]" ;;
+    esac
+}
+# <<< gn-socialapi
 
 # ---------------------------------------------------------------- Befehle
 load_conf
@@ -10424,6 +11267,7 @@ case "$CMD" in
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
         want web && ig_configured && { ig_update || warn "Instagram-Modul: nicht aktualisiert – Details: $0 instagram status"; }   # 9.6: nur wenn eingerichtet (Deploy-Key + Quelle)
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle: nicht (vollständig) aktualisiert – Details: $0 fdroid status"; }   # 9.6: nur wenn eingerichtet (ghostnode fdroid init)
+        sa_installed && { sa_update || warn "Social API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
         { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
         want web && { dpkg -s fonts-dejavu-core >/dev/null 2>&1 || apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true; }   # Schrift für Poster-Platzhalter
         want web && [ "$RUN_MODE" = systemd ] && setup_live
@@ -10525,6 +11369,7 @@ case "$CMD" in
     mail|mailserver) cmd_mail ;;
     firewall|fw) cmd_firewall ;;
     fdroid|f-droid) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_fdroid ;;
+    socialapi|social-api) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_socialapi ;;
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
     cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;

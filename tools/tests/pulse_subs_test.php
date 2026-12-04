@@ -55,7 +55,10 @@ t(count($f) === 1 && $f[0]['id'] === 'reddit:t3_erp111', 'alter Name VRchatERP f
 $err = ''; try { np_feed('gibtsnicht', 'new'); } catch (RuntimeException $e) { $err = $e->getMessage(); }
 t($err === 'Unbekannter Subreddit.', 'unbekannter Subreddit im Feed');
 
-// RSS
+// RSS – 9.6: ohne offiziellen Reddit-Zugang abgeschaltet (Open RSS erlaubt keine Weitergabe)
+putenv('REDDIT_CLIENT_ID'); putenv('REDDIT_CLIENT_SECRET');
+t(np_rss_response('vrchat')[0] === 503, 'RSS: ohne offiziellen Reddit-Zugang abgeschaltet (503)');
+set_setting('np_rss_public', '1');   // freigegeben (Erlaubnis) – Inhalt wie bisher
 [$code, $xml, $ct] = np_rss_response('vrchat');
 t($code === 200 && str_starts_with($ct, 'application/rss+xml'), 'RSS 200 mit Content-Type');
 $d = simplexml_load_string($xml);

@@ -93,7 +93,8 @@ $html = sv_mastodon_card($st);
 t(str_contains($html, 'href="https://social.site.test"') && str_contains($html, 'Mastodon öffnen') && str_contains($html, 'social.site.test') && !str_contains($html, '<script>') && str_contains($html, 'v4.7.6&lt;script&gt;'), 'Admin-Karte: Adresse, Version (maskiert), Link');
 t(str_contains($html, 'mit Freigabe') && str_contains($html, 'social.access') && str_contains($html, 'ohne Medien'), 'Admin-Karte: Registrierung, Anmeldung mit GhostNode, Backup-Umfang');
 t(substr_count($html, '● läuft') === 5 && substr_count($html, '● aus') === 1 && str_contains($html, 'Hintergrund (Sidekiq)'), 'Admin-Karte: Dienst + Container einzeln (läuft/aus)');
-t(!preg_match('/<form|<button|method=|name="action"/i', $html) && str_contains($html, 'class="panel sv-mastodon sz-m"'), 'Admin-Karte: nur Anzeige (keine Aktionen), Kartengröße sz-m');
+$main = explode('sv-mastodon-gate', $html)[0];   // 9.6: die zweite Karte (Rollen/Alter/Sperrliste) hat Einstellungen – die Haupt-Karte bleibt reine Anzeige
+t(!preg_match('/<form|<button|method=|name="action"/i', $main) && str_contains($html, 'class="panel sv-mastodon sz-m"'), 'Admin-Karte: nur Anzeige (keine Aktionen), Kartengröße sz-m');
 t(sv_mastodon_card(null) === '' && sv_mastodon_card(['installed' => false]) === '', 'Admin-Karte: unsichtbar ohne Mastodon');
 $bad = sv_mastodon_card(['installed' => true, 'url' => 'javascript:alert(1)', 'domain' => '<b>x</b>', 'registrations' => 'irgendwas']);
 t(!str_contains($bad, 'href=') && !str_contains($bad, '<b>x') && str_contains($bad, '>?<') && str_contains($bad, '>–<'), 'Admin-Karte: kein Link mit fremdem Schema, unbekannte Werte als „?“/„–“');

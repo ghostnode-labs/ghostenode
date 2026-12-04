@@ -512,3 +512,21 @@ Backup, Zertifikat, API; Rückrollen bei belegten Ports/Startfehler), `mailcow.c
 Zertifikat + Hook, nginx (kein API-Schlüssel von außen, ohne Zertifikat keine Freigabe), Start-Passwort ersetzt, Geheimnisse nie auf dem Bildschirm/in
 Befehlszeilen, alter Stack nur angehalten und durch keinen anderen Befehl wieder gestartet, Firewall (System-Ports, Docker-Kette), System-Mails über
 no-reply@, Übernahme alter Mails (nur lesen), Entfernen ohne Datenverlust.
+
+## Social API (`server/socialapi/`, Rolle `ghostnode socialapi`, Nexus Pulse)
+
+Nur Attrappen: die Plattformen sind nachgebildete Antworten, Redis ist ein kleiner Nachbau auf `127.0.0.1`, `systemctl`/`curl` sind
+Shell-Attrappen – kein Netz, keine echten Konten, kein echter Dienst:
+
+```bash
+(cd server/socialapi && npm test)               # node:test: Modelle, Zwischenspeicher, Abrufe nach außen, Schlüssel/Rechte, 18+, Grauzone, alle Anbieter
+bash tools/tests/socialapi_root_test.sh         # Block „gn-socialapi“; läuft auch am Ende von tools/tests/server_root_test.sh mit
+php tools/tests/pulse_social_test.php           # SQLite
+php my.php tools/tests/pulse_social_test.php    # gleiche Tests gegen ein lokales Test-MySQL
+```
+
+Geprüft werden u. a.: ohne Schlüssel kein Abruf; 18+ nur mit Recht `adult` und `adult=1`, Not-Aus (überlebt Neustart, unlesbar ⇒ aus);
+Grauzonen-Wege nur mit Recht `grauzone` (auch nicht aus dem Zwischenspeicher der Besitzerin); nur öffentliche https-Adressen, Weiterleitungen
+einzeln geprüft, Zugangsdaten nie an fremde Rechner; nichts Geheimes in Antworten/Status/Protokoll; Tagesbudgets (X, YouTube-Suche);
+Root-Script: nur 127.0.0.1, im Dienst nur SHA-256 der Schlüssel, Schlüssel nie auf Bildschirm/argv, Rechte der Dateien, fehlerhafter Code wird
+nicht eingespielt; Pulse: gleiches Format wie bisher, Rückfall auf den bisherigen Weg, nie der Besitzerin-Schlüssel im gemeinsamen Speicher.

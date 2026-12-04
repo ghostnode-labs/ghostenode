@@ -24,6 +24,9 @@ require_once __DIR__ . '/inc/modules/nexuspulse.php';
 function np_rss_response(string $key): array {
     $e = preg_match('/^[a-z0-9_]{2,21}$/', $key) ? np_sub($key) : null;
     if (!$e || $e['adult']) return [404, 'Nicht gefunden.', 'text/plain; charset=utf-8'];   // 18+ nie öffentlich, auch nicht abgeschaltete/unbekannte verraten
+    // 9.6 (Besitzerin, 2026-12-04): Open RSS verbietet die Weitergabe der Feeds – öffentlicher Ausgang nur mit offiziellem Reddit-Zugang
+    // oder wenn die Besitzerin ihn nach schriftlicher Erlaubnis ausdrücklich freigibt (Einstellung np_rss_public = 1)
+    if (!np_reddit_api() && setting('np_rss_public', '0') !== '1') return [503, 'Der öffentliche RSS-Ausgang ist abgeschaltet, bis ein offizieller Reddit-Zugang eingerichtet ist.', 'text/plain; charset=utf-8'];
     try { $items = np_feed($e['key'], 'new'); } catch (Throwable $ex) { return [502, 'Reddit gerade nicht erreichbar.', 'text/plain; charset=utf-8']; }
     if (!function_exists('mk_base_url')) require_once __DIR__ . '/inc/modules/market.php';
     $self = (function_exists('mk_base_url') ? rtrim(mk_base_url(), '/') : '') . '/nexuspulse.php?rss=' . $e['key'];

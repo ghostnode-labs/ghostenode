@@ -88,7 +88,9 @@ function role_permissions(int $role_id, bool $is_system = false): array {
     if ($is_system) return array_keys(PERMISSIONS);
     $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?');
     $st->execute([$role_id]);
-    return array_values(array_intersect($st->fetchAll(PDO::FETCH_COLUMN), array_keys(PERMISSIONS)));
+    $p = array_values(array_intersect($st->fetchAll(PDO::FETCH_COLUMN), array_keys(PERMISSIONS)));
+    if (in_array('system.manage', $p, true) && !in_array('status.manage', $p, true)) $p[] = 'status.manage';   // 9.6: Status-Hinweise erbt von „System“
+    return $p;
 }
 
 /** Angemeldeter Benutzer (Array) oder null */
