@@ -402,8 +402,8 @@ Abrufe werden zusammengelegt. Laufzeiten in Sekunden (änderbar: `SOCIALAPI_TTL_
 
 Regeln dazu (Hauptregel der Besitzerin, Skill `model-routing`): die schwierigste Dimension entscheidet, nie die Größe. Aufteilung als
 „Sandwich“ – starke Stufe schreibt die Vorgabe, günstige führt aus, starke nimmt ab. Meldet eine Stufe „unsicher“ oder scheitert sie,
-geht es eine Stufe höher (Sonnet → Opus → Fable) und der gescheiterte Versuch wird mitgegeben. Fable direkt nur für sehr lange Arbeit
-über mehrere Systeme zugleich (z. B. Bot + Webseite + App in einem Zug).
+geht es eine Stufe höher (Sonnet → Opus) und der gescheiterte Versuch wird mitgegeben. Fable nie (Regel der Besitzerin vom 2026-12-04);
+nur wenn Opus klar an Grenzen stößt, und dann erst nach Rückfrage.
 
 ---
 
@@ -411,7 +411,7 @@ geht es eine Stufe höher (Sonnet → Opus → Fable) und der gescheiterte Versu
 
 1. **Reddit-Zugang.** Empfehlung: den Antrag nach Reddits „Responsible Builder Policy“ stellen (nicht kommerziell, nur lesen, kleine
    Zahl an Subreddits) – das ist der einzige Weg „für alle“. Bis dahin läuft Reddit im Dienst nur für dich.
-2. **Open RSS.** Die Bedingungen verbieten das Weitergeben in Apps, Chats und Webseiten. Empfehlung: bei Open RSS schriftlich
+2. **Open RSS – Weitergabe verboten, deshalb nur Schlüssel der Besitzerin im Dienst.** Die Bedingungen verbieten das Weitergeben in Apps, Chats und Webseiten. Darum ist der Open-RSS-Weg im Dienst Grauzone: Vorgabe `SOCIALAPI_REDDIT_OPENRSS=besitzerin`, erreichbar nur mit dem Besitzerin-Schlüssel (Recht `grauzone`); der normale Web-/Bot-Schlüssel bekommt dort `grauzone_only`. Empfehlung: bei Open RSS schriftlich
    anfragen (Zweck: nicht kommerzielle Community, 10-Minuten-Speicher). Mit Erlaubnis `SOCIALAPI_REDDIT_OPENRSS=alle`. **Und:**
    entscheiden, ob der heutige Pulse-Weg über Open RSS (App, Widget, öffentlicher RSS-Ausgang) bis dahin an bleibt – er ist hier
    unverändert.
