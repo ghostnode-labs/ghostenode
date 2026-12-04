@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+'use strict';
+/*
+ * Mastodon (und API-gleiche Server) über die REST-API der jeweiligen Instanz – offiziell, für alle.
+ * Endpunkte nach docs.joinmastodon.org/methods (accounts/lookup, accounts/:id/statuses, statuses/:id, timelines/tag/:hashtag,
+ * api/v2/search). Eigene Umsetzung. Weitergegeben wird nur, was öffentlich ist (visibility public/unlisted) – auch mit Token.
+ * Fremde Instanz = fremder Rechnername: der Abruf läuft immer über lib/upstream.js (nur https, nur öffentliche Adressen).
+ */
+const M = require('../model');
+const { HOST } = require('../config');
+
+const NAME = /^[A-Za-z0-9_]{1,30}$/, TAG = /^[\p{L}\p{N}_]{1,60}$/u, SID = /^[0-9A-Za-z]{1,40}$/;
+
+module.exports = function create({ cfg, http, kv }) {
+    const c = cfg.mastodon;
+    function host(h) {
+        h = String(h || c.defaultHost || '').toLowerCase();
+        if (!h) throw M.err(400, 'bad_request', 'Instanz fehlt (name@instanz) – es ist keine eigene Instanz eingestellt.');
+        if (!HOST.test(h)) throw M.err(400, 'bad_request', 'Ungültige Instanz.');
+        if (c.hosts.length && !c.hosts.includes(h) && h !== c.defaultHost) throw M.err(403, 'forbidden', 'Diese Instanz ist nicht freigegeben.');
+        return h;
+    }
+    async function get(h, path) {
+        const headers = c.token && h === c.defaultHost ? { Authorization: 'Bearer ' + c.token } : {};
+        return (await http('mastodon', 'https://' + h + path, { headers })).data;
+    }
+    const pub = s => s && (s.visibility === 'public' || s.visibility === 'unlisted');
+    function userOf(a, h) {
+        const acct = String(a.acct || a.username || ''), full = acct.includes('@') ? acct : acct + '@' + h;
+        return M.user({ provider: 'mastodon', id: full.toLowerCase(), handle: '@' + full, name: a.display_name || a.username, url: a.url, description: M.htmlToText(a.note, 2000), avatar: a.avatar_static || a.avatar, banner: a.header_static || a.header,
+            followers: a.followers_count, following: a.following_count, posts: a.statuses_count, nsfw: false, created_at: a.created_at, platform: { bot: a.bot === true, locked: a.locked === true, instance: h } });
+    }
+    function postOf(s, h) {
+        if (!pub(s)) return null;
+        const a = s.account || {}, acct = String(a.acct || ''), full = acct.includes('@') ? acct : acct + '@' + h;
+        const types = { image: 'image', gifv: 'gif', video: 'video', audio: 'audio' };
+        return M.post({
+            provider: 'mastodon', id: String(s.id) + '@' + h, url: s.url || s.uri,
+            author: { id: full.toLowerCase(), handle: '@' + full, name: a.display_name || a.username, url: a.url, avatar: a.avatar_static || a.avatar },
+            title: s.spoiler_text, description: M.htmlToText(s.content),
+            media: (s.media_attachments || []).map(m => M.media(types[m.type] || 'link', m.url || m.remote_url, { preview: m.preview_url, alt: m.description, width: m.meta && m.meta.original && m.meta.original.width, height: m.meta && m.meta.original && m.meta.original.height })),
+            likes: s.favourites_count, comments: s.replies_count, shares: s.reblogs_count, nsfw: s.sensitive === true, created_at: s.created_at, source: '@' + full, lang: s.language,
+            platform: { visibility: s.visibility, instance: h, nsfw_known: true },
+        });
+    }
+    async function accountId(name, h) {
+        const k = 'masto-id|' + h + '|' + name.toLowerCase(), hit = await kv.get(k);
+        if (hit) return hit;
+        const a = await get(h, '/api/v1/accounts/lookup?acct=' + encodeURIComponent(name));
+        if (!a || !SID.test(String(a.id))) throw M.err(404, 'not_found', 'Konto nicht gefunden.');
+        await kv.set(k, String(a.id), 3600);
+        return String(a.id);
+    }
+    function parse(src) {   // „name@instanz“, „@name@instanz“, „name“ (eigene Instanz), „tag:wort@instanz“
+        src = String(src || '').trim();
+        const tag = /^(tag:|#)/i.test(src); if (tag) src = src.replace(/^(tag:|#)/i, '');
+        const parts = src.replace(/^@/, '').split('@');
+        if (parts.length > 2 || !(tag ? TAG : NAME).test(parts[0])) throw M.err(400, 'bad_request', tag ? 'Ungültiger Hashtag.' : 'Ungültiges Mastodon-Konto (name@instanz).');
+        return { tag, name: tag ? parts[0].toLowerCase() : parts[0], host: host(parts[1]) };
+    }
+    return {
+        id: 'mastodon', label: 'Mastodon', verdict: 'offiziell',
+        status() { const on = c.on; return { enabled: on, mode: on ? 'rest' : '', grey: false, caps: { feed: on, post: on, user: on, search: on, autocomplete: on },
+            hint: on ? 'REST-API je Instanz' + (c.defaultHost ? ', eigene Instanz ' + c.defaultHost : '') + (c.hosts.length ? ', nur freigegebene Instanzen' : '') : 'abgeschaltet (SOCIALAPI_MASTODON=0)' }; },
+        key(type, id) {
+            if (type === 'feed' || type === 'user') { const p = parse(id); if (type === 'user' && p.tag) throw M.err(400, 'bad_request', 'Ein Hashtag ist kein Profil.'); return (p.tag ? 'tag:' : '') + p.name.toLowerCase() + '@' + p.host; }
+            if (type === 'post') { const m = /^([0-9A-Za-z]{1,40})(?:@(.+))?$/.exec(String(id || '')); if (!m) throw M.err(400, 'bad_request', 'Ungültige Beitrags-ID (erwartet <id>@<instanz>).'); return m[1] + '@' + host(m[2]); }
+            if (type === 'search') return host(id);
+            return String(id || '');
+        },
+        sorts: ['new'],
+        async feed(src, { limit, cursor }) {
+            const p = parse(src), max = SID.test(cursor || '') ? '&max_id=' + cursor : '';
+            const l = p.tag ? await get(p.host, '/api/v1/timelines/tag/' + encodeURIComponent(p.name) + '?limit=' + Math.min(40, limit) + max)
+                : await get(p.host, '/api/v1/accounts/' + await accountId(p.name, p.host) + '/statuses?exclude_replies=true&exclude_reblogs=true&limit=' + Math.min(40, limit) + max);
+            if (!Array.isArray(l)) throw M.err(502, 'upstream_error', 'Mastodon: unerwartete Antwort.');
+            return { items: l.map(s => postOf(s, p.host)).filter(Boolean), cursor: l.length ? M.text(String(l[l.length - 1].id), 40) : '' };
+        },
+        async post(id) {
+            const [sid, h] = id.split('@'), s = await get(h, '/api/v1/statuses/' + sid), p = s && postOf(s, h);
+            if (!p) throw M.err(404, 'not_found', 'Beitrag nicht gefunden oder nicht öffentlich.');
+            return { item: p };
+        },
+        async user(id) {
+            const p = parse(id), a = await get(p.host, '/api/v1/accounts/lookup?acct=' + encodeURIComponent(p.name));
+            if (!a || !a.id) throw M.err(404, 'not_found', 'Konto nicht gefunden.');
+            if (a.suspended) throw M.err(410, 'gone', 'Konto ist gesperrt.');
+            return { item: userOf(a, p.host) };
+        },
+        async search(q, { type, limit, source }) {
+            const h = host(source);
+            if (type !== 'users' && !(c.token && h === c.defaultHost)) throw M.err(501, 'not_supported', 'Beiträge durchsuchen geht bei Mastodon nur mit Zugang auf der eigenen Instanz – Konten suchen: type=users.');
+            const j = await get(h, '/api/v2/search?limit=' + Math.min(40, limit) + '&type=' + (type === 'users' ? 'accounts' : 'statuses') + '&q=' + encodeURIComponent(q)) || {};
+            return { items: type === 'users' ? (j.accounts || []).map(a => userOf(a, h)) : (j.statuses || []).map(s => postOf(s, h)).filter(Boolean) };
+        },
+        async autocomplete(q, { source } = {}) {
+            const h = host(source), j = await get(h, '/api/v2/search?limit=8&type=accounts&q=' + encodeURIComponent(q)) || {};
+            return { items: (j.accounts || []).filter(a => a && a.acct).map(a => { const full = String(a.acct).includes('@') ? a.acct : a.acct + '@' + h; return M.suggestion({ provider: 'mastodon', kind: 'user', value: full, label: (a.display_name ? a.display_name + ' · ' : '') + '@' + full, followers: a.followers_count, avatar: a.avatar_static || a.avatar }); }) };
+        },
+    };
+};

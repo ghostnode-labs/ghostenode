@@ -1,0 +1,13 @@
+{
+  "name": "ghostnode-socialapi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GhostNode Social API – one cached, uniform internal API in front of external social platforms",
+  "license": "AGPL-3.0-only",
+  "main": "app.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node app.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.js\""
+  }
+}

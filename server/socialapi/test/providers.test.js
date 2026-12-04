@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+'use strict';
+/* Anbieter: Abruf-Adressen, Umsetzung ins einheitliche Modell, 18+-Kennzeichen, Gelöschtes, Budgets. Antworten sind erfundene Beispiele. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { mk, KEYS } = require('./helpers');
+
+const urls = s => s.calls.map(c => c.url);
+
+test('Reddit (offizielle API): Anmeldung, Medien, Profil, Suche, Vorschläge', async () => {
+    const post = { kind: 't3', data: { id: 'g1', title: 'Galerie', author: 'anna', permalink: '/r/VRChat/comments/g1/x/', subreddit: 'VRChat', score: 10, num_comments: 3, created_utc: 1796385600, over_18: false,
+        is_gallery: true, gallery_data: { items: [{ media_id: 'm1' }, { media_id: 'm2' }] }, media_metadata: { m1: { e: 'Image', s: { u: 'https://preview.redd.it/1.jpg?s=1', x: 800, y: 600 } }, m2: { e: 'AnimatedImage', s: { gif: 'https://i.redd.it/2.gif', x: 10, y: 10 } } }, link_flair_text: 'Hilfe' } };
+    const video = { kind: 't3', data: { id: 'v1', title: 'Video', author: '[deleted]', permalink: '/r/VRChat/comments/v1/x/', subreddit: 'VRChat', is_video: true, media: { reddit_video: { fallback_url: 'https://v.redd.it/x/DASH_720.mp4', width: 1280, height: 720 } } } };
+    const link = { kind: 't3', data: { id: 'l1', title: 'Link', author: 'bob', permalink: '/r/VRChat/comments/l1/x/', subreddit: 'VRChat', url: 'https://example.org/artikel', over_18: true } };
+    const s = mk({ env: { REDDIT_CLIENT_ID: 'id', REDDIT_CLIENT_SECRET: 'sec' }, routes: [
+        ['https://www.reddit.com/api/v1/access_token', (u, o) => { assert.equal(o.method, 'POST'); assert.ok(o.headers.Authorization.startsWith('Basic ')); assert.match(o.headers['User-Agent'], /ghostnode/i); return { json: { access_token: 'T', expires_in: 3600 } }; }],
+        [/\/r\/vrchat\/top/, { json: { data: { children: [post, video, link], after: null } } }],
+        [/\/user\/anna\/about/, { json: { data: { id: 'u1', name: 'Anna', created_utc: 1600000000, total_karma: 42, icon_img: 'https://styles.redditmedia.com/a.png', subreddit: { title: 'Anna A.', public_description: 'Hallo', subscribers: 7, over_18: false } } } }],
+        [/\/user\/gesperrt\/about/, { json: { data: { name: 'gesperrt', is_suspended: true } } }],
+        [/\/r\/vrchat\/search/, { json: { data: { children: [post] } } }],
+        [/subreddit_autocomplete_v2/, { json: { data: { children: [{ kind: 't5', data: { display_name: 'VRChat', subscribers: 300000, over18: false } }, { kind: 't5', data: { display_name: 'VRchatERP', subscribers: 5, over18: true } }] } } }]] });
+    let r = await s.get('/v1/reddit/feed/r%2FVRChat?sort=top&limit=5&adult=1');
+    assert.equal(r.status, 200);
+    assert.ok(urls(s).some(u => u === 'https://oauth.reddit.com/r/vrchat/top?raw_json=1&limit=5&t=week'));
+    assert.equal(s.calls[1].opt.headers.Authorization, 'Bearer T');
+    assert.deepEqual(r.body.items.map(i => i.id), ['g1', 'l1']);                         // gelöschter Autor fällt heraus
+    const g = r.body.items[0];
+    assert.deepEqual(g.media.map(m => [m.type, m.url]), [['image', 'https://preview.redd.it/1.jpg?s=1'], ['gif', 'https://i.redd.it/2.gif']]);
+    assert.deepEqual([g.url, g.author.handle, g.statistics.likes, g.statistics.comments, g.platform.flair, g.created_at], ['https://www.reddit.com/r/VRChat/comments/g1/x/', 'anna', 10, 3, 'Hilfe', '2026-12-04T12:00:00.000Z']);
+    assert.deepEqual([r.body.items[1].media[0].type, r.body.items[1].nsfw], ['link', true]);
+    await s.get('/v1/reddit/feed/vrchat?sort=top&limit=6&adult=1');
+    assert.equal(urls(s).filter(u => u.includes('access_token')).length, 1);             // Token wird wiederverwendet
+    r = await s.get('/v1/reddit/user/anna'); assert.deepEqual([r.body.item.handle, r.body.item.name, r.body.item.statistics.followers, r.body.item.platform.karma], ['Anna', 'Anna A.', 7, 42]);
+    assert.equal((await s.get('/v1/reddit/user/gesperrt')).status, 410);
+    r = await s.get('/v1/reddit/search?q=avatar&source=VRChat'); assert.equal(r.body.items.length, 1); assert.ok(urls(s).some(u => u.includes('/r/vrchat/search?restrict_sr=1') && u.endsWith('q=avatar')));
+    r = await s.get('/v1/reddit/autocomplete?q=vrc'); assert.deepEqual(r.body.items.map(i => i.value), ['VRChat']); assert.equal(r.body.adult_filtered, 1);
+    r = await s.get('/v1/reddit/autocomplete?q=vrc&adult=1'); assert.deepEqual(r.body.items.map(i => [i.value, i.nsfw]), [['VRChat', false], ['VRchatERP', true]]);
+    assert.deepEqual((await s.get('/v1/reddit/autocomplete?q=v')).body.items, []);       // ein Zeichen: kein Abruf
+});
+
+test('Bluesky: Profil, Feed ohne Reposts, Beitrag, 18+-Label, Suche verweigert', async () => {
+    const author = { did: 'did:plc:abcdefghijklmnopqrstuvwx', handle: 'anna.bsky.social', displayName: 'Anna', avatar: 'https://cdn.bsky.app/a.jpg' };
+    const p = (rkey, extra = {}) => Object.assign({ uri: 'at://' + author.did + '/app.bsky.feed.post/' + rkey, author, record: { text: 'Hallo ' + rkey, createdAt: '2026-12-01T10:00:00Z', langs: ['de'] }, likeCount: 4, replyCount: 1, repostCount: 2, quoteCount: 1 }, extra);
+    const s = mk({ routes: [
+        [/app\.bsky\.actor\.getProfile\?actor=anna\.bsky\.social/, { json: Object.assign({ description: 'Bio', followersCount: 10, followsCount: 3, postsCount: 99 }, author) }],
+        [/app\.bsky\.actor\.getProfile/, { status: 400, json: { error: 'InvalidRequest', message: 'Profile not found' } }],
+        [/app\.bsky\.feed\.getAuthorFeed/, { json: { cursor: '2026-11-30T00:00:00Z', feed: [
+            { post: p('3aaa', { embed: { $type: 'app.bsky.embed.images#view', images: [{ fullsize: 'https://cdn.bsky.app/img/full.jpg', thumb: 'https://cdn.bsky.app/img/t.jpg', alt: 'Bild', aspectRatio: { width: 4, height: 3 } }] } }) },
+            { post: p('3bbb'), reason: { $type: 'app.bsky.feed.defs#reasonRepost' } },
+            { post: p('3ccc', { labels: [{ val: 'porn' }], embed: { $type: 'app.bsky.embed.recordWithMedia#view', media: { $type: 'app.bsky.embed.video#view', playlist: 'https://video.bsky.app/x/playlist.m3u8', thumbnail: 'https://video.bsky.app/x/t.jpg' } } }) }] } }],
+        [/getPostThread.*3aaa/, { json: { thread: { $type: 'app.bsky.feed.defs#threadViewPost', post: p('3aaa') } } }],
+        [/getPostThread/, { json: { thread: { $type: 'app.bsky.feed.defs#notFoundPost', notFound: true } } }],
+        [/searchPosts/, { status: 403, text: '<html>nein</html>' }],
+        [/searchActorsTypeahead/, { json: { actors: [author] } }]] });
+    let r = await s.get('/v1/bluesky/user/@Anna.bsky.social'); assert.deepEqual([r.body.item.id, r.body.item.url, r.body.item.statistics.posts], [author.did, 'https://bsky.app/profile/anna.bsky.social', 99]);
+    assert.ok(s.calls[0].url.startsWith('https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=anna.bsky.social'));
+    assert.equal((await s.get('/v1/bluesky/user/weg.bsky.social')).status, 404);
+    r = await s.get('/v1/bluesky/feed/anna.bsky.social');
+    assert.deepEqual([r.body.items.map(i => i.id), r.body.adult_filtered, r.body.cursor], [[author.did + '/3aaa'], 1, '2026-11-30T00:00:00Z']);
+    const a = r.body.items[0];
+    assert.deepEqual([a.url, a.description, a.statistics.shares, a.lang, a.media[0].type, a.media[0].alt, a.media[0].width], ['https://bsky.app/profile/anna.bsky.social/post/3aaa', 'Hallo 3aaa', 3, 'de', 'image', 'Bild', 4]);
+    r = await s.get('/v1/bluesky/feed/anna.bsky.social?adult=1'); assert.deepEqual(r.body.items.map(i => [i.nsfw, i.media[0] && i.media[0].type]), [[false, 'image'], [true, 'video']]);
+    r = await s.get('/v1/bluesky/post/anna.bsky.social/3aaa'); assert.equal(r.body.item.id, author.did + '/3aaa');
+    assert.ok(urls(s).some(u => u.includes('uri=' + encodeURIComponent('at://anna.bsky.social/app.bsky.feed.post/3aaa'))));
+    assert.equal((await s.get('/v1/bluesky/post/' + encodeURIComponent('https://bsky.app/profile/anna.bsky.social/post/3zzz'))).status, 404);
+    r = await s.get('/v1/bluesky/search?q=vrchat'); assert.deepEqual([r.status, r.body.error.code], [502, 'provider_refused']);
+    r = await s.get('/v1/bluesky/autocomplete?q=ann'); assert.deepEqual(r.body.items.map(i => [i.kind, i.value]), [['user', 'anna.bsky.social']]);
+    assert.equal((await s.get('/v1/bluesky/feed/kein_handle')).status, 400);
+});
+
+test('Mastodon: eigene und fremde Instanz, nur Öffentliches, Token nur an die eigene Instanz', async () => {
+    const acct = { id: '109', username: 'anna', acct: 'anna', display_name: 'Anna', url: 'https://social.example.org/@anna', note: '<p>Bio <a href="https://x.example">Link</a></p>', avatar_static: 'https://social.example.org/a.png', followers_count: 5, following_count: 2, statuses_count: 12, created_at: '2024-01-01T00:00:00.000Z' };
+    const st = (id, extra = {}) => Object.assign({ id, url: 'https://social.example.org/@anna/' + id, visibility: 'public', content: '<p>Hallo <strong>Welt</strong></p><script>x()</script>', account: acct, created_at: '2026-12-01T09:00:00.000Z', favourites_count: 3, replies_count: 1, reblogs_count: 2, language: 'de', sensitive: false, spoiler_text: '',
+        media_attachments: [{ type: 'gifv', url: 'https://social.example.org/m.mp4', preview_url: 'https://social.example.org/m.png', description: 'Alt', meta: { original: { width: 320, height: 240 } } }] }, extra);
+    const s = mk({ env: { SOCIALAPI_MASTODON_DEFAULT: 'social.example.org', SOCIALAPI_MASTODON_TOKEN: 'MTOKEN' }, routes: [
+        [/^https:\/\/social\.example\.org\/api\/v1\/accounts\/lookup\?acct=anna$/, { json: acct }],
+        [/^https:\/\/social\.example\.org\/api\/v1\/accounts\/109\/statuses/, { json: [st('5'), st('4', { visibility: 'private' }), st('3', { visibility: 'direct' }), st('2', { sensitive: true, spoiler_text: 'CW' })] }],
+        [/^https:\/\/social\.example\.org\/api\/v1\/statuses\/4$/, { json: st('4', { visibility: 'private' }) }],
+        [/^https:\/\/fremd\.example\.net\/api\/v1\/timelines\/tag\/vrchat/, { json: [st('9', { account: Object.assign({}, acct, { acct: 'bob', username: 'bob' }) })] }],
+        [/^https:\/\/social\.example\.org\/api\/v2\/search/, { json: { accounts: [acct], statuses: [st('7')] } }]] });
+    let r = await s.get('/v1/mastodon/feed/anna?adult=1');
+    assert.deepEqual(r.body.items.map(i => i.id), ['5@social.example.org', '2@social.example.org']);   // privat/direkt nie
+    const a = r.body.items[0];
+    assert.deepEqual([a.description, a.author.handle, a.media[0].type, a.media[0].alt, a.statistics.likes, a.platform.visibility, r.body.cursor], ['Hallo Welt', '@anna@social.example.org', 'gif', 'Alt', 3, 'public', '2']);
+    assert.deepEqual([r.body.items[1].nsfw, r.body.items[1].title], [true, 'CW']);
+    assert.equal(s.calls[0].opt.headers.Authorization, 'Bearer MTOKEN');
+    assert.equal((await s.get('/v1/mastodon/feed/anna')).body.adult_filtered, 1);
+    assert.equal(s.calls.filter(c => c.url.includes('accounts/lookup')).length, 1);                  // Konto-ID gemerkt
+    r = await s.get('/v1/mastodon/post/4'); assert.equal(r.status, 404);                              // nicht öffentlich → gibt es für uns nicht
+    r = await s.get('/v1/mastodon/feed/' + encodeURIComponent('tag:VRChat@fremd.example.net'));
+    assert.deepEqual([r.body.source, r.body.items[0].id, r.body.items[0].author.handle], ['tag:vrchat@fremd.example.net', '9@fremd.example.net', '@bob@fremd.example.net']);
+    assert.equal(s.calls[s.calls.length - 1].opt.headers.Authorization, undefined);                   // Token nie an fremde Instanzen
+    r = await s.get('/v1/mastodon/user/anna'); assert.deepEqual([r.body.item.handle, r.body.item.description, r.body.item.statistics.followers], ['@anna@social.example.org', 'Bio Link', 5]);
+    r = await s.get('/v1/mastodon/search?q=hallo'); assert.equal(r.body.items[0].id, '7@social.example.org');
+    r = await s.get('/v1/mastodon/search?q=hallo&source=fremd.example.net'); assert.equal(r.status, 501);
+    r = await s.get('/v1/mastodon/autocomplete?q=an'); assert.equal(r.body.items[0].value, 'anna@social.example.org');
+    for (const bad of ['anna@127.0.0.1', 'anna@localhost', 'anna@a@b', 'an na', 'anna@intern']) assert.equal((await s.get('/v1/mastodon/feed/' + encodeURIComponent(bad))).status, 400, bad);
+    const only = mk({ env: { SOCIALAPI_MASTODON_HOSTS: 'social.example.org' } });
+    assert.equal((await only.get('/v1/mastodon/feed/anna@fremd.example.net')).status, 403);
+    assert.equal((await only.get('/v1/mastodon/feed/anna')).status, 400);                              // keine eigene Instanz eingestellt
+    assert.equal(only.calls.length, 0);
+});
+
+test('YouTube mit Schlüssel: Kanal, Uploads, Statistik, Altersbeschränkung, Such-Budget', async () => {
+    const CH = 'UC' + 'a'.repeat(22), vid = (id, extra = {}) => Object.assign({ id, snippet: { title: 'Video ' + id, description: 'Text', channelId: CH, channelTitle: 'Kanal', publishedAt: '2026-11-30T12:00:00Z', thumbnails: { high: { url: 'https://i.ytimg.com/vi/' + id + '/hq.jpg' } } }, statistics: { viewCount: '100', likeCount: '7', commentCount: '2' }, contentDetails: { duration: 'PT3M', contentRating: {} } }, extra);
+    let searches = 0;
+    const s = mk({ env: { YOUTUBE_API_KEY: 'YTKEY', SOCIALAPI_YOUTUBE_SEARCH_PER_DAY: '2' }, routes: [
+        [/youtube\/v3\/channels\?/, u => (u.includes('forHandle=%40kanal') || u.includes('id=' + CH) ? { json: { items: [{ id: CH, snippet: { title: 'Kanal', customUrl: '@kanal', description: 'Über', publishedAt: '2020-01-01T00:00:00Z', thumbnails: { default: { url: 'https://yt3.ggpht.com/a.jpg' } } }, statistics: { subscriberCount: '1000', videoCount: '20', viewCount: '5' }, contentDetails: { relatedPlaylists: { uploads: 'UU' + 'a'.repeat(22) } } }] } } : { json: { items: [] } })],
+        [/youtube\/v3\/playlistItems\?/, { json: { nextPageToken: 'NEXT', items: [{ contentDetails: { videoId: 'aaaaaaaaaa1' } }, { contentDetails: { videoId: 'bbbbbbbbbb2' } }, { contentDetails: { videoId: 'geloescht03' } }] } }],
+        [/youtube\/v3\/videos\?.*id=nichtda0000/, { json: { items: [] } }],
+        [/youtube\/v3\/videos\?/, { json: { items: [vid('aaaaaaaaaa1'), vid('bbbbbbbbbb2', { contentDetails: { contentRating: { ytRating: 'ytAgeRestricted' } } })] } }],
+        [/youtube\/v3\/search\?/, u => { searches++; return { json: { items: [{ id: { videoId: 'aaaaaaaaaa1' }, snippet: vid('x').snippet }] } }; }]] });
+    let r = await s.get('/v1/youtube/feed/@kanal?limit=3');
+    assert.deepEqual([r.body.mode, r.body.items.map(i => i.id), r.body.adult_filtered, r.body.cursor], ['api', ['aaaaaaaaaa1'], 1, 'NEXT']);
+    const v = r.body.items[0];
+    assert.deepEqual([v.url, v.title, v.statistics.views, v.statistics.likes, v.media[0].type, v.media[0].preview, v.author.url, v.platform.duration], ['https://www.youtube.com/watch?v=aaaaaaaaaa1', 'Video aaaaaaaaaa1', 100, 7, 'video', 'https://i.ytimg.com/vi/aaaaaaaaaa1/hq.jpg', 'https://www.youtube.com/channel/' + CH, 'PT3M']);
+    assert.ok(urls(s).every(u => u.includes('key=YTKEY') && u.startsWith('https://www.googleapis.com/youtube/v3/')));
+    r = await s.get('/v1/youtube/user/' + CH); assert.deepEqual([r.body.item.name, r.body.item.handle, r.body.item.statistics.followers], ['Kanal', '@kanal', 1000]);
+    assert.equal((await s.get('/v1/youtube/user/@gibtsnicht')).status, 404);
+    assert.equal((await s.get('/v1/youtube/post/nichtda0000')).status, 404);
+    r = await s.get('/v1/youtube/post/bbbbbbbbbb2'); assert.equal(r.body.error.code, 'adult_required');
+    assert.equal((await s.get('/v1/youtube/search?q=eins')).status, 200); assert.ok(urls(s).some(u => u.includes('safeSearch=strict')));
+    assert.equal((await s.get('/v1/youtube/search?q=eins')).body.cache.hit, true);
+    assert.equal((await s.get('/v1/youtube/search?q=zwei&adult=1')).status, 200); assert.ok(urls(s).some(u => u.includes('safeSearch=none')));
+    r = await s.get('/v1/youtube/search?q=drei'); assert.deepEqual([r.status, r.body.error.code], [429, 'budget_exhausted']); assert.equal(searches, 2);
+    assert.equal((await s.get('/v1/youtube/autocomplete?q=abc')).status, 501);
+    assert.equal((await s.get('/v1/youtube/feed/kein-kanal')).status, 400);
+});
+test('YouTube ohne Schlüssel: nur der öffentliche Kanal-Feed', async () => {
+    const CH = 'UC' + 'b'.repeat(22);
+    const feed = '<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom"><title>Kanal B</title>'
+        + '<entry><id>yt:video:ccccccccc03</id><yt:videoId>ccccccccc03</yt:videoId><title>Neu</title><link rel="alternate" href="https://www.youtube.com/watch?v=ccccccccc03"/><author><name>Kanal B</name></author><published>2026-12-03T10:00:00+00:00</published>'
+        + '<media:group><media:thumbnail url="https://i4.ytimg.com/vi/ccccccccc03/hqdefault.jpg" width="480" height="360"/><media:description>Beschreibung</media:description><media:community><media:starRating count="11" average="5.00"/><media:statistics views="250"/></media:community></media:group></entry></feed>';
+    const s = mk({ routes: [['https://www.youtube.com/feeds/videos.xml?channel_id=' + CH, { text: feed }]] });
+    const r = await s.get('/v1/youtube/feed/' + CH);
+    assert.deepEqual([r.body.mode, r.body.items.length], ['feed', 1]);
+    const v = r.body.items[0];
+    assert.deepEqual([v.id, v.title, v.description, v.statistics.views, v.statistics.likes, v.media[0].preview, v.created_at, v.platform.nsfw_known], ['ccccccccc03', 'Neu', 'Beschreibung', 250, 11, 'https://i4.ytimg.com/vi/ccccccccc03/hqdefault.jpg', '2026-12-03T10:00:00.000Z', false]);
+    assert.equal((await s.get('/v1/youtube/feed/@handle')).status, 501);
+    assert.equal((await s.get('/v1/youtube/post/ccccccccc03')).status, 501);
+    assert.equal((await mk({ env: { SOCIALAPI_YOUTUBE: '0' } }).get('/v1/youtube/feed/' + CH)).status, 503);
+});
+
+test('X: aus ohne Token; mit Token offizielle API, Tagesbudget wird eingehalten', async () => {
+    assert.equal((await mk().get('/v1/x/feed/ghostnode')).body.error.code, 'provider_not_configured');
+    const tw = id => ({ id, text: 'Text ' + id, author_id: '42', created_at: '2026-12-02T08:00:00.000Z', lang: 'de', possibly_sensitive: id === '1000000000000000002', public_metrics: { like_count: 9, reply_count: 1, retweet_count: 2, quote_count: 1 }, attachments: { media_keys: ['3_1'] } });
+    const inc = { users: [{ id: '42', username: 'GhostNode', name: 'Ghost Node', profile_image_url: 'https://pbs.twimg.com/a.jpg' }], media: [{ media_key: '3_1', type: 'photo', url: 'https://pbs.twimg.com/media/x.jpg', width: 100, height: 50 }] };
+    const s = mk({ env: { X_BEARER_TOKEN: 'XB', SOCIALAPI_X_DAILY_READS: '22' }, routes: [
+        [/api\.x\.com\/2\/users\/by\/username\/ghostnode\?/, { json: { data: { id: '42', username: 'GhostNode', name: 'Ghost Node', public_metrics: { followers_count: 50, following_count: 5, tweet_count: 500 }, created_at: '2020-05-05T00:00:00.000Z' } } }],
+        [/api\.x\.com\/2\/users\/by\/username\//, { json: { errors: [{ type: 'https://api.twitter.com/2/problems/resource-not-found', detail: 'Could not find user' }] } }],
+        [/api\.x\.com\/2\/users\/42\/tweets\?/, { json: { data: [tw('1000000000000000001'), tw('1000000000000000002')], includes: inc, meta: { next_token: 'NT' } } }],
+        [/api\.x\.com\/2\/tweets\/1000000000000000001\?/, { json: { data: tw('1000000000000000001'), includes: inc } }]] });
+    let r = await s.get('/v1/x/feed/@GhostNode?limit=50');
+    assert.equal(r.status, 200);
+    assert.ok(urls(s)[1].includes('max_results=20&exclude=retweets,replies'));                         // Seitengröße gedeckelt (Kosten)
+    assert.equal(s.calls[0].opt.headers.Authorization, 'Bearer XB');
+    assert.deepEqual([r.body.items.map(i => i.id), r.body.adult_filtered, r.body.cursor], [['1000000000000000001'], 1, 'NT']);
+    const t = r.body.items[0];
+    assert.deepEqual([t.url, t.author.handle, t.statistics.shares, t.media[0].type, t.media[0].url], ['https://x.com/GhostNode/status/1000000000000000001', '@GhostNode', 3, 'image', 'https://pbs.twimg.com/media/x.jpg']);
+    assert.deepEqual((await s.get('/v1/status')).body.providers.find(p => p.id === 'x').budget, { used: 3, limit: 22 });   // 1 Profil + 2 Beiträge
+    assert.equal((await s.get('/v1/x/user/ghostnode')).body.item.statistics.followers, 50);            // aus der Ablage, kostet nichts
+    assert.equal((await s.get('/v1/x/post/1000000000000000001')).status, 200);
+    assert.equal((await s.get('/v1/x/user/niemand')).status, 404);                                     // nichts geliefert → nichts verbucht
+    const before = s.calls.length;
+    r = await s.get('/v1/x/feed/ghostnode?limit=19');                                                  // 4 + 19 > 22 → kein Abruf
+    assert.deepEqual([r.status, r.body.error.code, s.calls.length], [429, 'budget_exhausted', before]);
+    assert.equal((await s.get('/v1/x/feed/ghostnode?limit=50')).status, 200);                          // der gemerkte Stand bleibt nutzbar
+    s.clock.t += 86400000; assert.equal((await s.get('/v1/x/feed/ghostnode?limit=5')).status, 200);    // neuer Tag, neues Budget
+    assert.equal((await s.get('/v1/x/autocomplete?q=gh')).status, 501);
+    assert.equal((await s.get('/v1/x/post/abc')).status, 400);
+});
