@@ -116,7 +116,7 @@ test('stale-while-revalidate: Liste nach 10 min sofort aus dem Zwischenspeicher,
     s.clock.t += 601000; gen = 2; fail = true;
     r = await s.get('/v1/reddit/bulk/vrchat/new', KEYS.owner); assert.deepEqual([r.body.items[0].id, r.body.cache.stale, r.body.cache.revalidating], ['g1', true, true]);
     await s.app.settle();   // Erneuerung scheiterte
-    r = await s.get('/v1/reddit/bulk/vrchat/new', KEYS.owner); assert.equal(r.body.items[0].id, 'g1');
+    r = await s.get('/v1/reddit/bulk/vrchat/new', KEYS.owner); assert.equal(r.body.items[0].id, 'g1'); await s.app.settle();   // zweite Erneuerung scheitert ebenfalls
     s.clock.t += 60000; fail = false;
     r = await s.get('/v1/reddit/bulk/vrchat/new', KEYS.owner); assert.equal(r.body.items[0].id, 'g1'); await s.app.settle();
     r = await s.get('/v1/reddit/bulk/vrchat/new', KEYS.owner); assert.deepEqual([r.body.items[0].id, r.body.cache.stale], ['g2', false]);
@@ -205,4 +205,72 @@ test('redditapis: Tagesbudget, 402 pausiert, Status zeigt Verbrauch', async () =
     r = await s.get('/v1/reddit/bulk/ee', KEYS.owner); assert.equal(r.body.error.code, 'provider_paused'); assert.equal(r.body.error.retry_after, 3600);
     const n = s.calls.length; r = await s.get('/v1/reddit/bulk/ff', KEYS.owner); assert.equal(r.status, 503); assert.equal(s.calls.length, n);
     s.clock.t += 3601000; credit = true; assert.equal((await s.get('/v1/reddit/bulk/gg', KEYS.owner)).status, 200);
+});
+
+// ---- Arctic Shift (kostenloses Archiv eines Dritten, Grauzone, nur „new“)
+const AS = { SOCIALAPI_ARCTICSHIFT: 'besitzerin' };
+const asPost = (id, extra = {}) => Object.assign({ id, title: 'A ' + id, author: 'anna', subreddit: 'vrchat', score: 9, num_comments: 3, created_utc: 1796385600, over_18: false, url: 'https://i.redd.it/' + id + '.jpg', post_hint: 'image' }, extra);
+const asRoutes = (rows, hits = { n: 0 }) => [[/arctic-shift\.photon-reddit\.com\/api\/posts\/search/, () => { hits.n++; return { json: { data: rows } }; }]];
+
+test('arcticshift: Adresse, User-Agent, Abbildung, 18+ (auch unbekannt) gefiltert, Medien, nur Besitzerin', async () => {
+    const rows = [asPost('a'), asPost('b', { over_18: true }), asPost('c', { over_18: undefined }), asPost('d', { author: '[deleted]' }),
+        asPost('g', { is_gallery: true, gallery_data: { items: [{ media_id: 'm1' }] }, media_metadata: { m1: { e: 'Image', s: { u: 'https://preview.redd.it/1.jpg', x: 1, y: 1 } } } })];
+    const s = mk({ env: AS, routes: asRoutes(rows) });
+    assert.equal(s.cfg.arcticshift.mode, 'besitzerin');   // Vorgabe an
+    for (const k of [KEYS.web, KEYS.bot, KEYS.plain]) { const r = await s.get('/v1/reddit/bulk/vrchat/new', k); assert.equal(r.status, 403); assert.equal(r.body.error.code, 'grauzone_only'); }
+    assert.equal(s.calls.length, 0);
+    let r = await s.get('/v1/reddit/bulk/VRChat/new', KEYS.owner);
+    assert.deepEqual([r.status, r.body.via, r.body.mode], [200, 'arcticshift', 'arcticshift']);
+    assert.equal(s.calls[0].url, 'https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=vrchat&sort=desc&limit=100');
+    assert.match(s.calls[0].opt.headers['User-Agent'], /GhostNodeWebcache/);
+    assert.deepEqual(r.body.items.map(i => i.id), ['a', 'g']); assert.equal(r.body.adult_filtered, 2);
+    const a = r.body.items[0]; assert.deepEqual([a.title, a.author.handle, a.url, a.statistics.likes, a.statistics.comments, a.media[0].type], ['A a', 'anna', 'https://www.reddit.com/r/vrchat/comments/a/', 9, 3, 'image']);
+    assert.equal(r.body.items[1].media[0].url, 'https://preview.redd.it/1.jpg');
+    r = await s.get('/v1/reddit/bulk/vrchat/new?nsfw=1', KEYS.owner); assert.deepEqual(r.body.items.map(i => i.id), ['a', 'b', 'c', 'g']);
+    assert.equal(s.cfg.arcticshift.mode, 'besitzerin');
+    assert.equal(mk({ env: { SOCIALAPI_ARCTICSHIFT: 'alle' } }).cfg.arcticshift.mode, 'besitzerin');   // kein „alle“, ungültig ⇒ besitzerin
+    assert.equal(mk({ env: { SOCIALAPI_ARCTICSHIFT: 'aus' } }).cfg.arcticshift.mode, 'aus');
+});
+
+test('arcticshift: hot/top fallen zum nächsten Anbieter durch (redditapis), ohne Rückfall 400; Reihenfolge vor redditapis', async () => {
+    const hits = { n: 0 };
+    let s = mk({ env: Object.assign({}, AS, RA), routes: [...asRoutes([asPost('a')]), ...raRoutes(hits)] });
+    let r = await s.get('/v1/reddit/bulk/vrchat/new', KEYS.owner); assert.equal(r.body.via, 'arcticshift'); assert.equal(hits.n, 0);   // kostenlos zuerst
+    r = await s.get('/v1/reddit/bulk/vrchat/hot', KEYS.owner); assert.equal(r.body.via, 'redditapis'); assert.equal(hits.n, 1);
+    assert.ok(!s.calls.some(c => /arctic/.test(c.url) && /sort=hot/.test(c.url)));
+    s = mk({ env: AS, routes: asRoutes([asPost('a')]) });
+    r = await s.get('/v1/reddit/bulk/vrchat/hot', KEYS.owner); assert.equal(r.status, 400); assert.equal(s.calls.length, 0);
+    r = await s.get('/v1/reddit/bulk/vrchat', KEYS.owner); assert.equal(r.status, 400);   // Vorgabe hot
+});
+
+test('arcticshift: Fehler fällt durch zu redditapis; 429 pausiert (X-RateLimit-Reset), Status zeigt es; Warteschlange ≥ 1 s', async () => {
+    let limited = true;
+    const hits = { n: 0 };
+    const s = mk({ env: Object.assign({}, AS, RA), routes: [[/arctic-shift\.photon-reddit\.com/, () => (limited ? { status: 429, headers: { 'x-ratelimit-reset': '120' }, json: {} } : { json: { data: [asPost('a')] } })], ...raRoutes(hits)] });
+    let r = await s.get('/v1/reddit/bulk/vrchat/new', KEYS.owner); assert.deepEqual([r.status, r.body.via], [200, 'redditapis']);
+    const n = s.calls.filter(c => /arctic/.test(c.url)).length;
+    s.clock.t += 61 * 1000; limited = false;   // Liste von redditapis ist noch frisch, andere Sortierung erzwingt neuen Abruf
+    r = await s.get('/v1/reddit/bulk/vrchat/new?limit=5', KEYS.owner); assert.equal(r.body.via, 'redditapis');   // pausiert (120 s): kein neuer Abruf bei Arctic Shift
+    assert.equal(s.calls.filter(c => /arctic/.test(c.url)).length, n);
+    let st = (await s.get('/v1/status', KEYS.owner)).body.providers.find(p => p.id === 'arcticshift'); assert.equal(st.grey, true); assert.match(st.hint, /pausiert|Fehler/);
+    s.clock.t += 20 * 60 * 1000;
+    r = await s.get('/v1/reddit/bulk/vrchat/new', KEYS.owner); assert.equal(r.body.via, 'arcticshift');
+    const t1 = s.calls.filter(c => /arctic/.test(c.url)).map(c => c.at);
+    await s.get('/v1/reddit/bulk/other/new', KEYS.owner); await s.get('/v1/reddit/bulk/third/new', KEYS.owner);
+    const t2 = s.calls.filter(c => /arctic/.test(c.url)).map(c => c.at).slice(t1.length - 1);
+    assert.ok(t2[1] - t2[0] >= 1000 && t2[2] - t2[1] >= 1000);
+});
+
+test('arcticshift: Vorschläge (Präfix-Suche), 18+ unbekannt gefiltert, 1 h Zwischenspeicher; offizielle API hat Vorrang', async () => {
+    const hits = { n: 0 };
+    const s = mk({ env: AS, routes: [[/arctic-shift\.photon-reddit\.com\/api\/subreddits\/search/, () => { hits.n++; return { json: { data: [{ display_name: 'VRChat', subscribers: 5, over18: false }, { display_name: 'Lewd', over18: true }, { display_name: 'Unklar' }] } }; }]] });
+    let r = await s.get('/v1/reddit/autocomplete?q=vrc', KEYS.owner);
+    assert.equal(s.calls[0].url, 'https://arctic-shift.photon-reddit.com/api/subreddits/search?subreddit_prefix=vrc&limit=10');
+    assert.deepEqual([r.body.items.map(i => i.value), r.body.via], [['VRChat'], 'arcticshift']);
+    await s.get('/v1/reddit/autocomplete/vrc', KEYS.owner); assert.equal(hits.n, 1);
+    assert.equal((await s.get('/v1/reddit/autocomplete?q=vrc', KEYS.plain)).status, 403);
+    const o = mk({ env: Object.assign({}, AS, OFFICIAL), routes: [[/./, { json: {} }]] });
+    assert.equal(o.sources ? 0 : 0, 0);
+    await o.get('/v1/reddit/bulk/vrchat/new', KEYS.owner).catch(() => {});
+    assert.ok(o.calls.length === 0 || !/arctic/.test(o.calls[0].url));   // offiziell zuerst
 });

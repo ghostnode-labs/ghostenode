@@ -108,7 +108,7 @@ HEALTH=000; : > "$OUT"; sa_status >/dev/null 2>&1; has "$OUT" 'WARN antwortet ni
 # ---- zugang nur im Terminal; Befehl, Hilfe, Update-Haken
 : > "$OUT"; ( sa_zugang ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Bitte direkt im Terminal'; t $(( $? == 0 )) "zugang: nur im Terminal (keine Geheimnisse über Pipes/Cron)"
 : > "$OUT"; ( ARGS=(quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
-grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|reddit-direkt an|aus|status|redditapis an|aus|status\]' "$SCRIPT" && grep -q '^  webcache \[' "$SCRIPT" && grep -q 'socialapi|social-api|webcache)' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
+grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|reddit-direkt an|aus|status|redditapis an|aus|status|arcticshift an|aus|status\]' "$SCRIPT" && grep -q '^  webcache \[' "$SCRIPT" && grep -q 'socialapi|social-api|webcache)' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
 grep -q 'sa_installed && { sa_update || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update aktualisiert die Social API (nur wenn eingerichtet)"
 ! sed -n '/^# >>> gn-socialapi/,/^# <<< gn-socialapi/p' "$SCRIPT" | grep -v '^#' | grep -qE 'nginx|proxy_vhost|ufw|0\.0\.0\.0'; t $(( $? == 0 )) "kein nginx-Block, keine Firewall-Öffnung: der Dienst bleibt intern"
 
@@ -132,6 +132,17 @@ is "$R" "besitzerin aus aus 500" "Dienst liest die Webcache-Einstellungen (reddi
 sed -i "s/^SOCIALAPI_REDDITAPIS='.*'\$/SOCIALAPI_REDDITAPIS=''/" "$E"
 R=$(set -a; . "$E"; set +a; node -e 'console.log(require(process.argv[1]+"/lib/config").load().redditapis.mode)' "$SA_DIR" 2>&1); is "$R" "besitzerin" "redditapis: leer + Schlüssel ⇒ besitzerin (nie alle)"
 
+# ---- Arctic Shift (Grauzone, kostenlos, nur Besitzerin): Vorgabe besitzerin, an/aus/status, kein „alle“
+has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$"; t $(( $? == 0 )) "arcticshift: Vorgabe besitzerin"
+: > "$LOG"; ( ARGS=(arcticshift aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_ARCTICSHIFT='aus'\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "arcticshift aus → Dienst neu gestartet"
+( ARGS=(arcticshift an); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$"; t $(( $? == 0 )) "arcticshift an → besitzerin"
+( ARGS=(arcticshift aus); cmd_socialapi ) >/dev/null 2>&1; : > "$OUT"; ( ARGS=(arcticshift alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht' && has "$E" "^SOCIALAPI_ARCTICSHIFT='aus'\$"; t $(( $? == 0 )) "arcticshift alle: abgelehnt, Wert unverändert"
+( ARGS=(arcticshift status); cmd_socialapi ) > "$T/as.txt" 2>&1; grep -q 'arcticshift: aus' "$T/as.txt"; t $(( $? == 0 )) "arcticshift status zeigt den Modus"
+( ARGS=(arcticshift quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_ARCTICSHIFT='aus'\$"; t $(( $? == 0 )) "arcticshift: ungültiger Unterbefehl ändert nichts"
+R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log(c.arcticshift.mode)' "$SA_DIR" 2>&1); is "$R" "aus" "Dienst liest SOCIALAPI_ARCTICSHIFT"
+grep -q 'arcticshift)' "$SCRIPT" && grep -q 'reddit-direkt redditapis arcticshift' "$SCRIPT"; t $(( $? == 0 )) "arcticshift: Befehl und Vervollständigung"
+( ARGS=(arcticshift an); cmd_socialapi ) >/dev/null 2>&1
+
 # ---- reddit: erste Beiträge über den Webcache, Schlüssel nur über stdin, nie auf Bildschirm/Befehlszeile; --nsfw nur mit Absicht
 : > "$LOG"; ( ARGS=(reddit VRChat neu); cmd_socialapi ) > "$T/reddit.txt" 2>&1
 grep -q 'Hallo Welt' "$T/reddit.txt" && grep -q 'u/u1 · 42 Punkte · https://www.reddit.com/r/VRChat/comments/abc/x/' "$T/reddit.txt"; t $(( $? == 0 )) "reddit: Titel, Autorin, Punkte, Link"
@@ -141,7 +152,7 @@ grep -q "Authorization: Bearer $O" "$T/curl.cfg" && ! grep -qF "$O" "$LOG" "$T/r
 grep -q '/v1/reddit/bulk/VRChat/top?nsfw=1&limit=10' "$LOG"; t $(( $? == 0 )) "reddit: --nsfw → nsfw=1, r/-Vorsatz entfernt"
 : > "$OUT"; ( ARGS=(reddit "a;b"); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi reddit'; t $(( $? == 0 )) "reddit: ungültiger Name abgelehnt"
 REDDIT_REPLY='{"ok":false,"error":{"code":"provider_not_configured"}}'; ( ARGS=(reddit VRChat); cmd_socialapi ) > "$T/reddit.txt" 2>&1; grep -q 'keine Quelle eingerichtet' "$T/reddit.txt"; t $(( $? == 0 )) "reddit: Fehler des Dienstes auf Deutsch"
-grep -q 'reddit reddit-direkt redditapis' "$SCRIPT" && grep -q '"neu hot top --nsfw"' "$SCRIPT"; t $(( $? == 0 )) "reddit: Vervollständigung"
+grep -q 'reddit reddit-direkt redditapis arcticshift' "$SCRIPT" && grep -q '"neu hot top --nsfw"' "$SCRIPT"; t $(( $? == 0 )) "reddit: Vervollständigung"
 
 # ---- remove: Dienst, Code, Zwischenspeicher, Schlüssel der Aufrufer weg – Zugänge bleiben
 touch "$SA_DATA/cache.sqlite" "$SA_DATA/panic.json"; : > "$LOG"

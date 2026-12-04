@@ -106,7 +106,7 @@ function createUpstream({ transport = httpsTransport, now = Date.now, log = () =
         } catch (e) { failed(key); throw e instanceof ApiError ? e : err(502, 'upstream_error', 'Plattform nicht erreichbar.'); }
         const s = res.status, h = res.headers || {};
         if (s === 429 || s === 503) {
-            const ra = Math.min(900, Math.max(30, parseInt(h['retry-after'], 10) || 60));
+            const ra = Math.min(900, Math.max(30, parseInt(h['retry-after'] || h['x-ratelimit-reset'], 10) || 60));
             trip(key, ra * 1000);
             throw err(s === 429 ? 429 : 503, s === 429 ? 'upstream_budget' : 'provider_paused', 'Plattform bremst gerade – später erneut.', { retry_after: ra });
         }

@@ -10,6 +10,7 @@ const { createApp } = require('../lib/server');
 const KEYS = { web: 'web-' + 'a'.repeat(40), bot: 'bot-' + 'b'.repeat(40), owner: 'own-' + 'c'.repeat(40), plain: 'pln-' + 'd'.repeat(40) };
 const hash = k => crypto.createHash('sha256').update(k).digest('hex');
 const ENV = {
+    SOCIALAPI_ARCTICSHIFT: 'aus',   // Vorgabe im Dienst: besitzerin; Tests schalten es nur dort an, wo sie es prüfen
     SOCIALAPI_CLIENT_WEB: 'read,adult,panic:' + hash(KEYS.web), SOCIALAPI_CLIENT_BOT: 'read,adult:' + hash(KEYS.bot),
     SOCIALAPI_CLIENT_OWNER: 'read,adult,grauzone,admin:' + hash(KEYS.owner), SOCIALAPI_CLIENT_PLAIN: 'read:' + hash(KEYS.plain),
 };
