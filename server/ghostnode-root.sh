@@ -4973,7 +4973,7 @@ except Exception as e:
 bann_py() { python3 -I -c "$BANN_PY" "$@"; }
 
 bann_sync() {   # bann_sync auto|full → 0 ok, 1 Fehler
-    local mode=${1:-full} d raw id act sub del reason done='' rc=0 n=0
+    local mode=${1:-full} d raw id act sub del reason out done='' rc=0 n=0
     bann_web_ok || return 0
     mstdn_installed || return 0
     exec 7>"$BANN_LOCK" 2>/dev/null || exec 7>"$CONF_DIR/.bann.lock"
@@ -4989,8 +4989,15 @@ bann_sync() {   # bann_sync auto|full → 0 ok, 1 Fehler
         [[ "$id" =~ ^[0-9]+$ && "$sub" =~ ^[0-9]{1,12}$ && "$del" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}|nie)$ ]] || continue
         n=$((n + 1))
         case "$act" in
-            suspend) if mstdn_account_suspend "$sub" "$reason" "$del" </dev/null >>"$BANN_LOG" 2>&1; then done+="$id "; bann_log "gesperrt #$sub (Löschung: $del)"; else echo "$id Sperren fehlgeschlagen" >> "$d/failed"; rc=1; fi ;;
-            unsuspend) if mstdn_account_unsuspend "$sub" </dev/null >>"$BANN_LOG" 2>&1; then done+="$id "; bann_log "entsperrt #$sub"; else echo "$id Entsperren fehlgeschlagen" >> "$d/failed"; rc=1; fi ;;
+            # Fehler, die eine Wiederholung nie löst, melden wir mit „MANUELL:“ – die Webseite hört dann sofort auf (Besitzerin 2026-12-04)
+            suspend) if out=$(mstdn_account_suspend "$sub" "$reason" "$del" </dev/null 2>&1); then done+="$id "; bann_log "gesperrt #$sub (Löschung: $del)"
+                elif printf '%s' "$out" | grep -q 'von Hand gesperrt'; then echo "$id MANUELL: Konto in Mastodon schon von Hand gesperrt" >> "$d/failed"; rc=1
+                else echo "$id Sperren fehlgeschlagen" >> "$d/failed"; rc=1; fi
+                printf '%s\n' "$out" >> "$BANN_LOG" 2>/dev/null || true ;;
+            unsuspend) if out=$(mstdn_account_unsuspend "$sub" </dev/null 2>&1); then done+="$id "; bann_log "entsperrt #$sub"
+                elif printf '%s' "$out" | grep -q 'schon gestartet'; then echo "$id MANUELL: Löschung in Mastodon war schon gestartet - keine Wiederherstellung" >> "$d/failed"; rc=1
+                else echo "$id Entsperren fehlgeschlagen" >> "$d/failed"; rc=1; fi
+                printf '%s\n' "$out" >> "$BANN_LOG" 2>/dev/null || true ;;
         esac
     done < "$d/jobs.tsv"
     if [ "$n" -gt 0 ]; then

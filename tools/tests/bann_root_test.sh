@@ -67,6 +67,17 @@ touch "$T/m-kaputt"; bann_sync full; rc=$?
 python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if 5 not in d["done"] and "5" in d["failed"] and "7" in d["failed"] else 1)' "$T/ack.json"
 t $(( $? == 0 )) "Mastodon klemmt: als fehlgeschlagen gemeldet (Webseite wiederholt)"
 is "$rc" 1 "Lauf mit Fehler → Exit 1"
+# Fehler, die Wiederholen nie löst → „MANUELL:“ (Webseite hält den Auftrag an); allgemeine Fehler ohne Kennzeichen
+rm -f "$T/m-kaputt"
+mstdn_account_suspend() { echo "WARN Mastodon: Konto #$1 ist schon von Hand gesperrt – unverändert."; return 1; }
+mstdn_account_unsuspend() { if [ "$1" = 14 ]; then echo "WARN Mastodon: Löschung von #14 war schon gestartet – das Konto lässt sich nicht wiederherstellen."; else echo "WARN läuft Mastodon?"; fi; return 1; }
+python3 -I -c 'import json; print(json.dumps({"v":1,"jobs":[{"id":5,"action":"suspend","sub":"12","reason":"x","delete":"nie"},{"id":7,"action":"unsuspend","sub":"14","reason":"","delete":"nie"},{"id":8,"action":"unsuspend","sub":"15","reason":"","delete":"nie"}]}))' > "$T/export.json"
+reset; bann_sync full
+python3 -I -c 'import json,sys; f=json.load(open(sys.argv[1]))["failed"]; sys.exit(0 if f["5"].startswith("MANUELL:") and "von Hand" in f["5"] and f["7"].startswith("MANUELL:") and "gestartet" in f["7"] and not f["8"].startswith("MANUELL") else 1)' "$T/ack.json"
+t $(( $? == 0 )) "von Hand gesperrt / Löschung gestartet → „MANUELL:“, sonst allgemeiner Fehler"
+grep -q "schon von Hand gesperrt" "$BANN_LOG"; t $(( $? == 0 )) "Ausgabe der Hooks steht im Bann-Protokoll"
+grep -q 'ist schon von Hand gesperrt – unverändert' "$SCRIPT" && grep -q 'Löschung von #\$sub war schon gestartet' "$SCRIPT"; t $(( $? == 0 )) "Erkennung passt zu den Meldungen des Mastodon-Blocks"
+hooks
 # Hooks des Mastodon-Blocks wie gebaut: 3. Argument = Löschdatum, erneutes Sperren aktualisiert nur das Datum, Löschung macht der Mastodon-Block
 grep -q '^mstdn_account_suspend() {' "$SCRIPT" && grep -q '^mstdn_account_unsuspend() {' "$SCRIPT" && grep -q '^mstdn_account_delete_due() {' "$SCRIPT"; t $(( $? == 0 )) "Mastodon-Block: suspend/unsuspend/delete_due vorhanden"
 grep -q 'a.suspend!(origin: :local) unless a.suspended?' "$SCRIPT" && grep -q 's\[a\[1\]\] = {"since": int(a\[2\]), "delete_after": a\[3\]' "$SCRIPT"; t $(( $? == 0 )) "erneutes Sperren: nur Datum aktualisiert (kein zweites suspend!)"

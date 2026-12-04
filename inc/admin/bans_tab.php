@@ -9,7 +9,7 @@ require_once __DIR__ . '/../modules/bans.php';
 
 const BANS_ADMIN_TABS = ['bans' => ['🚫', 'Banne', 'bans.manage']];
 const BANS_ADMIN_ACTIONS = ['ban_create' => 'bans.manage', 'ban_update' => 'bans.manage', 'ban_lift' => 'bans.manage', 'ban_link_add' => 'bans.manage',
-                            'ban_link_remove' => 'bans.manage', 'ban_appeal' => 'bans.manage', 'ban_settings' => 'bans.manage'];
+                            'ban_link_remove' => 'bans.manage', 'ban_appeal' => 'bans.manage', 'ban_settings' => 'bans.manage', 'ban_job_retry' => 'bans.manage'];
 
 function admin_bans_post(string $act, array $in): string {
     $me = current_user();
@@ -23,6 +23,7 @@ function admin_bans_post(string $act, array $in): string {
             case 'ban_link_remove': return ban_link_remove($me, $id, (int)($in['link'] ?? 0));
             case 'ban_appeal': return ban_appeal_decide($me, $id, ($in['decision'] ?? '') === 'accept', (string)($in['answer'] ?? ''));
             case 'ban_settings': return ban_set_mstdn_days($me, (int)($in['days'] ?? 30));
+            case 'ban_job_retry': return ban_job_retry($me, (int)($in['job'] ?? 0));
         }
     } catch (BanError $e) { throw new InvalidArgumentException($e->getMessage()); }
     throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -59,7 +60,7 @@ function admin_bans_view(): void {
         . '.bn-tbl{width:100%;border-collapse:collapse;font-size:.88rem}.bn-tbl th,.bn-tbl td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--border-color);vertical-align:top}'
         . '.bn-tag{font-size:.78rem;padding:2px 8px;border:1px solid currentColor;border-radius:6px;white-space:nowrap}.bn-tag.perm{color:var(--accent-red)}.bn-tag.temp{color:var(--accent-gold)}.bn-tag.off{color:var(--text-muted)}'
         . '.bn-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.bn-tabs a{min-height:32px;display:inline-flex;align-items:center}.bn-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:.9rem}.bn-dl dt{color:var(--text-muted)}.bn-dl dd{margin:0;overflow-wrap:anywhere}'
-        . '.bn-log{font-size:.85rem;max-height:360px;overflow:auto}.bn-log li{margin-bottom:4px}'
+        . '.bn-log{font-size:.85rem;max-height:360px;overflow:auto}.bn-log li{margin-bottom:4px}.bn-log li.bn-manual{border-left:3px solid var(--accent-gold);padding:4px 8px;background:rgba(240,180,41,.08)}'
         . '@media (pointer:coarse){.bn-f input,.bn-f select,.bn-f .btn,.bn-inline .btn,.bn-inline input,.bn-inline select,.bn-tabs a{min-height:44px}}</style>';
     echo '<div class="grid">';
     $sel = (int)($_GET['ban'] ?? 0);
@@ -89,7 +90,7 @@ function admin_bans_view(): void {
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Stand & Einstellungen</span></div>'
         . '<dl class="bn-dl"><dt>Aktiv</dt><dd>' . $cnt("SELECT COUNT(*) FROM bans WHERE state = 'active' AND kind = 'perm'") . ' Banne · ' . $cnt("SELECT COUNT(*) FROM bans WHERE state = 'active' AND kind = 'temp'") . ' Sperren</dd>'
         . '<dt>Einsprüche</dt><dd>' . $cnt("SELECT COUNT(*) FROM bans WHERE appeal_state = 'open'") . ' offen</dd>'
-        . '<dt>Aufträge</dt><dd>Discord ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'discord'") . ' · Mastodon ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'mastodon'") . '</dd></dl>'
+        . '<dt>Aufträge</dt><dd>' . (($mn = $cnt('SELECT COUNT(*) FROM ban_jobs WHERE done = ' . BAN_JOB_MANUAL)) ? '<b>⚠ ' . $mn . ' manuell nötig</b> · ' : '') . 'Discord ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'discord'") . ' · Mastodon ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'mastodon'") . '</dd></dl>'
         . $form('ban_settings', 0, 'bn-inline') . '<label class="muted small" style="display:flex;flex-direction:column;gap:4px">Mastodon-Daten löschen nach (Tage, 0 = nie)<input type="number" name="days" min="0" max="3650" value="' . $days . '" style="width:120px"></label><button class="btn">Speichern</button></form>'
         . '<p class="muted small">Gilt nur für dauerhafte Banne, ab dem Zeitpunkt, an dem ein Bann dauerhaft wurde. Mastodons eigener Löschauftrag wird beim Sperren entfernt; '
         . 'das Löschdatum geht mit der Sperre an Mastodon, gelöscht wird dort automatisch, sobald es erreicht ist. Eine geänderte Frist gilt sofort für alle aktiven Banne. Änderungen stehen im Audit-Log.</p></div>';
@@ -166,7 +167,8 @@ function admin_bans_detail(array $b, callable $form, callable $dt, callable $cat
 
     $jobs = ban_jobs_open($id);
     echo '<div class="sz-m"><b>Offene Aufträge</b>' . (!$jobs ? '<p class="muted small">Keine.</p>' : '<ul class="bn-log">');
-    foreach ($jobs as $j) echo '<li>' . $h(ucfirst($j['target']) . ': ' . $j['action'] . ($j['target'] === 'mastodon' && $j['action'] === 'suspend' ? ' (Löschung: ' . ban_mstdn_delete_date((int)(json_decode((string)$j['payload'], true)['delete_at'] ?? 0)) . ')' : '') . ($j['tries'] ? ' · ' . $j['tries'] . ' Versuch(e)' : '') . ($j['err'] !== '' ? ' · ' . $j['err'] : '')) . '</li>';
+    foreach ($jobs as $j) echo '<li' . ((int)$j['done'] === BAN_JOB_MANUAL ? ' class="bn-manual" role="alert"' : '') . '>' . ((int)$j['done'] === BAN_JOB_MANUAL ? '<b>⚠ Manuell nötig</b> · ' : '') . $h(ucfirst($j['target']) . ': ' . $j['action'] . ($j['target'] === 'mastodon' && $j['action'] === 'suspend' ? ' (Löschung: ' . ban_mstdn_delete_date((int)(json_decode((string)$j['payload'], true)['delete_at'] ?? 0)) . ')' : '') . ($j['tries'] ? ' · ' . $j['tries'] . ' Versuch(e)' : '') . ($j['err'] !== '' ? ' · ' . $j['err'] : ''))
+        . ((int)$j['done'] === BAN_JOB_MANUAL ? $form('ban_job_retry', $id, 'bn-inline') . '<input type="hidden" name="job" value="' . (int)$j['id'] . '"><button class="btn btn-sm">Erneut versuchen</button></form>' : '') . '</li>';
     echo ($jobs ? '</ul>' : '') . '</div>';
     echo '<div class="sz-m"><b>Bann-Protokoll</b><ul class="bn-log">';
     foreach (ban_log_rows($id) as $r) echo '<li><small class="muted">' . $h($dt($r['ts'])) . '</small> <b>' . $h($r['action']) . '</b> · <span data-no-i18n>' . $h($r['actor']) . ($r['detail'] !== '' ? ' – ' . $r['detail'] : '') . '</span></li>';

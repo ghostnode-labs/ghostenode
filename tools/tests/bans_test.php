@@ -173,6 +173,31 @@ ban_job_add($B2, 'discord', 'ban', '323456789012345678', ['reason' => 'x']);
 [$ok, $bad] = ban_discord_run(50, function () { throw new BotLinkError('Bot nicht erreichbar'); });
 $j = $db->query("SELECT * FROM ban_jobs WHERE ref = '323456789012345678'")->fetch(PDO::FETCH_ASSOC);
 t($bad === 1 && (int)$j['done'] === 0 && (int)$j['tries'] === 1 && (int)$j['next_try'] > time(), 'Bot nicht erreichbar: Auftrag bleibt, Wiederholung später');
+// „manuell nötig“: von Hand gesperrt bzw. Löschung schon gestartet → sofort anhalten; allgemeine Fehler nach 7 Tagen
+ban_job_add($B2, 'mastodon', 'unsuspend', '777001');
+ban_job_add($B2, 'mastodon', 'unsuspend', '777002');
+ban_job_add($B2, 'mastodon', 'unsuspend', '777003');
+$jid = fn($ref) => (int)$one("SELECT id FROM ban_jobs WHERE ref = ? ORDER BY id DESC LIMIT 1", [$ref]);
+$evBefore = (int)$one("SELECT COUNT(*) FROM event_log WHERE level = 'warn' AND action LIKE '%braucht Handarbeit%'");
+ban_mstdn_ack(['failed' => [(string)$jid('777001') => 'MANUELL: Konto in Mastodon schon von Hand gesperrt', (string)$jid('777002') => 'MANUELL: Löschung in Mastodon war schon gestartet - keine Wiederherstellung', (string)$jid('777003') => 'Entsperren fehlgeschlagen']]);
+$row = fn($ref) => $db->query("SELECT * FROM ban_jobs WHERE id = " . $jid($ref))->fetch(PDO::FETCH_ASSOC);
+$exSubs = array_column(ban_mstdn_export(200), 'sub');
+t((int)$row('777001')['done'] === BAN_JOB_MANUAL && strpos($row('777001')['err'], 'von Hand gesperrt') !== false && (int)$row('777002')['done'] === BAN_JOB_MANUAL && strpos($row('777002')['err'], 'schon gestartet') !== false
+    && !in_array('777001', $exSubs, true) && !in_array('777002', $exSubs, true), '„fremd“ / Löschung gestartet: sofort „manuell nötig“, keine Wiederholung');
+t((int)$one("SELECT COUNT(*) FROM event_log WHERE level = 'warn' AND action LIKE '%braucht Handarbeit%'") === $evBefore + 2 && (int)$one("SELECT COUNT(*) FROM ban_log WHERE ban_id = ? AND action LIKE '%braucht Handarbeit%'", [$B2]) >= 2, 'Ereignis-Log (Warnung) + Bann-Protokoll');
+t((int)$row('777003')['done'] === 0 && (int)$row('777003')['tries'] === 1 && (int)$row('777003')['next_try'] > time(), 'allgemeiner Fehler: Wiederholung mit Wartezeit');
+$db->prepare('UPDATE ban_jobs SET created = ?, next_try = 0 WHERE id = ?')->execute([time() - 8 * 86400, $jid('777003')]);
+ban_mstdn_ack(['failed' => [(string)$jid('777003') => 'Entsperren fehlgeschlagen']]);
+t((int)$row('777003')['done'] === BAN_JOB_MANUAL && strpos($row('777003')['err'], '7 Tagen') !== false, 'allgemeiner Fehler nach 7 Tagen: „manuell nötig“');
+$db->prepare('UPDATE ban_jobs SET created = ?, next_try = 0 WHERE id = ?')->execute([time() - 8 * 86400, (int)$j['id']]);
+ban_discord_run(50, function () { throw new BotLinkError('weg'); });
+t((int)$one('SELECT done FROM ban_jobs WHERE id = ?', [(int)$j['id']]) === BAN_JOB_MANUAL, 'Discord-Auftrag nach 7 Tagen: „manuell nötig“');
+$_GET = ['ban' => (string)$B2];
+ob_start(); admin_bans_view(); $html = ob_get_clean(); $_GET = [];
+t(substr_count($html, 'Manuell nötig') >= 3 && strpos($html, 'Erneut versuchen') !== false && strpos($html, 'bn-manual') !== false, 'Zentrale: Aufträge mit Handarbeit hervorgehoben, Knopf „Erneut versuchen“');
+t($throws(fn() => ban_job_retry(user_load($tgt), $jid('777001')), 'bans.manage') && strpos(ban_job_retry($M, $jid('777001')), 'erneut') !== false
+    && (int)$row('777001')['done'] === 0 && $row('777001')['err'] === '' && in_array('777001', array_column(ban_mstdn_export(200), 'sub'), true), '„Erneut versuchen“: nur mit Recht, Auftrag wieder offen und im Export');
+t($throws(fn() => ban_job_retry($M, $jid('777001')), 'Handarbeit'), '„Erneut versuchen“ nur für angehaltene Aufträge');
 
 // ---------- Einspruch, Aufheben ----------
 t($throws(fn() => ban_appeal($B1, $tgt, 'zu kurz'), '20 Zeichen'), 'Einspruch: mindestens 20 Zeichen');

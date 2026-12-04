@@ -47,6 +47,8 @@ const BAN_CATEGORIES = BAN_ZERO_TOLERANCE + [
 const BAN_PRESETS = ['1h' => [3600, '1 Stunde'], '24h' => [86400, '24 Stunden'], '3d' => [259200, '3 Tage'], '7d' => [604800, '7 Tage'], '30d' => [2592000, '30 Tage']];
 const BAN_LINK_KINDS = ['user' => 'Webseiten-Konto', 'alt' => 'Zweitkonto (Webseite)', 'discord' => 'Discord-ID', 'vrc' => 'VRChat-/Nexus-ID'];
 const BAN_APPEAL_DAYS = 30;
+const BAN_JOB_MANUAL = -2;            // Auftrag angehalten: „manuell nötig“ (Grund in err), in der Zentrale „erneut versuchen“
+const BAN_JOB_GIVE_UP = 7 * 86400;    // allgemeine Fehler: Wiederholung bis 7 Tage, dann „manuell nötig“
 
 function ban_now(): int { return (int)($GLOBALS['__ban_now'] ?? time()); }
 
@@ -141,7 +143,7 @@ function ban_job_add(int $banId, string $target, string $action, string $ref, ar
     $now = ban_now();
     // Gegenläufige offene Aufträge für dasselbe Ziel schließen (z. B. „unsuspend“ nach „suspend“, das noch nicht lief)
     $cancel = ['suspend' => ['unsuspend'], 'unsuspend' => ['suspend'], 'ban' => ['unban'], 'unban' => ['ban']][$action] ?? [];
-    if ($cancel) site_db()->prepare("UPDATE ban_jobs SET done = ?, err = 'überholt' WHERE done = 0 AND target = ? AND ref = ? AND action IN ('" . implode("','", $cancel) . "')")->execute([$now, $target, $ref]);
+    if ($cancel) site_db()->prepare("UPDATE ban_jobs SET done = ?, err = 'überholt' WHERE done IN (0, -2) AND target = ? AND ref = ? AND action IN ('" . implode("','", $cancel) . "')")->execute([$now, $target, $ref]);
     site_db()->prepare('INSERT INTO ban_jobs (ban_id, target, action, ref, payload, due, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
              ->execute([$banId, $target, $action, $ref, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $due ?: $now, $now]);
 }
@@ -158,7 +160,7 @@ function ban_mstdn_on(): bool { return setting('mastodon_oidc_client', '') !== '
 function ban_mstdn_suspend(array $b, int $uid): void {
     if (!ban_mstdn_on()) return;
     // ein noch offener älterer „suspend“ für dasselbe Konto wird durch den neuen (mit aktuellem Löschdatum) ersetzt
-    site_db()->prepare("UPDATE ban_jobs SET done = ?, err = 'überholt' WHERE done = 0 AND target = 'mastodon' AND action = 'suspend' AND ref = ?")->execute([ban_now(), (string)$uid]);
+    site_db()->prepare("UPDATE ban_jobs SET done = ?, err = 'überholt' WHERE done IN (0, -2) AND target = 'mastodon' AND action = 'suspend' AND ref = ?")->execute([ban_now(), (string)$uid]);
     ban_job_add((int)$b['id'], 'mastodon', 'suspend', (string)$uid, ['reason' => ban_short_reason($b), 'delete_at' => ban_mstdn_delete_at($b)]);
 }
 function ban_short_reason(array $b): string {
@@ -486,14 +488,36 @@ function ban_discord_run(int $limit = 20, ?callable $send = null): array {
             $db->prepare("UPDATE ban_jobs SET done = ?, err = '' WHERE id = ?")->execute([$now, (int)$j['id']]);
             $ok++;
         } catch (Throwable $e) {
-            $tries = (int)$j['tries'] + 1; $bad++;
-            $gone = $now - (int)$j['created'] > 7 * 86400;
-            $db->prepare('UPDATE ban_jobs SET tries = ?, next_try = ?, err = ?, done = ? WHERE id = ?')
-               ->execute([$tries, $now + min(3600, 60 * (2 ** min(6, $tries))), mb_substr(log_scrub($e->getMessage(), 200), 0, 200), $gone ? -1 : 0, (int)$j['id']]);
-            if ($gone) log_event('bann', 'Discord-Auftrag aufgegeben', ['actor' => 'System', 'target' => 'Bann #' . (int)$j['ban_id'], 'level' => 'error', 'result' => 'fehler', 'detail' => $j['action']]);
+            $bad++;
+            ban_job_retry_later($j, $e->getMessage());
         }
     }
     return [$ok, $bad];
+}
+
+/** Fehlgeschlagener Auftrag: Wiederholung mit wachsender Wartezeit (bis 1 h); nach 7 Tagen „manuell nötig“ */
+function ban_job_retry_later(array $j, string $msg): void {
+    $now = ban_now(); $tries = (int)$j['tries'] + 1;
+    if ($now - (int)$j['created'] > BAN_JOB_GIVE_UP) { ban_job_manual($j, 'nach 7 Tagen aufgegeben: ' . $msg); return; }
+    site_db()->prepare('UPDATE ban_jobs SET tries = ?, next_try = ?, err = ? WHERE id = ?')->execute([$tries, $now + min(3600, 60 * (2 ** min(6, $tries))), mb_substr(log_scrub($msg, 200), 0, 200), (int)$j['id']]);
+}
+/** Auftrag anhalten: „manuell nötig“ (done = -2) mit Grund, Bann-Protokoll + Ereignis-Log (Warnung); in der Zentrale „erneut versuchen“ */
+function ban_job_manual(array $j, string $why): void {
+    $why = mb_substr(log_scrub($why, 200), 0, 200);
+    site_db()->prepare('UPDATE ban_jobs SET done = ?, tries = tries + 1, err = ? WHERE id = ?')->execute([BAN_JOB_MANUAL, 'manuell nötig: ' . $why, (int)$j['id']]);
+    $what = ucfirst((string)$j['target']) . '-Auftrag „' . $j['action'] . '“ braucht Handarbeit';
+    ban_log_add((int)$j['ban_id'], null, $what, $why);
+    log_event($j['target'] === 'mastodon' ? 'mastodon' : 'bann', $what, ['actor' => 'System', 'target' => 'Bann #' . (int)$j['ban_id'] . ' · ' . ($j['target'] === 'mastodon' ? 'Konto #' : 'Discord ') . $j['ref'], 'level' => 'warn', 'result' => 'fehler', 'detail' => $why]);
+}
+/** „erneut versuchen“ (Zentrale) */
+function ban_job_retry(?array $actor, int $jobId): string {
+    $actor = ban_guard_actor($actor);
+    $st = site_db()->prepare('SELECT * FROM ban_jobs WHERE id = ? AND done = ?'); $st->execute([$jobId, BAN_JOB_MANUAL]);
+    $j = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$j) throw new BanError('Dieser Auftrag wartet nicht auf Handarbeit.');
+    site_db()->prepare("UPDATE ban_jobs SET done = 0, tries = 0, next_try = 0, err = '', created = ? WHERE id = ?")->execute([ban_now(), $jobId]);
+    ban_record((int)$j['ban_id'], $actor, 'Auftrag erneut versucht', 'Bann #' . (int)$j['ban_id'], ucfirst((string)$j['target']) . ': ' . $j['action'], 'info');
+    return 'Auftrag wird erneut versucht.';
 }
 
 /** Aufgabe „bans“: Abläufe + Discord-Aufträge */
@@ -535,9 +559,10 @@ function ban_mstdn_ack(array $in): array {
         if (!ctype_digit((string)$id)) continue;
         $st = $db->prepare("SELECT * FROM ban_jobs WHERE id = ? AND target = 'mastodon' AND done = 0"); $st->execute([(int)$id]);
         if (!($j = $st->fetch(PDO::FETCH_ASSOC))) continue;
-        $tries = (int)$j['tries'] + 1; $bad++;
-        $db->prepare('UPDATE ban_jobs SET tries = ?, next_try = ?, err = ? WHERE id = ?')->execute([$tries, $now + min(3600, 60 * (2 ** min(6, $tries))), mb_substr(log_scrub((string)$msg, 200), 0, 200), (int)$id]);
-        if ($tries === 3) log_event('mastodon', 'Bann-Abgleich mit Mastodon klemmt', ['actor' => 'ghostnode-root', 'target' => 'Bann #' . (int)$j['ban_id'], 'level' => 'error', 'result' => 'fehler', 'detail' => (string)$msg]);
+        $bad++;
+        $msg = (string)$msg;
+        if (strpos($msg, 'MANUELL:') === 0) { ban_job_manual($j, trim(substr($msg, 8))); continue; }   // Wiederholen hilft nie (von Hand gesperrt, Löschung schon gestartet)
+        ban_job_retry_later($j, $msg);
     }
     return ['done' => $ok, 'failed' => $bad];
 }
@@ -557,7 +582,7 @@ function ban_list(string $state = 'active', string $q = '', int $limit = 200): a
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 function ban_jobs_open(int $banId = 0): array {
-    $st = site_db()->prepare('SELECT * FROM ban_jobs WHERE done = 0' . ($banId ? ' AND ban_id = ?' : '') . ' ORDER BY id DESC LIMIT 100');
+    $st = site_db()->prepare('SELECT * FROM ban_jobs WHERE done IN (0, ' . BAN_JOB_MANUAL . ')' . ($banId ? ' AND ban_id = ?' : '') . ' ORDER BY done, id DESC LIMIT 100');
     $st->execute($banId ? [$banId] : []);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
