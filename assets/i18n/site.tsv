@@ -1509,3 +1509,17 @@ zurücksetzen	reset	réinitialiser	リセット
 entfernen	remove	retirer	削除
 alle IP-Sperren entfernen	remove all IP blocks	retirer tous les blocages d'IP	すべての IP ブロックを削除
 Ändern: nur Superuser.	Changing: superusers only.	Modification : superutilisateurs uniquement.	変更: スーパーユーザーのみ。
+// Reddit (privat) – nur Besitzerin (assets/js/reddit-private.js, inc/modules/redditprivate.php)
+Reddit (privat)	Reddit (private)	Reddit (privé)	Reddit（非公開）
+🎲 Zufälliger Beitrag	🎲 Random post	🎲 Publication au hasard	🎲 ランダムな投稿
+Subreddit	Subreddit	Subreddit	サブレディット
+Zeitraum:	Period:	Période :	期間:
+Gesamt	All time	Tout	全期間
+↗ Auf Reddit öffnen	↗ Open on Reddit	↗ Ouvrir sur Reddit	↗ Reddit で開く
+Keine Beiträge gefunden.	No posts found.	Aucune publication trouvée.	投稿が見つかりません。
+Kein passender Beitrag.	No matching post.	Aucune publication correspondante.	該当する投稿がありません。
+18+ ausgeblendet	18+ hidden	18+ masqué	18+ 非表示
+🔞 18+ eingeblendet (Verified 18+)	🔞 18+ shown (Verified 18+)	🔞 18+ affiché (Verified 18+)	🔞 18+ 表示中（Verified 18+）
+Bitte zuerst einen Subreddit wählen.	Please choose a subreddit first.	Choisissez d'abord un subreddit.	先にサブレディットを選んでください。
+Subreddit eingeben oder aus den Vorschlägen wählen.	Enter a subreddit or pick one from the suggestions.	Saisissez un subreddit ou choisissez une suggestion.	サブレディットを入力するか、候補から選んでください。
+Die Liste war durch – es geht von vorn los.	The list is done – starting over.	La liste est épuisée – on recommence.	リストを見終わりました。最初から始めます。

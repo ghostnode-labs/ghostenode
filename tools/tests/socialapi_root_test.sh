@@ -30,7 +30,8 @@ systemctl() { echo "systemctl $*" >> "$LOG"; }
 sleep() { :; }
 HEALTH=200
 curl() { echo "curl $*" >> "$LOG"; local a cfg=''; for a in "$@"; do [ "$a" = - ] && cfg=$(cat); done; [ -n "$cfg" ] && echo "$cfg" > "$T/curl.cfg"
-    case "$*" in *"/health"*) printf '%s' "$HEALTH" ;; *"/v1/status"*) printf '%s' '{"ok":true,"adult":true,"panic":false,"cache":{"backend":"sqlite"},"warnings":[],"providers":[{"id":"reddit","label":"Reddit","enabled":true,"grey":true,"hint":"Open RSS – Grauzone – nur Besitzerin"},{"id":"x","label":"X","enabled":false,"grey":false,"hint":"aus","budget":{"used":0,"limit":200}}]}' ;; esac; }
+    case "$*" in *"/v1/reddit/bulk/"*) printf '%s' "$REDDIT_REPLY";; *"/health"*) printf '%s' "$HEALTH" ;; *"/v1/status"*) printf '%s' '{"ok":true,"adult":true,"panic":false,"cache":{"backend":"sqlite"},"warnings":[],"providers":[{"id":"reddit","label":"Reddit","enabled":true,"grey":true,"hint":"Open RSS – Grauzone – nur Besitzerin"},{"id":"x","label":"X","enabled":false,"grey":false,"hint":"aus","budget":{"used":0,"limit":200}}]}' ;; esac; }
+REDDIT_REPLY='{"ok":true,"items":[{"title":"Hallo Welt","url":"https://www.reddit.com/r/VRChat/comments/abc/x/","author":{"handle":"u1"},"statistics":{"likes":42},"nsfw":false}]}'
 HAS_SYSTEMD=1; APP_USER=ghostnode; DOMAIN=example.org; ARGS=()
 REDDIT_CLIENT_ID=; REDDIT_CLIENT_SECRET=; OPENRSS_TOKEN=ORTOKEN-aus-secrets
 
@@ -107,7 +108,7 @@ HEALTH=000; : > "$OUT"; sa_status >/dev/null 2>&1; has "$OUT" 'WARN antwortet ni
 # ---- zugang nur im Terminal; Befehl, Hilfe, Update-Haken
 : > "$OUT"; ( sa_zugang ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Bitte direkt im Terminal'; t $(( $? == 0 )) "zugang: nur im Terminal (keine Geheimnisse über Pipes/Cron)"
 : > "$OUT"; ( ARGS=(quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
-grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit-direkt an|aus|status|redditapis an|aus|status\]' "$SCRIPT" && grep -q '^  webcache \[' "$SCRIPT" && grep -q 'socialapi|social-api|webcache)' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
+grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|reddit-direkt an|aus|status|redditapis an|aus|status\]' "$SCRIPT" && grep -q '^  webcache \[' "$SCRIPT" && grep -q 'socialapi|social-api|webcache)' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
 grep -q 'sa_installed && { sa_update || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update aktualisiert die Social API (nur wenn eingerichtet)"
 ! sed -n '/^# >>> gn-socialapi/,/^# <<< gn-socialapi/p' "$SCRIPT" | grep -v '^#' | grep -qE 'nginx|proxy_vhost|ufw|0\.0\.0\.0'; t $(( $? == 0 )) "kein nginx-Block, keine Firewall-Öffnung: der Dienst bleibt intern"
 
@@ -130,6 +131,17 @@ R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/confi
 is "$R" "besitzerin aus aus 500" "Dienst liest die Webcache-Einstellungen (redditapis aus trotz Schlüssel)"
 sed -i "s/^SOCIALAPI_REDDITAPIS='.*'\$/SOCIALAPI_REDDITAPIS=''/" "$E"
 R=$(set -a; . "$E"; set +a; node -e 'console.log(require(process.argv[1]+"/lib/config").load().redditapis.mode)' "$SA_DIR" 2>&1); is "$R" "besitzerin" "redditapis: leer + Schlüssel ⇒ besitzerin (nie alle)"
+
+# ---- reddit: erste Beiträge über den Webcache, Schlüssel nur über stdin, nie auf Bildschirm/Befehlszeile; --nsfw nur mit Absicht
+: > "$LOG"; ( ARGS=(reddit VRChat neu); cmd_socialapi ) > "$T/reddit.txt" 2>&1
+grep -q 'Hallo Welt' "$T/reddit.txt" && grep -q 'u/u1 · 42 Punkte · https://www.reddit.com/r/VRChat/comments/abc/x/' "$T/reddit.txt"; t $(( $? == 0 )) "reddit: Titel, Autorin, Punkte, Link"
+grep -q '/v1/reddit/bulk/VRChat/new?nsfw=0&limit=10' "$LOG"; t $(( $? == 0 )) "reddit: Standard ohne 18+ (nsfw=0), neu → new"
+grep -q "Authorization: Bearer $O" "$T/curl.cfg" && ! grep -qF "$O" "$LOG" "$T/reddit.txt"; t $(( $? == 0 )) "reddit: Besitzerin-Schlüssel nur über stdin (curl -K -), nicht in Befehlszeile oder Ausgabe"
+: > "$LOG"; ( ARGS=(reddit r/VRChat top --nsfw); cmd_socialapi ) >/dev/null 2>&1
+grep -q '/v1/reddit/bulk/VRChat/top?nsfw=1&limit=10' "$LOG"; t $(( $? == 0 )) "reddit: --nsfw → nsfw=1, r/-Vorsatz entfernt"
+: > "$OUT"; ( ARGS=(reddit "a;b"); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi reddit'; t $(( $? == 0 )) "reddit: ungültiger Name abgelehnt"
+REDDIT_REPLY='{"ok":false,"error":{"code":"provider_not_configured"}}'; ( ARGS=(reddit VRChat); cmd_socialapi ) > "$T/reddit.txt" 2>&1; grep -q 'keine Quelle eingerichtet' "$T/reddit.txt"; t $(( $? == 0 )) "reddit: Fehler des Dienstes auf Deutsch"
+grep -q 'reddit reddit-direkt redditapis' "$SCRIPT" && grep -q '"neu hot top --nsfw"' "$SCRIPT"; t $(( $? == 0 )) "reddit: Vervollständigung"
 
 # ---- remove: Dienst, Code, Zwischenspeicher, Schlüssel der Aufrufer weg – Zugänge bleiben
 touch "$SA_DATA/cache.sqlite" "$SA_DATA/panic.json"; : > "$LOG"

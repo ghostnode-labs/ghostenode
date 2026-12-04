@@ -162,6 +162,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($act === 'cancel_login') {
             @session_start();
             unset($_SESSION['vrc_pending']);
+        } elseif (strpos($act, 'rp_') === 0) {
+            // „Reddit (privat)“: nur die Besitzerin – für alle anderen 404 ohne Inhalt (inc/modules/redditprivate.php)
+            session_write_close();
+            require_once __DIR__ . '/inc/modules/redditprivate.php';
+            try { $out = rp_action($uid, $act, $in); }
+            catch (RpError $e) { if ($e->getMessage() === '404') { http_response_code(404); exit; } throw $e; }
         } elseif (strpos($act, 'nw_') === 0) {
             // Nexus Web: Community, Pulse, 18+ (gleiches Nexus-Konto wie die App, aus der VRChat-Anmeldung dieser Seite)
             session_write_close();
@@ -1106,6 +1112,8 @@ $acc = vrc_account($uid);
 @session_start();
 $pending = !$acc && !empty($_SESSION['vrc_pending']) && $_SESSION['vrc_pending']['until'] > time() ? $_SESSION['vrc_pending']['types'] : null;
 session_write_close();
+require_once __DIR__ . '/inc/modules/redditprivate.php';
+$rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst weder Menüpunkt noch Bereich noch Skript im HTML
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -1185,6 +1193,7 @@ session_write_close();
                 <button type="button" class="vx-tabbtn cm-mod-only" data-tab="community" data-msub="mod" hidden><span>🛡</span><em>Community-Moderation</em></button>
             </div></div>
         <button type="button" class="vx-tabbtn" data-tab="pulse"><span>📡</span><em>Nexus Pulse</em></button>
+        <?php if ($rp_owner): ?><button type="button" class="vx-tabbtn" data-tab="reddit"><span>👽</span><em>Reddit (privat)</em></button><?php endif; ?>
         <button type="button" class="vx-tabbtn" data-tab="favs"><span>⭐</span><em>Favoriten</em></button>
         <div class="vx-msec" role="separator">Spiel und Mehr</div>
         <button type="button" class="vx-tabbtn" data-tab="client"><span>🎮</span><em>Spiel &amp; OSC</em></button>
@@ -1407,6 +1416,7 @@ session_write_close();
     <section class="vx-tab" data-pane="clubs" hidden><div id="nwClubs" class="nw"></div></section>
     <section class="vx-tab" data-pane="wiki" hidden><div id="nwWiki" class="nw"></div></section>
     <section class="vx-tab" data-pane="pulse" hidden><div id="nwPulse" class="nw"></div></section>
+    <?php if ($rp_owner): ?><section class="vx-tab" data-pane="reddit" hidden><div id="rpPane" class="nw"></div></section><?php endif; ?>
     <section class="vx-tab" data-pane="erp" hidden><p class="vx-small" style="margin:0 0 10px"><a href="regeln18.php">📜 Community-Regeln 18+</a> · <a href="daten18.php">🔒 Privatsphäre &amp; Daten (Ein-Klick-Privat, Export, Löschen)</a></p><div id="nwErp" class="nw"></div></section>
     <section class="vx-tab" data-pane="mynx" hidden><div id="nxpPane" class="nw"></div></section>
     <section class="vx-tab" data-pane="client" hidden><div id="clientPane" class="nc"></div></section>
@@ -1527,6 +1537,7 @@ session_write_close();
 </script>
 <script src="assets/js/nexus.js"></script>
 <script src="assets/js/nexus-web.js"></script>
+<?php if ($rp_owner): ?><script src="assets/js/reddit-private.js"></script><?php endif; ?>
 <script src="assets/js/nexus-clubs.js"></script>
 <script src="assets/js/nexus-wiki.js"></script>
 <script src="assets/js/nexus-adult.js"></script>

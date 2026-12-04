@@ -209,8 +209,9 @@ ${b}Einstellungen${z}
                     frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
-  socialapi [status|install|update|zugang|remove|reddit-direkt an|aus|status|redditapis an|aus|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X
+  socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|reddit-direkt an|aus|status|redditapis an|aus|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X
                     (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
+                    „reddit <subreddit> [neu|hot|top] [--nsfw]“ zeigt die ersten 10 Beiträge (Titel, Autorin, Punkte, Link); --nsfw nur mit Absicht
   webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
@@ -283,7 +284,9 @@ _ghostnode() {
     elif [ "$prev" = instagram ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status schluessel update zugang aus" -- "$cur"))
     elif { [ "$prev" = socialapi ] || [ "$prev" = webcache ]; } && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update zugang remove reddit-direkt redditapis" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update zugang remove reddit reddit-direkt redditapis" -- "$cur"))
+    elif [ "$COMP_CWORD" -eq 4 ] && [ "${COMP_WORDS[2]}" = reddit ] && { [ "${COMP_WORDS[1]}" = socialapi ] || [ "${COMP_WORDS[1]}" = webcache ]; }; then
+        COMPREPLY=($(compgen -W "neu hot top --nsfw" -- "$cur"))
     elif { [ "$prev" = reddit-direkt ] || [ "$prev" = redditapis ]; } && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = fdroid ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -11229,6 +11232,23 @@ sa_remove() {   # Dienst und Code entfernen, Schlüssel der Aufrufer löschen (W
     [ -d "$SA_DATA" ] && rm -rf "${SA_DATA:?}/cache.sqlite" "$SA_DATA/cache.sqlite-wal" "$SA_DATA/cache.sqlite-shm" "$SA_DATA/cache"
     ok "Dienst, Code, Zwischenspeicher und die Schlüssel der Aufrufer entfernt. Zugänge bleiben in $SA_ENV – wieder an: ghostnode socialapi install"
 }
+sa_reddit() {   # sa_reddit SUBREDDIT [neu|hot|top] [--nsfw] – erste 10 Beiträge über den Webcache (Besitzerin-Schlüssel, Grauzone). Schlüssel nur über stdin an curl, nie auf der Befehlszeile, nie auf dem Bildschirm.
+    local sub=${1:-} sort=${2:-hot} nsfw=0 a key j
+    for a in "${ARGS[@]}"; do [ "$a" = --nsfw ] && nsfw=1; done
+    sub=${sub#/}; sub=${sub#r/}
+    [[ "$sub" =~ ^[A-Za-z0-9_]{2,21}$ ]] || die "Aufruf: ghostnode socialapi reddit <subreddit> [neu|hot|top] [--nsfw]"
+    case "$sort" in neu|new) sort=new ;; hot|top) ;; --*) sort=hot ;; *) die "Sortierung: neu, hot oder top" ;; esac
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    key=$(sa_file_val "$SA_WEB_ENV" GN_SOCIALAPI_OWNER_KEY); [ -n "$key" ] || die "Besitzerin-Schlüssel fehlt – ghostnode socialapi install"
+    j=$(printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -s -m 25 -K - "http://127.0.0.1:$SA_PORT/v1/reddit/bulk/$sub/$sort?nsfw=$nsfw&limit=10" 2>/dev/null) || j=''
+    [ -n "$j" ] || die "Die Social API antwortet nicht (ghostnode socialapi status)."
+    command -v node >/dev/null 2>&1 || die "Node.js fehlt – Ausgabe nicht möglich."
+    printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch(e){console.log("  Antwort nicht lesbar");process.exit(1)}
+const c=x=>String(x==null?"":x).replace(/[\u0000-\u001f\u007f]/g," ").slice(0,200);
+if(!j.ok){const e=j.error||{};const m={provider_not_configured:"keine Quelle eingerichtet (ghostnode socialapi zugang)",budget_exhausted:"Tageskontingent aufgebraucht",grauzone_only:"Zugang darf die Grauzone nicht nutzen",rate_limited:"Quelle bremst gerade"};console.log("  Fehler: "+(m[e.code]||c(e.message||e.code||"unbekannt")));process.exit(1)}
+const it=(j.items||[]).slice(0,10);if(!it.length)console.log("  Keine Beiträge.");
+it.forEach((p,i)=>{const u=String(p.url||"");console.log(String(i+1).padStart(2)+". "+(p.nsfw?"[18+] ":"")+c(p.title)+"\n    u/"+c(p.author&&p.author.handle)+" · "+(p.statistics&&p.statistics.likes!=null?p.statistics.likes:"?")+" Punkte · "+(/^https:\/\//.test(u)?c(u):""))})})'
+}
 cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang|remove|reddit-direkt …|redditapis …]
     local pos=() a rc=0
     for a in "${ARGS[@]}"; do case "$a" in -*) ;; *) pos+=("$a") ;; esac; done
@@ -11240,7 +11260,8 @@ cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang
         remove|aus) sa_remove ;;
         reddit-direkt) sa_switch reddit-direkt SOCIALAPI_REDDIT_DIREKT "${pos[1]:-status}" ;;
         redditapis) sa_switch redditapis SOCIALAPI_REDDITAPIS "${pos[1]:-status}" ;;
-        *) die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove|reddit-direkt an|aus|status|redditapis an|aus|status]  (Alias: ghostnode webcache …)" ;;
+        reddit) sa_reddit "${pos[1]:-}" "${pos[2]:-hot}" ;;
+        *) die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|reddit-direkt an|aus|status|redditapis an|aus|status]  (Alias: ghostnode webcache …)" ;;
     esac
 }
 # <<< gn-socialapi
