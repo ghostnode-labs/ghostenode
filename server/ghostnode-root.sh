@@ -345,6 +345,7 @@ for a in "$@"; do
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
            [ "$CMD" = socialapi ] && continue   # status|install|update|zugang|remove|reddit-direkt …|redditapis …
            [ "$CMD" = webcache ] && continue    # Alias von socialapi
+           case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
            [ "$CMD" = admin-geraet ] && continue   # neu|liste|sperren @konto handy|uhr --name= --tage= --rechte= --uhr-gefaehrlich
            [ "$CMD" = firewall ] && continue   # 9.8: auf|zu PORT PROTO [kommentar] --von=CIDR --kommentar=… | sync | tick | pelican an|aus
            [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername

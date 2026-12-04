@@ -439,6 +439,14 @@ grep -q "plain True" "$T/otp.log"; t $(( $? == 0 )) "Agent: nur Backup/Prüfung/
 grep -q '41 4 \* \* \* root ghostnode-run update bash .* update --yes --auto"; fi' "$SCRIPT" && grep -q 'signing_configured; then echo "41 4' "$SCRIPT"; t $(( $? == 0 )) "Cron: Auto-Update nur mit Signaturprüfung (--auto)"
 grep -q "ProtectProc=invisible" "$SCRIPT" && grep -q 'write_unit ghostnode-bot .* gn-bot "\$dir/data"' "$SCRIPT"; t $(( $? == 0 )) "Dienste: eigene Benutzer, Prozesse unsichtbar"
 
+# 9.6: jeder Befehl mit Unterbefehl muss am Options-Parser vorbeikommen (vorher: „Unbekannte Option: status“ bei avatare/bann)
+if command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
+    for c in "avatare status" "avatar sync" "profilbilder status" "bann status" "banne sync" "socialapi status" "social-api status" "webcache reddit vrchat neu" \
+             "admin-geraet liste" "admin-geraete liste" "mailcow status" "cloud ziele" "mastodon sperrliste status" "firewall status" "fdroid status" "instagram status" "postfach status" "mail check" "pelican status" "sso status"; do
+        o=$(cd / && runuser -u nobody -- bash "$SCRIPT" $c 2>&1 | head -n 3)
+        case "$o" in *"Unbekannte Option"*) t 0 "Parser lässt „ghostnode $c“ nicht durch" ;; *) t 1 "" ;; esac
+    done
+fi
 echo "server_root_test: $PASS ok, $FAILN Fehler"
 # optionale Mastodon-Rolle (eigene Datei, gleiche Regeln: nur Mocks)
 bash "$HERE/mastodon_root_test.sh"; MR=$?
