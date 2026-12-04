@@ -1578,3 +1578,26 @@ hier nicht eingerichtet	not set up here	non configuré ici	ここでは未設定
 festgelegt v#	pinned v#	épinglé v#	固定 v#
 festgelegt #	pinned #	épinglé #	固定 #
 Auf dem Server im Terminal ausführen: prüft Version und Prüfdaten aus der offiziellen Quelle, fragt nach „ja“ und macht vorher ein Backup. Alle auf einmal, ohne Hauptversionen	Run on the server in the terminal: checks the version and verification data from the official source, asks for “ja” and makes a backup first. All at once, without major versions	À exécuter sur le serveur dans le terminal : vérifie la version et les données de contrôle à la source officielle, demande « ja » et fait d’abord une sauvegarde. Tout d’un coup, sans versions majeures	サーバーのターミナルで実行：公式ソースからバージョンと検証データを確認し、「ja」を求め、先にバックアップを作成します。メジャーバージョンを除いて一括で
+// 🧠 MCP-Zugänge: Zentrale → System & Sicherheit (inc/admin/mcp_tab.php, server/mcpvault, ghostnode mcp)
+MCP-Zugänge	MCP access	Accès MCP	MCP アクセス
+Zugang ausstellen	Issue access	Émettre un accès	アクセスを発行
+Zugänge	Access tokens	Jetons d'accès	アクセストークン
+Letzte Änderungen	Recent changes	Modifications récentes	最近の変更
+Client	Client	Client	クライアント
+Ausgestellt	Issued	Émis	発行日
+Zeit	Time	Heure	時刻
+Notiz	Note	Note	ノート
+nur lesen	read only	lecture seule	読み取り専用
+lesen + schreiben	read + write	lecture + écriture	読み取り＋書き込み
+Name des Clients	Client name	Nom du client	クライアント名
+Noch keine Tokens.	No tokens yet.	Aucun jeton pour l'instant.	トークンはまだありません。
+Noch keine Änderungen.	No changes yet.	Aucune modification pour l'instant.	変更はまだありません。
+So verbindest du einen Client	How to connect a client	Comment connecter un client	クライアントの接続方法
+🧠 Token ausstellen	🧠 Issue token	🧠 Émettre un jeton	🧠 トークンを発行
+MCP-Server ist nicht eingerichtet	MCP server is not set up	Le serveur MCP n'est pas configuré	MCP サーバーは未設定です
+Diesen Bereich verwalten nur Superuser.	Only superusers manage this area.	Seuls les superutilisateurs gèrent cette section.	この領域はスーパーユーザーのみが管理します。
+Nur lesen (suchen, lesen, Verlauf – keine Änderungen)	Read only (search, read, history – no changes)	Lecture seule (recherche, lecture, historique – aucune modification)	読み取り専用（検索・閲覧・履歴のみ、変更不可）
+jede Änderung ist ein Git-Commit	every change is a Git commit	chaque modification est un commit Git	変更はすべて Git コミットになります
+nicht erreichbar	unreachable	injoignable	接続できません
+noch nicht geholt	not fetched yet	pas encore récupéré	まだ取得されていません
+Rechte	Permissions	Droits	権限

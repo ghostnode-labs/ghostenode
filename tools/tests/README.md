@@ -530,3 +530,15 @@ Grauzonen-Wege nur mit Recht `grauzone` (auch nicht aus dem Zwischenspeicher der
 einzeln geprüft, Zugangsdaten nie an fremde Rechner; nichts Geheimes in Antworten/Status/Protokoll; Tagesbudgets (X, YouTube-Suche);
 Root-Script: nur 127.0.0.1, im Dienst nur SHA-256 der Schlüssel, Schlüssel nie auf Bildschirm/argv, Rechte der Dateien, fehlerhafter Code wird
 nicht eingespielt; Pulse: gleiches Format wie bisher, Rückfall auf den bisherigen Weg, nie der Besitzerin-Schlüssel im gemeinsamen Speicher.
+
+## MCP-Server für den Obsidian-Vault (`server/mcpvault/`, Rolle `ghostnode mcp`, Zentrale → 🧠 MCP-Zugänge)
+
+Nur lokal: GitHub ist ein bare-Repo im Wegwerf-Ordner, der Dienst läuft auf `127.0.0.1`, nginx/certbot/systemctl sind Attrappen,
+die Zentrale spricht mit einem Platzhalter-Dienst – kein Netz, keine echten Konten:
+
+```bash
+(cd server/mcpvault && npm test)                # node:test: initialize/Versionen/Sitzungen, alle Werkzeuge, Pfad-Regeln, sha-Konflikt, Rebase/Konflikt beim Push, Rechte, Sperren, Bremsen
+bash tools/tests/mcp_root_test.sh               # Block „gn-mcp“; läuft auch am Ende von tools/tests/server_root_test.sh mit
+php tools/tests/mcp_tab_test.php                # SQLite
+php my.php tools/tests/mcp_tab_test.php         # gleiche Tests gegen ein lokales Test-MySQL
+```
