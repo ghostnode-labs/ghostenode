@@ -135,6 +135,8 @@ function oidc_id_token(array $app, array $u, array $o, ?int $now = null): string
 
 /** Darf dieses Konto sich bei der App anmelden? (Recht der App, z. B. panel.access – bei jeder Anmeldung neu geprüft) */
 function oidc_user_allowed(array $app, ?array $u): bool {
+    // 9.6: gesperrte/gebannte Konten bekommen nie eine Anmeldung bei Diensten – auch Apps ohne eigenes Recht
+    if ($u && ((isset($u['active']) && !(int)$u['active']) || oidc_user_banned((int)($u['id'] ?? 0)))) return false;
     $perm = (string)($app['req_perm'] ?? '');
     if ($perm === '') return true;
     if (!$u) return false;
@@ -144,6 +146,12 @@ function oidc_user_allowed(array $app, ?array $u): bool {
     // Wieder einschaltbar mit der Einstellung „oidc_require_2fa“ = 1. Hat ein Konto selbst eine Sicherheitsstufe gewählt (2FA/3FA/4FA),
     // gilt die weiterhin (Prüfung sec_session_ok in oauth.php).
     return setting('oidc_require_2fa', '0') === '1' ? user_has_2fa($u) : true;
+}
+
+/** 9.6: aktiver GhostNode-Bann (inc/modules/bans.php) – ohne Bann-Tabellen: false */
+function oidc_user_banned(int $uid): bool {
+    if ($uid <= 0) return false;
+    try { require_once __DIR__ . '/bans.php'; return ban_user_banned($uid); } catch (Throwable $e) { return false; }
 }
 
 // ---------------------------------------------------------------- Dienst-Apps (vom Root-Script angelegt: Gameserver-Panel, Mastodon)

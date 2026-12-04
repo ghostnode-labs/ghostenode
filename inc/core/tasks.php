@@ -33,6 +33,8 @@ const TASKS = [
     'postfach'  => ['📬', 'Postfach aufräumen', 'Mails im internen Postfach nach 90 Tagen und gelöschte Mails nach einem Tag endgültig entfernen.', 1440, true],
     'vrcstats'  => ['🌍', 'VRChat-Spielerzahl', 'Spieler online bei VRChat messen (öffentlich, ohne Anmeldung) – für die Kurve im Nexus.', 15, true],
     'ext'       => ['🧩', 'Zusatzmodule', 'Aufgaben optionaler Module, z. B. 📸 Instagram: neue Releases (Auto-Post) einreihen und fällige Beiträge senden (Grenzen, Wiederholung mit Wartezeit, Pause/Not-Aus). Ohne Modul passiert nichts.', 5, true],
+    'bans'      => ['🚫', 'Banne & Sperren', 'Abgelaufene zeitliche Sperren aufheben (Konto, Nexus, Discord, Mastodon wieder frei) und Bann-Aufträge an den Discord-Bot senden (Wiederholung mit Wartezeit).', 1, true],
+    'logs'      => ['📣', 'Logs → Discord', 'Audit-Log und Ereignis-Log über den GhostNode-Bot in die eingestellten Discord-Kanäle senden (sofort oder gesammelt; Wiederholung, wenn der Bot nicht erreichbar ist). Ohne Einstellung passiert nichts.', 1, true],
     'mailcow'   => ['✉️', 'Mailcow-Abgleich', 'Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts.', 5, true],
 ];
 const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
@@ -41,7 +43,7 @@ function tasks_mode(): string { $m = setting('tasks_mode', 'pseudo'); return in_
 
 function task_conf(string $id): array {
     $d = TASKS[$id];
-    return ['on' => setting("task_{$id}_on", $d[4] ? '1' : '0') === '1', 'every' => max($id === 'activitypub' ? 1 : 5, (int)setting("task_{$id}_every", (string)$d[3])),   // 9.2: Zustellung jede Minute
+    return ['on' => setting("task_{$id}_on", $d[4] ? '1' : '0') === '1', 'every' => max(in_array($id, ['activitypub', 'bans', 'logs'], true) ? 1 : 5, (int)setting("task_{$id}_every", (string)$d[3])),   // 9.2: Zustellung jede Minute
             'last' => (int)setting("task_{$id}_last", '0'), 'result' => setting("task_{$id}_result", ''), 'ok' => setting("task_{$id}_ok", '1') === '1'];
 }
 
@@ -75,6 +77,12 @@ function task_run(string $id): string {
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
             require_once APP_ROOT . '/inc/modules/mailcow.php';
             return mcow_task();
+        case 'bans':   // 9.6: GhostNode-Bann (inc/modules/bans.php)
+            require_once APP_ROOT . '/inc/modules/bans.php';
+            return ban_task();
+        case 'logs':   // 9.6: Logs → Discord (inc/core/logs.php)
+            require_once __DIR__ . '/logs.php';
+            return log_send_due();
         case 'ext':   // 9.6: optionale Zusatzmodule (inc/modules/ext.php)
             require_once APP_ROOT . '/inc/modules/ext.php';
             return ext_tasks_run();
@@ -157,6 +165,7 @@ function tasks_cleanup(): string {
         if (fh_db_present()) { $st = fh_db()->prepare('DELETE FROM rate WHERE minute < ?'); $st->execute([(int)floor(time() / 60) - 60]); $n['Zähler'] = $st->rowCount(); }
     } catch (Throwable $e) { /* egal */ }
     try { require_once APP_ROOT . '/inc/modules/roadmapvote.php'; $n['Roadmap-Stimmen'] = rv_cleanup(); } catch (Throwable $e) { /* 9.4 */ }
+    try { require_once __DIR__ . '/logs.php'; $n['Ereignis-Log'] = log_cleanup(); } catch (Throwable $e) { /* 9.6 – das Audit-Log wird nie gekürzt */ }
     foreach (glob(DATA_DIR . '/cache/*.tmp') ?: [] as $f) if (filemtime($f) < time() - 3600) @unlink($f);
     $parts = [];
     foreach ($n as $k => $v) if ($v) $parts[] = $v . ' ' . $k;

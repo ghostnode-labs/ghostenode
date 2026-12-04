@@ -173,6 +173,8 @@ function audit(string $action, string $detail = '', string $level = 'info', ?arr
         // Protokoll begrenzen
         if (random_int(1, 50) === 1) site_db()->exec("DELETE FROM audit_log WHERE ts < datetime('now', '-365 days')");
     } catch (Throwable $e) { /* Protokoll darf nie die Seite stoppen */ }
+    // 9.6: zusätzlich ins einheitliche Ereignis-Log und – bei Verwaltungs-Aktionen – ins Audit-Log (inc/core/logs.php); das alte Protokoll bleibt
+    try { require_once __DIR__ . '/logs.php'; log_from_audit($action, $detail, $level, $u ?? null); } catch (Throwable $e) { /* nie die Seite stoppen */ }
 }
 
 /** Kompatibel zur Vorversion */
@@ -284,6 +286,9 @@ function auth_login(string $username, string $pass, bool $remember) {
         auth_register_fail();
         audit('Login abgelehnt (Konto abgelaufen)', 'Benutzername: ' . mb_substr($username, 0, 40), 'security', ['id' => $row['id'], 'username' => $username]);
         return false;
+    }
+    if ($ok && !$row['active']) {   // 9.6: gebannt/gesperrt? Abgelaufene Sperre sofort aufheben, sonst Bann für bann.php merken
+        try { auth_session(); require_once APP_ROOT . '/inc/modules/bans.php'; if (ban_login_check((int)$row['id'])) $row['active'] = 1; } catch (Throwable $e) { /* ohne Bann-Tabellen wie bisher */ }
     }
     if (!$ok || !$row['active']) {
         auth_register_fail();

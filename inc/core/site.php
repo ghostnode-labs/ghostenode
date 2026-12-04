@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 9;
+const SITE_SCHEMA_VERSION = 10;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -80,6 +80,7 @@ const PERMISSIONS = [
     'mail.send'              => ['📧 Mailserver: aus dem Postfach E-Mails nach außen schreiben und beantworten (Absender nur die eigene Adresse, höchstens 10 Empfänger je Mail und 50 am Tag, protokolliert)', 'Community'],
     'mail.webmail'           => ['🌐 Webmail: Roundcube unter mail.<domain> mit dem GhostNode-Konto öffnen (ohne eigenes Passwort; Senden dort braucht zusätzlich mail.send)', 'Community'],
     'mail.admin'             => ['🛡️ Admin-Postfach: gemeinsames Postfach für contact@, admin@, mail@, postmaster@ und abuse@ lesen und beantworten (Mailcow-Freigabe) und die Mailcow-Verwaltung öffnen', 'Community'],
+    'bans.manage'            => ['🚫 Banne & Sperren: Personen dauerhaft bannen oder zeitlich sperren (Webseite, Discord, VRChat/Nexus, Mastodon, verknüpfte Zweitkonten), ändern, aufheben, Einsprüche – Besitzerin geschützt, Admins nur durch Admins, protokolliert', 'Sicherheit'],
     'status.manage'          => ['Status-Seite: Hinweise zu Störungen und Wartungen schreiben, ändern, erledigen (erbt jede Rolle mit „System“; protokolliert)', 'Verwaltung'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
@@ -419,6 +420,124 @@ function site_migrate(PDO $db): void {
                 fails       INTEGER NOT NULL DEFAULT 0,
                 err         TEXT NOT NULL DEFAULT ''
             );
+        ");
+    }
+    if ($version < 10) {
+        // 9.6: GhostNode-Bann (inc/modules/bans.php) – Bann je Person mit verknüpften Konten (Webseite, Discord, VRChat/Nexus, Zweitkonten),
+        // dauerhaft oder zeitlich begrenzt; Bann-Protokoll (bleibt auch nach dem Aufheben – Beweise), Aufträge für Discord/Mastodon mit Wiederholung.
+        // Dazu die erweiterten Protokolle (inc/core/logs.php): einheitliches Ereignis-Log, eigenes Audit-Log (nur anhängen, Prüfsummen-Kette)
+        // und die Warteschlange für Discord. Das alte audit_log bleibt unverändert (alte Einträge gehen nicht verloren).
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS bans (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id       INTEGER,
+                label         TEXT NOT NULL DEFAULT '',
+                category      TEXT NOT NULL DEFAULT 'other',
+                reason        TEXT NOT NULL DEFAULT '',
+                note          TEXT NOT NULL DEFAULT '',
+                kind          TEXT NOT NULL DEFAULT 'perm',
+                start_at      INTEGER NOT NULL DEFAULT 0,
+                end_at        INTEGER NOT NULL DEFAULT 0,
+                perm_since    INTEGER NOT NULL DEFAULT 0,
+                state         TEXT NOT NULL DEFAULT 'active',
+                created_by    INTEGER,
+                created_name  TEXT NOT NULL DEFAULT '',
+                created       INTEGER NOT NULL DEFAULT 0,
+                updated       INTEGER NOT NULL DEFAULT 0,
+                lifted_at     INTEGER NOT NULL DEFAULT 0,
+                lifted_name   TEXT NOT NULL DEFAULT '',
+                lift_reason   TEXT NOT NULL DEFAULT '',
+                appeal        TEXT NOT NULL DEFAULT '',
+                appeal_at     INTEGER NOT NULL DEFAULT 0,
+                appeal_state  TEXT NOT NULL DEFAULT '',
+                appeal_answer TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_bans_user ON bans(user_id, state);
+            CREATE INDEX IF NOT EXISTS idx_bans_state ON bans(state, kind, end_at);
+            CREATE TABLE IF NOT EXISTS ban_links (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                ban_id    INTEGER NOT NULL,
+                kind      TEXT NOT NULL DEFAULT '',
+                value     TEXT NOT NULL DEFAULT '',
+                prev      TEXT NOT NULL DEFAULT '',
+                created   INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (ban_id, kind, value)
+            );
+            CREATE INDEX IF NOT EXISTS idx_ban_links_val ON ban_links(kind, value);
+            CREATE TABLE IF NOT EXISTS ban_log (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                ban_id    INTEGER NOT NULL,
+                ts        INTEGER NOT NULL DEFAULT 0,
+                actor_id  INTEGER,
+                actor     TEXT NOT NULL DEFAULT '',
+                action    TEXT NOT NULL DEFAULT '',
+                detail    TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_ban_log_ban ON ban_log(ban_id, ts);
+            CREATE TABLE IF NOT EXISTS ban_jobs (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                ban_id    INTEGER NOT NULL,
+                target    TEXT NOT NULL DEFAULT '',
+                action    TEXT NOT NULL DEFAULT '',
+                ref       TEXT NOT NULL DEFAULT '',
+                payload   TEXT NOT NULL DEFAULT '',
+                due       INTEGER NOT NULL DEFAULT 0,
+                tries     INTEGER NOT NULL DEFAULT 0,
+                next_try  INTEGER NOT NULL DEFAULT 0,
+                done      INTEGER NOT NULL DEFAULT 0,
+                err       TEXT NOT NULL DEFAULT '',
+                created   INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_ban_jobs_open ON ban_jobs(target, done, due);
+            CREATE TABLE IF NOT EXISTS event_log (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts        INTEGER NOT NULL DEFAULT 0,
+                area      TEXT NOT NULL DEFAULT 'system',
+                action    TEXT NOT NULL DEFAULT '',
+                actor_id  INTEGER,
+                actor     TEXT NOT NULL DEFAULT '',
+                target    TEXT NOT NULL DEFAULT '',
+                result    TEXT NOT NULL DEFAULT 'ok',
+                level     TEXT NOT NULL DEFAULT 'info',
+                detail    TEXT NOT NULL DEFAULT '',
+                nsfw      INTEGER NOT NULL DEFAULT 0,
+                ip_part   TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_event_log_ts ON event_log(ts);
+            CREATE INDEX IF NOT EXISTS idx_event_log_area ON event_log(area, ts);
+            CREATE TABLE IF NOT EXISTS admin_audit (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts        INTEGER NOT NULL DEFAULT 0,
+                area      TEXT NOT NULL DEFAULT 'system',
+                action    TEXT NOT NULL DEFAULT '',
+                actor_id  INTEGER,
+                actor     TEXT NOT NULL DEFAULT '',
+                target    TEXT NOT NULL DEFAULT '',
+                result    TEXT NOT NULL DEFAULT 'ok',
+                level     TEXT NOT NULL DEFAULT 'info',
+                detail    TEXT NOT NULL DEFAULT '',
+                nsfw      INTEGER NOT NULL DEFAULT 0,
+                prev_hash TEXT NOT NULL DEFAULT '',
+                row_hash  TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_admin_audit_ts ON admin_audit(ts);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_audit_chain ON admin_audit(prev_hash);
+            CREATE TABLE IF NOT EXISTS log_outbox (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                stream    TEXT NOT NULL DEFAULT 'event',
+                entry_id  INTEGER NOT NULL DEFAULT 0,
+                area      TEXT NOT NULL DEFAULT '',
+                channel   TEXT NOT NULL DEFAULT '',
+                nsfw      INTEGER NOT NULL DEFAULT 0,
+                digest    INTEGER NOT NULL DEFAULT 0,
+                created   INTEGER NOT NULL DEFAULT 0,
+                due       INTEGER NOT NULL DEFAULT 0,
+                tries     INTEGER NOT NULL DEFAULT 0,
+                next_try  INTEGER NOT NULL DEFAULT 0,
+                sent      INTEGER NOT NULL DEFAULT 0,
+                err       TEXT NOT NULL DEFAULT ''
+            );
+            CREATE INDEX IF NOT EXISTS idx_log_outbox_open ON log_outbox(sent, due);
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

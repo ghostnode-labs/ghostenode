@@ -179,6 +179,20 @@
   Die Null-Toleranz-Gründe sind immer dauerhaft; Bann-Umgehung macht eine temporäre Sperre dauerhaft.
   **Mastodon-Löschfrist gilt nur für dauerhafte Banne** – bei temporären Sperren wird das Mastodon-Konto nur gesperrt und nach Ablauf
   wieder freigegeben, es wird nie etwas gelöscht (sonst gingen bei langen Sperren Daten verloren). Wird eine Sperre dauerhaft, beginnt die Frist ab dann.
+- **Stand (2026-12-04, gebaut – Bot-Aktion `ban` und Mastodon-Hooks stehen aus):** Migration 10 (`bans`, `ban_links`, `ban_log`, `ban_jobs`),
+  Recht `bans.manage`, Modul `inc/modules/bans.php`, Zentrale „🚫 Banne“ unter „Benutzer & Rechte“ (`inc/admin/bans_tab.php`), Seite `bann.php`
+  (Grund, Ende, Einspruch einmal in 30 Tagen – nach Anmeldung mit richtigem Passwort). Bann je Person mit verknüpften Konten (Webseite, Zweitkonten,
+  Discord-ID automatisch vom Konto, VRChat-/Nexus-ID); dauerhaft oder zeitlich (1 h, 24 h, 3 d, 7 d, 30 d, eigenes Ende); vier Null-Toleranz-Gründe
+  der Besitzerin (Diskriminierung, Extremismus in jeder Form, Sexualisierung von Minderjährigen, Betrug/Scam) immer dauerhaft; Zweitkonto verknüpfen =
+  Umgehung → dauerhaft. Wirkung: `active = 0` + Sitzungen beendet, OAuth/OIDC-Tokens widerrufen, eigene API-Schlüssel/App-Tokens blockiert (nicht
+  gelöscht), offene Voice-Tokens zu, OIDC verweigert gebannte Konten (`oidc_user_allowed`), Nexus `banned` + Geräte weg, Discord-Auftrag `ban` an den Bot
+  (Warteschlange mit Wiederholung, Aufgabe „bans“ jede Minute), Mastodon-Aufträge `suspend` (mit Löschdatum) / `unsuspend` für das Root-Script (Block „gn-bann“,
+  `ghostnode bann status|sync`, Agent jede Minute, `tools/bans.php export|ack`; Hooks `mstdn_account_suspend SUB GRUND YYYY-MM-DD|nie`,
+  `mstdn_account_unsuspend SUB` aus dem Mastodon-Block, nur mit `declare -F`; gelöscht wird dort von `mstdn_account_delete_due`). Löschfrist in der
+  Zentrale (Vorgabe 30, 0 = nie), nur für dauerhafte Banne, ab „dauerhaft seit“; ändert sich die Frist oder wird eine Sperre dauerhaft, geht `suspend`
+  mit dem neuen Datum erneut raus (der Hook aktualisiert dann nur das Datum). Aufheben stellt alles wieder her außer Beweisen; Ablauf über Aufgabe + Prüfung beim Login.
+  Geschützt: Besitzerin, man selbst, Admins nur durch Admins; gebannte Konten lassen sich nicht über „👥 Benutzer“ wieder aktivieren.
+  Tests: `tools/tests/bans_test.php` (SQLite + MySQL), `tools/tests/bann_root_test.sh`.
 
 **Stand Mastodon (Umsetzung, 2026-12-04, Branch `work/mastodon96`):** gebaut – Rollen-Abgleich (`social.moderate`, `mstdn_role_map`, Agent jede Minute, nur verknüpfte Konten, nie letzter Owner), Altersfrage mit HMAC-IP-Sperre (`inc/modules/mstdn.php`, Hook in `oauth.php`, Karte im Server-Bereich, Audit-Log), nginx sperrt Selbst-Registrierung, IFTAS-Import (`ghostnode mastodon sperrliste`, an, Übernahme des Handimports, Probelauf), Hooks `mstdn_account_suspend|unsuspend` (+ Löschfrist `mstdn_account_delete_due`), Datenschutz-Zeile, ROOTSERVER.md. Tests: `tools/tests/mstdn_test.php` (SQLite + MySQL), `tools/tests/mastodon_root_test.sh`. Offen: IFTAS-Lizenz; echte Mastodon-Läufe (Ruby nur gegen Nachbauten getestet: `DomainBlockWorker`, `UnblockDomainService`, `Account#suspend!`, `Admin::AccountDeletionWorker` am echten v4.7.6 prüfen); Bann-Sync (anderer Agent) ruft die Hooks.
 
@@ -195,6 +209,14 @@
   in der Zentrale je Strom und Bereich: Kanal, Ein/Aus, Mindest-Stufe (Info/Warnung/Fehler), Sammeln (sofort oder alle N Minuten als Zusammenfassung).
   Warteschlange mit Wiederholung, wenn der Bot nicht erreichbar ist; 🔞-Ereignisse nur als „🔞 ***“ ohne Einzelheiten und nur in einen Kanal mit 18+-Freigabe.
   Bot-Seite (node_discord): Aktion `log` → Embed in den gewählten Kanal, eigene Tests; kommt mit dem Bot-Umbau.
+- **Stand (2026-12-04, Webseite gebaut – Bot-Aktion `log` steht aus):** `inc/core/logs.php`: Ereignis-Log `event_log` (jeder bisherige `audit()`-Aufruf
+  landet zusätzlich dort, Bereich aus dem Text abgeleitet) und Audit-Log `admin_audit` (Verwaltungs-Aktionen in `admin.php` außer „Mein Konto“ +
+  `log_admin()`; nur anhängen, SHA-256-Kette, Prüfung in der Ansicht; Anhängen atomar: GET_LOCK bzw. BEGIN IMMEDIATE + UNIQUE `prev_hash` mit Wiederholung). Das alte `audit_log` bleibt unverändert (alte Einträge gehen nicht verloren).
+  Nie im Log: Passwörter/Schlüssel (maskiert), Mail-Adressen gekürzt, IPs gekürzt (a.b.c.x, IPv6 /48). Zentrale: „📋 Ereignis-Log“, „🧾 Audit-Log“
+  (Filter: Suche, Bereich, Stufe, Ergebnis, Person, Zeitraum) und „📣 Logs → Discord“ (je Strom und Bereich Kanal, an/aus, Mindest-Stufe, sofort oder
+  alle 5/15/60/1440 min; 18+-Kanal). Warteschlange `log_outbox` (Aufgabe „logs“ jede Minute, Wiederholung bis 1 h Abstand, nach 3 Tagen aufgegeben);
+  🔞-Ereignisse nur als „🔞 ***“ und nur in den 18+-Kanal. Noch nicht an jede Stelle eigene `log_event()`-Aufrufe (Mastodon-Rollen, IFTAS, Firewall,
+  Backups je Ziel …) – die laufen bis dahin über ihre bestehenden `audit()`-Aufrufe ins Ereignis-Log.
 
 ## Stand: Wegwerf-Mails und Status-Seite (2026-12-04, Branch work/status96)
 - **Wegwerf-Mails: fertig.** Liste `inc/data/disposable-domains.txt` (CC0, Quelle in `docs/third-party.md`), `inc/modules/disposable.php`, Haken bei Registrierung / E-Mail ändern / Discord-Anmeldung, Zentrale → Benutzer & Rechte → 🚫 Wegwerf-Mails (Recht users.manage), Hinweis-Symbol in der Benutzerliste. Test `tools/tests/disposable_test.php` (SQLite + MySQL).
