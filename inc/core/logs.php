@@ -81,7 +81,7 @@ function log_scrub(string $s, int $max = 500): string {
     $s = preg_replace('/\b(Bearer|Token|Basic)\s+[A-Za-z0-9._~+\/=-]{8,}/i', '$1 •••', $s);
     $s = preg_replace('/((?:passwor[dt]|pass|pw|secret|geheimnis|schlüssel|key|token)\s*[:=]\s*)\S+/iu', '$1•••', $s);
     $s = preg_replace('/\b[0-9a-f]{24,}\b/i', '•••', $s);
-    $s = preg_replace('/\b[A-Za-z0-9_-]{40,}\b/', '•••', $s);
+    $s = preg_replace_callback('/\b[A-Za-z0-9_-]{40,}\b/', fn($m) => preg_match('/^(usr|wrld|avtr|grp|file)_[0-9a-f-]{36}$/', $m[0]) ? $m[0] : '•••', $s);   // VRChat-IDs sind keine Geheimnisse
     $s = preg_replace_callback('/\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/', fn($m) => $m[1] . '…@' . $m[2], $s);
     $s = preg_replace('/\b(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}\b/', '$1.x', $s);
     return mb_substr(trim((string)$s), 0, $max);

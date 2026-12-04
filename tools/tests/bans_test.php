@@ -224,7 +224,7 @@ audit('Rolle gespeichert', 'Mod', 'security', $M);
 $_POST = ['action' => 'account_save', 'tab' => 'account'];
 audit('Konto geändert', 'eigenes', 'info', $M);
 t((int)$one("SELECT COUNT(*) FROM admin_audit WHERE action = 'Rolle gespeichert' AND area = 'rechte'") === 1 && (int)$one("SELECT COUNT(*) FROM admin_audit WHERE action = 'Konto geändert'") === 0, 'Verwaltungs-Aktion in admin.php → Audit-Log; „Mein Konto“ nicht');
-t(log_scrub('Mail an anna.schmidt@example.org von 198.51.100.23') === 'Mail an a…@example.org von 198.51.100.x' && log_ip_part('2001:db8:abcd:1234::1') === '2001:db8:abcd::/48', 'log_scrub: Adressen gekürzt, IPv6 /48');
+t(log_scrub('Mail an anna.schmidt@example.org von 198.51.100.23') === 'Mail an a…@example.org von 198.51.100.x' && log_scrub('Nexus ' . $VRC) === 'Nexus ' . $VRC && log_scrub('tok ' . str_repeat('Ab1-', 12) . 'x') === 'tok •••' && log_ip_part('2001:db8:abcd:1234::1') === '2001:db8:abcd::/48', 'log_scrub: Adressen gekürzt, VRChat-IDs bleiben, lange Tokens maskiert, IPv6 /48');
 $v = log_audit_verify();
 t($v['ok'] && $v['rows'] >= 5, 'Audit-Log: Prüfsummen-Kette vollständig');
 $db->prepare("UPDATE admin_audit SET detail = 'manipuliert' WHERE id = (SELECT id FROM (SELECT MIN(id) AS id FROM admin_audit) x)")->execute();
