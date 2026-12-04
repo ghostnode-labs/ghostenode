@@ -159,3 +159,8 @@
   (Roundcube 1.7.7 mit Prüfsumme + Signatur, „Mit GhostNode anmelden“ über ein 12-h-Sitzungspasswort statt XOAUTH2, Recht `mail.webmail`).
   Offen: gemeinsame Ablage (Webseite liest dasselbe Maildir per IMAP), Übernahme alter Mails ins Maildir, Admin-Postfach als geteilter Ordner,
   QR-Code fürs Handy. Einzelheiten: `server/ROOTSERVER.md` → „Mail-Programme und Webmail“.
+
+## Entscheidungen Mastodon & Bann (Besitzerin, 2026-12-04)
+- **Gebannte/gesperrte Personen in Mastodon:** Mastodon-Daten werden **30 Tage nach Bann bzw. Sperre** gelöscht (Mastodons eigener Ablauf über `Account#suspend!`, Löschauftrag bleibt bestehen). Wird der Bann vorher aufgehoben, wird das Konto entsperrt und nichts geht verloren; danach ist eine Wiederherstellung in Mastodon nicht mehr möglich (die Webseiten-Daten bleiben). In der Bann-Maske steht dazu ein Hinweis.
+- **Altersfrage statt Verified 18+ für Mastodon:** Ja/Nein vor dem ersten Login; Nein → Konto dauerhaft ohne Mastodon, IP (nur HMAC) 90 Tage gesperrt, Dauer einstellbar.
+- **IFTAS-Sperrliste:** Import wird gebaut, bleibt aber **aus**, bis die Lizenz der Liste geklärt ist (Entscheidung des Leads, Besitzerin ließ es offen).
