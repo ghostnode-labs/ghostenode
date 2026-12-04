@@ -1,0 +1,13 @@
+{
+  "name": "ghostnode-mcpvault",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GhostNode MCP server – remote MCP (Streamable HTTP) access to the owner's Obsidian vault (git clone of a private repo)",
+  "license": "AGPL-3.0-only",
+  "main": "app.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node app.js",
+    "test": "node --test \"test/*.test.js\""
+  }
+}
