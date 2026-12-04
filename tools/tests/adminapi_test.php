@@ -283,6 +283,8 @@ file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time() - 30, '
 t($c === 200 && $j['server']['cpu']['pct'] === 50.0 && $j['server']['ram']['pct'] === 75.0 && $j['server']['disk'][0]['pct'] === 25.0 && $j['server']['net']['rx_bps'] === 10
     && $j['server']['services'][1]['active'] === false && count($j['backups']) === 2 && $j['backups'][1]['name'] === 'box' && $j['backups'][1]['ok'] === true, 'Übersicht: CPU/RAM/Platte/Netz, Dienste, letztes Backup je Ziel');
 t(isset($j['bans']['active']) && $j['superuser'] === true, 'Übersicht: Banne mit Aufmerksamkeit, Superuser-Kennzeichen');
+[$c, $j] = $signed((string)$io['device']['pub_id'], $kO, 'GET', 'overview');
+t($c === 200 && is_array($j['open']) && isset($j['server'], $j['bans'], $j['recent_audit']), 'Übersicht der Besitzerin (alle Rechte, alle Meldungs-Quellen geladen)');
 
 // ---------- Grenzen gegen Missbrauch ----------
 $_SERVER['REMOTE_ADDR'] = '198.51.100.9';

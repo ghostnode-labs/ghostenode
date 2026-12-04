@@ -250,7 +250,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bann bericht crons backup cloud mailcow secrets bungie socialapi webcache certs scriptload scripts script musik-login sshkey agent-2fa superuser admin-geraet avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bann bericht crons backup cloud mailcow secrets bungie socialapi webcache certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten zurueck logs remove" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
