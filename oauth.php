@@ -113,10 +113,33 @@ if ($req && (string)($req[0]['req_perm'] ?? '') !== '' && !sec_session_ok(user_l
     $err = 'Deine Sicherheitsstufe „' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . '“ verlangt für „' . $req[0]['name'] . '“ eine Anmeldung mit allen Faktoren dieser Stufe. Bitte abmelden und mit allen Faktoren neu anmelden.';
     $req = null;
 }
+// 9.6: Mastodon – Altersfrage vor der ersten Anmeldung (NICHT Verified 18+). Nein/unter 18 → kein Mastodon, IP nur als Hash gesperrt (inc/modules/mstdn.php)
+$askAge = false;
+if ($req && oidc_first_party($req[0])) {
+    require_once __DIR__ . '/inc/modules/mstdn.php';
+    if (mstdn_is_app($req[0])) {
+        $gate = mstdn_gate($u);
+        if ($gate === 'ask' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array($_POST['do'] ?? '', ['age_yes', 'age_no'], true)) {
+            guard_post();
+            $okN = !empty($_POST['nonce']) && hash_equals((string)($_SESSION['oa_nonce'] ?? ''), (string)$_POST['nonce']);
+            unset($_SESSION['oa_nonce']);
+            $gate = $okN ? mstdn_age_answer($u, $_POST['do'] === 'age_yes') : 'ask';
+        }
+        if ($gate === 'deny') {
+            audit('App-Anmeldung verweigert', $req[0]['name'] . ' – Altersfrage/Sperre', 'security');
+            if ($none) $back(['error' => 'access_denied']);
+            $err = 'Mastodon steht für dieses Konto nicht zur Verfügung.';
+            $req = null;
+        } elseif ($gate === 'ask') {
+            if ($none) $back(['error' => 'interaction_required']);
+            $askAge = true;
+        }
+    }
+}
 // SSO: eigene Dienst-Apps (Panel, Mastodon) ohne Zustimmungs-Seite – angemeldet, Recht + Sicherheitsstufe geprüft (oben) → sofort zurück.
 // Fremde Apps behalten die Zustimmung (prompt=none → consent_required, es gibt keine gespeicherte Zustimmung).
-$auto = $req && oidc_first_party($req[0]) && !in_array('consent', $prompt, true);
-if ($req && $none && !$auto) $back(['error' => 'consent_required']);
+$auto = $req && !$askAge && oidc_first_party($req[0]) && !in_array('consent', $prompt, true);
+if ($req && $none && !$auto && !$askAge) $back(['error' => 'consent_required']);
 if ($auto) {
     [$app, $scopes, $red, $state, $ch, $oidc] = $req;
     $code = oa_issue_code($app, (int)$u['id'], $scopes, $red, $ch, $oidc);
@@ -124,7 +147,7 @@ if ($auto) {
     audit('App verbunden', $app['name'] . ' (automatisch – eigene App' . ($scopes ? ', ' . implode(', ', $scopes) : '') . ')');
     $back(['code' => $code]);
 }
-if ($req && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+if ($req && !$askAge && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     guard_post();
     [$app, $scopes, $red, $state, $ch, $oidc] = $req;
     $nonce = (string)($_POST['nonce'] ?? '');
@@ -164,6 +187,16 @@ $owner = $req ? user_load((int)$req[0]['user_id']) : null;
     <h1>🔗 Anmelden mit GhostNode</h1>
     <p class="oa-err">⚠ <?= e($err) ?></p>
     <p class="oa-note">Wenn du von einer App hierher geschickt wurdest, melde den Fehler bitte dort. <a href="index.php">Zur Startseite</a></p>
+<?php elseif ($askAge): ?>
+    <h1>🐘 Mastodon</h1>
+    <p>Bevor du Mastodon nutzt, brauchen wir eine kurze Angabe:</p>
+    <p><b>Bist du mindestens 18 Jahre alt?</b></p>
+    <p class="oa-note">Das ist nur für Mastodon und ersetzt keine Altersprüfung (Verified 18+) – es schaltet nirgends 🔞-Inhalte frei. Bei „Nein“ bleibt Mastodon für dein Konto dauerhaft aus; zum Schutz vor Umgehung merken wir uns deine Verbindung bis zu <?= (int)mstdn_ip_days() ?> Tage nur als nicht rückrechenbaren Hash. Bitte antworte ehrlich. Unsere Regeln: <a href="datenschutz.php" target="_blank" rel="noopener">Datenschutz</a> · <a href="hilfe.php" target="_blank" rel="noopener">Hilfe</a>.</p>
+    <form method="post" class="oa-btns">
+        <input type="hidden" name="nonce" value="<?= e($_SESSION['oa_nonce']) ?>">
+        <button class="btn" name="do" value="age_no">Nein</button>
+        <button class="btn btn-gold" name="do" value="age_yes">Ja, ich bin mindestens 18</button>
+    </form>
 <?php else: [$app, $scopes, $red] = $req; $host = parse_url($red, PHP_URL_HOST); $wantMail = in_array('email', $req[5]['s'] ?? [], true); ?>
     <h1>🔗 Anmelden mit GhostNode</h1>
     <p><span class="oa-app" data-no-i18n><?= e($app['name']) ?></span> möchte auf dein Konto <b data-no-i18n><?= e($u['display_name'] ?: $u['username']) ?></b> zugreifen.</p>

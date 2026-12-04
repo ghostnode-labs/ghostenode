@@ -3066,6 +3066,18 @@ def plim_tick(now=None):
     open(PLIM_MARK, 'w').close(); os.utime(PLIM_MARK, (now, now))
     subprocess.Popen(['bash', ROOT_SCRIPT, 'pelican', 'grenzen', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return True
+# 9.6: Mastodon (Block „gn-mastodon“): jede Minute „ghostnode mastodon auto“ – Rollen (Hash, spätestens alle 5 Minuten), Löschfristen gesperrter
+# Konten, IFTAS-Sperrliste (höchstens alle 24 h). Das Root-Script prüft selbst, ob es etwas zu tun gibt.
+MSR_EVERY = 55; MSR_MARK = S + '/.mastodon-tick'
+def msr_tick(now=None):
+    now = time.time() if now is None else now
+    if not os.path.exists('/etc/ghostnode/mastodon.conf'): return False
+    try:
+        if now - os.path.getmtime(MSR_MARK) < MSR_EVERY: return False
+    except FileNotFoundError: pass
+    open(MSR_MARK, 'w').close(); os.utime(MSR_MARK, (now, now))
+    subprocess.Popen(['bash', ROOT_SCRIPT, 'mastodon', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return True
 # 9.6: Profilbilder (Block „gn-avatar“): jede Minute „ghostnode avatare auto“ – das Root-Script fragt die Webseite und gleicht nur ab,
 # wenn sich die Liste geändert hat (Hash) oder der letzte volle Abgleich älter als 10 Minuten ist (Änderungen direkt in Mastodon).
 AVS_EVERY = 55; AVS_MARK = S + '/.avatar-tick'
@@ -3138,6 +3150,8 @@ if __name__ == '__main__':
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'pellimits: ' + repr(e) + '\n')
     try: avs_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'avatare: ' + repr(e) + '\n')
+    try: msr_tick()
+    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'mastodon: ' + repr(e) + '\n')
     requests()
 EOF2
     chmod 700 /usr/local/sbin/ghostnode-agent
@@ -5514,6 +5528,16 @@ mstdn_nginx_sso_locations() {
     mstdn_nginx_proxy
     echo "    }"
 }
+mstdn_noreg_on() { [ "${MSTDN_SSO:-0}" = 1 ]; }
+mstdn_nginx_noreg_locations() {   # 9.6: neue Konten nur über die Webseite (Altersfrage dort) – keine Selbst-Registrierung in Mastodon
+    echo "    # keine eigene Registrierung: neue Konten kommen nur über „Mit GhostNode anmelden“ (Altersfrage auf der Webseite)"
+    echo "    location = /auth/sign_up { return 302 /auth/sign_in; }"
+    echo "    location = /api/v1/accounts { return 403; }"
+    echo "    location = /auth {"
+    echo "        if (\$request_method = POST) { return 403; }"
+    mstdn_nginx_proxy
+    echo "    }"
+}
 mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + Hinweis (keine Anmeldung über http)
     local tls=$1 cert=/etc/letsencrypt/live/$MSTDN_HOST v6=""
     [ -s /proc/net/if_inet6 ] && v6=1
@@ -5550,6 +5574,7 @@ mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME 
     echo "        proxy_read_timeout 3600s;"; echo "        proxy_send_timeout 3600s;"
     echo "    }"
     if [ -n "$sso" ]; then mstdn_nginx_sso_locations; fi
+    if mstdn_noreg_on; then mstdn_nginx_noreg_locations; fi
     echo "    location / {"
     echo "        proxy_pass http://127.0.0.1:$MSTDN_WEB_PORT;"
     echo "        proxy_http_version 1.1;"
@@ -5912,6 +5937,8 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     mstdn_state
     if declare -F mstdn_admin_sync >/dev/null && declare -F sso_web_ok >/dev/null; then mstdn_admin_sync || true; fi   # Superuser → Mastodon-Admin
     if declare -F avs_sync >/dev/null; then avs_sync full || true; fi   # 9.6: Profilbilder → Mastodon (Block „gn-avatar“, GhostNode ist die einzige Quelle)
+    mstdn_roles_sync full || true   # 9.6: Moderator/Admin/Owner aus der Webseite
+    mstdn_iftas_sync auto || true   # 9.6: IFTAS-Sperrliste (an, solange in der Zentrale nicht ausgeschaltet)
     mstdn_check
     if [ "$fresh" = 1 ]; then
         echo
@@ -6081,6 +6108,429 @@ mstdn_status() {
     local run s; run=$(mstdn_dc ps --status running --services 2>/dev/null || true)
     for s in db redis web streaming sidekiq; do printf '  %-14s %s\n' "$s" "$(grep -qx "$s" <<<"$run" && echo läuft || echo aus)"; done
 }
+# ---------------------------------------------------------------- 9.6: Rollen, Altersfrage-Schutz, IFTAS-Sperrliste, Sperr-Hooks
+# Eigene Umsetzung. Gelesen (nur zur Orientierung): docs.joinmastodon.org (admin/roles, admin/moderation, admin/tootctl) und
+# github.com/mastodon/mastodon v4.7.6 (app/models/user_role.rb – Positionen Moderator 10 / Admin 100 / Owner 1000, domain_block.rb,
+# app/services/unblock_domain_service.rb, app/models/account.rb suspend!/unsuspend!, app/workers/domain_block_worker.rb).
+# IFTAS „Do Not Interact“-Liste (DNI): https://about.iftas.org/wp-content/uploads/2025/10/iftas-dni-latest.csv (Mastodon-Importformat),
+# Quelle von IFTAS (iftas.org), Abruf automatisch alle 24 h; Stand der Dokumentation 2026-12-04. Lizenz/Nutzungsbedingungen der Liste sind
+# NICHT geklärt (offen, siehe server/ROOTSERVER.md) – deshalb nur Domain + Wirkung, kein Weiterverteilen, in der Zentrale abschaltbar.
+MSTDN_ROLES_STATE=$CONF_DIR/mastodon-roles.json       # 0600 root: Hash, letzter voller Lauf, {Mastodon-Nutzer: vorherige Rolle} der selbst vergebenen Rollen
+MSTDN_IFTAS_STATE=$CONF_DIR/mastodon-iftas.json       # 0600 root: von IFTAS verwaltete Domains {domain: Fingerabdruck}, adopted, last
+MSTDN_SUSP_STATE=$CONF_DIR/mastodon-suspend.json      # 0600 root: von mstdn_account_suspend gesperrte Konten {sub: {since, delete_after, started}}
+MSTDN_IFTAS_LOG=/var/log/ghostnode-mastodon-iftas.log
+MSTDN_IFTAS_URL_DEFAULT=https://about.iftas.org/wp-content/uploads/2025/10/iftas-dni-latest.csv
+MSTDN_IFTAS_MAX_BYTES=5242880                          # Datei höchstens 5 MB
+MSTDN_IFTAS_MAX_ROWS=20000                             # höchstens so viele Einträge (sonst Abbruch, nichts geändert)
+MSTDN_IFTAS_MAX_NEW=500                                # höchstens so viele neue Sperren je Lauf (Rest beim nächsten)
+MSTDN_IFTAS_EVERY=86400
+MSTDN_ROLES_FULL_EVERY=300                             # auch ohne Änderung auf der Webseite alle 5 Minuten (neue Mastodon-Konten über die Anmeldung)
+mstdn_web_tool() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/mastodon-roles.php" "$@"); }
+mstdn_web_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/mastodon-roles.php" ]; }
+mstdn_st_get() { if [ -s "$1" ]; then cat "$1"; else echo "$2"; fi; }
+mstdn_st_put() { ( umask 077; printf '%s\n' "$2" > "$1.tmp" ); chmod 600 "$1.tmp"; chown root:root "$1.tmp" 2>/dev/null || true; mv -f "$1.tmp" "$1"; }
+mstdn_iftas_log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$MSTDN_IFTAS_LOG" 2>/dev/null || true; }
+mstdn_web_log() {   # mstdn_web_log AKTION TEXT → Protokoll der Webseite (Admin → Protokoll); Fehler egal
+    mstdn_web_ok || return 0
+    python3 -I -c 'import sys,json; print(json.dumps({"events":[{"a":sys.argv[1],"d":sys.argv[2][:300]}]}))' "$1" "$2" | mstdn_web_tool log >/dev/null 2>&1 || true
+}
+# Python-Helfer (streng prüfen; große Werte nur über Dateien)
+#   rplan             stdin = Export der Webseite → geprüft {"map":{…},"roles":{sub:name}} (Exit 1 = ungültig)
+#   rvalid W          Ergebnis des Ruby-Laufs gültig? (managed/granted/revoked)
+#   rstate H N M      neuer Zustand {hash, full, managed}
+#   get J K · hash F  Wert aus JSON · SHA-256 einer Datei
+#   ifcsv F OWN       IFTAS-CSV (Mastodon-Importformat) → [{d,s,m,r,o,c}] sortiert; Exit 1 bei Header-/Größenfehler; stderr: Zahl ungültiger Zeilen
+#   ifplan L C S N    Plan: Liste, aktuelle Sperren, Zustand, höchstens N neue
+#   ifstate P R NOW   neuer Zustand nach dem Anwenden (nur, was gelungen ist)
+#   susp… / due       Zustand der Sperr-Hooks
+MSTDN_PY='import sys, json, re, hashlib, csv, io
+NAME = re.compile(r"[A-Za-z0-9 _-]{1,40}"); SUB = re.compile(r"[0-9]{1,12}")
+DOM = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
+SEV = ("silence", "suspend", "noop")
+def load(p):
+    with open(p, encoding="utf-8") as f: return json.load(f)
+def fp(e): return "%s|%d|%d|%d" % (e["s"], e["m"], e["r"], e["o"])
+def boo(v): return 1 if str(v).strip().lower() in ("true", "1", "yes", "ja") else 0
+c = sys.argv[1]; a = sys.argv[2:]
+try:
+    if c == "rplan":
+        d = json.load(sys.stdin)
+        m = d.get("map"); r = d.get("roles")
+        if d.get("v") != 1 or not isinstance(m, dict) or not isinstance(r, dict) or set(m) != {"moderator", "admin", "owner"}: raise ValueError("Export")
+        if not all(isinstance(v, str) and NAME.fullmatch(v) for v in m.values()) or len(set(m.values())) != 3: raise ValueError("Namen")
+        for k, v in r.items():
+            if not SUB.fullmatch(str(k)) or v not in m.values(): raise ValueError("Rolle")
+        print(json.dumps({"map": m, "roles": dict(sorted(((str(k), v) for k, v in r.items()), key=lambda x: int(x[0])))}, separators=(",", ":"), sort_keys=True))
+    elif c == "rvalid":
+        d = json.loads(a[0])
+        if not (isinstance(d.get("managed"), dict) and isinstance(d.get("granted"), list) and isinstance(d.get("revoked"), list) and isinstance(d.get("errors"), int)): raise ValueError("Ergebnis")
+    elif c == "rstate": print(json.dumps({"hash": a[0], "full": int(a[1]), "managed": json.loads(a[2])}, separators=(",", ":")))
+    elif c == "get":
+        v = json.loads(a[0]).get(a[1], ""); print(json.dumps(v, separators=(",", ":")) if isinstance(v, (dict, list)) else ("true" if v is True else "false" if v is False else v))
+    elif c == "hash": print(hashlib.sha256(open(a[0], "rb").read()).hexdigest())
+    elif c == "ifcsv":
+        own = set(x for x in a[1].split(",") if x)
+        raw = open(a[0], "rb").read()
+        txt = raw.decode("utf-8", "replace").lstrip("﻿")
+        rd = csv.reader(io.StringIO(txt))
+        head = next(rd, None)
+        if not head: raise ValueError("leer")
+        h = [x.strip().lstrip("#").lower() for x in head]
+        if "domain" not in h: raise ValueError("Kopfzeile ohne #domain")
+        ix = {k: h.index(k) for k in ("domain", "severity", "reject_media", "reject_reports", "public_comment", "obfuscate") if k in h}
+        out = {}; bad = 0; rows = 0
+        for row in rd:
+            if not row: continue
+            rows += 1
+            if rows > int(a[2]): raise ValueError("zu viele Einträge")
+            g = lambda k: row[ix[k]].strip() if k in ix and ix[k] < len(row) else ""
+            d = g("domain").lower()
+            sv = g("severity").lower() or "suspend"
+            if not DOM.fullmatch(d) or len(d) > 253 or sv not in SEV or d in own: bad += 1; continue
+            cm = re.sub(r"[\x00-\x1f\x7f]", "", g("public_comment"))[:200]
+            out[d] = {"d": d, "s": sv, "m": boo(g("reject_media")), "r": boo(g("reject_reports")), "o": boo(g("obfuscate")), "c": cm}
+        print(json.dumps([out[k] for k in sorted(out)], separators=(",", ":"))); print(bad, file=sys.stderr)
+    elif c == "ifplan":
+        lst = load(a[0]); cur = load(a[1]); st = load(a[2]) if a[2] != "-" else {}; mx = int(a[3])
+        want = {e["d"]: e for e in lst}; have = {b["d"]: b for b in cur}
+        first = not st.get("adopted")
+        old = st.get("managed") if isinstance(st.get("managed"), dict) else {}
+        managed = {}; adopt = []; release = []; update = []; lift = []; skipped = 0
+        for d, f in old.items():
+            if d not in have: continue                       # Sperre gibt es nicht mehr: nur aus dem Zustand
+            if fp(have[d]) != f: release.append(d); continue   # von Hand geändert: nie mehr anfassen
+            managed[d] = f
+        if first:
+            for d, e in want.items():
+                if d in have and d not in managed and fp(have[d]) == fp(e): managed[d] = fp(e); adopt.append(d)
+        for d in sorted(managed):
+            if d in want and fp(want[d]) != managed[d]: update.append(want[d])
+        lift = sorted(d for d in managed if d not in want)
+        cap = max(50, len(managed) // 4)
+        if len(lift) > cap: skipped = len(lift); lift = []
+        add = [want[d] for d in sorted(want) if d not in have][:mx]
+        print(json.dumps({"first": first, "base": managed, "adopt": sorted(adopt), "release": sorted(release), "add": add, "update": update, "lift": lift, "skipped_lift": skipped,
+                          "more": max(0, len([d for d in want if d not in have]) - mx), "total": len(want)}, separators=(",", ":")))
+    elif c == "ifstate":
+        p = load(a[0]); r = load(a[1]); m = dict(p["base"])
+        for e in p["add"]:
+            if e["d"] in r.get("add", []): m[e["d"]] = fp(e)
+        for e in p["update"]:
+            if e["d"] in r.get("update", []): m[e["d"]] = fp(e)
+        for d in p["lift"]:
+            if d in r.get("lift", []): m.pop(d, None)
+        print(json.dumps({"adopted": True, "last": int(a[2]), "managed": dict(sorted(m.items()))}, separators=(",", ":")))
+    elif c == "ifsum":
+        p = load(a[0]); r = load(a[1]) if len(a) > 1 and a[1] != "-" else {"add": [], "update": [], "lift": []}
+        if len(a) > 1 and a[1] == "-": r = {"add": [e["d"] for e in p["add"]], "update": [e["d"] for e in p["update"]], "lift": p["lift"]}   # Probelauf: der Plan
+        print("%d neu, %d geändert, %d aufgehoben, %d übernommen, %d freigegeben%s%s" % (len(r.get("add", [])), len(r.get("update", [])), len(r.get("lift", [])), len(p["adopt"]), len(p["release"]),
+              (", %d Aufhebungen zurückgehalten (zu viele auf einmal)" % p["skipped_lift"]) if p["skipped_lift"] else "", (", %d weitere beim nächsten Lauf" % p["more"]) if p["more"] else ""))
+    elif c == "ifdiff":
+        p = load(a[0]); print(json.dumps({k: [e["d"] if isinstance(e, dict) else e for e in p[k]][:20] for k in ("adopt", "release", "add", "update", "lift")}, ensure_ascii=False))
+    elif c == "suspset":
+        s = load(a[0]) if a[0] != "-" else {}; s[a[1]] = {"since": int(a[2]), "delete_after": a[3], "started": bool(s.get(a[1], {}).get("started"))}; print(json.dumps(s, separators=(",", ":"), sort_keys=True))
+    elif c == "suspdel":
+        s = load(a[0]); s.pop(a[1], None); print(json.dumps(s, separators=(",", ":"), sort_keys=True))
+    elif c == "suspstart":
+        s = load(a[0]); s[a[1]]["started"] = True; print(json.dumps(s, separators=(",", ":"), sort_keys=True))
+    elif c == "suspdue":
+        s = load(a[0]); print(" ".join(k for k, v in sorted(s.items()) if SUB.fullmatch(k) and not v.get("started") and v.get("delete_after") not in ("", "nie", None) and v["delete_after"] <= a[1]))
+    elif c == "suspin": print("1" if a[1] in load(a[0]) else "0")
+    elif c == "suspstarted": print("1" if load(a[0]).get(a[1], {}).get("started") else "0")
+    else: sys.exit(2)
+except Exception as e:
+    print("mstdn: " + str(e)[:200], file=sys.stderr); sys.exit(1)'
+mstdn_py() { python3 -I -c "$MSTDN_PY" "$@"; }
+
+# ---- Rollen: nur Konten mit Identity provider=openid_connect, uid = sub; nur selbst vergebene Rollen werden entzogen (zurück auf die vorherige);
+# nie der letzte Owner; Rollen müssen in Mastodon existieren und die Positionen 10 / 100 / 1000 haben (sonst Fehler, nichts geändert).
+MSTDN_ROLES_RB='want = (JSON.parse(ENV["GN_WANT"].to_s) rescue {}); prev = (JSON.parse(ENV["GN_PREV"].to_s) rescue {}); map = (JSON.parse(ENV["GN_MAP"].to_s) rescue {})
+want = {} unless want.is_a?(Hash); prev = {} unless prev.is_a?(Hash)
+abort "GNROLES-FEHLER=Zuordnung" unless map.is_a?(Hash) && %w[moderator admin owner].all? { |k| map[k].is_a?(String) }
+pos = { map["moderator"] => 10, map["admin"] => 100, map["owner"] => 1000 }
+roles = {}; errors = 0
+pos.each do |name, p|
+  r = UserRole.find_by(name: name)
+  if r.nil? || r.position != p then errors += 1; puts "GNROLES-FEHLER=Rolle #{name}"; else roles[name] = r end
+end
+mgd = {}; granted = []; revoked = []
+sole_owner = ->(u) { u.role_id && u.role.position >= 1000 && User.where(role_id: u.role_id).count <= 1 }
+want.each do |sub, name|
+  u = Identity.find_by(provider: "openid_connect", uid: sub.to_s)&.user
+  next if u.nil?
+  k = u.id.to_s
+  target = roles[name]
+  if target.nil? then mgd[k] = prev[k] if prev.key?(k); next end
+  if u.role_id == target.id then mgd[k] = prev[k] if prev.key?(k); next end
+  cur = u.role_id ? u.role.position : -1
+  ours = prev.key?(k)
+  next if cur > target.position && !ours
+  next if !ours && cur == target.position
+  if ours && sole_owner.(u) then mgd[k] = prev[k]; next end
+  begin
+    old = ours ? prev[k] : (u.role_id || 0)
+    u.update!(role_id: target.id)
+    mgd[k] = old; granted << sub.to_s
+  rescue => e
+    errors += 1; mgd[k] = prev[k] if ours; puts "GNROLES-FEHLER=#{k} #{e.class}"
+  end
+end
+prev.each do |k, old|
+  next if mgd.key?(k)
+  u = User.find_by(id: k.to_i)
+  next if u.nil? || u.role_id.nil? || !pos.key?(u.role.name)
+  if sole_owner.(u) then mgd[k] = old; next end
+  begin
+    back = old.to_i > 0 && UserRole.exists?(id: old.to_i) ? old.to_i : nil
+    u.update!(role_id: back)
+    revoked << Identity.find_by(user_id: u.id, provider: "openid_connect")&.uid.to_s
+  rescue => e
+    errors += 1; mgd[k] = old; puts "GNROLES-FEHLER=#{k} #{e.class}"
+  end
+end
+puts "GNROLES=" + JSON.generate({managed: mgd, granted: granted, revoked: revoked, errors: errors})'
+mstdn_roles_sync() {   # mstdn_roles_sync [auto|full] → 0 abgeglichen/nichts zu tun, 1 Fehler (Zustand bleibt)
+    local mode=${1:-full}
+    mstdn_installed || return 0
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || return 0
+    if ! mstdn_web_ok; then [ "$mode" = auto ] || warn "Mastodon-Rollen: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
+    { exec 7>"$CONF_DIR/.mastodon-roles.lock"; } 2>/dev/null || true
+    flock -n 7 || return 0
+    local tmp exp hash now st prev out res
+    tmp=$(mktemp -d) || return 1; chmod 700 "$tmp"
+    exp=$(mstdn_web_tool export 2>/dev/null) || { rm -rf "$tmp"; warn "Mastodon-Rollen: Webseite nicht erreichbar – nichts geändert."; return 1; }
+    printf '%s' "$exp" | mstdn_py rplan > "$tmp/want" || { rm -rf "$tmp"; warn "Mastodon-Rollen: Antwort der Webseite ungültig – nichts geändert."; return 1; }
+    hash=$(mstdn_py hash "$tmp/want"); now=$(date +%s)
+    st=$(mstdn_st_get "$MSTDN_ROLES_STATE" '{}'); mstdn_py get "$st" hash >/dev/null 2>&1 || st='{}'
+    if [ "$mode" = auto ] && [ "$(mstdn_py get "$st" hash)" = "$hash" ]; then
+        local full; full=$(mstdn_py get "$st" full); [[ "$full" =~ ^[0-9]+$ ]] || full=0
+        if [ $(( now - full )) -lt "$MSTDN_ROLES_FULL_EVERY" ]; then rm -rf "$tmp"; return 0; fi
+    fi
+    prev=$(mstdn_py get "$st" managed); [ -n "$prev" ] || prev='{}'
+    out=$(mstdn_rails_in -e "GN_WANT=$(mstdn_py get "$(cat "$tmp/want")" roles)" -e "GN_MAP=$(mstdn_py get "$(cat "$tmp/want")" map)" -e "GN_PREV=$prev" web bin/rails runner "$MSTDN_ROLES_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    res=$(printf '%s\n' "$out" | sed -n 's/^GNROLES=\({.*}\)[[:space:]]*$/\1/p' | tail -1)
+    if [ -z "$res" ] || ! mstdn_py rvalid "$res" 2>/dev/null; then
+        rm -rf "$tmp"; warn "Mastodon-Rollen: Abgleich fehlgeschlagen – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1
+    fi
+    mstdn_st_put "$MSTDN_ROLES_STATE" "$(mstdn_py rstate "$hash" "$now" "$(mstdn_py get "$res" managed)")"
+    local g r e; g=$(mstdn_py get "$res" granted | python3 -I -c 'import sys,json; print(len(json.load(sys.stdin)))'); r=$(mstdn_py get "$res" revoked | python3 -I -c 'import sys,json; print(len(json.load(sys.stdin)))'); e=$(mstdn_py get "$res" errors)
+    if [ "$g" != 0 ] || [ "$r" != 0 ] || [ "$e" != 0 ]; then
+        mstdn_web_log roles "$g vergeben, $r entzogen, $e Fehler (verknüpfte Konten, Rollen Moderator/Admin/Owner)"
+        ok "Mastodon-Rollen: $g vergeben · $r entzogen · $e Fehler"
+    elif [ "$mode" != auto ]; then ok "Mastodon-Rollen: nichts zu ändern"; fi
+    rm -rf "$tmp"
+    return 0
+}
+
+# ---- IFTAS-Sperrliste (Domain-Sperren): Dump der vorhandenen Sperren, Plan (Python), Anwenden (Ruby, höchstens MSTDN_IFTAS_MAX_NEW neue je Lauf)
+MSTDN_IFTAS_DUMP_RB='puts "GNIF=" + JSON.generate(DomainBlock.all.map { |b| { d: b.domain.to_s.downcase, s: b.severity.to_s, m: b.reject_media ? 1 : 0, r: b.reject_reports ? 1 : 0, o: b.obfuscate ? 1 : 0 } })'
+MSTDN_IFTAS_APPLY_RB='plan = (JSON.parse($stdin.read.to_s) rescue nil)
+abort "GNIFAPPLY=leer" unless plan.is_a?(Hash)
+done = { "add" => [], "update" => [], "lift" => [] }; failed = []
+attrs = ->(e) { { severity: e["s"], reject_media: e["m"] == 1, reject_reports: e["r"] == 1, obfuscate: e["o"] == 1, public_comment: e["c"].to_s } }
+(plan["add"] || []).each do |e|
+  begin
+    next if DomainBlock.find_by(domain: e["d"])
+    b = DomainBlock.create!({ domain: e["d"] }.merge(attrs.(e)))
+    DomainBlockWorker.perform_async(b.id)
+    done["add"] << e["d"]
+  rescue => x
+    failed << e["d"]
+  end
+end
+(plan["update"] || []).each do |e|
+  begin
+    b = DomainBlock.find_by(domain: e["d"]); next if b.nil?
+    b.update!(attrs.(e)); DomainBlockWorker.perform_async(b.id, true)
+    done["update"] << e["d"]
+  rescue => x
+    failed << e["d"]
+  end
+end
+(plan["lift"] || []).each do |d|
+  begin
+    b = DomainBlock.find_by(domain: d)
+    if b then UnblockDomainService.new.call(b) end
+    done["lift"] << d
+  rescue => x
+    failed << d
+  end
+end
+puts "GNIFAPPLY=" + JSON.generate(done.merge("failed" => failed))'
+mstdn_iftas_fetch() {   # mstdn_iftas_fetch URL DATEI → 0 ok (https, höchstens $MSTDN_IFTAS_MAX_BYTES)
+    curl -fsSL --proto '=https' --proto-redir '=https' --max-filesize "$MSTDN_IFTAS_MAX_BYTES" -m 60 -A 'ghostnode-root' -o "$2" "$1" 2>/dev/null || return 1
+    [ -s "$2" ] && [ "$(wc -c < "$2")" -le "$MSTDN_IFTAS_MAX_BYTES" ]
+}
+mstdn_iftas_url_ok() { [[ "$1" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~%/?=\&+-]*)?$ ]] && [ "${#1}" -le 300 ]; }
+mstdn_iftas_sync() {   # mstdn_iftas_sync [auto|jetzt|probelauf] → 0 ok/nichts zu tun, 1 Fehler (Mastodon bleibt, wie es war)
+    local mode=${1:-auto}
+    mstdn_installed || return 0
+    mstdn_load
+    local cfg on url st now tmp own
+    cfg='{"on":true,"url":"'"$MSTDN_IFTAS_URL_DEFAULT"'"}'
+    if mstdn_web_ok; then cfg=$(mstdn_web_tool iftas-config 2>/dev/null) || cfg='{"on":true,"url":"'"$MSTDN_IFTAS_URL_DEFAULT"'"}'; fi
+    on=$(mstdn_py get "$cfg" on 2>/dev/null) || on=true; url=$(mstdn_py get "$cfg" url 2>/dev/null) || url=""
+    mstdn_iftas_url_ok "$url" || url=$MSTDN_IFTAS_URL_DEFAULT
+    if [ "$mode" = auto ] && [ "$on" != true ]; then return 0; fi
+    if [ "$mode" != auto ] && [ "$on" != true ] && [ "$mode" = jetzt ]; then warn "Sperrliste ist ausgeschaltet (ghostnode mastodon sperrliste an) – „jetzt“ läuft trotzdem einmal."; fi
+    { exec 6>"$CONF_DIR/.mastodon-iftas.lock"; } 2>/dev/null || true
+    flock -n 6 || { [ "$mode" = auto ] || warn "Sperrliste: ein Lauf ist schon aktiv."; return 0; }
+    now=$(date +%s); st=$(mstdn_st_get "$MSTDN_IFTAS_STATE" '{}'); mstdn_py get "$st" last >/dev/null 2>&1 || st='{}'
+    if [ "$mode" = auto ]; then
+        local last; last=$(mstdn_py get "$st" last); [[ "$last" =~ ^[0-9]+$ ]] || last=0
+        [ $(( now - last )) -ge "$MSTDN_IFTAS_EVERY" ] || return 0
+    fi
+    tmp=$(mktemp -d) || return 1; chmod 700 "$tmp"
+    own="${DOMAIN:-},${MSTDN_HOST:-}"
+    if ! mstdn_iftas_fetch "$url" "$tmp/raw.csv"; then rm -rf "$tmp"; warn "Sperrliste: Abruf von ${url%%/[!/]*}… fehlgeschlagen – nichts geändert."; mstdn_iftas_log "FEHLER Abruf"; return 1; fi
+    if ! mstdn_py ifcsv "$tmp/raw.csv" "$own" "$MSTDN_IFTAS_MAX_ROWS" > "$tmp/list.json" 2> "$tmp/bad"; then rm -rf "$tmp"; warn "Sperrliste: Datei ungültig oder zu groß (höchstens $MSTDN_IFTAS_MAX_ROWS Einträge) – nichts geändert."; mstdn_iftas_log "FEHLER Datei ungültig"; return 1; fi
+    local out cur
+    out=$(mstdn_rails_in -e GN_STEP=dump web bin/rails runner "$MSTDN_IFTAS_DUMP_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    cur=$(printf '%s\n' "$out" | sed -n 's/^GNIF=\(\[.*\]\)[[:space:]]*$/\1/p' | tail -1)
+    if [ -z "$cur" ]; then rm -rf "$tmp"; warn "Sperrliste: Mastodon antwortet nicht – läuft es? Nichts geändert."; return 1; fi
+    printf '%s' "$cur" > "$tmp/cur.json"; printf '%s' "$st" > "$tmp/state.json"
+    mstdn_py ifplan "$tmp/list.json" "$tmp/cur.json" "$tmp/state.json" "$MSTDN_IFTAS_MAX_NEW" > "$tmp/plan.json" || { rm -rf "$tmp"; warn "Sperrliste: Plan nicht berechenbar – nichts geändert."; return 1; }
+    local sum; sum=$(mstdn_py ifsum "$tmp/plan.json" -)
+    if [ "$mode" = probelauf ]; then
+        ok "Sperrliste (Probelauf, nichts geändert): $sum"
+        mstdn_py ifdiff "$tmp/plan.json" | python3 -I -c 'import sys,json
+for k, v in json.load(sys.stdin).items():
+    if v: print("  %-8s %s%s" % (k, ", ".join(v), " …" if len(v) >= 20 else ""))'
+        rm -rf "$tmp"; return 0
+    fi
+    out=$(mstdn_rails_in -e GN_STEP=apply web bin/rails runner "$MSTDN_IFTAS_APPLY_RB" < "$tmp/plan.json" 2>>"$MSTDN_LOG") || true
+    local res; res=$(printf '%s\n' "$out" | sed -n 's/^GNIFAPPLY=\({.*}\)[[:space:]]*$/\1/p' | tail -1)
+    if [ -z "$res" ] || ! mstdn_py get "$res" failed >/dev/null 2>&1; then rm -rf "$tmp"; warn "Sperrliste: Anwenden fehlgeschlagen – Zustand unverändert (Protokoll: $MSTDN_LOG)."; mstdn_iftas_log "FEHLER Anwenden"; return 1; fi
+    printf '%s' "$res" > "$tmp/res.json"
+    mstdn_st_put "$MSTDN_IFTAS_STATE" "$(mstdn_py ifstate "$tmp/plan.json" "$tmp/res.json" "$now")"
+    sum=$(mstdn_py ifsum "$tmp/plan.json" "$tmp/res.json")
+    mstdn_iftas_log "$sum (Einträge in der Liste: $(mstdn_py get "$(cat "$tmp/plan.json")" total), ungültige Zeilen: $(cat "$tmp/bad"))"
+    mstdn_web_log iftas "$sum"
+    ok "Sperrliste (IFTAS): $sum"
+    rm -rf "$tmp"
+    return 0
+}
+mstdn_iftas_cmd() {   # ghostnode mastodon sperrliste [status|jetzt|an|aus|probelauf]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    case "${1:-status}" in
+        status)
+            local st last n cfg; st=$(mstdn_st_get "$MSTDN_IFTAS_STATE" '{}'); last=$(mstdn_py get "$st" last 2>/dev/null); n=$(mstdn_py get "$st" managed 2>/dev/null | python3 -I -c 'import sys,json; print(len(json.load(sys.stdin)))' 2>/dev/null) || n=0
+            cfg='{"on":true,"url":"'"$MSTDN_IFTAS_URL_DEFAULT"'"}'; if mstdn_web_ok; then cfg=$(mstdn_web_tool iftas-config 2>/dev/null) || true; fi
+            echo "IFTAS-Sperrliste (DNI): $([ "$(mstdn_py get "$cfg" on 2>/dev/null)" = true ] && echo an || echo aus) · Quelle $(mstdn_py get "$cfg" url 2>/dev/null)"
+            echo "  Von IFTAS verwaltete Sperren: ${n:-0} · letzter Lauf: $([[ "$last" =~ ^[0-9]+$ ]] && date -d "@$last" '+%d.%m.%Y %H:%M' 2>/dev/null || echo noch keiner) · von Hand gesetzte Sperren bleiben unberührt"
+            echo "  Einstellen: Webseite → Admin → Server → Mastodon · Probelauf: ghostnode mastodon sperrliste probelauf"
+            [ -f "$MSTDN_IFTAS_LOG" ] && { echo "  Letzte Einträge ($MSTDN_IFTAS_LOG):"; tail -n 5 "$MSTDN_IFTAS_LOG" | sed 's/^/    /'; }
+            return 0 ;;
+        jetzt|sync) mstdn_iftas_sync jetzt ;;
+        probelauf|test) mstdn_iftas_sync probelauf ;;
+        an|aus)
+            mstdn_web_ok || die "Webseite nicht auf diesem Server – bitte in der Zentrale umschalten (Admin → Server → Mastodon)."
+            mstdn_web_tool iftas-set "$1" >/dev/null || die "Konnte die Einstellung nicht speichern."
+            ok "Sperrliste: $1 (gilt ab dem nächsten Lauf; sofort: ghostnode mastodon sperrliste jetzt)" ;;
+        *) die "Aufruf: ghostnode mastodon sperrliste [status|jetzt|an|aus|probelauf]" ;;
+    esac
+}
+
+# ---- Hooks für den Bann-Abgleich (Aufruf aus ghostnode-root.sh oder: ghostnode mastodon konto sperren|freigeben|faellig …)
+#   mstdn_account_suspend <oidc-sub> <grund> [loeschen_ab=YYYY-MM-DD|nie]   sperrt das verknüpfte Mastodon-Konto (Account#suspend!) und entfernt
+#       Mastodons eigenen Löschauftrag; die Löschung startet erst nach dem Datum (mstdn_account_delete_due, läuft jede Minute im Agent). 0 = ok/kein Konto, 1 = Fehler, 2 = Aufruf falsch.
+#   mstdn_account_unsuspend <oidc-sub>                                      hebt NUR Sperren auf, die dieser Hook gesetzt hat (Zustand $MSTDN_SUSP_STATE); ist die Löschung
+#       schon gestartet, bleibt das Konto weg (Rückgabe 1, Meldung).
+MSTDN_SUSP_RB='sub = ENV["GN_SUB"].to_s
+u = Identity.find_by(provider: "openid_connect", uid: sub)&.user
+a = u&.account
+if a.nil? then puts "GNSUSP=nouser"; exit end
+case ENV["GN_STEP"]
+when "suspend"
+  if a.suspended? && ENV["GN_OURS"] != "1" then puts "GNSUSP=fremd"; exit end
+  a.suspend!(origin: :local) unless a.suspended?
+  a.deletion_request&.destroy
+  puts "GNSUSP=ok"
+when "unsuspend"
+  if a.suspended? then a.unsuspend!; puts "GNSUSP=ok" else puts "GNSUSP=same" end
+when "delete"
+  if a.suspended? then Admin::AccountDeletionWorker.perform_async(a.id); puts "GNSUSP=ok" else puts "GNSUSP=same" end
+else puts "GNSUSP=schritt" end'
+mstdn_susp_run() {   # mstdn_susp_run SCHRITT SUB [ours] → Ausgabe: ok|same|nouser|fremd|fehler
+    local out; out=$(mstdn_rails_in -e "GN_STEP=$1" -e "GN_SUB=$2" -e "GN_OURS=${3:-0}" web bin/rails runner "$MSTDN_SUSP_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    out=$(printf '%s\n' "$out" | sed -n 's/^GNSUSP=\([a-z]*\)$/\1/p' | tail -1)
+    echo "${out:-fehler}"
+}
+mstdn_account_suspend() {
+    local sub=${1:-} why=${2:-} del=${3:-nie} r ours=0 st
+    [[ "$sub" =~ ^[0-9]{1,12}$ ]] || { warn "Mastodon-Sperre: ungültige Konto-Nummer."; return 2; }
+    if [ "$del" != nie ]; then
+        [[ "$del" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && [ "$(date -d "$del" +%F 2>/dev/null)" = "$del" ] || { warn "Mastodon-Sperre: loeschen_ab muss YYYY-MM-DD oder „nie“ sein."; return 2; }
+    fi
+    why=$(printf '%s' "$why" | tr -d '\000-\037' | cut -c1-200)
+    mstdn_installed || return 0
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || return 0
+    st=$(mstdn_st_get "$MSTDN_SUSP_STATE" '{}'); mstdn_py get "$st" x >/dev/null 2>&1 || st='{}'
+    [ "$(mstdn_py suspin <(printf '%s' "$st") "$sub")" = 1 ] && ours=1
+    r=$(mstdn_susp_run suspend "$sub" "$ours")
+    case "$r" in
+        ok) mstdn_st_put "$MSTDN_SUSP_STATE" "$(mstdn_py suspset <(printf '%s' "$st") "$sub" "$(date +%s)" "$del")"
+            mstdn_web_log suspend "Konto #$sub in Mastodon gesperrt (Grund: ${why:-–}), Löschung: $del"
+            ok "Mastodon: Konto #$sub gesperrt (Löschung: $del)"; return 0 ;;
+        nouser) return 0 ;;
+        fremd) warn "Mastodon: Konto #$sub ist schon von Hand gesperrt – unverändert."; return 1 ;;
+        *) warn "Mastodon: Konto #$sub nicht gesperrt – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1 ;;
+    esac
+}
+mstdn_account_unsuspend() {
+    local sub=${1:-} st r
+    [[ "$sub" =~ ^[0-9]{1,12}$ ]] || { warn "Mastodon-Freigabe: ungültige Konto-Nummer."; return 2; }
+    mstdn_installed || return 0
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || return 0
+    st=$(mstdn_st_get "$MSTDN_SUSP_STATE" '{}'); mstdn_py get "$st" x >/dev/null 2>&1 || st='{}'
+    [ "$(mstdn_py suspin <(printf '%s' "$st") "$sub")" = 1 ] || { ok "Mastodon: Konto #$sub wurde nicht von uns gesperrt – unverändert."; return 0; }
+    if [ "$(mstdn_py suspstarted <(printf '%s' "$st") "$sub")" = 1 ]; then
+        mstdn_st_put "$MSTDN_SUSP_STATE" "$(mstdn_py suspdel <(printf '%s' "$st") "$sub")"
+        mstdn_web_log unsuspend "Konto #$sub: Löschung in Mastodon war schon gestartet – keine Wiederherstellung"
+        warn "Mastodon: Löschung von #$sub war schon gestartet – das Konto lässt sich nicht wiederherstellen (Webseiten-Daten bleiben)."; return 1
+    fi
+    r=$(mstdn_susp_run unsuspend "$sub")
+    case "$r" in
+        ok|same|nouser) mstdn_st_put "$MSTDN_SUSP_STATE" "$(mstdn_py suspdel <(printf '%s' "$st") "$sub")"
+            mstdn_web_log unsuspend "Konto #$sub in Mastodon freigegeben"; ok "Mastodon: Konto #$sub freigegeben"; return 0 ;;
+        *) warn "Mastodon: Konto #$sub nicht freigegeben – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1 ;;
+    esac
+}
+mstdn_account_delete_due() {   # startet Mastodons eigene Löschung für gesperrte Konten, deren Frist (loeschen_ab) erreicht ist
+    mstdn_installed || return 0
+    [ -s "$MSTDN_SUSP_STATE" ] || return 0
+    mstdn_load
+    [ "${MSTDN_SSO:-0}" = 1 ] || return 0
+    local st sub r rc=0
+    st=$(cat "$MSTDN_SUSP_STATE")
+    for sub in $(mstdn_py suspdue <(printf '%s' "$st") "$(date +%F)" 2>/dev/null); do
+        [[ "$sub" =~ ^[0-9]{1,12}$ ]] || continue
+        r=$(mstdn_susp_run delete "$sub")
+        case "$r" in
+            ok|same|nouser) st=$(mstdn_py suspstart <(printf '%s' "$st") "$sub"); mstdn_st_put "$MSTDN_SUSP_STATE" "$st"
+                mstdn_web_log suspend "Konto #$sub: Löschung in Mastodon gestartet (Frist erreicht)"; ok "Mastodon: Löschung von #$sub gestartet" ;;
+            *) warn "Mastodon: Löschung von #$sub nicht gestartet – nächster Versuch beim nächsten Lauf."; rc=1 ;;
+        esac
+    done
+    return $rc
+}
+mstdn_auto() {   # jede Minute (Agent): Rollen (Hash/5 Minuten), Löschfristen, IFTAS (alle 24 h)
+    mstdn_roles_sync auto || true
+    mstdn_account_delete_due || true
+    mstdn_iftas_sync auto || true
+}
+mstdn_account_cmd() {   # ghostnode mastodon konto sperren SUB GRUND [YYYY-MM-DD|nie] | freigeben SUB | faellig
+    case "${1:-}" in
+        sperren|suspend) mstdn_account_suspend "${2:-}" "${3:-}" "${4:-nie}" ;;
+        freigeben|unsuspend) mstdn_account_unsuspend "${2:-}" ;;
+        faellig|due) mstdn_account_delete_due ;;
+        *) die "Aufruf: ghostnode mastodon konto sperren SUB GRUND [YYYY-MM-DD|nie] | freigeben SUB | faellig" ;;
+    esac
+}
 cmd_mastodon() {
     local pos=() a
     for a in "${ARGS[@]}"; do case "$a" in --daten-loeschen) MSTDN_WIPE=1 ;; --host=*) MSTDN_HOST=${a#--host=}; MSTDN_HOST_SET=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
@@ -6100,7 +6550,11 @@ cmd_mastodon() {
         theme|design) mstdn_theme_cmd "${pos[1]:-}" ;;
         maskottchen|mascot) mstdn_mascot_cmd "${pos[1]:-}" ;;
         sso) mstdn_sso_cmd "${pos[1]:-status}" "${pos[2]:-}" "${pos[3]:-}" ;;
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]]" ;;
+        rollen|roles) mstdn_roles_sync full || exit 1 ;;   # 9.6: Moderator/Admin/Owner aus der Webseite
+        sperrliste|blocklist) mstdn_iftas_cmd "${pos[1]:-status}" ;;   # 9.6: IFTAS-Sperrliste
+        konto|account) mstdn_installed || die "Nicht eingerichtet."; mstdn_account_cmd "${pos[1]:-}" "${pos[2]:-}" "${pos[3]:-}" "${pos[4]:-}" ;;   # 9.6: Hooks für den Bann-Abgleich
+        auto) mstdn_auto ;;   # jede Minute über den Agent
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|sperrliste [status|jetzt|an|aus|probelauf]|konto sperren|freigeben …]" ;;
     esac
 }
 # <<< gn-mastodon
