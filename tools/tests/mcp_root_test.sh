@@ -141,7 +141,7 @@ has "$E" "^MCPVAULT_PROTECTED=''\$" && has "$E" "^MCPVAULT_REPO='git@github\.com
 # ---- Befehl, Hilfe, Parser, Vervollständigung, Update-Haken; keine Firewall-Öffnung
 : > "$OUT"; ( ARGS=(quatsch); cmd_mcp ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode mcp'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
 grep -q '^    mcp) .*cmd_mcp ;;' "$SCRIPT" && grep -q '^  mcp \[status|install|update|token neu NAME \[--nur-lesen\]|token liste|token sperren ID|deploykey|remove\]' "$SCRIPT" \
-  && grep -q '\[ "$CMD" = mcp \] && continue' "$SCRIPT" && grep -q 'admin-geraet mcp" -- "$cur"' "$SCRIPT"; t $(( $? == 0 )) "Befehl, Hilfe, Parser und Vervollständigung eingetragen"
+  && grep -q '\[ "$CMD" = mcp \] && continue' "$SCRIPT" && grep -q 'socialapi webcache mcp certs' "$SCRIPT"; t $(( $? == 0 )) "Befehl, Hilfe, Parser und Vervollständigung eingetragen"
 grep -q 'mcp_installed && { mcp_update || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update aktualisiert den MCP-Server (nur wenn eingerichtet)"
 ! sed -n '/^# >>> gn-mcp/,/^# <<< gn-mcp/p' "$SCRIPT" | grep -v '^#' | grep -qE 'ufw|iptables|fw_|0\.0\.0\.0|push .*--force|push -f'; t $(( $? == 0 )) "keine Firewall-Änderung, kein force-push, kein 0.0.0.0"
 
