@@ -71,7 +71,7 @@ t(!isset($tl['nexus.php']) && !isset($tl['budget.php']) && !isset($tl['con.php']
 t(isset($tl['market.php']) && isset($tl['changelog.php']) && ($tl['events.php'] ?? '') === 'community:dup', 'Mitglied: Marktplatz + Changelog in „Mehr“, Events als Doppel');
 $html = sitenav_html();
 t(str_contains($html, 'href="postfach.php"') && str_contains($html, 'aria-label="Postfach"') && !str_contains($html, 'gn-mail"><b>'), 'Mitglied-HTML: 📬 Postfach immer da, ohne Zähler bei 0 ungelesen');
-t(str_contains($html, '<a class="gn-user" href="admin.php"') && str_contains($html, '🏠 Zentrale') && !str_contains($html, '🔒 Anmelden'), 'Mitglied-HTML: EIN hervorgehobenes Element „🏠 Zentrale“ → admin.php');
+t(str_contains($html, '<a class="gn-user" href="admin.php"') && (str_contains($html, '🏠 Zentrale') || (bool)preg_match('#<img class="gn-av" src="avatar\.php\?u=\d+&amp;s=64&amp;[^"]+" width="22" height="22" alt=""[^>]*>Zentrale</a>#', $html)) && !str_contains($html, '🔒 Anmelden'), 'Mitglied-HTML: EIN hervorgehobenes Element „Zentrale“ (mit Profilbild, 9.6) → admin.php');
 
 // ---------- Sozial / Panel: nur mit eingerichtetem Dienst + Recht ----------
 $u = $as($RICH);

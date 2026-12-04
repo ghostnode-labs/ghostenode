@@ -39,6 +39,8 @@ body.up{padding:0;display:block}
 .up-card{border:1px solid var(--border-color);background:var(--panel-bg);padding:20px 22px;min-width:0}
 .up-card h2{margin:0 0 10px;font-size:1rem;color:var(--accent-gold);letter-spacing:1px}
 .up-av{flex:0 0 auto;width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:800;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-gold));color:#04060a}
+.up-av-img{object-fit:cover;background:#0b121b;border:2px solid var(--border-color)}
+.up-rep{margin-top:8px;font-size:.85rem}.up-rep summary{cursor:pointer;color:var(--text-muted);min-height:28px;display:inline-flex;align-items:center}.up-rep form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.up-rep select,.up-rep input{min-height:32px}
 .up-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.up-head h1{margin:0;overflow-wrap:anywhere}
 .up-role{display:inline-block;margin-top:6px;padding:2px 10px;border:1px solid;font-size:.75rem;letter-spacing:1px}
 .up-bio{white-space:pre-wrap;line-height:1.55;margin:0;overflow-wrap:anywhere}
@@ -53,10 +55,24 @@ body.up{padding:0;display:block}
 <?php else: ?>
 <?php
 // 9.3: Karten nach der Anordnung der Person (eigene oder Standard); Karten ohne Inhalt bzw. Freigabe fehlen immer
-$head = '<div class="up-head"><div class="up-av" aria-hidden="true" data-no-i18n>' . e(mb_strtoupper(mb_substr($pr['name'], 0, 1))) . '</div><div>'
+// 9.6: Profilbild der Webseite (inc/modules/avatar.php) + „Bild melden“ für angemeldete Besucher (nie 18+, öffentlich sichtbar)
+require_once __DIR__ . '/inc/modules/avatar.php';
+$pst = site_db()->prepare('SELECT user_id FROM user_prefs WHERE slug = ?'); $pst->execute([$pr['slug']]); $puid = (int)$pst->fetchColumn(); $pst->closeCursor();
+$viewer = current_user();
+$avRep = '';
+if ($puid > 0 && $viewer && (int)$viewer['id'] !== $puid && av_state($puid)['file'] !== '') {
+    $opts = ''; foreach (AV_REPORT_REASONS as $k => $l) $opts .= '<option value="' . e($k) . '">' . e($l) . '</option>';
+    $avRep = '<details class="up-rep"><summary>⚑ Profilbild melden</summary><form method="POST" action="avatar.php?do=report"><input type="hidden" name="u" value="' . $puid . '">'
+        . '<input type="hidden" name="back" value="u/' . e($pr['slug']) . '"><label>Grund <select name="reason" required>' . $opts . '</select></label>'
+        . '<input type="text" name="note" maxlength="300" placeholder="Hinweis (freiwillig)" aria-label="Hinweis"><button class="btn btn-sm">Melden</button></form></details>';
+}
+$avHtml = $puid > 0 ? '<img class="up-av up-av-img" src="' . e(user_avatar_url($puid, 512)) . '" width="84" height="84" alt="Profilbild von ' . e($pr['name']) . '" data-no-i18n>'
+    : '<div class="up-av" aria-hidden="true" data-no-i18n>' . e(mb_strtoupper(mb_substr($pr['name'], 0, 1))) . '</div>';
+$head = (isset($_GET['gemeldet']) ? '<p class="muted" role="status">✓ Danke für die Meldung – die Moderation schaut es sich an.</p>' : '')
+    . '<div class="up-head">' . $avHtml . '<div>'
     . '<h1 data-no-i18n>' . e($pr['name']) . '</h1>'
     . ($pr['role'] !== '' ? '<span class="up-role" style="color:' . e($rc) . ';--rc:' . e($rc) . '" data-no-i18n>' . e($pr['role']) . '</span>' : '')
-    . ($pr['since'] !== '' ? '<div class="muted">Mitglied seit <span data-no-i18n>' . e(date('m/Y', strtotime($pr['since']) ?: time())) . '</span></div>' : '') . '</div></div>';
+    . ($pr['since'] !== '' ? '<div class="muted">Mitglied seit <span data-no-i18n>' . e(date('m/Y', strtotime($pr['since']) ?: time())) . '</span></div>' : '') . $avRep . '</div></div>';
 $html = ['head' => $head];
 if ($pr['bio'] !== '') $html['bio'] = '<h2>Über mich</h2><p class="up-bio user-content">' . e($pr['bio']) . '</p>';
 if ($pr['links']) { $h = ''; foreach ($pr['links'] as $l) $h .= '<a href="' . e($l) . '" target="_blank" rel="noopener noreferrer nofollow ugc">🔗 ' . e((string)preg_replace('#^https://#', '', $l)) . '</a>'; $html['links'] = '<h2>Links</h2><div class="up-links user-content">' . $h . '</div>'; }

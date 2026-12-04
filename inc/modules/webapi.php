@@ -130,6 +130,7 @@ function wa_route(string $method, string $path, ?array $key): array {
             $u = $need('read');
             $perms = wa_permissions($u);
             $out = ['id' => (int)$u['id'], 'name' => user_label($u), 'username' => $u['username'], 'role_id' => (int)$u['role_id'], 'scopes' => $key[0]['scopes'], 'admin' => in_array('admin.access', $perms, true)];
+            try { require_once __DIR__ . '/avatar.php'; $out['avatar_url'] = user_avatar_url((int)$u['id'], 512, true); } catch (Throwable $e) { /* 9.6: ohne Profilbild */ }
             if (in_array('admin', $key[0]['scopes'], true)) $out['permissions'] = $perms;
             return $out;
         }

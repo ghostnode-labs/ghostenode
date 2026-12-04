@@ -304,6 +304,7 @@ function me_presence(array $user): array {
     $on = fn(string $k) => in_array($k, $f, true);
     $out = ['id' => $uid, 'name' => (string)(($user['display_name'] ?? '') !== '' ? $user['display_name'] : $user['username']),
         'profile_url' => (int)$p['public'] === 1 && $p['slug'] !== '' ? me_profile_url((string)$p['slug']) : null, 'online' => $on('online') ? me_online($uid) : null, 'vrchat' => null];
+    try { require_once __DIR__ . '/avatar.php'; $out['avatar_url'] = user_avatar_url($uid, 128, true); } catch (Throwable $e) { /* 9.6: Profilbild ist öffentlich, ohne Freigabe */ }
     if ($on('vrc_name') || $on('vrc_link')) {
         $v = me_vrc($uid);
         if ($v) $out['vrchat'] = array_filter(['name' => $on('vrc_name') ? $v['name'] : '', 'url' => $on('vrc_link') ? 'https://vrchat.com/home/user/' . rawurlencode($v['id']) : ''], fn($x) => $x !== '') ?: null;
@@ -492,6 +493,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_export($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center */ }
     try { require_once __DIR__ . '/spaces.php'; $out['community_spaces'] = cs_export_user($uid); $out['automod'] = am_export_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume, Auto-Moderation */ }
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/rooms.php'; $out['chatrooms'] = rm_export_vrc($vid); } } catch (Throwable $e) { /* 9.5: Chaträume */ }
+    try { require_once __DIR__ . '/avatar.php'; $out['profile_picture'] = av_export_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild */ }
     return $out;
 }
 /** Konto löschen – nur mit Bestätigung; Besitzer-/Systemkonten nicht */
@@ -509,6 +511,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/roadmapvote.php'; rv_db()->prepare('DELETE FROM roadmap_votes WHERE user_id = ?')->execute([$uid]); rv_db()->prepare('DELETE FROM roadmap_vote_log WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* 9.4: Roadmap-Stimmen */ }
     try { require_once __DIR__ . '/feedback.php'; fb_delete_user($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center (Meldungen, Stimmen, Screenshots) */ }
     try { require_once __DIR__ . '/spaces.php'; cs_delete_user($uid); am_delete_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume (eigene Räume übertragen/löschen), Auto-Moderation */ }
+    try { require_once __DIR__ . '/avatar.php'; av_delete_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild samt Dateien */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }

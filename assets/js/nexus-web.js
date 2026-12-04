@@ -44,7 +44,7 @@
         const name = p.name || p.author.slice(0, 12);
         const reacts = (me.reactions || []).map(e => { const n = (p.reactions || {})[e] || 0, on = (p.mine || []).includes(e); return n || on ? '<button type="button" data-react="' + e + '" class="' + (on ? 'on' : '') + '">' + e + ' ' + n + '</button>' : ''; }).join('');
         return '<article class="nw-post' + (p.rating === 'nsfw' ? ' nsfw' : '') + (p.status === 'pending' ? ' pending' : '') + '" data-id="' + p.id + '" data-author="' + esc(p.author) + '">'
-            + '<div class="nw-ava">' + esc(name.slice(0, 1).toUpperCase()) + '</div><div>'
+            + '<div class="nw-ava">' + (p.avatar_url ? '<img src="' + esc(p.avatar_url) + '" alt="" loading="lazy">' : esc(name.slice(0, 1).toUpperCase())) + '</div><div>'
             + '<div class="nw-head"><b data-prof="' + esc(p.author) + '">' + esc(name) + '</b><time>' + when(p.created) + (p.edited ? ' · bearbeitet' : '') + '</time>' + (p.status === 'pending' ? '<span class="nw-muted">⏳ wartet auf Freigabe</span>' : '') + '</div>'
             + (p.status === 'deleted' ? '<div class="nw-text nw-muted">🗑 gelöscht</div>' : '<div class="nw-text">' + rich(p.text) + '</div>')
             + (p.media && p.media.length ? '<div class="nw-media">' + p.media.map(m => '<img src="' + media(m) + '" alt="" loading="lazy" data-big="' + esc(m) + '">').join('') + '</div>' : '')
@@ -177,7 +177,7 @@
             const facts = [p.pronouns && '🏷 ' + p.pronouns, p.languages && '🗣 ' + p.languages, p.verified18 && '✅ Verified 18+', '📅 seit ' + new Date(p.joined * 1000).toLocaleDateString('de-DE'),
                 p.posts + ' Beiträge', p.followers + ' Folgende', p.following + ' folgt'].filter(Boolean);
             box.innerHTML = '<div class="nw-card"><div class="nw-prof-banner"' + (p.banner ? ' style="background-image:url(' + media(p.banner) + ')"' : '') + '></div>'
-                + '<div class="nw-prof-head"><div class="nw-ava">' + (p.avatar ? '<img src="' + media(p.avatar) + '" alt="">' : esc((p.name || '?').slice(0, 1))) + '</div>'
+                + '<div class="nw-prof-head"><div class="nw-ava">' + (p.avatar_url ? '<img src="' + esc(p.avatar_url) + '" alt="">' : p.avatar ? '<img src="' + media(p.avatar) + '" alt="">' : esc((p.name || '?').slice(0, 1))) + '</div>'
                 + '<div style="flex:1"><h2 style="margin:0">' + esc(p.name || p.vrc_id) + '</h2></div>'
                 + (own ? '' : '<button type="button" class="btn btn-sm' + (p.i_follow ? '' : ' btn-gold') + '" id="nwFollow">' + (p.i_follow ? '✓ Folge ich' : '⭐ Folgen') + '</button>')
                 + '<button type="button" class="btn btn-sm" id="nwVrc">VRChat-Profil</button></div>'

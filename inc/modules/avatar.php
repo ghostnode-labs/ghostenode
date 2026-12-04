@@ -138,6 +138,41 @@ function user_avatar_img(int $uid, int $px = 32, string $cls = 'gn-av', string $
     return '<img class="' . htmlspecialchars($cls, ENT_QUOTES, 'UTF-8') . '" src="' . $u . '" width="' . $px . '" height="' . $px . '" alt="' . htmlspecialchars($alt, ENT_QUOTES, 'UTF-8') . '" loading="lazy" decoding="async">';
 }
 
+/**
+ * VRChat-IDs (Nexus-Community, App) → absolute Bild-Adresse – nur für IDs, die mit einem aktiven GhostNode-Konto verbunden sind
+ * (Tabelle accounts der VRC-Nexus-Verbindung der Webseite). Unbekannte IDs fehlen in der Antwort.
+ */
+function av_urls_for_vrc(array $vrcIds, int $size = 128): array {
+    $ids = array_values(array_unique(array_filter(array_map(fn($v) => strtolower((string)$v), $vrcIds), fn($v) => $v !== '' && strlen($v) <= 64)));
+    if (!$ids) return [];
+    try {
+        require_once __DIR__ . '/vrchat.php';
+        $out = [];
+        foreach (array_chunk($ids, 200) as $chunk) {
+            $st = vrc_db()->prepare('SELECT user_id, vrc_id FROM accounts WHERE LOWER(vrc_id) IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')');
+            $st->execute($chunk);
+            $rows = av_rows();
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) if (isset($rows[(int)$r['user_id']])) $out[strtolower((string)$r['vrc_id'])] = user_avatar_url((int)$r['user_id'], $size, true);
+        }
+        return $out;
+    } catch (Throwable $e) { return []; }
+}
+
+/**
+ * Postfach: Absender-Adresse eines lokalen Kontos (u<ID>@post.<domain> oder <name>@<domain>) → Konto-Nummer, sonst 0.
+ * Rollen-Adressen (postmaster, abuse …) nie – die gehören keiner einzelnen Person.
+ */
+function av_uid_for_mail(string $addr): int {
+    $addr = strtolower(trim($addr));
+    if ($addr === '' || !preg_match('/^([^@\s+]{1,64})(\+[^@\s]*)?@([a-z0-9.-]{1,253})$/', $addr, $m)) return 0;
+    try {
+        require_once __DIR__ . '/inbox.php';
+        if (in_array($m[1], MAIL_RESERVED, true)) return 0;
+        $ids = inbox_resolve($addr);
+        return count($ids) === 1 ? (int)$ids[0] : 0;
+    } catch (Throwable $e) { return 0; }
+}
+
 // ---------------------------------------------------------------- Prüfen + neu kodieren
 
 /** Kopfdaten prüfen, BEVOR dekodiert wird → [Breite, Höhe, MIME]. Wirft AvError mit deutschem Text. */
@@ -413,7 +448,7 @@ function av_serve(array $q, array $server): void {
 function av_can_moderate(?array $u = null): bool {
     $u = $u ?? current_user();
     $p = (array)($u['permissions'] ?? []);
-    return $u !== null && (in_array('avatars.moderate', $p, true) || in_array('automod.review', $p, true));
+    return $u !== null && in_array('avatars.moderate', $p, true);
 }
 
 /** Bild melden (angemeldet; eine offene Meldung je Person und Bild; nicht das eigene, nicht den Geistling) */
