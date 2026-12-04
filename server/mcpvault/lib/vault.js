@@ -80,8 +80,8 @@ function createVault({ cfg, now = Date.now, log = () => {} }) {
         state.lastSync = -1e15;
     }
     /** commit(paths, message) → Commit-SHA (oder '' wenn nichts geändert war); Push mit genau einem Rebase-Versuch */
-    async function commit(paths, message) {
-        await git(['add', '-A', '--', ...paths]);
+    async function commit(paths, message, { force = false } = {}) {
+        await git(['add', '-A', ...(force ? ['-f'] : []), '--', ...paths]);   // force nur für den Papierkorb (.trash ist oft in .gitignore)
         try { await git(['diff', '--cached', '--quiet']); return ''; } catch (e) { if (e.code !== 1) throw e; }
         await git(['commit', '-q', '--no-verify', '-m', message]);
         const push = () => git(['push', '-q', 'origin', `HEAD:refs/heads/${cfg.branch}`]);

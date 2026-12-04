@@ -229,7 +229,7 @@ function createTools({ cfg, vault, now = Date.now }) {
                 r = await h(args || {});
                 if (r.changed === false && !r.$paths) return r;
                 const target = r.trashed_to ? `${r.path} → ${r.trashed_to}` : r.path;
-                const commit = await vault.commit(r.$paths, `${name}: ${target} (Client: ${client.name})`);
+                const commit = await vault.commit(r.$paths, `${name}: ${target} (Client: ${client.name})`, { force: !!r.trashed_to });
                 return Object.assign(r, { commit: commit || null });
             } catch (e) { await vault.dropLocal(); throw e; }
         });

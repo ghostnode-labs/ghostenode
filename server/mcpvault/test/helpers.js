@@ -36,6 +36,7 @@ async function setup(env = {}, deps = {}) {
     fs.writeFileSync(path.join(seed.dir, 'Projekte/GhostNode.md'), '# GhostNode\nDie Webseite läuft auf dem Root-Server. Geisterhafte Grüße.\n');
     fs.writeFileSync(path.join(seed.dir, 'Projekte/VRC Nexus.md'), '---\ntitle: VRC Nexus App\n---\nDesktop-App für VRChat.\n');
     fs.writeFileSync(path.join(seed.dir, '.obsidian/app.json'), '{}');
+    fs.writeFileSync(path.join(seed.dir, '.gitignore'), '.trash/\n');   // wie oft in Obsidian-Vaults
     fs.writeFileSync(path.join(seed.dir, 'bild.png'), Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'));
     git(seed.dir, 'add', '-A'); git(seed.dir, 'commit', '-q', '-m', 'Start'); git(seed.dir, 'push', '-q', 'origin', 'HEAD:main');
 
