@@ -159,3 +159,28 @@
   (Roundcube 1.7.7 mit Prüfsumme + Signatur, „Mit GhostNode anmelden“ über ein 12-h-Sitzungspasswort statt XOAUTH2, Recht `mail.webmail`).
   Offen: gemeinsame Ablage (Webseite liest dasselbe Maildir per IMAP), Übernahme alter Mails ins Maildir, Admin-Postfach als geteilter Ordner,
   QR-Code fürs Handy. Einzelheiten: `server/ROOTSERVER.md` → „Mail-Programme und Webmail“.
+
+## Entscheidungen Mastodon & Bann (Besitzerin, 2026-12-04)
+- **Gebannte/gesperrte Personen in Mastodon:** Mastodon-Daten werden **30 Tage nach Bann bzw. Sperre** gelöscht (Mastodons eigener Ablauf über `Account#suspend!`, Löschauftrag bleibt bestehen). Wird der Bann vorher aufgehoben, wird das Konto entsperrt und nichts geht verloren; danach ist eine Wiederherstellung in Mastodon nicht mehr möglich (die Webseiten-Daten bleiben). In der Bann-Maske steht dazu ein Hinweis. **In der Zentrale einstellbar** (Besitzerin, 2026-12-04): Frist in Tagen (Vorgabe 30, 0 = nie automatisch löschen); umgesetzt über einen eigenen Löschzeitpunkt im Bann-Abgleich (Mastodons fester Löschauftrag wird beim Sperren entfernt, die Löschung startet der Abgleich nach Ablauf der eingestellten Frist), Änderungen im Protokoll.
+- **Altersfrage statt Verified 18+ für Mastodon:** Ja/Nein vor dem ersten Login; Nein → Konto dauerhaft ohne Mastodon, IP (nur HMAC) 90 Tage gesperrt, Dauer einstellbar.
+- **IFTAS-Sperrliste:** Import wird gebaut und ist **direkt an** (Besitzerin, 2026-12-04); Quelle, Abrufdatum und der offene Lizenzhinweis werden dokumentiert; Ein/Aus und Quelle in der Zentrale, von Hand gesetzte Sperren bleiben unberührt. **Die IFTAS-Liste ist in Mastodon bereits von Hand importiert** (Besitzerin, 2026-12-04): Der automatische Import legt nichts doppelt an; beim ersten Lauf werden vorhandene Sperren, die genau einem Eintrag der aktuellen IFTAS-Liste entsprechen, als „von IFTAS verwaltet“ übernommen (nur im eigenen Zustand vermerkt, Mastodon bleibt unverändert). Danach kommen neue IFTAS-Einträge dazu; Domains, die IFTAS streicht, werden nur aufgehoben, wenn sie von IFTAS verwaltet sind. Alle anderen Sperren gelten als von Hand gesetzt und bleiben.
+- **Temporäre Sperren** (Besitzerin, 2026-12-04): Neben dem dauerhaften Bann gibt es zeitlich begrenzte Sperren mit festen Dauern
+  (1 Stunde, 24 Stunden, 3 Tage, 7 Tage, 30 Tage) oder eigenem Enddatum; sie laufen automatisch ab (Aufgabe + Prüfung beim Login), die Person
+  sieht Grund und Ende, verlängern/verkürzen/sofort aufheben in der Zentrale, alles im Protokoll. Gilt für dieselben Dienste wie der Bann.
+  Die Null-Toleranz-Gründe sind immer dauerhaft; Bann-Umgehung macht eine temporäre Sperre dauerhaft.
+  **Mastodon-Löschfrist gilt nur für dauerhafte Banne** – bei temporären Sperren wird das Mastodon-Konto nur gesperrt und nach Ablauf
+  wieder freigegeben, es wird nie etwas gelöscht (sonst gingen bei langen Sperren Daten verloren). Wird eine Sperre dauerhaft, beginnt die Frist ab dann.
+
+## Logs erweitert + an Discord senden (Besitzerin, 2026-12-04)
+- **Mehr Protokolle:** Bann/Sperren (setzen, ändern, ablaufen, aufheben, Umgehung), Mastodon (Rollen-Abgleich, Altersfrage, IP-Sperren, IFTAS-Import),
+  Mail/Mailcow (Postfach gesperrt/freigegeben, Admin-Postfach-Zugriff), Panel (Server suspendiert/freigegeben, Grenzen), Firewall (Ports auf/zu),
+  Backups (Erfolg/Fehler je Ziel), Anmeldungen (fehlgeschlagen, 2FA, neue Geräte), Profilbilder (gemeldet/entfernt), Social API (Fehler, Grauzonen-Zugriffe).
+  Einheitliches Format: Zeit, Bereich, Aktion, wer, Ziel, Ergebnis; nie Passwörter, Schlüssel, Mail-Inhalte oder volle IPs.
+- **Zwei getrennte Ströme:**
+  - **Audit-Log** (wer hat was in der Verwaltung getan – Rechte, Rollen, Banne, Einstellungen, Freigaben): eigene Ansicht in der Zentrale,
+    unveränderlich (nur anhängen), eigener Discord-Kanal.
+  - **Betriebs-/Ereignis-Log** (System, Dienste, Sicherheit, Fehler): eigene Ansicht mit Filtern, eigener Discord-Kanal (oder je Bereich ein Kanal).
+- **Senden über den Bot:** signierter Aufruf Webseite → Bot (vorhandener `botlink_call`, Schlüssel `siteapi-v1`), neue Aktion `log`;
+  in der Zentrale je Strom und Bereich: Kanal, Ein/Aus, Mindest-Stufe (Info/Warnung/Fehler), Sammeln (sofort oder alle N Minuten als Zusammenfassung).
+  Warteschlange mit Wiederholung, wenn der Bot nicht erreichbar ist; 🔞-Ereignisse nur als „🔞 ***“ ohne Einzelheiten und nur in einen Kanal mit 18+-Freigabe.
+  Bot-Seite (node_discord): Aktion `log` → Embed in den gewählten Kanal, eigene Tests; kommt mit dem Bot-Umbau.
