@@ -1312,3 +1312,55 @@ Mail-Programme sind auf diesem Server nicht eingeschaltet.	Mail apps are not ena
 Dieses Konto ist gesperrt oder abgelaufen.	This account is blocked or expired.	Ce compte est bloqué ou expiré.	このアカウントは停止中または期限切れです。
 Höchstens 10 App-Passwörter – bitte erst eines widerrufen.	At most 10 app passwords – please revoke one first.	Au plus 10 mots de passe d'application – révoque-en d'abord un.	アプリパスワードは最大 10 個です。先に 1 つ取り消してください。
 Nicht während „Ansicht als Rolle“.	Not while “View as role” is active.	Pas pendant « Voir en tant que rôle ».	「ロールとして表示」中は使用できません。
+// 9.6 Profilbilder (inc/modules/avatar.php, avatar_view.php, inc/admin/avatar_tab.php, u.php)
+Profilbild	Profile picture	Photo de profil	プロフィール画像
+Profilbilder	Profile pictures	Photos de profil	プロフィール画像一覧
+Dein Profilbild	Your profile picture	Ta photo de profil	あなたのプロフィール画像
+Geistling (Standard in deiner Rollenfarbe)	Geistling (default in your role colour)	Geistling (par défaut, dans la couleur de ton rôle)	ゴーストリング（ロールカラーの標準画像）
+Eigenes Bild	Own picture	Image personnelle	自分の画像
+Fursona aus dem Furry Hub	Fursona from the Furry Hub	Fursona du Furry Hub	Furry Hub のファーソナ
+Discord-Bild	Discord picture	Image Discord	Discord の画像
+VRChat-Bild	VRChat picture	Image VRChat	VRChat の画像
+Noch # von # Wechseln in # Stunden.	# of # changes left in # hours.	Encore # changements sur # en # heures.	# 時間で残り # / # 回変更できます。
+Zurück zum Geistling	Back to the Geistling	Revenir au Geistling	ゴーストリングに戻す
+Bild wählen (PNG, JPG, WebP oder GIF, höchstens # MB)	Choose a picture (PNG, JPG, WebP or GIF, max. # MB)	Choisir une image (PNG, JPG, WebP ou GIF, # Mo max.)	画像を選択（PNG・JPG・WebP・GIF、最大 # MB）
+Zoom	Zoom	Zoom	ズーム
+Ziehen oder Pfeiltasten verschieben den Ausschnitt, Plus/Minus und der Regler zoomen. Gespeichert wird ein Quadrat (# × #).	Drag or use the arrow keys to move the crop, plus/minus and the slider zoom. A square (# × #) is saved.	Fais glisser ou utilise les flèches pour déplacer le cadrage ; plus/moins et le curseur zooment. Un carré (# × #) est enregistré.	ドラッグまたは矢印キーで切り抜き範囲を移動し、＋／－とスライダーで拡大縮小します。正方形（# × #）で保存されます。
+Als Profilbild speichern	Save as profile picture	Enregistrer comme photo de profil	プロフィール画像として保存
+Das Bild wird auf dem Server neu erstellt (WebP + PNG, Metadaten wie Ort und Kamera werden entfernt). Ohne JavaScript wird mittig quadratisch zugeschnitten.	The picture is re-created on the server (WebP + PNG; metadata such as location and camera is removed). Without JavaScript it is cropped to a centred square.	L'image est recréée sur le serveur (WebP + PNG ; les métadonnées comme le lieu et l'appareil sont supprimées). Sans JavaScript, elle est recadrée en carré centré.	画像はサーバーで作り直されます（WebP + PNG、位置情報やカメラなどのメタデータは削除）。JavaScript がない場合は中央で正方形に切り抜きます。
+Aus anderen Quellen	From other sources	Depuis d'autres sources	ほかのソースから
+Fursona (Furry Hub)	Fursona (Furry Hub)	Fursona (Furry Hub)	ファーソナ（Furry Hub）
+Im Furry Hub zeichnen	Draw in the Furry Hub	Dessiner dans le Furry Hub	Furry Hub で描く
+Discord verbinden	Connect Discord	Connecter Discord	Discord を連携
+VRChat verbinden	Connect VRChat	Connecter VRChat	VRChat を連携
+Übernommen wird eine Kopie – spätere Änderungen bei Discord oder VRChat kommen nicht automatisch nach. Jede Übernahme zählt als Wechsel.	A copy is taken – later changes on Discord or VRChat are not picked up automatically. Each import counts as a change.	Une copie est reprise – les modifications ultérieures sur Discord ou VRChat ne sont pas reprises automatiquement. Chaque reprise compte comme un changement.	コピーが取り込まれます。Discord や VRChat での後の変更は自動では反映されません。取り込みは毎回 1 回の変更として数えます。
+Wo erscheint es?	Where does it appear?	Où apparaît-elle ?	どこに表示されますか？
+Menü oben, Zentrale, Postfach, Nexus Web und dein öffentliches Profil	Top menu, Zentrale, mailbox, Nexus Web and your public profile	Menu du haut, Zentrale, boîte de réception, Nexus Web et ton profil public	上部メニュー、Zentrale、受信箱、Nexus Web、公開プロフィール
+Mastodon und 🎮 Gameserver-Panel (wenn du dort mit GhostNode angemeldet bist)	Mastodon and 🎮 game server panel (if you signed in there with GhostNode)	Mastodon et 🎮 panneau des serveurs de jeu (si tu t'y connectes avec GhostNode)	Mastodon と 🎮 ゲームサーバーパネル（GhostNode でログインしている場合）
+Apps mit „Mit GhostNode anmelden“ und die VRC-Nexus-App	Apps with “Sign in with GhostNode” and the VRC Nexus app	Les applis avec « Se connecter avec GhostNode » et l'appli VRC Nexus	「GhostNode でログイン」対応アプリと VRC Nexus アプリ
+GhostNode ist die einzige Quelle	GhostNode is the only source	GhostNode est la seule source	GhostNode が唯一の元データです
+Bilder, die du direkt in Mastodon oder im Panel änderst, werden beim nächsten Abgleich wieder durch dieses Bild ersetzt. Profilbilder sind öffentlich sichtbar –	Pictures you change directly in Mastodon or in the panel are replaced by this picture again at the next sync. Profile pictures are publicly visible –	Les images que tu modifies directement dans Mastodon ou dans le panneau sont remplacées par celle-ci à la prochaine synchronisation. Les photos de profil sont publiques –	Mastodon やパネルで直接変更した画像は、次の同期でこの画像に戻ります。プロフィール画像は公開されます –
+nie #+	never #+	jamais #+	#+ は禁止
+Gemeldete Bilder prüft die Moderation und kann sie entfernen	Reported pictures are checked by the moderators, who can remove them	Les images signalées sont vérifiées par la modération, qui peut les retirer	通報された画像はモデレーターが確認し、削除することがあります
+Profilbild gespeichert.	Profile picture saved.	Photo de profil enregistrée.	プロフィール画像を保存しました。
+Profilbild übernommen.	Profile picture imported.	Photo de profil reprise.	プロフィール画像を取り込みました。
+Profilbild zurückgesetzt – du hast jetzt den Geistling.	Profile picture reset – you now have the Geistling.	Photo de profil réinitialisée – tu as maintenant le Geistling.	プロフィール画像をリセットしました。ゴーストリングになりました。
+Nur PNG, JPG, WebP oder GIF.	Only PNG, JPG, WebP or GIF.	Uniquement PNG, JPG, WebP ou GIF.	PNG・JPG・WebP・GIF のみです。
+Das Bild ist zu groß (höchstens # MB).	The picture is too large (max. # MB).	L'image est trop grande (# Mo max.).	画像が大きすぎます（最大 # MB）。
+SVG und andere Text-Formate gehen nicht – bitte PNG, JPG, WebP oder GIF.	SVG and other text formats are not allowed – please use PNG, JPG, WebP or GIF.	SVG et les autres formats texte ne sont pas acceptés – utilise PNG, JPG, WebP ou GIF.	SVG などのテキスト形式は使えません。PNG・JPG・WebP・GIF を使ってください。
+Du hast dein Profilbild heute schon #-mal gewechselt – bitte morgen wieder.	You have already changed your profile picture # times today – please try again tomorrow.	Tu as déjà changé ta photo de profil # fois aujourd'hui – réessaie demain.	今日はすでに # 回プロフィール画像を変更しました。明日またお試しください。
+Profilbild melden	Report profile picture	Signaler la photo de profil	プロフィール画像を通報
+Hinweis (freiwillig)	Note (optional)	Remarque (facultatif)	メモ（任意）
+Danke für die Meldung – die Moderation schaut es sich an.	Thanks for the report – the moderators will take a look.	Merci pour le signalement – la modération va regarder.	通報ありがとうございます。モデレーターが確認します。
+nicht jugendfrei / #+	not safe for minors / #+	non adapté aux mineurs / #+	未成年に不適切 / #+
+beleidigend / Hass	insulting / hate	insultant / haine	侮辱 / ヘイト
+gibt sich als jemand anderes aus	impersonates someone else	se fait passer pour quelqu'un d'autre	他人になりすましている
+Gemeldete Profilbilder (#	Reported profile pictures (#	Photos de profil signalées (#	通報されたプロフィール画像（#
+Keine offenen Meldungen.	No open reports.	Aucun signalement en attente.	未対応の通報はありません。
+Bild bleibt	Picture stays	L'image reste	画像はそのまま
+Bild eines Kontos entfernen	Remove an account's picture	Retirer l'image d'un compte	アカウントの画像を削除
+Benutzername oder #Nummer	Username or #number	Nom d'utilisateur ou #numéro	ユーザー名または #番号
+Grund (sieht die Person)	Reason (shown to the person)	Raison (visible par la personne)	理由（本人に表示されます）
+gemeldete Profilbilder	reported profile pictures	photos de profil signalées	通報されたプロフィール画像
+Profilbild entfernt – das Konto zeigt jetzt den Geistling.	Profile picture removed – the account now shows the Geistling.	Photo de profil retirée – le compte affiche maintenant le Geistling.	プロフィール画像を削除しました。アカウントにはゴーストリングが表示されます。
+Meldungen geschlossen – das Bild bleibt.	Reports closed – the picture stays.	Signalements clos – l'image reste.	通報を閉じました。画像はそのままです。
