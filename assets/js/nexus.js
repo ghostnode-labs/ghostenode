@@ -166,6 +166,7 @@
         if (name !== 'client' && window.NexusClient) window.NexusClient.close();
         if (window.NexusWeb) window.NexusWeb.open(name, sub);
         if (window.NexusClubs) window.NexusClubs.open(name, sub);
+        if (window.NexusReddit) window.NexusReddit.open(name);   // Reddit (privat): nur Besitzerin (Skript nur dann im HTML)
         if (window.NexusWiki) window.NexusWiki.open(name);
         if (window.NexusPlus) window.NexusPlus.open(name, sub);   // 8.2: Mein Nexus
         syncSubNav(name, sub);
