@@ -54,7 +54,7 @@ is "$(grep '^    image: ' <<<"$Y" | grep -cE '@sha256:[0-9a-f]{64}$')" "5" "Comp
 grep -qx "    image: $MSTDN_IMAGE" <<<"$Y" && grep -qx "    image: $MSTDN_STREAMING_IMAGE" <<<"$Y"; t $(( $? == 0 )) "Compose: Mastodon-Abbilder aus den festen Werten"
 db=$(awk '/^  db:/{f=1;next} /^  [a-z]+:/{f=0} f' <<<"$Y"); kv=$(awk '/^  redis:/{f=1;next} /^  [a-z]+:/{f=0} f' <<<"$Y")
 grep -q "env_file: $MSTDN_DB_ENV" <<<"$db" && ! grep -q "$MSTDN_ENV\$" <<<"$db"; t $(( $? == 0 )) "Compose: PostgreSQL bekommt nur mastodon-db.env (nicht die übrigen Geheimnisse)"
-grep -q 'networks: \[internal_network\]' <<<"$db" && grep -q 'networks: \[internal_network\]' <<<"$kv" && ! grep -q ports <<<"$db$kv"; t $(( $? == 0 )) "Compose: Datenbank + Valkey nur im internen Netz, ohne Ports"
+grep -q 'aliases: \[mstdn-db\]' <<<"$db" && grep -q 'aliases: \[mstdn-redis\]' <<<"$kv" && ! grep -q 'external_network\|ports' <<<"$db$kv"; t $(( $? == 0 )) "Compose: Datenbank + Valkey nur im internen Netz (eindeutige Namen mstdn-db/mstdn-redis), ohne Ports"
 grep -A1 '^  internal_network:' <<<"$Y" | grep -q 'internal: true'; t $(( $? == 0 )) "Compose: internes Netz ohne Ausgang"
 is "$(grep -E '^      - /' <<<"$Y" | grep -vc "^      - $MSTDN_DATA/")" "0" "Compose: alle Volumes unter $MSTDN_DATA (bleiben bei update)"
 grep -q "^      - $MSTDN_DATA/postgres17:/var/lib/postgresql/data\$" <<<"$Y"; t $(( $? == 0 )) "Compose: Datenbank-Ordner je Hauptversion (postgres17)"
@@ -84,7 +84,7 @@ DBP=$(mstdn_env_get DB_PASS); SKB=$(mstdn_env_get SECRET_KEY_BASE)
 [ ${#DBP} -ge 32 ] && [[ "$SKB" =~ ^[0-9a-f]{128}$ ]]; t $(( $? == 0 )) "DB-Passwort zufällig (≥ 32), SECRET_KEY_BASE 128 Hex-Zeichen"
 grep -qx "POSTGRES_PASSWORD=$DBP" "$MSTDN_DB_ENV" && ! grep -q SECRET_KEY_BASE "$MSTDN_DB_ENV"; t $(( $? == 0 )) "mastodon-db.env: gleiches DB-Passwort, sonst keine Geheimnisse"
 grep -qx 'LOCAL_DOMAIN=social.example.org' "$MSTDN_ENV" && grep -qx 'WEB_DOMAIN=social.example.org' "$MSTDN_ENV"; t $(( $? == 0 )) "LOCAL_DOMAIN = WEB_DOMAIN = social.<domain>"
-grep -qx 'DB_HOST=db' "$MSTDN_ENV" && grep -qx 'REDIS_HOST=redis' "$MSTDN_ENV" && grep -qx 'ES_ENABLED=false' "$MSTDN_ENV"; t $(( $? == 0 )) "Datenbank/Valkey über Dienstnamen, ohne Elasticsearch"
+grep -qx 'DB_HOST=mstdn-db' "$MSTDN_ENV" && grep -qx 'REDIS_HOST=mstdn-redis' "$MSTDN_ENV" && grep -qx 'ES_ENABLED=false' "$MSTDN_ENV"; t $(( $? == 0 )) "Datenbank/Valkey über Dienstnamen, ohne Elasticsearch"
 grep -qx "SMTP_PASSWORD='Sm#tp Geh3im!x'" "$MSTDN_ENV" && grep -qx 'SMTP_SERVER=smtp.example.org' "$MSTDN_ENV" && grep -qx 'SMTP_ENABLE_STARTTLS=auto' "$MSTDN_ENV"
 t $(( $? == 0 )) "Mail: vorhandener SMTP-Zugang übernommen (Sonderzeichen sicher in '…')"
 [ "$(mstdn_env_get SMTP_PASSWORD)" = 'Sm#tp Geh3im!x' ]; t $(( $? == 0 )) "mstdn_env_get liest Werte in Anführungszeichen zurück"

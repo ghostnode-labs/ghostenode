@@ -5613,12 +5613,14 @@ mstdn_env_ensure() {   # mastodon.env + mastodon-db.env anlegen bzw. ergänzen (
     mstdn_env_add DEFAULT_LOCALE de || true
     mstdn_env_add SINGLE_USER_MODE false || true
     mstdn_env_add RAILS_LOG_LEVEL warn || true
-    mstdn_env_add DB_HOST db || true
+    mstdn_env_add DB_HOST mstdn-db || true
+    case "$(mstdn_env_get DB_HOST)" in db|'') mstdn_env_put DB_HOST mstdn-db || true ;; esac   # 9.6: alte Namen umstellen (Namenskonflikt im Mail-Netz)
     mstdn_env_add DB_PORT 5432 || true
     mstdn_env_add DB_NAME "$MSTDN_DB_NAME" || true
     mstdn_env_add DB_USER "$MSTDN_DB_USER" || true
     mstdn_env_add DB_PASS "$(rand 40)" || true
-    mstdn_env_add REDIS_HOST redis || true
+    mstdn_env_add REDIS_HOST mstdn-redis || true
+    case "$(mstdn_env_get REDIS_HOST)" in redis|'') mstdn_env_put REDIS_HOST mstdn-redis || true ;; esac   # 9.6: Mailcows Redis heißt im Mailcow-Netz auch „redis“
     mstdn_env_add REDIS_PORT 6379 || true
     mstdn_env_add ES_ENABLED false || true
     mstdn_env_add S3_ENABLED false || true
@@ -5677,7 +5679,9 @@ services:
     restart: always
     shm_size: 256mb
     env_file: $MSTDN_DB_ENV
-    networks: [internal_network]
+    networks:
+      internal_network:
+        aliases: [mstdn-db]   # 9.6: eindeutiger Name – im Mailcow-Netz heißt Mailcows Redis „redis“
     healthcheck:
       test: ['CMD', 'pg_isready', '-U', '$MSTDN_DB_USER', '-d', '$MSTDN_DB_NAME']
     volumes:
@@ -5685,7 +5689,9 @@ services:
   redis:
     image: $MSTDN_KV_IMAGE
     restart: always
-    networks: [internal_network]
+    networks:
+      internal_network:
+        aliases: [mstdn-redis]   # 9.6: eindeutiger Name (Mailcow-Netz hat einen eigenen „redis“)
     healthcheck:
       test: ['CMD', 'valkey-cli', 'ping']
     volumes:
