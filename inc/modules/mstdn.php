@@ -89,6 +89,9 @@ function mstdn_ip_hash(?string $ip = null): string {
     $ip = trim($ip ?? client_ip());
     $bin = @inet_pton($ip);
     if ($bin === false) return '';
+    // IPv4 in IPv6-Schreibweise (::ffff:a.b.c.d, z. B. bei Dual-Stack-Sockets) wie IPv4 behandeln – sonst landen ALLE IPv4-Anschlüsse im
+    // selben /64 (lauter Nullen) und ein einziges „Nein“ sperrte alle noch unbestätigten Konten.
+    if (strlen($bin) === 16 && strncmp($bin, str_repeat("\0", 10) . "\xff\xff", 12) === 0) $bin = substr($bin, 12);
     if (strlen($bin) === 16) $bin = substr($bin, 0, 8);
     return hash_hmac('sha256', 'mstdn-ip-v1|' . bin2hex($bin), crypto_key('mstdn'));
 }
@@ -125,8 +128,10 @@ function mstdn_age_answer(array $u, bool $adult): string {
     $db = site_db(); $now = time();
     $who = '@' . $u['username'];
     if ($adult) {
-        $db->prepare('DELETE FROM mstdn_age WHERE user_id = ?')->execute([$uid]);
-        $db->prepare('INSERT INTO mstdn_age (user_id, status, ts) VALUES (?, ?, ?)')->execute([$uid, 'ok', $now]);
+        // nur anlegen, nie überschreiben: kommt gleichzeitig (zweite Sitzung) ein „Nein“, gewinnt das „Nein“ (Primärschlüssel verhindert ein
+        // zweites INSERT; ein „Nein“ ersetzt ein „Ja“ dagegen immer)
+        try { $db->prepare('INSERT INTO mstdn_age (user_id, status, ts) VALUES (?, ?, ?)')->execute([$uid, 'ok', $now]); }
+        catch (PDOException $e) { return mstdn_age_status($uid) === 'ok' ? 'ok' : 'deny'; }
         audit('Mastodon: Altersfrage bestätigt', $who . ' (ab 18, nur für Mastodon – kein Verified 18+)', 'info', $u);
         return 'ok';
     }

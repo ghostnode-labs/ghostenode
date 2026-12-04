@@ -114,8 +114,9 @@ if ($req && (string)($req[0]['req_perm'] ?? '') !== '' && !sec_session_ok(user_l
     $req = null;
 }
 // 9.6: Mastodon – Altersfrage vor der ersten Anmeldung (NICHT Verified 18+). Nein/unter 18 → kein Mastodon, IP nur als Hash gesperrt (inc/modules/mstdn.php)
-$askAge = false;
-if ($req && oidc_first_party($req[0])) {
+// Gilt für die Mastodon-Kennung immer – auch falls sie (falsch eingerichtet) nicht als eigene Dienst-App zählt und über die Zustimmungs-Seite liefe.
+$askAge = false; $ageAnswered = false;
+if ($req) {
     require_once __DIR__ . '/inc/modules/mstdn.php';
     if (mstdn_is_app($req[0])) {
         $gate = mstdn_gate($u);
@@ -124,6 +125,7 @@ if ($req && oidc_first_party($req[0])) {
             $okN = !empty($_POST['nonce']) && hash_equals((string)($_SESSION['oa_nonce'] ?? ''), (string)$_POST['nonce']);
             unset($_SESSION['oa_nonce']);
             $gate = $okN ? mstdn_age_answer($u, $_POST['do'] === 'age_yes') : 'ask';
+            $ageAnswered = $okN;
         }
         if ($gate === 'deny') {
             audit('App-Anmeldung verweigert', $req[0]['name'] . ' – Altersfrage/Sperre', 'security');
@@ -147,7 +149,7 @@ if ($auto) {
     audit('App verbunden', $app['name'] . ' (automatisch – eigene App' . ($scopes ? ', ' . implode(', ', $scopes) : '') . ')');
     $back(['code' => $code]);
 }
-if ($req && !$askAge && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+if ($req && !$askAge && !$ageAnswered && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {   // nach der Altersfrage (z. B. prompt=consent) erst die Zustimmungs-Seite zeigen
     guard_post();
     [$app, $scopes, $red, $state, $ch, $oidc] = $req;
     $nonce = (string)($_POST['nonce'] ?? '');

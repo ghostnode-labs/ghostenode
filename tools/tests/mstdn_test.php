@@ -68,6 +68,11 @@ $_SERVER['REMOTE_ADDR'] = '198.51.100.9';
 t(mstdn_gate($C) === 'ask', 'Anderer Anschluss: Frage möglich');
 $_SERVER['REMOTE_ADDR'] = '2001:db8:1:2:aaaa:bbbb:cccc:dddd'; $h6 = mstdn_ip_hash(); $_SERVER['REMOTE_ADDR'] = '2001:db8:1:2:1:2:3:4';
 t($h6 === mstdn_ip_hash() && $h6 !== '', 'IPv6: nur die ersten 64 Bit zählen');
+$v4 = mstdn_ip_hash('192.0.2.10');
+t(mstdn_ip_hash('::ffff:192.0.2.10') === $v4 && mstdn_ip_hash('::ffff:192.0.2.11') !== $v4 && mstdn_ip_hash('::ffff:192.0.2.11') === mstdn_ip_hash('192.0.2.11'), 'IPv4 in IPv6-Schreibweise (::ffff:…) zählt wie IPv4 – nicht alle IPv4-Anschlüsse in einem /64');
+t(mstdn_ip_hash('nicht-ip') === '' && mstdn_ip_hash('') === '', 'ungültige Adresse → kein Hash, keine Sperre');
+$src = (string)file_get_contents(__DIR__ . '/../../inc/modules/mstdn.php');
+t((bool)preg_match('/if \(\$adult\) \{(?:(?!\n    \}).)*\n    \}/s', $src, $mm) && !str_contains($mm[0], 'DELETE'), '„Ja“ überschreibt nie ein gleichzeitiges „Nein“ (nur INSERT, kein DELETE)');
 $_SERVER['REMOTE_ADDR'] = '203.0.113.7';
 // Ablauf
 $db->prepare('UPDATE mstdn_ipblock SET until_ts = ?')->execute([time() - 5]);
@@ -95,6 +100,7 @@ t(!in_array('Verified 18+', array_map(fn($p) => $p, role_permissions((int)user_l
 // ---------- Anmelde-Hook ----------
 $oa = (string)file_get_contents(__DIR__ . '/../../oauth.php');
 t(str_contains($oa, 'mstdn_is_app($req[0])') && str_contains($oa, "mstdn_age_answer(") && str_contains($oa, '!$askAge && oidc_first_party') && str_contains($oa, "'interaction_required'"), 'oauth.php: Altersfrage vor der Zustimmung, bei prompt=none interaction_required, kein Auto-Login ohne Antwort');
+t(str_contains($oa, "if (\$req) {\n    require_once __DIR__ . '/inc/modules/mstdn.php';") && str_contains($oa, '!$askAge && !$ageAnswered &&'), 'oauth.php: Altersfrage für die Mastodon-Kennung unabhängig von „eigene Dienst-App“, Antwort löst keine Zustimmung aus');
 $app = ['client_id' => 'gnc_x']; set_setting('mastodon_oidc_client', 'gnc_x');
 t(mstdn_is_app($app) && !mstdn_is_app(['client_id' => 'gnc_y']) && !mstdn_is_app([]), 'nur die Mastodon-App löst die Frage aus');
 set_setting('mastodon_oidc_client', '');
