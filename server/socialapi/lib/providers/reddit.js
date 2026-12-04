@@ -5,7 +5,7 @@
  *  - „api“: offizielle Data API (OAuth2, App-Token über client_credentials) – offiziell, für alle. Endpunkte nach Reddits
  *    API-Dokumentation (reddit.com/dev/api). Gleiche Endpunkte wie np_feed() der Webseite, neu geschrieben.
  *  - „openrss“: Open RSS (openrss.org) – deren Bedingungen verbieten das Weitergeben der Feeds in Apps/Chats/Webseiten
- *    → Grauzone, Vorgabe nur Besitzerin (SOCIALAPI_REDDIT_OPENRSS=aus|besitzerin|alle). Nur „feed“, nur „neu“, kein 18+-Kennzeichen:
+ *    → Grauzone, Vorgabe nur Besitzerin (SOCIALAPI_REDDIT_OPENRSS=aus|besitzerin). Nur „feed“, nur „neu“, kein 18+-Kennzeichen:
  *    alles gilt als 18+, außer das Subreddit steht in SOCIALAPI_REDDIT_SFW.
  * Die Idee der Wege „Beiträge eines Subreddits“ und „Subreddit-Vorschläge“ ist auch im Bot Lawliet zu sehen
  * (github.com/Aninoss/lawliet-bot, GPL-3.0, modules/reddit/*) – dessen Server-Seite ist nicht öffentlich; hier ist nichts übernommen.
@@ -15,6 +15,33 @@ const { parseFeed } = require('../feedxml');
 
 const SUB = /^[A-Za-z0-9_]{2,21}$/, USER = /^[A-Za-z0-9_-]{3,20}$/, PID = /^[a-z0-9]{1,12}$/;
 const SORTS = ['new', 'hot', 'top', 'rising'];
+
+function mediaOf(d) {
+    const out = [];
+    const prev = d.preview && d.preview.images && d.preview.images[0] && d.preview.images[0].source ? d.preview.images[0].source : null;
+    if (d.is_gallery && d.media_metadata && d.gallery_data && Array.isArray(d.gallery_data.items)) {
+        for (const g of d.gallery_data.items) { const mm = d.media_metadata[g.media_id]; if (mm && mm.s) out.push(M.media(mm.e === 'AnimatedImage' ? 'gif' : 'image', mm.s.u || mm.s.gif, { width: mm.s.x, height: mm.s.y })); }
+    } else if (d.is_video && d.media && d.media.reddit_video) {
+        out.push(M.media('video', d.media.reddit_video.fallback_url, { preview: prev && prev.url, width: d.media.reddit_video.width, height: d.media.reddit_video.height }));
+    } else if (d.post_hint === 'image' || /\.(jpe?g|png|gif|webp)(\?|$)/i.test(String(d.url || ''))) {
+        const rv = d.preview && d.preview.reddit_video_preview && d.preview.reddit_video_preview.fallback_url;   // „Bild“, das Reddit als Kurzvideo ausliefert (GIF)
+        out.push(rv ? M.media('gif', rv, { preview: prev && prev.url, width: prev && prev.width, height: prev && prev.height })
+            : M.media(/\.gif(\?|$)/i.test(d.url) ? 'gif' : 'image', d.url, { preview: prev && prev.url, width: prev && prev.width, height: prev && prev.height }));
+    } else if (d.url && !d.is_self && !/^https:\/\/(www\.|old\.)?reddit\.com\//.test(d.url)) {
+        out.push(M.media('link', d.url, { preview: prev && prev.url }));
+    }
+    return out.filter(Boolean);
+}
+const gone = d => !!d.removed_by_category || d.author === '[deleted]' || d.selftext === '[removed]' || d.selftext === '[deleted]';
+function postOf(d) {
+    return M.post({
+        provider: 'reddit', id: String(d.id || ''), url: 'https://www.reddit.com' + String(d.permalink || ''),
+        author: { id: d.author_fullname, handle: d.author, name: d.author, url: d.author && d.author !== '[deleted]' ? 'https://www.reddit.com/user/' + d.author : '' },
+        title: d.title, description: d.selftext, media: mediaOf(d), likes: d.score, comments: d.num_comments, shares: d.num_crossposts,
+        nsfw: d.over_18 === true, created_at: d.created_utc, source: d.subreddit,
+        platform: { flair: d.link_flair_text || '', spoiler: d.spoiler === true, stickied: d.stickied === true, upvote_ratio: d.upvote_ratio, nsfw_known: true },
+    });
+}
 
 module.exports = function create({ cfg, http, kv, now }) {
     const c = cfg.reddit;
@@ -39,30 +66,6 @@ module.exports = function create({ cfg, http, kv, now }) {
     }
     const needApi = () => { if (mode() !== 'api') throw M.err(501, 'not_supported', 'Das geht bei Reddit nur mit der offiziellen API (Zugangsdaten fehlen).'); };
 
-    function mediaOf(d) {
-        const out = [];
-        const prev = d.preview && d.preview.images && d.preview.images[0] && d.preview.images[0].source ? d.preview.images[0].source : null;
-        if (d.is_gallery && d.media_metadata && d.gallery_data && Array.isArray(d.gallery_data.items)) {
-            for (const g of d.gallery_data.items) { const mm = d.media_metadata[g.media_id]; if (mm && mm.s) out.push(M.media(mm.e === 'AnimatedImage' ? 'gif' : 'image', mm.s.u || mm.s.gif, { width: mm.s.x, height: mm.s.y })); }
-        } else if (d.is_video && d.media && d.media.reddit_video) {
-            out.push(M.media('video', d.media.reddit_video.fallback_url, { preview: prev && prev.url, width: d.media.reddit_video.width, height: d.media.reddit_video.height }));
-        } else if (d.post_hint === 'image' || /\.(jpe?g|png|gif|webp)(\?|$)/i.test(String(d.url || ''))) {
-            out.push(M.media(/\.gif(\?|$)/i.test(d.url) ? 'gif' : 'image', d.url, { preview: prev && prev.url, width: prev && prev.width, height: prev && prev.height }));
-        } else if (d.url && !d.is_self && !/^https:\/\/(www\.|old\.)?reddit\.com\//.test(d.url)) {
-            out.push(M.media('link', d.url, { preview: prev && prev.url }));
-        }
-        return out.filter(Boolean);
-    }
-    const gone = d => !!d.removed_by_category || d.author === '[deleted]' || d.selftext === '[removed]' || d.selftext === '[deleted]';
-    function postOf(d) {
-        return M.post({
-            provider: 'reddit', id: String(d.id || ''), url: 'https://www.reddit.com' + String(d.permalink || ''),
-            author: { id: d.author_fullname, handle: d.author, name: d.author, url: d.author && d.author !== '[deleted]' ? 'https://www.reddit.com/user/' + d.author : '' },
-            title: d.title, description: d.selftext, media: mediaOf(d), likes: d.score, comments: d.num_comments, shares: d.num_crossposts,
-            nsfw: d.over_18 === true, created_at: d.created_utc, source: d.subreddit,
-            platform: { flair: d.link_flair_text || '', spoiler: d.spoiler === true, stickied: d.stickied === true, upvote_ratio: d.upvote_ratio, nsfw_known: true },
-        });
-    }
     const listing = j => (j && j.data && Array.isArray(j.data.children) ? j.data.children : null);
 
     async function openrssFeed(sub) {
@@ -87,9 +90,9 @@ module.exports = function create({ cfg, http, kv, now }) {
         id: 'reddit', label: 'Reddit', verdict: 'offiziell',
         status() {
             const m = mode();
-            return { enabled: m !== '', mode: m, grey: m === 'openrss' && c.openrss !== 'alle',
+            return { enabled: m !== '', mode: m, grey: m === 'openrss',
                 caps: { feed: m !== '', post: m === 'api', user: m === 'api', search: m === 'api', autocomplete: m === 'api' },
-                hint: m === 'api' ? 'offizielle Data API' : m === 'openrss' ? 'Open RSS – Grauzone' + (c.openrss === 'alle' ? ' (für alle freigegeben)' : ' – nur Besitzerin') : 'Zugangsdaten fehlen (REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET)' };
+                hint: m === 'api' ? 'offizielle Data API' : m === 'openrss' ? 'Open RSS – Grauzone – nur Besitzerin' : 'Zugangsdaten fehlen (REDDIT_CLIENT_ID/REDDIT_CLIENT_SECRET)' };
         },
         key(type, id) {   // prüft die Eingabe und liefert die kanonische Form (auch für den Zwischenspeicher)
             id = String(id || '').replace(/^\/?(r|u|user)\//i, '');
@@ -99,10 +102,10 @@ module.exports = function create({ cfg, http, kv, now }) {
             return id;
         },
         sorts: SORTS,
-        async feed(sub, { sort, limit, cursor }) {
+        async feed(sub, { sort, limit, cursor, t }) {
             if (mode() !== 'api') { if (sort !== 'new') throw M.err(501, 'not_supported', 'Ohne offizielle API gibt es nur „new“.'); return openrssFeed(sub); }
             const after = /^t3_[a-z0-9]{1,12}$/.test(cursor || '') ? '&after=' + cursor : '';
-            const j = await api('/r/' + sub + '/' + sort + '?raw_json=1&limit=' + limit + (sort === 'top' ? '&t=week' : '') + after);
+            const j = await api('/r/' + sub + '/' + sort + '?raw_json=1&limit=' + limit + (sort === 'top' ? '&t=' + (/^(day|week|month|year|all)$/.test(t || '') ? t : 'week') : '') + after);
             const l = listing(j); if (!l) throw M.err(502, 'upstream_error', 'Reddit: unerwartete Antwort.');
             return { items: l.filter(x => x.kind === 't3' && x.data && !gone(x.data)).map(x => postOf(x.data)), cursor: M.text(j.data.after || '', 20) };
         },
@@ -139,3 +142,7 @@ module.exports = function create({ cfg, http, kv, now }) {
         },
     };
 };
+module.exports.postOf = postOf;   // vom Webcache-Anbieter (reddit-direkt) mitgenutzt: gleiches Beitragsmodell
+module.exports.gone = gone;
+module.exports.SUB = SUB;
+module.exports.SORTS = SORTS;

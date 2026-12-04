@@ -92,12 +92,14 @@ purposes.“ und nicht erlaubt ist „Redistributing our feeds on applications, 
 „using the service exclusively for your own individual purposes“. Genau das (Weitergabe an App, Webseite, Discord) macht ein
 gemeinsamer Zwischenspeicher. → **Grauzone (nur Besitzerin)**, bis Open RSS die Nutzung schriftlich erlaubt (Kontaktseite
 `openrss.org/contact`; ob der per E-Mail vergebene Token schon eine Erlaubnis für diesen Zweck ist, ist **unklar**).
-Schalter `SOCIALAPI_REDDIT_OPENRSS`: `aus` · `besitzerin` (Vorgabe) · `alle` (erst mit Erlaubnis – wie `nsfw_iwara_erlaubt`).
+Schalter `SOCIALAPI_REDDIT_OPENRSS`: `aus` · `besitzerin` (Vorgabe). **Einen Modus „alle“ gibt es nicht** (Entscheidung der Besitzerin, 2026-12-04: Grauzone bleibt privat).
 **Hinweis:** der heutige Pulse-Weg über Open RSS (seit 9.6, auch der öffentliche RSS-Ausgang) fällt unter dieselbe Klausel. Er wurde
 hier nicht verändert – das ist eine Entscheidung der Besitzerin (Abschnitt 7).
 
-**Anonymes `reddit.com/…/.json` oder `.rss` vom Server:** Reddit sperrt das für Server-Adressen (403/404, siehe Kopf von
-`nexuspulse.php`); Umgehen (Proxys, wechselnde Kennungen) wäre das Unterlaufen einer technischen Sperre → **nicht**.
+**Anonymes `reddit.com/…/.json` vom Server:** Reddit sperrt das häufig für Server-Adressen (403/404, siehe Kopf von
+`nexuspulse.php`). Der Anbieter `reddit-direkt` (Abschnitt „Webcache für Reddit“) ruft es trotzdem einzeln, höflich und nur für die
+Besitzerin ab (Grauzone: Verstoß gegen die API-Bedingungen, aber keine Umgehung einer Sperre). **Wird er gesperrt, pausiert er** –
+Umgehen (Proxys, wechselnde Kennungen/Adressen) wäre das Unterlaufen einer technischen Sperre → **nicht**, und ist nicht eingebaut.
 
 ### 3.2 X (früher Twitter)
 
@@ -244,6 +246,34 @@ Beitrags-IDs: Reddit `abc123` · Bluesky `<did oder handle>/<rkey>` · Mastodon 
   "items": [ { "…": "SocialPost" } ], "cursor": "t3_abc", "adult_filtered": 2,
   "cache": { "hit": true, "age": 41, "ttl": 600, "stale": false } }
 ```
+
+### 4.3a Webcache für Reddit
+
+Idee (Quelle der Idee, nicht des Codes): der Bot Lawliet fragt einen „Webcache“-Dienst nach *einem* Beitrag (`reddit/single/{guildId}/{nsfwAllowed}/{subreddit}/{sort}`),
+nach der ganzen Liste (`reddit/bulk/{subreddit}/{sort}`) und nach Subreddit-Vorschlägen (`reddit_autocomplete/{query}`); der Server-Teil von Lawliet ist nicht
+öffentlich, wie er Reddit abruft, wissen wir nicht und behaupten es nicht. Eigene Umsetzung (`server/socialapi/lib/webcache.js`):
+
+| Weg | Zweck |
+|---|---|
+| `GET /v1/reddit/bulk/{subreddit}[/{sort}]?t=&nsfw=0\|1&limit=` | die zwischengespeicherte Liste (bis 100 Beiträge) |
+| `GET /v1/reddit/single/{subreddit}[/{sort}]?channel=<id>` (oder `guild=<id>`)`&t=&nsfw=0\|1` | ein zufälliger Beitrag je `channel`/`guild`, **ohne Wiederholung**, bis die Liste durch ist (`cycle_reset: true` = von vorn); gemerkte IDs je Schlüssel, nur noch vorhandene, höchstens 150, 24 h |
+| `GET /v1/reddit/autocomplete?q=` oder `/v1/reddit/autocomplete/{text}` (`nsfw=0\|1`) | Subreddit-Vorschläge |
+
+`sort`: `hot` (Vorgabe) `new` `top` `rising` (bei RedditAPIs zusätzlich `controversial` `best`); `t` (nur `top`/`controversial`): `day` `week` (Vorgabe) `month` `year` `all` (RedditAPIs auch `hour`).
+Listen 10 min im Zwischenspeicher mit **stale-while-revalidate** (veraltet ⇒ sofort ausliefern, im Hintergrund erneuern; scheitert das, bleibt der alte Stand bis 6 h), Vorschläge 1 h (offiziell 24 h), gleiche Abrufe werden zusammengelegt.
+
+**Quelle je Anfrage (Vorrang):** 1. **offizielle Reddit-API** (`REDDIT_CLIENT_ID`/`SECRET` gesetzt) – für alle Schlüssel mit `read`; 2. **`redditapis`** – nur Schlüssel mit `grauzone`;
+3. **`reddit-direkt`** – nur Schlüssel mit `grauzone`; 4. sonst 503 (`provider_not_configured`) bzw. 403 `grauzone_only`. Solange es keinen offiziellen Zugang gibt, laufen die Wege also **nur für die Besitzerin**; mit offiziellem Zugang gehen
+dieselben Wege für alle. Ergebnisse der Grauzonen-Anbieter erreichen nie die öffentlichen Ausgaben der Webseite, die Apps oder normale Discord-Server – deren Schlüssel haben das Recht `grauzone` nicht.
+**18+:** nur mit Recht `adult` **und** `nsfw=1` **und** ohne Not-Aus; sonst werden 18+-Beiträge herausgefiltert und nie geliefert (Beitrag oder Subreddit 18+, bei `redditapis` auch „unbekannt“).
+
+| Anbieter | Einstufung | Schalter | Eigenschaften |
+|---|---|---|---|
+| `reddit-direkt` | **Grauzone** – öffentliche Listen von `www.reddit.com/r/<name>/<sort>.json` ohne Anmeldung widersprechen Reddits API-Bedingungen | `SOCIALAPI_REDDIT_DIREKT=aus` (Vorgabe) `\|besitzerin`, kein „alle“ | beschreibender `User-Agent` (`REDDIT_DIREKT_USER_AGENT`), **höchstens 1 Abruf je 2 s** für alle Aufrufer (Warteschlange), 429 mit `Retry-After` ⇒ Pause, 403-Sperrseite ⇒ Pause 5 → 60 min (wachsend); privates/„quarantined“ Subreddit löst keine Pause aus; `about.json` je Subreddit 24 h gemerkt (18+-Kennzeichen) |
+| `redditapis` | **Grauzone** – Dienst eines Dritten (`api.redditapis.com`, Betreiber nicht benannt, Daten laut Angebot aus „einem Pool von Konten“), bezahlt (~0,0015 US-$ je Abruf), Nutzungsbedingungen von Reddit ungeklärt | `SOCIALAPI_REDDITAPIS=aus\|besitzerin` (Vorgabe `besitzerin`, sobald `REDDITAPIS_KEY` gesetzt ist, sonst `aus`), `SOCIALAPI_REDDITAPIS_BUDGET` (Vorgabe 500 Abrufe/Tag) | Bearer-Schlüssel nur im Kopf; **nie Reddit-Zugangsdaten**; nur lesen; Tagesbudget ⇒ 429 `budget_exhausted` und Warnung im Status (ab 80 %); 402 (Guthaben leer) ⇒ Pause nach `Retry-After` (Vorgabe 1 h); `over_18` unbekannt ⇒ wie 18+ |
+
+Risiko `redditapis`: ein Dritter sieht unsere Abfragen (Subreddit-Namen, nie Nutzerdaten); fällt er aus oder ändert Preise/Bedingungen, bleibt der Dienst bei `besitzerin`/`aus`. Die Felder der Antwort sind nach der öffentlichen Dokumentation umgesetzt; nicht dokumentierte Felder werden nicht genutzt.
+Betrieb: `ghostnode webcache reddit-direkt an|aus|status`, `ghostnode webcache redditapis an|aus|status` (Alias von `ghostnode socialapi …`).
 
 ### 4.4 Modelle
 
@@ -412,7 +442,7 @@ nur wenn Opus klar an Grenzen stößt, und dann erst nach Rückfrage.
 1. **Reddit-Zugang.** Empfehlung: den Antrag nach Reddits „Responsible Builder Policy“ stellen (nicht kommerziell, nur lesen, kleine
    Zahl an Subreddits) – das ist der einzige Weg „für alle“. Bis dahin läuft Reddit im Dienst nur für dich.
 2. **Open RSS – Weitergabe verboten, deshalb nur Schlüssel der Besitzerin im Dienst.** Die Bedingungen verbieten das Weitergeben in Apps, Chats und Webseiten. Darum ist der Open-RSS-Weg im Dienst Grauzone: Vorgabe `SOCIALAPI_REDDIT_OPENRSS=besitzerin`, erreichbar nur mit dem Besitzerin-Schlüssel (Recht `grauzone`); der normale Web-/Bot-Schlüssel bekommt dort `grauzone_only`. Empfehlung: bei Open RSS schriftlich
-   anfragen (Zweck: nicht kommerzielle Community, 10-Minuten-Speicher). Mit Erlaubnis `SOCIALAPI_REDDIT_OPENRSS=alle`. **Und:**
+   anfragen (Zweck: nicht kommerzielle Community, 10-Minuten-Speicher). Einen Modus „alle“ gibt es nicht (Entscheidung der Besitzerin). **Und:**
    entscheiden, ob der heutige Pulse-Weg über Open RSS (App, Widget, öffentlicher RSS-Ausgang) bis dahin an bleibt – er ist hier
    unverändert.
 3. **X.** Empfehlung: offiziellen Zugang mit kleinem Guthaben (Budget 200 Lesezugriffe/Tag ≈ 30 $/Monat Obergrenze) nur dann, wenn

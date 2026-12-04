@@ -18,10 +18,10 @@ const ENV = {
  * → { get(path, key), post(path, body, key), calls: [{url, opt}], clock: { t }, app, cache, logs }
  */
 function mk({ env = {}, routes = [], dir = '' } = {}) {
-    const clock = { t: Date.UTC(2026, 11, 4, 12, 0, 0) }, now = () => clock.t, calls = [], logs = [];
+    const clock = { t: Date.UTC(2026, 11, 4, 12, 0, 0) }, now = () => clock.t, calls = [], logs = [], sleeps = [];
     const cfg = load(Object.assign({}, ENV, env)); cfg.dataDir = dir;
     const transport = async (url, opt) => {
-        calls.push({ url, opt });
+        calls.push({ url, opt, at: clock.t });
         for (const [m, r] of routes) {
             if (typeof m === 'string' ? url.startsWith(m) : m.test(url)) {
                 const a = typeof r === 'function' ? await r(url, opt) : r;
@@ -33,8 +33,9 @@ function mk({ env = {}, routes = [], dir = '' } = {}) {
     const log = (level, event, f) => logs.push(Object.assign({ level, event }, f));
     const cache = createCache({ backend: dir ? 'auto' : 'memory', dir, now, log });
     const upstream = createUpstream({ transport, now, log, perMin: cfg.upstreamPerMin, userAgent: cfg.userAgent });
-    const app = createApp({ cfg, cache, upstream, now, log });
+    let seq = 0;   // Zufall nachgebildet: reihum statt echt zufällig (Tests bleiben wiederholbar); Wartezeiten schieben nur die Uhr
+    const app = createApp({ cfg, cache, upstream, now, log, sleep: async ms => { const target = clock.t + ms; sleeps.push(target); await null; clock.t = Math.max(clock.t, target); }, random: () => ((seq++ * 0.37) % 1) });
     const call = (method, path, key, body) => app.handle({ method, url: path, headers: key ? { authorization: 'Bearer ' + key } : {}, body: body == null ? '' : JSON.stringify(body) });
-    return { app, cache, cfg, calls, logs, clock, get: (path, key = KEYS.web) => call('GET', path, key), post: (path, body, key = KEYS.owner) => call('POST', path, key, body) };
+    return { app, cache, cfg, calls, logs, clock, sleeps, get: (path, key = KEYS.web) => call('GET', path, key), post: (path, body, key = KEYS.owner) => call('POST', path, key, body) };
 }
 module.exports = { mk, KEYS, ENV, hash };

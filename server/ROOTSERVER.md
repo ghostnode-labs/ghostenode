@@ -554,7 +554,14 @@ ghostnode socialapi remove      # Dienst, Code, Zwischenspeicher und Schlüssel 
   | Discord-Bot (wird erst mit dem Bot-Umbau genutzt) | `/etc/ghostnode/socialapi-bot.env` (0640 `root:gn-bot`), `SOCIALAPI_KEY` | `read,adult` |
 
 - **Zugänge der Plattformen** stehen nur in `socialapi.env`. Bei der Einrichtung werden vorhandene Werte aus `secrets.env` übernommen (`REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `OPENRSS_TOKEN`); eine eigene Mastodon-Instanz wird als Vorgabe eingetragen. Ohne Zugang: Bluesky und Mastodon gehen sofort, YouTube nur als Kanal-Feed, X ist aus, Reddit nur über Open RSS.
-- **Grauzone – nur Besitzerin:** Reddit über Open RSS verstößt gegen deren Bedingungen (Weitergabe der Feeds) und läuft deshalb nur mit dem Besitzerin-Schlüssel (`SOCIALAPI_REDDIT_OPENRSS='besitzerin'`, Vorgabe). `alle` erst eintragen, wenn Open RSS es schriftlich erlaubt hat; `aus` schaltet den Weg ab. Ungültige Werte fallen auf `besitzerin` zurück. Mit Reddit-Zugangsdaten nutzt der Dienst die offizielle API – dann für alle.
+- **Grauzone – nur Besitzerin:** Reddit über Open RSS verstößt gegen deren Bedingungen (Weitergabe der Feeds) und läuft deshalb nur mit dem Besitzerin-Schlüssel (`SOCIALAPI_REDDIT_OPENRSS='besitzerin'`, Vorgabe). `aus` schaltet den Weg ab; einen Modus „alle“ gibt es nicht, ungültige Werte fallen auf `besitzerin` zurück. Mit Reddit-Zugangsdaten nutzt der Dienst die offizielle API – dann für alle.
+- **Webcache für Reddit** (`/v1/reddit/single|bulk|autocomplete`, Konzept: `docs/social-api.md` „Webcache für Reddit“): `ghostnode webcache …` ist ein Alias von `ghostnode socialapi …`.
+  Vorrang der Quellen: offizielle Reddit-API (für alle) → `redditapis` → `reddit-direkt`; die beiden letzten sind **Grauzone und nur mit dem Besitzerin-Schlüssel** nutzbar (kein „alle“).
+  ```bash
+  ghostnode webcache reddit-direkt an|aus|status   # Reddit-Listen ohne Anmeldung (Vorgabe aus; ≤ 1 Abruf je 2 s, Pause bei 429/403)
+  ghostnode webcache redditapis an|aus|status      # Dienst eines Dritten, bezahlt je Abruf (Vorgabe besitzerin, sobald REDDITAPIS_KEY gesetzt; Tagesbudget SOCIALAPI_REDDITAPIS_BUDGET, Vorgabe 500)
+  ghostnode webcache zugang                        # REDDITAPIS_KEY eintragen (unsichtbar; nie Reddit-Passwörter)
+  ```
 - **X kostet:** die offizielle API rechnet je gelesenem Beitrag ab. Der Dienst bleibt ohne `X_BEARER_TOKEN` aus und hält das Tagesbudget `SOCIALAPI_X_DAILY_READS` (Vorgabe 200) hart ein. Ein inoffizieller Zugang ist nicht eingebaut.
 - **🔞:** der Dienst liefert 18+ nie von sich aus – nur mit dem Recht `adult` **und** ausdrücklichem `adult=1`; ob eine Person das sehen darf, prüft immer der Aufrufer (Webseite: Verified 18+, Bot: sein 18+-Tor). Der 18+-Not-Aus der Webseite (Admin → Discord) wird zusätzlich an den Dienst gemeldet und überlebt Neustarts. `SOCIALAPI_ADULT='0'` schaltet 18+ im Dienst fest ab.
 - **Nexus Pulse:** ist der Dienst eingerichtet und liefert er Reddit für alle (offizielle API), holt Pulse die Beiträge dort; sonst bleibt alles beim bisherigen Weg. Abschalten ohne den Dienst zu entfernen: Einstellung `np_socialapi` = `0`.

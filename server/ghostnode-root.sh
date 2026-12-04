@@ -209,8 +209,9 @@ ${b}Einstellungen${z}
                     frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
-  socialapi [status|install|update|zugang|remove]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X
+  socialapi [status|install|update|zugang|remove|reddit-direkt an|aus|status|redditapis an|aus|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X
                     (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
+  webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
 
@@ -246,7 +247,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bann bericht crons backup cloud mailcow secrets bungie socialapi certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bann bericht crons backup cloud mailcow secrets bungie socialapi webcache certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten zurueck logs remove" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -281,8 +282,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status an aus init dns check test-ausgang relay virenscan sperrlisten programme webmail" -- "$cur"))
     elif [ "$prev" = instagram ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status schluessel update zugang aus" -- "$cur"))
-    elif [ "$prev" = socialapi ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update zugang remove" -- "$cur"))
+    elif { [ "$prev" = socialapi ] || [ "$prev" = webcache ]; } && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update zugang remove reddit-direkt redditapis" -- "$cur"))
+    elif { [ "$prev" = reddit-direkt ] || [ "$prev" = redditapis ]; } && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = fdroid ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status init update aus" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -331,7 +334,8 @@ for a in "$@"; do
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
            [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
-           [ "$CMD" = socialapi ] && continue   # status|install|update|zugang|remove
+           [ "$CMD" = socialapi ] && continue   # status|install|update|zugang|remove|reddit-direkt …|redditapis …
+           [ "$CMD" = webcache ] && continue    # Alias von socialapi
            [ "$CMD" = firewall ] && continue   # 9.8: auf|zu PORT PROTO [kommentar] --von=CIDR --kommentar=… | sync | tick | pelican an|aus
            [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
@@ -11045,8 +11049,8 @@ SA_DATA=${SA_DATA:-/var/lib/ghostnode-socialapi}           # Zwischenspeicher (S
 SA_ENV=${SA_ENV:-$CONF_DIR/socialapi.env}
 SA_WEB_ENV=${SA_WEB_ENV:-$CONF_DIR/socialapi-web.env}
 SA_BOT_ENV=${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}
-SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN)
-SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
+SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REDDITAPIS_KEY OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN)
+SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
 SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER)
 sa_src() { echo "${SA_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/socialapi}"; }
 sa_installed() { [ -f "$SA_DIR/app.js" ] && [ -f "$SA_ENV" ]; }
@@ -11091,7 +11095,10 @@ sa_env_write() {   # $SA_ENV (0600 root) + Schlüsseldateien der Aufrufer; vorha
         local nv="sa_$v" gv="g_$v"
         if [ -n "${SA_SET[$v]+x}" ]; then printf -v "$v" '%s' "${SA_SET[$v]}"; elif [ -n "${!nv}" ]; then printf -v "$v" '%s' "${!nv}"; else printf -v "$v" '%s' "${!gv:-}"; fi
     done
-    case "${SOCIALAPI_REDDIT_OPENRSS:-}" in aus|besitzerin|alle) ;; *) SOCIALAPI_REDDIT_OPENRSS=besitzerin ;; esac   # Grauzone: nie von selbst „alle“
+    case "${SOCIALAPI_REDDIT_OPENRSS:-}" in aus|besitzerin) ;; *) SOCIALAPI_REDDIT_OPENRSS=besitzerin ;; esac   # Grauzone: nur Besitzerin – „alle“ gibt es nicht
+    case "${SOCIALAPI_REDDIT_DIREKT:-}" in besitzerin) ;; *) SOCIALAPI_REDDIT_DIREKT=aus ;; esac               # Webcache direkt (Grauzone): Vorgabe aus
+    case "${SOCIALAPI_REDDITAPIS:-}" in aus|besitzerin) ;; *) SOCIALAPI_REDDITAPIS='' ;; esac                   # leer = Dienst entscheidet: mit REDDITAPIS_KEY besitzerin, sonst aus
+    [ -n "${SOCIALAPI_REDDITAPIS_BUDGET:-}" ] || SOCIALAPI_REDDITAPIS_BUDGET=500
     [ -n "${SOCIALAPI_REDDIT_SFW:-}" ] || SOCIALAPI_REDDIT_SFW=vrchat
     [ -n "${SOCIALAPI_X_DAILY_READS:-}" ] || SOCIALAPI_X_DAILY_READS=200
     [ -n "${SOCIALAPI_ADULT:-}" ] || SOCIALAPI_ADULT=1
@@ -11135,7 +11142,22 @@ sa_install() {   # „install“: Node, Benutzer, Code, Einstellungen, Dienst �
     if sa_health; then ok "läuft auf 127.0.0.1:$SA_PORT (von außen nicht erreichbar)"; else warn "Social API antwortet noch nicht – Protokoll: journalctl -u $SA_UNIT -n 30"; fi
     [ "$SA_KEYS_NEW" = 1 ] && ok "Schlüssel der Aufrufer erzeugt: $SA_WEB_ENV (Webseite), $SA_BOT_ENV (Bot) – stehen nie auf dem Bildschirm"
     ok "Einstellungen: $SA_ENV (0600) – Zugänge eintragen: ghostnode socialapi zugang"
-    echo "  Grauzonen-Wege (z. B. Reddit über Open RSS) laufen nur mit dem Besitzerin-Schlüssel (Superuser auf der Webseite)."
+    echo "  Grauzonen-Wege (Reddit über Open RSS, reddit-direkt, RedditAPIs) laufen nur mit dem Besitzerin-Schlüssel (Superuser auf der Webseite)."
+}
+sa_switch() {   # sa_switch UNTERBEFEHL VARIABLE ARG – Grauzonen-Schalter setzen/anzeigen: an|besitzerin | aus | status (es gibt kein „alle“)
+    local sub=$1 var=$2 arg=${3:-status} cur
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    case "$arg" in
+        status) cur=$(sa_file_val "$SA_ENV" "$var"); echo "  $sub: ${cur:-(Vorgabe)}  – Grauzone, nur mit dem Besitzerin-Schlüssel; Übersicht: ghostnode socialapi status"; return 0 ;;
+        an|besitzerin) SA_SET[$var]=besitzerin ;;
+        aus) SA_SET[$var]=aus ;;
+        alle) die "„alle“ gibt es nicht: Grauzonen-Wege sind nur für die Besitzerin (Schlüssel mit Recht grauzone)." ;;
+        *) die "Aufruf: ghostnode socialapi $sub an|aus|status" ;;
+    esac
+    if [ "$var" = SOCIALAPI_REDDITAPIS ] && [ "${SA_SET[$var]}" = besitzerin ] && [ -z "$(sa_file_val "$SA_ENV" REDDITAPIS_KEY)" ] && [ -z "${REDDITAPIS_KEY:-}" ]; then warn "RedditAPIs: noch kein Schlüssel – ghostnode socialapi zugang (REDDITAPIS_KEY)"; fi
+    sa_env_write
+    svc restart "$SA_UNIT"
+    ok "$sub: ${SA_SET[$var]} (Grauzone, nur Besitzerin) – Dienst neu gestartet"
 }
 sa_update() {   # „update“ (auch aus „ghostnode update“): Code abgleichen, nur bei Änderung neu starten
     local rc=0
@@ -11153,17 +11175,19 @@ sa_zugang() {   # Zugangsdaten der Plattformen eintragen (unsichtbar, nie auf de
     [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
     sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
     echo "Zugänge der Social API – Enter = Wert behalten, ein einzelnes Minus (-) = Wert löschen. Hinweise je Plattform: docs/social-api.md"
-    for v in "${SA_SECRET_VARS[@]}" SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_X_DAILY_READS SOCIALAPI_REDDIT_OPENRSS; do
+    for v in "${SA_SECRET_VARS[@]}" SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_X_DAILY_READS SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDITAPIS_BUDGET; do
         case $v in
             REDDIT_CLIENT_ID) lbl="Reddit: Client-ID (offizielle Data API)";;
             REDDIT_CLIENT_SECRET) lbl="Reddit: Client-Secret";;
+            REDDITAPIS_KEY) lbl="RedditAPIs: API-Schlüssel (Dritter, bezahlt je Abruf – Grauzone, nur Besitzerin; nie Reddit-Passwörter)";;
+            SOCIALAPI_REDDITAPIS_BUDGET) lbl="RedditAPIs: Tagesbudget in Abrufen (Vorgabe 500)";;
             OPENRSS_TOKEN) lbl="Open RSS: Token (Grauzone – nur Besitzerin)";;
             YOUTUBE_API_KEY) lbl="YouTube: API-Schlüssel (Data API v3)";;
             X_BEARER_TOKEN) lbl="X: Bearer-Token (offizielle API, kostet je Abruf)";;
             SOCIALAPI_MASTODON_TOKEN) lbl="Mastodon: Token der eigenen Instanz (read:statuses, read:search; optional)";;
             SOCIALAPI_MASTODON_DEFAULT) lbl="Mastodon: eigene Instanz (z. B. social.$DOMAIN)";;
             SOCIALAPI_X_DAILY_READS) lbl="X: Tagesbudget in Lesezugriffen (0 = aus)";;
-            SOCIALAPI_REDDIT_OPENRSS) lbl="Reddit über Open RSS: aus | besitzerin | alle (alle NUR mit schriftlicher Erlaubnis von Open RSS)";;
+            SOCIALAPI_REDDIT_OPENRSS) lbl="Reddit über Open RSS: aus | besitzerin (Grauzone – nur Besitzerin)";;
         esac
         nv=$(sa_file_val "$SA_ENV" "$v"); [ -n "$nv" ] && st="gesetzt" || st="leer"
         case " ${SA_SECRET_VARS[*]} " in
@@ -11205,7 +11229,7 @@ sa_remove() {   # Dienst und Code entfernen, Schlüssel der Aufrufer löschen (W
     [ -d "$SA_DATA" ] && rm -rf "${SA_DATA:?}/cache.sqlite" "$SA_DATA/cache.sqlite-wal" "$SA_DATA/cache.sqlite-shm" "$SA_DATA/cache"
     ok "Dienst, Code, Zwischenspeicher und die Schlüssel der Aufrufer entfernt. Zugänge bleiben in $SA_ENV – wieder an: ghostnode socialapi install"
 }
-cmd_socialapi() {   # ghostnode socialapi [status|install|update|zugang|remove]
+cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang|remove|reddit-direkt …|redditapis …]
     local pos=() a rc=0
     for a in "${ARGS[@]}"; do case "$a" in -*) ;; *) pos+=("$a") ;; esac; done
     case "${pos[0]:-status}" in
@@ -11214,7 +11238,9 @@ cmd_socialapi() {   # ghostnode socialapi [status|install|update|zugang|remove]
         update) sa_update || rc=$?; [ "$rc" = 0 ] || exit "$rc" ;;
         zugang) sa_zugang ;;
         remove|aus) sa_remove ;;
-        *) die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove]" ;;
+        reddit-direkt) sa_switch reddit-direkt SOCIALAPI_REDDIT_DIREKT "${pos[1]:-status}" ;;
+        redditapis) sa_switch redditapis SOCIALAPI_REDDITAPIS "${pos[1]:-status}" ;;
+        *) die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove|reddit-direkt an|aus|status|redditapis an|aus|status]  (Alias: ghostnode webcache …)" ;;
     esac
 }
 # <<< gn-socialapi
@@ -11371,7 +11397,7 @@ case "$CMD" in
     mail|mailserver) cmd_mail ;;
     firewall|fw) cmd_firewall ;;
     fdroid|f-droid) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_fdroid ;;
-    socialapi|social-api) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_socialapi ;;
+    socialapi|social-api|webcache) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_socialapi ;;
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
     cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;
