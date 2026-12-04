@@ -154,6 +154,7 @@ function acc_create_from_discord(array $me): array {
     $user = acc_free_username((string)($me['username'] ?? 'discord'));
     $id = auth_create($user, bin2hex(random_bytes(24)), (int)$role['id'], acc_discord_label($me));
     $email = !empty($me['verified']) && filter_var((string)($me['email'] ?? ''), FILTER_VALIDATE_EMAIL) ? mb_substr((string)$me['email'], 0, 190) : '';
+    if ($email !== '') { require_once __DIR__ . '/../modules/disposable.php'; if (dsp_check_email($email, false) !== '') $email = ''; }   // 9.6: Wegwerf-Adresse nicht übernehmen (Konto wird trotzdem angelegt)
     site_db()->prepare("UPDATE users SET pw_set = 0, registered_via = 'discord', email = ?, note = ? WHERE id = ?")->execute([$email, 'Registriert mit Discord', $id]);
     acc_link_discord($id, $me);
     $u = user_load($id);
@@ -175,6 +176,7 @@ function acc_register(array $in) {
     $email = trim((string)($in['email'] ?? ''));
     if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) return 'Die E-Mail-Adresse sieht ungültig aus.';
     if (setting('reg_email', '0') === '1' && $email === '') return 'Bitte eine E-Mail-Adresse angeben.';
+    if ($email !== '') { require_once __DIR__ . '/../modules/disposable.php'; if (($de = dsp_check_email($email)) !== '') return $de; }   // 9.6: Wegwerf-Adressen sperren
     $d = site_db()->prepare('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE'); $d->execute([$u]);
     if ($d->fetchColumn()) return 'Den Benutzernamen gibt es schon.';
     // höchstens 3 Registrierungen pro IP und Tag

@@ -334,6 +334,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'acc_email':
                 $em = trim((string)($_POST['email'] ?? ''));
                 if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Die E-Mail-Adresse sieht ungültig aus.');
+                if ($em !== '' && strcasecmp($em, (string)($me['email'] ?? '')) !== 0) {   // 9.6: Wegwerf-Adressen sperren (nur bei Änderung)
+                    require_once __DIR__ . '/inc/modules/disposable.php';
+                    if (($de = dsp_check_email($em)) !== '') throw new InvalidArgumentException($de);
+                }
                 $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([mb_substr($em, 0, 190), $me['id']]);
                 $msg = 'E-Mail gespeichert.';
                 break;
