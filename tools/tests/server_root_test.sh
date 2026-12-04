@@ -447,6 +447,20 @@ if command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
         case "$o" in *"Unbekannte Option"*) t 0 "Parser lässt „ghostnode $c“ nicht durch" ;; *) t 1 "" ;; esac
     done
 fi
+# 9.6: „ghostnode update“ ohne --unsigned nur für root, im Terminal, über SSH, wenn der SSH-Server nur Schlüssel erlaubt – nie für Cron (--auto)
+eval "$(sed -n '/^ssh_key_only_session() {/,/^}/p' "$SCRIPT")"
+sshd() { printf 'passwordauthentication %s\nkbdinteractiveauthentication no\n' "$SSHD_PW"; }
+id() { echo 0; }
+TSK=$(mktemp); { declare -f ssh_key_only_session sshd id; echo 'ssh_key_only_session'; } > "$TSK"
+r() { SSHD_PW=$1 AUTO_RUN=$2 SSH_CONNECTION=$3 script -qec "bash $TSK" /dev/null >/dev/null 2>&1; }
+if command -v script >/dev/null 2>&1; then
+    export SSHD_PW AUTO_RUN SSH_CONNECTION
+    r no 0 "1.2.3.4 5 6.7.8.9 22"; t $(( $? == 0 )) "SSH-Schlüssel-Sitzung als root: Update ohne --unsigned erlaubt"
+    r yes 0 "1.2.3.4 5 6.7.8.9 22"; t $(( $? != 0 )) "SSH mit Passwort erlaubt: weiter nur mit --unsigned"
+    r no 1 "1.2.3.4 5 6.7.8.9 22"; t $(( $? != 0 )) "Cron/Agent (--auto): nie ohne Signatur"
+    r no 0 ""; t $(( $? != 0 )) "nicht über SSH (lokale Konsole): weiter nur mit --unsigned"
+fi
+unset -f sshd id r; rm -f "$TSK"
 echo "server_root_test: $PASS ok, $FAILN Fehler"
 # optionale Mastodon-Rolle (eigene Datei, gleiche Regeln: nur Mocks)
 bash "$HERE/mastodon_root_test.sh"; MR=$?

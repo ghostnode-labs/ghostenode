@@ -637,6 +637,17 @@ backup_encrypt_cmd() {   # backup_encrypt_cmd EINGABE AUSGABE → Befehl zum Ver
 # <<< gn-sec94
 # von Hand (nicht --auto) und ohne eingerichtete Schlüssel: wie bisher ohne Signaturprüfung (mit Hinweis); Cron-Läufe nie
 if [ "$AUTO_RUN" != 1 ] && ! signing_configured; then GN_ALLOW_UNSIGNED=1; fi
+# 9.6 (Besitzerin, 2026-12-04): root, von Hand im Terminal über SSH, und der SSH-Server erlaubt NUR Schlüssel (keine Passwörter) →
+# „ghostnode update“ ohne --unsigned. Cron/Agent (--auto, kein Terminal) prüfen weiter immer die Signatur.
+ssh_key_only_session() {
+    [ "$(id -u)" = 0 ] && [ -t 0 ] && [ "$AUTO_RUN" != 1 ] || return 1
+    [ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}" ] || return 1
+    local t; t=$(sshd -T 2>/dev/null | tr 'A-Z' 'a-z') || return 1
+    grep -qx 'passwordauthentication no' <<<"$t" && grep -qx 'kbdinteractiveauthentication no' <<<"$t"
+}
+if [ "$GN_ALLOW_UNSIGNED" != 1 ] && [ "$CMD" = update ] && ssh_key_only_session; then
+    GN_ALLOW_UNSIGNED=1; GN_UNSIGNED_WHY="Anmeldung als root per SSH-Schlüssel erkannt (Passwörter am SSH-Server aus) – ohne Signaturprüfung"
+fi
 
 # ---------------------------------------------------------------- Umgebung erkennen (Pterodactyl, nginx, MySQL)
 FRONT=apache; PTERO=0; WINGS_API=""; WINGS_SFTP=""
@@ -11424,6 +11435,7 @@ case "$CMD" in
     update)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         if [ "$AUTO_RUN" = 1 ] && ! signing_configured; then die "Automatisches Update ist aus: keine Signaturschlüssel eingerichtet ($UPDATE_SIGNERS). Von Hand: ghostnode update"; fi
+        [ -n "${GN_UNSIGNED_WHY:-}" ] && [ -z "${GN_SELF_UPDATED:-}" ] && warn "$GN_UNSIGNED_WHY"
         self_update update
         cred_migrate   # Zugänge von /root/ghostnode-zugaenge.txt nach $CRED (nur root, 0600)
         voice_secrets_ensure   # Voice 2.0: fehlende Schlüssel erzeugen (vorhandene bleiben)
