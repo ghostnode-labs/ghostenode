@@ -137,14 +137,24 @@ function np_post(array $d, string $src): array {
 }
 
 /** Reddit-Beiträge eines Subreddits aus der Liste ($subKey = Schlüssel; die 18+-Prüfung macht der Aufrufer) */
-function np_feed(string $subKey, string $sort): array {
+function np_feed(string $subKey, string $sort, bool $owner = false): array {
     $e = np_sub($subKey);
     if (!$e) throw new RuntimeException('Unbekannter Subreddit.');
     $sub = $e['name']; $src = $e['adult'] ? 'erp' : 'reddit'; $ck = $sub . ($e['adult'] ? '_a' : '');   // 18+-Kennzeichen im Cache-Schlüssel: Umschalten mischt nichts
     $sort = in_array($sort, ['hot', 'top'], true) ? $sort : 'new';
     $add = fn(array $o) => array_map(fn($x) => $x + ['sub' => $sub], $o);
-    $soc = np_social_feed($e, $sort);   // Social API (falls eingerichtet und der Weg für alle erlaubt ist) – sonst weiter wie bisher
+    // $owner = die Besitzerin (vom Server geprüft, nie vom Client): Grauzonen-Wege der Social API, eigener Zwischenspeicher; bei Fehler weiter wie für alle
+    $soc = $owner ? np_social_feed($e, $sort, true) : null;
+    if ($soc === null) $soc = np_social_feed($e, $sort);   // Social API (falls eingerichtet und der Weg für alle erlaubt ist) – sonst weiter wie bisher
     if ($soc !== null) return $add($soc);
+    if ($owner) {
+        try { return np_feed_plain($e, $sort, $ck, $sub, $src, $add); }
+        catch (RuntimeException $ex) { throw new RuntimeException('Reddit gerade nicht erreichbar – für alle braucht es einen offiziellen Reddit-Zugang; die Besitzerin nutzt die eigenen Quellen (Social API, Besitzerin-Schlüssel prüfen).'); }
+    }
+    return np_feed_plain($e, $sort, $ck, $sub, $src, $add);
+}
+/** Der bisherige Weg für alle: offizielle Reddit-API, ohne Schlüssel Open RSS */
+function np_feed_plain(array $e, string $sort, string $ck, string $sub, string $src, callable $add): array {
     if (!np_reddit_api()) return $add(np_cached($ck . '_openrss', fn() => np_openrss($sub, $src)));   // 9.6: ohne Schlüssel – nur „neu“
     return $add(np_cached($ck . '_' . $sort, function () use ($sub, $sort, $src) {
         [$code, $j] = np_http('https://oauth.reddit.com/r/' . $sub . '/' . $sort . '?limit=30&raw_json=1' . ($sort === 'top' ? '&t=week' : ''), ['bearer' => np_token()]);
@@ -157,19 +167,19 @@ function np_feed(string $subKey, string $sort): array {
 /**
  * Reddit über die GhostNode Social API (docs/social-api.md) – wahlweise: nur wenn der Dienst eingerichtet ist und die Einstellung
  * np_socialapi nicht '0' ist. Ergebnis im selben Format wie np_post(); null = nicht nutzbar → der Aufrufer nimmt den bisherigen Weg.
- * Immer mit dem normalen Schlüssel der Webseite (nie dem der Besitzerin): das Ergebnis landet im gemeinsamen 10-Minuten-Speicher,
- * Grauzonen-Wege des Dienstes dürfen dort nie hineingeraten. 18+ (adult=1) nur für als 18+ markierte Subreddits – ob die Person
+ * Normal mit dem Schlüssel der Webseite: das Ergebnis landet im gemeinsamen 10-Minuten-Speicher, Grauzonen-Wege des Dienstes dürfen dort nie hineingeraten.
+ * Nur mit $owner = true (Besitzerin, vom Server geprüft: np_owner_*) der Besitzerin-Schlüssel – dann eigener Speicher (Suffix _owner), nie der gemeinsame. 18+ (adult=1) nur für als 18+ markierte Subreddits – ob die Person
  * das sehen darf, hat wie bisher der Aufrufer geprüft.
  */
-function np_social_feed(array $e, string $sort): ?array {
+function np_social_feed(array $e, string $sort, bool $owner = false): ?array {
     if (!function_exists('sa_ready')) require_once __DIR__ . '/socialapi.php';
     if (!sa_ready() || setting('np_socialapi', '1') === '0') return null;
     $sub = $e['name']; $src = $e['adult'] ? 'erp' : 'reddit';
-    $down = DATA_DIR . '/cache/pulse_social_down_' . preg_replace('/[^a-z0-9_]/', '', strtolower($sub)) . ($e['adult'] ? '_a' : '');
+    $down = DATA_DIR . '/cache/pulse_social_down_' . preg_replace('/[^a-z0-9_]/', '', strtolower($sub)) . ($e['adult'] ? '_a' : '') . ($owner ? '_owner' : '');
     if (is_file($down) && time() - filemtime($down) < 60) return null;   // gerade nicht nutzbar: eine Minute nicht erneut fragen
     try {
-        return np_cached($sub . ($e['adult'] ? '_a' : '') . '_social_' . $sort, function () use ($sub, $sort, $src, $e) {
-            [$code, $j] = sa_call('/v1/reddit/feed/' . rawurlencode($sub), ['sort' => $sort, 'limit' => 30] + ($e['adult'] ? ['adult' => 1] : []));
+        return np_cached($sub . ($e['adult'] ? '_a' : '') . '_social_' . $sort . ($owner ? '_owner' : ''), function () use ($sub, $sort, $src, $e, $owner) {
+            [$code, $j] = sa_call('/v1/reddit/feed/' . rawurlencode($sub), ['sort' => $sort, 'limit' => 30] + ($e['adult'] ? ['adult' => 1] : []), $owner ? ['owner' => true, 'owner_verified' => true] : []);
             if ($code !== 200 || empty($j['ok']) || !isset($j['items']) || !is_array($j['items'])) throw new RuntimeException('social_unavailable');
             $o = [];
             foreach ($j['items'] as $p) {
@@ -265,4 +275,25 @@ function np_rss_xml(array $e, array $items, string $selfUrl): string {
         if (++$n >= 30) break;
     }
     return $o . '</channel></rss>' . "\n";
+}
+
+/** Ist diese Webseiten-Sitzung (Benutzer-ID) die Besitzerin? Test-Haken: $GLOBALS['__np_owner'] */
+function np_owner_uid(int $uid): bool {
+    if (isset($GLOBALS['__np_owner'])) return (bool)$GLOBALS['__np_owner'];
+    return $uid > 0 && function_exists('page_is_site_owner') && page_is_site_owner(['id' => $uid]);
+}
+/**
+ * Ist dieses (bereits per Token geprüfte) Nexus-Konto das der Besitzerin? Verknüpfung: das mit der Webseite verbundene VRChat-Konto
+ * (vrc_db accounts.vrc_id → user_id) gehört dem Webseiten-Benutzer, der die Besitzerin ist. Nie aus Client-Angaben ableiten.
+ */
+function np_owner_account(array $acc): bool {
+    if (isset($GLOBALS['__np_owner'])) return (bool)$GLOBALS['__np_owner'];
+    $vid = strtolower((string)($acc['vrc_id'] ?? ''));
+    if ($vid === '' || !function_exists('vrc_db') || !function_exists('page_is_site_owner')) return false;
+    try {
+        $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE lower(vrc_id) = ?');
+        $st->execute([$vid]);
+        foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $u) if (page_is_site_owner(['id' => (int)$u])) return true;
+    } catch (Throwable $e) { }
+    return false;
 }

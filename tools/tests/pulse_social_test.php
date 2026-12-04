@@ -9,6 +9,7 @@ require __DIR__ . '/../../inc/core/pages.php';
 require __DIR__ . '/../../inc/modules/nexuspulse.php';
 require __DIR__ . '/../../inc/modules/socialapi.php';
 require __DIR__ . '/../../inc/modules/botlink.php';
+require __DIR__ . '/../../inc/modules/nexusacct.php';
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
 function wipe(): void { foreach (glob(DATA_DIR . '/cache/pulse_*') ?: [] as $f) @unlink($f); }
@@ -108,6 +109,42 @@ t(count($pc) === 1 && $pc[0][2] === '{"on":false}' && in_array('Authorization: B
 $reply = [0, []]; $ok = true; try { botlink_nsfw_set(false, ['id' => 1, 'username' => 'test']); } catch (Throwable $e) { $ok = false; }
 t($ok && setting('discord_nsfw_off', '') === '1', 'Dienst nicht erreichbar: der Not-Aus der Webseite greift trotzdem');
 botlink_nsfw_set(true, ['id' => 1, 'username' => 'test']);
+
+
+// ---- Besitzerin (Grauzone): eigener Schlüssel + eigener Speicher, nie für andere
+$GLOBALS['__sa_superuser'] = false;   // Sitzungsprüfung bleibt aus: der Besitzerin-Weg hier läuft nur über das vom Server geprüfte Kennzeichen
+wipe(); $calls = []; $reply = [200, ['ok' => true, 'items' => [$post('own001')]]];
+$o = np_social_feed($E, 'new', true);
+t(is_array($o) && $o[0]['id'] === 'reddit:t3_own001' && in_array('Authorization: Bearer ' . $O, $calls[0][1], true), 'Besitzerin: Besitzerin-Schlüssel (ohne Superuser-Sitzung, da vom Server geprüft)');
+t(is_file(DATA_DIR . '/cache/pulse_vrchat_social_new_owner.json') && !is_file(DATA_DIR . '/cache/pulse_vrchat_social_new.json'), 'Besitzerin: eigener Zwischenspeicher (_owner), nichts im gemeinsamen');
+$reply = [200, ['ok' => true, 'items' => [$post('pub001')]]]; $calls = [];
+$o = np_social_feed($E, 'new');
+t($o[0]['id'] === 'reddit:t3_pub001' && in_array('Authorization: Bearer ' . $W, $calls[0][1], true), 'Nicht-Besitzerin: normaler Schlüssel, bekommt nie Besitzerin-Daten aus dem Speicher');
+$calls = []; $o = np_feed('vrchat', 'new', true);
+t(count($calls) === 0 && $o[0]['id'] === 'reddit:t3_own001', 'np_feed(owner): Besitzerin-Zwischenspeicher');
+$calls = []; $o = np_feed('vrchat', 'new', false);
+t($o[0]['id'] === 'reddit:t3_pub001', 'np_feed(ohne owner): gemeinsamer Zwischenspeicher');
+t(sa_call('/v1/reddit/feed/x', [], ['owner' => true]) === [0, []], 'ohne owner_verified und ohne Superuser: kein Besitzerin-Aufruf');
+// Besitzerin-Weg fällt bei Fehler auf den normalen Weg zurück
+wipe(); $reply = [403, ['ok' => false]];
+$err = ''; try { np_feed('vrchat', 'new', true); } catch (Throwable $e2) { $err = $e2->getMessage(); }
+t(strpos($err, 'Reddit gerade nicht erreichbar – für alle braucht es einen offiziellen Reddit-Zugang') === 0, 'Besitzerin: klare deutsche Fehlermeldung statt nur Open-RSS-Hinweis');
+$err = ''; try { np_feed('vrchat', 'new', false); } catch (Throwable $e2) { $err = $e2->getMessage(); }
+t(strpos($err, 'Open RSS') === 0, 'andere: Meldung wie bisher');
+// Besitzerin ↔ Nexus-Konto (App): verbundenes VRChat-Konto gehört dem Webseiten-Benutzer, der die Besitzerin ist
+$db = site_db(); $tag = bin2hex(random_bytes(3));
+$db->prepare('INSERT INTO roles (name) VALUES (?)')->execute(['PS' . $tag]); $role = (int)$db->lastInsertId();
+$other = auth_create('pso' . $tag, 'Test-Passwort-123!', $role, 'Other');
+$ownerAcc = auth_account();
+if (!$ownerAcc) { $ownerAcc = ['id' => auth_create('psa' . $tag, 'Test-Passwort-123!', 1, 'Owner')]; }
+$vO = 'usr_' . substr(md5('o' . $tag), 0, 8) . '-1111-2222-3333-444444444444'; $vX = 'usr_' . substr(md5('x' . $tag), 0, 8) . '-1111-2222-3333-444444444444';
+foreach ([[(int)$ownerAcc['id'], $vO], [$other, $vX]] as [$u, $v]) {
+    vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$u]);
+    vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$u, $v, 'VR', '', time()]);
+}
+t(np_owner_account(['vrc_id' => $vO]) === true && np_owner_account(['vrc_id' => strtoupper($vO)]) === true, 'App: Nexus-Konto des Besitzerin-VRChat-Kontos → Besitzerin');
+t(np_owner_account(['vrc_id' => $vX]) === false && np_owner_account(['vrc_id' => 'usr_unbekannt']) === false && np_owner_account([]) === false && np_owner_account(['owner' => true]) === false, 'App: anderes/unbekanntes Konto und Client-Kennzeichen → keine Besitzerin');
+t(np_owner_uid((int)$ownerAcc['id']) === true && np_owner_uid($other) === false && np_owner_uid(0) === false, 'Webseite: nur der Besitzer-Benutzer');
 
 echo ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . "\n";
 exit($fails ? 1 : 0);

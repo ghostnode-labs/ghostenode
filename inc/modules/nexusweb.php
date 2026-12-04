@@ -80,7 +80,7 @@ function nxweb_action(int $uid, string $act, array $in): array {
             $e = np_sub($key);
             if (!$e) throw new NcError('Unbekannter Subreddit.');
             if ($e['adult']) nc_need_nsfw($who);
-            return ['items' => np_feed($e['key'], (string)($in['sort'] ?? 'new'))];
+            return ['items' => np_feed($e['key'], (string)($in['sort'] ?? 'new'), np_owner_uid($uid))];
         }
         case 'nw_pulse_comments': {
             if (!preg_match('#^https://(?:www\.|old\.)?reddit\.com/r/([A-Za-z0-9_]{2,21})/comments/([a-z0-9]{2,12})/#i', (string)($in['url'] ?? ''), $m)) throw new NcError('Kein Reddit-Beitrag.');
