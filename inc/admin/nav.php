@@ -16,12 +16,12 @@
 const ADMIN_NAV_GROUPS = [
     'account'   => ['👤', 'Mein Bereich', ['account']],
     'start'     => ['📊', 'Übersicht', ['overview', 'stats']],
-    'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'invites', 'sessions']],
+    'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'invites', 'sessions', 'bans']],
     'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
     'community' => ['🫂', 'Community & Moderation', ['community', 'creator', 'collab', 'feedback', 'automod', 'avatars', 'spaces']],
     'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'voice']],
     'server'    => ['🖥️', 'Server & Dienste', ['server', 'database', 'pma']],
-    'system'    => ['🛡️', 'System & Sicherheit', ['system', 'security', 'audit']],
+    'system'    => ['🛡️', 'System & Sicherheit', ['system', 'security', 'audit', 'events', 'adminaudit', 'logsend']],
 ];
 /** Gruppen, die zu „Mein Bereich“ gehören (alles andere = „Verwaltung“) */
 const ADMIN_NAV_MINE = ['account'];

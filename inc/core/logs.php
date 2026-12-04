@@ -1,0 +1,358 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 9.6 Erweiterte Protokolle (Besitzerin, 2026-12-04) – zwei getrennte Ströme plus Versand nach Discord über den GhostNode-Bot.
+ *
+ *  • Ereignis-Log (event_log): Betrieb, Dienste, Sicherheit, Fehler – einheitliches Format: Zeit, Bereich, Aktion, wer, Ziel, Ergebnis,
+ *    Stufe (info|warn|error). Jeder bisherige audit()-Aufruf landet automatisch auch hier (Bereich wird aus dem Text abgeleitet).
+ *  • Audit-Log (admin_audit): wer hat was in der Verwaltung getan (Rechte, Rollen, Banne, Einstellungen, Freigaben). NUR ANHÄNGEN:
+ *    dieser Code ändert und löscht dort nie etwas; jede Zeile trägt eine SHA-256-Kette (prev_hash → row_hash), log_audit_verify()
+ *    zeigt nachträgliche Änderungen an. Zeilen kommen aus log_admin() und aus audit()-Aufrufen bei Verwaltungs-Aktionen in admin.php.
+ *  • Das alte Protokoll (audit_log) bleibt unverändert bestehen – alte Einträge gehen nicht verloren, die Ansicht „📜 Protokoll“ bleibt.
+ *
+ * Nie im Log: Passwörter, Schlüssel/Tokens (log_scrub maskiert typische Muster), Mail-Inhalte, volle IP-Adressen (nur gekürzt: a.b.c.x
+ * bzw. die ersten drei IPv6-Gruppen). 🔞-Ereignisse werden markiert (nsfw = 1) und nach Discord nur als „🔞 ***“ in einen Kanal mit
+ * 18+-Freigabe geschickt – ohne Kanal mit Freigabe gar nicht.
+ *
+ * Versand: Warteschlange log_outbox → botlink_call('log', …) (signiert, Schlüssel „siteapi-v1“), sofort oder gesammelt alle N Minuten,
+ * Wiederholung mit wachsender Wartezeit, nach 3 Tagen aufgegeben. Einstellungen je Strom und je Bereich (Kanal, an/aus, Mindest-Stufe, Sammeln).
+ */
+require_once __DIR__ . '/site.php';
+
+/** Bereiche: Kennung => [Symbol, Name] */
+const LOG_AREAS = [
+    'bann'         => ['🚫', 'Bann & Sperren'],
+    'anmeldung'    => ['🔑', 'Anmeldungen'],
+    'rechte'       => ['🛡️', 'Rechte & Rollen'],
+    'benutzer'     => ['👥', 'Benutzer'],
+    'einstellung'  => ['⚙️', 'Einstellungen'],
+    'mastodon'     => ['🐘', 'Mastodon'],
+    'mail'         => ['✉️', 'Mail'],
+    'panel'        => ['🎮', 'Panel'],
+    'firewall'     => ['🧱', 'Firewall'],
+    'backup'       => ['💾', 'Backups'],
+    'profilbilder' => ['🖼', 'Profilbilder'],
+    'social'       => ['🌐', 'Social API'],
+    'nexus'        => ['🥽', 'Nexus'],
+    'discord'      => ['💬', 'Discord'],
+    'inhalte'      => ['🗂️', 'Inhalte & Moderation'],
+    'nsfw'         => ['🔞', '18+'],
+    'system'       => ['🛰️', 'System'],
+];
+const LOG_LEVELS = ['info' => 0, 'warn' => 1, 'error' => 2];
+const LOG_LEVEL_NAMES = ['info' => 'Info', 'warn' => 'Warnung', 'error' => 'Fehler'];
+const LOG_RESULTS = ['ok', 'fehler', 'abgelehnt'];
+const LOG_DIGEST_STEPS = [0 => 'sofort', 5 => 'alle 5 min', 15 => 'alle 15 min', 60 => 'stündlich', 1440 => 'täglich'];
+const LOG_GIVE_UP = 3 * 86400;
+
+/** Bereich aus dem Text eines alten audit()-Aufrufs ableiten (erste passende Regel gewinnt) */
+function log_area_guess(string $action, string $detail = ''): string {
+    $t = mb_strtolower($action . ' ' . $detail);
+    $rules = [
+        'nsfw' => '/🔞|18\+|nsfw|verified 18/u',
+        'bann' => '/\bbann|gebannt|sperre (gesetzt|aufgehoben|verlängert)|bann-umgehung/u',
+        'anmeldung' => '/login|anmeld|abmeld|logout|2fa|zwei-faktor|passkey|sicherheitsschlüssel|sitzung/u',
+        'rechte' => '/\brolle|rechte|recht |superuser|freigabe/u',
+        'mastodon' => '/mastodon|iftas|fediverse/u',
+        'mail' => '/mail|postfach|mailcow/u',
+        'panel' => '/pelican|gameserver|panel/u',
+        'firewall' => '/firewall|\bport/u',
+        'backup' => '/backup|sicherung/u',
+        'profilbilder' => '/profilbild|avatar/u',
+        'social' => '/social api/u',
+        'discord' => '/discord|bot\b/u',
+        'nexus' => '/nexus|vrchat|vrc/u',
+        'benutzer' => '/benutzer|konto|registr|einladung/u',
+        'einstellung' => '/einstellung|wartung|ankündigung|system/u',
+        'inhalte' => '/seite|beitrag|poster|marktplatz|moderation|meldung|plugin/u',
+    ];
+    foreach ($rules as $area => $re) if (preg_match($re, $t)) return $area;
+    return 'system';
+}
+
+/** 🔞-Ereignis? (Bereich nsfw oder typische Kennzeichen im Text) */
+function log_is_nsfw(string $text, string $area = ''): bool {
+    return $area === 'nsfw' || (bool)preg_match('/🔞|18\+|\bnsfw\b|verified 18|adult/iu', $text);
+}
+
+/** Geheimnisse und Adressen maskieren: API-Schlüssel/Tokens, lange Hex-/Base64-Folgen, Passwort-Angaben, E-Mail-Adressen, volle IPs */
+function log_scrub(string $s, int $max = 500): string {
+    $s = preg_replace('/\b(gn[a-z]_)[0-9a-f]{8,}\b/i', '$1…', $s);
+    $s = preg_replace('/\b(Bearer|Token|Basic)\s+[A-Za-z0-9._~+\/=-]{8,}/i', '$1 •••', $s);
+    $s = preg_replace('/((?:passwor[dt]|pass|pw|secret|geheimnis|schlüssel|key|token)\s*[:=]\s*)\S+/iu', '$1•••', $s);
+    $s = preg_replace('/\b[0-9a-f]{24,}\b/i', '•••', $s);
+    $s = preg_replace('/\b[A-Za-z0-9_-]{40,}\b/', '•••', $s);
+    $s = preg_replace_callback('/\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/', fn($m) => $m[1] . '…@' . $m[2], $s);
+    $s = preg_replace('/\b(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}\b/', '$1.x', $s);
+    return mb_substr(trim((string)$s), 0, $max);
+}
+
+/** IP-Adresse gekürzt (nie voll im Log): 203.0.113.x · 2001:db8:1::/48 */
+function log_ip_part(string $ip): string {
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) return preg_replace('/\.\d+$/', '.x', $ip);
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+        $bin = inet_pton($ip);
+        $g = array_slice(str_split(bin2hex($bin), 4), 0, 3);
+        return implode(':', array_map(fn($x) => ltrim($x, '0') ?: '0', $g)) . '::/48';
+    }
+    return '';
+}
+
+function log_level(string $l): string {
+    $l = strtolower($l);
+    if ($l === 'security') return 'warn';
+    if (in_array($l, ['fehler', 'err'], true)) return 'error';
+    return isset(LOG_LEVELS[$l]) ? $l : 'info';
+}
+
+/** gemeinsame Aufbereitung einer Zeile */
+function log_row(string $area, string $action, array $o): array {
+    $u = $o['user'] ?? null;
+    if ($u === null && !array_key_exists('actor', $o) && function_exists('current_user')) { try { $u = current_user(); } catch (Throwable $e) { $u = null; } }
+    $area = isset(LOG_AREAS[$area]) ? $area : log_area_guess($action, (string)($o['detail'] ?? ''));
+    $detail = log_scrub((string)($o['detail'] ?? ''));
+    $target = log_scrub((string)($o['target'] ?? ''), 160);
+    $action = log_scrub($action, 120);
+    $result = in_array($o['result'] ?? 'ok', LOG_RESULTS, true) ? (string)($o['result'] ?? 'ok') : 'ok';
+    $nsfw = !empty($o['nsfw']) || log_is_nsfw($action . ' ' . $detail . ' ' . $target, $area);
+    return [
+        'ts' => (int)($o['ts'] ?? time()), 'area' => $area, 'action' => $action,
+        'actor_id' => isset($o['actor_id']) ? (int)$o['actor_id'] : (isset($u['id']) ? (int)$u['id'] : null),
+        'actor' => mb_substr((string)($o['actor'] ?? ($u['username'] ?? '')), 0, 60), 'target' => $target, 'result' => $result,
+        'level' => log_level((string)($o['level'] ?? 'info')), 'detail' => $detail, 'nsfw' => $nsfw ? 1 : 0,
+    ];
+}
+
+/** Eintrag ins Ereignis-Log → id (0, wenn die Tabelle fehlt). $o: actor, actor_id, user, target, result, level, detail, nsfw, ts */
+function log_event(string $area, string $action, array $o = []): int {
+    try {
+        $r = log_row($area, $action, $o);
+        $raw = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        $ip = ($raw === '' || preg_match('/^(127\.|::1$)/', $raw)) ? '' : log_ip_part($raw);   // Kommandozeile/Root-Script: keine IP
+        $db = site_db();
+        $db->prepare('INSERT INTO event_log (ts, area, action, actor_id, actor, target, result, level, detail, nsfw, ip_part) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+           ->execute([$r['ts'], $r['area'], $r['action'], $r['actor_id'], $r['actor'], $r['target'], $r['result'], $r['level'], $r['detail'], $r['nsfw'], $ip]);
+        $id = (int)$db->lastInsertId();
+        log_queue('event', $id, $r);
+        return $id;
+    } catch (Throwable $e) { return 0; }
+}
+
+/** Prüfsumme einer Audit-Zeile (Kette) */
+function log_audit_hash(string $prev, array $r): string {
+    return hash('sha256', implode("\x1f", [$prev, $r['ts'], $r['area'], $r['action'], (string)$r['actor_id'], $r['actor'], $r['target'], $r['result'], $r['level'], $r['detail'], $r['nsfw']]));
+}
+
+/** Eintrag ins Audit-Log (nur anhängen) → id */
+function log_admin(string $area, string $action, array $o = []): int {
+    try {
+        $r = log_row($area, $action, $o);
+        $db = site_db();
+        $prev = (string)($db->query('SELECT row_hash FROM admin_audit ORDER BY id DESC LIMIT 1')->fetchColumn() ?: '');
+        $h = log_audit_hash($prev, $r);
+        $db->prepare('INSERT INTO admin_audit (ts, area, action, actor_id, actor, target, result, level, detail, nsfw, prev_hash, row_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+           ->execute([$r['ts'], $r['area'], $r['action'], $r['actor_id'], $r['actor'], $r['target'], $r['result'], $r['level'], $r['detail'], $r['nsfw'], $prev, $h]);
+        $id = (int)$db->lastInsertId();
+        log_queue('audit', $id, $r);
+        return $id;
+    } catch (Throwable $e) { return 0; }
+}
+
+/** Kette des Audit-Logs prüfen → ['ok' => bool, 'rows' => n, 'bad' => erste auffällige id oder 0] */
+function log_audit_verify(): array {
+    $prev = ''; $n = 0;
+    foreach (site_db()->query('SELECT * FROM admin_audit ORDER BY id') as $row) {
+        $n++;
+        $r = ['ts' => (int)$row['ts'], 'area' => (string)$row['area'], 'action' => (string)$row['action'], 'actor_id' => $row['actor_id'] === null ? null : (int)$row['actor_id'],
+              'actor' => (string)$row['actor'], 'target' => (string)$row['target'], 'result' => (string)$row['result'], 'level' => (string)$row['level'], 'detail' => (string)$row['detail'], 'nsfw' => (int)$row['nsfw']];
+        if ((string)$row['prev_hash'] !== $prev || !hash_equals(log_audit_hash($prev, $r), (string)$row['row_hash'])) return ['ok' => false, 'rows' => $n, 'bad' => (int)$row['id']];
+        $prev = (string)$row['row_hash'];
+    }
+    return ['ok' => true, 'rows' => $n, 'bad' => 0];
+}
+
+/** Verwaltungs-Aktion? (POST mit „action“ in admin.php, nicht der eigene Bereich „Mein Konto“) */
+function log_is_admin_request(): bool {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') return false;   // Kommandozeile hat keine Anfrage-Methode
+    if (basename((string)($_SERVER['SCRIPT_NAME'] ?? '')) !== 'admin.php') return false;
+    $act = (string)($_POST['action'] ?? '');
+    if ($act === '' || in_array($act, ['logout', 'preview_end'], true)) return false;
+    return ($_POST['tab'] ?? '') !== 'account';
+}
+
+/** Von audit() aufgerufen: jeder alte Eintrag auch ins Ereignis-Log, Verwaltungs-Aktionen zusätzlich ins Audit-Log */
+function log_from_audit(string $action, string $detail, string $level, ?array $u): void {
+    if (!empty($GLOBALS['__log_no_mirror'])) return;
+    $o = ['detail' => $detail, 'level' => $level, 'actor_id' => isset($u['id']) ? (int)$u['id'] : null, 'actor' => (string)($u['username'] ?? ''),
+          'result' => preg_match('/fehlgeschlagen|fehler/iu', $action) ? 'fehler' : (preg_match('/abgelehnt|verweigert|gesperrt/iu', $action) ? 'abgelehnt' : 'ok')];
+    $area = log_area_guess($action, $detail);
+    log_event($area, $action, $o);
+    if ($u && !empty($u['id']) && log_is_admin_request()) log_admin($area, $action, $o);
+}
+
+/**
+ * Ein Vorgang, der in ALLE passenden Protokolle gehört (z. B. Bann): altes Protokoll (für die bisherige Ansicht), Ereignis-Log und –
+ * wenn $admin – Audit-Log. Ohne Doppel-Einträge über den audit()-Spiegel.
+ */
+function log_record(string $area, string $action, array $o = [], bool $admin = true): void {
+    $GLOBALS['__log_no_mirror'] = true;
+    try {
+        $u = isset($o['actor']) ? ['id' => $o['actor_id'] ?? null, 'username' => $o['actor']] : null;
+        audit($action, trim(((string)($o['target'] ?? '') !== '' ? $o['target'] . ' · ' : '') . (string)($o['detail'] ?? ''), ' ·'), (string)($o['level'] ?? 'info') === 'info' ? 'info' : 'security', $u);
+    } finally { $GLOBALS['__log_no_mirror'] = false; }
+    log_event($area, $action, $o);
+    if ($admin) log_admin($area, $action, $o);
+}
+
+// ---------------------------------------------------------------- Versand nach Discord
+
+/** Einstellungen (Einstellung „log_discord“, JSON) mit Vorgaben */
+function log_discord_conf(): array {
+    $d = ['streams' => ['audit' => ['on' => false, 'channel' => '', 'min' => 'info', 'digest' => 0], 'event' => ['on' => false, 'channel' => '', 'min' => 'warn', 'digest' => 0]],
+          'areas' => [], 'nsfw_channel' => ''];
+    $j = json_decode(setting('log_discord', ''), true);
+    if (!is_array($j)) return $d;
+    foreach (['audit', 'event'] as $s) $d['streams'][$s] = log_discord_norm((array)($j['streams'][$s] ?? []), $d['streams'][$s]);
+    foreach ((array)($j['areas'] ?? []) as $a => $c) if (isset(LOG_AREAS[$a]) && is_array($c)) $d['areas'][$a] = log_discord_norm($c, ['on' => true, 'channel' => '', 'min' => 'info', 'digest' => 0]) + ['inherit' => !empty($c['inherit'])];
+    $d['nsfw_channel'] = preg_match('/^\d{15,22}$/', (string)($j['nsfw_channel'] ?? '')) ? (string)$j['nsfw_channel'] : '';
+    return $d;
+}
+function log_discord_norm(array $c, array $def): array {
+    return ['on' => (bool)($c['on'] ?? $def['on']), 'channel' => preg_match('/^\d{15,22}$/', (string)($c['channel'] ?? '')) ? (string)$c['channel'] : '',
+            'min' => isset(LOG_LEVELS[$c['min'] ?? '']) ? (string)$c['min'] : $def['min'], 'digest' => isset(LOG_DIGEST_STEPS[(int)($c['digest'] ?? -1)]) ? (int)$c['digest'] : (int)$def['digest']];
+}
+
+/** Einstellungen speichern (aus dem Formular der Zentrale) */
+function log_discord_save(array $in, ?array $who = null): array {
+    $c = ['streams' => [], 'areas' => [], 'nsfw_channel' => trim((string)($in['nsfw_channel'] ?? ''))];
+    foreach (['audit', 'event'] as $s) $c['streams'][$s] = log_discord_norm((array)($in['streams'][$s] ?? []), ['on' => false, 'channel' => '', 'min' => 'info', 'digest' => 0]);
+    foreach ((array)($in['areas'] ?? []) as $a => $v) {
+        if (!isset(LOG_AREAS[$a]) || !is_array($v) || ($v['mode'] ?? 'inherit') === 'inherit') continue;
+        $c['areas'][$a] = log_discord_norm(['on' => ($v['mode'] ?? '') === 'own'] + $v, ['on' => false, 'channel' => '', 'min' => 'info', 'digest' => 0]);
+    }
+    foreach ($c['streams'] as $k => $v) if ($v['on'] && $v['channel'] === '') throw new InvalidArgumentException('Für das ' . ($k === 'audit' ? 'Audit-Log' : 'Ereignis-Log') . ' fehlt die Kanal-ID.');
+    foreach ($c['areas'] as $k => $v) if ($v['on'] && $v['channel'] === '' && $c['streams']['event']['channel'] === '') throw new InvalidArgumentException('Für den Bereich „' . LOG_AREAS[$k][1] . '“ fehlt die Kanal-ID (oder beim Ereignis-Log einen Kanal eintragen).');
+    if ($c['nsfw_channel'] !== '' && !preg_match('/^\d{15,22}$/', $c['nsfw_channel'])) throw new InvalidArgumentException('Die 18+-Kanal-ID ist ungültig (nur Ziffern).');
+    set_setting('log_discord', json_encode($c, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    log_record('einstellung', 'Log-Versand nach Discord geändert', ['actor_id' => $who['id'] ?? null, 'actor' => (string)($who['username'] ?? ''),
+        'detail' => 'Audit: ' . ($c['streams']['audit']['on'] ? 'an' : 'aus') . ' · Ereignisse: ' . ($c['streams']['event']['on'] ? 'an' : 'aus') . ' · ' . count($c['areas']) . ' Bereich(e) eigen · 18+-Kanal ' . ($c['nsfw_channel'] !== '' ? 'gesetzt' : 'keiner')]);
+    return log_discord_conf();
+}
+
+/**
+ * Wohin geht ein Eintrag? → ['channel' => …, 'digest' => Minuten] oder null (nicht senden).
+ * Audit-Strom: eigene Einstellung. Ereignis-Strom: Bereich mit eigener Einstellung, sonst die des Stroms.
+ * 🔞: nur in den 18+-Kanal (ohne Kanal mit Freigabe → nie), Mindest-Stufe/Ein-Aus gelten trotzdem.
+ */
+function log_route(string $stream, string $area, string $level, bool $nsfw, ?array $conf = null): ?array {
+    $conf = $conf ?? log_discord_conf();
+    $c = $conf['streams'][$stream] ?? null;
+    if ($stream === 'event' && isset($conf['areas'][$area])) $c = $conf['areas'][$area] + ['channel' => ''];
+    if (!$c || empty($c['on'])) return null;
+    if ((LOG_LEVELS[$level] ?? 0) < (LOG_LEVELS[$c['min']] ?? 0)) return null;
+    $ch = $c['channel'] !== '' ? $c['channel'] : (string)($conf['streams'][$stream]['channel'] ?? '');
+    if ($nsfw) $ch = $conf['nsfw_channel'];
+    if ($ch === '') return null;
+    return ['channel' => $ch, 'digest' => (int)$c['digest']];
+}
+
+function log_queue(string $stream, int $id, array $r): void {
+    if ($id <= 0) return;
+    try {
+        $rt = log_route($stream, $r['area'], $r['level'], (bool)$r['nsfw']);
+        if (!$rt) return;
+        $now = time();
+        $due = $rt['digest'] > 0 ? (int)(ceil(($now + 1) / ($rt['digest'] * 60)) * $rt['digest'] * 60) : $now;
+        site_db()->prepare('INSERT INTO log_outbox (stream, entry_id, area, channel, nsfw, digest, created, due) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+                 ->execute([$stream, $id, $r['area'], $rt['channel'], (int)$r['nsfw'], $rt['digest'], $now, $due]);
+    } catch (Throwable $e) { /* Versand darf nie das Protokoll stoppen */ }
+}
+
+/** Eintrag für Discord (🔞 nur „🔞 ***“, nie IPs, nie Einzelheiten zu 18+) */
+function log_discord_entry(array $row): array {
+    if (!empty($row['nsfw'])) return ['ts' => (int)$row['ts'], 'area' => 'nsfw', 'action' => '🔞 ***', 'actor' => '', 'target' => '', 'result' => '', 'level' => (string)$row['level'], 'detail' => ''];
+    return ['ts' => (int)$row['ts'], 'area' => (string)$row['area'], 'area_label' => LOG_AREAS[$row['area']][1] ?? $row['area'], 'action' => (string)$row['action'], 'actor' => (string)$row['actor'],
+            'target' => (string)$row['target'], 'result' => (string)$row['result'], 'level' => (string)$row['level'], 'detail' => mb_substr((string)$row['detail'], 0, 300)];
+}
+
+/** Fällige Einträge senden (Aufgabe „logs“). Für Tests: $send = function (array $data): void – sonst botlink_call('log', …). */
+function log_send_due(int $limit = 200, ?callable $send = null): string {
+    $db = site_db(); $now = time();
+    $st = $db->prepare('SELECT * FROM log_outbox WHERE sent = 0 AND due <= ? AND next_try <= ? ORDER BY id LIMIT ' . max(1, min(1000, $limit)));
+    $st->execute([$now, $now]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) return 'nichts zu senden';
+    if ($send === null) {
+        require_once APP_ROOT . '/inc/modules/botlink.php';
+        $send = function (array $d) { botlink_call('log', $d); };
+    }
+    $groups = [];
+    foreach ($rows as $r) $groups[$r['stream'] . '|' . $r['channel'] . '|' . (int)$r['digest'] . '|' . (int)$r['nsfw']][] = $r;
+    $ok = 0; $bad = 0;
+    foreach ($groups as $g) {
+        $first = $g[0];
+        $table = $first['stream'] === 'audit' ? 'admin_audit' : 'event_log';
+        foreach (array_chunk($g, (int)$first['digest'] > 0 ? 50 : 10) as $chunk) {
+            $entries = [];
+            foreach ($chunk as $q) {
+                $e = $db->prepare('SELECT * FROM ' . $table . ' WHERE id = ?'); $e->execute([(int)$q['entry_id']]);
+                if ($row = $e->fetch(PDO::FETCH_ASSOC)) $entries[] = log_discord_entry($row);
+            }
+            $ids = array_map(fn($q) => (int)$q['id'], $chunk);
+            $in = implode(',', $ids);
+            try {
+                if ($entries) $send(['stream' => (string)$first['stream'], 'channel' => (string)$first['channel'], 'nsfw' => (bool)$first['nsfw'], 'digest' => (int)$first['digest'] > 0, 'entries' => $entries]);
+                $db->exec('UPDATE log_outbox SET sent = ' . $now . ", err = '' WHERE id IN (" . $in . ')');
+                $ok += count($chunk);
+            } catch (Throwable $ex) {
+                $bad += count($chunk);
+                $msg = mb_substr(log_scrub($ex->getMessage(), 200), 0, 200);
+                foreach ($chunk as $q) {
+                    $tries = (int)$q['tries'] + 1;
+                    $gone = $now - (int)$q['created'] > LOG_GIVE_UP;
+                    $db->prepare('UPDATE log_outbox SET tries = ?, next_try = ?, err = ?, sent = ? WHERE id = ?')
+                       ->execute([$tries, $now + min(3600, 60 * (2 ** min(6, $tries))), $msg, $gone ? -1 : 0, (int)$q['id']]);
+                }
+            }
+        }
+    }
+    return $ok . ' gesendet' . ($bad ? ', ' . $bad . ' warten auf Wiederholung' : '');
+}
+
+/** Stand der Warteschlange für die Zentrale */
+function log_outbox_stats(): array {
+    $db = site_db();
+    return ['open' => (int)$db->query('SELECT COUNT(*) FROM log_outbox WHERE sent = 0')->fetchColumn(),
+            'failed' => (int)$db->query('SELECT COUNT(*) FROM log_outbox WHERE sent = -1')->fetchColumn(),
+            'retry' => (int)$db->query('SELECT COUNT(*) FROM log_outbox WHERE sent = 0 AND tries > 0')->fetchColumn(),
+            'last_err' => (string)($db->query("SELECT err FROM log_outbox WHERE err <> '' ORDER BY id DESC LIMIT 1")->fetchColumn() ?: '')];
+}
+
+/** Aufräumen: Ereignis-Log nach der eingestellten Frist, gesendete/aufgegebene Warteschlangen-Zeilen nach 30 Tagen. Das Audit-Log nie. */
+function log_cleanup(): int {
+    $db = site_db();
+    $keep = max(30, (int)setting('audit_keep_days', '365'));
+    $st = $db->prepare('DELETE FROM event_log WHERE ts < ?'); $st->execute([time() - $keep * 86400]); $n = $st->rowCount();
+    $st = $db->prepare('DELETE FROM log_outbox WHERE sent <> 0 AND created < ?'); $st->execute([time() - 30 * 86400]);
+    return $n + $st->rowCount();
+}
+
+/** Abfrage für die Ansichten. $f: q, area, level, result, actor, from, to (Y-m-d), page */
+function log_query(string $stream, array $f, int $per = 50): array {
+    $table = $stream === 'audit' ? 'admin_audit' : 'event_log';
+    $w = []; $a = [];
+    if (($q = trim((string)($f['q'] ?? ''))) !== '') { $w[] = '(action LIKE ? OR detail LIKE ? OR target LIKE ? OR actor LIKE ?)'; array_push($a, "%$q%", "%$q%", "%$q%", "%$q%"); }
+    if (isset(LOG_AREAS[$f['area'] ?? ''])) { $w[] = 'area = ?'; $a[] = $f['area']; }
+    if (isset(LOG_LEVELS[$f['level'] ?? ''])) { $w[] = 'level = ?'; $a[] = $f['level']; }
+    if (in_array($f['result'] ?? '', LOG_RESULTS, true)) { $w[] = 'result = ?'; $a[] = $f['result']; }
+    if (($ac = trim((string)($f['actor'] ?? ''))) !== '') { $w[] = 'actor = ?'; $a[] = $ac; }
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($f['from'] ?? ''))) { $w[] = 'ts >= ?'; $a[] = strtotime($f['from'] . ' 00:00:00'); }
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($f['to'] ?? ''))) { $w[] = 'ts <= ?'; $a[] = strtotime($f['to'] . ' 23:59:59'); }
+    $where = $w ? ' WHERE ' . implode(' AND ', $w) : '';
+    $db = site_db();
+    $c = $db->prepare('SELECT COUNT(*) FROM ' . $table . $where); $c->execute($a); $total = (int)$c->fetchColumn();
+    $page = max(1, (int)($f['page'] ?? 1));
+    $st = $db->prepare('SELECT * FROM ' . $table . $where . ' ORDER BY id DESC LIMIT ' . (int)$per . ' OFFSET ' . (($page - 1) * $per));
+    $st->execute($a);
+    return ['rows' => $st->fetchAll(PDO::FETCH_ASSOC), 'total' => $total, 'page' => $page, 'pages' => max(1, (int)ceil($total / $per))];
+}
