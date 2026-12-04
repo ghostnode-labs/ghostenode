@@ -16,7 +16,7 @@ Claude Desktop/Code, other MCP clients) search, read and carefully write the own
   previous `sha` → no lost updates), `memory_append`, `memory_link`, `memory_move_to_trash` (write; nothing is hard-deleted, `.trash/`).
 - **Limits:** only `.md` (images read-only), no `..`, no hidden folders (`.obsidian`, `.git`, `.trash`), no symlinks, 512 KB per note,
   protected folders (default `00-Core`, `MCPVAULT_PROTECTED`), writes 20/min + 200/h per token, 120 requests/min per token,
-  failed logins 20/min per address, body ≤ 1 MB. Every write (and token issue/revoke) is logged to `audit.log` (0600, no content, no tokens).
+  failed logins 20/min per address, body ≤ 2 MB. Every write (and token issue/revoke) is logged to `audit.log` (0600, no content, no tokens).
 - **Admin API** `/admin/{tokens,tokens/revoke,status,audit,sync}`: only on 127.0.0.1 (never through nginx), key in
   `/etc/ghostnode/mcp-web.env` (0640 root:web user), the service stores only its SHA-256.
 

@@ -37,7 +37,7 @@ function load(env = process.env) {
         protected: list(env.MCPVAULT_PROTECTED ?? '00-Core').map(s => s.replace(/^\/+|\/+$/g, '')).filter(Boolean),
         maxNoteBytes: num(env.MCPVAULT_MAX_NOTE_KB, 512, 16, 4096) * 1024,
         maxImageBytes: 5 * 1024 * 1024,
-        maxBody: 1024 * 1024 + 64 * 1024,          // eine Notiz (512 KB) passt auch JSON-maskiert hinein
+        maxBody: 2 * 1024 * 1024,                   // eine Notiz (512 KB) passt auch JSON-maskiert hinein (nginx: client_max_body_size 2m)
         syncMs: num(env.MCPVAULT_SYNC_SECONDS, 30, 5, 3600) * 1000,
         reqPerMin: num(env.MCPVAULT_REQ_PER_MIN, 120, 5, 10000),
         writesPerMin: num(env.MCPVAULT_WRITES_PER_MIN, 20, 1, 1000),
