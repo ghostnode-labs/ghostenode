@@ -9246,7 +9246,11 @@ mcow_load() {
     return 0
 }
 mcow_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MCOW_CONF" "${MCOW_CONF_VARS[@]}"; chmod 640 "$MCOW_CONF"; }
-mcow_dc() { ( cd "$MCOW_DIR" && docker compose "$@" ); }
+mcow_dc() {   # 9.6: ohne unsere exportierten Variablen – sonst überschreiben z. B. SMTP_PORT/SMTP_HOST aus secrets.env Mailcows .env (Port 25 doppelt belegt)
+    ( cd "$MCOW_DIR" || exit 1
+      local v; for v in $(sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p' mailcow.conf 2>/dev/null); do unset "$v" 2>/dev/null || true; done   # Mailcows .env gilt, nicht unsere Umgebung
+      docker compose "$@" )
+}
 mcow_run_log() { "$@" >>"$MCOW_LOG" 2>&1; }
 mcow_host_ok() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] && [ "${#1}" -le 200 ] && [ "$1" != "${DOMAIN:-}" ] && [ "$1" != "www.${DOMAIN:-}" ]; }
 mcow_pins_ok() {   # fester Tag (JJJJ-MM[x]) UND voller Commit – sonst (z. B. „TODO“) wird nichts installiert

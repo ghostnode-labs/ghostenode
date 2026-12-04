@@ -374,5 +374,8 @@ grep -q "MCOW_STAGE='live'" <(sed -n '/^def svc_wanted/,/^MAIL_COUNTS/p' "$SCRIP
 RS="$HERE/../../server/ROOTSERVER.md"
 grep -q '^## Mailcow' "$RS" && grep -q 'ghostnode mailcow umschalten' "$RS" && grep -q 'ghostnode mailcow zurueck' "$RS" && grep -q '6 GB' "$RS" && grep -q 'GPL-3.0' "$RS" && grep -qF "$MCOW_VERSION" "$RS"; t $(( $? == 0 )) "ROOTSERVER.md: Abschnitt Mailcow (Stufen, Rückweg, RAM, Lizenz, Version)"
 
+# 9.6: exportiertes SMTP_PORT (aus secrets.env) darf Mailcows .env nicht überschreiben (Port 25 doppelt belegt)
+( export SMTP_PORT=25; docker() { echo "SMTPENV=${SMTP_PORT:-leer}" >> "$LOG"; }; mcow_dc up -d ) 2>/dev/null
+grep -q '^SMTPENV=leer$' "$LOG"; t $(( $? == 0 )) "docker compose sieht kein SMTP_PORT aus unserer Umgebung"
 echo "mailcow_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
