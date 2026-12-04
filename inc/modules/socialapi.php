@@ -41,11 +41,12 @@ function sa_owner_ok(): bool {
 
 /**
  * Aufruf der Social API → [HTTP-Status, Antwort als Feld]. Wirft nie; 0 = nicht eingerichtet/nicht erreichbar.
- * $opt: 'owner' => true (Besitzerin-Schlüssel – nur wenn sa_owner_ok()), 'post' => Feld (JSON-Körper), 'timeout' => Sekunden
+ * $opt: 'owner' => true (Besitzerin-Schlüssel – nur wenn sa_owner_ok(), oder 'owner_verified' => true: der Server-Code hat die Besitzerin selbst geprüft,
+ *       z. B. Nexus Pulse über das Nexus-Konto der App – nie aus Eingaben des Clients setzen), 'post' => Feld (JSON-Körper), 'timeout' => Sekunden
  */
 function sa_call(string $path, array $query = [], array $opt = []): array {
     $c = sa_cfg();
-    $key = !empty($opt['owner']) ? (sa_owner_ok() ? $c['owner'] : '') : $c['key'];
+    $key = !empty($opt['owner']) ? ((!empty($opt['owner_verified']) || sa_owner_ok()) ? $c['owner'] : '') : $c['key'];
     if ($c['url'] === '' || $key === '' || strpos($path, '..') !== false || !preg_match('#^/v1/[A-Za-z0-9%._~@:+/-]{1,400}$#', $path)) return [0, []];
     $url = $c['url'] . $path . ($query ? '?' . http_build_query($query) : '');
     $headers = ['Authorization: Bearer ' . $key, 'Accept: application/json'];

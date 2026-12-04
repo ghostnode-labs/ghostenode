@@ -73,7 +73,11 @@ try {
         try { $acc = nx_auth((string)($in['token'] ?? '')); } catch (Throwable $ex) { $out(['error' => 'Nur mit Nexus-Konto.'], 401); }
         if (!nx_nsfw_allowed($acc)) $out(['error' => 'Nicht freigeschaltet.'], 403);
     }
-    if ($a === 'feed') $out(['items' => np_feed($e['key'], (string)($in['sort'] ?? 'new')), 'via' => 'ghostnode']);
+    if ($a === 'feed') {
+        $own = false;   // Besitzerin nur über das geprüfte Nexus-Konto, nie über Angaben im Anfragetext
+        if (!empty($in['token'])) { try { $own = np_owner_account(nx_auth((string)$in['token'])); } catch (Throwable $ex) { $own = false; } }
+        $out(['items' => np_feed($e['key'], (string)($in['sort'] ?? 'new'), $own), 'via' => 'ghostnode']);
+    }
     if ($a === 'comments') $out(['items' => np_comments($e['key'], (string)($in['id'] ?? ''))]);
     $out(['error' => 'Unbekannte Aktion.'], 400);
 } catch (RuntimeException $e) {
