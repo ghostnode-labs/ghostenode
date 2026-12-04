@@ -178,6 +178,8 @@ ${b}Einstellungen${z}
   agent-2fa [status|neu|reset|aus]  optionaler Server-Code (Authenticator) für Server-Aufträge aus dem Admin-Bereich
   superuser [@name|-d @name|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
                     (Superuser werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon)
+  admin-geraet [neu [@konto] [handy|uhr] [--tage=N] [--rechte=…]|liste [@konto]|sperren gnd_…]
+                    📱 Admin-App (Handy/Uhr): Einmal-Code + QR zum Anmelden eines Geräts, Geräte anzeigen, sofort sperren
   firewall [status|auf <port[-port]> <tcp|udp|beide> [kommentar] [--von=CIDR]|zu <port[-port]> <tcp|udp|beide>|sync|pelican [an|aus]]
                     🧱 Ports freigeben/schließen (ufw + Docker-Kette für Spielserver); SSH, 80, 443 und eigene Dienst-Ports sind geschützt;
                     pelican an|aus = Ports der Pelican-Server automatisch freigeben (Standard: an, jede Minute abgeglichen)
@@ -248,7 +250,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bann bericht crons backup cloud mailcow secrets bungie socialapi webcache certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bann bericht crons backup cloud mailcow secrets bungie socialapi webcache certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten zurueck logs remove" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -269,6 +271,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "an aus" -- "$cur"))
     elif [ "$prev" = firewall ] && [[ "${COMP_WORDS[2]:-}" =~ ^(auf|zu)$ ]] && [ "$COMP_CWORD" -eq 4 ]; then
         COMPREPLY=($(compgen -W "tcp udp beide" -- "$cur"))
+    elif [ "$prev" = admin-geraet ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "neu liste sperren" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = admin-geraet ] && [ "${COMP_WORDS[2]:-}" = neu ] && [ "$COMP_CWORD" -ge 4 ]; then
+        COMPREPLY=($(compgen -W "handy uhr --name= --tage= --rechte= --uhr-gefaehrlich" -- "$cur"))
     elif [ "$prev" = sshkey ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status add list remove lock unlock" -- "$cur"))
     elif [ "$prev" = cloud ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -339,6 +345,7 @@ for a in "$@"; do
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
            [ "$CMD" = socialapi ] && continue   # status|install|update|zugang|remove|reddit-direkt …|redditapis …
            [ "$CMD" = webcache ] && continue    # Alias von socialapi
+           [ "$CMD" = admin-geraet ] && continue   # neu|liste|sperren @konto handy|uhr --name= --tage= --rechte= --uhr-gefaehrlich
            [ "$CMD" = firewall ] && continue   # 9.8: auf|zu PORT PROTO [kommentar] --von=CIDR --kommentar=… | sync | tick | pelican an|aus
            [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
@@ -1882,6 +1889,69 @@ cmd_superuser() {   # ghostnode superuser [name|-d name|list] – 9.5.3: wer Ser
             ARGS=(admin-sync); sso_cmd || true ;;   # Admin in Panel/Mastodon (sobald das Konto einmal über GhostNode angemeldet war)
     esac
 }
+# >>> gn-admindev
+# GhostNode Admin-App (Handy + Uhr): „ghostnode admin-geraet neu|liste|sperren“ – nur root (wie „ghostnode sshkey“), die Webseite muss
+# dafür nicht offen sein. Den Einmal-Code legt die Webseite an (tools/admin-devices.php als Benutzer der Webseite; 10 Minuten, einmal
+# verwendbar); hier nur Ausgabe: Code + QR-Code im Terminal (qrencode, falls installiert). Die App erzeugt ihren Schlüssel selbst
+# (Android Keystore) – hier entstehen keine privaten Schlüssel, und die Webseite speichert nur den öffentlichen Teil.
+admdev_web_tool() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/admin-devices.php" "$@"); }
+admdev_get() {   # admdev_get FELD < JSON → Wert (Listen mit Komma)
+    python3 -I -c 'import sys, json
+try: d = json.loads(sys.stdin.read() or "{}")
+except Exception: d = {}
+v = d.get(sys.argv[1], "") if isinstance(d, dict) else ""
+print(",".join(map(str, v)) if isinstance(v, list) else v)' "$1"
+}
+cmd_admin_geraet() {   # ghostnode admin-geraet neu [@konto] [handy|uhr] [--name=…] [--tage=N] [--rechte=a,b] [--uhr-gefaehrlich] | liste [@konto] | sperren gnd_…
+    local sub=${ARGS[0]:-liste} name="" kind=handy out err code uri a
+    local -a pass=()
+    want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."
+    [ -f "${WEB_DIR:-/nonexistent}/tools/admin-devices.php" ] || die "tools/admin-devices.php fehlt – zuerst: ghostnode update"
+    for a in "${ARGS[@]:1}"; do
+        case "$a" in
+            handy|phone) kind=handy ;;
+            uhr|watch) kind=uhr ;;
+            --name=*|--tage=*|--rechte=*|--uhr-gefaehrlich) pass+=("$a") ;;
+            -*) die "Unbekannte Option: $a (ghostnode admin-geraet neu [@konto] [handy|uhr] [--name=…] [--tage=N] [--rechte=read,panic,…] [--uhr-gefaehrlich])" ;;
+            *) [ -z "$name" ] && name=$a ;;
+        esac
+    done
+    name=${name#@}
+    case "$sub" in
+        neu|new)
+            if [ -z "$name" ]; then
+                [ -t 0 ] || die "Aufruf: ghostnode admin-geraet neu @konto [handy|uhr]"
+                read -r -p "Webseiten-Konto (Admin), für das das Gerät gilt: " name; name=${name#@}
+            fi
+            [[ $name =~ ^[A-Za-z0-9_.\ -]{2,60}$ || $name =~ ^#?[0-9]{1,12}$ ]] || die "Ungültiger Kontoname: $name"
+            out=$(admdev_web_tool neu "$name" "--art=$kind" "${pass[@]}" 2>/dev/null) || true
+            err=$(admdev_get error <<<"$out"); code=$(admdev_get code <<<"$out"); uri=$(admdev_get uri <<<"$out")
+            [ -n "$err" ] && die "Admin-Gerät: $err"
+            [[ $code =~ ^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$ ]] || die "Admin-Gerät: Webseite nicht erreichbar oder unerwartete Antwort."
+            ok "Admin-Gerät ($kind) für @$(admdev_get account <<<"$out") vorbereitet – Freigaben: $(admdev_get scopes <<<"$out")"
+            echo "  Einmal-Code: $code   (10 Minuten gültig, nur einmal verwendbar)"
+            if command -v qrencode >/dev/null 2>&1; then qrencode -t ANSIUTF8 "$uri"; else echo "  (QR-Code im Terminal: apt-get install qrencode – sonst den Code in der App eintippen)"; fi
+            echo "  In der Admin-App: „Gerät anmelden“ → QR-Code scannen oder Code eintippen. Gerät: $(admdev_get device <<<"$out")" ;;
+        liste|list|-l)
+            if [ -n "$name" ]; then out=$(admdev_web_tool liste "$name" 2>/dev/null) || true; else out=$(admdev_web_tool liste 2>/dev/null) || true; fi
+            err=$(admdev_get error <<<"$out"); [ -n "$err" ] && die "Admin-Gerät: $err"
+            python3 -I -c 'import sys, json, time
+try: d = json.loads(sys.stdin.read() or "{}").get("devices", [])
+except Exception: print("  Webseite nicht erreichbar."); sys.exit(1)
+if not d: print("  (keine Admin-Geräte – neu: ghostnode admin-geraet neu @konto)")
+for x in d:
+    t = lambda v: time.strftime("%d.%m.%Y", time.localtime(v)) if v else "–"
+    print("  %-28s %-6s @%-16s %-10s zuletzt %-10s bis %-10s %s" % (x["id"], "Uhr" if x["kind"] == "watch" else "Handy", x["owner"][:16], x["state"], t(x["last_used"]), t(x["expires"]), ",".join(x["scopes"])))' <<<"$out" ;;
+        sperren|revoke|widerrufen)
+            [[ $name =~ ^gnd_[0-9a-f]{24}$ ]] || die "Aufruf: ghostnode admin-geraet sperren gnd_… (Kennung aus: ghostnode admin-geraet liste)"
+            out=$(admdev_web_tool sperren "$name" 2>/dev/null) || true
+            err=$(admdev_get error <<<"$out"); [ -n "$err" ] && die "Admin-Gerät: $err"
+            [ "$(admdev_get ok <<<"$out")" = True ] || die "Admin-Gerät: Webseite nicht erreichbar."
+            ok "Gerät $name gesperrt – es kann sich nicht mehr anmelden." ;;
+        *) die "Aufruf: ghostnode admin-geraet neu|liste|sperren" ;;
+    esac
+}
+# <<< gn-admindev
 cmd_musik_login() {   # YouTube-Anmeldung für den Musik-Dienst (Google-Gerätecode; Zweitkonto empfohlen)
     local dir=/opt/ghostnode/lavalink yt
     [ -s "$dir/Lavalink.jar" ] || die "Musik-Dienst ist nicht eingerichtet (ghostnode bot)."
@@ -2874,6 +2944,22 @@ def mail_info():
     keep['rspamd'] = active('rspamd') if exists('rspamd') else None
     if keep.get('on'): keep['queue'] = mail_queue(); keep['last24'] = mail_counts()
     return keep
+def net_stat(now):   # Netz (Admin-App/Uhr): Summe aller Schnittstellen ohne lo/Docker, Bytes und Rate seit der letzten Minute
+    rx = tx = 0
+    try:
+        for l in open('/proc/net/dev').read().splitlines()[2:]:
+            n, d = l.split(':', 1); n = n.strip()
+            if n == 'lo' or n.startswith(('veth', 'docker', 'br-')): continue
+            v = d.split(); rx += int(v[0]); tx += int(v[8])
+    except Exception: return None
+    out = {'rx': rx, 'tx': tx, 'rx_bps': None, 'tx_bps': None}
+    try:
+        t0, r0, x0 = [int(x) for x in open(S + '/net.prev').read().split()]
+        if 0 < now - t0 <= 600 and rx >= r0 and tx >= x0: out['rx_bps'] = (rx - r0) // (now - t0); out['tx_bps'] = (tx - x0) // (now - t0)
+    except Exception: pass
+    try: open(S + '/net.prev', 'w').write('%d %d %d' % (now, rx, tx))
+    except Exception: pass
+    return out
 def status():
     c = conf(); now = int(time.time())
     mem = {}
@@ -2887,6 +2973,7 @@ def status():
            'swap': {'total': mem.get('SwapTotal', 0), 'free': mem.get('SwapFree', 0)},
            'disk': {'total': du.total, 'used': du.used, 'free': du.free}, 'disks': disks(c),
            'services': [{'name': n, 'active': active(n)} for n in SERVICES if exists(n) and svc_wanted(n)], 'cron': [], 'backups': [], 'versions': {}}
+    out['net'] = net_stat(now)
     for f in sorted(glob.glob(S + '/cron-*.status')):
         try: t, rc = open(f).read().split(); out['cron'].append({'name': os.path.basename(f)[5:-7], 'time': int(t), 'rc': int(rc)})
         except Exception: pass
@@ -11427,6 +11514,7 @@ case "$CMD" in
     sshkey|ssh-key|ssh) cmd_sshkey ;;
     agent-2fa|agent2fa) cmd_agent_2fa ;;
     superuser|superusers) cmd_superuser ;;
+    admin-geraet|admin-geraete|admin-device) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_admin_geraet ;;   # Admin-App: Geräte (Block „gn-admindev“)
     sso) sso_cmd ;;
     avatare|avatar|profilbilder) avs_cmd "${ARGS[0]:-status}" ;;   # 9.6: Profilbilder → Mastodon/Panel (Block „gn-avatar“)
     bann|banne) bann_cmd "${ARGS[0]:-status}" ;;   # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“)

@@ -184,6 +184,7 @@ function ban_apply_link(array $b, array $l): string {
             try { require_once __DIR__ . '/oauth.php'; $n = oa_revoke_grants($uid); } catch (Throwable $e) { /* OAuth nie benutzt */ }
             try { require_once __DIR__ . '/voice.php'; vo_tokens_revoke_open($uid); } catch (Throwable $e) { /* Voice nie benutzt */ }
             try { require_once __DIR__ . '/me.php'; if (function_exists('me_ap_sync')) me_ap_sync($uid); } catch (Throwable $e) { /* Fediverse aus */ }
+            try { require_once __DIR__ . '/admindev.php'; adm_revoke_user($uid, 'Bann'); } catch (Throwable $e) { /* Admin-App nie benutzt */ }   // Geräteschlüssel der Admin-App sofort weg
             ban_mstdn_suspend($b, $uid);
             $out = 'Konto #' . $uid . ' gesperrt, Sitzungen beendet' . ($n ? ', ' . $n . ' Anmelde-Freigabe(n) widerrufen' : '');
             break;

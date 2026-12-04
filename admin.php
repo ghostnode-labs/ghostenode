@@ -28,7 +28,8 @@ require_once __DIR__ . '/inc/admin/am_tab.php';      // 9.4: Auto-Moderation (au
 require_once __DIR__ . '/inc/admin/ext_tab.php';     // 9.6: optionale Zusatzmodule (📸 Instagram, Recht instagram.manage) – ohne Modul: „nicht installiert“
 require_once __DIR__ . '/inc/admin/mailcow_card.php';   // 9.6: Karte „✉️ Mail“ in „Mein Konto“ (nur mit eingerichtetem Mailcow; Verwaltungs-Link nur mit mail.admin)
 require_once __DIR__ . '/inc/admin/bans_tab.php';   // 9.6: 🚫 Banne & Sperren (Recht bans.manage)
-require_once __DIR__ . '/inc/admin/logs_tab.php';   // 9.6: 📋 Ereignis-Log, 🧾 Audit-Log (audit.view), 📣 Logs → Discord (system.manage)
+require_once __DIR__ . '/inc/admin/logs_tab.php';
+require_once __DIR__ . '/inc/admin/admindev_tab.php';   // 📱 Admin-Geräte (GhostNode Admin-App: Handy + Uhr; ausstellen nur Superuser)   // 9.6: 📋 Ereignis-Log, 🧾 Audit-Log (audit.view), 📣 Logs → Discord (system.manage)
 require_once __DIR__ . '/inc/admin/nav.php';      // Aufbau wie die VRC-Nexus-App: Menü-Gruppen (eine Tabelle), Schnellinfo rechts
 require_once __DIR__ . '/inc/core/accounts.php';
 acc_schema();
@@ -218,7 +219,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS;
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
@@ -270,6 +271,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(AV_ADMIN_ACTIONS[$act])) { $msg = admin_av_post($act, $_POST); $act = '__done'; }   // 9.6: Profilbilder
         if (isset(BANS_ADMIN_ACTIONS[$act])) { $msg = admin_bans_post($act, $_POST); $act = '__done'; }   // 9.6: Banne & Sperren
         if (isset(LOGS_ADMIN_ACTIONS[$act])) { $msg = admin_logs_post($act, $_POST); $act = '__done'; }   // 9.6: Logs → Discord
+        if (isset(ADMDEV_ADMIN_ACTIONS[$act])) { $msg = admin_admindev_post($act, $_POST); $act = '__done'; }   // 📱 Admin-Geräte
         if (isset($perm_for[$act]) && ext_module_for_action($act) !== null) { $msg = admin_ext_post($act, $_POST); $act = '__done'; }   // 9.6: Zusatzmodule
         if (isset(PLIM_ADMIN_ACTIONS[$act])) { $msg = admin_plim_post($act, $_POST); $act = '__done'; }   // 9.6: Panel-Grenzen je Rolle (Server-Bereich)
         if (isset(MSTDN_ADMIN_ACTIONS[$act])) { $msg = admin_mstdn_post($act, $_POST); $act = '__done'; }   // 9.6: Mastodon (Rollen, Altersfrage, Sperrliste)
@@ -1012,6 +1014,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $msg = "$n alte Einträge gelöscht.";
                 break;
         }
+        // Admin-App: wer kein Admin mehr ist (Rolle/Rechte geändert, deaktiviert, gelöscht), verliert sofort alle Geräteschlüssel
+        if (in_array($_POST['action'] ?? '', ['user_save', 'user_delete', 'user_bulk', 'role_save', 'role_delete', 'role_copy', 'matrix_save'], true)) adm_sweep('Rechte geändert');
     } catch (InvalidArgumentException $e) {
         if ($db->inTransaction()) $db->rollBack();
         header('Location: admin.php?tab=' . urlencode($tab) . (isset($_POST['back_user']) ? '&user=' . (int)$_POST['back_user'] : '') . (isset($_POST['back_q']) && preg_match('/^[a-z0-9&=_.-]{1,120}$/i', (string)$_POST['back_q']) ? '&' . $_POST['back_q'] : '') . '&error=' . urlencode($e->getMessage()));
@@ -1037,7 +1041,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + [
+    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -2238,6 +2242,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_av_view(); ?>
 <?php elseif (isset(BANS_ADMIN_TABS[$tab])): ?>
         <?php admin_bans_view(); ?>
+<?php elseif (isset(ADMDEV_ADMIN_TABS[$tab])): ?>
+        <?php admin_admindev_view(); ?>
 <?php elseif (isset(LOGS_ADMIN_TABS[$tab])): ?>
         <?php admin_logs_view($tab); ?>
 <?php elseif (isset(EXT_ADMIN_TABS[$tab])): ?>

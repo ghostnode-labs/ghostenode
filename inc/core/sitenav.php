@@ -6,7 +6,7 @@
  */
 
 const SITENAV_SKIP = ['index.php', 'p.php', 'cron.php', 'session.php', 'toyrelay.php', 'client.php', 'backup.php',
-    'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php'];
+    'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php', 'adminapi.php'];
 // Leiste (owner, 2026-12-01): nur das Wichtigste – alles andere steht gruppiert unter „Mehr ▾“.
 // [Ziel, Symbol, Name, nötiges Recht]; Ziel „@social“/„@panel“ = eigener Dienst (Adresse aus der OIDC-App, siehe sitenav_service_urls()).
 const SITENAV_MAIN_USER = [

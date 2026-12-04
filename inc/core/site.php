@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 10;
+const SITE_SCHEMA_VERSION = 11;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -538,6 +538,56 @@ function site_migrate(PDO $db): void {
                 err       TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS idx_log_outbox_open ON log_outbox(sent, due);
+        ");
+    }
+    if ($version < 11) {
+        // GhostNode Admin-App (Handy + Uhr, inc/modules/admindev.php, adminapi.php): Geräteschlüssel (nur der öffentliche Teil, ECDSA P-256),
+        // Einmal-Codes zum Anmelden (nur als SHA-256, 10 Minuten, einmal verwendbar), verbrauchte Zufallswerte gegen Wiederholung
+        // und Zähler gegen Missbrauch. Rein additiv – nichts Bestehendes wird geändert.
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS admin_devices (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                pub_id        TEXT NOT NULL DEFAULT '',
+                user_id       INTEGER NOT NULL,
+                name          TEXT NOT NULL DEFAULT '',
+                kind          TEXT NOT NULL DEFAULT 'phone',
+                scopes        TEXT NOT NULL DEFAULT '',
+                pubkey        TEXT NOT NULL DEFAULT '',
+                key_fp        TEXT NOT NULL DEFAULT '',
+                created       INTEGER NOT NULL DEFAULT 0,
+                created_by    INTEGER,
+                created_name  TEXT NOT NULL DEFAULT '',
+                paired        INTEGER NOT NULL DEFAULT 0,
+                expires       INTEGER NOT NULL DEFAULT 0,
+                last_used     INTEGER NOT NULL DEFAULT 0,
+                last_ip       TEXT NOT NULL DEFAULT '',
+                revoked       INTEGER NOT NULL DEFAULT 0,
+                revoked_by    TEXT NOT NULL DEFAULT '',
+                revoke_reason TEXT NOT NULL DEFAULT ''
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_devices_pub ON admin_devices(pub_id);
+            CREATE INDEX IF NOT EXISTS idx_admin_devices_user ON admin_devices(user_id, revoked);
+            CREATE TABLE IF NOT EXISTS admin_pair_codes (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                code_hash TEXT NOT NULL,
+                device_id INTEGER NOT NULL,
+                created   INTEGER NOT NULL DEFAULT 0,
+                expires   INTEGER NOT NULL DEFAULT 0,
+                used      INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_pair_hash ON admin_pair_codes(code_hash);
+            CREATE TABLE IF NOT EXISTS admin_nonces (
+                device_id INTEGER NOT NULL,
+                nonce     TEXT NOT NULL,
+                ts        INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (device_id, nonce)
+            );
+            CREATE INDEX IF NOT EXISTS idx_admin_nonces_ts ON admin_nonces(ts);
+            CREATE TABLE IF NOT EXISTS admin_api_rate (
+                k   TEXT PRIMARY KEY,
+                win INTEGER NOT NULL DEFAULT 0,
+                n   INTEGER NOT NULL DEFAULT 0
+            );
         ");
     }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);

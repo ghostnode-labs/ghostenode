@@ -21,7 +21,7 @@ const ADMIN_NAV_GROUPS = [
     'community' => ['🫂', 'Community & Moderation', ['community', 'creator', 'collab', 'feedback', 'automod', 'avatars', 'spaces']],
     'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'voice']],
     'server'    => ['🖥️', 'Server & Dienste', ['server', 'database', 'pma']],
-    'system'    => ['🛡️', 'System & Sicherheit', ['system', 'status_notes', 'security', 'audit', 'events', 'adminaudit', 'logsend']],
+    'system'    => ['🛡️', 'System & Sicherheit', ['system', 'status_notes', 'security', 'audit', 'events', 'adminaudit', 'logsend', 'admindev']],
 ];
 /** Gruppen, die zu „Mein Bereich“ gehören (alles andere = „Verwaltung“) */
 const ADMIN_NAV_MINE = ['account'];
