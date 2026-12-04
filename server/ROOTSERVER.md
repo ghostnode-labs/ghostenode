@@ -641,6 +641,29 @@ ghostnode avatare [status|sync]   # sonst automatisch: bei ghostnode update und 
 - **Moderation:** Bilder sind öffentlich, nie 18+. Melden auf der Profilseite, Entfernen in Admin → 🖼 Profilbilder (Recht `avatars.moderate`), höchstens 5 Wechsel in 24 Stunden, alles im Protokoll.
 - **Tests:** `php tools/tests/avatar_test.php` (SQLite + MySQL), `bash tools/tests/avatar_root_test.sh` (läuft in `server_root_test.sh` mit).
 
+## Versionen aktualisieren (🔄)
+
+Mastodon, Mailcow, Pelican (Panel + Wings), Composer, phpMyAdmin, Roundcube und rclone sind im Script **fest eingetragen** (Version + Prüfdaten). Neue Versionen gibt es ohne Handarbeit im Script:
+
+```bash
+ghostnode versionen                    # installiert · festgelegt · neueste stabile Version · Sicherheitshinweis je Werkzeug
+ghostnode versionen update mastodon    # ein Werkzeug (zeigt Unterschied + Release-Hinweise, fragt nach „ja“)
+ghostnode versionen update alle --ja   # alle hier eingerichteten Werkzeuge ohne Rückfrage – Hauptversionen nie
+```
+
+| Was | Wie |
+| --- | --- |
+| Neueste Version | nur **stabile** Veröffentlichungen (rc/beta/alpha werden übersprungen; Ausnahme: ist schon eine Vorabversion festgelegt wie bei Pelican `v1.0.0-rc.4`, gilt deren Kanal – eine stabile 1.0.0 wird dann ebenfalls angeboten). Quellen: GitHub-Tags (`git ls-remote`), phpmyadmin.net `version.json`, getcomposer.org `versions`. |
+| Sicherheitsupdate | „ja“, wenn die Release-Hinweise (GitHub) einer Version zwischen festgelegter und neuester `GHSA-…`, `CVE-…` oder „security“ nennen; sonst „nein“ bzw. „unbekannt“ (phpMyAdmin, oder Quelle nicht erreichbar). |
+| Prüfdaten | Mastodon: Digest des Multi-Arch-Index von ghcr.io (Header **und** selbst nachgerechnet) · Mailcow: voller Commit des Tags · Pelican/Composer: offizielle Prüfsummendatei (Panel-Archiv und Composer werden dagegen nachgerechnet) · phpMyAdmin, Roundcube: SHA-256 + GPG-Signatur des Archivs mit dem festen Fingerabdruck · rclone: `SHA256SUMS` nur mit gültiger Signatur von `FBF737EC…FF3B54FA`, gelesen wird nur der signierte Teil. Ohne bestätigte Prüfdaten wird nichts übernommen. |
+| Bestätigung | nur im Terminal (nie aus dem Admin-Bereich, per Cron oder mit umgeleiteter Eingabe); „ja“ eintippen oder `--ja`. **Hauptversionen** (z. B. Mastodon 5.0.0) zusätzlich mit dem Wort „hauptversion“ und nur einzeln – vorher die Upgrade-Hinweise lesen. |
+| Ablauf | Backup (`ghostnode backup`) → neue Festlegung nach `/etc/ghostnode/versions.env` (0600 root) → Update-Weg des Werkzeugs (`mastodon update`, `mailcow update`, `pelican update`, `pma update`, `mail webmail update`, rclone) → Kontrolle, dass die neue Version installiert ist. Bei einem Fehler gilt wieder die alte Datei (das Backup von eben liegt in `/var/backups/ghostnode`). Ist das Werkzeug hier nicht eingerichtet, wird nur die Festlegung geschrieben. |
+| `versions.env` | wird beim Start **nur gelesen, nie ausgeführt**: nur bekannte Variablen in gültiger Form (Tag, 64-stelliger SHA-256, `sha256:`-Digest, 40-stelliger Commit), nur wenn **neuer** als der Wert im Script und im selben Kanal – sonst gelten die Werte im Script (auch bei `ghostnode update`). Eine ungültige Zeile, falsche Rechte oder ein Link → ganze Datei ignoriert. Löschen = zurück zu den Werten im Script. |
+| `ghostnode check` | warnt bei neueren Versionen eingerichteter Werkzeuge (Zwischenspeicher höchstens 6 h alt; offline nur „nicht geprüft“, kein Fehler). |
+| Admin → 🖥 Server | Der Agent ruft einmal am Tag nur `ghostnode versionen pruefen --leise` auf (installiert nie etwas). Die Karte „🔄 Updates“ zeigt die verfügbaren Updates mit dem passenden Befehl; Sicherheitsupdates eingerichteter Werkzeuge stehen einmal je Version im Ereignis-Log (System, Warnung). |
+
+PostgreSQL und Valkey (Mastodon), die Pelican-Plugins und Lavalink bleiben wie bisher von Hand fest eingetragen.
+
 ## Befehl „ghostnode“
 
 Nach `install` oder `update` gibt es den Befehl `ghostnode` (Link auf dieses Script, mit Tab-Vervollständigung). Einmalig von Hand anlegen: `bash /root/ghostenode/server/ghostnode-root.sh cli`. Übersicht: `ghostnode help`.

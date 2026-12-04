@@ -22,6 +22,7 @@ const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Web
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/cloud_card.php';
+require_once __DIR__ . '/versionen_card.php';   // 🔄 Updates (ghostnode versionen, Block „gn-versionen“)
 require_once __DIR__ . '/fdroid_card.php';
 require_once __DIR__ . '/mail_card.php';
 require_once __DIR__ . '/fw_card.php';
@@ -365,6 +366,7 @@ function admin_server_view(): void {
             <?php endforeach; if (empty($s['backups'])): ?><tr><td class="muted">noch keine</td></tr><?php endif; ?>
             </table>
         </div>
+        <?= sv_versionen_card(is_array($s['available_updates'] ?? null) ? $s['available_updates'] : null, isset($s['versions_checked']) ? (int)$s['versions_checked'] : null) ?>
         <?= sv_cloud_card($s['cloud'] ?? null) ?>
         <?= sv_fdroid_card() ?>
         <?= sv_pelican_card($s['pelican'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
