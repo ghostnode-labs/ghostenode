@@ -143,19 +143,40 @@ function log_audit_hash(string $prev, array $r): string {
     return hash('sha256', implode("\x1f", [$prev, $r['ts'], $r['area'], $r['action'], (string)$r['actor_id'], $r['actor'], $r['target'], $r['result'], $r['level'], $r['detail'], $r['nsfw']]));
 }
 
-/** Eintrag ins Audit-Log (nur anhängen) → id */
+/**
+ * Eintrag ins Audit-Log (nur anhängen) → id.
+ * Atomar auch bei gleichzeitigen Schreibern: (1) Sperre – MySQL/MariaDB GET_LOCK, SQLite BEGIN IMMEDIATE (Schreibsperre der Datei);
+ * (2) die Datenbank selbst erzwingt die Kette: prev_hash ist UNIQUE (Migration 10) – wer mit einem veralteten Vorgänger schreibt,
+ * scheitert und versucht es mit dem neuen Ende noch einmal (bis zu 10 Mal). So kann die Kette nie verzweigen.
+ */
 function log_admin(string $area, string $action, array $o = []): int {
     try {
         $r = log_row($area, $action, $o);
         $db = site_db();
-        $prev = (string)($db->query('SELECT row_hash FROM admin_audit ORDER BY id DESC LIMIT 1')->fetchColumn() ?: '');
-        $h = log_audit_hash($prev, $r);
-        $db->prepare('INSERT INTO admin_audit (ts, area, action, actor_id, actor, target, result, level, detail, nsfw, prev_hash, row_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-           ->execute([$r['ts'], $r['area'], $r['action'], $r['actor_id'], $r['actor'], $r['target'], $r['result'], $r['level'], $r['detail'], $r['nsfw'], $prev, $h]);
-        $id = (int)$db->lastInsertId();
-        log_queue('audit', $id, $r);
-        return $id;
-    } catch (Throwable $e) { return 0; }
+        $mysql = db_is_mysql();
+        $lock = $mysql ? 'gn_audit_' . substr(sha1($db->globalPrefix ?? ''), 0, 12) : '';
+        for ($try = 0; $try < 10; $try++) {
+            $own = false; $locked = false;
+            try {
+                if ($mysql) { $st = $db->rawQuery("SELECT GET_LOCK('" . $lock . "', 5)"); $locked = (int)$st->fetchColumn() === 1; $st->closeCursor(); }
+                elseif (!$db->inTransaction()) { $db->rawExec('BEGIN IMMEDIATE'); $own = true; }
+                $prev = (string)($db->query('SELECT row_hash FROM admin_audit ORDER BY id DESC LIMIT 1')->fetchColumn() ?: '');
+                $h = log_audit_hash($prev, $r);
+                $db->prepare('INSERT INTO admin_audit (ts, area, action, actor_id, actor, target, result, level, detail, nsfw, prev_hash, row_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                   ->execute([$r['ts'], $r['area'], $r['action'], $r['actor_id'], $r['actor'], $r['target'], $r['result'], $r['level'], $r['detail'], $r['nsfw'], $prev, $h]);
+                $id = (int)$db->lastInsertId();
+                if ($own) { $db->rawExec('COMMIT'); $own = false; }
+                if ($locked) { $db->rawQuery("SELECT RELEASE_LOCK('" . $lock . "')")->closeCursor(); $locked = false; }
+                log_queue('audit', $id, $r);
+                return $id;
+            } catch (Throwable $e) {
+                if ($own) { try { $db->rawExec('ROLLBACK'); } catch (Throwable $x) { /* schon zu */ } }
+                if ($locked) { try { $db->rawQuery("SELECT RELEASE_LOCK('" . $lock . "')")->closeCursor(); } catch (Throwable $x) { /* egal */ } }
+                usleep(random_int(5000, 40000) * ($try + 1));   // Konflikt (anderer Schreiber war schneller) oder Datei gesperrt → neu lesen
+            }
+        }
+    } catch (Throwable $e) { /* Protokoll darf nie die Seite stoppen */ }
+    return 0;
 }
 
 /** Kette des Audit-Logs prüfen → ['ok' => bool, 'rows' => n, 'bad' => erste auffällige id oder 0] */

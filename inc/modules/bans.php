@@ -16,8 +16,10 @@
  *   Mailcow/Panel folgen active = 0 beim nächsten Abgleich (gesperrt, nicht gelöscht); Fediverse-Profil der Webseite aus.
  *   Nexus: nexus_accounts.banned = 1 (auch wenn es das Konto noch nicht gibt), 18+ aus, Geräte-Tokens entfernt.
  *   Discord: Auftrag „ban“ an den Bot (botlink_call, Warteschlange ban_jobs mit Wiederholung).
- *   Mastodon: Auftrag „suspend“ für das Root-Script (tools/bans.php export|ack, Block „gn-bann“); bei dauerhaftem Bann zusätzlich
- *   „delete“ nach der eingestellten Frist (Vorgabe 30 Tage, 0 = nie) – bei zeitlichen Sperren wird in Mastodon nie gelöscht.
+ *   Mastodon: Auftrag „suspend“ mit Löschdatum für das Root-Script (tools/bans.php export|ack, Block „gn-bann“ → mstdn_account_suspend
+ *   SUB GRUND YYYY-MM-DD|nie). Dauerhafter Bann: Datum = „dauerhaft seit“ + Frist (Vorgabe 30 Tage, 0 = nie); zeitliche Sperre: immer „nie“.
+ *   Gelöscht wird in Mastodon vom Mastodon-Block selbst (mstdn_account_delete_due), wenn das Datum erreicht ist. Ändert sich das Datum
+ *   (Frist geändert, Sperre dauerhaft geworden), wird „suspend“ mit dem neuen Datum erneut geschickt – der Hook aktualisiert nur das Datum.
  * Aufheben stellt alles wieder her (active, Nexus, Discord-Unban, Mastodon-Entsperren) – außer Beweisen (Bann-Protokoll, Notizen)
  * und widerrufenen Tokens (die Person meldet sich neu an). Geschützt: Besitzerin, man selbst, Admins nur durch Admins.
  * Jeder Schritt steht im Bann-Protokoll (ban_log), im Ereignis-Log und – bei Personen als Auslöser – im Audit-Log (inc/core/logs.php).
@@ -27,15 +29,17 @@ require_once __DIR__ . '/../core/logs.php';
 final class BanError extends RuntimeException {}
 
 /** Null-Toleranz-Gründe: immer dauerhaft */
-const BAN_ZERO_TOLERANCE = [
-    'minors'    => 'Gefährdung oder Sexualisierung Minderjähriger',
-    'violence'  => 'Gewaltandrohung, Terror oder Aufruf zu Gewalt',
-    'extortion' => 'Erpressung, Sextortion oder Doxxing',
-    'illegal'   => 'Illegale Inhalte oder Handel mit verbotenen Gütern',
+const BAN_ZERO_TOLERANCE = [   // Besitzerin, 2026-12-04
+    'discrimination' => 'Diskriminierung',
+    'extremism'      => 'Extremismus (in jeder Form)',
+    'minors'         => 'Sexualisierung von Minderjährigen',
+    'fraud'          => 'Betrug/Scam',
 ];
 const BAN_CATEGORIES = BAN_ZERO_TOLERANCE + [
-    'harassment' => 'Belästigung oder Hassrede',
-    'spam'       => 'Spam, Betrug oder Phishing',
+    'harassment' => 'Belästigung',
+    'threats'    => 'Bedrohung oder Gewaltandrohung',
+    'doxxing'    => 'Doxxing oder Erpressung',
+    'spam'       => 'Spam',
     'evasion'    => 'Bann-Umgehung',
     'rules'      => 'Wiederholte Regelverstöße',
     'other'      => 'Sonstiges',
@@ -136,12 +140,14 @@ function ban_end_from(string $preset, string $until, int $from): int {
 function ban_job_add(int $banId, string $target, string $action, string $ref, array $payload = [], int $due = 0): void {
     $now = ban_now();
     // Gegenläufige offene Aufträge für dasselbe Ziel schließen (z. B. „unsuspend“ nach „suspend“, das noch nicht lief)
-    $cancel = ['suspend' => ['unsuspend'], 'unsuspend' => ['suspend', 'delete'], 'ban' => ['unban'], 'unban' => ['ban']][$action] ?? [];
+    $cancel = ['suspend' => ['unsuspend'], 'unsuspend' => ['suspend'], 'ban' => ['unban'], 'unban' => ['ban']][$action] ?? [];
     if ($cancel) site_db()->prepare("UPDATE ban_jobs SET done = ?, err = 'überholt' WHERE done = 0 AND target = ? AND ref = ? AND action IN ('" . implode("','", $cancel) . "')")->execute([$now, $target, $ref]);
     site_db()->prepare('INSERT INTO ban_jobs (ban_id, target, action, ref, payload, due, created) VALUES (?, ?, ?, ?, ?, ?, ?)')
              ->execute([$banId, $target, $action, $ref, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $due ?: $now, $now]);
 }
 /** Mastodon-Löschzeitpunkt eines Banns (0 = nie): nur dauerhaft, ab perm_since + Frist */
+/** Löschdatum für den Mastodon-Hook: YYYY-MM-DD oder „nie“ */
+function ban_mstdn_delete_date(int $at): string { return $at > 0 ? date('Y-m-d', $at) : 'nie'; }
 function ban_mstdn_delete_at(array $b): int {
     $d = ban_mstdn_days();
     return ($b['kind'] === 'perm' && $d > 0) ? (int)$b['perm_since'] + $d * 86400 : 0;
@@ -151,10 +157,9 @@ function ban_mstdn_delete_at(array $b): int {
 function ban_mstdn_on(): bool { return setting('mastodon_oidc_client', '') !== ''; }
 function ban_mstdn_suspend(array $b, int $uid): void {
     if (!ban_mstdn_on()) return;
-    $del = ban_mstdn_delete_at($b);
-    ban_job_add((int)$b['id'], 'mastodon', 'suspend', (string)$uid, ['reason' => ban_short_reason($b), 'delete_at' => $del]);
-    site_db()->prepare("UPDATE ban_jobs SET done = ?, err = 'neu geplant' WHERE done = 0 AND target = 'mastodon' AND action = 'delete' AND ref = ?")->execute([ban_now(), (string)$uid]);
-    if ($del > 0) ban_job_add((int)$b['id'], 'mastodon', 'delete', (string)$uid, ['delete_at' => $del], $del);
+    // ein noch offener älterer „suspend“ für dasselbe Konto wird durch den neuen (mit aktuellem Löschdatum) ersetzt
+    site_db()->prepare("UPDATE ban_jobs SET done = ?, err = 'überholt' WHERE done = 0 AND target = 'mastodon' AND action = 'suspend' AND ref = ?")->execute([ban_now(), (string)$uid]);
+    ban_job_add((int)$b['id'], 'mastodon', 'suspend', (string)$uid, ['reason' => ban_short_reason($b), 'delete_at' => ban_mstdn_delete_at($b)]);
 }
 function ban_short_reason(array $b): string {
     return mb_substr('GhostNode: ' . (BAN_CATEGORIES[$b['category']] ?? 'Bann') . ($b['kind'] === 'temp' ? ' (bis ' . date('d.m.Y H:i', (int)$b['end_at']) . ')' : ''), 0, 200);
@@ -445,27 +450,18 @@ function ban_appeal_decide(?array $actor, int $id, bool $accept, string $answer)
     return $accept ? ban_lift($actor, $id, 'Einspruch angenommen: ' . $answer) : 'Einspruch abgelehnt.';
 }
 
-/** Mastodon-Löschfrist ändern (Zentrale): offene Lösch-Aufträge werden neu geplant bzw. bei 0 geschlossen */
+/** Mastodon-Löschfrist ändern (Zentrale): für alle aktiven dauerhaften Banne „suspend“ mit dem neuen Löschdatum erneut schicken */
 function ban_set_mstdn_days(?array $actor, int $days): string {
     $actor = ban_guard_actor($actor);
     $days = max(0, min(3650, $days));
     $old = ban_mstdn_days();
     if ($days === $old) return 'Unverändert.';
     set_setting('ban_mstdn_delete_days', (string)$days);
-    $db = site_db(); $n = 0;
-    foreach ($db->query("SELECT * FROM ban_jobs WHERE done = 0 AND target = 'mastodon' AND action = 'delete'")->fetchAll(PDO::FETCH_ASSOC) as $j) {
-        $b = ban_get((int)$j['ban_id']);
-        if (!$b) continue;
-        if ($days === 0) { $db->prepare("UPDATE ban_jobs SET done = ?, err = 'Frist aus (0 = nie)' WHERE id = ?")->execute([ban_now(), (int)$j['id']]); $n++; continue; }
-        $due = (int)$b['perm_since'] + $days * 86400;
-        $db->prepare('UPDATE ban_jobs SET due = ?, payload = ? WHERE id = ?')->execute([$due, json_encode(['delete_at' => $due]), (int)$j['id']]); $n++;
-    }
-    if ($old === 0 && $days > 0 && ban_mstdn_on()) {   // vorher „nie“: für aktive dauerhafte Banne jetzt planen
-        foreach ($db->query("SELECT * FROM bans WHERE state = 'active' AND kind = 'perm'")->fetchAll(PDO::FETCH_ASSOC) as $b)
-            foreach (ban_links((int)$b['id']) as $l) if (in_array($l['kind'], ['user', 'alt'], true)) { ban_job_add((int)$b['id'], 'mastodon', 'delete', (string)$l['value'], ['delete_at' => (int)$b['perm_since'] + $days * 86400], (int)$b['perm_since'] + $days * 86400); $n++; }
-    }
-    log_record('bann', 'Mastodon-Löschfrist nach Bann geändert', ['actor_id' => (int)$actor['id'], 'actor' => (string)$actor['username'], 'detail' => $old . ' → ' . $days . ' Tage (0 = nie) · ' . $n . ' Auftrag/Aufträge angepasst', 'level' => 'warn']);
-    return 'Frist gespeichert: ' . ($days ? $days . ' Tage' : 'nie automatisch löschen') . ' (' . $n . ' Auftrag/Aufträge angepasst).';
+    $n = 0;
+    if (ban_mstdn_on()) foreach (site_db()->query("SELECT * FROM bans WHERE state = 'active' AND kind = 'perm'")->fetchAll(PDO::FETCH_ASSOC) as $b)
+        foreach (ban_links((int)$b['id']) as $l) if (in_array($l['kind'], ['user', 'alt'], true)) { ban_mstdn_suspend($b, (int)$l['value']); $n++; }
+    log_record('bann', 'Mastodon-Löschfrist nach Bann geändert', ['actor_id' => (int)$actor['id'], 'actor' => (string)$actor['username'], 'detail' => $old . ' → ' . $days . ' Tage (0 = nie) · ' . $n . ' Konto/Konten mit neuem Löschdatum', 'level' => 'warn']);
+    return 'Frist gespeichert: ' . ($days ? $days . ' Tage' : 'nie automatisch löschen') . ' (' . $n . ' Konto/Konten mit neuem Löschdatum).';
 }
 
 // ---------------------------------------------------------------- Aufgabe + Aufträge
@@ -517,7 +513,7 @@ function ban_mstdn_export(int $limit = 50): array {
         if (!preg_match('/^\d{1,12}$/', (string)$j['ref'])) continue;
         $p = json_decode((string)$j['payload'], true) ?: [];
         $reason = preg_replace('/[^\p{L}\p{N} .,:()\-+]/u', '', (string)($p['reason'] ?? ''));
-        $out[] = ['id' => (int)$j['id'], 'action' => (string)$j['action'], 'sub' => (string)$j['ref'], 'reason' => mb_substr($reason, 0, 200), 'delete_at' => (int)($p['delete_at'] ?? 0)];
+        $out[] = ['id' => (int)$j['id'], 'action' => (string)$j['action'], 'sub' => (string)$j['ref'], 'reason' => mb_substr($reason, 0, 200), 'delete' => $j['action'] === 'suspend' ? ban_mstdn_delete_date((int)($p['delete_at'] ?? 0)) : 'nie'];
     }
     return $out;
 }
@@ -530,9 +526,10 @@ function ban_mstdn_ack(array $in): array {
         if (!($j = $st->fetch(PDO::FETCH_ASSOC))) continue;
         $db->prepare("UPDATE ban_jobs SET done = ?, err = '' WHERE id = ?")->execute([$now, (int)$id]);
         $ok++;
-        $what = ['suspend' => 'Mastodon-Konto gesperrt', 'unsuspend' => 'Mastodon-Konto entsperrt', 'delete' => 'Mastodon-Konto gelöscht (Frist abgelaufen)'][$j['action']] ?? 'Mastodon';
+        $p = json_decode((string)$j['payload'], true) ?: [];
+        $what = ['suspend' => 'Mastodon-Konto gesperrt (Löschung: ' . ban_mstdn_delete_date((int)($p['delete_at'] ?? 0)) . ')', 'unsuspend' => 'Mastodon-Konto entsperrt'][$j['action']] ?? 'Mastodon';
         ban_log_add((int)$j['ban_id'], null, $what, 'Konto #' . $j['ref']);
-        log_event('mastodon', $what, ['actor' => 'ghostnode-root', 'target' => 'Konto #' . $j['ref'] . ' · Bann #' . (int)$j['ban_id'], 'level' => $j['action'] === 'delete' ? 'warn' : 'info']);
+        log_event('mastodon', $what, ['actor' => 'ghostnode-root', 'target' => 'Konto #' . $j['ref'] . ' · Bann #' . (int)$j['ban_id'], 'level' => 'info']);
     }
     foreach ((array)($in['failed'] ?? []) as $id => $msg) {
         if (!ctype_digit((string)$id)) continue;

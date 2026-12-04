@@ -1421,12 +1421,13 @@ Interne Notiz / Beweise (sieht nur das Team, bleibt nach dem Aufheben)	Internal 
 🚫 Bannen / sperren	🚫 Ban / suspend	🚫 Bannir / suspendre	🚫 BAN／一時停止
 Null-Toleranz (immer dauerhaft)	Zero tolerance (always permanent)	Tolérance zéro (toujours définitif)	ゼロトレランス（常に永久）
 Weitere Gründe	Other reasons	Autres motifs	その他の理由
-Gefährdung oder Sexualisierung Minderjähriger	Endangering or sexualising minors	Mise en danger ou sexualisation de mineurs	未成年者の危険化または性的対象化
-Gewaltandrohung, Terror oder Aufruf zu Gewalt	Threats of violence, terrorism or incitement to violence	Menaces de violence, terrorisme ou appel à la violence	暴力の脅迫、テロ、暴力の扇動
-Erpressung, Sextortion oder Doxxing	Extortion, sextortion or doxxing	Extorsion, sextorsion ou doxxing	恐喝、セクストーション、晒し行為
-Illegale Inhalte oder Handel mit verbotenen Gütern	Illegal content or trade in prohibited goods	Contenus illégaux ou commerce de biens interdits	違法コンテンツまたは禁制品の取引
-Belästigung oder Hassrede	Harassment or hate speech	Harcèlement ou discours haineux	嫌がらせまたはヘイトスピーチ
-Spam, Betrug oder Phishing	Spam, fraud or phishing	Spam, fraude ou hameçonnage	スパム、詐欺、フィッシング
+Diskriminierung	Discrimination	Discrimination	差別
+Extremismus (in jeder Form)	Extremism (in any form)	Extrémisme (sous toutes ses formes)	過激主義（あらゆる形態）
+Sexualisierung von Minderjährigen	Sexualisation of minors	Sexualisation de mineurs	未成年者の性的対象化
+Betrug/Scam	Fraud/scam	Fraude/arnaque	詐欺
+Belästigung	Harassment	Harcèlement	嫌がらせ
+Bedrohung oder Gewaltandrohung	Threats or threats of violence	Menaces ou menaces de violence	脅迫または暴力の脅し
+Doxxing oder Erpressung	Doxxing or extortion	Doxxing ou extorsion	晒し行為または恐喝
 Bann-Umgehung	Ban evasion	Contournement de bannissement	BAN 回避
 Wiederholte Regelverstöße	Repeated rule violations	Infractions répétées aux règles	繰り返しの規約違反
 Mastodon-Daten löschen nach (Tage, 0 = nie)	Delete Mastodon data after (days, 0 = never)	Supprimer les données Mastodon après (jours, 0 = jamais)	Mastodon のデータを削除するまで（日数、0 = しない）

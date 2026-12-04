@@ -36,12 +36,10 @@ hooks() {
     mstdn_account_suspend() { printf 'suspend|%s|%s|%s\n' "$1" "$2" "$3" >> "$T/hooks"; [ ! -e "$T/m-kaputt" ]; }
     mstdn_account_unsuspend() { printf 'unsuspend|%s\n' "$1" >> "$T/hooks"; [ ! -e "$T/m-kaputt" ]; }
 }
-hookdel() { mstdn_account_delete() { printf 'delete|%s\n' "$1" >> "$T/hooks"; return 0; }; }
 reset() { rm -f "$T/hooks" "$T/ack.json" "$T/export.calls" "$T/m-kaputt" "$T/web-weg"; : > "$OUT"; }
-PAST=$(( $(date +%s) - 100 )); FUT=$(( $(date +%s) + 86400 ))
 
 # ---- ohne Webseite-Rolle / ohne Mastodon / ohne Hooks: nichts
-echo '{"v":1,"jobs":[{"id":1,"action":"suspend","sub":"12","reason":"GhostNode: Spam","delete_at":0}]}' > "$T/export.json"
+echo '{"v":1,"jobs":[{"id":1,"action":"suspend","sub":"12","reason":"GhostNode: Spam","delete":"nie"}]}' > "$T/export.json"
 WANT="bot"; reset; bann_sync full; is "$?" 0 "ohne Webseite: nichts zu tun"; t "$(no "$T/export.calls")" "ohne Webseite: kein Export"
 WANT="web"; reset; bann_sync full; is "$?" 0 "ohne Mastodon: nichts zu tun"; t "$(no "$T/export.calls")" "ohne Mastodon: kein Export"
 : > "$MSTDN_CONF"
@@ -52,34 +50,32 @@ grep -q "WARN Bann: Mastodon-Hooks" "$OUT"; t $(( $? == 0 )) "Hooks fehlen: Warn
 # ---- normaler Lauf
 hooks
 EVIL='GhostNode: Bann $(touch '"$T"'/boese); rm -rf / `id`'
-python3 -I -c 'import json,sys; t=int(sys.argv[2]); p=int(sys.argv[3]); print(json.dumps({"v":1,"jobs":[
- {"id":5,"action":"suspend","sub":"12","reason":"GhostNode: Spam (bis 05.12.2026 10:00)","delete_at":0},
- {"id":6,"action":"suspend","sub":"13","reason":sys.argv[1],"delete_at":t},
- {"id":7,"action":"unsuspend","sub":"14","reason":"","delete_at":0},
- {"id":8,"action":"delete","sub":"15","reason":"","delete_at":p},
- {"id":9,"action":"delete","sub":"16","reason":"","delete_at":t}]}))' "$EVIL" "$FUT" "$PAST" > "$T/export.json"
+python3 -I -c 'import json,sys; print(json.dumps({"v":1,"jobs":[
+ {"id":5,"action":"suspend","sub":"12","reason":"GhostNode: Spam (bis 05.12.2026 10:00)","delete":"nie"},
+ {"id":6,"action":"suspend","sub":"13","reason":sys.argv[1],"delete":"2027-01-03"},
+ {"id":7,"action":"unsuspend","sub":"14","reason":"","delete":"nie"}]}))' "$EVIL" > "$T/export.json"
 reset; bann_sync full; rc=$?
-is "$(grep -c '' "$T/hooks")" 3 "drei Hooks aufgerufen (ohne Lösch-Hook keine Löschung, vor der Frist nie)"
-grep -qx 'suspend|12|GhostNode: Spam (bis 05.12.2026 10:00)|0' "$T/hooks"; t $(( $? == 0 )) "sperren: sub, Grund, Löschdatum 0 (zeitliche Sperre)"
-grep -q "^suspend|13|GhostNode: Bann (touch .*rm -rf  id|$FUT\$" "$T/hooks"; t $(( $? == 0 )) "Grund bereinigt (kein \$, ;, Backtick, Slash) + Löschdatum weitergegeben"
+is "$(grep -c '' "$T/hooks")" 3 "drei Hooks aufgerufen"
+grep -qx 'suspend|12|GhostNode: Spam (bis 05.12.2026 10:00)|nie' "$T/hooks"; t $(( $? == 0 )) "sperren: sub, Grund, Löschdatum „nie“ (zeitliche Sperre)"
+grep -q "^suspend|13|GhostNode: Bann (touch .*rm -rf  id|2027-01-03\$" "$T/hooks"; t $(( $? == 0 )) "Grund bereinigt (kein \$, ;, Backtick, Slash) + Löschdatum YYYY-MM-DD als 3. Argument"
 t "$(no "$T/boese")" "nichts aus dem Grund wurde ausgeführt"
 grep -qx 'unsuspend|14' "$T/hooks"; t $(( $? == 0 )) "entsperren"
-grep -q '^delete|' "$T/hooks"; t $(( $? != 0 )) "Lösch-Hook fehlt: nicht gelöscht"
-python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if sorted(d["done"])==[5,6,7] and "8" in d["failed"] and "9" not in d["failed"] and 9 not in d["done"] else 1)' "$T/ack.json"
-t $(( $? == 0 )) "Rückmeldung: 5,6,7 erledigt, 8 fehlgeschlagen (Hook fehlt), 9 bleibt offen"
-is "$rc" 1 "Lauf mit Fehler → Exit 1"
-hookdel
-reset; bann_sync full; rc=$?
-grep -qx 'delete|15' "$T/hooks"; t $(( $? == 0 )) "Löschung nach Ablauf der Frist"
-grep -q '^delete|16' "$T/hooks"; t $(( $? != 0 )) "nie vor dem Löschdatum"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if sorted(d["done"])==[5,6,7] and not d["failed"] else 1)' "$T/ack.json"
+t $(( $? == 0 )) "Rückmeldung: 5,6,7 erledigt"
 is "$rc" 0 "alles erledigt → Exit 0"
-touch "$T/m-kaputt"; bann_sync full
+touch "$T/m-kaputt"; bann_sync full; rc=$?
 python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if 5 not in d["done"] and "5" in d["failed"] and "7" in d["failed"] else 1)' "$T/ack.json"
 t $(( $? == 0 )) "Mastodon klemmt: als fehlgeschlagen gemeldet (Webseite wiederholt)"
+is "$rc" 1 "Lauf mit Fehler → Exit 1"
+# Hooks des Mastodon-Blocks wie gebaut: 3. Argument = Löschdatum, erneutes Sperren aktualisiert nur das Datum, Löschung macht der Mastodon-Block
+grep -q '^mstdn_account_suspend() {' "$SCRIPT" && grep -q '^mstdn_account_unsuspend() {' "$SCRIPT" && grep -q '^mstdn_account_delete_due() {' "$SCRIPT"; t $(( $? == 0 )) "Mastodon-Block: suspend/unsuspend/delete_due vorhanden"
+grep -q 'a.suspend!(origin: :local) unless a.suspended?' "$SCRIPT" && grep -q 's\[a\[1\]\] = {"since": int(a\[2\]), "delete_after": a\[3\]' "$SCRIPT"; t $(( $? == 0 )) "erneutes Sperren: nur Datum aktualisiert (kein zweites suspend!)"
+sed -n '/^# >>> gn-bann/,/^# <<< gn-bann/p' "$SCRIPT" | grep -v '^#' | grep -q 'mstdn_account_delete\b'; t $(( $? != 0 )) "gn-bann löscht nie selbst"
 
 # ---- ungültige Antworten
-for bad in '{"v":2,"jobs":[]}' '{"v":1,"jobs":[{"id":1,"action":"suspend","sub":"1; rm -rf /","reason":"x","delete_at":0}]}' \
-           '{"v":1,"jobs":[{"id":"1","action":"suspend","sub":"1","reason":"x","delete_at":0}]}' '{"v":1,"jobs":[{"id":1,"action":"purge","sub":"1","reason":"x","delete_at":0}]}' 'kein json'; do
+for bad in '{"v":2,"jobs":[]}' '{"v":1,"jobs":[{"id":1,"action":"suspend","sub":"1; rm -rf /","reason":"x","delete":"nie"}]}' \
+           '{"v":1,"jobs":[{"id":"1","action":"suspend","sub":"1","reason":"x","delete":"nie"}]}' '{"v":1,"jobs":[{"id":1,"action":"delete","sub":"1","reason":"x","delete":"nie"}]}' \
+           '{"v":1,"jobs":[{"id":1,"action":"suspend","sub":"1","reason":"x","delete":"2027-01-03; rm"}]}' '{"v":1,"jobs":[{"id":1,"action":"suspend","sub":"1","reason":"x","delete":0}]}' 'kein json'; do
     printf '%s' "$bad" > "$T/export.json"; reset; bann_sync full; rc=$?
     t $(( rc == 1 && $(no "$T/hooks" "$T/ack.json") == 1 )) "ungültige Liste abgelehnt, nichts ausgeführt: ${bad:0:40}"
 done

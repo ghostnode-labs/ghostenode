@@ -521,6 +521,7 @@ function site_migrate(PDO $db): void {
                 row_hash  TEXT NOT NULL DEFAULT ''
             );
             CREATE INDEX IF NOT EXISTS idx_admin_audit_ts ON admin_audit(ts);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_audit_chain ON admin_audit(prev_hash);
             CREATE TABLE IF NOT EXISTS log_outbox (
                 id        INTEGER PRIMARY KEY AUTOINCREMENT,
                 stream    TEXT NOT NULL DEFAULT 'event',

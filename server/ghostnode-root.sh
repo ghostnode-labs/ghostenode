@@ -246,7 +246,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update bot check bericht crons backup cloud mailcow secrets bungie socialapi certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican bann mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
+        COMPREPLY=($(compgen -W "update bot check bann bericht crons backup cloud mailcow secrets bungie socialapi certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid install cli help" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten zurueck logs remove" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -4931,12 +4931,12 @@ avs_cmd() {   # ghostnode avatare [status|sync|auto]
 
 # >>> gn-bann (9.6 GhostNode-Bann → Mastodon – Tests: tools/tests/bann_root_test.sh)
 # Die Webseite (inc/modules/bans.php) führt EINE Bann-Liste für alle Dienste. Für Mastodon legt sie Aufträge an (sperren, entsperren,
-# löschen nach der Frist – nur bei dauerhaftem Bann, Frist in der Zentrale, 0 = nie); hier werden sie abgeholt und ausgeführt:
-#   php tools/bans.php export  → fällige Aufträge {id, action suspend|unsuspend|delete, sub = Konto-Nummer (OIDC-„sub“), reason, delete_at}
-#   Ausführung über die Mastodon-Hooks aus dem Mastodon-Block (eigener Agent, daher nur mit declare -F):
-#     mstdn_account_suspend SUB GRUND LOESCHDATUM   (Mastodons eigener Löschauftrag wird dabei entfernt; LOESCHDATUM nur zur Info, 0 = nie)
+# mit Löschdatum – nur bei dauerhaftem Bann, Frist in der Zentrale, 0 = nie); hier werden sie abgeholt und ausgeführt:
+#   php tools/bans.php export  → fällige Aufträge {id, action suspend|unsuspend, sub = Konto-Nummer (OIDC-„sub“), reason, delete = YYYY-MM-DD|nie}
+#   Ausführung über die Hooks aus dem Mastodon-Block (nur mit declare -F):
+#     mstdn_account_suspend SUB GRUND YYYY-MM-DD|nie   (entfernt Mastodons eigenen Löschauftrag; erneuter Aufruf aktualisiert nur das Datum)
 #     mstdn_account_unsuspend SUB
-#     mstdn_account_delete SUB                      (erst, wenn die Webseite den Auftrag nach Ablauf der Frist herausgibt)
+#   Gelöscht wird vom Mastodon-Block selbst (mstdn_account_delete_due im Agent), sobald das Datum erreicht ist – nicht hier.
 #   php tools/bans.php ack < {"done":[…],"failed":{id:"Meldung"}} – Fehler wiederholt die Webseite mit wachsender Wartezeit.
 # Fehlen die Hooks noch, bleibt alles offen (nichts wird als erledigt gemeldet). Ohne Mastodon legt die Webseite keine Aufträge an.
 # Läuft mit „ghostnode bann sync“ und jede Minute über den Agent („auto“). Grund und Nummern werden streng geprüft, nie über eval.
@@ -4947,9 +4947,9 @@ bann_log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$BANN_LOG" 2>/dev/null
 bann_web_tool() { (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/bans.php" "$@"); }
 bann_web_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/bans.php" ]; }
 bann_hooks_ok() { declare -F mstdn_account_suspend >/dev/null && declare -F mstdn_account_unsuspend >/dev/null; }
-# Python-Helfer: jobs N → Zeilen „id<TAB>aktion<TAB>sub<TAB>löschdatum<TAB>grund“ (Exit 1 = ungültige Liste) · ack DONE FAILED → JSON für „ack“
+# Python-Helfer: jobs N → Zeilen „id<TAB>aktion<TAB>sub<TAB>YYYY-MM-DD|nie<TAB>grund“ (Exit 1 = ungültige Liste) · ack DONE FAILED → JSON für „ack“
 BANN_PY='import sys, json, re
-SUB = re.compile(r"[0-9]{1,12}"); ACT = {"suspend", "unsuspend", "delete"}; BAD = re.compile(r"[^0-9A-Za-zÄÖÜäöüß .,:()+\-]")
+SUB = re.compile(r"[0-9]{1,12}"); ACT = {"suspend", "unsuspend"}; DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|nie"); BAD = re.compile(r"[^0-9A-Za-zÄÖÜäöüß .,:()+\-]")
 c = sys.argv[1]
 try:
     if c == "jobs":
@@ -4957,9 +4957,9 @@ try:
         if not isinstance(d, dict) or d.get("v") != 1 or not isinstance(d.get("jobs"), list): raise ValueError("Liste")
         for j in d["jobs"][:int(sys.argv[2])]:
             if not isinstance(j, dict) or not isinstance(j.get("id"), int) or j["id"] <= 0 or j.get("action") not in ACT: raise ValueError("Eintrag")
-            if not isinstance(j.get("sub"), str) or not SUB.fullmatch(j["sub"]) or not isinstance(j.get("delete_at", 0), int): raise ValueError("Eintrag")
+            if not isinstance(j.get("sub"), str) or not SUB.fullmatch(j["sub"]) or not isinstance(j.get("delete"), str) or not DAY.fullmatch(j["delete"]): raise ValueError("Eintrag")
             r = BAD.sub("", str(j.get("reason", "")))[:200].strip() or "GhostNode-Bann"
-            print("%d\t%s\t%s\t%d\t%s" % (j["id"], j["action"], j["sub"], max(0, j.get("delete_at", 0)), r))
+            print("%d\t%s\t%s\t%s\t%s" % (j["id"], j["action"], j["sub"], j["delete"], r))
     elif c == "ack":
         done = [int(x) for x in sys.argv[2].split()] if sys.argv[2].strip() else []
         failed = {}
@@ -4986,16 +4986,11 @@ bann_sync() {   # bann_sync auto|full → 0 ok, 1 Fehler
     : > "$d/failed"
     mstdn_load
     while IFS=$'\t' read -r id act sub del reason; do
-        [[ "$id" =~ ^[0-9]+$ && "$sub" =~ ^[0-9]{1,12}$ && "$del" =~ ^[0-9]+$ ]] || continue
+        [[ "$id" =~ ^[0-9]+$ && "$sub" =~ ^[0-9]{1,12}$ && "$del" =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2}|nie)$ ]] || continue
         n=$((n + 1))
         case "$act" in
-            suspend) if mstdn_account_suspend "$sub" "$reason" "$del" </dev/null >>"$BANN_LOG" 2>&1; then done+="$id "; bann_log "gesperrt #$sub (Löschung: $([ "$del" = 0 ] && echo nie || date -d "@$del" '+%F'))"; else echo "$id Sperren fehlgeschlagen" >> "$d/failed"; rc=1; fi ;;
+            suspend) if mstdn_account_suspend "$sub" "$reason" "$del" </dev/null >>"$BANN_LOG" 2>&1; then done+="$id "; bann_log "gesperrt #$sub (Löschung: $del)"; else echo "$id Sperren fehlgeschlagen" >> "$d/failed"; rc=1; fi ;;
             unsuspend) if mstdn_account_unsuspend "$sub" </dev/null >>"$BANN_LOG" 2>&1; then done+="$id "; bann_log "entsperrt #$sub"; else echo "$id Entsperren fehlgeschlagen" >> "$d/failed"; rc=1; fi ;;
-            delete)
-                if [ "$del" -gt 0 ] && [ "$del" -gt "$(date +%s)" ]; then continue; fi   # nie vor dem Löschdatum
-                if ! declare -F mstdn_account_delete >/dev/null; then echo "$id Lösch-Hook fehlt" >> "$d/failed"; rc=1
-                elif mstdn_account_delete "$sub" </dev/null >>"$BANN_LOG" 2>&1; then done+="$id "; bann_log "gelöscht #$sub (Frist abgelaufen)"
-                else echo "$id Löschen fehlgeschlagen" >> "$d/failed"; rc=1; fi ;;
         esac
     done < "$d/jobs.tsv"
     if [ "$n" -gt 0 ]; then

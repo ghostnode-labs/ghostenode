@@ -89,11 +89,10 @@ function admin_bans_view(): void {
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Stand & Einstellungen</span></div>'
         . '<dl class="bn-dl"><dt>Aktiv</dt><dd>' . $cnt("SELECT COUNT(*) FROM bans WHERE state = 'active' AND kind = 'perm'") . ' Banne · ' . $cnt("SELECT COUNT(*) FROM bans WHERE state = 'active' AND kind = 'temp'") . ' Sperren</dd>'
         . '<dt>Einsprüche</dt><dd>' . $cnt("SELECT COUNT(*) FROM bans WHERE appeal_state = 'open'") . ' offen</dd>'
-        . '<dt>Aufträge</dt><dd>Discord ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'discord'") . ' · Mastodon ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'mastodon' AND action <> 'delete'")
-        . ' · geplante Löschungen ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'mastodon' AND action = 'delete'") . '</dd></dl>'
+        . '<dt>Aufträge</dt><dd>Discord ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'discord'") . ' · Mastodon ' . $cnt("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'mastodon'") . '</dd></dl>'
         . $form('ban_settings', 0, 'bn-inline') . '<label class="muted small" style="display:flex;flex-direction:column;gap:4px">Mastodon-Daten löschen nach (Tage, 0 = nie)<input type="number" name="days" min="0" max="3650" value="' . $days . '" style="width:120px"></label><button class="btn">Speichern</button></form>'
         . '<p class="muted small">Gilt nur für dauerhafte Banne, ab dem Zeitpunkt, an dem ein Bann dauerhaft wurde. Mastodons eigener Löschauftrag wird beim Sperren entfernt; '
-        . 'gelöscht wird erst, wenn der Abgleich auf dem Server (<code>ghostnode bann sync</code>, jede Minute) die Frist erreicht. Änderungen stehen im Audit-Log.</p></div>';
+        . 'das Löschdatum geht mit der Sperre an Mastodon, gelöscht wird dort automatisch, sobald es erreicht ist. Eine geänderte Frist gilt sofort für alle aktiven Banne. Änderungen stehen im Audit-Log.</p></div>';
 
     // Liste
     $state = in_array($_GET['state'] ?? '', ['active', 'appeals', 'lifted', 'expired', 'all'], true) ? (string)$_GET['state'] : 'active';
@@ -167,7 +166,7 @@ function admin_bans_detail(array $b, callable $form, callable $dt, callable $cat
 
     $jobs = ban_jobs_open($id);
     echo '<div class="sz-m"><b>Offene Aufträge</b>' . (!$jobs ? '<p class="muted small">Keine.</p>' : '<ul class="bn-log">');
-    foreach ($jobs as $j) echo '<li>' . $h(ucfirst($j['target']) . ': ' . $j['action'] . ($j['action'] === 'delete' ? ' am ' . $dt($j['due']) : '') . ($j['tries'] ? ' · ' . $j['tries'] . ' Versuch(e)' : '') . ($j['err'] !== '' ? ' · ' . $j['err'] : '')) . '</li>';
+    foreach ($jobs as $j) echo '<li>' . $h(ucfirst($j['target']) . ': ' . $j['action'] . ($j['target'] === 'mastodon' && $j['action'] === 'suspend' ? ' (Löschung: ' . ban_mstdn_delete_date((int)(json_decode((string)$j['payload'], true)['delete_at'] ?? 0)) . ')' : '') . ($j['tries'] ? ' · ' . $j['tries'] . ' Versuch(e)' : '') . ($j['err'] !== '' ? ' · ' . $j['err'] : '')) . '</li>';
     echo ($jobs ? '</ul>' : '') . '</div>';
     echo '<div class="sz-m"><b>Bann-Protokoll</b><ul class="bn-log">';
     foreach (ban_log_rows($id) as $r) echo '<li><small class="muted">' . $h($dt($r['ts'])) . '</small> <b>' . $h($r['action']) . '</b> · <span data-no-i18n>' . $h($r['actor']) . ($r['detail'] !== '' ? ' – ' . $r['detail'] : '') . '</span></li>';

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * 9.6 GhostNode-Bann → Mastodon – nur für ghostnode-root.sh (Kommandozeile, als Benutzer der Webseite; Block „gn-bann“).
- *   php tools/bans.php export            → {"v":1,"jobs":[{"id":N,"action":"suspend|unsuspend|delete","sub":"<Konto-Nummer>","reason":"…","delete_at":Zeit}]}
- *        nur fällige, offene Aufträge (Löschungen erst ab ihrem Zeitpunkt); sub = OIDC-„sub“ = Konto-Nummer der Webseite
+ *   php tools/bans.php export            → {"v":1,"jobs":[{"id":N,"action":"suspend|unsuspend","sub":"<Konto-Nummer>","reason":"…","delete":"YYYY-MM-DD|nie"}]}
+ *        nur fällige, offene Aufträge; sub = OIDC-„sub“ = Konto-Nummer der Webseite; delete = Löschdatum für Mastodon (nur dauerhafte Banne)
  *   php tools/bans.php ack < {"done":[id…],"failed":{"id":"Meldung"}}   → {"done":n,"failed":n} (Bann-Protokoll + Ereignis-Log)
  *   php tools/bans.php status            → {"active":n,"open":n,"delete_days":n}
  * Abgelaufene zeitliche Sperren hebt „export“ vorher auf (dann steht das Entsperren gleich mit in der Liste).

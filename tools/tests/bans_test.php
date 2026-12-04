@@ -115,9 +115,9 @@ unset($_SERVER['HTTP_AUTHORIZATION']);
 t((int)$nxb($VRC) === 1 && (int)nx_db()->query("SELECT COUNT(*) FROM nexus_devices WHERE vrc_id = '" . $VRC . "'")->fetchColumn() === 0, 'Nexus: gesperrt, Geräte abgemeldet');
 $jobs = $db->query('SELECT target, action, ref, payload, due FROM ban_jobs WHERE ban_id = ' . $B1 . ' AND done = 0 ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
 $jm = array_map(fn($j) => $j['target'] . ':' . $j['action'] . ':' . $j['ref'], $jobs);
-t(in_array('discord:ban:' . $DTG, $jm, true) && in_array('mastodon:suspend:' . $tgt, $jm, true) && !in_array('mastodon:delete:' . $tgt, $jm, true), 'Aufträge: Discord-Bann (ID vom Konto) + Mastodon sperren – bei zeitlicher Sperre nie löschen');
+t(in_array('discord:ban:' . $DTG, $jm, true) && in_array('mastodon:suspend:' . $tgt, $jm, true) && !preg_grep('/^mastodon:delete/', $jm), 'Aufträge: Discord-Bann (ID vom Konto) + Mastodon sperren – keine eigene Lösch-Art');
 $sp = json_decode($jobs[array_search('mastodon:suspend:' . $tgt, $jm)]['payload'], true);
-t((int)$sp['delete_at'] === 0 && strpos($sp['reason'], 'bis') !== false, 'Mastodon-Auftrag: delete_at = 0, Grund mit Ende');
+t((int)$sp['delete_at'] === 0 && strpos($sp['reason'], 'bis') !== false && ban_mstdn_export()[0]['delete'] === 'nie', 'zeitliche Sperre: Löschdatum „nie“, Grund mit Ende');
 t(!oidc_user_allowed(['req_perm' => ''], user_load($tgt)) && !oidc_user_allowed(['req_perm' => 'social.access'], user_load($tgt)) && oidc_user_allowed(['req_perm' => ''], user_load($oth)), 'OIDC: gebanntes Konto bekommt keine Anmeldung (auch ohne Recht der App)');
 t(ban_user_banned($tgt) && !ban_user_banned($oth) && $throws(fn() => ban_create($M, ['who' => '#' . $tgt, 'reason' => 'Nochmal bannen']), 'schon in Bann'), 'zweiter Bann für dasselbe Konto: abgelehnt');
 t((int)$one('SELECT COUNT(*) FROM ban_log WHERE ban_id = ?', [$B1]) >= 1 && (int)$one("SELECT COUNT(*) FROM admin_audit WHERE area = 'bann' AND action LIKE 'Sperre gesetzt%'") === 1
@@ -141,30 +141,28 @@ $r = ban_link_add($M, $B1, 'alt', 'alt' . $sfx);
 $b1 = ban_get($B1);
 t($b1['kind'] === 'perm' && (int)$b1['end_at'] === 0 && (int)$b1['perm_since'] >= $t0 && (int)$one('SELECT active FROM users WHERE id = ?', [$alt]) === 0 && strpos($r, 'dauerhaft') !== false, 'Zweitkonto verknüpft (Umgehung) → Bann dauerhaft, Zweitkonto gesperrt');
 t((int)$one("SELECT COUNT(*) FROM ban_links WHERE ban_id = ? AND kind = 'discord' AND value = ?", [$B1, $DALT]) === 1, 'Discord-ID des Zweitkontos automatisch verknüpft');
-$del = $db->query("SELECT due FROM ban_jobs WHERE ban_id = $B1 AND done = 0 AND target = 'mastodon' AND action = 'delete' AND ref = '" . $tgt . "'")->fetchColumn();
-t($del !== false && abs((int)$del - ((int)$b1['perm_since'] + 30 * 86400)) <= 2, 'dauerhaft → Mastodon-Löschung geplant: ab „dauerhaft seit“ + 30 Tage');
+$suspOf = function (string $sub) { foreach (ban_mstdn_export(200) as $j) if ($j['action'] === 'suspend' && $j['sub'] === $sub) return $j; return null; };
+$openSusp = fn(string $sub) => (int)$one("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND target = 'mastodon' AND action = 'suspend' AND ref = ?", [$sub]);
+t(($suspOf((string)$tgt)['delete'] ?? '') === date('Y-m-d', (int)$b1['perm_since'] + 30 * 86400) && $openSusp((string)$tgt) === 1, 'dauerhaft geworden → „suspend“ neu mit Löschdatum „dauerhaft seit“ + 30 Tage (alter Auftrag ersetzt)');
 t((int)$one("SELECT COUNT(*) FROM admin_audit WHERE action = 'Bann-Umgehung: Zweitkonto verknüpft'") === 1, 'Umgehung steht im Audit-Log');
 
 // ---------- Null-Toleranz ----------
 $B2 = ban_create($M, ['who' => '#' . $oth, 'kind' => 'temp', 'preset' => '1h', 'category' => 'minors', 'reason' => 'Null-Toleranz-Verstoß']);
 t(ban_get($B2)['kind'] === 'perm', 'Null-Toleranz-Grund: immer dauerhaft (auch wenn „zeitlich“ gewählt)');
+t(array_values(BAN_ZERO_TOLERANCE) === ['Diskriminierung', 'Extremismus (in jeder Form)', 'Sexualisierung von Minderjährigen', 'Betrug/Scam'] && !isset(BAN_ZERO_TOLERANCE['harassment']), 'Null-Toleranz = die vier Gründe der Besitzerin');
 
 // ---------- Mastodon-Frist + Export/Ack ----------
 $_POST = ['action' => 'ban_settings', 'tab' => 'bans'];
 $r = ban_set_mstdn_days($M, 0);
-t(ban_mstdn_days() === 0 && (int)$one("SELECT COUNT(*) FROM ban_jobs WHERE done = 0 AND action = 'delete'") === 0, 'Frist 0 = nie: geplante Löschungen geschlossen');
+t(ban_mstdn_days() === 0 && ($suspOf((string)$tgt)['delete'] ?? '') === 'nie' && ($suspOf((string)$alt)['delete'] ?? '') === 'nie' && $openSusp((string)$tgt) === 1, 'Frist 0 = nie: „suspend“ mit „nie“ neu geschickt');
 $r = ban_set_mstdn_days($M, 10);
-$due = (int)$one("SELECT due FROM ban_jobs WHERE done = 0 AND action = 'delete' AND ref = ?", [(string)$tgt]);
-t(ban_mstdn_days() === 10 && abs($due - ((int)ban_get($B1)['perm_since'] + 10 * 86400)) <= 2 && (int)$one("SELECT COUNT(*) FROM admin_audit WHERE action = 'Mastodon-Löschfrist nach Bann geändert'") === 2, 'Frist 10 Tage: Löschungen neu geplant, Änderung im Audit-Log');
+t(ban_mstdn_days() === 10 && ($suspOf((string)$tgt)['delete'] ?? '') === date('Y-m-d', (int)ban_get($B1)['perm_since'] + 10 * 86400) && ($suspOf((string)$oth)['delete'] ?? '') === date('Y-m-d', (int)ban_get($B2)['perm_since'] + 10 * 86400)
+    && (int)$one("SELECT COUNT(*) FROM admin_audit WHERE action = 'Mastodon-Löschfrist nach Bann geändert'") === 2, 'Frist 10 Tage: alle dauerhaften Banne mit neuem Datum, Änderung im Audit-Log');
 $ex = ban_mstdn_export();
 $acts = array_map(fn($j) => $j['action'] . ':' . $j['sub'], $ex);
-t(in_array('suspend:' . $tgt, $acts, true) && in_array('suspend:' . $alt, $acts, true) && in_array('suspend:' . $oth, $acts, true) && !preg_grep('/^delete:/', $acts), 'Export: Sperren fällig, Löschung noch nicht');
+t(in_array('suspend:' . $tgt, $acts, true) && in_array('suspend:' . $alt, $acts, true) && in_array('suspend:' . $oth, $acts, true) && !preg_grep('/^delete:/', $acts) && count(array_filter($ex, fn($j) => !preg_match('/^(\d{4}-\d{2}-\d{2}|nie)$/', $j['delete']))) === 0, 'Export: nur suspend/unsuspend, Löschdatum immer YYYY-MM-DD oder „nie“');
 $ack = ban_mstdn_ack(['done' => array_map(fn($j) => $j['id'], array_filter($ex, fn($j) => $j['sub'] !== (string)$oth)), 'failed' => [(string)array_values(array_filter($ex, fn($j) => $j['sub'] === (string)$oth))[0]['id'] => 'Mastodon antwortet nicht']]);
 t($ack['done'] >= 2 && $ack['failed'] === 1 && !in_array('suspend:' . $oth, array_map(fn($j) => $j['action'] . ':' . $j['sub'], ban_mstdn_export()), true), 'Ack: erledigt geschlossen, Fehler wartet (Wiederholung mit Wartezeit)');
-$GLOBALS['__ban_now'] = time() + 11 * 86400;
-$ex2 = array_map(fn($j) => $j['action'] . ':' . $j['sub'], ban_mstdn_export());
-t(in_array('delete:' . $tgt, $ex2, true) && in_array('delete:' . $alt, $ex2, true), 'nach Ablauf der Frist: Löschung im Export');
-unset($GLOBALS['__ban_now']);
 t(strpos((string)file_get_contents($root . '/tools/bans.php'), "PHP_SAPI !== 'cli'") !== false, 'tools/bans.php nur auf der Kommandozeile');
 
 // ---------- Discord-Aufträge ----------
@@ -184,7 +182,7 @@ $r = ban_appeal_decide($M, $B1, true, 'Ok, aufgehoben.');
 t(ban_get($B1)['state'] === 'lifted' && (int)$one('SELECT active FROM users WHERE id = ?', [$tgt]) === 1 && (int)$one('SELECT active FROM users WHERE id = ?', [$alt]) === 1
     && (int)$nxb($VRC) === 0, 'Einspruch angenommen → aufgehoben: Konten aktiv, Nexus frei');
 $open = array_map(fn($j) => $j['target'] . ':' . $j['action'] . ':' . $j['ref'], $db->query("SELECT * FROM ban_jobs WHERE ban_id = $B1 AND done = 0")->fetchAll(PDO::FETCH_ASSOC));
-t(in_array('mastodon:unsuspend:' . $tgt, $open, true) && in_array('discord:unban:' . $DTG, $open, true) && !preg_grep('/^mastodon:delete:/', $open), 'Aufheben: Mastodon entsperren + Discord entbannen eingereiht, geplante Löschung gestrichen');
+t(in_array('mastodon:unsuspend:' . $tgt, $open, true) && in_array('discord:unban:' . $DTG, $open, true) && !preg_grep('/^mastodon:suspend:/', $open), 'Aufheben: Mastodon entsperren + Discord entbannen eingereiht, offene Sperre (mit Löschdatum) gestrichen');
 t((int)$one('SELECT COUNT(*) FROM ban_log WHERE ban_id = ?', [$B1]) >= 6 && ban_get($B1)['note'] === 'Screenshot 1', 'Beweise bleiben: Bann-Protokoll und Notiz');
 $_POST = ['login' => 1];
 t(auth_login('tgt' . $sfx, $PW, false) === true, 'nach dem Aufheben: Login wieder möglich');
@@ -225,7 +223,26 @@ $_POST = ['action' => 'account_save', 'tab' => 'account'];
 audit('Konto geändert', 'eigenes', 'info', $M);
 t((int)$one("SELECT COUNT(*) FROM admin_audit WHERE action = 'Rolle gespeichert' AND area = 'rechte'") === 1 && (int)$one("SELECT COUNT(*) FROM admin_audit WHERE action = 'Konto geändert'") === 0, 'Verwaltungs-Aktion in admin.php → Audit-Log; „Mein Konto“ nicht');
 t(log_scrub('Mail an anna.schmidt@example.org von 198.51.100.23') === 'Mail an a…@example.org von 198.51.100.x' && log_scrub('Nexus ' . $VRC) === 'Nexus ' . $VRC && log_scrub('tok ' . str_repeat('Ab1-', 12) . 'x') === 'tok •••' && log_ip_part('2001:db8:abcd:1234::1') === '2001:db8:abcd::/48', 'log_scrub: Adressen gekürzt, VRChat-IDs bleiben, lange Tokens maskiert, IPv6 /48');
+// gleichzeitige Schreiber: 4 Prozesse × 25 Einträge auf dieselbe Datenbank – die Kette darf nie verzweigen
+$child = $tmp . '/audit_child.php';
+file_put_contents($child, '<?php
+define("DATA_DIR", ' . var_export(DATA_DIR, true) . ');
+$c = getenv("GN_DBCFG"); if ($c) $GLOBALS["__db_cfg"] = json_decode($c, true);
+$_SERVER["REMOTE_ADDR"] = "127.0.0.1";
+require ' . var_export($root . '/inc/core/pages.php', true) . ';
+require_once ' . var_export($root . '/inc/core/logs.php', true) . ';
+$ok = 0; for ($i = 0; $i < 25; $i++) if (log_admin("rechte", "Parallel " . $argv[1] . "/" . $i, ["actor" => "p" . $argv[1]]) > 0) $ok++;
+echo $ok;');
+$before = (int)$one('SELECT COUNT(*) FROM admin_audit');
+$env = getenv(); if (db_is_mysql()) $env['GN_DBCFG'] = json_encode($GLOBALS['__db_cfg']);
+$procs = [];
+for ($k = 0; $k < 4; $k++) $procs[$k] = proc_open([PHP_BINARY, $child, (string)$k], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$k], null, $env);
+$written = 0;
+foreach ($procs as $k => $pr) { $written += (int)stream_get_contents($pipes[$k][1]); $err = stream_get_contents($pipes[$k][2]); proc_close($pr); if ($err !== '' && getenv('BDEBUG')) echo $err; }
 $v = log_audit_verify();
+t($written === 100 && (int)$one('SELECT COUNT(*) FROM admin_audit') === $before + 100 && $v['ok'], 'Audit-Log: 4 gleichzeitige Schreiber × 25 → alle 100 geschrieben, Kette ungebrochen (' . $engine . ')');
+$last = $db->query('SELECT prev_hash FROM admin_audit ORDER BY id DESC LIMIT 1')->fetchColumn();
+t($throws(fn() => $db->prepare("INSERT INTO admin_audit (ts, area, action, prev_hash, row_hash) VALUES (1, 'x', 'Gabel', ?, 'x')")->execute([$last])), 'Datenbank erzwingt die Kette: zweiter Eintrag mit demselben Vorgänger wird abgelehnt (UNIQUE prev_hash)');
 t($v['ok'] && $v['rows'] >= 5, 'Audit-Log: Prüfsummen-Kette vollständig');
 $db->prepare("UPDATE admin_audit SET detail = 'manipuliert' WHERE id = (SELECT id FROM (SELECT MIN(id) AS id FROM admin_audit) x)")->execute();
 t(!log_audit_verify()['ok'], 'nachträgliche Änderung am Audit-Log wird erkannt');
