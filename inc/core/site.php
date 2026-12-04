@@ -79,6 +79,7 @@ const PERMISSIONS = [
     'mail.send'              => ['📧 Mailserver: aus dem Postfach E-Mails nach außen schreiben und beantworten (Absender nur die eigene Adresse, höchstens 10 Empfänger je Mail und 50 am Tag, protokolliert)', 'Community'],
     'mail.webmail'           => ['🌐 Webmail: Roundcube unter mail.<domain> mit dem GhostNode-Konto öffnen (ohne eigenes Passwort; Senden dort braucht zusätzlich mail.send)', 'Community'],
     'mail.admin'             => ['🛡️ Admin-Postfach: gemeinsames Postfach für contact@, admin@, mail@, postmaster@ und abuse@ lesen und beantworten (Mailcow-Freigabe) und die Mailcow-Verwaltung öffnen', 'Community'],
+    'status.manage'          => ['Status-Seite: Hinweise zu Störungen und Wartungen schreiben, ändern, erledigen (erbt jede Rolle mit „System“; protokolliert)', 'Verwaltung'],
     'instagram.manage'       => ['Instagram (optionales Modul): Beiträge aus Postern, Events und Releases erstellen und senden, Auto-Post, Pause, Kommentare lesen/beantworten/ausblenden – nie 18+, protokolliert', 'Inhalte'],
 ];
 
