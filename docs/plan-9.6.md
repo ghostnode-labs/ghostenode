@@ -153,6 +153,15 @@
 - Befehle: `ghostnode cloud ziele` (Liste), `cloud einrichten [name]`, `cloud test|jetzt|liste [name]`, `cloud an|aus [name]`; bestehende Einrichtung wird beim Update als Ziel „1“ übernommen (keine Neueinrichtung nötig).
 - Zentrale → Server → Backups: Tabelle je Ziel (Typ, letzter Erfolg, Anzahl, Größe), Hinweis auf Object Lock bei S3.
 - Hinweis in der Doku: rclone-Standard-client_id für Google Drive wird 2026 abgeschaltet → eigener Client (Desktop-App, Bereich drive.file, App veröffentlicht).
+- **Stand (2026-12-04, gebaut + mit Mocks getestet – Übernahme auf dem Server steht aus):** je Ziel `/etc/ghostnode/cloud.d/<name>.conf` +
+  `/var/lib/ghostnode/cloud.d/<name>.status` (mit Gesamtgröße, Object-Lock-Tagen, Art des Drive-Clients); jedes Ziel in eigener Subshell,
+  Gesamtcode = höchster; `cloud.conf` wird automatisch Ziel „1“ (alte Datei bleibt als `cloud.conf.vor-9.6`); Befehle
+  `ghostnode cloud ziele | status [name] | einrichten [name] | test|jetzt|liste [name] | an|aus [name] | entfernen NAME` (entfernen nur im
+  Terminal, mit Bestätigung, nur umbenennen); S3 Object Lock: Aufräumen löscht nie jünger als Sperrtage + 1 oder bei unbekanntem Alter;
+  Warnung bei Drive mit rclone-Standard-client_id (Wert wird nie gezeigt); Agent schickt `targets` (alte Felder bleiben), Backup-Aktion 2 h;
+  Zentrale-Karte als Tabelle je Ziel mit Object-Lock-Hinweis; Doku `server/ROOTSERVER.md` → „Cloud-Kopie der Backups“ (Storage Box Port 23 +
+  `ssh-copy-id -p 23 -s`, eigener Drive-Client mit `drive.file`, Lebenszyklus-Regel für Versionen, Provider „Hetzner“, sonst „Other“).
+  Tests: `tools/tests/cloud_root_test.sh`, `tools/tests/cloud_card_test.php`.
 - **Stand (2026-12-01, gebaut – Einschalten auf dem Server steht aus):** `ghostnode mail programme an` (Dovecot 2.3 und 2.4 – Ubuntu 26.04 –, Maildir `/var/vmail/u<ID>`, Zustellung
   als **Kopie** per LMTP zusätzlich zum Postfach der Webseite, App-Passwörter über `mailauth.php`, Submission 587/465 mit Absender-Bindung und gemeinsamer
   Tagesgrenze, Karte „📱 Mail-Programm einrichten“, Autoconfig/Autodiscover/.mobileconfig, Ports als System-Ports) und `ghostnode mail webmail an`
