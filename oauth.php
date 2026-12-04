@@ -49,6 +49,8 @@ if ($r === 'userinfo') {
         if (!$k) $json(['error' => 'invalid_token'], 401);
         [$key, $user] = $k;
         $info = ['sub' => (string)$user['id'], 'preferred_username' => $user['username'], 'name' => ($user['display_name'] ?? '') !== '' ? $user['display_name'] : $user['username'], 'scope' => implode(' ', $key['scopes'])];
+        require_once __DIR__ . '/inc/modules/oidc.php';
+        if (($pic = oidc_picture($user)) !== '') $info['picture'] = $pic;   // 9.6: Profilbild der Webseite (GhostNode ist die einzige Quelle)
         // 9.6 Webmail: nur die Dienst-App „roundcube“ bekommt zusätzlich die Mail-Adresse und ein kurzlebiges Sitzungspasswort (inc/modules/mailprog.php)
         if (setting('roundcube_oidc_client', '') !== '') { require_once __DIR__ . '/inc/modules/mailprog.php'; $info += mp_userinfo_extra($key, $user); }
         $json($info);

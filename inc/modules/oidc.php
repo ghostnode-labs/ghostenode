@@ -5,7 +5,7 @@
  *   /.well-known/openid-configuration   Metadaten (Rewrite in .htaccess → oauth.php?r=oidc)
  *   /oauth/authorize|token|userinfo|jwks Endpunkte ohne „?“ im Pfad (OIDC-Bibliotheken hängen ihre Parameter mit „?“ an)
  *   id_token: RS256, Schlüssel in data/keys (einmal erzeugt, nie im Git), öffentlicher Teil unter /oauth/jwks.
- * Scopes: openid (Pflicht), profile (Name), email (E-Mail – sonst die interne Postfach-Adresse „u<ID>@post.<domain>“, inc/modules/inbox.php).
+ * Scopes: openid (Pflicht), profile (Name, Profilbild „picture“), email (E-Mail – sonst die interne Postfach-Adresse „u<ID>@post.<domain>“, inc/modules/inbox.php).
  * Apps können ein Recht verlangen (oauth_apps.req_perm, z. B. „panel.access“, „social.access“) – ohne dieses Recht keine Anmeldung.
  * Zweite Dienst-App: Mastodon (ghostnode mastodon install, tools/mastodon-oidc.php) – gleicher Ablauf, eigene client_id.
  */
@@ -71,7 +71,7 @@ function oidc_discovery(): array {
     return ['issuer' => $b, 'authorization_endpoint' => $b . '/oauth/authorize', 'token_endpoint' => $b . '/oauth/token', 'userinfo_endpoint' => $b . '/oauth/userinfo',
         'jwks_uri' => $b . '/oauth/jwks', 'revocation_endpoint' => $b . '/oauth/revoke', 'response_types_supported' => ['code'], 'grant_types_supported' => ['authorization_code'],
         'subject_types_supported' => ['public'], 'id_token_signing_alg_values_supported' => ['RS256'], 'scopes_supported' => array_merge(OIDC_SCOPES, array_keys(WA_SCOPES)),
-        'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'nonce', 'name', 'nickname', 'preferred_username', 'email'],
+        'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'nonce', 'name', 'nickname', 'preferred_username', 'picture', 'email'],
         'code_challenge_methods_supported' => ['S256'], 'token_endpoint_auth_methods_supported' => ['client_secret_basic', 'client_secret_post', 'none']];
 }
 
@@ -95,6 +95,18 @@ function oidc_email(array $u): string {
     return inbox_address((int)$u['id']);
 }
 
+/**
+ * 9.6: Standard-Claim „picture“ (OpenID Connect Core 1.0, Abschnitt 5.1) – absolute https-Adresse des Profilbilds der Webseite
+ * (inc/modules/avatar.php, 512 px PNG). Die Version steckt im Link: ändert sich das Bild, ändert sich die Adresse (Zwischenspeicher).
+ */
+function oidc_picture(array $u): string {
+    try {
+        require_once __DIR__ . '/avatar.php';
+        $url = oidc_base() . '/' . user_avatar_url((int)$u['id'], 512, false, 'png');
+        return preg_match('#^https://#', $url) ? $url : '';
+    } catch (Throwable $e) { error_log('oidc_picture: ' . $e->getMessage()); return ''; }
+}
+
 /** signiertes id_token (RS256) */
 function oidc_id_token(array $app, array $u, array $o, ?int $now = null): string {
     $now = $now ?? time();
@@ -103,6 +115,7 @@ function oidc_id_token(array $app, array $u, array $o, ?int $now = null): string
     if (in_array('profile', $o['s'], true)) {
         $c['preferred_username'] = $c['nickname'] = (string)$u['username'];
         $c['name'] = ($u['display_name'] ?? '') !== '' ? (string)$u['display_name'] : (string)$u['username'];
+        if (($p = oidc_picture($u)) !== '') $c['picture'] = $p;
     }
     if (in_array('email', $o['s'], true)) $c['email'] = oidc_email($u);
     $jwk = oidc_jwk();

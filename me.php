@@ -60,6 +60,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($r['ok']) $msg = $r['msg']; else $err = $r['msg'];
                 break;
             }
+            case 'av_upload': case 'av_source': case 'av_reset':   // 9.6: Profilbild (inc/modules/avatar.php) – eigenes Bild, Fursona, Discord, VRChat, Geistling
+                require_once __DIR__ . '/inc/modules/avatar.php';
+                try {
+                    if ($_POST['action'] === 'av_reset') { av_reset($uid, $me); $msg = 'Profilbild zurückgesetzt – du hast jetzt den Geistling.'; }
+                    elseif ($_POST['action'] === 'av_source') { av_use_source($uid, (string)($_POST['src'] ?? ''), $me); $msg = 'Profilbild übernommen.'; }
+                    else { av_upload($uid, (array)($_FILES['avatar'] ?? []), ['x' => $_POST['cx'] ?? 0, 'y' => $_POST['cy'] ?? 0, 'size' => $_POST['cs'] ?? 0], $me, (string)($_POST['src'] ?? 'upload')); $msg = 'Profilbild gespeichert.'; }
+                } catch (AvError $e) { $err = $e->getMessage(); }
+                break;
             case 'priv': $msg = me_privacy_act($uid, (string)($_POST['do'] ?? ''), $_POST); break;   // 8.1 Datenschutz-Center
             case 'ap_set':   // 9.2 Fediverse: alle Schalter auf einmal (nicht angehakt = aus)
                 require_once __DIR__ . '/inc/modules/activitypub.php';
@@ -86,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $err = $e->getMessage(); }
 }
 $p = me_get($uid); $d = $p['d'];
-$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'privacy' => ['🛡', 'Datenschutz']];
+$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'privacy' => ['🛡', 'Datenschutz']];
 if (!isset($TABS[$tab])) $tab = 'notes';
 $notes = $tab === 'notes' ? me_notes($me) : [];
 $unread = $tab === 'notes' ? count(array_filter($notes, fn($n) => $n['new'])) : 0;
@@ -146,6 +154,8 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 <div class="me-row"><label for="nl-mail">E-Mail-Adresse</label><input type="email" id="nl-mail" name="email" maxlength="190" autocomplete="email" value="<?php echo e($nls['email'] ?? $acctMail); ?>" required style="flex:1;min-width:200px"></div>
 <button class="btn btn-gold" name="do" value="on">Abonnieren</button><?php if ($nls): ?> <button class="btn" name="do" value="off" formnovalidate>Anmeldung zurückziehen</button><?php endif; ?>
 <?php endif; ?></form>
+
+<?php elseif ($tab === 'avatar'): require_once __DIR__ . '/inc/modules/avatar_view.php'; av_me_view($me); ?>
 
 <?php elseif ($tab === 'look'): ?>
 <form method="POST" class="me-card"><input type="hidden" name="tab" value="look"><input type="hidden" name="action" value="look"><h3>🎨 Darstellung – gilt auf allen Seiten, wenn du angemeldet bist</h3>
