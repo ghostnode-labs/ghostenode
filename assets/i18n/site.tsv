@@ -1385,3 +1385,26 @@ Noch kein Abgleich gelaufen	No sync has run yet	Aucune synchronisation effectué
 Dieser Benutzername ist für Systemadressen reserviert – bitte einen anderen wählen	This username is reserved for system addresses – please choose another one	Ce nom d'utilisateur est réservé aux adresses système – choisis-en un autre	このユーザー名はシステムアドレス用に予約されています。別の名前を選んでください
 Mailcow-Abgleich	Mailcow sync	Synchronisation Mailcow	Mailcow 同期
 Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts	Sync mailboxes in Mailcow from the website accounts (permissions mail.webmail/mail.send, admin mailbox for mail.admin; lock instead of delete) and fetch new mails into the mailbox overview. Without Mailcow nothing happens	Synchroniser les boîtes Mailcow avec les comptes du site (droits mail.webmail/mail.send, boîte d'administration pour mail.admin ; bloquer au lieu de supprimer) et récupérer les nouveaux courriels dans l'aperçu de la boîte. Sans Mailcow, rien ne se passe	サイトのアカウントから Mailcow のメールボックスを同期し（権限 mail.webmail/mail.send、mail.admin 用の管理メールボックス、削除せずロック）、新着メールをメールボックスの一覧に取り込みます。Mailcow がなければ何もしません
+Noch keine Messung – die Prüfung läuft alle 15 Minuten.	No measurement yet – the check runs every 15 minutes.	Pas encore de mesure – la vérification a lieu toutes les 15 minutes.	まだ測定がありません – チェックは15分ごとに実行されます。
+Einzelne Dienste antworten langsamer als sonst.	Some services are responding more slowly than usual.	Certains services répondent plus lentement que d'habitude.	一部のサービスの応答がいつもより遅くなっています。
+Teilausfall: # von # Diensten gestört.	Partial outage: # of # services disrupted.	Panne partielle : # services sur # perturbés.	一部障害: # 件中 # 件のサービスに障害があります。
+Größere Störung: Alle Dienste sind gestört.	Major outage: all services are disrupted.	Panne majeure : tous les services sont perturbés.	大規模障害: すべてのサービスに障害があります。
+langsam	slow	lent	低速
+(letzte Messung älter als 1 Stunde)	(last check older than 1 hour)	(dernière mesure datant de plus d'1 heure)	(最終チェックから1時間以上経過)
+📣 Hinweise	📣 Notices	📣 Avis	📣 お知らせ
+Wir untersuchen	We are investigating	Nous enquêtons	調査中
+Behoben – wird beobachtet	Fixed – monitoring	Corrigé – sous surveillance	修正済み – 経過観察中
+# h	# h	# h	# 時間
+# Tage	# days	# jours	# 日
+vor 90 Tagen	90 days ago	il y a 90 jours	90日前
+heute	today	aujourd'hui	今日
+Legende	Legend	Légende	凡例
+alles in Ordnung	all good	tout va bien	問題なし
+zeitweise gestört oder langsam	temporarily disrupted or slow	temporairement perturbé ou lent	一時的な障害または低速
+länger gestört	disrupted for longer	perturbé plus longtemps	長時間の障害
+keine Messung	no measurement	pas de mesure	測定なし
+Seite lädt alle 2 Minuten neu	Page reloads every 2 minutes	La page se recharge toutes les 2 minutes	ページは2分ごとに再読み込みされます
+Status-Hinweise	Status notices	Avis d'état	ステータスのお知らせ
+Wegwerf-Mails	Disposable emails	E-mails jetables	使い捨てメール
+Status-Seite	Status page	Page d'état	ステータスページ
+Alle öffentlichen Dienste prüfen (Website, Datenbank, Nexus, Live, Mastodon, Mail, Panel, Mumble … – nur, was eingerichtet ist), Tagesverlauf (90 Tage) für status.php führen, Störungen an Status-Webhook und E-Mail melden.	Check all public services (website, database, Nexus, Live, Mastodon, mail, panel, Mumble … – only what is set up), keep the daily history (90 days) for status.php and report incidents to the status webhook and by email.	Vérifier tous les services publics (site, base de données, Nexus, Live, Mastodon, e-mail, panneau, Mumble … – uniquement ce qui est configuré), tenir l'historique quotidien (90 jours) pour status.php et signaler les incidents au webhook d'état et par e-mail.	すべての公開サービス(ウェブサイト、データベース、Nexus、Live、Mastodon、メール、パネル、Mumble など、設定済みのもののみ)をチェックし、status.php 用の日次履歴(90日)を保持して、障害をステータス Webhook とメールで通知します。

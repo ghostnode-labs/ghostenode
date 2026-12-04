@@ -22,6 +22,8 @@ require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showca
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
 require_once __DIR__ . '/inc/admin/avatar_tab.php';  // 9.6: Profilbilder moderieren (avatars.moderate)
+require_once __DIR__ . '/inc/admin/dsp_tab.php';     // 9.6: Wegwerf-Mails (users.manage)
+require_once __DIR__ . '/inc/admin/st_tab.php';      // 9.6: Status-Hinweise (status.manage, erbt von system.manage)
 require_once __DIR__ . '/inc/admin/am_tab.php';      // 9.4: Auto-Moderation (automod.review / automod.manage) + Community-Räume (spaces.manage)
 require_once __DIR__ . '/inc/admin/ext_tab.php';     // 9.6: optionale Zusatzmodule (📸 Instagram, Recht instagram.manage) – ohne Modul: „nicht installiert“
 require_once __DIR__ . '/inc/admin/mailcow_card.php';   // 9.6: Karte „✉️ Mail“ in „Mein Konto“ (nur mit eingerichtetem Mailcow; Verwaltungs-Link nur mit mail.admin)
@@ -213,7 +215,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS;
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
@@ -260,6 +262,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(W94B_ADMIN_ACTIONS[$act])) { $msg = admin_w94b_post($act, $_POST); $act = '__done'; }
         if (isset(W94_ADMIN_ACTIONS[$act])) { $msg = admin_w94_post($act, $_POST); $act = '__done'; }
         if (isset(AM_ADMIN_ACTIONS[$act])) { $msg = admin_am_post($act, $_POST); $act = '__done'; }
+        if (isset(DSP_ADMIN_ACTIONS[$act])) { $msg = admin_dsp_post($act, $_POST); $act = '__done'; }   // 9.6: Wegwerf-Mails
+        if (isset(ST_ADMIN_ACTIONS[$act])) { $msg = admin_st_post($act, $_POST); $act = '__done'; }   // 9.6: Status-Hinweise
         if (isset(AV_ADMIN_ACTIONS[$act])) { $msg = admin_av_post($act, $_POST); $act = '__done'; }   // 9.6: Profilbilder
         if (isset($perm_for[$act]) && ext_module_for_action($act) !== null) { $msg = admin_ext_post($act, $_POST); $act = '__done'; }   // 9.6: Zusatzmodule
         if (isset(PLIM_ADMIN_ACTIONS[$act])) { $msg = admin_plim_post($act, $_POST); $act = '__done'; }   // 9.6: Panel-Grenzen je Rolle (Server-Bereich)
@@ -334,6 +338,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'acc_email':
                 $em = trim((string)($_POST['email'] ?? ''));
                 if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Die E-Mail-Adresse sieht ungültig aus.');
+                if ($em !== '' && strcasecmp($em, (string)($me['email'] ?? '')) !== 0) {   // 9.6: Wegwerf-Adressen sperren (nur bei Änderung)
+                    require_once __DIR__ . '/inc/modules/disposable.php';
+                    if (($de = dsp_check_email($em)) !== '') throw new InvalidArgumentException($de);
+                }
                 $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute([mb_substr($em, 0, 190), $me['id']]);
                 $msg = 'E-Mail gespeichert.';
                 break;
@@ -1022,7 +1030,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + EXT_ADMIN_TABS + [
+    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -1636,7 +1644,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                             <td><span class="role-pill" style="--rc: <?php echo e($u['role_color']); ?>;"><?php echo e($u['role_name']); ?></span><?php if (function_exists('sv_is_superuser') && sv_is_superuser($u)): ?> <span class="role-pill" style="--rc: #ff5ec4;" title="Darf Server-Aufträge geben (ghostnode superuser)">SuperUser</span><?php endif; ?></td>
                             <td>
                                 <?php echo $u['active'] ? (user_expired($u) ? '<span class="dot-off">abgelaufen</span>' : '<span class="dot-ok">aktiv</span>') : '<span class="dot-off">deaktiviert</span>'; ?>
-                                <span class="mini-badges"><?php echo $has2($u) ? '<i title="Zwei-Faktor aktiv">🔐</i>' : ''; ?><?php echo $lvl_badge($u); ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">🔑</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '">⌛</i>' : ''; ?></span>
+                                <span class="mini-badges"><?php echo $has2($u) ? '<i title="Zwei-Faktor aktiv">🔐</i>' : ''; ?><?php echo $lvl_badge($u); ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">🔑</i>' : ''; ?><?php echo (function_exists('dsp_email_listed') && dsp_email_listed((string)($u['email'] ?? ''))) ? '<i title="Wegwerf-E-Mail-Adresse (nur Hinweis)">🚫</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '">⌛</i>' : ''; ?></span>
                             </td>
                             <td><?php echo e(ago($u['last_login'])); ?><?php echo $u['last_ip'] ? '<small class="muted"> · ' . e($u['last_ip']) . '</small>' : ''; ?></td>
                             <td><?php echo (int)$u['session_count']; ?><?php echo $online ? ' <span class="dot-ok">online</span>' : ''; ?></td>
@@ -2215,6 +2223,10 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_w94b_view($tab); ?>
 <?php elseif (isset(AM_ADMIN_TABS[$tab])): ?>
         <?php admin_am_view($tab); ?>
+<?php elseif (isset(DSP_ADMIN_TABS[$tab])): ?>
+        <?php admin_dsp_view(); ?>
+<?php elseif (isset(ST_ADMIN_TABS[$tab])): ?>
+        <?php admin_st_view(); ?>
 <?php elseif (isset(AV_ADMIN_TABS[$tab])): ?>
         <?php admin_av_view(); ?>
 <?php elseif (isset(EXT_ADMIN_TABS[$tab])): ?>
