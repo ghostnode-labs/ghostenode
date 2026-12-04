@@ -306,18 +306,18 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
     <?php if (!$authorId): ?>
     <section class="mk-start" id="mkStart" aria-label="Start und Hauptdownloads" <?= $start ? '' : 'hidden' ?>>
         <h2>⭐ Hauptdownloads</h2>
-        <p class="mk-note">Alles, was GhostNode zum Herunterladen anbietet – automatisch aus den aktuellen Releases; neue Dateien erscheinen von selbst. <b>🔏 .sig vorhanden</b> heißt: Zu dieser Datei gibt es eine Signatur-Datei (<code>.sig</code>) am Release. Die App prüft sie beim Aktualisieren selbst – du musst nichts tun.</p>
+        <p class="mk-note">Alles, was GhostNode zum Herunterladen anbietet – automatisch aus den aktuellen Releases; neue Dateien erscheinen von selbst. <b>🔏 signiert</b> / <b>🔏 .sig vorhanden</b> heißt: Die Datei hat eine Signatur-Datei (<code>.sig</code>) oder steht in der signierten Prüfliste (<code>-signaturen.json</code>) am Release. Die App prüft sie beim Aktualisieren selbst – du musst nichts tun.</p>
         <?php if (!$startCards): ?><p class="mk-note">Gerade keine Versionen erreichbar (GitHub). Bitte später erneut versuchen.</p><?php endif; ?>
         <div class="mk-grid" id="mkStartGrid">
         <?php $nSC = count($startCards); foreach ($startCards as $ci => $c): $sz = ($ci === $nSC - 1 && $nSC % 2 === 1) ? 'sz-xl' : 'sz-m'; ?>
             <article class="mk-card <?= $sz ?><?= $c['pinned'] ? ' is-pinned' : '' ?><?= $c['hidden'] ? ' is-hidden' : '' ?>" data-card="<?= e($c['key']) ?>">
                 <header><span class="ic" aria-hidden="true"><?= e($c['icon']) ?></span><div><h3><?= e($c['title']) ?><?= $c['pinned'] ? ' 📌' : '' ?></h3>
-                    <div class="mk-meta"><?php if ($c['version'] !== ''): ?>Version <b>v<?= e($c['version']) ?></b> · <?php endif; ?><?= e($mkDate((int)$c['date'])) ?><?php if ($c['rel_url'] !== ''): ?> · <a href="<?= e($c['rel_url']) ?>" target="_blank" rel="noopener noreferrer">Release-Notizen</a><?php endif; ?><?= $c['hidden'] ? ' · 🙈 ausgeblendet' : '' ?></div></div></header>
+                    <div class="mk-meta"><?php if ($c['version'] !== ''): ?>Version <b>v<?= e($c['version']) ?></b> · <?php endif; ?><?= e($mkDate((int)$c['date'])) ?><?php if ($c['rel_url'] !== ''): ?> · <a href="<?= e($c['rel_url']) ?>" target="_blank" rel="noopener noreferrer">Release-Notizen</a><?php endif; ?><?php if (!empty($c['list_url'])): ?> · <a href="<?= e($c['list_url']) ?>" target="_blank" rel="noopener noreferrer" title="Signierte Prüfliste (Größe + SHA-256 aller Dateien) am Release">🔏 Prüfliste</a><?php endif; ?><?= $c['hidden'] ? ' · 🙈 ausgeblendet' : '' ?></div></div></header>
                 <?php if ($c['desc'] !== ''): ?><p class="mk-note"><?= e($c['desc']) ?></p><?php endif; ?>
                 <ul class="mk-files"><?php foreach ($c['files'] as $f): ?>
                     <li><span class="mk-fl"><?= e($f['label']) ?></span>
                         <a class="btn btn-sm" href="<?= e($f['url']) ?>" rel="noopener noreferrer">⬇ <?= e($f['name']) ?><?= $f['size'] > 0 ? ' · ' . e($fmtSize((int)$f['size'])) : '' ?></a>
-                        <?php if ($f['sig']): ?><span class="mk-perm ok" title="Zu dieser Datei gibt es eine Signatur (.sig) am Release; die App prüft sie."><?= '🔏 .sig vorhanden ✓' ?></span><?php endif; ?></li>
+                        <?php if ($f['sig']): ?><span class="mk-perm ok" title="<?= !empty($f['in_list']) ? 'Diese Datei steht in der signierten Prüfliste des Releases; die App prüft sie.' : 'Zu dieser Datei gibt es eine Signatur (.sig) am Release; die App prüft sie.' ?>"><?= !empty($f['in_list']) ? '🔏 signiert ✓' : '🔏 .sig vorhanden ✓' ?></span><?php endif; ?></li>
                 <?php endforeach; ?></ul>
                 <?php if ($canManage): ?><div class="mk-admin-row">
                     <button type="button" class="btn btn-sm" data-start-flag="pin" data-ref="<?= e($c['key']) ?>" data-on="<?= $c['pinned'] ? '0' : '1' ?>"><?= $c['pinned'] ? '📌 Lösen' : '📌 Anpinnen' ?></button>

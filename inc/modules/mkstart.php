@@ -11,6 +11,7 @@
 require_once __DIR__ . '/market2.php';
 require_once __DIR__ . '/releases.php';
 require_once __DIR__ . '/fdroid.php';
+require_once __DIR__ . '/siglist.php';
 
 const MKS_OWN_HOSTS = ['ghostnode-labs.dev', 'www.ghostnode-labs.dev'];
 const MKS_MAX_ROWS = 200;
@@ -26,7 +27,7 @@ function mks_schema(): void {
 
 /** Dateiname → [Gruppe, Beschriftung] oder null (Meta-Dateien). Gruppe: vrc | watch | deck | twitch | pet | unity:<Name> | other */
 function mks_classify(string $n): ?array {
-    if (preg_match('/\.(sig|blockmap|yml|yaml|sha256|sha256sum|txt)$/i', $n)) return null;
+    if (preg_match('/\.(sig|blockmap|yml|yaml|sha256|sha256sum|txt)$/i', $n) || sigl_is_list_name($n)) return null;   // Begleitdateien (.sig, -signaturen.json) sind keine Downloads
     if (preg_match('/\.unitypackage$/i', $n)) return ['unity:' . substr($n, 0, -13), '📦 Unity-Paket'];
     if (preg_match('/WatchFace/i', $n) && preg_match('/\.apk$/i', $n)) return ['watch', '🕒 Zifferblatt (Wear OS)'];
     if (preg_match('/Watch/i', $n) && preg_match('/\.apk$/i', $n)) return ['watch', '⌚ Uhr-App (Wear OS)'];
@@ -45,19 +46,22 @@ function mks_classify(string $n): ?array {
 function mks_unity_title(string $base): string { return trim(preg_replace('/[-_]+/', ' ', preg_replace('/^GhostNode[-_]/i', '', $base)) ?? $base); }
 
 /** Dateiliste eines Release-Eintrags → files[] mit sig-Abzeichen */
-function mks_file(array $a, array $names): array {
-    return ['name' => $a['name'], 'url' => $a['url'], 'size' => (int)$a['size'], 'sig' => isset($names[$a['name'] . '.sig']), 'sig_url' => $names[$a['name'] . '.sig'] ?? ''];
+function mks_file(array $a, array $names, ?array $list = null): array {
+    $inList = sigl_covers($list, $a);   // signiert = eigene .sig ODER in der gültig signierten Prüfliste
+    return ['name' => $a['name'], 'url' => $a['url'], 'size' => (int)$a['size'], 'sig' => $inList || isset($names[$a['name'] . '.sig']), 'sig_url' => $names[$a['name'] . '.sig'] ?? '', 'in_list' => $inList];
 }
 
 /** Karten aus den (zwischengespeicherten) Release-Daten. $status = rel_status()-Ergebnis (für Tests ersetzbar). */
-function mks_auto_cards(array $status): array {
+function mks_auto_cards(array $status, ?callable $listFor = null): array {
+    $listFor = $listFor ?? fn(array $r) => sigl_for_release($r['assets'], (string)$r['v']);   // r → [geprüfte Liste|null, Datei-URL|'']
     $cards = [];
     $card = function (string $key, string $icon, string $title, string $desc, array $r) use (&$cards) {
-        $cards[$key] = ['key' => $key, 'icon' => $icon, 'title' => $title, 'desc' => $desc, 'version' => $r['v'], 'date' => (int)$r['date'], 'rel_url' => $r['url'], 'files' => [], 'manual' => false, 'id' => 0];
+        $cards[$key] = ['list_url' => '', 'key' => $key, 'icon' => $icon, 'title' => $title, 'desc' => $desc, 'version' => $r['v'], 'date' => (int)$r['date'], 'rel_url' => $r['url'], 'files' => [], 'manual' => false, 'id' => 0];
     };
     $vrc = $status['vrc'] ?? null;
     if ($vrc && $vrc['v'] !== '') {
         $names = []; foreach ($vrc['assets'] as $a) $names[$a['name']] = $a['url'];
+        [$list, $listUrl] = $listFor($vrc);
         $META = [
             'vrc'    => ['🥽', 'VRC Nexus', 'Der Begleiter für VRChat: Windows (Installer, portable), Linux, macOS und Android.'],
             'watch'  => ['⌚', 'VRC Nexus Watch + Zifferblatt', 'Wear-OS-App (Puls, Panic, Schnellaktionen) und das Zifferblatt „VRC Nexus“.'],
@@ -74,7 +78,8 @@ function mks_auto_cards(array $status): array {
                 if (str_starts_with($g, 'unity:')) $card($g, '📦', mks_unity_title(substr($g, 6)), 'Unity-Paket für Welt- und Avatar-Ersteller (in Unity: Assets → Import Package → Custom Package).', $vrc);
                 else $card($g, $META[$g][0], $META[$g][1], $META[$g][2], $vrc);
             }
-            $cards[$g]['files'][] = ['label' => $label] + mks_file($a, $names);
+            $cards[$g]['files'][] = ['label' => $label] + mks_file($a, $names, $list);
+            if ($list && $listUrl !== '') $cards[$g]['list_url'] = $listUrl;
         }
     }
     foreach (['d2' => ['💠', 'D2 Nexus', 'Destiny-2-Begleiter für Windows: Inventar, Loadouts, Wochen-Reset, Clan-Chat.'],
@@ -82,10 +87,12 @@ function mks_auto_cards(array $status): array {
         $r = $status[$id] ?? null;
         if (!$r || $r['v'] === '') continue;
         $names = []; foreach ($r['assets'] as $a) $names[$a['name']] = $a['url'];
+        [$list, $listUrl] = $listFor($r);
         $card($id, $ic, $title, $desc, $r);
         foreach ($r['assets'] as $a) {
             if (!mks_classify($a['name'])) continue;
-            $cards[$id]['files'][] = ['label' => '⬇ ' . preg_replace('/^.*\./', '.', $a['name'])] + mks_file($a, $names);
+            $cards[$id]['files'][] = ['label' => '⬇ ' . preg_replace('/^.*\./', '.', $a['name'])] + mks_file($a, $names, $list);
+            if ($list && $listUrl !== '') $cards[$id]['list_url'] = $listUrl;
         }
     }
     return array_values(array_filter($cards, fn($c) => $c['files']));

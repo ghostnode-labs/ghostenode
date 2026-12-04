@@ -1364,3 +1364,7 @@ Grund (sieht die Person)	Reason (shown to the person)	Raison (visible par la per
 gemeldete Profilbilder	reported profile pictures	photos de profil signalées	通報されたプロフィール画像
 Profilbild entfernt – das Konto zeigt jetzt den Geistling.	Profile picture removed – the account now shows the Geistling.	Photo de profil retirée – le compte affiche maintenant le Geistling.	プロフィール画像を削除しました。アカウントにはゴーストリングが表示されます。
 Meldungen geschlossen – das Bild bleibt.	Reports closed – the picture stays.	Signalements clos – l'image reste.	通報を閉じました。画像はそのままです。
+🔏 signiert ✓	🔏 signed ✓	🔏 signé ✓	🔏 署名済み ✓
+🔏 Prüfliste	🔏 Check list	🔏 Liste de contrôle	🔏 検証リスト
+Diese Datei steht in der signierten Prüfliste des Releases; die App prüft sie.	This file is in the release's signed check list; the app verifies it.	Ce fichier figure dans la liste de contrôle signée de la version ; l'application la vérifie.	このファイルはリリースの署名付き検証リストに載っています。アプリが確認します。
+Signierte Prüfliste (Größe + SHA-256 aller Dateien) am Release	Signed check list (size + SHA-256 of all files) on the release	Liste de contrôle signée (taille + SHA-256 de tous les fichiers) de la version	署名付き検証リスト(全ファイルのサイズと SHA-256)

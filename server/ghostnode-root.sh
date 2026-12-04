@@ -195,7 +195,7 @@ ${b}Einstellungen${z}
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
-                    Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, .sig) und signiert veröffentlichen (täglich)
+                    Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
 
 ${b}Notfall & Umzug${z}
   login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | aktivieren BENUTZER
@@ -8609,13 +8609,14 @@ fd_releases() {   # → Pfad einer Release-Liste: der Zwischenspeicher der Webse
     [ -s "$own" ] && { echo "$own"; return 0; }   # GitHub weg → alter Stand
     return 1
 }
-fd_plan() {   # fd_plan RELEASES.json → je APK eine Zeile (Tab): APP VERSION RELEASE NAME URL GRÖSSE SHA256|- SIG-URL|- SHA-URL|- SIG-PFLICHT
+fd_plan() {   # fd_plan RELEASES.json → je APK eine Zeile (Tab): APP VERSION RELEASE NAME URL GRÖSSE SHA256|- SIG-URL|- SHA-URL|- SIG-PFLICHT LISTEN-URL|-
     local p a; p=""; for a in "${FD_APPS[@]}"; do p+="$a"$'\n'; done
     python3 -I - "$1" "$FD_KEEP" "$FD_SRC_REPO" "$p" <<'PY'
 import json, re, sys
 src, keep, slug, pats = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 APPS = [(re.compile(l.rsplit(' ', 1)[0]), l.rsplit(' ', 1)[1]) for l in pats.splitlines() if l.strip()]
 VER = re.compile(r'\d{1,6}\.\d{1,6}\.\d{1,6}')
+LISTRX = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,180}-signaturen\.json')
 TAG = re.compile(r'vrc-nexus-v(\d{1,6}\.\d{1,6}\.\d{1,6})')
 URL = re.compile(r'https://github\.com/' + re.escape(slug) + r'/releases/download/[A-Za-z0-9._-]{1,80}/([A-Za-z0-9][A-Za-z0-9._-]{0,199})')
 try:
@@ -8652,7 +8653,9 @@ for _, rv, assets in rels:
             if m: return app, m.group(1)
         return None
     apks = [n for n in by if app_of(n)]
-    need_sig = any(n + '.sig' in by for n in apks)   # hat dieses Release signierte APKs, müssen alle APKs signiert sein
+    lists = sorted(n for n in by if LISTRX.fullmatch(n))   # Prüfliste „…-signaturen.json“ (Format v2) hat Vorrang vor den einzelnen .sig-Dateien
+    list_url = by[lists[0]]['url'] if lists else '-'
+    need_sig = list_url != '-' or any(n + '.sig' in by for n in apks)   # hat dieses Release signierte APKs, müssen alle APKs signiert sein
     for n in sorted(apks):
         app, ver = app_of(n)
         size = by[n].get('size')
@@ -8660,7 +8663,7 @@ for _, rv, assets in rels:
         seen.add(n); count[app] = count.get(app, 0) + 1
         sha = str(by[n].get('sha256') or '').lower()
         print('\t'.join([app, ver, rv, n, by[n]['url'], str(size), sha if re.fullmatch(r'[0-9a-f]{64}', sha) else '-',
-                         by[n + '.sig']['url'] if n + '.sig' in by else '-', by[n + '.sha256']['url'] if n + '.sha256' in by else '-', '1' if need_sig else '0']))
+                         by[n + '.sig']['url'] if n + '.sig' in by else '-', by[n + '.sha256']['url'] if n + '.sha256' in by else '-', '1' if need_sig else '0', list_url]))
 PY
 }
 fd_get() {   # fd_get URL ZIEL MAX_BYTES – nur https (auch nach Weiterleitungen)
@@ -8693,10 +8696,55 @@ PY
     openssl pkeyutl -verify -pubin -inkey "$d/pub.pem" -rawin -in "$d/msg" -sigfile "$d/sig" >/dev/null 2>&1; rc=$?
     rm -rf "$d"; return $rc
 }
-fd_fetch() {   # fd_fetch APP VERSION RELEASE NAME URL GRÖSSE SHA SIG-URL SHA-URL PFLICHT → APK geprüft nach repo/ (0), abgelehnt (1)
-    local app=$1 ver=$2 rv=$3 name=$4 url=$5 size=$6 sha=$7 sigurl=$8 shaurl=$9 need=${10} tmp h want
+fd_list_load() {   # fd_list_load RELEASE LISTEN-URL → 0 = Prüfliste (Format v2, signaturen.json) geladen und Ed25519-Signatur gültig; je Release nur einmal geprüft
+    #   Signierter Text: ghostnode-update-list-v2 \n app \n version \n signed_at \n Anzahl \n je Datei „Name<TAB>Größe<TAB>sha256“ (nach Name sortiert) – eigene Umsetzung mit openssl
+    local rv=$1 url=$2 dir="$FD_WORK/tmp/lists" f d rc
+    install -d -m 0700 "$dir"
+    [ -s "$dir/$rv.tsv" ] && return 0
+    [ -e "$dir/$rv.bad" ] && return 1
+    [[ "$FD_UPD_PUBKEY" =~ ^MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=$ ]] || { : > "$dir/$rv.bad"; return 1; }
+    f="$dir/$rv.json"
+    fd_get "$url" "$f" 65536 || { rm -f "$f"; : > "$dir/$rv.bad"; warn "F-Droid: Release $rv – Prüfliste nicht ladbar."; return 1; }
+    d=$(mktemp -d "$FD_WORK/tmp/lst.XXXXXX") || return 1
+    python3 -I - "$f" "$rv" "$d" <<'PY' || { rm -rf "$d" "$f"; : > "$dir/$rv.bad"; warn "F-Droid: Release $rv – Prüfliste ungültig (Form)."; return 1; }
+import base64, json, re, sys
+f, rv, d = sys.argv[1:4]
+try:
+    with open(f, 'rb') as fh: raw = fh.read(65537)
+    s = json.loads(raw.decode('utf-8')) if len(raw) <= 65536 else None
+except Exception: s = None
+if not isinstance(s, dict) or s.get('v') != 2 or s.get('alg') != 'ed25519' or not isinstance(s.get('sig'), str) or not isinstance(s.get('files'), dict): sys.exit(1)
+app, ver, at = s.get('app'), s.get('version'), s.get('signed_at')
+if not all(isinstance(x, str) for x in (app, ver, at)): sys.exit(1)
+if not re.fullmatch(r'[a-z0-9-]{1,40}', app) or ver != rv or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z', at) or len(s['files']) > 500: sys.exit(1)
+rows = []
+for n, e in s['files'].items():
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,199}', n) or not isinstance(e, dict): sys.exit(1)
+    z, h = e.get('size'), e.get('sha256')
+    if type(z) is not int or z < 0 or not isinstance(h, str) or not re.fullmatch(r'[0-9a-f]{64}', h): sys.exit(1)
+    rows.append((n.encode('utf-8'), n, z, h))
+rows.sort()   # Bytereihenfolge
+try: sig = base64.b64decode(s['sig'], validate=True)
+except Exception: sys.exit(1)
+if len(sig) != 64: sys.exit(1)
+lines = ['ghostnode-update-list-v2', app, ver, at, str(len(rows))] + ['%s\t%d\t%s' % (n, z, h) for _, n, z, h in rows]
+with open(d + '/msg', 'wb') as fh: fh.write('\n'.join(lines).encode('utf-8'))
+with open(d + '/sig', 'wb') as fh: fh.write(sig)
+with open(d + '/tsv', 'w') as fh: fh.write(''.join('%s\t%d\t%s\n' % (n, z, h) for _, n, z, h in rows))
+PY
+    printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$FD_UPD_PUBKEY" > "$d/pub.pem"
+    openssl pkeyutl -verify -pubin -inkey "$d/pub.pem" -rawin -in "$d/msg" -sigfile "$d/sig" >/dev/null 2>&1; rc=$?
+    if [ "$rc" = 0 ] && [ -s "$d/tsv" ]; then mv -f "$d/tsv" "$dir/$rv.tsv"; else : > "$dir/$rv.bad"; warn "F-Droid: Release $rv – Prüfliste hat keine gültige Signatur, Release abgelehnt."; rc=1; fi
+    rm -rf "$d" "$f"; return "$rc"
+}
+fd_list_has() {   # fd_list_has RELEASE NAME GRÖSSE SHA256 → 0 = steht genau so in der geprüften Liste
+    awk -F'\t' -v n="$2" -v z="$3" -v h="$4" '$1 == n && $2 == z && $3 == h { f = 1 } END { exit !f }' "$FD_WORK/tmp/lists/$1.tsv"
+}
+fd_fetch() {   # fd_fetch APP VERSION RELEASE NAME URL GRÖSSE SHA SIG-URL SHA-URL PFLICHT LISTEN-URL → APK geprüft nach repo/ (0), abgelehnt (1)
+    local app=$1 ver=$2 rv=$3 name=$4 url=$5 size=$6 sha=$7 sigurl=$8 shaurl=$9 need=${10} listurl=${11:--} tmp h want
     [ -s "$FD_WORK/repo/$name" ] && return 0   # schon geprüft und übernommen
     tmp="$FD_WORK/tmp/$name.part"; rm -f "$tmp" "$tmp".*
+    if [ "$listurl" != - ]; then fd_list_load "$rv" "$listurl" || { warn "F-Droid: $name abgelehnt – Prüfliste des Releases ungültig."; return 1; }; fi   # schlechte Liste = Release abgelehnt, nichts wird geladen
     fd_get "$url" "$tmp" $(( FD_MAX_MB * 1048576 )) || { rm -f "$tmp"; warn "F-Droid: $name ließ sich nicht laden."; return 1; }
     [ "$(stat -c %s "$tmp")" = "$size" ] || { rm -f "$tmp"; warn "F-Droid: $name abgelehnt – Größe passt nicht zum Release."; return 1; }
     h=$(sha256sum "$tmp" | awk '{print $1}')
@@ -8706,7 +8754,10 @@ fd_fetch() {   # fd_fetch APP VERSION RELEASE NAME URL GRÖSSE SHA SIG-URL SHA-U
         want=$(grep -oE '\b[0-9a-fA-F]{64}\b' "$tmp.sha256" | head -1 | tr 'A-F' 'a-f'); rm -f "$tmp.sha256"
         [ -n "$want" ] && [ "$want" = "$h" ] || { rm -f "$tmp"; warn "F-Droid: $name abgelehnt – passt nicht zu $name.sha256."; return 1; }
     fi
-    if [ "$sigurl" != - ]; then
+    if [ "$listurl" != - ]; then
+        fd_list_has "$rv" "$name" "$size" "$h" || { rm -f "$tmp"; warn "F-Droid: $name abgelehnt – steht nicht (mit Größe + SHA-256) in der signierten Prüfliste."; return 1; }
+        sigurl=list   # nur für die Meldung unten
+    elif [ "$sigurl" != - ]; then
         fd_get "$sigurl" "$tmp.sig" 4096 || { rm -f "$tmp" "$tmp.sig"; warn "F-Droid: $name abgelehnt – Signatur nicht ladbar."; return 1; }
         fd_sig_check "$tmp.sig" "$name" "$size" "$h" "$ver" "$rv" || { rm -f "$tmp" "$tmp.sig"; warn "F-Droid: $name abgelehnt – Signatur ungültig."; return 1; }
         rm -f "$tmp.sig"
@@ -8815,10 +8866,11 @@ fd_update() {   # „update“ (auch aus „ghostnode update“ und dem Cron): R
     json=$(fd_releases) || { warn "F-Droid: Release-Liste nicht erreichbar (GitHub)."; return 1; }
     plan=$(fd_plan "$json") || { warn "F-Droid: Release-Liste unlesbar."; return 1; }
     while IFS=$'\t' read -r -a line; do
-        [ "${#line[@]}" = 10 ] || continue
+        [ "${#line[@]}" = 11 ] || continue
         n=$((n + 1)); fd_fetch "${line[@]}" || bad=$((bad + 1))
     done <<< "$plan"
     [ "$n" -gt 0 ] || warn "F-Droid: keine passenden APKs in den Releases gefunden."
+    rm -rf "$FD_WORK/tmp/lists"
     fd_prune
     ( cd "$FD_WORK" && fd_env && exec fdroid update ) > "$FD_WORK/fdroid-update.log" 2>&1 || rc=$?
     chmod 600 "$FD_WORK/fdroid-update.log" 2>/dev/null || true
