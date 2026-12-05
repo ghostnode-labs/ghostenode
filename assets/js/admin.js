@@ -124,10 +124,10 @@
             $('#userFormTitle').textContent = u ? '// ' + (u.display_name || u.username) + ' bearbeiten' : '// Benutzer anlegen';
             $('#pwLabel').textContent = u ? 'Neues Passwort (leer = unverändert)' : 'Passwort *';
             F('password').required = !u;
+            const pick = $('#rolePickWrap');   // Rollen bestehender Konten: über die Rollen-Chips
+            if (pick) { pick.hidden = !!u; $$('input[name=role_id]', pick).forEach(x => { x.disabled = !!u; }); }
             if (u) {
                 ['username', 'display_name', 'note'].forEach(k => F(k).value = u[k] || '');
-                const r = uf.querySelector('input[name=role_id][value="' + u.role_id + '"]');
-                if (r) r.checked = true;
                 F('active').checked = u.active == 1;
                 F('expires_at').value = u.expires_at || '';
                 F('must_change_pw').checked = u.must_change_pw == 1;
@@ -172,7 +172,7 @@
             const s = q.value.toLowerCase().trim();
             let n = 0;
             $$('tbody tr', ut).forEach(tr => {
-                const ok = (!s || tr.dataset.search.includes(s)) && (!role.value || tr.dataset.role === role.value) && (!st.value || tr.dataset.flags.split(' ').includes(st.value));
+                const ok = (!s || tr.dataset.search.includes(s)) && (!role.value || (" " + tr.dataset.role + " ").includes(" " + role.value + " ")) && (!st.value || tr.dataset.flags.split(' ').includes(st.value));
                 tr.hidden = !ok;
                 if (ok) n++;
                 else { const cb = $('.u-cb', tr); if (cb) cb.checked = false; }

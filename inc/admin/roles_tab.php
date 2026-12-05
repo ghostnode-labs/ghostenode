@@ -1,0 +1,327 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Zentrale → 👥 Benutzer & Rechte → 🛡️ Rollen: Rollen-Editor im Stil von Discord (Besitzerin, 2026-12-05), eigenes GhostNode-Design.
+ * Links die Rollen in Rangfolge (Ziehen & Ablegen oder ↑/↓), rechts „Rolle bearbeiten“ mit den Reitern Anzeige, Berechtigungen,
+ * Verknüpfungen und Mitglieder. Alle Regeln prüft inc/core/roles.php – hier nur Formulare und Darstellung (keine Inline-Skripte:
+ * assets/js/roles.js, assets/css/roles.css). Dazu die Rollen-Chips im Bereich „Benutzer“ (Aktionen user_role_add/_remove).
+ */
+require_once __DIR__ . '/../core/roles.php';
+
+const ROLES_ADMIN_ACTIONS = ['rl_create' => 'roles.manage', 'rl_save' => 'roles.manage', 'rl_delete' => 'roles.manage', 'rl_dup' => 'roles.manage',
+    'rl_copyperms' => 'roles.manage', 'rl_reorder' => 'roles.manage', 'rl_move' => 'roles.manage', 'rl_member_add' => 'roles.manage',
+    'rl_member_remove' => 'roles.manage', 'rl_settings' => 'roles.manage', 'rl_stepup' => 'roles.manage', 'rl_preview' => 'roles.manage',
+    'user_role_add' => 'roles.manage', 'user_role_remove' => 'roles.manage'];
+
+/** Kontext für SuperAdmin: nur Zentrale (Web) und mit frischer Bestätigung (Passwort + 2FA, sv_stepup_ok aus server_tab.php) */
+function admin_roles_ctx(): array { return ['via' => 'web', 'stepup' => function_exists('sv_stepup_ok') && sv_stepup_ok()]; }
+
+function admin_roles_post(string $act, array $in): string {
+    $me = current_user();
+    if (!$me) throw new InvalidArgumentException('Bitte anmelden.');
+    $rid = (int)($in['id'] ?? 0);
+    $back = function (int $id, string $rt = '') { $_POST['back_q'] = 'role=' . $id . ($rt !== '' ? '&rt=' . $rt : ''); };
+    switch ($act) {
+        case 'rl_create':
+            $id = roles_create($me, ['name' => (string)($in['name'] ?? '') ?: 'Neue Rolle', 'color' => (string)($in['color'] ?? '#8fb8ff'), 'kind' => (string)($in['kind'] ?? 'normal')]);
+            $back($id);
+            return 'Rolle angelegt – jetzt Name, Farbe und Rechte festlegen.';
+        case 'rl_save':
+            $back($rid, preg_replace('/[^a-z]/', '', (string)($in['rt'] ?? '')));
+            $r = role_row($rid);
+            if (!$r) throw new InvalidArgumentException('Rolle nicht gefunden.');
+            $msg = roles_update($me, $rid, ['name' => (string)($in['name'] ?? $r['name']), 'color' => (string)($in['color'] ?? $r['color']), 'icon' => (string)($in['icon'] ?? ''),
+                'hoist' => !empty($in['hoist']), 'mentionable' => !empty($in['mentionable']), 'description' => (string)($in['description'] ?? $r['description']),
+                'kind' => (string)($in['kind'] ?? role_kind($r))]);
+            $r = role_row($rid);
+            if (!empty($in['perms_present']) && !(int)$r['is_system'] && in_array(role_kind($r), ['normal', 'verwaltet'], true)
+                && (role_kind($r) === 'normal' || roles_is_owner($me))) {
+                $n = roles_set_perms($me, $rid, (array)($in['perms'] ?? []));
+                $msg .= ' ' . $n . ' Rechte.';
+            }
+            return $msg;
+        case 'rl_delete':
+            if (($in['confirm'] ?? '') !== '1') throw new InvalidArgumentException('Bitte das Löschen bestätigen.');
+            return roles_delete($me, $rid);
+        case 'rl_dup':
+            $id = roles_duplicate($me, $rid); $back($id);
+            return 'Rolle kopiert.';
+        case 'rl_copyperms':
+            $back($rid, 'perms');
+            [$n, $skip] = roles_copy_perms($me, $rid, (int)($in['src'] ?? 0));
+            return 'Rechte übernommen: ' . $n . ($skip ? ' · ' . $skip . ' übersprungen (hast du selbst nicht)' : '') . '.';
+        case 'rl_reorder':
+            $back($rid);
+            $n = roles_reorder($me, array_map('intval', (array)($in['ids'] ?? [])));
+            return $n ? 'Reihenfolge gespeichert.' : 'Reihenfolge unverändert.';
+        case 'rl_move':
+            $back((int)($in['sel'] ?? $rid));
+            return roles_move($me, $rid, (int)($in['dir'] ?? 1)) ? 'Rolle verschoben.' : 'Rolle steht schon am Rand.';
+        case 'rl_member_add':
+            $back($rid, 'members');
+            return roles_assign($me, (int)($in['user'] ?? 0), $rid, admin_roles_ctx());
+        case 'rl_member_remove':
+            $back($rid, 'members');
+            return roles_remove($me, (int)($in['user'] ?? 0), $rid, admin_roles_ctx());
+        case 'user_role_add':
+            return roles_assign($me, (int)($in['user'] ?? 0), $rid, admin_roles_ctx());
+        case 'user_role_remove':
+            return roles_remove($me, (int)($in['user'] ?? 0), $rid, admin_roles_ctx());
+        case 'rl_settings':
+            if (!roles_actor_all($me) || !empty($me['preview'])) throw new InvalidArgumentException('Diese Einstellung ändern nur Admins.');
+            set_setting('roles_self_color', !empty($in['self_color']) ? '1' : '0');
+            audit('Rollen-Einstellung', 'Farbrollen selbst wählen: ' . (!empty($in['self_color']) ? 'an' : 'aus'), 'info', $me);
+            return 'Gespeichert.';
+        case 'rl_stepup':
+            $back($rid, 'members');
+            if (!roles_is_owner($me)) throw new InvalidArgumentException('Nur die Besitzerin bestätigt für SuperAdmin.');
+            return sv_stepup($me, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']));
+        case 'rl_preview':
+            $r = role_row($rid);
+            if (!$r) throw new InvalidArgumentException('Rolle nicht gefunden.');
+            if (!in_array($rid, $me['role_ids'] ?? [], true) && roles_manage_why($me, $r) !== '') roles_deny($me, 'Ansicht als „' . $r['name'] . '“', 'Ansicht nur für eigene Rollen oder Rollen unter deinem Rang.');
+            $_SESSION['auth']['preview'] = $rid;
+            audit('Ansicht als Rolle', $r['name'], 'info', $me);
+            header('Location: dashboard.php');
+            exit;
+    }
+    throw new InvalidArgumentException('Unbekannte Aktion.');
+}
+
+// ---------------------------------------------------------------- Darstellung
+
+function rl_form(string $act, string $inner, array $hidden = [], string $cls = '', string $extra = ''): string {
+    $h = '<form method="POST" action="admin.php?tab=roles" class="' . e($cls) . '"' . $extra . '><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="' . e($act) . '">';
+    foreach ($hidden as $k => $v) $h .= '<input type="hidden" name="' . e($k) . '" value="' . e((string)$v) . '">';
+    return $h . $inner . '</form>';
+}
+
+/** Rollen-Chips eines Kontos (Bereich „Benutzer“): höchste zuerst, × entfernen, ＋ nur vergebbare Rollen */
+function admin_roles_chips(array $me, array $target, array $rows, bool $manage): string {
+    $h = '<div class="rl-chips" role="list" aria-label="Rollen von ' . e(user_label($target)) . '">';
+    if ((int)$target['id'] === roles_owner_id()) $h .= '<span class="rl-badge rl-owner" role="listitem" title="Besitzerin der Webseite (keine Rolle)"><span aria-hidden="true">👑</span> Besitzerin</span>';
+    $def = roles_default_id();
+    foreach ($rows as $r) {
+        $k = role_kind($r);
+        if ($k === 'trenner') continue;
+        [$c] = roles_color_fix((string)$r['color']);
+        $rm = $manage && $k !== 'verwaltet' && !((int)$target['id'] === roles_owner_id() && (int)$r['is_system']) && (int)$r['id'] !== $def && roles_manage_why($me, $r) === '' && ((int)$target['id'] === (int)$me['id'] || roles_user_why($me, $target) === '');
+        $h .= '<span class="rl-chip" role="listitem" style="--rc: ' . e($c) . ';"' . ($k === 'verwaltet' ? ' title="Automatisch verwaltet"' : '') . '><span class="rl-dot" aria-hidden="true"></span>'
+            . ($r['icon'] !== '' ? '<span aria-hidden="true">' . e($r['icon']) . '</span>' : '') . '<span data-no-i18n>' . e($r['name']) . '</span>'
+            . ($rm ? '<form method="POST" action="admin.php?tab=users"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_role_remove"><input type="hidden" name="user" value="' . (int)$target['id'] . '"><input type="hidden" name="id" value="' . (int)$r['id'] . '"><button class="rl-chip-x" aria-label="Rolle ' . e($r['name']) . ' entfernen" title="Entfernen">×</button></form>' : '')
+            . '</span>';
+    }
+    if ($manage && empty($me['preview'])) {
+        $opts = roles_assignable_for($me, $target, admin_roles_ctx());
+        if ($opts) {
+            $h .= '<details class="rl-add"><summary class="rl-add-btn" aria-label="Rolle hinzufügen" title="Rolle hinzufügen">＋</summary><div class="rl-pop" role="menu">';
+            foreach ($opts as $r) {
+                [$c] = roles_color_fix((string)$r['color']);
+                $h .= '<form method="POST" action="admin.php?tab=users"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_role_add"><input type="hidden" name="user" value="' . (int)$target['id'] . '"><input type="hidden" name="id" value="' . (int)$r['id'] . '">'
+                    . '<button role="menuitem" data-no-i18n style="--rc: ' . e($c) . ';"><span class="rl-dot" aria-hidden="true"></span>' . ($r['icon'] !== '' ? '<span aria-hidden="true">' . e($r['icon']) . '</span>' : '') . e($r['name']) . '</button></form>';
+            }
+            $h .= '</div></details>';
+        }
+    }
+    return $h . '</div>';
+}
+
+/** Rollen-Seite (eine XL-Karte mit zwei Bereichen) */
+function admin_roles_view(array $me): void {
+    $roles = roles_all();
+    $counts = roles_member_counts();
+    $sel = (int)($_GET['role'] ?? 0);
+    $cur = null; foreach ($roles as $r) if ((int)$r['id'] === $sel) $cur = $r;
+    $rt = in_array($_GET['rt'] ?? '', ['display', 'perms', 'links', 'members'], true) ? (string)$_GET['rt'] : 'display';
+    $rank = roles_rank($me);
+    $def = roles_default_id();
+    $owner = roles_is_owner($me);
+
+    echo '<div class="gna-grid nx-masonry"><section class="panel sz-xl rl-card" aria-label="Rollen bearbeiten">';
+    echo '<div class="rl-split' . ($cur ? ' has-sel' : '') . '">';
+
+    // ---------- links: Liste
+    echo '<div class="rl-list" aria-label="Rollen in Rangfolge">';
+    echo '<div class="rl-list-head"><a class="btn btn-sm" href="admin.php?tab=users">← Zurück</a>'
+        . rl_form('rl_create', '<button class="btn btn-sm">＋ Rolle erstellen</button>') . '</div>';
+    echo '<label class="rl-search"><span class="sr-only">Rollen suchen</span><input type="search" placeholder="Rollen suchen …" data-rl-filter="#rlRoles" aria-label="Rollen suchen"></label>';
+    echo '<p class="rl-hint muted small">Höher = mehr Macht. Du kannst nur Rollen unter deiner höchsten Rolle ändern' . ($owner ? ' – als Besitzerin stehst du über allen' : '') . '.</p>';
+    echo '<form method="POST" action="admin.php?tab=roles" id="rlOrder" hidden><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="rl_reorder"><input type="hidden" name="id" value="' . (int)$sel . '"></form>';
+    echo '<ol class="rl-roles" id="rlRoles">';
+    foreach ($roles as $r) {
+        $k = role_kind($r); $id = (int)$r['id'];
+        $can = roles_manage_why($me, $r) === '';
+        $mov = $can && !role_is_fixed($r) && !role_is_super($r);
+        [$c] = roles_color_fix((string)$r['color']);
+        $lock = !$can ? '<span class="rl-lock" title="Über deinem Rang – nur ansehen" aria-label="gesperrt">🔒</span>' : '';
+        $label = $k === 'trenner' ? '<span class="rl-sep-t" data-no-i18n>' . e($r['name']) . '</span>' : '<span class="rl-dot" aria-hidden="true"></span>' . ($r['icon'] !== '' ? '<span class="rl-ic" aria-hidden="true">' . e($r['icon']) . '</span>' : '') . '<span class="rl-nm" data-no-i18n>' . e($r['name']) . '</span>';
+        echo '<li class="rl-item' . ($k === 'trenner' ? ' rl-sep' : '') . ($id === $sel ? ' is-sel' : '') . '" data-id="' . $id . '" data-q="' . e(mb_strtolower($r['name'])) . '"' . ($mov ? ' draggable="true" data-movable="1"' : '') . ' style="--rc: ' . e($c) . ';">'
+            . '<span class="rl-grip" aria-hidden="true">' . ($mov ? '⠿' : '') . '</span>'
+            . '<a class="rl-link" href="admin.php?tab=roles&amp;role=' . $id . '"' . ($id === $sel ? ' aria-current="true"' : '') . '>' . $label
+            . ($k !== 'trenner' ? '<span class="rl-cnt" title="Mitglieder">' . ($counts[$id] ?? 0) . '</span>' : '') . $lock
+            . ($k === 'verwaltet' ? '<span class="rl-tag" title="Automatisch verwaltet">⚙</span>' : '') . ($id === $def ? '<span class="rl-tag" title="Standardrolle">Standard</span>' : '') . '</a>';
+        if ($mov) echo '<span class="rl-mv">'
+            . rl_form('rl_move', '<button class="rl-mvb" aria-label="' . e($r['name']) . ' nach oben" title="Nach oben">↑</button>', ['id' => $id, 'dir' => -1, 'sel' => $sel])
+            . rl_form('rl_move', '<button class="rl-mvb" aria-label="' . e($r['name']) . ' nach unten" title="Nach unten">↓</button>', ['id' => $id, 'dir' => 1, 'sel' => $sel]) . '</span>';
+        echo '</li>';
+    }
+    echo '</ol>';
+    if (roles_actor_all($me)) echo rl_form('rl_settings', '<label class="rl-switch"><input type="checkbox" role="switch" name="self_color" value="1"' . (roles_self_color_on() ? ' checked' : '') . '><span class="rl-sw" aria-hidden="true"></span><span>Mitglieder dürfen eine Farbrolle im Profil selbst wählen</span></label><button class="btn btn-sm">Speichern</button>', [], 'rl-settings');
+    echo '</div>';
+
+    // ---------- rechts: Bearbeiten
+    echo '<div class="rl-detail">';
+    if (!$cur) {
+        echo '<div class="rl-empty"><p class="rl-empty-ic" aria-hidden="true">🛡️</p><p>Wähle links eine Rolle aus, um sie zu bearbeiten.</p><p class="muted small">Mehrere Rollen je Konto: Rechte zählen zusammen, Farbe und Rang kommen von der höchsten Rolle.</p></div>';
+    } else {
+        admin_roles_detail($me, $cur, $roles, $counts, $rt, $owner, $def);
+    }
+    echo '</div></div></section></div>';
+}
+
+function admin_roles_detail(array $me, array $r, array $roles, array $counts, string $rt, bool $owner, int $def): void {
+    $id = (int)$r['id']; $k = role_kind($r);
+    $why = roles_manage_why($me, $r);
+    $ro = $why !== '';
+    $sys = (int)$r['is_system'] === 1;
+    [$c, $fixed] = roles_color_fix((string)$r['color']);
+    $n = $counts[$id] ?? 0;
+    echo '<div class="rl-dhead"><a class="btn btn-sm rl-back" href="admin.php?tab=roles">← Rollen</a><h2 id="rlTitle">Rolle bearbeiten – <span style="--rc: ' . e($c) . ';" class="rl-hname" data-no-i18n>' . e($r['name']) . '</span></h2>';
+    // „…“-Menü
+    if (!$ro || $k !== 'trenner') {
+        echo '<details class="rl-menu"><summary class="btn btn-sm" aria-label="Weitere Aktionen" title="Weitere Aktionen">…</summary><div class="rl-pop" role="menu">';
+        if (!$ro && !$sys && $k !== 'verwaltet') echo rl_form('rl_dup', '<button role="menuitem">⧉ Duplizieren</button>', ['id' => $id]);
+        if (!$ro && !$sys && in_array($k, ['normal', 'verwaltet'], true) && ($k === 'normal' || $owner)) {
+            $opt = '';
+            foreach ($roles as $o) if ((int)$o['id'] !== $id && role_kind($o) !== 'trenner' && role_kind($o) !== 'farbe') $opt .= '<option value="' . (int)$o['id'] . '">' . e($o['name']) . '</option>';
+            echo rl_form('rl_copyperms', '<label class="rl-mi">Rechte kopieren von … <select name="src" aria-label="Quell-Rolle">' . $opt . '</select></label><button role="menuitem">Übernehmen</button>', ['id' => $id], 'rl-copy');
+        }
+        if (in_array($id, $me['role_ids'] ?? [], true) || !$ro) echo rl_form('rl_preview', '<button role="menuitem">👁 Ansicht als diese Rolle</button>', ['id' => $id]);
+        if (!$ro && !$sys && $id !== $def && $k !== 'verwaltet')
+            echo rl_form('rl_delete', '<label class="rl-mi rl-danger-l"><input type="checkbox" name="confirm" value="1" required> Wirklich löschen</label><button role="menuitem" class="rl-danger">🗑 Löschen</button>', ['id' => $id], 'rl-del', ' data-confirm="Rolle „' . e($r['name']) . '“ löschen?"');
+        echo '</div></details>';
+    }
+    echo '<a class="btn btn-sm rl-close" href="admin.php?tab=roles&amp;role=0" data-rl-close aria-label="Schließen (Esc)" title="Schließen (Esc)">✕</a></div>';
+
+    if ($k === 'verwaltet') echo '<div class="rl-banner" role="note">⚙ Diese Rolle wird durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? 'eine Integration') . '</b> verwaltet – sie wird automatisch vergeben und entzogen und lässt sich nicht von Hand zuweisen.'
+        . ((string)$r['slug'] === 'verified18' ? ' Sie gibt selbst nie Zugang zum 18+-Bereich.' : '') . '</div>';
+    if ($ro) echo '<div class="rl-banner rl-banner-lock" role="note">🔒 ' . e($why) . ' Du kannst sie nur ansehen.</div>';
+    if (role_is_super($r)) echo '<div class="rl-banner rl-banner-gold" role="note">👑 Geschützte Rolle: alle Rechte der Webseite, steht direkt unter der Besitzerin. Vergeben und entziehen nur die Besitzerin – mit Passwort + 2FA, nie über App, API oder Bot. Kein Server-Superuser.</div>';
+
+    $tabs = ['display' => 'Anzeige', 'perms' => 'Berechtigungen', 'links' => 'Verknüpfungen', 'members' => 'Mitglieder verwalten (' . $n . ')'];
+    if ($k === 'trenner') unset($tabs['perms'], $tabs['members']);
+    if ($k === 'farbe') unset($tabs['perms']);
+    if (!isset($tabs[$rt])) $rt = 'display';
+    echo '<div class="rl-tabs" role="tablist" aria-labelledby="rlTitle">';
+    foreach ($tabs as $tk => $tl) echo '<a class="rl-tab" role="tab" id="rlt-' . $tk . '" href="admin.php?tab=roles&amp;role=' . $id . '&amp;rt=' . $tk . '" aria-controls="rlp-' . $tk . '" aria-selected="' . ($tk === $rt ? 'true' : 'false') . '" data-rl-tab="' . $tk . '"' . ($tk === $rt ? '' : ' tabindex="-1"') . '>' . e($tl) . '</a>';
+    echo '</div>';
+
+    // ---------- Formular (Anzeige + Berechtigungen; eine Speicherleiste)
+    $dis = $ro ? ' disabled' : '';
+    echo '<form method="POST" action="admin.php?tab=roles" id="rlForm" class="rl-form" data-rl-form><input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="rl_save"><input type="hidden" name="id" value="' . $id . '"><input type="hidden" name="rt" value="' . e($rt) . '" data-rl-rt>';
+    // Anzeige
+    echo '<div class="rl-pane" role="tabpanel" id="rlp-display" aria-labelledby="rlt-display"' . ($rt === 'display' ? '' : ' hidden') . '>';
+    echo '<div class="rl-fields">';
+    echo '<label class="field" for="rlName">Rollenname *</label><input id="rlName" name="name" maxlength="40" required value="' . e($r['name']) . '"' . ($dis ?: ($sys && !role_is_super($r) ? ' readonly' : '')) . '>';
+    echo '<label class="field" for="rlColor">Rollenfarbe</label><div class="rl-colors"><input type="color" id="rlColor" name="color" value="' . e($c) . '" data-rl-color' . $dis . '>';
+    foreach (['#38d5e6', '#f3c262', '#b9a2fb', '#7fd4a8', '#f9a8c9', '#f5b36b', '#8fb8ff', '#ff8a8a', '#a3d977', '#8696ab'] as $p)
+        echo '<button type="button" class="rl-preset" style="--rc: ' . $p . ';" data-rl-preset="' . $p . '" aria-label="Farbe ' . $p . '" title="' . $p . '"' . $dis . '></button>';
+    echo '</div><div class="rl-contrast" data-rl-contrast aria-live="polite"><span class="rl-prev" style="--rc: ' . e($c) . ';"><span class="rl-dot" aria-hidden="true"></span><b>' . e($r['name']) . '</b> · Beispieltext</span> <span class="rl-ratio">Kontrast ' . number_format(roles_contrast($c), 1, ',', '') . ':1</span>'
+        . ($fixed ? ' <span class="rl-warn">⚠ gespeicherte Farbe war zu dunkel – wird aufgehellt angezeigt</span>' : '') . '<span class="rl-warn" data-rl-warn hidden>⚠ Zu wenig Kontrast – wird beim Speichern automatisch aufgehellt.</span></div>';
+    echo '<label class="field" for="rlIcon">Rollensymbol (Emoji)</label><input id="rlIcon" name="icon" maxlength="8" value="' . e($r['icon']) . '" placeholder="z. B. 🛡" class="rl-icon-in"' . $dis . '>';
+    echo '<label class="field" for="rlDesc">Beschreibung</label><input id="rlDesc" name="description" maxlength="200" value="' . e($r['description']) . '"' . $dis . '>';
+    echo '<label class="rl-switch"><input type="checkbox" role="switch" name="hoist" value="1"' . ((int)$r['hoist'] ? ' checked' : '') . $dis . '><span class="rl-sw" aria-hidden="true"></span><span><b>Mitglieder getrennt anzeigen</b><small>Eigene Gruppe in Mitglieder- und Online-Listen.</small></span></label>';
+    echo '<label class="rl-switch"><input type="checkbox" role="switch" name="mentionable" value="1"' . ((int)$r['mentionable'] ? ' checked' : '') . $dis . '><span class="rl-sw" aria-hidden="true"></span><span><b>Erwähnbar</b><small>Darf mit @Rolle erwähnt werden (gespeichert für Stellen mit Erwähnungen).</small></span></label>';
+    echo '<fieldset class="rl-kind"><legend class="field">Art</legend>';
+    $kindLock = $ro || role_is_fixed($r) || $k === 'verwaltet';
+    foreach (['normal' => 'Normal – gibt Rechte', 'trenner' => 'Trenner – Zwischenzeile ohne Rechte', 'farbe' => 'Farbrolle – nur Farbe, keine Rechte'] + ($k === 'verwaltet' ? ['verwaltet' => 'Verwaltet – durch eine Integration'] : []) as $kk => $kl)
+        echo '<label class="rl-radio"><input type="radio" name="kind" value="' . $kk . '"' . ($kk === $k ? ' checked' : '') . ($kindLock ? ' disabled' : '') . '> ' . e($kl) . '</label>';
+    if ($kindLock) echo '<input type="hidden" name="kind" value="' . e($k) . '">';
+    echo '</fieldset></div></div>';
+    // Berechtigungen
+    if (isset($tabs['perms'])) {
+        $rp = role_permissions($id, $sys);
+        $permEdit = !$ro && !$sys && ($k === 'normal' || $owner);
+        echo '<div class="rl-pane" role="tabpanel" id="rlp-perms" aria-labelledby="rlt-perms"' . ($rt === 'perms' ? '' : ' hidden') . '>';
+        if ($permEdit) echo '<input type="hidden" name="perms_present" value="1">';
+        if ($sys) echo '<p class="rl-note">🔒 Systemrolle – hat immer alle Rechte.</p>';
+        elseif ($k === 'verwaltet' && !$owner) echo '<p class="rl-note">Rechte verwalteter Rollen setzt nur die Besitzerin (Standard: keine).</p>';
+        echo '<label class="rl-search"><span class="sr-only">Berechtigungen suchen</span><input type="search" placeholder="Berechtigungen suchen …" data-rl-psearch aria-label="Berechtigungen suchen"></label>';
+        $groups = []; foreach (PERMISSIONS as $pk => [$label, $g]) $groups[$g][$pk] = $label;
+        foreach ($groups as $g => $perms) {
+            $gid = 'rlg-' . substr(md5($g), 0, 6);
+            echo '<section class="rl-pg" aria-labelledby="' . $gid . '"><div class="rl-pg-h"><h3 id="' . $gid . '">' . e($g) . '</h3>' . ($permEdit ? '<button type="button" class="btn btn-sm" data-rl-clear>Berechtigungen löschen</button>' : '') . '</div>';
+            foreach ($perms as $pk => $label) {
+                $has = in_array($pk, $rp, true);
+                $nsfwLock = (string)$r['slug'] === 'verified18' && in_array($pk, ROLE_NSFW_PERMS, true);
+                $grant = roles_can_grant($me, $pk);
+                $off = !$permEdit || !$grant || $nsfwLock;
+                $tip = !$permEdit ? '' : ($nsfwLock ? '„Verified 18+“ gibt nie 18+-Rechte.' : (!$grant ? 'Dieses Recht hast du selbst nicht – du kannst es nicht vergeben.' : ''));
+                $pid = 'rlp_' . str_replace('.', '_', $pk);
+                echo '<div class="rl-perm" data-q="' . e(mb_strtolower((ROLE_PERM_TITLES[$pk] ?? $pk) . ' ' . $label . ' ' . $pk)) . '"' . ($tip !== '' ? ' title="' . e($tip) . '"' : '') . '>'
+                    . '<label class="rl-switch rl-pswitch" for="' . $pid . '"><span class="rl-ptext"><b>' . e(ROLE_PERM_TITLES[$pk] ?? $pk) . '</b><small id="' . $pid . '_d">' . e($label) . '</small>' . ($tip !== '' ? '<small class="rl-why">' . e($tip) . '</small>' : '') . '</span>'
+                    . '<input type="checkbox" role="switch" id="' . $pid . '" name="perms[]" value="' . e($pk) . '"' . ($has ? ' checked' : '') . ($off ? ' disabled' : '') . ' aria-describedby="' . $pid . '_d"><span class="rl-sw" aria-hidden="true"></span></label>';
+                // gesperrte, aber gesetzte Rechte bleiben erhalten (der Server behält Rechte, die man nicht hat, ohnehin)
+                echo '</div>';
+            }
+            echo '</section>';
+        }
+        echo '</div>';
+    }
+    if (!$ro) echo '<div class="rl-bar" data-rl-bar role="region" aria-label="Ungespeicherte Änderungen"><span>Achtung – du hast ungespeicherte Änderungen!</span><span class="rl-bar-b"><button type="reset" class="btn btn-sm">Zurücksetzen</button><button class="btn btn-sm btn-gold">Änderungen speichern</button></span></div>';
+    echo '</form>';
+
+    // Verknüpfungen
+    echo '<div class="rl-pane" role="tabpanel" id="rlp-links" aria-labelledby="rlt-links"' . ($rt === 'links' ? '' : ' hidden') . '>';
+    echo '<div class="rl-linkcard"><h3>Integration</h3><p>' . ($k === 'verwaltet' ? 'Verwaltet durch <b>' . e(ROLE_MANAGED[(string)$r['slug']][0] ?? '?') . '</b> – Abgleich beim Login und stündlich (Aufgabe „Verwaltete Rollen“).' : 'Diese Rolle wird von Hand vergeben – keine Integration.') . '</p></div>';
+    echo '<div class="rl-linkcard"><h3>Discord-Bot</h3><p class="muted">Rollen-Abgleich mit Discord-Servern kommt später (die Bot-Schnittstelle kennt noch keine Rollen-Zuordnung).</p></div>';
+    echo '<div class="rl-linkcard"><h3>Seiten</h3><p class="muted">Seiten mit Zugriff „bestimmte Rollen“ lassen sich im Index freigeben – jede der Rollen eines Kontos zählt.</p></div>';
+    echo '</div>';
+
+    // Mitglieder
+    if (isset($tabs['members'])) {
+        echo '<div class="rl-pane" role="tabpanel" id="rlp-members" aria-labelledby="rlt-members"' . ($rt === 'members' ? '' : ' hidden') . '>';
+        $mem = roles_members($id);
+        $ctx = admin_roles_ctx();
+        if ((string)$r['slug'] === 'verified18' && $owner) {
+            // Besitzerin, 2026-12-05: eigene, protokollierte Freigabe über den Nexus-Bereich (nx_age_grant, Passwort + 2FA) – hier nur der Weg dorthin
+            echo '<form method="GET" action="admin.php" class="rl-addm"><input type="hidden" name="tab" value="nx_accounts"><label class="sr-only" for="rlAgeU">Konto</label><select id="rlAgeU" name="age_grant_user">';
+            foreach (site_db()->query('SELECT id, username, display_name FROM users WHERE active = 1 ORDER BY username LIMIT 500')->fetchAll(PDO::FETCH_ASSOC) as $u)
+                echo '<option value="' . (int)$u['id'] . '">' . e(($u['display_name'] ?: $u['username']) . ' (@' . $u['username'] . ')') . '</option>';
+            echo '</select><button class="btn btn-sm">＋ 18+ manuell freigeben…</button></form>';
+        }
+        if (role_is_super($r) && $owner && !$ctx['stepup']) {
+            echo rl_form('rl_stepup', '<p class="rl-note">Zum Vergeben oder Entziehen von SuperAdmin bitte erneut bestätigen (gilt 5 Minuten):</p>' . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span>', ['id' => $id], 'rl-stepup');
+        }
+        if ($k !== 'verwaltet' && !$ro && ($k !== 'normal' || true)) {
+            $cands = [];
+            $have = array_flip(array_map(fn($m) => (int)$m['id'], $mem));
+            foreach (site_db()->query('SELECT id FROM users ORDER BY username LIMIT 400')->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+                if (isset($have[(int)$uid])) continue;
+                $t = user_load((int)$uid);
+                if ($t && roles_assign_why($me, $t, $r, $ctx) === '') $cands[] = $t;
+            }
+            if ($cands) {
+                echo rl_form('rl_member_add', '<label class="sr-only" for="rlAddU">Mitglied hinzufügen</label><select id="rlAddU" name="user">' . implode('', array_map(fn($t) => '<option value="' . (int)$t['id'] . '">' . e(user_label($t) . ' (@' . $t['username'] . ')') . '</option>', $cands)) . '</select><button class="btn btn-sm">＋ Mitglied hinzufügen</button>', ['id' => $id], 'rl-addm');
+            } elseif (!role_is_super($r) || $ctx['stepup']) echo '<p class="muted small">Niemand, dem du diese Rolle geben kannst.</p>';
+        }
+        echo '<label class="rl-search"><span class="sr-only">Mitglieder suchen</span><input type="search" placeholder="Mitglieder suchen …" data-rl-filter="#rlMembers" aria-label="Mitglieder suchen"></label>';
+        echo '<ul class="rl-members" id="rlMembers">';
+        $isV18 = (string)$r['slug'] === 'verified18';
+        foreach ($mem as $m) {
+            $t = user_load((int)$m['id']);
+            if (!$t) continue;
+            $btn = '';
+            if ($isV18 && can('nexus.age') && empty($me['preview'])) {
+                $vrc = function_exists('me_vrc') ? me_vrc((int)$m['id']) : [];
+                if ($vrc) $btn = '<form method="POST" action="admin.php?tab=nx_accounts" data-confirm="18+-Freigabe entziehen?"><input type="hidden" name="tab" value="nx_accounts"><input type="hidden" name="action" value="nx_age_revoke"><input type="hidden" name="vrc_id" value="' . e($vrc['id']) . '"><button class="btn btn-sm" aria-label="18+ von ' . e(user_label($t)) . ' entziehen">18+ entziehen</button></form>';
+            } elseif ($k !== 'verwaltet' && !$ro && (int)$m['id'] !== 0) {
+                $okU = (int)$t['id'] === (int)$me['id'] || roles_user_why($me, $t) === '';
+                if ($okU && $id !== $def) $btn = rl_form('rl_member_remove', '<button class="btn btn-sm" aria-label="' . e(user_label($t)) . ' entfernen" title="Aus der Rolle entfernen">✕</button>', ['id' => $id, 'user' => (int)$m['id']]);
+            }
+            echo '<li data-q="' . e(mb_strtolower($t['username'] . ' ' . $t['display_name'])) . '"><span class="rl-mn"><b>' . e(user_label($t)) . '</b><small>@' . e($t['username']) . ($m['active'] ? '' : ' · deaktiviert') . '</small></span>' . $btn . '</li>';
+        }
+        if (!$mem) echo '<li class="muted small">Noch keine Mitglieder.</li>';
+        echo '</ul></div>';
+    }
+}

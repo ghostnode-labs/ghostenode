@@ -279,7 +279,10 @@ function me_public(string $slug): ?array {
     $on = fn(string $k) => in_array($k, $f, true);
     $out = ['slug' => $slug, 'name' => (string)($r['display_name'] ?: $r['username']), 'fields' => $f, 'index' => !empty($d['index']),
         'since' => $on('since') ? (string)$r['created_at'] : '', 'bio' => $on('bio') && !me_bio_held($d) ? (string)($d['bio'] ?? '') : '', 'links' => $on('links') ? (array)($d['links'] ?? []) : [],
-        'role' => $on('role') ? (string)$r['role_name'] : '', 'role_color' => (string)$r['role_color'], 'vrc_name' => '', 'vrc_url' => '', 'online' => null];
+        'role' => $on('role') ? (string)$r['role_name'] : '', 'role_color' => (string)$r['role_color'], 'vrc_name' => '', 'vrc_url' => '', 'online' => null,
+        // Rollen wie bei Discord: Abzeichen aller öffentlichen Rollen (ohne 18+), nur wenn „Rolle“ freigegeben ist
+        'role_badges' => $on('role') ? roles_badges_html(roles_user_rows((int)$r['user_id']), 6, (int)$r['user_id']) : ''];
+    if ($on('role')) $out['role_color'] = roles_color_fix(roles_display_color(roles_user_rows((int)$r['user_id']), (string)$r['role_color']))[0];
     if ($on('vrc_name') || $on('vrc_link')) {
         $v = me_vrc((int)$r['user_id']);
         if ($v && $on('vrc_name')) $out['vrc_name'] = $v['name'];

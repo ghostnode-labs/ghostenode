@@ -14,8 +14,8 @@ const WA_SCOPES = [
 
 /** Rechte eines Benutzers (für API-Aufrufe ohne Browser-Sitzung) */
 function wa_permissions(array $user): array {
-    $st = site_db()->prepare('SELECT is_system FROM roles WHERE id = ?'); $st->execute([(int)$user['role_id']]);
-    return role_permissions((int)$user['role_id'], (bool)$st->fetchColumn());
+    if (isset($user['permissions']) && is_array($user['permissions']) && empty($user['preview'])) return $user['permissions'];
+    return roles_user_permissions((int)$user['id']);   // alle Rollen des Kontos (inc/core/roles.php)
 }
 
 function wa_schema(): void {
@@ -189,10 +189,11 @@ function wa_route(string $method, string $path, ?array $key): array {
             $u = $admin('users.manage');
             $b = $body(); $id = (int)($b['id'] ?? 0); $on = !empty($b['active']);
             if ($id === (int)$u['id']) throw new WaError('Dein eigenes Konto sperrst du besser nicht.');
-            $st = site_db()->prepare('SELECT r.is_system FROM users x JOIN roles r ON r.id = x.role_id WHERE x.id = ?'); $st->execute([$id]);
-            $sys = $st->fetchColumn();
-            if ($sys === false) throw new WaError('Benutzer nicht gefunden.', 404);
-            if ((int)$sys) throw new WaError('Der Besitzer kann nicht gesperrt werden.', 403);
+            $tu = user_load($id);
+            if (!$tu) throw new WaError('Benutzer nicht gefunden.', 404);
+            if (!empty($tu['role_is_system'])) throw new WaError('Der Besitzer kann nicht gesperrt werden.', 403);
+            $actor = user_load((int)$u['id']) ?: $u;
+            if (($w = roles_user_why($actor, $tu)) !== '') { audit('Rolle: Aktion verweigert', 'App: Konto @' . $tu['username'] . ' sperren – ' . $w, 'security', $u); throw new WaError($w, 403); }   // Rangfolge
             site_db()->prepare('UPDATE users SET active = ?, session_version = session_version + 1 WHERE id = ?')->execute([$on ? 1 : 0, $id]);
             audit($on ? 'Benutzer entsperrt (App)' : 'Benutzer gesperrt (App)', '#' . $id, 'security', $u);
             return ['ok' => true];
@@ -283,15 +284,16 @@ function wa_route(string $method, string $path, ?array $key): array {
 }
 /** Recht/Seite für den Schlüssel-Besitzer prüfen (nicht für die Sitzung des Aufrufers) */
 function wa_can(array $u, string $perm): bool {
-    $r = site_db()->prepare('SELECT is_system FROM roles WHERE id = ?'); $r->execute([(int)$u['role_id']]);
-    if ((int)$r->fetchColumn() === 1) return true;
-    $p = site_db()->prepare('SELECT COUNT(*) FROM role_permissions WHERE role_id = ? AND permission = ?'); $p->execute([(int)$u['role_id'], $perm]);
-    return (int)$p->fetchColumn() > 0;
+    $rows = roles_user_reconcile((int)$u['id'], (int)$u['role_id']);   // alle Rollen des Kontos
+    [$perms, $sys] = roles_perms_of($rows);
+    return $sys || in_array($perm, $perms, true);
 }
 function wa_page_ok(array $p, array $u): bool {
     if (in_array($p['access'], ['public', 'users', 'members'], true)) return true;
     if (wa_can($u, '__system__')) return true;   // Systemrolle hat alles
-    return in_array((string)$u['role_id'], array_filter(explode(',', (string)$p['allowed_roles'])), true);
+    $allowed = array_filter(explode(',', (string)$p['allowed_roles']));
+    foreach (roles_user_rows((int)$u['id']) as $r) if (in_array((string)$r['id'], $allowed, true)) return true;   // irgendeine Rolle
+    return in_array((string)$u['role_id'], $allowed, true);
 }
 
 /**

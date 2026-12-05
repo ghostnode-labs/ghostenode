@@ -285,8 +285,8 @@ function am_entry(int $id): ?array {
 function am_reviewer_count(int $scope): int {
     if ($scope === 0) {
         $n = 0;
-        foreach (site_db()->query('SELECT u.id, u.active, r.is_system, u.role_id FROM users u JOIN roles r ON r.id = u.role_id WHERE u.active = 1')->fetchAll(PDO::FETCH_ASSOC) as $u)
-            if (in_array('automod.review', role_permissions((int)$u['role_id'], (bool)$u['is_system']), true)) $n++;
+        foreach (site_db()->query('SELECT u.id FROM users u WHERE u.active = 1')->fetchAll(PDO::FETCH_ASSOC) as $u)
+            if (in_array('automod.review', roles_user_permissions((int)$u['id']), true)) $n++;   // alle Rollen des Kontos
         return $n;
     }
     require_once __DIR__ . '/spaces.php';

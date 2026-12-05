@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 11;
+const SITE_SCHEMA_VERSION = 12;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -590,10 +590,133 @@ function site_migrate(PDO $db): void {
             );
         ");
     }
+    if ($version < 12) {
+        // Rollen wie bei Discord (Besitzerin, 2026-12-05; inc/core/roles.php): mehrere Rollen je Konto (user_roles), Rangfolge (position,
+        // höher = mächtiger), Anzeige (icon, hoist = getrennt anzeigen, mentionable), Art (normal | trenner | farbe | verwaltet), feste
+        // Kennung (slug: superadmin, verwaltete Rollen …). Rein additiv – users.role_id bleibt (= höchste Rolle, für ältere Stellen).
+        $db->exec("
+            ALTER TABLE roles ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE roles ADD COLUMN icon TEXT NOT NULL DEFAULT '';
+            ALTER TABLE roles ADD COLUMN hoist INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE roles ADD COLUMN mentionable INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE roles ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal';
+            ALTER TABLE roles ADD COLUMN slug TEXT NOT NULL DEFAULT '';
+            CREATE TABLE IF NOT EXISTS user_roles (
+                user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                role_id  INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+                added_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+                added_by INTEGER,
+                PRIMARY KEY (user_id, role_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_user_roles_role ON user_roles(role_id);
+        ");
+    }
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
+    if ($version < 12) site_roles_seed($db);
 
     site_import_legacy($db);
+}
+
+/**
+ * GhostNode-Rollen, die die Migration 12 anlegt (Besitzerin, 2026-12-05: „Rollen halt anpassen an GhostNode“) – Reihenfolge = Rang von oben
+ * nach unten. slug => [Name, Symbol, Farbe, Beschreibung, Art, Systemrolle, getrennt anzeigen, Rechte]. Rein additiv: angelegt wird nur, was
+ * es weder unter der Kennung noch unter dem Namen schon gibt; bestehende eigene Rollen bleiben unverändert. '@admin', '@redakteur' und
+ * '@mitglied' stehen für die drei bisherigen Standardrollen (werden nur eingeordnet bzw. – solange unverändert – auf GhostNode angepasst).
+ */
+const SITE_ROLE_SEEDS = [
+    'superadmin'    => ['SuperAdmin', '👑', '#f3c262', 'Alle Rechte der Webseite, verwaltet alle Rollen darunter (auch Admin). Vergibt nur die Besitzerin – mit Passwort + 2FA.', 'normal', 1, 0, []],
+    '@admin'        => ['Admin', '🛡', '#8ee8f1', 'Darf alles – inklusive Benutzer und Rollen unterhalb von Admin.', 'normal', 1, 1, []],
+    'sep_team'      => ['TEAM', '', '#8696ab', 'Trenner', 'trenner', 0, 0, []],
+    'moderator'     => ['Moderator', '🔨', '#7fd4a8', 'Community-Moderation: Warnliste, Meldungen, Chat/Clubs, Sprachräume, Profilbilder, Auto-Moderation – keine Benutzer-/Rollenverwaltung, kein System.', 'normal', 0, 1,
+        ['admin.access', 'users.view', 'nexus.community', 'furhub.moderate', 'collab.moderate', 'voice.moderate', 'automod.review', 'avatars.moderate', 'feedback.manage', 'creator.moderate']],
+    'support'       => ['Support', '🧰', '#7fb2ff', 'Hilft Mitgliedern: sieht Benutzerliste, Protokoll und Statistik – ohne ändernde Rechte.', 'normal', 0, 1,
+        ['users.view', 'audit.view', 'stats.view']],
+    '@redakteur'    => ['Redakteur', '✍', '#38d5e6', 'Pflegt Inhalte: Links, Kalender, Countdowns, Feeds, eigene Seiten.', 'normal', 0, 0,
+        ['links.edit', 'pages.edit', 'feed.edit', 'linkcheck.run', 'countdown.edit', 'calendar.edit', 'calendar.private', 'nsfw.view']],
+    'gameserver'    => ['Gameserver-Team', '🎮', '#a3d977', 'Gameserver-Panel (Pelican) mit dem GhostNode-Konto + Widget „🎮 Gameserver“.', 'normal', 0, 0, ['panel.access']],
+    'sep_community' => ['COMMUNITY', '', '#8696ab', 'Trenner', 'trenner', 0, 0, []],
+    'creator'       => ['Creator', '🎨', '#b9a2fb', 'Wird automatisch vergeben: freigeschaltete Creator-Seite oder Nexus-Tag „creator“.', 'verwaltet', 0, 1, []],
+    'supporter'     => ['Supporter', '💎', '#f9a8c9', 'Wird automatisch vergeben: Nexus-Lizenz mit dem Tag „Supporter“ (Ko-fi/Patreon).', 'verwaltet', 0, 1, []],
+    'vrchat'        => ['VRChat verknüpft', '🔗', '#38d5e6', 'Wird automatisch vergeben: VRChat-Konto mit dem Konto verbunden (Nexus).', 'verwaltet', 0, 0, []],
+    'verified18'    => ['Verified 18+', '🔞', '#ff8a8a', 'Wird automatisch vergeben: Nexus-Altersverifizierung (Verified 18+). Gibt selbst nie Zugang zum 18+-Bereich.', 'verwaltet', 0, 0, []],
+    '@mitglied'     => ['Mitglied', '👤', '#50fa7b', 'Sieht geschützte Seiten und private Termine, darf nichts ändern.', 'normal', 0, 0, ['calendar.private']],
+    'sep_farben'    => ['FARBEN', '', '#8696ab', 'Trenner', 'trenner', 0, 0, []],
+    'farbe_cyan'    => ['Cyan', '', '#38d5e6', 'Farbrolle (nur Anzeige)', 'farbe', 0, 0, []],
+    'farbe_gold'    => ['Gold', '', '#f3c262', 'Farbrolle (nur Anzeige)', 'farbe', 0, 0, []],
+    'farbe_violett' => ['Violett', '', '#b9a2fb', 'Farbrolle (nur Anzeige)', 'farbe', 0, 0, []],
+    'farbe_mint'    => ['Mint', '', '#7fd4a8', 'Farbrolle (nur Anzeige)', 'farbe', 0, 0, []],
+    'farbe_rose'    => ['Rose', '', '#f9a8c9', 'Farbrolle (nur Anzeige)', 'farbe', 0, 0, []],
+    'farbe_amber'   => ['Amber', '', '#f5b36b', 'Farbrolle (nur Anzeige)', 'farbe', 0, 0, []],
+    'farbe_saphir'  => ['Saphir', '', '#8fb8ff', 'Farbrolle (nur Anzeige)', 'farbe', 0, 0, []],
+];
+/** unveränderte Beschreibungen der drei alten Standardrollen (Migration 1) – nur dann passt Migration 12 Name/Symbol/Farbe an */
+const SITE_ROLE_OLD_DEFAULTS = [
+    '@admin'     => ['Administrator', 'Darf alles – inklusive Benutzer und Rechte.'],
+    '@redakteur' => ['Redakteur', 'Pflegt Inhalte: Links, Kalender, Countdowns, Feeds, eigene Seiten.'],
+    '@mitglied'  => ['Mitglied', 'Sieht geschützte Seiten und private Termine, darf nichts ändern.'],
+];
+
+/**
+ * Migration 12 (Daten): GhostNode-Rollen anlegen (additiv), Rangfolge setzen und jede bisherige Rolle (users.role_id) nach user_roles
+ * übernehmen. Darf beliebig oft laufen (idempotent): legt nichts doppelt an und ändert eine schon gesetzte Rangfolge nicht.
+ */
+function site_roles_seed(PDO $db): void {
+    $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+    $ids = [];   // Kennung => Rollen-ID (nur für die Rangfolge)
+    // alte Standardrollen finden: Administrator = Rolle 1 (Systemrolle), die anderen am Namen
+    $ids['@admin'] = (int)$one('SELECT id FROM roles WHERE id = 1 AND is_system = 1') ?: null;
+    $def = (int)$one("SELECT value FROM settings WHERE key = 'reg_role'");
+    if (!$def || !$one('SELECT id FROM roles WHERE id = ? AND is_system = 0', [$def])) $def = (int)$one("SELECT id FROM roles WHERE name = 'Mitglied' AND is_system = 0 ORDER BY id LIMIT 1");
+    $ids['@mitglied'] = $def ?: null;
+    $ids['@redakteur'] = (int)$one("SELECT id FROM roles WHERE name = 'Redakteur' AND is_system = 0 ORDER BY id LIMIT 1") ?: null;
+    foreach (SITE_ROLE_SEEDS as $slug => [$name, $icon, $color, $desc, $kind, $sys, $hoist, $perms]) {
+        if ($slug[0] === '@') {
+            $rid = $ids[$slug];
+            if (!$rid && $slug === '@redakteur' && !$one('SELECT id FROM roles WHERE name = ?', [$name])) {   // fehlt ganz → neu anlegen
+                $db->prepare('INSERT INTO roles (name, description, color, icon, hoist) VALUES (?, ?, ?, ?, ?)')->execute([$name, $desc, $color, $icon, $hoist]);
+                $ids[$slug] = $rid = (int)$db->lastInsertId();
+                foreach ($perms as $pm) $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, $pm]);
+                continue;
+            }
+            if (!$rid) continue;
+            [$oldName, $oldDesc] = SITE_ROLE_OLD_DEFAULTS[$slug];
+            $r = $db->prepare('SELECT name, description, icon FROM roles WHERE id = ?'); $r->execute([$rid]); $r = $r->fetch(PDO::FETCH_ASSOC);
+            if ($r && (string)$r['description'] === $oldDesc && (string)$r['icon'] === '') {   // noch unverändert → GhostNode-Anpassung
+                $nn = $r['name'] === $oldName && !$one('SELECT id FROM roles WHERE name = ? AND id <> ?', [$name, $rid]) ? $name : (string)$r['name'];
+                $db->prepare('UPDATE roles SET name = ?, description = ?, icon = ?, hoist = ?' . ($slug === '@admin' ? ', color = ?' : '') . ' WHERE id = ?')
+                   ->execute(array_merge([$nn, $desc, $icon, $hoist], $slug === '@admin' ? [$color] : [], [$rid]));
+            }
+            continue;
+        }
+        if ($rid = (int)$one('SELECT id FROM roles WHERE slug = ?', [$slug])) { $ids[$slug] = $rid; continue; }
+        if ($one('SELECT id FROM roles WHERE name = ?', [$name])) continue;   // gleichnamige eigene Rolle: bleibt, wird nicht ersetzt
+        $db->prepare('INSERT INTO roles (name, description, color, is_system, icon, kind, slug, hoist) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$name, $desc, $color, $sys, $icon, $kind, $slug, $hoist]);
+        $ids[$slug] = $rid = (int)$db->lastInsertId();
+        foreach ($perms as $pm) if (isset(PERMISSIONS[$pm])) $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, $pm]);
+    }
+    // Rangfolge nur, solange noch keine gesetzt ist: Reihenfolge der Liste; weitere Systemrollen direkt unter Admin, eigene Rollen
+    // (nach Zahl der Rechte) direkt unter dem Gameserver-Team.
+    if ((int)$one('SELECT COUNT(*) FROM roles WHERE position > 0') === 0) {
+        $cnt = []; foreach ($db->query('SELECT role_id, COUNT(*) AS n FROM role_permissions GROUP BY role_id')->fetchAll(PDO::FETCH_ASSOC) as $r) $cnt[(int)$r['role_id']] = (int)$r['n'];
+        $seeded = array_flip(array_filter(array_map('intval', $ids)));
+        $other = $db->query('SELECT id, is_system FROM roles ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $sysx = []; $custom = [];
+        foreach ($other as $r) { if (isset($seeded[(int)$r['id']])) continue; if ((int)$r['is_system']) $sysx[] = (int)$r['id']; else $custom[] = (int)$r['id']; }
+        usort($custom, fn($a, $b) => [$cnt[$b] ?? 0, $a] <=> [$cnt[$a] ?? 0, $b]);
+        $order = [];   // oben → unten
+        foreach (array_keys(SITE_ROLE_SEEDS) as $slug) {
+            if (!empty($ids[$slug])) $order[] = (int)$ids[$slug];
+            if ($slug === '@admin') foreach ($sysx as $x) $order[] = $x;
+            if ($slug === 'gameserver') foreach ($custom as $x) $order[] = $x;
+        }
+        $order = array_values(array_unique($order));
+        foreach ($other as $r) if (!in_array((int)$r['id'], $order, true)) $order[] = (int)$r['id'];
+        $up = $db->prepare('UPDATE roles SET position = ? WHERE id = ?');
+        $n = count($order);
+        foreach ($order as $i => $rid) $up->execute([$n - $i, $rid]);
+    }
+    $db->exec('INSERT OR IGNORE INTO user_roles (user_id, role_id, added_at) SELECT id, role_id, created_at FROM users');
 }
 
 /**

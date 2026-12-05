@@ -152,13 +152,15 @@ function plim_export(string $superusers): array {
     }
     $permCache = [];
     $users = [];
-    $rows = site_db()->query('SELECT u.id, u.username, u.active, u.expires_at, u.role_id, r.name AS role_name, r.is_system FROM users u JOIN roles r ON r.id = u.role_id ORDER BY u.id');
+    $rows = site_db()->query('SELECT u.id, u.username, u.active, u.expires_at, u.role_id FROM users u ORDER BY u.id')->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $r) {
         if (!(int)$r['active'] || user_expired($r)) continue;
-        $rid = (int)$r['role_id'];
-        $permCache[$rid] = $permCache[$rid] ?? role_permissions($rid, (bool)$r['is_system']);
-        if (!in_array($perm, $permCache[$rid], true)) continue;
-        $users[(string)(int)$r['id']] = plim_candidates($cfg, [(string)$r['role_name']], isset($supers[strtolower((string)$r['username'])]));
+        // mehrere Rollen: Recht aus allen Rollen, Stufe = großzügigste passende Stufe über alle Rollennamen (plim_candidates nimmt die höchste)
+        $rr = roles_user_reconcile((int)$r['id'], (int)$r['role_id']);
+        if (!in_array($perm, roles_perms_of($rr)[0], true)) continue;
+        $names = array_map(fn($x) => (string)$x['name'], $rr);
+        if (in_array(1, array_map(fn($x) => (int)$x['id'], $rr), true)) { $names[] = 'Administrator'; $names[] = 'Admin'; }   // Rolle 1 heißt seit Migration 12 „Admin“
+        $users[(string)(int)$r['id']] = plim_candidates($cfg, array_values(array_unique($names)), isset($supers[strtolower((string)$r['username'])]));
     }
     return ['v' => 1, 'ok' => true, 'perm' => $perm, 'tiers' => $tiers, 'users' => (object)$users, 'manual' => $cfg['manual']];
 }

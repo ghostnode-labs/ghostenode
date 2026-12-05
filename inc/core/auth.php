@@ -11,6 +11,7 @@
 require_once __DIR__ . '/site.php';
 require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/webauthn.php';   // 9.7: Passkeys & Sicherheitsschlüssel
+require_once __DIR__ . '/roles.php';      // Rollen wie bei Discord: mehrere Rollen je Konto, Rangfolge, Regeln
 
 const AUTH_MAX_FAILS = 5;          // Fehlversuche pro IP …
 const AUTH_LOCK_SECONDS = 600;     // … dann 10 Minuten Sperre
@@ -80,7 +81,16 @@ function user_load(int $id): ?array {
     $st->execute([$id]);
     $u = $st->fetch();
     if (!$u) return null;
-    $u['permissions'] = role_permissions((int)$u['role_id'], (bool)$u['role_is_system']);
+    // Mehrere Rollen (inc/core/roles.php): Rechte = alle Rollen zusammen; role_id/role_name = höchste Rolle (für ältere Stellen)
+    $rows = roles_user_reconcile((int)$u['id'], (int)$u['role_id']);
+    [$perms, $sys] = roles_perms_of($rows);
+    $top = roles_top($rows);
+    if ($top) { $u['role_id'] = (int)$top['id']; $u['role_name'] = $top['name']; }
+    $u['roles'] = $rows;
+    $u['role_ids'] = array_map(fn($r) => (int)$r['id'], $rows);
+    $u['role_is_system'] = $sys ? 1 : 0;
+    $u['role_color'] = roles_display_color($rows, (string)$u['role_color']);
+    $u['permissions'] = $perms;
     return $u;
 }
 
@@ -260,12 +270,16 @@ function auth_validate_password(string $pass, string $pass2, string $user = ''):
 function auth_create(string $user, string $pass, int $role_id = 1, string $display = ''): int {
     site_db()->prepare('INSERT INTO users (username, display_name, password_hash, role_id) VALUES (?, ?, ?, ?)')
              ->execute([$user, $display, password_hash($pass, PASSWORD_DEFAULT), $role_id]);
-    return (int)site_db()->lastInsertId();
+    $id = (int)site_db()->lastInsertId();
+    site_db()->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$id, $role_id]);
+    return $id;
 }
 
 /** Kompatibel zur Vorversion: erstes/ältestes Administrator-Konto */
 function auth_account(): ?array {
-    $id = site_db()->query('SELECT id FROM users WHERE role_id = 1 ORDER BY id LIMIT 1')->fetchColumn();
+    // Besitzerin = ältestes Konto mit der Rolle 1 (Admin) – auch wenn es weitere Rollen hat (user_roles); Rolle 1 an ein älteres Konto
+    // zu geben, verweigert roles_assign_why() (würde die Besitzerin ändern)
+    $id = site_db()->query('SELECT MIN(id) FROM users WHERE role_id = 1 OR id IN (SELECT user_id FROM user_roles WHERE role_id = 1)')->fetchColumn();
     return $id ? user_load((int)$id) : null;
 }
 
@@ -345,6 +359,7 @@ function auth_finish_login(array $u, bool $remember, string $how = '', array $fa
     $age = password_policy()['max_age'];
     if ($age > 0 && strtotime($u['password_changed']) < time() - $age * 86400) site_db()->prepare('UPDATE users SET must_change_pw = 1 WHERE id = ?')->execute([$u['id']]);
     unset($_SESSION['auth_pending']);
+    try { roles_sync_managed((int)$u['id']); } catch (Throwable $e) { error_log('roles_sync_managed: ' . $e->getMessage()); }   // verwaltete Rollen (18+, VRChat, Supporter, Creator)
     auth_start_session(user_load((int)$u['id']), $remember);
     $_SESSION['auth']['factors'] = array_values(array_unique($factors));   // 9.7: womit angemeldet (für OIDC-Freigaben nach Sicherheitsstufe)
     $_SESSION['auth']['rec'] = $recovery;
@@ -424,7 +439,9 @@ function page_access_ok(array $page): bool {
     $u = current_user();
     if (!$u) return false;
     if ($page['access'] === 'users' || $page['access'] === 'members' || $u['role_is_system']) return true;
-    return in_array((string)$u['role_id'], array_filter(explode(',', (string)$page['allowed_roles'])), true);
+    $allowed = array_filter(explode(',', (string)$page['allowed_roles']));
+    foreach ($u['role_ids'] ?? [(int)$u['role_id']] as $rid) if (in_array((string)$rid, $allowed, true)) return true;   // irgendeine der Rollen
+    return false;
 }
 
 function require_page_access(string $slug): void {

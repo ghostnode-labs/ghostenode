@@ -179,7 +179,7 @@ function vo_user_ctx(array $user): array {
     $g = ['gn_user'];
     if ($admin) $g[] = 'gn_admin';
     if ($admin || in_array('voice.moderate', $perms, true)) $g[] = 'gn_mod';
-    $g[] = 'gn_role_' . (int)$user['role_id'];
+    foreach (array_unique(array_merge([(int)$user['role_id']], array_map(fn($r) => (int)$r['id'], roles_user_rows($uid)))) as $rid) $g[] = 'gn_role_' . $rid;   // je Rolle eine Gruppe
     $vrc = vo_vrc_part($uid);
     foreach ($vrc['clubs'] as $cid => $mod) { $g[] = 'gn_club_' . $cid; if ($mod) $g[] = 'gn_club_' . $cid . '_mod'; }
     if ($vrc['vrc_id'] !== '' && !$vrc['banned']) {
