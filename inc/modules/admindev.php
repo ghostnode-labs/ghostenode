@@ -32,9 +32,10 @@ const ADM_SCOPES = [
     'confirm'   => 'Einfache Bestätigungen (Backup starten, eigene Geräte sperren)',
     'manage'    => 'Verwalten (Wartungsmodus, Geräte anderer sperren)',
     'dangerous' => 'Gefährliche Aktionen (Bann, Sperre, Firewall)',
+    'approve'   => 'Freigaben bestätigen (🔐 Server-Aufträge; nur Superuser, Schlüssel muss root auf dem Server eintragen)',
 ];
 const ADM_KINDS = ['phone' => 'Handy', 'watch' => 'Uhr'];
-const ADM_WATCH_DEFAULT = ['read', 'panic', 'confirm'];
+const ADM_WATCH_DEFAULT = ['read', 'panic', 'confirm', 'approve'];   // 🔐 approve: wirkt nur für Superuser und erst, wenn root den Schlüssel einträgt
 const ADM_PAIR_TTL = 600;          // Einmal-Code: 10 Minuten
 const ADM_SKEW = 120;              // erlaubte Uhrzeit-Abweichung in Sekunden
 const ADM_NONCE_KEEP = 600;        // Zufallswerte so lange merken (deutlich länger als das Zeitfenster)
@@ -398,6 +399,7 @@ function adm_overview(array $u): array {
             }
             $out['backups'] = $targets;
         } else { $out['server'] = null; $out['backups'] = []; }
+        if ($out['superuser']) { try { $out['approvals_open'] = fg_open_count(); } catch (Throwable $e) { /* Tabelle fehlt */ } }   // 🔐 Kachel „Freigaben (n)“
     }
     if (adm_can($u, 'audit.view')) {
         $out['recent_audit'] = array_map('adm_log_out', site_db()->query('SELECT * FROM admin_audit ORDER BY id DESC LIMIT 5')->fetchAll(PDO::FETCH_ASSOC));
@@ -469,6 +471,10 @@ const ADM_ENDPOINTS = [
     'firewall_open'  => ['POST', ['manage', 'dangerous'], 'system.manage', true],
     'firewall_close' => ['POST', ['manage', 'dangerous'], 'system.manage', true],
     'device_revoke'  => ['POST', ['confirm'], 'admin.access', false],
+    // 🔐 Freigabe-Anfragen (inc/modules/freigabe.php): Liste + Entscheidung; die Signatur über den Freigabe-Text prüft zusätzlich der Root-Agent
+    'approvals'        => ['GET', ['approve'], 'system.manage', true],
+    'approval_approve' => ['POST', ['approve'], 'system.manage', true],
+    'approval_deny'    => ['POST', ['approve'], 'system.manage', true],
 ];
 
 /** Aktion ausführen (Freigaben + Recht sind schon geprüft) → Antwort */
@@ -518,6 +524,10 @@ function adm_action(string $a, array $dev, array $u, array $in): array {
                 if (!$r || !in_array($proto, ['tcp', 'udp', 'beide'], true) || !sv_fw_src_ok($src)) throw new AdmError(400, 'Ungültige Angabe (port, proto tcp|udp|beide, src).');
                 if (($hit = sv_fw_protected_hit($r, array_merge((array)(sv_status()['firewall']['protected'] ?? []) ?: [['22', 'SSH']], FW_CARD_PROTECTED))) !== '') throw new AdmError(400, 'Port ' . $port . ' ist geschützt (' . $hit . ').');
                 return ['ok' => true, 'message' => sv_request('fw_close', $port . '/' . $proto . ' ' . $src, $s('otp', 10), $u)];
+            case 'approval_approve': case 'approval_deny':
+                $sig = (string)($in['sig'] ?? '');
+                if ($a === 'approval_approve' && ($sig === '' || strlen($sig) > 200)) throw new AdmError(400, 'Feld „sig“ (Signatur über den Freigabe-Text, Base64) fehlt.');
+                return fg_decide($u, $dev, $s('id', 16), $a === 'approval_approve', $sig);
             case 'device_revoke':
                 $pub = $s('device', 40);
                 $d = adm_device_by_pub($pub);
@@ -581,6 +591,11 @@ function adm_handle(array $req): array {
                 case 'overview': return [200, adm_overview($u)];
                 case 'logs': return [200, adm_logs($get)];
                 case 'bans': return [200, adm_bans($get)];
+                case 'approvals':
+                    if (!function_exists('fg_open')) require_once __DIR__ . '/../admin/server_tab.php';
+                    $ap = fg_approvers();
+                    return [200, ['approvals' => array_map('fg_out', fg_open()), 'approvers' => ['state' => $ap['state'], 'count' => $ap['count']],
+                        'device_registered' => in_array((string)$dev['key_fp'], $ap['fps'], true), 'key' => (string)$dev['key_fp'], 'sig_prefix' => FG_SIG_PREFIX, 'server_time' => adm_now()]];
                 case 'devices':
                     $all = !empty($get['all']) && adm_is_superuser($u);
                     return [200, ['devices' => array_map(fn($d) => adm_device_out($d, (int)$dev['id']), adm_devices($all ? 0 : (int)$u['id'])), 'all' => $all, 'scopes' => ADM_SCOPES]];

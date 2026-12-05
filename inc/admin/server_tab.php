@@ -29,6 +29,7 @@ require_once __DIR__ . '/fw_card.php';
 require_once __DIR__ . '/pellimits_card.php';   // 9.6: Panel-Grenzen je Rolle (Pelican, Plugin „User Creatable Servers“)
 require_once __DIR__ . '/superuser_card.php';   // 👑 Superuser ernennen/entfernen (Agent-Aufträge superuser_add/superuser_del)
 require_once __DIR__ . '/dns_tab.php';   // 🌐 DNS: eigene Nameserver (Aufträge dns_*, Bereich „DNS“)
+require_once __DIR__ . '/../modules/freigabe.php';   // 🔐 Freigabe-Anfragen (Admin-App bestätigt, Root-Agent prüft die Signatur)
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -127,7 +128,7 @@ function sv_can_act(?array $u = null): bool {
     $u = $u ?? current_user();
     if (!$u || !empty($u['preview'])) return false;
     if (sv_is_superuser($u)) return true;
-    return in_array('system.manage', (array)($u['permissions'] ?? []), true) && sv_otp_on();
+    return in_array('system.manage', (array)($u['permissions'] ?? []), true) && (sv_otp_on() || fg_active());   // Server-Code oder 🔐 Freigabe-Anfrage
 }
 function sv_stepup_ok(?array $u = null): bool {
     $u = $u ?? current_user();
@@ -172,13 +173,31 @@ function sv_stepup_fields(array $u): string {
     return $h;
 }
 
+/** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
+function sv_action_known(string $action): bool {
+    return isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+}
+/**
+ * Auftragsdatei für den Agent ablegen (atomar, nie für andere lesbar). $approval (🔐 Freigabe): ['rid', 'key', 'sig', 'exp', 'by'] – prüft der Agent
+ * selbst gegen /etc/ghostnode/approvers. Fehler: InvalidArgumentException.
+ */
+function sv_job_write(string $id, string $action, string $arg, string $by, string $otp = '', array $extra = [], ?array $approval = null): void {
+    if (!preg_match('/^[0-9a-f]{16}$/', $id)) throw new InvalidArgumentException('Ungültige Auftrags-ID.');
+    if (!@is_dir(SV_DIR . '/requests') || !@is_writable(SV_DIR . '/requests')) throw new InvalidArgumentException('Aufträge gehen nur auf dem GhostNode-Root-Server (Agent nicht gefunden).');
+    $f = SV_DIR . '/requests/' . $id . '.json';
+    $old = umask(0117);   // Auftragsdatei nie für andere lesbar (enthält ggf. den verschlüsselten Zugang)
+    $okw = @file_put_contents($f . '.tmp', json_encode(['id' => $id, 'action' => $action, 'arg' => $arg, 'by' => $by, 'ts' => fg_now()] + ($otp !== '' ? ['otp' => $otp] : [])
+        + (isset($extra['seal']) ? ['seal' => $extra['seal']] : []) + ($approval !== null ? ['approval' => $approval] : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) !== false;
+    umask($old);
+    if (!$okw || !@rename($f . '.tmp', $f)) { @unlink($f . '.tmp'); throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.'); }
+    @chmod($f, 0660);
+}
 /** $as: Person bei Aufträgen aus der Admin-App (adminapi.php) – ohne Sitzung, daher ohne „erneut bestätigen“ (Zusatz-Bestätigung an → abgelehnt) */
 /** $extra (nur 💾 cloud_add): ['id' => 16 Hex-Zeichen, 'seal' => verschlüsselter Zugang (Base64)] – der Umschlag landet nur in der Auftragsdatei für den Agent */
 function sv_request(string $action, string $arg = '', string $otp = '', ?array $as = null, array $extra = []): string {
     $me = $as ?? current_user();
     $arg = trim(preg_replace('/\s+/', ' ', $arg));
-    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
-    if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
+    if (!sv_action_known($action)) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if ($extra && ($action !== 'cloud_add' || array_diff(array_keys($extra), ['id', 'seal']) || !preg_match('/^[0-9a-f]{16}$/', (string)($extra['id'] ?? '')) || !preg_match('#^[A-Za-z0-9+/]{300,1400}={0,2}$#', (string)($extra['seal'] ?? ''))))
         throw new InvalidArgumentException('Ungültige Angabe.');
     if (!sv_is_superuser($me)) {   // normale Admins: nur mit Recht „System“, eingerichtetem Server-Code und nie Superuser-Aufträge
@@ -195,15 +214,17 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
         if (!preg_match('/^\d{6}$/', $otp)) throw new InvalidArgumentException('Bitte den 6-stelligen Server-Code eingeben (Authenticator-Eintrag „GhostNode Server“, eingerichtet mit „ghostnode agent-2fa“ auf dem Server).');
     } else $otp = '';
     if (!@is_dir(SV_DIR . '/requests') || !@is_writable(SV_DIR . '/requests')) throw new InvalidArgumentException('Aufträge gehen nur auf dem GhostNode-Root-Server (Agent nicht gefunden).');
+    if (sv_is_superuser($me) && sv_superuser_only($action, $arg) && fg_required_for_superuser()) {
+        // 🔐 Lead, 2026-12-05: sind Freigabe-Geräte eingetragen, bestätigt der Superuser kritische Aufträge zusätzlich auf seinem Gerät –
+        // der Agent nimmt sie sonst nicht an (schützt gegen eine übernommene Webseite, die sich als Superuser ausgibt).
+        $r = fg_create($me, $action, $arg, true, $extra);
+        return !empty($r['existing']) ? 'Diese Bestätigung wartet schon – bitte in der Admin-App (Handy/Uhr) unter „Freigaben“ bestätigen.'
+            : '🔐 Bestätige in der Admin-App: dieser Auftrag braucht deine Freigabe auf dem Handy oder der Uhr („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann führt der Server ihn aus.';
+    }
     foreach (sv_pending() as $p) if (($p['action'] ?? '') === $action && ($p['arg'] ?? '') === $arg) return 'Auftrag wartet schon – der Server holt ihn innerhalb einer Minute ab.';
     $u = $me;
     $id = (string)($extra['id'] ?? bin2hex(random_bytes(8)));
-    $f = SV_DIR . '/requests/' . $id . '.json';
-    $old = umask(0117);   // Auftragsdatei nie für andere lesbar (enthält ggf. den verschlüsselten Zugang)
-    $okw = @file_put_contents($f . '.tmp', json_encode(['id' => $id, 'action' => $action, 'arg' => $arg, 'by' => (string)($u['username'] ?? '?'), 'ts' => time()] + ($otp !== '' ? ['otp' => $otp] : []) + (isset($extra['seal']) ? ['seal' => $extra['seal']] : []))) !== false;
-    umask($old);
-    if (!$okw || !@rename($f . '.tmp', $f)) { @unlink($f . '.tmp'); throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.'); }
-    @chmod($f, 0660);
+    sv_job_write($id, $action, $arg, (string)($u['username'] ?? '?'), $otp, $extra);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
     audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
@@ -217,6 +238,7 @@ function admin_server_post(string $act, array $in): string {
         return sv_request('fw_open', $arg, (string)($in['otp'] ?? ''));
     }
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 Superuser ernennen/entfernen
+    if ($act === 'sv_do' && !empty($in['fg'])) return fg_request(current_user(), (string)($in['do'] ?? ''), (string)($in['arg'] ?? ''));   // 🔐 statt Server-Code
     if ($act === 'sv_do') return sv_request((string)($in['do'] ?? ''), (string)($in['arg'] ?? ''), (string)($in['otp'] ?? ''));
     throw new InvalidArgumentException('Unbekannte Aktion.');
 }
@@ -292,22 +314,81 @@ function sv_procs_panel(): string {
         . '<p class="muted small">Top 30 · alle 3 s · nur Anzeige (Prozesse werden hier nie beendet).</p></div>';
 }
 
+/** 🔐 Wartet eine eigene Freigabe-Anfrage noch (offen oder freigegeben ohne Ergebnis des Servers)? → Seite lädt sich neu (Stand live) */
+function sv_fg_waiting(): bool {
+    $u = current_user(); if (!$u) return false;
+    try { foreach (fg_recent((int)$u['id'], 5) as $r) if ($r['status'] === 'offen' || ($r['status'] === 'freigegeben' && $r['agent_state'] === '')) return true; } catch (Throwable $e) { /* Tabelle fehlt */ }
+    return false;
+}
+/** 🔐 Karte „Freigaben“: Stand der Freigabe-Geräte auf dem Server, Geräte der Superuser mit Fingerabdruck, offene + eigene Anfragen */
+function sv_fg_card(): string {
+    $me = current_user(); if (!$me) return '';
+    try { fg_expire(); fg_sync(); } catch (Throwable $e) { return ''; }
+    $ap = fg_approvers(); $su = sv_is_superuser($me);
+    $h = '<div class="panel sv-fg"><div class="panel-title"><span>// 🔐 Freigaben (Admin-App)</span><span class="' . ($ap['state'] === 'an' ? 'sv-ok' : ($ap['state'] === 'fehler' ? 'sv-bad' : 'sv-warn')) . '">'
+        . ($ap['state'] === 'an' ? '● ' . $ap['count'] . ' Gerät' . ($ap['count'] === 1 ? '' : 'e') . ' eingetragen' : ($ap['state'] === 'fehler' ? '● Fehler' : '● keine Geräte')) . '</span></div>';
+    if ($ap['state'] === 'fehler') $h .= '<p class="sv-bad small" role="alert">⚠ ' . e($ap['error'] ?: 'Freigabe-Liste auf dem Server ist nicht in Ordnung.') . ' Kritische Aufträge nimmt der Server so nicht an – als root: <code>ghostnode freigabe status</code></p>';
+    if ($su) {
+        $h .= $ap['state'] === 'an'
+            ? '<p class="muted small">Superuser-Aufträge (Zugänge, Superuser, Ports öffnen, DNS ändern) bestätigst du zusätzlich in der Admin-App – der Server prüft die Signatur deines Geräts selbst. Neustarts, Backups usw. bleiben ohne.</p>'
+            : '<p class="sv-warn small">Empfehlung: ein Freigabe-Gerät auf dem Server eintragen. Dann nimmt der Server Superuser-Aufträge nur noch mit Bestätigung auf deinem Handy/deiner Uhr an (Schutz, falls jemand die Webseite übernimmt), und normale Admins können „🔐 Freigabe anfragen“. Als root: <code>ghostnode freigabe geraet add &lt;fingerabdruck&gt;</code></p>';
+        // Geräte der Superuser mit Freigabe „approve“ (Fingerabdruck wie in der App unter „Gerät“)
+        $rows = '';
+        try {
+            require_once APP_ROOT . '/inc/modules/admindev.php';
+            foreach (adm_devices(0, true) as $d) {
+                if (adm_device_state($d) !== 'aktiv' || !in_array('approve', adm_scopes_parse((string)$d['scopes']), true) || (string)$d['key_fp'] === '') continue;
+                $ou = user_load((int)$d['user_id']); if (!$ou || !sv_is_superuser($ou)) continue;
+                $on = in_array((string)$d['key_fp'], $ap['fps'], true);
+                $rows .= '<tr><td><b>' . e((string)$d['name']) . '</b> <span class="muted small">' . e(adm_kind_label((string)$d['kind'])) . ' · @' . e((string)$ou['username']) . '</span><br><code class="small" style="word-break:break-all">' . e(fg_fp_show((string)$d['key_fp'])) . '</code>'
+                    . ($on ? '' : '<br><span class="muted small">als root: </span><code class="small" style="word-break:break-all">ghostnode freigabe geraet add ' . e((string)$d['key_fp']) . '</code>') . '</td>'
+                    . '<td style="text-align:right" class="' . ($on ? 'sv-ok' : 'sv-warn') . '">' . ($on ? '✔ eingetragen' : 'nicht eingetragen') . '</td></tr>';
+            }
+        } catch (Throwable $e) { $rows = ''; }
+        $h .= '<div class="panel-title" style="margin-top:10px"><span>// Geräte der Superuser</span></div>'
+            . ($rows !== '' ? '<table class="sv-t">' . $rows . '</table><p class="muted small">Fingerabdruck vor dem Eintragen mit der Anzeige in der App vergleichen (Handy: Einstellungen, Uhr: Gerät) – nur root kann Geräte eintragen, nie die Webseite.</p>'
+                : '<p class="muted small">Kein Superuser-Gerät mit der Freigabe „approve“ gekoppelt (📱 Admin-Geräte).</p>');
+        $open = fg_open();
+        if ($open) {
+            $h .= '<div class="panel-title" style="margin-top:10px"><span>// Offen – in der Admin-App bestätigen</span></div><table class="sv-t">';
+            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '') . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
+            $h .= '</table>';
+        }
+    }
+    $mine = fg_recent((int)$me['id'], 6);
+    if ($mine) {
+        $h .= '<div class="panel-title" style="margin-top:10px"><span>// Deine Anfragen</span></div><table class="sv-t" aria-live="polite">';
+        foreach ($mine as $r) {
+            $st = (string)$r['status'];
+            $ag = $r['agent_state'] === 'angenommen' ? ' · Server: ✔ angenommen' : ($r['agent_state'] === 'abgelehnt' ? ' · Server: ✖ abgelehnt' . ($r['agent_note'] !== '' ? ' (' . $r['agent_note'] . ')' : '') : ($st === 'freigegeben' ? ' · Server prüft …' : ''));
+            $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">' . e(date('d.m. H:i', (int)$r['created']))
+                . ($r['decided_by'] !== '' ? ' · ' . e((string)$r['decided_by']) : '') . e($ag) . '</span></td><td style="text-align:right" class="' . ($st === 'freigegeben' ? 'sv-ok' : ($st === 'offen' ? 'sv-warn' : 'sv-bad')) . '">' . e(FG_STATES[$st] ?? $st) . '</td></tr>';
+        }
+        $h .= '</table>';
+    }
+    return $h . '</div>';
+}
+
 function admin_server_view(): void {
     $s = sv_status();
     $res = sv_results(); $pend = sv_pending();
     $when = fn($t) => $t ? date('d.m. H:i', (int)$t) : '–';
     $btn = function (string $do, string $label, string $confirm = '', string $arg = '') {
-        if (!sv_can_act() || (!sv_is_superuser() && sv_superuser_only($do, $arg))) return '<button class="btn btn-sm" disabled title="' . (sv_can_act() ? 'Nur Superuser' : 'Nur Superuser oder Admins mit Server-Code (ghostnode agent-2fa)') . '">' . e($label) . '</button>';
-        $crit = sv_needs_code($do);
+        if (!sv_can_act() || (!sv_is_superuser() && sv_superuser_only($do, $arg))) return '<button class="btn btn-sm" disabled title="' . (sv_can_act() ? 'Nur Superuser' : 'Nur Superuser oder Admins mit Server-Code (ghostnode agent-2fa) bzw. Freigabe-Gerät (ghostnode freigabe)') . '">' . e($label) . '</button>';
+        $crit = sv_needs_code($do) && sv_otp_on();
+        $fg = !sv_is_superuser() && fg_active();   // 🔐 normale Admins: statt Server-Code eine Freigabe in der Admin-App anfragen
         return '<form method="POST" style="display:inline"' . ($confirm ? ' onsubmit="return confirm(' . e(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
             . '<input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_do"><input type="hidden" name="do" value="' . e($do) . '">'
             . ($arg !== '' ? '<input type="hidden" name="arg" value="' . e($arg) . '">' : '')
             . ($crit ? '<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" size="7" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:7.5em"> ' : '')
-            . '<button class="btn btn-sm">' . e($label) . '</button></form>';
+            . ($crit || !$fg ? '<button class="btn btn-sm">' . e($label) . '</button>' : '')
+            . ($fg ? ($crit ? ' ' : '') . '<button class="btn btn-sm" name="fg" value="1" formnovalidate title="' . e(fg_label($do) . ': statt Server-Code eine Freigabe anfragen – ein Superuser bestätigt in der Admin-App') . '">'
+                . ($crit ? '🔐 Freigabe anfragen' : '🔐 ' . e($label)) . '</button>' : '')
+            . '</form>';
     };
     $su = sv_stepup_ok();
     if (!sv_is_superuser()) echo '<div class="panel"><p class="sv-warn">' . (sv_can_act()
-            ? '🔢 Du bist kein Superuser: Server-Aufträge gehen für dich nur mit dem <b>Server-Code</b> (Authenticator-Eintrag „GhostNode Server“). Zugänge, Superuser und Ports öffnen bleiben Superusern vorbehalten.'
+            ? '🔢 Du bist kein Superuser: Server-Aufträge gehen für dich nur mit dem <b>Server-Code</b> (Authenticator-Eintrag „GhostNode Server“)' . (fg_active() ? ' oder per <b>🔐 Freigabe anfragen</b> – ein Superuser bestätigt dann in der Admin-App' : '') . '. Zugänge, Superuser und Ports öffnen bleiben Superusern vorbehalten.'
             : '👁 Nur Ansicht: Du bist auf diesem Server kein Superuser. Mit dem Server-Code könntest du Server-Aufträge geben, sobald root ihn einrichtet (<code>ghostnode agent-2fa</code>); Superuser freischalten (als root): <code>ghostnode superuser @' . e((string)(current_user()['username'] ?? 'name')) . '</code>')
         . '</p></div>';
     if (sv_strict()) echo '<div class="panel" id="sv-stepup"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
@@ -443,6 +524,7 @@ function admin_server_view(): void {
         <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
         <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
         <?= sv_su_card() ?>
+        <?= sv_fg_card() ?>
         <?= sv_fw_card($s['firewall'] ?? null, sv_can_act() ? $btn : null, sv_is_superuser(), sv_needs_code('fw_open')) ?>
         <?= sv_procs_panel() ?>
     </div>
@@ -512,6 +594,6 @@ function admin_server_view(): void {
     <div class="panel" style="margin-top:12px"><div class="panel-title"><span>// Protokoll (/var/log/ghostnode-cron.log)</span></div>
         <div class="sv-log"><?= e(implode("\n", $s['cronlog'] ?? [])) ?: 'leer' ?></div>
     </div>
-    <?php if ($pend || array_filter($res, fn($r) => ($r['state'] ?? '') === 'läuft')): ?><script>setTimeout(() => location.reload(), 15000);</script><?php endif; ?>
+    <?php if ($pend || array_filter($res, fn($r) => ($r['state'] ?? '') === 'läuft') || sv_fg_waiting()): ?><script>setTimeout(() => location.reload(), 15000);</script><?php endif; ?>
     <?php
 }
