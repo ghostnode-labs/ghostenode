@@ -22,7 +22,10 @@ cat > "$T/bin/rclone" <<'MOCK'
 #!/bin/bash
 args=(); while [ $# -gt 0 ]; do case "$1" in --config) shift 2 ;; *) args+=("$1"); shift ;; esac; done
 echo "rclone ${args[*]}" >> "$MOCK_LOG"
-p() { case "$1" in gn-speicher:*) echo "$MOCK_BOX/${1#gn-speicher:}" ;; *) echo "$1" ;; esac; }
+p() {   # Box-Pfad; ein „eingehängter“ lokaler Pfad zeigt (wie FUSE) auf seinen Ordner auf der Box
+  case "$1" in gn-speicher:*) echo "$MOCK_BOX/${1#gn-speicher:}"; return ;; esac
+  if grep -qxF "$1" "$MOCK_MOUNTS"; then local f s; f=$(grep -l "^ExecStart=.* $1 " "$SP_UNIT_DIR"/*.service | head -n 1); s=$(grep -h '^ExecStart=' "$f" | awk '{print $3}'); echo "$MOCK_BOX/${s#gn-speicher:}"; else echo "$1"; fi
+}
 case "${args[0]}" in
   version) echo "rclone v1.76.0" ;;
   mkdir) mkdir -p "$(p "${args[1]}")" ;;
@@ -265,6 +268,7 @@ sed -i "s/^SP_B_UID=.*/SP_B_UID='991'/; s/^SP_B_GID=.*/SP_B_GID='991'/" "$SP_B_D
 run bereich aus mastodon-medien --ja; t $(( $? == 0 )) "bereich aus mastodon-medien $(tail -n 2 "$OUT")"
 [ -f "$SP_P_MASTODON/a.png" ] && [ -f "$SP_P_MASTODON/cache/b.png" ] && ! grep -qxF "$SP_P_MASTODON" "$MOCK_MOUNTS"; t $(( $? == 0 )) "… Dateien wieder lokal, nicht mehr eingehängt"
 is "$(stat -c %u:%g "$SP_P_MASTODON/a.png")" "991:991" "… Besitzer wiederhergestellt"
+grep -q "^rclone copy $SP_P_MASTODON $SP_P_MASTODON.zurueck-" "$MOCK_LOG"; t $(( $? == 0 )) "… über den eingehängten Bereich gelesen (VFS-Cache mit noch nicht hochgeladenen Änderungen)"
 grep -q "^chattr -i $SP_P_MASTODON$" "$MOCK_LOG"; t $(( $? == 0 )) "… Schreibschutz des leeren Ordners entfernt"
 [ ! -f "$SP_B_D/mastodon-medien.conf" ] && [ ! -f "$SP_UNIT_DIR/ghostnode-speicher-mastodon-medien.service" ] && [ ! -e "$SP_UNIT_DIR/ghostnode-mastodon.service.d/ghostnode-speicher-mastodon-medien.conf" ]; t $(( $? == 0 )) "… Zustand, Dienst, Drop-in weg"
 [ ! -e "$T/box/ghostnode-speicher/bereiche/mastodon-medien" ] && ls -d "$T/box/ghostnode-speicher/alt/mastodon-medien-"* >/dev/null 2>&1; t $(( $? == 0 )) "… Kopie auf der Box nach alt/ verschoben (nicht gelöscht)"

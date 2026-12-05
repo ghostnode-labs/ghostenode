@@ -8393,6 +8393,8 @@ cmd_cloud() {   # ghostnode cloud [ziele|status [NAME]|einrichten [NAME]|test|je
 #            würde den Cache prüfen, nicht die Box) + rclone check (Größe + Prüfsumme, soweit die Box sie liefert) + Dateizahl über
 #            den neuen Mount. Erst danach wird umgeschaltet und die lokale Kopie gelöscht (--lokal-behalten: bleibt).
 #            Fehler beim Kopieren/Prüfen → Kopie auf der Box wieder weg, lokal bleibt alles, Dienste laufen wieder.
+#            Zurück („bereich aus“) wird über den eingehängten Bereich gelesen – der VFS-Cache kann noch nicht hochgeladene
+#            Änderungen halten (im echten Test mit sshd + FUSE gesehen), die Box allein wäre dann nicht aktuell.
 #   Backup   Inhalte der Bereiche sind NICHT im täglichen Backup (groß, wiederherstellbar). Die Einstellungen + Schlüssel liegen in
 #            /etc/ghostnode/speicher und damit im (verschlüsselten) Backup von /etc/ghostnode; backup.d/speicher.sh legt eine Liste
 #            der ausgelagerten Bereiche dazu.
@@ -8932,15 +8934,16 @@ sp_b_off() {   # sp_b_off NAME – Bereich zurück auf die lokale Platte
     p=$SP_B_PATH
     if ! sp_b_ok "$n"; then sp_systemctl restart "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true; fi
     sp_b_ok "$n" || { sp_err "Bereich „$n“ ist nicht erreichbar – zuerst den Zusatzspeicher reparieren (ghostnode speicher status)."; return 1; }
-    j=$(sp_rc size --json "$(sp_rpath "$n")" 2>/dev/null | tr -d ' \n' || true); rsize=0
-    [[ "$j" =~ \"bytes\":([0-9]+) ]] && rsize=${BASH_REMATCH[1]}
+    rsize=$(sp_du "$p")   # über den Mount (zählt auch Änderungen, die nur im VFS-Cache liegen)
+    if [ "$rsize" = 0 ]; then j=$(sp_rc size --json "$(sp_rpath "$n")" 2>/dev/null | tr -d ' \n' || true); [[ "$j" =~ \"bytes\":([0-9]+) ]] && rsize=${BASH_REMATCH[1]}; fi
     lfree=$(sp_local_free "$(dirname "$p")")
     echo "── Bereich „$n“ zurückholen: $(sp_size "$rsize") → $p · lokal frei: $(sp_size "$lfree") · $(sp_eta "$rsize")"
     if [[ "$lfree" =~ ^[0-9]+$ ]] && [ $(( rsize + rsize / 10 )) -gt "$lfree" ]; then sp_err "Zu wenig Platz auf der lokalen Platte ($(sp_size "$lfree") frei)."; return 1; fi
     st=$(date +%Y%m%d-%H%M%S); new="$p.zurueck-$st"
     sp_svcs_stop "$n" || { sp_svcs_start; return 1; }
     install -d -m 700 "$new" || { sp_svcs_start; return 1; }
-    if ! sp_rcopy "$(sp_rpath "$n")" "$new"; then
+    # über den eingehängten Bereich lesen (nicht direkt von der Box): der VFS-Cache kann noch nicht hochgeladene Änderungen halten
+    if ! sp_rcopy "$p" "$new"; then
         rm -rf -- "$new"; sp_svcs_start; sp_job Fehler "Bereich $n: Zurückholen fehlgeschlagen – bleibt ausgelagert"
         sp_err "Bereich „$n“ bleibt ausgelagert – nichts verändert."; return 1
     fi
@@ -8955,6 +8958,7 @@ sp_b_off() {   # sp_b_off NAME – Bereich zurück auf die lokale Platte
     fi
     rm -f "$SP_UNIT_DIR/$(sp_unit_of "$n").service"; sp_dropins "$n" aus; sp_systemctl daemon-reload || true
     mv -f "$SP_B_D/$n.conf" "$SP_B_D/$n.conf.zurueck-$st"
+    [[ "$n" =~ ^[a-z][a-z0-9-]+$ ]] && rm -rf -- "${SP_CACHE_D:?}/$n"   # Cache des Bereichs (alles ist jetzt lokal)
     sp_svcs_start
     rem="$(sp_rroot)/alt/$n-$st"
     if out=$(sp_rc moveto "$(sp_rpath "$n")" "$rem" 2>&1); then sp_say "Kopie auf der Box bleibt als $rem (löschen, wenn alles läuft: rclone --config $SP_RCONF purge $rem)"
