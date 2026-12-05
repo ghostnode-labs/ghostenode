@@ -10,6 +10,14 @@ require_once __DIR__ . '/inc/modules/nsfw.php';
 auth_require_setup();
 require_permission('nsfw.browse');
 require_once __DIR__ . '/inc/modules/botsso.php';
+require_once __DIR__ . '/inc/modules/nexusacct.php';
+require_once __DIR__ . '/inc/modules/nsfwstart.php';
+if (nx_panic_on()) {   // Panik: nur „18+ ist gerade aus (Panik)“ – keine Quelle, kein Bild, keine Aktion
+    if (isset($_GET['img'])) { http_response_code(403); exit; }
+    http_response_code(503); header('Cache-Control: no-store');
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') { header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'error' => '18+ ist gerade aus (Panik).'], JSON_UNESCAPED_UNICODE)); }
+    exit(nsfw_start_panic_html());
+}
 if (!botsso_verified18(current_user())) {   // 9.4: Recht + Klick reichen nicht – nur mit Verified 18+
     $why = 'Die NSFW-Galerie gibt es nur mit „Verified 18+“: VRChat-Altersverifizierung abschließen, unter „Mein Bereich“ (me.php#age) „18+ über VRChat bestätigen“ klicken und NSFW in VRC Nexus bzw. Nexus Web einschalten.';
     if (isset($_GET['img'])) { http_response_code(403); exit; }
@@ -90,6 +98,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!nsfw_provider_on('redgifs')) throw new NsfwError('RedGIFs ist für dich gerade nicht freigegeben – „Auf RedGIFs öffnen“ geht immer.');
                 $out = nsfw_redgifs_play((string)($in['id'] ?? ''));
                 break;
+            case 'pixiv_pages':   // Pixiv (nur Besitzerin): alle Seiten eines Werks, Bilder über den Bild-Proxy
+                if (!nsfw_provider_on('pixiv')) throw new NsfwError('Unbekannte Bilder-Quelle.');
+                $out = nsfw_pixiv_pages((string)($in['id'] ?? ''));
+                break;
+            case 'start_texts_check':   // Startansicht: Texte prüfen (Vorschau, nichts gespeichert) – nur Besitzerin
+            case 'start_texts_save':
+                require_once __DIR__ . '/inc/modules/nsfwsocial.php';
+                if (!nsfw_social_owner()) throw new NsfwError('Nur die Besitzerin darf die Texte der Startansicht ändern.');
+                $r = nsfw_start_parse((string)($in['json'] ?? ''));
+                if ($act === 'start_texts_check') { $out = ['preview' => $r['texts'], 'errors' => $r['errors']]; break; }
+                if ($r['errors']) throw new NsfwError('Nicht gespeichert: ' . implode(' · ', array_slice($r['errors'], 0, 5)));
+                $out = ['msg' => 'Texte gespeichert.', 'texts' => nsfw_start_export(nsfw_start_save($r['texts']))];
+                break;
             case 'redgifs_tags':   // 9.8: beliebte Schlagwörter für die Auswahl
                 $out = ['tags' => nsfw_provider_on('redgifs') ? nsfw_redgifs_tags() : []];
                 break;
@@ -118,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             case 'saved_add':
                 if (($in['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Subreddits stehen in ⚙ Einstellungen → Reddit (nicht als gespeicherte Suche).');   // 9.7: nie in Automatik/Bot
-                if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs und X lassen sich nicht als gespeicherte Suche (Automatik/Bot) ablegen.');   // 9.8
+                if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs, X und Pixiv lassen sich nicht als gespeicherte Suche (Automatik/Bot) ablegen.');   // 9.8
                 $l = nsfw_saved($uid);
                 $q = implode(' ', nsfw_parse_tags((string)($in['q'] ?? '')));
                 $item = ['id' => bin2hex(random_bytes(5)), 'name' => mb_substr(trim((string)($in['name'] ?? '')) ?: ($q ?: 'Suche'), 0, 60), 'provider' => isset(NSFW_PROVIDERS[$in['provider'] ?? '']) ? $in['provider'] : 'e621',
@@ -156,7 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 require_once __DIR__ . '/inc/modules/botlink.php';
                 if (!can('discord.manage')) throw new NsfwError('Dafür brauchst du das Recht „Discord verwalten“.');
                 $p = nsfw_post_from_input((string)($in['post'] ?? ''));
-                if (in_array($p['provider'], NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Beiträge aus Reddit, RedGIFs und X (Social API) gehen nicht nach Discord.');   // 9.7/9.8
+                if (in_array($p['provider'], NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Beiträge aus Reddit, RedGIFs, X und Pixiv (Social API) gehen nicht nach Discord.');   // 9.7/9.8
                 $adult = $p['rating'] !== 's';
                 // 18+ in Discord: nur mit Verified 18+ (Webseite) – der Bot prüft zusätzlich Not-Aus, Server-Schalter und altersbeschränkten Kanal
                 if ($adult && !botsso_nsfw18(current_user())) throw new NsfwError('NSFW-Bilder in Discord posten geht nur mit Verified 18+ (VRChat-Altersverifizierung, NSFW-Schalter in Nexus).');
@@ -183,13 +204,19 @@ foreach (NSFW_PROVIDERS as $id => $_) {
     $P = nsfw_provider($id);
     $k = nsfw_key($id);
     $providers[$id] = ['name' => $P['name'], 'icon' => $P['icon'], 'hint' => $P['hint'], 'nsfw' => $P['nsfw'], 'sfw' => $P['sfw'], 'fmt' => $P['fmt'],
-                       'auto' => in_array($P['fmt'], ['e621', 'danbooru', 'waifuim', 'waifupics', 'redgifs'], true), 'cats' => NSFW_CATEGORIES[$id] ?? null,
+                       'auto' => in_array($P['fmt'], ['e621', 'danbooru', 'waifuim', 'waifupics', 'redgifs', 'pixiv'], true), 'cats' => NSFW_CATEGORIES[$id] ?? null,
                        'needs_key' => in_array($id, ['gelbooru', 'rule34'], true) && $k['key'] === '', 'user' => $k['user'], 'has_key' => $k['key'] !== ''];
 }
 if (!isset($providers[$cfg['default']])) $cfg['default'] = 'e621';
 $reddit = isset($providers['reddit']) ? nsfw_reddit_view($uid) : null;   // 9.7: Liste und Status nur, wenn die Quelle für diese Person an ist
 $xsrc = isset($providers['x']) ? nsfw_x_view($uid) : null;               // 9.8
 $redgifs = isset($providers['redgifs']) ? nsfw_redgifs_view() : null;     // 9.8
+$pixiv = isset($providers['pixiv']) ? nsfw_pixiv_view() : null;           // Grauzone, nur Besitzerin
+$owner = nsfw_social_owner();
+$startFavs = array_values(array_filter(nsfw_favs($uid), fn($p) => is_array($p) && isset($p['provider'], $p['tags']) && nsfw_allowed($p, 'all') && isset($providers[$p['provider']])));
+$startSaved = nsfw_saved($uid);
+$startHtml = $age_ok ? nsfw_start_render($providers, ['uid' => $uid, 'owner' => $owner, 'blur' => (bool)$cfg['blur'], 'reddit' => $reddit, 'x' => $xsrc, 'until' => nsfw_start_until(current_user() ?? []),
+    'saved' => $startSaved, 'favs' => $startFavs, 'keys_missing' => array_values(array_map(fn($id) => $providers[$id]['name'], array_keys(array_filter($providers, fn($p) => !empty($p['needs_key'])))))]) : '';
 $discord = can('discord.manage');
 if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = botlink_ready(); }
 ?>
@@ -232,15 +259,21 @@ if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = bo
         <p class="ns-small">Darstellungen Minderjähriger (z. B. die Tags <code>young</code>, <code>cub</code>, <code>loli</code>, <code>shota</code>) sind immer gesperrt – das lässt sich nicht abschalten.</p>
     </div>
 <?php else: ?>
-    <nav class="ns-tabs" id="tabs">
-        <button type="button" data-tab="search" class="on">🔎 Suche</button>
+    <nav class="ns-tabs" id="tabs" aria-label="Bereiche">
+        <button type="button" data-tab="start" class="on">🏠 Start</button>
+        <button type="button" data-tab="search">🔎 Suche</button>
         <button type="button" data-tab="favs">⭐ Favoriten</button>
         <button type="button" data-tab="saved">📌 Gespeichert</button>
         <button type="button" data-tab="settings">⚙ Einstellungen</button>
         <label class="ns-check ns-blurtoggle"><input type="checkbox" id="blurToggle"> Unschärfe</label>
     </nav>
 
-    <section data-pane="search">
+    <section data-pane="start" aria-label="Start">
+        <?php echo $startHtml; ?>
+        <?php if ($owner) echo nsfw_start_editor_html(); ?>
+    </section>
+
+    <section data-pane="search" hidden>
         <form id="searchForm" class="ns-search panel">
             <select name="provider" id="provider" aria-label="Quelle"></select>
             <div class="ns-tagwrap">
@@ -319,6 +352,16 @@ if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = bo
                 <button type="button" class="btn btn-gold" id="rdSave" style="margin-top: 12px;">Reddit speichern</button>
             </div>
 <?php endif; ?>
+<?php if ($pixiv !== null): ?>
+            <div class="panel sz-xl" id="pixivCard" aria-labelledby="pxTitle">
+                <div class="panel-title" id="pxTitle">🅿 Pixiv · nur für dich</div>
+                <p class="ns-diaghint" role="note"><?php echo e($pixiv['notice']); ?></p>
+                <p class="ns-small">Suche nach Schlagwörtern (mit „-wort“ ausschließen), leer = Rangliste (neueste = Tag, beste = Woche, meiste Favoriten = Monat; bei „NSFW“/„explizit“ die R-18-Rangliste),
+                   „@Nummer“ = Werke einer Person, Pixiv-Adresse oder „id:Nummer“ = ein Werk. Feste Sperrliste, japanische Begriffe für Minderjährige und deine Blacklist gelten.
+                   Nie für den Bot, nicht nach Discord, keine gespeicherten Suchen.</p>
+                <?php if (!$pixiv['ready']): ?><p class="ns-diaghint"><?php echo e($pixiv['hint']); ?></p><?php else: ?><p class="ns-ok">✔ Pixiv ist eingerichtet.</p><?php endif; ?>
+            </div>
+<?php endif; ?>
 <?php if ($xsrc !== null): ?>
             <div class="panel sz-xl" id="xCard" aria-labelledby="xTitle">
                 <div class="panel-title" id="xTitle">𝕏 X · deine Konten</div>
@@ -347,7 +390,8 @@ if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = bo
     </div>
 <?php endif; ?>
 </div>
-<script>window.NS = <?php echo json_encode(['age' => $age_ok, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit, 'x' => $xsrc, 'redgifs' => $redgifs,
+<script>window.NS = <?php echo json_encode(['age' => $age_ok, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit, 'x' => $xsrc, 'redgifs' => $redgifs, 'pixiv' => $pixiv,
+    'uid' => $uid, 'start' => ['saved' => $startSaved, 'owner' => $owner, 'texts' => $owner ? nsfw_start_export() : null],
     'social' => NSFW_SOCIAL_SOURCES, 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?>;</script>
 <script src="assets/js/nsfw.js"></script>
 </body>

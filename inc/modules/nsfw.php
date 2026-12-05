@@ -31,9 +31,10 @@ const NSFW_PROVIDERS = [
     'reddit'    => ['Reddit', '👽', 'https://www.reddit.com', 'reddit', true, true, 'Deine Subreddits über die GhostNode Social API (Arctic Shift – Grauzone); Bilder, Galerien, GIFs und Videos direkt von Reddit', 'https://www.reddit.com/'],
     'redgifs'   => ['RedGIFs', '🎬', 'https://api.redgifs.com', 'redgifs', true, false, 'Kurzvideos, GIFs und Bilder über die GhostNode Social API (offizielle API); Suche, Tags, @Ersteller oder RedGIFs-Adresse', 'https://www.redgifs.com/watch/'],
     'x'         => ['X', '𝕏', 'https://x.com', 'x', true, true, 'Deine X-Konten über die GhostNode Social API (FxTwitter – Grauzone); Fotos und Videos direkt von X', 'https://x.com/'],
+    'pixiv'     => ['Pixiv', '🅿', 'https://www.pixiv.net', 'pixiv', true, true, 'Pixiv über die GhostNode Social API mit deinem Pixiv-Login (Grauzone – nur du); Schlagwörter, leer = Rangliste, @Nutzer-Nr. oder Pixiv-Adresse', 'https://www.pixiv.net/artworks/'],
 ];
 /** Quellen über die GhostNode Social API: nie für den Bot, nie nach Discord, keine gespeicherten Suchen (inc/modules/nsfwsocial.php) */
-const NSFW_SOCIAL_SOURCES = ['reddit', 'redgifs', 'x'];
+const NSFW_SOCIAL_SOURCES = ['reddit', 'redgifs', 'x', 'pixiv'];   // pixiv: Grauzone, nur Besitzerin (inc/modules/nsfwpixiv.php)
 const IWARA_THUMB_BASE = 'https://i.iwara.tv/image/thumbnail/';
 
 /** Kategorien der Zufalls-APIs (statt Tags) */
@@ -111,6 +112,7 @@ function nsfw_provider_on(string $p): bool {
         require_once __DIR__ . '/nsfwreddit.php';
         require_once __DIR__ . '/nsfwredgifs.php';
         require_once __DIR__ . '/nsfwx.php';
+        require_once __DIR__ . '/nsfwpixiv.php';
         return nsfw_social_on($p);
     }
     if ($p !== 'iwara' || setting('nsfw_iwara_erlaubt', '0') === '1') return true;
@@ -221,6 +223,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
     if ($P['fmt'] === 'reddit') return nsfw_reddit_search($P, $q, $rating, $page, $limit);   // 9.7: Subreddit statt Tags
     if ($P['fmt'] === 'redgifs') return nsfw_redgifs_search($P, $q, $rating, $order, $page, $limit, $kind);   // 9.8
     if ($P['fmt'] === 'x') return nsfw_x_search($P, $q, $rating, $page, $limit, $cursor);                    // 9.8: X-Konto statt Tags
+    if ($P['fmt'] === 'pixiv') return nsfw_pixiv_search($P, $q, $rating, $order, $page, $limit, $cursor);    // Grauzone, nur Besitzerin
     $tags = nsfw_parse_tags($q);
     $neg = array_map(function ($t) { return '-' . $t; }, nsfw_blacklist());
     $k = nsfw_key($p);
@@ -443,6 +446,9 @@ function nsfw_autocomplete(string $p, string $term): array {
         foreach ((array)$j as $t) if (isset($t['value'])) $out[] = ['tag' => $t['value'], 'count' => (int)($t['post_count'] ?? 0), 'cat' => (int)($t['category'] ?? 0)];
     } elseif ($P['fmt'] === 'redgifs') {
         return nsfw_redgifs_autocomplete($term);   // Sperrliste schon angewandt
+    } elseif ($P['fmt'] === 'pixiv') {
+        if ($neg) return [];
+        return nsfw_pixiv_autocomplete($term);     // volle Sperrliste schon angewandt
     } elseif ($P['fmt'] === 'waifuim' || $P['fmt'] === 'waifupics') {
         foreach (array_unique(array_merge(...array_values(NSFW_CATEGORIES[$p]))) as $c) if (strpos($c, $term) === 0) $out[] = ['tag' => $c, 'count' => 0, 'cat' => 0];
     }
@@ -479,10 +485,12 @@ function nsfw_img(string $url): string {
  * Hotlink-Schutz die Bilder-Seite blockiert).
  */
 function nsfw_view(array $post): array {
+    $always = ($post['provider'] ?? '') === 'pixiv';   // i.pximg.net lädt nur mit Referer von pixiv.net ⇒ immer über den Server
     foreach (['preview', 'sample', 'url'] as $k) {
-        $post['v_' . $k] = nsfw_img($post[$k]);
         $post['x_' . $k] = nsfw_proxy_url($post[$k]);
+        $post['v_' . $k] = $always ? $post['x_' . $k] : nsfw_img($post[$k]);
     }
+    if ($always && !empty($post['media']) && is_array($post['media'])) $post['pmedia'] = nsfw_pixiv_proxied($post['media']);
     return $post;
 }
 
@@ -490,13 +498,15 @@ function nsfw_view(array $post): array {
 function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024): array {
     $host = strtolower((string)parse_url($url, PHP_URL_HOST));
     $referer = '';
-    foreach (NSFW_PROVIDERS as $p) {
+    $redirects = 3;
+    if ($host === 'i.pximg.net') { $referer = 'https://www.pixiv.net/'; $redirects = 0; $max = min($max, 15 * 1024 * 1024); }   // Pixiv: Referer nötig, nie weiterleiten, ohne Login
+    foreach ($referer === '' ? NSFW_PROVIDERS : [] as $p) {
         $h = strtolower((string)parse_url($p[2], PHP_URL_HOST));
         $root = implode('.', array_slice(explode('.', $h), -2));
         if ($host === $h || substr($host, -strlen($root) - 1) === '.' . $root) { $referer = ($p[7] !== '' ? preg_replace('#^(https://[^/]+/).*$#', '$1', $p[7]) : $p[2] . '/'); break; }
     }
     require_once __DIR__ . '/../core/netguard.php';   // 9.4: SSRF-Schutz – Freigabeliste und öffentliche IP gelten für JEDEN Sprung
-    $r = net_fetch($url, ['connect' => 8, 'timeout' => 40, 'agent' => nsfw_user_agent(), 'redirects' => 3, 'max' => $max, 'host_ok' => 'nsfw_host_allowed',
+    $r = net_fetch($url, ['connect' => 8, 'timeout' => 40, 'agent' => nsfw_user_agent(), 'redirects' => $redirects, 'max' => $max, 'host_ok' => 'nsfw_host_allowed',
         'headers' => array_values(array_filter(['Accept: image/avif,image/webp,image/*,video/*;q=0.9,*/*;q=0.5', $referer !== '' ? 'Referer: ' . $referer : '']))]);
     $data = $r['code'] === 0 ? false : (string)$r['body'];
     $type = strtolower((string)($r['headers']['content-type'] ?? ''));
@@ -551,7 +561,7 @@ function nsfw_favs_save(int $uid, array $l): void {
 
 /** Beitrag für Favoriten/Posts auf das Nötigste kürzen */
 function nsfw_slim(array $p): array {
-    $keep = ['key', 'provider', 'id', 'url', 'sample', 'preview', 'ext', 'video', 'w', 'h', 'rating', 'score', 'tags', 'artists', 'sources', 'page', 'title', 'duration', 'media', 'rg', 'acct'];
+    $keep = ['key', 'provider', 'id', 'url', 'sample', 'preview', 'ext', 'video', 'w', 'h', 'rating', 'score', 'tags', 'artists', 'sources', 'page', 'title', 'duration', 'media', 'rg', 'acct', 'pages'];
     $o = array_intersect_key($p, array_flip($keep));
     $o['tags'] = array_slice((array)($o['tags'] ?? []), 0, 80);
     return $o;
@@ -566,15 +576,21 @@ function nsfw_post_from_input(string $json): array {
         if (!nsfw_provider_on($sp)) throw new NsfwError('Ungültiger Beitrag.');
         foreach (['url', 'sample', 'preview'] as $k) if (!nsfw_social_img_ok($sp, (string)($p[$k] ?? ''))) throw new NsfwError('Ungültiger Beitrag.');
         $pg = (string)($p['page'] ?? '');
-        if (!($sp === 'reddit' ? nsfw_reddit_page_ok($pg) : ($sp === 'x' ? nsfw_x_page_ok($pg) : preg_match('#^https://www\.redgifs\.com/watch/[a-z]{3,80}$#', $pg) === 1))) throw new NsfwError('Ungültiger Beitrag.');
+        if (!($sp === 'reddit' ? nsfw_reddit_page_ok($pg) : ($sp === 'x' ? nsfw_x_page_ok($pg) : ($sp === 'pixiv' ? nsfw_pixiv_page_ok($pg) : preg_match('#^https://www\.redgifs\.com/watch/[a-z]{3,80}$#', $pg) === 1)))) throw new NsfwError('Ungültiger Beitrag.');
         $raw = $p['media'] ?? [];
         $p['media'] = nsfw_social_media_input($sp, $raw);
         if (is_array($raw) && count($p['media']) !== count(array_slice($raw, 0, 20))) throw new NsfwError('Ungültiger Beitrag.');   // fremde Medien-Adresse ⇒ ganz ablehnen
+        if ($sp === 'pixiv') {   // nur Bilder von i.pximg.net; Seitenzahl begrenzt; Sperrliste inkl. japanischer Begriffe
+            foreach ($p['media'] as $pm) if ($pm['t'] !== 'image') throw new NsfwError('Ungültiger Beitrag.');
+            $p['pages'] = max(1, min(200, (int)($p['pages'] ?? 1)));
+            if (nsfw_pixiv_blocked([(string)($p['title'] ?? '')], array_map('strval', array_merge((array)($p['tags'] ?? []), (array)($p['artists'] ?? []))))) throw new NsfwError('Dieser Beitrag ist gesperrt.');
+        }
         if (isset($p['rg'])) { if (!is_string($p['rg']) || !preg_match('/^[a-z]{3,80}$/', $p['rg'])) throw new NsfwError('Ungültiger Beitrag.'); }
         if (isset($p['acct']) && (!is_string($p['acct']) || !preg_match('/^[A-Za-z0-9_]{0,15}$/', $p['acct']))) unset($p['acct']);
         $p['video'] = false;
         $p['sources'] = [];
-    } else unset($p['media'], $p['rg'], $p['acct']);
+        if ($sp !== 'pixiv') unset($p['pages']);
+    } else unset($p['media'], $p['rg'], $p['acct'], $p['pages']);
     foreach (['sample', 'preview', 'page'] as $k) if (!preg_match('#^https?://#', (string)($p[$k] ?? ''))) $p[$k] = $p['url'];
     $p['tags'] = array_values(array_filter(array_map(function ($t) { return nsfw_norm_tag((string)$t); }, (array)($p['tags'] ?? []))));
     $p['artists'] = array_values(array_map('strval', (array)($p['artists'] ?? [])));

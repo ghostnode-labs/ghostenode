@@ -69,7 +69,7 @@ function httpsTransport(url, { method = 'GET', headers = {}, body, timeout = 120
 
 /**
  * createUpstream({ transport, now, log, perMin: { anbieter: n }, userAgent })
- * request(bucket, url, { headers, method, body, as: 'json'|'text', timeout, maxBytes, okStatus: [..] }) → { status, data, headers }
+ * request(bucket, url, { headers, method, body, as: 'json'|'text', timeout, maxBytes, okStatus: [..], redirects: 0..3 }) → { status, data, headers }
  * „bucket“ = Name der Bremse (meist der Anbieter). Fehler sind immer ApiError – nie mit Adresse, Kopfzeilen oder Geheimnissen.
  */
 function createUpstream({ transport = httpsTransport, now = Date.now, log = () => {}, perMin = {}, userAgent = 'GhostNodeSocialAPI' } = {}) {
@@ -98,9 +98,9 @@ function createUpstream({ transport = httpsTransport, now = Date.now, log = () =
                 res = await transport(u.href, { method: opt.method || 'GET', headers, body: opt.body, timeout: opt.timeout, maxBytes: opt.maxBytes });
                 if (![301, 302, 303, 307, 308].includes(res.status)) break;
                 const loc = res.headers && (res.headers.location || res.headers.Location);
-                if (!loc || ++hops > 3) throw err(502, 'upstream_error', 'Zu viele Weiterleitungen.');
+                if (!loc || ++hops > (opt.redirects == null ? 3 : opt.redirects)) throw err(502, 'upstream_error', 'Zu viele Weiterleitungen.');
                 const next = checkUrl(new URL(loc, u).href);
-                if (next.hostname !== u.hostname) delete headers.Authorization;   // Zugangsdaten nie an einen anderen Rechner
+                if (next.hostname !== u.hostname) { delete headers.Authorization; delete headers.Cookie; }   // Zugangsdaten nie an einen anderen Rechner
                 u = next;
             }
         } catch (e) { failed(key); throw e instanceof ApiError ? e : err(502, 'upstream_error', 'Plattform nicht erreichbar.'); }

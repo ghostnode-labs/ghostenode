@@ -37,20 +37,26 @@
     }
 
     // =============== Reiter ===============
-    const loaded = {};
+    const loaded = {}, TABKEY = 'tab-' + (NS.uid || 0);   // zuletzt offener Reiter je Konto (nur in diesem Browser)
     function tab(n) {
-        $$('#tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === n));
+        if (!$('[data-pane="' + n + '"]')) n = 'start';
+        $$('#tabs [data-tab]').forEach(b => { b.classList.toggle('on', b.dataset.tab === n); b.setAttribute('aria-pressed', b.dataset.tab === n ? 'true' : 'false'); });
         $$('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== n; });
+        store.set(TABKEY, n);
         if (n === 'favs') loadFavs();
         if (n === 'saved' && !loaded.saved) { loaded.saved = true; loadSaved(); }
+        if (n === 'search' && !loaded.search) { loaded.search = true; if (store.get('last', null) && !posts.length) search(false); }
     }
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
+    document.body.classList.add('ns-js');   // ohne JavaScript bleiben die Vorschaubilder der Startansicht immer unscharf
 
     // Unschärfe (pro Browser)
     const blur = $('#blurToggle');
     blur.checked = store.get('blur', NS.blur);
     const applyBlur = () => document.body.classList.toggle('ns-blur', blur.checked);
-    blur.addEventListener('change', () => { store.set('blur', blur.checked); applyBlur(); });
+    const nlBlur = $('#nlBlur');
+    blur.addEventListener('change', () => { store.set('blur', blur.checked); if (nlBlur) nlBlur.checked = blur.checked; applyBlur(); });
+    if (nlBlur) { nlBlur.checked = blur.checked; nlBlur.addEventListener('change', () => { blur.checked = nlBlur.checked; store.set('blur', blur.checked); applyBlur(); }); }
     applyBlur();
 
     // =============== Suche ===============
@@ -62,17 +68,19 @@
     if (last) { form.q.value = last.q || ''; form.rating.value = last.rating || 'nsfw'; form.order.value = last.order || 'new'; }
     const RD = NS.reddit;   // 9.7: nur gesetzt, wenn die Quelle für diese Person an ist
     const XS = NS.x, RG = NS.redgifs;   // 9.8
+    const PX = NS.pixiv;                // Pixiv: Grauzone, nur Besitzerin
     const SOCIAL = NS.social || ['reddit', 'redgifs', 'x'];
     const isSocial = id => SOCIAL.includes(id);
     const ORDER_STD = form.order.innerHTML;
     let rgKind = store.get('rg-kind', 'gifs'), rgTags = null;
     function provChanged() {
         const p = NS.providers[prov.value];
-        const isRd = prov.value === 'reddit' && RD, isX = prov.value === 'x' && XS, isRg = prov.value === 'redgifs' && RG;
+        const isRd = prov.value === 'reddit' && RD, isX = prov.value === 'x' && XS, isRg = prov.value === 'redgifs' && RG, isPx = prov.value === 'pixiv' && PX;
         $('#provHint').innerHTML = esc(p.icon + ' ' + p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>🔑 API-Schlüssel eintragen</a>' : '')
             + (isRd && !RD.ready ? '<br>' + esc(RD.hint) : '') + (isRd && !RD.subs.length ? ' – <a href="#" data-gosettings>👽 Subreddits eintragen</a>' : '')
             + (isX && !XS.ready ? '<br>' + esc(XS.hint) : '') + (isX && !XS.accounts.length ? ' – <a href="#" data-gosettings>𝕏 Konten eintragen</a>' : '')
-            + (isRg && !RG.ready ? '<br>' + esc(RG.hint) : '');
+            + (isRg && !RG.ready ? '<br>' + esc(RG.hint) : '')
+            + (isPx ? '<br><span class="ns-grey" role="note">⚠ ' + esc(PX.notice) + '</span>' + (!PX.ready ? '<br>' + esc(PX.hint) : '') : '');
         $$('#rating option').forEach(o => { o.disabled = (!p.nsfw && o.value !== 'safe') || (!p.sfw && o.value === 'safe'); });
         if (form.rating.selectedOptions[0].disabled) form.rating.value = p.nsfw ? 'nsfw' : 'safe';
         // RedGIFs: eigene Sortierungen; Reddit/X: Sortierung je Subreddit bzw. immer neueste
@@ -109,7 +117,8 @@
             cats.hidden = false;
             cats.innerHTML = '<span class="ns-small">Kategorie:</span>' + (nsfw ? p.cats.nsfw : p.cats.sfw).map(c => '<button type="button" class="ns-chip' + (form.q.value === c ? ' on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>').join('');
             form.q.placeholder = 'Kategorie, z. B. ' + (nsfw ? p.cats.nsfw : p.cats.sfw)[0];
-        } else { cats.hidden = true; form.q.placeholder = 'Tags, z. B. fox solo -feral'; }
+        } else if (isPx) { cats.hidden = true; form.q.placeholder = 'Schlagwörter, z. B. 風景 fox -ai · leer = Rangliste · @Nutzer-Nr. · Pixiv-Adresse'; }
+        else { cats.hidden = true; form.q.placeholder = 'Tags, z. B. fox solo -feral'; }
     }
     prov.addEventListener('change', () => { if (NS.providers[prov.value].cats || prov.value === 'x' || prov.value === 'reddit') form.q.value = ''; provChanged(); });
     form.order.addEventListener('change', () => { if (form.order.dataset.rg === '1') store.set('rg-sort', form.order.value); });
@@ -183,6 +192,8 @@
         const m = p.media || [], f = m[0] || {};
         let b = f.t === 'video' ? '▶ Video' + (f.dur ? ' ' + dur(f.dur) : '') : f.t === 'gif' ? 'GIF' : p.rg ? '▶ RedGIFs' : '';
         if (m.length > 1) b += (b ? ' · ' : '') + '🖼 ' + m.length;
+        else if (p.provider === 'pixiv' && p.pages > 1) b += (b ? ' · ' : '') + '🖼 ' + p.pages;
+        if (p.provider === 'pixiv' && p.tags.includes('ugoira')) b += (b ? ' · ' : '') + '▶ Ugoira';
         return b ? '<b>' + esc(b) + '</b>' : '';
     }
     function renderGrid(box, list) {
@@ -269,11 +280,13 @@
     }
     function renderSocial(p) {
         stopPlayer();
-        const list = p.rgMedia || p.media || [], m = list[Math.min(gIdx, list.length - 1)];
+        const list = p.rgMedia || p.pmedia || p.media || [], m = list[Math.min(gIdx, list.length - 1)];
         const box = $('#lbMedia');
         if (!m) { box.innerHTML = '<div class="ns-iw">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"') + (p.rg ? '<button type="button" class="ns-iwplay" data-a="rgplay" aria-label="RedGIFs abspielen">▶</button>' : '') + '</div>'; return; }
         const pos = list.length > 1 ? '<div class="ns-gbar"><button type="button" class="btn btn-sm" data-g="-1" aria-label="Vorheriges Bild der Galerie">‹</button><span>' + (gIdx + 1) + ' / ' + list.length + '</span><button type="button" class="btn btn-sm" data-g="1" aria-label="Nächstes Bild der Galerie">›</button></div>' : '';
-        if (m.t === 'image') { box.innerHTML = '<img src="' + esc(m.src) + '" alt="' + esc(m.alt || '') + '" referrerpolicy="no-referrer">' + pos + (p.rg ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="rgplay">▶ RedGIFs abspielen</button></div>' : ''); return; }
+        const pxMore = p.provider === 'pixiv' && p.pages > 1 && !p.rgMedia ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="pxpages">🖼 Alle ' + Number(p.pages) + ' Seiten laden</button></div>'
+            : p.provider === 'pixiv' && p.tags.includes('ugoira') ? '<div class="ns-iwbar"><a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Bewegtes Bild auf Pixiv ansehen</a></div>' : '';
+        if (m.t === 'image') { box.innerHTML = '<img src="' + esc(m.src) + '" alt="' + esc(m.alt || '') + '" referrerpolicy="no-referrer">' + pos + pxMore + (p.rg ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="rgplay">▶ RedGIFs abspielen</button></div>' : ''); return; }
         const gif = m.t === 'gif', calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;   // weniger Bewegung: GIFs nicht von selbst starten
         box.innerHTML = '<video playsinline preload="metadata"' + (gif ? (calm ? ' loop muted controls' : ' autoplay loop muted') : ' controls autoplay') + (m.poster ? ' poster="' + esc(m.poster) + '"' : '') + ' aria-label="' + esc(gif ? 'GIF' : 'Video') + '"></video>' + pos
             + (p.rg ? '<div class="ns-iwbar"><button type="button" class="btn btn-sm btn-gold" data-a="rgplay">▶ Original von RedGIFs</button></div>' : '');
@@ -286,7 +299,12 @@
         api('redgifs_play', { id: p.rg }).then(r => { if (lbList[lbIdx] !== p) return; p.rgMedia = r.media; gIdx = 0; renderSocial(p); })
             .catch(x => { btn.disabled = false; btn.textContent = '▶'; toast(x.message, true); });
     }
-    const SRC_LINK = { reddit: '👽 Auf Reddit öffnen', redgifs: '🎬 Auf RedGIFs öffnen', x: '𝕏 Auf X öffnen' };
+    const SRC_LINK = { reddit: '👽 Auf Reddit öffnen', redgifs: '🎬 Auf RedGIFs öffnen', x: '𝕏 Auf X öffnen', pixiv: '🅿 Auf Pixiv öffnen' };
+    function pxPages(p, btn) {   // Pixiv: alle Seiten eines Werks (Bilder über deinen Server)
+        btn.disabled = true; btn.textContent = '…';
+        api('pixiv_pages', { id: p.id }).then(r => { if (lbList[lbIdx] !== p) return; p.rgMedia = r.media; gIdx = 0; renderSocial(p); })
+            .catch(x => { btn.disabled = false; btn.textContent = '🖼 Seiten laden'; toast(x.message, true); });
+    }
 
     function renderLb() {
         const p = lbList[lbIdx];
@@ -332,6 +350,11 @@
             if (a) { prov.value = 'x'; form.q.value = a.name; closeLb(); tab('search'); provChanged(); search(false); }
             return;
         }
+        if (t && lbList[lbIdx].provider === 'pixiv') {   // Pixiv: Schlagwort = neue Suche, Künstlerin = ihre Werke (@Nummer)
+            const cur = lbList[lbIdx];
+            prov.value = 'pixiv'; form.q.value = t.classList.contains('art') ? (cur.acct ? '@' + cur.acct : '') : t.dataset.t;
+            closeLb(); tab('search'); provChanged(); search(false); return;
+        }
         if (t && lbList[lbIdx].provider === 'redgifs') {   // RedGIFs: Tag = neue Suche, Künstlerin = @Ersteller
             prov.value = 'redgifs'; form.q.value = t.classList.contains('art') ? '@' + t.dataset.t : t.dataset.t.replace(/_/g, ' ');
             closeLb(); tab('search'); provChanged(); search(false); return;
@@ -354,6 +377,7 @@
         if (a.dataset.a === 'slide') toggleSlide();
         if (a.dataset.a === 'iwplay') iwPlay(p, a);
         if (a.dataset.a === 'rgplay') rgPlay(p, a);
+        if (a.dataset.a === 'pxpages') pxPages(p, a);
     });
     // 9.6: Iwara-Video direkt abspielen – der Browser lädt von Iwara, die Seite holt nur die (kurzlebigen) Adressen
     function iwPlay(p, btn) {
@@ -374,11 +398,12 @@
         if (e.key === 'Escape') closeLb();
         if ((e.key === 's' || e.key === 'S') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) toggleSlide();
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { lbIdx = (lbIdx + (e.key === 'ArrowRight' ? 1 : -1) + lbList.length) % lbList.length; gIdx = 0; renderLb(); }
-        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (lbList[lbIdx].media || []).length > 1) { e.preventDefault(); const n = lbList[lbIdx].media.length; gIdx = (gIdx + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; renderSocial(lbList[lbIdx]); }
+        const gl = lbList[lbIdx] ? (lbList[lbIdx].rgMedia || lbList[lbIdx].media || []) : [];
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && gl.length > 1) { e.preventDefault(); const n = gl.length; gIdx = (gIdx + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; renderSocial(lbList[lbIdx]); }
         if ((e.key === 'f' || e.key === 'F') && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) toggleFav(lbList[lbIdx]).then(renderLb);
     });
     const slim = p => JSON.stringify({ provider: p.provider, id: p.id, url: p.url, sample: p.sample, preview: p.preview, ext: p.ext, video: p.video, w: p.w, h: p.h, rating: p.rating, score: p.score, tags: p.tags, artists: p.artists, sources: p.sources, page: p.page, title: p.title, duration: p.duration,
-        media: p.media, rg: p.rg, acct: p.acct });
+        media: p.media, rg: p.rg, acct: p.acct, pages: p.pages });
     function toggleFav(p) {
         return api('fav_toggle', { post: slim(p) }).then(r => {
             p.fav = r.fav;
@@ -570,5 +595,64 @@
         xRender();
     }
 
-    if (last) search(false);
+    // =============== 🏠 Start (Landingpage) ===============
+    const LANG = (() => {   // wie die Sprachwahl der Seite (assets/js/site-i18n.js): gnLang, sonst Browsersprache; nur Englisch, sonst Deutsch
+        let l = ''; try { l = localStorage.getItem('gnLang') || ''; } catch (e) {}
+        if (!['de', 'en', 'fr', 'ja'].includes(l)) l = [].concat(navigator.languages || [], navigator.language || []).map(x => String(x).slice(0, 2).toLowerCase()).find(x => ['de', 'en', 'fr', 'ja'].includes(x)) || 'de';
+        return l === 'en' ? 'en' : 'de';
+    })();
+    const applyLang = () => $$('.nl-l').forEach(el => { el.hidden = el.getAttribute('lang') !== LANG; });
+    applyLang();
+    const ST = NS.start || {};
+    function openSource(id, q, run) {
+        if (!NS.providers[id]) return;
+        prov.value = id; if (q !== undefined) form.q.value = q;
+        if (id === 'x' || id === 'reddit' || id === 'pixiv' || NS.providers[id].cats) { if (q === undefined) form.q.value = ''; }
+        provChanged(); loaded.search = true; tab('search');
+        if (run) search(false); else form.q.focus();
+    }
+    document.addEventListener('click', e => {
+        const go = e.target.closest('[data-tabgo]');
+        if (go) { tab(go.dataset.tabgo); if (go.dataset.focus === 'blacklist') { const ta = $('#settingsForm textarea[name=blacklist]'); if (ta) ta.focus(); } return; }
+        const o = e.target.closest('[data-open]'); if (o) return openSource(o.dataset.open);
+        const qk = e.target.closest('[data-quick]'); if (qk) return openSource(qk.dataset.quick, qk.dataset.q, true);
+        const rs = e.target.closest('[data-runsaved]');
+        if (rs) { const s = (ST.saved || []).find(x => x.id === rs.dataset.runsaved); if (s && NS.providers[s.provider]) { form.rating.value = s.rating; form.order.value = s.order; openSource(s.provider, s.q, true); } }
+    });
+    // ✎ Texte bearbeiten (nur Besitzerin; prüft und speichert der Server)
+    const ed = $('#nlEditor');
+    if (ed && ST.owner) {
+        const msg = (t, bad) => { const m = $('#nlEdMsg'); m.textContent = t; m.classList.toggle('bad', !!bad); };
+        const ph = (l, k) => (ST.texts && ST.texts[l] && ST.texts[l][k] ? ST.texts[l][k].ph : '');
+        function setText(l, k, v) {
+            const el = $('.nl-v[data-k="' + k + '"][data-l="' + l + '"]');
+            if (!el) return;
+            const t = v === '' ? ph(l, k) : v, kind = el.dataset.kind;
+            el.classList.toggle('nl-ph', v === '');
+            if (kind === 'list') el.innerHTML = '<ul class="nl-list">' + t.split('\n').map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+            else if (kind === 'block') el.innerHTML = esc(t).replace(/\n/g, '<br>');
+            else el.textContent = t;
+        }
+        const applyTexts = (tx, preview) => { Object.entries(tx || {}).forEach(([l, o]) => Object.entries(o || {}).forEach(([k, v]) => setText(l, k, typeof v === 'string' ? v : (v.set ? v.text : '')))); $('#nlGrid').classList.toggle('nl-previewing', !!preview); };
+        const fieldsJson = () => { const o = { de: {}, en: {} }; $$('[data-ek]', ed).forEach(i => { o[i.dataset.el][i.dataset.ek] = i.value; }); return JSON.stringify(o); };
+        function check(json) {
+            return api('start_texts_check', { json }).then(r => {
+                if (r.errors && r.errors.length) { msg('⚠ ' + r.errors.slice(0, 6).join(' · '), true); return false; }
+                applyTexts(r.preview, true); msg('👁 Vorschau oben – noch nicht gespeichert.'); return true;
+            }).catch(x => { msg('⚠ ' + x.message, true); return false; });
+        }
+        function save(json) {
+            api('start_texts_save', { json }).then(r => {
+                ST.texts = r.texts; applyTexts(r.texts, false);
+                Object.entries(r.texts).forEach(([l, o]) => Object.entries(o).forEach(([k, v]) => { const i = $('[data-ek="' + k + '"][data-el="' + l + '"]', ed); if (i) i.value = v.set ? v.text : ''; }));
+                msg('✔ ' + r.msg); toast(r.msg);
+            }).catch(x => msg('⚠ ' + x.message, true));
+        }
+        $('#nlEditBtn').addEventListener('click', e => { ed.hidden = !ed.hidden; e.currentTarget.setAttribute('aria-expanded', String(!ed.hidden)); if (!ed.hidden) $('#nlJson').focus(); });
+        $('#nlPreview').addEventListener('click', () => check($('#nlJson').value));
+        $('#nlSaveJson').addEventListener('click', () => save($('#nlJson').value));
+        $('#nlPreviewF').addEventListener('click', () => check(fieldsJson()));
+        $('#nlSaveF').addEventListener('click', () => save(fieldsJson()));
+    }
+    tab(store.get(TABKEY, 'start'));
 })();

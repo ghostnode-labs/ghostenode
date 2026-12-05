@@ -131,7 +131,8 @@ Umgehen (Proxys, wechselnde Kennungen/Adressen) wäre das Unterlaufen einer tech
 | Zugang | Keine öffentliche, dokumentierte API für Dritte gefunden (im Regelwerk `policies.pixiv.net/en.html` kommt „API“ im gelesenen Teil nicht vor; **unklar**, ob es Partner-Zugänge gibt). Bekannt ist nur die nicht dokumentierte Schnittstelle der Handy-App (Anmeldung mit eigenem Konto). |
 | Bedingungen | `policies.pixiv.net/en.html` (Fassung 2026-06-22, Art. 14; abgerufen 2026-12-04, nur die ersten 100 000 Zeichen): verboten sind u. a. „Mechanically or repeatedly performing large numbers of actions within a short period of time“ und übermäßige Last; die Marken-Richtlinie untersagt „Use of crawlers or other programs to aggregate works“. |
 | 18+ | R-18 nur mit angemeldetem Konto und passender Einstellung. Bilder (`i.pximg.net`) lassen sich nur mit passendem Referer laden – ein Weiterreichen der Bilddateien wäre ein eigener Proxy für fremde Werke (Urheberrecht!) → **nicht**. |
-| **Einstufung** | **Grauzone (nur Besitzerin)** für einzelne, sparsame Abrufe mit dem eigenen Konto (nur Metadaten + Link, wie bei Iwara); Sammeln/Spiegeln von Werken **nicht**. Im MVP nur als dokumentierter Platzhalter (`501`). |
+| **Einstufung** | **Grauzone (nur Besitzerin)** für einzelne, sparsame Abrufe mit dem eigenen Konto; Sammeln/Spiegeln von Werken **nicht**. |
+| **Umsetzung (2026-12-05, Entscheidung der Besitzerin „Weg A“)** | Anbieter `pixiv` mit dem Pixiv-Login der Besitzerin (Cookie `PHPSESSID`, empfohlen ein Zweitkonto) aus `/etc/ghostnode/socialapi-pixiv.env` (0600 root, nur über `ghostnode socialapi pixiv zugang [--stdin]`). Wege: die JSON-Wege der Webseite pixiv.net (Suche nach Schlagwörtern mit `mode=all|safe|r18`, `order=date_d|popular_d|date` – „beliebt“ braucht Premium, sonst neueste; Einzelwerk + Seiten; Werke einer Person; Ranglisten; Vorschläge). Nur der Besitzerin-Schlüssel, kein „alle“; höchstens 1 Abruf je 1,5 s (Vorgabe 2 s), Zwischenspeicher 15–60 min. Bilder laufen nur als Vorschau/Anzeige über den signierten Bild-Proxy der Webseite (Referer gesetzt, nur `i.pximg.net`, ohne Cookie, keine Weiterleitungen, Größengrenze) – nichts wird dauerhaft gespeichert. Ugoira: nur erstes Bild + Link. Die Galerie zeigt dazu einen Grauzonen-Hinweis. |
 
 ### 3.4 Bluesky (AT Protocol)
 
@@ -190,10 +191,10 @@ Umgehen (Proxys, wechselnde Kennungen/Adressen) wäre das Unterlaufen einer tech
 | X | FxTwitter (Dritter, ohne Anmeldung) | Grauzone | gebaut (9.8), Vorgabe `besitzerin` |
 | X | andere inoffizielle Wege (Gast-Token, Nitter, Konto-Cookies) | nicht | – |
 | X | mit Umgehung von Sperren/Anmeldung | nicht | – |
-| Pixiv | App-Schnittstelle mit eigenem Konto | Grauzone (nur Besitzerin) | Platzhalter (`501`) |
+| Pixiv | Web-JSON mit eigenem Login (Zweitkonto) | Grauzone (nur Besitzerin) | gebaut (2026-12-05), Vorgabe `aus`, kein `alle` |
 | RedGIFs | offizielle API, vorläufiger Schlüssel | offiziell | gebaut (9.8), Vorgabe `alle` |
 | Reddit | Arctic Shift (Archiv eines Dritten) | Grauzone | gebaut (9.7), Vorgabe `besitzerin`, `alle` möglich |
-| Pixiv | Werke sammeln/spiegeln, Bild-Proxy | nicht | – |
+| Pixiv | Werke sammeln/spiegeln, Bild-Proxy für andere als die Besitzerin | nicht | – |
 
 ---
 

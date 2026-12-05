@@ -17,16 +17,18 @@ const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     mastodon: { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
     youtube:  { feed: 900, post: 3600, user: 21600, search: 21600, autocomplete: 86400 },
     x:        { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
-    pixiv:    { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
+    pixiv:    { feed: 1800, post: 3600, user: 3600, search: 1800, autocomplete: 3600 },     // Grauzone (Login der Besitzerin): 15–60 min, schont Pixiv
     redgifs:  { feed: 600, post: 1800, user: 3600, search: 600, autocomplete: 3600, tags: 86400 },   // offizielle API (vorläufiger Schlüssel): Listen 10 min, Schlagwörter 1 Tag
     fxtwitter: { feed: 900, post: 1800, user: 3600, search: 900, autocomplete: 3600 },               // Grauzone (Dritter, FxEmbed): Listen 15 min
 };
 const TTL_TAGS = 86400;   // Vorgabe für „tags“, wo die Zeile oben nichts sagt
-const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 6, redgifs: 60, fxtwitter: 30 };
+const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 20, redgifs: 60, fxtwitter: 30 };
 const TTL_MAX = 86400, STALE_MAX = 6 * 3600, NEG_TTL = 300;
 
 const int = (v, def, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
 const list = v => String(v || '').split(/[\s,]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+/** Pixiv-Sitzung (Cookie PHPSESSID): <Konto-Nummer>_<Zeichen> */
+const PIXIV_SESSION = /^[0-9]{1,12}_[A-Za-z0-9]{16,80}$/;
 const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 
 /**
@@ -109,8 +111,12 @@ function load(env = process.env) {
         mastodon: { on: env.SOCIALAPI_MASTODON !== '0', defaultHost: HOST.test(mastoDefault) ? mastoDefault : '', token: env.SOCIALAPI_MASTODON_TOKEN || '', hosts: list(env.SOCIALAPI_MASTODON_HOSTS).filter(h => HOST.test(h)) },
         youtube: { on: env.SOCIALAPI_YOUTUBE !== '0', key: env.YOUTUBE_API_KEY || '', searchPerDay: int(env.SOCIALAPI_YOUTUBE_SEARCH_PER_DAY, 90, 0, 100) },
         x: { bearer: env.X_BEARER_TOKEN || '', dailyReads: int(env.SOCIALAPI_X_DAILY_READS, 200, 0, 100000) },
-        // Pixiv: Platzhalter (Grauzone). Alter Schalter SOCIALAPI_GREY_PIXIV=1 gilt weiter als „besitzerin“; „alle“ gibt es hier nicht.
-        pixiv: { mode: accessMode(env.SOCIALAPI_PIXIV || (env.SOCIALAPI_GREY_PIXIV === '1' ? 'besitzerin' : 'aus'), 'besitzerin', 'besitzerin') },
+        // Pixiv (Grauzone, Login der Besitzerin): Alter Schalter SOCIALAPI_GREY_PIXIV=1 gilt weiter als „besitzerin“; „alle“ gibt es hier nicht.
+        // PIXIV_PHPSESSID kommt aus /etc/ghostnode/socialapi-pixiv.env (0600 root, zweite EnvironmentFile der Unit) – nie in Meldungen.
+        pixiv: { mode: accessMode(env.SOCIALAPI_PIXIV || (env.SOCIALAPI_GREY_PIXIV === '1' ? 'besitzerin' : 'aus'), 'besitzerin', 'besitzerin'),
+            session: PIXIV_SESSION.test(String(env.PIXIV_PHPSESSID || '')) ? String(env.PIXIV_PHPSESSID) : '',
+            intervalMs: int(env.SOCIALAPI_PIXIV_INTERVAL_MS, 2000, 1500, 60000),   // höchstens 1 Abruf je 1,5 s (Vorgabe 2 s), nie schneller
+            userAgent: String(env.PIXIV_USER_AGENT || 'Mozilla/5.0 (X11; Linux x86_64) GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev; private use)').replace(/[^\x20-\x7e]/g, '').slice(0, 300) },
         // RedGIFs: offizielle API mit vorläufigem Schlüssel (/v2/auth/temporary) – Vorgabe „alle“ (für jeden mit 18+-Freigabe)
         redgifs: { mode: accessMode(env.SOCIALAPI_REDGIFS, 'alle'), userAgent: String(env.REDGIFS_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         // FxTwitter (api.fxtwitter.com, Projekt FxEmbed eines Dritten) als Quelle „X“ – Grauzone, Vorgabe besitzerin
@@ -118,8 +124,9 @@ function load(env = process.env) {
         warnings,
     };
     if (ra === 'besitzerin' && !env.REDDITAPIS_KEY) warnings.push('SOCIALAPI_REDDITAPIS ist an, aber REDDITAPIS_KEY fehlt.');
+    if (env.PIXIV_PHPSESSID && !cfg.pixiv.session) warnings.push('PIXIV_PHPSESSID hat nicht die erwartete Form – ignoriert (ghostnode socialapi pixiv zugang).');
     if (mastoDefault && !cfg.mastodon.defaultHost) warnings.push('SOCIALAPI_MASTODON_DEFAULT ist kein gültiger Rechnername – ignoriert.');
     if (!clients.length) warnings.push('Kein Aufrufer eingetragen (SOCIALAPI_CLIENT_…) – jede Anfrage wird abgelehnt.');
     return cfg;
 }
-module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST, ACCESS, accessMode };
+module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST, ACCESS, accessMode, PIXIV_SESSION };

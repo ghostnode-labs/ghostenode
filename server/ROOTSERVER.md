@@ -635,6 +635,14 @@ ghostnode socialapi remove      # Dienst, Code, Zwischenspeicher und Schlüssel 
   ghostnode webcache redditapis an|aus|status      # Dienst eines Dritten, bezahlt je Abruf (Vorgabe besitzerin, sobald REDDITAPIS_KEY gesetzt; Tagesbudget SOCIALAPI_REDDITAPIS_BUDGET, Vorgabe 500)
   ghostnode webcache zugang                        # REDDITAPIS_KEY eintragen (unsichtbar; nie Reddit-Passwörter)
   ```
+- **Pixiv (Grauzone – nur du):** Pixiv verbietet automatisches Abrufen (Nutzungsbedingungen Art. 14) und kann das Konto sperren. Genutzt wird dein eigener Pixiv-Login – **empfohlen: ein zweites Pixiv-Konto**, in dessen Einstellungen „R-18-Werke anzeigen“ an ist (nicht dein Hauptkonto).
+  ```bash
+  ghostnode socialapi pixiv zugang              # Cookie PHPSESSID von www.pixiv.net eingeben (unsichtbar) → /etc/ghostnode/socialapi-pixiv.env (0600 root)
+  echo "$WERT" | ghostnode socialapi pixiv zugang --stdin   # dasselbe ohne Terminal (nie als Argument)
+  ghostnode socialapi pixiv besitzerin          # einschalten (nur Besitzerin-Schlüssel; „alle“ gibt es für Pixiv nicht)
+  ghostnode socialapi pixiv zugang loeschen     # Login löschen (Pixiv ist dann aus)
+  ```
+  Höchstens 1 Abruf je 1,5 s (Vorgabe 2 s, `SOCIALAPI_PIXIV_INTERVAL_MS`), Zwischenspeicher 15–60 min. Der Login geht nur an `www.pixiv.net`, nie in Protokolle; Bilder (`i.pximg.net`) laufen ohne Login über den signierten Bild-Proxy der Webseite. Läuft der Login ab, meldet `ghostnode socialapi status` „letzter Fehler: login“ – dann `pixiv zugang` erneut.
 - **X kostet:** die offizielle API rechnet je gelesenem Beitrag ab. Der Dienst bleibt ohne `X_BEARER_TOKEN` aus und hält das Tagesbudget `SOCIALAPI_X_DAILY_READS` (Vorgabe 200) hart ein. Ein inoffizieller Zugang ist nicht eingebaut.
 - **🔞:** der Dienst liefert 18+ nie von sich aus – nur mit dem Recht `adult` **und** ausdrücklichem `adult=1`; ob eine Person das sehen darf, prüft immer der Aufrufer (Webseite: Verified 18+, Bot: sein 18+-Tor). Der 18+-Not-Aus der Webseite (Admin → Discord) wird zusätzlich an den Dienst gemeldet und überlebt Neustarts. `SOCIALAPI_ADULT='0'` schaltet 18+ im Dienst fest ab.
 - **Nexus Pulse:** ist der Dienst eingerichtet und liefert er Reddit für alle (offizielle API), holt Pulse die Beiträge dort; sonst bleibt alles beim bisherigen Weg. Abschalten ohne den Dienst zu entfernen: Einstellung `np_socialapi` = `0`.

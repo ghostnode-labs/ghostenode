@@ -44,13 +44,15 @@ $W = str_repeat('w', 64); $O = str_repeat('o', 64);
 
 // ---- nachgebildete Social API
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $saPort = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
-file_put_contents($tmp . '/access.json', json_encode(['arcticshift' => 'besitzerin', 'redgifs' => 'alle', 'fxtwitter' => 'besitzerin']));
+file_put_contents($tmp . '/access.json', json_encode(['arcticshift' => 'besitzerin', 'redgifs' => 'alle', 'fxtwitter' => 'besitzerin', 'pixiv' => 'besitzerin']));
 file_put_contents($tmp . '/sa.php', '<?php $d = ' . var_export($tmp, true) . '; $a = json_decode(file_get_contents($d . "/access.json"), true); $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' $k = preg_match("/^Bearer (\\\\w+)$/", $_SERVER["HTTP_AUTHORIZATION"] ?? "", $m) ? $m[1] : ""; $who = $k === ' . var_export($O, true) . ' ? "owner" : ($k === ' . var_export($W, true) . ' ? "web" : "?");'
     . ' file_put_contents($d . "/sa.log", $who . " " . $_SERVER["REQUEST_URI"] . "\n", FILE_APPEND); header("Content-Type: application/json");'
     . ' if ($p === "/v1/providers") { $l = []; foreach ($a as $id => $acc) $l[] = ["id" => $id, "enabled" => $acc !== "aus", "grey" => $id !== "redgifs", "access" => $acc]; echo json_encode(["ok" => true, "providers" => $l]); exit; }'
     . ' if ($p === "/v1/redgifs/search") { echo json_encode(["ok" => true, "cursor" => "", "items" => [["id" => "alphabeta", "url" => "https://www.redgifs.com/watch/alphabeta", "author" => ["handle" => "anna_x"], "description" => "Tanz", "nsfw" => true, "tags" => ["Dance"],'
     . ' "media" => [["type" => "video", "url" => "https://media.redgifs.com/alphabeta.mp4", "preview" => "https://media.redgifs.com/alphabeta-poster.jpg"]]]]]); exit; }'
+    . ' if ($p === "/v1/pixiv/search") { echo json_encode(["ok" => true, "cursor" => "", "items" => [["id" => "42", "url" => "https://www.pixiv.net/artworks/42", "title" => "Fuchs", "author" => ["id" => "7", "name" => "K"], "nsfw" => true, "tags" => ["fox"],'
+    . ' "platform" => ["x_restrict" => 1, "pages" => 1], "media" => [["type" => "image", "url" => "https://i.pximg.net/img-master/img/2026/01/01/00/00/00/42_p0_master1200.jpg", "preview" => "https://i.pximg.net/c/250x250_80_a2/img-master/img/2026/01/01/00/00/00/42_p0_square1200.jpg"]]]]]); exit; }'
     . ' if (strpos($p, "/v1/fxtwitter/feed/") === 0) { echo json_encode(["ok" => true, "cursor" => "", "items" => []]); exit; }'
     . ' http_response_code(404); echo json_encode(["ok" => false, "error" => ["code" => "not_found"]]);');
 file_put_contents($tmp . '/socialapi-web.env', "GN_SOCIALAPI_URL='http://127.0.0.1:$saPort'\nGN_SOCIALAPI_KEY='$W'\nGN_SOCIALAPI_OWNER_KEY='$O'\n");
@@ -91,10 +93,35 @@ try {
     t(str_contains($r['body'], 'ghostnode socialapi fxtwitter besitzerin|alle'), 'Besitzerin: Hinweis auf die Freigabe-Befehle');
     preg_match('/^Content-Security-Policy: (.*)$/mi', $r['head'], $m); $csp = trim($m[1] ?? '');
     t(str_contains($csp, "frame-ancestors 'self'") && str_contains($csp, "media-src 'self' blob: ") && str_contains($csp, 'https://v.redd.it') && str_contains($csp, 'https://media.redgifs.com') && str_contains($csp, 'https://video.twimg.com') && !str_contains($csp, 'https://*.redd.it') && !str_contains($csp, 'https:;') && !preg_match('/media-src[^;]* https: /', $csp), 'CSP: media-src nur mit genau erlaubten Rechnern – ' . $csp);
+    // 🏠 Start: erster Reiter, Pixiv-Kachel mit Grauzone, Editor nur für die Besitzerin; Pixiv-Hinweis in den Einstellungen
+    t(isset($N['providers']['pixiv']) && is_array($N['pixiv']) && str_contains($r['body'], 'data-tab="start" class="on"') && str_contains($r['body'], '<section data-pane="search" hidden>'), 'Besitzerin: Start ist der erste Reiter, Pixiv sichtbar');
+    t(str_contains($r['body'], 'data-open="pixiv"') && str_contains($r['body'], 'Grauzone · nur du') && str_contains($r['body'], 'id="nlEditor"') && str_contains($r['body'], 'id="pixivCard"') && str_contains($r['body'], 'Pixiv: Grauzone – nur für dich.'), 'Besitzerin: Pixiv-Kachel, Hinweis-Karte, Texte bearbeiten');
+    file_put_contents($tmp . '/sa.log', '');
+    $x = req('/nsfw.php', $ja, ['act' => 'search', 'provider' => 'pixiv', 'q' => 'fox', 'rating' => 'nsfw', 'order' => 'new', 'page' => 1]); $j = json_decode($x['body'], true);
+    t($x['code'] === 200 && ($j['posts'][0]['id'] ?? '') === '42' && str_starts_with((string)($j['posts'][0]['v_preview'] ?? ''), 'nsfw.php?img=') && str_contains($log(), 'owner /v1/pixiv/search?') && !str_contains($log(), 'web /v1/pixiv'), 'Besitzerin: Pixiv-Suche mit dem Besitzerin-Schlüssel, Bilder über den Proxy');
+    $x = req('/nsfw.php', $ja, ['act' => 'start_texts_check', 'json' => json_encode(['de' => ['hero_title' => '<b>Neu</b>']])]); $j = json_decode($x['body'], true);
+    t($x['code'] === 200 && ($j['preview']['de']['hero_title'] ?? '') === 'Neu' && setting('nsfw_start_texts', '') === '', 'Texte: Vorschau bereinigt, nichts gespeichert');
+    $x = req('/nsfw.php', $ja, ['act' => 'start_texts_save', 'json' => json_encode(['de' => ['quatsch' => 'x']])]);
+    t($x['code'] === 400 && str_contains($x['body'], 'unbekannter Schlüssel'), 'Texte: unbekannter Schlüssel abgelehnt');
+    $x = req('/nsfw.php', $ja, ['act' => 'start_texts_save', 'json' => json_encode(['de' => ['hero_title' => 'Meine <i>Galerie</i>', 'panic_notice' => 'Pause.'], 'en' => ['hero_title' => 'My gallery']])]);
+    $rr = req('/nsfw.php', $ja);
+    t($x['code'] === 200 && str_contains($rr['body'], 'Meine Galerie') && str_contains($rr['body'], 'My gallery') && !str_contains($rr['body'], '<i>Galerie'), 'Texte: Besitzerin speichert, Seite zeigt sie maskiert (de + en)');
     t($N['hls'] === 'assets/vendor/hls.js-1.7.4/hls.min.js' && !str_contains($r['body'], 'hls.min.js"></script>'), 'hls.js nur als Adresse für das Nachladen bei Bedarf');
     // normales Konto mit Verified 18+: nur RedGIFs (alle); Reddit/X sind besitzerin
     $r = req('/nsfw.php', $jb); $N = $ns($r['body']);
     t($r['code'] === 200 && isset($N['providers']['redgifs']) && !isset($N['providers']['reddit']) && !isset($N['providers']['x']) && $N['reddit'] === null && $N['x'] === null && !str_contains($r['body'], 'id="xCard"'), 'normales 18+-Konto: RedGIFs ja; Reddit und X (besitzerin) unsichtbar');
+    t(!isset($N['providers']['pixiv']) && $N['pixiv'] === null && !str_contains($r['body'], 'data-open="pixiv"') && !str_contains($r['body'], 'pixivCard') && !str_contains($r['body'], 'nlEditor') && str_contains($r['body'], 'data-open="redgifs"') && str_contains($r['body'], 'data-tab="start" class="on"'), 'normales 18+-Konto: Startansicht ohne Pixiv und ohne Editor');
+    set_setting('nsfw_age_' . $B, ''); $x = req('/nsfw.php', $jb);
+    t($x['code'] === 200 && str_contains($x['body'], 'id="ageForm"') && !str_contains($x['body'], 'nlGrid') && !str_contains($x['body'], 'data-open'), 'ohne Altersbestätigung: keine Startansicht');
+    set_setting('nsfw_age_' . $B, date('c'));
+    $vb = 'usr_' . substr(md5('b' . $tag), 0, 8) . '-1111-2222-3333-444444444444';
+    nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vb]); $x = req('/nsfw.php', $jb);
+    t($x['code'] === 403 && !str_contains($x['body'], 'nlGrid'), 'ohne Verified 18+ (NSFW-Schalter aus): keine Startansicht');
+    nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vb]);
+    $x = req('/nsfw.php', $jb, ['act' => 'start_texts_save', 'json' => json_encode(['de' => ['hero_title' => 'Hack']])]);
+    t($x['code'] === 400 && !str_contains((string)setting('nsfw_start_texts', ''), 'Hack'), 'normales Konto: Texte speichern abgelehnt');
+    $x = req('/nsfw.php', $jb, ['act' => 'search', 'provider' => 'pixiv', 'q' => 'fox', 'rating' => 'nsfw', 'page' => 1]);
+    t($x['code'] === 400 && str_contains($x['body'], 'Unbekannte Bilder-Quelle'), 'normales Konto: Pixiv-Suche abgelehnt');
     file_put_contents($tmp . '/sa.log', '');
     $r = req('/nsfw.php', $jb, ['act' => 'search', 'provider' => 'redgifs', 'q' => 'dance', 'rating' => 'nsfw', 'order' => 'random', 'page' => 1]);
     $j = json_decode($r['body'], true);
@@ -116,7 +143,9 @@ try {
     // Not-Aus: nichts mehr (Seite selbst zu)
     set_setting('discord_nsfw_off', '1');
     $r = req('/nsfw.php', $jb); $ra = req('/nsfw.php', $ja);
-    t($r['code'] === 403 && $ra['code'] === 403 && !str_contains($r['body'] . $ra['body'], 'window.NS'), 'Not-Aus: Galerie für alle zu');
+    t($r['code'] === 503 && $ra['code'] === 503 && !str_contains($r['body'] . $ra['body'], 'window.NS') && str_contains($r['body'], '18+ ist gerade aus (Panik)') && str_contains($r['body'], 'Pause. Panik schaltet alles ab.') && !str_contains($r['body'], 'data-open'), 'Not-Aus: nur „18+ ist gerade aus (Panik)“ – für alle');
+    $x = req('/nsfw.php', $ja, ['act' => 'search', 'provider' => 'e621', 'q' => '', 'rating' => 'nsfw', 'page' => 1]);
+    t($x['code'] === 503 && !str_contains($x['body'], 'posts'), 'Not-Aus: keine Aktion');
     set_setting('discord_nsfw_off', '');
 } finally {
     proc_terminate($proc); proc_close($proc); proc_terminate($pa); proc_close($pa);

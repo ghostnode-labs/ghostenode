@@ -18,18 +18,20 @@
 require_once __DIR__ . '/socialapi.php';
 
 /** Galerie-Quelle → Anbieter im Dienst, dessen Freigabe gilt */
-const NSFW_SOCIAL_SA = ['reddit' => 'arcticshift', 'redgifs' => 'redgifs', 'x' => 'fxtwitter'];
+const NSFW_SOCIAL_SA = ['reddit' => 'arcticshift', 'redgifs' => 'redgifs', 'x' => 'fxtwitter', 'pixiv' => 'pixiv'];   // pixiv: immer nur Besitzerin (nsfwpixiv.php)
 
 /** Erlaubte Rechner je Quelle (genau diese Namen, nur https) – Bilder (Vorschau/Proxy) und Videos/GIFs (Abspielen im Browser) */
 const NSFW_SOCIAL_IMG_HOSTS = [
     'reddit'  => ['i.redd.it', 'preview.redd.it', 'external-preview.redd.it', 'i.imgur.com'],
     'redgifs' => ['media.redgifs.com'],
     'x'       => ['pbs.twimg.com'],
+    'pixiv'   => ['i.pximg.net'],   // nur über den Bild-Proxy (Referer), nie direkt
 ];
 const NSFW_SOCIAL_VIDEO_HOSTS = [
     'reddit'  => ['v.redd.it', 'preview.redd.it', 'i.imgur.com', 'media.redgifs.com'],   // media.redgifs.com: RedGIFs-Links in Reddit-Beiträgen
     'redgifs' => ['media.redgifs.com'],
     'x'       => ['video.twimg.com'],
+    'pixiv'   => [],                // keine Videos (Ugoira: nur erstes Bild + Link)
 ];
 /** HLS-Listen (mit Ton) nur von diesen Rechnern */
 const NSFW_SOCIAL_HLS_HOSTS = ['v.redd.it', 'video.twimg.com'];
@@ -83,6 +85,7 @@ function nsfw_social_access(string $p): string {
 function nsfw_social_on(string $p): bool {
     if (!nsfw_social_is($p) || nsfw_social_panic()) return false;
     if (nsfw_social_owner()) return true;
+    if ($p === 'pixiv') return false;   // Pixiv (Grauzone, Login der Besitzerin): nie für andere – unabhängig von der Freigabe im Dienst
     return nsfw_social_access($p) === 'alle' && nsfw_social_gate18();
 }
 
