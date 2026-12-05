@@ -154,6 +154,23 @@ function nsfw_user_agent(): string {
     return 'GhostNodeDashboard/1.0 (' . ($u !== '' ? 'by ' . $u . ' on e621' : 'private dashboard') . ')';
 }
 
+/** Name der Quelle zu einer Adresse (für verständliche Meldungen: „e621 meldet Fehler 500“) */
+function nsfw_source_name(string $url): string {
+    $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+    if ($host === '') return 'Die Bilder-Seite';
+    foreach (NSFW_PROVIDERS as $p => $_) {
+        try { $P = nsfw_provider($p); } catch (Throwable $e) { continue; }
+        $b = strtolower((string)parse_url($P['base'], PHP_URL_HOST));
+        if ($b !== '' && ($b === $host || substr($host, -strlen($b) - 1) === '.' . $b || substr($b, -strlen($host) - 1) === '.' . $host)) return $P['name'];
+    }
+    return $host;
+}
+
+/** Antwort sagt „Schlüssel/Anmeldung fehlt“ (z. B. Rule34: JSON-Text mit HTTP 200) */
+function nsfw_key_missing_text(string $t): bool {
+    return (bool)preg_match('/api[ _-]?key|authenticat|missing auth|unauthori[sz]ed|login required/i', $t);
+}
+
 function nsfw_http(string $url, string $method = 'GET', ?array $json = null, array $headers = []) {
     require_once __DIR__ . '/../core/netguard.php';   // 9.4: SSRF-Schutz, Weiterleitungen einzeln geprüft
     $h = array_merge(['Accept: application/json'], $headers);
@@ -163,18 +180,26 @@ function nsfw_http(string $url, string $method = 'GET', ?array $json = null, arr
     $raw = $r['code'] === 0 ? false : (string)$r['body'];
     $code = (int)$r['code'];
     $err = (string)$r['error'];
-    if ($raw === false) throw new NsfwError('Die Bilder-Seite ist nicht erreichbar (' . $err . ').');
-    if ($code === 401 || $code === 403) throw new NsfwError('Zugriff verweigert (HTTP ' . $code . ') – API-Schlüssel in den Einstellungen prüfen.');
-    if ($code === 429 || $code === 503) throw new NsfwError('Die Bilder-Seite bremst gerade (HTTP ' . $code . '). Bitte kurz warten.');
-    if ($code === 422 && strpos((string)$raw, 'tag') !== false) throw new NsfwError('Zu viele Tags für diese Seite (Danbooru erlaubt ohne Konto nur 2).');
-    if ($code >= 400) throw new NsfwError('Die Bilder-Seite meldet Fehler ' . $code . '.');
+    $who = nsfw_source_name($url);
+    $keyMsg = $who . ' verlangt einen API-Schlüssel – bitte unter „Einstellungen → 🔑 Konten & API-Schlüssel“ eintragen.';
+    if ($raw === false) throw new NsfwError($who . ' ist nicht erreichbar (' . $err . ').');
+    if ($code === 401 || $code === 403) throw new NsfwError($who . ': Zugriff verweigert (HTTP ' . $code . ') – API-Schlüssel unter „Einstellungen → 🔑 Konten & API-Schlüssel“ prüfen.');
+    if ($code === 429 || $code === 503) throw new NsfwError($who . ' bremst gerade (HTTP ' . $code . '). Bitte kurz warten.');
+    if ($code === 422 && strpos((string)$raw, 'tag') !== false) throw new NsfwError('Zu viele Tags für ' . $who . ' (Danbooru erlaubt ohne Konto nur 2).');
+    if ($code >= 500) throw new NsfwError($who . ' meldet Fehler ' . $code . ' (Störung dort) – später noch einmal versuchen oder eine andere Quelle wählen.');
+    if ($code >= 400) throw new NsfwError($who . ' meldet Fehler ' . $code . '.');
     $j = json_decode((string)$raw, true);
     if ($j === null && trim((string)$raw) !== '' && trim((string)$raw) !== 'null') {
-        if (stripos((string)$raw, 'api key') !== false || stripos((string)$raw, 'authenticat') !== false || stripos((string)$raw, 'missing') !== false)
-            throw new NsfwError('Diese Seite verlangt einen API-Schlüssel – bitte in den Einstellungen eintragen.');
-        throw new NsfwError('Unerwartete Antwort der Bilder-Seite.');
+        if (nsfw_key_missing_text((string)$raw) || stripos((string)$raw, 'missing') !== false) throw new NsfwError($keyMsg);
+        throw new NsfwError('Unerwartete Antwort von ' . $who . '.');
     }
-    return $j ?? [];
+    // Rule34 & Co. antworten ohne Schlüssel mit einem JSON-Text (HTTP 200) statt einer Liste – nicht stumm als „nichts gefunden“ zeigen
+    if (is_string($j)) {
+        if (nsfw_key_missing_text($j)) throw new NsfwError($keyMsg);
+        throw new NsfwError('Unerwartete Antwort von ' . $who . '.');
+    }
+    if (!is_array($j)) return [];
+    return $j;
 }
 
 // ---------- Suche ----------
