@@ -18,6 +18,12 @@
  * Superuser bestätigt die eigene Anfrage auf seinem Gerät. Damit kann eine übernommene Webseite keine kritischen Aufträge mehr
  * „als Superuser“ abgeben. Normale Aufträge (Neustarts, Backups …) bleiben für Superuser frei. Panik/18+ sind nicht betroffen.
  *
+ * 🔞 Besitzerin, 2026-12-05: manuelle „Verified 18+“-Freigabe (Auftrag FG_AGE_ACTION = „age_grant“, Argument „<vrc_id> <Tage> <Notiz-Hash>“).
+ * Nur die Besitzerin stellt die Anfrage (Zentrale, Passwort + 2FA) und nur sie entscheidet sie auf IHREM Gerät. Anders als Server-Aufträge
+ * geht sie nicht an den Root-Agent: die Webseite prüft die Signatur selbst (wie unten) und dass der Fingerabdruck in der vom Root-Agent
+ * gemeldeten Liste steht (fg_approvers), und trägt die Freigabe erst dann ein (nx_age_grant_apply). Die Notiz liegt bis zur Entscheidung
+ * in „extra“ und ist über ihren Hash im signierten Text gebunden.
+ *
  * Fingerabdruck eines Geräts = SHA-256 des öffentlichen Schlüssels (SPKI, DER) als Hex – gleich in Webseite (adm_key_fp), App und
  * Root-Script; angezeigt in Vierergruppen.
  */
@@ -26,6 +32,7 @@ const FG_SCHEMA = '1';
 const FG_TTL = 600;                 // eine Anfrage gilt 10 Minuten
 const FG_SIG_PREFIX = 'gn-approve-v1';
 const FG_MAX_OPEN = 5;              // offene Anfragen je Person
+const FG_AGE_ACTION = 'age_grant';  // 🔞 manuelle 18+-Freigabe der Besitzerin (nie ein Auftrag für den Agent)
 const FG_STATES = ['offen' => '⏳ offen', 'freigegeben' => '✅ freigegeben', 'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen'];
 /** lesbare Namen der Aufträge (Rest: SV_ACTIONS bzw. der Auftragsname) */
 const FG_LABELS = [
@@ -36,6 +43,7 @@ const FG_LABELS = [
     'cloud_test' => 'Cloud-Backup testen', 'cloud_upload' => 'Cloud-Backup hochladen', 'cloud_toggle' => 'Cloud-Ziel an/aus', 'cloud_list' => 'Cloud-Ziel auflisten',
     'cloud_edit' => 'Cloud-Ziel ändern', 'cloud_remove' => 'Cloud-Ziel entfernen', 'cloud_add' => 'Cloud-Ziel anlegen', 'cloud_wipe' => 'Alle Cloud-Zugänge löschen',
     'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'Superuser ernennen', 'superuser_del' => 'Superuser entfernen',
+    'age_grant' => '🔞 Verified 18+ manuell vergeben (Besitzerin)',
 ];
 
 function fg_now(): int { return (int)($GLOBALS['__adm_now'] ?? time()); }
@@ -129,6 +137,17 @@ function fg_expire(): int {
     return $n;
 }
 
+/** „extra“ einer Anfrage: Umschlag (cloud_add) und/oder die Angaben einer manuellen 18+-Freigabe (age_grant) – sonst leer */
+function fg_extra_json(array $extra): string {
+    $o = [];
+    if (isset($extra['seal'])) $o['seal'] = (string)$extra['seal'];
+    if (isset($extra['age']) && is_array($extra['age'])) $o['age'] = ['vrc_id' => (string)($extra['age']['vrc_id'] ?? ''), 'days' => (int)($extra['age']['days'] ?? 0),
+        'note' => mb_substr((string)($extra['age']['note'] ?? ''), 0, 300), 'by' => mb_substr((string)($extra['age']['by'] ?? ''), 0, 80)];
+    return $o ? json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
+}
+/** Argument (und damit signierter Text) einer manuellen 18+-Freigabe: VRChat-ID, Tage, die ersten 16 Hex-Zeichen von SHA-256 der Notiz */
+function fg_age_arg(string $vrc_id, int $days, string $note): string { return strtolower($vrc_id) . ' ' . $days . ' ' . substr(hash('sha256', $note), 0, 16); }
+
 /**
  * Anfrage anlegen (Prüfungen macht der Aufrufer: fg_request bzw. sv_request). $self: Superuser bestätigt eigenen kritischen Auftrag.
  * $extra (nur cloud_add): ['id' => Auftrags-ID, 'seal' => Umschlag] – der Umschlag ist an root verschlüsselt und bleibt höchstens 10 Minuten.
@@ -143,7 +162,7 @@ function fg_create(array $me, string $action, string $arg, bool $self, array $ex
     $rid = bin2hex(random_bytes(8));
     $job = isset($extra['id']) && preg_match('/^[0-9a-f]{16}$/', (string)$extra['id']) ? (string)$extra['id'] : bin2hex(random_bytes(8));
     $db->prepare('INSERT INTO admin_approvals (rid, job_id, action, arg, requester_id, requester, self_req, extra, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-       ->execute([$rid, $job, $action, $arg, $uid, (string)$me['username'], $self ? 1 : 0, isset($extra['seal']) ? json_encode(['seal' => (string)$extra['seal']]) : '', $now, $now + FG_TTL]);
+       ->execute([$rid, $job, $action, $arg, $uid, (string)$me['username'], $self ? 1 : 0, fg_extra_json($extra), $now, $now + FG_TTL]);
     $row = fg_row($rid);
     fg_log($self ? 'eigene Bestätigung angefragt (Superuser-Auftrag)' : 'angefragt', $row, $me, 'gilt bis ' . date('H:i', $now + FG_TTL));
     return $row;
@@ -205,6 +224,14 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     if ((int)$r['expires'] < $now) throw new AdmError(409, 'Diese Anfrage ist abgelaufen.');
     $db = site_db();
     $who = (string)$u['username'] . ' (' . adm_device_label($dev) . ')';
+    $age = (string)$r['action'] === FG_AGE_ACTION;
+    if ($age) {   // 🔞 nur die Besitzerin entscheidet – auf ihrem eigenen Gerät, und nur über ihre eigene Anfrage
+        $own = adm_owner_id();
+        if ($own <= 0 || (int)$u['id'] !== $own || (int)($dev['user_id'] ?? 0) !== $own || (int)$r['requester_id'] !== $own) {
+            fg_log('18+-Freigabe: Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+            throw new AdmError(403, 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.');
+        }
+    }
     if (!$approve) {
         $up = $db->prepare("UPDATE admin_approvals SET status = 'abgelehnt', decided = ?, decided_by = ?, device_id = ?, extra = '' WHERE id = ? AND status = 'offen'");
         $up->execute([$now, mb_substr($who, 0, 120), (int)$dev['id'], (int)$r['id']]);
@@ -226,6 +253,7 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     $up->execute([$now, mb_substr($who, 0, 120), (int)$dev['id'], $fp, (int)$r['id']]);
     if ($up->rowCount() !== 1) throw new AdmError(409, 'Diese Anfrage wurde gerade schon entschieden.');
     $extra = json_decode((string)$r['extra'], true);
+    if ($age) return fg_age_apply($u, $dev, $r, is_array($extra) ? (array)($extra['age'] ?? []) : [], $fp);
     try {
         sv_job_write((string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], '', is_array($extra) && isset($extra['seal']) ? ['seal' => (string)$extra['seal']] : [],
             ['rid' => (string)$r['rid'], 'key' => $fp, 'sig' => base64_encode($raw), 'exp' => (int)$r['expires'], 'by' => (string)$u['username']]);
@@ -237,6 +265,33 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     $db->prepare("UPDATE admin_approvals SET extra = '' WHERE id = ?")->execute([(int)$r['id']]);
     fg_log('freigegeben', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '… · Auftrag an den Server übergeben');
     return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – der Server prüft die Signatur selbst und führt den Auftrag innerhalb einer Minute aus.'];
+}
+
+/**
+ * 🔞 freigegebene manuelle 18+-Anfrage eintragen (Signatur + Fingerabdruck + Besitzerin sind in fg_decide geprüft). Die Angaben aus „extra“
+ * müssen genau zum signierten Argument passen (VRChat-ID, Tage, Hash der Notiz). Ergebnis steht in agent_state (fg_sync lässt sie aus).
+ */
+function fg_age_apply(array $u, array $dev, array $r, array $g, string $fp): array {
+    require_once __DIR__ . '/nexusacct.php';
+    $db = site_db();
+    $vid = strtolower((string)($g['vrc_id'] ?? '')); $days = (int)($g['days'] ?? 0); $note = (string)($g['note'] ?? ''); $by = (string)($g['by'] ?? '');
+    $db->prepare("UPDATE admin_approvals SET extra = '' WHERE id = ?")->execute([(int)$r['id']]);
+    try {
+        if ($vid === '' || $by === '' || !hash_equals((string)$r['arg'], fg_age_arg($vid, $days, $note))) throw new NxError('Die gespeicherten Angaben passen nicht zur bestätigten Anfrage.');
+        $until = nx_age_grant_apply($vid, $days, $note, $by);
+    } catch (Throwable $e) {
+        $msg = $e instanceof NxError ? $e->getMessage() : 'Interner Fehler.';
+        $db->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ? WHERE id = ?")->execute([mb_substr($msg, 0, 200), (int)$r['id']]);
+        fg_log('18+-Freigabe konnte nicht eingetragen werden', $r, $u, $msg, 'fehler');
+        throw new AdmError(409, $msg);
+    }
+    $db->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ? WHERE id = ?")->execute(['18+ bis ' . date('d.m.Y', $until), (int)$r['id']]);
+    nw_log('web:' . $by, 'Besitzerin: Verified 18+ manuell vergeben (Geräte-Freigabe)', $vid, $days . ' Tage – ' . $note);
+    require_once __DIR__ . '/../core/logs.php';
+    log_record('nsfw', 'Nexus: 18+ manuell vergeben (Besitzerin, Geräte-Freigabe)', ['actor_id' => (int)$u['id'], 'actor' => (string)$u['username'], 'target' => $vid,
+        'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note . ' · Gerät ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…', 'level' => 'warn']);
+    fg_log('freigegeben (18+ manuell eingetragen)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
+    return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – Verified 18+ ist bis ' . date('d.m.Y', $until) . ' eingetragen. NSFW schaltet die Person selbst ein.'];
 }
 
 /** Ergebnis des Agents zu freigegebenen Anfragen übernehmen (angenommen/abgelehnt + Grund) und protokollieren → Anzahl */
