@@ -43,7 +43,7 @@ REDDIT_CLIENT_ID=; REDDIT_CLIENT_SECRET=; OPENRSS_TOKEN=ORTOKEN-aus-secrets
 is "$(find "$SA_DIR" -perm /022 | wc -l | tr -d ' ')" "0" "Code für Gruppe/andere nicht schreibbar"
 is "$(stat -c %a "$CONF_DIR/socialapi.env")/$(stat -c %a "$CONF_DIR/socialapi-web.env")/$(stat -c %a "$CONF_DIR/socialapi-bot.env")/$(stat -c %a "$SA_DATA")" "600/640/640/700" "Rechte: Einstellungen 0600, Schlüsseldateien 0640, Daten 0700"
 has "$LOG" '^chown root:ghostnode .*/socialapi-web\.env$'; t $(( $? == 0 )) "Schlüssel der Webseite gehört root:Web-Benutzer"
-has "$LOG" "^write_unit ghostnode-socialapi .* $SA_DIR app.js $CONF_DIR/socialapi.env gn-social $SA_DATA\$"; t $(( $? == 0 )) "Unit: eigener Benutzer gn-social, schreibbar nur der Datenordner"
+has "$LOG" "^write_unit ghostnode-socialapi .* $SA_DIR app.js $CONF_DIR/socialapi.env gn-social $SA_DATA $CONF_DIR/socialapi-pixiv.env\$"; t $(( $? == 0 )) "Unit: eigener Benutzer gn-social, schreibbar nur der Datenordner, Pixiv-Login als zweite (optionale) Datei"
 has "$LOG" '^svc_user gn-social$' && has "$LOG" '^need_port 18094 node$' && has "$LOG" '^svc enable ghostnode-socialapi$'; t $(( $? == 0 )) "Benutzer, Port 18094, Dienst eingeschaltet"
 E=$CONF_DIR/socialapi.env
 has "$E" "^HOST='127\.0\.0\.1'\$" && has "$E" "^PORT='18094'\$"; t $(( $? == 0 )) "Dienst lauscht nur auf 127.0.0.1"
@@ -205,7 +205,9 @@ CF=$T/compl.sh; sed -n "/cat > \/etc\/bash_completion.d\/ghostnode <<'EOF'/,/^EO
 ( . "$CF"; COMP_WORDS=(ghostnode socialapi re); COMP_CWORD=2; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c1.txt" 2>/dev/null
 ( . "$CF"; COMP_WORDS=(ghostnode socialapi redgifs s); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c2.txt" 2>/dev/null
 ( . "$CF"; COMP_WORDS=(ghostnode socialapi pixiv a); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c3.txt" 2>/dev/null
-grep -q 'redgifs' "$T/c1.txt" && grep -q 'reddit-app' "$T/c1.txt" && grep -q 'suche' "$T/c2.txt" && grep -q 'status' "$T/c2.txt" && grep -q 'an aus alle' "$T/c3.txt"; t $(( $? == 0 )) "Vervollständigung: Quellen und an|aus|besitzerin|alle|status (+ suche … bei redgifs)"
+( . "$CF"; COMP_WORDS=(ghostnode socialapi fxtwitter a); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c4.txt" 2>/dev/null
+( . "$CF"; COMP_WORDS=(ghostnode socialapi pixiv z); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c5.txt" 2>/dev/null
+grep -q 'redgifs' "$T/c1.txt" && grep -q 'reddit-app' "$T/c1.txt" && grep -q 'suche' "$T/c2.txt" && grep -q 'status' "$T/c2.txt" && grep -qx 'an aus' "$T/c3.txt" && grep -q 'an aus alle' "$T/c4.txt" && grep -qx 'zugang' "$T/c5.txt"; t $(( $? == 0 )) "Vervollständigung: Quellen und an|aus|besitzerin|alle|status (+ suche … bei redgifs; pixiv ohne alle, mit zugang)"
 
 # ---- redgifs/fxtwitter: kompakte Listen über den Besitzerin-Schlüssel (nur stdin), keine Downloads
 SRC_REPLY='{"ok":true,"items":[{"id":"alphabeta","url":"https://www.redgifs.com/watch/alphabeta","title":"","description":"Tanz","author":{"handle":"anna_x"},"nsfw":true,"tags":["Dance","Cute"],"media":[{"type":"video","url":"https://media.redgifs.com/a.mp4","duration":12.5}]}],"cursor":"2"}'
@@ -222,11 +224,29 @@ grep -q '/v1/fxtwitter/user/NASA?adult=0' "$LOG" && grep -q '/v1/fxtwitter/feed/
 : > "$LOG"; ( ARGS=(fxtwitter post "https://x.com/NASA/status/2128932216101060786?s=20" --nsfw); cmd_socialapi ) >/dev/null 2>&1; grep -q '/v1/fxtwitter/post/2128932216101060786?adult=1' "$LOG"; t $(( $? == 0 )) "fxtwitter post: Adresse → ID, --nsfw mit Absicht"
 : > "$OUT"; ( ARGS=(fxtwitter konto "a b c d e f g h"); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi fxtwitter konto'; t $(( $? == 0 )) "fxtwitter konto: ungültiger Name abgelehnt"
 
+# ---- Pixiv-Login (Grauzone, nur Besitzerin): nur unsichtbar im Terminal oder über stdin, Datei 0600 root, nie auf Bildschirm/Befehlszeile
+PX=$CONF_DIR/socialapi-pixiv.env; PXV='4711_AbCdEfGhIjKlMnOpQrStUv12'
+: > "$OUT"; ( ARGS=(pixiv zugang); cmd_socialapi ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Bitte direkt im Terminal' && [ ! -e "$PX" ]; t $(( $? == 0 )) "pixiv zugang: ohne Terminal und ohne --stdin abgelehnt"
+( ARGS=(pixiv aus); cmd_socialapi ) >/dev/null 2>&1
+: > "$OUT"; : > "$LOG"; ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<"PHPSESSID=$PXV" > "$T/px.txt" 2>&1
+has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && [ "$(stat -c %a "$PX")" = 600 ] && has "$LOG" "^chown root:root $PX\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "pixiv zugang --stdin: gespeichert (0600 root, „PHPSESSID=“ entfernt), Dienst neu gestartet"
+! grep -qF "${PXV#*_}" "$T/px.txt" "$OUT" "$LOG" "$E"; t $(( $? == 0 )) "pixiv zugang: Wert weder auf dem Bildschirm noch in Befehlszeilen noch in socialapi.env"
+has "$OUT" 'WARN Pixiv ist noch aus'; t $(( $? == 0 )) "pixiv zugang: Hinweis, wenn Pixiv noch aus ist"
+: > "$OUT"; ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<'kein-gueltiger-wert $(id)' >/dev/null 2>&1; has "$OUT" 'DIE Das sieht nicht wie ein Pixiv-PHPSESSID aus' && has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && ! grep -q 'kein-gueltiger' "$OUT"; t $(( $? == 0 )) "pixiv zugang: ungültiger Wert abgelehnt, alter Login bleibt, Wert nicht in der Meldung"
+( sa_env_write ) >/dev/null 2>&1; has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && ! has "$E" 'PIXIV_PHPSESSID'; t $(( $? == 0 )) "pixiv: sa_env_write lässt die Login-Datei in Ruhe"
+( ARGS=(pixiv besitzerin); cmd_socialapi ) >/dev/null 2>&1
+R=$(set -a; . "$E"; . "$PX"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load().pixiv;console.log([c.mode,c.session.length>0,c.intervalMs].join(" "))' "$SA_DIR" 2>&1); is "$R" "besitzerin true 2000" "Dienst liest Pixiv-Schalter und Login (zwei Dateien)"
+: > "$OUT"; ( ARGS=(pixiv alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht für pixiv' && has "$E" "^SOCIALAPI_PIXIV='besitzerin'\$"; t $(( $? == 0 )) "pixiv: „alle“ bleibt unmöglich"
+: > "$OUT"; ( ARGS=(pixiv zugang quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi pixiv zugang'; t $(( $? == 0 )) "pixiv zugang: unbekannter Zusatz → Hilfe"
+grep -q 'pixiv zugang \[--stdin\] | pixiv zugang loeschen' "$SCRIPT"; t $(( $? == 0 )) "Hilfe nennt pixiv zugang"
+: > "$LOG"; ( ARGS=(pixiv zugang loeschen); cmd_socialapi ) >/dev/null 2>&1; [ ! -e "$PX" ] && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "pixiv zugang loeschen: Datei weg, Dienst neu gestartet"
+( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<"$PXV" >/dev/null 2>&1
+
 # ---- remove: Dienst, Code, Zwischenspeicher, Schlüssel der Aufrufer weg – Zugänge bleiben
 touch "$SA_DATA/cache.sqlite" "$SA_DATA/panic.json"; : > "$LOG"
 ( sa_remove ) >/dev/null 2>&1
 [ ! -e "$SA_DIR" ] && [ ! -e "$CONF_DIR/socialapi-web.env" ] && [ ! -e "$CONF_DIR/socialapi-bot.env" ] && [ ! -e "$SA_DATA/cache.sqlite" ]; t $(( $? == 0 )) "remove: Code, Schlüssel der Aufrufer und Zwischenspeicher entfernt"
-[ -f "$E" ] && [ -f "$SA_DATA/panic.json" ] && has "$E" "^YOUTUBE_API_KEY='YT-von-hand'\$"; t $(( $? == 0 )) "remove: Zugänge und Not-Aus-Merker bleiben"
+[ -f "$E" ] && [ -f "$SA_DATA/panic.json" ] && has "$E" "^YOUTUBE_API_KEY='YT-von-hand'\$" && [ -f "$PX" ]; t $(( $? == 0 )) "remove: Zugänge (auch Pixiv-Login) und Not-Aus-Merker bleiben"
 has "$LOG" '^systemctl disable --now ghostnode-socialapi$'; t $(( $? == 0 )) "remove: Dienst gestoppt und abgeschaltet"
 : > "$OUT"; ( SA_DIR=$T/opt/irgendwas; sa_remove ) >/dev/null 2>&1; has "$OUT" 'DIE Ordner unklar'; t $(( $? == 0 )) "remove: löscht nur den eigenen Ordner"
 : > "$OUT"; ( sa_update ) >/dev/null 2>&1; has "$OUT" 'WARN Social API ist nicht eingerichtet'; t $(( $? == 0 )) "update ohne Einrichtung: Hinweis statt Fehler im Code"

@@ -158,7 +158,7 @@ SA_SOURCES=(
     "arcticshift|SOCIALAPI_ARCTICSHIFT|besitzerin|besitzerin|alle|Reddit über Arctic Shift (Archiv eines Dritten, Grauzone)"
     "fxtwitter|SOCIALAPI_FXTWITTER|besitzerin|besitzerin|alle|X über FxTwitter (Dritter, Grauzone)"
     "redgifs|SOCIALAPI_REDGIFS|alle|alle|alle|RedGIFs (offizielle API, nur 18+)"
-    "pixiv|SOCIALAPI_PIXIV|aus|besitzerin|besitzerin|Pixiv (Platzhalter, Grauzone)"
+    "pixiv|SOCIALAPI_PIXIV|aus|besitzerin|besitzerin|Pixiv mit deinem Pixiv-Login (Grauzone, nur du; Login: pixiv zugang)"
     "openrss|SOCIALAPI_REDDIT_OPENRSS|besitzerin|besitzerin|besitzerin|Reddit über Open RSS (Grauzone)"
     "reddit-direkt|SOCIALAPI_REDDIT_DIREKT|aus|besitzerin|besitzerin|Reddit direkt (Grauzone)"
     "reddit-app|SOCIALAPI_REDDIT_APP|aus|besitzerin|besitzerin|Reddit über eine App-Kennung (Grauzone)"
@@ -264,6 +264,8 @@ ${b}Einstellungen${z}
 $(sa_sources_help)
                     „redgifs suche <text> [--sort=trending|top|top7|top28|latest] [--seite=N] | creator <name> | tags | gif <id|adresse>“ (🔞, kompakte Liste)
                     „fxtwitter konto <name> [--nsfw] | post <id|adresse> [--nsfw]“
+                    „pixiv zugang [--stdin] | pixiv zugang loeschen“ – dein Pixiv-Login (Cookie PHPSESSID, unsichtbar; Zweitkonto mit R-18 empfohlen;
+                    Grauzone: Pixiv verbietet automatisches Abrufen und kann das Konto sperren) – danach „pixiv besitzerin“
   webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur Superuser stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
@@ -367,6 +369,7 @@ _ghostnode() {
     elif [ "$COMP_CWORD" -eq 3 ] && { [ "${COMP_WORDS[1]}" = socialapi ] || [ "${COMP_WORDS[1]}" = webcache ]; } && [[ " @SA_QUELLEN@ " == *" ${COMP_WORDS[2]} "* ]]; then
         case "${COMP_WORDS[2]}" in redgifs) COMPREPLY=($(compgen -W "an aus besitzerin alle status suche creator tags gif" -- "$cur")) ;;
                         fxtwitter) COMPREPLY=($(compgen -W "an aus besitzerin alle status konto post" -- "$cur")) ;;
+                        pixiv) COMPREPLY=($(compgen -W "an aus besitzerin status zugang" -- "$cur")) ;;
                         *) COMPREPLY=($(compgen -W "an aus besitzerin alle status" -- "$cur")) ;; esac
     elif [ "$prev" = mcp ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update token deploykey remove" -- "$cur"))
@@ -12941,6 +12944,7 @@ SA_DATA=${SA_DATA:-/var/lib/ghostnode-socialapi}           # Zwischenspeicher (S
 SA_ENV=${SA_ENV:-$CONF_DIR/socialapi.env}
 SA_WEB_ENV=${SA_WEB_ENV:-$CONF_DIR/socialapi-web.env}
 SA_BOT_ENV=${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}
+SA_PIXIV_ENV=${SA_PIXIV_ENV:-$CONF_DIR/socialapi-pixiv.env}   # Pixiv-Login der Besitzerin (PIXIV_PHPSESSID), 0600 root – zweite EnvironmentFile der Unit, nur über „pixiv zugang“
 SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REDDITAPIS_KEY REDDIT_APP_CLIENT_ID REDDIT_APP_USER_AGENT REDDIT_APP_HEADERS OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN)
 SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDIT_APP SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDGIFS SOCIALAPI_FXTWITTER SOCIALAPI_PIXIV SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
 SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER SOCIALAPI_CLIENT_BOTOWNER)
@@ -13043,7 +13047,7 @@ sa_install() {   # „install“: Node, Benutzer, Code, Einstellungen, Dienst �
     install -d -m 0700 "$SA_DATA"; chown "$SA_USER:$SA_USER" "$SA_DATA" 2>/dev/null || true
     sa_env_write
     need_port "$SA_PORT" node
-    write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA"
+    write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"
     svc enable "$SA_UNIT"; svc restart "$SA_UNIT"
     local i=0; while [ $i -lt 10 ] && ! sa_health; do sleep 1; i=$((i + 1)); done
     if sa_health; then ok "läuft auf 127.0.0.1:$SA_PORT (von außen nicht erreichbar)"; else warn "Social API antwortet noch nicht – Protokoll: journalctl -u $SA_UNIT -n 30"; fi
@@ -13087,7 +13091,7 @@ sa_update() {   # „update“ (auch aus „ghostnode update“): Code abgleiche
     step "Social API"
     sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
     case $rc in
-        0) sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA"; svc restart "$SA_UNIT"; ok "aktualisiert und neu gestartet" ;;
+        0) sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"; svc restart "$SA_UNIT"; ok "aktualisiert und neu gestartet" ;;
         1) ok "unverändert" ;;
         *) return 1 ;;
     esac
@@ -13141,6 +13145,7 @@ sa_status() {
     ok "Einstellungen: $SA_ENV ($(stat -c '%a %U:%G' "$SA_ENV" 2>/dev/null))"
     [ -f "$SA_WEB_ENV" ] && ok "Schlüssel Webseite: $SA_WEB_ENV ($(stat -c '%a %U:%G' "$SA_WEB_ENV" 2>/dev/null))" || warn "Schlüssel der Webseite fehlt – ghostnode socialapi install"
     [ -f "$SA_BOT_ENV" ] && ok "Schlüssel Bot: $SA_BOT_ENV ($(stat -c '%a %U:%G' "$SA_BOT_ENV" 2>/dev/null))"
+    [ -f "$SA_PIXIV_ENV" ] && ok "Pixiv-Login: gesetzt ($SA_PIXIV_ENV, $(stat -c '%a %U:%G' "$SA_PIXIV_ENV" 2>/dev/null))"
     j=$(sa_api /v1/status) || j=''
     if [ -n "$j" ] && command -v node >/dev/null 2>&1; then
         printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);if(!j.ok)throw 0;
@@ -13226,6 +13231,36 @@ sa_fxtwitter() {   # sa_fxtwitter konto <name> | post <id|adresse>  [--nsfw]
         *) die "Aufruf: ghostnode socialapi fxtwitter konto <name> | post <id|adresse> [--nsfw]" ;;
     esac
 }
+sa_pixiv_zugang() {   # sa_pixiv_zugang [loeschen] [--stdin] – Pixiv-Login (Cookie PHPSESSID) der Besitzerin: unsichtbar aus dem Terminal oder über stdin,
+                      # nie über die Befehlszeile, nie auf dem Bildschirm, nie im Protokoll. Datei 0600 root; systemd liest sie vor dem Benutzerwechsel.
+    local sub=${1:-} a stdin=0 v='' PIXIV_PHPSESSID
+    for a in "${ARGS[@]}"; do [ "$a" = --stdin ] && stdin=1; done
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    case "$sub" in
+        loeschen|löschen|entfernen)
+            rm -f "$SA_PIXIV_ENV"; svc restart "$SA_UNIT"
+            ok "Pixiv-Login gelöscht ($SA_PIXIV_ENV) – Dienst neu gestartet; Pixiv ist damit aus."; return 0 ;;
+        '') ;;
+        *) die "Aufruf: ghostnode socialapi pixiv zugang [--stdin] | pixiv zugang loeschen" ;;
+    esac
+    if [ "$stdin" = 1 ]; then IFS= read -r v || true
+    else
+        [ -t 0 ] || die "Bitte direkt im Terminal ausführen – oder den Wert über „--stdin“ übergeben (nie als Argument)."
+        echo "Pixiv-Login für die Social API (Grauzone – nur für dich). Empfohlen: ein ZWEITES Pixiv-Konto, in dessen Einstellungen"
+        echo "„R-18-Werke anzeigen“ an ist. Wert: Cookie „PHPSESSID“ von www.pixiv.net (Browser → Entwicklerwerkzeuge → Speicher → Cookies)."
+        echo "Pixiv verbietet automatisches Abrufen (Nutzungsbedingungen Art. 14) und kann das Konto sperren."
+        read -r -s -p "  PHPSESSID (unsichtbar): " v; echo
+    fi
+    v=${v//[[:space:]]/}; v=${v#PHPSESSID=}
+    [[ "$v" =~ ^[0-9]{1,12}_[A-Za-z0-9]{16,80}$ ]] || die "Das sieht nicht wie ein Pixiv-PHPSESSID aus (Form: <Nummer>_<Zeichen>) – nichts gespeichert."
+    PIXIV_PHPSESSID=$v; v=''
+    install -d -m 0750 "$CONF_DIR"
+    save_kv "$SA_PIXIV_ENV" PIXIV_PHPSESSID; PIXIV_PHPSESSID=''
+    chown root:root "$SA_PIXIV_ENV" 2>/dev/null || true; chmod 600 "$SA_PIXIV_ENV"
+    svc restart "$SA_UNIT"
+    ok "Pixiv-Login gespeichert: $SA_PIXIV_ENV (0600 root, nie auf dem Bildschirm) – Dienst neu gestartet."
+    [ "$(sa_file_val "$SA_ENV" SOCIALAPI_PIXIV)" = besitzerin ] || warn "Pixiv ist noch aus – einschalten: ghostnode socialapi pixiv besitzerin"
+}
 cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang|remove|reddit-direkt …|redditapis …]
     local pos=() a rc=0
     for a in "${ARGS[@]}"; do case "$a" in -*) ;; *) pos+=("$a") ;; esac; done
@@ -13238,6 +13273,7 @@ cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang
         reddit) sa_reddit "${pos[1]:-}" "${pos[2]:-hot}" ;;
         redgifs) case "${pos[1]:-status}" in suche|creator|tags|gif) sa_redgifs "${pos[@]:1}" ;; *) sa_switch redgifs "${pos[1]:-status}" ;; esac ;;
         fxtwitter) case "${pos[1]:-status}" in konto|post) sa_fxtwitter "${pos[@]:1}" ;; *) sa_switch fxtwitter "${pos[1]:-status}" ;; esac ;;
+        pixiv) case "${pos[1]:-status}" in zugang) sa_pixiv_zugang "${pos[2]:-}" ;; *) sa_switch pixiv "${pos[1]:-status}" ;; esac ;;
         *) if sa_source_row "${pos[0]}"; then sa_switch "${pos[0]}" "${pos[1]:-status}"
            else die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  Quellen: $(sa_source_ids)(Alias: ghostnode webcache …)"; fi ;;
     esac
