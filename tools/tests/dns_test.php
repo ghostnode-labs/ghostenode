@@ -33,8 +33,13 @@ $clear = function () { foreach (glob(SV_DIR . '/requests/*') as $f) unlink($f); 
 $SECRET = 'UGxhdHpoYWx0ZXItVFNJRy1HaG9zdE5vZGUtVGVzdDAx';   // erfundener Platzhalter – darf nie in der Ausgabe stehen
 $dns = ['time' => time(), 'role' => 'primaer', 'ns1' => 'ns1.gn.example', 'ns2' => 'ns2.gn.example', 'ip4' => '203.0.113.10', 'ip6' => '2001:db8::10', 'peer_ip' => '198.51.100.20',
     'peer_ip6' => '', 'peer_ssh' => true, 'knot' => true, 'tsig' => true, 'secret' => $SECRET, 'tsig_secret' => $SECRET,
+    'extern' => [['name' => 'ns1.hoster.example', 'ips' => ['192.0.2.53', '2001:db8::53'], 'xfr' => ['192.0.2.54'], 'tsig' => true, 'secret' => $SECRET],
+                 ['name' => 'ns2.hoster.example', 'ips' => ['198.51.100.53'], 'xfr' => ['198.51.100.53'], 'tsig' => false],
+                 ['name' => '<b>böse</b>', 'ips' => ['1.2.3.4'], 'xfr' => ['1.2.3.4'], 'tsig' => false]],
+    'ns_set' => ['ns1.gn.example', 'ns2.gn.example', 'ns1.hoster.example', 'ns2.hoster.example'], 'ext_tsig' => true, 'ext_keyfile' => true, 'ext_secret' => $SECRET,
     'zones' => [
         ['domain' => 'gn.example', 'serial' => '2026120503', 'serial_ns2' => '2026120503', 'dnssec' => true, 'ds' => ['gn.example. DS 4242 13 2 abab'],
+         'ext' => ['ns1.hoster.example' => '2026120502', 'ns2.hoster.example' => 'lehnt ab (REFUSED)'],
          'records' => [['name' => '@', 'ttl' => 3600, 'type' => 'A', 'value' => '203.0.113.10'], ['name' => '_dmarc', 'ttl' => 3600, 'type' => 'TXT', 'value' => 'v=DMARC1; p=quarantine'],
                        ['name' => 'x', 'ttl' => 3600, 'type' => 'TXT', 'value' => '<script>alert(1)</script>']],
          'check' => ['time' => time(), 'items' => [['level' => 'ok', 'text' => 'ns1 (203.0.113.10): Serial 2026120503'], ['level' => 'step', 'text' => '1. Nameserver umstellen']]], 'preview' => null],
@@ -49,7 +54,18 @@ $writeStatus($dns);
 foreach ([['dns_export', ''], ['dns_zone_add', 'gn.example ghostnode'], ['dns_zone_add', 'neu.example leer'], ['dns_zone_del', 'gn.example'], ['dns_check', 'gn.example'],
           ['dns_takeover', 'gn.example'], ['dns_takeover', 'gn.example spiel7,_minecraft._tcp.spiel7'], ['dns_takeover_on', 'take.example'], ['dns_dnssec', 'gn.example aus'],
           ['dns_import', 'gn.example 0123456789abcdef'], ['dns_rr_add', 'gn.example|www|A|3600|192.0.2.1'], ['dns_rr_add', 'gn.example|@|TXT|600|v=spf1 mx -all'],
-          ['dns_rr_del', 'gn.example|www|A|'], ['dns_rr_edit', 'gn.example|www|A|192.0.2.1|300|192.0.2.2']] as [$a, $x]) t(sv_arg_ok($a, $x), "gültig: $a $x");
+          ['dns_rr_del', 'gn.example|www|A|'], ['dns_rr_edit', 'gn.example|www|A|192.0.2.1|300|192.0.2.2'],
+          ['dns_ext_add', 'ns1.hoster.example 192.0.2.53,2001:db8::53 tsig 192.0.2.54'], ['dns_ext_add', 'ns2.hoster.example 198.51.100.53 ohne'], ['dns_ext_del', 'ns1.hoster.example']] as [$a, $x]) t(sv_arg_ok($a, $x), "gültig: $a $x");
+foreach ([['dns_ext_add', 'ns1.hoster.example 192.0.2.53'], ['dns_ext_add', 'ns1.hoster.example 192.0.2.53 tsig;id'], ['dns_ext_add', 'ns1.hoster.example 10.0.0.0/8 tsig'],
+          ['dns_ext_add', 'ns1.hoster.example 0.0.0.0 ohne'], ['dns_ext_add', 'ns1.hoster.example :: ohne'], ['dns_ext_add', 'ns1.hoster.example 2001:DB8::1 ohne'],
+          ['dns_ext_add', 'ns1.hoster.example 2001:db8:0::1 ohne'], ['dns_ext_add', 'ns1.hoster.example 1.2.3.4,1.2.3.4 ohne'], ['dns_ext_add', 'ns1.hoster.example 01.2.3.4 ohne'],
+          ['dns_ext_add', 'ns1.hoster.example 1.1.1.1,2.2.2.2,3.3.3.3,4.4.4.4,5.5.5.5 ohne'], ['dns_ext_add', 'ns1.hoster.example 192.0.2.53 tsig --ip=1.2.3.4'],
+          ['dns_ext_add', 'ns1.hoster.example 192.0.2.53 ja'], ['dns_ext_add', '-x.example 192.0.2.53 ohne'], ['dns_ext_add', 'ns1.hoster.example 192.0.2.53, ohne'],
+          ['dns_ext_del', 'ns1.hoster.example x'], ['dns_ext_del', 'NS1.hoster.example']] as [$a, $x]) t(!sv_arg_ok($a, $x), 'abgelehnt (gleich wie im Agent): ' . $a . ' ' . $x);
+t(sv_dns_ips_norm(' 192.0.2.53 ; 2001:DB8:0:0::53, 192.0.2.53') === '192.0.2.53,2001:db8::53' && sv_dns_ips_norm('192.0.2.1/24') === null && sv_dns_ips_norm('') === null, 'Adressen aus dem Formular vereinheitlicht (IPv6 kurz/klein, ohne Doppelte)');
+t(in_array('dns_ext_add', SV_SUPERUSER_ONLY, true) && in_array('dns_ext_del', SV_SUPERUSER_ONLY, true) && sv_superuser_only('dns_ext_add', 'x') && in_array('dns_ext_add', SV_DNS_ACTIONS, true), 'externe Nameserver: nur Superuser (wie im Agent)');
+$agentSrc = (string)file_get_contents($root . '/server/ghostnode-root.sh');
+t((bool)preg_match("/^SUPERUSER_ONLY = \{[^}]*'dns_ext_add', 'dns_ext_del'\}/ms", $agentSrc), 'Agent hat dieselben Superuser-Aufträge');
 foreach ([['dns_export', 'x'], ['dns_zone_add', 'gn.example;id'], ['dns_zone_add', 'GN.example'], ['dns_zone_add', 'gn.example böse'], ['dns_dnssec', 'gn.example an --ja'],
           ['dns_takeover', 'gn.example $(id)'], ['dns_takeover', 'gn.example @'], ['dns_import', 'gn.example ../../x'], ['dns_rr_add', 'gn.example|www|PTR|3600|x.'],
           ['dns_rr_add', 'gn.example|www|A|30|1.2.3.4'], ['dns_rr_add', 'gn.example|w w|A|3600|1.2.3.4'], ['dns_rr_add', 'gn.example|www|TXT|3600|-all'],
@@ -123,6 +139,32 @@ t(($acts['dns_zone_del'] ?? '') === 'sylvan.example' && ($acts['dns_dnssec'] ?? 
 foreach ($reqs() as $q) t(sv_arg_ok($q['action'], $q['arg']), 'abgelegter Auftrag besteht die Agent-Form: ' . $q['action']);
 $clear();
 
+// ---------- Externe Sekundär-Nameserver
+$clear();
+$m = admin_dns_post('dns_do', ['do' => 'ext_add', 'ns' => 'NS1.Hoster.Example.', 'ips' => '192.0.2.53 2001:DB8:0::53', 'xfr' => '192.0.2.54', 'tsig' => 'tsig']);
+t(str_contains($m, 'Auftrag angenommen') && ($reqs()[0]['action'] ?? '') === 'dns_ext_add' && ($reqs()[0]['arg'] ?? '') === 'ns1.hoster.example 192.0.2.53,2001:db8::53 tsig 192.0.2.54', 'extern eintragen → dns_ext_add (Name klein, Adressen vereinheitlicht, Transfer-IP)');
+t(sv_arg_ok('dns_ext_add', $reqs()[0]['arg'] ?? ''), 'abgelegter Auftrag besteht die Agent-Form: dns_ext_add');
+$clear();
+admin_dns_post('dns_do', ['do' => 'ext_add', 'ns' => 'ns3.hoster.example', 'ips' => '198.51.100.7', 'xfr' => '198.51.100.7', 'tsig' => 'ohne', 'ohne_ok' => '1']);
+t(($reqs()[0]['arg'] ?? '') === 'ns3.hoster.example 198.51.100.7 ohne', 'ohne TSIG (bestätigt), Transfer = Adressen → ohne viertes Feld');
+$clear();
+admin_dns_post('dns_do', ['do' => 'ext_del', 'ns' => 'ns2.hoster.example', 'confirm' => 'NS2.hoster.example']);
+t(($reqs()[0]['action'] ?? '') === 'dns_ext_del' && ($reqs()[0]['arg'] ?? '') === 'ns2.hoster.example', 'extern entfernen → dns_ext_del');
+$clear();
+foreach ([
+    [['do' => 'ext_add', 'ns' => 'x;id', 'ips' => '192.0.2.1'], '/Ungültiger Name/', 'Name mit ;'],
+    [['do' => 'ext_add', 'ns' => 'ns1.gn.example', 'ips' => '192.0.2.1'], '/eigener Nameserver/', 'eigener Name'],
+    [['do' => 'ext_add', 'ns' => 'ns5.hoster.example', 'ips' => '192.0.2.1;reboot'], '/Adressen/', 'Adresse mit Befehl'],
+    [['do' => 'ext_add', 'ns' => 'ns5.hoster.example', 'ips' => '10.0.0.0/8'], '/Adressen/', 'Netz statt Adresse'],
+    [['do' => 'ext_add', 'ns' => 'ns5.hoster.example', 'ips' => '0.0.0.0'], '/Adressen/', '0.0.0.0'],
+    [['do' => 'ext_add', 'ns' => 'ns5.hoster.example', 'ips' => '1.1.1.1,2.2.2.2,3.3.3.3,4.4.4.4,5.5.5.5'], '/Adressen/', 'mehr als 4 Adressen'],
+    [['do' => 'ext_add', 'ns' => 'ns5.hoster.example', 'ips' => '192.0.2.1', 'xfr' => '$(id)'], '/Transfer-Adressen/', 'Transfer-Adresse mit Befehl'],
+    [['do' => 'ext_add', 'ns' => 'ns5.hoster.example', 'ips' => '192.0.2.1', 'tsig' => 'vielleicht'], '/TSIG/', 'unbekannter Schutz'],
+    [['do' => 'ext_add', 'ns' => 'ns5.hoster.example', 'ips' => '192.0.2.1', 'tsig' => 'ohne'], '/Häkchen/', 'ohne TSIG ohne Bestätigung'],
+    [['do' => 'ext_del', 'ns' => 'ns9.hoster.example', 'confirm' => 'ns9.hoster.example'], '/nicht als externer/', 'unbekannten entfernen'],
+    [['do' => 'ext_del', 'ns' => 'ns1.hoster.example', 'confirm' => 'falsch'], '/eintippen/', 'entfernen ohne Bestätigung'],
+] as [$in, $rx, $what]) t(throws(fn() => admin_dns_post('dns_do', $in), $rx) && !$reqs(), "extern abgelehnt, kein Auftrag: $what");
+
 // ---------- Upload einer Zonendatei
 file_put_contents($tmp . '/up/z.txt', "\$ORIGIN imp.example.\n@ IN A 192.0.2.80\n");
 $_FILES = ['zone' => ['name' => 'z.txt', 'tmp_name' => $tmp . '/up/z.txt', 'size' => filesize($tmp . '/up/z.txt'), 'error' => UPLOAD_ERR_OK]];
@@ -153,6 +195,11 @@ t(str_contains($h, '2026120503') && str_contains($h, '⚠ 2026120400') && str_co
 t(str_contains($h, 'Vorschau take.example') && str_contains($h, 'Platzhalter <code>*</code> erkannt'), 'Ansicht: Übernahme-Vorschau');
 t(str_contains($h, 'name="ds_removed"') && str_contains($h, 'name="confirm"') && str_contains($h, 'enctype="multipart/form-data"'), 'Ansicht: DNSSEC-aus mit Häkchen, Entfernen mit Bestätigung, Upload-Formular');
 t(!preg_match('/<script\b/i', $h), 'Ansicht: keine Inline-Skripte');
+t(str_contains($h, '🛰 Externe Sekundär-Nameserver') && str_contains($h, 'ns1.hoster.example') && str_contains($h, '192.0.2.53 2001:db8::53') && str_contains($h, '🔒 TSIG') && str_contains($h, '⚠ nur IP')
+  && str_contains($h, 'name="do" value="ext_add"') && str_contains($h, 'name="ohne_ok"') && str_contains($h, 'name="do" value="ext_del"'), 'Ansicht: externe Nameserver mit Schutz, Eintragen/Entfernen');
+t(str_contains($h, '⚠ 2026120502 (nicht synchron)') && str_contains($h, '✖ lehnt ab (REFUSED)') && str_contains($h, 'Schlüsseldatei für den Anbieter liegt noch auf dem Server'), 'Ansicht: Serial-Stand der externen je Zone, Hinweis auf die Schlüsseldatei');
+t(str_contains($h, '<code>ns1.hoster.example.</code> (automatisch)') && str_contains($h, 'ns1.gn.example · ns2.gn.example · ns1.hoster.example · ns2.hoster.example'), 'Ansicht: NS-Satz in Einträgen und Übersicht');
+t(!str_contains($h, '<b>böse</b>') && !str_contains($h, '&lt;b&gt;böse'), 'Ansicht: ungültige Einträge aus dem Status werden verworfen');
 t(!str_contains($h, 'name="otp"'), 'Ansicht: ohne Server-Code-Pflicht kein Code-Feld');
 file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => true, 'dns' => $dns]));
 ob_start(); admin_dns_view(); $h2 = (string)ob_get_clean();
