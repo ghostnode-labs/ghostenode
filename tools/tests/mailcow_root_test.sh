@@ -428,12 +428,14 @@ js = open(os.path.join(d, 'custom-theme.js'), encoding='utf-8').read()
 pal = {}
 for m in re.finditer(r"definePalette\('([a-z-]+)', \{(.*?)\n    \}\);", js, re.S):
     pal[m.group(1)] = dict(re.findall(r"'(A?\d+)': '([0-9a-fA-F]{6})'", m.group(2)))
-for n in ('gn-bg', 'gn-cyan', 'gn-gold', 'gn-red'):
+for n in ('gn-ghost', 'gn-cyan', 'gn-gold', 'gn-red'):
     if len(pal.get(n, {})) != 14: bad.append('Palette %s unvollständig' % n)
 if not bad:
-    # Hintergründe, auf denen SOGo Text zeichnet (Hue-Zuordnung steht in der Datei: 800 / 300 / 600 / 900)
-    for h in ('800', '300', '600', '900'):
-        bg = pal['gn-bg'][h]
+    # Hintergründe, auf denen SOGo Text zeichnet (Hue-Zuordnung steht in der Datei: 800 / 500 / 300 / 900)
+    for h in ('800', '500', '300', '900'):
+        bg = pal['gn-ghost'][h]
+        need('Grundtext 50 auf bg' + h, pal['gn-ghost']['50'], bg)
+        need('Zweittext 200 auf bg' + h, pal['gn-ghost']['200'], bg)
         need('Text .87 auf bg' + h, blend('ffffff', bg, .87), bg)
         need('Zweittext .7 auf bg' + h, blend('ffffff', bg, .70), bg)
         for n in ('gn-cyan', 'gn-gold', 'gn-red'):
@@ -441,6 +443,8 @@ if not bad:
     for n in ('gn-cyan', 'gn-gold', 'gn-red'):   # dunkler Text auf der Akzentfläche (contrastDefaultColor: dark = schwarz .87)
         for h in ('500', '300', 'A200'):
             need('dunkler Text auf %s %s' % (n, h), blend('000000', pal[n][h], .87), pal[n][h])
+    for h in ('900', '800'):   # Kopfleisten (primary hue-2/hue-3, contrastLightColors): heller Text
+        need('heller Text auf gn-cyan ' + h, blend('ffffff', pal['gn-cyan'][h], .87), pal['gn-cyan'][h])
 css = open(os.path.join(d, 'theme.css'), encoding='utf-8').read()
 v = dict(re.findall(r'--gn-([a-z0-9]+):\s*#([0-9a-fA-F]{6})', css))
 for k in ('bg', 'panel', 'panel2', 'text', 'strong', 'muted', 'cyan', 'gold', 'red', 'green'):
