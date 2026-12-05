@@ -10382,8 +10382,9 @@ syl_nginx() {   # schreiben, prüfen, bei Fehler zurücknehmen (nginx läuft dan
     fi
     rm -f "$bak"
     svc reload nginx 2>/dev/null || svc restart nginx
-    if [ "$tls" = 1 ]; then ok "nginx: https://$SYL_DOMAIN → $SYL_DIR$(a=$(syl_apps | paste -sd, -); [ -n "$a" ] && echo " (Anwendungen: $a)")"
-    elif [ "${1:-}" != leise ]; then warn "nginx: $SYL_DOMAIN noch ohne Zertifikat – DNS prüfen, dann: ghostnode sylvan install"; fi
+    if [ "${1:-}" = leise ]; then :
+    elif [ "$tls" = 1 ]; then ok "nginx: https://$SYL_DOMAIN → $SYL_DIR$(a=$(syl_apps | paste -sd, -); [ -n "$a" ] && echo " (Anwendungen: $a)")"
+    else warn "nginx: $SYL_DOMAIN noch ohne Zertifikat – DNS prüfen, dann: ghostnode sylvan install"; fi
 }
 
 syl_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): Datenbank + Forum-Dateien (ohne Zwischenspeicher)
