@@ -22,6 +22,7 @@ const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Web
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/cloud_card.php';
+require_once __DIR__ . '/speicher_card.php';   // 🗄 Zusatzspeicher (Aufträge speicher_test/speicher_bereich, Anzeige im Bereich 💾 Backup & Speicher)
 require_once __DIR__ . '/versionen_card.php';   // 🔄 Updates (ghostnode versionen, Block „gn-versionen“)
 require_once __DIR__ . '/fdroid_card.php';
 require_once __DIR__ . '/mail_card.php';
@@ -64,6 +65,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'fw_open': case 'fw_close': case 'fw_pelican': return sv_fw_arg_ok($action, $arg);   // 9.8: Firewall
         case 'cloud_test': case 'cloud_upload': case 'cloud_toggle': case 'cloud_list': case 'cloud_edit': case 'cloud_remove': case 'cloud_add': case 'cloud_wipe':
             return sv_cloud_arg_ok($action, $arg, sv_cloud_names(sv_status()['cloud'] ?? null));   // 💾 Backup: nur gemeldete Ziele (neu: nur freie Namen)
+        case 'speicher_test': case 'speicher_bereich': return sv_speicher_arg_ok($action, $arg);   // 🗄 Zusatzspeicher (speicher_card.php)
         case 'backup_plan': return sv_backup_plan_ok($arg);   // 💾 „tage=N zeit=HH:MM“
         case 'superuser_add': case 'superuser_del': return sv_su_name_ok($arg);   // 👑 Benutzername (Agent + Root-Script prüfen gleich)
     }
@@ -116,6 +118,7 @@ const SV_SUPERUSER_ONLY = ['superuser_add', 'superuser_del', 'ssh_key_add', 'ssh
     'dns_ext_add', 'dns_ext_del'];   // externe Sekundär-Nameserver (Zonenübertragung an fremde Server)
 function sv_superuser_only(string $action, string $arg = ''): bool {
     if (in_array($action, SV_SUPERUSER_ONLY, true)) return true;
+    if ($action === 'speicher_bereich') return true;                                           // 🗄 Daten ziehen um (Agent: SUPERUSER_ONLY)
     $p = explode(' ', trim($arg));
     if ($action === 'cloud_remove') return ($p[1] ?? '') === 'zugang';                          // Zugang mit löschen
     if ($action === 'fw_pelican' || $action === 'mail_server') return $arg === 'an';             // Ports automatisch / Port 25 öffnen
@@ -176,7 +179,7 @@ function sv_stepup_fields(array $u): string {
 
 /** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
 function sv_action_known(string $action): bool {
-    return isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    return isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
 }
 /**
  * Auftragsdatei für den Agent ablegen (atomar, nie für andere lesbar). $approval (🔐 Freigabe): ['rid', 'key', 'sig', 'exp', 'by'] – prüft der Agent
