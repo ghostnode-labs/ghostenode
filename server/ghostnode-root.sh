@@ -14776,7 +14776,7 @@ dns_take_raw() {   # dns_take_raw DOMAIN SERVER NAME… → „NAME<TAB>TTL<TAB>
     done
 }
 dns_current_ns() {   # öffentlich eingetragene Nameserver der Domain (ohne die eigenen)
-    dns_kdig +short +timeout=3 +retry=1 "$1" NS 2>/dev/null | tr 'A-Z' 'a-z' | sed 's/\.$//' | grep -vxF -e "${DNS_NS1:-x}" -e "${DNS_NS2:-x}" | grep -E '^[a-z0-9.-]+$' | head -3
+    dns_kdig +short +timeout=3 +retry=1 "$1" NS 2>/dev/null | tr 'A-Z' 'a-z' | sed 's/\.$//' | grep -vxF -e "${DNS_NS1:-x}" -e "${DNS_NS2:-x}" | grep -E '^[a-z0-9.-]+$' | head -3 || true   # keine fremden NS = kein Fehler
 }
 dns_takeover() {   # ghostnode dns uebernehmen D [--namen=a,b] [--von=NS] [--aktivieren] [--aus-vorschau]
     local d=$1 src qnames="" extra loc n s wc rnd probe w tmp prev meta keep sel val known cnt=0 skipped=""
@@ -14806,7 +14806,7 @@ dns_takeover() {   # ghostnode dns uebernehmen D [--namen=a,b] [--von=NS] [--akt
         # Unternamen mit typischen SRV-Einträgen (z. B. _minecraft._tcp.<server>) für jeden gefundenen Namen
         for n in $(awk -F'\t' '$1!="@" && $1 !~ /^_/ && ($3=="A"||$3=="AAAA"||$3=="CNAME") {print $1}' "$tmp.all" | sort -u); do
             for probe in $DNS_TAKE_SUBSRV; do
-                dns_q "$s" "$probe.$n.$d." SRV 2>/dev/null | dns_answer_vals "$probe.$n.$d." SRV | while IFS=$'\t' read -r w val; do printf '%s\t%s\tSRV\t%s\n' "$probe.$n" "$w" "$val"; done
+                { dns_q "$s" "$probe.$n.$d." SRV 2>/dev/null || true; } | dns_answer_vals "$probe.$n.$d." SRV | while IFS=$'\t' read -r w val; do printf '%s\t%s\tSRV\t%s\n' "$probe.$n" "$w" "$val"; done
             done
         done >> "$tmp.all"
         # Namen, die nur der Platzhalter beantwortet (gleiche Antwort wie *), nicht einzeln übernehmen – außer sie haben Unter-Einträge,
@@ -14859,7 +14859,7 @@ dns_take_show() {   # Vorschau mit Vergleich zur aktiven Zone
     done < "$prev"
     [ -f "$cur" ] && awk -F'\t' 'NR==FNR {k[$1 "\t" $3 "\t" $4]=1; next} !(($1 "\t" $3 "\t" $4) in k) {printf "    %-9s %-26s %-6s %-6s %s\n", "entfällt", $1, $2, $3, substr($4, 1, 70)}' "$prev" "$cur"
     v=$(sed -n 's/^abgedeckt=//p' "$meta" 2>/dev/null); [ -n "$v" ] && echo "  Nur vom Platzhalter * beantwortet (nicht einzeln übernommen): $v"
-    grep '^fehler=' "$meta" 2>/dev/null | sed 's/^fehler=/  ⚠ /'
+    { grep '^fehler=' "$meta" 2>/dev/null || true; } | sed 's/^fehler=/  ⚠ /'
     echo "  ⚠ Nur Namen aus der Suchliste werden gefunden (kein AXFR beim Anbieter). Fehlt etwas aus dessen Verwaltung: --namen=name1,name2"
     return 0
 }

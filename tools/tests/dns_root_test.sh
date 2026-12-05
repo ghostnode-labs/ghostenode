@@ -224,7 +224,8 @@ ans $P "gn2026._domainkey.$D" TXT "gn2026._domainkey.$D. 3600 IN TXT \"v=DKIM1; 
 for n in www shop; do ans $P "$n.$D" A "$n.$D. 3600 IN A $IPX"; done   # nur durch * beantwortet
 MAIL_DKIM_SELECTOR=gn2026
 dns_local_dkim() { [ "$1" = take.example ] && printf 'gn2026\tv=DKIM1; k=rsa; p=SERVERWERT\n'; return 0; }
-: > "$OUT"; run uebernehmen $D --namen=spiel7; is "$?" "0" "uebernehmen (Vorschau) läuft durch $(grep DIE "$OUT")"
+: > "$OUT"; ARGS=(uebernehmen $D --namen=spiel7); ( set -E; trap 'echo "ERRTRAP $LINENO: $BASH_COMMAND" >&2' ERR; cmd_dns ) > "$T/screen.txt" 2>&1; is "$?" "0" "uebernehmen (Vorschau) läuft durch $(grep DIE "$OUT")"
+! grep -q 'ERRTRAP' "$T/screen.txt"; t $(( $? == 0 )) "uebernehmen: keine Fehlermeldung des Fehler-Fängers (z. B. SRV-Probe mit NXDOMAIN) $(grep -m1 ERRTRAP "$T/screen.txt")"
 PV=$DNS_DIR/vorschau/$D.tsv
 [ ! -f "$KNOT_ZDIR/$D.zone" ] && ! dns_has_zone $D; t $(( $? == 0 )) "Vorschau ändert nichts (ohne --aktivieren)"
 has "$PV" "^@	3600	A	$IPX\$" && has "$PV" '^@	3600	MX	10 mail$' && has "$PV" '^@	3600	TXT	google-site-verification=PLATZHALTER$' && has "$PV" '^@	3600	TXT	v=spf1 mx -all$'
@@ -240,7 +241,8 @@ has "$PV" '^gn2026\._domainkey	3600	TXT	v=DKIM1; k=rsa; p=SERVERWERT$' && ! has 
 ! has "$PV" '	NS	' && ! has "$PV" 'SOA'; t $(( $? == 0 )) "NS/SOA nicht übernommen (werden ersetzt)"
 grep -q 'STAND' "$T/screen.txt" && grep -q 'neu  *atm9' "$T/screen.txt"; t $(( $? == 0 )) "Vorschau-Tabelle mit Stand"
 ! grep -q "$IPX" "$SCRIPT"; t $(( $? == 0 )) "keine Werte fest im Script"
-: > "$OUT"; run uebernehmen $D --aus-vorschau --aktivieren; is "$?" "0" "Vorschau aktivieren $(grep DIE "$OUT")"
+: > "$OUT"; ARGS=(uebernehmen $D --aus-vorschau --aktivieren); ( set -E; trap 'echo "ERRTRAP $LINENO: $BASH_COMMAND" >&2' ERR; cmd_dns ) > "$T/screen.txt" 2>&1; is "$?" "0" "Vorschau aktivieren $(grep DIE "$OUT")"
+! grep -q 'ERRTRAP' "$T/screen.txt"; t $(( $? == 0 )) "aktivieren: keine Fehlermeldung des Fehler-Fängers $(grep -m1 ERRTRAP "$T/screen.txt")"
 dns_has_zone $D && has "$KNOT_ZDIR/$D.zone" '^_minecraft\._tcp\.atm9	3600	IN	SRV	0 5 25566 @$' && has "$KNOT_ZDIR/$D.zone" '^@	3600	IN	NS	ns1\.gn\.example\.$'; t $(( $? == 0 )) "aktiviert: Zone mit ns1/ns2"
 # Vergleich mit aktiver Zone: geänderter Wert → „anders“, fehlender → „entfällt“
 ans $P "spiel7.$D" A "spiel7.$D. 3600 IN A 192.0.2.202"; unset "ANS[$P|post.$D|TXT]"
