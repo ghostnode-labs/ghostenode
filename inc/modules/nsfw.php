@@ -50,7 +50,8 @@ const NSFW_CATEGORIES = [
  */
 const NSFW_FORCED_BLACKLIST = ['young', 'cub', 'loli', 'lolicon', 'shota', 'shotacon', 'child', 'children', 'kid', 'kids', 'toddler', 'baby', 'infant',
                                'underage', 'preteen', 'minor', 'female_child', 'male_child', 'aged_down', 'age_regression', 'young_(lore)', 'child_(lore)',
-                               'student_(young)', 'elementary_school', 'middle_school', 'jailbait', 'cp'];
+                               'student_(young)', 'elementary_school', 'middle_school', 'jailbait', 'cp',
+                               'teen', 'teens', 'teenager', 'schoolgirl'];   // 9.7: RedGIFs u. a. führen „Teen“ als Tag – im Zweifel sperren (Besitzerin-Regel: nie Minderjährige)
 
 const NSFW_RATINGS = ['safe' => 'nur sicher (SFW)', 'nsfw' => 'nur NSFW (fragwürdig + explizit)', 'questionable' => 'fragwürdig', 'explicit' => 'explizit', 'all' => 'alles'];
 
