@@ -13538,6 +13538,12 @@ dns_update() {   # bei „ghostnode update“: Konfiguration aktuell halten (ide
 dns_need_primary() { dns_load; [ "$DNS_ROLE" = primaer ] || die "Nur auf dem Primär-Server (ghostnode dns install)."; }
 dns_server_names() {   # dns_server_names DOMAIN → relative Namen der Dienste dieses Servers in DOMAIN (je Zeile)
     local d=$1 h r
+    # Namen der optionalen Dienste aus deren Einstellungen (nur lesen)
+    { declare -F pel_installed >/dev/null && pel_installed && pel_load; } >/dev/null 2>&1 || true
+    { declare -F mstdn_installed >/dev/null && mstdn_installed && mstdn_load; } >/dev/null 2>&1 || true
+    { declare -F mcow_installed >/dev/null && mcow_installed && mcow_load; } >/dev/null 2>&1 || true
+    { declare -F syl_installed >/dev/null && syl_installed && syl_load; } >/dev/null 2>&1 || true
+    { declare -F mcp_installed >/dev/null && mcp_installed && [ -n "${DOMAIN:-}" ] && MCP_HOST=${MCP_HOST:-mcp.$DOMAIN}; } >/dev/null 2>&1 || true
     for h in "${HR_HOST:-}" "${BOT_HOST:-}" "${TURN_HOST:-}" "${VOICE_HOST:-}" "${PEL_HOST:-}" "${MSTDN_HOST:-}" "${MCOW_HOST:-}" "${MCP_HOST:-}" "${SA_HOST:-}"; do
         [ -n "$h" ] || continue; r=$(dns_rel_of "$h" "$d"); [ -n "$r" ] && [ "$r" != '@' ] && echo "$r"
     done
