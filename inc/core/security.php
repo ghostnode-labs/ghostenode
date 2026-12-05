@@ -85,8 +85,12 @@ function role_preview_apply(array $u, int $rid): array {
     $u['role_id'] = (int)$r['id'];
     $u['role_name'] = $r['name'];
     $u['role_color'] = $r['color'];
-    $u['role_is_system'] = (int)$r['is_system'];
-    $u['permissions'] = role_permissions((int)$r['id'], (bool)$r['is_system']);
+    $realSys = !empty($u['role_is_system']);
+    $u['role_is_system'] = $realSys && (int)$r['is_system'] && ($r['kind'] ?? 'normal') === 'normal' ? 1 : 0;
+    // Vorschau zeigt genau EINE Rolle – aber nie mehr Rechte, als die Person wirklich hat
+    [$perms] = function_exists('roles_perms_of') ? roles_perms_of([$r]) : [role_permissions((int)$r['id'], (bool)$r['is_system'])];
+    $u['permissions'] = array_values(array_intersect($perms, (array)$u['permissions']));
+    $u['roles'] = [$r]; $u['role_ids'] = [(int)$r['id']];
     return $u;
 }
 

@@ -1,0 +1,669 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Rollen wie bei Discord (Besitzerin, 2026-12-05) – eigene Umsetzung für GhostNode; Discords Rollen-Editor diente nur als Vorbild für
+ * Bedienung und Regeln (Rangfolge, „nur unterhalb der eigenen höchsten Rolle“), kein fremder Code.
+ *
+ * - Mehrere Rollen je Konto (Tabelle user_roles). users.role_id bleibt = höchste Rolle (für ältere Stellen, die nur eine Rolle lesen).
+ * - Rechte = Vereinigung der Rechte aller Rollen der Art „normal“ und „verwaltet“; Trenner und Farbrollen geben nie Rechte.
+ * - Rang = höchste Position einer Rolle der Art „normal“. Die Besitzerin (auth_account()) steht über allem.
+ * - Regeln (bei JEDER Änderung serverseitig geprüft): Rollen anlegen/ändern/löschen/vergeben/entziehen nur strikt UNTER dem eigenen Rang;
+ *   nur Rechte vergeben, die man selbst hat; Konten mit gleichem oder höherem Rang nicht bearbeiten; Besitzerin unantastbar;
+ *   Standardrolle nicht entziehbar; verwaltete Rollen nie von Hand; SuperAdmin nur durch die Besitzerin mit frischer Bestätigung
+ *   (Passwort + 2FA) in der Zentrale – nie über Admin-App, API oder Bot.
+ * - Verweigerte Versuche landen als „security“ im Protokoll.
+ */
+require_once __DIR__ . '/auth.php';
+
+const ROLE_KINDS = ['normal' => 'Normal', 'trenner' => 'Trenner', 'farbe' => 'Farbrolle', 'verwaltet' => 'Verwaltet'];
+/** verwaltete Rollen: Kennung => [Quelle (Anzeige), öffentlich sichtbar?] */
+const ROLE_MANAGED = [
+    'verified18' => ['Nexus-Altersverifizierung (Verified 18+)', false],
+    'vrchat'     => ['VRChat-Verknüpfung (Nexus)', true],
+    'supporter'  => ['Nexus-Lizenz-Tag „Supporter“ / „Early Supporter“', true],
+    'creator'    => ['Creator-Seite (freigeschaltet) oder Nexus-Tag „creator“', true],
+];
+/** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
+const ROLE_NSFW_PERMS = ['nsfw.view', 'nsfw.browse', 'settings.nsfw', 'nexus.age'];
+/** Hintergrund, gegen den Rollenfarben ≥ 4.5:1 haben müssen (hellste dunkle Fläche: --gn-surface-2) */
+const ROLE_BG = '#121c2a';
+const ROLE_MIN_CONTRAST = 4.5;
+
+/** Kurztitel je Recht für die Schalter (Erklärung = Text aus PERMISSIONS) */
+const ROLE_PERM_TITLES = [
+    'admin.access' => 'Zentrale öffnen', 'users.view' => 'Benutzer ansehen', 'users.manage' => 'Benutzer verwalten', 'roles.manage' => 'Rollen verwalten',
+    'invites.manage' => 'Einladungen', 'pages.manage' => 'Seiten verwalten', 'system.manage' => 'System', 'panel.access' => 'Gameserver-Panel',
+    'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
+    'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin',
+    'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
+    'links.edit' => 'Links bearbeiten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
+    'nsfw.browse' => '18+-Galerie', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
+    'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web',
+    'discord.manage' => 'Discord', 'furhub.moderate' => 'Furry Hub moderieren', 'posters.view' => 'Poster ansehen', 'posters.upload' => 'Poster hochladen',
+    'posters.edit' => 'Poster bearbeiten', 'posters.manage' => 'Poster verwalten', 'roadmap.edit' => 'Roadmap', 'vip.manage' => 'VIP-Listen',
+    'market.submit' => 'Plugins einreichen', 'market.manage' => 'Marktplatz verwalten', 'nexus.age' => '18+ entziehen', 'nexus.community' => 'Nexus-Community',
+    'licenses.manage' => 'Lizenzen & Tags', 'voice.admin' => 'Sprachräume verwalten', 'collab.moderate' => 'Kollab-Suche moderieren',
+    'newsletter.manage' => 'Newsletter', 'voice.moderate' => 'Sprachräume moderieren', 'creator.page' => 'Creator-Seite', 'creator.moderate' => 'Creator moderieren',
+    'contests.create' => 'Wettbewerbe anlegen', 'contests.manage' => 'Wettbewerbe verwalten', 'showcase.edit' => 'Showcase', 'tutorials.write' => 'Tutorials schreiben',
+    'archive.manage' => 'Archiv', 'feedback.manage' => 'Rückmeldungen', 'stats.view' => 'Statistik', 'help.edit' => 'Hilfe-Wiki',
+    'tutorials.review' => 'Tutorials prüfen', 'spaces.manage' => 'Community-Räume', 'automod.review' => 'Auto-Moderation prüfen',
+    'avatars.moderate' => 'Profilbilder moderieren', 'automod.manage' => 'Auto-Moderation einstellen', 'mail.send' => 'Mails senden',
+    'mail.webmail' => 'Webmail', 'mail.admin' => 'Admin-Postfach', 'bans.manage' => 'Banne & Sperren', 'status.manage' => 'Status-Hinweise',
+    'instagram.manage' => 'Instagram',
+];
+
+class RoleDenied extends InvalidArgumentException {}
+
+// ---------------------------------------------------------------- Lesen
+
+function role_row(int $id): ?array {
+    $st = site_db()->prepare('SELECT * FROM roles WHERE id = ?'); $st->execute([$id]);
+    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $r ?: null;
+}
+function role_by_slug(string $slug): ?array {
+    $st = site_db()->prepare('SELECT * FROM roles WHERE slug = ? ORDER BY id LIMIT 1'); $st->execute([$slug]);
+    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $r ?: null;
+}
+/** alle Rollen, höchste zuerst */
+function roles_all(): array { return site_db()->query('SELECT * FROM roles ORDER BY position DESC, id')->fetchAll(PDO::FETCH_ASSOC); }
+/** Mitgliederzahl je Rolle */
+function roles_member_counts(): array {
+    $o = []; foreach (site_db()->query('SELECT role_id, COUNT(*) AS n FROM user_roles GROUP BY role_id')->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['role_id']] = (int)$r['n'];
+    return $o;
+}
+function role_is_super(array $r): bool { return (string)($r['slug'] ?? '') === 'superadmin'; }
+function role_kind(array $r): string { $k = (string)($r['kind'] ?? 'normal'); return isset(ROLE_KINDS[$k]) ? $k : 'normal'; }
+
+/** Standardrolle („Mitglied“): Registrierungs-Rolle, sonst „Mitglied“, sonst die unterste normale Rolle */
+function roles_default_id(): int {
+    static $memo = null;
+    if ($memo !== null && $memo[0] === setting('reg_role', '0')) return $memo[1];
+    $db = site_db(); $id = (int)setting('reg_role', '0');
+    $ok = function (int $id) use ($db): bool { if ($id <= 0) return false; $s = $db->prepare("SELECT id FROM roles WHERE id = ? AND is_system = 0 AND kind = 'normal'"); $s->execute([$id]); $v = $s->fetchColumn(); $s->closeCursor(); return (bool)$v; };
+    if (!$ok($id)) $id = (int)$db->query("SELECT id FROM roles WHERE name = 'Mitglied' AND is_system = 0 AND kind = 'normal' ORDER BY id LIMIT 1")->fetchColumn();
+    if (!$ok($id)) $id = (int)$db->query("SELECT id FROM roles WHERE is_system = 0 AND kind = 'normal' ORDER BY position, id LIMIT 1")->fetchColumn();
+    $memo = [setting('reg_role', '0'), $id];
+    return $id;
+}
+
+/** Rollen eines Kontos (höchste zuerst) */
+function roles_user_rows(int $uid): array {
+    $st = site_db()->prepare('SELECT r.*, ur.added_at, ur.added_by FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? ORDER BY r.position DESC, r.id');
+    $st->execute([$uid]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/** höchste Rolle (für users.role_id): Systemrollen zuerst, dann Rang; ohne normale Rolle die höchste überhaupt */
+function roles_top(array $rows): ?array {
+    $best = null; $bestAny = null;
+    foreach ($rows as $r) {
+        $key = [(int)$r['is_system'], (int)$r['position'], -(int)$r['id']];
+        if ($bestAny === null || $key > $bestAny[0]) $bestAny = [$key, $r];
+        if (role_kind($r) !== 'normal') continue;
+        if ($best === null || $key > $best[0]) $best = [$key, $r];
+    }
+    return $best[1] ?? $bestAny[1] ?? null;
+}
+
+/**
+ * Abgleich mit users.role_id (Kompatibilität): fehlt user_roles noch, wird die Rolle übernommen; hat eine ältere Stelle role_id direkt
+ * geändert (≠ höchste Rolle), gilt das als „genau diese Rolle“ – andere normale Rollen fallen weg (nie mehr Rechte als gewollt),
+ * verwaltete und Farbrollen bleiben.
+ */
+function roles_user_reconcile(int $uid, int $role_id): array {
+    $rows = roles_user_rows($uid);
+    $top = roles_top($rows);
+    if ($top && (int)$top['id'] === $role_id) return $rows;
+    if (!role_row($role_id)) return $rows;
+    $db = site_db();
+    $db->prepare("DELETE FROM user_roles WHERE user_id = ? AND role_id <> ? AND role_id IN (SELECT id FROM roles WHERE kind NOT IN ('verwaltet', 'farbe'))")->execute([$uid, $role_id]);
+    $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$uid, $role_id]);
+    return roles_user_rows($uid);
+}
+
+/** users.role_id = höchste Rolle setzen (nach jeder Änderung der Mitgliedschaft) */
+function roles_sync_compat(int $uid): void {
+    $top = roles_top(roles_user_rows($uid));
+    if ($top) site_db()->prepare('UPDATE users SET role_id = ? WHERE id = ? AND role_id <> ?')->execute([(int)$top['id'], $uid, (int)$top['id']]);
+}
+
+/** Rechte aus Rollen-Zeilen (Vereinigung; Trenner/Farbrollen nie; „Verified 18+“ nie 18+-Rechte) → [Rechte, Systemrolle?] */
+function roles_perms_of(array $rows): array {
+    $ids = []; $sys = false; $v18 = [];
+    foreach ($rows as $r) {
+        $k = role_kind($r);
+        if ($k === 'trenner' || $k === 'farbe') continue;
+        if ($k === 'normal' && (int)$r['is_system']) $sys = true;
+        $ids[] = (int)$r['id'];
+        if ((string)($r['slug'] ?? '') === 'verified18') $v18[(int)$r['id']] = true;
+    }
+    if ($sys) return [array_keys(PERMISSIONS), true];
+    if (!$ids) return [[], false];
+    $st = site_db()->prepare('SELECT role_id, permission FROM role_permissions WHERE role_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+    $st->execute($ids);
+    $p = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if (isset($v18[(int)$r['role_id']]) && in_array($r['permission'], ROLE_NSFW_PERMS, true)) continue;
+        if (isset(PERMISSIONS[$r['permission']])) $p[$r['permission']] = true;
+    }
+    if (isset($p['system.manage'])) $p['status.manage'] = true;   // 9.6: Status-Hinweise erbt von „System“
+    return [array_keys($p), false];
+}
+
+/** Rechte eines Kontos ohne Sitzung (API, Abgleiche) */
+function roles_user_permissions(int $uid): array {
+    $st = site_db()->prepare('SELECT role_id FROM users WHERE id = ?'); $st->execute([$uid]); $rid = $st->fetchColumn(); $st->closeCursor();
+    if ($rid === false) return [];
+    return roles_perms_of(roles_user_reconcile($uid, (int)$rid))[0];
+}
+
+/** Anzeigefarbe: gewählte Farbrolle, sonst Farbe der höchsten Rolle */
+function roles_display_color(array $rows, string $fallback = '#38d5e6'): string {
+    foreach ($rows as $r) if (role_kind($r) === 'farbe') return (string)$r['color'];
+    $t = roles_top($rows);
+    return $t ? (string)$t['color'] : $fallback;
+}
+
+/** öffentlich gezeigte Abzeichen (höchste zuerst): ohne Trenner, Farbrollen, Standardrolle und ohne „Verified 18+“ */
+function roles_public_badges(array $rows): array {
+    $def = roles_default_id(); $out = [];
+    foreach ($rows as $r) {
+        $k = role_kind($r);
+        if ($k === 'trenner' || $k === 'farbe' || (int)$r['id'] === $def) continue;
+        if ($k === 'verwaltet' && !(ROLE_MANAGED[(string)$r['slug']][1] ?? false)) continue;
+        $out[] = ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'color' => (string)$r['color'], 'icon' => (string)$r['icon'], 'hoist' => (int)$r['hoist']];
+    }
+    return $out;
+}
+/**
+ * Abzeichen-Leiste: für die Besitzerin zuerst „👑 Besitzerin“ (keine Rolle, nur aus auth_account() abgeleitet), dann die Rollen
+ * (höchste zuerst, höchstens $max, Rest als „+n“). $uid = Konto (für die Besitzerin-Marke).
+ */
+function roles_badges_html(array $rows, int $max = 4, int $uid = 0): string {
+    $h = '';
+    if ($uid > 0 && $uid === roles_owner_id()) $h .= '<span class="rl-badge rl-owner" title="Besitzerin der Webseite (keine Rolle)"><span aria-hidden="true">👑</span> Besitzerin</span>';
+    $all = roles_public_badges($rows);
+    foreach (array_slice($all, 0, $max) as $b)
+        $h .= '<span class="rl-badge" style="--rc: ' . e(roles_color_fix($b['color'])[0]) . ';">' . ($b['icon'] !== '' ? '<span aria-hidden="true">' . e($b['icon']) . '</span> ' : '') . e($b['name']) . '</span>';
+    if (count($all) > $max) $h .= '<span class="rl-badge rl-more" title="' . e(implode(', ', array_map(fn($b) => $b['name'], array_slice($all, $max)))) . '">+' . (count($all) - $max) . '</span>';
+    return $h === '' ? '' : '<span class="rl-badges">' . $h . '</span>';
+}
+/** CSS der Abzeichen (für Seiten ohne admin.css) – als <link>, keine Inline-Skripte */
+function roles_badges_css(): string { return '<link rel="stylesheet" href="assets/css/roles.css?v=' . (int)@filemtime(APP_ROOT . '/assets/css/roles.css') . '">'; }
+/** Abzeichen für viele Konten auf einmal: user_id => Rollen-Zeilen */
+function roles_rows_for(array $uids): array {
+    $uids = array_values(array_unique(array_filter(array_map('intval', $uids))));
+    if (!$uids) return [];
+    $st = site_db()->prepare('SELECT ur.user_id, r.* FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id IN (' . implode(',', array_fill(0, count($uids), '?')) . ') ORDER BY r.position DESC, r.id');
+    $st->execute($uids);
+    $o = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $o[(int)$r['user_id']][] = $r;
+    return $o;
+}
+/** Gruppe für Mitgliederlisten: höchste Rolle mit „getrennt anzeigen“ (sonst null = „Online“) */
+function roles_hoist_group(array $rows): ?array {
+    foreach ($rows as $r) if ((int)$r['hoist'] && role_kind($r) !== 'trenner' && role_kind($r) !== 'farbe' && !((string)$r['slug'] === 'verified18')) return $r;
+    return null;
+}
+
+// ---------------------------------------------------------------- Rang & Regeln
+
+function roles_owner_id(): int { try { $o = auth_account(); return $o ? (int)$o['id'] : 0; } catch (Throwable $e) { return 0; } }
+function roles_is_owner(array $u): bool { $o = roles_owner_id(); return $o > 0 && (int)($u['id'] ?? 0) === $o && empty($u['preview']); }
+
+/** Rang eines Kontos: Besitzerin = unendlich, sonst höchste Position einer normalen Rolle */
+function roles_rank(array $u): int {
+    if (roles_is_owner($u)) return PHP_INT_MAX;
+    $rows = isset($u['roles']) && empty($u['preview']) ? $u['roles'] : roles_user_rows((int)($u['id'] ?? 0));
+    $m = 0;
+    foreach ($rows as $r) if (role_kind($r) === 'normal') $m = max($m, (int)$r['position']);
+    return $m;
+}
+function roles_rank_of_uid(int $uid): int { $u = user_load($uid); return $u ? roles_rank($u) : 0; }
+
+/** feste Rollen (nicht verschiebbar): Systemrollen und Standardrolle */
+function role_is_fixed(array $r): bool { return (int)$r['is_system'] === 1 || (int)$r['id'] === roles_default_id(); }
+
+/** Darf $actor alle Rechte vergeben? (Besitzerin, Systemrolle) */
+function roles_actor_all(array $actor): bool { return roles_is_owner($actor) || (!empty($actor['role_is_system']) && empty($actor['preview'])); }
+function roles_can_grant(array $actor, string $perm): bool { return roles_actor_all($actor) || in_array($perm, (array)($actor['permissions'] ?? []), true); }
+
+/** Verweigern + protokollieren */
+function roles_deny(array $actor, string $what, string $msg): void {
+    audit('Rolle: Aktion verweigert', $what . ' – ' . $msg, 'security', $actor);
+    throw new RoleDenied($msg);
+}
+
+/** Grundbedingungen für jede Rollen-Änderung */
+function roles_assert_actor(array $actor, string $what): void {
+    if (empty($actor['id'])) throw new RoleDenied('Bitte anmelden.');
+    if (!empty($actor['preview'])) roles_deny($actor, $what, 'Nicht während „Ansicht als Rolle“.');
+    if (!roles_is_owner($actor) && !in_array('roles.manage', (array)($actor['permissions'] ?? []), true)) roles_deny($actor, $what, 'Dafür fehlt das Recht „Rollen verwalten“.');
+}
+
+/** Darf $actor diese Rolle bearbeiten/löschen/vergeben? → '' oder Grund */
+function roles_manage_why(array $actor, array $role): string {
+    if (!empty($actor['preview'])) return 'Nicht während „Ansicht als Rolle“.';
+    if (role_is_super($role)) return roles_is_owner($actor) ? '' : 'Die Rolle „SuperAdmin“ verwaltet nur die Besitzerin.';
+    if (roles_is_owner($actor)) return '';
+    if (!in_array('roles.manage', (array)($actor['permissions'] ?? []), true)) return 'Dafür fehlt das Recht „Rollen verwalten“.';
+    if ((int)$role['position'] >= roles_rank($actor)) return 'Diese Rolle steht gleich hoch oder über deiner höchsten Rolle.';
+    return '';
+}
+
+/** Darf $actor dieses Konto (Rollen, Daten, Sperren) bearbeiten? → '' oder Grund */
+function roles_user_why(array $actor, array $target): string {
+    if (!empty($actor['preview'])) return 'Nicht während „Ansicht als Rolle“.';
+    $owner = roles_owner_id();
+    if ((int)$target['id'] === $owner && $owner > 0) return roles_is_owner($actor) ? '' : 'Das Konto der Besitzerin kann niemand sonst bearbeiten.';
+    if (roles_is_owner($actor)) return '';
+    if (roles_rank($target) >= roles_rank($actor)) return 'Dieses Konto hat eine gleich hohe oder höhere Rolle als du.';
+    return '';
+}
+
+/** Rollen, die $actor an $target vergeben dürfte (für das ＋-Menü) */
+function roles_assignable_for(array $actor, array $target, array $ctx = []): array {
+    $have = array_flip(array_map(fn($r) => (int)$r['id'], roles_user_rows((int)$target['id'])));
+    $out = [];
+    foreach (roles_all() as $r) if (!isset($have[(int)$r['id']]) && roles_assign_why($actor, $target, $r, $ctx) === '') $out[] = $r;
+    return $out;
+}
+
+/** Prüfung fürs Vergeben → '' oder Grund */
+function roles_assign_why(array $actor, array $target, array $role, array $ctx = []): string {
+    $k = role_kind($role);
+    if ($k === 'trenner') return 'Trenner haben keine Mitglieder.';
+    if ($k === 'verwaltet') return 'Diese Rolle wird automatisch verwaltet (' . (ROLE_MANAGED[(string)$role['slug']][0] ?? 'Integration') . ') und kann nicht von Hand vergeben werden.';
+    if ($w = roles_manage_why($actor, $role)) return $w;
+    $self = (int)$target['id'] === (int)$actor['id'];
+    if (!$self && ($w = roles_user_why($actor, $target))) return $w;
+    $owner = roles_owner_id();
+    if (role_is_super($role)) {
+        if ((int)$target['id'] === $owner) return 'Die Besitzerin steht über SuperAdmin – die Rolle braucht sie nicht.';
+        if (($ctx['via'] ?? 'web') !== 'web') return 'SuperAdmin vergibt die Besitzerin nur in der Zentrale – nie über App, API oder Bot.';
+        if (empty($ctx['stepup'])) return 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).';
+    }
+    if (((int)$role['is_system'] === 1) && $owner > 0 && (int)$target['id'] < $owner) return 'Das würde die Besitzerin der Webseite ändern – nicht erlaubt.';
+    if (!roles_actor_all($actor) && (int)$role['is_system'] === 0) {
+        $lack = array_diff(role_permissions((int)$role['id']), (array)$actor['permissions']);
+        if ($lack) return 'Diese Rolle hat Rechte, die du selbst nicht hast (' . implode(', ', array_slice($lack, 0, 3)) . ').';
+    }
+    if (!roles_actor_all($actor) && (int)$role['is_system'] === 1) return 'Systemrollen vergeben nur Höhergestellte mit allen Rechten.';
+    return '';
+}
+
+// ---------------------------------------------------------------- Hilfen
+
+function roles_hex_ok(string $c): bool { return (bool)preg_match('/^#[0-9a-f]{6}$/i', $c); }
+function roles_lum(string $hex): float {
+    $c = array_map(fn($x) => hexdec($x) / 255, str_split(ltrim($hex, '#'), 2));
+    $c = array_map(fn($v) => $v <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4, $c);
+    return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2];
+}
+function roles_contrast(string $a, string $b = ROLE_BG): float {
+    $x = roles_lum($a); $y = roles_lum($b);
+    return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
+}
+/** Farbe für dunklen Hintergrund lesbar machen: aufhellen, bis ≥ 4.5:1 → [Farbe, geändert?] */
+function roles_color_fix(string $hex): array {
+    $hex = strtolower(roles_hex_ok($hex) ? $hex : '#38d5e6');
+    if (roles_contrast($hex) >= ROLE_MIN_CONTRAST) return [$hex, false];
+    $rgb = array_map('hexdec', str_split(ltrim($hex, '#'), 2));
+    for ($i = 1; $i <= 40; $i++) {
+        $f = $i / 40;
+        $c = '#' . implode('', array_map(fn($v) => str_pad(dechex((int)round($v + (255 - $v) * $f)), 2, '0', STR_PAD_LEFT), $rgb));
+        if (roles_contrast($c) >= ROLE_MIN_CONTRAST) return [$c, true];
+    }
+    return ['#ffffff', true];
+}
+function roles_clean_icon(string $s): string {
+    $s = trim(preg_replace('/[\x00-\x1f<>"\'&`\\\\]/u', '', $s) ?? '');
+    return mb_substr($s, 0, 8);
+}
+function roles_name_free(string $name, int $except = 0): bool {
+    $st = site_db()->prepare('SELECT id FROM roles WHERE name = ? COLLATE NOCASE AND id <> ?'); $st->execute([$name, $except]);
+    $v = $st->fetchColumn(); $st->closeCursor();
+    return !$v;
+}
+/** Konten, für die diese Rolle die einzige normale Rolle ist */
+function roles_sole_holders(int $rid): array {
+    $st = site_db()->prepare("SELECT ur.user_id FROM user_roles ur WHERE ur.role_id = ? AND NOT EXISTS (
+        SELECT 1 FROM user_roles o JOIN roles r ON r.id = o.role_id WHERE o.user_id = ur.user_id AND o.role_id <> ? AND r.kind = 'normal')");
+    $st->execute([$rid, $rid]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+function roles_admins_left(int $exceptUid = 0): int {
+    $st = site_db()->prepare("SELECT COUNT(DISTINCT u.id) FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+                              WHERE r.is_system = 1 AND r.kind = 'normal' AND u.active = 1 AND u.id <> ?");
+    $st->execute([$exceptUid]);
+    return (int)$st->fetchColumn();
+}
+function roles_audit_level(array $role): string {
+    return (int)$role['is_system'] || role_is_super($role) || role_permissions((int)$role['id']) ? 'security' : 'info';
+}
+/** Platz schaffen: alle Rollen ab $pos eins höher */
+function roles_shift_from(int $pos): void { site_db()->prepare('UPDATE roles SET position = position + 1 WHERE position >= ?')->execute([$pos]); }
+
+// ---------------------------------------------------------------- Rollen ändern
+
+/** Rolle anlegen (direkt über der Standardrolle) → ID */
+function roles_create(array $actor, array $in): int {
+    roles_assert_actor($actor, 'Rolle anlegen');
+    $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 40);
+    if ($name === '') throw new RoleDenied('Bitte einen Rollennamen eingeben.');
+    if (!roles_name_free($name)) throw new RoleDenied('Diese Rolle gibt es schon.');
+    $kind = in_array($in['kind'] ?? 'normal', ['normal', 'trenner', 'farbe'], true) ? (string)$in['kind'] : 'normal';
+    [$color] = roles_color_fix((string)($in['color'] ?? '#bd93f9'));
+    $def = role_row(roles_default_id());
+    $pos = ($def ? (int)$def['position'] : 0) + 1;
+    if (!roles_is_owner($actor) && $pos >= roles_rank($actor)) roles_deny($actor, 'Rolle anlegen', 'Neue Rollen entstehen über der Standardrolle – das liegt nicht unter deiner höchsten Rolle.');
+    $db = site_db();
+    $db->beginTransaction();
+    try {
+        roles_shift_from($pos);
+        $db->prepare('INSERT INTO roles (name, description, color, icon, hoist, mentionable, kind, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+           ->execute([$name, mb_substr(trim((string)($in['description'] ?? '')), 0, 200), $color, roles_clean_icon((string)($in['icon'] ?? '')), !empty($in['hoist']) ? 1 : 0, !empty($in['mentionable']) ? 1 : 0, $kind, $pos]);
+        $id = (int)$db->lastInsertId();
+        $db->commit();
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+    audit('Rolle angelegt', $name . ' · ' . ROLE_KINDS[$kind], 'security', $actor);
+    return $id;
+}
+
+/** Anzeige-Eigenschaften ändern (Name, Farbe, Symbol, getrennt, erwähnbar, Art, Beschreibung) → Hinweis-Text */
+function roles_update(array $actor, int $rid, array $in): string {
+    roles_assert_actor($actor, 'Rolle ändern');
+    $r = role_row($rid);
+    if (!$r) throw new RoleDenied('Rolle nicht gefunden.');
+    if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Rolle „' . $r['name'] . '“ ändern', $w);
+    $note = '';
+    $name = array_key_exists('name', $in) ? mb_substr(trim((string)$in['name']), 0, 40) : (string)$r['name'];
+    if ($name === '') throw new RoleDenied('Bitte einen Rollennamen eingeben.');
+    if ($name !== $r['name']) {
+        if ((int)$r['is_system'] && !role_is_super($r)) throw new RoleDenied('Der Name der Systemrolle bleibt fest.');
+        if (!roles_name_free($name, $rid)) throw new RoleDenied('Diese Rolle gibt es schon.');
+    }
+    $color = (string)$r['color'];
+    if (isset($in['color']) && roles_hex_ok((string)$in['color'])) { [$color, $fixed] = roles_color_fix((string)$in['color']); if ($fixed) $note = ' Farbe für Lesbarkeit aufgehellt (' . $color . ').'; }
+    $kind = role_kind($r);
+    if (isset($in['kind']) && $in['kind'] !== $kind) {
+        $nk = (string)$in['kind'];
+        if (!in_array($nk, ['normal', 'trenner', 'farbe'], true) || $kind === 'verwaltet') throw new RoleDenied('Verwaltete Rollen behalten ihre Art; „verwaltet“ setzt nur eine Integration.');
+        if (role_is_fixed($r)) throw new RoleDenied('Die Art von System- und Standardrolle bleibt fest.');
+        if ($nk === 'trenner' && (int)site_db()->query('SELECT COUNT(*) FROM user_roles WHERE role_id = ' . $rid)->fetchColumn()) throw new RoleDenied('Ein Trenner hat keine Mitglieder – bitte erst alle Mitglieder entfernen.');
+        if ($nk !== 'normal' && ($sole = roles_sole_holders($rid))) throw new RoleDenied(count($sole) . ' Konto/Konten hätten sonst keine normale Rolle mehr – bitte erst eine andere Rolle geben.');
+        $kind = $nk;
+    }
+    $db = site_db();
+    $db->beginTransaction();
+    try {
+        $db->prepare('UPDATE roles SET name = ?, color = ?, icon = ?, hoist = ?, mentionable = ?, kind = ?, description = ? WHERE id = ?')->execute([
+            $name, $color, array_key_exists('icon', $in) ? roles_clean_icon((string)$in['icon']) : (string)$r['icon'],
+            array_key_exists('hoist', $in) ? (!empty($in['hoist']) ? 1 : 0) : (int)$r['hoist'], array_key_exists('mentionable', $in) ? (!empty($in['mentionable']) ? 1 : 0) : (int)$r['mentionable'],
+            $kind, array_key_exists('description', $in) ? mb_substr(trim((string)$in['description']), 0, 200) : (string)$r['description'], $rid]);
+        if ($kind === 'trenner' || $kind === 'farbe') $db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]);   // geben nie Rechte
+        $db->commit();
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+    audit('Rolle geändert', $r['name'] . ($name !== $r['name'] ? ' → ' . $name : '') . ' · ' . ROLE_KINDS[$kind], (int)$r['is_system'] || role_is_super($r) ? 'security' : 'info', $actor);
+    return 'Rolle „' . $name . '“ gespeichert.' . $note;
+}
+
+/**
+ * Rechte einer Rolle setzen. Rechte, die $actor nicht hat, bleiben wie sie sind (Abwahl wirkungslos); wer ein fehlendes Recht HINZUFÜGEN
+ * will, wird abgewiesen und protokolliert. → Anzahl Rechte
+ */
+function roles_set_perms(array $actor, int $rid, array $wanted): int {
+    roles_assert_actor($actor, 'Rechte ändern');
+    $r = role_row($rid);
+    if (!$r) throw new RoleDenied('Rolle nicht gefunden.');
+    if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', $w);
+    if ((int)$r['is_system']) throw new RoleDenied('Systemrollen haben immer alle Rechte.');
+    $k = role_kind($r);
+    if ($k === 'trenner' || $k === 'farbe') throw new RoleDenied(ROLE_KINDS[$k] . ' geben nie Rechte.');
+    if ($k === 'verwaltet' && !roles_is_owner($actor)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Rechte verwalteter Rollen setzt nur die Besitzerin.');
+    $wanted = array_values(array_intersect(array_keys(PERMISSIONS), array_map('strval', $wanted)));
+    if ((string)$r['slug'] === 'verified18' && array_intersect($wanted, ROLE_NSFW_PERMS)) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', '„Verified 18+“ gibt nie 18+-Rechte – der Zugang prüft immer die Verifizierung selbst.');
+    $prev = role_permissions($rid);
+    if (!roles_actor_all($actor)) {
+        $mine = (array)$actor['permissions'];
+        $add = array_diff($wanted, $prev, $mine);
+        if ($add) roles_deny($actor, 'Rechte von „' . $r['name'] . '“', 'Du kannst nur Rechte vergeben, die du selbst hast (' . implode(', ', array_slice($add, 0, 3)) . ').');
+        $wanted = array_values(array_unique(array_merge(array_intersect($wanted, $mine), array_diff($prev, $mine))));
+    }
+    $db = site_db();
+    $db->beginTransaction();
+    try {
+        $db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]);
+        $ins = $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)');
+        foreach ($wanted as $p) $ins->execute([$rid, $p]);
+        $db->commit();
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+    $plus = array_diff($wanted, $prev); $minus = array_diff($prev, $wanted);
+    if ($plus || $minus) audit('Rollenrechte geändert', $r['name'] . ($plus ? ' · +' . implode(' +', $plus) : '') . ($minus ? ' · −' . implode(' −', $minus) : ''), 'security', $actor);
+    return count($wanted);
+}
+
+/** Rolle löschen */
+function roles_delete(array $actor, int $rid): string {
+    roles_assert_actor($actor, 'Rolle löschen');
+    $r = role_row($rid);
+    if (!$r) throw new RoleDenied('Rolle nicht gefunden.');
+    if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Rolle „' . $r['name'] . '“ löschen', $w);
+    if ((int)$r['is_system']) throw new RoleDenied('System-Rollen (Admin, SuperAdmin) können nicht gelöscht werden.');
+    if ($rid === roles_default_id()) throw new RoleDenied('Die Standardrolle kann nicht gelöscht werden.');
+    if (role_kind($r) === 'verwaltet') throw new RoleDenied('Verwaltete Rollen gehören zu einer Integration und bleiben bestehen.');
+    if ($sole = roles_sole_holders($rid)) throw new RoleDenied(count($sole) . ' Konto/Konten haben nur diese Rolle – bitte erst eine andere Rolle geben.');
+    $db = site_db();
+    $uids = array_map('intval', $db->query('SELECT user_id FROM user_roles WHERE role_id = ' . $rid)->fetchAll(PDO::FETCH_COLUMN));
+    $db->beginTransaction();
+    try {
+        $db->prepare('DELETE FROM user_roles WHERE role_id = ?')->execute([$rid]);
+        $db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]);
+        $db->prepare('DELETE FROM invites WHERE role_id = ?')->execute([$rid]);
+        $db->prepare('DELETE FROM roles WHERE id = ?')->execute([$rid]);
+        $db->commit();
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+    foreach ($uids as $u) roles_sync_compat($u);
+    audit('Rolle gelöscht', $r['name'] . ' · ' . count($uids) . ' Mitglieder', 'security', $actor);
+    return 'Rolle „' . $r['name'] . '“ gelöscht.';
+}
+
+/** Rolle kopieren (direkt darunter); nur Rechte, die $actor hat → neue ID */
+function roles_duplicate(array $actor, int $rid): int {
+    roles_assert_actor($actor, 'Rolle kopieren');
+    $r = role_row($rid);
+    if (!$r) throw new RoleDenied('Rolle nicht gefunden.');
+    if ((int)$r['is_system'] || role_kind($r) === 'verwaltet') throw new RoleDenied('System- und verwaltete Rollen lassen sich nicht kopieren – „Rechte kopieren von …“ geht.');
+    if ($w = roles_manage_why($actor, $r)) roles_deny($actor, 'Rolle „' . $r['name'] . '“ kopieren', $w);
+    $name = mb_substr($r['name'] . ' (Kopie)', 0, 40);
+    for ($n = 2; !roles_name_free($name); $n++) $name = mb_substr($r['name'] . ' (Kopie ' . $n . ')', 0, 40);
+    $perms = role_permissions($rid);
+    if (!roles_actor_all($actor)) $perms = array_values(array_intersect($perms, (array)$actor['permissions']));
+    $db = site_db();
+    $db->beginTransaction();
+    try {
+        roles_shift_from((int)$r['position']);   // Original rutscht eins hoch, die Kopie nimmt seinen Platz (= direkt darunter)
+        $db->prepare('INSERT INTO roles (name, description, color, icon, hoist, mentionable, kind, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+           ->execute([$name, $r['description'], $r['color'], $r['icon'], (int)$r['hoist'], (int)$r['mentionable'], role_kind($r), (int)$r['position']]);
+        $nid = (int)$db->lastInsertId();
+        $ins = $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)');
+        foreach ($perms as $p) $ins->execute([$nid, $p]);
+        $db->commit();
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+    audit('Rolle kopiert', $r['name'] . ' → ' . $name . ' · ' . count($perms) . ' Rechte', $perms ? 'security' : 'info', $actor);
+    return $nid;
+}
+
+/** „Rechte kopieren von …“: übernimmt die Rechte von $src, soweit $actor sie selbst hat → [übernommen, übersprungen] */
+function roles_copy_perms(array $actor, int $rid, int $src): array {
+    $s = role_row($src);
+    if (!$s) throw new RoleDenied('Quell-Rolle nicht gefunden.');
+    $want = role_permissions($src, (bool)$s['is_system']);
+    $skip = roles_actor_all($actor) ? [] : array_values(array_diff($want, (array)($actor['permissions'] ?? [])));
+    $t = role_row($rid);
+    if ($t && (string)$t['slug'] === 'verified18') { $skip = array_values(array_unique(array_merge($skip, array_intersect($want, ROLE_NSFW_PERMS)))); }
+    $n = roles_set_perms($actor, $rid, array_values(array_diff($want, $skip)));
+    return [$n, count($skip)];
+}
+
+/**
+ * Neue Reihenfolge (IDs von oben nach unten). Bewegt werden nur Rollen, die $actor verwalten darf und die nicht fest sind; sie tauschen
+ * untereinander ihre bisherigen Plätze – so kann keine Rolle über den eigenen Rang oder über Admin rutschen.
+ */
+function roles_reorder(array $actor, array $ids): int {
+    roles_assert_actor($actor, 'Rollen sortieren');
+    $all = roles_all();
+    $movable = []; $posList = [];
+    foreach ($all as $r) if (!role_is_fixed($r) && !role_is_super($r) && roles_manage_why($actor, $r) === '') { $movable[(int)$r['id']] = $r; $posList[] = (int)$r['position']; }
+    $ids = array_values(array_unique(array_map('intval', $ids)));
+    $bad = array_filter($ids, fn($i) => !isset($movable[$i]) && role_row($i) !== null);
+    $wantOrder = array_values(array_filter($ids, fn($i) => isset($movable[$i])));
+    foreach ($movable as $id => $_) if (!in_array($id, $wantOrder, true)) $wantOrder[] = $id;   // nicht genannte behalten ihre relative Lage am Ende
+    // Prüfen, ob unbewegliche Rollen in der Anfrage woanders stehen sollen → protokollierter Versuch
+    $curFixed = array_values(array_filter(array_map(fn($r) => (int)$r['id'], $all), fn($i) => !isset($movable[$i])));
+    $reqFixed = array_values(array_filter($ids, fn($i) => !isset($movable[$i])));
+    if ($bad && $reqFixed !== array_values(array_intersect($curFixed, $reqFixed))) roles_deny($actor, 'Rollen sortieren', 'Rollen über deinem Rang und feste Rollen (Admin, SuperAdmin, Standardrolle) bleiben an ihrem Platz.');
+    rsort($posList);
+    $db = site_db(); $n = 0;
+    $db->beginTransaction();
+    try {
+        $up = $db->prepare('UPDATE roles SET position = ? WHERE id = ?');
+        foreach ($wantOrder as $i => $id) if ((int)$movable[$id]['position'] !== $posList[$i]) { $up->execute([$posList[$i], $id]); $n++; }
+        $db->commit();
+    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+    if ($n) {
+        audit('Rollen neu sortiert', $n . ' Rollen verschoben', 'security', $actor);
+        foreach (array_map('intval', $db->query('SELECT DISTINCT user_id FROM user_roles')->fetchAll(PDO::FETCH_COLUMN)) as $u) roles_sync_compat($u);
+    }
+    return $n;
+}
+/** eine Rolle eins hoch (-1) oder runter (+1) – für Tastatur/Knöpfe */
+function roles_move(array $actor, int $rid, int $dir): int {
+    $ids = array_map(fn($r) => (int)$r['id'], roles_all());
+    $movable = array_values(array_filter($ids, function ($i) use ($actor) { $r = role_row($i); return $r && !role_is_fixed($r) && !role_is_super($r) && roles_manage_why($actor, $r) === ''; }));
+    $k = array_search($rid, $movable, true);
+    if ($k === false) { $r = role_row($rid); roles_assert_actor($actor, 'Rollen sortieren'); roles_deny($actor, 'Rolle „' . ($r['name'] ?? '#' . $rid) . '“ verschieben', 'Diese Rolle kannst du nicht verschieben.'); }
+    $j = $k + ($dir < 0 ? -1 : 1);
+    if ($j < 0 || $j >= count($movable)) return 0;
+    [$movable[$k], $movable[$j]] = [$movable[$j], $movable[$k]];
+    return roles_reorder($actor, $movable);
+}
+
+// ---------------------------------------------------------------- Mitglieder
+
+/** Rolle vergeben. $ctx = ['via' => 'web'|'api'|'app'|'bot', 'stepup' => bool (frische Bestätigung, nur Zentrale)] */
+function roles_assign(array $actor, int $uid, int $rid, array $ctx = []): string {
+    $r = role_row($rid); $t = user_load($uid);
+    if (!$r || !$t) throw new RoleDenied('Konto oder Rolle nicht gefunden.');
+    if (empty($actor['id'])) throw new RoleDenied('Bitte anmelden.');
+    if ($w = roles_assign_why($actor, $t, $r, $ctx)) roles_deny($actor, 'Rolle „' . $r['name'] . '“ an @' . $t['username'], $w);
+    $db = site_db();
+    $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id, added_by) VALUES (?, ?, ?)')->execute([$uid, $rid, (int)$actor['id']]);
+    roles_sync_compat($uid);
+    audit('Rolle vergeben', $r['name'] . ' → @' . $t['username'], role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
+    return 'Rolle „' . $r['name'] . '“ an ' . user_label($t) . ' vergeben.';
+}
+
+/** Rolle entziehen */
+function roles_remove(array $actor, int $uid, int $rid, array $ctx = []): string {
+    $r = role_row($rid); $t = user_load($uid);
+    if (!$r || !$t) throw new RoleDenied('Konto oder Rolle nicht gefunden.');
+    if (empty($actor['id'])) throw new RoleDenied('Bitte anmelden.');
+    $what = 'Rolle „' . $r['name'] . '“ von @' . $t['username'] . ' entziehen';
+    if (role_kind($r) === 'verwaltet') roles_deny($actor, $what, 'Diese Rolle wird automatisch verwaltet und kann nicht von Hand entzogen werden.');
+    if ($w = roles_manage_why($actor, $r)) roles_deny($actor, $what, $w);
+    $self = (int)$t['id'] === (int)$actor['id'];
+    $owner = roles_owner_id();
+    if ((int)$t['id'] === $owner && (int)$r['is_system']) roles_deny($actor, $what, 'Die Besitzerin behält immer ihre Admin-Rolle.');
+    if (!$self && ($w = roles_user_why($actor, $t))) roles_deny($actor, $what, $w);
+    if (role_is_super($r)) {
+        if (($ctx['via'] ?? 'web') !== 'web') roles_deny($actor, $what, 'SuperAdmin entzieht die Besitzerin nur in der Zentrale – nie über App, API oder Bot.');
+        if (empty($ctx['stepup'])) roles_deny($actor, $what, 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).');
+    }
+    if ($rid === roles_default_id()) throw new RoleDenied('Die Standardrolle kann man niemandem entziehen.');
+    if (role_kind($r) === 'normal' && in_array((int)$t['id'], roles_sole_holders($rid), true)) throw new RoleDenied('Das ist die einzige Rolle dieses Kontos – bitte erst eine andere geben.');
+    if ((int)$r['is_system'] && role_kind($r) === 'normal' && !empty($t['active'])) {
+        $others = array_filter(roles_user_rows($uid), fn($x) => (int)$x['is_system'] && role_kind($x) === 'normal' && (int)$x['id'] !== $rid);
+        if (!$others && roles_admins_left($uid) === 0) throw new RoleDenied('Es muss mindestens ein aktiver Administrator bleiben.');
+    }
+    site_db()->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, $rid]);
+    roles_sync_compat($uid);
+    if (!$self && role_permissions($rid, (bool)$r['is_system'])) user_bump_sessions($uid);   // Rechte weg → neu anmelden
+    audit('Rolle entzogen', $r['name'] . ' ← @' . $t['username'], role_is_super($r) ? 'security' : roles_audit_level($r), $actor);
+    return 'Rolle „' . $r['name'] . '“ von ' . user_label($t) . ' entfernt.';
+}
+
+/** Mitglied-Liste einer Rolle */
+function roles_members(int $rid, string $q = '', int $limit = 200): array {
+    $sql = 'SELECT u.id, u.username, u.display_name, u.active, ur.added_at FROM user_roles ur JOIN users u ON u.id = ur.user_id WHERE ur.role_id = ?';
+    $args = [$rid];
+    if ($q !== '') { $sql .= ' AND (u.username LIKE ? OR u.display_name LIKE ?)'; $args[] = '%' . $q . '%'; $args[] = '%' . $q . '%'; }
+    $st = site_db()->prepare($sql . ' ORDER BY u.username LIMIT ' . max(1, min(1000, $limit)));
+    $st->execute($args);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
+// ---------------------------------------------------------------- Farbrolle selbst wählen (Profil)
+
+function roles_self_color_on(): bool { return setting('roles_self_color', '0') === '1'; }
+/** Konto wählt seine Farbrolle selbst (0 = keine) – nur Farbrollen, nur mit Einstellung */
+function roles_self_color(int $uid, int $rid): string {
+    if (!roles_self_color_on()) throw new RoleDenied('Farbrollen wählen ist auf dieser Webseite ausgeschaltet.');
+    $r = $rid ? role_row($rid) : null;
+    if ($rid && (!$r || role_kind($r) !== 'farbe')) throw new RoleDenied('Das ist keine Farbrolle.');
+    $db = site_db();
+    $db->prepare("DELETE FROM user_roles WHERE user_id = ? AND role_id IN (SELECT id FROM roles WHERE kind = 'farbe')")->execute([$uid]);
+    if ($r) $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id, added_by) VALUES (?, ?, ?)')->execute([$uid, $rid, $uid]);
+    audit('Farbrolle gewählt', $r ? $r['name'] : 'keine', 'info', user_load($uid));
+    return $r ? 'Farbe „' . $r['name'] . '“ gewählt.' : 'Farbrolle entfernt.';
+}
+function roles_color_choices(): array { return site_db()->query("SELECT id, name, color FROM roles WHERE kind = 'farbe' ORDER BY position DESC, id")->fetchAll(PDO::FETCH_ASSOC); }
+
+// ---------------------------------------------------------------- Verwaltete Rollen (Integrationen)
+
+/** Soll-Stand je verwalteter Rolle: true/false, null = Quelle nicht lesbar (dann nichts ändern) */
+function roles_managed_state(int $uid): array {
+    $out = [];
+    $vrc = null;
+    try { require_once APP_ROOT . '/inc/modules/me.php'; $vrc = me_vrc($uid); } catch (Throwable $e) { $vrc = null; }
+    $out['vrchat'] = $vrc === null ? null : $vrc !== [];
+    try { require_once APP_ROOT . '/inc/modules/botsso.php'; $out['verified18'] = botsso_verified18(['id' => $uid], true); } catch (Throwable $e) { $out['verified18'] = null; }
+    $tags = null;
+    if ($vrc) { try { require_once APP_ROOT . '/inc/modules/nexuslic.php'; $tags = nl_tags_for((string)$vrc['id']); } catch (Throwable $e) { $tags = null; } }
+    elseif ($vrc === []) $tags = [];
+    $out['supporter'] = $tags === null ? null : (bool)array_intersect(['supporter', 'og'], $tags);
+    $cr = null;
+    try {
+        $st = site_db()->prepare('SELECT enabled FROM creator_pages WHERE user_id = ?'); $st->execute([$uid]); $cr = (int)$st->fetchColumn() === 1; $st->closeCursor();
+        if ($cr && user_pref($uid, 'creator_ban') === '1') $cr = false;
+    } catch (Throwable $e) { $cr = false; }   // ohne Creator-Tabelle: keine Creator-Seite
+    $out['creator'] = $tags === null ? ($cr ?: null) : ($cr || in_array('creator', $tags, true));
+    return $out;
+}
+
+/** verwaltete Rollen eines Kontos abgleichen (beim Login und in der Aufgabe „roles“) → Anzahl Änderungen */
+function roles_sync_managed(int $uid, ?array $state = null): int {
+    $state = $state ?? roles_managed_state($uid);
+    $db = site_db(); $n = 0; $sys = ['id' => null, 'username' => 'system'];
+    $have = array_flip(array_map(fn($r) => (int)$r['id'], roles_user_rows($uid)));
+    foreach (ROLE_MANAGED as $slug => [$src]) {
+        $r = role_by_slug($slug);
+        if (!$r || role_kind($r) !== 'verwaltet' || !array_key_exists($slug, $state) || $state[$slug] === null) continue;
+        $on = (bool)$state[$slug]; $is = isset($have[(int)$r['id']]);
+        if ($on && !$is) { $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$uid, (int)$r['id']]); $n++; audit('Verwaltete Rolle vergeben', $r['name'] . ' → #' . $uid . ' (' . $src . ')', 'info', $sys); }
+        if (!$on && $is) { $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]); $n++; audit('Verwaltete Rolle entzogen', $r['name'] . ' ← #' . $uid . ' (' . $src . ')', 'info', $sys); }
+    }
+    if ($n) roles_sync_compat($uid);
+    return $n;
+}
+/** alle aktiven Konten abgleichen (Aufgabe „roles“) */
+function roles_sync_managed_all(): string {
+    $n = 0; $c = 0; $t0 = microtime(true);
+    foreach (site_db()->query('SELECT id FROM users WHERE active = 1 ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $uid) {
+        try { $n += roles_sync_managed((int)$uid); $c++; } catch (Throwable $e) { error_log('roles_sync_managed: ' . $e->getMessage()); }
+        if (microtime(true) - $t0 > 50) break;
+    }
+    return $c . ' Konten geprüft, ' . $n . ' Änderungen.';
+}
