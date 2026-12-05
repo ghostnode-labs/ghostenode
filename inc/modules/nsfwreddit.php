@@ -92,7 +92,7 @@ function nsfw_reddit_cfg_save(int $uid, string $subsJson, string $block): array 
         if (!isset(NSFW_REDDIT_SORTS[$sort])) throw new NsfwError('Ungültige Sortierung für r/' . $n . '.');
         $subs[strtolower($n)] = ['name' => $n, 'sort' => $sort, 'nsfw_only' => !empty($s['nsfw_only'])];
     }
-    $words = array_slice(array_values(array_unique(array_filter(array_map('nsfw_norm_tag', preg_split('/[\n,]+/u', $block) ?: []), 'strlen'))), 0, 200);
+    $words = array_slice(array_values(array_unique(array_filter(array_map(fn($w) => nsfw_norm_tag(trim($w)), preg_split('/[\n,]+/u', $block) ?: []), 'strlen'))), 0, 200);
     $c = ['subs' => array_values($subs), 'block' => $words];
     set_setting('nsfw_reddit_' . $uid, json_encode($c, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     audit('NSFW-Galerie: Reddit-Einstellungen gespeichert', count($subs) . ' Subreddits, ' . count($words) . ' Sperrwörter');
