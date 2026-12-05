@@ -354,7 +354,7 @@ function roles_create(array $actor, array $in): int {
     $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 40);
     if ($name === '') throw new RoleDenied('Bitte einen Rollennamen eingeben.');
     if (!roles_name_free($name)) throw new RoleDenied('Diese Rolle gibt es schon.');
-    $kind = in_array($in['kind'] ?? 'normal', ['normal', 'trenner', 'farbe'], true) ? (string)$in['kind'] : 'normal';
+    $kind = (string)($in['kind'] ?? 'normal'); if (!in_array($kind, ['normal', 'trenner', 'farbe'], true)) $kind = 'normal';
     [$color] = roles_color_fix((string)($in['color'] ?? '#bd93f9'));
     $def = role_row(roles_default_id());
     $pos = ($def ? (int)$def['position'] : 0) + 1;

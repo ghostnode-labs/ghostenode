@@ -33,6 +33,7 @@ require_once __DIR__ . '/inc/admin/logs_tab.php';
 require_once __DIR__ . '/inc/admin/dns_tab.php';   // 🌐 DNS: eigene Nameserver ns1/ns2 (Aufträge an den Server-Agent, Recht system.manage + Superuser)
 require_once __DIR__ . '/inc/admin/mcp_tab.php';   // 🧠 MCP-Zugänge (Tokens für KI-Clients → Obsidian-Vault; nur Superuser)
 require_once __DIR__ . '/inc/admin/admindev_tab.php';   // 📱 Admin-Geräte (GhostNode Admin-App: Handy + Uhr; ausstellen nur Superuser)   // 9.6: 📋 Ereignis-Log, 🧾 Audit-Log (audit.view), 📣 Logs → Discord (system.manage)
+require_once __DIR__ . '/inc/admin/roles_tab.php';   // 🛡️ Rollen wie bei Discord: mehrere Rollen, Rangfolge, Editor (Regeln: inc/core/roles.php)
 require_once __DIR__ . '/inc/admin/nav.php';      // Aufbau wie die VRC-Nexus-App: Menü-Gruppen (eine Tabelle), Schnellinfo rechts
 require_once __DIR__ . '/inc/core/accounts.php';
 acc_schema();
@@ -222,7 +223,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'sv_fw_open' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS + ROLES_ADMIN_ACTIONS;
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
@@ -233,9 +234,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $msg = '';
     $i_am_admin = !empty($me['role_is_system']);
-    /** Nicht-Admins dürfen keine Administratoren bearbeiten und niemanden zum Administrator machen */
-    $assert_can_touch = function (array $target) use ($i_am_admin) {
-        if (!$i_am_admin && !empty($target['role_is_system'])) throw new InvalidArgumentException('Administratoren kann nur ein Administrator ändern.');
+    /** Rangfolge (inc/core/roles.php): Konten mit gleich hoher oder höherer Rolle und die Besitzerin bearbeitet niemand sonst (sich selbst ja) */
+    $assert_can_touch = function (array $target) use ($me) {
+        if ((int)$target['id'] === (int)$me['id']) return;
+        if ($w = roles_user_why($me, $target)) roles_deny($me, 'Konto @' . $target['username'] . ' bearbeiten', $w);
     };
     /** Rechte, die jemand vergeben darf: nur eigene (Admins: alle). Rechte, die man selbst nicht hat, bleiben unverändert. */
     $merge_perms = function (array $wanted, array $existing) use ($me, $i_am_admin): array {
@@ -250,11 +252,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $st->execute([$rid]);
         return $st->fetch() ?: null;
     };
-    $admins_left = function (?int $except = null) use ($db): int {
-        $st = $db->prepare('SELECT COUNT(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE r.is_system = 1 AND u.active = 1' . ($except ? ' AND u.id <> ?' : ''));
-        $st->execute($except ? [$except] : []);
-        return (int)$st->fetchColumn();
-    };
+    $admins_left = function (?int $except = null): int { return roles_admins_left((int)$except); };   // über alle Rollen (user_roles)
 
     try {
         if (isset($perm_for[$act]) && strpos($act, 'nx_') === 0) { $msg = admin_nexus_post($act, $_POST); $act = '__done'; }
@@ -280,7 +278,9 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (Superuser-Prüfung in admin_mcp_post)
         if (isset($perm_for[$act]) && ext_module_for_action($act) !== null) { $msg = admin_ext_post($act, $_POST); $act = '__done'; }   // 9.6: Zusatzmodule
         if (isset(PLIM_ADMIN_ACTIONS[$act])) { $msg = admin_plim_post($act, $_POST); $act = '__done'; }   // 9.6: Panel-Grenzen je Rolle (Server-Bereich)
-        if (isset(MSTDN_ADMIN_ACTIONS[$act])) { $msg = admin_mstdn_post($act, $_POST); $act = '__done'; }   // 9.6: Mastodon (Rollen, Altersfrage, Sperrliste)
+        if (isset(MSTDN_ADMIN_ACTIONS[$act])) { $msg = admin_mstdn_post($act, $_POST); $act = '__done'; }
+        if (isset(ROLES_ADMIN_ACTIONS[$act])) { $msg = admin_roles_post($act, $_POST); $act = '__done'; }
+        if ($act === 'rl_selfcolor') { if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.'); $msg = roles_self_color((int)$me['id'], (int)($_POST['self_color'] ?? 0)); $act = '__done'; }   // Farbrolle selbst wählen (Mein Konto)   // 🛡️ Rollen (Rangfolge-Regeln in inc/core/roles.php)   // 9.6: Mastodon (Rollen, Altersfrage, Sperrliste)
         if (isset(C93_ADMIN_ACTIONS[$act])) { $msg = admin_c93_post($act, $_POST); $act = '__done'; }   // Rechte je Aktion in admin_c93_post
         switch ($act) {
             case 'logout':
@@ -484,6 +484,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'preview_start':
                 $r = $role_row((int)($_POST['id'] ?? 0));
                 if (!$r) break;
+                if (!in_array((int)$r['id'], $me['role_ids'] ?? [], true) && roles_manage_why($me, $r) !== '') roles_deny($me, 'Ansicht als „' . $r['name'] . '“', 'Ansicht nur für eigene Rollen oder Rollen unter deinem Rang.');
                 $_SESSION['auth']['preview'] = (int)$r['id'];
                 audit('Ansicht als Rolle', $r['name']);
                 header('Location: dashboard.php');
@@ -510,11 +511,13 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $display = mb_substr(trim($_POST['display_name'] ?? ''), 0, 60);
                 $note = mb_substr(trim($_POST['note'] ?? ''), 0, 200);
                 $pw = (string)($_POST['password'] ?? '');
-                $rst = $db->prepare('SELECT is_system FROM roles WHERE id = ?');
-                $rst->execute([$role]);
-                $role_system = $rst->fetchColumn();
-                if ($role_system === false) throw new InvalidArgumentException('Bitte eine Rolle wählen.');
-                if ($role_system && !$i_am_admin) throw new InvalidArgumentException('Nur Administratoren dürfen die Administrator-Rolle vergeben.');
+                // Rollen bestehender Konten ändern sich nur über die Rollen-Chips (user_role_add/_remove); neue Konten bekommen EINE Startrolle
+                if (!$uid) {
+                    $nr = $role_row($role);
+                    if (!$nr) throw new InvalidArgumentException('Bitte eine Rolle wählen.');
+                    if (role_kind($nr) !== 'normal') throw new InvalidArgumentException('Startrolle muss eine normale Rolle sein.');
+                    if ($w = roles_assign_why($me, ['id' => 0, 'username' => ''], $nr, admin_roles_ctx())) roles_deny($me, 'Neues Konto mit Rolle „' . $nr['name'] . '“', $w);
+                }
                 $expires = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['expires_at'] ?? '') ? $_POST['expires_at'] . ' 23:59:59' : null;
                 $must = !empty($_POST['must_change_pw']) ? 1 : 0;
                 if (!preg_match('/^[\p{L}\p{N}_.\-]{3,32}$/u', $username)) throw new InvalidArgumentException('Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _ . -).');
@@ -529,8 +532,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!$was) throw new InvalidArgumentException('Benutzer nicht gefunden.');
                     $assert_can_touch($was);
                     if ($active && !$was['active'] && ban_user_banned($uid)) throw new InvalidArgumentException('Dieses Konto ist gebannt bzw. gesperrt – bitte in „🚫 Banne“ aufheben.');   // 9.6
-                    if ($was['role_is_system'] && $was['active'] && (!$role_system || !$active) && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
-                    $db->prepare('UPDATE users SET username = ?, display_name = ?, role_id = ?, active = ?, note = ?, expires_at = ?, must_change_pw = ? WHERE id = ?')->execute([$username, $display, $role, $active, $note, $expires, $must, $uid]);
+                    if ($was['role_is_system'] && $was['active'] && !$active && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
+                    if ($uid === roles_owner_id() && !$active) throw new InvalidArgumentException('Das Konto der Besitzerin bleibt aktiv.');
+                    $db->prepare('UPDATE users SET username = ?, display_name = ?, active = ?, note = ?, expires_at = ?, must_change_pw = ? WHERE id = ?')->execute([$username, $display, $active, $note, $expires, $must, $uid]);
+                    $role = (int)$was['role_id'];
                     if ($pw !== '') {
                         if ($e = auth_validate_password($pw, $pw, $username)) throw new InvalidArgumentException($e);
                         $db->prepare("UPDATE users SET password_hash = ?, password_changed = datetime('now','localtime') WHERE id = ?")->execute([password_hash($pw, PASSWORD_DEFAULT), $uid]);
@@ -542,7 +547,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid);   // neu anmelden lassen
                     if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));
-                    audit('Benutzer geändert', $username . ' · Rolle #' . $role . ($active ? '' : ' · deaktiviert') . ($pw !== '' ? ' · Passwort neu gesetzt' : ''), 'security');
+                    audit('Benutzer geändert', $username . ($active ? '' : ' · deaktiviert') . ($pw !== '' ? ' · Passwort neu gesetzt' : ''), 'security');
                     $msg = 'Benutzer „' . $username . '“ gespeichert.';
                 } else {
                     if ($e = auth_validate_password($pw, $pw, $username)) throw new InvalidArgumentException($e);
@@ -597,13 +602,10 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             break;
                         case 'logout': if (!$self) user_bump_sessions($uid); break;
                         case 'must_change': $db->prepare('UPDATE users SET must_change_pw = 1 WHERE id = ?')->execute([$uid]); break;
-                        case 'role':
-                            $nr = $role_row((int)($_POST['role_id'] ?? 0));
-                            if (!$nr) throw new InvalidArgumentException('Bitte eine Rolle wählen.');
-                            if ($nr['is_system'] && !$i_am_admin) throw new InvalidArgumentException('Nur Administratoren dürfen die Administrator-Rolle vergeben.');
-                            if ($u['role_is_system'] && !$nr['is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
-                            $db->prepare('UPDATE users SET role_id = ? WHERE id = ?')->execute([$nr['id'], $uid]);
-                            if (!$self) user_bump_sessions($uid);
+                        case 'role':   // Rolle HINZUFÜGEN (mehrere Rollen je Konto; Regeln in roles_assign)
+                            if (!can('roles.manage')) throw new InvalidArgumentException('Rollen vergeben braucht das Recht „Rollen verwalten“.');
+                            if (in_array((int)($_POST['role_id'] ?? 0), $u['role_ids'] ?? [], true)) continue 2;
+                            roles_assign($me, $uid, (int)($_POST['role_id'] ?? 0), admin_roles_ctx());
                             break;
                         case 'expire':
                             $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['date'] ?? '') ? $_POST['date'] . ' 23:59:59' : null;
@@ -620,7 +622,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $done++;
                 }
                 $db->commit();
-                $labels = ['activate' => 'aktiviert', 'deactivate' => 'deaktiviert', 'logout' => 'abgemeldet', 'must_change' => 'müssen Passwort ändern', 'role' => 'Rolle geändert', 'expire' => 'Ablaufdatum gesetzt', 'delete' => 'gelöscht'];
+                $labels = ['activate' => 'aktiviert', 'deactivate' => 'deaktiviert', 'logout' => 'abgemeldet', 'must_change' => 'müssen Passwort ändern', 'role' => 'Rolle hinzugefügt', 'expire' => 'Ablaufdatum gesetzt', 'delete' => 'gelöscht'];
                 audit('Sammelaktion Benutzer', $done . ' × ' . ($labels[$op] ?? $op), 'security');
                 $msg = $done . ' Benutzer: ' . ($labels[$op] ?? $op) . '.';
                 break;
@@ -637,74 +639,31 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
 
             // ----- Rollen -----
-            case 'role_save':
+            case 'role_save':   // ältere Formulare: über die neuen Regeln (inc/core/roles.php)
                 $rid = (int)($_POST['id'] ?? 0);
-                $name = mb_substr(trim($_POST['name'] ?? ''), 0, 40);
-                if ($name === '') throw new InvalidArgumentException('Bitte einen Rollennamen eingeben.');
-                $color = preg_match('/^#[0-9a-f]{6}$/i', $_POST['color'] ?? '') ? $_POST['color'] : '#38d5e6';
-                $desc = mb_substr(trim($_POST['description'] ?? ''), 0, 200);
-                $prev = $rid ? role_permissions($rid) : [];
-                $perms = $merge_perms((array)($_POST['perms'] ?? []), $prev);
-                $dupe = $db->prepare('SELECT id FROM roles WHERE name = ? COLLATE NOCASE AND id <> ?');
-                $dupe->execute([$name, $rid]);
-                if ($dupe->fetchColumn()) throw new InvalidArgumentException('Diese Rolle gibt es schon.');
-                $db->beginTransaction();
-                if ($rid) {
-                    $db->prepare('UPDATE roles SET name = ?, color = ?, description = ? WHERE id = ?')->execute([$name, $color, $desc, $rid]);
-                } else {
-                    $db->prepare('INSERT INTO roles (name, color, description) VALUES (?, ?, ?)')->execute([$name, $color, $desc]);
-                    $rid = (int)$db->lastInsertId();
-                }
-                $sys = (int)$db->query('SELECT is_system FROM roles WHERE id = ' . $rid)->fetchColumn();
-                if (!$sys) {
-                    $db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]);
-                    $ins = $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)');
-                    foreach ($perms as $p) $ins->execute([$rid, $p]);
-                }
-                $db->commit();
-                audit('Rolle gespeichert', $name . ($sys ? '' : ' · ' . count($perms) . ' Rechte'), 'security');
-                $msg = 'Rolle „' . $name . '“ gespeichert.';
+                if (!$rid) { $rid = roles_create($me, ['name' => (string)($_POST['name'] ?? ''), 'color' => (string)($_POST['color'] ?? ''), 'description' => (string)($_POST['description'] ?? '')]); $msg = 'Rolle angelegt.'; break; }
+                $msg = roles_update($me, $rid, ['name' => (string)($_POST['name'] ?? ''), 'color' => (string)($_POST['color'] ?? ''), 'description' => (string)($_POST['description'] ?? '')]);
+                $rr = $role_row($rid);
+                if ($rr && !$rr['is_system'] && role_kind($rr) === 'normal') roles_set_perms($me, $rid, (array)($_POST['perms'] ?? []));
                 break;
 
             case 'role_copy':
-                $r = $role_row((int)($_POST['id'] ?? 0));
-                if (!$r) break;
-                $name = mb_substr($r['name'] . ' (Kopie)', 0, 40);
-                for ($n = 2; $db->query('SELECT COUNT(*) FROM roles WHERE name = ' . $db->quote($name))->fetchColumn(); $n++) $name = mb_substr($r['name'] . ' (Kopie ' . $n . ')', 0, 40);
-                $db->beginTransaction();
-                $db->prepare('INSERT INTO roles (name, color, description) VALUES (?, ?, ?)')->execute([$name, $r['color'], $r['description']]);
-                $nid = (int)$db->lastInsertId();
-                $ins = $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)');
-                foreach ($merge_perms(role_permissions((int)$r['id'], (bool)$r['is_system']), []) as $p) $ins->execute([$nid, $p]);
-                $db->commit();
-                audit('Rolle kopiert', $r['name'] . ' → ' . $name, 'security');
-                $msg = 'Rolle „' . $name . '“ angelegt.';
+                roles_duplicate($me, (int)($_POST['id'] ?? 0));
+                $msg = 'Rolle kopiert.';
                 break;
 
             case 'matrix_save':
-                $grid = (array)($_POST['m'] ?? []);
-                $db->beginTransaction();
-                $n = 0;
-                foreach ($db->query('SELECT * FROM roles WHERE is_system = 0')->fetchAll() as $r) {
-                    $rid = (int)$r['id'];
-                    if (!isset($_POST['present'][$rid])) continue;
-                    $perms = $merge_perms(array_keys((array)($grid[$rid] ?? [])), role_permissions($rid));
-                    $db->prepare('DELETE FROM role_permissions WHERE role_id = ?')->execute([$rid]);
-                    $ins = $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)');
-                    foreach ($perms as $p) $ins->execute([$rid, $p]);
-                    $n++;
-                }
-                $db->commit();
-                audit('Rechte-Matrix gespeichert', $n . ' Rollen', 'security');
-                $msg = 'Rechte-Matrix gespeichert.';
+                $grid = (array)($_POST['m'] ?? []); $n = 0;
+                foreach (array_keys((array)($_POST['present'] ?? [])) as $rid) { roles_set_perms($me, (int)$rid, array_keys((array)($grid[$rid] ?? []))); $n++; }
+                $msg = $n . ' Rollen gespeichert.';
                 break;
 
             // ----- Einladungen -----
             case 'invite_create':
                 $r = $role_row((int)($_POST['role_id'] ?? 0));
                 if (!$r) throw new InvalidArgumentException('Bitte eine Rolle wählen.');
-                if ($r['is_system'] && !$i_am_admin) throw new InvalidArgumentException('Nur Administratoren dürfen in die Administrator-Rolle einladen.');
-                if (!$i_am_admin && array_diff(role_permissions((int)$r['id']), $me['permissions'])) throw new InvalidArgumentException('Diese Rolle hat Rechte, die du selbst nicht hast.');
+                if (role_kind($r) !== 'normal') throw new InvalidArgumentException('Einladungen nur mit einer normalen Rolle.');
+                if ($w = roles_assign_why($me, ['id' => 0, 'username' => ''], $r, admin_roles_ctx())) roles_deny($me, 'Einladung mit Rolle „' . $r['name'] . '“', $w);
                 $code = invite_new((int)$r['id'], (int)($_POST['max_uses'] ?? 1), (int)($_POST['days'] ?? 7), mb_substr(trim($_POST['note'] ?? ''), 0, 120), $me['username']);
                 audit('Einladung erstellt', $code . ' · Rolle ' . $r['name'], 'security');
                 header('Location: admin.php?tab=invites&new=' . $code);
@@ -767,14 +726,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
 
             case 'role_delete':
-                $rid = (int)($_POST['id'] ?? 0);
-                $r = $db->query('SELECT * FROM roles WHERE id = ' . $rid)->fetch();
-                if (!$r) break;
-                if ($r['is_system']) throw new InvalidArgumentException('Die Administrator-Rolle kann nicht gelöscht werden.');
-                if ((int)$db->query('SELECT COUNT(*) FROM users WHERE role_id = ' . $rid)->fetchColumn()) throw new InvalidArgumentException('Der Rolle sind noch Benutzer zugeordnet – bitte erst umstellen.');
-                $db->prepare('DELETE FROM roles WHERE id = ?')->execute([$rid]);
-                audit('Rolle gelöscht', $r['name'], 'security');
-                $msg = 'Rolle „' . $r['name'] . '“ gelöscht.';
+                $msg = roles_delete($me, (int)($_POST['id'] ?? 0));
                 break;
 
             // ----- System -----
@@ -1021,7 +973,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
         }
         // Admin-App: wer kein Admin mehr ist (Rolle/Rechte geändert, deaktiviert, gelöscht), verliert sofort alle Geräteschlüssel
-        if (in_array($_POST['action'] ?? '', ['user_save', 'user_delete', 'user_bulk', 'role_save', 'role_delete', 'role_copy', 'matrix_save'], true)) adm_sweep('Rechte geändert');
+        if (in_array($_POST['action'] ?? '', ['user_save', 'user_delete', 'user_bulk', 'role_save', 'role_delete', 'role_copy', 'matrix_save', 'rl_save', 'rl_delete', 'rl_member_remove', 'user_role_remove', 'rl_copyperms', 'rl_reorder', 'rl_move'], true)) adm_sweep('Rechte geändert');
     } catch (InvalidArgumentException $e) {
         if ($db->inTransaction()) $db->rollBack();
         header('Location: admin.php?tab=' . urlencode($tab) . (isset($_POST['back_user']) ? '&user=' . (int)$_POST['back_user'] : '') . (isset($_POST['back_q']) && preg_match('/^[a-z0-9&=_.-]{1,120}$/i', (string)$_POST['back_q']) ? '&' . $_POST['back_q'] : '') . '&error=' . urlencode($e->getMessage()));
@@ -1103,7 +1055,8 @@ if ($mode === 'panel') {
     $wa_ids = array_flip(webauthn_user_ids());   // 9.7: Konten mit Passkey/Sicherheitsschlüssel (zählen als 2FA)
     $has2 = function (array $u) use ($wa_ids): bool { return (string)($u['totp_secret'] ?? '') !== '' || isset($wa_ids[(int)$u['id']]); };
     $lvl_badge = function (array $u): string { $b = sec_badge($u); return $b === '' ? '' : '<span class="bdg ok" title="Sicherheitsstufe ' . e(SEC_LEVELS[sec_level($u)][0]) . '">' . $b . '</span>'; };
-    $roles = $db->query('SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id) AS user_count FROM roles r ORDER BY r.is_system DESC, r.id')->fetchAll();
+    $roles = $db->query('SELECT r.*, (SELECT COUNT(*) FROM user_roles ur WHERE ur.role_id = r.id) AS user_count FROM roles r ORDER BY r.position DESC, r.id')->fetchAll();
+    $roles_start = array_values(array_filter($roles, fn($r) => role_kind($r) === 'normal' && roles_assign_why($me, ['id' => 0, 'username' => ''], $r, ['via' => 'web']) === ''));   // vergebbare Startrollen
     $settings = site_settings();
     $flash = $_GET['msg'] ?? '';
     $flash_err = $_GET['error'] ?? '';
@@ -1149,7 +1102,8 @@ if ($mode === 'panel') {
                                     (SELECT COUNT(*) FROM user_sessions s WHERE s.user_id = u.id) AS session_count,
                                     (SELECT MAX(last_seen) FROM user_sessions s WHERE s.user_id = u.id) AS last_seen,
                                     EXISTS (SELECT 1 FROM user_sessions s WHERE s.user_id = u.id AND s.last_seen > datetime('now','localtime','-15 minutes')) AS online
-                             FROM users u JOIN roles r ON r.id = u.role_id ORDER BY r.is_system DESC, u.username")->fetchAll();
+                             FROM users u JOIN roles r ON r.id = u.role_id ORDER BY r.is_system DESC, r.position DESC, u.username")->fetchAll();
+        $user_roles = roles_rows_for(array_column($users, 'id'));   // alle Rollen je Konto (höchste zuerst)
     }
     $can_um = can('users.manage');
     if ($tab === 'users' && ($detail_id = (int)($_GET['user'] ?? 0))) {
@@ -1320,6 +1274,7 @@ function bytes(int $b): string {
     <?php echo emoji_favicon('⚙️'); ?>
     <link rel="stylesheet" href="assets/css/hud.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/hud.css'); ?>">
     <link rel="stylesheet" href="assets/css/admin.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/admin.css'); ?>">
+    <link rel="stylesheet" href="assets/css/roles.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/roles.css'); ?>">
 </head>
 <body class="<?php echo $mode === 'panel' ? 'panel-mode gna-app' . ($nav_mini ? ' gna-mini' : '') . ($info_off ? ' gna-noinfo' : '') : 'gate-mode'; ?>">
 
@@ -1577,8 +1532,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <?php echo avatar($dd, 'xl'); ?>
                 <div>
                     <b><?php echo e(user_label($dd)); ?></b>
-                    <small>@<?php echo e($dd['username']); ?> · <span style="color: <?php echo e($dd['role_color']); ?>; --rc: <?php echo e($dd['role_color']); ?>;"><?php echo e($dd['role_name']); ?></span> · <?php echo $dd['active'] ? '<span class="dot-ok">aktiv</span>' : '<span class="dot-off">deaktiviert</span>'; ?></small>
+                    <small>@<?php echo e($dd['username']); ?> · <?php echo $dd['active'] ? '<span class="dot-ok">aktiv</span>' : '<span class="dot-off">deaktiviert</span>'; ?></small>
                     <small>dabei seit <?php echo e(date('d.m.Y', strtotime($dd['created_at']))); ?> · Passwort geändert <?php echo e(ago($dd['password_changed'])); ?><?php echo $dd['invited_by'] ? ' · eingeladen von ' . e($dd['invited_by']) : ''; ?></small>
+                    <?php echo admin_roles_chips($me, $dd, $dd['roles'] ?? [], can('roles.manage')); ?>
                     <div class="badges">
                         <?php echo $has2($dd) ? '<span class="bdg ok">🔐 2FA aktiv</span>' : '<span class="bdg">🔓 ohne 2FA</span>'; ?><?php echo $lvl_badge($dd); ?>
                         <?php if ($dd['must_change_pw']): ?><span class="bdg warn">🔑 muss Passwort ändern</span><?php endif; ?>
@@ -1587,7 +1543,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     </div>
                 </div>
                 <div class="ud-actions">
-                    <?php if ($can_um && ($dd['role_is_system'] ? !empty($me['role_is_system']) : true)): ?>
+                    <?php if ($can_um && ((int)$dd['id'] === (int)$me['id'] || roles_user_why($me, $dd) === '')): ?>
                         <button type="button" class="btn btn-sm btn-gold" data-user-edit="<?php echo e(json_encode(['id' => $dd['id'], 'username' => $dd['username'], 'display_name' => $dd['display_name'], 'role_id' => $dd['role_id'], 'active' => $dd['active'], 'note' => $dd['note'], 'expires_at' => $dd['expires_at'] ? substr($dd['expires_at'], 0, 10) : '', 'must_change_pw' => $dd['must_change_pw']])); ?>">✎ Bearbeiten</button>
                     <?php endif; ?>
                     <?php if (can('security.manage') && $has2($dd)): ?>
@@ -1639,9 +1595,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <b id="bulkN">0</b> ausgewählt:
                 <select name="op" id="bulkOp">
                     <option value="activate">✓ aktivieren</option><option value="deactivate">⦸ deaktivieren</option><option value="logout">⏻ abmelden</option>
-                    <option value="must_change">🔑 Passwortwechsel erzwingen</option><option value="role">🛡️ Rolle ändern …</option><option value="expire">⌛ Ablaufdatum setzen …</option><option value="delete">✕ löschen</option>
+                    <option value="must_change">🔑 Passwortwechsel erzwingen</option><option value="role">🛡️ Rolle hinzufügen …</option><option value="expire">⌛ Ablaufdatum setzen …</option><option value="delete">✕ löschen</option>
                 </select>
-                <select name="role_id" id="bulkRole" hidden><?php foreach ($roles as $r): if ($r['is_system'] && empty($me['role_is_system'])) continue; ?><option value="<?php echo (int)$r['id']; ?>"><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
+                <select name="role_id" id="bulkRole" hidden aria-label="Rolle"><?php foreach ($roles_start as $r): ?><option value="<?php echo (int)$r['id']; ?>"><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
                 <input type="date" name="date" id="bulkDate" hidden title="leer = nie">
                 <button class="btn btn-sm btn-gold">Ausführen</button>
                 <button type="button" class="btn btn-sm" id="bulkClear">Auswahl aufheben</button>
@@ -1654,11 +1610,11 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <?php foreach ($users as $u):
                         $online = !empty($u['online']);
                         $flags = trim(($u['active'] ? 'active' : 'off') . ($online ? ' online' : '') . (!$has2($u) ? ' no2fa' : '') . ($u['expires_at'] ? ' expiring' : '') . ($u['must_change_pw'] ? ' must' : ''));
-                        $touch = !$u['is_system'] || !empty($me['role_is_system']); ?>
-                        <tr class="<?php echo $u['active'] ? '' : 'off'; ?>" data-role="<?php echo (int)$u['role_id']; ?>" data-flags="<?php echo $flags; ?>" data-search="<?php echo e(mb_strtolower($u['username'] . ' ' . $u['display_name'] . ' ' . $u['note'] . ' ' . $u['last_ip'])); ?>">
+                        $touch = (int)$u['id'] === (int)$me['id'] || roles_user_why($me, $u + ['roles' => $user_roles[(int)$u['id']] ?? []]) === ''; ?>
+                        <tr class="<?php echo $u['active'] ? '' : 'off'; ?>" data-role="<?php echo e(implode(' ', array_map(fn($x) => (int)$x['id'], $user_roles[(int)$u['id']] ?? [])) ?: (int)$u['role_id']); ?>" data-flags="<?php echo $flags; ?>" data-search="<?php echo e(mb_strtolower($u['username'] . ' ' . $u['display_name'] . ' ' . $u['note'] . ' ' . $u['last_ip'])); ?>">
                             <?php if ($can_um): ?><td class="cb"><?php if ($touch): ?><input type="checkbox" name="ids[]" value="<?php echo (int)$u['id']; ?>" form="bulkForm" class="u-cb"><?php endif; ?></td><?php endif; ?>
                             <td><a class="ucell" href="admin.php?tab=users&amp;user=<?php echo (int)$u['id']; ?>"><?php echo avatar($u, $online ? 'online' : ''); ?><div><b><?php echo e($u['display_name'] ?: $u['username']); ?></b><small>@<?php echo e($u['username']); ?><?php echo $u['id'] == $me['id'] ? ' · du' : ''; ?><?php echo $u['note'] !== '' ? ' · ' . e($u['note']) : ''; ?></small></div></a></td>
-                            <td><span class="role-pill" style="--rc: <?php echo e($u['role_color']); ?>;"><?php echo e($u['role_name']); ?></span><?php if (function_exists('sv_is_superuser') && sv_is_superuser($u)): ?> <span class="role-pill" style="--rc: #ff5ec4;" title="Darf Server-Aufträge geben (ghostnode superuser)">SuperUser</span><?php endif; ?></td>
+                            <td><?php echo admin_roles_chips($me, $u, $user_roles[(int)$u['id']] ?? [], can('roles.manage')); ?><?php if (function_exists('sv_is_superuser') && sv_is_superuser($u)): ?> <span class="role-pill" style="--rc: #ff5ec4;" title="Darf Server-Aufträge geben (ghostnode superuser)">SuperUser</span><?php endif; ?></td>
                             <td>
                                 <?php echo $u['active'] ? (user_expired($u) ? '<span class="dot-off">abgelaufen</span>' : '<span class="dot-ok">aktiv</span>') : '<span class="dot-off">deaktiviert</span>'; ?>
                                 <span class="mini-badges"><?php echo $has2($u) ? '<i title="Zwei-Faktor aktiv">🔐</i>' : ''; ?><?php echo $lvl_badge($u); ?><?php echo $u['must_change_pw'] ? '<i title="Muss Passwort ändern">🔑</i>' : ''; ?><?php echo (function_exists('dsp_email_listed') && dsp_email_listed((string)($u['email'] ?? ''))) ? '<i title="Wegwerf-E-Mail-Adresse (nur Hinweis)">🚫</i>' : ''; ?><?php echo $u['expires_at'] && !user_expired($u) ? '<i title="Läuft ab am ' . e(date('d.m.Y', strtotime($u['expires_at']))) . '">⌛</i>' : ''; ?></span>
@@ -1691,12 +1647,12 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <div><label class="field">Benutzername *</label><input type="text" name="username" required minlength="3" maxlength="32" autocomplete="off"></div>
                     <div><label class="field">Anzeigename</label><input type="text" name="display_name" maxlength="60"></div>
                 </div>
-                <label class="field">Rolle *</label>
+                <div id="rolePickWrap"><label class="field">Startrolle * <span class="muted small">(weitere Rollen danach über ＋ in der Liste)</span></label>
                 <div class="role-pick">
-                    <?php foreach ($roles as $r): if ($r['is_system'] && empty($me['role_is_system'])) continue; ?>
+                    <?php foreach ($roles_start as $r): ?>
                         <label class="rp" style="--rc: <?php echo e($r['color']); ?>;"><input type="radio" name="role_id" value="<?php echo (int)$r['id']; ?>" <?php echo $r['name'] === 'Mitglied' ? 'checked' : ''; ?>><span><b><?php echo e($r['name']); ?></b><small><?php echo e($r['description']); ?></small></span></label>
                     <?php endforeach; ?>
-                </div>
+                </div></div>
                 <label class="field" id="pwLabel">Passwort *</label>
                 <div class="pw-row"><input type="text" name="password" id="userPw" minlength="8" autocomplete="new-password" spellcheck="false"><button type="button" class="btn btn-sm" id="genPw" title="Sicheres Passwort erzeugen">🎲 Erzeugen</button><button type="button" class="btn btn-sm" id="copyPw" title="Kopieren">⧉</button></div>
                 <p class="muted small" id="pwHint">Mindestens <?php echo $pol['min']; ?> Zeichen<?php echo $pol['classes'] ? ', ' . $pol['classes'] . ' Zeichenarten' : ''; ?>. Gib es dem Benutzer sicher weiter – er kann es danach unter „Mein Konto“ ändern.</p>
@@ -1712,71 +1668,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         </div>
 
 <?php elseif ($tab === 'roles'): ?>
-        <p class="muted" style="margin-top: 0;">Jeder Benutzer hat genau eine Rolle. Die Rolle <b>Administrator</b> hat immer alle Rechte. Seiten können zusätzlich auf bestimmte Rollen beschränkt werden (Index → Bearbeiten).<?php if (empty($me['role_is_system'])): ?> <span class="gold">Du kannst nur Rechte vergeben, die du selbst hast.</span><?php endif; ?></p>
-        <?php $nonsys = array_values(array_filter($roles, function ($r) { return !$r['is_system']; })); ?>
-        <details class="panel matrix-wrap" <?php echo isset($_GET['matrix']) ? 'open' : ''; ?>>
-            <summary class="panel-title"><span>// ▦ Rechte-Matrix – alle Rollen auf einen Blick</span><span class="muted small">aufklappen</span></summary>
-            <form method="POST">
-                <input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="matrix_save">
-                <div class="table-wrap">
-                    <table class="tbl matrix">
-                        <thead><tr><th>Recht</th><?php foreach ($roles as $r): ?><th style="--rc: <?php echo e($r['color']); ?>;"><span class="mx-role"><?php echo e($r['name']); ?></span><small><?php echo (int)$r['user_count']; ?> 👤</small><?php if (!$r['is_system']): ?><input type="hidden" name="present[<?php echo (int)$r['id']; ?>]" value="1"><?php endif; ?></th><?php endforeach; ?></tr></thead>
-                        <tbody>
-                        <?php foreach ($perm_groups as $group => $perms): ?>
-                            <tr class="mx-group"><td colspan="<?php echo count($roles) + 1; ?>"><?php echo e($group); ?></td></tr>
-                            <?php foreach ($perms as $key => $label): $mine = can($key) || !empty($me['role_is_system']); ?>
-                                <tr><td><?php echo e($label); ?><code><?php echo e($key); ?></code></td>
-                                <?php foreach ($roles as $r): $has = $r['is_system'] || in_array($key, $role_perms[(int)$r['id']] ?? [], true); ?>
-                                    <td class="mx-c"><input type="checkbox" name="m[<?php echo (int)$r['id']; ?>][<?php echo e($key); ?>]" value="1" <?php echo $has ? 'checked' : ''; ?> <?php echo $r['is_system'] || !$mine ? 'disabled' : ''; ?> title="<?php echo e($r['name'] . ': ' . $label); ?>"></td>
-                                <?php endforeach; ?></tr>
-                            <?php endforeach; ?>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="rc-actions"><span class="muted small">Tipp: Spaltenkopf anklicken = ganze Rolle an/aus.</span><span style="flex: 1;"></span><button class="btn btn-sm btn-gold">Matrix speichern</button></div>
-            </form>
-        </details>
-        <div class="roles">
-            <?php foreach ($roles as $r): $rp = $r['is_system'] ? array_keys(PERMISSIONS) : ($role_perms[(int)$r['id']] ?? []); ?>
-                <form method="POST" class="panel role-card" style="--rc: <?php echo e($r['color']); ?>;">
-                    <input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="role_save"><input type="hidden" name="id" value="<?php echo (int)$r['id']; ?>">
-                    <div class="rc-head">
-                        <input type="color" name="color" value="<?php echo e($r['color']); ?>" title="Farbe">
-                        <input type="text" name="name" value="<?php echo e($r['name']); ?>" maxlength="40" class="rc-name" <?php echo $r['is_system'] ? 'readonly' : ''; ?>>
-                        <span class="muted small"><?php echo (int)$r['user_count']; ?> Benutzer · <?php echo count($rp); ?>/<?php echo count(PERMISSIONS); ?> Rechte</span>
-                    </div>
-                    <input type="text" name="description" value="<?php echo e($r['description']); ?>" maxlength="200" placeholder="Beschreibung" class="rc-desc">
-                    <div class="perm-grid" tabindex="0" role="group" aria-label="Rechte (scrollbar)">
-                        <?php foreach ($perm_groups as $group => $perms): ?>
-                            <div class="pg"><div class="pg-title"><?php echo e($group); ?></div>
-                                <?php foreach ($perms as $key => $label): ?>
-                                    <label class="perm"><input type="checkbox" name="perms[]" value="<?php echo e($key); ?>" <?php echo in_array($key, $rp, true) ? 'checked' : ''; ?> <?php echo $r['is_system'] || (!can($key) && empty($me['role_is_system'])) ? 'disabled' : ''; ?>><span><?php echo e($label); ?><code><?php echo e($key); ?></code></span></label>
-                                <?php endforeach; ?>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                    <div class="rc-actions">
-                        <?php if (!$r['is_system']): ?>
-                            <button type="button" class="btn btn-sm" data-perm-all>Alle</button><button type="button" class="btn btn-sm" data-perm-none>Keine</button>
-                        <?php else: ?><span class="muted small">🔒 Systemrolle – hat immer alle Rechte</span><?php endif; ?>
-                        <span style="flex: 1;"></span>
-                        <button type="submit" name="action" value="role_copy" class="btn btn-sm" formnovalidate title="Rolle mit allen Rechten kopieren">⧉ Kopieren</button>
-                        <button type="submit" name="action" value="preview_start" class="btn btn-sm" formnovalidate title="Die Webseite so sehen wie diese Rolle">👁 Ansicht</button>
-                        <?php if (!$r['is_system']): ?><button type="submit" name="action" value="role_delete" class="btn btn-sm btn-danger" formnovalidate onclick="return confirm('Rolle löschen?');">Löschen</button><?php endif; ?>
-                        <button type="submit" class="btn btn-sm btn-gold">Speichern</button>
-                    </div>
-                </form>
-            <?php endforeach; ?>
-            <form method="POST" class="panel role-card new">
-                <input type="hidden" name="tab" value="roles"><input type="hidden" name="action" value="role_save"><input type="hidden" name="id" value="0">
-                <div class="panel-title"><span>// Neue Rolle</span></div>
-                <div class="rc-head"><input type="color" name="color" value="#bd93f9"><input type="text" name="name" maxlength="40" placeholder="z. B. Moderator" class="rc-name" required></div>
-                <input type="text" name="description" maxlength="200" placeholder="Beschreibung" class="rc-desc">
-                <p class="muted small">Rechte kannst du nach dem Anlegen festlegen.</p>
-                <button type="submit" class="btn btn-sm btn-gold">＋ Rolle anlegen</button>
-            </form>
-        </div>
+        <?php admin_roles_view($me); ?>
 
 <?php elseif ($tab === 'invites'): ?>
         <?php if (!empty($_GET['new'])): $nc = preg_replace('/[^A-Z0-9]/', '', $_GET['new']); ?>
@@ -1789,7 +1681,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <div class="panel-title"><span>// Neue Einladung</span></div>
                 <p class="muted small" style="margin-top: 0;">Wer den Link öffnet, kann sich selbst ein Konto mit der gewählten Rolle anlegen – ohne dass du ein Passwort weitergeben musst.</p>
                 <label class="field">Rolle</label>
-                <select name="role_id"><?php foreach ($roles as $r): if ($r['is_system'] && empty($me['role_is_system'])) continue; ?><option value="<?php echo (int)$r['id']; ?>" <?php echo $r['name'] === 'Mitglied' ? 'selected' : ''; ?>><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
+                <select name="role_id"><?php foreach ($roles_start as $r): ?><option value="<?php echo (int)$r['id']; ?>" <?php echo $r['name'] === 'Mitglied' ? 'selected' : ''; ?>><?php echo e($r['name']); ?></option><?php endforeach; ?></select>
                 <div class="f2">
                     <div><label class="field">Wie oft nutzbar</label><select name="max_uses"><?php foreach ([1, 3, 5, 10, 25, 100] as $n): ?><option value="<?php echo $n; ?>"><?php echo $n === 1 ? 'einmal' : $n . '×'; ?></option><?php endforeach; ?></select></div>
                     <div><label class="field">Gültig</label><select name="days"><option value="1">1 Tag</option><option value="7" selected>7 Tage</option><option value="30">30 Tage</option><option value="0">unbegrenzt</option></select></div>
@@ -2262,13 +2154,18 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <form method="POST" class="panel" autocomplete="off">
                 <input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="account_save">
                 <div class="panel-title"><span>// Profil &amp; Passwort</span></div>
-                <div class="profile"><?php echo avatar($me, 'xl'); ?><div><b><?php echo e(user_label($me)); ?></b><small>@<?php echo e($me['username']); ?> · <span style="color: <?php echo e($me['role_color']); ?>; --rc: <?php echo e($me['role_color']); ?>;"><?php echo e($me['role_name']); ?></span></small><small>dabei seit <?php echo e(date('d.m.Y', strtotime($me['created_at']))); ?> · Passwort geändert <?php echo e(ago($me['password_changed'])); ?></small></div></div>
+                <div class="profile"><?php echo avatar($me, 'xl'); ?><div><b><?php echo e(user_label($me)); ?></b><small>@<?php echo e($me['username']); ?></small><?php echo roles_badges_html($me['roles'] ?? [], 4, (int)$me['id']) ?: '<small style="color: ' . e($me['role_color']) . ';">' . e($me['role_name']) . '</small>'; ?><small>dabei seit <?php echo e(date('d.m.Y', strtotime($me['created_at']))); ?> · Passwort geändert <?php echo e(ago($me['password_changed'])); ?></small></div></div>
                 <label class="field">Anzeigename</label><input type="text" name="display_name" value="<?php echo e($me['display_name']); ?>" maxlength="60">
+                <?php if (roles_self_color_on() && ($rcc = roles_color_choices())): $myc = 0; foreach ($me['roles'] ?? [] as $x) if (role_kind($x) === 'farbe') $myc = (int)$x['id']; ?>
+                    <label class="field" for="rlSelfColor">Namensfarbe (Farbrolle)</label>
+                    <div class="rl-addm"><select id="rlSelfColor" name="self_color" form="rlSelfForm"><option value="0">Keine – Farbe der höchsten Rolle</option><?php foreach ($rcc as $x): ?><option value="<?php echo (int)$x['id']; ?>"<?php echo $myc === (int)$x['id'] ? ' selected' : ''; ?>><?php echo e($x['name']); ?></option><?php endforeach; ?></select><button class="btn btn-sm" form="rlSelfForm">Farbe übernehmen</button></div>
+                <?php endif; ?>
                 <div class="field-wrap"><label class="field">Neues Passwort <?php echo $must_pw ? '*' : '(leer = unverändert)'; ?> · mind. <?php echo $pol['min']; ?> Zeichen<?php echo $pol['classes'] ? ', ' . $pol['classes'] . ' Zeichenarten' : ''; ?></label><input type="password" name="password" id="np" minlength="<?php echo $pol['min']; ?>" autocomplete="new-password" data-meter="1" <?php echo $must_pw ? 'required autofocus' : ''; ?>><button type="button" class="eye" data-eye="np">👁</button><div class="meter"><div></div></div><div class="meter-label"></div></div>
                 <label class="field">Neues Passwort wiederholen</label><input type="password" name="password2" minlength="8" autocomplete="new-password">
                 <label class="field">Aktuelles Passwort (nur bei Passwortwechsel)</label><input type="password" name="current" autocomplete="current-password">
                 <button class="btn btn-gold" style="margin-top: 12px; width: 100%;">Speichern</button>
             </form>
+            <?php if (roles_self_color_on()): ?><form method="POST" id="rlSelfForm" hidden><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="rl_selfcolor"></form><?php endif; ?>
             <div class="panel">
                 <div class="panel-title"><span>// Meine Rechte</span></div>
                 <div class="my-perms scroll">
@@ -2431,6 +2328,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
 
 <script src="assets/js/qr.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/qr.js'); ?>"></script>
 <script src="assets/js/admin.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/admin.js'); ?>"></script>
+<script src="assets/js/roles.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/roles.js'); ?>"></script>
 <script src="assets/js/webauthn.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/webauthn.js'); ?>"></script>
 <script src="assets/js/gender.js?v=<?php echo (int)@filemtime(__DIR__ . '/assets/js/gender.js'); ?>"></script>
 </body>

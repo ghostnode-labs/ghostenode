@@ -105,7 +105,7 @@ function inbox_superuser_ids(): array {
     }
     $db = site_db(); $ids = [];
     foreach (array_unique($names) as $n) { $st = $db->prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND active = 1'); $st->execute([$n]); if ($id = (int)$st->fetchColumn()) $ids[] = $id; $st->closeCursor(); }
-    if (!$ids) $ids = array_map('intval', $db->query('SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE r.is_system = 1 AND u.active = 1 ORDER BY u.id')->fetchAll(PDO::FETCH_COLUMN));
+    if (!$ids) $ids = array_map('intval', $db->query("SELECT DISTINCT u.id FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id WHERE r.is_system = 1 AND r.kind = 'normal' AND u.active = 1 ORDER BY u.id")->fetchAll(PDO::FETCH_COLUMN));   // alle Rollen
     return inbox_active_ids($ids);
 }
 /** gültiger Alias (alter Name nach Umbenennung) → Konto-ID oder 0 */

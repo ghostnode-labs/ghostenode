@@ -43,11 +43,12 @@ body.up{padding:0;display:block}
 .up-rep{margin-top:8px;font-size:.85rem}.up-rep summary{cursor:pointer;color:var(--text-muted);min-height:28px;display:inline-flex;align-items:center}.up-rep form{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}.up-rep select,.up-rep input{min-height:32px}
 .up-head{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.up-head h1{margin:0;overflow-wrap:anywhere}
 .up-role{display:inline-block;margin-top:6px;padding:2px 10px;border:1px solid;font-size:.75rem;letter-spacing:1px}
+.up-roles{margin-top:6px}
 .up-bio{white-space:pre-wrap;line-height:1.55;margin:0;overflow-wrap:anywhere}
 .up-links a{display:flex;align-items:center;min-height:28px;margin:4px 0;word-break:break-all}
 .up-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:#8696ab;vertical-align:middle}.up-dot.on{background:var(--accent-green,#4ade80)}
 .muted{color:var(--text-muted);font-size:.85rem}
-</style></head><body class="up">
+</style><?php echo roles_badges_css(); ?></head><body class="up">
 <main class="wrapper up-wrap" id="main">
 <div class="up-grid nx-masonry">
 <?php if (!$pr): ?>
@@ -71,7 +72,7 @@ $avHtml = $puid > 0 ? '<img class="up-av up-av-img" src="' . e(user_avatar_url($
 $head = (isset($_GET['gemeldet']) ? '<p class="muted" role="status">✓ Danke für die Meldung – die Moderation schaut es sich an.</p>' : '')
     . '<div class="up-head">' . $avHtml . '<div>'
     . '<h1 data-no-i18n>' . e($pr['name']) . '</h1>'
-    . ($pr['role'] !== '' ? '<span class="up-role" style="color:' . e($rc) . ';--rc:' . e($rc) . '" data-no-i18n>' . e($pr['role']) . '</span>' : '')
+    . ($pr['role'] !== '' ? (($pr['role_badges'] ?? '') !== '' ? '<div class="up-roles" data-no-i18n>' . $pr['role_badges'] . '</div>' : '<span class="up-role" style="color:' . e($rc) . ';--rc:' . e($rc) . '" data-no-i18n>' . e($pr['role']) . '</span>') : '')
     . ($pr['since'] !== '' ? '<div class="muted">Mitglied seit <span data-no-i18n>' . e(date('m/Y', strtotime($pr['since']) ?: time())) . '</span></div>' : '') . $avRep . '</div></div>';
 $html = ['head' => $head];
 if ($pr['bio'] !== '') $html['bio'] = '<h2>Über mich</h2><p class="up-bio user-content">' . e($pr['bio']) . '</p>';

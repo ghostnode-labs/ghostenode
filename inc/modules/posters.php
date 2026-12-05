@@ -866,7 +866,7 @@ function ps_group_level(array $slot, ?array $user): int {
     $best = 0;
     foreach ($rows as $r) {
         if (!isset(PS_GROUP_LEVELS[$r['level']])) continue;
-        $hit = $r['kind'] === 'role' ? (int)$r['ref'] === (int)($user['role_id'] ?? 0) : ($r['kind'] === 'club' && isset(ps_user_clubs((int)$user['id'])[(int)$r['ref']]));
+        $hit = $r['kind'] === 'role' ? in_array((int)$r['ref'], $user['role_ids'] ?? [(int)($user['role_id'] ?? 0)], true) : ($r['kind'] === 'club' && isset(ps_user_clubs((int)$user['id'])[(int)$r['ref']]));
         if ($hit) $best = max($best, PS_LEVELS[$r['level']]);
     }
     return min($best, PS_LEVELS['edit']);
