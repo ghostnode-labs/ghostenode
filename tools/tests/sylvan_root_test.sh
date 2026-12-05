@@ -27,7 +27,7 @@ install_quiet() { echo "apt $*" >> "$LOG"; }
 is_active() { return 0; }
 svc() { echo "svc $*" >> "$LOG"; }
 useradd() { echo "useradd $*" >> "$LOG"; }
-id() { [ "${1:-}" = -u ] && return 1; command id "$@"; }
+id() { case "${1:-}" in -u|-g) echo 990 ;; *) command id "$@" ;; esac; }
 chown() { echo "chown $*" >> "$LOG"; }
 install() { local a=() m mode=''; while [ $# -gt 0 ]; do case "$1" in -d) shift ;; -m) mode=$2; shift 2 ;; -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done
     for m in "${a[@]}"; do mkdir -p "$m"; done; }
@@ -36,6 +36,18 @@ mysql() { echo "mysql $*" >> "$LOG"; case " $* " in *" -e "*) ;; *) cat >> "$T/m
 public_ip() { echo 203.0.113.7; }
 DNS_OK=" sylvan.example www.sylvan.example "; dns_ok() { [[ "$DNS_OK" == *" $1 "* ]]; }
 certbot() { echo "certbot $*" >> "$LOG"; return 0; }
+APT_HAS=" php8.4-fpm "; apt-cache() { local pk=${2:-}; if [[ "$APT_HAS" == *" $pk "* ]]; then echo "  Candidate: 1.0"; else echo "  Candidate: (none)"; fi; }
+sleep() { :; }
+docker() { echo "docker $*" >> "$LOG"
+    case " $* " in
+        *" compose version "*) return 0 ;;
+        *" image inspect "*) [ -e "$T/image-built" ] ;;
+        *" build "*) : > "$T/image-built"; return 0 ;;
+        *" up -d "*) python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$SYL_RUN_DIR/php.sock"; return 0 ;;
+        *" down"*) rm -f "$SYL_RUN_DIR/php.sock"; return 0 ;;
+        *" run "*) echo 8.4.28 ;;
+        *) return 0 ;;
+    esac; }
 ARGS=(); DOMAIN=gn.example; LE_EMAIL=admin@gn.example; NO_TLS=0; FRONT=nginx; BACKEND_PORT=18080; HR_HOST=hr.gn.example; HR_UPSTREAM=127.0.0.1:18091
 SYL_DIR=$T/www; SYL_STATE=$T/state; SYL_NGINX_DIR=$T/nginx; SYL_LE_LIVE=$T/le; SYL_SOCK=$T/sylvan.sock
 mkdir -p /tmp/gnsyl 2>/dev/null || true
@@ -55,7 +67,7 @@ is "$(stat -c %a "$SYL_SECRETS")" "600" "Datenbank-Zugang nur root (0600)"
 has "$SYL_SECRETS" "^SYL_DB_PASS='[A-Za-z0-9]{24,}'\$"; t $(( $? == 0 )) "Passwort nur Buchstaben/Ziffern (sed-/PHP-sicher)"
 has "$LOG" '^apt php8\.3-fpm php8\.3-mysql php8\.3-mbstring php8\.3-xml php8\.3-intl php8\.3-curl php8\.3-zip php8\.3-gd php8\.3-gmp$'; t $(( $? == 0 )) "PHP-Erweiterungen für WoltLab"
 P=/etc/php/8.3/fpm/pool.d/sylvan.conf
-syl_pool_text > "$T/pool"; has "$T/pool" '^\[sylvan\]$' && has "$T/pool" '^user = sylvan$' && has "$T/pool" "^php_admin_value\[open_basedir\] = $SYL_DIR:$SYL_STATE:" && has "$T/pool" 'display_errors\] = off' && has "$T/pool" 'cookie_secure\] = 1'
+syl_pool_text > "$T/pool"; has "$T/pool" '^\[sylvan\]$' && has "$T/pool" '^user = sylvan$' && has "$T/pool" "^php_admin_value\[open_basedir\] = $SYL_DIR:$SYL_STATE/tmp:$SYL_STATE/sessions:" && has "$T/pool" 'display_errors\] = off' && has "$T/pool" 'cookie_secure\] = 1'
 t $(( $? == 0 )) "Pool: eigener Benutzer, open_basedir nur Forum + Zustand, keine Fehlerausgabe, sichere Cookies"
 grep -q "CREATE DATABASE IF NOT EXISTS \`sylvan_wcf\` CHARACTER SET utf8mb4" "$T/mysql.in" && grep -q "GRANT ALL PRIVILEGES ON \`sylvan_wcf\`.\* TO 'sylvan'@'localhost'" "$T/mysql.in" && ! grep -q "'%'" "$T/mysql.in"
 t $(( $? == 0 )) "Datenbank: utf8mb4, Rechte nur auf die eigene Datenbank, nur localhost"
@@ -74,6 +86,23 @@ has "$LOG" '^apt php8\.4-fpm php8\.4-mysql' && has "$SYL_CONF" "^SYL_PHPV='8\.4'
 : > "$LOG"; ARGS=(install --php=auto); ( syl_install ) >/dev/null 2>&1; has "$LOG" '^apt php8\.3-fpm' && has "$SYL_CONF" "^SYL_PHP_FIX=''\$"; t $(( $? == 0 )) "--php=auto: wieder die PHP-Version des Systems"
 : > "$OUT"; ARGS=(install --php=7); ( syl_install ) >/dev/null 2>&1; has "$OUT" 'DIE --php=8.x'; t $(( $? == 0 )) "ungültige PHP-Angabe abgelehnt"
 ARGS=()
+# ---- PHP-Version, die das System nicht hat → Container (offizielles Abbild fest per Prüfsumme, ohne Rechte, als sylvan)
+APT_HAS=""; : > "$LOG"; : > "$OUT"; ARGS=(install --php=8.4); ( syl_install ) > "$T/screen3.txt" 2>&1; is "$?" "0" "Container-PHP: install läuft durch $(grep DIE "$OUT")"
+syl_load
+is "$SYL_PHP_MODE/$SYL_PHPV/$(syl_sock)" "docker/8.4/$SYL_RUN_DIR/php.sock" "Container-PHP: Modus, Version, Socket gespeichert"
+has "$SYL_PHP_DIR/Dockerfile" '^FROM php:8\.4-fpm-bookworm@sha256:[0-9a-f]{64}$' && has "$SYL_PHP_DIR/Dockerfile" 'docker-php-ext-install .*pdo_mysql mysqli intl gmp zip gd exif opcache'; t $(( $? == 0 )) "Dockerfile: Basis fest per Prüfsumme, WoltLab-Erweiterungen"
+C=$SYL_PHP_DIR/compose.yml
+has "$C" 'cap_drop: \[ALL\]' && has "$C" 'no-new-privileges:true' && has "$C" "user: \"[0-9]+:[0-9]+\"" && has "$C" "- $SYL_DIR:$SYL_DIR\$" && has "$C" '- /run/mysqld:/run/mysqld$' && ! has "$C" 'ports:' && ! has "$C" '/etc/ghostnode'
+t $(( $? == 0 )) "compose: als sylvan, ohne Rechte, kein Port nach außen, nur Forum/Zwischenordner/MariaDB-Socket"
+has "$SYL_PHP_DIR/fpm.d/sylvan.conf" "^listen = $SYL_RUN_DIR/php.sock\$" && ! has "$SYL_PHP_DIR/fpm.d/sylvan.conf" '^user =' && has "$SYL_PHP_DIR/fpm.d/00-global.conf" '^include = /usr/local/etc/php-fpm.d/sylvan.conf$'
+t $(( $? == 0 )) "Pool im Container: eigener Socket, kein Benutzerwechsel, nur unser Pool (kein Port 9000)"
+has "$LOG" '^docker build -q -t ghostnode/sylvan-php:8\.4-[0-9a-f]{12} ' && has "$LOG" 'compose -p ghostnode-sylvan-php .* up -d'; t $(( $? == 0 )) "Abbild gebaut (Name mit Prüfsumme des Dockerfiles), Container gestartet"
+syl_nginx_text 1 > "$T/ng3" 2>/dev/null || true; syl_tls && { has "$T/ng3" "fastcgi_pass unix:$SYL_RUN_DIR/php.sock;"; t $(( $? == 0 )) "nginx spricht den Container-Socket an"; }
+: > "$LOG"; ARGS=(install); ( syl_install ) >/dev/null 2>&1; ! has "$LOG" '^docker build' && has "$LOG" 'up -d'; t $(( $? == 0 )) "Update: kein Neubau ohne Änderung, Container bleibt"
+: > "$LOG"; ARGS=(install --php=auto); ( syl_install ) >/dev/null 2>&1; syl_load
+has "$LOG" 'compose -p ghostnode-sylvan-php .* down' && [ "$SYL_PHP_MODE" = host ] && [ ! -f "$C" ] && has "$LOG" '^apt php8\.3-fpm'; t $(( $? == 0 )) "--php=auto: Container gestoppt, zurück zum System-PHP"
+: > "$OUT"; ARGS=(install --php=8.2); ( syl_install ) >/dev/null 2>&1; has "$OUT" 'DIE PHP 8\.2 gibt es weder vom System noch als Container'; t $(( $? == 0 )) "Version ohne Vorlage: klare Meldung"
+APT_HAS=" php8.4-fpm "; ARGS=()
 # ---- mit Zertifikat (alle Namen): Forum, www → Domain, privat → Webseite, hr → HypeRate
 mkcert() { mkdir -p "$SYL_LE_LIVE/sylvan.example"; local san; san=$(printf 'DNS:%s,' "$@"); san=${san%,}
     command openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$1" -addext "subjectAltName=$san" \

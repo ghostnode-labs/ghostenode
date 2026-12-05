@@ -10160,10 +10160,12 @@ SYL_DIR=${SYL_DIR:-/var/www/sylvanclub}
 SYL_STATE=${SYL_STATE:-/var/lib/ghostnode-sylvan}
 SYL_USER=${SYL_USER:-sylvan}
 SYL_SOCK=${SYL_SOCK:-/run/php/sylvan.sock}
+SYL_PHP_DIR=${SYL_PHP_DIR:-$SYL_STATE/php}   # Container-PHP: Dockerfile, Pool, compose.yml
+SYL_RUN_DIR=${SYL_RUN_DIR:-$SYL_STATE/run}   # Container-PHP: Socket (0750 sylvan:www-data)
 SYL_SITE=${SYL_SITE:-ghostnode-sylvan.conf}
 SYL_NGINX_DIR=${SYL_NGINX_DIR:-/etc/nginx}
 SYL_LE_LIVE=${SYL_LE_LIVE:-/etc/letsencrypt/live}
-SYL_CONF_VARS=(SYL_DOMAIN SYL_ALIAS SYL_PHPV SYL_PHP_FIX SYL_DB_NAME SYL_DB_USER SYL_INSTALLED)
+SYL_CONF_VARS=(SYL_DOMAIN SYL_ALIAS SYL_PHPV SYL_PHP_FIX SYL_PHP_MODE SYL_DB_NAME SYL_DB_USER SYL_INSTALLED)
 
 syl_installed() { [ -f "$SYL_CONF" ]; }
 syl_load() {
@@ -10200,49 +10202,131 @@ syl_apps() {   # WoltLab-Anwendungen in Unterordnern (forum/, gallery/ …): Ord
     return 0
 }
 
-syl_php() {   # PHP-FPM + Erweiterungen, die WoltLab Suite verlangt; eigener Pool mit eigenem Benutzer
-    local v; v=${SYL_PHP_FIX:-}; [ -n "$v" ] || v=$(php_ver 2>/dev/null || true)   # --php=8.4: feste Version (WoltLab unterstützt nicht jede neue PHP-Version)
-    [ -n "$v" ] || { install_quiet php-cli || die "PHP fehlt und ließ sich nicht installieren."; v=$(php_ver); }
-    dpkg --compare-versions "$v" ge 8.1 || die "WoltLab Suite braucht PHP ≥ 8.1 (hier: $v)."
-    local p=php$v cand
-    cand=$(apt-cache policy "$p-fpm" 2>/dev/null | awk '/Candidate:/{print $2}')
-    if { [ -z "$cand" ] || [ "$cand" = "(none)" ]; } && [ ! -f /etc/apt/sources.list.d/ghostnode-php.list ] && declare -F pel_php_repo >/dev/null; then
-        ( PEL_PHPV=$v; pel_php_repo ) >/dev/null 2>&1 || true   # gleiche geprüfte Quelle wie beim Panel
-        cand=$(apt-cache policy "$p-fpm" 2>/dev/null | awk '/Candidate:/{print $2}')
-        if [ -z "$cand" ] || [ "$cand" = "(none)" ]; then   # Quelle liefert für dieses System nichts (z. B. neue Ubuntu-Version, Signatur fehlt) → wieder austragen
-            rm -f /etc/apt/sources.list.d/ghostnode-php.list /etc/apt/preferences.d/ghostnode-php /etc/apt/keyrings/ghostnode-php.gpg
-            apt-get update -qq >/dev/null 2>&1 || true
-            die "PHP $v gibt es für ${PRETTY_NAME:-dieses System} (noch) nicht – Zusatzquelle wieder entfernt, das Forum bleibt bei PHP $(php_ver 2>/dev/null || echo '?'). Zurück: ghostnode sylvan install --php=auto"
-        fi
-    fi
-    install_quiet "$p-fpm" "$p-mysql" "$p-mbstring" "$p-xml" "$p-intl" "$p-curl" "$p-zip" "$p-gd" "$p-gmp" || die "PHP-Pakete für das Forum ($p-fpm, $p-mysql …) ließen sich nicht installieren."
-    install_quiet "$p-imagick" >/dev/null 2>&1 || true   # optional (bessere Bildverarbeitung), WoltLab nimmt sonst GD
+syl_sock() { if [ "${SYL_PHP_MODE:-host}" = docker ]; then echo "$SYL_RUN_DIR/php.sock"; else echo "$SYL_SOCK"; fi; }
+syl_user_dirs() {
     id -u "$SYL_USER" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$SYL_STATE" --shell /usr/sbin/nologin --user-group "$SYL_USER" \
         || die "Benutzer $SYL_USER ließ sich nicht anlegen."
     install -d -m 0755 -o "$SYL_USER" -g "$SYL_USER" "$SYL_DIR"
     install -d -m 0700 -o "$SYL_USER" -g "$SYL_USER" "$SYL_STATE" "$SYL_STATE/tmp" "$SYL_STATE/sessions"
+    chmod 0711 "$SYL_STATE"   # nginx muss bis zum Socket-Ordner (run/) durchgehen dürfen, lesen kann es hier nichts
+}
+syl_php() {   # PHP-FPM + Erweiterungen, die WoltLab Suite verlangt – vom System, oder (feste Version, die das System nicht hat) als Container
+    local v sys; sys=$(php_ver 2>/dev/null || true)
+    v=${SYL_PHP_FIX:-}; [ -n "$v" ] || v=$sys   # --php=8.4: feste Version (WoltLab unterstützt nicht jede neue PHP-Version)
+    [ -n "$v" ] || { install_quiet php-cli || die "PHP fehlt und ließ sich nicht installieren."; v=$(php_ver); sys=$v; }
+    dpkg --compare-versions "$v" ge 8.1 || die "WoltLab Suite braucht PHP ≥ 8.1 (hier: $v)."
+    syl_user_dirs
+    local cand=""; [ "$v" = "$sys" ] || cand=$(apt-cache policy "php$v-fpm" 2>/dev/null | awk '/Candidate:/{print $2}')
+    if [ "$v" != "$sys" ] && { [ -z "$cand" ] || [ "$cand" = "(none)" ]; }; then
+        syl_php_docker "$v"; return
+    fi
+    syl_php_docker_off
+    local p=php$v
+    install_quiet "$p-fpm" "$p-mysql" "$p-mbstring" "$p-xml" "$p-intl" "$p-curl" "$p-zip" "$p-gd" "$p-gmp" || die "PHP-Pakete für das Forum ($p-fpm, $p-mysql …) ließen sich nicht installieren."
+    install_quiet "$p-imagick" >/dev/null 2>&1 || true   # optional (bessere Bildverarbeitung), WoltLab nimmt sonst GD
     local pool=/etc/php/$v/fpm/pool.d/sylvan.conf new
-    new=$(syl_pool_text)
+    new=$(SYL_PHP_MODE=host syl_pool_text)
     if [ ! -f "$pool" ] || [ "$(cat "$pool")" != "$new" ]; then printf '%s\n' "$new" > "$pool"; chmod 644 "$pool"
         if is_active "$p-fpm"; then svc reload "$p-fpm" 2>/dev/null || svc restart "$p-fpm"; fi
     fi
-    if [ -n "${SYL_PHPV:-}" ] && [ "$SYL_PHPV" != "$v" ] && [ -f "/etc/php/$SYL_PHPV/fpm/pool.d/sylvan.conf" ]; then   # PHP-Wechsel: alter Pool weg
-        rm -f "/etc/php/$SYL_PHPV/fpm/pool.d/sylvan.conf"; svc reload "php$SYL_PHPV-fpm" 2>/dev/null || true
-    fi
+    syl_host_pool_off "$v"
     svc enable "$p-fpm"; is_active "$p-fpm" || svc restart "$p-fpm"
-    SYL_PHPV=$v
+    SYL_PHPV=$v; SYL_PHP_MODE=host
     ok "PHP $v: eigener Pool „sylvan“ (Benutzer $SYL_USER, nur $SYL_DIR)"
 }
-syl_pool_text() {
-    printf '%s\n' "; erzeugt von ghostnode-root.sh – Sylvan Club (WoltLab-Forum), eigener Benutzer und Socket" "[sylvan]" \
-        "user = $SYL_USER" "group = $SYL_USER" "listen = $SYL_SOCK" "listen.owner = www-data" "listen.group = www-data" "listen.mode = 0660" \
-        "pm = ondemand" "pm.max_children = 12" "pm.process_idle_timeout = 60s" "pm.max_requests = 500" \
-        "php_admin_value[open_basedir] = $SYL_DIR:$SYL_STATE:/etc/ssl/certs:/usr/share/zoneinfo:/dev/urandom" \
+syl_host_pool_off() {   # syl_host_pool_off [AUSSER-VERSION] – Pools „sylvan“ anderer System-PHP-Versionen entfernen
+    local f d ver
+    for f in /etc/php/*/fpm/pool.d/sylvan.conf; do
+        [ -f "$f" ] || continue
+        d=${f%/fpm/pool.d/sylvan.conf}; ver=${d##*/}
+        [ "$ver" = "${1:-}" ] && continue
+        rm -f "$f"; svc reload "php$ver-fpm" 2>/dev/null || true
+    done
+}
+syl_pool_text() {   # Pool „sylvan“; im Container ohne Benutzerwechsel (läuft schon als sylvan), Socket-Ordner schützt der Host (0750 sylvan:www-data)
+    printf '%s\n' "; erzeugt von ghostnode-root.sh – Sylvan Club (WoltLab-Forum), eigener Benutzer und Socket" "[sylvan]"
+    if [ "${SYL_PHP_MODE:-host}" = docker ]; then printf '%s\n' "listen = $(syl_sock)" "listen.mode = 0666" "clear_env = yes" "catch_workers_output = yes" "decorate_workers_output = no"
+    else printf '%s\n' "user = $SYL_USER" "group = $SYL_USER" "listen = $(syl_sock)" "listen.owner = www-data" "listen.group = www-data" "listen.mode = 0660"; fi
+    printf '%s\n' "pm = ondemand" "pm.max_children = 12" "pm.process_idle_timeout = 60s" "pm.max_requests = 500" \
+        "php_admin_value[open_basedir] = $SYL_DIR:$SYL_STATE/tmp:$SYL_STATE/sessions:/etc/ssl/certs:/usr/share/zoneinfo:/dev/urandom" \
         "php_admin_value[upload_tmp_dir] = $SYL_STATE/tmp" "php_admin_value[sys_temp_dir] = $SYL_STATE/tmp" "php_admin_value[session.save_path] = $SYL_STATE/sessions" \
         "php_admin_value[upload_max_filesize] = 64M" "php_admin_value[post_max_size] = 70M" "php_admin_value[memory_limit] = 256M" \
         "php_admin_value[max_execution_time] = 120" "php_admin_value[date.timezone] = ${TZ_NAME:-Europe/Berlin}" \
         "php_admin_flag[expose_php] = off" "php_admin_flag[display_errors] = off" "php_admin_value[session.cookie_secure] = 1" \
         "php_admin_value[pdo_mysql.default_socket] = /run/mysqld/mysqld.sock" "php_admin_value[mysqli.default_socket] = /run/mysqld/mysqld.sock"
+}
+
+# ---- PHP-Version, die das System nicht hat (z. B. 8.4 auf Ubuntu 26.04): offizielles PHP-Abbild (fest per Prüfsumme) + WoltLabs Erweiterungen.
+# Läuft als Benutzer sylvan, ohne Rechte (cap_drop ALL, no-new-privileges), sieht nur Forum-Ordner, Zwischenordner, MariaDB-Socket.
+syl_php_base() {   # syl_php_base VERSION → Basis-Abbild (fest) oder Rückgabe 1
+    case "$1" in
+        8.4) echo "php:8.4-fpm-bookworm@sha256:54ce0ded7582385bf6b522aff920d2eff5ec60da9476d8c52ce6aa69c9c5c7cb" ;;   # 8.4.28 (2026-11)
+        *) return 1 ;;
+    esac
+}
+syl_dockerfile_text() {   # syl_dockerfile_text BASIS
+    printf '%s\n' "# erzeugt von ghostnode-root.sh – PHP für den Sylvan Club (WoltLab-Erweiterungen); Basis fest per Prüfsumme" "FROM $1" \
+        'RUN set -eux; apt-get update; apt-get install -y --no-install-recommends libicu-dev libgmp-dev libzip-dev libpng-dev libjpeg62-turbo-dev libwebp-dev libfreetype6-dev; \' \
+        '    docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \' \
+        '    docker-php-ext-install -j"$(nproc)" pdo_mysql mysqli intl gmp zip gd exif opcache; \' \
+        '    rm -rf /var/lib/apt/lists/* /usr/local/etc/php-fpm.d/*'
+}
+syl_compose_text() {   # syl_compose_text ABBILD UID GID
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – PHP $SYL_PHPV für den Sylvan Club (nicht von Hand ändern; neu: ghostnode sylvan install)
+services:
+  php:
+    image: $1
+    restart: unless-stopped
+    user: "$2:$3"
+    command: ["php-fpm", "-F", "-y", "/usr/local/etc/php-fpm.d/00-global.conf"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - $SYL_DIR:$SYL_DIR
+      - $SYL_STATE/tmp:$SYL_STATE/tmp
+      - $SYL_STATE/sessions:$SYL_STATE/sessions
+      - $SYL_RUN_DIR:$SYL_RUN_DIR
+      - $SYL_PHP_DIR/fpm.d:/usr/local/etc/php-fpm.d:ro
+      - /run/mysqld:/run/mysqld
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+EOF
+}
+syl_dc() { docker compose -p ghostnode-sylvan-php -f "$SYL_PHP_DIR/compose.yml" "$@"; }
+syl_php_docker() {   # syl_php_docker VERSION
+    local v=$1 base tag h uid gid i
+    base=$(syl_php_base "$v") || die "PHP $v gibt es weder vom System noch als Container-Vorlage (möglich: 8.4). Zurück: ghostnode sylvan install --php=auto"
+    step "PHP $v als Container (System hat nur $(php_ver 2>/dev/null || echo '?'))"
+    command -v docker >/dev/null || { declare -F mstdn_docker >/dev/null && mstdn_docker; }
+    command -v docker >/dev/null && docker compose version >/dev/null 2>&1 || die "Docker (mit Compose) fehlt."
+    svc enable docker; is_active docker || svc restart docker
+    install -d -m 0750 "$SYL_PHP_DIR" "$SYL_PHP_DIR/fpm.d"
+    install -d -m 0750 -o "$SYL_USER" -g www-data "$SYL_RUN_DIR"
+    syl_dockerfile_text "$base" > "$SYL_PHP_DIR/Dockerfile"
+    h=$(sha256sum "$SYL_PHP_DIR/Dockerfile" | cut -c1-12); tag="ghostnode/sylvan-php:$v-$h"
+    if ! docker image inspect "$tag" >/dev/null 2>&1; then
+        docker build -q -t "$tag" "$SYL_PHP_DIR" >/dev/null 2>"$SYL_PHP_DIR/build.log" || { tail -5 "$SYL_PHP_DIR/build.log" | sed 's/^/    /'; die "PHP-Abbild ließ sich nicht bauen (Protokoll: $SYL_PHP_DIR/build.log)."; }
+        ok "Abbild $tag gebaut (Basis $(echo "$base" | cut -d@ -f1), fest per Prüfsumme)"
+    fi
+    uid=$(id -u "$SYL_USER"); gid=$(id -g "$SYL_USER")
+    SYL_PHPV=$v; SYL_PHP_MODE=docker
+    printf '%s\n' "; erzeugt von ghostnode-root.sh" "[global]" "error_log = /proc/self/fd/2" "daemonize = no" "include = /usr/local/etc/php-fpm.d/sylvan.conf" > "$SYL_PHP_DIR/fpm.d/00-global.conf"
+    syl_pool_text > "$SYL_PHP_DIR/fpm.d/sylvan.conf"
+    syl_compose_text "$tag" "$uid" "$gid" > "$SYL_PHP_DIR/compose.yml"
+    chmod 0644 "$SYL_PHP_DIR/fpm.d/"*.conf; chmod 0755 "$SYL_PHP_DIR" "$SYL_PHP_DIR/fpm.d"
+    syl_dc up -d --remove-orphans >/dev/null 2>&1 || die "PHP-Container startet nicht – Protokoll: docker compose -p ghostnode-sylvan-php logs"
+    i=0; while [ $i -lt 30 ] && [ ! -S "$(syl_sock)" ]; do sleep 1; i=$((i + 1)); done
+    [ -S "$(syl_sock)" ] || die "PHP-Container läuft, aber kein Socket in $SYL_RUN_DIR – Protokoll: docker compose -p ghostnode-sylvan-php logs"
+    syl_host_pool_off
+    docker image ls --format '{{.Repository}}:{{.Tag}}' ghostnode/sylvan-php 2>/dev/null | grep -vx "$tag" | xargs -r docker image rm >/dev/null 2>&1 || true   # alte Fassungen
+    ok "PHP $(docker run --rm --entrypoint php "$tag" -r 'echo PHP_VERSION;' 2>/dev/null || echo "$v") im Container (Benutzer $SYL_USER, ohne Rechte, nur $SYL_DIR)"
+}
+syl_php_docker_off() {   # Container stoppen (Wechsel zurück zum System-PHP) – Abbild bleibt für ein schnelles Zurück
+    [ -f "$SYL_PHP_DIR/compose.yml" ] || return 0
+    command -v docker >/dev/null && syl_dc down >/dev/null 2>&1 || true
+    rm -f "$SYL_PHP_DIR/compose.yml"
 }
 
 syl_db() {   # eigene Datenbank + Benutzer (nur localhost); Passwort nur Buchstaben/Ziffern, nur in $SYL_SECRETS
@@ -10362,7 +10446,7 @@ syl_nginx_text() {   # syl_nginx_text MIT_TLS(0|1) → nginx-Block (HTTP: ACME +
     echo "        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;"
     echo "        fastcgi_param HTTPS on;"
     echo "        fastcgi_param HTTP_PROXY \"\";"
-    echo "        fastcgi_pass unix:$SYL_SOCK;"
+    echo "        fastcgi_pass unix:$(syl_sock);"
     echo "        fastcgi_read_timeout 300;"
     echo "        fastcgi_buffer_size 32k;"; echo "        fastcgi_buffers 8 32k;"
     echo "    }"
@@ -10496,7 +10580,9 @@ syl_status() {
     local n st
     echo "  Sylvan Club (WoltLab-Forum) – $SYL_DOMAIN"
     echo "    Ordner:     $SYL_DIR ($(if [ -f "$SYL_DIR/index.php" ]; then echo 'Forum vorhanden'; elif [ -f "$SYL_DIR/install.php" ]; then echo 'Installer bereit'; else echo 'leer – Paket hochladen oder ghostnode sylvan import'; fi))"
-    echo "    PHP:        ${SYL_PHPV:-?} (Pool sylvan, $(is_active "php${SYL_PHPV:-x}-fpm" && echo läuft || echo 'läuft nicht'))"
+    if [ "${SYL_PHP_MODE:-host}" = docker ]; then
+        echo "    PHP:        ${SYL_PHPV:-?} im Container ($(syl_dc ps --status running -q 2>/dev/null | grep -q . && echo läuft || echo 'läuft nicht'); Socket $(syl_sock))"
+    else echo "    PHP:        ${SYL_PHPV:-?} (Pool sylvan, $(is_active "php${SYL_PHPV:-x}-fpm" && echo läuft || echo 'läuft nicht'))"; fi
     echo "    Datenbank:  $SYL_DB_NAME (Benutzer $SYL_DB_USER)"
     for n in $(syl_names); do
         if syl_tls && syl_cert_has "$n"; then st="HTTPS"; elif dns_ok "$n"; then st="DNS ok, noch ohne Zertifikat"; else st="DNS zeigt noch nicht hierher"; fi
@@ -10535,7 +10621,7 @@ syl_remove() {   # Block, Pool und Hooks weg – Dateien, Datenbank und Zugang b
     syl_load
     rm -f "$SYL_NGINX_DIR/sites-enabled/$SYL_SITE" "$SYL_NGINX_DIR/sites-available/$SYL_SITE" /etc/letsencrypt/renewal-hooks/deploy/ghostnode-sylvan.sh "$CONF_DIR/backup.d/sylvan.sh"
     nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
-    if [ -n "${SYL_PHPV:-}" ] && [ -f "/etc/php/$SYL_PHPV/fpm/pool.d/sylvan.conf" ]; then rm -f "/etc/php/$SYL_PHPV/fpm/pool.d/sylvan.conf"; svc reload "php$SYL_PHPV-fpm" 2>/dev/null || true; fi
+    syl_host_pool_off; syl_php_docker_off
     mv "$SYL_CONF" "$SYL_CONF.entfernt-$(date +%Y%m%d)"
     ok "Sylvan Club abgeschaltet. Erhalten: $SYL_DIR, Datenbank $SYL_DB_NAME, $SYL_SECRETS (erneut einschalten: ghostnode sylvan install)"
 }
