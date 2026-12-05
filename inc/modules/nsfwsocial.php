@@ -63,30 +63,46 @@ function nsfw_social_gate18(): bool {
 }
 
 /**
- * Freigabe einer Quelle im Dienst: 'aus' | 'besitzerin' | 'alle' | '' (Dienst nicht eingerichtet/nicht erreichbar).
- * Einmal je Anfrage gelesen (normaler Schlüssel, nur Status – keine Inhalte). Test-Haken $GLOBALS['__sa_access'][<galerie-quelle>].
+ * Zeilen aus GET /v1/providers je Anbieter im Dienst (id → enabled, access, budget …) – einmal je Anfrage gelesen (normaler Schlüssel,
+ * nur Status, keine Inhalte). Test-Haken: $GLOBALS['__sa_rows'][<anbieter>]; ist nur der ältere Haken __sa_access gesetzt, gibt es keine Zeilen.
  */
-function nsfw_social_access(string $p): string {
-    if (isset($GLOBALS['__sa_access']) && is_array($GLOBALS['__sa_access'])) return (string)($GLOBALS['__sa_access'][$p] ?? '');
+function nsfw_social_rows(): array {
+    if (isset($GLOBALS['__sa_rows']) && is_array($GLOBALS['__sa_rows'])) return $GLOBALS['__sa_rows'];
+    if (isset($GLOBALS['__sa_access'])) return [];
     static $list = null;
     if ($list === null) {
         $list = [];
         if (sa_ready()) {
             [$code, $j] = sa_call('/v1/providers', [], ['timeout' => 4]);
-            if ($code === 200 && !empty($j['ok'])) foreach ((array)($j['providers'] ?? []) as $pr) {
-                if (is_array($pr) && is_string($pr['id'] ?? null)) $list[$pr['id']] = in_array($pr['access'] ?? '', ['aus', 'besitzerin', 'alle'], true) ? $pr['access'] : (!empty($pr['enabled']) ? (!empty($pr['grey']) ? 'besitzerin' : 'alle') : 'aus');
-            }
+            if ($code === 200 && !empty($j['ok'])) foreach ((array)($j['providers'] ?? []) as $pr) if (is_array($pr) && is_string($pr['id'] ?? null)) $list[$pr['id']] = $pr;
         }
     }
-    return $list[NSFW_SOCIAL_SA[$p] ?? ''] ?? '';
+    return $list;
+}
+/** Freigabe eines Anbieters im Dienst (nach seiner id dort): 'aus' | 'besitzerin' | 'alle' | '' (Dienst fehlt / Anbieter unbekannt) */
+function nsfw_social_sa_access(string $sa): string {
+    $pr = nsfw_social_rows()[$sa] ?? null;
+    if (!is_array($pr)) return '';
+    if (empty($pr['enabled'])) return 'aus';
+    return in_array($pr['access'] ?? '', ['aus', 'besitzerin', 'alle'], true) ? $pr['access'] : (!empty($pr['grey']) ? 'besitzerin' : 'alle');
 }
 
-/** Ist die Quelle für die aktuelle Person an? (Not-Aus ⇒ nie; Besitzerin ⇒ immer; sonst nur „alle“ + 18+-Tor) */
+/**
+ * Freigabe einer Quelle im Dienst: 'aus' | 'besitzerin' | 'alle' | '' (Dienst nicht eingerichtet/nicht erreichbar).
+ * Test-Haken $GLOBALS['__sa_access'][<galerie-quelle>].
+ */
+function nsfw_social_access(string $p): string {
+    if (isset($GLOBALS['__sa_access']) && is_array($GLOBALS['__sa_access'])) return (string)($GLOBALS['__sa_access'][$p] ?? '');
+    return nsfw_social_sa_access(NSFW_SOCIAL_SA[$p] ?? '');
+}
+
+/** Ist die Quelle für die aktuelle Person an? (Not-Aus ⇒ nie; Besitzerin ⇒ immer; sonst nur „alle“ + 18+-Tor)
+ *  X: an, wenn FxTwitter (Konten) ODER die offizielle X-API (Hashtags, Anbieter „x“) für alle freigegeben ist – was davon geht, prüft nsfwx.php. */
 function nsfw_social_on(string $p): bool {
     if (!nsfw_social_is($p) || nsfw_social_panic()) return false;
     if (nsfw_social_owner()) return true;
     if ($p === 'pixiv') return false;   // Pixiv (Grauzone, Login der Besitzerin): nie für andere – unabhängig von der Freigabe im Dienst
-    return nsfw_social_access($p) === 'alle' && nsfw_social_gate18();
+    return (nsfw_social_access($p) === 'alle' || ($p === 'x' && nsfw_social_sa_access('x') === 'alle')) && nsfw_social_gate18();
 }
 
 /** Dienst bereit für diese Person: Besitzerin braucht ihren Schlüssel (oder Freigabe „alle“), alle anderen „alle“ */
@@ -205,6 +221,7 @@ function nsfw_social_err(string $label, int $code, array $j, string $setup): str
     if ($c === 'provider_not_configured') return nsfw_social_owner() ? $setup : $label . ' ist gerade abgeschaltet.';
     if ($c === 'not_found' || $code === 404) return 'Bei ' . $label . ' nicht gefunden.';
     if ($code === 410) return 'Bei ' . $label . ' nicht (mehr) öffentlich.';
+    if ($c === 'budget_exhausted') return 'Das Tagesbudget für ' . $label . ' ist für heute aufgebraucht – morgen geht es weiter.';
     if ($code === 429 || in_array($c, ['rate_limited', 'upstream_budget', 'provider_paused'], true)) return $label . ' bremst gerade – bitte kurz warten.';
     if ($code === 401) return 'Die Social API kennt den Schlüssel der Webseite nicht – „ghostnode socialapi install“ erneut ausführen.';
     if ($c === 'forbidden') return 'Unbekannte Bilder-Quelle.';

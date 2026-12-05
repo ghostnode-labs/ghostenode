@@ -145,7 +145,7 @@ test('X: aus ohne Token; mit Token offizielle API, Tagesbudget wird eingehalten'
     assert.equal((await mk().get('/v1/x/feed/ghostnode')).body.error.code, 'provider_not_configured');
     const tw = id => ({ id, text: 'Text ' + id, author_id: '42', created_at: '2026-12-02T08:00:00.000Z', lang: 'de', possibly_sensitive: id === '1000000000000000002', public_metrics: { like_count: 9, reply_count: 1, retweet_count: 2, quote_count: 1 }, attachments: { media_keys: ['3_1'] } });
     const inc = { users: [{ id: '42', username: 'GhostNode', name: 'Ghost Node', profile_image_url: 'https://pbs.twimg.com/a.jpg' }], media: [{ media_key: '3_1', type: 'photo', url: 'https://pbs.twimg.com/media/x.jpg', width: 100, height: 50 }] };
-    const s = mk({ env: { X_BEARER_TOKEN: 'XB', SOCIALAPI_X_DAILY_READS: '22' }, routes: [
+    const s = mk({ env: { X_BEARER_TOKEN: 'XB', SOCIALAPI_X_DAILY_READS: '22', SOCIALAPI_X: 'alle' }, routes: [
         [/api\.x\.com\/2\/users\/by\/username\/ghostnode\?/, { json: { data: { id: '42', username: 'GhostNode', name: 'Ghost Node', public_metrics: { followers_count: 50, following_count: 5, tweet_count: 500 }, created_at: '2020-05-05T00:00:00.000Z' } } }],
         [/api\.x\.com\/2\/users\/by\/username\//, { json: { errors: [{ type: 'https://api.twitter.com/2/problems/resource-not-found', detail: 'Could not find user' }] } }],
         [/api\.x\.com\/2\/users\/42\/tweets\?/, { json: { data: [tw('1000000000000000001'), tw('1000000000000000002')], includes: inc, meta: { next_token: 'NT' } } }],

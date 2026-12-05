@@ -225,6 +225,7 @@ function nsfw_start_render(array $providers, array $ctx): string {
     if (isset($providers['pixiv'])) $chips[] = ['pixiv', '', '🅿 Rangliste'];
     foreach (array_slice((array)($ctx['reddit']['subs'] ?? []), 0, 8) as $s) $chips[] = ['reddit', (string)$s['name'], 'r/' . $s['name']];
     foreach (array_slice((array)($ctx['x']['accounts'] ?? []), 0, 8) as $a) $chips[] = ['x', (string)$a['name'], '@' . $a['name']];
+    if (!empty($ctx['x']['tags_on'])) foreach (array_slice((array)($ctx['x']['tags'] ?? []), 0, 8) as $t) $chips[] = ['x', '#' . $t, '#' . $t];
     if ($chips) $h .= '<h4>🚀 Direkt los</h4><div class="nl-row">' . implode('', array_map(fn($c) => '<button type="button" class="ns-chip" data-quick="' . e($c[0]) . '" data-q="' . e($c[1]) . '">' . e($c[2]) . '</button>', $chips)) . '</div>';
     $h .= '</section>';
     // Einstellungen (M)

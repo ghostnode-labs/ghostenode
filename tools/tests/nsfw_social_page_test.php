@@ -44,15 +44,16 @@ $W = str_repeat('w', 64); $O = str_repeat('o', 64);
 
 // ---- nachgebildete Social API
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $saPort = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
-file_put_contents($tmp . '/access.json', json_encode(['arcticshift' => 'besitzerin', 'redgifs' => 'alle', 'fxtwitter' => 'besitzerin', 'pixiv' => 'besitzerin']));
+file_put_contents($tmp . '/access.json', json_encode(['arcticshift' => 'besitzerin', 'redgifs' => 'alle', 'fxtwitter' => 'besitzerin', 'pixiv' => 'besitzerin', 'x' => 'besitzerin']));
 file_put_contents($tmp . '/sa.php', '<?php $d = ' . var_export($tmp, true) . '; $a = json_decode(file_get_contents($d . "/access.json"), true); $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' $k = preg_match("/^Bearer (\\\\w+)$/", $_SERVER["HTTP_AUTHORIZATION"] ?? "", $m) ? $m[1] : ""; $who = $k === ' . var_export($O, true) . ' ? "owner" : ($k === ' . var_export($W, true) . ' ? "web" : "?");'
     . ' file_put_contents($d . "/sa.log", $who . " " . $_SERVER["REQUEST_URI"] . "\n", FILE_APPEND); header("Content-Type: application/json");'
-    . ' if ($p === "/v1/providers") { $l = []; foreach ($a as $id => $acc) $l[] = ["id" => $id, "enabled" => $acc !== "aus", "grey" => $id !== "redgifs", "access" => $acc]; echo json_encode(["ok" => true, "providers" => $l]); exit; }'
+    . ' if ($p === "/v1/providers") { $l = []; foreach ($a as $id => $acc) $l[] = ["id" => $id, "enabled" => $acc !== "aus", "grey" => $id !== "redgifs" && $id !== "x", "access" => $acc] + ($id === "x" ? ["budget" => ["used" => 17, "limit" => 321]] : []); echo json_encode(["ok" => true, "providers" => $l]); exit; }'
     . ' if ($p === "/v1/redgifs/search") { echo json_encode(["ok" => true, "cursor" => "", "items" => [["id" => "alphabeta", "url" => "https://www.redgifs.com/watch/alphabeta", "author" => ["handle" => "anna_x"], "description" => "Tanz", "nsfw" => true, "tags" => ["Dance"],'
     . ' "media" => [["type" => "video", "url" => "https://media.redgifs.com/alphabeta.mp4", "preview" => "https://media.redgifs.com/alphabeta-poster.jpg"]]]]]); exit; }'
     . ' if ($p === "/v1/pixiv/search") { echo json_encode(["ok" => true, "cursor" => "", "items" => [["id" => "42", "url" => "https://www.pixiv.net/artworks/42", "title" => "Fuchs", "author" => ["id" => "7", "name" => "K"], "nsfw" => true, "tags" => ["fox"],'
     . ' "platform" => ["x_restrict" => 1, "pages" => 1], "media" => [["type" => "image", "url" => "https://i.pximg.net/img-master/img/2026/01/01/00/00/00/42_p0_master1200.jpg", "preview" => "https://i.pximg.net/c/250x250_80_a2/img-master/img/2026/01/01/00/00/00/42_p0_square1200.jpg"]]]]]); exit; }'
+    . ' if ($p === "/v1/x/search") { echo json_encode(["ok" => true, "cursor" => "", "items" => []]); exit; }'
     . ' if (strpos($p, "/v1/fxtwitter/feed/") === 0) { echo json_encode(["ok" => true, "cursor" => "", "items" => []]); exit; }'
     . ' http_response_code(404); echo json_encode(["ok" => false, "error" => ["code" => "not_found"]]);');
 file_put_contents($tmp . '/socialapi-web.env', "GN_SOCIALAPI_URL='http://127.0.0.1:$saPort'\nGN_SOCIALAPI_KEY='$W'\nGN_SOCIALAPI_OWNER_KEY='$O'\n");
@@ -90,7 +91,8 @@ try {
     $r = req('/nsfw.php', $ja); $N = $ns($r['body']);
     t($r['code'] === 200 && isset($N['providers']['reddit'], $N['providers']['redgifs'], $N['providers']['x']), 'Besitzerin sieht Reddit, RedGIFs und X (' . $engine . ')');
     t(is_array($N['reddit']) && is_array($N['x']) && is_array($N['redgifs']) && str_contains($r['body'], 'id="redditCard"') && str_contains($r['body'], 'id="xCard"'), 'Besitzerin: Einstellungen für Subreddits und X-Konten');
-    t(str_contains($r['body'], 'ghostnode socialapi fxtwitter besitzerin|alle'), 'Besitzerin: Hinweis auf die Freigabe-Befehle');
+    t(str_contains($r['body'], 'id="xBudget"') && str_contains($r['body'], '17 von 321') && ($N['x']['budget'] ?? null) === ['used' => 17, 'limit' => 321] && ($N['x']['tags_on'] ?? false) === true, 'Besitzerin: X-Tagesbudget sichtbar (nur sie), Hashtags an');
+    t(str_contains($r['body'], 'ghostnode socialapi fxtwitter besitzerin|alle') && str_contains($r['body'], 'ghostnode socialapi x besitzerin|alle') && str_contains($r['body'], 'id="xTag"'), 'Besitzerin: Hinweis auf die Freigabe-Befehle (Konten und Hashtags), Hashtag-Feld');
     preg_match('/^Content-Security-Policy: (.*)$/mi', $r['head'], $m); $csp = trim($m[1] ?? '');
     t(str_contains($csp, "frame-ancestors 'self'") && str_contains($csp, "media-src 'self' blob: ") && str_contains($csp, 'https://v.redd.it') && str_contains($csp, 'https://media.redgifs.com') && str_contains($csp, 'https://video.twimg.com') && !str_contains($csp, 'https://*.redd.it') && !str_contains($csp, 'https:;') && !preg_match('/media-src[^;]* https: /', $csp), 'CSP: media-src nur mit genau erlaubten Rechnern – ' . $csp);
     // 🏠 Start: erster Reiter, Pixiv-Kachel mit Grauzone, Editor nur für die Besitzerin; Pixiv-Hinweis in den Einstellungen
@@ -132,12 +134,17 @@ try {
     $r = req('/nsfw.php', $jb, ['act' => 'x_save', 'accounts' => '[{"name":"NASA"}]', 'block' => '']);
     t($r['code'] === 400, 'normales Konto: X-Liste speichern abgelehnt (besitzerin)');
     // Freigabe X auf „alle“: normales Konto sieht X mit eigener Liste
-    file_put_contents($tmp . '/access.json', json_encode(['arcticshift' => 'alle', 'redgifs' => 'alle', 'fxtwitter' => 'alle']));
+    file_put_contents($tmp . '/access.json', json_encode(['arcticshift' => 'alle', 'redgifs' => 'alle', 'fxtwitter' => 'alle', 'x' => 'alle']));
     $r = req('/nsfw.php', $jb); $N = $ns($r['body']);
     t(isset($N['providers']['x'], $N['providers']['reddit']) && ($N['x']['accounts'][0]['name'] ?? '') === 'esa' && ($N['x']['owner'] ?? true) === false && !str_contains($r['body'], 'ghostnode socialapi'), '„alle“: normales Konto sieht Reddit und X mit eigener Liste, ohne Server-Befehle');
     file_put_contents($tmp . '/sa.log', '');
     $r = req('/nsfw.php', $jb, ['act' => 'search', 'provider' => 'x', 'q' => '', 'rating' => 'nsfw', 'page' => 1]);
     t($r['code'] === 200 && str_contains($log(), 'web /v1/fxtwitter/feed/esa?') && !str_contains($log(), 'owner '), '„alle“: X über den normalen Schlüssel');
+    t(!str_contains($r['body'], '321') && !str_contains(req('/nsfw.php', $jb)['body'], 'xBudget') && !array_key_exists('budget', $ns(req('/nsfw.php', $jb)['body'])['x'] ?? []), '„alle“: Tagesbudget der X-API nie für andere');
+    $x = req('/nsfw.php', $jb, ['act' => 'x_save', 'accounts' => '[{"name":"esa"}]', 'block' => '', 'tags' => '#Fuchs', 'lang' => 'de']);
+    file_put_contents($tmp . '/sa.log', '');
+    $r = req('/nsfw.php', $jb, ['act' => 'search', 'provider' => 'x', 'q' => '#fuchs', 'rating' => 'nsfw', 'page' => 1]);
+    t($x['code'] === 200 && $r['code'] === 200 && str_contains($log(), 'web /v1/x/search?type=hashtags&q=fuchs&limit=25&source=de&adult=1') && !str_contains($log(), 'owner '), '„alle“: Hashtags speichern und suchen über den normalen Schlüssel');
     $r = req('/nsfw.php', $jb, ['act' => 'saved_add', 'provider' => 'redgifs', 'q' => 'dance', 'name' => 'x']);
     t($r['code'] === 400, 'keine gespeicherte Suche für Social-API-Quellen');
     // Not-Aus: nichts mehr (Seite selbst zu)

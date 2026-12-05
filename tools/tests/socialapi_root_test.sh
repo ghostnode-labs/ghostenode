@@ -174,7 +174,7 @@ REDDIT_REPLY='{"ok":false,"error":{"code":"provider_not_configured"}}'; ( ARGS=(
 grep -q 'reddit @SA_QUELLEN@' "$SCRIPT" && grep -q '"neu hot top --nsfw"' "$SCRIPT"; t $(( $? == 0 )) "reddit: Vervollständigung"
 
 # ---- einheitlicher Befehl je Quelle: ghostnode socialapi <quelle> an|aus|besitzerin|alle|status (Tabelle SA_SOURCES steuert alles)
-for q in arcticshift fxtwitter redgifs pixiv openrss reddit-direkt reddit-app redditapis; do sa_source_row "$q"; t $(( $? == 0 )) "Quellen-Tabelle kennt $q"; done
+for q in arcticshift fxtwitter x redgifs pixiv openrss reddit-direkt reddit-app redditapis; do sa_source_row "$q"; t $(( $? == 0 )) "Quellen-Tabelle kennt $q"; done
 sa_source_row quatsch; t $(( $? != 0 )) "unbekannte Quelle: nicht in der Tabelle"
 has "$E" "^SOCIALAPI_REDGIFS='alle'\$" && has "$E" "^SOCIALAPI_FXTWITTER='besitzerin'\$" && has "$E" "^SOCIALAPI_PIXIV='aus'\$"; t $(( $? == 0 )) "Vorgaben: redgifs alle (offiziell), fxtwitter besitzerin (Grauzone), pixiv aus"
 : > "$LOG"; ( ARGS=(redgifs aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDGIFS='aus'\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "redgifs aus → Dienst neu gestartet"
@@ -183,6 +183,9 @@ has "$E" "^SOCIALAPI_REDGIFS='alle'\$" && has "$E" "^SOCIALAPI_FXTWITTER='besitz
 ( ARGS=(fxtwitter an); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_FXTWITTER='besitzerin'\$"; t $(( $? == 0 )) "fxtwitter an = besitzerin (Grauzone)"
 ( ARGS=(fxtwitter alle); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_FXTWITTER='alle'\$"; t $(( $? == 0 )) "fxtwitter alle (ausdrücklich)"
 ( ARGS=(fxtwitter aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_FXTWITTER='aus'\$"; t $(( $? == 0 )) "fxtwitter aus"
+has "$E" "^SOCIALAPI_X='besitzerin'\$"; t $(( $? == 0 )) "x (offizielle API, kostet Geld): Vorgabe besitzerin"
+( ARGS=(x alle); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_X='alle'\$"; t $(( $? == 0 )) "x alle (offiziell – erlaubt)"
+( ARGS=(x an); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_X='besitzerin'\$"; t $(( $? == 0 )) "x an = besitzerin"
 ( ARGS=(pixiv an); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_PIXIV='besitzerin'\$"; t $(( $? == 0 )) "pixiv an = besitzerin"
 : > "$OUT"; ( ARGS=(pixiv alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht für pixiv' && has "$E" "^SOCIALAPI_PIXIV='besitzerin'\$"; t $(( $? == 0 )) "pixiv alle: abgelehnt"
 : > "$OUT"; ( ARGS=(openrss alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht'; t $(( $? == 0 )) "openrss alle: abgelehnt"
@@ -195,8 +198,8 @@ sed -i "s/^SOCIALAPI_PIXIV='.*'\$/SOCIALAPI_PIXIV=''/; s/^SOCIALAPI_GREY_PIXIV='
 has "$E" "^SOCIALAPI_PIXIV='besitzerin'\$" && has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$" && has "$E" "^SOCIALAPI_REDDIT_DIREKT='aus'\$" && has "$E" "^SOCIALAPI_REDGIFS='alle'\$"; t $(( $? == 0 )) "Übernahme: GREY_PIXIV → pixiv besitzerin, an → Vorgabe, verbotenes alle → aus, Unsinn → Vorgabe"
 sed -i "/^SOCIALAPI_ARCTICSHIFT=/d; /^SOCIALAPI_REDGIFS=/d; /^SOCIALAPI_FXTWITTER=/d" "$E"; ( sa_env_write ) >/dev/null 2>&1
 has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$" && has "$E" "^SOCIALAPI_REDGIFS='alle'\$" && has "$E" "^SOCIALAPI_FXTWITTER='besitzerin'\$"; t $(( $? == 0 )) "Update einer alten Datei ohne die neuen Variablen: Vorgaben werden ergänzt"
-R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log([c.arcticshift.mode,c.redgifs.mode,c.fxtwitter.mode,c.pixiv.mode].join(" "))' "$SA_DIR" 2>&1)
-is "$R" "besitzerin alle besitzerin besitzerin" "Dienst liest die Freigaben aller Quellen"
+R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log([c.arcticshift.mode,c.redgifs.mode,c.fxtwitter.mode,c.pixiv.mode,c.x.mode].join(" "))' "$SA_DIR" 2>&1)
+is "$R" "besitzerin alle besitzerin besitzerin besitzerin" "Dienst liest die Freigaben aller Quellen"
 # Hilfe und Vervollständigung aus der Tabelle
 eval "$(sed -n '/^show_help() {/,/^}/p' "$SCRIPT")"
 show_help > "$T/help.txt" 2>&1; grep -q 'redgifs .*RedGIFs (offizielle API' "$T/help.txt" && grep -q 'pixiv .*kein „alle“' "$T/help.txt" && grep -q 'fxtwitter konto <name>' "$T/help.txt"; t $(( $? == 0 )) "Hilfe listet jede Quelle aus der Tabelle"
