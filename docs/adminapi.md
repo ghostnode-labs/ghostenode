@@ -79,8 +79,9 @@ A device never gets more than its person.
 | `confirm` | simple confirmations: start a backup, revoke own devices |
 | `manage` | maintenance mode, revoke other people's devices (superusers) |
 | `dangerous` | ban / temporary ban / unban / extend, firewall |
+| `approve` | 🔐 approval requests: list, approve, deny (superusers only; the key must also be registered by root on the server) |
 
-Defaults: **watch** `read, panic, confirm`; **phone** all scopes (effective rights = the person's permissions). A watch gets `dangerous`
+Defaults: **watch** `read, panic, confirm, approve`; **phone** all scopes (effective rights = the person's permissions). A watch gets `dangerous`
 only if the superuser explicitly allowed it when issuing. The app should still ask for the watch PIN / device credential before dangerous
 actions (app-side rule from the plan).
 
@@ -96,6 +97,8 @@ actions (app-side rule from the plan).
 | `backup_run` | POST | confirm | `system.manage` | superuser only |
 | `firewall_open`, `firewall_close` | POST | manage, dangerous | `system.manage` | superuser only |
 | `device_revoke` | POST | confirm | `admin.access` | own devices; others: superuser + device scope `manage`; owner's devices only by the owner |
+| `approvals` | GET | approve | `system.manage` | superuser only – open approval requests |
+| `approval_approve`, `approval_deny` | POST | approve | `system.manage` | superuser only – see “Approval requests” below |
 
 Every action is written to the event log and the append-only audit log with the suffix
 `über Admin-App (Gerät „<name>“ #<n>)`; refused actions are logged as `Admin-App: Aktion abgelehnt`.
@@ -169,6 +172,27 @@ Internal notes/evidence are never returned.
   (`ghostnode agent-2fa`), only needed when the agent asks for it. If the owner enabled the extra confirmation (`server_stepup`),
   server orders are refused from the app (`400`, “bitte in der Zentrale”).
 - Panic works with just the `panic` scope (also on a watch). Offline: queue it in the app and send it as soon as there is a network.
+
+### 🔐 Approval requests (`approvals`, `approval_approve`, `approval_deny`)
+
+`GET a=approvals` →
+```json
+{"approvals": [{"id": "<16 hex request id>", "job_id": "<16 hex>", "action": "restart:nginx", "arg": "", "label": "↻ Neu starten: nginx (Reverse Proxy)",
+  "requester": "mia", "self": false, "created": 1780000000, "expires": 1780000600, "age": 42, "status": "offen", "decided_by": "", "agent_state": ""}],
+ "approvers": {"state": "an|aus|fehler", "count": 1}, "device_registered": true, "key": "<SHA-256 of this device's SPKI, hex>",
+ "sig_prefix": "gn-approve-v1", "server_time": 1780000042}
+```
+`self = true`: a superuser confirms their own superuser-only order. `overview` additionally returns `approvals_open` (count) for superusers.
+
+`POST a=approval_approve` `{"id": "<request id>", "sig": "<Base64 DER ECDSA signature>"}` – the device signs (SHA256withECDSA, Keystore key)
+```
+gn-approve-v1\n<id>\n<job_id>\n<action>\n<arg>\n<requester>\n<expires>
+```
+built from the **displayed** fields (UTF-8, `\n` = LF, `expires` as decimal). The website verifies it, then queues the server order with the
+approval; the **root agent verifies it again** against its own root-held key list (`ghostnode freigabe geraet add <fingerprint>`), once only,
+until `expires` (+120 s). `POST a=approval_deny` `{"id": "…"}`. Responses: `{"ok": true, "status": "freigegeben|abgelehnt", "message": "…"}`;
+`400` bad signature, `403` device not registered on the server (message contains the root command), `404` unknown, `409` already decided/expired.
+Apps should show the fingerprint (SHA-256 of SPKI, groups of 4) so root can compare it.
 
 ## 6. Errors
 

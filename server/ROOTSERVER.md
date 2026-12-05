@@ -99,6 +99,32 @@ Mit den Knöpfen startest du Backup, Update von GitHub, Prüfung, Zertifikate un
 
 Dafür schreibt ein Root-Agent (`/usr/local/sbin/ghostnode-agent`, jede Minute) den Status nach `/var/lib/ghostnode/status.json`. Er führt nur fest erlaubte Aufträge aus, die die Webseite in `/var/lib/ghostnode/requests/` ablegt. Die Webseite selbst bekommt keine Root-Rechte. Jeder Auftrag erscheint im Protokoll.
 
+## Freigabe-Anfragen (🔐 Admin-App bestätigt, der Server prüft selbst)
+
+**Wozu:** Normale Admins (Recht „System“, kein Superuser) brauchen für Server-Aufträge den Server-Code (`ghostnode agent-2fa`). Stattdessen können sie in der Zentrale **„🔐 Freigabe anfragen“** – ein Superuser bestätigt auf seinem gekoppelten Handy oder seiner Uhr (GhostNode Admin, „Freigaben“). Und: Der Agent vertraut bisher dem Feld „von“ der Webseite. Eine übernommene Webseite könnte so Aufträge „als Superuser“ abgeben. Mit Freigabe-Geräten nimmt der Agent **Superuser-Aufträge** (Zugänge/SSH, Superuser ernennen/entfernen, Ports öffnen, Cloud-Zugänge anlegen/löschen, kürzere Backup-Aufbewahrung, DNS ändern) **nur noch mit einer Bestätigung auf einem eingetragenen Gerät** an – auch von Superusern. Normale Aufträge (Neustarts, Backups, Prüfung, Update …) bleiben für Superuser frei. Panik/18+ sind nicht betroffen.
+
+**Vertrauenskette:**
+1. Die App erzeugt ihren Schlüssel im Android Keystore (ECDSA P-256, verlässt das Gerät nie) und meldet beim Koppeln nur den öffentlichen Teil (📱 Admin-Geräte).
+2. **root** trägt das Gerät auf dem Server ein: `ghostnode freigabe geraet add <fingerabdruck>`. Der Fingerabdruck (SHA-256 des öffentlichen Schlüssels, in Vierergruppen) steht in der Zentrale → 🖥 Server → 🔐 Freigaben **und in der App** (Handy: Einstellungen, Uhr: Gerät). Das Root-Script holt den öffentlichen Schlüssel von der Webseite, rechnet den SHA-256 **selbst** nach (passt er nicht: nichts eingetragen), prüft P-256, Superuser und Zustand „aktiv“ und fragt am Terminal nach („stimmt der Fingerabdruck mit der App überein?“). Abgelegt wird nur der öffentliche Schlüssel: `/etc/ghostnode/approvers/<fingerabdruck>.pem` (Ordner 0700, Dateien 0600, root). **Nur im Terminal** – dafür gibt es keinen Agent-Auftrag, die Webseite kann dort nie etwas eintragen.
+3. Anfrage: in der Zentrale (normaler Admin: „🔐 Freigabe anfragen“; Superuser bei Superuser-Aufträgen automatisch: „Bestätige in der Admin-App“). Gültig 10 Minuten, Stand live in der Karte 🔐 Freigaben.
+4. Bestätigen: die App zeigt „@admin will: <Auftrag> (<Argument>)“, Alter, ✅ Freigeben / ❌ Ablehnen (mit Geräte-Sperre/PIN). Das Gerät signiert
+   `gn-approve-v1\n<Anfrage-ID>\n<Auftrags-ID>\n<Auftrag>\n<Argument>\n<Antragsteller>\n<gültig bis>`.
+   Die Webseite prüft die Signatur vorab und legt den Auftrag mit Freigabe (Fingerabdruck, Signatur, gültig bis) ab.
+5. **Der Agent prüft selbst:** baut den Text aus der Auftragsdatei nach (Auftrag, Argument, „von“, Auftrags-ID), sucht den Schlüssel in `/etc/ghostnode/approvers` (Rechte geprüft; Dateiname muss zum SHA-256 des Schlüssels passen) und prüft mit `openssl dgst -sha256 -verify` (Text über stdin, Signatur in einer Datei 0600 – nie auf der Kommandozeile). Jede Freigabe gilt **einmal** (`/etc/ghostnode/.freigabe-used`, 0600) und nur bis „gültig bis“ (+ 2 Minuten, weil der Agent jede Minute läuft). Ergebnis und Grund stehen in den Aufträgen, im Agent-Protokoll und im Protokoll der Webseite.
+
+**Regeln im Agent:** normaler Admin + gültige Freigabe → ohne Server-Code; Superuser-Aufträge auch mit Freigabe **nie**. Superuser + Superuser-Auftrag → nur mit gültiger Freigabe, sobald mindestens ein Gerät eingetragen ist (Liste mit falschen Rechten → abgelehnt). Ohne eingetragene Geräte gilt alles wie vorher (die Zentrale zeigt dann eine Empfehlung).
+
+```bash
+ghostnode freigabe                      # Stand: Anzahl, Rechte des Ordners, Liste
+ghostnode freigabe geraete              # eingetragene Geräte (Fingerabdruck + Bezeichnung)
+ghostnode freigabe geraet add <fp>      # eintragen (Fingerabdruck mit der App vergleichen!), ohne Terminal nur mit --yes
+ghostnode freigabe geraet entfernen <fp>   # austragen (mind. die ersten 12 Zeichen); das letzte nur mit Rückfrage/--yes
+```
+
+**Einrichten (Besitzerin):** 1. Handy/Uhr koppeln (📱 Admin-Geräte, Freigabe „approve“ ist Vorgabe – ältere Geräte ohne „approve“ neu ausstellen). 2. Fingerabdruck in der App ansehen. 3. Als root: `ghostnode freigabe geraet add <fingerabdruck>` und vergleichen. 4. Testen: als normaler Admin „🔐 Freigabe anfragen“ bei „🩺 Prüfung“, in der App freigeben, Ergebnis unter „Aufträge“; als Superuser z. B. einen SSH-Schlüssel entfernen → „Bestätige in der Admin-App“.
+
+**Grenzen:** Normale Aufträge von Superusern prüft der Agent weiter nur über die Superuser-Liste (die Webseite meldet „von“). Wer root auf dem Server hat, kann die Liste ändern – das ist gewollt. Geht ein Gerät verloren: in der Zentrale sperren **und** `ghostnode freigabe geraet entfernen <fp>`.
+
 ## Firewall: Ports freigeben (🧱, Webseite 9.8)
 
 Admin → 🖥 Server → **🧱 Firewall** oder im Terminal:
