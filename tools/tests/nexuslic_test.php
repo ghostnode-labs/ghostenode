@@ -133,7 +133,8 @@ try {
     t(nl_tags_for($users['b']) === ['vip'], 'Profil: „owner“ im Register wird ignoriert');
     // Bremse
     $got429 = false;
-    for ($i = 0; $i < 35 && !$got429; $i++) $got429 = call('mine', ['token' => $tok['a']])['_code'] === 429;
+    for ($i = 0; $i < 70 && !$got429; $i++)   // 70: auch wenn der Lauf über eine Minutengrenze geht (Zähler je Kalenderminute)
+    $got429 = call('mine', ['token' => $tok['a']])['_code'] === 429;
     t($got429, 'mine: Rate-Limit greift (429)');
 } finally {
     proc_terminate($proc);
