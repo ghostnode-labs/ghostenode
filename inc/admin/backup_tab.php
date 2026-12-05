@@ -19,15 +19,15 @@
  */
 require_once __DIR__ . '/server_tab.php';
 
-const BK_ADMIN_TABS = ['backup' => ['💾', 'Backup', ['backup.download', 'system.manage']]];
+const BK_ADMIN_TABS = ['backup' => ['💾', 'Backup & Speicher', ['backup.download', 'system.manage']]];   // Schlüssel/Adresse bleiben „backup“ (Links)
 /** Aktion des Bereichs → Recht (admin.php: $perm_for + guard_post); Superuser und Server-Code prüft sv_request bzw. der Agent */
 const BK_ADMIN_ACTIONS = ['bk_do' => 'system.manage', 'bk_plan' => 'system.manage', 'bk_cloud_add' => 'system.manage', 'bk_cloud_edit' => 'system.manage',
-    'bk_cloud_remove' => 'system.manage', 'bk_cloud_wipe' => 'system.manage'];
+    'bk_cloud_remove' => 'system.manage', 'bk_cloud_wipe' => 'system.manage', 'bk_speicher' => 'system.manage'];   // 🗄 Zusatzspeicher (speicher_card.php)
 /** erlaubte Knöpfe → Agent-Auftrag */
 const BK_DO = ['backup' => 'backup', 'cloud_test' => 'cloud_test', 'cloud_upload' => 'cloud_upload', 'cloud_on' => 'cloud_toggle', 'cloud_off' => 'cloud_toggle',
     'cloud_list' => 'cloud_list', 'verify' => 'backup_verify'];
 /** Aufträge, die dieser Bereich in „Letzte Aufträge“ zeigt */
-const BK_JOB_ACTIONS = ['backup', 'cloud_test', 'cloud_upload', 'cloud_toggle', 'cloud_list', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'backup_verify'];
+const BK_JOB_ACTIONS = ['backup', 'cloud_test', 'cloud_upload', 'cloud_toggle', 'cloud_list', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'backup_verify', 'speicher_test', 'speicher_bereich'];
 const BK_CRED_RX = '#^[A-Za-z0-9+/=._~-]{8,128}$#';   // S3-Schlüssel-ID/-Geheimnis (wie cloud_cred_ok im Root-Script)
 const BK_DISK_MIN_PCT = 10;   // Warnung, wenn auf dem Backup-Laufwerk weniger frei ist (oder weniger als 2× das neueste Archiv)
 const BK_KEEP_DAYS = 14;          // Standard von ghostnode-backup (ältere Agents melden keinen Wert)
@@ -212,6 +212,8 @@ function admin_bk_post(string $act, array $in): string {
             return sv_request('cloud_wipe', 'alle', $otp);
         case 'bk_cloud_add':
             return bk_cloud_add($in, $otp);
+        case 'bk_speicher':   // 🗄 Zusatzspeicher: test | an | aus | alle
+            return bk_speicher_post($in, $otp);
     }
     // bk_do: Knöpfe aus BK_DO
     $do = (string)($in['do'] ?? '');
@@ -552,7 +554,8 @@ function admin_bk_view(): void {
         . '.bk-form{margin-top:8px}.bk-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:8px}'
         . '.bk-f{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--text-muted)}.bk-f input{min-height:32px}'
         . '.bk-danger{border-top:1px dashed rgba(255,92,92,.35);padding-top:8px}.bk-key{width:100%;font-family:monospace;font-size:.75rem;word-break:break-all}'
-        . '@media (pointer:coarse){.bk-f input,.bk-ed .btn{min-height:44px}}</style>';
+        . '.bk-sec{font-size:1.1rem;margin:22px 0 10px}.bk-inline{display:inline-flex;gap:6px;align-items:center}'
+        . '@media (pointer:coarse){.bk-f input,.bk-ed .btn,.bk-inline .btn{min-height:44px}}</style>';
     if ($s && can('system.manage') && (sv_strict() || sv_can_act())) {   // Zugänge anlegen/löschen brauchen die Bestätigung immer
         $su = sv_stepup_ok();
         echo '<div class="panel"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
@@ -561,6 +564,7 @@ function admin_bk_view(): void {
                 . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>')
             . '</div>';
     }
+    $closed = false;
     $sys = can('system.manage');   // Server-, Cloud- und Auftragsdetails nur mit dem Recht „System“ (geringste Rechte)
     echo '<div class="gna-grid nx-masonry">' . bk_overview_card($s, $web, $now, !$sys);
     if (!$sys) {
@@ -570,13 +574,16 @@ function admin_bk_view(): void {
     } elseif ($s) {
         $pend = sv_pending();
         echo bk_server_card($s, $pend) . bk_parts_card($s) . bk_cloud_card($s, $now) . bk_restore_card() . bk_cloud_add_card($s) . bk_plan_card($s, $pend) . bk_web_card($web, $me) . bk_jobs_card(sv_results(40), $pend);
+        echo '</div>' . bk_speicher_section($s, $now);   // 🗄 eigener Abschnitt mit eigenem Raster (Zusatzspeicher)
+        $closed = true;
     } else {
         echo bk_web_card($web, $me)
             . '<div class="panel sz-m"><div class="panel-title"><span>// Server-Backups</span></div><p>Server-Backups und die Cloud-Kopie gibt es auf dem <b>GhostNode-Root-Server</b> (täglich, verschlüsselt, Aufbewahrung einstellbar).</p>'
             . '<p class="muted small">Hier wurde kein Status des Server-Agents gefunden – auf Plesk oder einem normalen Webhosting gibt es ihn nicht. Dort bitte die Webseiten-Backups regelmäßig herunterladen.</p></div>';
     }
-    echo '</div>';
-    $running = $s && $sys && array_filter(sv_results(12), fn($r) => ($r['state'] ?? '') === 'läuft' && in_array((string)($r['action'] ?? ''), BK_JOB_ACTIONS, true));
+    if (!$closed) echo '</div>';
+    $running = $s && $sys && (array_filter(sv_results(12), fn($r) => ($r['state'] ?? '') === 'läuft' && in_array((string)($r['action'] ?? ''), BK_JOB_ACTIONS, true))
+        || (sv_speicher_info($s)['job']['state'] ?? '') === 'läuft');   // 🗄 Umzug im Hintergrund
     if ($s && $sys && ($running || array_filter(sv_pending(), fn($p) => in_array((string)($p['action'] ?? ''), BK_JOB_ACTIONS, true)))) echo '<script>setTimeout(() => location.reload(), 15000);</script>';
 }
 

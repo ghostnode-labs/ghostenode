@@ -11,8 +11,10 @@ require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/fdroid.php';
 require_once __DIR__ . '/inc/modules/releases.php';
+require_once __DIR__ . '/inc/modules/speicher.php';   // 🗄 Paketquelle auf dem Zusatzspeicher: ruhiger Hinweis, wenn er gerade nicht erreichbar ist
 
 $fd = fd_info();
+$fdDown = speicher_bereich_down('fdroid');
 $date = fn(int $t) => $t > 0 ? date('d.m.Y H:i', $t) : '–';
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>F-Droid · GhostNode</title>
 <meta name="description" content="Eigene F-Droid-Paketquelle von GhostNode: VRC Nexus, Nexus Watch, Zifferblatt und Nexus Pet mit automatischen Updates.">
@@ -37,7 +39,11 @@ $date = fn(int $t) => $t > 0 ? date('d.m.Y H:i', $t) : '–';
     <div class="nav-bar"><a href="index.php" class="nav-back">&larr; GHOST NODE</a><div class="nav-tabs"><a href="downloads.php" class="nav-tab">⬇ Downloads</a><a href="market.php" class="nav-tab">⭐ Marktplatz</a></div></div>
     <header><div class="fdr-eyebrow">GHOST NODE // F-DROID</div><h1>📦 F-Droid-Paketquelle</h1>
         <p class="fdr-note">Alle GhostNode-Android-Apps in der F-Droid-App: einmal hinzufügen, danach kommen Updates automatisch.</p></header>
-<?php if (!$fd['published']): ?>
+<?php if ($fdDown): ?>
+    <div class="fdr-grid"><section class="panel sz-xl" aria-labelledby="fd-down"><div class="panel-title"><span id="fd-down">// Zusatzspeicher nicht erreichbar</span></div>
+        <p class="fdr-empty" role="status">Die Paketquelle liegt auf unserem Zusatzspeicher, der gerade nicht erreichbar ist. Der Server verbindet ihn automatisch neu – bitte in ein paar Minuten noch einmal versuchen. Die Apps gibt es weiterhin direkt als APK.</p>
+        <p style="margin:12px 0 0"><a class="btn btn-gold" href="downloads.php">⬇ Zu den Downloads</a></p></section></div>
+<?php elseif (!$fd['published']): ?>
     <div class="fdr-grid"><section class="panel sz-xl" aria-labelledby="fd-none"><div class="panel-title"><span id="fd-none">// Noch nicht eingerichtet</span></div>
         <p class="fdr-empty" id="fdEmpty">Die Paketquelle ist gerade nicht verfügbar. Die Apps gibt es weiterhin direkt als APK.</p>
         <p style="margin:12px 0 0"><a class="btn btn-gold" href="downloads.php">⬇ Zu den Downloads</a></p></section></div>

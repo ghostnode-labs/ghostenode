@@ -65,7 +65,7 @@ foreach ([['dns_ext_add', 'ns1.hoster.example 192.0.2.53'], ['dns_ext_add', 'ns1
 t(sv_dns_ips_norm(' 192.0.2.53 ; 2001:DB8:0:0::53, 192.0.2.53') === '192.0.2.53,2001:db8::53' && sv_dns_ips_norm('192.0.2.1/24') === null && sv_dns_ips_norm('') === null, 'Adressen aus dem Formular vereinheitlicht (IPv6 kurz/klein, ohne Doppelte)');
 t(in_array('dns_ext_add', SV_SUPERUSER_ONLY, true) && in_array('dns_ext_del', SV_SUPERUSER_ONLY, true) && sv_superuser_only('dns_ext_add', 'x') && in_array('dns_ext_add', SV_DNS_ACTIONS, true), 'externe Nameserver: nur Superuser (wie im Agent)');
 $agentSrc = (string)file_get_contents($root . '/server/ghostnode-root.sh');
-t((bool)preg_match("/^SUPERUSER_ONLY = \{[^}]*'dns_ext_add', 'dns_ext_del'\}/ms", $agentSrc), 'Agent hat dieselben Superuser-Aufträge');
+t((bool)preg_match("/^SUPERUSER_ONLY = \{[^}]*'dns_ext_add', 'dns_ext_del',?[^}]*\}/ms", $agentSrc), 'Agent hat dieselben Superuser-Aufträge');
 foreach ([['dns_export', 'x'], ['dns_zone_add', 'gn.example;id'], ['dns_zone_add', 'GN.example'], ['dns_zone_add', 'gn.example böse'], ['dns_dnssec', 'gn.example an --ja'],
           ['dns_takeover', 'gn.example $(id)'], ['dns_takeover', 'gn.example @'], ['dns_import', 'gn.example ../../x'], ['dns_rr_add', 'gn.example|www|PTR|3600|x.'],
           ['dns_rr_add', 'gn.example|www|A|30|1.2.3.4'], ['dns_rr_add', 'gn.example|w w|A|3600|1.2.3.4'], ['dns_rr_add', 'gn.example|www|TXT|3600|-all'],
