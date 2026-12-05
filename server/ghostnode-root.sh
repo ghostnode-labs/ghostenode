@@ -10204,7 +10204,11 @@ syl_php() {   # PHP-FPM + Erweiterungen, die WoltLab Suite verlangt; eigener Poo
     local v; v=${SYL_PHP_FIX:-}; [ -n "$v" ] || v=$(php_ver 2>/dev/null || true)   # --php=8.4: feste Version (WoltLab unterstützt nicht jede neue PHP-Version)
     [ -n "$v" ] || { install_quiet php-cli || die "PHP fehlt und ließ sich nicht installieren."; v=$(php_ver); }
     dpkg --compare-versions "$v" ge 8.1 || die "WoltLab Suite braucht PHP ≥ 8.1 (hier: $v)."
-    local p=php$v
+    local p=php$v cand
+    cand=$(apt-cache policy "$p-fpm" 2>/dev/null | awk '/Candidate:/{print $2}')
+    if { [ -z "$cand" ] || [ "$cand" = "(none)" ]; } && [ ! -f /etc/apt/sources.list.d/ghostnode-php.list ] && declare -F pel_php_repo >/dev/null; then
+        ( PEL_PHPV=$v; pel_php_repo ) || die "PHP $v ist hier nicht verfügbar (Paketquelle ließ sich nicht eintragen)."   # gleiche geprüfte Quelle wie beim Panel
+    fi
     install_quiet "$p-fpm" "$p-mysql" "$p-mbstring" "$p-xml" "$p-intl" "$p-curl" "$p-zip" "$p-gd" "$p-gmp" || die "PHP-Pakete für das Forum ($p-fpm, $p-mysql …) ließen sich nicht installieren."
     install_quiet "$p-imagick" >/dev/null 2>&1 || true   # optional (bessere Bildverarbeitung), WoltLab nimmt sonst GD
     id -u "$SYL_USER" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$SYL_STATE" --shell /usr/sbin/nologin --user-group "$SYL_USER" \
