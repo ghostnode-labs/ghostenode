@@ -711,6 +711,11 @@ function mkt_report_handle(int $id, string $action, string $note, array $by): vo
     $st->execute([$id]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     if (!$r) throw new InvalidArgumentException('Meldung nicht gefunden.');
+    if ((string)$r['kind'] === 'discord-layout' && function_exists('mkl_hidden_from')) {   // 🔞-Layouts: auch über die Meldungs-ID nur für Prüfer mit 18+
+        $ps = $db->prepare('SELECT * FROM mkt_packages WHERE kind = ? AND slug = ?'); $ps->execute([$r['kind'], $r['ref']]);
+        $pk = $ps->fetch(PDO::FETCH_ASSOC); $ps->closeCursor();
+        if (!$pk || mkl_hidden_from($pk, $by)) throw new InvalidArgumentException('Meldung nicht gefunden.');
+    }
     $note = mkt_text($note, 300);
     if ($action === 'block') {
         mkt_block((string)$r['kind'], (string)$r['ref'], $note !== '' ? $note : 'Gesperrt nach Meldung: ' . (MKT_REPORT_REASONS[$r['reason']] ?? $r['reason']), $by);

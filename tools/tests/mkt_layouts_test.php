@@ -264,6 +264,14 @@ $login = function (string $k) use ($U, $tmp) { $jar = $tmp . '/jar_' . $k; req('
 unrate();
 $rp = mkt_pkg_submit($u('adult'), MKL_KIND, $enc($adultLayout), [], '');   // gleicher Name = neue Fassung von „Nachtleben“
 $rp2 = mkt_pkg_submit($u('adult'), MKL_KIND, $enc(array_replace($adultLayout, ['name' => 'Nachtwache'])));
+// Meldung zu einem 🔞-Layout: auch über die Meldungs-ID nur für Prüfer mit Verified 18+
+$db->prepare("INSERT INTO mkt_reports (kind, ref, user_id, reason, status, created) VALUES (?, ?, ?, 'other', 'open', ?)")->execute([MKL_KIND, $rp2['slug'], $U['adult'], time()]);
+$rid = (int)$db->lastInsertId();
+$denied = false; try { mkt_report_handle($rid, 'dismiss', '', $u('mod')); } catch (InvalidArgumentException $e) { $denied = true; }
+$st = $db->prepare('SELECT status FROM mkt_reports WHERE id = ?'); $st->execute([$rid]); $still = (string)$st->fetchColumn(); $st->closeCursor();
+mkt_report_handle($rid, 'dismiss', '', $u('amod'));
+$st = $db->prepare('SELECT status FROM mkt_reports WHERE id = ?'); $st->execute([$rid]); $after = (string)$st->fetchColumn(); $st->closeCursor();
+t($denied && $still === 'open' && $after === 'dismissed', 'Meldung zu 18+-Layout: Prüfer ohne 18+ kann sie auch per ID nicht bearbeiten, 18+-Prüfer schon');
 try {
     $am = req('/admin.php?tab=market', $login('mod')); $aa = req('/admin.php?tab=market', $login('amod'));
     t($am['code'] === 200 && !str_contains($am['body'], 'Nachtwache') && str_contains($aa['body'], 'Nachtwache'), 'Admin → Marktplatz: wartendes 18+-Layout nur für Prüfer mit Verified 18+');
