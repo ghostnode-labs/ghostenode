@@ -10407,6 +10407,10 @@ syl_backup_hook() {
 syl_perms() {   # Dateien gehören dem Forum-Benutzer; Zugangsdaten (config.inc.php) nur für ihn
     chown -R "$SYL_USER:$SYL_USER" "$SYL_DIR" 2>/dev/null || true
     chmod 0755 "$SYL_DIR"
+    # als root hochgeladen/entpackt (z. B. 0700/0600) → nginx sieht die Dateien nicht (404), PHP kann sie nicht lesen
+    find "$SYL_DIR" -mindepth 1 -type d ! -perm -0755 -exec chmod u+rwx,go+rx,go-w {} + 2>/dev/null || true
+    find "$SYL_DIR" -mindepth 1 -type f ! -name config.inc.php ! -perm -0644 -exec chmod u+rw,go+r,go-w {} + 2>/dev/null || true
+    local p=$SYL_DIR; while [ "$p" != / ] && [ -n "$p" ]; do p=$(dirname "$p"); [ -d "$p" ] && chmod o+x "$p" 2>/dev/null; done   # Weg zum Ordner für nginx begehbar
     find "$SYL_DIR" -maxdepth 3 -name config.inc.php -type f -exec chmod 0600 {} + 2>/dev/null || true
 }
 syl_config_files() {   # WoltLab-Konfigurationen mit Datenbank-Zugang (Kern: config.inc.php mit $dbName)

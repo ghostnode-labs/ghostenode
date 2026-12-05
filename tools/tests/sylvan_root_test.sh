@@ -133,6 +133,10 @@ mkdir -p "$T/leer/x"; echo hi > "$T/leer/x/readme.txt"; tar -czf "$T/leer.tar.gz
 : > "$OUT"; ARGS=(import --dateien="$T/leer.tar.gz" --ueberschreiben); ( syl_import ) >/dev/null 2>&1
 has "$OUT" 'DIE Im Archiv kein WoltLab-Forum' && [ -f "$SYL_DIR/index.php" ]; t $(( $? == 0 )) "Archiv ohne Forum: abgelehnt, vorhandenes bleibt"
 
+# ---- Rechte: als root mit 0700/0600 hochgeladen → für nginx/PHP lesbar, Zugangsdatei bleibt 0600
+mkdir -p "$SYL_DIR/upload"; echo x > "$SYL_DIR/install.php"; chmod 700 "$SYL_DIR/upload"; chmod 600 "$SYL_DIR/install.php"
+syl_perms
+is "$(stat -c %a "$SYL_DIR/upload")/$(stat -c %a "$SYL_DIR/install.php")/$(stat -c %a "$SYL_DIR/config.inc.php")" "755/644/600" "Rechte: Ordner 755, Dateien 644, config.inc.php bleibt 600"
 # ---- zugang nur im Terminal; remove behält Daten
 : > "$OUT"; ( syl_zugang ) > "$T/z.txt" 2>&1 < /dev/null
 has "$OUT" 'DIE Nur direkt im Terminal'; t $(( $? == 0 )) "zugang: ohne Terminal kein Passwort"
