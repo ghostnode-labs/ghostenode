@@ -70,3 +70,14 @@ is accepted and converted. Packages are stored as canonical JSON (SHA-256 over t
 
 All catalogues are signed with the marketplace key (Ed25519, same key as the plugin catalogue).
 Scene categories: `emote`, `motion`, `outfit`, `fx`, `tool`, `other`.
+
+## Discord-Layouts („discord-layout“)
+
+Aufbau eines Discord-Servers (Rollen, Kategorien, Kanäle, Rechte) als JSON-Paket für den Layout-Import des GhostNode-Bots.
+Format: [discord-layout-v1.md](discord-layout-v1.md) (`ghostnode-discord-layout` v1, gemeinsame Vorgabe für Bot und Webseite). Code: `inc/modules/mklayout.php`.
+
+- Einreichen wie andere Pakete (`pkg_check` / `pkg_submit`, Tageslimit, Prüfung durch `market.manage`); gespeichert wird die normalisierte Fassung (SHA-256).
+- Abzeichen „⚠ Verwaltungsrechte“ bei gefährlichen Rechten (Rollenrechte und `allow`), „🔞“ bei `adult`, „✔ Offiziell“ (Prüfer-Markierung, Tabelle `mkt_start`, kind `official`).
+- 🔞-Layouts: nur Konten mit Verified 18+ (`botsso_nsfw18`) und ohne Not-Aus (`botlink_nsfw_on`) sehen, laden und reichen sie ein; nie im signierten App-Katalog.
+- Download: `market.php?api=pkg&kind=discord-layout&id=<Kurzname>&dl=1`.
+- Bot-API (`botapi.php`, signiert wie die anderen Dienste, ohne Konto): `layouts.get {id, adult_ok}` → `{ok, layout, adult, dangerous, name, version}` oder `{ok:false, error:"adult"|"not_found"}`; `layouts.list {adult_ok, sort:"new"|"top", limit≤50}` → `{ok, items[]}`. Nur freigegebene Pakete; 🔞 nur mit `adult_ok: true` (und ohne Not-Aus).

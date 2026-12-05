@@ -140,7 +140,7 @@ function mks_ref_ok(string $ref): bool { return (bool)preg_match('/^[A-Za-z0-9:.
 /** Karte anpinnen / ausblenden (on = false hebt auf) */
 function mks_flag(string $kind, string $ref, bool $on, array $by): void {
     mks_require_manage($by);
-    if (!in_array($kind, ['pin', 'hide'], true) || !mks_ref_ok($ref)) throw new InvalidArgumentException('Ungültige Angabe.');
+    if (!in_array($kind, ['pin', 'hide', 'official'], true) || !mks_ref_ok($ref) || ($kind === 'official' && !str_starts_with($ref, 'discord-layout:'))) throw new InvalidArgumentException('Ungültige Angabe.');
     mks_schema();
     $db = site_db();
     if (!$on) { $db->prepare('DELETE FROM mkt_start WHERE kind = ? AND ref = ?')->execute([$kind, $ref]); return; }
@@ -193,7 +193,7 @@ function mks_cards(bool $admin = false, ?array $status = null): array {
 
 /** Highlights aus dem Marktplatz (ohne 18+): neueste, beliebteste, Assets, Zähler je Typ */
 function mks_highlights(?array $viewer, ?array $items = null, ?array $assets = null): array {
-    $clean = fn(array $i) => !mkt_adult_hit((string)$i['name'], (string)$i['description'], (string)$i['category'], implode(' ', (array)$i['tags']), (string)$i['ref']);
+    $clean = fn(array $i) => empty($i['extra']['layout']['adult']) && !mkt_adult_hit((string)$i['name'], (string)$i['description'], (string)$i['category'], implode(' ', (array)$i['tags']), (string)$i['ref']);
     $items = array_values(array_filter($items ?? mkt_catalog($viewer), $clean));
     $counts = array_fill_keys(array_keys(MKT_TYPES), 0);
     foreach ($items as $i) $counts[$i['type']] = ($counts[$i['type']] ?? 0) + 1;
