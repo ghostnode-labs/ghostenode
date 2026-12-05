@@ -196,6 +196,10 @@ ${b}Einstellungen${z}
                     entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 Superuser können Superuser das auch – mit Passwort + 2FA + Server-Code)
   admin-geraet [neu [@konto] [handy|uhr] [--tage=N] [--rechte=…]|liste [@konto]|sperren gnd_…]
                     📱 Admin-App (Handy/Uhr): Einmal-Code + QR zum Anmelden eines Geräts, Geräte anzeigen, sofort sperren
+  freigabe [status|geraete|geraet add <fingerabdruck>|geraet entfernen <fingerabdruck>] [--yes]
+                    🔐 Freigabe-Geräte (nur root, nur im Terminal): Superuser bestätigen Aufträge in der Admin-App, der Agent prüft die
+                    Signatur selbst. Normale Admins können dann „Freigabe anfragen“ statt Server-Code; Superuser-Aufträge (Zugänge,
+                    Superuser, Ports öffnen, DNS) brauchen ab dem ersten Gerät auch für Superuser eine Bestätigung auf dem Gerät
   firewall [status|auf <port[-port]> <tcp|udp|beide> [kommentar] [--von=CIDR]|zu <port[-port]> <tcp|udp|beide>|sync|pelican [an|aus]]
                     🧱 Ports freigeben/schließen (ufw + Docker-Kette für Spielserver); SSH, 80, 443 und eigene Dienst-Ports sind geschützt;
                     pelican an|aus = Ports der Pelican-Server automatisch freigeben (Standard: an, jede Minute abgeglichen)
@@ -271,7 +275,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen bot check bann bericht crons backup cloud mailcow secrets bungie socialapi webcache mcp certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen bot check bann bericht crons backup cloud mailcow secrets bungie socialapi webcache mcp certs freigabe scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = dns ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -337,6 +341,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "liste pruefen update" -- "$cur"))
     elif [ "$prev" = update ] && [ "${COMP_WORDS[1]:-}" = versionen ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "alle mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone" -- "$cur"))
+    elif [ "$prev" = freigabe ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status geraete geraet" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = freigabe ] && [ "$prev" = geraet ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "liste add entfernen" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status update rollback remove" -- "$cur"))
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -392,6 +400,7 @@ for a in "$@"; do
            [ "$CMD" = mcp ] && continue         # status|install|update|token neu NAME --nur-lesen|token liste|token sperren ID|deploykey|remove
            case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
            [ "$CMD" = admin-geraet ] && continue   # neu|liste|sperren @konto handy|uhr --name= --tage= --rechte= --uhr-gefaehrlich
+           case "$CMD" in freigabe|freigaben) continue ;; esac   # status|geraete|geraet add|entfernen <fingerabdruck>
            [ "$CMD" = firewall ] && continue   # 9.8: auf|zu PORT PROTO [kommentar] --von=CIDR --kommentar=… | sync | tick | pelican an|aus
            [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
@@ -2048,6 +2057,102 @@ for x in d:
     esac
 }
 # <<< gn-admindev
+# >>> gn-freigabe
+# 🔐 Freigabe-Anfragen (Besitzerin, 2026-12-05): root legt fest, welche Admin-App-Geräte Server-Aufträge freigeben dürfen. Der Root-Agent prüft
+# jede Freigabe selbst (openssl, ECDSA P-256) gegen die öffentlichen Schlüssel in FG_DIR – die Webseite kann dort nie etwas eintragen; Aufträge
+# des Agents gibt es dafür bewusst nicht (nur hier im Terminal). Eintragen per Fingerabdruck (SHA-256 des SPKI, wie in der Zentrale und in der
+# App angezeigt): die Webseite liefert nur den öffentlichen Schlüssel dazu, root prüft den SHA-256 selbst und bestätigt am Terminal.
+FG_DIR=${GN_FG_DIR:-/etc/ghostnode/approvers}
+fg_norm() { local x=${1//[[:space:]:]/}; x=${x,,}; [[ $x =~ ^[0-9a-f]{64}$ ]] && echo "$x"; }
+fg_show() { sed 's/.\{4\}/& /g;s/ $//' <<<"$1"; }   # in Vierergruppen
+fg_dir_ok() {   # Ordner nur root (0700), sonst Grund auf stdout
+    local st; [ -e "$FG_DIR" ] || return 0
+    [ -L "$FG_DIR" ] && { echo "$FG_DIR ist ein Link"; return 1; }
+    st=$(stat -c '%u %a' "$FG_DIR")
+    [ "$st" = "0 700" ] || { echo "$FG_DIR hat falsche Rechte ($st, erwartet: root 700)"; return 1; }
+}
+fg_keys() { [ -d "$FG_DIR" ] && find "$FG_DIR" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{64}\.pem' -printf '%f\n' 2>/dev/null | sed 's/\.pem$//' | sort; }
+fg_list() {
+    local n=0 fp
+    while read -r fp; do
+        [ -n "$fp" ] || continue; n=$((n + 1))
+        echo "  $(fg_show "$fp")"; echo "      $(head -c 300 "$FG_DIR/$fp.txt" 2>/dev/null | tr -d '\000-\037')"
+    done < <(fg_keys)
+    [ "$n" -gt 0 ] || echo "  (keine Freigabe-Geräte – eintragen: ghostnode freigabe geraet add <fingerabdruck>)"
+}
+fg_add() {   # fg_add FINGERABDRUCK – öffentlichen Schlüssel von der Webseite holen, selbst prüfen, nach Bestätigung eintragen
+    local fp out err pub tmp sup state appr name kind owner yn why
+    fp=$(fg_norm "${1:-}") || die "Aufruf: ghostnode freigabe geraet add <fingerabdruck> (64 Hex-Zeichen, Leerzeichen/Doppelpunkte egal – steht in der Zentrale → 🖥 Server → 🔐 Freigaben und in der App)"
+    want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."
+    [ -f "${WEB_DIR:-/nonexistent}/tools/admin-devices.php" ] || die "tools/admin-devices.php fehlt – zuerst: ghostnode update"
+    why=$(fg_dir_ok) || die "Freigabe-Ordner: $why – bitte prüfen (chmod 700, chown root:root)."
+    out=$(admdev_web_tool freigabe-schluessel "$fp" 2>/dev/null) || true
+    err=$(admdev_get error <<<"$out"); [ -n "$err" ] && die "Freigabe-Gerät: $err"
+    pub=$(admdev_get pubkey <<<"$out"); sup=$(admdev_get superuser <<<"$out"); state=$(admdev_get state <<<"$out"); appr=$(admdev_get approve <<<"$out")
+    name=$(admdev_get name <<<"$out" | tr -d '\000-\037' | head -c 60); kind=$(admdev_get kind <<<"$out"); owner=$(admdev_get owner <<<"$out" | tr -cd '[:alnum:]._-' | head -c 40)
+    [[ $pub =~ ^[A-Za-z0-9+/]{80,400}={0,2}$ ]] || die "Freigabe-Gerät: Webseite nicht erreichbar oder unerwartete Antwort."
+    [ "$state" = aktiv ] || die "Das Gerät ist nicht aktiv (Zustand: ${state:-?}) – nur gekoppelte, nicht gesperrte Geräte."
+    [ "$sup" = True ] || die "Das Gerät gehört @$owner – kein Superuser. Freigaben geben nur Superuser (ghostnode superuser @name)."
+    [ "$appr" = True ] || warn "Dem Gerät fehlt auf der Webseite die Freigabe „approve“ – es sieht keine Anfragen, bis es neu ausgestellt wird (📱 Admin-Geräte)."
+    tmp=$(mktemp -d); chmod 700 "${tmp:?}"
+    if ! base64 -d <<<"$pub" > "${tmp:?}/k.der" 2>/dev/null; then rm -rf -- "${tmp:?}"; die "Schlüssel nicht lesbar."; fi
+    if [ "$(sha256sum "${tmp:?}/k.der" | cut -d' ' -f1)" != "$fp" ]; then rm -rf -- "${tmp:?}"; die "Der Schlüssel der Webseite passt NICHT zum Fingerabdruck – nichts eingetragen (Webseite prüfen!)."; fi
+    if ! openssl pkey -pubin -inform DER -in "${tmp:?}/k.der" -outform PEM -out "${tmp:?}/k.pem" 2>/dev/null || ! openssl pkey -pubin -in "${tmp:?}/k.pem" -text -noout 2>/dev/null | grep -Eq 'prime256v1|P-256'; then
+        rm -rf -- "${tmp:?}"; die "Kein ECDSA-P-256-Schlüssel – nichts eingetragen."
+    fi
+    echo "  Gerät:          ${name:-?} ($([ "$kind" = watch ] && echo Uhr || echo Handy)) von @$owner"
+    echo "  Fingerabdruck:  $(fg_show "$fp")"
+    if [ "${YES:-0}" != 1 ]; then
+        if ! [ -t 0 ]; then rm -rf -- "${tmp:?}"; die "Ohne Terminal nur mit --yes (bitte vorher den Fingerabdruck in der App vergleichen)."; fi
+        read -r -p "Stimmt der Fingerabdruck mit der Anzeige in der App überein (Handy: Einstellungen, Uhr: Gerät)? [j/N] " yn
+        case "$yn" in j|J|ja|y|yes) ;; *) rm -rf -- "${tmp:?}"; die "Abgebrochen – nichts eingetragen." ;; esac
+    fi
+    install -d -m 0700 -o root -g root "$FG_DIR"; chmod 0700 "$FG_DIR"
+    install -m 0600 -o root -g root "${tmp:?}/k.pem" "$FG_DIR/$fp.pem"
+    printf '%s (%s) von @%s – eingetragen %s\n' "${name:-?}" "$([ "$kind" = watch ] && echo Uhr || echo Handy)" "$owner" "$(date '+%d.%m.%Y %H:%M')" > "${tmp:?}/k.txt"
+    install -m 0600 -o root -g root "${tmp:?}/k.txt" "$FG_DIR/$fp.txt"
+    rm -rf -- "${tmp:?}"
+    logger -t ghostnode "Freigabe-Gerät eingetragen: ${fp:0:16}… (@$owner)" 2>/dev/null || true
+    ok "Freigabe-Gerät eingetragen ($(fg_keys | wc -l) insgesamt). Ab jetzt: normale Admins können „🔐 Freigabe anfragen“, und Superuser-Aufträge brauchen die Bestätigung auf einem eingetragenen Gerät."
+}
+fg_del() {   # fg_del FINGERABDRUCK|Anfang (mind. 12 Hex-Zeichen, eindeutig)
+    local p=${1//[[:space:]:]/} hits yn fp; p=${p,,}
+    [[ $p =~ ^[0-9a-f]{12,64}$ ]] || die "Aufruf: ghostnode freigabe geraet entfernen <fingerabdruck> (mind. die ersten 12 Hex-Zeichen)"
+    hits=$(fg_keys | grep "^$p" || true)
+    [ -n "$hits" ] || die "Kein eingetragenes Freigabe-Gerät mit diesem Fingerabdruck (Liste: ghostnode freigabe geraete)."
+    [ "$(wc -l <<<"$hits")" = 1 ] || die "Nicht eindeutig – bitte mehr Zeichen angeben."
+    fp=$hits
+    [[ $fp =~ ^[0-9a-f]{64}$ ]] || die "Ungültiger Eintrag."
+    if [ "$(fg_keys | wc -l)" = 1 ] && [ "${YES:-0}" != 1 ]; then
+        [ -t 0 ] || die "Das ist das letzte Freigabe-Gerät – danach brauchen Superuser-Aufträge keine Geräte-Freigabe mehr. Ohne Terminal nur mit --yes."
+        read -r -p "Letztes Freigabe-Gerät entfernen? Danach gelten wieder die Regeln ohne Geräte-Freigabe. [j/N] " yn
+        case "$yn" in j|J|ja|y|yes) ;; *) die "Abgebrochen." ;; esac
+    fi
+    rm -f -- "${FG_DIR:?}/${fp:?}.pem" "${FG_DIR:?}/${fp:?}.txt"
+    logger -t ghostnode "Freigabe-Gerät entfernt: ${fp:0:16}…" 2>/dev/null || true
+    ok "Freigabe-Gerät $(fg_show "${fp:0:16}")… entfernt – seine Freigaben nimmt der Server ab sofort nicht mehr an."
+}
+cmd_freigabe() {   # ghostnode freigabe [status] | geraete [liste] | geraet add <fp> | geraet entfernen <fp>   (--yes: ohne Rückfrage)
+    local sub=${ARGS[0]:-status} why n
+    case "$sub" in
+        status|--yes|-y)
+            why=$(fg_dir_ok) || warn "Freigabe-Ordner: $why – Superuser-Aufträge nimmt der Agent so nicht an. Reparieren: chown -R root:root $FG_DIR; chmod 700 $FG_DIR; chmod 600 $FG_DIR/*"
+            n=$(fg_keys | wc -l)
+            if [ "$n" -gt 0 ]; then ok "$n Freigabe-Gerät(e) eingetragen ($FG_DIR) – normale Admins können „🔐 Freigabe anfragen“, Superuser-Aufträge brauchen eine Geräte-Freigabe."
+            else ok "Keine Freigabe-Geräte – Superuser-Aufträge laufen ohne Geräte-Freigabe. Empfohlen: ghostnode freigabe geraet add <fingerabdruck>"; fi
+            fg_list ;;
+        geraete|geräte|liste|list) fg_list ;;
+        geraet|gerät|device)
+            case "${ARGS[1]:-liste}" in
+                liste|list) fg_list ;;
+                add|hinzufuegen|hinzufügen) fg_add "${ARGS[2]:-}" ;;
+                entfernen|remove|del|rm) fg_del "${ARGS[2]:-}" ;;
+                *) die "Aufruf: ghostnode freigabe geraet add|entfernen <fingerabdruck>" ;;
+            esac ;;
+        *) die "Aufruf: ghostnode freigabe [status] | geraete | geraet add <fingerabdruck> | geraet entfernen <fingerabdruck>" ;;
+    esac
+}
+# <<< gn-freigabe
 cmd_musik_login() {   # YouTube-Anmeldung für den Musik-Dienst (Google-Gerätecode; Zweitkonto empfohlen)
     local dir=/opt/ghostnode/lavalink yt
     [ -s "$dir/Lavalink.jar" ] || die "Musik-Dienst ist nicht eingerichtet (ghostnode bot)."
@@ -2784,7 +2889,7 @@ ROOT_SCRIPT = "$(readlink -f "$0")"
 APP_GROUP = "$APP_USER"
 EOF2
     cat >> /usr/local/sbin/ghostnode-agent <<'EOF2'
-import json, os, re, sys, time, shutil, subprocess, glob, fcntl, grp, socket, hmac, hashlib, base64, struct, stat, ipaddress
+import json, os, re, sys, time, shutil, subprocess, glob, fcntl, grp, socket, hmac, hashlib, base64, struct, stat, ipaddress, tempfile
 S = '/var/lib/ghostnode'; REQ = S + '/requests'; RES = S + '/results'
 # 9.4: Aufträge, die den Server verändern, brauchen zusätzlich einen Server-Code (TOTP, RFC 6238) aus einem Schlüssel, den nur root
 # lesen kann (/etc/ghostnode/agent-otp.key, eingerichtet mit „ghostnode agent-2fa“). Wer nur als Web-Benutzer Dateien schreiben
@@ -2827,6 +2932,91 @@ def admin_ok(act, arg, otp):
     if su_only(act, arg): return False, 'Das dürfen nur Superuser – auch mit Server-Code nicht (auf dem Server: ghostnode superuser @name).'
     if not os.path.exists(OTP_KEY): return False, 'Kein Superuser: Server-Aufträge gehen dann nur mit Server-Code, und der ist nicht eingerichtet – auf dem Server: ghostnode agent-2fa (oder ghostnode superuser @name).'
     return otp_check(otp)
+# 🔐 Freigabe-Anfragen (Besitzerin, 2026-12-05; Superuser-Erweiterung: Lead). Ein Superuser bestätigt einen Auftrag auf seinem Handy/seiner Uhr
+# (Admin-App, Schlüssel im Android Keystore, ECDSA P-256). Das Gerät signiert „gn-approve-v1\nAnfrage\nAuftrag-ID\nAuftrag\nArgument\nvon\ngültig bis“.
+# Der Agent baut diesen Text selbst aus der Auftragsdatei nach und prüft die Signatur mit openssl gegen die öffentlichen Schlüssel in
+# APPROVERS – diese Liste pflegt nur root („ghostnode freigabe geraet add <fingerabdruck>“, Ordner 0700 root, Dateien 0600 root, Dateiname =
+# SHA-256 des SPKI). Die Webseite kann dort nie etwas eintragen. Jede Freigabe gilt einmal (APPROVALS_USED, nur root) und nur bis „gültig bis“
+# (+ APPROVAL_GRACE, weil der Agent nur jede Minute läuft); länger als APPROVAL_MAX in die Zukunft wird abgelehnt.
+#   normale Admins:  mit gültiger Freigabe ohne Server-Code – SUPERUSER_ONLY/su_only() auch mit Freigabe nie.
+#   Superuser:       SUPERUSER_ONLY/su_only() nur mit gültiger Freigabe, sobald mindestens ein Gerät eingetragen ist (Liste kaputt → abgelehnt);
+#                    alle anderen Aufträge weiter frei. Ohne eingetragene Geräte: wie bisher.
+APPROVERS = '/etc/ghostnode/approvers'; APPROVALS_USED = '/etc/ghostnode/.freigabe-used'
+APPROVAL_GRACE = 120; APPROVAL_MAX = 900
+def approvers():
+    # → ('aus', {}) | ('an', {fingerabdruck: pfad}) | ('fehler', Grund)
+    try: st = os.lstat(APPROVERS)
+    except FileNotFoundError: return 'aus', {}
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o077: return 'fehler', 'Freigabe-Ordner %s hat falsche Rechte (nur root, 0700).' % APPROVERS
+    keys = {}
+    for n in sorted(os.listdir(APPROVERS)):
+        m = re.fullmatch(r'([0-9a-f]{64})\.pem', n)
+        if not m: continue
+        try: fs = os.lstat(APPROVERS + '/' + n)
+        except OSError: continue
+        if not stat.S_ISREG(fs.st_mode) or fs.st_uid != 0 or fs.st_mode & 0o077: return 'fehler', 'Freigabe-Schlüssel %s… hat falsche Rechte (nur root, 0600).' % n[:16]
+        keys[m.group(1)] = APPROVERS + '/' + n
+    return ('an', keys) if keys else ('aus', {})
+def approvers_info():
+    # für status.json: nur Fingerabdrücke (öffentlich) – nie Pfade oder Schlüssel
+    st, k = approvers()
+    return {'state': st, 'count': len(k) if st == 'an' else 0, 'fps': sorted(k) if st == 'an' else [], 'error': k if st == 'fehler' else ''}
+def approval_text(arid, rid, act, arg, by, exp):
+    return 'gn-approve-v1\n%s\n%s\n%s\n%s\n%s\n%d' % (arid, rid, act, arg, by, exp)
+def approvals_used(now):
+    try:
+        d = json.load(open(APPROVALS_USED))
+        return {k: v for k, v in d.items() if isinstance(v, int) and v + APPROVAL_GRACE + 60 >= now} if isinstance(d, dict) else {}
+    except Exception: return {}
+def approvals_mark(keys, exp, now):
+    d = approvals_used(now)
+    for k in keys: d[k] = int(exp)
+    fd = os.open(APPROVALS_USED + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.write(fd, json.dumps(d).encode()); os.close(fd)
+    os.replace(APPROVALS_USED + '.tmp', APPROVALS_USED)
+def approval_check(a, rid, act, arg, by, now=None):
+    # → (True|False, Grund/Hinweis). Prüft Form, Zeit, Liste von root, einmalige Verwendung, Schlüsseldatei = Fingerabdruck, Signatur.
+    now = time.time() if now is None else now
+    if not isinstance(a, dict): return False, 'Freigabe fehlt (Bestätigung in der Admin-App nötig).'
+    arid, fp, sig, exp = str(a.get('rid', '')), str(a.get('key', '')), str(a.get('sig', '')), a.get('exp')
+    if not re.fullmatch(r'[0-9a-f]{16}', arid) or not re.fullmatch(r'[0-9a-f]{64}', fp) or not isinstance(exp, int) or isinstance(exp, bool) \
+            or not re.fullmatch(r'[A-Za-z0-9+/]{40,200}={0,2}', sig): return False, 'Freigabe ungültig (Form).'
+    if now > exp + APPROVAL_GRACE: return False, 'Freigabe abgelaufen.'
+    if exp > now + APPROVAL_MAX: return False, 'Freigabe gilt zu lange – abgelehnt.'
+    st, keys = approvers()
+    if st == 'fehler': return False, keys
+    if fp not in keys: return False, 'Gerät %s… ist auf dem Server nicht als Freigabe-Gerät eingetragen (ghostnode freigabe geraet add).' % fp[:16]
+    used = approvals_used(now)
+    if arid in used or ('job:' + rid) in used: return False, 'Freigabe wurde schon benutzt.'
+    try:
+        der = subprocess.run(['openssl', 'pkey', '-pubin', '-in', keys[fp], '-outform', 'DER'], stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+        if der.returncode != 0 or hashlib.sha256(der.stdout).hexdigest() != fp: return False, 'Schlüsseldatei passt nicht zum Fingerabdruck.'
+        raw = base64.b64decode(sig, validate=True)
+    except Exception: return False, 'Freigabe-Schlüssel nicht lesbar.'
+    fd, sp = tempfile.mkstemp(prefix='gn-freigabe-', suffix='.sig')   # 0600; Signatur und Text nie auf der Kommandozeile
+    try:
+        os.write(fd, raw); os.close(fd)
+        p = subprocess.run(['openssl', 'dgst', '-sha256', '-verify', keys[fp], '-signature', sp], input=approval_text(arid, rid, act, arg, by, exp).encode('utf-8'), capture_output=True, timeout=20)
+    except Exception: return False, 'Signatur nicht prüfbar.'
+    finally:
+        try: os.unlink(sp)
+        except OSError: pass
+    if p.returncode != 0 or b'Verified OK' not in p.stdout: return False, 'Signatur der Freigabe ungültig.'
+    approvals_mark([arid, 'job:' + rid], exp, now)   # vor dem Ausführen: auch nach einem Absturz nie zweimal
+    return True, 'Freigabe von Gerät %s… (Anfrage %s)' % (fp[:16], arid)
+def job_allowed(act, arg, by, otp, appr, rid):
+    # → (True|False, Grund, Hinweis zur Freigabe). Entscheidet für jeden Auftrag, wer ihn geben darf (siehe oben).
+    ok, why = superuser_ok(by)   # Superuser (ghostnode superuser @name): ohne Server-Code (Besitzerin, 2026-12-05)
+    if ok:
+        if su_only(act, arg) and approvers()[0] != 'aus':   # 🔐 kritisch + Freigabe-Geräte eingetragen → Bestätigung auf dem Gerät
+            ok, why = approval_check(appr, rid, act, arg, by)
+            return ok, why, (why if ok else '')
+        return True, '', ''
+    if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie Superuser-Aufträge
+        if su_only(act, arg): return False, 'Das dürfen nur Superuser – auch mit Freigabe nicht.', ''
+        ok, why = approval_check(appr, rid, act, arg, by)
+        return ok, why, (why if ok else '')
+    ok, why = admin_ok(act, arg, otp)   # alle anderen: nie SUPERUSER_ONLY, sonst nur mit eingerichtetem + gültigem Server-Code
+    return ok, why, ''
 LOG = '/var/log/ghostnode-agent.log'
 def otp_code(secret, step):
     h = hmac.new(secret, struct.pack('>Q', step), hashlib.sha1).digest(); o = h[19] & 15
@@ -3318,6 +3508,8 @@ def status():
         if dn: out['dns'] = dn
     except Exception: pass
     out['otp'] = os.path.exists(OTP_KEY)   # 9.6: Webseite zeigt das Feld „Server-Code“ nur, wenn der Agent ihn auch verlangt
+    try: out['approvers'] = approvers_info()   # 🔐 Freigabe-Geräte (nur Fingerabdrücke)
+    except Exception as e: out['approvers'] = {'state': 'fehler', 'count': 0, 'fps': [], 'error': str(e)[:200]}
     try: out['ssh'] = ssh_info()
     except Exception as e: out['ssh'] = {'error': str(e)[:200]}
     try: out['f2b'] = f2b_info()
@@ -3710,9 +3902,9 @@ def requests():
         elif act in ACTIONS: cmd, t = ACTIONS[act]
         else: log('abgelehnt (unbekannt) %s von %s' % (act, by)); continue
         res = RES + '/' + rid + '.json'
-        ok, why = superuser_ok(by)   # Superuser (ghostnode superuser @name): ohne Server-Code (Besitzerin, 2026-12-05)
-        if not ok:
-            ok, why = admin_ok(act, arg, otp)   # alle anderen: nie SUPERUSER_ONLY, sonst nur mit eingerichtetem + gültigem Server-Code
+        appr = r.get('approval') if 'approval' in r else None   # 🔐 Freigabe aus der Admin-App (prüft job_allowed/approval_check selbst)
+        ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid)   # Superuser frei (kritisch ggf. mit Freigabe), sonst Freigabe oder Server-Code
+        if fgnote: log('Freigabe ok %s von %s: %s' % (act, by, fgnote))
         if not ok:
             log('abgelehnt %s von %s: %s' % (act, by, why))
             d = {'id': rid, 'action': act, 'arg': ('' if act == 'ssh_key_add' else arg[:100]), 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}
@@ -3734,7 +3926,9 @@ def requests():
         def write(d):
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
             os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
-        d = {'id': rid, 'action': act, 'arg': ' '.join(arg.split()[2:])[:100] if act == 'ssh_key_add' else arg[:100], 'by': by, 'started': int(time.time()), 'state': 'läuft'}; write(d)
+        d = {'id': rid, 'action': act, 'arg': ' '.join(arg.split()[2:])[:100] if act == 'ssh_key_add' else arg[:100], 'by': by, 'started': int(time.time()), 'state': 'läuft'}
+        if fgnote: d['approval'] = fgnote[:200]
+        write(d)
         rc, o = sh(['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-' + act.replace(':', '-')] + cmd, t, inp)
         inp = None
         log('fertig %s rc=%s' % (act, rc))
@@ -14967,6 +15161,7 @@ case "$CMD" in
     agent-2fa|agent2fa) cmd_agent_2fa ;;
     superuser|superusers) cmd_superuser ;;
     admin-geraet|admin-geraete|admin-device) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_admin_geraet ;;   # Admin-App: Geräte (Block „gn-admindev“)
+    freigabe|freigaben) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_freigabe ;;   # 🔐 Freigabe-Geräte (Block „gn-freigabe“), nur Terminal
     sso) sso_cmd ;;
     avatare|avatar|profilbilder) avs_cmd "${ARGS[0]:-status}" ;;   # 9.6: Profilbilder → Mastodon/Panel (Block „gn-avatar“)
     bann|banne) bann_cmd "${ARGS[0]:-status}" ;;   # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“)

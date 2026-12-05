@@ -1,0 +1,258 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Freigabe-Anfragen (Besitzerin, 2026-12-05) – eigene Umsetzung.
+ *
+ * Ein normaler Admin (Recht system.manage, kein Superuser) tippt in der Zentrale statt des Server-Codes „🔐 Freigabe anfragen“.
+ * Ein Superuser bestätigt auf seinem gekoppelten Handy oder seiner Uhr (Admin-App, Freigabe „approve“). Das Gerät signiert dabei mit
+ * seinem Schlüssel aus dem Android Keystore (ECDSA P-256, SHA-256) einen festen Text:
+ *
+ *     gn-approve-v1\n<Anfrage-ID>\n<Auftrags-ID>\n<Auftrag>\n<Argument>\n<Antragsteller>\n<gültig bis>
+ *
+ * Die Webseite legt danach den Auftrag mit dieser Freigabe ab (Schlüssel-Fingerabdruck, Signatur, gültig bis). Entscheidend ist der
+ * ROOT-AGENT: er prüft die Signatur selbst gegen eine Liste öffentlicher Schlüssel, die nur root pflegt (/etc/ghostnode/approvers,
+ * „ghostnode freigabe geraet add <fingerabdruck>“) – die Webseite kann dort nie einen Schlüssel eintragen. Jede Freigabe gilt einmal.
+ *
+ * Erweiterung (Lead, 2026-12-05): sobald auf dem Server mindestens ein Freigabe-Gerät eingetragen ist, brauchen auch die
+ * Superuser-Aufträge (SV_SUPERUSER_ONLY: Zugänge, Superuser, Ports öffnen, DNS ändern) von Superusern eine Geräte-Freigabe – der
+ * Superuser bestätigt die eigene Anfrage auf seinem Gerät. Damit kann eine übernommene Webseite keine kritischen Aufträge mehr
+ * „als Superuser“ abgeben. Normale Aufträge (Neustarts, Backups …) bleiben für Superuser frei. Panik/18+ sind nicht betroffen.
+ *
+ * Fingerabdruck eines Geräts = SHA-256 des öffentlichen Schlüssels (SPKI, DER) als Hex – gleich in Webseite (adm_key_fp), App und
+ * Root-Script; angezeigt in Vierergruppen.
+ */
+
+const FG_SCHEMA = '1';
+const FG_TTL = 600;                 // eine Anfrage gilt 10 Minuten
+const FG_SIG_PREFIX = 'gn-approve-v1';
+const FG_MAX_OPEN = 5;              // offene Anfragen je Person
+const FG_STATES = ['offen' => '⏳ offen', 'freigegeben' => '✅ freigegeben', 'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen'];
+/** lesbare Namen der Aufträge (Rest: SV_ACTIONS bzw. der Auftragsname) */
+const FG_LABELS = [
+    'ssh_key_add' => 'SSH-Schlüssel hinzufügen', 'ssh_key_del' => 'SSH-Schlüssel entfernen', 'ssh_password' => 'SSH-Passwort-Anmeldung umschalten',
+    'f2b_unban' => 'IP entsperren (fail2ban)', 'logs' => 'Protokoll ansehen', 'mail_server' => 'Öffentlicher Mailserver an/aus',
+    'pel_local_login' => 'Panel: eigene Anmeldung an/aus', 'mstdn_local_login' => 'Mastodon: eigene Anmeldung an/aus',
+    'fw_open' => 'Firewall: Port öffnen', 'fw_close' => 'Firewall: Port schließen', 'fw_pelican' => 'Firewall: Spielserver-Ports automatisch',
+    'cloud_test' => 'Cloud-Backup testen', 'cloud_upload' => 'Cloud-Backup hochladen', 'cloud_toggle' => 'Cloud-Ziel an/aus', 'cloud_list' => 'Cloud-Ziel auflisten',
+    'cloud_edit' => 'Cloud-Ziel ändern', 'cloud_remove' => 'Cloud-Ziel entfernen', 'cloud_add' => 'Cloud-Ziel anlegen', 'cloud_wipe' => 'Alle Cloud-Zugänge löschen',
+    'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'Superuser ernennen', 'superuser_del' => 'Superuser entfernen',
+];
+
+function fg_now(): int { return (int)($GLOBALS['__adm_now'] ?? time()); }
+
+/** Tabelle anlegen (idempotent, beide Datenbanken; rein additiv) */
+function fg_schema(): void {
+    static $done = false;
+    if ($done) return;
+    $db = site_db();
+    if (setting('fg_schema', '0') === FG_SCHEMA && in_array('admin_approvals', db_tables($db), true)) { $done = true; return; }
+    $db->exec("CREATE TABLE IF NOT EXISTS admin_approvals (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        rid          TEXT NOT NULL,
+        job_id       TEXT NOT NULL,
+        action       TEXT NOT NULL,
+        arg          TEXT NOT NULL DEFAULT '',
+        requester_id INTEGER NOT NULL DEFAULT 0,
+        requester    TEXT NOT NULL DEFAULT '',
+        self_req     INTEGER NOT NULL DEFAULT 0,
+        extra        TEXT NOT NULL DEFAULT '',
+        created      INTEGER NOT NULL DEFAULT 0,
+        expires      INTEGER NOT NULL DEFAULT 0,
+        status       TEXT NOT NULL DEFAULT 'offen',
+        decided      INTEGER NOT NULL DEFAULT 0,
+        decided_by   TEXT NOT NULL DEFAULT '',
+        device_id    INTEGER NOT NULL DEFAULT 0,
+        key_fp       TEXT NOT NULL DEFAULT '',
+        agent_state  TEXT NOT NULL DEFAULT '',
+        agent_note   TEXT NOT NULL DEFAULT ''
+    )");
+    $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_approvals_rid ON admin_approvals(rid)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_admin_approvals_state ON admin_approvals(status, expires)');
+    set_setting('fg_schema', FG_SCHEMA);
+    $done = true;
+}
+
+/** Stand der Freigabe-Geräte laut Root-Agent: ['state' => aus|an|fehler, 'count' => n, 'fps' => [...], 'error' => ''] */
+function fg_approvers(): array {
+    $s = function_exists('sv_status') ? sv_status() : null;
+    $a = is_array($s['approvers'] ?? null) ? $s['approvers'] : [];
+    $fps = array_values(array_filter(array_map('strval', (array)($a['fps'] ?? [])), fn($x) => (bool)preg_match('/^[0-9a-f]{64}$/', $x)));
+    $state = in_array($a['state'] ?? '', ['an', 'aus', 'fehler'], true) ? (string)$a['state'] : 'aus';
+    if ($state === 'an' && !$fps) $state = 'aus';
+    return ['state' => $state, 'count' => count($fps), 'fps' => $fps, 'error' => mb_substr((string)($a['error'] ?? ''), 0, 200)];
+}
+/** Freigabe-Anfragen möglich? (mindestens ein Gerät auf dem Server eingetragen) */
+function fg_active(): bool { return fg_approvers()['state'] === 'an'; }
+/** brauchen Superuser-Aufträge von Superusern eine Geräte-Freigabe? (eingetragen – oder Liste kaputt: dann lehnt der Agent ohnehin ab) */
+function fg_required_for_superuser(): bool { return fg_approvers()['state'] !== 'aus'; }
+
+/** Fingerabdruck in Vierergruppen */
+function fg_fp_show(string $fp): string { return implode(' ', str_split(strtolower($fp), 4)); }
+
+/** lesbarer Name eines Auftrags */
+function fg_label(string $action): string {
+    if (strpos($action, 'restart:') === 0) { $s = substr($action, 8); return '↻ Neu starten: ' . (defined('SV_LABELS') ? (SV_LABELS[$s] ?? $s) : $s); }
+    if (defined('SV_ACTIONS') && isset(SV_ACTIONS[$action])) return SV_ACTIONS[$action];
+    if (isset(FG_LABELS[$action])) return FG_LABELS[$action];
+    if (strpos($action, 'dns_') === 0) return '🌐 DNS: ' . str_replace('_', ' ', substr($action, 4));
+    return $action;
+}
+
+/** Text, den das Gerät signiert (und den der Root-Agent selbst aus der Auftragsdatei nachbaut) */
+function fg_canonical(string $rid, string $jobId, string $action, string $arg, string $requester, int $expires): string {
+    return FG_SIG_PREFIX . "\n" . $rid . "\n" . $jobId . "\n" . $action . "\n" . $arg . "\n" . $requester . "\n" . $expires;
+}
+
+function fg_row(string $rid): ?array {
+    if (!preg_match('/^[0-9a-f]{16}$/', $rid)) return null;
+    fg_schema();
+    $st = site_db()->prepare('SELECT * FROM admin_approvals WHERE rid = ?'); $st->execute([$rid]);
+    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $r ?: null;
+}
+
+function fg_log(string $what, array $row, ?array $actor, string $detail = '', string $result = 'ok'): void {
+    require_once __DIR__ . '/../core/logs.php';
+    log_record('rechte', 'Freigabe: ' . $what, ['actor_id' => $actor['id'] ?? null, 'actor' => $actor ? (string)$actor['username'] : 'System', 'target' => '@' . (string)$row['requester'],
+        'detail' => fg_label((string)$row['action']) . ($row['arg'] !== '' ? ' (' . mb_substr((string)$row['arg'], 0, 80) . ')' : '') . ' · Anfrage ' . $row['rid'] . ($detail !== '' ? ' · ' . $detail : ''),
+        'level' => 'warn', 'result' => $result], $actor !== null);
+}
+
+/** offene, abgelaufene Anfragen schließen (und protokollieren) → Anzahl */
+function fg_expire(): int {
+    fg_schema();
+    $db = site_db(); $now = fg_now(); $n = 0;
+    $st = $db->prepare("SELECT * FROM admin_approvals WHERE status = 'offen' AND expires < ?"); $st->execute([$now]);
+    $up = $db->prepare("UPDATE admin_approvals SET status = 'abgelaufen', decided = ?, extra = '' WHERE id = ? AND status = 'offen'");
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { $up->execute([$now, (int)$r['id']]); if ($up->rowCount() === 1) { $n++; fg_log('abgelaufen', $r, null, 'nach 10 Minuten ohne Entscheidung'); } }
+    $db->prepare('DELETE FROM admin_approvals WHERE created < ?')->execute([$now - 90 * 86400]);   // Verlauf 90 Tage (das Protokoll bleibt)
+    return $n;
+}
+
+/**
+ * Anfrage anlegen (Prüfungen macht der Aufrufer: fg_request bzw. sv_request). $self: Superuser bestätigt eigenen kritischen Auftrag.
+ * $extra (nur cloud_add): ['id' => Auftrags-ID, 'seal' => Umschlag] – der Umschlag ist an root verschlüsselt und bleibt höchstens 10 Minuten.
+ */
+function fg_create(array $me, string $action, string $arg, bool $self, array $extra = []): array {
+    fg_schema(); fg_expire();
+    $db = site_db(); $now = fg_now(); $uid = (int)($me['id'] ?? 0);
+    $st = $db->prepare("SELECT * FROM admin_approvals WHERE requester_id = ? AND status = 'offen' ORDER BY id DESC"); $st->execute([$uid]);
+    $open = $st->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($open as $o) if ($o['action'] === $action && $o['arg'] === $arg && !$extra) return $o + ['existing' => true];
+    if (count($open) >= FG_MAX_OPEN) throw new InvalidArgumentException('Du hast schon ' . FG_MAX_OPEN . ' offene Freigabe-Anfragen – bitte warten, bis sie entschieden oder abgelaufen sind.');
+    $rid = bin2hex(random_bytes(8));
+    $job = isset($extra['id']) && preg_match('/^[0-9a-f]{16}$/', (string)$extra['id']) ? (string)$extra['id'] : bin2hex(random_bytes(8));
+    $db->prepare('INSERT INTO admin_approvals (rid, job_id, action, arg, requester_id, requester, self_req, extra, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+       ->execute([$rid, $job, $action, $arg, $uid, (string)$me['username'], $self ? 1 : 0, isset($extra['seal']) ? json_encode(['seal' => (string)$extra['seal']]) : '', $now, $now + FG_TTL]);
+    $row = fg_row($rid);
+    fg_log($self ? 'eigene Bestätigung angefragt (Superuser-Auftrag)' : 'angefragt', $row, $me, 'gilt bis ' . date('H:i', $now + FG_TTL));
+    return $row;
+}
+
+/**
+ * Zentrale: normaler Admin fragt statt des Server-Codes eine Freigabe an. → Meldung
+ * Regeln wie sv_request (Recht „System“, Auftrag + Argument gültig, nie Superuser-Aufträge), dazu: mindestens ein Freigabe-Gerät eingetragen.
+ */
+function fg_request(?array $me, string $action, string $arg = ''): string {
+    $arg = trim((string)preg_replace('/\s+/', ' ', $arg));
+    if (!$me || !empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+    if (sv_is_superuser($me)) throw new InvalidArgumentException('Superuser brauchen für diesen Auftrag keine Freigabe – einfach den Knopf benutzen.');
+    if (!in_array('system.manage', (array)($me['permissions'] ?? []), true)) throw new InvalidArgumentException('Server-Aufträge brauchen das Recht „System“ (system.manage).');
+    if (!sv_action_known($action)) throw new InvalidArgumentException('Unbekannter Auftrag.');
+    if (sv_superuser_only($action, $arg)) throw new InvalidArgumentException('Das dürfen nur Superuser – auch mit Freigabe nicht.');
+    if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException('Ungültige Angabe.');
+    if (!fg_active()) throw new InvalidArgumentException('Auf diesem Server ist noch kein Freigabe-Gerät eingetragen (als root: ghostnode freigabe geraet add <fingerabdruck>) – bitte den Server-Code benutzen.');
+    if (sv_critical($action) && !sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
+    $r = fg_create($me, $action, $arg, false);
+    return !empty($r['existing']) ? 'Diese Anfrage wartet schon auf eine Freigabe (bis ' . date('H:i', (int)$r['expires']) . ').'
+        : '🔐 Freigabe angefragt – ein Superuser bestätigt sie in der Admin-App (Handy/Uhr), gültig bis ' . date('H:i', (int)$r['expires']) . '. Der Stand erscheint unten.';
+}
+
+/** Anfrage für die App (alles, was das Gerät anzeigt und signiert) */
+function fg_out(array $r): array {
+    $now = fg_now();
+    return ['id' => (string)$r['rid'], 'job_id' => (string)$r['job_id'], 'action' => (string)$r['action'], 'arg' => (string)$r['arg'], 'label' => fg_label((string)$r['action']),
+        'requester' => (string)$r['requester'], 'self' => (int)$r['self_req'] === 1, 'created' => (int)$r['created'], 'expires' => (int)$r['expires'],
+        'age' => max(0, $now - (int)$r['created']), 'status' => (string)$r['status'], 'decided_by' => (string)$r['decided_by'], 'agent_state' => (string)$r['agent_state']];
+}
+/** offene Anfragen (älteste zuerst) */
+function fg_open(): array {
+    fg_schema(); fg_expire();
+    $st = site_db()->prepare("SELECT * FROM admin_approvals WHERE status = 'offen' AND expires >= ? ORDER BY id ASC LIMIT 50"); $st->execute([fg_now()]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+function fg_open_count(): int { try { return count(fg_open()); } catch (Throwable $e) { return 0; } }
+/** letzte Anfragen (für die Zentrale; $uid > 0: nur eigene) */
+function fg_recent(int $uid = 0, int $n = 10): array {
+    fg_schema();
+    $st = site_db()->prepare('SELECT * FROM admin_approvals' . ($uid > 0 ? ' WHERE requester_id = ?' : '') . ' ORDER BY id DESC LIMIT ' . max(1, min(50, $n)));
+    $st->execute($uid > 0 ? [$uid] : []);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Entscheidung auf dem Gerät (adminapi.php, Freigabe „approve“, nur Superuser – geprüft in adm_handle).
+ * $approve: Signatur ($sig, Base64) über fg_canonical, mit dem Geräteschlüssel. Die Webseite prüft sie hier schon (Tippfehler/fremde Geräte
+ * fallen sofort auf); verbindlich prüft der Root-Agent. → Antwort für die App
+ */
+function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig = ''): array {
+    require_once __DIR__ . '/admindev.php';
+    fg_expire();
+    $r = fg_row($rid);
+    if (!$r) throw new AdmError(404, 'Anfrage nicht gefunden.');
+    if ($r['status'] !== 'offen') throw new AdmError(409, 'Diese Anfrage ist schon ' . (FG_STATES[$r['status']] ?? $r['status']) . '.');
+    $now = fg_now();
+    if ((int)$r['expires'] < $now) throw new AdmError(409, 'Diese Anfrage ist abgelaufen.');
+    $db = site_db();
+    $who = (string)$u['username'] . ' (' . adm_device_label($dev) . ')';
+    if (!$approve) {
+        $up = $db->prepare("UPDATE admin_approvals SET status = 'abgelehnt', decided = ?, decided_by = ?, device_id = ?, extra = '' WHERE id = ? AND status = 'offen'");
+        $up->execute([$now, mb_substr($who, 0, 120), (int)$dev['id'], (int)$r['id']]);
+        if ($up->rowCount() !== 1) throw new AdmError(409, 'Diese Anfrage wurde gerade schon entschieden.');
+        fg_log('abgelehnt', $r, $u, 'auf ' . adm_device_label($dev));
+        return ['ok' => true, 'status' => 'abgelehnt', 'message' => '❌ Abgelehnt – der Auftrag wird nicht ausgeführt.'];
+    }
+    $pem = adm_pubkey_pem((string)$dev['pubkey']);
+    $raw = base64_decode($sig, true);
+    $text = fg_canonical((string)$r['rid'], (string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], (int)$r['expires']);
+    if ($pem === null || $raw === false || $raw === '' || strlen($sig) > 200 || openssl_verify($text, $raw, $pem, OPENSSL_ALGO_SHA256) !== 1) {
+        fg_log('Bestätigung mit ungültiger Signatur', $r, $u, adm_device_label($dev), 'abgelehnt');
+        throw new AdmError(400, 'Signatur der Freigabe ungültig – bitte die Liste neu laden und erneut bestätigen.');
+    }
+    $fp = (string)$dev['key_fp'];
+    if (!in_array($fp, fg_approvers()['fps'], true))
+        throw new AdmError(403, 'Dieses Gerät ist auf dem Server nicht als Freigabe-Gerät eingetragen. Als root: ghostnode freigabe geraet add ' . fg_fp_show($fp));
+    $up = $db->prepare("UPDATE admin_approvals SET status = 'freigegeben', decided = ?, decided_by = ?, device_id = ?, key_fp = ? WHERE id = ? AND status = 'offen'");
+    $up->execute([$now, mb_substr($who, 0, 120), (int)$dev['id'], $fp, (int)$r['id']]);
+    if ($up->rowCount() !== 1) throw new AdmError(409, 'Diese Anfrage wurde gerade schon entschieden.');
+    $extra = json_decode((string)$r['extra'], true);
+    try {
+        sv_job_write((string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], '', is_array($extra) && isset($extra['seal']) ? ['seal' => (string)$extra['seal']] : [],
+            ['rid' => (string)$r['rid'], 'key' => $fp, 'sig' => base64_encode($raw), 'exp' => (int)$r['expires'], 'by' => (string)$u['username']]);
+    } catch (InvalidArgumentException $e) {
+        $db->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ? WHERE id = ?")->execute([mb_substr($e->getMessage(), 0, 200), (int)$r['id']]);
+        fg_log('Auftrag konnte nicht abgelegt werden', $r, $u, $e->getMessage(), 'fehler');
+        throw new AdmError(500, $e->getMessage());
+    }
+    $db->prepare("UPDATE admin_approvals SET extra = '' WHERE id = ?")->execute([(int)$r['id']]);
+    fg_log('freigegeben', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '… · Auftrag an den Server übergeben');
+    return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – der Server prüft die Signatur selbst und führt den Auftrag innerhalb einer Minute aus.'];
+}
+
+/** Ergebnis des Agents zu freigegebenen Anfragen übernehmen (angenommen/abgelehnt + Grund) und protokollieren → Anzahl */
+function fg_sync(): int {
+    fg_schema();
+    $db = site_db(); $n = 0;
+    $st = $db->prepare("SELECT * FROM admin_approvals WHERE status = 'freigegeben' AND agent_state = '' AND decided >= ?"); $st->execute([fg_now() - 86400]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $f = SV_DIR . '/results/' . $r['job_id'] . '.json';
+        $j = @is_readable($f) ? json_decode((string)@file_get_contents($f), true) : null;
+        if (!is_array($j) || ($j['state'] ?? '') === 'läuft' || ($j['state'] ?? '') === '') continue;
+        $rej = $j['state'] === 'abgelehnt';
+        $note = mb_substr(trim((string)($rej ? ($j['out'] ?? '') : ($j['approval'] ?? ''))), 0, 200);
+        $db->prepare('UPDATE admin_approvals SET agent_state = ?, agent_note = ? WHERE id = ?')->execute([$rej ? 'abgelehnt' : 'angenommen', $note, (int)$r['id']]);
+        fg_log($rej ? 'Server hat abgelehnt' : 'Server hat angenommen', $r, null, $note !== '' ? $note : ('Ergebnis: ' . (string)$j['state']), $rej ? 'abgelehnt' : 'ok');
+        $n++;
+    }
+    return $n;
+}

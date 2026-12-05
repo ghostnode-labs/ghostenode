@@ -7,6 +7,9 @@
  *        → {"ok":true,"code":"ABCD-EFGH-JKLM","uri":"gnadmin://pair?…","device":"gnd_…","valid_until":ts,"account":"…","kind":"phone","scopes":[…]}
  *   php tools/admin-devices.php liste [KONTO]   → {"devices":[…]}
  *   php tools/admin-devices.php sperren GERÄT [GRUND]   → {"ok":true}
+ *   php tools/admin-devices.php freigabe-schluessel FINGERABDRUCK   → {"pubkey":"<SPKI Base64>","fp":"…","device":"gnd_…","name":"…","kind":"phone",
+ *        "owner":"…","superuser":true,"state":"aktiv","approve":true} – nur der öffentliche Teil; root prüft selbst, dass der SHA-256 zum Fingerabdruck passt
+ *   php tools/admin-devices.php freigabe-liste   → {"devices":[{fp, name, kind, owner, superuser, state, approve}]} (Geräte mit Schlüssel)
  * Fehler: {"error":"…"} auf STDOUT und Rückgabewert 1 (Aufruf falsch: 2). Gibt nie Schlüssel aus – die Webseite hat keine privaten Schlüssel.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -47,8 +50,25 @@ try {
                 log_record('rechte', 'Admin-App: Gerät gesperrt', ['actor' => 'root', 'actor_id' => null, 'target' => '@' . (string)($u['username'] ?? '?'), 'detail' => adm_device_label($d) . ' · ' . $why . ' · über ghostnode admin-geraet', 'level' => 'warn'], false);
             }
             $out(['ok' => true, 'device' => (string)$d['pub_id']]);
+        case 'freigabe-schluessel':   // 🔐 ghostnode freigabe geraet add – öffentlichen Schlüssel zum Fingerabdruck holen (Gerät muss aktiv sein)
+            $fp = strtolower((string)preg_replace('/[\s:]+/', '', (string)($pos[1] ?? '')));
+            if (!preg_match('/^[0-9a-f]{64}$/', $fp)) $out(['error' => 'Fingerabdruck: 64 Hex-Zeichen (SHA-256, wie in der Zentrale/App).'], 2);
+            $st = site_db()->prepare('SELECT * FROM admin_devices WHERE key_fp = ?'); $st->execute([$fp]); $d = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+            if (!$d || (string)$d['pubkey'] === '') $out(['error' => 'Kein gekoppeltes Admin-Gerät mit diesem Fingerabdruck.'], 1);
+            $u = user_load((int)$d['user_id']);
+            $out(['pubkey' => (string)$d['pubkey'], 'fp' => $fp, 'device' => (string)$d['pub_id'], 'name' => (string)$d['name'], 'kind' => (string)$d['kind'], 'owner' => (string)($u['username'] ?? ''),
+                  'superuser' => adm_is_superuser($u), 'state' => adm_device_state($d), 'approve' => in_array('approve', adm_scopes_parse((string)$d['scopes']), true)]);
+        case 'freigabe-liste':
+            $list = [];
+            foreach (adm_devices(0, true) as $d) {
+                if ((string)$d['key_fp'] === '') continue;
+                $u = user_load((int)$d['user_id']);
+                $list[] = ['fp' => (string)$d['key_fp'], 'device' => (string)$d['pub_id'], 'name' => (string)$d['name'], 'kind' => (string)$d['kind'], 'owner' => (string)($u['username'] ?? ''),
+                    'superuser' => adm_is_superuser($u), 'state' => adm_device_state($d), 'approve' => in_array('approve', adm_scopes_parse((string)$d['scopes']), true)];
+            }
+            $out(['devices' => $list]);
     }
 } catch (AdmError $e) { $out(['error' => $e->getMessage()], 1); }
 catch (Throwable $e) { fwrite(STDERR, 'Fehler: ' . $e->getMessage() . "\n"); $out(['error' => 'Fehler auf der Webseite.'], 1); }
-fwrite(STDERR, "Aufruf: php tools/admin-devices.php neu KONTO [--art=handy|uhr] [--name=…] [--tage=N] [--rechte=…] | liste [KONTO] | sperren GERÄT [GRUND]\n");
+fwrite(STDERR, "Aufruf: php tools/admin-devices.php neu KONTO [--art=handy|uhr] [--name=…] [--tage=N] [--rechte=…] | liste [KONTO] | sperren GERÄT [GRUND] | freigabe-schluessel FP | freigabe-liste\n");
 exit(2);
