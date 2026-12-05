@@ -84,7 +84,7 @@ function bk_health(?array $s, array $web, int $now): array {
         elseif ($now - $arch[0]['time'] > BK_MAX_AGE) $it[] = ['bad', 'Letztes Server-Backup ist älter als 36 Stunden.'];
         if ($last && !in_array($last['rc'], [0, 3], true)) $it[] = ['bad', 'Letzter Backup-Lauf fehlgeschlagen (Code ' . $last['rc'] . ').'];
         elseif ($last && $last['rc'] === 3) $it[] = ['warn', 'Backup gespeichert, aber der Spiegel in die alte MySQL fehlte.'];
-        if ($arch && !$arch[0]['enc']) $it[] = ['warn', 'Neuestes Server-Backup ist unverschlüsselt – age-Schlüssel eintragen (server/SECURITY.md). Unverschlüsselte Backups lädt die Cloud-Kopie nie hoch.'];
+        if ($arch && !$arch[0]['enc']) $it[] = ['bad', 'Neuestes Server-Backup ist unverschlüsselt. Beheben: öffentlichen age-Schlüssel (age1…) in /etc/ghostnode/backup-recipients.txt eintragen (Anleitung: server/SECURITY.md), dann „ghostnode backup“ ausführen. Unverschlüsselte Backups lädt die Cloud-Kopie nie hoch.'];
         $targets = sv_cloud_targets($s['cloud'] ?? null);
         $on = array_values(array_filter($targets, fn($t) => $t['enabled']));
         if (!$on) $it[] = ['warn', $targets ? 'Alle Cloud-Ziele sind aus – die Backups liegen nur auf diesem Server.' : 'Keine Cloud-Kopie eingerichtet – die Backups liegen nur auf diesem Server.'];
@@ -140,7 +140,9 @@ function admin_bk_post(string $act, array $in): string {
 // ---------------------------------------------------------------- Karten
 function bk_when(int $t): string { return $t > 0 ? e(date('d.m.Y H:i', $t)) : 'noch nie'; }
 
-function bk_overview_card(?array $s, array $web, int $now): string {
+/** $limited: Person ohne system.manage – nur Webseiten-Backups (Server-/Cloud-Details brauchen das Recht „System“) */
+function bk_overview_card(?array $s, array $web, int $now, bool $limited = false): string {
+    if ($limited) $s = null;
     $hl = bk_health($s, $web, $now);
     [$cls, $sym, $txt] = ['ok' => ['sv-ok', '✔', 'Alles in Ordnung'], 'warn' => ['sv-warn', '▲', 'Achtung – bitte prüfen'], 'bad' => ['sv-bad', '✖', 'Handlungsbedarf']][$hl['level']];
     $h = '<div class="panel sz-xl bk-ov"><div class="panel-title"><span>// Übersicht</span><span class="bk-health ' . $cls . '" role="status"><span aria-hidden="true">' . $sym . '</span> ' . $txt . '</span></div><div class="bk-kv">';
@@ -155,6 +157,8 @@ function bk_overview_card(?array $s, array $web, int $now): string {
         $on = array_filter($targets, fn($t) => $t['enabled']);
         $okt = max(array_merge([0], array_column($on, 'ok_time')));
         $h .= '<div class="sv-k"><span>Cloud-Kopie</span><b>' . ($targets ? count($on) . ' von ' . count($targets) . ' Zielen an · letzter Erfolg ' . bk_when($okt) : 'nicht eingerichtet') . '</b></div>';
+    } elseif ($limited) {
+        $h .= '<div class="sv-k"><span>Server-Backups</span><b>Details nur mit dem Recht „System“</b></div>';
     } else {
         $h .= '<div class="sv-k"><span>Server-Backups</span><b>nur auf dem GhostNode-Root-Server</b></div>';
     }
@@ -165,7 +169,7 @@ function bk_overview_card(?array $s, array $web, int $now): string {
         $h .= '<ul class="bk-issues">';
         foreach ($hl['items'] as [$l, $t]) $h .= '<li class="' . ($l === 'bad' ? 'sv-bad' : 'sv-warn') . '"><span aria-hidden="true">' . ($l === 'bad' ? '✖' : '▲') . '</span> ' . e($t) . '</li>';
         $h .= '</ul>';
-    } else $h .= '<p class="sv-ok small"><span aria-hidden="true">✔</span> Server-Backup aktuell, verschlüsselt und in der Cloud.</p>';
+    } else $h .= $s ? '<p class="sv-ok small"><span aria-hidden="true">✔</span> Server-Backup aktuell, verschlüsselt und in der Cloud.</p>' : '<p class="sv-ok small"><span aria-hidden="true">✔</span> Webseiten-Backup aktuell.</p>';
     return $h . '</div>';
 }
 
@@ -306,8 +310,13 @@ function admin_bk_view(): void {
                 . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>')
             . '</div>';
     }
-    echo '<div class="gna-grid nx-masonry">' . bk_overview_card($s, $web, $now);
-    if ($s) {
+    $sys = can('system.manage');   // Server-, Cloud- und Auftragsdetails nur mit dem Recht „System“ (geringste Rechte)
+    echo '<div class="gna-grid nx-masonry">' . bk_overview_card($s, $web, $now, !$sys);
+    if (!$sys) {
+        echo bk_web_card($web, $me)
+            . '<div class="panel sz-m"><div class="panel-title"><span>// Server &amp; Cloud</span></div><p>Server-Backups, Cloud-Ziele und Aufträge sieht nur, wer das Recht „System“ (system.manage) hat.</p>'
+            . '<p class="muted small">Hier siehst du die Backups der Webseite. Fragen zu Server-Backups bitte an die Administration.</p></div>';
+    } elseif ($s) {
         $pend = sv_pending();
         echo bk_server_card($s, $pend) . bk_parts_card($s) . bk_cloud_card($s, $now) . bk_restore_card() . bk_web_card($web, $me) . bk_jobs_card(sv_results(40), $pend);
     } else {
@@ -316,6 +325,6 @@ function admin_bk_view(): void {
             . '<p class="muted small">Hier wurde kein Status des Server-Agents gefunden – auf Plesk oder einem normalen Webhosting gibt es ihn nicht. Dort bitte die Webseiten-Backups regelmäßig herunterladen.</p></div>';
     }
     echo '</div>';
-    $running = $s && array_filter(sv_results(12), fn($r) => ($r['state'] ?? '') === 'läuft' && in_array((string)($r['action'] ?? ''), BK_JOB_ACTIONS, true));
-    if ($s && ($running || array_filter(sv_pending(), fn($p) => in_array((string)($p['action'] ?? ''), BK_JOB_ACTIONS, true)))) echo '<script>setTimeout(() => location.reload(), 15000);</script>';
+    $running = $s && $sys && array_filter(sv_results(12), fn($r) => ($r['state'] ?? '') === 'läuft' && in_array((string)($r['action'] ?? ''), BK_JOB_ACTIONS, true));
+    if ($s && $sys && ($running || array_filter(sv_pending(), fn($p) => in_array((string)($p['action'] ?? ''), BK_JOB_ACTIONS, true)))) echo '<script>setTimeout(() => location.reload(), 15000);</script>';
 }

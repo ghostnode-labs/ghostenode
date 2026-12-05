@@ -1665,3 +1665,8 @@ Test, Hochladen und An/Aus auch im Bereich	Test, upload and on/off also in the s
 Nur mit dem Recht „System“ (system.manage)	Only with the “System” permission (system.manage)	Uniquement avec le droit « Système » (system.manage)	「システム」権限（system.manage）が必要です
 Nur Superuser (ghostnode superuser @name)	Superusers only (ghostnode superuser @name)	Superutilisateurs uniquement (ghostnode superuser @name)	スーパーユーザーのみ（ghostnode superuser @name）
 Bestätigung für Server-Aufträge	Confirmation for server jobs	Confirmation des tâches serveur	サーバージョブの確認
+Details nur mit dem Recht „System“	Details only with the “System” permission	Détails uniquement avec le droit « Système »	詳細は「システム」権限が必要です
+Server & Cloud	Server & cloud	Serveur & cloud	サーバーとクラウド
+Server-Backups, Cloud-Ziele und Aufträge sieht nur, wer das Recht „System“ (system.manage) hat	Server backups, cloud destinations and jobs are visible only with the “System” permission (system.manage)	Les sauvegardes du serveur, les destinations cloud et les tâches ne sont visibles qu’avec le droit « Système » (system.manage)	サーバーバックアップ、クラウドの保存先、ジョブは「システム」権限（system.manage）がある人だけが見られます
+Hier siehst du die Backups der Webseite. Fragen zu Server-Backups bitte an die Administration	Here you see the website backups. Please ask the administrators about server backups	Ici, tu vois les sauvegardes du site. Pour les sauvegardes du serveur, adresse-toi à l’administration	ここではサイトのバックアップを確認できます。サーバーバックアップについては管理者に問い合わせてください
+Webseiten-Backup aktuell	Website backup is current	Sauvegarde du site à jour	サイトのバックアップは最新です

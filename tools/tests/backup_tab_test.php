@@ -78,7 +78,10 @@ t(bk_health($x, $web, $now)['level'] === 'bad', 'letzter Lauf fehlgeschlagen →
 $x = $g2; $x['cron'][0]['rc'] = 3;
 t(bk_health($x, $web, $now)['level'] === 'warn', 'nur Spiegel in alte MySQL fehlte (rc 3) → gelb');
 $x = $g2; $x['backup']['archives'][1]['name'] = 'ghostnode-2026-12-05_0317.tar';
-t(bk_health($x, $web, $now)['level'] === 'warn' && str_contains(json_encode(bk_health($x, $web, $now)['items'], JSON_UNESCAPED_UNICODE), 'unverschlüsselt'), 'neuestes Backup unverschlüsselt → gelb mit Hinweis');
+$hj = json_encode(bk_health($x, $web, $now)["items"], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+t(bk_health($x, $web, $now)['level'] === 'bad' && str_contains($hj, 'unverschlüsselt') && str_contains($hj, '/etc/ghostnode/backup-recipients.txt') && str_contains($hj, 'server/SECURITY.md') && str_contains($hj, 'ghostnode backup'),
+    'neuestes Backup unverschlüsselt → rot (Handlungsbedarf) mit Grund und Abhilfe');
+t(str_contains(bk_overview_card($x, $web, $now), 'Handlungsbedarf'), 'Übersicht: unverschlüsselt → „Handlungsbedarf“');
 $x = $g2; $x['cloud'] = ['configured' => false, 'targets' => []];
 t(bk_health($x, $web, $now)['level'] === 'warn' && str_contains(bk_health($x, $web, $now)['items'][0][1], 'Keine Cloud-Kopie'), 'keine Cloud-Kopie → gelb');
 $x = $g2; $x['cloud']['targets'][1]['last']['rc'] = 1;
@@ -102,12 +105,18 @@ t(!bk_tab_visible() && count(array_filter((array)BK_ADMIN_TABS['backup'][2], 'ca
 $login($DL);
 t(bk_tab_visible() && !can('system.manage'), 'nur backup.download: Bereich sichtbar');
 t(!bk_can_act()[0], 'nur backup.download: keine Server-Aufträge');
-$h = bk_server_card($good, []) . bk_cloud_card($good, $now);
-t(!str_contains($h, 'value="bk_do"') && str_contains($h, 'disabled') && str_contains($h, 'nur Ansicht'), 'nur backup.download: Knöpfe gesperrt, Cloud nur Ansicht');
+ob_start(); admin_bk_view(); $v = ob_get_clean();
+preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $v, $m);
+t($m[1] === ['xl', 'm', 'm'] && !str_contains($v, 'value="bk_do"'), 'nur backup.download: Übersicht + Webseiten-Backups + Hinweis (XL | M+M), keine Aufträge');
+t(!str_contains($v, 'ghostnode-2026-12-05') && !str_contains($v, 'hetzner') && !str_contains($v, 'bucket/gn') && !str_contains($v, '☁ Cloud-Ziele') && !str_contains($v, 'Enthalten')
+  && !str_contains($v, 'Letzte Aufträge') && !str_contains($v, 'cloud_upload') && !str_contains($v, 'Mastodon'), 'nur backup.download: keine Archive, Ziele, Remotes/Ordner, Hooks, Aufträge');
+t(str_contains($v, 'Details nur mit dem Recht „System“') && str_contains($v, 'system.manage') && str_contains($v, 'Letztes Webseiten-Backup') && !str_contains($v, 'Letztes Server-Backup'),
+    'nur backup.download: Übersicht nur Webseite + neutraler Hinweis');
+t(str_contains(bk_overview_card($good, $web, $now, true), 'Alles in Ordnung') && str_contains(bk_overview_card($good, [], $now, true), 'Handlungsbedarf'), 'eingeschränkte Übersicht: Zustand nur aus Webseiten-Backups');
 file_put_contents(SV_DIR . '/results/a.json', json_encode(['id' => 'a', 'action' => 'cloud_upload', 'arg' => 's3', 'by' => $own, 'started' => $now - 60, 'finished' => $now - 50, 'state' => 'ok', 'out' => 'GEHEIME-AUSGABE']));
 file_put_contents(SV_DIR . '/results/b.json', json_encode(['id' => 'b', 'action' => 'update', 'by' => $own, 'started' => $now - 30, 'state' => 'ok', 'out' => 'x']));
 $j = bk_jobs_card(sv_results(40), []);
-t(str_contains($j, 'cloud_upload s3') && !str_contains($j, 'GEHEIME-AUSGABE') && !str_contains($j, '>update'), 'Aufträge: nur Backup/Cloud, Ausgabe nur mit system.manage');
+t(!str_contains($j, 'GEHEIME-AUSGABE') && !str_contains($j, '>update'), 'Aufträge-Karte: Ausgabe nur mit system.manage (Karte selbst nur für system.manage)');
 t(throws(fn() => admin_bk_post('bk_do', ['do' => 'backup'])) && !$reqs(), 'nur backup.download: kein Auftrag (sv_request: Superuser)');
 $w = bk_web_card([['name' => 'auto_2026.zip', 'time' => $now, 'size' => 4096]], current_user());
 t(str_contains($w, 'backup.php?auto=auto_2026.zip') && str_contains($w, 'value="backup_delete"') && str_contains($w, 'value="backup_now"') && !str_contains($w, 'value="backup_restore"'),
