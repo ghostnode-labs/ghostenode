@@ -426,7 +426,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
     <div class="mk-grid">
         <section class="mk-card sz-l">
             <div class="mk-kinds" role="group" aria-label="Was möchtest du einreichen?">
-                <?php if ($cfg['pkg_on']): ?><button type="button" data-kindsel="pkg-scene" aria-pressed="true">🎛 OSC-Szene</button><button type="button" data-kindsel="pkg-automation" aria-pressed="false">⚙️ Automation</button><button type="button" data-kindsel="pkg-discord-layout" aria-pressed="false">🧱 Discord-Layout</button><?php endif; ?>
+                <?php if ($cfg['pkg_on']): ?><button type="button" data-kindsel="pkg-scene" aria-pressed="true">🎛 OSC-Szene</button><button type="button" data-kindsel="pkg-automation" aria-pressed="false">⚙️ Automation</button><button type="button" data-kindsel="pkg-discord-layout" aria-pressed="false">🏗 Discord-Layout</button><?php endif; ?>
                 <button type="button" data-kindsel="theme" aria-pressed="<?= $cfg['pkg_on'] ? 'false' : 'true' ?>">🎨 Theme</button>
                 <?php if ($canSubmit): ?><button type="button" data-kindsel="plugin" aria-pressed="false">🧩 Plugin</button><?php endif; ?>
             </div>

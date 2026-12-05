@@ -45,17 +45,19 @@ $mkRole = function (array $perms) use ($db) {
     foreach ($perms as $p) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, $p]);
     return $rid;
 };
-$rUser = $mkRole(['vrcx.access']); $rMod = $mkRole(['vrcx.access', 'market.manage', 'admin.access']); $rAdult = $mkRole(['vrcx.access', 'nsfw.browse']);
+$rUser = $mkRole(['vrcx.access']); $rMod = $mkRole(['vrcx.access', 'market.manage', 'admin.access']); $rAdult = $mkRole(['vrcx.access', 'nsfw.browse']); $rAdultMod = $mkRole(['vrcx.access', 'nsfw.browse', 'market.manage', 'admin.access']);
 $U = [];
-foreach (['a' => $rUser, 'b' => $rUser, 'mod' => $rMod, 'adult' => $rAdult, 'noverify' => $rAdult] as $k => $r) $U[$k] = auth_create('mkl' . $k . $sfx, 'Test-Passwort-123!', $r, 'Mkl ' . strtoupper($k));
+foreach (['a' => $rUser, 'b' => $rUser, 'mod' => $rMod, 'adult' => $rAdult, 'noverify' => $rAdult, 'amod' => $rAdultMod] as $k => $r) $U[$k] = auth_create('mkl' . $k . $sfx, 'Test-Passwort-123!', $r, 'Mkl ' . strtoupper($k));
 $u = fn(string $k) => user_load($U[$k]);
 // „adult“: Verified 18+ (Profil-Nachweis) und NSFW an – wie im 18+-Bereich; „noverify“ hat nur das Recht
-$vid = 'usr_' . substr(md5('mkl' . $sfx), 0, 8) . '-1111-2222-3333-444444444444';
-vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['adult']]);
-vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$U['adult'], $vid, 'AdultVR', '', time()]);
-nx_db()->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$vid]);
-nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$vid, 'AdultVR', time(), time(), time(), time() + 86400]);
-nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vid]);
+foreach (['adult', 'amod'] as $who) {
+    $vid = 'usr_' . substr(md5('mkl' . $who . $sfx), 0, 8) . '-1111-2222-3333-444444444444';
+    vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U[$who]]);
+    vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$U[$who], $vid, 'AdultVR', '', time()]);
+    nx_db()->prepare('DELETE FROM nexus_accounts WHERE vrc_id = ?')->execute([$vid]);
+    nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$vid, 'AdultVR', time(), time(), time(), time() + 86400]);
+    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vid]);
+}
 
 // ---------- Beispiel-Layout ----------
 $good = [
@@ -153,7 +155,7 @@ t(mkl_for_bot($r1['slug'], false) === ['ok' => false, 'error' => 'not_found'], '
 t(err(fn() => mkt_pkg_review((int)mkt_pkg(MKL_KIND, $r1['slug'])['id'], 'approved', '', $u('a'))) !== '', 'ohne market.manage keine Freigabe');
 mkt_pkg_review((int)mkt_pkg(MKL_KIND, $r1['slug'])['id'], 'approved', '', $u('mod'));
 $cat = array_values(array_filter(mkt_catalog($u('b')), fn($i) => $i['type'] === MKL_KIND));
-t(count($cat) === 1 && $cat[0]['name'] === 'Mit Verwaltung' && $cat[0]['icon'] === '🧱', 'freigegeben: im Katalog');
+t(count($cat) === 1 && $cat[0]['name'] === 'Mit Verwaltung' && $cat[0]['icon'] === '🏗', 'freigegeben: im Katalog');
 $lay = $cat[0]['extra']['layout'];
 t($lay['categories'] === 2 && $lay['channels'] === 6 && $lay['roles'] === 2 && !$lay['adult'] && $lay['dangerous'] === ['ManageRoles', 'ManageChannels', 'ViewAuditLog', 'MuteMembers'], 'Zähler und Abzeichen „Verwaltungsrechte“ (Rollenrechte + allow in Überschreibungen)');
 t(str_contains($cat[0]['extra']['tree'], 'Lounge') && $cat[0]['tags'] === ['server', 'vorlage'] && $cat[0]['extra']['official'] === false, 'Katalog: Baum, Tags, nicht offiziell');
@@ -188,9 +190,17 @@ t($rm['status'] === 'approved', 'Prüfer (market.manage) veröffentlichen sofort
 t(mkl_viewer_adult($u('adult')) === true && mkl_viewer_adult($u('noverify')) === false && mkl_viewer_adult($u('a')) === false && mkl_viewer_adult(null) === false, '18+-Prüfung: nur Verified 18+ mit NSFW-Recht');
 unrate();
 t(str_contains(err(fn() => mkt_pkg_submit($u('a'), MKL_KIND, $enc($adultLayout))), 'Verified 18+') && str_contains(err(fn() => mkt_pkg_submit($u('noverify'), MKL_KIND, $enc($adultLayout))), 'Verified 18+'), '18+-Layout einreichen: nur mit Verified 18+');
+$names0 = fn(?array $viewer) => array_column(array_filter(mkt_catalog($viewer), fn($i) => $i['type'] === MKL_KIND), 'name');
 $ra = mkt_pkg_submit($u('adult'), MKL_KIND, $enc($adultLayout), ['tags' => 'nachtleben']);
 t($ra['status'] === 'pending', '18+-Layout von Verified-18+-Konto: wartet auf Prüfung');
-mkt_pkg_review((int)mkt_pkg(MKL_KIND, $ra['slug'])['id'], 'approved', '', $u('mod'));
+$raId = (int)mkt_pkg(MKL_KIND, $ra['slug'])['id'];
+// Prüfer ohne Verified 18+: sieht nichts vom wartenden 18+-Layout und kann es weder freigeben noch ablehnen noch löschen
+$pend = array_merge(mkt_pkgs('pending'), mkt_pkgs('hidden'));
+t(in_array($ra['slug'], array_column($pend, 'slug'), true) && !array_filter($pend, fn($p) => !mkl_hidden_from($p, $u('mod'))  && $p['slug'] === $ra['slug']) && array_filter($pend, fn($p) => !mkl_hidden_from($p, $u('amod')) && $p['slug'] === $ra['slug']), 'Prüf-Warteschlange: 18+-Layout nur für Prüfer mit Verified 18+');
+t(err(fn() => mkt_pkg_review($raId, 'approved', '', $u('mod'))) !== '' && err(fn() => mkt_pkg_review($raId, 'rejected', 'x', $u('mod'))) !== '' && err(fn() => mkt_pkg_delete($raId, $u('mod'))) !== '' && mkt_pkg(MKL_KIND, $ra['slug'])['status'] === 'pending', 'Prüfer ohne 18+: weder freigeben noch ablehnen noch löschen');
+t(mkt_pkg_fetch(MKL_KIND, $ra['slug'], $u('mod'), false) === null && !in_array('Nachtleben', $names0($u('mod')), true), 'Prüfer ohne 18+: kein JSON, nicht im Katalog');
+mkt_pkg_review($raId, 'approved', '', $u('amod'));
+t(mkt_pkg(MKL_KIND, $ra['slug'])['status'] === 'approved', 'Prüfer mit Verified 18+ gibt das 18+-Layout frei');
 $names = fn(?array $viewer) => array_column(array_filter(mkt_catalog($viewer), fn($i) => $i['type'] === MKL_KIND), 'name');
 t(!in_array('Nachtleben', $names($u('b')), true) && !in_array('Nachtleben', $names(null), true) && !in_array('Nachtleben', $names($u('noverify')), true) && !in_array('Nachtleben', $names($u('mod')), true), '18+-Layout im Katalog nur für Verified 18+ (nicht Gäste, nicht Prüfer ohne 18+)');
 t(in_array('Nachtleben', $names($u('adult')), true), '… Verified 18+ sieht es');
@@ -236,7 +246,7 @@ file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export(realpath(__DIR__ . '/../..'), true) . ');'
     . ' if (strpos($_SERVER["REQUEST_URI"], "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($_SERVER["REQUEST_URI"], 13))); echo "ok"; exit; }'
-    . ' $f = basename(parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH)); if (!in_array($f, ["market.php", "botapi.php"], true)) { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
+    . ' $f = basename(parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH)); if (!in_array($f, ["market.php", "botapi.php", "admin.php"], true)) { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, array_merge(getenv(), ['GN_BOT_SSO_SECRET' => T_SECRET, 'GN_BOT_SSO_URL' => 'https://bot.example']));
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
@@ -251,7 +261,13 @@ function req(string $path, string $jar = '', array|string|null $post = null, arr
     return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs), 'json' => json_decode(substr($r, $hs), true)];
 }
 $login = function (string $k) use ($U, $tmp) { $jar = $tmp . '/jar_' . $k; req('/__testlogin/' . $U[$k], $jar); return $jar; };
+unrate();
+$rp = mkt_pkg_submit($u('adult'), MKL_KIND, $enc($adultLayout), [], '');   // gleicher Name = neue Fassung von „Nachtleben“
+$rp2 = mkt_pkg_submit($u('adult'), MKL_KIND, $enc(array_replace($adultLayout, ['name' => 'Nachtwache'])));
 try {
+    $am = req('/admin.php?tab=market', $login('mod')); $aa = req('/admin.php?tab=market', $login('amod'));
+    t($am['code'] === 200 && !str_contains($am['body'], 'Nachtwache') && str_contains($aa['body'], 'Nachtwache'), 'Admin → Marktplatz: wartendes 18+-Layout nur für Prüfer mit Verified 18+');
+    t(str_contains($aa['body'], 'Discord-Layout') || str_contains($aa['body'], '🏗'), 'Admin: Typ-Symbol 🏗');
     $pg = req('/market.php?type=layouts');
     t($pg['code'] === 200 && str_contains($pg['body'], 'data-type="discord-layout"') && str_contains($pg['body'], 'Discord-Layouts') && str_contains($pg['body'], 'Mit Verwaltung') && str_contains($pg['body'], 'Verwaltungsrechte'), 'market.php: Reiter „Discord-Layouts“, Karte mit Abzeichen „⚠ Verwaltungsrechte“');
     t(str_contains($pg['body'], 'Aufbau ansehen') && str_contains($pg['body'], 'mk-tree') && str_contains($pg['body'], 'JSON (Layout)') , 'market.php: Baum-Vorschau und JSON-Download');

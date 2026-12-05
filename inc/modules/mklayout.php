@@ -208,7 +208,7 @@ function mkl_line(array $ch): string { return (MKL_CHANNEL_TYPES[$ch['type']] ??
 function mkl_describe(array $d, int $max = 40): array {
     if (!$d) return ['Layout konnte nicht gelesen werden.'];
     $c = mkl_counts($d);
-    $l = ['🧱 ' . $c['categories'] . ' Kategorien, ' . $c['channels'] . ' Kanäle, ' . $c['roles'] . ' Rollen.'];
+    $l = ['🏗 ' . $c['categories'] . ' Kategorien, ' . $c['channels'] . ' Kanäle, ' . $c['roles'] . ' Rollen.'];
     if ($d['roles']) $l[] = 'Rollen: ' . implode(', ', array_map(fn($r) => $r['name'], array_slice($d['roles'], 0, 12))) . (count($d['roles']) > 12 ? ' …' : '');
     if ($dg = mkl_dangerous($d)) $l[] = '⚠ Verwaltungsrechte: ' . implode(', ', $dg) . ' – wendet der Bot nur nach ausdrücklicher Bestätigung des Server-Inhabers an.';
     if (!empty($d['adult'])) $l[] = '🔞 Enthält altersbeschränkte Kanäle – nur mit freigeschaltetem 18+-Bereich des Servers.';
@@ -243,6 +243,12 @@ function mkl_viewer_adult(?array $u): bool {
     require_once __DIR__ . '/botsso.php';
     require_once __DIR__ . '/botlink.php';
     try { return botlink_nsfw_on() && botsso_nsfw18($u); } catch (Throwable $e) { return false; }
+}
+/** 🔞-Layout, das diese Person nicht sehen darf (auch Prüfer ohne Verified 18+ nicht: Warteschlange, Vorschau, JSON, Entscheidung) */
+function mkl_hidden_from(array $p, ?array $viewer): bool {
+    if (($p['kind'] ?? '') !== MKL_KIND) return false;
+    $d = json_decode((string)($p['data'] ?? ''), true);
+    return (!is_array($d) || !empty($d['adult'])) && !mkl_viewer_adult($viewer);
 }
 function mkl_official_set(): array {
     require_once __DIR__ . '/mkstart.php';

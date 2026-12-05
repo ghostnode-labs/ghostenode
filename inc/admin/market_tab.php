@@ -66,9 +66,10 @@ function admin_market_view(): void {
     $cfg = mkt_cfg();
     $plugins = mk_pending();
     $themes = array_values(array_filter(tm_load(), fn($t) => ($t['status'] ?? '') === 'pending'));
-    $pkgs = array_merge(mkt_pkgs('pending'), mkt_pkgs('hidden'));
+    $me = current_user();
+    $pkgs = array_values(array_filter(array_merge(mkt_pkgs('pending'), mkt_pkgs('hidden')), fn($p) => !mkl_hidden_from($p, $me)));   // 🔞-Layouts nur für Prüfer mit Verified 18+
     $assets = array_merge(mkt_assets(['status' => 'pending']), mkt_assets(['status' => 'hidden']));
-    $reports = mkt_reports('open');
+    $reports = array_values(array_filter(mkt_reports('open'), function ($r) use ($me) { $p = $r['kind'] === MKL_KIND ? mkt_pkg(MKL_KIND, (string)$r['ref']) : null; return !$p || !mkl_hidden_from($p, $me); }));
     $total = count($plugins) + count($themes) + count($pkgs) + count($assets);
     $user = fn(int $id) => ($a = mkt_author($id)) && $a['name'] !== '' ? e($a['name']) : '#' . $id;
     ?>
@@ -99,7 +100,7 @@ function admin_market_view(): void {
     <div class="kpis mka-kpis">
         <div class="kpi"><span class="k">Warten auf Prüfung</span><span class="v"<?= $total ? ' style="color:var(--accent-gold)"' : '' ?>><?= (int)$total ?></span></div>
         <div class="kpi"><span class="k">Offene Meldungen</span><span class="v"<?= $reports ? ' style="color:var(--accent-gold)"' : '' ?>><?= count($reports) ?></span></div>
-        <div class="kpi"><span class="k">Pakete (frei)</span><span class="v"><?= count(mkt_pkgs('approved')) ?></span></div>
+        <div class="kpi"><span class="k">Pakete (frei)</span><span class="v"><?= count(array_filter(mkt_pkgs('approved'), fn($p) => !mkl_hidden_from($p, $me))) ?></span></div>
         <div class="kpi"><span class="k">Assets (frei)</span><span class="v"><?= count(mkt_assets()) ?></span></div>
     </div>
     <div class="grid">

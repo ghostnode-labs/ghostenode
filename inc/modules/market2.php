@@ -36,7 +36,7 @@ const MKT_SCHEMA = '1';
 const MKT_TYPES = [   // Reiter im Marktplatz: Schlüssel => [Icon, Name, Einzahl]
     'plugin' => ['🧩', 'Plugins', 'Plugin'], 'widget' => ['🧱', 'Widgets', 'Widget'], 'theme' => ['🎨', 'Themes', 'Theme'],
     'automation' => ['⚙️', 'Automationen', 'Automation'], 'scene' => ['🎛', 'OSC-Szenen', 'OSC-Szene'],
-    'discord-layout' => ['🧱', 'Discord-Layouts', 'Discord-Layout'],   // Server-Aufbau für den GhostNode-Bot (inc/modules/mklayout.php, docs/discord-layout-v1.md)
+    'discord-layout' => ['🏗', 'Discord-Layouts', 'Discord-Layout'],   // Server-Aufbau für den GhostNode-Bot (inc/modules/mklayout.php, docs/discord-layout-v1.md)
 ];
 const MKT_PKG_KINDS = ['automation' => 'nexus-automation', 'scene' => 'nexus-osc-scene', 'discord-layout' => 'ghostnode-discord-layout'];
 const MKT_MAX_BYTES = 262144;          // 256 KB je Paket
@@ -562,14 +562,14 @@ function mkt_pkg_review(int $id, string $decision, string $note, array $by): voi
     if (!in_array('market.manage', (array)($by['permissions'] ?? []), true)) throw new InvalidArgumentException('Keine Berechtigung.');
     if (!isset(MKT_STATUS[$decision])) throw new InvalidArgumentException('Ungültige Entscheidung.');
     $p = mkt_pkg_by_id($id);
-    if (!$p) throw new InvalidArgumentException('Paket nicht gefunden.');
+    if (!$p || mkl_hidden_from($p, $by)) throw new InvalidArgumentException($p ? 'Dieses Layout ist altersbeschränkt – nur Prüfer mit Verified 18+ dürfen es prüfen.' : 'Paket nicht gefunden.');
     mkt_db()->prepare('UPDATE mkt_packages SET status = ?, note = ?, reviewed = ? WHERE id = ?')->execute([$decision, mkt_text($note, 300), time(), $id]);
     audit('Marktplatz: Paket geprüft', $p['kind'] . '/' . $p['slug'] . ' → ' . $decision, 'info', $by);
 }
 function mkt_pkg_delete(int $id, array $by): void {
     $p = mkt_pkg_by_id($id);
     if (!$p) throw new InvalidArgumentException('Paket nicht gefunden.');
-    if ($p['owner'] !== (int)$by['id'] && !in_array('market.manage', (array)($by['permissions'] ?? []), true)) throw new InvalidArgumentException('Keine Berechtigung.');
+    if ($p['owner'] !== (int)$by['id'] && (!in_array('market.manage', (array)($by['permissions'] ?? []), true) || mkl_hidden_from($p, $by))) throw new InvalidArgumentException('Keine Berechtigung.');
     $db = mkt_db();
     $db->prepare('DELETE FROM mkt_packages WHERE id = ?')->execute([$id]);
     $db->prepare('DELETE FROM mkt_ratings WHERE kind = ? AND ref = ?')->execute([$p['kind'], $p['slug']]);
