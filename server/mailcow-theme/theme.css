@@ -1,8 +1,12 @@
 /* ghostnode-mailcow-theme – GhostNode-Look für die Mailcow-Oberfläche (Anmeldung, Verwaltung, Benutzerseite)
  * Eigene Umsetzung; installiert von server/ghostnode-root.sh als Theme-Ordner data/web/css/themes/ghostnode/ (theme.css + dark.css, gleicher Inhalt).
- * Orientierung (nichts kopiert): mailcow-dockerized – Theme-Ordner (theme.css, dark.css, theme.json; in vars.inc.php und
- * functions.customize.inc.php beschrieben), Namen der Variablen --mc-* / --bs-* aus mailcow-darkmode.css und Bootstrap 5.
- * Regeln: Text ≥ 4,5:1 (Test: tools/tests/mailcow_root_test.sh liest die --gn-Werte unten), sichtbarer Fokus, reduzierte Bewegung. */
+ * Orientierung (nichts kopiert): mailcow-dockerized – Theme-Ordner (theme.css, dark.css, bootstrap.css optional, theme.json; vars.inc.php,
+ * functions.customize.inc.php), Variablen --mc-* / --bs-* aus mailcow-darkmode.css und Bootstrap 5.
+ * Stil wie die Zentrale von ghostnode-labs.dev (assets/css/hud.css): tiefer Grund mit leichtem Cyan-Schein oben, Flächen mit feiner
+ * Cyan-Linie und abgeschrägter Ecke, Überschriften in Großbuchstaben mit Abstand. Brand-Prinzipien: ruhiger Grund, EINE Hauptfarbe
+ * (Cyan), Gold als zweiter Akzent, Rot nur für Gefahr, eine Schriftfamilie (System), Textfarbe nach Hintergrund.
+ * Apple-HIG-Grundlagen: Text ≥ 12 px und ≥ 4,5:1 (Test: tools/tests/mailcow_root_test.sh liest die --gn-Werte unten), Klickflächen ≥ 32 px,
+ * sichtbarer Fokus (Gold), reduzierte Bewegung/Transparenz und erhöhter Kontrast werden respektiert. */
 :root {
   --gn-bg: #040609;
   --gn-panel: #0b1119;
@@ -13,18 +17,28 @@
   --gn-muted: #94a3b8;
   --gn-cyan: #38d5e6;
   --gn-gold: #f3c262;
-  --gn-red: #ff5555;
+  --gn-red: #ff6b6b;
   --gn-green: #50fa7b;
+  --gn-glow: rgba(56, 213, 230, .28);
+  --gn-edge: rgba(56, 213, 230, .32);
+  --gn-cut: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+  --gn-cut-sm: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
+  --gn-font: "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
 
   color-scheme: dark;
   --bs-body-bg: var(--gn-bg);
   --bs-body-color: var(--gn-text);
+  --bs-body-font-family: var(--gn-font);
   --bs-secondary-color: var(--gn-muted);
   --bs-border-color: var(--gn-line);
   --bs-link-color: var(--gn-cyan);
+  --bs-link-color-rgb: 56, 213, 230;
   --bs-link-hover-color: var(--gn-strong);
   --bs-emphasis-color: var(--gn-strong);
   --bs-tertiary-bg: var(--gn-panel2);
+  --bs-secondary-bg: var(--gn-panel2);
+  --bs-primary: var(--gn-cyan);
+  --bs-primary-rgb: 56, 213, 230;
 
   --mc-body-bg: var(--gn-bg);
   --mc-body-color: var(--gn-text);
@@ -53,33 +67,137 @@
   --mc-list-details-bg: var(--gn-panel);
   --mc-chip-bg: var(--gn-panel2);
 }
-html, body { background: var(--gn-bg); color: var(--gn-text); }
-a { color: var(--gn-cyan); }
+
+/* ---- Grund: tiefes Schwarzblau mit leichtem Cyan-Schein oben (wie die Webseite) ---- */
+html, body { background-color: var(--gn-bg); color: var(--gn-text); font-family: var(--gn-font); font-size: max(14px, 1em); }
+body {
+  background-image: radial-gradient(circle at 50% 0, rgba(56, 213, 230, .09), transparent 60%);
+  background-attachment: fixed;
+}
+a { color: var(--gn-cyan); text-underline-offset: 2px; }
 a:hover { color: var(--gn-strong); }
-.navbar, .navbar-expand-lg, .navbar.bg-light, .navbar-light { background: var(--gn-panel) !important; border-bottom: 1px solid var(--gn-line); }
-.navbar .nav-link, .navbar-brand, .navbar .dropdown-toggle { color: var(--gn-text) !important; }
-.navbar .nav-link:hover, .navbar .nav-link.active { color: var(--gn-cyan) !important; }
-.card, .modal-content, .dropdown-menu, .list-group-item, .popover { background: var(--gn-panel); color: var(--gn-text); border-color: var(--gn-line); }
-.card-header, .modal-header, .modal-footer { background: var(--gn-panel2); color: var(--gn-muted); border-color: var(--gn-line); }
-.dropdown-item { color: var(--gn-text); }
-.dropdown-item:hover, .dropdown-item:focus { background: var(--gn-panel2); color: var(--gn-cyan); }
-.text-muted, .form-text, small { color: var(--gn-muted) !important; }
-.form-control, .form-select, .input-group-text { background: var(--gn-panel2); color: var(--gn-strong); border-color: var(--gn-line); }
+::selection { background: rgba(56, 213, 230, .35); color: var(--gn-strong); }
+hr { border-color: var(--gn-line); opacity: 1; }
+
+/* ---- Kopfleiste: dunkle Fläche, feine Cyan-Linie, Marke in Großbuchstaben ---- */
+.navbar, .navbar-expand-lg, .navbar.bg-light, .navbar-light, .navbar-dark, .navbar.bg-dark {
+  background: rgba(10, 16, 24, .92) !important;
+  border-bottom: 1px solid var(--gn-edge);
+  box-shadow: 0 1px 0 rgba(56, 213, 230, .12), 0 8px 24px rgba(0, 0, 0, .45);
+}
+.navbar-brand { color: var(--gn-strong) !important; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 1rem; }
+.navbar .nav-link, .navbar .dropdown-toggle { color: var(--gn-text) !important; font-weight: 600; letter-spacing: .04em; }
+.navbar .nav-link:hover, .navbar .nav-link.active, .navbar .nav-link:focus-visible { color: var(--gn-cyan) !important; }
+.navbar-toggler { border-color: var(--gn-edge); }
+
+/* ---- Flächen (Karten, Dialoge, Listen): Panel mit Cyan-Linie und abgeschrägter Ecke oben rechts ---- */
+.card, .modal-content, .list-group-item, .popover, .accordion-item, .offcanvas {
+  background: var(--gn-panel); color: var(--gn-text); border: 1px solid var(--gn-edge); border-radius: 0;
+}
+.card, .modal-content { clip-path: var(--gn-cut); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+.card-header, .modal-header, .modal-footer, .accordion-button {
+  background: var(--gn-panel2); color: var(--gn-cyan); border-color: var(--gn-line);
+  font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .8125rem;
+}
+.accordion-button:not(.collapsed) { background: var(--gn-panel2); color: var(--gn-cyan); box-shadow: inset 0 -1px 0 var(--gn-line); }
+.card-title, h1, h2, h3, .h1, .h2, .h3 { color: var(--gn-strong); letter-spacing: .02em; }
+h4, h5, h6, .h4, .h5, .h6, legend { color: var(--gn-cyan); letter-spacing: .06em; text-transform: uppercase; font-size: .875rem; font-weight: 700; }
+.modal-backdrop.show { opacity: .75; }
+
+/* Anmeldeseite: Karte mittig, Logo frei, Titel ruhig */
+#login .card, .login-box, .card.login { border-color: var(--gn-edge); }
+.login-logo, .main-logo img { filter: drop-shadow(0 0 18px var(--gn-glow)); }
+
+/* ---- Menüs ---- */
+.dropdown-menu { background: var(--gn-panel2); border: 1px solid var(--gn-edge); border-radius: 0; box-shadow: 0 12px 28px rgba(0, 0, 0, .55); }
+.dropdown-item { color: var(--gn-text); min-height: 32px; display: flex; align-items: center; }
+.dropdown-item:hover, .dropdown-item:focus, .dropdown-item.active { background: #17233a; color: var(--gn-cyan); }
+.dropdown-divider { border-color: var(--gn-line); }
+
+/* ---- Text ---- */
+.text-muted, .form-text, small, .small, .text-secondary { color: var(--gn-muted) !important; }
+.text-success { color: var(--gn-green) !important; } .text-warning { color: var(--gn-gold) !important; } .text-danger { color: var(--gn-red) !important; }
+.badge { border-radius: 0; font-weight: 700; letter-spacing: .04em; }
+.badge.bg-primary, .badge.bg-info { background: var(--gn-cyan) !important; color: var(--gn-bg) !important; }
+.badge.bg-success { background: var(--gn-green) !important; color: var(--gn-bg) !important; }
+.badge.bg-warning { background: var(--gn-gold) !important; color: var(--gn-bg) !important; }
+.badge.bg-danger { background: var(--gn-red) !important; color: var(--gn-bg) !important; }
+.badge.bg-secondary, .badge.bg-light, .badge.bg-dark { background: var(--gn-panel2) !important; color: var(--gn-text) !important; border: 1px solid var(--gn-line); }
+
+/* ---- Eingaben ---- */
+.form-control, .form-select, .input-group-text, textarea {
+  background-color: var(--gn-panel2); color: var(--gn-strong); border: 1px solid var(--gn-line); border-radius: 0; min-height: 36px;
+}
+.form-control:focus, .form-select:focus { background-color: var(--gn-panel2); color: var(--gn-strong); border-color: var(--gn-cyan); box-shadow: 0 0 0 3px rgba(56, 213, 230, .22); }
 .form-control::placeholder { color: var(--gn-muted); }
-.btn-primary, .btn-success { background: var(--gn-cyan); border-color: var(--gn-cyan); color: var(--gn-bg); font-weight: 600; }
+.form-control:disabled, .form-select:disabled { background-color: var(--gn-panel); color: var(--gn-muted); }
+.form-check-input { background-color: var(--gn-panel2); border-color: var(--gn-muted); }
+.form-check-input:checked { background-color: var(--gn-cyan); border-color: var(--gn-cyan); }
+.form-label, label { color: var(--gn-text); }
+
+/* ---- Knöpfe: Hauptaktion gefüllt (Cyan), sonst Umriss im HUD-Stil ---- */
+.btn { min-height: 36px; border-radius: 0; font-weight: 700; letter-spacing: .06em; clip-path: var(--gn-cut-sm); }
+.btn-primary, .btn-success {
+  background: var(--gn-cyan); border-color: var(--gn-cyan); color: var(--gn-bg); text-transform: uppercase; font-size: .8125rem;
+  box-shadow: 0 0 14px var(--gn-glow);
+}
 .btn-primary:hover, .btn-primary:focus, .btn-success:hover, .btn-success:focus { background: #6ae2ee; border-color: #6ae2ee; color: var(--gn-bg); }
 .btn-warning { background: var(--gn-gold); border-color: var(--gn-gold); color: var(--gn-bg); }
 .btn-danger { background: var(--gn-red); border-color: var(--gn-red); color: var(--gn-bg); }
-.btn-secondary, .btn-light, .btn-outline-secondary { background: var(--gn-panel2); border-color: var(--gn-line); color: var(--gn-text); }
-.btn { min-height: 32px; }
-.table { --bs-table-bg: var(--gn-panel); --bs-table-color: var(--gn-text); --bs-table-border-color: var(--gn-line); --bs-table-striped-bg: var(--gn-panel2); --bs-table-striped-color: var(--gn-text); --bs-table-hover-bg: #17233a; --bs-table-hover-color: var(--gn-strong); }
-.nav-tabs { border-color: var(--gn-line); }
-.nav-tabs .nav-link { color: var(--gn-muted); }
-.nav-tabs .nav-link.active { background: var(--gn-panel); color: var(--gn-cyan); border-color: var(--gn-line) var(--gn-line) var(--gn-panel); }
-.alert-success { background: rgba(80, 250, 123, .08); color: var(--gn-green); border-color: var(--gn-green); }
+.btn-secondary, .btn-light, .btn-outline-secondary, .btn-default, .btn-dark {
+  background: transparent; border: 1px solid var(--gn-edge); color: var(--gn-cyan);
+}
+.btn-secondary:hover, .btn-light:hover, .btn-outline-secondary:hover, .btn-default:hover, .btn-dark:hover { background: rgba(56, 213, 230, .1); color: var(--gn-strong); border-color: var(--gn-cyan); }
+.btn-outline-primary { color: var(--gn-cyan); border-color: var(--gn-cyan); }
+.btn-outline-primary:hover { background: var(--gn-cyan); color: var(--gn-bg); }
+.btn-outline-danger { color: var(--gn-red); border-color: var(--gn-red); }
+.btn-outline-danger:hover { background: var(--gn-red); color: var(--gn-bg); }
+
+/* ---- Tabellen ---- */
+.table {
+  --bs-table-bg: var(--gn-panel); --bs-table-color: var(--gn-text); --bs-table-border-color: var(--gn-line);
+  --bs-table-striped-bg: var(--gn-panel2); --bs-table-striped-color: var(--gn-text);
+  --bs-table-hover-bg: #17233a; --bs-table-hover-color: var(--gn-strong);
+  --bs-table-active-bg: #17233a; --bs-table-active-color: var(--gn-strong);
+}
+.table > thead th, .table thead th {
+  color: var(--gn-muted); background: var(--gn-panel2); text-transform: uppercase; letter-spacing: .08em; font-size: .75rem; font-weight: 700;
+  border-bottom: 1px solid var(--gn-edge);
+}
+
+/* ---- Reiter ---- */
+.nav-tabs, .nav-pills { border-color: var(--gn-line); }
+.nav-tabs .nav-link, .nav-pills .nav-link { color: var(--gn-muted); font-weight: 700; letter-spacing: .05em; border-radius: 0; }
+.nav-tabs .nav-link:hover, .nav-pills .nav-link:hover { color: var(--gn-text); border-color: transparent; }
+.nav-tabs .nav-link.active { background: var(--gn-panel); color: var(--gn-cyan); border-color: var(--gn-line) var(--gn-line) var(--gn-panel); box-shadow: inset 0 2px 0 var(--gn-cyan); }
+.nav-pills .nav-link.active { background: var(--gn-cyan); color: var(--gn-bg); }
+
+/* ---- Hinweise, Fortschritt, Seitenzahlen ---- */
+.alert { border-radius: 0; border-left-width: 3px; }
+.alert-info, .alert-primary { background: rgba(56, 213, 230, .07); color: var(--gn-text); border-color: var(--gn-cyan); }
+.alert-success { background: rgba(80, 250, 123, .07); color: var(--gn-green); border-color: var(--gn-green); }
 .alert-warning { background: rgba(243, 194, 98, .08); color: var(--gn-gold); border-color: var(--gn-gold); }
-.alert-danger { background: rgba(255, 85, 85, .08); color: var(--gn-red); border-color: var(--gn-red); }
-.progress { background: var(--gn-panel2); }
-:focus-visible { outline: 2px solid var(--gn-gold); outline-offset: 2px; }
+.alert-danger { background: rgba(255, 107, 107, .08); color: var(--gn-red); border-color: var(--gn-red); }
+.progress { background: var(--gn-panel2); border-radius: 0; }
+.progress-bar { background-color: var(--gn-cyan); color: var(--gn-bg); }
+.page-link { background: var(--gn-panel); color: var(--gn-cyan); border-color: var(--gn-line); }
+.page-item.active .page-link { background: var(--gn-cyan); border-color: var(--gn-cyan); color: var(--gn-bg); }
+.page-item.disabled .page-link { background: var(--gn-panel); color: var(--gn-muted); }
+.tooltip-inner { background: var(--gn-panel2); color: var(--gn-strong); border: 1px solid var(--gn-edge); border-radius: 0; }
+
+/* ---- Rollbalken ---- */
+* { scrollbar-color: #2a3b55 var(--gn-bg); }
+
+/* ---- Fokus und Barrierefreiheit ---- */
+:focus-visible { outline: 2px solid var(--gn-gold) !important; outline-offset: 2px; }
+.btn:focus-visible { clip-path: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
-@media (forced-colors: active) { :focus-visible { outline-color: Highlight; } }
+@media (prefers-reduced-transparency: reduce) {
+  body { background-image: none; }
+  .navbar, .navbar-expand-lg, .navbar.bg-light, .navbar-light, .navbar-dark, .navbar.bg-dark { background: var(--gn-panel) !important; }
+}
+@media (prefers-contrast: more) {
+  :root { --gn-line: #5b7394; --gn-edge: #7fdbe6; --gn-muted: #c3cedd; }
+  .btn-primary, .btn-success { box-shadow: none; }
+}
+@media (forced-colors: active) { :focus-visible { outline-color: Highlight !important; } .card, .modal-content, .btn { clip-path: none; } }
