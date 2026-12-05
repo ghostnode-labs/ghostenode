@@ -358,7 +358,7 @@ has "$T/agent.txt" '^GOOD dns_dnssec \[.*"dnssec", "aus", "--ja", "--", "gn.exam
   && has "$T/agent.txt" '^GOOD dns_takeover \[.*"uebernehmen", "--namen=spiel7,_minecraft._tcp.atm9", "--", "gn.example"\]$' && has "$T/agent.txt" '^GOOD dns_rr_edit \[.*"aendern", "--ttl=300", "--", "gn.example", "www", "A", "192.0.2.1", "192.0.2.2"\]$'
 t $(( $? == 0 )) "Agent: DNSSEC aus, Import, Übernahme, Ändern"
 has "$T/agent.txt" '^BADALL True \[\]$' && has "$T/agent.txt" '^OTHER True$'; t $(( $? == 0 )) "Agent: ungültige/eingeschleuste DNS-Aufträge abgelehnt, andere Aufträge unberührt"
-grep -q "    dns = dns_action(act, arg)" "$SCRIPT" && grep -q "out\['dns'\] = dn" "$SCRIPT" && grep -q "try: dns_tick()" "$SCRIPT"; t $(( $? == 0 )) "Agent: Aufträge, Status (dns.json) und Export alle 10 Minuten eingehängt"
+grep -q "special = dns_action(act, arg) or special_action(act, arg)" "$SCRIPT" && grep -q "out\['dns'\] = dn" "$SCRIPT" && grep -q "try: dns_tick()" "$SCRIPT"; t $(( $? == 0 )) "Agent: Aufträge, Status (dns.json) und Export alle 10 Minuten eingehängt"
 
 # ---- Status, Hilfe, remove
 ans 198.51.100.20 gn.example SOA "gn.example. 3600 IN SOA ns1.gn.example. hostmaster.gn.example. 2026120503 3600 900 1209600 300"
@@ -403,6 +403,16 @@ if [ -n "$REAL_KNOTD" ] && [ -n "$REAL_KDIG" ] && [ "$(id -u)" = 0 ]; then
     real primaer "$RK/p" $RP1; printf 'neu\t3600\tA\t192.0.2.2\n' >> "$T/real.rr"; dns_commit real.example "$T/real.rr"; knotc -c "$KNOT_CONF" zone-reload real.example >/dev/null 2>&1
     i=0; until [ "$(command kdig @127.0.0.1 -p $RP2 +short neu.real.example A 2>/dev/null)" ] || [ $i -ge 40 ]; do command sleep 0.25; i=$((i + 1)); done
     is "$(command kdig @127.0.0.1 -p $RP2 +short neu.real.example A 2>/dev/null)" "192.0.2.2" "echtes Knot: Änderung kommt per NOTIFY/IXFR auf ns2 an"
+    # Übernahme-Abfrage gegen einen echten Server: Antworten richtig gelesen (TXT in Stücken, SRV, Platzhalter, NXDOMAIN)
+    real primaer "$RK/p" "$RP1"
+    printf '*\t3600\tA\t192.0.2.9\n@\t3600\tMX\t10 mail\nmail\t3600\tA\t192.0.2.8\n_minecraft._tcp.atm\t600\tSRV\t0 5 25566 @\natm\t3600\tA\t192.0.2.9\nsel._domainkey\t3600\tTXT\tv=DKIM1; k=rsa; p=%s\n' "$(printf 'A%.0s' {1..300})" >> "$T/real.rr"
+    dns_commit real.example "$T/real.rr"; knotc -c "$KNOT_CONF" zone-reload real.example >/dev/null 2>&1; command sleep 1
+    dns_kdig() { command kdig -p "$RP1" "$@"; }
+    dns_take_raw real.example 127.0.0.1 @ mail gn-probe-zufall _minecraft._tcp.atm sel._domainkey | sort > "$T/take.real"
+    dns_kdig() { kdig "$@"; }
+    has "$T/take.real" '^@	3600	MX	10 mail\.real\.example\.$' && has "$T/take.real" '^mail	3600	A	192\.0\.2\.8$' && has "$T/take.real" '^gn-probe-zufall	3600	A	192\.0\.2\.9$' \
+      && has "$T/take.real" '^_minecraft\._tcp\.atm	600	SRV	0 5 25566 real\.example\.$' && has "$T/take.real" "^sel\._domainkey	3600	TXT	v=DKIM1; k=rsa; p=$(printf 'A%.0s' {1..300})\$"
+    t $(( $? == 0 )) "echtes Knot: Übernahme liest MX, A, Platzhalter, SRV und lange TXT (Stücke zusammengefügt) $(head -c 300 "$T/take.real")"
     # DNSSEC an → ns2 bekommt die signierte Zone; aus → wieder unsigniert (wie dns_dnssec: Vorlage wechseln, Journal leeren, neu laden)
     real primaer "$RK/p" $RP1; printf 'real.example\n' > "$DNS_SECLIST"
     dns_knot_text | sed "s/address: \\[ 127\\.0\\.0\\.1@53 \\]/address: [ 127.0.0.1@$RP2 ]/" > "$KNOT_CONF"; knotc -c "$KNOT_CONF" reload >/dev/null 2>&1

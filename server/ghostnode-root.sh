@@ -3265,8 +3265,6 @@ SECRET_MASK = re.compile(r"(?i)(pass(?:wor[dt])?|passwd|supw|secret|geheimnis|to
 IPRE = re.compile(r'^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]{2,39}$')
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
-    dns = dns_action(act, arg)   # 🌐 DNS (eigener Abschnitt oben)
-    if dns is not None: return dns
     if act == 'ssh_key_add':
         if not KEYRE.match(arg.strip()): return (['sh', '-c', 'echo "Ungültiger SSH-Schlüssel (erwartet: ssh-ed25519 AAAA… Name)"; exit 1'], 10)
         return ([sys.executable, __file__, '--key-add', arg.strip()], 30)
@@ -3433,7 +3431,7 @@ def requests():
         except Exception: ts = 0
         if not re.fullmatch(r'[0-9a-f]{16}', rid) or not re.fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', act) or abs(time.time() - ts) > 900: continue
         by = re.sub(r'[^\w .@-]', '?', by)
-        special = special_action(act, arg)
+        special = dns_action(act, arg) or special_action(act, arg)   # 🌐 DNS: eigener Abschnitt (dns_action), sonst die übrigen Aufträge
         if special is not None: cmd, t = special
         elif act.startswith('restart:') and act[8:] in SERVICES: cmd, t = ['systemctl', 'restart', unit(act[8:])] if os.path.isdir('/run/systemd/system') else ['service', unit(act[8:]), 'restart'], 120
         elif act in ACTIONS: cmd, t = ACTIONS[act]
@@ -13784,7 +13782,7 @@ DNS_TAKE_TYPES="A AAAA CNAME MX TXT SRV CAA NS"
 dns_kdig() { kdig "$@"; }
 dns_q() {   # dns_q SERVER NAME TYP → Antwortzeilen „name ttl IN TYP daten“ (nur Antwort); Rückgabe 3 = NXDOMAIN
     local out
-    out=$(dns_kdig "@$1" +norec +time=3 +tries=2 +noall +comments +answer "$2" "$3" 2>/dev/null) || return 1
+    out=$(dns_kdig "@$1" +norec +timeout=3 +retry=1 +noall +header +answer "$2" "$3" 2>/dev/null) || return 1
     grep -q 'status: NXDOMAIN' <<<"$out" && return 3
     grep -vE '^(;|$)' <<<"$out" || true
     return 0
@@ -13809,7 +13807,7 @@ dns_take_raw() {   # dns_take_raw DOMAIN SERVER NAME… → „NAME<TAB>TTL<TAB>
     done
 }
 dns_current_ns() {   # öffentlich eingetragene Nameserver der Domain (ohne die eigenen)
-    dns_kdig +short +time=3 +tries=2 "$1" NS 2>/dev/null | tr 'A-Z' 'a-z' | sed 's/\.$//' | grep -vxF -e "${DNS_NS1:-x}" -e "${DNS_NS2:-x}" | grep -E '^[a-z0-9.-]+$' | head -3
+    dns_kdig +short +timeout=3 +retry=1 "$1" NS 2>/dev/null | tr 'A-Z' 'a-z' | sed 's/\.$//' | grep -vxF -e "${DNS_NS1:-x}" -e "${DNS_NS2:-x}" | grep -E '^[a-z0-9.-]+$' | head -3
 }
 dns_takeover() {   # ghostnode dns uebernehmen D [--namen=a,b] [--von=NS] [--aktivieren] [--aus-vorschau]
     local d=$1 src qnames="" extra loc n s wc rnd probe w tmp prev meta keep sel val known cnt=0 skipped=""
@@ -14023,8 +14021,8 @@ dns_secondary_sync() {   # ghostnode dns sekundaer zonen-sync [--stdin|--datei=K
 }
 
 # ---- Prüfen, Status, Export
-dns_soa_serial() { dns_kdig "@$1" +norec +short +time=3 +tries=2 "$2" SOA 2>/dev/null | awk 'NF>=7 {print $3; exit}'; }
-dns_rcode() { dns_kdig "@$1" +time=3 +tries=2 "$2" "${3:-A}" 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1; }
+dns_soa_serial() { dns_kdig "@$1" +norec +short +timeout=3 +retry=1 "$2" SOA 2>/dev/null | awk 'NF>=7 {print $3; exit}'; }
+dns_rcode() { dns_kdig "@$1" +timeout=3 +retry=1 "$2" "${3:-A}" 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1; }
 dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (für die Zentrale)
     local d=$1 s1 s2 p parent pns auth glue ds want out f n
     dns_need_primary
@@ -14046,11 +14044,11 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
     done
     # Delegation beim Eltern-Server (TLD): welche NS und welche Glue-Adressen stehen dort?
     parent=${d#*.}
-    pns=$(dns_kdig +short +time=3 +tries=2 "$parent" NS 2>/dev/null | head -1 | sed 's/\.$//')
+    pns=$(dns_kdig +short +timeout=3 +retry=1 "$parent" NS 2>/dev/null | head -1 | sed 's/\.$//')
     want=$(printf '%s\n%s\n' "$DNS_NS1" "$DNS_NS2" | sort)
     if [ -z "$pns" ]; then dns_r warn "Eltern-Zone $parent nicht erreichbar – Delegation nicht geprüft."
     else
-        auth=$(dns_kdig "@$pns" +norec +time=3 +tries=2 +noall +authority +additional "$d" NS 2>/dev/null || true)
+        auth=$(dns_kdig "@$pns" +norec +timeout=3 +retry=1 +noall +authority +additional "$d" NS 2>/dev/null || true)
         n=$(awk -v z="$d." 'tolower($1)==z && $4=="NS" {print tolower($5)}' <<<"$auth" | sed 's/\.$//' | sort -u)
         if [ "$n" = "$want" ]; then dns_r ok "Delegation bei $parent: $DNS_NS1, $DNS_NS2"
         elif [ -z "$n" ]; then dns_r warn "Delegation bei $parent: keine NS gefunden"
@@ -14062,7 +14060,7 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
             elif [ "$glue" = "${p#*:}" ]; then dns_r ok "Glue ${p%%:*} → $glue"
             else dns_r bad "Glue ${p%%:*} → $glue, erwartet ${p#*:}"; fi
         done
-        ds=$(dns_kdig "@$pns" +norec +short +time=3 +tries=2 "$d" DS 2>/dev/null || true)
+        ds=$(dns_kdig "@$pns" +norec +short +timeout=3 +retry=1 "$d" DS 2>/dev/null || true)
         if dns_dnssec_on "$d"; then
             want=$(dns_ds "$d" | awk '{print $(NF-3)}' | head -1)
             if [ -z "$ds" ]; then dns_r warn "DNSSEC an, aber noch kein DS bei $parent (ghostnode dns dnssec status $d zeigt den Eintrag)."
@@ -14076,7 +14074,7 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
     for f in 1 2; do
         if [ "$f" = 1 ]; then p=$DNS_NS1; glue=$DNS_IP4; ds=$DNS_IP6; else p=$DNS_NS2; glue=${DNS_PEER_IP:-?}; ds=$DNS_PEER_IP6; fi
         if [[ "$p" == *".$d" ]]; then n=$((n + 1)); dns_r step "$n. Beim Registrar von $d Nameserver/Glue (Host-Objekt) anlegen: $p → $glue${ds:+ und $ds}"
-        elif [ "$(dns_kdig +short +time=3 +tries=2 "$p" A 2>/dev/null | head -1)" != "$glue" ]; then n=$((n + 1)); dns_r step "$n. In der Zone von ${p#*.} den A-Eintrag ${p%%.*} → $glue anlegen (dort, wo ${p#*.} gerade verwaltet wird)"; fi
+        elif [ "$(dns_kdig +short +timeout=3 +retry=1 "$p" A 2>/dev/null | head -1)" != "$glue" ]; then n=$((n + 1)); dns_r step "$n. In der Zone von ${p#*.} den A-Eintrag ${p%%.*} → $glue anlegen (dort, wo ${p#*.} gerade verwaltet wird)"; fi
     done
     n=$((n + 1)); dns_r step "$n. Nameserver der Domain auf $DNS_NS1 und $DNS_NS2 umstellen (alle anderen entfernen)."
     n=$((n + 1)); dns_r step "$n. 24–48 Stunden warten, dann erneut: ghostnode dns pruefen $d"
