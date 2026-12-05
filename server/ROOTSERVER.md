@@ -724,6 +724,42 @@ ghostnode versionen update alle --ja   # alle hier eingerichteten Werkzeuge ohne
 
 PostgreSQL und Valkey (Mastodon), die Pelican-Plugins und Lavalink bleiben wie bisher von Hand fest eingetragen.
 
+## Eigene Nameserver (🌐 ns1 + ns2, Knot DNS)
+Primärer Nameserver **ns1** auf diesem Server, sekundärer **ns2** auf einem zweiten Server (z. B. bei MCHost24). Beide sind öffentlich und nur
+autoritativ (keine Rekursion, Antwort-Bremse `mod-rrl`). Software: Knot DNS aus den Paketquellen (`knot`, `knot-dnsutils`, `knot-dnssecutils`, GPL-3.0).
+GhostNode ändert beim Registrar **nie** etwas – `ghostnode dns pruefen DOMAIN` zeigt die Schritte.
+
+**Auf dem GhostNode-Server (ns1):**
+```
+ghostnode dns install --sekundaer-ip=IP-DES-ZWEITEN-SERVERS      # Namen: --ns1=ns1.<domain> --ns2=ns2.<domain> (Standard)
+ghostnode dns sekundaer verbinden root@ZWEITER-SERVER            # über den vorhandenen SSH-Schlüssel; Schlüssel geht nur über stdin
+#   oder von Hand: ghostnode dns sekundaer kopplung → Datei (0600) per scp kopieren → dort: ghostnode dns sekundaer einrichten --datei=…
+ghostnode dns uebernehmen example.org [--namen=a,b]              # aktuelle öffentliche Einträge abfragen → Vorschau
+ghostnode dns uebernehmen example.org --aus-vorschau --aktivieren
+ghostnode dns eintrag liste|add|del|aendern …                    # Typen A AAAA CNAME MX TXT SRV CAA NS
+ghostnode dns import example.org --datei=zone.txt                # BIND-Export (NS/SOA werden ersetzt)
+ghostnode dns dnssec an|aus|status example.org
+ghostnode dns pruefen example.org
+```
+**Auf dem zweiten Server (ns2)** genügt das Script selbst (keine GhostNode-Installation): `git clone https://github.com/ghostnode-labs/ghostenode.git /opt/ghostnode-setup && bash /opt/ghostnode-setup/server/ghostnode-root.sh cli`,
+dann koppeln (siehe oben). Neue/entfernte Zonen meldet ns1 automatisch, wenn mit `verbinden` gekoppelt wurde.
+
+- Dateien: Einträge `/etc/ghostnode/dns/zonen/<domain>.rr` (Quelle), Zonen `/var/lib/knot/zones/<domain>.zone` (erzeugt, SOA-Serial `JJJJMMTTnn`),
+  `knot.conf` erzeugt (Original einmal als `knot.conf.orig-ghostnode`), vorige Fassungen in `/etc/ghostnode/dns/sicherung/`.
+- Jede Änderung: Prüfung (Name/Typ/Wert), `kzonecheck` vor dem Aktivieren, Serial +1; schlägt die Prüfung fehl, bleibt die alte Zone aktiv.
+- TSIG-Schlüssel (`hmac-sha256`) nur in `/etc/knot/ghostnode-tsig.conf` (0640 root:knot – Knot liest ihn beim Neuladen ohne root-Rechte). Übertragung
+  (AXFR/IXFR) nur an die IP von ns2 mit Schlüssel, NOTIFY nur vom Primär mit Schlüssel.
+- Firewall: 53/udp + 53/tcp (ufw; beim Anbieter des zweiten Servers ggf. zusätzlich freigeben). Backup: `backup.d/dns.sh` (Zonen, DNSSEC-Schlüssel, knot.conf).
+- Zentrale → Server & Dienste → 🌐 DNS: dasselbe über Aufträge an den Server-Agent (Superuser, Recht „System“); der Schlüssel erscheint dort nie.
+- Übernahme (netcup & Co. erlauben kein AXFR): gefunden wird nur, was in der Suchliste steht (übliche Namen, Namen aus der Server-Einrichtung,
+  Platzhalter `*` über einen Zufallsnamen, `_minecraft._tcp.<name>` unter gefundenen Namen). Vorschau mit der Verwaltung des Anbieters vergleichen,
+  fehlende Namen mit `--namen=` ergänzen.
+
+**Reihenfolge der Umstellung:** 1) In der bisherigen Zone von `<domain>` die A-Einträge `ns1` → IP von ns1 und `ns2` → IP von ns2 anlegen.
+2) Beim Registrar Glue/Host-Objekte `ns1.<domain>`/`ns2.<domain>` mit diesen IPs anlegen. 3) Test-Domain übernehmen, NS umstellen, 24–48 h warten,
+`pruefen`. 4) Weitere Domains (z. B. die Forum-Domain). 5) Die eigene Hauptdomain zuletzt. DNSSEC erst nach der Umstellung einschalten, dann DS beim
+Registrar eintragen; steht beim alten Anbieter ein DS, ihn **vor** der Umstellung löschen.
+
 ## Befehl „ghostnode“
 
 Nach `install` oder `update` gibt es den Befehl `ghostnode` (Link auf dieses Script, mit Tab-Vervollständigung). Einmalig von Hand anlegen: `bash /root/ghostenode/server/ghostnode-root.sh cli`. Übersicht: `ghostnode help`.
