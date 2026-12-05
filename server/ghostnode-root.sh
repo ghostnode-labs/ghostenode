@@ -260,7 +260,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen bot check bann bericht crons backup cloud mailcow secrets bungie socialapi webcache mcp certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid sylvan install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen bot check bann bericht crons backup cloud mailcow secrets bungie socialapi webcache mcp certs scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain zurueck logs remove" -- "$cur"))
     elif [ "$prev" = sylvan ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -360,7 +360,7 @@ for a in "$@"; do
            [ "$CMD" = mastodon ] && continue   # Unterbefehl, @name, E-Mail, --daten-loeschen, --host=
            [ "$CMD" = postfach ] && continue   # status|test ID|an|aus
            [ "$CMD" = mailcow ] && continue    # status|install|update|sync|import|umschalten|domain list|add D|zurueck|logs|remove
-           case "$CMD" in sylvan|sylvanclub|woltlab|forum) continue ;; esac   # status|install|import|zugang|remove, --domain=, --dateien=, --datenbank=
+           case "$CMD" in sylvan|sylvanclub|woltlab|forum|zugang|zugaenge|notzugang) continue ;; esac   # status|install|import|zugang|remove, --domain=, --dateien=, --datenbank=
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
            [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
@@ -9306,7 +9306,7 @@ MCOW_CERT_HOOK=/etc/letsencrypt/renewal-hooks/deploy/ghostnode-mailcow.sh
 MCOW_LE_DIR=/etc/letsencrypt/live
 MCOW_CRON=/etc/cron.d/ghostnode-mailcow
 MCOW_MIN_RAM_MB=5900                              # Mailcow mit ClamAV, SOGo und Volltextsuche braucht ≥ 6 GB
-MCOW_CONF_VARS=(MCOW_HOST MCOW_DOMAIN MCOW_INSTALLED MCOW_STAGE MCOW_OIDC MCOW_IMPORTED MCOW_SWITCHED MCOW_WAS_ACTIVE MCOW_WAS_SITES MCOW_UFW_ADDED MCOW_VMAIL_BACKUP)
+MCOW_CONF_VARS=(MCOW_HOST MCOW_DOMAIN MCOW_INSTALLED MCOW_STAGE MCOW_OIDC MCOW_IMPORTED MCOW_SWITCHED MCOW_WAS_ACTIVE MCOW_WAS_SITES MCOW_UFW_ADDED MCOW_VMAIL_BACKUP MCOW_OIDC_BASE)
 MCOW_ENV_VARS=(MCOW_API_URL MCOW_API_KEY MCOW_HOST MCOW_LIVE MCOW_IMAP MCOW_SMTP MCOW_MASTER_USER MCOW_MASTER_PASS MCOW_NOREPLY_PASS)
 
 mcow_installed() { [ -f "$MCOW_CONF" ]; }
@@ -9638,9 +9638,10 @@ mcow_site_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/mailcow.php" ]
 mcow_oidc() {   # „Mit GhostNode anmelden“: OIDC-App der Webseite ↔ generischer OIDC-Anbieter in Mailcow (Geheimnis nur über Pipes)
     if ! mcow_site_ok; then warn "Anmeldung mit GhostNode bleibt aus (Webseite nicht auf diesem Server oder zu alt)."; return 0; fi
     if ! mcow_cert_src >/dev/null; then MCOW_OIDC=0; warn "Anmeldung mit GhostNode wartet auf das Zertifikat für $MCOW_HOST (ghostnode certs, dann ghostnode mailcow install)."; return 0; fi
-    local rot=() j
+    local rot=() j base="https://$DOMAIN"
     [ "$MCOW_OIDC" = 1 ] || rot=(--rotate)
-    j=$(mcow_site oidc ensure --url="https://$MCOW_HOST" "${rot[@]}" 2>/dev/null) || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."; return 0; }
+    [ "${MCOW_OIDC_BASE:-}" = "$base" ] || rot=(--rotate)   # 9.6: Adresse der Webseite neu/anders (früher: aus der Kommandozeile falsch berechnet) → Anbieter neu eintragen
+    j=$(mcow_site oidc ensure --url="https://$MCOW_HOST" --base="$base" "${rot[@]}" 2>/dev/null) || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."; return 0; }
     if printf '%s' "$j" | grep -q '"secret":""'; then ok "Anmeldung mit GhostNode: unverändert (Rechte mail.webmail / mail.send)"; return 0; fi
     if printf '%s' "$j" | python3 -I -c 'import json, sys
 d = json.load(sys.stdin)
@@ -9649,7 +9650,7 @@ for k in ("client_id", "secret", "authorize_url", "token_url", "userinfo_url", "
 print(json.dumps({"items": ["identity-provider"], "attr": {"authsource": "generic-oidc", "authorize_url": d["authorize_url"], "token_url": d["token_url"],
     "userinfo_url": d["userinfo_url"], "client_id": d["client_id"], "client_secret": d["secret"], "redirect_url": d["redirect_url"],
     "client_scopes": "openid profile email", "ignore_ssl_error": False, "login_provisioning": False}}))' | mcow_api POST edit/identity-provider | mcow_api_ok; then
-        MCOW_OIDC=1; mcow_save
+        MCOW_OIDC=1; MCOW_OIDC_BASE=$base; mcow_save
         mcow_site oidc an >/dev/null 2>&1 || true
         ok "Anmeldung mit GhostNode eingerichtet (Mailcow-Oberfläche + SOGo; Rechte mail.webmail / mail.send)"
     else
@@ -10149,6 +10150,60 @@ cmd_mailcow() {
     esac
 }
 # <<< gn-mailcow
+# >>> gn-zugang (Notzugang: gespeicherte Zugänge aller Dienste anzeigen – Tests: tools/tests/zugang_root_test.sh)
+# Nur root, nur im Terminal, nur in einer SSH-Sitzung, und nur wenn der SSH-Server KEINE Passwörter annimmt (nur Schlüssel) –
+# dieselbe Prüfung wie „update ohne Signatur“ (ssh_key_only_session). Jede Anzeige landet im Systemprotokoll (ohne Geheimnis).
+zug_file_ok() { [ -f "$1" ] && [ -s "$1" ]; }
+zug_items() {   # NAME|Beschreibung – nur, was es auf diesem Server gibt
+    [ -n "${DB_PASS:-}" ] && [ "${DB_ENGINE:-}" = mariadb ] && echo "webseite-db|Datenbank der Webseite (MariaDB, $DB_NAME)"
+    want web 2>/dev/null && echo "webseite|Anmeldung an der Webseite (Notfall: Sperre lösen, Passwort, Zwei-Faktor → ghostnode login)"
+    zug_file_ok "${MCOW_ADMIN_FILE:-/nonexistent}" && echo "mailcow|Mailcow-Verwaltung (admin)"
+    zug_file_ok "${MSTDN_ADMIN_FILE:-/nonexistent}" && echo "mastodon|Mastodon-Besitzerkonto"
+    zug_file_ok "${PEL_ADMIN_FILE:-/nonexistent}" && echo "pelican|Gameserver-Panel (erstes Admin-Konto)"
+    { [ -f "${SYL_SECRETS:-/nonexistent}" ] && [ -f "${SYL_CONF:-/nonexistent}" ]; } && echo "sylvan|Sylvan-Club-Forum: Datenbank (für WoltLab)"
+    [ -n "${MUMBLE_SUPW:-}" ] && echo "mumble|Mumble-SuperUser"
+    [ -n "${FTP_PASS:-}" ] && want ftp 2>/dev/null && echo "ftp|Poster-FTPS"
+    zug_file_ok "${CRED:-/nonexistent}" && echo "alle|Übersicht aller erzeugten Zugänge ($CRED)"
+    return 0
+}
+zug_gate() {   # → 0 erlaubt; sonst Grund in ZUG_WHY (nicht per $(…) aufrufen: dort ist stdout kein Terminal)
+    ZUG_WHY=""
+    [ "$(id -u)" = 0 ] || { ZUG_WHY="nur als root"; return 1; }
+    [ -t 0 ] && [ -t 1 ] || { ZUG_WHY="nur direkt im Terminal (nie in Protokolle/Pipes)"; return 1; }
+    ssh_key_only_session || { ZUG_WHY="nur in einer SSH-Sitzung, wenn der SSH-Server keine Passwörter annimmt (PasswordAuthentication no, KbdInteractiveAuthentication no) – Prüfen: sshd -T | grep -i authentication; einrichten: ghostnode sshkey"; return 1; }
+    return 0
+}
+zug_show() {   # zug_show NAME
+    local n=$1
+    case "$n" in
+        webseite-db) echo "  Datenbank der Webseite: MariaDB auf localhost, Datenbank $DB_NAME, Benutzer $DB_USER"; echo "  Passwort: $DB_PASS" ;;
+        webseite) echo "  Die Webseite speichert keine Passwörter im Klartext. Notfall-Zugang:"; echo "    ghostnode login            (Sperre lösen, neues Passwort, Zwei-Faktor zurücksetzen)" ;;
+        mailcow) sed 's/^/  /' "$MCOW_ADMIN_FILE" ;;
+        mastodon) sed 's/^/  /' "$MSTDN_ADMIN_FILE" ;;
+        pelican) sed 's/^/  /' "$PEL_ADMIN_FILE" ;;
+        sylvan) syl_load; echo "  Sylvan Club – Datenbank: localhost, $SYL_DB_NAME, Benutzer $SYL_DB_USER"; echo "  Passwort: $SYL_DB_PASS" ;;
+        mumble) echo "  Mumble ($VOICE_HOST:64738) – Benutzer SuperUser"; echo "  Passwort: $MUMBLE_SUPW" ;;
+        ftp) echo "  Poster-FTPS: $DOMAIN, Port 21, explizites TLS, Benutzer $FTP_USER"; echo "  Passwort: $FTP_PASS" ;;
+        alle) sed 's/^/  /' "$CRED" ;;
+        *) return 1 ;;
+    esac
+}
+cmd_zugang() {   # ghostnode zugang [liste|NAME]
+    local n=${ARGS[0]:-liste}
+    [ "$n" = zugang ] && n=${ARGS[1]:-liste}
+    if [ "$n" = liste ] || [ "$n" = list ]; then
+        echo "  Notzugang – vorhanden auf diesem Server (anzeigen: ghostnode zugang NAME):"
+        zug_items | while IFS='|' read -r a b; do printf '    %-12s %s\n' "$a" "$b"; done
+        zug_gate || echo "  Anzeige gesperrt: $ZUG_WHY"
+        return 0
+    fi
+    zug_items | cut -d'|' -f1 | grep -qx -- "$n" || die "Unbekannt oder hier nicht vorhanden: $n (Liste: ghostnode zugang)"
+    zug_gate || die "Notzugang gesperrt: $ZUG_WHY"
+    command -v logger >/dev/null && logger -t ghostnode -p auth.notice "Notzugang „$n“ angezeigt (root, SSH ${SSH_CONNECTION%% *})" 2>/dev/null || true
+    zug_show "$n"
+    echo "  (Angezeigt nur hier im Terminal; im Systemprotokoll steht nur, DASS „$n“ angezeigt wurde.)"
+}
+# <<< gn-zugang
 # >>> gn-sylvan (Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain – Tests lösen diesen Block heraus: tools/tests/sylvan_root_test.sh)
 # Eigener Benutzer, eigener PHP-FPM-Pool (open_basedir), eigene MariaDB-Datenbank, eigener nginx-Block + Zertifikat, tägliches Backup.
 # WoltLab Suite (kommerziell, Lizenz der Besitzerin) wird NICHT mitgeliefert: entweder das Installationspaket hochladen (install.php +
@@ -10568,7 +10623,7 @@ syl_import() {   # ghostnode sylvan import --dateien=ARCHIV(.tar.gz|.tgz|.tar|.z
 
 syl_zugang() {   # Datenbank-Zugang für den WoltLab-Installer anzeigen – nur im Terminal (nie in Protokolle)
     syl_installed || die "Zuerst: ghostnode sylvan install"
-    [ -t 1 ] || die "Nur direkt im Terminal (zeigt ein Passwort)."
+    zug_gate || die "Notzugang gesperrt: $ZUG_WHY"
     syl_load
     echo "  Für den WoltLab-Installer (https://$SYL_DOMAIN/install.php):"
     echo "    Datenbank-Server: localhost"
@@ -12876,7 +12931,8 @@ case "$CMD" in
     versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“
     postfach|mailbox) cmd_postfach ;;
     mailcow) cmd_mailcow ;;
-    sylvan|sylvanclub|woltlab|forum) cmd_sylvan ;;   # Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain (Block „gn-sylvan“)
+    sylvan|sylvanclub|woltlab|forum) cmd_sylvan ;;
+    zugang|zugaenge|notzugang) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_zugang ;;   # Notzugang (Block „gn-zugang“): nur SSH-Schlüssel-Sitzung   # Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain (Block „gn-sylvan“)
     mail|mailserver) cmd_mail ;;
     firewall|fw) cmd_firewall ;;
     fdroid|f-droid) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_fdroid ;;

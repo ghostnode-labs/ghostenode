@@ -124,9 +124,11 @@ grep -q '^OK Grundlage: 16 Kerne, 63488 MB RAM' "$OUT"; t $(( $? == 0 )) "tune_s
 [ -f "$TUNE_CONF" ] && ! grep -qv '^#' "$TUNE_CONF"; t $(( $? == 0 )) "Beispiel-tune.conf angelegt (nur Kommentare)"
 
 # ---- Geheimnisse: keine Ausgabe von Passwörtern auf dem Bildschirm (landet sonst in Cron-/Update-Protokollen)
-SECRET_RE='\$\{?(DB_PASS|FTP_PASS|MUMBLE_SUPW|MUMBLE_PASS|MUMBLE_ICE_SECRET|MUMBLE_LOCK_PASS|MI_SRVPW|TURN_SECRET|LIVE_SECRET|BOT_SSO_SECRET|LAVALINK_PASSWORD|SMTP_PASS|OLD_DB_PASS|PEL_DB_PASS|PEL_OIDC_SECRET|DISCORD_TOKEN|DISCORD_CLIENT_SECRET|HYPERATE_API_KEY|YT_REFRESH_TOKEN|GN_[A-Z_]*(SECRET|TOKEN|KEY))\b'
+SECRET_RE='\$\{?(DB_PASS|FTP_PASS|MUMBLE_SUPW|MUMBLE_PASS|MUMBLE_ICE_SECRET|MUMBLE_LOCK_PASS|MI_SRVPW|TURN_SECRET|LIVE_SECRET|BOT_SSO_SECRET|LAVALINK_PASSWORD|SMTP_PASS|OLD_DB_PASS|PEL_DB_PASS|SYL_DB_PASS|PEL_OIDC_SECRET|DISCORD_TOKEN|DISCORD_CLIENT_SECRET|HYPERATE_API_KEY|YT_REFRESH_TOKEN|GN_[A-Z_]*(SECRET|TOKEN|KEY))\b'
 # Zeilen mit echo/ok/warn/printf und einer Geheimnis-Variable sind nur in Funktionen erlaubt, die ausschließlich in Dateien schreiben
-ALLOWED=' write_credentials lavalink_yml setup_web setup_mail old_db_cnf mig_sql pel_admin setup_turn setup_ftp voice_plesk_json pf_sasl_write '
+ALLOWED=' write_credentials lavalink_yml setup_web setup_mail old_db_cnf mig_sql pel_admin setup_turn setup_ftp voice_plesk_json pf_sasl_write syl_save '
+# Notzugang: zeigt bewusst Passwörter – nur hinter zug_gate (root, Terminal, SSH-Schlüssel-Sitzung), eigener Test zugang_root_test.sh
+ALLOWED="$ALLOWED zug_show syl_zugang "
 # nicht gemeint: reine Tests [ -n "${X:-}" ], Weitergabe per Pipe an ein Programm (printf … "$X" | prog) und Umgebungsvariablen für ein Programm (GN_SEC="$X" prog)
 leaks=$(grep -nE "(^|[;&|{(]|then|else|do)[[:space:]]*(echo|ok|warn|fail|step|die|printf)[[:space:]].*$SECRET_RE" "$SCRIPT" | while IFS= read -r l; do
     c=$(sed -E 's/\[ -n "\$\{[A-Z_]+:-\}" \]//g; s/printf .%s\\n. "\$[A-Z_]+" \|//g; s/ [A-Z_]+="\$[A-Z_]+"//g' <<<"$l")
@@ -499,4 +501,6 @@ bash "$HERE/versionen_root_test.sh"; VRR=$?
 bash "$HERE/mcp_root_test.sh"; MCR2=$?
 # Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain (Block „gn-sylvan“: eigener Pool/DB/nginx, Import mit Sicherung, Zugang nur root)
 bash "$HERE/sylvan_root_test.sh"; SYR=$?
-[ "$FAILN" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ]
+# Notzugang (Block „gn-zugang“): nur root + Terminal + SSH-Schlüssel-Sitzung (Passwörter am SSH-Server aus), Protokoll ohne Geheimnis
+bash "$HERE/zugang_root_test.sh"; ZGR=$?
+[ "$FAILN" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ]

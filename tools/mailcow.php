@@ -7,7 +7,7 @@
  *   php tools/mailcow.php sync                   Abgleich Webseite → Mailcow jetzt (Domains, Postfächer, Aliasse, Admin-Postfach); Code 1 bei Fehlern
  *   php tools/mailcow.php boxes                  bestätigte Postfächer: „Konto-ID Adresse Stand“ (für die Übernahme alter Maildirs)
  *   php tools/mailcow.php maildir --dir=ORDNER   Mails der Webseiten-Datenbank je Postfach als Maildir schreiben (für „doveadm import“)
- *   php tools/mailcow.php oidc ensure --url=https://mail.<domain> [--rotate]
+ *   php tools/mailcow.php oidc ensure --url=https://mail.<domain> --base=https://<domain> [--rotate]
  *       legt die OIDC-App „✉️ GhostNode-Mail (Mailcow)“ an (Rechte mail.webmail oder mail.send). Ausgabe (JSON, nur stdout – das
  *       Root-Script gibt das Geheimnis direkt an die Mailcow-API weiter, nie ins Protokoll):
  *       {"client_id","secret" | "","created","issuer","authorize_url","token_url","userinfo_url","redirect_url"}
@@ -67,6 +67,10 @@ try {
     if ($cmd === 'oidc' && $sub === 'ensure') {
         $url = mcow_cli_url((string)($opt['url'] ?? ''));
         if ($url === '') throw new InvalidArgumentException('--url=https://mail.<domain> fehlt oder ist ungültig.');
+        // Adresse der Webseite: auf der Kommandozeile gibt es keinen Host – ohne --base käme „http://localhost/<Pfad>/tools“ heraus
+        $base = mcow_cli_url((string)($opt['base'] ?? ''));
+        if ($base === '') throw new InvalidArgumentException('--base=https://<domain der Webseite> fehlt oder ist ungültig.');
+        $_SERVER['HTTP_HOST'] = (string)parse_url($base, PHP_URL_HOST); $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/index.php';
         $r = oidc_service_client('mailcow', $url, isset($opt['rotate']));
         oidc_key();   // Schlüssel jetzt erzeugen (nicht erst bei der ersten Anmeldung)
         $b = oidc_base();
@@ -84,7 +88,7 @@ try {
         echo 'domain=', $r['domain'], "\ncreated=", $r['created'] ? 1 : 0, "\ndkim_created=", $r['dkim_created'] ? 1 : 0, "\nselector=", $r['selector'], "\ndkim_txt=", $r['dkim_txt'], "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/mailcow.php status | export | sync | boxes | maildir --dir=ORDNER | oidc ensure --url=https://mail.<domain> [--rotate] | oidc an|aus | oidc remove | domain list | domain add DOMAIN\n");
+    fwrite(STDERR, "Aufruf: php tools/mailcow.php status | export | sync | boxes | maildir --dir=ORDNER | oidc ensure --url=https://mail.<domain> --base=https://<domain> [--rotate] | oidc an|aus | oidc remove | domain list | domain add DOMAIN\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");

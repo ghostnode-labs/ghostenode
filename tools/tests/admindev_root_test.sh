@@ -15,7 +15,7 @@ bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Hilfe, Vervollständigung, Aufruf, Optionen
 has "$SCRIPT" '^  admin-geraet \[neu \[@konto\] \[handy|uhr\]' "Hilfe: admin-geraet"
-has "$SCRIPT" 'fdroid sylvan install cli help admin-geraet"' "Vervollständigung: Befehl"
+has "$SCRIPT" 'fdroid sylvan zugang install cli help admin-geraet"' "Vervollständigung: Befehl"
 has "$SCRIPT" 'compgen -W "neu liste sperren"' "Vervollständigung: Unterbefehle"
 has "$SCRIPT" '    admin-geraet|admin-geraete|admin-device) .*cmd_admin_geraet ;;' "Aufruf: cmd_admin_geraet"
 has "$SCRIPT" '\[ "$CMD" = admin-geraet \] && continue' "Optionen: --name=/--tage=/handy|uhr durchgelassen"

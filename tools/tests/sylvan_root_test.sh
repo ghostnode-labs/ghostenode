@@ -51,7 +51,7 @@ docker() { echo "docker $*" >> "$LOG"
 ARGS=(); DOMAIN=gn.example; LE_EMAIL=admin@gn.example; NO_TLS=0; FRONT=nginx; BACKEND_PORT=18080; HR_HOST=hr.gn.example; HR_UPSTREAM=127.0.0.1:18091
 SYL_DIR=$T/www; SYL_STATE=$T/state; SYL_NGINX_DIR=$T/nginx; SYL_LE_LIVE=$T/le; SYL_SOCK=$T/sylvan.sock
 mkdir -p /tmp/gnsyl 2>/dev/null || true
-eval "$(sed -n '/^# >>> gn-sylvan/,/^# <<< gn-sylvan/p' "$SCRIPT")"
+eval "$(sed -n '/^# >>> gn-zugang/,/^# <<< gn-zugang/p; /^# >>> gn-sylvan/,/^# <<< gn-sylvan/p' "$SCRIPT")"
 declare -F syl_install syl_import syl_nginx_text syl_status cmd_sylvan >/dev/null; t $(( $? == 0 )) "gn-sylvan-Block gefunden"
 nginx() { echo "nginx $*" >> "$LOG"; return 0; }
 
@@ -168,13 +168,13 @@ syl_perms
 is "$(stat -c %a "$SYL_DIR/upload")/$(stat -c %a "$SYL_DIR/install.php")/$(stat -c %a "$SYL_DIR/config.inc.php")" "755/644/600" "Rechte: Ordner 755, Dateien 644, config.inc.php bleibt 600"
 # ---- zugang nur im Terminal; remove behält Daten
 : > "$OUT"; ( syl_zugang ) > "$T/z.txt" 2>&1 < /dev/null
-has "$OUT" 'DIE Nur direkt im Terminal'; t $(( $? == 0 )) "zugang: ohne Terminal kein Passwort"
+has "$OUT" 'DIE Notzugang gesperrt: nur'; t $(( $? == 0 )) "zugang: ohne Terminal kein Passwort"
 : > "$OUT"; ( syl_remove ) >/dev/null 2>&1
 [ ! -e "$NG" ] && [ ! -e "$B" ] && [ -f "$SYL_DIR/index.php" ] && [ -f "$SYL_SECRETS" ] && ! syl_installed && ! grep -q 'DROP' "$T/mysql.in"; t $(( $? == 0 )) "remove: Block/Backup-Hook weg, Dateien + Datenbank + Zugang bleiben"
 
 # ---- Hauptskript: Befehl, Parser, Update, Vervollständigung
-grep -q '^    sylvan|sylvanclub|woltlab|forum) cmd_sylvan ;;' "$SCRIPT" && grep -q 'case "$CMD" in sylvan|sylvanclub|woltlab|forum) continue ;; esac' "$SCRIPT" \
-  && grep -q 'if syl_installed; then ( syl_install ) || warn' "$SCRIPT" && grep -q 'fdroid sylvan install cli' "$SCRIPT"
+grep -q '^    sylvan|sylvanclub|woltlab|forum) cmd_sylvan ;;' "$SCRIPT" && grep -q 'case "$CMD" in sylvan|sylvanclub|woltlab|forum|zugang|zugaenge|notzugang) continue ;; esac' "$SCRIPT" \
+  && grep -q 'if syl_installed; then ( syl_install ) || warn' "$SCRIPT" && grep -q 'fdroid sylvan zugang install cli' "$SCRIPT"
 t $(( $? == 0 )) "Hauptskript: Befehl, Unterbefehle im Parser, Update nur wenn eingerichtet, Vervollständigung"
 grep -q 'domain|domains|domaene|domäne) mcow_domain_cmd' "$SCRIPT" && grep -q 'umschalten domain zurueck' "$SCRIPT"; t $(( $? == 0 )) "Mailcow: Unterbefehl „domain“ + Vervollständigung"
 
