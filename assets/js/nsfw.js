@@ -78,7 +78,8 @@
         const isRd = prov.value === 'reddit' && RD, isX = prov.value === 'x' && XS, isRg = prov.value === 'redgifs' && RG, isPx = prov.value === 'pixiv' && PX;
         $('#provHint').innerHTML = esc(p.icon + ' ' + p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>🔑 API-Schlüssel eintragen</a>' : '')
             + (isRd && !RD.ready ? '<br>' + esc(RD.hint) : '') + (isRd && !RD.subs.length ? ' – <a href="#" data-gosettings>👽 Subreddits eintragen</a>' : '')
-            + (isX && !XS.ready ? '<br>' + esc(XS.hint) : '') + (isX && !XS.accounts.length ? ' – <a href="#" data-gosettings>𝕏 Konten eintragen</a>' : '')
+            + (isX && !XS.ready && XS.acc_on && XS.accounts.length ? '<br>' + esc(XS.hint) : '') + (isX && !XS.accounts.length && !(XS.tags || []).length ? ' – <a href="#" data-gosettings>𝕏 Konten oder Hashtags eintragen</a>' : '')
+            + (isX && (XS.tags || []).length && !XS.tags_on ? '<br>' + esc(XS.tags_hint) : '')
             + (isRg && !RG.ready ? '<br>' + esc(RG.hint) : '')
             + (isPx ? '<br><span class="ns-grey" role="note">⚠ ' + esc(PX.notice) + '</span>' + (!PX.ready ? '<br>' + esc(PX.hint) : '') : '');
         $$('#rating option').forEach(o => { o.disabled = (!p.nsfw && o.value !== 'safe') || (!p.sfw && o.value === 'safe'); });
@@ -96,9 +97,11 @@
         if (isX) {
             cats.hidden = false;
             const cur = form.q.value.trim().replace(/^@/, '').toLowerCase();
-            cats.innerHTML = '<span class="ns-small">Konto:</span><button type="button" class="ns-chip' + (cur === '' ? ' on' : '') + '" data-cat="" aria-pressed="' + (cur === '') + '">🔀 alle gemischt</button>'
-                + XS.accounts.map(a => '<button type="button" class="ns-chip' + (cur === a.name.toLowerCase() ? ' on' : '') + '" data-cat="' + esc(a.name) + '" aria-pressed="' + (cur === a.name.toLowerCase()) + '">@' + esc(a.name) + (a.media_only ? ' <small>🖼</small>' : '') + '</button>').join('');
-            form.q.placeholder = 'X-Konto aus deiner Liste – leer = alle gemischt';
+            const chip = (v, label, on) => '<button type="button" class="ns-chip' + (on ? ' on' : '') + '" data-cat="' + esc(v) + '" aria-pressed="' + on + '">' + label + '</button>';
+            cats.innerHTML = '<span class="ns-small">Quelle:</span>' + chip('', '🔀 alle gemischt', cur === '')
+                + XS.accounts.map(a => chip(a.name, '@' + esc(a.name) + (a.media_only ? ' <small>🖼</small>' : ''), cur === a.name.toLowerCase())).join('')
+                + (XS.tags_on ? (XS.tags || []).map(t => chip('#' + t, '#' + esc(t), cur === '#' + t)).join('') : '');
+            form.q.placeholder = 'X-Konto oder #Hashtag aus deiner Liste – leer = alle gemischt';
         } else if (isRg) {
             cats.hidden = false;
             const chips = () => '<span class="ns-small">Art:</span>' + [['gifs', '🎞 Videos & GIFs'], ['images', '🖼 Bilder']].map(([k, l]) => '<button type="button" class="ns-chip' + (rgKind === k ? ' on' : '') + '" data-rgkind="' + k + '" aria-pressed="' + (rgKind === k) + '">' + l + '</button>').join('')
@@ -564,9 +567,27 @@
         rdRender();
     }
 
-    // =============== 9.8: X-Konten (je Konto) ===============
+    // =============== 9.8: X-Konten und Hashtags (je Konto) ===============
     if (XS && $('#xCard')) {
-        let xAcc = XS.accounts.map(a => Object.assign({}, a));
+        let xAcc = XS.accounts.map(a => Object.assign({}, a)), xTags = (XS.tags || []).slice();
+        const xTagsRender = () => {
+            $('#xTags').innerHTML = xTags.length ? xTags.map((t, i) => '<div class="ns-rdrow"><b>#' + esc(t) + '</b>'
+                + '<button type="button" class="btn btn-sm btn-danger" data-xtdel="' + i + '" aria-label="#' + esc(t) + ' entfernen">🗑</button></div>').join('')
+                : '<div class="ns-empty">Noch keine Hashtags.</div>';
+        };
+        const xTagAdd = () => {
+            const t = $('#xTag').value.trim().replace(/^#/, '').toLowerCase();
+            if (!/^[\p{L}\p{N}_]{1,60}$/u.test(t)) return toast('Ungültiger Hashtag (1–60 Zeichen: Buchstaben, Ziffern, _).', true);
+            if (xTags.includes(t)) return toast('#' + t + ' steht schon in der Liste.', true);
+            if (xTags.length >= 10) return toast('Höchstens 10 Hashtags.', true);
+            xTags.push(t);
+            $('#xTag').value = '';
+            xTagsRender();
+        };
+        $('#xTagAdd').addEventListener('click', xTagAdd);
+        $('#xTag').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); xTagAdd(); } });
+        $('#xTags').addEventListener('click', e => { const b = e.target.closest('[data-xtdel]'); if (b) { xTags.splice(+b.dataset.xtdel, 1); xTagsRender(); } });
+        xTagsRender();
         const xRender = () => {
             $('#xList').innerHTML = xAcc.length ? xAcc.map((a, i) => '<div class="ns-rdrow"><b>@' + esc(a.name) + '</b>'
                 + '<label class="ns-check"><input type="checkbox" data-xmedia="' + i + '"' + (a.media_only ? ' checked' : '') + '> nur Beiträge mit Bild/Video</label>'
@@ -587,9 +608,10 @@
         $('#xList').addEventListener('change', e => { if (e.target.dataset.xmedia !== undefined) xAcc[+e.target.dataset.xmedia].media_only = e.target.checked; });
         $('#xList').addEventListener('click', e => { const b = e.target.closest('[data-xdel]'); if (b) { xAcc.splice(+b.dataset.xdel, 1); xRender(); } });
         $('#xSave').addEventListener('click', () => {
-            api('x_save', { accounts: JSON.stringify(xAcc), block: $('#xBlock').value }).then(r => {
-                XS.accounts = r.x.accounts; XS.block = r.x.block; xAcc = XS.accounts.map(a => Object.assign({}, a));
-                xRender(); provChanged(); toast(r.msg);
+            api('x_save', { accounts: JSON.stringify(xAcc), block: $('#xBlock').value, tags: xTags.join(' '), lang: $('#xLang').value }).then(r => {
+                XS.accounts = r.x.accounts; XS.block = r.x.block; XS.tags = r.x.tags; XS.lang = r.x.lang;
+                xAcc = XS.accounts.map(a => Object.assign({}, a)); xTags = XS.tags.slice();
+                xRender(); xTagsRender(); provChanged(); toast(r.msg);
             }).catch(x => toast(x.message, true));
         });
         xRender();

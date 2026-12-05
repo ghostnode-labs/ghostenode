@@ -114,6 +114,96 @@ $GLOBALS['__sa_superuser'] = true; set_setting('discord_nsfw_off', '1');
 t(!nsfw_provider_on('x'), 'Not-Aus: auch für die Besitzerin aus');
 set_setting('discord_nsfw_off', '');
 
+// ---- Hashtags (offizielle X-API, Anbieter „x“ im Dienst)
+$GLOBALS['__sa_superuser'] = true; $GLOBALS['__sa_access'] = ['x' => 'besitzerin'];
+$row = fn(string $acc, bool $on = true) => ['x' => ['id' => 'x', 'enabled' => $on, 'access' => $on ? $acc : 'aus', 'budget' => ['used' => 7, 'limit' => 200]]];
+$GLOBALS['__sa_rows'] = $row('besitzerin');
+$before = setting('nsfw_x_0', '');
+foreach (['a-b', str_repeat('x', 61), 'from:elon', '#', 'a"b'] as $bad) t(strpos($err(fn() => nsfw_x_cfg_save(0, json_encode([['name' => 'NASA']]), '', $bad)), 'Ungültiger Hashtag') === 0 && setting('nsfw_x_0', '') === $before, 'ungültiger Hashtag „' . $bad . '“ abgelehnt, nichts gespeichert');
+t(strpos($err(fn() => nsfw_x_cfg_save(0, '[]', '', implode(' ', array_map(fn($i) => 't' . $i, range(1, 11))))), 'Höchstens 10') === 0, 'höchstens 10 Hashtags');
+foreach (['loli', 'cutelolifox', 'teenfun', 'werbung'] as $bad) t(strpos($err(fn() => nsfw_x_cfg_save(0, '[]', 'werbung', '#fuchs ' . $bad)), 'steht auf einer Sperrliste') !== false && setting('nsfw_x_0', '') === $before, 'Hashtag #' . $bad . ' auf einer Sperrliste: abgelehnt');
+t($err(fn() => nsfw_x_cfg_save(0, '[]', '', 'fuchs', 'xx')) === 'Ungültige Sprache.', 'ungültige Sprache abgelehnt');
+$cfg = nsfw_x_cfg_save(0, json_encode([['name' => 'NASA', 'media_only' => true]]), "Werbung", "#Fuchs, wolf_2\n狐 fuchs", 'de');
+t($cfg['tags'] === ['fuchs', 'wolf_2', '狐'] && $cfg['lang'] === 'de' && $cfg['accounts'][0]['name'] === 'NASA', '# entfernt, klein, doppelte einmal, Unicode erlaubt, Sprache');
+t(nsfw_x_cfg_save(0, json_encode([['name' => 'NASA', 'media_only' => true]]), 'Werbung')['tags'] === ['fuchs', 'wolf_2', '狐'], 'ohne Hashtag-Feld: Liste bleibt');
+t(nsfw_x_cfg(6)['tags'] === [] && nsfw_x_cfg(6)['lang'] === '', 'Hashtags gelten je Konto');
+
+// Freigabe der Hashtags
+t(nsfw_x_tags_on(), 'Besitzerin + x besitzerin + Token/Budget: Hashtags an');
+$GLOBALS['__sa_rows'] = $row('besitzerin', false); t(!nsfw_x_tags_on() && nsfw_x_view(0)['tags_hint'] === NSFW_X_TAGS_SETUP, 'Dienst meldet x nicht eingerichtet: aus, Besitzerin sieht den Einrichtungs-Hinweis');
+$GLOBALS['__sa_rows'] = $row('besitzerin');
+$GLOBALS['__sa_superuser'] = false; $GLOBALS['__sa_access'] = ['x' => 'alle'];
+t(!nsfw_x_tags_on(), 'andere bei x besitzerin: keine Hashtags');
+$GLOBALS['__sa_rows'] = $row('alle'); t(nsfw_x_tags_on(), 'andere bei x alle + 18+-Tor: Hashtags an');
+$GLOBALS['__nsfw_gate18'] = false; t(!nsfw_x_tags_on() && !nsfw_provider_on('x'), 'ohne 18+-Tor: nichts');
+$GLOBALS['__nsfw_gate18'] = true;
+$GLOBALS['__sa_access'] = ['x' => 'aus'];
+t(nsfw_provider_on('x') && !nsfw_x_acc_on() && nsfw_x_tags_on(), 'FxTwitter aus, X-API alle: Quelle an, nur Hashtags');
+
+// Abruf: alle gemischt = Konten (FxTwitter) + eine ODER-Abfrage (X-API), nach Zeit, Cursor je Quelle
+$tw = fn(string $id, string $acct, array $x = []) => $st($id, $acct, $x + ['created_at' => '2026-12-0' . (int)substr($id, -1) . 'T11:00:00.000Z']);
+$replies = [
+    '/v1/fxtwitter/feed/NASA?' => [200, ['ok' => true, 'cursor' => 'NASAc1', 'items' => [$st('1000005', 'NASA'), $st('1000003', 'NASA')]]],
+    '/v1/x/search?' => [200, ['ok' => true, 'cursor' => 'b26v89c19zqg', 'items' => [$tw('3000004', 'Art_1'), $tw('3000006', 'Art_2', ['tags' => ['fuchs', 'cutelolifox']]), $tw('3000007', 'Art_3', ['tags' => ['fuchs']]),
+        $tw('3000008', 'Art_4', ['description' => 'Werbung #fuchs'])]]],
+    '/v1/x/search?b26v89c19zqg' => [200, ['ok' => true, 'cursor' => '', 'items' => [$tw('3000001', 'Art_1')]]],
+];
+// als andere Person (X-API alle, FxTwitter aus): nur die Hashtag-Abfrage, normaler Schlüssel
+nsfw_x_cfg_save(5, json_encode([['name' => 'NASA']]), '', 'fuchs', '');
+$calls = [];
+$r = nsfw_x_search(nsfw_provider('x'), '', 'nsfw', 1, 40, '', 5);
+t(count($calls) === 1 && strpos($calls[0][0], '/v1/x/search?') !== false && $keyOf($calls[0]) === 'web' && array_column($r['posts'], 'id') === ['3000008', '3000007', '3000004'], 'andere: FxTwitter aus ⇒ nur Hashtags, normaler Schlüssel; Beitrags-Hashtag auf der Sperrliste ausgeblendet – ' . implode(',', array_column($r['posts'], 'id')));
+$calls = [];
+t(strpos($err(fn() => nsfw_x_search(nsfw_provider('x'), '@NASA', 'nsfw', 1, 40, '', 5)), 'nur für die Besitzerin') !== false && $calls === [], 'andere: Konto bei FxTwitter aus abgelehnt, keine Anfrage');
+t(!array_key_exists('budget', nsfw_x_view(5)) && !array_key_exists('budget', $r), 'andere: Tagesbudget nie sichtbar');
+// Besitzerin
+$GLOBALS['__sa_superuser'] = true; $GLOBALS['__sa_access'] = ['x' => 'besitzerin']; $GLOBALS['__sa_rows'] = $row('besitzerin');
+$calls = [];
+$r = nsfw_search('x', '', 'nsfw', 'new', 1, 40);
+t(count($calls) === 2 && $keyOf($calls[1]) === 'owner', 'Besitzerin gemischt: ein Konto + eine Hashtag-Abfrage, Besitzerin-Schlüssel');
+parse_str((string)parse_url($calls[1][0], PHP_URL_QUERY), $qs);
+t($qs === ['type' => 'hashtags', 'q' => 'fuchs wolf_2 狐', 'limit' => '25', 'source' => 'de', 'adult' => '1'], 'Hashtag-Abfrage: alle Hashtags, 25 je Seite, Sprache, adult=1 – ' . json_encode($qs, JSON_UNESCAPED_UNICODE));
+t(array_column($r['posts'], 'id') === ['3000007', '1000005', '3000004', '1000003'] && $r['hidden'] === 2, 'nach Zeit gemischt (Konten + Hashtags); Sperrwort im Text und gesperrter Beitrags-Hashtag ausgeblendet – ' . implode(',', array_column($r['posts'], 'id')));
+t(nsfw_x_cursor_unpack($r['cursor']) === ['nasa' => 'NASAc1', '#' => 'b26v89c19zqg'] && $r['more'], 'Cursor je Quelle (Konto und „#“)');
+$calls = [];
+$r2 = nsfw_search('x', '', 'nsfw', 'new', 2, 40, $r['cursor']);
+$tagCall = array_values(array_filter($calls, fn($c) => strpos($c[0], '/v1/x/search') !== false));
+t(count($calls) === 2 && count($tagCall) === 1 && strpos($tagCall[0][0], 'cursor=b26v89c19zqg') !== false && in_array('3000001', array_column($r2['posts'], 'id'), true) && $r2['more'] === false, 'Seite 2: je Quelle mit eigenem Cursor, dann Ende');
+$forged = nsfw_x_cursor_pack(['#evil tag' => 'x', '#ok' => 'a b', '#' => 'C1', '#fuchs' => 'C2', 'nasa' => 'N1']);
+t(nsfw_x_cursor_unpack($forged) === ['#' => 'C1', '#fuchs' => 'C2', 'nasa' => 'N1'], 'Cursor: Schlüssel und Werte werden geprüft');
+// ein Hashtag
+$calls = [];
+$r = nsfw_search('x', '#Fuchs', 'nsfw', 'new', 1, 40);
+parse_str((string)parse_url($calls[0][0], PHP_URL_QUERY), $qs);
+t(count($calls) === 1 && $qs['q'] === 'fuchs' && nsfw_x_cursor_unpack($r['cursor']) === ['#fuchs' => 'b26v89c19zqg'], 'Chip #fuchs: nur dieser Hashtag, Cursor „#fuchs“');
+$calls = [];
+t(strpos($err(fn() => nsfw_search('x', '#fremd', 'nsfw')), 'steht nicht in deiner Liste') !== false && $calls === [], 'Hashtag außerhalb der Liste abgelehnt, keine Anfrage');
+t($err(fn() => nsfw_search('x', '#a-b', 'nsfw')) === 'Ungültiger Hashtag.' && $calls === [], 'ungültiger Hashtag in der Suche abgelehnt');
+// gesperrter Hashtag (Liste von früher, Sperrliste später erweitert) → nie abgefragt, kein Budget
+set_setting('nsfw_x_0', json_encode(['accounts' => [], 'block' => ['wolf_2'], 'tags' => ['fuchs', 'wolf_2', 'shota'], 'lang' => '']));
+$calls = [];
+t(strpos($err(fn() => nsfw_search('x', '#shota', 'nsfw')), 'Sperrliste') !== false && strpos($err(fn() => nsfw_search('x', '#wolf_2', 'nsfw')), 'Sperrliste') !== false && $calls === [], 'gesperrter Hashtag: abgelehnt vor jedem Abruf (feste und eigene Sperrliste)');
+$r = nsfw_search('x', '', 'nsfw', 'new', 1, 40);
+parse_str((string)parse_url($calls[0][0] ?? '', PHP_URL_QUERY), $qs);
+t(count($calls) === 1 && ($qs['q'] ?? '') === 'fuchs' && !isset($qs['source']) && strpos(implode(' ', $r['notes']), '#shota steht auf einer Sperrliste') !== false, 'gemischt: gesperrte Hashtags fallen vor der Abfrage heraus (Hinweis)');
+set_setting('nsfw_x_0', json_encode(['accounts' => [], 'block' => [], 'tags' => ['shota'], 'lang' => '']));
+$calls = [];
+t(strpos($err(fn() => nsfw_search('x', '', 'nsfw')), 'Sperrliste') !== false && $calls === [], 'nur gesperrte Hashtags: Meldung, keine Anfrage');
+// zu lange Abfrage: nur, was passt
+$long = array_map(fn($i) => str_repeat('ä', 58) . $i . $i, range(0, 9));
+[$fit, $skip] = nsfw_x_tags_fit($long, []);
+t(count($fit) === 7 && count($skip) === 3, 'ODER-Abfrage höchstens ' . NSFW_X_QUERY_MAX . ' Zeichen – Rest mit Hinweis (' . count($fit) . ')');
+// Budget aufgebraucht, Not-Aus
+set_setting('nsfw_x_0', json_encode(['accounts' => [], 'block' => [], 'tags' => ['fuchs'], 'lang' => '']));
+$replies['/v1/x/search?'] = [429, ['ok' => false, 'error' => ['code' => 'budget_exhausted']]];
+t(strpos($err(fn() => nsfw_search('x', '', 'nsfw')), 'Tagesbudget für X ist für heute aufgebraucht') !== false, 'Budget aufgebraucht: ruhige Meldung');
+$v = nsfw_x_view(0);
+t($v['budget'] === ['used' => 7, 'limit' => 200] && $v['tags_on'] && $v['tags'] === ['fuchs'], 'Besitzerin sieht das Tagesbudget aus dem Dienststatus');
+set_setting('discord_nsfw_off', '1'); $calls = [];
+t(!nsfw_x_tags_on() && $err(fn() => nsfw_search('x', '#fuchs', 'nsfw')) === 'Unbekannte Bilder-Quelle.' && $calls === [], 'Not-Aus: keine Hashtags, keine Anfrage');
+set_setting('discord_nsfw_off', '');
+unset($GLOBALS['__sa_rows']);
+
 // ---- Favoriten, Discord, Seite
 $fav = ['provider' => 'x', 'id' => '1000004', 'url' => 'https://pbs.twimg.com/media/T.jpg', 'sample' => 'https://pbs.twimg.com/media/T.jpg', 'preview' => 'https://pbs.twimg.com/media/T.jpg', 'page' => 'https://x.com/NASA/status/1000004', 'rating' => 'e', 'tags' => ['@nasa'], 'acct' => 'NASA',
     'media' => [['t' => 'video', 'src' => 'https://video.twimg.com/v/720.mp4', 'hls' => 'https://video.twimg.com/v/pl.m3u8', 'poster' => 'https://pbs.twimg.com/media/T.jpg']]];
@@ -122,6 +212,7 @@ t($in['media'][0]['hls'] === 'https://video.twimg.com/v/pl.m3u8' && $in['acct'] 
 foreach (['page' => 'https://x.com.evil.example/NASA/status/1', 'url' => 'https://evil.example/a.jpg'] as $k => $bad) { $f = $fav; $f[$k] = $bad; t($err(fn() => nsfw_post_from_input(json_encode($f))) === 'Ungültiger Beitrag.', 'Favorit mit fremder Adresse (' . $k . ') abgelehnt'); }
 t(strpos($err(fn() => nsfw_discord_payload($in)), 'nicht nach Discord') !== false, 'nie nach Discord');
 $src = (string)file_get_contents(__DIR__ . '/../../nsfw.php');
+t(strpos($src, "\$xsrc['owner'] && !empty(\$xsrc['budget'])") !== false, 'Seite: Budget-Zeile nur für die Besitzerin');
 t(strpos($src, "case 'x_save':") > strpos($src, "guard_post('nsfw.browse')") && strpos($src, "\$xsrc = isset(\$providers['x']) ? nsfw_x_view(\$uid) : null;") !== false, 'x_save hinter guard_post; Liste nur, wenn die Quelle an ist');
 t($cacheFiles() === [], 'nichts im Zwischenspeicher der Webseite');
 

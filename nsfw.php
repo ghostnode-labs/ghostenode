@@ -90,9 +90,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 require_once __DIR__ . '/inc/modules/nsfwreddit.php';
                 $out = ['msg' => 'Reddit-Einstellungen gespeichert.', 'reddit' => nsfw_reddit_cfg_save($uid, (string)($in['subs'] ?? ''), (string)($in['block'] ?? ''))];
                 break;
-            case 'x_save':   // 9.8: X-Konten + Sperrwörter (je Konto; CSRF + Recht: guard_post oben; nur wenn die Quelle an ist)
+            case 'x_save':   // 9.8: X-Konten, Hashtags, Sprache + Sperrwörter (je Konto; CSRF + Recht: guard_post oben; nur wenn die Quelle an ist)
                 require_once __DIR__ . '/inc/modules/nsfwx.php';
-                $out = ['msg' => 'X-Konten gespeichert.', 'x' => nsfw_x_cfg_save($uid, (string)($in['accounts'] ?? ''), (string)($in['block'] ?? ''))];
+                $out = ['msg' => 'X-Einstellungen gespeichert.', 'x' => nsfw_x_cfg_save($uid, (string)($in['accounts'] ?? ''), (string)($in['block'] ?? ''),
+                    isset($in['tags']) ? (string)$in['tags'] : null, isset($in['lang']) ? (string)$in['lang'] : null)];
                 break;
             case 'redgifs_play':   // 9.8: RedGIFs-Medien (auch für RedGIFs-Links in Reddit-Beiträgen) – der Browser lädt direkt von RedGIFs
                 if (!nsfw_provider_on('redgifs')) throw new NsfwError('RedGIFs ist für dich gerade nicht freigegeben – „Auf RedGIFs öffnen“ geht immer.');
@@ -364,15 +365,26 @@ if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = bo
 <?php endif; ?>
 <?php if ($xsrc !== null): ?>
             <div class="panel sz-xl" id="xCard" aria-labelledby="xTitle">
-                <div class="panel-title" id="xTitle">𝕏 X · deine Konten</div>
-                <p class="ns-small">Über die GhostNode Social API (FxTwitter – Grauzone, ohne offizielle X-API). <?php echo $xsrc['owner'] ? 'Freigabe: „ghostnode socialapi fxtwitter besitzerin|alle“ (Vorgabe: nur du).' : 'Deine Liste ist nur für dich.'; ?> Nie für den Bot, nicht nach Discord.
-                   Fotos und Videos laden direkt von X. Feste Sperrliste und deine Blacklist gelten auch hier.</p>
-                <?php if (!$xsrc['ready']): ?><p class="ns-diaghint"><?php echo e($xsrc['hint']); ?></p><?php endif; ?>
+                <div class="panel-title" id="xTitle">𝕏 X · deine Konten und Hashtags</div>
+                <p class="ns-small">Konten über die GhostNode Social API (FxTwitter – Grauzone, ohne offizielle X-API), Hashtags über die offizielle X-API (kostenpflichtig, Tagesbudget). <?php echo $xsrc['owner'] ? 'Freigabe: „ghostnode socialapi fxtwitter besitzerin|alle“ (Konten) bzw. „ghostnode socialapi x besitzerin|alle“ (Hashtags) – Vorgabe: nur du.' : 'Deine Listen sind nur für dich.'; ?> Nie für den Bot, nicht nach Discord.
+                   Fotos und Videos laden direkt von X. Feste Sperrliste und deine Blacklist gelten auch hier – auch für Hashtags.</p>
+                <?php if (!$xsrc['ready'] && $xsrc['acc_on']): ?><p class="ns-diaghint"><?php echo e($xsrc['hint']); ?></p><?php endif; ?>
+                <?php if (!$xsrc['acc_on']): ?><p class="ns-small">X-Konten sind gerade nur für die Besitzerin freigegeben – Hashtags gehen trotzdem.</p><?php endif; ?>
                 <div class="ns-rdadd">
                     <input type="text" id="xName" maxlength="40" placeholder="X-Konto, z. B. @NASA" aria-label="X-Konto hinzufügen" autocomplete="off">
                     <button type="button" class="btn" id="xAdd">＋ Hinzufügen</button>
                 </div>
                 <div id="xList" class="ns-rdlist" aria-live="polite"></div>
+                <label class="field" for="xTag"># Hashtags (höchstens <?php echo NSFW_X_TAGS_MAX; ?>) – neueste Beiträge mit Bild/Video, ohne Reposts</label>
+                <?php if (!$xsrc['tags_on']): ?><p class="ns-diaghint"><?php echo e($xsrc['tags_hint']); ?></p><?php endif; ?>
+                <?php if ($xsrc['owner'] && !empty($xsrc['budget'])): ?><p class="ns-small" id="xBudget">💰 X-API heute: <?php echo (int)$xsrc['budget']['used']; ?> von <?php echo (int)$xsrc['budget']['limit']; ?> Lesezugriffen (nur du siehst das; Budget: „ghostnode socialapi zugang“).</p><?php endif; ?>
+                <div class="ns-rdadd">
+                    <input type="text" id="xTag" maxlength="61" placeholder="Hashtag, z. B. #furryart" autocomplete="off">
+                    <button type="button" class="btn" id="xTagAdd">＋ Hinzufügen</button>
+                </div>
+                <div id="xTags" class="ns-rdlist" aria-live="polite"></div>
+                <label class="field" for="xLang">Sprache der Hashtag-Beiträge</label>
+                <select id="xLang"><?php foreach (NSFW_X_LANGS as $k => $l): ?><option value="<?php echo e($k); ?>"<?php echo $k === $xsrc['lang'] ? ' selected' : ''; ?>><?php echo e($l); ?></option><?php endforeach; ?></select>
                 <label class="field" for="xBlock">X-Sperrwörter (eine Zeile oder Komma je Eintrag) – gelten für Text und Kontoname</label>
                 <textarea id="xBlock" rows="3" placeholder="z. B. werbung"><?php echo e(implode("\n", $xsrc['block'])); ?></textarea>
                 <button type="button" class="btn btn-gold" id="xSave" style="margin-top: 12px;">X speichern</button>
