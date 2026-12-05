@@ -9,7 +9,8 @@
  *
  * Quelle je Anfrage:
  *   1. offizielle Data API (Anbieter „reddit“, Zugangsdaten gesetzt) – für alle Aufrufer mit Recht „read“;
- *   2. „arcticshift“ (kostenloses Archiv eines Dritten, Grauzone, nur „new“) – nur Recht „grauzone“;
+ *   2. „arcticshift“ (kostenloses Archiv eines Dritten, Grauzone, nur „new“) – Recht „grauzone“, oder jeder Schlüssel, wenn die
+ *      Besitzerin „ghostnode socialapi arcticshift alle“ gesetzt hat (Freigabe je Anbieter: aus|besitzerin|alle);
  *   3. „reddit-app“ (anonymer Client einer Reddit-App, Grauzone, Vorgabe aus, kann hot/top/rising);
  *   4. „redditapis“ (Dienst eines Dritten, bezahlt, Grauzone);
  *   5. „reddit-direkt“ (Grauzone, Vorgabe aus);
@@ -25,7 +26,7 @@ const SEEN_MAX = 150, SEEN_TTL = 86400;
 /** Grauzone: nur Schlüssel mit Recht „grauzone“ (auch „admin“ reicht nicht) */
 const grey = client => { if (!client.scopes.has('grauzone')) throw err(403, 'grauzone_only', 'Reddit-Webcache über Grauzonen-Anbieter: nur Besitzerin.', { provider: 'reddit' }); };
 
-function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, textParam, intParam, cached, random = Math.random, providerCall }) {
+function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, textParam, intParam, cached, random = Math.random, providerCall, accessOk, accessOf }) {
     const bg = new Map();   // laufende Hintergrund-Aktualisierungen (Schlüssel → Versprechen; settle() wartet darauf, nützlich für Tests)
 
     /** Quellen in Vorrang-Reihenfolge für diesen Aufrufer → [{ id, p, mode }] oder wirft.
@@ -33,15 +34,18 @@ function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, t
     const GREY_ORDER = [['arcticshift', 'arcticshift'], ['reddit-app', 'app'], ['redditapis', 'redditapis'], ['reddit-direkt', 'direkt']];
     function sources(client) {
         const off = providers.reddit, st = off.status();
-        if (st.enabled && st.mode === 'api') {   // offiziell: für alle, danach nur noch die Grauzonen-Anbieter der Besitzerin als Rückfall
+        // Grauzonen-Anbieter: nur die, die dieser Schlüssel nutzen darf (besitzerin ⇒ Recht „grauzone“, alle ⇒ jeder)
+        const allowed = ([id]) => { const s = providers[id].status(); return s.enabled && accessOk(client, s); };
+        if (st.enabled && st.mode === 'api') {   // offiziell: für alle, danach die freigegebenen Grauzonen-Anbieter als Rückfall
             const out = [{ id: 'reddit', p: off, mode: 'api' }];
-            if (client.scopes.has('grauzone')) for (const [id, mode] of GREY_ORDER) if (providers[id].status().enabled) out.push({ id, p: providers[id], mode });
+            for (const [id, mode] of GREY_ORDER) if (allowed([id])) out.push({ id, p: providers[id], mode });
             return out;
         }
         const enabled = GREY_ORDER.filter(([id]) => providers[id].status().enabled);
         if (enabled.length) {
-            if (!client.scopes.has('grauzone')) grey(client);   // 403 statt „nicht eingerichtet“
-            return enabled.map(([id, mode]) => ({ id, p: providers[id], mode }));
+            const ok = enabled.filter(allowed);
+            if (!ok.length) grey(client);   // 403 statt „nicht eingerichtet“
+            return ok.map(([id, mode]) => ({ id, p: providers[id], mode }));
         }
         throw err(503, 'provider_not_configured', 'Reddit-Webcache: ' + off.status().hint + ' – oder „ghostnode socialapi arcticshift|reddit-app|redditapis|reddit-direkt an“ (Grauzone).', { provider: 'reddit' });
     }
@@ -87,7 +91,7 @@ function createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, t
      *  fehlt sie ganz → abrufen. Fehler beim Erneuern lassen den alten Stand stehen. */
     async function list(src, { sub, sort, t }) {
         const ttl = cfg.ttl[src.id].feed;
-        const key = 'v1|' + src.id + '|bulk|' + sub + '|' + sort + '|' + t + '|' + src.mode;
+        const key = 'v1|' + src.id + '|bulk|' + sub + '|' + sort + '|' + t + '|' + src.mode + '|' + accessOf(src.p.status());   // Freigabe im Schlüssel: „besitzerin“-Listen nie unter „alle“
         const fetcher = () => src.p.bulk ? src.p.bulk(sub, sort, t) : src.p.feed(sub, { sort, limit: 100, cursor: '', t });
         const hit = await cache.get(key);
         if (hit && !hit.fresh && hit.value && !hit.value.neg) {

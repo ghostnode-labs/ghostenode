@@ -175,9 +175,9 @@ foreach ([[403, 'grauzone_only', 'darf die Grauzone nicht nutzen'], [403, 'adult
 $reply = [200, ['ok' => true, 'items' => [$item('aaa001')]]];
 set_setting('discord_nsfw_off', '1');
 $calls = [];
-$r = nsfw_search('reddit', 'NsfwArt', 'nsfw', 'new', 1, 40);
-t($r['posts'] === [] && $r['more'] === false && $calls === [], 'Not-Aus: keine Beiträge, keine Anfrage');
-t(nsfw_search('reddit', '', 'safe', 'new', 1, 40)['posts'] === [] && $calls === [], 'Not-Aus: auch jugendfrei nichts');
+t($err(fn() => nsfw_search('reddit', 'NsfwArt', 'nsfw', 'new', 1, 40)) === 'Unbekannte Bilder-Quelle.' && $calls === [] && !nsfw_provider_on('reddit'), 'Not-Aus: Quelle aus (auch für die Besitzerin), keine Anfrage');
+t($err(fn() => nsfw_search('reddit', '', 'safe', 'new', 1, 40)) === 'Unbekannte Bilder-Quelle.' && $calls === [], 'Not-Aus: auch jugendfrei nichts');
+t(!nsfw_host_allowed('i.redd.it'), 'Not-Aus: Bild-Proxy für Reddit gesperrt');
 set_setting('discord_nsfw_off', '');
 
 // ---- kein gemeinsamer Zwischenspeicher auf der Webseite; andere bekommen danach nichts
@@ -218,6 +218,63 @@ t(csrf_token() !== '' && csrf_valid(), 'CSRF: Token der Sitzung angenommen');
 $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
 t(!same_origin_request(), 'fremde Herkunft (Origin) abgelehnt');
 unset($_SERVER['HTTP_ORIGIN']); $_POST = []; $_SERVER['REQUEST_METHOD'] = 'GET';
+
+
+// ---- 9.8: Medien (Video mit HLS, GIF als mp4, Galerie, RedGIFs-Link), nur erlaubte Rechner
+$reply = [200, ['ok' => true, 'items' => [
+    $item('vhl001', ['media' => [['type' => 'video', 'url' => 'https://v.redd.it/abc/CMAF_720.mp4?source=fallback', 'hls' => 'https://v.redd.it/abc/HLSPlaylist.m3u8?a=1&amp;b=2', 'audio' => true, 'duration' => 18, 'preview' => 'https://preview.redd.it/v.jpg?s=1']]]),
+    $item('gif001', ['media' => [['type' => 'gif', 'url' => 'https://preview.redd.it/x.gif?format=mp4&s=3', 'preview' => 'https://preview.redd.it/x.gif?width=320']]]),
+    $item('gal001', ['media' => [['type' => 'image', 'url' => 'https://preview.redd.it/m1.jpg?s=1', 'preview' => 'https://preview.redd.it/m1.jpg?width=320', 'alt' => 'eins'], ['type' => 'gif', 'url' => 'https://preview.redd.it/m2.gif?format=mp4', 'preview' => 'https://i.redd.it/m2.gif'], ['type' => 'image', 'url' => 'https://evil.example/m3.jpg']]]),
+    $item('rgl001', ['media' => [['type' => 'link', 'url' => 'https://www.redgifs.com/watch/alphabeta', 'preview' => 'https://external-preview.redd.it/rg.jpg', 'sd' => 'https://v.redd.it/rgv/DASH_480.mp4']]]),
+    $item('evh001', ['media' => [['type' => 'video', 'url' => 'https://v.redd.it/a/x.mp4', 'hls' => 'https://evil.example/x.m3u8', 'preview' => 'https://preview.redd.it/e.jpg']]]),
+    $item('evv001', ['media' => [['type' => 'video', 'url' => 'https://evil.example/a.mp4', 'preview' => 'https://preview.redd.it/e.jpg']]]),
+]]];
+$r = nsfw_search('reddit', 'NsfwArt', 'nsfw', 'new', 1, 40);
+$by = array_column($r['posts'], null, 'id');
+t(array_keys($by) === ['vhl001', 'gif001', 'gal001', 'rgl001', 'evh001'], 'Medien-Beiträge angenommen, fremder Video-Rechner verworfen – ' . implode(',', array_keys($by)));
+$m = $by['vhl001']['media'][0];
+t($m['t'] === 'video' && $m['src'] === 'https://v.redd.it/abc/CMAF_720.mp4?source=fallback' && $m['hls'] === 'https://v.redd.it/abc/HLSPlaylist.m3u8?a=1&b=2' && $m['audio'] === true && $m['dur'] === 18 && $by['vhl001']['preview'] === 'https://preview.redd.it/v.jpg?s=1', 'Reddit-Video: mp4 + HLS mit Ton, Standbild im Raster');
+t($by['gif001']['media'][0]['t'] === 'gif' && $by['gif001']['media'][0]['src'] === 'https://preview.redd.it/x.gif?format=mp4&s=3', 'GIF als mp4 (stumm, Schleife)');
+t(count($by['gal001']['media']) === 2 && $by['gal001']['media'][0]['alt'] === 'eins' && $by['gal001']['media'][1]['t'] === 'gif', 'Galerie: blätterbar, fremdes Bild weggelassen');
+t(($by['rgl001']['rg'] ?? '') === 'alphabeta' && $by['rgl001']['media'][0]['t'] === 'video' && $by['rgl001']['media'][0]['src'] === 'https://v.redd.it/rgv/DASH_480.mp4', 'RedGIFs-Link: ID zum Auflösen + Reddits Kurzfassung als Rückfall');
+t(!isset($by['evh001']['media'][0]['hls']), 'HLS von fremdem Rechner wird nicht übernommen');
+foreach (['https://v.redd.it/a/HLSPlaylist.m3u8' => true, 'https://video.twimg.com/a/pl.m3u8?tag=1' => true, 'https://v.redd.it/a/x.mp4' => false, 'http://v.redd.it/a/p.m3u8' => false, 'https://v.redd.it.evil.example/p.m3u8' => false] as $u => $ok)
+    t(nsfw_social_hls_ok($u) === $ok, 'HLS-Allowlist: ' . $u . ' → ' . ($ok ? 'ja' : 'nein'));
+$fv = json_decode($fav, true); $fv['media'] = $by['vhl001']['media'];
+t(nsfw_post_from_input(json_encode($fv))['media'][0]['hls'] === 'https://v.redd.it/abc/HLSPlaylist.m3u8?a=1&b=2', 'Favorit mit Medien: geprüft übernommen');
+$fv['media'][0]['src'] = 'https://evil.example/x.mp4';
+t($err(fn() => nsfw_post_from_input(json_encode($fv))) === 'Ungültiger Beitrag.', 'Favorit mit fremder Medien-Adresse abgelehnt');
+$src = (string)file_get_contents(__DIR__ . '/../../nsfw.php');
+t(strpos($src, "header('Content-Security-Policy: ' . WEBSEC_CSP_BASE . '; media-src ' . implode(' ', array_unique(\$mh)));") !== false && strpos($src, "foreach (nsfw_social_media_hosts() as \$h) \$mh[] = 'https://' . \$h;") !== false, 'CSP: media-src der Galerie aus der Rechner-Liste');
+$mh = nsfw_social_media_hosts(); sort($mh);
+t($mh === ['i.imgur.com', 'media.redgifs.com', 'preview.redd.it', 'v.redd.it', 'video.twimg.com'], 'CSP-Rechner genau: ' . implode(' ', $mh));
+
+// ---- 9.8: Freigabe je Quelle – besitzerin / alle × Besitzerin / andere (18+-Tor) × Not-Aus
+$reply = [200, ['ok' => true, 'items' => [$item('aaa001')]]];
+$GLOBALS['__sa_superuser'] = false; $GLOBALS['__nsfw_gate18'] = true;
+foreach (['' => false, 'aus' => false, 'besitzerin' => false, 'alle' => true] as $acc => $on) {
+    $GLOBALS['__sa_access'] = ['reddit' => $acc]; $calls = [];
+    t(nsfw_provider_on('reddit') === $on && ($on || ($err(fn() => nsfw_search('reddit', 'NsfwArt', 'nsfw')) === 'Unbekannte Bilder-Quelle.' && $calls === [])), 'andere Konten bei „' . ($acc ?: 'Dienst fehlt') . '“: ' . ($on ? 'an' : 'aus, keine Anfrage'));
+}
+$GLOBALS['__sa_access'] = ['reddit' => 'alle'];
+$cfgN = nsfw_reddit_cfg_save(77, json_encode([['name' => 'NsfwArt', 'sort' => 'new']]), '');
+t($cfgN['subs'][0]['name'] === 'NsfwArt' && nsfw_reddit_cfg(0) !== $cfgN, '„alle“: eigene Subreddit-Liste je Konto');
+$calls = [];
+$r = nsfw_reddit_search(nsfw_provider('reddit'), '', 'nsfw', 1, 40, 77);
+t(count($r['posts']) === 1 && in_array('Authorization: Bearer ' . $W, $calls[0][1], true) && !in_array('Authorization: Bearer ' . $O, $calls[0][1], true) && strpos($calls[0][0], 'nsfw=1') !== false, '„alle“: andere Konten nur mit dem normalen Schlüssel (18+ über nsfw=1)');
+t(sa_call('/v1/reddit/bulk/NsfwArt/new', [], ['owner' => true]) === [0, []], '„alle“: Besitzerin-Schlüssel für andere nie');
+$GLOBALS['__nsfw_gate18'] = false; $calls = [];
+t(!nsfw_provider_on('reddit') && $err(fn() => nsfw_search('reddit', 'NsfwArt', 'nsfw')) === 'Unbekannte Bilder-Quelle.' && $calls === [], '„alle“ ohne 18+-Tor (Verified 18+/Alter): aus');
+$GLOBALS['__nsfw_gate18'] = true; set_setting('discord_nsfw_off', '1'); $calls = [];
+t(!nsfw_provider_on('reddit') && $calls === [], '„alle“ + Not-Aus: aus');
+set_setting('discord_nsfw_off', '');
+unset($GLOBALS['__nsfw_gate18']);
+t(!nsfw_provider_on('reddit'), '„alle“ ohne Sitzung (Bot/CLI): aus');
+$GLOBALS['__sa_superuser'] = true;
+$GLOBALS['__sa_access'] = ['reddit' => 'aus'];
+t(nsfw_provider_on('reddit'), 'Besitzerin: Quelle sichtbar (mit Hinweis), auch wenn im Dienst aus');
+unset($GLOBALS['__sa_access']);
+t($cacheFiles() === [], 'weiterhin nichts im Zwischenspeicher der Webseite');
 
 echo ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
 exit($fails ? 1 : 0);

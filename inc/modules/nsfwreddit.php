@@ -3,42 +3,32 @@
 /**
  * 18+-Galerie: Quelle „Reddit“ über die GhostNode Social API (docs/social-api.md, Dienst server/socialapi/).
  * Die Beiträge kommen über den Reddit-Webcache des Dienstes (GET /v1/reddit/bulk/<subreddit>/<sort>) – ohne offizielle Reddit-API
- * ist das Arctic Shift (Archiv eines Dritten, GRAUZONE). Darum wie Iwara: NUR für die Besitzerin (Superuser-Sitzung), nur mit dem
- * Besitzerin-Schlüssel der Social API (sa_call(..., ['owner' => true]) prüft die Sitzung selbst noch einmal), nie für andere Konten,
- * nie für den Bot, nie nach Discord, kein gemeinsamer Zwischenspeicher auf der Webseite (zwischengespeichert wird nur im Dienst,
- * der Grauzonen-Listen nur an Schlüssel mit Recht „grauzone“ gibt).
- * Medien: nur Vorschaubild + Link zu reddit.com (Bilder nur von den Reddit-/Imgur-Bildservern, sonst wird der Beitrag weggelassen);
- * Videos werden nie geladen. Not-Aus (nx_panic_on) ⇒ keine Beiträge. Feste Sperrliste + eigene Blacklist + Reddit-Sperrwörter gelten
- * für Titel, Text, Flair und Subreddit.
+ * ist das Arctic Shift (Archiv eines Dritten, GRAUZONE). Freigabe wie alle Social-API-Quellen (inc/modules/nsfwsocial.php):
+ * „ghostnode socialapi arcticshift besitzerin“ (Vorgabe) = nur die Besitzerin mit ihrem Schlüssel; „… alle“ = jedes Konto, das durch
+ * das 18+-Tor der Galerie kommt – immer mit dem normalen Schlüssel der Webseite. Nie für den Bot, nie nach Discord, nie als
+ * gespeicherte Suche; kein Zwischenspeicher auf der Webseite. Einstellungen (Subreddits, Sperrwörter) je Konto.
+ * Medien (9.8): Bilder, Galerien (blätterbar), GIFs als stumm laufendes mp4, Reddit-Videos mit Ton über HLS (hls.js) und mp4 als
+ * Rückfall, RedGIFs-Links über den Anbieter „redgifs“ – alles nur von genau erlaubten Rechnern, direkt vom Anbieter in den Browser.
+ * Not-Aus (nx_panic_on) ⇒ keine Beiträge. Feste Sperrliste + eigene Blacklist + Reddit-Sperrwörter gelten für Titel, Text, Flair und Subreddit.
  * Aufbau der Antwort: eigenes Format der Social API (server/socialapi/lib/model.js, SocialPost) – kein fremder Code.
  */
 require_once __DIR__ . '/socialapi.php';
+require_once __DIR__ . '/nsfwsocial.php';
 
 /** Bildserver, von denen Vorschaubilder genommen werden (genau diese Namen, keine Unterdomänen) */
 const NSFW_REDDIT_HOSTS = ['i.redd.it', 'preview.redd.it', 'external-preview.redd.it', 'i.imgur.com'];
 const NSFW_REDDIT_SORTS = ['new' => 'neu', 'hot' => 'hot', 'top' => 'top'];
 const NSFW_REDDIT_MAX_SUBS = 25;
 const NSFW_REDDIT_MIX_SUBS = 12;   // „alle gemischt“: höchstens so viele Subreddits je Abruf (Arctic Shift: 1 Abruf je Sekunde)
-const NSFW_REDDIT_SETUP_HINT = 'Reddit kommt über die GhostNode Social API. Auf dem Server als root einrichten: „ghostnode socialapi install“ und danach „ghostnode socialapi arcticshift an“.';
+const NSFW_REDDIT_SETUP_HINT = 'Reddit kommt über die GhostNode Social API. Auf dem Server als root einrichten: „ghostnode socialapi install“ und danach „ghostnode socialapi arcticshift an“ (für alle: „… arcticshift alle“).';
 
 /** Besitzerin? Superuser-Sitzung wie bei Iwara/sa_owner_ok(); Test-Haken $GLOBALS['__sa_superuser']. Ohne Sitzung (CLI, Bot) nie. */
-function nsfw_reddit_owner(): bool {
-    if (isset($GLOBALS['__sa_superuser'])) return (bool)$GLOBALS['__sa_superuser'];
-    if (!function_exists('current_user')) return false;
-    if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/../admin/server_tab.php';
-    $u = current_user();
-    return $u !== null && sv_is_superuser($u);
-}
+function nsfw_reddit_owner(): bool { return nsfw_social_owner(); }
 
-/** Dienst eingerichtet UND Besitzerin-Schlüssel vorhanden */
-function nsfw_reddit_ready(): bool {
-    return sa_ready() && sa_cfg()['owner'] !== '';
-}
+/** Dienst eingerichtet; Besitzerin mit ihrem Schlüssel (oder Freigabe „alle“), alle anderen nur bei „alle“ */
+function nsfw_reddit_ready(): bool { return nsfw_social_ready('reddit'); }
 
-function nsfw_reddit_panic(): bool {
-    if (!function_exists('nx_panic_on')) require_once __DIR__ . '/nexusacct.php';
-    return nx_panic_on();
-}
+function nsfw_reddit_panic(): bool { return nsfw_social_panic(); }
 
 /** nur https, nur die Bildserver oben, keine Zeichen, die in HTML/CSS ausbrechen könnten */
 function nsfw_reddit_url_ok(string $u): bool {
@@ -78,7 +68,7 @@ function nsfw_reddit_cfg(int $uid): array {
  * Ungültige Namen werden abgelehnt (nichts gespeichert). Nur die Besitzerin; CSRF/Recht prüft nsfw.php (guard_post) vorher.
  */
 function nsfw_reddit_cfg_save(int $uid, string $subsJson, string $block): array {
-    if (!nsfw_reddit_owner()) throw new NsfwError('Unbekannte Bilder-Quelle.');
+    if (!nsfw_social_on('reddit')) throw new NsfwError('Unbekannte Bilder-Quelle.');
     $in = json_decode($subsJson, true);
     if (!is_array($in)) throw new NsfwError('Ungültige Subreddit-Liste.');
     if (count($in) > NSFW_REDDIT_MAX_SUBS) throw new NsfwError('Höchstens ' . NSFW_REDDIT_MAX_SUBS . ' Subreddits.');
@@ -104,24 +94,21 @@ function nsfw_reddit_cfg_save(int $uid, string $subsJson, string $block): array 
 /** Fehler der Social API → ruhige deutsche Meldung */
 function nsfw_reddit_err(int $code, array $j): string {
     $c = (string)($j['error']['code'] ?? '');
-    if ($code === 0) return 'Die Social API antwortet gerade nicht (Dienst läuft? „ghostnode socialapi status“).';
-    if ($c === 'adult_paused') return '18+ ist in der Social API gerade abgeschaltet (Not-Aus oder SOCIALAPI_ADULT=0) – jugendfreie Beiträge gehen mit „nur sicher (SFW)“.';
-    if ($c === 'grauzone_only') return 'Der Besitzerin-Schlüssel der Social API darf die Grauzone nicht nutzen – „ghostnode socialapi install“ erneut ausführen.';
-    if ($c === 'adult_scope') return 'Der Besitzerin-Schlüssel der Social API darf keine 18+-Inhalte abrufen – „ghostnode socialapi install“ erneut ausführen.';
-    if ($c === 'provider_not_configured') return 'Keine Reddit-Quelle in der Social API eingeschaltet – als root „ghostnode socialapi arcticshift an“.';
+    if ($c === 'provider_not_configured' && nsfw_social_owner()) return 'Keine Reddit-Quelle in der Social API eingeschaltet – als root „ghostnode socialapi arcticshift an“.';
     if ($c === 'not_found' || $code === 404) return 'Dieses Subreddit gibt es nicht (oder es ist gesperrt).';
     if ($code === 429 || in_array($c, ['rate_limited', 'upstream_budget', 'provider_paused'], true)) return 'Die Reddit-Quelle bremst gerade – bitte kurz warten.';
-    if ($code === 401) return 'Die Social API kennt den Schlüssel der Webseite nicht – „ghostnode socialapi install“ erneut ausführen.';
-    return 'Die Reddit-Quelle meldet Fehler ' . $code . ($c !== '' ? ' (' . preg_replace('/[^a-z_]/', '', $c) . ')' : '') . '.';
+    if ($c === 'adult_paused') return '18+ ist in der Social API gerade abgeschaltet (Not-Aus oder SOCIALAPI_ADULT=0) – jugendfreie Beiträge gehen mit „nur sicher (SFW)“.';
+    if ($code === 200) return 'Die Reddit-Quelle meldet Fehler 200.';
+    return nsfw_social_err('Reddit', $code, $j, NSFW_REDDIT_SETUP_HINT);
 }
 
 /** Eine Liste (bis 100 Beiträge) eines Subreddits; [Beiträge der API, Hinweis]. Wirft NsfwError mit ruhiger Meldung. */
 function nsfw_reddit_fetch(string $sub, string $sort, bool $adult): array {
     $q = ['limit' => 100] + ($adult ? ['nsfw' => 1] : []);
-    [$code, $j] = sa_call('/v1/reddit/bulk/' . rawurlencode($sub) . '/' . $sort, $q, ['owner' => true, 'timeout' => 25]);
+    [$code, $j] = nsfw_social_call('reddit', '/v1/reddit/bulk/' . rawurlencode($sub) . '/' . $sort, $q, false, 25);   // 18+ über „nsfw=1“ (Schreibweise des Webcache)
     $note = '';
     if ($code === 400 && $sort !== 'new') {   // hot/top kann Arctic Shift nicht (nur Datum) – dann „neu“ statt gar nichts
-        [$code, $j] = sa_call('/v1/reddit/bulk/' . rawurlencode($sub) . '/new', $q, ['owner' => true, 'timeout' => 25]);
+        [$code, $j] = nsfw_social_call('reddit', '/v1/reddit/bulk/' . rawurlencode($sub) . '/new', $q, false, 25);
         $note = 'r/' . $sub . ': „' . $sort . '“ gibt es ohne offizielle Reddit-API nicht – gezeigt wird „neu“.';
     }
     if ($code !== 200 || empty($j['ok']) || !isset($j['items']) || !is_array($j['items'])) throw new NsfwError(nsfw_reddit_err($code, $j));
@@ -129,9 +116,7 @@ function nsfw_reddit_fetch(string $sub, string $sort, bool $adult): array {
 }
 
 /** Wörter für die Sperrlisten (Titel, Text, Flair) */
-function nsfw_reddit_words(string $s): array {
-    return array_values(array_filter(preg_split('/[^\p{L}\p{N}_]+/u', mb_strtolower($s)) ?: [], 'strlen'));
-}
+function nsfw_reddit_words(string $s): array { return nsfw_social_words($s); }
 
 /** Beitrag der Social API → Galerie-Format (nsfw_post); null = verwerfen (kaputt, ohne erlaubtes Bild, gesperrt – dann $blocked = true) */
 function nsfw_reddit_post(array $it, array $P, array $block, ?bool &$blocked = null): ?array {
@@ -139,36 +124,35 @@ function nsfw_reddit_post(array $it, array $P, array $block, ?bool &$blocked = n
     $id = (string)($it['id'] ?? '');
     $page = (string)($it['url'] ?? '');
     if (!preg_match('/^[a-z0-9]{1,12}$/', $id) || !nsfw_reddit_page_ok($page)) return null;
-    $img = ''; $prev = ''; $w = 0; $h = 0;
-    foreach ((array)($it['media'] ?? []) as $m) {
-        if (!is_array($m)) continue;
-        $u = html_entity_decode((string)($m['url'] ?? ''), ENT_QUOTES | ENT_HTML5);
+    $raw = array_values(array_filter((array)($it['media'] ?? []), 'is_array'));
+    $media = nsfw_social_media('reddit', $raw);
+    $rg = '';
+    foreach ($raw as $m) {   // Link (z. B. RedGIFs): Vorschaubild + ggf. Reddits eigene Kurzfassung (v.redd.it) als Rückfall
+        if (($m['type'] ?? '') !== 'link') continue;
+        $lu = html_entity_decode((string)($m['url'] ?? ''), ENT_QUOTES | ENT_HTML5);
         $pv = html_entity_decode((string)($m['preview'] ?? ''), ENT_QUOTES | ENT_HTML5);
-        $full = ($m['type'] ?? '') === 'image' && nsfw_reddit_url_ok($u) ? $u : '';   // Videos/GIF-Videos: nur das Standbild
-        $pv = nsfw_reddit_url_ok($pv) ? $pv : $full;
-        if ($pv === '') continue;
-        $img = $full !== '' ? $full : $pv; $prev = $pv;
-        $w = (int)($m['width'] ?? 0); $h = (int)($m['height'] ?? 0);
+        $rg = nsfw_redgifs_id_of($lu);
+        if (!nsfw_reddit_url_ok($pv)) break;
+        $sd = html_entity_decode((string)($m['sd'] ?? ''), ENT_QUOTES | ENT_HTML5);
+        $media[] = nsfw_social_video_ok('reddit', $sd) ? ['t' => 'video', 'src' => $sd, 'poster' => $pv, 'w' => 0, 'h' => 0, 'alt' => ''] : ['t' => 'image', 'src' => $pv, 'poster' => $pv, 'w' => 0, 'h' => 0, 'alt' => ''];
         break;
     }
-    if ($img === '') return null;
+    $first = $media[0] ?? null;
+    $thumb = $first ? ($first['poster'] !== '' ? $first['poster'] : ($first['t'] === 'image' ? $first['src'] : '')) : '';
+    if ($thumb === '' || !nsfw_reddit_url_ok($thumb)) return null;   // ohne erlaubtes Vorschaubild kein Platz im Raster
+    $img = $first['t'] === 'image' && nsfw_reddit_url_ok($first['src']) ? $first['src'] : $thumb;
     $sub = nsfw_reddit_sub_name((string)($it['source'] ?? '')) ?: (preg_match('#/r/([A-Za-z0-9_]+)/#', $page, $mm) ? $mm[1] : '');
     $flair = mb_substr(trim((string)($it['platform']['flair'] ?? '')), 0, 64);
     $title = mb_substr(trim((string)($it['title'] ?? '')), 0, 300);
     // Sperrlisten: fest (Minderjährige) + eigene Blacklist + Reddit-Sperrwörter – auf Titel, Text, Flair, Subreddit
-    $words = array_merge(nsfw_reddit_words($title), nsfw_reddit_words(mb_substr((string)($it['description'] ?? ''), 0, 4000)), nsfw_reddit_words($flair));
-    $whole = array_filter([nsfw_norm_tag($flair), strtolower($sub)], 'strlen');
-    $bl = array_merge(nsfw_blacklist(), $block);
-    foreach ($bl as $b) {
-        if ($b === '') continue;
-        if (in_array($b, $whole, true) || in_array($b, $words, true)
-            || (strpos($b, '_') !== false && strpos('_' . implode('_', $words) . '_', '_' . $b . '_') !== false)) { $blocked = true; return null; }   // auch mehrteilige Einträge („big_word“)
-    }
+    if (nsfw_social_blocked([$title, (string)($it['description'] ?? ''), $flair], array_filter([$flair, strtolower($sub)], 'strlen'), $block)) { $blocked = true; return null; }
     $author = (string)($it['author']['handle'] ?? '');
-    $post = nsfw_post('reddit', $id, $img, $img, $prev, strtolower(pathinfo((string)parse_url($img, PHP_URL_PATH), PATHINFO_EXTENSION)), $w, $h,
+    $post = nsfw_post('reddit', $id, $img, $img, $thumb, strtolower(pathinfo((string)parse_url($img, PHP_URL_PATH), PATHINFO_EXTENSION)), (int)($first['w'] ?? 0), (int)($first['h'] ?? 0),
         !empty($it['nsfw']) ? 'e' : 's', (int)($it['statistics']['likes'] ?? 0), (int)($it['statistics']['comments'] ?? 0),
         array_merge([strtolower($sub)], $flair !== '' ? [$flair] : []), preg_match('/^[A-Za-z0-9_-]{3,20}$/', $author) ? [$author] : [], [], $P, (string)($it['created_at'] ?? ''));
-    $post['video'] = false;   // nie abspielen – nur Vorschaubild + Link
+    $post['video'] = false;   // abgespielt wird über „media“ (Lightbox), nie über die alte Video-Adresse
+    $post['media'] = $media;
+    if ($rg !== '') $post['rg'] = $rg;
     $post['page'] = $page;
     $post['title'] = $title;
     $post['sub'] = $sub;
@@ -180,9 +164,9 @@ function nsfw_reddit_post(array $it, array $P, array $block, ?bool &$blocked = n
  * Listen des Dienstes geschnitten (je Subreddit bis 100 Beiträge). → ['posts', 'more', 'hidden', 'notes']
  */
 function nsfw_reddit_search(array $P, string $q, string $rating, int $page, int $limit, ?int $uid = null): array {
-    if (!nsfw_reddit_owner()) throw new NsfwError('Unbekannte Bilder-Quelle.');
+    if (!nsfw_social_on('reddit')) throw new NsfwError('Unbekannte Bilder-Quelle.');
     if (nsfw_reddit_panic()) return ['posts' => [], 'more' => false, 'hidden' => 0, 'notes' => []];   // Not-Aus: nichts
-    if (!nsfw_reddit_ready()) throw new NsfwError(NSFW_REDDIT_SETUP_HINT);
+    if (!nsfw_reddit_ready()) throw new NsfwError(nsfw_social_owner() ? NSFW_REDDIT_SETUP_HINT : 'Reddit ist gerade nicht erreichbar.');
     $cfg = nsfw_reddit_cfg($uid ?? nsfw_uid());
     $q = trim($q);
     if ($q !== '') {
@@ -219,8 +203,9 @@ function nsfw_reddit_search(array $P, string $q, string $rating, int $page, int 
             'notes' => $page === 1 ? array_merge($notes, $errors) : []];
 }
 
-/** Für die Seite (window.NS.reddit) – nur für die Besitzerin aufrufen */
+/** Für die Seite (window.NS.reddit) – nur aufrufen, wenn die Quelle für diese Person an ist (nsfw_provider_on) */
 function nsfw_reddit_view(int $uid): array {
     $c = nsfw_reddit_cfg($uid);
-    return ['ready' => nsfw_reddit_ready(), 'hint' => NSFW_REDDIT_SETUP_HINT, 'subs' => $c['subs'], 'block' => $c['block'], 'sorts' => NSFW_REDDIT_SORTS];
+    $owner = nsfw_social_owner();
+    return ['ready' => nsfw_reddit_ready(), 'hint' => $owner ? NSFW_REDDIT_SETUP_HINT : 'Reddit ist gerade nicht erreichbar.', 'owner' => $owner, 'subs' => $c['subs'], 'block' => $c['block'], 'sorts' => NSFW_REDDIT_SORTS];
 }

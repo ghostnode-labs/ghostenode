@@ -5,7 +5,7 @@
  * Schlüssel der Aufrufer stehen dort nur als SHA-256:  SOCIALAPI_CLIENT_<NAME>='<rechte,…>:<sha256-hex>'
  */
 const SCOPES = ['read', 'adult', 'grauzone', 'panic', 'admin'];
-const TYPES = ['feed', 'post', 'user', 'search', 'autocomplete'];
+const TYPES = ['feed', 'post', 'user', 'search', 'autocomplete', 'tags'];   // „tags“: Schlagwort-Liste eines Anbieters (z. B. RedGIFs)
 const WEBCACHE_TYPES = ['single', 'bulk'];   // nur unter /v1/reddit/… (docs/social-api.md, „Webcache für Reddit“)
 const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     reddit:   { feed: 600, post: 600, user: 3600, search: 900, autocomplete: 86400 },
@@ -18,13 +18,31 @@ const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     youtube:  { feed: 900, post: 3600, user: 21600, search: 21600, autocomplete: 86400 },
     x:        { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
     pixiv:    { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
+    redgifs:  { feed: 600, post: 1800, user: 3600, search: 600, autocomplete: 3600, tags: 86400 },   // offizielle API (vorläufiger Schlüssel): Listen 10 min, Schlagwörter 1 Tag
+    fxtwitter: { feed: 900, post: 1800, user: 3600, search: 900, autocomplete: 3600 },               // Grauzone (Dritter, FxEmbed): Listen 15 min
 };
-const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 6 };
+const TTL_TAGS = 86400;   // Vorgabe für „tags“, wo die Zeile oben nichts sagt
+const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 6, redgifs: 60, fxtwitter: 30 };
 const TTL_MAX = 86400, STALE_MAX = 6 * 3600, NEG_TTL = 300;
 
 const int = (v, def, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
 const list = v => String(v || '').split(/[\s,]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
 const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+
+/**
+ * Einheitliche Freigabe je Anbieter (ghostnode socialapi <anbieter> an|aus|besitzerin|alle):
+ *   aus        – Anbieter abgeschaltet
+ *   besitzerin – nur Schlüssel mit Recht „grauzone“ (Besitzerin)
+ *   alle       – jeder Schlüssel mit „read“ (18+ wie überall nur mit Recht „adult“, nsfw=1 und ohne Not-Aus)
+ * „an“ = Vorgabe des Anbieters. „alle“ nur, wo der Anbieter es zulässt (max); sonst wird daraus „besitzerin“. Unbekannt ⇒ Vorgabe.
+ */
+const ACCESS = ['aus', 'besitzerin', 'alle'];
+function accessMode(raw, def, max = 'alle') {
+    let v = String(raw == null ? '' : raw).trim().toLowerCase();
+    if (v === 'an' || v === '' || !ACCESS.includes(v)) v = def;
+    if (v === 'alle' && max !== 'alle') v = 'besitzerin';
+    return v;
+}
 
 /** REDDIT_APP_HEADERS: JSON-Objekt {"Kopf":"Wert"}; Anmelde-/Verbindungsköpfe sind tabu (kommen vom Dienst); Werte nie in Meldungen */
 const APP_HEADER_DENY = /^(authorization|cookie|host|content-length|content-type|accept-encoding|connection|proxy-.*|user-agent|accept)$/i;
@@ -55,13 +73,13 @@ function load(env = process.env) {
     const ttl = {};
     for (const [p, row] of Object.entries(TTL)) {
         ttl[p] = {};
-        for (const t of TYPES) ttl[p][t] = int(env['SOCIALAPI_TTL_' + p.toUpperCase().replace(/-/g, '_') + '_' + t.toUpperCase()], row[t], 30, TTL_MAX);
+        for (const t of TYPES) ttl[p][t] = int(env['SOCIALAPI_TTL_' + p.toUpperCase().replace(/-/g, '_') + '_' + t.toUpperCase()], row[t] || TTL_TAGS, 30, TTL_MAX);
     }
     const openrss = String(env.SOCIALAPI_REDDIT_OPENRSS || 'besitzerin').toLowerCase();
     const direkt = String(env.SOCIALAPI_REDDIT_DIREKT || 'aus').toLowerCase();   // Grauzone: Vorgabe aus; es gibt bewusst keinen Modus „alle“
     const app = String(env.SOCIALAPI_REDDIT_APP || 'aus').toLowerCase();   // Grauzone (anonymer App-Client): Vorgabe aus, nur Besitzerin, es gibt keinen Modus „alle“
     const ra = String(env.SOCIALAPI_REDDITAPIS || (env.REDDITAPIS_KEY ? 'besitzerin' : 'aus')).toLowerCase();   // Grauzone (Dritter): nur Besitzerin; ohne Schlüssel aus
-    const as = String(env.SOCIALAPI_ARCTICSHIFT || 'besitzerin').toLowerCase();   // Grauzone (Dritter, kostenlos): nur Besitzerin, Vorgabe an; es gibt keinen Modus „alle“
+    const as = accessMode(env.SOCIALAPI_ARCTICSHIFT, 'besitzerin');   // Grauzone (Dritter, kostenlos): Vorgabe besitzerin; „alle“ nur auf ausdrücklichen Wunsch der Besitzerin
     const mastoDefault = String(env.SOCIALAPI_MASTODON_DEFAULT || '').toLowerCase();
     const cfg = {
         version: '0.1.0',
@@ -86,12 +104,17 @@ function load(env = process.env) {
             clientId: String(env.REDDIT_APP_CLIENT_ID || '').replace(/[^\x21-\x7e]/g, '').slice(0, 100),
             userAgent: String(env.REDDIT_APP_USER_AGENT || '').replace(/[^\x20-\x7e]/g, '').slice(0, 300), headers: appHeaders(env.REDDIT_APP_HEADERS, warnings) },
         redditapis: { mode: ra === 'besitzerin' && env.REDDITAPIS_KEY ? 'besitzerin' : 'aus', key: env.REDDITAPIS_KEY || '', budget: int(env.SOCIALAPI_REDDITAPIS_BUDGET, 500, 0, 1000000) },   // Aufrufe je Tag
-        arcticshift: { mode: as === 'aus' ? 'aus' : 'besitzerin', intervalMs: int(env.SOCIALAPI_ARCTICSHIFT_INTERVAL_MS, 1000, 1000, 60000), userAgent: String(env.ARCTICSHIFT_USER_AGENT || 'GhostNodeWebcache/0.1 (+https://ghostnode-labs.dev; read-only listing cache)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
+        arcticshift: { mode: as, intervalMs: int(env.SOCIALAPI_ARCTICSHIFT_INTERVAL_MS, 1000, 1000, 60000), userAgent: String(env.ARCTICSHIFT_USER_AGENT || 'GhostNodeWebcache/0.1 (+https://ghostnode-labs.dev; read-only listing cache)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         bluesky: { host: HOST.test(String(env.SOCIALAPI_BLUESKY_HOST || '')) ? env.SOCIALAPI_BLUESKY_HOST : 'public.api.bsky.app', on: env.SOCIALAPI_BLUESKY !== '0' },
         mastodon: { on: env.SOCIALAPI_MASTODON !== '0', defaultHost: HOST.test(mastoDefault) ? mastoDefault : '', token: env.SOCIALAPI_MASTODON_TOKEN || '', hosts: list(env.SOCIALAPI_MASTODON_HOSTS).filter(h => HOST.test(h)) },
         youtube: { on: env.SOCIALAPI_YOUTUBE !== '0', key: env.YOUTUBE_API_KEY || '', searchPerDay: int(env.SOCIALAPI_YOUTUBE_SEARCH_PER_DAY, 90, 0, 100) },
         x: { bearer: env.X_BEARER_TOKEN || '', dailyReads: int(env.SOCIALAPI_X_DAILY_READS, 200, 0, 100000) },
-        pixiv: { grey: env.SOCIALAPI_GREY_PIXIV === '1' },
+        // Pixiv: Platzhalter (Grauzone). Alter Schalter SOCIALAPI_GREY_PIXIV=1 gilt weiter als „besitzerin“; „alle“ gibt es hier nicht.
+        pixiv: { mode: accessMode(env.SOCIALAPI_PIXIV || (env.SOCIALAPI_GREY_PIXIV === '1' ? 'besitzerin' : 'aus'), 'besitzerin', 'besitzerin') },
+        // RedGIFs: offizielle API mit vorläufigem Schlüssel (/v2/auth/temporary) – Vorgabe „alle“ (für jeden mit 18+-Freigabe)
+        redgifs: { mode: accessMode(env.SOCIALAPI_REDGIFS, 'alle'), userAgent: String(env.REDGIFS_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
+        // FxTwitter (api.fxtwitter.com, Projekt FxEmbed eines Dritten) als Quelle „X“ – Grauzone, Vorgabe besitzerin
+        fxtwitter: { mode: accessMode(env.SOCIALAPI_FXTWITTER, 'besitzerin'), userAgent: String(env.FXTWITTER_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         warnings,
     };
     if (ra === 'besitzerin' && !env.REDDITAPIS_KEY) warnings.push('SOCIALAPI_REDDITAPIS ist an, aber REDDITAPIS_KEY fehlt.');
@@ -99,4 +122,4 @@ function load(env = process.env) {
     if (!clients.length) warnings.push('Kein Aufrufer eingetragen (SOCIALAPI_CLIENT_…) – jede Anfrage wird abgelehnt.');
     return cfg;
 }
-module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST };
+module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST, ACCESS, accessMode };

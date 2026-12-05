@@ -17,7 +17,8 @@ bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
 SA_DIR=$T/opt/socialapi; SA_DATA=$T/var/socialapi; SA_SRC=$HERE/../../server/socialapi; mkdir -p "$T/opt"
 eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-socialapi/,/^# <<< gn-socialapi/p' "$SCRIPT")"
+eval "$(sed -n '/^# >>> gn-socialapi-quellen/,/^# <<< gn-socialapi-quellen/p' "$SCRIPT")"
+eval "$(sed -n '/^# >>> gn-socialapi (/,/^# <<< gn-socialapi$/p' "$SCRIPT")"
 declare -F sa_install sa_update sa_status sa_zugang sa_remove sa_env_write sa_client sa_install_code cmd_socialapi >/dev/null; t $(( $? == 0 )) "gn-socialapi-Block gefunden"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
@@ -30,7 +31,7 @@ systemctl() { echo "systemctl $*" >> "$LOG"; }
 sleep() { :; }
 HEALTH=200
 curl() { echo "curl $*" >> "$LOG"; local a cfg=''; for a in "$@"; do [ "$a" = - ] && cfg=$(cat); done; [ -n "$cfg" ] && echo "$cfg" > "$T/curl.cfg"
-    case "$*" in *"/v1/reddit/bulk/"*) printf '%s' "$REDDIT_REPLY";; *"/health"*) printf '%s' "$HEALTH" ;; *"/v1/status"*) printf '%s' '{"ok":true,"adult":true,"panic":false,"cache":{"backend":"sqlite"},"warnings":[],"providers":[{"id":"reddit","label":"Reddit","enabled":true,"grey":true,"hint":"Open RSS – Grauzone – nur Besitzerin"},{"id":"x","label":"X","enabled":false,"grey":false,"hint":"aus","budget":{"used":0,"limit":200}}]}' ;; esac; }
+    case "$*" in *"/v1/reddit/bulk/"*) printf '%s' "$REDDIT_REPLY";; *"/v1/redgifs/"*|*"/v1/fxtwitter/"*) printf '%s' "$SRC_REPLY";; *"/health"*) printf '%s' "$HEALTH" ;; *"/v1/status"*) printf '%s' '{"ok":true,"adult":true,"panic":false,"cache":{"backend":"sqlite"},"warnings":[],"providers":[{"id":"reddit","label":"Reddit","enabled":true,"grey":true,"hint":"Open RSS – Grauzone – nur Besitzerin"},{"id":"x","label":"X","enabled":false,"grey":false,"hint":"aus","budget":{"used":0,"limit":200}}]}' ;; esac; }
 REDDIT_REPLY='{"ok":true,"items":[{"title":"Hallo Welt","url":"https://www.reddit.com/r/VRChat/comments/abc/x/","author":{"handle":"u1"},"statistics":{"likes":42},"nsfw":false}]}'
 HAS_SYSTEMD=1; APP_USER=ghostnode; DOMAIN=example.org; ARGS=()
 REDDIT_CLIENT_ID=; REDDIT_CLIENT_SECRET=; OPENRSS_TOKEN=ORTOKEN-aus-secrets
@@ -108,7 +109,7 @@ HEALTH=000; : > "$OUT"; sa_status >/dev/null 2>&1; has "$OUT" 'WARN antwortet ni
 # ---- zugang nur im Terminal; Befehl, Hilfe, Update-Haken
 : > "$OUT"; ( sa_zugang ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Bitte direkt im Terminal'; t $(( $? == 0 )) "zugang: nur im Terminal (keine Geheimnisse über Pipes/Cron)"
 : > "$OUT"; ( ARGS=(quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
-grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|reddit-direkt an|aus|status|reddit-app an|aus|status|redditapis an|aus|status|arcticshift an|aus|status\]' "$SCRIPT" && grep -q '^  webcache \[' "$SCRIPT" && grep -q 'socialapi|social-api|webcache)' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
+grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|<quelle> an|aus|besitzerin|alle|status\]' "$SCRIPT" && grep -q '^  webcache \[' "$SCRIPT" && grep -q 'socialapi|social-api|webcache)' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
 grep -q 'sa_installed && { sa_update || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update aktualisiert die Social API (nur wenn eingerichtet)"
 ! sed -n '/^# >>> gn-socialapi/,/^# <<< gn-socialapi/p' "$SCRIPT" | grep -v '^#' | grep -qE 'nginx|proxy_vhost|ufw|0\.0\.0\.0'; t $(( $? == 0 )) "kein nginx-Block, keine Firewall-Öffnung: der Dienst bleibt intern"
 
@@ -136,11 +137,12 @@ R=$(set -a; . "$E"; set +a; node -e 'console.log(require(process.argv[1]+"/lib/c
 has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$"; t $(( $? == 0 )) "arcticshift: Vorgabe besitzerin"
 : > "$LOG"; ( ARGS=(arcticshift aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_ARCTICSHIFT='aus'\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "arcticshift aus → Dienst neu gestartet"
 ( ARGS=(arcticshift an); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$"; t $(( $? == 0 )) "arcticshift an → besitzerin"
-( ARGS=(arcticshift aus); cmd_socialapi ) >/dev/null 2>&1; : > "$OUT"; ( ARGS=(arcticshift alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht' && has "$E" "^SOCIALAPI_ARCTICSHIFT='aus'\$"; t $(( $? == 0 )) "arcticshift alle: abgelehnt, Wert unverändert"
+( ARGS=(arcticshift aus); cmd_socialapi ) >/dev/null 2>&1; : > "$OUT"; ( ARGS=(arcticshift alle); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_ARCTICSHIFT='alle'\$" && has "$OUT" 'OK arcticshift: alle'; t $(( $? == 0 )) "arcticshift alle: seit der einheitlichen Freigabe erlaubt (Wunsch der Besitzerin)"
+( ARGS=(arcticshift aus); cmd_socialapi ) >/dev/null 2>&1
 ( ARGS=(arcticshift status); cmd_socialapi ) > "$T/as.txt" 2>&1; grep -q 'arcticshift: aus' "$T/as.txt"; t $(( $? == 0 )) "arcticshift status zeigt den Modus"
 ( ARGS=(arcticshift quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_ARCTICSHIFT='aus'\$"; t $(( $? == 0 )) "arcticshift: ungültiger Unterbefehl ändert nichts"
 R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log(c.arcticshift.mode)' "$SA_DIR" 2>&1); is "$R" "aus" "Dienst liest SOCIALAPI_ARCTICSHIFT"
-grep -q 'arcticshift)' "$SCRIPT" && grep -q 'reddit-direkt reddit-app redditapis arcticshift' "$SCRIPT"; t $(( $? == 0 )) "arcticshift: Befehl und Vervollständigung"
+grep -q '"status install update zugang remove reddit @SA_QUELLEN@"' "$SCRIPT" && [[ " $(sa_source_ids) " == *" arcticshift "* ]]; t $(( $? == 0 )) "arcticshift: Befehl und Vervollständigung (aus der Quellen-Tabelle)"
 ( ARGS=(arcticshift an); cmd_socialapi ) >/dev/null 2>&1
 
 # ---- Reddit-App (anonymer App-Client, Grauzone, nur Besitzerin): Vorgabe aus, an/aus/status, kein „alle“, Zugänge nur in der 0600-Datei
@@ -157,7 +159,7 @@ has "$E" "^REDDIT_APP_CLIENT_ID='CID-geheim-123'\$" && has "$E" "^REDDIT_APP_HEA
 ( ARGS=(reddit-app status); cmd_socialapi ) > "$T/ra.txt" 2>&1; grep -q 'reddit-app: besitzerin' "$T/ra.txt" && ! grep -q -e 'CID-geheim-123' -e 'kopf-geheim-9' "$T/ra.txt"; t $(( $? == 0 )) "reddit-app status zeigt den Modus, nie die Zugänge"
 ( sa_env_write ) >/dev/null 2>&1; has "$E" "^REDDIT_APP_CLIENT_ID='CID-geheim-123'\$"; t $(( $? == 0 )) "reddit-app: Zugänge bleiben beim Neuschreiben"
 R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load().redditApp;console.log([c.mode,c.clientId,c.userAgent,JSON.stringify(c.headers)].join(" "))' "$SA_DIR" 2>&1); is "$R" 'besitzerin CID-geheim-123 UA-test/1 {"X-A":"kopf-geheim-9"}' "Dienst liest die Reddit-App-Einstellungen"
-grep -q 'reddit-app) sa_switch reddit-app SOCIALAPI_REDDIT_APP' "$SCRIPT"; t $(( $? == 0 )) "reddit-app: Befehl eingetragen"
+[[ " $(sa_source_ids) " == *" reddit-app "* ]]; t $(( $? == 0 )) "reddit-app: Befehl eingetragen (Quellen-Tabelle)"
 ( ARGS=(reddit-app aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDDIT_APP='aus'\$"; t $(( $? == 0 )) "reddit-app aus"
 
 # ---- reddit: erste Beiträge über den Webcache, Schlüssel nur über stdin, nie auf Bildschirm/Befehlszeile; --nsfw nur mit Absicht
@@ -169,7 +171,56 @@ grep -q "Authorization: Bearer $O" "$T/curl.cfg" && ! grep -qF "$O" "$LOG" "$T/r
 grep -q '/v1/reddit/bulk/VRChat/top?nsfw=1&limit=10' "$LOG"; t $(( $? == 0 )) "reddit: --nsfw → nsfw=1, r/-Vorsatz entfernt"
 : > "$OUT"; ( ARGS=(reddit "a;b"); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi reddit'; t $(( $? == 0 )) "reddit: ungültiger Name abgelehnt"
 REDDIT_REPLY='{"ok":false,"error":{"code":"provider_not_configured"}}'; ( ARGS=(reddit VRChat); cmd_socialapi ) > "$T/reddit.txt" 2>&1; grep -q 'keine Quelle eingerichtet' "$T/reddit.txt"; t $(( $? == 0 )) "reddit: Fehler des Dienstes auf Deutsch"
-grep -q 'reddit reddit-direkt reddit-app redditapis arcticshift' "$SCRIPT" && grep -q '"neu hot top --nsfw"' "$SCRIPT"; t $(( $? == 0 )) "reddit: Vervollständigung"
+grep -q 'reddit @SA_QUELLEN@' "$SCRIPT" && grep -q '"neu hot top --nsfw"' "$SCRIPT"; t $(( $? == 0 )) "reddit: Vervollständigung"
+
+# ---- einheitlicher Befehl je Quelle: ghostnode socialapi <quelle> an|aus|besitzerin|alle|status (Tabelle SA_SOURCES steuert alles)
+for q in arcticshift fxtwitter redgifs pixiv openrss reddit-direkt reddit-app redditapis; do sa_source_row "$q"; t $(( $? == 0 )) "Quellen-Tabelle kennt $q"; done
+sa_source_row quatsch; t $(( $? != 0 )) "unbekannte Quelle: nicht in der Tabelle"
+has "$E" "^SOCIALAPI_REDGIFS='alle'\$" && has "$E" "^SOCIALAPI_FXTWITTER='besitzerin'\$" && has "$E" "^SOCIALAPI_PIXIV='aus'\$"; t $(( $? == 0 )) "Vorgaben: redgifs alle (offiziell), fxtwitter besitzerin (Grauzone), pixiv aus"
+: > "$LOG"; ( ARGS=(redgifs aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDGIFS='aus'\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "redgifs aus → Dienst neu gestartet"
+( ARGS=(redgifs an); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDGIFS='alle'\$"; t $(( $? == 0 )) "redgifs an = Vorgabe alle"
+( ARGS=(redgifs besitzerin); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDGIFS='besitzerin'\$"; t $(( $? == 0 )) "redgifs besitzerin"
+( ARGS=(fxtwitter an); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_FXTWITTER='besitzerin'\$"; t $(( $? == 0 )) "fxtwitter an = besitzerin (Grauzone)"
+( ARGS=(fxtwitter alle); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_FXTWITTER='alle'\$"; t $(( $? == 0 )) "fxtwitter alle (ausdrücklich)"
+( ARGS=(fxtwitter aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_FXTWITTER='aus'\$"; t $(( $? == 0 )) "fxtwitter aus"
+( ARGS=(pixiv an); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_PIXIV='besitzerin'\$"; t $(( $? == 0 )) "pixiv an = besitzerin"
+: > "$OUT"; ( ARGS=(pixiv alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht für pixiv' && has "$E" "^SOCIALAPI_PIXIV='besitzerin'\$"; t $(( $? == 0 )) "pixiv alle: abgelehnt"
+: > "$OUT"; ( ARGS=(openrss alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht'; t $(( $? == 0 )) "openrss alle: abgelehnt"
+( ARGS=(openrss aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDDIT_OPENRSS='aus'\$"; t $(( $? == 0 )) "openrss aus (gleicher Befehl für die alte Variable)"
+( ARGS=(redgifs status); cmd_socialapi ) > "$T/rg.txt" 2>&1; grep -q 'redgifs: besitzerin' "$T/rg.txt"; t $(( $? == 0 )) "redgifs status zeigt die Freigabe"
+: > "$OUT"; ( ARGS=(redgifs quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi redgifs' && has "$E" "^SOCIALAPI_REDGIFS='besitzerin'\$"; t $(( $? == 0 )) "redgifs: ungültiger Unterbefehl ändert nichts"
+# Übernahme alter Werte beim Update: SOCIALAPI_GREY_PIXIV=1 → pixiv besitzerin; „an“ von Hand → Vorgabe; „alle“ ohne Erlaubnis → Wert ohne Eintrag
+sed -i "s/^SOCIALAPI_PIXIV='.*'\$/SOCIALAPI_PIXIV=''/; s/^SOCIALAPI_GREY_PIXIV='.*'\$/SOCIALAPI_GREY_PIXIV='1'/; s/^SOCIALAPI_ARCTICSHIFT='.*'\$/SOCIALAPI_ARCTICSHIFT='an'/; s/^SOCIALAPI_REDDIT_DIREKT='.*'\$/SOCIALAPI_REDDIT_DIREKT='alle'/; s/^SOCIALAPI_REDGIFS='.*'\$/SOCIALAPI_REDGIFS='irgendwas'/" "$E"
+( sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_PIXIV='besitzerin'\$" && has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$" && has "$E" "^SOCIALAPI_REDDIT_DIREKT='aus'\$" && has "$E" "^SOCIALAPI_REDGIFS='alle'\$"; t $(( $? == 0 )) "Übernahme: GREY_PIXIV → pixiv besitzerin, an → Vorgabe, verbotenes alle → aus, Unsinn → Vorgabe"
+sed -i "/^SOCIALAPI_ARCTICSHIFT=/d; /^SOCIALAPI_REDGIFS=/d; /^SOCIALAPI_FXTWITTER=/d" "$E"; ( sa_env_write ) >/dev/null 2>&1
+has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$" && has "$E" "^SOCIALAPI_REDGIFS='alle'\$" && has "$E" "^SOCIALAPI_FXTWITTER='besitzerin'\$"; t $(( $? == 0 )) "Update einer alten Datei ohne die neuen Variablen: Vorgaben werden ergänzt"
+R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log([c.arcticshift.mode,c.redgifs.mode,c.fxtwitter.mode,c.pixiv.mode].join(" "))' "$SA_DIR" 2>&1)
+is "$R" "besitzerin alle besitzerin besitzerin" "Dienst liest die Freigaben aller Quellen"
+# Hilfe und Vervollständigung aus der Tabelle
+eval "$(sed -n '/^show_help() {/,/^}/p' "$SCRIPT")"
+show_help > "$T/help.txt" 2>&1; grep -q 'redgifs .*RedGIFs (offizielle API' "$T/help.txt" && grep -q 'pixiv .*kein „alle“' "$T/help.txt" && grep -q 'fxtwitter konto <name>' "$T/help.txt"; t $(( $? == 0 )) "Hilfe listet jede Quelle aus der Tabelle"
+grep -q 'sed -i "s/@SA_QUELLEN@/$(sa_source_ids' "$SCRIPT" && [ "$(grep -c '@SA_QUELLEN@' "$SCRIPT")" -ge 3 ]; t $(( $? == 0 )) "Vervollständigung: Platzhalter wird beim Anlegen aus der Tabelle gefüllt"
+CF=$T/compl.sh; sed -n "/cat > \/etc\/bash_completion.d\/ghostnode <<'EOF'/,/^EOF\$/p" "$SCRIPT" | sed '1d;$d' | sed "s/@SA_QUELLEN@/$(sa_source_ids | sed 's/ *$//')/g" > "$CF"
+( . "$CF"; COMP_WORDS=(ghostnode socialapi re); COMP_CWORD=2; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c1.txt" 2>/dev/null
+( . "$CF"; COMP_WORDS=(ghostnode socialapi redgifs s); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c2.txt" 2>/dev/null
+( . "$CF"; COMP_WORDS=(ghostnode socialapi pixiv a); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c3.txt" 2>/dev/null
+grep -q 'redgifs' "$T/c1.txt" && grep -q 'reddit-app' "$T/c1.txt" && grep -q 'suche' "$T/c2.txt" && grep -q 'status' "$T/c2.txt" && grep -q 'an aus alle' "$T/c3.txt"; t $(( $? == 0 )) "Vervollständigung: Quellen und an|aus|besitzerin|alle|status (+ suche … bei redgifs)"
+
+# ---- redgifs/fxtwitter: kompakte Listen über den Besitzerin-Schlüssel (nur stdin), keine Downloads
+SRC_REPLY='{"ok":true,"items":[{"id":"alphabeta","url":"https://www.redgifs.com/watch/alphabeta","title":"","description":"Tanz","author":{"handle":"anna_x"},"nsfw":true,"tags":["Dance","Cute"],"media":[{"type":"video","url":"https://media.redgifs.com/a.mp4","duration":12.5}]}],"cursor":"2"}'
+: > "$LOG"; ( ARGS=(redgifs suche fox dance --sort=top7 --seite=2); cmd_socialapi ) > "$T/rs.txt" 2>&1
+grep -q '/v1/redgifs/search?q=fox%20dance&adult=1&limit=20&sort=top7&cursor=2' "$LOG" && grep -q 'anna_x · ▶ Video 13 s · Dance, Cute · https://www.redgifs.com/watch/alphabeta' "$T/rs.txt" && grep -q -- '--seite=2' "$T/rs.txt"; t $(( $? == 0 )) "redgifs suche: Sortierung, Seite, kompakte Zeile"
+grep -q "Authorization: Bearer $O" "$T/curl.cfg" && ! grep -qF "$O" "$LOG" "$T/rs.txt"; t $(( $? == 0 )) "redgifs: Besitzerin-Schlüssel nur über stdin"
+: > "$OUT"; ( ARGS=(redgifs suche x --sort=quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Sortierung'; t $(( $? == 0 )) "redgifs suche: ungültige Sortierung abgelehnt"
+: > "$LOG"; ( ARGS=(redgifs gif "https://www.redgifs.com/watch/AlphaBeta?x=1"); cmd_socialapi ) >/dev/null 2>&1; grep -q '/v1/redgifs/post/alphabeta?adult=1' "$LOG"; t $(( $? == 0 )) "redgifs gif: Adresse → ID"
+: > "$OUT"; ( ARGS=(redgifs gif "a;b"); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi redgifs gif'; t $(( $? == 0 )) "redgifs gif: ungültige ID abgelehnt"
+: > "$LOG"; ( ARGS=(redgifs creator anna_x); cmd_socialapi ) >/dev/null 2>&1; grep -q '/v1/redgifs/user/anna_x?adult=1' "$LOG" && grep -q '/v1/redgifs/feed/anna_x?adult=1&limit=20&sort=latest' "$LOG"; t $(( $? == 0 )) "redgifs creator: Profil + Beiträge"
+SRC_REPLY='{"ok":true,"items":[{"value":"Amateur","followers":10},{"value":"Ass","followers":9}]}'; ( ARGS=(redgifs tags); cmd_socialapi ) > "$T/rt.txt" 2>&1; grep -q 'Amateur (10) · Ass (9)' "$T/rt.txt"; t $(( $? == 0 )) "redgifs tags"
+SRC_REPLY='{"ok":false,"error":{"code":"grauzone_only"}}'; : > "$LOG"; ( ARGS=(fxtwitter konto @NASA); cmd_socialapi ) > "$T/fx.txt" 2>&1
+grep -q '/v1/fxtwitter/user/NASA?adult=0' "$LOG" && grep -q '/v1/fxtwitter/feed/NASA?adult=0&limit=20' "$LOG" && grep -q 'Zugang darf diese Quelle nicht nutzen' "$T/fx.txt"; t $(( $? == 0 )) "fxtwitter konto: ohne 18+ (Vorgabe), Fehler auf Deutsch"
+: > "$LOG"; ( ARGS=(fxtwitter post "https://x.com/NASA/status/2128932216101060786?s=20" --nsfw); cmd_socialapi ) >/dev/null 2>&1; grep -q '/v1/fxtwitter/post/2128932216101060786?adult=1' "$LOG"; t $(( $? == 0 )) "fxtwitter post: Adresse → ID, --nsfw mit Absicht"
+: > "$OUT"; ( ARGS=(fxtwitter konto "a b c d e f g h"); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi fxtwitter konto'; t $(( $? == 0 )) "fxtwitter konto: ungültiger Name abgelehnt"
 
 # ---- remove: Dienst, Code, Zwischenspeicher, Schlüssel der Aufrufer weg – Zugänge bleiben
 touch "$SA_DATA/cache.sqlite" "$SA_DATA/panic.json"; : > "$LOG"
