@@ -8429,6 +8429,7 @@ SP_ON=0; SP_HOST=; SP_USER=; SP_PORT=23; SP_PFAD=ghostnode-speicher; SP_CACHE_MO
 
 sp_say() { echo "  $*"; }
 sp_err() { echo "  ✖ $*" >&2; }
+sp_mask() { sed -E "s/(pass(wor[dt])?|passwd|secret|token|key|credential)([^=:]{0,40}[=:] *)([\"']?)[^ \"',;&]{6,}/\1\3\4•••/Ig"; }   # Ausgaben von rclone: nie Geheimnisse
 sp_names() { local r; for r in "${SP_BEREICHE[@]}"; do printf '%s\n' "${r%%|*}"; done; }
 sp_b_known() { local r; for r in "${SP_BEREICHE[@]}"; do [ "${r%%|*}" = "${1:-}" ] && return 0; done; return 1; }
 sp_b_field() {   # sp_b_field NAME 2|3 → Beschreibung | Dienste
@@ -8757,9 +8758,9 @@ sp_test() {   # Verbindung, Schreiben/Lesen/Löschen, Platz – legt beim ersten
     local w name rc=0 id
     w=$(mktemp -d); name=".ghostnode-test-$(date +%s)-$RANDOM"
     echo "Verbindungstest Zusatzspeicher → $SP_USER@$SP_HOST:$SP_PORT ($(sp_rroot))"
-    sp_rc mkdir "$(sp_rroot)" >/dev/null 2>"$w/err" || { sp_err "Ordner nicht anlegbar: $(tail -n 2 "$w/err" | tr '\n' ' ' | cut -c1-200)"; rm -rf "$w"; return 1; }
+    sp_rc mkdir "$(sp_rroot)" >/dev/null 2>"$w/err" || { sp_err "Ordner nicht anlegbar: $(tail -n 2 "$w/err" | sp_mask | tr '\n' ' ' | cut -c1-200)"; rm -rf "$w"; return 1; }
     printf 'GhostNode Zusatzspeicher %s\n' "$(date -u +%FT%TZ)" > "$w/t"
-    if ! sp_rc copyto "$w/t" "$(sp_rroot)/$name" >/dev/null 2>"$w/err"; then sp_err "Schreiben fehlgeschlagen: $(tail -n 2 "$w/err" | tr '\n' ' ' | cut -c1-200)"; rc=1
+    if ! sp_rc copyto "$w/t" "$(sp_rroot)/$name" >/dev/null 2>"$w/err"; then sp_err "Schreiben fehlgeschlagen: $(tail -n 2 "$w/err" | sp_mask | tr '\n' ' ' | cut -c1-200)"; rc=1
     elif ! sp_rc cat "$(sp_rroot)/$name" > "$w/b" 2>/dev/null || ! cmp -s "$w/t" "$w/b"; then sp_err "Zurücklesen fehlgeschlagen oder Inhalt anders."; rc=1
     else sp_say "✔ schreiben und zurücklesen ok"; fi
     sp_rc deletefile "$(sp_rroot)/$name" >/dev/null 2>&1 || { [ "$rc" = 0 ] && { sp_err "Testdatei ließ sich nicht löschen."; rc=1; }; }
@@ -8861,11 +8862,11 @@ sp_rcopy() {   # sp_rcopy QUELLE ZIEL → rclone copy + check (Größe + Prüfsu
     local out
     sp_job läuft "kopiere ${1##*/} → ${2##*/}"
     if ! out=$(sp_rc copy "$1" "$2" --links --transfers 4 --checkers 8 --retries 3 --low-level-retries 10 --stats 0 2>&1); then
-        sp_err "Kopieren fehlgeschlagen: $(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 2 | tr '\n' ' ' | cut -c1-240)"; return 1
+        sp_err "Kopieren fehlgeschlagen: $(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 2 | sp_mask | tr '\n' ' ' | cut -c1-240)"; return 1
     fi
     sp_job läuft "prüfe ${2##*/}"
     if ! out=$(sp_rc check "$1" "$2" --one-way --links --checkers 8 2>&1); then
-        sp_err "Prüfung nach dem Kopieren fehlgeschlagen: $(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 2 | tr '\n' ' ' | cut -c1-240)"; return 1
+        sp_err "Prüfung nach dem Kopieren fehlgeschlagen: $(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 2 | sp_mask | tr '\n' ' ' | cut -c1-240)"; return 1
     fi
     return 0
 }
@@ -9024,7 +9025,10 @@ sp_bereich() {   # ghostnode speicher bereich an|aus NAME|alle
     done
     if [ "$n" = alle ]; then
         [ "${#done[@]}" -gt 0 ] && sp_say "Fertig: ${done[*]}"
-        [ "$rc" = 0 ] || sp_err "Angehalten bei „$x“ – nicht mehr bearbeitet: $(for y in "${names[@]}"; do [[ " ${done[*]-} $x " == *" $y "* ]] || printf '%s ' "$y"; done)"
+        if [ "$rc" != 0 ]; then
+            local rest; rest=$(for y in "${names[@]}"; do [[ " ${done[*]-} $x " == *" $y "* ]] || printf '%s ' "$y"; done)
+            sp_err "Angehalten bei „$x“$([ -n "$rest" ] && echo " – nicht mehr bearbeitet: $rest")"
+        fi
         [ "$rc" = 0 ] && sp_job ok "alle Bereiche: $what fertig (${done[*]})" || sp_job Fehler "alle Bereiche: angehalten bei $x; fertig: ${done[*]-keiner}"
     fi
     return $rc
