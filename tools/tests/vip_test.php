@@ -235,8 +235,91 @@ t(vip_kofi_import_csv("Datum;Name;Art\n" . date('d.m.Y') . ";Semi Colon;Donation
 $bad = false; try { vip_kofi_import_csv("foo,bar\n1,2\n", $im); } catch (InvalidArgumentException $x) { $bad = true; }
 t($bad, 'CSV ohne Namensspalte: verständlicher Fehler');
 
+// ---------- Ko-fi: großzügige Namenserkennung ----------
+$pn = fn(string $m) => vip_kofi_vrc_name($m);
+foreach ([['vrc: Neon Kim', 'Neon Kim'], ['vrchat: Plump', 'Plump'], ['VRC Plump', 'Plump'], ['VRChat - Plump', 'Plump'], ['VRChat name is Plump', 'Plump'], ['mein VRChat-Name ist Plump', 'Plump'],
+    ['Mein VRChat ist Plump', 'Plump'], ['in vrc: Plump', 'Plump'], ['Danke! vrc: Plump, bis bald', 'Plump'], ['VRChat Name: Plump.', 'Plump'], ['vrc = "Plump"', 'Plump'], ['vrc: @Plump', 'Plump'],
+    ['@Plump hier in vrc', 'Plump'], ['Plump', 'Plump'], ['  Plump_01  ', 'Plump_01'], ['Neon Kim', 'Neon Kim'], ['Ünï Çødé', 'Ünï Çødé'], ['い ろは', 'い ろは'], ['vrc: 名前テスト', '名前テスト'],
+    ['VRChat name is Plump and thanks!', 'Plump'], ['vrchat (name): Plump', 'Plump']] as [$in, $want]) {
+    $got = $pn($in);
+    t($got === $want, 'Name erkannt: „' . $in . '“ → ' . var_export($got, true));
+}
+foreach (['Thanks', 'danke', 'Love', 'Thank you so much for your work!', 'Danke für alles, macht weiter so.', 'Keep it up', 'https://example.com/x', 'Great stream!', 'hi', 'x',
+    'Ich liebe eure App, sie ist wirklich super', '@Plump danke', 'mail me at a@b.de', '', 'I love vrc so much', 'vrc: thanks', 'VRChat'] as $in) {
+    t($pn($in) === null, 'kein Name erkannt: „' . $in . '“');
+}
+t(mb_strlen((string)$pn('vrc: ' . str_repeat('ä', 100))) <= 64, 'Name wird auf 64 Zeichen gekürzt');
+
+// ---------- Ko-fi: Zuordnung merken ----------
+set_setting('vip_kofi_review', '0'); set_setting('vip_kofi_types', implode(',', VIP_KOFI_TYPES));
+$km = vip_list_save(['title' => 'Ko-fi Map', 'slug' => 'kmap-' . $sfx, 'grp' => 'KOFI', 'kofi' => 1]);
+$mail = 'plump-' . $sfx . '@example.invalid';
+vip_kofi_handle($mk(['from_name' => 'Plumpi Ko', 'email' => $mail, 'message' => 'Danke!']));
+$ent = fn(string $n) => $db->prepare('SELECT * FROM vip_entries WHERE list_id = ? AND nkey = ?') && ($s = $db->prepare('SELECT * FROM vip_entries WHERE list_id = ? AND nkey = ?')) && $s->execute([$km, mb_strtolower($n)]) ? $s->fetch(PDO::FETCH_ASSOC) : null;
+$e0 = $ent('Plumpi Ko');
+t($e0 && $e0['source'] === 'kofi' && str_starts_with($e0['kkey'], 'e:') && strlen($e0['kkey']) === 66, 'Eintrag mit Ko-fi-Namen merkt den E-Mail-Hash (e:+64 Hex)');
+$dump = json_encode($db->query('SELECT * FROM vip_entries')->fetchAll(PDO::FETCH_ASSOC)) . json_encode($db->query('SELECT * FROM vip_kofi_map')->fetchAll(PDO::FETCH_ASSOC)) . setting('vip_kofi_log');
+t(!str_contains($dump, $mail) && !str_contains($dump, 'plump-' . $sfx) && !str_contains($dump, hash('sha256', $mail)), 'E-Mail weder im Klartext noch als einfacher SHA-256 gespeichert (Hash mit Seiten-Schlüssel)');
+// Admin benennt um → Zuordnung gemerkt
+$lgl = vip_kofi_log_list();
+admin_vip_post('vip_entry_save', ['list' => $km, 'id' => (int)$e0['id'], 'name' => 'Plump', 'grp' => 'KOFI', 'note' => (string)$e0['note'], 'expires' => '']);
+t(vip_kofi_map_get($e0['kkey']) === 'Plump' && count(vip_kofi_map_list()) >= 1, 'Umbenennen eines Ko-fi-Eintrags merkt die Zuordnung (nach E-Mail-Hash)');
+vip_kofi_handle($mk(['from_name' => 'Plumpi Ko', 'email' => $mail, 'message' => 'Danke!', 'type' => 'Subscription', 'is_subscription_payment' => true]));
+$e1 = $ent('Plump');
+t($e1 && (int)$e1['id'] === (int)$e0['id'] && !$ent('Plumpi Ko') && str_contains($e1['note'], 'Name aus Zuordnung'), 'nächste Zahlung (gleiche E-Mail, anderer Ko-fi-Name egal) verlängert den VRChat-Namen');
+vip_kofi_handle($mk(['from_name' => 'Ganz Anders', 'email' => $mail, 'message' => '']));
+t((bool)$ent('Plump') && !$ent('Ganz Anders'), 'Zuordnung greift über die E-Mail auch bei geändertem Ko-fi-Namen');
+vip_kofi_handle($mk(['from_name' => 'Plumpi Ko', 'email' => $mail, 'message' => 'vrc: Anderer Name']));
+t((bool)$ent('Anderer Name'), 'ein „vrc: Name“ in der Nachricht hat Vorrang vor der Zuordnung');
+// Zuordnung nach Namen (ohne E-Mail)
+vip_kofi_handle($mk(['from_name' => 'Nur Name', 'email' => '', 'message' => 'Danke!']));
+$e2 = $ent('Nur Name');
+t($e2 && $e2['kkey'] === 'n:nur name', 'ohne E-Mail: Schlüssel ist der normalisierte Ko-fi-Name');
+admin_vip_post('vip_entry_save', ['list' => $km, 'id' => (int)$e2['id'], 'name' => 'Nur VRC', 'grp' => 'KOFI', 'note' => '', 'expires' => '']);
+vip_kofi_handle($mk(['from_name' => 'NUR  name', 'email' => '', 'message' => '']));
+t((bool)$ent('Nur VRC') && !$ent('Nur name'), 'Zuordnung nach Namen greift bei der nächsten Zahlung (Groß/Klein, Leerzeichen egal)');
+// manuell mit Notiz „Ko-fi: Name“
+admin_vip_post('vip_entry_save', ['list' => $km, 'name' => 'Hand Heidi', 'grp' => 'KOFI', 'note' => 'Ko-fi: HeidiKo', 'expires' => '']);
+vip_kofi_handle($mk(['from_name' => 'HeidiKo', 'email' => '', 'message' => '']));
+t((bool)$ent('Hand Heidi') && !$ent('HeidiKo'), 'manuell angelegt mit Notiz „Ko-fi: Name“ → spätere Zahlung landet beim VRChat-Namen');
+// Protokoll → „Name zuordnen“
+$mL = $mk(['from_name' => 'Log Leo', 'email' => 'leo-' . $sfx . '@example.invalid', 'message' => 'Danke']); [$cL, $tL] = vip_kofi_handle($mL); vip_kofi_log($cL, $tL, $mL);
+$lg = vip_kofi_log_list(); $li = null;
+foreach ($lg as $i => $x) if (($x['f'] ?? '') === 'Log Leo') { $li = $i; break; }
+t($li !== null && $lg[$li]['s'] === 'kofi' && str_starts_with($lg[$li]['k'], 'e:') && !str_contains(setting('vip_kofi_log'), 'leo-' . $sfx), 'Protokoll: Herkunft „Ko-fi-Name“, nur Hash-Schlüssel, keine E-Mail');
+$bad = false; try { admin_vip_post('vip_kofi_assign', ['idx' => $li, 't' => 1, 'vrc' => 'Leo']); } catch (InvalidArgumentException $x) { $bad = true; }
+t($bad, 'Zuordnen mit falschem Zeitstempel wird abgelehnt');
+$msg = admin_vip_post('vip_kofi_assign', ['idx' => $li, 't' => $lg[$li]['t'], 'vrc' => 'Leo Löwe']);
+t((bool)$ent('Leo Löwe') && !$ent('Log Leo') && str_contains($msg, 'umbenannt'), 'Admin: „Name zuordnen“ benennt den vorhandenen Eintrag um und merkt die Zuordnung');
+vip_kofi_handle($mk(['from_name' => 'Log Leo', 'email' => 'leo-' . $sfx . '@example.invalid', 'message' => '']));
+t((bool)$ent('Leo Löwe') && !$ent('Log Leo'), 'danach landet Leo unter „Leo Löwe“');
+// Löschen
+$cnt0 = count(vip_kofi_map_list());
+admin_vip_post('vip_kofi_map_delete', ['key' => $e0['kkey']]);
+t(count(vip_kofi_map_list()) === $cnt0 - 1 && vip_kofi_map_get($e0['kkey']) === null, 'Admin: Zuordnung löschen');
+$bad = false; try { admin_vip_post('vip_kofi_map_delete', ['key' => 'x:evil']); } catch (InvalidArgumentException $x) { $bad = true; }
+t($bad, 'Zuordnung löschen: ungültiger Schlüssel abgelehnt');
+t(str_contains($perm, "'vip_kofi_assign'") || in_array('vip_kofi_assign', VIP_ADMIN_ACTIONS, true) && in_array('vip_kofi_map_delete', VIP_ADMIN_ACTIONS, true), 'neue Aktionen stehen in VIP_ADMIN_ACTIONS (CSRF/Recht vip.manage über guard_post)');
+
+// ---------- Ko-fi: Status + „Wartet auf Prüfung“ ----------
+set_setting('vip_kofi_log', '[]');
+set_setting('vip_kofi_log', '[]');
+$m9 = $mk(['from_name' => 'Privat Pia2', 'is_public' => false, 'email' => '', 'message' => '']);
+[$c9, $t9] = vip_kofi_handle($m9); vip_kofi_log($c9, $t9, $m9);
+$l9 = vip_kofi_log_list()[0];
+t(vip_kofi_status($l9)[0] === 'wartet auf Prüfung (privat oder „erst prüfen“)' && vip_kofi_status($l9)[1] === 'warn' && str_contains(vip_kofi_status($l9)[2], 'Freigeben'), 'Status: privat → wartet auf Prüfung mit Hinweis');
+t(str_contains(vip_kofi_status(['c' => 401, 'm' => 'Falsches Token.'])[0], 'falsches Token') && vip_kofi_status(['c' => 200, 'm' => 'Art ignoriert (Tip).'])[0] === 'Art ignoriert'
+  && vip_kofi_status(['c' => 200, 'm' => 'Keine Ko-fi-Liste gewählt.'])[0] === 'keine Liste' && vip_kofi_status(['c' => 200, 'm' => 'OK', 's' => 'msg'])[0] === 'ok', 'Status: falsches Token / Art ignoriert / keine Liste / ok in Klartext');
+t(count(array_filter(vip_kofi_pending(), fn($r) => $r['name'] === 'Privat Pia2')) === 1, 'Liste „wartet auf Prüfung“ enthält den privaten Eintrag');
+$_GET['list'] = 'settings'; ob_start(); admin_vip_view(); $html = ob_get_clean(); unset($_GET['list']);
+t(str_contains($html, 'Wartet auf Prüfung (') && str_contains($html, 'Privat Pia2') && str_contains($html, 'value="vip_entry_approve"') && str_contains($html, 'Ko-fi-Zuordnungen (') && str_contains($html, 'Name zuordnen') && !str_contains($html, $mail), 'Admin-Ansicht: Wartet auf Prüfung mit Freigeben, Zuordnungen, „Name zuordnen“, keine E-Mail');
+$pid = (int)array_values(array_filter(vip_kofi_pending(), fn($r) => $r['name'] === 'Privat Pia2'))[0]['id'];
+admin_vip_post('vip_entry_approve', ['id' => $pid]);
+t(count(array_filter(vip_kofi_pending(), fn($r) => $r['name'] === 'Privat Pia2')) === 0 && str_contains(vip_text(vip_list($km)), 'Privat Pia2'), 'Ein Klick „Freigeben“: Eintrag erscheint in der Welt');
+
+
 // ---------- 9.3: Abzeichen-Farben & Animationen ----------
-t(in_array('vip_styles', db_tables($db), true) && in_array('board_bg', db_columns($db, 'vip_lists'), true) && VIP_SCHEMA === '3', 'Migration 3: Tabelle vip_styles, Spalte vip_lists.board_bg (' . $engine . ')');
+t(in_array('vip_styles', db_tables($db), true) && in_array('board_bg', db_columns($db, 'vip_lists'), true) && VIP_SCHEMA === '4' && in_array('vip_kofi_map', db_tables($db), true) && in_array('kkey', db_columns($db, 'vip_entries'), true), 'Migration 3+4: vip_styles, board_bg, vip_kofi_map, vip_entries.kkey (' . $engine . ')');
 $txt0 = vip_text(vip_list($vip)); $names0 = vip_text(vip_list($vip), 'names');
 $lines0 = array_values(array_filter(explode("\n", $txt0), fn($l) => $l !== '' && $l[0] !== '#'));
 t(!str_contains($txt0, '#@'), 'ohne Abzeichen: Text genau wie bisher (keine neuen Zeilen)');

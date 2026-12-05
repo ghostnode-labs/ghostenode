@@ -6,7 +6,7 @@
 require_once __DIR__ . '/../modules/vip.php';
 
 const VIP_ADMIN_TABS = ['vip' => ['⭐', 'VIP-Listen', 'vip.manage']];
-const VIP_ADMIN_ACTIONS = ['vip_list_save', 'vip_list_delete', 'vip_entry_save', 'vip_entry_delete', 'vip_entry_approve', 'vip_kofi_settings', 'vip_gist_settings', 'vip_gist_sync', 'vip_list_move', 'vip_list_sort', 'vip_entry_move', 'vip_kofi_test', 'vip_kofi_import', 'vip_kofi_log_clear', 'vip_style_save', 'vip_style_delete', 'vip_board_bg'];
+const VIP_ADMIN_ACTIONS = ['vip_list_save', 'vip_list_delete', 'vip_entry_save', 'vip_entry_delete', 'vip_entry_approve', 'vip_kofi_settings', 'vip_gist_settings', 'vip_gist_sync', 'vip_list_move', 'vip_list_sort', 'vip_entry_move', 'vip_kofi_test', 'vip_kofi_import', 'vip_kofi_log_clear', 'vip_kofi_assign', 'vip_kofi_map_delete', 'vip_style_save', 'vip_style_delete', 'vip_board_bg'];
 
 function admin_vip_post(string $act, array $in): string {
     vip_schema();
@@ -32,7 +32,10 @@ function admin_vip_post(string $act, array $in): string {
             vip_entry_save($lid, ['id' => (int)($in['id'] ?? 0), 'name' => (string)($in['name'] ?? ''), 'grp' => (string)($in['grp'] ?? ''), 'note' => (string)($in['note'] ?? ''),
                 'expires' => vip_parse_date((string)($in['expires'] ?? '')), 'status' => $old ? (string)$old['status'] : 'ok', 'source' => $old ? (string)$old['source'] : 'admin']);
             audit('VIP-Eintrag gespeichert', vip_clean_name((string)($in['name'] ?? '')));
-            return $old ? 'Eintrag gespeichert.' : 'Eintrag hinzugefügt.';
+            // Ko-fi-Zuordnung merken: Ko-fi-Eintrag umbenannt, oder von Hand angelegt mit Notiz „Ko-fi: Name“
+            $learned = ($old && vip_kofi_learn_rename($old, (string)($in['name'] ?? ''))) || (!$old && vip_kofi_learn_note((string)($in['note'] ?? ''), (string)($in['name'] ?? '')));
+            if ($learned) audit('VIP-Listen: Ko-fi-Zuordnung gemerkt', vip_clean_name((string)($in['name'] ?? '')));
+            return ($old ? 'Eintrag gespeichert.' : 'Eintrag hinzugefügt.') . ($learned ? ' Ko-fi-Zuordnung gemerkt – spätere Zahlungen landen unter diesem Namen.' : '');
         case 'vip_list_move':
             vip_list_move((int)($in['id'] ?? 0), (int)($in['dir'] ?? 1));
             $_SESSION['vip_list'] = (int)($in['id'] ?? 0);
@@ -61,6 +64,21 @@ function admin_vip_post(string $act, array $in): string {
             $_SESSION['vip_list'] = 'settings';
             set_setting('vip_kofi_log', '[]');
             return 'Protokoll geleert.';
+        case 'vip_kofi_assign':
+            $_SESSION['vip_list'] = 'settings';
+            $log = vip_kofi_log_list();
+            $x = $log[(int)($in['idx'] ?? -1)] ?? null;
+            if (!is_array($x) || (int)($x['t'] ?? 0) !== (int)($in['t'] ?? 0) || (string)($x['k'] ?? '') === '') throw new InvalidArgumentException('Zustellung nicht mehr im Protokoll – bitte neu laden.');
+            $n = vip_kofi_assign((string)$x['k'], (string)($x['f'] ?? $x['n'] ?? ''), (string)($in['vrc'] ?? ''));
+            audit('VIP-Listen: Ko-fi-Name zugeordnet', vip_clean_name((string)($in['vrc'] ?? '')));
+            return 'Zugeordnet: spätere Zahlungen dieses Unterstützers landen unter „' . vip_clean_name((string)($in['vrc'] ?? '')) . '“.' . ($n ? ' ' . $n . ' vorhandener Eintrag umbenannt.' : '');
+        case 'vip_kofi_map_delete':
+            $_SESSION['vip_list'] = 'settings';
+            $k = (string)($in['key'] ?? '');
+            if (!preg_match('/^(?:e:[0-9a-f]{64}|n:.{1,64})$/su', $k)) throw new InvalidArgumentException('Zuordnung nicht gefunden.');
+            vip_kofi_map_delete($k);
+            audit('VIP-Listen: Ko-fi-Zuordnung gelöscht', '');
+            return 'Zuordnung gelöscht.';
         case 'vip_kofi_import':
             $_SESSION['vip_list'] = 'settings';
             $csv = (string)($in['csv'] ?? '');
@@ -328,6 +346,30 @@ function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on,
         . '<div class="vip-actions"><button class="btn btn-gold">Speichern</button>'
         . ($gist_on && $gist_tok !== '' ? '<button class="btn" form="vipSync">🔄 Jetzt abgleichen</button>' : '') . '</div></form>';
 
+    // ---------- Wartet auf Prüfung + Zuordnungen ----------
+    $pend = vip_kofi_pending();
+    echo '<div class="panel' . ($pend ? ' vip-pending' : '') . '"><div class="panel-title"><span>// ⏳ Wartet auf Prüfung (' . count($pend) . ')</span></div>';
+    if (!$pend) echo '<p class="muted small">Nichts offen. Private Ko-fi-Unterstützungen (und alle neuen, wenn „erst prüfen“ an ist) erscheinen hier, bis du sie freigibst – vorher sind sie in der Welt unsichtbar.</p>';
+    else {
+        echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Liste</th><th>Notiz</th><th></th></tr></thead><tbody>';
+        foreach ($pend as $r) echo '<tr><td>' . e((string)$r['name']) . '</td><td>' . e((string)$r['list_title']) . '</td><td class="muted small">' . e((string)$r['note']) . '</td><td class="vip-act">'
+            . vip_form('vip_entry_approve', ['id' => (int)$r['id']]) . '<button class="btn btn-sm btn-gold">✔ Freigeben</button></form>'
+            . vip_form('vip_entry_delete', ['id' => (int)$r['id']], ' onsubmit="return confirm(\'Eintrag entfernen?\')"') . '<button class="btn btn-sm" title="Entfernen">🗑</button></form></td></tr>';
+        echo '</tbody></table></div>';
+    }
+    echo '</div>';
+    $maps = vip_kofi_map_list();
+    echo '<div class="panel"><div class="panel-title"><span>// 🔗 Ko-fi-Zuordnungen (' . count($maps) . ')</span></div>'
+        . '<p class="muted small">Ko-fi-Name → VRChat-Name. Entsteht, wenn du einen Ko-fi-Eintrag in der Liste umbenennst, von Hand einen Eintrag mit der Notiz „Ko-fi: Name“ anlegst oder im Protokoll „Name zuordnen“ drückst. '
+        . 'Spätere Zahlungen derselben Person landen dann unter dem VRChat-Namen (ein „vrc: Name“ in der Nachricht hat Vorrang). Gemerkt wird nur ein Hash der E-Mail, nie die Adresse selbst.</p>';
+    if ($maps) {
+        echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Ko-fi-Name</th><th>VRChat-Name</th><th>erkannt an</th><th></th></tr></thead><tbody>';
+        foreach ($maps as $m) echo '<tr><td>' . e((string)$m['kofi_name']) . '</td><td>' . e((string)$m['vrc_name']) . '</td><td class="muted small">' . (str_starts_with((string)$m['mkey'], 'e:') ? 'E-Mail (Hash)' : 'Ko-fi-Name') . '</td><td>'
+            . vip_form('vip_kofi_map_delete', ['key' => (string)$m['mkey']], ' onsubmit="return confirm(\'Zuordnung löschen?\')"') . '<button class="btn btn-sm" title="Zuordnung löschen">🗑 Löschen</button></form></td></tr>';
+        echo '</tbody></table></div>';
+    } else echo '<p class="muted small">Noch keine Zuordnungen.</p>';
+    echo '</div>';
+
     // ---------- Protokoll + Import ----------
     $log = vip_kofi_log_list();
     echo '<div class="panel"><div class="panel-title"><span>// 📜 Letzte Ko-fi-Zustellungen</span>'
@@ -335,13 +377,20 @@ function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on,
     if (!$log) echo '<p class="muted small">Noch keine Zustellung angekommen. Dann erreicht Ko-fi die Webhook-Adresse nicht: Adresse in Ko-fi prüfen (genau wie oben, mit https), '
         . 'dort „Send Test“ drücken und hier neu laden. „🧪 Verbindung testen“ prüft, ob die Adresse von außen erreichbar ist.</p>';
     else {
-        echo '<div class="tbl-wrap"><table class="tbl vip-log"><thead><tr><th>Zeit</th><th>Ergebnis</th><th>Art</th><th>Name</th></tr></thead><tbody>';
-        foreach ($log as $x) {
-            $c = (int)($x['c'] ?? 0);
-            echo '<tr><td>' . e(date('d.m. H:i:s', (int)($x['t'] ?? 0))) . '</td><td>' . vip_chip($c . ' · ' . e((string)($x['m'] ?? '')), $c === 200 ? 'ok' : ($c === 401 || $c >= 500 ? 'bad' : 'warn')) . '</td>'
-                . '<td>' . e((string)($x['y'] ?? '')) . '</td><td>' . e((string)($x['n'] ?? '')) . '</td></tr>';
+        echo '<div class="tbl-wrap"><table class="tbl vip-log"><thead><tr><th>Zeit</th><th>Ergebnis</th><th>Art</th><th>Name</th><th>Was tun?</th></tr></thead><tbody>';
+        foreach ($log as $i => $x) {
+            [$txt, $lvl, $hint] = vip_kofi_status($x);
+            $assign = '';
+            if ((string)($x['k'] ?? '') !== '' && ($x['s'] ?? '') !== 'msg') {
+                $assign = vip_form('vip_kofi_assign', ['idx' => $i, 't' => (int)($x['t'] ?? 0)], ' class="vip-assign"')
+                    . '<input type="text" name="vrc" maxlength="64" required placeholder="VRChat-Name" aria-label="VRChat-Name zuordnen" value="' . (($x['s'] ?? '') === 'map' ? e((string)($x['n'] ?? '')) : '') . '">'
+                    . '<button class="btn btn-sm" title="merkt: dieser Ko-fi-Unterstützer = dieser VRChat-Name">Name zuordnen</button></form>';
+            }
+            echo '<tr><td>' . e(date('d.m. H:i:s', (int)($x['t'] ?? 0))) . '</td><td>' . vip_chip(e($txt), $lvl) . ' <span class="muted small">(' . (int)($x['c'] ?? 0) . ')</span></td>'
+                . '<td>' . e((string)($x['y'] ?? '')) . '</td><td>' . e((string)($x['n'] ?? '')) . (($x['s'] ?? '') === 'map' ? ' ' . vip_chip('gemerkt', 'ok') : '') . '</td>'
+                . '<td>' . ($hint !== '' ? '<span class="muted small">' . e($hint) . '</span>' : '') . $assign . '</td></tr>';
         }
-        echo '</tbody></table></div><p class="muted small">401 = Token in Ko-fi und hier verschieden · 503 = kein Token eingerichtet · „Art ignoriert“ = Art oben nicht angehakt · „Schon verarbeitet“ = Ko-fi hat doppelt zugestellt.</p>';
+        echo '</tbody></table></div>';
     }
     echo '</div>' . vip_form('vip_kofi_import', [], ' class="panel" enctype="multipart/form-data"') . '<div class="panel-title"><span>// 📥 Frühere Unterstützer importieren</span></div>'
         . '<p class="muted small">Der Webhook meldet nur neue Zahlungen. Ältere holst du so: Ko-fi → Payments/Transactions → „Export CSV“ und hier hochladen. '
