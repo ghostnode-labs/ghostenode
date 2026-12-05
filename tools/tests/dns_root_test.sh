@@ -49,7 +49,7 @@ knotc() { echo "knotc $*" >> "$LOG"
     if [ "$1" = -c ] && [ "${3:-}" = conf-check ] && [ -n "$REAL_KNOTC" ]; then "$REAL_KNOTC" "$@"; return; fi
     return 0; }
 # fremde/eigene Nameserver: Tabelle „SERVER|NAME|TYP“ → Antwortzeilen; NX-Namen → NXDOMAIN; RCODE je Server für fremde Namen
-declare -A ANS NX RCODE; KDIG_LOG=$T/kdig.log; : > "$KDIG_LOG"
+declare -A ANS NX RCODE STATUS NOANS; KDIG_LOG=$T/kdig.log; : > "$KDIG_LOG"
 kdig() {
     local srv="" name="" typ="" short=0 a
     for a in "$@"; do case "$a" in @*) srv=${a#@} ;; +short) short=1 ;; +*|-*) ;; *) if [ -z "$name" ]; then name=$a; else typ=$a; fi ;; esac; done
@@ -57,6 +57,8 @@ kdig() {
     local key="$srv|${name%.}|$typ" st=NOERROR
     [ -n "${NX[$srv|${name%.}]:-}" ] && st=NXDOMAIN
     [[ "$name" == gn-rekursionstest* ]] && st=${RCODE[$srv]:-REFUSED}
+    [ -n "${NOANS[$srv]:-}" ] && return 9                                    # Server antwortet gar nicht
+    [ -n "${STATUS[$srv|${name%.}]:-}" ] && { echo ";; ->>HEADER<<- opcode: QUERY; status: ${STATUS[$srv|${name%.}]}; id: 1"; return 0; }
     if [ "$short" = 1 ]; then [ -n "${ANS[$key]:-}" ] && printf '%s\n' "${ANS[$key]}" | awk '{ $1=""; $2=""; $3=""; $4=""; sub(/^ +/, ""); print }'; return 0; fi
     echo ";; ->>HEADER<<- opcode: QUERY; status: $st; id: 1"
     [ -n "${ANS[$key]:-}" ] && printf '%s\n' "${ANS[$key]}"
@@ -67,6 +69,7 @@ SSH_IN=$T/ssh.in; : > "$SSH_IN"
 ssh() { echo "ssh $*" >> "$LOG"; cat >> "$SSH_IN"; return 0; }
 
 DNS_DIR=$T/etc/dns; DNS_STATE=$T/state; DNS_UPLOAD_DIR=$T/requests; DNS_PAIR_FILE=$T/root/kopplung.txt; DNS_KEY=$T/knot/ghostnode-tsig.conf
+DNS_EXT_KEY=$T/knot/ghostnode-tsig-extern.conf; DNS_EXT_EXPORT=$T/root/dns-extern-tsig.txt
 KNOT_CONF=$T/knot/knot.conf; KNOT_DB=$T/knotdb; KNOT_ZDIR=$T/knotdb/zones; KNOT_RUN=$T/run; KNOT_USER=$(id -un)
 mkdir -p "$T/knot" "$T/root" "$DNS_UPLOAD_DIR"
 printf '# Original aus dem Paket\nserver:\n    rundir: "/run/knot"\n' > "$KNOT_CONF"
@@ -108,7 +111,7 @@ K=$KNOT_CONF
 has "$K" 'listen: \[ 203\.0\.113\.10@53, 2001:db8::10@53 \]' && has "$K" '^    identity: ""$' && has "$K" '^    version: ""$' && has "$K" "^include: \"$DNS_KEY\"\$"
 t $(( $? == 0 )) "knot.conf: nur öffentliche Adressen (systemd-resolved bleibt frei), Kennung/Version verborgen, Schlüssel per include"
 has "$K" '^mod-rrl:$' && has "$K" 'global-module: mod-rrl/gn-rrl' && has "$K" 'rate-limit: 200'; t $(( $? == 0 )) "knot.conf: Antwort-Bremse (mod-rrl) für alle Zonen"
-grep -A4 '^acl:' "$K" | grep -q 'address: \[ 198\.51\.100\.20 \]' && grep -A4 '^acl:' "$K" | grep -q 'key: gn-xfr' && grep -A4 '^acl:' "$K" | grep -q 'action: transfer' && has "$K" 'notify: gn-sekundaer'
+grep -A4 '^acl:' "$K" | grep -q 'address: \[ 198\.51\.100\.20 \]' && grep -A4 '^acl:' "$K" | grep -q 'key: gn-xfr' && grep -A4 '^acl:' "$K" | grep -q 'action: transfer' && has "$K" 'notify: \[ gn-sekundaer \]'
 t $(( $? == 0 )) "knot.conf: Übertragung nur an die IP von ns2 mit Schlüssel, NOTIFY an ns2"
 ! grep -q "$MOCK_SECRET" "$K" "$DNS_CONF" "$T/screen.txt" "$OUT" "$LOG"; t $(( $? == 0 )) "Schlüssel steht nicht in knot.conf, dns.conf, Ausgabe oder Befehlszeilen"
 has "$LOG" "ufw allow 53 comment" && has "$CONF_DIR/backup.d/dns.sh" 'zone-backup \+backupdir' && has "$CONF_DIR/backup.d/dns.sh" 'tar -czf "\$W/dns\.tar\.gz"' || [ ! -d "$CONF_DIR/backup.d" ]
@@ -328,6 +331,76 @@ assert "secret" not in open(sys.argv[1]).read().lower()' "$J"
     is "$(stat -c %a "$J")" "640" "dns.json 0640 (Gruppe der Webseite)"
 fi
 
+# ---- Externe Sekundär-Nameserver (z. B. die des Hosters): Freigabe nur für Transfer-IPs, TSIG optional, NOTIFY an alle, NS-Satz der Zonen
+XL=$DNS_DIR/extern.list; XK=$DNS_EXT_KEY; XE=$DNS_EXT_EXPORT
+cp "$K" "$T/k.before"; cp "$Z" "$T/z.before"
+for bad in 'x;id --ip=192.0.2.53' 'ns1.gn.example --ip=192.0.2.53' 'ns1.hoster.example' 'ns1.hoster.example --ip=1.2.3.4;id' 'ns1.hoster.example --ip=256.1.1.1' \
+           'ns1.hoster.example --ip=10.0.0.0/8' 'ns1.hoster.example --ip=0.0.0.0' 'ns1.hoster.example --ip=::' 'ns1.hoster.example --ip=1.1.1.1,2.2.2.2,3.3.3.3,4.4.4.4,5.5.5.5' \
+           'ns1.hoster.example --ip=a,b' 'ns1.hoster.example --ip=192.0.2.53,' 'ns1.hoster.example --ip=192.0.2.53 --transfer-ip=$(id)' 'ns1.hoster.example --ip=192.0.2.53 --tsig --ohne-tsig' \
+           'ns1.hoster.example --ip=01.2.3.4' 'ns1.hoster.example --ip=2001:db8::g'; do
+    : > "$OUT"; read -r -a w <<<"$bad"; run sekundaer extern add "${w[@]}"; has "$OUT" '^DIE '; t $(( $? == 0 )) "extern add abgelehnt: $bad"
+done
+[ ! -e "$XL" ] && cmp -s "$K" "$T/k.before" && cmp -s "$Z" "$T/z.before" && [ ! -e "$XK" ]; t $(( $? == 0 )) "abgelehnte externe Nameserver ändern nichts (Liste, knot.conf, Zonen, Schlüssel)"
+S0=$(dns_zone_serial "$Z")
+: > "$OUT"; : > "$LOG"; run sekundaer extern add NS1.Hoster.Example. --ip=192.0.2.53,2001:DB8:0::53 --transfer-ip=192.0.2.54 --tsig; is "$?" "0" "extern add mit TSIG $(grep DIE "$OUT")"
+is "$(cat "$XL")" "ns1.hoster.example	192.0.2.53,2001:db8::53	192.0.2.54	tsig" "extern.list: Name klein, IPv6 einheitlich, Transfer-IP, Modus"
+is "$(stat -c %a "$XL")/$(stat -c %a "$XK")/$(stat -c %a "$XE")" "640/640/600" "Rechte: Liste 0640, Schlüssel 0640 (root:knot), Datei für den Anbieter 0600"
+XS=$(sed -n 's/^    secret: //p' "$XK"); [ "${#XS}" -ge 40 ] && [ "$XS" != "$MOCK_SECRET" ] && has "$XK" '^  - id: gn-extern$'; t $(( $? == 0 )) "eigener Schlüssel gn-extern (nicht der von ns2)"
+grep -qF "secret \"$XS\";" "$XE" && grep -qF "Schlüsselname: gn-extern" "$XE" && grep -qF 'Primärer Nameserver (Master): ns1.gn.example  IPv4 203.0.113.10' "$XE"; t $(( $? == 0 )) "Datei für den Anbieter: Master, Schlüsselname, Geheimnis (BIND-Form)"
+! grep -qF "$XS" "$K" "$DNS_CONF" "$XL" "$T/screen.txt" "$OUT" "$LOG" "$KDIG_LOG"; t $(( $? == 0 )) "Schlüssel nie auf dem Bildschirm, in knot.conf, Einstellungen oder Befehlszeilen"
+has "$K" "^include: \"$XK\"\$" && has "$K" '^  - id: gn-ext1-1   # ns1\.hoster\.example \(extern\)$' && grep -A2 'id: gn-ext1-1 ' "$K" | grep -q '^    address: 192\.0\.2\.53@53$' && grep -A2 'id: gn-ext1-1 ' "$K" | grep -q '^    key: gn-extern$'
+t $(( $? == 0 )) "knot.conf: Schlüssel eingebunden, NOTIFY-Ziel je Adresse mit TSIG"
+grep -A1 'id: gn-ext1-2 ' "$K" | grep -q 'address: 2001:db8::53@53' && grep -A1 'id: gn-ext1-3 ' "$K" | grep -q 'address: 192\.0\.2\.54@53'; t $(( $? == 0 )) "knot.conf: NOTIFY an NS-Adressen (v4+v6) und Transfer-Adresse"
+grep -A3 'id: gn-xfr-ext1 ' "$K" | grep -q '^    address: \[ 192\.0\.2\.54 \]$' && grep -A3 'id: gn-xfr-ext1 ' "$K" | grep -q '^    key: gn-extern$' && grep -A3 'id: gn-xfr-ext1 ' "$K" | grep -q '^    action: transfer$'
+t $(( $? == 0 )) "knot.conf: AXFR/IXFR nur von der Transfer-IP und nur mit TSIG"
+is "$(grep -c '^    notify: \[ gn-sekundaer, gn-ext1-1, gn-ext1-2, gn-ext1-3 \]$' "$K")/$(grep -c '^    acl: \[ gn-xfr-sekundaer, gn-xfr-ext1 \]$' "$K")" "2/2" "Vorlagen (unsigniert + DNSSEC): NOTIFY + Freigabe für ns2 und extern"
+has "$Z" '^@	3600	IN	NS	ns1\.hoster\.example\.$' && has "$Z" '^@	3600	IN	NS	ns2\.gn\.example\.$' && [ "$(dns_zone_serial "$Z")" -gt "$S0" ] && ! grep -q 'hoster' <(grep -v 'IN	NS	' "$Z")
+t $(( $? == 0 )) "Zonen: NS-Satz ns1 + ns2 + extern, Serial erhöht, kein Glue für Namen des Anbieters"
+has "$KNOT_ZDIR/take.example.zone" '^@	3600	IN	NS	ns1\.hoster\.example\.$' && ls "$DNS_DIR/sicherung/gn.example.zone."* >/dev/null && has "$LOG" 'kzonecheck -o take\.example'; t $(( $? == 0 )) "alle Zonen neu (kzonecheck, Sicherung wie bei Einträgen)"
+grep -q 'Übertragung (AXFR/IXFR, TCP 53) nur von: 192.0.2.54' "$T/screen.txt" && grep -q "$XE" "$OUT"; t $(( $? == 0 )) "Ausgabe: Freigabe + Ort der Schlüsseldatei (nicht der Schlüssel)"
+: > "$OUT"; run sekundaer extern add ns2.hoster.example --ip=198.51.100.53 --ohne-tsig; is "$?" "0" "extern add ohne TSIG"
+has "$OUT" '^WARN OHNE TSIG' && grep -A3 'id: gn-xfr-ext2 ' "$K" | grep -q 'address: \[ 198\.51\.100\.53 \]' && ! grep -A3 'id: gn-xfr-ext2 ' "$K" | grep -q 'key:' && ! grep -A2 'id: gn-ext2-1 ' "$K" | grep -q 'key:'
+t $(( $? == 0 )) "ohne TSIG: deutliche Warnung, Freigabe nur nach IP"
+: > "$OUT"; run sekundaer extern add ns3.gn.example --ip=192.0.2.99 --ohne-tsig; is "$?" "0" "extern add mit Namen in der eigenen Domain $(grep DIE "$OUT")"
+has "$Z" '^ns3	3600	IN	A	192\.0\.2\.99$' && has "$Z" '^@	3600	IN	NS	ns3\.gn\.example\.$'; t $(( $? == 0 )) "Glue nur für Namen in der eigenen Zone"
+KZ_FAIL=1; cp "$XL" "$T/xl.before"; cp "$K" "$T/k.before"; : > "$OUT"; run sekundaer extern add ns4.hoster.example --ip=192.0.2.44 --ohne-tsig
+has "$OUT" 'DIE Zonenprüfung \(kzonecheck\) mit den neuen Nameservern fehlgeschlagen' && cmp -s "$XL" "$T/xl.before" && cmp -s "$K" "$T/k.before" && ! ls "$DNS_DIR"/.zone.* "$DNS_DIR"/.extern.* >/dev/null 2>&1
+t $(( $? == 0 )) "kzonecheck schlägt fehl → nichts geändert, keine Reste"; KZ_FAIL=0
+( DNS_PEER_IP=""; dns_ns_set | paste -sd' ' - ) > "$T/nsset"; is "$(cat "$T/nsset")" "ns1.gn.example ns1.hoster.example ns2.hoster.example ns3.gn.example" "ohne eigenes ns2: NS-Satz = ns1 + externe"
+( DNS_PEER_IP=""; DNS_EXTLIST=$T/leer; dns_ns_set | paste -sd' ' - ) > "$T/nsset"; is "$(cat "$T/nsset")" "ns1.gn.example ns2.gn.example" "ohne externe: wie bisher ns1 + ns2"
+# pruefen: SOA direkt bei jeder Adresse der externen Nameserver
+ans 192.0.2.53 gn.example SOA "gn.example. 3600 IN SOA ns1.gn.example. hostmaster.gn.example. 2026120503 3600 900 1209600 300"
+ans 2001:db8::53 gn.example SOA "gn.example. 3600 IN SOA ns1.gn.example. hostmaster.gn.example. 2026120502 3600 900 1209600 300"
+STATUS[198.51.100.53|gn.example]=REFUSED; NOANS[192.0.2.99]=1
+: > "$OUT"; FAILS=0; run pruefen gn.example; is "$?" "1" "pruefen mit externen: Fehler, solange einer ablehnt"
+has "$OUT" '^OK extern ns1\.hoster\.example \(192\.0\.2\.53\): Serial 2026120503 – gleich$' && has "$OUT" '^WARN extern ns1\.hoster\.example \(2001:db8::53\): nicht synchron – Serial 2026120502 ≠ 2026120503' \
+  && has "$OUT" '^FAIL extern ns2\.hoster\.example \(198\.51\.100\.53\): lehnt ab \(REFUSED\) für gn\.example' && has "$OUT" '^FAIL extern ns3\.gn\.example \(192\.0\.2\.99\): keine Antwort'
+t $(( $? == 0 )) "pruefen: gleich / nicht synchron / lehnt ab / keine Antwort je Adresse"
+C=$DNS_STATE/check-gn.example.tsv
+grep -q '^step	.*Nameserver der Domain auf ns1\.gn\.example, ns2\.gn\.example, ns1\.hoster\.example, ns2\.hoster\.example, ns3\.gn\.example umstellen' "$C" \
+  && grep -q '^step	.*Glue (Host-Objekt) anlegen: ns3\.gn\.example → 192\.0\.2\.99' "$C" && ! grep -q 'Glue.*hoster\|A-Eintrag.*hoster' "$C" \
+  && grep -q '^step	.*Beim Anbieter von ns2\.hoster\.example, ns3\.gn\.example die Zone gn\.example als Sekundär eintragen lassen (Master 203\.0\.113\.10' "$C"
+t $(( $? == 0 )) "pruefen: Registrar-Schritte mit allen NS-Namen, Glue nur für eigene Namen, Hinweis an den Anbieter"
+has "$OUT" '^WARN Delegation bei example zeigt noch auf: ns1\.gn\.example,ns2\.gn\.example'; t $(( $? == 0 )) "pruefen: Delegation mit dem vollen NS-Satz verglichen"
+run status; grep -q 'Extern:     ns1.hoster.example (192.0.2.53,2001:db8::53, TSIG), ns2.hoster.example (198.51.100.53, nur IP)' "$T/screen.txt" \
+  && grep -q 'gn.example: Serial 2026120503 · ns2: [0-9]* · ns1.hoster.example: 2026120503 ✔ · ns2.hoster.example: lehnt ab (REFUSED) · ns3.gn.example: keine Antwort' "$T/screen.txt"
+t $(( $? == 0 )) "status: externe Nameserver mit Serial-Stand $(grep 'gn.example: Serial' "$T/screen.txt")"
+run sekundaer extern liste; grep -q 'ns1.hoster.example  *192.0.2.53 2001:db8::53  *192.0.2.54  *ja (gn-extern)' "$T/screen.txt" && grep -q "Schlüsseldatei für den Anbieter liegt noch" "$T/screen.txt"; t $(( $? == 0 )) "extern liste"
+if command -v python3 >/dev/null; then
+    dns_export
+    python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); z={x["domain"]:x for x in j["zones"]}; e={x["name"]:x for x in j["extern"]}
+assert e["ns1.hoster.example"] == {"name": "ns1.hoster.example", "ips": ["192.0.2.53", "2001:db8::53"], "xfr": ["192.0.2.54"], "tsig": True}, e
+assert e["ns2.hoster.example"]["tsig"] is False and j["ext_tsig"] is True and j["ext_keyfile"] is True
+assert j["ns_set"] == ["ns1.gn.example", "ns2.gn.example", "ns1.hoster.example", "ns2.hoster.example", "ns3.gn.example"], j["ns_set"]
+assert z["gn.example"]["ext"] == {"ns1.hoster.example": "2026120503", "ns2.hoster.example": "lehnt ab (REFUSED)", "ns3.gn.example": "keine Antwort"}, z["gn.example"]["ext"]
+assert sys.argv[2] not in open(sys.argv[1]).read()' "$DNS_STATE/dns.json" "$XS"
+    t $(( $? == 0 )) "dns.json: externe Nameserver, NS-Satz, Serial-Stand je Zone – ohne Schlüssel"
+fi
+dns_backup_hook_text > "$T/hook.sh"; has "$T/hook.sh" "${XK#/}" && has "$T/hook.sh" "${DNS_DIR#/}"; t $(( $? == 0 )) "Backup-Hook: Schlüssel und Liste der externen Nameserver"
+: > "$OUT"; run sekundaer extern entfernen ns3.gn.example; ! has "$Z" 'ns3' && ! has "$K" 'ns3\.gn\.example'; t $(( $? == 0 )) "extern entfernen: aus Zonen (NS + Glue) und knot.conf"
+: > "$OUT"; run sekundaer extern entfernen ns9.hoster.example; has "$OUT" 'DIE ns9.hoster.example ist nicht als externer Nameserver eingetragen'; t $(( $? == 0 )) "entfernen: unbekannter Name"
+ls "$DNS_DIR/sicherung/extern.list."* >/dev/null 2>&1; t $(( $? == 0 )) "alte Fassung der Liste gesichert"
+
 # ---- Agent (Zentrale → Aufträge): dns_* nur in streng geprüfter Form, Argumente einzeln, nie über eine Shell
 sed -n "/^# ---- 🌐 DNS (eigene Nameserver/,/^# ---- Ende DNS/p" "$SCRIPT" > "$T/agent_dns.py"
 python3 - "$T/agent_dns.py" > "$T/agent.txt" 2>&1 <<'PY2'
@@ -340,8 +413,14 @@ good = [('dns_export', ''), ('dns_sync', ''), ('dns_zone_add', 'gn.example'), ('
         ('dns_takeover', 'gn.example'), ('dns_takeover', 'gn.example spiel7,_minecraft._tcp.atm9'), ('dns_takeover_on', 'gn.example'), ('dns_dnssec', 'gn.example an'),
         ('dns_dnssec', 'gn.example aus'), ('dns_import', 'gn.example 0123456789abcdef'), ('dns_rr_add', 'gn.example|www|A|3600|192.0.2.1'),
         ('dns_rr_add', 'gn.example|@|TXT|600|v=spf1 mx -all'), ('dns_rr_del', 'gn.example|www|A|'), ('dns_rr_del', 'gn.example|www|A|192.0.2.1'),
-        ('dns_rr_edit', 'gn.example|www|A|192.0.2.1|300|192.0.2.2')]
-bad = [('dns_export', 'x'), ('dns_zone_add', 'gn.example;id'), ('dns_zone_add', 'gn.example böse'), ('dns_zone_add', '-x.example'), ('dns_zone_del', 'a b'),
+        ('dns_rr_edit', 'gn.example|www|A|192.0.2.1|300|192.0.2.2'), ('dns_ext_add', 'ns1.hoster.example 192.0.2.53,2001:db8::53 tsig 192.0.2.54'),
+        ('dns_ext_add', 'ns2.hoster.example 198.51.100.53 ohne'), ('dns_ext_del', 'ns1.hoster.example')]
+bad = [('dns_ext_add', 'ns1.hoster.example 192.0.2.53'), ('dns_ext_add', 'ns1.hoster.example 192.0.2.53 tsig;id'), ('dns_ext_add', 'ns1.hoster.example 10.0.0.0/8 tsig'),
+       ('dns_ext_add', 'ns1.hoster.example 0.0.0.0 ohne'), ('dns_ext_add', 'ns1.hoster.example :: ohne'), ('dns_ext_add', 'ns1.hoster.example 2001:DB8::1 ohne'),
+       ('dns_ext_add', 'ns1.hoster.example 2001:db8:0::1 ohne'), ('dns_ext_add', 'ns1.hoster.example 1.2.3.4,1.2.3.4 ohne'), ('dns_ext_add', 'ns1.hoster.example 01.2.3.4 ohne'),
+       ('dns_ext_add', 'ns1.hoster.example 1.1.1.1,2.2.2.2,3.3.3.3,4.4.4.4,5.5.5.5 ohne'), ('dns_ext_add', 'ns1.hoster.example 192.0.2.53 tsig --ip=1.2.3.4'),
+       ('dns_ext_add', 'ns1.hoster.example 192.0.2.53 ja'), ('dns_ext_add', '-x.example 192.0.2.53 ohne'), ('dns_ext_add', 'ns1.hoster.example 192.0.2.53, ohne'),
+       ('dns_ext_del', 'ns1.hoster.example x'), ('dns_ext_del', 'NS1.hoster.example'),('dns_export', 'x'), ('dns_zone_add', 'gn.example;id'), ('dns_zone_add', 'gn.example böse'), ('dns_zone_add', '-x.example'), ('dns_zone_del', 'a b'),
        ('dns_dnssec', 'gn.example an --ja'), ('dns_takeover', 'gn.example $(id)'), ('dns_takeover', 'gn.example @'), ('dns_import', 'gn.example ../../etc'),
        ('dns_rr_add', 'gn.example|www|PTR|3600|x.'), ('dns_rr_add', 'gn.example|www|A|30|192.0.2.1'), ('dns_rr_add', 'gn.example|w w|A|3600|1.2.3.4'),
        ('dns_rr_add', 'gn.example|www|TXT|3600|-all'), ('dns_rr_add', 'gn.example|www|TXT|3600|a"b'), ('dns_rr_add', 'gn.example|www|TXT|3600|a\\b'),
@@ -357,13 +436,17 @@ t $(( $? == 0 )) "Agent: Eintrag als einzelne Argumente (Wert mit Leerzeichen bl
 has "$T/agent.txt" '^GOOD dns_dnssec \[.*"dnssec", "aus", "--ja", "--", "gn.example"\]$' && has "$T/agent.txt" '^GOOD dns_import \[.*"import", "--web-datei=0123456789abcdef", "--", "gn.example"\]$' \
   && has "$T/agent.txt" '^GOOD dns_takeover \[.*"uebernehmen", "--namen=spiel7,_minecraft._tcp.atm9", "--", "gn.example"\]$' && has "$T/agent.txt" '^GOOD dns_rr_edit \[.*"aendern", "--ttl=300", "--", "gn.example", "www", "A", "192.0.2.1", "192.0.2.2"\]$'
 t $(( $? == 0 )) "Agent: DNSSEC aus, Import, Übernahme, Ändern"
+has "$T/agent.txt" '^GOOD dns_ext_add \[.*"dns", "sekundaer", "extern", "add", "--ip=192.0.2.53,2001:db8::53", "--transfer-ip=192.0.2.54", "--tsig", "--", "ns1.hoster.example"\]$' \
+  && has "$T/agent.txt" '^GOOD dns_ext_add \[.*"add", "--ip=198.51.100.53", "--ohne-tsig", "--", "ns2.hoster.example"\]$' && has "$T/agent.txt" '^GOOD dns_ext_del \[.*"extern", "entfernen", "--", "ns1.hoster.example"\]$'
+t $(( $? == 0 )) "Agent: externe Nameserver als einzelne Argumente (Name nach „--“)"
+sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$SCRIPT" | grep -q "'dns_ext_add', 'dns_ext_del'"; t $(( $? == 0 )) "Agent: dns_ext_add/dns_ext_del nur für Superuser (mit Geräte-Freigabe, falls eingerichtet)"
 has "$T/agent.txt" '^BADALL True \[\]$' && has "$T/agent.txt" '^OTHER True$'; t $(( $? == 0 )) "Agent: ungültige/eingeschleuste DNS-Aufträge abgelehnt, andere Aufträge unberührt"
 grep -q "special = dns_action(act, arg) or special_action(act, arg)" "$SCRIPT" && grep -q "out\['dns'\] = dn" "$SCRIPT" && grep -q "try: dns_tick()" "$SCRIPT"; t $(( $? == 0 )) "Agent: Aufträge, Status (dns.json) und Export alle 10 Minuten eingehängt"
 
 # ---- Status, Hilfe, remove
 ans 198.51.100.20 gn.example SOA "gn.example. 3600 IN SOA ns1.gn.example. hostmaster.gn.example. 2026120503 3600 900 1209600 300"
 run status; grep -q 'Rolle: Primär (ns1)' "$T/screen.txt" && grep -q 'gn.example: Serial 2026120503 · ns2: 2026120503 ✔' "$T/screen.txt"; t $(( $? == 0 )) "status: Rolle, Serial ns1/ns2"
-run hilfe; grep -q 'sekundaer einrichten --datei' "$T/screen.txt"; t $(( $? == 0 )) "hilfe"
+run hilfe; grep -q 'sekundaer einrichten --datei' "$T/screen.txt" && grep -q 'sekundaer extern add NAME --ip=IP\[,IP\] \[--transfer-ip=IP\[,IP\]\] \[--tsig|--ohne-tsig\]' "$T/screen.txt" && grep -q 'sekundaer extern entfernen NAME | liste' "$T/screen.txt"; t $(( $? == 0 )) "hilfe (mit externen Nameservern)"
 : > "$OUT"; run remove; ls "$DNS_DIR"/entfernt-*.tar.gz >/dev/null 2>&1 && ls "$DNS_DIR"/dns.conf.entfernt-* >/dev/null 2>&1 && [ -f "$KNOT_ZDIR/gn.example.zone" ] && [ -f "$DNS_KEY" ] && ! dns_installed
 t $(( $? == 0 )) "remove: Knot aus, Zonen + Schlüssel bleiben (plus Kopie)"
 is "$(stat -c %a "$(ls "$DNS_DIR"/entfernt-*.tar.gz | head -1)")" "600" "Kopie beim Entfernen 0600"
@@ -372,6 +455,10 @@ is "$(stat -c %a "$(ls "$DNS_DIR"/entfernt-*.tar.gz | head -1)")" "600" "Kopie b
 grep -q '^    dns|nameserver) cmd_dns ;;' "$SCRIPT" && grep -q 'case "$CMD" in dns|nameserver) continue ;; esac' "$SCRIPT" && grep -q 'if dns_installed; then ( dns_update ) || warn' "$SCRIPT" \
   && grep -q 'mastodon login dns usedb' "$SCRIPT" && grep -q '"53 DNS (Knot)"' "$SCRIPT" && grep -q "ufw allow 53 comment 'DNS (Knot)'" "$SCRIPT" && grep -q '^  dns \[status|install' "$SCRIPT"
 t $(( $? == 0 )) "Hauptskript: Befehl, Parser, Update, Vervollständigung, Firewall (geschützter Port), Hilfe"
+grep -q 'compgen -W "kopplung verbinden einrichten zonen-sync extern"' "$SCRIPT" && grep -q 'compgen -W "add entfernen liste"' "$SCRIPT" && grep -q 'compgen -W "--ip= --transfer-ip= --tsig --ohne-tsig"' "$SCRIPT" \
+  && grep -q 'Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“' "$SCRIPT"
+t $(( $? == 0 )) "Vervollständigung + Hilfe: sekundaer extern add|entfernen|liste"
+[ "$(grep -c 'dns_ext_secret' "$SCRIPT")" = 3 ]; t $(( $? == 0 )) "Schlüssel für externe Nameserver wird nur in dns_ext_export (Datei 0600) gelesen"
 [ "$(grep -c 'dns_key_secret' "$SCRIPT")" = 2 ] && grep -q '^    printf "DNS_TSIG_SECRET=.%s.\\n" "$(dns_key_secret)"$' "$SCRIPT"; t $(( $? == 0 )) "Schlüssel wird nur in dns_pair_text (Datei/ssh-stdin) gelesen"
 grep -q 'mcow_dns_records "$d" "$sel" "$txt"' "$SCRIPT"; t $(( $? == 0 )) "Mailcow-Einträge aus einer Quelle (mcow_dns_records)"
 
@@ -382,6 +469,7 @@ if [ -n "$REAL_KNOTD" ] && [ -n "$REAL_KDIG" ] && [ "$(id -u)" = 0 ]; then
     real() {   # real ROLLE ORDNER PORT PEER-PORT
         DNS_ROLE=$1; KNOT_CONF=$2/knot.conf; KNOT_DB=$2/db; KNOT_ZDIR=$2/db/zones; KNOT_RUN=$2; KNOT_LISTEN="127.0.0.1@$3"; DNS_DIR=$2/dns
         DNS_CONF=$DNS_DIR/dns.conf; DNS_ZLIST=$DNS_DIR/zonen.list; DNS_SECLIST=$DNS_DIR/dnssec.list; DNS_RR_DIR=$DNS_DIR/zonen; DNS_BAK=$DNS_DIR/sicherung; DNS_PREV=$DNS_DIR/vorschau
+        DNS_EXTLIST=$DNS_DIR/extern.list; DNS_EXT_KEY=$RK/tsig-extern.conf
         DNS_KEY=$RK/tsig.conf; DNS_PEER_IP=127.0.0.1; DNS_PEER_IP6=""; DNS_IP4=127.0.0.1; DNS_IP6=""; DNS_NS1=ns1.real.example; DNS_NS2=ns2.real.example
         mkdir -p "$KNOT_ZDIR" "$DNS_RR_DIR" "$DNS_BAK"
     }
@@ -425,6 +513,53 @@ if [ -n "$REAL_KNOTD" ] && [ -n "$REAL_KDIG" ] && [ "$(id -u)" = 0 ]; then
     ! command kdig @127.0.0.1 -p $RP1 +dnssec real.example SOA 2>/dev/null | grep -q RRSIG && [ "$(command kdig @127.0.0.1 -p $RP1 +short www.real.example A)" = 192.0.2.1 ]
     t $(( $? == 0 )) "echtes Knot: DNSSEC aus – Zone wieder unsigniert, Einträge bleiben"
     pkill -f "knotd -c $RK/" 2>/dev/null
+    # Externer Sekundär (wie beim Hoster): eigener knotd auf 127.0.0.2, holt die Zone von 127.0.0.3 aus („via“ = Transfer-Adresse ≠ NS-Adresse).
+    # Primär ohne eigenes ns2, nur mit dem externen Eintrag – erst nur nach IP, dann mit TSIG gn-extern.
+    RP3=$((RP2 + 1)); RP4=$((RP2 + 2)); X=$RK/x; mkdir -p "$X/db"
+    real primaer "$RK/q" "$RP3"; DNS_PEER_IP=""; printf 'ext.example\n' > "$DNS_ZLIST"; : > "$DNS_SECLIST"
+    printf 'ns1.ext.example\t127.0.0.2\t127.0.0.3\tohne\n' > "$DNS_EXTLIST"
+    printf 'www\t3600\tA\t192.0.2.1\n' > "$T/ext.rr"; dns_commit ext.example "$T/ext.rr"; RC1=$?
+    has "$KNOT_ZDIR/ext.example.zone" '^@	3600	IN	NS	ns1\.ext\.example\.$' && has "$KNOT_ZDIR/ext.example.zone" '^@	3600	IN	NS	ns1\.real\.example\.$' && ! has "$KNOT_ZDIR/ext.example.zone" 'ns2\.real'
+    t $(( RC1 == 0 && $? == 0 )) "echtes Knot extern: Zone mit ns1 + externem NS (ohne eigenes ns2) besteht kzonecheck"
+    extconf() { dns_knot_text | sed "s/address: 127\\.0\\.0\\.2@53/address: 127.0.0.2@$RP4/; s/address: 127\\.0\\.0\\.3@53/address: 127.0.0.3@$RP4/" > "$KNOT_CONF"; knotc -c "$KNOT_CONF" conf-check >/dev/null 2>&1; }
+    extconf; t $(( $? == 0 )) "echtes Knot extern: knot.conf (NOTIFY je Adresse, Freigabe nur nach IP) gültig"
+    provider() {   # provider [KEY] – Konfiguration „beim Anbieter“ (von Hand, wie sie der Anbieter hätte)
+        { printf 'server:\n    rundir: "%s"\n    listen: 127.0.0.2@%s\n' "$X" "$RP4"
+          [ -n "${1:-}" ] && printf 'include: "%s"\n' "$DNS_EXT_KEY"
+          printf 'remote:\n  - id: gn\n    address: 127.0.0.1@%s\n    via: 127.0.0.3\n%s' "$RP3" "${1:+    key: $1
+}"
+          printf 'acl:\n  - id: vom-gn\n    address: 127.0.0.0/8\n    action: notify\n%s' "${1:+    key: $1
+}"
+          printf 'template:\n  - id: default\n    storage: "%s/db"\n    master: gn\n    acl: vom-gn\n\nzone:\n  - domain: ext.example\n' "$X"; } > "$X/knot.conf"
+        printf 'database:\n    storage: "%s/db"\n' "$X" >> "$X/knot.conf"
+    }
+    provider; knotd -c "$KNOT_CONF" > "$RK/q.log" 2>&1 & knotd -c "$X/knot.conf" > "$RK/x.log" 2>&1 &
+    i=0; until [ "$(command kdig @127.0.0.2 -p $RP4 +short www.ext.example A 2>/dev/null)" ] || [ $i -ge 40 ]; do command sleep 0.25; i=$((i + 1)); done
+    is "$(command kdig @127.0.0.2 -p $RP4 +short www.ext.example A 2>/dev/null)" "192.0.2.1" "echtes Knot extern: Anbieter holt die Zone von der Transfer-IP (ohne TSIG)"
+    command kdig -b 127.0.0.3 @127.0.0.1 -p $RP3 +time=2 ext.example AXFR 2>/dev/null | grep -q '192\.0\.2\.1'; t $(( $? == 0 )) "echtes Knot extern: AXFR von der Transfer-IP erlaubt"
+    ! command kdig -b 127.0.0.1 @127.0.0.1 -p $RP3 +time=2 ext.example AXFR 2>/dev/null | grep -q '192\.0\.2\.1' && ! command kdig -b 127.0.0.4 @127.0.0.1 -p $RP3 +time=2 ext.example AXFR 2>/dev/null | grep -q '192\.0\.2\.1' \
+      && ! command kdig -b 127.0.0.2 @127.0.0.1 -p $RP3 +time=2 ext.example AXFR 2>/dev/null | grep -q '192\.0\.2\.1'
+    t $(( $? == 0 )) "echtes Knot extern: AXFR von anderen Adressen (auch der NS-Adresse selbst) verweigert"
+    printf 'neu\t3600\tA\t192.0.2.2\n' >> "$T/ext.rr"; dns_commit ext.example "$T/ext.rr"; knotc -c "$KNOT_CONF" zone-reload ext.example >/dev/null 2>&1
+    i=0; until [ "$(command kdig @127.0.0.2 -p $RP4 +short neu.ext.example A 2>/dev/null)" ] || [ $i -ge 40 ]; do command sleep 0.25; i=$((i + 1)); done
+    is "$(command kdig @127.0.0.2 -p $RP4 +short neu.ext.example A 2>/dev/null)" "192.0.2.2" "echtes Knot extern: NOTIFY gesendet – Änderung kommt sofort an (Auffrischung erst nach 3600 s)"
+    dns_kdig() { command kdig -p "$RP4" "$@"; }
+    is "$(dns_ext_soa 127.0.0.2 ext.example)" "$(dns_zone_serial "$KNOT_ZDIR/ext.example.zone")" "echtes Knot extern: Serial direkt beim externen NS gelesen"
+    is "$(dns_ext_soa 127.0.0.2 nichtda.example)" "lehnt ab (REFUSED)" "echtes Knot extern: Zone dort nicht eingerichtet → „lehnt ab“"
+    dns_kdig() { command kdig -p 9 "$@"; }; is "$(dns_ext_soa 127.0.0.2 ext.example)" "keine Antwort" "echtes Knot extern: nicht erreichbar → „keine Antwort“"
+    dns_kdig() { kdig "$@"; }
+    # mit TSIG: ohne Schlüssel verweigert (auch von der Transfer-IP), mit Schlüssel erlaubt; NOTIFY/Übertragung mit Schlüssel
+    dns_ext_key_gen; printf 'ns1.ext.example\t127.0.0.2\t127.0.0.3\ttsig\n' > "$DNS_EXTLIST"; extconf; RC=$?; knotc -c "$KNOT_CONF" reload >/dev/null 2>&1; command sleep 0.5
+    has "$KNOT_CONF" "^include: \"$DNS_EXT_KEY\"\$"; t $(( RC == 0 && $? == 0 )) "echtes Knot extern: knot.conf mit TSIG gültig"
+    XS=$(dns_ext_secret)
+    ! command kdig -b 127.0.0.3 @127.0.0.1 -p $RP3 +time=2 ext.example AXFR 2>/dev/null | grep -q '192\.0\.2\.1'; t $(( $? == 0 )) "echtes Knot extern (TSIG): AXFR ohne Schlüssel verweigert"
+    command kdig -b 127.0.0.3 -y "hmac-sha256:gn-extern:$XS" @127.0.0.1 -p $RP3 +time=2 ext.example AXFR 2>/dev/null | grep -q '192\.0\.2\.1'; t $(( $? == 0 )) "echtes Knot extern (TSIG): AXFR mit Schlüssel von der Transfer-IP erlaubt"
+    ! command kdig -b 127.0.0.4 -y "hmac-sha256:gn-extern:$XS" @127.0.0.1 -p $RP3 +time=2 ext.example AXFR 2>/dev/null | grep -q '192\.0\.2\.1'; t $(( $? == 0 )) "echtes Knot extern (TSIG): mit Schlüssel, aber fremder Adresse verweigert"
+    pkill -f "knotd -c $X/" 2>/dev/null; command sleep 0.5; provider gn-extern; knotd -c "$X/knot.conf" > "$RK/x2.log" 2>&1 & command sleep 1
+    printf 'tsig\t3600\tA\t192.0.2.3\n' >> "$T/ext.rr"; dns_commit ext.example "$T/ext.rr"; knotc -c "$KNOT_CONF" zone-reload ext.example >/dev/null 2>&1
+    i=0; until [ "$(command kdig @127.0.0.2 -p $RP4 +short tsig.ext.example A 2>/dev/null)" ] || [ $i -ge 40 ]; do command sleep 0.25; i=$((i + 1)); done
+    is "$(command kdig @127.0.0.2 -p $RP4 +short tsig.ext.example A 2>/dev/null)" "192.0.2.3" "echtes Knot extern (TSIG): NOTIFY + IXFR mit Schlüssel kommen an"
+    pkill -f "knotd -c $X/" 2>/dev/null; pkill -f "knotd -c $RK/q/" 2>/dev/null
 else
     echo "dns_root_test: echtes Knot übersprungen (knotd/kdig fehlen oder nicht root)"
 fi
