@@ -28,7 +28,8 @@ Superuser). Dieses Dokument ist keine Rechtsberatung; wo etwas nicht geprüft we
 | **Bot: RSS-Auto-Posts** | `node_discord/website.js` (`rssParse`, `runAutoposts`), `netsafe.js` | Jede Person mit Recht trägt eine Feed-Adresse ein; eigener RSS/Atom-Leser, Abruf über `safeFetch` (keine internen Adressen). Reddit kommt heute nur über den öffentlichen Pulse-RSS-Ausgang der Webseite in den Bot. Kein `/reddit`, kein X. |
 | **Bot: Bilder und 🔞** | `website.js` (`/bild`, 🔞 ***), `adult.js` | Bilder holt nicht der Bot, sondern die Webseite (`siteCall('img_random')` → `inc/modules/botapi.php` → `inc/modules/nsfw.php`). Alles 18+ läuft durch das eine Tor in `adult.js` (Not-Aus der Webseite, Server-Schalter, altersbeschränkter Kanal, Verified 18+). |
 | **Webseite: Bild-Quellen** | `inc/modules/nsfw.php` | Anbieterliste (e621/e926, Danbooru, Gelbooru, Rule34, Yande.re, Konachan, waifu.im, waifu.pics, Iwara). Iwara ist das Vorbild für „Grauzone – nur Besitzerin“. |
-| **Webseite: Bild-Quelle „Reddit“ (9.7)** | `inc/modules/nsfwreddit.php`, `nsfw.php` | Nur Besitzerin (Superuser-Sitzung, Besitzerin-Schlüssel): `GET /v1/reddit/bulk/<subreddit>/<sort>?limit=100[&nsfw=1]` je Subreddit aus der eigenen Liste (Einstellung `nsfw_reddit_<uid>`), Seiten werden auf der Webseite geschnitten, kein Zwischenspeicher auf der Webseite; nur Vorschaubild + Link, Bilder nur von `i.redd.it`, `preview.redd.it`, `external-preview.redd.it`, `i.imgur.com`; Not-Aus ⇒ nichts; nie Bot/Discord. Tests: `tools/tests/nsfw_reddit_test.php` |
+| **Webseite: Bild-Quelle „Reddit“ (9.7)** | `inc/modules/nsfwreddit.php`, `nsfw.php` | `GET /v1/reddit/bulk/<subreddit>/<sort>?limit=100[&nsfw=1]` je Subreddit aus der eigenen Liste (Einstellung `nsfw_reddit_<uid>`), Seiten werden auf der Webseite geschnitten, kein Zwischenspeicher auf der Webseite; Freigabe wie unten (9.8); Not-Aus ⇒ nichts; nie Bot/Discord. Tests: `tools/tests/nsfw_reddit_test.php` |
+| **Webseite: Quellen „RedGIFs“ und „X“ (9.8)** | `inc/modules/nsfwsocial.php`, `nsfwredgifs.php`, `nsfwx.php`, `nsfw.php` | 🔞 *** – Freigabe je Quelle aus `GET /v1/providers` (`access`), Besitzerin mit ihrem Schlüssel, alle anderen nur bei `alle` mit dem normalen Schlüssel; Medien nur von genau erlaubten Rechnern direkt vom Anbieter, CSP `media-src` nur für diese. Tests: `tools/tests/nsfw_redgifs_test.php`, `nsfw_x_test.php`, `nsfw_social_page_test.php` |
 | **Mastodon** | Rolle `social` (`# >>> gn-mastodon` im Root-Script) | Eigener Server `social.<domain>` (Container, nur `127.0.0.1:18095/18096`, außen nginx). Die Webseite spricht zusätzlich selbst ActivityPub (`ap.php`, `fed.php`). |
 | **Dienste auf dem Root-Server** | `server/ghostnode-root.sh` | Node-Dienste (Bot, `nexus-live`, `hyperate-relay`) laufen als systemd-Units aus `write_unit` (eigener Systembenutzer je Dienst, Code root-eigen, `ProtectSystem=strict`), nur auf `127.0.0.1` (Ports 18091–18098), nginx ist der einzige Weg nach außen. Geheimnisse in `/etc/ghostnode/*.env` (0600/0640), nie im Git. Node.js 22 (NodeSource). Optionale Rollen als herauslösbare Blöcke `# >>> gn-…` mit eigener Mock-Testdatei. |
 | **Webseite ↔ Bot** | `node_discord/siteapi.js`, `botapi.php`, `inc/modules/botlink.php` | Beide Richtungen signiert: HMAC-SHA256 über den rohen JSON-Text, Schlüssel aus `BOT_SSO_SECRET` abgeleitet (`botapi-v1` / `siteapi-v1`), Zeitstempel ± 120 s, Einmal-Nummer. Der 18+-Not-Aus ist die Einstellung `discord_nsfw_off` (`botlink_nsfw_set`). |
@@ -114,6 +115,15 @@ Umgehen (Proxys, wechselnde Kennungen/Adressen) wäre das Unterlaufen einer tech
 | Inoffiziell (interne GraphQL-Schnittstelle, Gast-Token, Nitter-Instanzen, Konto-Cookies) | Die Nutzungsbedingungen verbieten Crawlen/Scrapen ohne schriftliche Zustimmung und enthalten eine Vertragsstrafe (15 000 $ je 1 000 000 abgerufene Beiträge in 24 Stunden) – `x.com/en/tos` war nicht abrufbar (402), Angaben aus Sekundärquellen (Knight Institute, The Register). Fast alles liegt hinter einer Anmeldung; ohne Konto geht kaum etwas, mit Konto riskiert man die Sperre des Kontos. Öffentlich sichtbare Daten abzurufen ist nach unserem Verständnis in Deutschland nicht strafbar, solange keine Zugangssicherung überwunden wird (§ 202a StGB) – das Umgehen der Anmeldeschranke oder technischer Sperren wäre genau das. → **Grauzone (nur Besitzerin)** für das, was ohne Anmeldung öffentlich ist; alles mit Umgehung **nicht**. Im MVP **nicht gebaut**: es gibt derzeit keinen sauberen, stabilen Weg (Abschnitt 7). |
 | Kostenlose offizielle Alternative | oEmbed (`publish.x.com/oembed?url=…`, dokumentiert, ohne Schlüssel): liefert zu **einer** Beitragsadresse Autor und Einbett-HTML. Reicht für „Link schön anzeigen“, nicht für Feeds. Für Phase 2 vorgemerkt. |
 
+### 3.2a X über FxTwitter (9.8)
+
+| Punkt | Stand |
+|---|---|
+| Zugang | `api.fxtwitter.com` – öffentliche JSON-API des MIT-Projekts FxEmbed (`github.com/FxEmbed/FxEmbed`, Doku `docs.fxembed.com`), ohne Anmeldung, ohne Schlüssel. Wege: `/2/profile/<name>`, `/2/profile/<name>/statuses?count=&cursor=`, `/2/profile/<name>/media`, `/2/status/<id>`; `/2/search` antwortet 503 (abgeschaltet) → keine Suche. Antwortform am 2026-12-05 einmal für ein öffentliches, jugendfreies Konto geprüft. |
+| Medien | Fotos `pbs.twimg.com`, Videos/GIFs `video.twimg.com` (mp4 und HLS). |
+| 18+ | Feld `possibly_sensitive`; fehlt es, gilt der Beitrag als 18+. Ob 18+-Medien überhaupt geliefert werden, ist **unklar** (nicht prüfbar). |
+| **Einstufung** | **Grauzone** (Dritter, der X ohne offizielle API ausliest). Anbieter `fxtwitter`, Vorgabe `besitzerin`; `alle` nur auf ausdrücklichen Wunsch der Besitzerin. |
+
 ### 3.3 Pixiv
 
 | Punkt | Stand |
@@ -156,6 +166,16 @@ Umgehen (Proxys, wechselnde Kennungen/Adressen) wäre das Unterlaufen einer tech
 | 18+ | `contentDetails.contentRating.ytRating = ytAgeRestricted` → `nsfw`. Im Feed-Modus ohne Schlüssel nicht erkennbar (`nsfw_known: false`). |
 | **Einstufung** | **offiziell (für alle)**. |
 
+### 3.6a RedGIFs (9.8)
+
+| Punkt | Stand |
+|---|---|
+| Zugang | Offizielle API `api.redgifs.com` mit vorläufigem Schlüssel (`GET /v2/auth/temporary`, ohne Konto). Der Schlüssel gilt nur für dieselbe Absender-Adresse und denselben User-Agent (sonst 401 „WrongSender“) – er bleibt im Dienst (24 h, Erneuerung nach 20 h und bei 401). Wege: `/v2/gifs/search` (Sortierung `trending`, `top`, `top7`, `top28`, `latest`; Art `g`/`i`; Seiten), `/v2/users/<name>/search` (`new`, `top`), `/v1/users/<name>`, `/v2/gifs/<id>`, `/v1/tags`, `/v2/search/suggest`. Gelesen zur Orientierung: Python-Bibliothek „redgifs“ von scrazzz (MIT, v2.4.0) und die API-Beschreibung von RedGIFs; eigene Umsetzung. |
+| Medien | `media.redgifs.com` (CDN77). Prüfung 2026-12-05: ohne Referer 206, mit fremdem Referer 403 → die Galerie sendet keinen Referer (`<meta name="referrer" content="no-referrer">`), lädt direkt vom CDN, nie über den Server. |
+| Werbung | `boosted_gifs`, `promoted_gifs` und Einträge mit `cta`/`promoted` werden verworfen. |
+| Bedingungen | Die Nutzungsbedingungen (`redgifs.com/terms`) ließen sich nur als Skript-Seite abrufen, der Text war nicht lesbar – **unklar**, ob Einbetten/Direktabspielen ausdrücklich erlaubt ist. |
+| **Einstufung** | **offiziell** (öffentliche API). Anbieter `redgifs`, Vorgabe `alle`; nur 🔞 ***. |
+
 ### 3.7 Übersicht
 
 | Anbieter | Weg | Einstufung | Im MVP |
@@ -167,9 +187,12 @@ Umgehen (Proxys, wechselnde Kennungen/Adressen) wäre das Unterlaufen einer tech
 | Mastodon | REST je Instanz | offiziell (für alle) | gebaut |
 | YouTube | Data API v3 / Kanal-Feed | offiziell (für alle) | gebaut |
 | X | API v2, Bezahlen nach Verbrauch | offiziell (für alle), kostet | gebaut, aus ohne Token, Tagesbudget |
-| X | inoffiziell ohne Anmeldung | Grauzone (nur Besitzerin) | nicht gebaut (kein sauberer Weg) |
+| X | FxTwitter (Dritter, ohne Anmeldung) | Grauzone | gebaut (9.8), Vorgabe `besitzerin` |
+| X | andere inoffizielle Wege (Gast-Token, Nitter, Konto-Cookies) | nicht | – |
 | X | mit Umgehung von Sperren/Anmeldung | nicht | – |
 | Pixiv | App-Schnittstelle mit eigenem Konto | Grauzone (nur Besitzerin) | Platzhalter (`501`) |
+| RedGIFs | offizielle API, vorläufiger Schlüssel | offiziell | gebaut (9.8), Vorgabe `alle` |
+| Reddit | Arctic Shift (Archiv eines Dritten) | Grauzone | gebaut (9.7), Vorgabe `besitzerin`, `alle` möglich |
 | Pixiv | Werke sammeln/spiegeln, Bild-Proxy | nicht | – |
 
 ---
@@ -335,6 +358,27 @@ Betrieb: `ghostnode webcache arcticshift an|aus|status`, `ghostnode webcache red
 | `OWNER` | `read,adult,grauzone,admin` | Webseite **nur** in Superuser-Sitzungen (`sv_is_superuser`) – nie Bot, nie App |
 
 - Zugangsdaten der Plattformen stehen nur in `socialapi.env` und verlassen den Dienst nie (nicht in Antworten, Protokollen, `status`).
+
+#### Freigabe je Quelle (9.8)
+
+Ein Befehl für jede schaltbare Quelle: `ghostnode socialapi <quelle> an|aus|besitzerin|alle|status`. Die Tabelle `SA_SOURCES` im
+Root-Script (Block `gn-socialapi-quellen`) steuert Hilfe, Tab-Vervollständigung und Prüfung – eine neue Quelle ist eine Zeile.
+
+| Quelle | Variable | Vorgabe / „an“ | „alle“ möglich |
+|---|---|---|---|
+| `arcticshift` | `SOCIALAPI_ARCTICSHIFT` | besitzerin | ja |
+| `fxtwitter` | `SOCIALAPI_FXTWITTER` | besitzerin | ja |
+| `redgifs` | `SOCIALAPI_REDGIFS` | alle | ja |
+| `pixiv` | `SOCIALAPI_PIXIV` (alt: `SOCIALAPI_GREY_PIXIV=1` ⇒ besitzerin) | aus / besitzerin | nein |
+| `openrss`, `reddit-direkt`, `reddit-app`, `redditapis` | wie bisher | wie bisher | nein (Entscheidung der Besitzerin) |
+
+- Dienst: `status().access` je Anbieter (`aus` | `besitzerin` | `alle`), sichtbar in `/v1/status` und `/v1/providers`.
+  `besitzerin` ⇒ nur Schlüssel mit Recht `grauzone`; `alle` ⇒ jeder Schlüssel mit `read` (18+ wie immer nur mit `adult`, `adult=1`, ohne Not-Aus).
+  Die Freigabe steht in jedem Schlüssel des Zwischenspeichers – Ergebnisse aus `besitzerin` werden nie unter `alle` ausgeliefert.
+- Webseite (`inc/modules/nsfwsocial.php`): Not-Aus ⇒ aus für alle; Besitzerin (Superuser) ⇒ an, mit ihrem Schlüssel; alle anderen nur bei
+  `alle` und nach dem 18+-Tor der Galerie, immer mit dem normalen Schlüssel. Kein Zwischenspeicher auf der Webseite; nie Bot/Discord/gespeicherte Suchen.
+- Root-Extras (nur Text und Links, nie Downloads, Besitzerin-Schlüssel nur über stdin): `ghostnode socialapi redgifs suche <text>
+  [--sort=] [--seite=] | creator <name> | tags | gif <id|adresse>`, `ghostnode socialapi fxtwitter konto <name> | post <id> [--nsfw]`.
 
 ### 4.6 🔞
 

@@ -18,6 +18,16 @@ if (!botsso_verified18(current_user())) {   // 9.4: Recht + Klick reichen nicht 
 }
 $uid = nsfw_uid();
 $age_ok = setting('nsfw_age_' . $uid, '') !== '';
+// 9.8: Videos/GIFs der Galerie nur von genau diesen Rechnern (direkt vom Anbieter, nie über diesen Server). Grund-CSP der Seite bleibt;
+// media-src ergänzt: eigene Seite (Bild-Proxy), blob: (hls.js/MSE), die Quellen mit eigenen Videos (e621, Danbooru, Gelbooru, Rule34, Iwara)
+// und die Social-API-Rechner aus nsfwsocial.php.
+require_once __DIR__ . '/inc/modules/nsfwsocial.php';
+if (PHP_SAPI !== 'cli' && !headers_sent()) {
+    $mh = ["'self'", 'blob:'];
+    foreach (['e621.net', 'e926.net', 'donmai.us', 'gelbooru.com', 'rule34.xxx', 'iwara.tv'] as $h) { $mh[] = 'https://' . $h; $mh[] = 'https://*.' . $h; }
+    foreach (nsfw_social_media_hosts() as $h) $mh[] = 'https://' . $h;
+    header('Content-Security-Policy: ' . WEBSEC_CSP_BASE . '; media-src ' . implode(' ', array_unique($mh)));
+}
 
 if (isset($_GET['img'])) {
     if (!$age_ok) { http_response_code(403); exit; }
@@ -42,9 +52,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 audit('NSFW-Galerie: Alter bestätigt (18+)');
                 break;
             case 'search':
-                $r = nsfw_search((string)($in['provider'] ?? 'e621'), (string)($in['q'] ?? ''), (string)($in['rating'] ?? 'nsfw'), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40));
+                $r = nsfw_search((string)($in['provider'] ?? 'e621'), (string)($in['q'] ?? ''), (string)($in['rating'] ?? 'nsfw'), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40),
+                    mb_substr((string)($in['cursor'] ?? ''), 0, 4000), (string)($in['kind'] ?? ''));
                 $favs = array_flip(array_column(nsfw_favs($uid), 'key'));
-                $out = ['posts' => array_map(function ($p) use ($favs) { return nsfw_view($p) + ['fav' => isset($favs[$p['key']])]; }, $r['posts']), 'more' => $r['more'], 'hidden' => $r['hidden'], 'notes' => $r['notes'] ?? []];
+                $out = ['posts' => array_map(function ($p) use ($favs) { return nsfw_view($p) + ['fav' => isset($favs[$p['key']])]; }, $r['posts']), 'more' => $r['more'], 'hidden' => $r['hidden'], 'notes' => $r['notes'] ?? [], 'cursor' => $r['cursor'] ?? ''];
                 break;
             case 'diag':
                 // Fehlersuche: API, Bild über den Server, Bild direkt (prüft der Browser)
@@ -71,6 +82,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 require_once __DIR__ . '/inc/modules/nsfwreddit.php';
                 $out = ['msg' => 'Reddit-Einstellungen gespeichert.', 'reddit' => nsfw_reddit_cfg_save($uid, (string)($in['subs'] ?? ''), (string)($in['block'] ?? ''))];
                 break;
+            case 'x_save':   // 9.8: X-Konten + Sperrwörter (je Konto; CSRF + Recht: guard_post oben; nur wenn die Quelle an ist)
+                require_once __DIR__ . '/inc/modules/nsfwx.php';
+                $out = ['msg' => 'X-Konten gespeichert.', 'x' => nsfw_x_cfg_save($uid, (string)($in['accounts'] ?? ''), (string)($in['block'] ?? ''))];
+                break;
+            case 'redgifs_play':   // 9.8: RedGIFs-Medien (auch für RedGIFs-Links in Reddit-Beiträgen) – der Browser lädt direkt von RedGIFs
+                if (!nsfw_provider_on('redgifs')) throw new NsfwError('RedGIFs ist für dich gerade nicht freigegeben – „Auf RedGIFs öffnen“ geht immer.');
+                $out = nsfw_redgifs_play((string)($in['id'] ?? ''));
+                break;
+            case 'redgifs_tags':   // 9.8: beliebte Schlagwörter für die Auswahl
+                $out = ['tags' => nsfw_provider_on('redgifs') ? nsfw_redgifs_tags() : []];
+                break;
             case 'iwara_play':   // 9.6: Abspiel-Adressen (Browser lädt das Video direkt von Iwara)
                 $out = nsfw_iwara_sources((string)($in['id'] ?? ''), true);
                 break;
@@ -88,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             case 'favs':
                 $out = ['posts' => array_map(function ($p) { return nsfw_view($p) + ['fav' => true]; }, array_values(array_filter(nsfw_favs($uid), function ($p) {
-                    return nsfw_allowed($p, 'all') && (($p['provider'] ?? '') !== 'reddit' || nsfw_provider_on('reddit'));   // 9.7: Reddit nur für die Besitzerin
+                    return nsfw_allowed($p, 'all') && (!in_array($p['provider'] ?? '', NSFW_SOCIAL_SOURCES, true) || nsfw_provider_on($p['provider']));   // 9.8: Social-API-Quellen nur, wenn für diese Person an
                 })))];
                 break;
             case 'saved':
@@ -96,6 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 break;
             case 'saved_add':
                 if (($in['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Subreddits stehen in ⚙ Einstellungen → Reddit (nicht als gespeicherte Suche).');   // 9.7: nie in Automatik/Bot
+                if (in_array($in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs und X lassen sich nicht als gespeicherte Suche (Automatik/Bot) ablegen.');   // 9.8
                 $l = nsfw_saved($uid);
                 $q = implode(' ', nsfw_parse_tags((string)($in['q'] ?? '')));
                 $item = ['id' => bin2hex(random_bytes(5)), 'name' => mb_substr(trim((string)($in['name'] ?? '')) ?: ($q ?: 'Suche'), 0, 60), 'provider' => isset(NSFW_PROVIDERS[$in['provider'] ?? '']) ? $in['provider'] : 'e621',
@@ -113,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $c = nsfw_cfg();
                 $c['blacklist'] = array_slice(array_values(array_unique(array_filter(array_map('nsfw_norm_tag', preg_split('/[\s,]+/u', (string)($in['blacklist'] ?? '')) ?: []), 'strlen'))), 0, 200);
                 $c['proxy'] = !empty($in['proxy']);
-                $c['default'] = isset(NSFW_PROVIDERS[$in['default'] ?? '']) && ($in['default'] ?? '') !== 'reddit' ? $in['default'] : 'e621';   // gilt für alle – nie die Besitzerin-Quelle
+                $c['default'] = isset(NSFW_PROVIDERS[$in['default'] ?? '']) && !in_array($in['default'] ?? '', NSFW_SOCIAL_SOURCES, true) ? $in['default'] : 'e621';   // gilt für alle – nie eine Social-API-Quelle
                 nsfw_cfg_save($c);
                 foreach (['e621', 'danbooru', 'gelbooru', 'rule34'] as $p) {
                     if (!isset($in['user_' . $p])) continue;
@@ -133,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 require_once __DIR__ . '/inc/modules/botlink.php';
                 if (!can('discord.manage')) throw new NsfwError('Dafür brauchst du das Recht „Discord verwalten“.');
                 $p = nsfw_post_from_input((string)($in['post'] ?? ''));
-                if ($p['provider'] === 'reddit') throw new NsfwError('Reddit-Beiträge (Grauzone, nur für dich) gehen nicht nach Discord.');   // 9.7
+                if (in_array($p['provider'], NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Beiträge aus Reddit, RedGIFs und X (Social API) gehen nicht nach Discord.');   // 9.7/9.8
                 $adult = $p['rating'] !== 's';
                 // 18+ in Discord: nur mit Verified 18+ (Webseite) – der Bot prüft zusätzlich Not-Aus, Server-Schalter und altersbeschränkten Kanal
                 if ($adult && !botsso_nsfw18(current_user())) throw new NsfwError('NSFW-Bilder in Discord posten geht nur mit Verified 18+ (VRChat-Altersverifizierung, NSFW-Schalter in Nexus).');
@@ -160,11 +183,13 @@ foreach (NSFW_PROVIDERS as $id => $_) {
     $P = nsfw_provider($id);
     $k = nsfw_key($id);
     $providers[$id] = ['name' => $P['name'], 'icon' => $P['icon'], 'hint' => $P['hint'], 'nsfw' => $P['nsfw'], 'sfw' => $P['sfw'], 'fmt' => $P['fmt'],
-                       'auto' => in_array($P['fmt'], ['e621', 'danbooru', 'waifuim', 'waifupics'], true), 'cats' => NSFW_CATEGORIES[$id] ?? null,
+                       'auto' => in_array($P['fmt'], ['e621', 'danbooru', 'waifuim', 'waifupics', 'redgifs'], true), 'cats' => NSFW_CATEGORIES[$id] ?? null,
                        'needs_key' => in_array($id, ['gelbooru', 'rule34'], true) && $k['key'] === '', 'user' => $k['user'], 'has_key' => $k['key'] !== ''];
 }
 if (!isset($providers[$cfg['default']])) $cfg['default'] = 'e621';
-$reddit = isset($providers['reddit']) ? nsfw_reddit_view($uid) : null;   // 9.7: nur die Besitzerin bekommt Liste und Status
+$reddit = isset($providers['reddit']) ? nsfw_reddit_view($uid) : null;   // 9.7: Liste und Status nur, wenn die Quelle für diese Person an ist
+$xsrc = isset($providers['x']) ? nsfw_x_view($uid) : null;               // 9.8
+$redgifs = isset($providers['redgifs']) ? nsfw_redgifs_view() : null;     // 9.8
 $discord = can('discord.manage');
 if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = botlink_ready(); }
 ?>
@@ -275,14 +300,14 @@ if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = bo
                 <button type="button" class="btn btn-sm" id="diagBtn">🩺 Bilder-Test für die Standard-Quelle</button>
                 <div id="diagBox" class="ns-diag"></div>
                 <label class="field">Standard-Quelle</label>
-                <select name="default"><?php foreach ($providers as $id => $p): if ($id === 'reddit') continue; ?><option value="<?php echo $id; ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['icon'] . ' ' . $p['name']); ?></option><?php endforeach; ?></select>
+                <select name="default"><?php foreach ($providers as $id => $p): if (in_array($id, NSFW_SOCIAL_SOURCES, true)) continue; ?><option value="<?php echo $id; ?>"<?php echo $cfg['default'] === $id ? ' selected' : ''; ?>><?php echo e($p['icon'] . ' ' . $p['name']); ?></option><?php endforeach; ?></select>
                 <button class="btn btn-gold" style="margin-top: 14px;">Speichern</button>
             </div>
 <?php if ($reddit !== null): ?>
             <div class="panel sz-xl" id="redditCard" aria-labelledby="rdTitle">
                 <div class="panel-title" id="rdTitle">👽 Reddit · deine Subreddits</div>
-                <p class="ns-small">Über die GhostNode Social API (ohne offizielle Reddit-API: Arctic Shift – Grauzone). Nur für dich sichtbar: nie für andere Konten, nie für den Bot, nicht nach Discord.
-                   Gezeigt werden nur Vorschaubild und Link zu Reddit. Feste Sperrliste und deine Blacklist gelten auch hier.</p>
+                <p class="ns-small">Über die GhostNode Social API (ohne offizielle Reddit-API: Arctic Shift – Grauzone). <?php echo $reddit['owner'] ? 'Freigabe: „ghostnode socialapi arcticshift besitzerin|alle“ (Vorgabe: nur du).' : 'Deine Liste ist nur für dich.'; ?> Nie für den Bot, nicht nach Discord.
+                   Bilder, Galerien, GIFs und Videos laden direkt von Reddit. Feste Sperrliste und deine Blacklist gelten auch hier.</p>
                 <?php if (!$reddit['ready']): ?><p class="ns-diaghint"><?php echo e($reddit['hint']); ?></p><?php endif; ?>
                 <div class="ns-rdadd">
                     <input type="text" id="rdName" maxlength="23" placeholder="Subreddit, z. B. VRChat" aria-label="Subreddit hinzufügen" autocomplete="off" pattern="(r/)?[A-Za-z0-9_]{2,21}">
@@ -292,6 +317,22 @@ if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = bo
                 <label class="field" for="rdBlock">Reddit-Sperrwörter und Flairs (eine Zeile oder Komma je Eintrag) – gelten für Titel, Text und Flair</label>
                 <textarea id="rdBlock" rows="3" placeholder="z. B. spoiler, meta"><?php echo e(implode("\n", $reddit['block'])); ?></textarea>
                 <button type="button" class="btn btn-gold" id="rdSave" style="margin-top: 12px;">Reddit speichern</button>
+            </div>
+<?php endif; ?>
+<?php if ($xsrc !== null): ?>
+            <div class="panel sz-xl" id="xCard" aria-labelledby="xTitle">
+                <div class="panel-title" id="xTitle">𝕏 X · deine Konten</div>
+                <p class="ns-small">Über die GhostNode Social API (FxTwitter – Grauzone, ohne offizielle X-API). <?php echo $xsrc['owner'] ? 'Freigabe: „ghostnode socialapi fxtwitter besitzerin|alle“ (Vorgabe: nur du).' : 'Deine Liste ist nur für dich.'; ?> Nie für den Bot, nicht nach Discord.
+                   Fotos und Videos laden direkt von X. Feste Sperrliste und deine Blacklist gelten auch hier.</p>
+                <?php if (!$xsrc['ready']): ?><p class="ns-diaghint"><?php echo e($xsrc['hint']); ?></p><?php endif; ?>
+                <div class="ns-rdadd">
+                    <input type="text" id="xName" maxlength="40" placeholder="X-Konto, z. B. @NASA" aria-label="X-Konto hinzufügen" autocomplete="off">
+                    <button type="button" class="btn" id="xAdd">＋ Hinzufügen</button>
+                </div>
+                <div id="xList" class="ns-rdlist" aria-live="polite"></div>
+                <label class="field" for="xBlock">X-Sperrwörter (eine Zeile oder Komma je Eintrag) – gelten für Text und Kontoname</label>
+                <textarea id="xBlock" rows="3" placeholder="z. B. werbung"><?php echo e(implode("\n", $xsrc['block'])); ?></textarea>
+                <button type="button" class="btn btn-gold" id="xSave" style="margin-top: 12px;">X speichern</button>
             </div>
 <?php endif; ?>
         </form>
@@ -306,7 +347,8 @@ if ($discord) { require_once __DIR__ . '/inc/modules/botlink.php'; $discord = bo
     </div>
 <?php endif; ?>
 </div>
-<script>window.NS = <?php echo json_encode(['age' => $age_ok, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?>;</script>
+<script>window.NS = <?php echo json_encode(['age' => $age_ok, 'providers' => $providers, 'default' => $cfg['default'], 'blur' => (bool)$cfg['blur'], 'discord' => $discord, 'reddit' => $reddit, 'x' => $xsrc, 'redgifs' => $redgifs,
+    'social' => NSFW_SOCIAL_SOURCES, 'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG); ?>;</script>
 <script src="assets/js/nsfw.js"></script>
 </body>
 </html>

@@ -1,0 +1,209 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 18+-Galerie: gemeinsame Regeln für die Quellen über die GhostNode Social API (Reddit, RedGIFs, X) – eigene Umsetzung.
+ *
+ * Freigabe je Quelle kommt aus dem Dienst (GET /v1/providers → access: aus | besitzerin | alle; gesetzt mit
+ * „ghostnode socialapi <quelle> an|aus|besitzerin|alle“). Die Webseite prüft zusätzlich selbst:
+ *   - Not-Aus (nx_panic_on) ⇒ keine dieser Quellen, für niemanden.
+ *   - Besitzerin (Superuser-Sitzung) ⇒ Quelle sichtbar (auch ohne Dienst – dann mit Einrichtungs-Hinweis).
+ *   - alle anderen ⇒ nur bei access = „alle“ UND dem 18+-Tor der Galerie: angemeldet, Recht nsfw.browse, Verified 18+
+ *     (botsso_verified18 – schließt den Not-Aus ein) und bestätigtes Alter. Ohne Sitzung (Bot, Cron, CLI) nie.
+ * Schlüssel: die Besitzerin nutzt den Besitzerin-Schlüssel (sa_call prüft die Sitzung selbst noch einmal), alle anderen IMMER
+ * den normalen Schlüssel der Webseite (read, adult). Die Webseite hat für diese Quellen keinen eigenen Zwischenspeicher –
+ * zwischengespeichert wird nur im Dienst, dort mit der Freigabe im Schlüssel (Ergebnisse aus „besitzerin“ nie unter „alle“).
+ * Medien laden nie über diesen Server: nur Adressen genau erlaubter Rechner (https), abgespielt direkt vom Anbieter im Browser
+ * (referrerpolicy no-referrer); der vorhandene Bild-Proxy gilt nur für Vorschaubilder.
+ */
+require_once __DIR__ . '/socialapi.php';
+
+/** Galerie-Quelle → Anbieter im Dienst, dessen Freigabe gilt */
+const NSFW_SOCIAL_SA = ['reddit' => 'arcticshift', 'redgifs' => 'redgifs', 'x' => 'fxtwitter'];
+
+/** Erlaubte Rechner je Quelle (genau diese Namen, nur https) – Bilder (Vorschau/Proxy) und Videos/GIFs (Abspielen im Browser) */
+const NSFW_SOCIAL_IMG_HOSTS = [
+    'reddit'  => ['i.redd.it', 'preview.redd.it', 'external-preview.redd.it', 'i.imgur.com'],
+    'redgifs' => ['media.redgifs.com'],
+    'x'       => ['pbs.twimg.com'],
+];
+const NSFW_SOCIAL_VIDEO_HOSTS = [
+    'reddit'  => ['v.redd.it', 'preview.redd.it', 'i.imgur.com', 'media.redgifs.com'],   // media.redgifs.com: RedGIFs-Links in Reddit-Beiträgen
+    'redgifs' => ['media.redgifs.com'],
+    'x'       => ['video.twimg.com'],
+];
+/** HLS-Listen (mit Ton) nur von diesen Rechnern */
+const NSFW_SOCIAL_HLS_HOSTS = ['v.redd.it', 'video.twimg.com'];
+
+function nsfw_social_is(string $p): bool { return isset(NSFW_SOCIAL_SA[$p]); }
+
+function nsfw_social_panic(): bool {
+    if (!function_exists('nx_panic_on')) require_once __DIR__ . '/nexusacct.php';
+    return nx_panic_on();
+}
+
+/** Besitzerin? Superuser-Sitzung (Test-Haken $GLOBALS['__sa_superuser']). Ohne Sitzung (CLI, Bot) nie. */
+function nsfw_social_owner(): bool {
+    if (isset($GLOBALS['__sa_superuser'])) return (bool)$GLOBALS['__sa_superuser'];
+    if (!function_exists('current_user')) return false;
+    if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/../admin/server_tab.php';
+    $u = current_user();
+    return $u !== null && sv_is_superuser($u);
+}
+
+/** 18+-Tor der Galerie für alle anderen (Test-Haken $GLOBALS['__nsfw_gate18']) */
+function nsfw_social_gate18(): bool {
+    if (isset($GLOBALS['__nsfw_gate18'])) return (bool)$GLOBALS['__nsfw_gate18'] && !nsfw_social_panic();
+    if (!function_exists('current_user')) return false;
+    $u = current_user();
+    if ($u === null || empty($u['id'])) return false;
+    require_once __DIR__ . '/botsso.php';
+    return botsso_nsfw18($u) && setting('nsfw_age_' . (int)$u['id'], '') !== '';   // Recht nsfw.browse + Verified 18+ (inkl. Not-Aus) + Alter bestätigt
+}
+
+/**
+ * Freigabe einer Quelle im Dienst: 'aus' | 'besitzerin' | 'alle' | '' (Dienst nicht eingerichtet/nicht erreichbar).
+ * Einmal je Anfrage gelesen (normaler Schlüssel, nur Status – keine Inhalte). Test-Haken $GLOBALS['__sa_access'][<galerie-quelle>].
+ */
+function nsfw_social_access(string $p): string {
+    if (isset($GLOBALS['__sa_access']) && is_array($GLOBALS['__sa_access'])) return (string)($GLOBALS['__sa_access'][$p] ?? '');
+    static $list = null;
+    if ($list === null) {
+        $list = [];
+        if (sa_ready()) {
+            [$code, $j] = sa_call('/v1/providers', [], ['timeout' => 4]);
+            if ($code === 200 && !empty($j['ok'])) foreach ((array)($j['providers'] ?? []) as $pr) {
+                if (is_array($pr) && is_string($pr['id'] ?? null)) $list[$pr['id']] = in_array($pr['access'] ?? '', ['aus', 'besitzerin', 'alle'], true) ? $pr['access'] : (!empty($pr['enabled']) ? (!empty($pr['grey']) ? 'besitzerin' : 'alle') : 'aus');
+            }
+        }
+    }
+    return $list[NSFW_SOCIAL_SA[$p] ?? ''] ?? '';
+}
+
+/** Ist die Quelle für die aktuelle Person an? (Not-Aus ⇒ nie; Besitzerin ⇒ immer; sonst nur „alle“ + 18+-Tor) */
+function nsfw_social_on(string $p): bool {
+    if (!nsfw_social_is($p) || nsfw_social_panic()) return false;
+    if (nsfw_social_owner()) return true;
+    return nsfw_social_access($p) === 'alle' && nsfw_social_gate18();
+}
+
+/** Dienst bereit für diese Person: Besitzerin braucht ihren Schlüssel (oder Freigabe „alle“), alle anderen „alle“ */
+function nsfw_social_ready(string $p): bool {
+    if (!sa_ready()) return false;
+    if (nsfw_social_owner()) return sa_cfg()['owner'] !== '' || nsfw_social_access($p) === 'alle';
+    return nsfw_social_access($p) === 'alle';
+}
+
+/**
+ * Abruf für eine Galerie-Quelle: Besitzerin ⇒ Besitzerin-Schlüssel (sofern vorhanden), alle anderen ⇒ normaler Schlüssel.
+ * 18+ ($adult) nur hier gesetzt – die Aufrufer haben das Tor (nsfw_social_on) vorher geprüft.
+ */
+function nsfw_social_call(string $p, string $path, array $query, bool $adult, int $timeout = 20): array {
+    if (!nsfw_social_on($p)) return [403, ['ok' => false, 'error' => ['code' => 'forbidden']]];
+    if ($adult) $query['adult'] = 1;
+    $owner = nsfw_social_owner() && sa_cfg()['owner'] !== '';
+    return sa_call($path, $query, $owner ? ['owner' => true, 'timeout' => $timeout] : ['timeout' => $timeout]);
+}
+
+/** nur https, genau einer der Rechner, keine Zeichen, die aus HTML/CSS/JSON ausbrechen könnten, kein Benutzer/Port */
+function nsfw_social_url_ok(string $u, array $hosts): bool {
+    if ($u === '' || strlen($u) > 2000 || preg_match('/["\'<>\s\\\\`]/', $u) !== 0) return false;
+    $p = parse_url($u);
+    if (!is_array($p) || ($p['scheme'] ?? '') !== 'https' || isset($p['user']) || isset($p['pass']) || isset($p['port'])) return false;
+    return in_array(strtolower((string)($p['host'] ?? '')), $hosts, true);
+}
+function nsfw_social_img_ok(string $p, string $u): bool { return nsfw_social_url_ok($u, NSFW_SOCIAL_IMG_HOSTS[$p] ?? []); }
+function nsfw_social_video_ok(string $p, string $u): bool { return nsfw_social_url_ok($u, NSFW_SOCIAL_VIDEO_HOSTS[$p] ?? []); }
+function nsfw_social_hls_ok(string $u): bool {
+    return nsfw_social_url_ok($u, NSFW_SOCIAL_HLS_HOSTS) && preg_match('#\.m3u8$#', (string)parse_url($u, PHP_URL_PATH)) === 1;
+}
+
+/** alle Rechner für die CSP der Galerie (media-src) – genau diese, kein Platzhalter */
+function nsfw_social_media_hosts(): array {
+    $h = NSFW_SOCIAL_HLS_HOSTS;
+    foreach (NSFW_SOCIAL_VIDEO_HOSTS as $l) $h = array_merge($h, $l);
+    return array_values(array_unique($h));
+}
+
+/** RedGIFs-ID aus einem Link (redgifs.com/watch/<id>, /ifr/<id>, i.redgifs.com/i/<id>.jpg) oder '' */
+function nsfw_redgifs_id_of(string $u): string {
+    return preg_match('#^https://(?:www\.|v3\.)?redgifs\.com/(?:watch|ifr)/([A-Za-z]{3,80})(?:[/?\#].*)?$#', $u, $m) || preg_match('#^https://i\.redgifs\.com/i/([A-Za-z]{3,80})\.[a-z]{3,4}$#', $u, $m) ? strtolower($m[1]) : '';
+}
+
+/** Wörter für die Sperrlisten */
+function nsfw_social_words(string $s): array {
+    return array_values(array_filter(preg_split('/[^\p{L}\p{N}_]+/u', mb_strtolower($s)) ?: [], 'strlen'));
+}
+/**
+ * Sperrlisten (fest: Minderjährige + eigene Blacklist + $extra der Person) auf Texte (Titel, Beschreibung) und ganze Werte
+ * (Schlagwörter, Flair, Subreddit, Konto). Mehrteilige Einträge („big_word“) passen auch auf Wortfolgen im Text.
+ */
+function nsfw_social_blocked(array $texts, array $whole, array $extra = []): bool {
+    $words = [];
+    foreach ($texts as $t) $words = array_merge($words, nsfw_social_words(mb_substr((string)$t, 0, 4000)));
+    $w = array_values(array_filter(array_map(fn($x) => nsfw_norm_tag((string)$x), $whole), 'strlen'));
+    foreach ($w as $x) $words = array_merge($words, nsfw_social_words(str_replace('_', ' ', $x)));   // auch Teile von Schlagwörtern („cute_loli“)
+    $joined = '_' . implode('_', $words) . '_';
+    foreach (array_merge(nsfw_blacklist(), $extra) as $b) {
+        if ($b === '') continue;
+        if (in_array($b, $w, true) || in_array($b, $words, true) || (strpos($b, '_') !== false && strpos($joined, '_' . $b . '_') !== false)) return true;
+    }
+    return false;
+}
+
+/** Medienliste eines Beitrags der Social API → geprüfte Liste für den Browser [['t' => image|video|gif, 'src', 'poster', 'hls'?, 'sd'?, 'audio'?, 'w', 'h', 'alt']] */
+function nsfw_social_media(string $p, array $list, int $max = 20): array {
+    $out = [];
+    foreach ($list as $m) {
+        if (!is_array($m) || count($out) >= $max) continue;
+        $t = (string)($m['type'] ?? '');
+        $u = html_entity_decode((string)($m['url'] ?? ''), ENT_QUOTES | ENT_HTML5);
+        $pv = html_entity_decode((string)($m['preview'] ?? ''), ENT_QUOTES | ENT_HTML5);
+        $pv = nsfw_social_img_ok($p, $pv) ? $pv : '';
+        $row = ['w' => max(0, (int)($m['width'] ?? 0)), 'h' => max(0, (int)($m['height'] ?? 0)), 'alt' => mb_substr(trim((string)($m['alt'] ?? '')), 0, 300)];
+        if ($t === 'image') {
+            if (!nsfw_social_img_ok($p, $u)) continue;
+            $out[] = ['t' => 'image', 'src' => $u, 'poster' => $pv !== '' ? $pv : $u] + $row;
+        } elseif ($t === 'video' || $t === 'gif') {
+            if (!nsfw_social_video_ok($p, $u)) {
+                if ($t === 'gif' && nsfw_social_img_ok($p, $u)) $out[] = ['t' => 'image', 'src' => $u, 'poster' => $pv !== '' ? $pv : $u] + $row;   // echtes GIF ohne mp4: als Bild
+                continue;
+            }
+            $v = ['t' => $t, 'src' => $u, 'poster' => $pv] + $row;
+            $h = html_entity_decode((string)($m['hls'] ?? ''), ENT_QUOTES | ENT_HTML5);
+            if ($t === 'video' && nsfw_social_hls_ok($h)) $v['hls'] = $h;
+            $sd = html_entity_decode((string)($m['sd'] ?? ''), ENT_QUOTES | ENT_HTML5);
+            if ($sd !== '' && nsfw_social_video_ok($p, $sd)) $v['sd'] = $sd;
+            if (isset($m['audio']) && is_bool($m['audio'])) $v['audio'] = $m['audio'];
+            if (isset($m['duration']) && is_numeric($m['duration'])) $v['dur'] = max(0, min(86400, (int)round((float)$m['duration'])));
+            $out[] = $v;
+        }
+    }
+    return $out;
+}
+
+/** Medienliste aus dem Browser (Favoriten) erneut prüfen – nur erlaubte Rechner, sonst verworfen */
+function nsfw_social_media_input(string $p, $list): array {
+    $in = [];
+    foreach (is_array($list) ? array_slice($list, 0, 20) : [] as $m) {
+        if (!is_array($m)) continue;
+        $in[] = ['type' => (string)($m['t'] ?? ''), 'url' => (string)($m['src'] ?? ''), 'preview' => (string)($m['poster'] ?? ''), 'hls' => (string)($m['hls'] ?? ''), 'sd' => (string)($m['sd'] ?? ''),
+                 'audio' => isset($m['audio']) ? (bool)$m['audio'] : null, 'duration' => $m['dur'] ?? null, 'width' => $m['w'] ?? 0, 'height' => $m['h'] ?? 0, 'alt' => $m['alt'] ?? ''];
+    }
+    return nsfw_social_media($p, $in);
+}
+
+/** Fehler der Social API → ruhige deutsche Meldung (Quelle im Text) */
+function nsfw_social_err(string $label, int $code, array $j, string $setup): string {
+    $c = (string)($j['error']['code'] ?? '');
+    if ($code === 0) return 'Die Social API antwortet gerade nicht' . (nsfw_social_owner() ? ' (Dienst läuft? „ghostnode socialapi status“).' : ' – bitte später erneut.');
+    if ($c === 'adult_paused') return '18+ ist in der Social API gerade abgeschaltet (Not-Aus).';
+    if ($c === 'grauzone_only') return nsfw_social_owner() ? 'Der Besitzerin-Schlüssel der Social API darf die Grauzone nicht nutzen – „ghostnode socialapi install“ erneut ausführen.' : $label . ' ist gerade nur für die Besitzerin freigegeben.';
+    if ($c === 'adult_scope') return 'Der Schlüssel der Social API darf keine 18+-Inhalte abrufen – „ghostnode socialapi install“ erneut ausführen.';
+    if ($c === 'provider_not_configured') return nsfw_social_owner() ? $setup : $label . ' ist gerade abgeschaltet.';
+    if ($c === 'not_found' || $code === 404) return 'Bei ' . $label . ' nicht gefunden.';
+    if ($code === 410) return 'Bei ' . $label . ' nicht (mehr) öffentlich.';
+    if ($code === 429 || in_array($c, ['rate_limited', 'upstream_budget', 'provider_paused'], true)) return $label . ' bremst gerade – bitte kurz warten.';
+    if ($code === 401) return 'Die Social API kennt den Schlüssel der Webseite nicht – „ghostnode socialapi install“ erneut ausführen.';
+    if ($c === 'forbidden') return 'Unbekannte Bilder-Quelle.';
+    return $label . ' meldet Fehler ' . $code . ($c !== '' ? ' (' . preg_replace('/[^a-z_]/', '', $c) . ')' : '') . '.';
+}

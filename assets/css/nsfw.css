@@ -125,3 +125,11 @@
 .ns-rdrow label { display: flex; gap: 6px; align-items: center; font-size: .8rem; color: var(--text-muted); margin: 0; }
 .ns-rdrow select { width: auto; min-height: 32px; }
 @media (pointer: coarse) { .ns-chip, .ns-rdadd .btn, .ns-rdrow .btn, .ns-rdrow select, .ns-rdadd input { min-height: 44px; } }
+
+/* 9.8: Reddit/RedGIFs/X – Galerie blättern, Leiste unter dem Medium (Bedienelemente ≥ 32 px, Touch 44 px) */
+.ns-lbmedia { flex-direction: column; gap: 8px; }
+.ns-gbar { display: flex; gap: 10px; align-items: center; justify-content: center; font-size: .85rem; color: var(--text-muted); }
+.ns-gbar .btn { min-height: 32px; min-width: 32px; }
+.ns-iwbar .btn { min-height: 32px; }
+@media (pointer: coarse) { .ns-gbar .btn, .ns-iwbar .btn { min-height: 44px; min-width: 44px; } }
+@media (prefers-reduced-motion: reduce) { .ns-item img { transition: none; } .ns-item:hover img { transform: none; } }

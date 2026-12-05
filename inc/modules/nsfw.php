@@ -5,6 +5,8 @@
  *      selbst lädt (api.iwara.tv/videos, ohne Anmeldung). Aufbau der Antwort per Abfrage vom eigenen Server ermittelt (2026-12-01),
  *      kein fremder Code. Nur Vorschaubild + Link: abgespielt wird auf iwara.tv, Videos werden nie geladen oder weitergegeben.
  * 9.7: Reddit über die GhostNode Social API (Arctic Shift = Grauzone) – nur Besitzerin, nur Vorschaubild + Link (inc/modules/nsfwreddit.php).
+ * 9.8: Social-API-Quellen Reddit, RedGIFs (inc/modules/nsfwredgifs.php) und X über FxTwitter (inc/modules/nsfwx.php) mit Freigabe je Quelle
+ *      (aus | besitzerin | alle, inc/modules/nsfwsocial.php); GIFs/Videos werden direkt vom Anbieter im Browser abgespielt.
  * Alles wird auf ein gemeinsames Format gebracht. Eine feste Sperrliste (Darstellungen Minderjähriger) wird
  * IMMER angewendet – in der Suche selbst (soweit die Seite es erlaubt) und zusätzlich beim Filtern der Ergebnisse.
  * Wird von nsfw.php (Galerie), discord.php (Slash-Befehle, Auto-Posts) genutzt.
@@ -26,8 +28,12 @@ const NSFW_PROVIDERS = [
     'waifuim'   => ['waifu.im', '💮', 'https://api.waifu.im', 'waifuim', true, true, 'Zufallsbilder nach Kategorie', ''],
     'waifupics' => ['waifu.pics', '💕', 'https://api.waifu.pics', 'waifupics', true, true, 'Zufallsbilder & Reaktions-GIFs nach Kategorie', ''],
     'iwara'     => ['Iwara (Videos)', '🎞️', 'https://api.iwara.tv', 'iwara', true, true, 'MMD-/3D-Videos; Suche über Tags (z. B. mmd dance), abgespielt wird auf iwara.tv', 'https://www.iwara.tv/video/'],
-    'reddit'    => ['Reddit', '👽', 'https://www.reddit.com', 'reddit', true, true, 'Deine Subreddits über die GhostNode Social API (Grauzone – nur du); Vorschaubild + Link zu Reddit', 'https://www.reddit.com/'],
+    'reddit'    => ['Reddit', '👽', 'https://www.reddit.com', 'reddit', true, true, 'Deine Subreddits über die GhostNode Social API (Arctic Shift – Grauzone); Bilder, Galerien, GIFs und Videos direkt von Reddit', 'https://www.reddit.com/'],
+    'redgifs'   => ['RedGIFs', '🎬', 'https://api.redgifs.com', 'redgifs', true, false, 'Kurzvideos, GIFs und Bilder über die GhostNode Social API (offizielle API); Suche, Tags, @Ersteller oder RedGIFs-Adresse', 'https://www.redgifs.com/watch/'],
+    'x'         => ['X', '𝕏', 'https://x.com', 'x', true, true, 'Deine X-Konten über die GhostNode Social API (FxTwitter – Grauzone); Fotos und Videos direkt von X', 'https://x.com/'],
 ];
+/** Quellen über die GhostNode Social API: nie für den Bot, nie nach Discord, keine gespeicherten Suchen (inc/modules/nsfwsocial.php) */
+const NSFW_SOCIAL_SOURCES = ['reddit', 'redgifs', 'x'];
 const IWARA_THUMB_BASE = 'https://i.iwara.tv/image/thumbnail/';
 
 /** Kategorien der Zufalls-APIs (statt Tags) */
@@ -92,9 +98,11 @@ function nsfw_norm_tag(string $t): string {
  * (Wunsch der Besitzerin, eigene Verantwortung); mit Erlaubnis (support.iwara.tv) nsfw_iwara_erlaubt = 1 – dann für alle mit Zugang + Bot.
  */
 function nsfw_provider_on(string $p): bool {
-    if ($p === 'reddit') {   // 9.7: Grauzone (Arctic Shift über die Social API) – immer nur die Besitzerin, keine Freigabe für andere
+    if (in_array($p, NSFW_SOCIAL_SOURCES, true)) {   // 9.8: Freigabe je Quelle im Dienst (besitzerin/alle) + Not-Aus + 18+-Tor der Galerie
         require_once __DIR__ . '/nsfwreddit.php';
-        return nsfw_reddit_owner();
+        require_once __DIR__ . '/nsfwredgifs.php';
+        require_once __DIR__ . '/nsfwx.php';
+        return nsfw_social_on($p);
     }
     if ($p !== 'iwara' || setting('nsfw_iwara_erlaubt', '0') === '1') return true;
     // Besitzerin (2026-12-01): ohne Erlaubnis nur für Superuser (ghostnode superuser @name) – eigene Verantwortung, nie für den Bot
@@ -118,7 +126,9 @@ function nsfw_host_allowed(string $host): bool {
     foreach (['e621.net', 'e926.net', 'donmai.us', 'gelbooru.com', 'rule34.xxx', 'yande.re', 'konachan.com', 'waifu.im', 'waifu.pics', 'catbox.moe', 'iwara.tv'] as $h) {
         if ($host === $h || substr($host, -strlen($h) - 1) === '.' . $h) return true;
     }
-    if (in_array($host, ['i.redd.it', 'preview.redd.it', 'external-preview.redd.it', 'i.imgur.com'], true)) return nsfw_provider_on('reddit');   // 9.7: nur für die Besitzerin
+    require_once __DIR__ . '/nsfwsocial.php';   // 9.8: Vorschaubilder der Social-API-Quellen nur, wenn die Quelle für diese Person an ist (Videos nie über den Server)
+    foreach (NSFW_SOCIAL_IMG_HOSTS as $sp => $hosts) if (in_array($host, $hosts, true) && nsfw_provider_on($sp)) return true;
+    foreach (NSFW_SOCIAL_IMG_HOSTS as $hosts) if (in_array($host, $hosts, true)) return false;
     foreach (NSFW_PROVIDERS as $p => $_) {
         $b = parse_url(setting('nsfw_base_' . $p, ''), PHP_URL_HOST);
         if ($b && strtolower($b) === $host) return true;
@@ -193,13 +203,15 @@ function nsfw_allowed(array $post, string $rating): bool {
  * @param string $order new|score|favs|random
  * @return array ['posts' => [...], 'more' => bool, 'hidden' => int]
  */
-function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $order = 'new', int $page = 1, int $limit = 40): array {
+function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $order = 'new', int $page = 1, int $limit = 40, string $cursor = '', string $kind = ''): array {
     $P = nsfw_provider($p);
     if (!$P['nsfw'] && $rating !== 'safe') $rating = 'safe';
     if (!$P['sfw'] && $rating === 'safe') throw new NsfwError($P['name'] . ' hat keine jugendfreien Inhalte.');
     $limit = max(1, min(100, $limit));
     $page = max(1, min(500, $page));
     if ($P['fmt'] === 'reddit') return nsfw_reddit_search($P, $q, $rating, $page, $limit);   // 9.7: Subreddit statt Tags
+    if ($P['fmt'] === 'redgifs') return nsfw_redgifs_search($P, $q, $rating, $order, $page, $limit, $kind);   // 9.8
+    if ($P['fmt'] === 'x') return nsfw_x_search($P, $q, $rating, $page, $limit, $cursor);                    // 9.8: X-Konto statt Tags
     $tags = nsfw_parse_tags($q);
     $neg = array_map(function ($t) { return '-' . $t; }, nsfw_blacklist());
     $k = nsfw_key($p);
@@ -403,6 +415,8 @@ function nsfw_autocomplete(string $p, string $term): array {
     } elseif ($P['fmt'] === 'danbooru') {
         $j = nsfw_http($P['base'] . '/autocomplete.json?' . http_build_query(['search[query]' => $term, 'search[type]' => 'tag_query', 'limit' => 12]));
         foreach ((array)$j as $t) if (isset($t['value'])) $out[] = ['tag' => $t['value'], 'count' => (int)($t['post_count'] ?? 0), 'cat' => (int)($t['category'] ?? 0)];
+    } elseif ($P['fmt'] === 'redgifs') {
+        return nsfw_redgifs_autocomplete($term);   // Sperrliste schon angewandt
     } elseif ($P['fmt'] === 'waifuim' || $P['fmt'] === 'waifupics') {
         foreach (array_unique(array_merge(...array_values(NSFW_CATEGORIES[$p]))) as $c) if (strpos($c, $term) === 0) $out[] = ['tag' => $c, 'count' => 0, 'cat' => 0];
     }
@@ -511,7 +525,7 @@ function nsfw_favs_save(int $uid, array $l): void {
 
 /** Beitrag für Favoriten/Posts auf das Nötigste kürzen */
 function nsfw_slim(array $p): array {
-    $keep = ['key', 'provider', 'id', 'url', 'sample', 'preview', 'ext', 'video', 'w', 'h', 'rating', 'score', 'tags', 'artists', 'sources', 'page', 'title', 'duration'];
+    $keep = ['key', 'provider', 'id', 'url', 'sample', 'preview', 'ext', 'video', 'w', 'h', 'rating', 'score', 'tags', 'artists', 'sources', 'page', 'title', 'duration', 'media', 'rg', 'acct'];
     $o = array_intersect_key($p, array_flip($keep));
     $o['tags'] = array_slice((array)($o['tags'] ?? []), 0, 80);
     return $o;
@@ -521,13 +535,20 @@ function nsfw_slim(array $p): array {
 function nsfw_post_from_input(string $json): array {
     $p = json_decode($json, true);
     if (!is_array($p) || !isset(NSFW_PROVIDERS[$p['provider'] ?? '']) || !preg_match('#^https?://#', (string)($p['url'] ?? ''))) throw new NsfwError('Ungültiger Beitrag.');
-    if ($p['provider'] === 'reddit') {   // 9.7: nur die Besitzerin; Bilder nur von den Reddit-/Imgur-Bildservern, Link nur zu reddit.com
-        if (!nsfw_provider_on('reddit')) throw new NsfwError('Ungültiger Beitrag.');
-        foreach (['url', 'sample', 'preview'] as $k) if (!nsfw_reddit_url_ok((string)($p[$k] ?? ''))) throw new NsfwError('Ungültiger Beitrag.');
-        if (!nsfw_reddit_page_ok((string)($p['page'] ?? ''))) throw new NsfwError('Ungültiger Beitrag.');
+    if (in_array($p['provider'], NSFW_SOCIAL_SOURCES, true)) {   // 9.8: nur wenn die Quelle für diese Person an ist; Bilder/Medien nur von den erlaubten Rechnern
+        $sp = $p['provider'];
+        if (!nsfw_provider_on($sp)) throw new NsfwError('Ungültiger Beitrag.');
+        foreach (['url', 'sample', 'preview'] as $k) if (!nsfw_social_img_ok($sp, (string)($p[$k] ?? ''))) throw new NsfwError('Ungültiger Beitrag.');
+        $pg = (string)($p['page'] ?? '');
+        if (!($sp === 'reddit' ? nsfw_reddit_page_ok($pg) : ($sp === 'x' ? nsfw_x_page_ok($pg) : preg_match('#^https://www\.redgifs\.com/watch/[a-z]{3,80}$#', $pg) === 1))) throw new NsfwError('Ungültiger Beitrag.');
+        $raw = $p['media'] ?? [];
+        $p['media'] = nsfw_social_media_input($sp, $raw);
+        if (is_array($raw) && count($p['media']) !== count(array_slice($raw, 0, 20))) throw new NsfwError('Ungültiger Beitrag.');   // fremde Medien-Adresse ⇒ ganz ablehnen
+        if (isset($p['rg'])) { if (!is_string($p['rg']) || !preg_match('/^[a-z]{3,80}$/', $p['rg'])) throw new NsfwError('Ungültiger Beitrag.'); }
+        if (isset($p['acct']) && (!is_string($p['acct']) || !preg_match('/^[A-Za-z0-9_]{0,15}$/', $p['acct']))) unset($p['acct']);
         $p['video'] = false;
         $p['sources'] = [];
-    }
+    } else unset($p['media'], $p['rg'], $p['acct']);
     foreach (['sample', 'preview', 'page'] as $k) if (!preg_match('#^https?://#', (string)($p[$k] ?? ''))) $p[$k] = $p['url'];
     $p['tags'] = array_values(array_filter(array_map(function ($t) { return nsfw_norm_tag((string)$t); }, (array)($p['tags'] ?? []))));
     $p['artists'] = array_values(array_map('strval', (array)($p['artists'] ?? [])));
@@ -557,7 +578,7 @@ const NSFW_RATING_LABEL = ['s' => 'Sicher', 'q' => 'Fragwürdig', 'e' => 'Expliz
 
 /** Discord-Nachricht (Embed) für einen Beitrag */
 function nsfw_discord_payload(array $p, string $note = '', bool $more_button = false, string $more_id = ''): array {
-    if (($p['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Beiträge (Grauzone, nur für dich) gehen nicht nach Discord.');   // 9.7
+    if (in_array($p['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Beiträge aus Reddit, RedGIFs und X (Social API) gehen nicht nach Discord.');   // 9.7/9.8
     $P = nsfw_provider($p['provider']);
     $artists = $p['artists'] ? implode(', ', array_slice($p['artists'], 0, 3)) : '';
     $e = ['title' => $P['icon'] . ' ' . $P['name'] . ' #' . $p['id'], 'url' => $p['page'], 'color' => ['s' => 0x3ba55d, 'q' => 0xf3c262, 'e' => 0xed4245][$p['rating']] ?? 0x5865f2,
