@@ -73,7 +73,7 @@ set_setting('discord_nsfw_off', '1');
 $acc = nx_account($vA); $accB = nx_account($vB);
 t(!nx_nsfw_allowed($acc) && !nx_nsfw_allowed($accB) && !botsso_verified18(user_load($A)) && nx_panic_on(), 'Panik → 18+ für alle aus (zentrale Prüfung)');
 t(nx_nsfw_allowed($acc, true) && botsso_verified18(user_load($A), true), 'Panik aufheben: Prüfung ohne Panik möglich (nur dafür)');
-t(nx_public($acc)['nsfw_on'] === true, 'Panik ändert keine Konto-Daten (NSFW-Schalter bleibt)');
+t(nx_public($acc)['nsfw_on'] === false && nx_public($acc)['panic'] === true && !empty($acc['nsfw_on']), 'Panik: Apps bekommen nsfw_on=false + panic, der gespeicherte NSFW-Schalter bleibt');
 set_setting('discord_nsfw_off', '');
 $acc = nx_account($vA);
 t(nx_nsfw_allowed($acc), 'Panik aus → wieder frei');

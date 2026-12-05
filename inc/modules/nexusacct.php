@@ -284,7 +284,7 @@ function nx_public(array $a): array {
     return ['vrc_id' => $a['vrc_id'], 'name' => $a['display_name'], 'created' => (int)$a['created'],
         'verified18' => $v, 'age_source' => 'website', 'age_status' => $a['age_status'], 'age_checked' => (int)$a['age_checked'], 'age_until' => $v ? (int)$a['age_until'] : 0,
         'age_confirm_url' => 'me.php#age',
-        'nsfw_on' => $v && !empty($a['nsfw_on']), 'private' => nx_private_on((string)$a['vrc_id']), 'roles' => array_values(array_filter([$v ? 'Verified 18+' : '', nw_is_owner($a['vrc_id']) ? 'Admin' : ''])),
+        'nsfw_on' => $v && !empty($a['nsfw_on']) && !nx_panic_on(), 'panic' => nx_panic_on(), 'private' => nx_private_on((string)$a['vrc_id']),   // Panik: Apps sperren 18+ beim nächsten Abgleich (gespeicherter Schalter bleibt) 'roles' => array_values(array_filter([$v ? 'Verified 18+' : '', nw_is_owner($a['vrc_id']) ? 'Admin' : ''])),
         'avatar_url' => nx_avatar_url((string)$a['vrc_id'])];
 }
 /** 9.6: Profilbild des verbundenen GhostNode-Kontos (inc/modules/avatar.php, absolute Adresse, 512 px) – null ohne Konto auf der Webseite */
