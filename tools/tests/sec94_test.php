@@ -176,7 +176,7 @@ t(!sv_critical('ssh_key_add') && !sv_critical('update'), 'Server: zusätzliche B
 set_setting('server_stepup', '1');
 t(sv_critical('ssh_key_add') && sv_critical('update') && sv_critical('restart:nginx') && !sv_critical('backup') && !sv_critical('logs'), 'Server: eingeschaltet braucht alles Verändernde Bestätigung, nur Backup/Prüfung/Protokolle nicht');
 $agent = (string)file_get_contents($root . '/server/ghostnode-root.sh');
-t(strpos($agent, "ok, why = superuser_ok(by)") !== false && strpos($agent, "if ok and act not in PLAIN:\n            ok, why = otp_check(otp)") !== false && strpos($agent, "PLAIN = {'backup', 'check', 'watchdog', 'logs'}") !== false, 'Agent prüft den Server-Code selbst (gleiche Liste wie die Webseite)');
+t(strpos($agent, "ok, why = superuser_ok(by)") !== false && strpos($agent, "if ok and act not in PLAIN:\n            ok, why = otp_check(otp)") !== false && strpos($agent, "PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}") !== false, 'Agent prüft den Server-Code selbst (gleiche Liste wie die Webseite)');
 
 // ---------- HTTP ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg)); $saveVrc();

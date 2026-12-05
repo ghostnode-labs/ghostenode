@@ -159,7 +159,7 @@ t(throws(fn() => admin_bk_post('bk_do', ['do' => 'update'])) && throws(fn() => a
 // direkt über sv_request (gleiche Prüfung wie im Agent)
 t(throws(fn() => sv_request('cloud_toggle', 's3 vielleicht'), '/Ungültige Angabe/') && throws(fn() => sv_request('cloud_toggle', 's3'), '/Ungültige Angabe/')
   && throws(fn() => sv_request('cloud_test', 'nicht-da'), '/Ungültige Angabe/') && throws(fn() => sv_request('cloud_test', "s3\nreboot"), '/Ungültige Angabe/') && !$reqs(), 'sv_request: Argumente streng geprüft, nur gemeldete Ziele');
-t(sv_cloud_arg_ok('cloud_toggle', 's3 an', ['s3']) && !sv_cloud_arg_ok('cloud_toggle', 's3  an', ['s3']) && !sv_cloud_arg_ok('cloud_upload', 's3', []) && !sv_cloud_arg_ok('cloud_list', 's3', ['s3']), 'sv_cloud_arg_ok: Form und Zielliste');
+t(sv_cloud_arg_ok('cloud_toggle', 's3 an', ['s3']) && !sv_cloud_arg_ok('cloud_toggle', 's3  an', ['s3']) && !sv_cloud_arg_ok('cloud_upload', 's3', []) && sv_cloud_arg_ok('cloud_list', 's3', ['s3']) && !sv_cloud_arg_ok('cloud_list', 'x', ['s3']) && !sv_cloud_arg_ok('cloud_unbekannt', 's3', ['s3']), 'sv_cloud_arg_ok: Form und Zielliste');
 $q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND detail = 'cloud_toggle s3 aus'"); $q->execute([$own]);
 t($q->fetchColumn() === 'security', "Audit: Cloud-Ziel ausschalten als Sicherheits-Eintrag ($engine)");
 $q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND detail = 'cloud_test s3'"); $q->execute([$own]);
@@ -172,7 +172,7 @@ admin_bk_post('bk_do', ['do' => 'cloud_test', 'target' => 's3', 'otp' => '123 45
 t(($reqs()[0]['otp'] ?? '') === '123456', 'Server-Code geht mit dem Auftrag an den Agent');
 $clear();
 $c = bk_cloud_card(json_decode((string)file_get_contents(SV_DIR . '/status.json'), true), $now);
-t(substr_count($c, 'name="otp"') === 3 && substr_count($c, 'class="bk-acts"') === 3, 'Cloud-Karte: je Ziel ein Formular mit Server-Code-Feld');
+t(substr_count($c, 'name="otp"') === 10 && substr_count($c, 'class="bk-acts"') === 3, 'Cloud-Karte: je Ziel Aktionen, Bearbeiten, Entfernen mit Server-Code-Feld (+ alle Zugänge löschen)');
 // Step-up
 set_setting('server_stepup', '1');
 t(throws(fn() => admin_bk_post('bk_do', ['do' => 'cloud_test', 'target' => 's3', 'otp' => '123456']), '/Passwort und 2FA/') && !$reqs(), 'mit Step-up: Cloud-Aufträge erst nach Passwort + 2FA');
@@ -210,18 +210,172 @@ ob_start(); admin_bk_view(); $v = ob_get_clean();
 preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $v, $m);
 $w = ['s' => 1, 'm' => 2, 'l' => 3, 'xl' => 4]; $rows = []; $cur = 0;
 foreach ($m[1] as $z) { $cur += $w[$z]; if ($cur >= 4) { $rows[] = $cur; $cur = 0; } }
-t($m[1] === ['xl', 'l', 's', 'l', 's', 'm', 'm'] && $cur === 0 && !array_filter($rows, fn($r) => $r !== 4), 'Raster mit Agent: XL | L+S | L+S | M+M (keine Lücken) ' . implode(',', $m[1]));
+t($m[1] === ['xl', 'l', 's', 'l', 's', 'm', 'm', 'm', 'm'] && $cur === 0 && !array_filter($rows, fn($r) => $r !== 4), 'Raster mit Agent: XL | L+S | L+S | M+M | M+M (keine Lücken) ' . implode(',', $m[1]));
 t(str_contains($v, 'class="gna-grid nx-masonry"') && substr_count($v, '<div') === substr_count($v, '</div>'), 'Ansicht: 4er-Mauerwerk, Tags geschlossen');
 unlink(SV_DIR . '/status.json');
 ob_start(); admin_bk_view(); $v = ob_get_clean();
 preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $v, $m);
 t($m[1] === ['xl', 'm', 'm'] && str_contains($v, 'GhostNode-Root-Server') && !str_contains($v, 'value="bk_do"'), 'ohne Agent: XL | M+M, Hinweis, keine Server-Aufträge');
 
+// ---------- 💾 Erweiterungen: Plan, Prüfung, Ziele anlegen/bearbeiten/entfernen, S3-Umschlag, Liste, Warnungen, Wächter
+$login($OWN); $clear();
+$OWNU = current_user();
+$stepup = function (bool $on) use ($OWNU) { if ($on) $_SESSION['sv_stepup'] = ['uid' => (int)$OWNU['id'], 'until' => time() + 300]; else unset($_SESSION['sv_stepup']); };
+$stepup(false);
+$priv = openssl_pkey_new(['private_key_bits' => 3072, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+$pub = openssl_pkey_get_details($priv)['key'];
+$ext = $good;
+$ext['seal_pub'] = $pub;
+$ext['backup'] += ['schedule' => '5 2 * * *', 'recipient_keys' => ['age1k3yaj2yf…vsau93'], 'mirror' => true, 'disk' => ['total' => 100 * 1073741824, 'free' => 50 * 1073741824],
+    'verify' => ['time' => $now - 600, 'rc' => 0, 'file' => 'ghostnode-2026-12-05_0317.tar.age', 'size' => 2 * 1073741824, 'msg' => 'ok: age-Kopf gültig (1 Schlüssel)']];
+$ext['backup']['keep_days'] = 30;
+$ext['cloud']['targets'][2] = $tg(['name' => 'box', 'enabled' => false, 'type' => 'sftp', 'remote' => 'gn-box', 'dir' => 'gn', 'last' => null, 'ok_time' => null, 'count' => null, 'total' => null,
+    'host' => 'u1.your-storagebox.de', 'user' => 'u1', 'port' => 23, 'pubkey' => 'ssh-ed25519 ' . str_repeat('A', 68) . ' ghostnode-cloud-box']);
+$ext['cloud']['targets'][0]['listing'] = ['time' => $now - 60, 'files' => [['name' => 'ghostnode-2026-12-05_0317.tar.age', 'size' => 5, 'time' => '2026-12-05 03:20:00'],
+    ['name' => 'ghostnode-2026-11-01_0317.tar.age', 'size' => 5, 'time' => '2026-11-01 03:20:00'], ['name' => '../etc/passwd', 'size' => 1, 'time' => 'x']]];
+$writeStatus($ext);
+// Plan
+t(bk_schedule($ext) === [2, 5] && bk_schedule($good) === [3, 17] && bk_schedule(['backup' => ['schedule' => '99 3 * * *']]) === [3, 17] && bk_next_run(mktime(12, 0, 0, 6, 10, 2026), [2, 5]) === mktime(2, 5, 0, 6, 11, 2026), 'Plan: Uhrzeit vom Agent, sonst 03:17');
+t(str_contains(bk_overview_card($ext, $web, $now), '(täglich 02:05)') && str_contains(bk_overview_card($ext, $web, $now), '30 Tage'), 'Übersicht: Uhrzeit und Aufbewahrung aus dem Plan');
+admin_bk_post('bk_plan', ['tage' => '30', 'zeit' => '02:05']);
+t(array_map(fn($x) => $x['action'] . '|' . $x['arg'], $reqs()) === ['backup_plan|tage=30 zeit=02:05'], 'Plan speichern → Auftrag backup_plan „tage=30 zeit=02:05“');
+$clear();
+foreach ([['tage' => '2'], ['tage' => '366'], ['tage' => '7;reboot'], ['zeit' => '24:00'], ['zeit' => '3:17'], ['tage' => '', 'zeit' => '']] as $bad)
+    t(throws(fn() => admin_bk_post('bk_plan', $bad)) && !$reqs(), 'Plan: ungültig abgelehnt ' . json_encode($bad));
+t(throws(fn() => sv_request('backup_plan', 'tage=30 tage=31')) && throws(fn() => sv_request('backup_plan', 'rm=1')) && throws(fn() => sv_request('backup_plan', '')) && !$reqs(), 'sv_request backup_plan: Form streng geprüft');
+$q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND detail = 'backup_plan tage=30 zeit=02:05'"); $q->execute([$own]);
+t($q->fetchColumn() === 'security', "Audit: Plan ändern als Sicherheits-Eintrag ($engine)");
+// Prüfen: liest nur → ohne Server-Code, auch wenn der Agent einen verlangt
+$writeStatus(['otp' => true] + $ext);
+admin_bk_post('bk_do', ['do' => 'verify']);
+t(array_map(fn($x) => $x['action'] . '|' . $x['arg'] . '|' . ($x['otp'] ?? ''), $reqs()) === ['backup_verify||'] && !sv_needs_code('backup_verify') && sv_needs_code('backup_plan') && sv_needs_code('cloud_add'), 'Prüfen → backup_verify ohne Server-Code; Plan/Zugänge mit');
+$clear(); $writeStatus($ext);
+// Liste
+admin_bk_post('bk_do', ['do' => 'cloud_list', 'target' => 's3']);
+t(array_map(fn($x) => $x['action'] . '|' . $x['arg'], $reqs()) === ['cloud_list|s3'], 'Liste → cloud_list NAME'); $clear();
+// Bearbeiten
+admin_bk_post('bk_cloud_edit', ['target' => 's3', 'dir' => '/bucket/neu', 'keep' => '20', 'bw' => '', 'lock' => '14']);
+admin_bk_post('bk_cloud_edit', ['target' => 'box', 'dir' => 'gn', 'keep' => '7', 'bw' => '8M', 'lock' => '30']);
+$r = array_map(fn($x) => $x['action'] . '|' . $x['arg'], $reqs()); sort($r);
+t($r === ['cloud_edit|box dir=gn keep=7 bw=8M', 'cloud_edit|s3 dir=bucket/neu keep=20 bw=- lock=14'], 'Bearbeiten → cloud_edit (Object Lock nur bei S3) ' . json_encode($r));
+$clear();
+foreach ([['dir' => '../x', 'keep' => '3'], ['dir' => 'a//b', 'keep' => '3'], ['dir' => 'x', 'keep' => '0'], ['dir' => 'x', 'keep' => '400'], ['dir' => 'x', 'keep' => '3', 'bw' => '1M;reboot'], ['dir' => 'x y', 'keep' => '3']] as $bad)
+    t(throws(fn() => admin_bk_post('bk_cloud_edit', ['target' => 's3'] + $bad), '/Ungültige Angabe/') && !$reqs(), 'Bearbeiten: ungültig abgelehnt ' . json_encode($bad));
+t(throws(fn() => admin_bk_post('bk_cloud_edit', ['target' => 'fehlt', 'dir' => 'x', 'keep' => '3']), '/gibt es nicht/') && throws(fn() => sv_request('cloud_edit', 's3 host=evil.example')) && throws(fn() => sv_request('cloud_edit', 's3')) && !$reqs(), 'Bearbeiten: unbekanntes Ziel / fremde Schlüssel abgelehnt');
+// Entfernen + alles löschen: Name/LÖSCHEN eintippen + immer Passwort/2FA
+t(throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 'S3'])) && throws(fn() => admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3']), '/Passwort und 2FA/') && !$reqs(), 'Entfernen: Name + Bestätigung (Passwort/2FA) nötig, obwohl die Zusatz-Bestätigung aus ist');
+t(throws(fn() => sv_request('cloud_remove', 's3')) && throws(fn() => sv_request('cloud_wipe', 'alle')) && throws(fn() => sv_request('cloud_remove', 's3', '', $OWNU), '/Zentrale/') && !$reqs(), 'sv_request: Zugänge löschen ohne Bestätigung / aus der Admin-App abgelehnt');
+$stepup(true);
+admin_bk_post('bk_cloud_remove', ['target' => 's3', 'confirm' => 's3', 'zugang' => '1']);
+admin_bk_post('bk_cloud_remove', ['target' => 'box', 'confirm' => 'box']);
+$r = array_map(fn($x) => $x['action'] . '|' . $x['arg'], $reqs()); sort($r);
+t($r === ['cloud_remove|box', 'cloud_remove|s3 zugang'], 'Entfernen → cloud_remove NAME [zugang]'); $clear();
+t(throws(fn() => admin_bk_post('bk_cloud_wipe', ['confirm' => 'ja'])) && !$reqs(), 'Alle Zugänge löschen: nur mit LÖSCHEN');
+t(throws(fn() => admin_bk_post('bk_cloud_wipe', ['confirm' => 'LÖSCHEN']), '/agent-2fa/') && !$reqs() && !str_contains(bk_cloud_card($ext, $now), 'bk_cloud_wipe'), 'Alle Zugänge löschen: nur mit eingerichtetem Server-Code (sonst nicht angeboten)');
+$writeStatus(['otp' => true] + $ext);
+admin_bk_post('bk_cloud_wipe', ['confirm' => 'LÖSCHEN', 'otp' => '123456']);
+t(array_map(fn($x) => $x['action'] . '|' . $x['arg'], $reqs()) === ['cloud_wipe|alle'], 'Alle Zugänge löschen → cloud_wipe alle'); $clear();
+$q = $db->prepare("SELECT COUNT(*) FROM audit_log WHERE action = 'Server: Auftrag' AND username = ? AND level = 'security' AND (detail LIKE 'cloud_remove%' OR detail = 'cloud_wipe alle')"); $q->execute([$own]);
+t((int)$q->fetchColumn() === 3, "Audit: Entfernen/Löschen als Sicherheits-Einträge ($engine)");
+// Anlegen: nur mit eingerichtetem Server-Code (prüft root), dann Storage Box
+$writeStatus($ext);
+t(throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'u2.your-storagebox.de', 'user' => 'u2']), '/agent-2fa/') && !$reqs()
+  && str_contains(bk_cloud_add_card($ext), 'ghostnode agent-2fa') && !str_contains(bk_cloud_add_card($ext), 'name="host"'), 'Anlegen: ohne Server-Code-Einrichtung abgelehnt, Hinweis statt Formular');
+$writeStatus(['otp' => true] + $ext);
+$stepup(false);
+t(throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'u2.your-storagebox.de', 'user' => 'u2']), '/Passwort und 2FA/') && !$reqs(), 'Anlegen: ohne Passwort/2FA abgelehnt');
+$stepup(true);
+admin_bk_post('bk_cloud_add', ['typ' => 'sftp', 'name' => 'box2', 'host' => 'U2.Your-Storagebox.de', 'user' => 'u2', 'port' => '', 'dir' => '', 'keep' => '', 'bw' => '', 'otp' => '123456']);
+$r = $reqs();
+t(count($r) === 1 && $r[0]['action'] === 'cloud_add' && $r[0]['arg'] === 'box2 sftp dir=ghostnode-backups keep=14 host=u2.your-storagebox.de user=u2 port=23' && !isset($r[0]['seal']), 'Storage Box → cloud_add (Port 23, Standardordner, kein Kennwort) ' . json_encode($r[0]['arg'] ?? ''));
+$clear();
+foreach ([['name' => 's3'], ['name' => '../x'], ['host' => 'h;reboot'], ['host' => '-oProxyCommand=x'], ['user' => 'u x'], ['port' => '70000'], ['dir' => '../etc'], ['keep' => '0'], ['bw' => 'x']] as $bad)
+    t(throws(fn() => admin_bk_post('bk_cloud_add', $bad + ['typ' => 'sftp', 'name' => 'box3', 'host' => 'u3.example', 'user' => 'u3', 'otp' => '123456'])) && !$reqs(), 'Storage Box: ungültig abgelehnt ' . json_encode($bad));
+t(throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 'drive', 'name' => 'gd']), '/ghostnode cloud einrichten/') && !$reqs(), 'Google Drive & Co. → nur Terminal (Hinweis)');
+t(throws(fn() => sv_request('cloud_add', 'neu sftp host=h.example user=u dir=x')) && throws(fn() => sv_request('cloud_add', 's3 sftp host=h.example user=u dir=x keep=3'))
+  && throws(fn() => sv_request('cloud_add', 'neu sftp host=h.example user=u dir=x keep=3 secret=x')) && throws(fn() => sv_request('cloud_test', 's3', '', null, ['id' => str_repeat('a', 16), 'seal' => str_repeat('A', 400)]), '/Ungültige Angabe/') && !$reqs(),
+    'sv_request cloud_add: Pflichtfelder, freier Name, nur bekannte Schlüssel; Umschlag nur bei cloud_add');
+// Anlegen: S3 – Zugang nur verschlüsselt (an den öffentlichen Schlüssel des Agents), nie gespeichert/protokolliert
+$SEC = 'GEHEIM/s3+Secret=0123456789abcdef'; $KID = 'AKIDWEB12345678';
+$_POST = ['s3_secret' => $SEC]; $_REQUEST = ['s3_secret' => $SEC];
+$msg = admin_bk_post('bk_cloud_add', ['typ' => 's3', 'name' => 'hs3', 'endpoint' => 'https://FSN1.your-objectstorage.com/', 'region' => 'fsn1', 'dir' => 'bucket/gn', 'keep' => '7', 'lock' => '30', 's3_key' => $KID, 's3_secret' => $SEC, 'otp' => '123456']);
+$r = $reqs(); $raw = implode('', array_map('file_get_contents', glob(SV_DIR . '/requests/*.json')));
+t(count($r) === 1 && $r[0]['arg'] === 'hs3 s3 dir=bucket/gn keep=7 endpoint=fsn1.your-objectstorage.com region=fsn1 lock=30' && preg_match('#^[A-Za-z0-9+/]{300,1400}={0,2}$#', (string)($r[0]['seal'] ?? '')), 'S3 → cloud_add mit Umschlag, Argumente ohne Zugang ' . json_encode($r[0]['arg'] ?? ''));
+t(!str_contains($raw, $SEC) && !str_contains($raw, $KID) && !str_contains($msg, $SEC) && !isset($_POST['s3_secret']) && !isset($_REQUEST['s3_secret']), 'S3: Geheimnis und Schlüssel-ID nie im Klartext in der Auftragsdatei/Meldung, POST-Feld entfernt');
+openssl_private_decrypt(base64_decode((string)$r[0]['seal']), $plain, $priv, OPENSSL_PKCS1_OAEP_PADDING);
+$pl = json_decode((string)$plain, true);
+t(is_array($pl) && $pl['rid'] === $r[0]['id'] && $pl['n'] === 'hs3' && $pl['k'] === $KID && $pl['s'] === $SEC && abs($pl['ts'] - time()) < 60, 'S3: Umschlag nur mit dem privaten Schlüssel des Agents lesbar, gebunden an Auftrag, Ziel und Zeit');
+t(substr(sprintf('%o', fileperms(glob(SV_DIR . '/requests/*.json')[0])), -3) === '660', 'S3: Auftragsdatei 0660 (nur root + Web-Gruppe, wird sofort abgeholt)');
+$q = $db->prepare('SELECT action, detail FROM audit_log WHERE username = ?'); $q->execute([$own]); $aud = json_encode($q->fetchAll(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+$ev = ''; try { $ev = json_encode($db->query('SELECT * FROM ' . (function_exists('db_table') ? db_table('event_log') : 'event_log'))->fetchAll(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); } catch (Throwable $e) { $ev = ''; }
+t(!str_contains($aud, $SEC) && !str_contains($aud, $KID) && str_contains($aud, 'Backup: Cloud-Ziel anlegen') && !str_contains($ev, $SEC), "S3: Audit/Ereignis-Log ohne Zugang, Anlegen protokolliert ($engine)");
+$q = $db->prepare("SELECT level FROM audit_log WHERE action = 'Backup: Cloud-Ziel anlegen' AND username = ? AND detail = 'hs3 (S3)'"); $q->execute([$own]);
+t($q->fetchColumn() === 'security', 'Audit: Ziel anlegen als Sicherheits-Eintrag');
+$clear();
+foreach ([['s3_secret' => 'kurz'], ['s3_secret' => 'mit leer zeichen 123'], ['s3_key' => "AKID\nX12345"], ['endpoint' => 'http://e.example'], ['endpoint' => 'e.example/../x'], ['region' => 'FSN 1'], ['lock' => '9999']] as $bad) {
+    $e = ''; try { admin_bk_post('bk_cloud_add', $bad + ['typ' => 's3', 'name' => 'hs4', 'endpoint' => 'e.example', 'dir' => 'b/x', 's3_key' => $KID, 's3_secret' => $SEC, 'otp' => '123456']); } catch (Throwable $x) { $e = $x->getMessage(); }
+    t($e !== '' && !str_contains($e, $SEC) && !str_contains($e, 'kurz') && !$reqs(), 'S3: ungültig abgelehnt, Meldung ohne Zugang ' . json_encode(array_keys($bad)));
+}
+$x = ['otp' => true] + $ext; unset($x['seal_pub']); $writeStatus($x);
+t(throws(fn() => admin_bk_post('bk_cloud_add', ['typ' => 's3', 'name' => 'hs4', 'endpoint' => 'e.example', 'dir' => 'b/x', 's3_key' => $KID, 's3_secret' => $SEC]), '/ghostnode update/') && !$reqs(), 'S3: ohne Schlüssel vom Agent → nichts gesendet');
+$weak = openssl_pkey_get_details(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]))['key'];
+t(bk_seal_pub(['seal_pub' => $weak]) === '' && bk_seal_pub(['seal_pub' => "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"]) === '' && bk_seal_pub($ext) === $pub, 'S3: nur RSA ≥ 3072 Bit vom Agent wird benutzt');
+$writeStatus(['otp' => true] + $ext); $stepup(false);
+// Darstellung der neuen Teile
+$cc = bk_cloud_card($ext, $now);
+t(str_contains($cc, 'value="cloud_list"') && str_contains($cc, 'ssh-ed25519 ' . str_repeat('A', 68)) && str_contains($cc, 'Hetzner Console') && str_contains($cc, 'sftp -P 23 u1@u1.your-storagebox.de') && !preg_match('/token|secret|passw/i', $cc),
+    'Cloud-Ziele: Liste, öffentlicher Schlüssel + Anleitung für die Storage Box, keine Zugangsdaten');
+t(str_contains($cc, 'Nur in der Cloud: 1') && str_contains($cc, 'Nur lokal: 1') && str_contains($cc, 'ghostnode-2026-11-01_0317.tar.age') && !str_contains($cc, '../etc/passwd'), 'Cloud-Ziele: Vergleich „Nur in der Cloud / Nur lokal“ (nur gültige Namen)');
+t(str_contains($cc, 'value="bk_cloud_edit"') && str_contains($cc, 'value="bk_cloud_remove"') && str_contains($cc, 'value="bk_cloud_wipe"') && substr_count($cc, 'name="lock"') === 1, 'Cloud-Ziele: Bearbeiten (Object Lock nur bei S3), Entfernen, alle Zugänge löschen');
+$ac = bk_cloud_add_card($ext);
+t(str_contains($ac, 'sz-m') && str_contains($ac, 'value="sftp"') && str_contains($ac, 'value="s3"') && str_contains($ac, 'type="password" required maxlength="128" autocomplete="new-password"') && !preg_match('/name="s3_secret"[^>]*value=/', $ac)
+  && str_contains($ac, 'ghostnode cloud einrichten NAME') && str_contains($ac, 'disabled title="Erst oben bestätigen"'), 'Hinzufügen: Storage Box + S3 (verdecktes Feld ohne Wert), OAuth-Hinweis, ohne Bestätigung gesperrt');
+t(str_contains(bk_cloud_add_card(['cloud' => []] + $good), 'ghostnode update'), 'Hinzufügen: ohne Schlüssel vom Agent → Hinweis statt S3-Formular');
+$writeStatus($ext);
+$pc = bk_plan_card($ext, []);
+t(str_contains($pc, 'sz-m') && str_contains($pc, 'value="30"') && str_contains($pc, 'value="02:05"') && str_contains($pc, 'value="verify"') && str_contains($pc, 'age1k3yaj2yf…vsau93') && str_contains($pc, 'ghostnode olddb --neu') && str_contains($pc, '✔ ok'),
+    'Plan & Prüfung: Formular, Prüfen-Knopf, letzte Prüfung, öffentliche Schlüssel, Spiegel-Hinweis');
+$login($DL); t(!str_contains(bk_plan_card($ext, []), 'name="tage"') && !str_contains(bk_cloud_add_card($ext), 'name="host"'), 'ohne Recht: Plan/Anlegen nur Ansicht'); $login($OWN);
+// Warnungen
+$x = $ext; $x['backup']['recipients'] = false; $x['backup']['recipient_keys'] = [];
+t(bk_health($x, $web, $now)['level'] === 'bad' && str_contains(json_encode(bk_health($x, $web, $now)['items'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'Kein age-Schlüssel'), 'Warnung: kein age-Empfänger → rot');
+$x = $ext; $x['backup']['disk'] = ['total' => 100 * 1073741824, 'free' => 3 * 1073741824];
+t(bk_health($x, $web, $now)['level'] === 'warn' && str_contains(json_encode(bk_health($x, $web, $now)['items'], JSON_UNESCAPED_UNICODE), 'Wenig Platz'), 'Warnung: wenig Platz (weniger als 2× neuestes Archiv / 10 %) → gelb');
+$x = $ext; $x['backup']['verify']['rc'] = 1; $x['backup']['verify']['msg'] = 'kein age-Kopf';
+t(bk_health($x, $web, $now)['level'] === 'bad', 'Warnung: Prüfung des neuesten Archivs fehlgeschlagen → rot');
+$x['backup']['verify']['file'] = 'ghostnode-2026-12-04_0317.tar.age';
+t(!str_contains(json_encode(bk_health($x, $web, $now)['items'], JSON_UNESCAPED_UNICODE), 'Prüfung'), 'Warnung: alte Prüfung eines älteren Archivs zählt nicht');
+$x = $ext; $x['cloud']['targets'][0]['ok_time'] = $now - 49 * 3600;
+t(str_contains(json_encode(bk_health($x, $web, $now)['items'], JSON_UNESCAPED_UNICODE), 'seit mehr als 2 Tagen'), 'Warnung: > 48 h ohne erfolgreichen Cloud-Upload');
+// Wächter: jedes Problem einmal ins Ereignis-Log (→ Logs → Discord), dann „wieder in Ordnung“
+require_once $root . '/inc/core/logs.php';
+set_setting('bk_watch_last', '[]');
+$evc = fn() => (int)$db->query("SELECT COUNT(*) FROM " . (function_exists('db_table') ? db_table('event_log') : 'event_log') . " WHERE area = 'backup'")->fetchColumn();
+$e0 = $evc();
+$x = $ext; $x['backup']['disk'] = ['total' => 100 * 1073741824, 'free' => 3 * 1073741824]; $x['backup']['recipients'] = false;
+$r1 = bk_watch($x, $web, $now); $e1 = $evc();
+$x['backup']['disk']['free'] = 2 * 1073741824;   // andere Zahl, gleiches Problem
+$r2 = bk_watch($x, $web, $now); $e2 = $evc();
+$r3 = bk_watch($ext, $web, $now); $e3 = $evc();
+$r4 = bk_watch($ext, $web, $now); $e4 = $evc();
+t($e1 - $e0 === 2 && $e2 === $e1 && $e3 === $e2 + 1 && $e4 === $e3 && str_contains($r1, '2 neu') && $r4 === 'alles in Ordnung', "Wächter: je Problem eine Meldung, keine Wiederholung, einmal „wieder in Ordnung“ ($engine) $r1 / $r2 / $r3");
+$lv = $db->query("SELECT level FROM " . (function_exists('db_table') ? db_table('event_log') : 'event_log') . " WHERE area = 'backup' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+t(array_slice($lv, -3) === ['error', 'warn', 'info'] || array_slice($lv, -3) === ['warn', 'error', 'info'], 'Wächter: Stufen Fehler/Warnung/Info ' . json_encode($lv));
+require_once $root . '/inc/core/tasks.php';
+t(isset(TASKS['bkwatch']) && TASKS['bkwatch'][4] === true && TASKS['bkwatch'][3] === 15, 'Aufgabe „Backup-Wächter“ (alle 15 min, standardmäßig an)');
+$writeStatus($ext); set_setting('bk_watch_last', '[]');
+t(is_string(task_run('bkwatch')), 'Aufgabe bkwatch läuft im Aufgabenplaner');
+// Ansicht: Bestätigungsfeld für Superuser auch ohne Zusatz-Bestätigung
+ob_start(); admin_bk_view(); $v = ob_get_clean();
+t(str_contains($v, 'Cloud-Zugänge anlegen, entfernen und löschen brauchen immer') && str_contains($v, 'value="sv_reauth"'), 'Ansicht: Bestätigung (Passwort + 2FA) für Zugänge immer angeboten');
+unlink(SV_DIR . '/status.json'); $clear();
+
 // ---------- Einbindung
 $adm = (string)file_get_contents($root . '/admin.php');
 t(str_contains($adm, "require_once __DIR__ . '/inc/admin/backup_tab.php'") && str_contains($adm, '+ BK_ADMIN_ACTIONS;') && str_contains($adm, 'isset(BK_ADMIN_ACTIONS[$act])') && str_contains($adm, '+ BK_ADMIN_TABS +')
   && str_contains($adm, 'admin_bk_view()'), 'admin.php: Bereich, Aktion und Ansicht eingebunden');
-t(BK_ADMIN_ACTIONS === ['bk_do' => 'system.manage'] && BK_ADMIN_TABS['backup'][2] === ['backup.download', 'system.manage'], 'Rechte: ansehen backup.download|system.manage, auslösen system.manage');
+t(array_keys(BK_ADMIN_ACTIONS) === ['bk_do', 'bk_plan', 'bk_cloud_add', 'bk_cloud_edit', 'bk_cloud_remove', 'bk_cloud_wipe'] && array_unique(BK_ADMIN_ACTIONS) === ['bk_do' => 'system.manage']
+  && BK_ADMIN_TABS['backup'][2] === ['backup.download', 'system.manage'], 'Rechte: ansehen backup.download|system.manage, alle Aktionen system.manage');
 t(str_contains($adm, "'backup_delete' => 'backup.download', 'backup_now' => 'backup.download'") && str_contains($adm, "if (empty(current_user()['role_is_system'])) throw new InvalidArgumentException('Nur das Besitzer-Konto darf wiederherstellen.');"),
     'Webseiten-Backups: Rechte und Besitzer-Prüfung beim Wiederherstellen unverändert');
 t(!str_contains($adm, 'value="backup_restore"') && str_contains($adm, 'admin.php?tab=backup'), 'System-Bereich: Liste verschoben, Link auf 💾 Backup');

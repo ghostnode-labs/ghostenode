@@ -35,6 +35,7 @@ const TASKS = [
     'ext'       => ['🧩', 'Zusatzmodule', 'Aufgaben optionaler Module, z. B. 📸 Instagram: neue Releases (Auto-Post) einreihen und fällige Beiträge senden (Grenzen, Wiederholung mit Wartezeit, Pause/Not-Aus). Ohne Modul passiert nichts.', 5, true],
     'bans'      => ['🚫', 'Banne & Sperren', 'Abgelaufene zeitliche Sperren aufheben (Konto, Nexus, Discord, Mastodon wieder frei) und Bann-Aufträge an den Discord-Bot senden (Wiederholung mit Wartezeit).', 1, true],
     'logs'      => ['📣', 'Logs → Discord', 'Audit-Log und Ereignis-Log über den GhostNode-Bot in die eingestellten Discord-Kanäle senden (sofort oder gesammelt; Wiederholung, wenn der Bot nicht erreichbar ist). Ohne Einstellung passiert nichts.', 1, true],
+    'bkwatch'   => ['💾', 'Backup-Wächter', 'Server-Backups, Prüfung, Verschlüsselung, Speicherplatz und Cloud-Kopie beobachten (wie Admin → 💾 Backup) und jedes neue Problem einmal ins Ereignis-Log schreiben (Bereich 💾 Backups – mit „📣 Logs → Discord“ auch nach Discord), dazu „wieder in Ordnung“.', 15, true],
     'mailcow'   => ['✉️', 'Mailcow-Abgleich', 'Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts.', 5, true],
 ];
 const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
@@ -80,6 +81,9 @@ function task_run(string $id): string {
         case 'bans':   // 9.6: GhostNode-Bann (inc/modules/bans.php)
             require_once APP_ROOT . '/inc/modules/bans.php';
             return ban_task();
+        case 'bkwatch':   // 💾 Backup-Wächter (inc/admin/backup_tab.php → Ereignis-Log → Logs → Discord)
+            require_once APP_ROOT . '/inc/admin/backup_tab.php';
+            return bk_watch_task();
         case 'logs':   // 9.6: Logs → Discord (inc/core/logs.php)
             require_once __DIR__ . '/logs.php';
             return log_send_due();

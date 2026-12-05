@@ -564,15 +564,19 @@ print('BAD', [a.seal_open(x, r, n) is None for x, r, n in [(good, 'b' * 16, 'neu
       (good[:-8] + 'AAAAAAA=', rid, 'neu'), ('', rid, 'neu'), (None, rid, 'neu'), ('x' * 600, rid, 'neu')]])
 os.chmod(a.SEAL_KEY, 0o640); print('PERM', a.seal_pub() == '' and a.seal_open(good, rid, 'neu') is None); os.chmod(a.SEAL_KEY, 0o600)
 # requests(): Umschlag → stdin des Root-Scripts; nie in results/ oder im Protokoll
-a.REQ = AG + '/req'; a.RES = AG + '/res'; a.SUPERUSERS = AG + '/superusers'; a.OTP_KEY = AG + '/fehlt'; a.LOG = AG + '/agent.log'
+a.REQ = AG + '/req'; a.RES = AG + '/res'; a.SUPERUSERS = AG + '/superusers'; a.OTP_KEY = AG + '/otp.key'; a.OTP_LAST = AG + '/otp.last'; a.LOG = AG + '/agent.log'
+fd = os.open(a.OTP_KEY, os.O_WRONLY | os.O_CREAT, 0o600); os.write(fd, b'JBSWY3DPEHPK3PXP'); os.close(fd)
+step0 = int(time.time()) // 30 - 5
+codes = iter(a.otp_code(base64.b32decode('JBSWY3DPEHPK3PXP'), step0 + i) for i in range(5))
 calls = []
 def fake_sh(cmd, t=20, inp=None): calls.append((cmd, inp)); return 0, 'ok ' + ' '.join(cmd[-3:])
 a.sh = fake_sh
 import fcntl
 a.open = open
 def req(rid, act, arg, **kw):
-    d = dict({'id': rid, 'action': act, 'arg': arg, 'by': 'besitzerin', 'ts': int(time.time())}, **kw)
-    json.dump(d, open(a.REQ + '/' + rid + '.json', 'w'))
+    d = dict({'id': rid, 'action': act, 'arg': arg, 'by': 'besitzerin', 'ts': int(time.time()), 'otp': next(codes)}, **kw)
+    f = a.REQ + '/' + rid + '.json'; json.dump(d, open(f, 'w')); os.utime(f, (time.time() + len(calls_order), time.time() + len(calls_order))); calls_order.append(rid)
+calls_order = []
 lockf = '/run/ghostnode-agent.lock'
 req(rid, 'cloud_add', 'neu s3 endpoint=fsn1.your-objectstorage.com dir=bucket/gn keep=7', seal=good)
 req('c' * 16, 'cloud_add', 'neu2 s3 endpoint=fsn1.your-objectstorage.com dir=bucket/gn keep=7', seal=good)   # Umschlag gehört zu einem anderen Auftrag
@@ -584,6 +588,12 @@ res = {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(a.RES + '
 print('RES', json.dumps({k: (v['state'], v['arg']) for k, v in sorted(res.items())}, ensure_ascii=False))
 blob = ''.join(open(f).read() for f in glob.glob(a.RES + '/*.json')) + open(a.LOG).read()
 print('LEAK', SEC in blob, good[:40] in blob, 'AKIDWEB' in blob)
+# ohne eingerichteten Server-Code: neue Ziele / alles löschen abgelehnt, Bearbeiten wie bisher erlaubt
+os.unlink(a.OTP_KEY); calls.clear(); codes = iter(['', '', ''])
+req('f' * 16, 'cloud_add', 'neu5 sftp host=h.example user=u dir=x keep=3'); req('0' * 16, 'cloud_wipe', 'alle'); req('1' * 16, 'cloud_edit', 'box keep=8')
+a.requests()
+res = {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(a.RES + '/*.json')}
+print('NOOTP', [res['f' * 16]['state'], res['0' * 16]['state'], res['1' * 16]['state']], 'agent-2fa' in res['f' * 16]['out'], len(calls))
 PYT
 python3 "$T/agent_new.py" "$T" "$AG" > "$T/agent_new.log" 2>&1
 na() { grep -F "SA|$1|$2|" "$T/agent_new.log" | cut -d'|' -f4; }
@@ -613,6 +623,7 @@ grep -q "^OPEN True$" "$T/agent_new.log" && grep -q "^BAD \[True, True, True, Tr
 is "$(grep '^CALL' "$T/agent_new.log" | tr '\n' ';')" "CALL bash /x cloud neu neu --typ=s3 --dir=bucket/gn --endpoint=fsn1.your-objectstorage.com --keep=7 --zugang-stdin --yes INP True;CALL bash /x cloud aendern box --keep=9 --yes NOINP False;" "requests: Zugang nur über stdin an den passenden Auftrag"
 grep -q '"cccccccccccccccc": \["abgelehnt"' "$T/agent_new.log" && grep -q '"dddddddddddddddd": \["abgelehnt"' "$T/agent_new.log"; t $(( $? == 0 )) "requests: fremder/fehlender Umschlag → abgelehnt, nichts ausgeführt"
 grep -q '^LEAK False False False$' "$T/agent_new.log"; t $(( $? == 0 )) "requests: Geheimnis, Umschlag und Schlüssel-ID nie in results/ oder im Agent-Protokoll"
+grep -q "^NOOTP \['abgelehnt', 'abgelehnt', 'ok'\] True 1$" "$T/agent_new.log"; t $(( $? == 0 )) "requests: neue Ziele / alle Zugänge löschen nur mit eingerichtetem Server-Code (prüft root) $(grep '^NOOTP' "$T/agent_new.log")"
 grep -q "out\['seal_pub'\] = seal_pub()" "$SCRIPT"; t $(( $? == 0 )) "Agent: status.json bekommt den öffentlichen Umschlag-Schlüssel"
 
 # ---- Befehl, Hilfe, Vervollständigung, Prüfung

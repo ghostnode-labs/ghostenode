@@ -11,7 +11,11 @@ const CLOUD_CARD_TYPES = ['drive' => 'Google Drive', 'onedrive' => 'OneDrive', '
 const CLOUD_CARD_MAX_AGE = 172800;   // wie „ghostnode check“: Warnung, wenn der letzte Erfolg älter als 2 Tage ist
 const CLOUD_CARD_MAX_TARGETS = 20;
 /** 💾 Backup-Bereich: Aufträge je Cloud-Ziel an den Root-Agent (Agent und Root-Script prüfen Namen und Ziel noch einmal selbst) */
-const SV_CLOUD_ACTIONS = ['cloud_test', 'cloud_upload', 'cloud_toggle'];
+const SV_CLOUD_ACTIONS = ['cloud_test', 'cloud_upload', 'cloud_toggle', 'cloud_list', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe'];
+/** Schlüssel=Wert-Angaben je Auftrag (gleiche Regeln wie CLOUD_CHECKS im Agent und cloud_valid/cloud_new im Root-Script) */
+const SV_CLOUD_ADD_KEYS = ['sftp' => [['host', 'user', 'port', 'dir', 'keep', 'bw'], ['host', 'user', 'dir', 'keep']],
+                           's3' => [['endpoint', 'region', 'dir', 'keep', 'bw', 'lock'], ['endpoint', 'dir', 'keep']]];
+const SV_CLOUD_EDIT_KEYS = ['dir', 'keep', 'bw', 'lock', 'an'];
 /** Name eines Ziels – gleiche Regel wie cloud_name_ok im Root-Script und CLOUD_NAME_RE im Agent */
 const CLOUD_NAME_RX = '/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/';
 
@@ -31,7 +35,54 @@ function sv_cloud_target(array $t, string $fallbackName = '1'): array {
         'msg' => $last ? mb_substr((string)($last['msg'] ?? ''), 0, 300) : '',
         'ok_time' => $int($t['ok_time'] ?? null) ?? 0, 'count' => $int($t['count'] ?? null), 'total' => $int($t['total'] ?? null),
         'client' => in_array($t['client'] ?? '', ['eigen', 'standard'], true) ? $t['client'] : '',
+        // 💾 nur zur Anzeige (Storage Box-Anleitung, Vergleich mit den lokalen Archiven) – keine Geheimnisse
+        'host' => is_string($t['host'] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}(:[0-9]{1,5})?$/', $t['host']) ? $t['host'] : '',
+        'user' => is_string($t['user'] ?? null) && preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/', $t['user']) ? $t['user'] : '',
+        'port' => is_int($t['port'] ?? null) && $t['port'] > 0 && $t['port'] < 65536 ? $t['port'] : null,
+        'bwlimit' => is_string($t['bwlimit'] ?? null) && preg_match('/^[0-9.:KMG]{0,40}$/', $t['bwlimit']) ? $t['bwlimit'] : '',
+        'pubkey' => is_string($t['pubkey'] ?? null) && preg_match('#^ssh-ed25519 [A-Za-z0-9+/]{68} [A-Za-z0-9._@-]{1,80}$#', $t['pubkey']) ? $t['pubkey'] : '',
+        'listing' => sv_cloud_listing($t['listing'] ?? null),
     ];
+}
+/** letzte „cloud liste NAME“ → ['time' => int, 'files' => [[name, size, time]…]] oder null */
+function sv_cloud_listing($l): ?array {
+    if (!is_array($l) || !is_int($l['time'] ?? null) || !is_array($l['files'] ?? null)) return null;
+    $f = [];
+    foreach (array_slice($l['files'], 0, 200) as $x) {
+        if (!is_array($x) || !is_string($x['name'] ?? null) || !preg_match('/^ghostnode-[A-Za-z0-9_.-]{1,80}\.tar\.age$/', $x['name'])) continue;
+        $f[] = ['name' => $x['name'], 'size' => is_int($x['size'] ?? null) && $x['size'] >= 0 ? $x['size'] : 0,
+            'time' => is_string($x['time'] ?? null) && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $x['time']) ? $x['time'] : ''];
+    }
+    return ['time' => $l['time'], 'files' => $f];
+}
+/** ein Wert einer Cloud-Angabe gültig? (wie CLOUD_CHECKS im Agent) */
+function sv_cloud_val_ok(string $k, string $v): bool {
+    $host = '/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/';
+    switch ($k) {
+        case 'host': return (bool)preg_match($host, $v) && !str_contains($v, '..');
+        case 'user': return (bool)preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/', $v);
+        case 'port': return (bool)preg_match('/^[1-9][0-9]{0,4}$/', $v) && (int)$v <= 65535;
+        case 'dir': return (bool)preg_match('#^[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}$#', $v) && !str_contains('/' . $v . '/', '/../') && !str_contains('/' . $v . '/', '/./') && !str_ends_with($v, '/') && !str_contains($v, '//');
+        case 'keep': return (bool)preg_match('/^[1-9][0-9]{0,2}$/', $v) && (int)$v <= 365;
+        case 'bw': return (bool)preg_match('/^(-|[0-9]{1,6}(\.[0-9]{1,3})?[KMG]?(:[0-9]{1,6}(\.[0-9]{1,3})?[KMG]?)?)$/', $v);
+        case 'lock': return (bool)preg_match('/^(0|[1-9][0-9]{0,3})$/', $v) && (int)$v <= 3650;
+        case 'endpoint': return (bool)preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[1-9][0-9]{0,4})?$/', $v) && !str_contains($v, '..');
+        case 'region': return (bool)preg_match('/^(-|[a-z0-9][a-z0-9-]{0,39})$/', $v);
+        case 'an': return $v === '0' || $v === '1';
+    }
+    return false;
+}
+/** „k=v k=v“ → Liste oder null (unbekannt, doppelt, ungültig) */
+function sv_cloud_kv(array $tokens, array $allowed): ?array {
+    $o = [];
+    foreach ($tokens as $t) {
+        $p = strpos($t, '=');
+        if ($p === false) return null;
+        $k = substr($t, 0, $p); $v = substr($t, $p + 1);
+        if (!in_array($k, $allowed, true) || isset($o[$k]) || !sv_cloud_val_ok($k, $v)) return null;
+        $o[$k] = $v;
+    }
+    return $o;
 }
 
 /** Ziele aus status.json → „cloud“ (gesäubert, höchstens CLOUD_CARD_MAX_TARGETS); vor 9.6 ein Ziel „1“ aus den Einzelfeldern */
@@ -51,9 +102,25 @@ function sv_cloud_arg_ok(string $action, string $arg, array $names): bool {
     if ($action === 'cloud_toggle') {
         if (!preg_match('/^([A-Za-z0-9][A-Za-z0-9_-]{0,31}) (an|aus)$/', $arg, $m)) return false;
         $name = $m[1];
-    } elseif ($action === 'cloud_test' || $action === 'cloud_upload') {
+    } elseif ($action === 'cloud_test' || $action === 'cloud_upload' || $action === 'cloud_list') {
         if (!preg_match(CLOUD_NAME_RX, $arg)) return false;
         $name = $arg;
+    } elseif ($action === 'cloud_wipe') {
+        return $arg === 'alle';
+    } elseif ($action === 'cloud_remove') {
+        $p = explode(' ', $arg);
+        if (count($p) > 2 || !preg_match(CLOUD_NAME_RX, $p[0]) || (isset($p[1]) && $p[1] !== 'zugang')) return false;
+        $name = $p[0];
+    } elseif ($action === 'cloud_edit') {
+        $p = explode(' ', $arg);
+        if (count($p) < 2 || !preg_match(CLOUD_NAME_RX, $p[0]) || !sv_cloud_kv(array_slice($p, 1), SV_CLOUD_EDIT_KEYS)) return false;
+        $name = $p[0];
+    } elseif ($action === 'cloud_add') {   // neues Ziel: Name darf es noch nicht geben
+        $p = explode(' ', $arg);
+        if (count($p) < 4 || !preg_match(CLOUD_NAME_RX, $p[0]) || in_array($p[0], $names, true) || !isset(SV_CLOUD_ADD_KEYS[$p[1]])) return false;
+        [$allowed, $need] = SV_CLOUD_ADD_KEYS[$p[1]];
+        $o = sv_cloud_kv(array_slice($p, 2), $allowed);
+        return $o !== null && !array_diff($need, array_keys($o));
     } else return false;
     return in_array($name, $names, true);
 }
@@ -105,6 +172,6 @@ function sv_cloud_card(?array $c, ?int $now = null): string {
             ? '<p class="muted small">Tipp für S3: Object Lock im Bucket (beim Anlegen einschalten) schützt die Backups auch bei gestohlenem Zugang, alte Versionen räumt eine Lebenszyklus-Regel im Bucket auf. Sperrtage eintragen: <code>ghostnode cloud einrichten ' . e(reset($without)['name']) . '</code></p>'
             : '<p class="muted small">Object Lock aktiv – ältere Backups werden erst nach Ablauf der Sperrtage gelöscht.</p>';
     }
-    $h .= '<p class="muted small">Nur verschlüsselte Backups (.tar.age) verlassen den Server. Einrichten nur auf dem Server: <code>ghostnode cloud ziele|status|test|jetzt|liste|an|aus [NAME]</code> – Test, Hochladen und An/Aus auch im Bereich <a href="admin.php?tab=backup">💾 Backup</a>.</p>';
+    $h .= '<p class="muted small">Nur verschlüsselte Backups (.tar.age) verlassen den Server. Auf dem Server: <code>ghostnode cloud ziele|status|test|jetzt|liste|an|aus [NAME]</code> – Test, Hochladen, An/Aus, Liste, Bearbeiten, Entfernen und neue Ziele (Storage Box, S3) auch im Bereich <a href="admin.php?tab=backup">💾 Backup</a>.</p>';
     return $h . '</div>';
 }

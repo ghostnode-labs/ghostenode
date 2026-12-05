@@ -4,10 +4,16 @@
  * Zentrale – Bereich „💾 Backup“: EINE Stelle für alle Sicherungen.
  *   • Übersicht: letztes Server-Backup, nächster Lauf, Aufbewahrung, letztes Webseiten-Backup, Gesamtzustand (Symbol + Text, nie nur Farbe)
  *   • Server-Backups (/var/backups/ghostnode, vom Root-Agent gemeldet: nur Name/Größe/Zeit) + „Jetzt sichern“ (Agent-Auftrag „backup“)
- *   • Cloud-Ziele (ghostnode cloud …): Test, Jetzt hochladen, An/Aus je Ziel als Agent-Aufträge – Einrichten bleibt im Terminal
+ *   • Cloud-Ziele (ghostnode cloud …): Test, Jetzt hochladen, An/Aus, Liste (Vergleich mit den lokalen Archiven), Bearbeiten, Entfernen
+ *     (optional mit Zugang), alle Zugänge löschen – und neue Ziele ohne Browser-Anmeldung: Hetzner Storage Box/SFTP (der Server erzeugt
+ *     einen eigenen SSH-Schlüssel, hier erscheint nur der öffentliche Teil) und S3-kompatibel. Google Drive/OneDrive/Dropbox: nur Terminal.
+ *   • Plan & Prüfung: Aufbewahrung + Uhrzeit (ghostnode backup einstellen), neuestes Archiv prüfen (ghostnode backup pruefen – nie entschlüsseln)
  *   • Webseiten-Backups (data/backups): Liste + Aktionen wie bisher im Bereich „System“ (gleiche Rechte, Wiederherstellen nur Besitzer-Konto)
  * Rechte: Ansehen = backup.download (oder system.manage, wie bisher im Server-/System-Bereich). Alles, was am Server etwas auslöst
- * (Backup, Cloud-Test/-Upload/-An/Aus), = system.manage + Superuser + Server-Code-Regel des Agents (sv_request) – nichts davon wird hier gelockert.
+ * = system.manage + Superuser + Server-Code-Regel des Agents (sv_request) – nichts davon wird hier gelockert. Zugänge anlegen/löschen
+ * brauchen zusätzlich IMMER Passwort + 2FA (SV_ALWAYS_STEPUP).
+ * S3-Zugang: wird hier nie gespeichert oder protokolliert; er geht nur verschlüsselt (RSA-OAEP an den öffentlichen Schlüssel des Agents
+ * aus status.json, gebunden an Auftrag, Ziel und Zeit) in die Auftragsdatei – entschlüsseln kann nur root.
  * Server-Archive werden nie über die Webseite ausgeliefert (sehr groß, enthalten alles; verschlüsselt, Schlüssel nur offline).
  * Eigene Umsetzung für GhostNode.
  */
@@ -15,11 +21,15 @@ require_once __DIR__ . '/server_tab.php';
 
 const BK_ADMIN_TABS = ['backup' => ['💾', 'Backup', ['backup.download', 'system.manage']]];
 /** Aktion des Bereichs → Recht (admin.php: $perm_for + guard_post); Superuser und Server-Code prüft sv_request bzw. der Agent */
-const BK_ADMIN_ACTIONS = ['bk_do' => 'system.manage'];
+const BK_ADMIN_ACTIONS = ['bk_do' => 'system.manage', 'bk_plan' => 'system.manage', 'bk_cloud_add' => 'system.manage', 'bk_cloud_edit' => 'system.manage',
+    'bk_cloud_remove' => 'system.manage', 'bk_cloud_wipe' => 'system.manage'];
 /** erlaubte Knöpfe → Agent-Auftrag */
-const BK_DO = ['backup' => 'backup', 'cloud_test' => 'cloud_test', 'cloud_upload' => 'cloud_upload', 'cloud_on' => 'cloud_toggle', 'cloud_off' => 'cloud_toggle'];
+const BK_DO = ['backup' => 'backup', 'cloud_test' => 'cloud_test', 'cloud_upload' => 'cloud_upload', 'cloud_on' => 'cloud_toggle', 'cloud_off' => 'cloud_toggle',
+    'cloud_list' => 'cloud_list', 'verify' => 'backup_verify'];
 /** Aufträge, die dieser Bereich in „Letzte Aufträge“ zeigt */
-const BK_JOB_ACTIONS = ['backup', 'cloud_test', 'cloud_upload', 'cloud_toggle'];
+const BK_JOB_ACTIONS = ['backup', 'cloud_test', 'cloud_upload', 'cloud_toggle', 'cloud_list', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'backup_verify'];
+const BK_CRED_RX = '#^[A-Za-z0-9+/=._~-]{8,128}$#';   // S3-Schlüssel-ID/-Geheimnis (wie cloud_cred_ok im Root-Script)
+const BK_DISK_MIN_PCT = 10;   // Warnung, wenn auf dem Backup-Laufwerk weniger frei ist (oder weniger als 2× das neueste Archiv)
 const BK_KEEP_DAYS = 14;          // Standard von ghostnode-backup (ältere Agents melden keinen Wert)
 const BK_SCHEDULE = [3, 17];      // täglich 03:17 (/etc/cron.d/ghostnode)
 const BK_MAX_AGE = 129600;        // 36 h: danach gilt das letzte Server-Backup als zu alt
@@ -57,13 +67,41 @@ function bk_last_run(?array $s): ?array {
     }
     return $best;
 }
-/** nächster planmäßiger Lauf (täglich 03:17 Serverzeit) */
-function bk_next_run(int $now): int {
-    [$h, $m] = BK_SCHEDULE;
+/** Uhrzeit des täglichen Backups [Stunde, Minute] – vom Agent („M H * * *“ aus backup.conf), sonst 03:17 */
+function bk_schedule(?array $s): array {
+    return preg_match('/^([0-5]?[0-9]) ([01]?[0-9]|2[0-3]) \* \* \*$/', (string)($s['backup']['schedule'] ?? ''), $m) ? [(int)$m[2], (int)$m[1]] : BK_SCHEDULE;
+}
+function bk_hm(array $hm): string { return sprintf('%02d:%02d', $hm[0], $hm[1]); }
+/** nächster planmäßiger Lauf (täglich zur eingestellten Zeit, Serverzeit) */
+function bk_next_run(int $now, ?array $hm = null): int {
+    [$h, $m] = $hm ?? BK_SCHEDULE;
     $t = mktime($h, $m, 0, (int)date('n', $now), (int)date('j', $now), (int)date('Y', $now));
     return $t > $now ? $t : mktime($h, $m, 0, (int)date('n', $now), (int)date('j', $now) + 1, (int)date('Y', $now));
 }
 function bk_keep_days(?array $s): int { $k = $s['backup']['keep_days'] ?? null; return is_int($k) && $k > 0 && $k <= 3650 ? $k : BK_KEEP_DAYS; }
+/** letzte Prüfung des neuesten Archivs (ghostnode backup pruefen) oder null */
+function bk_verify(?array $s): ?array {
+    $v = $s['backup']['verify'] ?? null;
+    if (!is_array($v) || !is_int($v['time'] ?? null) || !is_int($v['rc'] ?? null)) return null;
+    return ['time' => $v['time'], 'rc' => $v['rc'], 'file' => is_string($v['file'] ?? null) && preg_match(BK_ARCHIVE_RX, $v['file']) ? $v['file'] : '',
+        'size' => is_int($v['size'] ?? null) ? $v['size'] : 0, 'msg' => mb_substr((string)($v['msg'] ?? ''), 0, 300)];
+}
+/** öffentlicher Schlüssel des Agents für verschlüsselte Zugänge (PEM) oder '' – nur RSA ≥ 3072 Bit */
+function bk_seal_pub(?array $s): string {
+    $p = (string)($s['seal_pub'] ?? '');
+    if (!preg_match('#^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]{300,1200}-----END PUBLIC KEY-----\n?$#', $p) || !function_exists('openssl_pkey_get_public')) return '';
+    $k = @openssl_pkey_get_public($p);
+    $d = $k ? openssl_pkey_get_details($k) : null;
+    return $d && ($d['type'] ?? -1) === OPENSSL_KEYTYPE_RSA && ($d['bits'] ?? 0) >= 3072 ? $p : '';
+}
+/** Zugang für genau diesen Auftrag verschlüsseln (RSA-OAEP) → Base64; Klartext wird danach überschrieben */
+function bk_seal(string $pem, string $rid, string $name, string $kid, string $sec): string {
+    $plain = json_encode(['rid' => $rid, 'n' => $name, 'ts' => time(), 'k' => $kid, 's' => $sec]);
+    $ok = @openssl_public_encrypt($plain, $ct, openssl_pkey_get_public($pem), OPENSSL_PKCS1_OAEP_PADDING);
+    if (function_exists('sodium_memzero')) sodium_memzero($plain);
+    if (!$ok || !is_string($ct)) throw new InvalidArgumentException('Zugang ließ sich nicht verschlüsseln – nichts gesendet.');
+    return base64_encode($ct);
+}
 /** Hooks (Name → Bezeichnung); unbekannte Namen bleiben als Name stehen */
 function bk_hooks(?array $s): array {
     $out = [];
@@ -84,6 +122,13 @@ function bk_health(?array $s, array $web, int $now): array {
         elseif ($now - $arch[0]['time'] > BK_MAX_AGE) $it[] = ['bad', 'Letztes Server-Backup ist älter als 36 Stunden.'];
         if ($last && !in_array($last['rc'], [0, 3], true)) $it[] = ['bad', 'Letzter Backup-Lauf fehlgeschlagen (Code ' . $last['rc'] . ').'];
         elseif ($last && $last['rc'] === 3) $it[] = ['warn', 'Backup gespeichert, aber der Spiegel in die alte MySQL fehlte.'];
+        if (($s['backup']['recipients'] ?? null) === false && !($arch && !$arch[0]['enc'])) $it[] = ['bad', 'Kein age-Schlüssel eingetragen – das nächste Backup wird unverschlüsselt. Öffentlichen Schlüssel (age1…) in /etc/ghostnode/backup-recipients.txt eintragen (server/SECURITY.md).'];
+        $dk = $s['backup']['disk'] ?? null;
+        if (is_array($dk) && is_int($dk['total'] ?? null) && is_int($dk['free'] ?? null) && $dk['total'] > 0
+            && ($dk['free'] * 100 < $dk['total'] * BK_DISK_MIN_PCT || ($arch && $dk['free'] < 2 * $arch[0]['size'])))
+            $it[] = ['warn', 'Wenig Platz für Backups: noch ' . sv_bytes((float)$dk['free']) . ' frei – Aufbewahrung verkürzen (Plan & Prüfung) oder Platte vergrößern.'];
+        $vf = bk_verify($s);
+        if ($vf && $arch && $vf['file'] === $arch[0]['name'] && $vf['rc'] !== 0) $it[] = [$vf['rc'] === 1 ? 'bad' : 'warn', 'Prüfung des neuesten Archivs: ' . $vf['msg']];
         if ($arch && !$arch[0]['enc']) $it[] = ['bad', 'Neuestes Server-Backup ist unverschlüsselt. Beheben: öffentlichen age-Schlüssel (age1…) in /etc/ghostnode/backup-recipients.txt eintragen (Anleitung: server/SECURITY.md), dann „ghostnode backup“ ausführen. Unverschlüsselte Backups lädt die Cloud-Kopie nie hoch.'];
         $targets = sv_cloud_targets($s['cloud'] ?? null);
         $on = array_values(array_filter($targets, fn($t) => $t['enabled']));
@@ -114,27 +159,110 @@ function bk_otp_field(string $action): string {
     return sv_needs_code($action) ? '<input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" size="7" required placeholder="Server-Code" aria-label="Server-Code (6 Ziffern)" style="width:7.5em"> ' : '';
 }
 
-/** POST: nur die Knöpfe aus BK_DO → sv_request (Superuser, Argumente, Step-up, Server-Code, Agent-Ordner, Audit) */
+/** gemeldetes Ziel NAME oder Fehler (mit Sicherheits-Eintrag) */
+function bk_target(string $name): array {
+    $name = trim($name);
+    foreach (sv_cloud_targets(sv_status()['cloud'] ?? null) as $x) if ($x['name'] === $name && preg_match(CLOUD_NAME_RX, $name)) return $x;
+    audit('Backup: Cloud-Auftrag abgelehnt', 'unbekanntes Ziel ' . mb_substr($name, 0, 40), 'security');
+    throw new InvalidArgumentException('Dieses Cloud-Ziel gibt es nicht. Neue Ziele: „＋ Cloud-Ziel hinzufügen“ oder auf dem Server: ghostnode cloud einrichten NAME');
+}
+/** ein Feld prüfen → Wert oder verständlicher Fehler (Wert wird nie in die Meldung übernommen, wenn er geheim sein könnte) */
+function bk_field(string $k, string $v, string $label): string {
+    if (!sv_cloud_val_ok($k, $v)) throw new InvalidArgumentException('Ungültige Angabe: ' . $label . '.');
+    return $v;
+}
+/** Zugänge anlegen/löschen: immer Passwort + 2FA (zusätzlich zum Server-Code des Agents) */
+/** neue Ziele / alle Zugänge löschen: der Agent nimmt sie nur mit eingerichtetem Server-Code an (NEED_OTP) */
+function bk_need_otp_setup(): void {
+    if (!sv_otp_on()) throw new InvalidArgumentException('Neue Cloud-Ziele und „alle Zugänge löschen“ gehen hier nur mit eingerichtetem Server-Code – auf dem Server: ghostnode agent-2fa (sonst im Terminal: ghostnode cloud neu|aus --zugang-loeschen).');
+}
+function bk_need_stepup(): void {
+    if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
+}
+
+/** POST: nur die Aktionen aus BK_ADMIN_ACTIONS → sv_request (Superuser, Argumente, Step-up, Server-Code, Agent-Ordner, Audit) */
 function admin_bk_post(string $act, array $in): string {
-    if ($act !== 'bk_do') throw new InvalidArgumentException('Unbekannte Aktion.');
-    $do = (string)($in['do'] ?? '');
-    if (!isset(BK_DO[$do])) throw new InvalidArgumentException('Unbekannter Auftrag.');
+    if (!isset(BK_ADMIN_ACTIONS[$act])) throw new InvalidArgumentException('Unbekannte Aktion.');
     $u = current_user();
     if (!$u || !empty($u['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
     $otp = (string)($in['otp'] ?? '');
-    if ($do === 'backup') return sv_request('backup', '', $otp);
-    $name = trim((string)($in['target'] ?? ''));
-    $targets = sv_cloud_targets(sv_status()['cloud'] ?? null);
-    $t = null; foreach ($targets as $x) if ($x['name'] === $name && preg_match(CLOUD_NAME_RX, $name)) $t = $x;
-    if (!$t) {
-        audit('Backup: Cloud-Auftrag abgelehnt', 'unbekanntes Ziel ' . mb_substr($name, 0, 40), 'security');
-        throw new InvalidArgumentException('Dieses Cloud-Ziel gibt es nicht. Neue Ziele nur auf dem Server: ghostnode cloud einrichten NAME');
+    switch ($act) {
+        case 'bk_plan':   // Aufbewahrung (3–365 Tage) + Uhrzeit des täglichen Backups
+            $o = [];
+            $d = trim((string)($in['tage'] ?? '')); $z = trim((string)($in['zeit'] ?? ''));
+            if ($d !== '') { if (!preg_match('/^[1-9][0-9]{0,2}$/', $d) || (int)$d < 3 || (int)$d > 365) throw new InvalidArgumentException('Aufbewahrung: 3 bis 365 Tage.'); $o[] = 'tage=' . (int)$d; }
+            if ($z !== '') { if (!preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $z)) throw new InvalidArgumentException('Uhrzeit: HH:MM (00:00–23:59).'); $o[] = 'zeit=' . $z; }
+            if (!$o) throw new InvalidArgumentException('Nichts zu ändern.');
+            return sv_request('backup_plan', implode(' ', $o), $otp);
+        case 'bk_cloud_edit':
+            $t = bk_target((string)($in['target'] ?? ''));
+            $o = ['dir=' . bk_field('dir', ltrim(trim((string)($in['dir'] ?? '')), '/'), 'Ordner'), 'keep=' . bk_field('keep', trim((string)($in['keep'] ?? '')), 'Anzahl (1–365)')];
+            $bw = trim((string)($in['bw'] ?? '')); $o[] = 'bw=' . bk_field('bw', $bw === '' ? '-' : $bw, 'Bandbreite (z. B. 10M)');
+            if (in_array($t['type'], ['s3', 'b2'], true)) $o[] = 'lock=' . bk_field('lock', trim((string)($in['lock'] ?? '0')), 'Object-Lock-Tage (0–3650)');
+            return sv_request('cloud_edit', $t['name'] . ' ' . implode(' ', $o), $otp);
+        case 'bk_cloud_remove':
+            $t = bk_target((string)($in['target'] ?? ''));
+            if ((string)($in['confirm'] ?? '') !== $t['name']) throw new InvalidArgumentException('Zum Entfernen den Namen des Ziels genau eintippen.');
+            bk_need_stepup();
+            return sv_request('cloud_remove', $t['name'] . (!empty($in['zugang']) ? ' zugang' : ''), $otp);
+        case 'bk_cloud_wipe':
+            if ((string)($in['confirm'] ?? '') !== 'LÖSCHEN') throw new InvalidArgumentException('Zum Bestätigen LÖSCHEN eintippen.');
+            bk_need_otp_setup(); bk_need_stepup();
+            return sv_request('cloud_wipe', 'alle', $otp);
+        case 'bk_cloud_add':
+            return bk_cloud_add($in, $otp);
     }
+    // bk_do: Knöpfe aus BK_DO
+    $do = (string)($in['do'] ?? '');
+    if (!isset(BK_DO[$do])) throw new InvalidArgumentException('Unbekannter Auftrag.');
+    if ($do === 'backup' || $do === 'verify') return sv_request(BK_DO[$do], '', $otp);
+    $t = bk_target((string)($in['target'] ?? ''));
+    $name = $t['name'];
     if ($do === 'cloud_upload' && !$t['enabled']) throw new InvalidArgumentException('Ziel „' . $name . '“ ist aus – erst einschalten.');
     if ($do === 'cloud_on' && $t['enabled']) return 'Ziel „' . $name . '“ ist schon an.';
     if ($do === 'cloud_off' && !$t['enabled']) return 'Ziel „' . $name . '“ ist schon aus.';
     $arg = $do === 'cloud_on' ? $name . ' an' : ($do === 'cloud_off' ? $name . ' aus' : $name);
     return sv_request(BK_DO[$do], $arg, $otp);
+}
+
+/** neues Ziel ohne Browser-Anmeldung: Storage Box/SFTP (Schlüssel erzeugt der Server) oder S3 (Zugang nur verschlüsselt an den Agent) */
+function bk_cloud_add(array $in, string $otp): string {
+    $typ = (string)($in['typ'] ?? '');
+    if (!in_array($typ, ['sftp', 's3'], true)) throw new InvalidArgumentException('Google Drive, OneDrive und Dropbox brauchen eine Anmeldung im Browser – nur auf dem Server: ghostnode cloud einrichten NAME');
+    bk_need_otp_setup();
+    $name = trim((string)($in['name'] ?? ''));
+    if (!preg_match(CLOUD_NAME_RX, $name)) throw new InvalidArgumentException('Name: Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen (z. B. storagebox).');
+    if (in_array($name, sv_cloud_names(sv_status()['cloud'] ?? null), true)) throw new InvalidArgumentException('Ein Ziel „' . $name . '“ gibt es schon – unten bearbeiten.');
+    $dir = ltrim(trim((string)($in['dir'] ?? '')), '/'); if ($dir === '') $dir = 'ghostnode-backups';
+    $or = fn(string $k, string $def) => ($v = trim((string)($in[$k] ?? ''))) === '' ? $def : $v;   // leer → Vorgabe („0“ bleibt „0“)
+    $o = ['dir=' . bk_field('dir', $dir, 'Ordner'), 'keep=' . bk_field('keep', $or('keep', '14'), 'Anzahl (1–365)')];
+    $bw = trim((string)($in['bw'] ?? '')); if ($bw !== '') $o[] = 'bw=' . bk_field('bw', $bw, 'Bandbreite (z. B. 10M)');
+    $extra = [];
+    if ($typ === 'sftp') {
+        $o[] = 'host=' . bk_field('host', strtolower(trim((string)($in['host'] ?? ''))), 'Host (z. B. u123456.your-storagebox.de)');
+        $o[] = 'user=' . bk_field('user', trim((string)($in['user'] ?? '')), 'Benutzer (z. B. u123456)');
+        $o[] = 'port=' . bk_field('port', $or('port', '23'), 'Port');
+        bk_need_stepup();
+    } else {
+        $ep = strtolower(trim((string)($in['endpoint'] ?? '')));
+        if (str_starts_with($ep, 'http://')) throw new InvalidArgumentException('Endpoint nur mit https.');
+        $ep = rtrim(preg_replace('#^https://#', '', $ep), '/');
+        $o[] = 'endpoint=' . bk_field('endpoint', $ep, 'Endpoint (z. B. fsn1.your-objectstorage.com)');
+        $rg = strtolower(trim((string)($in['region'] ?? ''))); if ($rg !== '') $o[] = 'region=' . bk_field('region', $rg, 'Region');
+        $o[] = 'lock=' . bk_field('lock', $or('lock', '0'), 'Object-Lock-Tage (0–3650)');
+        $kid = trim((string)($in['s3_key'] ?? '')); $sec = (string)($in['s3_secret'] ?? '');
+        unset($_POST['s3_secret'], $_REQUEST['s3_secret']);
+        if (!preg_match(BK_CRED_RX, $kid) || !preg_match(BK_CRED_RX, $sec)) { $sec = ''; throw new InvalidArgumentException('S3-Zugang ungültig: Schlüssel-ID und Geheimnis je 8–128 Zeichen (Buchstaben, Ziffern, + / = . _ ~ -).'); }
+        bk_need_stepup();
+        $pem = bk_seal_pub(sv_status());
+        if ($pem === '') { $sec = ''; throw new InvalidArgumentException('Der Server meldet noch keinen Schlüssel für verschlüsselte Zugänge – bitte „ghostnode update“ auf dem Server ausführen.'); }
+        $rid = bin2hex(random_bytes(8));
+        try { $extra = ['id' => $rid, 'seal' => bk_seal($pem, $rid, $name, $kid, $sec)]; }
+        finally { if (function_exists('sodium_memzero')) sodium_memzero($sec); else $sec = ''; }
+    }
+    $msg = sv_request('cloud_add', $name . ' ' . $typ . ' ' . implode(' ', $o), $otp, null, $extra);
+    audit('Backup: Cloud-Ziel anlegen', $name . ' (' . ($typ === 'sftp' ? 'Storage Box/SFTP' : 'S3') . ')', 'security');
+    return $msg . ($typ === 'sftp' ? ' Danach erscheint unten der öffentliche Schlüssel für die Storage Box.' : ' Der Server testet die Verbindung und schaltet das Ziel bei Erfolg ein.');
 }
 
 // ---------------------------------------------------------------- Karten
@@ -151,7 +279,7 @@ function bk_overview_card(?array $s, array $web, int $now, bool $limited = false
         $state = !$last ? ['', '–'] : ($last['rc'] === 0 ? ['sv-ok', '✔ ok'] : ($last['rc'] === 3 ? ['sv-warn', '▲ ok, Spiegel fehlte'] : ['sv-bad', '✖ Fehler (Code ' . $last['rc'] . ')']));
         $h .= '<div class="sv-k"><span>Letztes Server-Backup</span><b>' . ($a0 ? bk_when($a0['time']) . ' · ' . e(sv_bytes((float)$a0['size'])) . ($a0['enc'] ? ' · 🔒 verschlüsselt' : ' · ⚠ unverschlüsselt') : 'noch keins') . '</b></div>'
             . '<div class="sv-k"><span>Letzter Lauf</span><b class="' . $state[0] . '">' . ($last ? bk_when($last['time']) . ' · ' : '') . $state[1] . '</b></div>'
-            . '<div class="sv-k"><span>Nächster Lauf</span><b>' . bk_when(bk_next_run($now)) . ' (täglich 03:17)</b></div>'
+            . '<div class="sv-k"><span>Nächster Lauf</span><b>' . bk_when(bk_next_run($now, bk_schedule($s))) . ' (täglich ' . bk_hm(bk_schedule($s)) . ')</b></div>'
             . '<div class="sv-k"><span>Aufbewahrung Server</span><b>' . bk_keep_days($s) . ' Tage · ' . count($arch) . ' Archive</b></div>';
         $targets = sv_cloud_targets($s['cloud'] ?? null);
         $on = array_filter($targets, fn($t) => $t['enabled']);
@@ -227,6 +355,7 @@ function bk_cloud_card(array $s, int $now): string {
                 . bk_otp_field('cloud_test')
                 . '<button class="btn btn-sm" name="do" value="cloud_test">Test</button>'
                 . '<button class="btn btn-sm" name="do" value="cloud_upload"' . ($t['enabled'] ? '' : ' disabled title="Ziel ist aus"') . '>Jetzt hochladen</button>'
+                . '<button class="btn btn-sm" name="do" value="cloud_list" title="Backups im Ziel auflisten und mit den lokalen vergleichen">Liste</button>'
                 . ($t['enabled'] ? '<button class="btn btn-sm btn-danger" name="do" value="cloud_off" onclick="return confirm(' . e(json_encode('Cloud-Kopie „' . $t['name'] . '“ ausschalten? Die Backups liegen dann nur noch auf dem Server (vorhandene Kopien in der Cloud bleiben).', JSON_UNESCAPED_UNICODE)) . ')">Aus</button>'
                     : '<button class="btn btn-sm" name="do" value="cloud_on">An</button>')
                 . '</form>';
@@ -234,10 +363,126 @@ function bk_cloud_card(array $s, int $now): string {
         $h .= '</td></tr>';
     }
     $h .= '</tbody></table></div>';
+    $h .= bk_cloud_details($targets, bk_archives($s), $can, $now);
     if (!empty($c) && empty($c['rclone']) && array_filter($targets, fn($t) => $t['enabled'])) $h .= '<p class="sv-warn small" role="alert">⚠ rclone fehlt auf dem Server – <code>ghostnode update</code></p>';
     if (!$can) $h .= '<p class="muted small">' . e($why) . '.</p>';
+    if ($can && sv_otp_on()) $h .= '<details class="bk-ed"><summary class="sv-bad small">✖ Alle Cloud-Zugänge löschen …</summary><form method="POST" class="bk-form">'
+        . '<input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_cloud_wipe">'
+        . '<p class="small">Schaltet alle Ziele aus und löscht alle gespeicherten Zugänge (rclone.conf) und die SSH-Schlüssel der Ziele. Backups in der Cloud bleiben. Danach den Zugriff auch beim Anbieter widerrufen. Nötig: Bestätigung oben (5 Minuten).</p>'
+        . '<label class="bk-f">Zum Bestätigen LÖSCHEN eintippen<input name="confirm" autocomplete="off" required pattern="LÖSCHEN"></label>'
+        . bk_otp_field('cloud_wipe') . '<button class="btn btn-sm btn-danger">Alle Zugänge löschen</button></form></details>';
     return $h . '<p class="muted small">Nur verschlüsselte Backups (.tar.age) verlassen den Server; Zugangsdaten (rclone.conf) bleiben nur root lesbar und werden hier nie gezeigt. '
-        . 'Neues Ziel oder Zugang ändern nur im Terminal: <code>ghostnode cloud einrichten NAME</code></p></div>';
+        . 'Google Drive, OneDrive und Dropbox brauchen eine Anmeldung im Browser – nur im Terminal: <code>ghostnode cloud einrichten NAME</code></p></div>';
+}
+
+/** je Ziel: Storage-Box-Schlüssel (öffentlich), Vergleich mit den lokalen Archiven, Bearbeiten, Entfernen */
+function bk_cloud_details(array $targets, array $arch, bool $can, int $now): string {
+    $h = '';
+    $local = array_column(array_filter($arch, fn($a) => $a['enc']), 'name');
+    foreach ($targets as $t) {
+        if ($t['name'] === '?') continue;
+        $n = e($t['name']);
+        $h .= '<details class="bk-ed"' . ($t['pubkey'] !== '' && $t['ok_time'] === 0 ? ' open' : '') . '><summary><b>' . $n . '</b> · Einzelheiten' . ($can ? ', bearbeiten, entfernen' : '') . '</summary>';
+        if ($t['pubkey'] !== '') {   // Hetzner Storage Box / SFTP aus der Zentrale: nur der öffentliche Schlüssel
+            $who = ($t['user'] !== '' ? e($t['user']) : 'uNNNNN') . '@' . ($t['host'] !== '' ? e($t['host']) : 'uNNNNN.your-storagebox.de');
+            $h .= '<p class="small"><b>Öffentlicher SSH-Schlüssel dieses Ziels</b> (nur der öffentliche Teil – der private bleibt nur root lesbar auf dem Server):</p>'
+                . '<textarea class="bk-key" readonly rows="3" aria-label="Öffentlicher SSH-Schlüssel von ' . $n . '">' . e($t['pubkey']) . '</textarea>'
+                . '<ol class="bk-list bk-steps small"><li><b>Hetzner Console</b> → Storage Box' . ($t['user'] !== '' ? ' ' . e($t['user']) : '') . ' (bzw. Sub-account) → <b>SSH-Schlüssel</b> → Schlüssel oben einfügen. Bei Sub-accounts „SSH-Unterstützung“ einschalten.</li>'
+                . '<li><i>oder</i> auf deinem PC per SFTP (mit dem Box-Kennwort, das hier nie eingegeben wird): <code>sftp -P ' . (int)($t['port'] ?? 23) . ' ' . $who . '</code>, dann <code>mkdir .ssh</code>, vorhandene <code>.ssh/authorized_keys</code> holen (<code>get</code>), die Zeile oben anhängen und wieder hochladen (<code>put authorized_keys .ssh/authorized_keys</code>) – vorhandene Schlüssel nicht überschreiben.</li>'
+                . '<li>Dann hier <b>Test</b> drücken – klappt er, mit <b>An</b> einschalten.</li></ol>';
+        }
+        $h .= '<p class="small muted">Typ ' . e(CLOUD_CARD_TYPES[$t['type']] ?? ($t['type'] ?: '?')) . ($t['host'] !== '' ? ' · ' . e($t['host']) . ($t['port'] ? ':' . (int)$t['port'] : '') : '') . ($t['user'] !== '' ? ' · Benutzer ' . e($t['user']) : '')
+            . ' · Bandbreite ' . e($t['bwlimit'] !== '' ? $t['bwlimit'] : 'unbegrenzt') . '</p>';
+        $l = $t['listing'];
+        if ($l) {
+            $cloud = array_column($l['files'], 'name');
+            $onlyC = array_values(array_diff($cloud, $local)); $onlyL = array_values(array_diff($local, $cloud));
+            $h .= '<p class="small"><b>Liste vom ' . bk_when($l['time']) . ':</b> ' . count($cloud) . ' in der Cloud · ' . count(array_intersect($cloud, $local)) . ' auch lokal'
+                . ' · <span class="' . ($onlyC ? 'sv-ok' : 'muted') . '">Nur in der Cloud: ' . count($onlyC) . '</span> · <span class="' . ($onlyL ? 'sv-warn' : 'muted') . '">Nur lokal: ' . count($onlyL) . '</span></p>';
+            foreach (['Nur in der Cloud' => $onlyC, 'Nur lokal' => $onlyL] as $k => $list) if ($list)
+                $h .= '<p class="small muted">' . $k . ': ' . implode(', ', array_map(fn($x) => '<code>' . e($x) . '</code>', array_slice($list, 0, 10))) . (count($list) > 10 ? ' …' : '') . '</p>';
+            if ($onlyL) $h .= '<p class="small muted">„Nur lokal“ ist normal für Backups, die noch nicht hochgeladen oder in der Cloud schon aufgeräumt sind (die Cloud behält die neuesten ' . ($t['keep'] ?? '?') . ').</p>';
+        } else $h .= '<p class="small muted">Noch keine Liste – „Liste“ drücken, dann erscheint hier der Vergleich „Nur in der Cloud / Nur lokal“.</p>';
+        if ($can) {
+            $s3 = in_array($t['type'], ['s3', 'b2'], true);
+            $h .= '<form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_cloud_edit"><input type="hidden" name="target" value="' . $n . '">'
+                . '<div class="bk-fields"><label class="bk-f">Ordner' . ($s3 ? ' (bucket/ordner)' : '') . '<input name="dir" value="' . e($t['dir']) . '" required maxlength="200" pattern="[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}"></label>'
+                . '<label class="bk-f">Behalten (Anzahl)<input name="keep" type="number" min="1" max="365" value="' . (int)($t['keep'] ?? 14) . '" required></label>'
+                . '<label class="bk-f">Bandbreite (leer = unbegrenzt)<input name="bw" value="' . e($t['bwlimit']) . '" maxlength="30" placeholder="z. B. 10M"></label>'
+                . ($s3 ? '<label class="bk-f">Object Lock (Tage, 0 = aus)<input name="lock" type="number" min="0" max="3650" value="' . (int)$t['lock_days'] . '"></label>' : '')
+                . '</div>' . bk_otp_field('cloud_edit') . '<button class="btn btn-sm">Speichern</button></form>'
+                . '<form method="POST" class="bk-form bk-danger"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_cloud_remove"><input type="hidden" name="target" value="' . $n . '">'
+                . '<p class="small">Entfernen: das Ziel wird nicht mehr beschickt, die Backups in der Cloud bleiben (Einstellungen werden auf dem Server nur umbenannt). Nötig: Bestätigung oben (5 Minuten).</p>'
+                . '<label class="small"><input type="checkbox" name="zugang" value="1"> auch den gespeicherten Zugang löschen' . ($t['pubkey'] !== '' ? ' (und den SSH-Schlüssel)' : '') . ' – nur, wenn kein anderes Ziel ihn nutzt</label>'
+                . '<label class="bk-f">Name zum Bestätigen<input name="confirm" autocomplete="off" required placeholder="' . $n . '"></label>'
+                . bk_otp_field('cloud_remove') . '<button class="btn btn-sm btn-danger">Ziel entfernen</button></form>';
+        }
+        $h .= '</details>';
+    }
+    return $h;
+}
+
+/** ＋ neues Ziel ohne Browser-Anmeldung (Storage Box/SFTP, S3-kompatibel) – Google Drive & Co. nur im Terminal */
+function bk_cloud_add_card(array $s): string {
+    [$can, $why] = bk_can_act();
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ＋ Cloud-Ziel hinzufügen</span></div>';
+    if (!$can) return $h . '<p class="muted small">' . e($why) . '.</p>' . bk_oauth_hint() . '</div>';
+    if (!sv_otp_on()) return $h . '<p class="sv-warn small">▲ Neue Ziele gehen hier nur mit eingerichtetem <b>Server-Code</b> (Authenticator, den nur root prüft) – auf dem Server einmal: <code>ghostnode agent-2fa</code></p>'
+        . '<p class="muted small">Ohne Server-Code im Terminal: <code>ghostnode cloud neu NAME --typ=sftp --host=… --benutzer=…</code> bzw. <code>--typ=s3 --endpoint=…</code> (fragt den S3-Zugang verdeckt ab).</p>' . bk_oauth_hint() . '</div>';
+    $su = sv_stepup_ok();
+    if (!$su) $h .= '<p class="sv-warn small">▲ Neue Zugänge brauchen immer die Bestätigung oben (Kennwort + 2FA, 5 Minuten).</p>';
+    $common = fn(string $dirPh) => '<label class="bk-f">Name des Ziels<input name="name" required maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,31}" placeholder="z. B. storagebox"></label>'
+        . '<label class="bk-f">Ordner<input name="dir" maxlength="200" placeholder="' . e($dirPh) . '" pattern="[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}"></label>'
+        . '<label class="bk-f">Behalten (Anzahl)<input name="keep" type="number" min="1" max="365" value="14"></label>'
+        . '<label class="bk-f">Bandbreite (leer = unbegrenzt)<input name="bw" maxlength="30" placeholder="z. B. 10M"></label>';
+    $h .= '<details class="bk-ed" open><summary><b>Hetzner Storage Box / SFTP</b></summary><form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_cloud_add"><input type="hidden" name="typ" value="sftp">'
+        . '<div class="bk-fields">' . $common('ghostnode-backups')
+        . '<label class="bk-f">Host<input name="host" required maxlength="253" placeholder="u123456.your-storagebox.de"></label>'
+        . '<label class="bk-f">Benutzer<input name="user" required maxlength="64" placeholder="u123456"></label>'
+        . '<label class="bk-f">Port<input name="port" type="number" min="1" max="65535" value="23"></label></div>'
+        . bk_otp_field('cloud_add') . '<button class="btn btn-sm btn-gold"' . ($su ? '' : ' disabled title="Erst oben bestätigen"') . '>Ziel anlegen</button>'
+        . '<p class="muted small">Der Server erzeugt für dieses Ziel einen eigenen SSH-Schlüssel (nur root) und merkt sich den Host-Schlüssel der Box. Ein Kennwort der Box wird hier nie eingegeben. Danach erscheint der öffentliche Schlüssel mit Anleitung bei „☁ Cloud-Ziele“; das Ziel bleibt aus, bis der Test klappt.</p></form></details>';
+    $pem = bk_seal_pub($s);
+    $h .= '<details class="bk-ed"><summary><b>S3-kompatibel</b> (Hetzner Object Storage, Backblaze B2 S3, …)</summary>';
+    if ($pem === '') $h .= '<p class="sv-warn small">▲ Der Server meldet noch keinen Schlüssel für verschlüsselte Zugänge – auf dem Server <code>ghostnode update</code> ausführen.</p>';
+    else $h .= '<form method="POST" class="bk-form" autocomplete="off"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_cloud_add"><input type="hidden" name="typ" value="s3">'
+        . '<div class="bk-fields">' . $common('bucket/ghostnode')
+        . '<label class="bk-f">Endpoint (https)<input name="endpoint" required maxlength="260" placeholder="fsn1.your-objectstorage.com"></label>'
+        . '<label class="bk-f">Region (optional)<input name="region" maxlength="40" placeholder="fsn1"></label>'
+        . '<label class="bk-f">Object Lock (Tage, 0 = aus)<input name="lock" type="number" min="0" max="3650" value="0"></label>'
+        . '<label class="bk-f">Access Key ID<input name="s3_key" required maxlength="128" autocomplete="off" spellcheck="false"></label>'
+        . '<label class="bk-f">Secret Access Key<input name="s3_secret" type="password" required maxlength="128" autocomplete="new-password" spellcheck="false"></label></div>'
+        . bk_otp_field('cloud_add') . '<button class="btn btn-sm btn-gold"' . ($su ? '' : ' disabled title="Erst oben bestätigen"') . '>Ziel anlegen</button>'
+        . '<p class="muted small">Der Zugang wird in deinem Browser nicht gespeichert, von der Webseite nie gespeichert oder protokolliert und nur verschlüsselt an den Server übergeben (entschlüsseln kann nur root). Schlüssel nur für diesen Bucket anlegen; Object Lock beim Anlegen des Buckets einschalten. Der Server testet die Verbindung und schaltet das Ziel bei Erfolg ein.</p></form>';
+    return $h . '</details>' . bk_oauth_hint() . '</div>';
+}
+function bk_oauth_hint(): string {
+    return '<p class="muted small">Google Drive, OneDrive, Dropbox: Anmeldung im Browser (OAuth) – geht nur im Terminal des Servers: <code>ghostnode cloud einrichten NAME</code> (Anleitung erscheint dort).</p>';
+}
+
+/** ⚙ Plan & Prüfung: Aufbewahrung, Uhrzeit, Prüfung des neuesten Archivs, Verschlüsselung, Spiegel in die alte MySQL */
+function bk_plan_card(array $s, array $pend): string {
+    [$can, $why] = bk_can_act();
+    $hm = bk_schedule($s); $keep = bk_keep_days($s); $v = bk_verify($s); $arch = bk_archives($s);
+    $h = '<div class="panel sz-m"><div class="panel-title"><span>// ⚙ Plan &amp; Prüfung</span><span class="muted small">täglich ' . bk_hm($hm) . ' · ' . $keep . ' Tage</span></div>';
+    if ($can) $h .= '<form method="POST" class="bk-form"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_plan"><div class="bk-fields">'
+        . '<label class="bk-f">Aufbewahrung (Tage, 3–365)<input name="tage" type="number" min="3" max="365" value="' . $keep . '" required></label>'
+        . '<label class="bk-f">Uhrzeit (Serverzeit)<input name="zeit" type="time" value="' . bk_hm($hm) . '" required></label></div>'
+        . bk_otp_field('backup_plan') . '<button class="btn btn-sm" onclick="return confirm(' . e(json_encode('Plan speichern? Wird die Aufbewahrung kürzer, löscht der nächste Lauf ältere Archive auf dem Server.', JSON_UNESCAPED_UNICODE)) . ')">Plan speichern</button></form>';
+    $h .= '<div class="sv-k" style="margin-top:10px"><span>Letzte Prüfung</span><b class="' . (!$v ? 'muted' : ($v['rc'] === 0 ? 'sv-ok' : ($v['rc'] === 2 ? 'sv-warn' : 'sv-bad'))) . '">'
+        . ($v ? bk_when($v['time']) . ' · ' . ($v['rc'] === 0 ? '✔ ok' : ($v['rc'] === 2 ? '▲ Warnung' : '✖ Fehler')) : 'noch keine') . '</b></div>';
+    if ($v) $h .= '<p class="small muted">' . e($v['file']) . ($v['msg'] !== '' ? ' – ' . e($v['msg']) : '') . (($arch[0]['name'] ?? '') !== '' && $v['file'] !== $arch[0]['name'] ? ' <span class="sv-warn">(nicht das neueste Archiv)</span>' : '') . '</p>';
+    if ($can) $h .= '<div class="bk-row"><form method="POST"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_do"><input type="hidden" name="do" value="verify">'
+        . '<button class="btn btn-sm">🔍 Neuestes Archiv prüfen</button></form>' . (array_filter($pend, fn($p) => ($p['action'] ?? '') === 'backup_verify') ? '<span class="sv-warn small">⏳ wartet</span>' : '') . '</div>';
+    elseif ($why !== '') $h .= '<p class="muted small">' . e($why) . '.</p>';
+    $h .= '<p class="muted small">Geprüft wird ohne Entschlüsseln: echte Datei, Größe, age-Kopf (Empfänger + Prüfzeile), Vergleich mit dem vorigen Archiv. Ob sich ein Archiv wirklich entschlüsseln lässt, prüfst du nur auf deinem PC (Schlüssel nie auf dem Server).</p>';
+    $keys = array_values(array_filter((array)($s['backup']['recipient_keys'] ?? []), fn($k) => is_string($k) && preg_match('/^[A-Za-z0-9 +\/=…-]{6,60}$/u', $k)));
+    $h .= '<div class="sv-k"><span>Verschlüsselung (age)</span><b class="' . ($keys || !empty($s['backup']['recipients']) ? 'sv-ok' : 'sv-bad') . '">' . ($keys ? count($keys) . ' öffentliche Schlüssel' : (!empty($s['backup']['recipients']) ? 'eingetragen' : '✖ kein Schlüssel')) . '</b></div>';
+    if ($keys) $h .= '<p class="small muted">' . implode(' · ', array_map(fn($k) => '<code>' . e($k) . '</code>', $keys)) . '</p>';
+    $h .= '<p class="muted small">Schlüssel ändern nur als root auf dem Server: öffentlichen Schlüssel (age1…) in <code>/etc/ghostnode/backup-recipients.txt</code> eintragen (server/SECURITY.md) – absichtlich nicht über die Webseite, damit niemand mit Webseiten-Zugang die Backups für sich lesbar machen kann.</p>';
+    if (isset($s['backup']['mirror'])) $h .= '<div class="sv-k"><span>Spiegel in alte MySQL</span><b>' . (!empty($s['backup']['mirror']) ? '● an (nach jedem Backup)' : '○ aus') . '</b></div>'
+        . '<p class="muted small">Ändern nur im Terminal (Zugang zur alten Datenbank): <code>ghostnode olddb --neu</code></p>';
+    return $h . '</div>';
 }
 
 function bk_restore_card(): string {
@@ -301,11 +546,16 @@ function admin_bk_view(): void {
         . '.bk-issues{margin:10px 0 0;padding-left:0;list-style:none;font-size:.85rem}.bk-issues li{margin:3px 0}'
         . '.bk-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.bk-row form{display:inline-flex;gap:6px;align-items:center}'
         . '.bk-acts{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.bk-list{margin:0;padding-left:0;list-style:none;font-size:.85rem}.bk-list li{margin:3px 0}'
-        . '.bk-steps{list-style:decimal;padding-left:1.2em}.bk-t code,.bk-steps code{overflow-wrap:anywhere}</style>';
-    if ($s && sv_strict() && can('system.manage')) {
+        . '.bk-steps{list-style:decimal;padding-left:1.2em}.bk-t code,.bk-steps code,.bk-ed code{overflow-wrap:anywhere}'
+        . '.bk-ed{margin-top:10px;border-top:1px solid rgba(56,213,230,.12);padding-top:8px}.bk-ed summary{cursor:pointer;min-height:28px}'
+        . '.bk-form{margin-top:8px}.bk-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:8px}'
+        . '.bk-f{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--text-muted)}.bk-f input{min-height:32px}'
+        . '.bk-danger{border-top:1px dashed rgba(255,92,92,.35);padding-top:8px}.bk-key{width:100%;font-family:monospace;font-size:.75rem;word-break:break-all}'
+        . '@media (pointer:coarse){.bk-f input,.bk-ed .btn{min-height:44px}}</style>';
+    if ($s && can('system.manage') && (sv_strict() || sv_is_superuser())) {   // Zugänge anlegen/löschen brauchen die Bestätigung immer
         $su = sv_stepup_ok();
         echo '<div class="panel"><div class="panel-title"><span>// Bestätigung für Server-Aufträge</span><span class="' . ($su ? 'sv-ok' : 'sv-warn') . '">' . ($su ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● gesperrt') . '</span></div>'
-            . '<p class="muted small">Cloud-Aufträge brauchen dein Passwort + 2FA (gilt 5 Minuten) und je Auftrag den Server-Code.</p>'
+            . '<p class="muted small">' . (sv_strict() ? 'Cloud-Aufträge brauchen dein Passwort + 2FA (gilt 5 Minuten) und je Auftrag den Server-Code.' : 'Cloud-Zugänge anlegen, entfernen und löschen brauchen immer dein Passwort + 2FA (gilt 5 Minuten)' . (sv_otp_on() ? ' und je Auftrag den Server-Code' : '') . '.') . '</p>'
             . ($su || !$me ? '' : '<form method="POST" class="sv-k" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="sv_reauth">'
                 . sv_stepup_fields($me) . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>')
             . '</div>';
@@ -318,13 +568,39 @@ function admin_bk_view(): void {
             . '<p class="muted small">Hier siehst du die Backups der Webseite. Fragen zu Server-Backups bitte an die Administration.</p></div>';
     } elseif ($s) {
         $pend = sv_pending();
-        echo bk_server_card($s, $pend) . bk_parts_card($s) . bk_cloud_card($s, $now) . bk_restore_card() . bk_web_card($web, $me) . bk_jobs_card(sv_results(40), $pend);
+        echo bk_server_card($s, $pend) . bk_parts_card($s) . bk_cloud_card($s, $now) . bk_restore_card() . bk_cloud_add_card($s) . bk_plan_card($s, $pend) . bk_web_card($web, $me) . bk_jobs_card(sv_results(40), $pend);
     } else {
         echo bk_web_card($web, $me)
-            . '<div class="panel sz-m"><div class="panel-title"><span>// Server-Backups</span></div><p>Server-Backups und die Cloud-Kopie gibt es auf dem <b>GhostNode-Root-Server</b> (täglich 03:17, verschlüsselt, 14 Tage).</p>'
+            . '<div class="panel sz-m"><div class="panel-title"><span>// Server-Backups</span></div><p>Server-Backups und die Cloud-Kopie gibt es auf dem <b>GhostNode-Root-Server</b> (täglich, verschlüsselt, Aufbewahrung einstellbar).</p>'
             . '<p class="muted small">Hier wurde kein Status des Server-Agents gefunden – auf Plesk oder einem normalen Webhosting gibt es ihn nicht. Dort bitte die Webseiten-Backups regelmäßig herunterladen.</p></div>';
     }
     echo '</div>';
     $running = $s && $sys && array_filter(sv_results(12), fn($r) => ($r['state'] ?? '') === 'läuft' && in_array((string)($r['action'] ?? ''), BK_JOB_ACTIONS, true));
     if ($s && $sys && ($running || array_filter(sv_pending(), fn($p) => in_array((string)($p['action'] ?? ''), BK_JOB_ACTIONS, true)))) echo '<script>setTimeout(() => location.reload(), 15000);</script>';
+}
+
+// ---------------------------------------------------------------- 💾 Backup-Wächter (Aufgabe „bkwatch“): Probleme ins Ereignis-Log
+// Nutzt den vorhandenen Weg „Ereignis-Log → 📣 Logs → Discord“ (inc/core/logs.php) – kein eigener Versand. Jedes Problem wird einmal
+// gemeldet (Stufe Fehler/Warnung, Bereich 💾 Backups), „wieder in Ordnung“ einmal, wenn alle Probleme weg sind. Zahlen im Text
+// (Größen, Codes) zählen beim Vergleich nicht, damit z. B. „noch 3,1 GB frei“ nicht bei jedem Lauf neu gemeldet wird.
+function bk_watch_key(array $item): string { return $item[0] . ':' . preg_replace('/[0-9][0-9.,:]*/', '#', $item[1]); }
+function bk_watch(?array $s, array $web, int $now): string {
+    require_once APP_ROOT . '/inc/core/logs.php';
+    $items = bk_health($s, $web, $now)['items'];
+    $prev = json_decode(setting('bk_watch_last', '[]'), true); $prev = is_array($prev) ? $prev : [];
+    $keys = []; $new = 0;
+    foreach ($items as $it) {
+        $k = bk_watch_key($it); $keys[] = $k;
+        if (in_array($k, $prev, true)) continue;
+        log_event('backup', $it[0] === 'bad' ? 'Backup: Handlungsbedarf' : 'Backup: Warnung', ['actor' => 'System', 'level' => $it[0] === 'bad' ? 'error' : 'warn', 'result' => 'fehler', 'detail' => $it[1]]);
+        $new++;
+    }
+    if (!$items && $prev) log_event('backup', 'Backup: wieder in Ordnung', ['actor' => 'System', 'level' => 'info', 'detail' => $s ? 'Server-Backup aktuell, verschlüsselt, Cloud-Kopie ok.' : 'Webseiten-Backup aktuell.']);
+    set_setting('bk_watch_last', json_encode(array_values(array_unique($keys)), JSON_UNESCAPED_UNICODE));
+    return $items ? count($items) . ' Hinweis(e), ' . $new . ' neu gemeldet' : 'alles in Ordnung';
+}
+/** für den Aufgabenplaner: Status des Agents + Webseiten-Backups */
+function bk_watch_task(): string {
+    require_once APP_ROOT . '/inc/core/backup.php';
+    return bk_watch(sv_status(), backup_list(), time());
 }

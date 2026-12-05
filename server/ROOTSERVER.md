@@ -25,7 +25,7 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 | `web`, `db`, `ftp`, `mail`, `cron` | nur Rolle `alles`: Webseite, MariaDB, Poster-FTPS, Mailversand, Aufgabenplaner alle 5 min | `https://<domain>` |
 | `social` (optional) | Mastodon über Docker Compose – nur mit `ghostnode mastodon install` bzw. `install --rolle=social` (siehe „Mastodon“) | `https://social.<domain>` |
 
-Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“.
+Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`; ändern: `ghostnode backup einstellen --tage=N --zeit=HH:MM` oder Zentrale → 💾 Backup). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“.
 
 ## Vorher: DNS
 
@@ -190,11 +190,19 @@ ghostnode cloud jetzt [NAME]         # neuestes Backup sofort hochladen
 ghostnode cloud liste [NAME]         # Backups in der Cloud (Name, Größe, Datum)
 ghostnode cloud aus [NAME]           # ausschalten (Zugang bleibt); „aus --zugang-loeschen“ (ohne NAME) löscht auch rclone.conf (mit Bestätigung)
 ghostnode cloud an [NAME]            # wieder einschalten
-ghostnode cloud entfernen NAME       # nur im Terminal, mit Bestätigung: Ziel nicht mehr beschicken (Datei wird nur umbenannt)
+ghostnode cloud entfernen NAME [--zugang-loeschen]   # mit Bestätigung: Ziel nicht mehr beschicken (Datei wird nur umbenannt); --zugang-loeschen löscht auch seinen Zugang + SSH-Schlüssel (nur wenn kein anderes Ziel ihn nutzt)
+ghostnode cloud neu NAME --typ=sftp --host=uNNNNN.your-storagebox.de --benutzer=uNNNNN [--port=23] [--dir=…] [--keep=N] [--bwlimit=…]
+                                     # Storage Box/SFTP ohne Browser: eigener ed25519-Schlüssel (/etc/ghostnode/cloud-keys/NAME, 0600), Host-Schlüssel gepinnt; startet aus
+ghostnode cloud neu NAME --typ=s3 --endpoint=fsn1.your-objectstorage.com [--region=fsn1] [--lock=TAGE] [--dir=bucket/ordner] …
+                                     # S3: Zugang verdeckt im Terminal (oder --zugang-stdin) → nur rclone.conf (Zugang gn-NAME); nach bestandenem Test an
+ghostnode cloud aendern NAME [--dir=…] [--keep=N] [--bwlimit=10M|-] [--lock=TAGE] [--an|--aus]   # nur diese Einstellungen, gleiche Prüfung wie „einrichten“
+ghostnode backup einstellen [--tage=N] [--zeit=HH:MM]   # Aufbewahrung (3–365 Tage, /etc/ghostnode/backup.conf) und Uhrzeit des täglichen Backups (Cron-Zeile)
+ghostnode backup pruefen             # neuestes Archiv prüfen: echte Datei, Größe, age-Kopf (Empfänger + MAC), Vergleich mit dem vorigen – nie entschlüsseln
 ```
 
 Ohne `NAME` gelten `status`, `test`, `jetzt`, `liste`, `an` und `aus` für **alle** Ziele.
 
+- **Aus der Zentrale (💾 Backup):** alles oben außer „einrichten“ für Google Drive/OneDrive/Dropbox (Browser-Anmeldung) geht auch in der Webseite – als Auftrag an den Root-Agent (Superuser, ggf. Server-Code). Neue Zugänge anlegen und Zugänge löschen brauchen dort immer Passwort + 2FA; „neu“ und „alle Zugänge löschen“ nimmt der Agent nur mit eingerichtetem Server-Code (`ghostnode agent-2fa`) an. Ein S3-Zugang geht dabei nie im Klartext durch die Auftragsdatei: die Webseite verschlüsselt ihn (RSA-OAEP, 4096 Bit) an den öffentlichen Schlüssel des Agents (`/etc/ghostnode/agent-seal.key`, 0600 root, wird vom Agent selbst erzeugt), gebunden an Auftrag, Ziel und Zeit; der Agent gibt ihn nur über stdin an `ghostnode cloud neu … --zugang-stdin`. Die Webseite speichert und protokolliert ihn nie.
 - **Mehrere Ziele:** je Ziel eine Datei `/etc/ghostnode/cloud.d/<name>.conf` (eigener Ordner/Bucket, Anzahl, Bandbreite, Object Lock) und ein eigenes Ergebnis `/var/lib/ghostnode/cloud.d/<name>.status` (letzter Lauf, letzter Erfolg, Anzahl und Gesamtgröße in der Cloud, Art des Google-Clients). Jedes Ziel läuft für sich – fällt eins aus, bekommen die anderen das Backup trotzdem; der Gesamtcode ist der höchste der Ziele. Namen: Buchstaben, Ziffern, `_`, `-` (höchstens 32 Zeichen).
 - **Übernahme (Update auf 9.6):** eine bestehende Einrichtung (`/etc/ghostnode/cloud.conf`) wird beim ersten `ghostnode update` (oder beim ersten Aufruf von `ghostnode cloud`/dem täglichen Upload) automatisch zu Ziel **„1“** – Einstellungen und letztes Ergebnis werden übernommen, die alte Datei bleibt als `cloud.conf.vor-9.6` liegen. Keine Neueinrichtung nötig.
 - **Nur verschlüsselt:** hochgeladen wird ausschließlich `ghostnode-*.tar.age` (age an die öffentlichen Schlüssel in `/etc/ghostnode/backup-recipients.txt`, siehe `server/SECURITY.md`); die Datei muss außerdem mit einem age-Kopf beginnen. Ist das neueste Backup unverschlüsselt (`.tar`), wird **nichts** hochgeladen und `status`/`check` warnen. Der private Schlüssel liegt nie auf dem Server – ein Zugriff auf die Cloud allein reicht also nicht zum Lesen.

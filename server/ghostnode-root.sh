@@ -2745,7 +2745,10 @@ def superuser_ok(by):
     if st.st_uid != 0 or st.st_mode & 0o022: return False, 'Superuser-Liste hat falsche Rechte (nur root darf schreiben).'
     names = {l.strip().lstrip('@').lower() for l in open(SUPERUSERS) if l.strip() and not l.lstrip().startswith('#')}
     return (True, '') if by.strip().lower() in names else (False, 'Nur Superuser dürfen Server-Aufträge geben – auf dem Server: ghostnode superuser ' + by)
-PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}   # backup_verify liest nur (Kopf/Größe des neuesten Archivs)
+PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}
+# Aufträge, die root nur mit eingerichtetem Server-Code annimmt: alle anderen Prüfungen (Superuser, Passwort + 2FA) macht die Webseite –
+# ein neues Ziel ist ein neuer Weg, auf dem Backups den Server verlassen, und „alle Zugänge löschen“ ist kaum rückgängig zu machen.
+NEED_OTP = {'cloud_add', 'cloud_wipe'}   # backup_verify liest nur (Kopf/Größe des neuesten Archivs)
 LOG = '/var/log/ghostnode-agent.log'
 def otp_code(secret, step):
     h = hmac.new(secret, struct.pack('>Q', step), hashlib.sha1).digest(); o = h[19] & 15
@@ -3522,6 +3525,8 @@ def requests():
         ok, why = superuser_ok(by)   # 9.5.3: jeder Auftrag nur von Superusern (ghostnode superuser @name)
         if ok and act not in PLAIN:
             ok, why = otp_check(otp)   # optionaler Server-Code (ghostnode agent-2fa)
+        if ok and act in NEED_OTP and not os.path.exists(OTP_KEY):   # 💾 neue Ziele / alle Zugänge löschen: nur mit Server-Code (prüft root selbst)
+            ok, why = False, 'Neue Cloud-Ziele und „alle Zugänge löschen“ gehen aus der Zentrale nur mit eingerichtetem Server-Code – auf dem Server: ghostnode agent-2fa'
         if not ok:
             log('abgelehnt %s von %s: %s' % (act, by, why))
             d = {'id': rid, 'action': act, 'arg': ('' if act == 'ssh_key_add' else arg[:100]), 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}
