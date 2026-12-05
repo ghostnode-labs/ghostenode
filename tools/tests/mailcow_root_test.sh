@@ -378,5 +378,81 @@ grep -q '^## Mailcow' "$RS" && grep -q 'ghostnode mailcow umschalten' "$RS" && g
 # 9.6: exportiertes SMTP_PORT (aus secrets.env) darf Mailcows .env nicht überschreiben (Port 25 doppelt belegt)
 ( export SMTP_PORT=25; docker() { echo "SMTPENV=${SMTP_PORT:-leer}" >> "$LOG"; }; mcow_dc up -d ) 2>/dev/null
 grep -q '^SMTPENV=leer$' "$LOG"; t $(( $? == 0 )) "docker compose sieht kein SMTP_PORT aus unserer Umgebung"
+# ---- GhostNode-Look für SOGo + Mailcow-Oberfläche (server/mailcow-theme/, Funktionen mcow_theme_*)
+MCOW_THEME_SRC=$HERE/../../server/mailcow-theme
+js=$MCOW_DIR/data/conf/sogo/custom-theme.js; ui=$MCOW_DIR/data/web/css/themes/ghostnode; bak=$js.vor-ghostnode
+mkdir -p "$MCOW_DIR/data/conf/sogo"; printf '/* EXAMPLE - Vorgabe von Mailcow */\n' > "$js"; rm -f "$bak" "$T/api-paths"
+n_ui() { grep -c '^edit/ui_theme$' "$T/api-paths" 2>/dev/null || true; }
+touch "$T/api-bad-edit_ui_theme"; : > "$OUT"; : > "$LOG"; run mcow_install; t $(( $? == 0 )) "Look: Installation läuft durch, auch wenn die Theme-Wahl in der API scheitert"
+grep -q 'ghostnode-mailcow-theme' "$js" && [ "$(cat "$bak")" = "/* EXAMPLE - Vorgabe von Mailcow */" ] && [ -s "$ui/theme.css" ] && cmp -s "$ui/theme.css" "$ui/dark.css" && [ -s "$ui/theme.json" ]; t $(( $? == 0 )) "Look: SOGo-Datei geschrieben, vorhandene Datei einmal gesichert, Theme-Ordner (theme.css + dark.css + theme.json) da"
+grep -q 'restart sogo-mailcow' "$LOG" && has "$OUT" 'WARN Theme der Mailcow-Oberfläche nicht gewählt' && [ "$(sed -n "s/^MCOW_THEME_UI=//p" "$MCOW_CONF")" = "'0'" ]; t $(( $? == 0 )) "Look: SOGo nach Änderung neu gestartet; gescheiterte Wahl → Warnung, Stand „nicht gewählt“"
+rm -f "$T/api-bad-edit_ui_theme"; : > "$LOG"; sum1=$(cksum < "$js"); run mcow_install
+! grep -q 'restart sogo-mailcow' "$LOG" && [ "$(n_ui)" -ge 2 ] && grep -q '"ui_theme":"ghostnode"' "$T"/body-*edit_ui_theme && [ "$(sed -n "s/^MCOW_THEME_UI=//p" "$MCOW_CONF")" = "'1'" ]; t $(( $? == 0 )) "Look: Wahl beim nächsten Lauf nachgeholt (ohne SOGo-Neustart, Datei unverändert)"
+: > "$LOG"; n0=$(n_ui); run mcow_install
+! grep -q 'restart sogo-mailcow' "$LOG" && [ "$(n_ui)" = "$n0" ] && [ "$sum1" = "$(cksum < "$js")" ]; t $(( $? == 0 )) "Look: wiederholtes Einrichten ist still (kein Neustart, keine API-Wahl, Datei gleich)"
+cp -r "$MCOW_THEME_SRC" "$T/themesrc"; echo "/* neu */" >> "$T/themesrc/custom-theme.js"; : > "$LOG"; ( MCOW_THEME_SRC=$T/themesrc; run mcow_install )
+grep -q 'restart sogo-mailcow' "$LOG" && grep -q '/\* neu \*/' "$js"; t $(( $? == 0 )) "Look: geänderter Inhalt → neu geschrieben und SOGo neu gestartet"
+( MCOW_THEME_SRC=$T/themesrc; run mcow_install ); : > "$LOG"; ( MCOW_THEME_SRC=$MCOW_THEME_SRC; run mcow_install ); : > "$LOG"
+ARGS=(theme aus); : > "$OUT"; run cmd_mailcow; t $(( $? == 0 )) "Look: „mailcow theme aus“ läuft durch"
+[ "$(cat "$js")" = "/* EXAMPLE - Vorgabe von Mailcow */" ] && [ ! -e "$bak" ] && [ ! -d "$ui" ] && grep -q 'restart sogo-mailcow' "$LOG" && grep -q '"ui_theme":""' "$T"/body-*edit_ui_theme && [ "$(sed -n "s/^MCOW_THEME=//p" "$MCOW_CONF")" = "'aus'" ] && [ "$(sed -n "s/^MCOW_THEME_UI=//p" "$MCOW_CONF")" = "'0'" ]; t $(( $? == 0 )) "Look aus: ursprüngliche SOGo-Datei zurück, Sicherung weg, Theme-Ordner weg, SOGo neu gestartet, Oberfläche auf Vorgabe"
+: > "$LOG"; run mcow_install
+[ "$(cat "$js")" = "/* EXAMPLE - Vorgabe von Mailcow */" ] && [ ! -d "$ui" ] && ! grep -q 'restart sogo-mailcow' "$LOG"; t $(( $? == 0 )) "Look aus bleibt bei install/update aus (nichts wird wieder eingeschaltet)"
+ARGS=(theme aus); : > "$LOG"; run cmd_mailcow; ! grep -q 'restart sogo-mailcow' "$LOG"; t $(( $? == 0 )) "Look aus: zweimal ausschalten ist still"
+ARGS=(theme an); run cmd_mailcow
+grep -q 'ghostnode-mailcow-theme' "$js" && [ -s "$ui/theme.css" ] && [ "$(sed -n "s/^MCOW_THEME_UI=//p" "$MCOW_CONF")" = "'1'" ]; t $(( $? == 0 )) "Look an: wieder da (SOGo-Datei, Theme-Ordner, Oberfläche gewählt)"
+rm -f "$bak"; ARGS=(theme aus); run cmd_mailcow
+[ -s "$js" ] && ! grep -q 'ghostnode-mailcow-theme' "$js" && grep -q 'SOGo-Vorgabe' "$js"; t $(( $? == 0 )) "Look aus ohne Sicherung: Mailcow-Vorgabe als leere Datei (Datei bleibt, sonst legt der Compose-Mount einen Ordner an)"
+ARGS=(theme kaputt); : > "$OUT"; run cmd_mailcow; t $(( $? != 0 )) "Look: unbekannter Unterbefehl → Abbruch mit Aufruf-Hinweis"
+grep -q '^        theme|look) mcow_theme_cmd' "$SCRIPT" && grep -q 'ghostnode mailcow theme \[an|aus|status\]' "$SCRIPT" && grep -q 'docs.mailcow.email → SOGo' "$SCRIPT"; t $(( $? == 0 )) "Look: Befehl verdrahtet, Quelle (Mailcow-Doku) im Block genannt"
+[ ! -e "$MCOW_DIR/docker-compose.yml.gn-tmp" ] && ! ls "$MCOW_DIR"/data/conf/sogo/*.gn-tmp >/dev/null 2>&1; t $(( $? == 0 )) "Look: keine Temp-Reste"
+# Kontrast (Text ≥ 4,5:1) – Werte kommen aus den Dateien selbst
+python3 -I - "$HERE/../../server/mailcow-theme" <<'PY'
+import re, sys, os
+d = sys.argv[1]
+def lum(h):
+    c = [int(h[i:i+2], 16) / 255 for i in (0, 2, 4)]
+    c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+def cr(a, b):
+    la, lb = lum(a), lum(b)
+    if la < lb: la, lb = lb, la
+    return (la + 0.05) / (lb + 0.05)
+def blend(fg, bg, a):
+    f = [int(fg[i:i+2], 16) for i in (0, 2, 4)]; b = [int(bg[i:i+2], 16) for i in (0, 2, 4)]
+    return ''.join('%02x' % round(f[i] * a + b[i] * (1 - a)) for i in range(3))
+bad = []
+def need(name, fg, bg, lim=4.5):
+    v = cr(fg, bg)
+    if v < lim: bad.append('%s %.2f<%.1f (%s auf %s)' % (name, v, lim, fg, bg))
+js = open(os.path.join(d, 'custom-theme.js'), encoding='utf-8').read()
+pal = {}
+for m in re.finditer(r"definePalette\('([a-z-]+)', \{(.*?)\n    \}\);", js, re.S):
+    pal[m.group(1)] = dict(re.findall(r"'(A?\d+)': '([0-9a-fA-F]{6})'", m.group(2)))
+for n in ('gn-bg', 'gn-cyan', 'gn-gold', 'gn-red'):
+    if len(pal.get(n, {})) != 14: bad.append('Palette %s unvollständig' % n)
+if not bad:
+    # Hintergründe, auf denen SOGo Text zeichnet (Hue-Zuordnung steht in der Datei: 800 / 300 / 600 / 900)
+    for h in ('800', '300', '600', '900'):
+        bg = pal['gn-bg'][h]
+        need('Text .87 auf bg' + h, blend('ffffff', bg, .87), bg)
+        need('Zweittext .7 auf bg' + h, blend('ffffff', bg, .70), bg)
+        for n in ('gn-cyan', 'gn-gold', 'gn-red'):
+            need(n + ' als Textfarbe auf bg' + h, pal[n]['500'], bg)
+    for n in ('gn-cyan', 'gn-gold', 'gn-red'):   # dunkler Text auf der Akzentfläche (contrastDefaultColor: dark = schwarz .87)
+        for h in ('500', '300', 'A200'):
+            need('dunkler Text auf %s %s' % (n, h), blend('000000', pal[n][h], .87), pal[n][h])
+css = open(os.path.join(d, 'theme.css'), encoding='utf-8').read()
+v = dict(re.findall(r'--gn-([a-z0-9]+):\s*#([0-9a-fA-F]{6})', css))
+for k in ('bg', 'panel', 'panel2', 'text', 'strong', 'muted', 'cyan', 'gold', 'red', 'green'):
+    if k not in v: bad.append('--gn-%s fehlt' % k)
+if not bad:
+    for b in ('bg', 'panel', 'panel2'):
+        for k in ('text', 'strong', 'muted', 'cyan', 'gold', 'red', 'green'): need('--gn-%s auf %s' % (k, b), v[k], v[b])
+    for k in ('cyan', 'gold', 'red'): need('Knopftext (bg) auf ' + k, v['bg'], v[k])
+    need('Tabellenzeile hover', v['strong'], '17233a')
+if bad:
+    print('\n'.join(bad)); sys.exit(1)
+PY
+t $(( $? == 0 )) "Look: Kontrast aller verwendeten Text/Grund-Paare (SOGo-Paletten + Mailcow-CSS) ≥ 4,5:1"
 echo "mailcow_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

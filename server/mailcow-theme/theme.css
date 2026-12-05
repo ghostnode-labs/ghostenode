@@ -1,0 +1,85 @@
+/* ghostnode-mailcow-theme – GhostNode-Look für die Mailcow-Oberfläche (Anmeldung, Verwaltung, Benutzerseite)
+ * Eigene Umsetzung; installiert von server/ghostnode-root.sh als Theme-Ordner data/web/css/themes/ghostnode/ (theme.css + dark.css, gleicher Inhalt).
+ * Orientierung (nichts kopiert): mailcow-dockerized – Theme-Ordner (theme.css, dark.css, theme.json; in vars.inc.php und
+ * functions.customize.inc.php beschrieben), Namen der Variablen --mc-* / --bs-* aus mailcow-darkmode.css und Bootstrap 5.
+ * Regeln: Text ≥ 4,5:1 (Test: tools/tests/mailcow_root_test.sh liest die --gn-Werte unten), sichtbarer Fokus, reduzierte Bewegung. */
+:root {
+  --gn-bg: #040609;
+  --gn-panel: #0b1119;
+  --gn-panel2: #131d2b;
+  --gn-line: #2a3b55;
+  --gn-text: #e2e8f0;
+  --gn-strong: #f8fafc;
+  --gn-muted: #94a3b8;
+  --gn-cyan: #38d5e6;
+  --gn-gold: #f3c262;
+  --gn-red: #ff5555;
+  --gn-green: #50fa7b;
+
+  color-scheme: dark;
+  --bs-body-bg: var(--gn-bg);
+  --bs-body-color: var(--gn-text);
+  --bs-secondary-color: var(--gn-muted);
+  --bs-border-color: var(--gn-line);
+  --bs-link-color: var(--gn-cyan);
+  --bs-link-hover-color: var(--gn-strong);
+  --bs-emphasis-color: var(--gn-strong);
+  --bs-tertiary-bg: var(--gn-panel2);
+
+  --mc-body-bg: var(--gn-bg);
+  --mc-body-color: var(--gn-text);
+  --mc-surface: var(--gn-panel);
+  --mc-surface-alt: var(--gn-panel2);
+  --mc-text: var(--gn-text);
+  --mc-text-soft: var(--gn-text);
+  --mc-muted: var(--gn-muted);
+  --mc-border: var(--gn-line);
+  --mc-tab-border: var(--gn-line);
+  --mc-link: var(--gn-cyan);
+  --mc-link-hover: var(--gn-strong);
+  --mc-primary: var(--gn-cyan);
+  --mc-primary-border: var(--gn-cyan);
+  --mc-input-bg: var(--gn-panel2);
+  --mc-input-color: var(--gn-strong);
+  --mc-input-border: var(--gn-line);
+  --mc-dropdown-bg: var(--gn-panel2);
+  --mc-table-bg: var(--gn-panel);
+  --mc-table-stripe: var(--gn-panel2);
+  --mc-table-stripe-row: var(--gn-panel2);
+  --mc-table-hover: #17233a;
+  --mc-table-border: var(--gn-line);
+  --mc-placeholder: var(--gn-muted);
+  --mc-list-header-bg: var(--gn-panel2);
+  --mc-list-details-bg: var(--gn-panel);
+  --mc-chip-bg: var(--gn-panel2);
+}
+html, body { background: var(--gn-bg); color: var(--gn-text); }
+a { color: var(--gn-cyan); }
+a:hover { color: var(--gn-strong); }
+.navbar, .navbar-expand-lg, .navbar.bg-light, .navbar-light { background: var(--gn-panel) !important; border-bottom: 1px solid var(--gn-line); }
+.navbar .nav-link, .navbar-brand, .navbar .dropdown-toggle { color: var(--gn-text) !important; }
+.navbar .nav-link:hover, .navbar .nav-link.active { color: var(--gn-cyan) !important; }
+.card, .modal-content, .dropdown-menu, .list-group-item, .popover { background: var(--gn-panel); color: var(--gn-text); border-color: var(--gn-line); }
+.card-header, .modal-header, .modal-footer { background: var(--gn-panel2); color: var(--gn-muted); border-color: var(--gn-line); }
+.dropdown-item { color: var(--gn-text); }
+.dropdown-item:hover, .dropdown-item:focus { background: var(--gn-panel2); color: var(--gn-cyan); }
+.text-muted, .form-text, small { color: var(--gn-muted) !important; }
+.form-control, .form-select, .input-group-text { background: var(--gn-panel2); color: var(--gn-strong); border-color: var(--gn-line); }
+.form-control::placeholder { color: var(--gn-muted); }
+.btn-primary, .btn-success { background: var(--gn-cyan); border-color: var(--gn-cyan); color: var(--gn-bg); font-weight: 600; }
+.btn-primary:hover, .btn-primary:focus, .btn-success:hover, .btn-success:focus { background: #6ae2ee; border-color: #6ae2ee; color: var(--gn-bg); }
+.btn-warning { background: var(--gn-gold); border-color: var(--gn-gold); color: var(--gn-bg); }
+.btn-danger { background: var(--gn-red); border-color: var(--gn-red); color: var(--gn-bg); }
+.btn-secondary, .btn-light, .btn-outline-secondary { background: var(--gn-panel2); border-color: var(--gn-line); color: var(--gn-text); }
+.btn { min-height: 32px; }
+.table { --bs-table-bg: var(--gn-panel); --bs-table-color: var(--gn-text); --bs-table-border-color: var(--gn-line); --bs-table-striped-bg: var(--gn-panel2); --bs-table-striped-color: var(--gn-text); --bs-table-hover-bg: #17233a; --bs-table-hover-color: var(--gn-strong); }
+.nav-tabs { border-color: var(--gn-line); }
+.nav-tabs .nav-link { color: var(--gn-muted); }
+.nav-tabs .nav-link.active { background: var(--gn-panel); color: var(--gn-cyan); border-color: var(--gn-line) var(--gn-line) var(--gn-panel); }
+.alert-success { background: rgba(80, 250, 123, .08); color: var(--gn-green); border-color: var(--gn-green); }
+.alert-warning { background: rgba(243, 194, 98, .08); color: var(--gn-gold); border-color: var(--gn-gold); }
+.alert-danger { background: rgba(255, 85, 85, .08); color: var(--gn-red); border-color: var(--gn-red); }
+.progress { background: var(--gn-panel2); }
+:focus-visible { outline: 2px solid var(--gn-gold); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+@media (forced-colors: active) { :focus-visible { outline-color: Highlight; } }

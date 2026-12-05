@@ -9270,6 +9270,10 @@ cmd_webmail() {   # ghostnode mail webmail [status|an|aus|update]
 #               3 umschalten  braucht ein frisches „ghostnode backup“; hält Postfix/Dovecot/rspamd/Roundcube an (nichts wird gelöscht
 #                             oder deinstalliert) und gibt Mailcow die Ports 25/465/587/993/995/4190.
 #               4 zurueck     gibt die Ports zurück und startet den alten Stack wieder. Mailcow läuft parallel weiter.
+#   GhostNode-Look  ghostnode mailcow theme [an|aus|status] (Standard: an; install/update setzen ihn von selbst): SOGo über die von Mailcow
+#               dafür vorgesehene Datei data/conf/sogo/custom-theme.js (server/mailcow-theme/, docs.mailcow.email → SOGo „Themes“), die
+#               Oberfläche (Anmeldung/Verwaltung) als Theme-Ordner data/web/css/themes/ghostnode/ (theme.css + dark.css), gewählt über
+#               die Mailcow-API (edit/ui_theme = „System → Konfiguration → Anpassen“). Beides liegt außerhalb der Git-Dateien von Mailcow.
 #   Netz        Mailcows nginx nur an 127.0.0.1; unser nginx ist der einzige Weg nach außen (mail.<domain>, unsere Zertifikate,
 #               SKIP_LETS_ENCRYPT=y, Kopie nach data/assets/ssl + eigener Verlängerungs-Hook). Mail-Ports nach dem Umschalten nur
 #               über IPv4 (0.0.0.0): mit IPv6 sähe Postfix im Container die Adresse des Docker-Netzes und würde ihr vertrauen
@@ -9306,7 +9310,7 @@ MCOW_CERT_HOOK=/etc/letsencrypt/renewal-hooks/deploy/ghostnode-mailcow.sh
 MCOW_LE_DIR=/etc/letsencrypt/live
 MCOW_CRON=/etc/cron.d/ghostnode-mailcow
 MCOW_MIN_RAM_MB=5900                              # Mailcow mit ClamAV, SOGo und Volltextsuche braucht ≥ 6 GB
-MCOW_CONF_VARS=(MCOW_HOST MCOW_DOMAIN MCOW_INSTALLED MCOW_STAGE MCOW_OIDC MCOW_IMPORTED MCOW_SWITCHED MCOW_WAS_ACTIVE MCOW_WAS_SITES MCOW_UFW_ADDED MCOW_VMAIL_BACKUP MCOW_OIDC_BASE)
+MCOW_CONF_VARS=(MCOW_HOST MCOW_DOMAIN MCOW_INSTALLED MCOW_STAGE MCOW_OIDC MCOW_IMPORTED MCOW_SWITCHED MCOW_WAS_ACTIVE MCOW_WAS_SITES MCOW_UFW_ADDED MCOW_VMAIL_BACKUP MCOW_OIDC_BASE MCOW_THEME MCOW_THEME_UI)
 MCOW_ENV_VARS=(MCOW_API_URL MCOW_API_KEY MCOW_HOST MCOW_LIVE MCOW_IMAP MCOW_SMTP MCOW_MASTER_USER MCOW_MASTER_PASS MCOW_NOREPLY_PASS)
 
 mcow_installed() { [ -f "$MCOW_CONF" ]; }
@@ -9316,6 +9320,7 @@ mcow_load() {
     if [ -f "$MCOW_CONF" ]; then . "$MCOW_CONF"; fi
     MCOW_DOMAIN=${MCOW_DOMAIN:-$(pf_mail_domain)}; MCOW_HOST=${MCOW_HOST:-mail.$MCOW_DOMAIN}; MCOW_STAGE=${MCOW_STAGE:-parallel}
     MCOW_OIDC=${MCOW_OIDC:-0}; MCOW_IMPORTED=${MCOW_IMPORTED:-0}; MCOW_SWITCHED=${MCOW_SWITCHED:-0}; MCOW_VMAIL_BACKUP=${MCOW_VMAIL_BACKUP:-1}
+    MCOW_THEME=${MCOW_THEME:-an}; MCOW_THEME_UI=${MCOW_THEME_UI:-0}
     MCOW_WAS_ACTIVE=${MCOW_WAS_ACTIVE:-}; MCOW_WAS_SITES=${MCOW_WAS_SITES:-}; MCOW_UFW_ADDED=${MCOW_UFW_ADDED:-}
     return 0
 }
@@ -9422,6 +9427,68 @@ $( [ -d "$MCOW_VMAIL_OLD" ] && echo "      - $MCOW_VMAIL_OLD:/ghostnode-import/v
 EOF
 }
 
+# ---- GhostNode-Look (SOGo + Mailcow-Oberfläche). Eigene Umsetzung; Quellen siehe server/mailcow-theme/*. Nichts davon fasst Daten an.
+MCOW_THEME_MARK=ghostnode-mailcow-theme
+MCOW_THEME_CHANGED=0; MCOW_THEME_READY=0   # READY = Dateien des Looks liegen (nur dann wählt mcow_theme_live das Theme der Oberfläche)
+mcow_theme_src() { echo "${MCOW_THEME_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/mailcow-theme}"; }
+mcow_theme_put() {   # mcow_theme_put QUELLE ZIEL → 0 geschrieben, 1 unverändert, 2 Fehler (atomar: Temp-Datei + mv)
+    if [ -f "$2" ] && cmp -s "$1" "$2"; then return 1; fi
+    install -d -m 0755 "$(dirname "$2")" && cp "$1" "$2.gn-tmp" && chmod 644 "$2.gn-tmp" && mv -f "$2.gn-tmp" "$2" || { rm -f "$2.gn-tmp"; return 2; }
+    return 0
+}
+mcow_theme_files() {   # mcow_theme_files an|aus – nur Dateien (vor „up“); setzt MCOW_THEME_CHANGED=1, wenn die SOGo-Datei neu ist
+    local mode=${1:-an} src js bak ui rc=0
+    src=$(mcow_theme_src); js=$MCOW_DIR/data/conf/sogo/custom-theme.js; bak=$js.vor-ghostnode; ui=$MCOW_DIR/data/web/css/themes/ghostnode
+    MCOW_THEME_CHANGED=0; MCOW_THEME_READY=0
+    if [ "$mode" = an ]; then
+        if ! [ -s "$src/custom-theme.js" ] || ! [ -s "$src/theme.css" ] || ! [ -s "$src/theme.json" ]; then warn "GhostNode-Look für Mailcow fehlt ($src) – übersprungen."; return 1; fi
+        if [ -f "$js" ] && ! grep -q "$MCOW_THEME_MARK" "$js" && [ ! -e "$bak" ]; then cp -a "$js" "$bak" && ok "Vorhandene SOGo-Datei gesichert: $bak"; fi
+        mcow_theme_put "$src/custom-theme.js" "$js" || rc=$?
+        case $rc in 0) MCOW_THEME_CHANGED=1 ;; 1) ;; *) warn "SOGo-Look nicht geschrieben ($js)."; return 1 ;; esac
+        mcow_theme_put "$src/theme.css" "$ui/theme.css" || [ $? = 1 ] || { warn "Mailcow-Look nicht geschrieben ($ui)."; return 1; }
+        mcow_theme_put "$src/theme.css" "$ui/dark.css" || [ $? = 1 ] || { warn "Mailcow-Look (dunkel) nicht geschrieben ($ui)."; return 1; }
+        mcow_theme_put "$src/theme.json" "$ui/theme.json" || [ $? = 1 ] || return 1
+        MCOW_THEME_READY=1
+    else
+        if [ -f "$bak" ]; then
+            if ! cmp -s "$bak" "$js"; then mv -f "$bak" "$js"; MCOW_THEME_CHANGED=1; else rm -f "$bak"; fi
+        elif [ -f "$js" ] && grep -q "$MCOW_THEME_MARK" "$js"; then
+            printf '/* SOGo-Vorgabe – GhostNode-Look aus (ghostnode mailcow theme an schaltet ihn wieder ein) */\n' > "$js.gn-tmp" && mv -f "$js.gn-tmp" "$js"; MCOW_THEME_CHANGED=1   # leer = Mailcow-Vorgabe; die Datei muss bleiben (der Compose-Mount würde sonst einen Ordner anlegen)
+        fi
+        [ -n "$MCOW_DIR" ] && rm -rf "$MCOW_DIR/data/web/css/themes/ghostnode"
+    fi
+    return 0
+}
+mcow_theme_live() {   # mcow_theme_live FRISCH – nach „up“ und bereiter API: SOGo neu starten (nur bei geänderter Datei), Oberfläche wählen/abwählen
+    local fresh=${1:-0} body
+    if [ "$MCOW_THEME_CHANGED" = 1 ] && [ "$fresh" != 1 ]; then
+        mcow_run_log mcow_dc restart sogo-mailcow && ok "SOGo neu gestartet (Look geändert; Browser-Cache leeren)" || warn "SOGo nicht neu gestartet – Protokoll: $MCOW_LOG"
+    fi
+    MCOW_THEME_CHANGED=0
+    if [ "$MCOW_THEME" = an ] && [ "$MCOW_THEME_READY" = 1 ] && [ "${MCOW_THEME_UI:-0}" != 1 ]; then
+        body='{"items":["ghostnode"],"attr":{"ui_theme":"ghostnode"}}'
+        if printf '%s' "$body" | mcow_api POST edit/ui_theme | mcow_api_ok; then MCOW_THEME_UI=1; mcow_save; ok "Mailcow-Oberfläche: Theme „ghostnode“ gewählt"
+        else warn "Theme der Mailcow-Oberfläche nicht gewählt (Verwaltung → System → Konfiguration → Anpassen → „GhostNode“) – SOGo-Look gilt trotzdem."; fi
+    elif [ "$MCOW_THEME" != an ] && [ "${MCOW_THEME_UI:-0}" = 1 ]; then
+        body='{"items":["ghostnode"],"attr":{"ui_theme":""}}'
+        if printf '%s' "$body" | mcow_api POST edit/ui_theme | mcow_api_ok; then MCOW_THEME_UI=0; mcow_save; ok "Mailcow-Oberfläche: Vorgabe-Theme"
+        else warn "Theme der Mailcow-Oberfläche nicht zurückgesetzt – Verwaltung → System → Konfiguration → Anpassen."; fi
+    fi
+    return 0
+}
+mcow_theme_cmd() {   # ghostnode mailcow theme [an|aus|status]
+    mcow_installed || die "Mailcow ist hier nicht eingerichtet."
+    mcow_load
+    case "${1:-status}" in
+        status|"") echo "  GhostNode-Look für Mailcow/SOGo: $MCOW_THEME (Oberfläche gewählt: $([ "$MCOW_THEME_UI" = 1 ] && echo ja || echo nein))" ;;
+        an|aus) MCOW_THEME=$1; mcow_save
+            mcow_theme_files "$MCOW_THEME" || return 1
+            mcow_theme_live 0
+            [ "$MCOW_THEME" = an ] && ok "GhostNode-Look an" || ok "GhostNode-Look aus – SOGo/Mailcow zeigen die Vorgabe" ;;
+        *) die "Aufruf: ghostnode mailcow theme [an|aus|status]" ;;
+    esac
+}
+
 # ---- Quelle: offizielles Git-Repository, fester Tag, Commit geprüft (fail closed)
 mcow_fetch() {
     local head
@@ -9433,6 +9500,8 @@ mcow_fetch() {
         [ "$(git -C "$MCOW_DIR" config --get remote.origin.url 2>/dev/null)" = "$MCOW_REPO" ] || die "$MCOW_DIR zeigt auf eine andere Quelle als $MCOW_REPO – nichts verändert."
         if [ "$(git -C "$MCOW_DIR" rev-parse HEAD 2>/dev/null || true)" != "$MCOW_COMMIT" ]; then
             mcow_run_log git -C "$MCOW_DIR" fetch --quiet --tags origin || die "Mailcow-Update nicht ladbar – Protokoll: $MCOW_LOG"
+            # unsere SOGo-Datei zurück auf den Stand des Checkouts, damit der Wechsel nicht an einer „eigenen Änderung“ scheitert (der Look wird danach neu gesetzt)
+            if grep -q "$MCOW_THEME_MARK\|SOGo-Vorgabe – GhostNode-Look aus" "$MCOW_DIR/data/conf/sogo/custom-theme.js" 2>/dev/null; then git -C "$MCOW_DIR" checkout --quiet -- data/conf/sogo/custom-theme.js 2>/dev/null || true; fi
         fi
     fi
     head=$(git -C "$MCOW_DIR" rev-parse "refs/tags/$MCOW_VERSION^{commit}" 2>/dev/null || true)
@@ -10035,6 +10104,7 @@ mcow_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
     mcow_conf_apply "$MCOW_STAGE" || true
     mcow_cert_get
     mcow_certs
+    mcow_theme_files "$MCOW_THEME" || true
     if [ "${MCOW_INSTALLED:-}" != "$MCOW_VERSION" ]; then
         mcow_run_log mcow_dc pull -q || die "Mailcow-Abbilder nicht ladbar (ghcr.io erreichbar?) – Protokoll: $MCOW_LOG"
         ok "Abbilder geladen (wie in docker-compose.yml des geprüften Commits festgelegt)"
@@ -10043,6 +10113,7 @@ mcow_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
     mcow_api_wait || die "Die Mailcow-API antwortet nicht (erster Start braucht einige Minuten) – später erneut: ghostnode mailcow install"
     mcow_admin_pw || die "Mailcow läuft (nur 127.0.0.1), wird aber erst nach außen freigegeben, wenn das Start-Passwort ersetzt ist."
     MCOW_INSTALLED=$MCOW_VERSION; mcow_save
+    mcow_theme_live "$fresh" || true
     ( mcow_nginx ) || true
     if mcow_site_ok && [ -f "$WEB_DIR/tools/inbox-deliver.php" ] && ! pf_mail_on; then   # ohne bisherigen Mailserver: Domain der Adressen in der Webseite setzen
         ( cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/inbox-deliver.php" --set-mail-domain="$MCOW_DOMAIN" >/dev/null 2>&1 ) || warn "Mail-Domain nicht in der Webseite gespeichert."
@@ -10143,10 +10214,11 @@ cmd_mailcow() {
         domain|domains|domaene|domäne) mcow_domain_cmd "${pos[1]:-list}" "${pos[2]:-}" ;;   # Zusatzdomains (z. B. alte Projekt-Domain)
         zurueck|zurück|rollback) mcow_back ;;
         remove|entfernen) mcow_remove ;;
+        theme|look) mcow_theme_cmd "${pos[1]:-status}" ;;
         logs|log) mcow_installed || die "Nicht eingerichtet."; mcow_load
             mcow_dc logs --no-color --tail 40 nginx-mailcow php-fpm-mailcow postfix-mailcow dovecot-mailcow 2>&1 | cut -c1-300 | sed -E "s/(pass(wor[dt])?|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig" || true
             if [ -f "$MCOW_LOG" ]; then echo "── $MCOW_LOG"; tail -n 30 "$MCOW_LOG"; fi ;;
-        *) die "Aufruf: ghostnode mailcow [status|install|update|sync|import|umschalten|domain|zurueck|logs|remove]" ;;
+        *) die "Aufruf: ghostnode mailcow [status|install|update|sync|import|umschalten|domain|zurueck|theme|logs|remove]" ;;
     esac
 }
 # <<< gn-mailcow
