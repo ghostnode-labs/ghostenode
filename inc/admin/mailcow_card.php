@@ -62,7 +62,8 @@ function mcow_card_html(?array $u): string {
         $h .= '<details><summary>🛡️ Admin-Postfach</summary><ul>'
             . '<li>Gemeinsames Postfach ' . $code($m['shared']) . ' (auch admin@, mail@, postmaster@, abuse@ und DMARC-Berichte). Im Webmail und im Mail-Programm steht es unter „Shared“ bzw. „Geteilte Ordner“.</li>'
             . '<li>Antworten: als Absender die Adresse wählen, an die geschrieben wurde. System-Mails gehen als no-reply@ raus.</li>'
-            . '<li>Zugriff hat jede Rolle mit dem Recht „mail.admin“ – der Abgleich setzt die Freigabe automatisch.</li></ul>';
+            . '<li>Zugriff hat jede Rolle mit dem Recht „mail.admin“ – der Abgleich setzt die Freigabe automatisch.</li>'
+            . '<li>Profilbilder im Webmail: SOGo zeigt das GhostNode-Profilbild bei Postfächern dieser Seite (oben links und bei Absendern); gravatar.com wird nie angefragt. Bei Absendern mit großgeschriebener Adresse bleibt das Symbol. Ein-/Ausschalten auf dem Server: <code>ghostnode mailcow avatar an|aus</code>.</li></ul>';
         $s = $m['sync'];
         $h .= $s ? '<p class="muted small">Letzter Abgleich: ' . e(date('d.m.Y H:i', (int)$s['t'])) . ' · ' . (int)$s['boxes'] . ' Postfächer · ' . (!empty($s['ok']) ? '<span class="sv-ok">ok</span>' : '<span class="sv-bad">' . (int)$s['errors'] . ' Fehler</span>') . '</p>'
             : '<p class="muted small">Noch kein Abgleich gelaufen.</p>';

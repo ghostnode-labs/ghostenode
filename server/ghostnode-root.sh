@@ -9309,6 +9309,8 @@ cmd_webmail() {   # ghostnode mail webmail [status|an|aus|update]
 #               3 umschalten  braucht ein frisches „ghostnode backup“; hält Postfix/Dovecot/rspamd/Roundcube an (nichts wird gelöscht
 #                             oder deinstalliert) und gibt Mailcow die Ports 25/465/587/993/995/4190.
 #               4 zurueck     gibt die Ports zurück und startet den alten Stack wieder. Mailcow läuft parallel weiter.
+#   Profilbilder    ghostnode mailcow avatar [an|aus|status] (Standard: an): SOGo zeigt die GhostNode-Profilbilder der Postfach-Konten (Gravatar-Adresse im
+#                   SOGo-JavaScript → /gn-avatar/ → avatar-mail.php der Webseite; gravatar.com wird nie angefragt), siehe mcow_nginx_text/mcow_avatar_files.
 #   GhostNode-Look  ghostnode mailcow theme [an|aus|status] (Standard: an; install/update setzen ihn von selbst): SOGo über die von Mailcow
 #               dafür vorgesehene Datei data/conf/sogo/custom-theme.js (server/mailcow-theme/, docs.mailcow.email → SOGo „Themes“), die
 #               Oberfläche (Anmeldung/Verwaltung) als Theme-Ordner data/web/css/themes/ghostnode/ (theme.css + dark.css), gewählt über
@@ -9349,7 +9351,7 @@ MCOW_CERT_HOOK=/etc/letsencrypt/renewal-hooks/deploy/ghostnode-mailcow.sh
 MCOW_LE_DIR=/etc/letsencrypt/live
 MCOW_CRON=/etc/cron.d/ghostnode-mailcow
 MCOW_MIN_RAM_MB=5900                              # Mailcow mit ClamAV, SOGo und Volltextsuche braucht ≥ 6 GB
-MCOW_CONF_VARS=(MCOW_HOST MCOW_DOMAIN MCOW_INSTALLED MCOW_STAGE MCOW_OIDC MCOW_IMPORTED MCOW_SWITCHED MCOW_WAS_ACTIVE MCOW_WAS_SITES MCOW_UFW_ADDED MCOW_VMAIL_BACKUP MCOW_OIDC_BASE MCOW_THEME MCOW_THEME_UI)
+MCOW_CONF_VARS=(MCOW_HOST MCOW_DOMAIN MCOW_INSTALLED MCOW_STAGE MCOW_OIDC MCOW_IMPORTED MCOW_SWITCHED MCOW_WAS_ACTIVE MCOW_WAS_SITES MCOW_UFW_ADDED MCOW_VMAIL_BACKUP MCOW_OIDC_BASE MCOW_THEME MCOW_THEME_UI MCOW_AVATAR)
 MCOW_ENV_VARS=(MCOW_API_URL MCOW_API_KEY MCOW_HOST MCOW_LIVE MCOW_IMAP MCOW_SMTP MCOW_MASTER_USER MCOW_MASTER_PASS MCOW_NOREPLY_PASS)
 
 mcow_installed() { [ -f "$MCOW_CONF" ]; }
@@ -9359,7 +9361,7 @@ mcow_load() {
     if [ -f "$MCOW_CONF" ]; then . "$MCOW_CONF"; fi
     MCOW_DOMAIN=${MCOW_DOMAIN:-$(pf_mail_domain)}; MCOW_HOST=${MCOW_HOST:-mail.$MCOW_DOMAIN}; MCOW_STAGE=${MCOW_STAGE:-parallel}
     MCOW_OIDC=${MCOW_OIDC:-0}; MCOW_IMPORTED=${MCOW_IMPORTED:-0}; MCOW_SWITCHED=${MCOW_SWITCHED:-0}; MCOW_VMAIL_BACKUP=${MCOW_VMAIL_BACKUP:-1}
-    MCOW_THEME=${MCOW_THEME:-an}; MCOW_THEME_UI=${MCOW_THEME_UI:-0}
+    MCOW_THEME=${MCOW_THEME:-an}; MCOW_THEME_UI=${MCOW_THEME_UI:-0}; MCOW_AVATAR=${MCOW_AVATAR:-an}
     MCOW_WAS_ACTIVE=${MCOW_WAS_ACTIVE:-}; MCOW_WAS_SITES=${MCOW_WAS_SITES:-}; MCOW_UFW_ADDED=${MCOW_UFW_ADDED:-}
     return 0
 }
@@ -9501,7 +9503,7 @@ mcow_theme_files() {   # mcow_theme_files an|aus – nur Dateien (vor „up“);
 mcow_theme_live() {   # mcow_theme_live FRISCH – nach „up“ und bereiter API: SOGo neu starten (nur bei geänderter Datei), Oberfläche wählen/abwählen
     local fresh=${1:-0} body
     if [ "$MCOW_THEME_CHANGED" = 1 ] && [ "$fresh" != 1 ]; then
-        mcow_run_log mcow_dc restart sogo-mailcow && ok "SOGo neu gestartet (Look geändert; Browser-Cache leeren)" || warn "SOGo nicht neu gestartet – Protokoll: $MCOW_LOG"
+        mcow_run_log mcow_dc restart sogo-mailcow && ok "SOGo neu gestartet (Look/Profilbilder geändert; Browser-Cache leeren)" || warn "SOGo nicht neu gestartet – Protokoll: $MCOW_LOG"
     fi
     MCOW_THEME_CHANGED=0
     if [ "$MCOW_THEME" = an ] && [ "$MCOW_THEME_READY" = 1 ] && [ "${MCOW_THEME_UI:-0}" != 1 ]; then
@@ -9528,6 +9530,41 @@ mcow_theme_cmd() {   # ghostnode mailcow theme [an|aus|status]
     esac
 }
 
+# ---- Profilbilder im Webmail: SOGo muss Gravatar „anhaben“ (Vorgabe in SoObjects/SOGo/SOGoDefaults.plist: SOGoGravatarEnabled = NO). Mailcow kennt dafür
+#      keine Zusatzdatei (bootstrap-sogo.sh liest nur data/conf/sogo/sogo.conf) – wir setzen eine markierte Zeile; vor einem Tag-Wechsel wird die Datei
+#      zurückgesetzt (mcow_fetch), danach neu gesetzt. Eigene Umsetzung; studiert: Alinto/sogo (Gravatar.service.js, sgAvatarImage.directive.js).
+MCOW_AVATAR_MARK=ghostnode-mailcow-avatar
+mcow_avatar_files() {   # mcow_avatar_files an|aus → setzt MCOW_THEME_CHANGED=1, wenn sich sogo.conf geändert hat (dann startet mcow_theme_live SOGo neu)
+    local mode=${1:-an} f=$MCOW_DIR/data/conf/sogo/sogo.conf tmp
+    [ -f "$f" ] || return 0
+    tmp=$f.gn-tmp
+    if [ "$mode" = an ]; then
+        grep -q "$MCOW_AVATAR_MARK" "$f" && return 0
+        if grep -Eq '^[[:space:]]*SOGoGravatarEnabled[[:space:]]*=' "$f"; then warn "SOGo-Profilbilder: sogo.conf setzt SOGoGravatarEnabled schon selbst – nicht angefasst."; return 0; fi
+        if ! grep -Eq '^[[:space:]]*SOGoMailAuxiliaryUserAccountsEnabled' "$f"; then warn "SOGo-Profilbilder: Ankerzeile in sogo.conf nicht gefunden (neue Mailcow-Version?) – bitte prüfen."; return 1; fi
+        cp -a "$f" "$tmp" && awk -v m="$MCOW_AVATAR_MARK" '{ print } /^[[:space:]]*SOGoMailAuxiliaryUserAccountsEnabled/ && !d { print "    // " m " – Profilbilder von GhostNode statt gravatar.com (nginx tauscht die Adresse)"; print "    SOGoGravatarEnabled = YES;"; d = 1 }' "$f" > "$tmp" \
+            && mv -f "$tmp" "$f" || { rm -f "$tmp"; warn "SOGo-Profilbilder: sogo.conf nicht geschrieben."; return 1; }
+        MCOW_THEME_CHANGED=1; ok "SOGo: Profilbilder von GhostNode eingeschaltet (sogo.conf)"
+    elif grep -q "$MCOW_AVATAR_MARK" "$f"; then
+        cp -a "$f" "$tmp" && sed "/$MCOW_AVATAR_MARK/,+1d" "$f" > "$tmp" && mv -f "$tmp" "$f" || { rm -f "$tmp"; warn "SOGo-Profilbilder: sogo.conf nicht zurückgesetzt."; return 1; }
+        MCOW_THEME_CHANGED=1; ok "SOGo: Profilbilder von GhostNode ausgeschaltet (sogo.conf wie bei Mailcow)"
+    fi
+    return 0
+}
+mcow_avatar_cmd() {   # ghostnode mailcow avatar [an|aus|status]
+    mcow_installed || die "Mailcow ist hier nicht eingerichtet."
+    mcow_load
+    case "${1:-status}" in
+        status|"") echo "  Profilbilder im Webmail (SOGo): $MCOW_AVATAR (sogo.conf: $(grep -q "$MCOW_AVATAR_MARK" "$MCOW_DIR/data/conf/sogo/sogo.conf" 2>/dev/null && echo gesetzt || echo 'nicht gesetzt'))" ;;
+        an|aus) MCOW_AVATAR=$1; mcow_save
+            mcow_avatar_files "$MCOW_AVATAR" || return 1
+            ( mcow_nginx ) || true
+            mcow_theme_live 0
+            [ "$MCOW_AVATAR" = an ] && ok "Profilbilder im Webmail an (Browser-Cache leeren)" || ok "Profilbilder im Webmail aus – SOGo zeigt wieder die Vorgabe" ;;
+        *) die "Aufruf: ghostnode mailcow avatar [an|aus|status]" ;;
+    esac
+}
+
 # ---- Quelle: offizielles Git-Repository, fester Tag, Commit geprüft (fail closed)
 mcow_fetch() {
     local head
@@ -9541,6 +9578,7 @@ mcow_fetch() {
             mcow_run_log git -C "$MCOW_DIR" fetch --quiet --tags origin || die "Mailcow-Update nicht ladbar – Protokoll: $MCOW_LOG"
             # unsere SOGo-Datei zurück auf den Stand des Checkouts, damit der Wechsel nicht an einer „eigenen Änderung“ scheitert (der Look wird danach neu gesetzt)
             if grep -q "$MCOW_THEME_MARK\|SOGo-Vorgabe – GhostNode-Look aus" "$MCOW_DIR/data/conf/sogo/custom-theme.js" 2>/dev/null; then git -C "$MCOW_DIR" checkout --quiet -- data/conf/sogo/custom-theme.js 2>/dev/null || true; fi
+            if grep -q "$MCOW_AVATAR_MARK" "$MCOW_DIR/data/conf/sogo/sogo.conf" 2>/dev/null; then git -C "$MCOW_DIR" checkout --quiet -- data/conf/sogo/sogo.conf 2>/dev/null || true; fi   # dito: markierte Zeile für die Profilbilder
         fi
     fi
     head=$(git -C "$MCOW_DIR" rev-parse "refs/tags/$MCOW_VERSION^{commit}" 2>/dev/null || true)
@@ -9624,6 +9662,7 @@ mcow_nginx_text() {   # mcow_nginx_text ZERT-ORDNER|"" "NAMEN"
     else echo "    location / { default_type text/plain; return 503 \"Mail: HTTPS-Zertifikat fehlt noch (ghostnode certs).\"; }"; fi
     echo "}"
     [ -n "$1" ] || return 0
+    [ "${MCOW_AVATAR:-an}" = aus ] || echo "limit_req_zone \$binary_remote_addr zone=gn_mailavatar:2m rate=30r/s;   # Profilbilder im Webmail: je Besucher höchstens 30/s (+ Spitze)"
     echo "server {"
     echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
     echo "    server_name $2;"
@@ -9633,6 +9672,16 @@ mcow_nginx_text() {   # mcow_nginx_text ZERT-ORDNER|"" "NAMEN"
     echo "    add_header X-Robots-Tag \"noindex, nofollow\" always;"
     echo "    access_log /var/log/nginx/ghostnode-mailcow.access.log;"; echo "    error_log /var/log/nginx/ghostnode-mailcow.error.log error;"
     echo "    client_max_body_size 128m;"
+    if [ "${MCOW_AVATAR:-an}" != aus ]; then   # Profilbilder: nur die Webseite liefert sie, nur 32 Hex-Zeichen (MD5) werden weitergereicht, kein Cookie
+        echo "    location ~ \"^/gn-avatar/([0-9a-f]{32})\$\" {"
+        echo "        limit_req zone=gn_mailavatar burst=80 nodelay; limit_req_status 429;"
+        echo "        proxy_pass https://127.0.0.1/avatar-mail.php?h=\$1&s=\$arg_s&d=\$arg_d;"
+        echo "        proxy_http_version 1.1; proxy_ssl_server_name on; proxy_ssl_name ${DOMAIN:-localhost};"
+        echo "        proxy_set_header Host ${DOMAIN:-localhost}; proxy_set_header Connection \"\"; proxy_set_header Cookie \"\"; proxy_set_header Authorization \"\"; proxy_set_header X-API-Key \"\";"
+        echo "        proxy_hide_header Set-Cookie;"
+        echo "    }"
+        echo "    location /gn-avatar/ { return 404; }"
+    fi
     echo "    location / {"
     echo "        proxy_pass http://127.0.0.1:$MCOW_HTTP_PORT;"
     echo "        proxy_http_version 1.1;"
@@ -9642,7 +9691,12 @@ mcow_nginx_text() {   # mcow_nginx_text ZERT-ORDNER|"" "NAMEN"
     echo "        proxy_set_header X-Forwarded-Proto https;"
     echo "        proxy_set_header X-API-Key \"\";"
     echo "        proxy_set_header Accept-Encoding \"\";   # 9.6: für sub_filter unkomprimiert"
-    echo "        sub_filter_types text/html; sub_filter_once off;"
+    if [ "${MCOW_AVATAR:-an}" != aus ]; then
+        echo "        sub_filter_types application/javascript text/javascript application/x-javascript; sub_filter_once off;   # text/html gilt immer"
+        echo "        sub_filter 'https://www.gravatar.com/avatar/' 'https://\$host/gn-avatar/';   # SOGo (Gravatar.service.js) fragt sonst gravatar.com – stattdessen die Profilbilder von GhostNode"
+    else
+        echo "        sub_filter_types text/html; sub_filter_once off;"
+    fi
     echo "        sub_filter '</i> Single Sign-On</a>' '</i> Mit GhostNode anmelden</a>';   # Mailcows SSO-Knopf (= OIDC der Webseite) beschriften"
     echo "        proxy_set_header Upgrade \$http_upgrade;"
     echo "        proxy_set_header Connection \"upgrade\";"
@@ -10144,6 +10198,7 @@ mcow_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
     mcow_cert_get
     mcow_certs
     mcow_theme_files "$MCOW_THEME" || true
+    mcow_avatar_files "$MCOW_AVATAR" || true   # nach dem Look (der setzt MCOW_THEME_CHANGED zurück)
     if [ "${MCOW_INSTALLED:-}" != "$MCOW_VERSION" ]; then
         mcow_run_log mcow_dc pull -q || die "Mailcow-Abbilder nicht ladbar (ghcr.io erreichbar?) – Protokoll: $MCOW_LOG"
         ok "Abbilder geladen (wie in docker-compose.yml des geprüften Commits festgelegt)"
@@ -10254,10 +10309,11 @@ cmd_mailcow() {
         zurueck|zurück|rollback) mcow_back ;;
         remove|entfernen) mcow_remove ;;
         theme|look) mcow_theme_cmd "${pos[1]:-status}" ;;
+        avatar|avatare|profilbilder) mcow_avatar_cmd "${pos[1]:-status}" ;;
         logs|log) mcow_installed || die "Nicht eingerichtet."; mcow_load
             mcow_dc logs --no-color --tail 40 nginx-mailcow php-fpm-mailcow postfix-mailcow dovecot-mailcow 2>&1 | cut -c1-300 | sed -E "s/(pass(wor[dt])?|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig" || true
             if [ -f "$MCOW_LOG" ]; then echo "── $MCOW_LOG"; tail -n 30 "$MCOW_LOG"; fi ;;
-        *) die "Aufruf: ghostnode mailcow [status|install|update|sync|import|umschalten|domain|zurueck|theme|logs|remove]" ;;
+        *) die "Aufruf: ghostnode mailcow [status|install|update|sync|import|umschalten|domain|zurueck|theme|avatar|logs|remove]" ;;
     esac
 }
 # <<< gn-mailcow

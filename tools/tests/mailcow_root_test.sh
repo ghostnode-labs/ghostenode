@@ -405,6 +405,29 @@ rm -f "$bak"; ARGS=(theme aus); run cmd_mailcow
 ARGS=(theme kaputt); : > "$OUT"; run cmd_mailcow; t $(( $? != 0 )) "Look: unbekannter Unterbefehl → Abbruch mit Aufruf-Hinweis"
 grep -q '^        theme|look) mcow_theme_cmd' "$SCRIPT" && grep -q 'ghostnode mailcow theme \[an|aus|status\]' "$SCRIPT" && grep -q 'docs.mailcow.email → SOGo' "$SCRIPT"; t $(( $? == 0 )) "Look: Befehl verdrahtet, Quelle (Mailcow-Doku) im Block genannt"
 [ ! -e "$MCOW_DIR/docker-compose.yml.gn-tmp" ] && ! ls "$MCOW_DIR"/data/conf/sogo/*.gn-tmp >/dev/null 2>&1; t $(( $? == 0 )) "Look: keine Temp-Reste"
+# ---- Profilbilder im Webmail (nginx-Ersatz der Gravatar-Adresse, /gn-avatar/ → Webseite, SOGoGravatarEnabled in sogo.conf)
+f=$MCOW_NGINX_DIR/sites-available/ghostnode-mailcow.conf
+hasf "$f" "sub_filter 'https://www.gravatar.com/avatar/' 'https://\$host/gn-avatar/';" && hasf "$f" 'sub_filter_types application/javascript text/javascript application/x-javascript;' && hasf "$f" 'proxy_set_header Accept-Encoding ""'; t $(( $? == 0 )) "Avatare: nginx ersetzt die Gravatar-Adresse im SOGo-JavaScript (unkomprimiert, Browser fragt nie gravatar.com)"
+hasf "$f" 'location ~ "^/gn-avatar/([0-9a-f]{32})$" {' && hasf "$f" 'proxy_pass https://127.0.0.1/avatar-mail.php?h=$1&s=$arg_s&d=$arg_d;' && hasf "$f" 'proxy_ssl_name example.org;' && hasf "$f" 'proxy_set_header Cookie "";' && hasf "$f" 'location /gn-avatar/ { return 404; }'; t $(( $? == 0 )) "Avatare: nur 32 Hex-Zeichen werden an die Webseite gereicht (feste Datei, kein Cookie, sonst 404)"
+hasf "$f" 'limit_req_zone $binary_remote_addr zone=gn_mailavatar:2m rate=30r/s;' && hasf "$f" 'limit_req zone=gn_mailavatar burst=80 nodelay;'; t $(( $? == 0 )) "Avatare: Begrenzung je Besucher"
+a=$(grep -n 'gn-avatar' "$f" | head -1 | cut -d: -f1); b=$(grep -n '^    location / {$' "$f" | tail -1 | cut -d: -f1); [ "$a" -lt "$b" ]; t $(( $? == 0 )) "Avatare: /gn-avatar/ steht vor dem allgemeinen location /"
+( MCOW_AVATAR=aus; MCOW_HOST=mail.example.org; MCOW_HTTP_PORT=18097; mcow_nginx_text "$MCOW_LE_DIR/ghostnode" "mail.example.org" ) > "$T/ng-aus.conf"
+! grep -q 'gn-avatar\|gravatar\|gn_mailavatar' "$T/ng-aus.conf" && grep -q 'sub_filter_types text/html;' "$T/ng-aus.conf"; t $(( $? == 0 )) "Avatare aus: nginx-Block ohne Ersatz und ohne Weiterleitung"
+sg=$MCOW_DIR/data/conf/sogo/sogo.conf
+printf '{\n    SOGoLanguage = English;\n    SOGoMailAuxiliaryUserAccountsEnabled = YES;\n    // SOGoCreateIdentitiesDisabled = NO;\n}\n' > "$sg"; chmod 640 "$sg"; : > "$LOG"; MCOW_THEME_CHANGED=0
+( mcow_avatar_files an; echo "changed=$MCOW_THEME_CHANGED" ) >> "$T/av.out" 2>&1
+grep -q '^    SOGoGravatarEnabled = YES;$' "$sg" && [ "$(grep -c SOGoGravatarEnabled "$sg")" = 1 ] && grep -q 'ghostnode-mailcow-avatar' "$sg" && [ "$(stat -c %a "$sg")" = 640 ] && grep -q 'changed=1' "$T/av.out"; t $(( $? == 0 )) "Avatare an: SOGoGravatarEnabled = YES einmal in sogo.conf (Rechte gleich), Neustart-Merker gesetzt"
+cks=$(cksum < "$sg"); : > "$T/av.out"; ( mcow_avatar_files an; echo "changed=$MCOW_THEME_CHANGED" ) >> "$T/av.out" 2>&1
+[ "$cks" = "$(cksum < "$sg")" ] && grep -q 'changed=0' "$T/av.out"; t $(( $? == 0 )) "Avatare an: zweiter Lauf ändert nichts (idempotent, kein Neustart)"
+( mcow_avatar_files aus ) >> "$OUT" 2>&1
+! grep -q 'Gravatar\|ghostnode-mailcow-avatar' "$sg" && grep -q 'SOGoMailAuxiliaryUserAccountsEnabled = YES;' "$sg" && grep -q 'CreateIdentitiesDisabled' "$sg"; t $(( $? == 0 )) "Avatare aus: sogo.conf wieder wie bei Mailcow (nur unsere zwei Zeilen entfernt)"
+printf '{\n    SOGoGravatarEnabled = NO;\n    SOGoMailAuxiliaryUserAccountsEnabled = YES;\n}\n' > "$sg"; cks=$(cksum < "$sg"); ( mcow_avatar_files an ) >> "$OUT" 2>&1
+[ "$cks" = "$(cksum < "$sg")" ]; t $(( $? == 0 )) "Avatare: eigene Einstellung in sogo.conf wird respektiert (nicht überschrieben)"
+printf '{\n    SOGoLanguage = English;\n}\n' > "$sg"; cks=$(cksum < "$sg"); : > "$OUT"; ( mcow_avatar_files an ) >> "$OUT" 2>&1
+[ "$?" != 0 ] && [ "$cks" = "$(cksum < "$sg")" ] && has "$OUT" 'WARN SOGo-Profilbilder: Ankerzeile'; t $(( $? == 0 )) "Avatare: Ankerzeile fehlt (neue Mailcow-Version) → Warnung, Datei unverändert"
+[ ! -e "$sg.gn-tmp" ]; t $(( $? == 0 )) "Avatare: keine Temp-Reste"
+grep -q '^        avatar|avatare|profilbilder) mcow_avatar_cmd' "$SCRIPT" && grep -q 'ghostnode mailcow avatar \[an|aus|status\]' "$SCRIPT" && grep -q 'checkout --quiet -- data/conf/sogo/sogo.conf' "$SCRIPT" && grep -q 'Alinto/sogo' "$SCRIPT"; t $(( $? == 0 )) "Avatare: Befehl verdrahtet, sogo.conf vor dem Tag-Wechsel zurückgesetzt, SOGo-Quelle genannt"
+ARGS=(avatar kaputt); : > "$OUT"; run cmd_mailcow; t $(( $? != 0 )) "Avatare: unbekannter Unterbefehl → Abbruch"
 # Kontrast (Text ≥ 4,5:1) – Werte kommen aus den Dateien selbst
 python3 -I - "$HERE/../../server/mailcow-theme" <<'PY'
 import re, sys, os
