@@ -176,7 +176,7 @@ t(!sv_critical('ssh_key_add') && !sv_critical('update'), 'Server: zusätzliche B
 set_setting('server_stepup', '1');
 t(sv_critical('ssh_key_add') && sv_critical('update') && sv_critical('restart:nginx') && !sv_critical('backup') && !sv_critical('logs'), 'Server: eingeschaltet braucht alles Verändernde Bestätigung, nur Backup/Prüfung/Protokolle nicht');
 $agent = (string)file_get_contents($root . '/server/ghostnode-root.sh');
-t(strpos($agent, "ok, why = superuser_ok(by)") !== false && strpos($agent, "if not ok:\n            ok, why = admin_ok(act, arg, otp)") !== false && strpos($agent, "if not os.path.exists(OTP_KEY): return False") !== false && strpos($agent, "PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}") !== false, 'Agent prüft den Server-Code für normale Admins selbst (ohne Schlüssel keine Aufträge von ihnen); Superuser frei (Besitzerin, 2026-12-05)');
+t(strpos($agent, "ok, why = superuser_ok(by)") !== false && strpos($agent, "    ok, why = admin_ok(act, arg, otp)   # alle anderen") !== false && strpos($agent, "ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid)") !== false && strpos($agent, "if not os.path.exists(OTP_KEY): return False") !== false && strpos($agent, "PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}") !== false, 'Agent prüft den Server-Code für normale Admins selbst (ohne Schlüssel keine Aufträge von ihnen); Superuser frei (Besitzerin, 2026-12-05)');
 
 // ---------- HTTP ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg)); $saveVrc();
