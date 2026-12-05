@@ -13413,9 +13413,12 @@ dns_write_conf() {   # knot.conf schreiben, vorher prüfen (knotc conf-check), O
     chmod 640 "$tmp"; chgrp "$KNOT_USER" "$tmp" 2>/dev/null || true
     if ! out=$(knotc -c "$tmp" conf-check 2>&1); then rm -f "$tmp"; printf '%s\n' "$out" | head -5 | sed 's/^/    /' >&2; DNS_WHY="knot.conf ungültig – nicht übernommen"; return 1; fi
     if [ -f "$KNOT_CONF" ] && cmp -s "$tmp" "$KNOT_CONF"; then rm -f "$tmp"; DNS_CONF_CHANGED=0; return 0; fi
+    local oldl newl; oldl=$(grep -m1 -E '^    (listen|user|rundir):' "$KNOT_CONF" 2>/dev/null; grep -E '^    (listen|user):' "$KNOT_CONF" 2>/dev/null); newl=$(grep -m1 -E '^    (listen|user|rundir):' "$tmp"; grep -E '^    (listen|user):' "$tmp")
     [ -f "$KNOT_CONF" ] && cp -p "$KNOT_CONF" "$DNS_BAK/knot.conf.$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
     mv "$tmp" "$KNOT_CONF"; DNS_CONF_CHANGED=1
-    if dns_knot_running; then dns_knotc conf-reload >/dev/null 2>&1 || svc restart knot || true; fi
+    if dns_knot_running; then   # Adressen/Benutzer gelten erst nach einem Neustart, alles andere lädt Knot im laufenden Betrieb
+        if [ "$oldl" != "$newl" ]; then svc restart knot || true; else dns_knotc reload >/dev/null 2>&1 || svc restart knot || true; fi
+    fi
     return 0
 }
 dns_key_ok() { [ -f "$DNS_KEY" ] && grep -qE "^    secret: [A-Za-z0-9+/]{40,88}={0,2}$" "$DNS_KEY" && grep -qx "  - id: $DNS_KEYNAME" "$DNS_KEY"; }

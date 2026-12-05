@@ -378,7 +378,7 @@ grep -q 'mcow_dns_records "$d" "$sel" "$txt"' "$SCRIPT"; t $(( $? == 0 )) "Mailc
 # ---- Echte Knot-Server (nur wenn installiert): Primär + Sekundär auf 127.0.0.1, AXFR nur mit TSIG, Rekursion aus
 if [ -n "$REAL_KNOTD" ] && [ -n "$REAL_KDIG" ] && [ "$(id -u)" = 0 ]; then
     unset -f kdig knotc kzonecheck keymgr
-    RK=$T/real; mkdir -p "$RK/p" "$RK/s"
+    RK=$T/real; mkdir -p "$RK/p" "$RK/s"; RP1=$((20000 + RANDOM % 20000)); RP2=$((RP1 + 1))
     real() {   # real ROLLE ORDNER PORT PEER-PORT
         DNS_ROLE=$1; KNOT_CONF=$2/knot.conf; KNOT_DB=$2/db; KNOT_ZDIR=$2/db/zones; KNOT_RUN=$2; KNOT_LISTEN="127.0.0.1@$3"; DNS_DIR=$2/dns
         DNS_CONF=$DNS_DIR/dns.conf; DNS_ZLIST=$DNS_DIR/zonen.list; DNS_SECLIST=$DNS_DIR/dnssec.list; DNS_RR_DIR=$DNS_DIR/zonen; DNS_BAK=$DNS_DIR/sicherung; DNS_PREV=$DNS_DIR/vorschau
@@ -386,23 +386,34 @@ if [ -n "$REAL_KNOTD" ] && [ -n "$REAL_KDIG" ] && [ "$(id -u)" = 0 ]; then
         mkdir -p "$KNOT_ZDIR" "$DNS_RR_DIR" "$DNS_BAK"
     }
     dns_knot_running() { return 1; }
-    real primaer "$RK/p" 15353; dns_key_gen; printf 'real.example\n' > "$DNS_ZLIST"
+    real primaer "$RK/p" $RP1; dns_key_gen; printf 'real.example\n' > "$DNS_ZLIST"
     printf 'www\t3600\tA\t192.0.2.1\n@\t3600\tTXT\tv=spf1 mx -all\n' > "$T/real.rr"; dns_commit real.example "$T/real.rr"; RC1=$?
-    dns_knot_text | sed 's/address: \[ 127\.0\.0\.1@53 \]/address: [ 127.0.0.1@15354 ]/' > "$KNOT_CONF"
+    dns_knot_text | sed "s/address: \\[ 127\\.0\\.0\\.1@53 \\]/address: [ 127.0.0.1@$RP2 ]/" > "$KNOT_CONF"
     knotc -c "$KNOT_CONF" conf-check >/dev/null 2>&1; RC2=$?
-    real sekundaer "$RK/s" 15354; printf 'real.example\n' > "$DNS_ZLIST"
-    dns_knot_text | sed 's/address: \[ 127\.0\.0\.1@53 \]/address: [ 127.0.0.1@15353 ]/' > "$KNOT_CONF"
+    real sekundaer "$RK/s" $RP2; printf 'real.example\n' > "$DNS_ZLIST"
+    dns_knot_text | sed "s/address: \\[ 127\\.0\\.0\\.1@53 \\]/address: [ 127.0.0.1@$RP1 ]/" > "$KNOT_CONF"
     knotc -c "$KNOT_CONF" conf-check >/dev/null 2>&1; RC3=$?
     t $(( RC1 + RC2 + RC3 == 0 )) "echtes Knot: Zone (kzonecheck) und beide knot.conf gültig ($RC1/$RC2/$RC3)"
     knotd -c "$RK/p/knot.conf" > "$RK/p.log" 2>&1 & knotd -c "$RK/s/knot.conf" > "$RK/s.log" 2>&1 &
-    i=0; until [ "$(command kdig @127.0.0.1 -p 15354 +short real.example SOA 2>/dev/null)" ] || [ $i -ge 40 ]; do command sleep 0.25; i=$((i + 1)); done
-    is "$(command kdig @127.0.0.1 -p 15354 +short www.real.example A 2>/dev/null)" "192.0.2.1" "echtes Knot: ns2 hat die Zone per AXFR mit TSIG geholt"
-    command kdig @127.0.0.1 -p 15353 +time=2 real.example AXFR 2>&1 | grep -qv 'IN	A	192.0.2.1'; ! command kdig @127.0.0.1 -p 15353 +time=2 real.example AXFR 2>/dev/null | grep -q '192\.0\.2\.1'
+    i=0; until [ "$(command kdig @127.0.0.1 -p $RP2 +short real.example SOA 2>/dev/null)" ] || [ $i -ge 40 ]; do command sleep 0.25; i=$((i + 1)); done
+    is "$(command kdig @127.0.0.1 -p $RP2 +short www.real.example A 2>/dev/null)" "192.0.2.1" "echtes Knot: ns2 hat die Zone per AXFR mit TSIG geholt"
+    command kdig @127.0.0.1 -p $RP1 +time=2 real.example AXFR 2>&1 | grep -qv 'IN	A	192.0.2.1'; ! command kdig @127.0.0.1 -p $RP1 +time=2 real.example AXFR 2>/dev/null | grep -q '192\.0\.2\.1'
     t $(( $? == 0 )) "echtes Knot: AXFR ohne Schlüssel verweigert"
-    is "$(command kdig @127.0.0.1 -p 15353 +time=2 example.org A 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p')" "REFUSED" "echtes Knot: fremde Namen → REFUSED (keine Rekursion)"
-    real primaer "$RK/p" 15353; printf 'neu\t3600\tA\t192.0.2.2\n' >> "$T/real.rr"; dns_commit real.example "$T/real.rr"; knotc -c "$KNOT_CONF" zone-reload real.example >/dev/null 2>&1
-    i=0; until [ "$(command kdig @127.0.0.1 -p 15354 +short neu.real.example A 2>/dev/null)" ] || [ $i -ge 40 ]; do command sleep 0.25; i=$((i + 1)); done
-    is "$(command kdig @127.0.0.1 -p 15354 +short neu.real.example A 2>/dev/null)" "192.0.2.2" "echtes Knot: Änderung kommt per NOTIFY/IXFR auf ns2 an"
+    is "$(command kdig @127.0.0.1 -p $RP1 +time=2 example.org A 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p')" "REFUSED" "echtes Knot: fremde Namen → REFUSED (keine Rekursion)"
+    real primaer "$RK/p" $RP1; printf 'neu\t3600\tA\t192.0.2.2\n' >> "$T/real.rr"; dns_commit real.example "$T/real.rr"; knotc -c "$KNOT_CONF" zone-reload real.example >/dev/null 2>&1
+    i=0; until [ "$(command kdig @127.0.0.1 -p $RP2 +short neu.real.example A 2>/dev/null)" ] || [ $i -ge 40 ]; do command sleep 0.25; i=$((i + 1)); done
+    is "$(command kdig @127.0.0.1 -p $RP2 +short neu.real.example A 2>/dev/null)" "192.0.2.2" "echtes Knot: Änderung kommt per NOTIFY/IXFR auf ns2 an"
+    # DNSSEC an → ns2 bekommt die signierte Zone; aus → wieder unsigniert (wie dns_dnssec: Vorlage wechseln, Journal leeren, neu laden)
+    real primaer "$RK/p" $RP1; printf 'real.example\n' > "$DNS_SECLIST"
+    dns_knot_text | sed "s/address: \\[ 127\\.0\\.0\\.1@53 \\]/address: [ 127.0.0.1@$RP2 ]/" > "$KNOT_CONF"; knotc -c "$KNOT_CONF" reload >/dev/null 2>&1
+    i=0; until command kdig @127.0.0.1 -p $RP2 +dnssec real.example SOA 2>/dev/null | grep -q RRSIG || [ $i -ge 60 ]; do command sleep 0.25; i=$((i + 1)); done
+    command kdig @127.0.0.1 -p $RP2 +dnssec real.example SOA 2>/dev/null | grep -q RRSIG; t $(( $? == 0 )) "echtes Knot: DNSSEC an – ns2 liefert signierte Antworten"
+    keymgr -c "$KNOT_CONF" real.example ds 2>/dev/null | grep -qE '^real\.example\. DS [0-9]+ 13 2 [0-9a-f]+$'; t $(( $? == 0 )) "echtes Knot: DS-Eintrag (ECDSA P-256, SHA-256) für den Registrar"
+    : > "$DNS_SECLIST"; dns_knot_text | sed "s/address: \\[ 127\\.0\\.0\\.1@53 \\]/address: [ 127.0.0.1@$RP2 ]/" > "$KNOT_CONF"; knotc -c "$KNOT_CONF" reload >/dev/null 2>&1
+    knotc -c "$KNOT_CONF" -f zone-purge real.example +journal >/dev/null 2>&1; knotc -c "$KNOT_CONF" zone-reload real.example >/dev/null 2>&1
+    i=0; while command kdig @127.0.0.1 -p $RP1 +dnssec real.example SOA 2>/dev/null | grep -q RRSIG && [ $i -lt 40 ]; do command sleep 0.25; i=$((i + 1)); done
+    ! command kdig @127.0.0.1 -p $RP1 +dnssec real.example SOA 2>/dev/null | grep -q RRSIG && [ "$(command kdig @127.0.0.1 -p $RP1 +short www.real.example A)" = 192.0.2.1 ]
+    t $(( $? == 0 )) "echtes Knot: DNSSEC aus – Zone wieder unsigniert, Einträge bleiben"
     pkill -f "knotd -c $RK/" 2>/dev/null
 else
     echo "dns_root_test: echtes Knot übersprungen (knotd/kdig fehlen oder nicht root)"
