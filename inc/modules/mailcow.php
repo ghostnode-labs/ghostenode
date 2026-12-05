@@ -216,6 +216,44 @@ function mcow_noreply_sieve(string $noreply, string $contact, array $aliases): s
 }
 
 /**
+ * Zusatzdomain (z. B. eine alte Projekt-Domain) in Mailcow anlegen – idempotent. Postfächer dort verwaltet man in Mailcow selbst;
+ * der Abgleich (mcow_sync) fasst fremde Domains und Postfächer nie an. → ['domain', 'created', 'dkim_created', 'selector', 'dkim_txt']
+ */
+function mcow_extra_domain(string $dom, ?callable $transport = null): array {
+    $dom = strtolower(trim($dom));
+    if (!preg_match('/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $dom) || strlen($dom) > 200) throw new McowError('Ungültige Domain.');
+    if (in_array($dom, array_filter([mail_domain(), inbox_domain()]), true)) throw new McowError('Das ist schon die Domain von GhostNode – die legt der Abgleich an.');
+    $api = fn(string $m, string $p, ?array $b = null) => mcow_api($m, $p, $b, $transport);
+    $have = array_map(fn($x) => strtolower((string)($x['domain_name'] ?? '')), mcow_list('get/domain/all', $transport));
+    $r = ['domain' => $dom, 'created' => false, 'dkim_created' => false, 'selector' => 'dkim', 'dkim_txt' => ''];
+    if (!in_array($dom, $have, true)) {
+        $q = mcow_quota_mb();
+        $api('POST', 'add/domain', ['domain' => $dom, 'description' => 'Zusatzdomain (ghostnode mailcow domain)', 'aliases' => 400, 'mailboxes' => 100,
+            'defquota' => $q, 'maxquota' => max($q, 10240), 'quota' => 1024000, 'active' => 1, 'restart_sogo' => 1]);
+        $r['created'] = true;
+    }
+    $k = mcow_api('GET', 'get/dkim/' . $dom, null, $transport);
+    if (trim((string)($k['dkim_txt'] ?? '')) === '') {
+        $api('POST', 'add/dkim', ['domains' => $dom, 'dkim_selector' => 'dkim', 'key_size' => 2048]);
+        $k = mcow_api('GET', 'get/dkim/' . $dom, null, $transport);
+        $r['dkim_created'] = true;
+    }
+    $r['dkim_txt'] = preg_replace('/[^A-Za-z0-9=;+\/ ._-]/', '', (string)($k['dkim_txt'] ?? ''));
+    if (preg_match('/^[a-z0-9_-]{1,40}$/i', (string)($k['dkim_selector'] ?? ''))) $r['selector'] = (string)$k['dkim_selector'];
+    return $r;
+}
+/** Domains in Mailcow: [domain => ['ghostnode' => bool, 'active' => bool, 'mailboxes' => n]] */
+function mcow_domains(?callable $transport = null): array {
+    $own = array_filter([mail_domain(), inbox_domain()]);
+    $out = [];
+    foreach (mcow_list('get/domain/all', $transport) as $x) {
+        $d = strtolower((string)($x['domain_name'] ?? ''));
+        if ($d !== '') $out[$d] = ['ghostnode' => in_array($d, $own, true), 'active' => (int)($x['active'] ?? 1) === 1, 'mailboxes' => (int)($x['mboxes_in_domain'] ?? 0)];
+    }
+    return $out;
+}
+
+/**
  * Abgleich Webseite → Mailcow (idempotent). → ['ok' => bool, 'created' => n, 'updated' => n, 'locked' => n, 'renamed' => n,
  * 'aliases' => n, 'errors' => [kurze Meldungen], 'skipped' => Grund]. Ein Fehler bei einem Postfach hält die übrigen nicht auf.
  */

@@ -497,4 +497,6 @@ bash "$HERE/admindev_root_test.sh"; ADR=$?
 bash "$HERE/versionen_root_test.sh"; VRR=$?
 # MCP-Server für den Obsidian-Vault (Block „gn-mcp“: nur 127.0.0.1 + nginx mit TLS, Tokens nur als SHA-256, Deploy-Key nur öffentlich angezeigt)
 bash "$HERE/mcp_root_test.sh"; MCR2=$?
-[ "$FAILN" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ]
+# Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain (Block „gn-sylvan“: eigener Pool/DB/nginx, Import mit Sicherung, Zugang nur root)
+bash "$HERE/sylvan_root_test.sh"; SYR=$?
+[ "$FAILN" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ]

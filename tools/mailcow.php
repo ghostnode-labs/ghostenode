@@ -13,6 +13,9 @@
  *       {"client_id","secret" | "","created","issuer","authorize_url","token_url","userinfo_url","redirect_url"}
  *   php tools/mailcow.php oidc an|aus            Postfächer auf die Anmeldung über GhostNode umstellen (erst wenn Mailcow den Anbieter kennt)
  *   php tools/mailcow.php oidc remove            App löschen (alle Mailcow-Anmeldungen über GhostNode enden)
+ *   php tools/mailcow.php domain list            Domains in Mailcow: „domain ghostnode|zusatz an|aus Postfächer“
+ *   php tools/mailcow.php domain add DOMAIN      Zusatzdomain + DKIM-Schlüssel anlegen (idempotent); Ausgabe: created=, dkim_created=,
+ *                                                selector=, dkim_txt= (öffentlicher Schlüssel für den DNS-Eintrag)
  * Logik: inc/modules/mailcow.php.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -72,7 +75,16 @@ try {
     }
     if ($cmd === 'oidc' && in_array($sub, ['an', 'aus'], true)) { set_setting('mailcow_oidc_on', $sub === 'an' ? '1' : '0'); echo 'mailcow_oidc_on=' . setting('mailcow_oidc_on', '0') . "\n"; exit(0); }
     if ($cmd === 'oidc' && $sub === 'remove') { set_setting('mailcow_oidc_on', '0'); echo json_encode(['removed' => oidc_service_client_remove('mailcow')]), "\n"; exit(0); }
-    fwrite(STDERR, "Aufruf: php tools/mailcow.php status | export | sync | boxes | maildir --dir=ORDNER | oidc ensure --url=https://mail.<domain> [--rotate] | oidc an|aus | oidc remove\n");
+    if ($cmd === 'domain' && ($argv[2] ?? '') === 'list') {
+        foreach (mcow_domains() as $d => $x) echo $d, ' ', $x['ghostnode'] ? 'ghostnode' : 'zusatz', ' ', $x['active'] ? 'an' : 'aus', ' ', $x['mailboxes'], "\n";
+        exit(0);
+    }
+    if ($cmd === 'domain' && ($argv[2] ?? '') === 'add') {
+        $r = mcow_extra_domain((string)($argv[3] ?? ''));
+        echo 'domain=', $r['domain'], "\ncreated=", $r['created'] ? 1 : 0, "\ndkim_created=", $r['dkim_created'] ? 1 : 0, "\nselector=", $r['selector'], "\ndkim_txt=", $r['dkim_txt'], "\n";
+        exit(0);
+    }
+    fwrite(STDERR, "Aufruf: php tools/mailcow.php status | export | sync | boxes | maildir --dir=ORDNER | oidc ensure --url=https://mail.<domain> [--rotate] | oidc an|aus | oidc remove | domain list | domain add DOMAIN\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");

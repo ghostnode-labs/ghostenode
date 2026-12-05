@@ -110,10 +110,12 @@ $api = function (string $method, string $url, array $headers, ?string $body) use
         if ($path === 'get/mailbox/all') return [200, $mc['boxes'] ? json_encode(array_values($mc['boxes'])) : '{}'];
         if ($path === 'get/alias/all') return [200, $mc['aliases'] ? json_encode(array_values($mc['aliases'])) : '{}'];
         if (strpos($path, 'get/mailbox-group/all/') === 0) return [200, $mc['groups'] ? json_encode(array_values($mc['groups'])) : '{}'];
+        if (strpos($path, 'get/dkim/') === 0) { $d = substr($path, 9); return [200, isset($mc['dkim'][$d]) ? json_encode(['dkim_txt' => $mc['dkim'][$d], 'dkim_selector' => 'dkim', 'privkey' => 'GEHEIM-PRIV']) : '{}']; }
         if (strpos($path, 'get/filters/') === 0) return [200, json_encode(array_values(array_filter($mc['filters'], fn($f) => $f['username'] === substr($path, 12)))) ?: '{}'];
         return [404, ''];
     }
     if ($path === 'add/domain') { $mc['domains'][] = $in['domain']; return $ok(); }
+    if ($path === 'add/dkim') { $mc['dkim'][$in['domains']] = 'v=DKIM1;k=rsa;t=s;s=email;p=MIIBIjANBgkq' . $in['key_size']; return $ok(); }
     if ($path === 'add/mailbox') {
         $u = $in['local_part'] . '@' . $in['domain'];
         if (isset($mc['boxes'][$u])) return $no('object_exists');
@@ -186,6 +188,20 @@ mcow_sync($api, $now + 200); $writes();
 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$UF]);
 mcow_sync($api, $now + 220); $w4 = $writes();
 t(isset($mc['boxes'][$lf]) && $mc['boxes'][$lf]['active'] === 0 && !array_filter($w4, fn($c) => strpos($c[1], 'delete') !== false), 'Konto gelöscht → Postfach gesperrt, nicht gelöscht');
+// Zusatzdomain (z. B. alte Projekt-Domain): anlegen + DKIM, idempotent; der Abgleich fasst sie danach nie an
+$x1 = mcow_extra_domain('Sylvan.Example', $api); $wx1 = $writes();
+$x2 = mcow_extra_domain('sylvan.example', $api); $wx2 = $writes();
+t($x1['created'] && $x1['dkim_created'] && $x1['domain'] === 'sylvan.example' && in_array('sylvan.example', $mc['domains'], true) && strpos($x1['dkim_txt'], 'v=DKIM1;') === 0
+    && strpos(json_encode($x1), 'GEHEIM-PRIV') === false && count(array_filter($wx1, fn($c) => $c[1] === 'add/domain' || $c[1] === 'add/dkim')) === 2,
+    'Zusatzdomain: Domain + DKIM angelegt, nur der öffentliche Schlüssel kommt zurück');
+t(!$x2['created'] && !$x2['dkim_created'] && $x2['dkim_txt'] === $x1['dkim_txt'] && !$wx2, 'Zusatzdomain: zweiter Aufruf ändert nichts');
+$bad = 0; foreach (['example.org', 'nicht gültig', 'a..b', ''] as $d) { try { mcow_extra_domain($d, $api); } catch (McowError $e) { $bad++; } }
+t($bad === 4 && !$writes(), 'Zusatzdomain: GhostNode-Domain und ungültige Namen abgelehnt, nichts geschrieben');
+$mc['boxes']['info@sylvan.example'] = ['username' => 'info@sylvan.example', 'name' => 'Info', 'active' => 1, 'authsource' => 'mailcow', 'shared' => 0, 'pw' => 'x'];
+mcow_sync($api, $now + 230); $wx3 = $writes();
+$dl = mcow_domains($api);
+t(!array_filter($wx3, fn($c) => strpos((string)$c[2], 'sylvan.example') !== false) && $mc['boxes']['info@sylvan.example']['active'] === 1 && isset($dl['sylvan.example']) && !$dl['sylvan.example']['ghostnode'] && $dl['example.org']['ghostnode'],
+    'Abgleich lässt Zusatzdomain und ihre Postfächer in Ruhe; Liste unterscheidet GhostNode/Zusatz');
 // Umbenennen: Postfach wandert mit, alte Adresse bleibt Alias (Mailcow), eigener Alias der Webseite bleibt 90 Tage
 $db->prepare('UPDATE users SET username = ? WHERE id = ?')->execute(['conny' . $sfx, $UC]);
 inbox_alias_on_rename($UC, 'cora' . $sfx, 'conny' . $sfx, $now);
