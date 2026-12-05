@@ -147,7 +147,7 @@ t(strpos($err(fn() => nsfw_discord_payload($in)), 'nicht nach Discord') !== fals
 $GLOBALS['__nsfw_gate18'] = false;
 t($err(fn() => nsfw_post_from_input(json_encode($fav))) === 'Ungültiger Beitrag.', 'ohne 18+-Tor: Favorit abgelehnt');
 $src = (string)file_get_contents(__DIR__ . '/../../nsfw.php');
-t(strpos($src, "if (in_array(\$in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs und X lassen sich nicht als gespeicherte Suche") !== false, 'keine gespeicherte Suche (Automatik/Bot)');
+t(strpos($src, "if (in_array(\$in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs, X und Pixiv lassen sich nicht als gespeicherte Suche") !== false, 'keine gespeicherte Suche (Automatik/Bot)');
 t(strpos($src, "case 'redgifs_play':") > strpos($src, "guard_post('nsfw.browse')") && strpos($src, "case 'redgifs_tags':") > strpos($src, "guard_post('nsfw.browse')"), 'Abspiel-/Tag-Aktionen hinter guard_post und 18+-Tor');
 t($cacheFiles() === [], 'nichts im Zwischenspeicher der Webseite');
 $js = (string)file_get_contents(__DIR__ . '/../../assets/js/nsfw.js');
