@@ -14642,7 +14642,7 @@ dns_import() {   # ghostnode dns import D --datei=zone.txt | --web-datei=ID (aus
     rm -f "$src"
     printf '%s\n' "$raw" | dns_rr_from_raw "$d" | dns_rr_dedupe "$d" > "$tmp"
     [ -s "$tmp" ] || { rm -f "$tmp"; die "Keine gültigen Einträge gefunden."; }
-    ok "$(wc -l < "$tmp" | tr -d ' ') Einträge gelesen (NS/SOA ersetzt durch ${DNS_NS1}/${DNS_NS2})"
+    ok "$(wc -l < "$tmp" | tr -d ' ') Einträge gelesen (NS/SOA ersetzt durch $(dns_ns_set | paste -sd/ -))"
     if dns_has_zone "$d"; then dns_commit "$d" "$tmp" || { rm -f "$tmp"; die "$DNS_WHY"; }; ok "Zone $d ersetzt (Serial $DNS_SERIAL, alte Fassung gesichert in $DNS_BAK)"; rm -f "$tmp"; dns_export >/dev/null 2>&1 || true
     else dns_zone_add "$d" leer "$tmp"; rm -f "$tmp"; fi
 }
@@ -14752,7 +14752,7 @@ dns_takeover() {   # ghostnode dns uebernehmen D [--namen=a,b] [--von=NS] [--akt
 dns_take_show() {   # Vorschau mit Vergleich zur aktiven Zone
     local d=$1 prev="$DNS_PREV/$1.tsv" meta="$DNS_PREV/$1.meta" cur st n w t v
     cur=$(dns_rr_file "$d")
-    echo "  Vorschau für $d (Quelle: $(sed -n 's/^quelle=//p' "$meta" 2>/dev/null)) – NS/SOA werden durch ${DNS_NS1:-ns1}/${DNS_NS2:-ns2} ersetzt:"
+    echo "  Vorschau für $d (Quelle: $(sed -n 's/^quelle=//p' "$meta" 2>/dev/null)) – NS/SOA werden durch $(dns_ns_set | paste -sd/ -) ersetzt:"
     printf '    %-9s %-26s %-6s %-6s %s\n' STAND NAME TTL TYP WERT
     while IFS=$'\t' read -r n w t v; do
         if [ ! -f "$cur" ]; then st=neu
