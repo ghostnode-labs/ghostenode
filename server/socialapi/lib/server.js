@@ -151,12 +151,13 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep
             out = await cached(base + st.mode + '|' + acc, ttl, () => p.tags());
             return { mode: st.mode, access: acc, items: (out.data.items || []).slice(0, tl), total: (out.data.items || []).length, cache: out.cache };
         }
-        const q = textParam(query.get('q'), 100, 'q', true);
+        const q = textParam(query.get('q'), p.qMax || 100, 'q', true);   // qMax: Anbieter mit längeren Abfragen (X: bis zu 10 Hashtags)
         const source = textParam(query.get('source'), 100, 'source');
         if (type === 'search') {
             const kind = kindOf(p.searchTypes || ['posts', 'users'], (p.searchTypes || ['posts'])[0]);
             const page = p.searchTypes ? '|' + sort + '|' + short(cursor) : '';   // Anbieter mit eigenen Arten blättern (cursor) und sortieren
-            out = await cached(base + st.mode + '|' + acc + '|' + kind + '|' + limit + '|' + (adult ? 'a1' : 'a0') + page + '|' + short(source.toLowerCase() + '\n' + q.toLowerCase()), ttl, () => p.search(q, { type: kind, limit, source, adult, sort, cursor }));
+            const canon = p.searchKey ? p.searchKey(q, { type: kind, source }) : q;   // Anbieter mit fester Schreibweise (X-Hashtags: sortiert, ohne #) teilen sich einen Eintrag
+            out = await cached(base + st.mode + '|' + acc + '|' + kind + '|' + limit + '|' + (adult ? 'a1' : 'a0') + page + '|' + short(source.toLowerCase() + '\n' + canon.toLowerCase()), ttl, () => p.search(q, { type: kind, limit, source, adult, sort, cursor }));
         } else {
             if (q.length < 2) return { mode: st.mode, access: acc, items: [], adult_filtered: 0, cache: { hit: false, age: 0, ttl: 0, stale: false } };
             out = await cached(base + st.mode + '|' + acc + '|' + short(source.toLowerCase() + '\n' + q.toLowerCase()), ttl, () => p.autocomplete(q, { source }));

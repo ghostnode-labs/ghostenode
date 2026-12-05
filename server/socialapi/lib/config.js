@@ -16,7 +16,7 @@ const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     bluesky:  { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
     mastodon: { feed: 120, post: 300, user: 1800, search: 300, autocomplete: 3600 },
     youtube:  { feed: 900, post: 3600, user: 21600, search: 21600, autocomplete: 86400 },
-    x:        { feed: 1800, post: 3600, user: 21600, search: 3600, autocomplete: 86400 },
+    x:        { feed: 1800, post: 3600, user: 21600, search: 1800, autocomplete: 86400 },   // kostet je Beitrag: Suchen (Hashtags) 30 min, je Abfrage geteilt
     pixiv:    { feed: 1800, post: 3600, user: 3600, search: 1800, autocomplete: 3600 },     // Grauzone (Login der Besitzerin): 15–60 min, schont Pixiv
     redgifs:  { feed: 600, post: 1800, user: 3600, search: 600, autocomplete: 3600, tags: 86400 },   // offizielle API (vorläufiger Schlüssel): Listen 10 min, Schlagwörter 1 Tag
     fxtwitter: { feed: 900, post: 1800, user: 3600, search: 900, autocomplete: 3600 },               // Grauzone (Dritter, FxEmbed): Listen 15 min
@@ -110,7 +110,10 @@ function load(env = process.env) {
         bluesky: { host: HOST.test(String(env.SOCIALAPI_BLUESKY_HOST || '')) ? env.SOCIALAPI_BLUESKY_HOST : 'public.api.bsky.app', on: env.SOCIALAPI_BLUESKY !== '0' },
         mastodon: { on: env.SOCIALAPI_MASTODON !== '0', defaultHost: HOST.test(mastoDefault) ? mastoDefault : '', token: env.SOCIALAPI_MASTODON_TOKEN || '', hosts: list(env.SOCIALAPI_MASTODON_HOSTS).filter(h => HOST.test(h)) },
         youtube: { on: env.SOCIALAPI_YOUTUBE !== '0', key: env.YOUTUBE_API_KEY || '', searchPerDay: int(env.SOCIALAPI_YOUTUBE_SEARCH_PER_DAY, 90, 0, 100) },
-        x: { bearer: env.X_BEARER_TOKEN || '', dailyReads: int(env.SOCIALAPI_X_DAILY_READS, 200, 0, 100000) },
+        // X: offizielle API v2 (kostenpflichtig) – Freigabe wie die anderen Quellen, Vorgabe besitzerin (kostet Geld), „alle“ erlaubt.
+        // Mehrere Worker: jeder bekommt einen festen Anteil des Tagesbudgets (Platz SOCIALAPI_WORKER_SLOT, von app.js gesetzt) – so wird es nie überschritten.
+        x: { bearer: env.X_BEARER_TOKEN || '', dailyReads: int(env.SOCIALAPI_X_DAILY_READS, 200, 0, 100000), mode: accessMode(env.SOCIALAPI_X, 'besitzerin') },
+        workerSlot: int(env.SOCIALAPI_WORKER_SLOT, 0, 0, 7),
         // Pixiv (Grauzone, Login der Besitzerin): Alter Schalter SOCIALAPI_GREY_PIXIV=1 gilt weiter als „besitzerin“; „alle“ gibt es hier nicht.
         // PIXIV_PHPSESSID kommt aus /etc/ghostnode/socialapi-pixiv.env (0600 root, zweite EnvironmentFile der Unit) – nie in Meldungen.
         pixiv: { mode: accessMode(env.SOCIALAPI_PIXIV || (env.SOCIALAPI_GREY_PIXIV === '1' ? 'besitzerin' : 'aus'), 'besitzerin', 'besitzerin'),

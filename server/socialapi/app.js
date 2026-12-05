@@ -42,8 +42,10 @@ if (require.main === module) {
         if (!['127.0.0.1', '::1', 'localhost'].includes(cfg.host)) log('warn', 'config', { message: 'HOST ist nicht 127.0.0.1 – der Dienst ist nur für den eigenen Server gedacht.' });
     }
     if (cluster.isPrimary && cfg.workers > 1) {
-        for (let i = 0; i < cfg.workers; i++) cluster.fork();
-        cluster.on('exit', (w, code) => { log('warn', 'worker_exit', { code }); setTimeout(() => cluster.fork(), 2000); });
+        // fester Platz je Worker (SOCIALAPI_WORKER_SLOT): ein Ersatz-Worker übernimmt den Platz – und damit den Budget-Anteil – des alten
+        const slots = new Map(), fork = s => { const w = cluster.fork({ SOCIALAPI_WORKER_SLOT: String(s) }); slots.set(w.id, s); };
+        for (let i = 0; i < cfg.workers; i++) fork(i);
+        cluster.on('exit', (w, code) => { const s = slots.get(w.id) || 0; slots.delete(w.id); log('warn', 'worker_exit', { code }); setTimeout(() => fork(s), 2000); });
         for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { for (const w of Object.values(cluster.workers)) w.kill(); process.exit(0); });
     } else {
         const { server } = createServer(cfg);
