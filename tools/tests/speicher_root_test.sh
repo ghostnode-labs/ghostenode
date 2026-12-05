@@ -113,7 +113,7 @@ dbg() { tail -n "${1:-5}" "$OUT"; }
 grep -q '  speicher \[status|einrichten' "$SCRIPT"; t $(( $? == 0 )) "Hilfe: „ghostnode speicher“"
 grep -q 'compgen -W "status einrichten test an aus bereich entfernen hilfe"' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: Unterbefehle"
 grep -q "compgen -W \"alle $(sp_names | tr '\n' ' ' | sed 's/ $//')\"" "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: alle Bereiche der Tabelle + alle"
-grep -q 'backup cloud speicher mailcow' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: Befehl speicher"
+grep -q 'help admin-geraet speicher" -- ' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: Befehl speicher"
 grep -q 'speicher|zusatzspeicher) \[ -f "$CONF" \] || die .*cmd_speicher ;;' "$SCRIPT"; t $(( $? == 0 )) "Befehl: ghostnode speicher"
 grep -q 'case "$CMD" in speicher|zusatzspeicher) continue ;; esac' "$SCRIPT"; t $(( $? == 0 )) "Options-Parser lässt Unterbefehle durch"
 grep -q '/usr/local/bin/ghostnode speicher waechter || rc=1' "$SCRIPT"; t $(( $? == 0 )) "Wächter ruft „speicher waechter“ auf"
