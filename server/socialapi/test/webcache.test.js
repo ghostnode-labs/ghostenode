@@ -228,7 +228,8 @@ test('arcticshift: Adresse, User-Agent, Abbildung, 18+ (auch unbekannt) gefilter
     assert.equal(r.body.items[1].media[0].url, 'https://preview.redd.it/1.jpg');
     r = await s.get('/v1/reddit/bulk/vrchat/new?nsfw=1', KEYS.owner); assert.deepEqual(r.body.items.map(i => i.id), ['a', 'b', 'c', 'g']);
     assert.equal(s.cfg.arcticshift.mode, 'besitzerin');
-    assert.equal(mk({ env: { SOCIALAPI_ARCTICSHIFT: 'alle' } }).cfg.arcticshift.mode, 'besitzerin');   // kein „alle“, ungültig ⇒ besitzerin
+    assert.equal(mk({ env: { SOCIALAPI_ARCTICSHIFT: 'alle' } }).cfg.arcticshift.mode, 'alle');   // seit der einheitlichen Freigabe: „alle“ nur auf Wunsch der Besitzerin
+    assert.equal(mk({ env: { SOCIALAPI_ARCTICSHIFT: 'quatsch' } }).cfg.arcticshift.mode, 'besitzerin');   // ungültig ⇒ Vorgabe
     assert.equal(mk({ env: { SOCIALAPI_ARCTICSHIFT: 'aus' } }).cfg.arcticshift.mode, 'aus');
 });
 

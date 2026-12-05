@@ -59,11 +59,23 @@ function htmlToText(html, max = 4000) {
 }
 
 const MEDIA_TYPES = ['image', 'video', 'gif', 'audio', 'link'];
-/** SocialMedia oder null (ohne gültige https-Adresse) */
+/** SocialMedia oder null (ohne gültige https-Adresse).
+ *  Zusätze nur, wenn vorhanden (ältere Aufrufer sehen dieselbe Form): hls (HLS-Liste, .m3u8), sd (kleinere Fassung), audio (true/false), duration (Sekunden). */
 function media(type, url, extra = {}) {
     const u = httpsUrl(url);
     if (!u) return null;
-    return { type: MEDIA_TYPES.includes(type) ? type : 'link', url: u, preview: httpsUrl(extra.preview), width: count(extra.width), height: count(extra.height), alt: text(extra.alt, 500) };
+    const m = { type: MEDIA_TYPES.includes(type) ? type : 'link', url: u, preview: httpsUrl(extra.preview), width: count(extra.width), height: count(extra.height), alt: text(extra.alt, 500) };
+    if (extra.hls) { const h = httpsUrl(extra.hls); if (h) m.hls = h; }
+    if (extra.sd) { const h = httpsUrl(extra.sd); if (h) m.sd = h; }
+    if (typeof extra.audio === 'boolean') m.audio = extra.audio;
+    if (extra.duration != null && Number.isFinite(Number(extra.duration)) && Number(extra.duration) >= 0) m.duration = Math.round(Number(extra.duration) * 10) / 10;
+    return m;
+}
+/** Schlagwörter: Liste kurzer Texte (höchstens 60), doppelte raus */
+function tags(list) {
+    const out = [];
+    for (const t of Array.isArray(list) ? list : []) { const v = text(t, 64); if (v && !out.includes(v)) out.push(v); if (out.length >= 60) break; }
+    return out;
 }
 function author(a = {}) {
     return { id: text(a.id, 200), handle: text(a.handle, 200), name: text(a.name, 200), url: httpsUrl(a.url), avatar: httpsUrl(a.avatar) };
@@ -86,6 +98,7 @@ function post(p) {
         media: (p.media || []).filter(Boolean).slice(0, 20),
         statistics: { likes: count(p.likes), comments: count(p.comments), shares: count(p.shares), views: count(p.views) },
         nsfw: p.nsfw === true, created_at: iso(p.created_at), source: text(p.source, 200), lang: text(p.lang, 12), platform: plain(p.platform),
+        ...(Array.isArray(p.tags) ? { tags: tags(p.tags) } : {}),
     };
 }
 /** SocialUser */
@@ -102,4 +115,4 @@ function suggestion(s) {
     return { provider: text(s.provider, 20), kind: s.kind === 'user' ? 'user' : 'source', value: text(s.value, 200), label: text(s.label, 200), nsfw: s.nsfw === true, followers: count(s.followers), avatar: httpsUrl(s.avatar) };
 }
 
-module.exports = { ApiError, err, text, httpsUrl, iso, count, decodeEntities, htmlToText, media, post, user, suggestion };
+module.exports = { ApiError, err, text, httpsUrl, iso, count, decodeEntities, htmlToText, media, tags, post, user, suggestion };

@@ -15,6 +15,10 @@ const { createWebcache } = require('./webcache');
 const { createProviders } = require('./providers');
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
+/** Freigabe eines Anbieters: aus | besitzerin | alle (status().access; ältere Anbieter: grey ⇒ besitzerin, sonst alle) */
+const accessOf = st => (!st.enabled ? 'aus' : ['aus', 'besitzerin', 'alle'].includes(st.access) ? st.access : (st.grey ? 'besitzerin' : 'alle'));
+/** darf dieser Aufrufer den Anbieter nutzen? besitzerin ⇒ nur Recht „grauzone“ (auch „admin“ reicht nicht); alle ⇒ jeder mit „read“ */
+const accessOk = (client, st) => { const a = accessOf(st); return a === 'alle' || (a === 'besitzerin' && client.scopes.has('grauzone')); };
 const short = s => sha(s).toString('hex').slice(0, 24);
 
 function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep, random }) {
@@ -106,7 +110,8 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep
         need(client, 'read');
         const st = p.status();
         if (!st.enabled) throw err(503, 'provider_not_configured', p.label + ': ' + st.hint + '.', { provider: pid });
-        if (st.grey && !client.scopes.has('grauzone')) throw err(403, 'grauzone_only', p.label + ': Grauzone – nur Besitzerin.', { provider: pid });
+        if (!accessOk(client, st)) throw err(403, 'grauzone_only', p.label + ': Grauzone – nur Besitzerin.', { provider: pid });
+        const acc = accessOf(st);   // gehört in jeden Schlüssel des Zwischenspeichers: Ergebnisse aus „besitzerin“ landen nie unter „alle“
         if (!st.caps[type]) throw err(501, 'not_supported', p.label + ' kann das in diesem Modus nicht.', { provider: pid });
 
         const adult = query.get('adult') === '1' || query.get('nsfw') === '1';   // „nsfw“ = Schreibweise des Webcache (Reddit)
@@ -121,38 +126,50 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep
         const base = 'v1|' + pid + '|' + type + '|';
         const ttl = cfg.ttl[pid][type];
         let out;
+        /** Art der Liste (Anbieter mit eigenen Arten, z. B. RedGIFs gifs|images; X statuses|media) – sonst wie bisher posts|users bei der Suche */
+        const kindOf = (list, def) => {
+            const k = textParam(query.get('type'), 10, 'type') || def;
+            if (!list.includes(k)) throw err(400, 'bad_request', '„type“ muss ' + list.join(' oder ') + ' sein.');
+            return k;
+        };
 
         if (type === 'feed') {
             const src = p.key('feed', rest);
-            out = await cached(base + src + '|' + st.mode + '|' + sort + '|' + limit + '|' + short(cursor), ttl, () => p.feed(src, { sort, limit, cursor }));
+            const kind = p.feedTypes ? kindOf(p.feedTypes, p.feedTypes[0]) : '';
+            out = await cached(base + src + '|' + st.mode + '|' + acc + '|' + sort + '|' + kind + '|' + limit + '|' + short(cursor), ttl, () => p.feed(src, { sort, limit, cursor, kind }));
             const all = out.data.items || [], items = adult ? all : all.filter(i => !i.nsfw);
-            return { source: src, mode: st.mode, items, cursor: out.data.cursor || '', adult_filtered: all.length - items.length, cache: out.cache };
+            return { source: src, mode: st.mode, access: acc, items, cursor: out.data.cursor || '', adult_filtered: all.length - items.length, cache: out.cache };
         }
         if (type === 'post' || type === 'user') {
             const id = p.key(type, rest);
-            out = await cached(base + id + '|' + st.mode, ttl, () => p[type](id));   // 404/410 ersetzt den alten Eintrag (gelöschte Inhalte verschwinden sofort)
+            out = await cached(base + id + '|' + st.mode + '|' + acc, ttl, () => p[type](id));   // 404/410 ersetzt den alten Eintrag (gelöschte Inhalte verschwinden sofort)
             if (out.data.item.nsfw && !adult) throw err(403, 'adult_required', 'Dieser Inhalt ist 18+.', { provider: pid });
-            return { id, mode: st.mode, item: out.data.item, cache: out.cache };
+            return { id, mode: st.mode, access: acc, item: out.data.item, cache: out.cache };
+        }
+        if (type === 'tags') {   // ganze Schlagwort-Liste (nach Häufigkeit); keine Inhalte, nur Namen und Anzahl
+            const tl = intParam(query.get('limit'), 100, 1, 500, 'limit');
+            out = await cached(base + st.mode + '|' + acc, ttl, () => p.tags());
+            return { mode: st.mode, access: acc, items: (out.data.items || []).slice(0, tl), total: (out.data.items || []).length, cache: out.cache };
         }
         const q = textParam(query.get('q'), 100, 'q', true);
         const source = textParam(query.get('source'), 100, 'source');
         if (type === 'search') {
-            const kind = textParam(query.get('type'), 10, 'type') || 'posts';
-            if (!['posts', 'users'].includes(kind)) throw err(400, 'bad_request', '„type“ muss posts oder users sein.');
-            out = await cached(base + st.mode + '|' + kind + '|' + limit + '|' + (adult ? 'a1' : 'a0') + '|' + short(source.toLowerCase() + '\n' + q.toLowerCase()), ttl, () => p.search(q, { type: kind, limit, source, adult }));
+            const kind = kindOf(p.searchTypes || ['posts', 'users'], (p.searchTypes || ['posts'])[0]);
+            const page = p.searchTypes ? '|' + sort + '|' + short(cursor) : '';   // Anbieter mit eigenen Arten blättern (cursor) und sortieren
+            out = await cached(base + st.mode + '|' + acc + '|' + kind + '|' + limit + '|' + (adult ? 'a1' : 'a0') + page + '|' + short(source.toLowerCase() + '\n' + q.toLowerCase()), ttl, () => p.search(q, { type: kind, limit, source, adult, sort, cursor }));
         } else {
-            if (q.length < 2) return { mode: st.mode, items: [], adult_filtered: 0, cache: { hit: false, age: 0, ttl: 0, stale: false } };
-            out = await cached(base + st.mode + '|' + short(source.toLowerCase() + '\n' + q.toLowerCase()), ttl, () => p.autocomplete(q, { source }));
+            if (q.length < 2) return { mode: st.mode, access: acc, items: [], adult_filtered: 0, cache: { hit: false, age: 0, ttl: 0, stale: false } };
+            out = await cached(base + st.mode + '|' + acc + '|' + short(source.toLowerCase() + '\n' + q.toLowerCase()), ttl, () => p.autocomplete(q, { source }));
         }
         const all = out.data.items || [], items = adult ? all : all.filter(i => !i.nsfw);
-        return { mode: st.mode, items, adult_filtered: all.length - items.length, cache: out.cache };
+        return Object.assign({ mode: st.mode, access: acc, items, adult_filtered: all.length - items.length, cache: out.cache }, type === 'search' && p.searchTypes ? { cursor: out.data.cursor || '' } : {});
     }
 
-    const webcache = createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, textParam, intParam, cached, random, providerCall });
+    const webcache = createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, textParam, intParam, cached, random, providerCall, accessOk, accessOf });
 
     async function statusBody() {
         const list = [];
-        for (const p of Object.values(providers)) { const st = p.status(); list.push(Object.assign({ id: p.id, label: p.label, verdict: st.grey ? 'grauzone' : p.verdict, sorts: p.sorts }, st, p.budget ? { budget: await p.budget() } : {})); }
+        for (const p of Object.values(providers)) { const st = p.status(); list.push(Object.assign({ id: p.id, label: p.label, verdict: st.grey ? 'grauzone' : p.verdict, sorts: p.sorts }, st, { access: accessOf(st) }, p.budget ? { budget: await p.budget() } : {})); }
         return list;
     }
 
@@ -210,7 +227,8 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep
                 return { meta, body: Object.assign({ ok: true, provider: pid, type }, r) };
             } catch (e) { if (e instanceof ApiError && !e.provider) e.provider = pid; throw e; }
         }
-        if ((type === 'search' || type === 'autocomplete') ? rest !== '' : rest === '') throw err(type === 'search' || type === 'autocomplete' ? 404 : 400, type === 'search' || type === 'autocomplete' ? 'not_found' : 'bad_request', 'Quelle oder ID fehlt bzw. ist hier nicht erlaubt.');
+        const noRest = type === 'search' || type === 'autocomplete' || type === 'tags';
+        if (noRest ? rest !== '' : rest === '') throw err(noRest ? 404 : 400, noRest ? 'not_found' : 'bad_request', 'Quelle oder ID fehlt bzw. ist hier nicht erlaubt.');
         try {
             const r = await providerCall(client, pid, type, rest, u.searchParams);
             meta.hit = r.cache.hit; meta.stale = r.cache.stale;

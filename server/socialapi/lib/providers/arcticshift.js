@@ -7,7 +7,8 @@
  *          GET /api/subreddits/search?subreddit_prefix=<text>&limit=10 (Vorschläge, nach Abonnenten).
  * Die API sortiert NUR nach Datum: „new“ geht nativ; hot/top/rising/… gibt es dort nicht und werden NICHT angenähert → fallen zum nächsten Anbieter durch.
  * Einstufung: GRAUZONE – Dritter, keine Lizenz gefunden, Nutzung nach Treu und Glauben („fair use“); Betreiber bittet um höchstens ein paar Abrufe je Sekunde.
- *   SOCIALAPI_ARCTICSHIFT=aus | besitzerin (Vorgabe besitzerin): nur Schlüssel mit Recht „grauzone“; es gibt bewusst keinen Modus „alle“.
+ *   SOCIALAPI_ARCTICSHIFT=aus | besitzerin | alle (Vorgabe besitzerin): besitzerin = nur Schlüssel mit Recht „grauzone“;
+ *   alle = jeder Schlüssel (nur auf ausdrücklichen Wunsch der Besitzerin: „ghostnode socialapi arcticshift alle“).
  * Schonung: höchstens 1 Abruf je Sekunde für alle Aufrufer (Warteschlange); 429 (Retry-After / X-RateLimit-Reset, Sekunden) ⇒ Anbieter pausiert.
  * over_18 fehlt/unbekannt ⇒ wie 18+ behandelt (ohne 18+ nie geliefert). Nur Lesen, keine Zugangsdaten.
  */
@@ -66,9 +67,9 @@ module.exports = function create({ cfg, http, now, sleep = ms => new Promise(r =
         id: 'arcticshift', label: 'Arctic Shift', verdict: 'grauzone',
         status() {
             const e = on();
-            return { enabled: e, mode: e ? 'arcticshift' : '', grey: true,
+            return { enabled: e, mode: e ? 'arcticshift' : '', grey: true, access: c.mode,
                 caps: { feed: e, post: false, user: false, search: false, autocomplete: e },
-                hint: !e ? 'aus (ghostnode socialapi arcticshift an)' : 'kostenloses Archiv eines Dritten (nur „new“) – Grauzone, nur Besitzerin'
+                hint: !e ? 'aus (ghostnode socialapi arcticshift an)' : 'kostenloses Archiv eines Dritten (nur „new“) – Grauzone, ' + (c.mode === 'alle' ? 'für alle freigegeben' : 'nur Besitzerin')
                     + (pausedUntil > now() ? ' – pausiert (Limit)' : '') + (lastError ? ' – letzter Fehler: ' + lastError : '') };
         },
         key(type, id) { id = String(id || '').replace(/^\/?r\//i, ''); if (!SUB.test(id)) throw M.err(400, 'bad_request', 'Ungültiger Subreddit-Name.'); return id.toLowerCase(); },

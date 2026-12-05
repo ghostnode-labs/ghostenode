@@ -16,19 +16,55 @@ const { parseFeed } = require('../feedxml');
 const SUB = /^[A-Za-z0-9_]{2,21}$/, USER = /^[A-Za-z0-9_-]{3,20}$/, PID = /^[a-z0-9]{1,12}$/;
 const SORTS = ['new', 'hot', 'top', 'rising'];
 
+/*
+ * Medien eines Beitrags (eigene Umsetzung nach Reddits JSON-Feldern: media.reddit_video, preview.images[].variants, gallery_data/media_metadata):
+ *  - Video (v.redd.it): mp4 ohne Ton (fallback_url) + HLS-Liste mit Ton (hls_url), Länge, „hat Ton“
+ *  - GIF: lieber die mp4-Fassung (preview.reddit_video_preview bzw. preview.images[0].variants.mp4), sonst das GIF selbst
+ *  - imgur .gifv → .mp4 (gleiche Datei, nur andere Endung – so liefert imgur sie selbst aus)
+ *  - Galerie: alle Bilder in Reihenfolge, animierte als mp4 (media_metadata[].s.mp4), Vorschaubild je Bild
+ *  - sonst Link (z. B. redgifs.com/watch/<id> – die Webseite löst ihn über den Anbieter „redgifs“ auf) mit Vorschaubild
+ * Reddit liefert Adressen ohne raw_json=1 HTML-kodiert („&amp;“) – darum immer erst entschlüsseln.
+ */
+const U = v => (typeof v === 'string' ? M.decodeEntities(v) : '');
+function previewOf(d) {
+    const img = d.preview && Array.isArray(d.preview.images) && d.preview.images[0];
+    if (!img) return null;
+    const res = Array.isArray(img.resolutions) ? img.resolutions : [];
+    const mid = res.filter(r => r && r.width >= 320).sort((a, b) => a.width - b.width)[0] || img.source;   // kleine Vorschau für das Raster
+    return { src: img.source || null, small: mid || null, mp4: img.variants && img.variants.mp4 && img.variants.mp4.source ? img.variants.mp4.source : null };
+}
+function galleryPreview(mm) {
+    const p = Array.isArray(mm.p) ? mm.p.filter(x => x && x.u) : [];
+    const pick = p.filter(x => x.x >= 320).sort((a, b) => a.x - b.x)[0] || p[p.length - 1];
+    return pick ? U(pick.u) : '';
+}
 function mediaOf(d) {
     const out = [];
-    const prev = d.preview && d.preview.images && d.preview.images[0] && d.preview.images[0].source ? d.preview.images[0].source : null;
+    const pv = previewOf(d), prevUrl = pv && pv.small ? U(pv.small.url) : '';
+    const url = U(d.url_overridden_by_dest || d.url);
     if (d.is_gallery && d.media_metadata && d.gallery_data && Array.isArray(d.gallery_data.items)) {
-        for (const g of d.gallery_data.items) { const mm = d.media_metadata[g.media_id]; if (mm && mm.s) out.push(M.media(mm.e === 'AnimatedImage' ? 'gif' : 'image', mm.s.u || mm.s.gif, { width: mm.s.x, height: mm.s.y })); }
+        for (const g of d.gallery_data.items) {
+            const mm = d.media_metadata[g && g.media_id];
+            if (!mm || !mm.s || mm.status === 'failed' || (g && g.is_deleted)) continue;
+            const anim = mm.e === 'AnimatedImage';
+            out.push(anim && mm.s.mp4 ? M.media('gif', U(mm.s.mp4), { preview: galleryPreview(mm) || U(mm.s.gif), width: mm.s.x, height: mm.s.y, alt: g.caption })
+                : M.media(anim ? 'gif' : 'image', U(mm.s.u || mm.s.gif), { preview: galleryPreview(mm), width: mm.s.x, height: mm.s.y, alt: g.caption }));
+        }
     } else if (d.is_video && d.media && d.media.reddit_video) {
-        out.push(M.media('video', d.media.reddit_video.fallback_url, { preview: prev && prev.url, width: d.media.reddit_video.width, height: d.media.reddit_video.height }));
-    } else if (d.post_hint === 'image' || /\.(jpe?g|png|gif|webp)(\?|$)/i.test(String(d.url || ''))) {
+        const v = d.media.reddit_video;
+        out.push(M.media(v.is_gif ? 'gif' : 'video', U(v.fallback_url), { preview: prevUrl, width: v.width, height: v.height, hls: v.is_gif ? '' : U(v.hls_url), duration: v.duration,
+            audio: v.is_gif ? false : (typeof v.has_audio === 'boolean' ? v.has_audio : undefined) }));
+    } else if (/^https:\/\/i\.imgur\.com\/[A-Za-z0-9]{5,10}\.gifv(\?|$)/.test(url)) {
+        out.push(M.media('gif', url.replace(/\.gifv(\?.*)?$/, '.mp4'), { preview: prevUrl || url.replace(/\.gifv(\?.*)?$/, 'h.jpg'), width: pv && pv.src && pv.src.width, height: pv && pv.src && pv.src.height }));
+    } else if (d.post_hint === 'image' || /\.(jpe?g|png|gif|webp)(\?|$)/i.test(url)) {
         const rv = d.preview && d.preview.reddit_video_preview && d.preview.reddit_video_preview.fallback_url;   // „Bild“, das Reddit als Kurzvideo ausliefert (GIF)
-        out.push(rv ? M.media('gif', rv, { preview: prev && prev.url, width: prev && prev.width, height: prev && prev.height })
-            : M.media(/\.gif(\?|$)/i.test(d.url) ? 'gif' : 'image', d.url, { preview: prev && prev.url, width: prev && prev.width, height: prev && prev.height }));
-    } else if (d.url && !d.is_self && !/^https:\/\/(www\.|old\.)?reddit\.com\//.test(d.url)) {
-        out.push(M.media('link', d.url, { preview: prev && prev.url }));
+        const mp4 = rv ? U(rv) : (pv && pv.mp4 ? U(pv.mp4.url) : '');
+        const isGif = /\.gif(\?|$)/i.test(url);
+        out.push(mp4 && (rv || isGif) ? M.media('gif', mp4, { preview: prevUrl, width: pv && pv.src && pv.src.width, height: pv && pv.src && pv.src.height, audio: false })
+            : M.media(isGif ? 'gif' : 'image', url, { preview: prevUrl, width: pv && pv.src && pv.src.width, height: pv && pv.src && pv.src.height }));
+    } else if (url && !d.is_self && !/^https:\/\/(www\.|old\.)?reddit\.com\//.test(url)) {
+        const rv = d.preview && d.preview.reddit_video_preview && d.preview.reddit_video_preview.fallback_url;   // z. B. RedGIFs-Link: Reddit legt oft eine eigene Kurzfassung bei
+        out.push(M.media('link', url, { preview: prevUrl, sd: rv ? U(rv) : '' }));
     }
     return out.filter(Boolean);
 }
