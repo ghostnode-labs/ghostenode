@@ -176,7 +176,7 @@ t(!sv_critical('ssh_key_add') && !sv_critical('update'), 'Server: zusätzliche B
 set_setting('server_stepup', '1');
 t(sv_critical('ssh_key_add') && sv_critical('update') && sv_critical('restart:nginx') && !sv_critical('backup') && !sv_critical('logs'), 'Server: eingeschaltet braucht alles Verändernde Bestätigung, nur Backup/Prüfung/Protokolle nicht');
 $agent = (string)file_get_contents($root . '/server/ghostnode-root.sh');
-t(strpos($agent, "ok, why = superuser_ok(by)") !== false && strpos($agent, "if ok and act not in PLAIN:\n            ok, why = otp_check(otp)") !== false && strpos($agent, "PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}") !== false, 'Agent prüft den Server-Code selbst (gleiche Liste wie die Webseite)');
+t(strpos($agent, "ok, why = superuser_ok(by)") !== false && strpos($agent, "if not ok:\n            ok, why = admin_ok(act, arg, otp)") !== false && strpos($agent, "if not os.path.exists(OTP_KEY): return False") !== false && strpos($agent, "PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}") !== false, 'Agent prüft den Server-Code für normale Admins selbst (ohne Schlüssel keine Aufträge von ihnen); Superuser frei (Besitzerin, 2026-12-05)');
 
 // ---------- HTTP ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg)); $saveVrc();
@@ -269,7 +269,7 @@ try {
     // Server-Aufträge: ohne Step-up abgelehnt
     $jo = $login('adm');
     $r = req('/admin.php', $jo, ['tab' => 'server', 'action' => 'sv_do', 'do' => 'ssh_key_add', 'arg' => 'ssh-ed25519 ' . str_repeat('A', 68) . ' test', 'otp' => '123456'], $same);
-    t(str_contains(urldecode($r['head']), 'Nur Superuser'), 'Admin → Server: ohne Superuser-Eintrag nur Ansicht – SSH-Schlüssel abgelehnt (9.5.3)');
+    t(str_contains(urldecode($r['head']), 'nur Superuser'), 'Admin → Server: ohne Superuser-Eintrag – SSH-Schlüssel abgelehnt (nur Superuser, auch mit Server-Code)');
     $r = req('/admin.php', $jo, ['tab' => 'server', 'action' => 'sv_reauth', 'password' => 'Test-Passwort-123!', 'code' => '123456'], $same);
     t(str_contains(urldecode($r['head']), 'Zwei-Faktor'), 'Admin → Server: Bestätigung nur mit eingerichteter 2FA');
 } finally {

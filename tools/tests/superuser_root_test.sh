@@ -74,8 +74,12 @@ for act, arg in [('superuser_add', 'Bert'), ('superuser_add', 'Jürgen_9'), ('su
 open(a.SUPERUSERS, 'w').write('anna\n')
 print('LAST|' + sa('superuser_del', 'anna'))
 open(a.SUPERUSERS, 'w').write('# Liste\n@besitzerin\nAnna\n')
-print('NEED', sorted(x for x in a.NEED_OTP if x.startswith('superuser')), 'PLAIN', [x for x in a.SU_ACTIONS if x in a.PLAIN],
-      'ACTRE', all(__import__('re').fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', x) for x in a.SU_ACTIONS), 'CLOUD', {'cloud_add', 'cloud_wipe'} <= a.NEED_OTP)
+print('SETS', sorted(x for x in a.SUPERUSER_ONLY if x.startswith('superuser')), 'PLAIN', [x for x in ('superuser_add', 'superuser_del') if x in a.PLAIN],
+      'ACTRE', all(__import__('re').fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', x) for x in ('superuser_add', 'superuser_del')), 'NONEED', not hasattr(a, 'NEED_OTP'))
+a.BACKUP_CONF = AG + '/fehlt'   # Aufbewahrung 14 Tage (Standard)
+print('SUONLY', [a.su_only(x, y) for x, y in [('superuser_add', 'Bert'), ('ssh_key_add', 'k'), ('ssh_password', 'off'), ('cloud_add', 'x'), ('cloud_wipe', 'alle'),
+      ('pel_local_login', 'an'), ('fw_open', '1/tcp -'), ('cloud_remove', 'box zugang'), ('fw_pelican', 'an'), ('mail_server', 'an'), ('backup_plan', 'tage=5'), ('backup_plan', 'tage=5 zeit=01:00')]],
+      [a.su_only(x, y) for x, y in [('update', ''), ('cloud_remove', 'box'), ('fw_pelican', 'aus'), ('mail_server', 'aus'), ('backup_plan', 'tage=14'), ('backup_plan', 'tage=30'), ('backup_plan', 'zeit=01:00'), ('fw_close', '1/tcp -'), ('restart:nginx', '')]])
 calls = []
 def fake_sh(cmd, t=20, inp=None): calls.append(cmd); return (1 if 'exit 1' in ' '.join(cmd) else 0), 'ok'
 a.sh = fake_sh
@@ -85,20 +89,29 @@ def req(rid, act, arg, by='besitzerin', otp=None):
     if otp is not None: d['otp'] = otp
     f = a.REQ + '/' + rid + '.json'; json.dump(d, open(f, 'w')); n[0] += 1; os.utime(f, (time.time() + n[0], time.time() + n[0]))
 def results(): return {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(a.RES + '/*.json')}
-# 1) ohne eingerichteten Server-Code: abgelehnt, nichts ausgeführt
-req('a' * 16, 'superuser_add', 'Bert'); req('b' * 16, 'superuser_del', 'anna')
-a.requests(); r = results()
-print('NOOTP', r['a' * 16]['state'], r['b' * 16]['state'], 'agent-2fa' in r['a' * 16]['out'] and 'Superuser' in r['a' * 16]['out'], len(calls))
-# 2) mit Schlüssel: kein Code / falscher Code / kein Superuser → abgelehnt; richtiger Code → ausgeführt (Argumente einzeln, keine Shell)
-fd = os.open(a.OTP_KEY, os.O_WRONLY | os.O_CREAT, 0o600); os.write(fd, b'JBSWY3DPEHPK3PXP'); os.close(fd)
-sec = base64.b32decode('JBSWY3DPEHPK3PXP'); now = int(time.time()) // 30
-req('c' * 16, 'superuser_add', 'Bert'); req('d' * 16, 'superuser_add', 'Bert', otp='000000' if a.otp_code(sec, now) != '000000' else '111111')
-req('e' * 16, 'superuser_add', 'Bert', by='mallory', otp=a.otp_code(sec, now - 1))
-req('f' * 16, 'superuser_add', 'Bert', otp=a.otp_code(sec, now))
-req('0' * 16, 'superuser_add', 'x;reboot', otp=a.otp_code(sec, now + 1))
-a.requests(); r = results()
-print('OTP', [r[k * 16]['state'] for k in 'cdef0'], [' '.join(c[4:]) for c in calls])
+def run(): calls.clear(); a.requests(); return results()
+# 1) ohne eingerichteten Server-Code: Superuser frei (auch Superuser-Aufträge), normale Admins gar nicht
+req('a' * 16, 'superuser_add', 'Bert'); req('b' * 16, 'update', ''); req('c' * 16, 'update', '', by='mallory'); req('d' * 16, 'superuser_add', 'Carl', by='mallory')
+r = run()
+print('NOKEY', [r[k * 16]['state'] for k in 'abcd'], 'agent-2fa' in r['c' * 16]['out'], 'nur Superuser' in r['d' * 16]['out'], [' '.join(c[4:]) for c in calls])
 print('LOGLEAK', calls[0][:4] == ['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-superuser_add'] and calls[0][4:] == ['bash', '/x', 'superuser', 'add', 'Bert'])
+# 2) mit Schlüssel: Superuser weiter ohne Code; normale Admins nur mit gültigem Code und nie Superuser-Aufträge
+fd = os.open(a.OTP_KEY, os.O_WRONLY | os.O_CREAT, 0o600); os.write(fd, b'JBSWY3DPEHPK3PXP'); os.close(fd)
+sec = base64.b32decode('JBSWY3DPEHPK3PXP'); step = [int(time.time()) // 30 - 6]
+def code(): step[0] += 1; return a.otp_code(sec, step[0])
+wrong = lambda: '000000' if a.otp_code(sec, step[0] + 1) != '000000' else '111111'
+req('e' * 16, 'superuser_del', 'anna')                                 # Superuser, ohne Code → ok
+req('f' * 16, 'check', '', by='mallory')                               # Admin ohne Code → abgelehnt
+req('0' * 16, 'check', '', by='mallory', otp=wrong())                  # Admin falscher Code → abgelehnt
+req('1' * 16, 'update', '', by='mallory', otp=code())                  # Admin gültiger Code → ok
+req('2' * 16, 'superuser_add', 'Carl', by='mallory', otp=code())       # Superuser-Auftrag mit Code → abgelehnt
+req('3' * 16, 'ssh_key_add', 'ssh-ed25519 AAAA x', by='mallory', otp=code())
+req('4' * 16, 'cloud_remove', 'box zugang', by='mallory', otp=code())
+req('5' * 16, 'backup_plan', 'tage=5', by='mallory', otp=code())
+req('6' * 16, 'backup_plan', 'tage=30', by='mallory', otp=code())     # längere Aufbewahrung → ok
+req('7' * 16, 'superuser_add', 'x;reboot')                             # Superuser, ungültiger Name → nur Fehlermeldung
+r = run()
+print('KEY', [r[k * 16]['state'] for k in 'ef01234567'], [' '.join(c[4:]) for c in calls if c[4] == 'bash'])
 PYT
 python3 "$T/agent_su.py" "$T" "$AG" > "$T/agent_su.log" 2>&1
 sa() { grep -F "SA|$1|$2|" "$T/agent_su.log" | cut -d'|' -f4; }
@@ -109,12 +122,15 @@ is "$(sa superuser_add '"anna"')" "ERR:Ist schon Superuser" "Agent: schon Superu
 is "$(sa superuser_del '"bert"')" "ERR:Ist kein Superuser" "Agent: nur eingetragene entfernen"
 is "$(grep -c '^SA|.*|ERR:Ungültiger Benutzername$' "$T/agent_su.log")" "11" "Agent: ungültige Namen (Optionen, Leerzeichen, Shell-Zeichen, Länge) abgelehnt"
 is "$(sed -n 's/^LAST|//p' "$T/agent_su.log")" "ERR:Der letzte Superuser wird nie aus der Zentrale entfernt (nur im Terminal mit --force)" "Agent: letzter Superuser nie aus der Zentrale"
-grep -q "^NEED \['superuser_add', 'superuser_del'\] PLAIN \[\] ACTRE True CLOUD True$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: beide Aufträge nur mit Server-Code (NEED_OTP), nie PLAIN, Name passt ins Muster $(grep '^NEED' "$T/agent_su.log")"
-grep -q "^NOOTP abgelehnt abgelehnt True 0$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: ohne eingerichteten Server-Code abgelehnt (mit Hinweis agent-2fa) $(grep '^NOOTP' "$T/agent_su.log")"
-grep -q "^OTP \['abgelehnt', 'abgelehnt', 'abgelehnt', 'ok', 'Fehler'\] \['bash /x superuser add Bert', 'sh -c echo \"\$1\"; exit 1 sh Ungültiger Benutzername'\]$" "$T/agent_su.log"
-t $(( $? == 0 )) "Agent: ohne/mit falschem Code oder von Nicht-Superuser abgelehnt; richtiger Code → ausgeführt; ungültiger Name → nur Fehlermeldung $(grep '^OTP' "$T/agent_su.log")"
+grep -q "^SETS \['superuser_add', 'superuser_del'\] PLAIN \[\] ACTRE True NONEED True$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: beide Aufträge nur Superuser (SUPERUSER_ONLY), nie PLAIN, Name passt ins Muster; kein NEED_OTP mehr $(grep '^SETS' "$T/agent_su.log")"
+grep -q "^SUONLY \[True, True, True, True, True, True, True, True, True, True, True, True\] \[False, False, False, False, False, False, False, False, False\]$" "$T/agent_su.log"
+t $(( $? == 0 )) "Agent: nur Superuser – Zugänge, Superuser, Ports öffnen, Zugang löschen, kürzere Aufbewahrung; sonst nicht $(grep '^SUONLY' "$T/agent_su.log")"
+grep -q "^NOKEY \['ok', 'ok', 'abgelehnt', 'abgelehnt'\] True True \['bash /x superuser add Bert', 'bash /x update --yes'\]$" "$T/agent_su.log"
+t $(( $? == 0 )) "Agent ohne Schlüssel: Superuser ohne Code (auch superuser_add), normale Admins abgelehnt (Hinweis agent-2fa / nur Superuser) $(grep '^NOKEY' "$T/agent_su.log")"
 grep -q "^LOGLEAK True$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: Aufruf über ghostnode-run, Argumente einzeln"
-grep -q "if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)" "$SCRIPT" && grep -q "SU_OTP_WHY if act in SU_ACTIONS else" "$SCRIPT"; t $(( $? == 0 )) "Agent: eigener Abschnitt eingebunden"
+grep -q "^KEY \['ok', 'abgelehnt', 'abgelehnt', 'ok', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'ok', 'Fehler'\] \['bash /x superuser -d anna', 'bash /x update --yes', 'bash /x backup einstellen --tage=30'\]$" "$T/agent_su.log"
+t $(( $? == 0 )) "Agent mit Schlüssel: Superuser ohne Code; Admin ohne/falscher Code abgelehnt, gültiger Code ok; Superuser-Aufträge auch mit Code abgelehnt $(grep '^KEY' "$T/agent_su.log")"
+grep -q "if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)" "$SCRIPT" && grep -q "ok, why = admin_ok(act, arg, otp)" "$SCRIPT"; t $(( $? == 0 )) "Agent: eigener Abschnitt + Prüfung für normale Admins eingebunden"
 
 echo "superuser_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

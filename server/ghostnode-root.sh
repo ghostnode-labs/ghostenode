@@ -189,7 +189,8 @@ ${b}Einstellungen${z}
   scripts           installierte eigene Skripte anzeigen      script NAME [arg]  eines ausführen
   musik-login [neu|aus]   YouTube-Anmeldung für die Bot-Musik („This video requires login“)
   sshkey [status|add|list|remove N|lock|unlock]   SSH-Schlüssel für root; „lock“ schaltet die Passwort-Anmeldung sicher ab
-  agent-2fa [status|neu|reset|aus]  optionaler Server-Code (Authenticator) für Server-Aufträge aus dem Admin-Bereich
+  agent-2fa [status|neu|reset|aus]  Server-Code (Authenticator) für normale Admins – nur damit dürfen sie Server-Aufträge geben;
+                    Superuser brauchen keinen (Zugänge, Superuser, Ports öffnen bleiben Superusern vorbehalten)
   superuser [@name|add @name|-d @name [--force]|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
                     (Superuser werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon; den letzten Superuser
                     entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 Superuser können Superuser das auch – mit Passwort + 2FA + Server-Code)
@@ -1878,13 +1879,13 @@ CONF
         *) die "Aufruf: ghostnode sshkey [status|add|list|remove N|lock|unlock]" ;;
     esac
 }
-cmd_agent_2fa() {   # ghostnode agent-2fa [status|neu|reset] – 9.4: Server-Code (TOTP) für Server-Aufträge aus dem Admin-Bereich
+cmd_agent_2fa() {   # ghostnode agent-2fa [status|neu|reset|aus] – Server-Code (TOTP) für normale Admins; Superuser brauchen keinen (Besitzerin, 2026-12-05)
     local key=$CONF_DIR/agent-otp.key sub=${ARGS[0]:-} secret uri code
     [ -n "$sub" ] || { [ -f "$key" ] && sub=status || sub=neu; }
     case "$sub" in
         status)
             if [ -f "$key" ]; then ok "Server-Code ist eingerichtet ($key, nur root). Neu: ghostnode agent-2fa reset"
-            else ok "Server-Code ist aus (optional) – einschalten: ghostnode agent-2fa neu"; fi ;;
+            else ok "Server-Code ist aus – normale Admins (kein Superuser) können keine Server-Aufträge geben. Einschalten: ghostnode agent-2fa neu"; fi ;;
         neu|new|einrichten|reset)
             [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
             [ -f "$key" ] && [ "$sub" != reset ] && die "Schon eingerichtet – einen neuen Schlüssel gibt es mit: ghostnode agent-2fa reset"
@@ -1904,10 +1905,10 @@ PY
             then die "Code stimmt nicht – nichts gespeichert. Uhrzeit von Handy und Server prüfen und erneut versuchen."; fi
             ( umask 077; printf '%s\n' "$secret" > "$key.tmp" ); chown root:root "$key.tmp"; chmod 600 "$key.tmp"; mv -f "$key.tmp" "$key"
             rm -f "$CONF_DIR/.agent-otp-last"
-            ok "Server-Code eingerichtet. Im Admin-Bereich → 🖥 Server je Auftrag den Code aus „GhostNode Server“ eingeben." ;;
+            ok "Server-Code eingerichtet. Normale Admins (kein Superuser) geben im Admin-Bereich → 🖥 Server je Auftrag den Code aus „GhostNode Server“ ein; Superuser brauchen keinen." ;;
         aus|off|entfernen)
             rm -f "$key" "$CONF_DIR/.agent-otp-last"
-            ok "Server-Code ausgeschaltet – Server-Aufträge aus dem Admin-Bereich brauchen nur noch den Admin-Login (Recht system.manage)." ;;
+            ok "Server-Code ausgeschaltet – Server-Aufträge aus dem Admin-Bereich geben jetzt nur noch Superuser (ghostnode superuser @name)." ;;
         *) die "Aufruf: ghostnode agent-2fa [status|neu|reset|aus]" ;;
     esac
 }
@@ -2785,10 +2786,33 @@ def superuser_ok(by):
     if st.st_uid != 0 or st.st_mode & 0o022: return False, 'Superuser-Liste hat falsche Rechte (nur root darf schreiben).'
     names = {l.strip().lstrip('@').lower() for l in open(SUPERUSERS) if l.strip() and not l.lstrip().startswith('#')}
     return (True, '') if by.strip().lower() in names else (False, 'Nur Superuser dürfen Server-Aufträge geben – auf dem Server: ghostnode superuser ' + by)
-PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}
-# Aufträge, die root nur mit eingerichtetem Server-Code annimmt: alle anderen Prüfungen (Superuser, Passwort + 2FA) macht die Webseite –
-# ein neues Ziel ist ein neuer Weg, auf dem Backups den Server verlassen, und „alle Zugänge löschen“ ist kaum rückgängig zu machen.
-NEED_OTP = {'cloud_add', 'cloud_wipe'}   # backup_verify liest nur (Kopf/Größe des neuesten Archivs)
+PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}   # lesen/sichern/prüfen (Webseite: SV_PLAIN – ohne Zusatz-Bestätigung)
+# Besitzerin, 2026-12-05: „Server-Code (ghostnode agent-2fa) nur für normale Admins – Superuser sind frei.“
+#   Superuser (SUPERUSERS): jeder Auftrag ohne Server-Code (Passwort + 2FA für Zugänge/Superuser prüft die Webseite).
+#   Alle anderen (Webseite: Recht system.manage): jeder Auftrag NUR mit eingerichtetem Schlüssel UND gültigem Server-Code – ohne
+#   Schlüssel gar nicht; SUPERUSER_ONLY/su_only() auch mit Code nie. Der Agent entscheidet; die Webseite hat dieselbe Liste
+#   (SV_SUPERUSER_ONLY/sv_superuser_only). Grenze: wer der Auftrag gibt („by“) und ob er system.manage hat, meldet die Webseite –
+#   der Agent prüft selbst nur die Superuser-Liste (root) und den Server-Code (Schlüssel nur root).
+SUPERUSER_ONLY = {'superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'cloud_add', 'cloud_wipe',
+                  'pel_local_login', 'mstdn_local_login', 'fw_open'}   # Zugänge, Superuser, Ports öffnen
+def su_only(act, arg):
+    # → True, wenn nur Superuser diesen Auftrag geben dürfen (auch abhängig vom Argument)
+    if act in SUPERUSER_ONLY: return True
+    p = arg.split(' ')
+    if act == 'cloud_remove': return len(p) > 1 and p[1] == 'zugang'              # Zugang (+ SSH-Schlüssel) mit löschen
+    if act in ('fw_pelican', 'mail_server'): return arg == 'an'                     # Ports automatisch öffnen / Port 25 öffentlich
+    if act == 'backup_plan':                                                        # kürzere Aufbewahrung (löscht ältere Archive)
+        for tkn in p:
+            m = re.fullmatch(r'tage=([0-9]{1,3})', tkn)
+            if m:
+                try: return int(m.group(1)) < backup_plan()[0]
+                except Exception: return True
+    return False
+def admin_ok(act, arg, otp):
+    # → (True|False, Grund) für Nicht-Superuser: nie SUPERUSER_ONLY, sonst nur mit eingerichtetem Schlüssel + gültigem Code
+    if su_only(act, arg): return False, 'Das dürfen nur Superuser – auch mit Server-Code nicht (auf dem Server: ghostnode superuser @name).'
+    if not os.path.exists(OTP_KEY): return False, 'Kein Superuser: Server-Aufträge gehen dann nur mit Server-Code, und der ist nicht eingerichtet – auf dem Server: ghostnode agent-2fa (oder ghostnode superuser @name).'
+    return otp_check(otp)
 LOG = '/var/log/ghostnode-agent.log'
 def otp_code(secret, step):
     h = hmac.new(secret, struct.pack('>Q', step), hashlib.sha1).digest(); o = h[19] & 15
@@ -2796,7 +2820,7 @@ def otp_code(secret, step):
 def otp_check(code):
     # → (True|False, Grund). Schlüssel muss root gehören und darf für niemanden sonst lesbar sein; jeder Code nur einmal.
     try: st = os.stat(OTP_KEY)
-    except FileNotFoundError: return True, ''   # 9.5.3 (Besitzerin): Server-Code ist optional – ohne Schlüssel keine Prüfung (Admin-Login + Recht system.manage reichen)
+    except FileNotFoundError: return True, ''   # ohne Schlüssel keine Prüfung – admin_ok() lässt Nicht-Superuser ohne Schlüssel gar nicht erst zu
     if st.st_uid != 0 or st.st_mode & 0o077: return False, 'Schlüssel für den Server-Code hat falsche Rechte (nur root, 0600).'
     if not re.fullmatch(r'[0-9]{6}', code or ''): return False, 'Server-Code fehlt.'
     try:
@@ -3357,12 +3381,10 @@ SECRET_MASK = re.compile(r"(?i)(pass(?:wor[dt])?|passwd|supw|secret|geheimnis|to
 IPRE = re.compile(r'^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]{2,39}$')
 # >>> gn-superuser-agent: Zentrale → 👑 Superuser ernennen/entfernen (Tests: tools/tests/superuser_root_test.sh)
 #   superuser_add „NAME“ → ghostnode superuser add NAME     superuser_del „NAME“ → ghostnode superuser -d NAME (nie --force)
-# Nur mit eingerichtetem Server-Code (NEED_OTP); Superuser + Passwort + 2FA + Ziel-Prüfung (Konto, 2FA, Recht system.manage) macht die
-# Webseite. Hier noch einmal: Name wie im Root-Script (Buchstaben, Ziffern, _ . -; 3–32; nicht mit . oder - am Anfang), nicht doppelt
+# Nur Superuser (SUPERUSER_ONLY – normale Admins auch mit Server-Code nie); Passwort + 2FA + Ziel-Prüfung (Konto, 2FA, Recht
+# system.manage) macht die Webseite. Hier noch einmal: Name wie im Root-Script (Buchstaben, Ziffern, _ . -; 3–32; nicht mit . oder - am Anfang), nicht doppelt
 # ernennen, nur eingetragene entfernen und nie den letzten Superuser (das Root-Script prüft beides selbst noch einmal).
 SU_ACTIONS = {'superuser_add', 'superuser_del'}
-NEED_OTP = NEED_OTP | SU_ACTIONS
-SU_OTP_WHY = 'Superuser ernennen oder entfernen geht aus der Zentrale nur mit eingerichtetem Server-Code – auf dem Server: ghostnode agent-2fa'
 def su_name_ok(n):
     import unicodedata
     cat = lambda c: unicodedata.category(c)[0]
@@ -3594,11 +3616,9 @@ def requests():
         elif act in ACTIONS: cmd, t = ACTIONS[act]
         else: log('abgelehnt (unbekannt) %s von %s' % (act, by)); continue
         res = RES + '/' + rid + '.json'
-        ok, why = superuser_ok(by)   # 9.5.3: jeder Auftrag nur von Superusern (ghostnode superuser @name)
-        if ok and act not in PLAIN:
-            ok, why = otp_check(otp)   # optionaler Server-Code (ghostnode agent-2fa)
-        if ok and act in NEED_OTP and not os.path.exists(OTP_KEY):   # 💾 neue Ziele / alle Zugänge löschen: nur mit Server-Code (prüft root selbst)
-            ok, why = False, SU_OTP_WHY if act in SU_ACTIONS else 'Neue Cloud-Ziele und „alle Zugänge löschen“ gehen aus der Zentrale nur mit eingerichtetem Server-Code – auf dem Server: ghostnode agent-2fa'
+        ok, why = superuser_ok(by)   # Superuser (ghostnode superuser @name): ohne Server-Code (Besitzerin, 2026-12-05)
+        if not ok:
+            ok, why = admin_ok(act, arg, otp)   # alle anderen: nie SUPERUSER_ONLY, sonst nur mit eingerichtetem + gültigem Server-Code
         if not ok:
             log('abgelehnt %s von %s: %s' % (act, by, why))
             d = {'id': rid, 'action': act, 'arg': ('' if act == 'ssh_key_add' else arg[:100]), 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}

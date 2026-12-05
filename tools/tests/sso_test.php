@@ -172,7 +172,7 @@ t(!str_contains(sv_pelican_card(['installed' => true, 'url' => 'https://panel.si
 // ---------- Server-Aufträge: Liste + Argumente ----------
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
 t(str_contains($tab, "'pel_local_login', 'mstdn_local_login'];") && str_contains($tab, "case 'pel_local_login': case 'mstdn_local_login': return in_array(\$arg, ['an', 'aus'], true);"), 'Server-Aufträge: pel_local_login / mstdn_local_login nur mit an|aus');
-t(str_contains($tab, "if (!sv_is_superuser(\$me)) throw new InvalidArgumentException('Nur Superuser"), 'Server-Aufträge: nur Superuser');
+t(str_contains($tab, "if (!sv_is_superuser(\$me)) {   // normale Admins") && str_contains($tab, "if (sv_superuser_only(\$action, \$arg)) throw") && str_contains($tab, "'pel_local_login', 'mstdn_local_login', 'fw_open'];"), 'Server-Aufträge: Superuser frei, normale Admins nur mit Code und nie eigene Anmeldung ein/aus');
 
 echo ($fails ? "\n✖ $fails von $n fehlgeschlagen ($engine)\n" : "\n✔ $n Tests bestanden ($engine)\n");
 exit($fails ? 1 : 0);

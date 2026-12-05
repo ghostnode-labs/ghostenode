@@ -588,12 +588,21 @@ res = {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(a.RES + '
 print('RES', json.dumps({k: (v['state'], v['arg']) for k, v in sorted(res.items())}, ensure_ascii=False))
 blob = ''.join(open(f).read() for f in glob.glob(a.RES + '/*.json')) + open(a.LOG).read()
 print('LEAK', SEC in blob, good[:40] in blob, 'AKIDWEB' in blob)
-# ohne eingerichteten Server-Code: neue Ziele / alles löschen abgelehnt, Bearbeiten wie bisher erlaubt
-os.unlink(a.OTP_KEY); calls.clear(); codes = iter(['', '', ''])
+# Besitzerin, 2026-12-05: Superuser brauchen keinen Server-Code – auch ohne eingerichteten Schlüssel laufen neue Ziele / alles löschen / Bearbeiten
+os.unlink(a.OTP_KEY); calls.clear(); codes = iter(['', '', '', '', ''])
 req('f' * 16, 'cloud_add', 'neu5 sftp host=h.example user=u dir=x keep=3'); req('0' * 16, 'cloud_wipe', 'alle'); req('1' * 16, 'cloud_edit', 'box keep=8')
 a.requests()
 res = {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(a.RES + '/*.json')}
-print('NOOTP', [res['f' * 16]['state'], res['0' * 16]['state'], res['1' * 16]['state']], 'agent-2fa' in res['f' * 16]['out'], len(calls))
+print('NOOTP', [res['f' * 16]['state'], res['0' * 16]['state'], res['1' * 16]['state']], len(calls))
+# normale Admins (kein Superuser): neue Ziele nie (auch nicht mit Code), Bearbeiten ohne eingerichteten Schlüssel nicht
+calls.clear()
+def req2(rid, act, arg):
+    d = {'id': rid, 'action': act, 'arg': arg, 'by': 'admin2', 'ts': int(time.time())}
+    json.dump(d, open(a.REQ + '/' + rid + '.json', 'w'))
+req2('2' * 16, 'cloud_add', 'neu6 sftp host=h.example user=u dir=x keep=3'); req2('3' * 16, 'cloud_edit', 'box keep=8')
+a.requests()
+res = {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(a.RES + '/*.json')}
+print('ADMIN', [res['2' * 16]['state'], res['3' * 16]['state']], 'nur Superuser' in res['2' * 16]['out'], 'agent-2fa' in res['3' * 16]['out'], len(calls))
 PYT
 python3 "$T/agent_new.py" "$T" "$AG" > "$T/agent_new.log" 2>&1
 na() { grep -F "SA|$1|$2|" "$T/agent_new.log" | cut -d'|' -f4; }
@@ -623,7 +632,8 @@ grep -q "^OPEN True$" "$T/agent_new.log" && grep -q "^BAD \[True, True, True, Tr
 is "$(grep '^CALL' "$T/agent_new.log" | tr '\n' ';')" "CALL bash /x cloud neu neu --typ=s3 --dir=bucket/gn --endpoint=fsn1.your-objectstorage.com --keep=7 --zugang-stdin --yes INP True;CALL bash /x cloud aendern box --keep=9 --yes NOINP False;" "requests: Zugang nur über stdin an den passenden Auftrag"
 grep -q '"cccccccccccccccc": \["abgelehnt"' "$T/agent_new.log" && grep -q '"dddddddddddddddd": \["abgelehnt"' "$T/agent_new.log"; t $(( $? == 0 )) "requests: fremder/fehlender Umschlag → abgelehnt, nichts ausgeführt"
 grep -q '^LEAK False False False$' "$T/agent_new.log"; t $(( $? == 0 )) "requests: Geheimnis, Umschlag und Schlüssel-ID nie in results/ oder im Agent-Protokoll"
-grep -q "^NOOTP \['abgelehnt', 'abgelehnt', 'ok'\] True 1$" "$T/agent_new.log"; t $(( $? == 0 )) "requests: neue Ziele / alle Zugänge löschen nur mit eingerichtetem Server-Code (prüft root) $(grep '^NOOTP' "$T/agent_new.log")"
+grep -q "^NOOTP \['ok', 'ok', 'ok'\] 3$" "$T/agent_new.log"; t $(( $? == 0 )) "requests: Superuser ohne Server-Code (auch ohne Schlüssel): neue Ziele, alles löschen, bearbeiten $(grep '^NOOTP' "$T/agent_new.log")"
+grep -q "^ADMIN \['abgelehnt', 'abgelehnt'\] True True 0$" "$T/agent_new.log"; t $(( $? == 0 )) "requests: normale Admins – neue Ziele nur Superuser, sonst nur mit eingerichtetem Server-Code $(grep '^ADMIN' "$T/agent_new.log")"
 grep -q "out\['seal_pub'\] = seal_pub()" "$SCRIPT"; t $(( $? == 0 )) "Agent: status.json bekommt den öffentlichen Umschlag-Schlüssel"
 
 # ---- Befehl, Hilfe, Vervollständigung, Prüfung

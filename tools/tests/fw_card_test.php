@@ -66,7 +66,7 @@ $x = user_load($uid);
 $_SESSION['auth'] = ['uid' => $uid, 'version' => (int)$x['session_version'], 'last' => time(), 'since' => time(), 'remember' => false, 'sid' => session_row_create($uid, false)];
 t(current_user(true) !== null, 'Test-Admin angemeldet');
 $writeStatus(['otp' => false, 'firewall' => ['protected' => [['port' => '22', 'label' => 'SSH']], 'rules' => []]]);
-t(throws(fn() => admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp']), '/Nur Superuser/') && !$reqs(), 'ohne Superuser-Eintrag: kein Auftrag');
+t(throws(fn() => admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp']), '/nur Superuser/i') && !$reqs(), 'ohne Superuser-Eintrag: kein Auftrag (Port öffnen nur Superuser)');
 file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n@" . $uname . "\n");
 t(sv_is_superuser(), 'Superuser aus der (Test-)Liste');
 $msg = admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp', 'src' => '', 'comment' => 'Minecraft Java']);
@@ -86,13 +86,24 @@ t(($acts['fw_close'] ?? '') === '25565/tcp -' && ($acts['fw_pelican'] ?? '') ===
 t(throws(fn() => sv_request('fw_close', '25565/tcp; reboot'), '/Ungültige Angabe/') && throws(fn() => sv_request('fw_pelican', 'vielleicht'), '/Ungültige Angabe/'), 'ungültige Argumente abgelehnt');
 t(throws(fn() => sv_request('fw_flush', ''), '/Unbekannter Auftrag/'), 'nur die drei Firewall-Aufträge');
 $clear();
-// Server-Code (Agent verlangt ihn) und Step-up
+// Server-Code (Besitzerin, 2026-12-05): Superuser nie; normale Admins nur mit Code und nie Ports öffnen
 $writeStatus(['otp' => true]);
-t(sv_needs_code('fw_open') && sv_needs_code('fw_close') && sv_needs_code('fw_pelican'), 'Firewall-Aufträge brauchen den Server-Code, wenn der Agent ihn verlangt');
-t(throws(fn() => admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp']), '/Server-Code/') && !$reqs(), 'ohne Server-Code kein Auftrag');
+t(!sv_needs_code('fw_open') && !sv_needs_code('fw_close') && !sv_needs_code('fw_pelican'), 'Superuser: Firewall-Aufträge ohne Server-Code, auch wenn er eingerichtet ist');
 admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp', 'otp' => '123 456']);
-t(($reqs()[0]['otp'] ?? '') === '123456', 'Server-Code geht mit dem Auftrag an den Agent');
+t(count($reqs()) === 1 && !isset($reqs()[0]['otp']), 'Superuser: Port freigeben ohne Server-Code');
 $clear();
+file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n@jemand-anders\n");
+t(sv_needs_code('fw_close') && sv_can_act(), 'normaler Admin + Server-Code eingerichtet: darf mit Code');
+t(throws(fn() => sv_request('fw_close', '25565/tcp -'), '/Server-Code/') && !$reqs(), 'normaler Admin ohne Code: kein Auftrag');
+sv_request('fw_close', '25565/tcp -', '123 456'); sv_request('fw_pelican', 'aus', '234567');
+t(array_column($reqs(), 'otp', 'action') == ['fw_close' => '123456', 'fw_pelican' => '234567'], 'normaler Admin: schließen / Automatik aus mit Code → Code geht mit an den Agent');
+$clear();
+t(throws(fn() => admin_server_post('sv_fw_open', ['ports' => '25565', 'proto' => 'tcp', 'otp' => '123456']), '/nur Superuser/') && throws(fn() => sv_request('fw_pelican', 'an', '123456'), '/nur Superuser/') && !$reqs(),
+    'normaler Admin: Ports öffnen / Automatik an nie – auch mit Code');
+$writeStatus(['otp' => false]);
+t(!sv_can_act() && throws(fn() => sv_request('fw_close', '25565/tcp -', '123456'), '/nicht eingerichtet/') && !$reqs(), 'normaler Admin ohne eingerichteten Server-Code: nur Ansicht');
+file_put_contents(SV_SUPERUSERS_FILE, "# Liste\n@" . $uname . "\n");
+$writeStatus(['otp' => true]);
 set_setting('server_stepup', '1');
 t(sv_critical('fw_open') && throws(fn() => sv_request('fw_open', '25565/tcp -', '123456'), '/Passwort und 2FA/'), 'mit Step-up: erst Passwort + 2FA');
 set_setting('server_stepup', '0');
