@@ -186,7 +186,7 @@ function roles_badges_html(array $rows, int $max = 4, int $uid = 0): string {
     if ($uid > 0 && $uid === roles_owner_id()) $h .= '<span class="rl-badge rl-owner" title="Besitzerin der Webseite (keine Rolle)"><span aria-hidden="true">👑</span> Besitzerin</span>';
     $all = roles_public_badges($rows);
     foreach (array_slice($all, 0, $max) as $b)
-        $h .= '<span class="rl-badge" style="--rc: ' . e(roles_color_fix($b['color'])[0]) . ';">' . ($b['icon'] !== '' ? '<span aria-hidden="true">' . e($b['icon']) . '</span> ' : '') . e($b['name']) . '</span>';
+        $h .= '<span class="rl-badge" data-no-i18n style="--rc: ' . e(roles_color_fix($b['color'])[0]) . ';">' . ($b['icon'] !== '' ? '<span aria-hidden="true">' . e($b['icon']) . '</span> ' : '') . e($b['name']) . '</span>';
     if (count($all) > $max) $h .= '<span class="rl-badge rl-more" title="' . e(implode(', ', array_map(fn($b) => $b['name'], array_slice($all, $max)))) . '">+' . (count($all) - $max) . '</span>';
     return $h === '' ? '' : '<span class="rl-badges">' . $h . '</span>';
 }

@@ -105,9 +105,9 @@ function admin_roles_chips(array $me, array $target, array $rows, bool $manage):
         $k = role_kind($r);
         if ($k === 'trenner') continue;
         [$c] = roles_color_fix((string)$r['color']);
-        $rm = $manage && $k !== 'verwaltet' && (int)$r['id'] !== $def && roles_manage_why($me, $r) === '' && ((int)$target['id'] === (int)$me['id'] || roles_user_why($me, $target) === '');
+        $rm = $manage && $k !== 'verwaltet' && !((int)$target['id'] === roles_owner_id() && (int)$r['is_system']) && (int)$r['id'] !== $def && roles_manage_why($me, $r) === '' && ((int)$target['id'] === (int)$me['id'] || roles_user_why($me, $target) === '');
         $h .= '<span class="rl-chip" role="listitem" style="--rc: ' . e($c) . ';"' . ($k === 'verwaltet' ? ' title="Automatisch verwaltet"' : '') . '><span class="rl-dot" aria-hidden="true"></span>'
-            . ($r['icon'] !== '' ? '<span aria-hidden="true">' . e($r['icon']) . '</span>' : '') . '<span>' . e($r['name']) . '</span>'
+            . ($r['icon'] !== '' ? '<span aria-hidden="true">' . e($r['icon']) . '</span>' : '') . '<span data-no-i18n>' . e($r['name']) . '</span>'
             . ($rm ? '<form method="POST" action="admin.php?tab=users"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_role_remove"><input type="hidden" name="user" value="' . (int)$target['id'] . '"><input type="hidden" name="id" value="' . (int)$r['id'] . '"><button class="rl-chip-x" aria-label="Rolle ' . e($r['name']) . ' entfernen" title="Entfernen">×</button></form>' : '')
             . '</span>';
     }
@@ -118,7 +118,7 @@ function admin_roles_chips(array $me, array $target, array $rows, bool $manage):
             foreach ($opts as $r) {
                 [$c] = roles_color_fix((string)$r['color']);
                 $h .= '<form method="POST" action="admin.php?tab=users"><input type="hidden" name="tab" value="users"><input type="hidden" name="action" value="user_role_add"><input type="hidden" name="user" value="' . (int)$target['id'] . '"><input type="hidden" name="id" value="' . (int)$r['id'] . '">'
-                    . '<button role="menuitem" style="--rc: ' . e($c) . ';"><span class="rl-dot" aria-hidden="true"></span>' . ($r['icon'] !== '' ? '<span aria-hidden="true">' . e($r['icon']) . '</span>' : '') . e($r['name']) . '</button></form>';
+                    . '<button role="menuitem" data-no-i18n style="--rc: ' . e($c) . ';"><span class="rl-dot" aria-hidden="true"></span>' . ($r['icon'] !== '' ? '<span aria-hidden="true">' . e($r['icon']) . '</span>' : '') . e($r['name']) . '</button></form>';
             }
             $h .= '</div></details>';
         }
@@ -154,7 +154,7 @@ function admin_roles_view(array $me): void {
         $mov = $can && !role_is_fixed($r) && !role_is_super($r);
         [$c] = roles_color_fix((string)$r['color']);
         $lock = !$can ? '<span class="rl-lock" title="Über deinem Rang – nur ansehen" aria-label="gesperrt">🔒</span>' : '';
-        $label = $k === 'trenner' ? '<span class="rl-sep-t">' . e($r['name']) . '</span>' : '<span class="rl-dot" aria-hidden="true"></span>' . ($r['icon'] !== '' ? '<span class="rl-ic" aria-hidden="true">' . e($r['icon']) . '</span>' : '') . '<span class="rl-nm">' . e($r['name']) . '</span>';
+        $label = $k === 'trenner' ? '<span class="rl-sep-t" data-no-i18n>' . e($r['name']) . '</span>' : '<span class="rl-dot" aria-hidden="true"></span>' . ($r['icon'] !== '' ? '<span class="rl-ic" aria-hidden="true">' . e($r['icon']) . '</span>' : '') . '<span class="rl-nm" data-no-i18n>' . e($r['name']) . '</span>';
         echo '<li class="rl-item' . ($k === 'trenner' ? ' rl-sep' : '') . ($id === $sel ? ' is-sel' : '') . '" data-id="' . $id . '" data-q="' . e(mb_strtolower($r['name'])) . '"' . ($mov ? ' draggable="true" data-movable="1"' : '') . ' style="--rc: ' . e($c) . ';">'
             . '<span class="rl-grip" aria-hidden="true">' . ($mov ? '⠿' : '') . '</span>'
             . '<a class="rl-link" href="admin.php?tab=roles&amp;role=' . $id . '"' . ($id === $sel ? ' aria-current="true"' : '') . '>' . $label
@@ -186,7 +186,7 @@ function admin_roles_detail(array $me, array $r, array $roles, array $counts, st
     $sys = (int)$r['is_system'] === 1;
     [$c, $fixed] = roles_color_fix((string)$r['color']);
     $n = $counts[$id] ?? 0;
-    echo '<div class="rl-dhead"><a class="btn btn-sm rl-back" href="admin.php?tab=roles">← Rollen</a><h2 id="rlTitle">Rolle bearbeiten – <span style="--rc: ' . e($c) . ';" class="rl-hname">' . e($r['name']) . '</span></h2>';
+    echo '<div class="rl-dhead"><a class="btn btn-sm rl-back" href="admin.php?tab=roles">← Rollen</a><h2 id="rlTitle">Rolle bearbeiten – <span style="--rc: ' . e($c) . ';" class="rl-hname" data-no-i18n>' . e($r['name']) . '</span></h2>';
     // „…“-Menü
     if (!$ro || $k !== 'trenner') {
         echo '<details class="rl-menu"><summary class="btn btn-sm" aria-label="Weitere Aktionen" title="Weitere Aktionen">…</summary><div class="rl-pop" role="menu">';
