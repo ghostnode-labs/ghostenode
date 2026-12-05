@@ -333,7 +333,7 @@ chmod 644 "$FD_KEYSTORE"; : > "$OUT"; fd_check; grep -q '^FAIL F-Droid: Signier-
 grep -q '    fdroid|f-droid) \[ -f "\$CONF" \]' "$SCRIPT" && grep -q 'want web && fd_enabled && { fd_update ||' "$SCRIPT" && grep -q '\[ "\$CMD" = fdroid \] && continue' "$SCRIPT"
 t $(( $? == 0 )) "Befehl „ghostnode fdroid“, Aufruf aus install/update (nur wenn eingerichtet), Unterbefehle erlaubt"
 [ "$(grep -c 'want web && fd_enabled && { fd_update' "$SCRIPT")" = 2 ]; t $(( $? == 0 )) "install und update rufen fd_update auf"
-grep -q 'fdroid \[status|init|update|aus\]' "$SCRIPT" && grep -q 'compgen -W "status init update aus"' "$SCRIPT" && grep -q 'postfach instagram fdroid install cli help' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q 'fdroid \[status|init|update|aus\]' "$SCRIPT" && grep -q 'compgen -W "status init update aus"' "$SCRIPT" && grep -q 'postfach instagram fdroid sylvan install cli help' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
 grep -q 'want web && fd_check' "$SCRIPT" && grep -q -- '--- F-Droid-Paketquelle' "$SCRIPT"; t $(( $? == 0 )) "check + bericht"
 grep -q 'IncludeOptional /etc/apache2/ghostnode-fdroid\*.conf' "$SCRIPT"; t $(( $? == 0 )) "VirtualHost bindet die F-Droid-Regeln ein"
 ! sed -n '/^# >>> gn-fdroid/,/^# <<< gn-fdroid/p' "$SCRIPT" | grep -E 'storepass [^:]|keypass [^:]|-storepass "|--ks-pass pass:|echo .*FD_KS_PASS'; t $(( $? == 0 )) "nirgends ein Passwort auf argv/stdout im Block"

@@ -32,7 +32,7 @@ chown() { echo "chown $*" >> "$LOG"; }
 install() { local a=() m mode=''; while [ $# -gt 0 ]; do case "$1" in -d) shift ;; -m) mode=$2; shift 2 ;; -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done
     for m in "${a[@]}"; do mkdir -p "$m"; done; }
 runuser() { shift 3; "$@"; }
-mysql() { echo "mysql $*" >> "$LOG"; if [ ! -t 0 ]; then cat >> "$T/mysql.in"; fi; case " $* " in *information_schema*) echo 42 ;; esac; return 0; }
+mysql() { echo "mysql $*" >> "$LOG"; case " $* " in *" -e "*) ;; *) cat >> "$T/mysql.in" ;; esac; case " $* " in *information_schema*) echo 42 ;; esac; return 0; }
 public_ip() { echo 203.0.113.7; }
 DNS_OK=" sylvan.example www.sylvan.example "; dns_ok() { [[ "$DNS_OK" == *" $1 "* ]]; }
 certbot() { echo "certbot $*" >> "$LOG"; return 0; }
@@ -102,13 +102,14 @@ SYL_ALIAS=0; is "$(syl_names)" "sylvan.example www.sylvan.example" "--ohne-rueck
 # ---- Import: Archiv mit Unterordner (httpdocs/), Dump mit USE/CREATE DATABASE → bereinigt, Zugang umgestellt
 rm -rf "$SYL_DIR"; mkdir -p "$SYL_DIR" "$T/alt/httpdocs/forum" "$T/alt/httpdocs/cache"
 printf '<?php\n$dbHost = '"'"'db.alt-hoster.example'"'"';\n$dbPort = 3306;\n$dbUser = '"'"'web123'"'"';\n$dbPassword = '"'"'alt$geheim'"'"';\n$dbName = '"'"'web123_wcf'"'"';\nif (!defined('"'"'WCF_N'"'"')) define('"'"'WCF_N'"'"', 1);\n' > "$T/alt/httpdocs/config.inc.php"
-: > "$T/alt/httpdocs/index.php"; : > "$T/alt/httpdocs/forum/index.php"; echo '<?php // alt' > "$T/alt/httpdocs/cache/cache.x.php"
+: > "$T/alt/httpdocs/index.php"; : > "$T/alt/httpdocs/forum/index.php"; ln -s /etc/passwd "$T/alt/httpdocs/forum/pw.txt"; echo '<?php // alt' > "$T/alt/httpdocs/cache/cache.x.php"
 tar -czf "$T/forum.tar.gz" -C "$T/alt" httpdocs
 printf 'CREATE DATABASE web123_wcf;\nUSE web123_wcf;\nCREATE TABLE wcf1_user (userID int);\nINSERT INTO wcf1_user VALUES (1);\n' | gzip > "$T/forum.sql.gz"
 : > "$T/mysql.in"; : > "$OUT"
 ARGS=(import --dateien="$T/forum.tar.gz" --datenbank="$T/forum.sql.gz")
 ( syl_import ) > "$T/screen2.txt" 2>&1; is "$?" "0" "Import läuft durch $(grep DIE "$OUT")"
 [ -f "$SYL_DIR/index.php" ] && [ -f "$SYL_DIR/forum/index.php" ] && [ ! -e "$SYL_DIR/httpdocs" ]; t $(( $? == 0 )) "Dateien aus httpdocs/ direkt in den Forum-Ordner"
+[ ! -L "$SYL_DIR/forum/pw.txt" ] && [ ! -e "$SYL_DIR/forum/pw.txt" ]; t $(( $? == 0 )) "Verweise (Symlinks) aus dem Archiv werden nicht übernommen"
 ! grep -qi '^USE \|CREATE DATABASE' "$T/mysql.in" && grep -q 'CREATE TABLE wcf1_user' "$T/mysql.in"; t $(( $? == 0 )) "Dump ohne USE/CREATE DATABASE (landet sicher in sylvan_wcf)"
 PW=$(sed -n "s/^SYL_DB_PASS='\(.*\)'\$/\1/p" "$SYL_SECRETS")
 has "$SYL_DIR/config.inc.php" "^\\\$dbHost = 'localhost';\$" && has "$SYL_DIR/config.inc.php" "^\\\$dbUser = 'sylvan';\$" && has "$SYL_DIR/config.inc.php" "^\\\$dbName = 'sylvan_wcf';\$" \

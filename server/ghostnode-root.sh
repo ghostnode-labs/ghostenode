@@ -10440,6 +10440,7 @@ syl_import() {   # ghostnode sylvan import --dateien=ARCHIV(.tar.gz|.tgz|.tar|.z
                    runuser -u "$SYL_USER" -- unzip -q "$files" -d "$stage" || die "Archiv ließ sich nicht entpacken." ;;
             *) runuser -u "$SYL_USER" -- tar -xf "$files" -C "$stage" --no-same-owner --no-same-permissions || die "Archiv ließ sich nicht entpacken." ;;
         esac
+        find "$stage" -type l -delete 2>/dev/null || true   # keine Verweise aus dem Archiv (WoltLab braucht keine; nginx würde ihnen folgen)
         # Hauptordner = der flachste Ordner mit index.php UND config.inc.php (z. B. httpdocs/ aus Plesk)
         top=$(find "$stage" -maxdepth 4 -name config.inc.php -type f -printf '%d %h\n' 2>/dev/null | sort -n | while read -r _ d; do [ -f "$d/index.php" ] && { echo "$d"; break; }; done)
         [ -n "$top" ] || { rm -rf "$stage"; die "Im Archiv kein WoltLab-Forum gefunden (index.php + config.inc.php)."; }
@@ -10509,6 +10510,8 @@ syl_install() {
         echo "      https://$SYL_DOMAIN/install.php öffnen – Datenbank-Zugang: ghostnode sylvan zugang"
         echo "    • Altes Forum übernehmen: ghostnode sylvan import --dateien=/root/forum.tar.gz --datenbank=/root/forum.sql.gz"
     fi
+    echo "  GhostNode-Pakete fürs Forum (Marktplatz → ⭐ Start → WoltLab Suite, im ACP: Pakete → Paket hochladen):"
+    echo "    GhostNode-WoltLab-VRC-Nexus.tar (VRChat-BBCodes, Profilfeld, Online-Box, GhostNode-Konto) · GhostNode-WoltLab-Style-SylvanClub.tar"
     return 0
 }
 syl_remove() {   # Block, Pool und Hooks weg – Dateien, Datenbank und Zugang bleiben (Daten nie stillschweigend löschen)

@@ -25,7 +25,7 @@ function mks_schema(): void {
         description TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, by_user INTEGER NOT NULL DEFAULT 0, UNIQUE (kind, ref))");
 }
 
-/** Dateiname → [Gruppe, Beschriftung] oder null (Meta-Dateien). Gruppe: vrc | watch | deck | twitch | pet | unity:<Name> | other */
+/** Dateiname → [Gruppe, Beschriftung] oder null (Meta-Dateien). Gruppe: vrc | watch | deck | twitch | pet | woltlab | unity:<Name> | other */
 function mks_classify(string $n): ?array {
     if (preg_match('/\.(sig|blockmap|yml|yaml|sha256|sha256sum|txt)$/i', $n) || sigl_is_list_name($n)) return null;   // Begleitdateien (.sig, -signaturen.json) sind keine Downloads
     if (preg_match('/\.unitypackage$/i', $n)) return ['unity:' . substr($n, 0, -13), '📦 Unity-Paket'];
@@ -33,6 +33,8 @@ function mks_classify(string $n): ?array {
     if (preg_match('/Watch/i', $n) && preg_match('/\.apk$/i', $n)) return ['watch', '⌚ Uhr-App (Wear OS)'];
     if (preg_match('/^Nexus-Pet.*\.apk$/i', $n)) return ['pet', '🐾 Android'];
     if (preg_match('/Twitch-Extension.*\.zip$/i', $n)) return ['twitch', '🟣 Erweiterung (ZIP)'];
+    if (preg_match('/^GhostNode-WoltLab-Style-.*\.tar$/i', $n)) return ['woltlab', '🎨 Style ' . trim(preg_replace('/(?<=[a-z])(?=[A-Z])/', ' ', (string)preg_replace('/^GhostNode-WoltLab-Style-|\.tar$/i', '', $n)))];
+    if (preg_match('/^GhostNode-WoltLab-.*\.tar$/i', $n)) return ['woltlab', '🧩 Plugin ' . str_replace('-', ' ', (string)preg_replace('/^GhostNode-WoltLab-|\.tar$/i', '', $n))];
     if (preg_match('/\.streamDeckPlugin$/i', $n)) return ['deck', '🎛 Stream-Deck-Plugin'];
     if (preg_match('/-Setup\.exe$/i', $n)) return ['vrc', '🪟 Windows – Installer'];
     if (preg_match('/-portable\.exe$/i', $n)) return ['vrc', '🧳 Windows – portable'];
@@ -68,6 +70,7 @@ function mks_auto_cards(array $status, ?callable $listFor = null): array {
             'deck'   => ['🎛', 'Stream-Deck-Plugin', 'Doppelklicken – die Stream-Deck-App installiert das Plugin.'],
             'twitch' => ['🟣', 'Twitch-Panel', 'Erweiterung für Streamer: in der Twitch-Entwicklerkonsole hochladen.'],
             'pet'    => ['🐾', 'Nexus Pet', 'Eigene Android-App: ein virtuelles Haustier (Geistling).'],
+            'woltlab' => ['🧩', 'WoltLab Suite', 'Pakete für Foren mit WoltLab Suite 6: im ACP unter Pakete → Paket hochladen installieren.'],
             'other'  => ['🗂', 'Weitere Dateien', 'Weitere Dateien am aktuellen VRC-Nexus-Release.'],
         ];
         foreach ($vrc['assets'] as $a) {

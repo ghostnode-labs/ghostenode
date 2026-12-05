@@ -40,6 +40,10 @@ t(count($by['watch']['files']) === 2 && count($by['pet']['files']) === 1 && coun
 t(isset($by['unity:GhostNode-VIP-Board'], $by['unity:GhostNode-Dance-Station']) && $by['unity:GhostNode-Dance-Station']['title'] === 'Dance Station', 'jedes *.unitypackage bekommt automatisch eine Karte');
 t(isset($by['other']) && $by['other']['files'][0]['name'] === 'mystery.bin', 'unbekannte Dateien landen unter „Weitere Dateien“');
 t(str_starts_with($by['vrc']['files'][0]['url'], 'https://github.com/ghostnode-labs/') && $by['vrc']['files'][0]['size'] > 0 && $by['vrc']['date'] > 0, 'Link, Größe und Datum vorhanden');
+$fxw = $fx; foreach (['GhostNode-WoltLab-VRC-Nexus.tar', 'GhostNode-WoltLab-Style-SylvanClub.tar'] as $wn) $fxw['vrc'][1]['assets'][] = ['name' => $wn, 'browser_download_url' => 'https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/' . $wn, 'size' => 4000, 'download_count' => 0, 'digest' => ''];
+$byw = []; foreach (mks_auto_cards(rel_status(['vrc', 'd2', 'bot'], $mkFetch($fxw))) as $c) $byw[$c['key']] = $c;
+t(isset($byw['woltlab']) && array_column($byw['woltlab']['files'], 'label') === ['🧩 Plugin VRC Nexus', '🎨 Style Sylvan Club'] && !in_array('GhostNode-WoltLab-VRC-Nexus.tar', array_column($byw['other']['files'] ?? [], 'name'), true),
+    'WoltLab-Pakete (Plugin + Style) bekommen eine eigene Karte, nicht „Weitere Dateien“');
 // „immer“: ein neues Paket am Release erscheint ohne Codeänderung
 $fx2 = $fx; $fx2['vrc'][1]['assets'][] = ['name' => 'GhostNode-Station-Tool.unitypackage', 'browser_download_url' => 'https://github.com/ghostnode-labs/vrc_nexus/releases/download/vrc-nexus-v9.4.0/GhostNode-Station-Tool.unitypackage', 'size' => 5000, 'download_count' => 0, 'digest' => ''];
 $cards2 = mks_auto_cards(rel_status(['vrc', 'd2', 'bot'], $mkFetch($fx2)));
