@@ -137,13 +137,13 @@ function nsfw_social_words(string $s): array {
  * Sperrlisten (fest: Minderjährige + eigene Blacklist + $extra der Person) auf Texte (Titel, Beschreibung) und ganze Werte
  * (Schlagwörter, Flair, Subreddit, Konto). Mehrteilige Einträge („big_word“) passen auch auf Wortfolgen im Text.
  */
-function nsfw_social_blocked(array $texts, array $whole, array $extra = []): bool {
+function nsfw_social_blocked(array $texts, array $whole, array $extra = [], ?array $list = null): bool {   // $list: eigene Sperrliste statt nsfw_blacklist() (RedGIFs: nur die harte Liste)
     $words = [];
     foreach ($texts as $t) $words = array_merge($words, nsfw_social_words(mb_substr((string)$t, 0, 4000)));
     $w = array_values(array_filter(array_map(fn($x) => nsfw_norm_tag((string)$x), $whole), 'strlen'));
     foreach ($w as $x) $words = array_merge($words, nsfw_social_words(str_replace('_', ' ', $x)));   // auch Teile von Schlagwörtern („cute_loli“)
     $joined = '_' . implode('_', $words) . '_';
-    foreach (array_merge(nsfw_blacklist(), $extra) as $b) {
+    foreach (array_merge($list ?? nsfw_blacklist(), $extra) as $b) {
         if ($b === '') continue;
         if (in_array($b, $w, true) || in_array($b, $words, true) || (strpos($b, '_') !== false && strpos($joined, '_' . $b . '_') !== false)) return true;
     }

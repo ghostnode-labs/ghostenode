@@ -19,8 +19,7 @@ function nsfw_redgifs_err(int $code, array $j): string { return nsfw_social_err(
 
 /** Suchtext gegen die feste Sperrliste (wie bei den Booru-Seiten: gesperrte Suchen gehen gar nicht erst raus) */
 function nsfw_redgifs_query_ok(string $q): void {
-    foreach (nsfw_social_words(str_replace('_', ' ', $q)) as $w) if (in_array($w, NSFW_FORCED_BLACKLIST, true)) throw new NsfwError('Diese Suche ist gesperrt.');
-    if (nsfw_social_blocked([$q], [], [])) throw new NsfwError('Diese Suche ist gesperrt.');
+    if (nsfw_social_blocked([str_replace('_', ' ', $q)], [], [], NSFW_HARD_BLACKLIST)) throw new NsfwError('Diese Suche ist gesperrt.');   // nur die harte Liste (siehe nsfw.php)
 }
 
 /** Beitrag der Social API → Galerie-Format; null = verwerfen ($blocked = true bei Sperrliste) */
@@ -36,7 +35,7 @@ function nsfw_redgifs_post(array $it, array $P, ?bool &$blocked = null): ?array 
     $tags = array_values(array_filter(array_map(fn($t) => nsfw_norm_tag((string)$t), (array)($it['tags'] ?? [])), 'strlen'));
     $desc = mb_substr(trim((string)($it['description'] ?? '')), 0, 300);
     $author = (string)($it['author']['handle'] ?? '');
-    if (nsfw_social_blocked([$desc], array_merge($tags, [$author]))) { $blocked = true; return null; }
+    if (nsfw_social_blocked([$desc], array_merge($tags, [$author]), [], NSFW_HARD_BLACKLIST)) { $blocked = true; return null; }
     $img = $m['t'] === 'image' ? $m['src'] : $thumb;
     $post = nsfw_post('redgifs', $id, $img, $img, $thumb, $m['t'] === 'image' ? strtolower(pathinfo((string)parse_url($img, PHP_URL_PATH), PATHINFO_EXTENSION)) : 'mp4', (int)$m['w'], (int)$m['h'], 'e',
         (int)($it['statistics']['likes'] ?? 0), (int)($it['statistics']['views'] ?? 0), $tags, preg_match('/^[A-Za-z0-9_.-]{2,60}$/', $author) ? [$author] : [], [], $P, (string)($it['created_at'] ?? ''));
@@ -110,7 +109,7 @@ function nsfw_redgifs_tags(int $n = 40): array {
     $out = [];
     foreach ((array)($j['items'] ?? []) as $t) {
         $v = is_array($t) ? trim((string)($t['value'] ?? '')) : '';
-        if ($v === '' || mb_strlen($v) > 40 || nsfw_social_blocked([], [$v])) continue;
+        if ($v === '' || mb_strlen($v) > 40 || nsfw_social_blocked([], [$v], [], NSFW_HARD_BLACKLIST)) continue;
         $out[] = ['tag' => $v, 'count' => (int)($t['followers'] ?? 0)];
         if (count($out) >= $n) break;
     }
@@ -125,7 +124,7 @@ function nsfw_redgifs_autocomplete(string $term): array {
     $out = [];
     foreach ((array)($j['items'] ?? []) as $t) {
         $v = is_array($t) ? trim((string)($t['value'] ?? '')) : '';
-        if ($v !== '' && !nsfw_social_blocked([], [$v])) $out[] = ['tag' => $v, 'count' => (int)($t['followers'] ?? 0), 'cat' => 0];
+        if ($v !== '' && !nsfw_social_blocked([], [$v], [], NSFW_HARD_BLACKLIST)) $out[] = ['tag' => $v, 'count' => (int)($t['followers'] ?? 0), 'cat' => 0];
     }
     return array_slice($out, 0, 12);
 }

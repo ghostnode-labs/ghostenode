@@ -81,6 +81,14 @@ function nsfw_key_set(string $p, string $user, ?string $key): void {
     nsfw_cfg_save($c);
 }
 
+/**
+ * Harte Sperrliste (eindeutige Begriffe für Minderjährige) – gilt IMMER, auch bei Quellen, deren Inhalte laut Anbieter nur von verifizierten
+ * Erwachsenen stammen (RedGIFs). Alltagswörter wie „teen“, „young“, „baby“, „kid“ stehen bewusst nicht hier: auf RedGIFs bezeichnen sie
+ * (verifizierte) Erwachsene bzw. Kosenamen und haben dort die Suche fast komplett blockiert (Besitzerin 2026-12-05).
+ */
+const NSFW_HARD_BLACKLIST = ['loli', 'lolicon', 'shota', 'shotacon', 'child', 'children', 'toddler', 'infant', 'underage', 'preteen',
+                             'female_child', 'male_child', 'aged_down', 'young_(lore)', 'child_(lore)', 'student_(young)',
+                             'elementary_school', 'middle_school', 'jailbait', 'cp'];
 function nsfw_user_blacklist(): array {
     return array_values(array_filter(array_map('nsfw_norm_tag', (array)nsfw_cfg()['blacklist'])));
 }

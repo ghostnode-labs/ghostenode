@@ -101,6 +101,7 @@ foreach (['https://www.redgifs.com/watch/AlphaBeta', 'id:alphabeta', 'https://v3
 $calls = [];
 t($err(fn() => nsfw_search('redgifs', 'loli', 'nsfw')) === 'Diese Suche ist gesperrt.' && $calls === [], 'gesperrte Suche geht nicht raus');
 t($err(fn() => nsfw_search('redgifs', 'cute_shota', 'nsfw')) === 'Diese Suche ist gesperrt.' && $calls === [], 'gesperrte Suche (Teilwort) geht nicht raus');
+t(!nsfw_social_blocked(['petite teen babe'], ['young', 'baby', 'teen', 'kid'], [], NSFW_HARD_BLACKLIST) && nsfw_social_blocked(['cute loli'], [], [], NSFW_HARD_BLACKLIST), 'RedGIFs: Alltagswörter (teen/young/baby) blockieren nicht mehr, harte Begriffe weiter');
 t(strpos($err(fn() => nsfw_search('redgifs', '', 'nsfw')), 'Suchbegriff') === 0 && $calls === [], 'leere Suche: Hinweis, keine Anfrage');
 t($err(fn() => nsfw_search('redgifs', 'x', 'safe')) === 'RedGIFs hat keine jugendfreien Inhalte.' && $calls === [], 'jugendfrei gibt es nicht');
 
