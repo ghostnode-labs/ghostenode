@@ -226,7 +226,24 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
             $url = $P['base'] . '/posts.json?' . http_build_query(['tags' => implode(' ', $all), 'limit' => $limit, 'page' => $page]);
             $hdr = $k['user'] !== '' && $k['key'] !== '' ? ['Authorization: Basic ' . base64_encode($k['user'] . ':' . $k['key'])] : [];
             $j = nsfw_http($url, 'GET', null, $hdr);
-            foreach ((array)($j['posts'] ?? []) as $x) {
+            // 2026-12: e621 liefert jetzt eine Liste mit „files“ (original/sample/preview/video), „stats“ und flachen Tags (ohne Künstler-Gruppe);
+            // der alte Aufbau („posts“ mit „file“/„score“/gruppierten Tags) wird weiter gelesen. Aufbau per Abfrage ermittelt, kein fremder Code.
+            $list = isset($j['posts']) ? (array)$j['posts'] : (array_is_list((array)$j) ? (array)$j : []);
+            foreach ($list as $x) {
+                if (!is_array($x)) continue;
+                if (isset($x['files'])) {
+                    $f = (array)$x['files'];
+                    $url = (string)($f['original']['url'] ?? '');
+                    if ($url === '' || !empty($x['flags']['deleted'])) continue;
+                    $mp4 = (string)($f['video']['variants']['mp4']['url'] ?? '');
+                    $ext = (string)($f['meta']['ext'] ?? '');
+                    if ($ext === 'webm' && $mp4 !== '') { $url = $mp4; $ext = 'mp4'; }   // mp4 spielt in mehr Browsern (iOS/Safari)
+                    $flat = array_values(array_filter((array)($x['tags'] ?? []), 'is_string'));
+                    $posts[] = nsfw_post($p, (string)$x['id'], $url, (string)($f['sample']['jpg'] ?? $f['sample']['url'] ?? ''), (string)($f['preview']['jpg'] ?? $f['preview']['url'] ?? ''), $ext,
+                        (int)($f['original']['width'] ?? 0), (int)($f['original']['height'] ?? 0), (string)($x['rating'] ?? 'e'), (int)($x['stats']['score']['total'] ?? 0), (int)($x['stats']['fav_count'] ?? 0),
+                        $flat, [], (array)($x['sources'] ?? []), $P, (string)($x['created_at'] ?? ''));
+                    continue;
+                }
                 if (empty($x['file']['url'])) continue;
                 $flat = [];
                 foreach ((array)($x['tags'] ?? []) as $grp) $flat = array_merge($flat, (array)$grp);
