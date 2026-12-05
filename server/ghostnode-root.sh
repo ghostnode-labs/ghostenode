@@ -7297,6 +7297,8 @@ EOF
     remotes=$(cloud_rc listremotes 2>/dev/null | sed 's/:$//' || true)
     [ -n "$remotes" ] || die "Kein Zugang angelegt – erneut: ghostnode cloud einrichten $CLOUD_NAME"
     first=${remotes%%$'\n'*}
+    grep -qxF -- "$CLOUD_NAME" <<<"$remotes" && first=$CLOUD_NAME   # Zugang mit dem Namen des Ziels vorschlagen (sonst landet Enter beim ersten Zugang der Liste)
+    [ -n "${CLOUD_REMOTE:-}" ] && ! grep -qxF -- "$CLOUD_REMOTE" <<<"$remotes" && CLOUD_REMOTE=""
     echo "  Vorhandene Zugänge: $(tr '\n' ' ' <<<"$remotes")"
     read -r -p "  Welcher Zugang für Ziel „$CLOUD_NAME“? [${CLOUD_REMOTE:-$first}]: " r; CLOUD_REMOTE=${r:-${CLOUD_REMOTE:-$first}}; CLOUD_REMOTE=${CLOUD_REMOTE%:}
     grep -qxF -- "$CLOUD_REMOTE" <<<"$remotes" || die "Zugang „$CLOUD_REMOTE“ gibt es nicht (vorhanden: $(tr '\n' ' ' <<<"$remotes"))."
