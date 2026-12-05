@@ -36,8 +36,9 @@ const MKT_SCHEMA = '1';
 const MKT_TYPES = [   // Reiter im Marktplatz: Schlüssel => [Icon, Name, Einzahl]
     'plugin' => ['🧩', 'Plugins', 'Plugin'], 'widget' => ['🧱', 'Widgets', 'Widget'], 'theme' => ['🎨', 'Themes', 'Theme'],
     'automation' => ['⚙️', 'Automationen', 'Automation'], 'scene' => ['🎛', 'OSC-Szenen', 'OSC-Szene'],
+    'discord-layout' => ['🏗', 'Discord-Layouts', 'Discord-Layout'],   // Server-Aufbau für den GhostNode-Bot (inc/modules/mklayout.php, docs/discord-layout-v1.md)
 ];
-const MKT_PKG_KINDS = ['automation' => 'nexus-automation', 'scene' => 'nexus-osc-scene'];
+const MKT_PKG_KINDS = ['automation' => 'nexus-automation', 'scene' => 'nexus-osc-scene', 'discord-layout' => 'ghostnode-discord-layout'];
 const MKT_MAX_BYTES = 262144;          // 256 KB je Paket
 const MKT_SCENE_MAX_PARAMS = 128;
 const MKT_SCENE_MAX_STEPS = 2000;
@@ -66,10 +67,12 @@ const MKT_MACRO_KINDS = ['chatbox' => 'Chatbox', 'param' => 'Parameter setzen', 
     'cam' => 'Kamera', 'status' => 'Status', 'avatar' => 'Avatar wechseln', 'rotator' => 'Chatbox-Rotation', 'typing' => 'Tipp-Anzeige', 'speak' => 'Vorlesen (TTS)',
     'notify' => 'Benachrichtigung', 'preset' => 'Avatar-Preset'];
 const MKT_REPORT_REASONS = ['broken' => 'Funktioniert nicht', 'malicious' => 'Schädlich oder irreführend', 'adult' => '18+-Inhalt', 'license' => 'Lizenz / Urheberrecht verletzt', 'spam' => 'Spam / Werbung', 'other' => 'Sonstiges'];
-const MKT_REPORT_KINDS = ['plugin', 'widget', 'theme', 'automation', 'scene', 'asset'];
+const MKT_REPORT_KINDS = ['plugin', 'widget', 'theme', 'automation', 'scene', 'discord-layout', 'asset'];
 const MKT_STATUS = ['pending' => '⏳ wartet auf Prüfung', 'approved' => '✅ freigegeben', 'rejected' => '⛔ abgelehnt', 'hidden' => '🙈 gesperrt (Meldungen)'];
 /** 18+ hat im Marktplatz keinen Platz (es gibt hier kein 18+-Tor) – solche Pakete werden abgelehnt */
 const MKT_ADULT_RE = '/(\bnsfw\b|18\s*\+|\badult\b|\bporn|\blewd\b|\bhentai\b|\bsex(?:ual|y)?\b|\bnude\b|\blovense\b|\bbuttplug\b|\bintiface\b|oscgoesbrrr|(^|[\s\/])ogb\/|\btoy(?:s|bridge)?\b|🔞)/iu';
+
+require_once __DIR__ . '/mklayout.php';
 
 function mkt_db(): PDO { return site_db(); }
 
@@ -358,6 +361,7 @@ function mkt_validate_package(string $kind, string $raw, array $meta = []): arra
         $sc = mkt_scene_decode($raw);
         return ['data' => $sc['data'], 'json' => $sc['text'], 'sha256' => hash('sha256', $sc['text']), 'size' => strlen($sc['text']), 'signed' => $sc['signed'], 'fp' => $sc['fp']];
     }
+    if ($kind === MKL_KIND) return mkl_validate_raw($raw);   // Discord-Layout: eigene Prüfung (inc/modules/mklayout.php)
     try { $j = json_decode($raw, true, 8, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING); } catch (JsonException $e) { throw new InvalidArgumentException('Kein gültiges JSON (' . $e->getMessage() . ').'); }
     if (!is_array($j) || array_is_list($j)) throw new InvalidArgumentException('JSON-Objekt erwartet.');
     $data = mkt_validate_automation($j, $meta);
@@ -374,6 +378,7 @@ function mkt_pkg_data(array $p): array {
 /** Lesbare Vorschau: was macht das Paket? (Liste kurzer Zeilen, unescaped – beim Ausgeben e() verwenden) */
 function mkt_describe(string $kind, array $d, int $max = 40): array {
     $l = [];
+    if ($kind === MKL_KIND) return mkl_describe($d, $max);
     if ($kind === 'scene') {
         if (!$d) return ['Szene konnte nicht gelesen werden.'];
         $end = $d['steps'] ? (int)end($d['steps'])[0] : 0;
@@ -476,7 +481,8 @@ function mkt_pkg_submit(array $user, string $kind, string $raw, array $meta = []
     $p = mkt_validate_package($kind, $raw, $meta);
     $d = $p['data'];
     $tags = mk_tags($meta['tags'] ?? '');
-    if (mkt_adult_hit(implode(' ', $tags))) throw new InvalidArgumentException('18+-Inhalte sind im Marktplatz nicht erlaubt.');
+    if ($kind === MKL_KIND && !empty($d['adult']) && !mkl_viewer_adult($user)) throw new InvalidArgumentException('18+-Layouts kann nur einreichen, wer selbst Verified 18+ ist (und der 18+-Bereich nicht abgeschaltet ist).');
+    if (mkt_adult_hit(implode(' ', $tags)) && !($kind === MKL_KIND && !empty($d['adult']))) throw new InvalidArgumentException('18+-Inhalte sind im Marktplatz nicht erlaubt.');
     $db = mkt_db();
     $category = '';
     if ($kind === 'scene') {
@@ -556,14 +562,14 @@ function mkt_pkg_review(int $id, string $decision, string $note, array $by): voi
     if (!in_array('market.manage', (array)($by['permissions'] ?? []), true)) throw new InvalidArgumentException('Keine Berechtigung.');
     if (!isset(MKT_STATUS[$decision])) throw new InvalidArgumentException('Ungültige Entscheidung.');
     $p = mkt_pkg_by_id($id);
-    if (!$p) throw new InvalidArgumentException('Paket nicht gefunden.');
+    if (!$p || mkl_hidden_from($p, $by)) throw new InvalidArgumentException($p ? 'Dieses Layout ist altersbeschränkt – nur Prüfer mit Verified 18+ dürfen es prüfen.' : 'Paket nicht gefunden.');
     mkt_db()->prepare('UPDATE mkt_packages SET status = ?, note = ?, reviewed = ? WHERE id = ?')->execute([$decision, mkt_text($note, 300), time(), $id]);
     audit('Marktplatz: Paket geprüft', $p['kind'] . '/' . $p['slug'] . ' → ' . $decision, 'info', $by);
 }
 function mkt_pkg_delete(int $id, array $by): void {
     $p = mkt_pkg_by_id($id);
     if (!$p) throw new InvalidArgumentException('Paket nicht gefunden.');
-    if ($p['owner'] !== (int)$by['id'] && !in_array('market.manage', (array)($by['permissions'] ?? []), true)) throw new InvalidArgumentException('Keine Berechtigung.');
+    if ($p['owner'] !== (int)$by['id'] && (!in_array('market.manage', (array)($by['permissions'] ?? []), true) || mkl_hidden_from($p, $by))) throw new InvalidArgumentException('Keine Berechtigung.');
     $db = mkt_db();
     $db->prepare('DELETE FROM mkt_packages WHERE id = ?')->execute([$id]);
     $db->prepare('DELETE FROM mkt_ratings WHERE kind = ? AND ref = ?')->execute([$p['kind'], $p['slug']]);
@@ -575,6 +581,7 @@ function mkt_pkg_fetch(string $kind, string $slug, ?array $viewer, bool $count =
     if (!$p) return null;
     $priv = $viewer && ((int)$viewer['id'] === $p['owner'] || in_array('market.manage', (array)($viewer['permissions'] ?? []), true));
     if ($p['status'] !== 'approved' && !$priv) return null;
+    if ($kind === MKL_KIND && !mkl_viewer_adult($viewer) && !empty((json_decode((string)$p['data'], true) ?: [])['adult'])) return null;   // 18+-Layouts nur für Verified 18+
     if ($count && $p['status'] === 'approved') mkt_db()->prepare('UPDATE mkt_packages SET downloads = downloads + 1 WHERE id = ?')->execute([$p['id']]);
     return $p;
 }
@@ -584,6 +591,7 @@ function mkt_pkg_index(string $kind = ''): array {
     $out = [];
     $ratings = mkt_ratings_all();
     foreach (mkt_pkgs('approved', isset(MKT_PKG_KINDS[$kind]) ? $kind : '') as $p) {
+        if ($p['kind'] === MKL_KIND && ($kind !== MKL_KIND || !empty(mkt_pkg_data($p)['adult']))) continue;   // der App-Katalog kennt keine Layouts (nur ?kind=discord-layout) und nie 18+
         $d = mkt_pkg_data($p);
         $r = $ratings[$p['kind']][$p['slug']] ?? [0, 0];
         $out[] = ['id' => $p['slug'], 'kind' => $p['kind'], 'format' => MKT_PKG_KINDS[$p['kind']], 'v' => 1, 'name' => $p['name'], 'description' => $p['description'], 'author' => $p['author'],
@@ -703,6 +711,11 @@ function mkt_report_handle(int $id, string $action, string $note, array $by): vo
     $st->execute([$id]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     if (!$r) throw new InvalidArgumentException('Meldung nicht gefunden.');
+    if ((string)$r['kind'] === 'discord-layout' && function_exists('mkl_hidden_from')) {   // 🔞-Layouts: auch über die Meldungs-ID nur für Prüfer mit 18+
+        $ps = $db->prepare('SELECT * FROM mkt_packages WHERE kind = ? AND slug = ?'); $ps->execute([$r['kind'], $r['ref']]);
+        $pk = $ps->fetch(PDO::FETCH_ASSOC); $ps->closeCursor();
+        if (!$pk || mkl_hidden_from($pk, $by)) throw new InvalidArgumentException('Meldung nicht gefunden.');
+    }
     $note = mkt_text($note, 300);
     if ($action === 'block') {
         mkt_block((string)$r['kind'], (string)$r['ref'], $note !== '' ? $note : 'Gesperrt nach Meldung: ' . (MKT_REPORT_REASONS[$r['reason']] ?? $r['reason']), $by);
@@ -784,11 +797,14 @@ function mkt_catalog(?array $viewer = null): array {
             'tags' => [], 'category' => (WIDGET_GROUPS[widget_group($type, $m)] ?? ['', ''])[1], 'updated' => (int)$m['mtime'], 'downloads' => 0, 'rating' => $rat['widget'][$type] ?? [0, 0],
             'extra' => ['login' => !empty($m['login']), 'size' => (string)$m['size'], 'version' => (string)$m['version']]];
     }
+    $adultView = mkl_viewer_adult($viewer); $official = mkl_official_set();
     foreach (mkt_pkgs('approved') as $p) {
         $d = mkt_pkg_data($p);
+        if ($p['kind'] === MKL_KIND && !empty($d['adult']) && !$adultView) continue;   // 18+-Layouts nur für Verified 18+
         $out[] = ['type' => $p['kind'], 'ref' => $p['slug'], 'name' => $p['name'], 'icon' => MKT_TYPES[$p['kind']][0], 'description' => $p['description'], 'author' => $p['author'], 'owner' => $p['owner'],
             'tags' => $p['tags'], 'category' => $p['kind'] === 'scene' ? (MKT_SCENE_CATS[$p['category']] ?? MKT_SCENE_CATS['other']) : '', 'updated' => $p['updated'], 'downloads' => $p['downloads'], 'rating' => $rat[$p['kind']][$p['slug']] ?? [0, 0],
-            'extra' => ['summary' => mkt_describe($p['kind'], $d), 'sha256' => $p['sha256'], 'size' => $p['size'], 'rev' => $p['rev'], 'fp' => $p['signer_fp'], 'motion' => ($d['kind'] ?? '') === 'motion', 'timeline' => $p['kind'] === 'scene' ? mkt_scene_timeline_html($d) : '']];
+            'extra' => ['summary' => mkt_describe($p['kind'], $d), 'sha256' => $p['sha256'], 'size' => $p['size'], 'rev' => $p['rev'], 'fp' => $p['signer_fp'], 'motion' => ($d['kind'] ?? '') === 'motion', 'timeline' => $p['kind'] === 'scene' ? mkt_scene_timeline_html($d) : '']
+            + ($p['kind'] === MKL_KIND ? ['tree' => mkl_tree_html($d), 'layout' => mkl_info($d), 'official' => isset($official[MKL_KIND . ':' . $p['slug']])] : [])];
     }
     return $out;
 }

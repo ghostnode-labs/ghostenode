@@ -87,7 +87,7 @@ function botapi_handle(string $raw, string $sig, ?int $now = null): array {
  * Ohne verknüpftes Konto (wie früher jeder im Discord-Server), aber nur öffentliche Daten. Alles 18+ hängt am Not-Aus
  * der Webseite (discord_nsfw_off): ist er gesetzt, gibt es keine 18+-Bilder, keine 18+-Tags und niemand gilt als verifiziert.
  */
-const BOTAPI_SERVICE = ['nsfw_state', 'verify18', 'svc_countdowns', 'svc_calendar', 'svc_online', 'img_random', 'img_tags'];
+const BOTAPI_SERVICE = ['nsfw_state', 'verify18', 'svc_countdowns', 'svc_calendar', 'svc_online', 'img_random', 'img_tags', 'layouts.get', 'layouts.list'];
 
 function botapi_service(string $a, array $in, int $now): array {
     require_once __DIR__ . '/botlink.php';
@@ -136,6 +136,12 @@ function botapi_service(string $a, array $in, int $now): array {
             $onl = array_values(array_filter($fr, fn($f) => $f['state'] === 'online'));
             return ['online' => array_map(fn($f) => ['name' => (string)$f['name'], 'where' => $where($f)], array_slice($onl, 0, 40)), 'active' => count(array_filter($fr, fn($f) => $f['state'] === 'active')),
                     'synced' => (int)((vrc_account((int)$nx['uid']) ?: [])['last_sync'] ?? 0)];
+        case 'layouts.get':   // Marktplatz „Discord-Layouts“: freigegebenes Layout für den Layout-Import des Bots (🔞 nur mit adult_ok des Servers)
+            require_once __DIR__ . '/market2.php';
+            return mkl_for_bot((string)($in['id'] ?? ''), ($in['adult_ok'] ?? false) === true);
+        case 'layouts.list':
+            require_once __DIR__ . '/market2.php';
+            return ['ok' => true, 'items' => mkl_list_for_bot(($in['adult_ok'] ?? false) === true, ($in['sort'] ?? 'new') === 'top' ? 'top' : 'new', (int)($in['limit'] ?? 50))];
         case 'img_random':
         case 'img_tags':
             require_once __DIR__ . '/nsfw.php';

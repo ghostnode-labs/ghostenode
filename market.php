@@ -23,7 +23,7 @@ require_once __DIR__ . '/inc/core/format.php';
 require_once __DIR__ . '/inc/core/widgets.php';
 auth_require_setup();
 
-if (isset($_GET['dl'])) mk_download((string)$_GET['dl'], (string)($_GET['v'] ?? ''));
+if (isset($_GET['dl']) && ($_GET['api'] ?? '') !== 'pkg') mk_download((string)$_GET['dl'], (string)($_GET['v'] ?? ''));
 if (isset($_GET['scene'])) {   // 9.3: OSC-Szene für die App – Text unverändert (NXSCENE1.…)
     $p = mkt_pkg_fetch('scene', (string)$_GET['scene'], current_user());
     header('X-Content-Type-Options: nosniff');
@@ -53,7 +53,7 @@ if (isset($_GET['api'])) {
             header('Access-Control-Allow-Origin: *');
             header('X-Content-SHA256: ' . $p['sha256']);
             if ($p['kind'] === 'scene') header('Content-Type: text/plain; charset=utf-8');
-            if (!empty($_GET['dl'])) header('Content-Disposition: attachment; filename="' . $p['slug'] . ($p['kind'] === 'scene' ? '.nxscene' : '.nexus-automation.json') . '"');
+            if (!empty($_GET['dl'])) header('Content-Disposition: attachment; filename="' . $p['slug'] . ($p['kind'] === 'scene' ? '.nxscene' : ($p['kind'] === MKL_KIND ? '.discord-layout.json' : '.nexus-automation.json')) . '"');
             http_response_code(200); echo $p['data']; exit;
         }
         if ($act === 'theme') {
@@ -111,7 +111,7 @@ $me = current_user();
 $canSubmit = $me && (can('market.submit') || can('market.manage'));
 $canManage = $me && can('market.manage');
 $cfg = mkt_cfg();
-$TYPEALIAS = ['plugins' => 'plugin', 'widgets' => 'widget', 'themes' => 'theme', 'automations' => 'automation', 'automationen' => 'automation', 'scenes' => 'scene', 'szenen' => 'scene'];
+$TYPEALIAS = ['layouts' => 'discord-layout', 'discord-layouts' => 'discord-layout', 'plugins' => 'plugin', 'widgets' => 'widget', 'themes' => 'theme', 'automations' => 'automation', 'automationen' => 'automation', 'scenes' => 'scene', 'szenen' => 'scene'];
 $TYPEALIAS['alle'] = '';
 $type = (string)($_GET['type'] ?? '');
 $type = $TYPEALIAS[$type] ?? (isset(MKT_TYPES[$type]) ? $type : '');
@@ -155,6 +155,11 @@ $exScene = '';
 $exAuto = json_encode(['format' => 'nexus-automation', 'v' => 1, 'name' => 'Freundliche Begrüßung', 'description' => 'Begrüßt Freunde, die deine Instanz betreten, in der Chatbox.', 'author' => '',
     'rules' => [['name' => 'Hallo Freund', 'trigger' => 'player_join', 'arg' => 'friends', 'script' => "chatbox Hallo {spieler_name}! 👋\nwait 5\nchatbox", 'cooldown' => 60, 'window' => '', 'only_game' => true]]],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+$exLayout = json_encode(['format' => 'ghostnode-discord-layout', 'version' => 1, 'name' => 'Kleine Community', 'description' => 'Info, Chat und ein Sprachkanal.', 'author' => '', 'adult' => false,
+    'roles' => [['key' => 'mod', 'name' => 'Moderation', 'color' => '#3ad8ff', 'hoist' => true, 'mentionable' => false, 'permissions' => ['ManageMessages', 'MuteMembers']]],
+    'categories' => [['name' => '📢 Info', 'overwrites' => [['role' => '@everyone', 'allow' => ['ViewChannel'], 'deny' => ['SendMessages']]], 'channels' => [['name' => '📜・regeln', 'type' => 'text', 'sync' => true]]],
+        ['name' => '💬 Chat', 'channels' => [['name' => '💬・allgemein', 'type' => 'text'], ['name' => '🔊 Lounge', 'type' => 'voice', 'user_limit' => 10]]]]],
+    JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 $exTheme = json_encode(['format' => 1, 'id' => 'mein-theme', 'name' => 'Mein Theme', 'author' => '', 'scheme' => 'dark',
     'colors' => ['bg' => '#0a0710', 'panel' => '#161022', 'panel2' => '#241a38', 'accent' => '#ff7ad9', 'gold' => '#ffd166', 'green' => '#5eead4', 'purple' => '#c4b5fd', 'red' => '#ff5d73', 'text' => '#f3eaff', 'muted' => '#9a8fb3', 'strong' => '#ffffff', 'surface' => '#1a1228', 'line' => '#3b2d55']],
     JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -162,6 +167,7 @@ $HOWTO = ['plugin' => 'In der App: <b>Plugins → Marktplatz</b> (VRC Nexus bzw.
     'widget' => 'Im <a href="dashboard.php?widgets=1">Dashboard</a> über „＋ Widget“ hinzufügen.',
     'theme' => 'In VRC Nexus: <b>Einstellungen → Aussehen → 🎨 Themes</b> – oder Datei herunterladen und dort importieren.',
     'automation' => 'Datei herunterladen und in VRC Nexus unter <b>Automatik → Importieren</b> übernehmen. Regeln kommen ausgeschaltet an.',
+    'discord-layout' => 'Datei herunterladen und im Discord-Dashboard des GhostNode-Bots unter <b>Layouts</b> importieren – der Bot zeigt vorher, was angelegt oder umbenannt wird. Verwaltungsrechte wendet er nur nach deiner Bestätigung als Server-Inhaber an.',
     'scene' => 'In VRC Nexus 9.3 unter <b>OSC → Szenen → Teilen</b> öffnen oder die <code>.nxscene</code>-Datei dort importieren – die App zeigt vorher, was zu deinem Avatar passt.'];
 $ST = MKT_STATUS;
 /** 9.4 Startseite „⭐ Hauptdownloads“ – erste Ansicht, solange nichts anderes gewählt ist */
@@ -233,6 +239,10 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
 .mk-card summary { cursor: pointer; color: var(--accent-cyan); display: flex; align-items: center; font-size: .82rem; }
 .mk-prev { margin: 6px 0 0; padding: 8px 10px 8px 26px; background: rgba(0, 0, 0, .25); border-radius: 6px; max-height: 260px; overflow: auto; font-size: .8rem; line-height: 1.5; color: #c3ccd8; }
 .mk-prev li { overflow-wrap: anywhere; }
+.mk-tree, .mk-tree ul { list-style: none; margin: 4px 0 0; padding-left: 14px; font-size: .8rem; line-height: 1.6; color: #c3ccd8; }
+.mk-tree { max-height: 280px; overflow: auto; padding-left: 4px; } .mk-tree li { overflow-wrap: anywhere; } .mk-tree b { color: var(--text-main); }
+.mk-tree-more { color: var(--text-muted); }
+.mk-official { border-color: #4ade80; color: #4ade80; }
 .mk-sha { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .75rem; color: var(--text-muted); overflow-wrap: anywhere; }
 .mk-rate { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
 .mk-rate button { min-width: 32px; min-height: 32px; background: transparent; border: 1px solid var(--border-color); color: var(--accent-gold); cursor: pointer; font-size: 1rem; border-radius: 6px; padding: 0 6px; }
@@ -370,6 +380,13 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
             <?php if ($i['type'] === 'plugin'): ?><div class="mk-chips"><?= $v2Chips($x) ?><?= $appChips($x['apps']) ?></div><div class="mk-chips"><?= $permChips($x['permissions']) ?></div><?php endif; ?>
             <?php if ($i['type'] === 'widget' && $x['login']): ?><div class="mk-chips"><span class="mk-chip">🔒 Anmeldung nötig</span></div><?php endif; ?>
             <?php if ($i['tags']): ?><div class="mk-chips"><?php foreach ($i['tags'] as $t): ?><button type="button" class="mk-tag" data-tag="<?= e($t) ?>" aria-pressed="false">#<?= e($t) ?></button><?php endforeach; ?></div><?php endif; ?>
+            <?php if ($i['type'] === MKL_KIND): $lo = $x['layout']; ?>
+                <div class="mk-chips"><?php if (!empty($x['official'])): ?><span class="mk-chip mk-official" title="Von GhostNode geprüft und markiert">✔ Offiziell</span><?php endif; ?>
+                    <span class="mk-chip">📁 <?= (int)$lo['categories'] ?> Kategorien</span><span class="mk-chip">💬 <?= (int)$lo['channels'] ?> Kanäle</span><span class="mk-chip">🏷 <?= (int)$lo['roles'] ?> Rollen</span>
+                    <?php if ($lo['dangerous']): ?><span class="mk-perm" title="Erlaubt: <?= e(implode(', ', $lo['dangerous'])) ?>. Der Bot wendet das nur nach ausdrücklicher Bestätigung des Server-Inhabers an.">⚠ Verwaltungsrechte</span><?php endif; ?>
+                    <?php if ($lo['adult']): ?><span class="mk-perm" title="Enthält altersbeschränkte Kanäle – nur mit freigeschaltetem 18+-Bereich">🔞</span><?php endif; ?></div>
+                <?php if ($x['tree'] !== ''): ?><details><summary>🌳 Aufbau ansehen</summary><?= $x['tree'] ?></details><?php endif; ?>
+            <?php endif; ?>
             <?php if (isset(MKT_PKG_KINDS[$i['type']])): ?>
                 <?php if (($x['timeline'] ?? '') !== ''): ?><?= $x['timeline'] ?><?php endif; ?>
                 <details><summary>👁 Vorschau: Was macht das Paket?</summary><ul class="mk-prev"><?php foreach ($x['summary'] as $line): ?><li><?= e($line) ?></li><?php endforeach; ?></ul>
@@ -384,6 +401,8 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
                 <?php elseif ($i['type'] === 'theme'): ?><a class="btn" href="market.php?api=theme&amp;id=<?= e(rawurlencode($i['ref'])) ?>">⬇ Theme-Datei</a>
                 <?php elseif ($i['type'] === 'widget'): ?><a class="btn" href="dashboard.php?widgets=1">＋ Zum Dashboard</a>
                 <?php elseif ($i['type'] === 'scene'): ?><a class="btn" href="market.php?scene=<?= e(rawurlencode($i['ref'])) ?>">⬇ .nxscene</a>
+                <?php elseif ($i['type'] === MKL_KIND): ?><a class="btn" href="market.php?api=pkg&amp;kind=<?= e($i['type']) ?>&amp;id=<?= e(rawurlencode($i['ref'])) ?>&amp;dl=1">⬇ JSON (Layout)</a>
+                    <?php if ($canManage): $isOff = !empty($x['official']); ?><button type="button" class="btn btn-sm" data-start-flag="official" data-ref="<?= e(MKL_KIND . ':' . $i['ref']) ?>" data-on="<?= $isOff ? '0' : '1' ?>"><?= $isOff ? '✔ Offiziell entfernen' : '✔ Als offiziell markieren' ?></button><?php endif; ?>
                 <?php else: ?><a class="btn" href="market.php?api=pkg&amp;kind=<?= e($i['type']) ?>&amp;id=<?= e(rawurlencode($i['ref'])) ?>&amp;dl=1">⬇ JSON herunterladen</a><?php endif; ?>
             </div>
             <?php if ($me && !$own): $mineS = (int)($myStars[$i['type']][$i['ref']] ?? 0); ?>
@@ -407,7 +426,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
     <div class="mk-grid">
         <section class="mk-card sz-l">
             <div class="mk-kinds" role="group" aria-label="Was möchtest du einreichen?">
-                <?php if ($cfg['pkg_on']): ?><button type="button" data-kindsel="pkg-scene" aria-pressed="true">🎛 OSC-Szene</button><button type="button" data-kindsel="pkg-automation" aria-pressed="false">⚙️ Automation</button><?php endif; ?>
+                <?php if ($cfg['pkg_on']): ?><button type="button" data-kindsel="pkg-scene" aria-pressed="true">🎛 OSC-Szene</button><button type="button" data-kindsel="pkg-automation" aria-pressed="false">⚙️ Automation</button><button type="button" data-kindsel="pkg-discord-layout" aria-pressed="false">🏗 Discord-Layout</button><?php endif; ?>
                 <button type="button" data-kindsel="theme" aria-pressed="<?= $cfg['pkg_on'] ? 'false' : 'true' ?>">🎨 Theme</button>
                 <?php if ($canSubmit): ?><button type="button" data-kindsel="plugin" aria-pressed="false">🧩 Plugin</button><?php endif; ?>
             </div>
@@ -416,7 +435,8 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
                 <input type="hidden" name="kind" value="scene">
                 <p class="mk-note" data-for="scene">Eine OSC-Szene oder Bewegung aus VRC Nexus 9.3 (OSC → Szenen → Teilen): der Text beginnt mit <code>NXSCENE1.</code> oder liegt als <code>.nxscene</code>-Datei vor. Nur signierte Szenen; dein Signaturschlüssel wird beim ersten Upload mit deinem Konto verknüpft. Keine 18+-Inhalte. <a href="https://github.com/ghostnode-labs/ghostenode/blob/main/docs/market-packages.md" target="_blank" rel="noopener">Format</a></p>
                 <p class="mk-note" data-for="automation" hidden>Automatik-Regeln als <code>nexus-automation</code> v1 oder der Export aus VRC Nexus (Automatik → Teilen). Erlaubt sind nur Makro-Schritte ohne Netz (kein „webhook“). Die App importiert Regeln ausgeschaltet.</p>
-                <label><span data-for="scene">Szenen-Text einfügen</span><span data-for="automation" hidden>JSON einfügen</span> <textarea name="json" rows="10" spellcheck="false" placeholder="NXSCENE1.…" data-ex-scene="" data-ex-automation="<?= e($exAuto) ?>"></textarea></label>
+                <p class="mk-note" data-for="discord-layout" hidden>Aufbau eines Discord-Servers (Rollen, Kategorien, Kanäle, Rechte) als <code>ghostnode-discord-layout</code> v1 – ohne IDs, Adressen, Einladungen oder Geheimnisse. Der GhostNode-Bot importiert es mit Vorschau; Verwaltungsrechte werden gekennzeichnet. Altersbeschränkte (🔞) Layouts können nur Konten mit Verified 18+ einreichen und sehen. <a href="https://github.com/ghostnode-labs/ghostenode/blob/main/docs/discord-layout-v1.md" target="_blank" rel="noopener">Format</a></p>
+                <label><span data-for="scene">Szenen-Text einfügen</span><span data-for="automation" hidden>JSON einfügen</span><span data-for="discord-layout" hidden>Layout-JSON einfügen</span> <textarea name="json" rows="10" spellcheck="false" placeholder="NXSCENE1.…" data-ex-scene="" data-ex-automation="<?= e($exAuto) ?>" data-ex-discord-layout="<?= e($exLayout) ?>"></textarea></label>
                 <label>… oder Datei (.nxscene / .json, max. 256 KB) <input type="file" name="file" accept=".nxscene,.json,application/json,text/plain"></label>
                 <div class="row">
                     <label data-for="scene">Kategorie <select name="category"><?php foreach (MKT_SCENE_CATS as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select></label>
@@ -425,7 +445,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
                     <?php if ($myPkgs): ?><label>Aktualisieren <select name="update"><option value="">– neues Paket –</option><?php foreach ($myPkgs as $p): ?><option value="<?= e($p['slug']) ?>" data-k="<?= e($p['kind']) ?>"><?= e(MKT_TYPES[$p['kind']][0] . ' ' . $p['name']) ?></option><?php endforeach; ?></select></label><?php endif; ?>
                 </div>
                 <div class="mk-check" id="pkCheck" hidden aria-live="polite"></div>
-                <div class="mk-actions"><button type="button" class="btn" id="pkPreview">👁 Prüfen &amp; Vorschau</button><button class="btn btn-gold">Einreichen</button><button type="button" class="btn" id="pkExample" data-for="automation" hidden>Beispiel einfügen</button></div>
+                <div class="mk-actions"><button type="button" class="btn" id="pkPreview">👁 Prüfen &amp; Vorschau</button><button class="btn btn-gold">Einreichen</button><button type="button" class="btn" id="pkExample" data-for="automation discord-layout" hidden>Beispiel einfügen</button></div>
             </form>
             <?php endif; ?>
             <form class="mk-form" id="tmSubmit" data-form="theme"<?= $cfg['pkg_on'] ? ' hidden' : '' ?>>
@@ -520,12 +540,13 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
         post(api('report'), fd).then(d => { toast(d.msg); f.reset(); f.closest('details').open = false; }).catch(er => toast('⚠ ' + er.message)); }));
 
     // Einreichen: Typ wählen
+    const exKey = k => 'ex' + k.split('-').map(x => x[0].toUpperCase() + x.slice(1)).join('');
     $$('[data-kindsel]').forEach(b => b.addEventListener('click', () => {
         const k = b.dataset.kindsel; $$('[data-kindsel]').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
         $$('[data-form]').forEach(f => { f.hidden = !(f.dataset.form === k || (f.dataset.form === 'pkg' && k.startsWith('pkg-'))); });
         const pk = $('#pkSubmit');
-        if (pk && k.startsWith('pkg-')) { const kind = k.slice(4); if (pk.kind.value !== kind) { pk.kind.value = kind; pk.json.value = pk.json.dataset['ex' + kind[0].toUpperCase() + kind.slice(1)]; pk.json.placeholder = kind === 'scene' ? 'NXSCENE1.…' : '{ "format": "nexus-automation", … }'; }
-            $$('[data-for]', pk).forEach(p => { p.hidden = p.dataset.for !== kind; }); $('#pkCheck').hidden = true;
+        if (pk && k.startsWith('pkg-')) { const kind = k.slice(4); if (pk.kind.value !== kind) { pk.kind.value = kind; pk.json.value = pk.json.dataset[exKey(kind)]; pk.json.placeholder = kind === 'scene' ? 'NXSCENE1.…' : '{ "format": "' + (kind === 'automation' ? 'nexus-automation' : 'ghostnode-discord-layout') + '", … }'; }
+            $$('[data-for]', pk).forEach(p => { p.hidden = !p.dataset.for.split(' ').includes(kind); }); $('#pkCheck').hidden = true;
             if (pk.update) $$('option[data-k]', pk.update).forEach(o => { o.hidden = o.dataset.k !== kind; if (o.hidden && o.selected) pk.update.value = ''; }); }
     }));
     const pk = $('#pkSubmit');
@@ -533,7 +554,7 @@ $mkDate = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '';
         if (pk.update) $$('option[data-k]', pk.update).forEach(o => { o.hidden = o.dataset.k !== pk.kind.value; });
         const box = $('#pkCheck');
         const form = () => { const fd = new FormData(pk); if (pk.file.files.length) fd.set('json', ''); return fd; };
-        $('#pkExample').addEventListener('click', () => { pk.json.value = pk.json.dataset['ex' + pk.kind.value[0].toUpperCase() + pk.kind.value.slice(1)]; pk.file.value = ''; });
+        $('#pkExample').addEventListener('click', () => { pk.json.value = pk.json.dataset[exKey(pk.kind.value)]; pk.file.value = ''; });
         $('#pkPreview').addEventListener('click', () => post(api('pkg_check'), form()).then(d => {
             box.hidden = false; box.replaceChildren(); const h = document.createElement('b'); h.textContent = '✔ Gültig: ' + d.name + ' (' + Math.max(1, Math.round(d.size / 1024)) + ' KB)'; box.append(h);
             const ul = document.createElement('ul'); ul.className = 'mk-prev'; d.summary.forEach(l => { const li = document.createElement('li'); li.textContent = l; ul.append(li); }); box.append(ul);
