@@ -437,6 +437,9 @@ code.wrap { word-break: break-all; display: inline-block; }
 .vip-warnbox { margin-top: 12px; padding: 10px 12px; font-size: .82rem; color: var(--accent-gold); border: 1px solid rgba(243, 194, 98, .45); background: rgba(243, 194, 98, .07); }
 .vip-warnbox ul { margin: 6px 0 0 18px; padding: 0; }
 .vip-log td { font-size: .8rem; }
+.vip-assign { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.vip-assign input { min-height: 28px; min-width: 0; flex: 1 1 120px; }
+.vip-pending { border-color: var(--gold, #e0b84a); }
 @media (max-width: 900px) { .vip-sort { margin-left: 0; width: 100%; } }
 
 /* ===================== 9.0: 🔑 Lizenzen & Tags (inc/admin/lic_tab.php) – 4er-Raster, Kontrast ≥ 4,5:1 ===================== */

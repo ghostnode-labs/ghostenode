@@ -17,7 +17,7 @@
 require_once __DIR__ . '/../core/crypto.php';
 require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over (Bremse je IP)
 
-const VIP_SCHEMA = '3';
+const VIP_SCHEMA = '4';
 /** Sortierung der Einträge je Liste (in der Welt und im Admin) */
 const VIP_SORTS = ['group' => 'Gruppe, dann Name', 'name' => 'Name A–Z', 'new' => 'Neueste zuerst', 'old' => 'Am längsten dabei zuerst', 'expires' => 'Läuft bald ab zuerst', 'manual' => 'Eigene Reihenfolge'];
 const VIP_RATE = 60;          // Abrufe von vip.php je Minute und IP
@@ -58,6 +58,9 @@ function vip_schema(): void {
     if (!in_array('board_bg', db_columns($db, 'vip_lists'), true)) $db->exec("ALTER TABLE vip_lists ADD COLUMN board_bg TEXT NOT NULL DEFAULT '" . VIP_BOARD_BG . "'");
     $db->exec("CREATE TABLE IF NOT EXISTS vip_styles (list_id INTEGER NOT NULL, grp TEXT NOT NULL, color TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', anim TEXT NOT NULL DEFAULT 'none',
         updated INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (list_id, grp))");
+    // Migration 4 (Ko-fi-Zuordnung): gemerkte Zuordnung Ko-fi-Unterstützer → VRChat-Name (Schlüssel = Hash der E-Mail bzw. normalisierter Ko-fi-Name, nie die E-Mail selbst)
+    $db->exec("CREATE TABLE IF NOT EXISTS vip_kofi_map (mkey TEXT PRIMARY KEY, kofi_name TEXT NOT NULL DEFAULT '', vrc_name TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0)");
+    if (!in_array('kkey', db_columns($db, 'vip_entries'), true)) $db->exec("ALTER TABLE vip_entries ADD COLUMN kkey TEXT NOT NULL DEFAULT ''");
     set_setting('vip_schema', VIP_SCHEMA);
 }
 
@@ -436,13 +439,122 @@ function vip_secret_set(string $which, string $value): void {
 
 // ---------- Ko-fi-Webhook ----------
 
-/** Name aus der Nachricht („vrc: Name“, „VRChat = Name“) – sonst null */
+/** Wörter, die nie als VRChat-Name gelten (Dank, Gruß, Lob …) – nur für die Erkennung ohne ausdrückliches „vrc:“ */
+const VIP_KOFI_STOP = ['thanks', 'thank', 'thx', 'ty', 'you', 'danke', 'dankeschön', 'vielen', 'love', 'hi', 'hello', 'hallo', 'hey', 'nice', 'great', 'awesome', 'cool', 'lol', 'please', 'bitte',
+    'keep', 'it', 'up', 'amazing', 'good', 'luck', 'best', 'wow', 'gg', 'enjoy', 'support', 'supporting', 'coffee', 'cheers', 'gracias', 'merci', 'vrc', 'vrchat', 'kofi', 'ko-fi', 'welcome',
+    'yes', 'no', 'ja', 'nein', 'ok', 'okay', 'happy', 'congrats', 'big', 'fan', 'for', 'your', 'work', 'the', 'and', 'und', 'from', 'name', 'friend', 'anonymous', 'anonym', 'tip', 'donation'];
+/** Rohtext eines Namenskandidaten säubern: Anführungszeichen/@ weg, Satzende abschneiden, Dank-Anhang abschneiden → Name oder '' */
+function vip_kofi_pick(string $raw, bool $strict): string {
+    $n = trim($raw);
+    if (!$strict) $n = preg_replace('/\s+(?:and|und|&|thanks?|thank\s+you|danke|please|bitte|btw|lg|ps)\b.*$/iu', '', $n) ?? '';
+    $n = trim($n, " \t\"'`´“”„‚‘’«»*_~<>");
+    $n = ltrim($n, '@');
+    $n = preg_replace('/[.!?…]+$/u', '', $n) ?? '';
+    $n = vip_clean_name($n);
+    if ($n === '' || mb_strlen($n) > 64 || preg_match('~https?://|www\.|[\w.+-]+@[\w-]+\.~iu', $n)) return '';
+    $words = preg_split('/\s+/u', mb_strtolower($n)) ?: [];
+    if (count($words) === 1 && in_array($words[0], VIP_KOFI_STOP, true)) return '';
+    if ($strict) {
+        if (mb_strlen($n) < 2 || mb_strlen($n) > 32 || count($words) > 2) return '';
+        foreach ($words as $w) if (in_array($w, VIP_KOFI_STOP, true)) return '';
+    }
+    return $n;
+}
+/**
+ * VRChat-Name aus der Ko-fi-Nachricht – sonst null. Erkannt: „vrc: X“, „vrchat: X“, „VRC X“ (am Zeilenanfang), „VRChat - X“, „VRChat name is X“,
+ * „mein VRChat(-Name) ist X“, „in vrc: X“, „@X“ (nur wenn die Nachricht vrc/vrchat nennt) und eine Nachricht, die nur aus einem Namen besteht.
+ */
 function vip_kofi_vrc_name(string $msg): ?string {
-    if (preg_match('/(?:^|[\s(\[])(?:vrc|vrchat)\s*(?:name)?\s*[:=]\s*([^\r\n,;|()\[\]]{1,64})/iu', $msg, $m)) {
-        $n = vip_clean_name($m[1]);
+    $msg = trim($msg);
+    if ($msg === '') return null;
+    $kw = '(?:vrc|vrchat)(?:[\s_-]*(?:display\s*|anzeige\s*|user\s*)?-?name)?(?:\s*\([^)]{1,12}\))?';
+    $stop = '[^\r\n,;|()\[\]]{1,80}';
+    // 1) mit Trenner (:, =, -, –, —, „is/ist“) – überall in der Nachricht
+    if (preg_match('/(?:^|[^\pL\pN_])' . $kw . '\s*(?:(?:[:=\x{2013}\x{2014}-]|\bis\b|\bist\b)\s*)+(' . $stop . ')/iu', $msg, $m)) {
+        $n = vip_kofi_pick($m[1], false);
+        if ($n !== '') return $n;
+    }
+    // 2) „VRC X“ ohne Trenner: nur am Zeilenanfang, Rest der Zeile muss wie ein Name aussehen
+    if (preg_match('/^\s*' . $kw . '\s+(' . $stop . ')$/imu', $msg, $m)) {
+        $n = vip_kofi_pick($m[1], true);
+        if ($n !== '') return $n;
+    }
+    // 3) „@Name“ – nur zusammen mit vrc/vrchat in der Nachricht
+    if (preg_match('/(?:^|[^\pL\pN_])(?:vrc|vrchat)(?![\pL\pN])/iu', $msg) && preg_match('/(?:^|[^\pL\pN_.@])@([\pL\pN_][\pL\pN_.-]{1,31})/u', $msg, $m)) {
+        $n = vip_kofi_pick(rtrim($m[1], '.-'), true);
+        if ($n !== '') return $n;
+    }
+    // 4) die ganze Nachricht ist nur ein Name
+    $one = trim($msg, "\"'`@ ");
+    if (mb_strlen($msg) <= 34 && !preg_match('/[\r\n]/u', $msg) && preg_match('/^[\pL\pN_][\pL\pN _.-]{1,32}$/u', $one) && !preg_match('/\.\s|\.$|-$/u', $one)) {
+        $n = vip_kofi_pick($msg, true);
         if ($n !== '') return $n;
     }
     return null;
+}
+
+// ---------- Ko-fi → VRChat-Name merken ----------
+
+/** Schlüssel eines Ko-fi-Unterstützers: Hash der E-Mail (HMAC mit Seiten-Schlüssel, nie die E-Mail selbst) – sonst normalisierter Ko-fi-Name; '' = unbekannt */
+function vip_kofi_key(array $j): string {
+    $mail = strtolower(trim((string)($j['email'] ?? '')));
+    if ($mail !== '' && strlen($mail) <= 254 && str_contains($mail, '@')) return 'e:' . hash_hmac('sha256', $mail, crypto_key('vip'));
+    $nk = vip_nkey((string)($j['from_name'] ?? ''));
+    return ($nk === '' || $nk === 'ko-fi supporter') ? '' : 'n:' . $nk;
+}
+function vip_kofi_map_get(string $key): ?string {
+    if ($key === '') return null;
+    vip_schema();
+    $st = vip_db()->prepare('SELECT vrc_name FROM vip_kofi_map WHERE mkey = ?');
+    $st->execute([$key]);
+    $v = $st->fetchColumn();
+    return is_string($v) && $v !== '' ? $v : null;
+}
+function vip_kofi_map_set(string $key, string $kofi_name, string $vrc): void {
+    $vrc = vip_clean_name($vrc);
+    if ($key === '' || $vrc === '') throw new InvalidArgumentException('Ko-fi-Zuordnung braucht einen Namen.');
+    vip_schema();
+    $db = vip_db();
+    $db->prepare('DELETE FROM vip_kofi_map WHERE mkey = ?')->execute([$key]);
+    $db->prepare('INSERT INTO vip_kofi_map (mkey, kofi_name, vrc_name, created) VALUES (?, ?, ?, ?)')->execute([$key, mb_substr(vip_clean_name($kofi_name), 0, 64), $vrc, time()]);
+}
+function vip_kofi_map_delete(string $key): void { vip_schema(); vip_db()->prepare('DELETE FROM vip_kofi_map WHERE mkey = ?')->execute([$key]); }
+function vip_kofi_map_list(): array {
+    vip_schema();
+    return vip_db()->query('SELECT mkey, kofi_name, vrc_name, created FROM vip_kofi_map ORDER BY created DESC, mkey')->fetchAll(PDO::FETCH_ASSOC);
+}
+/** Admin hat einen Ko-fi-Eintrag umbenannt → Zuordnung merken (Ko-fi-Schlüssel steht am Eintrag) */
+function vip_kofi_learn_rename(array $old, string $new_name): bool {
+    $new = vip_clean_name($new_name);
+    if ($new === '' || ($old['source'] ?? '') !== 'kofi' || (string)($old['kkey'] ?? '') === '' || vip_nkey($new) === vip_nkey((string)$old['name'])) return false;
+    vip_kofi_map_set((string)$old['kkey'], (string)$old['name'], $new);
+    return true;
+}
+/** Von Hand angelegter Eintrag mit Notiz „Ko-fi: Name“ → Zuordnung nach Ko-fi-Name merken */
+function vip_kofi_learn_note(string $note, string $vrc_name): bool {
+    if (!preg_match('/ko-?fi(?:[\s-]*name)?\s*[:=]\s*([^·|;\r\n]{1,64})/iu', $note, $m)) return false;
+    $k = vip_clean_name($m[1]);
+    $nk = vip_nkey($k);
+    if ($nk === '' || $nk === 'ko-fi supporter' || $nk === vip_nkey($vrc_name)) return false;
+    vip_kofi_map_set('n:' . $nk, $k, $vrc_name);
+    return true;
+}
+/** Eintrag aus dem Protokoll einem VRChat-Namen zuordnen: merkt die Zuordnung und benennt einen vorhandenen Eintrag mit dem Ko-fi-Namen um → Anzahl umbenannter Einträge */
+function vip_kofi_assign(string $key, string $kofi_name, string $vrc): int {
+    $vrc = vip_clean_name($vrc);
+    if ($key === '' || $vrc === '') throw new InvalidArgumentException('Bitte einen VRChat-Namen angeben.');
+    vip_kofi_map_set($key, $kofi_name, $vrc);
+    $db = vip_db();
+    $st = $db->prepare("SELECT id, list_id FROM vip_entries WHERE source = 'kofi' AND (kkey = ? OR (kkey = '' AND nkey = ?))");
+    $st->execute([$key, vip_nkey($kofi_name)]);
+    $n = 0;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $e = vip_entry((int)$r['id']);
+        if (!$e || vip_nkey((string)$e['name']) === vip_nkey($vrc)) continue;
+        try { vip_entry_save((int)$e['list_id'], ['id' => (int)$e['id'], 'name' => $vrc, 'grp' => $e['grp'], 'note' => $e['note'], 'expires' => (int)$e['expires'], 'status' => $e['status'], 'source' => 'kofi']); $n++; }
+        catch (InvalidArgumentException $x) { /* Zielname gibt es schon auf der Liste – Eintrag bleibt */ }
+    }
+    return $n;
 }
 function vip_kofi_cfg(): array {
     return ['list' => (int)setting('vip_kofi_list', '0'), 'review' => setting('vip_kofi_review', '0') === '1', 'grp' => vip_clean_grp(setting('vip_kofi_group', 'KOFI'), 'KOFI'),
@@ -486,15 +598,44 @@ function vip_kofi_body(array $post, string $raw): string {
 function vip_kofi_log(int $code, string $msg, string $data = ''): void {
     $j = json_decode($data, true);
     $j = is_array($j) ? $j : [];
-    $name = $code === 200 && isset($j['from_name']) ? (vip_kofi_vrc_name((string)($j['message'] ?? '')) ?? vip_clean_name((string)$j['from_name'])) : '';
+    $last = $GLOBALS['__vip_kofi_last'] ?? null;
+    unset($GLOBALS['__vip_kofi_last']);
+    $own = is_array($last) && $code === 200 && $last['mid'] !== '' && $last['mid'] === (string)($j['message_id'] ?? '');
+    $name = $own ? (string)$last['name'] : ($code === 200 && isset($j['from_name']) ? (vip_kofi_vrc_name((string)($j['message'] ?? '')) ?? vip_clean_name((string)$j['from_name'])) : '');
     $log = json_decode(setting('vip_kofi_log', '[]'), true);
     $log = is_array($log) ? $log : [];
-    array_unshift($log, ['t' => time(), 'c' => $code, 'm' => mb_substr($msg, 0, 80), 'y' => mb_substr(vip_clean_name((string)($j['type'] ?? '')), 0, 30), 'n' => mb_substr($name, 0, 64)]);
+    $row = ['t' => time(), 'c' => $code, 'm' => mb_substr($msg, 0, 80), 'y' => mb_substr(vip_clean_name((string)($j['type'] ?? '')), 0, 30), 'n' => mb_substr($name, 0, 64)];
+    // Herkunft des Namens (msg/map/kofi), Hash-Schlüssel (kein Klartext der E-Mail) und Ko-fi-Name – für „Name zuordnen“; p = wartet auf Prüfung
+    if ($own) $row += ['s' => (string)$last['src'], 'k' => (string)$last['key'], 'f' => (string)$last['fname'], 'p' => !empty($last['pending']) ? 1 : 0];
+    array_unshift($log, $row);
     set_setting('vip_kofi_log', json_encode(array_slice($log, 0, 25), JSON_UNESCAPED_UNICODE));
 }
 function vip_kofi_log_list(): array {
     $l = json_decode(setting('vip_kofi_log', '[]'), true);
     return is_array($l) ? $l : [];
+}
+/** Ergebnis einer Zustellung in verständlichem Deutsch → [Text, Stufe ok|warn|bad, Hinweis] */
+function vip_kofi_status(array $x): array {
+    $c = (int)($x['c'] ?? 0);
+    $m = (string)($x['m'] ?? '');
+    if ($c === 401) return ['falsches Token', 'bad', 'Das Verification Token in Ko-fi und hier ist verschieden – in Ko-fi unter API/Webhooks → Advanced neu kopieren und oben einfügen.'];
+    if ($c === 503) return ['Ko-fi nicht eingerichtet', 'bad', 'Oben erst das Verification Token eintragen.'];
+    if ($c === 429) return ['zu viele Anfragen', 'warn', 'Kurz warten; Ko-fi stellt später erneut zu.'];
+    if ($c >= 500) return ['Serverfehler', 'bad', 'Ko-fi versucht es erneut; bleibt es so, ins Server-Log schauen.'];
+    if ($c >= 400) return ['ungültige Zustellung', 'warn', 'Die Daten kamen nicht von Ko-fi oder waren unvollständig.'];
+    if (str_starts_with($m, 'Art ignoriert')) return ['Art ignoriert', 'warn', 'Diese Art ist oben nicht angehakt – anhaken, wenn sie übernommen werden soll.'];
+    if (str_starts_with($m, 'Keine Ko-fi-Liste')) return ['keine Liste', 'bad', 'Oben „Neue Unterstützer landen in“ wählen – sonst geht nichts in eine Liste.'];
+    if (str_starts_with($m, 'Schon verarbeitet')) return ['doppelt zugestellt', 'ok', 'Ko-fi hat dieselbe Zahlung zweimal geschickt – nichts zu tun.'];
+    if ($m === 'Kein Name.') return ['kein Name', 'warn', 'Anonyme Unterstützung ohne Namen – bei Bedarf von Hand eintragen.'];
+    if (str_starts_with($m, 'Selbsttest')) return ['Selbsttest', 'ok', ''];
+    if (!empty($x['p'])) return ['wartet auf Prüfung (privat oder „erst prüfen“)', 'warn', 'Unten bei „Wartet auf Prüfung“ mit „✔ Freigeben“ übernehmen.'];
+    if (($x['s'] ?? '') === 'kofi') return ['ok – mit Ko-fi-Namen eingetragen', 'ok', 'Kein „vrc: Name“ in der Nachricht gefunden. Stimmt der Name nicht, mit „Name zuordnen“ den VRChat-Namen festlegen.'];
+    return ['ok', 'ok', ''];
+}
+/** Einträge, die auf Freigabe warten (alle Listen) – für die Ko-fi-Übersicht */
+function vip_kofi_pending(): array {
+    vip_schema();
+    return vip_db()->query("SELECT e.id, e.name, e.note, e.created, l.title AS list_title FROM vip_entries e JOIN vip_lists l ON l.id = e.list_id WHERE e.status = 'pending' ORDER BY e.updated DESC, e.id DESC")->fetchAll(PDO::FETCH_ASSOC);
 }
 /** Was fehlt, damit Ko-fi-Zustellungen in einer Liste landen? → Liste von Hinweisen (leer = alles eingerichtet) */
 function vip_kofi_problems(): array {
@@ -581,7 +722,11 @@ function vip_kofi_apply(array $j): array {
     $list = $c['list'] > 0 ? vip_list($c['list']) : null;
     if (!$list) return [200, 'Keine Ko-fi-Liste gewählt.'];
     $vrc = vip_kofi_vrc_name((string)($j['message'] ?? ''));
-    $name = $vrc ?? vip_clean_name((string)($j['from_name'] ?? ''));
+    $kkey = vip_kofi_key($j);
+    $mapped = $vrc === null ? vip_kofi_map_get($kkey) : null;
+    $name = $vrc ?? $mapped ?? vip_clean_name((string)($j['from_name'] ?? ''));
+    $GLOBALS['__vip_kofi_last'] = ['mid' => (string)($j['message_id'] ?? ''), 'name' => $name, 'src' => $vrc !== null ? 'msg' : ($mapped !== null ? 'map' : 'kofi'), 'key' => $kkey,
+        'fname' => mb_substr(vip_clean_name((string)($j['from_name'] ?? '')), 0, 64), 'pending' => false];
     if ($name === '' || vip_nkey($name) === 'ko-fi supporter') return [200, 'Kein Name.'];
     $sub = $type === 'Subscription' || !empty($j['is_subscription_payment']);
     $st = $db->prepare('SELECT * FROM vip_entries WHERE list_id = ? AND nkey = ?');
@@ -595,9 +740,11 @@ function vip_kofi_apply(array $j): array {
     $tier = mb_substr(vip_clean_name((string)($j['tier_name'] ?? '')), 0, 40);
     $private = array_key_exists('is_public', $j) && empty($j['is_public']);
     $status = $old ? (string)$old['status'] : (($c['review'] || $private) ? 'pending' : 'ok');
-    $note = 'Ko-fi ' . ($sub ? 'Abo' : $type) . ($tier !== '' ? ' · ' . $tier : '') . ' · ' . date('d.m.Y') . ($vrc !== null ? ' · Name aus Nachricht' : '') . ($private && !$old ? ' · privat – bitte prüfen' : '');
+    $note = 'Ko-fi ' . ($sub ? 'Abo' : $type) . ($tier !== '' ? ' · ' . $tier : '') . ' · ' . date('d.m.Y') . ($vrc !== null ? ' · Name aus Nachricht' : ($mapped !== null ? ' · Name aus Zuordnung' : '')) . ($private && !$old ? ' · privat – bitte prüfen' : '');
     vip_entry_save((int)$list['id'], ['id' => $old ? (int)$old['id'] : 0, 'name' => $name, 'grp' => $old ? (string)$old['grp'] : $c['grp'], 'note' => $note,
         'expires' => $exp, 'status' => $status, 'source' => 'kofi']);
+    if ($kkey !== '') $db->prepare("UPDATE vip_entries SET kkey = ? WHERE list_id = ? AND nkey = ? AND source = 'kofi'")->execute([$kkey, (int)$list['id'], vip_nkey($name)]);
+    $GLOBALS['__vip_kofi_last']['pending'] = $status === 'pending';
     audit('VIP-Liste: Ko-fi', $name . ' → ' . $list['slug'] . ($status === 'pending' ? ' (wartet auf Prüfung)' : ''), 'info', ['id' => null, 'username' => 'ko-fi']);
     return [200, 'OK'];
 }
