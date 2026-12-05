@@ -36,7 +36,7 @@ const BK_MAX_AGE = 129600;        // 36 h: danach gilt das letzte Server-Backup 
 const BK_WEB_MAX_AGE = 691200;    // 8 Tage: Webseiten-Backup ohne Server-Agent
 const BK_ARCHIVE_RX = '/^ghostnode-[A-Za-z0-9_.-]{1,80}\.tar(\.age)?$/';
 /** bekannte Hooks in /etc/ghostnode/backup.d (Name der Datei ohne .sh) */
-const BK_HOOK_LABELS = ['mastodon' => 'Mastodon', 'mailcow' => 'Mailcow (Mail)', 'pelican' => 'Gameserver-Panel (Pelican)', 'sylvan' => 'Sylvan Club (Forum)', 'mailprog' => 'Mail-Programme (Dovecot)'];
+const BK_HOOK_LABELS = ['mastodon' => 'Mastodon', 'mailcow' => 'Mailcow (Mail)', 'pelican' => 'Gameserver-Panel (Pelican)', 'sylvan' => 'Sylvan Club (Forum)', 'mailprog' => 'Mail-Programme (Dovecot)', 'dns' => 'Eigene Nameserver (DNS)'];
 /** immer enthalten (ghostnode-backup selbst) */
 const BK_BASE_PARTS = ['Webseite: Datenbank, data/, uploads/', 'Discord-Bot: Daten', 'Mumble', 'Einstellungen (/etc/ghostnode)'];
 
