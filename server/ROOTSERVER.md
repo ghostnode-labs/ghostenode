@@ -266,6 +266,43 @@ Danach die benötigten Teile auf den (neuen) Server kopieren – z. B. mit `… 
 |---|---|---|
 | rclone (github.com/rclone/rclone, offizielle Release-ZIP) | 1.76.0 (`RCLONE_VERSION`) | MIT – eigenständiges Programm, unverändert; das Script lädt und startet es nur |
 
+## Zusatzspeicher: Storage Box für große Daten (optional, `ghostnode speicher`)
+
+Große, wiederherstellbare oder reine Download-Daten („Bereiche“) können auf eine Hetzner Storage Box ausgelagert werden. Der Server hängt sie per **rclone mount** (dieselbe fest eingetragene rclone-Version wie die Cloud-Kopie, MIT-Lizenz; `fuse3` aus dem System) am ursprünglichen Pfad ein – die Dienste merken davon nichts.
+
+| Bereich | Pfad | Dienst, der beim Umzug kurz anhält |
+|---|---|---|
+| `fdroid` | `<Webseite>/fdroid` (APKs der F-Droid-Paketquelle) | – |
+| `mastodon-medien` | `/var/lib/ghostnode-mastodon/system` (Uploads + Medien-Zwischenspeicher) | `ghostnode-mastodon` |
+| `pelican-backups` | Wings `backup_directory` (Vorgabe `/var/lib/pelican/backups`) | `pelican-wings` |
+
+**Nie ausgelagert:** Datenbanken, Mail (Mailcow/Dovecot), `/var/backups/ghostnode` (Backups haben ihre eigene Cloud-Kopie), System- und Einstellungsordner.
+
+```bash
+ghostnode speicher einrichten --host=u735194-sub2.your-storagebox.de --user=u735194-sub2   # eigener Sub-Account, Port 23
+ghostnode speicher test                 # schreiben, lesen, löschen; legt die Kennung der Box an
+ghostnode speicher an                   # ganze Box unter /mnt/ghostnode-speicher (nur root)
+ghostnode speicher bereich liste        # Bereiche mit Zustand und Größe
+ghostnode speicher bereich an fdroid    # auslagern (fragt j/N; --ja ohne Rückfrage, --lokal-behalten, --hintergrund)
+ghostnode speicher bereich an alle      # alle vorhandenen Bereiche: Tabelle (Größe, frei, Dauer), dann einer nach dem anderen
+ghostnode speicher bereich aus NAME|alle  # zurück auf die lokale Platte
+ghostnode speicher status | aus [--trotzdem] | entfernen
+```
+
+**Schritte bei Hetzner** (Hetzner Console → Storage Box):
+1. **Eigenen Sub-Account** anlegen (z. B. `u735194-sub2`) – **nicht** den Sub-Account der Backups (`ghostnode cloud`) und nicht das Hauptkonto (das sieht alle Sub-Account-Ordner). Das Script lehnt beides ab, wenn ein Backup-Ziel auf derselben Box liegt: Ein Fehler oder Schadprogramm am Zusatzspeicher darf die Backups nie erreichen.
+2. Beim Sub-Account **„SSH-Unterstützung“** und **„Externe Erreichbarkeit“** einschalten.
+3. `ghostnode speicher einrichten …` erzeugt einen eigenen ed25519-Schlüssel (`/etc/ghostnode/speicher/`, 0700/0600, nur root), holt den Host-Schlüssel (`ssh-keyscan`, Fingerabdruck wird angezeigt – mit der Console vergleichen) und zeigt den **öffentlichen** Schlüssel. Ihn beim Sub-Account unter „SSH-Schlüssel“ eintragen (oder per SFTP in `.ssh/authorized_keys`).
+4. `ghostnode speicher test`, dann `ghostnode speicher an`, dann Bereiche auslagern.
+
+**So läuft ein Umzug:** Dienst anhalten → `rclone copy` → `rclone check` (Größe + Prüfsumme) → umschalten (Original-Ordner wird zum leeren Einhängepunkt, `ghostnode-speicher-<bereich>.service` hängt den Bereich mit Besitzer/Rechten des Ordners ein) → Dateizahl über den Mount vergleichen → Dienst starten → lokale Kopie löschen. Jeder Fehler vorher rollt zurück (lokal bleibt alles, die Teilkopie auf der Box wird entfernt). `bereich aus` holt die Daten zurück und verschiebt die Kopie auf der Box nach `alt/<bereich>-<zeit>` (löschen, wenn alles läuft).
+
+**Wenn die Box nicht erreichbar ist:** Der leere Ordner unter dem Einhängepunkt ist `chmod 000` + `chattr +i` – kein Dienst (auch root nicht) schreibt dann versehentlich auf die lokale Platte. Der Wächter hängt alle 5 Minuten neu ein und startet abhängige Dienste neu, `ghostnode check` warnt (auch ab 90 % belegt), die F-Droid-Seite zeigt „Zusatzspeicher nicht erreichbar“.
+
+**Backup:** Die **Inhalte** der Bereiche sind nicht im täglichen Backup (groß, wiederherstellbar). Einstellungen und Schlüssel liegen in `/etc/ghostnode/speicher` und sind damit im (verschlüsselten) Backup; dazu eine Liste der ausgelagerten Bereiche.
+
+**Zentrale:** 💾 Backup & Speicher → „🗄 Zusatzspeicher“ – Zustand, Platz, Bereiche; Auslagern/Zurückholen (auch „Alle Bereiche auslagern“, Bestätigung mit ALLE) nur für Superuser mit Passwort + 2FA, läuft im Hintergrund.
+
 ## Mastodon (optional)
 
 Eigener Mastodon-Server auf **`social.<domain>`** (eigene Subdomain, weil die Hauptdomain schon das ActivityPub/WebFinger der Webseite beantwortet – `ap.php`, `/.well-known/webfinger`). Ohne den Befehl ändert sich auf dem Server nichts.

@@ -444,7 +444,7 @@ grep -q "ProtectProc=invisible" "$SCRIPT" && grep -q 'write_unit ghostnode-bot .
 # 9.6: jeder Befehl mit Unterbefehl muss am Options-Parser vorbeikommen (vorher: „Unbekannte Option: status“ bei avatare/bann)
 if command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
     for c in "avatare status" "avatar sync" "profilbilder status" "bann status" "banne sync" "socialapi status" "social-api status" "webcache reddit vrchat neu" \
-             "admin-geraet liste" "admin-geraete liste" "mailcow status" "cloud ziele" "cloud test 1" "cloud jetzt 1" "cloud an 1" "cloud aus 1" "mastodon sperrliste status" "firewall status" "fdroid status" "instagram status" "postfach status" "mail check" "pelican status" "sso status" "versionen pruefen --leise" "versions liste" "versionen update mastodon --ja" "mcp status" "mcp token neu test --nur-lesen"; do
+             "admin-geraet liste" "admin-geraete liste" "mailcow status" "cloud ziele" "cloud test 1" "cloud jetzt 1" "cloud an 1" "cloud aus 1" "mastodon sperrliste status" "firewall status" "fdroid status" "instagram status" "postfach status" "mail check" "pelican status" "sso status" "versionen pruefen --leise" "versions liste" "versionen update mastodon --ja" "mcp status" "mcp token neu test --nur-lesen" "speicher status" "speicher bereich an alle --ja"; do
         o=$(cd / && runuser -u nobody -- bash "$SCRIPT" $c 2>&1 | head -n 3)
         case "$o" in *"Unbekannte Option"*) t 0 "Parser lässt „ghostnode $c“ nicht durch" ;; *) t 1 "" ;; esac
     done
@@ -509,4 +509,6 @@ bash "$HERE/dns_root_test.sh" < /dev/null; DNR=$?
 bash "$HERE/superuser_root_test.sh"; SUR=$?
 # 🔐 Freigabe-Anfragen (Block „gn-freigabe“ + Agent approval_check): echte P-256-Signaturen, Liste nur root (0700/0600), einmalig, Ablauf
 bash "$HERE/freigabe_root_test.sh" < /dev/null; FGR=$?
-[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ]
+# 🗄 Zusatzspeicher (Block „gn-speicher“: nie derselbe Zugang wie die Backups, Schlüssel 0600, kopieren + prüfen + umschalten mit Rücknahme, fail closed)
+bash "$HERE/speicher_root_test.sh" < /dev/null; SPR=$?
+[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ]

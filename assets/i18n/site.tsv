@@ -1698,3 +1698,15 @@ Neue Zugänge brauchen immer die Bestätigung oben (Kennwort + 2FA, 5 Minuten).	
 Erst oben bestätigen	Confirm above first	Confirmer d’abord ci-dessus	まず上で確認してください
 Backup-Wächter	Backup watchdog	Surveillance des sauvegardes	バックアップ監視
 noch keine	none yet	aucune pour l’instant	まだありません
+// 🗄 Zusatzspeicher (inc/admin/speicher_card.php, fdroid.php)
+Zusatzspeicher	Extra storage	Stockage supplémentaire	追加ストレージ
+🗄 Zusatzspeicher	🗄 Extra storage	🗄 Stockage supplémentaire	🗄 追加ストレージ
+Backup & Speicher	Backup & storage	Sauvegarde et stockage	バックアップとストレージ
+Auslagern	Move out	Externaliser	移動する
+Alle Bereiche auslagern	Move out all areas	Externaliser toutes les zones	すべての領域を移動
+Ordner auf der Box	Folder on the box	Dossier sur la box	ボックス上のフォルダー
+Letzter Umzug	Last move	Dernier déplacement	前回の移動
+Zusatzspeicher nicht erreichbar	Extra storage unreachable	Stockage supplémentaire injoignable	追加ストレージに接続できません
+🔌 Verbindung testen	🔌 Test connection	🔌 Tester la connexion	🔌 接続をテスト
+✔ ausgelagert	✔ moved out	✔ externalisé	✔ 移動済み
+● lokal	● local	● local	● ローカル

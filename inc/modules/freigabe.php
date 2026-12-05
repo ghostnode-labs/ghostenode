@@ -44,6 +44,7 @@ const FG_LABELS = [
     'cloud_edit' => 'Cloud-Ziel ändern', 'cloud_remove' => 'Cloud-Ziel entfernen', 'cloud_add' => 'Cloud-Ziel anlegen', 'cloud_wipe' => 'Alle Cloud-Zugänge löschen',
     'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'Superuser ernennen', 'superuser_del' => 'Superuser entfernen',
     'age_grant' => '🔞 Verified 18+ manuell vergeben (Besitzerin)',
+    'speicher_test' => 'Zusatzspeicher testen', 'speicher_bereich' => 'Zusatzspeicher: Bereich auslagern/zurückholen',
 ];
 
 function fg_now(): int { return (int)($GLOBALS['__adm_now'] ?? time()); }

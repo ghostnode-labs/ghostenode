@@ -22,6 +22,7 @@ const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Web
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/cloud_card.php';
+require_once __DIR__ . '/speicher_card.php';   // 🗄 Zusatzspeicher (Aufträge speicher_test/speicher_bereich, Anzeige im Bereich 💾 Backup & Speicher)
 require_once __DIR__ . '/versionen_card.php';   // 🔄 Updates (ghostnode versionen, Block „gn-versionen“)
 require_once __DIR__ . '/fdroid_card.php';
 require_once __DIR__ . '/mail_card.php';
@@ -64,6 +65,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'fw_open': case 'fw_close': case 'fw_pelican': return sv_fw_arg_ok($action, $arg);   // 9.8: Firewall
         case 'cloud_test': case 'cloud_upload': case 'cloud_toggle': case 'cloud_list': case 'cloud_edit': case 'cloud_remove': case 'cloud_add': case 'cloud_wipe':
             return sv_cloud_arg_ok($action, $arg, sv_cloud_names(sv_status()['cloud'] ?? null));   // 💾 Backup: nur gemeldete Ziele (neu: nur freie Namen)
+        case 'speicher_test': case 'speicher_bereich': return sv_speicher_arg_ok($action, $arg);   // 🗄 Zusatzspeicher (speicher_card.php)
         case 'backup_plan': return sv_backup_plan_ok($arg);   // 💾 „tage=N zeit=HH:MM“
         case 'superuser_add': case 'superuser_del': return sv_su_name_ok($arg);   // 👑 Benutzername (Agent + Root-Script prüfen gleich)
     }
@@ -113,7 +115,8 @@ function sv_needs_code(string $action, ?array $u = null): bool { return !sv_is_s
 const SV_SUPERUSER_ONLY = ['superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'cloud_add', 'cloud_wipe', 'pel_local_login', 'mstdn_local_login', 'fw_open',
     // 🌐 DNS: alles, was Zonen oder Einträge ändert (Web/Mail könnten umgeleitet werden) – Prüfen/Vorschau/Export dürfen auch normale Admins mit Server-Code
     'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import',
-    'dns_ext_add', 'dns_ext_del'];   // externe Sekundär-Nameserver (Zonenübertragung an fremde Server)
+    'dns_ext_add', 'dns_ext_del',   // externe Sekundär-Nameserver (Zonenübertragung an fremde Server)
+    'speicher_bereich'];   // 🗄 Zusatzspeicher: Bereiche auslagern/zurückholen (Daten ziehen um)
 function sv_superuser_only(string $action, string $arg = ''): bool {
     if (in_array($action, SV_SUPERUSER_ONLY, true)) return true;
     $p = explode(' ', trim($arg));
@@ -176,7 +179,7 @@ function sv_stepup_fields(array $u): string {
 
 /** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
 function sv_action_known(string $action): bool {
-    return isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    return isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
 }
 /**
  * Auftragsdatei für den Agent ablegen (atomar, nie für andere lesbar). $approval (🔐 Freigabe): ['rid', 'key', 'sig', 'exp', 'by'] – prüft der Agent

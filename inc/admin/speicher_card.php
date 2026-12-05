@@ -1,0 +1,141 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Zentrale → 💾 Backup & Speicher, Abschnitt „🗄 Zusatzspeicher“ (ghostnode speicher, Block „gn-speicher“ im Root-Script).
+ * Daten: status.json → „speicher“ (der Root-Agent liest /var/lib/ghostnode/speicher.json – ohne Schlüssel, ohne rclone.conf).
+ * Aufträge an den Root-Agent (wie alle Server-Aufträge über sv_request):
+ *   speicher_test     Verbindung prüfen – Superuser, normale Admins mit Server-Code
+ *   speicher_bereich  „NAME an|aus“ / „alle an“ – Daten ziehen um: NUR Superuser (Webseite: sv_superuser_only, Agent: SUPERUSER_ONLY),
+ *                     zusätzlich immer Passwort + 2FA; „alle“ nur mit eingetipptem ALLE. Der Agent startet den Umzug im Hintergrund.
+ * Einrichten (Zugang, SSH-Schlüssel) nur im Terminal: ghostnode speicher einrichten --host=… --user=…
+ * Eigene Umsetzung für GhostNode.
+ */
+const SV_SPEICHER_ACTIONS = ['speicher_test', 'speicher_bereich'];
+/** Bereiche, die das Root-Script kennt (gleiche Liste: SP_BEREICHE im Root-Script, special_action im Agent) */
+const SP_CARD_BEREICHE = ['fdroid', 'mastodon-medien', 'pelican-backups'];
+const SP_CARD_STALE = 900;   // Stand älter als 15 min (Wächter läuft alle 5 min) → Hinweis
+
+/** Argument eines Zusatzspeicher-Auftrags prüfen (wie im Agent) */
+function sv_speicher_arg_ok(string $action, string $arg): bool {
+    if ($action === 'speicher_test') return $arg === '';
+    if ($action !== 'speicher_bereich') return false;
+    if (!preg_match('/^([a-z][a-z0-9-]{1,30}) (an|aus)$/D', $arg, $m)) return false;
+    return in_array($m[1], SP_CARD_BEREICHE, true) || $m[1] === 'alle';
+}
+/** „speicher“ aus status.json säubern (nur bekannte Felder, Zahlen als int) oder null (alter Agent) */
+function sv_speicher_info(?array $s): ?array {
+    $sp = $s['speicher'] ?? null;
+    if (!is_array($sp)) return null;
+    if (empty($sp['configured'])) return ['configured' => false];
+    $int = fn($v) => is_int($v) && $v >= 0 ? $v : null;
+    $txt = fn($v, string $rx) => is_string($v) && preg_match($rx, $v) ? $v : '';
+    $out = ['configured' => true, 'on' => ($sp['on'] ?? false) === true, 'mounted' => ($sp['mounted'] ?? false) === true, 'time' => $int($sp['time'] ?? null) ?? 0,
+        'host' => $txt($sp['host'] ?? null, '/^[A-Za-z0-9.-]{1,253}$/'), 'user' => $txt($sp['user'] ?? null, '/^[A-Za-z0-9._-]{1,64}$/'), 'port' => $int($sp['port'] ?? null),
+        'dir' => $txt($sp['dir'] ?? null, '#^[A-Za-z0-9_./-]{1,120}$#'), 'cache' => $txt($sp['cache'] ?? null, '/^(writes|full)$/'),
+        'total' => $int($sp['total'] ?? null), 'used' => $int($sp['used'] ?? null), 'free' => $int($sp['free'] ?? null), 'warn_pct' => $int($sp['warn_pct'] ?? null) ?: 90, 'bereiche' => []];
+    foreach (array_slice((array)($sp['bereiche'] ?? []), 0, 20) as $b) {
+        if (!is_array($b) || !in_array($b['name'] ?? '', SP_CARD_BEREICHE, true)) continue;
+        $out['bereiche'][] = ['name' => $b['name'], 'label' => mb_substr((string)($b['label'] ?? ''), 0, 120), 'path' => $txt($b['path'] ?? null, '#^/[A-Za-z0-9._/-]{1,250}$#'),
+            'installed' => ($b['installed'] ?? false) === true, 'active' => ($b['active'] ?? false) === true, 'mounted' => ($b['mounted'] ?? false) === true,
+            'size' => $int($b['size'] ?? null), 'since' => $int($b['since'] ?? null) ?? 0];
+    }
+    $j = is_array($sp['job'] ?? null) ? $sp['job'] : [];
+    $out['job'] = ['time' => $int($j['time'] ?? null) ?? 0, 'state' => in_array($j['state'] ?? '', ['läuft', 'ok', 'Fehler'], true) ? $j['state'] : '', 'msg' => mb_substr((string)($j['msg'] ?? ''), 0, 200)];
+    return $out;
+}
+
+/** POST bk_speicher (do = test | an | aus | alle) → sv_request; Rechte, Server-Code und Agent-Ordner prüft sv_request, der Agent noch einmal selbst */
+function bk_speicher_post(array $in, string $otp): string {
+    $sp = sv_speicher_info(sv_status());
+    if (!$sp || empty($sp['configured'])) throw new InvalidArgumentException('Der Zusatzspeicher ist auf dem Server nicht eingerichtet (ghostnode speicher einrichten).');
+    $do = (string)($in['do'] ?? '');
+    if ($do === 'test') return sv_request('speicher_test', '', $otp);
+    if (!in_array($do, ['an', 'aus', 'alle'], true)) throw new InvalidArgumentException('Unbekannter Auftrag.');
+    if (!sv_is_superuser()) throw new InvalidArgumentException('Bereiche auslagern oder zurückholen dürfen nur Superuser – auch mit Server-Code nicht (als root: ghostnode superuser @name).');
+    if (($sp['job']['state'] ?? '') === 'läuft') throw new InvalidArgumentException('Es läuft schon ein Umzug – bitte warten, bis er fertig ist.');
+    if (!sv_stepup_ok()) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig, weil Daten umziehen.');
+    if ($do === 'alle') {
+        if ((string)($in['confirm'] ?? '') !== 'ALLE') throw new InvalidArgumentException('Zum Bestätigen ALLE eintippen.');
+        if (!$sp['on'] || !$sp['mounted']) throw new InvalidArgumentException('Der Zusatzspeicher ist nicht eingehängt – zuerst auf dem Server: ghostnode speicher an');
+        $msg = sv_request('speicher_bereich', 'alle an', $otp);
+        audit('Zusatzspeicher: alle Bereiche auslagern', '', 'security');
+        return $msg;
+    }
+    $name = (string)($in['bereich'] ?? '');
+    $b = null;
+    foreach ($sp['bereiche'] as $x) if ($x['name'] === $name) $b = $x;
+    if (!$b) { audit('Zusatzspeicher: Auftrag abgelehnt', 'unbekannter Bereich ' . mb_substr($name, 0, 40), 'security'); throw new InvalidArgumentException('Diesen Bereich gibt es nicht.'); }
+    if ($do === 'an' && $b['active']) return 'Bereich „' . $name . '“ ist schon ausgelagert.';
+    if ($do === 'an' && !$b['installed']) throw new InvalidArgumentException('Bereich „' . $name . '“ gibt es auf diesem Server nicht.');
+    if ($do === 'an' && (!$sp['on'] || !$sp['mounted'])) throw new InvalidArgumentException('Der Zusatzspeicher ist nicht eingehängt – zuerst auf dem Server: ghostnode speicher an');
+    if ($do === 'aus' && !$b['active']) return 'Bereich „' . $name . '“ ist nicht ausgelagert.';
+    $msg = sv_request('speicher_bereich', $name . ' ' . $do, $otp);
+    audit('Zusatzspeicher: Bereich ' . ($do === 'an' ? 'auslagern' : 'zurückholen'), $name, 'security');
+    return $msg;
+}
+
+/** Abschnitt „🗄 Zusatzspeicher“ (zwei Karten sz-m: Zustand + Bereiche) */
+function bk_speicher_section(?array $s, int $now): string {
+    $sp = sv_speicher_info($s);
+    $h = '<h2 class="bk-sec" id="zusatzspeicher">🗄 Zusatzspeicher</h2><div class="gna-grid nx-masonry">';
+    if (!$sp || empty($sp['configured'])) {
+        return $h . '<div class="panel sz-xl"><div class="panel-title"><span>// 🗄 Zusatzspeicher</span><span class="muted">● nicht eingerichtet</span></div>'
+            . '<p>Große, wiederherstellbare Daten (F-Droid-Downloads, Mastodon-Medien, Spielserver-Backups) können auf eine Storage Box ausgelagert werden – mit einem <b>eigenen</b> Sub-Account, nie mit dem Zugang der Backups.</p>'
+            . '<p class="muted small">Auf dem Server: <code>ghostnode speicher einrichten --host=uNNNNN-sub2.your-storagebox.de --user=uNNNNN-sub2</code>, dann <code>ghostnode speicher test</code> und <code>ghostnode speicher an</code> (server/ROOTSERVER.md → Zusatzspeicher).</p></div></div>';
+    }
+    [$act] = bk_can_act();
+    $su = sv_is_superuser() && $act;
+    $busy = ($sp['job']['state'] ?? '') === 'läuft';
+    $form = fn(string $do, string $label, string $extra = '', string $confirm = '') => '<form method="POST" class="bk-inline"' . ($confirm !== '' ? ' onsubmit="return confirm(' . e(json_encode($confirm, JSON_UNESCAPED_UNICODE)) . ')"' : '') . '>'
+        . '<input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_speicher"><input type="hidden" name="do" value="' . e($do) . '">' . $extra
+        . bk_otp_field($do === 'test' ? 'speicher_test' : 'speicher_bereich') . '<button class="btn btn-sm"' . ($busy && $do !== 'test' ? ' disabled' : '') . '>' . e($label) . '</button></form>';
+    // Karte 1: Zustand
+    $stale = $sp['time'] > 0 && $now - $sp['time'] > SP_CARD_STALE;
+    [$cls, $sym, $txt] = !$sp['on'] ? ['muted', '●', 'aus'] : ($sp['mounted'] ? ['sv-ok', '✔', 'eingehängt'] : ['sv-bad', '✖', 'nicht erreichbar']);
+    $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Zustand</span><span class="' . $cls . '" role="status"><span aria-hidden="true">' . $sym . '</span> ' . $txt . '</span></div>'
+        . '<div class="sv-k"><span>Zugang</span><b><code>' . e($sp['user'] . '@' . $sp['host'] . ($sp['port'] ? ':' . $sp['port'] : '')) . '</code></b></div>'
+        . '<div class="sv-k"><span>Ordner auf der Box</span><b><code>' . e($sp['dir']) . '</code></b></div>'
+        . '<div class="sv-k"><span>Cache</span><b>' . e($sp['cache'] === 'full' ? 'voll (Lesen + Schreiben, lokal begrenzt)' : 'nur Schreiben') . '</b></div>';
+    if ($sp['total']) {
+        $pct = $sp['used'] !== null ? $sp['used'] / max(1, $sp['total']) * 100 : 0;
+        $h .= '<div class="sv-k"><span>Platz</span><b>' . e(sv_bytes((float)$sp['used'])) . ' von ' . e(sv_bytes((float)$sp['total'])) . ' belegt · ' . e(sv_bytes((float)$sp['free'])) . ' frei</b></div>' . sv_bar($pct);
+        if ($pct >= $sp['warn_pct']) $h .= '<p class="sv-warn small" role="alert">▲ Die Storage Box ist zu ' . (int)$pct . ' % belegt – vergrößern oder Bereiche zurückholen.</p>';
+    } else $h .= '<div class="sv-k"><span>Platz</span><b>unbekannt</b></div>';
+    if ($sp['on'] && !$sp['mounted']) $h .= '<p class="sv-bad small" role="alert">✖ Die Box ist nicht eingehängt. Ausgelagerte Ordner sind dann leer und schreibgeschützt (es landet nichts versehentlich auf der lokalen Platte); der Wächter verbindet alle 5 Minuten neu. Auf dem Server: <code>ghostnode speicher status</code></p>';
+    if ($stale) $h .= '<p class="sv-warn small">▲ Stand von ' . bk_when($sp['time']) . ' – läuft der Wächter?</p>';
+    if ($sp['job']['state'] !== '') {
+        $jc = ['läuft' => ['sv-warn', '⏳'], 'ok' => ['sv-ok', '✔'], 'Fehler' => ['sv-bad', '✖']][$sp['job']['state']];
+        $h .= '<div class="sv-k"><span>Letzter Umzug</span><b class="' . $jc[0] . '">' . $jc[1] . ' ' . e($sp['job']['state']) . ' · ' . bk_when($sp['job']['time']) . '</b></div>'
+            . ($sp['job']['msg'] !== '' ? '<p class="muted small">' . e($sp['job']['msg']) . '</p>' : '');
+    }
+    $h .= '<p class="muted small">Inhalte der Bereiche sind <b>nicht</b> im täglichen Backup (groß, wiederherstellbar) – nur Einstellungen und die Liste der Bereiche. Nie ausgelagert: Datenbanken, Mail, Backups.</p>';
+    if ($act) $h .= '<div class="bk-row">' . $form('test', '🔌 Verbindung testen') . '</div>';
+    $h .= '</div>';
+    // Karte 2: Bereiche
+    $h .= '<div class="panel sz-m"><div class="panel-title"><span>// Bereiche</span><span class="muted small">' . count(array_filter($sp['bereiche'], fn($b) => $b['active'])) . ' ausgelagert</span></div>'
+        . '<div class="sv-p-scroll"><table class="sv-t bk-t"><thead><tr><th scope="col">Bereich</th><th scope="col">Zustand</th><th scope="col">Größe</th>' . ($su ? '<th scope="col">Aktion</th>' : '') . '</tr></thead><tbody>';
+    $local = 0;
+    foreach ($sp['bereiche'] as $b) {
+        if (!$b['installed'] && !$b['active']) { $st = ['muted', '– nicht vorhanden']; }
+        elseif ($b['active']) $st = $b['mounted'] ? ['sv-ok', '✔ ausgelagert'] : ['sv-bad', '✖ nicht erreichbar'];
+        else { $st = ['', '● lokal']; $local++; }
+        $btn = '';
+        if ($su && $b['active']) $btn = $form('aus', 'Zurückholen', '<input type="hidden" name="bereich" value="' . e($b['name']) . '">', 'Bereich „' . $b['name'] . '“ zurück auf die lokale Platte holen? Der Dienst hält dabei kurz an.');
+        elseif ($su && $b['installed']) $btn = $form('an', 'Auslagern', '<input type="hidden" name="bereich" value="' . e($b['name']) . '">', 'Bereich „' . $b['name'] . '“ auf die Storage Box auslagern? Der Dienst hält dabei kurz an; die lokale Kopie wird nach der Prüfung gelöscht.');
+        $h .= '<tr><td><b>' . e($b['label'] !== '' ? $b['label'] : $b['name']) . '</b><br><code class="small">' . e($b['path']) . '</code></td>'
+            . '<td class="' . $st[0] . '">' . $st[1] . ($b['active'] && $b['since'] ? '<br><span class="muted small">seit ' . bk_when($b['since']) . '</span>' : '') . '</td>'
+            . '<td>' . ($b['size'] !== null ? e(sv_bytes((float)$b['size'])) : '–') . '</td>' . ($su ? '<td class="bk-acts">' . $btn . '</td>' : '') . '</tr>';
+    }
+    $h .= '</tbody></table></div>';
+    if ($busy) $h .= '<p class="sv-warn small" role="status">⏳ Ein Umzug läuft gerade im Hintergrund – die Seite aktualisiert sich.</p>';
+    if ($su && $local > 0) {
+        $h .= '<details class="bk-ed bk-danger"><summary>Alle Bereiche auslagern (' . $local . ')</summary>'
+            . '<p class="muted small">Alle lokalen Bereiche, einer nach dem anderen: kopieren, prüfen, umschalten. Beim ersten Fehler hält der Server an und meldet, welche fertig sind. Dienste halten dabei kurz an.</p>'
+            . '<form method="POST" class="bk-row"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_speicher"><input type="hidden" name="do" value="alle">'
+            . '<label class="bk-f">Zum Bestätigen ALLE eintippen<input name="confirm" required pattern="ALLE" autocomplete="off" aria-label="Zum Bestätigen ALLE eintippen"></label>'
+            . '<button class="btn btn-sm"' . ($busy ? ' disabled' : '') . '>Alle Bereiche auslagern</button></form></details>';
+    } elseif (!$su) {
+        $h .= '<p class="muted small">Auslagern und Zurückholen dürfen nur Superuser (Passwort + 2FA). Auf dem Server: <code>ghostnode speicher bereich an|aus NAME|alle</code></p>';
+    }
+    return $h . '</div></div>';
+}

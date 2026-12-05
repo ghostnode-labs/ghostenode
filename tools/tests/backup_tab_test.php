@@ -222,7 +222,7 @@ ob_start(); admin_bk_view(); $v = ob_get_clean();
 preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $v, $m);
 $w = ['s' => 1, 'm' => 2, 'l' => 3, 'xl' => 4]; $rows = []; $cur = 0;
 foreach ($m[1] as $z) { $cur += $w[$z]; if ($cur >= 4) { $rows[] = $cur; $cur = 0; } }
-t($m[1] === ['xl', 'l', 's', 'l', 's', 'm', 'm', 'm', 'm'] && $cur === 0 && !array_filter($rows, fn($r) => $r !== 4), 'Raster mit Agent: XL | L+S | L+S | M+M | M+M (keine Lücken) ' . implode(',', $m[1]));
+t($m[1] === ['xl', 'l', 's', 'l', 's', 'm', 'm', 'm', 'm', 'xl'] && $cur === 0 && !array_filter($rows, fn($r) => $r !== 4), 'Raster mit Agent: XL | L+S | L+S | M+M | M+M | 🗄 XL (keine Lücken) ' . implode(',', $m[1]));
 t(str_contains($v, 'class="gna-grid nx-masonry"') && substr_count($v, '<div') === substr_count($v, '</div>'), 'Ansicht: 4er-Mauerwerk, Tags geschlossen');
 unlink(SV_DIR . '/status.json');
 ob_start(); admin_bk_view(); $v = ob_get_clean();
@@ -384,7 +384,7 @@ unlink(SV_DIR . '/status.json'); $clear();
 $adm = (string)file_get_contents($root . '/admin.php');
 t(str_contains($adm, "require_once __DIR__ . '/inc/admin/backup_tab.php'") && str_contains($adm, '+ BK_ADMIN_ACTIONS;') && str_contains($adm, 'isset(BK_ADMIN_ACTIONS[$act])') && str_contains($adm, '+ BK_ADMIN_TABS +')
   && str_contains($adm, 'admin_bk_view()'), 'admin.php: Bereich, Aktion und Ansicht eingebunden');
-t(array_keys(BK_ADMIN_ACTIONS) === ['bk_do', 'bk_plan', 'bk_cloud_add', 'bk_cloud_edit', 'bk_cloud_remove', 'bk_cloud_wipe'] && array_unique(BK_ADMIN_ACTIONS) === ['bk_do' => 'system.manage']
+t(array_keys(BK_ADMIN_ACTIONS) === ['bk_do', 'bk_plan', 'bk_cloud_add', 'bk_cloud_edit', 'bk_cloud_remove', 'bk_cloud_wipe', 'bk_speicher'] && array_unique(BK_ADMIN_ACTIONS) === ['bk_do' => 'system.manage']
   && BK_ADMIN_TABS['backup'][2] === ['backup.download', 'system.manage'], 'Rechte: ansehen backup.download|system.manage, alle Aktionen system.manage');
 t(str_contains($adm, "'backup_delete' => 'backup.download', 'backup_now' => 'backup.download'") && str_contains($adm, "if (empty(current_user()['role_is_system'])) throw new InvalidArgumentException('Nur das Besitzer-Konto darf wiederherstellen.');"),
     'Webseiten-Backups: Rechte und Besitzer-Prüfung beim Wiederherstellen unverändert');
