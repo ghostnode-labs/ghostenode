@@ -68,6 +68,15 @@ t(nx_nsfw_allowed($accB), 'andere Konten unberührt');
 a94_private_set($vA, false, 'test');
 $acc = nx_account($vA);
 t(nx_nsfw_allowed($acc), 'privat aus → wieder frei');
+// Panik (Admin-App / Zentrale): 18+ überall aus – Webseite, Apps, Toy-Relay, Voice; Aufheben bleibt für 18+-Konten möglich
+set_setting('discord_nsfw_off', '1');
+$acc = nx_account($vA); $accB = nx_account($vB);
+t(!nx_nsfw_allowed($acc) && !nx_nsfw_allowed($accB) && !botsso_verified18(user_load($A)) && nx_panic_on(), 'Panik → 18+ für alle aus (zentrale Prüfung)');
+t(nx_nsfw_allowed($acc, true) && botsso_verified18(user_load($A), true), 'Panik aufheben: Prüfung ohne Panik möglich (nur dafür)');
+t(nx_public($acc)['nsfw_on'] === true, 'Panik ändert keine Konto-Daten (NSFW-Schalter bleibt)');
+set_setting('discord_nsfw_off', '');
+$acc = nx_account($vA);
+t(nx_nsfw_allowed($acc), 'Panik aus → wieder frei');
 t(throws(fn() => a94_private_set('kaputt', true, 'x'), '/Ungültige/'), 'nur gültige VRChat-IDs');
 
 // ---------- Export / Format ----------

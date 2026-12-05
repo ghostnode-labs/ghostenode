@@ -227,9 +227,11 @@ function wa_route(string $method, string $path, ?array $key): array {
             require_once __DIR__ . '/calendar.php';
             $days = max(1, min(90, (int)$q('days', 30)));
             $now = new DateTimeImmutable();
-            $items = cal_items($now, $now->modify('+' . $days . ' days'), wa_can($u, 'calendar.private') || wa_can($u, 'calendar.edit'), ['events', 'countdowns']);
+            // public=1: nur öffentliche Termine, auch wenn der Schlüssel mehr dürfte (z. B. Foren-Box, Fremdseiten); „private“ steht in jeder Zeile
+            $priv = (string)$q('public', '') !== '1' && (wa_can($u, 'calendar.private') || wa_can($u, 'calendar.edit'));
+            $items = cal_items($now, $now->modify('+' . $days . ' days'), $priv, ['events', 'countdowns']);
             return ['items' => array_map(fn($it) => ['title' => (string)($it['title'] ?? ''), 'start' => $it['start'] instanceof DateTimeInterface ? $it['start']->format(DATE_ATOM) : '', 'end' => isset($it['end']) && $it['end'] instanceof DateTimeInterface ? $it['end']->format(DATE_ATOM) : '',
-                'all_day' => !empty($it['all_day']), 'kind' => (string)($it['layer'] ?? $it['kind'] ?? ''), 'location' => (string)($it['location'] ?? '')], array_slice($items, 0, 200))];
+                'all_day' => !empty($it['all_day']), 'kind' => (string)($it['layer'] ?? $it['kind'] ?? ''), 'location' => (string)($it['location'] ?? ''), 'private' => !empty($it['private'])], array_slice($items, 0, 200))];
         }
         // 9.6: Subreddit-Liste der Zentrale – nur jugendfreie, eingeschaltete Einträge (18+ gibt es hier nie)
         case 'GET reddit/subs': {

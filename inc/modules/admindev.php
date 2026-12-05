@@ -481,7 +481,7 @@ function adm_action(string $a, array $dev, array $u, array $in): array {
                 require_once __DIR__ . '/botlink.php';
                 if ($in['on']) { $r = botlink_nsfw_set(false, $u); return ['ok' => true, 'panic' => true, 'pushed' => !empty($r['pushed']), 'message' => '🛑 Panik: 18+ ist überall aus.']; }
                 // wieder erlauben nur wie in der Zentrale: discord.manage + Verified 18+ mit NSFW-Recht
-                if (!adm_can($u, 'discord.manage') || !botsso_nsfw18($u)) throw new AdmError(403, 'Wieder einschalten geht nur mit dem Recht „discord.manage“, Verified 18+ und dem NSFW-Recht.');
+                if (!adm_can($u, 'discord.manage') || !botsso_nsfw18($u, true)) throw new AdmError(403, 'Wieder einschalten geht nur mit dem Recht „discord.manage“, Verified 18+ und dem NSFW-Recht.');
                 botlink_nsfw_set(true, $u);
                 return ['ok' => true, 'panic' => false, 'message' => '18+ ist wieder erlaubt (auf jedem Server bleibt es aus, bis es dort eingeschaltet wird).'];
             case 'maintenance':

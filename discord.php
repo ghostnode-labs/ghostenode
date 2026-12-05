@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $out = ['msg' => '🛑 18+ im Bot ist aus.' . ($r['pushed'] ? ' Der Bot hat es sofort übernommen.' : ' Der Bot übernimmt es spätestens in 2 Minuten.')];
                 break;
             case 'nsfw_on':   // wieder erlauben nur mit Verified 18+ und NSFW-Recht (abschalten darf jede Person mit discord.manage)
-                if (!botsso_nsfw18($me)) throw new RuntimeException('Wieder einschalten geht nur mit Verified 18+ und dem NSFW-Recht.');
+                if (!botsso_nsfw18($me, true)) throw new RuntimeException('Wieder einschalten geht nur mit Verified 18+ und dem NSFW-Recht.');
                 botlink_nsfw_set(true, $me);
                 $out = ['msg' => '18+ im Bot ist wieder erlaubt (auf jedem Server bleibt es aus, bis es dort eingeschaltet wird).'];
                 break;
@@ -164,7 +164,7 @@ $step = function (bool $done, string $title, string $body): string { return '<li
 
         <section class="panel sz-s">
             <div class="panel-title">🔞 18+ im Bot</div>
-            <p class="muted"><?php echo $nsfwOn ? 'Erlaubt – auf jedem Server trotzdem aus, bis es dort jemand mit Verified 18+ einschaltet.' : '<b>Not-Aus aktiv:</b> keine 18+-Bilder, keine 18+-Rollen, 18+-Auto-Posts pausiert.'; ?></p>
+            <p class="muted"><?php echo $nsfwOn ? 'Erlaubt – auf jedem Server trotzdem aus, bis es dort jemand mit Verified 18+ einschaltet.' : '<b>🛑 Panik aktiv – 18+ ist überall aus:</b> Webseite (18+-Bereich), Nexus-Apps, Fernsteuerung, Voice und Bot (keine 18+-Bilder, keine 18+-Rollen, 18+-Auto-Posts pausiert).'; ?></p>
             <?php if ($nsfwOn): ?><button type="button" class="btn btn-danger" data-ob="nsfw_off" data-confirm="18+ im GhostNode-Bot überall sofort abschalten?">🛑 18+ überall aus</button>
             <?php elseif ($n18): ?><button type="button" class="btn btn-sm" data-ob="nsfw_on" data-confirm="18+ im Bot wieder erlauben?">Wieder erlauben</button>
             <?php else: ?><p class="muted">Wieder erlauben kann nur ein Konto mit Verified 18+ und NSFW-Recht.</p><?php endif; ?>

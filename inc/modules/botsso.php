@@ -40,19 +40,19 @@ const BOTSSO_SITE_PERMS = ['discord.manage', 'calendar.edit', 'calendar.private'
  * 10.x: Verified 18+ eines Webseiten-Kontos = verknüpftes VRChat-Konto → Nexus-Konto mit gültiger 18+-Verifizierung UND
  * eingeschaltetem NSFW-Schalter, nicht gesperrt (dieselbe Prüfung wie überall im 18+-Bereich: nx_nsfw_allowed). Ohne Netz.
  */
-function botsso_verified18(array $u): bool {
+function botsso_verified18(array $u, bool $ignorePanic = false): bool {
     try {
         require_once __DIR__ . '/nexusacct.php';
         $acc = vrc_account((int)($u['id'] ?? 0));
         $vid = strtolower((string)($acc['vrc_id'] ?? ''));
         if (!$acc || !nx_uid_ok($vid)) return false;
         $a = nx_account($vid);
-        return $a !== null && empty($a['banned']) && nx_nsfw_allowed($a);
+        return $a !== null && empty($a['banned']) && nx_nsfw_allowed($a, $ignorePanic);
     } catch (Throwable $e) { return false; }
 }
 /** Recht „nsfw18“ fürs Bot-Dashboard: Verified 18+ UND das NSFW-Recht der Webseite (nsfw.browse) – nie aus einer Selbstauskunft */
-function botsso_nsfw18(array $u): bool {
-    return in_array('nsfw.browse', (array)($u['permissions'] ?? []), true) && botsso_verified18($u);
+function botsso_nsfw18(array $u, bool $ignorePanic = false): bool {   // $ignorePanic nur für „Panik wieder aufheben“ (sonst könnte sie niemand mehr aufheben)
+    return in_array('nsfw.browse', (array)($u['permissions'] ?? []), true) && botsso_verified18($u, $ignorePanic);
 }
 /** Rechte fürs Ticket: Discord-bezogene Webseiten-Rechte + berechnetes „nsfw18“ (ein gespeichertes „nsfw18“ zählt nie) */
 function botsso_ticket_perms(array $u): array {

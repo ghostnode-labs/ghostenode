@@ -250,7 +250,10 @@ function nx_web_age_state(int $uid): array {
 /** gültige Freigabe? Nur eine über das Profil bestätigte (age_src = web) und nicht abgelaufene zählt */
 function nx_verified18(array $a): bool { return (int)($a['age_until'] ?? 0) > nx_now() && ($a['age_src'] ?? '') === 'web' && empty($a['banned']); }
 /** Darf dieses Konto NSFW-Inhalte bekommen? – von JEDEM NSFW-Endpunkt aufzurufen */
-function nx_nsfw_allowed(array &$a): bool {
+/** Panik der Webseite (Admin-App, Zentrale → Discord): 18+ ist dann ÜBERALL aus – Webseite, Apps, Toy-Relay, Voice, Bot (Owner 2026-12-05) */
+function nx_panic_on(): bool { return function_exists('setting') && setting('discord_nsfw_off', '') === '1'; }
+function nx_nsfw_allowed(array &$a, bool $ignorePanic = false): bool {
+    if (!$ignorePanic && nx_panic_on()) return false;
     if (empty($a['nsfw_on'])) return false;
     if (nx_private_on((string)($a['vrc_id'] ?? ''))) return false;   // 9.4: Ein-Klick-Privat – 18+ auf der Webseite aus, für Partner „nicht verfügbar“
     if (!nx_verified18($a)) return false;
