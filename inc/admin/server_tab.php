@@ -28,6 +28,7 @@ require_once __DIR__ . '/mail_card.php';
 require_once __DIR__ . '/fw_card.php';
 require_once __DIR__ . '/pellimits_card.php';   // 9.6: Panel-Grenzen je Rolle (Pelican, Plugin „User Creatable Servers“)
 require_once __DIR__ . '/superuser_card.php';   // 👑 Superuser ernennen/entfernen (Agent-Aufträge superuser_add/superuser_del)
+require_once __DIR__ . '/dns_tab.php';   // 🌐 DNS: eigene Nameserver (Aufträge dns_*, Bereich „DNS“)
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -50,6 +51,7 @@ function sv_pending(): array {
     return $out;
 }
 function sv_arg_ok(string $action, string $arg): bool {
+    if (in_array($action, SV_DNS_ACTIONS, true)) return sv_dns_arg_ok($action, $arg);   // 🌐 DNS (dns_tab.php)
     switch ($action) {
         case 'ssh_key_add': return (bool)preg_match('#^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/=]{40,1000}( [\x20-\x7e]{0,100})?$#', $arg);
         case 'ssh_key_del': return (bool)preg_match('#^SHA256:[A-Za-z0-9+/]{43}$#', $arg);
@@ -107,7 +109,9 @@ function sv_needs_code(string $action, ?array $u = null): bool { return !sv_is_s
  * Nur Superuser – auch mit Server-Code nie normale Admins (gleiche Liste/Regeln im Agent: SUPERUSER_ONLY + su_only(), der Agent entscheidet).
  * Zugänge (SSH, eigene Anmeldung in Panel/Mastodon, Cloud-Zugänge), Superuser, Ports öffnen, kürzere Backup-Aufbewahrung.
  */
-const SV_SUPERUSER_ONLY = ['superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'cloud_add', 'cloud_wipe', 'pel_local_login', 'mstdn_local_login', 'fw_open'];
+const SV_SUPERUSER_ONLY = ['superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'cloud_add', 'cloud_wipe', 'pel_local_login', 'mstdn_local_login', 'fw_open',
+    // 🌐 DNS: alles, was Zonen oder Einträge ändert (Web/Mail könnten umgeleitet werden) – Prüfen/Vorschau/Export dürfen auch normale Admins mit Server-Code
+    'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import'];
 function sv_superuser_only(string $action, string $arg = ''): bool {
     if (in_array($action, SV_SUPERUSER_ONLY, true)) return true;
     $p = explode(' ', trim($arg));
@@ -173,7 +177,7 @@ function sv_stepup_fields(array $u): string {
 function sv_request(string $action, string $arg = '', string $otp = '', ?array $as = null, array $extra = []): string {
     $me = $as ?? current_user();
     $arg = trim(preg_replace('/\s+/', ' ', $arg));
-    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
     if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if ($extra && ($action !== 'cloud_add' || array_diff(array_keys($extra), ['id', 'seal']) || !preg_match('/^[0-9a-f]{16}$/', (string)($extra['id'] ?? '')) || !preg_match('#^[A-Za-z0-9+/]{300,1400}={0,2}$#', (string)($extra['seal'] ?? ''))))
         throw new InvalidArgumentException('Ungültige Angabe.');
@@ -201,7 +205,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if (!$okw || !@rename($f . '.tmp', $f)) { @unlink($f . '.tmp'); throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.'); }
     @chmod($f, 0660);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info', $u);
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
