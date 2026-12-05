@@ -58,6 +58,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'pel_local_login': case 'mstdn_local_login': return in_array($arg, ['an', 'aus'], true);   // eigene Anmeldung ein-/ausblenden (SSO)
         case 'mail_server': return in_array($arg, ['an', 'aus'], true);   // 9.7: öffentlicher Mailserver (ghostnode mail an|aus)
         case 'fw_open': case 'fw_close': case 'fw_pelican': return sv_fw_arg_ok($action, $arg);   // 9.8: Firewall
+        case 'cloud_test': case 'cloud_upload': case 'cloud_toggle': return sv_cloud_arg_ok($action, $arg, sv_cloud_names(sv_status()['cloud'] ?? null));   // 💾 Backup: nur gemeldete Ziele
     }
     return $arg === '';
 }
@@ -126,7 +127,7 @@ function sv_stepup_fields(array $u): string {
 function sv_request(string $action, string $arg = '', string $otp = '', ?array $as = null): string {
     $me = $as ?? current_user();
     $arg = trim(preg_replace('/\s+/', ' ', $arg));
-    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
     if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser dürfen Server-Aufträge geben – du kannst hier nur schauen. Freischalten auf dem Server: ghostnode superuser @' . (string)($me['username'] ?? 'name'));
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
@@ -144,7 +145,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
         throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.');
     @chmod($f, 0660);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info', $u);
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -359,7 +360,7 @@ function admin_server_view(): void {
                 <tr><td><?= e($names[$c['name']] ?? $c['name']) ?></td><td><?= e($when($c['time'])) ?></td><td class="<?= (int)$c['rc'] === 0 ? 'sv-ok' : 'sv-bad' ?>"><?= (int)$c['rc'] === 0 ? '✔' : '✖ ' . (int)$c['rc'] ?></td></tr>
             <?php endforeach; ?>
             </table>
-            <div class="panel-title" style="margin-top:14px"><span>// Backups (/var/backups/ghostnode)</span></div>
+            <div class="panel-title" style="margin-top:14px"><span>// Backups (/var/backups/ghostnode)</span><?php if (function_exists('bk_tab_visible') && bk_tab_visible()): ?><a class="btn btn-sm" href="admin.php?tab=backup">💾 Alles zu Backups</a><?php endif; ?></div>
             <table class="sv-t">
             <?php foreach (array_slice($s['backups'] ?? [], 0, 8) as $b): ?>
                 <tr><td><code><?= e($b['name']) ?></code></td><td><?= $b['size'] ? e(sv_bytes($b['size'])) : 'Ordner' ?></td><td><?= e($when($b['time'])) ?></td></tr>

@@ -10,6 +10,10 @@ const CLOUD_CARD_TYPES = ['drive' => 'Google Drive', 'onedrive' => 'OneDrive', '
     'b2' => 'Backblaze B2', 'sftp' => 'SFTP (z. B. Hetzner Storage Box)', 'webdav' => 'WebDAV', 'pcloud' => 'pCloud', 'box' => 'Box'];
 const CLOUD_CARD_MAX_AGE = 172800;   // wie „ghostnode check“: Warnung, wenn der letzte Erfolg älter als 2 Tage ist
 const CLOUD_CARD_MAX_TARGETS = 20;
+/** 💾 Backup-Bereich: Aufträge je Cloud-Ziel an den Root-Agent (Agent und Root-Script prüfen Namen und Ziel noch einmal selbst) */
+const SV_CLOUD_ACTIONS = ['cloud_test', 'cloud_upload', 'cloud_toggle'];
+/** Name eines Ziels – gleiche Regel wie cloud_name_ok im Root-Script und CLOUD_NAME_RE im Agent */
+const CLOUD_NAME_RX = '/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/';
 
 /** Ein Ziel aus status.json säubern (nur bekannte Felder, Zahlen als int, Texte gekürzt). */
 function sv_cloud_target(array $t, string $fallbackName = '1'): array {
@@ -18,7 +22,7 @@ function sv_cloud_target(array $t, string $fallbackName = '1'): array {
     $type = (string)($t['type'] ?? '');
     $last = is_array($t['last'] ?? null) ? $t['last'] : null;
     return [
-        'name' => preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/', $name) ? $name : '?',
+        'name' => preg_match(CLOUD_NAME_RX, $name) ? $name : '?',
         'enabled' => !empty($t['enabled']),
         'type' => preg_match('/^[a-z0-9_-]{1,32}$/', $type) ? $type : '',
         'remote' => mb_substr((string)($t['remote'] ?? ''), 0, 64), 'dir' => mb_substr((string)($t['dir'] ?? ''), 0, 200),
@@ -30,6 +34,30 @@ function sv_cloud_target(array $t, string $fallbackName = '1'): array {
     ];
 }
 
+/** Ziele aus status.json → „cloud“ (gesäubert, höchstens CLOUD_CARD_MAX_TARGETS); vor 9.6 ein Ziel „1“ aus den Einzelfeldern */
+function sv_cloud_targets(?array $c): array {
+    if (!$c) return [];
+    $raw = is_array($c['targets'] ?? null) ? $c['targets'] : (!empty($c['configured']) ? [$c] : []);
+    $out = [];
+    foreach (array_slice($raw, 0, CLOUD_CARD_MAX_TARGETS) as $t) if (is_array($t)) $out[] = sv_cloud_target($t);
+    return $out;
+}
+/** Namen der Ziele, die der Agent meldet – nur diese dürfen in Aufträgen stehen */
+function sv_cloud_names(?array $c): array {
+    return array_values(array_unique(array_filter(array_column(sv_cloud_targets($c), 'name'), fn($n) => (bool)preg_match(CLOUD_NAME_RX, (string)$n))));
+}
+/** Argument eines Cloud-Auftrags: „NAME“ (test/upload) bzw. „NAME an|aus“ (toggle) – NAME muss ein gemeldetes Ziel sein */
+function sv_cloud_arg_ok(string $action, string $arg, array $names): bool {
+    if ($action === 'cloud_toggle') {
+        if (!preg_match('/^([A-Za-z0-9][A-Za-z0-9_-]{0,31}) (an|aus)$/', $arg, $m)) return false;
+        $name = $m[1];
+    } elseif ($action === 'cloud_test' || $action === 'cloud_upload') {
+        if (!preg_match(CLOUD_NAME_RX, $arg)) return false;
+        $name = $arg;
+    } else return false;
+    return in_array($name, $names, true);
+}
+
 function sv_cloud_card(?array $c, ?int $now = null): string {
     if (!$c) return '';   // alter Agent ohne Cloud-Angaben
     $now = $now ?? time();
@@ -37,9 +65,7 @@ function sv_cloud_card(?array $c, ?int $now = null): string {
     $h = '<style>.sv-cloud{grid-column:span 2;min-width:0}@media (max-width:760px){.sv-cloud{grid-column:auto}}'
         . '.sv-cloud .sv-t th{text-align:left;color:var(--text-muted);font-size:.78rem;padding:4px}</style>'
         . '<div class="panel sv-cloud sz-m"><div class="panel-title"><span>// ☁ Cloud-Kopie der Backups</span>';
-    $raw = is_array($c['targets'] ?? null) ? $c['targets'] : (!empty($c['configured']) ? [$c] : []);   // vor 9.6: ein Ziel
-    $targets = [];
-    foreach (array_slice($raw, 0, CLOUD_CARD_MAX_TARGETS) as $t) if (is_array($t)) $targets[] = sv_cloud_target($t);
+    $targets = sv_cloud_targets($c);   // vor 9.6: ein Ziel
     if (empty($c['configured']) || !$targets) {
         return $h . '</div><p class="muted">Nicht eingerichtet.</p>'
             . '<p class="muted small">Zweite, verschlüsselte Kopie der täglichen Backups in Google Drive, OneDrive, Dropbox, S3/B2 oder eine Storage Box – auch in mehrere Ziele gleichzeitig. Auf dem Server: <code>ghostnode cloud einrichten</code></p></div>';
@@ -79,6 +105,6 @@ function sv_cloud_card(?array $c, ?int $now = null): string {
             ? '<p class="muted small">Tipp für S3: Object Lock im Bucket (beim Anlegen einschalten) schützt die Backups auch bei gestohlenem Zugang, alte Versionen räumt eine Lebenszyklus-Regel im Bucket auf. Sperrtage eintragen: <code>ghostnode cloud einrichten ' . e(reset($without)['name']) . '</code></p>'
             : '<p class="muted small">Object Lock aktiv – ältere Backups werden erst nach Ablauf der Sperrtage gelöscht.</p>';
     }
-    $h .= '<p class="muted small">Nur verschlüsselte Backups (.tar.age) verlassen den Server. Ändern nur auf dem Server: <code>ghostnode cloud ziele|status|test|jetzt|liste|an|aus [NAME]</code></p>';
+    $h .= '<p class="muted small">Nur verschlüsselte Backups (.tar.age) verlassen den Server. Einrichten nur auf dem Server: <code>ghostnode cloud ziele|status|test|jetzt|liste|an|aus [NAME]</code> – Test, Hochladen und An/Aus auch im Bereich <a href="admin.php?tab=backup">💾 Backup</a>.</p>';
     return $h . '</div>';
 }

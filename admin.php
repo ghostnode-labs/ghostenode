@@ -11,6 +11,7 @@ require_once __DIR__ . '/inc/modules/hub.php';
 require_once __DIR__ . '/inc/admin/nexus_tabs.php';
 require_once __DIR__ . '/inc/admin/poster_tab.php';
 require_once __DIR__ . '/inc/admin/server_tab.php';
+require_once __DIR__ . '/inc/admin/backup_tab.php';   // 💾 Backup: Server-, Cloud- und Webseiten-Backups an einer Stelle (ansehen: backup.download; auslösen: system.manage + Superuser)
 require_once __DIR__ . '/inc/admin/vip_tab.php';
 require_once __DIR__ . '/inc/admin/lic_tab.php';   // 9.0: Lizenzen & Tags (Recht licenses.manage)
 require_once __DIR__ . '/inc/admin/pma_tab.php';   // phpMyAdmin über die Anmeldung der Webseite (Recht database.admin)
@@ -220,7 +221,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
     $tab = $_POST['tab'] ?? 'overview';
@@ -273,6 +274,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(BANS_ADMIN_ACTIONS[$act])) { $msg = admin_bans_post($act, $_POST); $act = '__done'; }   // 9.6: Banne & Sperren
         if (isset(LOGS_ADMIN_ACTIONS[$act])) { $msg = admin_logs_post($act, $_POST); $act = '__done'; }   // 9.6: Logs → Discord
         if (isset(ADMDEV_ADMIN_ACTIONS[$act])) { $msg = admin_admindev_post($act, $_POST); $act = '__done'; }   // 📱 Admin-Geräte
+        if (isset(BK_ADMIN_ACTIONS[$act])) { $msg = admin_bk_post($act, $_POST); $act = '__done'; }   // 💾 Backup: Server-Backup + Cloud-Ziele (über sv_request)
         if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (Superuser-Prüfung in admin_mcp_post)
         if (isset($perm_for[$act]) && ext_module_for_action($act) !== null) { $msg = admin_ext_post($act, $_POST); $act = '__done'; }   // 9.6: Zusatzmodule
         if (isset(PLIM_ADMIN_ACTIONS[$act])) { $msg = admin_plim_post($act, $_POST); $act = '__done'; }   // 9.6: Panel-Grenzen je Rolle (Server-Bereich)
@@ -1043,7 +1045,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + SV_ADMIN_TABS + BK_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -2193,22 +2195,9 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             </form>
             <?php endif; ?>
             <div class="panel">
-                <div class="panel-title"><span>// 💾 Automatische Backups</span><span class="muted small">data/backups · <?php echo count($auto_backups); ?></span></div>
-                <?php if (!$auto_backups): ?><p class="muted small">Noch keine. Aufgabe „Automatisches Backup“ einschalten oder jetzt eines erstellen.</p><?php endif; ?>
-                <?php foreach (array_slice($auto_backups, 0, 15) as $b): ?>
-                    <div class="stor"><span>📦 <?php echo e(date('d.m.Y H:i', $b['time'])); ?></span><span class="mono small"><?php echo bytes($b['size']); ?></span>
-                        <span class="tools"><?php if (can('backup.download')): ?><a class="btn btn-sm" href="backup.php?auto=<?php echo urlencode($b['name']); ?>">⇩</a>
-                        <form method="POST" onsubmit="return confirm('Backup löschen?');"><input type="hidden" name="tab" value="system"><input type="hidden" name="action" value="backup_delete"><input type="hidden" name="name" value="<?php echo e($b['name']); ?>"><button class="btn btn-sm btn-danger">×</button></form><?php endif; ?>
-                        <?php if (!empty($me['role_is_system'])): ?><form method="POST" onsubmit="var c=prompt('Datenbank und JSON-Daten auf den Stand vom <?php echo e(date('d.m.Y H:i', $b['time'])); ?> zurücksetzen? Vorher wird automatisch ein Sicherheits-Backup angelegt. Zum Bestätigen WIEDERHERSTELLEN eintippen:');if(c===null)return false;this.confirm.value=c;return true;"><input type="hidden" name="tab" value="system"><input type="hidden" name="action" value="backup_restore"><input type="hidden" name="confirm" value=""><input type="hidden" name="parts[]" value="db"><input type="hidden" name="parts[]" value="json"><input type="hidden" name="name" value="<?php echo e($b['name']); ?>"><button class="btn btn-sm" title="Wiederherstellen">↺</button></form><?php endif; ?></span></div>
-                <?php endforeach; ?>
-                <?php if (can('backup.download')): ?><form method="POST" style="margin-top: 12px;"><input type="hidden" name="tab" value="system"><input type="hidden" name="action" value="backup_now"><button class="btn btn-sm">💾 Jetzt Backup erstellen</button></form><?php endif; ?>
-                <?php if (!empty($me['role_is_system'])): ?><details style="margin-top: 12px;"><summary class="small">↺ Backup-Datei hochladen und wiederherstellen</summary>
-                    <form method="POST" enctype="multipart/form-data" style="margin-top: 8px;"><input type="hidden" name="tab" value="system"><input type="hidden" name="action" value="backup_restore">
-                        <input type="file" name="zip" accept=".zip" required>
-                        <div class="small" style="margin: 6px 0;"><label><input type="checkbox" name="parts[]" value="db" checked> Datenbank</label> <label><input type="checkbox" name="parts[]" value="json" checked> JSON-Daten</label> <label><input type="checkbox" name="parts[]" value="uploads"> Bilder</label></div>
-                        <input type="text" name="confirm" placeholder="WIEDERHERSTELLEN eintippen" autocomplete="off" required> <button class="btn btn-sm btn-danger">↺ Wiederherstellen</button>
-                        <p class="muted small">Vorher wird automatisch ein Sicherheits-Backup des aktuellen Stands angelegt. Nur Dateien aus GhostNode-Backups werden übernommen (Datenbanken werden auf Beschädigung geprüft).</p></form></details><?php endif; ?>
-                <p class="muted small" style="margin-top: 10px;">Enthält Datenbank(en) und JSON-Daten, keine Bilder und keine Schlüssel (data/keys – bitte getrennt sichern). Ein vollständiges Backup mit Bildern gibt es über „Backup herunterladen“.</p>
+                <div class="panel-title"><span>// 💾 Backups</span><span class="muted small">data/backups · <?php echo count($auto_backups); ?></span></div>
+                <p class="muted small">Webseiten-Backups (Liste, Erstellen, Herunterladen, Wiederherstellen), Server-Backups und die Cloud-Kopie stehen jetzt gemeinsam im Bereich „💾 Backup“. Wie viele Webseiten-Backups behalten werden, stellst du oben im Aufgabenplaner ein.</p>
+                <a class="btn btn-sm" href="admin.php?tab=backup">💾 Zum Bereich Backup</a>
             </div>
         </div>
 
@@ -2220,6 +2209,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_poster_view(); ?>
 <?php elseif (isset(SV_ADMIN_TABS[$tab])): ?>
         <?php admin_server_view(); ?>
+<?php elseif (isset(BK_ADMIN_TABS[$tab])): ?>
+        <?php admin_bk_view(); ?>
 <?php elseif (isset(PMA_ADMIN_TABS[$tab])): ?>
         <?php admin_pma_view(); ?>
 <?php elseif (isset(VIP_ADMIN_TABS[$tab])): ?>

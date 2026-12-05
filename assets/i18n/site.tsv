@@ -871,7 +871,7 @@ S3-kompatibel	S3-compatible	Compatible S3	S3互換
 SFTP (z. B. Hetzner Storage Box)	SFTP (e.g. Hetzner Storage Box)	SFTP (p. ex. Hetzner Storage Box)	SFTP（例：Hetzner Storage Box）
 rclone fehlt auf dem Server –	rclone is missing on the server –	rclone manque sur le serveur –	サーバーにrcloneがありません –
 Seit mehr als # Tagen keine erfolgreiche Cloud-Kopie – auf dem Server prüfen	No successful cloud copy for more than # days – check on the server	Aucune copie cloud réussie depuis plus de # jours – vérifier sur le serveur	# 日以上クラウドコピーが成功していません – サーバーで確認
-Nur verschlüsselte Backups (.tar.age) verlassen den Server. Ändern nur auf dem Server	Only encrypted backups (.tar.age) leave the server. Change only on the server	Seules les sauvegardes chiffrées (.tar.age) quittent le serveur. Modifier uniquement sur le serveur	暗号化されたバックアップ（.tar.age）だけがサーバー外へ出ます。変更はサーバー上でのみ
+Nur verschlüsselte Backups (.tar.age) verlassen den Server. Einrichten nur auf dem Server	Only encrypted backups (.tar.age) leave the server. Set up only on the server	Seules les sauvegardes chiffrées (.tar.age) quittent le serveur. Configuration uniquement sur le serveur	暗号化されたバックアップ（.tar.age）だけがサーバー外へ出ます。設定はサーバー上でのみ
 // 9.6: mehrere Cloud-Ziele (inc/admin/cloud_card.php)
 Typ	Type	Type	種類
 Zustand	State	État	状態
@@ -1601,3 +1601,67 @@ jede Änderung ist ein Git-Commit	every change is a Git commit	chaque modificati
 nicht erreichbar	unreachable	injoignable	接続できません
 noch nicht geholt	not fetched yet	pas encore récupéré	まだ取得されていません
 Rechte	Permissions	Droits	権限
+// Zentrale → 💾 Backup (inc/admin/backup_tab.php)
+Backup	Backup	Sauvegarde	バックアップ
+Server-Backups	Server backups	Sauvegardes du serveur	サーバーバックアップ
+Webseiten-Backups	Website backups	Sauvegardes du site	サイトのバックアップ
+Cloud-Ziele	Cloud destinations	Destinations cloud	クラウドの保存先
+Enthalten	Included	Inclus	含まれるもの
+Zurückholen	Restoring	Récupérer	復元する
+Letzte Aufträge	Recent jobs	Tâches récentes	最近のジョブ
+Backup & Cloud	Backup & cloud	Sauvegarde & cloud	バックアップとクラウド
+Alles in Ordnung	All good	Tout va bien	問題なし
+Achtung – bitte prüfen	Attention – please check	Attention – à vérifier	注意 – 確認してください
+Handlungsbedarf	Action needed	Action requise	対応が必要
+Letztes Server-Backup	Last server backup	Dernière sauvegarde du serveur	最新のサーバーバックアップ
+Nächster Lauf	Next run	Prochaine exécution	次回の実行
+Aufbewahrung Server	Server retention	Conservation serveur	サーバーの保存期間
+Aufbewahrung Webseite	Website retention	Conservation site	サイトの保存数
+Cloud-Kopie	Cloud copy	Copie cloud	クラウドコピー
+Letztes Webseiten-Backup	Last website backup	Dernière sauvegarde du site	最新のサイトバックアップ
+nur auf dem GhostNode-Root-Server	only on the GhostNode root server	uniquement sur le serveur root GhostNode	GhostNode ルートサーバーのみ
+noch keins	none yet	aucune pour l’instant	まだありません
+Datum	Date	Date	日付
+Schutz	Protection	Protection	保護
+Aktionen	Actions	Actions	操作
+Letzter Upload	Last upload	Dernier envoi	前回のアップロード
+Jetzt sichern	Back up now	Sauvegarder maintenant	今すぐバックアップ
+Jetzt hochladen	Upload now	Envoyer maintenant	今すぐアップロード
+Test	Test	Test	テスト
+An	On	Activer	オン
+Aus	Off	Désactiver	オフ
+nur Ansicht	view only	lecture seule	閲覧のみ
+Erfolg	Success	Succès	成功
+Zum Bereich Backup	Go to Backup	Aller à Sauvegarde	バックアップへ
+Alles zu Backups	All about backups	Tout sur les sauvegardes	バックアップのすべて
+Vollständiges Backup herunterladen	Download full backup	Télécharger la sauvegarde complète	完全バックアップをダウンロード
+Jetzt Backup erstellen	Create backup now	Créer une sauvegarde maintenant	今すぐバックアップを作成
+Backup-Datei hochladen und wiederherstellen	Upload and restore a backup file	Téléverser et restaurer un fichier de sauvegarde	バックアップファイルをアップロードして復元
+Wiederherstellen	Restore	Restaurer	復元
+Herunterladen	Download	Télécharger	ダウンロード
+verschlüsselt	encrypted	chiffrée	暗号化済み
+unverschlüsselt	unencrypted	non chiffrée	暗号化なし
+Webseite: Datenbank, data/, uploads/	Website: database, data/, uploads/	Site : base de données, data/, uploads/	サイト: データベース、data/、uploads/
+Discord-Bot: Daten	Discord bot: data	Bot Discord : données	Discord ボット: データ
+Einstellungen (/etc/ghostnode)	Settings (/etc/ghostnode)	Paramètres (/etc/ghostnode)	設定（/etc/ghostnode）
+Gameserver-Panel (Pelican)	Game server panel (Pelican)	Panneau de serveurs de jeu (Pelican)	ゲームサーバーパネル（Pelican）
+Sylvan Club (Forum)	Sylvan Club (forum)	Sylvan Club (forum)	Sylvan Club（フォーラム）
+Mail-Programme (Dovecot)	Mail apps (Dovecot)	Applications mail (Dovecot)	メールアプリ（Dovecot）
+Mailcow (Mail)	Mailcow (mail)	Mailcow (mail)	Mailcow（メール）
+Noch keine Archive	No archives yet	Aucune archive pour l’instant	アーカイブはまだありません
+Noch kein Server-Backup vorhanden	No server backup yet	Aucune sauvegarde du serveur pour l’instant	サーバーバックアップはまだありません
+Letztes Server-Backup ist älter als 36 Stunden	Last server backup is older than 36 hours	La dernière sauvegarde du serveur date de plus de 36 heures	最新のサーバーバックアップが36時間以上前です
+Server-Status ist veraltet – läuft der Agent	Server status is stale – is the agent running	L’état du serveur est obsolète – l’agent tourne-t-il	サーバーの状態が古いです – エージェントは動いていますか
+Backup gespeichert, aber der Spiegel in die alte MySQL fehlte	Backup saved, but the mirror to the old MySQL failed	Sauvegarde enregistrée, mais la copie vers l’ancien MySQL a échoué	バックアップは保存されましたが、旧 MySQL へのミラーに失敗しました
+Keine Cloud-Kopie eingerichtet – die Backups liegen nur auf diesem Server	No cloud copy set up – the backups exist only on this server	Aucune copie cloud – les sauvegardes ne sont que sur ce serveur	クラウドコピー未設定 – バックアップはこのサーバーにしかありません
+Alle Cloud-Ziele sind aus – die Backups liegen nur auf diesem Server	All cloud destinations are off – the backups exist only on this server	Toutes les destinations cloud sont désactivées – les sauvegardes ne sont que sur ce serveur	クラウドの保存先はすべてオフ – バックアップはこのサーバーにしかありません
+Server-Backup aktuell, verschlüsselt und in der Cloud	Server backup is current, encrypted and in the cloud	Sauvegarde du serveur à jour, chiffrée et dans le cloud	サーバーバックアップは最新・暗号化済み・クラウドにあります
+Backup-Auftrag wartet – der Server holt ihn innerhalb einer Minute ab	Backup job waiting – the server picks it up within a minute	Tâche de sauvegarde en attente – le serveur la prend en charge en moins d’une minute	バックアップジョブ待機中 – サーバーが1分以内に取得します
+Noch kein Cloud-Ziel. Eine zweite, verschlüsselte Kopie in Google Drive, OneDrive, Dropbox, S3/B2 oder einer Storage Box schützt auch, wenn der Server ausfällt	No cloud destination yet. A second, encrypted copy in Google Drive, OneDrive, Dropbox, S3/B2 or a Storage Box protects you even if the server fails	Aucune destination cloud. Une seconde copie chiffrée dans Google Drive, OneDrive, Dropbox, S3/B2 ou une Storage Box protège même si le serveur tombe en panne	クラウドの保存先はまだありません。Google Drive、OneDrive、Dropbox、S3/B2、Storage Box への暗号化された2つ目のコピーが、サーバー障害時にも守ります
+Einrichten nur im Terminal des Servers (rclone fragt den Zugang interaktiv ab)	Set up only in the server terminal (rclone asks for the access interactively)	Configuration uniquement dans le terminal du serveur (rclone demande l’accès de façon interactive)	設定はサーバーのターミナルでのみ（rclone が対話式でアクセス情報を尋ねます）
+Neues Ziel oder Zugang ändern nur im Terminal	New destination or access changes only in the terminal	Nouvelle destination ou changement d’accès uniquement dans le terminal	新しい保存先やアクセスの変更はターミナルでのみ
+Der private age-Schlüssel gehört nie auf den Server	The private age key never belongs on the server	La clé privée age ne doit jamais se trouver sur le serveur	age の秘密鍵は決してサーバーに置かないでください
+Test, Hochladen und An/Aus auch im Bereich	Test, upload and on/off also in the section	Test, envoi et activation aussi dans la section	テスト、アップロード、オン/オフはこのセクションでも
+Nur mit dem Recht „System“ (system.manage)	Only with the “System” permission (system.manage)	Uniquement avec le droit « Système » (system.manage)	「システム」権限（system.manage）が必要です
+Nur Superuser (ghostnode superuser @name)	Superusers only (ghostnode superuser @name)	Superutilisateurs uniquement (ghostnode superuser @name)	スーパーユーザーのみ（ghostnode superuser @name）
+Bestätigung für Server-Aufträge	Confirmation for server jobs	Confirmation des tâches serveur	サーバージョブの確認
