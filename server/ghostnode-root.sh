@@ -5685,6 +5685,7 @@ services:
     image: $MSTDN_PG_IMAGE
     restart: always
     shm_size: 256mb
+    command: ['postgres', '-c', 'shared_preload_libraries=pg_stat_statements', '-c', 'pg_stat_statements.track=all']   # 9.6: „Query Stats“ in Mastodons PgHero
     env_file: $MSTDN_DB_ENV
     networks:
       internal_network:
@@ -5964,6 +5965,9 @@ mstdn_db() {   # erste Einrichtung: db:setup; Update: Migrationen in der dokumen
         mstdn_run_log mstdn_dc run --rm -T web bin/tootctl settings registrations close || warn "Registrierung nicht geschlossen – bitte: ghostnode mastodon register zu"
         ok "Datenbank eingerichtet (Registrierung: geschlossen)"
     fi
+    # 9.6: Abfrage-Statistik für PgHero (Administration → PgHero → Query Stats); harmlos, wenn schon vorhanden
+    mstdn_run_log mstdn_dc exec -T db psql -U "$MSTDN_DB_USER" -d "$MSTDN_DB_NAME" -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' \
+        && ok "PgHero: Abfrage-Statistik (pg_stat_statements) an" || warn "PgHero-Abfrage-Statistik nicht eingeschaltet (nicht schlimm) – Protokoll: $MSTDN_LOG"
 }
 mstdn_unit() {
     if [ "$HAS_SYSTEMD" = 1 ]; then
