@@ -13,6 +13,8 @@ require_once __DIR__ . '/nsfwsocial.php';
 
 const NSFW_REDGIFS_SORTS = ['trending' => '🔥 Trends', 'top' => '⭐ Top', 'top7' => 'Top Woche', 'top28' => 'Top Monat', 'latest' => '🆕 Neueste'];
 const NSFW_REDGIFS_ORDER = ['new' => 'latest', 'score' => 'top', 'favs' => 'top28', 'random' => 'trending'];   // Sortierung der Galerie → RedGIFs
+const NSFW_REDGIFS_DEFAULT_Q = 'furry';   // Start-Suche ohne Eingabe
+const NSFW_REDGIFS_FURRY_TAGS = ['Furry', 'Yiff', 'Fursuit', 'Anthro', 'Furry Cosplay'];   // zuerst in der Tag-Auswahl
 const NSFW_REDGIFS_SETUP = 'RedGIFs kommt über die GhostNode Social API. Auf dem Server als root: „ghostnode socialapi install“ und „ghostnode socialapi redgifs an“.';
 
 function nsfw_redgifs_err(int $code, array $j): string { return nsfw_social_err('RedGIFs', $code, $j, NSFW_REDGIFS_SETUP); }
@@ -57,7 +59,8 @@ function nsfw_redgifs_search(array $P, string $q, string $rating, string $order,
     $sort = isset(NSFW_REDGIFS_SORTS[$order]) ? $order : (NSFW_REDGIFS_ORDER[$order] ?? 'trending');
     $kind = $kind === 'images' ? 'images' : 'gifs';
     $limit = max(1, min(80, $limit)); $page = max(1, min(1000, $page));
-    if ($q === '') throw new NsfwError('Suchbegriff oder Schlagwort eingeben (z. B. ein Tag aus der Liste) – „@name“ zeigt die Beiträge eines Erstellers.');
+    if ($q === '') $q = NSFW_REDGIFS_DEFAULT_Q;   // Besitzerin 2026-12-05: ohne Suchbegriff Furry statt der allgemein beliebtesten Beiträge
+    if ($sort === 'trending') $sort = 'top7';      // „trending“ liefert bei Suchen nur 1–2 Treffer (live geprüft 2026-12-05) → beliebt diese Woche
     $single = nsfw_redgifs_id_of($q) ?: (preg_match('/^id:([A-Za-z]{3,80})$/', $q, $mm) ? strtolower($mm[1]) : '');
     if ($single !== '') {
         if ($page > 1) return ['posts' => [], 'more' => false, 'hidden' => 0, 'notes' => []];
@@ -106,10 +109,12 @@ function nsfw_redgifs_tags(int $n = 40): array {
     if (!nsfw_social_on('redgifs') || nsfw_social_panic()) return [];
     [$code, $j] = nsfw_social_call('redgifs', '/v1/redgifs/tags', ['limit' => 200], true, 10);
     if ($code !== 200 || empty($j['ok'])) return [];
-    $out = [];
+    $out = array_map(fn($t) => ['tag' => $t, 'count' => 0], NSFW_REDGIFS_FURRY_TAGS);   // Furry zuerst (Besitzerin 2026-12-05)
+    $seen = array_flip(array_map('mb_strtolower', NSFW_REDGIFS_FURRY_TAGS));
     foreach ((array)($j['items'] ?? []) as $t) {
         $v = is_array($t) ? trim((string)($t['value'] ?? '')) : '';
         if ($v === '' || mb_strlen($v) > 40 || nsfw_social_blocked([], [$v], [], NSFW_HARD_BLACKLIST)) continue;
+        if (isset($seen[mb_strtolower($v)])) { foreach ($out as &$o) if (mb_strtolower($o['tag']) === mb_strtolower($v)) $o['count'] = (int)($t['followers'] ?? 0); unset($o); continue; }
         $out[] = ['tag' => $v, 'count' => (int)($t['followers'] ?? 0)];
         if (count($out) >= $n) break;
     }

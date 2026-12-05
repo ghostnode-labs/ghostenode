@@ -97,7 +97,7 @@
                 + (rgTags && rgTags.length ? '<span class="ns-small">Beliebt:</span>' + rgTags.slice(0, 24).map(t => '<button type="button" class="ns-chip' + (form.q.value === t.tag ? ' on' : '') + '" data-cat="' + esc(t.tag) + '">' + esc(t.tag) + '</button>').join('') : '');
             cats.innerHTML = chips();
             if (rgTags === null) { rgTags = []; api('redgifs_tags').then(r => { rgTags = r.tags || []; if (prov.value === 'redgifs') cats.innerHTML = chips(); }).catch(() => {}); }
-            form.q.placeholder = 'Suchbegriff/Tag · @Ersteller · RedGIFs-Adresse';
+            form.q.placeholder = 'Suchbegriff/Tag (leer = furry) · @Ersteller · RedGIFs-Adresse';
         } else if (isRd) {
             cats.hidden = false;
             const cur = form.q.value.trim().replace(/^\/?r\//i, '').toLowerCase();

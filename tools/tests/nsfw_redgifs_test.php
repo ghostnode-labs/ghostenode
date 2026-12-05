@@ -86,7 +86,7 @@ $p = $r['posts'][0];
 t($p['media'][0]['t'] === 'video' && $p['media'][0]['src'] === 'https://media.redgifs.com/alphabeta.mp4' && $p['media'][0]['sd'] === 'https://media.redgifs.com/alphabeta-mobile.mp4' && $p['media'][0]['audio'] === true && $p['preview'] === 'https://media.redgifs.com/alphabeta-poster.jpg', 'Video: mp4 (hd + sd), Ton, Standbild');
 t($p['page'] === 'https://www.redgifs.com/watch/alphabeta' && $p['rating'] === 'e' && $p['tags'] === ['dance', 'cute_girl'] && $p['artists'] === ['anna_x'] && $p['video'] === false, 'Link, 18+, Tags, Ersteller');
 t($r['posts'][1]['media'][0]['t'] === 'image' && $r['posts'][1]['url'] === 'https://media.redgifs.com/B-large.jpg', 'Bild-Beitrag');
-foreach (['trending' => 'trending', 'top7' => 'top7', 'new' => 'latest', 'random' => 'trending', 'quatsch' => 'trending'] as $o => $want) {
+foreach (['trending' => 'top7', 'top7' => 'top7', 'new' => 'latest', 'random' => 'top7', 'quatsch' => 'top7'] as $o => $want) {   // trending → top7 (liefert bei Suchen kaum Treffer)
     $calls = []; nsfw_search('redgifs', 'x y', 'nsfw', $o, 2, 20, '', 'images');
     parse_str((string)parse_url($calls[0][0], PHP_URL_QUERY), $qs);
     t($qs['sort'] === $want && $qs['type'] === 'images' && $qs['cursor'] === '2', 'Sortierung ' . $o . ' → ' . $want . ', Bilder, Seite 2');
@@ -102,7 +102,9 @@ $calls = [];
 t($err(fn() => nsfw_search('redgifs', 'loli', 'nsfw')) === 'Diese Suche ist gesperrt.' && $calls === [], 'gesperrte Suche geht nicht raus');
 t($err(fn() => nsfw_search('redgifs', 'cute_shota', 'nsfw')) === 'Diese Suche ist gesperrt.' && $calls === [], 'gesperrte Suche (Teilwort) geht nicht raus');
 t(!nsfw_social_blocked(['petite teen babe'], ['young', 'baby', 'teen', 'kid'], [], NSFW_HARD_BLACKLIST) && nsfw_social_blocked(['cute loli'], [], [], NSFW_HARD_BLACKLIST), 'RedGIFs: Alltagswörter (teen/young/baby) blockieren nicht mehr, harte Begriffe weiter');
-t(strpos($err(fn() => nsfw_search('redgifs', '', 'nsfw')), 'Suchbegriff') === 0 && $calls === [], 'leere Suche: Hinweis, keine Anfrage');
+$calls = []; nsfw_search('redgifs', '', 'nsfw'); parse_str((string)parse_url($calls[0][0] ?? '', PHP_URL_QUERY), $qs0);
+t(($qs0['q'] ?? '') === 'furry', 'leere Suche: Furry als Vorgabe (Besitzerin 2026-12-05)');
+$calls = [];
 t($err(fn() => nsfw_search('redgifs', 'x', 'safe')) === 'RedGIFs hat keine jugendfreien Inhalte.' && $calls === [], 'jugendfrei gibt es nicht');
 
 // ---- Abspielen (auch für RedGIFs-Links in Reddit-Beiträgen) und Schlagwörter
@@ -112,7 +114,7 @@ t($err(fn() => nsfw_redgifs_play('../etc')) === 'Ungültige RedGIFs-ID.', 'Abspi
 $replies['/v1/redgifs/post/sperrbar'] = [200, ['ok' => true, 'item' => $gif('sperrbar', ['tags' => ['Child']])]];
 t($err(fn() => nsfw_redgifs_play('sperrbar')) === 'Dieser Beitrag ist gesperrt.', 'Abspielen: Sperrliste gilt');
 $replies['/v1/redgifs/tags'] = [200, ['ok' => true, 'items' => [['value' => 'Amateur', 'followers' => 10], ['value' => 'Teen Loli', 'followers' => 9], ['value' => 'Ass', 'followers' => 8]]]];
-t(array_column(nsfw_redgifs_tags(), 'tag') === ['Amateur', 'Ass'], 'Schlagwörter: Sperrliste angewandt');
+t(array_column(nsfw_redgifs_tags(), 'tag') === array_merge(NSFW_REDGIFS_FURRY_TAGS, ['Amateur', 'Ass']), 'Schlagwörter: Furry zuerst, Sperrliste angewandt');
 $replies['/v1/redgifs/autocomplete'] = [200, ['ok' => true, 'items' => [['value' => 'Fox Dance', 'followers' => 3], ['value' => 'Shota', 'followers' => 1]]]];
 t(array_column(nsfw_autocomplete('redgifs', 'fox'), 'tag') === ['Fox Dance'], 'Vorschläge: Sperrliste angewandt');
 
