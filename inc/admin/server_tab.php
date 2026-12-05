@@ -27,6 +27,7 @@ require_once __DIR__ . '/fdroid_card.php';
 require_once __DIR__ . '/mail_card.php';
 require_once __DIR__ . '/fw_card.php';
 require_once __DIR__ . '/pellimits_card.php';   // 9.6: Panel-Grenzen je Rolle (Pelican, Plugin „User Creatable Servers“)
+require_once __DIR__ . '/superuser_card.php';   // 👑 Superuser ernennen/entfernen (Agent-Aufträge superuser_add/superuser_del)
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -61,6 +62,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'cloud_test': case 'cloud_upload': case 'cloud_toggle': case 'cloud_list': case 'cloud_edit': case 'cloud_remove': case 'cloud_add': case 'cloud_wipe':
             return sv_cloud_arg_ok($action, $arg, sv_cloud_names(sv_status()['cloud'] ?? null));   // 💾 Backup: nur gemeldete Ziele (neu: nur freie Namen)
         case 'backup_plan': return sv_backup_plan_ok($arg);   // 💾 „tage=N zeit=HH:MM“
+        case 'superuser_add': case 'superuser_del': return sv_su_name_ok($arg);   // 👑 Benutzername (Agent + Root-Script prüfen gleich)
     }
     return $arg === '';
 }
@@ -70,7 +72,7 @@ const SV_PLAIN = ['backup', 'check', 'watchdog', 'logs', 'backup_verify'];   // 
 /** 💾 Backup-Bereich: Plan (Aufbewahrung/Uhrzeit) und Prüfung des neuesten Archivs (Agent prüft gleich) */
 const SV_BK_ACTIONS = ['backup_plan', 'backup_verify'];
 /** Aufträge mit Zugangsdaten bzw. Löschen von Zugängen: immer Passwort + 2FA (auch wenn die Zusatz-Bestätigung sonst aus ist) */
-const SV_ALWAYS_STEPUP = ['cloud_add', 'cloud_remove', 'cloud_wipe'];
+const SV_ALWAYS_STEPUP = ['cloud_add', 'cloud_remove', 'cloud_wipe', 'superuser_add', 'superuser_del'];   // 👑 Superuser: immer, auch bei ausgeschalteter Zusatz-Bestätigung
 function sv_backup_plan_ok(string $arg): bool {
     $o = [];
     foreach (explode(' ', $arg) as $t) {
@@ -89,7 +91,7 @@ function sv_superusers(): array {
     $l = @is_readable($f) ? (array)@file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [];
     return array_values(array_filter(array_map(fn($x) => strtolower(trim((string)$x)), $l), fn($x) => $x !== '' && $x[0] !== '#'));
 }
-function sv_is_superuser(?array $u = null): bool { $u = $u ?? current_user(); return $u && empty($u['preview']) && in_array(strtolower((string)$u['username']), array_map(fn($x) => ltrim($x, '@'), sv_superusers()), true); }
+function sv_is_superuser(?array $u = null): bool { $u = $u ?? current_user(); return $u && empty($u['preview']) && in_array(mb_strtolower((string)$u['username']), array_map(fn($x) => mb_strtolower(ltrim($x, '@')), sv_superusers()), true); }
 /** 9.5.3 (Besitzerin): zusätzliche Bestätigung (Passwort + 2FA + Server-Code) nur, wenn ausdrücklich eingeschaltet – Standard aus */
 function sv_strict(): bool { return setting('server_stepup', '0') === '1'; }
 /** 9.6: verlangt der Agent einen Server-Code? (Schlüssel aus „ghostnode agent-2fa“ vorhanden – meldet der Agent im Status) */
@@ -144,12 +146,13 @@ function sv_stepup_fields(array $u): string {
 function sv_request(string $action, string $arg = '', string $otp = '', ?array $as = null, array $extra = []): string {
     $me = $as ?? current_user();
     $arg = trim(preg_replace('/\s+/', ' ', $arg));
-    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
     if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if ($extra && ($action !== 'cloud_add' || array_diff(array_keys($extra), ['id', 'seal']) || !preg_match('/^[0-9a-f]{16}$/', (string)($extra['id'] ?? '')) || !preg_match('#^[A-Za-z0-9+/]{300,1400}={0,2}$#', (string)($extra['seal'] ?? ''))))
         throw new InvalidArgumentException('Ungültige Angabe.');
     if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser dürfen Server-Aufträge geben – du kannst hier nur schauen. Freischalten auf dem Server: ghostnode superuser @' . (string)($me['username'] ?? 'name'));
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
+    if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter Superuser
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
@@ -167,7 +170,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if (!$okw || !@rename($f . '.tmp', $f)) { @unlink($f . '.tmp'); throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.'); }
     @chmod($f, 0660);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info', $u);
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -178,6 +181,7 @@ function admin_server_post(string $act, array $in): string {
         catch (InvalidArgumentException $e) { audit('Server: Firewall-Freigabe abgelehnt', mb_substr($e->getMessage(), 0, 160), 'security'); throw $e; }
         return sv_request('fw_open', $arg, (string)($in['otp'] ?? ''));
     }
+    if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 Superuser ernennen/entfernen
     if ($act === 'sv_do') return sv_request((string)($in['do'] ?? ''), (string)($in['arg'] ?? ''), (string)($in['otp'] ?? ''));
     throw new InvalidArgumentException('Unbekannte Aktion.');
 }
@@ -283,6 +287,9 @@ function admin_server_view(): void {
         .sv-log{font-family:monospace;font-size:.75rem;white-space:pre-wrap;max-height:280px;overflow:auto;background:rgba(0,0,0,.25);padding:8px;margin:6px 0 0}
         .sv-actions{display:flex;flex-wrap:wrap;gap:6px}
         .sv-procs{grid-column:span 2;min-width:0}
+        .sv-su{min-width:0}.sv-su-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}.sv-su-add{margin-top:12px;border-top:1px solid rgba(56,213,230,.12);padding-top:10px}
+        .sv-su-add .sv-su-row{justify-content:flex-start;margin-top:6px}.sv-su-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.75rem;border:1px solid currentColor;color:var(--accent-gold)}
+        @media (pointer:coarse){.sv-su .btn,.sv-su input{min-height:44px}}
         .sv-fw{grid-column:1/-1;min-width:0}.sv-fw-state{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 8px}.sv-fw-state span{color:var(--text-muted)}
         .sv-fw-scroll{overflow-x:auto;max-height:420px;overflow-y:auto}.sv-fw-t th{text-align:left;color:var(--text-muted);font-weight:700;padding:5px 4px}
         .sv-fw-t tr.sv-fw-sys td{color:var(--text-muted)}
@@ -397,6 +404,7 @@ function admin_server_view(): void {
         <?= sv_mastodon_card($s['mastodon'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
         <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
         <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
+        <?= sv_su_card() ?>
         <?= sv_fw_card($s['firewall'] ?? null, sv_is_superuser() ? $btn : null, sv_is_superuser(), sv_needs_code('fw_open')) ?>
         <?= sv_procs_panel() ?>
     </div>

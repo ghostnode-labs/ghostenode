@@ -503,4 +503,6 @@ bash "$HERE/mcp_root_test.sh"; MCR2=$?
 bash "$HERE/sylvan_root_test.sh"; SYR=$?
 # Notzugang (Block „gn-zugang“): nur root + Terminal + SSH-Schlüssel-Sitzung (Passwörter am SSH-Server aus), Protokoll ohne Geheimnis
 bash "$HERE/zugang_root_test.sh"; ZGR=$?
-[ "$FAILN" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ]
+# 👑 Superuser (Block „gn-superuser“ + Agent „gn-superuser-agent“): Namen wie auf der Webseite, letzter nur mit --force, Agent nur mit Server-Code
+bash "$HERE/superuser_root_test.sh"; SUR=$?
+[ "$FAILN" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ]

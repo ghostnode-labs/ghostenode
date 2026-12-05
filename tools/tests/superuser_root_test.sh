@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034,SC1111,SC2319   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht; $? nach Bedingungen ist Absicht
+# Tests für „ghostnode superuser …“ (Block „gn-superuser“) und die Agent-Aufträge superuser_add/superuser_del (Block „gn-superuser-agent“).
+# Nur Mocks: Superuser-Liste, Server-Code-Schlüssel, Auftrags-/Ergebnis-Ordner liegen in einem Wegwerf-Ordner; das Root-Script wird nie
+# wirklich aufgerufen (sh() ist nachgebildet), kein Panel/Mastodon-Abgleich (sso_cmd nachgebildet). Aufruf: bash tools/tests/superuser_root_test.sh
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
+
+bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+
+# ---- Terminal: cmd_superuser (Block herauslösen, Umgebung nachbilden)
+BLK=$T/su.sh
+sed -n '/^# >>> gn-superuser (/,/^# <<< gn-superuser$/p' "$SCRIPT" > "$BLK"
+grep -q '^cmd_superuser() {' "$BLK" && grep -q '^su_py() {' "$BLK"; t $(( $? == 0 )) "Block gn-superuser gefunden"
+is "$(grep -c '^cmd_superuser() {' "$SCRIPT")" "1" "cmd_superuser nur einmal im Script"
+CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; F=$CONF_DIR/superusers
+run() {   # run ARG… → Ausgabe + „rc=N“; sso_cmd nachgebildet (zählt Abgleiche)
+    ( set -Eeuo pipefail
+      ok() { echo "OK $*"; }; die() { echo "DIE $*"; exit 1; }; warn() { echo "WARN $*"; }
+      chown() { :; }; sso_cmd() { echo "SYNC ${ARGS[*]}"; }
+      . "$BLK"; ARGS=("$@"); cmd_superuser ) 2>&1
+    echo "rc=$?"
+}
+o=$(run list); case "$o" in *"Keine Superuser eingetragen – niemand darf"*"rc=0"*) t 1 "" ;; *) t 0 "leere Liste: Hinweis „niemand“ ($o)" ;; esac
+o=$(run @anna); case "$o" in *"OK „anna“ ist jetzt Superuser"*"SYNC admin-sync"*"rc=0"*) t 1 "" ;; *) t 0 "superuser @anna: eingetragen + Abgleich ($o)" ;; esac
+o=$(run add Bert.B); case "$o" in *"„Bert.B“ ist jetzt Superuser"*"SYNC admin-sync"*"rc=0"*) t 1 "" ;; *) t 0 "superuser add Bert.B ($o)" ;; esac
+run add BERT.B >/dev/null; run anna >/dev/null
+is "$(grep -vc '^#' "$F")" "2" "doppelt eintragen (Groß/Klein, @) → nur einmal in der Liste"
+is "$(stat -c %a "$F")" "644" "Liste 0644 (Webseite liest, nur root schreibt)"
+o=$(run add --force); case "$o" in *"DIE "*"rc=1"*) t 1 "" ;; *) t 0 "add --force → kein Name ($o)" ;; esac
+for bad in "a" "-dx" ".abc" "-force" "a b c" "x;reboot" 'a$(id)' "abcdefghijklmnopqrstuvwxyz0123456789" "ab/c" "ab@c"; do
+    o=$(run add "$bad"); case "$o" in *"DIE Ungültiger Benutzername"*"rc=1"*) t 1 "" ;; *) t 0 "ungültiger Name abgelehnt: $bad ($o)" ;; esac
+done
+o=$(run add Jürgen_9); case "$o" in *"ist jetzt Superuser"*"rc=0"*) t 1 "" ;; *) t 0 "Umlaute wie auf der Webseite erlaubt ($o)" ;; esac
+o=$(run -d @Jürgen_9); case "$o" in *"„Jürgen_9“ ist kein Superuser mehr"*"SYNC admin-sync"*"rc=0"*) t 1 "" ;; *) t 0 "-d @Jürgen_9 ($o)" ;; esac
+o=$(run -d nobody); case "$o" in *"DIE „nobody“ ist kein Superuser"*"rc=1"*) t 1 "" ;; *) t 0 "-d unbekannt → Fehler ($o)" ;; esac
+printf '# Kommentar bleibt\n@anna\n' > "$F"; printf 'BERT.B\n' >> "$F"
+o=$(run -d bert.b); case "$o" in *"kein Superuser mehr"*"rc=0"*) t 1 "" ;; *) t 0 "-d: Groß/Klein egal ($o)" ;; esac
+is "$(cat "$F")" "# Kommentar bleibt
+@anna" "-d: nur die passende Zeile entfernt, Kommentare + „@name“ bleiben"
+o=$(run -d anna); case "$o" in *"DIE „anna“ ist der letzte Superuser"*"--force"*"rc=1"*) t 1 "" ;; *) t 0 "letzter Superuser ohne --force abgelehnt ($o)" ;; esac
+grep -q '^@anna$' "$F"; t $(( $? == 0 )) "letzter Superuser bleibt eingetragen"
+o=$(run -d anna --force); case "$o" in *"kein Superuser mehr"*"rc=0"*) t 1 "" ;; *) t 0 "-d … --force entfernt den letzten ($o)" ;; esac
+o=$(run --force -d x.y); case "$o" in *"DIE „x.y“ ist kein Superuser"*) t 1 "" ;; *) t 0 "--force an beliebiger Stelle wird nicht als Name gelesen ($o)" ;; esac
+printf 'axb\n' > "$F"; run add a.b-c >/dev/null
+o=$(run -d a.b); case "$o" in *"DIE „a.b“ ist kein Superuser"*) t 1 "" ;; *) t 0 "-d vergleicht genau (kein Muster: a.b ≠ axb) ($o)" ;; esac
+grep -q '^axb$' "$F"; t $(( $? == 0 )) "-d: ähnliche Namen bleiben"
+[ "$(sed -n '/^cmd_superuser() {/,/^}/p' "$SCRIPT" | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "nach jeder Änderung Panel/Mastodon-Abgleich (wie bisher)"
+grep -qF 'superuser [@name|add @name|-d @name [--force]|list]' "$SCRIPT"; t $(( $? == 0 )) "Hilfe nennt add und --force"
+
+# ---- Agent: superuser_add / superuser_del (Python-Teil mit Testpfaden)
+sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$SCRIPT" | sed '1d;$d' > "$T/agent_body.py"
+{ echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
+AG=$T/ag; mkdir -p "$AG/req" "$AG/res"
+cat > "$T/agent_su.py" <<'PYT'
+import sys, json, importlib.util, os, base64, time, glob
+T, AG = sys.argv[1:3]
+spec = importlib.util.spec_from_file_location('agent', T + '/agent.py'); a = importlib.util.module_from_spec(spec)
+sys.argv = ['agent']; spec.loader.exec_module(a)
+a.REQ = AG + '/req'; a.RES = AG + '/res'; a.SUPERUSERS = AG + '/superusers'; a.OTP_KEY = AG + '/otp.key'; a.OTP_LAST = AG + '/otp.last'; a.LOG = AG + '/agent.log'
+open(a.SUPERUSERS, 'w').write('# Liste\n@besitzerin\nAnna\n'); os.chmod(a.SUPERUSERS, 0o644)
+def sa(act, arg):
+    r = a.special_action(act, arg)
+    return 'NONE' if r is None else ('ERR:' + r[0][-1] if r[0][0] == 'sh' else ' '.join(r[0][1:]) + ' t=%d' % r[1])
+for act, arg in [('superuser_add', 'Bert'), ('superuser_add', 'Jürgen_9'), ('superuser_del', 'anna'), ('superuser_del', 'BESITZERIN'),
+                 ('superuser_add', 'anna'), ('superuser_add', '--force'), ('superuser_add', '-d'), ('superuser_add', '.x1'), ('superuser_add', 'a b'),
+                 ('superuser_add', 'x;reboot'), ('superuser_add', 'a$(id)'), ('superuser_add', ''), ('superuser_add', 'ab'), ('superuser_add', 'a' * 33),
+                 ('superuser_del', 'bert'), ('superuser_del', '--force'), ('superuser_del', 'anna --force')]:
+    print('SA|' + act + '|' + json.dumps(arg, ensure_ascii=False) + '|' + sa(act, arg))
+open(a.SUPERUSERS, 'w').write('anna\n')
+print('LAST|' + sa('superuser_del', 'anna'))
+open(a.SUPERUSERS, 'w').write('# Liste\n@besitzerin\nAnna\n')
+print('NEED', sorted(x for x in a.NEED_OTP if x.startswith('superuser')), 'PLAIN', [x for x in a.SU_ACTIONS if x in a.PLAIN],
+      'ACTRE', all(__import__('re').fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', x) for x in a.SU_ACTIONS), 'CLOUD', {'cloud_add', 'cloud_wipe'} <= a.NEED_OTP)
+calls = []
+def fake_sh(cmd, t=20, inp=None): calls.append(cmd); return (1 if 'exit 1' in ' '.join(cmd) else 0), 'ok'
+a.sh = fake_sh
+n = [0]
+def req(rid, act, arg, by='besitzerin', otp=None):
+    d = {'id': rid, 'action': act, 'arg': arg, 'by': by, 'ts': int(time.time())}
+    if otp is not None: d['otp'] = otp
+    f = a.REQ + '/' + rid + '.json'; json.dump(d, open(f, 'w')); n[0] += 1; os.utime(f, (time.time() + n[0], time.time() + n[0]))
+def results(): return {os.path.basename(f)[:-5]: json.load(open(f)) for f in glob.glob(a.RES + '/*.json')}
+# 1) ohne eingerichteten Server-Code: abgelehnt, nichts ausgeführt
+req('a' * 16, 'superuser_add', 'Bert'); req('b' * 16, 'superuser_del', 'anna')
+a.requests(); r = results()
+print('NOOTP', r['a' * 16]['state'], r['b' * 16]['state'], 'agent-2fa' in r['a' * 16]['out'] and 'Superuser' in r['a' * 16]['out'], len(calls))
+# 2) mit Schlüssel: kein Code / falscher Code / kein Superuser → abgelehnt; richtiger Code → ausgeführt (Argumente einzeln, keine Shell)
+fd = os.open(a.OTP_KEY, os.O_WRONLY | os.O_CREAT, 0o600); os.write(fd, b'JBSWY3DPEHPK3PXP'); os.close(fd)
+sec = base64.b32decode('JBSWY3DPEHPK3PXP'); now = int(time.time()) // 30
+req('c' * 16, 'superuser_add', 'Bert'); req('d' * 16, 'superuser_add', 'Bert', otp='000000' if a.otp_code(sec, now) != '000000' else '111111')
+req('e' * 16, 'superuser_add', 'Bert', by='mallory', otp=a.otp_code(sec, now - 1))
+req('f' * 16, 'superuser_add', 'Bert', otp=a.otp_code(sec, now))
+req('0' * 16, 'superuser_add', 'x;reboot', otp=a.otp_code(sec, now + 1))
+a.requests(); r = results()
+print('OTP', [r[k * 16]['state'] for k in 'cdef0'], [' '.join(c[4:]) for c in calls])
+print('LOGLEAK', calls[0][:4] == ['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-superuser_add'] and calls[0][4:] == ['bash', '/x', 'superuser', 'add', 'Bert'])
+PYT
+python3 "$T/agent_su.py" "$T" "$AG" > "$T/agent_su.log" 2>&1
+sa() { grep -F "SA|$1|$2|" "$T/agent_su.log" | cut -d'|' -f4; }
+is "$(sa superuser_add '"Bert"')" "/x superuser add Bert t=600" "Agent: superuser_add → ghostnode superuser add NAME $(head -c 300 "$T/agent_su.log")"
+is "$(sa superuser_add '"Jürgen_9"')" "/x superuser add Jürgen_9 t=600" "Agent: Umlaute wie auf der Webseite"
+is "$(sa superuser_del '"anna"')/$(sa superuser_del '"BESITZERIN"')" "/x superuser -d anna t=600//x superuser -d BESITZERIN t=600" "Agent: superuser_del → ghostnode superuser -d NAME (nie --force)"
+is "$(sa superuser_add '"anna"')" "ERR:Ist schon Superuser" "Agent: schon Superuser → abgelehnt"
+is "$(sa superuser_del '"bert"')" "ERR:Ist kein Superuser" "Agent: nur eingetragene entfernen"
+is "$(grep -c '^SA|.*|ERR:Ungültiger Benutzername$' "$T/agent_su.log")" "11" "Agent: ungültige Namen (Optionen, Leerzeichen, Shell-Zeichen, Länge) abgelehnt"
+is "$(sed -n 's/^LAST|//p' "$T/agent_su.log")" "ERR:Der letzte Superuser wird nie aus der Zentrale entfernt (nur im Terminal mit --force)" "Agent: letzter Superuser nie aus der Zentrale"
+grep -q "^NEED \['superuser_add', 'superuser_del'\] PLAIN \[\] ACTRE True CLOUD True$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: beide Aufträge nur mit Server-Code (NEED_OTP), nie PLAIN, Name passt ins Muster $(grep '^NEED' "$T/agent_su.log")"
+grep -q "^NOOTP abgelehnt abgelehnt True 0$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: ohne eingerichteten Server-Code abgelehnt (mit Hinweis agent-2fa) $(grep '^NOOTP' "$T/agent_su.log")"
+grep -q "^OTP \['abgelehnt', 'abgelehnt', 'abgelehnt', 'ok', 'Fehler'\] \['bash /x superuser add Bert', 'sh -c echo \"\$1\"; exit 1 sh Ungültiger Benutzername'\]$" "$T/agent_su.log"
+t $(( $? == 0 )) "Agent: ohne/mit falschem Code oder von Nicht-Superuser abgelehnt; richtiger Code → ausgeführt; ungültiger Name → nur Fehlermeldung $(grep '^OTP' "$T/agent_su.log")"
+grep -q "^LOGLEAK True$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: Aufruf über ghostnode-run, Argumente einzeln"
+grep -q "if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)" "$SCRIPT" && grep -q "SU_OTP_WHY if act in SU_ACTIONS else" "$SCRIPT"; t $(( $? == 0 )) "Agent: eigener Abschnitt eingebunden"
+
+echo "superuser_root_test: $PASS ok, $FAILN Fehler"
+[ "$FAILN" = 0 ]

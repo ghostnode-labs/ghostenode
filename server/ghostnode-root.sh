@@ -190,8 +190,9 @@ ${b}Einstellungen${z}
   musik-login [neu|aus]   YouTube-Anmeldung für die Bot-Musik („This video requires login“)
   sshkey [status|add|list|remove N|lock|unlock]   SSH-Schlüssel für root; „lock“ schaltet die Passwort-Anmeldung sicher ab
   agent-2fa [status|neu|reset|aus]  optionaler Server-Code (Authenticator) für Server-Aufträge aus dem Admin-Bereich
-  superuser [@name|-d @name|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
-                    (Superuser werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon)
+  superuser [@name|add @name|-d @name [--force]|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
+                    (Superuser werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon; den letzten Superuser
+                    entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 Superuser können Superuser das auch – mit Passwort + 2FA + Server-Code)
   admin-geraet [neu [@konto] [handy|uhr] [--tage=N] [--rechte=…]|liste [@konto]|sperren gnd_…]
                     📱 Admin-App (Handy/Uhr): Einmal-Code + QR zum Anmelden eines Geräts, Geräte anzeigen, sofort sperren
   firewall [status|auf <port[-port]> <tcp|udp|beide> [kommentar] [--von=CIDR]|zu <port[-port]> <tcp|udp|beide>|sync|pelican [an|aus]]
@@ -1910,27 +1911,66 @@ PY
         *) die "Aufruf: ghostnode agent-2fa [status|neu|reset|aus]" ;;
     esac
 }
-cmd_superuser() {   # ghostnode superuser [name|-d name|list] – 9.5.3: wer Server-Aufträge aus dem Admin-Bereich geben darf
-    local f=$CONF_DIR/superusers sub=${ARGS[0]:-list} name=${ARGS[1]:-}
+# >>> gn-superuser (Superuser-Liste /etc/ghostnode/superusers – Terminal „ghostnode superuser …“ und Zentrale → 👑 Superuser über die
+# Agent-Aufträge superuser_add/superuser_del; Tests: tools/tests/superuser_root_test.sh). Eine Zeile je Webseiten-Benutzername, „#“ = Kommentar;
+# verglichen wird ohne „@“ und ohne Groß/Klein (wie superuser_ok im Agent und sv_superusers auf der Webseite). Namen wie auf der Webseite
+# (Buchstaben, Ziffern, _ . -; 3–32 Zeichen), aber nie mit „.“ oder „-“ am Anfang – so kann ein Name nie als Option gelesen werden.
+# Der letzte Superuser wird nie ohne „--force“ entfernt (sonst dürfte niemand mehr Server-Aufträge geben).
+su_py() {   # su_py ok NAME | list DATEI | has DATEI NAME | left DATEI NAME | del DATEI NAME
+    python3 -I -c '
+import os, sys, unicodedata
+def ok(n): return 3 <= len(n) <= 32 and (n[0] == "_" or unicodedata.category(n[0])[0] in "LN") and all(c in "_.-" or unicodedata.category(c)[0] in "LN" for c in n)
+def norm(n): return n.strip().lstrip("@").lower()
+def names(f):
+    try: lines = open(f, encoding="utf-8", errors="replace").read().splitlines()
+    except FileNotFoundError: return []
+    out = []
+    for l in lines:
+        if l.strip() and not l.lstrip().startswith("#") and norm(l) not in out: out.append(norm(l))
+    return out
+op = sys.argv[1]
+if op == "ok": sys.exit(0 if ok(sys.argv[2]) else 1)
+f = sys.argv[2]
+if op == "list": print("\n".join(names(f))); sys.exit(0)
+n = norm(sys.argv[3])
+if op == "has": sys.exit(0 if n in names(f) else 1)
+if op == "left": print(len([x for x in names(f) if x != n])); sys.exit(0)
+if op == "del":
+    keep = [l for l in open(f, encoding="utf-8", errors="replace").read().splitlines() if not (l.strip() and not l.lstrip().startswith("#") and norm(l) == n)]
+    tmp = f + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as h: h.write("".join(l + "\n" for l in keep))
+    os.chmod(tmp, 0o644); os.replace(tmp, f); sys.exit(0)
+sys.exit(2)' "$@"
+}
+cmd_superuser() {   # ghostnode superuser [list|NAME|add NAME|-d NAME [--force]] – 9.5.3: wer Server-Aufträge aus dem Admin-Bereich geben darf
+    local f=$CONF_DIR/superusers sub name force=0 a pos=()
+    for a in "${ARGS[@]}"; do case "$a" in --force) force=1 ;; --yes|-y) ;; *) pos+=("$a") ;; esac; done
+    sub=${pos[0]:-list}; name=${pos[1]:-}
     sub=${sub#@}; name=${name#@}   # auch als „@name“ (wie auf der Webseite)
     touch "$f"; chown root:root "$f"; chmod 644 "$f"
     case "$sub" in
         list|-l|liste)
-            if grep -qv '^\s*\(#\|$\)' "$f" 2>/dev/null; then ok "Superuser (dürfen Server-Aufträge geben):"; grep -v '^\s*\(#\|$\)' "$f" | sed 's/^/    /'
-            else ok "Keine Superuser eingetragen – alle Admins mit dem Recht system.manage dürfen Server-Aufträge geben. Eintragen: ghostnode superuser <Benutzername>"; fi ;;
+            if [ -n "$(su_py list "$f")" ]; then ok "Superuser (dürfen Server-Aufträge geben):"; su_py list "$f" | sed 's/^/    /'
+            else ok "Keine Superuser eingetragen – niemand darf Server-Aufträge geben. Eintragen: ghostnode superuser <Benutzername>"; fi ;;
         -d|--del|entfernen|weg)
-            [ -n "$name" ] || die "Aufruf: ghostnode superuser -d <Benutzername>"
-            grep -vix -- "$name" "$f" > "$f.tmp" || true; mv -f "$f.tmp" "$f"; chmod 644 "$f"
+            [ -n "$name" ] || die "Aufruf: ghostnode superuser -d <Benutzername> [--force]"
+            su_py has "$f" "$name" || die "„$name“ ist kein Superuser (Liste: ghostnode superuser list)."
+            if [ "$(su_py left "$f" "$name")" = 0 ] && [ "$force" != 1 ]; then
+                die "„$name“ ist der letzte Superuser – danach dürfte niemand mehr Server-Aufträge geben. Erst einen anderen eintragen, oder absichtlich: ghostnode superuser -d $name --force"
+            fi
+            su_py del "$f" "$name" || die "Superuser-Liste konnte nicht geschrieben werden."
+            chown root:root "$f"; chmod 644 "$f"
             ok "„$name“ ist kein Superuser mehr."
             ARGS=(admin-sync); sso_cmd || true ;;   # Admin in Panel/Mastodon wieder entziehen (nur, was der Abgleich vergeben hat)
         *)
-            name=$sub
-            [[ $name =~ ^[A-Za-z0-9_.@\ -]{2,60}$ ]] || die "Ungültiger Benutzername: $name"
-            grep -qix -- "$name" "$f" || printf '%s\n' "$name" >> "$f"
-            ok "„$name“ ist jetzt Superuser – nur noch eingetragene Superuser dürfen Server-Aufträge geben (Liste: ghostnode superuser list)."
+            case "$sub" in add|neu|ernennen) [ -n "$name" ] || die "Aufruf: ghostnode superuser add <Benutzername>" ;; *) name=$sub ;; esac
+            su_py ok "$name" || die "Ungültiger Benutzername: $name (3–32 Zeichen: Buchstaben, Ziffern, _ . -; nicht mit . oder - am Anfang)"
+            su_py has "$f" "$name" || printf '%s\n' "$name" >> "$f"
+            ok "„$name“ ist jetzt Superuser – nur eingetragene Superuser dürfen Server-Aufträge geben (Liste: ghostnode superuser list)."
             ARGS=(admin-sync); sso_cmd || true ;;   # Admin in Panel/Mastodon (sobald das Konto einmal über GhostNode angemeldet war)
     esac
 }
+# <<< gn-superuser
 # >>> gn-admindev
 # GhostNode Admin-App (Handy + Uhr): „ghostnode admin-geraet neu|liste|sperren“ – nur root (wie „ghostnode sshkey“), die Webseite muss
 # dafür nicht offen sein. Den Einmal-Code legt die Webseite an (tools/admin-devices.php als Benutzer der Webseite; 10 Minuten, einmal
@@ -3315,8 +3355,40 @@ def fw_tick():
     return True
 SECRET_MASK = re.compile(r"(?i)(pass(?:wor[dt])?|passwd|supw|secret|geheimnis|token|api[-_]?key)([^\n=:]{0,40}?)(\sset to\s|\s*[=:]\s*)(['\"]?)([^\s'\",;]{6,})")
 IPRE = re.compile(r'^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]{2,39}$')
+# >>> gn-superuser-agent: Zentrale → 👑 Superuser ernennen/entfernen (Tests: tools/tests/superuser_root_test.sh)
+#   superuser_add „NAME“ → ghostnode superuser add NAME     superuser_del „NAME“ → ghostnode superuser -d NAME (nie --force)
+# Nur mit eingerichtetem Server-Code (NEED_OTP); Superuser + Passwort + 2FA + Ziel-Prüfung (Konto, 2FA, Recht system.manage) macht die
+# Webseite. Hier noch einmal: Name wie im Root-Script (Buchstaben, Ziffern, _ . -; 3–32; nicht mit . oder - am Anfang), nicht doppelt
+# ernennen, nur eingetragene entfernen und nie den letzten Superuser (das Root-Script prüft beides selbst noch einmal).
+SU_ACTIONS = {'superuser_add', 'superuser_del'}
+NEED_OTP = NEED_OTP | SU_ACTIONS
+SU_OTP_WHY = 'Superuser ernennen oder entfernen geht aus der Zentrale nur mit eingerichtetem Server-Code – auf dem Server: ghostnode agent-2fa'
+def su_name_ok(n):
+    import unicodedata
+    cat = lambda c: unicodedata.category(c)[0]
+    return isinstance(n, str) and 3 <= len(n) <= 32 and (n[0] == '_' or cat(n[0]) in 'LN') and all(c in '_.-' or cat(c) in 'LN' for c in n)
+def su_names():
+    try: lines = open(SUPERUSERS, encoding='utf-8', errors='replace').read().splitlines()
+    except FileNotFoundError: return []
+    out = []
+    for l in lines:
+        n = l.strip().lstrip('@').lower()
+        if n and not l.lstrip().startswith('#') and n not in out: out.append(n)
+    return out
+def su_action(act, arg):
+    err = lambda m: (['sh', '-c', 'echo "$1"; exit 1', 'sh', m], 5)   # Meldung als Argument, nie in den Befehl eingesetzt
+    if not su_name_ok(arg): return err('Ungültiger Benutzername')
+    have = su_names()
+    if act == 'superuser_add':
+        if arg.lower() in have: return err('Ist schon Superuser')
+        return (['bash', ROOT_SCRIPT, 'superuser', 'add', arg], 600)
+    if arg.lower() not in have: return err('Ist kein Superuser')
+    if not [x for x in have if x != arg.lower()]: return err('Der letzte Superuser wird nie aus der Zentrale entfernt (nur im Terminal mit --force)')
+    return (['bash', ROOT_SCRIPT, 'superuser', '-d', arg], 600)
+# <<< gn-superuser-agent
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
+    if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)   # 👑 eigener Abschnitt gn-superuser-agent (Namen hier als Text: Tests laden special_action allein)
     if act == 'ssh_key_add':
         if not KEYRE.match(arg.strip()): return (['sh', '-c', 'echo "Ungültiger SSH-Schlüssel (erwartet: ssh-ed25519 AAAA… Name)"; exit 1'], 10)
         return ([sys.executable, __file__, '--key-add', arg.strip()], 30)
@@ -3526,7 +3598,7 @@ def requests():
         if ok and act not in PLAIN:
             ok, why = otp_check(otp)   # optionaler Server-Code (ghostnode agent-2fa)
         if ok and act in NEED_OTP and not os.path.exists(OTP_KEY):   # 💾 neue Ziele / alle Zugänge löschen: nur mit Server-Code (prüft root selbst)
-            ok, why = False, 'Neue Cloud-Ziele und „alle Zugänge löschen“ gehen aus der Zentrale nur mit eingerichtetem Server-Code – auf dem Server: ghostnode agent-2fa'
+            ok, why = False, SU_OTP_WHY if act in SU_ACTIONS else 'Neue Cloud-Ziele und „alle Zugänge löschen“ gehen aus der Zentrale nur mit eingerichtetem Server-Code – auf dem Server: ghostnode agent-2fa'
         if not ok:
             log('abgelehnt %s von %s: %s' % (act, by, why))
             d = {'id': rid, 'action': act, 'arg': ('' if act == 'ssh_key_add' else arg[:100]), 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}
