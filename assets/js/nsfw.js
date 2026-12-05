@@ -60,13 +60,24 @@
     const last = store.get('last', null);
     prov.value = last && NS.providers[last.provider] ? last.provider : NS.default;
     if (last) { form.q.value = last.q || ''; form.rating.value = last.rating || 'nsfw'; form.order.value = last.order || 'new'; }
+    const RD = NS.reddit;   // 9.7: nur für die Besitzerin gesetzt
     function provChanged() {
         const p = NS.providers[prov.value];
-        $('#provHint').innerHTML = esc(p.icon + ' ' + p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>🔑 API-Schlüssel eintragen</a>' : '');
+        const isRd = prov.value === 'reddit' && RD;
+        $('#provHint').innerHTML = esc(p.icon + ' ' + p.hint) + (p.needs_key ? ' – <a href="#" data-gosettings>🔑 API-Schlüssel eintragen</a>' : '')
+            + (isRd && !RD.ready ? '<br>' + esc(RD.hint) : '') + (isRd && !RD.subs.length ? ' – <a href="#" data-gosettings>👽 Subreddits eintragen</a>' : '');
         $$('#rating option').forEach(o => { o.disabled = (!p.nsfw && o.value !== 'safe') || (!p.sfw && o.value === 'safe'); });
         if (form.rating.selectedOptions[0].disabled) form.rating.value = p.nsfw ? 'nsfw' : 'safe';
+        form.order.disabled = !!isRd;   // Reddit: Sortierung je Subreddit in den Einstellungen
+        form.order.title = isRd ? 'Bei Reddit: Sortierung je Subreddit unter ⚙ Einstellungen' : '';
         const cats = $('#cats');
-        if (p.cats) {
+        if (isRd) {
+            cats.hidden = false;
+            const cur = form.q.value.trim().replace(/^\/?r\//i, '').toLowerCase();
+            cats.innerHTML = '<span class="ns-small">Subreddit:</span><button type="button" class="ns-chip' + (cur === '' ? ' on' : '') + '" data-cat="" aria-pressed="' + (cur === '') + '">🔀 alle gemischt</button>'
+                + RD.subs.map(s => '<button type="button" class="ns-chip' + (cur === s.name.toLowerCase() ? ' on' : '') + '" data-cat="' + esc(s.name) + '" aria-pressed="' + (cur === s.name.toLowerCase()) + '">r/' + esc(s.name) + ' <small>' + esc(RD.sorts[s.sort] || s.sort) + (s.nsfw_only ? ' · 🔞' : '') + '</small></button>').join('');
+            form.q.placeholder = 'Subreddit aus deiner Liste – leer = alle gemischt';
+        } else if (p.cats) {
             const nsfw = form.rating.value !== 'safe';
             cats.hidden = false;
             cats.innerHTML = '<span class="ns-small">Kategorie:</span>' + (nsfw ? p.cats.nsfw : p.cats.sfw).map(c => '<button type="button" class="ns-chip' + (form.q.value === c ? ' on' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>').join('');
@@ -91,6 +102,7 @@
         api('search', q).then(r => {
             posts = posts.concat(r.posts);
             renderGrid(box, posts);
+            if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
             if (!posts.length) box.innerHTML = '<div class="ns-empty">Nichts gefunden.' + (r.hidden ? ' (' + r.hidden + ' Treffer durch die Blacklist ausgeblendet)' : '') + '</div>';
             else if (r.hidden) toast(r.hidden + ' Treffer durch die Blacklist ausgeblendet.');
             $('#moreBtn').hidden = !r.more;
@@ -138,7 +150,7 @@
     function renderGrid(box, list) {
         box.innerHTML = list.map((p, i) => '<button type="button" class="ns-item r-' + esc(p.rating) + '" data-i="' + i + '" title="' + esc(p.title || p.tags.slice(0, 12).join(' ')) + '">'
             + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
-            + '<span class="ns-badges"><b class="ns-rt">' + RT[p.rating][0] + '</b>' + (p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">⭐</b>' : '') + '</span>'
+            + '<span class="ns-badges"><b class="ns-rt">' + RT[p.rating][0] + '</b>' + (p.provider === 'reddit' && p.tags[0] ? '<b>r/' + esc(p.tags[0]) + '</b>' : '') + (p.provider === 'iwara' ? '<b>▶ Video' + (p.duration ? ' ' + dur(p.duration) : '') + '</b>' : p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b class="fav">⭐</b>' : '') + '</span>'
             + (p.score ? '<span class="ns-score">⬆ ' + p.score + '</span>' : '') + '</button>').join('');
         box._list = list;
     }
@@ -202,8 +214,9 @@
             + '<div class="ns-meta"><span class="ns-rt r-' + esc(p.rating) + '">' + RT[p.rating][1] + '</span>' + (p.w ? '<span>' + p.w + '×' + p.h + '</span>' : '') + (p.ext ? '<span>' + esc(p.ext.toUpperCase()) + '</span>' : '') + (p.score ? '<span>⬆ ' + p.score + '</span>' : '') + (p.favs ? '<span>♥ ' + p.favs + '</span>' : '') + '</div>'
             + '<div class="ns-acts"><button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav">' + (p.fav ? '⭐ Favorit' : '☆ Favorit') + '</button>'
             + (p.provider === 'iwara' ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">▶ Auf Iwara ansehen</a>'
+                : p.provider === 'reddit' ? '<a class="btn btn-sm btn-gold" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">👽 Auf Reddit öffnen</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">⬇ Bild</a>'
                 : '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">🔗 Seite</a><a class="btn btn-sm" href="' + esc(p.url) + '" target="_blank" rel="noopener noreferrer">⬇ Original</a>')
-            + '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button><button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? '⏸ Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord ? '<button type="button" class="btn btn-sm" data-a="discord">📨 Discord</button>' : '') + '</div>'
+            + '<button type="button" class="btn btn-sm" data-a="copy">⧉ Link</button><button type="button" class="btn btn-sm" data-a="slide" title="Taste S · Rechtsklick = Tempo">' + (slide ? '⏸ Diashow (' + slideSec() + ' s)' : '▶ Diashow') + '</button>' + (NS.discord && p.provider !== 'reddit' ? '<button type="button" class="btn btn-sm" data-a="discord">📨 Discord</button>' : '') + '</div>'
             + '<div id="dcBox"></div>'
             + (p.artists.length ? '<h4>🎨 Künstler</h4><div class="ns-tags">' + p.artists.map(a => '<button type="button" class="art" data-t="' + esc(a) + '">' + esc(a) + '</button>').join('') + '</div>' : '')
             + (p.sources.length ? '<h4>Quellen</h4><div class="ns-srcs">' + p.sources.slice(0, 5).map(s => '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(s.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50)) + '</a>').join('') + '</div>' : '')
@@ -218,6 +231,11 @@
         const im = e.target.closest('img[data-full]');
         if (im && !im.classList.contains('full')) { const l = sources(lbList[lbIdx], 'url'); im.dataset.fb = JSON.stringify(l.slice(1)); im.src = l[0]; im.classList.add('full'); return; }
         const t = e.target.closest('[data-t]');
+        if (t && lbList[lbIdx].provider === 'reddit') {   // Reddit: Klick auf das Subreddit öffnet es (nur aus der eigenen Liste)
+            const s = RD && RD.subs.find(x => x.name.toLowerCase() === t.dataset.t.toLowerCase());
+            if (s) { prov.value = 'reddit'; form.q.value = s.name; closeLb(); tab('search'); provChanged(); search(false); }
+            return;
+        }
         if (t) {
             const tag = (e.shiftKey ? '-' : '') + t.dataset.t;
             if (!current || current.provider !== lbList[lbIdx].provider) prov.value = lbList[lbIdx].provider;
@@ -380,6 +398,43 @@
         new FormData(e.target).forEach((v, k) => { data[k] = v; });
         api('settings_save', data).then(r => { toast(r.msg); setTimeout(() => location.reload(), 700); }).catch(x => toast(x.message, true));
     });
+
+    // =============== 9.7: Reddit-Einstellungen (nur Besitzerin) ===============
+    if (RD && $('#redditCard')) {
+        let rdSubs = RD.subs.map(s => Object.assign({}, s));
+        const okName = n => /^[A-Za-z0-9_]{2,21}$/.test(n);
+        const rdRender = () => {
+            $('#rdList').innerHTML = rdSubs.length ? rdSubs.map((s, i) => '<div class="ns-rdrow"><b>r/' + esc(s.name) + '</b>'
+                + '<label>Sortierung <select data-rdsort="' + i + '">' + Object.entries(RD.sorts).map(([k, l]) => '<option value="' + esc(k) + '"' + (s.sort === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label>'
+                + '<label class="ns-check"><input type="checkbox" data-rdnsfw="' + i + '"' + (s.nsfw_only ? ' checked' : '') + '> nur NSFW-Posts</label>'
+                + '<button type="button" class="btn btn-sm btn-danger" data-rddel="' + i + '" aria-label="r/' + esc(s.name) + ' entfernen">🗑</button></div>').join('')
+                : '<div class="ns-empty">Noch keine Subreddits.</div>';
+        };
+        const rdAdd = () => {
+            const n = $('#rdName').value.trim().replace(/^\/?r\//i, '');
+            if (!okName(n)) return toast('Ungültiger Subreddit-Name (2–21 Zeichen: Buchstaben, Ziffern, _).', true);
+            if (rdSubs.some(s => s.name.toLowerCase() === n.toLowerCase())) return toast('r/' + n + ' steht schon in der Liste.', true);
+            if (rdSubs.length >= 25) return toast('Höchstens 25 Subreddits.', true);
+            rdSubs.push({ name: n, sort: 'new', nsfw_only: false });
+            $('#rdName').value = '';
+            rdRender();
+        };
+        $('#rdAdd').addEventListener('click', rdAdd);
+        $('#rdName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); rdAdd(); } });
+        $('#rdList').addEventListener('change', e => {
+            const t = e.target;
+            if (t.dataset.rdsort !== undefined) rdSubs[+t.dataset.rdsort].sort = t.value;
+            if (t.dataset.rdnsfw !== undefined) rdSubs[+t.dataset.rdnsfw].nsfw_only = t.checked;
+        });
+        $('#rdList').addEventListener('click', e => { const b = e.target.closest('[data-rddel]'); if (b) { rdSubs.splice(+b.dataset.rddel, 1); rdRender(); } });
+        $('#rdSave').addEventListener('click', () => {
+            api('reddit_save', { subs: JSON.stringify(rdSubs), block: $('#rdBlock').value }).then(r => {
+                RD.subs = r.reddit.subs; RD.block = r.reddit.block; rdSubs = RD.subs.map(s => Object.assign({}, s));
+                rdRender(); provChanged(); toast(r.msg);
+            }).catch(x => toast(x.message, true));
+        });
+        rdRender();
+    }
 
     if (last) search(false);
 })();
