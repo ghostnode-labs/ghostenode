@@ -10,7 +10,7 @@
  *   GET /v2/auth/temporary → { token, addr, agent, … } – der Schlüssel gilt nur für dieselbe Absender-Adresse und denselben
  *     User-Agent („WrongSender“, 401, sonst). Darum: fester User-Agent, Schlüssel nur im Dienst (kv), nie an Aufrufer/Browser,
  *     bei 401 einmal neu holen und wiederholen.
- *   GET /v2/gifs/search?search_text=&order=trending|top|top7|top28|latest&count=&page=&type=g|i
+ *   GET /v2/gifs/search?query=&order=trending|top|top7|top28|latest&count=&page=&type=g|i   (2026-12: „search_text“ wird von RedGIFs ignoriert – nur „query“ filtert; Leerzeichen statt _)
  *   GET /v2/users/<name>/search?order=new|top&count=&page=&type=g|i   GET /v1/users/<name>
  *   GET /v2/gifs/<id>?users=yes   GET /v1/tags   GET /v2/search/suggest?query=
  *   Medien liegen auf media.redgifs.com (CDN77): ohne Referer → 206, mit fremdem Referer → 403. Die Galerie lädt Medien
@@ -99,7 +99,7 @@ module.exports = function create({ cfg, http, kv, now }) {
         sorts: SORTS, maxLimit: 80, searchTypes: ['gifs', 'images'], feedTypes: ['gifs', 'images'],
         async search(q, { limit, sort, cursor, type }) {
             const page = pageOf(cursor);
-            return listOf(await api('/v2/gifs/search?search_text=' + encodeURIComponent(q) + '&order=' + sort + '&count=' + limit + '&page=' + page + '&type=' + (KIND[type] || 'g')), page);
+            return listOf(await api('/v2/gifs/search?query=' + encodeURIComponent(String(q).replace(/_/g, ' ').replace(/\s+/g, ' ').trim()) + '&order=' + sort + '&count=' + limit + '&page=' + page + '&type=' + (KIND[type] || 'g')), page);
         },
         async feed(name, { limit, sort, cursor, kind }) {   // Beiträge eines Erstellers
             const page = pageOf(cursor), order = USER_ORDER[sort] || 'new';   // trending/top7/top28 kennen Ersteller-Listen nicht ⇒ neueste

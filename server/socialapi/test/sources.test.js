@@ -93,7 +93,9 @@ test('RedGIFs: Schlüssel holen, wiederverwenden, nie ausliefern; Abbildung, Wer
     let r = await s.get('/v1/redgifs/search?q=fox%20dance&adult=1&sort=top7&limit=20&type=gifs', KEYS.web);
     assert.equal(r.status, 200);
     const u = s.calls.find(c => c.url.includes('/v2/gifs/search')).url;
-    assert.equal(u, 'https://api.redgifs.com/v2/gifs/search?search_text=fox%20dance&order=top7&count=20&page=1&type=g');
+    assert.equal(u, 'https://api.redgifs.com/v2/gifs/search?query=fox%20dance&order=top7&count=20&page=1&type=g');
+    r = await s.get('/v1/redgifs/search?q=big_tits&adult=1&sort=top&limit=5&type=gifs', KEYS.web);
+    assert.ok(s.calls.some(c => c.url.includes('/v2/gifs/search?query=big%20tits&order=top&count=5')), 'Unterstriche werden zu Leerzeichen');
     assert.deepEqual(r.body.items.map(i => i.id), ['alphabeta', 'bild']);                      // „werbung“ (cta), boosted, promoted verworfen
     assert.equal(r.body.cursor, '2');
     const a = r.body.items[0];
