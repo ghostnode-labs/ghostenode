@@ -58,13 +58,29 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'pel_local_login': case 'mstdn_local_login': return in_array($arg, ['an', 'aus'], true);   // eigene Anmeldung ein-/ausblenden (SSO)
         case 'mail_server': return in_array($arg, ['an', 'aus'], true);   // 9.7: öffentlicher Mailserver (ghostnode mail an|aus)
         case 'fw_open': case 'fw_close': case 'fw_pelican': return sv_fw_arg_ok($action, $arg);   // 9.8: Firewall
-        case 'cloud_test': case 'cloud_upload': case 'cloud_toggle': return sv_cloud_arg_ok($action, $arg, sv_cloud_names(sv_status()['cloud'] ?? null));   // 💾 Backup: nur gemeldete Ziele
+        case 'cloud_test': case 'cloud_upload': case 'cloud_toggle': case 'cloud_list': case 'cloud_edit': case 'cloud_remove': case 'cloud_add': case 'cloud_wipe':
+            return sv_cloud_arg_ok($action, $arg, sv_cloud_names(sv_status()['cloud'] ?? null));   // 💾 Backup: nur gemeldete Ziele (neu: nur freie Namen)
+        case 'backup_plan': return sv_backup_plan_ok($arg);   // 💾 „tage=N zeit=HH:MM“
     }
     return $arg === '';
 }
 // ---------- 9.4: erneute Anmeldung + Server-Code für alles, was den Server verändert ----------
 const SV_STEPUP_TTL = 300;   // Passwort + 2FA gelten 5 Minuten
-const SV_PLAIN = ['backup', 'check', 'watchdog', 'logs'];   // nur diese gehen ohne erneute Bestätigung (lesen/sichern)
+const SV_PLAIN = ['backup', 'check', 'watchdog', 'logs', 'backup_verify'];   // nur diese gehen ohne erneute Bestätigung (lesen/sichern/prüfen)
+/** 💾 Backup-Bereich: Plan (Aufbewahrung/Uhrzeit) und Prüfung des neuesten Archivs (Agent prüft gleich) */
+const SV_BK_ACTIONS = ['backup_plan', 'backup_verify'];
+/** Aufträge mit Zugangsdaten bzw. Löschen von Zugängen: immer Passwort + 2FA (auch wenn die Zusatz-Bestätigung sonst aus ist) */
+const SV_ALWAYS_STEPUP = ['cloud_add', 'cloud_remove', 'cloud_wipe'];
+function sv_backup_plan_ok(string $arg): bool {
+    $o = [];
+    foreach (explode(' ', $arg) as $t) {
+        if (!preg_match('/^(tage|zeit)=(.+)$/', $t, $m) || isset($o[$m[1]])) return false;
+        $o[$m[1]] = $m[2];
+    }
+    if (!$o) return false;
+    if (isset($o['tage']) && !(preg_match('/^[1-9][0-9]{0,2}$/', $o['tage']) && (int)$o['tage'] >= 3 && (int)$o['tage'] <= 365)) return false;
+    return !isset($o['zeit']) || (bool)preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/', $o['zeit']);
+}
 /** verändert dieser Auftrag den Server? (dann Passwort + 2FA auf der Webseite UND Server-Code für den Agent) */
 function sv_critical(string $action): bool { return sv_strict() && !in_array($action, SV_PLAIN, true); }
 /** 9.5.3 (Besitzerin): Superuser-Liste vom Server (ghostnode superuser @name) – leer/fehlend = alle mit system.manage */
@@ -124,13 +140,17 @@ function sv_stepup_fields(array $u): string {
 }
 
 /** $as: Person bei Aufträgen aus der Admin-App (adminapi.php) – ohne Sitzung, daher ohne „erneut bestätigen“ (Zusatz-Bestätigung an → abgelehnt) */
-function sv_request(string $action, string $arg = '', string $otp = '', ?array $as = null): string {
+/** $extra (nur 💾 cloud_add): ['id' => 16 Hex-Zeichen, 'seal' => verschlüsselter Zugang (Base64)] – der Umschlag landet nur in der Auftragsdatei für den Agent */
+function sv_request(string $action, string $arg = '', string $otp = '', ?array $as = null, array $extra = []): string {
     $me = $as ?? current_user();
     $arg = trim(preg_replace('/\s+/', ' ', $arg));
-    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    $ok = isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
     if (!$ok) throw new InvalidArgumentException('Unbekannter Auftrag.');
+    if ($extra && ($action !== 'cloud_add' || array_diff(array_keys($extra), ['id', 'seal']) || !preg_match('/^[0-9a-f]{16}$/', (string)($extra['id'] ?? '')) || !preg_match('#^[A-Za-z0-9+/]{300,1400}={0,2}$#', (string)($extra['seal'] ?? ''))))
+        throw new InvalidArgumentException('Ungültige Angabe.');
     if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser dürfen Server-Aufträge geben – du kannst hier nur schauen. Freischalten auf dem Server: ghostnode superuser @' . (string)($me['username'] ?? 'name'));
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
+    if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
         $otp = preg_replace('/\s+/', '', $otp);
@@ -139,13 +159,15 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     if (!@is_dir(SV_DIR . '/requests') || !@is_writable(SV_DIR . '/requests')) throw new InvalidArgumentException('Aufträge gehen nur auf dem GhostNode-Root-Server (Agent nicht gefunden).');
     foreach (sv_pending() as $p) if (($p['action'] ?? '') === $action && ($p['arg'] ?? '') === $arg) return 'Auftrag wartet schon – der Server holt ihn innerhalb einer Minute ab.';
     $u = $me;
-    $id = bin2hex(random_bytes(8));
+    $id = (string)($extra['id'] ?? bin2hex(random_bytes(8)));
     $f = SV_DIR . '/requests/' . $id . '.json';
-    if (@file_put_contents($f . '.tmp', json_encode(['id' => $id, 'action' => $action, 'arg' => $arg, 'by' => (string)($u['username'] ?? '?'), 'ts' => time()] + ($otp !== '' ? ['otp' => $otp] : []))) === false || !@rename($f . '.tmp', $f))
-        throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.');
+    $old = umask(0117);   // Auftragsdatei nie für andere lesbar (enthält ggf. den verschlüsselten Zugang)
+    $okw = @file_put_contents($f . '.tmp', json_encode(['id' => $id, 'action' => $action, 'arg' => $arg, 'by' => (string)($u['username'] ?? '?'), 'ts' => time()] + ($otp !== '' ? ['otp' => $otp] : []) + (isset($extra['seal']) ? ['seal' => $extra['seal']] : []))) !== false;
+    umask($old);
+    if (!$okw || !@rename($f . '.tmp', $f)) { @unlink($f . '.tmp'); throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.'); }
     @chmod($f, 0660);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info', $u);
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan'], true) || strpos($action, 'restart:') === 0 ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -355,7 +377,7 @@ function admin_server_view(): void {
 
         <div class="panel"><div class="panel-title"><span>// Geplante Aufgaben</span></div>
             <table class="sv-t">
-            <?php $names = ['aufgaben' => 'Aufgaben der Webseite (5 min)', 'waechter' => 'Wächter (5 min)', 'backup' => 'Backup (03:17)', 'update' => 'Auto-Update (04:41)'];
+            <?php $names = ['aufgaben' => 'Aufgaben der Webseite (5 min)', 'waechter' => 'Wächter (5 min)', 'backup' => 'Backup (täglich, Zeit unter 💾 Backup)', 'update' => 'Auto-Update (04:41)'];
             foreach ($s['cron'] ?? [] as $c): if (strpos($c['name'], 'web-') === 0) continue; ?>
                 <tr><td><?= e($names[$c['name']] ?? $c['name']) ?></td><td><?= e($when($c['time'])) ?></td><td class="<?= (int)$c['rc'] === 0 ? 'sv-ok' : 'sv-bad' ?>"><?= (int)$c['rc'] === 0 ? '✔' : '✖ ' . (int)$c['rc'] ?></td></tr>
             <?php endforeach; ?>

@@ -174,6 +174,12 @@ ${b}Täglich${z}
   cloud [ziele|status|einrichten|test|jetzt|liste|an|aus|entfernen] [NAME]   Kopie der verschlüsselten Backups in eine oder
                     mehrere Clouds (Google Drive, OneDrive, Dropbox, S3/B2, Hetzner Storage Box …) über rclone – optional; ohne NAME
                     alle Ziele; aus --zugang-loeschen löscht auch den Zugang
+  cloud neu NAME --typ=sftp --host=H --benutzer=U [--port=23] | --typ=s3 --endpoint=E [--region=R] [--lock=TAGE]  [--dir=…] [--keep=N]
+                    [--bwlimit=10M]   Ziel ohne Browser-Anmeldung anlegen (Storage Box: eigener SSH-Schlüssel; S3: Zugang verdeckt
+                    oder --zugang-stdin) · cloud aendern NAME [--dir=…] [--keep=N] [--bwlimit=…|-] [--lock=N] [--an|--aus]
+                    · cloud entfernen NAME [--zugang-loeschen]   (alles auch in der Zentrale → 💾 Backup)
+  backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]   Aufbewahrung (3–365 Tage) und Uhrzeit des täglichen Backups;
+                    neuestes Archiv prüfen (age-Kopf/Größe, nie entschlüsseln)
 
 ${b}Einstellungen${z}
   secrets           Schlüssel (Discord, HypeRate, SMTP …) ändern und übernehmen
@@ -290,7 +296,7 @@ _ghostnode() {
     elif [ "$prev" = sshkey ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status add list remove lock unlock" -- "$cur"))
     elif [ "$prev" = cloud ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "ziele status einrichten test jetzt liste an aus entfernen" -- "$cur"))
+        COMPREPLY=($(compgen -W "ziele status einrichten neu aendern test jetzt liste an aus entfernen" -- "$cur"))
     elif [ "$prev" = postfach ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status test an aus" -- "$cur"))
     elif [ "$prev" = mail ] && [ "${COMP_WORDS[2]:-}" = programme ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -356,7 +362,8 @@ for a in "$@"; do
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
            [ "$CMD" = pelican ] && continue
            [ "$CMD" = sso ] && continue        # status|admin-sync
-           [ "$CMD" = cloud ] && continue      # Unterbefehl, --zugang-loeschen
+           [ "$CMD" = cloud ] && continue      # Unterbefehl, --zugang-loeschen, neu/aendern-Optionen
+           [ "$CMD" = backup ] && continue     # einstellen --tage= --zeit= | pruefen
            [ "$CMD" = mastodon ] && continue   # Unterbefehl, @name, E-Mail, --daten-loeschen, --host=
            [ "$CMD" = postfach ] && continue   # status|test ID|an|aus
            [ "$CMD" = mailcow ] && continue    # status|install|update|sync|import|umschalten|domain list|add D|zurueck|logs|remove
@@ -2645,7 +2652,10 @@ else
 fi
 chmod 600 "\$D"/ghostnode-* 2>/dev/null || true
 rm -rf "\$W"
-find "\$D" \( -name 'ghostnode-*.tar' -o -name 'ghostnode-*.tar.age' \) -mtime +14 -delete
+# Aufbewahrung aus $BACKUP_CONF („ghostnode backup einstellen“, 3–365 Tage, sonst 14) – BACKUP_KEEP_DAYS
+K=\$(sed -n "s/^BACKUP_KEEP_DAYS='\\([0-9]*\\)'\$/\\1/p" "$BACKUP_CONF" 2>/dev/null | head -n 1 || true)
+[[ "\$K" =~ ^[1-9][0-9]{0,2}\$ ]] && [ "\$K" -ge 3 ] && [ "\$K" -le 365 ] || K=14
+find "\$D" \( -name 'ghostnode-*.tar' -o -name 'ghostnode-*.tar.age' \) -mtime +\$K -delete
 # alte Klartext-Backups (vor der Verschlüsselung) laufen nach 14 Tagen ab – sofort löschen von Hand: find /var/backups/ghostnode -name 'ghostnode-*.tar' -delete
 # 3 = Backup gespeichert, nur der Spiegel in die alte MySQL fehlte (Aufrufer dürfen weitermachen)
 $(cloud_backup_hook)
@@ -2735,7 +2745,10 @@ def superuser_ok(by):
     if st.st_uid != 0 or st.st_mode & 0o022: return False, 'Superuser-Liste hat falsche Rechte (nur root darf schreiben).'
     names = {l.strip().lstrip('@').lower() for l in open(SUPERUSERS) if l.strip() and not l.lstrip().startswith('#')}
     return (True, '') if by.strip().lower() in names else (False, 'Nur Superuser dürfen Server-Aufträge geben – auf dem Server: ghostnode superuser ' + by)
-PLAIN = {'backup', 'check', 'watchdog', 'logs'}
+PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}
+# Aufträge, die root nur mit eingerichtetem Server-Code annimmt: alle anderen Prüfungen (Superuser, Passwort + 2FA) macht die Webseite –
+# ein neues Ziel ist ein neuer Weg, auf dem Backups den Server verlassen, und „alle Zugänge löschen“ ist kaum rückgängig zu machen.
+NEED_OTP = {'cloud_add', 'cloud_wipe'}   # backup_verify liest nur (Kopf/Größe des neuesten Archivs)
 LOG = '/var/log/ghostnode-agent.log'
 def otp_code(secret, step):
     h = hmac.new(secret, struct.pack('>Q', step), hashlib.sha1).digest(); o = h[19] & 15
@@ -2766,9 +2779,11 @@ SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostno
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
-           'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120)}
+           'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120),
+           'backup_verify': (['bash', ROOT_SCRIPT, 'backup', 'pruefen'], 900)}   # 💾 neuestes Archiv prüfen (nie entschlüsseln)
 CLOUD_CONF = '/etc/ghostnode/cloud.conf'; CLOUD_STATUS = S + '/cloud.status'; CLOUD_BIN = '/usr/local/bin/rclone'   # bis 9.5 (ein Ziel)
 CLOUD_CONF_D = '/etc/ghostnode/cloud.d'; CLOUD_STATUS_D = S + '/cloud.d'                                          # ab 9.6: je Ziel <name>.conf/.status
+CLOUD_KEYS_D = '/etc/ghostnode/cloud-keys'                                                                         # eigene SSH-Schlüssel (cloud neu --typ=sftp)
 def cloud_target(name, conf, status):
     # ein Ziel: nur Einstellungen ohne Geheimnisse + letztes Ergebnis – rclone.conf wird nie gelesen
     c = {}
@@ -2787,11 +2802,32 @@ def cloud_target(name, conf, status):
         if st.get('time'): last = st
     except (FileNotFoundError, UnicodeDecodeError): pass
     typ = c.get('CLOUD_TYPE', '')
-    return {'name': name, 'enabled': c.get('CLOUD_ENABLED') == '1', 'remote': c.get('CLOUD_REMOTE', '')[:64],
+    extra = {}
+    h, u, pt = c.get('CLOUD_HOST', ''), c.get('CLOUD_USER', ''), c.get('CLOUD_PORT', '')
+    if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}(:[0-9]{1,5})?', h): extra['host'] = h
+    if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', u): extra['user'] = u
+    if re.fullmatch(r'[1-9][0-9]{0,4}', pt): extra['port'] = int(pt)
+    try:   # öffentlicher Teil des eigenen SSH-Schlüssels (cloud neu --typ=sftp) – der private Teil wird nie gelesen
+        kp = CLOUD_KEYS_D + '/' + name + '.pub'
+        if stat.S_ISREG(os.lstat(kp).st_mode):
+            k = open(kp).read(600).strip()
+            if re.fullmatch(r'ssh-ed25519 [A-Za-z0-9+/]{68} [A-Za-z0-9._@-]{1,80}', k): extra['pubkey'] = k
+    except (OSError, UnicodeDecodeError): pass
+    lp = status[:-7] + '.list' if status.endswith('.status') else ''
+    try:   # letzte „cloud liste NAME“: Zeit|Größe|Name (nur Backup-Namen)
+        if lp and stat.S_ISREG(os.lstat(lp).st_mode):
+            files = []
+            for l in open(lp).read(65536).splitlines()[:200]:
+                t, _, rest = l.partition('|'); sz, _, n = rest.partition('|')
+                if BACKUP_NAME_RE.fullmatch(n) and n.endswith('.age'):
+                    files.append({'name': n, 'size': int(sz) if re.fullmatch(r'[0-9]{1,15}', sz) else 0, 'time': t if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}', t) else ''})
+            extra['listing'] = {'time': int(os.path.getmtime(lp)), 'files': files}
+    except (OSError, UnicodeDecodeError): pass
+    return dict(extra, **{'name': name, 'enabled': c.get('CLOUD_ENABLED') == '1', 'remote': c.get('CLOUD_REMOTE', '')[:64],
             'type': typ if re.fullmatch(r'[a-z0-9_-]{1,32}', typ) else '', 'dir': c.get('CLOUD_DIR', '')[:200], 'keep': num(c.get('CLOUD_KEEP')),
             'bwlimit': c.get('CLOUD_BWLIMIT', '')[:40], 'lock_days': num(c.get('CLOUD_LOCK_DAYS')) or 0, 'last': last,
             'ok_time': (last or {}).get('ok_time') or None, 'count': (last or {}).get('count'), 'total': (last or {}).get('total'),
-            'client': (last or {}).get('client') or ''}
+            'client': (last or {}).get('client') or ''})
 def cloud_info():
     # Cloud-Kopie der Backups (ghostnode cloud …): Liste „targets“ je Ziel; die alten Einzelfelder (erstes Ziel) bleiben für ältere Webseiten
     try: names = [f[:-5] for f in os.listdir(CLOUD_CONF_D) if f.endswith('.conf') and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,31}', f[:-5])]
@@ -2810,8 +2846,108 @@ def cloud_name_known(name):
     p = CLOUD_CONF_D + '/' + name + '.conf'
     if os.path.isfile(p) and not os.path.islink(p): return True
     return name == '1' and os.path.isfile(CLOUD_CONF) and not os.path.islink(CLOUD_CONF) and not os.path.lexists(p)   # alte cloud.conf (noch nicht übernommen)
+# 💾 Zentrale: Ziele anlegen/ändern/entfernen/auflisten – Argumente „NAME [schlüssel=wert …]“, jeder Wert wie im Root-Script geprüft
+CLOUD_HOST_RE = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?')
+def cloud_dir_ok(d):
+    return bool(re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}', d)) and '/../' not in '/' + d + '/' and '/./' not in '/' + d + '/' and not d.endswith('/') and '//' not in d
+CLOUD_CHECKS = {
+    'host': lambda v: bool(CLOUD_HOST_RE.fullmatch(v)) and '..' not in v,
+    'user': lambda v: bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}', v)),
+    'port': lambda v: bool(re.fullmatch(r'[1-9][0-9]{0,4}', v)) and int(v) <= 65535,
+    'dir': cloud_dir_ok,
+    'keep': lambda v: bool(re.fullmatch(r'[1-9][0-9]{0,2}', v)) and int(v) <= 365,
+    'bw': lambda v: bool(re.fullmatch(r'-|[0-9]{1,6}(\.[0-9]{1,3})?[KMG]?(:[0-9]{1,6}(\.[0-9]{1,3})?[KMG]?)?', v)),
+    'lock': lambda v: bool(re.fullmatch(r'0|[1-9][0-9]{0,3}', v)) and int(v) <= 3650,
+    'endpoint': lambda v: bool(re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[1-9][0-9]{0,4})?', v)) and '..' not in v,
+    'region': lambda v: bool(re.fullmatch(r'-|[a-z0-9][a-z0-9-]{0,39}', v)),
+    'an': lambda v: v in ('0', '1'),
+}
+CLOUD_FLAGS = {'host': '--host=', 'user': '--benutzer=', 'port': '--port=', 'dir': '--dir=', 'keep': '--keep=', 'bw': '--bwlimit=', 'lock': '--lock=',
+               'endpoint': '--endpoint=', 'region': '--region=', 'an': '--an='}
+def cloud_kv(tokens, allowed):
+    out = {}
+    for t in tokens:
+        k, sep, v = t.partition('=')
+        if not sep or k not in allowed or k in out or not CLOUD_CHECKS[k](v): return None
+        out[k] = v
+    return out
+def cloud_flags(o): return [CLOUD_FLAGS[k] + o[k] for k in sorted(o)]
+def cloud_name_free(name):
+    # neuer Name: gültig, weder Ziel noch Link noch alte cloud.conf („1“)
+    if not CLOUD_NAME_RE.fullmatch(name or ''): return False
+    if os.path.lexists(CLOUD_CONF_D + '/' + name + '.conf'): return False
+    return not (name == '1' and os.path.lexists(CLOUD_CONF))
+CRED_RE = re.compile(r'[A-Za-z0-9+/=._~-]{8,128}')   # wie cloud_cred_ok im Root-Script
+# S3-Zugangsdaten aus der Zentrale: die Webseite verschlüsselt sie (RSA-OAEP) an den öffentlichen Schlüssel aus status.json;
+# entschlüsseln kann nur root (SEAL_KEY 0600). Klartext nur im Speicher und über stdin an „ghostnode cloud neu … --zugang-stdin“.
+SEAL_KEY = '/etc/ghostnode/agent-seal.key'
+def seal_key_ok():
+    try: st = os.lstat(SEAL_KEY)
+    except OSError: return False
+    return stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o077
+def seal_pub():
+    if not os.path.lexists(SEAL_KEY):
+        tmp = SEAL_KEY + '.tmp'; old = os.umask(0o077)
+        try:
+            if os.path.lexists(tmp): os.unlink(tmp)
+            rc, o = sh(['openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:4096', '-out', tmp], 300)
+        finally: os.umask(old)
+        if rc != 0 or not os.path.isfile(tmp): return ''
+        os.chmod(tmp, 0o600); os.replace(tmp, SEAL_KEY)
+    if not seal_key_ok(): return ''
+    rc, o = sh(['openssl', 'pkey', '-in', SEAL_KEY, '-pubout'], 30)
+    m = re.search(r'-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]{300,1200}-----END PUBLIC KEY-----', o)
+    return m.group(0) + '\n' if rc == 0 and m else ''
+def seal_open(b64, rid, name):
+    # → „ID\nGEHEIMNIS\n“ oder None. Gebunden an diesen Auftrag (id, Ziel, Zeit) – ein kopierter Umschlag nützt für nichts anderes.
+    if not isinstance(b64, str) or not re.fullmatch(r'[A-Za-z0-9+/]{300,1400}={0,2}', b64) or not seal_key_ok(): return None
+    try:
+        ct = base64.b64decode(b64, validate=True)
+        r = subprocess.run(['openssl', 'pkeyutl', '-decrypt', '-inkey', SEAL_KEY, '-pkeyopt', 'rsa_padding_mode:oaep'], input=ct, capture_output=True, timeout=30)
+        if r.returncode != 0: return None
+        d = json.loads(r.stdout.decode('utf-8'))
+    except Exception: return None
+    if not isinstance(d, dict) or d.get('rid') != rid or d.get('n') != name: return None
+    try:
+        if abs(time.time() - float(d.get('ts', 0))) > 900: return None
+    except Exception: return None
+    k, sec = str(d.get('k', '')), str(d.get('s', ''))
+    if not CRED_RE.fullmatch(k) or not CRED_RE.fullmatch(sec): return None
+    return k + '\n' + sec + '\n'
 BACKUP_DIR = '/var/backups/ghostnode'; BACKUP_HOOKS_D = '/etc/ghostnode/backup.d'; BACKUP_RECIPIENTS = '/etc/ghostnode/backup-recipients.txt'
-BACKUP_KEEP_DAYS = 14; BACKUP_SCHEDULE = '17 3 * * *'   # wie ghostnode-backup (find -mtime +14) und /etc/cron.d/ghostnode
+BACKUP_KEEP_DAYS = 14; BACKUP_SCHEDULE = '17 3 * * *'   # Standard wie ghostnode-backup und /etc/cron.d/ghostnode (ohne backup.conf)
+BACKUP_CONF = '/etc/ghostnode/backup.conf'; BACKUP_VERIFY = S + '/backup-verify.status'   # „ghostnode backup einstellen|pruefen“
+def backup_plan():
+    # → (Tage, Cron-Zeit) aus backup.conf – gleiche Grenzen wie bk_days_ok/bk_time_ok im Root-Script
+    keep, sched = BACKUP_KEEP_DAYS, BACKUP_SCHEDULE
+    try:
+        for l in open(BACKUP_CONF).read(4096).splitlines():
+            m = re.fullmatch(r"BACKUP_KEEP_DAYS='([1-9][0-9]{0,2})'", l)
+            if m and 3 <= int(m.group(1)) <= 365: keep = int(m.group(1))
+            m = re.fullmatch(r"BACKUP_TIME='([01][0-9]|2[0-3]):([0-5][0-9])'", l)
+            if m: sched = '%d %d * * *' % (int(m.group(2)), int(m.group(1)))
+    except (OSError, UnicodeDecodeError): pass
+    return keep, sched
+def backup_recipient_keys():
+    # öffentliche Empfänger der Backup-Verschlüsselung (age1… bzw. SSH-Schlüssel) – nicht geheim, gekürzt zur Anzeige
+    keys = []
+    try:
+        for l in open(BACKUP_RECIPIENTS).read(65536).splitlines():
+            l = l.strip()
+            if re.fullmatch(r'age1[0-9a-z]{58}', l): keys.append(l[:12] + '…' + l[-6:])
+            elif re.fullmatch(r'(ssh-ed25519|ssh-rsa) [A-Za-z0-9+/=]{40,800}( .*)?', l): keys.append(l.split()[0] + ' …' + l.split()[1][-8:])
+    except (OSError, UnicodeDecodeError): pass
+    return keys[:10]
+def backup_verify_info():
+    st = {}
+    try:
+        for l in open(BACKUP_VERIFY).read(4096).splitlines():
+            k, _, v = l.partition('=')
+            if k in ('time', 'rc', 'size') and re.fullmatch(r'[0-9]{1,15}', v): st[k] = int(v)
+            elif k == 'file' and BACKUP_NAME_RE.fullmatch(v): st[k] = v
+            elif k == 'msg': st[k] = v[:300]
+    except (OSError, UnicodeDecodeError): return None
+    return st if st.get('time') else None
 BACKUP_NAME_RE = re.compile(r'ghostnode-[A-Za-z0-9_.-]{1,80}\.tar(\.age)?')
 def backup_info():
     # Server-Backups für die Webseite: nur Name, Größe, Zeit (Archive werden nie geöffnet), Namen der Hooks, ob ein age-Empfänger eingetragen ist
@@ -2829,10 +2965,17 @@ def backup_info():
     except (FileNotFoundError, NotADirectoryError, PermissionError): hooks = []
     try: rcpt = os.path.getsize(BACKUP_RECIPIENTS) > 0
     except OSError: rcpt = False
-    return {'dir': BACKUP_DIR, 'keep_days': BACKUP_KEEP_DAYS, 'schedule': BACKUP_SCHEDULE, 'recipients': rcpt, 'hooks': hooks[:20],
-            'archives': arch[:30], 'count': len(arch), 'total': sum(a['size'] for a in arch)}
-def sh(cmd, t=20):
-    try: r = subprocess.run(cmd, capture_output=True, text=True, timeout=t); return r.returncode, (r.stdout + r.stderr)
+    keep, sched = backup_plan()
+    out = {'dir': BACKUP_DIR, 'keep_days': keep, 'schedule': sched, 'recipients': rcpt, 'recipient_keys': backup_recipient_keys(), 'hooks': hooks[:20],
+           'archives': arch[:30], 'count': len(arch), 'total': sum(a['size'] for a in arch), 'mirror': conf().get('OLD_DB_MIRROR') == '1'}
+    try: du = shutil.disk_usage(BACKUP_DIR); out['disk'] = {'total': du.total, 'free': du.free}
+    except OSError: pass
+    v = backup_verify_info()
+    if v: out['verify'] = v
+    return out
+def sh(cmd, t=20, inp=None):
+    # inp: nur für Zugangsdaten (über stdin, nie argv) – wird nie protokolliert
+    try: r = subprocess.run(cmd, capture_output=True, text=True, timeout=t, input=inp, stdin=None if inp is not None else subprocess.DEVNULL); return r.returncode, (r.stdout + r.stderr)
     except Exception as e: return 1, str(e)
 def conf():
     c = {}
@@ -3090,6 +3233,8 @@ def status():
     except Exception as e: out['cloud'] = {'configured': False, 'error': str(e)[:200]}
     try: out['backup'] = backup_info()   # 💾 Backup-Bereich: Archive (Name/Größe/Zeit), Hooks, Verschlüsselung
     except Exception as e: out['backup'] = {'error': str(e)[:200]}
+    try: out['seal_pub'] = seal_pub()   # 💾 öffentlicher Schlüssel für S3-Zugänge aus der Zentrale (privat nur root)
+    except Exception: out['seal_pub'] = ''
     out['otp'] = os.path.exists(OTP_KEY)   # 9.6: Webseite zeigt das Feld „Server-Code“ nur, wenn der Agent ihn auch verlangt
     try: out['ssh'] = ssh_info()
     except Exception as e: out['ssh'] = {'error': str(e)[:200]}
@@ -3205,6 +3350,38 @@ def special_action(act, arg):
         p = arg.split(' ')
         if len(p) != 2 or p[1] not in ('an', 'aus') or not cloud_name_known(p[0]): return (['sh', '-c', 'echo "Ungültige Angabe (NAME an|aus)"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'cloud', p[1], p[0]], 300)
+    if act == 'cloud_add':   # „NAME sftp host=… user=… [port=…] dir=… keep=… [bw=…]“ | „NAME s3 endpoint=… [region=…] dir=… keep=… [bw=…] [lock=…]“ (+ Umschlag)
+        p = arg.split(' ')
+        if len(p) < 4 or not cloud_name_free(p[0]) or p[1] not in ('sftp', 's3'): return (['sh', '-c', 'echo "Ungültige Angabe (neues Ziel)"; exit 1'], 5)
+        allowed, need = (('host', 'user', 'port', 'dir', 'keep', 'bw'), ('host', 'user', 'dir', 'keep')) if p[1] == 'sftp' else (('endpoint', 'region', 'dir', 'keep', 'bw', 'lock'), ('endpoint', 'dir', 'keep'))
+        o = cloud_kv(p[2:], allowed)
+        if o is None or any(k not in o for k in need): return (['sh', '-c', 'echo "Ungültige Angabe (neues Ziel)"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'cloud', 'neu', p[0], '--typ=' + p[1]] + cloud_flags(o) + (['--zugang-stdin'] if p[1] == 's3' else []) + ['--yes'], 900)
+    if act == 'cloud_edit':   # „NAME [dir=…] [keep=…] [bw=…] [lock=…] [an=0|1]“ – nur vorhandene Ziele
+        p = arg.split(' ')
+        o = cloud_kv(p[1:], ('dir', 'keep', 'bw', 'lock', 'an')) if len(p) >= 2 and cloud_name_known(p[0]) else None
+        if not o: return (['sh', '-c', 'echo "Ungültige Angabe (Ziel ändern)"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'cloud', 'aendern', p[0]] + cloud_flags(o) + ['--yes'], 300)
+    if act == 'cloud_remove':   # „NAME“ oder „NAME zugang“ (Zugang + eigener SSH-Schlüssel löschen) – Backups in der Cloud bleiben
+        p = arg.split(' ')
+        if len(p) not in (1, 2) or not cloud_name_known(p[0]) or (len(p) == 2 and p[1] != 'zugang'): return (['sh', '-c', 'echo "Ungültige Angabe (Ziel entfernen)"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'cloud', 'entfernen', p[0], '--yes'] + (['--zugang-loeschen'] if len(p) == 2 else []), 300)
+    if act == 'cloud_list':   # Backups im Ziel auflisten (nur Namen/Größen/Zeiten → status.json)
+        if not cloud_name_known(arg): return (['sh', '-c', 'echo "Unbekanntes Cloud-Ziel"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'cloud', 'liste', arg], 600)
+    if act == 'cloud_wipe':   # alle Ziele aus + ALLE Zugänge löschen (rclone.conf, eigene SSH-Schlüssel) – nur mit „alle“
+        if arg != 'alle': return (['sh', '-c', 'echo "Ungültige Angabe"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'cloud', 'aus', '--zugang-loeschen', '--yes'], 300)
+    if act == 'backup_plan':   # „tage=N zeit=HH:MM“ (eins oder beides)
+        o = {}
+        for tkn in arg.split(' '):
+            k, sep, v = tkn.partition('=')
+            if not sep or k in o or k not in ('tage', 'zeit'): return (['sh', '-c', 'echo "Ungültige Angabe (tage=N zeit=HH:MM)"; exit 1'], 5)
+            o[k] = v
+        if not o or ('tage' in o and not (re.fullmatch(r'[1-9][0-9]{0,2}', o['tage']) and 3 <= int(o['tage']) <= 365)) \
+                or ('zeit' in o and not re.fullmatch(r'([01][0-9]|2[0-3]):[0-5][0-9]', o['zeit'])):
+            return (['sh', '-c', 'echo "Ungültige Angabe (tage=3–365, zeit=HH:MM)"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'backup', 'einstellen'] + ['--%s=%s' % (k, o[k]) for k in sorted(o)], 120)
     if act == 'apt_upgrade': return (['sh', '-c', 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -q -o Dpkg::Options::=--force-confold upgrade'], 1800)
     if act == 'reboot': return (['shutdown', '-r', '+1', 'GhostNode: Neustart aus dem Admin-Panel'], 30)
     return None
@@ -3334,6 +3511,7 @@ def requests():
         except Exception: pass
         if not isinstance(r, dict): continue
         rid, act, by, arg, otp = str(r.get('id', '')), str(r.get('action', '')), str(r.get('by', ''))[:60], str(r.get('arg', ''))[:1200], str(r.get('otp', ''))[:6]
+        seal = r.get('seal') if act == 'cloud_add' else None   # verschlüsselter S3-Zugang – nie in results/ oder ins Protokoll
         try: ts = float(r.get('ts', 0))
         except Exception: ts = 0
         if not re.fullmatch(r'[0-9a-f]{16}', rid) or not re.fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', act) or abs(time.time() - ts) > 900: continue
@@ -3347,18 +3525,32 @@ def requests():
         ok, why = superuser_ok(by)   # 9.5.3: jeder Auftrag nur von Superusern (ghostnode superuser @name)
         if ok and act not in PLAIN:
             ok, why = otp_check(otp)   # optionaler Server-Code (ghostnode agent-2fa)
+        if ok and act in NEED_OTP and not os.path.exists(OTP_KEY):   # 💾 neue Ziele / alle Zugänge löschen: nur mit Server-Code (prüft root selbst)
+            ok, why = False, 'Neue Cloud-Ziele und „alle Zugänge löschen“ gehen aus der Zentrale nur mit eingerichtetem Server-Code – auf dem Server: ghostnode agent-2fa'
         if not ok:
             log('abgelehnt %s von %s: %s' % (act, by, why))
             d = {'id': rid, 'action': act, 'arg': ('' if act == 'ssh_key_add' else arg[:100]), 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt', 'out': why}
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
             os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
             continue
+        inp = None
+        if '--zugang-stdin' in cmd:
+            inp = seal_open(seal, rid, arg.split(' ')[0])
+            if inp is None:
+                log('abgelehnt %s von %s: Zugangsdaten nicht lesbar' % (act, by))
+                d = {'id': rid, 'action': act, 'arg': arg[:100], 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'abgelehnt',
+                     'out': 'Zugangsdaten nicht lesbar (Umschlag fehlt, abgelaufen oder gehört nicht zu diesem Auftrag) – bitte erneut eingeben.'}
+                with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
+                os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
+                continue
+        seal = None
         log('ausgeführt %s von %s' % (act, by))
         def write(d):
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
             os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
         d = {'id': rid, 'action': act, 'arg': ' '.join(arg.split()[2:])[:100] if act == 'ssh_key_add' else arg[:100], 'by': by, 'started': int(time.time()), 'state': 'läuft'}; write(d)
-        rc, o = sh(['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-' + act.replace(':', '-')] + cmd, t)
+        rc, o = sh(['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-' + act.replace(':', '-')] + cmd, t, inp)
+        inp = None
         log('fertig %s rc=%s' % (act, rc))
         o = SECRET_MASK.sub(r'\1\2\3\4•••', re.sub(r'\x1b\[[0-9;]*m', '', o))   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)
         d.update({'finished': int(time.time()), 'rc': rc, 'state': 'ok' if rc == 0 else 'Fehler', 'out': '\n'.join(o.splitlines()[-60:])}); write(d)
@@ -3392,7 +3584,7 @@ EOF2
         if want web; then echo "*/5 * * * * root ghostnode-run aufgaben runuser -u $APP_USER -- /usr/local/sbin/ghostnode-cron"; fi
         echo "*/5 * * * * root ghostnode-run waechter /usr/local/sbin/ghostnode-watchdog"
         echo "* * * * * root /usr/local/sbin/ghostnode-agent >/dev/null 2>&1"
-        echo "17 3 * * * root ghostnode-run backup /usr/local/sbin/ghostnode-backup"
+        echo "$(bk_cron_spec) root ghostnode-run backup /usr/local/sbin/ghostnode-backup"   # Uhrzeit: ghostnode backup einstellen --zeit=HH:MM
         # 9.4: Auto-Update nur mit eingerichteter Signaturprüfung (sonst nur „ghostnode update“ von Hand)
         if [ "${AUTO_UPDATE:-1}" = 1 ] && signing_configured; then echo "41 4 * * * root ghostnode-run update bash $(readlink -f "$0") update --yes --auto"; fi
     } > /etc/cron.d/ghostnode
@@ -3406,7 +3598,7 @@ EOF2
     else
         warn "Aufgabenplaner der Seite noch nicht umgestellt – nach dem ersten Login: Admin → System → Aufgaben → Modus „Cron“."
     fi
-    ok "Backup täglich 03:17 nach /var/backups/ghostnode (14 Tage)$(_cl=$(cloud_enabled_names 2>/dev/null | tr '\n' ' '); [ -n "$_cl" ] && echo " + Cloud-Kopie (Ziele: ${_cl% })")"
+    ok "Backup täglich $(bk_conf_load; echo "$BACKUP_TIME") nach /var/backups/ghostnode ($(bk_conf_load; echo "$BACKUP_KEEP_DAYS") Tage)$(_cl=$(cloud_enabled_names 2>/dev/null | tr '\n' ' '); [ -n "$_cl" ] && echo " + Cloud-Kopie (Ziele: ${_cl% })")"
     ok "Wächter alle 5 min (Neustart nach 2 Fehlschlägen)$([ "${AUTO_UPDATE:-1}" = 1 ] && signing_configured && echo ", Auto-Update (nur signierte Versionen) täglich 04:41")"
     signing_configured || warn "Auto-Update ist aus, bis Signaturschlüssel eingerichtet sind ($UPDATE_SIGNERS) – Anleitung: server/SECURITY.md. Bis dahin: ghostnode update von Hand."
     [ -s "$BACKUP_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen (Anleitung: server/SECURITY.md)."
@@ -6896,6 +7088,85 @@ cmd_mastodon() {
 }
 # <<< gn-mastodon
 
+# >>> gn-backupcfg (Einstellungen + Prüfung der Server-Backups – Tests lösen diesen Block heraus: tools/tests/cloud_root_test.sh)
+# ghostnode backup einstellen [--tage=N] [--zeit=HH:MM]  Aufbewahrung (3–365 Tage) + Uhrzeit (/etc/ghostnode/backup.conf, Cron-Zeile)
+# ghostnode backup pruefen                               neuestes Archiv prüfen: echte Datei, Größe > 0, age-Kopf (Empfänger + MAC-Zeile);
+#                                                        unverschlüsselt nur „tar -t“. Es wird NIE entschlüsselt (privater Schlüssel liegt nie hier).
+# Eigene Umsetzung. Gelesen (nur zur Orientierung): age-Format (github.com/C2SP/C2SP, age.md: Kopfzeile, Empfänger „-> “, MAC „--- “).
+BACKUP_CONF=$CONF_DIR/backup.conf
+BACKUP_ARCH_DIR=/var/backups/ghostnode
+BACKUP_VERIFY_STATUS=/var/lib/ghostnode/backup-verify.status
+BACKUP_CRON_FILE=/etc/cron.d/ghostnode
+BACKUP_SCRIPT=/usr/local/sbin/ghostnode-backup
+BK_OPT_TAGE=; BK_OPT_ZEIT=
+bk_days_ok() { [[ "${1:-}" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$1" -ge 3 ] && [ "$1" -le 365 ]; }
+bk_time_ok() { [[ "${1:-}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; }
+bk_conf_load() {   # nur bekannte Schlüssel, geprüft – die Datei wird nie ausgeführt
+    BACKUP_KEEP_DAYS=14; BACKUP_TIME=03:17
+    [ -r "$BACKUP_CONF" ] || return 0
+    local k v
+    k=$(sed -n "s/^BACKUP_KEEP_DAYS='\([0-9]*\)'\$/\1/p" "$BACKUP_CONF" | head -n 1); bk_days_ok "$k" && BACKUP_KEEP_DAYS=$k
+    v=$(sed -n "s/^BACKUP_TIME='\([0-9:]*\)'\$/\1/p" "$BACKUP_CONF" | head -n 1); bk_time_ok "$v" && BACKUP_TIME=$v
+    return 0
+}
+bk_cron_spec() { bk_conf_load; local h=${BACKUP_TIME%%:*} m=${BACKUP_TIME##*:}; echo "$((10#$m)) $((10#$h)) * * *"; }
+bk_settings() {
+    local a; for a in "${ARGS[@]}"; do case "$a" in --tage=*) BK_OPT_TAGE=${a#*=} ;; --zeit=*) BK_OPT_ZEIT=${a#*=} ;; esac; done
+    bk_conf_load
+    if [ -z "$BK_OPT_TAGE$BK_OPT_ZEIT" ]; then
+        echo "Server-Backup: täglich $BACKUP_TIME · aufbewahrt $BACKUP_KEEP_DAYS Tage ($BACKUP_ARCH_DIR)"
+        echo "  ändern: ghostnode backup einstellen --tage=N (3–365) --zeit=HH:MM"; return 0
+    fi
+    if [ -n "$BK_OPT_TAGE" ]; then bk_days_ok "$BK_OPT_TAGE" || die "Tage ungültig: „$BK_OPT_TAGE“ (3–365) – nichts verändert."; BACKUP_KEEP_DAYS=$((10#$BK_OPT_TAGE)); fi
+    if [ -n "$BK_OPT_ZEIT" ]; then bk_time_ok "$BK_OPT_ZEIT" || die "Uhrzeit ungültig: „$BK_OPT_ZEIT“ (HH:MM) – nichts verändert."; BACKUP_TIME=$BK_OPT_ZEIT; fi
+    mkdir -p "$(dirname "$BACKUP_CONF")"
+    save_kv "$BACKUP_CONF" BACKUP_KEEP_DAYS BACKUP_TIME && chmod 640 "$BACKUP_CONF" || die "Speichern fehlgeschlagen ($BACKUP_CONF)."
+    local spec tmp; spec=$(bk_cron_spec)
+    if [ -f "$BACKUP_CRON_FILE" ] && grep -qE '^[0-9]{1,2} [0-9]{1,2} \* \* \* root ghostnode-run backup /usr/local/sbin/ghostnode-backup$' "$BACKUP_CRON_FILE"; then
+        tmp=$(mktemp "$BACKUP_CRON_FILE.XXXXXX") || die "Cron-Datei: temporäre Datei fehlgeschlagen."
+        sed -E "s#^[0-9]{1,2} [0-9]{1,2} \* \* \* (root ghostnode-run backup /usr/local/sbin/ghostnode-backup)\$#$spec \1#" "$BACKUP_CRON_FILE" > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$BACKUP_CRON_FILE" \
+            || { rm -f "$tmp"; die "Cron-Datei ließ sich nicht schreiben."; }
+    else warn "Cron-Zeile für das Backup nicht gefunden – gilt nach dem nächsten „ghostnode update“."; fi
+    grep -q 'BACKUP_KEEP_DAYS' "$BACKUP_SCRIPT" 2>/dev/null || warn "Aufbewahrung gilt nach dem nächsten „ghostnode update“ (ghostnode-backup ist noch die alte Fassung)."
+    ok "Server-Backup: täglich $BACKUP_TIME · aufbewahrt $BACKUP_KEEP_DAYS Tage (ältere Archive löscht der nächste Lauf)"
+}
+bk_verify_write() {   # bk_verify_write CODE DATEI GRÖSSE MELDUNG
+    local d; d=$(dirname "$BACKUP_VERIFY_STATUS"); mkdir -p "$d"
+    { echo "time=$(date +%s)"; echo "rc=$1"; echo "file=${2:-}"; echo "size=${3:-0}"; echo "msg=$(printf '%s' "${4:-}" | tr '\r\n\t' '   ' | tr -d '\000-\037\177' | cut -c1-300)"; } > "$BACKUP_VERIFY_STATUS.tmp" \
+        && chmod 640 "$BACKUP_VERIFY_STATUS.tmp" && mv -f "$BACKUP_VERIFY_STATUS.tmp" "$BACKUP_VERIFY_STATUS"
+}
+bk_verify() {   # → 0 in Ordnung, 1 beschädigt/fehlt, 2 lesbar, aber Warnung (unverschlüsselt, deutlich kleiner als das vorige)
+    local list f prev name size psize hdr rc=0 msg n
+    list=$(find "$BACKUP_ARCH_DIR" -maxdepth 1 -type f \( -name 'ghostnode-*.tar.age' -o -name 'ghostnode-*.tar' \) -printf '%T@ %p\n' 2>/dev/null | sort -k1,1nr | cut -d' ' -f2- || true)
+    f=$(sed -n 1p <<<"$list"); prev=$(sed -n 2p <<<"$list")
+    if [ -z "$f" ]; then cloud_err "Kein Backup in $BACKUP_ARCH_DIR – zuerst: ghostnode backup"; bk_verify_write 1 "" 0 "kein Backup gefunden"; return 1; fi
+    name=${f##*/}
+    if [ -L "$f" ] || [ ! -f "$f" ]; then bk_verify_write 1 "$name" 0 "keine echte Datei"; cloud_err "$name ist keine echte Datei."; return 1; fi
+    size=$(stat -c %s "$f" 2>/dev/null || echo 0)
+    echo "Prüfe $name ($size Bytes) – ohne Entschlüsseln"
+    if [ "${size:-0}" -le 0 ]; then bk_verify_write 1 "$name" 0 "Datei ist leer"; cloud_err "Datei ist leer."; return 1; fi
+    if [[ "$name" == *.tar.age ]]; then
+        hdr=$(head -c 65536 "$f" | tr -d '\000' | LC_ALL=C tr -c '\n -~' '?')
+        if [ "$(head -n 1 <<<"$hdr")" != "age-encryption.org/v1" ]; then msg="kein age-Kopf – Datei beschädigt oder nicht verschlüsselt"; rc=1
+        elif ! grep -qE '^-> [A-Za-z0-9+/=._-]+' <<<"$hdr"; then msg="age-Kopf ohne Empfänger – beschädigt"; rc=1
+        elif ! grep -qE '^--- [A-Za-z0-9+/]{43}$' <<<"$hdr"; then msg="age-Kopf unvollständig (MAC fehlt) – beschädigt"; rc=1
+        else n=$(grep -cE '^-> X25519 ' <<<"$hdr" || true); msg="ok: age-Kopf gültig (${n:-0} Schlüssel), $size Bytes"; fi
+    else
+        if n=$(tar -tf "$f" 2>/dev/null | wc -l) && [ "$n" -gt 0 ]; then
+            msg="lesbar ($n Einträge), aber UNVERSCHLÜSSELT – age-Schlüssel in backup-recipients.txt eintragen"; rc=2
+            tar -tf "$f" 2>/dev/null | grep -qE '(^|/)einstellungen\.tar\.gz$' || { msg="tar ohne einstellungen.tar.gz – unvollständig"; rc=1; }
+        else msg="tar nicht lesbar – beschädigt"; rc=1; fi
+    fi
+    if [ "$rc" != 1 ] && [ -n "$prev" ]; then
+        psize=$(stat -c %s "$prev" 2>/dev/null || echo 0)
+        if [ "${psize:-0}" -gt 0 ] && [ $((size * 2)) -lt "$psize" ]; then msg="$msg · ⚠ weniger als halb so groß wie das vorige ($psize Bytes)"; rc=2; fi
+    fi
+    bk_verify_write "$rc" "$name" "$size" "$msg"
+    case $rc in 0) cloud_say "✔ $msg" ;; 2) cloud_err "WARNUNG: $msg" ;; *) cloud_err "$msg" ;; esac
+    return "$rc"
+}
+# <<< gn-backupcfg
+
 # >>> gn-cloud (optionale Cloud-Kopie der Backups – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/cloud_root_test.sh)
 # ---------------------------------------------------------------- Cloud-Kopie der täglichen Backups (optional, ab 9.6 mehrere Ziele)
 # Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): rclone.org/docs – commands/rclone_copyto, rclone_lsf,
@@ -6924,7 +7195,9 @@ CLOUD_BIN=/usr/local/bin/rclone
 CLOUD_UPLOADER=/usr/local/sbin/ghostnode-cloud-upload
 CLOUD_RECIPIENTS=${BACKUP_RECIPIENTS:-$CONF_DIR/backup-recipients.txt}
 CLOUD_MAX_AGE=172800                       # „check“ warnt, wenn die letzte erfolgreiche Cloud-Kopie älter ist (2 Tage)
-CLOUD_CONF_VARS=(CLOUD_ENABLED CLOUD_REMOTE CLOUD_TYPE CLOUD_DIR CLOUD_KEEP CLOUD_BWLIMIT CLOUD_LOCK_DAYS)
+CLOUD_CONF_VARS=(CLOUD_ENABLED CLOUD_REMOTE CLOUD_TYPE CLOUD_DIR CLOUD_KEEP CLOUD_BWLIMIT CLOUD_LOCK_DAYS CLOUD_HOST CLOUD_USER CLOUD_PORT)   # HOST/USER/PORT nur zur Anzeige (ohne Geheimnisse)
+CLOUD_KEYS_D=$CONF_DIR/cloud-keys            # „cloud neu --typ=sftp“: je Ziel ein eigener ed25519-Schlüssel (0700/0600, nur root)
+CO_TYP=; CO_HOST=; CO_USER=; CO_PORT=; CO_DIR=; CO_KEEP=; CO_BW=; CO_LOCK=; CO_ENDPOINT=; CO_REGION=; CO_AN=; CO_STDIN=0   # Optionen für neu/aendern
 CLOUD_WIPE=0
 CLOUD_NAME=; CLOUD_CONF=; CLOUD_STATUS=; CLOUD_CLIENT=   # aktuelles Ziel (cloud_use NAME)
 
@@ -6937,7 +7210,7 @@ cloud_use() {   # cloud_use NAME – Ziel wählen (Pfade für Einstellungen und 
     CLOUD_NAME=$1; CLOUD_CONF=$CLOUD_CONF_D/$1.conf; CLOUD_STATUS=$CLOUD_STATUS_D/$1.status; CLOUD_CLIENT=
 }
 cloud_load() {   # Einstellungen des aktuellen Ziels lesen – nur bekannte Schlüssel, die Datei wird nie als Script ausgeführt
-    CLOUD_ENABLED=0; CLOUD_REMOTE=; CLOUD_TYPE=; CLOUD_DIR=ghostnode-backups; CLOUD_KEEP=14; CLOUD_BWLIMIT=; CLOUD_LOCK_DAYS=0
+    CLOUD_ENABLED=0; CLOUD_REMOTE=; CLOUD_TYPE=; CLOUD_DIR=ghostnode-backups; CLOUD_KEEP=14; CLOUD_BWLIMIT=; CLOUD_LOCK_DAYS=0; CLOUD_HOST=; CLOUD_USER=; CLOUD_PORT=
     [ -n "$CLOUD_CONF" ] && [ -r "$CLOUD_CONF" ] || return 0
     local line re="^(CLOUD_[A-Z_]+)='([^']*)'\$"
     while IFS= read -r line || [ -n "$line" ]; do
@@ -6984,8 +7257,17 @@ cloud_valid() {   # Einstellungen prüfen → 0 gültig, sonst Grund auf stderr
         || { cloud_err "Bandbreite ungültig: „${CLOUD_BWLIMIT}“ (z. B. 10M = 10 MiB/s, 4M:20M = hoch:runter; leer = unbegrenzt)"; return 1; }
     [[ "$CLOUD_LOCK_DAYS" =~ ^(0|[1-9][0-9]{0,3})$ ]] && [ "$CLOUD_LOCK_DAYS" -le 3650 ] || { cloud_err "Object-Lock-Tage ungültig: „${CLOUD_LOCK_DAYS}“ (0 = aus, sonst 1–3650)"; return 1; }
     [ -z "$CLOUD_TYPE" ] || [[ "$CLOUD_TYPE" =~ ^[a-z0-9_-]{1,32}$ ]] || CLOUD_TYPE=
+    [ -z "${CLOUD_HOST:-}" ] || cloud_endpoint_ok "$CLOUD_HOST" || { cloud_err "Host ungültig: „${CLOUD_HOST}“"; return 1; }
+    [ -z "${CLOUD_USER:-}" ] || cloud_user_ok "$CLOUD_USER" || { cloud_err "Benutzer ungültig: „${CLOUD_USER}“"; return 1; }
+    [ -z "${CLOUD_PORT:-}" ] || cloud_port_ok "$CLOUD_PORT" || { cloud_err "Port ungültig: „${CLOUD_PORT}“ (1–65535)"; return 1; }
     return 0
 }
+cloud_host_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] && [[ "$1" != *..* ]]; }
+cloud_port_ok() { [[ "${1:-}" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$1" -le 65535 ]; }
+cloud_endpoint_ok() { local h=${1:-} p=; [[ "$h" == *:* ]] && { p=${h##*:}; h=${h%:*}; cloud_port_ok "$p" || return 1; }; cloud_host_ok "$h"; }   # HOST[:PORT]
+cloud_user_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; }
+cloud_region_ok() { [[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]]; }
+cloud_cred_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9+/=._~-]{8,128}$ ]]; }   # S3-Schlüssel-ID/-Geheimnis: keine Leer-, Anführungs-, Kommentarzeichen (INI)
 cloud_rc() { "$CLOUD_BIN" --config "$CLOUD_RCLONE_CONF" "$@"; }
 cloud_target() { printf '%s:%s' "$CLOUD_REMOTE" "$CLOUD_DIR"; }
 cloud_is_backup() { [[ "$1" == ghostnode-*.tar.age && "$1" != */* ]]; }   # nur solche Dateien zeigt/löscht die Cloud-Kopie
@@ -7151,7 +7433,7 @@ cloud_uploader_script() {   # eigenständiges Script für das tägliche Backup �
     declare -p CLOUD_CONF_VARS
     echo 'die() { echo "  ✖ $*" >&2; exit 1; }'
     declare -f save_kv cloud_say cloud_err cloud_mask cloud_name_ok cloud_use cloud_load cloud_save cloud_migrate cloud_names cloud_enabled_names \
-        cloud_valid cloud_rc cloud_target cloud_is_backup cloud_newest cloud_is_age cloud_remote_info cloud_client_hint cloud_last \
+        cloud_valid cloud_host_ok cloud_port_ok cloud_endpoint_ok cloud_user_ok cloud_rc cloud_target cloud_is_backup cloud_newest cloud_is_age cloud_remote_info cloud_client_hint cloud_last \
         cloud_status_write cloud_ready cloud_prune cloud_upload cloud_each cloud_auto_one cloud_auto
     echo 'case "${1:-}" in --auto) cloud_auto "${2:-}" ;; --ziel) cloud_each cloud_upload "${2:-}" ;; *) cloud_each cloud_upload ;; esac'
 }
@@ -7278,15 +7560,21 @@ cloud_test() {   # Verbindungstest des aktuellen Ziels: kleine Testdatei hochlad
     cloud_remote_info "$CLOUD_REMOTE"; [ "$CR_CLIENT" = standard ] && cloud_err "WARNUNG: $(cloud_client_hint)"
     return $rc
 }
-cloud_list() {   # Backups im aktuellen Ziel (nur ghostnode-*.tar.age)
+cloud_list() {   # Backups im aktuellen Ziel (nur ghostnode-*.tar.age); Ergebnis auch für die Zentrale (<name>.list: Zeit|Größe|Name, ohne Geheimnisse)
     cloud_ready || return 1
-    local out t s p n=0 tgt; tgt=$(cloud_target)
+    local out t s p n=0 tgt lst; tgt=$(cloud_target)
     out=$(cloud_rc lsf --files-only --format tsp --separator '|' "$tgt" 2>&1) || { cloud_err "Liste fehlgeschlagen: $(printf '%s' "$out" | tail -n 2 | cloud_mask | tr '\n' ' ')"; return 1; }
     echo "Backups in $tgt (Ziel „$CLOUD_NAME“, neueste zuerst):"
+    lst="$CLOUD_STATUS_D/$CLOUD_NAME.list"; mkdir -p "$CLOUD_STATUS_D"; : > "$lst.tmp"; chmod 640 "$lst.tmp"
     while IFS='|' read -r t s p; do
         cloud_is_backup "$p" || continue
+        [[ "$p" =~ ^ghostnode-[A-Za-z0-9_.-]{1,80}\.tar\.age$ ]] || continue
+        [[ "$s" =~ ^[0-9]{1,15}$ ]] || s=0
+        [[ "$t" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]] || t=
         n=$((n + 1)); printf '  %-40s %10s  %s\n' "$p" "$(cloud_size "$s")" "$t"
+        [ "$n" -le 200 ] && printf '%s|%s|%s\n' "$t" "$s" "$p" >> "$lst.tmp"
     done < <(printf '%s\n' "$out" | sort -t'|' -k1,1r -k3,3r)
+    mv -f "$lst.tmp" "$lst"
     [ "$n" -gt 0 ] || echo "  (noch keine)"
     echo "  $n Backup(s) · zurückholen: rclone --config $CLOUD_RCLONE_CONF copy \"$tgt/NAME\" /root/  · entschlüsseln nur auf deinem PC: age -d -i schluessel.txt NAME > backup.tar"
     return 0
@@ -7391,10 +7679,15 @@ cloud_off() {   # ghostnode cloud aus [NAME] – ohne Namen alle Ziele; Zugang b
         return "$rc"
     fi
     [ -z "${1:-}" ] || die "--zugang-loeschen nur ohne Namen – der Zugang gilt für alle Ziele (ghostnode cloud aus --zugang-loeschen)."
-    [ -t 0 ] || die "--zugang-loeschen nur direkt im Terminal (Bestätigung nötig)."
+    # Bestätigung: im Terminal „LÖSCHEN“ eintippen; aus der Zentrale (--yes über den Agent) hat die Webseite „LÖSCHEN“, Passwort + 2FA und ggf. den Server-Code geprüft
+    if [ "${YES:-0}" != 1 ]; then
+        [ -t 0 ] || die "--zugang-loeschen nur direkt im Terminal (Bestätigung nötig) oder aus der Zentrale."
+        [ -f "$CLOUD_RCLONE_CONF" ] || { echo "  Kein Zugang gespeichert."; return 0; }
+        local a; read -r -p "  Zugang ($CLOUD_RCLONE_CONF mit Tokens/Schlüsseln, für ALLE Ziele) wirklich löschen? Zum Bestätigen LÖSCHEN eingeben: " a
+        [ "$a" = "LÖSCHEN" ] || { echo "  Abgebrochen – Zugang bleibt."; return 0; }
+    fi
+    cloud_keys_wipe
     [ -f "$CLOUD_RCLONE_CONF" ] || { echo "  Kein Zugang gespeichert."; return 0; }
-    local a; read -r -p "  Zugang ($CLOUD_RCLONE_CONF mit Tokens/Schlüsseln, für ALLE Ziele) wirklich löschen? Zum Bestätigen LÖSCHEN eingeben: " a
-    [ "$a" = "LÖSCHEN" ] || { echo "  Abgebrochen – Zugang bleibt."; return 0; }
     shred -u "$CLOUD_RCLONE_CONF" 2>/dev/null || rm -f "$CLOUD_RCLONE_CONF"
     ok "Zugang gelöscht. Tipp: den Zugriff auch beim Anbieter widerrufen (z. B. Google-Konto → Sicherheit → Drittanbieter-Apps, S3-Schlüssel löschen)."
 }
@@ -7403,23 +7696,170 @@ cloud_remove() {   # ghostnode cloud entfernen NAME – nur im Terminal, mit Bes
     [ -n "$name" ] || die "Aufruf: ghostnode cloud entfernen NAME (Namen: ghostnode cloud ziele)"
     cloud_use "$name" || die "Name ungültig."
     cloud_migrate >&2 || true
-    [ -f "$CLOUD_CONF" ] || die "Ziel „$name“ gibt es nicht (vorhanden: $(cloud_names | tr '\n' ' '))."
-    [ -t 0 ] || die "„ghostnode cloud entfernen“ nur direkt im Terminal (Bestätigung nötig)."
+    [ -f "$CLOUD_CONF" ] && [ ! -L "$CLOUD_CONF" ] || die "Ziel „$name“ gibt es nicht (vorhanden: $(cloud_names | tr '\n' ' '))."
     cloud_load; rem=$CLOUD_REMOTE
-    echo "  Ziel „$name“: $(cloud_target) – wird nicht mehr beschickt. Backups in der Cloud und der rclone-Zugang bleiben."
-    read -r -p "  Zum Bestätigen den Namen des Ziels eingeben: " a
-    [ "$a" = "$name" ] || { echo "  Abgebrochen – nichts verändert."; return 0; }
+    echo "  Ziel „$name“: $(cloud_target) – wird nicht mehr beschickt. Backups in der Cloud bleiben$([ "$CLOUD_WIPE" = 1 ] && echo "; Zugang wird gelöscht" || echo " und der rclone-Zugang bleibt")."
+    if [ "${YES:-0}" != 1 ]; then   # aus der Zentrale (--yes über den Agent): dort wurde der Name eingetippt + Passwort/2FA geprüft
+        [ -t 0 ] || die "„ghostnode cloud entfernen“ nur direkt im Terminal (Bestätigung nötig) oder aus der Zentrale."
+        read -r -p "  Zum Bestätigen den Namen des Ziels eingeben: " a
+        [ "$a" = "$name" ] || { echo "  Abgebrochen – nichts verändert."; return 0; }
+    fi
     stamp=$(date +%Y%m%d-%H%M%S)
     mv -f "$CLOUD_CONF" "$CLOUD_CONF.entfernt-$stamp" || die "Umbenennen fehlgeschlagen."
     [ -f "$CLOUD_STATUS" ] && mv -f "$CLOUD_STATUS" "$CLOUD_STATUS.entfernt-$stamp"
     ok "Ziel „$name“ entfernt (Einstellungen bleiben als ${CLOUD_CONF##*/}.entfernt-$stamp)."
     used=$(while IFS= read -r n; do [ -n "$n" ] && ( cloud_use "$n" && cloud_load && [ "$CLOUD_REMOTE" = "$rem" ] ) && echo "$n"; done < <(cloud_names))
-    [ -n "$used" ] || echo "  Zugang „$rem“ nutzt kein anderes Ziel mehr – löschen, falls nicht mehr gebraucht: rclone --config $CLOUD_RCLONE_CONF config delete $rem"
+    if [ "$CLOUD_WIPE" = 1 ]; then cloud_forget_access "$name" "$rem" "$used"
+    elif [ -z "$used" ]; then echo "  Zugang „$rem“ nutzt kein anderes Ziel mehr – löschen, falls nicht mehr gebraucht: ghostnode cloud entfernen NAME --zugang-loeschen (oder rclone --config $CLOUD_RCLONE_CONF config delete $rem)"; fi
     return 0
+}
+# ---- 💾 Zentrale: Ziele ohne Browser-Anmeldung anlegen, ändern, entfernen (auch aus der Webseite über den Root-Agent)
+# Eigene Umsetzung. Gelesen (nur zur Orientierung): rclone.org/sftp (key_file, known_hosts_file), rclone.org/s3 (provider Other,
+# endpoint, no_check_bucket), Hetzner-Doku „Storage Box – SSH-Keys“ (Port 23). Regeln: nie freie Shell; Geheimnisse (S3-Schlüssel)
+# kommen nur über stdin und landen nur in rclone.conf (0600 root, atomar ersetzt) – nie auf argv, im Protokoll oder im Status.
+# Vorhandene Zugänge in rclone.conf werden nie überschrieben; neue Zugänge heißen gn-<ziel>.
+cloud_rconf_has() { [ -f "$CLOUD_RCLONE_CONF" ] && grep -qxF "[$1]" "$CLOUD_RCLONE_CONF"; }
+cloud_rconf_write() {   # cloud_rconf_write → neuer Inhalt kommt auf stdin; atomar (temporäre Datei 0600 im selben Ordner, dann umbenennen)
+    local d tmp; d=$(dirname "$CLOUD_RCLONE_CONF"); mkdir -p "$d"
+    tmp=$(umask 077; mktemp "$d/.rclone.conf.XXXXXX") || return 1
+    if ! cat > "$tmp"; then rm -f "$tmp"; return 1; fi
+    chmod 600 "$tmp"; chown root:root "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$CLOUD_RCLONE_CONF"
+}
+cloud_rconf_append() {   # Abschnitt (stdin) anhängen – alter Inhalt bleibt unverändert davor
+    local sec; sec=$(cat)
+    { if [ -s "$CLOUD_RCLONE_CONF" ]; then cat "$CLOUD_RCLONE_CONF"; [ -n "$(tail -c 1 "$CLOUD_RCLONE_CONF")" ] && echo; echo; fi; printf '%s\n' "$sec"; } | cloud_rconf_write
+}
+cloud_rconf_drop() {   # Abschnitt [NAME] entfernen (nur genau diesen)
+    [ -f "$CLOUD_RCLONE_CONF" ] || return 0
+    awk -v n="[$1]" '$0==n{skip=1; next} /^\[/{skip=0} !skip' "$CLOUD_RCLONE_CONF" | cloud_rconf_write
+}
+cloud_keys_wipe() {   # alle eigenen SSH-Schlüssel der Cloud-Ziele löschen (nur Dateien in $CLOUD_KEYS_D, keine Links)
+    local f
+    for f in "$CLOUD_KEYS_D"/*; do [ -f "$f" ] && [ ! -L "$f" ] && { shred -u "$f" 2>/dev/null || rm -f "$f"; }; done
+    return 0
+}
+cloud_forget_access() {   # cloud_forget_access ZIEL ZUGANG "ANDERE NUTZER" – Zugang eines entfernten Ziels löschen
+    local name=$1 rem=$2 used=${3:-} f
+    if [ -n "$used" ]; then warn "Zugang „$rem“ bleibt in rclone.conf – ihn nutzt noch: $(tr '\n' ' ' <<<"$used")"
+    elif cloud_rconf_has "$rem"; then
+        if cloud_rconf_drop "$rem"; then ok "Zugang „$rem“ aus $CLOUD_RCLONE_CONF gelöscht"; else cloud_err "Zugang „$rem“ ließ sich nicht löschen."; fi
+    fi
+    for f in "$CLOUD_KEYS_D/$name" "$CLOUD_KEYS_D/$name.pub" "$CLOUD_KEYS_D/$name.known_hosts"; do
+        [ -f "$f" ] && [ ! -L "$f" ] && { shred -u "$f" 2>/dev/null || rm -f "$f"; }
+    done
+    echo "  Tipp: den Zugang auch beim Anbieter widerrufen (S3-Schlüssel löschen, SSH-Schlüssel aus der Storage Box entfernen)."
+}
+cloud_new() {   # ghostnode cloud neu NAME --typ=sftp|s3 … – nur neue Ziele; startet ausgeschaltet (S3: nach bestandenem Test an)
+    local name=${1:-} remote key kh scan id= sec= ep
+    cloud_use "$name" || die "Name ungültig – nichts verändert."
+    cloud_migrate >&2 || true
+    [ ! -e "$CLOUD_CONF" ] && [ ! -L "$CLOUD_CONF" ] || die "Ziel „$name“ gibt es schon – ändern: ghostnode cloud aendern $name"
+    remote="gn-$name"
+    cloud_rconf_has "$remote" && die "Zugang „$remote“ steht schon in $CLOUD_RCLONE_CONF – nichts verändert (alten Zugang zuerst löschen)."
+    cloud_load
+    CLOUD_REMOTE=$remote; CLOUD_ENABLED=0; CLOUD_LOCK_DAYS=0
+    [ -z "$CO_DIR" ] || CLOUD_DIR=${CO_DIR#/}
+    [ -z "$CO_KEEP" ] || CLOUD_KEEP=$CO_KEEP
+    case "$CO_BW" in -|'') CLOUD_BWLIMIT= ;; *) CLOUD_BWLIMIT=$CO_BW ;; esac
+    case "$CO_TYP" in
+        sftp)
+            cloud_host_ok "$CO_HOST" || die "Host ungültig: „$CO_HOST“ (z. B. u123456.your-storagebox.de)"
+            cloud_user_ok "$CO_USER" || die "Benutzer ungültig: „$CO_USER“ (z. B. u123456 oder u123456-sub1)"
+            CO_PORT=${CO_PORT:-23}; cloud_port_ok "$CO_PORT" || die "Port ungültig: „$CO_PORT“"
+            [ -z "$CO_LOCK" ] || [ "$CO_LOCK" = 0 ] || die "Object Lock gibt es nur bei S3."
+            CLOUD_TYPE=sftp; CLOUD_HOST=$CO_HOST; CLOUD_USER=$CO_USER; CLOUD_PORT=$CO_PORT ;;
+        s3)
+            ep=$CO_ENDPOINT; ep=${ep#https://}; ep=${ep%/}
+            [[ "$CO_ENDPOINT" == http://* ]] && die "Endpoint nur mit https."
+            cloud_endpoint_ok "$ep" || die "Endpoint ungültig: „$CO_ENDPOINT“ (z. B. fsn1.your-objectstorage.com)"
+            [ -z "$CO_REGION" ] || [ "$CO_REGION" = - ] || cloud_region_ok "$CO_REGION" || die "Region ungültig: „$CO_REGION“"
+            CLOUD_TYPE=s3; CLOUD_HOST=$ep; CLOUD_USER=; CLOUD_PORT=; CLOUD_LOCK_DAYS=${CO_LOCK:-0} ;;
+        *) die "Typ fehlt: --typ=sftp (Hetzner Storage Box, SFTP) oder --typ=s3 (S3-kompatibel). Google Drive, OneDrive, Dropbox brauchen eine Anmeldung im Browser: ghostnode cloud einrichten $name" ;;
+    esac
+    cloud_valid || die "Eingabe ungültig – nichts gespeichert."
+    if [ "$CLOUD_TYPE" = s3 ]; then   # Zugangsdaten nur über stdin (zwei Zeilen: Schlüssel-ID, Geheimnis) oder verdeckt im Terminal – nie über argv
+        if [ "$CO_STDIN" = 1 ]; then IFS= read -r id || true; IFS= read -r sec || true
+        elif [ -t 0 ]; then read -r -p "  Access Key ID: " id; read -r -s -p "  Secret Access Key (verdeckt): " sec; echo
+        else die "S3-Zugang fehlt (im Terminal fragen oder --zugang-stdin)."; fi
+        id=${id%$'\r'}; sec=${sec%$'\r'}
+        cloud_cred_ok "$id" && cloud_cred_ok "$sec" || { id=; sec=; die "S3-Zugang ungültig (8–128 Zeichen: Buchstaben, Ziffern, + / = . _ ~ -) – nichts gespeichert."; }
+    fi
+    [ -x "$CLOUD_BIN" ] || ( cloud_rclone_install ) || warn "rclone $RCLONE_VERSION fehlt noch – Test und Uploads gehen erst danach (ghostnode update)."
+    mkdir -p "$(dirname "$CLOUD_RCLONE_CONF")"
+    if [ "$CLOUD_TYPE" = sftp ]; then
+        install -d -m 700 "$CLOUD_KEYS_D"; chown root:root "$CLOUD_KEYS_D" 2>/dev/null || true
+        key=$CLOUD_KEYS_D/$name; kh=$key.known_hosts
+        [ -L "$key" ] || [ -L "$key.pub" ] || [ -L "$kh" ] && die "Schlüsseldatei ist ein Link – abgebrochen."
+        if [ -e "$key" ] || [ -e "$key.pub" ]; then local st; st=$(date +%Y%m%d-%H%M%S); mv -f "$key" "$key.alt-$st" 2>/dev/null; mv -f "$key.pub" "$key.pub.alt-$st" 2>/dev/null; fi
+        rm -f "$kh"
+        scan=$(ssh-keyscan -T 10 -p "$CLOUD_PORT" -t ed25519,ecdsa,rsa "$CLOUD_HOST" 2>/dev/null | grep -E "^(\[${CLOUD_HOST//./\\.}\]:$CLOUD_PORT|${CLOUD_HOST//./\\.}) (ssh-ed25519|ecdsa-sha2-nistp[0-9]+|ssh-rsa) [A-Za-z0-9+/=]+\$" || true)
+        [ -n "$scan" ] || die "Host-Schlüssel von $CLOUD_HOST:$CLOUD_PORT nicht abrufbar (Host/Port prüfen) – nichts gespeichert."
+        ( umask 077; printf '%s\n' "$scan" > "$kh" ) || die "known_hosts ließ sich nicht schreiben."
+        ( umask 077; ssh-keygen -q -t ed25519 -N '' -C "ghostnode-cloud-$name" -f "$key" </dev/null >/dev/null ) || { rm -f "$kh"; die "SSH-Schlüssel ließ sich nicht erzeugen – nichts gespeichert."; }
+        chmod 600 "$key" "$kh"; chmod 644 "$key.pub"
+        printf '[%s]\ntype = sftp\nhost = %s\nuser = %s\nport = %s\nkey_file = %s\nknown_hosts_file = %s\n' "$remote" "$CLOUD_HOST" "$CLOUD_USER" "$CLOUD_PORT" "$key" "$kh" | cloud_rconf_append \
+            || { rm -f "$key" "$key.pub" "$kh"; die "rclone.conf ließ sich nicht schreiben – nichts gespeichert."; }
+    else
+        { printf '[%s]\ntype = s3\nprovider = Other\nenv_auth = false\n' "$remote"
+          printf 'access_key_id = %s\nsecret_access_key = %s\n' "$id" "$sec"
+          printf 'endpoint = https://%s\n' "$CLOUD_HOST"
+          [ -z "$CO_REGION" ] || [ "$CO_REGION" = - ] || printf 'region = %s\n' "$CO_REGION"
+          printf 'acl = private\nno_check_bucket = true\n'; } | cloud_rconf_append || { id=; sec=; die "rclone.conf ließ sich nicht schreiben – nichts gespeichert."; }
+        id=; sec=
+    fi
+    if ! cloud_save; then cloud_rconf_drop "$remote"; [ "$CLOUD_TYPE" = sftp ] && rm -f "$key" "$key.pub" "$kh"; die "Einstellungen ließen sich nicht speichern ($CLOUD_CONF) – Zugang wieder entfernt."; fi
+    cloud_install_uploader || true
+    ok "Ziel „$name“ angelegt: $CLOUD_TYPE · $(cloud_target) · behalten $CLOUD_KEEP$([ "$CLOUD_LOCK_DAYS" -gt 0 ] && echo " · Object Lock $CLOUD_LOCK_DAYS T") – noch aus"
+    if [ "$CLOUD_TYPE" = sftp ]; then
+        echo "  Öffentlicher Schlüssel (in der Storage Box eintragen):"
+        echo "    $(cat "$key.pub")"
+        echo "  Hetzner Console → Storage Box → (Sub-account) → SSH-Schlüssel hinzufügen, oder per SFTP in .ssh/authorized_keys ergänzen."
+        echo "  Danach: ghostnode cloud test $name, dann: ghostnode cloud an $name"
+    elif cloud_test; then
+        CLOUD_ENABLED=1; cloud_save && ok "Verbindungstest bestanden – Ziel „$name“ ist an (täglich nach dem Backup)."
+    else
+        warn "Verbindungstest fehlgeschlagen – Ziel „$name“ bleibt aus. Angaben prüfen: ghostnode cloud test $name"
+    fi
+    return 0
+}
+cloud_edit() {   # ghostnode cloud aendern NAME [--dir=…] [--keep=N] [--bwlimit=…|-] [--lock=N] [--an|--aus] – nur die dokumentierten Einstellungen
+    local name=${1:-} before
+    cloud_use "$name" || die "Name ungültig – nichts verändert."
+    cloud_migrate >&2 || true
+    [ -f "$CLOUD_CONF" ] && [ ! -L "$CLOUD_CONF" ] || die "Ziel „$name“ gibt es nicht (vorhanden: $(cloud_names | tr '\n' ' '))."
+    [ -n "$CO_DIR$CO_KEEP$CO_BW$CO_LOCK$CO_AN" ] || die "Nichts zu ändern – Aufruf: ghostnode cloud aendern NAME [--dir=ORDNER] [--keep=N] [--bwlimit=10M|-] [--lock=TAGE] [--an|--aus]"
+    cloud_load
+    before="$CLOUD_ENABLED|$CLOUD_DIR|$CLOUD_KEEP|$CLOUD_BWLIMIT|$CLOUD_LOCK_DAYS"
+    [ -z "$CO_DIR" ] || CLOUD_DIR=${CO_DIR#/}
+    [ -z "$CO_KEEP" ] || CLOUD_KEEP=$CO_KEEP
+    case "$CO_BW" in '') ;; -) CLOUD_BWLIMIT= ;; *) CLOUD_BWLIMIT=$CO_BW ;; esac
+    if [ -n "$CO_LOCK" ]; then
+        case "$CLOUD_TYPE" in s3|b2) CLOUD_LOCK_DAYS=$CO_LOCK ;; *) [ "$CO_LOCK" = 0 ] || die "Object Lock gibt es nur bei S3/B2 – nichts verändert." ;; esac
+    fi
+    case "$CO_AN" in '') ;; 0|1) CLOUD_ENABLED=$CO_AN ;; *) die "--an/--aus ungültig." ;; esac
+    cloud_valid || die "Eingabe ungültig – nichts verändert."
+    if [ "$CLOUD_ENABLED" = 1 ]; then [ -s "$CLOUD_RCLONE_CONF" ] || die "Zugang fehlt ($CLOUD_RCLONE_CONF) – Ziel bleibt aus."; fi
+    if [ "$before" = "$CLOUD_ENABLED|$CLOUD_DIR|$CLOUD_KEEP|$CLOUD_BWLIMIT|$CLOUD_LOCK_DAYS" ]; then echo "  Keine Änderung."; return 0; fi
+    local other n
+    other=$(while IFS= read -r n; do [ -n "$n" ] && [ "$n" != "$CLOUD_NAME" ] && ( cloud_use "$n" && cloud_load && [ "$(cloud_target)" = "$CLOUD_REMOTE:$CLOUD_DIR" ] ) && echo "$n"; done < <(cloud_names))
+    [ -n "$other" ] && warn "Ziel „$other“ nutzt schon denselben Ordner $CLOUD_REMOTE:$CLOUD_DIR – beide räumen dort auf (anderen Ordner nehmen ist sicherer)."
+    cloud_save || die "Speichern fehlgeschlagen ($CLOUD_CONF)."
+    cloud_install_uploader || true
+    ok "Ziel „$name“ geändert: $([ "$CLOUD_ENABLED" = 1 ] && echo an || echo aus) · $(cloud_target) · behalten $CLOUD_KEEP · Bandbreite ${CLOUD_BWLIMIT:-unbegrenzt}$([ "$CLOUD_LOCK_DAYS" -gt 0 ] && echo " · Object Lock $CLOUD_LOCK_DAYS T")"
 }
 cmd_cloud() {   # ghostnode cloud [ziele|status [NAME]|einrichten [NAME]|test|jetzt|liste [NAME]|an|aus [NAME] [--zugang-loeschen]|entfernen NAME]
     local pos=() a rc=0
-    for a in "${ARGS[@]}"; do case "$a" in --zugang-loeschen) CLOUD_WIPE=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
+    for a in "${ARGS[@]}"; do
+        case "$a" in
+            --zugang-loeschen) CLOUD_WIPE=1 ;; --zugang-stdin) CO_STDIN=1 ;;
+            --typ=*) CO_TYP=${a#*=} ;; --host=*) CO_HOST=${a#*=} ;; --benutzer=*|--user=*) CO_USER=${a#*=} ;; --port=*) CO_PORT=${a#*=} ;;
+            --dir=*|--ordner=*) CO_DIR=${a#*=} ;; --keep=*|--behalten=*) CO_KEEP=${a#*=} ;; --bwlimit=*) CO_BW=${a#*=}; [ -n "$CO_BW" ] || CO_BW=- ;;
+            --lock=*) CO_LOCK=${a#*=} ;; --endpoint=*) CO_ENDPOINT=${a#*=} ;; --region=*) CO_REGION=${a#*=} ;;
+            --an) CO_AN=1 ;; --aus) CO_AN=0 ;; --an=*) CO_AN=${a#*=} ;;
+            -*) ;; *) pos+=("$a") ;;
+        esac
+    done
     case "${pos[0]:-status}" in
         ziele|targets) cloud_targets ;;
         status) cloud_status "${pos[1]:-}" || exit 1 ;;
@@ -7430,7 +7870,9 @@ cmd_cloud() {   # ghostnode cloud [ziele|status [NAME]|einrichten [NAME]|test|je
         an|on) cloud_on "${pos[1]:-}" || exit 1 ;;
         aus|off) cloud_off "${pos[1]:-}" || exit 1 ;;
         entfernen|remove) cloud_remove "${pos[1]:-}" ;;
-        *) die "Aufruf: ghostnode cloud [ziele|status [NAME]|einrichten [NAME]|test|jetzt|liste [NAME]|an|aus [NAME]|entfernen NAME] (aus --zugang-loeschen löscht auch den Zugang)" ;;
+        neu|new) cloud_new "${pos[1]:-}" ;;
+        aendern|ändern|edit) cloud_edit "${pos[1]:-}" ;;
+        *) die "Aufruf: ghostnode cloud [ziele|status [NAME]|einrichten [NAME]|neu NAME --typ=sftp|s3 …|aendern NAME …|test|jetzt|liste [NAME]|an|aus [NAME]|entfernen NAME [--zugang-loeschen]] (aus --zugang-loeschen löscht alle Zugänge)" ;;
     esac
 }
 # <<< gn-cloud
@@ -13144,7 +13586,12 @@ case "$CMD" in
         fi
         [[ " ${ARGS[*]} " == *" --force "* ]] && rm -f /var/lib/ghostnode/old-db-imported
         setup_olddb; want cron && setup_cron ;;
-    backup) [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
+    backup) case "${ARGS[0]:-}" in
+                einstellen|settings) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; bk_settings; exit 0 ;;
+                pruefen|prüfen|verify) bkv=0; bk_verify || bkv=$?; exit "$bkv" ;;
+                ''|--yes|-y) ;; *) die "Aufruf: ghostnode backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]" ;;
+            esac
+            [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
             case $brc in 0) ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
                 3) warn "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)) – nur der Spiegel in die alte MySQL ist fehlgeschlagen." ;;
                 *) die "Backup fehlgeschlagen (Code $brc) – Grund steht oben." ;; esac ;;

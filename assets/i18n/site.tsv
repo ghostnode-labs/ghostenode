@@ -1670,3 +1670,31 @@ Server & Cloud	Server & cloud	Serveur & cloud	サーバーとクラウド
 Server-Backups, Cloud-Ziele und Aufträge sieht nur, wer das Recht „System“ (system.manage) hat	Server backups, cloud destinations and jobs are visible only with the “System” permission (system.manage)	Les sauvegardes du serveur, les destinations cloud et les tâches ne sont visibles qu’avec le droit « Système » (system.manage)	サーバーバックアップ、クラウドの保存先、ジョブは「システム」権限（system.manage）がある人だけが見られます
 Hier siehst du die Backups der Webseite. Fragen zu Server-Backups bitte an die Administration	Here you see the website backups. Please ask the administrators about server backups	Ici, tu vois les sauvegardes du site. Pour les sauvegardes du serveur, adresse-toi à l’administration	ここではサイトのバックアップを確認できます。サーバーバックアップについては管理者に問い合わせてください
 Webseiten-Backup aktuell	Website backup is current	Sauvegarde du site à jour	サイトのバックアップは最新です
+＋ Cloud-Ziel hinzufügen	＋ Add cloud destination	＋ Ajouter une destination cloud	＋ クラウド保存先を追加
+Name des Ziels	Destination name	Nom de la destination	保存先の名前
+Behalten (Anzahl)	Keep (count)	Conserver (nombre)	保持数
+Bandbreite (leer = unbegrenzt)	Bandwidth (empty = unlimited)	Bande passante (vide = illimitée)	帯域幅（空欄 = 無制限）
+Object Lock (Tage, 0 = aus)	Object Lock (days, 0 = off)	Object Lock (jours, 0 = désactivé)	オブジェクトロック（日数、0 = オフ）
+Endpoint (https)	Endpoint (https)	Point de terminaison (https)	エンドポイント（https）
+Region (optional)	Region (optional)	Région (facultatif)	リージョン（任意）
+Ziel anlegen	Create destination	Créer la destination	保存先を作成
+Plan & Prüfung	Schedule & check	Planification et vérification	スケジュールと確認
+Aufbewahrung (Tage, 3–365)	Retention (days, 3–365)	Conservation (jours, 3–365)	保存期間（日数、3〜365）
+Uhrzeit (Serverzeit)	Time (server time)	Heure (heure du serveur)	時刻（サーバー時間）
+Plan speichern	Save schedule	Enregistrer la planification	スケジュールを保存
+🔍 Neuestes Archiv prüfen	🔍 Check newest archive	🔍 Vérifier la dernière archive	🔍 最新のアーカイブを確認
+Letzte Prüfung	Last check	Dernière vérification	最終確認
+Verschlüsselung (age)	Encryption (age)	Chiffrement (age)	暗号化（age）
+Spiegel in alte MySQL	Mirror to old MySQL	Miroir vers l’ancienne base MySQL	旧MySQLへのミラー
+Ziel entfernen	Remove destination	Supprimer la destination	保存先を削除
+Name zum Bestätigen	Name to confirm	Nom pour confirmer	確認のための名前
+Alle Zugänge löschen	Delete all credentials	Supprimer tous les accès	すべての認証情報を削除
+✖ Alle Cloud-Zugänge löschen …	✖ Delete all cloud credentials …	✖ Supprimer tous les accès cloud …	✖ すべてのクラウド認証情報を削除…
+Zum Bestätigen LÖSCHEN eintippen	Type LÖSCHEN to confirm	Tape LÖSCHEN pour confirmer	確認のため LÖSCHEN と入力
+Nur in der Cloud: #	Only in the cloud: #	Uniquement dans le cloud : #	クラウドのみ: #
+Nur lokal: #	Only local: #	Uniquement en local : #	ローカルのみ: #
+Öffentlicher SSH-Schlüssel dieses Ziels	Public SSH key of this destination	Clé SSH publique de cette destination	この保存先の公開SSH鍵
+Neue Zugänge brauchen immer die Bestätigung oben (Kennwort + 2FA, 5 Minuten).	New credentials always need the confirmation above (password + 2FA, 5 minutes).	Les nouveaux accès nécessitent toujours la confirmation ci-dessus (mot de passe + 2FA, 5 minutes).	新しい認証情報には常に上の確認（パスワード + 2FA、5分）が必要です。
+Erst oben bestätigen	Confirm above first	Confirmer d’abord ci-dessus	まず上で確認してください
+Backup-Wächter	Backup watchdog	Surveillance des sauvegardes	バックアップ監視
+noch keine	none yet	aucune pour l’instant	まだありません
