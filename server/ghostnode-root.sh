@@ -2803,6 +2803,34 @@ def cloud_info():
     out = {'configured': True, 'rclone': os.path.exists(CLOUD_BIN), 'targets': targets}
     for k in ('enabled', 'remote', 'type', 'dir', 'keep', 'bwlimit', 'last', 'ok_time', 'count'): out[k] = targets[0][k]
     return out
+# 💾 Backup-Bereich der Webseite: Aufträge je Cloud-Ziel – Name wie cloud_name_ok im Root-Script und nur eingerichtete Ziele
+CLOUD_NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,31}')
+def cloud_name_known(name):
+    if not CLOUD_NAME_RE.fullmatch(name or ''): return False
+    p = CLOUD_CONF_D + '/' + name + '.conf'
+    if os.path.isfile(p) and not os.path.islink(p): return True
+    return name == '1' and os.path.isfile(CLOUD_CONF) and not os.path.islink(CLOUD_CONF) and not os.path.lexists(p)   # alte cloud.conf (noch nicht übernommen)
+BACKUP_DIR = '/var/backups/ghostnode'; BACKUP_HOOKS_D = '/etc/ghostnode/backup.d'; BACKUP_RECIPIENTS = '/etc/ghostnode/backup-recipients.txt'
+BACKUP_KEEP_DAYS = 14; BACKUP_SCHEDULE = '17 3 * * *'   # wie ghostnode-backup (find -mtime +14) und /etc/cron.d/ghostnode
+BACKUP_NAME_RE = re.compile(r'ghostnode-[A-Za-z0-9_.-]{1,80}\.tar(\.age)?')
+def backup_info():
+    # Server-Backups für die Webseite: nur Name, Größe, Zeit (Archive werden nie geöffnet), Namen der Hooks, ob ein age-Empfänger eingetragen ist
+    arch = []
+    try: names = os.listdir(BACKUP_DIR)
+    except (FileNotFoundError, NotADirectoryError, PermissionError): names = []
+    for n in names:
+        if not BACKUP_NAME_RE.fullmatch(n): continue
+        try: st = os.lstat(os.path.join(BACKUP_DIR, n))
+        except OSError: continue
+        if not stat.S_ISREG(st.st_mode): continue   # keine Links, keine Ordner
+        arch.append({'name': n, 'size': st.st_size, 'time': int(st.st_mtime), 'enc': n.endswith('.age')})
+    arch.sort(key=lambda a: (a['time'], a['name']), reverse=True)
+    try: hooks = sorted(f[:-3] for f in os.listdir(BACKUP_HOOKS_D) if f.endswith('.sh') and re.fullmatch(r'[a-z0-9_-]{1,40}', f[:-3]))
+    except (FileNotFoundError, NotADirectoryError, PermissionError): hooks = []
+    try: rcpt = os.path.getsize(BACKUP_RECIPIENTS) > 0
+    except OSError: rcpt = False
+    return {'dir': BACKUP_DIR, 'keep_days': BACKUP_KEEP_DAYS, 'schedule': BACKUP_SCHEDULE, 'recipients': rcpt, 'hooks': hooks[:20],
+            'archives': arch[:30], 'count': len(arch), 'total': sum(a['size'] for a in arch)}
 def sh(cmd, t=20):
     try: r = subprocess.run(cmd, capture_output=True, text=True, timeout=t); return r.returncode, (r.stdout + r.stderr)
     except Exception as e: return 1, str(e)
@@ -3060,6 +3088,8 @@ def status():
     except Exception: pass
     try: out['cloud'] = cloud_info()
     except Exception as e: out['cloud'] = {'configured': False, 'error': str(e)[:200]}
+    try: out['backup'] = backup_info()   # 💾 Backup-Bereich: Archive (Name/Größe/Zeit), Hooks, Verschlüsselung
+    except Exception as e: out['backup'] = {'error': str(e)[:200]}
     out['otp'] = os.path.exists(OTP_KEY)   # 9.6: Webseite zeigt das Feld „Server-Code“ nur, wenn der Agent ihn auch verlangt
     try: out['ssh'] = ssh_info()
     except Exception as e: out['ssh'] = {'error': str(e)[:200]}
@@ -3168,6 +3198,13 @@ def special_action(act, arg):
         a = fw_args(act, arg)
         if a is None: return (['sh', '-c', 'echo "Ungültige Firewall-Angabe"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'firewall'] + a + ['--yes'], 300)
+    if act in ('cloud_test', 'cloud_upload'):   # 💾 Backup: ein eingerichtetes Ziel testen / neuestes verschlüsseltes Backup hochladen
+        if not cloud_name_known(arg): return (['sh', '-c', 'echo "Unbekanntes Cloud-Ziel"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'cloud', 'test' if act == 'cloud_test' else 'jetzt', arg], 900 if act == 'cloud_test' else 7200)
+    if act == 'cloud_toggle':   # „NAME an|aus“ – Einrichten (Zugang) bleibt im Terminal
+        p = arg.split(' ')
+        if len(p) != 2 or p[1] not in ('an', 'aus') or not cloud_name_known(p[0]): return (['sh', '-c', 'echo "Ungültige Angabe (NAME an|aus)"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'cloud', p[1], p[0]], 300)
     if act == 'apt_upgrade': return (['sh', '-c', 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -q -o Dpkg::Options::=--force-confold upgrade'], 1800)
     if act == 'reboot': return (['shutdown', '-r', '+1', 'GhostNode: Neustart aus dem Admin-Panel'], 30)
     return None

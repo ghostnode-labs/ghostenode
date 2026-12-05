@@ -444,7 +444,7 @@ grep -q "ProtectProc=invisible" "$SCRIPT" && grep -q 'write_unit ghostnode-bot .
 # 9.6: jeder Befehl mit Unterbefehl muss am Options-Parser vorbeikommen (vorher: „Unbekannte Option: status“ bei avatare/bann)
 if command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
     for c in "avatare status" "avatar sync" "profilbilder status" "bann status" "banne sync" "socialapi status" "social-api status" "webcache reddit vrchat neu" \
-             "admin-geraet liste" "admin-geraete liste" "mailcow status" "cloud ziele" "mastodon sperrliste status" "firewall status" "fdroid status" "instagram status" "postfach status" "mail check" "pelican status" "sso status" "versionen pruefen --leise" "versions liste" "versionen update mastodon --ja" "mcp status" "mcp token neu test --nur-lesen"; do
+             "admin-geraet liste" "admin-geraete liste" "mailcow status" "cloud ziele" "cloud test 1" "cloud jetzt 1" "cloud an 1" "cloud aus 1" "mastodon sperrliste status" "firewall status" "fdroid status" "instagram status" "postfach status" "mail check" "pelican status" "sso status" "versionen pruefen --leise" "versions liste" "versionen update mastodon --ja" "mcp status" "mcp token neu test --nur-lesen"; do
         o=$(cd / && runuser -u nobody -- bash "$SCRIPT" $c 2>&1 | head -n 3)
         case "$o" in *"Unbekannte Option"*) t 0 "Parser lässt „ghostnode $c“ nicht durch" ;; *) t 1 "" ;; esac
     done

@@ -345,6 +345,59 @@ grep -q '^none {"configured": false, "targets": \[\]}$' "$T/agent.log"; t $(( $?
 grep -q "out\['cloud'\] = cloud_info()" "$SCRIPT"; t $(( $? == 0 )) "Agent: status.json bekommt „cloud“"
 grep -q "'backup': (\[ '/usr/local/sbin/ghostnode-backup'\], 7200)" "$SCRIPT"; t $(( $? == 0 )) "Agent: Backup-Aktion darf 2 h laufen (mehrere Ziele)"
 
+# ---- Agent: Aufträge aus Zentrale → 💾 Backup (cloud_test/cloud_upload/cloud_toggle) + Server-Archive/Hooks in status.json
+mkdir -p "$T/bk/archiv/ordner.tar" "$T/bk/hooks"
+printf x > "$T/bk/archiv/ghostnode-2026-12-04_0317.tar.age"; printf xyz > "$T/bk/archiv/ghostnode-2026-12-05_0317.tar.age"; touch -d '2026-12-04 03:20' "$T/bk/archiv/ghostnode-2026-12-04_0317.tar.age"
+printf a > "$T/bk/archiv/ghostnode-alt.tar"; touch -d '2026-11-01 03:20' "$T/bk/archiv/ghostnode-alt.tar"
+printf t > "$T/bk/archiv/ghostnode-2026-12-06_0317.tar.age.tmp"; printf s > "$T/bk/archiv/fremd.txt"; ln -s /etc/passwd "$T/bk/archiv/ghostnode-link.tar.age"
+mkdir -p "$T/bk/archiv/ghostnode-ordner.tar"
+: > "$T/bk/hooks/mastodon.sh"; : > "$T/bk/hooks/pelican.sh"; : > "$T/bk/hooks/'böse'.sh"; : > "$T/bk/hooks/liesmich.txt"
+printf 'age1abc\n' > "$T/bk/recipients"
+ln -s "$CLOUD_CONF_D/s3.conf" "$CLOUD_CONF_D/link.conf"
+cat > "$T/agent_bk.py" <<'PYT'
+import sys, json, importlib.util
+T, cd = sys.argv[1:3]
+spec = importlib.util.spec_from_file_location('agent', T + '/agent.py'); a = importlib.util.module_from_spec(spec)
+sys.argv = ['agent']; spec.loader.exec_module(a)
+a.CLOUD_CONF_D = cd; a.CLOUD_CONF = T + '/fehlt'
+def sa(act, arg):
+    r = a.special_action(act, arg)
+    return 'NONE' if r is None else ('ERR' if r[0][0] == 'sh' else ' '.join(r[0][1:]) + ' t=%d' % r[1])
+for act, arg in [('cloud_test', 's3'), ('cloud_upload', '1'), ('cloud_toggle', 'drive2 aus'), ('cloud_toggle', 's3 an'),
+                 ('cloud_test', 'fehlt'), ('cloud_test', '../s3'), ('cloud_test', 's3;reboot'), ('cloud_test', '-rf'), ('cloud_test', ''), ('cloud_upload', 's3 x'),
+                 ('cloud_test', 'link'), ('cloud_toggle', 's3'), ('cloud_toggle', 's3 vielleicht'), ('cloud_toggle', 's3  an'), ('cloud_toggle', 'fehlt an'), ('cloud_toggle', 's3 an x'),
+                 ('cloud_upload', 'a' * 33), ('cloud_test', 's3\nreboot')]:
+    print('SA|' + act + '|' + json.dumps(arg) + '|' + sa(act, arg))
+print('PLAIN', sorted(x for x in ('cloud_test', 'cloud_upload', 'cloud_toggle') if x in a.PLAIN), 'backup' in a.PLAIN)
+print('ACTRE', all(__import__('re').fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', x) for x in ('cloud_test', 'cloud_upload', 'cloud_toggle')))
+a.CLOUD_CONF_D = T + '/fehlt.d'; a.CLOUD_CONF = T + '/old/etc/cloud.conf'
+print('LEGACY', sa('cloud_test', '1'), sa('cloud_test', '2'))
+a.BACKUP_DIR = T + '/bk/archiv'; a.BACKUP_HOOKS_D = T + '/bk/hooks'; a.BACKUP_RECIPIENTS = T + '/bk/recipients'
+print('BK', json.dumps(a.backup_info(), sort_keys=True))
+a.BACKUP_DIR = T + '/fehlt'; a.BACKUP_HOOKS_D = T + '/fehlt'; a.BACKUP_RECIPIENTS = T + '/fehlt'
+print('BK0', json.dumps(a.backup_info(), sort_keys=True))
+PYT
+python3 "$T/agent_bk.py" "$T" "$CLOUD_CONF_D" > "$T/agent_bk.log" 2>&1
+sa() { grep -F "SA|$1|$2|" "$T/agent_bk.log" | cut -d'|' -f4; }
+is "$(sa cloud_test '"s3"')" "/x cloud test s3 t=900" "Agent: cloud_test → ghostnode cloud test NAME (Argumente einzeln, keine Shell) $(head -c 300 "$T/agent_bk.log")"
+is "$(sa cloud_upload '"1"')" "/x cloud jetzt 1 t=7200" "Agent: cloud_upload → ghostnode cloud jetzt NAME (2 h wie backup)"
+is "$(sa cloud_toggle '"drive2 aus"')/$(sa cloud_toggle '"s3 an"')" "/x cloud aus drive2 t=300//x cloud an s3 t=300" "Agent: cloud_toggle NAME an|aus → ghostnode cloud an|aus NAME"
+n=$(grep -c '^SA|.*|ERR$' "$T/agent_bk.log"); is "$n" "14" "Agent: unbekannte/ungültige Ziele und Argumente abgelehnt (Pfad, ;, -rf, leer, Link, Zeilenumbruch, an|aus)"
+grep -q "^PLAIN \[\] True$" "$T/agent_bk.log"; t $(( $? == 0 )) "Agent: Cloud-Aufträge brauchen den Server-Code (nicht in PLAIN), Backup wie bisher nicht"
+grep -q "^ACTRE True$" "$T/agent_bk.log"; t $(( $? == 0 )) "Agent: Auftragsnamen passen zur Prüfung in requests()"
+grep -q "^LEGACY /x cloud test 1 t=900 ERR$" "$T/agent_bk.log"; t $(( $? == 0 )) "Agent: alte cloud.conf → nur Ziel „1“"
+B=$(sed -n 's/^BK //p' "$T/agent_bk.log")
+python3 -c '
+import json,sys; b=json.loads(sys.argv[1])
+assert [x["name"] for x in b["archives"]]==["ghostnode-2026-12-05_0317.tar.age","ghostnode-2026-12-04_0317.tar.age","ghostnode-alt.tar"], b["archives"]
+assert b["archives"][0]["size"]==3 and b["archives"][0]["enc"] and not b["archives"][2]["enc"] and b["count"]==3 and b["total"]==5
+assert set(b["archives"][0])=={"name","size","time","enc"}
+assert b["hooks"]==["mastodon","pelican"] and b["recipients"] is True and b["keep_days"]==14 and b["schedule"]=="17 3 * * *"' "$B" 2>"$T/bkerr"; t $(( $? == 0 )) "Agent: Server-Archive (nur Name/Größe/Zeit, keine Links/Ordner/.tmp/fremden Dateien), Hooks, Empfänger $(head -c 300 "$T/bkerr")"
+python3 -c 'import json,sys; b=json.loads(sys.argv[1]); assert b["archives"]==[] and b["hooks"]==[] and b["recipients"] is False and b["count"]==0' "$(sed -n 's/^BK0 //p' "$T/agent_bk.log")" 2>/dev/null; t $(( $? == 0 )) "Agent: nichts vorhanden → leere Listen, kein Fehler"
+grep -q "out\['backup'\] = backup_info()" "$SCRIPT"; t $(( $? == 0 )) "Agent: status.json bekommt „backup“"
+! sed -n '/^def backup_info():/,/^    return /p' "$SCRIPT" | grep -qE "open\(|tarfile|read\("; t $(( $? == 0 )) "Agent: backup_info öffnet keine Archive und liest keine Schlüssel"
+rm -f "$CLOUD_CONF_D/link.conf"
+
 # ---- Befehl, Hilfe, Vervollständigung, Prüfung
 grep -q '^    cloud) \[ -f "\$CONF" \] || die .*cmd_cloud ;;$' "$SCRIPT"; t $(( $? == 0 )) "Befehl „ghostnode cloud“ eingebaut"
 grep -qF '  cloud [ziele|status|einrichten|test|jetzt|liste|an|aus|entfernen] [NAME]' "$SCRIPT" && grep -q 'compgen -W "ziele status einrichten test jetzt liste an aus entfernen"' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
