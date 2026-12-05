@@ -170,6 +170,10 @@ function admin_nexus_view(string $tab): void {
         if ($owner && !function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
         $fresh = $owner && sv_stepup_ok(current_user());
         $gstate = $owner ? fg_approvers()['state'] : 'aus';
+        // Rollen-Editor („🔞 Verified 18+“ → „＋ 18+ manuell freigeben…“) springt mit ?age_grant_user=<Konto-ID> hierher: Formular dieses Kontos aufklappen
+        $preVrc = '';
+        if ($owner && ($gu = (int)($_GET['age_grant_user'] ?? 0)) > 0) { $acc = vrc_account($gu); $preVrc = strtolower((string)($acc['vrc_id'] ?? '')); }
+        if ($owner && isset($_GET['age_grant_user']) && $preVrc === '') echo '<div class="panel"><p class="muted">Dieses Konto hat noch kein verknüpftes VRChat-/Nexus-Konto – manuelle 18+-Freigaben gehen nur für verknüpfte Konten.</p></div>';
         echo '<div class="panel"><div class="panel-title"><span>// Konten</span></div>'
             . '<p class="muted small">🔞 ' . ($owner ? 'Nur du als Besitzerin kannst „Verified 18+“ manuell vergeben (Passwort + 2FA, Nachweis-Notiz, höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage, Panik gilt, alles protokolliert). NSFW schaltet die Person selbst ein.'
                 . ($gstate === 'an' ? ' Freigabe-Geräte sind eingetragen: du bestätigst zusätzlich in der Admin-App auf deinem Gerät.' : ($gstate === 'fehler' ? ' <b class="red">Die Liste der Freigabe-Geräte ist fehlerhaft – manuelle Freigaben sind gesperrt.</b>' : ''))
@@ -179,7 +183,7 @@ function admin_nexus_view(string $tab): void {
             echo '<tr><td>' . e($a['display_name']) . ($a['banned'] ? ' <span class="badge red">gesperrt</span>' : '') . (nw_is_owner($a['vrc_id']) ? ' <span class="badge gold">Besitzerin</span>' : '') . '</td><td><code>' . e($a['vrc_id']) . '</code></td>'
                 . '<td>' . ($v ? '<span class="green">✔ bis ' . e(nx_adm_when($a['age_until'])) . '</span>' : '<span class="muted">✖ ' . e($a['age_status'] ?: '–') . '</span>')
                 . ($v && nx_manual_active($a) ? ' <span class="badge gold" title="' . e('von ' . ($a['age_manual_by'] ?? '') . ' · Wie geprüft: ' . ($a['age_manual_note'] ?? '')) . '">18+ manuell bis ' . e(date('d.m.Y', nx_manual_until($a))) . '</span>' : '') . '</td><td>' . ($v && $a['nsfw_on'] ? 'an' : 'aus') . '</td><td>' . (int)$a['devs'] . '</td><td>' . e(nx_adm_when($a['last_seen'])) . '</td><td class="tools">'
-                . ($owner && !$v && !$a['banned'] && $gstate !== 'fehler' ? '<details class="nx-grant"><summary class="btn btn-sm">🔞 18+ manuell</summary>' . nx_adm_form('nx_accounts', 'nx_age_grant',
+                . ($owner && !$v && !$a['banned'] && $gstate !== 'fehler' ? '<details class="nx-grant"' . ($preVrc !== '' && strtolower((string)$a['vrc_id']) === $preVrc ? ' open id="nx-grant-pre"' : '') . '><summary class="btn btn-sm">🔞 18+ manuell</summary>' . nx_adm_form('nx_accounts', 'nx_age_grant',
                     '<input type="hidden" name="vrc_id" value="' . e($a['vrc_id']) . '"><p class="muted small">Nur für Personen, deren Volljährigkeit du persönlich sicher kennst, oder wenn die VRChat-Prüfung gerade nicht geht.</p><label class="small">Wie geprüft? <input type="text" name="note" required minlength="10" maxlength="300" placeholder="z. B. Ausweis per Video-Call am … gesehen (nichts speichern)"></label> '
                     . '<label class="small"><input type="number" name="days" min="1" max="' . NX_MANUAL_MAX_DAYS . '" step="1" value="30" required style="width:70px" aria-label="Gültigkeit in Tagen"> Tage (max. ' . NX_MANUAL_MAX_DAYS . ')</label> '
                     . '<label class="check small"><input type="checkbox" name="confirm" value="1" required> nachweislich volljährig</label> '
