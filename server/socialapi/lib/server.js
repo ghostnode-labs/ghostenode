@@ -162,7 +162,7 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep
             out = await cached(base + st.mode + '|' + acc + '|' + short(source.toLowerCase() + '\n' + q.toLowerCase()), ttl, () => p.autocomplete(q, { source }));
         }
         const all = out.data.items || [], items = adult ? all : all.filter(i => !i.nsfw);
-        return Object.assign({ mode: st.mode, access: acc, items, adult_filtered: all.length - items.length, cache: out.cache }, type === 'search' && p.searchTypes ? { cursor: out.data.cursor || '' } : {});
+        return Object.assign({ mode: st.mode, access: acc, items, adult_filtered: all.length - items.length, cache: out.cache }, type === 'search' && p.searchTypes ? Object.assign({ cursor: out.data.cursor || '' }, out.data.note ? { note: String(out.data.note).slice(0, 200) } : {}) : {});
     }
 
     const webcache = createWebcache({ cfg, cache, providers, kv, now, note, panicOn, need, textParam, intParam, cached, random, providerCall, accessOk, accessOf });

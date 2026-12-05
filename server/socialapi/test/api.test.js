@@ -84,9 +84,10 @@ test('Grauzone: Open RSS nur mit Recht „grauzone“; „alle“ gibt es nicht 
     assert.ok(s.calls[0].url.endsWith('?token=ORTOKEN'));
     s = mk({ env: { SOCIALAPI_REDDIT_OPENRSS: 'aus' }, routes });
     r = await s.get('/v1/reddit/feed/vrchat', KEYS.owner); assert.equal(r.status, 503); assert.equal(r.body.error.code, 'provider_not_configured');
-    s = mk({ env: { SOCIALAPI_GREY_PIXIV: '1' } });
+    s = mk({ env: { SOCIALAPI_GREY_PIXIV: '1', PIXIV_PHPSESSID: '123_' + 'a'.repeat(32) }, routes: [[/\/ajax\/user\/123\/profile\/all/, { json: { error: false, body: { illusts: {}, manga: {} } } }]] });
     assert.equal((await s.get('/v1/pixiv/feed/123', KEYS.web)).body.error.code, 'grauzone_only');
-    assert.equal((await s.get('/v1/pixiv/feed/123', KEYS.owner)).status, 501);
+    assert.equal((await s.get('/v1/pixiv/feed/123', KEYS.owner)).status, 200);
+    assert.equal((await mk({ env: { SOCIALAPI_GREY_PIXIV: '1' } }).get('/v1/pixiv/feed/123', KEYS.owner)).status, 503);   // ohne Login aus
     assert.equal((await mk().get('/v1/pixiv/feed/123', KEYS.owner)).status, 503);        // ohne Schalter ganz aus
 });
 test('Plattform fällt aus: letzter Stand wird geliefert (stale), danach Fehler; 404/410 werden kurz gemerkt', async () => {
