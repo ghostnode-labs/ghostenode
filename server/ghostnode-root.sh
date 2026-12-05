@@ -3103,6 +3103,10 @@ def status():
     except Exception as e: out['cloud'] = {'configured': False, 'error': str(e)[:200]}
     try: out['backup'] = backup_info()   # 💾 Backup-Bereich: Archive (Name/Größe/Zeit), Hooks, Verschlüsselung
     except Exception as e: out['backup'] = {'error': str(e)[:200]}
+    try:   # 🌐 eigene Nameserver (ghostnode dns)
+        dn = dns_info()
+        if dn: out['dns'] = dn
+    except Exception: pass
     out['otp'] = os.path.exists(OTP_KEY)   # 9.6: Webseite zeigt das Feld „Server-Code“ nur, wenn der Agent ihn auch verlangt
     try: out['ssh'] = ssh_info()
     except Exception as e: out['ssh'] = {'error': str(e)[:200]}
@@ -3181,10 +3185,88 @@ def fw_tick():
     if not (fw_auto_on() or os.path.exists(S + '/firewall-pelican.hash')): return False
     subprocess.Popen(['bash', ROOT_SCRIPT, 'firewall', 'tick'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return True
+# ---- 🌐 DNS (eigene Nameserver, Block „gn-dns“ im Root-Script) – Zentrale → Bereich „🌐 DNS“. Eigener Abschnitt: nur Prüfen der
+# Aufträge und Zusammenstellen der Argumente (einzeln, nie über eine Shell); jede Angabe prüft das Root-Script danach noch einmal.
+#   dns_export | dns_sync                       (kein Argument)
+#   dns_zone_add „DOMAIN [ghostnode|leer]“ · dns_zone_del / dns_check / dns_takeover_on „DOMAIN“ · dns_dnssec „DOMAIN an|aus|status“
+#   dns_takeover „DOMAIN [name,name…]“ · dns_import „DOMAIN ID“ (Datei requests/dnsimport-ID.zone)
+#   dns_rr_add „D|NAME|TYP|TTL|WERT“ · dns_rr_del „D|NAME|TYP|[WERT]“ · dns_rr_edit „D|NAME|TYP|ALT|TTL|NEU“  (Werte ohne " \ |)
+DNS_JSON = S + '/dns/dns.json'; DNS_CONF_F = '/etc/ghostnode/dns/dns.conf'
+DNS_DOM_RE = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
+DNS_LBL = r'[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?'
+DNS_NAME_RE = re.compile(r'@|\*|(?:\*\.)?%s(?:\.%s)*' % (DNS_LBL, DNS_LBL))
+DNS_TYPES = ('A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'CAA', 'NS')
+DNS_VAL_RE = re.compile(r'[\x20\x21\x23-\x5b\x5d-\x7b\x7d\x7e]{1,2048}')   # druckbar ohne " \ |
+def dns_dom_ok(d): return bool(DNS_DOM_RE.fullmatch(d or '')) and len(d) <= 200
+def dns_name_ok(n): return bool(DNS_NAME_RE.fullmatch(n or '')) and len(n) <= 253
+def dns_val_ok(v): return bool(DNS_VAL_RE.fullmatch(v or '')) and not v.startswith('-') and v.strip() == v
+def dns_ttl_ok(t): return bool(re.fullmatch(r'[1-9][0-9]{1,5}', t or '')) and 60 <= int(t) <= 604800
+def dns_action(act, arg):
+    # → (Befehl, Zeit) für dns_*-Aufträge, None für alle anderen
+    if not act.startswith('dns_'): return None
+    bad = (['sh', '-c', 'echo "Ungültige DNS-Angabe"; exit 1'], 5)
+    R = ['bash', ROOT_SCRIPT, 'dns']
+    if act in ('dns_export', 'dns_sync'):
+        return (R + (['export'] if act == 'dns_export' else ['sekundaer', 'zonen-sync']), 300) if arg == '' else bad
+    if act in ('dns_rr_add', 'dns_rr_del', 'dns_rr_edit'):
+        p = arg.split('|')
+        if len(p) < 4 or not dns_dom_ok(p[0]) or not dns_name_ok(p[1]) or p[2] not in DNS_TYPES: return bad
+        d, n, t = p[0], p[1], p[2]
+        if act == 'dns_rr_add':
+            if len(p) != 5 or not dns_ttl_ok(p[3]) or not dns_val_ok(p[4]): return bad
+            return (R + ['eintrag', 'add', '--ttl=' + p[3], '--', d, n, t, p[4]], 120)
+        if act == 'dns_rr_del':
+            if len(p) != 4 or (p[3] != '' and not dns_val_ok(p[3])): return bad
+            return (R + ['eintrag', 'del', '--', d, n, t] + ([p[3]] if p[3] else []), 120)
+        if len(p) != 6 or not dns_val_ok(p[3]) or not dns_ttl_ok(p[4]) or not dns_val_ok(p[5]): return bad
+        return (R + ['eintrag', 'aendern', '--ttl=' + p[4], '--', d, n, t, p[3], p[5]], 120)
+    p = arg.split(' ')
+    if not p or not dns_dom_ok(p[0]): return bad
+    d = p[0]
+    if act == 'dns_zone_add':
+        if len(p) > 2 or (len(p) == 2 and p[1] not in ('ghostnode', 'leer')): return bad
+        return (R + ['domain', 'add', '--vorlage=' + (p[1] if len(p) == 2 else 'ghostnode'), '--', d], 300)
+    if act in ('dns_zone_del', 'dns_check', 'dns_takeover_on'):
+        if len(p) != 1: return bad
+        if act == 'dns_zone_del': return (R + ['domain', 'remove', '--', d], 300)
+        if act == 'dns_check': return (R + ['pruefen', '--', d], 300)
+        return (R + ['uebernehmen', '--aus-vorschau', '--aktivieren', '--', d], 300)
+    if act == 'dns_dnssec':
+        if len(p) != 2 or p[1] not in ('an', 'aus', 'status'): return bad
+        return (R + ['dnssec', p[1]] + (['--ja'] if p[1] == 'aus' else []) + ['--', d], 300)   # „aus“: die Zentrale verlangt die Bestätigung „DS gelöscht“
+    if act == 'dns_takeover':
+        if len(p) > 2: return bad
+        names = [x for x in (p[1].split(',') if len(p) == 2 else []) if x]
+        if len(names) > 40 or not all(dns_name_ok(x) and x not in ('@', '*') for x in names): return bad
+        return (R + ['uebernehmen'] + (['--namen=' + ','.join(names)] if names else []) + ['--', d], 900)
+    if act == 'dns_import':
+        if len(p) != 2 or not re.fullmatch(r'[0-9a-f]{16}', p[1]): return bad
+        return (R + ['import', '--web-datei=' + p[1], '--', d], 300)
+    return bad
+def dns_info():
+    # Stand der eigenen Nameserver (vom Root-Script geschrieben, ohne Schlüssel) + ob Knot gerade läuft
+    try:
+        if os.path.getsize(DNS_JSON) > 8 * 1024 * 1024: return {'error': 'dns.json zu groß'}
+        j = json.load(open(DNS_JSON))
+    except (FileNotFoundError, ValueError): return None
+    if not isinstance(j, dict): return None
+    j['knot'] = active('knot') if exists('knot') else False
+    return j
+def dns_tick():
+    # alle 10 Minuten im Hintergrund „ghostnode dns export“ (Serial ns1/ns2, DS) – nur, wenn eingerichtet
+    if not os.path.exists(DNS_CONF_F): return False
+    try: age = time.time() - os.path.getmtime(DNS_JSON)
+    except FileNotFoundError: age = 1e9
+    if age < 600: return False
+    subprocess.Popen(['bash', ROOT_SCRIPT, 'dns', 'export'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return True
+# ---- Ende DNS
 SECRET_MASK = re.compile(r"(?i)(pass(?:wor[dt])?|passwd|supw|secret|geheimnis|token|api[-_]?key)([^\n=:]{0,40}?)(\sset to\s|\s*[=:]\s*)(['\"]?)([^\s'\",;]{6,})")
 IPRE = re.compile(r'^([0-9]{1,3}\.){3}[0-9]{1,3}$|^[0-9a-fA-F:]{2,39}$')
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
+    dns = dns_action(act, arg)   # 🌐 DNS (eigener Abschnitt oben)
+    if dns is not None: return dns
     if act == 'ssh_key_add':
         if not KEYRE.match(arg.strip()): return (['sh', '-c', 'echo "Ungültiger SSH-Schlüssel (erwartet: ssh-ed25519 AAAA… Name)"; exit 1'], 10)
         return ([sys.executable, __file__, '--key-add', arg.strip()], 30)
@@ -3397,6 +3479,8 @@ if __name__ == '__main__':
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'mastodon: ' + repr(e) + '\n')
     try: ver_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'versionen: ' + repr(e) + '\n')
+    try: dns_tick()
+    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'dns: ' + repr(e) + '\n')
     requests()
 EOF2
     chmod 700 /usr/local/sbin/ghostnode-agent

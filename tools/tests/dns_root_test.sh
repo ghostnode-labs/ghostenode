@@ -328,6 +328,38 @@ assert "secret" not in open(sys.argv[1]).read().lower()' "$J"
     is "$(stat -c %a "$J")" "640" "dns.json 0640 (Gruppe der Webseite)"
 fi
 
+# ---- Agent (Zentrale → Aufträge): dns_* nur in streng geprüfter Form, Argumente einzeln, nie über eine Shell
+sed -n "/^# ---- 🌐 DNS (eigene Nameserver/,/^# ---- Ende DNS/p" "$SCRIPT" > "$T/agent_dns.py"
+python3 - "$T/agent_dns.py" > "$T/agent.txt" 2>&1 <<'PY2'
+import re, os, sys, json, time, subprocess
+S = '/nonexistent'; ROOT_SCRIPT = '/opt/gn/server/ghostnode-root.sh'
+def active(n): return True
+def exists(n): return True
+exec(open(sys.argv[1]).read())
+good = [('dns_export', ''), ('dns_sync', ''), ('dns_zone_add', 'gn.example'), ('dns_zone_add', 'gn.example leer'), ('dns_zone_del', 'gn.example'), ('dns_check', 'gn.example'),
+        ('dns_takeover', 'gn.example'), ('dns_takeover', 'gn.example spiel7,_minecraft._tcp.atm9'), ('dns_takeover_on', 'gn.example'), ('dns_dnssec', 'gn.example an'),
+        ('dns_dnssec', 'gn.example aus'), ('dns_import', 'gn.example 0123456789abcdef'), ('dns_rr_add', 'gn.example|www|A|3600|192.0.2.1'),
+        ('dns_rr_add', 'gn.example|@|TXT|600|v=spf1 mx -all'), ('dns_rr_del', 'gn.example|www|A|'), ('dns_rr_del', 'gn.example|www|A|192.0.2.1'),
+        ('dns_rr_edit', 'gn.example|www|A|192.0.2.1|300|192.0.2.2')]
+bad = [('dns_export', 'x'), ('dns_zone_add', 'gn.example;id'), ('dns_zone_add', 'gn.example böse'), ('dns_zone_add', '-x.example'), ('dns_zone_del', 'a b'),
+       ('dns_dnssec', 'gn.example an --ja'), ('dns_takeover', 'gn.example $(id)'), ('dns_takeover', 'gn.example @'), ('dns_import', 'gn.example ../../etc'),
+       ('dns_rr_add', 'gn.example|www|PTR|3600|x.'), ('dns_rr_add', 'gn.example|www|A|30|192.0.2.1'), ('dns_rr_add', 'gn.example|w w|A|3600|1.2.3.4'),
+       ('dns_rr_add', 'gn.example|www|TXT|3600|-all'), ('dns_rr_add', 'gn.example|www|TXT|3600|a"b'), ('dns_rr_add', 'gn.example|www|TXT|3600|a\\b'),
+       ('dns_rr_add', 'gn.example|www|A|3600|1.2.3.4|x'), ('dns_rr_add', 'gn.example|www|TXT|3600|a\nb'), ('dns_rr_edit', 'gn.example|www|A|1.2.3.4|300'),
+       ('dns_unbekannt', 'gn.example'), ('dns_rr_add', 'GN.EXAMPLE|www|A|3600|1.2.3.4')]
+for a, x in good:
+    c = dns_action(a, x); print('GOOD', a, json.dumps(c[0]))
+print('BADALL', all(dns_action(a, x)[0][0] == 'sh' for a, x in bad), [x for a, x in bad if dns_action(a, x)[0][0] != 'sh'])
+print('OTHER', dns_action('backup', '') is None and dns_action('fw_open', '1/tcp -') is None)
+PY2
+has "$T/agent.txt" '^GOOD dns_rr_add \["bash", "/opt/gn/server/ghostnode-root.sh", "dns", "eintrag", "add", "--ttl=600", "--", "gn.example", "@", "TXT", "v=spf1 mx -all"\]$'
+t $(( $? == 0 )) "Agent: Eintrag als einzelne Argumente (Wert mit Leerzeichen bleibt eins), nach „--“ $(head -c 300 "$T/agent.txt")"
+has "$T/agent.txt" '^GOOD dns_dnssec \[.*"dnssec", "aus", "--ja", "--", "gn.example"\]$' && has "$T/agent.txt" '^GOOD dns_import \[.*"import", "--web-datei=0123456789abcdef", "--", "gn.example"\]$' \
+  && has "$T/agent.txt" '^GOOD dns_takeover \[.*"uebernehmen", "--namen=spiel7,_minecraft._tcp.atm9", "--", "gn.example"\]$' && has "$T/agent.txt" '^GOOD dns_rr_edit \[.*"aendern", "--ttl=300", "--", "gn.example", "www", "A", "192.0.2.1", "192.0.2.2"\]$'
+t $(( $? == 0 )) "Agent: DNSSEC aus, Import, Übernahme, Ändern"
+has "$T/agent.txt" '^BADALL True \[\]$' && has "$T/agent.txt" '^OTHER True$'; t $(( $? == 0 )) "Agent: ungültige/eingeschleuste DNS-Aufträge abgelehnt, andere Aufträge unberührt"
+grep -q "    dns = dns_action(act, arg)" "$SCRIPT" && grep -q "out\['dns'\] = dn" "$SCRIPT" && grep -q "try: dns_tick()" "$SCRIPT"; t $(( $? == 0 )) "Agent: Aufträge, Status (dns.json) und Export alle 10 Minuten eingehängt"
+
 # ---- Status, Hilfe, remove
 ans 198.51.100.20 gn.example SOA "gn.example. 3600 IN SOA ns1.gn.example. hostmaster.gn.example. 2026120503 3600 900 1209600 300"
 run status; grep -q 'Rolle: Primär (ns1)' "$T/screen.txt" && grep -q 'gn.example: Serial 2026120503 · ns2: 2026120503 ✔' "$T/screen.txt"; t $(( $? == 0 )) "status: Rolle, Serial ns1/ns2"
