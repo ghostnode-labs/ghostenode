@@ -67,6 +67,13 @@ B=$CONF_DIR/backup.d/sylvan.sh
 has "$B" 'mysqldump --single-transaction .* sylvan_wcf \| gzip' && has "$B" "tar -czf .*sylvan-forum\.tar\.gz\" -C $SYL_DIR --exclude=\./tmp --exclude=\./cache"; t $(( $? == 0 )) "Backup: Datenbank + Dateien (ohne Zwischenspeicher)"
 grep -q 'ghostnode sylvan import' "$T/screen.txt" && grep -q 'install.php' "$T/screen.txt"; t $(( $? == 0 )) "leerer Ordner: Hinweis auf Installer oder Übernahme"
 
+# ---- --php=8.4: feste PHP-Version (z. B. wenn WoltLab die neueste noch nicht unterstützt), --php=auto zurück
+: > "$LOG"; ARGS=(install --php=8.4); ( syl_install ) >/dev/null 2>&1
+has "$LOG" '^apt php8\.4-fpm php8\.4-mysql' && has "$SYL_CONF" "^SYL_PHPV='8\.4'\$" && has "$SYL_CONF" "^SYL_PHP_FIX='8\.4'\$"; t $(( $? == 0 )) "--php=8.4: Pool mit PHP 8.4, Wahl bleibt gespeichert"
+: > "$LOG"; ARGS=(install); ( syl_install ) >/dev/null 2>&1; has "$LOG" '^apt php8\.4-fpm'; t $(( $? == 0 )) "Update ohne Angabe behält 8.4"
+: > "$LOG"; ARGS=(install --php=auto); ( syl_install ) >/dev/null 2>&1; has "$LOG" '^apt php8\.3-fpm' && has "$SYL_CONF" "^SYL_PHP_FIX=''\$"; t $(( $? == 0 )) "--php=auto: wieder die PHP-Version des Systems"
+: > "$OUT"; ARGS=(install --php=7); ( syl_install ) >/dev/null 2>&1; has "$OUT" 'DIE --php=8.x'; t $(( $? == 0 )) "ungültige PHP-Angabe abgelehnt"
+ARGS=()
 # ---- mit Zertifikat (alle Namen): Forum, www → Domain, privat → Webseite, hr → HypeRate
 mkcert() { mkdir -p "$SYL_LE_LIVE/sylvan.example"; local san; san=$(printf 'DNS:%s,' "$@"); san=${san%,}
     command openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$1" -addext "subjectAltName=$san" \

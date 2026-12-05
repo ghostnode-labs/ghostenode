@@ -10163,7 +10163,7 @@ SYL_SOCK=${SYL_SOCK:-/run/php/sylvan.sock}
 SYL_SITE=${SYL_SITE:-ghostnode-sylvan.conf}
 SYL_NGINX_DIR=${SYL_NGINX_DIR:-/etc/nginx}
 SYL_LE_LIVE=${SYL_LE_LIVE:-/etc/letsencrypt/live}
-SYL_CONF_VARS=(SYL_DOMAIN SYL_ALIAS SYL_PHPV SYL_DB_NAME SYL_DB_USER SYL_INSTALLED)
+SYL_CONF_VARS=(SYL_DOMAIN SYL_ALIAS SYL_PHPV SYL_PHP_FIX SYL_DB_NAME SYL_DB_USER SYL_INSTALLED)
 
 syl_installed() { [ -f "$SYL_CONF" ]; }
 syl_load() {
@@ -10201,7 +10201,7 @@ syl_apps() {   # WoltLab-Anwendungen in Unterordnern (forum/, gallery/ …): Ord
 }
 
 syl_php() {   # PHP-FPM + Erweiterungen, die WoltLab Suite verlangt; eigener Pool mit eigenem Benutzer
-    local v; v=$(php_ver 2>/dev/null || true)
+    local v; v=${SYL_PHP_FIX:-}; [ -n "$v" ] || v=$(php_ver 2>/dev/null || true)   # --php=8.4: feste Version (WoltLab unterstützt nicht jede neue PHP-Version)
     [ -n "$v" ] || { install_quiet php-cli || die "PHP fehlt und ließ sich nicht installieren."; v=$(php_ver); }
     dpkg --compare-versions "$v" ge 8.1 || die "WoltLab Suite braucht PHP ≥ 8.1 (hier: $v)."
     local p=php$v
@@ -10383,7 +10383,7 @@ syl_nginx() {   # schreiben, prüfen, bei Fehler zurücknehmen (nginx läuft dan
     rm -f "$bak"
     svc reload nginx 2>/dev/null || svc restart nginx
     if [ "$tls" = 1 ]; then ok "nginx: https://$SYL_DOMAIN → $SYL_DIR$(a=$(syl_apps | paste -sd, -); [ -n "$a" ] && echo " (Anwendungen: $a)")"
-    else warn "nginx: $SYL_DOMAIN noch ohne Zertifikat – DNS prüfen, dann: ghostnode sylvan install"; fi
+    elif [ "${1:-}" != leise ]; then warn "nginx: $SYL_DOMAIN noch ohne Zertifikat – DNS prüfen, dann: ghostnode sylvan install"; fi
 }
 
 syl_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): Datenbank + Forum-Dateien (ohne Zwischenspeicher)
@@ -10493,13 +10493,14 @@ syl_install() {
     step "Sylvan Club (WoltLab-Forum)"
     [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: ghostnode install"
     syl_load
-    local a; for a in "${ARGS[@]}"; do case "$a" in --domain=*) SYL_DOMAIN=$(printf '%s' "${a#*=}" | tr 'A-Z' 'a-z') ;; --ohne-rueckfall) SYL_ALIAS=0 ;; --mit-rueckfall) SYL_ALIAS=1 ;; esac; done
+    local a; for a in "${ARGS[@]}"; do case "$a" in --domain=*) SYL_DOMAIN=$(printf '%s' "${a#*=}" | tr 'A-Z' 'a-z') ;; --ohne-rueckfall) SYL_ALIAS=0 ;; --mit-rueckfall) SYL_ALIAS=1 ;;
+        --php=*) SYL_PHP_FIX=${a#*=}; [ "$SYL_PHP_FIX" = auto ] && SYL_PHP_FIX=""; [ -z "$SYL_PHP_FIX" ] || [[ "$SYL_PHP_FIX" =~ ^8\.[0-9]$ ]] || die "--php=8.x oder --php=auto" ;; esac; done
     syl_domain_ok "$SYL_DOMAIN" || die "Ungültige Domain „$SYL_DOMAIN“ (nicht die GhostNode-Domain selbst)."
     syl_php
     syl_db
     SYL_INSTALLED=$(date +%Y-%m-%d)
     syl_save
-    syl_nginx        # erst HTTP (ACME), dann Zertifikat, dann HTTPS
+    syl_nginx leise  # erst HTTP (ACME), dann Zertifikat, dann HTTPS
     syl_cert
     syl_nginx
     syl_perms
@@ -10532,7 +10533,7 @@ cmd_sylvan() {
         import|uebernehmen|übernehmen) syl_import ;;
         zugang) syl_zugang ;;
         remove|entfernen|aus) syl_remove ;;
-        *) die "Aufruf: ghostnode sylvan [status|install [--domain=…] [--ohne-rueckfall]|import --dateien=… --datenbank=…|zugang|remove]" ;;
+        *) die "Aufruf: ghostnode sylvan [status|install [--domain=…] [--ohne-rueckfall] [--php=8.4|auto]|import --dateien=… --datenbank=…|zugang|remove]" ;;
     esac
 }
 # <<< gn-sylvan
