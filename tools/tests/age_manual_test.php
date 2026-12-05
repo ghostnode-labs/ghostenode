@@ -245,7 +245,7 @@ t(strpos($h, 'Nur die Besitzerin kann 18+ manuell vergeben') !== false && strpos
 auth_start_session($uO); current_user(true); $_SESSION['sv_stepup'] = ['uid' => $O, 'until' => time() + 300];
 admin_nexus_age_grant($uO, ['vrc_id' => $V['tam']] + $ok);
 ob_start(); admin_nexus_view('nx_accounts'); $h = ob_get_clean();
-t(strpos($h, 'name="action" value="nx_age_grant"') !== false && strpos($h, 'nachweislich volljährig') !== false && strpos($h, 'max="90"') !== false && strpos($h, 'Wie geprüft?') !== false, 'Zentrale (Besitzerin): Formular mit Notiz, Haken, max. 90 Tage');
+t(strpos($h, 'name="action" value="nx_age_grant"') !== false && strpos($h, 'nachweislich volljährig') !== false && strpos($h, 'max="90"') !== false && strpos($h, 'Wie geprüft?') !== false && strpos($h, 'persönlich sicher kennst') !== false, 'Zentrale (Besitzerin): Formular mit Hilfetext, Notiz, Haken, max. 90 Tage');
 t(strpos($h, '18+ manuell bis ' . date('d.m.Y', (int)$acc('tam')['age_manual_until'])) !== false && strpos($h, 'von Besitzerin') !== false, 'Konten-Liste: Abzeichen „18+ manuell bis …“ mit von/Notiz');
 $me = (string)file_get_contents(__DIR__ . '/../../me.php');
 t(strpos($me, '18+ manuell freigegeben bis') !== false && strpos($me, '(von der Besitzerin)') !== false, 'me.php#age zeigt die manuelle Freigabe');

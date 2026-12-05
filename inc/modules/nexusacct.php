@@ -16,6 +16,9 @@
  *    (10–300 Zeichen, nie Ausweisbilder), Haken „nachweislich volljährig“, 1–NX_MANUAL_MAX_DAYS Tage; sind Freigabe-Geräte auf dem
  *    Server eingetragen, zusätzlich mit Geräte-Freigabe (inc/modules/freigabe.php, Auftrag „age_grant“). Panik gilt auch hier, alles
  *    wird protokolliert; NSFW schaltet die Person selbst ein. Bestätigt sie später über VRChat, ersetzt „web“ die manuelle Freigabe.
+ *    Grund (Besitzerin 2026-12-05): Vertrauen und persönliche Kenntnis – z. B. Freunde, deren Alter sie sicher kennt –
+ *    und als Rückfall, wenn die automatische VRChat-Prüfung einmal nicht funktioniert.
+ *    Deshalb nur sie: die Verantwortung für die Altersprüfung trägt die Besitzerin persönlich.
  *  - NSFW ist standardmäßig aus und nur mit gültiger Freigabe einschaltbar. NXK1 schaltet NSFW NICHT frei
  *    (NXK1 bleibt für Supporter, Moderatoren und Admin).
  * Tabellen im Modul „vrchat“ (Migrationen 10 und 22 in inc/modules/vrchat.php).
