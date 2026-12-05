@@ -10094,11 +10094,13 @@ mcow_domain_dns() {   # mcow_domain_dns DOMAIN SELEKTOR DKIM-TXT → Einträge f
     local d=$1 sel=$2 txt=$3 h; h=${MCOW_HOST:-$(pf_mcow_host)}
     echo "  DNS-Einträge für $d (beim Anbieter der Domain eintragen):"
     echo "    $d.                 MX    10 $h."
-    echo "    $d.                 TXT   \"v=spf1 mx a:$h ~all\""
+    echo "    $d.                 TXT   \"v=spf1 mx -all\"   (alle Mails gehen über $h)"
     echo "    _dmarc.$d.          TXT   \"v=DMARC1; p=quarantine; adkim=s; aspf=s\""
     if [ -n "$txt" ]; then echo "    $sel._domainkey.$d. TXT   \"$txt\""; else echo "    $sel._domainkey.$d. TXT   (Schlüssel: Mailcow-Admin → Konfiguration → ARC/DKIM-Schlüssel)"; fi
-    echo "    autodiscover.$d.    CNAME $h.   (optional, Mail-Programme)"
-    echo "    autoconfig.$d.      CNAME $h.   (optional)"
+    echo "    _imaps._tcp.$d.        SRV 0 1 993 $h.   (optional: Mail-Programme finden den Server selbst)"
+    echo "    _submissions._tcp.$d.  SRV 10 1 587 $h.   (optional)"
+    echo "    _autodiscover._tcp.$d. SRV 0 1 443 $h.   (optional, Outlook – kein CNAME: das Zertifikat gilt nur für $h)"
+    echo "  Langer DKIM-Wert: lehnt das Panel ihn ab, in Stücke von höchstens 255 Zeichen teilen (\"…\" \"…\")."
     mcow_live || echo "  Hinweis: Mailcow läuft noch parallel – Mails für $d kommen erst nach „ghostnode mailcow umschalten“ an (Port 25)."
 }
 mcow_domain_cmd() {   # ghostnode mailcow domain [list|add DOMAIN]
