@@ -164,7 +164,7 @@ t($c === 403 && strpos($j['error'], 'Freigabe') !== false && !ban_user_banned($p
 t($c === 403 && setting('maintenance', '0') === '0', 'Uhr ohne „manage“: Wartungsmodus → 403');
 [$c, $j] = $signed($devW, $kW, 'POST', 'panic', ['on' => true]);
 t($c === 200 && $j['panic'] === true && setting('discord_nsfw_off', '') === '1', 'Panik über die Uhr (Freigabe „panic“ reicht) → 18+-Not-Aus an');
-t((int)$one("SELECT COUNT(*) FROM admin_audit WHERE action LIKE '%18+-Not-Aus%' AND detail LIKE ?", ['%über Admin-App (Gerät „Uhr von adm“ #' . (int)adm_device_by_pub($devW)['id'] . ')%']) === 1, 'Audit-Log: „über Admin-App (Gerät …)“ beim Panik-Schalter');
+t((int)$one("SELECT COUNT(*) FROM admin_audit WHERE action LIKE '%18+: Panik – 18+ überall aus%' AND detail LIKE ?", ['%über Admin-App (Gerät „Uhr von adm“ #' . (int)adm_device_by_pub($devW)['id'] . ')%']) === 1, 'Audit-Log: „über Admin-App (Gerät …)“ beim Panik-Schalter');
 [$c, $j] = $signed($devW, $kW, 'POST', 'panic', ['on' => false]);
 t($c === 403 && setting('discord_nsfw_off', '') === '1', 'Panik aus nur mit discord.manage + Verified 18+ → 403, bleibt an');
 [$c, $j] = $signed($devW, $kW, 'POST', 'panic', ['on' => 'ja']);
