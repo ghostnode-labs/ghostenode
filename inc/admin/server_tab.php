@@ -112,7 +112,8 @@ function sv_needs_code(string $action, ?array $u = null): bool { return !sv_is_s
  */
 const SV_SUPERUSER_ONLY = ['superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'cloud_add', 'cloud_wipe', 'pel_local_login', 'mstdn_local_login', 'fw_open',
     // 🌐 DNS: alles, was Zonen oder Einträge ändert (Web/Mail könnten umgeleitet werden) – Prüfen/Vorschau/Export dürfen auch normale Admins mit Server-Code
-    'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import'];
+    'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import',
+    'dns_ext_add', 'dns_ext_del'];   // externe Sekundär-Nameserver (Zonenübertragung an fremde Server)
 function sv_superuser_only(string $action, string $arg = ''): bool {
     if (in_array($action, SV_SUPERUSER_ONLY, true)) return true;
     $p = explode(' ', trim($arg));

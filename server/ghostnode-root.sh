@@ -268,7 +268,8 @@ $(sa_sources_help)
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur Superuser stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
   dns [status|install|zone liste|domain add D|domain remove D|eintrag …|import D|uebernehmen D|dnssec an|aus|status D|sekundaer …|pruefen D|remove]
-                    🌐 eigene Nameserver mit Knot DNS: ns1 = dieser Server (primär), ns2 = zweiter Server (sekundär, TSIG); Einträge geprüft,
+                    🌐 eigene Nameserver mit Knot DNS: ns1 = dieser Server (primär), ns2 = zweiter Server (sekundär, TSIG) und/oder externe
+                    Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“, AXFR/IXFR + NOTIFY); Einträge geprüft,
                     Serial automatisch, DNSSEC optional; „pruefen“ zeigt die Schritte beim Registrar (dort ändert GhostNode nie etwas) – ghostnode dns hilfe
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
@@ -315,8 +316,12 @@ _ghostnode() {
             zone|domain) COMPREPLY=($(compgen -W "liste add remove" -- "$cur")) ;;
             eintrag) COMPREPLY=($(compgen -W "liste add del aendern" -- "$cur")) ;;
             dnssec) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;;
-            sekundaer) COMPREPLY=($(compgen -W "kopplung verbinden einrichten zonen-sync" -- "$cur")) ;;
+            sekundaer) COMPREPLY=($(compgen -W "kopplung verbinden einrichten zonen-sync extern" -- "$cur")) ;;
         esac
+    elif [ "${COMP_WORDS[1]:-}" = dns ] && [ "${COMP_WORDS[2]:-}" = sekundaer ] && [ "$prev" = extern ] && [ "$COMP_CWORD" -eq 4 ]; then
+        COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = dns ] && [ "${COMP_WORDS[3]:-}" = extern ] && [ "${COMP_WORDS[4]:-}" = add ] && [[ "$cur" == -* ]]; then
+        COMPREPLY=($(compgen -W "--ip= --transfer-ip= --tsig --ohne-tsig" -- "$cur"))
     elif [ "$prev" = sylvan ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update import zugang remove" -- "$cur"))
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -2946,7 +2951,8 @@ PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}   # lesen/siche
 #   der Agent prüft selbst nur die Superuser-Liste (root) und den Server-Code (Schlüssel nur root).
 SUPERUSER_ONLY = {'superuser_add', 'superuser_del', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'cloud_add', 'cloud_wipe',
                   'pel_local_login', 'mstdn_local_login', 'fw_open',   # Zugänge, Superuser, Ports öffnen
-                  'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import'}   # 🌐 DNS ändern
+                  'dns_zone_add', 'dns_zone_del', 'dns_rr_add', 'dns_rr_del', 'dns_rr_edit', 'dns_takeover_on', 'dns_dnssec', 'dns_import',   # 🌐 DNS ändern
+                  'dns_ext_add', 'dns_ext_del'}   # 🌐 externe Sekundär-Nameserver (Zonenübertragung an fremde Server)
 def su_only(act, arg):
     # → True, wenn nur Superuser diesen Auftrag geben dürfen (auch abhängig vom Argument)
     if act in SUPERUSER_ONLY: return True
@@ -3626,6 +3632,7 @@ def fw_tick():
 #   dns_zone_add „DOMAIN [ghostnode|leer]“ · dns_zone_del / dns_check / dns_takeover_on „DOMAIN“ · dns_dnssec „DOMAIN an|aus|status“
 #   dns_takeover „DOMAIN [name,name…]“ · dns_import „DOMAIN ID“ (Datei requests/dnsimport-ID.zone)
 #   dns_rr_add „D|NAME|TYP|TTL|WERT“ · dns_rr_del „D|NAME|TYP|[WERT]“ · dns_rr_edit „D|NAME|TYP|ALT|TTL|NEU“  (Werte ohne " \ |)
+#   dns_ext_add „NS-NAME IP[,IP…] tsig|ohne [TRANSFER-IP,…]“ · dns_ext_del „NS-NAME“   (externe Sekundär-Nameserver, nur Superuser)
 DNS_JSON = S + '/dns/dns.json'; DNS_CONF_F = '/etc/ghostnode/dns/dns.conf'
 DNS_DOM_RE = re.compile(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}')
 DNS_LBL = r'[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?'
@@ -3636,6 +3643,20 @@ def dns_dom_ok(d): return bool(DNS_DOM_RE.fullmatch(d or '')) and len(d) <= 200
 def dns_name_ok(n): return bool(DNS_NAME_RE.fullmatch(n or '')) and len(n) <= 253
 def dns_val_ok(v): return bool(DNS_VAL_RE.fullmatch(v or '')) and not v.startswith('-') and v.strip() == v
 def dns_ttl_ok(t): return bool(re.fullmatch(r'[1-9][0-9]{1,5}', t or '')) and 60 <= int(t) <= 604800
+def dns_ips_ok(s):
+    # 1–4 Adressen durch Komma, IPv4 ohne führende Nullen oder IPv6 (klein, Kurzform wie von der Webseite), keine Netze, nicht 0.0.0.0/::, keine Doppelten
+    import ipaddress
+    p = (s or '').split(',')
+    if not 1 <= len(p) <= 4 or len(set(p)) != len(p): return False
+    for x in p:
+        if re.fullmatch(r'(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}', x):
+            if any(int(o) > 255 for o in x.split('.')) or x == '0.0.0.0': return False
+        elif re.fullmatch(r'[0-9a-f:]{2,39}', x) and ':' in x:
+            try: a = ipaddress.IPv6Address(x)
+            except ValueError: return False
+            if a.is_unspecified or a.compressed != x: return False
+        else: return False
+    return True
 def dns_action(act, arg):
     # → (Befehl, Zeit) für dns_*-Aufträge, None für alle anderen
     if not act.startswith('dns_'): return None
@@ -3677,6 +3698,13 @@ def dns_action(act, arg):
     if act == 'dns_import':
         if len(p) != 2 or not re.fullmatch(r'[0-9a-f]{16}', p[1]): return bad
         return (R + ['import', '--web-datei=' + p[1], '--', d], 300)
+    if act == 'dns_ext_add':   # d = Name des externen Nameservers
+        if len(p) not in (3, 4) or not dns_ips_ok(p[1]) or p[2] not in ('tsig', 'ohne') or (len(p) == 4 and not dns_ips_ok(p[3])): return bad
+        return (R + ['sekundaer', 'extern', 'add', '--ip=' + p[1]] + (['--transfer-ip=' + p[3]] if len(p) == 4 else [])
+                + ['--tsig' if p[2] == 'tsig' else '--ohne-tsig', '--', d], 600)
+    if act == 'dns_ext_del':
+        if len(p) != 1: return bad
+        return (R + ['sekundaer', 'extern', 'entfernen', '--', d], 600)
     return bad
 def dns_info():
     # Stand der eigenen Nameserver (vom Root-Script geschrieben, ohne Schlüssel) + ob Knot gerade läuft
@@ -13966,6 +13994,13 @@ DNS_UPLOAD_DIR=${DNS_UPLOAD_DIR:-/var/lib/ghostnode/requests}   # hochgeladene Z
 DNS_PAIR_FILE=${DNS_PAIR_FILE:-/root/ghostnode-dns-kopplung.txt}
 DNS_KEY=${DNS_KEY:-/etc/knot/ghostnode-tsig.conf}
 DNS_KEYNAME=gn-xfr
+# externe Sekundär-Nameserver (z. B. die Nameserver des Hosters, ghostnode dns sekundaer extern …): eigene Liste, eigener TSIG-Schlüssel
+# (nie derselbe wie für das eigene ns2), Weitergabe an den Anbieter nur über eine Datei 0600 (nie auf dem Bildschirm)
+DNS_EXTLIST=${DNS_EXTLIST:-$DNS_DIR/extern.list}
+DNS_EXT_KEY=${DNS_EXT_KEY:-/etc/knot/ghostnode-tsig-extern.conf}
+DNS_EXT_KEYNAME=gn-extern
+DNS_EXT_EXPORT=${DNS_EXT_EXPORT:-/root/ghostnode-dns-extern-tsig.txt}
+DNS_EXT_MAX=6
 KNOT_CONF=${KNOT_CONF:-/etc/knot/knot.conf}
 KNOT_DB=${KNOT_DB:-/var/lib/knot}
 KNOT_ZDIR=${KNOT_ZDIR:-/var/lib/knot/zones}
@@ -14058,6 +14093,72 @@ dns_rr_line_ok() {   # dns_rr_line_ok DOMAIN NAME TTL TYP WERT → 0, wenn die Z
     return 0
 }
 
+# ---- Externe Sekundär-Nameserver (z. B. ns1/ns2 des Hosters): holen die Zonen per AXFR/IXFR von ns1 (Zonenübertragung RFC 5936/1995,
+# NOTIFY RFC 1996). extern.list (0640 root): je Zeile NAME<TAB>NS-IPS<TAB>TRANSFER-IPS<TAB>tsig|ohne (IPs durch Komma, 1–4). Gelesen wird
+# nur, was die Prüfung besteht; geschrieben nur über dns_ext_add/dns_ext_del (vorher geprüft).
+dns_ip6_cheap() { [[ "${1:-}" =~ ^[0-9a-f:]{2,39}$ ]] && [[ "$1" == *:* ]] && [[ ! "$1" =~ ^[0:]+$ ]]; }
+dns_iplist_ok() {   # schnelle Prüfung beim Lesen (Schreiben: dns_iplist_norm)
+    local ip n=0
+    [[ "${1:-}" =~ ^[0-9a-f.:,]{2,400}$ ]] || return 1
+    for ip in ${1//,/ }; do
+        n=$((n + 1)); { dns_ip4_ok "$ip" && [ "$ip" != 0.0.0.0 ]; } || dns_ip6_cheap "$ip" || return 1
+    done
+    [ "$n" -ge 1 ] && [ "$n" -le 4 ] && [[ "$1" != *,,* ]] && [[ "$1" != ,* ]] && [[ "$1" != *, ]]
+}
+dns_iplist_norm() {   # „IP,IP“ (v4/v6) → geprüft, v6 einheitlich klein/kurz, ohne Doppelte, 1–4 Adressen; sonst Rückgabe 1
+    local s=${1:-} ip out="" n=0 arr
+    [[ "$s" =~ ^[0-9A-Fa-f.:,]{2,400}$ ]] && [[ "$s" != *,,* ]] && [[ "$s" != ,* ]] && [[ "$s" != *, ]] || return 1
+    IFS=',' read -r -a arr <<<"$s"
+    for ip in "${arr[@]}"; do
+        ip=$(printf '%s' "$ip" | tr 'A-F' 'a-f')
+        if dns_ip4_ok "$ip"; then [ "$ip" != 0.0.0.0 ] || return 1
+        elif dns_ip6_ok "$ip"; then
+            if command -v python3 >/dev/null 2>&1; then ip=$(python3 -I -c 'import ipaddress,sys; a=ipaddress.IPv6Address(sys.argv[1]); print("" if a.is_unspecified else a.compressed)' "$ip" 2>/dev/null) || return 1; fi
+            dns_ip6_cheap "$ip" || return 1
+        else return 1; fi
+        case ",$out," in *",$ip,"*) continue ;; esac
+        out=${out:+$out,}$ip; n=$((n + 1))
+    done
+    [ "$n" -ge 1 ] && [ "$n" -le 4 ] || return 1
+    echo "$out"
+}
+dns_ext_lines() {   # geprüfte Einträge → „NAME<TAB>NS-IPS<TAB>TRANSFER-IPS<TAB>tsig|ohne“
+    [ -f "$DNS_EXTLIST" ] || return 0
+    local n i x m r
+    while IFS=$'\t' read -r n i x m r; do
+        [ -z "$r" ] && dns_domain_ok "$n" && dns_iplist_ok "$i" && dns_iplist_ok "$x" || continue
+        case "$m" in tsig|ohne) printf '%s\t%s\t%s\t%s\n' "$n" "$i" "$x" "$m" ;; esac
+    done < "$DNS_EXTLIST" | awk -F'\t' '!s[$1]++' | head -n "$DNS_EXT_MAX"
+}
+dns_ext_any() { dns_ext_lines | grep -q .; }
+dns_own_ns2() { [ -n "${DNS_NS2:-}" ] && { [ -n "${DNS_PEER_IP:-}" ] || ! dns_ext_any; }; }   # eigenes ns2: gekoppelt – oder (wie bisher) solange es keine externen gibt
+dns_ns_set() {   # NS-Namen jeder Zone: eigenes ns1, eigenes ns2 (siehe dns_own_ns2), externe Nameserver
+    { echo "$DNS_NS1"; dns_own_ns2 && echo "$DNS_NS2"; dns_ext_lines | cut -f1; } | awk 'NF && !s[$0]++'
+}
+dns_ext_key_ok() { [ -f "$DNS_EXT_KEY" ] && grep -qE "^    secret: [A-Za-z0-9+/]{40,88}={0,2}$" "$DNS_EXT_KEY" && grep -qx "  - id: $DNS_EXT_KEYNAME" "$DNS_EXT_KEY"; }
+dns_ext_key_gen() {   # eigener TSIG-Schlüssel (hmac-sha256) für externe Sekundär-Nameserver – nur in die Datei, nie auf den Bildschirm
+    dns_ext_key_ok && return 0
+    local tmp; install -d -m 0750 "$(dirname "$DNS_EXT_KEY")" 2>/dev/null || true
+    tmp=$(mktemp "$(dirname "$DNS_EXT_KEY")/.tsig.XXXXXX"); chmod 600 "$tmp"
+    { printf '# erzeugt von ghostnode-root.sh – TSIG für die Zonenübertragung an externe Sekundär-Nameserver (nur root/knot; Weitergabe: %s)\nkey:\n  - id: %s\n    algorithm: hmac-sha256\n    secret: ' "$DNS_EXT_EXPORT" "$DNS_EXT_KEYNAME"; openssl rand -base64 32; } > "$tmp"
+    sed -i 's/[[:space:]]*$//' "$tmp"
+    chmod 640 "$tmp"; chgrp "$KNOT_USER" "$tmp" 2>/dev/null || true; mv "$tmp" "$DNS_EXT_KEY"
+    dns_ext_key_ok || { DNS_WHY="TSIG-Schlüssel für externe Nameserver ließ sich nicht erzeugen"; return 1; }
+}
+dns_ext_secret() { sed -n 's/^    secret: \([A-Za-z0-9+/=]\{40,90\}\)$/\1/p' "$DNS_EXT_KEY" | head -1; }   # nur für die Datei 0600, nie ausgeben
+dns_ext_export() {   # Schlüssel + Angaben für den Anbieter → $DNS_EXT_EXPORT (0600 root) – nie auf den Bildschirm, nie über argv
+    dns_ext_key_ok || return 1
+    local tmp; tmp=$(mktemp "$(dirname "$DNS_EXT_EXPORT")/.gn-dns-extern.XXXXXX") || return 1; chmod 600 "$tmp"
+    {
+        printf '# GhostNode – TSIG-Schlüssel für die Zonenübertragung an externe Sekundär-Nameserver (GEHEIM)\n'
+        printf '# Nur auf einem sicheren Weg an den Anbieter geben (z. B. Datei im Kundenkonto/Ticket – nicht per offener E-Mail), danach löschen: rm %s\n\n' "$DNS_EXT_EXPORT"
+        printf 'Primärer Nameserver (Master): %s  IPv4 %s%s\n' "$DNS_NS1" "$DNS_IP4" "${DNS_IP6:+  IPv6 $DNS_IP6}"
+        printf 'Schlüsselname: %s\nAlgorithmus: hmac-sha256\nGeheimnis (Base64): %s\nZonen: %s\n\n' "$DNS_EXT_KEYNAME" "$(dns_ext_secret)" "$(dns_zones | paste -sd' ' -)"
+        printf '# dieselben Angaben im BIND-Format:\nkey "%s" {\n    algorithm hmac-sha256;\n    secret "%s";\n};\n' "$DNS_EXT_KEYNAME" "$(dns_ext_secret)"
+    } > "$tmp"
+    mv "$tmp" "$DNS_EXT_EXPORT"
+}
+
 # ---- Zonendatei
 dns_zone_file() { echo "$KNOT_ZDIR/$1.zone"; }
 dns_rr_file() { echo "$DNS_RR_DIR/$1.rr"; }
@@ -14081,12 +14182,18 @@ dns_render() {   # dns_render DOMAIN RR-DATEI SERIAL → Zonendatei auf stdout (
     hm=${DNS_HOSTMASTER:-hostmaster.$d}; hm=${hm/@/.}
     printf '; erzeugt von ghostnode-root.sh – nicht von Hand ändern (ghostnode dns eintrag …)\n$ORIGIN %s.\n$TTL %s\n' "$d" "$DNS_TTL"
     printf '@\t%s\tIN\tSOA\t%s %s %s 3600 900 1209600 300\n' "$DNS_TTL" "$(dns_fqdn "$DNS_NS1")" "$(dns_fqdn "$hm")" "$serial"
-    printf '@\t%s\tIN\tNS\t%s\n' "$DNS_TTL" "$(dns_fqdn "$DNS_NS1")" "$DNS_TTL" "$(dns_fqdn "$DNS_NS2")"
+    local ns ips; while read -r ns; do printf '@\t%s\tIN\tNS\t%s\n' "$DNS_TTL" "$(dns_fqdn "$ns")"; done < <(dns_ns_set)
     # Glue: liegen ns1/ns2 in dieser Zone, braucht sie deren Adressen (sonst lässt kzonecheck die Zone nicht durch)
     rel=$(dns_rel_of "$DNS_NS1" "$d"); if [ -n "$rel" ] && ! awk -F'\t' -v n="$rel" '$1==n && ($3=="A"||$3=="AAAA"){f=1} END{exit !f}' "$rr" 2>/dev/null; then
         [ -n "$DNS_IP4" ] && printf '%s\t%s\tIN\tA\t%s\n' "$rel" "$DNS_TTL" "$DNS_IP4"; [ -n "$DNS_IP6" ] && printf '%s\t%s\tIN\tAAAA\t%s\n' "$rel" "$DNS_TTL" "$DNS_IP6"; fi
-    rel=$(dns_rel_of "$DNS_NS2" "$d"); if [ -n "$rel" ] && ! awk -F'\t' -v n="$rel" '$1==n && ($3=="A"||$3=="AAAA"){f=1} END{exit !f}' "$rr" 2>/dev/null; then
+    rel=""; dns_own_ns2 && rel=$(dns_rel_of "$DNS_NS2" "$d"); if [ -n "$rel" ] && ! awk -F'\t' -v n="$rel" '$1==n && ($3=="A"||$3=="AAAA"){f=1} END{exit !f}' "$rr" 2>/dev/null; then
         [ -n "$DNS_PEER_IP" ] && printf '%s\t%s\tIN\tA\t%s\n' "$rel" "$DNS_TTL" "$DNS_PEER_IP"; [ -n "$DNS_PEER_IP6" ] && printf '%s\t%s\tIN\tAAAA\t%s\n' "$rel" "$DNS_TTL" "$DNS_PEER_IP6"; fi
+    # externe Nameserver, deren Name in dieser Zone liegt (z. B. ns3.<domain> → Adressen des Anbieters): Glue aus --ip
+    while IFS=$'\t' read -r ns ips _; do
+        rel=$(dns_rel_of "$ns" "$d"); [ -n "$rel" ] || continue
+        awk -F'\t' -v n="$rel" '$1==n && ($3=="A"||$3=="AAAA"){f=1} END{exit !f}' "$rr" 2>/dev/null && continue
+        for ns in ${ips//,/ }; do if [[ "$ns" == *:* ]]; then printf '%s\t%s\tIN\tAAAA\t%s\n' "$rel" "$DNS_TTL" "$ns"; else printf '%s\t%s\tIN\tA\t%s\n' "$rel" "$DNS_TTL" "$ns"; fi; done
+    done < <(dns_ext_lines)
     [ -f "$rr" ] || return 0
     while IFS=$'\t' read -r n ttl t v; do
         [ -n "$n" ] || continue
@@ -14140,9 +14247,34 @@ dns_listen() {   # Adressen für „listen“ – nur die öffentlichen Adressen
     [ -n "$DNS_IP6" ] && l="${l:+$l, }$DNS_IP6@$KNOT_PORT"
     echo "${l:-0.0.0.0@$KNOT_PORT}"
 }
+dns_knot_ext() {   # (Primär) externe Sekundär-Nameserver → Variablen für knot.conf: EXT_REM/EXT_ACL (Abschnitte), EXT_NOTIFY/EXT_ACLS (IDs), EXT_KEY
+    # Je Adresse ein eigener „remote“ (Knot probiert die Adressen eines remote nur der Reihe nach – NOTIFY soll an alle gehen).
+    # Übertragung (AXFR/IXFR) nur von den Transfer-Adressen, mit TSIG „gn-extern“, wenn so eingetragen; sonst nur nach IP.
+    local n ips xfr m i=0 j ip key kl
+    EXT_REM=""; EXT_ACL=""; EXT_NOTIFY=""; EXT_ACLS=""; EXT_KEY=0
+    while IFS=$'\t' read -r n ips xfr m; do
+        key=""; kl=""
+        if [ "$m" = tsig ]; then dns_ext_key_ok || continue; key=$DNS_EXT_KEYNAME; kl="    key: $key"$'\n'; EXT_KEY=1; fi   # ohne Schlüsseldatei nie ungeschützt freigeben
+        i=$((i + 1)); j=0
+        for ip in $(printf '%s,%s' "$ips" "$xfr" | tr ',' '\n' | awk 'NF && !s[$0]++'); do
+            j=$((j + 1))
+            EXT_REM+=$(printf '  - id: gn-ext%s-%s   # %s (extern)\n    address: %s@53\n%s' "$i" "$j" "$n" "$ip" "$kl")$'\n'
+            EXT_NOTIFY+=", gn-ext$i-$j"
+        done
+        EXT_ACL+=$(printf '  - id: gn-xfr-ext%s   # %s (extern, %s)\n    address: [ %s ]\n%s    action: transfer' "$i" "$n" "$([ -n "$key" ] && echo TSIG || echo 'nur IP')" "${xfr//,/, }" "$kl")$'\n'
+        EXT_ACLS+=", gn-xfr-ext$i"
+    done < <(dns_ext_lines)
+    return 0
+}
 dns_knot_text() {   # knot.conf für die eigene Rolle
-    local z peer=""
+    local z peer="" notify="" acls=""
     [ -n "$DNS_PEER_IP" ] && peer=1
+    EXT_REM=""; EXT_ACL=""; EXT_KEY=0
+    if [ "$DNS_ROLE" = primaer ]; then
+        dns_knot_ext
+        [ -n "$peer" ] && { notify="gn-sekundaer"; acls="gn-xfr-sekundaer"; }
+        notify="$notify$EXT_NOTIFY"; notify=${notify#, }; acls="$acls$EXT_ACLS"; acls=${acls#, }
+    fi
     cat <<EOF
 # erzeugt von ghostnode-root.sh (ghostnode dns …) – nicht von Hand ändern; Original: $KNOT_CONF.orig-ghostnode
 server:
@@ -14160,7 +14292,7 @@ database:
     storage: "$KNOT_DB"
 
 include: "$DNS_KEY"
-
+$([ "$EXT_KEY" = 1 ] && printf 'include: "%s"\n' "$DNS_EXT_KEY")
 mod-rrl:
   - id: gn-rrl
     rate-limit: 200
@@ -14168,9 +14300,12 @@ mod-rrl:
 
 EOF
     if [ "$DNS_ROLE" = primaer ]; then
-        if [ -n "$peer" ]; then
-            printf 'remote:\n  - id: gn-sekundaer\n    address: [ %s ]\n    key: %s\n\n' "$DNS_PEER_IP@53${DNS_PEER_IP6:+, $DNS_PEER_IP6@53}" "$DNS_KEYNAME"
-            printf 'acl:\n  - id: gn-xfr-sekundaer\n    address: [ %s ]\n    key: %s\n    action: transfer\n\n' "$DNS_PEER_IP${DNS_PEER_IP6:+, $DNS_PEER_IP6}" "$DNS_KEYNAME"
+        if [ -n "$peer" ] || [ -n "$EXT_REM" ]; then
+            printf 'remote:\n'
+            [ -n "$peer" ] && printf '  - id: gn-sekundaer\n    address: [ %s ]\n    key: %s\n' "$DNS_PEER_IP@53${DNS_PEER_IP6:+, $DNS_PEER_IP6@53}" "$DNS_KEYNAME"
+            printf '%s\nacl:\n' "$EXT_REM"
+            [ -n "$peer" ] && printf '  - id: gn-xfr-sekundaer\n    address: [ %s ]\n    key: %s\n    action: transfer\n' "$DNS_PEER_IP${DNS_PEER_IP6:+, $DNS_PEER_IP6}" "$DNS_KEYNAME"
+            printf '%s\n' "$EXT_ACL"
         fi
         cat <<EOF
 policy:
@@ -14190,7 +14325,7 @@ template:
     zonefile-load: whole
     journal-content: changes
 EOF
-        [ -n "$peer" ] && printf '    notify: gn-sekundaer\n    acl: gn-xfr-sekundaer\n'
+        [ -n "$notify" ] && printf '    notify: [ %s ]\n    acl: [ %s ]\n' "$notify" "$acls"
         cat <<EOF
   - id: gn-signiert
     storage: "$KNOT_ZDIR"
@@ -14203,7 +14338,7 @@ EOF
     dnssec-signing: on
     dnssec-policy: gn-auto
 EOF
-        [ -n "$peer" ] && printf '    notify: gn-sekundaer\n    acl: gn-xfr-sekundaer\n'
+        [ -n "$notify" ] && printf '    notify: [ %s ]\n    acl: [ %s ]\n' "$notify" "$acls"
     else
         printf 'remote:\n  - id: gn-primaer\n    address: [ %s ]\n    key: %s\n\n' "$DNS_PEER_IP@53${DNS_PEER_IP6:+, $DNS_PEER_IP6@53}" "$DNS_KEYNAME"
         printf 'acl:\n  - id: gn-notify-primaer\n    address: [ %s ]\n    key: %s\n    action: notify\n\n' "$DNS_PEER_IP${DNS_PEER_IP6:+, $DNS_PEER_IP6}" "$DNS_KEYNAME"
@@ -14286,12 +14421,12 @@ dns_firewall() {   # 53/udp + 53/tcp
         dns_say "  Firewall: ufw ist nicht aktiv – Port 53 (UDP und TCP) muss offen sein (auch in der Firewall des Anbieters, falls es eine gibt)."
     fi
 }
-dns_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): Zonen, Schlüssel (KASP), knot.conf, eigene Stände
+dns_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): Zonen, Schlüssel (KASP, TSIG ns2 + extern), knot.conf, eigene Stände (inkl. extern.list)
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner): eigene Nameserver (Knot DNS)
 if [ -f $DNS_CONF ]; then
     { install -d -m 0700 -o $KNOT_USER -g $KNOT_USER "\$W/dns-knot" && knotc -c $KNOT_CONF -b zone-backup +backupdir "\$W/dns-knot" >/dev/null 2>&1; } || rm -rf "\$W/dns-knot"
-    tar -czf "\$W/dns.tar.gz" --ignore-failed-read -C / $(printf '%s ' "${KNOT_CONF#/}" "${DNS_KEY#/}" "${KNOT_ZDIR#/}" "${KNOT_DB#/}/keys" "${DNS_DIR#/}") 2>/dev/null \\
+    tar -czf "\$W/dns.tar.gz" --ignore-failed-read -C / $(printf '%s ' "${KNOT_CONF#/}" "${DNS_KEY#/}" "${DNS_EXT_KEY#/}" "${KNOT_ZDIR#/}" "${KNOT_DB#/}/keys" "${DNS_DIR#/}") 2>/dev/null \\
         || { echo "DNS-Backup fehlgeschlagen" >&2; DNS_BACKUP_FEHLER=1; }
 fi
 EOF
@@ -14354,6 +14489,9 @@ dns_update() {   # bei „ghostnode update“: Konfiguration aktuell halten (ide
     dns_packages
     dns_dirs
     dns_key_ok || { [ "$DNS_ROLE" = primaer ] && dns_key_gen; } || { warn "DNS: TSIG-Schlüssel fehlt ($DNS_KEY)"; return 1; }
+    if [ "$DNS_ROLE" = primaer ] && dns_ext_lines | awk -F'\t' '$4=="tsig"{f=1} END{exit !f}' && ! dns_ext_key_ok; then
+        warn "DNS: TSIG-Schlüssel für externe Nameserver fehlt ($DNS_EXT_KEY) – Übertragung an sie ist gesperrt. Neu: ghostnode dns sekundaer extern add NAME --ip=… --tsig (neuer Schlüssel für den Anbieter)"
+    fi
     dns_write_conf || { warn "DNS: $DNS_WHY"; return 1; }
     is_active knot || dns_start || true
     dns_backup_hook
@@ -14453,7 +14591,7 @@ dns_rr_list() {
     dns_has_zone "$d" || die "Zone $d gibt es hier nicht (Liste: ghostnode dns zone liste)."
     echo "  Zone $d – Serial $(dns_zone_serial "$(dns_zone_file "$d")")$(dns_dnssec_on "$d" && echo ', DNSSEC an')"
     printf '    %-28s %-6s %-6s %s\n' NAME TTL TYP WERT
-    printf '    %-28s %-6s %-6s %s\n' '@' "$DNS_TTL" NS "$(dns_fqdn "$DNS_NS1") (automatisch)" '@' "$DNS_TTL" NS "$(dns_fqdn "$DNS_NS2") (automatisch)"
+    dns_ns_set | while read -r ns; do printf '    %-28s %-6s %-6s %s\n' '@' "$DNS_TTL" NS "$(dns_fqdn "$ns") (automatisch)"; done
     [ -f "$rr" ] && while IFS=$'\t' read -r n ttl t v; do printf '    %-28s %-6s %-6s %s\n' "$n" "$ttl" "$t" "$(printf '%s' "$v" | cut -c1-90)"; done < "$rr"
     return 0
 }
@@ -14600,7 +14738,7 @@ dns_import() {   # ghostnode dns import D --datei=zone.txt | --web-datei=ID (aus
     rm -f "$src"
     printf '%s\n' "$raw" | dns_rr_from_raw "$d" | dns_rr_dedupe "$d" > "$tmp"
     [ -s "$tmp" ] || { rm -f "$tmp"; die "Keine gültigen Einträge gefunden."; }
-    ok "$(wc -l < "$tmp" | tr -d ' ') Einträge gelesen (NS/SOA ersetzt durch ${DNS_NS1}/${DNS_NS2})"
+    ok "$(wc -l < "$tmp" | tr -d ' ') Einträge gelesen (NS/SOA ersetzt durch $(dns_ns_set | paste -sd/ -))"
     if dns_has_zone "$d"; then dns_commit "$d" "$tmp" || { rm -f "$tmp"; die "$DNS_WHY"; }; ok "Zone $d ersetzt (Serial $DNS_SERIAL, alte Fassung gesichert in $DNS_BAK)"; rm -f "$tmp"; dns_export >/dev/null 2>&1 || true
     else dns_zone_add "$d" leer "$tmp"; rm -f "$tmp"; fi
 }
@@ -14710,7 +14848,7 @@ dns_takeover() {   # ghostnode dns uebernehmen D [--namen=a,b] [--von=NS] [--akt
 dns_take_show() {   # Vorschau mit Vergleich zur aktiven Zone
     local d=$1 prev="$DNS_PREV/$1.tsv" meta="$DNS_PREV/$1.meta" cur st n w t v
     cur=$(dns_rr_file "$d")
-    echo "  Vorschau für $d (Quelle: $(sed -n 's/^quelle=//p' "$meta" 2>/dev/null)) – NS/SOA werden durch ${DNS_NS1:-ns1}/${DNS_NS2:-ns2} ersetzt:"
+    echo "  Vorschau für $d (Quelle: $(sed -n 's/^quelle=//p' "$meta" 2>/dev/null)) – NS/SOA werden durch $(dns_ns_set | paste -sd/ -) ersetzt:"
     printf '    %-9s %-26s %-6s %-6s %s\n' STAND NAME TTL TYP WERT
     while IFS=$'\t' read -r n w t v; do
         if [ ! -f "$cur" ]; then st=neu
@@ -14851,12 +14989,107 @@ dns_secondary_sync() {   # ghostnode dns sekundaer zonen-sync [--stdin|--datei=K
     [ "${DNS_CONF_CHANGED:-0}" = 1 ] && ok "Zonenliste aktualisiert: $(dns_zones | paste -sd' ' -)" || ok "Zonenliste unverändert"
 }
 
+# ---- Externe Sekundär-Nameserver (ghostnode dns sekundaer extern add|entfernen|liste) – z. B. ns1/ns2.mc-host24.de
+dns_ext_apply() {   # dns_ext_apply NEUE-LISTE → erst alles prüfen (jede Zone mit dem neuen NS-Satz durch kzonecheck, knot.conf), dann übernehmen:
+    # Liste (alte Fassung gesichert), knot.conf (Freigabe/NOTIFY), jede Zone mit neuem NS-Satz (Serial +1, kzonecheck, Sicherung wie bei Einträgen)
+    local new=$1 z chk out bad=0 ts cnt=0 failz=""
+    chk=$(mktemp "$DNS_DIR/.zone.XXXXXX")
+    while read -r z; do
+        [ -n "$z" ] || continue
+        ( DNS_EXTLIST=$new; dns_render "$z" "$(dns_rr_file "$z")" "$(dns_serial_next "$(dns_zone_serial "$(dns_zone_file "$z")")")" ) > "$chk"
+        if ! out=$(dns_zcheck "$z" "$chk" 2>&1); then printf '%s\n' "$out" | head -4 | cut -c1-200 | sed 's/^/    /' >&2; bad=1; failz="$failz $z"; fi
+    done < <(dns_zones)
+    rm -f "$chk"
+    [ "$bad" = 0 ] || { DNS_WHY="Zonenprüfung (kzonecheck) mit den neuen Nameservern fehlgeschlagen für:$failz – nichts geändert"; return 1; }
+    ts=$(date +%Y%m%d-%H%M%S)
+    [ -f "$DNS_EXTLIST" ] && cp -p "$DNS_EXTLIST" "$DNS_BAK/extern.list.$ts"
+    dns_bak_prune "extern.list.*"
+    chmod 640 "$new"; mv "$new" "$DNS_EXTLIST"
+    if ! dns_write_conf; then
+        if [ -f "$DNS_BAK/extern.list.$ts" ]; then cp -p "$DNS_BAK/extern.list.$ts" "$DNS_EXTLIST"; else rm -f "$DNS_EXTLIST"; fi
+        return 1
+    fi
+    while read -r z; do
+        [ -n "$z" ] || continue
+        if dns_commit "$z" "$(dns_rr_file "$z")"; then cnt=$((cnt + 1)); else warn "$DNS_WHY"; failz="$failz $z"; fi
+    done < <(dns_zones)
+    ok "NS-Satz jetzt: $(dns_ns_set | paste -sd' ' -) – $cnt Zone(n) neu geschrieben (Serial +1, alte Fassung in $DNS_BAK)"
+    [ -z "$failz" ] || { DNS_WHY="Zonen nicht aktualisiert:$failz (alte Fassung bleibt aktiv)"; return 1; }
+    return 0
+}
+dns_ext_add() {   # ghostnode dns sekundaer extern add NAME --ip=IP[,IP…] [--transfer-ip=IP[,IP…]] [--tsig|--ohne-tsig]
+    local n=${1:-} v ips xfr mode="" new old
+    dns_need_primary
+    n=$(printf '%s' "${n%.}" | tr 'A-Z' 'a-z')
+    dns_domain_ok "$n" || die "Aufruf: ghostnode dns sekundaer extern add NAME --ip=IP[,IP] [--transfer-ip=IP[,IP]] [--tsig|--ohne-tsig]   (NAME z. B. ns1.anbieter.example)"
+    [ "$n" != "$DNS_NS1" ] && [ "$n" != "$DNS_NS2" ] || die "$n ist ein eigener Nameserver (ns1/ns2) – extern sind nur fremde Nameserver."
+    v=$(dns_opt --ip) || die "--ip=IP fehlt (Adresse(n) des Nameservers $n, durch Komma)."
+    ips=$(dns_iplist_norm "$v") || die "--ip: 1 bis 4 IPv4-/IPv6-Adressen, durch Komma (keine Netze, kein 0.0.0.0/::)."
+    if v=$(dns_opt --transfer-ip); then xfr=$(dns_iplist_norm "$v") || die "--transfer-ip: 1 bis 4 IPv4-/IPv6-Adressen, durch Komma."; else xfr=$ips; fi
+    dns_flag --tsig && mode=tsig
+    if dns_flag --ohne-tsig; then [ -z "$mode" ] || die "Entweder --tsig oder --ohne-tsig."; mode=ohne; fi
+    old=$(dns_ext_lines | awk -F'\t' -v n="$n" '$1==n {print $4}')
+    [ -n "$mode" ] || mode=${old:-tsig}
+    [ -n "$old" ] || [ "$(dns_ext_lines | wc -l)" -lt "$DNS_EXT_MAX" ] || die "Höchstens $DNS_EXT_MAX externe Nameserver."
+    step "Externer Sekundär-Nameserver $n ($ips) – Übertragung von $xfr, $([ "$mode" = tsig ] && echo "mit TSIG ($DNS_EXT_KEYNAME)" || echo 'NUR nach IP (ohne TSIG)')"
+    if [ "$mode" = tsig ]; then dns_ext_key_gen || die "$DNS_WHY"; fi
+    new=$(mktemp "$DNS_DIR/.extern.XXXXXX")
+    { dns_ext_lines | awk -F'\t' -v n="$n" '$1!=n'; printf '%s\t%s\t%s\t%s\n' "$n" "$ips" "$xfr" "$mode"; } > "$new"
+    dns_ext_apply "$new" || { rm -f "$new"; die "$DNS_WHY"; }
+    if [ "$mode" = tsig ]; then
+        dns_ext_export || die "Schlüsseldatei für den Anbieter ließ sich nicht schreiben."
+        ok "Schlüssel für den Anbieter: $DNS_EXT_EXPORT (0600, nur root – enthält das Geheimnis; sicher weitergeben, danach löschen)"
+    else
+        warn "OHNE TSIG: Jeder, der von $xfr aus fragt (auch andere Kunden desselben Anbieters, falls sie diese Adresse teilen), kann die Zonen komplett abrufen. Nur nutzen, wenn der Anbieter kein TSIG kann."
+    fi
+    echo "  NOTIFY geht an: $(printf '%s,%s' "$ips" "$xfr" | tr ',' '\n' | awk 'NF && !s[$0]++' | paste -sd' ' -) · Übertragung (AXFR/IXFR, TCP 53) nur von: ${xfr//,/ }"
+    echo "  Beim Anbieter jede Zone als Sekundär anlegen lassen (Master: $DNS_IP4${DNS_IP6:+ / $DNS_IP6}), dann: ghostnode dns pruefen DOMAIN"
+    dns_export >/dev/null 2>&1 || true
+}
+dns_ext_del() {   # ghostnode dns sekundaer extern entfernen NAME
+    local n=${1:-} new
+    dns_need_primary
+    n=$(printf '%s' "${n%.}" | tr 'A-Z' 'a-z')
+    dns_domain_ok "$n" || die "Aufruf: ghostnode dns sekundaer extern entfernen NAME"
+    dns_ext_lines | cut -f1 | grep -qxF -- "$n" || die "$n ist nicht als externer Nameserver eingetragen (Liste: ghostnode dns sekundaer extern liste)."
+    step "Externen Sekundär-Nameserver $n entfernen"
+    new=$(mktemp "$DNS_DIR/.extern.XXXXXX")
+    dns_ext_lines | awk -F'\t' -v n="$n" '$1!=n' > "$new"
+    dns_ext_apply "$new" || { rm -f "$new"; die "$DNS_WHY"; }
+    echo "  Beim Registrar $n aus den Nameservern der Domains entfernen und den Anbieter bitten, die Sekundär-Zonen zu löschen."
+    dns_ext_lines | awk -F'\t' '$4=="tsig"{f=1} END{exit !f}' || { [ -f "$DNS_EXT_EXPORT" ] && rm -f "$DNS_EXT_EXPORT"; true; }
+    dns_export >/dev/null 2>&1 || true
+}
+dns_ext_list() {
+    dns_load
+    local n ips xfr m
+    echo "  Externe Sekundär-Nameserver:"
+    if ! dns_ext_any; then echo "    (keine – eintragen: ghostnode dns sekundaer extern add NAME --ip=IP [--transfer-ip=IP] [--tsig|--ohne-tsig])"; else
+        printf '    %-26s %-34s %-34s %s\n' NAME NS-ADRESSEN TRANSFER-VON TSIG
+        while IFS=$'\t' read -r n ips xfr m; do printf '    %-26s %-34s %-34s %s\n' "$n" "${ips//,/ }" "${xfr//,/ }" "$([ "$m" = tsig ] && echo "ja ($DNS_EXT_KEYNAME)" || echo 'nein (nur IP)')"; done < <(dns_ext_lines)
+    fi
+    [ "$DNS_ROLE" = primaer ] && echo "  NS-Satz der Zonen: $(dns_ns_set | paste -sd' ' -)"
+    [ -f "$DNS_EXT_EXPORT" ] && echo "  ⚠ Schlüsseldatei für den Anbieter liegt noch auf dem Server: $DNS_EXT_EXPORT – nach der Weitergabe löschen."
+    return 0
+}
+dns_ext_soa() {   # dns_ext_soa IP DOMAIN → „SERIAL“ | „lehnt ab (RCODE)“ | „lehnt ab (keine Zone)“ | „keine Antwort“ (direkt gefragt, ohne Rekursion)
+    local out st sr
+    out=$(dns_kdig "@$1" +norec +timeout=3 +retry=1 +noall +header +answer "$2" SOA 2>/dev/null) || out=""
+    st=$(sed -n 's/.*status: \([A-Z]*\).*/\1/p' <<<"$out" | head -1)
+    sr=$(awk -v z="$2." 'tolower($1)==z && $4=="SOA" && $7 ~ /^[0-9]+$/ {print $7; exit}' <<<"$out")
+    if [ -z "$st" ]; then echo "keine Antwort"
+    elif [ "$st" = NOERROR ] && [ -n "$sr" ]; then echo "$sr"
+    elif [ "$st" = NOERROR ]; then echo "lehnt ab (keine Zone)"
+    else echo "lehnt ab ($st)"; fi
+}
+
 # ---- Prüfen, Status, Export
 dns_soa_serial() { dns_kdig "@$1" +norec +short +timeout=3 +retry=1 "$2" SOA 2>/dev/null | awk 'NF>=7 {print $3; exit}'; }
 dns_rcode() { dns_kdig "@$1" +timeout=3 +retry=1 "$2" "${3:-A}" 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1; }
 dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (für die Zentrale)
-    local d=$1 s1 s2 p parent pns auth glue ds want out f n
+    local d=$1 s1 s2 p parent pns auth glue ds want out f n en eips exfr em r xbad="" own2=0
     dns_need_primary
+    dns_own_ns2 && own2=1
     dns_domain_ok "$d" || die "Aufruf: ghostnode dns pruefen DOMAIN"
     install -d -m 0750 "$DNS_STATE" 2>/dev/null || true
     out=$(mktemp "$DNS_DIR/.chk.XXXXXX")
@@ -14865,10 +15098,23 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
     dns_has_zone "$d" || dns_r bad "Zone $d ist hier nicht angelegt (ghostnode dns domain add $d oder ghostnode dns uebernehmen $d)."
     s1=$(dns_soa_serial "$DNS_IP4" "$d"); s2=""; [ -n "$DNS_PEER_IP" ] && s2=$(dns_soa_serial "$DNS_PEER_IP" "$d")
     if [ -z "$s1" ]; then dns_r bad "ns1 ($DNS_IP4) antwortet nicht für $d."; else dns_r ok "ns1 ($DNS_IP4): Serial $s1"; fi
-    if [ -z "$DNS_PEER_IP" ]; then dns_r warn "ns2 ist noch nicht gekoppelt (ghostnode dns sekundaer verbinden root@HOST)."
+    if [ -z "$DNS_PEER_IP" ] && [ "$own2" = 0 ]; then :   # kein eigenes ns2 – die externen Nameserver übernehmen das (unten)
+    elif [ -z "$DNS_PEER_IP" ]; then dns_r warn "ns2 ist noch nicht gekoppelt (ghostnode dns sekundaer verbinden root@HOST) – oder externe Nameserver eintragen (ghostnode dns sekundaer extern add)."
     elif [ -z "$s2" ]; then dns_r bad "ns2 ($DNS_PEER_IP) antwortet nicht für $d (Zone geholt? Port 53 offen?)."
     elif [ "$s1" = "$s2" ]; then dns_r ok "ns2 ($DNS_PEER_IP): Serial $s2 – gleich"
     else dns_r warn "ns2 ($DNS_PEER_IP): Serial $s2 ≠ $s1 – Übertragung läuft noch oder hängt (Protokoll: journalctl -u knot)."; fi
+    # externe Sekundär-Nameserver: jede Adresse direkt fragen (SOA-Serial gleich? Zone dort eingerichtet?)
+    while IFS=$'\t' read -r en eips exfr em; do
+        for p in ${eips//,/ }; do
+            r=$(dns_ext_soa "$p" "$d")
+            case "$r" in
+                "keine Antwort") dns_r bad "extern $en ($p): keine Antwort für $d (Port 53 beim Anbieter? Adresse richtig?)"; xbad="$xbad $en" ;;
+                lehnt*) dns_r bad "extern $en ($p): $r für $d – Zone dort noch nicht als Sekundär eingerichtet (oder Übertragung von ns1 scheitert: Transfer-IPs ${exfr//,/ }$([ "$em" = tsig ] && echo ", TSIG $DNS_EXT_KEYNAME"))"; xbad="$xbad $en" ;;
+                *) if [ -n "$s1" ] && [ "$r" = "$s1" ]; then dns_r ok "extern $en ($p): Serial $r – gleich"
+                   else dns_r warn "extern $en ($p): nicht synchron – Serial $r ≠ ${s1:-?} (NOTIFY/IXFR läuft noch oder scheitert: journalctl -u knot)"; fi ;;
+            esac
+        done
+    done < <(dns_ext_lines)
     for p in "$DNS_IP4" ${DNS_PEER_IP:+"$DNS_PEER_IP"}; do
         n=$(dns_rcode "$p" "gn-rekursionstest.example.net" A)
         case "$n" in REFUSED|NOTAUTH) dns_r ok "Rekursion aus auf $p (fremde Namen: $n)" ;; '') dns_r warn "Rekursionstest auf $p: keine Antwort" ;; *) dns_r bad "$p beantwortet fremde Namen ($n) – offener Resolver!" ;; esac
@@ -14876,16 +15122,16 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
     # Delegation beim Eltern-Server (TLD): welche NS und welche Glue-Adressen stehen dort?
     parent=${d#*.}
     pns=$(dns_kdig +short +timeout=3 +retry=1 "$parent" NS 2>/dev/null | head -1 | sed 's/\.$//')
-    want=$(printf '%s\n%s\n' "$DNS_NS1" "$DNS_NS2" | sort)
+    want=$(dns_ns_set | sort)
     if [ -z "$pns" ]; then dns_r warn "Eltern-Zone $parent nicht erreichbar – Delegation nicht geprüft."
     else
         auth=$(dns_kdig "@$pns" +norec +timeout=3 +retry=1 +noall +authority +additional "$d" NS 2>/dev/null || true)
         n=$(awk -v z="$d." 'tolower($1)==z && $4=="NS" {print tolower($5)}' <<<"$auth" | sed 's/\.$//' | sort -u)
-        if [ "$n" = "$want" ]; then dns_r ok "Delegation bei $parent: $DNS_NS1, $DNS_NS2"
+        if [ "$n" = "$want" ]; then dns_r ok "Delegation bei $parent: $(dns_ns_set | paste -sd, - | sed 's/,/, /g')"
         elif [ -z "$n" ]; then dns_r warn "Delegation bei $parent: keine NS gefunden"
         else dns_r warn "Delegation bei $parent zeigt noch auf: $(printf '%s' "$n" | paste -sd, -)"; fi
-        for p in "$DNS_NS1:$DNS_IP4" "$DNS_NS2:${DNS_PEER_IP:-}"; do
-            [[ "${p%%:*}" == *".$d" ]] || continue   # Glue nur für Namen in dieser Domain
+        for p in "$DNS_NS1:$DNS_IP4" $([ "$own2" = 1 ] && printf '%s' "$DNS_NS2:${DNS_PEER_IP:-}") $(dns_ext_lines | awk -F'\t' '{split($2, a, ","); print $1 ":" a[1]}'); do
+            [[ "${p%%:*}" == *".$d" ]] || continue   # Glue nur für Namen in dieser Domain (nie für Namen des Anbieters, z. B. ns1.mc-host24.de)
             glue=$(awk -v h="${p%%:*}." 'tolower($1)==h && $4=="A" {print $5}' <<<"$auth" | head -1)
             if [ -z "$glue" ]; then dns_r warn "Glue für ${p%%:*} fehlt bei $parent (beim Registrar Nameserver/Glue anlegen: ${p#*:})"
             elif [ "$glue" = "${p#*:}" ]; then dns_r ok "Glue ${p%%:*} → $glue"
@@ -14903,11 +15149,16 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
     echo "  Schritte beim Registrar (macht GhostNode nie selbst):"
     n=0
     for f in 1 2; do
+        [ "$f" = 2 ] && [ "$own2" = 0 ] && continue
         if [ "$f" = 1 ]; then p=$DNS_NS1; glue=$DNS_IP4; ds=$DNS_IP6; else p=$DNS_NS2; glue=${DNS_PEER_IP:-?}; ds=$DNS_PEER_IP6; fi
         if [[ "$p" == *".$d" ]]; then n=$((n + 1)); dns_r step "$n. Beim Registrar von $d Nameserver/Glue (Host-Objekt) anlegen: $p → $glue${ds:+ und $ds}"
         elif [ "$(dns_kdig +short +timeout=3 +retry=1 "$p" A 2>/dev/null | head -1)" != "$glue" ]; then n=$((n + 1)); dns_r step "$n. In der Zone von ${p#*.} den A-Eintrag ${p%%.*} → $glue anlegen (dort, wo ${p#*.} gerade verwaltet wird)"; fi
     done
-    n=$((n + 1)); dns_r step "$n. Nameserver der Domain auf $DNS_NS1 und $DNS_NS2 umstellen (alle anderen entfernen)."
+    while IFS=$'\t' read -r en eips exfr em; do   # externe Namen in dieser Domain brauchen Glue; Namen des Anbieters nie
+        [[ "$en" == *".$d" ]] && { n=$((n + 1)); dns_r step "$n. Beim Registrar von $d Nameserver/Glue (Host-Objekt) anlegen: $en → ${eips//,/ und }"; }
+    done < <(dns_ext_lines)
+    if [ -n "$xbad" ]; then n=$((n + 1)); dns_r step "$n. Beim Anbieter von$(printf '%s\n' $xbad | sort -u | sed 's/^/ /' | paste -sd, -) die Zone $d als Sekundär eintragen lassen (Master $DNS_IP4${DNS_IP6:+ / $DNS_IP6}) – erst umstellen, wenn „pruefen“ dort die gleiche Serial zeigt."; fi
+    n=$((n + 1)); dns_r step "$n. Nameserver der Domain auf $(dns_ns_set | paste -sd, - | sed 's/,/, /g') umstellen (alle anderen entfernen)."
     n=$((n + 1)); dns_r step "$n. 24–48 Stunden warten, dann erneut: ghostnode dns pruefen $d"
     dns_dnssec_on "$d" && { n=$((n + 1)); dns_r step "$n. Erst danach DS-Eintrag eintragen (ghostnode dns dnssec status $d)."; }
     sed -i 's/ *$//' "$out"
@@ -14918,19 +15169,30 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
 dns_status() {
     dns_load
     if [ -z "$DNS_ROLE" ]; then echo "  Eigene Nameserver: nicht eingerichtet (Primär: ghostnode dns install · Zweitserver: ghostnode dns sekundaer einrichten --datei=…)"; return 0; fi
-    local z s p
+    local z s p en eips exfr em r
     echo "  Eigene Nameserver – Rolle: $([ "$DNS_ROLE" = primaer ] && echo 'Primär (ns1)' || echo 'Sekundär (ns2)')"
     echo "    Knot DNS:   $(if is_active knot; then echo läuft; else echo 'läuft NICHT'; fi) ($(dns_listen))"
     echo "    ns1:        $DNS_NS1 ($( [ "$DNS_ROLE" = primaer ] && echo "$DNS_IP4" || echo "$DNS_PEER_IP"))"
     echo "    ns2:        $DNS_NS2 ($( [ "$DNS_ROLE" = primaer ] && echo "${DNS_PEER_IP:-noch nicht gekoppelt}" || echo "$DNS_IP4"))"
     [ "$DNS_ROLE" = primaer ] && echo "    Kopplung:   $([ -n "$DNS_PEER_SSH" ] && echo "automatisch über $DNS_PEER_SSH" || echo 'von Hand (Kopplungsdatei)')"
     echo "    Schlüssel:  $(dns_key_ok && echo "TSIG $DNS_KEYNAME vorhanden ($DNS_KEY)" || echo 'FEHLT')"
+    if [ "$DNS_ROLE" = primaer ] && dns_ext_any; then
+        echo "    Extern:     $(dns_ext_lines | awk -F'\t' '{printf "%s%s (%s%s)", (NR>1?", ":""), $1, $2, ($4=="tsig"?", TSIG":", nur IP")}')"
+        echo "    NS-Satz:    $(dns_ns_set | paste -sd' ' -)"
+    fi
     echo "    Zonen:"
     while read -r z; do
         [ -n "$z" ] || continue
         s=$(dns_soa_serial "$DNS_IP4" "$z"); p=""
         if [ "$DNS_ROLE" = primaer ] && [ -n "$DNS_PEER_IP" ]; then p=$(dns_soa_serial "$DNS_PEER_IP" "$z")
             p=" · ns2: ${p:-keine Antwort}$([ -n "$p" ] && [ "$p" = "$s" ] && echo ' ✔')"; fi
+        if [ "$DNS_ROLE" = primaer ]; then
+            while IFS=$'\t' read -r en eips exfr em; do
+                r=$(dns_ext_soa "${eips%%,*}" "$z")
+                case "$r" in [0-9]*) if [ "$r" = "$s" ]; then r="$r ✔"; else r="$r nicht synchron"; fi ;; esac
+                p="$p · $en: $r"
+            done < <(dns_ext_lines)
+        fi
         echo "      $z: Serial ${s:-keine Antwort}$p$(dns_dnssec_on "$z" && echo ' · DNSSEC')"
     done < <(dns_zones)
     dns_zones | grep -q . || echo "      (keine)"
@@ -14941,7 +15203,8 @@ dns_export() {   # Stand für die Zentrale → $DNS_STATE/dns.json (0640, Gruppe
     [ "$DNS_ROLE" = primaer ] || return 0
     command -v python3 >/dev/null 2>&1 || return 0
     install -d -m 0750 "$DNS_STATE"; chgrp "${APP_USER:-ghostnode}" "$DNS_STATE" 2>/dev/null || true
-    local dyn z s p act=0; dyn=$(mktemp "$DNS_DIR/.dyn.XXXXXX")
+    local dyn z s p act=0 ext; dyn=$(mktemp "$DNS_DIR/.dyn.XXXXXX"); ext=$(mktemp "$DNS_DIR/.ext.XXXXXX")
+    { dns_ext_lines; dns_ns_set | sed 's/^/NS\t/'; } > "$ext"
     is_active knot && act=1
     while read -r z; do
         [ -n "$z" ] || continue
@@ -14949,24 +15212,35 @@ dns_export() {   # Stand für die Zentrale → $DNS_STATE/dns.json (0640, Gruppe
         if [ "$act" = 1 ]; then s=$(dns_soa_serial "$DNS_IP4" "$z" || true); [ -n "$s" ] || s="?"; fi
         [ -n "$DNS_PEER_IP" ] && p=$(dns_soa_serial "$DNS_PEER_IP" "$z" || true)
         printf 'Z\t%s\t%s\t%s\n' "$z" "${s:-}" "${p:-}"
+        dns_ext_lines | while IFS=$'\t' read -r en eips _; do printf 'X\t%s\t%s\t%s\n' "$z" "$en" "$(dns_ext_soa "${eips%%,*}" "$z")"; done
         dns_dnssec_on "$z" && dns_ds "$z" | while read -r l; do printf 'DS\t%s\t%s\n' "$z" "$l"; done
     done < <(dns_zones) > "$dyn"
     # alte Uploads aus der Zentrale (nie importiert) nach einer Stunde weg
     find "$DNS_UPLOAD_DIR" -maxdepth 1 -name 'dnsimport-*.zone' -mmin +60 -delete 2>/dev/null || true
     DNS_X_ROLE=$DNS_ROLE DNS_X_NS1=$DNS_NS1 DNS_X_NS2=$DNS_NS2 DNS_X_IP4=$DNS_IP4 DNS_X_IP6=$DNS_IP6 DNS_X_PEER=$DNS_PEER_IP DNS_X_PEER6=$DNS_PEER_IP6 \
     DNS_X_SSH=$([ -n "$DNS_PEER_SSH" ] && echo 1 || echo 0) DNS_X_KNOT=$act DNS_X_KEY=$(dns_key_ok && echo 1 || echo 0) \
-    python3 -I - "$dyn" "$DNS_RR_DIR" "$DNS_PREV" "$DNS_STATE" <<'PY'
+    DNS_X_EXTKEY=$(dns_ext_key_ok && echo 1 || echo 0) DNS_X_EXTFILE=$([ -f "$DNS_EXT_EXPORT" ] && echo 1 || echo 0) \
+    python3 -I - "$dyn" "$DNS_RR_DIR" "$DNS_PREV" "$DNS_STATE" "$ext" <<'PY'
 import json, os, re, sys, time
-dyn, rrdir, prev, state = sys.argv[1:5]
+dyn, rrdir, prev, state, extf = sys.argv[1:6]
 E = os.environ.get
 DOM = re.compile(r'[a-z0-9.-]{3,200}')
 out = {'time': int(time.time()), 'role': E('DNS_X_ROLE', ''), 'ns1': E('DNS_X_NS1', ''), 'ns2': E('DNS_X_NS2', ''), 'ip4': E('DNS_X_IP4', ''), 'ip6': E('DNS_X_IP6', ''),
-       'peer_ip': E('DNS_X_PEER', ''), 'peer_ip6': E('DNS_X_PEER6', ''), 'peer_ssh': E('DNS_X_SSH') == '1', 'knot': E('DNS_X_KNOT') == '1', 'tsig': E('DNS_X_KEY') == '1', 'zones': []}
+       'peer_ip': E('DNS_X_PEER', ''), 'peer_ip6': E('DNS_X_PEER6', ''), 'peer_ssh': E('DNS_X_SSH') == '1', 'knot': E('DNS_X_KNOT') == '1', 'tsig': E('DNS_X_KEY') == '1', 'zones': [],
+       'extern': [], 'ns_set': [], 'ext_tsig': E('DNS_X_EXTKEY') == '1', 'ext_keyfile': E('DNS_X_EXTFILE') == '1'}
+IPL = re.compile(r'[0-9a-f.:,]{2,400}')
+for l in open(extf, encoding='utf-8', errors='replace'):
+    p = l.rstrip('\n').split('\t')
+    if p[0] == 'NS' and len(p) == 2 and DOM.fullmatch(p[1]): out['ns_set'].append(p[1])
+    elif len(p) == 4 and DOM.fullmatch(p[0]) and IPL.fullmatch(p[1]) and IPL.fullmatch(p[2]) and p[3] in ('tsig', 'ohne'):
+        out['extern'].append({'name': p[0], 'ips': p[1].split(','), 'xfr': p[2].split(','), 'tsig': p[3] == 'tsig'})
 zones = {}
 for l in open(dyn, encoding='utf-8', errors='replace'):
     p = l.rstrip('\n').split('\t')
     if p[0] == 'Z' and len(p) == 4 and DOM.fullmatch(p[1]):
-        zones[p[1]] = {'domain': p[1], 'serial': p[2][:12], 'serial_ns2': p[3][:12], 'dnssec': False, 'ds': [], 'records': [], 'check': [], 'preview': None}
+        zones[p[1]] = {'domain': p[1], 'serial': p[2][:12], 'serial_ns2': p[3][:12], 'dnssec': False, 'ds': [], 'records': [], 'check': [], 'preview': None, 'ext': {}}
+    elif p[0] == 'X' and len(p) == 4 and p[1] in zones and DOM.fullmatch(p[2]) and re.fullmatch(r'[0-9]{1,10}|lehnt ab \([A-Za-z ]{1,20}\)|keine Antwort', p[3]):
+        zones[p[1]]['ext'][p[2]] = p[3]
     elif p[0] == 'DS' and len(p) == 3 and p[1] in zones:
         zones[p[1]]['dnssec'] = True; zones[p[1]]['ds'].append(p[2][:200])
 def rr(path, n=1000):
@@ -15018,14 +15292,14 @@ with open(tmp, 'w') as fh: json.dump(out, fh)
 os.chmod(tmp, 0o640); os.replace(tmp, os.path.join(state, 'dns.json'))
 PY
     chgrp "${APP_USER:-ghostnode}" "$DNS_STATE/dns.json" 2>/dev/null || true
-    rm -f "$dyn"
+    rm -f "$dyn" "$ext"
 }
 dns_remove() {   # abschalten – Zonen, Schlüssel, Einstellungen bleiben als Kopie
     dns_load
     [ -n "$DNS_ROLE" ] || { ok "Nicht eingerichtet."; return 0; }
     local ts copy; ts=$(date +%Y%m%d-%H%M%S); copy="$DNS_DIR/entfernt-$ts.tar.gz"
     step "Eigene Nameserver abschalten"
-    ( umask 077; tar -czf "$copy" --ignore-failed-read -C / "${KNOT_CONF#/}" "${DNS_KEY#/}" "${KNOT_ZDIR#/}" "${KNOT_DB#/}/keys" "${DNS_RR_DIR#/}" "${DNS_ZLIST#/}" 2>/dev/null ) || true
+    ( umask 077; tar -czf "$copy" --ignore-failed-read -C / "${KNOT_CONF#/}" "${DNS_KEY#/}" "${DNS_EXT_KEY#/}" "${KNOT_ZDIR#/}" "${KNOT_DB#/}/keys" "${DNS_RR_DIR#/}" "${DNS_ZLIST#/}" "${DNS_EXTLIST#/}" 2>/dev/null ) || true
     chmod 600 "$copy" 2>/dev/null || true
     if [ "${HAS_SYSTEMD:-0}" = 1 ]; then systemctl disable --now knot >/dev/null 2>&1 || true; else service knot stop >/dev/null 2>&1 || true; fi
     rm -f "$CONF_DIR/backup.d/dns.sh"
@@ -15049,7 +15323,11 @@ dns_help() {
     dnssec an|aus|status D                   automatisches Signieren (ECDSA P-256), DS-Eintrag für den Registrar
     sekundaer kopplung | verbinden root@HOST       (auf ns1) Kopplungsdatei 0600 bzw. direkt über SSH koppeln
     sekundaer einrichten --datei=DATEI | zonen-sync  (auf ns2) einrichten, Datei wird danach gelöscht
-    pruefen D                                Serial ns1/ns2, Delegation, Glue, DNSSEC, Rekursion aus – Schritte beim Registrar
+    sekundaer extern add NAME --ip=IP[,IP] [--transfer-ip=IP[,IP]] [--tsig|--ohne-tsig]
+                                             fremde Nameserver (z. B. des Hosters) als Sekundär: AXFR/IXFR nur von den Transfer-IPs
+                                             (Standard: --ip), NOTIFY an alle; mit TSIG → Schlüssel für den Anbieter in Datei 0600
+    sekundaer extern entfernen NAME | liste  austragen / anzeigen – NS-Satz aller Zonen wird angepasst (Serial +1, kzonecheck)
+    pruefen D                                Serial ns1/ns2/extern, Delegation, Glue, DNSSEC, Rekursion aus – Schritte beim Registrar
     remove                                   abschalten (Zonen + Schlüssel bleiben als Kopie)
   Beim Registrar ändert GhostNode nie etwas – „pruefen“ zeigt die Schritte.
 EOF
@@ -15094,7 +15372,14 @@ cmd_dns() {   # ghostnode dns …
                 verbinden|connect) dns_pair_ssh "${pos[2]:-}" ;;
                 einrichten|setup) dns_secondary_setup ;;
                 zonen-sync|sync) if dns_load && [ "$DNS_ROLE" = primaer ]; then dns_push_zones || exit 1; else dns_secondary_sync; fi ;;
-                *) die "Aufruf: ghostnode dns sekundaer kopplung | verbinden root@HOST | einrichten --datei=DATEI | zonen-sync" ;;
+                extern|external)
+                    case "${pos[2]:-liste}" in
+                        add|neu) dns_ext_add "${pos[3]:-}" ;;
+                        entfernen|remove|del) dns_ext_del "${pos[3]:-}" ;;
+                        liste|list) dns_ext_list ;;
+                        *) die "Aufruf: ghostnode dns sekundaer extern add NAME --ip=IP[,IP] [--transfer-ip=IP[,IP]] [--tsig|--ohne-tsig] | entfernen NAME | liste" ;;
+                    esac ;;
+                *) die "Aufruf: ghostnode dns sekundaer kopplung | verbinden root@HOST | einrichten --datei=DATEI | zonen-sync | extern add|entfernen|liste" ;;
             esac ;;
         pruefen|prüfen|check) dns_check "$(printf '%s' "${pos[1]:-}" | tr 'A-Z' 'a-z')"; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
         export) dns_export ;;

@@ -759,7 +759,8 @@ ghostnode versionen update alle --ja   # alle hier eingerichteten Werkzeuge ohne
 PostgreSQL und Valkey (Mastodon), die Pelican-Plugins und Lavalink bleiben wie bisher von Hand fest eingetragen.
 
 ## Eigene Nameserver (🌐 ns1 + ns2, Knot DNS)
-Primärer Nameserver **ns1** auf diesem Server, sekundärer **ns2** auf einem zweiten Server (z. B. bei MCHost24). Beide sind öffentlich und nur
+Primärer Nameserver **ns1** auf diesem Server, sekundärer **ns2** auf einem zweiten Server (z. B. bei MCHost24) – oder statt ns2 die Nameserver des
+Hosters als externe Sekundär-Nameserver (siehe unten). Beide sind öffentlich und nur
 autoritativ (keine Rekursion, Antwort-Bremse `mod-rrl`). Software: Knot DNS aus den Paketquellen (`knot`, `knot-dnsutils`, `knot-dnssecutils`, GPL-3.0).
 GhostNode ändert beim Registrar **nie** etwas – `ghostnode dns pruefen DOMAIN` zeigt die Schritte.
 
@@ -788,6 +789,59 @@ dann koppeln (siehe oben). Neue/entfernte Zonen meldet ns1 automatisch, wenn mit
 - Übernahme (netcup & Co. erlauben kein AXFR): gefunden wird nur, was in der Suchliste steht (übliche Namen, Namen aus der Server-Einrichtung,
   Platzhalter `*` über einen Zufallsnamen, `_minecraft._tcp.<name>` unter gefundenen Namen). Vorschau mit der Verwaltung des Anbieters vergleichen,
   fehlende Namen mit `--namen=` ergänzen.
+
+### Externe Sekundär-Nameserver (z. B. die Nameserver des Hosters)
+Ohne zweiten eigenen Server können fremde Nameserver die Rolle von ns2 übernehmen, z. B. die des Hosters MC-HOST24
+(`ns1.mc-host24.de` 45.95.54.2, `ns2.mc-host24.de` 185.244.164.12). Sie holen jede Zone per Zonenübertragung (AXFR/IXFR über **TCP 53**) von ns1;
+ns1 schickt bei jeder Änderung ein NOTIFY. Die Firewall braucht nichts Neues (53/udp+tcp ist schon offen).
+```
+ghostnode dns sekundaer extern add ns1.mc-host24.de --ip=45.95.54.2 [--transfer-ip=IP[,IP]] --tsig        # oder --ohne-tsig
+ghostnode dns sekundaer extern add ns2.mc-host24.de --ip=185.244.164.12 [--transfer-ip=IP[,IP]] --tsig
+ghostnode dns sekundaer extern liste
+ghostnode dns sekundaer extern entfernen ns2.mc-host24.de
+ghostnode dns pruefen example.org          # fragt jede Adresse der externen Nameserver direkt nach der SOA-Serial
+```
+- `--ip` = Adressen des Nameservers (1–4, IPv4/IPv6; NOTIFY geht an jede). `--transfer-ip` = Adressen, von denen der Anbieter die Zone **abholt**
+  (oft andere als die NS-Adressen – beim Support erfragen); ohne Angabe gelten die `--ip`-Adressen. Nur diese Adressen dürfen AXFR/IXFR.
+- `--tsig` (Standard): eigener Schlüssel `gn-extern` (hmac-sha256, `/etc/knot/ghostnode-tsig-extern.conf`, 0640 root:knot – **nicht** der Schlüssel
+  des eigenen ns2). Für den Anbieter liegt er mit Master-Adresse und BIND-Form in `/root/ghostnode-dns-extern-tsig.txt` (0600, nur root, nie auf dem
+  Bildschirm/in der Zentrale). Sicher weitergeben (Datei im Kundenkonto/Ticket, nicht per offener E-Mail), danach `rm` – `extern liste` erinnert daran.
+- `--ohne-tsig`: nur nach IP (mit deutlicher Warnung) – nur, wenn der Anbieter kein TSIG kann. Dann kann jeder, der diese Adresse nutzt, die Zonen abrufen.
+- NS-Satz jeder Zone: eigenes ns1, eigenes ns2 (nur wenn gekoppelt – solange keine externen eingetragen sind, wie bisher immer), dann die externen.
+  `domain add`, `uebernehmen`, `import` nutzen ihn; beim Eintragen/Entfernen werden alle Zonen vorher mit `kzonecheck` geprüft und dann mit Serial +1
+  neu geschrieben (alte Fassungen in `/etc/ghostnode/dns/sicherung/`, auch `extern.list`). Glue nur für Namen in eigenen Domains (nie für `mc-host24.de`).
+- `pruefen`/`status`/Zentrale melden je externem Nameserver: Serial gleich ✔, **nicht synchron** (andere Serial), **lehnt ab** (REFUSED/NOTAUTH –
+  Zone dort noch nicht eingerichtet oder Übertragung scheitert) oder **keine Antwort**.
+- Zentrale → 🌐 DNS → „🛰 Externe Sekundär-Nameserver“: eintragen/entfernen (Aufträge `dns_ext_add`/`dns_ext_del`, nur Superuser, ggf. Geräte-Freigabe).
+- Liste `/etc/ghostnode/dns/extern.list` und Schlüssel sind im Backup (`backup.d/dns.sh`).
+
+**Reihenfolge mit dem Hoster:** 1) Support-Anfrage (Vorlage unten). 2) Mit den Angaben aus der Antwort `extern add` für ns1 und ns2 (mit `--transfer-ip`,
+falls genannt; `--tsig` nur, wenn der Anbieter TSIG kann). 3) Schlüsseldatei sicher an den Support, Domains dort als Sekundär eintragen lassen.
+4) `ghostnode dns pruefen DOMAIN` bis alle externen „gleich“ zeigen. 5) Beim Registrar Nameserver = `ns1.<eigene Domain>` + `ns1.mc-host24.de` +
+`ns2.mc-host24.de`; Glue (Host-Objekt) nur für `ns1.<eigene Domain>` → IP von ns1. 6) 24–48 h warten, erneut `pruefen`.
+
+**Vorlage für die Support-Anfrage (deutsch):**
+```
+Betreff: Sekundäre DNS-Zonen (Slave) auf ns1/ns2.mc-host24.de per AXFR/IXFR
+
+Hallo,
+
+ich betreibe einen eigenen primären Nameserver (Knot DNS) und möchte eure Nameserver ns1.mc-host24.de und
+ns2.mc-host24.de als sekundäre Nameserver (Slave) für meine Domains nutzen.
+
+- Primärer Nameserver (Master): ns1.<meine-domain>, IPv4 <IP von ns1>[, IPv6 <IPv6 von ns1>]
+- Zonenübertragung per AXFR/IXFR (TCP 53), bei Änderungen schickt mein Server ein NOTIFY an eure Nameserver.
+- Domains: <domain1>, <domain2>, …
+
+Meine Fragen:
+1. Bietet ihr sekundäre Zonen per AXFR/IXFR mit NOTIFY an?
+2. Von welchen IP-Adressen holen eure Server die Zonen ab (Transfer-Quell-Adressen, IPv4/IPv6)? Nur diese gebe ich frei.
+3. Unterstützt ihr TSIG (hmac-sha256)? Dann schicke ich den Schlüssel über einen sicheren Weg (z. B. als Datei im Kundenkonto).
+4. Wie trage ich neue Domains ein – über das Kundenkonto/Panel, per Ticket oder automatisch per NOTIFY?
+5. Gibt es Einschränkungen (Anzahl der Domains, DNSSEC-signierte Zonen, Mindest-TTL/Refresh)?
+
+Vielen Dank!
+```
 
 **Reihenfolge der Umstellung:** 1) In der bisherigen Zone von `<domain>` die A-Einträge `ns1` → IP von ns1 und `ns2` → IP von ns2 anlegen.
 2) Beim Registrar Glue/Host-Objekte `ns1.<domain>`/`ns2.<domain>` mit diesen IPs anlegen. 3) Test-Domain übernehmen, NS umstellen, 24–48 h warten,
