@@ -176,6 +176,6 @@ has "$OUT" 'DIE Notzugang gesperrt: nur'; t $(( $? == 0 )) "zugang: ohne Termina
 grep -q '^    sylvan|sylvanclub|woltlab|forum) cmd_sylvan ;;' "$SCRIPT" && grep -q 'case "$CMD" in sylvan|sylvanclub|woltlab|forum|zugang|zugaenge|notzugang) continue ;; esac' "$SCRIPT" \
   && grep -q 'if syl_installed; then ( syl_install ) || warn' "$SCRIPT" && grep -q 'fdroid sylvan zugang install cli' "$SCRIPT"
 t $(( $? == 0 )) "Hauptskript: Befehl, Unterbefehle im Parser, Update nur wenn eingerichtet, Vervollständigung"
-grep -q 'domain|domains|domaene|domäne) mcow_domain_cmd' "$SCRIPT" && grep -q 'umschalten domain zurueck' "$SCRIPT"; t $(( $? == 0 )) "Mailcow: Unterbefehl „domain“ + Vervollständigung"
+grep -q 'domain|domains|domaene|domäne) mcow_domain_cmd' "$SCRIPT" && grep -q 'umschalten domain theme zurueck' "$SCRIPT"; t $(( $? == 0 )) "Mailcow: Unterbefehl „domain“ + Vervollständigung"
 
 echo; [ "$FAILN" = 0 ] && echo "sylvan_root_test: $PASS ok, 0 Fehler" || { echo "sylvan_root_test: $PASS ok, $FAILN Fehler"; exit 1; }
