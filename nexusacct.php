@@ -154,7 +154,7 @@ $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
 <body>
 <div class="nx-wrap">
     <h1>🪪 NEXUS-KONTEN</h1>
-    <p class="muted">Zentrales Konto der VRC-Nexus-App (an der VRChat-User-ID, Nachweis per Code in der VRChat-Bio). „Verified 18+“ vergibt nur die Person selbst auf ihrem Webseiten-Profil (VRChats eigene Altersverifizierung, gültig <?= (int)(nx_age_valid() / 86400) ?> Tage). Hier kann man nur entziehen.</p>
+    <p class="muted">Zentrales Konto der VRC-Nexus-App (an der VRChat-User-ID, Nachweis per Code in der VRChat-Bio). „Verified 18+“ vergibt nur die Person selbst auf ihrem Webseiten-Profil (VRChats eigene Altersverifizierung, gültig <?= (int)(nx_age_valid() / 86400) ?> Tage). Hier kann man nur entziehen (manuell vergeben kann nur die Besitzerin in der Zentrale → Nexus-Konten).</p>
     <?php if ($msg !== ''): ?><p class="nx-msg"><?= e($msg) ?></p><?php endif; ?>
     <section class="nx-sec"><h2>Dienst-Konto für die VRChat-Prüfung</h2>
         <form method="post" class="nx-card nx-row"><input type="hidden" name="do" value="service">
@@ -167,7 +167,7 @@ $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
         <div class="nx-card"><table><thead><tr><th>Name</th><th>VRChat-ID</th><th>Verified 18+</th><th>NSFW</th><th>Geräte</th><th>Zuletzt</th><th></th></tr></thead><tbody>
         <?php foreach ($list as $a): $v = nx_verified18($a); ?>
             <tr><td><?= e($a['display_name']) ?><?= $a['banned'] ? ' <span class="bad">gesperrt</span>' : '' ?></td><td><code><?= e($a['vrc_id']) ?></code></td>
-                <td class="<?= $v ? 'ok' : 'bad' ?>"><?= $v ? '✔ bis ' . e($when($a['age_until'])) : '✖ ' . e($a['age_status'] ?: '–') ?></td><td><?= $v && $a['nsfw_on'] ? 'an' : 'aus' ?></td>
+                <td class="<?= $v ? 'ok' : 'bad' ?>"><?= $v ? '✔ bis ' . e($when($a['age_until'])) . (nx_manual_active($a) ? ' (manuell, Besitzerin)' : '') : '✖ ' . e($a['age_status'] ?: '–') ?></td><td><?= $v && $a['nsfw_on'] ? 'an' : 'aus' ?></td>
                 <td><?= (int)$a['devs'] ?></td><td><?= e($when($a['last_seen'])) ?></td>
                 <td class="nx-row"><form method="post"><input type="hidden" name="do" value="recheck"><input type="hidden" name="vrc_id" value="<?= e($a['vrc_id']) ?>"><button class="btn">⟳ 18+</button></form>
                     <form method="post"><input type="hidden" name="do" value="ban"><input type="hidden" name="vrc_id" value="<?= e($a['vrc_id']) ?>"><?php if ($a['banned']): ?><input type="hidden" name="off" value="1"><button class="btn">Entsperren</button><?php else: ?><button class="btn" onclick="return confirm('Konto sperren und alle Geräte abmelden?')">Sperren</button><?php endif; ?></form></td></tr>

@@ -102,7 +102,9 @@ t(!nx_verified18(nx_account($V['bob'])) && nx_account($V['bob'])['age_src'] === 
 nx_web_verify18($U['bob']);
 t(nx_verified18(nx_account($V['bob'])), 'neu bestätigt');
 require_once $root . '/inc/admin/nexus_tabs.php';
-t(throws(fn() => admin_nexus_post('nx_age_grant', ['vrc_id' => $V['eve'], 'note' => 'Ausweis geprüft am Montag', 'confirm' => 1, 'days' => 30]), '/gibt es nicht mehr/') || !nx_verified18(nx_account($V['eve'])), 'Admin: manuelle 18+-Freigabe gibt es nicht mehr');
+// Besitzerin 2026-12-05: manuell vergeben darf NUR die Besitzerin (Passwort + 2FA) – Details in tools/tests/age_manual_test.php
+t(throws(fn() => admin_nexus_post('nx_age_grant', ['vrc_id' => $V['eve'], 'note' => 'Ausweis geprüft am Montag', 'confirm' => 1, 'days' => 30]), '/Nur die Besitzerin/') && !nx_verified18(nx_account($V['eve'])), 'Admin: manuelle 18+-Freigabe für Nicht-Besitzerinnen unmöglich');
+t(throws(fn() => admin_nexus_age_grant(user_load($U['adm']), ['vrc_id' => $V['eve'], 'note' => 'Ausweis geprüft am Montag', 'confirm' => 1, 'days' => 30]), '/Nur die Besitzerin/') && !nx_verified18(nx_account($V['eve'])) || (auth_account()['id'] ?? 0) === $U['adm'], 'weiterer Administrator: manuelle 18+-Freigabe abgelehnt');
 $nx->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id IN (?, ?)')->execute([$V['ann'], $V['bob']]);
 $botsso = function_exists('botsso_verified18') || (require_once $root . '/inc/modules/botsso.php');
 t(botsso_verified18(user_load($U['ann'])) && !botsso_verified18(user_load($U['cat'])), 'Discord-/Webseiten-Tor (botsso_verified18) nutzt die gespeicherte Freigabe');

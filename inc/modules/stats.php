@@ -175,10 +175,11 @@ function stc_api(PDO $db, string $from, string $to): array {
     return ['keys' => stc_n($db, 'SELECT COUNT(*) FROM api_keys'), 'used_in_range' => stc_n($db, 'SELECT COUNT(*) FROM api_keys WHERE last_used >= ? AND last_used <= ?', [$t0, $t1]),
         'never_used' => stc_n($db, 'SELECT COUNT(*) FROM api_keys WHERE uses = 0'), 'calls' => stc_n($db, 'SELECT COALESCE(SUM(uses), 0) FROM api_keys')];
 }
-/** EINE Gesamtzahl hinter dem 18+-Tor: bestätigte Konten (Verified 18+, über das eigene Profil). Nie als Verlauf, nie je Bereich. */
+/** EINE Gesamtzahl hinter dem 18+-Tor: bestätigte Konten (Verified 18+ über das eigene Profil oder manuell von der Besitzerin – dieselbe Regel wie nx_verified18). Nie als Verlauf, nie je Bereich. */
 function stc_adult_total(): int {
     require_once __DIR__ . '/nexusacct.php';
-    return stc_n(nx_db(), "SELECT COUNT(*) FROM nexus_accounts WHERE age_until > ? AND age_src = 'web' AND banned = 0", [time()]);
+    $t = time();
+    return stc_n(nx_db(), "SELECT COUNT(*) FROM nexus_accounts WHERE age_until > ? AND banned = 0 AND (age_src = 'web' OR (age_src = 'manual' AND age_manual_until > ? AND age_manual_by <> ''))", [$t, $t]);
 }
 
 /** Alles für Seite und CSV. Jeder Abschnitt fällt einzeln aus, ohne die anderen zu stören. */

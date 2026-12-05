@@ -11,6 +11,14 @@
  *    bestätigen“). Die Webseite fragt das verbundene VRChat-Konto selbst ab und übernimmt nur VRChats eigene Altersverifizierung
  *    (ageVerificationStatus „18+“ bzw. ageVerified). Gültig NX_AGE_DAYS Tage (Einstellung „nexus_age_days“, Standard 90),
  *    danach neu bestätigen. Admins können entziehen, aber nicht vergeben. Die App meldet kein Alter mehr (a=age wird ignoriert).
+ *    Ausnahme (Besitzerin, 2026-12-05): NUR die Besitzerin (auth_account(), nie andere Admins/Superuser, nie Admin-App/Bot/API) darf
+ *    „Verified 18+“ manuell vergeben (age_src = 'manual') – in der Zentrale mit Passwort + 2FA, Nachweis-Notiz „Wie geprüft?“
+ *    (10–300 Zeichen, nie Ausweisbilder), Haken „nachweislich volljährig“, 1–NX_MANUAL_MAX_DAYS Tage; sind Freigabe-Geräte auf dem
+ *    Server eingetragen, zusätzlich mit Geräte-Freigabe (inc/modules/freigabe.php, Auftrag „age_grant“). Panik gilt auch hier, alles
+ *    wird protokolliert; NSFW schaltet die Person selbst ein. Bestätigt sie später über VRChat, ersetzt „web“ die manuelle Freigabe.
+ *    Grund (Besitzerin 2026-12-05): Vertrauen und persönliche Kenntnis – z. B. Freunde, deren Alter sie sicher kennt –
+ *    und als Rückfall, wenn die automatische VRChat-Prüfung einmal nicht funktioniert.
+ *    Deshalb nur sie: die Verantwortung für die Altersprüfung trägt die Besitzerin persönlich.
  *  - NSFW ist standardmäßig aus und nur mit gültiger Freigabe einschaltbar. NXK1 schaltet NSFW NICHT frei
  *    (NXK1 bleibt für Supporter, Moderatoren und Admin).
  * Tabellen im Modul „vrchat“ (Migrationen 10 und 22 in inc/modules/vrchat.php).
@@ -18,6 +26,7 @@
 require_once __DIR__ . '/vrchat.php';
 require_once __DIR__ . '/nexuswarn.php';
 
+const NX_MANUAL_MAX_DAYS = 90;       // Besitzerin 2026-12-05: manuelle 18+-Freigabe höchstens 90 Tage
 const NX_AGE_DAYS = 90;              // 9.4: Standard-Gültigkeit der 18+-Bestätigung (Einstellung „nexus_age_days“, 7–365)
 const NX_CODE_TTL = 600;             // Verknüpfungs-Code 10 Minuten gültig
 const NX_CODE_TRIES = 8;             // danach ist der Code verbraucht
@@ -170,7 +179,41 @@ function nx_auth(string $token): array {
 }
 
 // ---------- Altersfreigabe ----------
-function nx_manual_until(?array $a): int { return 0; }   // 9.4: manuelle Freigaben gibt es nicht mehr
+/** Ende einer manuellen Freigabe der Besitzerin (0 = keine). Zählt nur mit age_src = 'manual'. */
+function nx_manual_until(?array $a): int { return $a && ($a['age_src'] ?? '') === 'manual' ? max(0, (int)($a['age_manual_until'] ?? 0)) : 0; }
+function nx_manual_active(?array $a): bool { return nx_manual_until($a) > nx_now() && !empty($a) && empty($a['banned']); }
+/**
+ * Eingaben einer manuellen Freigabe prüfen → [Notiz, Tage]. Pflicht: „Wie geprüft?“ (10–300 Zeichen, nur Text – keine Bilder/Daten-URLs),
+ * Haken „nachweislich volljährig“, Tage 1–NX_MANUAL_MAX_DAYS (ganze Zahl).
+ */
+function nx_age_manual_input(array $in): array {
+    $note = trim((string)preg_replace('/\s+/u', ' ', (string)($in['note'] ?? '')));
+    $len = mb_strlen($note);
+    if ($len < 10 || $len > 300) throw new NxError('Bitte unter „Wie geprüft?“ angeben, wie das Alter geprüft wurde (10 bis 300 Zeichen) – das wird protokolliert.');
+    if (preg_match('~data:[a-z]+/|base64,|[A-Za-z0-9+/=]{120,}~i', $note)) throw new NxError('Nur eine kurze Beschreibung – niemals Ausweisbilder oder Ausweisdaten speichern.');
+    if (empty($in['confirm'])) throw new NxError('Bitte bestätigen, dass die Person nachweislich volljährig ist.');
+    $d = trim((string)($in['days'] ?? ''));
+    if (!preg_match('/^\d{1,3}$/', $d) || (int)$d < 1 || (int)$d > NX_MANUAL_MAX_DAYS) throw new NxError('Gültigkeit: 1 bis ' . NX_MANUAL_MAX_DAYS . ' Tage.');
+    return [$note, (int)$d];
+}
+/**
+ * Manuelle Freigabe eintragen. NUR aufrufen, nachdem alle Prüfungen bestanden sind (Besitzerin, Passwort + 2FA, ggf. Geräte-Freigabe –
+ * admin_nexus_age_grant() in inc/admin/nexus_tabs.php bzw. fg_decide() in inc/modules/freigabe.php). NSFW bleibt, wie es ist (aus).
+ * → gültig bis
+ */
+function nx_age_grant_apply(string $vrc_id, int $days, string $note, string $by): int {
+    $vrc_id = strtolower($vrc_id);
+    if (!nx_uid_ok($vrc_id)) throw new NxError('Ungültige VRChat-User-ID.');
+    if ($days < 1 || $days > NX_MANUAL_MAX_DAYS) throw new NxError('Gültigkeit: 1 bis ' . NX_MANUAL_MAX_DAYS . ' Tage.');
+    $a = nx_account($vrc_id);
+    if (!$a) throw new NxError('Zu dieser VRChat-ID gibt es noch kein Nexus-Konto – die Person muss VRC Nexus einmal mit ihrem Konto verbinden.');
+    if (!empty($a['banned'])) throw new NxError('Das Konto ist gesperrt.');
+    if (($a['age_src'] ?? '') === 'web' && nx_verified18($a)) throw new NxError('Diese Person ist schon über VRChat bestätigt – eine manuelle Freigabe ist nicht nötig.');
+    $until = nx_now() + $days * 86400;
+    nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'manual', age_manual_until = ?, age_manual_by = ?, age_manual_note = ?, age_until = ?, age_status = 'manuell' WHERE vrc_id = ? AND banned = 0")
+        ->execute([$until, mb_substr($by, 0, 80), mb_substr($note, 0, 300), $until, $vrc_id]);
+    return $until;
+}
 /** Gültigkeit einer Bestätigung in Sekunden (Einstellung „nexus_age_days“, 7–365 Tage, Standard 90) */
 function nx_age_valid(): int {
     $d = function_exists('setting') ? (int)setting('nexus_age_days', (string)NX_AGE_DAYS) : NX_AGE_DAYS;
@@ -191,7 +234,10 @@ function nx_age_revoke(string $vrc_id, string $why): void {
 function nx_apply_age(string $vrc_id, array $u): bool {
     $a = nx_account($vrc_id);
     if (!$a) return false;
-    if (!nx_vrc_is_18($u)) { nx_age_revoke($vrc_id, ($u['age'] ?? '') === '' ? 'hidden' : (string)$u['age']); return false; }
+    if (!nx_vrc_is_18($u)) {
+        if (nx_manual_active($a)) return nx_verified18($a);   // manuelle Freigabe der Besitzerin: VRChat-Stand entzieht sie nicht (Entziehen geht ausdrücklich)
+        nx_age_revoke($vrc_id, ($u['age'] ?? '') === '' ? 'hidden' : (string)$u['age']); return false;
+    }
     nx_db()->prepare('UPDATE nexus_accounts SET age_checked = ? WHERE vrc_id = ?')->execute([nx_now(), $vrc_id]);
     return (int)$a['age_until'] > nx_now();
 }
@@ -213,7 +259,8 @@ function nx_web_verify18(int $uid): array {
     if (!$acc || !nx_uid_ok($vid)) throw new NxError('Verbinde zuerst dein VRChat-Konto mit der Webseite (Dashboard → VRC Nexus → mit VRChat anmelden).');
     $a = nx_account_ensure($vid, (string)($acc['me']['displayName'] ?? $acc['display_name'] ?? ''), 'Webseite');
     if (!empty($a['banned'])) throw new NxError('Dieses Konto ist gesperrt.');
-    if ((int)$a['age_checked'] > nx_now() - NX_RECHECK_MIN && (int)$a['age_until'] > nx_now()) return ['ok' => true, 'msg' => 'Schon bestätigt.', 'until' => (int)$a['age_until']];
+    if ((int)$a['age_checked'] > nx_now() - NX_RECHECK_MIN && ($a['age_src'] ?? '') === 'web' && (int)$a['age_until'] > nx_now()) return ['ok' => true, 'msg' => 'Schon bestätigt.', 'until' => (int)$a['age_until']];
+    if ((int)$a['age_checked'] > nx_now() - NX_RECHECK_MIN && nx_manual_active($a)) return ['ok' => false, 'msg' => 'Bitte kurz warten und dann noch einmal versuchen.', 'until' => 0];
     $ok = false; $seen = '';
     try {
         $u = nx_vrc_user($vid);
@@ -228,6 +275,10 @@ function nx_web_verify18(int $uid): array {
                 $seen = $seen ?: (string)($me['ageVerificationStatus'] ?? '');
             }
         } catch (Throwable $e) { /* bleibt bei der Antwort des Dienst-Kontos */ }
+    }
+    if (!$ok && nx_manual_active($a)) {   // fehlgeschlagener Versuch nimmt die manuelle Freigabe der Besitzerin nicht weg
+        nx_db()->prepare('UPDATE nexus_accounts SET age_checked = ? WHERE vrc_id = ?')->execute([nx_now(), $vid]);
+        return ['ok' => false, 'msg' => 'VRChat meldet für dein Konto (noch) keine Altersverifizierung (18+). Deine manuelle Freigabe bleibt bis ' . date('d.m.Y', nx_manual_until($a)) . ' gültig.', 'until' => 0];
     }
     if (!$ok) {
         nx_age_revoke($vid, $seen === '' ? 'nicht sichtbar' : $seen);
@@ -244,11 +295,20 @@ function nx_web_age_state(int $uid): array {
     $vid = strtolower((string)($acc['vrc_id'] ?? ''));
     if (!$acc || !nx_uid_ok($vid)) return ['linked' => false];
     $a = nx_account($vid);
-    return ['linked' => true, 'vrc_id' => $vid, 'name' => (string)($acc['display_name'] ?? ''), 'verified' => $a && empty($a['banned']) && (int)$a['age_until'] > nx_now(),
-        'until' => (int)($a['age_until'] ?? 0), 'checked' => (int)($a['age_checked'] ?? 0), 'status' => (string)($a['age_status'] ?? ''), 'banned' => !empty($a['banned']), 'nsfw' => !empty($a['nsfw_on'])];
+    $v = $a && nx_verified18($a);
+    return ['linked' => true, 'vrc_id' => $vid, 'name' => (string)($acc['display_name'] ?? ''), 'verified' => $v,
+        'manual' => $v && ($a['age_src'] ?? '') === 'manual', 'until' => (int)($a['age_until'] ?? 0), 'checked' => (int)($a['age_checked'] ?? 0), 'status' => (string)($a['age_status'] ?? ''), 'banned' => !empty($a['banned']), 'nsfw' => !empty($a['nsfw_on'])];
 }
-/** gültige Freigabe? Nur eine über das Profil bestätigte (age_src = web) und nicht abgelaufene zählt */
-function nx_verified18(array $a): bool { return (int)($a['age_until'] ?? 0) > nx_now() && ($a['age_src'] ?? '') === 'web' && empty($a['banned']); }
+/**
+ * gültige Freigabe? Zählt nur eine über das Profil bestätigte (age_src = web) oder eine manuelle der Besitzerin (age_src = manual,
+ * age_manual_until läuft noch) – nie abgelaufen, nie gesperrt. Panik/Privat prüft nx_nsfw_allowed().
+ */
+function nx_verified18(array $a): bool {
+    if (!empty($a['banned']) || (int)($a['age_until'] ?? 0) <= nx_now()) return false;
+    $src = (string)($a['age_src'] ?? '');
+    if ($src === 'web') return true;
+    return $src === 'manual' && (int)($a['age_manual_until'] ?? 0) > nx_now() && trim((string)($a['age_manual_by'] ?? '')) !== '';
+}
 /** Darf dieses Konto NSFW-Inhalte bekommen? – von JEDEM NSFW-Endpunkt aufzurufen */
 /** Panik der Webseite (Admin-App, Zentrale → Discord): 18+ ist dann ÜBERALL aus – Webseite, Apps, Toy-Relay, Voice, Bot (Owner 2026-12-05) */
 function nx_panic_on(): bool { return function_exists('setting') && setting('discord_nsfw_off', '') === '1'; }
@@ -282,7 +342,7 @@ function nx_private_on(string $vid): bool {
 function nx_public(array $a): array {
     $v = nx_verified18($a);
     return ['vrc_id' => $a['vrc_id'], 'name' => $a['display_name'], 'created' => (int)$a['created'],
-        'verified18' => $v, 'age_source' => 'website', 'age_status' => $a['age_status'], 'age_checked' => (int)$a['age_checked'], 'age_until' => $v ? (int)$a['age_until'] : 0,
+        'verified18' => $v, 'age_source' => 'website', 'age_manual' => $v && ($a['age_src'] ?? '') === 'manual', 'age_status' => $a['age_status'], 'age_checked' => (int)$a['age_checked'], 'age_until' => $v ? (int)$a['age_until'] : 0,
         'age_confirm_url' => 'me.php#age',
         'nsfw_on' => $v && !empty($a['nsfw_on']) && !nx_panic_on(), 'panic' => nx_panic_on(), 'private' => nx_private_on((string)$a['vrc_id']),   // Panik: Apps sperren 18+ beim nächsten Abgleich (gespeicherter Schalter bleibt) 'roles' => array_values(array_filter([$v ? 'Verified 18+' : '', nw_is_owner($a['vrc_id']) ? 'Admin' : ''])),
         'avatar_url' => nx_avatar_url((string)$a['vrc_id'])];
@@ -300,10 +360,15 @@ function nx_logout(array $a, string $device = ''): void {
     if ($device !== '') nx_db()->prepare('DELETE FROM nexus_devices WHERE vrc_id = ? AND substr(token_hash, 1, 12) = ?')->execute([$a['vrc_id'], $device]);
     else nx_db()->prepare('DELETE FROM nexus_devices WHERE token_hash = ?')->execute([$a['_token_hash']]);
 }
-/** Hintergrund (cron): abgelaufene Freigaben aufräumen (NSFW aus) – neu bestätigt wird auf dem eigenen Profil */
+/**
+ * Hintergrund (cron): abgelaufene Freigaben aufräumen (NSFW aus) – neu bestätigt wird auf dem eigenen Profil. Manuelle Freigaben
+ * (Besitzerin) laufen genauso ab (Status „abgelaufen (manuell)“; wer/Notiz bleiben zur Nachverfolgung stehen).
+ * age_status steht ZUERST im SET: MySQL wertet die Zuweisungen von links nach rechts mit den neuen Werten aus.
+ */
 function nx_cron(int $max = 10): int {
-    $st = nx_db()->prepare("UPDATE nexus_accounts SET nsfw_on = 0, age_until = 0, age_src = '', age_status = 'abgelaufen' WHERE age_until > 0 AND age_until < ?");
-    $st->execute([nx_now()]);
+    $st = nx_db()->prepare("UPDATE nexus_accounts SET age_status = CASE WHEN age_src = 'manual' THEN 'abgelaufen (manuell)' ELSE 'abgelaufen' END, nsfw_on = 0, age_until = 0, age_src = '', age_manual_until = 0
+        WHERE (age_until > 0 AND age_until < ?) OR (age_src = 'manual' AND age_manual_until < ?)");
+    $st->execute([nx_now(), nx_now()]);
     return $st->rowCount();
 }
 
