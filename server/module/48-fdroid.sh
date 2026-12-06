@@ -42,7 +42,7 @@ fd_tools() {   # fdroidserver + keytool/openssl/rsync/curl/python3; Version prü
     FD_TOOL_VERSION=$(fdroid --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)
     fd_ver_ok "$FD_TOOL_VERSION" || { warn "fdroidserver ${FD_TOOL_VERSION:-?} ist zu alt – nötig ist mindestens $FD_MIN_TOOL (index-v2, Anti-Feature NSFW): Debian 12/13 oder Ubuntu 24.04."; return 1; }
 }
-fd_env() { set -a; # shellcheck source=/dev/null
+fd_env() { conf_source_ok "$FD_SECRETS" || return 1; set -a; # shellcheck source=/dev/null
     . "$FD_SECRETS"; set +a; }   # nur in Subshells aufrufen: FD_KS_PASS liegt dann in der Umgebung, nie auf argv
 fd_fingerprint() {   # SHA-256 des Signier-Zertifikats (DER), klein geschrieben – das ist der F-Droid-Fingerabdruck der Paketquelle
     local fp

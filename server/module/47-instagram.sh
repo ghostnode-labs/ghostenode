@@ -109,7 +109,7 @@ ig_zugang() {   # Zugang eintragen (Eingaben unsichtbar, nie auf dem Bildschirm 
     local v nv lbl st days
     [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
     for v in "${IG_ENV_VARS[@]}"; do printf -v "$v" '%s' ""; done
-    [ -f "$IG_ENV_FILE" ] && . "$IG_ENV_FILE"
+    if [ -f "$IG_ENV_FILE" ] && conf_source_ok "$IG_ENV_FILE"; then . "$IG_ENV_FILE"; fi
     echo "Instagram Graph API (Meta-App, Business-/Creator-Konto) – Enter = Wert behalten. Anleitung: docs/plan-9.6.md"
     for v in IG_API_HOST IG_USER_ID IG_TOKEN_KIND IG_APP_ID IG_APP_SECRET IG_TOKEN; do
         case $v in

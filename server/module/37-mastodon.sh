@@ -40,7 +40,7 @@ MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACK
 mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
 mstdn_load() {
     # shellcheck source=/dev/null
-    if [ -f "$MSTDN_CONF" ]; then . "$MSTDN_CONF"; fi
+    if [ -f "$MSTDN_CONF" ] && conf_source_ok "$MSTDN_CONF"; then . "$MSTDN_CONF"; fi
     MSTDN_HOST=${MSTDN_HOST:-social.${DOMAIN:-example.org}}; MSTDN_REG=${MSTDN_REG:-zu}; MSTDN_SSO=${MSTDN_SSO:-0}
     MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}; MSTDN_THEME=${MSTDN_THEME:-1}; MSTDN_SSO_AUTO=${MSTDN_SSO_AUTO:-1}
     return 0

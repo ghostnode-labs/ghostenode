@@ -24,7 +24,7 @@ SYL_CONF_VARS=(SYL_DOMAIN SYL_ALIAS SYL_PHPV SYL_PHP_FIX SYL_PHP_MODE SYL_DB_NAM
 
 syl_installed() { [ -f "$SYL_CONF" ]; }
 syl_load() {
-    if [ -f "$SYL_CONF" ]; then . "$SYL_CONF"; fi
+    if [ -f "$SYL_CONF" ] && conf_source_ok "$SYL_CONF"; then . "$SYL_CONF"; fi
     if [ -f "$SYL_SECRETS" ]; then SYL_DB_PASS=$(sed -n "s/^SYL_DB_PASS='\([A-Za-z0-9]*\)'\$/\1/p" "$SYL_SECRETS" | head -1); fi
     SYL_DOMAIN=${SYL_DOMAIN:-sylvanclub.eu}; SYL_ALIAS=${SYL_ALIAS:-1}
     SYL_DB_NAME=${SYL_DB_NAME:-sylvan_wcf}; SYL_DB_USER=${SYL_DB_USER:-sylvan}; SYL_DB_PASS=${SYL_DB_PASS:-}
@@ -384,7 +384,7 @@ syl_import() {   # ghostnode sylvan import --dateien=ARCHIV(.tar.gz|.tgz|.tar|.z
     fi
     step "Sylvan Club: altes Forum übernehmen"
     local bk; bk=/var/backups/ghostnode/sylvan-vor-import-$(date +%Y%m%d-%H%M%S); install -d -m 0700 "$bk"
-    ( W=$bk; . "$CONF_DIR/backup.d/sylvan.sh" ) 2>/dev/null || true
+    if [ -f "$CONF_DIR/backup.d/sylvan.sh" ] && conf_source_ok "$CONF_DIR/backup.d/sylvan.sh"; then ( W=$bk; . "$CONF_DIR/backup.d/sylvan.sh" ) 2>/dev/null || true; fi
     ok "Sicherung des bisherigen Stands: $bk"
     if [ -n "$files" ]; then
         local stage="$SYL_STATE/import" top

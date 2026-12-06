@@ -514,10 +514,26 @@ if [ -d /run/systemd/system ]; then HAS_SYSTEMD=1; else HAS_SYSTEMD=0; fi
 
 # ---------------------------------------------------------------- Einstellungen & Geheimnisse
 rand() { local s; s=$(head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9'); printf '%s' "${s:0:${1:-32}}"; }   # ohne SIGPIPE (pipefail)
+conf_source_ok() {   # conf_source_ok DATEI – darf diese Einstellungsdatei als Bash geladen werden? 0 = ja; unsicher → Abbruch mit Hinweis
+    # Nur Dateien, die root (bzw. dem ausführenden Benutzer, für Tests) gehören und die weder Gruppe noch Andere ändern können –
+    # auch nicht über den Ordner (Datei ersetzen) oder eine Verknüpfung. Sonst könnte ein anderer Benutzer Befehle als root ausführen.
+    local f=$1 me x o m
+    me=$(id -u)
+    [ -e "$f" ] || return 1
+    for x in "$f" "$(dirname "$f")" "$(readlink -f "$f")" "$(dirname "$(readlink -f "$f")")"; do
+        [ -n "$x" ] || continue
+        o=$(stat -L -c '%u' -- "$x" 2>/dev/null) && m=$(stat -L -c '%a' -- "$x" 2>/dev/null) || die "Einstellungsdatei nicht lesbar: $f"
+        if { [ "$o" != 0 ] && [ "$o" != "$me" ]; } || (( 8#$m & 8#022 )); then
+            die "Unsichere Einstellungsdatei: $f ($x gehört uid $o, Rechte $m) – wird nicht geladen. Nur root darf sie ändern: chown root:root \"$x\"; chmod go-w \"$x\""
+        fi
+    done
+    [ -f "$(readlink -f "$f")" ] || die "Einstellungsdatei ist keine normale Datei: $f"
+    return 0
+}
 load_conf() {
     install -d -m 0750 "$CONF_DIR"
-    [ -f "$CONF" ] && . "$CONF"
-    [ -f "$SECRETS" ] && { set -a; . "$SECRETS"; set +a; }
+    if [ -f "$CONF" ] && conf_source_ok "$CONF"; then . "$CONF"; fi
+    if [ -f "$SECRETS" ] && conf_source_ok "$SECRETS"; then set -a; . "$SECRETS"; set +a; fi
     return 0
 }
 ask() {   # ask VAR "Frage" [Vorgabe] [geheim]
@@ -667,7 +683,7 @@ nosd_restart() {
         *) return 0 ;;
     esac
     [ -f "/run/$name.pid" ] && kill "$(cat "/run/$name.pid")" 2>/dev/null || true
-    ( set -a; . "$env"; set +a; cd "$dir" && exec runuser -u "$APP_USER" -- node "$file" ) >>"/var/log/$name.log" 2>&1 &
+    conf_source_ok "$env" || return 0; ( set -a; . "$env"; set +a; cd "$dir" && exec runuser -u "$APP_USER" -- node "$file" ) >>"/var/log/$name.log" 2>&1 &
     echo $! > "/run/$name.pid"
 }
 nosd_start() { nosd_restart "$1"; }

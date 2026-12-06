@@ -33,5 +33,41 @@ bash "$T/s5/top.sh" > "$T/s5/out2" 2>&1; L=$(grep -n '^false "GEHEIM-oben"$' "$T
 has "$T/s5/out2" "Abbruch in top.sh:$L (Funktion main)" "S5: Fehler außerhalb einer Funktion → Einstieg:Zeile (main)"
 hasnt "$T/s5/out2" "GEHEIM-oben" "S5: auch dort kein Befehlstext"
 
+# ---- S2: Einstellungsdateien werden nur geladen, wenn nur root (bzw. der ausführende Benutzer) sie ändern kann
+eval "$(root_func conf_source_ok)"
+die() { echo "DIE $*"; exit 1; }
+S2=$T/s2; mkdir -p "$S2/etc"; chmod 700 "$S2/etc"
+printf "A='1'\n" > "$S2/etc/gut.conf"; chmod 600 "$S2/etc/gut.conf"
+( conf_source_ok "$S2/etc/gut.conf" ) > "$S2/out" 2>&1; tz $? "S2: eigene Datei 0600 in 0700-Ordner wird geladen"
+( conf_source_ok "$S2/etc/fehlt.conf" ) > "$S2/out" 2>&1; is "$?" "1" "S2: fehlende Datei → 1 (nichts laden)"
+cp "$S2/etc/gut.conf" "$S2/etc/alle.conf"; chmod 666 "$S2/etc/alle.conf"
+( conf_source_ok "$S2/etc/alle.conf" ) > "$S2/out" 2>&1; t $(( $? != 0 )) "S2: für Andere beschreibbar → Abbruch"
+has "$S2/out" "Unsichere Einstellungsdatei" "S2: klare Meldung"
+cp "$S2/etc/gut.conf" "$S2/etc/gruppe.conf"; chmod 620 "$S2/etc/gruppe.conf"
+( conf_source_ok "$S2/etc/gruppe.conf" ) > /dev/null 2>&1; t $(( $? != 0 )) "S2: für die Gruppe beschreibbar → Abbruch"
+mkdir -p "$S2/offen"; chmod 777 "$S2/offen"; cp "$S2/etc/gut.conf" "$S2/offen/x.conf"; chmod 600 "$S2/offen/x.conf"
+( conf_source_ok "$S2/offen/x.conf" ) > /dev/null 2>&1; t $(( $? != 0 )) "S2: Ordner für Andere beschreibbar (Datei austauschbar) → Abbruch"
+ln -s "$S2/etc/alle.conf" "$S2/etc/link.conf"
+( conf_source_ok "$S2/etc/link.conf" ) > /dev/null 2>&1; t $(( $? != 0 )) "S2: Verknüpfung auf unsichere Datei → Abbruch"
+ln -s "$S2/offen/x.conf" "$S2/etc/link2.conf"
+( conf_source_ok "$S2/etc/link2.conf" ) > /dev/null 2>&1; t $(( $? != 0 )) "S2: Verknüpfung in unsicheren Ordner → Abbruch"
+if [ "$(id -u)" = 0 ] && id nobody >/dev/null 2>&1; then
+    cp "$S2/etc/gut.conf" "$S2/etc/fremd.conf"; chown nobody "$S2/etc/fremd.conf"; chmod 600 "$S2/etc/fremd.conf"
+    ( conf_source_ok "$S2/etc/fremd.conf" ) > /dev/null 2>&1; t $(( $? != 0 )) "S2: Datei gehört einem anderen Benutzer → Abbruch"
+fi
+# load_conf: unsichere setup.conf wird NICHT ausgeführt
+eval "$(root_func load_conf)"
+CONF_DIR=$S2/cd; CONF=$CONF_DIR/setup.conf; SECRETS=$CONF_DIR/secrets.env; mkdir -p "$CONF_DIR"; chmod 750 "$CONF_DIR"
+printf "DOMAIN='example.org'\ntouch %s\n" "$S2/ausgefuehrt" > "$CONF"; chmod 666 "$CONF"
+( load_conf ) > "$S2/out" 2>&1; t $(( $? != 0 )) "S2: load_conf bricht bei unsicherer setup.conf ab"
+[ ! -e "$S2/ausgefuehrt" ]; tz $? "S2: Inhalt der unsicheren setup.conf wurde nicht ausgeführt"
+chmod 600 "$CONF"; printf "DOMAIN='example.org'\n" > "$CONF"; printf "DB_PASS='x'\n" > "$SECRETS"; chmod 600 "$SECRETS"
+( load_conf; [ "$DOMAIN" = example.org ] && [ "$DB_PASS" = x ] ) > /dev/null 2>&1; tz $? "S2: sichere Dateien werden wie bisher geladen"
+# jede Stelle, die eine Einstellungsdatei als Bash lädt, prüft sie vorher (Ausnahmen: siehe Liste – erzeugte Programme in gn-cron, Pelican)
+grep -nE '(^|[;{(&|]\s*|then\s+|&&\s*)(\.|source)\s+"?\$' "$HERE/../../server/ghostnode-root.sh" "$HERE"/../../server/module/*.sh \
+    | grep -v 'GN_MOD_DIR' | grep -v 'conf_source_ok' | grep -vE '/(23-cron)\.sh:' | sed 's#^.*/server/##' > "$S2/ungeprueft" || true
+grep -v '^module/30-pelican.sh:' "$S2/ungeprueft" > "$S2/ungeprueft2" || true
+[ ! -s "$S2/ungeprueft2" ]; tz $? "S2: keine ungeprüfte Einstellungsdatei mehr: $(head -c 400 "$S2/ungeprueft2")"
+
 echo "kern_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

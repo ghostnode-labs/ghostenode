@@ -29,7 +29,7 @@ MAIL_PROBE_HOST=gmail-smtp-in.l.google.com          # nur Verbindungstest Port 2
 mail_domain_ok() { [[ "${1:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] && [ "${#1}" -le 200 ]; }
 mail_load() {
     pf_load   # PF_DOMAIN (u<ID>@post.…) wird in DKIM/DNS/Status mitbenutzt – ohne das „PF_DOMAIN: unbound variable“
-    if [ -f "$MAIL_CONF" ]; then . "$MAIL_CONF"; fi
+    if [ -f "$MAIL_CONF" ] && conf_source_ok "$MAIL_CONF"; then . "$MAIL_CONF"; fi
     MAIL_ON=${MAIL_ON:-0}; MAIL_DOMAIN=${MAIL_DOMAIN:-${DOMAIN:-example.org}}; MAIL_RELAY=${MAIL_RELAY:-auto}
     MAIL_RBL=${MAIL_RBL:-0}; MAIL_VIRUS=${MAIL_VIRUS:-0}; MAIL_IPV6=${MAIL_IPV6:-0}
     MAIL_HOST=mail.$MAIL_DOMAIN; MAIL_DKIM_KEY=$MAIL_DKIM_DIR/$MAIL_DOMAIN.$MAIL_DKIM_SELECTOR.key
