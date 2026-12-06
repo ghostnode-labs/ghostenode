@@ -5,6 +5,23 @@ ROOT_SCRIPT = "@ROOT_SCRIPT@"
 APP_GROUP = "@APP_USER@"
 import json, os, re, sys, time, shutil, subprocess, glob, fcntl, grp, socket, hmac, hashlib, base64, struct, stat, ipaddress, tempfile
 S = '/var/lib/ghostnode'; REQ = S + '/requests'; RES = S + '/results'
+def path_trusted(p, kind='file', root_group_w=False):
+    # S2: → (True|False, Grund). Gleiche Regel wie conf_source_ok in ghostnode-root.sh: Datei (bzw. Ordner), ihr Ordner, das Link-Ziel und
+    # dessen Ordner gehören root (oder dem ausführenden Benutzer) und sind weder für Gruppe noch für Andere beschreibbar – sonst könnte ein
+    # anderer Benutzer bestimmen, was der Agent als root ausführt oder wem er vertraut. root_group_w: Gruppen-Schreibrecht nur für die
+    # Gruppe root erlaubt (wie gn_modul_ok für den Checkout des Root-Scripts).
+    try:
+        r = os.path.realpath(p)
+        for x in (p, os.path.dirname(p) or '.', r, os.path.dirname(r)):
+            st = os.stat(x)
+            if st.st_uid not in (0, os.geteuid()) or st.st_mode & 0o002 or (st.st_mode & 0o020 and not (root_group_w and st.st_gid == 0)):
+                return False, '%s ist unsicher (%s gehört uid %d, Rechte %o) – nur root darf ändern: chown root:root %s; chmod go-w %s' % (p, x, st.st_uid, st.st_mode & 0o7777, x, x)
+        if not (stat.S_ISDIR if kind == 'dir' else stat.S_ISREG)(os.stat(r).st_mode): return False, '%s ist kein%s' % (p, ' Ordner' if kind == 'dir' else 'e normale Datei')
+    except OSError as e: return False, '%s nicht prüfbar (%s)' % (p, e.strerror or e)
+    return True, ''
+def root_script_ok():
+    # S2: der Agent führt ROOT_SCRIPT als root aus (Aufträge, Hintergrund-Läufe) – nur, wenn niemand außer root es ändern kann
+    return path_trusted(ROOT_SCRIPT, 'file', True)
 # 9.4: Aufträge, die den Server verändern, brauchen zusätzlich einen Server-Code (TOTP, RFC 6238) aus einem Schlüssel, den nur root
 # lesen kann (/etc/ghostnode/agent-otp.key, eingerichtet mit „ghostnode agent-2fa“). Wer nur als Web-Benutzer Dateien schreiben
 # kann, kommt damit nicht an root. Ohne eingerichteten Schlüssel werden diese Aufträge abgelehnt.
@@ -16,6 +33,8 @@ def superuser_ok(by):
     try: st = os.stat(SUPERUSERS)
     except FileNotFoundError: return False, 'Noch kein Superuser eingetragen – auf dem Server: ghostnode superuser @' + by
     if st.st_uid != 0 or st.st_mode & 0o022: return False, 'Superuser-Liste hat falsche Rechte (nur root darf schreiben).'
+    ok, why = path_trusted(SUPERUSERS)   # S2: auch Ordner und Link-Ziel – sonst ließe sich die Liste austauschen
+    if not ok: return False, 'Superuser-Liste: ' + why
     names = {l.strip().lstrip('@').lower() for l in open(SUPERUSERS) if l.strip() and not l.lstrip().startswith('#')}
     return (True, '') if by.strip().lower() in names else (False, 'Nur Superuser dürfen Server-Aufträge geben – auf dem Server: ghostnode superuser ' + by)
 PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}   # lesen/sichern/prüfen (Webseite: SV_PLAIN – ohne Zusatz-Bestätigung)
@@ -64,6 +83,8 @@ def approvers():
     try: st = os.lstat(APPROVERS)
     except FileNotFoundError: return 'aus', {}
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o077: return 'fehler', 'Freigabe-Ordner %s hat falsche Rechte (nur root, 0700).' % APPROVERS
+    ok, why = path_trusted(APPROVERS, 'dir')   # S2: auch der übergeordnete Ordner (sonst ließe sich der ganze Freigabe-Ordner austauschen)
+    if not ok: return 'fehler', 'Freigabe-Ordner: ' + why
     keys = {}
     for n in sorted(os.listdir(APPROVERS)):
         m = re.fullmatch(r'([0-9a-f]{64})\.pem', n)
@@ -142,6 +163,8 @@ def otp_check(code):
     try: st = os.stat(OTP_KEY)
     except FileNotFoundError: return True, ''   # ohne Schlüssel keine Prüfung – admin_ok() lässt Nicht-Superuser ohne Schlüssel gar nicht erst zu
     if st.st_uid != 0 or st.st_mode & 0o077: return False, 'Schlüssel für den Server-Code hat falsche Rechte (nur root, 0600).'
+    ok, why = path_trusted(OTP_KEY)   # S2: auch Ordner und Link-Ziel
+    if not ok: return False, 'Schlüssel für den Server-Code: ' + why
     if not re.fullmatch(r'[0-9]{6}', code or ''): return False, 'Server-Code fehlt.'
     try:
         raw = open(OTP_KEY).read().strip().upper().replace(' ', '')
@@ -289,7 +312,7 @@ SEAL_KEY = '/etc/ghostnode/agent-seal.key'
 def seal_key_ok():
     try: st = os.lstat(SEAL_KEY)
     except OSError: return False
-    return stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o077
+    return stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o077 and path_trusted(SEAL_KEY)[0]   # S2: auch der Ordner
 def seal_pub():
     if not os.path.lexists(SEAL_KEY):
         tmp = SEAL_KEY + '.tmp'; old = os.umask(0o077)
@@ -325,6 +348,7 @@ BACKUP_CONF = '/etc/ghostnode/backup.conf'; BACKUP_VERIFY = S + '/backup-verify.
 def backup_plan():
     # → (Tage, Cron-Zeit) aus backup.conf – gleiche Grenzen wie bk_days_ok/bk_time_ok im Root-Script
     keep, sched = BACKUP_KEEP_DAYS, BACKUP_SCHEDULE
+    if os.path.lexists(BACKUP_CONF) and not path_trusted(BACKUP_CONF)[0]: return keep, sched   # S2: unsicher → Vorgaben (wie ghostnode-backup)
     try:
         for l in open(BACKUP_CONF).read(4096).splitlines():
             m = re.fullmatch(r"BACKUP_KEEP_DAYS='([1-9][0-9]{0,2})'", l)
@@ -1083,7 +1107,8 @@ def requests():
         else: log('abgelehnt (unbekannt) %s von %s' % (act, by)); continue
         res = RES + '/' + rid + '.json'
         appr = r.get('approval') if 'approval' in r else None   # 🔐 Freigabe aus der Admin-App (prüft job_allowed/approval_check selbst)
-        ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid)   # Superuser frei (kritisch ggf. mit Freigabe), sonst Freigabe oder Server-Code
+        rs_ok, rs_why = root_script_ok() if ROOT_SCRIPT in cmd else (True, '')   # S2: unsicheres Root-Script → ablehnen, bevor Code/Freigabe verbraucht wird
+        ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid) if rs_ok else (False, 'Root-Script: ' + rs_why, '')   # Superuser frei (kritisch ggf. mit Freigabe), sonst Freigabe oder Server-Code
         if fgnote: log('Freigabe ok %s von %s: %s' % (act, by, fgnote))
         if not ok:
             log('abgelehnt %s von %s: %s' % (act, by, why))
@@ -1125,6 +1150,11 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--ssh-password': sys.exit(ssh_password(sys.argv[2]))
     try: status()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + repr(e) + '\n')
+    rs_ok, rs_why = root_script_ok()
+    if not rs_ok:   # S2: keine Hintergrund-Läufe mit unsicherem Root-Script; Aufträge damit lehnt requests() mit Grund ab (sichtbar im Admin-Panel)
+        log('Root-Script unsicher – Hintergrund-Läufe und Aufträge damit gesperrt: ' + rs_why)
+        open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'root-script: ' + rs_why + '\n')
+        requests(); sys.exit(1)
     try: sso_admin_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'sso: ' + repr(e) + '\n')
     try: fw_tick()

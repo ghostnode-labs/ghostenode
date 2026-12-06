@@ -61,7 +61,7 @@ cat > "$T/agent_su.py" <<'PYT'
 import sys, json, importlib.util, os, base64, time, glob
 T, AG = sys.argv[1:3]
 spec = importlib.util.spec_from_file_location('agent', T + '/agent.py'); a = importlib.util.module_from_spec(spec)
-sys.argv = ['agent']; spec.loader.exec_module(a)
+sys.argv = ['agent']; spec.loader.exec_module(a); a.root_script_ok = lambda: (True, '')   # S2: Testpfad /x ist kein echtes Root-Script (eigener Test: libexec_trust_root_test.sh)
 a.REQ = AG + '/req'; a.RES = AG + '/res'; a.SUPERUSERS = AG + '/superusers'; a.OTP_KEY = AG + '/otp.key'; a.OTP_LAST = AG + '/otp.last'; a.LOG = AG + '/agent.log'
 open(a.SUPERUSERS, 'w').write('# Liste\n@besitzerin\nAnna\n'); os.chmod(a.SUPERUSERS, 0o644)
 def sa(act, arg):

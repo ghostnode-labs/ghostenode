@@ -78,7 +78,7 @@ setup_cron() {
     [ -s "$BACKUP_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen (Anleitung: server/SECURITY.md)."
     ok "Übersicht: $0 crons · Protokoll: /var/log/ghostnode-cron.log"
 }
-run_backup() {   # run_backup → Rückgabe von ghostnode-backup (0 ok, 3 nur Spiegel fehlgeschlagen); letzte Zeilen (Geheimnisse maskiert) in GN_BACKUP_OUT
+run_backup() {   # run_backup → Rückgabe von ghostnode-backup (0 ok, 3 nur Spiegel fehlgeschlagen, 4 unsichere Datei ausgelassen – Aufrufer brechen ab); letzte Zeilen (Geheimnisse maskiert) in GN_BACKUP_OUT
     local out rc=0
     out=$("${1:-/usr/local/sbin/ghostnode-backup}" 2>&1) || rc=$?
     GN_BACKUP_OUT=$(printf '%s\n' "$out" | tail -n 5 | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig")

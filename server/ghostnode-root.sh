@@ -690,6 +690,7 @@ case "$CMD" in
             [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
             case $brc in 0) ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
                 3) warn "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)) – nur der Spiegel in die alte MySQL ist fehlgeschlagen." ;;
+                4) die "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)), aber unvollständig – unsichere Datei(en) ausgelassen (Grund oben). Rechte korrigieren, dann erneut: ghostnode backup" ;;
                 *) die "Backup fehlgeschlagen (Code $brc) – Grund steht oben." ;; esac ;;
     scriptload) self_update scriptload; scripts_sync ;;
     scripts) cmd_scripts ;;
