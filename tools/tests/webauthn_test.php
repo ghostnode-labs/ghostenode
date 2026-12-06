@@ -22,7 +22,7 @@ require_once __DIR__ . '/_csrf.php';
 session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start();   // CLI: Sitzung vor jeder Ausgabe
 
 $fails = 0; $n = 0;
-function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function t(bool $ok, string $name): void { global $fails, $n, $lastHttp; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) { $fails++; if (!empty($lastHttp)) echo "     (letzte HTTP-Antwort: " . $lastHttp . ")\n"; } }
 function err(callable $f, string $rx = ''): bool { try { $f(); } catch (Throwable $e) { return $rx === '' || (bool)preg_match($rx, $e->getMessage()); } return false; }
 $engine = db_is_mysql() ? 'MySQL' : 'SQLite';
 $db = site_db();
@@ -379,6 +379,7 @@ function req(string $path, string $jar = '', $post = null, array $hdr = [], bool
     if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => is_array($post) ? http_build_query($post) : $post]);
     if ($jar !== '') curl_setopt_array($ch, [CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
     $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
+    $GLOBALS['lastHttp'] = $path . ' → ' . $code . ' ' . mb_substr(preg_replace('/\s+/', ' ', substr($r, $hs)), 0, 300);   // nur zur Fehlersuche bei FAIL
     return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs), 'json' => json_decode(substr($r, $hs), true)];
 }
 $wa = function (string $a, array $body, string $jar, array $extra = []) use ($HO) {

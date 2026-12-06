@@ -16,9 +16,21 @@ function crypto_key(string $name): string {
         $k = base64_decode(secure_load($file, [])['key'] ?? '');
         if (strlen($k) === 32) return $cache[$name] = $k;
     }
-    $key = random_bytes(32);
-    secure_save($dir . '/.' . $name . '_key_' . bin2hex(random_bytes(6)) . '.php', ['key' => base64_encode($key)]);
-    return $cache[$name] = $key;
+    // Anlegen unter Sperre: gleichzeitige Erstzugriffe (mehrere Worker/Prozesse) dürfen nicht je einen eigenen Schlüssel erzeugen
+    $lock = @fopen($dir . '/.keys.lock', 'c');
+    if ($lock) flock($lock, LOCK_EX);
+    try {
+        $file = (glob($dir . '/.' . $name . '_key_*.php') ?: [])[0] ?? null;
+        if ($file) {
+            $k = base64_decode(secure_load($file, [])['key'] ?? '');
+            if (strlen($k) === 32) return $cache[$name] = $k;
+        }
+        $key = random_bytes(32);
+        secure_save($dir . '/.' . $name . '_key_' . bin2hex(random_bytes(6)) . '.php', ['key' => base64_encode($key)]);
+        return $cache[$name] = $key;
+    } finally {
+        if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
+    }
 }
 
 function crypto_encrypt(string $name, $data): string {
