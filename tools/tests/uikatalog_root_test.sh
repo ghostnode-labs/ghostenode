@@ -96,7 +96,7 @@ src = open(sys.argv[2], encoding='utf-8').read()
 login = open(sys.argv[3], encoding='utf-8').read()
 lines = src.split('\n')
 # Haupt-Verteilung: vom „case "$CMD" in“ nach ver_overrides_load bis zum letzten esac, plus die frühen Einzeiler (Wächter, UI)
-start = max(i for i, l in enumerate(lines) if l.startswith('ver_overrides_load'))
+start = max(i for i, l in enumerate(lines) if l.startswith('ver_overrides_load') and not l.startswith('ver_overrides_load()'))   # Aufruf vor der Verteilung, nicht die Definition (Modul 53)
 main = lines[start + 1:]
 early = [l for l in lines if l.startswith('case "$CMD" in ') and ('cmd_waechter' in l or 'cmd_ui' in l)]
 def labels_of(line):

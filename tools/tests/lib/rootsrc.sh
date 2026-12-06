@@ -31,7 +31,7 @@ root_block() {
 root_func() {
     root_src | awk -v n="$1" 'index($0, n "() {") == 1 { on = 1 } on { print } on && $0 == "}" { on = 0 }'
 }
-root_grep() { root_src | grep "$@"; }
+root_grep() { grep "$@" <(root_src); }   # kein Pipe: „grep -q“ hört früh auf, „cat“ bekäme SIGPIPE und „pipefail“ meldete einen Fehler
 root_src_file() {
     if [ -z "${_RS_FILE:-}" ] || [ ! -f "$_RS_FILE" ]; then
         if [ -n "${T:-}" ] && [ -d "$T" ]; then _RS_FILE=$T/.rootsrc.all   # Wegwerf-Ordner des Tests räumt auf
