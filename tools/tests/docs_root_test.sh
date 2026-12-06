@@ -339,7 +339,7 @@ is "$DOCS_APPS_OFF" "poll,whiteboard" "einstellungen: Apps in docs.conf (kanonis
 grep -q 'defaultStorageLimit: 786432000' <(docs_config_js) && grep -q "gnAppsOff = 'poll,whiteboard'" "$C/application_config.js"; t $(( $? == 0 )) "einstellungen: config.js (Speicher) und application_config.js (Apps) umgesetzt"
 has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "einstellungen: Dienst neu gestartet"
 ( ARGS=(status); cmd_docs ) > "$T/st.out" 2>&1; grep -q "Apps ausgeblendet: poll,whiteboard" "$T/st.out"; t $(( $? == 0 )) "status zeigt Vorgaben"
-( ARGS=(einstellungen); cmd_docs ) 2>&1 | grep -q '750 MB'; t $(( $? == 0 )) "einstellungen ohne Wert zeigt den Stand"
+( ARGS=(einstellungen); cmd_docs ) > "$T/es.out" 2>&1; grep -q '750 MB' "$T/es.out"; t $(( $? == 0 )) "einstellungen ohne Wert zeigt den Stand"
 for v in 'speicher=0' 'speicher=5;rm' 'speicher=99999999' 'apps-aus=drive' 'apps-aus=kanban,$(id)' 'apps-aus=x y' 'unfug=1' 'speicher=750x'; do ( ARGS=(einstellungen "$v"); cmd_docs ) >/dev/null 2>&1 && { t 0 "einstellungen: böser Wert angenommen: $v"; continue; }; t 1 x; done
 docs_load; is "$DOCS_QUOTA_MB/$DOCS_APPS_OFF" "750/poll,whiteboard" "einstellungen: nach bösen Werten nichts verändert"
 ( ARGS=(einstellungen apps-aus=keine); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_APPS_OFF" "" "einstellungen apps-aus=keine"
