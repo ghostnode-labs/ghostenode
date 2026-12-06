@@ -99,6 +99,9 @@ docs_config_js() {
     echo "    blobPath: '$DOCS_DATA/blob',"
     echo "    blobStagingPath: '$DOCS_DATA/data/blobstage',"
     echo "    decreePath: '$DOCS_DATA/data/decrees',"
+    echo "    logoPath: '$DOCS_DATA/data/logo',"
+    echo "    challengePath: '$DOCS_DATA/data/challenges',   // Anmelde-Challenges (sonst relativ ./data/… im schreibgeschützten Code-Ordner → Anmeldung scheitert)"
+    echo "    basePath: '$DOCS_DATA/data/',"
     echo "    logPath: '$DOCS_DATA/data/logs',"
     echo "    logToStdout: false,"
     echo "    logLevel: 'info',"
@@ -606,6 +609,11 @@ cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota �
         office) docs_office_cmd "${pos[1]:-status}" ;;
         sso|anmeldung) docs_sso_cmd "${pos[1]:-status}" ;;
         logs|log) docs_installed || die "Nicht eingerichtet."; journalctl -u "$DOCS_UNIT" -n 60 --no-pager 2>/dev/null | sed -E "s/(gns_)[0-9a-f]{6,}/\1•••/g" || true
+            if [ -d "$DOCS_DATA/data/logs" ]; then   # CryptPads eigenes Protokoll: nur Fehler/Warnungen, Geheimnisse (lange Base64-Werte) geschwärzt
+                echo "── CryptPad: Fehler und Warnungen ($DOCS_DATA/data/logs)"
+                find "$DOCS_DATA/data/logs" -type f -mtime -2 -print0 2>/dev/null | xargs -0 -r cat 2>/dev/null | grep -E '^\["(ERROR|WARN)' | sort -t'"' -k4 | tail -n 30 \
+                    | sed -E 's/[A-Za-z0-9+\/_-]{32,}={0,2}/•••/g' || true
+            fi
             [ -f "$DOCS_LOG" ] && { echo "── $DOCS_LOG"; tail -n 30 "$DOCS_LOG"; } ;;
         *) die "Aufruf: ghostnode docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|office an|aus|sso nur|offen|logs]" ;;
     esac

@@ -103,6 +103,8 @@ is "$DOCS_HOST/$DOCS_SANDBOX" "docs.example.org/docs-sandbox.example.org" "Vorga
 C=$(docs_config_js); I=$(docs_infra_js)
 grep -q "filePath: '$DOCS_DATA/datastore/'," <<<"$C" && grep -q "blobPath: '$DOCS_DATA/blob'," <<<"$C" && grep -q "blockPath: '$DOCS_DATA/block'," <<<"$C" && grep -q "decreePath: '$DOCS_DATA/data/decrees'," <<<"$C"
 t $(( $? == 0 )) "config.js: alle Daten unter $DOCS_DATA"
+grep -q "challengePath: '$DOCS_DATA/data/challenges'," <<<"$C" && grep -q "logoPath: '$DOCS_DATA/data/logo'," <<<"$C" && grep -q "basePath: '$DOCS_DATA/data/'," <<<"$C"
+t $(( $? == 0 )) "config.js: Anmelde-Challenges, Logo und Basis im Datenordner (nie relativ im schreibgeschützten Code-Ordner)"
 is "$(grep -cE "Path: '" <<<"$C")" "$(grep -cE "Path: '$DOCS_DATA/" <<<"$C")" "config.js: kein Datenpfad außerhalb des Datenordners"
 grep -q "defaultStorageLimit: $((500 * 1024 * 1024))," <<<"$C" && grep -q "maxUploadSize: $((50 * 1024 * 1024))," <<<"$C"; t $(( $? == 0 )) "config.js: Speicher je Konto 500 MB, größte Datei 50 MB (Vorgabe)"
 grep -q 'blockDailyCheck: true,' <<<"$C" && grep -q 'logIP: false,' <<<"$C" && grep -q "clientRoot: '$DOCS_DIR'," <<<"$C"; t $(( $? == 0 )) "config.js: keine tägliche Meldung nach außen, keine IP-Protokolle, Code-Ordner"
