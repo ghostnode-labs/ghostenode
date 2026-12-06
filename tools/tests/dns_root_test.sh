@@ -309,8 +309,8 @@ RCODE[203.0.113.10]=REFUSED; RCODE[198.51.100.20]=REFUSED
 : > "$OUT"; FAILS=0; run pruefen gn.example; is "$?" "0" "pruefen: alles in Ordnung → Rückgabe 0 $(grep -E 'FAIL|DIE' "$OUT" | head -3)"
 has "$OUT" 'OK ns2 \(198\.51\.100\.20\): Serial 2026120503 – gleich' && has "$OUT" 'OK Rekursion aus auf 203\.0\.113\.10' && has "$OUT" 'OK Delegation bei example' && has "$OUT" 'OK Glue ns1\.gn\.example → 203\.0\.113\.10' && has "$OUT" 'OK DNSSEC-Kette'
 t $(( $? == 0 )) "pruefen: Serial gleich, Rekursion aus, Delegation, Glue, DNSSEC-Kette"
-grep -q 'Nameserver/Glue (Host-Objekt) anlegen: ns1.gn.example → 203.0.113.10 und 2001:db8::10' "$DNS_STATE/check-gn.example.tsv" && grep -q '^step	.*umstellen' "$DNS_STATE/check-gn.example.tsv"
-t $(( $? == 0 )) "pruefen: Schritte beim Registrar (Glue mit IPs, dann NS umstellen) – auch für die Zentrale"
+grep -q '^ok	Beim Registrar ist alles erledigt' "$DNS_STATE/check-gn.example.tsv" && ! grep -q '^step' "$DNS_STATE/check-gn.example.tsv"
+t $(( $? == 0 )) "pruefen: Delegation + Glue stimmen → „beim Registrar alles erledigt“, keine Schritte mehr"
 RCODE[198.51.100.20]=NOERROR; ans 198.51.100.20 gn.example SOA "gn.example. 3600 IN SOA ns1.gn.example. hostmaster.gn.example. 2026120502 3600 900 1209600 300"
 : > "$OUT"; run pruefen gn.example; is "$?" "1" "pruefen: offener Resolver → Fehler"
 has "$OUT" 'FAIL 198\.51\.100\.20 beantwortet fremde Namen \(NOERROR\) – offener Resolver' && has "$OUT" 'WARN ns2 .*Serial 2026120502 ≠ 2026120503'; t $(( $? == 0 )) "pruefen: Rekursion an + Serial ungleich erkannt"
@@ -383,6 +383,14 @@ grep -q '^step	.*Nameserver der Domain auf ns1\.gn\.example, ns2\.gn\.example, n
   && grep -q '^step	.*Glue (Host-Objekt) anlegen: ns3\.gn\.example → 192\.0\.2\.99' "$C" && ! grep -q 'Glue.*hoster\|A-Eintrag.*hoster' "$C" \
   && grep -q '^step	.*Beim Anbieter von ns2\.hoster\.example, ns3\.gn\.example die Zone gn\.example als Sekundär eintragen lassen (Master 203\.0\.113\.10' "$C"
 t $(( $? == 0 )) "pruefen: Registrar-Schritte mit allen NS-Namen, Glue nur für eigene Namen, Hinweis an den Anbieter"
+grep -q 'Nameserver/Glue (Host-Objekt) anlegen: ns1.gn.example → 203.0.113.10 und 2001:db8::10' "$C"; t $(( $? == 0 )) "pruefen: Delegation noch alt → Glue-Schritt mit IPv4 und IPv6"
+# dieser Server ohne IPv6: IPv6-Adressen der externen nicht fragen (sonst falsches „keine Antwort“), Hinweis statt Fehler
+cp -p "$DNS_CONF" "$T/dns.conf.vor-v6"; ( dns_load; DNS_IP6=""; dns_save )
+ip() { return 1; }
+: > "$OUT"; : > "$KDIG_LOG"; run pruefen gn.example
+! grep -q '^2001:db8::53 ' "$KDIG_LOG" && ! has "$OUT" '2001:db8::53\): ' && grep -q '^info	IPv6 der externen Nameserver nicht geprüft – dieser Server hat selbst kein IPv6 (übersprungen: 2001:db8::53' "$C" && has "$OUT" '^OK extern ns1\.hoster\.example \(192\.0\.2\.53\)'
+t $(( $? == 0 )) "pruefen ohne eigenes IPv6: IPv6 der externen übersprungen (Hinweis), IPv4 weiter geprüft"
+unset -f ip; cp -p "$T/dns.conf.vor-v6" "$DNS_CONF"
 has "$OUT" '^WARN Delegation bei example zeigt noch auf: ns1\.gn\.example,ns2\.gn\.example'; t $(( $? == 0 )) "pruefen: Delegation mit dem vollen NS-Satz verglichen"
 run status; grep -q 'Extern:     ns1.hoster.example (192.0.2.53,2001:db8::53, TSIG), ns2.hoster.example (198.51.100.53, nur IP)' "$T/screen.txt" \
   && grep -q 'gn.example: Serial 2026120503 · ns2: [0-9]* · ns1.hoster.example: 2026120503 ✔ · ns2.hoster.example: lehnt ab (REFUSED) · ns3.gn.example: keine Antwort' "$T/screen.txt"

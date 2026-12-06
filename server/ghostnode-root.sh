@@ -15998,7 +15998,7 @@ dns_ext_soa() {   # dns_ext_soa IP DOMAIN → „SERIAL“ | „lehnt ab (RCODE)
 dns_soa_serial() { dns_kdig "@$1" +norec +short +timeout=3 +retry=1 "$2" SOA 2>/dev/null | awk 'NF>=7 {print $3; exit}'; }
 dns_rcode() { dns_kdig "@$1" +timeout=3 +retry=1 "$2" "${3:-A}" 2>/dev/null | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -1; }
 dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (für die Zentrale)
-    local d=$1 s1 s2 p parent pns auth glue ds want out f n en eips exfr em r xbad="" own2=0
+    local d=$1 s1 s2 p parent pns auth glue ds want out f n en eips exfr em r xbad="" own2=0 have6=1 skip6="" reg_ok=1
     dns_need_primary
     dns_own_ns2 && own2=1
     dns_domain_ok "$d" || die "Aufruf: ghostnode dns pruefen DOMAIN"
@@ -16015,8 +16015,11 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
     elif [ "$s1" = "$s2" ]; then dns_r ok "ns2 ($DNS_PEER_IP): Serial $s2 – gleich"
     else dns_r warn "ns2 ($DNS_PEER_IP): Serial $s2 ≠ $s1 – Übertragung läuft noch oder hängt (Protokoll: journalctl -u knot)."; fi
     # externe Sekundär-Nameserver: jede Adresse direkt fragen (SOA-Serial gleich? Zone dort eingerichtet?)
+    # Hat dieser Server selbst kein IPv6, sind deren IPv6-Adressen von hier nicht erreichbar – überspringen statt „keine Antwort“
+    [ -n "$DNS_IP6" ] || ip -6 route get 2001:4860:4860::8888 >/dev/null 2>&1 || have6=0
     while IFS=$'\t' read -r en eips exfr em; do
         for p in ${eips//,/ }; do
+            if [ "$have6" = 0 ] && [[ "$p" == *:* ]]; then skip6="$skip6 $p"; continue; fi
             r=$(dns_ext_soa "$p" "$d")
             case "$r" in
                 "keine Antwort") dns_r bad "extern $en ($p): keine Antwort für $d (Port 53 beim Anbieter? Adresse richtig?)"; xbad="$xbad $en" ;;
@@ -16026,6 +16029,7 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
             esac
         done
     done < <(dns_ext_lines)
+    [ -z "$skip6" ] || dns_r info "IPv6 der externen Nameserver nicht geprüft – dieser Server hat selbst kein IPv6 (übersprungen:$skip6)."
     for p in "$DNS_IP4" ${DNS_PEER_IP:+"$DNS_PEER_IP"}; do
         n=$(dns_rcode "$p" "gn-rekursionstest.example.net" A)
         case "$n" in REFUSED|NOTAUTH) dns_r ok "Rekursion aus auf $p (fremde Namen: $n)" ;; '') dns_r warn "Rekursionstest auf $p: keine Antwort" ;; *) dns_r bad "$p beantwortet fremde Namen ($n) – offener Resolver!" ;; esac
@@ -16034,29 +16038,32 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
     parent=${d#*.}
     pns=$(dns_kdig +short +timeout=3 +retry=1 "$parent" NS 2>/dev/null | head -1 | sed 's/\.$//')
     want=$(dns_ns_set | sort)
-    if [ -z "$pns" ]; then dns_r warn "Eltern-Zone $parent nicht erreichbar – Delegation nicht geprüft."
+    if [ -z "$pns" ]; then reg_ok=0; dns_r warn "Eltern-Zone $parent nicht erreichbar – Delegation nicht geprüft."
     else
         auth=$(dns_kdig "@$pns" +norec +timeout=3 +retry=1 +noall +authority +additional "$d" NS 2>/dev/null || true)
         n=$(awk -v z="$d." 'tolower($1)==z && $4=="NS" {print tolower($5)}' <<<"$auth" | sed 's/\.$//' | sort -u)
         if [ "$n" = "$want" ]; then dns_r ok "Delegation bei $parent: $(dns_ns_set | paste -sd, - | sed 's/,/, /g')"
-        elif [ -z "$n" ]; then dns_r warn "Delegation bei $parent: keine NS gefunden"
-        else dns_r warn "Delegation bei $parent zeigt noch auf: $(printf '%s' "$n" | paste -sd, -)"; fi
+        elif [ -z "$n" ]; then reg_ok=0; dns_r warn "Delegation bei $parent: keine NS gefunden"
+        else reg_ok=0; dns_r warn "Delegation bei $parent zeigt noch auf: $(printf '%s' "$n" | paste -sd, -)"; fi
         for p in "$DNS_NS1:$DNS_IP4" $([ "$own2" = 1 ] && printf '%s' "$DNS_NS2:${DNS_PEER_IP:-}") $(dns_ext_lines | awk -F'\t' '{split($2, a, ","); print $1 ":" a[1]}'); do
             [[ "${p%%:*}" == *".$d" ]] || continue   # Glue nur für Namen in dieser Domain (nie für Namen des Anbieters, z. B. ns1.mc-host24.de)
             glue=$(awk -v h="${p%%:*}." 'tolower($1)==h && $4=="A" {print $5}' <<<"$auth" | head -1)
-            if [ -z "$glue" ]; then dns_r warn "Glue für ${p%%:*} fehlt bei $parent (beim Registrar Nameserver/Glue anlegen: ${p#*:})"
+            if [ -z "$glue" ]; then reg_ok=0; dns_r warn "Glue für ${p%%:*} fehlt bei $parent (beim Registrar Nameserver/Glue anlegen: ${p#*:})"
             elif [ "$glue" = "${p#*:}" ]; then dns_r ok "Glue ${p%%:*} → $glue"
-            else dns_r bad "Glue ${p%%:*} → $glue, erwartet ${p#*:}"; fi
+            else reg_ok=0; dns_r bad "Glue ${p%%:*} → $glue, erwartet ${p#*:}"; fi
         done
         ds=$(dns_kdig "@$pns" +norec +short +timeout=3 +retry=1 "$d" DS 2>/dev/null || true)
         if dns_dnssec_on "$d"; then
             want=$(dns_ds "$d" | awk '{print $(NF-3)}' | head -1)
-            if [ -z "$ds" ]; then dns_r warn "DNSSEC an, aber noch kein DS bei $parent (ghostnode dns dnssec status $d zeigt den Eintrag)."
+            if [ -z "$ds" ]; then reg_ok=0; dns_r warn "DNSSEC an, aber noch kein DS bei $parent (ghostnode dns dnssec status $d zeigt den Eintrag)."
             elif grep -q "^$want " <<<"$ds"; then dns_r ok "DNSSEC-Kette: DS bei $parent passt (Schlüssel $want)"
-            else dns_r bad "DS bei $parent passt nicht zum Schlüssel hier ($want) – Domain wird für prüfende Resolver ungültig!"; fi
-        elif [ -n "$ds" ]; then dns_r bad "Bei $parent steht ein DS-Eintrag, die Zone hier ist aber unsigniert – vor dem Umstellen DS beim Registrar löschen (oder: ghostnode dns dnssec an $d)."
+            else reg_ok=0; dns_r bad "DS bei $parent passt nicht zum Schlüssel hier ($want) – Domain wird für prüfende Resolver ungültig!"; fi
+        elif [ -n "$ds" ]; then reg_ok=0; dns_r bad "Bei $parent steht ein DS-Eintrag, die Zone hier ist aber unsigniert – vor dem Umstellen DS beim Registrar löschen (oder: ghostnode dns dnssec an $d)."
         else dns_r ok "DNSSEC: aus (kein DS bei $parent)"; fi
     fi
+    if [ "$reg_ok" = 1 ] && [ -z "$xbad" ]; then   # Delegation, Glue (und DS) stimmen schon – keine Schritte mehr anzeigen
+        dns_r ok "Beim Registrar ist alles erledigt – Delegation und Glue stimmen, nichts mehr zu tun."
+    else
     echo "  Schritte beim Registrar (macht GhostNode nie selbst):"
     n=0
     for f in 1 2; do
@@ -16072,6 +16079,7 @@ dns_check() {   # ghostnode dns pruefen D → Ausgabe + $DNS_STATE/check-D.tsv (
     n=$((n + 1)); dns_r step "$n. Nameserver der Domain auf $(dns_ns_set | paste -sd, - | sed 's/,/, /g') umstellen (alle anderen entfernen)."
     n=$((n + 1)); dns_r step "$n. 24–48 Stunden warten, dann erneut: ghostnode dns pruefen $d"
     dns_dnssec_on "$d" && { n=$((n + 1)); dns_r step "$n. Erst danach DS-Eintrag eintragen (ghostnode dns dnssec status $d)."; }
+    fi
     sed -i 's/ *$//' "$out"
     install -m 0640 "$out" "$DNS_STATE/check-$d.tsv" 2>/dev/null && chgrp "${APP_USER:-ghostnode}" "$DNS_STATE/check-$d.tsv" 2>/dev/null || true
     rm -f "$out"; unset -f dns_r
@@ -16191,7 +16199,7 @@ for f in sf:
     items = []
     for l in open(os.path.join(state, f), encoding='utf-8', errors='replace'):
         lv, _, t = l.rstrip('\n').partition('\t')
-        if lv in ('ok', 'warn', 'bad', 'step'): items.append({'level': lv, 'text': t[:300]})
+        if lv in ('ok', 'warn', 'bad', 'step', 'info'): items.append({'level': lv, 'text': t[:300]})
     checks[m.group(1)] = {'time': int(os.path.getmtime(os.path.join(state, f))), 'items': items[:40]}
 for d, z in zones.items():
     z['check'] = checks.get(d); z['preview'] = previews.pop(d, None)
