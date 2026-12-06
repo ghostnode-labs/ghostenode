@@ -5,9 +5,10 @@
 # und gn_libexec_install (server/module/23-cron.sh). Alles in einem Wegwerf-Ordner, nichts außerhalb wird angelegt; keine echten Dienste.
 #  1. Syntax: bash -n + shellcheck -S error (falls vorhanden) für die Shell-Programme, Python-Übersetzung des Agents (ohne Dateien zu schreiben).
 #  2. Platzhalter: nur die erlaubten @NAME@, je Programm; der Agent behält die Marker gn-superuser-agent.
-#  3. BEWEIS „byte-genau wie früher“: die alte setup_cron aus der Git-Geschichte (OLD_REV, Heredocs) und die neue erzeugen mit denselben
+#  3. BEWEIS „wie früher“: die alte setup_cron aus der Git-Geschichte (OLD_REV, Heredocs) und die neue erzeugen mit denselben
 #     Werten (auch mit Leerzeichen, /, &, $, \, Anführungszeichen, mehrzeiliger Cloud-Hook, ohne Webseite) dieselben Dateien (cmp) und Rechte.
-#     Zusätzlich: die alte Ausgabe mit Platzhalter-Werten ist exakt der Inhalt von server/libexec/*.
+#     Die alte Ausgabe mit Platzhalter-Werten (BASE) ist exakt server/libexec/* – bis auf die im Test wörtlich genannten S2-Änderungen
+#     (Vertrauensprüfung vor dem Laden, siehe 3b); der Einbau-Mechanismus wird mit BASE für alle Programme byte-genau geprüft (3c).
 # Aufruf: bash tools/tests/libexec_root_test.sh < /dev/null   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -103,7 +104,7 @@ EOS
         mkfn "$3"
         local fn=$T/fn.$1.sh; local -a ev=(); local l
         while IFS= read -r l; do ev+=("$l"); done < <(caseenv "$2")
-        ( cd "$T" && env -i PATH="$PATH" HOME="$T" FN="$fn" MODDIR="$ROOT_SERVER_DIR/module" "${ev[@]}" bash "$T/run.sh" "$1" "$3" > "$3.log" 2>&1 )
+        ( cd "$T" && env -i PATH="$PATH" HOME="$T" FN="$fn" MODDIR="${4:-$ROOT_SERVER_DIR/module}" "${ev[@]}" bash "$T/run.sh" "$1" "$3" > "$3.log" 2>&1 )
     }
     later() {   # spätere, gewollte Änderungen nach dem Umzug auf die alte Ausgabe anwenden – alles andere muss weiter byte-gleich sein
         [ -f "$1" ] || return 0
@@ -125,28 +126,87 @@ if s.count(o2) == 1: s = s.replace(o2, n2)
 open(p, 'w').write(s)
 PYL
     }
-    for c in "${CASES[@]}"; do
-        runcase old "$c" "$T/o$c"; ro=$?; later "$T/o$c/sbin/ghostnode-agent"; runcase new "$c" "$T/n$c"; rn=$?
-        t $(( ro == 0 && rn == 0 )) "Fall $c: alte und neue setup_cron laufen durch (alt rc=$ro: $(head -c 200 "$T/o$c.log"); neu rc=$rn: $(head -c 300 "$T/n$c.log"))"
-        n=0
-        for f in ghostnode-cron ghostnode-backup ghostnode-run ghostnode-watchdog ghostnode-agent; do
-            if [ -e "$T/o$c/sbin/$f" ] || [ -e "$T/n$c/sbin/$f" ]; then
-                cmp -s "$T/o$c/sbin/$f" "$T/n$c/sbin/$f"; t $(( $? == 0 )) "Fall $c: $f byte-gleich (alt ↔ neu)"
-                [ "$(stat -c %a "$T/o$c/sbin/$f")" = "$(stat -c %a "$T/n$c/sbin/$f")" ]; t $(( $? == 0 )) "Fall $c: $f gleiche Rechte ($(stat -c %a "$T/o$c/sbin/$f" 2>/dev/null) ↔ $(stat -c %a "$T/n$c/sbin/$f" 2>/dev/null))"
-                n=$((n + 1))
-            fi
-        done
-        [ "$c" = C ] && { [ ! -e "$T/oC/sbin/ghostnode-cron" ] && [ ! -e "$T/nC/sbin/ghostnode-cron" ]; t $(( $? == 0 )) "Fall C: ohne Webseite keine ghostnode-cron (alt wie neu)"; }
-        echo "  Fall $c: $n Dateien verglichen"
-    done
-    # alte Ausgabe mit Platzhalter-Werten == libexec-Dateien (Beleg, dass nichts außer den Platzhaltern geändert wurde)
+    # ---- 3a. Grundlage BASE = alte Heredoc-Ausgabe mit Platzhalter-Werten (+ later) – so sahen die libexec-Dateien vor S2 aus
     mkfn "$T/oS"
     ( cd "$T" && env -i PATH="$PATH" HOME="$T" FN="$T/fn.old.sh" MODDIR="$ROOT_SERVER_DIR/module" SENTINEL=1 \
         CONF_DIR=@CONF_DIR@ WEB_DIR=@WEB_DIR@ DB_ENGINE=@DB_ENGINE@ DB_NAME=@DB_NAME@ OLD_DB_MIRROR=@OLD_DB_MIRROR@ OLD_DB_NAME=@OLD_DB_NAME@ OLD_DB_HOST=@OLD_DB_HOST@ \
         BACKUP_RECIPIENTS=@BACKUP_RECIPIENTS@ BACKUP_CONF=@BACKUP_CONF@ APP_USER=@APP_USER@ FAKE_RS=@ROOT_SCRIPT@ WANT_WEB=1 HOOK=@CLOUD_BACKUP_HOOK@ \
         bash "$T/run.sh" old "$T/oS" > "$T/oS.log" 2>&1 ); rs=$?; later "$T/oS/sbin/ghostnode-agent"; t $(( rs == 0 )) "Platzhalter-Lauf der alten setup_cron $(head -c 200 "$T/oS.log")"
+    mkdir -p "$T/base/module" "$T/base/libexec"
+    for f in cron.sh backup.sh run.sh watchdog.sh agent.py; do cp "$T/oS/sbin/ghostnode-${f%.*}" "$T/base/libexec/ghostnode-$f" 2>/dev/null; done
+    # ---- 3b. Gezielter Vergleich: libexec heute == BASE bis auf die ausdrücklich genannten S2-Änderungen (Vertrauensprüfung vor dem Laden).
+    # Warum nicht mehr byte-gleich: S2 ändert vier Programme gewollt. Statt die alte Ausgabe mit Werten umzuschreiben, wird hier auf
+    # Platzhalter-Ebene zurückgerechnet: neue Prüffunktion (Block von „# S2:“ bis „}“) entfernen, geänderte Zeilen wörtlich zurücksetzen –
+    # das Ergebnis muss BASE byte-genau sein. Jede andere Änderung fällt auf. ghostnode-run bleibt unverändert (BASE == libexec).
+    python3 -I - "$T/base/libexec" "$LX" > "$T/s2.out" 2>&1 <<'PYS2'
+import sys, re
+B, L = sys.argv[1:3]
+fail = []
+def cut(s, start, end, repl, f):
+    # Block von der Zeile, die mit start beginnt, bis einschließlich der ersten Zeile == end danach → repl (genau einmal)
+    a = [m.start() for m in re.finditer('(?m)^' + re.escape(start), s)]
+    if len(a) != 1: fail.append('%s: Blockanfang %r %d× gefunden' % (f, start, len(a))); return s
+    e = s.find('\n' + end + '\n', a[0])
+    if e < 0: fail.append('%s: Blockende %r fehlt' % (f, end)); return s
+    return s[:a[0]] + repl + s[e + len(end) + 2:]
+def back(s, new, old, f):
+    if s.count(new) != 1: fail.append('%s: S2-Zeile %d× gefunden: %r' % (f, s.count(new), new[:90])); return s
+    return s.replace(new, old)
+SPEC = {
+ 'ghostnode-backup.sh': ([('# S2: Dateien, die dieses Programm', '}', '')], [
+    ('[ -r @CONF_DIR@/old-db.cnf ] && gn_vertraut "@CONF_DIR@/old-db.cnf" "Zugang alte MySQL – Spiegel übersprungen"; then', '[ -r @CONF_DIR@/old-db.cnf ]; then'),
+    ('[ -r "$h" ] && gn_vertraut "$h" "Backup-Hook – übersprungen" && . "$h"; done', '[ -r "$h" ] && . "$h"; done'),
+    ('[ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age', '[ -s "@BACKUP_RECIPIENTS@" ] && command -v age'),
+    ('K=; if [ ! -e "@BACKUP_CONF@" ] || gn_vertraut "@BACKUP_CONF@" "Aufbewahrung – Vorgabe 14 Tage"; then K=$(', 'K=$('),
+    ('2>/dev/null | head -n 1 || true); fi\n', '2>/dev/null | head -n 1 || true)\n'),
+    ('# 4 = Backup gespeichert, aber unvollständig: eine unsichere Datei wurde ausgelassen (S2) – Aufrufer vor Änderungen brechen ab, Cloud-Kopie läuft\n'
+     'if [ -n "$GN_UNSICHER" ]; then echo "WARNUNG: Backup gespeichert, aber unvollständig – unsichere Datei(en) ausgelassen: $GN_UNSICHER" >&2; SPIEGEL_FEHLER=4; fi\n', '')]),
+ 'ghostnode-watchdog.sh': ([('# S2: setup.conf wird als root geladen', 'fi', '[ -r /etc/ghostnode/setup.conf ] && . /etc/ghostnode/setup.conf\n')], [
+    ('[ -z "$W_UNSICHER" ] || echo "$W_UNSICHER" >&2   # am Ende noch einmal: ghostnode-run protokolliert nur die letzten Zeilen\n', '')]),
+ 'ghostnode-cron.sh': ([('# S2: web.env (Geheimnisse der Webseite)', 'if [ -r "@CONF_DIR@/web.env" ]; then gn_vertraut "@CONF_DIR@/web.env" || exit 1; set -a; . "@CONF_DIR@/web.env"; set +a; fi',
+                        'set -a; [ -r @CONF_DIR@/web.env ] && . @CONF_DIR@/web.env; set +a\n')], []),
+ 'ghostnode-agent.py': ([('def path_trusted(p, kind=', "    return path_trusted(ROOT_SCRIPT, 'file', True)", '')], [
+    ("    ok, why = path_trusted(SUPERUSERS)   # S2: auch Ordner und Link-Ziel – sonst ließe sich die Liste austauschen\n    if not ok: return False, 'Superuser-Liste: ' + why\n", ''),
+    ("    ok, why = path_trusted(APPROVERS, 'dir')   # S2: auch der übergeordnete Ordner (sonst ließe sich der ganze Freigabe-Ordner austauschen)\n    if not ok: return 'fehler', 'Freigabe-Ordner: ' + why\n", ''),
+    ("    ok, why = path_trusted(OTP_KEY)   # S2: auch Ordner und Link-Ziel\n    if not ok: return False, 'Schlüssel für den Server-Code: ' + why\n", ''),
+    ("not st.st_mode & 0o077 and path_trusted(SEAL_KEY)[0]   # S2: auch der Ordner\n", "not st.st_mode & 0o077\n"),
+    ("    if os.path.lexists(BACKUP_CONF) and not path_trusted(BACKUP_CONF)[0]: return keep, sched   # S2: unsicher → Vorgaben (wie ghostnode-backup)\n", ''),
+    ("        rs_ok, rs_why = root_script_ok() if ROOT_SCRIPT in cmd else (True, '')   # S2: unsicheres Root-Script → ablehnen, bevor Code/Freigabe verbraucht wird\n", ''),
+    ("job_allowed(act, arg, by, otp, appr, rid) if rs_ok else (False, 'Root-Script: ' + rs_why, '')   #", 'job_allowed(act, arg, by, otp, appr, rid)   #'),
+    ("    rs_ok, rs_why = root_script_ok()\n    if not rs_ok:   # S2: keine Hintergrund-Läufe mit unsicherem Root-Script; Aufträge damit lehnt requests() mit Grund ab (sichtbar im Admin-Panel)\n"
+     "        log('Root-Script unsicher – Hintergrund-Läufe und Aufträge damit gesperrt: ' + rs_why)\n"
+     "        open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'root-script: ' + rs_why + '\\n')\n        requests(); sys.exit(1)\n", '')]),
+ 'ghostnode-run.sh': ([], []),
+}
+for f, (cuts, pairs) in SPEC.items():
+    s = open(L + '/' + f, encoding='utf-8').read(); b = open(B + '/' + f, encoding='utf-8').read()
+    for c in cuts: s = cut(s, *c, f)
+    for n, o in pairs: s = back(s, n, o, f)
+    print('%s %s' % ('GLEICH' if s == b else 'ANDERS', f))
+    if s != b:
+        import difflib; sys.stdout.writelines(list(difflib.unified_diff(b.splitlines(True), s.splitlines(True), 'BASE', 'zurückgerechnet', n=1))[:40])
+for x in fail: print('FEHLT ' + x)
+PYS2
     for f in cron.sh backup.sh run.sh watchdog.sh agent.py; do
-        cmp -s "$T/oS/sbin/ghostnode-${f%.*}" "$LX/ghostnode-$f"; t $(( $? == 0 )) "libexec/ghostnode-$f == alte Heredoc-Ausgabe mit Platzhaltern"
+        grep -qx "GLEICH ghostnode-$f" "$T/s2.out"; t $(( $? == 0 )) "libexec/ghostnode-$f == alte Heredoc-Ausgabe mit Platzhaltern (bis auf die genannten S2-Änderungen) $(grep -v '^GLEICH' "$T/s2.out" | head -c 600)"
+    done
+    ! grep -q '^FEHLT' "$T/s2.out"; t $(( $? == 0 )) "S2-Änderungen stehen genau einmal wie beschrieben $(grep '^FEHLT' "$T/s2.out" | head -c 400)"
+    # ---- 3c. Einbau-Mechanismus: alte Heredocs ↔ gn_libexec_install mit BASE (alle fünf Programme byte-gleich, mit echten/heiklen Werten);
+    #          dazu läuft die neue setup_cron mit den heutigen Dateien durch, und unveränderte Programme sind auch mit ihnen byte-gleich.
+    for c in "${CASES[@]}"; do
+        runcase old "$c" "$T/o$c"; ro=$?; later "$T/o$c/sbin/ghostnode-agent"; runcase new "$c" "$T/b$c" "$T/base/module"; rb=$?; runcase new "$c" "$T/n$c"; rn=$?
+        t $(( ro == 0 && rb == 0 && rn == 0 )) "Fall $c: alte und neue setup_cron laufen durch (alt rc=$ro: $(head -c 200 "$T/o$c.log"); BASE rc=$rb: $(head -c 300 "$T/b$c.log"); neu rc=$rn: $(head -c 300 "$T/n$c.log"))"
+        n=0
+        for f in ghostnode-cron ghostnode-backup ghostnode-run ghostnode-watchdog ghostnode-agent; do
+            if [ -e "$T/o$c/sbin/$f" ] || [ -e "$T/b$c/sbin/$f" ] || [ -e "$T/n$c/sbin/$f" ]; then
+                cmp -s "$T/o$c/sbin/$f" "$T/b$c/sbin/$f"; t $(( $? == 0 )) "Fall $c: $f byte-gleich (alt ↔ gn_libexec_install mit BASE)"
+                [ "$(stat -c %a "$T/o$c/sbin/$f")" = "$(stat -c %a "$T/n$c/sbin/$f")" ]; t $(( $? == 0 )) "Fall $c: $f gleiche Rechte ($(stat -c %a "$T/o$c/sbin/$f" 2>/dev/null) ↔ $(stat -c %a "$T/n$c/sbin/$f" 2>/dev/null))"
+                if [ "$f" = ghostnode-run ]; then cmp -s "$T/o$c/sbin/$f" "$T/n$c/sbin/$f"; t $(( $? == 0 )) "Fall $c: $f (unverändert) byte-gleich (alt ↔ neu)"; fi
+                n=$((n + 1))
+            fi
+        done
+        [ "$c" = C ] && { [ ! -e "$T/oC/sbin/ghostnode-cron" ] && [ ! -e "$T/nC/sbin/ghostnode-cron" ]; t $(( $? == 0 )) "Fall C: ohne Webseite keine ghostnode-cron (alt wie neu)"; }
+        echo "  Fall $c: $n Dateien verglichen"
     done
 fi
 echo "libexec_root_test: $PASS ok, $FAILN Fehler"

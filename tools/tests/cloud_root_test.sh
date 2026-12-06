@@ -195,6 +195,8 @@ mkbk ghostnode-2026-12-03_0317.tar.age "" "2026-12-03 03:17"
 : > "$MOCK_LOG"; env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" bash "$CLOUD_UPLOADER" --auto 2 >/dev/null 2>&1; is "$(wc -l < "$MOCK_LOG")" "0" "Upload-Script --auto 2 → nichts"
 : > "$MOCK_LOG"; env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" bash "$CLOUD_UPLOADER" --auto 0 >/dev/null 2>&1; rc=$?
 is "$rc/$(calls copyto)" "0/1" "Upload-Script --auto 0 → lädt hoch (ohne Hauptscript, leere Umgebung)"
+: > "$MOCK_LOG"; env -i PATH=/usr/bin:/bin MOCK_ROOT="$MOCK_ROOT" MOCK_LOG="$MOCK_LOG" bash "$CLOUD_UPLOADER" --auto 4 >/dev/null 2>&1; rc=$?
+is "$rc/$(calls copyto)" "0/1" "S2: Upload-Script --auto 4 (Backup gespeichert, unsichere Datei ausgelassen) → lädt trotzdem hoch"
 [ -e "$R/ghostnode-2026-12-03_0317.tar.age" ]; t $(( $? == 0 )) "… Datei angekommen"
 
 # ---- Einbau in ghostnode-backup: nur nach Erfolg, Code bleibt der des Backups
@@ -205,6 +207,7 @@ mkbs() { { echo '#!/bin/bash'; echo 'set -euo pipefail'; echo "$1"; echo "$2"; C
 is "$(mkbs 'false' '')" "1:" "Backup bricht ab → Cloud-Kopie läuft nicht"
 is "$(mkbs 'true' '')" "0:--auto 0" "Backup ok → Cloud-Kopie mit Code 0; ihr Fehler ändert den Code nicht"
 is "$(mkbs 'true' 'SPIEGEL_FEHLER=3')" "3:--auto 3" "nur Spiegel fehlte → Cloud-Kopie mit Code 3, Backup-Code bleibt 3"
+is "$(mkbs 'true' 'SPIEGEL_FEHLER=4')" "4:--auto 4" "S2: unsichere Datei ausgelassen → Cloud-Kopie mit Code 4, Backup-Code bleibt 4"
 
 # ---- einrichten nur im Terminal; status/liste ohne Geheimnisse
 : > "$OUT"; : > "$MOCK_LOG"; ( cloud_setup ) </dev/null >/dev/null 2>&1; rc=$?
@@ -429,7 +432,7 @@ cat > "$T/agent_t.py" <<'PYT'
 import sys, json, importlib.util
 T, cd, sd = sys.argv[1:4]
 spec = importlib.util.spec_from_file_location('agent', T + '/agent.py'); a = importlib.util.module_from_spec(spec)
-sys.argv = ['agent']; spec.loader.exec_module(a)
+sys.argv = ['agent']; spec.loader.exec_module(a); a.root_script_ok = lambda: (True, '')   # S2: Testpfad /x ist kein echtes Root-Script (eigener Test: libexec_trust_root_test.sh)
 a.CLOUD_CONF_D = cd; a.CLOUD_STATUS_D = sd; a.CLOUD_CONF = T + '/fehlt'; a.CLOUD_BIN = T + '/bin/rclone'
 print(json.dumps(a.cloud_info(), sort_keys=True))
 a.CLOUD_CONF_D = T + '/fehlt.d'; a.CLOUD_CONF = T + '/old/etc/cloud.conf'; a.CLOUD_STATUS = T + '/fehlt'; print(json.dumps(a.cloud_info(), sort_keys=True))
@@ -462,7 +465,7 @@ cat > "$T/agent_bk.py" <<'PYT'
 import sys, json, importlib.util
 T, cd = sys.argv[1:3]
 spec = importlib.util.spec_from_file_location('agent', T + '/agent.py'); a = importlib.util.module_from_spec(spec)
-sys.argv = ['agent']; spec.loader.exec_module(a)
+sys.argv = ['agent']; spec.loader.exec_module(a); a.root_script_ok = lambda: (True, '')   # S2: Testpfad /x ist kein echtes Root-Script (eigener Test: libexec_trust_root_test.sh)
 a.CLOUD_CONF_D = cd; a.CLOUD_CONF = T + '/fehlt'
 def sa(act, arg):
     r = a.special_action(act, arg)
@@ -516,7 +519,7 @@ cat > "$T/agent_new.py" <<'PYT'
 import sys, json, importlib.util, os, subprocess, base64, time, glob
 T, AG = sys.argv[1:3]
 spec = importlib.util.spec_from_file_location('agent', T + '/agent.py'); a = importlib.util.module_from_spec(spec)
-sys.argv = ['agent']; spec.loader.exec_module(a)
+sys.argv = ['agent']; spec.loader.exec_module(a); a.root_script_ok = lambda: (True, '')   # S2: Testpfad /x ist kein echtes Root-Script (eigener Test: libexec_trust_root_test.sh)
 a.CLOUD_CONF_D = AG + '/cloud.d'; a.CLOUD_STATUS_D = AG + '/status.d'; a.CLOUD_KEYS_D = AG + '/keys'; a.CLOUD_CONF = AG + '/fehlt'
 def sa(act, arg):
     r = a.special_action(act, arg)

@@ -260,8 +260,8 @@ cloud_each() {   # cloud_each FUNKTION [NAME] – ein Ziel oder alle, jedes in e
     return "$worst"
 }
 cloud_auto_one() { cloud_load; [ "$CLOUD_ENABLED" = 1 ] || return 0; cloud_upload; }
-cloud_auto() {   # vom täglichen Backup: nur nach Erfolg (0, oder 3 = nur der Spiegel in die alte MySQL fehlte), alle eingeschalteten Ziele
-    case "${1:-}" in 0|3) ;; *) cloud_say "Cloud-Kopie übersprungen (Backup-Code ${1:-?})."; return 0 ;; esac
+cloud_auto() {   # vom täglichen Backup: nur nach Erfolg (0, 3 = nur der Spiegel in die alte MySQL fehlte, 4 = unsichere Datei ausgelassen), alle eingeschalteten Ziele
+    case "${1:-}" in 0|3|4) ;; *) cloud_say "Cloud-Kopie übersprungen (Backup-Code ${1:-?})."; return 0 ;; esac
     [ -n "$(cloud_enabled_names)" ] || return 0
     cloud_each cloud_auto_one
 }

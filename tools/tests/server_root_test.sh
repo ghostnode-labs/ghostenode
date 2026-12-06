@@ -528,8 +528,10 @@ bash "$HERE/basis2_root_test.sh" < /dev/null; B2R=$?
 bash "$HERE/golden_root_test.sh" < /dev/null; GOR=$?
 # 🧩 Modul-Aufteilung (server/module/NN-NAME.sh): jedes Modul genau einmal an fester Stelle, fehlendes Modul → Abbruch, Rechte als root korrigiert
 bash "$HERE/modul_root_test.sh" < /dev/null; MOR=$?
-# 📦 Programme in server/libexec (ghostnode-agent/-backup/-cron/-run/-watchdog): Syntax, Platzhalter, byte-gleich zur alten Heredoc-Ausgabe
+# 📦 Programme in server/libexec (ghostnode-agent/-backup/-cron/-run/-watchdog): Syntax, Platzhalter, gleich der alten Heredoc-Ausgabe (bis auf die genannten S2-Änderungen)
 bash "$HERE/libexec_root_test.sh" < /dev/null; LXR=$?
+# 🔒 S2: libexec-Programme laden/führen nur Dateien aus, die nur root (bzw. der ausführende Benutzer) ändern kann – Backup/Wächter melden laut und laufen weiter
+bash "$HERE/libexec_trust_root_test.sh" < /dev/null; LTR=$?
 # 🔒 Sicherheits-Kern (ERR-Trap ohne Befehlstext, Konfiguration nur aus sicheren Dateien, Geheimnisse nicht exportiert, globale Sperre, NodeSource-Fingerabdruck, Zustand von install/update)
 bash "$HERE/kern_root_test.sh" < /dev/null; KRR=$?
-[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ] && [ "$GOR" = 0 ] && [ "$MOR" = 0 ] && [ "$LXR" = 0 ] && [ "$KRR" = 0 ]
+[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ] && [ "$GOR" = 0 ] && [ "$MOR" = 0 ] && [ "$LXR" = 0 ] && [ "$LTR" = 0 ] && [ "$KRR" = 0 ]
