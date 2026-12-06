@@ -882,6 +882,7 @@ RC_URL=${RC_URL:-https://github.com/roundcube/roundcubemail/releases/download}
 RC_KEY_URL=${RC_KEY_URL:-https://roundcube.net/download/pubkey.asc}
 RC_KEY_URL2=${RC_KEY_URL2:-https://keys.openpgp.org/vks/v1/by-fingerprint/$RC_GPG_FPR}   # Ausweich-Quelle; es zählt allein der Fingerabdruck oben
 
+# >>> gn-pma (phpMyAdmin-Anmeldung über die Webseite: pma_*, setup_pma, cmd_pma – die PMA_*-Konstanten stehen oberhalb (Zeilen „phpMyAdmin“-Kopf))
 pma_site_db() {   # Name der MySQL-Datenbank, die die Webseite wirklich benutzt (leer = SQLite)
     local cfg="$WEB_DIR/data/config.php"
     [ -f "$cfg" ] || return 0
@@ -1119,6 +1120,7 @@ cmd_pma() {   # ghostnode pma [status|update|rollback|remove]
         *) die "Aufruf: ghostnode pma [status|update|rollback|remove]" ;;
     esac
 }
+# <<< gn-pma
 
 # >>> gn-web (Webseite: Apache/nginx vorne, Server-Blöcke, Reverse-Proxy je Dienst – Tests: tools/tests/basis_root_test.sh)
 setup_web() {
@@ -1370,6 +1372,7 @@ EOF
 }
 # <<< gn-web
 
+# >>> gn-bericht (ghostnode bericht: Zustand ohne Geheimnisse zum Weitergeben)
 cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwörter, Tokens oder Schlüssel
     local mask='s/(pass(word)?|secret|token|key|supw)([^=:]*)[=:]["'"'"' ]*[^"'"'"' ,}]+/\1\3=***/Ig'
     echo "===== GhostNode-Bericht $(date '+%d.%m.%Y %H:%M') ====="
@@ -1403,6 +1406,7 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
     echo; echo "--- Cron-Protokoll"; tail -n 10 /var/log/ghostnode-cron.log 2>/dev/null | sed 's/^/  /'
     echo "===== Ende (enthält keine Passwörter/Schlüssel) ====="
 }
+# <<< gn-bericht
 
 # >>> gn-db (Datenbank: MariaDB/SQLite, data/config.php, Benutzer, alte MySQL übernehmen – Tests: tools/tests/basis_root_test.sh)
 write_db_cfg() {   # write_db_cfg PRÄFIX – data/config.php auf die lokale MariaDB
@@ -1877,19 +1881,8 @@ except Exception: print("?")' 2>/dev/null || echo "?")
 }
 # <<< gn-bot
 
-self_update() {   # Auto-Updater: zuerst dieses Script selbst von GitHub holen, dann mit der neuen Fassung weitermachen
-    local self_repo; self_repo=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-    if [ -z "${GN_SELF_UPDATED:-}" ] && [ -d "$self_repo/.git" ]; then
-        step "Installer-Script aktualisieren"
-        # 9.4: nur Fast-Forward auf eine gültig signierte Version (Schlüssel in $UPDATE_SIGNERS / $UPDATE_GPG_KEYS); ohne Schlüssel nur von Hand
-        gpg_keys_import
-        local rc=0; gn_git_update "$self_repo" --hard || rc=$?
-        case $rc in 0) ok "$GN_GIT_INFO" ;; 2) warn "Installer: $GN_GIT_INFO – weiter mit der vorhandenen Fassung." ;; *) warn "Script-Update fehlgeschlagen ($GN_GIT_INFO) – weiter mit der vorhandenen Fassung." ;; esac
-        GN_SELF_UPDATED=1 GN_ALLOW_UNSIGNED=$GN_ALLOW_UNSIGNED exec bash "$(readlink -f "$0")" "$1" "${ARGS[@]}"
-    fi
-}
-
 LAVALINK_PORT=${LAVALINK_PORT:-2333}
+# >>> gn-selfupdate (Auto-Updater: Installer-Script selbst aktualisieren, GitHub-Release-Abfrage + SHA-256-Prüfung)
 gh_latest() {   # gh_latest OWNER/REPO → Tag der neuesten Veröffentlichung
     curl -fsSL -m 20 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$1/releases/latest" 2>/dev/null | python3 -c 'import sys,json
 try: print(json.load(sys.stdin).get("tag_name",""))
@@ -1905,54 +1898,19 @@ except Exception: pass' "$3" || true
 sha256_ok() {   # sha256_ok DATEI ERWARTET → 0 wenn gleich (ERWARTET leer → 1)
     [ -n "$2" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$(printf '%s' "$2" | tr 'A-F' 'a-f')" ]
 }
-lavalink_yml() {   # lavalink_yml YOUTUBE-VERSION → application.yml (nur 127.0.0.1)
-    echo "# erzeugt von ghostnode-root.sh – nur auf 127.0.0.1; Passwort steht nur hier und in $CONF_DIR/bot.env"
-    echo "server:"
-    echo "  port: $LAVALINK_PORT"
-    echo "  address: 127.0.0.1"
-    echo "lavalink:"
-    if [ -n "$1" ]; then
-        echo "  plugins:"
-        echo "    - dependency: \"dev.lavalink.youtube:youtube-plugin:$1\""
-        echo "      snapshot: false"
+self_update() {   # Auto-Updater: zuerst dieses Script selbst von GitHub holen, dann mit der neuen Fassung weitermachen
+    local self_repo; self_repo=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+    if [ -z "${GN_SELF_UPDATED:-}" ] && [ -d "$self_repo/.git" ]; then
+        step "Installer-Script aktualisieren"
+        # 9.4: nur Fast-Forward auf eine gültig signierte Version (Schlüssel in $UPDATE_SIGNERS / $UPDATE_GPG_KEYS); ohne Schlüssel nur von Hand
+        gpg_keys_import
+        local rc=0; gn_git_update "$self_repo" --hard || rc=$?
+        case $rc in 0) ok "$GN_GIT_INFO" ;; 2) warn "Installer: $GN_GIT_INFO – weiter mit der vorhandenen Fassung." ;; *) warn "Script-Update fehlgeschlagen ($GN_GIT_INFO) – weiter mit der vorhandenen Fassung." ;; esac
+        GN_SELF_UPDATED=1 GN_ALLOW_UNSIGNED=$GN_ALLOW_UNSIGNED exec bash "$(readlink -f "$0")" "$1" "${ARGS[@]}"
     fi
-    echo "  server:"
-    echo "    password: \"$LAVALINK_PASSWORD\""
-    echo "    sources:"
-    echo "      youtube: false"
-    echo "      bandcamp: true"
-    echo "      soundcloud: true"
-    echo "      twitch: true"
-    echo "      vimeo: true"
-    echo "      http: true"
-    echo "      local: false"
-    echo "    bufferDurationMs: 400"
-    echo "    frameBufferDurationMs: 5000"
-    echo "    playerUpdateInterval: 5"
-    echo "    soundcloudSearchEnabled: true"
-    echo "plugins:"
-    echo "  youtube:"
-    echo "    enabled: true"
-    echo "    allowSearch: true"
-    echo "    allowDirectVideoIds: true"
-    echo "    allowDirectPlaylistIds: true"
-    # YouTube verlangt von Rechenzentrums-IPs oft eine Anmeldung („This video requires login“) → mehrere Clients, mit Anmeldung zuerst TV
-    if [ "${YT_OAUTH:-0}" = 1 ]; then
-        echo "    clients: [\"MUSIC\", \"TV\", \"ANDROID_VR\", \"WEB\", \"WEBEMBEDDED\", \"TVHTML5_SIMPLY\"]"
-        echo "    oauth:"
-        echo "      enabled: true"
-        [ -n "${YT_REFRESH_TOKEN:-}" ] && echo "      refreshToken: \"$YT_REFRESH_TOKEN\""
-    else
-        echo "    clients: [\"MUSIC\", \"ANDROID_VR\", \"WEB\", \"WEBEMBEDDED\", \"TVHTML5_SIMPLY\"]"
-    fi
-    echo "logging:"
-    echo "  file:"
-    echo "    path: ./logs/"
-    echo "  level:"
-    echo "    root: WARN"
-    echo "    lavalink: INFO"
-    echo "    dev.lavalink.youtube.http.YoutubeOauth2Handler: INFO"
 }
+# <<< gn-selfupdate
+# >>> gn-ssh (SSH-Schlüssel für root, Passwort-Anmeldung sperren/entsperren, Agent-2FA – ghostnode sshkey / agent-2fa)
 # ---------------------------------------------------------------- SSH-Schlüssel (Anmeldung ohne Passwort)
 # ghostnode sshkey [status|add|list|remove N|lock|unlock] – Schlüssel für root verwalten, Passwort-Anmeldung sicher abschalten.
 # „lock“ schreibt /etc/ssh/sshd_config.d/00-ghostnode.conf (gewinnt vor 50-cloud-init.conf), prüft mit sshd -t und
@@ -2085,6 +2043,7 @@ PY
         *) die "Aufruf: ghostnode agent-2fa [status|neu|reset|aus]" ;;
     esac
 }
+# <<< gn-ssh
 # >>> gn-superuser (Superuser-Liste /etc/ghostnode/superusers – Terminal „ghostnode superuser …“ und Zentrale → 👑 Superuser über die
 # Agent-Aufträge superuser_add/superuser_del; Tests: tools/tests/superuser_root_test.sh). Eine Zeile je Webseiten-Benutzername, „#“ = Kommentar;
 # verglichen wird ohne „@“ und ohne Groß/Klein (wie superuser_ok im Agent und sv_superusers auf der Webseite). Namen wie auf der Webseite
@@ -2304,6 +2263,7 @@ cmd_freigabe() {   # ghostnode freigabe [status] | geraete [liste] | geraet add 
     esac
 }
 # <<< gn-freigabe
+# >>> gn-musik (Musik-Dienst: YouTube-Anmeldung, yt-dlp, Lavalink samt application.yml)
 cmd_musik_login() {   # YouTube-Anmeldung für den Musik-Dienst (Google-Gerätecode; Zweitkonto empfohlen)
     local dir=/opt/ghostnode/lavalink yt
     [ -s "$dir/Lavalink.jar" ] || die "Musik-Dienst ist nicht eingerichtet (ghostnode bot)."
@@ -2362,6 +2322,54 @@ setup_ytdlp() {   # yt-dlp + ffmpeg: Ausweichweg des Bots, wenn YouTube einen Ti
     ok "yt-dlp $v$(command -v ffmpeg >/dev/null 2>&1 && echo " · ffmpeg $(ffmpeg -version 2>/dev/null | head -1 | awk '{print $3}')")"
     return 0
 }
+lavalink_yml() {   # lavalink_yml YOUTUBE-VERSION → application.yml (nur 127.0.0.1)
+    echo "# erzeugt von ghostnode-root.sh – nur auf 127.0.0.1; Passwort steht nur hier und in $CONF_DIR/bot.env"
+    echo "server:"
+    echo "  port: $LAVALINK_PORT"
+    echo "  address: 127.0.0.1"
+    echo "lavalink:"
+    if [ -n "$1" ]; then
+        echo "  plugins:"
+        echo "    - dependency: \"dev.lavalink.youtube:youtube-plugin:$1\""
+        echo "      snapshot: false"
+    fi
+    echo "  server:"
+    echo "    password: \"$LAVALINK_PASSWORD\""
+    echo "    sources:"
+    echo "      youtube: false"
+    echo "      bandcamp: true"
+    echo "      soundcloud: true"
+    echo "      twitch: true"
+    echo "      vimeo: true"
+    echo "      http: true"
+    echo "      local: false"
+    echo "    bufferDurationMs: 400"
+    echo "    frameBufferDurationMs: 5000"
+    echo "    playerUpdateInterval: 5"
+    echo "    soundcloudSearchEnabled: true"
+    echo "plugins:"
+    echo "  youtube:"
+    echo "    enabled: true"
+    echo "    allowSearch: true"
+    echo "    allowDirectVideoIds: true"
+    echo "    allowDirectPlaylistIds: true"
+    # YouTube verlangt von Rechenzentrums-IPs oft eine Anmeldung („This video requires login“) → mehrere Clients, mit Anmeldung zuerst TV
+    if [ "${YT_OAUTH:-0}" = 1 ]; then
+        echo "    clients: [\"MUSIC\", \"TV\", \"ANDROID_VR\", \"WEB\", \"WEBEMBEDDED\", \"TVHTML5_SIMPLY\"]"
+        echo "    oauth:"
+        echo "      enabled: true"
+        [ -n "${YT_REFRESH_TOKEN:-}" ] && echo "      refreshToken: \"$YT_REFRESH_TOKEN\""
+    else
+        echo "    clients: [\"MUSIC\", \"ANDROID_VR\", \"WEB\", \"WEBEMBEDDED\", \"TVHTML5_SIMPLY\"]"
+    fi
+    echo "logging:"
+    echo "  file:"
+    echo "    path: ./logs/"
+    echo "  level:"
+    echo "    root: WARN"
+    echo "    lavalink: INFO"
+    echo "    dev.lavalink.youtube.http.YoutubeOauth2Handler: INFO"
+}
 setup_lavalink() {   # Musik-Dienst für den Bot (Lavalink ≥ 4.2 mit DAVE – Discord verlangt Ende-zu-Ende-Verschlüsselung in Sprachkanälen)
     step "Musik-Dienst (Lavalink)"
     if [ "$RUN_MODE" != systemd ] || [ "$HAS_SYSTEMD" != 1 ]; then warn "Musik braucht systemd (Lavalink als eigener Dienst) – übersprungen."; return 1; fi
@@ -2413,6 +2421,7 @@ setup_lavalink() {   # Musik-Dienst für den Bot (Lavalink ≥ 4.2 mit DAVE – 
     else warn "Lavalink antwortet noch nicht (lädt beim ersten Start Erweiterungen) – später: journalctl -u ghostnode-lavalink -n 40"; fi
     return 0
 }
+# <<< gn-musik
 
 # >>> gn-unit (systemd-Dienst-Datei mit Härtung – von Bot, Live, HypeRate u. a. benutzt)
 write_unit() {   # write_unit NAME BESCHREIBUNG VERZEICHNIS DATEI ENV [BENUTZER] [SCHREIBBARE_ORDNER]
@@ -2730,6 +2739,7 @@ voice_check() {   # für „check“: Authenticator läuft, ist angemeldet, Ice 
     grep -qE '^icesecretwrite=.+' "$(mumble_ini_path)" 2>/dev/null && ok "Ice mit Geheimnis (icesecretwrite)" || fail "Ice ohne Geheimnis – $0 update"
 }
 # <<< gn-voice
+# >>> gn-mumble (Mumble-Sprachserver einrichten (setup_voice) – Ice/Auth-Teile stehen in gn-voice)
 setup_voice() {
     step "Mumble-Sprachserver ($VOICE_HOST)"
     if [ "$PTERO" = 1 ]; then
@@ -2764,7 +2774,9 @@ setup_voice() {
     ok "Mumble auf Port 64738 (TCP/UDP), Ice nur 127.0.0.1$([ -n "${MUMBLE_PASS:-}" ] && echo ', eigenes Serverpasswort' || echo ', Serverpasswort zufällig (niemandem bekannt)')$([ -s "$MUMBLE_TLS/fullchain.pem" ] && echo ', Zertifikat von Lets Encrypt'); SuperUser-Passwort in $CRED"
     setup_mumble_auth
 }
+# <<< gn-mumble
 
+# >>> gn-ftp (FTPS-Eingang für Poster (vsftpd))
 setup_ftp() {
     step "FTPS-Eingang für Poster"
     need_port 21 vsftpd
@@ -2816,7 +2828,9 @@ EOF
     svc enable vsftpd; svc restart vsftpd
     ok "FTPS: Benutzer „$FTP_USER“ (Passwort in $CRED), Ordner = Poster-Eingang (je Slot ein Unterordner)"
 }
+# <<< gn-ftp
 
+# >>> gn-msmtp (Mailversand per msmtp (setup_mail) – öffentlicher Mailserver steht in gn-mail)
 setup_mail() {
     step "Mailversand"
     if [ -z "${SMTP_HOST:-}" ]; then
@@ -2844,7 +2858,9 @@ EOF
     chown root:"$APP_USER" /etc/msmtprc; chmod 640 /etc/msmtprc
     ok "msmtp → $SMTP_HOST:${SMTP_PORT:-587} (PHP mail() nutzt es automatisch)"
 }
+# <<< gn-msmtp
 
+# >>> gn-cron (Aufgaben & Backups: ghostnode-cron/-backup/-run/-watchdog/-agent erzeugen, Cron-Datei, Backup-Schlüssel der Besitzerin, run_backup – enthält den eingebetteten Python-Block gn-superuser-agent)
 # 9.4: Backup-Schlüssel der Besitzerin eintragen (nur anhängen, nie bestehende Einträge löschen; Datei root-only)
 ensure_backup_recipient() {
     local k=$OWNER_BACKUP_RECIPIENT
@@ -4132,6 +4148,14 @@ EOF2
     [ -s "$BACKUP_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen (Anleitung: server/SECURITY.md)."
     ok "Übersicht: $0 crons · Protokoll: /var/log/ghostnode-cron.log"
 }
+run_backup() {   # run_backup → Rückgabe von ghostnode-backup (0 ok, 3 nur Spiegel fehlgeschlagen); letzte Zeilen (Geheimnisse maskiert) in GN_BACKUP_OUT
+    local out rc=0
+    out=$("${1:-/usr/local/sbin/ghostnode-backup}" 2>&1) || rc=$?
+    GN_BACKUP_OUT=$(printf '%s\n' "$out" | tail -n 5 | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig")
+    return $rc
+}
+# <<< gn-cron
+# >>> gn-scripts (Eigene Skripte server/scripts → Server (scripts_sync, cmd_scripts) + ghostnode crons)
 # ---------------------------------------------------------------- eigene Skripte (server/scripts → Server)
 SCRIPTS_DST=${GN_SCRIPTS_DST:-/opt/ghostnode/scripts}; SCRIPTS_BIN=${GN_SCRIPTS_BIN:-/usr/local/bin}; SCRIPTS_CRON=${GN_SCRIPTS_CRON:-/etc/cron.d/ghostnode-scripts}; SCRIPTS_STATE=${GN_SCRIPTS_STATE:-/var/lib/ghostnode}
 scripts_src() { echo "$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/scripts"; }
@@ -4201,7 +4225,9 @@ cmd_crons() {
     echo; echo "  Zeitplan (/etc/cron.d/ghostnode):"; grep -v '^#\|^SHELL\|^PATH' /etc/cron.d/ghostnode | sed 's/^/    /'
     echo; echo "  Letzte Einträge (/var/log/ghostnode-cron.log):"; tail -8 /var/log/ghostnode-cron.log 2>/dev/null | sed 's/^/    /' || true
 }
+# <<< gn-scripts
 
+# >>> gn-firewall (Firewall einrichten: ufw/fail2ban + Docker-Ports (DOCKER-USER) – die Firewall-Verwaltung im Admin steht in gn-fw)
 setup_firewall() {
     step "Firewall & Schutz"
     apt-get install -y -qq ufw fail2ban unattended-upgrades >/dev/null
@@ -4292,6 +4318,7 @@ setup_docker_fw() {
     if /usr/local/sbin/ghostnode-docker-fw; then ok "Docker-Ports hinter der Firewall: von außen nur ${ports:-keine} ($DOCKER_PORTS_CONF)"
     else warn "Docker-Firewall (DOCKER-USER) ließ sich nicht setzen – iptables prüfen."; fi
 }
+# <<< gn-firewall
 
 # >>> gn-tls (Zertifikate: Let's Encrypt, Verlängerungs-Hook – Tests: tools/tests/basis_root_test.sh)
 tls_deploy_hook() {   # Verlängerungs-Hook (install/certs/update): Kopien für coturn, vsftpd, Mumble; Dienste neu laden
@@ -4364,6 +4391,7 @@ setup_tls() {
 }
 # <<< gn-tls
 
+# >>> gn-cred (Zugangsdaten-Datei schreiben/migrieren (write_credentials, cred_migrate))
 write_credentials() {   # nur in die Datei (0600 von Anfang an), auf dem Bildschirm steht nur der Pfad
     install -d -m 0750 "$(dirname "$CRED")"
     ( umask 077; {
@@ -4387,7 +4415,9 @@ cred_migrate() {   # alte /root/ghostnode-zugaenge.txt → $CRED (auch bei updat
     [ -e "$CRED_OLD" ] || ln -s "$CRED" "$CRED_OLD" 2>/dev/null || true
     return 0
 }
+# <<< gn-cred
 
+# >>> gn-check (Prüfung „ghostnode check“: lcurl, http_code, check_all, summary)
 # ---------------------------------------------------------------- Prüfung
 # lokale Anfrage an einen Namen – über HTTPS, sobald es ein Zertifikat gibt (sonst würde nur die Umleitung geprüft)
 lcurl() { local host=$1 path=$2; shift 2
@@ -4517,7 +4547,9 @@ summary() {
     echo "  DNS (A-Einträge auf $(public_ip)): $(want web && echo "$DOMAIN, www.$DOMAIN, ")$HR_HOST, $BOT_HOST, $TURN_HOST, $VOICE_HOST"
     if [ ${#WARNINGS[@]} -gt 0 ]; then echo; echo "${c_warn}Hinweise:${c_0}"; for w in "${WARNINGS[@]}"; do echo "  ⚠ $w"; done; fi
 }
+# <<< gn-check
 
+# >>> gn-migrate (Umzug von Plesk: mig_extract, mig_sql, mig_src_from_archive, cmd_migrate)
 # ---------------------------------------------------------------- Umzug von Plesk (MySQL + Dateien)
 mig_extract() {   # mig_extract ARCHIV ZIEL – Zip oder Tar sicher entpacken (keine absoluten Pfade, kein „..“, keine Links)
     python3 - "$1" "$2" <<'PY'
@@ -4663,7 +4695,9 @@ cmd_migrate() {
     echo "   3. Zertifikat:  bash $0 certs"
     echo "   4. Plesk erst abschalten, wenn alles läuft. Sicherung vom Stand vorher: $safety"
 }
+# <<< gn-migrate
 
+# >>> gn-pelican (Gameserver-Panel Pelican, Teil 1: Installation, Datenbank, nginx, SSO (pel_*) – Konstanten PEL_*VERSION/SHA stehen oben im Script)
 # ---------------------------------------------------------------- Gameserver-Panel (Pelican, optional)
 # Eigene Umsetzung nach https://pelican.dev/docs (Panel: getting-started, webserver-config, panel-setup, update; Wings: install).
 # Installiert nur mit „ghostnode pelican install“ (oder „install --rolle=panel“); danach hält „ghostnode update“ es auf den festen
@@ -5176,6 +5210,7 @@ pel_sso() {   # „Mit GhostNode anmelden“: offizielles Plugin „Generic OIDC
     PEL_SSO=1
     ok "„Mit GhostNode anmelden“ im Panel (nur Konten mit Recht „panel.access“; Panel-Admin + 2FA bleiben als Rückfall)"
 }
+# <<< gn-pelican
 
 # >>> gn-sso (Superuser → Admin in Panel/Mastodon, GhostNode-Anmeldung als Standard – Tests: tools/tests/sso_root_test.sh)
 # Wer auf der Webseite Superuser ist (/etc/ghostnode/superusers, „ghostnode superuser @name“), wird im Gameserver-Panel „Root Admin“
@@ -5942,6 +5977,7 @@ bann_cmd() {   # ghostnode bann [status|sync|auto]
 }
 # <<< gn-bann
 
+# >>> gn-pelcmd (Gameserver-Panel Pelican, Teil 2: Theme, Docker, Wings, Node, Backup-Hook, install/remove/status, cmd_pelican)
 # GhostNode-Look: eigenes Theme-Plugin server/themes/pelican-ghostnode-theme → $PEL_DIR/plugins/ghostnode-theme.
 # Bewusst OHNE „p:plugin:install“: für Plugins der Kategorie „theme“ ruft das Panel dabei „yarn install && yarn build“ auf (kein Node/yarn
 # auf dem Server → Installation scheitert). Unser Plugin braucht weder Build noch Composer-Pakete, Migrationen oder Datenbank – „aktiviert“
@@ -6102,12 +6138,6 @@ pel_node() {   # Node „GhostNode“ für diesen Server im Panel anlegen und Wi
     return 0
 }
 
-run_backup() {   # run_backup → Rückgabe von ghostnode-backup (0 ok, 3 nur Spiegel fehlgeschlagen); letzte Zeilen (Geheimnisse maskiert) in GN_BACKUP_OUT
-    local out rc=0
-    out=$("${1:-/usr/local/sbin/ghostnode-backup}" 2>&1) || rc=$?
-    GN_BACKUP_OUT=$(printf '%s\n' "$out" | tail -n 5 | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig")
-    return $rc
-}
 pel_backup_hook() {   # eingebunden von ghostnode-backup: Panel-Datenbank + .env (APP_KEY!) – NICHT die Spielserver-Daten
     install -d -m 0750 "$CONF_DIR/backup.d"
     cat > "$CONF_DIR/backup.d/pelican.sh" <<EOF
@@ -6276,6 +6306,7 @@ cmd_pelican() {
         *) die "Aufruf: ghostnode pelican [status|install|update|remove|logs|theme [an|aus]|subuser-picker [an|aus]|sso [an|aus|status]|grenzen [status|sync]]" ;;
     esac
 }
+# <<< gn-pelcmd
 
 # >>> gn-mastodon (optionale Rolle „social“ – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/mastodon_root_test.sh)
 # ---------------------------------------------------------------- Soziales Netzwerk: Mastodon (optional)

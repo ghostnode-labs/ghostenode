@@ -517,4 +517,6 @@ bash "$HERE/ns2_root_test.sh" < /dev/null; N2R=$?
 bash "$HERE/basis_root_test.sh" < /dev/null; BAR=$?
 # 🛰 externer Wächter (Block „gn-waechter“): Ausfall erst nach 2 Fehlschlägen, Erinnerung stündlich, eigenes Netz gestört → still, Zugänge nie in argv/conf/Ausgabe
 bash "$HERE/waechter_root_test.sh" < /dev/null; WAR=$?
-[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$BAR" = 0 ]
+# Basis-Blöcke (gn-pelican/pelcmd, gn-migrate, gn-scripts, gn-ssh, gn-check, gn-pma, gn-cron …): Marken, Pins + SHA-256, pel_ver_ge, Umzugs-Archiv, script_meta, ssh_valid_key, http_code
+bash "$HERE/basis2_root_test.sh" < /dev/null; B2R=$?
+[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ]
