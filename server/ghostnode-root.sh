@@ -533,8 +533,15 @@ conf_source_ok() {   # conf_source_ok DATEI – darf diese Einstellungsdatei als
 load_conf() {
     install -d -m 0750 "$CONF_DIR"
     if [ -f "$CONF" ] && conf_source_ok "$CONF"; then . "$CONF"; fi
-    if [ -f "$SECRETS" ] && conf_source_ok "$SECRETS"; then set -a; . "$SECRETS"; set +a; fi
+    # Geheimnisse nur als Shell-Variablen, nie exportiert: sonst erbt sie jedes Kind (apt, curl, docker, composer, npm …).
+    # Wer einen Wert braucht, bekommt ihn ausdrücklich (Datei 0600, stdin oder „VAR=… befehl“ nur für diesen einen Aufruf).
+    if [ -f "$SECRETS" ] && conf_source_ok "$SECRETS"; then . "$SECRETS"; fi
+    gn_secrets_unexport
     return 0
+}
+gn_secrets_unexport() {   # Exportmarke von allen Geheimnissen entfernen – auch von Werten, die schon aus der Umgebung des Aufrufers kamen
+    local v
+    for v in "${SECRET_VARS[@]}"; do export -n "$v" 2>/dev/null || true; done
 }
 ask() {   # ask VAR "Frage" [Vorgabe] [geheim]
     local var=$1 q=$2 def=${3:-} secret=${4:-} cur=${!1:-} ans

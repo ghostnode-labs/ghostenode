@@ -68,5 +68,29 @@ grep -nE '(^|[;{(&|]\s*|then\s+|&&\s*)(\.|source)\s+"?\$' "$HERE/../../server/gh
     | grep -v 'GN_MOD_DIR' | grep -v 'conf_source_ok' | grep -vE '/(23-cron)\.sh:' | sed 's#^.*/server/##' > "$S2/ungeprueft" || true
 [ ! -s "$S2/ungeprueft" ]; tz $? "S2: keine ungeprüfte Einstellungsdatei mehr: $(head -c 400 "$S2/ungeprueft")"
 
+# ---- S3: Geheimnisse aus secrets.env sind nach load_conf Shell-Variablen, aber NICHT in der Umgebung von Kindprozessen
+eval "$(awk '/^SECRET_VARS=\(/ {f=1} f {print} f && /\)$/ {exit}' "$SCRIPT")"
+t $(( ${#SECRET_VARS[@]} > 30 )) "S3: Liste der Geheimnisse gelesen (${#SECRET_VARS[@]})"
+eval "$(root_func gn_secrets_unexport)"
+S3=$T/s3; CONF_DIR=$S3/etc; CONF=$CONF_DIR/setup.conf; SECRETS=$CONF_DIR/secrets.env; mkdir -p "$CONF_DIR"; chmod 750 "$CONF_DIR"
+printf "DOMAIN='example.org'\n" > "$CONF"; chmod 600 "$CONF"
+: > "$SECRETS"; chmod 600 "$SECRETS"
+for v in "${SECRET_VARS[@]}"; do printf "%s='GEHEIM-%s-s3'\n" "$v" "$v" >> "$SECRETS"; done
+cat > "$S3/kind.sh" <<'EOK'
+#!/bin/sh
+env
+EOK
+chmod 755 "$S3/kind.sh"
+# DISCORD_TOKEN kommt zusätzlich schon exportiert aus der Umgebung des Aufrufers (z. B. „DISCORD_TOKEN=… ghostnode install --yes“)
+( export DISCORD_TOKEN=aus-der-umgebung; load_conf; [ "$DB_PASS" = GEHEIM-DB_PASS-s3 ] || echo "FEHLT DB_PASS"; [ "$DISCORD_TOKEN" = GEHEIM-DISCORD_TOKEN-s3 ] || echo "FEHLT DISCORD_TOKEN"
+  "$S3/kind.sh"; bash -c 'env'; runuser() { shift 3; "$@"; }; runuser -u x -- "$S3/kind.sh" ) > "$S3/env.txt" 2>&1
+hasnt "$S3/env.txt" "FEHLT" "S3: Werte stehen dem Script weiter als Variablen zur Verfügung"
+hasnt "$S3/env.txt" "GEHEIM-" "S3: kein Geheimnis in der Umgebung eines Kindprozesses (sh, bash, runuser)"
+hasnt "$S3/env.txt" "aus-der-umgebung" "S3: auch ein schon exportierter Wert aus der Umgebung wird nicht weitergegeben"
+n=0; for v in "${SECRET_VARS[@]}"; do grep -q "^$v=" "$S3/env.txt" && n=$((n + 1)); done; is "$n" "0" "S3: keiner der ${#SECRET_VARS[@]} Namen in env"
+# ausdrückliche Übergabe für genau einen Aufruf geht weiter (so bekommen Kinder Werte, die sie brauchen)
+( load_conf; DB_PASS="$DB_PASS" "$S3/kind.sh" ) | grep -qx 'DB_PASS=GEHEIM-DB_PASS-s3'; tz $? "S3: ausdrücklich übergebener Wert kommt beim Kind an"
+grep -q 'set -a; \. "\$SECRETS"' "$RSRC"; t $(( $? != 0 )) "S3: secrets.env wird nirgends mehr mit „set -a“ geladen"
+
 echo "kern_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
