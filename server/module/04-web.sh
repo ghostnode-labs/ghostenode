@@ -1,0 +1,253 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# GhostNode – Modul gn-web: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
+
+# >>> gn-web (Webseite: Apache/nginx vorne, Server-Blöcke, Reverse-Proxy je Dienst – Tests: tools/tests/basis_root_test.sh)
+setup_web() {
+    # Bot-Dashboard-Anmeldung über die Webseite (botdash.php): gemeinsamer Schlüssel, automatisch auf beiden Seiten
+    local GN_BOT_SSO_SECRET="${BOT_SSO_SECRET:-}" GN_BOT_SSO_URL="https://${BOT_HOST:-discord.$DOMAIN}" GN_LIVE_SECRET="${LIVE_SECRET:-}"
+    # Voice 2.0: Sprach-Host + Token-/Abgleich-Schlüssel für inc/modules/voice.php (Pterodactyl-Modus: kein Ice → leer, Sprachräume bleiben aus)
+    local GN_VOICE_HOST="${VOICE_HOST:-}" GN_VOICE_AUTH_SECRET="${GN_VOICE_AUTH_SECRET:-}" GN_VOICE_SYNC_SECRET="${GN_VOICE_SYNC_SECRET:-}"
+    [ "${PTERO:-0}" = 0 ] || { GN_VOICE_HOST=; GN_VOICE_AUTH_SECRET=; GN_VOICE_SYNC_SECRET=; }
+    step "Webseite (Apache + PHP-FPM$([ "$FRONT" = nginx ] && echo ' hinter nginx'))"
+    # Vorhandenes PHP (z. B. vom Pterodactyl-Panel) behalten: gleiche Version nachinstallieren, nichts umstellen
+    local PV0="" pk; command -v php >/dev/null && PV0=$(php_ver)
+    if [ -n "$PV0" ]; then pk="php$PV0-fpm php$PV0-cli php$PV0-sqlite3 php$PV0-mysql php$PV0-curl php$PV0-mbstring php$PV0-zip php$PV0-gd php$PV0-xml php$PV0-intl"
+    else pk="php-fpm php-cli php-sqlite3 php-mysql php-curl php-mbstring php-zip php-gd php-xml php-intl"; fi
+    # shellcheck disable=SC2086
+    if [ "$FRONT" = nginx ]; then install_quiet apache2 $pk; else apt-get install -y -qq apache2 $pk >/dev/null; fi
+    local PV; PV=$(php_ver)
+    local mods; mods=$(php -m)
+    for m in sodium pdo_sqlite pdo_mysql curl mbstring zip gd openssl; do grep -qix "$m" <<<"$mods" || die "PHP-Erweiterung $m fehlt."; done
+    ok "PHP $PV mit allen Erweiterungen (sodium, pdo_sqlite, pdo_mysql, curl, mbstring, zip, gd)"
+
+    # Code: Git-Checkout als Benutzer ghostnode (Updates = git pull, wie „Pull ausführen“ in Plesk)
+    install -d -m 0755 "$WEB_DIR"
+    # shellcheck disable=SC2010   # unten werden nur die festen Namen data/ und uploads/ geprüft
+    if [ -d "$WEB_DIR/.git" ]; then
+        local rc=0; gn_git_update "$WEB_DIR" || rc=$?   # 9.4: nur signierte Versionen (wenn eingerichtet), immer nur Fast-Forward
+        case $rc in 0) ok "Webseite: $GN_GIT_INFO" ;; 2) warn "Webseite nicht aktualisiert: $GN_GIT_INFO" ;; *) warn "Webseite nicht aktualisiert: $GN_GIT_INFO (git -C $WEB_DIR status)" ;; esac
+    elif [ -z "$(ls -A "$WEB_DIR" | grep -vxE 'data|uploads')" ]; then
+        # leer (oder nur data/ und uploads/ aus einem früheren Lauf/Umzug) → in ein Zwischenverzeichnis holen und dazulegen
+        local tmp; tmp=$(mktemp -d /var/tmp/ghostnode-web.XXXXXX); chown "$APP_USER:" "$tmp"
+        git clone -q "$REPO_WEB" "$tmp/web" || { rm -rf "$tmp"; die "Webseite konnte nicht geholt werden ($REPO_WEB) – Internet/DNS prüfen."; }
+        signing_configured && ! git_v "$tmp/web" verify-commit HEAD >/dev/null 2>&1 && warn "Frisch geholte Webseite ist nicht signiert – bitte prüfen (git -C $WEB_DIR log --show-signature -1)."
+        cp -a -n "$tmp/web/." "$WEB_DIR/"; rm -rf "$tmp"
+        ok "Webseite geholt ($REPO_WEB)"
+    else warn "$WEB_DIR ist nicht leer und kein Git-Checkout – Code bleibt, wie er ist."; fi
+    install -d -o "$APP_USER" -g "$APP_USER" -m 0750 "$WEB_DIR/data" "$WEB_DIR/data/keys"
+    install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$WEB_DIR/uploads"
+    # 9.4: Code gehört root (PHP als ghostnode kann ihn nicht ändern), nur data/ und uploads/ gehören ghostnode
+    code_perms "$WEB_DIR" "data:$APP_USER" "uploads:$APP_USER"
+    chmod 711 "$WEB_DIR/data"   # Apache muss nichts aus data/ lesen (per .htaccess gesperrt), PHP läuft als ghostnode
+
+    # PHP-FPM-Pool: läuft als ghostnode, Grenzen für Uploads (Poster, Galerie), Umgebungsvariablen für die Seite
+    local POOL=/etc/php/$PV/fpm/pool.d/ghostnode.conf pm_lines
+    TUNE_READY=; pm_lines=$(tune_pm_lines "$POOL")   # vor dem Überschreiben (bei TUNE=off bleiben die vorhandenen Zeilen)
+    {
+        echo "; erzeugt von ghostnode-root.sh – Änderungen hier werden beim nächsten Lauf überschrieben"
+        echo "[ghostnode]"
+        echo "user = $APP_USER"; echo "group = $APP_USER"
+        echo "listen = /run/php/ghostnode.sock"; echo "listen.owner = www-data"; echo "listen.group = www-data"; echo "listen.mode = 0660"
+        printf '%s\n' "$pm_lines"   # Werte aus der Feinabstimmung (tune_pm_lines: Kerne, RAM, Worker-Größe; /etc/ghostnode/tune.conf)
+        echo "php_admin_value[upload_max_filesize] = 64M"; echo "php_admin_value[post_max_size] = 70M"; echo "php_admin_value[memory_limit] = 384M"
+        echo "php_admin_value[max_execution_time] = 120"; echo "php_admin_value[date.timezone] = $TZ_NAME"; echo "php_admin_flag[expose_php] = off"
+        echo "php_admin_value[session.cookie_secure] = 1"; echo "php_admin_value[session.cookie_httponly] = 1"
+        [ -x /usr/bin/msmtp ] && echo "php_admin_value[sendmail_path] = \"/usr/bin/msmtp -t -i\""
+        for v in GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET STATUS_WEBHOOK REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET OPENRSS_TOKEN TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET GN_BOT_SSO_SECRET GN_BOT_SSO_URL GN_LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET GN_KOFI_TOKEN GN_GIST_TOKEN "${VOICE_WEB_VARS[@]}"; do
+            [ -n "${!v:-}" ] && printf 'env[%s] = "%s"\n' "$v" "${!v//\"/}"
+        done
+        echo 'env[PATH] = /usr/local/bin:/usr/bin:/bin'
+        echo "env[GN_HSTS_SUB] = ${HSTS_SUBDOMAINS:-1}"   # 9.4: HSTS mit Subdomains (0 = nur die Hauptdomain)
+    } > "$POOL"
+    chmod 640 "$POOL"
+    # Standard-Pool „www“ bleibt (das Pterodactyl-Panel nutzt ihn); ältere Script-Versionen hatten ihn abgeschaltet → zurückholen
+    if [ -f "/etc/php/$PV/fpm/pool.d/www.conf.aus" ] && [ ! -f "/etc/php/$PV/fpm/pool.d/www.conf" ]; then mv "/etc/php/$PV/fpm/pool.d/www.conf.aus" "/etc/php/$PV/fpm/pool.d/www.conf"; fi
+    # gleiche Variablen für Cron (Kommandozeile)
+    save_kv "$CONF_DIR/web.env" GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET STATUS_WEBHOOK REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET OPENRSS_TOKEN TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET GN_BOT_SSO_SECRET GN_BOT_SSO_URL GN_LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET GN_KOFI_TOKEN GN_GIST_TOKEN "${VOICE_WEB_VARS[@]}"
+    chown root:"$APP_USER" "$CONF_DIR/web.env" "$CONF_DIR"; chmod 640 "$CONF_DIR/web.env"; chmod 750 "$CONF_DIR"
+    setup_lic_key
+    # Kommandozeilen-PHP: gleiche Grenzen
+    printf 'memory_limit = 384M\ndate.timezone = %s\n%s\n' "$TZ_NAME" "$([ -x /usr/bin/msmtp ] && echo 'sendmail_path = "/usr/bin/msmtp -t -i"')" > "/etc/php/$PV/cli/conf.d/90-ghostnode.ini"
+    svc restart "php$PV-fpm"
+
+    a2enmod -q proxy proxy_fcgi proxy_http setenvif rewrite headers expires deflate ssl http2 mime >/dev/null
+    a2dismod -q mpm_prefork >/dev/null 2>&1 || true; a2enmod -q mpm_event >/dev/null 2>&1 || true
+    a2disconf -q "php$PV-fpm" >/dev/null 2>&1 || true
+    cat > /etc/apache2/conf-available/ghostnode-security.conf <<'EOF'
+ServerTokens Prod
+ServerSignature Off
+TraceEnable Off
+Header always set X-Content-Type-Options "nosniff"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+# 9.4: zentrale Sicherheits-Header (die Webseite setzt dieselben als Rückfall; eigene, strengere Werte einzelner Seiten bleiben)
+Header setifempty X-Frame-Options "SAMEORIGIN"
+Header setifempty Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"
+Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
+EOF
+    a2enconf -q ghostnode-security >/dev/null
+
+    local vh='*:80' extra='    Protocols h2 http/1.1'
+    if [ "$FRONT" = nginx ]; then
+        need_port "$BACKEND_PORT" apache2
+        # Apache nur intern; nginx (vorne) reicht die echte Absender-IP und https weiter
+        [ -f /etc/apache2/ports.conf.orig ] || cp /etc/apache2/ports.conf /etc/apache2/ports.conf.orig
+        printf '# erzeugt von ghostnode-root.sh – Apache läuft hinter nginx\nListen 127.0.0.1:%s\n' "$BACKEND_PORT" > /etc/apache2/ports.conf
+        a2enmod -q remoteip >/dev/null
+        vh="127.0.0.1:$BACKEND_PORT"
+        extra=$(printf '    RemoteIPHeader X-Forwarded-For\n    RemoteIPInternalProxy 127.0.0.1\n    SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on')
+        for f in /etc/apache2/sites-available/ghostnode-hr.conf /etc/apache2/sites-available/ghostnode-bot.conf /etc/apache2/sites-available/ghostnode-turn.conf; do
+            [ -f "$f" ] && { a2dissite -q "$(basename "$f" .conf)" >/dev/null 2>&1 || true; rm -f "$f"; }
+        done
+    fi
+    cat > /etc/apache2/sites-available/ghostnode.conf <<EOF
+# erzeugt von ghostnode-root.sh
+<VirtualHost $vh>
+    ServerName $DOMAIN
+    ServerAlias www.$DOMAIN
+    DocumentRoot $WEB_DIR
+    DirectoryIndex index.php index.html
+$extra
+    <Directory $WEB_DIR>
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+        CGIPassAuth On
+    </Directory>
+    # Git-Daten, Werkzeuge und Daten nie ausliefern (zusätzlich zur .htaccess)
+    <DirectoryMatch "^$WEB_DIR/(\.git|data|inc|tools|server|ext)(/|$)">
+        Require all denied
+    </DirectoryMatch>
+    <FilesMatch "\.php$">
+        SetHandler "proxy:unix:/run/php/ghostnode.sock|fcgi://localhost"
+    </FilesMatch>
+    LimitRequestBody 73400320
+    ErrorLog \${APACHE_LOG_DIR}/ghostnode-error.log
+    CustomLog \${APACHE_LOG_DIR}/ghostnode-access.log combined
+    # phpMyAdmin (geheimer Pfad, nur über pma.php) – Datei schreibt setup_pma, fehlt sie, passiert nichts
+    IncludeOptional /etc/apache2/ghostnode-pma*.conf
+    # 9.6: F-Droid-Paketquelle (nur statische Dateien, kein PHP) – Datei schreibt „ghostnode fdroid update“
+    IncludeOptional /etc/apache2/ghostnode-fdroid*.conf
+</VirtualHost>
+EOF
+    a2ensite -q ghostnode >/dev/null; a2dissite -q 000-default >/dev/null 2>&1 || true
+    apache2ctl configtest >/dev/null 2>&1 || die "Apache-Konfiguration fehlerhaft: $(apache2ctl configtest 2>&1 | tail -3)"
+    if [ "$FRONT" = nginx ]; then svc enable apache2; svc restart apache2; nginx_site ghostnode "$DOMAIN www.$DOMAIN" "$BACKEND_PORT" web
+    else svc enable apache2; svc reload apache2 2>/dev/null || svc restart apache2; fi
+    ok "Apache: $DOMAIN → $WEB_DIR$([ "$FRONT" = nginx ] && echo " (über nginx → 127.0.0.1:$BACKEND_PORT)")"
+}
+
+# nginx als Reverse Proxy vorne: ein Server-Block je Name, Ziel = interner Port (Apache, Bot, HypeRate, Panel-Zuweisung)
+nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schreibt HTTP + (mit Zertifikat) HTTPS selbst
+    local name=$1 hosts=$2 port=$3 kind=$4 f=/etc/nginx/sites-available/$1.conf up
+    up=$port; [[ "$up" == *:* ]] || up="127.0.0.1:$up"
+    command -v nginx >/dev/null || { apt-get install -y -qq nginx >/dev/null; rm -f /etc/nginx/sites-enabled/default; }
+    # HTTPS-Standard: unbekannte Namen ablehnen – sonst beantwortet der erste Block mit Zertifikat alles (z. B. die turn/voice-
+    # Umleitung → Weiterleitungs-Schleife). Nur, wenn noch kein anderer default_server auf 443 existiert (z. B. Pterodactyl-Panel).
+    local dflt=/etc/nginx/sites-available/00-ghostnode-default-tls.conf
+    if [ ! -f "$dflt" ] && ! grep -rqs 'listen[^;]*443[^;]*default_server' /etc/nginx/sites-enabled/ /etc/nginx/conf.d/; then
+        { echo "# erzeugt von ghostnode-root.sh – unbekannte Namen auf HTTPS ablehnen"; echo "server {"; echo "    listen 443 ssl default_server;"
+          [ -s /proc/net/if_inet6 ] && echo "    listen [::]:443 ssl default_server;"; echo "    server_name _;"; echo "    ssl_reject_handshake on;"; echo "}"; } > "$dflt"
+        ln -sf "$dflt" /etc/nginx/sites-enabled/00-ghostnode-default-tls.conf
+        nginx -t >/dev/null 2>&1 || rm -f /etc/nginx/sites-enabled/00-ghostnode-default-tls.conf "$dflt"   # zu altes nginx → weglassen
+    fi
+    # merken, damit „certs“ alle Blöcke mit HTTPS neu schreiben kann
+    install -d -m 0750 "$CONF_DIR"; touch "$CONF_DIR/nginx-sites"
+    grep -v "^$name|" "$CONF_DIR/nginx-sites" > "$CONF_DIR/nginx-sites.tmp" || true
+    printf '%s|%s|%s|%s\n' "$name" "$hosts" "$port" "$kind" >> "$CONF_DIR/nginx-sites.tmp"; mv "$CONF_DIR/nginx-sites.tmp" "$CONF_DIR/nginx-sites"
+    install -d -m 0755 /var/www/letsencrypt
+    local cert=/etc/letsencrypt/live/ghostnode v6=""; [ -s /proc/net/if_inet6 ] && v6=1
+    local tls=""; [ -s "$cert/fullchain.pem" ] && [ -s "$cert/privkey.pem" ] && tls=1
+    body() {   # Inhalt eines Server-Blocks (gleich für HTTP ohne Zertifikat und HTTPS)
+        if [ "$kind" = redirect ]; then echo "    location / { return 302 https://$DOMAIN\$request_uri; }"; return; fi
+        echo "    access_log /var/log/nginx/$name.access.log;"; echo "    error_log /var/log/nginx/$name.error.log;"
+        echo "    client_max_body_size 70m;"
+        if [ "$kind" = web ]; then   # Live-Dienst (WebSocket) auf derselben Domain
+            echo "    location /live/ {"
+            echo "        proxy_pass http://127.0.0.1:$LIVE_PORT;"
+            echo "        proxy_http_version 1.1;"
+            echo "        proxy_set_header Upgrade \$http_upgrade;"
+            echo "        proxy_set_header Connection \"upgrade\";"
+            echo "        proxy_set_header Host \$host;"
+            echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+            echo "        proxy_read_timeout 3600s;"
+            echo "        proxy_send_timeout 3600s;"
+            echo "    }"
+        fi
+        if [ "$kind" = web ] && [ -n "${WEB_DIR:-}" ]; then   # 9.3: Fehlerseiten, die auch ohne PHP/Apache erscheinen (errors/*.html, reines HTML)
+            echo "    error_page 413 /__gn_err/413.html;"; echo "    error_page 500 /__gn_err/500.html;"; echo "    error_page 502 /__gn_err/502.html;"
+            echo "    error_page 503 /__gn_err/503.html;"; echo "    error_page 504 /__gn_err/504.html;"
+            echo "    location ^~ /__gn_err/ { internal; alias $WEB_DIR/errors/; add_header Cache-Control \"no-store\" always; add_header X-Robots-Tag \"noindex\" always; }"
+        fi
+        echo "    location / {"
+        echo "        proxy_pass http://$up;"
+        echo "        proxy_http_version 1.1;"
+        echo "        proxy_set_header Host \$host;"
+        echo "        proxy_set_header X-Real-IP \$remote_addr;"
+        echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+        echo "        proxy_set_header X-Forwarded-Proto \$scheme;"
+        echo "        proxy_set_header Connection \"\";"
+        if [ "$kind" = sse ]; then echo "        proxy_buffering off;"; echo "        proxy_cache off;"; echo "        proxy_read_timeout 3600s;"; echo "        gzip off;"
+        else echo "        proxy_read_timeout 120s;"; fi
+        echo "    }"
+    }
+    {
+        echo "# erzeugt von ghostnode-root.sh – HTTP$([ -n "$tls" ] && echo ' → HTTPS') für: $hosts (nicht von Hand ändern, wird bei install/certs neu geschrieben)"
+        echo "server {"
+        echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+        echo "    server_name $hosts;"
+        echo "    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"
+        if [ -n "$tls" ]; then echo "    location / { return 301 https://\$host\$request_uri; }"; else body; fi
+        echo "}"
+        if [ -n "$tls" ]; then
+            echo "server {"
+            echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+            echo "    server_name $hosts;"
+            echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
+            echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_cache shared:GhostNodeSSL:10m;"; echo "    ssl_session_timeout 1d;"
+            echo "    add_header Strict-Transport-Security \"max-age=31536000$([ "${HSTS_SUBDOMAINS:-1}" = 1 ] && echo '; includeSubDomains')\" always;"   # 9.4: mit Subdomains (HSTS_SUBDOMAINS=0 in setup.conf schaltet das ab)
+            body
+            echo "}"
+        fi
+    } > "$f"
+    unset -f body
+    ln -sf "$f" "/etc/nginx/sites-enabled/$name.conf"
+    if ! nginx -t >/dev/null 2>&1; then
+        # sofort zurücknehmen – nginx (und damit z. B. das Pterodactyl-Panel) läuft mit der alten Konfiguration weiter
+        local why; why=$(nginx -t 2>&1 | tail -2 || true)
+        rm -f "/etc/nginx/sites-enabled/$name.conf" "$f"
+        die "nginx-Konfiguration fehlerhaft ($name) – zurückgenommen, nichts verändert: $why"
+    fi
+    if is_active nginx; then svc reload nginx 2>/dev/null || svc restart nginx; else svc enable nginx 2>/dev/null || true; svc restart nginx; fi   # z. B. frisch installiert, während Apache noch auf 80 lag
+}
+nginx_refresh() {   # alle gemerkten Blöcke neu schreiben (z. B. nach neuem Zertifikat → HTTPS überall)
+    [ -f "$CONF_DIR/nginx-sites" ] || return 0
+    local n h p k
+    while IFS='|' read -r n h p k; do [ -n "$n" ] && [ -f "/etc/nginx/sites-available/$n.conf" ] && nginx_site "$n" "$h" "$p" "$k"; done < <(cat "$CONF_DIR/nginx-sites")
+    return 0
+}
+
+proxy_vhost() {   # proxy_vhost NAME HOST PORT [sse]
+    local name=$1 host=$2 port=$3 sse=${4:-}
+    if [ "$FRONT" = nginx ]; then nginx_site "$name" "$host" "$port" "${sse:-plain}"; return 0; fi
+    cat > "/etc/apache2/sites-available/$name.conf" <<EOF
+# erzeugt von ghostnode-root.sh
+<VirtualHost *:80>
+    ServerName $host
+    ProxyPreserveHost On
+    ProxyRequests Off
+    # echte Absender-IP fest setzen (nicht vom Browser übernehmen) – für Limits je IP
+    RequestHeader set X-Real-IP "%{REMOTE_ADDR}s"
+    RequestHeader set X-Forwarded-Proto "https"
+$( [ -n "$sse" ] && printf '    # Server-Sent Events: nicht puffern, nicht komprimieren, lange offen halten\n    SetEnv no-gzip 1\n    ProxyTimeout 3600\n    ProxyPass / http://127.0.0.1:%s/ flushpackets=on keepalive=On\n' "$port" || printf '    ProxyTimeout 60\n    ProxyPass / http://127.0.0.1:%s/\n' "$port" )
+    ProxyPassReverse / http://127.0.0.1:$port/
+    ErrorLog \${APACHE_LOG_DIR}/$name-error.log
+    CustomLog \${APACHE_LOG_DIR}/$name-access.log combined
+</VirtualHost>
+EOF
+    a2ensite -q "$name" >/dev/null
+    apache2ctl configtest >/dev/null 2>&1 || die "Apache-Konfiguration fehlerhaft ($name): $(apache2ctl configtest 2>&1 | tail -3)"
+    svc reload apache2 2>/dev/null || svc restart apache2
+}
+# <<< gn-web

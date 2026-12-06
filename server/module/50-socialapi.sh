@@ -1,0 +1,354 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# GhostNode – Modul gn-socialapi: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
+
+# >>> gn-socialapi (Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/socialapi_root_test.sh)
+# Konzept und Rechtsprüfung je Plattform: docs/social-api.md. Code: server/socialapi/ (Node.js, nur eingebaute Module) → $SA_DIR, root-eigen.
+# Netz:        nur 127.0.0.1:$SA_PORT – kein nginx-Block, von außen nicht erreichbar. Apps sprechen mit der Webseite, nicht mit dem Dienst.
+# Geheimnisse: $SA_ENV (0600 root): Zugangsdaten der Plattformen + je Aufrufer NUR der SHA-256 seines Schlüssels.
+#              Klartext-Schlüssel nur beim Aufrufer: $SA_WEB_ENV (0640 root:Web-Benutzer), $SA_BOT_ENV (0640 root:gn-bot). Nie auf dem Bildschirm.
+# Grauzone:    Wege gegen Nutzungsbedingungen (z. B. Reddit über Open RSS) sind nur mit dem Besitzerin-Schlüssel nutzbar
+#              (SOCIALAPI_REDDIT_OPENRSS=besitzerin ist die Vorgabe; „alle“ erst mit schriftlicher Erlaubnis).
+SA_UNIT=ghostnode-socialapi
+SA_USER=gn-social
+SA_PORT=${SA_PORT:-18094}                                  # nur 127.0.0.1
+SA_DIR=${SA_DIR:-/opt/ghostnode/socialapi}
+SA_DATA=${SA_DATA:-/var/lib/ghostnode-socialapi}           # Zwischenspeicher (SQLite) + Not-Aus-Merker, gehört dem Dienst (0700)
+SA_ENV=${SA_ENV:-$CONF_DIR/socialapi.env}
+SA_WEB_ENV=${SA_WEB_ENV:-$CONF_DIR/socialapi-web.env}
+SA_BOT_ENV=${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}
+SA_PIXIV_ENV=${SA_PIXIV_ENV:-$CONF_DIR/socialapi-pixiv.env}   # Pixiv-Login der Besitzerin (PIXIV_PHPSESSID), 0600 root – zweite EnvironmentFile der Unit, nur über „pixiv zugang“
+SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REDDITAPIS_KEY REDDIT_APP_CLIENT_ID REDDIT_APP_USER_AGENT REDDIT_APP_HEADERS OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN)
+SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDIT_APP SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDGIFS SOCIALAPI_FXTWITTER SOCIALAPI_X SOCIALAPI_PIXIV SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
+SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER SOCIALAPI_CLIENT_BOTOWNER)
+sa_src() { echo "${SA_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/socialapi}"; }
+sa_installed() { [ -f "$SA_DIR/app.js" ] && [ -f "$SA_ENV" ]; }
+sa_install_code() {   # sa_install_code QUELLE ZIEL – nur Laufzeit-Dateien (ohne Tests), root-eigen und nur lesbar, atomar getauscht → 0 geändert, 1 unverändert, 2 Fehler
+    local src=$1 dst=$2 new="$2.new"
+    [ -f "$src/app.js" ] && [ -d "$src/lib/providers" ] && [ -f "$src/package.json" ] || { warn "Social API: Quelle unvollständig ($src)."; return 2; }
+    rm -rf "$new"; install -d -m 0755 "$new"
+    cp -R "$src/app.js" "$src/package.json" "$src/lib" "$new/" || { rm -rf "$new"; return 2; }
+    [ -f "$src/README.md" ] && cp "$src/README.md" "$new/"
+    if command -v node >/dev/null 2>&1; then
+        ( cd "$new" && find . -name '*.js' -print0 | xargs -0 -n1 node --check ) >/dev/null 2>&1 || { rm -rf "$new"; warn "Social API: Code fehlerhaft – alte Version bleibt."; return 2; }
+    fi
+    if [ -d "$dst" ] && diff -rq "$new" "$dst" >/dev/null 2>&1; then rm -rf "$new"; return 1; fi
+    chown -R root:root "$new" 2>/dev/null || true; chmod -R u=rwX,go=rX "$new"
+    rm -rf "$dst.old"; if [ -d "$dst" ]; then mv "$dst" "$dst.old"; fi
+    mv "$new" "$dst"; rm -rf "$dst.old"
+    return 0
+}
+sa_sha256() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
+sa_file_val() {   # sa_file_val DATEI VAR → Wert aus einer save_kv-Datei (VAR='wert'), ohne die Datei auszuführen
+    [ -f "$1" ] || return 0
+    sed -n "s/^$2='\(.*\)'\$/\1/p" "$1" | tail -n 1
+}
+sa_client() {   # sa_client NAME RECHTE DATEI VARIABLE – Schlüssel behalten, wenn Datei und Eintrag zusammenpassen; sonst neu würfeln. Nie eine Ausgabe des Schlüssels.
+    local name=$1 scopes=$2 file=$3 var=$4 key cur cvar="SOCIALAPI_CLIENT_$1"
+    key=$(sa_file_val "$file" "$var"); cur=${!cvar:-}
+    if [[ "$key" =~ ^[A-Za-z0-9_-]{40,128}$ ]] && [ "${cur##*:}" = "$(sa_sha256 "$key")" ]; then printf -v "$cvar" '%s' "$scopes:${cur##*:}"; SA_KEY=$key; return 0; fi
+    key=$(openssl rand -base64 48 | tr -d '\n=' | tr '+/' '-_')
+    [ "${#key}" -ge 60 ] || die "Social API: Schlüssel ließ sich nicht erzeugen (openssl)."
+    printf -v "$cvar" '%s' "$scopes:$(sa_sha256 "$key")"; SA_KEY=$key; SA_KEYS_NEW=1
+}
+sa_env_write() {   # $SA_ENV (0600 root) + Schlüsseldateien der Aufrufer; vorhandene Werte bleiben, Fehlendes kommt aus secrets.env bzw. Vorgaben
+    local v GN_SOCIALAPI_URL GN_SOCIALAPI_KEY GN_SOCIALAPI_OWNER_KEY SOCIALAPI_URL SOCIALAPI_KEY SOCIALAPI_OWNER_KEY OWNER_ID SA_KEY='' grp
+    local PORT=$SA_PORT HOST=127.0.0.1 SOCIALAPI_DATA=$SA_DATA NODE_OPTIONS=--disable-warning=ExperimentalWarning
+    install -d -m 0750 "$CONF_DIR"
+    for v in "${SA_SECRET_VARS[@]}"; do local "g_$v"; printf -v "g_$v" '%s' "${!v:-}"; done   # Werte aus secrets.env merken, bevor die Namen lokal werden
+    for v in "${SA_SECRET_VARS[@]}" "${SA_PLAIN_VARS[@]}" "${SA_CLIENT_VARS[@]}"; do
+        local "sa_$v"; printf -v "sa_$v" '%s' "$(sa_file_val "$SA_ENV" "$v")"
+        local "$v"                                                                              # nie die globalen Werte verändern
+    done
+    for v in "${SA_SECRET_VARS[@]}" "${SA_PLAIN_VARS[@]}" "${SA_CLIENT_VARS[@]}"; do          # Rang: „zugang“ → eigene Datei → secrets.env (REDDIT_*, OPENRSS_TOKEN)
+        local nv="sa_$v" gv="g_$v"
+        if [ -n "${SA_SET[$v]+x}" ]; then printf -v "$v" '%s' "${SA_SET[$v]}"; elif [ -n "${!nv}" ]; then printf -v "$v" '%s' "${!nv}"; else printf -v "$v" '%s' "${!gv:-}"; fi
+    done
+    # Übernahme alter Schalter: SOCIALAPI_GREY_PIXIV=1 (vor der einheitlichen Freigabe) ⇒ SOCIALAPI_PIXIV=besitzerin
+    [ -z "${SOCIALAPI_PIXIV:-}" ] && [ "${SOCIALAPI_GREY_PIXIV:-}" = 1 ] && SOCIALAPI_PIXIV=besitzerin
+    # Freigabe je Quelle nach der Tabelle SA_SOURCES: aus | besitzerin | alle; „an“ = Vorgabe der Quelle; „alle“ nur, wo erlaubt,
+    # sonst (und bei Unsinn) der Wert ohne Eintrag (Grauzonen-Wege ohne „alle“ fallen so nie auf „alle“). redditapis: leer = Dienst entscheidet.
+    local q_r q_n q_v q_u q_a q_m q_cur
+    for q_r in "${SA_SOURCES[@]}"; do
+        IFS='|' read -r q_n q_v q_u q_a q_m _ <<<"$q_r"; q_cur=${!q_v:-}
+        case "$q_cur" in an) q_cur=$q_a ;; aus|besitzerin) ;; alle) [ "$q_m" = alle ] || q_cur=$q_u ;; *) q_cur=$q_u ;; esac
+        printf -v "$q_v" '%s' "$q_cur"
+    done
+    [ -n "${SOCIALAPI_REDDITAPIS_BUDGET:-}" ] || SOCIALAPI_REDDITAPIS_BUDGET=500
+    [ -n "${SOCIALAPI_REDDIT_SFW:-}" ] || SOCIALAPI_REDDIT_SFW=vrchat
+    [ -n "${SOCIALAPI_X_DAILY_READS:-}" ] || SOCIALAPI_X_DAILY_READS=200
+    [ -n "${SOCIALAPI_ADULT:-}" ] || SOCIALAPI_ADULT=1
+    [ -n "${SOCIALAPI_WORKERS:-}" ] || SOCIALAPI_WORKERS=1
+    if [ -z "${SOCIALAPI_MASTODON_DEFAULT:-}" ] && declare -F mstdn_installed >/dev/null && mstdn_installed; then SOCIALAPI_MASTODON_DEFAULT=$( (mstdn_load >/dev/null 2>&1; echo "${MSTDN_HOST:-}") ); fi
+    SA_KEYS_NEW=0
+    GN_SOCIALAPI_URL="http://127.0.0.1:$SA_PORT"; SOCIALAPI_URL=$GN_SOCIALAPI_URL
+    sa_client WEB read,adult,panic "$SA_WEB_ENV" GN_SOCIALAPI_KEY; GN_SOCIALAPI_KEY=$SA_KEY
+    sa_client OWNER read,adult,grauzone,admin "$SA_WEB_ENV" GN_SOCIALAPI_OWNER_KEY; GN_SOCIALAPI_OWNER_KEY=$SA_KEY
+    sa_client BOT read,adult "$SA_BOT_ENV" SOCIALAPI_KEY; SOCIALAPI_KEY=$SA_KEY
+    save_kv "$SA_WEB_ENV" GN_SOCIALAPI_URL GN_SOCIALAPI_KEY GN_SOCIALAPI_OWNER_KEY
+    chown root:"$APP_USER" "$SA_WEB_ENV" 2>/dev/null || true; chmod 640 "$SA_WEB_ENV"
+    # 2.11: Grauzone im Bot nur für die Besitzerin (OWNER_ID = ihre Discord-ID; der Bot nutzt den Schlüssel nur für sie) – ohne ID kein Schlüssel
+    OWNER_ID=${SA_SET[OWNER_ID]-$(sa_file_val "$SA_BOT_ENV" OWNER_ID)}
+    if [[ "$OWNER_ID" =~ ^[1-9][0-9]{16,19}$ ]]; then
+        sa_client BOTOWNER read,adult,grauzone "$SA_BOT_ENV" SOCIALAPI_OWNER_KEY; SOCIALAPI_OWNER_KEY=$SA_KEY
+        save_kv "$SA_BOT_ENV" SOCIALAPI_URL SOCIALAPI_KEY SOCIALAPI_OWNER_KEY OWNER_ID
+    else
+        OWNER_ID=''; SOCIALAPI_CLIENT_BOTOWNER=''
+        save_kv "$SA_BOT_ENV" SOCIALAPI_URL SOCIALAPI_KEY
+    fi
+    grp=root; id -u gn-bot >/dev/null 2>&1 && grp=gn-bot
+    chown root:"$grp" "$SA_BOT_ENV" 2>/dev/null || true; chmod 640 "$SA_BOT_ENV"
+    save_kv "$SA_ENV" PORT HOST SOCIALAPI_DATA NODE_OPTIONS "${SA_CLIENT_VARS[@]}" "${SA_SECRET_VARS[@]}" "${SA_PLAIN_VARS[@]}"
+    chown root:root "$SA_ENV" 2>/dev/null || true; chmod 600 "$SA_ENV"
+}
+declare -A SA_SET=()
+sa_health() { [ "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$SA_PORT/health" 2>/dev/null)" = 200 ]; }
+sa_api() {   # sa_api WEG – Abruf mit dem Besitzerin-Schlüssel; der Schlüssel geht über stdin an curl, nie über die Befehlszeile
+    local key; key=$(sa_file_val "$SA_WEB_ENV" GN_SOCIALAPI_OWNER_KEY)
+    [ -n "$key" ] || return 1
+    printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -s -m 8 -K - "http://127.0.0.1:$SA_PORT$1" 2>/dev/null
+}
+sa_install() {   # „install“: Node, Benutzer, Code, Einstellungen, Dienst – wiederholbar
+    local rc=0
+    step "Social API (ein Dienst vor Reddit, Bluesky, Mastodon, YouTube, X – nur 127.0.0.1:$SA_PORT)"
+    [ "$HAS_SYSTEMD" = 1 ] || die "Die Social API braucht systemd."
+    install_node
+    install -d -m 0755 /opt/ghostnode
+    svc_user "$SA_USER"
+    sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
+    [ "$rc" = 2 ] && { [ -f "$SA_DIR/app.js" ] || die "Social API: Code ließ sich nicht einspielen."; }
+    install -d -m 0700 "$SA_DATA"; chown "$SA_USER:$SA_USER" "$SA_DATA" 2>/dev/null || true
+    sa_env_write
+    need_port "$SA_PORT" node
+    write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"
+    svc enable "$SA_UNIT"; svc restart "$SA_UNIT"
+    local i=0; while [ $i -lt 10 ] && ! sa_health; do sleep 1; i=$((i + 1)); done
+    if sa_health; then ok "läuft auf 127.0.0.1:$SA_PORT (von außen nicht erreichbar)"; else warn "Social API antwortet noch nicht – Protokoll: journalctl -u $SA_UNIT -n 30"; fi
+    [ "$SA_KEYS_NEW" = 1 ] && ok "Schlüssel der Aufrufer erzeugt: $SA_WEB_ENV (Webseite), $SA_BOT_ENV (Bot) – stehen nie auf dem Bildschirm"
+    ok "Einstellungen: $SA_ENV (0600) – Zugänge eintragen: ghostnode socialapi zugang"
+    echo "  Grauzonen-Wege (Reddit über Open RSS, reddit-direkt, reddit-app, RedditAPIs) laufen nur mit dem Besitzerin-Schlüssel (Superuser auf der Webseite)."
+}
+sa_provider_hint() {   # sa_provider_hint ID – Zeile aus dem Dienststatus des Anbieters (pausiert / letzter Fehler), still wenn der Dienst nicht antwortet
+    local j; j=$(sa_api /v1/status 2>/dev/null) || return 0
+    [ -n "$j" ] && command -v node >/dev/null 2>&1 || return 0
+    printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const p=(JSON.parse(s).providers||[]).find(x=>x.id===process.argv[1]);if(p)console.log("  Dienst: "+(p.enabled?"an":"aus")+" – "+String(p.hint||"").replace(/[^\x20-\x7e]/g,"").slice(0,160))}catch(e){}})' "$1" 2>/dev/null || true
+}
+sa_switch() {   # sa_switch QUELLE ARG – Freigabe einer Quelle aus der Tabelle SA_SOURCES setzen/anzeigen: an | aus | besitzerin | alle | status
+    local sub=$1 arg=${2:-status} cur var
+    sa_source_row "$sub" || die "Unbekannte Quelle „$sub“ – möglich: $(sa_source_ids)"
+    var=$SA_Q_VAR
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    case "$arg" in
+        status) cur=$(sa_file_val "$SA_ENV" "$var"); echo "  $sub: ${cur:-(Vorgabe ${SA_Q_UNSET:-Dienst entscheidet})}  – $SA_Q_LABEL; Übersicht: ghostnode socialapi status"
+            sa_provider_hint "$([ "$sub" = openrss ] && echo reddit || echo "$sub")"; return 0 ;;
+        an) SA_SET[$var]=$SA_Q_AN ;;
+        besitzerin) SA_SET[$var]=besitzerin ;;
+        aus) SA_SET[$var]=aus ;;
+        alle) [ "$SA_Q_MAX" = alle ] || die "„alle“ gibt es nicht für $sub: dieser Grauzonen-Weg ist nur für die Besitzerin (Schlüssel mit Recht grauzone)."
+              SA_SET[$var]=alle ;;
+        *) die "Aufruf: ghostnode socialapi $sub an|aus|besitzerin|alle|status" ;;
+    esac
+    if [ "$var" = SOCIALAPI_REDDITAPIS ] && [ "${SA_SET[$var]}" = besitzerin ] && [ -z "$(sa_file_val "$SA_ENV" REDDITAPIS_KEY)" ] && [ -z "${REDDITAPIS_KEY:-}" ]; then warn "RedditAPIs: noch kein Schlüssel – ghostnode socialapi zugang (REDDITAPIS_KEY)"; fi
+    if [ "$var" = SOCIALAPI_REDDIT_APP ] && [ "${SA_SET[$var]}" = besitzerin ] && { [ -z "$(sa_file_val "$SA_ENV" REDDIT_APP_CLIENT_ID)" ] || [ -z "$(sa_file_val "$SA_ENV" REDDIT_APP_USER_AGENT)" ]; }; then warn "Reddit-App: noch nicht eingerichtet (Client-ID und User-Agent) – ghostnode socialapi zugang"; fi
+    sa_env_write
+    svc restart "$SA_UNIT"
+    case "${SA_SET[$var]}" in
+        alle) ok "$sub: alle – jedes Konto mit 18+-Freigabe der Webseite (Not-Aus und 18+-Tor gelten weiter) – Dienst neu gestartet" ;;
+        besitzerin) ok "$sub: besitzerin (nur Besitzerin) – Dienst neu gestartet" ;;
+        *) ok "$sub: aus – Dienst neu gestartet" ;;
+    esac
+}
+sa_update() {   # „update“ (auch aus „ghostnode update“): Code abgleichen, nur bei Änderung neu starten
+    local rc=0
+    sa_installed || { warn "Social API ist nicht eingerichtet – ghostnode socialapi install"; return 1; }
+    step "Social API"
+    sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
+    case $rc in
+        0) sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"; svc restart "$SA_UNIT"; ok "aktualisiert und neu gestartet" ;;
+        1) ok "unverändert" ;;
+        *) return 1 ;;
+    esac
+}
+sa_zugang() {   # Zugangsdaten der Plattformen eintragen (unsichtbar, nie auf dem Bildschirm oder in der Prozessliste) → $SA_ENV
+    local v nv lbl st
+    [ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    echo "Zugänge der Social API – Enter = Wert behalten, ein einzelnes Minus (-) = Wert löschen. Hinweise je Plattform: docs/social-api.md"
+    for v in "${SA_SECRET_VARS[@]}" SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_X_DAILY_READS SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDITAPIS_BUDGET; do
+        case $v in
+            REDDIT_CLIENT_ID) lbl="Reddit: Client-ID (offizielle Data API)";;
+            REDDIT_CLIENT_SECRET) lbl="Reddit: Client-Secret";;
+            REDDIT_APP_CLIENT_ID) lbl="Reddit-App: Client-ID einer öffentlichen Mobil-App (Grauzone, nur Besitzerin; kein Benutzerkonto, kein Passwort)";;
+            REDDIT_APP_USER_AGENT) lbl="Reddit-App: User-Agent der App";;
+            REDDIT_APP_HEADERS) lbl="Reddit-App: weitere Köpfe als JSON (optional, z. B. {\"Kopf\":\"Wert\"})";;
+            REDDITAPIS_KEY) lbl="RedditAPIs: API-Schlüssel (Dritter, bezahlt je Abruf – Grauzone, nur Besitzerin; nie Reddit-Passwörter)";;
+            SOCIALAPI_REDDITAPIS_BUDGET) lbl="RedditAPIs: Tagesbudget in Abrufen (Vorgabe 500)";;
+            OPENRSS_TOKEN) lbl="Open RSS: Token (Grauzone – nur Besitzerin)";;
+            YOUTUBE_API_KEY) lbl="YouTube: API-Schlüssel (Data API v3)";;
+            X_BEARER_TOKEN) lbl="X: Bearer-Token (offizielle API, kostet je Abruf)";;
+            SOCIALAPI_MASTODON_TOKEN) lbl="Mastodon: Token der eigenen Instanz (read:statuses, read:search; optional)";;
+            SOCIALAPI_MASTODON_DEFAULT) lbl="Mastodon: eigene Instanz (z. B. social.$DOMAIN)";;
+            SOCIALAPI_X_DAILY_READS) lbl="X: Tagesbudget in Lesezugriffen (0 = aus)";;
+            SOCIALAPI_REDDIT_OPENRSS) lbl="Reddit über Open RSS: aus | besitzerin (Grauzone – nur Besitzerin)";;
+        esac
+        nv=$(sa_file_val "$SA_ENV" "$v"); [ -n "$nv" ] && st="gesetzt" || st="leer"
+        case " ${SA_SECRET_VARS[*]} " in
+            *" $v "*) read -r -s -p "  $lbl ($st, unsichtbar): " nv; echo ;;
+            *) read -r -p "  $lbl ($st${nv:+: $nv}): " nv ;;
+        esac
+        nv=$(printf '%s' "$nv" | tr -d '[:space:]')
+        [ -n "$nv" ] || continue
+        [ "$nv" = - ] && nv=''
+        SA_SET[$v]=$nv
+    done
+    nv=$(sa_file_val "$SA_BOT_ENV" OWNER_ID)
+    read -r -p "  Discord-Bot: deine Discord-ID (Grauzonen-Quellen im Bot nur für dich; ${nv:-leer}): " v
+    v=$(printf '%s' "$v" | tr -d '[:space:]')
+    if [ "$v" = - ]; then SA_SET[OWNER_ID]=''; elif [[ "$v" =~ ^[1-9][0-9]{16,19}$ ]]; then SA_SET[OWNER_ID]=$v; elif [ -n "$v" ]; then warn "Keine gültige Discord-ID – unverändert."; fi
+    sa_env_write
+    svc restart "$SA_UNIT"
+    ok "Gespeichert: $SA_ENV (0600) – Dienst neu gestartet. Stand: ghostnode socialapi status"
+}
+sa_status() {
+    local j
+    step "Social API"
+    if ! sa_installed; then warn "nicht eingerichtet – ghostnode socialapi install"; return 0; fi
+    is_active "$SA_UNIT" && ok "Dienst $SA_UNIT läuft" || warn "Dienst $SA_UNIT läuft nicht (journalctl -u $SA_UNIT -n 30)"
+    sa_health && ok "antwortet auf 127.0.0.1:$SA_PORT" || warn "antwortet nicht auf 127.0.0.1:$SA_PORT"
+    ok "Einstellungen: $SA_ENV ($(stat -c '%a %U:%G' "$SA_ENV" 2>/dev/null))"
+    [ -f "$SA_WEB_ENV" ] && ok "Schlüssel Webseite: $SA_WEB_ENV ($(stat -c '%a %U:%G' "$SA_WEB_ENV" 2>/dev/null))" || warn "Schlüssel der Webseite fehlt – ghostnode socialapi install"
+    [ -f "$SA_BOT_ENV" ] && ok "Schlüssel Bot: $SA_BOT_ENV ($(stat -c '%a %U:%G' "$SA_BOT_ENV" 2>/dev/null))"
+    [ -f "$SA_PIXIV_ENV" ] && ok "Pixiv-Login: gesetzt ($SA_PIXIV_ENV, $(stat -c '%a %U:%G' "$SA_PIXIV_ENV" 2>/dev/null))"
+    j=$(sa_api /v1/status) || j=''
+    if [ -n "$j" ] && command -v node >/dev/null 2>&1; then
+        printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);if(!j.ok)throw 0;
+console.log("  Zwischenspeicher: "+j.cache.backend+" · 18+ "+(j.adult?"möglich (nur mit Recht und Tor des Aufrufers)":"AUS"+(j.panic?" (Not-Aus)":"")));
+for(const p of j.providers)console.log("  "+(p.enabled?"✔":"–")+" "+p.label.padEnd(9)+" "+((p.grey?"Grauzone – ":"offiziell – ")+({alle:"für alle",besitzerin:"nur Besitzerin",aus:"aus"}[p.access||(p.grey?"besitzerin":"alle")]||"?")).padEnd(26)+" "+String(p.hint||"").replace(/[^\x20-\x7e -￿]/g,"").slice(0,120)+(p.budget?" · heute "+p.budget.used+"/"+p.budget.limit:""));
+for(const w of j.warnings||[])console.log("  ⚠ "+String(w).slice(0,160));}catch(e){console.log("  (Status nicht lesbar)")}})' 2>/dev/null || true
+    fi
+}
+sa_remove() {   # Dienst und Code entfernen, Schlüssel der Aufrufer löschen (Webseite/Bot nutzen dann wieder ihre eigenen Wege); Einstellungen bleiben
+    step "Social API entfernen"
+    if [ "$HAS_SYSTEMD" = 1 ]; then systemctl disable --now "$SA_UNIT" >/dev/null 2>&1 || true; rm -f "/etc/systemd/system/$SA_UNIT.service"; systemctl daemon-reload 2>/dev/null || true; fi
+    [ -n "$SA_DIR" ] && [ "$(basename "$SA_DIR")" = socialapi ] || die "Ordner unklar – nichts gelöscht."
+    rm -rf "${SA_DIR:?}" "$SA_DIR.new" "$SA_DIR.old"
+    rm -f "$SA_WEB_ENV" "$SA_BOT_ENV"
+    [ -d "$SA_DATA" ] && rm -rf "${SA_DATA:?}/cache.sqlite" "$SA_DATA/cache.sqlite-wal" "$SA_DATA/cache.sqlite-shm" "$SA_DATA/cache"
+    ok "Dienst, Code, Zwischenspeicher und die Schlüssel der Aufrufer entfernt. Zugänge bleiben in $SA_ENV – wieder an: ghostnode socialapi install"
+}
+sa_reddit() {   # sa_reddit SUBREDDIT [neu|hot|top] [--nsfw] – erste 10 Beiträge über den Webcache (Besitzerin-Schlüssel, Grauzone). Schlüssel nur über stdin an curl, nie auf der Befehlszeile, nie auf dem Bildschirm.
+    local sub=${1:-} sort=${2:-hot} nsfw=0 a key j
+    for a in "${ARGS[@]}"; do [ "$a" = --nsfw ] && nsfw=1; done
+    sub=${sub#/}; sub=${sub#r/}
+    [[ "$sub" =~ ^[A-Za-z0-9_]{2,21}$ ]] || die "Aufruf: ghostnode socialapi reddit <subreddit> [neu|hot|top] [--nsfw]"
+    case "$sort" in neu|new) sort=new ;; hot|top) ;; --*) sort=hot ;; *) die "Sortierung: neu, hot oder top" ;; esac
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    key=$(sa_file_val "$SA_WEB_ENV" GN_SOCIALAPI_OWNER_KEY); [ -n "$key" ] || die "Besitzerin-Schlüssel fehlt – ghostnode socialapi install"
+    j=$(printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -s -m 25 -K - "http://127.0.0.1:$SA_PORT/v1/reddit/bulk/$sub/$sort?nsfw=$nsfw&limit=10" 2>/dev/null) || j=''
+    [ -n "$j" ] || die "Die Social API antwortet nicht (ghostnode socialapi status)."
+    command -v node >/dev/null 2>&1 || die "Node.js fehlt – Ausgabe nicht möglich."
+    printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch(e){console.log("  Antwort nicht lesbar");process.exit(1)}
+const c=x=>String(x==null?"":x).replace(/[\u0000-\u001f\u007f]/g," ").slice(0,200);
+if(!j.ok){const e=j.error||{};const m={provider_not_configured:"keine Quelle eingerichtet (ghostnode socialapi zugang)",budget_exhausted:"Tageskontingent aufgebraucht",grauzone_only:"Zugang darf die Grauzone nicht nutzen",rate_limited:"Quelle bremst gerade"};console.log("  Fehler: "+(m[e.code]||c(e.message||e.code||"unbekannt")));process.exit(1)}
+const it=(j.items||[]).slice(0,10);if(!it.length)console.log("  Keine Beiträge.");
+it.forEach((p,i)=>{const u=String(p.url||"");console.log(String(i+1).padStart(2)+". "+(p.nsfw?"[18+] ":"")+c(p.title)+"\n    u/"+c(p.author&&p.author.handle)+" · "+(p.statistics&&p.statistics.likes!=null?p.statistics.likes:"?")+" Punkte · "+(/^https:\/\//.test(u)?c(u):""))})})'
+}
+sa_get_owner() {   # sa_get_owner WEG → JSON mit dem Besitzerin-Schlüssel (nur über stdin an curl, nie auf Befehlszeile oder Bildschirm)
+    local key
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    key=$(sa_file_val "$SA_WEB_ENV" GN_SOCIALAPI_OWNER_KEY); [ -n "$key" ] || die "Besitzerin-Schlüssel fehlt – ghostnode socialapi install"
+    printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -s -m 25 -K - "http://127.0.0.1:$SA_PORT$1" 2>/dev/null || true
+}
+sa_print_list() {   # JSON (stdin) einer Social-API-Liste → kompakte Tabelle; keine Medien, nur Text und Links
+    command -v node >/dev/null 2>&1 || die "Node.js fehlt – Ausgabe nicht möglich."
+    node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch(e){console.log("  Die Social API antwortet nicht (ghostnode socialapi status).");process.exit(1)}
+const c=(x,n)=>String(x==null?"":x).replace(/[\u0000-\u001f\u007f]/g," ").slice(0,n||200);
+if(!j.ok){const e=j.error||{};const m={provider_not_configured:"Quelle ist aus (ghostnode socialapi <quelle> an)",grauzone_only:"Zugang darf diese Quelle nicht nutzen",adult_paused:"18+ ist abgeschaltet (Not-Aus)",rate_limited:"Quelle bremst gerade",upstream_budget:"Quelle bremst gerade",not_found:"nicht gefunden",provider_refused:"Quelle verweigert den Zugriff"};console.log("  Fehler: "+(m[e.code]||c(e.message||e.code||"unbekannt")));process.exit(1)}
+const mode=process.argv[1];
+if(mode==="tags"){const it=(j.items||[]);console.log("  "+it.map(t=>c(t.value,40)+" ("+(t.followers||0)+")").join(" · "));return}
+if(j.item&&!j.items&&!j.item.media){const u=j.item;console.log("  "+c(u.handle)+" – "+c(u.name)+" · "+(u.statistics.followers==null?"?":u.statistics.followers)+" Folgende · "+(u.statistics.posts==null?"?":u.statistics.posts)+" Beiträge\n  "+c(u.url));return}
+const it=(j.items||(j.item?[j.item]:[])).slice(0,20);if(!it.length)console.log("  Keine Beiträge"+(j.adult_filtered?" ("+j.adult_filtered+" 18+ ausgeblendet – --nsfw)":"")+".");
+it.forEach((p,i)=>{const m=(p.media||[])[0]||{};const kind=m.type==="video"?"▶ Video"+(m.duration?" "+Math.round(m.duration)+" s":""):m.type==="gif"?"GIF":m.type==="image"?"Bild":"Text";
+console.log(String(i+1).padStart(2)+". "+(p.nsfw?"[18+] ":"")+c(p.title||p.description,90)+"\n    "+c(p.author&&p.author.handle,40)+" · "+kind+((p.media||[]).length>1?" (+"+((p.media||[]).length-1)+")":"")+((p.tags||[]).length?" · "+c(p.tags.slice(0,4).join(", "),60):"")+" · "+(/^https:\/\//.test(String(p.url||""))?c(p.url):""))});
+if(j.cursor)console.log("  … weitere Seite: "+(mode==="redgifs"?"--seite="+c(j.cursor,6):"(Cursor vorhanden)"))})' "${1:-}"
+}
+sa_redgifs() {   # sa_redgifs suche <text> [--sort=] [--seite=] | creator <name> | tags | gif <id|adresse>  – nur Text/Links, nie Downloads
+    local sub=${1:-} arg=${2:-} a sort=trending seite=1 q j
+    for a in "${ARGS[@]}"; do case "$a" in --sort=*) sort=${a#--sort=} ;; --seite=*) seite=${a#--seite=} ;; esac; done
+    case "$sort" in trending|top|top7|top28|latest) ;; *) die "Sortierung: trending, top, top7, top28 oder latest" ;; esac
+    [[ "$seite" =~ ^[1-9][0-9]{0,3}$ ]] || die "--seite= muss eine Zahl sein"
+    case "$sub" in
+        suche) q=$(printf '%s ' "${@:2}" | sed 's/ *$//'); [ -n "$q" ] && [ "${#q}" -le 100 ] || die "Aufruf: ghostnode socialapi redgifs suche <text> [--sort=…] [--seite=N]"
+               q=$(printf '%s' "$q" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(encodeURIComponent(s)))')
+               j=$(sa_get_owner "/v1/redgifs/search?q=$q&adult=1&limit=20&sort=$sort&cursor=$seite"); printf '%s' "$j" | sa_print_list redgifs ;;
+        creator) [[ "$arg" =~ ^@?[A-Za-z0-9_.-]{2,60}$ ]] || die "Aufruf: ghostnode socialapi redgifs creator <name>"; arg=${arg#@}
+               j=$(sa_get_owner "/v1/redgifs/user/$arg?adult=1"); printf '%s' "$j" | sa_print_list redgifs
+               j=$(sa_get_owner "/v1/redgifs/feed/$arg?adult=1&limit=20&sort=latest&cursor=$seite"); printf '%s' "$j" | sa_print_list redgifs ;;
+        tags) j=$(sa_get_owner "/v1/redgifs/tags?adult=1&limit=60"); printf '%s' "$j" | sa_print_list tags ;;
+        gif) arg=$(printf '%s' "$arg" | sed -E 's#^https://(www\.|v3\.)?redgifs\.com/(watch|ifr)/##; s#[?\#].*$##')
+             [[ "$arg" =~ ^[A-Za-z]{3,80}$ ]] || die "Aufruf: ghostnode socialapi redgifs gif <id|https://www.redgifs.com/watch/…>"
+             j=$(sa_get_owner "/v1/redgifs/post/${arg,,}?adult=1"); printf '%s' "$j" | sa_print_list redgifs ;;
+        *) die "Aufruf: ghostnode socialapi redgifs suche <text> [--sort=…] [--seite=N] | creator <name> | tags | gif <id|adresse>" ;;
+    esac
+}
+sa_fxtwitter() {   # sa_fxtwitter konto <name> | post <id|adresse>  [--nsfw]
+    local sub=${1:-} arg=${2:-} a nsfw=0 j
+    for a in "${ARGS[@]}"; do [ "$a" = --nsfw ] && nsfw=1; done
+    case "$sub" in
+        konto) arg=${arg#@}; [[ "$arg" =~ ^[A-Za-z0-9_]{1,15}$ ]] || die "Aufruf: ghostnode socialapi fxtwitter konto <name>"
+               j=$(sa_get_owner "/v1/fxtwitter/user/$arg?adult=$nsfw"); printf '%s' "$j" | sa_print_list x
+               j=$(sa_get_owner "/v1/fxtwitter/feed/$arg?adult=$nsfw&limit=20"); printf '%s' "$j" | sa_print_list x ;;
+        post) arg=$(printf '%s' "$arg" | sed -E 's#^https://(www\.)?(x|twitter)\.com/[A-Za-z0-9_]{1,15}/status/##; s#[/?\#].*$##')
+              [[ "$arg" =~ ^[0-9]{5,25}$ ]] || die "Aufruf: ghostnode socialapi fxtwitter post <id|https://x.com/…/status/…>"
+              j=$(sa_get_owner "/v1/fxtwitter/post/$arg?adult=$nsfw"); printf '%s' "$j" | sa_print_list x ;;
+        *) die "Aufruf: ghostnode socialapi fxtwitter konto <name> | post <id|adresse> [--nsfw]" ;;
+    esac
+}
+sa_pixiv_zugang() {   # sa_pixiv_zugang [loeschen] [--stdin] – Pixiv-Login (Cookie PHPSESSID) der Besitzerin: unsichtbar aus dem Terminal oder über stdin,
+                      # nie über die Befehlszeile, nie auf dem Bildschirm, nie im Protokoll. Datei 0600 root; systemd liest sie vor dem Benutzerwechsel.
+    local sub=${1:-} a stdin=0 v='' PIXIV_PHPSESSID
+    for a in "${ARGS[@]}"; do [ "$a" = --stdin ] && stdin=1; done
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    case "$sub" in
+        loeschen|löschen|entfernen)
+            rm -f "$SA_PIXIV_ENV"; svc restart "$SA_UNIT"
+            ok "Pixiv-Login gelöscht ($SA_PIXIV_ENV) – Dienst neu gestartet; Pixiv ist damit aus."; return 0 ;;
+        '') ;;
+        *) die "Aufruf: ghostnode socialapi pixiv zugang [--stdin] | pixiv zugang loeschen" ;;
+    esac
+    if [ "$stdin" = 1 ]; then IFS= read -r v || true
+    else
+        [ -t 0 ] || die "Bitte direkt im Terminal ausführen – oder den Wert über „--stdin“ übergeben (nie als Argument)."
+        echo "Pixiv-Login für die Social API (Grauzone – nur für dich). Empfohlen: ein ZWEITES Pixiv-Konto, in dessen Einstellungen"
+        echo "„R-18-Werke anzeigen“ an ist. Wert: Cookie „PHPSESSID“ von www.pixiv.net (Browser → Entwicklerwerkzeuge → Speicher → Cookies)."
+        echo "Pixiv verbietet automatisches Abrufen (Nutzungsbedingungen Art. 14) und kann das Konto sperren."
+        read -r -s -p "  PHPSESSID (unsichtbar): " v; echo
+    fi
+    v=${v//[[:space:]]/}; v=${v#PHPSESSID=}
+    [[ "$v" =~ ^[0-9]{1,12}_[A-Za-z0-9]{16,80}$ ]] || die "Das sieht nicht wie ein Pixiv-PHPSESSID aus (Form: <Nummer>_<Zeichen>) – nichts gespeichert."
+    PIXIV_PHPSESSID=$v; v=''
+    install -d -m 0750 "$CONF_DIR"
+    save_kv "$SA_PIXIV_ENV" PIXIV_PHPSESSID; PIXIV_PHPSESSID=''
+    chown root:root "$SA_PIXIV_ENV" 2>/dev/null || true; chmod 600 "$SA_PIXIV_ENV"
+    svc restart "$SA_UNIT"
+    ok "Pixiv-Login gespeichert: $SA_PIXIV_ENV (0600 root, nie auf dem Bildschirm) – Dienst neu gestartet."
+    [ "$(sa_file_val "$SA_ENV" SOCIALAPI_PIXIV)" = besitzerin ] || warn "Pixiv ist noch aus – einschalten: ghostnode socialapi pixiv besitzerin"
+}
+cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang|remove|reddit-direkt …|redditapis …]
+    local pos=() a rc=0
+    for a in "${ARGS[@]}"; do case "$a" in -*) ;; *) pos+=("$a") ;; esac; done
+    case "${pos[0]:-status}" in
+        status) sa_status ;;
+        install|an) sa_install ;;
+        update) sa_update || rc=$?; [ "$rc" = 0 ] || exit "$rc" ;;
+        zugang) sa_zugang ;;
+        remove|aus) sa_remove ;;
+        reddit) sa_reddit "${pos[1]:-}" "${pos[2]:-hot}" ;;
+        redgifs) case "${pos[1]:-status}" in suche|creator|tags|gif) sa_redgifs "${pos[@]:1}" ;; *) sa_switch redgifs "${pos[1]:-status}" ;; esac ;;
+        fxtwitter) case "${pos[1]:-status}" in konto|post) sa_fxtwitter "${pos[@]:1}" ;; *) sa_switch fxtwitter "${pos[1]:-status}" ;; esac ;;
+        pixiv) case "${pos[1]:-status}" in zugang) sa_pixiv_zugang "${pos[2]:-}" ;; *) sa_switch pixiv "${pos[1]:-status}" ;; esac ;;
+        *) if sa_source_row "${pos[0]}"; then sa_switch "${pos[0]}" "${pos[1]:-status}"
+           else die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  Quellen: $(sa_source_ids)(Alias: ghostnode webcache …)"; fi ;;
+    esac
+}
+# <<< gn-socialapi
