@@ -16,7 +16,7 @@ is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1
 bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- 1. Marken: jeder Block genau einmal geöffnet und geschlossen, nicht in einem Heredoc eingerückt
-for b in pma bericht selfupdate ssh musik voicesetup ftp mailsetup cron scripts fwsetup cred check migrate pelican pelcmd; do
+for b in pma bericht selfupdate ssh musik mumble ftp msmtp cron scripts firewall cred check migrate pelican pelcmd; do
     o=$(grep -c "^# >>> gn-$b\( \|\$\)" "$SCRIPT"); c=$(grep -c "^# <<< gn-$b\$" "$SCRIPT")
     is "$o/$c" "1/1" "Block gn-$b: eine Öffnung, ein Ende"
 done
@@ -30,7 +30,7 @@ inblock ssh ssh_valid_key;       tz $? "ssh_valid_key in gn-ssh"
 inblock check http_code;         tz $? "http_code in gn-check"
 inblock cron setup_cron;         tz $? "setup_cron in gn-cron"
 inblock cron run_backup;         tz $? "run_backup in gn-cron"
-inblock fwsetup setup_docker_fw; tz $? "setup_docker_fw in gn-fwsetup"
+inblock firewall setup_docker_fw; tz $? "setup_docker_fw in gn-firewall"
 inblock cred write_credentials;  tz $? "write_credentials in gn-cred"
 inblock selfupdate sha256_ok;    tz $? "sha256_ok in gn-selfupdate"
 inblock musik lavalink_yml;      tz $? "lavalink_yml in gn-musik"

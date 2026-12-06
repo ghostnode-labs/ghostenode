@@ -2725,7 +2725,7 @@ voice_check() {   # für „check“: Authenticator läuft, ist angemeldet, Ice 
     grep -qE '^icesecretwrite=.+' "$(mumble_ini_path)" 2>/dev/null && ok "Ice mit Geheimnis (icesecretwrite)" || fail "Ice ohne Geheimnis – $0 update"
 }
 # <<< gn-voice
-# >>> gn-voicesetup (Mumble-Sprachserver einrichten (setup_voice) – Ice/Auth-Teile stehen in gn-voice)
+# >>> gn-mumble (Mumble-Sprachserver einrichten (setup_voice) – Ice/Auth-Teile stehen in gn-voice)
 setup_voice() {
     step "Mumble-Sprachserver ($VOICE_HOST)"
     if [ "$PTERO" = 1 ]; then
@@ -2760,7 +2760,7 @@ setup_voice() {
     ok "Mumble auf Port 64738 (TCP/UDP), Ice nur 127.0.0.1$([ -n "${MUMBLE_PASS:-}" ] && echo ', eigenes Serverpasswort' || echo ', Serverpasswort zufällig (niemandem bekannt)')$([ -s "$MUMBLE_TLS/fullchain.pem" ] && echo ', Zertifikat von Lets Encrypt'); SuperUser-Passwort in $CRED"
     setup_mumble_auth
 }
-# <<< gn-voicesetup
+# <<< gn-mumble
 
 # >>> gn-ftp (FTPS-Eingang für Poster (vsftpd))
 setup_ftp() {
@@ -2816,7 +2816,7 @@ EOF
 }
 # <<< gn-ftp
 
-# >>> gn-mailsetup (Mailversand per msmtp (setup_mail) – öffentlicher Mailserver steht in gn-mail)
+# >>> gn-msmtp (Mailversand per msmtp (setup_mail) – öffentlicher Mailserver steht in gn-mail)
 setup_mail() {
     step "Mailversand"
     if [ -z "${SMTP_HOST:-}" ]; then
@@ -2844,7 +2844,7 @@ EOF
     chown root:"$APP_USER" /etc/msmtprc; chmod 640 /etc/msmtprc
     ok "msmtp → $SMTP_HOST:${SMTP_PORT:-587} (PHP mail() nutzt es automatisch)"
 }
-# <<< gn-mailsetup
+# <<< gn-msmtp
 
 # >>> gn-cron (Aufgaben & Backups: ghostnode-cron/-backup/-run/-watchdog/-agent erzeugen, Cron-Datei, Backup-Schlüssel der Besitzerin, run_backup – enthält den eingebetteten Python-Block gn-superuser-agent)
 # 9.4: Backup-Schlüssel der Besitzerin eintragen (nur anhängen, nie bestehende Einträge löschen; Datei root-only)
@@ -4213,7 +4213,7 @@ cmd_crons() {
 }
 # <<< gn-scripts
 
-# >>> gn-fwsetup (Firewall einrichten: ufw/fail2ban + Docker-Ports (DOCKER-USER) – die Firewall-Verwaltung im Admin steht in gn-fw)
+# >>> gn-firewall (Firewall einrichten: ufw/fail2ban + Docker-Ports (DOCKER-USER) – die Firewall-Verwaltung im Admin steht in gn-fw)
 setup_firewall() {
     step "Firewall & Schutz"
     apt-get install -y -qq ufw fail2ban unattended-upgrades >/dev/null
@@ -4304,7 +4304,7 @@ setup_docker_fw() {
     if /usr/local/sbin/ghostnode-docker-fw; then ok "Docker-Ports hinter der Firewall: von außen nur ${ports:-keine} ($DOCKER_PORTS_CONF)"
     else warn "Docker-Firewall (DOCKER-USER) ließ sich nicht setzen – iptables prüfen."; fi
 }
-# <<< gn-fwsetup
+# <<< gn-firewall
 
 tls_deploy_hook() {   # Verlängerungs-Hook (install/certs/update): Kopien für coturn, vsftpd, Mumble; Dienste neu laden
     install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
