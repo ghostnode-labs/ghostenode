@@ -101,3 +101,5 @@ except Exception: print("?")' 2>/dev/null || echo "?")
     esac
 }
 # <<< gn-bot
+# Port des Musik-Dienstes (Lavalink, nur 127.0.0.1) – früher eine Zeile im Einstieg direkt nach diesem Modul; genutzt von gn-bot und gn-musik
+LAVALINK_PORT=${LAVALINK_PORT:-2333}

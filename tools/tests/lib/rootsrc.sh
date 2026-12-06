@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Gemeinsamer Helfer für die Root-Script-Tests: liefert den Quelltext von server/ghostnode-root.sh
-# – egal ob als eine Datei oder aufgeteilt in server/lib/*.sh + server/module/**/*.sh + server/libexec/* (Ladereihenfolge: Einstieg, lib, module, libexec).
+# – egal ob als eine Datei oder aufgeteilt in server/lib/*.sh + server/module/**/*.sh + server/libexec/* (Reihenfolge: Einstieg mit lib/ an der
+# jeweiligen Ladestelle eingefügt, dann module, libexec).
 # Aufruf: source "$HERE/lib/rootsrc.sh"   (bash ≥ 5, nur coreutils/sed/grep/awk)
 #   root_src            – gesamter Quelltext in Ladereihenfolge
 #   root_block NAME     – Block „# >>> gn-NAME“ … „# <<< gn-NAME“
@@ -13,9 +14,16 @@ ROOT_SERVER_DIR=${ROOT_SERVER_DIR:-$(cd "$_RS_HERE/../../../server" && pwd)}
 ROOT_ENTRY=$ROOT_SERVER_DIR/ghostnode-root.sh
 
 root_src() {
-    cat "$ROOT_ENTRY"
+    # Einstieg; jede Kern-Datei aus server/lib/ direkt nach ihrer Ladezeile „gn_lib_ok NN-x.sh && . "$GN_LIB_DIR/NN-x.sh"“ (= Ladestelle),
+    # lib-Dateien ohne Ladezeile danach (nichts geht verloren), dann die Module
+    awk -v d="$ROOT_SERVER_DIR/lib" '
+        { print }
+        /^gn_lib_ok [0-9]+-[a-z0-9-]+\.sh && \. "\$GN_LIB_DIR\// { f = d "/" $2; while ((getline l < f) > 0) print l; close(f) }' "$ROOT_ENTRY" 2>/dev/null || return 0
     if [ -d "$ROOT_SERVER_DIR/lib" ]; then
-        find "$ROOT_SERVER_DIR/lib" -type f -name '*.sh' -print0 | sort -z | xargs -0 -r cat
+        local lf
+        while IFS= read -r -d '' lf; do
+            grep -qE "^gn_lib_ok ${lf##*/} && " "$ROOT_ENTRY" || cat "$lf" 2>/dev/null || return 0
+        done < <(find "$ROOT_SERVER_DIR/lib" -type f -name '*.sh' -print0 | sort -z)
     fi
     if [ -d "$ROOT_SERVER_DIR/module" ]; then
         find "$ROOT_SERVER_DIR/module" -type f -name '*.sh' -print0 | sort -z | xargs -0 -r cat
