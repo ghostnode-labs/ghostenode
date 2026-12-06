@@ -1,0 +1,133 @@
+ghostnode – GhostNode Root-Server verwalten (als root)
+
+Aufruf: ghostnode <befehl> [optionen]      (oder: bash <SCRIPT> <befehl>)
+
+Täglich
+  update            alles aktualisieren: Webseite, Bot, Musik (Lavalink, yt-dlp, ffmpeg), Firewall/fail2ban, Befehl – dann prüfen
+                    (nur Fast-Forward; mit Schlüsseln in /etc/ghostnode/update-signers nur signierte Versionen, siehe server/SECURITY.md;
+                     --unsigned = von Hand bewusst ohne Prüfung)
+  bot               nur den Discord-Bot aktualisieren (Git oder neueste Release-ZIP), neu starten, prüfen
+  check             alles prüfen (Dienste, Seiten, PHP-Erweiterungen, Zertifikate)
+  bericht           Zustand zum Weitergeben (Versionen, Dienste, letzte Fehler) – ohne Passwörter
+  crons             geplante Aufgaben mit letztem Ergebnis
+  backup            Server-Backup jetzt
+  versionen [liste|pruefen|update WERKZEUG|alle [--ja]]   🔄 neueste stabile Versionen der fest eingetragenen Werkzeuge (Mastodon,
+                    Mailcow, Pelican, Composer, phpMyAdmin, Roundcube, rclone) mit Sicherheitshinweis; „update“ holt Version + Prüfdaten
+                    (Digest/Commit/SHA-256/Signatur) aus der offiziellen Quelle, fragt nach „ja“, macht ein Backup und schreibt
+                    /etc/ghostnode/versions.env (Hauptversionen nur einzeln mit „hauptversion“)
+  cloud [ziele|status|einrichten|test|jetzt|liste|an|aus|entfernen] [NAME]   Kopie der verschlüsselten Backups in eine oder
+                    mehrere Clouds (Google Drive, OneDrive, Dropbox, S3/B2, Hetzner Storage Box …) über rclone – optional; ohne NAME
+                    alle Ziele; aus --zugang-loeschen löscht auch den Zugang
+  cloud neu NAME --typ=sftp --host=H --benutzer=U [--port=23] | --typ=s3 --endpoint=E [--region=R] [--lock=TAGE]  [--dir=…] [--keep=N]
+                    [--bwlimit=10M]   Ziel ohne Browser-Anmeldung anlegen (Storage Box: eigener SSH-Schlüssel; S3: Zugang verdeckt
+                    oder --zugang-stdin) · cloud aendern NAME [--dir=…] [--keep=N] [--bwlimit=…|-] [--lock=N] [--an|--aus]
+                    · cloud entfernen NAME [--zugang-loeschen]   (alles auch in der Zentrale → 💾 Backup)
+  backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]   Aufbewahrung (3–365 Tage) und Uhrzeit des täglichen Backups;
+                    neuestes Archiv prüfen (age-Kopf/Größe, nie entschlüsseln)
+  speicher [status|einrichten --host=H --user=U [--port=23]|test|an|aus|bereich liste|bereich an|aus NAME|alle [--ja]|entfernen]
+                    🗄 Zusatzspeicher: Storage Box (eigener Sub-Account, nie der Backup-Zugang) per rclone mount; Bereiche
+                    (F-Droid-Downloads, Mastodon-Medien, Spielserver-Backups) auslagern – kopieren, prüfen, umschalten; nie Datenbanken,
+                    Mail oder Backups; Inhalte nicht im täglichen Backup (auch in der Zentrale → 💾 Backup & Speicher)
+
+Einstellungen
+  secrets           Schlüssel (Discord, HypeRate, SMTP …) ändern und übernehmen
+  bungie            Bungie-Werte für D2 Nexus eintragen
+  certs             Zertifikate (erneut) holen
+  scriptload        eigene Skripte aus server/scripts (Git) auf den Server spielen → Befehle gn-NAME
+  scripts           installierte eigene Skripte anzeigen      script NAME [arg]  eines ausführen
+  musik-login [neu|aus]   YouTube-Anmeldung für die Bot-Musik („This video requires login“)
+  sshkey [status|add|list|remove N|lock|unlock]   SSH-Schlüssel für root; „lock“ schaltet die Passwort-Anmeldung sicher ab
+  agent-2fa [status|neu|reset|aus]  Server-Code (Authenticator) für normale Admins – nur damit dürfen sie Server-Aufträge geben;
+                    Superuser brauchen keinen (Zugänge, Superuser, Ports öffnen bleiben Superusern vorbehalten)
+  superuser [@name|add @name|-d @name [--force]|list]  festlegen, welche Webseiten-Benutzer Server-Aufträge geben dürfen
+                    (Superuser werden über die GhostNode-Anmeldung auch Admin im Panel und in Mastodon; den letzten Superuser
+                    entfernt nur „-d @name --force“; in der Zentrale → 🖥 Server → 👑 Superuser können Superuser das auch – mit Passwort + 2FA + Server-Code)
+  admin-geraet [neu [@konto] [handy|uhr] [--tage=N] [--rechte=…]|liste [@konto]|sperren gnd_…]
+                    📱 Admin-App (Handy/Uhr): Einmal-Code + QR zum Anmelden eines Geräts, Geräte anzeigen, sofort sperren
+  freigabe [status|geraete|geraet add <fingerabdruck>|geraet entfernen <fingerabdruck>] [--yes]
+                    🔐 Freigabe-Geräte (nur root, nur im Terminal): Superuser bestätigen Aufträge in der Admin-App, der Agent prüft die
+                    Signatur selbst. Normale Admins können dann „Freigabe anfragen“ statt Server-Code; Superuser-Aufträge (Zugänge,
+                    Superuser, Ports öffnen, DNS) brauchen ab dem ersten Gerät auch für Superuser eine Bestätigung auf dem Gerät
+  firewall [status|auf <port[-port]> <tcp|udp|beide> [kommentar] [--von=CIDR]|zu <port[-port]> <tcp|udp|beide>|sync|pelican [an|aus]]
+                    🧱 Ports freigeben/schließen (ufw + Docker-Kette für Spielserver); SSH, 80, 443 und eigene Dienst-Ports sind geschützt;
+                    pelican an|aus = Ports der Pelican-Server automatisch freigeben (Standard: an, jede Minute abgeglichen)
+  sso [status|admin-sync]   GhostNode-Anmeldung der Dienste · Superuser → Admin jetzt abgleichen (sonst alle 10 min)
+  avatare [status|sync]     Profilbilder der Webseite → Mastodon + Gameserver-Panel (GhostNode ist die einzige Quelle; sonst automatisch)
+  bann [status|sync]        GhostNode-Bann → Mastodon: sperren/entsperren, Löschung nach der Frist (sonst automatisch jede Minute)
+  pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
+  pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
+           theme [an|aus]                          GhostNode-Look im Panel (Standard: an)
+           subuser-picker [an|aus]                 Unterbenutzer aus vorhandenen Panel-Konten wählen (Suche ohne E-Mail; Standard: an)
+           sso [an|aus|status]                     Anmeldung nur über GhostNode (automatisch, Standard: an) – Notzugang /login?lokal=1
+           grenzen [status|sync]                   Grenzen je Rolle (Server, CPU, RAM, Platte) ins Panel; Server ohne Panel-Recht sperren
+  mastodon [status|install|update|remove|logs]    Mastodon auf social.<domain> – optional (Docker Compose)
+           admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
+           theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
+           maskottchen [fuchs|geist|aus]           eigenes Maskottchen (Standard: Geisterfuchs, nur wenn noch keins da ist)
+           sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
+                                                   /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
+           remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
+  postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
+  mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
+       relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
+       programme [status|an|aus]            📱 Mail-Programme: IMAP 993, POP3 995, SMTP 587/465 auf mail.<domain> (Dovecot) – Anmeldung
+                                            mit App-Passwörtern aus dem Postfach der Webseite, nie mit dem Webseiten-Passwort
+       webmail [status|an|aus|update]       🌐 Webmailer Roundcube unter https://mail.<domain>/ – Anmeldung über „Mit GhostNode anmelden“
+  mailcow [status|install|update|sync|import|umschalten|zurueck|logs|remove]
+                    ✉️ Mailcow statt eigenem Mail-Stack, in Stufen: install = läuft parallel (nur 127.0.0.1), sync = Postfächer aus den
+                    Webseiten-Konten, import = alte Mails übernehmen, umschalten = Mailcow bekommt 25/465/587/993/995/4190 (braucht ein
+                    frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
+  instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
+                    nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
+  socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
+                    (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
+                    „reddit <subreddit> [neu|hot|top] [--nsfw]“ zeigt die ersten 10 Beiträge (Titel, Autorin, Punkte, Link); --nsfw nur mit Absicht
+                    Quellen (an = Vorgabe; besitzerin = nur du; alle = jedes Konto mit 18+-Freigabe der Webseite):
+                    arcticshift    Reddit über Arctic Shift (Archiv eines Dritten, Grauzone) – an = besitzerin
+                    fxtwitter      X über FxTwitter (Dritter, Grauzone) – an = besitzerin
+                    x              X offizielle API v2 (kostenpflichtig je Beitrag, Tagesbudget; Token + Budget: zugang) – an = besitzerin
+                    redgifs        RedGIFs (offizielle API, nur 18+) – an = alle
+                    pixiv          Pixiv mit deinem Pixiv-Login (Grauzone, nur du; Login: pixiv zugang) – an = besitzerin, kein „alle“
+                    openrss        Reddit über Open RSS (Grauzone) – an = besitzerin, kein „alle“
+                    reddit-direkt  Reddit direkt (Grauzone) – an = besitzerin, kein „alle“
+                    reddit-app     Reddit über eine App-Kennung (Grauzone) – an = besitzerin, kein „alle“
+                    redditapis     RedditAPIs (Dritter, bezahlt, Grauzone) – an = besitzerin, kein „alle“
+                    „redgifs suche <text> [--sort=trending|top|top7|top28|latest] [--seite=N] | creator <name> | tags | gif <id|adresse>“ (🔞, kompakte Liste)
+                    „fxtwitter konto <name> [--nsfw] | post <id|adresse> [--nsfw]“
+                    „pixiv zugang [--stdin] | pixiv zugang loeschen“ – dein Pixiv-Login (Cookie PHPSESSID, unsichtbar; Zweitkonto mit R-18 empfohlen;
+                    Grauzone: Pixiv verbietet automatisches Abrufen und kann das Konto sperren) – danach „pixiv besitzerin“
+  webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
+  mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
+                    https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur Superuser stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
+  dns [status|install|zone liste|domain add D|domain remove D|eintrag …|import D|uebernehmen D|dnssec an|aus|status D|sekundaer …|pruefen D|remove]
+                    🌐 eigene Nameserver mit Knot DNS: ns1 = dieser Server (primär), ns2 = zweiter Server (sekundär, TSIG) und/oder externe
+                    Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“, AXFR/IXFR + NOTIFY); Einträge geprüft,
+                    Serial automatisch, DNSSEC optional; „pruefen“ zeigt die Schritte beim Registrar (dort ändert GhostNode nie etwas) – ghostnode dns hilfe
+  waechter [status|einrichten --ziel=DOMAIN [--ip=IPv4]|pruefen|test|check liste|add NAME TYP ZIEL|entfernen NAME|kanal discord|ntfy|an|aus|entfernen]
+                    🛰 externer Wächter auf einem ZWEITEN Server (z. B. ns2): prüft Webseite, Status-Seite, Nameserver, Mail und HypeRate jede
+                    Minute von außen, meldet Ausfälle (nach 2 Fehlschlägen, Erinnerung stündlich, Rückkehr mit Dauer) über Discord-Webhook
+                    und/oder ntfy – Zugänge nur unsichtbar eingegeben (/etc/ghostnode/waechter.env, 0600) – ghostnode waechter hilfe
+  fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
+                    Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
+
+Notfall & Umzug
+  login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | aktivieren BENUTZER
+  usedb             Webseite auf die MariaDB umschalten
+  olddb [--force|--neu]   alte MySQL (z. B. Plesk) übernehmen
+  migrate --db=… --files=… | --from=HOST --src-db=NAME --src-user=BENUTZER
+
+Einrichtung
+  install           alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
+  install --rolle=panel   zusätzlich das Gameserver-Panel (Pelican) einrichten
+  install --rolle=social  zusätzlich Mastodon (social.<domain>) einrichten
+  cli               den Befehl „ghostnode“ (und Tab-Vervollständigung) neu anlegen
+  help              diese Hilfe
+
+Optionen
+  --yes / -y        nicht nachfragen          --no-tls     ohne Zertifikate
+  --only=teil,…     nur diese Teile           --skip=teil,…  diese Teile auslassen
+  Teile: web db tls hr bot music turn ftp mail voice cron fw
+
+Beispiele
+  ghostnode update            ghostnode bot            ghostnode check
+  ghostnode update --skip=bot ghostnode login liste    ghostnode bericht
