@@ -1,0 +1,4 @@
+# ShellCheck-Einstellungen für server/ (wird automatisch gelesen)
+# SC1111: Die typografischen Anführungszeichen „…“ in Meldungen an Menschen sind beabsichtigt
+# (deutsche Texte in echo/warn/die). Die Syntax prüft weiterhin „bash -n“.
+disable=SC1111
