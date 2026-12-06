@@ -163,7 +163,7 @@ awk '/^gn_lock   # S1/ {a=NR} /^case "\$CMD" in waechter\|watchdog\)/ {b=NR} END
 ( set -- update --warten=7 --yes; eval "$(grep -E '^(_gn_a=\(\); for _a in|set -- \$\{_gn_a)' "$SCRIPT")"; ARGS=("$@"); [ "$GN_LOCK_WAIT" = 7 ] && [ "${ARGS[*]}" = "update --yes" ] ); tz $? "S1: --warten=SEK gesetzt und aus den Argumenten entfernt"
 root_func nosd_restart | grep -q '200>&- &'; tz $? "S1: Node-Dienste ohne systemd erben die Sperre nicht"
 root_func svc | grep -q 'service "\$name" "\$act" >/dev/null 2>&1 200>&-'; tz $? "S1: init.d-Dienste erben die Sperre nicht"
-grep -q "'GN_LOCK_WAIT=%d' % max(30, t // 2), '/usr/local/sbin/ghostnode-run'" "$RSRC"; tz $? "S1: Agent-Aufträge warten auf die Sperre (halbe Auftragszeit)"
+grep -q "os.environ\['GN_LOCK_WAIT'\] = str(max(30, t // 2))" "$RSRC" && grep -q "finally: os.environ.pop('GN_LOCK_WAIT', None)" "$RSRC"; tz $? "S1: Agent-Aufträge warten auf die Sperre (halbe Auftragszeit)"
 grep -q '41 4 \* \* \* root ghostnode-run update bash' "$RSRC"; tz $? "S1: Auto-Update per Cron (wartet mit Standardzeit)"
 # echter Einstieg (nur root auf Debian/Ubuntu): bei gehaltener Sperre Code 75, bevor irgendetwas geladen/angelegt wird
 . /etc/os-release 2>/dev/null || true
