@@ -1120,6 +1120,7 @@ cmd_pma() {   # ghostnode pma [status|update|rollback|remove]
     esac
 }
 
+# >>> gn-web (Webseite: Apache/nginx vorne, Server-Blöcke, Reverse-Proxy je Dienst – Tests: tools/tests/basis_root_test.sh)
 setup_web() {
     # Bot-Dashboard-Anmeldung über die Webseite (botdash.php): gemeinsamer Schlüssel, automatisch auf beiden Seiten
     local GN_BOT_SSO_SECRET="${BOT_SSO_SECRET:-}" GN_BOT_SSO_URL="https://${BOT_HOST:-discord.$DOMAIN}" GN_LIVE_SECRET="${LIVE_SECRET:-}"
@@ -1345,19 +1346,30 @@ nginx_refresh() {   # alle gemerkten Blöcke neu schreiben (z. B. nach neuem Zer
     return 0
 }
 
-write_db_cfg() {   # write_db_cfg PRÄFIX – data/config.php auf die lokale MariaDB
-    local cfg="$WEB_DIR/data/config.php" j
-    j=$(DB_NAME="$DB_NAME" DB_USER="$DB_USER" DB_PASS="$DB_PASS" PRE="$1" php -r 'echo json_encode(["driver"=>"mysql","host"=>"localhost","port"=>3306,"name"=>getenv("DB_NAME"),"user"=>getenv("DB_USER"),"pass"=>getenv("DB_PASS"),"prefix"=>getenv("PRE"),"socket"=>"/run/mysqld/mysqld.sock"], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES);')
-    install -d -o "$APP_USER" -g "$APP_USER" "$WEB_DIR/data"
-    printf '<?php http_response_code(404); exit; ?>\n%s' "$j" > "$cfg"
-    chown "$APP_USER:$APP_USER" "$cfg"; chmod 600 "$cfg"
+proxy_vhost() {   # proxy_vhost NAME HOST PORT [sse]
+    local name=$1 host=$2 port=$3 sse=${4:-}
+    if [ "$FRONT" = nginx ]; then nginx_site "$name" "$host" "$port" "${sse:-plain}"; return 0; fi
+    cat > "/etc/apache2/sites-available/$name.conf" <<EOF
+# erzeugt von ghostnode-root.sh
+<VirtualHost *:80>
+    ServerName $host
+    ProxyPreserveHost On
+    ProxyRequests Off
+    # echte Absender-IP fest setzen (nicht vom Browser übernehmen) – für Limits je IP
+    RequestHeader set X-Real-IP "%{REMOTE_ADDR}s"
+    RequestHeader set X-Forwarded-Proto "https"
+$( [ -n "$sse" ] && printf '    # Server-Sent Events: nicht puffern, nicht komprimieren, lange offen halten\n    SetEnv no-gzip 1\n    ProxyTimeout 3600\n    ProxyPass / http://127.0.0.1:%s/ flushpackets=on keepalive=On\n' "$port" || printf '    ProxyTimeout 60\n    ProxyPass / http://127.0.0.1:%s/\n' "$port" )
+    ProxyPassReverse / http://127.0.0.1:$port/
+    ErrorLog \${APACHE_LOG_DIR}/$name-error.log
+    CustomLog \${APACHE_LOG_DIR}/$name-access.log combined
+</VirtualHost>
+EOF
+    a2ensite -q "$name" >/dev/null
+    apache2ctl configtest >/dev/null 2>&1 || die "Apache-Konfiguration fehlerhaft ($name): $(apache2ctl configtest 2>&1 | tail -3)"
+    svc reload apache2 2>/dev/null || svc restart apache2
 }
-mariadb_prefix() {   # Präfix der GhostNode-Tabellen in der MariaDB (z. B. gn_) – dort, wo roles, users und settings zusammen liegen
-    mysql --protocol=socket -uroot -N -e "SELECT LEFT(r.table_name, LENGTH(r.table_name) - 5) FROM information_schema.tables r
-        JOIN information_schema.tables u ON u.table_schema = r.table_schema AND u.table_name = CONCAT(LEFT(r.table_name, LENGTH(r.table_name) - 5), 'users')
-        JOIN information_schema.tables s ON s.table_schema = r.table_schema AND s.table_name = CONCAT(LEFT(r.table_name, LENGTH(r.table_name) - 5), 'settings')
-        WHERE r.table_schema = '$DB_NAME' AND r.table_name LIKE '%roles' ORDER BY LENGTH(r.table_name) LIMIT 1" 2>/dev/null || true
-}
+# <<< gn-web
+
 cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwörter, Tokens oder Schlüssel
     local mask='s/(pass(word)?|secret|token|key|supw)([^=:]*)[=:]["'"'"' ]*[^"'"'"' ,}]+/\1\3=***/Ig'
     echo "===== GhostNode-Bericht $(date '+%d.%m.%Y %H:%M') ====="
@@ -1390,6 +1402,21 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
     for u in ghostnode-bot ghostnode-hr ghostnode-live ghostnode-mumble-auth; do echo; echo "--- $u (letzte Zeilen)"; journalctl -u "$u" -n 6 --no-pager -o cat 2>/dev/null | cut -c1-240 | sed -E "$mask" | sed 's/^/  /'; done
     echo; echo "--- Cron-Protokoll"; tail -n 10 /var/log/ghostnode-cron.log 2>/dev/null | sed 's/^/  /'
     echo "===== Ende (enthält keine Passwörter/Schlüssel) ====="
+}
+
+# >>> gn-db (Datenbank: MariaDB/SQLite, data/config.php, Benutzer, alte MySQL übernehmen – Tests: tools/tests/basis_root_test.sh)
+write_db_cfg() {   # write_db_cfg PRÄFIX – data/config.php auf die lokale MariaDB
+    local cfg="$WEB_DIR/data/config.php" j
+    j=$(DB_NAME="$DB_NAME" DB_USER="$DB_USER" DB_PASS="$DB_PASS" PRE="$1" php -r 'echo json_encode(["driver"=>"mysql","host"=>"localhost","port"=>3306,"name"=>getenv("DB_NAME"),"user"=>getenv("DB_USER"),"pass"=>getenv("DB_PASS"),"prefix"=>getenv("PRE"),"socket"=>"/run/mysqld/mysqld.sock"], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES);')
+    install -d -o "$APP_USER" -g "$APP_USER" "$WEB_DIR/data"
+    printf '<?php http_response_code(404); exit; ?>\n%s' "$j" > "$cfg"
+    chown "$APP_USER:$APP_USER" "$cfg"; chmod 600 "$cfg"
+}
+mariadb_prefix() {   # Präfix der GhostNode-Tabellen in der MariaDB (z. B. gn_) – dort, wo roles, users und settings zusammen liegen
+    mysql --protocol=socket -uroot -N -e "SELECT LEFT(r.table_name, LENGTH(r.table_name) - 5) FROM information_schema.tables r
+        JOIN information_schema.tables u ON u.table_schema = r.table_schema AND u.table_name = CONCAT(LEFT(r.table_name, LENGTH(r.table_name) - 5), 'users')
+        JOIN information_schema.tables s ON s.table_schema = r.table_schema AND s.table_name = CONCAT(LEFT(r.table_name, LENGTH(r.table_name) - 5), 'settings')
+        WHERE r.table_schema = '$DB_NAME' AND r.table_name LIKE '%roles' ORDER BY LENGTH(r.table_name) LIMIT 1" 2>/dev/null || true
 }
 cmd_usedb() {   # Webseite auf die lokale MariaDB umschalten (z. B. nach Übernahme der alten MySQL)
     step "Webseite auf MariaDB umschalten"
@@ -1448,6 +1475,34 @@ EOF
     fi
     ok "MariaDB: Datenbank „$DB_NAME“, Benutzer „$DB_USER“ (nur lokal)"
 }
+
+# ---------------------------------------------------------------- alte MySQL: einmal übernehmen, danach als Backup-Ziel
+old_db_cnf() {   # Zugang zur alten MySQL (nur root lesbar)
+    umask 077
+    printf '[client]\nhost=%s\nport=%s\nuser=%s\npassword="%s"\ndefault-character-set=utf8mb4\n' "$OLD_DB_HOST" "${OLD_DB_PORT:-3306}" "$OLD_DB_USER" "${OLD_DB_PASS//\"/\\\"}" > "$CONF_DIR/old-db.cnf"
+    chmod 600 "$CONF_DIR/old-db.cnf"; umask 022
+}
+setup_olddb() {
+    [ -n "${OLD_DB_HOST:-}" ] && [ "$DB_ENGINE" = mariadb ] || return 0
+    step "Alte MySQL ($OLD_DB_USER@$OLD_DB_HOST/$OLD_DB_NAME)"
+    old_db_cnf
+    local err
+    if ! err=$(mysql --defaults-extra-file="$CONF_DIR/old-db.cnf" --connect-timeout=15 -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()" "$OLD_DB_NAME" 2>&1); then
+        warn "Alte MySQL nicht erreichbar: ${err##*: } – in Plesk beim Datenbank-Benutzer Fernzugriff erlauben (Host $(public_ip) oder beliebig), Port $OLD_DB_PORT beim alten Anbieter offen? Danach: $0 olddb"
+        return 0
+    fi
+    ok "erreichbar – $err Tabellen"
+    mkdir -p /var/lib/ghostnode
+    if [ -f /var/lib/ghostnode/old-db-imported ]; then ok "schon übernommen am $(cat /var/lib/ghostnode/old-db-imported) – neu holen mit: $0 olddb --force"
+    else
+        ( MIG_DB_ONLY=1 MIG_FROM=$OLD_DB_HOST MIG_SRC_PORT=${OLD_DB_PORT:-3306} MIG_SRC_DB=$OLD_DB_NAME MIG_SRC_USER=$OLD_DB_USER MIG_SRC_PASS=$OLD_DB_PASS MIG_DB="" MIG_FILES=""; export MIG_SRC_PASS; cmd_migrate ) \
+            && date '+%d.%m.%Y %H:%M' > /var/lib/ghostnode/old-db-imported \
+            || { warn "Übernahme der alten MySQL fehlgeschlagen – vorheriger Stand ist wiederhergestellt. Erneut: $0 olddb"; return 0; }
+        warn "Ohne die Schlüsseldateien aus Plesk (data/keys) lassen sich verschlüsselt gespeicherte Werte nicht lesen: im Admin „Mit Discord anmelden“ (Client-Secret) neu eintragen und das VRChat-Dienstkonto neu verbinden."
+    fi
+    [ "${OLD_DB_MIRROR:-0}" = 1 ] && ok "Alte MySQL ist ab jetzt Backup-Ziel: jede Nacht (03:17) wird die neue Datenbank dorthin gespiegelt" || ok "Alte MySQL bleibt unverändert (kein Spiegeln)"
+}
+# <<< gn-db
 
 # ---------------------------------------------------------------- Feinabstimmung: PHP-FPM + MariaDB nach Kernen und RAM
 # >>> gn-tune (Block wird von tools/tests/server_tune_test.sh herausgelöst und mit Mocks geprüft – keine Abhängigkeit nach außen)
@@ -1668,33 +1723,7 @@ tune_server() {   # von install und update: Werte berechnen, PHP-FPM-Pool und Ma
 }
 # <<< gn-tune
 
-# ---------------------------------------------------------------- alte MySQL: einmal übernehmen, danach als Backup-Ziel
-old_db_cnf() {   # Zugang zur alten MySQL (nur root lesbar)
-    umask 077
-    printf '[client]\nhost=%s\nport=%s\nuser=%s\npassword="%s"\ndefault-character-set=utf8mb4\n' "$OLD_DB_HOST" "${OLD_DB_PORT:-3306}" "$OLD_DB_USER" "${OLD_DB_PASS//\"/\\\"}" > "$CONF_DIR/old-db.cnf"
-    chmod 600 "$CONF_DIR/old-db.cnf"; umask 022
-}
-setup_olddb() {
-    [ -n "${OLD_DB_HOST:-}" ] && [ "$DB_ENGINE" = mariadb ] || return 0
-    step "Alte MySQL ($OLD_DB_USER@$OLD_DB_HOST/$OLD_DB_NAME)"
-    old_db_cnf
-    local err
-    if ! err=$(mysql --defaults-extra-file="$CONF_DIR/old-db.cnf" --connect-timeout=15 -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()" "$OLD_DB_NAME" 2>&1); then
-        warn "Alte MySQL nicht erreichbar: ${err##*: } – in Plesk beim Datenbank-Benutzer Fernzugriff erlauben (Host $(public_ip) oder beliebig), Port $OLD_DB_PORT beim alten Anbieter offen? Danach: $0 olddb"
-        return 0
-    fi
-    ok "erreichbar – $err Tabellen"
-    mkdir -p /var/lib/ghostnode
-    if [ -f /var/lib/ghostnode/old-db-imported ]; then ok "schon übernommen am $(cat /var/lib/ghostnode/old-db-imported) – neu holen mit: $0 olddb --force"
-    else
-        ( MIG_DB_ONLY=1 MIG_FROM=$OLD_DB_HOST MIG_SRC_PORT=${OLD_DB_PORT:-3306} MIG_SRC_DB=$OLD_DB_NAME MIG_SRC_USER=$OLD_DB_USER MIG_SRC_PASS=$OLD_DB_PASS MIG_DB="" MIG_FILES=""; export MIG_SRC_PASS; cmd_migrate ) \
-            && date '+%d.%m.%Y %H:%M' > /var/lib/ghostnode/old-db-imported \
-            || { warn "Übernahme der alten MySQL fehlgeschlagen – vorheriger Stand ist wiederhergestellt. Erneut: $0 olddb"; return 0; }
-        warn "Ohne die Schlüsseldateien aus Plesk (data/keys) lassen sich verschlüsselt gespeicherte Werte nicht lesen: im Admin „Mit Discord anmelden“ (Client-Secret) neu eintragen und das VRChat-Dienstkonto neu verbinden."
-    fi
-    [ "${OLD_DB_MIRROR:-0}" = 1 ] && ok "Alte MySQL ist ab jetzt Backup-Ziel: jede Nacht (03:17) wird die neue Datenbank dorthin gespiegelt" || ok "Alte MySQL bleibt unverändert (kein Spiegeln)"
-}
-
+# >>> gn-live (Live-Dienst: Fernsteuerung in Echtzeit, nexus-live)
 setup_live() {
     step "Live-Dienst (Fernsteuerung in Echtzeit, https://$DOMAIN/live/)"
     local dir=/opt/ghostnode/live src=/opt/ghostnode/src/vrc_nexus rc=0
@@ -1716,7 +1745,9 @@ setup_live() {
     svc enable ghostnode-live; svc restart ghostnode-live
     ok "läuft auf 127.0.0.1:$LIVE_PORT → wss://$DOMAIN/live/ws"
 }
+# <<< gn-live
 
+# >>> gn-hr (HypeRate-Relay)
 setup_hr() {
     step "HypeRate-Weiterleitung ($HR_HOST)"
     if [ "$RUN_MODE" = egg ]; then
@@ -1744,7 +1775,9 @@ setup_hr() {
     svc enable ghostnode-hr; svc restart ghostnode-hr
     ok "läuft auf 127.0.0.1:$HR_PORT → https://$HR_HOST"
 }
+# <<< gn-hr
 
+# >>> gn-bot (Discord-Bot: Einrichtung, Release-ZIP-Update, Prüfung nach dem Neustart)
 setup_bot() {
     step "Discord-Bot ($BOT_HOST)"
     if [ "$RUN_MODE" = egg ]; then
@@ -1797,6 +1830,52 @@ setup_bot() {
     ok "läuft auf 127.0.0.1:$BOT_PORT → https://$BOT_HOST"
     bot_check
 }
+
+bot_zip_update() {   # bot_zip_update ORDNER – neueste Release-ZIP von GitHub einspielen (data/, .env und bot-state.json bleiben)
+    local dir=$1 api="https://api.github.com/repos/${REPO_BOT_GH:-ghostnode-labs/node_discord}/releases/latest" url tmp
+    url=$(curl -fsSL -m 20 -H 'Accept: application/vnd.github+json' "$api" 2>/dev/null | python3 -c 'import sys,json
+try:
+    a=[x["browser_download_url"] for x in json.load(sys.stdin).get("assets",[]) if x.get("name")=="ghostnode-discord-bot.zip"]
+    print(a[0] if a else "")
+except Exception: print("")') || true
+    [[ "$url" == https://github.com/* ]] || { warn "Release-ZIP des Bots nicht gefunden ($api)."; return 1; }
+    tmp=$(mktemp -d)
+    if ! curl -fsSL -m 120 -o "$tmp/bot.zip" "$url"; then warn "Download fehlgeschlagen: $url"; rm -rf "$tmp"; return 1; fi
+    install -d "$tmp/x"; mig_extract "$tmp/bot.zip" "$tmp/x"
+    local src="$tmp/x"; [ -f "$src/bot.js" ] || src=$(dirname "$(find "$tmp/x" -maxdepth 2 -name bot.js | head -1)")
+    if [ ! -f "$src/bot.js" ] || [ ! -f "$src/package.json" ]; then warn "ZIP enthält keinen Bot (bot.js fehlt)."; rm -rf "$tmp"; return 1; fi
+    # nur Programmdateien ersetzen – Daten und Schlüssel bleiben unangetastet
+    find "$src" -maxdepth 1 -type f \( -name '*.js' -o -name '*.html' -o -name '*.json' -o -name '*.md' -o -name '*.service' \) ! -name 'bot-state.json' -exec cp -f {} "$dir/" \;
+    code_perms "$dir" "data:gn-bot"
+    rm -rf "$tmp"
+    ok "Release-ZIP eingespielt ($(basename "$(dirname "$url")"))"
+}
+
+bot_check() {   # nach dem Neustart: läuft der Bot, ist er mit Discord verbunden, antwortet das Dashboard?
+    [ "$RUN_MODE" = systemd ] || return 0
+    local h="" i
+    for i in $(seq 1 20); do h=$(curl --noproxy '*' -sS -m 3 "http://127.0.0.1:$BOT_PORT/health" 2>/dev/null) && [ -n "$h" ] && break; h=""; sleep 1; done
+    # Hinweisseite (Bot startet ohne Token/App-ID): Antwort mit „error“ statt Version
+    local miss; miss=$(printf '%s' "$h" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("error","") if not d.get("version") else "")' 2>/dev/null || true)
+    if [ -n "$miss" ]; then fail "Bot startet nicht richtig: $miss → $0 secrets"; return 0; fi
+    if [ -z "$h" ]; then fail "Bot antwortet nicht auf /health – letzte Zeilen: journalctl -u ghostnode-bot -n 30"; journalctl -u ghostnode-bot -n 8 --no-pager -o cat 2>/dev/null | cut -c1-200 | sed 's/^/    /'; return 0; fi
+    local v okk; v=$(printf '%s' "$h" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("version","?"))' 2>/dev/null || echo "?")
+    for i in $(seq 1 15); do okk=$(curl --noproxy '*' -fsS -m 3 "http://127.0.0.1:$BOT_PORT/health" 2>/dev/null | python3 -c 'import sys,json; print(1 if json.load(sys.stdin).get("ok") else 0)' 2>/dev/null || echo 0); [ "$okk" = 1 ] && break; sleep 1; done
+    [ "$okk" = 1 ] && ok "Bot $v ist mit Discord verbunden" || warn "Bot $v läuft, ist aber (noch) nicht mit Discord verbunden – Token prüfen ($0 secrets) oder kurz warten."
+    local c; c=$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$BOT_PORT/api/me" 2>/dev/null || true)
+    [ "${c:-000}" = 401 ] && ok "Dashboard antwortet (Anmeldung nötig, wie erwartet)" || warn "Dashboard /api/me: HTTP ${c:-000}"
+    local mu; mu=$(curl --noproxy '*' -s -m 3 "http://127.0.0.1:$BOT_PORT/health" 2>/dev/null | python3 -c 'import sys,json
+try:
+    m=json.load(sys.stdin).get("music") or {}
+    print("an" if m.get("online") else ("verbindet" if m.get("enabled") else "aus"))
+except Exception: print("?")' 2>/dev/null || echo "?")
+    case "$mu" in
+        an) ok "Musik: Bot ist mit Lavalink verbunden" ;;
+        verbindet) warn "Musik: Bot verbindet sich noch mit Lavalink (beim ersten Start bis zu 1 Minute)" ;;
+        aus) [[ ",$SKIP," == *",music,"* ]] || warn "Musik ist aus (Lavalink nicht eingerichtet)" ;;
+    esac
+}
+# <<< gn-bot
 
 self_update() {   # Auto-Updater: zuerst dieses Script selbst von GitHub holen, dann mit der neuen Fassung weitermachen
     local self_repo; self_repo=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -2335,51 +2414,7 @@ setup_lavalink() {   # Musik-Dienst für den Bot (Lavalink ≥ 4.2 mit DAVE – 
     return 0
 }
 
-bot_zip_update() {   # bot_zip_update ORDNER – neueste Release-ZIP von GitHub einspielen (data/, .env und bot-state.json bleiben)
-    local dir=$1 api="https://api.github.com/repos/${REPO_BOT_GH:-ghostnode-labs/node_discord}/releases/latest" url tmp
-    url=$(curl -fsSL -m 20 -H 'Accept: application/vnd.github+json' "$api" 2>/dev/null | python3 -c 'import sys,json
-try:
-    a=[x["browser_download_url"] for x in json.load(sys.stdin).get("assets",[]) if x.get("name")=="ghostnode-discord-bot.zip"]
-    print(a[0] if a else "")
-except Exception: print("")') || true
-    [[ "$url" == https://github.com/* ]] || { warn "Release-ZIP des Bots nicht gefunden ($api)."; return 1; }
-    tmp=$(mktemp -d)
-    if ! curl -fsSL -m 120 -o "$tmp/bot.zip" "$url"; then warn "Download fehlgeschlagen: $url"; rm -rf "$tmp"; return 1; fi
-    install -d "$tmp/x"; mig_extract "$tmp/bot.zip" "$tmp/x"
-    local src="$tmp/x"; [ -f "$src/bot.js" ] || src=$(dirname "$(find "$tmp/x" -maxdepth 2 -name bot.js | head -1)")
-    if [ ! -f "$src/bot.js" ] || [ ! -f "$src/package.json" ]; then warn "ZIP enthält keinen Bot (bot.js fehlt)."; rm -rf "$tmp"; return 1; fi
-    # nur Programmdateien ersetzen – Daten und Schlüssel bleiben unangetastet
-    find "$src" -maxdepth 1 -type f \( -name '*.js' -o -name '*.html' -o -name '*.json' -o -name '*.md' -o -name '*.service' \) ! -name 'bot-state.json' -exec cp -f {} "$dir/" \;
-    code_perms "$dir" "data:gn-bot"
-    rm -rf "$tmp"
-    ok "Release-ZIP eingespielt ($(basename "$(dirname "$url")"))"
-}
-
-bot_check() {   # nach dem Neustart: läuft der Bot, ist er mit Discord verbunden, antwortet das Dashboard?
-    [ "$RUN_MODE" = systemd ] || return 0
-    local h="" i
-    for i in $(seq 1 20); do h=$(curl --noproxy '*' -sS -m 3 "http://127.0.0.1:$BOT_PORT/health" 2>/dev/null) && [ -n "$h" ] && break; h=""; sleep 1; done
-    # Hinweisseite (Bot startet ohne Token/App-ID): Antwort mit „error“ statt Version
-    local miss; miss=$(printf '%s' "$h" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("error","") if not d.get("version") else "")' 2>/dev/null || true)
-    if [ -n "$miss" ]; then fail "Bot startet nicht richtig: $miss → $0 secrets"; return 0; fi
-    if [ -z "$h" ]; then fail "Bot antwortet nicht auf /health – letzte Zeilen: journalctl -u ghostnode-bot -n 30"; journalctl -u ghostnode-bot -n 8 --no-pager -o cat 2>/dev/null | cut -c1-200 | sed 's/^/    /'; return 0; fi
-    local v okk; v=$(printf '%s' "$h" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d.get("version","?"))' 2>/dev/null || echo "?")
-    for i in $(seq 1 15); do okk=$(curl --noproxy '*' -fsS -m 3 "http://127.0.0.1:$BOT_PORT/health" 2>/dev/null | python3 -c 'import sys,json; print(1 if json.load(sys.stdin).get("ok") else 0)' 2>/dev/null || echo 0); [ "$okk" = 1 ] && break; sleep 1; done
-    [ "$okk" = 1 ] && ok "Bot $v ist mit Discord verbunden" || warn "Bot $v läuft, ist aber (noch) nicht mit Discord verbunden – Token prüfen ($0 secrets) oder kurz warten."
-    local c; c=$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$BOT_PORT/api/me" 2>/dev/null || true)
-    [ "${c:-000}" = 401 ] && ok "Dashboard antwortet (Anmeldung nötig, wie erwartet)" || warn "Dashboard /api/me: HTTP ${c:-000}"
-    local mu; mu=$(curl --noproxy '*' -s -m 3 "http://127.0.0.1:$BOT_PORT/health" 2>/dev/null | python3 -c 'import sys,json
-try:
-    m=json.load(sys.stdin).get("music") or {}
-    print("an" if m.get("online") else ("verbindet" if m.get("enabled") else "aus"))
-except Exception: print("?")' 2>/dev/null || echo "?")
-    case "$mu" in
-        an) ok "Musik: Bot ist mit Lavalink verbunden" ;;
-        verbindet) warn "Musik: Bot verbindet sich noch mit Lavalink (beim ersten Start bis zu 1 Minute)" ;;
-        aus) [[ ",$SKIP," == *",music,"* ]] || warn "Musik ist aus (Lavalink nicht eingerichtet)" ;;
-    esac
-}
-
+# >>> gn-unit (systemd-Dienst-Datei mit Härtung – von Bot, Live, HypeRate u. a. benutzt)
 write_unit() {   # write_unit NAME BESCHREIBUNG VERZEICHNIS DATEI ENV [BENUTZER] [SCHREIBBARE_ORDNER]
     [ "$HAS_SYSTEMD" = 1 ] || return 0
     # 9.4: je Dienst ein eigener Benutzer; Code-Ordner nur lesbar, schreiben nur in den genannten Ordnern; fremde Prozesse unsichtbar
@@ -2428,30 +2463,9 @@ WantedBy=multi-user.target
 EOF
     systemctl daemon-reload
 }
+# <<< gn-unit
 
-proxy_vhost() {   # proxy_vhost NAME HOST PORT [sse]
-    local name=$1 host=$2 port=$3 sse=${4:-}
-    if [ "$FRONT" = nginx ]; then nginx_site "$name" "$host" "$port" "${sse:-plain}"; return 0; fi
-    cat > "/etc/apache2/sites-available/$name.conf" <<EOF
-# erzeugt von ghostnode-root.sh
-<VirtualHost *:80>
-    ServerName $host
-    ProxyPreserveHost On
-    ProxyRequests Off
-    # echte Absender-IP fest setzen (nicht vom Browser übernehmen) – für Limits je IP
-    RequestHeader set X-Real-IP "%{REMOTE_ADDR}s"
-    RequestHeader set X-Forwarded-Proto "https"
-$( [ -n "$sse" ] && printf '    # Server-Sent Events: nicht puffern, nicht komprimieren, lange offen halten\n    SetEnv no-gzip 1\n    ProxyTimeout 3600\n    ProxyPass / http://127.0.0.1:%s/ flushpackets=on keepalive=On\n' "$port" || printf '    ProxyTimeout 60\n    ProxyPass / http://127.0.0.1:%s/\n' "$port" )
-    ProxyPassReverse / http://127.0.0.1:$port/
-    ErrorLog \${APACHE_LOG_DIR}/$name-error.log
-    CustomLog \${APACHE_LOG_DIR}/$name-access.log combined
-</VirtualHost>
-EOF
-    a2ensite -q "$name" >/dev/null
-    apache2ctl configtest >/dev/null 2>&1 || die "Apache-Konfiguration fehlerhaft ($name): $(apache2ctl configtest 2>&1 | tail -3)"
-    svc reload apache2 2>/dev/null || svc restart apache2
-}
-
+# >>> gn-turn (TURN/STUN für Anrufe: coturn)
 setup_turn() {
     step "TURN/STUN für Anrufe ($TURN_HOST)"
     need_port 3478 turnserver; need_port 5349 turnserver
@@ -2507,6 +2521,7 @@ EOF
     else warn "Plesk: $CONF_DIR/turn-fuer-plesk.json als data/keys/turn.json in die Webseite hochladen (Dateimanager, Rechte 600) – dann gehen Anrufe über diesen Server."; fi
     [ -n "$tls" ] || warn "TURN ohne TLS – nach „$0 certs“ wird 5349 (TLS) automatisch ergänzt."
 }
+# <<< gn-turn
 
 # >>> gn-voice (Voice 2.0: Ice-Authenticator; Tests lösen diesen Block heraus – tools/tests/server_root_test.sh)
 kv_upsert() {   # kv_upsert DATEI pool|env VAR… – nur diese Zeilen ersetzen/anhängen (leer = entfernen); Werte über die Umgebung, nie auf der Kommandozeile
@@ -4278,6 +4293,7 @@ setup_docker_fw() {
     else warn "Docker-Firewall (DOCKER-USER) ließ sich nicht setzen – iptables prüfen."; fi
 }
 
+# >>> gn-tls (Zertifikate: Let's Encrypt, Verlängerungs-Hook – Tests: tools/tests/basis_root_test.sh)
 tls_deploy_hook() {   # Verlängerungs-Hook (install/certs/update): Kopien für coturn, vsftpd, Mumble; Dienste neu laden
     install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
     # Kopie für coturn und vsftpd (eigene Benutzer) – wird bei jeder Verlängerung erneuert
@@ -4346,6 +4362,7 @@ setup_tls() {
     if want voice && [ "$PTERO" = 0 ]; then setup_voice; fi
     return 0
 }
+# <<< gn-tls
 
 write_credentials() {   # nur in die Datei (0600 von Anfang an), auf dem Bildschirm steht nur der Pfad
     install -d -m 0750 "$(dirname "$CRED")"
