@@ -513,10 +513,14 @@ bash "$HERE/freigabe_root_test.sh" < /dev/null; FGR=$?
 bash "$HERE/speicher_root_test.sh" < /dev/null; SPR=$?
 # Zweitserver für ns2 (server/ghostnode-ns2.sh): Hauptserver-Schlüssel nur von seiner IP, nie Aussperren, Firewall SSH zuerst
 bash "$HERE/ns2_root_test.sh" < /dev/null; N2R=$?
+# Basis-Blöcke (gn-web/gn-db/gn-unit/gn-tls): nginx-/Apache-Vhosts, systemd-Härtung, data/config.php 0600, Verlängerungs-Hook
+bash "$HERE/basis_root_test.sh" < /dev/null; BAR=$?
 # 🛰 externer Wächter (Block „gn-waechter“): Ausfall erst nach 2 Fehlschlägen, Erinnerung stündlich, eigenes Netz gestört → still, Zugänge nie in argv/conf/Ausgabe
 bash "$HERE/waechter_root_test.sh" < /dev/null; WAR=$?
 # 📝 Dokumente: CryptPad (Block „gn-docs“: feste Version + Commit, Bau als gn-docs, nur 127.0.0.1, gehärtete Unit, Geheimnis nur in Dateien 0600, CryptPad-Passwort Pflicht)
 bash "$HERE/docs_root_test.sh" < /dev/null; DOR=$?
 # 🪟 Windows-App (Block „gn-uikatalog“): Katalog = nur vorhandene Befehle, ui-status-JSON, logs nur verwaltete Dienste, Geheimnisse geschwärzt
 bash "$HERE/uikatalog_root_test.sh" < /dev/null; UKR=$?
-[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ]
+# Basis-Blöcke (gn-pelican/pelcmd, gn-migrate, gn-scripts, gn-ssh, gn-check, gn-pma, gn-cron …): Marken, Pins + SHA-256, pel_ver_ge, Umzugs-Archiv, script_meta, ssh_valid_key, http_code
+bash "$HERE/basis2_root_test.sh" < /dev/null; B2R=$?
+[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ]
