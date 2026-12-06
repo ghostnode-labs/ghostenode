@@ -89,14 +89,14 @@ has "$T/kat.check" "OK" "ui-katalog: Aufbau (Gruppen, ids, Flags, Parameter, Mus
 N=$(sed -n 's/^ANZAHL //p' "$T/kat.check"); [ "${N:-0}" -ge 120 ]; t $(( $? == 0 )) "ui-katalog: umfassend (${N:-0} Einträge ≥ 120)"
 
 # ---- jeder Eintrag führt zu einem vorhandenen Weg in der Befehls-Verteilung (keine erfundenen Befehle)
-python3 -I - "$T/kat.json" "$RSRC" "$HERE/../login.php" > "$T/disp.check" 2>&1 <<'PY'
+python3 -I - "$T/kat.json" "$RSRC" "$HERE/../login.php" "$HERE/../../server/ghostnode-root.sh" > "$T/disp.check" 2>&1 <<'PY'
 import json, re, sys
 d = json.load(open(sys.argv[1], encoding='utf-8'))
 src = open(sys.argv[2], encoding='utf-8').read()
 login = open(sys.argv[3], encoding='utf-8').read()
-lines = src.split('\n')
+lines = open(sys.argv[4], encoding='utf-8').read().split('\n')   # Verteilung steht im Einstieg (Module enthalten nur Funktionen)
 # Haupt-Verteilung: vom „case "$CMD" in“ nach ver_overrides_load bis zum letzten esac, plus die frühen Einzeiler (Wächter, UI)
-start = max(i for i, l in enumerate(lines) if l.startswith('ver_overrides_load') and not l.startswith('ver_overrides_load()'))   # Aufruf vor der Verteilung, nicht die Definition (Modul 53)
+start = max(i for i, l in enumerate(lines) if l.startswith('ver_overrides_load') and not l.startswith('ver_overrides_load()'))   # Aufruf vor der Verteilung
 main = lines[start + 1:]
 early = [l for l in lines if l.startswith('case "$CMD" in ') and ('cmd_waechter' in l or 'cmd_ui' in l)]
 def labels_of(line):
