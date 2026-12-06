@@ -18,7 +18,7 @@ concurrency:
 jobs:
   root-cli:
     name: Root-CLI (Syntax, shellcheck, Tests)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # wie der Server (LTS, PHP 8.3) – ubuntu-latest wechselt still auf neue Versionen
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
@@ -27,7 +27,7 @@ jobs:
         # knot (kzonecheck/knotc/kdig) wird vom DNS-Test genutzt, wenn vorhanden.
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends shellcheck python3 jq openssl git gnupg age procps util-linux php-cli knot knot-dnsutils
+          sudo apt-get install -y --no-install-recommends shellcheck python3 jq openssl git gnupg age procps util-linux php-cli knot knot-dnsutils knot-dnssecutils
           # knot startet als Dienst – im Test nicht gewünscht
           sudo systemctl disable --now knot 2>/dev/null || true
       - name: Syntax (bash -n)
@@ -41,11 +41,15 @@ jobs:
       - name: Root-Script-Tests
         # Das Root-Script läuft auf dem Server immer als root; viele Tests (Rechte 0600/0700, Besitzer, nginx -t, Firewall, ssh) sind nur dort aussagekräftig.
         # Auf dem Runner daher als root (PATH und Umgebung bleiben erhalten).
-        run: sudo -E env "PATH=$PATH" bash tools/tests/server_root_test.sh < /dev/null
+        # Der Lader lädt als root nur Module/Programme, die root gehören (wie auf dem Server) – Checkout daher vorher root übergeben.
+        run: |
+          sudo chown -R root:root "$GITHUB_WORKSPACE"
+          sudo chmod -R go-w "$GITHUB_WORKSPACE"
+          sudo -E env "PATH=$PATH" bash tools/tests/server_root_test.sh < /dev/null
 
   containers:
     name: Root-CLI in ${{ matrix.image }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # wie der Server (LTS, PHP 8.3) – ubuntu-latest wechselt still auf neue Versionen
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -74,7 +78,7 @@ jobs:
 
   php:
     name: PHP-Tests (${{ matrix.db }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # wie der Server (LTS, PHP 8.3) – ubuntu-latest wechselt still auf neue Versionen
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -117,7 +121,7 @@ jobs:
 
   socialapi:
     name: Social-API (Node 22)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # wie der Server (LTS, PHP 8.3) – ubuntu-latest wechselt still auf neue Versionen
     timeout-minutes: 10
     defaults:
       run:
