@@ -69,4 +69,16 @@ setup
 run --primaer=203.0.113.10 --schluessel="$KEY" --ohne-firewall --ohne-upgrade
 ! grep -q '^ufw' "$T/log" && ! grep -q 'full-upgrade' "$T/log"; t $(( $? == 0 )) "--ohne-firewall/--ohne-upgrade wirken"
 
+# --waechter=DOMAIN: nennt nur den Befehl für den externen Wächter, führt ihn nicht aus
+setup
+run --primaer=203.0.113.10 --schluessel="$KEY" --waechter=Example.ORG; RC=$?
+t $(( RC == 0 )) "--waechter: Lauf klappt"
+grep -q 'ghostnode waechter einrichten --ziel=example.org --ip=203.0.113.10' "$T/out"; t $(( $? == 0 )) "--waechter: nennt den Befehl mit Ziel und Hauptserver-IP"
+! grep -q 'waechter' "$T/log"; t $(( $? == 0 )) "--waechter: wird nicht automatisch ausgeführt"
+run --primaer=203.0.113.10 --schluessel="$KEY"
+! grep -q 'waechter einrichten' "$T/out"; t $(( $? == 0 )) "ohne --waechter: kein Wächter-Hinweis"
+setup
+run --primaer=203.0.113.10 --schluessel="$KEY" '--waechter=bad;rm -rf /'; t $(( $? != 0 )) "--waechter mit ungültiger Domain: Abbruch"
+[ ! -s "$T/log" ]; t $(( $? == 0 )) "--waechter ungültig: nichts installiert"
+
 echo; [ "$FAILN" = 0 ] && echo "ns2_root_test: $PASS ok, 0 Fehler" || { echo "ns2_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

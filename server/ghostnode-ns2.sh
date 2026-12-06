@@ -5,7 +5,7 @@
 # Läuft auf dem NEUEN, leeren Server (Debian 12+/Ubuntu 22.04+) als root. Den fertigen Aufruf gibt der Hauptserver aus:
 #   ghostnode dns sekundaer vorbereiten <IPv4-des-Zweitservers> [--ip6=<IPv6>]
 # Von Hand:
-#   bash ghostnode-ns2.sh --primaer=<IPv4 des Hauptservers> --schluessel='ssh-ed25519 AAAA… root@hauptserver'
+#   bash ghostnode-ns2.sh --primaer=<IPv4 des Hauptservers> --schluessel='ssh-ed25519 AAAA… root@hauptserver' [--waechter=<Domain>]
 #
 # Was es tut (alles idempotent – mehrfach ausführen schadet nicht):
 #   1. System aktualisieren, automatische Sicherheits-Updates an
@@ -14,6 +14,9 @@
 #   4. Firewall (ufw): nur SSH und DNS (53 UDP/TCP) offen
 #   5. Den Befehl „ghostnode“ einrichten (Git-Checkout unter /opt/ghostnode-setup) – Knot DNS und die Kopplung macht danach der Hauptserver
 # Danach auf dem Hauptserver: ghostnode dns sekundaer verbinden root@<IPv4-des-Zweitservers>
+# Optional --waechter=<Domain>: am Ende steht zusätzlich der Befehl für den externen Wächter (prüft den Hauptserver von hier aus und meldet
+#   Ausfälle über Discord/ntfy): ghostnode waechter einrichten --ziel=<Domain> --ip=<Hauptserver>. Er wird NICHT automatisch ausgeführt,
+#   weil die Meldewege (Webhook, ntfy) nur unsichtbar im Terminal eingegeben werden.
 # Eigenes Script für GhostNode; keine fremden Vorlagen.
 set -Eeuo pipefail
 umask 022
@@ -32,7 +35,7 @@ trap 'die "Abbruch in Zeile $LINENO – nichts Weiteres geändert. Ausgabe oben 
 ip4_ok() { [[ "${1:-}" =~ ^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$ ]]; }
 key_ok() { [[ "${1:-}" =~ ^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa)\ [A-Za-z0-9+/]{40,}={0,3}(\ [A-Za-z0-9@._:-]{1,80})?$ ]]; }
 
-PRIMARY="" KEY="" FW=1 HARDEN=1 UPGRADE=1
+PRIMARY="" KEY="" FW=1 HARDEN=1 UPGRADE=1 WAECHTER=""
 for a in "$@"; do
     case "$a" in
         --primaer=*|--primary=*) PRIMARY=${a#*=} ;;
@@ -40,7 +43,8 @@ for a in "$@"; do
         --ohne-firewall) FW=0 ;;
         --ohne-ssh-haertung) HARDEN=0 ;;
         --ohne-upgrade) UPGRADE=0 ;;
-        -h|--hilfe|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --waechter=*) WAECHTER=${a#*=}; WAECHTER=${WAECHTER,,} ;;
+        -h|--hilfe|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "Unbekannte Option: $a (--hilfe zeigt alle)" ;;
     esac
 done
@@ -49,6 +53,7 @@ done
 . $R/etc/os-release 2>/dev/null || die "$R/etc/os-release fehlt – unbekanntes System."
 [[ " ${ID:-} ${ID_LIKE:-} " == *" debian "* || "${ID:-}" == ubuntu ]] || die "Nur Debian/Ubuntu werden unterstützt (gefunden: ${PRETTY_NAME:-?})."
 ip4_ok "$PRIMARY" || die "Aufruf: bash ghostnode-ns2.sh --primaer=<IPv4 des Hauptservers> --schluessel='ssh-ed25519 …'  (den fertigen Aufruf zeigt auf dem Hauptserver: ghostnode dns sekundaer vorbereiten <IP>)"
+if [ -n "$WAECHTER" ] && ! [[ "$WAECHTER" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then die "--waechter braucht eine Domain (z. B. --waechter=example.org)."; fi
 key_ok "$KEY" || die "--schluessel fehlt oder ist kein öffentlicher SSH-Schlüssel (erwartet: ssh-ed25519 AAAA… [Kommentar])."
 
 MY4=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="src"){print $(i+1); exit}}' || true)
@@ -131,3 +136,8 @@ trap - ERR
 printf '\n\033[1m✔ Zweitserver vorbereitet.\033[0m Jetzt auf dem HAUPTSERVER (%s):\n' "$PRIMARY"
 printf '    ghostnode dns sekundaer verbinden root@%s%s\n' "${MY4:-<IPv4-dieses-Servers>}" "${MY6:+ --ip6=$MY6}"
 echo "  Das installiert hier Knot DNS, überträgt den Schlüssel und holt alle Zonen. Danach beim Registrar Glue für ns2 → ${MY4:-diese IP} setzen."
+if [ -n "$WAECHTER" ]; then
+    printf '\n\033[1m🛰 Externer Wächter\033[0m – HIER auf diesem Server ausführen (fragt Discord-Webhook/ntfy unsichtbar ab):\n'
+    printf '    ghostnode waechter einrichten --ziel=%s --ip=%s\n' "$WAECHTER" "$PRIMARY"
+    echo "  Danach: ghostnode waechter test (Testmeldung) · ghostnode waechter status"
+fi
