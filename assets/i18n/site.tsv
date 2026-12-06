@@ -1710,3 +1710,28 @@ Zusatzspeicher nicht erreichbar	Extra storage unreachable	Stockage supplémentai
 🔌 Verbindung testen	🔌 Test connection	🔌 Tester la connexion	🔌 接続をテスト
 ✔ ausgelagert	✔ moved out	✔ externalisé	✔ 移動済み
 ● lokal	● local	● local	● ローカル
+Dokumente	Documents	Documents	ドキュメント
+Meine Dokumente	My documents	Mes documents	マイドキュメント
+📁 Meine Dokumente ↗	📁 My documents ↗	📁 Mes documents ↗	📁 マイドキュメント ↗
+Dokumente öffnen ↗	Open documents ↗	Ouvrir les documents ↗	ドキュメントを開く ↗
+CryptPad-Verwaltung ↗	CryptPad administration ↗	Administration CryptPad ↗	CryptPad 管理 ↗
+Dokumente (CryptPad)	Documents (CryptPad)	Documents (CryptPad)	ドキュメント（CryptPad）
+Verschlüsselte Texte und Tabellen	Encrypted texts and spreadsheets	Textes et tableurs chiffrés	暗号化されたテキストと表
+Tabelle	Spreadsheet	Tableur	表計算
+Dokument (Word)	Document (Word)	Document (Word)	文書（Word）
+Präsentation	Presentation	Présentation	プレゼンテーション
+Whiteboard	Whiteboard	Tableau blanc	ホワイトボード
+Diagramm	Diagram	Diagramme	図
+Formular	Form	Formulaire	フォーム
+Kanban	Kanban	Kanban	カンバン
+Code & Markdown	Code & Markdown	Code et Markdown	コードと Markdown
+Markdown-Folien	Markdown slides	Diapositives Markdown	Markdown スライド
+Sandbox-Adresse	Sandbox address	Adresse du bac à sable	サンドボックスのアドレス
+Speicher je Konto	Storage per account	Stockage par compte	アカウントごとの容量
+Größte Datei	Largest file	Fichier le plus grand	最大ファイルサイズ
+Eigenes CryptPad-Passwort	Own CryptPad password	Mot de passe CryptPad personnel	専用の CryptPad パスワード
+CryptPad-Admins	CryptPad admins	Admins CryptPad	CryptPad 管理者
+Office (Tabellen, Word, Präsentationen)	Office (spreadsheets, Word, presentations)	Office (tableurs, Word, présentations)	Office（表計算・Word・プレゼン）
+Pflicht (Schlüssel nur bei der Person)	Required (keys stay with the person)	Obligatoire (les clés restent chez la personne)	必須（鍵は本人だけが持つ）
+Ende-zu-Ende-verschlüsselte Texte, Tabellen und Whiteboards (CryptPad)	End-to-end encrypted texts, spreadsheets and whiteboards (CryptPad)	Textes, tableurs et tableaux blancs chiffrés de bout en bout (CryptPad)	エンドツーエンド暗号化されたテキスト・表・ホワイトボード（CryptPad）
+Text	Text	Texte	テキスト

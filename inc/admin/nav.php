@@ -40,7 +40,7 @@ function admin_nav_groups(array $tabs): array {
 
 /**
  * Links in „Mein Bereich“ (Menü links + Schnellzugriff in „Mein Konto“): nur Seiten, die die Person öffnen darf.
- * 🐘 Sozial / 🎮 Panel nur mit Recht (social.access / panel.access) und eingerichtetem Dienst (sitenav_service_urls()).
+ * 🐘 Sozial / 🎮 Panel / 📝 Dokumente nur mit Recht (social.access / panel.access / docs.access) und eingerichtetem Dienst (sitenav_service_urls()).
  * → [[Symbol, Name, Ziel, kurze Beschreibung]]
  */
 function admin_member_links(?array $u, bool $tiles = false): array {
@@ -49,6 +49,7 @@ function admin_member_links(?array $u, bool $tiles = false): array {
     if (function_exists('sitenav_target')) {
         if (($s = sitenav_target('@social', 'social.access', $u)) !== '') $l[] = ['🐘', 'Sozial', $s, 'Unser Mastodon'];
         if (($s = sitenav_target('@panel', 'panel.access', $u)) !== '') $l[] = ['🎮', 'Panel', $s, 'Gameserver verwalten'];
+        if (($s = sitenav_target('@docs', 'docs.access', $u)) !== '') $l[] = ['📝', 'Dokumente', $s, 'Verschlüsselte Texte und Tabellen'];
     }
     if ($tiles) { $l[] = ['🧭', 'Dashboard', 'dashboard.php', 'Deine Startseite mit Widgets']; $l[] = ['⬇', 'Downloads', 'downloads.php', 'Alle Apps und Tools']; }
     return $l;

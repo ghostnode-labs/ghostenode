@@ -30,7 +30,7 @@ const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php
 const SITENAV_GROUPS = [
     'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@social', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'spaces.php', 'discord.php', 'furhub.php', 'furry.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
-    'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', 'nexus.php', 'downloads.php', 'd2nexus.php', '3hueter-Zentrale.php', '@panel', 'fdroid.php', 'api.php']],
+    'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', '3hueter-Zentrale.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
     'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'moderation.php', 'design.php', 'datenschutz.php']],
     'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['1linkseite.php', 'linkcheck.php', 'backup.php']],
@@ -42,7 +42,7 @@ const SITENAV_GROUP_OTHER = ['📁', 'Weitere Seiten', 'Eigene Seiten und alles 
 const SITENAV_NOT_IN_MORE = ['index.php', 'admin.php', 'postfach.php', 'pma.php', 'ap.php'];
 /** Kurze Beschreibung je Kachel (sonst die gekürzte Beschreibung aus der Seitenverwaltung) */
 const SITENAV_SHORT = [
-    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten',
+    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen',
     'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
     'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten',
     'furhub.php' => 'Fursona, Minispiele, Quiz', 'furry.php' => 'Cons, Stammtische, Shops', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
@@ -65,9 +65,9 @@ function sitenav_service_urls(bool $reset = false): array {
     static $cache = null;
     if ($reset) $cache = null;
     if ($cache !== null) return $cache;
-    $cache = ['social' => '', 'panel' => ''];
+    $cache = ['social' => '', 'panel' => '', 'docs' => ''];
     if (!function_exists('setting') || !function_exists('site_db')) return $cache;
-    foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client'] as $k => $key) {
+    foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client', 'docs' => 'docs_oidc_client'] as $k => $key) {
         try {
             $cid = setting($key, '');
             if (!preg_match('/^gnc_[0-9a-f]{24}$/', $cid)) continue;
@@ -91,7 +91,7 @@ function sitenav_service_urls(bool $reset = false): array {
 /** Ziel eines Eintrags der Leiste für $u: '' = ausblenden (kein Recht oder Dienst nicht eingerichtet) */
 function sitenav_target(string $href, ?string $perm, ?array $u): string {
     if ($perm !== null && !($u && in_array($perm, (array)($u['permissions'] ?? []), true))) return '';
-    if ($href === '@social' || $href === '@panel') return sitenav_service_urls()[substr($href, 1)];
+    if ($href === '@social' || $href === '@panel' || $href === '@docs') return sitenav_service_urls()[substr($href, 1)];
     return $href;
 }
 
@@ -125,6 +125,8 @@ function sitenav_model(?array $u): array {
         if (isset($known[$k]) || isset($cand[$k]) || !isset(PAGE_DEFAULTS[$k]) || PAGE_DEFAULTS[$k][4] !== 'public' || !is_file(APP_ROOT . '/' . $k)) continue;
         $cand[$k] = ['href' => $k, 'icon' => PAGE_DEFAULTS[$k][1], 'title' => PAGE_DEFAULTS[$k][0], 'desc' => PAGE_DEFAULTS[$k][2], 'lock' => false, 'private' => false];
     }
+    // 📝 Dokumente (CryptPad): nur mit Recht docs.access und eingerichtetem Dienst (Adresse aus der OIDC-App, sitenav_service_urls())
+    if ($u && ($t = sitenav_target('@docs', 'docs.access', $u)) !== '') $cand['@docs'] = ['href' => $t, 'icon' => '📝', 'title' => 'Dokumente', 'desc' => 'Ende-zu-Ende-verschlüsselte Texte, Tabellen und Whiteboards (CryptPad)', 'lock' => false, 'private' => false];
     $cand += ['wiki.php' =>['href' => 'wiki.php', 'icon' => '📚', 'title' => 'Steckbriefe', 'desc' => '', 'lock' => false, 'private' => false]];
     // Einträge der Leiste stehen in „Mehr“ nur als Doppel (sichtbar, wenn sie bei Platzmangel aus der Leiste wandern)
     $dups = [];

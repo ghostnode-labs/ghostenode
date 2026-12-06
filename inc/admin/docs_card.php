@@ -1,0 +1,46 @@
+<?php
+/**
+ * Admin → 🖥 Server: Karte „📝 Dokumente (CryptPad)“ – nur Anzeige: Stand des Dienstes, Adresse, Speicher je Konto, Anmeldung und wer Zugang hat
+ * (Rollen mit docs.access). Daten: status.json → „docs“ (der Agent liest /var/lib/ghostnode/docs.json, das ghostnode-root.sh schreibt, und
+ * ergänzt den Dienststatus). Sichtbar nur mit system.manage – das prüft die Karte selbst (zusätzlich zu admin.php), wie beim Gameserver-Panel
+ * gilt: Änderungen gehen ausschließlich über „ghostnode docs …“ auf dem Server. Inhalte der Dokumente sieht hier niemand (Ende-zu-Ende-verschlüsselt).
+ */
+require_once __DIR__ . '/../modules/docs.php';
+
+function sv_docs_card(?array $d, ?array $u): string {
+    if (!$u || !empty($u['preview']) || !in_array('system.manage', (array)($u['permissions'] ?? []), true)) return '';
+    if (!$d || empty($d['installed'])) return '';
+    $host = fn($v) => is_string($v) && preg_match('#^https://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$#', $v) ? $v : '';
+    $url = $host($d['url'] ?? ''); $sand = $host($d['sandbox'] ?? '');
+    $row = fn(string $k, string $v, string $cls = '') => '<div class="sv-k"><span>' . e($k) . '</span><b' . ($cls ? ' class="' . $cls . '"' : '') . '>' . $v . '</b></div>';
+    $num = fn($v) => is_int($v) || (is_string($v) && ctype_digit($v)) ? (int)$v : null;
+    $unit = $d['unit'] ?? null;
+    [$st, $sc] = $unit === null ? ['–', ''] : ($unit ? ['● läuft', 'sv-ok'] : ['● aus', 'sv-bad']);
+    $q = $num($d['quota_mb'] ?? null); $up = $num($d['upload_mb'] ?? null); $adm = $num($d['admins'] ?? null);
+    $sso = !empty($d['sso']);
+    $h = '<div class="panel sv-docs sz-m"><div class="panel-title"><span>// 📝 Dokumente (CryptPad)</span></div>'
+        . $row('Adresse', $url !== '' ? e(substr($url, 8)) : '?')
+        . $row('Sandbox-Adresse', $sand !== '' ? e(substr($sand, 8)) : '?')
+        . $row('Version', e((string)($d['version'] ?? '?')))
+        . $row('Dienst', $st, $sc)
+        . $row('Anmeldung mit GhostNode', $sso ? (!empty($d['enforced']) ? 'nur GhostNode (Recht „docs.access“)' : 'GhostNode + eigene Konten') : 'aus', $sso ? 'sv-ok' : 'sv-warn')
+        . $row('Eigenes CryptPad-Passwort', $sso ? 'Pflicht (Schlüssel nur bei der Person)' : '–')
+        . $row('Office (Tabellen, Word, Präsentationen)', !empty($d['office']) ? 'an' : 'aus')
+        . $row('Speicher je Konto', $q !== null ? e((string)$q) . ' MB' : '?')
+        . $row('Größte Datei', $up !== null ? e((string)$up) . ' MB' : '?')
+        . $row('CryptPad-Admins', $adm !== null ? e((string)$adm) : '?');
+    $roles = [];
+    try { $roles = docs_access_roles(); } catch (Throwable $e) { $roles = []; }
+    $h .= '<p class="muted small" style="margin:10px 0 4px">Zugang (Recht „docs.access“):</p>';
+    if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich anmelden.</p>';
+    else {
+        $h .= '<ul class="sv-docs-roles" style="margin:0;padding-left:18px">';
+        foreach ($roles as $r) $h .= '<li>' . e(trim($r['icon'] . ' ' . $r['name'])) . ' <span class="muted small">· ' . ($r['system'] ? 'Systemrolle (alle Rechte)' : e((string)$r['members']) . ' Mitglied' . ($r['members'] === 1 ? '' : 'er')) . '</span></li>';
+        $h .= '</ul>';
+    }
+    if (!empty($d['updated'])) $h .= '<p class="muted small">Stand: ' . e(date('d.m.Y H:i', (int)$d['updated'])) . ' · Updates mit <code>ghostnode update</code> (feste Version, Backup vorher) · Speicher: <code>ghostnode docs quota MB</code> · Admins: <code>ghostnode docs admin add …</code></p>';
+    if ($url !== '') $h .= '<p style="margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap"><a class="btn btn-sm" href="' . e($url . '/drive/') . '" target="_blank" rel="noopener noreferrer">Dokumente öffnen ↗</a>'
+        . '<a class="btn btn-sm" href="' . e($url . '/admin/') . '" target="_blank" rel="noopener noreferrer">CryptPad-Verwaltung ↗</a></p>';
+    $h .= '<p class="muted small">Inhalte sind Ende-zu-Ende-verschlüsselt – auch Admins sehen sie nicht. Gesichert werden die verschlüsselten Daten täglich mit dem Server-Backup.</p>';
+    return $h . '</div>';
+}

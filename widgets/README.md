@@ -36,7 +36,8 @@ widgets/
 ├── auditlive/       ← Letzte Aktivitäten aus dem Protokoll (Recht audit.view)
 ├── sunmoon/         ← Sonne & Mond (ohne fremden Dienst)
 ├── gameserver/      ← 🎮 eigene Spielserver im Pelican-Panel (Recht panel.access, eigener API-Schlüssel, verschlüsselt)
-└── postfach/        ← 📬 ungelesene Mails der Dienste an die interne Adresse (nur eigene)
+├── postfach/        ← 📬 ungelesene Mails der Dienste an die interne Adresse (nur eigene)
+└── docs/            ← 📝 Dokumente in CryptPad anlegen (Recht docs.access, Ende-zu-Ende-verschlüsselt, nur Verweise)
 ```
 
 **Eigenes Widget:** `_vorlage` kopieren, Ordner umbenennen (z. B. `mein-widget`), `widget.php` anpassen.
