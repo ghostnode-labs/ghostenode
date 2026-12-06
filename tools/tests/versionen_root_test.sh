@@ -260,7 +260,7 @@ reset_run; ( ver_update_cmd 'mastodon;id' 1 ); has "$OUT" "Unbekanntes Werkzeug"
 reset_run; ARGS=(pruefen --leise); ( cmd_versionen ) >/dev/null 2>&1
 [ ! -e "$VER_FILE" ] && ! grep -qE 'run_backup|ver_sub|cloud_rclone_install|_install|setup_pma' "$LOG" && [ -f "$T/state/versionen.json" ]; t $(( $? == 0 )) "„versionen pruefen“: Zwischenspeicher ja, Installation/Backup/Festlegung nein"
 reset_run; ARGS=(pruefen --ja); ( cmd_versionen ) >/dev/null 2>&1; [ ! -e "$VER_FILE" ] && ! grep -q run_backup "$LOG"; t $(( $? == 0 )) "„pruefen --ja“ installiert trotzdem nichts"
-awk '/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<.EOF2./{f=1;next} /^EOF2$/{f=0} f' "$RSRC" > "$T/agent.py"
+root_agent_body > "$T/agent.py"
 python3 -I - "$T/agent.py" "$T" > "$T/py.out" 2>&1 <<'PY'
 import sys, types, json, os, time
 src = open(sys.argv[1]).read(); T = sys.argv[2]

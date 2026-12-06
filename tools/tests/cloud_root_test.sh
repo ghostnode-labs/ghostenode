@@ -198,8 +198,8 @@ is "$rc/$(calls copyto)" "0/1" "Upload-Script --auto 0 → lädt hoch (ohne Haup
 [ -e "$R/ghostnode-2026-12-03_0317.tar.age" ]; t $(( $? == 0 )) "… Datei angekommen"
 
 # ---- Einbau in ghostnode-backup: nur nach Erfolg, Code bleibt der des Backups
-grep -q '^\$(cloud_backup_hook)$' "$RSRC" && ! grep -q '^exit \\\${SPIEGEL_FEHLER:-0}$' "$RSRC"; t $(( $? == 0 )) "ghostnode-backup endet mit dem Cloud-Einbau"
-awk '/cat > \/usr\/local\/sbin\/ghostnode-backup <<EOF/{f=1} f&&/^EOF$/{print prev; exit} f{prev=$0}' "$RSRC" | grep -qx '\$(cloud_backup_hook)'; t $(( $? == 0 )) "… als letzte Zeile des Backup-Scripts"
+grep -q '^@CLOUD_BACKUP_HOOK@$' "$ROOT_SERVER_DIR/libexec/ghostnode-backup.sh" && ! grep -q '^exit ${SPIEGEL_FEHLER:-0}$' "$ROOT_SERVER_DIR/libexec/ghostnode-backup.sh"; t $(( $? == 0 )) "ghostnode-backup endet mit dem Cloud-Einbau"
+tail -n 1 "$ROOT_SERVER_DIR/libexec/ghostnode-backup.sh" | grep -qx '@CLOUD_BACKUP_HOOK@'; t $(( $? == 0 )) "… als letzte Zeile des Backup-Scripts"
 HOOK_LOG=$T/hook.log; printf '#!/bin/sh\necho "$@" >> %s\nexit 1\n' "$HOOK_LOG" > "$T/sbin/up-mock"; chmod +x "$T/sbin/up-mock"
 mkbs() { { echo '#!/bin/bash'; echo 'set -euo pipefail'; echo "$1"; echo "$2"; CLOUD_UPLOADER=$T/sbin/up-mock cloud_backup_hook; } > "$T/bs.sh"; : > "$HOOK_LOG"; bash "$T/bs.sh" 2>/dev/null; echo "$?:$(cat "$HOOK_LOG")"; }
 is "$(mkbs 'false' '')" "1:" "Backup bricht ab → Cloud-Kopie läuft nicht"
@@ -397,7 +397,7 @@ for bad in --tage=2 --tage=366 --tage=abc "--tage=3;reboot" --tage=014x --zeit=2
     ( ARGS=(einstellen "$bad"); bk_settings ) >/dev/null 2>&1; bk_conf_load; [ "$BACKUP_KEEP_DAYS/$BACKUP_TIME" = "30/02:05" ] || echo "BAD $bad"
 done | grep -q BAD; t $(( $? != 0 )) "einstellen: ungültige Tage (2, 366, Text, ;) und Zeiten abgelehnt"
 printf "BACKUP_KEEP_DAYS='1'\nBACKUP_TIME='\$(reboot)'\n" > "$BACKUP_CONF"; bk_conf_load; is "$BACKUP_KEEP_DAYS/$BACKUP_TIME" "14/03:17" "backup.conf mit ungültigen Werten → Standard (nie ausgeführt)"
-grep -qF '[ "\$K" -ge 3 ] && [ "\$K" -le 365 ] || K=14' "$RSRC" && root_grep -qF -- '-mtime +\$K -delete'; t $(( $? == 0 )) "ghostnode-backup liest die Aufbewahrung geprüft (3–365, sonst 14)"
+grep -qF '[ "$K" -ge 3 ] && [ "$K" -le 365 ] || K=14' "$RSRC" && root_grep -qF -- '-mtime +$K -delete'; t $(( $? == 0 )) "ghostnode-backup liest die Aufbewahrung geprüft (3–365, sonst 14)"
 grep -qF 'echo "$(bk_cron_spec) root ghostnode-run backup /usr/local/sbin/ghostnode-backup"' "$RSRC"; t $(( $? == 0 )) "update schreibt die Backup-Zeit aus backup.conf"
 vf() { bk_verify >/dev/null 2>&1; echo "$?"; }
 is "$(vf)" "1" "pruefen: kein Archiv → Fehler"
@@ -421,7 +421,7 @@ is "$(vf)" "2" "pruefen: unverschlüsselt, aber lesbar → Warnung"; grep -q 'UN
 printf 'kaputt' > "$BACKUP_ARCH_DIR/ghostnode-2026-12-07_0317.tar"; is "$(vf)" "1" "pruefen: kaputtes tar → Fehler"
 
 # ---- Agent: cloud-Angaben in status.json (ohne Geheimnisse)
-sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$RSRC" | sed '1d;$d' > "$T/agent_body.py"
+root_agent_body > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
 ( cloud_use 1; cloud_status_write 0 ghostnode-2026-12-03_0317.tar.age 1234 14 ok 99999 )
 mkdir -p "$T/old/etc"; printf "CLOUD_ENABLED='1'\nCLOUD_REMOTE='alt'\nCLOUD_TYPE='sftp'\nCLOUD_DIR='x'\nCLOUD_KEEP='7'\n" > "$T/old/etc/cloud.conf"

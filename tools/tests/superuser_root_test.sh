@@ -54,7 +54,7 @@ grep -q '^axb$' "$F"; t $(( $? == 0 )) "-d: ähnliche Namen bleiben"
 grep -qF 'superuser [@name|add @name|-d @name [--force]|list]' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt add und --force"
 
 # ---- Agent: superuser_add / superuser_del (Python-Teil mit Testpfaden)
-sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$RSRC" | sed '1d;$d' > "$T/agent_body.py"
+root_agent_body > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
 AG=$T/ag; mkdir -p "$AG/req" "$AG/res"
 cat > "$T/agent_su.py" <<'PYT'

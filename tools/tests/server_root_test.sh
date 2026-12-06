@@ -417,7 +417,7 @@ if command -v gpg >/dev/null && command -v git >/dev/null; then
     unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
 fi
 # Agent: Server-Code (TOTP) – Python-Teil des Agents mit Testpfaden
-sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$RSRC" | sed '1d;$d' > "$T/agent_body.py"
+root_agent_body > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
 python3 - "$T" <<'PY' > "$T/otp.log" 2>&1
 import sys, os, base64, time, importlib.util
@@ -528,4 +528,6 @@ bash "$HERE/basis2_root_test.sh" < /dev/null; B2R=$?
 bash "$HERE/golden_root_test.sh" < /dev/null; GOR=$?
 # 🧩 Modul-Aufteilung (server/module/NN-NAME.sh): jedes Modul genau einmal an fester Stelle, fehlendes Modul → Abbruch, Rechte als root korrigiert
 bash "$HERE/modul_root_test.sh" < /dev/null; MOR=$?
-[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ] && [ "$GOR" = 0 ] && [ "$MOR" = 0 ]
+# 📦 Programme in server/libexec (ghostnode-agent/-backup/-cron/-run/-watchdog): Syntax, Platzhalter, byte-gleich zur alten Heredoc-Ausgabe
+bash "$HERE/libexec_root_test.sh" < /dev/null; LXR=$?
+[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ] && [ "$GOR" = 0 ] && [ "$MOR" = 0 ] && [ "$LXR" = 0 ]
