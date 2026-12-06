@@ -74,7 +74,7 @@ mcow_installed() { [ -f "$MCOW_CONF" ]; }
 mcow_live() { [ -f "$MCOW_CONF" ] && grep -qx "MCOW_STAGE='live'" "$MCOW_CONF"; }
 mcow_load() {
     # shellcheck source=/dev/null
-    if [ -f "$MCOW_CONF" ]; then . "$MCOW_CONF"; fi
+    if [ -f "$MCOW_CONF" ] && conf_source_ok "$MCOW_CONF"; then . "$MCOW_CONF"; fi
     MCOW_DOMAIN=${MCOW_DOMAIN:-$(pf_mail_domain)}; MCOW_HOST=${MCOW_HOST:-mail.$MCOW_DOMAIN}; MCOW_STAGE=${MCOW_STAGE:-parallel}
     MCOW_OIDC=${MCOW_OIDC:-0}; MCOW_IMPORTED=${MCOW_IMPORTED:-0}; MCOW_SWITCHED=${MCOW_SWITCHED:-0}; MCOW_VMAIL_BACKUP=${MCOW_VMAIL_BACKUP:-1}
     MCOW_THEME=${MCOW_THEME:-an}; MCOW_THEME_UI=${MCOW_THEME_UI:-0}; MCOW_AVATAR=${MCOW_AVATAR:-an}

@@ -129,13 +129,72 @@ TURN_MAX=49400
 # ---------------------------------------------------------------- Ausgabe
 c_ok=$'\e[32m'; c_warn=$'\e[33m'; c_err=$'\e[31m'; c_dim=$'\e[2m'; c_b=$'\e[1m'; c_0=$'\e[0m'
 [ -t 1 ] || { c_ok=; c_warn=; c_err=; c_dim=; c_b=; c_0=; }
-step() { echo; echo "${c_b}▶ $*${c_0}"; }
+step() { echo; echo "${c_b}▶ $*${c_0}"; [ -z "${GN_ZS_RUN:-}" ] || zs_step "$*"; }   # bei install/update: Schritt im Zustand vermerken (S6)
 ok()   { echo "  ${c_ok}✔${c_0} $*"; }
 warn() { echo "  ${c_warn}⚠${c_0} $*"; WARNINGS+=("$*"); }
 fail() { echo "  ${c_err}✖${c_0} $*"; FAILS=$((FAILS+1)); }
 die()  { echo "${c_err}✖ $*${c_0}" >&2; exit 1; }
 WARNINGS=(); FAILS=0
-trap 'echo "${c_err}✖ Abbruch in Zeile $LINENO: $BASH_COMMAND${c_0}" >&2' ERR
+# ERR-Trap: nur Datei:Zeile und Funktion – nie den Befehlstext (der kann Passwörter/Schlüssel aus Argumenten enthalten)
+gn_err_trap() {   # gn_err_trap ZEILE – Ort des Fehlers (Modul-Datei bzw. Einstieg) + Funktionskette, ohne Befehl
+    local src=${BASH_SOURCE[1]:-?} fn=${FUNCNAME[1]:-main} chain="" i
+    for (( i = 2; i < ${#FUNCNAME[@]}; i++ )); do chain+="${chain:+ ← }${FUNCNAME[i]}"; done
+    echo "${c_err}✖ Abbruch in ${src##*/}:${1:-?} (Funktion ${fn}${chain:+ ← $chain})${c_0}" >&2
+}
+trap 'gn_err_trap "$LINENO"' ERR
+
+# Zustand von install/update (S6): je Lauf $GN_ZS_DIR/LAUF.laufend mit PID, Start und jedem Schritt (S Zeit Name / E Zeit Code Name).
+# Bleibt die Datei nach dem Ende stehen, ist der Lauf abgebrochen – „ghostnode check“ und „bericht“ zeigen den Schritt; der nächste
+# erfolgreiche Lauf räumt sie weg (LAUF.letzter = letzter erfolgreicher Lauf).
+GN_ZS_DIR=${GN_ZS_DIR:-/var/lib/ghostnode/zustand}
+GN_ZS_RUN=""
+zs_open() { awk -F'\t' '$1 == "S" {n = $3} $1 == "E" {n = ""} END {print n}' "$1" 2>/dev/null; }   # offener Schritt (leer = keiner)
+zs_start() {   # zs_start LAUF – Vermerk anlegen; nach dem Selbst-Update (exec, gleiche PID) weiter in derselben Datei
+    local f="$GN_ZS_DIR/$1.laufend"
+    ( umask 077; install -d -m 0700 "$GN_ZS_DIR" ) 2>/dev/null || return 0
+    if [ -f "$f" ] && grep -qx "pid	$$" "$f"; then GN_ZS_RUN=$1; return 0; fi
+    local t; if [ -f "$f" ]; then t=$(zs_text "$f"); [ -z "$t" ] || warn "$t – wird jetzt neu ausgeführt."; fi
+    printf 'lauf\t%s\npid\t%s\nstart\t%s\n' "$1" "$$" "$(date +%s)" > "$f.tmp" && mv -f "$f.tmp" "$f" || return 0
+    GN_ZS_RUN=$1
+    trap 'zs_exit $?' EXIT
+}
+zs_step() {   # zs_step NAME – vorigen Schritt als fertig (0) schließen, neuen öffnen
+    local f="$GN_ZS_DIR/$GN_ZS_RUN.laufend" o now; now=$(date +%s)
+    [ -f "$f" ] || return 0
+    o=$(zs_open "$f"); [ -z "$o" ] || printf 'E\t%s\t0\t%s\n' "$now" "$o" >> "$f"
+    printf 'S\t%s\t%s\n' "$now" "${1//$'\t'/ }" >> "$f"
+}
+zs_ok() {   # erfolgreich fertig: Vermerk weg, nur „letzter erfolgreicher Lauf“ bleibt
+    local f="$GN_ZS_DIR/$GN_ZS_RUN.laufend" o now; now=$(date +%s)
+    [ -n "$GN_ZS_RUN" ] && [ -f "$f" ] || return 0
+    o=$(zs_open "$f"); [ -z "$o" ] || printf 'E\t%s\t0\t%s\n' "$now" "$o" >> "$f"
+    printf 'ende\t%s\t0\n' "$now" >> "$f"; mv -f "$f" "$GN_ZS_DIR/$GN_ZS_RUN.letzter" 2>/dev/null || true
+    GN_ZS_RUN=""
+}
+zs_exit() {   # EXIT-Trap: Lauf endet ohne zs_ok → offenen Schritt mit dem Code schließen, Vermerk bleibt stehen
+    local rc=$1 f="$GN_ZS_DIR/${GN_ZS_RUN:-}.laufend" o now; now=$(date +%s)
+    [ -n "${GN_ZS_RUN:-}" ] && [ -f "$f" ] && grep -qx "pid	$$" "$f" || return 0
+    o=$(zs_open "$f"); [ -z "$o" ] || printf 'E\t%s\t%s\t%s\n' "$now" "$rc" "$o" >> "$f"
+    printf 'ende\t%s\t%s\n' "$now" "$rc" >> "$f"
+}
+zs_text() {   # zs_text DATEI – „Letzter Lauf „update“ (… ) abgebrochen bei Schritt „X“ (Code N)“ bzw. leer, wenn er gerade läuft
+    local f=$1 lauf pid start last rc
+    lauf=$(awk -F'\t' '$1 == "lauf" {print $2; exit}' "$f"); pid=$(awk -F'\t' '$1 == "pid" {print $2; exit}' "$f")
+    start=$(awk -F'\t' '$1 == "start" {print $2; exit}' "$f")
+    if ! grep -q '^ende	' "$f" && [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" != "$$" ] && kill -0 "$pid" 2>/dev/null; then return 0; fi   # läuft gerade
+    last=$(awk -F'\t' '$1 == "S" {n = $3} END {print n}' "$f"); rc=$(awk -F'\t' '$1 == "ende" {r = $3} END {print r}' "$f")
+    printf 'Letzter Lauf „%s“ (gestartet %s) abgebrochen bei Schritt „%s“ (Code %s)' "${lauf:-?}" \
+        "$( [[ "$start" =~ ^[0-9]+$ ]] && date -d "@$start" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?')" "${last:-vor dem ersten Schritt}" "${rc:-unbekannt}"
+}
+zs_hinweis() {   # für check/bericht: abgebrochene install/update-Läufe melden
+    local f t
+    for f in "$GN_ZS_DIR"/*.laufend; do
+        [ -f "$f" ] || continue
+        t=$(zs_text "$f"); [ -n "$t" ] || continue
+        echo "  ${c_warn}⚠${c_0} $t – erneut: ghostnode $(awk -F'\t' '$1 == "lauf" {print $2; exit}' "$f")"
+    done
+    return 0
+}
 
 gn_modul_ok 01-socialapi-quellen.sh && . "$GN_MOD_DIR/01-socialapi-quellen.sh"   # gn-socialapi-quellen
 
@@ -271,6 +330,7 @@ ${b}Einrichtung${z}
 ${b}Optionen${z}
   --yes / -y        nicht nachfragen          --no-tls     ohne Zertifikate
   --only=teil,…     nur diese Teile           --skip=teil,…  diese Teile auslassen
+  --warten=SEK      läuft schon ein anderer verändernder ghostnode-Lauf: so lange warten (Standard 600, 0 = sofort; danach Code 75)
   ${d}Teile: web db tls hr bot music turn ftp mail voice cron fw${z}
 
 ${b}Beispiele${z}
@@ -392,7 +452,7 @@ _ghostnode() {
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
-        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --rolle=panel --rolle=social --daten-loeschen --zugang-loeschen --von= --kommentar= --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
+        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --warten= --rolle=panel --rolle=social --daten-loeschen --zugang-loeschen --von= --kommentar= --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
     fi
 }
 complete -o nospace -F _ghostnode ghostnode
@@ -404,6 +464,8 @@ EOF
 # ---------------------------------------------------------------- Optionen
 CMD=${1:-help}; [ $# -gt 0 ] && shift
 case "$CMD" in -h|--help|help|hilfe|'?') show_help; exit 0 ;; esac
+_gn_a=(); for _a in "$@"; do case "$_a" in --warten=*) GN_LOCK_WAIT=${_a#--warten=} ;; *) _gn_a+=("$_a") ;; esac; done   # S1: Wartezeit der globalen Sperre (gilt für jeden Befehl)
+set -- ${_gn_a[@]+"${_gn_a[@]}"}; unset _gn_a _a
 ARGS=("$@")
 AUTO_RUN=0; GN_ALLOW_UNSIGNED=${GN_ALLOW_UNSIGNED:-0}; YES=0; NO_TLS=0; ONLY=""; SKIP=""; ROLLE_OPT=""; _rolle_next=0; MIG_DB=""; MIG_FILES=""; MIG_FROM=""; MIG_SRC_DB=""; MIG_SRC_USER=""; MIG_SRC_PORT=3306
 for a in "$@"; do
@@ -459,6 +521,64 @@ want() {   # want <teil> → läuft dieser Teil?
     [[ ",$ONLY," == *",$p,"* ]]
 }
 
+# ---------------------------------------------------------------- globale Sperre (S1)
+# Befehle, die etwas verändern, laufen nie gleichzeitig: flock auf $GN_LOCK_FILE (fd 200), frei beim Ende des Prozesses.
+# Ein zweiter Lauf wartet bis zu GN_LOCK_WAIT Sekunden (--warten=SEK, Standard 600) und bricht dann mit Code 75 ab („läuft schon“).
+# Selbst-Update (exec) und Aufrufe aus einem gesperrten Lauf erben fd 200 und damit die Sperre – kein Warten auf sich selbst.
+GN_LOCK_FILE=${GN_LOCK_FILE:-/run/ghostnode.lock}
+GN_LOCK_FD=200
+gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, alles andere sperrt
+    local sub=${ARGS[0]:-}
+    case "$CMD" in
+        -h|--help|help|hilfe|'?'|check|bericht|report|crons|scripts|ui-katalog|ui-status|logs|protokolle) return 0 ;;
+        waechter|watchdog) case "$sub" in ''|status|pruefen|prüfen|run|hilfe|help|liste|list) return 0 ;; esac; return 1 ;;
+    esac
+    case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac
+    case "$CMD:$sub" in
+        versionen:pruefen|versionen:check|versions:pruefen|versions:check|dns:pruefen|dns:prüfen|dns:check|nameserver:pruefen|nameserver:prüfen|nameserver:check) return 0 ;;
+        backup:pruefen|backup:prüfen|backup:verify|mail:check|mail:pruefen|mail:prüfen|mailserver:check|mailserver:pruefen|mailserver:prüfen) return 0 ;;
+    esac
+    return 1
+}
+gn_lock_tick() {   # 0 = regelmäßiger Hintergrund-Lauf (Agent/Wächter, jede Minute): bei laufender Sperre still überspringen statt warten
+    local a
+    case "$CMD:${ARGS[0]:-}" in dns:export|nameserver:export|speicher:waechter|zusatzspeicher:waechter|sso:admin-sync|firewall:tick|fw:tick) return 0 ;; esac
+    for a in "${ARGS[@]}"; do [ "$a" = auto ] && return 0; done   # mastodon/avatare/bann auto, pelican grenzen auto, mastodon sperrliste auto
+    return 1
+}
+gn_lock_info() {   # wer hält die Sperre? „PID 123: update, seit 04:41“
+    local pid c t
+    read -r pid c t < "$GN_LOCK_FILE" 2>/dev/null || true
+    [[ "${pid:-}" =~ ^[0-9]+$ ]] || { echo "unbekannt"; return 0; }
+    printf 'PID %s: %s, seit %s%s' "$pid" "${c:-?}" "$( [[ "${t:-}" =~ ^[0-9]+$ ]] && date -d "@$t" '+%H:%M' 2>/dev/null || echo '?')" \
+        "$(kill -0 "$pid" 2>/dev/null || echo ' – Prozess beendet, ein von ihm gestarteter Prozess hält die Sperre noch')"
+}
+gn_lock() {   # globale Sperre für verändernde Befehle holen (Lesebefehle: sofort zurück)
+    gn_lock_readonly && return 0
+    command -v flock >/dev/null 2>&1 || { echo "⚠ flock fehlt (util-linux) – ohne globale Sperre weiter." >&2; return 0; }
+    local w=${GN_LOCK_WAIT:-}
+    if [ -z "$w" ]; then if gn_lock_tick; then w=0; else w=600; fi; fi
+    [[ "$w" =~ ^[0-9]{1,6}$ ]] || die "--warten=SEK bzw. GN_LOCK_WAIT: Sekunden als Zahl (0 = nicht warten), nicht „$w“."
+    # geerbt: Selbst-Update per exec, migrate → install, oder ein Aufruf aus einem gesperrten Lauf (gleiche offene Datei = Sperre schon unser)
+    if [ -e "/proc/$$/fd/$GN_LOCK_FD" ] && [ "/proc/$$/fd/$GN_LOCK_FD" -ef "$GN_LOCK_FILE" ] && flock -n "$GN_LOCK_FD" 2>/dev/null; then return 0; fi
+    if [ -L "$GN_LOCK_FILE" ]; then die "Sperrdatei $GN_LOCK_FILE ist eine Verknüpfung – bitte prüfen und löschen."; fi
+    if ! { ( umask 077; : >> "$GN_LOCK_FILE" ) && exec 200<> "$GN_LOCK_FILE"; } 2>/dev/null; then
+        echo "⚠ Sperrdatei $GN_LOCK_FILE nicht nutzbar – ohne globale Sperre weiter." >&2; return 0
+    fi
+    chmod 600 "$GN_LOCK_FILE" 2>/dev/null || true   # nur root öffnet sie – sonst könnte ein Benutzer die Sperre dauerhaft festhalten
+    if ! flock -n "$GN_LOCK_FD"; then
+        if [ "$w" = 0 ] && [ -z "${GN_LOCK_WAIT:-}" ]; then echo "Übersprungen: ein anderer ghostnode-Lauf ist aktiv ($(gn_lock_info))."; exit 0; fi
+        [ "$w" = 0 ] || echo "⏳ Ein anderer ghostnode-Lauf ist aktiv ($(gn_lock_info)) – warte bis zu $w s (Strg+C bricht ab) …" >&2
+        if ! flock -w "$w" "$GN_LOCK_FD"; then
+            echo "${c_err}✖ ghostnode läuft schon ($(gn_lock_info)) – nach $w s Wartezeit abgebrochen, nichts geändert. Später erneut versuchen oder länger warten: --warten=SEK${c_0}" >&2
+            exit 75
+        fi
+        echo "  ${c_ok}✔${c_0} Sperre frei – weiter." >&2
+    fi
+    printf '%s %s %s\n' "$$" "$CMD${ARGS[0]:+ ${ARGS[0]}}" "$(date +%s)" > "$GN_LOCK_FILE"
+    return 0
+}
+
 [ "$(id -u)" = 0 ] || die "Bitte als root ausführen (sudo bash $0 $CMD)."
 . /etc/os-release 2>/dev/null || die "Unbekanntes System."
 case "${ID:-}" in debian|ubuntu) ;; *) die "Nur Debian/Ubuntu werden unterstützt (gefunden: ${PRETTY_NAME:-?})." ;; esac
@@ -469,11 +589,34 @@ if [ -d /run/systemd/system ]; then HAS_SYSTEMD=1; else HAS_SYSTEMD=0; fi
 
 # ---------------------------------------------------------------- Einstellungen & Geheimnisse
 rand() { local s; s=$(head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9'); printf '%s' "${s:0:${1:-32}}"; }   # ohne SIGPIPE (pipefail)
+conf_source_ok() {   # conf_source_ok DATEI – darf diese Einstellungsdatei als Bash geladen werden? 0 = ja; unsicher → Abbruch mit Hinweis
+    # Nur Dateien, die root (bzw. dem ausführenden Benutzer, für Tests) gehören und die weder Gruppe noch Andere ändern können –
+    # auch nicht über den Ordner (Datei ersetzen) oder eine Verknüpfung. Sonst könnte ein anderer Benutzer Befehle als root ausführen.
+    local f=$1 me x o m
+    me=$(id -u)
+    [ -e "$f" ] || return 1
+    for x in "$f" "$(dirname "$f")" "$(readlink -f "$f")" "$(dirname "$(readlink -f "$f")")"; do
+        [ -n "$x" ] || continue
+        o=$(stat -L -c '%u' -- "$x" 2>/dev/null) && m=$(stat -L -c '%a' -- "$x" 2>/dev/null) || die "Einstellungsdatei nicht lesbar: $f"
+        if { [ "$o" != 0 ] && [ "$o" != "$me" ]; } || (( 8#$m & 8#022 )); then
+            die "Unsichere Einstellungsdatei: $f ($x gehört uid $o, Rechte $m) – wird nicht geladen. Nur root darf sie ändern: chown root:root \"$x\"; chmod go-w \"$x\""
+        fi
+    done
+    [ -f "$(readlink -f "$f")" ] || die "Einstellungsdatei ist keine normale Datei: $f"
+    return 0
+}
 load_conf() {
     install -d -m 0750 "$CONF_DIR"
-    [ -f "$CONF" ] && . "$CONF"
-    [ -f "$SECRETS" ] && { set -a; . "$SECRETS"; set +a; }
+    if [ -f "$CONF" ] && conf_source_ok "$CONF"; then . "$CONF"; fi
+    # Geheimnisse nur als Shell-Variablen, nie exportiert: sonst erbt sie jedes Kind (apt, curl, docker, composer, npm …).
+    # Wer einen Wert braucht, bekommt ihn ausdrücklich (Datei 0600, stdin oder „VAR=… befehl“ nur für diesen einen Aufruf).
+    if [ -f "$SECRETS" ] && conf_source_ok "$SECRETS"; then . "$SECRETS"; fi
+    gn_secrets_unexport
     return 0
+}
+gn_secrets_unexport() {   # Exportmarke von allen Geheimnissen entfernen – auch von Werten, die schon aus der Umgebung des Aufrufers kamen
+    local v
+    for v in "${SECRET_VARS[@]}"; do export -n "$v" 2>/dev/null || true; done
 }
 ask() {   # ask VAR "Frage" [Vorgabe] [geheim]
     local var=$1 q=$2 def=${3:-} secret=${4:-} cur=${!1:-} ans
@@ -601,7 +744,7 @@ svc() {   # svc start|restart|enable|reload NAME
         esac
     else
         case "$act" in enable) act=restart ;; esac
-        if [ -x "/etc/init.d/$name" ]; then service "$name" "$act" >/dev/null 2>&1 || service "$name" start >/dev/null 2>&1 || true
+        if [ -x "/etc/init.d/$name" ]; then service "$name" "$act" >/dev/null 2>&1 200>&- || service "$name" start >/dev/null 2>&1 200>&- || true   # Dienste erben die globale Sperre nicht
         elif declare -F "nosd_$act" >/dev/null; then "nosd_$act" "$name"; fi
     fi
 }
@@ -622,7 +765,7 @@ nosd_restart() {
         *) return 0 ;;
     esac
     [ -f "/run/$name.pid" ] && kill "$(cat "/run/$name.pid")" 2>/dev/null || true
-    ( set -a; . "$env"; set +a; cd "$dir" && exec runuser -u "$APP_USER" -- node "$file" ) >>"/var/log/$name.log" 2>&1 &
+    conf_source_ok "$env" || return 0; ( set -a; . "$env"; set +a; cd "$dir" && exec runuser -u "$APP_USER" -- node "$file" ) >>"/var/log/$name.log" 2>&1 200>&- &   # 200>&-: Dienst erbt die globale Sperre nicht
     echo $! > "/run/$name.pid"
 }
 nosd_start() { nosd_restart "$1"; }
@@ -705,13 +848,37 @@ base_packages() {
     ok "Grundpakete, Benutzer „$APP_USER“, Zeitzone $TZ_NAME"
 }
 
+# NodeSource-Paketschlüssel (S4): fester Fingerabdruck des Hauptschlüssels „NSolid <nsolid-gpg@nodesource.com>“ (rsa2048, 2016-05-23).
+# Stand 2026-12-06: berechnet aus https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key (gpg --show-keys), gleich bei keys.openpgp.org,
+# und dieser Schlüssel signiert https://deb.nodesource.com/node_22.x/dists/nodistro/InRelease. NodeSource veröffentlicht den Fingerabdruck
+# nicht ausdrücklich in seiner Anleitung (github.com/nodesource/distributions) – bei einem Schlüsselwechsel dort nachsehen und hier eintragen.
+NODESOURCE_FPR=6F71F525282841EEDAF851B42F59B5F99B1BE0B4
+NODESOURCE_KEY_URL=https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+NODESOURCE_KEYRING=${NODESOURCE_KEYRING:-/etc/apt/keyrings/nodesource.gpg}
+NODESOURCE_LIST=${NODESOURCE_LIST:-/etc/apt/sources.list.d/nodesource.list}
+nodesource_key_ok() {   # nodesource_key_ok DATEI – genau ein Hauptschlüssel, und sein Fingerabdruck ist NODESOURCE_FPR (Datei wird nur gelesen)
+    local g fprs n
+    g=$(mktemp -d) || return 1
+    fprs=$(GNUPGHOME=$g gpg --batch --no-tty --show-keys --with-colons "$1" 2>/dev/null \
+        | awk -F: '/^pub:/ {w=1; next} /^sub:/ {w=0} /^fpr:/ && w {print toupper($10); w=0}') || true
+    rm -rf "$g"
+    n=$(printf '%s' "$fprs" | grep -c . || true)
+    [ "$n" = 1 ] && [ "$fprs" = "$NODESOURCE_FPR" ]
+}
 install_node() {
-    local v; v=$(node -v 2>/dev/null | sed 's/^v//; s/\..*//' || true)
+    local v tmp; v=$(node -v 2>/dev/null | sed 's/^v//; s/\..*//' || true)
     if [ -n "$v" ] && [ "$v" -ge 22 ]; then ok "Node.js $(node -v) vorhanden"; return; fi
     step "Node.js 22 (NodeSource)"
-    install -d -m 0755 /etc/apt/keyrings
-    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
-    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
+    # erst laden und prüfen (Fingerabdruck), dann einbauen – bei Abweichung wird nichts geschrieben
+    tmp=$(mktemp -d)
+    if ! curl -fsSL -m 60 "$NODESOURCE_KEY_URL" -o "$tmp/key.asc"; then rm -rf "$tmp"; die "NodeSource-Schlüssel ließ sich nicht laden ($NODESOURCE_KEY_URL)."; fi
+    if ! nodesource_key_ok "$tmp/key.asc"; then
+        rm -rf "$tmp"; die "NodeSource-Schlüssel hat nicht den erwarteten Fingerabdruck $NODESOURCE_FPR – nichts eingebaut. Schlüsselwechsel? Siehe github.com/nodesource/distributions."
+    fi
+    gpg --batch --dearmor --yes -o "$tmp/nodesource.gpg" < "$tmp/key.asc" || { rm -rf "$tmp"; die "NodeSource-Schlüssel ließ sich nicht umwandeln."; }
+    install -d -m 0755 "$(dirname "$NODESOURCE_KEYRING")"
+    install -m 0644 "$tmp/nodesource.gpg" "$NODESOURCE_KEYRING"; rm -rf "$tmp"
+    echo "deb [signed-by=$NODESOURCE_KEYRING] https://deb.nodesource.com/node_22.x nodistro main" > "$NODESOURCE_LIST"
     apt-get update -qq && apt-get install -y -qq nodejs >/dev/null
     ok "Node.js $(node -v)"
 }
@@ -819,6 +986,7 @@ gn_modul_ok 55-dns.sh && . "$GN_MOD_DIR/55-dns.sh"   # gn-dns
 gn_modul_ok 56-waechter.sh && . "$GN_MOD_DIR/56-waechter.sh"   # gn-waechter
 
 # ---------------------------------------------------------------- Befehle
+gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
 # externer Wächter (Block „gn-waechter“): läuft auf dem Zweitserver ohne GhostNode-Installation und im gehärteten Dienst (/etc nur lesbar) –
 # deshalb vor load_conf (das /etc/ghostnode anlegt) und ohne Rollen/Umgebungserkennung
 case "$CMD" in waechter|watchdog) rc=0; cmd_waechter || rc=$?; exit "$rc" ;; esac
@@ -833,6 +1001,7 @@ case "$CMD" in
         case "$ROLLE_OPT" in ''|panel|social) ;; *) die "Unbekannte Rolle: $ROLLE_OPT (möglich: --rolle=panel, --rolle=social)" ;; esac
         if [ "$ROLLE_OPT" = panel ] && [ -f "$CONF" ]; then pel_install || exit 1; exit 0; fi   # schon eingerichtet → nur das Panel dazu
         if [ "$ROLLE_OPT" = social ] && [ -f "$CONF" ]; then mstdn_install || exit 1; exit 0; fi   # schon eingerichtet → nur Mastodon dazu
+        zs_start install   # S6: Zustand je Schritt (bleibt bei Abbruch stehen)
         ask_config; ask_secrets
         base_packages
         if { want hr || want bot; } && [ "$RUN_MODE" = systemd ]; then install_node; fi
@@ -858,12 +1027,14 @@ case "$CMD" in
         if [ "$ROLLE_OPT" = panel ] || pel_installed; then ( pel_install ) || warn "Gameserver-Panel nicht fertig eingerichtet – erneut: $0 pelican install"; fi
         if [ "$ROLLE_OPT" = social ] || mstdn_installed; then ( mstdn_install ) || warn "Mastodon nicht fertig eingerichtet – erneut: $0 mastodon install"; fi
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports
+        zs_ok
         check_all || true
         summary ;;
     update)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         if [ "$AUTO_RUN" = 1 ] && ! signing_configured; then die "Automatisches Update ist aus: keine Signaturschlüssel eingerichtet ($UPDATE_SIGNERS). Von Hand: ghostnode update"; fi
         [ -n "${GN_UNSIGNED_WHY:-}" ] && [ -z "${GN_SELF_UPDATED:-}" ] && warn "$GN_UNSIGNED_WHY"
+        zs_start update   # S6: Zustand je Schritt (bleibt bei Abbruch stehen; nach dem Selbst-Update gleiche Datei)
         self_update update
         cred_migrate   # Zugänge von /root/ghostnode-zugaenge.txt nach $CRED (nur root, 0600)
         voice_secrets_ensure   # Voice 2.0: fehlende Schlüssel erzeugen (vorhandene bleiben)
@@ -898,6 +1069,7 @@ case "$CMD" in
         if syl_installed; then ( syl_install ) || warn "Sylvan Club: Update übersprungen/fehlgeschlagen – Details: $0 sylvan status"; fi   # nur wenn eingerichtet: Pool, nginx (neue Anwendungen), Zertifikat   # nur wenn eingerichtet: fester Tag + Commit, Backup vor Versionswechsel, Stufe bleibt
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
         install_cli
+        zs_ok
         check_all ;;
     bot)   # nur der Discord-Bot: Code holen (Git oder Release-ZIP), Einstellungen schreiben, neu starten, prüfen
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
@@ -939,10 +1111,10 @@ case "$CMD" in
         want mail && setup_mail; want web && setup_web; want hr && setup_hr; want bot && setup_bot
         { want web && want postfach && pf_enabled; } && { setup_postbox || true; }   # 9.6: neues SMTP-Konto auch für das Postfach (Mails nach außen)
         check_all || true ;;
-    check)  [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; check_all || exit 1 ;;
+    check)  [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; zs_hinweis; check_all || exit 1 ;;
     migrate) cmd_migrate ;;
     crons) cmd_crons ;;
-    bericht|report) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_bericht ;;
+    bericht|report) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; zs_hinweis; cmd_bericht ;;
     usedb) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_usedb ;;
     login)   # Notfall-Zugang zur Webseite über SSH (Sperre aufheben, Passwort, Zwei-Faktor)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"

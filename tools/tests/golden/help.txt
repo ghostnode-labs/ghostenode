@@ -134,6 +134,7 @@ Einrichtung
 Optionen
   --yes / -y        nicht nachfragen          --no-tls     ohne Zertifikate
   --only=teil,…     nur diese Teile           --skip=teil,…  diese Teile auslassen
+  --warten=SEK      läuft schon ein anderer verändernder ghostnode-Lauf: so lange warten (Standard 600, 0 = sofort; danach Code 75)
   Teile: web db tls hr bot music turn ftp mail voice cron fw
 
 Beispiele

@@ -31,7 +31,7 @@ pf_mail_domain() { local d; d=$(sed -n "s/^MAIL_DOMAIN='\([a-z0-9.-]*\)'$/\1/p" 
 pf_mcow_live() { grep -qx "MCOW_STAGE='live'" "${MCOW_CONF:-$CONF_DIR/mailcow.conf}" 2>/dev/null; }   # 9.6: Mailcow hält die Mail-Ports (ghostnode mailcow umschalten) → der eigene Stack ruht
 pf_mcow_host() { local h; h=$(sed -n "s/^MCOW_HOST='\([a-z0-9.-]*\)'\$/\1/p" "${MCOW_CONF:-$CONF_DIR/mailcow.conf}" 2>/dev/null | head -1); echo "${h:-mail.$(pf_mail_domain)}"; }
 
-pf_load() { if [ -f "$PF_CONF" ]; then . "$PF_CONF"; fi; PF_ON=${PF_ON:-1}; PF_DOMAIN=${PF_DOMAIN:-post.${DOMAIN:-example.org}}; PF_MSTDN_NET=${PF_MSTDN_NET:-0}; return 0; }
+pf_load() { if [ -f "$PF_CONF" ] && conf_source_ok "$PF_CONF"; then . "$PF_CONF"; fi; PF_ON=${PF_ON:-1}; PF_DOMAIN=${PF_DOMAIN:-post.${DOMAIN:-example.org}}; PF_MSTDN_NET=${PF_MSTDN_NET:-0}; return 0; }
 pf_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$PF_CONF" "${PF_CONF_VARS[@]}"; chmod 640 "$PF_CONF"; }
 pf_enabled() { [ -f "$PF_CONF" ] && pf_load && [ "$PF_ON" = 1 ]; }
 pf_net_exists() { command -v docker >/dev/null 2>&1 && docker network inspect "$PF_NET_NAME" >/dev/null 2>&1; }

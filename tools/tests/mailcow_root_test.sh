@@ -12,6 +12,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 . "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
+eval "$(root_func conf_source_ok)"   # S2: Einstellungsdateien nur geladen, wenn nur root (bzw. der Testbenutzer) sie ändern kann
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; if [ -n "${GN_TEST_DEBUG:-}" ]; then tail -n 6 "$OUT" 2>/dev/null | cut -c1-300 | sed "s/^/     out: /"; tail -n 4 "$LOG" 2>/dev/null | cut -c1-300 | sed "s/^/     log: /"; fi; fi; }   # GN_TEST_DEBUG=1 zeigt bei Fehlern die letzten Zeilen
 has() { grep -qE -- "$2" "$1"; }

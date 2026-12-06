@@ -71,7 +71,7 @@ RCW_PLUGINS=(archive zipdownload markasjunk managesieve)
 
 mp_load() {
     mail_load
-    if [ -f "$MP_CONF" ]; then . "$MP_CONF"; fi
+    if [ -f "$MP_CONF" ] && conf_source_ok "$MP_CONF"; then . "$MP_CONF"; fi
     MP_ON=${MP_ON:-0}; MP_QUOTA_MB=${MP_QUOTA_MB:-1024}; RCW_ON=${RCW_ON:-0}; RCW_INSTALLED=${RCW_INSTALLED:-}; RCW_PREV=${RCW_PREV:-}; RCW_UPDATED=${RCW_UPDATED:-}
     [[ "$MP_QUOTA_MB" =~ ^[1-9][0-9]{1,5}$ ]] || MP_QUOTA_MB=1024
     return 0

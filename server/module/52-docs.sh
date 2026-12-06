@@ -59,7 +59,7 @@ DOCS_CONF_VARS=(DOCS_HOST DOCS_SANDBOX DOCS_INSTALLED DOCS_SSO DOCS_SSO_ENFORCED
 docs_installed() { [ -f "$DOCS_CONF" ]; }
 docs_load() {
     # shellcheck source=/dev/null
-    if [ -f "$DOCS_CONF" ]; then . "$DOCS_CONF"; fi
+    if [ -f "$DOCS_CONF" ] && conf_source_ok "$DOCS_CONF"; then . "$DOCS_CONF"; fi
     if [ ! -f "$DOCS_CONF" ]; then DOCS_HOST=${DOCS_WANT_HOST:-${DOCS_HOST:-}}; DOCS_SANDBOX=${DOCS_WANT_SANDBOX:-${DOCS_SANDBOX:-}}; fi   # --domain=/--sandbox= nur beim ersten Einrichten
     DOCS_HOST=${DOCS_HOST:-docs.${DOMAIN:-example.org}}; DOCS_SANDBOX=${DOCS_SANDBOX:-docs-sandbox.${DOMAIN:-example.org}}
     DOCS_SSO=${DOCS_SSO:-0}; DOCS_SSO_ENFORCED=${DOCS_SSO_ENFORCED:-1}; DOCS_OFFICE=${DOCS_OFFICE:-0}

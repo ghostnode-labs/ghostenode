@@ -31,7 +31,7 @@ pma_applicable() {   # 0 = phpMyAdmin passt hier (Webseite auf diesem Server + M
     if [ -z "$(pma_site_db)" ]; then PMA_SKIP="Webseite nutzt (noch) SQLite (data/config.php) – erst auf MariaDB umziehen: $0 usedb"; return 1; fi
     return 0
 }
-pma_load() { [ -f "$PMA_ENV" ] && . "$PMA_ENV"; return 0; }
+pma_load() { if [ -f "$PMA_ENV" ] && conf_source_ok "$PMA_ENV"; then . "$PMA_ENV"; fi; return 0; }
 pma_save() { save_kv "$PMA_ENV" "${PMA_VARS[@]}"; chown root:"$APP_USER" "$PMA_ENV"; chmod 640 "$PMA_ENV"; }
 pma_fetch() {   # pma_fetch VERSION ZIEL – herunterladen, Prüfsumme (fest + offizielle .sha256) und Signatur prüfen, entpacken
     local v=$1 dst=$2 w f sum gh st

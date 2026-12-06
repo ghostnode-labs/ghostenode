@@ -115,7 +115,14 @@ new = ("    def _mtime(x):   # Datei kann zwischen glob und lstat verschwinden (
        "        try: return os.lstat(x).st_mtime\n"
        "        except OSError: return 0\n"
        "    for f in sorted(glob.glob(REQ + '/*.json'), key=_mtime):\n")
-if s.count(old) == 1: open(p, 'w').write(s.replace(old, new))
+if s.count(old) == 1: s = s.replace(old, new)
+o2 = "        rc, o = sh(['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-' + act.replace(':', '-')] + cmd, t, inp)\n"
+n2 = ("        # S1: läuft gerade ein anderer ghostnode-Lauf (z. B. Update), wartet der Auftrag bis zur halben Zeit auf die globale Sperre statt sofort zu scheitern\n"
+      "        os.environ['GN_LOCK_WAIT'] = str(max(30, t // 2))\n"
+      "        try: rc, o = sh(['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-' + act.replace(':', '-')] + cmd, t, inp)\n"
+      "        finally: os.environ.pop('GN_LOCK_WAIT', None)   # Hintergrund-Läufe (Ticks) sollen bei Sperre weiter still überspringen\n")
+if s.count(o2) == 1: s = s.replace(o2, n2)
+open(p, 'w').write(s)
 PYL
     }
     for c in "${CASES[@]}"; do

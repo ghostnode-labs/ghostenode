@@ -45,7 +45,7 @@ dns_installed() { [ -f "$DNS_CONF" ] && grep -qE "^DNS_ROLE='(primaer|sekundaer)
 dns_load() {
     DNS_ROLE=""; DNS_NS1=""; DNS_NS2=""; DNS_IP4=""; DNS_IP6=""; DNS_PEER_IP=""; DNS_PEER_IP6=""; DNS_PEER_SSH=""; DNS_HOSTMASTER=""; DNS_INSTALLED=""
     # shellcheck disable=SC1090   # eigene Datei (save_kv, 0640 root)
-    if [ -f "$DNS_CONF" ]; then . "$DNS_CONF"; fi
+    if [ -f "$DNS_CONF" ] && conf_source_ok "$DNS_CONF"; then . "$DNS_CONF"; fi
     return 0
 }
 dns_save() {
