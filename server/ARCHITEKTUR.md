@@ -82,7 +82,7 @@ GhostNode-Installation (unverändert offen, unsicher, ob der Kommentar stimmt).
 - Geheimnisse liegen zentral in `/etc/ghostnode` (`secrets.env` mit 0600),
   nicht in den Modulen.
 
-## 5. Offene Sicherheitspunkte
+## 5. Sicherheitspunkte (Befund aus dem Review – inzwischen umgesetzt, Stand darunter)
 
 | Nr | Befund (geprüft im Skript) | Plan (geplant) |
 |---|---|---|
@@ -96,10 +96,20 @@ GhostNode-Installation (unverändert offen, unsicher, ob der Kommentar stimmt).
 **Stand (Dezember 2026, umgesetzt im Einstieg, Tests: `tools/tests/kern_root_test.sh`):**
 S1 `gn_lock` (flock auf `/run/ghostnode.lock`, fd 200, Lesebefehle per Liste in `gn_lock_readonly` frei, Hintergrund-Läufe still
 übersprungen, sonst bis `--warten=SEK`/`GN_LOCK_WAIT` warten, dann Code 75; Selbst-Update per `exec` erbt die Sperre) ·
-S2 `conf_source_ok` (nur Dateien, die nur root ändern kann – Datei, Ordner, Verknüpfungsziel; offen: die erzeugten Programme
-aus `gn-cron` lesen `setup.conf` und `backup.d/*.sh` weiter direkt) · S3 Geheimnisse nicht exportiert (`gn_secrets_unexport`) ·
+S2 `conf_source_ok` (nur Dateien, die nur root ändern kann – Datei, Ordner, Verknüpfungsziel); die Programme in `server/libexec/`
+haben je eine eigene Prüfung mit derselben Regel (Tests: `tools/tests/libexec_trust_root_test.sh`): Backup überspringt unsichere
+Hooks/`old-db.cnf`/Empfänger/`backup.conf` laut und endet mit Code 4 („gespeichert, aber unvollständig“ – Updates mit Vorab-Backup
+brechen dann ab), Wächter läuft mit Vorgaben weiter (rc=1), Cron startet `cron.php` ohne sichere `web.env` nicht, der Agent lehnt
+Aufträge bei unsicherer Superuser-Liste, OTP-Schlüssel, Freigabe-Ordner, Seal-Schlüssel oder unsicherem Root-Script ab · S3 Geheimnisse nicht exportiert (`gn_secrets_unexport`) ·
 S4 `NODESOURCE_FPR` + `nodesource_key_ok` · S5 `gn_err_trap` (Datei:Zeile + Funktion) · S6 `zs_*` unter `/var/lib/ghostnode/zustand/`
 (Vermerk je Schritt; `check`/`bericht` melden einen abgebrochenen Lauf; kein Fortsetzen, der nächste Lauf beginnt von vorn).
+
+**Weitere Funde aus dem Sicherheits-Review (behoben):** Lader lädt als root keine Datei, die ein anderer Benutzer ändern konnte
+(Link, fremder Besitzer, o+w, fremde Gruppe mit g+w – Rechte korrigieren, Lauf abbrechen); Server-Code-Schlüssel nie auf der
+Kommandozeile (`agent-2fa`); keine feste Datei in `/tmp` (`ssh_reload`); Agent übersteht verschwundene Auftragsdateien.
+
+**Offen (Entscheidung der Besitzerin):** `update` aus der Zentrale ruft das Skript ohne `--auto` auf – ohne Schlüssel in
+`update-signers` wird dann unsigniert aktualisiert. Vorschlag: Agent-Aufrufe kennzeichnen und dann „ohne Schlüssel kein Update“.
 
 ## 6. Tests
 
