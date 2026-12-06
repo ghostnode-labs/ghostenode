@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → 🖥 Server → 👑 Superuser (inc/admin/superuser_card.php + sv_request in server_tab.php) und das Modell
@@ -158,7 +159,7 @@ t(str_contains($v, 'id="sv-su"') && str_contains($v, '👑 Superuser'), 'Server-
 $adm_php = (string)file_get_contents($root . '/admin.php');
 t(str_contains($adm_php, '+ SV_SU_ADMIN_ACTIONS +') && SV_SU_ADMIN_ACTIONS === ['sv_su_add' => 'system.manage', 'sv_su_del' => 'system.manage'], 'admin.php: Aktionen mit Recht system.manage');
 t(in_array('superuser_add', SV_ALWAYS_STEPUP, true) && in_array('superuser_del', SV_ALWAYS_STEPUP, true) && in_array('superuser_add', SV_SUPERUSER_ONLY, true) && in_array('superuser_del', SV_SUPERUSER_ONLY, true), 'immer Passwort + 2FA, nur Superuser');
-$agent = (string)file_get_contents($root . '/server/ghostnode-root.sh');
+$agent = (string)root_src($root);
 preg_match("/^SUPERUSER_ONLY = \\{([^}]*)\\}/m", $agent, $m);
 $agentSet = []; preg_match_all("/'([a-z_]+)'/", $m[1] ?? '', $mm); $agentSet = $mm[1]; sort($agentSet); $web = SV_SUPERUSER_ONLY; sort($web);
 t($agentSet === $web, 'gleiche Liste „nur Superuser“ auf Webseite und im Agent');

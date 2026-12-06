@@ -10,22 +10,23 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 has() { grep -qE -- "$2" "$1"; }
 hasf() { grep -qF -- "$2" "$1"; }
 val() { sed -n "s/^$2 = //p" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Blöcke
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
-eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^RC_VERSION=/,/^RC_KEY_URL2=/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-postfach/,/^# <<< gn-postfach/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mail /,/^# <<< gn-mail$/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mailprog/,/^# <<< gn-mailprog/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-fw/,/^# <<< gn-fw/p' "$SCRIPT")"
+eval "$(root_func save_kv)"
+eval "$(sed -n '/^RC_VERSION=/,/^RC_KEY_URL2=/p' "$RSRC")"
+eval "$(root_block postfach)"
+eval "$(sed -n '/^# >>> gn-mail /,/^# <<< gn-mail$/p' "$RSRC")"
+eval "$(root_block mailprog)"
+eval "$(root_block fw)"
 declare -F mp_dovecot_conf mp_master_cf_merge mp_main_cf_extra mp_sync mp_prepare mp_apply_host mp_on_cmd mp_off_cmd rcw_fetch rcw_config rcw_install rcw_off cmd_mailprog cmd_webmail >/dev/null; t $(( $? == 0 )) "gn-mailprog-Block gefunden"
 [[ "$RC_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ "$RC_SHA256" =~ ^[0-9a-f]{64}$ ]] && [[ "$RC_GPG_FPR" =~ ^[0-9A-F]{40}$ ]] && [[ "$RC_URL" == https://github.com/roundcube/roundcubemail/releases/download ]]; t $(( $? == 0 )) "Roundcube: feste Version, SHA-256, Fingerabdruck, Quelle GitHub-Releases"
 
@@ -333,7 +334,7 @@ ARGS=(webmail status); o=$(cmd_webmail 2>&1); grep -q "Roundcube:   $RC_VERSION"
 touch "$T/nginx-bad"; cp "$N" "$T/n.keep"; echo "kaputt" >> "$T/look/ghostnode.css"; : > "$OUT"; ( rcw_nginx ) >/dev/null 2>&1; rc=$?; rm -f "$T/nginx-bad"
 [ $rc != 0 ] && cmp -s "$N" "$T/n.keep"; t $(( $? == 0 )) "nginx-Prüfung schlägt fehl → alter Block bleibt"
 # FPM-Pool (eigene Funktion, mit Attrappen)
-eval "$(sed -n '/^rcw_php() {/,/^}/p' "$SCRIPT" | sed "s#/etc/php/#$T/phpfpm/#")"; mkdir -p "$T/phpfpm/8.3/fpm/pool.d"; : > "$LOG"
+eval "$(root_func rcw_php | sed "s#/etc/php/#$T/phpfpm/#")"; mkdir -p "$T/phpfpm/8.3/fpm/pool.d"; : > "$LOG"
 rcw_php; rc=$?; P=$T/phpfpm/8.3/fpm/pool.d/roundcube.conf
 [ $rc = 0 ] && grep -q '^user = roundcube$' "$P" && grep -qF "listen = $RCW_SOCK" "$P" && grep -qF "php_admin_value[open_basedir] = $RCW_DIR:$RCW_STATE:$RCW_LOG:$RCW_ENV_RUN:" "$P" && grep -q 'install_quiet php8.3-fpm php8.3-sqlite3' "$LOG" && ! grep -qF "$CONF_DIR/" "$P"; t $(( $? == 0 )) "PHP-FPM-Pool „roundcube“: eigener Benutzer/Socket, open_basedir ohne /etc/ghostnode"
 
@@ -356,12 +357,12 @@ FW_PROT_CACHE=""; ! fw_protected | grep -qE '^(993|995|587|465) '; t $(( $? == 0
 ARGS=(programme an); ( cmd_mailprog ) >/dev/null 2>&1; mp_on; t $(( $? == 0 )) "(wieder an)"
 : > "$LOG"; ( mail_off ) >/dev/null 2>&1; ! pf_mail_on && ! grep -qx "MP_ON='1'" "$MP_CONF" && grep -q 'svc stop dovecot' "$LOG"; t $(( $? == 0 )) "ghostnode mail aus: Mail-Programme werden mit abgeschaltet (kein Dienst ohne Mailserver)"
 ARGS=(programme unsinn); : > "$OUT"; ( cmd_mailprog ) >/dev/null 2>&1; rc=$?; [ $rc != 0 ] && grep -q 'Aufruf: ghostnode mail programme' "$OUT"; t $(( $? == 0 )) "unbekannter Unterbefehl → Aufruf-Hinweis"
-grep -q 'programme|programm|mailprogramme) cmd_mailprog ;;' "$SCRIPT" && grep -q 'webmail) cmd_webmail ;;' "$SCRIPT" && grep -q 'programme \[status|an|aus\]' "$SCRIPT" && grep -q 'webmail \[status|an|aus|update\]' "$SCRIPT"; t $(( $? == 0 )) "cmd_mail kennt „programme“ und „webmail“, Hilfe nennt beide"
-grep -q 'COMPREPLY=($(compgen -W "status an aus init dns check test-ausgang relay virenscan sperrlisten programme webmail"' "$SCRIPT" && grep -q '"${COMP_WORDS\[2\]:-}" = webmail' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: mail programme|webmail"
-grep -q 'declare -F mp_update >/dev/null; } && { mp_update || true; }' "$SCRIPT" && grep -q 'try-reload-or-restart dovecot' "$SCRIPT" && grep -q 'autoconfig.$(pf_mail_domain)' "$SCRIPT"; t $(( $? == 0 )) "eingehängt: ghostnode update, Zertifikats-Verlängerung (Dovecot lädt neu), Namen fürs Zertifikat"
-! sed -n '/^# >>> gn-mailprog/,/^# <<< gn-mailprog/p' "$SCRIPT" | grep -nE 'doveadm auth (test|login)|LOGIN .*\$|curl .*imaps?://' ; t $(( $? == 0 )) "Block enthält keinen Anmelde-Test gegen Konten"
+grep -q 'programme|programm|mailprogramme) cmd_mailprog ;;' "$RSRC" && grep -q 'webmail) cmd_webmail ;;' "$RSRC" && grep -q 'programme \[status|an|aus\]' "$RSRC" && grep -q 'webmail \[status|an|aus|update\]' "$RSRC"; t $(( $? == 0 )) "cmd_mail kennt „programme“ und „webmail“, Hilfe nennt beide"
+grep -q 'COMPREPLY=($(compgen -W "status an aus init dns check test-ausgang relay virenscan sperrlisten programme webmail"' "$RSRC" && root_grep -q '"${COMP_WORDS\[2\]:-}" = webmail'; t $(( $? == 0 )) "Tab-Vervollständigung: mail programme|webmail"
+grep -q 'declare -F mp_update >/dev/null; } && { mp_update || true; }' "$RSRC" && root_grep -q 'try-reload-or-restart dovecot' && grep -q 'autoconfig.$(pf_mail_domain)' "$RSRC"; t $(( $? == 0 )) "eingehängt: ghostnode update, Zertifikats-Verlängerung (Dovecot lädt neu), Namen fürs Zertifikat"
+! root_block mailprog | grep -nE 'doveadm auth (test|login)|LOGIN .*\$|curl .*imaps?://' ; t $(( $? == 0 )) "Block enthält keinen Anmelde-Test gegen Konten"
 
-DOC="$HERE/../../server/ROOTSERVER.md"; PINV=$(sed -n 's/^RC_VERSION=//p' "$SCRIPT"); PINS=$(sed -n 's/^RC_SHA256=//p' "$SCRIPT"); PINF=$(sed -n 's/^RC_GPG_FPR=\([0-9A-F]*\).*/\1/p' "$SCRIPT")
+DOC="$HERE/../../server/ROOTSERVER.md"; PINV=$(sed -n 's/^RC_VERSION=//p' "$RSRC"); PINS=$(sed -n 's/^RC_SHA256=//p' "$RSRC"); PINF=$(sed -n 's/^RC_GPG_FPR=\([0-9A-F]*\).*/\1/p' "$RSRC")
 grep -q "Roundcube Webmail.*\*\*$PINV\*\*.*$PINS.*$PINF.*GPL-3.0-or-later" "$DOC" && grep -q 'Dovecot.*MIT und LGPL-2.1' "$DOC" && grep -q 'ghostnode mail programme an' "$DOC" && grep -q 'ghostnode mail webmail an' "$DOC" && grep -q 'autoconfig.<domain>' "$DOC"; t $(( $? == 0 )) "ROOTSERVER.md: Roundcube (Version, Prüfsumme, Fingerabdruck wie im Script) + Lizenzen, Befehle, DNS"
 echo "mailprog_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -6,21 +6,22 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 has() { grep -qE -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Blöcke herauslösen (gn-sec94 für gn_git_update, save_kv), Umgebung nachbilden
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
 UPDATE_SIGNERS=$T/none; UPDATE_GPG_KEYS=$T/none; UPDATE_GNUPG=$T/gpg-check
-eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-sec94/,/^# <<< gn-sec94/p' "$SCRIPT")"
+eval "$(root_func save_kv)"
+eval "$(root_block sec94)"
 UPDATE_SIGNERS=$T/none; UPDATE_GPG_KEYS=$T/none; UPDATE_GNUPG=$T/gpg-check
 IG_REPO=git@github.com:$T/up; IG_SRC=$T/opt/src/instagramm-bridge; IG_CRON_FILE=$T/cron.d/ghostnode-instagram; mkdir -p "$T/cron.d"
-eval "$(sed -n '/^# >>> gn-instagram/,/^# <<< gn-instagram/p' "$SCRIPT")"
+eval "$(root_block instagram)"
 declare -F ig_key ig_fetch ig_install_web ig_update ig_off ig_status ig_zugang ig_known_hosts_write ig_ssh_cmd cmd_instagram >/dev/null; t $(( $? == 0 )) "gn-instagram-Block gefunden"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
@@ -64,7 +65,7 @@ is "$(grep ' ssh-rsa ' "$IG_KNOWN_HOSTS" | fp)" "uNiVztksCsDhcc0u9e8BujQXVUpKZID
 C=$(ig_ssh_cmd)
 [[ "$C" == *"-o StrictHostKeyChecking=yes"* && "$C" == *"-o IdentitiesOnly=yes"* && "$C" == *"-o UserKnownHostsFile=$IG_KNOWN_HOSTS"* && "$C" == *"-o BatchMode=yes"* && "$C" == *"-i $IG_DEPLOY_KEY"* && "$C" == *"GlobalKnownHostsFile=/dev/null"* ]]
 t $(( $? == 0 )) "GIT_SSH_COMMAND: nur der Deploy-Key, StrictHostKeyChecking=yes, feste known_hosts, nie nachfragen"
-! grep -nE 'StrictHostKeyChecking=(no|accept-new)' "$SCRIPT" | grep -q 'IG_\|ig_'; t $(( $? == 0 )) "Nirgends StrictHostKeyChecking=no/accept-new für das Modul"
+! grep -nE 'StrictHostKeyChecking=(no|accept-new)' "$RSRC" | grep -q 'IG_\|ig_'; t $(( $? == 0 )) "Nirgends StrictHostKeyChecking=no/accept-new für das Modul"
 
 # ---- Deploy-Key: 0600, nur der öffentliche Schlüssel wird gezeigt
 KO=$(ig_key 2>&1)
@@ -122,7 +123,7 @@ printf "IG_API_HOST='graph.facebook.com'\nIG_USER_ID='17841400000000001'\nIG_TOK
 : > "$OUT"; ig_update >/dev/null 2>&1; ig_status >/dev/null 2>&1
 grep -q "gültig bis 2030-03-17" "$OUT" && ! grep -q "EAAGtestTOKEN\|appgeheimnis" "$OUT"; t $(( $? == 0 )) "Status: „Token gültig bis …“, nie Token oder App-Geheimnis"
 ( ig_zugang </dev/null ) >/dev/null 2>&1; t $(( $? != 0 )) "„zugang“ nur im Terminal (Eingabe unsichtbar)"
-grep -q 'read -r -s -p "  $lbl ($st, unsichtbar): " nv' "$SCRIPT" && grep -q 'save_kv "$IG_ENV_FILE" "${IG_ENV_VARS\[@\]}"; chown root:"$APP_USER" "$IG_ENV_FILE" 2>/dev/null || true; chmod 640 "$IG_ENV_FILE"' "$SCRIPT"
+root_grep -q 'read -r -s -p "  $lbl ($st, unsichtbar): " nv' && grep -q 'save_kv "$IG_ENV_FILE" "${IG_ENV_VARS\[@\]}"; chown root:"$APP_USER" "$IG_ENV_FILE" 2>/dev/null || true; chmod 640 "$IG_ENV_FILE"' "$RSRC"
 t $(( $? == 0 )) "„zugang“: Geheimnisse unsichtbar, Datei 0640 root:Web-Benutzer"
 
 # ---- aus: nur aus der Webseite nehmen
@@ -131,10 +132,10 @@ t $(( $? == 0 )) "„zugang“: Geheimnisse unsichtbar, Datei 0640 root:Web-Benu
 ( WEB_DIR=""; ig_off ) >/dev/null 2>&1; t $(( $? != 0 )) "aus: ohne Webseiten-Ordner wird nichts gelöscht"
 
 # ---- Verdrahtung im Script
-grep -q '    instagram|insta) \[ -f "\$CONF" \]' "$SCRIPT" && grep -q 'want web && ig_configured && { ig_update ||' "$SCRIPT" && grep -q '\[ "\$CMD" = instagram \] && continue' "$SCRIPT"
+grep -q '    instagram|insta) \[ -f "\$CONF" \]' "$RSRC" && grep -q 'want web && ig_configured && { ig_update ||' "$RSRC" && grep -q '\[ "\$CMD" = instagram \] && continue' "$RSRC"
 t $(( $? == 0 )) "Befehl „ghostnode instagram“, Aufruf aus „ghostnode update“ (nur wenn eingerichtet), Unterbefehle erlaubt"
-grep -q 'instagram \[status|schluessel|update|zugang|aus\]' "$SCRIPT" && grep -q 'compgen -W "status schluessel update zugang aus"' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
-grep -qF 'DirectoryMatch "^$WEB_DIR/(\.git|data|inc|tools|server|ext)(/|$)"' "$SCRIPT"; t $(( $? == 0 )) "Apache: ext/ nie direkt ausliefern"
+grep -q 'instagram \[status|schluessel|update|zugang|aus\]' "$RSRC" && root_grep -q 'compgen -W "status schluessel update zugang aus"'; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -qF 'DirectoryMatch "^$WEB_DIR/(\.git|data|inc|tools|server|ext)(/|$)"' "$RSRC"; t $(( $? == 0 )) "Apache: ext/ nie direkt ausliefern"
 
 echo "instagram_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -6,27 +6,28 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 has() { grep -q -- "$2" "$1"; t $(( $? == 0 )) "$3"; }
 hasnt() { grep -q -- "$2" "$1"; t $(( $? != 0 )) "$3"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Hilfe, Vervollständigung, Aufruf, Optionen
-has "$SCRIPT" '^  admin-geraet \[neu \[@konto\] \[handy|uhr\]' "Hilfe: admin-geraet"
-has "$SCRIPT" 'fdroid sylvan zugang install cli help admin-geraet"' "Vervollständigung: Befehl"
-has "$SCRIPT" 'compgen -W "neu liste sperren"' "Vervollständigung: Unterbefehle"
-has "$SCRIPT" '    admin-geraet|admin-geraete|admin-device) .*cmd_admin_geraet ;;' "Aufruf: cmd_admin_geraet"
-has "$SCRIPT" '\[ "$CMD" = admin-geraet \] && continue' "Optionen: --name=/--tage=/handy|uhr durchgelassen"
+has "$RSRC" '^  admin-geraet \[neu \[@konto\] \[handy|uhr\]' "Hilfe: admin-geraet"
+has "$RSRC" 'fdroid sylvan zugang install cli help admin-geraet"' "Vervollständigung: Befehl"
+has "$RSRC" 'compgen -W "neu liste sperren"' "Vervollständigung: Unterbefehle"
+has "$RSRC" '    admin-geraet|admin-geraete|admin-device) .*cmd_admin_geraet ;;' "Aufruf: cmd_admin_geraet"
+has "$RSRC" '\[ "$CMD" = admin-geraet \] && continue' "Optionen: --name=/--tage=/handy|uhr durchgelassen"
 # root-Prüfung gilt für alle Befehle (vor dem Aufruf)
-n_root=$(grep -n '^\[ "$(id -u)" = 0 \] || die "Bitte als root' "$SCRIPT" | head -1 | cut -d: -f1)
-n_call=$(grep -n '    admin-geraet|admin-geraete|admin-device)' "$SCRIPT" | head -1 | cut -d: -f1)
+n_root=$(grep -n '^\[ "$(id -u)" = 0 \] || die "Bitte als root' "$RSRC" | head -1 | cut -d: -f1)
+n_call=$(grep -n '    admin-geraet|admin-geraete|admin-device)' "$RSRC" | head -1 | cut -d: -f1)
 t $(( n_root > 0 && n_call > n_root )) "nur root (Prüfung vor dem Aufruf)"
 
 # Agent: Netz (rx/tx + Rate) für die Übersicht der App
-has "$SCRIPT" "^    out\['net'\] = net_stat(now)" "Agent: status.json enthält net"
-sed -n '/^def net_stat(now):/,/^    return out$/p' "$SCRIPT" > "$T/net.py"
+has "$RSRC" "^    out\['net'\] = net_stat(now)" "Agent: status.json enthält net"
+sed -n '/^def net_stat(now):/,/^    return out$/p' "$RSRC" > "$T/net.py"
 python3 -I -c 'import sys, time, os
 S = sys.argv[1]
 exec(open(sys.argv[2]).read())
@@ -39,7 +40,7 @@ OUT=$T/out.log; : > "$OUT"
 ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; die() { echo "DIE $*" >> "$OUT"; exit 1; }   # wie das echte die: bricht ab (run läuft in einer Unter-Shell)
 WANT="web"; want() { [[ " $WANT " == *" $1 "* ]]; }
 APP_USER=ghostnode; WEB_DIR=$T/web; mkdir -p "$WEB_DIR/tools"; : > "$WEB_DIR/tools/admin-devices.php"
-eval "$(sed -n '/^# >>> gn-admindev/,/^# <<< gn-admindev/p' "$SCRIPT")"
+eval "$(root_block admindev)"
 declare -F cmd_admin_geraet admdev_web_tool admdev_get >/dev/null; t $(( $? == 0 )) "gn-admindev-Block gefunden"
 
 # Webseite als Platzhalter: Argumente mitschreiben, Antwort aus $T/resp.json

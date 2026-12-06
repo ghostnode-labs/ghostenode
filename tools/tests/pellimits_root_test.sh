@@ -7,12 +7,13 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 PHPBIN=$(command -pv php || true)
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Blöcke
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
@@ -21,8 +22,8 @@ step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() {
 die() { echo "DIE $*" >> "$OUT"; exit 1; }
 WANT="web"; want() { [[ " $WANT " == *" $1 "* ]]; }
 APP_USER=ghostnode; WEB_DIR=$T/web; mkdir -p "$WEB_DIR/tools"; : > "$WEB_DIR/tools/pel-limits.php"
-eval "$(sed -n '/^# >>> gn-sso/,/^# <<< gn-sso/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-pellimits/,/^# <<< gn-pellimits/p' "$SCRIPT")"
+eval "$(root_block sso)"
+eval "$(root_block pellimits)"
 declare -F plim_sync plim_cmd plim_py >/dev/null; t $(( $? == 0 )) "gn-pellimits-Block gefunden"
 PLIM_STATE=$CONF_DIR/pellimits-state.json; PLIM_STATUS=$T/state/pellimits.json; PLIM_LOG=$T/pellimits.log; PLIM_LOCK=$T/plim.lock; mkdir -p "$T/state"
 PEL_CONF=$CONF_DIR/pelican.conf; PEL_DIR=$T/pelican
@@ -109,13 +110,13 @@ grep -q STRICT-OK "$T/strict.out" && [ "$(boots)" -gt "$B0" ]; t $(( $? == 0 )) 
 grep -q RC1 "$T/strict2.out"; t $(( $? == 0 )) "unter set -Eeuo pipefail: Fehler im Panel → Rückgabe 1 (kein Abbruch mittendrin)"
 
 # ---- Verdrahtung im Script
-grep -q '^        grenzen|limits) plim_cmd "\${ARGS\[1\]:-status}" ;;' "$SCRIPT"; t $(( $? == 0 )) "ghostnode pelican grenzen …"
-grep -q '^    plim_sync full || true' <<<"$(sed -n '/^pel_install() {/,/^}/p' "$SCRIPT")"; t $(( $? == 0 )) "ghostnode update/pelican update: voller Abgleich"
-grep -q 'grenzen \[status|sync\]' "$SCRIPT" && grep -q 'logs theme sso grenzen' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
-grep -q "subprocess.Popen(\['bash', ROOT_SCRIPT, 'pelican', 'grenzen', 'auto'\]" "$SCRIPT" && grep -q '^    try: plim_tick()' "$SCRIPT"; t $(( $? == 0 )) "Agent startet jede Minute „grenzen auto“"
+grep -q '^        grenzen|limits) plim_cmd "\${ARGS\[1\]:-status}" ;;' "$RSRC"; t $(( $? == 0 )) "ghostnode pelican grenzen …"
+grep -q '^    plim_sync full || true' <<<"$(root_func pel_install)"; t $(( $? == 0 )) "ghostnode update/pelican update: voller Abgleich"
+grep -q 'grenzen \[status|sync\]' "$RSRC" && root_grep -q 'logs theme sso grenzen'; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+root_grep -q "subprocess.Popen(\['bash', ROOT_SCRIPT, 'pelican', 'grenzen', 'auto'\]" && root_grep -q '^    try: plim_tick()'; t $(( $? == 0 )) "Agent startet jede Minute „grenzen auto“"
 
 # ---- PHP-Teil im Panel gegen Platzhalter-Klassen (nur wenn php da ist)
-CODE=$(sed -n "/^PEL_LIMITS_PHP='/,/\$emit(\$r);'\$/p" "$SCRIPT" | sed "1s/^PEL_LIMITS_PHP='//; \$s/'\$//")
+CODE=$(sed -n "/^PEL_LIMITS_PHP='/,/\$emit(\$r);'\$/p" "$RSRC" | sed "1s/^PEL_LIMITS_PHP='//; \$s/'\$//")
 ! grep -q "'" <<<"$CODE"; t $(( $? == 0 )) "Panel-PHP ohne ' (steht in '…' im Script)"
 ! grep -qiE 'DB::(raw|statement|select|unprepared)|whereRaw|selectRaw|->delete\(\);.*servers|forceDelete|Server::.*delete' <<<"$CODE"; t $(( $? == 0 )) "Panel-PHP: kein rohes SQL, löscht nie Server"
 grep -q 'App\\Services\\Servers\\SuspensionService' <<<"$CODE" && grep -q 'SuspendAction::Suspend' <<<"$CODE"; t $(( $? == 0 )) "Sperren über Pelicans SuspensionService"

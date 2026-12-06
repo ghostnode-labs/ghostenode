@@ -6,17 +6,18 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 has() { grep -qE -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Blöcke herauslösen (Postfach + Mastodon für die Compose-/env-Funktionen), Umgebung nachbilden
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
-eval "$(sed -n '/^MSTDN_VERSION=/p; /^MSTDN_IMAGE=/p; /^MSTDN_STREAMING_IMAGE=/p; /^MSTDN_PG_IMAGE=/p; /^MSTDN_KV_IMAGE=/p; /^rand() {/p; /^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mastodon/,/^# <<< gn-mastodon/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-postfach/,/^# <<< gn-postfach/p' "$SCRIPT")"
+eval "$(sed -n '/^MSTDN_VERSION=/p; /^MSTDN_IMAGE=/p; /^MSTDN_STREAMING_IMAGE=/p; /^MSTDN_PG_IMAGE=/p; /^MSTDN_KV_IMAGE=/p; /^rand() {/p; /^save_kv() {/,/^}/p' "$RSRC")"
+eval "$(root_block mastodon)"
+eval "$(root_block postfach)"
 declare -F setup_postbox pf_main_cf pf_master_cf_merge pf_pelican_mail pf_mastodon_mail pf_mstdn_vars cmd_postfach pf_in_interfaces pf_in_networks >/dev/null; t $(( $? == 0 )) "gn-postfach-Block gefunden"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
@@ -78,12 +79,12 @@ PORT25=nginx; ( setup_postbox ) >> "$OUT" 2>&1; rc=$?; PORT25=""
 PF_ON=1; PF_MSTDN_NET=1; pf_save
 
 # ---- Firewall: Port 25 nie allgemein offen (ganzes Script)
-! grep -nE "ufw (allow|insert [0-9]+ allow) +(25|smtp)(/tcp)?( |\"|'|$)" "$SCRIPT" >/dev/null && ! grep -nE 'known=".* 25 ' "$SCRIPT" >/dev/null; t $(( $? == 0 )) "Script: nirgends „ufw allow 25/smtp“, 25 nicht in den bekannten öffentlichen Ports"
+! grep -nE "ufw (allow|insert [0-9]+ allow) +(25|smtp)(/tcp)?( |\"|'|$)" "$RSRC" >/dev/null && ! root_grep -nE 'known=".* 25 ' >/dev/null; t $(( $? == 0 )) "Script: nirgends „ufw allow 25/smtp“, 25 nicht in den bekannten öffentlichen Ports"
 [ "$(pf_ufw_rule)" = "allow in on gn-mail0 to 10.95.25.1 port 25 proto tcp" ]; t $(( $? == 0 )) "einzige Port-25-Regel: Schnittstelle + Ziel festgelegt"
 
 # ---- Gameserver-Panel: Mail-Einstellungen (nur Vorgaben ersetzen)
 PEL_DIR=$T/pelican; mkdir -p "$PEL_DIR"; PEL_USER=$(id -un)
-eval "$(sed -n '/^pel_env_set() {/,/^}/p; /^pel_env_get() {/p' "$SCRIPT")"
+eval "$(sed -n '/^pel_env_set() {/,/^}/p; /^pel_env_get() {/p' "$RSRC")"
 pel_artisan() { echo "artisan $*" >> "$LOG"; }
 printf 'APP_URL=https://panel.example.org\nMAIL_MAILER=log\n' > "$PEL_DIR/.env"
 pf_pelican_mail

@@ -5,15 +5,16 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 
 # ---- Syntax
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Block „gn-tune“ herauslösen, Umgebung nachbilden
-eval "$(sed -n '/^# >>> gn-tune/,/^# <<< gn-tune/p' "$SCRIPT")"
+eval "$(root_block tune)"
 declare -F tune_calc >/dev/null; t $(( $? == 0 )) "gn-tune-Block gefunden"
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; TUNE_CONF=$CONF_DIR/tune.conf
 OUT=$T/out.log; : > "$OUT"
@@ -130,14 +131,14 @@ ALLOWED=' write_credentials lavalink_yml setup_web setup_mail old_db_cnf mig_sql
 # Notzugang: zeigt bewusst Passwörter – nur hinter zug_gate (root, Terminal, SSH-Schlüssel-Sitzung), eigener Test zugang_root_test.sh
 ALLOWED="$ALLOWED zug_show syl_zugang "
 # nicht gemeint: reine Tests [ -n "${X:-}" ], Weitergabe per Pipe an ein Programm (printf … "$X" | prog) und Umgebungsvariablen für ein Programm (GN_SEC="$X" prog)
-leaks=$(grep -nE "(^|[;&|{(]|then|else|do)[[:space:]]*(echo|ok|warn|fail|step|die|printf)[[:space:]].*$SECRET_RE" "$SCRIPT" | while IFS= read -r l; do
+leaks=$(grep -nE "(^|[;&|{(]|then|else|do)[[:space:]]*(echo|ok|warn|fail|step|die|printf)[[:space:]].*$SECRET_RE" "$RSRC" | while IFS= read -r l; do
     c=$(sed -E 's/\[ -n "\$\{[A-Z_]+:-\}" \]//g; s/printf .%s\\n. "\$[A-Z_]+" \|//g; s/ [A-Z_]+="\$[A-Z_]+"//g' <<<"$l")
     grep -qE "$SECRET_RE" <<<"$c" || continue
-    n=${l%%:*}; fn=$(awk -v n="$n" 'NR<=n && /^[a-z_][a-z_0-9]*\(\)/ {f=$1} END{sub(/\(\).*/, "", f); print f}' "$SCRIPT")
+    n=${l%%:*}; fn=$(awk -v n="$n" 'NR<=n && /^[a-z_][a-z_0-9]*\(\)/ {f=$1} END{sub(/\(\).*/, "", f); print f}' "$RSRC")
     [[ "$ALLOWED" == *" $fn "* ]] || echo "$fn: $l"; done)
 [ -z "$leaks" ]; t $(( $? == 0 )) "kein echo/ok/warn mit Passwort/Geheimnis auf stdout${leaks:+:
 $leaks}"
-eval "$(sed -n '/^write_credentials() {/,/^}/p; /^cred_migrate() {/,/^}/p' "$SCRIPT")"
+eval "$(sed -n '/^write_credentials() {/,/^}/p; /^cred_migrate() {/,/^}/p' "$RSRC")"
 CRED=$T/etc/zugaenge.txt; CRED_OLD=$T/root-zugaenge.txt; DB_ENGINE=mariadb DB_NAME=gn DB_USER=gn DB_PASS='DbGeheim123' FTP_USER=p FTP_PASS='FtpGeheim456'
 DOMAIN=example.org TURN_HOST=turn.example.org VOICE_HOST=voice.example.org MUMBLE_SUPW='SupwGeheim789' MUMBLE_PASS='' PTERO=0 SECRETS=$T/etc/secrets.env
 MUMBLE_LOCK_PASS='LockGeheim246' MUMBLE_ICE_SECRET='IceGeheim135' MA_UNIT=ghostnode-mumble-auth MA_ENV=$T/etc/mumble-auth.env MA_USER=mumble-auth MA_DIR=/opt/ghostnode-mumble-auth
@@ -149,12 +150,12 @@ grep -q 'Voice 2.0:' "$CRED"; t $(( $? == 0 )) "write_credentials: Hinweis auf d
 grep -q 'SupwGeheim789' "$CRED" && grep -q 'DbGeheim123' "$CRED"; t $(( $? == 0 )) "write_credentials: Zugänge in der Datei"
 is "$(stat -c %a "$CRED")" "600" "Zugangsdatei chmod 600"
 [ -L "$CRED_OLD" ] && [ "$(readlink "$CRED_OLD")" = "$CRED" ]; t $(( $? == 0 )) "alte Datei in /root → Verweis auf die neue"
-grep -q -- '-readsupw' "$SCRIPT"; t $(( $? == 0 )) "Mumble: SuperUser-Passwort über stdin (nicht in der Prozessliste)"
-grep -qE 'openssl passwd -6 -stdin' "$SCRIPT"; t $(( $? == 0 )) "FTP: Passwort über stdin an openssl"
+root_grep -q -- '-readsupw'; t $(( $? == 0 )) "Mumble: SuperUser-Passwort über stdin (nicht in der Prozessliste)"
+root_grep -qE 'openssl passwd -6 -stdin'; t $(( $? == 0 )) "FTP: Passwort über stdin an openssl"
 
 
 # ---- Voice 2.0: Ice-Authenticator (Block „gn-voice“ + Schlüssel) – nur Dateien unter $T, keine Dienste
-eval "$(sed -n '/^# >>> gn-voice/,/^# <<< gn-voice/p; /^rand() {/p; /^voice_secrets_gen() {/,/^}/p; /^save_kv() {/,/^}/p' "$SCRIPT")"
+eval "$(sed -n '/^# >>> gn-voice/,/^# <<< gn-voice/p; /^rand() {/p; /^voice_secrets_gen() {/,/^}/p; /^save_kv() {/,/^}/p' "$RSRC")"
 declare -F setup_mumble_auth voice_ice_config kv_upsert mumble_auth_unit voice_secrets_gen >/dev/null; t $(( $? == 0 )) "gn-voice-Block gefunden"
 die() { echo "DIE $*" >> "$OUT"; return 1; }
 : > "$OUT"; GN_VOICE_AUTH_SECRET='' GN_VOICE_SYNC_SECRET='' MUMBLE_ICE_SECRET='' MUMBLE_LOCK_PASS=''; MA_ICE="tcp -h 127.0.0.1 -p 6502"
@@ -237,21 +238,21 @@ mumble_auth_install "$SRC" "$DST"; is "$?" "0" "Authenticator-Code installiert"
 [ -f "$DST/ghostnode-mumble-auth.py" ] && [ -f "$DST/gnauth/core.py" ] && [ -f "$DST/COPYING" ] && [ ! -e "$DST/tests" ]; t $(( $? == 0 )) "Code: Programm + Lizenz, ohne Tests"
 mumble_auth_install "$SRC" "$DST"; is "$?" "1" "Code: zweiter Lauf unverändert (idempotent)"
 head -3 "$SRC/gnauth/core.py" | grep -q 'SPDX-License-Identifier: GPL-2.0-or-later'; t $(( $? == 0 )) "Authenticator: Lizenzkopf GPL-2.0-or-later"
-! grep -nE 'ufw allow[^#]*6502' "$SCRIPT" >/dev/null; t $(( $? == 0 )) "Ice-Port 6502 wird nie in der Firewall geöffnet"
-! grep -nE '(-supw|setini serverpassword|setini icesecret)' "$SCRIPT" >/dev/null; t $(( $? == 0 )) "kein Passwort/Ice-Geheimnis auf einer Kommandozeile (-supw, sed)"
+! root_grep -nE 'ufw allow[^#]*6502' >/dev/null; t $(( $? == 0 )) "Ice-Port 6502 wird nie in der Firewall geöffnet"
+! grep -nE '(-supw|setini serverpassword|setini icesecret)' "$RSRC" >/dev/null; t $(( $? == 0 )) "kein Passwort/Ice-Geheimnis auf einer Kommandozeile (-supw, sed)"
 if command -v python3 >/dev/null; then
     (cd "$SRC" && python3 -B -m unittest -q >"$T/py.log" 2>&1); t $(( $? == 0 )) "Python-Tests des Authenticators$( [ -s "$T/py.log" ] && grep -q FAILED "$T/py.log" && echo ": $(tail -3 "$T/py.log")")"
 fi
 
 # ---- 9.5.3: Panel-.env reparieren (fehlendes Datenbank-Passwort) – nur Wegwerf-Datei
-eval "$(sed -n '/^pel_env_set()/,/^}/p' "$SCRIPT")"
+eval "$(sed -n '/^pel_env_set()/,/^}/p' "$RSRC")"
 PEL_DIR=$T/pelenv; PEL_USER=$(id -un); mkdir -p "$PEL_DIR"; printf 'APP_KEY=base64:x\nDB_PASSWORD=\nDB_HOST=a\n' > "$PEL_DIR/.env"; chmod 600 "$PEL_DIR/.env"
 pel_env_set DB_PASSWORD 'ab/&c'; pel_env_set DB_SOCKET /run/mysqld/mysqld.sock
 is "$(grep -c '^DB_PASSWORD=' "$PEL_DIR/.env")/$(sed -n 's/^DB_PASSWORD=//p' "$PEL_DIR/.env")/$(grep -c '^DB_SOCKET=' "$PEL_DIR/.env")/$(stat -c %a "$PEL_DIR/.env")" "1/ab/&c/1/600" "Panel-.env: Passwort ersetzt (keine doppelte Zeile), fehlende Zeile ergänzt, bleibt 0600"
-grep -q 'enthielt Zeichen, die Laravel anders liest' "$SCRIPT" && grep -qF '[[ ! "$PEL_DB_PASS" =~ ^[A-Za-z0-9]{16,}$ ]]' "$SCRIPT"; t $(( $? == 0 )) "Panel: Passwort mit Sonderzeichen wird durch ein reines Buchstaben/Ziffern-Passwort ersetzt"
-grep -q 'Datenbank-Passwort des Panels fehlte – neues erzeugt' "$SCRIPT" && ! grep -q 'die "Datenbank-Passwort des Panels fehlt' "$SCRIPT"; t $(( $? == 0 )) "Panel-Update: fehlendes Datenbank-Passwort bricht nicht mehr ab"
+root_grep -q 'enthielt Zeichen, die Laravel anders liest' && root_grep -qF '[[ ! "$PEL_DB_PASS" =~ ^[A-Za-z0-9]{16,}$ ]]'; t $(( $? == 0 )) "Panel: Passwort mit Sonderzeichen wird durch ein reines Buchstaben/Ziffern-Passwort ersetzt"
+root_grep -q 'Datenbank-Passwort des Panels fehlte – neues erzeugt' && ! root_grep -q 'die "Datenbank-Passwort des Panels fehlt'; t $(( $? == 0 )) "Panel-Update: fehlendes Datenbank-Passwort bricht nicht mehr ab"
 # ---- 9.5.3: Plugin-Tabelle fehlt → Plugin parken, Migration nachholen (Panel-Befehle nachgebildet)
-eval "$(sed -n '/^pel_plugin_heal()/,/^}/p' "$SCRIPT")"
+eval "$(sed -n '/^pel_plugin_heal()/,/^}/p' "$RSRC")"
 PEL_DIR=$T/pelheal; PEL_HOME=$T/pelhome; PEL_USER=$(id -un); mkdir -p "$PEL_DIR/plugins/generic-oidc-providers/database/migrations" "$PEL_HOME"; : > "$T/heal.log"
 install() { command install "${@/#-o/-v}" 2>/dev/null || mkdir -p "${@: -1}"; }
 pel_php_boot() { if [ -f "$T/heal.migrated" ] || [ ! -d "$PEL_DIR/plugins/generic-oidc-providers" ]; then echo; echo GNBOOT=ok; else echo "SQLSTATE[42S02] Table 'x.generic_oidc_providers' doesn't exist"; fi; }
@@ -262,9 +263,9 @@ PEL_SSO_SKIP=0; pel_plugin_heal
 rm -f "$T/heal.migrated"; rm -rf "$PEL_DIR/plugins/generic-oidc-providers/database"; PEL_SSO_SKIP=0; pel_plugin_heal
 [ ! -d "$PEL_DIR/plugins/generic-oidc-providers" ] && [ "$PEL_SSO_SKIP" = 1 ]; t $(( $? == 0 )) "Panel: klappt das Nachholen nicht, bleibt das Plugin geparkt und die GhostNode-Anmeldung aus (Panel startet)"
 unset -f install pel_php_boot pel_artisan ok warn
-grep -q 'Wings-Konfiguration zeigte nicht auf https://\$PEL_HOST' "$SCRIPT"; t $(( $? == 0 )) "Wings: Konfiguration mit falscher Panel-Adresse (panel.test) wird neu erzeugt"
+root_grep -q 'Wings-Konfiguration zeigte nicht auf https://\$PEL_HOST'; t $(( $? == 0 )) "Wings: Konfiguration mit falscher Panel-Adresse (panel.test) wird neu erzeugt"
 # ---- GhostNode-Look im Panel: eigenes Theme-Plugin (Panel-Befehle nachgebildet; kein echtes Pelican)
-eval "$(sed -n '/^pel_theme_src()/,/^pel_docker() {/p' "$SCRIPT" | sed '$d')"
+eval "$(sed -n '/^pel_theme_src()/,/^pel_docker() {/p' "$RSRC" | sed '$d')"
 declare -F pel_theme pel_theme_off pel_boot_ok >/dev/null; t $(( $? == 0 )) "Panel-Theme: Funktionen gefunden"
 TH="$HERE/../../server/themes/pelican-ghostnode-theme"
 PEL_DIR=$T/pelth; PEL_HOME=$T/pelthhome; PEL_USER=$(id -un); mkdir -p "$PEL_DIR/plugins" "$PEL_HOME"; printf 'APP_KEY=base64:x\nAPP_ENV=production\n' > "$PEL_DIR/.env"; chmod 600 "$PEL_DIR/.env"
@@ -350,11 +351,11 @@ PHP
     python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); assert d["id"] and d["cls"], d; assert {"gray","primary","warning","danger","success","info"} <= set(d["keys"]), d; assert (d["p400"],d["w400"],d["d400"],d["g950"])==("#38d5e6","#f3c262","#ff5555","#040609"), d; assert d["style"] and d["dark"] and d["font"] is None and d["vite"] is None, d' "$J" 2>/dev/null
     t $(( $? == 0 )) "Panel-Theme-Plugin lädt (Stub): Id/Klasse passen zu plugin.json, Cyan/Gold/Rot/Hintergrund aus den Tokens, Stylesheet-Hook, Vorgabe dunkel ($J)"
 fi
-grep -q 'if \[ "\$PEL_THEME" = 1 \]; then pel_theme an || true; fi' "$SCRIPT" && [ "$(grep -n 'pel_theme an || true' "$SCRIPT" | cut -d: -f1)" -gt "$(grep -n '^    pel_sso$' "$SCRIPT" | cut -d: -f1)" ]
+grep -q 'if \[ "\$PEL_THEME" = 1 \]; then pel_theme an || true; fi' "$RSRC" && [ "$(grep -n 'pel_theme an || true' "$RSRC" | cut -d: -f1)" -gt "$(root_grep -n '^    pel_sso$' | cut -d: -f1)" ]
 t $(( $? == 0 )) "pel_install: Look nach pel_sso, Fehler halten das Panel nicht auf"
-grep -q 'PEL_CONF_VARS=(.* PEL_THEME)' "$SCRIPT" && grep -q 'PEL_THEME=${PEL_THEME:-1}' "$SCRIPT"; t $(( $? == 0 )) "Panel-Theme: Zustand in pelican.conf, Standard an"
+root_grep -q 'PEL_CONF_VARS=(.* PEL_THEME)' && root_grep -q 'PEL_THEME=${PEL_THEME:-1}'; t $(( $? == 0 )) "Panel-Theme: Zustand in pelican.conf, Standard an"
 # ---- 9.4: Block „gn-sec94“ (signierte Updates, Rechte, Docker-Firewall, Backup) – nur Wegwerf-Repos und Testschlüssel
-eval "$(sed -n '/^# >>> gn-sec94/,/^# <<< gn-sec94/p' "$SCRIPT")"
+eval "$(root_block sec94)"
 declare -F gn_git_update >/dev/null; t $(( $? == 0 )) "gn-sec94-Block gefunden"
 R=$(docker_fw_rules eth0 "25565 27015:27030/udp bad;rm 7777/tcp")
 grep -q -- "-A DOCKER-USER -i eth0 -p tcp -m conntrack --ctorigdstport 25565 -j RETURN" <<<"$R" && grep -q -- "-p udp -m conntrack --ctorigdstport 25565 " <<<"$R"; t $(( $? == 0 )) "Docker-Firewall: Port ohne Protokoll = tcp + udp"
@@ -416,7 +417,7 @@ if command -v gpg >/dev/null && command -v git >/dev/null; then
     unset GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM
 fi
 # Agent: Server-Code (TOTP) – Python-Teil des Agents mit Testpfaden
-sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$SCRIPT" | sed '1d;$d' > "$T/agent_body.py"
+sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$RSRC" | sed '1d;$d' > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
 python3 - "$T" <<'PY' > "$T/otp.log" 2>&1
 import sys, os, base64, time, importlib.util
@@ -438,8 +439,8 @@ grep -q "badperm False" "$T/otp.log"; t $(( $? == 0 )) "Agent: Schlüssel mit le
 grep -q "ok True replay False" "$T/otp.log"; t $(( $? == 0 )) "Agent: richtiger Code einmal gültig, zweites Mal abgelehnt"
 grep -q "old False wrong False" "$T/otp.log"; t $(( $? == 0 )) "Agent: alter oder falscher Code abgelehnt"
 grep -q "plain True" "$T/otp.log"; t $(( $? == 0 )) "Agent: nur Backup/Prüfung/Wächter/Protokolle ohne Server-Code $(head -c 300 "$T/otp.log")"
-grep -q '41 4 \* \* \* root ghostnode-run update bash .* update --yes --auto"; fi' "$SCRIPT" && grep -q 'signing_configured; then echo "41 4' "$SCRIPT"; t $(( $? == 0 )) "Cron: Auto-Update nur mit Signaturprüfung (--auto)"
-grep -q "ProtectProc=invisible" "$SCRIPT" && grep -q 'write_unit ghostnode-bot .* gn-bot "\$dir/data"' "$SCRIPT"; t $(( $? == 0 )) "Dienste: eigene Benutzer, Prozesse unsichtbar"
+grep -q '41 4 \* \* \* root ghostnode-run update bash .* update --yes --auto"; fi' "$RSRC" && grep -q 'signing_configured; then echo "41 4' "$RSRC"; t $(( $? == 0 )) "Cron: Auto-Update nur mit Signaturprüfung (--auto)"
+root_grep -q "ProtectProc=invisible" && root_grep -q 'write_unit ghostnode-bot .* gn-bot "\$dir/data"'; t $(( $? == 0 )) "Dienste: eigene Benutzer, Prozesse unsichtbar"
 
 # 9.6: jeder Befehl mit Unterbefehl muss am Options-Parser vorbeikommen (vorher: „Unbekannte Option: status“ bei avatare/bann)
 if command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
@@ -450,7 +451,7 @@ if command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
     done
 fi
 # 9.6: „ghostnode update“ ohne --unsigned nur für root, im Terminal, über SSH, wenn der SSH-Server nur Schlüssel erlaubt – nie für Cron (--auto)
-eval "$(sed -n '/^ssh_key_only_session() {/,/^}/p' "$SCRIPT")"
+eval "$(root_func ssh_key_only_session)"
 sshd() { printf 'passwordauthentication %s\nkbdinteractiveauthentication no\n' "$SSHD_PW"; }
 id() { echo 0; }
 TSK=$(mktemp); { declare -f ssh_key_only_session sshd id; echo 'ssh_key_only_session'; } > "$TSK"

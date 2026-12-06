@@ -8,18 +8,19 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 has() { grep -qE -- "$2" "$1"; }
 val() { sed -n "s/^$2 = //p" "$1"; }   # val DATEI PARAMETER → Wert in main.cf
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Blöcke
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
-eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-postfach/,/^# <<< gn-postfach/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mail/,/^# <<< gn-mail/p' "$SCRIPT")"
+eval "$(root_func save_kv)"
+eval "$(root_block postfach)"
+eval "$(root_block mail)"
 declare -F mail_main_cf mail_master_cf_merge mail_sync mail_dkim_key mail_rspamd_files mail_on_cmd mail_off mail_check mail_dns cmd_mail >/dev/null; t $(( $? == 0 )) "gn-mail-Block gefunden"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
@@ -150,7 +151,7 @@ dig() { :; }; mail_check --leise > /dev/null 2>&1
 grep -q '^mx=fehlt$' "$MAIL_DNS_CACHE" && grep -q '^spf=fehlt$' "$MAIL_DNS_CACHE"; t $(( $? == 0 )) "mail check: fehlende Einträge → fehlt"
 
 # ---- Ausgang testen + „mail an“ (automatische Relay-Wahl) + „mail aus“
-sed -n '/^mail_tcp_probe() {/,/^}/p' "$SCRIPT" > "$T/probe"; grep -q 'QUIT' "$T/probe" && ! grep -qiE 'MAIL FROM|RCPT|DATA|EHLO' "$T/probe" && grep -q 'timeout 10' "$T/probe"; t $(( $? == 0 )) "test-ausgang: nur Verbindung + Gruß + QUIT, kurze Zeitgrenze – es wird nichts gesendet"
+root_func mail_tcp_probe > "$T/probe"; grep -q 'QUIT' "$T/probe" && ! grep -qiE 'MAIL FROM|RCPT|DATA|EHLO' "$T/probe" && grep -q 'timeout 10' "$T/probe"; t $(( $? == 0 )) "test-ausgang: nur Verbindung + Gruß + QUIT, kurze Zeitgrenze – es wird nichts gesendet"
 mail_tcp_probe() { echo "probe $*" >> "$LOG"; [ -f "$T/port25" ]; }
 touch "$T/port25"; ( mail_test_out ) >> "$OUT" 2>&1; r1=$?; rm -f "$T/port25"; ( mail_test_out ) >> "$OUT" 2>&1; r2=$?
 [ "$r1" = 0 ] && [ "$r2" != 0 ] && grep -q '^probe gmail-smtp-in.l.google.com 25$' "$LOG"; t $(( $? == 0 )) "test-ausgang: offen → 0, gesperrt → Fehler (Ziel gmail-smtp-in:25)"
@@ -169,16 +170,16 @@ grep -q "^MAIL_ON='0'" "$MAIL_CONF" && grep -q '^ufw delete allow 25/tcp$' "$LOG
 ( MAIL_DOMAIN='evil;rm'; mail_save; ARGS=(an --yes); cmd_mail ) >> "$OUT" 2>&1; rc=$?; [ "$rc" != 0 ]; t $(( $? == 0 )) "ungültige Mail-Domain → nichts eingeschaltet"
 
 # ---- Firewall: Port 25 öffentlich nur hier
-[ "$(mail_ufw_rule)" = "allow 25/tcp" ] && [ "$(grep -c 'ufw \$(mail_ufw_rule)' "$SCRIPT")" = 1 ] && sed -n '/^mail_apply_host() {/,/^}/p' "$SCRIPT" | grep -B2 'ufw \$(mail_ufw_rule) comment' | grep -q 'if \[ "${1:-0}" = 1 \]'; t $(( $? == 0 )) "einzige öffentliche Port-25-Regel, nur im Zweig „Mailserver an“"
-! grep -nE "ufw (allow|insert [0-9]+ allow) +(25|smtp)(/tcp)?( |\"|'|$)" "$SCRIPT" >/dev/null; t $(( $? == 0 )) "Script: sonst nirgends „ufw allow 25/smtp“"
+[ "$(mail_ufw_rule)" = "allow 25/tcp" ] && [ "$(grep -c 'ufw \$(mail_ufw_rule)' "$RSRC")" = 1 ] && sed -n '/^mail_apply_host() {/,/^}/p' "$RSRC" | grep -B2 'ufw \$(mail_ufw_rule) comment' | grep -q 'if \[ "${1:-0}" = 1 \]'; t $(( $? == 0 )) "einzige öffentliche Port-25-Regel, nur im Zweig „Mailserver an“"
+! grep -nE "ufw (allow|insert [0-9]+ allow) +(25|smtp)(/tcp)?( |\"|'|$)" "$RSRC" >/dev/null; t $(( $? == 0 )) "Script: sonst nirgends „ufw allow 25/smtp“"
 
 # ---- Einbindung ins Script
-grep -q '    mail|mailserver) cmd_mail ;;' "$SCRIPT" && grep -q '\[ "\$CMD" = mail \] && continue' "$SCRIPT" && grep -q 'migrate mail postfach instagram' "$SCRIPT"; t $(( $? == 0 )) "Befehl „ghostnode mail“ eingehängt (Hilfe, Tab-Vervollständigung)"
-sed -n '/^setup_tls() {/,/^}/p' "$SCRIPT" | grep -q 'mh=mail.$(pf_mail_domain); all+=("$mh")' && grep -q 'systemctl try-reload-or-restart postfix' "$SCRIPT"; t $(( $? == 0 )) "Zertifikat: mail.<domain> im Webroot-Zertifikat, Postfix lädt nach Verlängerung neu"
+grep -q '    mail|mailserver) cmd_mail ;;' "$RSRC" && grep -q '\[ "\$CMD" = mail \] && continue' "$RSRC" && root_grep -q 'migrate mail postfach instagram'; t $(( $? == 0 )) "Befehl „ghostnode mail“ eingehängt (Hilfe, Tab-Vervollständigung)"
+root_func setup_tls | grep -q 'mh=mail.$(pf_mail_domain); all+=("$mh")' && root_grep -q 'systemctl try-reload-or-restart postfix'; t $(( $? == 0 )) "Zertifikat: mail.<domain> im Webroot-Zertifikat, Postfix lädt nach Verlängerung neu"
 
 # ---- Agent: Auftrag mail_server + Zahlen aus dem Protokoll
-sed -n "/^def special_action(act, arg):/,/^    return None/p" "$SCRIPT" > "$T/sa.py"
-sed -n "/^def kv_on(f, key):/,/^def status():/p" "$SCRIPT" | sed '$d' > "$T/mi.py"
+sed -n "/^def special_action(act, arg):/,/^    return None/p" "$RSRC" > "$T/sa.py"
+sed -n "/^def kv_on(f, key):/,/^def status():/p" "$RSRC" | sed '$d' > "$T/mi.py"
 mkdir -p "$T/etc2"; printf "PF_ON='1'\n" > "$T/etc2/postfach.conf"; printf "MAIL_ON='0'\n" > "$T/etc2/mail.conf"
 python3 -I - "$T" <<'PY' > "$T/agent.log" 2>&1
 import sys, os, re, json, time
@@ -207,10 +208,10 @@ grep -q "^bad sh sh" "$T/agent.log"; t $(( $? == 0 )) "Agent: andere Argumente a
 grep -q "^wanted True False True" "$T/agent.log"; t $(( $? == 0 )) "Agent: Postfix nur mit Postfach, rspamd nur mit Mailserver in der Dienste-Liste"
 grep -q '^counts {"bounced": 1, "in": 1, "out": 1, "rejected": 2}' "$T/agent.log"; t $(( $? == 0 )) "Agent: 24-h-Zahlen aus dem Postfix-Protokoll (an, raus, abgewiesen, unzustellbar)"
 grep -q '^info False 2 1 True' "$T/agent.log"; t $(( $? == 0 )) "Agent: mail.json nur mit bekannten Feldern weitergegeben, Warteschlange gezählt"
-[[ "mail_server" =~ ^[a-z_]{2,20}$ ]] && grep -q "if act == 'mail_server':" "$SCRIPT" && grep -q "ok, why = superuser_ok(by)" "$SCRIPT"; t $(( $? == 0 )) "Agent: Auftragsname passt ins Muster, läuft durch die Superuser-Prüfung"
+[[ "mail_server" =~ ^[a-z_]{2,20}$ ]] && root_grep -q "if act == 'mail_server':" && root_grep -q "ok, why = superuser_ok(by)"; t $(( $? == 0 )) "Agent: Auftragsname passt ins Muster, läuft durch die Superuser-Prüfung"
 
 # Regression: „ghostnode mail init/dns“ lief ohne pf_load → PF_DOMAIN: unbound variable (set -u)
-sed -n '/^mail_load() {/,/^}/p' "$SCRIPT" | grep -q '^    pf_load'; t $(( $? == 0 )) "mail_load lädt auch die Postfach-Einstellungen (PF_DOMAIN) – kein Abbruch unter set -u"
-( set -u; unset PF_DOMAIN; eval "$(sed -n '/^pf_load() {/p' "$SCRIPT")"; eval "$(sed -n '/^mail_load() {/,/^}/p' "$SCRIPT")"; PF_CONF=/nonexistent MAIL_CONF=/nonexistent DOMAIN=example.org; mail_load >/dev/null 2>&1; [ "$PF_DOMAIN" = post.example.org ] ); t $(( $? == 0 )) "mail_load setzt PF_DOMAIN auch ohne postfach.conf"
+root_func mail_load | grep -q '^    pf_load'; t $(( $? == 0 )) "mail_load lädt auch die Postfach-Einstellungen (PF_DOMAIN) – kein Abbruch unter set -u"
+( set -u; unset PF_DOMAIN; eval "$(sed -n '/^pf_load() {/p' "$RSRC")"; eval "$(root_func mail_load)"; PF_CONF=/nonexistent MAIL_CONF=/nonexistent DOMAIN=example.org; mail_load >/dev/null 2>&1; [ "$PF_DOMAIN" = post.example.org ] ); t $(( $? == 0 )) "mail_load setzt PF_DOMAIN auch ohne postfach.conf"
 echo "mail_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

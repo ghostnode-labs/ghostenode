@@ -7,12 +7,13 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 has() { grep -qE -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Wegwerf-Schlüssel: Update-Signatur (Ed25519) und ein Zertifikat für den keytool-Platzhalter
 openssl genpkey -algorithm ed25519 -out "$T/upd.pem" 2>/dev/null
@@ -26,11 +27,11 @@ FD_WORK=$T/work; FD_CRON_FILE=$T/cron.d/ghostnode-fdroid; FD_APACHE=$T/apache/gh
 FD_API_URL="https://api.github.com/repos/ghostnode-labs/vrc_nexus/releases?per_page=30"; FD_UPD_PUBKEY=$UPD_PUB
 mkdir -p "$T/cron.d" "$T/apache"; printf '<VirtualHost *:80>\n    DocumentRoot %s\n</VirtualHost>\n' "$WEB_DIR" > "$FD_VHOST"
 DOMAIN=gn.example.test; ARGS=()
-eval "$(sed -n '/^rand() {/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-fdroid/,/^# <<< gn-fdroid/p' "$SCRIPT")"
+eval "$(sed -n '/^rand() {/p' "$RSRC")"
+eval "$(root_block fdroid)"
 declare -F fd_init fd_update fd_plan fd_fetch fd_sig_check fd_prune fd_publish fd_off fd_status fd_check fd_fingerprint cmd_fdroid >/dev/null; t $(( $? == 0 )) "gn-fdroid-Block gefunden"
 is "$FD_UPD_PUBKEY" "$UPD_PUB" "Test-Prüfschlüssel statt des echten (Variable überschreibbar)"
-grep -q "^FD_UPD_PUBKEY=\${FD_UPD_PUBKEY:-MCowBQYDK2VwAyEAZz6/mQzDyA8cGmgXO0PpdjxWTB4nDPNaZhIj3gUsu9A=}$" "$SCRIPT"; t $(( $? == 0 )) "fest eingetragener Update-Schlüssel = UPDATE_PUBKEY der App"
+root_grep -q "^FD_UPD_PUBKEY=\${FD_UPD_PUBKEY:-MCowBQYDK2VwAyEAZz6/mQzDyA8cGmgXO0PpdjxWTB4nDPNaZhIj3gUsu9A=}$"; t $(( $? == 0 )) "fest eingetragener Update-Schlüssel = UPDATE_PUBKEY der App"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
 die() { echo "DIE $*" >> "$OUT"; exit 1; }   # Aufrufe, die abbrechen sollen, laufen in einer Subshell ( … )
@@ -220,7 +221,7 @@ first=$(readlink "$D/repo"); sleep 1
 : > "$OUT"; ( fd_update ) >/dev/null 2>&1
 second=$(readlink "$D/repo")
 [ "$first" != "$second" ] && [ "$(find "$D/.snap" -mindepth 1 -maxdepth 1 -type d | wc -l)" = 2 ] && [ -d "$D/$first" ]; t $(( $? == 0 )) "zweiter Lauf: neuer Stand, vorheriger bleibt als Rückfall, nicht mehr"
-grep -q 'ln -sfn ".snap/$ts" "$dst/.repo.lnk" && mv -Tf "$dst/.repo.lnk" "$dst/repo"' "$SCRIPT"; t $(( $? == 0 )) "Umschalten über rename eines Links (atomar)"
+grep -q 'ln -sfn ".snap/$ts" "$dst/.repo.lnk" && mv -Tf "$dst/.repo.lnk" "$dst/repo"' "$RSRC"; t $(( $? == 0 )) "Umschalten über rename eines Links (atomar)"
 [ "$(stat -c %i "$D/$first/VRC-Nexus-9.6.0-android.apk")" = "$(stat -c %i "$D/$second/VRC-Nexus-9.6.0-android.apk")" ]; t $(( $? == 0 )) "unveränderte APKs als harte Links (kein doppelter Platz)"
 cnt=$(grep -c "^curl $REL/vrc-nexus-v9.6.0/VRC-Nexus-9.6.0-android.apk$" "$MOCK_LOG"); is "$cnt" "1" "schon geprüfte APKs werden nicht erneut geladen"
 
@@ -330,13 +331,13 @@ chmod 644 "$FD_KEYSTORE"; : > "$OUT"; fd_check; grep -q '^FAIL F-Droid: Signier-
 ( WEB_DIR=""; fd_off ) >/dev/null 2>&1; t $(( $? != 0 )) "aus: ohne Webseiten-Ordner wird nichts gelöscht"
 
 # ---- Verdrahtung im Script
-grep -q '    fdroid|f-droid) \[ -f "\$CONF" \]' "$SCRIPT" && grep -q 'want web && fd_enabled && { fd_update ||' "$SCRIPT" && grep -q '\[ "\$CMD" = fdroid \] && continue' "$SCRIPT"
+grep -q '    fdroid|f-droid) \[ -f "\$CONF" \]' "$RSRC" && grep -q 'want web && fd_enabled && { fd_update ||' "$RSRC" && grep -q '\[ "\$CMD" = fdroid \] && continue' "$RSRC"
 t $(( $? == 0 )) "Befehl „ghostnode fdroid“, Aufruf aus install/update (nur wenn eingerichtet), Unterbefehle erlaubt"
-[ "$(grep -c 'want web && fd_enabled && { fd_update' "$SCRIPT")" = 2 ]; t $(( $? == 0 )) "install und update rufen fd_update auf"
-grep -q 'fdroid \[status|init|update|aus\]' "$SCRIPT" && grep -q 'compgen -W "status init update aus"' "$SCRIPT" && grep -q 'postfach instagram fdroid sylvan zugang install cli help' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
-grep -q 'want web && fd_check' "$SCRIPT" && grep -q -- '--- F-Droid-Paketquelle' "$SCRIPT"; t $(( $? == 0 )) "check + bericht"
-grep -q 'IncludeOptional /etc/apache2/ghostnode-fdroid\*.conf' "$SCRIPT"; t $(( $? == 0 )) "VirtualHost bindet die F-Droid-Regeln ein"
-! sed -n '/^# >>> gn-fdroid/,/^# <<< gn-fdroid/p' "$SCRIPT" | grep -E 'storepass [^:]|keypass [^:]|-storepass "|--ks-pass pass:|echo .*FD_KS_PASS'; t $(( $? == 0 )) "nirgends ein Passwort auf argv/stdout im Block"
+[ "$(grep -c 'want web && fd_enabled && { fd_update' "$RSRC")" = 2 ]; t $(( $? == 0 )) "install und update rufen fd_update auf"
+grep -q 'fdroid \[status|init|update|aus\]' "$RSRC" && root_grep -q 'compgen -W "status init update aus"' && root_grep -q 'postfach instagram fdroid sylvan zugang install cli help'; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q 'want web && fd_check' "$RSRC" && root_grep -q -- '--- F-Droid-Paketquelle'; t $(( $? == 0 )) "check + bericht"
+root_grep -q 'IncludeOptional /etc/apache2/ghostnode-fdroid\*.conf'; t $(( $? == 0 )) "VirtualHost bindet die F-Droid-Regeln ein"
+! root_block fdroid | grep -E 'storepass [^:]|keypass [^:]|-storepass "|--ks-pass pass:|echo .*FD_KS_PASS'; t $(( $? == 0 )) "nirgends ein Passwort auf argv/stdout im Block"
 
 # fd_prune unter set -eE/pipefail mit ERR-Falle (wie im echten Script): letzte Datei passt nicht zum Muster → kein Abbruch
 PW=$T/prune; mkdir -p "$PW/repo"; for v in 9.5.1 9.5.2 9.5.3 9.5.4; do : > "$PW/repo/VRC-Nexus-$v-android.apk"; done; : > "$PW/repo/zz-fremd.apk"

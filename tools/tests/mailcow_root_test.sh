@@ -11,23 +11,24 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; if [ -n "${GN_TEST_DEBUG:-}" ]; then tail -n 6 "$OUT" 2>/dev/null | cut -c1-300 | sed "s/^/     out: /"; tail -n 4 "$LOG" 2>/dev/null | cut -c1-300 | sed "s/^/     log: /"; fi; fi; }   # GN_TEST_DEBUG=1 zeigt bei Fehlern die letzten Zeilen
 has() { grep -qE -- "$2" "$1"; }
 hasf() { grep -qF -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Blöcke
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
-eval "$(sed -n '/^rand() {/p' "$SCRIPT")"
-eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^MCOW_VERSION=/,/^MCOW_COMMIT=/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-postfach/,/^# <<< gn-postfach/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mail /,/^# <<< gn-mail$/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mailprog/,/^# <<< gn-mailprog/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mailcow/,/^# <<< gn-mailcow/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-fw/,/^# <<< gn-fw/p' "$SCRIPT")"
+eval "$(sed -n '/^rand() {/p' "$RSRC")"
+eval "$(root_func save_kv)"
+eval "$(sed -n '/^MCOW_VERSION=/,/^MCOW_COMMIT=/p' "$RSRC")"
+eval "$(root_block postfach)"
+eval "$(sed -n '/^# >>> gn-mail /,/^# <<< gn-mail$/p' "$RSRC")"
+eval "$(root_block mailprog)"
+eval "$(root_block mailcow)"
+eval "$(root_block fw)"
 declare -F mcow_install mcow_switch mcow_back mcow_import mcow_sync mcow_remove mcow_check mcow_status cmd_mailcow mcow_conf_apply mcow_env_write mcow_nginx_text mcow_fetch mcow_api >/dev/null; t $(( $? == 0 )) "gn-mailcow-Block gefunden"
 [[ "$MCOW_VERSION" =~ ^20[0-9]{2}-[0-9]{2}[a-z]?$ ]] && [[ "$MCOW_COMMIT" =~ ^[0-9a-f]{40}$ ]] && [ "$MCOW_REPO" = https://github.com/mailcow/mailcow-dockerized ]; t $(( $? == 0 )) "Mailcow: fester Tag + voller Commit, Quelle = offizielles Repository"
 mcow_pins_ok; t $(( $? == 0 )) "mcow_pins_ok mit den eingetragenen Werten"
@@ -369,9 +370,9 @@ has "$OUT" 'WARN nginx-Konfiguration .* zurückgenommen' && ! hasf "$MCOW_NGINX_
 ( mcow_load; mcow_port_lines live ) | grep -qx 'SMTP_PORT 0.0.0.0:25' && ! ( mcow_load; mcow_port_lines live; mcow_port_lines parallel ) | grep -qE ' (\[|:::|[0-9]+$)'; t $(( $? == 0 )) "Port-Bindungen immer mit IPv4-Adresse (nie „alle Adressen“ inkl. IPv6)"
 
 # ---- Verdrahtung im Script + Doku
-grep -q '^    mailcow) cmd_mailcow ;;' "$SCRIPT" && grep -q 'if mcow_installed; then ( mcow_install )' "$SCRIPT" && grep -q 'if mcow_installed; then mcow_check; fi' "$SCRIPT"; t $(( $? == 0 )) "Befehl „mailcow“, „ghostnode update“ hält Mailcow aktuell, „ghostnode check“ prüft es"
-grep -q '^  mailcow \[status|install|update|sync|import|umschalten|zurueck|logs|remove\]' "$SCRIPT" && grep -q 'backup cloud mailcow secrets' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
-grep -q "MCOW_STAGE='live'" <(sed -n '/^def svc_wanted/,/^MAIL_COUNTS/p' "$SCRIPT"); t $(( $? == 0 )) "Agent: Postfix/rspamd gelten mit Mailcow als absichtlich aus"
+grep -q '^    mailcow) cmd_mailcow ;;' "$RSRC" && grep -q 'if mcow_installed; then ( mcow_install )' "$RSRC" && grep -q 'if mcow_installed; then mcow_check; fi' "$RSRC"; t $(( $? == 0 )) "Befehl „mailcow“, „ghostnode update“ hält Mailcow aktuell, „ghostnode check“ prüft es"
+grep -q '^  mailcow \[status|install|update|sync|import|umschalten|zurueck|logs|remove\]' "$RSRC" && root_grep -q 'backup cloud mailcow secrets'; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q "MCOW_STAGE='live'" <(sed -n '/^def svc_wanted/,/^MAIL_COUNTS/p' "$RSRC"); t $(( $? == 0 )) "Agent: Postfix/rspamd gelten mit Mailcow als absichtlich aus"
 RS="$HERE/../../server/ROOTSERVER.md"
 grep -q '^## Mailcow' "$RS" && grep -q 'ghostnode mailcow umschalten' "$RS" && grep -q 'ghostnode mailcow zurueck' "$RS" && grep -q '6 GB' "$RS" && grep -q 'GPL-3.0' "$RS" && grep -qF "$MCOW_VERSION" "$RS"; t $(( $? == 0 )) "ROOTSERVER.md: Abschnitt Mailcow (Stufen, Rückweg, RAM, Lizenz, Version)"
 
@@ -403,7 +404,7 @@ grep -q 'ghostnode-mailcow-theme' "$js" && [ -s "$ui/theme.css" ] && [ "$(sed -n
 rm -f "$bak"; ARGS=(theme aus); run cmd_mailcow
 [ -s "$js" ] && ! grep -q 'ghostnode-mailcow-theme' "$js" && grep -q 'SOGo-Vorgabe' "$js"; t $(( $? == 0 )) "Look aus ohne Sicherung: Mailcow-Vorgabe als leere Datei (Datei bleibt, sonst legt der Compose-Mount einen Ordner an)"
 ARGS=(theme kaputt); : > "$OUT"; run cmd_mailcow; t $(( $? != 0 )) "Look: unbekannter Unterbefehl → Abbruch mit Aufruf-Hinweis"
-grep -q '^        theme|look) mcow_theme_cmd' "$SCRIPT" && grep -q 'ghostnode mailcow theme \[an|aus|status\]' "$SCRIPT" && grep -q 'docs.mailcow.email → SOGo' "$SCRIPT"; t $(( $? == 0 )) "Look: Befehl verdrahtet, Quelle (Mailcow-Doku) im Block genannt"
+grep -q '^        theme|look) mcow_theme_cmd' "$RSRC" && grep -q 'ghostnode mailcow theme \[an|aus|status\]' "$RSRC" && root_grep -q 'docs.mailcow.email → SOGo'; t $(( $? == 0 )) "Look: Befehl verdrahtet, Quelle (Mailcow-Doku) im Block genannt"
 [ ! -e "$MCOW_DIR/docker-compose.yml.gn-tmp" ] && ! ls "$MCOW_DIR"/data/conf/sogo/*.gn-tmp >/dev/null 2>&1; t $(( $? == 0 )) "Look: keine Temp-Reste"
 # ---- Profilbilder im Webmail (nginx-Ersatz der Gravatar-Adresse, /gn-avatar/ → Webseite, SOGoGravatarEnabled in sogo.conf)
 f=$MCOW_NGINX_DIR/sites-available/ghostnode-mailcow.conf
@@ -426,7 +427,7 @@ printf '{\n    SOGoGravatarEnabled = NO;\n    SOGoMailAuxiliaryUserAccountsEnabl
 printf '{\n    SOGoLanguage = English;\n}\n' > "$sg"; cks=$(cksum < "$sg"); : > "$OUT"; ( mcow_avatar_files an ) >> "$OUT" 2>&1
 [ "$?" != 0 ] && [ "$cks" = "$(cksum < "$sg")" ] && has "$OUT" 'WARN SOGo-Profilbilder: Ankerzeile'; t $(( $? == 0 )) "Avatare: Ankerzeile fehlt (neue Mailcow-Version) → Warnung, Datei unverändert"
 [ ! -e "$sg.gn-tmp" ]; t $(( $? == 0 )) "Avatare: keine Temp-Reste"
-grep -q '^        avatar|avatare|profilbilder) mcow_avatar_cmd' "$SCRIPT" && grep -q 'ghostnode mailcow avatar \[an|aus|status\]' "$SCRIPT" && grep -q 'checkout --quiet -- data/conf/sogo/sogo.conf' "$SCRIPT" && grep -q 'Alinto/sogo' "$SCRIPT"; t $(( $? == 0 )) "Avatare: Befehl verdrahtet, sogo.conf vor dem Tag-Wechsel zurückgesetzt, SOGo-Quelle genannt"
+grep -q '^        avatar|avatare|profilbilder) mcow_avatar_cmd' "$RSRC" && grep -q 'ghostnode mailcow avatar \[an|aus|status\]' "$RSRC" && root_grep -q 'checkout --quiet -- data/conf/sogo/sogo.conf' && root_grep -q 'Alinto/sogo'; t $(( $? == 0 )) "Avatare: Befehl verdrahtet, sogo.conf vor dem Tag-Wechsel zurückgesetzt, SOGo-Quelle genannt"
 ARGS=(avatar kaputt); : > "$OUT"; run cmd_mailcow; t $(( $? != 0 )) "Avatare: unbekannter Unterbefehl → Abbruch"
 # Kontrast (Text ≥ 4,5:1) – Werte kommen aus den Dateien selbst
 python3 -I - "$HERE/../../server/mailcow-theme" <<'PY'

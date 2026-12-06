@@ -7,22 +7,23 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); SVC_PID=''
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 trap '[ -n "$SVC_PID" ] && kill "$SVC_PID" 2>/dev/null; rm -rf "${T:?}"' EXIT
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 has() { grep -qE -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Block herauslösen, Umgebung nachbilden
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
 MCP_DIR=$T/opt/mcpvault; MCP_DATA=$T/var/mcp; MCP_SRC=$HERE/../../server/mcpvault; MCP_NGINX_DIR=$T/nginx; MCP_LE_LIVE=$T/le; mkdir -p "$T/opt"
 MCP_PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
 MCP_REPO=$T/remote.git
-eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^IG_GITHUB_HOSTKEYS=(/,/^)/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mcp/,/^# <<< gn-mcp/p' "$SCRIPT")"
+eval "$(root_func save_kv)"
+eval "$(sed -n '/^IG_GITHUB_HOSTKEYS=(/,/^)/p' "$RSRC")"
+eval "$(root_block mcp)"
 declare -F mcp_install mcp_update mcp_status mcp_token mcp_remove mcp_env_write mcp_deploykey mcp_nginx mcp_cert cmd_mcp >/dev/null; t $(( $? == 0 )) "gn-mcp-Block gefunden"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }
@@ -140,10 +141,10 @@ has "$E" "^MCPVAULT_PROTECTED=''\$" && has "$E" "^MCPVAULT_REPO='git@github\.com
 
 # ---- Befehl, Hilfe, Parser, Vervollständigung, Update-Haken; keine Firewall-Öffnung
 : > "$OUT"; ( ARGS=(quatsch); cmd_mcp ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode mcp'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
-grep -q '^    mcp) .*cmd_mcp ;;' "$SCRIPT" && grep -q '^  mcp \[status|install|update|token neu NAME \[--nur-lesen\]|token liste|token sperren ID|deploykey|remove\]' "$SCRIPT" \
-  && grep -q '\[ "$CMD" = mcp \] && continue' "$SCRIPT" && grep -q 'socialapi webcache mcp certs' "$SCRIPT"; t $(( $? == 0 )) "Befehl, Hilfe, Parser und Vervollständigung eingetragen"
-grep -q 'mcp_installed && { mcp_update || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update aktualisiert den MCP-Server (nur wenn eingerichtet)"
-! sed -n '/^# >>> gn-mcp/,/^# <<< gn-mcp/p' "$SCRIPT" | grep -v '^#' | grep -qE 'ufw|iptables|fw_|0\.0\.0\.0|push .*--force|push -f'; t $(( $? == 0 )) "keine Firewall-Änderung, kein force-push, kein 0.0.0.0"
+grep -q '^    mcp) .*cmd_mcp ;;' "$RSRC" && grep -q '^  mcp \[status|install|update|token neu NAME \[--nur-lesen\]|token liste|token sperren ID|deploykey|remove\]' "$RSRC" \
+  && grep -q '\[ "$CMD" = mcp \] && continue' "$RSRC" && root_grep -q 'socialapi webcache mcp certs'; t $(( $? == 0 )) "Befehl, Hilfe, Parser und Vervollständigung eingetragen"
+grep -q 'mcp_installed && { mcp_update || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update aktualisiert den MCP-Server (nur wenn eingerichtet)"
+! root_block mcp | grep -v '^#' | grep -qE 'ufw|iptables|fw_|0\.0\.0\.0|push .*--force|push -f'; t $(( $? == 0 )) "keine Firewall-Änderung, kein force-push, kein 0.0.0.0"
 
 echo "mcp_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -6,12 +6,13 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 no() { local f; for f in "$@"; do [ -e "$f" ] && { echo 0; return; }; done; echo 1; }   # 1 = keine der Dateien da
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Block
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
@@ -19,7 +20,7 @@ OUT=$T/out.log; : > "$OUT"
 ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; die() { echo "DIE $*" >> "$OUT"; return 1; }
 WANT="web"; want() { [[ " $WANT " == *" $1 "* ]]; }
 APP_USER=ghostnode; WEB_DIR=$T/web; mkdir -p "$WEB_DIR/tools"; : > "$WEB_DIR/tools/bans.php"; DOMAIN=gn.example
-eval "$(sed -n '/^# >>> gn-bann/,/^# <<< gn-bann/p' "$SCRIPT")"
+eval "$(root_block bann)"
 declare -F bann_sync bann_cmd bann_py bann_web_tool bann_hooks_ok >/dev/null; t $(( $? == 0 )) "gn-bann-Block gefunden"
 BANN_LOG=$T/bann.log; BANN_LOCK=$T/bann.lock
 MSTDN_CONF=$CONF_DIR/mastodon.conf
@@ -76,12 +77,12 @@ reset; bann_sync full
 python3 -I -c 'import json,sys; f=json.load(open(sys.argv[1]))["failed"]; sys.exit(0 if f["5"].startswith("MANUELL:") and "von Hand" in f["5"] and f["7"].startswith("MANUELL:") and "gestartet" in f["7"] and not f["8"].startswith("MANUELL") else 1)' "$T/ack.json"
 t $(( $? == 0 )) "von Hand gesperrt / Löschung gestartet → „MANUELL:“, sonst allgemeiner Fehler"
 grep -q "schon von Hand gesperrt" "$BANN_LOG"; t $(( $? == 0 )) "Ausgabe der Hooks steht im Bann-Protokoll"
-grep -q 'ist schon von Hand gesperrt – unverändert' "$SCRIPT" && grep -q 'Löschung von #\$sub war schon gestartet' "$SCRIPT"; t $(( $? == 0 )) "Erkennung passt zu den Meldungen des Mastodon-Blocks"
+root_grep -q 'ist schon von Hand gesperrt – unverändert' && root_grep -q 'Löschung von #\$sub war schon gestartet'; t $(( $? == 0 )) "Erkennung passt zu den Meldungen des Mastodon-Blocks"
 hooks
 # Hooks des Mastodon-Blocks wie gebaut: 3. Argument = Löschdatum, erneutes Sperren aktualisiert nur das Datum, Löschung macht der Mastodon-Block
-grep -q '^mstdn_account_suspend() {' "$SCRIPT" && grep -q '^mstdn_account_unsuspend() {' "$SCRIPT" && grep -q '^mstdn_account_delete_due() {' "$SCRIPT"; t $(( $? == 0 )) "Mastodon-Block: suspend/unsuspend/delete_due vorhanden"
-grep -q 'a.suspend!(origin: :local) unless a.suspended?' "$SCRIPT" && grep -q 's\[a\[1\]\] = {"since": int(a\[2\]), "delete_after": a\[3\]' "$SCRIPT"; t $(( $? == 0 )) "erneutes Sperren: nur Datum aktualisiert (kein zweites suspend!)"
-sed -n '/^# >>> gn-bann/,/^# <<< gn-bann/p' "$SCRIPT" | grep -v '^#' | grep -q 'mstdn_account_delete\b'; t $(( $? != 0 )) "gn-bann löscht nie selbst"
+root_grep -q '^mstdn_account_suspend() {' && root_grep -q '^mstdn_account_unsuspend() {' && root_grep -q '^mstdn_account_delete_due() {'; t $(( $? == 0 )) "Mastodon-Block: suspend/unsuspend/delete_due vorhanden"
+root_grep -q 'a.suspend!(origin: :local) unless a.suspended?' && root_grep -q 's\[a\[1\]\] = {"since": int(a\[2\]), "delete_after": a\[3\]'; t $(( $? == 0 )) "erneutes Sperren: nur Datum aktualisiert (kein zweites suspend!)"
+root_block bann | grep -v '^#' | grep -q 'mstdn_account_delete\b'; t $(( $? != 0 )) "gn-bann löscht nie selbst"
 
 # ---- ungültige Antworten
 for bad in '{"v":2,"jobs":[]}' '{"v":1,"jobs":[{"id":1,"action":"suspend","sub":"1; rm -rf /","reason":"x","delete":"nie"}]}' \
@@ -96,10 +97,10 @@ echo '{"v":1,"jobs":[]}' > "$T/export.json"; reset; bann_sync auto; rc=$?; t $((
 # ---- Befehl, Agent, Hilfe
 st=$(bann_cmd status); echo "$st" | grep -q "2 aktiv · 3 Mastodon-Aufträge offen · Löschfrist 30 Tage"; t $(( $? == 0 )) "ghostnode bann status"
 echo "$st" | grep -q "Hooks vorhanden"; t $(( $? == 0 )) "status: Hooks vorhanden"
-grep -q "bann|banne) bann_cmd" "$SCRIPT"; t $(( $? == 0 )) "Befehl „ghostnode bann“ im Verteiler"
-grep -q "bann \[status|sync\]" "$SCRIPT"; t $(( $? == 0 )) "Hilfe-Text"
-grep -q "\['bash', ROOT_SCRIPT, 'bann', 'auto'\]" "$SCRIPT" && grep -q "    try: bann_tick()" "$SCRIPT"; t $(( $? == 0 )) "Agent: jede Minute „ghostnode bann auto“ (nur mit Mastodon)"
-grep -q "eval" <(sed -n '/^# >>> gn-bann/,/^# <<< gn-bann/p' "$SCRIPT" | grep -v '^#'); t $(( $? != 0 )) "kein eval im Block"
+grep -q "bann|banne) bann_cmd" "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode bann“ im Verteiler"
+grep -q "bann \[status|sync\]" "$RSRC"; t $(( $? == 0 )) "Hilfe-Text"
+root_grep -q "\['bash', ROOT_SCRIPT, 'bann', 'auto'\]" && root_grep -q "    try: bann_tick()"; t $(( $? == 0 )) "Agent: jede Minute „ghostnode bann auto“ (nur mit Mastodon)"
+grep -q "eval" <(root_block bann | grep -v '^#'); t $(( $? != 0 )) "kein eval im Block"
 
 echo "bann_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
