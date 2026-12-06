@@ -893,6 +893,45 @@ Vielen Dank!
 `pruefen`. 4) Weitere Domains (z. B. die Forum-Domain). 5) Die eigene Hauptdomain zuletzt. DNSSEC erst nach der Umstellung einschalten, dann DS beim
 Registrar eintragen; steht beim alten Anbieter ein DS, ihn **vor** der Umstellung löschen.
 
+## Externer Wächter (🛰 auf einem zweiten Server)
+Fällt der Hauptserver ganz aus, kann er selbst nichts mehr melden. Der Wächter läuft deshalb auf einem **zweiten** Server (z. B. dem kleinen
+Hetzner-Cloud-Server für ns2) und prüft den Hauptserver jede Minute **von außen**. Er braucht keine GhostNode-Installation, nur den Befehl `ghostnode`
+(den richtet `server/ghostnode-ns2.sh` ein; mit `--waechter=DOMAIN` nennt es am Ende den passenden Befehl).
+```
+ghostnode waechter einrichten --ziel=ghostnode-labs.dev --ip=IPv4-DES-HAUPTSERVERS   # fragt Discord-Webhook und ntfy UNSICHTBAR ab
+ghostnode waechter test                     # Testmeldung an jeden Meldeweg
+ghostnode waechter status                   # Tabelle: Prüfung, Zustand, seit, letzte Meldung; Meldewege ja/nein
+ghostnode waechter pruefen                  # alle Prüfungen jetzt (der Zeitplan ruft dasselbe mit --leise auf)
+ghostnode waechter check liste | check add NAME TYP ZIEL | check entfernen NAME
+ghostnode waechter kanal discord|ntfy       # Meldeweg (neu) eintragen      kanal entfernen discord|ntfy
+ghostnode waechter an | aus | entfernen [--ja]
+```
+- **Standard-Prüfungen** aus `--ziel=D`: `web` https://D/ · `status` https://D/status.php?format=json (gültige JSON; meldet die Seite einen Dienst
+  ≠ „up“, gibt es ⚠ „laut Status-Seite: …“ – so sind Bot, Mumble und Live abgedeckt, solange die Webseite läuft) · `dns-ns1` (SOA direkt an der
+  Hauptserver-IP, ohne Rekursion) · `dns-hetzner` (213.239.242.238 = ns1.first-ns.de) · `mail-smtp` mail.D:25 (Begrüßung 220) · `mail-imap` TLS
+  mail.D:993 · `hr` https://hr.D/ (jede HTTP-Antwort < 500 zählt). Jede kann mit `check entfernen` weg; `einrichten --standard` setzt sie neu
+  (eigene Prüfungen bleiben).
+- **Typen** für `check add`: `https` (2xx/3xx), `antwort` (jede Antwort < 500), `status`, `tcp` (host:port), `smtp` (host:port, 220), `tls`
+  (host:port, geprüfter Handshake), `dns` (IP des Nameservers). Bei https/tls warnt der Wächter, wenn das Zertifikat in < 14 Tagen abläuft.
+- **Regeln:** ausgefallen erst nach **2 Fehlschlägen hintereinander** (≈ 2 min) → eine Meldung „🔴 GhostNode: web ausgefallen (seit 12:04) –
+  HTTP 502“, Erinnerung alle 60 min, bei Rückkehr „🟢 GhostNode: web wieder erreichbar nach 7 min“. Warnungen (⚠ Zertifikat, Status-Seite,
+  DNS-Serial > 30 min verschieden) ebenfalls nach 2 Läufen, Erinnerung einmal am Tag. Schlägt **mehr als die Hälfte** gleichzeitig fehl und sind
+  auch 1.1.1.1 und 9.9.9.9 nicht erreichbar (nur Verbindungsaufbau), ist das **eigene Netz** gestört: keine Meldung, Zustände bleiben, nur
+  lokales Protokoll. Nicht zugestellte Meldungen schickt der nächste Lauf nach (bis 2 h alt, gekennzeichnet).
+- **Meldewege:** Discord-Webhook (Einbettung, `allowed_mentions` leer – nie @everyone) und/oder **ntfy** (Push aufs Handy mit der freien
+  ntfy-App; ntfy.sh oder selbst betrieben – Topic-Adresse `https://server/<langer-zufälliger-name>`, der Name wirkt wie ein Passwort; optional
+  Zugriffstoken). Priorität hoch beim Ausfall, normal bei Rückkehr.
+- **Geheimnisse** nur in `/etc/ghostnode/waechter.env` (0600, root), Eingabe nur unsichtbar; curl bekommt sie über eine 0600-Datei (`--config`),
+  nie als Argument (unsichtbar für `ps`), nie in `waechter.conf` (0640, nur Ziel/IP/Prüfungen), Protokoll oder Meldungen.
+- **Dienst:** `ghostnode-waechter.timer` (jede Minute) → `ghostnode-waechter.service` (oneshot, ≤ 55 s; je Prüfung ≤ 10 s, parallel mit
+  Obergrenze; `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, schreibbar nur `/var/lib/ghostnode-waechter` – 0700, eine
+  kleine Datei je Prüfung, atomar geschrieben, Protokoll `waechter.log`). Werkzeuge per apt nur wenn sie fehlen: curl, jq, openssl, knot-dnsutils.
+- **Hetzner Cloud:** neue Projekte dürfen ausgehend oft nicht auf Port 25. Zeigt `mail-smtp` dauerhaft ✖: Freischaltung beim Hetzner-Support
+  beantragen oder `check entfernen mail-smtp` + `check add mail-submission smtp mail.D:587`.
+- **Aktualisieren** auf dem Zweitserver: `git -C /opt/ghostnode-setup pull --ff-only` (danach wirkt der neue Stand beim nächsten Lauf;
+  `einrichten` erneut schreibt nur Dienst/Timer neu, Prüfungen und Meldewege bleiben).
+- `entfernen` stoppt Zeitplan und Dienst, löscht Meldewege und Zustand und behält eine Kopie der Einstellungen (`waechter.conf.bak-<Zeit>`, 0600).
+
 ## Befehl „ghostnode“
 
 Nach `install` oder `update` gibt es den Befehl `ghostnode` (Link auf dieses Script, mit Tab-Vervollständigung). Einmalig von Hand anlegen: `bash /root/ghostenode/server/ghostnode-root.sh cli`. Übersicht: `ghostnode help`.

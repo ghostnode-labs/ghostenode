@@ -318,7 +318,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen bot check bann bericht crons backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet waechter" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen bot check bann bericht crons backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns waechter usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = dns ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -16671,7 +16671,8 @@ wa_deliver() {   # wa_deliver JETZT [ZEILE…] – neue Meldungen + nicht zugest
     txt=$(for l in "${lines[@]}"; do t=${l%%$'\t'*}; l=${l#*$'\t'}; if [ "$t" != "$now" ]; then printf '%s (gemeldet verspätet, Stand %s)\n' "$l" "$(wa_hhmm "$t")"; else printf '%s\n' "$l"; fi; done)
     if wa_send "$(printf '%s\n' "$txt" | wa_level)" "$txt"; then rm -f "$q"; return 0; fi
     tmp=$(mktemp "$WA_STATE/.offen.XXXXXX") || return 1
-    printf '%s\n' "${lines[@]: -30}" > "$tmp" && mv -f "$tmp" "$q"
+    l=$(( ${#lines[@]} > 30 ? ${#lines[@]} - 30 : 0 ))   # höchstens die letzten 30 Zeilen
+    printf '%s\n' "${lines[@]:l}" > "$tmp" && mv -f "$tmp" "$q"
     wa_log "Meldung nicht zugestellt – wird im nächsten Lauf erneut versucht"
     return 1
 }
@@ -16918,7 +16919,7 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 EOF
     cat > "$WA_UNIT_DIR/$WA_UNIT.timer.tmp" <<EOF
 # erzeugt von ghostnode-root.sh (ghostnode waechter einrichten)

@@ -16,6 +16,7 @@ Hier steht, was die Webseite von außen übernimmt: Quelle, Lizenz, Stand. Eigen
 | Was | Wo | Quelle | Lizenz | Stand |
 |---|---|---|---|---|
 | Knot DNS (`knot`, `knot-dnsutils`, `knot-dnssecutils`) – autoritativer Nameserver für `ghostnode dns` (ns1/ns2) | `server/ghostnode-root.sh`, Block „gn-dns“ (nur aufgerufen, nicht mitgeliefert) | Paketquellen von Debian/Ubuntu (CZ.NIC, [knot-dns.cz](https://www.knot-dns.cz/)) | GPL-3.0-or-later – eigenständiges Programm, nur über seine Befehle/Konfiguration benutzt | 2026-12-05 (Ubuntu 24.04: 3.3.4) |
+| jq, curl, openssl, kdig (`knot-dnsutils`) – Prüfungen und Meldungen des externen Wächters `ghostnode waechter` | `server/ghostnode-root.sh`, Block „gn-waechter“ (nur aufgerufen, nicht mitgeliefert) | Paketquellen von Debian/Ubuntu | jq: MIT · curl: curl-Lizenz (MIT-artig) · OpenSSL: Apache-2.0 · Knot: GPL-3.0-or-later – eigenständige Programme | 2026-12-06 |
 
 ## Nur gelesen (keine Abhängigkeit, kein übernommener Code)
 | Was | Wofür | Quelle | Lizenz |
@@ -23,6 +24,7 @@ Hier steht, was die Webseite von außen übernimmt: Quelle, Lizenz, Stand. Eigen
 | Python-Bibliothek „redgifs“ von scrazzz, v2.4.0 | Wege und Sortierungen der RedGIFs-API (Social API, `server/socialapi/lib/providers/redgifs.js`) | [github.com/scrazzz/redgifs](https://github.com/scrazzz/redgifs), [redgifs.readthedocs.io](https://redgifs.readthedocs.io/en/stable/) | MIT |
 | API-Beschreibung von RedGIFs | vorläufiger Schlüssel (`/v2/auth/temporary`) | [github.com/Redgifs/api](https://github.com/Redgifs/api) (Wiki) | – (Dokumentation) |
 | FxEmbed / FxTwitter-API | Wege und Antwortform von `api.fxtwitter.com` (`server/socialapi/lib/providers/fxtwitter.js`) | [github.com/FxEmbed/FxEmbed](https://github.com/FxEmbed/FxEmbed), docs.fxembed.com | MIT |
+| ntfy-Dokumentation (docs.ntfy.sh/publish) und Discord „Execute Webhook“ | Schnittstellen der Meldewege des Wächters (Block „gn-waechter“; ntfy-Dienst/App selbst: Apache-2.0/GPL-2.0, wird nur über HTTPS benutzt) | [docs.ntfy.sh](https://docs.ntfy.sh/publish/), [discord.com/developers/docs](https://discord.com/developers/docs/resources/webhook) | – (Dokumentation) |
 
 ## Pflege von hls.js
 - Neue Version nur als eigener Ordner `assets/vendor/hls.js-<version>/` (Datei unverändert aus npm bzw. cdnjs, SHA-512 beider Quellen vergleichen,
