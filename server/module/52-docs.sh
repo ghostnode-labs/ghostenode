@@ -2,6 +2,17 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-docs: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
+# Dokumente (optional – „ghostnode docs install“): CryptPad (AGPL-3.0-or-later) aus dem offiziellen Git-Repository github.com/cryptpad/cryptpad,
+# fest mit Tag UND vollem Commit (Stand 2026-12-06: neueste stabile 2026.10.2 vom 2026-11-30, Sicherheitsupdate; npm-Abhängigkeiten über
+# „npm ci“ mit den Prüfsummen aus package-lock.json). Dazu das offizielle SSO-Plugin github.com/cryptpad/sso (AGPL-3.0-or-later) 1.0.0 –
+# laut Upgrade-Hinweisen von CryptPad 2026.10.0 die Version für den neuen Server. Neue Version: Tag aus
+# „git ls-remote --tags https://github.com/cryptpad/cryptpad“ (Form JJJJ.M.N), CHANGELOG.md lesen (Upgrade-Hinweise, Plugin-Version),
+# Commit des Tags hier eintragen, dann „ghostnode update“ (Backup vorher). Ohne gültige Werte (z. B. „TODO“) verweigert das Script die Installation.
+DOCS_VERSION=2026.10.2
+DOCS_COMMIT=f48b74b81d5b43aa396c6a0d6bee008e0985fb2a
+DOCS_SSO_VERSION=1.0.0
+DOCS_SSO_COMMIT=c149256066f6684dfc0fef701d4096d6ef7bbd9c
+
 # >>> gn-docs (📝 Dokumente: CryptPad auf docs.<domain> mit „Mit GhostNode anmelden“ – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/docs_root_test.sh)
 # Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): docs.cryptpad.org (admin_guide/installation) sowie im offiziellen Repository
 # github.com/cryptpad/cryptpad, Tag 2026.10.2: config/README.md, config/config.example.js, config/infra.example.js, lib/load-config.js,

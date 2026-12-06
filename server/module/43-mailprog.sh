@@ -2,6 +2,17 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-mailprog: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
+# ---------------------------------------------------------------- Roundcube (Webmailer, „ghostnode mail webmail an“ – Block gn-mailprog)
+# Feste Version + Prüfsumme + Fingerabdruck des Release-Schlüssels stehen HIER (Lizenz: GPL-3.0-or-later, eigenständiges Programm, unverändert).
+# Quelle: das „complete“-Archiv der neuesten stabilen Veröffentlichung auf https://github.com/roundcube/roundcubemail/releases (mit .asc-Signatur).
+# Neue Version: RC_VERSION und RC_SHA256 ändern (Prüfsumme von roundcube.net/download bzw. der Release-Seite; Signatur mit gpg geprüft).
+RC_VERSION=1.7.7
+RC_SHA256=cc9358a27cda7b3e62c4b6758897bc0f132fe58420d02b2e842be7e10a1dd3fb
+RC_GPG_FPR=F3E4C04BB3DB5D4215C45F7F5AB2BAA141C4F7D5    # „Roundcube Developers <devs@roundcube.net>“ – Hauptschlüssel (signiert wird mit einem Unterschlüssel davon)
+RC_URL=${RC_URL:-https://github.com/roundcube/roundcubemail/releases/download}
+RC_KEY_URL=${RC_KEY_URL:-https://roundcube.net/download/pubkey.asc}
+RC_KEY_URL2=${RC_KEY_URL2:-https://keys.openpgp.org/vks/v1/by-fingerprint/$RC_GPG_FPR}   # Ausweich-Quelle; es zählt allein der Fingerabdruck oben
+
 # >>> gn-mailprog (9.6: Mail-Programme IMAP/POP3/SMTP + Webmailer Roundcube – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/mailprog_root_test.sh)
 # „ghostnode mail programme an“ (braucht „ghostnode mail an“ + Zertifikat für mail.<domain>):
 #   • Dovecot (Debian-Pakete, MIT/LGPL-2.1): IMAP 993 + POP3 995 nur mit TLS, Maildir unter /var/vmail/u<ID> (Benutzer vmail), Filter (Sieve,
