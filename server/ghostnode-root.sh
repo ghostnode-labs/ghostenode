@@ -323,7 +323,7 @@ _ghostnode() {
             zone|domain) COMPREPLY=($(compgen -W "liste add remove" -- "$cur")) ;;
             eintrag) COMPREPLY=($(compgen -W "liste add del aendern" -- "$cur")) ;;
             dnssec) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;;
-            sekundaer) COMPREPLY=($(compgen -W "kopplung verbinden einrichten zonen-sync extern" -- "$cur")) ;;
+            sekundaer) COMPREPLY=($(compgen -W "vorbereiten kopplung verbinden einrichten zonen-sync extern" -- "$cur")) ;;
         esac
     elif [ "${COMP_WORDS[1]:-}" = dns ] && [ "${COMP_WORDS[2]:-}" = sekundaer ] && [ "$prev" = extern ] && [ "$COMP_CWORD" -eq 4 ]; then
         COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur"))
@@ -15797,7 +15797,15 @@ dns_pair_ssh() {   # ghostnode dns sekundaer verbinden root@HOST – über den v
     dns_need_primary
     dns_ssh_target_ok "$h" || die "Aufruf: ghostnode dns sekundaer verbinden root@HOST"
     dns_key_ok || die "Kein TSIG-Schlüssel – zuerst: ghostnode dns install"
-    [ -n "$DNS_PEER_IP" ] || die "IP des Sekundär-Servers fehlt – zuerst: ghostnode dns install --sekundaer-ip=IP"
+    # IP noch nicht bekannt und Ziel ist eine IPv4-Adresse: als ns2-Adresse übernehmen (optional --ip6=), Knot-Freigabe neu schreiben
+    local hip=${h#*@} v6 peer_new=0
+    if [ -z "$DNS_PEER_IP" ] && dns_ip4_ok "$hip"; then
+        DNS_PEER_IP=$hip; peer_new=1
+        if v6=$(dns_opt --ip6); then dns_ip6_ok "$v6" || die "--ip6: keine IPv6-Adresse"; DNS_PEER_IP6=$v6; fi
+        dns_save; dns_write_conf || die "$DNS_WHY"
+        ok "ns2-Adresse übernommen: $DNS_PEER_IP${DNS_PEER_IP6:+, $DNS_PEER_IP6}"
+    fi
+    [ -n "$DNS_PEER_IP" ] || die "IP des Sekundär-Servers fehlt – Aufruf mit IP: ghostnode dns sekundaer verbinden root@IPv4 [--ip6=IPv6] (oder: ghostnode dns install --sekundaer-ip=IP)"
     dns_ssh "$h" 'command -v ghostnode' </dev/null >/dev/null 2>&1 || die "Auf $h gibt es den Befehl „ghostnode“ nicht (oder keine SSH-Anmeldung mit Schlüssel). Dort einmal: git clone https://github.com/ghostnode-labs/ghostenode.git /opt/ghostnode-setup && bash /opt/ghostnode-setup/server/ghostnode-root.sh cli"
     step "Sekundär-Server $h koppeln"
     out=$(dns_pair_text | dns_ssh "$h" 'umask 077; f=$(mktemp /root/.ghostnode-dns-kopplung.XXXXXX) && cat > "$f" && ghostnode dns sekundaer einrichten --datei="$f" --leise; rc=$?; rm -f "$f"; exit $rc' 2>&1) \
@@ -15805,6 +15813,35 @@ dns_pair_ssh() {   # ghostnode dns sekundaer verbinden root@HOST – über den v
     printf '%s\n' "$out" | tail -6 | sed 's/^/    /'
     DNS_PEER_SSH=$h; dns_save
     ok "ns2 auf $h eingerichtet – neue/entfernte Zonen werden ab jetzt automatisch dorthin gemeldet"
+    if [ "$peer_new" = 1 ]; then   # ns2 jetzt im NS-Satz jeder Zone (+ Glue-Adresse) – Serial +1, NOTIFY an alle
+        local z fail=""
+        while read -r z; do [ -n "$z" ] || continue; dns_commit "$z" "$(dns_rr_file "$z")" || fail="$fail $z"; done < <(dns_zones)
+        [ -z "$fail" ] && ok "NS-Satz jetzt: $(dns_ns_set | paste -sd' ' -)" || warn "Zonen nicht neu geschrieben:$fail – ${DNS_WHY:-siehe oben}"
+    fi
+    echo "  Beim Registrar: Glue ${DNS_NS2} → ${DNS_PEER_IP}${DNS_PEER_IP6:+ (+ $DNS_PEER_IP6)} anlegen und ${DNS_NS2} als weiteren Nameserver eintragen; dann: ghostnode dns pruefen DOMAIN"
+}
+dns_ns2_prepare() {   # ghostnode dns sekundaer vorbereiten IPv4 [--ip6=IPv6] – fertigen Aufruf für einen frischen Zweitserver ausgeben
+    local ip=${1:-} v6="" k kf=${DNS_SSH_KEYFILE:-/root/.ssh/id_ed25519}
+    dns_need_primary
+    dns_ip4_ok "$ip" || die "Aufruf: ghostnode dns sekundaer vorbereiten IPv4-DES-ZWEITSERVERS [--ip6=IPv6]"
+    [ "$ip" != "$DNS_IP4" ] || die "$ip ist dieser Server selbst – gemeint ist die IP des ZWEITEN Servers."
+    if v6=$(dns_opt --ip6); then dns_ip6_ok "$v6" || die "--ip6: keine IPv6-Adresse"; fi
+    if [ ! -f "$kf.pub" ]; then
+        install -d -m 700 "$(dirname "$kf")"
+        [ -e "$kf" ] && die "$kf liegt ohne $kf.pub vor – bitte prüfen (nichts überschrieben)."
+        ssh-keygen -q -t ed25519 -N '' -C "ghostnode-ns1@$(hostname -s 2>/dev/null || echo server)" -f "$kf" || die "SSH-Schlüssel ließ sich nicht erzeugen."
+        ok "SSH-Schlüssel für die Kopplung erzeugt: $kf.pub"
+    fi
+    k=$(awk '{print $1" "$2" "$3}' "$kf.pub" | sed 's/ *$//')
+    step "Zweitserver $ip als ns2 vorbereiten"
+    echo "  1. Auf dem ZWEITSERVER ($ip) als root – Konsole des Anbieters oder ssh root@$ip:"
+    echo
+    printf "     curl -fsSL https://raw.githubusercontent.com/ghostnode-labs/ghostenode/main/server/ghostnode-ns2.sh -o /root/ghostnode-ns2.sh && bash /root/ghostnode-ns2.sh --primaer=%s --schluessel='%s'\n" "$DNS_IP4" "$k"
+    echo
+    echo "  2. Danach HIER:"
+    printf '     ghostnode dns sekundaer verbinden root@%s%s\n' "$ip" "${v6:+ --ip6=$v6}"
+    echo "  3. Beim Registrar Glue ${DNS_NS2:-ns2} → $ip${v6:+ (+ $v6)} anlegen, ${DNS_NS2:-ns2} als Nameserver eintragen, dann: ghostnode dns pruefen DOMAIN"
+    echo "  (Der Schlüssel oben ist nur der öffentliche Teil – er gilt auf dem Zweitserver nur für Anmeldungen von $DNS_IP4.)"
 }
 dns_push_zones() {   # nach domain add/remove: Zonenliste an den Sekundär-Server (nur, wenn mit „verbinden“ gekoppelt)
     [ "${DNS_ROLE:-}" = primaer ] && [ -n "${DNS_PEER_SSH:-}" ] || return 0
@@ -16244,6 +16281,7 @@ cmd_dns() {   # ghostnode dns …
             case "${pos[1]:-}" in
                 kopplung|pairing) dns_pair_file ;;
                 verbinden|connect) dns_pair_ssh "${pos[2]:-}" ;;
+                vorbereiten|prepare) dns_ns2_prepare "${pos[2]:-}" ;;
                 einrichten|setup) dns_secondary_setup ;;
                 zonen-sync|sync) if dns_load && [ "$DNS_ROLE" = primaer ]; then dns_push_zones || exit 1; else dns_secondary_sync; fi ;;
                 extern|external)
@@ -16253,7 +16291,7 @@ cmd_dns() {   # ghostnode dns …
                         liste|list) dns_ext_list ;;
                         *) die "Aufruf: ghostnode dns sekundaer extern add NAME --ip=IP[,IP] [--transfer-ip=IP[,IP]] [--tsig|--ohne-tsig] | entfernen NAME | liste" ;;
                     esac ;;
-                *) die "Aufruf: ghostnode dns sekundaer kopplung | verbinden root@HOST | einrichten --datei=DATEI | zonen-sync | extern add|entfernen|liste" ;;
+                *) die "Aufruf: ghostnode dns sekundaer vorbereiten IPv4 [--ip6=] | kopplung | verbinden root@HOST [--ip6=] | einrichten --datei=DATEI | zonen-sync | extern add|entfernen|liste" ;;
             esac ;;
         pruefen|prüfen|check) dns_check "$(printf '%s' "${pos[1]:-}" | tr 'A-Z' 'a-z')"; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
         export) dns_export ;;

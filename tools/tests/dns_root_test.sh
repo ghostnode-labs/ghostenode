@@ -445,6 +445,40 @@ sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$SCRIPT" | grep -q "'dns_ext_add', 'dns_ext
 has "$T/agent.txt" '^BADALL True \[\]$' && has "$T/agent.txt" '^OTHER True$'; t $(( $? == 0 )) "Agent: ungültige/eingeschleuste DNS-Aufträge abgelehnt, andere Aufträge unberührt"
 grep -q "special = dns_action(act, arg) or special_action(act, arg)" "$SCRIPT" && grep -q "out\['dns'\] = dn" "$SCRIPT" && grep -q "try: dns_tick()" "$SCRIPT"; t $(( $? == 0 )) "Agent: Aufträge, Status (dns.json) und Export alle 10 Minuten eingehängt"
 
+cp -p "$DNS_CONF" "$T/dns.conf.vor-ns2"   # Stand sichern – die ns2-Tests arbeiten als Primär und stellen ihn danach wieder her
+# ---- Zweitserver ns2: „vorbereiten“ (fertiger Aufruf, nur öffentlicher Schlüssel) und „verbinden root@IP“ übernimmt die IP
+(
+    dns_load; DNS_ROLE=primaer; DNS_IP4=203.0.113.10; DNS_NS2=ns2.gn.example; dns_save
+    ARGS=(--ip6=2001:db8:7::1); DNS_SSH_KEYFILE=$T/sshk/id_ed25519
+    ssh-keygen() { echo "keygen $*" >> "$LOG"; local f; while [ $# -gt 0 ]; do [ "$1" = -f ] && f=$2; shift; done; echo "PRIVAT-PLATZHALTER" > "$f"; echo "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlatzhalterOeffentlich0123456789abcdefghijk ghostnode-ns1@test" > "$f.pub"; }
+    dns_ns2_prepare 198.51.100.7 > "$T/prep.out" 2>&1; echo "rc=$?" >> "$T/prep.out"
+    ( dns_ns2_prepare 203.0.113.10 ) > "$T/prep2.out" 2>&1; echo "rc=$?" >> "$T/prep2.out"
+    ( dns_ns2_prepare 1.2.3 ) > "$T/prep3.out" 2>&1; echo "rc=$?" >> "$T/prep3.out"
+)
+grep -q "bash /root/ghostnode-ns2.sh --primaer=203.0.113.10 --schluessel='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPlatzhalterOeffentlich0123456789abcdefghijk ghostnode-ns1@test'" "$T/prep.out" \
+  && grep -q 'raw.githubusercontent.com/ghostnode-labs/ghostenode/main/server/ghostnode-ns2.sh' "$T/prep.out" && grep -q 'ghostnode dns sekundaer verbinden root@198.51.100.7 --ip6=2001:db8:7::1' "$T/prep.out" && grep -q '^rc=0' "$T/prep.out"
+t $(( $? == 0 )) "ns2 vorbereiten: fertiger Aufruf mit Hauptserver-IP + öffentlichem Schlüssel, nächster Schritt mit --ip6"
+! grep -q 'PRIVAT-PLATZHALTER' "$T/prep.out"; t $(( $? == 0 )) "ns2 vorbereiten: privater Schlüssel nie auf dem Bildschirm"
+grep -q '^rc=1' "$T/prep2.out" && grep -q '^rc=1' "$T/prep3.out"; t $(( $? == 0 )) "ns2 vorbereiten: eigene IP / ungültige IP → Abbruch"
+[ -f "$HERE/../../server/ghostnode-ns2.sh" ]; t $(( $? == 0 )) "ns2-Installationsskript liegt im Repo (Pfad der ausgegebenen URL)"
+(
+    dns_load; DNS_ROLE=primaer; DNS_PEER_IP=""; DNS_PEER_IP6=""; DNS_PEER_SSH=""; dns_save; ARGS=(--ip6=2001:db8:7::1)
+    dns_ssh() { local a; for a in "$@"; do :; done; case "$a" in *"command -v ghostnode"*) return 0 ;; *) cat > /dev/null; echo "ns2 eingerichtet (Attrappe)"; return 0 ;; esac; }
+    dns_commit() { echo "commit $1 ns=$(dns_ns_set | paste -sd' ' -)" >> "$T/pair.commits"; return 0; }
+    dns_pair_ssh root@198.51.100.7 > "$T/pair.out" 2>&1; echo "rc=$?" >> "$T/pair.out"
+    dns_load; echo "$DNS_PEER_IP|$DNS_PEER_IP6|$DNS_PEER_SSH" > "$T/pair.state"
+)
+is "$(cat "$T/pair.state")" "198.51.100.7|2001:db8:7::1|root@198.51.100.7" "ns2 verbinden root@IP: IP (+ --ip6) übernommen und gespeichert"
+grep -q '^rc=0' "$T/pair.out" && grep -q 'Glue ns2.gn.example → 198.51.100.7' "$T/pair.out"; t $(( $? == 0 )) "ns2 verbinden: klappt, nennt Glue für den Registrar"
+[ -s "$T/pair.commits" ] && ! grep -qv 'ns=ns1.gn.example ns2.gn.example' "$T/pair.commits"; t $(( $? == 0 )) "ns2 verbinden: jede Zone neu geschrieben mit ns2 im NS-Satz"
+(
+    dns_load; DNS_ROLE=primaer; DNS_PEER_IP=""; dns_save; ARGS=()
+    dns_ssh() { return 0; }
+    ( dns_pair_ssh root@ns2.gn.example ) > "$T/pair2.out" 2>&1; echo "rc=$?" >> "$T/pair2.out"
+)
+grep -q '^rc=1' "$T/pair2.out" && grep -q 'verbinden root@IPv4' "$T/pair2.out"; t $(( $? == 0 )) "ns2 verbinden mit Hostnamen ohne bekannte IP → klare Meldung"
+cp -p "$T/dns.conf.vor-ns2" "$DNS_CONF"   # Ausgangsstand für die folgenden Tests
+
 # ---- Status, Hilfe, remove
 ans 198.51.100.20 gn.example SOA "gn.example. 3600 IN SOA ns1.gn.example. hostmaster.gn.example. 2026120503 3600 900 1209600 300"
 run status; grep -q 'Rolle: Primär (ns1)' "$T/screen.txt" && grep -q 'gn.example: Serial 2026120503 · ns2: 2026120503 ✔' "$T/screen.txt"; t $(( $? == 0 )) "status: Rolle, Serial ns1/ns2"
@@ -457,7 +491,7 @@ is "$(stat -c %a "$(ls "$DNS_DIR"/entfernt-*.tar.gz | head -1)")" "600" "Kopie b
 grep -q '^    dns|nameserver) cmd_dns ;;' "$SCRIPT" && grep -q 'case "$CMD" in dns|nameserver) continue ;; esac' "$SCRIPT" && grep -q 'if dns_installed; then ( dns_update ) || warn' "$SCRIPT" \
   && grep -q 'mastodon login dns usedb' "$SCRIPT" && grep -q '"53 DNS (Knot)"' "$SCRIPT" && grep -q "ufw allow 53 comment 'DNS (Knot)'" "$SCRIPT" && grep -q '^  dns \[status|install' "$SCRIPT"
 t $(( $? == 0 )) "Hauptskript: Befehl, Parser, Update, Vervollständigung, Firewall (geschützter Port), Hilfe"
-grep -q 'compgen -W "kopplung verbinden einrichten zonen-sync extern"' "$SCRIPT" && grep -q 'compgen -W "add entfernen liste"' "$SCRIPT" && grep -q 'compgen -W "--ip= --transfer-ip= --tsig --ohne-tsig"' "$SCRIPT" \
+grep -q 'compgen -W "vorbereiten kopplung verbinden einrichten zonen-sync extern"' "$SCRIPT" && grep -q 'compgen -W "add entfernen liste"' "$SCRIPT" && grep -q 'compgen -W "--ip= --transfer-ip= --tsig --ohne-tsig"' "$SCRIPT" \
   && grep -q 'Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“' "$SCRIPT"
 t $(( $? == 0 )) "Vervollständigung + Hilfe: sekundaer extern add|entfernen|liste"
 [ "$(grep -c 'dns_ext_secret' "$SCRIPT")" = 3 ]; t $(( $? == 0 )) "Schlüssel für externe Nameserver wird nur in dns_ext_export (Datei 0600) gelesen"
