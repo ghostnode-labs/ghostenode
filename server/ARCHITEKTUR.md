@@ -1,49 +1,52 @@
 # Architektur des Root-Skripts (`ghostnode`)
 
-Stand: Dezember 2026. Dieses Dokument beschreibt den heutigen Aufbau von
-`server/ghostnode-root.sh` und den geplanten modularen Aufbau. Was noch nicht
-umgesetzt ist, steht mit „geplant“. Zeilennummern beziehen sich auf den Stand
-dieses Commits und können sich ändern.
+Stand: Dezember 2026. Dieses Dokument beschreibt den Aufbau von
+`server/ghostnode-root.sh` (Einstieg), `server/lib/` (Kern) und `server/module/`.
+Was noch nicht umgesetzt ist, steht mit „geplant“. Zeilennummern in den
+Abschnitten 4 und 5 stammen aus dem früheren Einzelskript.
 
 ## 1. Ziel
 
 - Die zentrale CLI `ghostnode` bleibt erhalten. Einstieg bleibt
   `server/ghostnode-root.sh`.
-- Der heutige Monolith (rund 17.200 Zeilen, 31 Blöcke `# >>> gn-NAME` …
-  `# <<< gn-NAME`) wird in Dateien aufgeteilt, die per `source` geladen werden.
+- Der frühere Monolith (rund 17.200 Zeilen, Blöcke `# >>> gn-NAME` …
+  `# <<< gn-NAME`) ist in Dateien aufgeteilt, die per `source` geladen werden.
 - Ziel-Layout:
 
 | Pfad | Inhalt | Stand |
 |---|---|---|
-| `server/ghostnode-root.sh` | Einstieg: Ladereihenfolge, Argumente, Dispatch | heute vorhanden, wird schlanker |
-| `server/lib/00-env.sh` | Pfade, Konstanten, Farben (keine Nebenwirkungen) | geplant |
-| `server/lib/10-log.sh` | `ok`, `warn`, `die`, `step` | geplant |
-| `server/lib/20-conf.sh` | `load_conf` (Konfiguration als Daten lesen, siehe S2/S3) | geplant |
-| `server/lib/30-system.sh` | Systemerkennung, Pakete, Benutzer | geplant |
-| `server/lib/40-sicherheit.sh` | heutiger Block `gn-sec94` (Signaturprüfung, Update-Schlüssel) | 1:1 vorhanden als Block, Datei geplant |
-| `server/lib/50-netz.sh` | Netzwerk- und Firewall-Hilfen | geplant |
-| `server/lib/60-sperre.sh` | globale Sperre (S1) | geplant |
-| `server/module/<name>.sh` | die heutigen `gn-`-Blöcke, je ein Modul, 1:1 übernommen | geplant |
-| `server/libexec/` | Programme, die heute per Heredoc in `/usr/local/sbin` erzeugt werden (`ghostnode-agent`, `-backup`, `-cron`, `-watchdog`, `-docker-fw`, `-run`) | geplant |
-| `server/module/module.index` | Liste der Module mit Reihenfolge und Abhängigkeiten | geplant |
+| `server/ghostnode-root.sh` | Einstieg: Shebang/`set`, Lader (`gn_quelle_ok`, `gn_lib_ok`, `gn_modul_ok`), Hilfe-Text + Befehl `ghostnode` (Vervollständigung), Argumente, Root-/Systemprüfung, Dispatch | vorhanden (~720 Zeilen) |
+| `server/lib/10-konstanten.sh` | Pfade, Repositorys, feste Ports (nur Zuweisungen) | vorhanden |
+| `server/lib/20-ausgabe.sh` | Farben, `step`/`ok`/`warn`/`fail`/`die`, ERR-Trap `gn_err_trap` (S5), Zustand `zs_*` (S6) | vorhanden |
+| `server/lib/30-sperre.sh` | `want` (welche Teile laufen) und globale Sperre `gn_lock*` (S1) | vorhanden |
+| `server/lib/40-konfig.sh` | `rand`, `conf_source_ok` (S2), `load_conf`, `gn_secrets_unexport` (S3), `ask`, `save_kv`, `SECRET_VARS`/`CONF_VARS`, `ask_config`/`ask_secrets`, Voice-Schlüssel | vorhanden |
+| `server/lib/50-dienste.sh` | `svc`, `is_active`, `nosd_*`, `php_ver`, `public_ip`, `dns_ok`, `git_as` | vorhanden |
+| `server/lib/60-signatur.sh` | Signaturpflicht für Updates (`GN_ALLOW_UNSIGNED`, `ssh_key_only_session`) – braucht `signing_configured` aus Modul `02-sec94` | vorhanden |
+| `server/lib/70-umgebung.sh` | `detect_env`, `apply_role`, Ports, Pakete, Node.js mit festem Fingerabdruck (S4), Lizenz-Schlüssel der Webseite | vorhanden |
+| `server/module/NN-name.sh` | die `gn-`-Blöcke, je ein Modul, 1:1 übernommen (55 Module) | vorhanden |
+| `server/libexec/` | Programme, die nach `/usr/local/sbin` installiert werden (`ghostnode-agent`, `-backup`, `-cron`, `-watchdog`, `-docker-fw`, `-run`) | vorhanden |
+| `server/module.index` | Befehl → benötigte Module (Laden bei Bedarf) | bewusst nicht umgesetzt, siehe Abschnitt 9 |
 
-Die Nummern 00 bis 60 zeigen die Ladereihenfolge innerhalb von `lib/`.
+Die Nummern zeigen die Ladereihenfolge innerhalb von `lib/` bzw. `module/`. Der Kern wurde 1:1 aus dem Einstieg
+verschoben; jede `lib/`-Datei wird an genau der Stelle geladen, an der ihr Code vorher im Einstieg stand (Reihenfolge des
+Ladezeit-Codes unverändert, Beweis: `tools/root-fingerprint.sh`). Einzige Ausnahme im Kern: die Zeile `LAVALINK_PORT=…`
+steht jetzt am Ende von `module/10-bot.sh` – an derselben Stelle der Ladereihenfolge (direkt nach Modul 10).
 
 ## 2. Ladereihenfolge
 
-1. `lib/` ohne Nebenwirkungen: nur Funktionen und Konstanten.
-2. Argumente und Hilfe auswerten (`--help`, Befehlsliste). Heute: `case "$CMD"`
-   für Hilfe, Zeile 433.
-3. Befehle, die vor der Konfiguration laufen. Heute gilt das für `waechter`
-   und `watchdog` (Zeile 17064, vor `load_conf` in Zeile 17065). Die Zeile
-   zum Befehl `dns` steht dagegen nach `load_conf` (Zeile 17232), obwohl der
-   Kommentar dort sagt, „sekundaer …“ laufe auch ohne GhostNode-Installation.
-   Das ist zu prüfen (unsicher, ob der Kommentar stimmt).
-4. `load_conf` (Zeile 497) und Root-Prüfung (Zeile 487). Die Root-Prüfung steht
-   heute schon vor dem Laden der Konfiguration.
-5. Globale Sperre (geplant, S1).
-6. Module laden (`module/*.sh` in der Reihenfolge aus `module.index`).
-7. Befehl ausführen.
+Tatsächliche Reihenfolge (Einstieg `server/ghostnode-root.sh`, vollständige Liste: `server/ARCHITEKTUR-ladecode.txt`):
+
+1. `set -Eeuo pipefail`, `umask`, Lader (`GN_MOD_DIR`, `GN_LIB_DIR`, `gn_quelle_ok`).
+2. `lib/10-konstanten`, `lib/20-ausgabe` (ab hier ERR-Trap), `module/01-socialapi-quellen`.
+3. Hilfe (`show_help`, `install_cli`) und Ausstieg bei `help`; Argumente (`--warten=`, Optionen).
+4. `lib/30-sperre` (Funktionen, Sperre noch nicht geholt); Root- und Systemprüfung (bleibt im Einstieg).
+5. `lib/40-konfig`, `lib/50-dienste`, `module/02-sec94`, `lib/60-signatur`, `lib/70-umgebung`.
+6. `module/03` … `module/56` (alle Module, feste Reihenfolge = Dateiname).
+7. Abschnitt „Befehle“: `gn_lock` (S1), Wächter- und Windows-App-Befehle (vor `load_conf`), `load_conf`, `detect_env`,
+   `apply_role`, Dispatch `case "$CMD"`.
+
+Der Befehl `dns` steht nach `load_conf`, obwohl der Kommentar dort sagt, „sekundaer …“ laufe auch ohne
+GhostNode-Installation (unverändert offen, unsicher, ob der Kommentar stimmt).
 
 ## 3. Modul-Vertrag
 
@@ -59,8 +62,19 @@ Die Nummern 00 bis 60 zeigen die Ladereihenfolge innerhalb von `lib/`.
 
 ## 4. Sicherheitsregeln
 
-- Module und Programme werden nur aus dem signierten Git-Checkout geladen.
+- Kern (`lib/`), Module und Programme werden nur aus dem signierten Git-Checkout geladen.
   Besitzer ist `root`. Gruppe und Andere haben kein Schreibrecht.
+- Lader `gn_quelle_ok ORDNER DATEI` (gemeinsam für `gn_lib_ok` und `gn_modul_ok`): Datei fehlt → Abbruch. Als root:
+  Link, fremder Besitzer, für Andere oder eine fremde Gruppe beschreibbar (Datei oder Ordner) → Rechte korrigieren und
+  diesen Lauf abbrechen; nur für die Gruppe root beschreibbar → korrigieren, einmal je Ordner warnen, weiter. Jeder Ordner
+  wird einmal je Lauf geprüft. Besitzer/Gruppe/Rechte holt der Lader mit einem `stat` je Ordner (früher 3–4 Prozesse je
+  Datei); was dabei als „nur root schreibt“ gilt, kann bis zum Laden niemand außer root ändern. Übergeordnete Ordner
+  (`server/`, Checkout) prüft der Lader wie bisher nicht.
+- Installation und Updates bringen `lib/` genauso mit wie `module/`: `server/install.sh` und `server/ghostnode-ns2.sh`
+  klonen das ganze Repository, `ghostnode update` (Modul `11-selfupdate`, Signaturprüfung `02-sec94`) holt den ganzen
+  Checkout per Fast-Forward, `/usr/local/bin/ghostnode` ist eine Verknüpfung auf den Checkout (`readlink -f` →
+  `GN_MOD_DIR`/`GN_LIB_DIR`), `tools/selfhost-pack.sh` packt `server/` vollständig ein. Nirgends werden einzelne
+  Dateien des Root-Skripts kopiert.
 - Signierte Updates (Block `gn-sec94`, Zeilen 666 bis 763) bleiben
   unverändert. Die Prüfung nutzt `UPDATE_SIGNERS` (Zeile 669) und
   `signing_configured` (Zeile 678). Ohne Signaturschlüssel ist nur ein
@@ -95,10 +109,12 @@ S4 `NODESOURCE_FPR` + `nodesource_key_ok` · S5 `gn_err_trap` (Datei:Zeile + Fun
   sind.
 - Ladezeit-Prüfung: `tools/load-time-code.sh` listet alle Zeilen, die beim
   Laden ausgeführt werden. Ergebnis: `server/ARCHITEKTUR-ladecode.txt`.
-- Fingerabdruck: `tools/root-fingerprint.sh` (geplant, noch nicht vorhanden).
-  Er bildet eine Prüfsumme über alle Dateien des Skripts, damit unbemerkte
-  Änderungen auffallen.
-- Golden-Tests: Ausgabe einzelner Befehle gegen gespeicherte Referenzen (geplant).
+- Fingerabdruck: `tools/root-fingerprint.sh` lädt Einstieg + `lib/` + Module ohne Befehle auszuführen und bildet
+  Prüfsummen über `declare -f`/`declare -p`/`trap -p`. Laufzeit-Zustand des Laders (`GN_LADER`, `GN_LADER_UID`)
+  ist ausgenommen (Dateirechte des Checkouts, Reihenfolge hängt vom Pfad ab).
+- Golden-Tests: `tools/tests/golden_root_test.sh` (Hilfe, Tab-Vervollständigung, Fingerabdruck gegen
+  `tools/tests/golden/`).
+- Lader-Regeln für `lib/` und `module/`: `tools/tests/modul_root_test.sh`.
 - Root-Tests: `tools/tests/server_root_test.sh` (vorhanden; laut Projektregel
   mit `< /dev/null` ausführen).
 - PHP-Tests auf SQLite und MySQL/MariaDB (Website-Regel).
@@ -129,8 +145,30 @@ und deckt auch Änderungen ab, die Tests nicht erfassen.
 
 ## 8. Hinweise zur Ladecode-Liste
 
-- `server/ARCHITEKTUR-ladecode.txt` enthält 590 Zeilen mit Ladezeit-Code.
-  Die meisten stehen im Block `KERN`, also außerhalb der Blöcke.
-- Die Liste wird mit `tools/load-time-code.sh server/ghostnode-root.sh`
-  erzeugt. Die Erkennung ist einfach gehalten (siehe Kopf des Skripts).
-  Mehrzeilige Strings werden übersprungen und nur gezählt.
+- `server/ARCHITEKTUR-ladecode.txt` enthält 818 Zeilen mit Ladezeit-Code in echter Ladereihenfolge
+  (`DATEI:ZEILE`, Einstieg 311 Zeilen, davon die meisten im Dispatch; `lib/` und Module folgen an ihrer Ladestelle).
+- Die Liste wird mit `bash tools/load-time-code.sh > server/ARCHITEKTUR-ladecode.txt` erzeugt; das Werkzeug folgt den
+  Ladezeilen `gn_lib_ok`/`gn_modul_ok`. Die Erkennung ist einfach gehalten (siehe Kopf des Skripts).
+  Mehrzeilige Strings werden übersprungen und nur gezählt. Bei `module/40-speicher.sh` und `module/47-instagram.sh`
+  verliert sie den Klammerstand (verschachtelte Anführungszeichen in `$(…)`) und meldet das als WARNUNG – der Rest
+  dieser beiden Dateien fehlt in der Liste (Grenze des Werkzeugs, kein Fehler im Skript).
+
+## 9. Laden bei Bedarf (`module.index`) – bewusst nicht umgesetzt
+
+Messung (Dezember 2026, Container mit 4 Kernen, als root, Median aus 21 Läufen):
+
+| Lauf | vorher | nachher |
+|---|---|---|
+| `ghostnode help` (Kern + Modul 01) | 30 ms | 29 ms |
+| alles laden bis „Befehle“ (Einstieg gekürzt wie im Fingerabdruck) | 570 ms | 106 ms |
+| `ghostnode ui-katalog` (alles laden + Katalog) | 607 ms | 168 ms |
+
+Gemessen wurde außerdem: alles laden ohne Lader-Prüfung 82 ms, nur Parsen aller Module 106 ms. Die Startzeit lag also
+fast ganz im Lader (3–4 Prozesse je Datei: `id`, `stat`, `find`). Seit `gn_quelle_ok` einen `stat` je Ordner nutzt,
+kostet das Laden aller Module rund 75 ms mehr als `help`. Mehr könnte Laden bei Bedarf nicht sparen.
+
+Dem stehen Risiken gegenüber: 23 der 35 Module mit Ladezeit-Zuweisungen haben Werte, die andere Dateien nutzen;
+43 von 55 Modulen rufen Funktionen anderer Module (133 Verbindungen; `check` allein 9 Module). `install`, `update`,
+`check`, `bericht`, Cron, Agent und `ui-katalog` bräuchten ohnehin alles. Ein fehlender Eintrag im Index fiele erst
+zur Laufzeit auf („command not found“ mitten in einem Update). Entscheidung: kein `module.index`, alle Module werden
+immer geladen. Neu bewerten, wenn das Laden aller Module über ~300 ms steigt.

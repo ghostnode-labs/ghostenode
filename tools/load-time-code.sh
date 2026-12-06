@@ -7,8 +7,10 @@
 #
 # Aufruf:  tools/load-time-code.sh [Datei]
 #          Standard: server/ghostnode-root.sh
-# Ausgabe: Zeilen  NR<TAB>BLOCK<TAB>ART<TAB>Text
+# Ausgabe: Zeilen  DATEI:NR<TAB>BLOCK<TAB>ART<TAB>Text   (DATEI relativ zum Ordner des Einstiegs, z. B. lib/20-ausgabe.sh:12)
 #          danach Zusammenfassung mit Zeilen, die mit „#“ beginnen.
+#          Ladezeilen „gn_lib_ok NN-x.sh && . "$GN_LIB_DIR/NN-x.sh"“ bzw. „gn_modul_ok … "$GN_MOD_DIR/…"“ werden verfolgt: die geladene
+#          Datei (lib/ bzw. module/ neben dem Einstieg) wird an genau dieser Stelle ausgewertet – die Ausgabe folgt der echten Ladereihenfolge.
 #
 # Erkennung (bewusst einfach, keine vollständige Bash-Grammatik):
 #  - Funktionsbeginn: Zeile beginnt mit name() {  – endet, wenn die Klammertiefe
@@ -45,34 +47,46 @@ function scan(s,   i, n, ch) {
         i++
     }
 }
+# follow(rel): geladene Datei (lib/… bzw. module/…) an dieser Stelle auswerten; Zustand des Aufrufers sichern und danach wiederherstellen.
+function follow(rel,   path, l, n, s_hd, s_hdtab, s_qst, s_depth, s_infn, s_block, s_file) {
+    path = srvdir "/" rel
+    if ((getline l < path) < 0) { printf "# WARNUNG: geladene Datei fehlt: %s\n", rel; return }
+    s_hd = hd; s_hdtab = hdtab; s_qst = qst; s_depth = depth; s_infn = infn; s_block = block; s_file = curfile
+    hd = ""; hdtab = 0; qst = ""; depth = 0; infn = 0; block = "KERN"; curfile = rel
+    n = 1; proc(l, n)
+    while ((getline l < path) > 0) proc(l, ++n)
+    close(path)
+    if (depth != 0 || hd != "" || qst != "") printf "# WARNUNG: %s endet nicht sauber (Tiefe %d) – einfache Erkennung, z. B. verschachtelte Anführungszeichen in $(…); Rest der Datei evtl. nicht gelistet\n", rel, depth
+    hd = s_hd; hdtab = s_hdtab; qst = s_qst; depth = s_depth; infn = s_infn; block = s_block; curfile = s_file
+}
 BEGIN { depth = 0; infn = 0; hd = ""; hdtab = 0; block = "KERN"; total = 0; qst = ""; cont = 0 }
-{
-    line = $0
+{ proc($0, FNR) }
+function proc(line, nr,   t, b, o, k, c, kind, text, m) {
 
     # 1) Im Heredoc-Körper: nur auf das Abschluss-Wort achten.
     if (hd != "") {
         t = line
         if (hdtab) sub(/^\t+/, "", t)
         if (t == hd) hd = ""
-        next
+        return
     }
 
     # 2) Fortsetzung eines mehrzeiligen Strings: Argument, kein eigener Befehl.
     if (qst != "") {
         scan(line); cont++
-        next
+        return
     }
 
     # 3) Block-Marker (Kommentare, steuern aber den Blocknamen).
     if (line ~ /^# >>> gn-/) {
         b = line; sub(/^# >>> /, "", b); sub(/[ (:].*$/, "", b)
         block = b
-        next
+        return
     }
-    if (line ~ /^# <<< gn-/) { block = "KERN"; next }
+    if (line ~ /^# <<< gn-/) { block = "KERN"; return }
 
     # 4) Kommentar- und Leerzeilen.
-    if (line ~ /^[ \t]*#/ || line ~ /^[ \t]*$/) next
+    if (line ~ /^[ \t]*#/ || line ~ /^[ \t]*$/) return
 
     # 5) Klammern und Quote-Zustand dieser Zeile.
     scan(line)
@@ -107,9 +121,14 @@ BEGIN { depth = 0; infn = 0; hd = ""; hdtab = 0; block = "KERN"; total = 0; qst 
 
         text = line
         sub(/^[ \t]+/, "", text)
-        printf "%d\t%s\t%s\t%s\n", NR, block, kind, text
+        printf "%s:%d\t%s\t%s\t%s\n", curfile, nr, block, kind, text
         cnt[block]++
+        cntf[curfile]++
         total++
+        if (match(line, /^gn_(lib|modul)_ok [0-9]+-[a-z0-9-]+\.sh && \. "\$GN_(LIB|MOD)_DIR\//)) {
+            split(line, m, " ")
+            follow((line ~ /^gn_lib_ok/ ? "lib/" : "module/") m[2])
+        }
     }
 
     # 9) Heredoc-Start in dieser Zeile (nicht <<<, nur das erste Vorkommen).
@@ -130,8 +149,12 @@ END {
     fflush()
     for (b in cnt) printf "#   %-28s %d\n", b, cnt[b] | "sort -k3,3nr"
     close("sort -k3,3nr")
+    printf "# Anzahl je Datei (Datei, Zeilen):\n"
+    fflush()
+    for (f in cntf) printf "#   %-28s %d\n", f, cntf[f] | "sort -k3,3nr"
+    close("sort -k3,3nr")
 }
 AWK
 )
 
-awk "$prog" "$file"
+awk -v srvdir="$(cd "$(dirname "$file")" && pwd)" -v curfile="$(basename "$file")" "$prog" "$file"
