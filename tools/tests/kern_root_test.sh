@@ -19,7 +19,7 @@ hasnt() { if grep -qF -- "$2" "$1"; then t 0 "$3 (unerwartet: „$2“)"; else t
 
 # ---- S5: ERR-Trap zeigt Datei:Zeile + Funktion, nie den Befehl (der könnte ein Passwort enthalten)
 hasnt "$RSRC" 'BASH_COMMAND' "S5: \$BASH_COMMAND kommt im Root-Script nicht mehr vor"
-grep -q "^trap 'gn_err_trap \"\$LINENO\"' ERR\$" "$SCRIPT"; tz $? "S5: ERR-Trap ruft gn_err_trap mit der Zeile auf"
+grep -q "^trap 'gn_err_trap \"\$LINENO\"' ERR\$" "$RSRC"; tz $? "S5: ERR-Trap ruft gn_err_trap mit der Zeile auf"
 mkdir -p "$T/s5"
 printf '%s\n' 'modfn() { local pw=GEHEIM-s5-123; false "--password=$pw"; }' > "$T/s5/99-test.sh"
 { echo 'set -Eeuo pipefail'; echo 'c_err=; c_0='; root_func gn_err_trap; echo "trap 'gn_err_trap \"\$LINENO\"' ERR"
@@ -64,12 +64,12 @@ printf "DOMAIN='example.org'\ntouch %s\n" "$S2/ausgefuehrt" > "$CONF"; chmod 666
 chmod 600 "$CONF"; printf "DOMAIN='example.org'\n" > "$CONF"; printf "DB_PASS='x'\n" > "$SECRETS"; chmod 600 "$SECRETS"
 ( load_conf; [ "$DOMAIN" = example.org ] && [ "$DB_PASS" = x ] ) > /dev/null 2>&1; tz $? "S2: sichere Dateien werden wie bisher geladen"
 # jede Stelle, die eine Einstellungsdatei als Bash lädt, prüft sie vorher (Ausnahme: die erzeugten Programme in gn-cron – lesen selbst, laufen ohne diese Funktionen)
-grep -nE '(^|[;{(&|]\s*|then\s+|&&\s*)(\.|source)\s+"?\$' "$HERE/../../server/ghostnode-root.sh" "$HERE"/../../server/module/*.sh \
-    | grep -v 'GN_MOD_DIR' | grep -v 'conf_source_ok' | grep -vE '/(23-cron)\.sh:' | sed 's#^.*/server/##' > "$S2/ungeprueft" || true
+grep -nE '(^|[;{(&|]\s*|then\s+|&&\s*)(\.|source)\s+"?\$' "$HERE/../../server/ghostnode-root.sh" "$HERE"/../../server/lib/*.sh "$HERE"/../../server/module/*.sh \
+    | grep -v 'GN_MOD_DIR' | grep -v 'GN_LIB_DIR' | grep -v 'conf_source_ok' | grep -vE '/(23-cron)\.sh:' | sed 's#^.*/server/##' > "$S2/ungeprueft" || true
 [ ! -s "$S2/ungeprueft" ]; tz $? "S2: keine ungeprüfte Einstellungsdatei mehr: $(head -c 400 "$S2/ungeprueft")"
 
 # ---- S3: Geheimnisse aus secrets.env sind nach load_conf Shell-Variablen, aber NICHT in der Umgebung von Kindprozessen
-eval "$(awk '/^SECRET_VARS=\(/ {f=1} f {print} f && /\)$/ {exit}' "$SCRIPT")"
+eval "$(awk '/^SECRET_VARS=\(/ {f=1} f {print} f && /\)$/ {exit}' "$RSRC")"
 t $(( ${#SECRET_VARS[@]} > 30 )) "S3: Liste der Geheimnisse gelesen (${#SECRET_VARS[@]})"
 eval "$(root_func gn_secrets_unexport)"
 S3=$T/s3; CONF_DIR=$S3/etc; CONF=$CONF_DIR/setup.conf; SECRETS=$CONF_DIR/secrets.env; mkdir -p "$CONF_DIR"; chmod 750 "$CONF_DIR"
@@ -178,8 +178,8 @@ fi
 
 # ---- S4: NodeSource-Schlüssel nur mit festem Fingerabdruck (gpg --show-keys vor dem Einbauen; Abweichung → nichts geschrieben)
 S4=$T/s4; mkdir -p "$S4/g"; chmod 700 "$S4/g"
-[[ "$(grep -m1 '^NODESOURCE_FPR=' "$SCRIPT" | cut -d= -f2)" =~ ^[0-9A-F]{40}$ ]]; tz $? "S4: NODESOURCE_FPR ist ein Fingerabdruck (40 Hex)"
-grep -q '^NODESOURCE_FPR=6F71F525282841EEDAF851B42F59B5F99B1BE0B4$' "$SCRIPT"; tz $? "S4: Fingerabdruck des NodeSource-Hauptschlüssels eingetragen"
+[[ "$(grep -m1 '^NODESOURCE_FPR=' "$RSRC" | cut -d= -f2)" =~ ^[0-9A-F]{40}$ ]]; tz $? "S4: NODESOURCE_FPR ist ein Fingerabdruck (40 Hex)"
+grep -q '^NODESOURCE_FPR=6F71F525282841EEDAF851B42F59B5F99B1BE0B4$' "$RSRC"; tz $? "S4: Fingerabdruck des NodeSource-Hauptschlüssels eingetragen"
 hasnt "$RSRC" 'nodesource-repo.gpg.key | gpg' "S4: Schlüssel wird nicht mehr ungeprüft per Pipe eingebaut"
 if command -v gpg >/dev/null; then
     gk() { GNUPGHOME=$S4/g gpg --batch --no-tty --pinentry-mode loopback --passphrase '' "$@" >/dev/null 2>&1; }
@@ -213,7 +213,7 @@ S6=$T/s6; mkdir -p "$S6"
 {   echo 'set -Eeuo pipefail'
     echo 'c_b=; c_0=; c_warn=; WARNINGS=(); warn() { echo "WARN $*"; }; die() { echo "DIE $*" >&2; exit 1; }'
     echo "GN_ZS_DIR=$S6/zustand; GN_ZS_RUN=''"
-    grep -m1 '^step() {' "$SCRIPT"
+    grep -m1 '^step() {' "$RSRC"
     for f in zs_open zs_start zs_step zs_ok zs_exit zs_text zs_hinweis; do root_func "$f"; done
     cat <<'EOH'
 LAUF=$1; MODE=$2

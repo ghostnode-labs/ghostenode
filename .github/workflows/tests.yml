@@ -31,10 +31,10 @@ jobs:
           # knot startet als Dienst – im Test nicht gewünscht
           sudo systemctl disable --now knot 2>/dev/null || true
       - name: Syntax (bash -n)
-        run: bash -n server/ghostnode-root.sh server/module/*.sh
+        run: for f in server/ghostnode-root.sh server/lib/*.sh server/module/*.sh; do bash -n "$f" || exit 1; done
       - name: shellcheck (nur Fehler)
         run: |
-          files=(server/ghostnode-root.sh server/module/*.sh)
+          files=(server/ghostnode-root.sh server/lib/*.sh server/module/*.sh)
           # server/libexec/ kann später dazukommen
           if compgen -G 'server/libexec/*.sh' > /dev/null; then files+=(server/libexec/*.sh); fi
           shellcheck -S error "${files[@]}"

@@ -1,0 +1,69 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# GhostNode – Kern 30-sperre: want (welche Teile laufen) und globale Sperre (S1, gn_lock*).
+# Geladen von server/ghostnode-root.sh an fester Stelle (gn_lib_ok, gleiche Prüfung wie Module); Inhalt 1:1 aus dem Einstieg.
+
+want() {   # want <teil> → läuft dieser Teil?
+    local p=$1
+    [[ ",$SKIP," == *",$p,"* ]] && return 1
+    [ -z "$ONLY" ] && return 0
+    [[ ",$ONLY," == *",$p,"* ]]
+}
+
+# ---------------------------------------------------------------- globale Sperre (S1)
+# Befehle, die etwas verändern, laufen nie gleichzeitig: flock auf $GN_LOCK_FILE (fd 200), frei beim Ende des Prozesses.
+# Ein zweiter Lauf wartet bis zu GN_LOCK_WAIT Sekunden (--warten=SEK, Standard 600) und bricht dann mit Code 75 ab („läuft schon“).
+# Selbst-Update (exec) und Aufrufe aus einem gesperrten Lauf erben fd 200 und damit die Sperre – kein Warten auf sich selbst.
+GN_LOCK_FILE=${GN_LOCK_FILE:-/run/ghostnode.lock}
+GN_LOCK_FD=200
+gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, alles andere sperrt
+    local sub=${ARGS[0]:-}
+    case "$CMD" in
+        -h|--help|help|hilfe|'?'|check|bericht|report|crons|scripts|ui-katalog|ui-status|logs|protokolle) return 0 ;;
+        waechter|watchdog) case "$sub" in ''|status|pruefen|prüfen|run|hilfe|help|liste|list) return 0 ;; esac; return 1 ;;
+    esac
+    case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac
+    case "$CMD:$sub" in
+        versionen:pruefen|versionen:check|versions:pruefen|versions:check|dns:pruefen|dns:prüfen|dns:check|nameserver:pruefen|nameserver:prüfen|nameserver:check) return 0 ;;
+        backup:pruefen|backup:prüfen|backup:verify|mail:check|mail:pruefen|mail:prüfen|mailserver:check|mailserver:pruefen|mailserver:prüfen) return 0 ;;
+    esac
+    return 1
+}
+gn_lock_tick() {   # 0 = regelmäßiger Hintergrund-Lauf (Agent/Wächter, jede Minute): bei laufender Sperre still überspringen statt warten
+    local a
+    case "$CMD:${ARGS[0]:-}" in dns:export|nameserver:export|speicher:waechter|zusatzspeicher:waechter|sso:admin-sync|firewall:tick|fw:tick) return 0 ;; esac
+    for a in "${ARGS[@]}"; do [ "$a" = auto ] && return 0; done   # mastodon/avatare/bann auto, pelican grenzen auto, mastodon sperrliste auto
+    return 1
+}
+gn_lock_info() {   # wer hält die Sperre? „PID 123: update, seit 04:41“
+    local pid c t
+    read -r pid c t < "$GN_LOCK_FILE" 2>/dev/null || true
+    [[ "${pid:-}" =~ ^[0-9]+$ ]] || { echo "unbekannt"; return 0; }
+    printf 'PID %s: %s, seit %s%s' "$pid" "${c:-?}" "$( [[ "${t:-}" =~ ^[0-9]+$ ]] && date -d "@$t" '+%H:%M' 2>/dev/null || echo '?')" \
+        "$(kill -0 "$pid" 2>/dev/null || echo ' – Prozess beendet, ein von ihm gestarteter Prozess hält die Sperre noch')"
+}
+gn_lock() {   # globale Sperre für verändernde Befehle holen (Lesebefehle: sofort zurück)
+    gn_lock_readonly && return 0
+    command -v flock >/dev/null 2>&1 || { echo "⚠ flock fehlt (util-linux) – ohne globale Sperre weiter." >&2; return 0; }
+    local w=${GN_LOCK_WAIT:-}
+    if [ -z "$w" ]; then if gn_lock_tick; then w=0; else w=600; fi; fi
+    [[ "$w" =~ ^[0-9]{1,6}$ ]] || die "--warten=SEK bzw. GN_LOCK_WAIT: Sekunden als Zahl (0 = nicht warten), nicht „$w“."
+    # geerbt: Selbst-Update per exec, migrate → install, oder ein Aufruf aus einem gesperrten Lauf (gleiche offene Datei = Sperre schon unser)
+    if [ -e "/proc/$$/fd/$GN_LOCK_FD" ] && [ "/proc/$$/fd/$GN_LOCK_FD" -ef "$GN_LOCK_FILE" ] && flock -n "$GN_LOCK_FD" 2>/dev/null; then return 0; fi
+    if [ -L "$GN_LOCK_FILE" ]; then die "Sperrdatei $GN_LOCK_FILE ist eine Verknüpfung – bitte prüfen und löschen."; fi
+    if ! { ( umask 077; : >> "$GN_LOCK_FILE" ) && exec 200<> "$GN_LOCK_FILE"; } 2>/dev/null; then
+        echo "⚠ Sperrdatei $GN_LOCK_FILE nicht nutzbar – ohne globale Sperre weiter." >&2; return 0
+    fi
+    chmod 600 "$GN_LOCK_FILE" 2>/dev/null || true   # nur root öffnet sie – sonst könnte ein Benutzer die Sperre dauerhaft festhalten
+    if ! flock -n "$GN_LOCK_FD"; then
+        if [ "$w" = 0 ] && [ -z "${GN_LOCK_WAIT:-}" ]; then echo "Übersprungen: ein anderer ghostnode-Lauf ist aktiv ($(gn_lock_info))."; exit 0; fi
+        [ "$w" = 0 ] || echo "⏳ Ein anderer ghostnode-Lauf ist aktiv ($(gn_lock_info)) – warte bis zu $w s (Strg+C bricht ab) …" >&2
+        if ! flock -w "$w" "$GN_LOCK_FD"; then
+            echo "${c_err}✖ ghostnode läuft schon ($(gn_lock_info)) – nach $w s Wartezeit abgebrochen, nichts geändert. Später erneut versuchen oder länger warten: --warten=SEK${c_0}" >&2
+            exit 75
+        fi
+        echo "  ${c_ok}✔${c_0} Sperre frei – weiter." >&2
+    fi
+    printf '%s %s %s\n' "$$" "$CMD${ARGS[0]:+ ${ARGS[0]}}" "$(date +%s)" > "$GN_LOCK_FILE"
+    return 0
+}

@@ -64,137 +64,56 @@
 set -Eeuo pipefail
 SCRIPT_VERSION=1
 umask 022
-# Module (server/module/NN-NAME.sh) werden an genau der Stelle geladen, an der der Block früher im Einzelskript stand.
-# Nur aus dem eigenen (signierten) Checkout; nur für Gruppe root beschreibbar → root korrigiert und lädt; Link, fremder Besitzer oder für
-# Andere/fremde Gruppe beschreibbar (Datei oder Ordner) → root korrigiert die Rechte und bricht den Lauf ab (Inhalt erst prüfen).
+# Kern (server/lib/NN-THEMA.sh) und Module (server/module/NN-NAME.sh) werden an genau der Stelle geladen, an der der Code früher im
+# Einzelskript stand. Beide nur aus dem eigenen (signierten) Checkout und mit derselben Prüfung (gn_quelle_ok): nur für Gruppe root
+# beschreibbar → root korrigiert und lädt; Link, fremder Besitzer oder für Andere/fremde Gruppe beschreibbar (Datei oder Ordner) → root
+# korrigiert die Rechte und bricht den Lauf ab (Inhalt erst prüfen).
 GN_MOD_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/module"
-gn_modul_ok() {   # gn_modul_ok DATEI – Modul vorhanden? (fehlt → Abbruch) · für Gruppe/Andere beschreibbar → als root korrigieren
-    local f="$GN_MOD_DIR/$1" x u g m
-    [ -f "$f" ] || { echo "✖ Modul fehlt: $f – Checkout unvollständig (git -C \"${GN_MOD_DIR%/server/module}\" status)" >&2; exit 1; }
-    # Sicherheit: als root nie ein Modul laden, das jemand anderes als root (oder die Gruppe root) geändert haben könnte – Link, fremder
-    # Besitzer, für Andere bzw. eine fremde Gruppe beschreibbar (Datei oder Modulordner). Dann Rechte korrigieren, aber DIESEN Lauf
+GN_LIB_DIR=${GN_MOD_DIR%/module}/lib
+GN_LADER_UID=$(id -u)        # einmal je Lauf statt je Datei
+declare -gA GN_LADER=()   # Zustand des Laders: „stat:PFAD“ → „Besitzer Gruppe Rechte“, „ok:ORDNER“ (Ordner als root geprüft), „warn:ORDNER“ (Hinweis gezeigt)
+gn_quelle_ok() {   # gn_quelle_ok ORDNER DATEI ART ARTEN – Datei vorhanden? (fehlt → Abbruch) · für Gruppe/Andere beschreibbar → als root korrigieren
+    local d=$1 f="$1/$2" art=$3 arten=$4 x u g m s
+    [ -f "$f" ] || { echo "✖ $art fehlt: $f – Checkout unvollständig (git -C \"${d%/server/*}\" status)" >&2; exit 1; }
+    # Besitzer/Gruppe/Rechte des Ordners und aller *.sh darin mit EINEM stat je Ordner (früher 3–4 Prozesse je Datei, ~0,5 s je Lauf).
+    # Unbedenklich: was hier als „nur root schreibt“ gilt, kann bis zum Laden niemand außer root ändern.
+    if [ -z "${GN_LADER[stat:$d]:-}" ]; then
+        while read -r u g m x; do GN_LADER[stat:$x]="$u $g $m"; done < <(stat -L -c '%u %g %a %n' -- "$d" "$d"/*.sh 2>/dev/null || :)
+        GN_LADER[stat:$d]=${GN_LADER[stat:$d]:-?}
+    fi
+    # Sicherheit: als root nie eine Datei laden, die jemand anderes als root (oder die Gruppe root) geändert haben könnte – Link, fremder
+    # Besitzer, für Andere bzw. eine fremde Gruppe beschreibbar (Datei oder Ordner). Dann Rechte korrigieren, aber DIESEN Lauf
     # abbrechen: der Inhalt kann schon verändert sein (erst „git status“/„git diff“ prüfen, dann erneut).
-    if [ "$(id -u)" = 0 ]; then
-        [ -L "$f" ] && { echo "✖ Modul ist ein Link: $f – wird nicht geladen (Checkout prüfen)" >&2; exit 1; }
-        for x in "$GN_MOD_DIR" "$f"; do
-            [ "$x" = "$GN_MOD_DIR" ] && [ -n "${GN_MOD_DIR_OK:-}" ] && continue
-            read -r u g m < <(stat -L -c '%u %g %a' "$x" 2>/dev/null) && [[ $m =~ ^[0-7]{3,4}$ ]] || { echo "✖ Modul nicht prüfbar: $x" >&2; exit 1; }
+    if [ "$GN_LADER_UID" = 0 ]; then
+        [ -L "$f" ] && { echo "✖ $art ist ein Link: $f – wird nicht geladen (Checkout prüfen)" >&2; exit 1; }
+        for x in "$d" "$f"; do
+            [ "$x" = "$d" ] && [ -n "${GN_LADER[ok:$d]:-}" ] && continue
+            s=${GN_LADER[stat:$x]:-?}; [ "$s" != "?" ] || s=$(stat -L -c '%u %g %a' -- "$x" 2>/dev/null || :)
+            u=${s%% *}; s=${s#* }; g=${s%% *}; m=${s#* }
+            [[ $u =~ ^[0-9]+$ && $g =~ ^[0-9]+$ && $m =~ ^[0-7]{3,4}$ ]] || { echo "✖ $art nicht prüfbar: $x" >&2; exit 1; }
             if [ "$u" != 0 ] || (( 8#$m & 8#002 )) || { [ "$g" != 0 ] && (( 8#$m & 8#020 )); }; then
                 chown root:root "$x" 2>/dev/null; chmod go-w "$x" 2>/dev/null
                 echo "✖ $x durfte jemand außer root ändern (Besitzer $u, Gruppe $g, Rechte $m) – Rechte jetzt korrigiert, dieser Lauf bricht ab." >&2
-                echo "  Inhalt prüfen (git -C \"${GN_MOD_DIR%/server/module}\" status / diff), dann erneut aufrufen." >&2
+                echo "  Inhalt prüfen (git -C \"${d%/server/*}\" status / diff), dann erneut aufrufen." >&2
                 exit 1
             fi
         done
-        GN_MOD_DIR_OK=1
+        GN_LADER[ok:$d]=1
     fi
-    [ -n "$(find "$f" -maxdepth 0 -perm /022 2>/dev/null)" ] || return 0
+    s=${GN_LADER[stat:$f]:-?}; [ "$s" != "?" ] || s=$(stat -L -c '%u %g %a' -- "$f" 2>/dev/null || :)
+    m=${s##* }; [[ $m =~ ^[0-7]{3,4}$ ]] && (( 8#$m & 8#022 )) || return 0
     # für Gruppe/Andere beschreibbar (z. B. Checkout per Archiv mit umask 002): als root sofort auf „nur root schreibt“ setzen, sonst nur warnen
-    if [ "$(id -u)" = 0 ] && chown root:root "$f" 2>/dev/null && chmod go-w "$f" 2>/dev/null; then
-        [ -n "${GN_MOD_WARNED:-}" ] || echo "⚠ Module waren für Gruppe/Andere beschreibbar – Rechte korrigiert (nur root schreibt). Checkout prüfen: git -C \"${GN_MOD_DIR%/server/module}\" status" >&2
-    else [ -n "${GN_MOD_WARNED:-}" ] || echo "⚠ Module sind für Gruppe/Andere beschreibbar (als root: chmod -R go-w \"$GN_MOD_DIR\")" >&2; fi
-    GN_MOD_WARNED=1
+    if [ "$GN_LADER_UID" = 0 ] && chown root:root "$f" 2>/dev/null && chmod go-w "$f" 2>/dev/null; then
+        [ -n "${GN_LADER[warn:$d]:-}" ] || echo "⚠ $arten waren für Gruppe/Andere beschreibbar – Rechte korrigiert (nur root schreibt). Checkout prüfen: git -C \"${d%/server/*}\" status" >&2
+    else [ -n "${GN_LADER[warn:$d]:-}" ] || echo "⚠ $arten sind für Gruppe/Andere beschreibbar (als root: chmod -R go-w \"$d\")" >&2; fi
+    GN_LADER[warn:$d]=1
 }
+gn_lib_ok() { gn_quelle_ok "$GN_LIB_DIR" "$1" Kerndatei Kerndateien; }   # gn_lib_ok DATEI – Kern aus server/lib/
+gn_modul_ok() { gn_quelle_ok "$GN_MOD_DIR" "$1" Modul Module; }        # gn_modul_ok DATEI – Modul aus server/module/
 
-CONF_DIR=/etc/ghostnode
-CONF=$CONF_DIR/setup.conf
-SECRETS=$CONF_DIR/secrets.env
-CRED=$CONF_DIR/zugaenge.txt          # erzeugte Zugänge (Datenbank, FTP, Mumble) – nur root (0600), nie auf dem Bildschirm/in Protokollen
-CRED_OLD=/root/ghostnode-zugaenge.txt   # früherer Ort → wird ein Verweis auf $CRED
-# Voice 2.0: Authenticator für mumble-server (Python + ZeroC Ice, GPL-2.0-or-later, Quelle server/mumble-auth/)
-MA_UNIT=ghostnode-mumble-auth
-MA_USER=mumble-auth
-MA_DIR=/opt/ghostnode-mumble-auth
-MA_ENV=$CONF_DIR/mumble-auth.env       # Schlüssel des Dienstes – nur root (0600), systemd liest sie beim Start
-MA_ICE="tcp -h 127.0.0.1 -p 6502"      # Ice nur lokal; Port 6502 wird nie in der Firewall geöffnet
-MUMBLE_INI=${MUMBLE_INI:-}               # leer = automatisch (mumble_ini_path)
-VOICE_WEB_VARS=(GN_VOICE_HOST GN_VOICE_AUTH_SECRET GN_VOICE_SYNC_SECRET)   # für die Webseite (PHP-FPM-Pool + web.env)
-REPO_WEB=${REPO_WEB:-https://github.com/ghostnode-labs/ghostenode.git}
-REPO_NEXUS=${REPO_NEXUS:-https://github.com/ghostnode-labs/vrc_nexus.git}
-REPO_BOT=${REPO_BOT:-https://github.com/ghostnode-labs/node_discord.git}
-APP_USER=ghostnode
-HR_PORT=18091          # nur 127.0.0.1 – hohe Ports, damit sie nicht mit Spielserver-Ports (Pterodactyl) kollidieren
-BOT_PORT=18092
-LIVE_PORT=18093        # Live-Dienst (WebSocket, Fernsteuerung in Echtzeit) – nur 127.0.0.1, über nginx /live/
-BACKEND_PORT=18080     # Apache hinter nginx (nur im nginx-Modus)
-FTP_PASV_MIN=40000
-FTP_PASV_MAX=40050
-TURN_MIN=49160
-TURN_MAX=49400
+gn_lib_ok 10-konstanten.sh && . "$GN_LIB_DIR/10-konstanten.sh"   # Kern: konstanten
 
-# Feste Versionen der Werkzeuge: stehen jetzt am Anfang des jeweiligen Moduls (Pelican + Composer: 30-pelican, phpMyAdmin: 03-pma, Roundcube: 43-mailprog,
-# Mastodon: 37-mastodon, Mailcow: 44-mailcow, rclone: 39-cloud, CryptPad: 52-docs). „ghostnode versionen“ zeigt neuere stabile Veröffentlichungen, „ghostnode versionen update WERKZEUG“
-# holt Version + Prüfdaten aus der offiziellen Quelle und schreibt sie nach /etc/ghostnode/versions.env – die gilt nur für bekannte Variablen in gültiger Form und nur, wenn sie NEUER ist als die Werte im Modul.
-
-# ---------------------------------------------------------------- Ausgabe
-c_ok=$'\e[32m'; c_warn=$'\e[33m'; c_err=$'\e[31m'; c_dim=$'\e[2m'; c_b=$'\e[1m'; c_0=$'\e[0m'
-[ -t 1 ] || { c_ok=; c_warn=; c_err=; c_dim=; c_b=; c_0=; }
-step() { echo; echo "${c_b}▶ $*${c_0}"; [ -z "${GN_ZS_RUN:-}" ] || zs_step "$*"; }   # bei install/update: Schritt im Zustand vermerken (S6)
-ok()   { echo "  ${c_ok}✔${c_0} $*"; }
-warn() { echo "  ${c_warn}⚠${c_0} $*"; WARNINGS+=("$*"); }
-fail() { echo "  ${c_err}✖${c_0} $*"; FAILS=$((FAILS+1)); }
-die()  { echo "${c_err}✖ $*${c_0}" >&2; exit 1; }
-WARNINGS=(); FAILS=0
-# ERR-Trap: nur Datei:Zeile und Funktion – nie den Befehlstext (der kann Passwörter/Schlüssel aus Argumenten enthalten)
-gn_err_trap() {   # gn_err_trap ZEILE – Ort des Fehlers (Modul-Datei bzw. Einstieg) + Funktionskette, ohne Befehl
-    local src=${BASH_SOURCE[1]:-?} fn=${FUNCNAME[1]:-main} chain="" i
-    for (( i = 2; i < ${#FUNCNAME[@]}; i++ )); do chain+="${chain:+ ← }${FUNCNAME[i]}"; done
-    echo "${c_err}✖ Abbruch in ${src##*/}:${1:-?} (Funktion ${fn}${chain:+ ← $chain})${c_0}" >&2
-}
-trap 'gn_err_trap "$LINENO"' ERR
-
-# Zustand von install/update (S6): je Lauf $GN_ZS_DIR/LAUF.laufend mit PID, Start und jedem Schritt (S Zeit Name / E Zeit Code Name).
-# Bleibt die Datei nach dem Ende stehen, ist der Lauf abgebrochen – „ghostnode check“ und „bericht“ zeigen den Schritt; der nächste
-# erfolgreiche Lauf räumt sie weg (LAUF.letzter = letzter erfolgreicher Lauf).
-GN_ZS_DIR=${GN_ZS_DIR:-/var/lib/ghostnode/zustand}
-GN_ZS_RUN=""
-zs_open() { awk -F'\t' '$1 == "S" {n = $3} $1 == "E" {n = ""} END {print n}' "$1" 2>/dev/null; }   # offener Schritt (leer = keiner)
-zs_start() {   # zs_start LAUF – Vermerk anlegen; nach dem Selbst-Update (exec, gleiche PID) weiter in derselben Datei
-    local f="$GN_ZS_DIR/$1.laufend"
-    ( umask 077; install -d -m 0700 "$GN_ZS_DIR" ) 2>/dev/null || return 0
-    if [ -f "$f" ] && grep -qx "pid	$$" "$f"; then GN_ZS_RUN=$1; return 0; fi
-    local t; if [ -f "$f" ]; then t=$(zs_text "$f"); [ -z "$t" ] || warn "$t – wird jetzt neu ausgeführt."; fi
-    printf 'lauf\t%s\npid\t%s\nstart\t%s\n' "$1" "$$" "$(date +%s)" > "$f.tmp" && mv -f "$f.tmp" "$f" || return 0
-    GN_ZS_RUN=$1
-    trap 'zs_exit $?' EXIT
-}
-zs_step() {   # zs_step NAME – vorigen Schritt als fertig (0) schließen, neuen öffnen
-    local f="$GN_ZS_DIR/$GN_ZS_RUN.laufend" o now; now=$(date +%s)
-    [ -f "$f" ] || return 0
-    o=$(zs_open "$f"); [ -z "$o" ] || printf 'E\t%s\t0\t%s\n' "$now" "$o" >> "$f"
-    printf 'S\t%s\t%s\n' "$now" "${1//$'\t'/ }" >> "$f"
-}
-zs_ok() {   # erfolgreich fertig: Vermerk weg, nur „letzter erfolgreicher Lauf“ bleibt
-    local f="$GN_ZS_DIR/$GN_ZS_RUN.laufend" o now; now=$(date +%s)
-    [ -n "$GN_ZS_RUN" ] && [ -f "$f" ] || return 0
-    o=$(zs_open "$f"); [ -z "$o" ] || printf 'E\t%s\t0\t%s\n' "$now" "$o" >> "$f"
-    printf 'ende\t%s\t0\n' "$now" >> "$f"; mv -f "$f" "$GN_ZS_DIR/$GN_ZS_RUN.letzter" 2>/dev/null || true
-    GN_ZS_RUN=""
-}
-zs_exit() {   # EXIT-Trap: Lauf endet ohne zs_ok → offenen Schritt mit dem Code schließen, Vermerk bleibt stehen
-    local rc=$1 f="$GN_ZS_DIR/${GN_ZS_RUN:-}.laufend" o now; now=$(date +%s)
-    [ -n "${GN_ZS_RUN:-}" ] && [ -f "$f" ] && grep -qx "pid	$$" "$f" || return 0
-    o=$(zs_open "$f"); [ -z "$o" ] || printf 'E\t%s\t%s\t%s\n' "$now" "$rc" "$o" >> "$f"
-    printf 'ende\t%s\t%s\n' "$now" "$rc" >> "$f"
-}
-zs_text() {   # zs_text DATEI – „Letzter Lauf „update“ (… ) abgebrochen bei Schritt „X“ (Code N)“ bzw. leer, wenn er gerade läuft
-    local f=$1 lauf pid start last rc
-    lauf=$(awk -F'\t' '$1 == "lauf" {print $2; exit}' "$f"); pid=$(awk -F'\t' '$1 == "pid" {print $2; exit}' "$f")
-    start=$(awk -F'\t' '$1 == "start" {print $2; exit}' "$f")
-    if ! grep -q '^ende	' "$f" && [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" != "$$" ] && kill -0 "$pid" 2>/dev/null; then return 0; fi   # läuft gerade
-    last=$(awk -F'\t' '$1 == "S" {n = $3} END {print n}' "$f"); rc=$(awk -F'\t' '$1 == "ende" {r = $3} END {print r}' "$f")
-    printf 'Letzter Lauf „%s“ (gestartet %s) abgebrochen bei Schritt „%s“ (Code %s)' "${lauf:-?}" \
-        "$( [[ "$start" =~ ^[0-9]+$ ]] && date -d "@$start" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?')" "${last:-vor dem ersten Schritt}" "${rc:-unbekannt}"
-}
-zs_hinweis() {   # für check/bericht: abgebrochene install/update-Läufe melden
-    local f t
-    for f in "$GN_ZS_DIR"/*.laufend; do
-        [ -f "$f" ] || continue
-        t=$(zs_text "$f"); [ -n "$t" ] || continue
-        echo "  ${c_warn}⚠${c_0} $t – erneut: ghostnode $(awk -F'\t' '$1 == "lauf" {print $2; exit}' "$f")"
-    done
-    return 0
-}
+gn_lib_ok 20-ausgabe.sh && . "$GN_LIB_DIR/20-ausgabe.sh"   # Kern: ausgabe
 
 gn_modul_ok 01-socialapi-quellen.sh && . "$GN_MOD_DIR/01-socialapi-quellen.sh"   # gn-socialapi-quellen
 
@@ -514,70 +433,7 @@ for a in "$@"; do
            [ "$CMD" = login ] || [ "$CMD" = musik-login ] || [ "$CMD" = script ] || [ "$CMD" = sshkey ] || [ "$CMD" = pma ] || [ "$CMD" = agent-2fa ] || [ "$CMD" = superuser ] || [ "$CMD" = superusers ] || die "Unbekannte Option: $a (Hilfe: --help)" ;;   # login: Unterbefehl + Benutzername
     esac
 done
-want() {   # want <teil> → läuft dieser Teil?
-    local p=$1
-    [[ ",$SKIP," == *",$p,"* ]] && return 1
-    [ -z "$ONLY" ] && return 0
-    [[ ",$ONLY," == *",$p,"* ]]
-}
-
-# ---------------------------------------------------------------- globale Sperre (S1)
-# Befehle, die etwas verändern, laufen nie gleichzeitig: flock auf $GN_LOCK_FILE (fd 200), frei beim Ende des Prozesses.
-# Ein zweiter Lauf wartet bis zu GN_LOCK_WAIT Sekunden (--warten=SEK, Standard 600) und bricht dann mit Code 75 ab („läuft schon“).
-# Selbst-Update (exec) und Aufrufe aus einem gesperrten Lauf erben fd 200 und damit die Sperre – kein Warten auf sich selbst.
-GN_LOCK_FILE=${GN_LOCK_FILE:-/run/ghostnode.lock}
-GN_LOCK_FD=200
-gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, alles andere sperrt
-    local sub=${ARGS[0]:-}
-    case "$CMD" in
-        -h|--help|help|hilfe|'?'|check|bericht|report|crons|scripts|ui-katalog|ui-status|logs|protokolle) return 0 ;;
-        waechter|watchdog) case "$sub" in ''|status|pruefen|prüfen|run|hilfe|help|liste|list) return 0 ;; esac; return 1 ;;
-    esac
-    case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac
-    case "$CMD:$sub" in
-        versionen:pruefen|versionen:check|versions:pruefen|versions:check|dns:pruefen|dns:prüfen|dns:check|nameserver:pruefen|nameserver:prüfen|nameserver:check) return 0 ;;
-        backup:pruefen|backup:prüfen|backup:verify|mail:check|mail:pruefen|mail:prüfen|mailserver:check|mailserver:pruefen|mailserver:prüfen) return 0 ;;
-    esac
-    return 1
-}
-gn_lock_tick() {   # 0 = regelmäßiger Hintergrund-Lauf (Agent/Wächter, jede Minute): bei laufender Sperre still überspringen statt warten
-    local a
-    case "$CMD:${ARGS[0]:-}" in dns:export|nameserver:export|speicher:waechter|zusatzspeicher:waechter|sso:admin-sync|firewall:tick|fw:tick) return 0 ;; esac
-    for a in "${ARGS[@]}"; do [ "$a" = auto ] && return 0; done   # mastodon/avatare/bann auto, pelican grenzen auto, mastodon sperrliste auto
-    return 1
-}
-gn_lock_info() {   # wer hält die Sperre? „PID 123: update, seit 04:41“
-    local pid c t
-    read -r pid c t < "$GN_LOCK_FILE" 2>/dev/null || true
-    [[ "${pid:-}" =~ ^[0-9]+$ ]] || { echo "unbekannt"; return 0; }
-    printf 'PID %s: %s, seit %s%s' "$pid" "${c:-?}" "$( [[ "${t:-}" =~ ^[0-9]+$ ]] && date -d "@$t" '+%H:%M' 2>/dev/null || echo '?')" \
-        "$(kill -0 "$pid" 2>/dev/null || echo ' – Prozess beendet, ein von ihm gestarteter Prozess hält die Sperre noch')"
-}
-gn_lock() {   # globale Sperre für verändernde Befehle holen (Lesebefehle: sofort zurück)
-    gn_lock_readonly && return 0
-    command -v flock >/dev/null 2>&1 || { echo "⚠ flock fehlt (util-linux) – ohne globale Sperre weiter." >&2; return 0; }
-    local w=${GN_LOCK_WAIT:-}
-    if [ -z "$w" ]; then if gn_lock_tick; then w=0; else w=600; fi; fi
-    [[ "$w" =~ ^[0-9]{1,6}$ ]] || die "--warten=SEK bzw. GN_LOCK_WAIT: Sekunden als Zahl (0 = nicht warten), nicht „$w“."
-    # geerbt: Selbst-Update per exec, migrate → install, oder ein Aufruf aus einem gesperrten Lauf (gleiche offene Datei = Sperre schon unser)
-    if [ -e "/proc/$$/fd/$GN_LOCK_FD" ] && [ "/proc/$$/fd/$GN_LOCK_FD" -ef "$GN_LOCK_FILE" ] && flock -n "$GN_LOCK_FD" 2>/dev/null; then return 0; fi
-    if [ -L "$GN_LOCK_FILE" ]; then die "Sperrdatei $GN_LOCK_FILE ist eine Verknüpfung – bitte prüfen und löschen."; fi
-    if ! { ( umask 077; : >> "$GN_LOCK_FILE" ) && exec 200<> "$GN_LOCK_FILE"; } 2>/dev/null; then
-        echo "⚠ Sperrdatei $GN_LOCK_FILE nicht nutzbar – ohne globale Sperre weiter." >&2; return 0
-    fi
-    chmod 600 "$GN_LOCK_FILE" 2>/dev/null || true   # nur root öffnet sie – sonst könnte ein Benutzer die Sperre dauerhaft festhalten
-    if ! flock -n "$GN_LOCK_FD"; then
-        if [ "$w" = 0 ] && [ -z "${GN_LOCK_WAIT:-}" ]; then echo "Übersprungen: ein anderer ghostnode-Lauf ist aktiv ($(gn_lock_info))."; exit 0; fi
-        [ "$w" = 0 ] || echo "⏳ Ein anderer ghostnode-Lauf ist aktiv ($(gn_lock_info)) – warte bis zu $w s (Strg+C bricht ab) …" >&2
-        if ! flock -w "$w" "$GN_LOCK_FD"; then
-            echo "${c_err}✖ ghostnode läuft schon ($(gn_lock_info)) – nach $w s Wartezeit abgebrochen, nichts geändert. Später erneut versuchen oder länger warten: --warten=SEK${c_0}" >&2
-            exit 75
-        fi
-        echo "  ${c_ok}✔${c_0} Sperre frei – weiter." >&2
-    fi
-    printf '%s %s %s\n' "$$" "$CMD${ARGS[0]:+ ${ARGS[0]}}" "$(date +%s)" > "$GN_LOCK_FILE"
-    return 0
-}
+gn_lib_ok 30-sperre.sh && . "$GN_LIB_DIR/30-sperre.sh"   # Kern: sperre
 
 [ "$(id -u)" = 0 ] || die "Bitte als root ausführen (sudo bash $0 $CMD)."
 . /etc/os-release 2>/dev/null || die "Unbekanntes System."
@@ -587,318 +443,14 @@ export DEBIAN_FRONTEND=noninteractive
 # Läuft systemd? (In Containern ohne systemd werden Dienste mit „service“ bzw. direkt gestartet – nur zum Testen.)
 if [ -d /run/systemd/system ]; then HAS_SYSTEMD=1; else HAS_SYSTEMD=0; fi
 
-# ---------------------------------------------------------------- Einstellungen & Geheimnisse
-rand() { local s; s=$(head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9'); printf '%s' "${s:0:${1:-32}}"; }   # ohne SIGPIPE (pipefail)
-conf_source_ok() {   # conf_source_ok DATEI – darf diese Einstellungsdatei als Bash geladen werden? 0 = ja; unsicher → Abbruch mit Hinweis
-    # Nur Dateien, die root (bzw. dem ausführenden Benutzer, für Tests) gehören und die weder Gruppe noch Andere ändern können –
-    # auch nicht über den Ordner (Datei ersetzen) oder eine Verknüpfung. Sonst könnte ein anderer Benutzer Befehle als root ausführen.
-    local f=$1 me x o m
-    me=$(id -u)
-    [ -e "$f" ] || return 1
-    for x in "$f" "$(dirname "$f")" "$(readlink -f "$f")" "$(dirname "$(readlink -f "$f")")"; do
-        [ -n "$x" ] || continue
-        o=$(stat -L -c '%u' -- "$x" 2>/dev/null) && m=$(stat -L -c '%a' -- "$x" 2>/dev/null) || die "Einstellungsdatei nicht lesbar: $f"
-        if { [ "$o" != 0 ] && [ "$o" != "$me" ]; } || (( 8#$m & 8#022 )); then
-            die "Unsichere Einstellungsdatei: $f ($x gehört uid $o, Rechte $m) – wird nicht geladen. Nur root darf sie ändern: chown root:root \"$x\"; chmod go-w \"$x\""
-        fi
-    done
-    [ -f "$(readlink -f "$f")" ] || die "Einstellungsdatei ist keine normale Datei: $f"
-    return 0
-}
-load_conf() {
-    install -d -m 0750 "$CONF_DIR"
-    if [ -f "$CONF" ] && conf_source_ok "$CONF"; then . "$CONF"; fi
-    # Geheimnisse nur als Shell-Variablen, nie exportiert: sonst erbt sie jedes Kind (apt, curl, docker, composer, npm …).
-    # Wer einen Wert braucht, bekommt ihn ausdrücklich (Datei 0600, stdin oder „VAR=… befehl“ nur für diesen einen Aufruf).
-    if [ -f "$SECRETS" ] && conf_source_ok "$SECRETS"; then . "$SECRETS"; fi
-    gn_secrets_unexport
-    return 0
-}
-gn_secrets_unexport() {   # Exportmarke von allen Geheimnissen entfernen – auch von Werten, die schon aus der Umgebung des Aufrufers kamen
-    local v
-    for v in "${SECRET_VARS[@]}"; do export -n "$v" 2>/dev/null || true; done
-}
-ask() {   # ask VAR "Frage" [Vorgabe] [geheim]
-    local var=$1 q=$2 def=${3:-} secret=${4:-} cur=${!1:-} ans
-    [ -n "$cur" ] && return 0
-    if [ "$YES" = 1 ] || [ ! -t 0 ]; then printf -v "$var" '%s' "$def"; return 0; fi
-    if [ -n "$secret" ]; then read -r -s -p "  $q${def:+ [$def]}: " ans; echo; else read -r -p "  $q${def:+ [$def]}: " ans; fi
-    printf -v "$var" '%s' "${ans:-$def}"
-}
-save_kv() {   # save_kv DATEI VAR... – Format VAR='wert', lesbar für bash und systemd (EnvironmentFile)
-    local f=$1 v val; shift
-    : > "$f.tmp"; chmod 600 "$f.tmp"
-    for v in "$@"; do
-        val=${!v:-}
-        case "$val" in *"'"*|*$'\n'*) die "Wert für $v darf kein ' und keinen Zeilenumbruch enthalten." ;; esac
-        printf "%s='%s'\n" "$v" "$val" >> "$f.tmp"
-    done
-    mv "$f.tmp" "$f"
-}
-SECRET_VARS=(HYPERATE_API_KEY DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET
-             GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM STATUS_WEBHOOK
-             REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET OPENRSS_TOKEN TWITCH_EXT_CLIENT_ID TWITCH_EXT_SECRET DB_PASS TURN_SECRET FTP_PASS MUMBLE_SUPW MUMBLE_PASS MUMBLE_ICE_SECRET MUMBLE_LOCK_PASS GN_VOICE_AUTH_SECRET GN_VOICE_SYNC_SECRET BOT_SSO_SECRET OLD_DB_PASS LIVE_SECRET GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET LAVALINK_PASSWORD YT_REFRESH_TOKEN GN_KOFI_TOKEN GN_GIST_TOKEN)
-CONF_VARS=(ROLE RUN_MODE DOMAIN LE_EMAIL WEB_DIR DB_ENGINE DB_NAME DB_USER HR_HOST BOT_HOST TURN_HOST VOICE_HOST HR_UPSTREAM BOT_UPSTREAM FTP_USER TZ_NAME OLD_DB_HOST OLD_DB_PORT OLD_DB_NAME OLD_DB_USER OLD_DB_MIRROR AUTO_UPDATE YT_OAUTH HSTS_SUBDOMAINS LAVALINK_VERSION LAVALINK_SHA256)
+gn_lib_ok 40-konfig.sh && . "$GN_LIB_DIR/40-konfig.sh"   # Kern: konfig
 
-ask_config() {
-    step "Einstellungen"
-    ask ROLE      "Rolle: alles (Webseite + Dienste hier) oder dienste (Webseite bleibt auf Plesk)" "alles"
-    ask DOMAIN    "Haupt-Domain der Webseite" "ghostnode-labs.dev"
-    ask LE_EMAIL  "E-Mail für Let's Encrypt (Ablauf-Warnungen)" ""
-    if [ "$ROLE" = alles ]; then
-        ask WEB_DIR   "Verzeichnis der Webseite" "/var/www/ghostnode"
-        ask DB_ENGINE "Datenbank: mariadb oder sqlite" "mariadb"
-        if [ "$DB_ENGINE" = mariadb ]; then
-            ask OLD_DB_HOST "Alte MySQL übernehmen (z. B. Plesk) – Adresse des alten Datenbank-Servers (leer = keine)" ""
-            if [ -n "$OLD_DB_HOST" ]; then
-                ask OLD_DB_PORT   "… Port" "3306"
-                ask OLD_DB_NAME   "… Name der alten Datenbank" ""
-                ask OLD_DB_USER   "… Benutzer der alten Datenbank" ""
-                ask OLD_DB_MIRROR "Alte MySQL danach als Backup nutzen (jede Nacht die neue Datenbank dorthin spiegeln)? j/n" "j"
-                case "$OLD_DB_MIRROR" in j|J|ja|y|yes|1) OLD_DB_MIRROR=1 ;; *) OLD_DB_MIRROR=0 ;; esac
-                [ -n "$OLD_DB_NAME" ] && [ -n "$OLD_DB_USER" ] || die "Für die alte MySQL bitte Name und Benutzer angeben."
-            fi
-        fi
-    fi
-    ask AUTO_UPDATE "Automatische Updates von GitHub jede Nacht (Webseite, Bot, HypeRate, dieses Script)? 1/0" "1"
-    ask HR_HOST    "Adresse der HypeRate-Weiterleitung" "hr.$DOMAIN"
-    ask BOT_HOST   "Adresse des Discord-Bot-Dashboards" "discord.$DOMAIN"
-    ask TURN_HOST  "Adresse des TURN-Servers (Anrufe)" "turn.$DOMAIN"
-    ask VOICE_HOST "Adresse des Mumble-Servers" "voice.$DOMAIN"
-    RUN_MODE=${RUN_MODE:-systemd}   # Weiterleitung & Bot laufen als eigene Dienste (keine Pterodactyl-Eggs mehr; egg nur noch per RUN_MODE=egg)
-    if [ "$RUN_MODE" = egg ]; then
-        ask HR_UPSTREAM  "Zuweisung des HypeRate-Servers im Panel (IP:Port, am besten 127.0.0.1:…)" "127.0.0.1:$HR_PORT"
-        ask BOT_UPSTREAM "Zuweisung des Bot-Servers im Panel (IP:Port)" "127.0.0.1:$BOT_PORT"
-    fi
-    ask TZ_NAME   "Zeitzone" "Europe/Berlin"
-    WEB_DIR=${WEB_DIR:-/var/www/ghostnode}; DB_ENGINE=${DB_ENGINE:-mariadb}
-    DB_NAME=${DB_NAME:-ghostnode}; DB_USER=${DB_USER:-ghostnode}; FTP_USER=${FTP_USER:-poster}
-    case "$ROLE" in dienste|alles) ;; *) die "Rolle muss dienste oder alles sein." ;; esac
-    case "$RUN_MODE" in egg|systemd) ;; *) die "Betriebsart muss egg oder systemd sein." ;; esac
-    case "$DB_ENGINE" in mariadb|sqlite) ;; *) die "Datenbank muss mariadb oder sqlite sein." ;; esac
-    if [ "$RUN_MODE" = egg ]; then for u in "$HR_UPSTREAM" "$BOT_UPSTREAM"; do [[ "$u" =~ ^[0-9.]+:[0-9]{2,5}$ ]] || die "Zuweisung ungültig: $u (Form 127.0.0.1:18091)"; done; fi
-    apply_role
-    [[ "$DOMAIN" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || die "Domain ungültig: $DOMAIN"
-    save_kv "$CONF" "${CONF_VARS[@]}"; chmod 640 "$CONF"
-    ok "gespeichert in $CONF"
-}
-ask_secrets() {
-    step "Schlüssel (leer lassen = Funktion bleibt aus, später mit „$0 secrets“ nachtragen)"
-    [ "$RUN_MODE" = egg ] && ok "Weiterleitung & Bot laufen in Pterodactyl – ihre Schlüssel trägst du dort in den Egg-Variablen ein."
-    if want hr && [ "$RUN_MODE" = systemd ]; then ask HYPERATE_API_KEY "HypeRate-API-Key" "" s; fi
-    if want bot && [ "$RUN_MODE" = systemd ]; then
-        ask DISCORD_TOKEN         "Discord-Bot-Token" "" s
-        ask DISCORD_APP_ID        "Discord-Application-ID" ""
-        ask DISCORD_GUILD_ID      "Discord-Server-ID (optional)" ""
-        ask RELEASE_CHANNEL_ID    "Kanal-ID für Release-Meldungen (optional)" ""
-        ask DISCORD_CLIENT_SECRET "OAuth2-Client-Secret für das Bot-Dashboard" "" s
-    fi
-    if want web; then
-        ask GN_DISCORD_CLIENT_ID     "Discord-Client-ID für „Mit Discord anmelden“ auf der Webseite (optional, sonst im Admin)" ""
-        ask GN_DISCORD_CLIENT_SECRET "… und das zugehörige Client-Secret" "" s
-        ask STATUS_WEBHOOK           "Status-Webhook (z. B. Discord, optional)" ""
-        ask GN_BUNGIE_KEY            "Bungie-API-Key (D2 Nexus: Anmeldung + Webseite, optional)" "" s
-        ask GN_BUNGIE_CLIENT_ID      "… Bungie-OAuth-Client-ID" ""
-        ask GN_BUNGIE_CLIENT_SECRET  "… Bungie-OAuth-Client-Secret" "" s
-        ask GN_KOFI_TOKEN            "Ko-fi-Verification-Token für die VIP-Listen (optional, Ko-fi → Webhooks)" "" s
-        ask GN_GIST_TOKEN            "GitHub-Token nur mit Recht „Gists“ für den VIP-Gist-Spiegel (optional)" "" s
-    fi
-    if want mail; then
-        ask SMTP_HOST "SMTP-Server für E-Mails (leer = kein Mailversand)" ""
-        if [ -n "${SMTP_HOST:-}" ]; then
-            ask SMTP_PORT "SMTP-Port (587 = STARTTLS, 465 = TLS)" "587"
-            ask SMTP_USER "SMTP-Benutzer" ""
-            ask SMTP_PASS "SMTP-Passwort" "" s
-            ask SMTP_FROM "Absender-Adresse" "noreply@$DOMAIN"
-        fi
-    fi
-    if [ -n "${OLD_DB_HOST:-}" ]; then ask OLD_DB_PASS "Passwort der alten MySQL ($OLD_DB_USER@$OLD_DB_HOST)" "" s; fi
-    if want voice && [ "$PTERO" = 0 ]; then ask MUMBLE_PASS "Mumble-Serverpasswort (leer = zufällig und niemandem bekannt – Anmeldung nur mit GhostNode-Konto)" "" s; fi
-    DB_PASS=${DB_PASS:-$(rand 32)}; TURN_SECRET=${TURN_SECRET:-$(rand 48)}; FTP_PASS=${FTP_PASS:-$(rand 20)}; MUMBLE_SUPW=${MUMBLE_SUPW:-$(rand 24)}; BOT_SSO_SECRET=${BOT_SSO_SECRET:-$(rand 48)}; LAVALINK_PASSWORD=${LAVALINK_PASSWORD:-$(rand 40)}; LIVE_SECRET=${LIVE_SECRET:-$(rand 48)}
-    voice_secrets_gen
-    save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
-    ok "gespeichert in $SECRETS (nur root lesbar)"
-}
-voice_secrets_gen() {   # Voice 2.0: nur erzeugen, was fehlt (idempotent) – Token-Schlüssel ≠ Abgleich-Schlüssel, Ice-Geheimnis, unbekanntes Serverpasswort
-    GN_VOICE_AUTH_SECRET=${GN_VOICE_AUTH_SECRET:-$(rand 48)}
-    GN_VOICE_SYNC_SECRET=${GN_VOICE_SYNC_SECRET:-$(rand 48)}
-    while [ "$GN_VOICE_SYNC_SECRET" = "$GN_VOICE_AUTH_SECRET" ]; do GN_VOICE_SYNC_SECRET=$(rand 48); done
-    MUMBLE_ICE_SECRET=${MUMBLE_ICE_SECRET:-$(rand 48)}
-    MUMBLE_LOCK_PASS=${MUMBLE_LOCK_PASS:-$(rand 40)}
-}
-voice_secrets_ensure() {   # bei „update“: fehlende Voice-Schlüssel erzeugen und speichern (vorhandene bleiben unverändert)
-    if [ -n "${GN_VOICE_AUTH_SECRET:-}" ] && [ -n "${GN_VOICE_SYNC_SECRET:-}" ] && [ "$GN_VOICE_AUTH_SECRET" != "$GN_VOICE_SYNC_SECRET" ] \
-        && [ -n "${MUMBLE_ICE_SECRET:-}" ] && [ -n "${MUMBLE_LOCK_PASS:-}" ]; then return 0; fi
-    voice_secrets_gen
-    save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
-    ok "Voice-Schlüssel erzeugt (in $SECRETS, nur root lesbar)"
-}
-
-# ---------------------------------------------------------------- Hilfen
-svc() {   # svc start|restart|enable|reload NAME
-    local act=$1 name=$2
-    if [ "$HAS_SYSTEMD" = 1 ]; then
-        case "$act" in
-            enable) systemctl enable --now "$name" >/dev/null 2>&1 || systemctl restart "$name" ;;
-            *) systemctl "$act" "$name" ;;
-        esac
-    else
-        case "$act" in enable) act=restart ;; esac
-        if [ -x "/etc/init.d/$name" ]; then service "$name" "$act" >/dev/null 2>&1 200>&- || service "$name" start >/dev/null 2>&1 200>&- || true   # Dienste erben die globale Sperre nicht
-        elif declare -F "nosd_$act" >/dev/null; then "nosd_$act" "$name"; fi
-    fi
-}
-is_active() {
-    if [ "$HAS_SYSTEMD" = 1 ]; then systemctl is-active --quiet "$1"; return; fi
-    case "$1" in
-        ghostnode-hr|ghostnode-bot) [ -f "/run/$1.pid" ] && kill -0 "$(cat "/run/$1.pid")" 2>/dev/null ;;
-        *) service "$1" status >/dev/null 2>&1 ;;
-    esac
-}
-# ohne systemd: eigene Node-Dienste direkt starten (nur Testbetrieb)
-nosd_restart() {
-    local name=$1 dir env
-    case "$name" in
-        ghostnode-hr)  dir=/opt/ghostnode/hyperate-relay; env=$CONF_DIR/hr.env; file=app.js ;;
-        ghostnode-bot) dir=/opt/ghostnode/discord-bot;    env=$CONF_DIR/bot.env; file=bot.js ;;
-        ghostnode-live) dir=/opt/ghostnode/live;          env=$CONF_DIR/live.env; file=live.js ;;
-        *) return 0 ;;
-    esac
-    [ -f "/run/$name.pid" ] && kill "$(cat "/run/$name.pid")" 2>/dev/null || true
-    conf_source_ok "$env" || return 0; ( set -a; . "$env"; set +a; cd "$dir" && exec runuser -u "$APP_USER" -- node "$file" ) >>"/var/log/$name.log" 2>&1 200>&- &   # 200>&-: Dienst erbt die globale Sperre nicht
-    echo $! > "/run/$name.pid"
-}
-nosd_start() { nosd_restart "$1"; }
-php_ver() { php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;'; }
-public_ip() { ip -4 route get 1.1.1.1 2>/dev/null | awk '/src/ {for (i=1;i<=NF;i++) if ($i=="src") print $(i+1)}' | head -1; }
-dns_ok() {   # zeigt der Name auf diesen Server?
-    local name=$1 ip; ip=$(getent ahostsv4 "$name" 2>/dev/null | awk 'NR==1{print $1}')
-    [ -n "$ip" ] || return 1
-    ip -4 addr | grep "inet $ip/" >/dev/null && return 0
-    # hinter NAT: öffentliche IP vergleichen (nur wenn erreichbar)
-    local pub; pub=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)
-    [ -n "$pub" ] && [ "$pub" = "$ip" ]
-}
-git_as() { runuser -u "$APP_USER" -- git "$@"; }
+gn_lib_ok 50-dienste.sh && . "$GN_LIB_DIR/50-dienste.sh"   # Kern: dienste
 
 gn_modul_ok 02-sec94.sh && . "$GN_MOD_DIR/02-sec94.sh"   # gn-sec94
-# von Hand (nicht --auto) und ohne eingerichtete Schlüssel: wie bisher ohne Signaturprüfung (mit Hinweis); Cron-Läufe nie
-if [ "$AUTO_RUN" != 1 ] && ! signing_configured; then GN_ALLOW_UNSIGNED=1; fi
-# 9.6 (Besitzerin, 2026-12-04): root, von Hand im Terminal über SSH, und der SSH-Server erlaubt NUR Schlüssel (keine Passwörter) →
-# „ghostnode update“ ohne --unsigned. Cron/Agent (--auto, kein Terminal) prüfen weiter immer die Signatur.
-ssh_key_only_session() {
-    [ "$(id -u)" = 0 ] && [ -t 0 ] && [ "$AUTO_RUN" != 1 ] || return 1
-    [ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}" ] || return 1
-    local t; t=$(sshd -T 2>/dev/null | tr 'A-Z' 'a-z') || return 1
-    grep -qx 'passwordauthentication no' <<<"$t" && grep -qx 'kbdinteractiveauthentication no' <<<"$t"
-}
-if [ "$GN_ALLOW_UNSIGNED" != 1 ] && [ "$CMD" = update ] && ssh_key_only_session; then
-    GN_ALLOW_UNSIGNED=1; GN_UNSIGNED_WHY="Anmeldung als root per SSH-Schlüssel erkannt (Passwörter am SSH-Server aus) – ohne Signaturprüfung"
-fi
+gn_lib_ok 60-signatur.sh && . "$GN_LIB_DIR/60-signatur.sh"   # Kern: signatur
 
-# ---------------------------------------------------------------- Umgebung erkennen (Pterodactyl, nginx, MySQL)
-FRONT=apache; PTERO=0; WINGS_API=""; WINGS_SFTP=""
-detect_env() {
-    { [ -d /var/www/pterodactyl ] || [ -f /etc/pterodactyl/config.yml ] || [ -x /usr/local/bin/wings ]; } && PTERO=1
-    if [ -f /etc/pterodactyl/config.yml ]; then
-        WINGS_API=$(awk '/^api:/{a=1;next} a&&/^[^ ]/{a=0} a&&/^  port:/{print $2; exit}' /etc/pterodactyl/config.yml)
-        WINGS_SFTP=$(awk '/bind_port:/{print $2; exit}' /etc/pterodactyl/config.yml)
-    fi
-    [ "$PTERO" = 1 ] && { WINGS_API=${WINGS_API:-8080}; WINGS_SFTP=${WINGS_SFTP:-2022}; }
-    # nginx belegt schon 80/443 (z. B. Pterodactyl-Panel) – oder wir haben schon im nginx-Modus eingerichtet → nginx bleibt vorne
-    if ss -ltnpH 2>/dev/null | awk '$4 ~ /:(80|443)$/' | grep '"nginx"' >/dev/null || [ -f /etc/nginx/sites-available/ghostnode.conf ]; then FRONT=nginx; fi
-    return 0
-}
-# Rolle „dienste“: Webseite bleibt auf Plesk → Teile der Webseite auslassen, nginx vorne
-apply_role() {
-    ROLE=${ROLE:-alles}; RUN_MODE=${RUN_MODE:-systemd}; VOICE_HOST=${VOICE_HOST:-voice.${DOMAIN:-example.org}}
-    if [ "$ROLE" = dienste ]; then SKIP="${SKIP:+$SKIP,}web,db,ftp,mail"; fi
-    FRONT=nginx   # immer nginx als Reverse Proxy vorne (80/443, TLS) – Webseite (Apache intern), Bot, HypeRate dahinter
-    return 0
-}
-port_owner() { { ss -ltnupH "sport = :$1" 2>/dev/null | grep -o 'users:(("[^"]*"' | head -1 | cut -d'"' -f2; } || true; }
-need_port() {   # need_port PORT ERLAUBTE_PROZESSE... → abbrechen, wenn ein fremdes Programm den Port belegt
-    local p=$1 who; shift; who=$(port_owner "$p")
-    [ -z "$who" ] && return 0
-    for a in "$@"; do [ "$who" = "$a" ] && return 0; done
-    die "Port $p ist schon von „$who“ belegt (Spielserver? anderes Programm?). Bitte freigeben oder den Teil mit --skip=… auslassen."
-}
-# Pakete installieren, ohne dass sich der Dienst sofort startet (Apache neben nginx würde sonst um Port 80 kämpfen)
-install_quiet() {
-    local made=0
-    [ -e /usr/sbin/policy-rc.d ] || { printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d; chmod 755 /usr/sbin/policy-rc.d; made=1; }
-    apt-get install -y -qq "$@" >/dev/null; local rc=$?
-    [ "$made" = 1 ] && rm -f /usr/sbin/policy-rc.d
-    return $rc
-}
-
-# ---------------------------------------------------------------- Teile
-base_packages() {
-    step "System & Pakete"
-    local i=0
-    while { command -v fuser >/dev/null && fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock >/dev/null 2>&1; } || pgrep -x 'apt|apt-get|dpkg|unattended-upgr' >/dev/null; do
-        [ $i = 0 ] && echo "  … warte auf laufende System-Updates"; i=$((i+1)); [ $i -gt 120 ] && die "Paketverwaltung blockiert."; sleep 5
-    done
-    find /var/lib/dpkg/updates -type f -size 0 -delete 2>/dev/null || true
-    [ -z "$(ls -A /var/lib/dpkg/updates 2>/dev/null)$(dpkg --audit 2>/dev/null)" ] || { dpkg --configure -a && apt-get -f install -y -qq >/dev/null; } || die "Paketverwaltung defekt – „dpkg --configure -a“ von Hand ausführen."
-    timedatectl set-timezone "$TZ_NAME" 2>/dev/null || ln -sf "/usr/share/zoneinfo/$TZ_NAME" /etc/localtime
-    apt-get update -qq
-    apt-get install -y -qq ca-certificates curl gnupg git unzip zip acl openssl cron logrotate fonts-dejavu-core >/dev/null
-    id "$APP_USER" >/dev/null 2>&1 || useradd --system --create-home --home-dir /home/$APP_USER --shell /bin/bash "$APP_USER"
-    ok "Grundpakete, Benutzer „$APP_USER“, Zeitzone $TZ_NAME"
-}
-
-# NodeSource-Paketschlüssel (S4): fester Fingerabdruck des Hauptschlüssels „NSolid <nsolid-gpg@nodesource.com>“ (rsa2048, 2016-05-23).
-# Stand 2026-12-06: berechnet aus https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key (gpg --show-keys), gleich bei keys.openpgp.org,
-# und dieser Schlüssel signiert https://deb.nodesource.com/node_22.x/dists/nodistro/InRelease. NodeSource veröffentlicht den Fingerabdruck
-# nicht ausdrücklich in seiner Anleitung (github.com/nodesource/distributions) – bei einem Schlüsselwechsel dort nachsehen und hier eintragen.
-NODESOURCE_FPR=6F71F525282841EEDAF851B42F59B5F99B1BE0B4
-NODESOURCE_KEY_URL=https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
-NODESOURCE_KEYRING=${NODESOURCE_KEYRING:-/etc/apt/keyrings/nodesource.gpg}
-NODESOURCE_LIST=${NODESOURCE_LIST:-/etc/apt/sources.list.d/nodesource.list}
-nodesource_key_ok() {   # nodesource_key_ok DATEI – genau ein Hauptschlüssel, und sein Fingerabdruck ist NODESOURCE_FPR (Datei wird nur gelesen)
-    local g fprs n
-    g=$(mktemp -d) || return 1
-    fprs=$(GNUPGHOME=$g gpg --batch --no-tty --show-keys --with-colons "$1" 2>/dev/null \
-        | awk -F: '/^pub:/ {w=1; next} /^sub:/ {w=0} /^fpr:/ && w {print toupper($10); w=0}') || true
-    rm -rf "$g"
-    n=$(printf '%s' "$fprs" | grep -c . || true)
-    [ "$n" = 1 ] && [ "$fprs" = "$NODESOURCE_FPR" ]
-}
-install_node() {
-    local v tmp; v=$(node -v 2>/dev/null | sed 's/^v//; s/\..*//' || true)
-    if [ -n "$v" ] && [ "$v" -ge 22 ]; then ok "Node.js $(node -v) vorhanden"; return; fi
-    step "Node.js 22 (NodeSource)"
-    # erst laden und prüfen (Fingerabdruck), dann einbauen – bei Abweichung wird nichts geschrieben
-    tmp=$(mktemp -d)
-    if ! curl -fsSL -m 60 "$NODESOURCE_KEY_URL" -o "$tmp/key.asc"; then rm -rf "$tmp"; die "NodeSource-Schlüssel ließ sich nicht laden ($NODESOURCE_KEY_URL)."; fi
-    if ! nodesource_key_ok "$tmp/key.asc"; then
-        rm -rf "$tmp"; die "NodeSource-Schlüssel hat nicht den erwarteten Fingerabdruck $NODESOURCE_FPR – nichts eingebaut. Schlüsselwechsel? Siehe github.com/nodesource/distributions."
-    fi
-    gpg --batch --dearmor --yes -o "$tmp/nodesource.gpg" < "$tmp/key.asc" || { rm -rf "$tmp"; die "NodeSource-Schlüssel ließ sich nicht umwandeln."; }
-    install -d -m 0755 "$(dirname "$NODESOURCE_KEYRING")"
-    install -m 0644 "$tmp/nodesource.gpg" "$NODESOURCE_KEYRING"; rm -rf "$tmp"
-    echo "deb [signed-by=$NODESOURCE_KEYRING] https://deb.nodesource.com/node_22.x nodistro main" > "$NODESOURCE_LIST"
-    apt-get update -qq && apt-get install -y -qq nodejs >/dev/null
-    ok "Node.js $(node -v)"
-}
-
-# 9.0: eigener Ed25519-Schlüssel der Webseite für Nexus-Lizenzen (Admin → 🔑 Lizenzen & Tags) – einmal erzeugen, danach nie überschreiben.
-# Nur root und der Webseiten-Dienst dürfen ihn lesen; nie im Git, nie in der Datenbank (gesichert nur mit /etc/ghostnode im Server-Backup).
-LIC_KEY=$CONF_DIR/nexus-lic.key
-setup_lic_key() {
-    local pub
-    command -v php >/dev/null || { warn "Kein PHP – Lizenz-Schlüssel der Webseite später mit „$0 update“."; return 0; }
-    if [ ! -s "$LIC_KEY" ]; then
-        ( umask 077; php -r 'if (!function_exists("sodium_crypto_sign_seed_keypair")) exit(1); echo base64_encode(random_bytes(32)), "\n";' > "$LIC_KEY.tmp" ) \
-            && [ -s "$LIC_KEY.tmp" ] && mv "$LIC_KEY.tmp" "$LIC_KEY" || { rm -f "$LIC_KEY.tmp"; warn "Lizenz-Schlüssel der Webseite konnte nicht erzeugt werden (PHP-Erweiterung sodium?)."; return 0; }
-        ok "Lizenz-Schlüssel der Webseite erzeugt ($LIC_KEY)"
-    fi
-    chown root:"$APP_USER" "$LIC_KEY"; chmod 640 "$LIC_KEY"
-    pub=$(php -r '$s = base64_decode(trim((string)file_get_contents($argv[1])), true); if (!is_string($s) || strlen($s) !== 32) exit(1); echo base64_encode(hex2bin("302a300506032b6570032100") . sodium_crypto_sign_publickey(sodium_crypto_sign_seed_keypair($s)));' "$LIC_KEY" 2>/dev/null) \
-        || { warn "Lizenz-Schlüssel $LIC_KEY ist beschädigt – Datei prüfen (nicht einfach löschen: ausgestellte Schlüssel hängen daran)."; return 0; }
-    ok "Lizenz-Schlüssel der Webseite bereit – öffentlicher Teil: $pub (in der App der Besitzerin unter 👑 Admin → 🔑 „Server-Schlüssel bestätigen“)"
-}
+gn_lib_ok 70-umgebung.sh && . "$GN_LIB_DIR/70-umgebung.sh"   # Kern: umgebung
 
 gn_modul_ok 03-pma.sh && . "$GN_MOD_DIR/03-pma.sh"   # gn-pma
 
@@ -915,9 +467,7 @@ gn_modul_ok 08-live.sh && . "$GN_MOD_DIR/08-live.sh"   # gn-live
 
 gn_modul_ok 09-hr.sh && . "$GN_MOD_DIR/09-hr.sh"   # gn-hr
 
-gn_modul_ok 10-bot.sh && . "$GN_MOD_DIR/10-bot.sh"   # gn-bot
-
-LAVALINK_PORT=${LAVALINK_PORT:-2333}
+gn_modul_ok 10-bot.sh && . "$GN_MOD_DIR/10-bot.sh"   # gn-bot (setzt am Ende auch LAVALINK_PORT)
 gn_modul_ok 11-selfupdate.sh && . "$GN_MOD_DIR/11-selfupdate.sh"   # gn-selfupdate
 gn_modul_ok 12-ssh.sh && . "$GN_MOD_DIR/12-ssh.sh"   # gn-ssh
 gn_modul_ok 13-superuser.sh && . "$GN_MOD_DIR/13-superuser.sh"   # gn-superuser
