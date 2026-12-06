@@ -174,7 +174,13 @@ warn() { echo "  ${c_warn}⚠${c_0} $*"; WARNINGS+=("$*"); }
 fail() { echo "  ${c_err}✖${c_0} $*"; FAILS=$((FAILS+1)); }
 die()  { echo "${c_err}✖ $*${c_0}" >&2; exit 1; }
 WARNINGS=(); FAILS=0
-trap 'echo "${c_err}✖ Abbruch in Zeile $LINENO: $BASH_COMMAND${c_0}" >&2' ERR
+# ERR-Trap: nur Datei:Zeile und Funktion – nie den Befehlstext (der kann Passwörter/Schlüssel aus Argumenten enthalten)
+gn_err_trap() {   # gn_err_trap ZEILE – Ort des Fehlers (Modul-Datei bzw. Einstieg) + Funktionskette, ohne Befehl
+    local src=${BASH_SOURCE[1]:-?} fn=${FUNCNAME[1]:-main} chain="" i
+    for (( i = 2; i < ${#FUNCNAME[@]}; i++ )); do chain+="${chain:+ ← }${FUNCNAME[i]}"; done
+    echo "${c_err}✖ Abbruch in ${src##*/}:${1:-?} (Funktion ${fn}${chain:+ ← $chain})${c_0}" >&2
+}
+trap 'gn_err_trap "$LINENO"' ERR
 
 gn_modul_ok 01-socialapi-quellen.sh && . "$GN_MOD_DIR/01-socialapi-quellen.sh"   # gn-socialapi-quellen
 
