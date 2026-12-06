@@ -301,6 +301,10 @@ docs_theme_content() {   # docs_theme_content CRYPTPAD-ORDNER LOOK-ORDNER DATEI 
         application_config.js)   # Platzhalter @GN_SITE@ = https://<Hauptdomain> (nur gültige Namen, sonst bleibt der Platzhalter → kein Link)
             if [[ "${DOMAIN:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then sed "s#@GN_SITE@#https://$DOMAIN#" "$src/$rel"
             else cat "$src/$rel"; fi ;;
+        src/less2/include/markdown.less)   # Ergänzung (Kanban-Bilder klein): Vorgabe + unser Zusatz-Mixin; ohne Vorgabe nichts schreiben
+            [ -s "$dir/customize.dist/$rel" ] || return 1
+            cat "$dir/customize.dist/$rel"; printf '\n// ---- GhostNode-Look (server/docs-theme/%s) – ergänzt die Mixins oben\n' "$rel"
+            cat "$src/$rel" ;;
         *) cat "$src/$rel" ;;
     esac
 }
@@ -312,6 +316,8 @@ docs_theme_apply() {   # docs_theme_apply CRYPTPAD-ORDNER an|aus → 0 geändert
         src=$(docs_theme_src)
         if ! [ -s "$src/src/less2/include/colortheme.less" ] || ! [ -s "$src/src/less2/include/colortheme-dark.less" ]; then warn "GhostNode-Look für CryptPad fehlt ($src) – übersprungen."; return 2; fi
         new=$(cd "$src" && find . -type f | sed 's#^\./##' | LC_ALL=C sort)
+        # Ergänzungsdateien (markdown.less) nur, wenn CryptPad die Vorgabe dazu mitbringt – sonst würde eine halbe Datei die Mixins ersetzen
+        [ -s "$dir/customize.dist/src/less2/include/markdown.less" ] || new=$(grep -vxF 'src/less2/include/markdown.less' <<< "$new" || true)
         while IFS= read -r rel; do
             [ -n "$rel" ] || continue
             dest=$c/$rel
