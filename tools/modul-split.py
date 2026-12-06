@@ -13,13 +13,18 @@ MODDIR = os.path.join(ROOT, 'server', 'module')
 OPEN = re.compile(r'^# >>> gn-([a-z0-9-]+)(?:[ (:]|$)')
 CLOSE = re.compile(r'^# <<< gn-([a-z0-9-]+)\s*$')
 LOADER_ANCHOR = 'umask 022\n'
-LOADER = '''# Module (server/module/NN-NAME.sh) werden an genau der Stelle geladen, an der der Block früher im Einzelskript stand.
-# Nur aus dem eigenen (signierten) Checkout; ein Modul, das Gruppe/Andere beschreiben dürfen, wird nie geladen.
+LOADER = r'''# Module (server/module/NN-NAME.sh) werden an genau der Stelle geladen, an der der Block früher im Einzelskript stand.
+# 
 GN_MOD_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/module"
-gn_modul_ok() {   # gn_modul_ok DATEI – vorhanden und nicht für Gruppe/Andere beschreibbar?
+gn_modul_ok() {   # gn_modul_ok DATEI – Modul vorhanden? (fehlt → Abbruch) · für Gruppe/Andere beschreibbar → als root korrigieren
     local f="$GN_MOD_DIR/$1"
-    [ -f "$f" ] || { echo "✖ Modul fehlt: $f – Checkout unvollständig (git -C \\"${GN_MOD_DIR%/server/module}\\" status)" >&2; exit 1; }
-    [ -z "$(find "$f" -maxdepth 0 -perm /022 2>/dev/null)" ] || { echo "✖ Modul $f ist für Gruppe/Andere beschreibbar – abgebrochen (chmod go-w)" >&2; exit 1; }
+    [ -f "$f" ] || { echo "✖ Modul fehlt: $f – Checkout unvollständig (git -C \"${GN_MOD_DIR%/server/module}\" status)" >&2; exit 1; }
+    [ -n "$(find "$f" -maxdepth 0 -perm /022 2>/dev/null)" ] || return 0
+    # für Gruppe/Andere beschreibbar (z. B. Checkout per Archiv mit umask 002): als root sofort auf „nur root schreibt“ setzen, sonst nur warnen
+    if [ "$(id -u)" = 0 ] && chown root:root "$f" 2>/dev/null && chmod go-w "$f" 2>/dev/null; then
+        [ -n "${GN_MOD_WARNED:-}" ] || echo "⚠ Module waren für Gruppe/Andere beschreibbar – Rechte korrigiert (nur root schreibt). Checkout prüfen: git -C \"${GN_MOD_DIR%/server/module}\" status" >&2
+    else [ -n "${GN_MOD_WARNED:-}" ] || echo "⚠ Module sind für Gruppe/Andere beschreibbar (als root: chmod -R go-w \"$GN_MOD_DIR\")" >&2; fi
+    GN_MOD_WARNED=1
 }
 '''
 
