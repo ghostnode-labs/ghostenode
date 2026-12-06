@@ -65,11 +65,29 @@ set -Eeuo pipefail
 SCRIPT_VERSION=1
 umask 022
 # Module (server/module/NN-NAME.sh) werden an genau der Stelle geladen, an der der Block früher im Einzelskript stand.
-# Nur aus dem eigenen (signierten) Checkout; Module, die Gruppe/Andere beschreiben dürfen, setzt root vor dem Laden auf „nur root schreibt“.
+# Nur aus dem eigenen (signierten) Checkout; nur für Gruppe root beschreibbar → root korrigiert und lädt; Link, fremder Besitzer oder für
+# Andere/fremde Gruppe beschreibbar (Datei oder Ordner) → root korrigiert die Rechte und bricht den Lauf ab (Inhalt erst prüfen).
 GN_MOD_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)/module"
 gn_modul_ok() {   # gn_modul_ok DATEI – Modul vorhanden? (fehlt → Abbruch) · für Gruppe/Andere beschreibbar → als root korrigieren
-    local f="$GN_MOD_DIR/$1"
+    local f="$GN_MOD_DIR/$1" x u g m
     [ -f "$f" ] || { echo "✖ Modul fehlt: $f – Checkout unvollständig (git -C \"${GN_MOD_DIR%/server/module}\" status)" >&2; exit 1; }
+    # Sicherheit: als root nie ein Modul laden, das jemand anderes als root (oder die Gruppe root) geändert haben könnte – Link, fremder
+    # Besitzer, für Andere bzw. eine fremde Gruppe beschreibbar (Datei oder Modulordner). Dann Rechte korrigieren, aber DIESEN Lauf
+    # abbrechen: der Inhalt kann schon verändert sein (erst „git status“/„git diff“ prüfen, dann erneut).
+    if [ "$(id -u)" = 0 ]; then
+        [ -L "$f" ] && { echo "✖ Modul ist ein Link: $f – wird nicht geladen (Checkout prüfen)" >&2; exit 1; }
+        for x in "$GN_MOD_DIR" "$f"; do
+            [ "$x" = "$GN_MOD_DIR" ] && [ -n "${GN_MOD_DIR_OK:-}" ] && continue
+            read -r u g m < <(stat -L -c '%u %g %a' "$x" 2>/dev/null) && [[ $m =~ ^[0-7]{3,4}$ ]] || { echo "✖ Modul nicht prüfbar: $x" >&2; exit 1; }
+            if [ "$u" != 0 ] || (( 8#$m & 8#002 )) || { [ "$g" != 0 ] && (( 8#$m & 8#020 )); }; then
+                chown root:root "$x" 2>/dev/null; chmod go-w "$x" 2>/dev/null
+                echo "✖ $x durfte jemand außer root ändern (Besitzer $u, Gruppe $g, Rechte $m) – Rechte jetzt korrigiert, dieser Lauf bricht ab." >&2
+                echo "  Inhalt prüfen (git -C \"${GN_MOD_DIR%/server/module}\" status / diff), dann erneut aufrufen." >&2
+                exit 1
+            fi
+        done
+        GN_MOD_DIR_OK=1
+    fi
     [ -n "$(find "$f" -maxdepth 0 -perm /022 2>/dev/null)" ] || return 0
     # für Gruppe/Andere beschreibbar (z. B. Checkout per Archiv mit umask 002): als root sofort auf „nur root schreibt“ setzen, sonst nur warnen
     if [ "$(id -u)" = 0 ] && chown root:root "$f" 2>/dev/null && chmod go-w "$f" 2>/dev/null; then

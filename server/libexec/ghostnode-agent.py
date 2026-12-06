@@ -1057,7 +1057,10 @@ def requests():
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError: return   # ein Auftrag läuft noch
     gid = grp.getgrnam(APP_GROUP).gr_gid
-    for f in sorted(glob.glob(REQ + '/*.json'), key=lambda x: os.lstat(x).st_mtime):
+    def _mtime(x):   # Datei kann zwischen glob und lstat verschwinden (Web-Benutzer räumt auf) – nie den ganzen Lauf abbrechen
+        try: return os.lstat(x).st_mtime
+        except OSError: return 0
+    for f in sorted(glob.glob(REQ + '/*.json'), key=_mtime):
         # 9.4: nur echte, kleine Dateien (keine Links), Felder streng geprüft
         try:
             fd = os.open(f, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_NONBLOCK', 0)); st = os.fstat(fd)

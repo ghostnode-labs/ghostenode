@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Tests für die Modul-Aufteilung von server/ghostnode-root.sh: jedes Modul genau einmal an fester Stelle geladen, kein Block mehr im
-# Einstieg, fehlendes Modul → Abbruch, für Gruppe/Andere beschreibbare Module → als root korrigiert (ein Hinweis), Aufruf über Symlink.
+# Einstieg, fehlendes Modul → Abbruch, für Gruppe root beschreibbare Module → als root korrigiert (ein Hinweis); fremder Besitzer, für Andere/fremde Gruppe
+# beschreibbar oder Link → korrigiert + Abbruch; Aufruf über Symlink.
 # Läuft auf einer Kopie unter $T – nie im Checkout selbst. Aufruf: bash tools/tests/modul_root_test.sh
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
@@ -35,6 +36,23 @@ chmod g+w "$C/server/module/10-bot.sh" "$C/server/module/20-mumble.sh"
 if [ "$(id -u)" = 0 ]; then
     err=$(bash "$T/ghostnode" ui-katalog 2>&1 >/dev/null); [ "$(grep -c '⚠ Module waren für Gruppe/Andere beschreibbar' <<<"$err")" = 1 ]; t $(( $? == 0 )) "beschreibbare Module: genau ein Hinweis"
     [ "$(stat -c %a "$C/server/module/10-bot.sh")" = 644 ] && [ "$(stat -c %a "$C/server/module/20-mumble.sh")" = 644 ]; t $(( $? == 0 )) "als root auf „nur root schreibt“ korrigiert"
+fi
+if [ "$(id -u)" = 0 ]; then
+    # Sicherheit: was jemand außer root geändert haben könnte, wird nie geladen – Rechte korrigiert, Lauf bricht ab, nächster Lauf geht
+    chmod o+w "$C/server/module/10-bot.sh"; err=$(bash "$T/ghostnode" ui-katalog 2>&1 >/dev/null); rc=$?
+    t $(( rc != 0 )) "für Andere beschreibbares Modul → Abbruch (rc=$rc)"; grep -q '✖ .*10-bot.sh durfte jemand außer root ändern' <<<"$err"; t $(( $? == 0 )) "für Andere beschreibbar: klare Meldung"
+    [ "$(stat -c %a "$C/server/module/10-bot.sh")" = 644 ]; t $(( $? == 0 )) "für Andere beschreibbar: Rechte korrigiert"
+    bash "$T/ghostnode" ui-katalog >/dev/null 2>&1; t $(( $? == 0 )) "nach der Korrektur läuft der nächste Aufruf"
+    chown 65534 "$C/server/module/20-mumble.sh"; err=$(bash "$T/ghostnode" ui-katalog 2>&1 >/dev/null); rc=$?
+    t $(( rc != 0 )) "Modul mit fremdem Besitzer → Abbruch (rc=$rc)"; [ "$(stat -c %u "$C/server/module/20-mumble.sh")" = 0 ]; t $(( $? == 0 )) "fremder Besitzer → root"
+    chgrp 65534 "$C/server/module/20-mumble.sh"; chmod g+w "$C/server/module/20-mumble.sh"; bash "$T/ghostnode" ui-katalog >/dev/null 2>&1; rc=$?
+    t $(( rc != 0 )) "für fremde Gruppe beschreibbar → Abbruch (rc=$rc)"; chgrp root "$C/server/module/20-mumble.sh"
+    chmod o+w "$C/server/module"; bash "$T/ghostnode" ui-katalog >/dev/null 2>&1; rc=$?
+    t $(( rc != 0 )) "Modulordner für Andere beschreibbar → Abbruch (rc=$rc)"; [ "$(stat -c %a "$C/server/module")" = 755 ]; t $(( $? == 0 )) "Modulordner korrigiert"
+    mv "$C/server/module/10-bot.sh" "$T/10-bot.sh"; ln -s "$T/10-bot.sh" "$C/server/module/10-bot.sh"; err=$(bash "$T/ghostnode" ui-katalog 2>&1 >/dev/null); rc=$?
+    t $(( rc != 0 )) "Modul als Link → Abbruch (rc=$rc)"; grep -q '✖ Modul ist ein Link' <<<"$err"; t $(( $? == 0 )) "Link: klare Meldung"
+    rm -f "$C/server/module/10-bot.sh"; mv "$T/10-bot.sh" "$C/server/module/10-bot.sh"
+    bash "$T/ghostnode" ui-katalog >/dev/null 2>&1; t $(( $? == 0 )) "danach wieder normal"
 fi
 mv "$C/server/module/30-pelican.sh" "$T/"; err=$(bash "$T/ghostnode" ui-katalog 2>&1 >/dev/null); rc=$?
 t $(( rc != 0 )) "fehlendes Modul → Abbruch (rc=$rc)"; grep -q '✖ Modul fehlt: .*30-pelican.sh' <<<"$err"; t $(( $? == 0 )) "fehlendes Modul: klare Meldung"
