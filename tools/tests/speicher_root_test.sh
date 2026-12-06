@@ -281,7 +281,7 @@ run aus; t $(( $? == 0 )) "speicher aus (ohne ausgelagerte Bereiche)"
 ! grep -qxF "$SP_MNT" "$MOCK_MOUNTS" && grep -q "^SP_ON='0'" "$SP_CONF"; t $(( $? == 0 )) "… ausgehängt, Einstellungen bleiben"
 
 # ---- Agent: Aufträge + Status
-sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$RSRC" | sed '1d;$d' > "$T/agent_body.py"
+root_agent_body > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
 printf '{"configured":true,"time":5,"on":true,"host":"u1-sub2.your-storagebox.de","user":"u1-sub2","port":23,"dir":"gn","cache":"writes","mounted":true,"total":100,"used":10,"free":90,"warn_pct":90,"bereiche":[{"name":"fdroid","label":"x","path":"/var/www/ghostnode/fdroid","installed":true,"active":true,"mounted":false,"size":5,"since":3},{"name":"../böse","label":"y"}],"job":{"time":4,"state":"ok","msg":"fertig"},"key":"GEHEIM"}' > "$T/sp.json"
 cat > "$T/agent_sp.py" <<'PYT'

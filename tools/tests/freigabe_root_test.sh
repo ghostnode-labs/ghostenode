@@ -93,7 +93,7 @@ reset; run geraet entfernen "${FP1:0:16}"; has "$OUT" 'DIE Kein eingetragenes Fr
 ! grep -qE "act (==|in) .*'freigabe|'freigabe_(add|del)'" "$RSRC"; t $(( $? == 0 )) "kein Agent-Auftrag zum Eintragen (nur Terminal)"
 
 # ---- Agent: Prüfung mit echten Signaturen
-sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$RSRC" | sed '1d;$d' > "$T/agent_body.py"
+root_agent_body > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
 AG=$T/ag; mkdir -p "$AG/req" "$AG/res"
 cat > "$T/agent_fg.py" <<'PYT'

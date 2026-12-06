@@ -208,7 +208,7 @@ root_grep -q "^    try: avs_tick()$" && root_grep -q "subprocess.Popen(\['bash',
 t $(( $? == 0 )) "Agent ruft jede Minute „ghostnode avatare auto“, Befehl „ghostnode avatare“"
 grep -q 'avs_sync full || true    # 9.6' "$RSRC" && grep -q 'then avs_sync full || true; fi   # 9.6: Profilbilder → Mastodon' "$RSRC" && grep -q 'then avs_pel_plugin || true; fi' "$RSRC"
 t $(( $? == 0 )) "„ghostnode update“: Panel und Mastodon gleichen die Profilbilder ab"
-AGENT=$(sed -n "/cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2$/p" "$RSRC" | sed '1d;$d')
+AGENT=$(root_agent_body)
 python3 -I - "$AGENT" "$T" <<'PY'
 import sys, types, os
 src, tmp = sys.argv[1], sys.argv[2]

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Gemeinsamer Helfer für die Root-Script-Tests: liefert den Quelltext von server/ghostnode-root.sh
-# – egal ob als eine Datei oder aufgeteilt in server/lib/*.sh + server/module/**/*.sh (Ladereihenfolge: Einstieg, lib, module).
+# – egal ob als eine Datei oder aufgeteilt in server/lib/*.sh + server/module/**/*.sh + server/libexec/* (Ladereihenfolge: Einstieg, lib, module, libexec).
 # Aufruf: source "$HERE/lib/rootsrc.sh"   (bash ≥ 5, nur coreutils/sed/grep/awk)
 #   root_src            – gesamter Quelltext in Ladereihenfolge
 #   root_block NAME     – Block „# >>> gn-NAME“ … „# <<< gn-NAME“
 #   root_func NAME      – Funktion „NAME() {“ … „}“ (Spalte 0)
+#   root_agent_body     – server/libexec/ghostnode-agent.py ohne die beiden Kopf-Zeilen mit Platzhaltern (früher: Heredoc „cat >> …/ghostnode-agent“)
 #   root_grep ARGS…     – grep über den gesamten Quelltext
 #   root_src_file       – Pfad einer (je Prozess einmal erzeugten) Datei mit dem gesamten Quelltext, für Aufrufe mit Dateiargument
 _RS_HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -19,6 +20,14 @@ root_src() {
     if [ -d "$ROOT_SERVER_DIR/module" ]; then
         find "$ROOT_SERVER_DIR/module" -type f -name '*.sh' -print0 | sort -z | xargs -0 -r cat
     fi
+    # server/libexec/*: Programme, die nach /usr/local/sbin installiert werden (Shell, Python …). Jede Datei steht als Heredoc-Text
+    # („: <<'GN_LIBEXEC_EOF'“), damit „bash -n“ über den gesamten Quelltext gültig bleibt und Marker/Texte weiter gefunden werden.
+    if [ -d "$ROOT_SERVER_DIR/libexec" ]; then
+        local lf
+        while IFS= read -r -d '' lf; do
+            printf ": <<'GN_LIBEXEC_EOF'\n"; cat "$lf"; [ -z "$(tail -c1 "$lf")" ] || echo; printf 'GN_LIBEXEC_EOF\n'
+        done < <(find "$ROOT_SERVER_DIR/libexec" -type f -print0 | sort -z)
+    fi
 }
 root_block() {
     root_src | awk -v n="$1" '
@@ -31,6 +40,7 @@ root_block() {
 root_func() {
     root_src | awk -v n="$1" 'index($0, n "() {") == 1 { on = 1 } on { print } on && $0 == "}" { on = 0 }'
 }
+root_agent_body() { sed '1,/^APP_GROUP = /d' "$ROOT_SERVER_DIR/libexec/ghostnode-agent.py"; }   # Python-Text des Agents ohne Kopf (ROOT_SCRIPT/APP_GROUP setzen die Tests selbst)
 root_grep() { grep "$@" <(root_src); }   # kein Pipe: „grep -q“ hört früh auf, „cat“ bekäme SIGPIPE und „pipefail“ meldete einen Fehler
 root_src_file() {
     if [ -z "${_RS_FILE:-}" ] || [ ! -f "$_RS_FILE" ]; then
