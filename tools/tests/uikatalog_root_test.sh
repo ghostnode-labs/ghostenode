@@ -9,22 +9,23 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 has() { grep -qF -- "$2" "$1" && t 1 "$3" || { t 0 "$3 (fehlt: „$2“)"; }; }
 hasnt() { if grep -qF -- "$2" "$1"; then t 0 "$3 (unerwartet: „$2“)"; else t 1 "$3"; fi; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
-grep -q '^# >>> gn-uikatalog' "$SCRIPT" && grep -q '^# <<< gn-uikatalog' "$SCRIPT"; t $(( $? == 0 )) "Block gn-uikatalog vorhanden"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+grep -q '^# >>> gn-uikatalog' "$RSRC" && grep -q '^# <<< gn-uikatalog' "$RSRC"; t $(( $? == 0 )) "Block gn-uikatalog vorhanden"
 
 # ---- Block laden (mit den Helfern, die er aus dem Script braucht)
 die() { echo "✖ $*" >&2; exit 1; }
 ok() { echo "  ✔ $*"; }
 SCRIPT_VERSION=1; CONF="$T/etc/setup.conf"; APP_USER=ghostnode; WA_CONF="$T/etc/waechter.conf"
 VER_TOOLS=(mastodon mailcow pelican-panel)
-eval "$(sed -n '/^SA_SOURCES=(/,/^)/p' "$SCRIPT")"
-eval "$(sed -n '/^sa_source_ids() {/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-uikatalog/,/^# <<< gn-uikatalog/p' "$SCRIPT")"
+eval "$(sed -n '/^SA_SOURCES=(/,/^)/p' "$RSRC")"
+eval "$(sed -n '/^sa_source_ids() {/p' "$RSRC")"
+eval "$(sed -n '/^# >>> gn-uikatalog/,/^# <<< gn-uikatalog/p' "$RSRC")"
 declare -F ui_katalog >/dev/null && declare -F ui_status >/dev/null && declare -F ui_logs >/dev/null; t $(( $? == 0 )) "Funktionen geladen"
 
 # ---- ui-katalog: gültiges JSON + Aufbau
@@ -88,7 +89,7 @@ has "$T/kat.check" "OK" "ui-katalog: Aufbau (Gruppen, ids, Flags, Parameter, Mus
 N=$(sed -n 's/^ANZAHL //p' "$T/kat.check"); [ "${N:-0}" -ge 120 ]; t $(( $? == 0 )) "ui-katalog: umfassend (${N:-0} Einträge ≥ 120)"
 
 # ---- jeder Eintrag führt zu einem vorhandenen Weg in der Befehls-Verteilung (keine erfundenen Befehle)
-python3 -I - "$T/kat.json" "$SCRIPT" "$HERE/../login.php" > "$T/disp.check" 2>&1 <<'PY'
+python3 -I - "$T/kat.json" "$RSRC" "$HERE/../login.php" > "$T/disp.check" 2>&1 <<'PY'
 import json, re, sys
 d = json.load(open(sys.argv[1], encoding='utf-8'))
 src = open(sys.argv[2], encoding='utf-8').read()
@@ -264,11 +265,11 @@ lg nginx ghostnode-bot > /dev/null 2>&1; t $(( $? != 0 )) "logs: nur ein Dienst"
 lg > "$T/lg2.out" 2>&1; has "$T/lg2.out" "nginx" "logs ohne Dienst: Liste der verwalteten Dienste"
 
 # ---- Einbindung ins Script
-grep -q '^case "\$CMD" in ui-katalog|ui-status|logs|protokolle) rc=0; cmd_ui' "$SCRIPT"; t $(( $? == 0 )) "Verteilung: eigener Einzeiler"
-n_ui=$(grep -n 'cmd_ui || rc' "$SCRIPT" | cut -d: -f1); n_lc=$(grep -n '^load_conf$' "$SCRIPT" | cut -d: -f1)
+grep -q '^case "\$CMD" in ui-katalog|ui-status|logs|protokolle) rc=0; cmd_ui' "$RSRC"; t $(( $? == 0 )) "Verteilung: eigener Einzeiler"
+n_ui=$(grep -n 'cmd_ui || rc' "$RSRC" | cut -d: -f1); n_lc=$(grep -n '^load_conf$' "$RSRC" | cut -d: -f1)
 [ -n "$n_ui" ] && [ -n "$n_lc" ] && [ "$n_ui" -lt "$n_lc" ]; t $(( $? == 0 )) "Verteilung vor load_conf (legt nichts an, läuft auf dem Zweitserver)"
-grep -q 'case "\$CMD" in ui-katalog|ui-status|logs|protokolle) continue' "$SCRIPT"; t $(( $? == 0 )) "Optionen (--zeilen=) werden durchgereicht"
-grep -q '  logs \[DIENST\] \[--zeilen=N\]' "$SCRIPT" && grep -q '  ui-status | ui-katalog' "$SCRIPT"; t $(( $? == 0 )) "Hilfe nennt logs, ui-status, ui-katalog"
-grep -q ' script logs ui-status ui-katalog musik-login ' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -q 'case "\$CMD" in ui-katalog|ui-status|logs|protokolle) continue' "$RSRC"; t $(( $? == 0 )) "Optionen (--zeilen=) werden durchgereicht"
+grep -q '  logs \[DIENST\] \[--zeilen=N\]' "$RSRC" && grep -q '  ui-status | ui-katalog' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt logs, ui-status, ui-katalog"
+grep -q ' logs ui-status ui-katalog musik-login ' "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung"
 
 echo; [ "$FAILN" = 0 ] && echo "uikatalog_root_test: $PASS ok, 0 Fehler" || { echo "uikatalog_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

@@ -1,4 +1,4 @@
-<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons dns fdroid firewall freigabe help instagram install login mail mailcow mastodon mcp migrate musik-login olddb pelican pma postfach script scriptload scripts secrets socialapi speicher sshkey superuser sylvan update usedb versionen waechter webcache zugang
+<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons dns docs fdroid firewall freigabe help instagram install login logs mail mailcow mastodon mcp migrate musik-login olddb pelican pma postfach script scriptload scripts secrets socialapi speicher sshkey superuser sylvan ui-katalog ui-status update usedb versionen waechter webcache zugang
 admin-geraet => liste neu sperren
 admin-geraet liste => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 admin-geraet neu => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
@@ -39,6 +39,16 @@ dns sekundaer =>
 dns status => 
 dns uebernehmen => 
 dns zone => 
+docs => admin install logs office quota remove sso status update
+docs admin => 
+docs install => 
+docs logs => 
+docs office => 
+docs quota => 
+docs remove => 
+docs sso => 
+docs status => 
+docs update => 
 fdroid => aus init status update
 fdroid aus => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 fdroid init => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
@@ -70,6 +80,7 @@ login aktivieren => --daten-loeschen --db= --files= --force --from= --kommentar=
 login entsperren => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 login liste => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 login passwort => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
+logs => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 mail => an aus check dns init programme relay sperrlisten status test-ausgang virenscan webmail
 mail an => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 mail aus => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
@@ -241,6 +252,8 @@ sylvan remove => --daten-loeschen --db= --files= --force --from= --kommentar= --
 sylvan status => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 sylvan update => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 sylvan zugang => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
+ui-katalog => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
+ui-status => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 update => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 usedb => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen
 versionen => liste pruefen update

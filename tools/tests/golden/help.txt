@@ -67,6 +67,10 @@ Einstellungen
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
+  docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
+                    verschlüsselte Texte, Tabellen, Whiteboards, Formulare, Kanban, Code) mit „Mit GhostNode anmelden“ (Recht docs.access) – optional
+       admin add|entfernen '[name@docs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
+       quota [MB] [--upload=MB] · office an|aus · sso nur|offen   Speicher je Konto · Tabellen/Word/Präsentationen · nur GhostNode-Konten
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
@@ -109,6 +113,9 @@ Einstellungen
                     und/oder ntfy – Zugänge nur unsichtbar eingegeben (/etc/ghostnode/waechter.env, 0600) – ghostnode waechter hilfe
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
+
+  logs [DIENST] [--zeilen=N]   📜 letzte Zeilen eines von ghostnode verwalteten Dienstes (journalctl, Geheimnisse geschwärzt)
+  ui-status | ui-katalog   🪟 für die Windows-App „GhostNode Admin“: Zustand bzw. Befehlskatalog als JSON (nur lesen)
 
 Notfall & Umzug
   login liste | entsperren | passwort BENUTZER | 2fa-aus BENUTZER | aktivieren BENUTZER

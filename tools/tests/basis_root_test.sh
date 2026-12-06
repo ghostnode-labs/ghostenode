@@ -8,6 +8,7 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
@@ -16,9 +17,9 @@ has() { grep -qE -- "$2" "$1"; }
 hasnt() { ! grep -qE -- "$2" "$1"; }
 mode() { stat -c %a "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 for b in web db unit tls; do
-    n=$(grep -c "^# >>> gn-$b " "$SCRIPT"); m=$(grep -c "^# <<< gn-$b\$" "$SCRIPT")
+    n=$(grep -c "^# >>> gn-$b " "$RSRC"); m=$(grep -c "^# <<< gn-$b\$" "$RSRC")
     is "$n$m" "11" "Block gn-$b: genau ein Anfang und ein Ende"
 done
 
@@ -37,7 +38,7 @@ install() { local a=() mode=''; while [ $# -gt 0 ]; do case "$1" in -d) shift ;;
     local m; for m in "${a[@]}"; do mkdir -p "$m"; [ -n "$mode" ] && chmod "$mode" "$m"; done; return 0; }
 FIX() { sed -e "s#/etc/nginx#$T/etc/nginx#g" -e "s#/etc/systemd#$T/etc/systemd#g" -e "s#/etc/letsencrypt#$T/etc/letsencrypt#g" \
             -e "s#/var/www#$T/var/www#g" -e "s#/var/log/nginx#$T/var/log/nginx#g"; }
-blk() { sed -n "/^# >>> gn-$1/,/^# <<< gn-$1/p" "$SCRIPT" | FIX; }
+blk() { sed -n "/^# >>> gn-$1/,/^# <<< gn-$1/p" "$RSRC" | FIX; }
 eval "$(blk web)"; eval "$(blk db)"; eval "$(blk unit)"; eval "$(blk tls)"
 # proxy_vhost steht im Block gn-web
 declare -F proxy_vhost >/dev/null; t $(( $? == 0 )) "proxy_vhost liegt im Block gn-web"

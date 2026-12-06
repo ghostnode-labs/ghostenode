@@ -6,12 +6,13 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 has() { grep -qE -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Block herauslösen (+ feste Werte, save_kv, run_backup), Umgebung nachbilden
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
@@ -19,8 +20,8 @@ DOCS_DIR=$T/opt/ghostnode/cryptpad; DOCS_DATA=$T/var/lib/ghostnode-docs; DOCS_BU
 DOCS_STATE=$T/var/lib/ghostnode/docs.json; DOCS_LOG=$T/docs-build.log; DOCS_UNIT_DIR=$T/systemd; DOCS_NGINX_DIR=$T/nginx; DOCS_LE_LIVE=$T/le
 DOCS_BACKUP_BIN=$T/sbin/ghostnode-backup; DOCS_REPO=https://github.com/cryptpad/cryptpad.git; DOCS_SSO_REPO=https://github.com/cryptpad/sso.git
 mkdir -p "$DOCS_UNIT_DIR" "$T/sbin" "$T/bin" "$T/web/tools" "$(dirname "$DOCS_STATE")"
-eval "$(sed -n '/^DOCS_VERSION=/p; /^DOCS_COMMIT=/p; /^DOCS_SSO_VERSION=/p; /^DOCS_SSO_COMMIT=/p; /^save_kv() {/,/^}/p; /^run_backup() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$SCRIPT")"
+eval "$(sed -n '/^DOCS_VERSION=/p; /^DOCS_COMMIT=/p; /^DOCS_SSO_VERSION=/p; /^DOCS_SSO_COMMIT=/p; /^save_kv() {/,/^}/p; /^run_backup() {/,/^}/p' "$RSRC")"
+eval "$(sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$RSRC")"
 declare -F docs_install docs_build docs_config_js docs_infra_js docs_sso_js docs_nginx_conf docs_unit_text docs_remove docs_admin_cmd docs_quota_cmd docs_sso_cmd docs_dns cmd_docs >/dev/null
 t $(( $? == 0 )) "gn-docs-Block gefunden"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"; ARGV=$T/argv.log; : > "$ARGV"
@@ -86,7 +87,7 @@ runuser() { echo "runuser $*" >> "$ARGV"; shift 3; "$@"; }   # direkter Aufruf (
 # ---- feste Version + Commit
 docs_pins_ok 2>/dev/null; t $(( $? == 0 )) "CryptPad + SSO-Plugin fest eingetragen (Version + voller Commit)"
 [[ "$DOCS_VERSION" =~ ^20[0-9]{2}\.[0-9]{1,2}\.[0-9]+$ ]] && [[ "$DOCS_COMMIT" =~ ^[0-9a-f]{40}$ ]] && [[ "$DOCS_SSO_COMMIT" =~ ^[0-9a-f]{40}$ ]]; t $(( $? == 0 )) "Version JJJJ.M.N, Commits mit 40 Hex-Zeichen"
-grep -q '^DOCS_VERSION=2026\.10\.2$' "$SCRIPT" && grep -q '^DOCS_SSO_VERSION=1\.0\.0$' "$SCRIPT"; t $(( $? == 0 )) "gepinnt: CryptPad 2026.10.2, SSO-Plugin 1.0.0"
+grep -q '^DOCS_VERSION=2026\.10\.2$' "$RSRC" && grep -q '^DOCS_SSO_VERSION=1\.0\.0$' "$RSRC"; t $(( $? == 0 )) "gepinnt: CryptPad 2026.10.2, SSO-Plugin 1.0.0"
 ( DOCS_COMMIT=TODO; docs_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Platzhalter TODO im Commit → abgelehnt"
 ( DOCS_COMMIT=f48b74b; docs_pins_ok 2>/dev/null ); t $(( $? != 0 )) "kurzer Commit → abgelehnt"
 ( DOCS_VERSION=2026.10.2-rc1; docs_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Vorabversion → abgelehnt"
@@ -253,7 +254,7 @@ has "$LOG" '^dns add example\.org docs A 203\.0\.113\.7$' && has "$LOG" '^dns ad
 ! has "$LOG" 'dns add example\.org docs-sandbox'; t $(( $? == 0 )) "DNS: vorhandener Eintrag (docs-sandbox) bleibt unverändert"
 ! grep -q 'beim Anbieter' "$T/dns.txt"; t $(( $? == 0 )) "DNS: kein Hinweis nötig"
 : > "$LOG"; ( docs_load; docs_dns ) >/dev/null 2>&1; ! has "$LOG" '^dns add'; t $(( $? == 0 )) "DNS: zweiter Lauf legt nichts doppelt an"
-grep -q '"${DOCS_HOST:-}" "${DOCS_SANDBOX:-}"' "$SCRIPT" && grep -q 'declare -F docs_installed >/dev/null && docs_installed && docs_load' "$SCRIPT"; t $(( $? == 0 )) "neue Zonen (Vorlage) enthalten docs + docs-sandbox"
+grep -q '"${DOCS_HOST:-}" "${DOCS_SANDBOX:-}"' "$RSRC" && grep -q 'declare -F docs_installed >/dev/null && docs_installed && docs_load' "$RSRC"; t $(( $? == 0 )) "neue Zonen (Vorlage) enthalten docs + docs-sandbox"
 unset -f dns_installed dns_load dns_zones dns_rel_of dns_rr_file dns_rr_change
 
 # ---- remove: Dienst/Code/nginx/OIDC weg, Daten + Einstellungen bleiben
@@ -268,11 +269,11 @@ t $(( $? == 0 )) "remove: Code, Unit, vhost, Backup-Hook, Stand weg"
 has "$ARGV" "^php $WEB_DIR/tools/docs-oidc\.php remove\$"; t $(( $? == 0 )) "remove: OIDC-App auf der Webseite entfernt"
 
 # ---- Einbindung ins Script
-grep -q '^  docs \[status|install' "$SCRIPT" && grep -q 'script docs musik-login' "$SCRIPT" && grep -q 'compgen -W "status install update remove logs admin quota office sso"' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
-grep -q '    docs|dokumente|cryptpad) \[ -f "\$CONF" \] || die' "$SCRIPT" && grep -q 'case "\$CMD" in docs|dokumente|cryptpad) continue ;; esac' "$SCRIPT"; t $(( $? == 0 )) "Befehl eingehängt, Optionen werden durchgereicht"
-grep -q 'if docs_installed; then ( docs_install ) || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update hält CryptPad aktuell (nur wenn eingerichtet)"
-grep -q "S + '/docs.json'" "$SCRIPT" && grep -q "'ghostnode-docs', 'postfix'" "$SCRIPT"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
-! sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$SCRIPT" | grep -iE 'nsfw|18\+|adult|🔞' | grep -v 'Nie 18+\|keine NSFW-Verknüpfung\|kein 18+-Schalter'; t $(( $? == 0 )) "nichts 18+ im Block"
-! sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$SCRIPT" | grep -iE 'googleapis|gstatic|cdn\.|cloudflare|azure|amazonaws'; t $(( $? == 0 )) "keine fremden CDNs/US-Cloud-Dienste"
+grep -q '^  docs \[status|install' "$RSRC" && grep -q ' script docs ' "$RSRC" && grep -q 'compgen -W "status install update remove logs admin quota office sso"' "$RSRC"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q '    docs|dokumente|cryptpad) \[ -f "\$CONF" \] || die' "$RSRC" && grep -q 'case "\$CMD" in docs|dokumente|cryptpad) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Befehl eingehängt, Optionen werden durchgereicht"
+grep -q 'if docs_installed; then ( docs_install ) || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update hält CryptPad aktuell (nur wenn eingerichtet)"
+grep -q "S + '/docs.json'" "$RSRC" && grep -q "'ghostnode-docs', 'postfix'" "$RSRC"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
+! sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$RSRC" | grep -iE 'nsfw|18\+|adult|🔞' | grep -v 'Nie 18+\|keine NSFW-Verknüpfung\|kein 18+-Schalter'; t $(( $? == 0 )) "nichts 18+ im Block"
+! sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$RSRC" | grep -iE 'googleapis|gstatic|cdn\.|cloudflare|azure|amazonaws'; t $(( $? == 0 )) "keine fremden CDNs/US-Cloud-Dienste"
 
 echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

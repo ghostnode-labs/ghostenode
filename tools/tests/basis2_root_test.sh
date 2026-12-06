@@ -8,20 +8,21 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 tz() { t $(( $1 == 0 )) "$2"; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- 1. Marken: jeder Block genau einmal geöffnet und geschlossen, nicht in einem Heredoc eingerückt
 for b in pma bericht selfupdate ssh musik mumble ftp msmtp cron scripts firewall cred check migrate pelican pelcmd; do
-    o=$(grep -c "^# >>> gn-$b\( \|\$\)" "$SCRIPT"); c=$(grep -c "^# <<< gn-$b\$" "$SCRIPT")
+    o=$(grep -c "^# >>> gn-$b\( \|\$\)" "$RSRC"); c=$(grep -c "^# <<< gn-$b\$" "$RSRC")
     is "$o/$c" "1/1" "Block gn-$b: eine Öffnung, ein Ende"
 done
 # Funktionen liegen im richtigen Block
-inblock() { [ "$(sed -n "/^# >>> gn-$1\( \|\$\)/,/^# <<< gn-$1\$/p" "$SCRIPT" | grep -c "^$2() *{")" = 1 ]; }
+inblock() { [ "$(sed -n "/^# >>> gn-$1\( \|\$\)/,/^# <<< gn-$1\$/p" "$RSRC" | grep -c "^$2() *{")" = 1 ]; }
 inblock pelican pel_ver_ge;      tz $? "pel_ver_ge in gn-pelican"
 inblock pelcmd cmd_pelican;      tz $? "cmd_pelican in gn-pelcmd"
 inblock migrate mig_src_from_archive; tz $? "mig_src_from_archive in gn-migrate"
@@ -37,7 +38,7 @@ inblock musik lavalink_yml;      tz $? "lavalink_yml in gn-musik"
 inblock pma cmd_pma;             tz $? "cmd_pma in gn-pma"
 
 # ---- 2. Pins + Prüfsummen (Konstanten stehen oben im Script, nicht im Block)
-pin() { grep -m1 "^$1=" "$SCRIPT" | sed -E "s/^$1=([^ #]*).*/\1/"; }
+pin() { grep -m1 "^$1=" "$RSRC" | sed -E "s/^$1=([^ #]*).*/\1/"; }
 for k in PEL_PANEL_SHA256 PEL_WINGS_SHA256_AMD64 PEL_WINGS_SHA256_ARM64 PEL_COMPOSER_SHA256 PMA_SHA256; do
     [[ "$(pin $k)" =~ ^[0-9a-f]{64}$ ]]; tz $? "$k ist eine SHA-256 (64 Hex)"
 done
@@ -51,7 +52,7 @@ CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; OUT=$T/out.log; : > "$OUT"
 ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
 die() { echo "DIE $*" >> "$OUT"; exit 1; }; step() { echo "STEP $*" >> "$OUT"; }
 export GN_SCRIPTS_DST=$T/scripts GN_SCRIPTS_BIN=$T/bin
-for b in pelican migrate scripts ssh check; do eval "$(sed -n "/^# >>> gn-$b\( \|\$\)/,/^# <<< gn-$b\$/p" "$SCRIPT")"; done
+for b in pelican migrate scripts ssh check; do eval "$(sed -n "/^# >>> gn-$b\( \|\$\)/,/^# <<< gn-$b\$/p" "$RSRC")"; done
 
 # pel_ver_ge: dpkg --compare-versions (auf Systemen ohne dpkg: Platzhalter mit sort -V)
 command -v dpkg >/dev/null 2>&1 || dpkg() { [ "$1" = --compare-versions ] && [ "$3" = ge ] && [ "$(printf '%s\n%s\n' "$2" "$4" | sort -V | tail -1)" = "$2" ]; }
