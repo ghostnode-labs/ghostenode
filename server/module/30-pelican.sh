@@ -29,9 +29,9 @@ PEL_SECRET_VARS=(PEL_DB_PASS PEL_OIDC_CLIENT_ID PEL_OIDC_SECRET)
 pel_installed() { [ -f "$PEL_CONF" ]; }
 pel_load() {
     # shellcheck source=/dev/null
-    if [ -f "$PEL_CONF" ]; then . "$PEL_CONF"; fi
+    if [ -f "$PEL_CONF" ] && conf_source_ok "$PEL_CONF"; then . "$PEL_CONF"; fi
     # shellcheck source=/dev/null
-    if [ -f "$PEL_SECRETS" ]; then . "$PEL_SECRETS"; fi
+    if [ -f "$PEL_SECRETS" ] && conf_source_ok "$PEL_SECRETS"; then . "$PEL_SECRETS"; fi
     PEL_HOST=${PEL_HOST:-panel.${DOMAIN:-example.org}}; PEL_WINGS_API=${PEL_WINGS_API:-8080}; PEL_WINGS_SFTP=${PEL_WINGS_SFTP:-2022}; PEL_THEME=${PEL_THEME:-1}; PEL_SUBPICK=${PEL_SUBPICK:-1}; PEL_SSO_AUTO=${PEL_SSO_AUTO:-1}
     return 0
 }

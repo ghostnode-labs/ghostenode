@@ -63,11 +63,10 @@ printf "DOMAIN='example.org'\ntouch %s\n" "$S2/ausgefuehrt" > "$CONF"; chmod 666
 [ ! -e "$S2/ausgefuehrt" ]; tz $? "S2: Inhalt der unsicheren setup.conf wurde nicht ausgeführt"
 chmod 600 "$CONF"; printf "DOMAIN='example.org'\n" > "$CONF"; printf "DB_PASS='x'\n" > "$SECRETS"; chmod 600 "$SECRETS"
 ( load_conf; [ "$DOMAIN" = example.org ] && [ "$DB_PASS" = x ] ) > /dev/null 2>&1; tz $? "S2: sichere Dateien werden wie bisher geladen"
-# jede Stelle, die eine Einstellungsdatei als Bash lädt, prüft sie vorher (Ausnahmen: siehe Liste – erzeugte Programme in gn-cron, Pelican)
+# jede Stelle, die eine Einstellungsdatei als Bash lädt, prüft sie vorher (Ausnahme: die erzeugten Programme in gn-cron – lesen selbst, laufen ohne diese Funktionen)
 grep -nE '(^|[;{(&|]\s*|then\s+|&&\s*)(\.|source)\s+"?\$' "$HERE/../../server/ghostnode-root.sh" "$HERE"/../../server/module/*.sh \
     | grep -v 'GN_MOD_DIR' | grep -v 'conf_source_ok' | grep -vE '/(23-cron)\.sh:' | sed 's#^.*/server/##' > "$S2/ungeprueft" || true
-grep -v '^module/30-pelican.sh:' "$S2/ungeprueft" > "$S2/ungeprueft2" || true
-[ ! -s "$S2/ungeprueft2" ]; tz $? "S2: keine ungeprüfte Einstellungsdatei mehr: $(head -c 400 "$S2/ungeprueft2")"
+[ ! -s "$S2/ungeprueft" ]; tz $? "S2: keine ungeprüfte Einstellungsdatei mehr: $(head -c 400 "$S2/ungeprueft")"
 
 echo "kern_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
