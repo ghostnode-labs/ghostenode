@@ -298,6 +298,9 @@ docs_theme_content() {   # docs_theme_content CRYPTPAD-ORDNER LOOK-ORDNER DATEI 
             if ! [ -s "$dir/customize.dist/$rel" ]; then cat "$src/$rel"; return 0; fi   # ohne Vorgabe (sollte nie sein): unsere Datei mit Import
             cat "$dir/customize.dist/$rel"; printf '\n// ---- GhostNode-Look (server/docs-theme/%s) – letzte Definition gewinnt\n' "$rel"
             grep -v '^@import (reference) "/customize.dist/' "$src/$rel" ;;
+        application_config.js)   # Platzhalter @GN_SITE@ = https://<Hauptdomain> (nur gültige Namen, sonst bleibt der Platzhalter → kein Link)
+            if [[ "${DOMAIN:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then sed "s#@GN_SITE@#https://$DOMAIN#" "$src/$rel"
+            else cat "$src/$rel"; fi ;;
         *) cat "$src/$rel" ;;
     esac
 }
@@ -333,7 +336,7 @@ docs_theme_apply() {   # docs_theme_apply CRYPTPAD-ORDNER an|aus → 0 geändert
     rm -f "$mark"
     return 0
 }
-docs_build_id() { echo "cryptpad=$DOCS_VERSION@$DOCS_COMMIT sso=$DOCS_SSO_VERSION@$DOCS_SSO_COMMIT office=${DOCS_OFFICE:-0}"; }
+docs_build_id() { echo "cryptpad=$DOCS_VERSION@$DOCS_COMMIT sso=$DOCS_SSO_VERSION@$DOCS_SSO_COMMIT office=${DOCS_OFFICE:-0} og=1"; }   # og=1: Vorschau-Seiten gebaut
 docs_build() {   # → 0 neu gebaut + umgeschaltet, 1 unverändert, 2 Fehler (die laufende Fassung bleibt)
     local want new=$DOCS_DIR.neu head p
     want=$(docs_build_id)
@@ -359,6 +362,14 @@ docs_build() {   # → 0 neu gebaut + umgeschaltet, 1 unverändert, 2 Fehler (di
         for p in curl unzip; do command -v "$p" >/dev/null || install_quiet "$p" || true; done
         if ! ( cd "$new" && docs_as ./install-office.sh --accept-license --no-rdfind ) >>"$DOCS_LOG" 2>&1; then
             rm -rf "$new"; warn "Office-Teil (install-office.sh) fehlgeschlagen – Protokoll: $DOCS_LOG"; return 2; fi
+    fi
+    # Vorschau-Angaben (og:/twitter:) für Links in Messengern: CryptPads eigenes „npm run build“ schreibt die Seiten nach customize/ –
+    # mit unserer Konfiguration (Adresse), eigenem Temp-Ordner (kein fester Pfad in /tmp). Fehlschlag = nur Hinweis, CryptPad läuft trotzdem.
+    if [ -r "$DOCS_CFG/config.js" ]; then
+        docs_as mkdir -p "$new/.gn-build-tmp"
+        if ! ( cd "$new" && docs_as env TMPDIR="$new/.gn-build-tmp" CRYPTPAD_CONFIG="$DOCS_CFG/config.js" CRYPTPAD_CONFIG_INFRA="$DOCS_CFG/infra.js" npm run build ) >>"$DOCS_LOG" 2>&1; then
+            warn "CryptPad: Vorschau-Seiten (npm run build) nicht erzeugt – Links zeigen keine Vorschau. Protokoll: $DOCS_LOG"; fi
+        rm -rf "$new/.gn-build-tmp"
     fi
     rm -rf "$new/.git" "$new/lib/plugins/sso/.git" "$new/onlyoffice-conf/onlyoffice-builds.git"
     if [ "${DOCS_THEME:-1}" = 1 ]; then docs_theme_apply "$new" an || [ $? = 1 ] || warn "GhostNode-Look nicht eingespielt – CryptPad läuft mit der Vorgabe."; fi   # vor dem Umschalten, damit nie eine halbe Fassung läuft

@@ -144,7 +144,7 @@ grep -q 'access_log off;' <<<"$https1" && ! grep -q 'proxy_pass http://[^1]' <<<
 ( cmd_docs_args=(); ARGS=(install); cmd_docs ) > "$T/screen1.txt" 2>&1; rc=$?
 is "$rc" "0" "install läuft durch $(grep DIE "$OUT")"
 [ -f "$DOCS_DIR/server.js" ] && [ -f "$DOCS_DIR/lib/plugins/sso/index.js" ] && [ ! -e "$DOCS_DIR/.git" ] && [ ! -e "$DOCS_DIR/lib/plugins/sso/.git" ] && [ ! -e "$DOCS_DIR.neu" ]; t $(( $? == 0 )) "Code + SSO-Plugin eingespielt (lib/plugins/sso), ohne .git, Bau-Ordner weg"
-is "$(cat "$DOCS_DIR/.ghostnode-build")" "cryptpad=$DOCS_VERSION@$DOCS_COMMIT sso=$DOCS_SSO_VERSION@$DOCS_SSO_COMMIT office=0" "Bau-Kennung mit Version, Commit, Plugin, Office"
+is "$(cat "$DOCS_DIR/.ghostnode-build")" "cryptpad=$DOCS_VERSION@$DOCS_COMMIT sso=$DOCS_SSO_VERSION@$DOCS_SSO_COMMIT office=0 og=1" "Bau-Kennung mit Version, Commit, Plugin, Office, Vorschau-Seiten"
 has "$ARGV" "^git clone -q --depth 1 --branch $DOCS_VERSION .*https://github\.com/cryptpad/cryptpad\.git $DOCS_DIR\.neu\$" && has "$ARGV" "^git clone -q --depth 1 --branch $DOCS_SSO_VERSION .*https://github\.com/cryptpad/sso\.git $DOCS_DIR\.neu/lib/plugins/sso\$"
 t $(( $? == 0 )) "holt genau den festen Tag (CryptPad + SSO-Plugin) aus den offiziellen Repositories"
 has "$ARGV" "^npm ci --omit=dev --no-audit --no-fund \(in $DOCS_DIR\.neu\)\$" && has "$ARGV" "^npm run install:components \(in $DOCS_DIR\.neu\)\$" && has "$ARGV" "^npm ci --omit=dev --no-audit --no-fund \(in $DOCS_DIR\.neu/lib/plugins/sso\)\$"
@@ -271,7 +271,7 @@ for x in "$TH_SRC"/*.svg; do python3 -I -c 'import sys,xml.dom.minidom as m; m.p
 C=$DOCS_DIR/customize
 docs_load; : > "$OUT"; : > "$LOG"
 ( ARGS=(update); cmd_docs ) >/dev/null 2>&1
-[ -f "$C/src/less2/include/colortheme-dark.less" ] && [ -f "$C/CryptPad_logo_hero.svg" ] && [ -f "$C/favicon/main-favicon.ico" ] && cmp -s "$TH_SRC/application_config.js" "$C/application_config.js"; t $(( $? == 0 )) "install/update: Look liegt in <cryptpad>/customize/ (Standard an)"
+[ -f "$C/src/less2/include/colortheme-dark.less" ] && [ -f "$C/CryptPad_logo_hero.svg" ] && [ -f "$C/favicon/main-favicon.ico" ] && cmp -s <(sed "s#@GN_SITE@#https://$DOMAIN#" "$TH_SRC/application_config.js") "$C/application_config.js" && grep -q "https://example.org" "$C/application_config.js"; t $(( $? == 0 )) "install/update: Look liegt in <cryptpad>/customize/ (Standard an)"
 is "$(stat -c %a "$C/src/less2/include/colortheme.less")" "644" "Look-Dateien 0644 (lesbar, nicht schreibbar für andere)"
 [ -s "$C/.ghostnode-theme" ] && grep -qx 'src/less2/include/colortheme.less' "$C/.ghostnode-theme"; t $(( $? == 0 )) "Liste der gelegten Dateien (.ghostnode-theme)"
 : > "$LOG"; : > "$OUT"; ( ARGS=(update); cmd_docs ) >/dev/null 2>&1
@@ -377,5 +377,14 @@ grep -q "S + '/docs.json'" "$RSRC" && grep -q "'ghostnode-docs', 'postfix'" "$RS
 grep -q '^@cp_shadow-color: fade' "$T/ct.less" && ! grep -q '^@import' "$T/ct.less" && grep -q '^@cryptpad_color_brand: #38d5e6;' "$T/ct.less" \
   && [ "$(grep '^@cryptpad_color_brand:' "$T/ct.less" | tail -1 | grep -c '#38d5e6')" = 1 ]
 t $(( $? == 0 )) "Farbdatei = CryptPad-Vorgabe + GhostNode-Werte dahinter, ohne @import (Admin-Seite: keine undefinierten Variablen)"
+
+# application_config.js: Datenschutz-Link nur mit gültiger Hauptdomain (sonst bleibt der Platzhalter → kein Link)
+(
+    eval "$(root_func docs_theme_content)"
+    DOMAIN='evil.org/x"; alert(1)//' docs_theme_content /nix "$HERE/../../server/docs-theme" application_config.js > "$T/ac-boese.js"
+    DOMAIN=example.org docs_theme_content /nix "$HERE/../../server/docs-theme" application_config.js > "$T/ac-gut.js"
+)
+grep -q "'@GN_SITE@'" "$T/ac-boese.js" && ! grep -q 'evil' "$T/ac-boese.js" && grep -q "'https://example.org'" "$T/ac-gut.js" && node --check "$T/ac-gut.js"
+t $(( $? == 0 )) "application_config.js: Datenschutz-Adresse nur aus gültiger Domain eingesetzt (kein Einschleusen)"
 
 echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

@@ -6,6 +6,10 @@
 const factory = (AppConfig) => {
     // Standard ist der dunkle GhostNode-Look, auch wenn das Betriebssystem hell ist; wer „hell“ in den Einstellungen wählt, behält es.
     AppConfig.defaultDarkTheme = true;
+    // Datenschutz-Link (Fußzeile + „Über CryptPad“): Datenschutzerklärung der eigenen GhostNode-Webseite. Die Adresse setzt
+    // „ghostnode docs“ beim Einspielen ein (Platzhalter unten); ohne gültige Adresse bleibt der Link weg.
+    var gnSite = '@GN_SITE@';
+    if (/^https:\/\/[a-z0-9.-]+$/.test(gnSite)) { AppConfig.privacy = gnSite + '/datenschutz.php'; }
     return AppConfig;
 };
 
