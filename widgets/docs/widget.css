@@ -7,7 +7,15 @@
 .wg-type-docs .docs-type:hover { border-color: var(--accent-cyan); }
 .wg-type-docs .docs-foot { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .wg-type-docs .btn { min-height: 28px; display: inline-flex; align-items: center; }
-.wg-type-docs .docs-hint { font-size: .78rem; color: var(--text-muted); margin: 10px 0 0; }
+.wg-type-docs .docs-hint { font-size: .75rem; color: var(--text-muted); margin: 10px 0 0; }
 .wg-type-docs :focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 @media (pointer: coarse) { .wg-type-docs .btn { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .wg-type-docs * { transition: none !important; } }
+/* Schnellknöpfe + Vorlagen (nur Farb-Variablen, ≥ 12px, Ziele ≥ 28px / 44px bei Touch) */
+.wg-type-docs .docs-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.wg-type-docs .docs-quick .docs-q { min-height: 32px; font-size: .85rem; }
+.wg-type-docs .docs-sub { margin: 12px 0 4px; font-size: .85rem; color: var(--text-main); }
+.wg-type-docs .docs-tpl { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px; }
+.wg-type-docs .docs-tpl a { display: flex; align-items: center; min-height: 32px; padding: 2px 6px; color: var(--accent-cyan); font-size: .85rem; text-decoration: none; border-radius: 6px; }
+.wg-type-docs .docs-tpl a:hover { text-decoration: underline; }
+@media (pointer: coarse) { .wg-type-docs .docs-quick .docs-q, .wg-type-docs .docs-tpl a { min-height: 44px; } }

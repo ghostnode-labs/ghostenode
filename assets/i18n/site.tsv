@@ -1735,3 +1735,13 @@ Office (Tabellen, Word, Präsentationen)	Office (spreadsheets, Word, presentatio
 Pflicht (Schlüssel nur bei der Person)	Required (keys stay with the person)	Obligatoire (les clés restent chez la personne)	必須（鍵は本人だけが持つ）
 Ende-zu-Ende-verschlüsselte Texte, Tabellen und Whiteboards (CryptPad)	End-to-end encrypted texts, spreadsheets and whiteboards (CryptPad)	Textes, tableurs et tableaux blancs chiffrés de bout en bout (CryptPad)	エンドツーエンド暗号化されたテキスト・表・ホワイトボード（CryptPad）
 Text	Text	Texte	テキスト
+🗂️ Neues Board (Kanban)	🗂️ New board (Kanban)	🗂️ Nouveau tableau (Kanban)	🗂️ 新しいボード（カンバン）
+📝 Neues Dokument	📝 New document	📝 Nouveau document	📝 新しいドキュメント
+📊 Neue Tabelle	📊 New spreadsheet	📊 Nouveau tableur	📊 新しいスプレッドシート
+📋 Neues Formular	📋 New form	📋 Nouveau formulaire	📋 新しいフォーム
+Vorlagen	Templates	Modèles	テンプレート
+Event-Planung (Board)	Event planning (board)	Planification d'événement (tableau)	イベント計画（ボード）
+Meeting-Notizen	Meeting notes	Notes de réunion	会議メモ
+Dienstplan fürs Event	Event duty roster	Planning de service pour l'événement	イベントのシフト表
+Checkliste Welt-Update	World update checklist	Liste de contrôle de mise à jour du monde	ワールド更新チェックリスト
+Vorlage herunterladen, neues Dokument öffnen, dort „Datei ▸ Importieren“ wählen.	Download a template, open a new document and choose “File ▸ Import” there.	Téléchargez un modèle, ouvrez un nouveau document et choisissez « Fichier ▸ Importer ».	テンプレートをダウンロードし、新しいドキュメントを開いて「ファイル ▸ インポート」を選びます。

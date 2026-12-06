@@ -27,6 +27,7 @@ function nxweb_who(int $uid): array {
     nx_db()->prepare('UPDATE nexus_accounts SET last_seen = ? WHERE vrc_id = ?')->execute([nx_now(), $vid]);
     $a['_mod'] = function_exists('can') && can('nexus.community');
     $a['_nsfw'] = nx_nsfw_allowed($a);
+    $a['_docs'] = function_exists('can') && can('docs.access');   // Planungs-Boards der Clubs (CryptPad-Links) sehen nur Mitglieder mit diesem Recht
     return $a;
 }
 
