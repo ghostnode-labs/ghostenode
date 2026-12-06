@@ -79,6 +79,14 @@ Die Nummern 00 bis 60 zeigen die Ladereihenfolge innerhalb von `lib/`.
 | S5 | Der ERR-Trap gibt `$BASH_COMMAND` aus (Zeile 152). Dadurch können Geheimnisse in Befehlszeilen (z. B. Passwörter in Argumenten) im Log oder auf dem Bildschirm landen. | Trap gibt nur Zeile und Funktionsname aus, keinen Befehlstext. |
 | S6 | Bei abgebrochener Installation gibt es keinen Zustandsvermerk. In der Suche nach einer Zustandsdatei für die Installation wurde keiner gefunden. | Zustandsdatei `/var/lib/ghostnode/install.state` mit dem letzten erfolgreichen Schritt. `ghostnode install` setzt dort fort. |
 
+**Stand (Dezember 2026, umgesetzt im Einstieg, Tests: `tools/tests/kern_root_test.sh`):**
+S1 `gn_lock` (flock auf `/run/ghostnode.lock`, fd 200, Lesebefehle per Liste in `gn_lock_readonly` frei, Hintergrund-Läufe still
+übersprungen, sonst bis `--warten=SEK`/`GN_LOCK_WAIT` warten, dann Code 75; Selbst-Update per `exec` erbt die Sperre) ·
+S2 `conf_source_ok` (nur Dateien, die nur root ändern kann – Datei, Ordner, Verknüpfungsziel; offen: die erzeugten Programme
+aus `gn-cron` lesen `setup.conf` und `backup.d/*.sh` weiter direkt) · S3 Geheimnisse nicht exportiert (`gn_secrets_unexport`) ·
+S4 `NODESOURCE_FPR` + `nodesource_key_ok` · S5 `gn_err_trap` (Datei:Zeile + Funktion) · S6 `zs_*` unter `/var/lib/ghostnode/zustand/`
+(Vermerk je Schritt; `check`/`bericht` melden einen abgebrochenen Lauf; kein Fortsetzen, der nächste Lauf beginnt von vorn).
+
 ## 6. Tests
 
 - `bash -n` auf allen Dateien (Syntax).
