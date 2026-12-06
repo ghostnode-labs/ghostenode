@@ -54,7 +54,7 @@ DOCS_BACKUP_BIN=${DOCS_BACKUP_BIN:-/usr/local/sbin/ghostnode-backup}
 DOCS_REPO=${DOCS_REPO:-https://github.com/cryptpad/cryptpad.git}
 DOCS_SSO_REPO=${DOCS_SSO_REPO:-https://github.com/cryptpad/sso.git}
 DOCS_PORT=${DOCS_PORT:-18110}   # http-Knoten (nginx → hier); +1 Sandbox-Port, +2/+3 front, +4/+5 core, +6/+7 storage, +8/+9 storage-ws – alle nur 127.0.0.1
-DOCS_CONF_VARS=(DOCS_HOST DOCS_SANDBOX DOCS_INSTALLED DOCS_SSO DOCS_SSO_ENFORCED DOCS_OFFICE DOCS_QUOTA_MB DOCS_UPLOAD_MB DOCS_THEME)
+DOCS_CONF_VARS=(DOCS_HOST DOCS_SANDBOX DOCS_INSTALLED DOCS_SSO DOCS_SSO_ENFORCED DOCS_OFFICE DOCS_QUOTA_MB DOCS_UPLOAD_MB DOCS_THEME DOCS_APPS_OFF)
 
 docs_installed() { [ -f "$DOCS_CONF" ]; }
 docs_load() {
@@ -64,7 +64,20 @@ docs_load() {
     DOCS_HOST=${DOCS_HOST:-docs.${DOMAIN:-example.org}}; DOCS_SANDBOX=${DOCS_SANDBOX:-docs-sandbox.${DOMAIN:-example.org}}
     DOCS_SSO=${DOCS_SSO:-0}; DOCS_SSO_ENFORCED=${DOCS_SSO_ENFORCED:-1}; DOCS_OFFICE=${DOCS_OFFICE:-0}
     DOCS_QUOTA_MB=${DOCS_QUOTA_MB:-500}; DOCS_UPLOAD_MB=${DOCS_UPLOAD_MB:-50}; DOCS_THEME=${DOCS_THEME:-1}
+    DOCS_APPS_OFF=$(docs_apps_norm "${DOCS_APPS_OFF:-}" 2>/dev/null) || DOCS_APPS_OFF=''   # beschädigte/fremde Liste → keine Apps ausgeblendet
     return 0
+}
+# Ausgeblendete Apps: nur feste Namen (CryptPad-Apps der Erstellen-Liste), kommagetrennt; „drive“ nie. docs_apps_norm LISTE → kanonische Liste (sortiert, ohne Doppelte), Fehler bei Fremdem.
+DOCS_APPS_KNOWN="sheet doc presentation pad kanban code form poll whiteboard slide diagram"
+docs_apps_norm() {
+    local in=${1:-} a out='' k
+    case "$in" in ''|keine|none|-) return 0 ;; esac
+    [[ "$in" =~ ^[a-z]+(,[a-z]+)*$ ]] || return 1
+    for k in $DOCS_APPS_KNOWN; do
+        for a in ${in//,/ }; do [ "$a" = "$k" ] && { out=${out:+$out,}$k; break; }; done
+    done
+    for a in ${in//,/ }; do [[ " $DOCS_APPS_KNOWN " == *" $a "* ]] || return 1; done
+    printf '%s\n' "$out"
 }
 docs_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$DOCS_CONF" "${DOCS_CONF_VARS[@]}"; chmod 640 "$DOCS_CONF"; }
 docs_pins_ok() {   # feste Version + voller Commit (CryptPad und SSO-Plugin) – sonst (z. B. „TODO“) wird nichts installiert
@@ -298,9 +311,11 @@ docs_theme_content() {   # docs_theme_content CRYPTPAD-ORDNER LOOK-ORDNER DATEI 
             if ! [ -s "$dir/customize.dist/$rel" ]; then cat "$src/$rel"; return 0; fi   # ohne Vorgabe (sollte nie sein): unsere Datei mit Import
             cat "$dir/customize.dist/$rel"; printf '\n// ---- GhostNode-Look (server/docs-theme/%s) – letzte Definition gewinnt\n' "$rel"
             grep -v '^@import (reference) "/customize.dist/' "$src/$rel" ;;
-        application_config.js)   # Platzhalter @GN_SITE@ = https://<Hauptdomain> (nur gültige Namen, sonst bleibt der Platzhalter → kein Link)
-            if [[ "${DOMAIN:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then sed "s#@GN_SITE@#https://$DOMAIN#" "$src/$rel"
-            else cat "$src/$rel"; fi ;;
+        application_config.js|translations/messages.js|translations/messages.de.js)   # Platzhalter @GN_SITE@ = https://<Hauptdomain> (nur gültige Namen, sonst bleibt der Platzhalter → kein Link), @GN_APPS_OFF@ = geprüfte Liste ausgeblendeter Apps (nur feste Namen, sonst bleibt der Platzhalter → nichts ausgeblendet)
+            local site=@GN_SITE@ off=@GN_APPS_OFF@
+            if [[ "${DOMAIN:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then site=https://$DOMAIN; fi
+            [ -n "${DOCS_APPS_OFF:-}" ] && off=$(docs_apps_norm "$DOCS_APPS_OFF" 2>/dev/null || echo @GN_APPS_OFF@); [ -n "$off" ] || off=@GN_APPS_OFF@
+            sed -e "s#@GN_SITE@#$site#" -e "s#@GN_APPS_OFF@#$off#" "$src/$rel" ;;
         src/less2/include/markdown.less)   # Ergänzung (Kanban-Bilder klein): Vorgabe + unser Zusatz-Mixin; ohne Vorgabe nichts schreiben
             [ -s "$dir/customize.dist/$rel" ] || return 1
             cat "$dir/customize.dist/$rel"; printf '\n// ---- GhostNode-Look (server/docs-theme/%s) – ergänzt die Mixins oben\n' "$rel"
@@ -570,6 +585,8 @@ docs_status() {
     echo "  Dienst:      $(is_active "$DOCS_UNIT" && echo läuft || echo aus) · $(docs_health && echo 'antwortet' || echo 'antwortet nicht') auf 127.0.0.1:$DOCS_PORT"
     echo "  Anmeldung:   $([ "$DOCS_SSO" = 1 ] && { [ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'nur GhostNode (Recht docs.access)' || echo 'GhostNode + eigene CryptPad-Konten'; } || echo 'nur eigene CryptPad-Konten') · eigenes CryptPad-Passwort Pflicht"
     echo "  Office:      $([ "$DOCS_OFFICE" = 1 ] && echo an || echo 'aus (ghostnode docs office an)') · Speicher je Konto: $DOCS_QUOTA_MB MB · größte Datei: $DOCS_UPLOAD_MB MB"
+    echo "  Vorgaben:    Apps ausgeblendet: ${DOCS_APPS_OFF:-keine} · Sprache: Browser-Sprache (Englisch, wenn Deutsch fehlt – CryptPad hat dafür keine Instanz-Vorgabe) · ändern: ghostnode docs einstellungen"
+    echo "  Vorlagen:    https://$DOCS_HOST/customize/vorlagen/index.html $([ \"$DOCS_THEME\" = 1 ] && echo '(mit dem Look)' || echo '(nur mit Look an)')"
     echo "  Admins:      $(docs_admin_list | wc -l | tr -d ' ') (ghostnode docs admin liste)"
     echo "  Look:        GhostNode $([ "$DOCS_THEME" = 1 ] && echo an || echo 'aus (ghostnode docs theme an)') (dunkel + hell, Standard dunkel)"
     echo "  Daten:       $DOCS_DATA ($(du -sh "$DOCS_DATA" 2>/dev/null | cut -f1 || echo ?)) – im täglichen Backup"
@@ -610,6 +627,39 @@ docs_quota_cmd() {   # ghostnode docs quota [MB] [--upload=MB]
     if want web && [ -f "${WEB_DIR:-/nonexistent}/tools/docs-oidc.php" ] && [ "$DOCS_SSO" = 1 ]; then docs_sso >/dev/null; fi   # Anzeige auf der Webseite
     docs_state
     ok "Speicher je Konto: $DOCS_QUOTA_MB MB · größte Datei: $DOCS_UPLOAD_MB MB (gilt für Konten ohne eigene Grenze aus der CryptPad-Verwaltung)"
+}
+docs_settings_cmd() {   # ghostnode docs einstellungen [speicher=MB] [apps-aus=a,b|keine] – Vorgaben der Instanz (docs.conf), streng geprüft
+    local a mb='' apps='' setapps=0 norm old_q old_a
+    docs_installed || die "Dokumente nicht eingerichtet – zuerst: ghostnode docs install"
+    docs_load
+    for a in "${ARGS[@]:1}"; do
+        case "$a" in
+            speicher=*) mb=${a#speicher=} ;;
+            apps-aus=*) apps=${a#apps-aus=}; setapps=1 ;;
+            --*) ;;
+            *) die "Aufruf: ghostnode docs einstellungen [speicher=MB] [apps-aus=${DOCS_APPS_KNOWN// /,}|keine]" ;;
+        esac
+    done
+    if [ -z "$mb" ] && [ "$setapps" = 0 ]; then
+        echo "  Speicher je Konto: $DOCS_QUOTA_MB MB · ausgeblendete Apps: ${DOCS_APPS_OFF:-keine}"
+        echo "  Ändern: ghostnode docs einstellungen speicher=MB apps-aus=${DOCS_APPS_KNOWN// /,}|keine   (Apps: ${DOCS_APPS_KNOWN// /, })"
+        echo "  Sprache: CryptPad nimmt die Sprache des Browsers (Deutsch, wenn vorhanden); eine Vorgabe für die ganze Instanz gibt es nicht."
+        return 0
+    fi
+    old_q=$DOCS_QUOTA_MB; old_a=$DOCS_APPS_OFF
+    if [ -n "$mb" ]; then docs_num_ok "$mb" 1000000 || die "Speicher je Konto: 1–1000000 MB"; fi
+    if [ "$setapps" = 1 ]; then norm=$(docs_apps_norm "$apps") || die "Apps ausblenden: nur ${DOCS_APPS_KNOWN// /, } (mit Komma getrennt) oder „keine“"; fi
+    [ -n "$mb" ] && DOCS_QUOTA_MB=$mb
+    [ "$setapps" = 1 ] && DOCS_APPS_OFF=$norm
+    docs_save
+    if [ "$DOCS_QUOTA_MB" != "$old_q" ]; then docs_write_cfg && { is_active "$DOCS_UNIT" && docs_restart; }; fi
+    if [ "$DOCS_APPS_OFF" != "$old_a" ] && [ "$DOCS_THEME" = 1 ] && [ -d "$DOCS_DIR" ]; then
+        docs_theme_apply "$DOCS_DIR" an || [ $? = 1 ] || die "GhostNode-Look nicht eingespielt – Apps-Liste nicht umgesetzt."
+        echo "  Hinweis: Browser merken sich die Einstellungen – einmal hart neu laden (Strg+F5)."
+    elif [ "$DOCS_APPS_OFF" != "$old_a" ]; then warn "Ausgeblendete Apps wirken nur mit dem GhostNode-Look (ghostnode docs theme an)."; fi
+    if want web && [ -f "${WEB_DIR:-/nonexistent}/tools/docs-oidc.php" ] && [ "$DOCS_SSO" = 1 ]; then docs_sso >/dev/null; fi
+    docs_state
+    ok "Speicher je Konto: $DOCS_QUOTA_MB MB · ausgeblendete Apps: ${DOCS_APPS_OFF:-keine}"
 }
 docs_office_cmd() {   # ghostnode docs office an|aus|status – Office-Teil (Euro-Office auf Basis von ONLYOFFICE, AGPL-3.0) nur nach Zustimmung zur Lizenz
     local a
@@ -691,7 +741,7 @@ docs_remove() {   # Dienst, Code, nginx, OIDC-App weg – Daten, Einstellungen u
     ok "Entfernt. Behalten: Daten $DOCS_DATA, Einstellungen $DOCS_CFG, Zugang $DOCS_ENV, Admins $DOCS_ADMINS, Zertifikat $DOCS_HOST."
     echo "  Wieder einschalten: ghostnode docs install (nutzt Daten und Einstellungen weiter)."
 }
-cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota …|office …|sso …|theme …|logs]
+cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota …|einstellungen …|office …|sso …|theme …|logs]
     local pos=() a
     for a in "${ARGS[@]}"; do
         case "$a" in
@@ -711,6 +761,7 @@ cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota �
         remove|entfernen) docs_remove ;;
         admin|admins) docs_admin_cmd "${pos[1]:-liste}" "${pos[2]:-}" ;;
         quota|speicher) docs_quota_cmd "${pos[1]:-}" ;;
+        einstellungen|vorgaben) docs_settings_cmd ;;
         office) docs_office_cmd "${pos[1]:-status}" ;;
         theme|look) docs_theme_cmd "${pos[1]:-status}" ;;
         sso|anmeldung) docs_sso_cmd "${pos[1]:-status}" ;;
@@ -721,7 +772,7 @@ cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota �
                     | sed -E 's/[A-Za-z0-9+\/_-]{32,}={0,2}/•••/g' || true
             fi
             [ -f "$DOCS_LOG" ] && { echo "── $DOCS_LOG"; tail -n 30 "$DOCS_LOG"; } ;;
-        *) die "Aufruf: ghostnode docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|office an|aus|sso nur|offen|theme an|aus|status|logs]" ;;
+        *) die "Aufruf: ghostnode docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|einstellungen [speicher=MB] [apps-aus=a,b|keine]|office an|aus|sso nur|offen|theme an|aus|status|logs]" ;;
     esac
 }
 # <<< gn-docs

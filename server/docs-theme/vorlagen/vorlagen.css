@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-only – GhostNode: Seite „Vorlagen“ (eigene Datei, keine Webschriften, keine Fremdadressen) */
+:root { color-scheme: dark light; --bg: #0b1220; --fg: #e8eef7; --muted: #9db0c8; --card: #131c2e; --line: #26324a; --accent: #5fd0e6; }
+@media (prefers-color-scheme: light) { :root { --bg: #f6f8fb; --fg: #14202f; --muted: #46566b; --card: #fff; --line: #d3dbe6; --accent: #0a6a80; } }
+html { font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); }
+body { margin: 0 auto; padding: 24px clamp(16px, 4vw, 48px) 48px; max-width: 70rem; }
+a { color: var(--accent); }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+h1 { margin: 0 0 8px; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+.raster { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); margin: 0 0 24px; padding: 0; list-style: none; }
+.karte { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.karte h2 { font-size: 1.1rem; margin: 0; }
+.karte p { margin: 0; color: var(--muted); font-size: .9375rem; }
+.knopf { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--accent); color: var(--bg); font-weight: 600; text-decoration: none; margin-top: auto; align-self: flex-start; }
+.knopf:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+ol { padding-left: 1.4rem; } li { margin: 4px 0; }
+.klein { color: var(--muted); font-size: .8125rem; }

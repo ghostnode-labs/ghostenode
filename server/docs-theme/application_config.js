@@ -10,6 +10,15 @@ const factory = (AppConfig) => {
     // „ghostnode docs“ beim Einspielen ein (Platzhalter unten); ohne gültige Adresse bleibt der Link weg.
     var gnSite = '@GN_SITE@';
     if (/^https:\/\/[a-z0-9.-]+$/.test(gnSite)) { AppConfig.privacy = gnSite + '/datenschutz.php'; }
+    // Ausgeblendete Apps (docs.conf: DOCS_APPS_OFF, „ghostnode docs einstellungen apps-aus=…“): „ghostnode docs“ setzt eine geprüfte Liste ein
+    // (Platzhalter unten). Offizieller Weg: AppConfig.availablePadTypes (application_config_internal.js, Tag 2026.10.2) – entfernte Apps leiten
+    // zum Laufwerk um. Hier zusätzlich nur bekannte Namen, nie „drive“.
+    var gnAppsOff = '@GN_APPS_OFF@';
+    if (/^[a-z]+(,[a-z]+)*$/.test(gnAppsOff) && Array.isArray(AppConfig.availablePadTypes)) {
+        var gnKnown = ['sheet', 'doc', 'presentation', 'pad', 'kanban', 'code', 'form', 'poll', 'whiteboard', 'slide', 'diagram'];
+        var gnOff = gnAppsOff.split(',').filter(function (a) { return gnKnown.indexOf(a) !== -1; });
+        AppConfig.availablePadTypes = AppConfig.availablePadTypes.filter(function (a) { return gnOff.indexOf(a) === -1; });
+    }
     return AppConfig;
 };
 

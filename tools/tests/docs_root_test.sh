@@ -324,6 +324,30 @@ is "$(( $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["admin
 ( ARGS=(admin entfernen "$KEY"); cmd_docs ) >/dev/null 2>&1; ! grep -qF "$KEY" "$DOCS_CFG/config.js"; t $(( $? == 0 )) "admin entfernen"
 
 # ---- Speicher je Konto
+V=$TH_SRC/vorlagen
+# eingespielt unter customize/vorlagen/ und bei „theme aus“ wieder entfernt
+( ARGS=(theme an); cmd_docs ) >/dev/null 2>&1
+[ -s "$C/vorlagen/event-planung.json" ] && [ -s "$C/vorlagen/index.html" ] && grep -qx 'vorlagen/event-planung.json' "$C/.ghostnode-theme" && cmp -s "$V/meeting-notizen.md" "$C/vorlagen/meeting-notizen.md"; t $(( $? == 0 )) "Vorlagen liegen unter customize/vorlagen/ (in der Liste)"
+( ARGS=(theme aus); cmd_docs ) >/dev/null 2>&1
+[ ! -e "$C/vorlagen" ] && [ ! -e "$C/translations/messages.de.js" ]; t $(( $? == 0 )) "theme aus: Vorlagen und Texte entfernt"
+( ARGS=(theme an); cmd_docs ) >/dev/null 2>&1
+# Befehl einstellungen
+: > "$LOG"; : > "$OUT"; ( ARGS=(einstellungen speicher=750 apps-aus=whiteboard,poll); cmd_docs ) >/dev/null 2>&1; is "$?" "0" "einstellungen speicher=750 apps-aus=…"
+docs_load
+is "$DOCS_QUOTA_MB" "750" "einstellungen: Speicher in docs.conf"
+is "$DOCS_APPS_OFF" "poll,whiteboard" "einstellungen: Apps in docs.conf (kanonisch)"
+grep -q 'defaultStorageLimit: 786432000' <(docs_config_js) && grep -q "gnAppsOff = 'poll,whiteboard'" "$C/application_config.js"; t $(( $? == 0 )) "einstellungen: config.js (Speicher) und application_config.js (Apps) umgesetzt"
+has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "einstellungen: Dienst neu gestartet"
+( ARGS=(status); cmd_docs ) > "$T/st.out" 2>&1; grep -q "Apps ausgeblendet: poll,whiteboard" "$T/st.out"; t $(( $? == 0 )) "status zeigt Vorgaben"
+( ARGS=(einstellungen); cmd_docs ) 2>&1 | grep -q '750 MB'; t $(( $? == 0 )) "einstellungen ohne Wert zeigt den Stand"
+for v in 'speicher=0' 'speicher=5;rm' 'speicher=99999999' 'apps-aus=drive' 'apps-aus=kanban,$(id)' 'apps-aus=x y' 'unfug=1' 'speicher=750x'; do ( ARGS=(einstellungen "$v"); cmd_docs ) >/dev/null 2>&1 && { t 0 "einstellungen: böser Wert angenommen: $v"; continue; }; t 1 x; done
+docs_load; is "$DOCS_QUOTA_MB/$DOCS_APPS_OFF" "750/poll,whiteboard" "einstellungen: nach bösen Werten nichts verändert"
+( ARGS=(einstellungen apps-aus=keine); cmd_docs ) >/dev/null 2>&1; docs_load; is "$DOCS_APPS_OFF" "" "einstellungen apps-aus=keine"
+grep -q "'@GN_APPS_OFF@'" "$C/application_config.js"; t $(( $? == 0 )) "keine Apps ausgeblendet → Platzhalter bleibt, nichts wird entfernt"
+# beschädigte docs.conf: fremde Liste wird beim Laden verworfen
+sed -i "s/^DOCS_APPS_OFF=.*/DOCS_APPS_OFF='kanban;rm -rf \/'/" "$DOCS_CONF"; docs_load; is "$DOCS_APPS_OFF" "" "docs.conf mit Fremdwert: Liste verworfen"
+( ARGS=(einstellungen speicher=500); cmd_docs ) >/dev/null 2>&1
+
 : > "$LOG"; ( ARGS=(quota 2048 --upload=100); cmd_docs ) >/dev/null 2>&1; is "$?" "0" "quota 2048 --upload=100"
 grep -q "defaultStorageLimit: $((2048 * 1024 * 1024))," "$DOCS_CFG/config.js" && grep -q "maxUploadSize: $((100 * 1024 * 1024))," "$DOCS_CFG/config.js" && has "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" 'client_max_body_size 150m;'
 t $(( $? == 0 )) "quota: CryptPad-Grenzen gesetzt, nginx passt (≥ Datei + Puffer)"
@@ -360,7 +384,7 @@ t $(( $? == 0 )) "remove: Code, Unit, vhost, Backup-Hook, Stand weg"
 has "$ARGV" "^php $WEB_DIR/tools/docs-oidc\.php remove\$"; t $(( $? == 0 )) "remove: OIDC-App auf der Webseite entfernt"
 
 # ---- Einbindung ins Script
-grep -q '^  docs \[status|install' "$RSRC" && grep -q ' script docs ' "$RSRC" && grep -q 'compgen -W "status install update remove logs admin quota office sso theme"' "$RSRC"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q '^  docs \[status|install' "$RSRC" && grep -q ' script docs ' "$RSRC" && grep -q 'compgen -W "status install update remove logs admin quota einstellungen office sso theme"' "$RSRC"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
 grep -q '    docs|dokumente|cryptpad) \[ -f "\$CONF" \] || die' "$RSRC" && grep -q 'case "\$CMD" in docs|dokumente|cryptpad) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Befehl eingehängt, Optionen werden durchgereicht"
 grep -q 'if docs_installed; then ( docs_install ) || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update hält CryptPad aktuell (nur wenn eingerichtet)"
 grep -q "S + '/docs.json'" "$RSRC" && grep -q "'ghostnode-docs', 'postfix'" "$RSRC"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
@@ -397,5 +421,58 @@ t $(( $? == 0 )) "application_config.js: Datenschutz-Adresse nur aus gültiger D
 ) && [ "$(head -1 "$T/md.less")" = '.markdown_cryptpad() {' ] && grep -q 'word-wrap: break-word' "$T/md.less" && grep -q '&.kanban-item-body media-tag img' "$T/md.less" \
   && [ "$(grep -c '^\.markdown_cryptpad() {' "$T/md.less")" = 2 ]
 t $(( $? == 0 )) "markdown.less = CryptPad-Vorgabe + Kanban-Bild-Zusatz (zweites Mixin, nur in Karten); ohne Vorgabe kein Schreiben"
+
+# ---- Vorgaben (einstellungen), Startseite, Vorlagen
+# Apps-Liste: nur feste Namen, kanonisch sortiert; böse Werte abgelehnt
+eval "$(root_func docs_apps_norm)"; DOCS_APPS_KNOWN="sheet doc presentation pad kanban code form poll whiteboard slide diagram"
+is "$(docs_apps_norm 'whiteboard,poll,poll')" "poll,whiteboard" "apps-aus: sortiert, ohne Doppelte"
+is "$(docs_apps_norm keine)" "" "apps-aus: „keine“ = leer"
+bad=0; for v in 'drive' 'kanban,drive' 'x;rm -rf' 'a b' '../x' 'kanban,' ',kanban' "k'" 'KANBAN' '$(id)'; do docs_apps_norm "$v" >/dev/null 2>&1 && bad=1; done
+t $(( bad == 0 )) "apps-aus: drive, Fremdnamen und Sonderzeichen abgelehnt"
+# docs_theme_content: Platzhalter nur mit gültiger Domain / gültiger Liste
+(
+    eval "$(root_func docs_theme_content)"
+    for f in application_config.js translations/messages.de.js translations/messages.js; do
+        n=$(echo "$f" | tr / _)
+        DOMAIN='evil.org/x"; alert(1)//' DOCS_APPS_OFF='' docs_theme_content /nix "$HERE/../../server/docs-theme" "$f" > "$T/b-$n"
+        DOMAIN=example.org DOCS_APPS_OFF='kanban,whiteboard' docs_theme_content /nix "$HERE/../../server/docs-theme" "$f" > "$T/g-$n"
+        DOMAIN=example.org DOCS_APPS_OFF='kanban;rm' docs_theme_content /nix "$HERE/../../server/docs-theme" "$f" > "$T/x-$n"
+    done
+)
+grep -q "'@GN_SITE@'" "$T/b-translations_messages.de.js" && ! grep -q 'evil' "$T/b-translations_messages.de.js" && grep -q "'https://example.org'" "$T/g-translations_messages.de.js" \
+  && grep -q "'https://example.org'" "$T/g-translations_messages.js" && node --check "$T/g-translations_messages.de.js" && node --check "$T/g-translations_messages.js" && node --check "$T/b-translations_messages.de.js"
+t $(( $? == 0 )) "Startseiten-Texte: Links zur Webseite nur mit gültiger Domain (kein Einschleusen), JavaScript gültig"
+grep -q "gnAppsOff = 'kanban,whiteboard'" "$T/g-application_config.js" && grep -q "'@GN_APPS_OFF@'" "$T/b-application_config.js" && grep -q "'@GN_APPS_OFF@'" "$T/x-application_config.js" && node --check "$T/g-application_config.js" && ! grep -q 'kanban;rm' "$T/x-application_config.js"
+t $(( $? == 0 )) "application_config.js: Liste nur aus geprüften Namen, sonst bleibt der Platzhalter (nichts ausgeblendet)"
+# application_config.js tatsächlich ausführen (CryptPad-Gerüst nachgebildet): Apps verschwinden, drive bleibt, ohne Liste alles wie Vorgabe
+node -e '
+const fs=require("fs"), Module=require("module");
+function run(file){
+  const src=fs.readFileSync(file,"utf8"); const m={exports:{}};
+  const req=()=>({availablePadTypes:["drive","sheet","kanban","code","poll","whiteboard","pad"]});
+  new Function("module","require","define","window",src)(m,req,undefined,{});
+  return m.exports.availablePadTypes.join(",");
+}
+const a=run(process.argv[1]), b=run(process.argv[2]);
+if (a!=="drive,sheet,code,poll,pad") { console.error("liste:",a); process.exit(1); }
+if (b!=="drive,sheet,kanban,code,poll,whiteboard,pad") { console.error("platzhalter:",b); process.exit(1); }
+' "$T/g-application_config.js" "$T/b-application_config.js"
+t $(( $? == 0 )) "application_config.js ausgeführt: Apps ausgeblendet, drive bleibt, ohne Liste unverändert"
+# Vorlagen: Dateien da, JSON im Kanban-Format, Markdown nicht leer, nichts Fremdes
+V=$TH_SRC/vorlagen
+for f in event-planung.json meeting-notizen.md dienstplan-event.md checkliste-welt-update.md index.html vorlagen.css; do [ -s "$V/$f" ]; t $(( $? == 0 )) "Vorlage vorhanden: $f"; done
+node -e '
+const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
+if(!Array.isArray(c.list)||c.list.length!==5) throw "list";
+const titles=c.list.map(i=>c.data[i].title).join("|"); if(titles!=="Idee|Vorbereitung|Am Event|Nachbereitung|Erledigt") throw "spalten "+titles;
+const used=new Set();
+for(const i of c.list){const b=c.data[i]; if(b.id!==i||!Array.isArray(b.item)) throw "board "+i; for(const k of b.item){ if(!c.items[k]) throw "item "+k; if(used.has(k)) throw "doppelt "+k; used.add(k);} }
+for(const [k,it] of Object.entries(c.items)){ if(String(it.id)!==k||!it.title||typeof it.body!=="string") throw "karte "+k; if(it.tags&&!it.tags.every(t=>t===t.toLowerCase())) throw "tag"; if(!used.has(Number(k))) throw "verwaist "+k; }
+if(used.size<10) throw "zu wenige Karten";
+' "$V/event-planung.json"
+t $(( $? == 0 )) "Vorlage Kanban: JSON parsebar, Format list/data/items (wie www/kanban/inner.js), Spalten und Karten stimmig"
+grep -q '^| Rolle | Name | Zeit' "$V/dienstplan-event.md" && grep -q '^- \[ \]' "$V/checkliste-welt-update.md" && grep -q '^# Meeting-Notizen' "$V/meeting-notizen.md"; t $(( $? == 0 )) "Vorlagen Markdown: Tabelle, Checkliste, Überschrift"
+grep -q 'event-planung.json' "$V/index.html" && grep -q 'meeting-notizen.md' "$V/index.html" && grep -q 'dienstplan-event.md' "$V/index.html" && grep -q 'checkliste-welt-update.md' "$V/index.html" && grep -q 'Importieren' "$V/index.html" && ! grep -q '<script' "$V/index.html"
+t $(( $? == 0 )) "Vorlagen-Seite: alle Links + Anleitung, kein Skript"
 
 echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }
