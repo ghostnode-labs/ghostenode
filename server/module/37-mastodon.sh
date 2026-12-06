@@ -2,6 +2,18 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-mastodon: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
+# Mastodon (optional – „ghostnode mastodon install“): offizielle Abbilder, fest mit Tag UND Digest (Stand 2026-12-04, neueste stabile 4.7.7 – Sicherheitsupdate GHSA-5j82-r5fw-73xp, keine Migrationen laut Versionshinweisen).
+# Neue Version: Tag aus „git ls-remote --tags https://github.com/mastodon/mastodon“ (ohne rc/beta), Release-Hinweise lesen (Migrationen,
+# Mindestversionen PostgreSQL/Valkey), Digest des Multi-Arch-Index holen: Token von https://ghcr.io/token?scope=repository:mastodon/mastodon:pull,
+# dann HEAD https://ghcr.io/v2/mastodon/mastodon/manifests/<tag> (Accept: application/vnd.oci.image.index.v1+json) → docker-content-digest;
+# beide Mastodon-Zeilen + MSTDN_VERSION ändern, dann „ghostnode update“ (Backup vorher, Migrationen vor/nach dem Neustart).
+# Ohne gültigen Tag+Digest (z. B. „TODO“) verweigert das Script die Installation.
+MSTDN_VERSION=v4.7.7
+MSTDN_IMAGE=ghcr.io/mastodon/mastodon:v4.7.7@sha256:1571ab45ca63a7a8c38df6fa9e1d673698d11c42e77e382e024bc420cf04b907
+MSTDN_STREAMING_IMAGE=ghcr.io/mastodon/mastodon-streaming:v4.7.7@sha256:ecc60beb029739e17c32bbaffe9d5504791f96c2b272c95d4db6108aa13d1a81
+MSTDN_PG_IMAGE=docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73   # PostgreSQL-Lizenz; Mastodon braucht ≥ 14
+MSTDN_KV_IMAGE=docker.io/valkey/valkey:8.1.12-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc     # Valkey (BSD-3-Clause) statt Redis ≥ 7.4 (RSALv2/SSPL)
+
 # >>> gn-mastodon (optionale Rolle „social“ – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/mastodon_root_test.sh)
 # ---------------------------------------------------------------- Soziales Netzwerk: Mastodon (optional)
 # Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): docs.joinmastodon.org – admin/install, admin/config

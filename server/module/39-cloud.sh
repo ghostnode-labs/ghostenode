@@ -2,6 +2,15 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-cloud: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
+# Cloud-Kopie der Backups (optional – „ghostnode cloud einrichten“): rclone (MIT-Lizenz), offizielle Release-ZIP von GitHub, fest mit
+# SHA-256 (Stand 2026-11-30; v1.76.0 vom 2026-11-06, SHA256SUMS mit der PGP-Signatur von Nick Craig-Wood FBF737EC…FF3B54FA geprüft).
+# Neue Version: Tag aus „git ls-remote --tags https://github.com/rclone/rclone“ (nur vX.Y.Z), SHA256SUMS der Veröffentlichung laden,
+# Signatur prüfen (gpg --verify SHA256SUMS), die Zeilen …-linux-amd64.zip / …-linux-arm64.zip hier eintragen, dann „ghostnode update“.
+# Ohne gültige Werte (z. B. „TODO“) verweigert das Script die Installation.
+RCLONE_VERSION=v1.76.0
+RCLONE_SHA256_AMD64=b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
+RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78
+
 # >>> gn-cloud (optionale Cloud-Kopie der Backups – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/cloud_root_test.sh)
 # ---------------------------------------------------------------- Cloud-Kopie der täglichen Backups (optional, ab 9.6 mehrere Ziele)
 # Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): rclone.org/docs – commands/rclone_copyto, rclone_lsf,

@@ -2,6 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-mailcow: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
+# Mailcow (optional – „ghostnode mailcow install“, ersetzt in Stufen den eigenen Mail-Stack): mailcow-dockerized (GPL-3.0), offizielles
+# Git-Repository, fest mit Tag UND vollem Commit (Stand 2026-12-04; neueste stabile 2026-11b). Die Abbilder legt docker-compose.yml dieses
+# Commits fest. Neue Version: Tag aus „git ls-remote --tags https://github.com/mailcow/mailcow-dockerized“ (Form JJJJ-MM[x], kein nightly),
+# Release-Hinweise lesen (neue Zeilen in mailcow.conf, Mindest-Docker), Commit des Tags hier eintragen, dann „ghostnode update“
+# (Backup vorher). Ohne gültige Werte (z. B. „TODO“) verweigert das Script die Installation.
+MCOW_VERSION=2026-11b
+MCOW_COMMIT=4721f2e7060e2bec35f1d8c2d32683d49ea78760
+
 # >>> gn-mailcow (9.6: Mailcow statt eigenem Mail-Stack – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/mailcow_root_test.sh)
 # ---------------------------------------------------------------- Mailcow (optional, ersetzt Postfix/Dovecot/rspamd/Roundcube in Stufen)
 # Eigene Umsetzung. Studiert (nur zur Orientierung, nichts übernommen): mailcow-dockerized $MCOW_VERSION (GPL-3.0, github.com/mailcow/

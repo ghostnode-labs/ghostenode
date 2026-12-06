@@ -2,7 +2,23 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Modul gn-pma: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
-# >>> gn-pma (phpMyAdmin-Anmeldung über die Webseite: pma_*, setup_pma, cmd_pma – die PMA_*-Konstanten stehen oberhalb (Zeilen „phpMyAdmin“-Kopf))
+# ---------------------------------------------------------------- phpMyAdmin (Admin → 🗄 Datenbank (phpMyAdmin), nur mit MariaDB/MySQL)
+# Feste Version + Prüfsumme + Fingerabdruck des Release-Schlüssels stehen HIER (Lizenz: GPL-2.0, offizielle Dateien von files.phpmyadmin.net).
+# Neue Version: PMA_VERSION und PMA_SHA256 ändern (Prüfsumme aus der offiziellen .sha256-Datei, Signatur mit gpg geprüft).
+PMA_VERSION=5.2.3
+PMA_SHA256=12ba1c425fa4071abbd4e7668c9ebdeac0b0755a467a6d6d5026122bb47c102b
+PMA_GPG_FPR=3D06A59ECE730EB71B511C17CE752F178259BD92   # Isaac Bennetch (phpMyAdmin Release-Manager) – Hauptschlüssel
+PMA_URL=${PMA_URL:-https://files.phpmyadmin.net/phpMyAdmin}
+PMA_KEYRING_URL=${PMA_KEYRING_URL:-https://files.phpmyadmin.net/phpmyadmin.keyring}
+PMA_BASE=/opt/ghostnode
+PMA_LINK=$PMA_BASE/phpmyadmin
+PMA_ENV=$CONF_DIR/pma.env                       # Pfad-Geheimnis, Sitzungsname, DB-Zugang – nur root + Webseiten-Dienst (0640 root:ghostnode)
+PMA_BF=$CONF_DIR/pma-blowfish.secret            # Schlüssel für die Cookies von phpMyAdmin (einmal erzeugt, nie im Git)
+PMA_STATE=/var/lib/ghostnode/pma                # sessions/ (Anmeldung) + tmp/ (Cache von phpMyAdmin)
+PMA_APACHE=/etc/apache2/ghostnode-pma.conf      # wird im VirtualHost der Webseite eingebunden (IncludeOptional)
+PMA_VARS=(PMA_INSTALLED PMA_PINNED PMA_PREV PMA_UPDATED PMA_PATH PMA_SESSION PMA_SAVE_PATH PMA_DIR PMA_DB_USER PMA_DB_PASS PMA_DB_HOST PMA_DB_NAME)
+
+# >>> gn-pma (phpMyAdmin-Anmeldung über die Webseite: pma_*, setup_pma, cmd_pma – die PMA_*-Konstanten stehen am Anfang dieser Datei)
 pma_site_db() {   # Name der MySQL-Datenbank, die die Webseite wirklich benutzt (leer = SQLite)
     local cfg="$WEB_DIR/data/config.php"
     [ -f "$cfg" ] || return 0

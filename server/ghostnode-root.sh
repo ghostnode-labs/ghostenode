@@ -104,66 +104,9 @@ FTP_PASV_MAX=40050
 TURN_MIN=49160
 TURN_MAX=49400
 
-# Feste Versionen der Werkzeuge (Pelican, Composer, Mastodon, Mailcow, rclone hier; phpMyAdmin + Roundcube weiter unten): „ghostnode versionen“
-# zeigt neuere stabile Veröffentlichungen, „ghostnode versionen update WERKZEUG“ holt Version + Prüfdaten aus der offiziellen Quelle und schreibt
-# sie nach /etc/ghostnode/versions.env – die gilt nur für bekannte Variablen in gültiger Form und nur, wenn sie NEUER ist als die Werte hier.
-# Gameserver-Panel (Pelican, optional – „ghostnode pelican install“): feste Versionen + SHA-256 (Stand 2026-11-29).
-# Auf 1.0.0 final (oder neuer) umstellen: Tags aus „git ls-remote --tags https://github.com/pelican-dev/panel“ bzw. „…/wings“,
-# Prüfsummen aus checksum.txt (Panel) und checksums.txt (Wings) der jeweiligen GitHub-Veröffentlichung hier eintragen, Release-Hinweise
-# lesen, dann „ghostnode update“ (macht vorher ein Backup, aktualisiert Panel + Wings und migriert die Datenbank).
-PEL_PANEL_VERSION=v1.0.0-rc.4
-PEL_PANEL_SHA256=7017c8ee2a91ed687994e2b94ce51b29487bfcae70d92861d7afcc0e0caf65af
-PEL_WINGS_VERSION=v1.0.0-rc.3
-PEL_WINGS_SHA256_AMD64=36d62d41d6112e9cc855e0f75fd6cd07c3e541363c5ddb74df48c297a1af8bf4
-PEL_WINGS_SHA256_ARM64=7ef63feaa5c869fa14fbc5cadcd3ad63cadfeda3e54a4c4a68450687e8babf8f
-PEL_COMPOSER_VERSION=2.11.3                # getcomposer.org/download/<v>/composer.phar(.sha256sum)
-PEL_COMPOSER_SHA256=04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec
-PEL_PLUGINS_COMMIT=3a2a0bb42b4fdc1aede6a99659ba3eedab04018f   # github.com/pelican-dev/plugins (Generic OIDC Providers 1.2.0)
-PEL_PHP=8.4                                # Panel braucht PHP 8.4/8.5; ältere PHP der Webseite bleibt, 8.4 kommt daneben
-PEL_DOCKER_MAJOR=29                        # Docker CE aus download.docker.com, nur Updates innerhalb dieser Hauptversion
-PEL_DOCKER_FPR=9DC858229FC7DD38854AE2D88D81803C0EBFCD88       # Docker-Paketschlüssel
-PEL_SURY_FPR=15058500A0235D97F5D10063B188E2B695BD4743         # packages.sury.org (Debian, PHP)
-PEL_ONDREJ_FPR=14AA40EC0831756756D7F66C4F4EA0AAE5267A6C       # PPA ondrej/php (Ubuntu)
-
-# Mastodon (optional – „ghostnode mastodon install“): offizielle Abbilder, fest mit Tag UND Digest (Stand 2026-12-04, neueste stabile 4.7.7 – Sicherheitsupdate GHSA-5j82-r5fw-73xp, keine Migrationen laut Versionshinweisen).
-# Neue Version: Tag aus „git ls-remote --tags https://github.com/mastodon/mastodon“ (ohne rc/beta), Release-Hinweise lesen (Migrationen,
-# Mindestversionen PostgreSQL/Valkey), Digest des Multi-Arch-Index holen: Token von https://ghcr.io/token?scope=repository:mastodon/mastodon:pull,
-# dann HEAD https://ghcr.io/v2/mastodon/mastodon/manifests/<tag> (Accept: application/vnd.oci.image.index.v1+json) → docker-content-digest;
-# beide Mastodon-Zeilen + MSTDN_VERSION ändern, dann „ghostnode update“ (Backup vorher, Migrationen vor/nach dem Neustart).
-# Ohne gültigen Tag+Digest (z. B. „TODO“) verweigert das Script die Installation.
-MSTDN_VERSION=v4.7.7
-MSTDN_IMAGE=ghcr.io/mastodon/mastodon:v4.7.7@sha256:1571ab45ca63a7a8c38df6fa9e1d673698d11c42e77e382e024bc420cf04b907
-MSTDN_STREAMING_IMAGE=ghcr.io/mastodon/mastodon-streaming:v4.7.7@sha256:ecc60beb029739e17c32bbaffe9d5504791f96c2b272c95d4db6108aa13d1a81
-MSTDN_PG_IMAGE=docker.io/library/postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73   # PostgreSQL-Lizenz; Mastodon braucht ≥ 14
-MSTDN_KV_IMAGE=docker.io/valkey/valkey:8.1.12-alpine@sha256:9971099af41c36e887aabdfe22b80c0fe45df949163dfc9cb434febc57cfc3fc     # Valkey (BSD-3-Clause) statt Redis ≥ 7.4 (RSALv2/SSPL)
-
-# Mailcow (optional – „ghostnode mailcow install“, ersetzt in Stufen den eigenen Mail-Stack): mailcow-dockerized (GPL-3.0), offizielles
-# Git-Repository, fest mit Tag UND vollem Commit (Stand 2026-12-04; neueste stabile 2026-11b). Die Abbilder legt docker-compose.yml dieses
-# Commits fest. Neue Version: Tag aus „git ls-remote --tags https://github.com/mailcow/mailcow-dockerized“ (Form JJJJ-MM[x], kein nightly),
-# Release-Hinweise lesen (neue Zeilen in mailcow.conf, Mindest-Docker), Commit des Tags hier eintragen, dann „ghostnode update“
-# (Backup vorher). Ohne gültige Werte (z. B. „TODO“) verweigert das Script die Installation.
-MCOW_VERSION=2026-11b
-MCOW_COMMIT=4721f2e7060e2bec35f1d8c2d32683d49ea78760
-
-# Cloud-Kopie der Backups (optional – „ghostnode cloud einrichten“): rclone (MIT-Lizenz), offizielle Release-ZIP von GitHub, fest mit
-# SHA-256 (Stand 2026-11-30; v1.76.0 vom 2026-11-06, SHA256SUMS mit der PGP-Signatur von Nick Craig-Wood FBF737EC…FF3B54FA geprüft).
-# Neue Version: Tag aus „git ls-remote --tags https://github.com/rclone/rclone“ (nur vX.Y.Z), SHA256SUMS der Veröffentlichung laden,
-# Signatur prüfen (gpg --verify SHA256SUMS), die Zeilen …-linux-amd64.zip / …-linux-arm64.zip hier eintragen, dann „ghostnode update“.
-# Ohne gültige Werte (z. B. „TODO“) verweigert das Script die Installation.
-RCLONE_VERSION=v1.76.0
-RCLONE_SHA256_AMD64=b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
-RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78
-
-# Dokumente (optional – „ghostnode docs install“): CryptPad (AGPL-3.0-or-later) aus dem offiziellen Git-Repository github.com/cryptpad/cryptpad,
-# fest mit Tag UND vollem Commit (Stand 2026-12-06: neueste stabile 2026.10.2 vom 2026-11-30, Sicherheitsupdate; npm-Abhängigkeiten über
-# „npm ci“ mit den Prüfsummen aus package-lock.json). Dazu das offizielle SSO-Plugin github.com/cryptpad/sso (AGPL-3.0-or-later) 1.0.0 –
-# laut Upgrade-Hinweisen von CryptPad 2026.10.0 die Version für den neuen Server. Neue Version: Tag aus
-# „git ls-remote --tags https://github.com/cryptpad/cryptpad“ (Form JJJJ.M.N), CHANGELOG.md lesen (Upgrade-Hinweise, Plugin-Version),
-# Commit des Tags hier eintragen, dann „ghostnode update“ (Backup vorher). Ohne gültige Werte (z. B. „TODO“) verweigert das Script die Installation.
-DOCS_VERSION=2026.10.2
-DOCS_COMMIT=f48b74b81d5b43aa396c6a0d6bee008e0985fb2a
-DOCS_SSO_VERSION=1.0.0
-DOCS_SSO_COMMIT=c149256066f6684dfc0fef701d4096d6ef7bbd9c
+# Feste Versionen der Werkzeuge: stehen jetzt am Anfang des jeweiligen Moduls (Pelican + Composer: 30-pelican, phpMyAdmin: 03-pma, Roundcube: 43-mailprog,
+# Mastodon: 37-mastodon, Mailcow: 44-mailcow, rclone: 39-cloud, CryptPad: 52-docs). „ghostnode versionen“ zeigt neuere stabile Veröffentlichungen, „ghostnode versionen update WERKZEUG“
+# holt Version + Prüfdaten aus der offiziellen Quelle und schreibt sie nach /etc/ghostnode/versions.env – die gilt nur für bekannte Variablen in gültiger Form und nur, wenn sie NEUER ist als die Werte im Modul.
 
 # ---------------------------------------------------------------- Ausgabe
 c_ok=$'\e[32m'; c_warn=$'\e[33m'; c_err=$'\e[31m'; c_dim=$'\e[2m'; c_b=$'\e[1m'; c_0=$'\e[0m'
@@ -772,33 +715,6 @@ setup_lic_key() {
     ok "Lizenz-Schlüssel der Webseite bereit – öffentlicher Teil: $pub (in der App der Besitzerin unter 👑 Admin → 🔑 „Server-Schlüssel bestätigen“)"
 }
 
-# ---------------------------------------------------------------- phpMyAdmin (Admin → 🗄 Datenbank (phpMyAdmin), nur mit MariaDB/MySQL)
-# Feste Version + Prüfsumme + Fingerabdruck des Release-Schlüssels stehen HIER (Lizenz: GPL-2.0, offizielle Dateien von files.phpmyadmin.net).
-# Neue Version: PMA_VERSION und PMA_SHA256 ändern (Prüfsumme aus der offiziellen .sha256-Datei, Signatur mit gpg geprüft).
-PMA_VERSION=5.2.3
-PMA_SHA256=12ba1c425fa4071abbd4e7668c9ebdeac0b0755a467a6d6d5026122bb47c102b
-PMA_GPG_FPR=3D06A59ECE730EB71B511C17CE752F178259BD92   # Isaac Bennetch (phpMyAdmin Release-Manager) – Hauptschlüssel
-PMA_URL=${PMA_URL:-https://files.phpmyadmin.net/phpMyAdmin}
-PMA_KEYRING_URL=${PMA_KEYRING_URL:-https://files.phpmyadmin.net/phpmyadmin.keyring}
-PMA_BASE=/opt/ghostnode
-PMA_LINK=$PMA_BASE/phpmyadmin
-PMA_ENV=$CONF_DIR/pma.env                       # Pfad-Geheimnis, Sitzungsname, DB-Zugang – nur root + Webseiten-Dienst (0640 root:ghostnode)
-PMA_BF=$CONF_DIR/pma-blowfish.secret            # Schlüssel für die Cookies von phpMyAdmin (einmal erzeugt, nie im Git)
-PMA_STATE=/var/lib/ghostnode/pma                # sessions/ (Anmeldung) + tmp/ (Cache von phpMyAdmin)
-PMA_APACHE=/etc/apache2/ghostnode-pma.conf      # wird im VirtualHost der Webseite eingebunden (IncludeOptional)
-PMA_VARS=(PMA_INSTALLED PMA_PINNED PMA_PREV PMA_UPDATED PMA_PATH PMA_SESSION PMA_SAVE_PATH PMA_DIR PMA_DB_USER PMA_DB_PASS PMA_DB_HOST PMA_DB_NAME)
-
-# ---------------------------------------------------------------- Roundcube (Webmailer, „ghostnode mail webmail an“ – Block gn-mailprog)
-# Feste Version + Prüfsumme + Fingerabdruck des Release-Schlüssels stehen HIER (Lizenz: GPL-3.0-or-later, eigenständiges Programm, unverändert).
-# Quelle: das „complete“-Archiv der neuesten stabilen Veröffentlichung auf https://github.com/roundcube/roundcubemail/releases (mit .asc-Signatur).
-# Neue Version: RC_VERSION und RC_SHA256 ändern (Prüfsumme von roundcube.net/download bzw. der Release-Seite; Signatur mit gpg geprüft).
-RC_VERSION=1.7.7
-RC_SHA256=cc9358a27cda7b3e62c4b6758897bc0f132fe58420d02b2e842be7e10a1dd3fb
-RC_GPG_FPR=F3E4C04BB3DB5D4215C45F7F5AB2BAA141C4F7D5    # „Roundcube Developers <devs@roundcube.net>“ – Hauptschlüssel (signiert wird mit einem Unterschlüssel davon)
-RC_URL=${RC_URL:-https://github.com/roundcube/roundcubemail/releases/download}
-RC_KEY_URL=${RC_KEY_URL:-https://roundcube.net/download/pubkey.asc}
-RC_KEY_URL2=${RC_KEY_URL2:-https://keys.openpgp.org/vks/v1/by-fingerprint/$RC_GPG_FPR}   # Ausweich-Quelle; es zählt allein der Fingerabdruck oben
-
 gn_modul_ok 03-pma.sh && . "$GN_MOD_DIR/03-pma.sh"   # gn-pma
 
 gn_modul_ok 04-web.sh && . "$GN_MOD_DIR/04-web.sh"   # gn-web
@@ -859,8 +775,6 @@ gn_modul_ok 33-pelsub.sh && . "$GN_MOD_DIR/33-pelsub.sh"   # gn-pelsub
 gn_modul_ok 34-avatar.sh && . "$GN_MOD_DIR/34-avatar.sh"   # gn-avatar
 
 gn_modul_ok 35-bann.sh && . "$GN_MOD_DIR/35-bann.sh"   # gn-bann
-
-gn_modul_ok 36-pelcmd.sh && . "$GN_MOD_DIR/36-pelcmd.sh"   # gn-pelcmd
 
 gn_modul_ok 37-mastodon.sh && . "$GN_MOD_DIR/37-mastodon.sh"   # gn-mastodon
 

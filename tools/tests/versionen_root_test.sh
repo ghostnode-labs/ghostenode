@@ -22,7 +22,8 @@ CONF_DIR=$T/etc; mkdir -p "$CONF_DIR" "$T/state" "$T/tmp" "$T/fx" "$T/tags"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
 die() { echo "DIE $*" >> "$OUT"; exit 1; }
-eval "$(sed -n '/^PEL_PANEL_VERSION=/,/^RCLONE_SHA256_ARM64=/p' "$RSRC")"
+# Die Festlegungen stehen jetzt am Anfang ihrer Module (nicht mehr zusammen im Einstieg) – einzeln herauslösen
+eval "$(grep -E '^(PEL_(PANEL_VERSION|PANEL_SHA256|WINGS_VERSION|WINGS_SHA256_AMD64|WINGS_SHA256_ARM64|COMPOSER_VERSION|COMPOSER_SHA256|PLUGINS_COMMIT|PHP|DOCKER_MAJOR|DOCKER_FPR|SURY_FPR|ONDREJ_FPR)|MSTDN_(VERSION|IMAGE|STREAMING_IMAGE|PG_IMAGE|KV_IMAGE)|MCOW_(VERSION|COMMIT)|RCLONE_(VERSION|SHA256_AMD64|SHA256_ARM64))=' "$RSRC")"
 eval "$(sed -n '/^PMA_VERSION=/,/^PMA_KEYRING_URL=/p' "$RSRC")"
 eval "$(sed -n '/^RC_VERSION=/,/^RC_KEY_URL2=/p' "$RSRC")"
 eval "$(root_block versionen)"
