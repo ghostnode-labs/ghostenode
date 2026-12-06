@@ -13,7 +13,7 @@ ssh_valid_key() { [[ "$1" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)
 ssh_keys() { [ -f "$SSH_AK" ] && grep -E '^(ssh-|ecdsa-|sk-)' "$SSH_AK" || true; }
 ssh_reload() {   # 1 = Konfiguration ungültig, 2 = Dienst ließ sich nicht neu laden
     mkdir -p /run/sshd
-    sshd -t 2>/tmp/gn-sshd.err || { cat /tmp/gn-sshd.err >&2; return 1; }
+    local err; err=$(sshd -t 2>&1) || { printf '%s\n' "$err" >&2; return 1; }   # nie eine feste Datei in /tmp (Link-Angriff anderer Benutzer)
     systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || service ssh reload >/dev/null 2>&1 || service sshd reload >/dev/null 2>&1 \
         || { local p; p=$(pgrep -o -x sshd || true); [ -n "$p" ] && kill -HUP "$p"; } || return 2
 }
@@ -115,11 +115,12 @@ cmd_agent_2fa() {   # ghostnode agent-2fa [status|neu|reset|aus] – Server-Code
             secret=$(python3 -c 'import base64,os; print(base64.b32encode(os.urandom(20)).decode().rstrip("="))')
             uri="otpauth://totp/GhostNode%20Server:$(hostname -s 2>/dev/null || echo server)?secret=$secret&issuer=GhostNode%20Server&digits=6&period=30"
             echo "In der Authenticator-App einen NEUEN Eintrag „GhostNode Server“ anlegen (nicht derselbe wie für die Webseite):"
-            if command -v qrencode >/dev/null 2>&1; then qrencode -t ANSIUTF8 "$uri"; else echo "  Schlüssel (von Hand eintippen): $secret"; echo "  (QR-Code: apt-get install qrencode, dann erneut)"; fi
+            # Geheimnis nie auf der Kommandozeile (für alle Benutzer in /proc/*/cmdline lesbar) – qrencode liest stdin, Python die Umgebung
+            if command -v qrencode >/dev/null 2>&1; then printf '%s' "$uri" | qrencode -t ANSIUTF8; else echo "  Schlüssel (von Hand eintippen): $secret"; echo "  (QR-Code: apt-get install qrencode, dann erneut)"; fi
             read -r -p "  6-stelligen Code aus der App zur Probe: " code
-            if ! python3 - "$secret" "$code" <<'PY'
-import base64, hmac, hashlib, struct, sys, time
-s = base64.b32decode(sys.argv[1] + '=' * (-len(sys.argv[1]) % 8)); c = sys.argv[2].strip(); now = int(time.time()) // 30
+            if ! GN_OTP_SECRET=$secret GN_OTP_CODE=$code python3 - <<'PY'
+import base64, hmac, hashlib, os, struct, sys, time
+k = os.environ['GN_OTP_SECRET']; s = base64.b32decode(k + '=' * (-len(k) % 8)); c = os.environ.get('GN_OTP_CODE', '').strip(); now = int(time.time()) // 30
 def t(step):
     h = hmac.new(s, struct.pack('>Q', step), hashlib.sha1).digest(); o = h[19] & 15
     return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 1000000)

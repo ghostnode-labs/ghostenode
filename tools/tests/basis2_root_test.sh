@@ -104,6 +104,35 @@ ssh_valid_key "ssh-ed25519 kurz"; [ $? -ne 0 ]; tz $? "ssh_valid_key: zu kurzer 
 ssh_valid_key "ssh-dss AAAAB3NzaC1kc3M${B}"; [ $? -ne 0 ]; tz $? "ssh_valid_key: veralteter Typ ssh-dss abgelehnt"
 ssh_valid_key $'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5'"${B}"$'\nssh-rsa x'; [ $? -ne 0 ]; tz $? "ssh_valid_key: mehrzeilig abgelehnt"
 
+# ---- 6b. Sicherheit gn-ssh: keine feste Datei in /tmp (Link-Angriff), Server-Code-Schlüssel nie auf der Kommandozeile
+rm -f /tmp/gn-sshd.err 2>/dev/null
+sshd() { echo "Bad configuration option: Kaputt"; return 255; }
+err=$(ssh_reload 2>&1 >/dev/null); rc=$?
+is "$rc" "1" "ssh_reload: ungültige Konfiguration → 1"
+grep -q 'Bad configuration option' <<<"$err"; tz $? "ssh_reload: Fehlermeldung von sshd -t sichtbar"
+[ ! -e /tmp/gn-sshd.err ]; tz $? "ssh_reload: keine feste Datei /tmp/gn-sshd.err"
+unset -f sshd
+if command -v script >/dev/null 2>&1; then
+    # agent-2fa neu mit Platzhaltern für python3/qrencode im Terminal (script): Argumente mitschreiben, Geheimnis darf darin nie stehen
+    cat > "$T/a2fa.sh" <<EOF
+set -u
+$(sed -n "/^# >>> gn-ssh\( \|\$\)/,/^# <<< gn-ssh\$/p" "$RSRC")
+CONF_DIR=$T/a2fa; mkdir -p "\$CONF_DIR"; ARGS=(neu)
+die() { echo "DIE \$*"; exit 1; }; ok() { echo "OK \$*"; }
+python3() { echo "python3 \$*" >> "$T/argv.log"; if [ "\${1:-}" = -c ]; then echo JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP; return 0; fi
+    cat >/dev/null; [ "\${GN_OTP_SECRET:-}" = JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP ] && [ "\${GN_OTP_CODE:-}" = 123456 ]; }
+qrencode() { echo "qrencode \$*" >> "$T/argv.log"; [ -t 0 ] || cat > "$T/qr.in"; }
+hostname() { echo testhost; }
+cmd_agent_2fa
+EOF
+    : > "$T/argv.log"
+    out=$(printf '123456\n' | timeout 30 script -qec "bash $T/a2fa.sh" /dev/null 2>&1)
+    grep -q 'OK Server-Code eingerichtet' <<<"$out"; tz $? "agent-2fa neu: Probe-Code über die Umgebung geprüft, Schlüssel gespeichert"
+    [ "$(cat "$T/a2fa/agent-otp.key" 2>/dev/null)" = JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP ]; tz $? "agent-2fa neu: Schlüsseldatei geschrieben"
+    ! grep -q JBSWY3DPEHPK3PXP "$T/argv.log"; tz $? "agent-2fa neu: Schlüssel nie in Argumenten (python3/qrencode)"
+    grep -q 'secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' "$T/qr.in" 2>/dev/null; tz $? "agent-2fa neu: QR-Code bekommt die Adresse über stdin"
+fi
+
 # ---- 7. http_code mit Platzhalter-curl (kein Netz)
 CURL_OUT=301
 curl() { echo "$CURL_OUT"; }
