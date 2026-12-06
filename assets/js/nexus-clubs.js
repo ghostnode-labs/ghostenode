@@ -42,6 +42,7 @@
         return '<div class="nw-card cl-ev" data-ev="' + e.id + '"><div class="nw-row"><b>' + esc(e.title) + '</b>' + (e.status === 'cancelled' ? ' <span class="nw-muted">❌ abgesagt</span>' : '')
             + (e.members_only ? ' <span class="nw-muted">🔒 nur Mitglieder</span>' : '') + '<span class="sp"></span><span class="nw-muted">' + dt(e.starts) + ' – ' + new Date(e.ends * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + '</span></div>'
             + (withClub && e.club ? '<div class="nw-muted">🏠 <a href="#" data-goclub="' + esc(e.club.slug) + '">' + esc(e.club.name) + '</a> · ' + esc(meta.topics[e.club.topic] || '') + ' · ' + esc(meta.langs[e.club.lang] || '') + '</div>' : '')
+            + (e.plan_board ? '<div class="nw-muted">📋 <a href="' + esc(e.plan_board) + '" target="_blank" rel="noopener noreferrer">Planungs-Board öffnen ↗</a></div>' : '')
             + (e.place ? '<div class="nw-muted">📍 ' + esc(e.place) + '</div>' : '') + (e.descr ? '<div class="nw-text">' + esc(e.descr) + '</div>' : '')
             + '<div class="nw-row" style="margin-top:6px"><span class="nw-muted">👥 ' + e.going + (e.capacity ? ' / ' + e.capacity : '') + (e.wait ? ' · ⏳ ' + e.wait : '') + (e.maybe ? ' · 🤔 ' + e.maybe : '') + '</span><span class="sp"></span>'
             + (st ? '<span class="nw-muted">' + st + '</span>' : '')
@@ -98,7 +99,7 @@
         $$('select', body).forEach(s => s.onchange = load);
         load();
     }
-    function clubForm(c) {
+    function clubForm(c, plan) {
         c = c || { name: '', slug: '', descr: '', rules: '', lang: 'de', topic: 'allgemein', join_mode: 'open', questions: [], banner: '', color: '', listed: true };
         const go2 = () => {
             const html = '<div class="nw-card"><h3>' + (c.id ? '⚙ Club bearbeiten' : '➕ Neuen Club gründen') + '</h3><div class="cl-form">'
@@ -111,6 +112,8 @@
                 + '<label class="cl-wide">Regeln<textarea data-f="rules" maxlength="3000" rows="4" placeholder="1. Respekt …">' + esc(c.rules) + '</textarea></label>'
                 + '<label class="cl-wide">Einlass-Fragen bei Bewerbung (eine pro Zeile, höchstens 5)<textarea data-f="questions" rows="3">' + esc((c.questions || []).join('\n')) + '</textarea></label>'
                 + '<label class="cl-wide">Banner (https-Bildadresse, optional)<input data-f="banner" value="' + esc(c.banner) + '"></label>'
+                + (plan && plan.ok ? '<label class="cl-wide">📋 Planungs-Board (CryptPad-Link, optional – nur für Mitglieder mit „Dokumente“ sichtbar)<input data-f="plan_board" maxlength="600" placeholder="https://…/kanban/#/…" value="' + esc(plan.board || '') + '"></label>'
+                    + '<span class="nw-muted cl-wide">Der Link enthält den Zugangsschlüssel. Am besten einen Link mit Leserechten oder einen Link für bestimmte Personen teilen. Leer lassen entfernt das Board.</span>' : '')
                 + '<label class="cl-chk"><input type="checkbox" data-f="listed"' + (c.listed ? ' checked' : '') + '> im Verzeichnis und Kalender zeigen</label>'
                 + (meta.adult_ok || c.adult ? '<label class="cl-chk cl-wide"><input type="checkbox" data-f="adult"' + (c.adult ? ' checked' : '') + '> 🔞 18+-Club – nur für Konten mit Verified 18+ und NSFW sichtbar; Regeln sind Pflicht und werden vor dem Beitritt bestätigt</label>' : '') + '</div>'
                 + '<div class="nw-row" style="margin-top:10px"><span class="sp"></span>' + (c.id ? '<button type="button" class="btn btn-sm" data-back>Zurück</button>' : '') + '<button type="button" class="btn btn-sm btn-gold" data-save>Speichern</button></div></div>';
@@ -120,6 +123,7 @@
             $('[data-save]', body).onclick = () => {
                 const d = { club: c.slug, name: v('name'), slug: v('slug'), topic: v('topic'), lang: v('lang'), join_mode: v('join_mode'), color: v('color'), descr: v('descr'), rules: v('rules'), banner: v('banner').trim(), listed: v('listed') ? 1 : 0, adult: v('adult') ? 1 : 0,
                     questions: v('questions').split('\n').map(s => s.trim()).filter(Boolean) };
+                if (v('plan_board') !== undefined) d.plan_board = v('plan_board').trim();   // fehlt das Feld, bleibt das Board unverändert
                 call(c.id ? 'update' : 'create', d).then(r => { toast(r.msg); openClub(r.club.slug); }).catch(fail);
             };
             const bk = $('[data-back]', body); if (bk) bk.onclick = () => openClub(c.slug);
@@ -144,6 +148,7 @@
                 + (c.listed ? '<a class="btn btn-sm" target="_blank" rel="noopener" href="' + site + 'nexusclubs.php?ics=' + encodeURIComponent(c.slug) + '" title="Kalender abonnieren (iCal)">📆 iCal</a>' : '') + '</div>'
                 + '<div class="nw-muted">' + esc(meta.topics[c.topic] || c.topic) + ' · ' + esc(meta.langs[c.lang] || c.lang) + ' · 👥 ' + c.members + ' · ' + esc(meta.join[c.join_mode] || '') + '</div>'
                 + (c.descr ? '<div class="nw-text" style="margin-top:6px">' + esc(c.descr) + '</div>' : '')
+                + (d.plan && d.plan.board ? '<div class="nw-muted" style="margin-top:6px">📋 <a href="' + esc(d.plan.board) + '" target="_blank" rel="noopener noreferrer">Planungs-Board öffnen ↗</a></div>' : '')
                 + (d.partners && d.partners.filter(x => x.status === 'active').length ? '<div class="nw-muted" style="margin-top:6px">🤝 Partner: ' + d.partners.filter(x => x.status === 'active').map(x => '<a href="#" data-goclub="' + esc(x.slug) + '">' + esc(x.name) + '</a>').join(', ') + '</div>' : '')
                 + (d.ban ? '<div class="cl-ban-box">🚫 Du bist hier gesperrt' + (d.ban.until ? ' bis ' + esc(dt(d.ban.until)) : '') + (d.ban.reason ? ' – ' + esc(d.ban.reason) : '') + '.'
                     + (d.ban.appeal_status === 'open' ? ' <span class="nw-muted">Dein Einspruch wird geprüft.</span>' : d.ban.appeal_status === 'declined' ? ' <span class="nw-muted">Einspruch abgelehnt.</span>'
@@ -175,15 +180,18 @@
                     pane.innerHTML = (staff && t === 'events' ? '<details class="nw-card"><summary>➕ Neues Event</summary><div class="cl-form" data-evf>'
                         + '<label class="cl-wide">Titel<input data-e="title" maxlength="80"></label><label>Beginn<input type="datetime-local" data-e="starts" value="' + dIn(Math.ceil(Date.now() / 3600000 + 24) * 3600) + '"></label>'
                         + '<label>Ende<input type="datetime-local" data-e="ends"></label><label class="cl-wide">Ort (Welt / Instanz)<input data-e="place" maxlength="160"></label><label>Plätze (0 = offen)<input type="number" min="0" max="500" data-e="capacity" value="0"></label>'
-                        + '<label class="cl-chk"><input type="checkbox" data-e="members_only"> nur für Mitglieder</label><label class="cl-wide">Beschreibung<textarea data-e="descr" rows="2" maxlength="2000"></textarea></label></div>'
+                        + '<label class="cl-chk"><input type="checkbox" data-e="members_only"> nur für Mitglieder</label>'
+                        + (d.plan && d.plan.ok ? '<label class="cl-wide">📋 Planungs-Board (CryptPad-Link, optional)<input data-e="plan_board" maxlength="600" placeholder="https://…/kanban/#/…"></label>' : '') + '<label class="cl-wide">Beschreibung<textarea data-e="descr" rows="2" maxlength="2000"></textarea></label></div>'
                         + '<div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-evsave>Event anlegen</button></div></details>' : '')
-                        + (list.length ? list.map(e => evCard(e, false) + (staff && t === 'events' ? '<div class="nw-row" style="margin:-6px 0 8px"><span class="sp"></span><button type="button" class="btn btn-sm" data-evcancel="' + e.id + '">❌ Absagen</button></div>' : '')).join('')
+                        + (list.length ? list.map(e => evCard(e, false) + (staff && t === 'events' ? '<div class="nw-row" style="margin:-6px 0 8px"><span class="sp"></span>' + (d.plan && d.plan.ok ? '<button type="button" class="btn btn-sm" data-evplan="' + e.id + '" data-cur="' + esc(e.plan_board || '') + '">📋 Board</button>' : '') + '<button type="button" class="btn btn-sm" data-evcancel="' + e.id + '">❌ Absagen</button></div>' : '')).join('')
                             : '<div class="nw-muted">' + (t === 'events' ? 'Keine kommenden Events.' : 'Noch keine vergangenen Events.') + '</div>');
                     bindEv(pane);
                     const sv = $('[data-evsave]', pane);
                     if (sv) sv.onclick = () => { const g = k => $('[data-e="' + k + '"]', pane); const ts = s => s ? Math.floor(new Date(s).getTime() / 1000) : 0;
-                        call('event_save', { club: slug, title: g('title').value, starts: ts(g('starts').value), ends: ts(g('ends').value), place: g('place').value, capacity: +g('capacity').value || 0, members_only: g('members_only').checked ? 1 : 0, descr: g('descr').value })
+                        call('event_save', Object.assign({ club: slug, title: g('title').value, starts: ts(g('starts').value), ends: ts(g('ends').value), place: g('place').value, capacity: +g('capacity').value || 0, members_only: g('members_only').checked ? 1 : 0, descr: g('descr').value }, g('plan_board') ? { plan_board: g('plan_board').value.trim() } : {}))
                             .then(r => { toast(r.msg); reload(); }).catch(fail); };
+                    $$('[data-evplan]', pane).forEach(b => b.onclick = () => { const v = prompt('Link zum Planungs-Board (CryptPad). Am besten ein Link mit Leserechten. Leer = entfernen:', b.dataset.cur || ''); if (v === null) return;
+                        call('event_plan', { id: +b.dataset.evplan, plan_board: v.trim() }).then(r => { toast(r.msg); reload(); }).catch(fail); });
                     $$('[data-evcancel]', pane).forEach(b => b.onclick = () => confirm('Event absagen?') && call('event_cancel', { id: +b.dataset.evcancel }).then(r => { toast(r.msg); reload(); }).catch(fail));
                 }
                 if (t === 'gallery') {
@@ -347,7 +355,7 @@
                 $('[data-apply]', jb).onclick = () => call('join', Object.assign({ club: slug, answers: $$('[data-ans]', jb).map(t => t.value) }, acc)).then(r => { toast(r.msg); reload(); }).catch(fail);
             };
             const lv = $('[data-leave]', body); if (lv) lv.onclick = () => confirm('Club verlassen?') && call('leave', { club: slug }).then(r => { toast(r.msg); go('mine'); }).catch(fail);
-            const ed = $('[data-edit]', body); if (ed) ed.onclick = () => clubForm(c);
+            const ed = $('[data-edit]', body); if (ed) ed.onclick = () => clubForm(c, d.plan);
         }).catch(e => { body.innerHTML = '<div class="vx-error">' + esc(e.message) + '</div>'; });
     }
     function go(v) { view = v; if (v === 'browse') browse(false); if (v === 'mine') browse(true); if (v === 'cal') calendar(); if (v === 'new') clubForm(null); }

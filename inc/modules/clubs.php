@@ -12,6 +12,7 @@ require_once __DIR__ . '/nexuscomm.php';
 require_once __DIR__ . '/clubs2.php';   // 7.2: Moderation 2.0, Tickets, Partner, Einladungslinks, Statistik
 require_once __DIR__ . '/adult.php';    // 7.3.2: 18+-Clubs, Paar-Profile, Vorlagen, Einlass-Liste
 require_once __DIR__ . '/clubs3.php';   // 9.3: Moderations-Dashboard, Club-Protokoll, Rangprüfung
+require_once __DIR__ . '/clubplan.php'; // Planungs-Board (CryptPad-Link) an Clubs und Events – nur Mitglieder mit docs.access
 
 const CL_JOIN = ['open' => 'offen', 'apply' => 'mit Bewerbung', 'invite' => 'nur mit Einladung'];
 const CL_TOPICS = ['allgemein' => '💬 Allgemein', 'furry' => '🦊 Furry', 'musik' => '🎵 Musik & DJ', 'rp' => '🎭 Rollenspiel', 'tanz' => '💃 Tanzen', 'kunst' => '🎨 Kunst & Avatare', 'chill' => '😌 Chillen', 'games' => '🎮 Spiele', 'lernen' => '📚 Lernen & Sprache', 'events' => '🎉 Partys'];
@@ -38,7 +39,7 @@ function cl_schema(): void {
     ");
     set_setting('clubs_schema', '1');
 }
-function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); return nc_db(); }
+function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); return nc_db(); }
 function cl_need_ok(array $who): void { $s = nc_sanction($who['vrc_id']); if (!empty($s['banned']) || (int)($s['mute_until'] ?? 0) > time()) throw new NcError('Dein Konto ist für die Community gerade gesperrt.'); }
 function cl_get(string $key): array {
     $st = cl_db()->prepare(ctype_digit($key) ? 'SELECT * FROM clubs WHERE id = ? AND status = \'active\'' : 'SELECT * FROM clubs WHERE slug = ? AND status = \'active\'');
@@ -101,9 +102,11 @@ function cl_update(array $who, string $key, array $in): array {
     $old = $c; $old['questions'] = json_decode($c['questions'], true) ?: []; unset($old['id'], $old['slug'], $old['owner'], $old['status'], $old['created']);
     $d = cl_clean($in + $old, false); // fehlende Felder behalten ihren alten Wert
     $adult = ad_club_flag($who, $in, $d, $c);
+    $plan = plan_prepare($c, $who, $in);   // prüft vor jeder Änderung (null = Feld fehlt → unverändert)
     cl_db()->prepare('UPDATE clubs SET name=?, descr=?, rules=?, lang=?, topic=?, join_mode=?, questions=?, banner=?, color=?, listed=? WHERE id = ?')
         ->execute([$d['name'], $d['descr'], $d['rules'], $d['lang'], $d['topic'], $d['join_mode'], $d['questions'], $d['banner'], $d['color'], $d['listed'], $c['id']]);
     cl_db()->prepare('UPDATE clubs SET adult = ? WHERE id = ?')->execute([$adult, $c['id']]);
+    plan_store_club($c, $who, $plan);
     return ['club' => cl_pub(cl_get((string)$c['id']), $who), 'msg' => 'Gespeichert.'];
 }
 function cl_list(array $who, array $opt): array {
@@ -142,7 +145,7 @@ function cl_view(array $who, string $key): array {
         $rows = $a->fetchAll(PDO::FETCH_ASSOC); $names = nc_names(array_column($rows, 'vrc_id'));
         $out['applications'] = array_map(fn($r) => ['vrc_id' => $r['vrc_id'], 'name' => (string)($names[$r['vrc_id']] ?? ''), 'answers' => json_decode($r['answers'], true) ?: [], 'at' => (int)$r['joined']], $rows);
     }
-    return $out;
+    return plan_decorate($out, $c, $who);   // Planungs-Board nur für Mitglieder mit docs.access
 }
 function cl_join(array $who, string $key, array $answers, string $code = ''): array {
     cl_need_ok($who);
@@ -231,9 +234,11 @@ function cl_event_save(array $who, string $key, array $in): array {
     if ($e - $s > 3 * 86400) throw new NcError('Höchstens 3 Tage lang.');
     $d = [$title, nc_cut((string)($in['descr'] ?? ''), 2000), $s, $e, nc_cut((string)($in['place'] ?? ''), 160), max(0, min(500, (int)($in['capacity'] ?? 0))), !empty($in['members_only']) ? 1 : 0];
     $id = (int)($in['id'] ?? 0); $db = cl_db();
+    $plan = plan_prepare($c, $who, $in);
     if ($id) { $chk = $db->prepare('SELECT 1 FROM club_events WHERE id = ? AND club_id = ?'); $chk->execute([$id, $c['id']]); if (!$chk->fetch()) throw new NcError('Event nicht gefunden.');
         $db->prepare('UPDATE club_events SET title=?, descr=?, starts=?, ends=?, place=?, capacity=?, members_only=? WHERE id = ?')->execute(array_merge($d, [$id])); cl_promote($id); }
     else { $db->prepare('INSERT INTO club_events (title, descr, starts, ends, place, capacity, members_only, club_id, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?)')->execute(array_merge($d, [$c['id'], $who['vrc_id'], time()])); $id = (int)$db->lastInsertId(); }
+    plan_store_event($c, $who, $id, $plan);
     return ['msg' => '📅 Event gespeichert.', 'id' => $id];
 }
 function cl_event_cancel(array $who, int $id): array {
@@ -340,6 +345,7 @@ function cl_action_base(array $who, string $a, array $in): array {
         case 'gallery_del': return cl_gallery_del($who, $k, (int)($in['id'] ?? 0));
         case 'event_save': return cl_event_save($who, $k, $in);
         case 'event_cancel': return cl_event_cancel($who, (int)($in['id'] ?? 0));
+        case 'event_plan': return cl_event_plan($who, (int)($in['id'] ?? 0), $in);
         case 'rsvp': return cl_rsvp($who, (int)($in['id'] ?? 0), (string)($in['status'] ?? ''));
         case 'calendar': return cl_calendar($who, $in);
     }
