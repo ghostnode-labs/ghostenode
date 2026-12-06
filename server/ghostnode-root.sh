@@ -14999,7 +14999,7 @@ E = os.environ.get
 SA = [s for s in (E('GN_UI_SA') or '').split() if s]
 VER = [s for s in (E('GN_UI_VER') or '').split() if s]
 GRUPPEN = [
-    ('system', 'Übersicht & System', 'Prüfen, Bericht, Updates der Webseite und des Bots'),
+    ('system', 'System', 'Prüfen, Bericht, geplante Aufgaben, Updates der Webseite und des Bots'),
     ('backup', 'Updates & Backups', 'Server-Backup, Aufbewahrung, Werkzeug-Versionen'),
     ('speicher', 'Speicher & Cloud', 'Cloud-Kopie der Backups und Zusatzspeicher (Storage Box)'),
     ('dns', 'DNS', 'Eigene Nameserver (Knot): Zonen, Einträge, DNSSEC, Sekundär'),
