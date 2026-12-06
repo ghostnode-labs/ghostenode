@@ -51,12 +51,13 @@ cp "$W/cut.sh" "$W/server/ghostnode-root.sh"
 
 # 4. Laden + Abzug (Innenskript)
 cat > "$W/inner.sh" <<'EOT'
+trap -p > "$W/pre.traps"   # geerbte Signal-Einstellungen (z. B. SIGPIPE ignoriert unter sudo/CI) gehören nicht zum Fingerabdruck
 . "$W/server/ghostnode-root.sh"
 set +eEu; trap - ERR
 mask() { sed -e "s|$W|<TMP>|g"; }
 { declare -F | awk '{print $3}' | LC_ALL=C sort | while IFS= read -r f; do declare -f "$f"; done; } | mask > "$W/out.functions"
 declare -p | LC_ALL=C sed -E '/^declare -[A-Za-z-]+ (BASH[A-Z_]*|RANDOM|SRANDOM|SECONDS|PWD|OLDPWD|PPID|SHLVL|_|LINENO|EPOCH[A-Z]*|FUNCNAME|HOSTNAME|UID|EUID|GROUPS|SHELLOPTS|PIPESTATUS|COMP_[A-Z]*|DIRSTACK|HISTCMD|OPTIND|OPTERR|IFS|MACHTYPE|OSTYPE|HOSTTYPE|TMPDIR|HOME|PATH|TERM|SHELL|PS4|W|T|f|HAS_SYSTEMD|GN_ALLOW_UNSIGNED)=/d' | LC_ALL=C sort | mask > "$W/out.variables"
-trap -p | mask > "$W/out.traps"
+{ trap -p | grep -vxF -f "$W/pre.traps" || true; } | mask > "$W/out.traps"
 EOT
 ( cd "$W" && env -i PATH=/usr/bin:/bin HOME="$W/home" TMPDIR="$W/tmp" LC_ALL=C.UTF-8 W="$W" bash --norc "$W/inner.sh" < /dev/null > "$W/inner.log" 2>&1 ) || { echo "Laden fehlgeschlagen:" >&2; cat "$W/inner.log" >&2; exit 4; }
 [ ! -s "$W/inner.log" ] || { echo "Unerwartete Ausgabe beim Laden (Befehle ausgeführt?):" >&2; cat "$W/inner.log" >&2; exit 4; }
