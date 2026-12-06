@@ -1,0 +1,19 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-only
+ * GhostNode-Look für CryptPad – wird auf dem Server HINTER CryptPads eigene markdown.less gehängt (server/module/52-docs.sh,
+ * docs_theme_content). LESS ruft alle gleichnamigen Mixins auf: diese Definition ergänzt .markdown_cryptpad(), ersetzt sie nicht.
+ */
+
+// Kanban-Karten: Bilder klein als Vorschau (Klick öffnet sie groß in CryptPads eigener Ansicht). Nur Kanban – „&.kanban-item-body“
+// trifft nur, wenn das Mixin in der Karte aufgerufen wird; Code-Vorschau und Folien bleiben unverändert.
+.markdown_cryptpad() {
+    &.kanban-item-body media-tag img,
+    &.kanban-item-body > p > img {
+        max-height: 9em;
+        max-width: 100%;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        border-radius: 6px;
+    }
+}

@@ -298,6 +298,10 @@ docs_theme_content() {   # docs_theme_content CRYPTPAD-ORDNER LOOK-ORDNER DATEI 
             if ! [ -s "$dir/customize.dist/$rel" ]; then cat "$src/$rel"; return 0; fi   # ohne Vorgabe (sollte nie sein): unsere Datei mit Import
             cat "$dir/customize.dist/$rel"; printf '\n// ---- GhostNode-Look (server/docs-theme/%s) – letzte Definition gewinnt\n' "$rel"
             grep -v '^@import (reference) "/customize.dist/' "$src/$rel" ;;
+        src/less2/include/markdown.less)   # Ergänzung (Kanban-Bilder klein): Vorgabe + unser Zusatz-Mixin; ohne Vorgabe nichts schreiben
+            [ -s "$dir/customize.dist/$rel" ] || return 1
+            cat "$dir/customize.dist/$rel"; printf '\n// ---- GhostNode-Look (server/docs-theme/%s) – ergänzt die Mixins oben\n' "$rel"
+            cat "$src/$rel" ;;
         *) cat "$src/$rel" ;;
     esac
 }
@@ -309,6 +313,8 @@ docs_theme_apply() {   # docs_theme_apply CRYPTPAD-ORDNER an|aus → 0 geändert
         src=$(docs_theme_src)
         if ! [ -s "$src/src/less2/include/colortheme.less" ] || ! [ -s "$src/src/less2/include/colortheme-dark.less" ]; then warn "GhostNode-Look für CryptPad fehlt ($src) – übersprungen."; return 2; fi
         new=$(cd "$src" && find . -type f | sed 's#^\./##' | LC_ALL=C sort)
+        # Ergänzungsdateien (markdown.less) nur, wenn CryptPad die Vorgabe dazu mitbringt – sonst würde eine halbe Datei die Mixins ersetzen
+        [ -s "$dir/customize.dist/src/less2/include/markdown.less" ] || new=$(grep -vxF 'src/less2/include/markdown.less' <<< "$new" || true)
         while IFS= read -r rel; do
             [ -n "$rel" ] || continue
             dest=$c/$rel

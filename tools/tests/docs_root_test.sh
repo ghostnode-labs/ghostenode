@@ -378,4 +378,16 @@ grep -q '^@cp_shadow-color: fade' "$T/ct.less" && ! grep -q '^@import' "$T/ct.le
   && [ "$(grep '^@cryptpad_color_brand:' "$T/ct.less" | tail -1 | grep -c '#38d5e6')" = 1 ]
 t $(( $? == 0 )) "Farbdatei = CryptPad-Vorgabe + GhostNode-Werte dahinter, ohne @import (Admin-Seite: keine undefinierten Variablen)"
 
+# markdown.less: CryptPad-Vorgabe + unser Zusatz-Mixin (Kanban-Bilder klein); ohne Vorgabe wird nichts geschrieben
+(
+    eval "$(root_func docs_theme_content)"
+    CD=$T/cpdist; mkdir -p "$CD/customize.dist/src/less2/include"
+    printf '.markdown_cryptpad() {\n    word-wrap: break-word;\n}\n' > "$CD/customize.dist/src/less2/include/markdown.less"
+    docs_theme_content "$CD" "$HERE/../../server/docs-theme" src/less2/include/markdown.less > "$T/md.less" || exit 1
+    rm -f "$CD/customize.dist/src/less2/include/markdown.less"
+    ! docs_theme_content "$CD" "$HERE/../../server/docs-theme" src/less2/include/markdown.less > "$T/md-leer.less"
+) && [ "$(head -1 "$T/md.less")" = '.markdown_cryptpad() {' ] && grep -q 'word-wrap: break-word' "$T/md.less" && grep -q '&.kanban-item-body media-tag img' "$T/md.less" \
+  && [ "$(grep -c '^\.markdown_cryptpad() {' "$T/md.less")" = 2 ]
+t $(( $? == 0 )) "markdown.less = CryptPad-Vorgabe + Kanban-Bild-Zusatz (zweites Mixin, nur in Karten); ohne Vorgabe kein Schreiben"
+
 echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }
