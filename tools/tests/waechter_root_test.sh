@@ -422,7 +422,7 @@ run status; has "$T/out" "nicht eingerichtet" "status nach entfernen"
 
 # ---- Hilfe + Tab-Vervollständigung
 grep -q '  waechter \[status|einrichten' "$SCRIPT"; t $(( $? == 0 )) "Hilfe nennt waechter"
-grep -q ' dns waechter usedb ' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: waechter"
+grep -q ' crons waechter backup ' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: waechter"
 grep -q 'case "\$CMD" in waechter|watchdog) continue' "$SCRIPT"; t $(( $? == 0 )) "Optionen von waechter werden durchgereicht"
 
 echo; [ "$FAILN" = 0 ] && echo "waechter_root_test: $PASS ok, 0 Fehler" || { echo "waechter_root_test: $PASS ok, $FAILN Fehler"; exit 1; }
