@@ -1,0 +1,278 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034,SC1111,SC2016   # Variablen werden von eval-geladenen Funktionen gelesen; „…“ ist Absicht
+# Tests für die Dokumente-Rolle (CryptPad) in server/ghostnode-root.sh (Block „gn-docs“) – nur mit Mocks:
+# git/npm/php/runuser/systemctl/nginx/certbot/curl sind Platzhalter, alle Pfade liegen in einem Wegwerf-Ordner – kein Netz, kein /etc, kein GitHub.
+# Aufruf: bash tools/tests/docs_root_test.sh   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
+T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
+has() { grep -qE -- "$2" "$1"; }
+
+bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+
+# ---- Block herauslösen (+ feste Werte, save_kv, run_backup), Umgebung nachbilden
+CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
+DOCS_DIR=$T/opt/ghostnode/cryptpad; DOCS_DATA=$T/var/lib/ghostnode-docs; DOCS_BUILD=$T/var/cache/ghostnode-docs; DOCS_CFG=$T/etc-docs
+DOCS_STATE=$T/var/lib/ghostnode/docs.json; DOCS_LOG=$T/docs-build.log; DOCS_UNIT_DIR=$T/systemd; DOCS_NGINX_DIR=$T/nginx; DOCS_LE_LIVE=$T/le
+DOCS_BACKUP_BIN=$T/sbin/ghostnode-backup; DOCS_REPO=https://github.com/cryptpad/cryptpad.git; DOCS_SSO_REPO=https://github.com/cryptpad/sso.git
+mkdir -p "$DOCS_UNIT_DIR" "$T/sbin" "$T/bin" "$T/web/tools" "$(dirname "$DOCS_STATE")"
+eval "$(sed -n '/^DOCS_VERSION=/p; /^DOCS_COMMIT=/p; /^DOCS_SSO_VERSION=/p; /^DOCS_SSO_COMMIT=/p; /^save_kv() {/,/^}/p; /^run_backup() {/,/^}/p' "$SCRIPT")"
+eval "$(sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$SCRIPT")"
+declare -F docs_install docs_build docs_config_js docs_infra_js docs_sso_js docs_nginx_conf docs_unit_text docs_remove docs_admin_cmd docs_quota_cmd docs_sso_cmd docs_dns cmd_docs >/dev/null
+t $(( $? == 0 )) "gn-docs-Block gefunden"
+OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"; ARGV=$T/argv.log; : > "$ARGV"
+step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }
+die() { echo "DIE $*" >> "$OUT"; exit 1; }   # Aufrufe, die abbrechen sollen, laufen in einer Subshell ( … )
+chown() { echo "chown $*" >> "$LOG"; }
+install() { local a=() s=''; for x in "$@"; do if [ -n "$s" ]; then s=''; continue; fi; case "$x" in -o|-g) s=1 ;; *) a+=("$x") ;; esac; done; command install "${a[@]}"; }
+svc() { echo "svc $*" >> "$LOG"; }; svc_user() { echo "svc_user $*" >> "$LOG"; }; install_node() { echo "install_node" >> "$LOG"; }
+install_quiet() { echo "install_quiet $*" >> "$LOG"; }; need_port() { echo "need_port $*" >> "$LOG"; }
+ACTIVE=1; is_active() { [ "$ACTIVE" = 1 ]; }
+systemctl() { echo "systemctl $*" >> "$LOG"; }; journalctl() { :; }
+NGINX_OK=1; nginx() { echo "nginx $*" >> "$LOG"; [ "$NGINX_OK" = 1 ]; }
+certbot() { echo "certbot $*" >> "$LOG"; return 1; }
+HEALTH=200; curl() { echo "curl $*" >> "$LOG"; printf '%s' "$HEALTH"; }
+DNSOK=0; dns_ok() { [ "$DNSOK" = 1 ]; }; public_ip() { echo 203.0.113.7; }
+sleep() { :; }; setup_cron() { echo "setup_cron" >> "$LOG"; }
+WANT="web db cron"; want() { [[ " $WANT " == *" $1 "* ]]; }
+DOMAIN=example.org; APP_USER=ghostnode; HAS_SYSTEMD=1; YES=0; NO_TLS=0; LE_EMAIL=admin@example.org; FRONT=nginx; c_b=; c_0=; ARGS=()
+WEB_DIR=$T/web; : > "$WEB_DIR/tools/docs-oidc.php"
+# feste Testwerte (Platzhalter für das Client-Geheimnis der Webseite – es darf nie in argv, auf dem Bildschirm oder im Protokoll auftauchen)
+SECRET=gns_$(printf 'a1%.0s' {1..24}); CID=gnc_$(printf 'b2%.0s' {1..12})
+printf '#!/bin/sh\necho "BACKUP" >> "%s"\nexit 0\n' "$LOG" > "$DOCS_BACKUP_BIN"; chmod 755 "$DOCS_BACKUP_BIN"
+
+# ---- Platzhalter-Programme (über PATH, weil docs_as sie über „env“ startet): git, npm, php, runuser
+cat > "$T/bin/git" <<EOF
+#!/bin/sh
+echo "git \$*" >> "$ARGV"
+if [ "\$1" = -C ]; then d=\$2; shift 2; [ "\$1" = rev-parse ] && cat "\$d/.stubhead"; exit 0; fi
+if [ "\$1" = clone ]; then
+    for a; do url=\$dst; dst=\$a; done
+    mkdir -p "\$dst/.git"
+    case "\$url" in *cryptpad/sso*) echo "\${STUB_SSO_COMMIT:-$DOCS_SSO_COMMIT}" > "\$dst/.stubhead"; echo '{}' > "\$dst/package.json"; echo '// sso' > "\$dst/index.js" ;;
+        *) echo "\${STUB_COMMIT:-$DOCS_COMMIT}" > "\$dst/.stubhead"; echo '// server' > "\$dst/server.js"; echo '{}' > "\$dst/package.json"
+           printf '#!/bin/sh\\necho "install-office.sh \$*" >> "$ARGV"\\nmkdir -p www/common/onlyoffice/dist\\n' > "\$dst/install-office.sh"; chmod 755 "\$dst/install-office.sh" ;;
+    esac
+    exit "\${STUB_CLONE_RC:-0}"
+fi
+exit 0
+EOF
+cat > "$T/bin/npm" <<EOF
+#!/bin/sh
+echo "npm \$* (in \$(pwd))" >> "$ARGV"
+[ "\$1" = ci ] && mkdir -p node_modules
+exit "\${STUB_NPM_RC:-0}"
+EOF
+cat > "$T/bin/php" <<EOF
+#!/bin/sh
+echo "php \$*" >> "$ARGV"
+case " \$* " in
+    *" ensure "*) case " \$* " in *" --rotate "*) s="$SECRET" ;; *) s="" ;; esac; printf '{"client_id":"%s","secret":"%s","created":true,"seeded":true}\n' "$CID" "\$s" ;;
+    *" remove "*) echo '{"removed":true}' ;;
+esac
+EOF
+cat > "$T/bin/runuser" <<EOF
+#!/bin/sh
+echo "runuser \$*" >> "$ARGV"
+[ "\$1" = -u ] && shift 2; [ "\$1" = -- ] && shift
+exec "\$@"
+EOF
+chmod 755 "$T/bin/"*; PATH="$T/bin:$PATH"; export STUB_COMMIT STUB_SSO_COMMIT STUB_CLONE_RC STUB_NPM_RC
+runuser() { echo "runuser $*" >> "$ARGV"; shift 3; "$@"; }   # direkter Aufruf (docs_sso/docs_remove) – gleiche Spur
+
+# ---- feste Version + Commit
+docs_pins_ok 2>/dev/null; t $(( $? == 0 )) "CryptPad + SSO-Plugin fest eingetragen (Version + voller Commit)"
+[[ "$DOCS_VERSION" =~ ^20[0-9]{2}\.[0-9]{1,2}\.[0-9]+$ ]] && [[ "$DOCS_COMMIT" =~ ^[0-9a-f]{40}$ ]] && [[ "$DOCS_SSO_COMMIT" =~ ^[0-9a-f]{40}$ ]]; t $(( $? == 0 )) "Version JJJJ.M.N, Commits mit 40 Hex-Zeichen"
+grep -q '^DOCS_VERSION=2026\.10\.2$' "$SCRIPT" && grep -q '^DOCS_SSO_VERSION=1\.0\.0$' "$SCRIPT"; t $(( $? == 0 )) "gepinnt: CryptPad 2026.10.2, SSO-Plugin 1.0.0"
+( DOCS_COMMIT=TODO; docs_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Platzhalter TODO im Commit → abgelehnt"
+( DOCS_COMMIT=f48b74b; docs_pins_ok 2>/dev/null ); t $(( $? != 0 )) "kurzer Commit → abgelehnt"
+( DOCS_VERSION=2026.10.2-rc1; docs_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Vorabversion → abgelehnt"
+: > "$OUT"; ( DOCS_SSO_COMMIT=TODO; docs_load; docs_preflight ) 2>/dev/null; rc=$?
+t $(( rc != 0 )) "install (preflight) bricht bei TODO-Pin ab"
+grep -q '^DIE CryptPad ist nicht fest eingetragen' "$OUT" && [ ! -e "$DOCS_CONF" ] && [ ! -e "$DOCS_DIR" ]; t $(( $? == 0 )) "… mit Hinweis, ohne Dateien anzulegen"
+docs_host_ok docs.example.org && ! docs_host_ok example.org && ! docs_host_ok 'docs.example.org;rm' && ! docs_host_ok 'Docs..x' && ! docs_host_ok www.example.org; t $(( $? == 0 )) "Adressen: nur gültige Subdomains, nie die Hauptdomain"
+( docs_load; DOCS_SANDBOX=$DOCS_HOST; docs_preflight ) >/dev/null 2>&1; t $(( $? != 0 )) "Haupt- und Sandbox-Adresse gleich → abgelehnt"
+
+# ---- Dateien für CryptPad
+docs_load
+is "$DOCS_HOST/$DOCS_SANDBOX" "docs.example.org/docs-sandbox.example.org" "Vorgabe: docs.<domain> + docs-sandbox.<domain>"
+C=$(docs_config_js); I=$(docs_infra_js)
+grep -q "filePath: '$DOCS_DATA/datastore/'," <<<"$C" && grep -q "blobPath: '$DOCS_DATA/blob'," <<<"$C" && grep -q "blockPath: '$DOCS_DATA/block'," <<<"$C" && grep -q "decreePath: '$DOCS_DATA/data/decrees'," <<<"$C"
+t $(( $? == 0 )) "config.js: alle Daten unter $DOCS_DATA"
+is "$(grep -cE "Path: '" <<<"$C")" "$(grep -cE "Path: '$DOCS_DATA/" <<<"$C")" "config.js: kein Datenpfad außerhalb des Datenordners"
+grep -q "defaultStorageLimit: $((500 * 1024 * 1024))," <<<"$C" && grep -q "maxUploadSize: $((50 * 1024 * 1024))," <<<"$C"; t $(( $? == 0 )) "config.js: Speicher je Konto 500 MB, größte Datei 50 MB (Vorgabe)"
+grep -q 'blockDailyCheck: true,' <<<"$C" && grep -q 'logIP: false,' <<<"$C" && grep -q "clientRoot: '$DOCS_DIR'," <<<"$C"; t $(( $? == 0 )) "config.js: keine tägliche Meldung nach außen, keine IP-Protokolle, Code-Ordner"
+node -e 'const c=require(process.argv[1]); if(!Array.isArray(c.adminKeys)||c.adminKeys.length!==0) process.exit(1)' <(printf '%s\n' "$C") 2>/dev/null \
+  || { printf '%s\n' "$C" > "$T/c.js"; node -e 'const c=require(process.argv[1]); if(!Array.isArray(c.adminKeys)||c.adminKeys.length!==0) process.exit(1)' "$T/c.js"; }
+t $(( $? == 0 )) "config.js ist gültiges JavaScript (node), adminKeys leer"
+printf '%s\n' "$I" > "$T/i.js"; node -e 'const i=require(process.argv[1]); const all=[i.public.httpHost,...i.front.map(x=>x.host),...i.core.map(x=>x.host),...i.storage.map(x=>x.host)];
+  if(!all.every(h=>h==="127.0.0.1")) process.exit(1); if(i.public.origin!=="https://docs.example.org"||i.public.sandboxOrigin!=="https://docs-sandbox.example.org") process.exit(2);
+  const ports=[i.public.httpPort,i.public.httpSafePort,...i.front.map(x=>x.port),...i.core.map(x=>x.port),...i.storage.flatMap(x=>[x.port,x.wsPort])]; if(new Set(ports).size!==10||Math.min(...ports)!==18110||Math.max(...ports)!==18119) process.exit(3)' "$T/i.js"
+t $(( $? == 0 )) "infra.js: alle Knoten nur 127.0.0.1, 10 eigene Ports 18110–18119, https-Adressen"
+! grep -q '0\.0\.0\.0\|localhost' <<<"$I"; t $(( $? == 0 )) "infra.js: kein 0.0.0.0, kein localhost"
+S0=$(docs_sso_js); grep -q 'enabled: false,' <<<"$S0" && ! grep -q 'client_secret' <<<"$S0"; t $(( $? == 0 )) "sso.js ohne Zugang: SSO aus, kein Geheimnis"
+
+# ---- Unit: gehärtet, eigener Benutzer, nur Datenordner schreibbar
+U=$(docs_unit_text)
+for k in 'User=gn-docs' 'Group=gn-docs' 'NoNewPrivileges=true' 'ProtectSystem=strict' 'ProtectHome=true' 'PrivateTmp=true' 'PrivateDevices=true' 'CapabilityBoundingSet=' 'RestrictSUIDSGID=true' "ReadWritePaths=$DOCS_DATA" 'UMask=0077' 'LimitNOFILE=1000000'; do
+    grep -qxF "$k" <<<"$U"; t $(( $? == 0 )) "Unit: $k"
+done
+is "$(grep -c '^ReadWritePaths=' <<<"$U")" "1" "Unit: genau ein schreibbarer Ordner"
+grep -qxF "Environment=CRYPTPAD_SSO_CONFIG=$DOCS_CFG/sso.js" <<<"$U" && grep -qxF "ExecStart=/usr/bin/node $DOCS_DIR/server.js" <<<"$U" && ! grep -qi 'secret\|gns_' <<<"$U"; t $(( $? == 0 )) "Unit: Einstellungen über Pfade, kein Geheimnis in der Unit"
+
+# ---- nginx: ohne Zertifikat nichts weiterleiten; mit Zertifikat beide Namen, HSTS, Websocket, CSP von CryptPad selbst
+N0=$(docs_nginx_conf 0); N1=$(docs_nginx_conf 1)
+! grep -q 'proxy_pass\|listen 443' <<<"$N0" && grep -q 'return 503' <<<"$N0"; t $(( $? == 0 )) "nginx ohne Zertifikat: nur ACME + 503"
+https1=$(awk '/^server \{/{n++} n==2' <<<"$N1"); http1=$(awk '/^server \{/{n++} n==1' <<<"$N1")
+grep -q 'return 301 https://' <<<"$http1" && ! grep -q 'proxy_pass' <<<"$http1"; t $(( $? == 0 )) "nginx: Port 80 nur Umleitung auf HTTPS"
+grep -q 'server_name docs.example.org docs-sandbox.example.org;' <<<"$https1" && grep -q "ssl_certificate $DOCS_LE_LIVE/docs.example.org/fullchain.pem;" <<<"$https1"; t $(( $? == 0 )) "nginx: beide Namen, ein Zertifikat"
+grep -q 'Strict-Transport-Security "max-age=63072000; includeSubDomains" always' <<<"$https1" && grep -q 'proxy_pass http://127.0.0.1:18110;' <<<"$https1" \
+  && grep -q 'proxy_set_header Upgrade $http_upgrade;' <<<"$https1" && grep -q 'proxy_set_header Connection upgrade;' <<<"$https1" && grep -q 'proxy_set_header Host $host;' <<<"$https1" && grep -q 'client_max_body_size 150m;' <<<"$https1"
+t $(( $? == 0 )) "nginx: HSTS, 127.0.0.1:18110, Websocket-Upgrade, Host, 150m (wie das offizielle Beispiel)"
+! grep -qi 'Content-Security-Policy\|X-Frame-Options' <<<"$N1"; t $(( $? == 0 )) "nginx überschreibt CryptPads eigene Sicherheits-Kopfzeilen nicht (CSP je Name)"
+grep -q 'access_log off;' <<<"$https1" && ! grep -q 'proxy_pass http://[^1]' <<<"$N1"; t $(( $? == 0 )) "nginx: keine Zugriffsprotokolle, Ziel nur 127.0.0.1"
+
+# ---- install (erste Einrichtung, ohne Zertifikat)
+: > "$OUT"; : > "$LOG"; : > "$ARGV"
+( cmd_docs_args=(); ARGS=(install); cmd_docs ) > "$T/screen1.txt" 2>&1; rc=$?
+is "$rc" "0" "install läuft durch $(grep DIE "$OUT")"
+[ -f "$DOCS_DIR/server.js" ] && [ -f "$DOCS_DIR/lib/plugins/sso/index.js" ] && [ ! -e "$DOCS_DIR/.git" ] && [ ! -e "$DOCS_DIR/lib/plugins/sso/.git" ] && [ ! -e "$DOCS_DIR.neu" ]; t $(( $? == 0 )) "Code + SSO-Plugin eingespielt (lib/plugins/sso), ohne .git, Bau-Ordner weg"
+is "$(cat "$DOCS_DIR/.ghostnode-build")" "cryptpad=$DOCS_VERSION@$DOCS_COMMIT sso=$DOCS_SSO_VERSION@$DOCS_SSO_COMMIT office=0" "Bau-Kennung mit Version, Commit, Plugin, Office"
+has "$ARGV" "^git clone -q --depth 1 --branch $DOCS_VERSION .*https://github\.com/cryptpad/cryptpad\.git $DOCS_DIR\.neu\$" && has "$ARGV" "^git clone -q --depth 1 --branch $DOCS_SSO_VERSION .*https://github\.com/cryptpad/sso\.git $DOCS_DIR\.neu/lib/plugins/sso\$"
+t $(( $? == 0 )) "holt genau den festen Tag (CryptPad + SSO-Plugin) aus den offiziellen Repositories"
+has "$ARGV" "^npm ci --omit=dev --no-audit --no-fund \(in $DOCS_DIR\.neu\)\$" && has "$ARGV" "^npm run install:components \(in $DOCS_DIR\.neu\)\$" && has "$ARGV" "^npm ci --omit=dev --no-audit --no-fund \(in $DOCS_DIR\.neu/lib/plugins/sso\)\$"
+t $(( $? == 0 )) "npm ci (Prüfsummen aus package-lock.json) + install:components, auch im Plugin"
+awk '/^(git|npm) /{ if (prev !~ /^runuser -u gn-docs -- env HOME=/) bad=1; n++ } {prev=$0} END{exit (bad || n < 7)}' "$ARGV"; t $(( $? == 0 )) "jeder Bau-Schritt (git, npm) läuft als gn-docs (nie npm/git-Hooks als root)"
+! has "$ARGV" 'install-office'; t $(( $? == 0 )) "ohne Zustimmung kein Office-Teil"
+has "$LOG" '^svc_user gn-docs$' && has "$LOG" '^need_port 18110 node$' && has "$LOG" '^need_port 18119 node$' && has "$LOG" '^install_node$'; t $(( $? == 0 )) "eigener Systembenutzer, Ports geprüft, Node.js"
+is "$(stat -c %a "$DOCS_DATA")/$(stat -c %a "$DOCS_CFG")" "700/700" "Datenordner + Einstellungsordner 0700"
+is "$(find "$DOCS_DIR" -perm /022 | wc -l | tr -d ' ')" "0" "Code für Gruppe/andere nicht schreibbar"
+has "$LOG" "^chown -R root:root $DOCS_DIR\.neu\$"; t $(( $? == 0 )) "Code gehört root (Dienst kann ihn nicht ändern)"
+for f in config.js infra.js sso.js; do is "$(stat -c %a "$DOCS_CFG/$f")" "600" "$f 0600"; has "$LOG" "^chown gn-docs:gn-docs $DOCS_CFG/$f\.[A-Za-z0-9]+\$"; t $(( $? == 0 )) "$f gehört gn-docs"; done
+is "$(stat -c %a "$DOCS_CONF")" "640" "docs.conf 0640"
+F="$DOCS_UNIT_DIR/ghostnode-docs.service"; [ -f "$F" ] && has "$LOG" '^systemctl daemon-reload$' && has "$LOG" '^svc enable ghostnode-docs$' && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "Unit geschrieben, Dienst an + gestartet"
+grep -q 'enabled: false' "$DOCS_CFG/sso.js" && has "$OUT" 'WARN Anmeldung mit GhostNode erst mit HTTPS'; t $(( $? == 0 )) "ohne Zertifikat: SSO noch aus (Hinweis)"
+[ -L "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs.conf" ] && has "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" 'return 503'; t $(( $? == 0 )) "nginx-vhost aktiv (ohne Zertifikat: 503)"
+has "$OUT" 'WARN docs\.example\.org / docs-sandbox\.example\.org zeigen \(noch\) nicht' && ! has "$LOG" '^certbot'; t $(( $? == 0 )) "Zertifikat erst, wenn DNS stimmt"
+grep -q 'docs.example.org  A  203.0.113.7' "$T/screen1.txt" && grep -q 'docs-sandbox.example.org  A  203.0.113.7' "$T/screen1.txt"; t $(( $? == 0 )) "ohne eigenen Nameserver: Hinweis, welche A-Einträge nötig sind"
+H=$CONF_DIR/backup.d/docs.sh; is "$(stat -c %a "$H")" "640" "Backup-Hook angelegt (0640)"
+bash -n "$H" && grep -q 'docs-daten.tar.gz' "$H" && grep -q 'docs-einstellungen.tar.gz' "$H" && grep -q -- "--exclude=ghostnode-docs/data/logs" "$H" && grep -q 'DOCS_BACKUP_FEHLER=1' "$H"; t $(( $? == 0 )) "Backup-Hook: Daten + Einstellungen (ohne Protokolle), Fehler gemeldet"
+mkdir -p "$DOCS_DATA/datastore" "$DOCS_DATA/data/logs"; echo enc > "$DOCS_DATA/datastore/x"; echo log > "$DOCS_DATA/data/logs/l"; W=$T/bk; mkdir -p "$W"
+( . "$H" ) 2>/dev/null; tar -tzf "$W/docs-daten.tar.gz" | grep -q 'ghostnode-docs/datastore/x' && ! tar -tzf "$W/docs-daten.tar.gz" | grep -q 'data/logs/l' && tar -tzf "$W/docs-einstellungen.tar.gz" | grep -q 'sso.js'
+t $(( $? == 0 )) "Backup-Hook läuft: verschlüsselte Daten + Einstellungen gesichert, Protokolle nicht"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["installed"] and d["url"]=="https://docs.example.org" and d["sso"] is False and d["quota_mb"]==500' "$DOCS_STATE"; t $(( $? == 0 )) "Stand für die Zentrale (gültiges JSON)"
+grep -q 'ghostnode docs admin add' "$T/screen1.txt" && grep -q 'CryptPad-Passwort' "$T/screen1.txt"; t $(( $? == 0 )) "erste Einrichtung: nächste Schritte (Admin, CryptPad-Passwort)"
+
+# ---- mit Zertifikat: SSO wird eingerichtet, Geheimnis nur in Dateien 0600
+mkdir -p "$DOCS_LE_LIVE/docs.example.org"; echo x > "$DOCS_LE_LIVE/docs.example.org/fullchain.pem"; echo x > "$DOCS_LE_LIVE/docs.example.org/privkey.pem"
+: > "$OUT"; : > "$LOG"; : > "$ARGV"
+( ARGS=(install); cmd_docs ) > "$T/screen2.txt" 2>&1; is "$?" "0" "zweiter Lauf mit Zertifikat"
+! grep -q '^git clone' "$ARGV" && ! grep -q '^npm ' "$ARGV"; t $(( $? == 0 )) "zweiter Lauf: kein neuer Bau (gleiche Version)"
+has "$ARGV" "^php $WEB_DIR/tools/docs-oidc\.php ensure --url=https://docs\.example\.org --office=0 --quota-mb=500 --rotate\$" && has "$ARGV" "^runuser -u ghostnode -- php "
+t $(( $? == 0 )) "OIDC-App über tools/docs-oidc.php als Benutzer der Webseite (neues Geheimnis nur, wenn keins da ist)"
+is "$(stat -c %a "$DOCS_ENV")" "600" "docs.env 0600"
+grep -qx "DOCS_OIDC_SECRET='$SECRET'" "$DOCS_ENV" && grep -qx "DOCS_OIDC_CLIENT_ID='$CID'" "$DOCS_ENV"; t $(( $? == 0 )) "docs.env: client_id + Geheimnis"
+grep -q "client_secret: '$SECRET'," "$DOCS_CFG/sso.js" && grep -q "client_id: '$CID'," "$DOCS_CFG/sso.js" && [ "$(stat -c %a "$DOCS_CFG/sso.js")" = 600 ]; t $(( $? == 0 )) "sso.js 0600 mit Zugang"
+grep -q 'enabled: true,' "$DOCS_CFG/sso.js" && grep -q 'enforced: true,' "$DOCS_CFG/sso.js" && grep -q 'cpPassword: true,' "$DOCS_CFG/sso.js" && grep -q 'forceCpPassword: true,' "$DOCS_CFG/sso.js"
+t $(( $? == 0 )) "sso.js: SSO an, nur GhostNode, eigenes CryptPad-Passwort Pflicht (Ende-zu-Ende)"
+grep -q "url: 'https://example.org'," "$DOCS_CFG/sso.js" && grep -q "use_pkce: true," "$DOCS_CFG/sso.js" && grep -q "use_nonce: true," "$DOCS_CFG/sso.js" && grep -q "id_token_alg: 'RS256'," "$DOCS_CFG/sso.js" && grep -q "type: 'oidc'," "$DOCS_CFG/sso.js"
+t $(( $? == 0 )) "sso.js: Aussteller = Webseite, PKCE + nonce, RS256"
+node -e 'const s=require(process.argv[1]); if(!s.enabled||s.list.length!==1||s.list[0].client_secret.length!==52) process.exit(1)' "$DOCS_CFG/sso.js"; t $(( $? == 0 )) "sso.js ist gültiges JavaScript (node)"
+! grep -qF "$SECRET" "$ARGV" "$LOG" "$OUT" "$T/screen1.txt" "$T/screen2.txt" "$DOCS_STATE" "$DOCS_CONF" "$DOCS_UNIT_DIR/ghostnode-docs.service"
+t $(( $? == 0 )) "Geheimnis nie in argv, Bildschirm, Protokoll, Stand, docs.conf oder Unit"
+has "$OUT" 'OK „Mit GhostNode anmelden“ in CryptPad' && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "SSO an → Einstellungen geändert → Neustart"
+has "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" 'listen 443 ssl;'; t $(( $? == 0 )) "nginx jetzt mit HTTPS"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["sso"] is True and d["enforced"] is True and "secret" not in json.dumps(d)' "$DOCS_STATE"; t $(( $? == 0 )) "Stand: SSO an, ohne Geheimnis"
+
+# ---- idempotent: dritter Lauf ändert nichts (kein Neustart, kein neues Geheimnis)
+cp "$DOCS_CFG/sso.js" "$T/sso.1"; cp "$DOCS_ENV" "$T/env.1"
+: > "$OUT"; : > "$LOG"; : > "$ARGV"
+( ARGS=(install); cmd_docs ) >/dev/null 2>&1; is "$?" "0" "dritter Lauf"
+! has "$LOG" '^svc restart ghostnode-docs$' && has "$OUT" 'OK Dienst ghostnode-docs unverändert'; t $(( $? == 0 )) "idempotent: kein Neustart ohne Änderung"
+! has "$ARGV" 'ensure .*--rotate' && cmp -s "$DOCS_CFG/sso.js" "$T/sso.1" && cmp -s "$DOCS_ENV" "$T/env.1"; t $(( $? == 0 )) "idempotent: Geheimnis bleibt (kein --rotate)"
+! has "$LOG" '^BACKUP$'; t $(( $? == 0 )) "gleiche Version: kein Backup nötig"
+
+# ---- andere Adresse bei bestehender Einrichtung → Abbruch
+: > "$OUT"; ( ARGS=(install --domain=texte.example.org); cmd_docs ) >/dev/null 2>&1; t $(( $? != 0 )) "Adresse nachträglich ändern → Abbruch"
+has "$OUT" 'DIE Die Dokumente laufen schon unter docs\.example\.org'; t $(( $? == 0 )) "… mit Begründung"
+
+# ---- Versionswechsel: Backup vorher; falscher Commit → alte Fassung bleibt
+: > "$OUT"; : > "$LOG"; : > "$ARGV"
+( DOCS_VERSION=2026.10.3; STUB_COMMIT=0000000000000000000000000000000000000000; ARGS=(install); cmd_docs ) >/dev/null 2>&1
+has "$LOG" '^BACKUP$'; t $(( $? == 0 )) "neue Version: erst Backup"
+has "$OUT" 'WARN CryptPad 2026\.10\.3: Commit 0{40} passt NICHT' && [ -f "$DOCS_DIR/server.js" ] && grep -q "cryptpad=$DOCS_VERSION@" "$DOCS_DIR/.ghostnode-build" && [ ! -e "$DOCS_DIR.neu" ]
+t $(( $? == 0 )) "fremder Commit → abgebrochen, laufende Fassung bleibt, Bau-Ordner weg"
+is "$(docs_val "$DOCS_CONF" DOCS_INSTALLED)" "$DOCS_VERSION" "installierte Version bleibt die alte"
+: > "$OUT"; ( STUB_NPM_RC=1; DOCS_VERSION=2026.10.3; DOCS_COMMIT=1111111111111111111111111111111111111111; STUB_COMMIT=$DOCS_COMMIT; ARGS=(install); cmd_docs ) >/dev/null 2>&1
+has "$OUT" 'WARN CryptPad: npm ci / install:components fehlgeschlagen' && grep -q "cryptpad=$DOCS_VERSION@" "$DOCS_DIR/.ghostnode-build"; t $(( $? == 0 )) "npm-Fehler → alte Fassung bleibt"
+
+# ---- Office: nur mit Zustimmung, dann mit --accept-license
+: > "$OUT"; ( ARGS=(office an); cmd_docs ) </dev/null >/dev/null 2>&1; t $(( $? != 0 )) "office an ohne Terminal/--lizenz-ok → abgelehnt"
+is "$(docs_val "$DOCS_CONF" DOCS_OFFICE)" "0" "… Office bleibt aus"
+: > "$OUT"; : > "$ARGV"; ( ARGS=(office an --lizenz-ok); cmd_docs ) >/dev/null 2>&1; is "$?" "0" "office an --lizenz-ok"
+has "$ARGV" "^install-office\.sh --accept-license --no-rdfind\$" && grep -q 'office=1' "$DOCS_DIR/.ghostnode-build" && has "$ARGV" 'ensure .*--office=1'; t $(( $? == 0 )) "Office-Teil gebaut (install-office.sh prüft SHA-512), Webseite weiß Bescheid"
+[ -d "$DOCS_DIR/www/common/onlyoffice/dist" ]; t $(( $? == 0 )) "Office-Dateien liegen im Code-Ordner"
+
+# ---- Admins (öffentliche Signaturschlüssel)
+KEY='[Anna Beispiel@docs.example.org/YZgXQxKR0Rcb6r6CmxHPdAGLVludrAF2lEnkbx1vVOo=]'
+docs_admin_ok "$KEY"; t $(( $? == 0 )) "gültiger Schlüssel erkannt"
+for bad in '[x@docs.example.org/YZgXQxKR0Rcb6r6CmxHPdAGLVludrAF2lEnkbx1vVOo]' "[a'b@docs.example.org/YZgXQxKR0Rcb6r6CmxHPdAGLVludrAF2lEnkbx1vVOo=]" '[a"b@docs.example.org/YZgXQxKR0Rcb6r6CmxHPdAGLVludrAF2lEnkbx1vVOo=]' \
+    '[$(id)@docs.example.org/YZgXQxKR0Rcb6r6CmxHPdAGLVludrAF2lEnkbx1vVOo=]' '[a\b@docs.example.org/YZgXQxKR0Rcb6r6CmxHPdAGLVludrAF2lEnkbx1vVOo=]' 'YZgXQxKR0Rcb6r6CmxHPdAGLVludrAF2lEnkbx1vVOo=' "[a$(printf '\t')b@docs.example.org/YZgXQxKR0Rcb6r6CmxHPdAGLVludrAF2lEnkbx1vVOo=]"; do
+    docs_admin_ok "$bad"; t $(( $? != 0 )) "ungültiger Schlüssel abgelehnt: ${bad:0:24}…"
+done
+: > "$OUT"; : > "$LOG"; ( ARGS=(admin add "$KEY"); cmd_docs ) >/dev/null 2>&1; is "$?" "0" "admin add"
+grep -qF "\"$KEY\"," "$DOCS_CFG/config.js" && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "Schlüssel in config.js (adminKeys), Dienst neu gestartet"
+node -e 'const c=require(process.argv[1]); if(c.adminKeys.length!==1) process.exit(1)' "$DOCS_CFG/config.js"; t $(( $? == 0 )) "config.js mit Admin bleibt gültiges JavaScript"
+( ARGS=(admin add "$KEY"); cmd_docs ) >/dev/null 2>&1; is "$(grep -c . "$DOCS_ADMINS")" "1" "doppelt eintragen: nur einmal"
+( ARGS=(admin add '[x"; process.exit(1); //@docs.example.org/YZgXQxKR0Rcb6r6CmxHPdAGLVludrAF2lEnkbx1vVOo=]'); cmd_docs ) >/dev/null 2>&1; t $(( $? != 0 )) "Einschleusen in config.js abgelehnt"
+is "$(( $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["admins"])' "$DOCS_STATE") ))" "1" "Stand: 1 Admin"
+( ARGS=(admin entfernen "$KEY"); cmd_docs ) >/dev/null 2>&1; ! grep -qF "$KEY" "$DOCS_CFG/config.js"; t $(( $? == 0 )) "admin entfernen"
+
+# ---- Speicher je Konto
+: > "$LOG"; ( ARGS=(quota 2048 --upload=100); cmd_docs ) >/dev/null 2>&1; is "$?" "0" "quota 2048 --upload=100"
+grep -q "defaultStorageLimit: $((2048 * 1024 * 1024))," "$DOCS_CFG/config.js" && grep -q "maxUploadSize: $((100 * 1024 * 1024))," "$DOCS_CFG/config.js" && has "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" 'client_max_body_size 150m;'
+t $(( $? == 0 )) "quota: CryptPad-Grenzen gesetzt, nginx passt (≥ Datei + Puffer)"
+has "$ARGV" 'ensure .*--quota-mb=2048'; t $(( $? == 0 )) "quota: Anzeige auf der Webseite aktualisiert"
+( ARGS=(quota 0); cmd_docs ) >/dev/null 2>&1; r1=$?; ( ARGS=(quota '5;rm'); cmd_docs ) >/dev/null 2>&1; r2=$?; ( ARGS=(quota 10 --upload=99999); cmd_docs ) >/dev/null 2>&1; r3=$?
+t $(( r1 != 0 && r2 != 0 && r3 != 0 )) "quota: 0, Fremdzeichen, zu große Datei abgelehnt"
+
+# ---- Anmeldung nur GhostNode / offen
+( ARGS=(sso offen); cmd_docs ) >/dev/null 2>&1; grep -q 'enforced: false,' "$DOCS_CFG/sso.js" && grep -q 'forceCpPassword: true,' "$DOCS_CFG/sso.js"; t $(( $? == 0 )) "sso offen: eigene Konten erlaubt, CryptPad-Passwort bleibt Pflicht"
+( ARGS=(sso nur); cmd_docs ) >/dev/null 2>&1; grep -q 'enforced: true,' "$DOCS_CFG/sso.js"; t $(( $? == 0 )) "sso nur: wieder nur GhostNode"
+
+# ---- DNS: als primärer Nameserver Einträge anlegen, vorhandene nicht doppeln
+DZ=$T/dns; mkdir -p "$DZ"; printf '@\t3600\tA\t203.0.113.7\ndocs-sandbox\t3600\tA\t203.0.113.7\n' > "$DZ/example.org.rr"
+dns_installed() { return 0; }; dns_load() { DNS_ROLE=primaer; DNS_IP4=203.0.113.7; DNS_IP6=2001:db8::7; }; dns_zones() { echo example.org; echo other.test; }
+dns_rel_of() { echo "${1%.$2}"; }; dns_rr_file() { echo "$DZ/$1.rr"; }
+dns_rr_change() { echo "dns $*" >> "$LOG"; printf '%s\t3600\t%s\t%s\n' "$3" "$4" "$5" >> "$DZ/$2.rr"; }
+: > "$LOG"; : > "$OUT"; ( docs_load; docs_dns ) > "$T/dns.txt" 2>&1
+has "$LOG" '^dns add example\.org docs A 203\.0\.113\.7$' && has "$LOG" '^dns add example\.org docs AAAA 2001:db8::7$'; t $(( $? == 0 )) "DNS: A + AAAA für docs angelegt"
+! has "$LOG" 'dns add example\.org docs-sandbox'; t $(( $? == 0 )) "DNS: vorhandener Eintrag (docs-sandbox) bleibt unverändert"
+! grep -q 'beim Anbieter' "$T/dns.txt"; t $(( $? == 0 )) "DNS: kein Hinweis nötig"
+: > "$LOG"; ( docs_load; docs_dns ) >/dev/null 2>&1; ! has "$LOG" '^dns add'; t $(( $? == 0 )) "DNS: zweiter Lauf legt nichts doppelt an"
+grep -q '"${DOCS_HOST:-}" "${DOCS_SANDBOX:-}"' "$SCRIPT" && grep -q 'declare -F docs_installed >/dev/null && docs_installed && docs_load' "$SCRIPT"; t $(( $? == 0 )) "neue Zonen (Vorlage) enthalten docs + docs-sandbox"
+unset -f dns_installed dns_load dns_zones dns_rel_of dns_rr_file dns_rr_change
+
+# ---- remove: Dienst/Code/nginx/OIDC weg, Daten + Einstellungen bleiben
+: > "$OUT"; : > "$LOG"; : > "$ARGV"
+( ARGS=(remove); cmd_docs ) </dev/null >/dev/null 2>&1; t $(( $? != 0 )) "remove ohne Terminal und ohne --yes → abgelehnt"
+[ -f "$DOCS_DIR/server.js" ]; t $(( $? == 0 )) "… nichts entfernt"
+( YES=1; ARGS=(remove); cmd_docs ) > "$T/rm.txt" 2>&1; is "$?" "0" "remove --yes"
+has "$LOG" '^BACKUP$' && has "$LOG" '^systemctl disable --now ghostnode-docs$'; t $(( $? == 0 )) "remove: Backup vorher, Dienst aus"
+[ ! -e "$DOCS_DIR" ] && [ ! -e "$DOCS_UNIT_DIR/ghostnode-docs.service" ] && [ ! -e "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs.conf" ] && [ ! -e "$CONF_DIR/backup.d/docs.sh" ] && [ ! -e "$DOCS_STATE" ]
+t $(( $? == 0 )) "remove: Code, Unit, vhost, Backup-Hook, Stand weg"
+[ -f "$DOCS_DATA/datastore/x" ] && [ -f "$DOCS_CFG/sso.js" ] && [ -f "$DOCS_ENV" ] && [ -f "$DOCS_CONF.entfernt" ] && [ ! -e "$DOCS_CONF" ]; t $(( $? == 0 )) "remove: Daten, Einstellungen, Zugang bleiben (Kopie docs.conf.entfernt)"
+has "$ARGV" "^php $WEB_DIR/tools/docs-oidc\.php remove\$"; t $(( $? == 0 )) "remove: OIDC-App auf der Webseite entfernt"
+
+# ---- Einbindung ins Script
+grep -q '^  docs \[status|install' "$SCRIPT" && grep -q 'script docs musik-login' "$SCRIPT" && grep -q 'compgen -W "status install update remove logs admin quota office sso"' "$SCRIPT"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q '    docs|dokumente|cryptpad) \[ -f "\$CONF" \] || die' "$SCRIPT" && grep -q 'case "\$CMD" in docs|dokumente|cryptpad) continue ;; esac' "$SCRIPT"; t $(( $? == 0 )) "Befehl eingehängt, Optionen werden durchgereicht"
+grep -q 'if docs_installed; then ( docs_install ) || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update hält CryptPad aktuell (nur wenn eingerichtet)"
+grep -q "S + '/docs.json'" "$SCRIPT" && grep -q "'ghostnode-docs', 'postfix'" "$SCRIPT"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
+! sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$SCRIPT" | grep -iE 'nsfw|18\+|adult|🔞' | grep -v 'Nie 18+\|keine NSFW-Verknüpfung\|kein 18+-Schalter'; t $(( $? == 0 )) "nichts 18+ im Block"
+! sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$SCRIPT" | grep -iE 'googleapis|gstatic|cdn\.|cloudflare|azure|amazonaws'; t $(( $? == 0 )) "keine fremden CDNs/US-Cloud-Dienste"
+
+echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

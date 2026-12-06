@@ -21,6 +21,7 @@
 #    fw    Firewall (ufw), fail2ban, automatische Sicherheitsupdates
 #    panel Gameserver-Panel Pelican + Wings (optional: ghostnode pelican install / install --rolle=panel, panel.<domain>)
 #    social Mastodon (optional: ghostnode mastodon install / install --rolle=social, social.<domain>, Docker Compose)
+#    docs  Dokumente: CryptPad (optional: ghostnode docs install, docs.<domain> + docs-sandbox.<domain>, „Mit GhostNode anmelden“)
 #    mailcow Mailcow (optional: ghostnode mailcow install → import → umschalten; ersetzt Postfix/Dovecot/rspamd/Roundcube, mail.<domain>)
 #
 #  Aufruf (als root):   ghostnode <befehl>   (Befehl wird bei install/update angelegt; sonst einmal: bash ghostnode-root.sh cli)
@@ -140,6 +141,17 @@ RCLONE_VERSION=v1.76.0
 RCLONE_SHA256_AMD64=b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
 RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78
 
+# Dokumente (optional – „ghostnode docs install“): CryptPad (AGPL-3.0-or-later) aus dem offiziellen Git-Repository github.com/cryptpad/cryptpad,
+# fest mit Tag UND vollem Commit (Stand 2026-12-06: neueste stabile 2026.10.2 vom 2026-11-30, Sicherheitsupdate; npm-Abhängigkeiten über
+# „npm ci“ mit den Prüfsummen aus package-lock.json). Dazu das offizielle SSO-Plugin github.com/cryptpad/sso (AGPL-3.0-or-later) 1.0.0 –
+# laut Upgrade-Hinweisen von CryptPad 2026.10.0 die Version für den neuen Server. Neue Version: Tag aus
+# „git ls-remote --tags https://github.com/cryptpad/cryptpad“ (Form JJJJ.M.N), CHANGELOG.md lesen (Upgrade-Hinweise, Plugin-Version),
+# Commit des Tags hier eintragen, dann „ghostnode update“ (Backup vorher). Ohne gültige Werte (z. B. „TODO“) verweigert das Script die Installation.
+DOCS_VERSION=2026.10.2
+DOCS_COMMIT=f48b74b81d5b43aa396c6a0d6bee008e0985fb2a
+DOCS_SSO_VERSION=1.0.0
+DOCS_SSO_COMMIT=c149256066f6684dfc0fef701d4096d6ef7bbd9c
+
 # ---------------------------------------------------------------- Ausgabe
 c_ok=$'\e[32m'; c_warn=$'\e[33m'; c_err=$'\e[31m'; c_dim=$'\e[2m'; c_b=$'\e[1m'; c_0=$'\e[0m'
 [ -t 1 ] || { c_ok=; c_warn=; c_err=; c_dim=; c_b=; c_0=; }
@@ -251,6 +263,10 @@ ${b}Einstellungen${z}
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
+  docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
+                    verschlüsselte Texte, Tabellen, Whiteboards, Formulare, Kanban, Code) mit „Mit GhostNode anmelden“ (Recht docs.access) – optional
+       admin add|entfernen '[name@docs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
+       quota [MB] [--upload=MB] · office an|aus · sso nur|offen   Speicher je Konto · Tabellen/Word/Präsentationen · nur GhostNode-Konten
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
@@ -318,7 +334,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen bot check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen bot check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = dns ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -353,6 +369,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install update remove logs theme sso grenzen subuser-picker" -- "$cur"))
     elif [ "$prev" = theme ] || [ "$prev" = subuser-picker ] && [ "${COMP_WORDS[1]:-}" = pelican ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus" -- "$cur"))
+    elif [ "$prev" = docs ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update remove logs admin quota office sso" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
+        case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; esac
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs admin register theme" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "${COMP_WORDS[2]:-}" = register ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -462,6 +482,7 @@ for a in "$@"; do
            [ "$CMD" = mailcow ] && continue    # status|install|update|sync|import|umschalten|domain list|add D|zurueck|logs|remove
            case "$CMD" in sylvan|sylvanclub|woltlab|forum|zugang|zugaenge|notzugang) continue ;; esac   # status|install|import|zugang|remove, --domain=, --dateien=, --datenbank=
            case "$CMD" in dns|nameserver) continue ;; esac
+           case "$CMD" in docs|dokumente|cryptpad) continue ;; esac   # status|install --domain= --sandbox=|admin add KEY|quota MB --upload=|office an --lizenz-ok|sso nur|offen
            case "$CMD" in waechter|watchdog) continue ;; esac   # einrichten --ziel= --ip= --standard|pruefen --leise|check add NAME TYP ZIEL|entfernen --ja …   # status|install|domain add D|eintrag add D NAME TYP WERT|… --ns1= --ttl= --datei= --namen= --aktivieren
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
            [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
@@ -1378,6 +1399,7 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
     done
     if mstdn_installed; then (mstdn_load; echo; echo "--- Mastodon"; echo "  https://$MSTDN_HOST · ${MSTDN_INSTALLED:-?} (fest $MSTDN_VERSION) · Registrierung $MSTDN_REG · SSO $MSTDN_SSO"
         mstdn_dc ps --format '{{.Service}} {{.State}}' 2>/dev/null | sed 's/^/  /'); fi
+    if docs_installed; then (docs_load; echo; echo "--- Dokumente (CryptPad)"; echo "  https://$DOCS_HOST · ${DOCS_INSTALLED:-?} (fest $DOCS_VERSION) · SSO $DOCS_SSO · Office $DOCS_OFFICE · Dienst $(is_active "$DOCS_UNIT" && echo läuft || echo AUS)"); fi
     _cl_names=$(cloud_names 2>/dev/null || true)
     if [ -n "$_cl_names" ]; then (echo; echo "--- Cloud-Kopie (je Ziel)"
         while IFS= read -r _n; do cloud_use "$_n" && cloud_load && cloud_last || continue
@@ -3119,7 +3141,7 @@ def log(line):
     try:
         fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600); os.write(fd, (time.strftime('%F %T ') + line + '\n').encode('utf-8', 'replace')); os.close(fd)
     except Exception: pass
-SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'postfix', 'rspamd']
+SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'ghostnode-docs', 'postfix', 'rspamd']
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
@@ -3589,6 +3611,12 @@ def status():
             m['containers'] = {} if rc else {l.split()[0]: l.split()[1] == 'running' for l in o.splitlines() if len(l.split()) == 2}
             m['unit'] = active('ghostnode-mastodon') if exists('ghostnode-mastodon') else None
             out['mastodon'] = m
+    except Exception: pass
+    try:   # 📝 Dokumente (CryptPad, optional): Stand vom Root-Script (ohne Geheimnisse), Dienst live
+        d = json.load(open(S + '/docs.json'))
+        if d.get('installed'):
+            d['unit'] = active('ghostnode-docs') if exists('ghostnode-docs') else None
+            out['docs'] = d
     except Exception: pass
     try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
         mi = mail_info()
@@ -14402,6 +14430,615 @@ cmd_mcp() {   # ghostnode mcp [status|install|update|token neu NAME [--nur-lesen
     esac
 }
 # <<< gn-mcp
+# >>> gn-docs (📝 Dokumente: CryptPad auf docs.<domain> mit „Mit GhostNode anmelden“ – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/docs_root_test.sh)
+# Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): docs.cryptpad.org (admin_guide/installation) sowie im offiziellen Repository
+# github.com/cryptpad/cryptpad, Tag 2026.10.2: config/README.md, config/config.example.js, config/infra.example.js, lib/load-config.js,
+# docs/example.nginx.conf, docs/cryptpad.service, install-office.sh, CHANGELOG.md (Upgrade-Hinweise 2026.10.0), dazu das npm-Paket cryptpad-server
+# 1.0.8 (Plugin-Ordner lib/plugins, nodes_key) und das SSO-Plugin github.com/cryptpad/sso 1.0.0 (README, protocols/oidc.js, sso-utils.js).
+# Installiert nur mit „ghostnode docs install“; danach hält „ghostnode update“ es auf der festen Version (DOCS_* oben im Script), Backup vor jedem
+# Versionswechsel. Für Server ohne Dokumente ändert sich nichts.
+#   Adressen    docs.<domain> (Hauptadresse) + docs-sandbox.<domain> (Sandbox – CryptPad braucht zwei Namen, die Oberfläche läuft in der Sandbox)
+#   Betrieb     Node.js als eigener Systembenutzer gn-docs, nur 127.0.0.1 (Ports $DOCS_PORT…$((DOCS_PORT + 9))), gehärtete systemd-Unit;
+#               nginx auf dem Host ist der einzige Weg nach außen (HTTPS). Keine fremden CDNs – alles kommt von diesem Server.
+#   Code        $DOCS_DIR (gehört root, für den Dienst nur lesbar), gebaut als gn-docs in $DOCS_DIR.neu, Commit geprüft, npm ci (Prüfsummen aus
+#               package-lock.json), dann umgeschaltet; die vorige Fassung bleibt bis zum nächsten Bau als $DOCS_DIR.alt
+#   Daten       $DOCS_DATA (verschlüsselte Dokumente, Dateien, Konten-Blöcke) – 0700 gn-docs, bleibt bei update/remove
+#   Anmeldung   offizielles SSO-Plugin (OIDC) gegen die Webseite: App „docs“, Recht docs.access, Weiterleitung https://docs.<domain>/ssoauth.
+#               Zusätzlich verlangt CryptPad ein eigenes CryptPad-Passwort (cpPassword + forceCpPassword): ohne es leitet CryptPad die Schlüssel nur
+#               aus einem Wert ab, den der Server speichert – mit ihm bleiben die Schlüssel allein bei der Person (echte Ende-zu-Ende-Verschlüsselung).
+#   Geheimnisse $DOCS_ENV (0600 root) + $DOCS_CFG/sso.js (0600 gn-docs) – nie auf dem Bildschirm, nie in argv, nie im Protokoll
+#   Nie 18+     CryptPad ist ein normaler Bereich: keine NSFW-Verknüpfung, kein 18+-Schalter.
+DOCS_UNIT=ghostnode-docs
+DOCS_USER=gn-docs
+DOCS_DIR=${DOCS_DIR:-/opt/ghostnode/cryptpad}
+DOCS_DATA=${DOCS_DATA:-/var/lib/ghostnode-docs}
+DOCS_BUILD=${DOCS_BUILD:-/var/cache/ghostnode-docs}          # npm-Zwischenspeicher + HOME des Baus (gehört gn-docs)
+DOCS_CFG=${DOCS_CFG:-/etc/ghostnode-docs}                    # config.js, infra.js, sso.js für CryptPad – 0700 gn-docs, Dateien 0600
+DOCS_CONF=${DOCS_CONF:-$CONF_DIR/docs.conf}
+DOCS_ENV=${DOCS_ENV:-$CONF_DIR/docs.env}                     # OIDC client_id + Geheimnis (0600 root)
+DOCS_ADMINS=${DOCS_ADMINS:-$CONF_DIR/docs-admins.txt}        # öffentliche Signaturschlüssel der CryptPad-Admins (ghostnode docs admin add)
+DOCS_STATE=${DOCS_STATE:-/var/lib/ghostnode/docs.json}
+DOCS_LOG=${DOCS_LOG:-/var/log/ghostnode-docs-build.log}
+DOCS_UNIT_DIR=${DOCS_UNIT_DIR:-/etc/systemd/system}
+DOCS_NGINX_DIR=${DOCS_NGINX_DIR:-/etc/nginx}
+DOCS_LE_LIVE=${DOCS_LE_LIVE:-/etc/letsencrypt/live}
+DOCS_BACKUP_BIN=${DOCS_BACKUP_BIN:-/usr/local/sbin/ghostnode-backup}
+DOCS_REPO=${DOCS_REPO:-https://github.com/cryptpad/cryptpad.git}
+DOCS_SSO_REPO=${DOCS_SSO_REPO:-https://github.com/cryptpad/sso.git}
+DOCS_PORT=${DOCS_PORT:-18110}   # http-Knoten (nginx → hier); +1 Sandbox-Port, +2/+3 front, +4/+5 core, +6/+7 storage, +8/+9 storage-ws – alle nur 127.0.0.1
+DOCS_CONF_VARS=(DOCS_HOST DOCS_SANDBOX DOCS_INSTALLED DOCS_SSO DOCS_SSO_ENFORCED DOCS_OFFICE DOCS_QUOTA_MB DOCS_UPLOAD_MB)
+
+docs_installed() { [ -f "$DOCS_CONF" ]; }
+docs_load() {
+    # shellcheck source=/dev/null
+    if [ -f "$DOCS_CONF" ]; then . "$DOCS_CONF"; fi
+    if [ ! -f "$DOCS_CONF" ]; then DOCS_HOST=${DOCS_WANT_HOST:-${DOCS_HOST:-}}; DOCS_SANDBOX=${DOCS_WANT_SANDBOX:-${DOCS_SANDBOX:-}}; fi   # --domain=/--sandbox= nur beim ersten Einrichten
+    DOCS_HOST=${DOCS_HOST:-docs.${DOMAIN:-example.org}}; DOCS_SANDBOX=${DOCS_SANDBOX:-docs-sandbox.${DOMAIN:-example.org}}
+    DOCS_SSO=${DOCS_SSO:-0}; DOCS_SSO_ENFORCED=${DOCS_SSO_ENFORCED:-1}; DOCS_OFFICE=${DOCS_OFFICE:-0}
+    DOCS_QUOTA_MB=${DOCS_QUOTA_MB:-500}; DOCS_UPLOAD_MB=${DOCS_UPLOAD_MB:-50}
+    return 0
+}
+docs_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$DOCS_CONF" "${DOCS_CONF_VARS[@]}"; chmod 640 "$DOCS_CONF"; }
+docs_pins_ok() {   # feste Version + voller Commit (CryptPad und SSO-Plugin) – sonst (z. B. „TODO“) wird nichts installiert
+    local bad=0
+    [[ "${DOCS_VERSION:-}" =~ ^20[0-9]{2}\.(1[0-2]|[1-9])\.[0-9]{1,3}$ ]] || { echo "  ✖ DOCS_VERSION ungültig: ${DOCS_VERSION:-leer}" >&2; bad=1; }
+    [[ "${DOCS_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "  ✖ DOCS_COMMIT ungültig (voller Commit nötig): ${DOCS_COMMIT:-leer}" >&2; bad=1; }
+    [[ "${DOCS_SSO_VERSION:-}" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "  ✖ DOCS_SSO_VERSION ungültig: ${DOCS_SSO_VERSION:-leer}" >&2; bad=1; }
+    [[ "${DOCS_SSO_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] || { echo "  ✖ DOCS_SSO_COMMIT ungültig (voller Commit nötig): ${DOCS_SSO_COMMIT:-leer}" >&2; bad=1; }
+    return $bad
+}
+docs_host_ok() {   # gültige Subdomain, nicht die Hauptdomain
+    [[ "${1:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] && [ "${#1}" -le 200 ] && [ "$1" != "${DOMAIN:-}" ] && [ "$1" != "www.${DOMAIN:-}" ]
+}
+docs_num_ok() { [[ "${1:-}" =~ ^[1-9][0-9]{0,6}$ ]] && [ "$1" -le "$2" ]; }   # docs_num_ok WERT MAX
+docs_val() { [ -f "$1" ] || return 0; sed -n "s/^$2='\(.*\)'\$/\1/p" "$1" | tail -n 1; }   # Wert aus einer save_kv-Datei lesen, ohne sie auszuführen
+# CryptPads öffentlicher Signaturschlüssel (Einstellungen → Konto): „[name@docs.<domain>/<44 Zeichen Base64>]“. Streng geprüft, weil er als
+# Zeichenkette in config.js landet: keine Anführungszeichen, kein Backslash, kein $, keine Steuerzeichen.
+docs_admin_ok() {
+    local k=${1:-}
+    [ "${#k}" -le 400 ] || return 1
+    [[ "$k" =~ ^\[([^]]{1,120})@([a-z0-9.-]{1,200})/([A-Za-z0-9+/_-]{43}=)\]$ ]] || return 1
+    case "$k" in *'"'*|*"'"*|*'\'*|*'`'*|*'$'*) return 1 ;; esac
+    ! LC_ALL=C grep -q '[[:cntrl:]]' <<<"$k"
+}
+docs_admin_list() { [ -f "$DOCS_ADMINS" ] || return 0; local k; while IFS= read -r k; do docs_admin_ok "$k" && printf '%s\n' "$k"; done < "$DOCS_ADMINS"; return 0; }
+
+# ---- Dateien für CryptPad (Text auf stdout – so prüfbar). Alle Werte sind vorher geprüft (Namen, Zahlen, gnc_/gns_-Hex, Schlüssel).
+docs_config_js() {
+    local k
+    echo "// erzeugt von ghostnode-root.sh – CryptPad $DOCS_VERSION für $DOCS_HOST (nicht von Hand ändern; „ghostnode docs …“ schreibt neu)"
+    echo "// Schlüssel wie in config/config.example.js von CryptPad; Daten unter $DOCS_DATA."
+    echo "module.exports = {"
+    echo "    adminKeys: ["
+    while IFS= read -r k; do [ -n "$k" ] && echo "        \"$k\","; done < <(docs_admin_list)
+    echo "    ],"
+    echo "    logIP: false,"
+    echo "    inactiveTime: 90,                // Tage: nicht angeheftete Dokumente (ohne Konto) verfallen danach"
+    echo "    archiveRetentionTime: 15,        // Tage: Gelöschtes liegt so lange im Archiv"
+    echo "    disableIntegratedEviction: false,"
+    echo "    maxUploadSize: $((DOCS_UPLOAD_MB * 1024 * 1024)),"
+    echo "    defaultStorageLimit: $((DOCS_QUOTA_MB * 1024 * 1024)),   // Speicher je Konto (ghostnode docs quota MB)"
+    echo "    blockDailyCheck: true,           // keine tägliche Meldung an den CryptPad-Server (Datensparsamkeit)"
+    echo "    filePath: '$DOCS_DATA/datastore/',"
+    echo "    archivePath: '$DOCS_DATA/data/archive',"
+    echo "    pinPath: '$DOCS_DATA/data/pins',"
+    echo "    taskPath: '$DOCS_DATA/data/tasks',"
+    echo "    blockPath: '$DOCS_DATA/block',"
+    echo "    blobPath: '$DOCS_DATA/blob',"
+    echo "    blobStagingPath: '$DOCS_DATA/data/blobstage',"
+    echo "    decreePath: '$DOCS_DATA/data/decrees',"
+    echo "    logPath: '$DOCS_DATA/data/logs',"
+    echo "    logToStdout: false,"
+    echo "    logLevel: 'info',"
+    echo "    logFeedback: false,"
+    echo "    clientRoot: '$DOCS_DIR',"
+    echo "    installMethod: 'ghostnode',"
+    echo "};"
+}
+docs_infra_js() {   # Knoten nur auf 127.0.0.1 (infra.example.js: public, front, core, storage)
+    local p=$DOCS_PORT
+    echo "// erzeugt von ghostnode-root.sh – Aufbau der CryptPad-Knoten (nur 127.0.0.1; nach außen nur über nginx mit HTTPS)"
+    echo "module.exports = {"
+    echo "    public: { origin: 'https://$DOCS_HOST', sandboxOrigin: 'https://$DOCS_SANDBOX', httpHost: '127.0.0.1', httpPort: $p, httpSafePort: $((p + 1)), httpServerId: '' },"
+    echo "    front: [ { host: '127.0.0.1', port: $((p + 2)) }, { host: '127.0.0.1', port: $((p + 3)) } ],"
+    echo "    core: [ { host: '127.0.0.1', port: $((p + 4)) }, { host: '127.0.0.1', port: $((p + 5)) } ],"
+    echo "    storage: [ { host: '127.0.0.1', port: $((p + 6)), wsPort: $((p + 8)) }, { host: '127.0.0.1', port: $((p + 7)), wsPort: $((p + 9)) } ],"
+    echo "};"
+}
+docs_sso_js() {   # SSO-Plugin (README „sso.js sample configurations“) – Geheimnis nur hier (Datei 0600) und in $DOCS_ENV
+    local cid sec
+    cid=$(docs_val "$DOCS_ENV" DOCS_OIDC_CLIENT_ID); sec=$(docs_val "$DOCS_ENV" DOCS_OIDC_SECRET)
+    echo "// erzeugt von ghostnode-root.sh – „Mit GhostNode anmelden“ (OIDC der Webseite, Recht docs.access). Enthält ein Geheimnis: nur gn-docs (0600)."
+    echo "module.exports = {"
+    if [ "${DOCS_SSO:-0}" = 1 ] && [[ "$cid" =~ ^gnc_[0-9a-f]{24}$ ]] && [[ "$sec" =~ ^gns_[0-9a-f]{48}$ ]]; then
+        echo "    enabled: true,"
+        echo "    enforced: $([ "${DOCS_SSO_ENFORCED:-1}" = 1 ] && echo true || echo false),   // true = neue Konten nur über GhostNode (ghostnode docs sso nur|offen)"
+        echo "    cpPassword: true,        // eigenes CryptPad-Passwort: daraus entstehen die Schlüssel – nur die Person kennt es"
+        echo "    forceCpPassword: true,   // Pflicht: ohne Passwort könnte, wer Server + Anmeldung kontrolliert, die Schlüssel nachbilden"
+        echo "    list: [ {"
+        echo "        name: 'GhostNode',"
+        echo "        type: 'oidc',"
+        echo "        url: 'https://${DOMAIN}',"
+        echo "        client_id: '$cid',"
+        echo "        client_secret: '$sec',"
+        echo "        id_token_alg: 'RS256',"
+        echo "        username_scope: 'profile',"
+        echo "        username_claim: 'name',"
+        echo "        use_pkce: true,"
+        echo "        use_nonce: true,"
+        echo "    } ],"
+    else
+        echo "    enabled: false,"
+        echo "    list: [],"
+    fi
+    echo "};"
+}
+docs_unit_text() {   # gehärtet wie write_unit + Hinweise aus docs/cryptpad.service (LimitNOFILE: CryptPad speichert je Dokument eine Datei)
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Dokumente (CryptPad $DOCS_VERSION, $DOCS_HOST). Geheimnisse stehen nur in $DOCS_CFG/sso.js (0600), nie hier.
+[Unit]
+Description=GhostNode Dokumente (CryptPad $DOCS_VERSION)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=$DOCS_USER
+Group=$DOCS_USER
+WorkingDirectory=$DOCS_DIR
+Environment=NODE_ENV=production
+Environment=CRYPTPAD_CONFIG=$DOCS_CFG/config.js
+Environment=CRYPTPAD_CONFIG_INFRA=$DOCS_CFG/infra.js
+Environment=CRYPTPAD_SSO_CONFIG=$DOCS_CFG/sso.js
+ExecStart=/usr/bin/node $DOCS_DIR/server.js
+Restart=always
+RestartSec=5
+LimitNOFILE=1000000
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=$DOCS_DATA
+PrivateTmp=true
+PrivateDevices=true
+ProtectProc=invisible
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RemoveIPC=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+docs_body_mb() { local m=$((DOCS_UPLOAD_MB + 20)); [ "$m" -lt 150 ] && m=150; echo "$m"; }   # Beispiel von CryptPad: 150m
+# nginx: eigene Fassung nach docs/example.nginx.conf (CryptPad 2026.10.2) – beide Namen in einem server-Block mit einem Zertifikat, alles an den
+# http-Knoten (Websocket auf demselben Port). Content-Security-Policy, X-Content-Type-Options, Referrer-Policy und Cross-Origin-* setzt
+# CryptPad selbst – je nach Name verschieden (Haupt- vs. Sandbox-Adresse) –, nginx überschreibt sie nicht und ergänzt nur HSTS.
+docs_nginx_conf() {   # docs_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME + 503 (keine Anmeldung über http)
+    local tls=$1 cert=$DOCS_LE_LIVE/$DOCS_HOST v6=""
+    [ -s /proc/net/if_inet6 ] && v6=1
+    echo "# erzeugt von ghostnode-root.sh – Dokumente (CryptPad) $DOCS_HOST + $DOCS_SANDBOX (nicht von Hand ändern)"
+    echo "server {"
+    echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+    echo "    server_name $DOCS_HOST $DOCS_SANDBOX;"
+    echo "    access_log off;"
+    echo "    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"
+    if [ "$tls" = 1 ]; then echo "    location / { return 301 https://\$host\$request_uri; }"
+    else echo "    location / { default_type text/plain; return 503 \"Dokumente: HTTPS-Zertifikat fehlt noch (ghostnode docs install).\"; }"; fi
+    echo "}"
+    [ "$tls" = 1 ] || return 0
+    echo "server {"
+    echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+    echo "    server_name $DOCS_HOST $DOCS_SANDBOX;"
+    echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
+    echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_timeout 1d;"; echo "    ssl_session_tickets off;"
+    echo "    add_header Strict-Transport-Security \"max-age=63072000; includeSubDomains\" always;"
+    echo "    access_log off;   # Ende-zu-Ende-verschlüsselter Dienst: keine Zugriffsprotokolle"
+    echo "    error_log /var/log/nginx/ghostnode-docs.error.log error;"
+    echo "    location / {"
+    echo "        proxy_pass http://127.0.0.1:$DOCS_PORT;"
+    echo "        proxy_set_header X-Real-IP \$remote_addr;"
+    echo "        proxy_set_header Host \$host;"
+    echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+    echo "        client_max_body_size $(docs_body_mb)m;"
+    echo "        proxy_http_version 1.1;"
+    echo "        proxy_set_header Upgrade \$http_upgrade;"
+    echo "        proxy_set_header Connection upgrade;"
+    echo "        proxy_read_timeout 3600s;"
+    echo "    }"
+    echo "}"
+}
+docs_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): verschlüsselte Daten + CryptPad-Einstellungen (ohne Protokolle)
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner). Dokumente (CryptPad): nur verschlüsselte Daten – Inhalte kann
+# auch das Backup nicht lesen. Wiederherstellen: Dienst stoppen, $DOCS_DATA aus docs-daten.tar.gz zurückspielen, ghostnode docs install.
+if [ -f $DOCS_CONF ] && [ -d $DOCS_DATA ]; then
+    { tar --warning=no-file-changed --exclude=$(basename "$DOCS_DATA")/data/logs -czf "\$W/docs-daten.tar.gz" -C $(dirname "$DOCS_DATA") $(basename "$DOCS_DATA"); [ \$? -le 1 ]; } \\
+      && tar -czf "\$W/docs-einstellungen.tar.gz" -C $(dirname "$DOCS_CFG") $(basename "$DOCS_CFG") \\
+      || { echo "Dokumente-Backup (CryptPad) fehlgeschlagen" >&2; DOCS_BACKUP_FEHLER=1; }
+fi
+EOF
+}
+
+# ---- Schritte der Einrichtung
+docs_as() { runuser -u "$DOCS_USER" -- env HOME="$DOCS_BUILD/home" npm_config_cache="$DOCS_BUILD/npm" npm_config_update_notifier=false PATH="$PATH" "$@"; }   # Bau ohne root-Rechte
+docs_preflight() {
+    [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+    docs_pins_ok || die "CryptPad ist nicht fest eingetragen (DOCS_* oben im Script: Version + voller Commit) – nichts installiert."
+    docs_host_ok "$DOCS_HOST" || die "Ungültige Adresse für die Dokumente: $DOCS_HOST (eigene Subdomain, z. B. docs.${DOMAIN:-example.org})."
+    docs_host_ok "$DOCS_SANDBOX" || die "Ungültige Sandbox-Adresse: $DOCS_SANDBOX (eigene Subdomain, z. B. docs-sandbox.${DOMAIN:-example.org})."
+    [ "$DOCS_HOST" != "$DOCS_SANDBOX" ] || die "Haupt- und Sandbox-Adresse müssen verschieden sein (CryptPad trennt damit Schlüssel und Oberfläche)."
+    docs_num_ok "$DOCS_QUOTA_MB" 1000000 || die "DOCS_QUOTA_MB ungültig (1–1000000 MB): $DOCS_QUOTA_MB"
+    docs_num_ok "$DOCS_UPLOAD_MB" 2048 || die "DOCS_UPLOAD_MB ungültig (1–2048 MB): $DOCS_UPLOAD_MB"
+    [ "$HAS_SYSTEMD" = 1 ] || die "Die Dokumente brauchen systemd."
+    [ "${FRONT:-nginx}" = nginx ] || die "Die Dokumente brauchen nginx vorne (Rolle mit nginx)."
+    command -v nginx >/dev/null || die "nginx fehlt – zuerst: $0 install"
+    return 0
+}
+docs_dirs() {
+    svc_user "$DOCS_USER"
+    install -d -m 0755 "$(dirname "$DOCS_DIR")"
+    install -d -m 0700 -o "$DOCS_USER" -g "$DOCS_USER" "$DOCS_DATA" "$DOCS_DATA/data" "$DOCS_BUILD" "$DOCS_BUILD/home" "$DOCS_BUILD/npm"
+    install -d -m 0700 -o "$DOCS_USER" -g "$DOCS_USER" "$DOCS_CFG"
+}
+docs_build_id() { echo "cryptpad=$DOCS_VERSION@$DOCS_COMMIT sso=$DOCS_SSO_VERSION@$DOCS_SSO_COMMIT office=${DOCS_OFFICE:-0}"; }
+docs_build() {   # → 0 neu gebaut + umgeschaltet, 1 unverändert, 2 Fehler (die laufende Fassung bleibt)
+    local want new=$DOCS_DIR.neu head p
+    want=$(docs_build_id)
+    if [ -f "$DOCS_DIR/.ghostnode-build" ] && [ "$(cat "$DOCS_DIR/.ghostnode-build")" = "$want" ]; then return 1; fi
+    command -v git >/dev/null || install_quiet git || { warn "git fehlt."; return 2; }
+    rm -rf "$new"; install -d -m 0755 -o "$DOCS_USER" -g "$DOCS_USER" "$new"
+    : >> "$DOCS_LOG"; chmod 600 "$DOCS_LOG"
+    echo "== $(date '+%F %T') Bau $want" >> "$DOCS_LOG"
+    if ! docs_as git clone -q --depth 1 --branch "$DOCS_VERSION" -c advice.detachedHead=false "$DOCS_REPO" "$new" >>"$DOCS_LOG" 2>&1; then
+        rm -rf "$new"; warn "CryptPad $DOCS_VERSION ließ sich nicht holen (github.com erreichbar?) – Protokoll: $DOCS_LOG"; return 2; fi
+    head=$(docs_as git -C "$new" rev-parse HEAD 2>/dev/null || true)
+    if [ "$head" != "$DOCS_COMMIT" ]; then rm -rf "$new"; warn "CryptPad $DOCS_VERSION: Commit ${head:-?} passt NICHT zum festen Wert $DOCS_COMMIT – abgebrochen."; return 2; fi
+    if ! ( cd "$new" && docs_as npm ci --omit=dev --no-audit --no-fund && docs_as npm run install:components ) >>"$DOCS_LOG" 2>&1; then
+        rm -rf "$new"; warn "CryptPad: npm ci / install:components fehlgeschlagen – Protokoll: $DOCS_LOG"; return 2; fi
+    docs_as mkdir -p "$new/lib/plugins"
+    if ! docs_as git clone -q --depth 1 --branch "$DOCS_SSO_VERSION" -c advice.detachedHead=false "$DOCS_SSO_REPO" "$new/lib/plugins/sso" >>"$DOCS_LOG" 2>&1; then
+        rm -rf "$new"; warn "SSO-Plugin $DOCS_SSO_VERSION ließ sich nicht holen – Protokoll: $DOCS_LOG"; return 2; fi
+    head=$(docs_as git -C "$new/lib/plugins/sso" rev-parse HEAD 2>/dev/null || true)
+    if [ "$head" != "$DOCS_SSO_COMMIT" ]; then rm -rf "$new"; warn "SSO-Plugin $DOCS_SSO_VERSION: Commit ${head:-?} passt NICHT zum festen Wert $DOCS_SSO_COMMIT – abgebrochen."; return 2; fi
+    if ! ( cd "$new/lib/plugins/sso" && docs_as npm ci --omit=dev --no-audit --no-fund ) >>"$DOCS_LOG" 2>&1; then
+        rm -rf "$new"; warn "SSO-Plugin: npm ci fehlgeschlagen – Protokoll: $DOCS_LOG"; return 2; fi
+    if [ "${DOCS_OFFICE:-0}" = 1 ]; then   # Office-Teil (Euro-Office/ONLYOFFICE, AGPL-3.0): install-office.sh prüft jede Datei mit SHA-512
+        for p in curl unzip; do command -v "$p" >/dev/null || install_quiet "$p" || true; done
+        if ! ( cd "$new" && docs_as ./install-office.sh --accept-license --no-rdfind ) >>"$DOCS_LOG" 2>&1; then
+            rm -rf "$new"; warn "Office-Teil (install-office.sh) fehlgeschlagen – Protokoll: $DOCS_LOG"; return 2; fi
+    fi
+    rm -rf "$new/.git" "$new/lib/plugins/sso/.git" "$new/onlyoffice-conf/onlyoffice-builds.git"
+    printf '%s\n' "$want" > "$new/.ghostnode-build"
+    chown -R root:root "$new"; chmod -R u=rwX,go=rX "$new"
+    rm -rf "$DOCS_DIR.alt"
+    if [ -d "$DOCS_DIR" ]; then mv "$DOCS_DIR" "$DOCS_DIR.alt"; fi
+    mv "$new" "$DOCS_DIR"
+    return 0
+}
+docs_put() {   # docs_put DATEI (Inhalt auf stdin) → 0 geändert, 1 gleich; 0600, gehört gn-docs, atomar
+    local f=$1 tmp
+    tmp=$(umask 077; mktemp "$f.XXXXXX")
+    cat > "$tmp"
+    if [ -f "$f" ] && cmp -s "$tmp" "$f"; then rm -f "$tmp"; chmod 600 "$f"; chown "$DOCS_USER:$DOCS_USER" "$f"; return 1; fi
+    chmod 600 "$tmp"; chown "$DOCS_USER:$DOCS_USER" "$tmp"; mv -f "$tmp" "$f"
+    return 0
+}
+docs_write_cfg() {   # → 0 etwas geändert (Neustart nötig), 1 unverändert
+    local ch=1
+    docs_config_js | docs_put "$DOCS_CFG/config.js" && ch=0
+    docs_infra_js | docs_put "$DOCS_CFG/infra.js" && ch=0
+    docs_sso_js | docs_put "$DOCS_CFG/sso.js" && ch=0
+    return $ch
+}
+docs_unit() {   # → 0 geändert, 1 gleich
+    local f="$DOCS_UNIT_DIR/$DOCS_UNIT.service"
+    if [ -f "$f" ] && cmp -s <(docs_unit_text) "$f"; then return 1; fi
+    docs_unit_text > "$f"; chmod 644 "$f"
+    systemctl daemon-reload
+    return 0
+}
+docs_health() {   # http-Knoten antwortet? (nur 127.0.0.1)
+    local c
+    c=$(curl --noproxy '*' -s -o /dev/null -m 5 -w '%{http_code}' -H "Host: $DOCS_HOST" "http://127.0.0.1:$DOCS_PORT/api/config" 2>/dev/null) || c=000
+    [ "${c:-000}" = 200 ]
+}
+docs_dns() {   # A/AAAA für beide Namen – nur wenn dieser Server primärer Nameserver der Zone ist (eigene Zonen, Block „gn-dns“); sonst Hinweis
+    local h z rel best rr hint=()
+    if declare -F dns_installed >/dev/null && dns_installed; then dns_load; fi
+    for h in "$DOCS_HOST" "$DOCS_SANDBOX"; do
+        best=""
+        if [ "${DNS_ROLE:-}" = primaer ]; then
+            while read -r z; do [ -n "$z" ] || continue; case "$h" in *."$z") [ "${#z}" -gt "${#best}" ] && best=$z ;; esac; done < <(dns_zones)
+        fi
+        if [ -z "$best" ]; then dns_ok "$h" 2>/dev/null || hint+=("$h"); continue; fi
+        rel=$(dns_rel_of "$h" "$best"); rr=$(dns_rr_file "$best")
+        if [ -f "$rr" ] && awk -F'\t' -v n="$rel" '$1==n && ($3=="A" || $3=="CNAME") {f=1} END{exit !f}' "$rr"; then continue; fi
+        if ( dns_rr_change add "$best" "$rel" A "$DNS_IP4" ) >/dev/null 2>&1; then
+            ok "DNS: $rel.$best A $DNS_IP4"
+            if [ -n "${DNS_IP6:-}" ]; then ( dns_rr_change add "$best" "$rel" AAAA "$DNS_IP6" ) >/dev/null 2>&1 && ok "DNS: $rel.$best AAAA $DNS_IP6" || warn "DNS: AAAA für $h nicht angelegt – ghostnode dns eintrag add $best $rel AAAA $DNS_IP6"; fi
+        else warn "DNS: Eintrag für $h nicht angelegt – von Hand: ghostnode dns eintrag add $best $rel A $DNS_IP4"; fi
+    done
+    if [ "${#hint[@]}" -gt 0 ]; then
+        echo "  DNS beim Anbieter eintragen (dieser Server ist dafür nicht der Nameserver):"
+        for h in "${hint[@]}"; do echo "   • $h  A  $(public_ip 2>/dev/null)   (oder CNAME auf ${DOMAIN:-die Hauptdomain}; Wildcard „*“ genügt auch)"; done
+    fi
+    return 0
+}
+docs_cert() {   # ein Zertifikat für beide Namen (Webroot wie Panel/Mastodon); Verlängerung lädt nginx über den vorhandenen Deploy-Hook neu
+    [ -s "$DOCS_LE_LIVE/$DOCS_HOST/fullchain.pem" ] && return 0
+    [ "$NO_TLS" = 1 ] && { warn "--no-tls: kein Zertifikat für $DOCS_HOST – später: ghostnode docs install"; return 0; }
+    [ -n "${LE_EMAIL:-}" ] || { warn "Keine E-Mail für Let's Encrypt (setup.conf) – kein Zertifikat für $DOCS_HOST. Später: ghostnode certs, dann ghostnode docs install"; return 0; }
+    if ! dns_ok "$DOCS_HOST" || ! dns_ok "$DOCS_SANDBOX"; then warn "$DOCS_HOST / $DOCS_SANDBOX zeigen (noch) nicht auf diesen Server – DNS prüfen, dann: ghostnode docs install"; return 0; fi
+    command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+    local out; out=$(certbot certonly --webroot -w /var/www/letsencrypt --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --cert-name "$DOCS_HOST" -d "$DOCS_HOST" -d "$DOCS_SANDBOX" 2>&1) \
+        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $DOCS_HOST nicht erhalten – Port 80 offen, DNS richtig? Später: ghostnode docs install"; return 0; }
+    ok "Zertifikat für $DOCS_HOST + $DOCS_SANDBOX (Verlängerung automatisch)"
+}
+docs_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen (nginx läuft dann unverändert weiter)
+    local f="$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" l="$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs.conf" bak='' tls=0
+    [ -s "$DOCS_LE_LIVE/$DOCS_HOST/fullchain.pem" ] && [ -s "$DOCS_LE_LIVE/$DOCS_HOST/privkey.pem" ] && tls=1
+    install -d -m 0755 "$DOCS_NGINX_DIR/sites-available" "$DOCS_NGINX_DIR/sites-enabled" /var/www/letsencrypt 2>/dev/null || true
+    [ -f "$f" ] && { bak="$f.bak"; cp -p "$f" "$bak"; }
+    docs_nginx_conf "$tls" > "$f"; ln -sf "$f" "$l"
+    if ! nginx -t >/dev/null 2>&1; then
+        local why; why=$(nginx -t 2>&1 | tail -2 || true)
+        if [ -n "$bak" ]; then mv "$bak" "$f"; else rm -f "$l" "$f"; fi
+        die "nginx-Konfiguration für $DOCS_HOST fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"
+    fi
+    rm -f "$bak"
+    svc reload nginx 2>/dev/null || svc restart nginx
+    if [ "$tls" = 1 ]; then ok "nginx: https://$DOCS_HOST + https://$DOCS_SANDBOX → 127.0.0.1:$DOCS_PORT (HSTS)"
+    else warn "nginx: $DOCS_HOST noch ohne Zertifikat – die Dokumente sind erst mit HTTPS erreichbar (DNS prüfen, dann: ghostnode docs install)"; fi
+}
+docs_sso() {   # „Mit GhostNode anmelden“: OIDC-App „docs“ auf der Webseite (Recht docs.access); Geheimnis nur über stdout → Dateien 0600
+    local was=${DOCS_SSO:-0} out="" cid="" sec="" rot=() DOCS_OIDC_CLIENT_ID DOCS_OIDC_SECRET
+    DOCS_SSO=0
+    if ! want web || [ ! -f "${WEB_DIR:-/nonexistent}/tools/docs-oidc.php" ]; then
+        warn "Anmeldung mit GhostNode bleibt aus (Webseite nicht auf diesem Server oder zu alt). CryptPad-Verwaltung → „Registrierung schließen“, sonst kann sich jede Person ein Konto anlegen."
+    elif [ ! -s "$DOCS_LE_LIVE/$DOCS_HOST/fullchain.pem" ]; then
+        warn "Anmeldung mit GhostNode erst mit HTTPS für $DOCS_HOST."
+    else
+        [ -n "$(docs_val "$DOCS_ENV" DOCS_OIDC_SECRET)" ] || rot=(--rotate)
+        if out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/docs-oidc.php" ensure "--url=https://$DOCS_HOST" "--office=${DOCS_OFFICE:-0}" "--quota-mb=$DOCS_QUOTA_MB" "${rot[@]}" 2>/dev/null); then
+            cid=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["client_id"])' 2>/dev/null) || cid=""
+            sec=$(printf '%s' "$out" | python3 -c 'import sys,json; print(json.load(sys.stdin)["secret"])' 2>/dev/null) || sec=""
+        fi
+        if [[ "$cid" =~ ^gnc_[0-9a-f]{24}$ ]] && { [ -z "$sec" ] || [[ "$sec" =~ ^gns_[0-9a-f]{48}$ ]]; }; then
+            DOCS_OIDC_CLIENT_ID=$cid
+            DOCS_OIDC_SECRET=${sec:-$(docs_val "$DOCS_ENV" DOCS_OIDC_SECRET)}
+            install -d -m 0750 "$CONF_DIR"
+            save_kv "$DOCS_ENV" DOCS_OIDC_CLIENT_ID DOCS_OIDC_SECRET; chmod 600 "$DOCS_ENV"; chown root:root "$DOCS_ENV" 2>/dev/null || true
+            DOCS_SSO=1
+            ok "„Mit GhostNode anmelden“ in CryptPad (nur Konten mit Recht „docs.access“; eigenes CryptPad-Passwort Pflicht)"
+        else
+            warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."
+        fi
+    fi
+    [ "$DOCS_SSO" = 0 ] && [ "$was" = 1 ] && warn "Anmeldung mit GhostNode war an und ist jetzt aus – Details oben."
+    return 0
+}
+docs_backup_hook() {
+    install -d -m 0750 "$CONF_DIR/backup.d"
+    docs_backup_hook_text > "$CONF_DIR/backup.d/docs.sh"; chmod 640 "$CONF_DIR/backup.d/docs.sh"
+    if [ -f "$DOCS_BACKUP_BIN" ] && ! grep -q 'backup.d' "$DOCS_BACKUP_BIN"; then want cron && setup_cron; fi
+    ok "tägliches Backup enthält die Dokumente (nur verschlüsselte Daten) + CryptPad-Einstellungen"
+}
+docs_state() {   # Stand für Admin → Server (der Agent ergänzt den Dienststatus) – ohne Geheimnisse
+    install -d -m 0750 -o root -g "$APP_USER" "$(dirname "$DOCS_STATE")" 2>/dev/null || install -d -m 0750 "$(dirname "$DOCS_STATE")"
+    printf '{"installed":true,"url":"https://%s","sandbox":"https://%s","version":"%s","sso":%s,"enforced":%s,"office":%s,"quota_mb":%s,"upload_mb":%s,"admins":%s,"updated":%s}\n' \
+        "$DOCS_HOST" "$DOCS_SANDBOX" "${DOCS_INSTALLED:-?}" "$([ "$DOCS_SSO" = 1 ] && echo true || echo false)" "$([ "$DOCS_SSO_ENFORCED" = 1 ] && echo true || echo false)" \
+        "$([ "$DOCS_OFFICE" = 1 ] && echo true || echo false)" "$DOCS_QUOTA_MB" "$DOCS_UPLOAD_MB" "$(docs_admin_list | wc -l | tr -d ' ')" "$(date +%s)" > "$DOCS_STATE.tmp"
+    chown root:"$APP_USER" "$DOCS_STATE.tmp" 2>/dev/null || true; chmod 640 "$DOCS_STATE.tmp"; mv "$DOCS_STATE.tmp" "$DOCS_STATE"
+}
+docs_restart() {   # Dienst an + neu starten, kurz auf Antwort warten
+    svc enable "$DOCS_UNIT"; svc restart "$DOCS_UNIT"
+    local i=0; while [ $i -lt 30 ] && ! docs_health; do sleep 2; i=$((i + 1)); done
+    if docs_health; then ok "Dienst $DOCS_UNIT läuft (127.0.0.1:$DOCS_PORT)"; else warn "CryptPad antwortet noch nicht – journalctl -u $DOCS_UNIT -n 40 (erster Start kann dauern)"; fi
+}
+
+docs_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen – wiederholbar
+    docs_load
+    local fresh=0 brc=0 rc=0 p changed=0
+    docs_installed || fresh=1
+    local moved=0
+    [ -n "${DOCS_WANT_HOST:-}" ] && [ "$DOCS_WANT_HOST" != "$DOCS_HOST" ] && moved=1
+    [ -n "${DOCS_WANT_SANDBOX:-}" ] && [ "$DOCS_WANT_SANDBOX" != "$DOCS_SANDBOX" ] && moved=1
+    if [ "$fresh" = 0 ] && [ "$moved" = 1 ]; then
+        die "Die Dokumente laufen schon unter $DOCS_HOST / $DOCS_SANDBOX – die Adressen lassen sich nachträglich nicht ändern (geteilte Links hängen daran)."
+    fi
+    docs_preflight
+    step "Dokumente (CryptPad $DOCS_VERSION) – $DOCS_HOST + $DOCS_SANDBOX"
+    if [ "$fresh" = 0 ] && [ "${DOCS_INSTALLED:-}" != "$DOCS_VERSION" ] && [ -x "$DOCS_BACKUP_BIN" ]; then
+        run_backup "$DOCS_BACKUP_BIN" || brc=$?
+        case $brc in
+            0) ok "Backup vor dem CryptPad-Update" ;;
+            3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Update läuft weiter." ;;
+            *) printf '%s\n' "$GN_BACKUP_OUT" | sed 's/^/    /' >&2
+               die "Backup fehlgeschlagen (Code $brc, Grund oben) – CryptPad-Update abgebrochen (nichts verändert)." ;;
+        esac
+    fi
+    install_node
+    for p in 0 1 2 3 4 5 6 7 8 9; do need_port $((DOCS_PORT + p)) node; done
+    docs_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode docs install“ setzt fort)
+    docs_dirs
+    docs_build || rc=$?
+    case $rc in
+        0) ok "CryptPad $DOCS_VERSION + SSO-Plugin $DOCS_SSO_VERSION eingespielt (Commits geprüft$([ "$DOCS_OFFICE" = 1 ] && echo ', mit Office-Teil'))"; changed=1 ;;
+        1) ok "CryptPad $DOCS_VERSION ist aktuell" ;;
+        *) [ -f "$DOCS_DIR/server.js" ] || die "CryptPad ließ sich nicht einspielen – Protokoll: $DOCS_LOG"
+           warn "CryptPad bleibt auf der bisherigen Fassung (${DOCS_INSTALLED:-?})." ;;
+    esac
+    docs_dns
+    docs_nginx; docs_cert; docs_nginx
+    docs_sso
+    docs_write_cfg && changed=1
+    docs_unit && changed=1
+    [ "$rc" = 0 ] && DOCS_INSTALLED=$DOCS_VERSION
+    docs_save
+    if [ "$changed" = 1 ] || ! is_active "$DOCS_UNIT"; then docs_restart; else ok "Dienst $DOCS_UNIT unverändert"; fi
+    [ "$rc" = 0 ] && [ -d "$DOCS_DIR.alt" ] && docs_health && rm -rf "$DOCS_DIR.alt"
+    docs_backup_hook
+    docs_state
+    if [ "$fresh" = 1 ]; then
+        echo
+        echo "  ${c_b}Dokumente:${c_0} https://$DOCS_HOST   (Sandbox https://$DOCS_SANDBOX)"
+        echo "   1. Anmelden: https://$DOCS_HOST → „GhostNode“ → eigenes CryptPad-Passwort festlegen (nötig für die Verschlüsselung, nicht vergessen)."
+        echo "   2. Eigenen Signaturschlüssel kopieren (CryptPad → Einstellungen → Konto) und Admin werden: ghostnode docs admin add '[name@$DOCS_HOST/…]'"
+        echo "   3. Speicher je Konto (jetzt $DOCS_QUOTA_MB MB): ghostnode docs quota MB · Tabellen/Word/Präsentationen: ghostnode docs office an"
+        echo "   4. Zugang: Webseite → Zentrale → Rollen → Recht „docs.access“ (Mitglieder haben es zu Beginn)."
+    fi
+}
+docs_status() {
+    if ! docs_installed; then echo "Dokumente: nicht eingerichtet – ghostnode docs install (optional, docs.<domain> + docs-sandbox.<domain>)"; return 0; fi
+    docs_load
+    echo "${c_b}Dokumente (CryptPad)${c_0}  https://$DOCS_HOST   Sandbox https://$DOCS_SANDBOX"
+    echo "  Version:     ${DOCS_INSTALLED:-?} (fest: $DOCS_VERSION, SSO-Plugin $DOCS_SSO_VERSION)"
+    echo "  Dienst:      $(is_active "$DOCS_UNIT" && echo läuft || echo aus) · $(docs_health && echo 'antwortet' || echo 'antwortet nicht') auf 127.0.0.1:$DOCS_PORT"
+    echo "  Anmeldung:   $([ "$DOCS_SSO" = 1 ] && { [ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'nur GhostNode (Recht docs.access)' || echo 'GhostNode + eigene CryptPad-Konten'; } || echo 'nur eigene CryptPad-Konten') · eigenes CryptPad-Passwort Pflicht"
+    echo "  Office:      $([ "$DOCS_OFFICE" = 1 ] && echo an || echo 'aus (ghostnode docs office an)') · Speicher je Konto: $DOCS_QUOTA_MB MB · größte Datei: $DOCS_UPLOAD_MB MB"
+    echo "  Admins:      $(docs_admin_list | wc -l | tr -d ' ') (ghostnode docs admin liste)"
+    echo "  Daten:       $DOCS_DATA ($(du -sh "$DOCS_DATA" 2>/dev/null | cut -f1 || echo ?)) – im täglichen Backup"
+    [ -s "$DOCS_LE_LIVE/$DOCS_HOST/fullchain.pem" ] || echo "  ⚠ noch ohne Zertifikat – DNS prüfen, dann: ghostnode docs install"
+    return 0
+}
+docs_admin_cmd() {   # ghostnode docs admin add|entfernen SCHLÜSSEL | liste
+    local sub=${1:-liste} key=${2:-} tmp
+    docs_installed || die "Dokumente nicht eingerichtet – zuerst: ghostnode docs install"
+    docs_load
+    case "$sub" in
+        liste|list|'') if [ -z "$(docs_admin_list)" ]; then echo "  Noch keine CryptPad-Admins – ghostnode docs admin add '[name@$DOCS_HOST/…]'"; else docs_admin_list | sed 's/^/  /'; fi; return 0 ;;
+        add|hinzufuegen)
+            docs_admin_ok "$key" || die "Ungültiger Schlüssel. Form: [name@$DOCS_HOST/<44 Zeichen>] – in CryptPad unter Einstellungen → Konto („Öffentlicher Signaturschlüssel“). In einfache Anführungszeichen setzen."
+            if docs_admin_list | grep -qxF -- "$key"; then ok "Schon Admin."; return 0; fi
+            install -d -m 0750 "$CONF_DIR"; ( umask 027; printf '%s\n' "$key" >> "$DOCS_ADMINS" ); chmod 640 "$DOCS_ADMINS"
+            ok "CryptPad-Admin eingetragen" ;;
+        entfernen|remove|del)
+            docs_admin_list | grep -qxF -- "$key" || die "Diesen Schlüssel gibt es nicht (ghostnode docs admin liste)."
+            tmp=$(mktemp "$DOCS_ADMINS.XXXXXX"); docs_admin_list | grep -vxF -- "$key" > "$tmp" || true; chmod 640 "$tmp"; mv -f "$tmp" "$DOCS_ADMINS"
+            ok "CryptPad-Admin entfernt" ;;
+        *) die "Aufruf: ghostnode docs admin add|entfernen '[name@$DOCS_HOST/…]' | liste" ;;
+    esac
+    docs_write_cfg && { is_active "$DOCS_UNIT" && docs_restart; }
+    docs_state
+}
+docs_quota_cmd() {   # ghostnode docs quota [MB] [--upload=MB]
+    local mb=${1:-} a up=''
+    docs_installed || die "Dokumente nicht eingerichtet – zuerst: ghostnode docs install"
+    docs_load
+    for a in "${ARGS[@]}"; do case "$a" in --upload=*) up=${a#--upload=} ;; esac; done
+    if [ -z "$mb" ] && [ -z "$up" ]; then echo "  Speicher je Konto: $DOCS_QUOTA_MB MB · größte Datei: $DOCS_UPLOAD_MB MB   (ändern: ghostnode docs quota MB [--upload=MB])"; return 0; fi
+    if [ -n "$mb" ]; then docs_num_ok "$mb" 1000000 || die "Speicher je Konto: 1–1000000 MB"; DOCS_QUOTA_MB=$mb; fi
+    if [ -n "$up" ]; then docs_num_ok "$up" 2048 || die "Größte Datei: 1–2048 MB"; DOCS_UPLOAD_MB=$up; fi
+    docs_save
+    docs_write_cfg && { is_active "$DOCS_UNIT" && docs_restart; }
+    [ -f "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf" ] && docs_nginx
+    if want web && [ -f "${WEB_DIR:-/nonexistent}/tools/docs-oidc.php" ] && [ "$DOCS_SSO" = 1 ]; then docs_sso >/dev/null; fi   # Anzeige auf der Webseite
+    docs_state
+    ok "Speicher je Konto: $DOCS_QUOTA_MB MB · größte Datei: $DOCS_UPLOAD_MB MB (gilt für Konten ohne eigene Grenze aus der CryptPad-Verwaltung)"
+}
+docs_office_cmd() {   # ghostnode docs office an|aus|status – Office-Teil (Euro-Office auf Basis von ONLYOFFICE, AGPL-3.0) nur nach Zustimmung zur Lizenz
+    local a
+    docs_installed || die "Dokumente nicht eingerichtet – zuerst: ghostnode docs install"
+    docs_load
+    case "${1:-status}" in
+        status) echo "  Office-Teil (Tabellen, Word, Präsentationen): $([ "$DOCS_OFFICE" = 1 ] && echo an || echo aus)"; return 0 ;;
+        an|on)
+            [ "$DOCS_OFFICE" = 1 ] && { ok "Office-Teil ist schon an."; return 0; }
+            if [[ " ${ARGS[*]} " != *" --lizenz-ok "* ]]; then
+                [ -t 0 ] || die "Lizenz bestätigen: im Terminal ausführen oder --lizenz-ok angeben."
+                echo "  Der Office-Teil kommt aus Euro-Office und ONLYOFFICE (AGPL-3.0) und wird von CryptPads install-office.sh mit SHA-512 geprüft geladen."
+                echo "  Lizenzen: https://github.com/Euro-Office/web-apps/blob/main/LICENSE.txt · https://github.com/ONLYOFFICE/web-apps/blob/master/LICENSE"
+                read -r -p "  Lizenzen gelesen und einverstanden? Tippe ja: " a; [ "$a" = ja ] || die "Abgebrochen – Office bleibt aus."
+            fi
+            DOCS_OFFICE=1 ;;
+        aus|off) DOCS_OFFICE=0 ;;
+        *) die "Aufruf: ghostnode docs office an|aus|status" ;;
+    esac
+    docs_save
+    docs_install
+}
+docs_sso_cmd() {   # ghostnode docs sso nur|offen|status
+    docs_installed || die "Dokumente nicht eingerichtet – zuerst: ghostnode docs install"
+    docs_load
+    case "${1:-status}" in
+        status) echo "  Anmeldung: $([ "$DOCS_SSO" = 1 ] && { [ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'nur GhostNode' || echo 'GhostNode + eigene CryptPad-Konten'; } || echo 'GhostNode aus')"; return 0 ;;
+        nur|only) DOCS_SSO_ENFORCED=1 ;;
+        offen|open) DOCS_SSO_ENFORCED=0 ;;
+        *) die "Aufruf: ghostnode docs sso nur|offen|status" ;;
+    esac
+    docs_save
+    docs_write_cfg && { is_active "$DOCS_UNIT" && docs_restart; }
+    docs_state
+    ok "Anmeldung: $([ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'neue Konten nur über GhostNode' || echo 'auch eigene CryptPad-Konten erlaubt')"
+}
+docs_remove() {   # Dienst, Code, nginx, OIDC-App weg – Daten, Einstellungen und Schlüssel bleiben (Kopie), vorher ein Backup
+    local a brc=0
+    docs_installed || die "Die Dokumente sind hier nicht eingerichtet."
+    docs_load
+    if [ "$YES" != 1 ]; then
+        [ -t 0 ] || die "Zum Entfernen bitte im Terminal ausführen oder --yes angeben."
+        read -r -p "  Dokumente (CryptPad) abschalten und entfernen? Daten und Einstellungen bleiben. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
+    fi
+    step "Dokumente (CryptPad) entfernen"
+    if [ -x "$DOCS_BACKUP_BIN" ]; then
+        run_backup "$DOCS_BACKUP_BIN" || brc=$?
+        if [ "$brc" = 0 ] || [ "$brc" = 3 ]; then ok "Backup vorher (/var/backups/ghostnode)"; else warn "Backup fehlgeschlagen – weiter, Daten bleiben ohnehin."; fi
+    fi
+    systemctl disable --now "$DOCS_UNIT" >/dev/null 2>&1 || true
+    rm -f "$DOCS_UNIT_DIR/$DOCS_UNIT.service"; systemctl daemon-reload 2>/dev/null || true
+    rm -f "$DOCS_NGINX_DIR/sites-enabled/ghostnode-docs.conf" "$DOCS_NGINX_DIR/sites-available/ghostnode-docs.conf"
+    nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
+    if want web && [ -f "${WEB_DIR:-/nonexistent}/tools/docs-oidc.php" ]; then (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/docs-oidc.php" remove >/dev/null 2>&1) && ok "OIDC-App auf der Webseite entfernt (Anmeldungen widerrufen)"; fi
+    [ "$(basename "$DOCS_DIR")" = cryptpad ] || die "Ordner unklar ($DOCS_DIR) – Code nicht gelöscht."
+    rm -rf "${DOCS_DIR:?}" "$DOCS_DIR.neu" "$DOCS_DIR.alt"
+    rm -f "$DOCS_STATE" "$CONF_DIR/backup.d/docs.sh"
+    mv -f "$DOCS_CONF" "$DOCS_CONF.entfernt"
+    ok "Entfernt. Behalten: Daten $DOCS_DATA, Einstellungen $DOCS_CFG, Zugang $DOCS_ENV, Admins $DOCS_ADMINS, Zertifikat $DOCS_HOST."
+    echo "  Wieder einschalten: ghostnode docs install (nutzt Daten und Einstellungen weiter)."
+}
+cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota …|office …|sso …|logs]
+    local pos=() a
+    for a in "${ARGS[@]}"; do
+        case "$a" in
+            --domain=*) DOCS_WANT_HOST=${a#--domain=} ;;
+            --sandbox=*) DOCS_WANT_SANDBOX=${a#--sandbox=} ;;
+            -*) ;;
+            *) pos+=("$a") ;;
+        esac
+    done
+    if [ -n "${DOCS_WANT_HOST:-}" ] && [ -z "${DOCS_WANT_SANDBOX:-}" ]; then   # Vorgabe zur eigenen Adresse: docs.X → docs-sandbox.X, sonst sandbox.<adresse>
+        DOCS_WANT_SANDBOX=${DOCS_WANT_HOST/#docs./docs-sandbox.}; [ "$DOCS_WANT_SANDBOX" != "$DOCS_WANT_HOST" ] || DOCS_WANT_SANDBOX=sandbox.$DOCS_WANT_HOST
+    fi
+    case "${pos[0]:-status}" in
+        status) docs_status ;;
+        install|an) docs_install ;;
+        update) docs_installed || die "Nicht eingerichtet – zuerst: ghostnode docs install"; docs_install ;;
+        remove|entfernen) docs_remove ;;
+        admin|admins) docs_admin_cmd "${pos[1]:-liste}" "${pos[2]:-}" ;;
+        quota|speicher) docs_quota_cmd "${pos[1]:-}" ;;
+        office) docs_office_cmd "${pos[1]:-status}" ;;
+        sso|anmeldung) docs_sso_cmd "${pos[1]:-status}" ;;
+        logs|log) docs_installed || die "Nicht eingerichtet."; journalctl -u "$DOCS_UNIT" -n 60 --no-pager 2>/dev/null | sed -E "s/(gns_)[0-9a-f]{6,}/\1•••/g" || true
+            [ -f "$DOCS_LOG" ] && { echo "── $DOCS_LOG"; tail -n 30 "$DOCS_LOG"; } ;;
+        *) die "Aufruf: ghostnode docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|office an|aus|sso nur|offen|logs]" ;;
+    esac
+}
+# <<< gn-docs
 
 # >>> gn-versionen (Updater für die fest eingetragenen Werkzeuge – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/versionen_root_test.sh)
 # „ghostnode versionen“: je Werkzeug installiert · fest eingetragen · neueste stabile Veröffentlichung · Sicherheitshinweis (eigene Umsetzung;
@@ -15398,7 +16035,8 @@ dns_server_names() {   # dns_server_names DOMAIN → relative Namen der Dienste 
     { declare -F mcow_installed >/dev/null && mcow_installed && mcow_load; } >/dev/null 2>&1 || true
     { declare -F syl_installed >/dev/null && syl_installed && syl_load; } >/dev/null 2>&1 || true
     { declare -F mcp_installed >/dev/null && mcp_installed && [ -n "${DOMAIN:-}" ] && MCP_HOST=${MCP_HOST:-mcp.$DOMAIN}; } >/dev/null 2>&1 || true
-    for h in "${HR_HOST:-}" "${BOT_HOST:-}" "${TURN_HOST:-}" "${VOICE_HOST:-}" "${PEL_HOST:-}" "${MSTDN_HOST:-}" "${MCOW_HOST:-}" "${MCP_HOST:-}" "${SA_HOST:-}"; do
+    { declare -F docs_installed >/dev/null && docs_installed && docs_load; } >/dev/null 2>&1 || true
+    for h in "${HR_HOST:-}" "${BOT_HOST:-}" "${TURN_HOST:-}" "${VOICE_HOST:-}" "${PEL_HOST:-}" "${MSTDN_HOST:-}" "${MCOW_HOST:-}" "${MCP_HOST:-}" "${SA_HOST:-}" "${DOCS_HOST:-}" "${DOCS_SANDBOX:-}"; do
         [ -n "$h" ] || continue; r=$(dns_rel_of "$h" "$d"); [ -n "$r" ] && [ "$r" != '@' ] && echo "$r"
     done
     if [ "$d" = "${SYL_DOMAIN:-}" ] && [ "${SYL_ALIAS:-1}" = 1 ]; then echo privat; echo hr; fi
@@ -17129,6 +17767,7 @@ case "$CMD" in
         { want web && want postfach && declare -F mp_update >/dev/null; } && { mp_update || true; }   # 9.6: Mail-Programme/Webmail – nur, wenn eingeschaltet (feste Roundcube-Version)
         if pel_installed; then ( pel_install ) || warn "Gameserver-Panel: Update übersprungen/fehlgeschlagen – Details: $0 pelican install"; fi   # nur wenn eingerichtet: feste Versionen, Backup vor Updates (eigene Subshell: Fehler stoppen das übrige Update nicht)
         if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
+        if docs_installed; then ( docs_install ) || warn "Dokumente (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
         if dns_installed; then ( dns_update ) || warn "DNS (Knot): Einstellungen nicht aktualisiert – Details: $0 dns status"; fi   # eigene Nameserver: knot.conf, Backup-Hook (idempotent)
@@ -17221,6 +17860,7 @@ case "$CMD" in
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
     mastodon|social) cmd_mastodon ;;
+    docs|dokumente|cryptpad) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_docs ;;   # 📝 Dokumente: CryptPad (Block „gn-docs“)
     cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
     speicher|zusatzspeicher) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_speicher ;;   # 🗄 Zusatzspeicher (Block „gn-speicher“)
     versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“

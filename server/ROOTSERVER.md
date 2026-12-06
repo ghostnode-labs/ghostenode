@@ -712,6 +712,29 @@ ghostnode mcp remove                       # Dienst, Code, nginx-Block entfernen
 
 **Lizenzen:** keine fremden Pakete im Dienst (nur Node.js, MIT, und das Programm `git`). MCP ist nach der offiziellen Spezifikation (modelcontextprotocol.io, Streamable HTTP, Versionen 2025-03-26 bis 2025-11-25) selbst umgesetzt; das offizielle SDK wurde nicht verwendet.
 
+## Dokumente: CryptPad (📝 optional, `ghostnode docs`)
+Ende-zu-Ende-verschlüsselte Texte, Tabellen, Präsentationen, Whiteboards, Formulare, Kanban und Code – als Ersatz für Google Docs, ohne US-Cloud.
+CryptPad (AGPL-3.0-or-later) läuft auf **docs.<domain>** mit der Sandbox **docs-sandbox.<domain>** (CryptPad braucht zwei Namen) als eigener Dienst
+`ghostnode-docs` (Benutzer `gn-docs`, nur 127.0.0.1:18110–18119, gehärtete Unit); nach außen nur über nginx mit HTTPS.
+
+```bash
+ghostnode docs install                         # Version + Commit fest (oben im Script), DNS (eigener ns1) oder Hinweis, Zertifikat, nginx, SSO
+ghostnode docs admin add '[name@docs.<domain>/…]'   # eigenen Signaturschlüssel (CryptPad → Einstellungen → Konto) als Admin eintragen
+ghostnode docs quota 1024 [--upload=100]       # Speicher je Konto / größte Datei in MB (Vorgabe 500 / 50)
+ghostnode docs office an                       # Tabellen, Word, Präsentationen (Euro-Office/ONLYOFFICE, Lizenz bestätigen)
+ghostnode docs sso nur|offen                   # neue Konten nur über GhostNode (Vorgabe) oder auch eigene CryptPad-Konten
+ghostnode docs status | logs | remove          # remove: Daten + Einstellungen bleiben, Backup vorher
+```
+
+- **Anmeldung:** „Mit GhostNode anmelden“ über das offizielle SSO-Plugin (OIDC, App „docs“, Recht `docs.access`, Weiterleitung `https://docs.<domain>/ssoauth`,
+  PKCE + nonce). Gesperrte und gebannte Konten kommen nicht hinein. Beim ersten Einrichten bekommt die Standardrolle „Mitglied“ einmalig `docs.access`.
+- **Eigenes CryptPad-Passwort (Pflicht):** Ohne es würde CryptPad die Schlüssel nur aus einem Wert ableiten, den der Server speichert – wer Server und
+  Anmeldung kontrolliert, könnte sie nachbilden. Mit dem Passwort bleiben die Schlüssel allein bei der Person. Vergessen = Dokumente verloren.
+- **Geheimnisse:** `/etc/ghostnode/docs.env` (0600 root) und `/etc/ghostnode-docs/sso.js` (0600 gn-docs) – nie auf dem Bildschirm oder in argv.
+- **Backup:** täglich `docs-daten.tar.gz` (nur verschlüsselte Daten aus `/var/lib/ghostnode-docs`) + `docs-einstellungen.tar.gz`.
+- **Neue Version:** Tag aus `git ls-remote --tags https://github.com/cryptpad/cryptpad`, CHANGELOG lesen (Upgrade-Hinweise, SSO-Plugin-Version),
+  `DOCS_VERSION`/`DOCS_COMMIT` (und ggf. `DOCS_SSO_*`) ändern, dann `ghostnode update` (Backup vorher, Bau als `gn-docs`, Commit geprüft).
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
