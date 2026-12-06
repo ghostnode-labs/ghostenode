@@ -208,5 +208,57 @@ if command -v gpg >/dev/null; then
     GNUPGHOME=$S4/g gpg --batch --show-keys --with-colons "$S4/kr/nodesource.gpg" 2>/dev/null | grep -q "^fpr:::::::::$FA:"; tz $? "S4: eingebauter Schlüsselbund enthält genau den geprüften Schlüssel"
 fi
 
+# ---- S6: Zustand von install/update je Schritt; abgebrochener Lauf wird bei check/bericht gemeldet, erfolgreicher Lauf räumt auf
+S6=$T/s6; mkdir -p "$S6"
+{   echo 'set -Eeuo pipefail'
+    echo 'c_b=; c_0=; c_warn=; WARNINGS=(); warn() { echo "WARN $*"; }; die() { echo "DIE $*" >&2; exit 1; }'
+    echo "GN_ZS_DIR=$S6/zustand; GN_ZS_RUN=''"
+    grep -m1 '^step() {' "$SCRIPT"
+    for f in zs_open zs_start zs_step zs_ok zs_exit zs_text zs_hinweis; do root_func "$f"; done
+    cat <<'EOH'
+LAUF=$1; MODE=$2
+zs_start "$LAUF"
+step "System & Pakete"; step "Webseite"
+case "$MODE" in
+    abbruch) false ;;
+    die) die "kaputt" ;;
+    reexec) if [ -z "${GN_RE:-}" ]; then GN_RE=1 exec bash "$0" "$LAUF" reexec; fi; step "Bot"; zs_ok ;;
+    ok) step "Bot"; zs_ok ;;
+    hinweis) zs_hinweis ;;
+esac
+EOH
+} > "$S6/h.sh"
+Z() { bash "$S6/h.sh" "$@" > "$S6/out" 2>&1; }
+Z update abbruch; t $(( $? != 0 )) "S6: Lauf bricht ab"
+F=$S6/zustand/update.laufend
+[ -f "$F" ]; tz $? "S6: Vermerk bleibt nach Abbruch stehen"
+[ "$(stat -c %a "$S6/zustand")" = 700 ]; tz $? "S6: Zustandsordner nur root (0700)"
+grep -qP '^S\t[0-9]+\tSystem & Pakete$' "$F" && grep -qP '^E\t[0-9]+\t0\tSystem & Pakete$' "$F"; tz $? "S6: Schritt mit Start, Ende und Code vermerkt"
+grep -qP '^E\t[0-9]+\t1\tWebseite$' "$F" && grep -qP '^ende\t[0-9]+\t1$' "$F"; tz $? "S6: abgebrochener Schritt mit Code 1 geschlossen"
+( . <(for f in zs_open zs_text zs_hinweis; do root_func "$f"; done); c_warn=; c_0=; GN_ZS_DIR=$S6/zustand; zs_hinweis ) > "$S6/hinweis"
+has "$S6/hinweis" "Letzter Lauf „update“" "S6: check/bericht nennen den abgebrochenen Lauf"
+has "$S6/hinweis" "abgebrochen bei Schritt „Webseite“ (Code 1)" "S6: … und den Schritt"
+has "$S6/hinweis" "erneut: ghostnode update" "S6: … und wie es weitergeht"
+Z update ok; tz $? "S6: nächster Lauf erfolgreich"
+has "$S6/out" "WARN Letzter Lauf „update“" "S6: neuer Lauf weist auf den abgebrochenen hin"
+[ ! -e "$F" ] && [ -f "$S6/zustand/update.letzter" ]; tz $? "S6: erfolgreicher Lauf räumt den Vermerk weg (update.letzter bleibt)"
+grep -qP '^ende\t[0-9]+\t0$' "$S6/zustand/update.letzter"; tz $? "S6: letzter Lauf mit Code 0"
+( . <(for f in zs_open zs_text zs_hinweis; do root_func "$f"; done); c_warn=; c_0=; GN_ZS_DIR=$S6/zustand; zs_hinweis ) > "$S6/hinweis2"
+[ ! -s "$S6/hinweis2" ]; tz $? "S6: danach kein Hinweis mehr"
+Z install die; [ -f "$S6/zustand/install.laufend" ] && grep -qP '^E\t[0-9]+\t1\tWebseite$' "$S6/zustand/install.laufend"; tz $? "S6: Abbruch per die (install) vermerkt"
+Z update reexec; tz $? "S6: Lauf mit Selbst-Update (exec) erfolgreich"
+hasnt "$S6/out" "WARN Letzter Lauf" "S6: nach exec kein falscher Hinweis auf eigenen Lauf"
+grep -c '^S	[0-9]*	Webseite$' "$S6/zustand/update.letzter" | grep -qx 2; tz $? "S6: Schritte vor und nach exec in derselben Datei"
+# Läuft gerade (anderer, lebender Prozess) → kein Abbruch-Hinweis
+sleep 30 & SLP=$!
+printf 'lauf\tupdate\npid\t%s\nstart\t%s\nS\t%s\tWebseite\n' "$SLP" "$(date +%s)" "$(date +%s)" > "$S6/zustand/update.laufend"
+( . <(for f in zs_open zs_text zs_hinweis; do root_func "$f"; done); c_warn=; c_0=; GN_ZS_DIR=$S6/zustand; zs_hinweis ) > "$S6/hinweis3"
+hasnt "$S6/hinweis3" "update" "S6: laufender Lauf wird nicht als abgebrochen gemeldet"
+kill "$SLP" 2>/dev/null; wait "$SLP" 2>/dev/null
+# Verdrahtung im Einstieg
+grep -q '^        zs_start install' "$SCRIPT" && grep -q '^        zs_start update' "$SCRIPT"; tz $? "S6: install und update vermerken ihren Zustand"
+[ "$(grep -c '^        zs_ok$' "$SCRIPT")" = 2 ]; tz $? "S6: install und update räumen bei Erfolg auf"
+grep -q 'check)  .*zs_hinweis; check_all' "$SCRIPT" && grep -q 'bericht|report) .*zs_hinweis; cmd_bericht' "$SCRIPT"; tz $? "S6: check und bericht zeigen abgebrochene Läufe"
+
 echo "kern_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

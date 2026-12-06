@@ -168,7 +168,7 @@ DOCS_SSO_COMMIT=c149256066f6684dfc0fef701d4096d6ef7bbd9c
 # ---------------------------------------------------------------- Ausgabe
 c_ok=$'\e[32m'; c_warn=$'\e[33m'; c_err=$'\e[31m'; c_dim=$'\e[2m'; c_b=$'\e[1m'; c_0=$'\e[0m'
 [ -t 1 ] || { c_ok=; c_warn=; c_err=; c_dim=; c_b=; c_0=; }
-step() { echo; echo "${c_b}▶ $*${c_0}"; }
+step() { echo; echo "${c_b}▶ $*${c_0}"; [ -z "${GN_ZS_RUN:-}" ] || zs_step "$*"; }   # bei install/update: Schritt im Zustand vermerken (S6)
 ok()   { echo "  ${c_ok}✔${c_0} $*"; }
 warn() { echo "  ${c_warn}⚠${c_0} $*"; WARNINGS+=("$*"); }
 fail() { echo "  ${c_err}✖${c_0} $*"; FAILS=$((FAILS+1)); }
@@ -181,6 +181,59 @@ gn_err_trap() {   # gn_err_trap ZEILE – Ort des Fehlers (Modul-Datei bzw. Eins
     echo "${c_err}✖ Abbruch in ${src##*/}:${1:-?} (Funktion ${fn}${chain:+ ← $chain})${c_0}" >&2
 }
 trap 'gn_err_trap "$LINENO"' ERR
+
+# Zustand von install/update (S6): je Lauf $GN_ZS_DIR/LAUF.laufend mit PID, Start und jedem Schritt (S Zeit Name / E Zeit Code Name).
+# Bleibt die Datei nach dem Ende stehen, ist der Lauf abgebrochen – „ghostnode check“ und „bericht“ zeigen den Schritt; der nächste
+# erfolgreiche Lauf räumt sie weg (LAUF.letzter = letzter erfolgreicher Lauf).
+GN_ZS_DIR=${GN_ZS_DIR:-/var/lib/ghostnode/zustand}
+GN_ZS_RUN=""
+zs_open() { awk -F'\t' '$1 == "S" {n = $3} $1 == "E" {n = ""} END {print n}' "$1" 2>/dev/null; }   # offener Schritt (leer = keiner)
+zs_start() {   # zs_start LAUF – Vermerk anlegen; nach dem Selbst-Update (exec, gleiche PID) weiter in derselben Datei
+    local f="$GN_ZS_DIR/$1.laufend"
+    ( umask 077; install -d -m 0700 "$GN_ZS_DIR" ) 2>/dev/null || return 0
+    if [ -f "$f" ] && grep -qx "pid	$$" "$f"; then GN_ZS_RUN=$1; return 0; fi
+    local t; if [ -f "$f" ]; then t=$(zs_text "$f"); [ -z "$t" ] || warn "$t – wird jetzt neu ausgeführt."; fi
+    printf 'lauf\t%s\npid\t%s\nstart\t%s\n' "$1" "$$" "$(date +%s)" > "$f.tmp" && mv -f "$f.tmp" "$f" || return 0
+    GN_ZS_RUN=$1
+    trap 'zs_exit $?' EXIT
+}
+zs_step() {   # zs_step NAME – vorigen Schritt als fertig (0) schließen, neuen öffnen
+    local f="$GN_ZS_DIR/$GN_ZS_RUN.laufend" o now; now=$(date +%s)
+    [ -f "$f" ] || return 0
+    o=$(zs_open "$f"); [ -z "$o" ] || printf 'E\t%s\t0\t%s\n' "$now" "$o" >> "$f"
+    printf 'S\t%s\t%s\n' "$now" "${1//$'\t'/ }" >> "$f"
+}
+zs_ok() {   # erfolgreich fertig: Vermerk weg, nur „letzter erfolgreicher Lauf“ bleibt
+    local f="$GN_ZS_DIR/$GN_ZS_RUN.laufend" o now; now=$(date +%s)
+    [ -n "$GN_ZS_RUN" ] && [ -f "$f" ] || return 0
+    o=$(zs_open "$f"); [ -z "$o" ] || printf 'E\t%s\t0\t%s\n' "$now" "$o" >> "$f"
+    printf 'ende\t%s\t0\n' "$now" >> "$f"; mv -f "$f" "$GN_ZS_DIR/$GN_ZS_RUN.letzter" 2>/dev/null || true
+    GN_ZS_RUN=""
+}
+zs_exit() {   # EXIT-Trap: Lauf endet ohne zs_ok → offenen Schritt mit dem Code schließen, Vermerk bleibt stehen
+    local rc=$1 f="$GN_ZS_DIR/${GN_ZS_RUN:-}.laufend" o now; now=$(date +%s)
+    [ -n "${GN_ZS_RUN:-}" ] && [ -f "$f" ] && grep -qx "pid	$$" "$f" || return 0
+    o=$(zs_open "$f"); [ -z "$o" ] || printf 'E\t%s\t%s\t%s\n' "$now" "$rc" "$o" >> "$f"
+    printf 'ende\t%s\t%s\n' "$now" "$rc" >> "$f"
+}
+zs_text() {   # zs_text DATEI – „Letzter Lauf „update“ (… ) abgebrochen bei Schritt „X“ (Code N)“ bzw. leer, wenn er gerade läuft
+    local f=$1 lauf pid start last rc
+    lauf=$(awk -F'\t' '$1 == "lauf" {print $2; exit}' "$f"); pid=$(awk -F'\t' '$1 == "pid" {print $2; exit}' "$f")
+    start=$(awk -F'\t' '$1 == "start" {print $2; exit}' "$f")
+    if ! grep -q '^ende	' "$f" && [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" != "$$" ] && kill -0 "$pid" 2>/dev/null; then return 0; fi   # läuft gerade
+    last=$(awk -F'\t' '$1 == "S" {n = $3} END {print n}' "$f"); rc=$(awk -F'\t' '$1 == "ende" {r = $3} END {print r}' "$f")
+    printf 'Letzter Lauf „%s“ (gestartet %s) abgebrochen bei Schritt „%s“ (Code %s)' "${lauf:-?}" \
+        "$( [[ "$start" =~ ^[0-9]+$ ]] && date -d "@$start" '+%d.%m.%Y %H:%M' 2>/dev/null || echo '?')" "${last:-vor dem ersten Schritt}" "${rc:-unbekannt}"
+}
+zs_hinweis() {   # für check/bericht: abgebrochene install/update-Läufe melden
+    local f t
+    for f in "$GN_ZS_DIR"/*.laufend; do
+        [ -f "$f" ] || continue
+        t=$(zs_text "$f"); [ -n "$t" ] || continue
+        echo "  ${c_warn}⚠${c_0} $t – erneut: ghostnode $(awk -F'\t' '$1 == "lauf" {print $2; exit}' "$f")"
+    done
+    return 0
+}
 
 gn_modul_ok 01-socialapi-quellen.sh && . "$GN_MOD_DIR/01-socialapi-quellen.sh"   # gn-socialapi-quellen
 
@@ -1016,6 +1069,7 @@ case "$CMD" in
         case "$ROLLE_OPT" in ''|panel|social) ;; *) die "Unbekannte Rolle: $ROLLE_OPT (möglich: --rolle=panel, --rolle=social)" ;; esac
         if [ "$ROLLE_OPT" = panel ] && [ -f "$CONF" ]; then pel_install || exit 1; exit 0; fi   # schon eingerichtet → nur das Panel dazu
         if [ "$ROLLE_OPT" = social ] && [ -f "$CONF" ]; then mstdn_install || exit 1; exit 0; fi   # schon eingerichtet → nur Mastodon dazu
+        zs_start install   # S6: Zustand je Schritt (bleibt bei Abbruch stehen)
         ask_config; ask_secrets
         base_packages
         if { want hr || want bot; } && [ "$RUN_MODE" = systemd ]; then install_node; fi
@@ -1041,12 +1095,14 @@ case "$CMD" in
         if [ "$ROLLE_OPT" = panel ] || pel_installed; then ( pel_install ) || warn "Gameserver-Panel nicht fertig eingerichtet – erneut: $0 pelican install"; fi
         if [ "$ROLLE_OPT" = social ] || mstdn_installed; then ( mstdn_install ) || warn "Mastodon nicht fertig eingerichtet – erneut: $0 mastodon install"; fi
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports
+        zs_ok
         check_all || true
         summary ;;
     update)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         if [ "$AUTO_RUN" = 1 ] && ! signing_configured; then die "Automatisches Update ist aus: keine Signaturschlüssel eingerichtet ($UPDATE_SIGNERS). Von Hand: ghostnode update"; fi
         [ -n "${GN_UNSIGNED_WHY:-}" ] && [ -z "${GN_SELF_UPDATED:-}" ] && warn "$GN_UNSIGNED_WHY"
+        zs_start update   # S6: Zustand je Schritt (bleibt bei Abbruch stehen; nach dem Selbst-Update gleiche Datei)
         self_update update
         cred_migrate   # Zugänge von /root/ghostnode-zugaenge.txt nach $CRED (nur root, 0600)
         voice_secrets_ensure   # Voice 2.0: fehlende Schlüssel erzeugen (vorhandene bleiben)
@@ -1081,6 +1137,7 @@ case "$CMD" in
         if syl_installed; then ( syl_install ) || warn "Sylvan Club: Update übersprungen/fehlgeschlagen – Details: $0 sylvan status"; fi   # nur wenn eingerichtet: Pool, nginx (neue Anwendungen), Zertifikat   # nur wenn eingerichtet: fester Tag + Commit, Backup vor Versionswechsel, Stufe bleibt
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
         install_cli
+        zs_ok
         check_all ;;
     bot)   # nur der Discord-Bot: Code holen (Git oder Release-ZIP), Einstellungen schreiben, neu starten, prüfen
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
@@ -1122,10 +1179,10 @@ case "$CMD" in
         want mail && setup_mail; want web && setup_web; want hr && setup_hr; want bot && setup_bot
         { want web && want postfach && pf_enabled; } && { setup_postbox || true; }   # 9.6: neues SMTP-Konto auch für das Postfach (Mails nach außen)
         check_all || true ;;
-    check)  [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; check_all || exit 1 ;;
+    check)  [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; zs_hinweis; check_all || exit 1 ;;
     migrate) cmd_migrate ;;
     crons) cmd_crons ;;
-    bericht|report) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_bericht ;;
+    bericht|report) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; zs_hinweis; cmd_bericht ;;
     usedb) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_usedb ;;
     login)   # Notfall-Zugang zur Webseite über SSH (Sperre aufheben, Passwort, Zwei-Faktor)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
