@@ -366,4 +366,15 @@ grep -q "S + '/docs.json'" "$RSRC" && grep -q "'ghostnode-docs', 'postfix'" "$RS
 ! sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$RSRC" | grep -iE 'nsfw|18\+|adult|🔞' | grep -v 'Nie 18+\|keine NSFW-Verknüpfung\|kein 18+-Schalter'; t $(( $? == 0 )) "nichts 18+ im Block"
 ! sed -n '/^# >>> gn-docs/,/^# <<< gn-docs/p' "$RSRC" | grep -iE 'googleapis|gstatic|cdn\.|cloudflare|azure|amazonaws'; t $(( $? == 0 )) "keine fremden CDNs/US-Cloud-Dienste"
 
+# Farbdateien werden auf dem Server zusammengesetzt (Vorgabe + unsere Werte, ohne @import – Admin-Seite lädt sie verschachtelt)
+(
+    eval "$(root_func docs_theme_content)"
+    CD=$T/cpdist; mkdir -p "$CD/customize.dist/src/less2/include"
+    printf '@cp_shadow-color: fade(#000, 60%%);\n@cryptpad_color_brand: #0087ff;\n' > "$CD/customize.dist/src/less2/include/colortheme-dark.less"
+    docs_theme_content "$CD" "$HERE/../../server/docs-theme" src/less2/include/colortheme-dark.less > "$T/ct.less"
+)
+grep -q '^@cp_shadow-color: fade' "$T/ct.less" && ! grep -q '^@import' "$T/ct.less" && grep -q '^@cryptpad_color_brand: #38d5e6;' "$T/ct.less" \
+  && [ "$(grep '^@cryptpad_color_brand:' "$T/ct.less" | tail -1 | grep -c '#38d5e6')" = 1 ]
+t $(( $? == 0 )) "Farbdatei = CryptPad-Vorgabe + GhostNode-Werte dahinter, ohne @import (Admin-Seite: keine undefinierten Variablen)"
+
 echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

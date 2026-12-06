@@ -277,6 +277,19 @@ docs_dirs() {
 }
 # ---- GhostNode-Look (eigene Dateien nach <cryptpad>/customize/). Quellen und Aufbau: server/docs-theme/*, Kopfkommentar oben.
 docs_theme_src() { echo "${DOCS_THEME_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/docs-theme}"; }
+docs_theme_content() {   # docs_theme_content CRYPTPAD-ORDNER LOOK-ORDNER DATEI → Inhalt, der nach customize/ gehört
+    # Farbdateien (colortheme*.less) = CryptPads eigene Vorgabe aus customize.dist/ (feste Version) + unsere Werte dahinter – OHNE @import:
+    # die Admin-Seite lädt die Farbdatei verschachtelt („?force“ in einem Selektor); dort sieht LESS 3 Variablen aus einem weiteren Import
+    # nicht („variable @cp_shadow-color is undefined“). Zusammengesetzt wird nur hier auf dem Server; im Repo liegen nur unsere Werte.
+    local dir=$1 src=$2 rel=$3
+    case "$rel" in
+        src/less2/include/colortheme.less|src/less2/include/colortheme-dark.less)
+            if ! [ -s "$dir/customize.dist/$rel" ]; then cat "$src/$rel"; return 0; fi   # ohne Vorgabe (sollte nie sein): unsere Datei mit Import
+            cat "$dir/customize.dist/$rel"; printf '\n// ---- GhostNode-Look (server/docs-theme/%s) – letzte Definition gewinnt\n' "$rel"
+            grep -v '^@import (reference) "/customize.dist/' "$src/$rel" ;;
+        *) cat "$src/$rel" ;;
+    esac
+}
 docs_theme_apply() {   # docs_theme_apply CRYPTPAD-ORDNER an|aus → 0 geändert, 1 unverändert, 2 Fehler; fasst nur Dateien an, die wir selbst gelegt haben
     local dir=$1 mode=$2 c src mark rel dest d ch=1 new old
     c=$dir/customize; mark=$c/.ghostnode-theme
@@ -288,8 +301,10 @@ docs_theme_apply() {   # docs_theme_apply CRYPTPAD-ORDNER an|aus → 0 geändert
         while IFS= read -r rel; do
             [ -n "$rel" ] || continue
             dest=$c/$rel
-            if [ -f "$dest" ] && cmp -s "$src/$rel" "$dest"; then continue; fi
-            install -d -m 0755 "$(dirname "$dest")" && install -m 0644 "$src/$rel" "$dest.gn-tmp" && mv -f "$dest.gn-tmp" "$dest" || { rm -f "$dest.gn-tmp"; warn "GhostNode-Look: $rel nicht geschrieben."; return 2; }
+            install -d -m 0755 "$(dirname "$dest")" && docs_theme_content "$dir" "$src" "$rel" > "$dest.gn-tmp" && chmod 0644 "$dest.gn-tmp" \
+                || { rm -f "$dest.gn-tmp"; warn "GhostNode-Look: $rel nicht geschrieben."; return 2; }
+            if [ -f "$dest" ] && cmp -s "$dest.gn-tmp" "$dest"; then rm -f "$dest.gn-tmp"; continue; fi
+            mv -f "$dest.gn-tmp" "$dest" || { rm -f "$dest.gn-tmp"; return 2; }
             ch=0
         done <<< "$new"
         while IFS= read -r rel; do   # Dateien, die eine frühere Fassung des Looks gelegt hat und die es nicht mehr gibt
