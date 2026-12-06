@@ -1,0 +1,129 @@
+name: Tests
+
+# Automatische Tests für Root-Script, Webseite und Social-API (vorher nur von Hand).
+# Nur Attrappen – keine Geheimnisse, keine echten Konten, keine Zugriffe auf Produktivsysteme.
+# Actions sind auf volle Commit-SHA festgelegt (Lieferkette). GitHub Actions ist vorerst die bestehende CI (CLOUD-Act-Hinweis in CLAUDE.md).
+on:
+  push:
+    branches: [main, 'work/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  root-cli:
+    name: Root-CLI (Syntax, shellcheck, Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - name: Werkzeuge installieren
+        # Tests überspringen Teile ohne python3/php/age/gpg/git/runuser; hier alles Nützliche vorhanden.
+        # knot (kzonecheck/knotc/kdig) wird vom DNS-Test genutzt, wenn vorhanden.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck python3 jq openssl git gnupg age procps util-linux php-cli knot knot-dnsutils
+          # knot startet als Dienst – im Test nicht gewünscht
+          sudo systemctl disable --now knot 2>/dev/null || true
+      - name: Syntax (bash -n)
+        run: bash -n server/ghostnode-root.sh server/module/*.sh
+      - name: shellcheck (nur Fehler)
+        run: |
+          files=(server/ghostnode-root.sh server/module/*.sh)
+          # server/libexec/ kann später dazukommen
+          if compgen -G 'server/libexec/*.sh' > /dev/null; then files+=(server/libexec/*.sh); fi
+          shellcheck -S error "${files[@]}"
+      - name: Root-Script-Tests
+        run: bash tools/tests/server_root_test.sh < /dev/null
+
+  containers:
+    name: Root-CLI in ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'ubuntu:22.04', 'ubuntu:24.04']
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Minimale Pakete
+        # Die Container sind minimal; actions/checkout braucht git (sonst nur Tar-Download).
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends bash coreutils python3 git procps ca-certificates
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - name: Modul-Aufteilung
+        run: bash tools/tests/modul_root_test.sh
+      - name: Golden-Tests (Hilfe, Vervollständigung, Fingerabdruck)
+        # Der Fingerabdruck wird nur mit der Referenz-Bash (tools/tests/golden/fingerprint.bash-version) verglichen,
+        # sonst nur berechnet + auf Determinismus geprüft; Hilfe und Vervollständigung immer verglichen.
+        run: bash tools/tests/golden_root_test.sh
+      - name: Hilfe und UI-Katalog
+        run: |
+          bash server/ghostnode-root.sh hilfe < /dev/null > /dev/null
+          bash server/ghostnode-root.sh ui-katalog < /dev/null | python3 -m json.tool > /dev/null
+
+  php:
+    name: PHP-Tests (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, mysql]
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-nur-test
+          MARIADB_DATABASE: gntest
+          MARIADB_USER: gn
+          MARIADB_PASSWORD: ci-test-nur-test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      # Wegwerf-Datenbank im Service-Container (nur für CI, kein Geheimnis) – nur von tools/ci/my.php gelesen
+      GN_TEST_MYSQL_HOST: 127.0.0.1
+      GN_TEST_MYSQL_PORT: 3306
+      GN_TEST_MYSQL_DB: gntest
+      GN_TEST_MYSQL_USER: gn
+      GN_TEST_MYSQL_PASS: ci-test-nur-test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - name: PHP und Erweiterungen
+        # PHP aus den Ubuntu-Quellen (8.3 auf ubuntu-24.04) – keine Drittanbieter-Action nötig
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends php-cli php-sqlite3 php-mysql php-mbstring php-curl php-gd php-xml php-intl php-zip php-bcmath python3 nodejs git openssl
+          php -v | head -1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: 22
+      - name: PHP-Tests
+        # tools/tests/ext_test.php ist vorab bekannt fehlerhaft und wird in tools/ci/php-tests.sh ausgelassen
+        run: bash tools/ci/php-tests.sh ${{ matrix.db }}
+
+  socialapi:
+    name: Social-API (Node 22)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server/socialapi
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4.4.0
+        with:
+          node-version: 22
+      # keine Abhängigkeiten und kein package-lock.json → kein npm ci nötig (nur Node-Bordmittel)
+      - run: npm test

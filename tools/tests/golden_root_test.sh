@@ -51,7 +51,12 @@ bash "$HERE/../root-fingerprint.sh" > "$T/fingerprint2.txt" 2>&1; cmp -s "$T/fin
 # ---- Vergleich bzw. Aktualisierung
 for n in help completion fingerprint; do
     ext=txt
-    if [ "$UPDATE" = 1 ]; then cp "$T/$n.txt" "$GOLD/$n.$ext"; echo "aktualisiert: tools/tests/golden/$n.$ext"; continue; fi
+    if [ "$UPDATE" = 1 ]; then cp "$T/$n.txt" "$GOLD/$n.$ext"; echo "aktualisiert: tools/tests/golden/$n.$ext"; [ "$n" = fingerprint ] && printf '%s\n' "$BASH_VERSION" | sed 's/(.*//' > "$GOLD/fingerprint.bash-version"; continue; fi
+    # Der Fingerabdruck hängt vom „declare“-Format der Bash-Version ab: nur mit der Referenz-Version vergleichen (golden/fingerprint.bash-version),
+    # sonst bleibt es bei „berechnet + deterministisch“ (oben geprüft). Hilfe und Vervollständigung werden immer verglichen.
+    if [ "$n" = fingerprint ] && [ -f "$GOLD/fingerprint.bash-version" ] && [ "${BASH_VERSION%%(*}" != "$(cat "$GOLD/fingerprint.bash-version")" ]; then
+        echo "übersprungen: Fingerabdruck-Vergleich (Bash ${BASH_VERSION%%(*}, Referenz $(cat "$GOLD/fingerprint.bash-version"))"; continue
+    fi
     if [ ! -f "$GOLD/$n.$ext" ]; then t 0 "Golden-Datei fehlt: golden/$n.$ext (bash tools/tests/golden_root_test.sh --update)"; continue; fi
     if diff -u "$GOLD/$n.$ext" "$T/$n.txt" > "$T/$n.diff"; then t 1 ""; else t 0 "$n weicht von golden/$n.$ext ab"; head -n 60 "$T/$n.diff"; fi
 done
