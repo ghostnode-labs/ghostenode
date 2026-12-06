@@ -39,7 +39,9 @@ jobs:
           if compgen -G 'server/libexec/*.sh' > /dev/null; then files+=(server/libexec/*.sh); fi
           shellcheck -S error "${files[@]}"
       - name: Root-Script-Tests
-        run: bash tools/tests/server_root_test.sh < /dev/null
+        # Das Root-Script läuft auf dem Server immer als root; viele Tests (Rechte 0600/0700, Besitzer, nginx -t, Firewall, ssh) sind nur dort aussagekräftig.
+        # Auf dem Runner daher als root (PATH und Umgebung bleiben erhalten).
+        run: sudo -E env "PATH=$PATH" bash tools/tests/server_root_test.sh < /dev/null
 
   containers:
     name: Root-CLI in ${{ matrix.image }}

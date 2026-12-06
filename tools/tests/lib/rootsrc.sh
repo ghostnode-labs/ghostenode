@@ -25,7 +25,8 @@ root_src() {
     if [ -d "$ROOT_SERVER_DIR/libexec" ]; then
         local lf
         while IFS= read -r -d '' lf; do
-            printf ": <<'GN_LIBEXEC_EOF'\n"; cat "$lf"; [ -z "$(tail -c1 "$lf")" ] || echo; printf 'GN_LIBEXEC_EOF\n'
+            # Leser (z. B. grep -q) darf vorzeitig schließen: Schreibfehler durch SIGPIPE nicht melden
+            { printf ": <<'GN_LIBEXEC_EOF'\n"; cat "$lf"; [ -z "$(tail -c1 "$lf")" ] || echo; printf 'GN_LIBEXEC_EOF\n'; } 2>/dev/null || return 0
         done < <(find "$ROOT_SERVER_DIR/libexec" -type f -print0 | sort -z)
     fi
 }
