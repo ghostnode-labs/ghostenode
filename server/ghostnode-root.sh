@@ -316,6 +316,7 @@ ${b}Einrichtung${z}
 ${b}Optionen${z}
   --yes / -y        nicht nachfragen          --no-tls     ohne Zertifikate
   --only=teil,…     nur diese Teile           --skip=teil,…  diese Teile auslassen
+  --warten=SEK      läuft schon ein anderer verändernder ghostnode-Lauf: so lange warten (Standard 600, 0 = sofort; danach Code 75)
   ${d}Teile: web db tls hr bot music turn ftp mail voice cron fw${z}
 
 ${b}Beispiele${z}
@@ -437,7 +438,7 @@ _ghostnode() {
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
-        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --rolle=panel --rolle=social --daten-loeschen --zugang-loeschen --von= --kommentar= --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
+        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --warten= --rolle=panel --rolle=social --daten-loeschen --zugang-loeschen --von= --kommentar= --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
     fi
 }
 complete -o nospace -F _ghostnode ghostnode
@@ -449,6 +450,8 @@ EOF
 # ---------------------------------------------------------------- Optionen
 CMD=${1:-help}; [ $# -gt 0 ] && shift
 case "$CMD" in -h|--help|help|hilfe|'?') show_help; exit 0 ;; esac
+_gn_a=(); for _a in "$@"; do case "$_a" in --warten=*) GN_LOCK_WAIT=${_a#--warten=} ;; *) _gn_a+=("$_a") ;; esac; done   # S1: Wartezeit der globalen Sperre (gilt für jeden Befehl)
+set -- ${_gn_a[@]+"${_gn_a[@]}"}; unset _gn_a _a
 ARGS=("$@")
 AUTO_RUN=0; GN_ALLOW_UNSIGNED=${GN_ALLOW_UNSIGNED:-0}; YES=0; NO_TLS=0; ONLY=""; SKIP=""; ROLLE_OPT=""; _rolle_next=0; MIG_DB=""; MIG_FILES=""; MIG_FROM=""; MIG_SRC_DB=""; MIG_SRC_USER=""; MIG_SRC_PORT=3306
 for a in "$@"; do
@@ -502,6 +505,64 @@ want() {   # want <teil> → läuft dieser Teil?
     [[ ",$SKIP," == *",$p,"* ]] && return 1
     [ -z "$ONLY" ] && return 0
     [[ ",$ONLY," == *",$p,"* ]]
+}
+
+# ---------------------------------------------------------------- globale Sperre (S1)
+# Befehle, die etwas verändern, laufen nie gleichzeitig: flock auf $GN_LOCK_FILE (fd 200), frei beim Ende des Prozesses.
+# Ein zweiter Lauf wartet bis zu GN_LOCK_WAIT Sekunden (--warten=SEK, Standard 600) und bricht dann mit Code 75 ab („läuft schon“).
+# Selbst-Update (exec) und Aufrufe aus einem gesperrten Lauf erben fd 200 und damit die Sperre – kein Warten auf sich selbst.
+GN_LOCK_FILE=${GN_LOCK_FILE:-/run/ghostnode.lock}
+GN_LOCK_FD=200
+gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, alles andere sperrt
+    local sub=${ARGS[0]:-}
+    case "$CMD" in
+        -h|--help|help|hilfe|'?'|check|bericht|report|crons|scripts|ui-katalog|ui-status|logs|protokolle) return 0 ;;
+        waechter|watchdog) case "$sub" in ''|status|pruefen|prüfen|run|hilfe|help|liste|list) return 0 ;; esac; return 1 ;;
+    esac
+    case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac
+    case "$CMD:$sub" in
+        versionen:pruefen|versionen:check|versions:pruefen|versions:check|dns:pruefen|dns:prüfen|dns:check|nameserver:pruefen|nameserver:prüfen|nameserver:check) return 0 ;;
+        backup:pruefen|backup:prüfen|backup:verify|mail:check|mail:pruefen|mail:prüfen|mailserver:check|mailserver:pruefen|mailserver:prüfen) return 0 ;;
+    esac
+    return 1
+}
+gn_lock_tick() {   # 0 = regelmäßiger Hintergrund-Lauf (Agent/Wächter, jede Minute): bei laufender Sperre still überspringen statt warten
+    local a
+    case "$CMD:${ARGS[0]:-}" in dns:export|nameserver:export|speicher:waechter|zusatzspeicher:waechter|sso:admin-sync|firewall:tick|fw:tick) return 0 ;; esac
+    for a in "${ARGS[@]}"; do [ "$a" = auto ] && return 0; done   # mastodon/avatare/bann auto, pelican grenzen auto, mastodon sperrliste auto
+    return 1
+}
+gn_lock_info() {   # wer hält die Sperre? „PID 123: update, seit 04:41“
+    local pid c t
+    read -r pid c t < "$GN_LOCK_FILE" 2>/dev/null || true
+    [[ "${pid:-}" =~ ^[0-9]+$ ]] || { echo "unbekannt"; return 0; }
+    printf 'PID %s: %s, seit %s%s' "$pid" "${c:-?}" "$( [[ "${t:-}" =~ ^[0-9]+$ ]] && date -d "@$t" '+%H:%M' 2>/dev/null || echo '?')" \
+        "$(kill -0 "$pid" 2>/dev/null || echo ' – Prozess beendet, ein von ihm gestarteter Prozess hält die Sperre noch')"
+}
+gn_lock() {   # globale Sperre für verändernde Befehle holen (Lesebefehle: sofort zurück)
+    gn_lock_readonly && return 0
+    command -v flock >/dev/null 2>&1 || { echo "⚠ flock fehlt (util-linux) – ohne globale Sperre weiter." >&2; return 0; }
+    local w=${GN_LOCK_WAIT:-}
+    if [ -z "$w" ]; then if gn_lock_tick; then w=0; else w=600; fi; fi
+    [[ "$w" =~ ^[0-9]{1,6}$ ]] || die "--warten=SEK bzw. GN_LOCK_WAIT: Sekunden als Zahl (0 = nicht warten), nicht „$w“."
+    # geerbt: Selbst-Update per exec, migrate → install, oder ein Aufruf aus einem gesperrten Lauf (gleiche offene Datei = Sperre schon unser)
+    if [ -e "/proc/$$/fd/$GN_LOCK_FD" ] && [ "/proc/$$/fd/$GN_LOCK_FD" -ef "$GN_LOCK_FILE" ] && flock -n "$GN_LOCK_FD" 2>/dev/null; then return 0; fi
+    if [ -L "$GN_LOCK_FILE" ]; then die "Sperrdatei $GN_LOCK_FILE ist eine Verknüpfung – bitte prüfen und löschen."; fi
+    if ! { ( umask 077; : >> "$GN_LOCK_FILE" ) && exec 200<> "$GN_LOCK_FILE"; } 2>/dev/null; then
+        echo "⚠ Sperrdatei $GN_LOCK_FILE nicht nutzbar – ohne globale Sperre weiter." >&2; return 0
+    fi
+    chmod 600 "$GN_LOCK_FILE" 2>/dev/null || true   # nur root öffnet sie – sonst könnte ein Benutzer die Sperre dauerhaft festhalten
+    if ! flock -n "$GN_LOCK_FD"; then
+        if [ "$w" = 0 ] && [ -z "${GN_LOCK_WAIT:-}" ]; then echo "Übersprungen: ein anderer ghostnode-Lauf ist aktiv ($(gn_lock_info))."; exit 0; fi
+        [ "$w" = 0 ] || echo "⏳ Ein anderer ghostnode-Lauf ist aktiv ($(gn_lock_info)) – warte bis zu $w s (Strg+C bricht ab) …" >&2
+        if ! flock -w "$w" "$GN_LOCK_FD"; then
+            echo "${c_err}✖ ghostnode läuft schon ($(gn_lock_info)) – nach $w s Wartezeit abgebrochen, nichts geändert. Später erneut versuchen oder länger warten: --warten=SEK${c_0}" >&2
+            exit 75
+        fi
+        echo "  ${c_ok}✔${c_0} Sperre frei – weiter." >&2
+    fi
+    printf '%s %s %s\n' "$$" "$CMD${ARGS[0]:+ ${ARGS[0]}}" "$(date +%s)" > "$GN_LOCK_FILE"
+    return 0
 }
 
 [ "$(id -u)" = 0 ] || die "Bitte als root ausführen (sudo bash $0 $CMD)."
@@ -669,7 +730,7 @@ svc() {   # svc start|restart|enable|reload NAME
         esac
     else
         case "$act" in enable) act=restart ;; esac
-        if [ -x "/etc/init.d/$name" ]; then service "$name" "$act" >/dev/null 2>&1 || service "$name" start >/dev/null 2>&1 || true
+        if [ -x "/etc/init.d/$name" ]; then service "$name" "$act" >/dev/null 2>&1 200>&- || service "$name" start >/dev/null 2>&1 200>&- || true   # Dienste erben die globale Sperre nicht
         elif declare -F "nosd_$act" >/dev/null; then "nosd_$act" "$name"; fi
     fi
 }
@@ -690,7 +751,7 @@ nosd_restart() {
         *) return 0 ;;
     esac
     [ -f "/run/$name.pid" ] && kill "$(cat "/run/$name.pid")" 2>/dev/null || true
-    conf_source_ok "$env" || return 0; ( set -a; . "$env"; set +a; cd "$dir" && exec runuser -u "$APP_USER" -- node "$file" ) >>"/var/log/$name.log" 2>&1 &
+    conf_source_ok "$env" || return 0; ( set -a; . "$env"; set +a; cd "$dir" && exec runuser -u "$APP_USER" -- node "$file" ) >>"/var/log/$name.log" 2>&1 200>&- &   # 200>&-: Dienst erbt die globale Sperre nicht
     echo $! > "/run/$name.pid"
 }
 nosd_start() { nosd_restart "$1"; }
@@ -916,6 +977,7 @@ gn_modul_ok 55-dns.sh && . "$GN_MOD_DIR/55-dns.sh"   # gn-dns
 gn_modul_ok 56-waechter.sh && . "$GN_MOD_DIR/56-waechter.sh"   # gn-waechter
 
 # ---------------------------------------------------------------- Befehle
+gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
 # externer Wächter (Block „gn-waechter“): läuft auf dem Zweitserver ohne GhostNode-Installation und im gehärteten Dienst (/etc nur lesbar) –
 # deshalb vor load_conf (das /etc/ghostnode anlegt) und ohne Rollen/Umgebungserkennung
 case "$CMD" in waechter|watchdog) rc=0; cmd_waechter || rc=$?; exit "$rc" ;; esac

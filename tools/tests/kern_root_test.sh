@@ -92,5 +92,89 @@ n=0; for v in "${SECRET_VARS[@]}"; do grep -q "^$v=" "$S3/env.txt" && n=$((n + 1
 ( load_conf; DB_PASS="$DB_PASS" "$S3/kind.sh" ) | grep -qx 'DB_PASS=GEHEIM-DB_PASS-s3'; tz $? "S3: ausdrücklich übergebener Wert kommt beim Kind an"
 grep -q 'set -a; \. "\$SECRETS"' "$RSRC"; t $(( $? != 0 )) "S3: secrets.env wird nirgends mehr mit „set -a“ geladen"
 
+# ---- S1: globale Sperre (flock auf GN_LOCK_FILE, fd 200) – zweiter Lauf wartet bzw. bricht mit 75 ab, Lesebefehle/Ticks nicht
+S1=$T/s1; mkdir -p "$S1"; LOCK=$S1/ghostnode.lock
+{   echo 'set -Eeuo pipefail'
+    echo 'c_err=; c_ok=; c_0=; die() { echo "DIE $*" >&2; exit 1; }'
+    echo "GN_LOCK_FILE=$LOCK"
+    for f in gn_lock_readonly gn_lock_tick gn_lock_info gn_lock; do root_func "$f"; done
+    echo 'GN_LOCK_FD=200'
+    cat <<'EOH'
+CMD=$1; shift; MODE=$1; shift; ARGS=("$@")
+gn_lock
+case "$MODE" in
+    halten) : > "$S1/bereit.$$"; echo "$$" > "$S1/halter.pid"; for _ in $(seq 1 200); do [ -e "$S1/stop" ] && break; sleep 0.05; done ;;
+    reexec) if [ -z "${GN_RE:-}" ]; then GN_RE=1 exec bash "$0" "$CMD" reexec "${ARGS[@]}"; fi
+            echo "NACH-EXEC $$"; : > "$S1/reexec.bereit"; for _ in $(seq 1 200); do [ -e "$S1/stop2" ] && break; sleep 0.05; done ;;
+    kind) bash "$0" "$CMD" fertig "${ARGS[@]}"; echo "KIND-RC $?" ;;
+    fertig) echo "FERTIG $$" ;;
+esac
+EOH
+} > "$S1/h.sh"
+sed -i "s#\$S1#$S1#g" "$S1/h.sh"
+H() { bash "$S1/h.sh" "$@"; }
+warte() { local i; for i in $(seq 1 100); do [ -e "$1" ] && return 0; sleep 0.05; done; return 1; }
+rm -f "$S1"/bereit.* "$S1/stop"; H update halten & HP=$!
+warte "$S1/halter.pid"; tz $? "S1: erster Lauf hält die Sperre"
+[ "$(stat -c %a "$LOCK")" = 600 ]; tz $? "S1: Sperrdatei nur für root (0600)"
+grep -q "^$(cat "$S1/halter.pid") update " "$LOCK"; tz $? "S1: Sperrdatei nennt PID und Befehl"
+s0=$(date +%s); GN_LOCK_WAIT=1 H update fertig > "$S1/o2" 2>&1; rc=$?; s1=$(date +%s)
+is "$rc" "75" "S1: zweiter verändernder Lauf → nach der Wartezeit Code 75"
+has "$S1/o2" "läuft schon (PID $(cat "$S1/halter.pid"): update" "S1: Meldung nennt den laufenden Lauf"
+has "$S1/o2" "warte bis zu 1 s" "S1: Hinweis auf das Warten"
+hasnt "$S1/o2" "FERTIG" "S1: zweiter Lauf hat nichts ausgeführt"
+t $(( s1 - s0 >= 1 && s1 - s0 <= 5 )) "S1: Wartezeit eingehalten ($((s1 - s0)) s)"
+GN_LOCK_WAIT=0 H certs fertig > "$S1/o3" 2>&1; is "$?" "75" "S1: --warten=0 → sofort Code 75"
+for c in "check" "bericht" "crons" "cloud status" "pelican status" "versionen pruefen" "dns pruefen" "backup pruefen" "mail check" "waechter" "waechter pruefen" "logs"; do
+    set -- $c; cmd=$1; shift
+    timeout 5 env GN_LOCK_WAIT=30 bash "$S1/h.sh" "$cmd" fertig "$@" > "$S1/o4" 2>&1; rc=$?
+    { [ "$rc" = 0 ] && grep -q FERTIG "$S1/o4"; }; tz $? "S1: Lesebefehl „$c“ läuft ohne Sperre sofort"
+done
+for c in "avatare auto" "bann auto" "mastodon auto" "pelican grenzen auto" "firewall tick" "sso admin-sync" "speicher waechter" "dns export"; do
+    set -- $c; cmd=$1; shift
+    timeout 5 bash "$S1/h.sh" "$cmd" fertig "$@" > "$S1/o5" 2>&1; rc=$?
+    { [ "$rc" = 0 ] && grep -q "Übersprungen" "$S1/o5" && ! grep -q FERTIG "$S1/o5"; }; tz $? "S1: Hintergrund-Lauf „$c“ wird still übersprungen (Code 0)"
+done
+for c in "update" "install" "backup" "secrets" "migrate" "cloud jetzt" "waechter einrichten" "waechter check add x" "pelican install" "mastodon install"; do
+    set -- $c; cmd=$1; shift
+    GN_LOCK_WAIT=0 bash "$S1/h.sh" "$cmd" fertig "$@" > "$S1/o6" 2>&1; is "$?" "75" "S1: verändernder Befehl „$c“ braucht die Sperre"
+done
+GN_LOCK_WAIT=abc H update fertig > "$S1/o7" 2>&1; t $(( $? != 0 )) "S1: ungültige Wartezeit abgelehnt"; has "$S1/o7" "Sekunden als Zahl" "S1: klare Meldung bei ungültiger Wartezeit"
+# zweiter Lauf wartet und läuft weiter, sobald der erste fertig ist
+( sleep 1; : > "$S1/stop" ) & GN_LOCK_WAIT=20 H update fertig > "$S1/o8" 2>&1; rc=$?
+is "$rc" "0" "S1: wartender Lauf kommt nach dem Ende des ersten dran"; has "$S1/o8" "Sperre frei – weiter." "S1: Meldung beim Weitermachen"; has "$S1/o8" "FERTIG" "S1: wartender Lauf ausgeführt"
+wait "$HP" 2>/dev/null
+# Sperre endet mit dem Prozess (auch bei Abbruch)
+( H update fertig; exit 3 ) > /dev/null 2>&1; GN_LOCK_WAIT=0 H update fertig > "$S1/o9" 2>&1; is "$?" "0" "S1: Sperre nach Ende des Laufs wieder frei"
+# Selbst-Update: exec erbt fd 200 – der neue Prozess wartet nicht auf sich selbst, und die Sperre bleibt durchgehend gehalten
+rm -f "$S1/reexec.bereit" "$S1/stop2"; GN_LOCK_WAIT=3 bash "$S1/h.sh" update reexec > "$S1/o10" 2>&1 & RP=$!
+warte "$S1/reexec.bereit"; tz $? "S1: nach exec (Selbst-Update) weiter ohne Warten/Abbruch"
+has "$S1/o10" "NACH-EXEC $RP" "S1: exec im selben Prozess"
+hasnt "$S1/o10" "warte bis" "S1: kein Warten auf die eigene Sperre"
+GN_LOCK_WAIT=0 H update fertig > "$S1/o11" 2>&1; is "$?" "75" "S1: Sperre bleibt nach exec gehalten"
+: > "$S1/stop2"; wait "$RP"; is "$?" "0" "S1: Lauf nach exec endet normal"
+# Aufruf aus einem gesperrten Lauf (z. B. migrate → install): Kind erbt die Sperre, kein Selbst-Blockieren
+GN_LOCK_WAIT=2 timeout 10 bash "$S1/h.sh" migrate kind > "$S1/o12" 2>&1; is "$?" "0" "S1: verschachtelter Aufruf läuft durch"; has "$S1/o12" "KIND-RC 0" "S1: Kind bekam die Sperre (geerbt)"
+# Verknüpfung als Sperrdatei wird abgelehnt
+mv "$LOCK" "$S1/echt.lock"; ln -s "$S1/echt.lock" "$LOCK"; H update fertig > "$S1/o13" 2>&1; t $(( $? != 0 )) "S1: Sperrdatei als Verknüpfung → Abbruch"; rm -f "$LOCK"
+# Quelltext: Aufruf vor load_conf, --warten=SEK wird aus den Argumenten genommen, Dienste erben fd 200 nicht, Agent wartet statt zu scheitern
+awk '/^gn_lock   # S1/ {a=NR} /^load_conf$/ {b=NR} END {exit !(a && b && a < b)}' "$SCRIPT"; tz $? "S1: Sperre vor load_conf (vor dem ersten verändernden Schritt)"
+awk '/^gn_lock   # S1/ {a=NR} /^case "\$CMD" in waechter\|watchdog\)/ {b=NR} END {exit !(a && b && a < b)}' "$SCRIPT"; tz $? "S1: Sperre auch vor dem Wächter-Ausstieg"
+( set -- update --warten=7 --yes; eval "$(grep -E '^(_gn_a=\(\); for _a in|set -- \$\{_gn_a)' "$SCRIPT")"; ARGS=("$@"); [ "$GN_LOCK_WAIT" = 7 ] && [ "${ARGS[*]}" = "update --yes" ] ); tz $? "S1: --warten=SEK gesetzt und aus den Argumenten entfernt"
+root_func nosd_restart | grep -q '200>&- &'; tz $? "S1: Node-Dienste ohne systemd erben die Sperre nicht"
+root_func svc | grep -q 'service "\$name" "\$act" >/dev/null 2>&1 200>&-'; tz $? "S1: init.d-Dienste erben die Sperre nicht"
+grep -q "'GN_LOCK_WAIT=%d' % max(30, t // 2), '/usr/local/sbin/ghostnode-run'" "$RSRC"; tz $? "S1: Agent-Aufträge warten auf die Sperre (halbe Auftragszeit)"
+grep -q '41 4 \* \* \* root ghostnode-run update bash' "$RSRC"; tz $? "S1: Auto-Update per Cron (wartet mit Standardzeit)"
+# echter Einstieg (nur root auf Debian/Ubuntu): bei gehaltener Sperre Code 75, bevor irgendetwas geladen/angelegt wird
+. /etc/os-release 2>/dev/null || true
+if [ "$(id -u)" = 0 ] && [[ "${ID:-}" =~ ^(debian|ubuntu)$ ]] && command -v flock >/dev/null; then
+    exec 9> "$LOCK"; flock -n 9
+    GN_LOCK_FILE=$LOCK GN_LOCK_WAIT=1 bash "$SCRIPT" update --yes > "$S1/o14" 2>&1; rc=$?
+    exec 9>&-
+    is "$rc" "75" "S1: echter Aufruf „ghostnode update“ bei gehaltener Sperre → Code 75"
+    has "$S1/o14" "ghostnode läuft schon" "S1: echter Aufruf meldet „läuft schon“"
+    GN_LOCK_FILE=$LOCK GN_LOCK_WAIT=1 bash "$SCRIPT" update --warten=abc > "$S1/o15" 2>&1; t $(( $? != 0 )) "S1: echter Aufruf mit --warten=abc abgelehnt"
+fi
+
 echo "kern_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
