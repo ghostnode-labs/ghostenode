@@ -6,17 +6,18 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Terminal: cmd_superuser (Block herauslösen, Umgebung nachbilden)
 BLK=$T/su.sh
-sed -n '/^# >>> gn-superuser (/,/^# <<< gn-superuser$/p' "$SCRIPT" > "$BLK"
+sed -n '/^# >>> gn-superuser (/,/^# <<< gn-superuser$/p' "$RSRC" > "$BLK"
 grep -q '^cmd_superuser() {' "$BLK" && grep -q '^su_py() {' "$BLK"; t $(( $? == 0 )) "Block gn-superuser gefunden"
-is "$(grep -c '^cmd_superuser() {' "$SCRIPT")" "1" "cmd_superuser nur einmal im Script"
+is "$(root_grep -c '^cmd_superuser() {')" "1" "cmd_superuser nur einmal im Script"
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; F=$CONF_DIR/superusers
 run() {   # run ARG… → Ausgabe + „rc=N“; sso_cmd nachgebildet (zählt Abgleiche)
     ( set -Eeuo pipefail
@@ -49,11 +50,11 @@ o=$(run --force -d x.y); case "$o" in *"DIE „x.y“ ist kein Superuser"*) t 1 
 printf 'axb\n' > "$F"; run add a.b-c >/dev/null
 o=$(run -d a.b); case "$o" in *"DIE „a.b“ ist kein Superuser"*) t 1 "" ;; *) t 0 "-d vergleicht genau (kein Muster: a.b ≠ axb) ($o)" ;; esac
 grep -q '^axb$' "$F"; t $(( $? == 0 )) "-d: ähnliche Namen bleiben"
-[ "$(sed -n '/^cmd_superuser() {/,/^}/p' "$SCRIPT" | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "nach jeder Änderung Panel/Mastodon-Abgleich (wie bisher)"
-grep -qF 'superuser [@name|add @name|-d @name [--force]|list]' "$SCRIPT"; t $(( $? == 0 )) "Hilfe nennt add und --force"
+[ "$(root_func cmd_superuser | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "nach jeder Änderung Panel/Mastodon-Abgleich (wie bisher)"
+grep -qF 'superuser [@name|add @name|-d @name [--force]|list]' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt add und --force"
 
 # ---- Agent: superuser_add / superuser_del (Python-Teil mit Testpfaden)
-sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$SCRIPT" | sed '1d;$d' > "$T/agent_body.py"
+sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$RSRC" | sed '1d;$d' > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
 AG=$T/ag; mkdir -p "$AG/req" "$AG/res"
 cat > "$T/agent_su.py" <<'PYT'
@@ -130,7 +131,7 @@ t $(( $? == 0 )) "Agent ohne Schlüssel: Superuser ohne Code (auch superuser_add
 grep -q "^LOGLEAK True$" "$T/agent_su.log"; t $(( $? == 0 )) "Agent: Aufruf über ghostnode-run, Argumente einzeln"
 grep -q "^KEY \['ok', 'abgelehnt', 'abgelehnt', 'ok', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'abgelehnt', 'ok', 'Fehler'\] \['bash /x superuser -d anna', 'bash /x update --yes', 'bash /x backup einstellen --tage=30'\]$" "$T/agent_su.log"
 t $(( $? == 0 )) "Agent mit Schlüssel: Superuser ohne Code; Admin ohne/falscher Code abgelehnt, gültiger Code ok; Superuser-Aufträge auch mit Code abgelehnt $(grep '^KEY' "$T/agent_su.log")"
-grep -q "if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)" "$SCRIPT" && grep -q "ok, why = admin_ok(act, arg, otp)" "$SCRIPT"; t $(( $? == 0 )) "Agent: eigener Abschnitt + Prüfung für normale Admins eingebunden"
+root_grep -q "if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)" && root_grep -q "ok, why = admin_ok(act, arg, otp)"; t $(( $? == 0 )) "Agent: eigener Abschnitt + Prüfung für normale Admins eingebunden"
 
 echo "superuser_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -7,12 +7,13 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 REAL_NGINX=$(command -v nginx || true)
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Blöcke
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
@@ -22,14 +23,14 @@ die() { echo "DIE $*" >> "$OUT"; exit 1; }
 svc() { echo "SVC $*" >> "$OUT"; }
 WANT="web"; want() { [[ " $WANT " == *" $1 "* ]]; }
 DOMAIN=example.org; APP_USER=ghostnode; HAS_SYSTEMD=0; YES=0; NO_TLS=1; c_b=; c_0=; WEB_DIR=$T/web; mkdir -p "$WEB_DIR/tools"; : > "$WEB_DIR/tools/sso-admin.php"
-eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-sso/,/^# <<< gn-sso/p' "$SCRIPT")"
+eval "$(root_func save_kv)"
+eval "$(root_block sso)"
 declare -F sso_cmd pel_admin_sync pel_sso_cmd sso_subs >/dev/null; t $(( $? == 0 )) "gn-sso-Block gefunden"
 # Panel: Konfiguration + nginx-Teil (Pfade in den Wegwerf-Ordner umgebogen)
 PEL_CONF=$CONF_DIR/pelican.conf; PEL_SECRETS=$CONF_DIR/pelican.env; PEL_STATE=$T/state/pelican.json; PEL_DIR=$T/pelican; mkdir -p "$PEL_DIR/public" "$T/state"
-eval "$(sed -n '/^PEL_CONF_VARS=/p; /^PEL_SECRET_VARS=/p; /^pel_installed() {/p; /^pel_load() {/,/^}/p; /^pel_save() {/,/^}/p; /^pel_state() {/,/^}/p' "$SCRIPT" | sed "s#/var/lib/ghostnode#$T/state#g")"
-eval "$(sed -n '/^pel_sso_auto_on() {/,/^pel_nginx() {/p' "$SCRIPT" | sed '$d')"
-eval "$(sed -n '/^pel_nginx() {/,/^}/p' "$SCRIPT" | sed "s#/etc/nginx#$T/nginx#g; s#/etc/letsencrypt#$T/le#g; s#/var/www/letsencrypt#$T/acme#g; s#/proc/net/if_inet6#$T/noipv6#g")"
+eval "$(sed -n '/^PEL_CONF_VARS=/p; /^PEL_SECRET_VARS=/p; /^pel_installed() {/p; /^pel_load() {/,/^}/p; /^pel_save() {/,/^}/p; /^pel_state() {/,/^}/p' "$RSRC" | sed "s#/var/lib/ghostnode#$T/state#g")"
+eval "$(sed -n '/^pel_sso_auto_on() {/,/^pel_nginx() {/p' "$RSRC" | sed '$d')"
+eval "$(root_func pel_nginx | sed "s#/etc/nginx#$T/nginx#g; s#/etc/letsencrypt#$T/le#g; s#/var/www/letsencrypt#$T/acme#g; s#/proc/net/if_inet6#$T/noipv6#g")"
 mkdir -p "$T/nginx/sites-available" "$T/nginx/sites-enabled" "$T/le/live/panel.example.org"; echo x > "$T/le/live/panel.example.org/fullchain.pem"; echo x > "$T/le/live/panel.example.org/privkey.pem"
 NGX_FAIL=0; nginx() { if [ "${1:-}" = -V ]; then echo "nginx version: x configure arguments: --with-http_sub_module"; return 0; fi; [ "$NGX_FAIL" = 0 ]; }
 install() { command install "$@" 2>/dev/null || true; }   # install -o/-g ohne root
@@ -62,18 +63,18 @@ PEL_SSO=0; pel_save; : > "$OUT"; ( pel_sso_cmd an ); grep -q 'DIE .*nicht einger
 PEL_SSO=1; pel_save
 ( pel_sso_cmd quatsch ); grep -q 'DIE Aufruf: ghostnode pelican sso' "$OUT"; t $(( $? == 0 )) "sso mit unbekanntem Wert: Aufruf-Hilfe"
 NGX_FAIL=1; cp "$T/pel-on.conf" "$PF"; PEL_SSO_AUTO=0; ( pel_nginx ); cmp -s "$PF" "$T/pel-on.conf"; t $(( $? == 0 )) "nginx -t schlägt fehl → alter Block bleibt"; NGX_FAIL=0; PEL_SSO_AUTO=1
-grep -q 'PEL_SSO_AUTO=${PEL_SSO_AUTO:-1}' "$SCRIPT"; t $(( $? == 0 )) "Standard nach dem Einrichten: eigene Anmeldung ausgeblendet (PEL_SSO_AUTO=1)"
-sed -n '/^pel_install() {/,/^}/p' "$SCRIPT" | grep -A1 '^    pel_sso$' | grep -q '^    pel_nginx'; t $(( $? == 0 )) "pel_install: nach pel_sso nginx neu (Weiterleitung erst mit eingerichtetem SSO)"
+root_grep -q 'PEL_SSO_AUTO=${PEL_SSO_AUTO:-1}'; t $(( $? == 0 )) "Standard nach dem Einrichten: eigene Anmeldung ausgeblendet (PEL_SSO_AUTO=1)"
+root_func pel_install | grep -A1 '^    pel_sso$' | grep -q '^    pel_nginx'; t $(( $? == 0 )) "pel_install: nach pel_sso nginx neu (Weiterleitung erst mit eingerichtetem SSO)"
 
 # ---- Mastodon: Skript auf der Anmeldeseite nur mit SSO + Automatik
-eval "$(sed -n '/^MSTDN_VERSION=/p; /^MSTDN_IMAGE=/p; /^MSTDN_STREAMING_IMAGE=/p; /^MSTDN_PG_IMAGE=/p; /^MSTDN_KV_IMAGE=/p; /^rand() {/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mastodon/,/^# <<< gn-mastodon/p' "$SCRIPT")"
+eval "$(sed -n '/^MSTDN_VERSION=/p; /^MSTDN_IMAGE=/p; /^MSTDN_STREAMING_IMAGE=/p; /^MSTDN_PG_IMAGE=/p; /^MSTDN_KV_IMAGE=/p; /^rand() {/p' "$RSRC")"
+eval "$(root_block mastodon)"
 MSTDN_CONF=$CONF_DIR/mastodon.conf; MSTDN_ENV=$CONF_DIR/mastodon.env; MSTDN_STATE=$T/state/mastodon.json; MSTDN_LOG=$T/mastodon.log
 MSTDN_NGINX_DIR=$T/mnginx; mkdir -p "$MSTDN_NGINX_DIR/sites-available" "$MSTDN_NGINX_DIR/sites-enabled"
 MF=$MSTDN_NGINX_DIR/sites-available/ghostnode-mastodon.conf
 DC_LOG=$T/dc.log; : > "$DC_LOG"
 mstdn_dc() { echo "DC $*" >> "$DC_LOG"; return 0; }
-eval "$(sed -n '/^mstdn_nginx() {/,/^}/p' "$SCRIPT" | sed "s#/etc/letsencrypt#$T/le#g; s#/var/www/letsencrypt#$T/acme#g")"
+eval "$(root_func mstdn_nginx | sed "s#/etc/letsencrypt#$T/le#g; s#/var/www/letsencrypt#$T/acme#g")"
 mkdir -p "$T/le/live/social.example.org"; echo x > "$T/le/live/social.example.org/fullchain.pem"; echo x > "$T/le/live/social.example.org/privkey.pem"
 mstdn_load; MSTDN_HOST=social.example.org; MSTDN_SSO=0; mstdn_save
 N=$(mstdn_nginx_conf 1); ! grep -q 'ghostnode-sso\|sub_filter' <<<"$N"; t $(( $? == 0 )) "Mastodon ohne SSO: kein Anmelde-Skript"
@@ -91,7 +92,7 @@ N0=$(mstdn_nginx_conf 0); ! grep -q 'sub_filter' <<<"$N0"; t $(( $? == 0 )) "Mas
 nginx() { if [ "${1:-}" = -V ]; then echo "nginx version: x configure arguments: --with-http_ssl_module"; return 0; fi; return 0; }
 N=$(mstdn_nginx_conf 1); ! grep -q 'sub_filter' <<<"$N"; t $(( $? == 0 )) "nginx ohne Modul „sub“: kein sub_filter (Konfiguration bleibt gültig)"
 nginx() { if [ "${1:-}" = -V ]; then echo "nginx version: x configure arguments: --with-http_sub_module"; return 0; fi; [ "$NGX_FAIL" = 0 ]; }
-grep -q "OMNIAUTH_ONLY false" <<<"$(sed -n '/^mstdn_sso() {/,/^}/p' "$SCRIPT")"; t $(( $? == 0 )) "Mastodon: OMNIAUTH_ONLY bleibt false (Passwort-Anmeldung des Owner-Kontos bleibt möglich)"
+grep -q "OMNIAUTH_ONLY false" <<<"$(root_func mstdn_sso)"; t $(( $? == 0 )) "Mastodon: OMNIAUTH_ONLY bleibt false (Passwort-Anmeldung des Owner-Kontos bleibt möglich)"
 : > "$OUT"; ( mstdn_sso_cmd aus ); ! grep -q sub_filter "$MF" && grep -q "MSTDN_SSO_AUTO='0'" "$MSTDN_CONF" && grep -q '"sso_auto":false' "$MSTDN_STATE"; t $(( $? == 0 )) "ghostnode mastodon sso aus: Anmeldeseite normal, Zustand + Status"
 ( mstdn_sso_cmd an ); cp "$MF" "$T/m1"; ( mstdn_sso_cmd an ); cmp -s "$MF" "$T/m1" && grep -q sub_filter "$MF" && grep -q '"sso_auto":true' "$MSTDN_STATE"; t $(( $? == 0 )) "ghostnode mastodon sso an: idempotent"
 
@@ -135,7 +136,7 @@ cp "$CONF_DIR/sso-admin-pelican.json" "$T/st.bak"; MOCK_PEL='kaputt'; : > "$OUT"
 is "$rc" 1 "Panel antwortet nicht → Fehler"; cmp -s "$CONF_DIR/sso-admin-pelican.json" "$T/st.bak"; t $(( $? == 0 )) "Fehler: Zustand bleibt unverändert"
 PEL_SSO=0; pel_save; : > "$T/boot.args"; pel_admin_sync; [ ! -s "$T/boot.args" ]; t $(( $? == 0 )) "ohne SSO im Panel: kein Abgleich"; PEL_SSO=1; pel_save
 # PHP-Teil im Panel: Regeln (Text) – nur Konten mit Verknüpfung „ghostnode“, nie die letzte Root-Admin-Rolle, nur Eigenes entziehen
-P=$(sed -n "/^PEL_ADMIN_SYNC_PHP='/,/PHP_EOL;'\$/p" "$SCRIPT")
+P=$(sed -n "/^PEL_ADMIN_SYNC_PHP='/,/PHP_EOL;'\$/p" "$RSRC")
 grep -q 'whereJsonContains("oauth->ghostnode", $sub)' <<<"$P" && grep -q 'isLastRootAdmin()' <<<"$P" && grep -q 'Role::getRootAdmin()' <<<"$P" && ! grep -q "'" <<<"$(sed '1s/^PEL_ADMIN_SYNC_PHP=.//; $s/.$//' <<<"$P")"
 t $(( $? == 0 )) "Panel-PHP: Root Admin nur für mit „ghostnode“ verknüpfte Konten, letzte Root-Admin-Rolle bleibt, keine ' im Code"
 grep -q 'if ($u->isRootAdmin()) { if (in_array((int)$u->id, $prev, true)) $managed\[\] = (int)$u->id;' <<<"$P"; t $(( $? == 0 )) "Panel-PHP: wer schon Admin war (z. B. lokales admin), wird nie übernommen/entzogen"
@@ -154,11 +155,11 @@ grep -qx 'GN_SUBS=5' "$T/rails.args" && grep -qx 'GN_PREV={}' "$T/rails.args" &&
 grep -q '"managed":{"3":0}' "$CONF_DIR/sso-admin-mastodon.json" && grep -q '"admin_subs":\["5"\]' "$MSTDN_STATE"; t $(( $? == 0 )) "Mastodon: Zustand + Status für die Karte"
 MOCK_RB='GNSYNC-FEHLER=keine Rolle Admin'; cp "$CONF_DIR/sso-admin-mastodon.json" "$T/m.bak"; mstdn_admin_sync; rc=$?
 is "$rc" 1 "Mastodon ohne Rolle Admin → Fehler"; cmp -s "$CONF_DIR/sso-admin-mastodon.json" "$T/m.bak"; t $(( $? == 0 )) "Mastodon-Fehler: Zustand unverändert"
-R=$(sed -n "/^MSTDN_ADMIN_SYNC_RB='/,/^puts \"GNSYNC=\"/p" "$SCRIPT")
+R=$(sed -n "/^MSTDN_ADMIN_SYNC_RB='/,/^puts \"GNSYNC=\"/p" "$RSRC")
 grep -q 'Identity.find_by(provider: "openid_connect", uid: sub)' <<<"$R" && grep -q 'if u.role.position > admin.position then admins << sub; next end' <<<"$R" && grep -q 'next if u.nil? || u.role_id != admin.id' <<<"$R"
 t $(( $? == 0 )) "Mastodon-Ruby: nur verknüpfte Konten, Owner/höhere Rolle nie angefasst, entzogen nur bei Rolle Admin (alte Rolle zurück)"
 if command -v ruby >/dev/null; then printf '%s\n' "$(sed "1s/^MSTDN_ADMIN_SYNC_RB='//; \$s/'\$//" <<<"$R")" > "$T/s.rb"; ruby -c "$T/s.rb" >/dev/null 2>&1; t $(( $? == 0 )) "Mastodon-Ruby: Syntax (ruby -c)"
-    L=$(sed -n "/^MSTDN_LINK_RB='/,/GNLINK=ok\" end'\$/p" "$SCRIPT"); printf '%s\n' "$(sed "1s/^MSTDN_LINK_RB='//; \$s/'\$//" <<<"$L")" > "$T/l.rb"; ruby -c "$T/l.rb" >/dev/null 2>&1; t $(( $? == 0 )) "Verknüpfen-Ruby: Syntax (ruby -c)"; fi
+    L=$(sed -n "/^MSTDN_LINK_RB='/,/GNLINK=ok\" end'\$/p" "$RSRC"); printf '%s\n' "$(sed "1s/^MSTDN_LINK_RB='//; \$s/'\$//" <<<"$L")" > "$T/l.rb"; ruby -c "$T/l.rb" >/dev/null 2>&1; t $(( $? == 0 )) "Verknüpfen-Ruby: Syntax (ruby -c)"; fi
 
 # ---- Mastodon: eigenes Konto verknüpfen (E-Mail-Abgleich)
 MOCK_USER='{"sub":"5","username":"anna","email":"anna@example.org"}'
@@ -172,16 +173,16 @@ MOCK_MAIL=gleich; : > "$OUT"; MOCK_LINK=GNLINK=taken; ( mstdn_admin_sync() { :; 
 unset MOCK_LINK
 
 # ---- ghostnode sso admin-sync / superuser lösen den Abgleich aus
-SD=$(sed -n '/^sso_cmd() {/,/^}/p' "$SCRIPT"); grep -q 'flock -n 9' <<<"$SD" && grep -q 'pel_admin_sync || rc=1' <<<"$SD" && grep -q 'mstdn_admin_sync || rc=1' <<<"$SD"; t $(( $? == 0 )) "ghostnode sso admin-sync: Panel + Mastodon, ein Lauf zur Zeit"
-[ "$(sed -n '/^cmd_superuser() {/,/^}/p' "$SCRIPT" | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "ghostnode superuser @name / -d @name: Abgleich gleich danach"
-grep -q '    sso) sso_cmd ;;' "$SCRIPT" && grep -q '\[ "\$CMD" = sso \] && continue' "$SCRIPT"; t $(( $? == 0 )) "Befehl „ghostnode sso“ eingehängt"
-grep -q 'pel_admin_sync || true' <<<"$(sed -n '/^pel_install() {/,/^}/p' "$SCRIPT")"; t $(( $? == 0 )) "ghostnode pelican update: Abgleich"
-grep -q 'mstdn_admin_sync || true' <<<"$(sed -n '/^mstdn_install() {/,/^}/p' "$SCRIPT")"; t $(( $? == 0 )) "ghostnode mastodon update: Abgleich"
+SD=$(root_func sso_cmd); grep -q 'flock -n 9' <<<"$SD" && grep -q 'pel_admin_sync || rc=1' <<<"$SD" && grep -q 'mstdn_admin_sync || rc=1' <<<"$SD"; t $(( $? == 0 )) "ghostnode sso admin-sync: Panel + Mastodon, ein Lauf zur Zeit"
+[ "$(root_func cmd_superuser | grep -c 'ARGS=(admin-sync); sso_cmd || true')" = 2 ]; t $(( $? == 0 )) "ghostnode superuser @name / -d @name: Abgleich gleich danach"
+grep -q '    sso) sso_cmd ;;' "$RSRC" && grep -q '\[ "\$CMD" = sso \] && continue' "$RSRC"; t $(( $? == 0 )) "Befehl „ghostnode sso“ eingehängt"
+grep -q 'pel_admin_sync || true' <<<"$(root_func pel_install)"; t $(( $? == 0 )) "ghostnode pelican update: Abgleich"
+grep -q 'mstdn_admin_sync || true' <<<"$(root_func mstdn_install)"; t $(( $? == 0 )) "ghostnode mastodon update: Abgleich"
 
 # ---- Agent: Aufträge + 10-Minuten-Abgleich
 AG=$T/agent.py
-sed -n "/^def special_action(act, arg):/,/^    return None/p" "$SCRIPT" > "$T/sa.py"
-sed -n "/^SSO_SYNC_EVERY = /,/^    return True/p" "$SCRIPT" > "$T/tick.py"
+sed -n "/^def special_action(act, arg):/,/^    return None/p" "$RSRC" > "$T/sa.py"
+sed -n "/^SSO_SYNC_EVERY = /,/^    return True/p" "$RSRC" > "$T/tick.py"
 python3 -I - "$T" <<'PY' > "$T/agent.log" 2>&1
 import sys, os, re, time, subprocess
 T = sys.argv[1]
@@ -209,7 +210,7 @@ grep -q "^an \['bash', '/opt/x/ghostnode-root.sh', 'pelican', 'sso', 'aus'\]" "$
 grep -q "^aus \['bash', '/opt/x/ghostnode-root.sh', 'mastodon', 'sso', 'an'\]" "$T/agent.log"; t $(( $? == 0 )) "Agent: mstdn_local_login aus → ghostnode mastodon sso an"
 grep -q "^bad sh sh" "$T/agent.log"; t $(( $? == 0 )) "Agent: Argument außer an|aus abgelehnt"
 grep -q "^none False" "$T/agent.log" && grep -q "^first True soon False later True \['bash', '/opt/x/ghostnode-root.sh', 'sso', 'admin-sync'\]" "$T/agent.log"; t $(( $? == 0 )) "Agent: Abgleich alle 10 Minuten (nur mit Panel/Mastodon), im Hintergrund"
-grep -q "ok, why = superuser_ok(by)" "$SCRIPT" && grep -q "if act in ('pel_local_login', 'mstdn_local_login'):" "$SCRIPT"; t $(( $? == 0 )) "Agent: neue Aufträge laufen durch die Superuser-Prüfung wie alle anderen"
+root_grep -q "ok, why = superuser_ok(by)" && root_grep -q "if act in ('pel_local_login', 'mstdn_local_login'):"; t $(( $? == 0 )) "Agent: neue Aufträge laufen durch die Superuser-Prüfung wie alle anderen"
 [[ "mstdn_local_login" =~ ^[a-z_]{2,20}$ ]]; t $(( $? == 0 )) "Agent: Auftragsnamen passen ins Muster [a-z_]{2,20}"
 
 [ -n "$REAL_NGINX" ] && echo "  (nginx -t geprüft: $(grep -c "NGXRAN 0" "$T/ngxran" 2>/dev/null || echo 0) Blöcke)"

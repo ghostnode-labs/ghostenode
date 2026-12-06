@@ -9,12 +9,13 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=${KEEP_T:-$(mktemp -d)}; [ -n "${KEEP_T:-}" ] || trap 'pkill -f "knotd -c $T/" 2>/dev/null; rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 has() { grep -qE -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 REAL_KZ=$(command -v kzonecheck || true); REAL_KNOTC=$(command -v knotc || true); REAL_KNOTD=$(command -v knotd || true); REAL_KDIG=$(command -v kdig || true)
 
 # ---- Umgebung + Block (alles unter $T statt /etc, /var/lib)
@@ -73,7 +74,7 @@ DNS_EXT_KEY=$T/knot/ghostnode-tsig-extern.conf; DNS_EXT_EXPORT=$T/root/dns-exter
 KNOT_CONF=$T/knot/knot.conf; KNOT_DB=$T/knotdb; KNOT_ZDIR=$T/knotdb/zones; KNOT_RUN=$T/run; KNOT_USER=$(id -un)
 mkdir -p "$T/knot" "$T/root" "$DNS_UPLOAD_DIR"
 printf '# Original aus dem Paket\nserver:\n    rundir: "/run/knot"\n' > "$KNOT_CONF"
-eval "$(sed -n '/^# >>> gn-dns/,/^# <<< gn-dns/p' "$SCRIPT")"
+eval "$(root_block dns)"
 declare -F cmd_dns dns_install dns_commit dns_takeover dns_check dns_secondary_setup dns_export >/dev/null; t $(( $? == 0 )) "gn-dns-Block gefunden"
 DOMAIN=gn.example; HR_HOST=hr.gn.example; BOT_HOST=discord.gn.example; TURN_HOST=turn.gn.example; VOICE_HOST=voice.gn.example
 dns_ip6_public() { echo 2001:db8::10; }
@@ -122,7 +123,7 @@ has "$T/hook.sh" "${KNOT_DB#/}/keys" && has "$T/hook.sh" "${DNS_KEY#/}"; t $(( $
 # ---- domain add (Vorlage ghostnode) + Mailcow-Einträge über den vorhandenen Helfer
 mcow_installed() { return 0; }; mcow_site_ok() { return 0; }; mcow_load() { MCOW_HOST=mail.gn.example; }
 mcow_site() { case "$*" in "domain list") printf 'gn.example ghostnode an 3\nanders.example zusatz an 0\n' ;; "domain add gn.example") printf 'domain=gn.example\ncreated=0\ndkim_created=0\nselector=dkim\ndkim_txt=v=DKIM1;k=rsa;t=s;s=email;p=MIIBIjANPLATZHALTER%s\n' "$(printf 'Q%.0s' {1..300})" ;; esac; }
-eval "$(sed -n '/^mcow_dns_records() {/,/^}/p' "$SCRIPT")"
+eval "$(root_func mcow_dns_records)"
 : > "$OUT"; run domain add gn.example; is "$?" "0" "domain add läuft durch $(grep DIE "$OUT")"
 Z=$KNOT_ZDIR/gn.example.zone; R=$DNS_DIR/zonen/gn.example.rr
 has "$Z" "^@	3600	IN	SOA	ns1\.gn\.example\. hostmaster\.gn\.example\. $(date +%Y%m%d)01 " && has "$Z" '^@	3600	IN	NS	ns1\.gn\.example\.$' && has "$Z" '^@	3600	IN	NS	ns2\.gn\.example\.$'
@@ -240,7 +241,7 @@ has "$PV" '^mail	3600	A' || grep -q '^abgedeckt=.*mail' "$DNS_DIR/vorschau/$D.me
 has "$PV" '^gn2026\._domainkey	3600	TXT	v=DKIM1; k=rsa; p=SERVERWERT$' && ! has "$PV" 'ALTERDNSWERT'; t $(( $? == 0 )) "DKIM vom Server statt aus dem DNS"
 ! has "$PV" '	NS	' && ! has "$PV" 'SOA'; t $(( $? == 0 )) "NS/SOA nicht übernommen (werden ersetzt)"
 grep -q 'STAND' "$T/screen.txt" && grep -q 'neu  *atm9' "$T/screen.txt"; t $(( $? == 0 )) "Vorschau-Tabelle mit Stand"
-! grep -q "$IPX" "$SCRIPT"; t $(( $? == 0 )) "keine Werte fest im Script"
+! root_grep -q "$IPX"; t $(( $? == 0 )) "keine Werte fest im Script"
 : > "$OUT"; ARGS=(uebernehmen $D --aus-vorschau --aktivieren); ( set -E; trap 'echo "ERRTRAP $LINENO: $BASH_COMMAND" >&2' ERR; cmd_dns ) > "$T/screen.txt" 2>&1; is "$?" "0" "Vorschau aktivieren $(grep DIE "$OUT")"
 ! grep -q 'ERRTRAP' "$T/screen.txt"; t $(( $? == 0 )) "aktivieren: keine Fehlermeldung des Fehler-Fängers $(grep -m1 ERRTRAP "$T/screen.txt")"
 dns_has_zone $D && has "$KNOT_ZDIR/$D.zone" '^_minecraft\._tcp\.atm9	3600	IN	SRV	0 5 25566 @$' && has "$KNOT_ZDIR/$D.zone" '^@	3600	IN	NS	ns1\.gn\.example\.$'; t $(( $? == 0 )) "aktiviert: Zone mit ns1/ns2"
@@ -412,7 +413,7 @@ dns_backup_hook_text > "$T/hook.sh"; has "$T/hook.sh" "${XK#/}" && has "$T/hook.
 ls "$DNS_DIR/sicherung/extern.list."* >/dev/null 2>&1; t $(( $? == 0 )) "alte Fassung der Liste gesichert"
 
 # ---- Agent (Zentrale → Aufträge): dns_* nur in streng geprüfter Form, Argumente einzeln, nie über eine Shell
-sed -n "/^# ---- 🌐 DNS (eigene Nameserver/,/^# ---- Ende DNS/p" "$SCRIPT" > "$T/agent_dns.py"
+sed -n "/^# ---- 🌐 DNS (eigene Nameserver/,/^# ---- Ende DNS/p" "$RSRC" > "$T/agent_dns.py"
 python3 - "$T/agent_dns.py" > "$T/agent.txt" 2>&1 <<'PY2'
 import re, os, sys, json, time, subprocess
 S = '/nonexistent'; ROOT_SCRIPT = '/opt/gn/server/ghostnode-root.sh'
@@ -449,9 +450,9 @@ t $(( $? == 0 )) "Agent: DNSSEC aus, Import, Übernahme, Ändern"
 has "$T/agent.txt" '^GOOD dns_ext_add \[.*"dns", "sekundaer", "extern", "add", "--ip=192.0.2.53,2001:db8::53", "--transfer-ip=192.0.2.54", "--tsig", "--", "ns1.hoster.example"\]$' \
   && has "$T/agent.txt" '^GOOD dns_ext_add \[.*"add", "--ip=198.51.100.53", "--ohne-tsig", "--", "ns2.hoster.example"\]$' && has "$T/agent.txt" '^GOOD dns_ext_del \[.*"extern", "entfernen", "--", "ns1.hoster.example"\]$'
 t $(( $? == 0 )) "Agent: externe Nameserver als einzelne Argumente (Name nach „--“)"
-sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$SCRIPT" | grep -q "'dns_ext_add', 'dns_ext_del'"; t $(( $? == 0 )) "Agent: dns_ext_add/dns_ext_del nur für Superuser (mit Geräte-Freigabe, falls eingerichtet)"
+sed -n '/^SUPERUSER_ONLY = {/,/}/p' "$RSRC" | grep -q "'dns_ext_add', 'dns_ext_del'"; t $(( $? == 0 )) "Agent: dns_ext_add/dns_ext_del nur für Superuser (mit Geräte-Freigabe, falls eingerichtet)"
 has "$T/agent.txt" '^BADALL True \[\]$' && has "$T/agent.txt" '^OTHER True$'; t $(( $? == 0 )) "Agent: ungültige/eingeschleuste DNS-Aufträge abgelehnt, andere Aufträge unberührt"
-grep -q "special = dns_action(act, arg) or special_action(act, arg)" "$SCRIPT" && grep -q "out\['dns'\] = dn" "$SCRIPT" && grep -q "try: dns_tick()" "$SCRIPT"; t $(( $? == 0 )) "Agent: Aufträge, Status (dns.json) und Export alle 10 Minuten eingehängt"
+root_grep -q "special = dns_action(act, arg) or special_action(act, arg)" && root_grep -q "out\['dns'\] = dn" && root_grep -q "try: dns_tick()"; t $(( $? == 0 )) "Agent: Aufträge, Status (dns.json) und Export alle 10 Minuten eingehängt"
 
 cp -p "$DNS_CONF" "$T/dns.conf.vor-ns2"   # Stand sichern – die ns2-Tests arbeiten als Primär und stellen ihn danach wieder her
 # ---- Zweitserver ns2: „vorbereiten“ (fertiger Aufruf, nur öffentlicher Schlüssel) und „verbinden root@IP“ übernimmt die IP
@@ -496,15 +497,15 @@ t $(( $? == 0 )) "remove: Knot aus, Zonen + Schlüssel bleiben (plus Kopie)"
 is "$(stat -c %a "$(ls "$DNS_DIR"/entfernt-*.tar.gz | head -1)")" "600" "Kopie beim Entfernen 0600"
 
 # ---- Hauptskript: Befehl, Parser, Update, Vervollständigung, Firewall, Hilfe
-grep -q '^    dns|nameserver) cmd_dns ;;' "$SCRIPT" && grep -q 'case "$CMD" in dns|nameserver) continue ;; esac' "$SCRIPT" && grep -q 'if dns_installed; then ( dns_update ) || warn' "$SCRIPT" \
-  && grep -q 'mastodon login dns usedb' "$SCRIPT" && grep -q '"53 DNS (Knot)"' "$SCRIPT" && grep -q "ufw allow 53 comment 'DNS (Knot)'" "$SCRIPT" && grep -q '^  dns \[status|install' "$SCRIPT"
+grep -q '^    dns|nameserver) cmd_dns ;;' "$RSRC" && grep -q 'case "$CMD" in dns|nameserver) continue ;; esac' "$RSRC" && grep -q 'if dns_installed; then ( dns_update ) || warn' "$RSRC" \
+  && root_grep -q 'mastodon login dns usedb' && root_grep -q '"53 DNS (Knot)"' && root_grep -q "ufw allow 53 comment 'DNS (Knot)'" && grep -q '^  dns \[status|install' "$RSRC"
 t $(( $? == 0 )) "Hauptskript: Befehl, Parser, Update, Vervollständigung, Firewall (geschützter Port), Hilfe"
-grep -q 'compgen -W "vorbereiten kopplung verbinden einrichten zonen-sync extern"' "$SCRIPT" && grep -q 'compgen -W "add entfernen liste"' "$SCRIPT" && grep -q 'compgen -W "--ip= --transfer-ip= --tsig --ohne-tsig"' "$SCRIPT" \
-  && grep -q 'Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“' "$SCRIPT"
+root_grep -q 'compgen -W "vorbereiten kopplung verbinden einrichten zonen-sync extern"' && root_grep -q 'compgen -W "add entfernen liste"' && root_grep -q 'compgen -W "--ip= --transfer-ip= --tsig --ohne-tsig"' \
+  && root_grep -q 'Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“'
 t $(( $? == 0 )) "Vervollständigung + Hilfe: sekundaer extern add|entfernen|liste"
-[ "$(grep -c 'dns_ext_secret' "$SCRIPT")" = 3 ]; t $(( $? == 0 )) "Schlüssel für externe Nameserver wird nur in dns_ext_export (Datei 0600) gelesen"
-[ "$(grep -c 'dns_key_secret' "$SCRIPT")" = 2 ] && grep -q '^    printf "DNS_TSIG_SECRET=.%s.\\n" "$(dns_key_secret)"$' "$SCRIPT"; t $(( $? == 0 )) "Schlüssel wird nur in dns_pair_text (Datei/ssh-stdin) gelesen"
-grep -q 'mcow_dns_records "$d" "$sel" "$txt"' "$SCRIPT"; t $(( $? == 0 )) "Mailcow-Einträge aus einer Quelle (mcow_dns_records)"
+[ "$(root_grep -c 'dns_ext_secret')" = 3 ]; t $(( $? == 0 )) "Schlüssel für externe Nameserver wird nur in dns_ext_export (Datei 0600) gelesen"
+[ "$(root_grep -c 'dns_key_secret')" = 2 ] && grep -q '^    printf "DNS_TSIG_SECRET=.%s.\\n" "$(dns_key_secret)"$' "$RSRC"; t $(( $? == 0 )) "Schlüssel wird nur in dns_pair_text (Datei/ssh-stdin) gelesen"
+root_grep -q 'mcow_dns_records "$d" "$sel" "$txt"'; t $(( $? == 0 )) "Mailcow-Einträge aus einer Quelle (mcow_dns_records)"
 
 # ---- Echte Knot-Server (nur wenn installiert): Primär + Sekundär auf 127.0.0.1, AXFR nur mit TSIG, Rekursion aus
 if [ -n "$REAL_KNOTD" ] && [ -n "$REAL_KDIG" ] && [ "$(id -u)" = 0 ]; then

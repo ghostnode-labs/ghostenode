@@ -7,11 +7,12 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=${KEEP_T:-$(mktemp -d)}; [ -n "${KEEP_T:-}" ] || trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 has() { grep -qE -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 command -v script >/dev/null || { echo "zugang_root_test: übersprungen (script fehlt)"; exit 0; }
 
 # Laufumgebung: Block + echte ssh_key_only_session aus dem Skript, sshd/logger/id als Platzhalter
@@ -43,8 +44,8 @@ id() { if [ "\${1:-}" = -u ]; then echo "\${MOCK_UID:-0}"; else command id "\$@"
 DB_ENGINE=mariadb; DB_NAME=ghostnode; DB_USER=ghostnode; DB_PASS=WebDbGeheim456; MUMBLE_SUPW=MumbleGeheim789; VOICE_HOST=voice.example.org; DOMAIN=example.org
 ZUG_DBR_STATE=$T/etc/db-notroot.until; ZUG_DBR_UNIT_DIR=$T/units; rand() { head -c 300 /dev/urandom | LC_ALL=C tr -dc A-Za-z0-9 | head -c "\${1:-32}"; }
 MCOW_ADMIN_FILE=$T/etc/mailcow-admin.txt; MSTDN_ADMIN_FILE=$T/etc/none; PEL_ADMIN_FILE=$T/etc/none; CRED=$T/etc/zugaenge.txt; SYL_SECRETS=$T/etc/none; SYL_CONF=$T/etc/none
-eval "\$(sed -n '/^ssh_key_only_session() {/,/^}/p' "$SCRIPT")"
-eval "\$(sed -n '/^# >>> gn-zugang/,/^# <<< gn-zugang/p' "$SCRIPT")"
+eval "\$(sed -n '/^ssh_key_only_session() {/,/^}/p' "$RSRC")"
+eval "\$(sed -n '/^# >>> gn-zugang/,/^# <<< gn-zugang/p' "$RSRC")"
 ARGS=("\$@"); cmd_zugang
 EOF
 run() { local out=$1 arg=$2; shift 2; script -qec "env $* bash $T/run.sh $arg" /dev/null > "$out" 2>&1 < /dev/null; }
@@ -102,11 +103,11 @@ t $(( $? == 0 )) "Timer: Sitzungen beendet, Benutzer gelöscht, Timer + Zustand 
 echo $(( $(date +%s) - 5 )) > "$T/etc/db-notroot.until"; : > "$T/mysql.log"
 run "$T/l3.txt" "" SSH_CONNECTION=203.0.113.9
 grep -qF "DROP USER IF EXISTS 'gn_notroot'" "$T/mysql.log" && [ ! -e "$T/etc/db-notroot.until" ]; t $(( $? == 0 )) "abgelaufen ohne Timer → beim nächsten Aufruf gelöscht"
-grep -qF '( zug_dbr_cleanup ) || true' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update räumt abgelaufenen Datenbank-Root auf"
+grep -qF '( zug_dbr_cleanup ) || true' "$RSRC"; t $(( $? == 0 )) "ghostnode update räumt abgelaufenen Datenbank-Root auf"
 
 # Hauptskript: Befehl, Parser, Vervollständigung; sylvan zugang nutzt dieselbe Sperre
-grep -q 'zugang|zugaenge|notzugang) \[ -f "$CONF" \]' "$SCRIPT" && grep -q 'sylvan|sylvanclub|woltlab|forum|zugang|zugaenge|notzugang) continue' "$SCRIPT" && grep -q 'fdroid sylvan zugang install cli' "$SCRIPT"
+grep -q 'zugang|zugaenge|notzugang) \[ -f "$CONF" \]' "$RSRC" && grep -q 'sylvan|sylvanclub|woltlab|forum|zugang|zugaenge|notzugang) continue' "$RSRC" && root_grep -q 'fdroid sylvan zugang install cli'
 t $(( $? == 0 )) "Hauptskript: Befehl, Parser, Vervollständigung"
-grep -A2 '^syl_zugang()' "$SCRIPT" | grep -q 'zug_gate'; t $(( $? == 0 )) "ghostnode sylvan zugang nutzt dieselbe SSH-Sperre"
+root_grep -A2 '^syl_zugang()' | grep -q 'zug_gate'; t $(( $? == 0 )) "ghostnode sylvan zugang nutzt dieselbe SSH-Sperre"
 
 echo; [ "$FAILN" = 0 ] && echo "zugang_root_test: $PASS ok, 0 Fehler" || { echo "zugang_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

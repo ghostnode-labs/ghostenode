@@ -10,21 +10,22 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; if [ -n "${GN_TEST_DEBUG:-}" ]; then tail -n 8 "$OUT" | sed 's/^/     out: /'; fi; fi; }
 has() { grep -qF -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Block
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR" "$T/state" "$T/tmp" "$T/fx" "$T/tags"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
 die() { echo "DIE $*" >> "$OUT"; exit 1; }
-eval "$(sed -n '/^PEL_PANEL_VERSION=/,/^RCLONE_SHA256_ARM64=/p' "$SCRIPT")"
-eval "$(sed -n '/^PMA_VERSION=/,/^PMA_KEYRING_URL=/p' "$SCRIPT")"
-eval "$(sed -n '/^RC_VERSION=/,/^RC_KEY_URL2=/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-versionen/,/^# <<< gn-versionen/p' "$SCRIPT")"
+eval "$(sed -n '/^PEL_PANEL_VERSION=/,/^RCLONE_SHA256_ARM64=/p' "$RSRC")"
+eval "$(sed -n '/^PMA_VERSION=/,/^PMA_KEYRING_URL=/p' "$RSRC")"
+eval "$(sed -n '/^RC_VERSION=/,/^RC_KEY_URL2=/p' "$RSRC")"
+eval "$(root_block versionen)"
 declare -F ver_overrides_load ver_overrides_write ver_scan ver_check ver_resolve ver_update_cmd ver_update_one cmd_versionen ver_events ver_table >/dev/null; t $(( $? == 0 )) "gn-versionen-Block gefunden"
 VER_STATE=$T/state; VER_TMP=$T/tmp; VER_BACKUP_BIN=$T/backup-bin; printf '#!/bin/sh\nexit 0\n' > "$VER_BACKUP_BIN"; chmod +x "$VER_BACKUP_BIN"
 VER_OWNER_UID=$(id -u)
@@ -119,8 +120,8 @@ wr "MSTDN_VERSION='v4.7.8'" "MSTDN_DIGEST='sha256:$H64'" "MSTDN_STREAMING_DIGEST
 chmod 600 "$VER_FILE"; mv "$VER_FILE" "$T/echt.env"; ln -s "$T/echt.env" "$VER_FILE"
 ( ver_overrides_load 2>/dev/null; [ "$MSTDN_VERSION" = "$MV0" ] ); t $(( $? == 0 )) "versions.env als symbolischer Link → ignoriert"
 rm -f "$VER_FILE" "$T/echt.env"
-grep -qE '^\s*(\.|source) .*VER_FILE' "$SCRIPT"; t $(( $? != 0 )) "versions.env wird im Script nirgends mit . oder source geladen"
-grep -q '^ver_overrides_load   #' "$SCRIPT" && [ "$(grep -n '^ver_overrides_load   #' "$SCRIPT" | cut -d: -f1)" -lt "$(grep -n '^case "\$CMD" in$' "$SCRIPT" | tail -1 | cut -d: -f1)" ]; t $(( $? == 0 )) "Festlegungen werden vor den Befehlen geladen (gilt auch für ghostnode update)"
+grep -qE '^\s*(\.|source) .*VER_FILE' "$RSRC"; t $(( $? != 0 )) "versions.env wird im Script nirgends mit . oder source geladen"
+root_grep -q '^ver_overrides_load   #' && [ "$(root_grep -n '^ver_overrides_load   #' | cut -d: -f1)" -lt "$(root_grep -n '^case "\$CMD" in$' | tail -1 | cut -d: -f1)" ]; t $(( $? == 0 )) "Festlegungen werden vor den Befehlen geladen (gilt auch für ghostnode update)"
 
 # ---- 2. Neueste Version im richtigen Kanal
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
@@ -169,7 +170,7 @@ run_upd() { ( ver_overrides_load 2>/dev/null; ver_update_cmd "$@" ) >> "$OUT"; }
 reset_run; touch "$T/no-tty"; run_upd mastodon 1 <<<"ja"; rc=$?
 t $(( rc != 0 )) "update ohne Terminal (Agent/Cron/umgeleitet) → abgelehnt"
 has "$OUT" "nur im Terminal" && [ ! -e "$VER_FILE" ] && ! grep -q run_backup "$LOG"; t $(( $? == 0 )) "… nichts geändert, kein Backup (auch nicht mit --ja)"
-grep -qE "ACTIONS = .*versionen|'versionen', 'update'" "$SCRIPT"; t $(( $? != 0 )) "Agent kennt keinen Auftrag „versionen update“"
+grep -qE "ACTIONS = .*versionen|'versionen', 'update'" "$RSRC"; t $(( $? != 0 )) "Agent kennt keinen Auftrag „versionen update“"
 reset_run; run_upd mastodon 0 <<<"nein"
 has "$OUT" "OK abgebrochen – nichts geändert." && [ ! -e "$VER_FILE" ] && ! grep -q run_backup "$LOG"; t $(( $? == 0 )) "ohne „ja“ → abgebrochen, nichts geändert"
 reset_run; manifest mastodon v4.7.8 "sha256:$H64"; run_upd mastodon 1 <<<""; rc=$?
@@ -259,7 +260,7 @@ reset_run; ( ver_update_cmd 'mastodon;id' 1 ); has "$OUT" "Unbekanntes Werkzeug"
 reset_run; ARGS=(pruefen --leise); ( cmd_versionen ) >/dev/null 2>&1
 [ ! -e "$VER_FILE" ] && ! grep -qE 'run_backup|ver_sub|cloud_rclone_install|_install|setup_pma' "$LOG" && [ -f "$T/state/versionen.json" ]; t $(( $? == 0 )) "„versionen pruefen“: Zwischenspeicher ja, Installation/Backup/Festlegung nein"
 reset_run; ARGS=(pruefen --ja); ( cmd_versionen ) >/dev/null 2>&1; [ ! -e "$VER_FILE" ] && ! grep -q run_backup "$LOG"; t $(( $? == 0 )) "„pruefen --ja“ installiert trotzdem nichts"
-awk '/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<.EOF2./{f=1;next} /^EOF2$/{f=0} f' "$SCRIPT" > "$T/agent.py"
+awk '/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<.EOF2./{f=1;next} /^EOF2$/{f=0} f' "$RSRC" > "$T/agent.py"
 python3 -I - "$T/agent.py" "$T" > "$T/py.out" 2>&1 <<'PY'
 import sys, types, json, os, time
 src = open(sys.argv[1]).read(); T = sys.argv[2]
@@ -289,7 +290,7 @@ print('ok2' if ok else 'FAIL2 %r' % i)
 PY
 has "$T/py.out" ok1; t $(( $? == 0 )) "Agent: höchstens einmal am Tag, Aufruf genau „versionen pruefen --leise“ ($(head -c 200 "$T/py.out"))"
 has "$T/py.out" ok2; t $(( $? == 0 )) "Agent: available_updates nur bekannte Werkzeuge, nur gültige Werte, Sicherheit/Hauptversion streng"
-grep -q "subprocess.Popen(\['bash', ROOT_SCRIPT, 'versionen', 'pruefen', '--leise'\]" "$SCRIPT" && ! grep -qE "ROOT_SCRIPT, 'versionen', '(update|aktualisieren)'" "$SCRIPT"; t $(( $? == 0 )) "Agent ruft nie „versionen update“ auf"
+root_grep -q "subprocess.Popen(\['bash', ROOT_SCRIPT, 'versionen', 'pruefen', '--leise'\]" && ! grep -qE "ROOT_SCRIPT, 'versionen', '(update|aktualisieren)'" "$RSRC"; t $(( $? == 0 )) "Agent ruft nie „versionen update“ auf"
 
 echo "versionen_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

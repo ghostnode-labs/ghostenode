@@ -8,17 +8,18 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 SRC="$HERE/../../server/pelican-plugins/ghostnode-subusers"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 PHPBIN=$(command -pv php || true)
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Block
 OUT=$T/out.log; : > "$OUT"
 ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; die() { echo "DIE $*" >> "$OUT"; exit 1; }
-eval "$(sed -n '/^# >>> gn-pelsub/,/^# <<< gn-pelsub/p' "$SCRIPT")"
+eval "$(root_block pelsub)"
 declare -F pelsub_apply pelsub_off pelsub_cmd pelsub_loaded pelsub_json >/dev/null; t $(( $? == 0 )) "gn-pelsub-Block gefunden"
 PEL_DIR=$T/pelican; PEL_HOME=$T/home; PEL_USER=pelican; mkdir -p "$PEL_DIR" "$PEL_HOME"
 D=$PEL_DIR/plugins/ghostnode-subusers
@@ -100,7 +101,7 @@ is "$rc" 0 "aus: läuft"
 # ---- Befehl ghostnode pelican subuser-picker [an|aus]
 PEL_CONF=$T/pelican.conf; PEL_SECRETS=$T/pelican.secrets; : > "$PEL_CONF"
 pel_installed() { [ -f "$PEL_CONF" ]; }
-eval "$(sed -n '/^pel_load() {/,/^}/p' "$SCRIPT")"
+eval "$(root_func pel_load)"
 pel_save() { echo "PEL_SUBPICK=$PEL_SUBPICK" > "$PEL_CONF"; }
 ( unset PEL_SUBPICK; pel_load; echo "$PEL_SUBPICK" ) > "$T/def"; is "$(cat "$T/def")" 1 "Vorgabe: an"
 ( PELSUB_SRC=$SRC; pelsub_cmd aus ) >/dev/null; is "$(cat "$PEL_CONF")" "PEL_SUBPICK=0" "subuser-picker aus: gespeichert"
@@ -112,15 +113,15 @@ grep -q '^DIE Aufruf: ghostnode pelican subuser-picker \[an|aus\]' "$OUT"; t $((
 rm -f "$PEL_CONF"; : > "$OUT"; ( pelsub_cmd an ) >/dev/null 2>&1; t $(( $? != 0 )) "ohne Panel → Abbruch"
 
 # ---- Einbindung im Root-Script
-grep -q '^PEL_CONF_VARS=(.* PEL_SUBPICK .*)' "$SCRIPT"; t $(( $? == 0 )) "PEL_SUBPICK wird gespeichert"
-L_THEME=$(grep -n 'pel_theme an || true; fi' "$SCRIPT" | cut -d: -f1); L_SUB=$(grep -n 'if \[ "\$PEL_SUBPICK" = 1 \]; then pelsub_apply an || true; fi' "$SCRIPT" | cut -d: -f1)
+root_grep -q '^PEL_CONF_VARS=(.* PEL_SUBPICK .*)'; t $(( $? == 0 )) "PEL_SUBPICK wird gespeichert"
+L_THEME=$(grep -n 'pel_theme an || true; fi' "$RSRC" | cut -d: -f1); L_SUB=$(grep -n 'if \[ "\$PEL_SUBPICK" = 1 \]; then pelsub_apply an || true; fi' "$RSRC" | cut -d: -f1)
 [ -n "$L_SUB" ] && [ "$L_SUB" -gt "$L_THEME" ]; t $(( $? == 0 )) "pel_install (install + update): Plugin nach dem Look, Fehler halten das Panel nicht auf"
-grep -q 'subuser-picker|kontowahl) pelsub_cmd "${ARGS\[1\]:-}" ;;' "$SCRIPT"; t $(( $? == 0 )) "cmd_pelican: subuser-picker"
-grep -q '^           subuser-picker \[an|aus\] ' "$SCRIPT"; t $(( $? == 0 )) "Hilfe-Text"
-grep -q 'compgen -W "status install update remove logs theme sso grenzen subuser-picker"' "$SCRIPT"; t $(( $? == 0 )) "Vervollständigung: subuser-picker"
-grep -q '\[ "\$prev" = subuser-picker \] && \[ "${COMP_WORDS\[1\]:-}" = pelican \]' "$SCRIPT"; t $(( $? == 0 )) "Vervollständigung: an|aus"
-grep -q 'echo "  Unterbenutzer: Konto-Auswahl' "$SCRIPT"; t $(( $? == 0 )) "pelican status: Zeile Konto-Auswahl"
-grep -q 'pel_panel_files() {.*plugins/ bleiben' "$SCRIPT"; t $(( $? == 0 )) "Panel-Update lässt plugins/ stehen"
+grep -q 'subuser-picker|kontowahl) pelsub_cmd "${ARGS\[1\]:-}" ;;' "$RSRC"; t $(( $? == 0 )) "cmd_pelican: subuser-picker"
+grep -q '^           subuser-picker \[an|aus\] ' "$RSRC"; t $(( $? == 0 )) "Hilfe-Text"
+root_grep -q 'compgen -W "status install update remove logs theme sso grenzen subuser-picker"'; t $(( $? == 0 )) "Vervollständigung: subuser-picker"
+grep -q '\[ "\$prev" = subuser-picker \] && \[ "${COMP_WORDS\[1\]:-}" = pelican \]' "$RSRC"; t $(( $? == 0 )) "Vervollständigung: an|aus"
+root_grep -q 'echo "  Unterbenutzer: Konto-Auswahl'; t $(( $? == 0 )) "pelican status: Zeile Konto-Auswahl"
+root_grep -q 'pel_panel_files() {.*plugins/ bleiben'; t $(( $? == 0 )) "Panel-Update lässt plugins/ stehen"
 
 # ---- PHP-Dateien des Plugins + Logik-Test
 if [ -n "$PHPBIN" ]; then

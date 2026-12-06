@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/lib/rootsrc.php';
 /**
  * Tests für die Fehlerseiten (9.3: inc/core/errors.php, errors.php, go.php, statische errors/*.html) – nur Mocks, ohne Netz, ohne echte Datenbank.
  *   php tools/tests/errors_test.php            (startet kurz einen eingebauten PHP-Server auf einer Testkopie; SQLite in einem Wegwerf-Ordner)
@@ -100,7 +101,7 @@ foreach (['inc/core/auth.php' => 'render_error_page(503', 'go.php' => 'render_er
 $ht = file_get_contents($root . '/.htaccess');
 foreach ([400, 401, 403, 405, 408, 410, 413, 429] as $c) t(strpos($ht, "ErrorDocument $c /errors.php?c=$c") !== false, ".htaccess ErrorDocument $c");
 foreach ([500, 502, 503, 504] as $c) t(strpos($ht, "ErrorDocument $c /errors/$c.html") !== false, ".htaccess ErrorDocument $c statisch");
-t(strpos(file_get_contents($root . '/server/ghostnode-root.sh'), 'error_page 502 /__gn_err/502.html') !== false, 'nginx: error_page für 502 (Root-Script)');
+t(strpos(root_src($root), 'error_page 502 /__gn_err/502.html') !== false, 'nginx: error_page für 502 (Root-Script)');
 
 proc_terminate($proc); proc_close($proc); rmrf($tmp);
 echo "\n$n Prüfungen, $fails Fehler\n";

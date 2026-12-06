@@ -8,13 +8,14 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 has() { grep -qF -- "$2" "$1" && t 1 "$3" || { t 0 "$3 (fehlt: „$2“)"; }; }
 hasnt() { if grep -qF -- "$2" "$1"; then t 0 "$3 (unerwartet: „$2“)"; else t 1 "$3"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Geheimnisse (Platzhalter, nur für diesen Test) – dürfen nie in argv, conf, Ausgabe, Protokoll oder Zustand auftauchen
 DISCORD="https://discord.com/api/webhooks/123456789012345678/GeheimerWebhookSchluessel_abc-XYZ987"
@@ -95,8 +96,8 @@ warn() { echo "  ⚠ $*"; WARNINGS+=("$*"); }
 fail() { echo "  ✖ $*"; FAILS=$((FAILS + 1)); }
 die()  { echo "✖ $*" >&2; exit 1; }
 step() { echo "▶ $*"; }
-eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-waechter/,/^# <<< gn-waechter/p' "$SCRIPT")"
+eval "$(root_func save_kv)"
+eval "$(root_block waechter)"
 declare -F cmd_waechter >/dev/null; t $(( $? == 0 )) "Block gn-waechter geladen"
 # Verbindungsaufbau ohne Netz: tcp.ok = erreichbare host:port, banner.map = erste Zeile des Servers
 wa_connect() { grep -qxF "$1:$2" "$T/tcp.ok"; }
@@ -244,7 +245,7 @@ is "$(stat -c %a "$WA_STATE/check-web.state")" 600 "Zustandsdatei 0600"
 
 # ---- Zeitlimits und parallele Prüfungen (der ganze Lauf muss < 50 s bleiben)
 has "$T/argv.log" "--max-time 10" "curl: höchstens 10 s je Prüfung"
-grep -c 'timeout 1[02] ' "$SCRIPT" > /dev/null; t $(( $? == 0 )) "Werkzeuge mit timeout aufgerufen"
+root_grep -c 'timeout 1[02] ' > /dev/null; t $(( $? == 0 )) "Werkzeuge mit timeout aufgerufen"
 grep -qx 'TimeoutStartSec=55' "$T/units/ghostnode-waechter.service"; t $(( $? == 0 )) "Dienst: harte Grenze 55 s"
 s0=$(date +%s%N); MOCK_SLEEP=2 pr $((T0 + 30)); el=$(( ($(date +%s%N) - s0) / 1000000 ))
 t $(( el < 5000 )) "3 langsame Web-Prüfungen (je 2 s) laufen parallel (${el} ms)"
@@ -345,7 +346,7 @@ PATH="$T/mvbin:$PATH" pr $((B + 300))
 cmp -s "$WA_STATE/check-web.state" "$T/web.state.1"; t $(( $? == 0 )) "mv scheitert: alter Zustand unversehrt"
 is "$(find "$WA_STATE" -name '.check-*' | wc -l)" 0 "mv scheitert: keine halben Dateien"
 has "$WA_STATE/waechter.log" "Zustand für web nicht geschrieben" "mv scheitert: protokolliert"
-grep -A3 '^wa_state_write() {' "$SCRIPT" | grep -q 'mktemp "$WA_STATE/.check-$1.XXXXXX"'; t $(( $? == 0 )) "Zustand über tmp-Datei im selben Ordner"
+root_grep -A3 '^wa_state_write() {' | grep -q 'mktemp "$WA_STATE/.check-$1.XXXXXX"'; t $(( $? == 0 )) "Zustand über tmp-Datei im selben Ordner"
 web https://example.org/ 200; pr $((B + 360))
 
 # ---- --leise: nur Meldungen
@@ -421,8 +422,8 @@ grep -qxF "ziel=example.org" "$BAK"; t $(( $? == 0 )) "entfernen: Kopie vollstä
 run status; has "$T/out" "nicht eingerichtet" "status nach entfernen"
 
 # ---- Hilfe + Tab-Vervollständigung
-grep -q '  waechter \[status|einrichten' "$SCRIPT"; t $(( $? == 0 )) "Hilfe nennt waechter"
-grep -q ' crons waechter backup ' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: waechter"
-grep -q 'case "\$CMD" in waechter|watchdog) continue' "$SCRIPT"; t $(( $? == 0 )) "Optionen von waechter werden durchgereicht"
+grep -q '  waechter \[status|einrichten' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt waechter"
+root_grep -q ' crons waechter backup '; t $(( $? == 0 )) "Tab-Vervollständigung: waechter"
+grep -q 'case "\$CMD" in waechter|watchdog) continue' "$RSRC"; t $(( $? == 0 )) "Optionen von waechter werden durchgereicht"
 
 echo; [ "$FAILN" = 0 ] && echo "waechter_root_test: $PASS ok, 0 Fehler" || { echo "waechter_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

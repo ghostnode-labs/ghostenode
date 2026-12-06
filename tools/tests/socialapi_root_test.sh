@@ -6,19 +6,20 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 has() { grep -qE -- "$2" "$1"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Block herauslösen, Umgebung nachbilden
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
 SA_DIR=$T/opt/socialapi; SA_DATA=$T/var/socialapi; SA_SRC=$HERE/../../server/socialapi; mkdir -p "$T/opt"
-eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-socialapi-quellen/,/^# <<< gn-socialapi-quellen/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-socialapi (/,/^# <<< gn-socialapi$/p' "$SCRIPT")"
+eval "$(root_func save_kv)"
+eval "$(root_block socialapi-quellen)"
+eval "$(sed -n '/^# >>> gn-socialapi (/,/^# <<< gn-socialapi$/p' "$RSRC")"
 declare -F sa_install sa_update sa_status sa_zugang sa_remove sa_env_write sa_client sa_install_code cmd_socialapi >/dev/null; t $(( $? == 0 )) "gn-socialapi-Block gefunden"
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
@@ -109,9 +110,9 @@ HEALTH=000; : > "$OUT"; sa_status >/dev/null 2>&1; has "$OUT" 'WARN antwortet ni
 # ---- zugang nur im Terminal; Befehl, Hilfe, Update-Haken
 : > "$OUT"; ( sa_zugang ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Bitte direkt im Terminal'; t $(( $? == 0 )) "zugang: nur im Terminal (keine Geheimnisse über Pipes/Cron)"
 : > "$OUT"; ( ARGS=(quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
-grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$SCRIPT" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|<quelle> an|aus|besitzerin|alle|status\]' "$SCRIPT" && grep -q '^  webcache \[' "$SCRIPT" && grep -q 'socialapi|social-api|webcache)' "$SCRIPT"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
-grep -q 'sa_installed && { sa_update || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update aktualisiert die Social API (nur wenn eingerichtet)"
-! sed -n '/^# >>> gn-socialapi/,/^# <<< gn-socialapi/p' "$SCRIPT" | grep -v '^#' | grep -qE 'nginx|proxy_vhost|ufw|0\.0\.0\.0'; t $(( $? == 0 )) "kein nginx-Block, keine Firewall-Öffnung: der Dienst bleibt intern"
+grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$RSRC" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|<quelle> an|aus|besitzerin|alle|status\]' "$RSRC" && root_grep -q '^  webcache \[' && grep -q 'socialapi|social-api|webcache)' "$RSRC"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
+grep -q 'sa_installed && { sa_update || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update aktualisiert die Social API (nur wenn eingerichtet)"
+! root_block socialapi | grep -v '^#' | grep -qE 'nginx|proxy_vhost|ufw|0\.0\.0\.0'; t $(( $? == 0 )) "kein nginx-Block, keine Firewall-Öffnung: der Dienst bleibt intern"
 
 # ---- Webcache-Schalter (Grauzone, nur Besitzerin): reddit-direkt und redditapis – Vorgaben, an/aus/status, kein „alle“
 has "$E" "^SOCIALAPI_REDDIT_DIREKT='aus'\$"; t $(( $? == 0 )) "reddit-direkt: Vorgabe aus"
@@ -142,7 +143,7 @@ has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$"; t $(( $? == 0 )) "arcticshift:
 ( ARGS=(arcticshift status); cmd_socialapi ) > "$T/as.txt" 2>&1; grep -q 'arcticshift: aus' "$T/as.txt"; t $(( $? == 0 )) "arcticshift status zeigt den Modus"
 ( ARGS=(arcticshift quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_ARCTICSHIFT='aus'\$"; t $(( $? == 0 )) "arcticshift: ungültiger Unterbefehl ändert nichts"
 R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log(c.arcticshift.mode)' "$SA_DIR" 2>&1); is "$R" "aus" "Dienst liest SOCIALAPI_ARCTICSHIFT"
-grep -q '"status install update zugang remove reddit @SA_QUELLEN@"' "$SCRIPT" && [[ " $(sa_source_ids) " == *" arcticshift "* ]]; t $(( $? == 0 )) "arcticshift: Befehl und Vervollständigung (aus der Quellen-Tabelle)"
+root_grep -q '"status install update zugang remove reddit @SA_QUELLEN@"' && [[ " $(sa_source_ids) " == *" arcticshift "* ]]; t $(( $? == 0 )) "arcticshift: Befehl und Vervollständigung (aus der Quellen-Tabelle)"
 ( ARGS=(arcticshift an); cmd_socialapi ) >/dev/null 2>&1
 
 # ---- Reddit-App (anonymer App-Client, Grauzone, nur Besitzerin): Vorgabe aus, an/aus/status, kein „alle“, Zugänge nur in der 0600-Datei
@@ -171,7 +172,7 @@ grep -q "Authorization: Bearer $O" "$T/curl.cfg" && ! grep -qF "$O" "$LOG" "$T/r
 grep -q '/v1/reddit/bulk/VRChat/top?nsfw=1&limit=10' "$LOG"; t $(( $? == 0 )) "reddit: --nsfw → nsfw=1, r/-Vorsatz entfernt"
 : > "$OUT"; ( ARGS=(reddit "a;b"); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi reddit'; t $(( $? == 0 )) "reddit: ungültiger Name abgelehnt"
 REDDIT_REPLY='{"ok":false,"error":{"code":"provider_not_configured"}}'; ( ARGS=(reddit VRChat); cmd_socialapi ) > "$T/reddit.txt" 2>&1; grep -q 'keine Quelle eingerichtet' "$T/reddit.txt"; t $(( $? == 0 )) "reddit: Fehler des Dienstes auf Deutsch"
-grep -q 'reddit @SA_QUELLEN@' "$SCRIPT" && grep -q '"neu hot top --nsfw"' "$SCRIPT"; t $(( $? == 0 )) "reddit: Vervollständigung"
+root_grep -q 'reddit @SA_QUELLEN@' && root_grep -q '"neu hot top --nsfw"'; t $(( $? == 0 )) "reddit: Vervollständigung"
 
 # ---- einheitlicher Befehl je Quelle: ghostnode socialapi <quelle> an|aus|besitzerin|alle|status (Tabelle SA_SOURCES steuert alles)
 for q in arcticshift fxtwitter x redgifs pixiv openrss reddit-direkt reddit-app redditapis; do sa_source_row "$q"; t $(( $? == 0 )) "Quellen-Tabelle kennt $q"; done
@@ -201,10 +202,10 @@ has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$" && has "$E" "^SOCIALAPI_REDGIFS
 R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log([c.arcticshift.mode,c.redgifs.mode,c.fxtwitter.mode,c.pixiv.mode,c.x.mode].join(" "))' "$SA_DIR" 2>&1)
 is "$R" "besitzerin alle besitzerin besitzerin besitzerin" "Dienst liest die Freigaben aller Quellen"
 # Hilfe und Vervollständigung aus der Tabelle
-eval "$(sed -n '/^show_help() {/,/^}/p' "$SCRIPT")"
+eval "$(root_func show_help)"
 show_help > "$T/help.txt" 2>&1; grep -q 'redgifs .*RedGIFs (offizielle API' "$T/help.txt" && grep -q 'pixiv .*kein „alle“' "$T/help.txt" && grep -q 'fxtwitter konto <name>' "$T/help.txt"; t $(( $? == 0 )) "Hilfe listet jede Quelle aus der Tabelle"
-grep -q 'sed -i "s/@SA_QUELLEN@/$(sa_source_ids' "$SCRIPT" && [ "$(grep -c '@SA_QUELLEN@' "$SCRIPT")" -ge 3 ]; t $(( $? == 0 )) "Vervollständigung: Platzhalter wird beim Anlegen aus der Tabelle gefüllt"
-CF=$T/compl.sh; sed -n "/cat > \/etc\/bash_completion.d\/ghostnode <<'EOF'/,/^EOF\$/p" "$SCRIPT" | sed '1d;$d' | sed "s/@SA_QUELLEN@/$(sa_source_ids | sed 's/ *$//')/g" > "$CF"
+grep -q 'sed -i "s/@SA_QUELLEN@/$(sa_source_ids' "$RSRC" && [ "$(root_grep -c '@SA_QUELLEN@')" -ge 3 ]; t $(( $? == 0 )) "Vervollständigung: Platzhalter wird beim Anlegen aus der Tabelle gefüllt"
+CF=$T/compl.sh; sed -n "/cat > \/etc\/bash_completion.d\/ghostnode <<'EOF'/,/^EOF\$/p" "$RSRC" | sed '1d;$d' | sed "s/@SA_QUELLEN@/$(sa_source_ids | sed 's/ *$//')/g" > "$CF"
 ( . "$CF"; COMP_WORDS=(ghostnode socialapi re); COMP_CWORD=2; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c1.txt" 2>/dev/null
 ( . "$CF"; COMP_WORDS=(ghostnode socialapi redgifs s); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c2.txt" 2>/dev/null
 ( . "$CF"; COMP_WORDS=(ghostnode socialapi pixiv a); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c3.txt" 2>/dev/null
@@ -241,7 +242,7 @@ has "$OUT" 'WARN Pixiv ist noch aus'; t $(( $? == 0 )) "pixiv zugang: Hinweis, w
 R=$(set -a; . "$E"; . "$PX"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load().pixiv;console.log([c.mode,c.session.length>0,c.intervalMs].join(" "))' "$SA_DIR" 2>&1); is "$R" "besitzerin true 2000" "Dienst liest Pixiv-Schalter und Login (zwei Dateien)"
 : > "$OUT"; ( ARGS=(pixiv alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht für pixiv' && has "$E" "^SOCIALAPI_PIXIV='besitzerin'\$"; t $(( $? == 0 )) "pixiv: „alle“ bleibt unmöglich"
 : > "$OUT"; ( ARGS=(pixiv zugang quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi pixiv zugang'; t $(( $? == 0 )) "pixiv zugang: unbekannter Zusatz → Hilfe"
-grep -q 'pixiv zugang \[--stdin\] | pixiv zugang loeschen' "$SCRIPT"; t $(( $? == 0 )) "Hilfe nennt pixiv zugang"
+grep -q 'pixiv zugang \[--stdin\] | pixiv zugang loeschen' "$RSRC"; t $(( $? == 0 )) "Hilfe nennt pixiv zugang"
 : > "$LOG"; ( ARGS=(pixiv zugang loeschen); cmd_socialapi ) >/dev/null 2>&1; [ ! -e "$PX" ] && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "pixiv zugang loeschen: Datei weg, Dienst neu gestartet"
 ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<"$PXV" >/dev/null 2>&1
 
@@ -255,8 +256,8 @@ has "$LOG" '^systemctl disable --now ghostnode-socialapi$'; t $(( $? == 0 )) "re
 : > "$OUT"; ( sa_update ) >/dev/null 2>&1; has "$OUT" 'WARN Social API ist nicht eingerichtet'; t $(( $? == 0 )) "update ohne Einrichtung: Hinweis statt Fehler im Code"
 
 # 2.11: Bot-Schlüssel für die Besitzerin nur mit gültiger Discord-ID; der Bot-Dienst lädt die Social-API-Datei
-grep -q 'sa_client BOTOWNER read,adult,grauzone "$SA_BOT_ENV" SOCIALAPI_OWNER_KEY' "$SCRIPT" && grep -qF "OWNER_ID=''; SOCIALAPI_CLIENT_BOTOWNER=''" "$SCRIPT"; t $(( $? == 0 )) "Bot: Besitzer-Schlüssel nur mit OWNER_ID, sonst kein Eintrag"
-grep -q 'gn-bot "$dir/data" "$CONF_DIR/socialapi-bot.env"' "$SCRIPT" && grep -q '^${8:+EnvironmentFile=-$8}$' "$SCRIPT"; t $(( $? == 0 )) "Bot-Dienst lädt socialapi-bot.env (optional)"
+root_grep -q 'sa_client BOTOWNER read,adult,grauzone "$SA_BOT_ENV" SOCIALAPI_OWNER_KEY' && grep -qF "OWNER_ID=''; SOCIALAPI_CLIENT_BOTOWNER=''" "$RSRC"; t $(( $? == 0 )) "Bot: Besitzer-Schlüssel nur mit OWNER_ID, sonst kein Eintrag"
+root_grep -q 'gn-bot "$dir/data" "$CONF_DIR/socialapi-bot.env"' && root_grep -q '^${8:+EnvironmentFile=-$8}$'; t $(( $? == 0 )) "Bot-Dienst lädt socialapi-bot.env (optional)"
 
 echo "socialapi_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

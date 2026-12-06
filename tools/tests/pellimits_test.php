@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für die Panel-Grenzen je Rolle (inc/modules/pellimits.php, tools/pel-limits.php, inc/admin/pellimits_card.php):
@@ -95,7 +96,7 @@ $tiers = array_column($ex['tiers'], null, 'key');
 t(array_keys($tiers) === ['admin', 'redakteure', 'supporter', 'mitglied'] && $tiers['redakteure']['memory'] === 16384 && $tiers['redakteure']['disk'] === 122880 && $tiers['admin'] === ['key' => 'admin', 'servers' => 0, 'cpu' => 0, 'memory' => 0, 'disk' => 0], 'Stufen in Rangfolge, RAM/Platte in MiB, unbegrenzt = 0');
 t(strpos((string)json_encode(plim_export('')), '"users":{') !== false, 'Soll-Stand: „users“ ist ein JSON-Objekt');
 // Zusammenspiel: der Soll-Stand besteht die strenge Prüfung des Root-Scripts (plim_py plan aus server/ghostnode-root.sh)
-$sh = (string)file_get_contents(__DIR__ . '/../../server/ghostnode-root.sh');
+$sh = (string)root_src(dirname(__DIR__, 2));
 if (preg_match("/^PLIM_PY='(.*?)\n'\n/ms", $sh, $m) && is_executable('/usr/bin/python3')) {
     file_put_contents($tmp . '/plim.py', $m[1]);
     $p = proc_open(['/usr/bin/python3', '-I', $tmp . '/plim.py', 'plan'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);

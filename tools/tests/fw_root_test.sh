@@ -8,12 +8,13 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 fails() { "$@" >/dev/null 2>&1 && return 1 || return 0; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Block
 OUT=$T/out.log; : > "$OUT"; LOG=$T/cmd.log; : > "$LOG"
@@ -23,7 +24,7 @@ c_b=; c_0=; APP_USER=ghostnode; TURN_MIN=49160; TURN_MAX=49400; FTP_PASV_MIN=400
 FW_RULES=$T/etc/firewall.rules FW_CONF=$T/etc/firewall.conf FW_STATE=$T/state/firewall.json FW_HASH=$T/state/firewall-pelican.hash FW_LOCK=$T/fw.lock
 FW_DOCKER_RESTORE=$T/sbin/ghostnode-fw-docker FW_DOCKER_FW=$T/sbin/ghostnode-docker-fw
 mkdir -p "$T/etc" "$T/state" "$T/sbin" "$T/ipt/iptables" "$T/ipt/ip6tables"
-eval "$(sed -n '/^# >>> gn-fw/,/^# <<< gn-fw/p' "$SCRIPT")"
+eval "$(root_block fw)"
 declare -F fw_port_norm fw_src_norm fw_comment_clean fw_conflict fw_apply fw_pelican_sync fw_tick cmd_firewall >/dev/null; t $(( $? == 0 )) "gn-fw-Block gefunden"
 is "$FW_RULES" "$T/etc/firewall.rules" "Pfade lassen sich für Tests umlenken"
 
@@ -230,22 +231,22 @@ grep -q " 19132 " "$FW_RULES"; t $(( $? != 0 )) "CLI: Regel entfernt"
 ( ARGS=(status); cmd_firewall ) | grep -q "Geschützt (nie über diesen Befehl): 22 80 443"; t $(( $? == 0 )) "CLI: status zeigt geschützte Ports"
 
 # ---- Docker-Firewall: Sprung zu GN-FW vor dem DROP
-eval "$(sed -n '/^docker_fw_rules() {/,/^}/p' "$SCRIPT")"
+eval "$(root_func docker_fw_rules)"
 R=$(docker_fw_rules eth0 "25565" GN-FW)
 [ "$(tail -n 2 <<<"$R" | head -n 1)" = "-A DOCKER-USER -i eth0 -j GN-FW" ] && [ "$(tail -n 1 <<<"$R")" = "-A DOCKER-USER -i eth0 -j DROP" ]; t $(( $? == 0 )) "DOCKER-USER: Sprung zu GN-FW direkt vor dem DROP"
 ! docker_fw_rules eth0 "25565" | grep -q GN-FW; t $(( $? == 0 )) "DOCKER-USER ohne Kette wie bisher"
-sed -n '/^setup_docker_fw() {/,/^}/p' "$SCRIPT" | grep -q 'docker_fw_rules "$ifc" "$ports" "$FW_CHAIN"' && sed -n '/^setup_docker_fw() {/,/^}/p' "$SCRIPT" | grep -q 'if \[ -x $FW_DOCKER_RESTORE \]; then $FW_DOCKER_RESTORE; fi'
+root_func setup_docker_fw | grep -q 'docker_fw_rules "$ifc" "$ports" "$FW_CHAIN"' && root_func setup_docker_fw | grep -q 'if \[ -x $FW_DOCKER_RESTORE \]; then $FW_DOCKER_RESTORE; fi'
 t $(( $? == 0 )) "ghostnode-docker-fw: Kette GN-FW + Wiederherstellung nach Docker-Neustart"
 
 # ---- Einbindung ins Script
-grep -q '    firewall|fw) cmd_firewall ;;' "$SCRIPT" && grep -q '\[ "\$CMD" = firewall \] && continue' "$SCRIPT" && grep -q 'superuser avatare firewall pma pelican' "$SCRIPT" \
-    && grep -q 'compgen -W "status auf zu sync pelican"' "$SCRIPT" && grep -q '^  firewall \[status|auf <port\[-port\]> <tcp|udp|beide> \[kommentar\] \[--von=CIDR\]|zu' "$SCRIPT"
+grep -q '    firewall|fw) cmd_firewall ;;' "$RSRC" && grep -q '\[ "\$CMD" = firewall \] && continue' "$RSRC" && root_grep -q 'superuser avatare firewall pma pelican' \
+    && root_grep -q 'compgen -W "status auf zu sync pelican"' && grep -q '^  firewall \[status|auf <port\[-port\]> <tcp|udp|beide> \[kommentar\] \[--von=CIDR\]|zu' "$RSRC"
 t $(( $? == 0 )) "Befehl „ghostnode firewall“ eingehängt (Hilfe, Tab-Vervollständigung)"
-[ "$(grep -c 'want fw && { ( if pel_installed; then pel_load; fi; fw_sync )' "$SCRIPT")" = 2 ]; t $(( $? == 0 )) "install + update gleichen die Firewall ab"
+[ "$(grep -c 'want fw && { ( if pel_installed; then pel_load; fi; fw_sync )' "$RSRC")" = 2 ]; t $(( $? == 0 )) "install + update gleichen die Firewall ab"
 
 # ---- Agent: Aufträge fw_open / fw_close / fw_pelican, Stand, Minuten-Abgleich
-sed -n "/^# 9.8: Firewall (Admin → Server → 🧱 Firewall)/,/^SECRET_MASK = /p" "$SCRIPT" | sed '$d' > "$T/fw.py"
-sed -n "/^def special_action(act, arg):/,/^    return None/p" "$SCRIPT" > "$T/sa.py"
+sed -n "/^# 9.8: Firewall (Admin → Server → 🧱 Firewall)/,/^SECRET_MASK = /p" "$RSRC" | sed '$d' > "$T/fw.py"
+sed -n "/^def special_action(act, arg):/,/^    return None/p" "$RSRC" > "$T/sa.py"
 mkdir -p "$T/as"
 python3 -I - "$T" <<'PY' > "$T/agent.log" 2>&1
 import sys, os, re, json, ipaddress, subprocess
@@ -285,13 +286,13 @@ grep -q "^bad True \[\]" "$T/agent.log"; t $(( $? == 0 )) "Agent: Einschleusunge
 grep -q "^names True" "$T/agent.log"; t $(( $? == 0 )) "Agent: Auftragsnamen passen ins Muster der Auftragsprüfung"
 grep -q "^info 2 25565 1 True False ab 1 True$" "$T/agent.log" || grep -q "^info 1 25565 1 True False ab True$" "$T/agent.log"
 t $(( $? == 0 )) "Agent: Stand nur mit geprüften Feldern ($(grep '^info' "$T/agent.log"))"
-grep -q "^    try: fw_tick()$" "$SCRIPT" && grep -q "        fw = fw_info(out\['ufw'\])" "$SCRIPT" && grep -q "if act in ('fw_open', 'fw_close', 'fw_pelican'):" "$SCRIPT"
+root_grep -q "^    try: fw_tick()$" && root_grep -q "        fw = fw_info(out\['ufw'\])" && root_grep -q "if act in ('fw_open', 'fw_close', 'fw_pelican'):"
 t $(( $? == 0 )) "Agent: Stand im status.json, Abgleich jede Minute, Aufträge eingehängt"
-grep -q "ok, why = superuser_ok(by)" "$SCRIPT" && grep -q "PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}" "$SCRIPT"; t $(( $? == 0 )) "Agent: Firewall-Aufträge nur für Superuser und mit Server-Code (nicht in PLAIN)"
+root_grep -q "ok, why = superuser_ok(by)" && root_grep -q "PLAIN = {'backup', 'check', 'watchdog', 'logs', 'backup_verify'}"; t $(( $? == 0 )) "Agent: Firewall-Aufträge nur für Superuser und mit Server-Code (nicht in PLAIN)"
 
 # ---- shellcheck (falls vorhanden)
 if command -v shellcheck >/dev/null 2>&1; then
-    sed -n '/^# >>> gn-fw/,/^# <<< gn-fw/p' "$SCRIPT" | { echo '#!/usr/bin/env bash'; cat; } > "$T/fw_block.sh"
+    root_block fw | { echo '#!/usr/bin/env bash'; cat; } > "$T/fw_block.sh"
     shellcheck -S warning -e SC2034,SC2154 "$T/fw_block.sh" > "$T/sc.log" 2>&1; t $(( $? == 0 )) "shellcheck -S warning (Block gn-fw) $(head -c 400 "$T/sc.log")"
 fi
 

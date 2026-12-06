@@ -7,20 +7,21 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 has() { grep -q -- "$2" "$1"; t $(( $? == 0 )) "$3"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Einbindung: Hilfe, Vervollständigung, Aufruf, Optionen
-has "$SCRIPT" '^  freigabe \[status|geraete|geraet add <fingerabdruck>|geraet entfernen <fingerabdruck>\]' "Hilfe: freigabe"
-has "$SCRIPT" 'mcp certs freigabe scriptload' "Vervollständigung: Befehl"
-has "$SCRIPT" 'compgen -W "status geraete geraet"' "Vervollständigung: Unterbefehle"
-has "$SCRIPT" '    freigabe|freigaben) .*cmd_freigabe ;;' "Aufruf: cmd_freigabe"
-has "$SCRIPT" 'case "$CMD" in freigabe|freigaben) continue ;; esac' "Optionen: Unterbefehle durchgelassen"
-n_root=$(grep -n '^\[ "$(id -u)" = 0 \] || die "Bitte als root' "$SCRIPT" | head -1 | cut -d: -f1)
-n_call=$(grep -n '    freigabe|freigaben)' "$SCRIPT" | head -1 | cut -d: -f1)
+has "$RSRC" '^  freigabe \[status|geraete|geraet add <fingerabdruck>|geraet entfernen <fingerabdruck>\]' "Hilfe: freigabe"
+has "$RSRC" 'mcp certs freigabe scriptload' "Vervollständigung: Befehl"
+has "$RSRC" 'compgen -W "status geraete geraet"' "Vervollständigung: Unterbefehle"
+has "$RSRC" '    freigabe|freigaben) .*cmd_freigabe ;;' "Aufruf: cmd_freigabe"
+has "$RSRC" 'case "$CMD" in freigabe|freigaben) continue ;; esac' "Optionen: Unterbefehle durchgelassen"
+n_root=$(grep -n '^\[ "$(id -u)" = 0 \] || die "Bitte als root' "$RSRC" | head -1 | cut -d: -f1)
+n_call=$(grep -n '    freigabe|freigaben)' "$RSRC" | head -1 | cut -d: -f1)
 t $(( n_root > 0 && n_call > n_root )) "nur root (Prüfung vor dem Aufruf)"
 
 # ---- Schlüssel (wie die App: ECDSA P-256, SPKI DER)
@@ -38,8 +39,8 @@ OUT=$T/out.log; : > "$OUT"
 ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; die() { echo "DIE $*" >> "$OUT"; exit 1; }
 WANT="web"; want() { [[ " $WANT " == *" $1 "* ]]; }
 APP_USER=ghostnode; WEB_DIR=$T/web; mkdir -p "$WEB_DIR/tools"; : > "$WEB_DIR/tools/admin-devices.php"
-eval "$(sed -n '/^# >>> gn-admindev/,/^# <<< gn-admindev/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-freigabe/,/^# <<< gn-freigabe/p' "$SCRIPT")"
+eval "$(root_block admindev)"
+eval "$(root_block freigabe)"
 declare -F cmd_freigabe fg_add fg_del fg_norm >/dev/null; t $(( $? == 0 )) "gn-freigabe-Block gefunden"
 FG_DIR=$T/etc/approvers; mkdir -p "$T/etc"
 admdev_web_tool() { printf '%s\n' "$*" >> "$T/calls"; cat "$T/resp.json"; }
@@ -89,10 +90,10 @@ YES=1; reset; run geraet entfernen "${FP1:0:16}"; rc=$?
 t "$([ $rc = 0 ] && [ ! -e "$FG_DIR/$FP1.pem" ] && [ ! -e "$FG_DIR/$FP1.txt" ] && echo 1 || echo 0)" "entfernen mit --yes: Schlüssel weg"
 reset; run geraet entfernen "${FP1:0:16}"; has "$OUT" 'DIE Kein eingetragenes Freigabe-Gerät' "entfernen: unbekannt"
 # Nur Terminal – kein Agent-Auftrag
-! grep -qE "act (==|in) .*'freigabe|'freigabe_(add|del)'" "$SCRIPT"; t $(( $? == 0 )) "kein Agent-Auftrag zum Eintragen (nur Terminal)"
+! grep -qE "act (==|in) .*'freigabe|'freigabe_(add|del)'" "$RSRC"; t $(( $? == 0 )) "kein Agent-Auftrag zum Eintragen (nur Terminal)"
 
 # ---- Agent: Prüfung mit echten Signaturen
-sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$SCRIPT" | sed '1d;$d' > "$T/agent_body.py"
+sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$RSRC" | sed '1d;$d' > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
 AG=$T/ag; mkdir -p "$AG/req" "$AG/res"
 cat > "$T/agent_fg.py" <<'PYT'
@@ -210,9 +211,9 @@ grep -q "^FPMISMATCH abgelehnt True$" "$L"; t $(( $? == 0 )) "Schlüsseldatei �
 grep -q "^EMPTY ok aus$" "$L"; t $(( $? == 0 )) "leere Liste: wieder wie ohne Freigabe-Geräte"
 grep -q "^LEAK False$" "$L"; t $(( $? == 0 )) "Signaturen nie in results/ oder im Agent-Protokoll"
 grep -q "^TMP 0$" "$L"; t $(( $? == 0 )) "temporäre Signaturdateien aufgeräumt"
-grep -q "'openssl', 'dgst', '-sha256', '-verify', keys\[fp\], '-signature', sp\], input=" "$SCRIPT"; t $(( $? == 0 )) "Signatur und Text nie auf der Kommandozeile (stdin + Datei 0600)"
-grep -q "out\['approvers'\] = approvers_info()" "$SCRIPT"; t $(( $? == 0 )) "status.json bekommt den Stand der Freigabe-Geräte"
-grep -q "ok, why = superuser_ok(by)" "$SCRIPT" && grep -q "ok, why = admin_ok(act, arg, otp)" "$SCRIPT" && grep -q "ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid)" "$SCRIPT"; t $(( $? == 0 )) "Agent: Prüfung in job_allowed eingebunden"
+root_grep -q "'openssl', 'dgst', '-sha256', '-verify', keys\[fp\], '-signature', sp\], input="; t $(( $? == 0 )) "Signatur und Text nie auf der Kommandozeile (stdin + Datei 0600)"
+root_grep -q "out\['approvers'\] = approvers_info()"; t $(( $? == 0 )) "status.json bekommt den Stand der Freigabe-Geräte"
+root_grep -q "ok, why = superuser_ok(by)" && root_grep -q "ok, why = admin_ok(act, arg, otp)" && root_grep -q "ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid)"; t $(( $? == 0 )) "Agent: Prüfung in job_allowed eingebunden"
 
 echo "freigabe_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

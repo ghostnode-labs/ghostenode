@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für 🔐 Freigabe-Anfragen (inc/modules/freigabe.php, sv_request/server_tab.php, adminapi a=approvals|approval_approve|approval_deny):
@@ -199,7 +200,7 @@ t(strpos(sv_fg_card(), 'Empfehlung') !== false, 'ohne Freigabe-Geräte: Empfehlu
 
 // ---------- Quelltext ----------
 $root = dirname(__DIR__, 2);
-$sh = (string)file_get_contents($root . '/server/ghostnode-root.sh');
+$sh = (string)root_src($root);
 t(strpos($sh, "def approval_check(") !== false && strpos($sh, "'openssl', 'dgst', '-sha256', '-verify'") !== false && strpos($sh, "APPROVERS = '/etc/ghostnode/approvers'") !== false, 'Agent prüft die Signatur selbst (openssl, Liste von root)');
 t(strpos(FG_SIG_PREFIX, 'gn-approve-v1') === 0 && strpos($sh, "'gn-approve-v1\\n%s\\n%s\\n%s\\n%s\\n%s\\n%d'") !== false, 'gleicher Freigabe-Text auf Webseite und im Agent');
 

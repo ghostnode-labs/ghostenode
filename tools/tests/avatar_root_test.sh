@@ -8,12 +8,13 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 SRC="$HERE/../../server/pelican-plugins/ghostnode-avatars"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 PHPBIN=$(command -pv php || true)
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Block
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"
@@ -21,7 +22,7 @@ OUT=$T/out.log; : > "$OUT"
 ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; die() { echo "DIE $*" >> "$OUT"; exit 1; }
 WANT="web"; want() { [[ " $WANT " == *" $1 "* ]]; }
 APP_USER=ghostnode; WEB_DIR=$T/web; mkdir -p "$WEB_DIR/tools"; : > "$WEB_DIR/tools/avatar-sync.php"; DOMAIN=gn.example
-eval "$(sed -n '/^# >>> gn-avatar/,/^# <<< gn-avatar/p' "$SCRIPT")"
+eval "$(root_block avatar)"
 declare -F avs_sync avs_cmd avs_py avs_mastodon avs_pelican avs_pel_plugin avs_pel_env >/dev/null; t $(( $? == 0 )) "gn-avatar-Block gefunden"
 AVS_STATE=$CONF_DIR/avatar-sync.json; AVS_LOG=$T/avatar.log; AVS_LOCK=$T/avatar.lock; MSTDN_LOG=$T/mastodon.log
 PEL_DIR=$T/pelican; PEL_HOME=$T/home; PEL_USER=pelican; mkdir -p "$PEL_DIR/storage/app" "$PEL_HOME"; : > "$PEL_DIR/.env"
@@ -203,11 +204,11 @@ echo $s->getId(), "|", $s->get(new App\Models\User(["ghostnode" => "5"])) ?? "nu
 fi
 
 # ---- Agent + Befehl verdrahtet
-grep -q "^    try: avs_tick()$" "$SCRIPT" && grep -q "subprocess.Popen(\['bash', ROOT_SCRIPT, 'avatare', 'auto'\]" "$SCRIPT" && grep -q '^    avatare|avatar|profilbilder) avs_cmd' "$SCRIPT"
+root_grep -q "^    try: avs_tick()$" && root_grep -q "subprocess.Popen(\['bash', ROOT_SCRIPT, 'avatare', 'auto'\]" && grep -q '^    avatare|avatar|profilbilder) avs_cmd' "$RSRC"
 t $(( $? == 0 )) "Agent ruft jede Minute „ghostnode avatare auto“, Befehl „ghostnode avatare“"
-grep -q 'avs_sync full || true    # 9.6' "$SCRIPT" && grep -q 'then avs_sync full || true; fi   # 9.6: Profilbilder → Mastodon' "$SCRIPT" && grep -q 'then avs_pel_plugin || true; fi' "$SCRIPT"
+grep -q 'avs_sync full || true    # 9.6' "$RSRC" && grep -q 'then avs_sync full || true; fi   # 9.6: Profilbilder → Mastodon' "$RSRC" && grep -q 'then avs_pel_plugin || true; fi' "$RSRC"
 t $(( $? == 0 )) "„ghostnode update“: Panel und Mastodon gleichen die Profilbilder ab"
-AGENT=$(sed -n "/cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2$/p" "$SCRIPT" | sed '1d;$d')
+AGENT=$(sed -n "/cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2$/p" "$RSRC" | sed '1d;$d')
 python3 -I - "$AGENT" "$T" <<'PY'
 import sys, types, os
 src, tmp = sys.argv[1], sys.argv[2]

@@ -6,16 +6,17 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Block herauslösen (+ feste Abbilder, rand, save_kv), Umgebung nachbilden
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
-eval "$(sed -n '/^MSTDN_VERSION=/p; /^MSTDN_IMAGE=/p; /^MSTDN_STREAMING_IMAGE=/p; /^MSTDN_PG_IMAGE=/p; /^MSTDN_KV_IMAGE=/p; /^rand() {/p; /^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-mastodon/,/^# <<< gn-mastodon/p' "$SCRIPT")"
+eval "$(sed -n '/^MSTDN_VERSION=/p; /^MSTDN_IMAGE=/p; /^MSTDN_STREAMING_IMAGE=/p; /^MSTDN_PG_IMAGE=/p; /^MSTDN_KV_IMAGE=/p; /^rand() {/p; /^save_kv() {/,/^}/p' "$RSRC")"
+eval "$(root_block mastodon)"
 declare -F mstdn_install mstdn_compose_yml mstdn_env_ensure mstdn_nginx_conf mstdn_remove cmd_mastodon >/dev/null; t $(( $? == 0 )) "gn-mastodon-Block gefunden"
 OUT=$T/out.log; : > "$OUT"
 step() { echo "STEP $*" >> "$OUT"; }; ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }; fail() { echo "FAIL $*" >> "$OUT"; }
@@ -226,9 +227,9 @@ mstdn_theme_apply() { echo "APPLY $1" >> "$OUT"; return 0; }
 : > "$OUT"; ( ARGS=(theme aus); cmd_mastodon ) >/dev/null 2>&1; mstdn_load; is "$MSTDN_THEME" "0" "theme aus: MSTDN_THEME=0 gespeichert"
 ( ARGS=(theme an); cmd_mastodon ) >/dev/null 2>&1; mstdn_load; is "$MSTDN_THEME" "1" "theme an: MSTDN_THEME=1 gespeichert"
 grep -q '^APPLY aus' "$OUT" && grep -q '^APPLY an' "$OUT"; t $(( $? == 0 )) "theme an|aus wenden das CSS an"
-unset -f mstdn_theme_apply; eval "$(sed -n '/^mstdn_theme_apply() {/,/^}/p' "$SCRIPT")"
+unset -f mstdn_theme_apply; eval "$(root_func mstdn_theme_apply)"
 ( unset MSTDN_THEME; sed -i '/^MSTDN_THEME=/d' "$MSTDN_CONF"; mstdn_load; [ "$MSTDN_THEME" = 1 ] ); t $(( $? == 0 )) "MSTDN_THEME fehlt in alter mastodon.conf → Standard an"
-grep -q 'if \[ "\$MSTDN_THEME" = 1 \]; then mstdn_theme_apply an || true; fi' "$SCRIPT"; t $(( $? == 0 )) "install/update: Look automatisch (Fehler halten nichts auf)"
+grep -q 'if \[ "\$MSTDN_THEME" = 1 \]; then mstdn_theme_apply an || true; fi' "$RSRC"; t $(( $? == 0 )) "install/update: Look automatisch (Fehler halten nichts auf)"
 
 # Ruby-Teil (läuft in Mastodon über bin/rails runner) mit nachgebildetem Setting + Rails.cache – nur wenn ruby da ist
 if command -v ruby >/dev/null; then
@@ -292,14 +293,14 @@ RB
 fi
 
 # ---- Einbindung ins Script (Hilfe, Vervollständigung, install --rolle=social, update, check, Agent, Admin-Karte)
-grep -q '^  mastodon \[status|install|update|remove|logs\]' "$SCRIPT" && grep -q '^           theme \[an|aus\]   *GhostNode-Look (eigenes CSS' "$SCRIPT"; t $(( $? == 0 )) "Hilfe: mastodon (+ theme)"
-grep -q 'install --rolle=social' "$SCRIPT"; t $(( $? == 0 )) "Hilfe: install --rolle=social"
-grep -q 'pma pelican mastodon login' "$SCRIPT" && grep -q 'compgen -W "zu antrag offen"' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: mastodon + register"
-grep -q "case \"\$ROLLE_OPT\" in ''|panel|social)" "$SCRIPT"; t $(( $? == 0 )) "install --rolle=social erlaubt"
-grep -q 'if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update' "$SCRIPT"; t $(( $? == 0 )) "update: nur wenn eingerichtet, eigene Subshell"
-grep -q 'if mstdn_installed; then mstdn_check; fi' "$SCRIPT"; t $(( $? == 0 )) "check: Mastodon-Prüfung nur wenn eingerichtet"
-grep -q "out\['mastodon'\] = m" "$SCRIPT"; t $(( $? == 0 )) "Agent: Status für die Admin-Karte"
-! grep -nE 'ufw allow[^#]*(18095|18096|3000|4000)' "$SCRIPT" >/dev/null; t $(( $? == 0 )) "Firewall: Mastodon-Ports werden nie geöffnet"
+grep -q '^  mastodon \[status|install|update|remove|logs\]' "$RSRC" && grep -q '^           theme \[an|aus\]   *GhostNode-Look (eigenes CSS' "$RSRC"; t $(( $? == 0 )) "Hilfe: mastodon (+ theme)"
+root_grep -q 'install --rolle=social'; t $(( $? == 0 )) "Hilfe: install --rolle=social"
+root_grep -q 'pma pelican mastodon login' && root_grep -q 'compgen -W "zu antrag offen"'; t $(( $? == 0 )) "Tab-Vervollständigung: mastodon + register"
+grep -q "case \"\$ROLLE_OPT\" in ''|panel|social)" "$RSRC"; t $(( $? == 0 )) "install --rolle=social erlaubt"
+grep -q 'if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update' "$RSRC"; t $(( $? == 0 )) "update: nur wenn eingerichtet, eigene Subshell"
+grep -q 'if mstdn_installed; then mstdn_check; fi' "$RSRC"; t $(( $? == 0 )) "check: Mastodon-Prüfung nur wenn eingerichtet"
+root_grep -q "out\['mastodon'\] = m"; t $(( $? == 0 )) "Agent: Status für die Admin-Karte"
+! grep -nE 'ufw allow[^#]*(18095|18096|3000|4000)' "$RSRC" >/dev/null; t $(( $? == 0 )) "Firewall: Mastodon-Ports werden nie geöffnet"
 
 # ============================================================ 9.6: Rollen, Registrierung gesperrt, IFTAS-Sperrliste, Sperr-Hooks
 CONF_DIR=$T/etc9; mkdir -p "$CONF_DIR"
@@ -490,7 +491,7 @@ APPLYR='{"add":[],"update":[],"lift":[],"failed":[]}'
 mstdn_iftas_fetch() { return 1; }; : > "$OUT"; mstdn_iftas_sync jetzt; [ $? = 1 ] && grep -q '^WARN Sperrliste: Abruf' "$OUT"; t $(( $? == 0 )) "Sperrliste: Abruf scheitert → nichts geändert"
 mstdn_iftas_fetch() { printf 'kaputt' > "$2"; }; : > "$OUT"; mstdn_iftas_sync jetzt; [ $? = 1 ] && grep -q '^WARN Sperrliste: Datei ungültig' "$OUT"; t $(( $? == 0 )) "Sperrliste: ungültige Datei → nichts geändert"
 mstdn_iftas_url_ok https://about.iftas.org/wp-content/uploads/2025/10/iftas-dni-latest.csv && ! mstdn_iftas_url_ok http://x.example/a.csv && ! mstdn_iftas_url_ok 'https://u:p@x.example/a' && ! mstdn_iftas_url_ok 'https://x.example/a;b'; t $(( $? == 0 )) "Sperrliste: Quelle nur https, ohne Zugangsdaten/Sonderzeichen"
-grep -q '^MSTDN_IFTAS_URL_DEFAULT=https://about.iftas.org/wp-content/uploads/2025/10/iftas-dni-latest.csv$' "$SCRIPT" && grep -q 'Lizenz/Nutzungsbedingungen der Liste sind' "$SCRIPT"; t $(( $? == 0 )) "Sperrliste: Quelle + offener Lizenzhinweis dokumentiert"
+root_grep -q '^MSTDN_IFTAS_URL_DEFAULT=https://about.iftas.org/wp-content/uploads/2025/10/iftas-dni-latest.csv$' && root_grep -q 'Lizenz/Nutzungsbedingungen der Liste sind'; t $(( $? == 0 )) "Sperrliste: Quelle + offener Lizenzhinweis dokumentiert"
 IFSRC=$CSV; mstdn_iftas_fetch() { cp "$IFSRC" "$2"; }
 o=$( ( mstdn_iftas_cmd status ) 2>&1 ); [[ "$o" == *'IFTAS-Sperrliste (DNI): an'* ]]; t $(( $? == 0 )) "sperrliste status: an"
 ( mstdn_iftas_cmd quatsch ) >/dev/null 2>&1; t $(( $? != 0 )) "sperrliste: unbekannter Unterbefehl → Aufruf-Hinweis"
@@ -581,10 +582,10 @@ RB
 fi
 
 # ---- Einbindung
-grep -q "msr_tick()" "$SCRIPT" && grep -q "'mastodon', 'auto'" "$SCRIPT" && grep -q "try: msr_tick()" "$SCRIPT"; t $(( $? == 0 )) "Agent: jede Minute „mastodon auto“ (Rollen, Löschfristen, Sperrliste)"
-grep -q 'sperrliste|blocklist) mstdn_iftas_cmd' "$SCRIPT" && grep -q 'konto|account) mstdn_installed' "$SCRIPT" && grep -q 'rollen|roles) mstdn_roles_sync full' "$SCRIPT" && grep -q '        auto) mstdn_auto ;;' "$SCRIPT"; t $(( $? == 0 )) "ghostnode mastodon: rollen, sperrliste, konto, auto"
-grep -q 'mstdn_roles_sync full || true' "$SCRIPT" && grep -q 'mstdn_iftas_sync auto || true' "$SCRIPT"; t $(( $? == 0 )) "install/update: Rollen + Sperrliste (an) nach der Einrichtung"
-ex=$(sed -n '/^MSTDN_ROLES_RB=/,/^puts "GNROLES="/p; /^MSTDN_SUSP_RB=/,/^else puts "GNSUSP=schritt" end/p; /^MSTDN_IFTAS_APPLY_RB=/,/^puts "GNIFAPPLY="/p' "$SCRIPT")
+root_grep -q "msr_tick()" && root_grep -q "'mastodon', 'auto'" && root_grep -q "try: msr_tick()"; t $(( $? == 0 )) "Agent: jede Minute „mastodon auto“ (Rollen, Löschfristen, Sperrliste)"
+grep -q 'sperrliste|blocklist) mstdn_iftas_cmd' "$RSRC" && grep -q 'konto|account) mstdn_installed' "$RSRC" && grep -q 'rollen|roles) mstdn_roles_sync full' "$RSRC" && grep -q '        auto) mstdn_auto ;;' "$RSRC"; t $(( $? == 0 )) "ghostnode mastodon: rollen, sperrliste, konto, auto"
+grep -q 'mstdn_roles_sync full || true' "$RSRC" && grep -q 'mstdn_iftas_sync auto || true' "$RSRC"; t $(( $? == 0 )) "install/update: Rollen + Sperrliste (an) nach der Einrichtung"
+ex=$(sed -n '/^MSTDN_ROLES_RB=/,/^puts "GNROLES="/p; /^MSTDN_SUSP_RB=/,/^else puts "GNSUSP=schritt" end/p; /^MSTDN_IFTAS_APPLY_RB=/,/^puts "GNIFAPPLY="/p' "$RSRC")
 ! grep -q "'" <<<"$(sed '/^MSTDN_[A-Z_]*_RB=/s/^[^=]*=.//; s/.$//' <<<"$ex" | sed 's/^puts "GNROLES.*//')" ; t $(( $? == 0 )) "Ruby-Skripte: keine einfachen Anführungszeichen (stecken in Bash-Strings)"
 
 echo "mastodon_root_test: $PASS ok, $FAILN Fehler"

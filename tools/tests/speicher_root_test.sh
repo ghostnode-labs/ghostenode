@@ -7,12 +7,13 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); SCRIPT="$HERE/../../server/ghostnode-root.sh"
 T=$(mktemp -d); trap 'chattr -R -i "$T" 2>/dev/null; rm -rf "${T:?}"' EXIT
+. "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)   # gesamter Quelltext (Einstieg + lib + module)
 PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 is() { [ "$1" = "$2" ] && t 1 "$3" || t 0 "$3 (erwartet „$2“, bekommen „$1“)"; }
 has() { grep -qF -- "$2" "$1" && t 1 "$3" || t 0 "$3 (fehlt: „$2“)"; }
 
-bash -n "$SCRIPT"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
+bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Umgebung + Mocks (PATH zuerst)
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR" "$T/bin" "$T/box" "$T/run" "$T/var"
@@ -92,8 +93,8 @@ MOCK
 chmod +x "$T/bin"/*
 PATH="$T/bin:$PATH"; hash -r
 
-eval "$(sed -n '/^save_kv() {/,/^}/p' "$SCRIPT")"
-eval "$(sed -n '/^# >>> gn-speicher/,/^# <<< gn-speicher/p' "$SCRIPT")"
+eval "$(root_func save_kv)"
+eval "$(root_block speicher)"
 declare -F sp_setup sp_test sp_on sp_off sp_b_on sp_b_off sp_bereich sp_watch sp_check sp_status cmd_speicher sp_conflict >/dev/null; t $(( $? == 0 )) "gn-speicher-Block gefunden"
 OUT=$T/out.log; : > "$OUT"
 sp_count() {   # FUSE nachgebildet: über einen „eingehängten“ Pfad zählen die Dateien auf der Box
@@ -113,15 +114,15 @@ run() { ARGS=("$@"); ( cmd_speicher ) >> "$OUT" 2>&1 < /dev/null; }
 dbg() { tail -n "${1:-5}" "$OUT"; }
 
 # ---- Hilfe, Tab-Vervollständigung, Befehl, Parser, Wächter, Prüfung
-grep -q '  speicher \[status|einrichten' "$SCRIPT"; t $(( $? == 0 )) "Hilfe: „ghostnode speicher“"
-grep -q 'compgen -W "status einrichten test an aus bereich entfernen hilfe"' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: Unterbefehle"
-grep -q "compgen -W \"alle $(sp_names | tr '\n' ' ' | sed 's/ $//')\"" "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: alle Bereiche der Tabelle + alle"
-grep -q 'secrets bungie speicher socialapi' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: Befehl speicher"
-grep -q 'speicher|zusatzspeicher) \[ -f "$CONF" \] || die .*cmd_speicher ;;' "$SCRIPT"; t $(( $? == 0 )) "Befehl: ghostnode speicher"
-grep -q 'case "$CMD" in speicher|zusatzspeicher) continue ;; esac' "$SCRIPT"; t $(( $? == 0 )) "Options-Parser lässt Unterbefehle durch"
-grep -q '/usr/local/bin/ghostnode speicher waechter || rc=1' "$SCRIPT"; t $(( $? == 0 )) "Wächter ruft „speicher waechter“ auf"
-grep -q '^    sp_check   #' "$SCRIPT"; t $(( $? == 0 )) "ghostnode check prüft den Zusatzspeicher"
-grep -q 'sp_refresh ) || warn' "$SCRIPT"; t $(( $? == 0 )) "ghostnode update frischt die Dienst-Dateien auf"
+grep -q '  speicher \[status|einrichten' "$RSRC"; t $(( $? == 0 )) "Hilfe: „ghostnode speicher“"
+root_grep -q 'compgen -W "status einrichten test an aus bereich entfernen hilfe"'; t $(( $? == 0 )) "Tab-Vervollständigung: Unterbefehle"
+grep -q "compgen -W \"alle $(sp_names | tr '\n' ' ' | sed 's/ $//')\"" "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung: alle Bereiche der Tabelle + alle"
+root_grep -q 'secrets bungie speicher socialapi'; t $(( $? == 0 )) "Tab-Vervollständigung: Befehl speicher"
+grep -q 'speicher|zusatzspeicher) \[ -f "$CONF" \] || die .*cmd_speicher ;;' "$RSRC"; t $(( $? == 0 )) "Befehl: ghostnode speicher"
+grep -q 'case "$CMD" in speicher|zusatzspeicher) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Options-Parser lässt Unterbefehle durch"
+grep -q '/usr/local/bin/ghostnode speicher waechter || rc=1' "$RSRC"; t $(( $? == 0 )) "Wächter ruft „speicher waechter“ auf"
+root_grep -q '^    sp_check   #'; t $(( $? == 0 )) "ghostnode check prüft den Zusatzspeicher"
+grep -q 'sp_refresh ) || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update frischt die Dienst-Dateien auf"
 sp_help | grep -q 'bereich an NAME|alle'; t $(( $? == 0 )) "speicher hilfe: bereich an NAME|alle"
 grep -q 'Zusatzspeicher' "$HERE/../../server/ROOTSERVER.md"; t $(( $? == 0 )) "ROOTSERVER.md: Abschnitt Zusatzspeicher"
 
@@ -280,7 +281,7 @@ run aus; t $(( $? == 0 )) "speicher aus (ohne ausgelagerte Bereiche)"
 ! grep -qxF "$SP_MNT" "$MOCK_MOUNTS" && grep -q "^SP_ON='0'" "$SP_CONF"; t $(( $? == 0 )) "… ausgehängt, Einstellungen bleiben"
 
 # ---- Agent: Aufträge + Status
-sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$SCRIPT" | sed '1d;$d' > "$T/agent_body.py"
+sed -n "/^    cat >> \/usr\/local\/sbin\/ghostnode-agent <<'EOF2'/,/^EOF2/p" "$RSRC" | sed '1d;$d' > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
 printf '{"configured":true,"time":5,"on":true,"host":"u1-sub2.your-storagebox.de","user":"u1-sub2","port":23,"dir":"gn","cache":"writes","mounted":true,"total":100,"used":10,"free":90,"warn_pct":90,"bereiche":[{"name":"fdroid","label":"x","path":"/var/www/ghostnode/fdroid","installed":true,"active":true,"mounted":false,"size":5,"since":3},{"name":"../böse","label":"y"}],"job":{"time":4,"state":"ok","msg":"fertig"},"key":"GEHEIM"}' > "$T/sp.json"
 cat > "$T/agent_sp.py" <<'PYT'
@@ -310,7 +311,7 @@ grep -q '^RE True$' "$T/agent_sp.log"; t $(( $? == 0 )) "Agent: Auftragsnamen pa
 I=$(sed -n 's/^INFO //p' "$T/agent_sp.log")
 python3 -c 'import json,sys; j=json.loads(sys.argv[1]); assert j["on"] and j["used"]==10 and [b["name"] for b in j["bereiche"]]==["fdroid"] and j["job"]["state"]=="ok" and "key" not in j' "$I" 2>/dev/null; t $(( $? == 0 )) "Agent: speicher_info nur bekannte Felder, Namen geprüft"
 grep -q '^NONE None$' "$T/agent_sp.log"; t $(( $? == 0 )) "Agent: ohne Datei kein Eintrag"
-grep -q "if sp: out\['speicher'\] = sp" "$SCRIPT"; t $(( $? == 0 )) "Agent: status.json bekommt „speicher“"
+root_grep -q "if sp: out\['speicher'\] = sp"; t $(( $? == 0 )) "Agent: status.json bekommt „speicher“"
 
 # ---- entfernen
 run entfernen; t $(( $? != 0 )) "entfernen ohne Terminal und ohne --ja: abgelehnt"

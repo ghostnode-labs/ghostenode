@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Tests für Zentrale → 💾 Backup & Speicher, Abschnitt „🗄 Zusatzspeicher“ (inc/admin/speicher_card.php + Einbindung in server_tab/backup_tab)
@@ -126,7 +127,7 @@ t(substr_count($v, '<div') === substr_count($v, '</div>'), 'Ansicht: div-Tags au
 // ---------- Einbindung
 t(BK_ADMIN_TABS['backup'][1] === 'Backup & Speicher' && isset(BK_ADMIN_ACTIONS['bk_speicher']) && BK_ADMIN_ACTIONS['bk_speicher'] === 'system.manage', 'Bereich heißt „Backup & Speicher“ (Schlüssel „backup“ bleibt), Aktion bk_speicher = system.manage');
 t(in_array('speicher_bereich', BK_JOB_ACTIONS, true) && in_array('speicher_test', BK_JOB_ACTIONS, true), 'Aufträge erscheinen in „Letzte Aufträge“');
-$sh = (string)file_get_contents($root . '/server/ghostnode-root.sh');
+$sh = (string)root_src($root);
 t(str_contains($sh, "p[0] not in ('fdroid', 'mastodon-medien', 'pelican-backups', 'alle')") && str_contains($sh, '"fdroid|') && str_contains($sh, '"mastodon-medien|') && str_contains($sh, '"pelican-backups|'), 'Bereiche gleich in Webseite, Agent und Root-Script');
 
 echo "\n$n Tests, $fails Fehler\n";
