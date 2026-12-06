@@ -176,5 +176,37 @@ if [ "$(id -u)" = 0 ] && [[ "${ID:-}" =~ ^(debian|ubuntu)$ ]] && command -v floc
     GN_LOCK_FILE=$LOCK GN_LOCK_WAIT=1 bash "$SCRIPT" update --warten=abc > "$S1/o15" 2>&1; t $(( $? != 0 )) "S1: echter Aufruf mit --warten=abc abgelehnt"
 fi
 
+# ---- S4: NodeSource-Schlüssel nur mit festem Fingerabdruck (gpg --show-keys vor dem Einbauen; Abweichung → nichts geschrieben)
+S4=$T/s4; mkdir -p "$S4/g"; chmod 700 "$S4/g"
+[[ "$(grep -m1 '^NODESOURCE_FPR=' "$SCRIPT" | cut -d= -f2)" =~ ^[0-9A-F]{40}$ ]]; tz $? "S4: NODESOURCE_FPR ist ein Fingerabdruck (40 Hex)"
+grep -q '^NODESOURCE_FPR=6F71F525282841EEDAF851B42F59B5F99B1BE0B4$' "$SCRIPT"; tz $? "S4: Fingerabdruck des NodeSource-Hauptschlüssels eingetragen"
+hasnt "$RSRC" 'nodesource-repo.gpg.key | gpg' "S4: Schlüssel wird nicht mehr ungeprüft per Pipe eingebaut"
+if command -v gpg >/dev/null; then
+    gk() { GNUPGHOME=$S4/g gpg --batch --no-tty --pinentry-mode loopback --passphrase '' "$@" >/dev/null 2>&1; }
+    gk --quick-gen-key "Test A <a@example.org>" ed25519 sign never; gk --quick-gen-key "Test B <b@example.org>" ed25519 sign never
+    FA=$(GNUPGHOME=$S4/g gpg --batch --with-colons --list-keys a@example.org 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
+    GNUPGHOME=$S4/g gpg --batch --armor --export a@example.org > "$S4/a.asc"; GNUPGHOME=$S4/g gpg --batch --armor --export > "$S4/ab.asc"
+    eval "$(root_func nodesource_key_ok)"; eval "$(root_func install_node)"
+    ( NODESOURCE_FPR=$FA; nodesource_key_ok "$S4/a.asc" ); tz $? "S4: Schlüssel mit erwartetem Fingerabdruck angenommen"
+    ( NODESOURCE_FPR=6F71F525282841EEDAF851B42F59B5F99B1BE0B4; nodesource_key_ok "$S4/a.asc" ); t $(( $? != 0 )) "S4: fremder Schlüssel abgelehnt"
+    ( NODESOURCE_FPR=$FA; nodesource_key_ok "$S4/ab.asc" ); t $(( $? != 0 )) "S4: Datei mit zusätzlichem Schlüssel abgelehnt"
+    printf 'kein schluessel\n' > "$S4/kaputt.asc"; ( NODESOURCE_FPR=$FA; nodesource_key_ok "$S4/kaputt.asc" ); t $(( $? != 0 )) "S4: kaputte Datei abgelehnt"
+    # install_node mit Platzhaltern (kein Netz, kein apt): Schlüssel-Datei je Lauf, Ziele im Temp-Ordner
+    inode() {   # inode SCHLÜSSELDATEI FPR → Ausgabe in $S4/run.out, Rückgabe = Code
+        ( node() { return 1; }; step() { echo "STEP $*"; }; ok() { echo "OK $*"; }; die() { echo "DIE $*"; exit 1; }
+          curl() { local o=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done; cp "$KEYSRC" "$o"; }
+          apt-get() { echo "APT $*"; }
+          KEYSRC=$1 NODESOURCE_FPR=$2 NODESOURCE_KEY_URL=https://example.invalid/key NODESOURCE_KEYRING=$S4/kr/nodesource.gpg NODESOURCE_LIST=$S4/nodesource.list
+          install_node ) > "$S4/run.out" 2>&1
+    }
+    rm -rf "$S4/kr" "$S4/nodesource.list"; inode "$S4/a.asc" 6F71F525282841EEDAF851B42F59B5F99B1BE0B4; rc=$?
+    t $(( rc != 0 )) "S4: install_node bricht bei falschem Fingerabdruck ab"; has "$S4/run.out" "nicht den erwarteten Fingerabdruck" "S4: klare Meldung"
+    [ ! -e "$S4/kr/nodesource.gpg" ] && [ ! -e "$S4/nodesource.list" ]; tz $? "S4: bei Abweichung weder Schlüsselbund noch Paketquelle geschrieben"
+    hasnt "$S4/run.out" "APT" "S4: bei Abweichung kein apt-get"
+    inode "$S4/a.asc" "$FA"; tz $? "S4: install_node mit passendem Schlüssel läuft durch $(head -c 300 "$S4/run.out")"
+    [ -s "$S4/kr/nodesource.gpg" ] && grep -q "signed-by=$S4/kr/nodesource.gpg" "$S4/nodesource.list"; tz $? "S4: Schlüsselbund + Paketquelle (signed-by) geschrieben"
+    GNUPGHOME=$S4/g gpg --batch --show-keys --with-colons "$S4/kr/nodesource.gpg" 2>/dev/null | grep -q "^fpr:::::::::$FA:"; tz $? "S4: eingebauter Schlüsselbund enthält genau den geprüften Schlüssel"
+fi
+
 echo "kern_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

@@ -834,13 +834,37 @@ base_packages() {
     ok "Grundpakete, Benutzer „$APP_USER“, Zeitzone $TZ_NAME"
 }
 
+# NodeSource-Paketschlüssel (S4): fester Fingerabdruck des Hauptschlüssels „NSolid <nsolid-gpg@nodesource.com>“ (rsa2048, 2016-05-23).
+# Stand 2026-12-06: berechnet aus https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key (gpg --show-keys), gleich bei keys.openpgp.org,
+# und dieser Schlüssel signiert https://deb.nodesource.com/node_22.x/dists/nodistro/InRelease. NodeSource veröffentlicht den Fingerabdruck
+# nicht ausdrücklich in seiner Anleitung (github.com/nodesource/distributions) – bei einem Schlüsselwechsel dort nachsehen und hier eintragen.
+NODESOURCE_FPR=6F71F525282841EEDAF851B42F59B5F99B1BE0B4
+NODESOURCE_KEY_URL=https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+NODESOURCE_KEYRING=${NODESOURCE_KEYRING:-/etc/apt/keyrings/nodesource.gpg}
+NODESOURCE_LIST=${NODESOURCE_LIST:-/etc/apt/sources.list.d/nodesource.list}
+nodesource_key_ok() {   # nodesource_key_ok DATEI – genau ein Hauptschlüssel, und sein Fingerabdruck ist NODESOURCE_FPR (Datei wird nur gelesen)
+    local g fprs n
+    g=$(mktemp -d) || return 1
+    fprs=$(GNUPGHOME=$g gpg --batch --no-tty --show-keys --with-colons "$1" 2>/dev/null \
+        | awk -F: '/^pub:/ {w=1; next} /^sub:/ {w=0} /^fpr:/ && w {print toupper($10); w=0}') || true
+    rm -rf "$g"
+    n=$(printf '%s' "$fprs" | grep -c . || true)
+    [ "$n" = 1 ] && [ "$fprs" = "$NODESOURCE_FPR" ]
+}
 install_node() {
-    local v; v=$(node -v 2>/dev/null | sed 's/^v//; s/\..*//' || true)
+    local v tmp; v=$(node -v 2>/dev/null | sed 's/^v//; s/\..*//' || true)
     if [ -n "$v" ] && [ "$v" -ge 22 ]; then ok "Node.js $(node -v) vorhanden"; return; fi
     step "Node.js 22 (NodeSource)"
-    install -d -m 0755 /etc/apt/keyrings
-    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
-    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
+    # erst laden und prüfen (Fingerabdruck), dann einbauen – bei Abweichung wird nichts geschrieben
+    tmp=$(mktemp -d)
+    if ! curl -fsSL -m 60 "$NODESOURCE_KEY_URL" -o "$tmp/key.asc"; then rm -rf "$tmp"; die "NodeSource-Schlüssel ließ sich nicht laden ($NODESOURCE_KEY_URL)."; fi
+    if ! nodesource_key_ok "$tmp/key.asc"; then
+        rm -rf "$tmp"; die "NodeSource-Schlüssel hat nicht den erwarteten Fingerabdruck $NODESOURCE_FPR – nichts eingebaut. Schlüsselwechsel? Siehe github.com/nodesource/distributions."
+    fi
+    gpg --batch --dearmor --yes -o "$tmp/nodesource.gpg" < "$tmp/key.asc" || { rm -rf "$tmp"; die "NodeSource-Schlüssel ließ sich nicht umwandeln."; }
+    install -d -m 0755 "$(dirname "$NODESOURCE_KEYRING")"
+    install -m 0644 "$tmp/nodesource.gpg" "$NODESOURCE_KEYRING"; rm -rf "$tmp"
+    echo "deb [signed-by=$NODESOURCE_KEYRING] https://deb.nodesource.com/node_22.x nodistro main" > "$NODESOURCE_LIST"
     apt-get update -qq && apt-get install -y -qq nodejs >/dev/null
     ok "Node.js $(node -v)"
 }
