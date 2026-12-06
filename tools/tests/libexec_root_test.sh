@@ -105,8 +105,21 @@ EOS
         while IFS= read -r l; do ev+=("$l"); done < <(caseenv "$2")
         ( cd "$T" && env -i PATH="$PATH" HOME="$T" FN="$fn" MODDIR="$ROOT_SERVER_DIR/module" "${ev[@]}" bash "$T/run.sh" "$1" "$3" > "$3.log" 2>&1 )
     }
+    later() {   # spätere, gewollte Änderungen nach dem Umzug auf die alte Ausgabe anwenden – alles andere muss weiter byte-gleich sein
+        [ -f "$1" ] || return 0
+        python3 -I - "$1" <<'PYL'
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "    for f in sorted(glob.glob(REQ + '/*.json'), key=lambda x: os.lstat(x).st_mtime):\n"
+new = ("    def _mtime(x):   # Datei kann zwischen glob und lstat verschwinden (Web-Benutzer räumt auf) – nie den ganzen Lauf abbrechen\n"
+       "        try: return os.lstat(x).st_mtime\n"
+       "        except OSError: return 0\n"
+       "    for f in sorted(glob.glob(REQ + '/*.json'), key=_mtime):\n")
+if s.count(old) == 1: open(p, 'w').write(s.replace(old, new))
+PYL
+    }
     for c in "${CASES[@]}"; do
-        runcase old "$c" "$T/o$c"; ro=$?; runcase new "$c" "$T/n$c"; rn=$?
+        runcase old "$c" "$T/o$c"; ro=$?; later "$T/o$c/sbin/ghostnode-agent"; runcase new "$c" "$T/n$c"; rn=$?
         t $(( ro == 0 && rn == 0 )) "Fall $c: alte und neue setup_cron laufen durch (alt rc=$ro: $(head -c 200 "$T/o$c.log"); neu rc=$rn: $(head -c 300 "$T/n$c.log"))"
         n=0
         for f in ghostnode-cron ghostnode-backup ghostnode-run ghostnode-watchdog ghostnode-agent; do
@@ -124,7 +137,7 @@ EOS
     ( cd "$T" && env -i PATH="$PATH" HOME="$T" FN="$T/fn.old.sh" MODDIR="$ROOT_SERVER_DIR/module" SENTINEL=1 \
         CONF_DIR=@CONF_DIR@ WEB_DIR=@WEB_DIR@ DB_ENGINE=@DB_ENGINE@ DB_NAME=@DB_NAME@ OLD_DB_MIRROR=@OLD_DB_MIRROR@ OLD_DB_NAME=@OLD_DB_NAME@ OLD_DB_HOST=@OLD_DB_HOST@ \
         BACKUP_RECIPIENTS=@BACKUP_RECIPIENTS@ BACKUP_CONF=@BACKUP_CONF@ APP_USER=@APP_USER@ FAKE_RS=@ROOT_SCRIPT@ WANT_WEB=1 HOOK=@CLOUD_BACKUP_HOOK@ \
-        bash "$T/run.sh" old "$T/oS" > "$T/oS.log" 2>&1 ); t $(( $? == 0 )) "Platzhalter-Lauf der alten setup_cron $(head -c 200 "$T/oS.log")"
+        bash "$T/run.sh" old "$T/oS" > "$T/oS.log" 2>&1 ); rs=$?; later "$T/oS/sbin/ghostnode-agent"; t $(( rs == 0 )) "Platzhalter-Lauf der alten setup_cron $(head -c 200 "$T/oS.log")"
     for f in cron.sh backup.sh run.sh watchdog.sh agent.py; do
         cmp -s "$T/oS/sbin/ghostnode-${f%.*}" "$LX/ghostnode-$f"; t $(( $? == 0 )) "libexec/ghostnode-$f == alte Heredoc-Ausgabe mit Platzhaltern"
     done
