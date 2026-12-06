@@ -395,7 +395,7 @@ if [ "$(id -u)" = 0 ]; then
     rm -f "$T/sent/"*
     for c in "pruefen" "pruefen --leise" "status" "check liste" "hilfe"; do
         # shellcheck disable=SC2086
-        WA_CONF=$T/int/waechter.conf WA_ENV=$T/int/waechter.env WA_STATE=$T/int/state WA_UNIT_DIR=$T/int/units WA_NOW=$B WA_ANKER="203.0.113.250:443" \
+        GN_LOCK_FILE=$T/int/ghostnode.lock WA_CONF=$T/int/waechter.conf WA_ENV=$T/int/waechter.env WA_STATE=$T/int/state WA_UNIT_DIR=$T/int/units WA_NOW=$B WA_ANKER="203.0.113.250:443" \
             bash "$SCRIPT" waechter $c > "$T/out" 2>&1; RC=$?
         t $(( RC == 0 )) "echter Aufruf: ghostnode waechter $c"; [ "$RC" = 0 ] || cat "$T/out"
         hasnt "$T/out" "Abbruch in " "echter Aufruf ohne Abbruch: $c"
