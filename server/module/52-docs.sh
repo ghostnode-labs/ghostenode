@@ -19,6 +19,11 @@
 #               Zusätzlich verlangt CryptPad ein eigenes CryptPad-Passwort (cpPassword + forceCpPassword): ohne es leitet CryptPad die Schlüssel nur
 #               aus einem Wert ab, den der Server speichert – mit ihm bleiben die Schlüssel allein bei der Person (echte Ende-zu-Ende-Verschlüsselung).
 #   Geheimnisse $DOCS_ENV (0600 root) + $DOCS_CFG/sso.js (0600 gn-docs) – nie auf dem Bildschirm, nie in argv, nie im Protokoll
+#   GhostNode-Look  ghostnode docs theme [an|aus|status] (Standard: an; install/update setzen ihn von selbst): eigene Dateien aus server/docs-theme/
+#               (Farben dunkel + hell, Zeichen, Favicon, Startseitentexte, Standard „dunkel“) werden in <cryptpad>/customize/ gelegt – das ist der von
+#               CryptPad dafür vorgesehene Ordner (docs.cryptpad.org → Admin-Handbuch „Customization“; Dateien dort ersetzen die aus customize.dist/).
+#               Beim Bau kommen sie in die neue Fassung, bevor umgeschaltet wird; „aus“ entfernt genau die Dateien, die wir gelegt haben (Liste in
+#               customize/.ghostnode-theme). Der Programmcode von CryptPad bleibt unverändert.
 #   Nie 18+     CryptPad ist ein normaler Bereich: keine NSFW-Verknüpfung, kein 18+-Schalter.
 DOCS_UNIT=ghostnode-docs
 DOCS_USER=gn-docs
@@ -38,7 +43,7 @@ DOCS_BACKUP_BIN=${DOCS_BACKUP_BIN:-/usr/local/sbin/ghostnode-backup}
 DOCS_REPO=${DOCS_REPO:-https://github.com/cryptpad/cryptpad.git}
 DOCS_SSO_REPO=${DOCS_SSO_REPO:-https://github.com/cryptpad/sso.git}
 DOCS_PORT=${DOCS_PORT:-18110}   # http-Knoten (nginx → hier); +1 Sandbox-Port, +2/+3 front, +4/+5 core, +6/+7 storage, +8/+9 storage-ws – alle nur 127.0.0.1
-DOCS_CONF_VARS=(DOCS_HOST DOCS_SANDBOX DOCS_INSTALLED DOCS_SSO DOCS_SSO_ENFORCED DOCS_OFFICE DOCS_QUOTA_MB DOCS_UPLOAD_MB)
+DOCS_CONF_VARS=(DOCS_HOST DOCS_SANDBOX DOCS_INSTALLED DOCS_SSO DOCS_SSO_ENFORCED DOCS_OFFICE DOCS_QUOTA_MB DOCS_UPLOAD_MB DOCS_THEME)
 
 docs_installed() { [ -f "$DOCS_CONF" ]; }
 docs_load() {
@@ -47,7 +52,7 @@ docs_load() {
     if [ ! -f "$DOCS_CONF" ]; then DOCS_HOST=${DOCS_WANT_HOST:-${DOCS_HOST:-}}; DOCS_SANDBOX=${DOCS_WANT_SANDBOX:-${DOCS_SANDBOX:-}}; fi   # --domain=/--sandbox= nur beim ersten Einrichten
     DOCS_HOST=${DOCS_HOST:-docs.${DOMAIN:-example.org}}; DOCS_SANDBOX=${DOCS_SANDBOX:-docs-sandbox.${DOMAIN:-example.org}}
     DOCS_SSO=${DOCS_SSO:-0}; DOCS_SSO_ENFORCED=${DOCS_SSO_ENFORCED:-1}; DOCS_OFFICE=${DOCS_OFFICE:-0}
-    DOCS_QUOTA_MB=${DOCS_QUOTA_MB:-500}; DOCS_UPLOAD_MB=${DOCS_UPLOAD_MB:-50}
+    DOCS_QUOTA_MB=${DOCS_QUOTA_MB:-500}; DOCS_UPLOAD_MB=${DOCS_UPLOAD_MB:-50}; DOCS_THEME=${DOCS_THEME:-1}
     return 0
 }
 docs_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$DOCS_CONF" "${DOCS_CONF_VARS[@]}"; chmod 640 "$DOCS_CONF"; }
@@ -270,6 +275,38 @@ docs_dirs() {
     install -d -m 0700 -o "$DOCS_USER" -g "$DOCS_USER" "$DOCS_DATA" "$DOCS_DATA/data" "$DOCS_BUILD" "$DOCS_BUILD/home" "$DOCS_BUILD/npm"
     install -d -m 0700 -o "$DOCS_USER" -g "$DOCS_USER" "$DOCS_CFG"
 }
+# ---- GhostNode-Look (eigene Dateien nach <cryptpad>/customize/). Quellen und Aufbau: server/docs-theme/*, Kopfkommentar oben.
+docs_theme_src() { echo "${DOCS_THEME_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/docs-theme}"; }
+docs_theme_apply() {   # docs_theme_apply CRYPTPAD-ORDNER an|aus → 0 geändert, 1 unverändert, 2 Fehler; fasst nur Dateien an, die wir selbst gelegt haben
+    local dir=$1 mode=$2 c src mark rel dest d ch=1 new old
+    c=$dir/customize; mark=$c/.ghostnode-theme
+    old=$([ -f "$mark" ] && cat "$mark" || true)
+    if [ "$mode" = an ]; then
+        src=$(docs_theme_src)
+        if ! [ -s "$src/src/less2/include/colortheme.less" ] || ! [ -s "$src/src/less2/include/colortheme-dark.less" ]; then warn "GhostNode-Look für CryptPad fehlt ($src) – übersprungen."; return 2; fi
+        new=$(cd "$src" && find . -type f | sed 's#^\./##' | LC_ALL=C sort)
+        while IFS= read -r rel; do
+            [ -n "$rel" ] || continue
+            dest=$c/$rel
+            if [ -f "$dest" ] && cmp -s "$src/$rel" "$dest"; then continue; fi
+            install -d -m 0755 "$(dirname "$dest")" && install -m 0644 "$src/$rel" "$dest.gn-tmp" && mv -f "$dest.gn-tmp" "$dest" || { rm -f "$dest.gn-tmp"; warn "GhostNode-Look: $rel nicht geschrieben."; return 2; }
+            ch=0
+        done <<< "$new"
+        while IFS= read -r rel; do   # Dateien, die eine frühere Fassung des Looks gelegt hat und die es nicht mehr gibt
+            [ -n "$rel" ] && ! grep -qxF -- "$rel" <<< "$new" && [ -f "$c/$rel" ] && { rm -f "$c/$rel"; ch=0; }
+        done <<< "$old"
+        if [ "$new" != "$old" ]; then printf '%s\n' "$new" > "$mark.gn-tmp" && chmod 644 "$mark.gn-tmp" && mv -f "$mark.gn-tmp" "$mark"; ch=0; fi
+        return $ch
+    fi
+    [ -f "$mark" ] || return 1
+    while IFS= read -r rel; do
+        [ -n "$rel" ] || continue
+        rm -f "$c/$rel"
+        d=$(dirname "$c/$rel"); while [ "$d" != "$c" ] && [ "${#d}" -gt "${#c}" ]; do rmdir "$d" 2>/dev/null || break; d=$(dirname "$d"); done
+    done <<< "$old"
+    rm -f "$mark"
+    return 0
+}
 docs_build_id() { echo "cryptpad=$DOCS_VERSION@$DOCS_COMMIT sso=$DOCS_SSO_VERSION@$DOCS_SSO_COMMIT office=${DOCS_OFFICE:-0}"; }
 docs_build() {   # → 0 neu gebaut + umgeschaltet, 1 unverändert, 2 Fehler (die laufende Fassung bleibt)
     local want new=$DOCS_DIR.neu head p
@@ -298,6 +335,7 @@ docs_build() {   # → 0 neu gebaut + umgeschaltet, 1 unverändert, 2 Fehler (di
             rm -rf "$new"; warn "Office-Teil (install-office.sh) fehlgeschlagen – Protokoll: $DOCS_LOG"; return 2; fi
     fi
     rm -rf "$new/.git" "$new/lib/plugins/sso/.git" "$new/onlyoffice-conf/onlyoffice-builds.git"
+    if [ "${DOCS_THEME:-1}" = 1 ]; then docs_theme_apply "$new" an || [ $? = 1 ] || warn "GhostNode-Look nicht eingespielt – CryptPad läuft mit der Vorgabe."; fi   # vor dem Umschalten, damit nie eine halbe Fassung läuft
     printf '%s\n' "$want" > "$new/.ghostnode-build"
     chown -R root:root "$new"; chmod -R u=rwX,go=rX "$new"
     rm -rf "$DOCS_DIR.alt"
@@ -458,6 +496,9 @@ docs_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
         *) [ -f "$DOCS_DIR/server.js" ] || die "CryptPad ließ sich nicht einspielen – Protokoll: $DOCS_LOG"
            warn "CryptPad bleibt auf der bisherigen Fassung (${DOCS_INSTALLED:-?})." ;;
     esac
+    local trc=0
+    docs_theme_apply "$DOCS_DIR" "$([ "$DOCS_THEME" = 1 ] && echo an || echo aus)" || trc=$?   # bei „unverändert“ (1) nichts tun; frisch gebaute Fassung hat ihn schon
+    [ "$trc" = 0 ] && { changed=1; ok "GhostNode-Look $([ "$DOCS_THEME" = 1 ] && echo 'eingespielt' || echo 'entfernt')"; }
     docs_dns
     docs_nginx; docs_cert; docs_nginx
     docs_sso
@@ -487,6 +528,7 @@ docs_status() {
     echo "  Anmeldung:   $([ "$DOCS_SSO" = 1 ] && { [ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'nur GhostNode (Recht docs.access)' || echo 'GhostNode + eigene CryptPad-Konten'; } || echo 'nur eigene CryptPad-Konten') · eigenes CryptPad-Passwort Pflicht"
     echo "  Office:      $([ "$DOCS_OFFICE" = 1 ] && echo an || echo 'aus (ghostnode docs office an)') · Speicher je Konto: $DOCS_QUOTA_MB MB · größte Datei: $DOCS_UPLOAD_MB MB"
     echo "  Admins:      $(docs_admin_list | wc -l | tr -d ' ') (ghostnode docs admin liste)"
+    echo "  Look:        GhostNode $([ "$DOCS_THEME" = 1 ] && echo an || echo 'aus (ghostnode docs theme an)') (dunkel + hell, Standard dunkel)"
     echo "  Daten:       $DOCS_DATA ($(du -sh "$DOCS_DATA" 2>/dev/null | cut -f1 || echo ?)) – im täglichen Backup"
     [ -s "$DOCS_LE_LIVE/$DOCS_HOST/fullchain.pem" ] || echo "  ⚠ noch ohne Zertifikat – DNS prüfen, dann: ghostnode docs install"
     return 0
@@ -547,6 +589,26 @@ docs_office_cmd() {   # ghostnode docs office an|aus|status – Office-Teil (Eur
     docs_save
     docs_install
 }
+docs_theme_cmd() {   # ghostnode docs theme [an|aus|status]
+    docs_installed || die "Dokumente nicht eingerichtet – zuerst: ghostnode docs install"
+    docs_load
+    case "${1:-status}" in
+        status|"") echo "  GhostNode-Look für CryptPad: $([ "$DOCS_THEME" = 1 ] && echo an || echo aus) (Dateien in $DOCS_DIR/customize/, Liste: .ghostnode-theme)"; return 0 ;;
+        an|aus) DOCS_THEME=$([ "$1" = an ] && echo 1 || echo 0) ;;
+        *) die "Aufruf: ghostnode docs theme [an|aus|status]" ;;
+    esac
+    docs_save
+    local rc=0
+    [ -d "$DOCS_DIR" ] || die "CryptPad ist noch nicht gebaut – ghostnode docs install"
+    docs_theme_apply "$DOCS_DIR" "$1" || rc=$?
+    case $rc in
+        0) is_active "$DOCS_UNIT" && docs_restart; ok "GhostNode-Look $([ "$DOCS_THEME" = 1 ] && echo 'an' || echo 'aus – CryptPad zeigt die Vorgabe')"
+           echo "  Hinweis: Browser merken sich das übersetzte Design – einmal hart neu laden (Strg+F5) oder in CryptPad Admin → Allgemein „HTTP-Cache leeren“." ;;
+        1) ok "GhostNode-Look war schon $([ "$DOCS_THEME" = 1 ] && echo an || echo aus)" ;;
+        *) return 1 ;;
+    esac
+    docs_state
+}
 docs_sso_cmd() {   # ghostnode docs sso nur|offen|status
     docs_installed || die "Dokumente nicht eingerichtet – zuerst: ghostnode docs install"
     docs_load
@@ -586,7 +648,7 @@ docs_remove() {   # Dienst, Code, nginx, OIDC-App weg – Daten, Einstellungen u
     ok "Entfernt. Behalten: Daten $DOCS_DATA, Einstellungen $DOCS_CFG, Zugang $DOCS_ENV, Admins $DOCS_ADMINS, Zertifikat $DOCS_HOST."
     echo "  Wieder einschalten: ghostnode docs install (nutzt Daten und Einstellungen weiter)."
 }
-cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota …|office …|sso …|logs]
+cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota …|office …|sso …|theme …|logs]
     local pos=() a
     for a in "${ARGS[@]}"; do
         case "$a" in
@@ -607,6 +669,7 @@ cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota �
         admin|admins) docs_admin_cmd "${pos[1]:-liste}" "${pos[2]:-}" ;;
         quota|speicher) docs_quota_cmd "${pos[1]:-}" ;;
         office) docs_office_cmd "${pos[1]:-status}" ;;
+        theme|look) docs_theme_cmd "${pos[1]:-status}" ;;
         sso|anmeldung) docs_sso_cmd "${pos[1]:-status}" ;;
         logs|log) docs_installed || die "Nicht eingerichtet."; journalctl -u "$DOCS_UNIT" -n 60 --no-pager 2>/dev/null | sed -E "s/(gns_)[0-9a-f]{6,}/\1•••/g" || true
             if [ -d "$DOCS_DATA/data/logs" ]; then   # CryptPads eigenes Protokoll: nur Fehler/Warnungen, Geheimnisse (lange Base64-Werte) geschwärzt
@@ -615,7 +678,7 @@ cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota �
                     | sed -E 's/[A-Za-z0-9+\/_-]{32,}={0,2}/•••/g' || true
             fi
             [ -f "$DOCS_LOG" ] && { echo "── $DOCS_LOG"; tail -n 30 "$DOCS_LOG"; } ;;
-        *) die "Aufruf: ghostnode docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|office an|aus|sso nur|offen|logs]" ;;
+        *) die "Aufruf: ghostnode docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|office an|aus|sso nur|offen|theme an|aus|status|logs]" ;;
     esac
 }
 # <<< gn-docs

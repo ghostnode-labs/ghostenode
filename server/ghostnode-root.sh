@@ -251,10 +251,11 @@ ${b}Einstellungen${z}
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
-  docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
+  docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
                     verschlüsselte Texte, Tabellen, Whiteboards, Formulare, Kanban, Code) mit „Mit GhostNode anmelden“ (Recht docs.access) – optional
        admin add|entfernen '[name@docs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)
        quota [MB] [--upload=MB] · office an|aus · sso nur|offen   Speicher je Konto · Tabellen/Word/Präsentationen · nur GhostNode-Konten
+       theme an|aus|status                  GhostNode-Look in CryptPad (Farben dunkel + hell, Zeichen, Favicon, Startseitentexte; Standard an)
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
@@ -361,7 +362,7 @@ _ghostnode() {
     elif [ "$prev" = theme ] || [ "$prev" = subuser-picker ] && [ "${COMP_WORDS[1]:-}" = pelican ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus" -- "$cur"))
     elif [ "$prev" = docs ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs admin quota office sso" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update remove logs admin quota office sso theme" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
         case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; esac
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then

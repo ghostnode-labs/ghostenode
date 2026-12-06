@@ -1,0 +1,64 @@
+/* GhostNode-Look für CryptPad – DUNKEL (Standard). SPDX-License-Identifier: AGPL-3.0-only
+ * Eigene Umsetzung. Installiert von server/module/52-docs.sh nach <cryptpad>/customize/src/less2/include/ (ghostnode docs theme an|aus).
+ * Orientierung (nichts kopiert, nur Variablennamen überschrieben): docs.cryptpad.org → Admin-Handbuch „Customization“; im offiziellen Repository
+ * cryptpad/cryptpad, Tag 2026.10.2: customize.dist/src/less2/include/colortheme-all.less, colortheme-dark.less (Variablennamen),
+ * www/common/LessLoader.js (lädt /customize/…/colortheme-dark.less; ersetzt „_color_brand: #…;“, wenn der Admin eine Instanzfarbe setzt).
+ * Aufbau: Die Vorgabe wird als Referenz eingebunden (liefert alle Variablen, gibt kein CSS aus); in LESS gewinnt die letzte Definition – darum
+ * stehen hier nur die geänderten Werte. Alle übrigen Farben der Oberfläche leiten sich aus Graustufen + Hauptfarbe ab.
+ * Palette = Webseite (assets/design/tokens.json, Thema „ghostnode“) = Mailcow-Look (server/mailcow-theme/theme.css): tiefer Grund #040609,
+ * Flächen #0b121b/#121c2a, Cyan als Hauptfarbe, Gold als zweiter Akzent, Rot nur für Gefahr. Schrift: Systemschrift, keine Webschriften.
+ * Kontrast (≥ 4,5:1 für Text) prüft tools/tests/docs_root_test.sh anhand der @gn_*-Werte unten. */
+@import (reference) "/customize.dist/src/less2/include/colortheme-dark.less";
+
+// ---- GhostNode-Werte (der Test liest genau diese Zeilen; die Werte darunter benutzen sie)
+@gn_bg: #040609;          // tiefer Grund
+@gn_panel: #0b121b;       // Flächen (Seite, Leisten)
+@gn_panel2: #121c2a;      // Karten, Eingabefelder
+@gn_line: #3a4456;        // Linien
+@gn_text: #e2e8f0;        // Text
+@gn_strong: #ffffff;      // Überschriften
+@gn_muted: #8696ab;       // gedämpfter Text
+@gn_cyan: #38d5e6;        // Hauptfarbe
+@gn_gold: #f3c262;        // zweiter Akzent
+@gn_red: #ff5555;         // Gefahr
+@gn_on: #040609;          // Schrift auf Cyan/Gold/Rot
+
+@colortheme_font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+
+// Hauptfarbe (Literal nötig: LessLoader ersetzt „_color_brand: …;“ per Textmuster, wenn die Instanz eine eigene Farbe setzt)
+@cryptpad_color_brand: #38d5e6;
+@cryptpad_color_brand_300: #8ee9f2;
+@cryptpad_color_link: @cryptpad_color_brand_300;
+
+// Graustufen → GhostNode-Flächen
+@cryptpad_color_grey_950: #040609;
+@cryptpad_color_grey_900: #0b121b;
+@cryptpad_color_grey_850: #0f1824;
+@cryptpad_color_grey_800: #121c2a;
+@cryptpad_color_grey_700: #1b2a3e;
+@cryptpad_color_grey_600: #3a4456;
+@cryptpad_color_grey_500: #8696ab;
+@cryptpad_color_grey_400: #a8b5c7;
+@cryptpad_color_grey_300: #c5cfdd;
+@cryptpad_color_grey_200: #e2e8f0;
+@cryptpad_color_grey_100: #f1f5f9;
+@cryptpad_color_grey_50: #f8fafc;
+@cryptpad_logo_grey: #8696ab;
+
+// Schrift auf der Hauptfarbe: dunkel (weiß auf Cyan hätte nur ca. 1,9:1)
+@cp_buttons-primary-text: @gn_on;
+@cp_creation-button-fg: @gn_on;
+@cp_usergrid-selected-fg: @gn_on;
+@cp_file-progress-fg: @gn_on;
+@cp_alertify-log-fg: @gn_on;
+// Rote Schaltflächen (Gefahr): Rot bleibt Rot, Schrift dunkel
+@cp_buttons-red: @gn_red;
+@cp_buttons-red-color: @gn_on;
+@cp_buttons-red-text: #ff9a9a;
+// Zweiter Akzent Gold: Hinweise, Moderation
+@cp_badges-bg: {
+    admin: #8ee9f2;
+    moderator: #f3c262;
+    premium: #bd93f9;
+    error: #ff5555;
+}

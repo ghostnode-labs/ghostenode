@@ -212,6 +212,94 @@ is "$(docs_val "$DOCS_CONF" DOCS_INSTALLED)" "$DOCS_VERSION" "installierte Versi
 : > "$OUT"; ( STUB_NPM_RC=1; DOCS_VERSION=2026.10.3; DOCS_COMMIT=1111111111111111111111111111111111111111; STUB_COMMIT=$DOCS_COMMIT; ARGS=(install); cmd_docs ) >/dev/null 2>&1
 has "$OUT" 'WARN CryptPad: npm ci / install:components fehlgeschlagen' && grep -q "cryptpad=$DOCS_VERSION@" "$DOCS_DIR/.ghostnode-build"; t $(( $? == 0 )) "npm-Fehler → alte Fassung bleibt"
 
+# ---- GhostNode-Look (server/docs-theme → <cryptpad>/customize/)
+TH_SRC=$(cd "$HERE/../.." && pwd)/server/docs-theme; DOCS_THEME_SRC=$TH_SRC
+python3 -I - "$TH_SRC" > "$T/theme.check" 2>&1 <<'PY'
+import re, sys, os
+src = sys.argv[1]
+def lum(h):
+    h = h.lstrip('#'); r, g, b = (int(h[i:i+2], 16) / 255 for i in (0, 2, 4))
+    f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+def cr(a, b):
+    x, y = sorted((lum(a), lum(b)), reverse=True); return (x + 0.05) / (y + 0.05)
+err = []
+for name in ('colortheme.less', 'colortheme-dark.less'):
+    t = open(os.path.join(src, 'src/less2/include', name), encoding='utf-8').read()
+    v = dict(re.findall(r'^@gn_([a-z0-9]+):\s*(#[0-9a-fA-F]{6});', t, re.M))
+    need = ['bg', 'panel', 'panel2', 'line', 'text', 'strong', 'muted', 'cyan', 'gold', 'red', 'on']
+    miss = [k for k in need if k not in v]
+    if miss: err.append(name + ': fehlt @gn_' + ', @gn_'.join(miss)); continue
+    # Text auf Hintergrund (normaler Text ≥ 4,5:1)
+    pairs = [('text', 'bg'), ('text', 'panel'), ('text', 'panel2'), ('strong', 'bg'), ('strong', 'panel'), ('strong', 'panel2'),
+             ('muted', 'bg'), ('muted', 'panel'), ('muted', 'panel2'),                      # gedämpfter Text
+             ('cyan', 'bg'), ('cyan', 'panel'), ('cyan', 'panel2'), ('gold', 'panel'), ('gold', 'panel2'),   # Links/Akzent als Schrift
+             ('on', 'cyan'), ('on', 'red')]                                                 # Schrift auf Haupt-Schaltflächen
+    if name == 'colortheme.less': pairs += [('on', 'gold'), ('red', 'panel'), ('red', 'panel2'), ('red', 'bg')]
+    else: pairs += [('on', 'gold'), ('red', 'panel'), ('red', 'panel2')]
+    for a, b in pairs:
+        if cr(v[a], v[b]) < 4.5: err.append('%s: @gn_%s auf @gn_%s nur %.2f:1' % (name, a, b, cr(v[a], v[b])))
+    # Hauptfarbe = Literal, wie vom LessLoader erwartet; gleiche Farbe wie @gn_cyan
+    m = re.search(r'^@cryptpad_color_brand:\s*(#[0-9a-fA-F]{6});', t, re.M)
+    if not m or m.group(1).lower() != v['cyan'].lower(): err.append(name + ': @cryptpad_color_brand passt nicht zu @gn_cyan')
+    # Palette = Webseite (Tokens)
+    # Rot nur für Gefahr: keine rote Hauptfarbe
+    if v['cyan'].lower() == v['red'].lower(): err.append(name + ': Hauptfarbe = Rot')
+tk = open(os.path.join(src, '../../assets/design/tokens.json'), encoding='utf-8').read()
+d = open(os.path.join(src, 'src/less2/include/colortheme-dark.less'), encoding='utf-8').read()
+for k in ('#040609', '#0b121b', '#121c2a', '#e2e8f0', '#38d5e6', '#f3c262'):
+    if k not in d.lower(): err.append('dunkel: Webseiten-Farbe ' + k + ' fehlt')
+    if k not in tk.lower(): err.append('tokens.json kennt ' + k + ' nicht mehr – Look anpassen')
+print('\n'.join(err) if err else 'OK')
+PY
+has "$T/theme.check" '^OK$'; t $(( $? == 0 )) "Look: Kontrast aller Text/Hintergrund-Paare ≥ 4,5:1 (dunkel + hell), Hauptfarbe wie Webseite"
+[ "$(head -1 "$T/theme.check")" = OK ] || sed -n '1,12p' "$T/theme.check"
+( cd "$TH_SRC" && find . -type f | sed 's#^\./##' | sort | tr '\n' ' ' ) > "$T/theme.files"
+for f in CryptPad_logo.svg CryptPad_logo_hero.svg CryptPad_logo_grey.svg application_config.js main-favicon.png favicon/main-favicon.png favicon/main-favicon.ico favicon/alt-favicon.png favicon/alt-favicon.ico src/less2/include/colortheme.less src/less2/include/colortheme-dark.less translations/messages.js translations/messages.de.js; do
+    grep -qw -- "$f" "$T/theme.files"; t $(( $? == 0 )) "Look-Datei vorhanden: $f"
+done
+# keine fremden Adressen/Schriften, nichts 18+ in den Textdateien des Looks
+! grep -rIEn 'https?://' "$TH_SRC" | grep -v 'www\.w3\.org/2000/svg' | grep -v '/customize\.dist/' ; t $(( $? == 0 )) "Look: keine externen URLs (nur SVG-Namensraum)"
+! grep -rIEni '@font-face|fonts\.googleapis|fonts\.gstatic|@import +url|cdn\.' "$TH_SRC"; t $(( $? == 0 )) "Look: keine Webschriften, keine CDNs"
+! grep -rIEni 'nsfw|18\+|adult|🔞|erotik' "$TH_SRC"; t $(( $? == 0 )) "Look: nichts 18+"
+! grep -qE 'transition|animation|@keyframes' "$TH_SRC"/src/less2/include/*.less; t $(( $? == 0 )) "Look: keine eigene Bewegung (reduzierte Bewegung bleibt Sache von CryptPad)"
+grep -q 'AppConfig.defaultDarkTheme = true' "$TH_SRC/application_config.js" && grep -q "require('../www/common/application_config_internal.js')" "$TH_SRC/application_config.js"; t $(( $? == 0 )) "application_config.js: Standard dunkel, Modulgerüst von CryptPad"
+node --check "$TH_SRC/application_config.js" 2>/dev/null && node --check "$TH_SRC/translations/messages.js" && node --check "$TH_SRC/translations/messages.de.js"; t $(( $? == 0 )) "Look: JavaScript-Dateien gültig (node)"
+for x in "$TH_SRC"/*.svg; do python3 -I -c 'import sys,xml.dom.minidom as m; m.parse(sys.argv[1])' "$x" 2>/dev/null; t $(( $? == 0 )) "SVG gültig: $(basename "$x")"; done
+# Zustand nach den Läufen oben: Install hat den Look gelegt (Standard an)
+C=$DOCS_DIR/customize
+docs_load; : > "$OUT"; : > "$LOG"
+( ARGS=(update); cmd_docs ) >/dev/null 2>&1
+[ -f "$C/src/less2/include/colortheme-dark.less" ] && [ -f "$C/CryptPad_logo_hero.svg" ] && [ -f "$C/favicon/main-favicon.ico" ] && cmp -s "$TH_SRC/application_config.js" "$C/application_config.js"; t $(( $? == 0 )) "install/update: Look liegt in <cryptpad>/customize/ (Standard an)"
+is "$(stat -c %a "$C/src/less2/include/colortheme.less")" "644" "Look-Dateien 0644 (lesbar, nicht schreibbar für andere)"
+[ -s "$C/.ghostnode-theme" ] && grep -qx 'src/less2/include/colortheme.less' "$C/.ghostnode-theme"; t $(( $? == 0 )) "Liste der gelegten Dateien (.ghostnode-theme)"
+: > "$LOG"; : > "$OUT"; ( ARGS=(update); cmd_docs ) >/dev/null 2>&1
+! has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "Look unverändert → kein Neustart (idempotent)"
+# eine fremde Datei in customize/ bleibt bei „aus“ unberührt
+echo mine > "$C/eigene-datei.txt"; mkdir -p "$C/translations"; echo mine > "$C/translations/messages.fr.js"
+: > "$LOG"; : > "$OUT"; ( ARGS=(theme aus); cmd_docs ) >/dev/null 2>&1; is "$?" "0" "theme aus"
+[ ! -e "$C/src" ] && [ ! -e "$C/CryptPad_logo.svg" ] && [ ! -e "$C/favicon" ] && [ ! -e "$C/.ghostnode-theme" ] && [ ! -e "$C/application_config.js" ] && [ ! -e "$C/translations/messages.de.js" ]; t $(( $? == 0 )) "theme aus: alle gelegten Dateien weg (leere Ordner auch)"
+[ -f "$C/eigene-datei.txt" ] && [ -f "$C/translations/messages.fr.js" ]; t $(( $? == 0 )) "theme aus: fremde Dateien bleiben"
+has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "theme aus: Dienst neu gestartet"
+is "$(docs_val "$DOCS_CONF" DOCS_THEME)" "0" "theme aus: in docs.conf gespeichert"
+( ARGS=(theme status); cmd_docs ) 2>&1 | grep -q 'aus'; t $(( $? == 0 )) "theme status: aus"
+: > "$LOG"; ( ARGS=(update); cmd_docs ) >/dev/null 2>&1; [ ! -e "$C/src" ]; t $(( $? == 0 )) "update: Look bleibt aus, wenn er aus ist"
+: > "$LOG"; ( ARGS=(theme aus); cmd_docs ) >/dev/null 2>&1; ! has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "theme aus (nochmal): nichts zu tun, kein Neustart"
+: > "$LOG"; ( ARGS=(theme an); cmd_docs ) >/dev/null 2>&1; [ -f "$C/src/less2/include/colortheme-dark.less" ] && has "$LOG" '^svc restart ghostnode-docs$'; t $(( $? == 0 )) "theme an: Dateien wieder da, Neustart"
+is "$(docs_val "$DOCS_CONF" DOCS_THEME)" "1" "theme an: in docs.conf gespeichert"
+( ARGS=(theme kaputt); cmd_docs ) >/dev/null 2>&1; t $(( $? != 0 )) "theme mit unbekanntem Wert → Aufruf-Hinweis"
+# Aktualisierung des Looks (neue Fassung im Repo) wird übernommen; entfallene Dateien verschwinden
+TS=$T/theme-src; cp -a "$TH_SRC" "$TS"; echo '/* neu */' >> "$TS/src/less2/include/colortheme.less"; echo x > "$TS/neu.txt"
+( DOCS_THEME_SRC=$TS; docs_theme_apply "$DOCS_DIR" an ); is "$?" "0" "Look-Update: geänderte Datei wird eingespielt"
+cmp -s "$TS/src/less2/include/colortheme.less" "$C/src/less2/include/colortheme.less" && [ -f "$C/neu.txt" ]; t $(( $? == 0 )) "Look-Update: neue Fassung + neue Datei da"
+rm -f "$TS/neu.txt"; ( DOCS_THEME_SRC=$TS; docs_theme_apply "$DOCS_DIR" an ); [ ! -e "$C/neu.txt" ]; t $(( $? == 0 )) "Look-Update: entfallene Datei wird entfernt"
+( DOCS_THEME_SRC=$T/nichts; docs_theme_apply "$DOCS_DIR" an ) >/dev/null 2>&1; is "$?" "2" "Quelle fehlt → Fehler, nichts kaputt"
+[ -f "$C/src/less2/include/colortheme.less" ]; t $(( $? == 0 )) "… bestehender Look bleibt"
+# neue Fassung beim Bau: Look ist drin, bevor umgeschaltet wird
+NEWB=$T/newbuild; mkdir -p "$NEWB"; ( docs_theme_apply "$NEWB" an ); [ -f "$NEWB/customize/src/less2/include/colortheme-dark.less" ]; t $(( $? == 0 )) "Bau: docs_theme_apply auf der neuen Fassung"
+grep -q 'docs_theme_apply "\$new" an' "$RSRC" && awk '/docs_theme_apply "\$new" an/{a=NR} /chown -R root:root "\$new"/{b=NR} /mv "\$new" "\$DOCS_DIR"/{c=NR} END{exit !(a && a<b && b<c)}' "$RSRC"; t $(( $? == 0 )) "Bau: Look kommt vor chown und vor dem Umschalten in die neue Fassung"
+docs_status > "$T/st.txt" 2>&1; grep -q "Look:.*GhostNode an" "$T/st.txt"; t $(( $? == 0 )) "status zeigt den Look"
+
 # ---- Office: nur mit Zustimmung, dann mit --accept-license
 : > "$OUT"; ( ARGS=(office an); cmd_docs ) </dev/null >/dev/null 2>&1; t $(( $? != 0 )) "office an ohne Terminal/--lizenz-ok → abgelehnt"
 is "$(docs_val "$DOCS_CONF" DOCS_OFFICE)" "0" "… Office bleibt aus"
@@ -271,7 +359,7 @@ t $(( $? == 0 )) "remove: Code, Unit, vhost, Backup-Hook, Stand weg"
 has "$ARGV" "^php $WEB_DIR/tools/docs-oidc\.php remove\$"; t $(( $? == 0 )) "remove: OIDC-App auf der Webseite entfernt"
 
 # ---- Einbindung ins Script
-grep -q '^  docs \[status|install' "$RSRC" && grep -q ' script docs ' "$RSRC" && grep -q 'compgen -W "status install update remove logs admin quota office sso"' "$RSRC"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q '^  docs \[status|install' "$RSRC" && grep -q ' script docs ' "$RSRC" && grep -q 'compgen -W "status install update remove logs admin quota office sso theme"' "$RSRC"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
 grep -q '    docs|dokumente|cryptpad) \[ -f "\$CONF" \] || die' "$RSRC" && grep -q 'case "\$CMD" in docs|dokumente|cryptpad) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Befehl eingehängt, Optionen werden durchgereicht"
 grep -q 'if docs_installed; then ( docs_install ) || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update hält CryptPad aktuell (nur wenn eingerichtet)"
 grep -q "S + '/docs.json'" "$RSRC" && grep -q "'ghostnode-docs', 'postfix'" "$RSRC"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"

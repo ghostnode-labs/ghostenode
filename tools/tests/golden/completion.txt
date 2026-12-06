@@ -39,7 +39,7 @@ dns sekundaer =>
 dns status => 
 dns uebernehmen => 
 dns zone => 
-docs => admin install logs office quota remove sso status update
+docs => admin install logs office quota remove sso status theme update
 docs admin => 
 docs install => 
 docs logs => 
@@ -48,6 +48,7 @@ docs quota =>
 docs remove => 
 docs sso => 
 docs status => 
+docs theme => 
 docs update => 
 fdroid => aus init status update
 fdroid aus => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --yes --zugang-loeschen

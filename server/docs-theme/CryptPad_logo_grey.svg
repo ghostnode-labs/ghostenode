@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- GhostNode-Zeichen (◈) für CryptPad – eigene Zeichnung, SPDX-License-Identifier: AGPL-3.0-only. Keine Schrift, keine externen Verweise. -->
+<svg width="280" height="349" version="1.1" viewBox="0 0 74.083 92.34" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GhostNode">
+  <path d="M37.04 12 L70 46.17 L37.04 80.34 L4.08 46.17 Z" fill="none" stroke="#8696ab" stroke-width="5.5" stroke-linejoin="round"/>
+  <path d="M37.04 30 L52 46.17 L37.04 62.34 L22.08 46.17 Z" fill="#8696ab"/>
+</svg>

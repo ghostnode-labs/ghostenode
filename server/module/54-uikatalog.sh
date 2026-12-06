@@ -144,6 +144,7 @@ GRUPPEN = [
     ('socialapi', 'Social API & MCP', 'Social API (Zwischenspeicher) und MCP-Server'),
     ('pelican', 'Pelican', 'Gameserver-Panel (Pelican + Wings)'),
     ('mastodon', 'Mastodon', 'Mastodon, Profilbilder, Bann-Abgleich'),
+    ('dokumente', 'Dokumente (CryptPad)', 'Verschlüsselte Dokumente auf docs.<domain>: Zustand, Look, Speicher, Office, Anmeldung'),
     ('module', 'Webseiten-Module', 'Instagram-Brücke, F-Droid-Paketquelle, Sylvan Club'),
     ('pma', 'Datenbank (pma)', 'phpMyAdmin und Datenbank-Umschaltung'),
     ('waechter', 'Wächter', 'Externer Wächter auf einem Zweitserver'),
@@ -366,6 +367,18 @@ C('mastodon-rollen', 'mastodon', 'Rollen abgleichen', 'Moderator/Admin/Owner aus
 C('mastodon-sperrliste', 'mastodon', 'IFTAS-Sperrliste', 'Sperrliste: Zustand, jetzt, an, aus, Probelauf', 'mastodon sperrliste {wert}', [ENUM('wert', ['status', 'jetzt', 'an', 'aus', 'probelauf'])])
 C('mastodon-remove', 'mastodon', 'Mastodon entfernen', 'Mastodon entfernen – Daten bleiben (Bestätigung im Terminal)', 'mastodon remove', gefahr=True, terminal=True)
 C('mastodon-remove-daten', 'mastodon', 'Mastodon + Daten löschen', 'Auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen im Terminal)', 'mastodon remove --daten-loeschen', gefahr=True, terminal=True, wort='DATEN-LOESCHEN')
+# --- Dokumente (CryptPad, Block gn-docs)
+C('docs-status', 'dokumente', 'Dokumente', 'Zustand von CryptPad (Version, Dienst, Anmeldung, Speicher)', 'docs status', nur_lesen=True)
+C('docs-install', 'dokumente', 'Dokumente einrichten', 'CryptPad auf docs.<domain> + docs-sandbox.<domain>', 'docs install', lang=True)
+C('docs-update', 'dokumente', 'Dokumente aktualisieren', 'Feste Version, Backup vor Versionswechsel, GhostNode-Look neu einspielen', 'docs update', lang=True)
+C('docs-theme', 'dokumente', 'Dokumente-Look', 'GhostNode-Look in CryptPad (Farben, Zeichen, Texte)', 'docs theme {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
+C('docs-quota', 'dokumente', 'Speicher je Konto', 'Speicher je Konto und größte Datei; ohne Angaben: anzeigen', ['docs', 'quota', '{mb}', '--upload={upload}'],
+  [INT('mb', 1, 1000000, False, 'MB je Konto'), INT('upload', 1, 2048, False, 'größte Datei in MB')])
+C('docs-office-status', 'dokumente', 'Office-Teil', 'Tabellen, Word, Präsentationen: an oder aus?', 'docs office status', nur_lesen=True)
+C('docs-office', 'dokumente', 'Office-Teil schalten', 'Office-Teil an/aus (an: Lizenzen im Terminal bestätigen)', 'docs office {wert}', [ENUM('wert', AN_AUS)], terminal=True, lang=True)
+C('docs-sso', 'dokumente', 'Dokumente-Anmeldung', 'nur GhostNode, oder auch eigene CryptPad-Konten', 'docs sso {wert}', [ENUM('wert', ['status', 'nur', 'offen'])])
+C('docs-admin-liste', 'dokumente', 'CryptPad-Admins', 'Liste der CryptPad-Admins (öffentliche Schlüssel)', 'docs admin liste', nur_lesen=True)
+C('docs-logs', 'dokumente', 'Dokumente-Protokolle', 'Letzte Zeilen (Geheimnisse geschwärzt)', 'docs logs', nur_lesen=True)
 C('avatare-status', 'mastodon', 'Profilbilder', 'Abgleich der Profilbilder → Mastodon/Panel', 'avatare status', nur_lesen=True)
 C('avatare-sync', 'mastodon', 'Profilbilder abgleichen', 'Jetzt vollständig abgleichen', 'avatare sync', lang=True)
 C('bann-status', 'mastodon', 'Bann-Abgleich', 'GhostNode-Bann → Mastodon', 'bann status', nur_lesen=True)
