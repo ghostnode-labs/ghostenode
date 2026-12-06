@@ -119,7 +119,8 @@ function db_open_sqlite(string $module): Db {
         exit('<p style="font-family:sans-serif;padding:30px">Auf dem Server fehlt die PHP-Erweiterung <b>pdo_sqlite</b>. '
            . 'Alternativ kann unter Admin → Datenbank MySQL eingerichtet werden (dafür data/config.php anlegen).</p>');
     }
-    $db = new Db('sqlite:' . db_sqlite_file($module), null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    $db = new Db('sqlite:' . db_sqlite_file($module), null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                                                                          PDO::ATTR_TIMEOUT => 5]);   // Wartezeit bei gesperrter Datei zusätzlich zum PRAGMA (PHP 8.5 / neuere SQLite-Versionen)
     $db->init('sqlite', $module, '');
     if (DB_MODULES[$module]['fk']) $db->exec('PRAGMA foreign_keys = ON');
     $db->exec('PRAGMA journal_mode = WAL');
