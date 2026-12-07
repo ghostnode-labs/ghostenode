@@ -589,5 +589,9 @@ grep -q 'mstdn_roles_sync full || true' "$RSRC" && grep -q 'mstdn_iftas_sync aut
 ex=$(sed -n '/^MSTDN_ROLES_RB=/,/^puts "GNROLES="/p; /^MSTDN_SUSP_RB=/,/^else puts "GNSUSP=schritt" end/p; /^MSTDN_IFTAS_APPLY_RB=/,/^puts "GNIFAPPLY="/p' "$RSRC")
 ! grep -q "'" <<<"$(sed '/^MSTDN_[A-Z_]*_RB=/s/^[^=]*=.//; s/.$//' <<<"$ex" | sed 's/^puts "GNROLES.*//')" ; t $(( $? == 0 )) "Ruby-Skripte: keine einfachen Anführungszeichen (stecken in Bash-Strings)"
 
+# Abzeichen: geänderte Bilder (z. B. Owner violett) ersetzen die alten Emojis; Owner-Farbe violett
+root_grep -q 'bin/tootctl emoji import --unlisted --overwrite /tmp/gn-abzeichen.tar.gz'; t $(( $? == 0 )) "abzeichen: Import überschreibt geänderte Bilder"
+grep -q "\['Owner',     '#7c3aed'" "$HERE/../../server/themes/mastodon-rollen.rb"; t $(( $? == 0 )) "Rolle Owner: Violett"
+
 echo "mastodon_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
