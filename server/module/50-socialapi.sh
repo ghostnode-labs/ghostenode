@@ -356,8 +356,18 @@ sa_pixiv_zugang() {   # sa_pixiv_zugang [loeschen] [--stdin] – Pixiv-Login (Co
         echo "Pixiv verbietet automatisches Abrufen (Nutzungsbedingungen Art. 14) und kann das Konto sperren."
         read -r -s -p "  PHPSESSID (unsichtbar): " v; echo
     fi
-    v=${v//[[:space:]]/}; v=${v#PHPSESSID=}
-    [[ "$v" =~ ^[0-9]{1,12}_[A-Za-z0-9]{16,80}$ ]] || die "Das sieht nicht wie ein Pixiv-PHPSESSID aus (Form: <Nummer>_<Zeichen>) – nichts gespeichert."
+    # typische Kopierfehler aufräumen: Leerzeichen, Anführungszeichen, „Cookie:“, ganze Cookie-Zeile (dann nur PHPSESSID daraus)
+    v=${v//[[:space:]]/}; v=${v//\"/}; v=${v//\'/}; v=${v#Cookie:}; v=${v#cookie:}
+    if [[ "$v" == *PHPSESSID=* ]]; then v=${v#*PHPSESSID=}; v=${v%%;*}; fi
+    v=${v%;}
+    if ! [[ "$v" =~ ^[0-9]{1,12}_[A-Za-z0-9]{16,80}$ ]]; then
+        local why="Form stimmt nicht"
+        if [ -z "$v" ]; then why="leer"
+        elif [[ "$v" =~ ^[A-Za-z0-9]{16,80}$ ]]; then why="die Zahl (deine Pixiv-Nutzer-ID) mit „_“ am Anfang fehlt – nicht angemeldet oder anderes Cookie (z. B. device_token)"
+        elif [[ "$v" =~ ^[0-9]+$ ]]; then why="nur eine Zahl – der Teil nach „_“ fehlt (beim Kopieren abgeschnitten?)"
+        elif [[ "$v" =~ ^[0-9]{1,12}_ ]]; then why="Anfang passt, aber der Rest hat falsche Zeichen oder Länge (${#v} Zeichen)"; fi
+        die "Das ist kein Pixiv-PHPSESSID ($why) – nichts gespeichert. So geht es: auf www.pixiv.net ANGEMELDET → F12 → Reiter „Anwendung“ (Firefox: „Web-Speicher“) → Cookies → https://www.pixiv.net → Zeile „PHPSESSID“ → Wert kopieren. Er sieht aus wie 12345678_AbCdEf… (deine Nutzer-ID, „_“, dann 16–80 Buchstaben/Ziffern)."
+    fi
     PIXIV_PHPSESSID=$v; v=''
     install -d -m 0750 "$CONF_DIR"
     save_kv "$SA_PIXIV_ENV" PIXIV_PHPSESSID; PIXIV_PHPSESSID=''

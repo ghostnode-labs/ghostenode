@@ -1329,12 +1329,41 @@ mstdn_account_cmd() {   # ghostnode mastodon konto sperren SUB GRUND [YYYY-MM-DD
         *) die "Aufruf: ghostnode mastodon konto sperren SUB GRUND [YYYY-MM-DD|nie] | freigeben SUB | faellig" ;;
     esac
 }
+# >>> Abzeichen + Rollen (2026-12-07): eigene Abzeichen-Emojis (server/themes/mastodon-abzeichen/*.png, eigene Zeichnung) und Rollen
+# mit Farben (server/themes/mastodon-rollen.rb). Datei wird per „docker compose cp“ in den laufenden web-Container gelegt – kein
+# Bind-Mount: fehlt die Quelle, legt Docker dort sonst einen leeren ORDNER an (genau das ist am 07.12. passiert).
+mstdn_themes_dir() { echo "${MSTDN_THEMES_DIR:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/themes}"; }
+mstdn_web_running() { mstdn_dc ps --status running --services </dev/null 2>/dev/null | grep -qx web; }
+mstdn_abzeichen() {   # alle gn_*.png als eigene Emojis (nicht in der Auswahl sichtbar); vorhandene gleiche Kürzel werden übersprungen
+    local src tmp n
+    src=$(mstdn_themes_dir)/mastodon-abzeichen
+    n=$(ls "$src"/gn_*.png 2>/dev/null | wc -l)
+    [ "$n" -gt 0 ] || die "Keine Abzeichen gefunden ($src)."
+    mstdn_web_running || die "Mastodon (web) läuft nicht – zuerst: ghostnode mastodon status"
+    tmp=$(mktemp -d); ( cd "$src" && tar -czf "$tmp/abzeichen.tar.gz" gn_*.png ) || { rm -rf "$tmp"; die "Paket ließ sich nicht packen."; }
+    [ -f "$tmp/abzeichen.tar.gz" ] || { rm -rf "$tmp"; die "Paket fehlt."; }
+    mstdn_dc cp "$tmp/abzeichen.tar.gz" web:/tmp/gn-abzeichen.tar.gz </dev/null >/dev/null 2>&1 || { rm -rf "$tmp"; die "Paket ließ sich nicht in den Container legen."; }
+    rm -rf "$tmp"
+    if mstdn_dc exec -T web bin/tootctl emoji import --unlisted /tmp/gn-abzeichen.tar.gz </dev/null; then ok "$n Abzeichen-Emojis eingespielt (:gn_admin: :gn_moderator: :gn_creator: :gn_vip: :gn_bot:) – nicht in der Auswahl sichtbar"
+    else warn "Import meldete einen Fehler – Details oben"; fi
+    mstdn_dc exec -T web rm -f /tmp/gn-abzeichen.tar.gz </dev/null >/dev/null 2>&1 || true
+}
+mstdn_rollen() {   # Rollen Owner/Admin/Moderator (nur Farbe + Abzeichen) und Creator/VIP/Bot (neu, ohne Rechte) + Farben im eigenen CSS
+    local rb
+    rb=$(mstdn_themes_dir)/mastodon-rollen.rb
+    [ -f "$rb" ] || die "Rollen-Skript fehlt ($rb)."
+    mstdn_rails_in web bin/rails runner "$(cat "$rb")" </dev/null || die "Rollen ließen sich nicht einrichten – Details: ghostnode mastodon logs"
+    ok "Rollen eingerichtet – Abzeichen-Farben stehen im eigenen CSS (Abschnitt ghostnode-rollen); Browser einmal mit Strg+F5 neu laden"
+}
+# <<< Abzeichen + Rollen
 cmd_mastodon() {
     local pos=() a
     for a in "${ARGS[@]}"; do case "$a" in --daten-loeschen) MSTDN_WIPE=1 ;; --host=*) MSTDN_HOST=${a#--host=}; MSTDN_HOST_SET=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
     local sub=${pos[0]:-status}
     case "$sub" in
         status) mstdn_status ;;
+        abzeichen|badges) mstdn_installed || die "Nicht eingerichtet."; mstdn_load; mstdn_abzeichen ;;
+        rollen|roles) mstdn_installed || die "Nicht eingerichtet."; mstdn_load; mstdn_rollen ;;
         install|update)
             if [ "$sub" = update ] && ! mstdn_installed; then die "Nicht eingerichtet – zuerst: ghostnode mastodon install"; fi
             mstdn_install ;;

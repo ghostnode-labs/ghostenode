@@ -236,7 +236,14 @@ PX=$CONF_DIR/socialapi-pixiv.env; PXV='4711_AbCdEfGhIjKlMnOpQrStUv12'
 has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && [ "$(stat -c %a "$PX")" = 600 ] && has "$LOG" "^chown root:root $PX\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "pixiv zugang --stdin: gespeichert (0600 root, „PHPSESSID=“ entfernt), Dienst neu gestartet"
 ! grep -qF "${PXV#*_}" "$T/px.txt" "$OUT" "$LOG" "$E"; t $(( $? == 0 )) "pixiv zugang: Wert weder auf dem Bildschirm noch in Befehlszeilen noch in socialapi.env"
 has "$OUT" 'WARN Pixiv ist noch aus'; t $(( $? == 0 )) "pixiv zugang: Hinweis, wenn Pixiv noch aus ist"
-: > "$OUT"; ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<'kein-gueltiger-wert $(id)' >/dev/null 2>&1; has "$OUT" 'DIE Das sieht nicht wie ein Pixiv-PHPSESSID aus' && has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && ! grep -q 'kein-gueltiger' "$OUT"; t $(( $? == 0 )) "pixiv zugang: ungültiger Wert abgelehnt, alter Login bleibt, Wert nicht in der Meldung"
+# Kopierfehler: ganze Cookie-Zeile mit Anführungszeichen → nur PHPSESSID daraus; falsches Cookie → genaue Erklärung, nichts gespeichert
+cp "$PX" "$T/px.keep"; rm -f "$PX"; : > "$OUT"; ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<"Cookie: first_visit=1; \"PHPSESSID=$PXV\"; device_token=abc" >/dev/null 2>&1
+has "$PX" "^PIXIV_PHPSESSID='$PXV'\$"; t $(( $? == 0 )) "pixiv zugang: ganze Cookie-Zeile → nur PHPSESSID gespeichert"
+rm -f "$PX"; : > "$OUT"; ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<"a1b2c3d4e5f6a7b8c9d0e1f2" >/dev/null 2>&1
+has "$OUT" 'DIE Das ist kein Pixiv-PHPSESSID' && has "$OUT" 'am Anfang fehlt' && has "$OUT" 'Wert kopieren' && [ ! -e "$PX" ]; t $(( $? == 0 )) "pixiv zugang: anderes Cookie → Erklärung woher, nichts gespeichert"
+! grep -qF "a1b2c3d4e5f6" "$OUT"; t $(( $? == 0 )) "pixiv zugang: falscher Wert erscheint nicht in der Meldung"
+cp "$T/px.keep" "$PX"
+: > "$OUT"; ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<'kein-gueltiger-wert $(id)' >/dev/null 2>&1; has "$OUT" 'DIE Das ist kein Pixiv-PHPSESSID' && has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && ! grep -q 'kein-gueltiger' "$OUT"; t $(( $? == 0 )) "pixiv zugang: ungültiger Wert abgelehnt, alter Login bleibt, Wert nicht in der Meldung"
 ( sa_env_write ) >/dev/null 2>&1; has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && ! has "$E" 'PIXIV_PHPSESSID'; t $(( $? == 0 )) "pixiv: sa_env_write lässt die Login-Datei in Ruhe"
 
 # ---- Nitter (X über Nitter-RSS fremder Instanzen – Grauzone, nur Besitzerin): Vorgabe aus, kein „alle“, Instanzliste geprüft

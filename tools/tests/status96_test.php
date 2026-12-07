@@ -41,6 +41,14 @@ t($res['db'][2] === true && $res['site'][2] === true, 'Datenbank + Website ok');
 t($res['mastodon'][2] === false && $res['mastodon'][4] === 'HTTP 503', 'Mastodon HTTP 503 → gestört');
 t($res['panel'][2] === true && $res['imap'][2] === false && $res['smtp'][2] === true && $res['mumble'][2] === true, 'Panel 302 ok, IMAP down, SMTP/Mumble ok (TCP-Mock)');
 t(st_public_msg(false, 'HTTP 503') === 'Fehler (503)' && st_public_msg(false, 'connect to 10.0.0.5:993 refused') === 'nicht erreichbar', 'öffentlicher Text: nie Rechner, Ports oder Fehlertexte');
+// Wartungsseite (z. B. Pelican „artisan down“) → „Wartung (503)“ statt „Fehler (503)“; andere 503 bleiben Fehler
+$mf = fn($body) => fn($u) => [503, $body];
+[$okW, , $mW] = st_http('https://panel.example/', '2xx3xx', $mf('<html><title>Pelican</title>' . str_repeat(' ', 9000) . '503 | Maintenance</html>'));
+t(!$okW && $mW === 'Wartung' && st_public_msg(false, $mW) === 'Wartung (503)', 'Wartungsseite (auch hinter 8 KB Kopf) → „Wartung (503)“');
+[, , $mE] = st_http('https://panel.example/', '2xx3xx', $mf('<html>Bad Gateway</html>'));
+t($mE === 'HTTP 503' && st_public_msg(false, $mE) === 'Fehler (503)', '503 ohne Wartungsseite bleibt „Fehler (503)“');
+[$okO, , ] = st_http('https://panel.example/', '2xx3xx', fn($u) => [200, 'maintenance tips']);
+t($okO, '200 mit dem Wort „maintenance“ bleibt ok');
 t(st_state(true, 'langsam') === 'degraded' && st_state(false, 'x') === 'down' && st_state(true, 'ok') === 'up', 'Zustände up/degraded/down');
 
 // Tagesverlauf (90 Tage) über Aufgabe; Zeitreise über st_record/st_days_add mit festem $now

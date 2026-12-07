@@ -127,16 +127,19 @@ function st_http(string $url, string $codes, ?callable $fetch = null): array {
     if (!preg_match('#^https://[^\s]+$#', $url)) return [false, 0, 'ungültig'];
     $t0 = microtime(true);
     try {
-        if ($fetch) [$code, ] = $fetch($url);
+        $body = '';
+        if ($fetch) { $fr = $fetch($url); $code = (int)($fr[0] ?? 0); $body = (string)($fr[1] ?? ''); }
         else {
             $ch = curl_init($url);
-            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => false, CURLOPT_NOBODY => false, CURLOPT_RANGE => '0-2047', CURLOPT_USERAGENT => 'GhostNode-Status']);
-            curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
+            curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => false, CURLOPT_NOBODY => false, CURLOPT_RANGE => '0-16383', CURLOPT_USERAGENT => 'GhostNode-Status']);
+            $body = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $err = curl_error($ch); curl_close($ch);
             if ($code === 0) return [false, (int)round((microtime(true) - $t0) * 1000), $err !== '' ? mb_substr($err, 0, 80) : 'keine Antwort'];
         }
     } catch (Throwable $e) { return [false, (int)round((microtime(true) - $t0) * 1000), mb_substr($e->getMessage(), 0, 80)]; }
     $ms = (int)round((microtime(true) - $t0) * 1000);
     $good = $codes === '405' ? $code === 405 : ($code >= 200 && $code < ($codes === '2xx3xx' ? 400 : 300) || $code === 206);
+    // 503 mit Wartungsseite (z. B. Laravel/Pelican „artisan down“): als Wartung kennzeichnen statt als unbekannter Fehler
+    if ($code === 503 && preg_match('/\b(maintenance|wartung|wartungsmodus)\b/i', substr($body, 0, 16384))) return [false, $ms, 'Wartung'];
     if (!$good) return [false, $ms, 'HTTP ' . $code];
     return [true, $ms, $ms > 3000 ? 'langsam' : 'ok'];
 }
@@ -155,6 +158,7 @@ function st_state(bool $ok, string $msg): string { return !$ok ? 'down' : ($msg 
 /** Text ohne Rechner-Namen, Ports, Fehlertexte – nur das, was öffentlich sein darf */
 function st_public_msg(bool $ok, string $msg): string {
     if ($ok) return $msg === 'langsam' ? 'langsam' : 'ok';
+    if ($msg === 'Wartung') return 'Wartung (503)';
     return preg_match('/^HTTP (\d{3})$/', $msg, $m) ? 'Fehler (' . $m[1] . ')' : 'nicht erreichbar';
 }
 
