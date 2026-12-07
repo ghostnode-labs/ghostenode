@@ -40,6 +40,8 @@ function admin_ext_view(string $tab): void {
     if ($card !== '') { echo '<div class="grid2">' . $card . '</div>'; return; }
     $st = ext_state($tab);
     if (!empty($st['writable'])) echo '<div class="flash warn" role="status">⚠ Die Moduldateien sind für den Webserver beschreibbar – auf dem Server mit <code>ghostnode instagram update</code> root-eigen einspielen.</div>';
+    if ($d = ext_dashboard($tab))   // 9.8: eigene Seite des Moduls (z. B. Social-Bot-Dashboard) – gleiche Rechte, alle Einstellungen an einer Stelle
+        echo '<div class="flash ok" role="note">🧭 Alle Einstellungen, Kalender, Statistik und Protokoll gibt es jetzt auf einer eigenen Seite: <a href="' . e($d['page']) . '"><b>' . e($d['title']) . ' öffnen →</b></a></div>';
     $fn = ext_info($tab)['admin_view'] ?? null;
     if (is_string($fn) && function_exists($fn)) $fn(current_user());
 }

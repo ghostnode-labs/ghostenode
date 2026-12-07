@@ -61,11 +61,14 @@ const PAGE_DEFAULTS = [
     'moderation.php'       => ['Moderations-Hinweise', '🛡', 'Was die Moderation zu deinen Inhalten entschieden hat – mit Grund, Stand und Einspruch', 'Community', 'users'],
     'newsletter.php'       => ['Creator-Newsletter', '📰', 'Neuigkeiten für Creator per E-Mail – nur mit Bestätigung, Abmelden mit einem Klick', 'Community', 'public'],
     'design.php'           => ['Design-System', '🎨', 'Gemeinsame Farben, Schrift und Bausteine von Webseite und VRC Nexus – lebende Übersicht', 'System', 'public'],
+    'socialbot.php'        => ['Social-Bot', '📣', 'Beiträge für Instagram, Mastodon und Telegram planen: Warteschlange, Kalender, Tagesplan, Ziele, Automatik, Statistik und Protokoll', 'System', 'users'],
     'datenschutz.php'      => ['Datenschutz', '🛡', 'Datenschutzerklärung für die Webseite und die Apps (VRC Nexus, D2 Nexus, Discord-Bot)', 'System', 'public'],
 ];
 
 /** Rechte, ohne die eine Dateiseite für angemeldete Benutzer ausgeblendet wird */
-const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access'];
+const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access', 'socialbot.php' => 'instagram.manage'];
+/** 9.8: Seiten eines optionalen Zusatzmoduls (inc/modules/ext.php) – im Menü nur, wenn das Modul auf dem Server liegt */
+const PAGE_REQUIRES_EXT = ['socialbot.php' => 'instagram'];
 
 /**
  * Private Seiten der Besitzerin (owner, 2026-12-01: „Con und Budget sind meine eigenen Seiten“): erscheinen in Menü, „Mehr“, Index und Suche
@@ -206,6 +209,10 @@ function page_visible_in_index(array $p, bool $edit_mode): bool {
     if ($edit_mode) return true;
     if ($p['hidden']) return false;
     if (($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_OWNER_ONLY, true) && !page_is_site_owner()) return false;   // private Seiten der Besitzerin
+    if (($p['kind'] ?? '') === 'file' && isset(PAGE_REQUIRES_EXT[$p['slug'] ?? ''])) {   // Zusatzmodul fehlt → Seite nicht anbieten
+        require_once __DIR__ . '/../modules/ext.php';
+        if (!ext_present(PAGE_REQUIRES_EXT[$p['slug']])) return false;
+    }
     if (!is_logged_in()) return !in_array($p['access'], ['roles', 'members'], true) && empty($p['_cat_members']);   // Gäste: öffentliche + "nur angemeldet" (mit Schloss); „unsichtbar“ und Mitglieder-Kategorien gar nicht
     if (!page_access_ok($p)) return false;
     $perm = PAGE_REQUIRED_PERMISSION[$p['slug']] ?? null;

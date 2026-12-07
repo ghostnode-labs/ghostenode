@@ -9,12 +9,23 @@
  * Ein fehlerhaftes Modul legt die Seite nie lahm (Fehler wird gemerkt und in der Admin-Karte gezeigt).
  * Auf dem Server legt „ghostnode instagram update“ den Ordner root-eigen und für den Web-Benutzer nur lesbar an.
  * Datenbank: Module legen eigene Tabellen beim ersten Gebrauch idempotent an (die Webseite vergibt ihre Migrationsnummern selbst).
+ *
+ * 9.8: eigene Seite eines Moduls („Dashboard“, z. B. socialbot.php für den Social-Bot) – nur OPTIONALE Einträge, die API bleibt 1:
+ * ältere Module ohne diese Einträge laufen unverändert, ein neueres Modul läuft auch auf einer älteren Webseite (dort ohne eigene Seite).
+ *   dashboard_view(?array $user, string $tab)               gibt die Seite aus (Seitenleiste + Inhalt); die Webseite liefert Kopf, Anmeldung, Rechte, CSRF
+ *   dashboard_post(string $act, array $in, ?array $user)    → Meldung; wirft InvalidArgumentException mit Text für den Benutzer
+ *   dashboard_actions                                       Namen der Aktionen (gleiches Präfix wie die Admin-Aktionen, sonst ignoriert)
+ *   dashboard_file(string $name, ?array $user)              optional: privates Vorschaubild → ['mime' => image/jpeg|image/png, 'bytes' => …] oder null
+ *   dashboard_title                                         optional: Seitentitel
+ * Die Seite verlangt immer das Recht aus EXT_MODULES (nie eins, das das Modul selbst nennt).
  */
 require_once __DIR__ . '/../core/common.php';
 
 const EXT_API = 1;
 /** id => [Icon, Name, Recht für Admin-Bereich und alle Aktionen, Präfix der Admin-Aktionen] */
 const EXT_MODULES = ['instagram' => ['📸', 'Instagram', 'instagram.manage', 'ig_']];
+/** 9.8: Modul => eigene Seite (Dashboard) auf der Webseite */
+const EXT_DASHBOARDS = ['instagram' => 'socialbot.php'];
 
 function ext_dir(): string {
     $d = getenv('GN_EXT_DIR');
@@ -75,4 +86,21 @@ function ext_tasks_run(): string {
         try { $out[] = (string)$fn(); } catch (Throwable $e) { $out[] = EXT_MODULES[$id][1] . ': Fehler – ' . mb_substr($e->getMessage(), 0, 160); }
     }
     return $out ? implode(' · ', $out) : 'keine Zusatzmodule installiert';
+}
+
+/**
+ * 9.8: Dashboard eines geladenen Moduls → ['view' => fn, 'post' => fn, 'file' => fn|null, 'actions' => [Name => true], 'title' => …, 'perm' => …, 'page' => …]
+ * oder null (Modul fehlt, Fehler, oder Modul ohne Dashboard – dann bleibt nur der Admin-Bereich).
+ */
+function ext_dashboard(string $id): ?array {
+    if (!isset(EXT_DASHBOARDS[$id], EXT_MODULES[$id]) || !ext_load($id)) return null;
+    $info = $GLOBALS['__ext'][$id];
+    $view = $info['dashboard_view'] ?? null; $post = $info['dashboard_post'] ?? null; $file = $info['dashboard_file'] ?? null;
+    if (!is_string($view) || !function_exists($view) || !is_string($post) || !function_exists($post)) return null;
+    $prefix = EXT_MODULES[$id][3];
+    $acts = [];
+    foreach ((array)($info['dashboard_actions'] ?? []) as $a) if (is_string($a) && strpos($a, $prefix) === 0 && preg_match('/^[a-z0-9_]{3,40}$/', $a)) $acts[$a] = true;
+    $title = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', (string)($info['dashboard_title'] ?? ''))) ?: EXT_MODULES[$id][1];
+    return ['view' => $view, 'post' => $post, 'file' => is_string($file) && function_exists($file) ? $file : null, 'actions' => $acts,
+            'title' => mb_substr($title, 0, 60), 'perm' => EXT_MODULES[$id][2], 'page' => EXT_DASHBOARDS[$id]];
 }
