@@ -1144,7 +1144,7 @@ def requests():
         seal = r.get('seal') if act == 'cloud_add' else None   # verschlüsselter S3-Zugang – nie in results/ oder ins Protokoll
         try: ts = float(r.get('ts', 0))
         except Exception: ts = 0
-        if not re.fullmatch(r'[0-9a-f]{16}', rid) or not re.fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', act) or abs(time.time() - ts) > 900: continue
+        if not re.fullmatch(r'[0-9a-f]{16}', rid) or not re.fullmatch(r'[a-z0-9_]{2,20}(:[a-z0-9-]{2,40})?', act) or abs(time.time() - ts) > 900: continue
         by = re.sub(r'[^\w .@-]', '?', by)
         special = dns_action(act, arg) or special_action(act, arg)   # 🌐 DNS: eigener Abschnitt (dns_action), sonst die übrigen Aufträge
         if special is not None: cmd, t = special

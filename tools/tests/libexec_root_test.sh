@@ -168,6 +168,9 @@ if s.count(a9) == 1: s = s.replace(a9, n9)
 a10 = "        if fgnote: d['approval'] = fgnote[:200]\n        write(d)\n"
 n10 = "        if fgnote: d['approval'] = fgnote[:200]\n        if via == 'claude': d['via'] = 'claude'\n        write(d)\n"
 if s.count(a10) == 1: s = s.replace(a10, n10)
+# Auftragsnamen dürfen Ziffern enthalten (sonst wurde f2b_unban still verworfen)
+a11 = "re.fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', act)"
+if s.count(a11) == 1: s = s.replace(a11, "re.fullmatch(r'[a-z0-9_]{2,20}(:[a-z0-9-]{2,40})?', act)")
 open(p, 'w').write(s)
 PYL
     }

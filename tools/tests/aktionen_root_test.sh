@@ -120,5 +120,13 @@ g "^REUSE ok abgelehnt True$" "dieselbe Freigabe nur einmal"
 g "^LEAK False$" "Signaturen nie in results/ oder im Agent-Protokoll"
 root_grep -q '^# >>> gn-claude-agent' && root_grep -q '^# <<< gn-claude-agent$'; t $(( $? == 0 )) "Marker gn-claude-agent"
 root_grep -q "if via is not None: ok, why, fgnote = (False, 'Root-Script: ' + rs_why, '') if not rs_ok else claude_job_allowed(act, arg, by, appr, rid)"; t $(( $? == 0 )) "requests(): Claude-Aufträge nur über claude_job_allowed (Root-Script-Prüfung zuerst)"
+python3 - "$HERE/../../server/libexec/ghostnode-agent.py" <<'PY' >/dev/null 2>&1; t $(( $? == 0 )) "Auftragsnamen mit Ziffern (f2b_unban) werden nicht mehr still verworfen"
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r"re\.fullmatch\(r'(\[[^']*\]\{2,20\}[^']*)', act\)", src)
+assert m, 'Filter nicht gefunden'
+pat = m.group(1)
+assert re.fullmatch(pat, 'f2b_unban') and re.fullmatch(pat, 'restart:nginx') and not re.fullmatch(pat, 'x;rm') and not re.fullmatch(pat, 'A_B')
+PY
 echo "aktionen_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
