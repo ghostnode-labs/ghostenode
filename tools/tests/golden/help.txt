@@ -65,7 +65,7 @@ Einstellungen
            admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
            theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
            maskottchen [fuchs|geist|aus]           eigenes Maskottchen (Standard: Geisterfuchs, nur wenn noch keins da ist)
-           abzeichen | rollen                      Abzeichen-Emojis (:gn_admin: …) einspielen · Rollen mit Farben (Admin rot, Moderator grün …)
+           abzeichen | farben                      Abzeichen-Emojis (:gn_admin: …) einspielen · Rollen-Farben (Admin rot, Moderator grün …; „rollen“ = Abgleich mit der Webseite)
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)

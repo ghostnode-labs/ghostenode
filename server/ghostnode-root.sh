@@ -188,7 +188,7 @@ ${b}Einstellungen${z}
            admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
            theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
            maskottchen [fuchs|geist|aus]           eigenes Maskottchen (Standard: Geisterfuchs, nur wenn noch keins da ist)
-           abzeichen | rollen                      Abzeichen-Emojis (:gn_admin: …) einspielen · Rollen mit Farben (Admin rot, Moderator grün …)
+           abzeichen | farben                      Abzeichen-Emojis (:gn_admin: …) einspielen · Rollen-Farben (Admin rot, Moderator grün …; „rollen“ = Abgleich mit der Webseite)
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
@@ -328,7 +328,7 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
         case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs admin register theme abzeichen rollen" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update remove logs admin register theme abzeichen farben rollen" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "${COMP_WORDS[2]:-}" = register ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "zu antrag offen" -- "$cur"))
     elif [ "$prev" = theme ] && [ "$COMP_CWORD" -eq 3 ]; then

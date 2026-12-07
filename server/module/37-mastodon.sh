@@ -1363,7 +1363,7 @@ cmd_mastodon() {
     case "$sub" in
         status) mstdn_status ;;
         abzeichen|badges) mstdn_installed || die "Nicht eingerichtet."; mstdn_load; mstdn_abzeichen ;;
-        rollen|roles) mstdn_installed || die "Nicht eingerichtet."; mstdn_load; mstdn_rollen ;;
+        farben|rollenfarben) mstdn_installed || die "Nicht eingerichtet."; mstdn_load; mstdn_rollen ;;   # Farben/Abzeichen der Rollen (nicht der Abgleich „rollen“)
         install|update)
             if [ "$sub" = update ] && ! mstdn_installed; then die "Nicht eingerichtet – zuerst: ghostnode mastodon install"; fi
             mstdn_install ;;
@@ -1381,7 +1381,7 @@ cmd_mastodon() {
         sperrliste|blocklist) mstdn_iftas_cmd "${pos[1]:-status}" ;;   # 9.6: IFTAS-Sperrliste
         konto|account) mstdn_installed || die "Nicht eingerichtet."; mstdn_account_cmd "${pos[1]:-}" "${pos[2]:-}" "${pos[3]:-}" "${pos[4]:-}" ;;   # 9.6: Hooks für den Bann-Abgleich
         auto) mstdn_auto ;;   # jede Minute über den Agent
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|sperrliste [status|jetzt|an|aus|probelauf]|konto sperren|freigeben …]" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|konto sperren|freigeben …]" ;;
     esac
 }
 # <<< gn-mastodon

@@ -54,6 +54,9 @@ grep -q "^chmod go-w,o+x $OWN_DIR$" "$T/perm.log"; t $(( $? == 0 )) "Elternordne
 t $(( rc == 0 )) "danach kann der Dienst-Benutzer app.js lesen"
 unset -f stat chown chmod id runuser
 
+# Mastodon: „rollen“ bleibt der Abgleich mit der Webseite, Farben laufen über „farben“ (Regression 2026-12-07)
+[ "$(grep -c '^        rollen|roles)' "$(root_src_file)")" = 1 ] && grep -q '^        rollen|roles) mstdn_roles_sync full' "$(root_src_file)"; t $(( $? == 0 )) "mastodon rollen = Abgleich mit der Webseite (nicht überdeckt)"
+grep -q '^        farben|rollenfarben) .*mstdn_rollen' "$(root_src_file)"; t $(( $? == 0 )) "mastodon farben = Rollen-Farben"
 # Befehl + Hilfe vorhanden
 grep -q 'wartung|maintenance)' "$(root_src_file)"; t $(( $? == 0 )) "Befehl „pelican wartung“ vorhanden"
 echo "pelup_root_test: $PASS ok, $FAILN Fehler"; [ "$FAILN" = 0 ]
