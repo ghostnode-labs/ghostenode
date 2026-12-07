@@ -288,7 +288,11 @@ function mcc_user_block(?array $u, string $ep, bool $session = true): string {
     if ($perm === null) return 'Unbekannter Endpunkt.';
     if ($perm !== '' && !in_array($perm, (array)($u['permissions'] ?? []), true)) return 'Deinem Konto fehlt das Recht „' . (PERMISSIONS[$perm][0] ?? $perm) . '“.';
     if (!user_has_2fa($u)) return 'Für Claude-Konnektoren brauchst du eine Zwei-Faktor-Anmeldung (Authenticator-App, Passkey oder Sicherheitsschlüssel) – unter „Mein Konto“ einrichten.';
-    if ($session && !sec_session_ok($u)) return 'Diese Anmeldung erfüllt deine Sicherheitsstufe nicht – bitte abmelden und mit allen Faktoren neu anmelden.';
+    if ($session) {   // DIESE Anmeldung muss den zweiten Faktor bewiesen haben (nicht nur das Konto ihn besitzen) und die Sicherheitsstufe erfüllen
+        $f = $_SESSION['auth']['factors'] ?? null;
+        $proved = is_array($f) && (sec_done_types($f) || !empty($_SESSION['auth']['rec']));
+        if (!$proved || !sec_session_ok($u)) return 'Bitte melde dich ab und mit deinem zweiten Faktor (Code, Passkey oder Sicherheitsschlüssel) neu an – erst dann lässt sich ein Claude-Konnektor erlauben.';
+    }
     return '';
 }
 

@@ -23,7 +23,7 @@ RedirectMatch 404 ^.*/(data|tools|clients|server|ext)/.*$
     # Der Obsidian-Vault-MCP liegt auf mcp.<domain>/mcp (eigener nginx-Block) – keine Überschneidung mit /mcp/… auf der Hauptdomain.
     RewriteRule ^\.well-known/oauth-authorization-server/mcp$ mcpconn.php?r=as [L]
     RewriteRule ^\.well-known/oauth-protected-resource/mcp/(social|server|medien)$ mcpconn.php?r=prm&e=$1 [L]
-    RewriteRule ^mcp/(social|server|medien)/?$ mcpconn.php?r=mcp&e=$1 [L]
+    RewriteRule ^mcp/(social|server|medien)$ mcpconn.php?r=mcp&e=$1 [L]
     RewriteRule ^mcp/oauth/(register|authorize|token|revoke)$ mcpconn.php?r=$1 [L,QSA]
     # 9.6 Mail-Programme: automatische Einrichtung (Thunderbird-Autoconfig, Outlook-Autodiscover) – mailconfig.php, ohne Passwörter
     RewriteRule ^\.well-known/autoconfig/mail/config-v1\.1\.xml$ mailconfig.php?t=thunderbird [L]

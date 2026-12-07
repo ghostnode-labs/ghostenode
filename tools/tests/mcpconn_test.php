@@ -21,6 +21,7 @@ require $ROOT . '/inc/core/pages.php';
 require_once $ROOT . '/inc/modules/mcpconn.php';
 require_once $ROOT . '/inc/modules/mcpconn_tools.php';
 register_shutdown_function(function () use ($tmp) { exec('rm -rf ' . escapeshellarg($tmp)); });
+ini_set('error_log', $tmp . '/php.log');   // erwartete Fehlermeldungen (z. B. Werkzeug „boom“) nicht auf die Konsole
 
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
@@ -85,12 +86,15 @@ $noRes = $q; unset($noRes['resource']); $noRes['scope'] = 'server.read';
 t(mcc_check_authorize($noRes)['endpoint'] === 'server' && oerr(function () use ($q) { $x = $q; unset($x['resource'], $x['scope']); mcc_check_authorize($x); }) === 'invalid_target|400', 'authorize: ohne resource nur bei eindeutigem Scope');
 $qcc = ['client_id' => $regCC['client_id'], 'redirect_uri' => 'http://localhost:40000/callback'] + $q;
 t(mcc_check_authorize($qcc)['redirect'] === 'http://localhost:40000/callback' && oerr(fn() => mcc_check_authorize(['redirect_uri' => 'http://localhost:40000/other'] + $qcc)) === 'IAE', 'authorize: Loopback-Port egal, Pfad nicht');
-$_SESSION['auth'] = ['uid' => $U['ig']];
+$_SESSION['auth'] = ['uid' => $U['ig'], 'factors' => ['password', 'totp']];
 t(mcc_user_block($L('ig'), 'social') === '' && mcc_user_block($L('plain'), 'social') !== '' && mcc_user_block($L('ig'), 'server') !== '', 'Zustimmung: Recht des Endpunkts nötig (social: instagram.manage, server: admin.access)');
-$_SESSION['auth'] = ['uid' => $U['no2fa']];
+$_SESSION['auth'] = ['uid' => $U['no2fa'], 'factors' => ['password', 'totp']];
 t(str_contains(mcc_user_block($L('no2fa'), 'social'), 'Zwei-Faktor'), 'Zustimmung: ohne Zwei-Faktor verweigert');
+$_SESSION['auth'] = ['uid' => $U['ig'], 'factors' => ['password']];
+t(str_contains(mcc_user_block($L('ig'), 'social'), 'zweiten Faktor') && mcc_user_block($L('ig'), 'social', false) === '', 'Zustimmung: Anmeldung ohne bewiesenen zweiten Faktor verweigert (Token-Prüfung danach ohne Sitzung)');
+$_SESSION['auth'] = ['uid' => $U['ig'], 'factors' => ['password', 'passkey']];
 t(mcc_user_block(['preview' => 1] + $L('ig'), 'social') !== '' && mcc_user_block(null, 'medien') !== '', 'Zustimmung: nicht in „Ansicht als Rolle“, nicht ohne Anmeldung');
-$_SESSION['auth'] = ['uid' => $U['plain']];
+$_SESSION['auth'] = ['uid' => $U['plain'], 'factors' => ['password', 'totp']];
 t(mcc_user_block($L('plain'), 'medien') === '', 'Medien: angemeldet + 2FA genügt');
 $red = mcc_redirect_url('https://claude.ai/api/mcp/auth_callback', ['code' => 'abc'], 'st1');
 t(str_contains($red, 'code=abc') && str_contains($red, 'state=st1') && str_contains($red, 'iss=' . urlencode('https://site.test/mcp')), 'Rückleitung mit state und iss (RFC 9207)');
@@ -196,7 +200,7 @@ file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'versi
     'available_updates' => [], 'secret_token' => 'NIEMALS-ZEIGEN']));
 $code = mcc_issue_code(mcc_check_authorize(['scope' => 'server.read', 'resource' => 'https://site.test/mcp/server'] + $q), $L('adm'));
 $tS = mcc_token(['code' => $code, 'resource' => 'https://site.test/mcp/server'] + $tp);
-$_SESSION['auth'] = ['uid' => $U['adm']];
+$_SESSION['auth'] = ['uid' => $U['adm'], 'factors' => ['password', 'totp']];
 $ctxS = mcc_auth('server', 'Bearer ' . $tS['access_token']);
 $call = fn(string $ep, array $ctx, string $tool, array $args = []) => $res(mcc_dispatch($ep, $ctx, $mkreq(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => $tool, 'arguments' => (object)$args]])));
 $list = $res(mcc_dispatch('server', $ctxS, $mkreq(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])));
@@ -232,7 +236,7 @@ $GLOBALS['__sa_transport'] = function ($url, $headers, $body) use (&$SA) {
 };
 $code = mcc_issue_code(mcc_check_authorize(['scope' => 'medien.read', 'resource' => 'https://site.test/mcp/medien'] + $q), $L('plain'));
 $tM = mcc_token(['code' => $code, 'resource' => 'https://site.test/mcp/medien'] + $tp);
-$_SESSION['auth'] = ['uid' => $U['plain']];
+$_SESSION['auth'] = ['uid' => $U['plain'], 'factors' => ['password', 'totp']];
 $ctxM = mcc_auth('medien', 'Bearer ' . $tM['access_token']);
 $r = $call('medien', $ctxM, 'list_providers');
 $av = array_column(array_filter($r['result']['structuredContent']['providers'], fn($x) => $x['available']), 'provider');
@@ -273,7 +277,7 @@ function smt_call($name, $a, $u, $ctx) {
 }
 ext_register('instagram', ['api' => 1, 'version' => '1.2.0', 'admin_view' => 'smt_tools', 'admin_post' => 'smt_call', 'actions' => [], 'mcp_tools' => 'smt_tools', 'mcp_call' => 'smt_call']);
 PHP);
-$_SESSION['auth'] = ['uid' => $U['ig']];
+$_SESSION['auth'] = ['uid' => $U['ig'], 'factors' => ['password', 'totp']];
 $code = mcc_issue_code(mcc_check_authorize(['scope' => 'social.read', 'resource' => 'https://site.test/mcp/social'] + $q), $L('ig'));
 $tR = mcc_token(['code' => $code] + $tp);
 $ctxR = mcc_auth('social', 'Bearer ' . $tR['access_token']);
@@ -308,9 +312,9 @@ file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_DIR", ' . var_export(SV_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($ROOT, true) . ');'
     . ' $uri = $_SERVER["REQUEST_URI"]; $p = parse_url($uri, PHP_URL_PATH);'
-    . ' if (strpos($uri, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($uri, 13))); echo "ok"; exit; }'
+    . ' if (strpos($uri, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($p, 13))); $_SESSION["auth"]["factors"] = isset($_GET["f"]) ? ["password", $_GET["f"]] : ["password"]; echo "ok"; exit; }'
     . ' $map = [["#^/\\.well-known/oauth-authorization-server/mcp$#", ["r" => "as"], false], ["#^/\\.well-known/oauth-protected-resource/mcp/(social|server|medien)$#", ["r" => "prm", "e" => 1], false],'
-    . ' ["#^/mcp/(social|server|medien)/?$#", ["r" => "mcp", "e" => 1], false], ["#^/mcp/oauth/(register|authorize|token|revoke)$#", ["r" => 1], true]];'
+    . ' ["#^/mcp/(social|server|medien)$#", ["r" => "mcp", "e" => 1], false], ["#^/mcp/oauth/(register|authorize|token|revoke)$#", ["r" => 1], true]];'
     . ' foreach ($map as [$rx, $g, $qsa]) if (preg_match($rx, $p, $m)) { $nq = []; foreach ($g as $k => $v) $nq[$k] = is_int($v) ? $m[$v] : $v; $_GET = $qsa ? $nq + $_GET : $nq; $_SERVER["SCRIPT_NAME"] = "/mcpconn.php"; require "mcpconn.php"; exit; }'
     . ' if ($p === "/mcpconn.php") { require "mcpconn.php"; exit; } http_response_code(404);');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
@@ -349,13 +353,16 @@ try {
     t($r['code'] === 302 && str_contains($r['head'], 'mcpconn.php?r=authorize&'), 'HTTP: /mcp/oauth/authorize → Zustimmungs-Seite');
     $r = req('/mcpconn.php?' . http_build_query(['r' => 'authorize'] + $aq));
     t($r['code'] === 302 && str_contains($r['head'], 'Location: admin.php?next=mcpconn.php'), 'HTTP: nicht angemeldet → Anmeldung (danach zurück)');
-    $jarP = $tmp . '/jar_p'; req('/__testlogin/' . $U['plain'], $jarP);
+    $jarP = $tmp . '/jar_p'; req('/__testlogin/' . $U['plain'] . '?f=totp', $jarP);
     $r = req('/mcpconn.php?' . http_build_query(['r' => 'authorize'] + $aq), $jarP);
     t($r['code'] === 200 && str_contains($r['body'], 'Admin-Zentrale') && !str_contains($r['body'], 'name="nonce"'), 'HTTP: ohne Recht admin.access keine Zustimmung');
-    $jarN = $tmp . '/jar_n'; req('/__testlogin/' . $U['no2fa'], $jarN);
+    $jarN = $tmp . '/jar_n'; req('/__testlogin/' . $U['no2fa'] . '?f=totp', $jarN);
     $r = req('/mcpconn.php?' . http_build_query(['r' => 'authorize'] + $aq), $jarN);
     t($r['code'] === 200 && str_contains($r['body'], 'Zwei-Faktor') && !str_contains($r['body'], 'name="nonce"'), 'HTTP: ohne Zwei-Faktor keine Zustimmung');
-    $jar = $tmp . '/jar_a'; req('/__testlogin/' . $U['adm'], $jar);
+    $jarW = $tmp . '/jar_w'; req('/__testlogin/' . $U['adm'], $jarW);
+    $r = req('/mcpconn.php?' . http_build_query(['r' => 'authorize'] + $aq), $jarW);
+    t($r['code'] === 200 && str_contains($r['body'], 'zweiten Faktor') && !str_contains($r['body'], 'name="nonce"'), 'HTTP: Konto hat 2FA, diese Anmeldung aber ohne zweiten Faktor → keine Zustimmung');
+    $jar = $tmp . '/jar_a'; req('/__testlogin/' . $U['adm'] . '?f=totp', $jar);
     $r = req('/mcpconn.php?' . http_build_query(['r' => 'authorize'] + $aq), $jar);
     preg_match('/name="nonce" value="([0-9a-f]{32})"/', $r['body'], $m);
     t($r['code'] === 200 && str_contains($r['body'], 'Server-Status') && str_contains($r['body'], 'claude.ai') && str_contains($r['body'], 'Server-Zustand ansehen') && !empty($m[1]), 'HTTP: Zustimmungs-Seite zeigt Client, Endpunkt, Freigaben, Rückleitung');
@@ -403,7 +410,7 @@ try {
 }
 // statische Prüfungen
 $ht = (string)file_get_contents($ROOT . '/.htaccess');
-t(str_contains($ht, 'RewriteRule ^mcp/(social|server|medien)/?$ mcpconn.php?r=mcp&e=$1 [L]') && str_contains($ht, 'oauth-protected-resource/mcp/(social|server|medien)$'), '.htaccess: Adressen für /mcp/… und Metadaten');
+t(str_contains($ht, 'RewriteRule ^mcp/(social|server|medien)$ mcpconn.php?r=mcp&e=$1 [L]') && str_contains($ht, 'oauth-protected-resource/mcp/(social|server|medien)$'), '.htaccess: Adressen für /mcp/… und Metadaten');
 t(in_array('mcpconn.php', PAGE_IGNORE, true), 'mcpconn.php ist keine Menü-Seite');
 echo "\nmcpconn_test ($engine): " . ($n - $fails) . " ok, $fails Fehler\n";
 if ($fails) echo @file_get_contents($tmp . '/srv.log');

@@ -111,7 +111,7 @@ body.ap{padding:0;display:block}
 .ap-pg pre{white-space:pre-wrap;overflow-wrap:anywhere}.ap-pg pre:focus-visible,.ap-pg .btn:focus-visible,.ap-pg input:focus-visible,.ap-pg select:focus-visible,.ap-pg textarea:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
 @media(max-width:820px){.ap-wrap{grid-template-columns:minmax(0,1fr)}.ap-wrap>*{min-width:0}.ap pre{overflow-x:auto}.ap table{display:block;overflow-x:auto}.ap code{overflow-wrap:anywhere}.ap-toc{position:static;flex-direction:row;flex-wrap:wrap}.ap-toc b{width:100%}}
 </style></head><body class="ap"><div class="ap-wrap">
-<nav class="ap-toc"><b>Überblick</b><a href="#start">Start</a><a href="#keys">API-Schlüssel</a><a href="#oauth">OAuth</a><a href="#bots">Bots</a>
+<nav class="ap-toc"><b>Überblick</b><a href="#start">Start</a><a href="#keys">API-Schlüssel</a><a href="#oauth">OAuth</a><a href="#claude">Claude-Konnektoren</a><a href="#bots">Bots</a>
 <b>Web-API</b><a href="#web">Grundlagen</a><a href="#web-ep">Endpunkte</a><a href="#playground">Spielwiese</a><a href="#web-ex">Beispiele</a><a href="#errors">Fehler &amp; Limits</a>
 <b>Client-API</b><a href="#client">Verbinden</a><a href="#client-ops">Befehle</a><a href="#client-topics">Ereignisse</a><a href="#client-actions">Aktionen</a><a href="#client-ex">Beispiele</a>
 <b>Sonst</b><a href="#rules">Regeln</a><a href="changelog.php">Changelog</a></nav>
@@ -216,6 +216,12 @@ curl -X POST <?= e(mk_base_url()) ?>/oauth.php?r=token \
 → {"sub":"3","preferred_username":"luna","name":"Luna","scope":"read"}
 Widerrufen: POST oauth.php?r=revoke token=gno_… · Metadaten: oauth.php?r=meta</pre>
 <p>Leute sehen und trennen verbundene Apps unter <a href="me.php?tab=privacy">Mein Profil → Datenschutz</a>.</p>
+<h3 id="claude">🔌 Claude-Konnektoren (MCP)</h3>
+<p>Eigene Dienste direkt in Claude nutzen: in Claude <b>Einstellungen → Konnektoren → „Eigenen Konnektor hinzufügen“</b>, eine der Adressen eintragen, „Verbinden“ – Claude meldet sich über OAuth 2.1 an (Registrierung, PKCE, Zustimmung hier mit Zwei-Faktor). Kein Schlüssel zum Kopieren. Jeder Zugriff gilt nur für den einen Endpunkt, wird protokolliert und lässt sich unter <a href="me.php?tab=privacy">Mein Profil → Datenschutz</a> widerrufen. Beim Not-Aus antworten alle drei nur mit einem harmlosen Fehler.</p>
+<pre><?= e(mk_base_url()) ?>/mcp/social   📣 Social-Bot – lesen + Beiträge planen/posten (Recht „Instagram“, Freigaben social.read / social.write)
+<?= e(mk_base_url()) ?>/mcp/server   🩺 Server-Status – nur lesen (Admin-Zentrale, server.read)
+<?= e(mk_base_url()) ?>/mcp/medien   🖼 Medien-Suche – nur jugendfreie Inhalte, nur lesen (angemeldet, medien.read)
+Metadaten: /.well-known/oauth-protected-resource/mcp/&lt;endpunkt&gt; · /.well-known/oauth-authorization-server/mcp</pre>
 <h3 id="v2">🆕 Version 2 – Seiten &amp; einheitliche Antworten</h3>
 <p>Alle Endpunkte gibt es auch als <code>api.php/v2/&lt;endpunkt&gt;</code> (oder <code>api.php?v=2&amp;r=&lt;endpunkt&gt;</code>). v1 bleibt unverändert.</p>
 <ul>
