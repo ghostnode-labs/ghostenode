@@ -20,6 +20,53 @@
     }
     function len(s) { return Array.from(String(s || '').replace(/\r/g, '')).length; }
 
+    // Raster ohne Lücken: das Mauerwerk der Webseite (assets/js/masonry.js) legt die Karten; danach wird jede Karte bis zur nächsten Karte
+    // darunter (bzw. bis zum Rasterende) verlängert, damit keine Lücken bleiben. Die Höhe passt genau auf ihre Fläche (span × 4 px) –
+    // masonry.js lässt solche Karten unverändert („füllt genau ihre Fläche“). Bei Größenänderungen wird erst zurückgesetzt, dann neu gefüllt.
+    var ROW = 4, filled = [], fillT = 0;
+    function unfill() {
+        filled.forEach(function (k) { k.style.minHeight = ''; delete k.dataset.sbFill; });
+        filled = [];
+    }
+    function fillGrid(g) {
+        if (!g.classList.contains('nxm-on') || g.classList.contains('nxm-c1')) return;
+        var top0 = g.getBoundingClientRect().top, cols = g.classList.contains('nxm-c4') ? 4 : 2, cw = g.getBoundingClientRect().width / cols, left0 = g.getBoundingClientRect().left;
+        var cards = [], maxB = 0;
+        Array.prototype.forEach.call(g.children, function (k) {
+            if (!k.getClientRects().length) return;
+            var span = parseInt(String(k.style.gridRowEnd).replace('span ', ''), 10) || 0;
+            if (!span) return;
+            var r = k.getBoundingClientRect(), cs = getComputedStyle(k), mt = parseFloat(cs.marginTop) || 0;
+            var c0 = Math.round((r.left - left0) / cw), n = Math.max(1, Math.round(r.width / cw));
+            var t = Math.round((r.top - mt - top0) / ROW) * ROW, b = t + span * ROW;
+            cards.push({ k: k, c0: c0, n: n, t: t, b: b, span: span, m: mt + (parseFloat(cs.marginBottom) || 0) });
+            maxB = Math.max(maxB, b);
+        });
+        cards.forEach(function (a) {
+            var limit = maxB;
+            cards.forEach(function (o) {
+                if (o === a || o.t < a.b || o.c0 >= a.c0 + a.n || o.c0 + o.n <= a.c0) return;
+                limit = Math.min(limit, o.t);
+            });
+            var add = Math.floor((limit - a.b) / ROW);
+            if (add < 2) return;
+            var s = a.span + add;
+            a.k.style.gridRowEnd = 'span ' + s;
+            a.k.style.minHeight = (s * ROW - a.m) + 'px';
+            a.k.dataset.sbFill = '1';
+            filled.push(a.k);
+        });
+    }
+    function refill(reset) {
+        clearTimeout(fillT);
+        if (reset) unfill();
+        fillT = setTimeout(function () { $$('.sb-main .grid2').forEach(fillGrid); }, 700);
+    }
+    window.addEventListener('load', function () { refill(false); });
+    var lastW = window.innerWidth;
+    window.addEventListener('resize', function () { if (window.innerWidth !== lastW) { lastW = window.innerWidth; refill(true); } });
+    document.addEventListener('toggle', function () { refill(true); }, true);
+
     var form = document.querySelector('form[data-sb-compose]');
     if (form) {
         var shared = form.querySelector('[data-sb-shared]');
