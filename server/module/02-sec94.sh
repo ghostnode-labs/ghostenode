@@ -14,7 +14,18 @@ OWNER_BACKUP_RECIPIENT=${OWNER_BACKUP_RECIPIENT:-age1k3yaj2yfn4g8f8vfe8jkxj99m2s
 DOCKER_PORTS_CONF=${DOCKER_PORTS_CONF:-/etc/ghostnode/docker-ports.conf}       # von außen erreichbare Container-Ports (z. B. Spielserver)
 GN_ALLOW_UNSIGNED=${GN_ALLOW_UNSIGNED:-0}
 SVC_USERS=(gn-bot gn-live gn-hr gn-lava)                              # je Dienst ein eigener Systembenutzer (PHP-FPM bleibt $APP_USER)
-signing_configured() { [ -s "$UPDATE_SIGNERS" ] || [ -s "$UPDATE_GPG_KEYS" ]; }
+signing_file_ok() { [ -f "$1" ] && [ -s "$1" ]; }   # nur eine echte, nicht leere Datei zählt (ein Ordner an der Stelle zählte früher mit – dann war nie etwas gültig)
+signing_configured() { signing_file_ok "$UPDATE_SIGNERS" || signing_file_ok "$UPDATE_GPG_KEYS"; }
+signing_problems() {   # Fehler in der Einrichtung der Signaturschlüssel → je eine Zeile (leer = keine)
+    local f
+    for f in "$UPDATE_SIGNERS" "$UPDATE_GPG_KEYS"; do
+        [ -d "$f" ] && echo "$f ist ein Ordner statt einer Datei – so kann keine Signatur gültig sein (Ordner entfernen, Datei anlegen: server/SECURITY.md)"
+    done
+    if signing_file_ok "$UPDATE_SIGNERS" && ! grep -qE '^[^#[:space:]][^[:space:]]*[[:space:]]+(namespaces="[^"]*git[^"]*"[[:space:]]+)?(ssh-ed25519|ssh-rsa|ecdsa-sha2-[a-z0-9-]+|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com)[[:space:]]+[A-Za-z0-9+/=]+' "$UPDATE_SIGNERS"; then
+        echo "$UPDATE_SIGNERS enthält keinen gültigen Eintrag (Form: name namespaces=\"git\" ssh-ed25519 AAAA…)"
+    fi
+    return 0
+}
 git_v() {   # git_v DIR ARGS… – git als root mit dem Prüf-Schlüsselbund und den erlaubten SSH-Signierern
     local dir=$1; shift
     GNUPGHOME=$UPDATE_GNUPG git -c safe.directory="$dir" -c gpg.ssh.allowedSignersFile="$UPDATE_SIGNERS" -C "$dir" "$@"
