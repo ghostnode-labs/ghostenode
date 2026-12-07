@@ -1461,10 +1461,16 @@ mstdn_gn_src_version() {   # mstdn_gn_src_version SHA → vX.Y.Z aus lib/mastodo
         /^[[:space:]]*def / { k = "" }
         END { if (!("major" in v) || !("minor" in v) || !("patch" in v) || pre != "") exit 1; printf "v%d.%d.%d\n", v["major"], v["minor"], v["patch"] }'
 }
-mstdn_gn_version_ok() {   # mstdn_gn_version_ok VERSION → nur genau die installierte Version (sonst sprängen Migrationen still)
-    if [ -n "${MSTDN_INSTALLED:-}" ] && [ "$1" = "$MSTDN_INSTALLED" ]; then return 0; fi
-    warn "Version passt nicht: GhostNode-Fork $1, installiert ${MSTDN_INSTALLED:-?} – nichts gebaut, nichts umgeschaltet."
-    echo "    Versionswechsel nur bewusst: ghostnode mastodon quelle original → MSTDN_VERSION=$1 (ghostnode versionen update mastodon) → ghostnode mastodon quelle ghostnode"
+mstdn_gn_version_ok() {   # mstdn_gn_version_ok VERSION → gleiche Version oder Update innerhalb derselben Hauptversion (Backup + Migrationen); nie zurück
+    local v=$1 i=${MSTDN_INSTALLED:-}
+    if [ -n "$i" ] && [ "$v" = "$i" ]; then return 0; fi
+    if [ -n "$i" ] && ! mstdn_ver_lt "$v" "$i" && [ "$(echo "${v#v}" | cut -d. -f1)" = "$(echo "${i#v}" | cut -d. -f1)" ]; then
+        echo "  Update mit dem GhostNode-Fork: Mastodon $i → $v (Backup, Migrationen in zwei Stufen, Prüfung)"
+        return 0
+    fi
+    warn "Version passt nicht: GhostNode-Fork $v, installiert ${i:-?} – nichts gebaut, nichts umgeschaltet."
+    if [ -n "$i" ] && mstdn_ver_lt "$v" "$i"; then warn "Der Fork ist älter als die installierte Version – kein Rückschritt der Datenbank. Fork erst nachziehen."
+    else echo "    Sprung der Hauptversion nur bewusst: ghostnode mastodon quelle original → MSTDN_VERSION=$v (ghostnode versionen update mastodon) → ghostnode mastodon quelle ghostnode"; fi
     return 1
 }
 
@@ -1549,6 +1555,7 @@ mstdn_switch() {   # mstdn_switch QUELLE SHA VERSION WEB-ID STREAM-ID ZIELVERSIO
     mstdn_switch_vars "$1" "$2" "$3" "$4" "$5"
     mstdn_files
     echo "  Umschalten auf: $(mstdn_src_name) – Migrationen, Neustart, Prüfung (/health) …"
+    if [ -n "$old_inst" ] && [ "$new_inst" != "$old_inst" ]; then mstdn_switch_upgrade "$new_inst" "$old_inst" "$bak" "${old[@]}"; return $?; fi
     if mstdn_run_log mstdn_dc up -d db redis && mstdn_db_wait && [ "$(mstdn_has_schema)" = t ] && mstdn_migrate_update && mstdn_health; then
         MSTDN_INSTALLED=$new_inst; mstdn_save; rm -f "$bak"; mstdn_state
         ok "Mastodon läuft mit: $(mstdn_src_name) – /health OK"
@@ -1559,6 +1566,30 @@ mstdn_switch() {   # mstdn_switch QUELLE SHA VERSION WEB-ID STREAM-ID ZIELVERSIO
     mv -f "$bak" "$yml"; mstdn_save
     mstdn_run_log mstdn_dc up -d --remove-orphans || true
     if mstdn_health; then warn "Zurückgenommen – Mastodon läuft wieder mit: $(mstdn_src_name). Protokoll: $MSTDN_LOG"
+    else fail "Mastodon antwortet auch nach der Rücknahme nicht – Protokoll: $MSTDN_LOG · Backup: /var/backups/ghostnode · ghostnode mastodon logs"; fi
+    mstdn_state
+    return 1
+}
+# Versionswechsel beim Umschalten (z. B. Fork v5.0.0 → v5.0.1): Stufe 1 = Migrationen vor dem Neustart (abwärtsverträglich, so gebaut
+# für laufende Updates), Neustart, /health – Fehler hier → Rücknahme auf die alten Abbilder ist sicher. Stufe 2 = Migrationen nach dem
+# Neustart (Post-Deployment, passen nicht mehr zum alten Code) – Fehler hier → KEINE Rücknahme der Abbilder, klare Meldung + Backup-Pfad.
+mstdn_switch_upgrade() {   # mstdn_switch_upgrade NEU ALT BAK ALTE-VARS… → 0 ok, 1 Fehler
+    local new_inst=$1 old_inst=$2 bak=$3 yml=$MSTDN_COMPOSE_DIR/docker-compose.yml; shift 3
+    if mstdn_run_log mstdn_dc up -d db redis && mstdn_db_wait && [ "$(mstdn_has_schema)" = t ] \
+       && mstdn_run_log mstdn_dc run --rm -T -e SKIP_POST_DEPLOYMENT_MIGRATIONS=true web bundle exec rails db:migrate \
+       && mstdn_run_log mstdn_dc up -d --remove-orphans && mstdn_health; then
+        MSTDN_INSTALLED=$new_inst; mstdn_save; rm -f "$bak"; mstdn_state
+        if mstdn_run_log mstdn_dc run --rm -T web bundle exec rails db:migrate && mstdn_health; then
+            ok "Mastodon läuft mit: $(mstdn_src_name) – Update $old_inst → $new_inst, /health OK"; return 0
+        fi
+        fail "Update auf $new_inst: Migrationen nach dem Neustart fehlgeschlagen – $(mstdn_src_name) bleibt aktiv (Rücknahme wäre hier unsicher). Protokoll: $MSTDN_LOG · Backup: /var/backups/ghostnode"
+        return 1
+    fi
+    warn "Update auf $new_inst fehlgeschlagen (vor den Post-Deployment-Migrationen) – nehme zurück (alte Abbilder, alte Compose-Datei) …"
+    mstdn_switch_vars "$@"; MSTDN_INSTALLED=$old_inst
+    mv -f "$bak" "$yml"; mstdn_save
+    mstdn_run_log mstdn_dc up -d --remove-orphans || true
+    if mstdn_health; then warn "Zurückgenommen – Mastodon läuft wieder mit: $(mstdn_src_name) ($old_inst). Protokoll: $MSTDN_LOG"
     else fail "Mastodon antwortet auch nach der Rücknahme nicht – Protokoll: $MSTDN_LOG · Backup: /var/backups/ghostnode · ghostnode mastodon logs"; fi
     mstdn_state
     return 1

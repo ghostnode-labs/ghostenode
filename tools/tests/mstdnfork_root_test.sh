@@ -77,7 +77,7 @@ mstdn_dc() {
     case "$*" in
         "ps --status running --services") printf 'db\nredis\nweb\nstreaming\nsidekiq\n' ;;
         *"exec -T db psql"*to_regclass*) echo t ;;
-        *"db:migrate"*) [ -e "$T/migrate_fail" ] && return 1 ;;
+        *"db:migrate"*) [ -e "$T/migrate_fail" ] && return 1; [ -e "$T/post_fail" ] && [[ "$*" != *SKIP_POST_DEPLOYMENT* ]] && return 1 ;;
         *GN_SECTION=*) echo "GNSTRIP=${STRIP_RESULT:-same}" ;;
         *GN_MODE=*) echo "GNCSS=same" ;;
     esac
@@ -272,13 +272,34 @@ mstdn_load; is "$rc|$MSTDN_GN_SHA" "0|$SHA2" "update mit neuem Commit (gleiche V
 has "$MOCK_LOG" "docker build .* -t ghostnode/mastodon:v5.0.0-gn-${SHA2:0:12} " && has "$DC_LOG" BACKUP && grep -q "image: ghostnode/mastodon:v5.0.0-gn-${SHA2:0:12}" "$MSTDN_COMPOSE_DIR/docker-compose.yml"; t $(( $? == 0 )) "… mit Backup, Compose auf dem neuen Build"
 has "$MOCK_LOG" "^docker image rm $WEBTAG $STTAG\$" && ! docker image inspect "$WEBTAG" >/dev/null 2>&1; t $(( $? == 0 )) "… vorheriger Build entfernt (Platz)"
 
-# ---- update: neuer Commit mit anderer Version → abgelehnt, läuft weiter
-( cd "$T/up" && verrb 5 0 1 > lib/mastodon/version.rb && G commit -qam v5.0.1 )
-: > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"; cp "$MSTDN_COMPOSE_DIR/docker-compose.yml" "$T/compose.gn2"
-mstdn_gn_refresh >/dev/null 2>&1; rc=$?
-mstdn_load; t $(( rc != 0 )) "update: Fork springt auf v5.0.1 → abgelehnt (Migrationen nie still)"
-is "$MSTDN_GN_SHA|$MSTDN_INSTALLED" "$SHA2|v5.0.0" "… läuft weiter auf dem bisherigen Build"
-! has "$MOCK_LOG" '^docker build' && ! has "$DC_LOG" BACKUP && cmp -s "$MSTDN_COMPOSE_DIR/docker-compose.yml" "$T/compose.gn2"; t $(( $? == 0 )) "… kein Bau, kein Backup, Compose unverändert"
+# ---- update: Fork bringt eine neuere Version derselben Hauptversion → Update in zwei Stufen (Backup, Migrationen, Prüfung)
+( cd "$T/up" && verrb 5 0 1 > lib/mastodon/version.rb && G commit -qam v5.0.1 ); SHA501=$(git -C "$T/up" rev-parse HEAD)
+cp -a "$MSTDN_CONF" "$T/conf.vorher"; cp "$MSTDN_COMPOSE_DIR/docker-compose.yml" "$T/compose.gn2"; rm -rf "$T/img.vorher"; cp -a "$MOCK_IMG" "$T/img.vorher"
+gn_restore() { cp -a "$T/conf.vorher" "$MSTDN_CONF"; cp "$T/compose.gn2" "$MSTDN_COMPOSE_DIR/docker-compose.yml"; rm -rf "$MOCK_IMG"; cp -a "$T/img.vorher" "$MOCK_IMG"; mstdn_load; }
+: > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"
+mstdn_gn_refresh > "$T/up501.out" 2>&1; rc=$?
+mstdn_load; is "$rc|$MSTDN_GN_SHA|$MSTDN_INSTALLED|$MSTDN_GN_VERSION" "0|$SHA501|v5.0.1|v5.0.1" "update: Fork v5.0.0 → v5.0.1 gebaut, umgeschaltet, installiert = v5.0.1"
+awk '/^BACKUP/{b=NR} /SKIP_POST_DEPLOYMENT_MIGRATIONS=true web bundle exec rails db:migrate/{p=NR} /^DC up -d --remove-orphans/{if(!u)u=NR} /^CURL .*health/{if(!h && u)h=NR} /^DC run --rm -T web bundle exec rails db:migrate$/{q=NR}
+     END{exit !(b && p > b && u > p && h > u && q > h)}' "$DC_LOG"; t $(( $? == 0 )) "… Reihenfolge: Backup → Migrationen vor dem Neustart → Neustart → /health → Post-Deployment-Migrationen"
+has "$T/up501.out" 'Update mit dem GhostNode-Fork: Mastodon v5.0.0 → v5.0.1'; t $(( $? == 0 )) "… Hinweis auf das Versions-Update"
+gn_restore
+# Stufe 1 schlägt fehl → sichere Rücknahme auf den bisherigen Build (v5.0.0)
+touch "$T/migrate_fail"; : > "$OUT"; : > "$DC_LOG"
+mstdn_gn_refresh >/dev/null 2>&1; rc=$?; rm -f "$T/migrate_fail"
+mstdn_load; is "$rc|$MSTDN_GN_SHA|$MSTDN_INSTALLED" "1|$SHA2|v5.0.0" "Versions-Update, Stufe 1 fehlgeschlagen → zurück auf den bisherigen Build"
+cmp -s "$MSTDN_COMPOSE_DIR/docker-compose.yml" "$T/compose.gn2" && has "$OUT" 'Zurückgenommen'; t $(( $? == 0 )) "… alte Compose-Datei, Meldung „Zurückgenommen“"
+gn_restore
+# Stufe 2 (Post-Deployment) schlägt fehl → KEINE Rücknahme (unsicher), neue Version bleibt, klare Meldung
+touch "$T/post_fail"; : > "$OUT"; : > "$DC_LOG"
+mstdn_gn_refresh >/dev/null 2>&1; rc=$?; rm -f "$T/post_fail"
+mstdn_load; is "$rc|$MSTDN_GN_SHA|$MSTDN_INSTALLED" "1|$SHA501|v5.0.1" "Versions-Update, Post-Deployment-Migration fehlgeschlagen → neue Version bleibt aktiv"
+has "$OUT" 'Rücknahme wäre hier unsicher' && ! has "$OUT" 'Zurückgenommen'; t $(( $? == 0 )) "… Meldung mit Grund + Backup-Pfad, keine Rücknahme"
+gn_restore
+# Fork älter als die installierte Version → abgelehnt (nie zurück)
+( MSTDN_INSTALLED=v5.0.2; mstdn_save; : > "$OUT"; : > "$MOCK_LOG"; : > "$DC_LOG"; mstdn_gn_refresh >/dev/null 2>&1; echo "rc=$?" ) > "$T/old.out" 2>&1
+grep -q '^rc=[1-9]' "$T/old.out" && has "$OUT" 'älter als die installierte Version' && ! has "$MOCK_LOG" '^docker build' && ! has "$DC_LOG" BACKUP; t $(( $? == 0 )) "Fork älter als installiert → abgelehnt, kein Bau, kein Backup"
+gn_restore
+( cd "$MSTDN_GN_SRC" && git reset -q --hard "$SHA2" 2>/dev/null )   # Quelle auf den bisherigen Stand (für die folgenden Fälle)
 
 # ---- Health schlägt fehl → Rücknahme, Instanz läuft wieder mit dem alten Build
 ( cd "$T/up" && verrb 5 0 0 > lib/mastodon/version.rb && G commit -qam "zurück auf 5.0.0" ); SHA3=$(git -C "$T/up" rev-parse HEAD)
