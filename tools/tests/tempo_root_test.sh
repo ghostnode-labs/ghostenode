@@ -21,7 +21,7 @@ eval "$(root_block tempo)"
 eval "$(root_func conf_source_ok)"
 for f in mstdn_installed mstdn_load mstdn_env_get mstdn_env_line mstdn_env_put mstdn_env_add; do eval "$(root_func $f)"; done
 eval "$(root_func gn_lock_readonly)"
-for f in nginx_ver nginx_h2_mode nginx_h2_listen nginx_h2_on nginx_h2_migrate; do eval "$(root_func $f)"; done
+for f in nginx_ver nginx_h2_mode nginx_h2_listen nginx_h2_on nginx_h2_migrate nginx_upgrade_migrate; do eval "$(root_func $f)"; done
 declare -F tempo_calc tempo_opcache_calc tempo_switch tempo_check tempo_server >/dev/null 2>&1 || true
 declare -F tempo_opcache_calc tempo_switch tempo_check tempo_server tempo_deploy_reset >/dev/null; t $(( $? == 0 )) "gn-tempo-Block gefunden"
 
@@ -276,6 +276,22 @@ NGINX_VER=
 ! grep -n 'echo "    listen 443 ssl;"' "$HERE"/../../server/module/*.sh | grep -q .; t $(( $? == 0 )) "alle Server-Block-Generatoren schreiben die listen-Zeile über nginx_h2_listen"
 [ "$(grep -l 'nginx_h2_on' "$HERE"/../../server/module/*.sh | wc -l)" -ge 8 ]; t $(( $? == 0 )) "alle Generatoren hängen nginx_h2_on an (8 Module inkl. Definition)"
 root_grep -q 'nginx_h2_migrate ||'; t $(( $? == 0 )) "update zieht vorhandene Blöcke nach (nginx_h2_migrate)"
+# HTTP/2-Hotfix: Apache kündigt „Upgrade: h2,h2c“ an – nginx muss das ausblenden, sonst kommen HTTP/2-Antworten leer an
+printf '%s\n' '# erzeugt von ghostnode-root.sh – w' 'server {' '    location / {' '        proxy_pass http://127.0.0.1:18080;' '        proxy_set_header Connection "";' '    }' '    location /live {' '        proxy_set_header Connection "upgrade";' '    }' '}' > "$SITES/w.conf"
+printf '%s\n' 'server {' '    proxy_set_header Connection "";' '}' > "$SITES/fremd2.conf"
+cp -a "$SITES" "$T/up.orig"; : > "$LOG"; : > "$OUT"; nginx_upgrade_migrate >/dev/null 2>&1
+is "$(cnt "$SITES/w.conf" '^        proxy_hide_header Upgrade;$')" "1" "Upgrade-Hotfix: proxy_hide_header Upgrade; einmal hinter Connection \"\""
+awk '/proxy_set_header Connection "";/ {getline n; print n}' "$SITES/w.conf" | grep -q 'proxy_hide_header Upgrade;'; t $(( $? == 0 )) "Upgrade-Hotfix: direkt hinter Connection \"\" (gleiche Einrückung)"
+cmp -s "$SITES/fremd2.conf" "$T/up.orig/fremd2.conf"; t $(( $? == 0 )) "Upgrade-Hotfix: fremde Dateien bleiben"
+! grep -A1 'Connection "upgrade"' "$SITES/w.conf" | grep -q hide; t $(( $? == 0 )) "Upgrade-Hotfix: WebSocket-Block (Connection upgrade) bleibt"
+has "$LOG" '^nginx -t$' && has "$LOG" '^svc reload nginx$'; t $(( $? == 0 )) "Upgrade-Hotfix: nginx -t, dann Reload"
+: > "$LOG"; S1=$(snap); nginx_upgrade_migrate >/dev/null 2>&1; is "$(snap)" "$S1" "Upgrade-Hotfix zweimal: unverändert"; is "$(cnt "$LOG" '^svc reload')" "0" "Upgrade-Hotfix zweimal: kein Reload"
+rm -rf "$SITES"; cp -a "$T/up.orig" "$SITES"; touch "$T/nginx_fail"; : > "$LOG"; : > "$OUT"; nginx_upgrade_migrate >/dev/null 2>&1; rm -f "$T/nginx_fail"
+cmp -s "$SITES/w.conf" "$T/up.orig/w.conf" && has "$OUT" 'WARN nginx: Upgrade-Kopfzeile nicht ausgeblendet' && ! has "$LOG" '^svc reload'; t $(( $? == 0 )) "Upgrade-Hotfix: nginx -t schlägt fehl → alter Stand, Warnung, kein Reload"
+rm -f "$SITES/w.conf" "$SITES/fremd2.conf"
+root_grep -q 'nginx_upgrade_migrate ||'; t $(( $? == 0 )) "update zieht den Upgrade-Hotfix nach"
+grep -q 'echo "        proxy_hide_header Upgrade;"' "$HERE"/../../server/module/04-web.sh; t $(( $? == 0 )) "neue Server-Blöcke blenden Upgrade aus"
+grep -q '^Protocols http/1.1$' "$HERE"/../../server/module/04-web.sh; t $(( $? == 0 )) "Apache hinter nginx: nur HTTP/1.1 (keine h2c-Ankündigung)"
 
 # ================================================================ Punkt 4: Mastodon
 printf '%s\n' 'TEMPO_MASTODON=on' > "$TEMPO_CONF"; tempo_load; : > "$OUT"; : > "$LOG"
