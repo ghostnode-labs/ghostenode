@@ -38,6 +38,14 @@ sa_install_code() {   # sa_install_code QUELLE ZIEL – nur Laufzeit-Dateien (oh
     mv "$new" "$dst"; rm -rf "$dst.old"
     return 0
 }
+sa_code_perms() {   # Dienst-Benutzer muss den Code-Ordner betreten können (sonst systemd „CHDIR: Permission denied“) – nur Lese-/Durchgangsrechte ergänzen, nie Schreibrechte für andere
+    local d
+    [ -d "$SA_DIR" ] || return 0
+    for d in "$(dirname "$SA_DIR")" "$(dirname "$(dirname "$SA_DIR")")"; do
+        [ -d "$d" ] && [ "$(stat -c %u "$d" 2>/dev/null)" = 0 ] && chmod go+x "$d" 2>/dev/null || true
+    done
+    chown -R root:root "$SA_DIR" 2>/dev/null || true; chmod -R u=rwX,go=rX "$SA_DIR" 2>/dev/null || true
+}
 sa_sha256() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 sa_file_val() {   # sa_file_val DATEI VAR → Wert aus einer save_kv-Datei (VAR='wert'), ohne die Datei auszuführen
     [ -f "$1" ] || return 0
@@ -118,6 +126,7 @@ sa_install() {   # „install“: Node, Benutzer, Code, Einstellungen, Dienst �
     sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
     [ "$rc" = 2 ] && { [ -f "$SA_DIR/app.js" ] || die "Social API: Code ließ sich nicht einspielen."; }
     install -d -m 0700 "$SA_DATA"; chown "$SA_USER:$SA_USER" "$SA_DATA" 2>/dev/null || true
+    sa_code_perms
     sa_env_write
     need_port "$SA_PORT" node
     write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"
@@ -164,8 +173,9 @@ sa_update() {   # „update“ (auch aus „ghostnode update“): Code abgleiche
     step "Social API"
     sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
     case $rc in
-        0) sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"; svc restart "$SA_UNIT"; ok "aktualisiert und neu gestartet" ;;
-        1) ok "unverändert" ;;
+        0) sa_code_perms; sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"; svc restart "$SA_UNIT"; ok "aktualisiert und neu gestartet" ;;
+        1) sa_code_perms
+           if is_active "$SA_UNIT"; then ok "unverändert"; else svc restart "$SA_UNIT"; ok "unverändert – Rechte geprüft, Dienst neu gestartet"; fi ;;
         *) return 1 ;;
     esac
 }
@@ -213,7 +223,8 @@ sa_status() {
     local j
     step "Social API"
     if ! sa_installed; then warn "nicht eingerichtet – ghostnode socialapi install"; return 0; fi
-    is_active "$SA_UNIT" && ok "Dienst $SA_UNIT läuft" || warn "Dienst $SA_UNIT läuft nicht (journalctl -u $SA_UNIT -n 30)"
+    is_active "$SA_UNIT" && ok "Dienst $SA_UNIT läuft" || warn "Dienst $SA_UNIT läuft nicht (journalctl -u $SA_UNIT -n 30) – Reparatur: ghostnode socialapi update"
+    if id "$SA_USER" >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 && ! runuser -u "$SA_USER" -- test -x "$SA_DIR" 2>/dev/null; then warn "$SA_USER darf $SA_DIR nicht betreten – ghostnode socialapi update setzt die Rechte"; fi
     sa_health && ok "antwortet auf 127.0.0.1:$SA_PORT" || warn "antwortet nicht auf 127.0.0.1:$SA_PORT"
     ok "Einstellungen: $SA_ENV ($(stat -c '%a %U:%G' "$SA_ENV" 2>/dev/null))"
     [ -f "$SA_WEB_ENV" ] && ok "Schlüssel Webseite: $SA_WEB_ENV ($(stat -c '%a %U:%G' "$SA_WEB_ENV" 2>/dev/null))" || warn "Schlüssel der Webseite fehlt – ghostnode socialapi install"
