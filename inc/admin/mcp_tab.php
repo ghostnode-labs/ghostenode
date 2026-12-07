@@ -11,7 +11,7 @@ require_once __DIR__ . '/../modules/mcpconn.php';   // 🔌 Claude-Konnektoren (
 
 const MCP_ADMIN_TABS = ['mcp' => ['🧠', 'MCP-Zugänge', 'admin.access']];
 const MCP_ADMIN_ACTIONS = ['mcp_issue' => 'admin.access', 'mcp_revoke' => 'admin.access',
-    // 🔌 Claude-Konnektoren (/mcp/social|server|medien, inc/modules/mcpconn.php) – ebenfalls nur Superuser
+    // 🔌 Claude-Konnektoren (/mcp/social|server|medien|aktionen, inc/modules/mcpconn.php) – ebenfalls nur Superuser
     'mcp_cc_client_del' => 'admin.access', 'mcp_cc_conn_del' => 'admin.access', 'mcp_cc_revoke_all' => 'admin.access', 'mcp_cc_settings' => 'admin.access'];
 
 /** Bereich nur für Superuser sichtbar (admin.php nimmt ihn sonst gar nicht in die Liste auf) */
@@ -179,8 +179,9 @@ function admin_mcc_view(array $me, callable $form, callable $h, callable $dt): v
     $base = mcc_base();
     echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔌 Claude-Konnektoren</span><span class="muted small">' . count($conns) . ' Verbindung(en)</span></div>'
         . '<p>Eigene Dienste direkt in Claude: <b>Einstellungen → Konnektoren → „Eigenen Konnektor hinzufügen“</b>, Adresse eintragen, verbinden, hier anmelden (mit Zwei-Faktor) und erlauben.</p><ul class="small">';
-    foreach (MCC_ENDPOINTS as $ep => $e) echo '<li>' . $h($e[0] . ' ' . $e[1]) . ': <code class="small">' . $h($base . '/mcp/' . $ep) . '</code>' . ($e[2] !== '' ? ' <span class="muted">(Recht ' . $h($e[2]) . ')</span>' : ' <span class="muted">(angemeldet)</span>') . '</li>';
-    echo '</ul><p class="muted small">Kein Token zum Kopieren nötig – Claude meldet sich über OAuth an. Not-Aus schaltet alle drei ab. Jeder Aufruf steht im Protokoll („Claude-Konnektor: …“).</p>'
+    foreach (MCC_ENDPOINTS as $ep => $e) echo '<li>' . $h($e[0] . ' ' . $e[1]) . ': <code class="small">' . $h($base . '/mcp/' . $ep) . '</code>' . ($e[2] !== '' ? ' <span class="muted">(Recht ' . $h($e[2]) . (in_array($ep, MCC_OWNER_ONLY, true) ? ', nur Besitzerin' : '') . ')</span>' : ' <span class="muted">(angemeldet)</span>') . '</li>';
+    echo '</ul><p class="muted small">🛠 <b>Server-Aktionen</b>: lesen (Prüfung, Dienste, Speicher, Protokolle aus fester Liste, Speedboost-/Mastodon-Stand) sofort; Backup, Dienst-Neustart, Wartung an/aus, <code>ghostnode update</code> und Mastodon-Quelle nur als Freigabe-Anfrage, die die Besitzerin in der Admin-App bestätigt (der Server prüft die Geräte-Signatur selbst). Kein freier Befehl. <a href="api.php#claude-aktionen">Mehr</a></p>'
+        . '<p class="muted small">Kein Token zum Kopieren nötig – Claude meldet sich über OAuth an. Not-Aus schaltet alle Endpunkte ab. Jeder Aufruf steht im Protokoll („Claude-Konnektor: …“).</p>'
         . $form('mcp_cc_revoke_all') . '<label>Zur Bestätigung „ALLE“ eintippen<input type="text" name="confirm" autocomplete="off" required pattern="ALLE"></label><button class="btn btn-danger">Alle Claude-Zugriffe widerrufen</button></form></div>';
     // Erlaubt-Listen
     echo '<div class="panel sz-m"><div class="panel-title"><span>// Rückleitungen & Herkunft</span></div>' . $form('mcp_cc_settings')

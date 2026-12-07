@@ -54,6 +54,7 @@ def su_only(act, arg):
     if act in SUPERUSER_ONLY: return True
     p = arg.split(' ')
     if act == 'cloud_remove': return len(p) > 1 and p[1] == 'zugang'              # Zugang (+ SSH-Schlüssel) mit löschen
+    if act == 'mstdn_quelle': return arg in ('original', 'ghostnode')               # Mastodon-Abbilder umschalten (Neubau/Neustart)
     if act in ('fw_pelican', 'mail_server'): return arg == 'an'                     # Ports automatisch öffnen / Port 25 öffentlich
     if act == 'backup_plan':                                                        # kürzere Aufbewahrung (löscht ältere Archive)
         for tkn in p:
@@ -140,6 +141,33 @@ def approval_check(a, rid, act, arg, by, now=None):
     if p.returncode != 0 or b'Verified OK' not in p.stdout: return False, 'Signatur der Freigabe ungültig.'
     approvals_mark([arid, 'job:' + rid], exp, now)   # vor dem Ausführen: auch nach einem Absturz nie zweimal
     return True, 'Freigabe von Gerät %s… (Anfrage %s)' % (fp[:16], arid)
+# >>> gn-claude-agent: 🔌 Claude-Konnektor „Server-Aktionen“ (Webseite: inc/modules/mcpconn_aktionen.php; Tests: tools/tests/aktionen_root_test.sh).
+# Aufträge, die die Webseite für Claude ablegt, tragen „via“: „claude“. Für sie gilt – zusätzlich zur Prüfung der Webseite – nur diese feste Liste:
+#   lesen:   check, logs <Dienst>, tempo_status, mstdn_status, mstdn_quelle status          → nur, wenn „by“ ein Superuser ist (wie sonst)
+#   ändern:  backup, update, restart:<Dienst>, mstdn_quelle original|ghostnode             → NUR mit gültiger Geräte-Freigabe (approval_check:
+#            ECDSA-Signatur eines von root eingetragenen Freigabe-Geräts über genau diesen Auftrag), auch für Superuser – ohne eingetragene
+#            Freigabe-Geräte gar nicht. Alles andere (Zugänge, Firewall, DNS, Superuser, Cloud …) lehnt der Agent für Claude immer ab.
+# Grenze: „via“ setzt die Webseite. Eine übernommene Webseite könnte das Feld weglassen – sie ist dann so stark wie bisher (Superuser-Name),
+# nie stärker. Der Gewinn: ein Fehler im Claude-Weg der Webseite führt nie zu einem ändernden Auftrag ohne Bestätigung auf dem Gerät.
+CLAUDE_READ = {'check', 'logs', 'tempo_status', 'mstdn_status'}
+CLAUDE_CHANGE = {'backup', 'update'}
+def claude_kind(act, arg):
+    # → 'lesen' | 'aendern' | None (für Claude nicht erlaubt)
+    if act in CLAUDE_READ: return 'lesen'
+    if act == 'mstdn_quelle': return 'lesen' if arg == 'status' else ('aendern' if arg in ('original', 'ghostnode') else None)
+    if act in CLAUDE_CHANGE or (act.startswith('restart:') and act[8:] in SERVICES): return 'aendern'
+    return None
+def claude_job_allowed(act, arg, by, appr, rid):
+    # → (True|False, Grund, Hinweis zur Freigabe)
+    kind = claude_kind(act, arg)
+    if kind is None: return False, 'Über Claude nicht erlaubt.', ''
+    ok, why = superuser_ok(by)
+    if not ok: return False, why, ''
+    if kind == 'lesen': return True, '', ''
+    if approvers()[0] != 'an': return False, 'Claude-Aufträge, die etwas ändern, brauchen ein eingetragenes Freigabe-Gerät (ghostnode freigabe geraet add).', ''
+    ok, why = approval_check(appr, rid, act, arg, by)
+    return ok, why, (why if ok else '')
+# <<< gn-claude-agent
 def job_allowed(act, arg, by, otp, appr, rid):
     # → (True|False, Grund, Hinweis zur Freigabe). Entscheidet für jeden Auftrag, wer ihn geben darf (siehe oben).
     ok, why = superuser_ok(by)   # Superuser (ghostnode superuser @name): ohne Server-Code (Besitzerin, 2026-12-05)
@@ -963,6 +991,12 @@ def special_action(act, arg):
         if len(p) != 2 or p[1] not in ('an', 'aus') or p[0] not in ('fdroid', 'mastodon-medien', 'pelican-backups', 'alle'):
             return (['sh', '-c', 'echo "Ungültige Angabe (NAME an|aus)"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'speicher', 'bereich', p[1], p[0], '--ja', '--hintergrund'], 300)
+    if act in ('tempo_status', 'mstdn_status'):   # 🔌 nur lesen (Claude „Server-Aktionen“): ghostnode tempo status | mastodon status
+        if arg != '': return (['sh', '-c', 'echo "Ungültige Angabe"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'tempo', 'status'] if act == 'tempo_status' else ['bash', ROOT_SCRIPT, 'mastodon', 'status'], 120)
+    if act == 'mstdn_quelle':   # 🔌 ghostnode mastodon quelle status|original|ghostnode – Umschalten nur Superuser (su_only), mit Freigabe-Geräten nur mit Freigabe
+        if arg not in ('status', 'original', 'ghostnode'): return (['sh', '-c', 'echo "Ungültige Angabe (status|original|ghostnode)"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'mastodon', 'quelle', arg], 120 if arg == 'status' else 7200)   # Fork bauen dauert
     if act == 'apt_upgrade': return (['sh', '-c', 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -q -o Dpkg::Options::=--force-confold upgrade'], 1800)
     if act == 'reboot': return (['shutdown', '-r', '+1', 'GhostNode: Neustart aus dem Admin-Panel'], 30)
     return None
@@ -1119,8 +1153,10 @@ def requests():
         else: log('abgelehnt (unbekannt) %s von %s' % (act, by)); continue
         res = RES + '/' + rid + '.json'
         appr = r.get('approval') if 'approval' in r else None   # 🔐 Freigabe aus der Admin-App (prüft job_allowed/approval_check selbst)
+        via = r.get('via')   # 🔌 „claude“: Auftrag aus dem Claude-Konnektor → nur feste Liste, ändernde nur mit Geräte-Freigabe (gn-claude-agent)
         rs_ok, rs_why = root_script_ok() if ROOT_SCRIPT in cmd else (True, '')   # S2: unsicheres Root-Script → ablehnen, bevor Code/Freigabe verbraucht wird
-        ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid) if rs_ok else (False, 'Root-Script: ' + rs_why, '')   # Superuser frei (kritisch ggf. mit Freigabe), sonst Freigabe oder Server-Code
+        if via is not None: ok, why, fgnote = (False, 'Root-Script: ' + rs_why, '') if not rs_ok else claude_job_allowed(act, arg, by, appr, rid) if via == 'claude' else (False, 'Unbekannte Herkunft des Auftrags.', '')
+        else: ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid) if rs_ok else (False, 'Root-Script: ' + rs_why, '')   # Superuser frei (kritisch ggf. mit Freigabe), sonst Freigabe oder Server-Code
         if fgnote: log('Freigabe ok %s von %s: %s' % (act, by, fgnote))
         if not ok:
             log('abgelehnt %s von %s: %s' % (act, by, why))
@@ -1145,6 +1181,7 @@ def requests():
             os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
         d = {'id': rid, 'action': act, 'arg': ' '.join(arg.split()[2:])[:100] if act == 'ssh_key_add' else arg[:100], 'by': by, 'started': int(time.time()), 'state': 'läuft'}
         if fgnote: d['approval'] = fgnote[:200]
+        if via == 'claude': d['via'] = 'claude'
         write(d)
         # S1: läuft gerade ein anderer ghostnode-Lauf (z. B. Update), wartet der Auftrag bis zur halben Zeit auf die globale Sperre statt sofort zu scheitern
         os.environ['GN_LOCK_WAIT'] = str(max(30, t // 2))

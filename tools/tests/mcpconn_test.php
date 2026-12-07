@@ -355,8 +355,8 @@ $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_DIR", ' . var_export(SV_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($ROOT, true) . ');'
     . ' $uri = $_SERVER["REQUEST_URI"]; $p = parse_url($uri, PHP_URL_PATH);'
     . ' if (strpos($uri, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($p, 13))); $_SESSION["auth"]["factors"] = isset($_GET["f"]) ? ["password", $_GET["f"]] : ["password"]; echo "ok"; exit; }'
-    . ' $map = [["#^/\\.well-known/oauth-authorization-server/mcp$#", ["r" => "as"], false], ["#^/\\.well-known/oauth-protected-resource/mcp/(social|server|medien)$#", ["r" => "prm", "e" => 1], false],'
-    . ' ["#^/mcp/(social|server|medien)$#", ["r" => "mcp", "e" => 1], false], ["#^/mcp/oauth/(register|authorize|token|revoke)$#", ["r" => 1], true]];'
+    . ' $map = [["#^/\\.well-known/oauth-authorization-server/mcp$#", ["r" => "as"], false], ["#^/\\.well-known/oauth-protected-resource/mcp/(social|server|medien|aktionen)$#", ["r" => "prm", "e" => 1], false],'
+    . ' ["#^/mcp/(social|server|medien|aktionen)$#", ["r" => "mcp", "e" => 1], false], ["#^/mcp/oauth/(register|authorize|token|revoke)$#", ["r" => 1], true]];'
     . ' foreach ($map as [$rx, $g, $qsa]) if (preg_match($rx, $p, $m)) { $nq = []; foreach ($g as $k => $v) $nq[$k] = is_int($v) ? $m[$v] : $v; $_GET = $qsa ? $nq + $_GET : $nq; $_SERVER["SCRIPT_NAME"] = "/mcpconn.php"; require "mcpconn.php"; exit; }'
     . ' if ($p === "/mcpconn.php") { require "mcpconn.php"; exit; } http_response_code(404);');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
@@ -452,7 +452,7 @@ try {
 }
 // statische Prüfungen
 $ht = (string)file_get_contents($ROOT . '/.htaccess');
-t(str_contains($ht, 'RewriteRule ^mcp/(social|server|medien)$ mcpconn.php?r=mcp&e=$1 [L]') && str_contains($ht, 'oauth-protected-resource/mcp/(social|server|medien)$'), '.htaccess: Adressen für /mcp/… und Metadaten');
+t(str_contains($ht, 'RewriteRule ^mcp/(social|server|medien|aktionen)$ mcpconn.php?r=mcp&e=$1 [L]') && str_contains($ht, 'oauth-protected-resource/mcp/(social|server|medien|aktionen)$'), '.htaccess: Adressen für /mcp/… und Metadaten');
 t(in_array('mcpconn.php', PAGE_IGNORE, true), 'mcpconn.php ist keine Menü-Seite');
 echo "\nmcpconn_test ($engine): " . ($n - $fails) . " ok, $fails Fehler\n";
 if ($fails) echo @file_get_contents($tmp . '/srv.log');

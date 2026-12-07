@@ -122,6 +122,7 @@ function sv_superuser_only(string $action, string $arg = ''): bool {
     if (in_array($action, SV_SUPERUSER_ONLY, true)) return true;
     $p = explode(' ', trim($arg));
     if ($action === 'cloud_remove') return ($p[1] ?? '') === 'zugang';                          // Zugang mit löschen
+    if ($action === 'mstdn_quelle') return in_array($arg, ['original', 'ghostnode'], true);       // 🔌 Mastodon-Abbilder umschalten (wie su_only im Agent)
     if ($action === 'fw_pelican' || $action === 'mail_server') return $arg === 'an';             // Ports automatisch / Port 25 öffnen
     if ($action === 'backup_plan') {                                                              // kürzere Aufbewahrung (unbekannt → wie kürzer)
         foreach ($p as $t) if (preg_match('/^tage=(\d+)$/', $t, $m)) { $cur = sv_status()['backup']['keep_days'] ?? null; return !is_int($cur) || (int)$m[1] < $cur; }
@@ -184,7 +185,8 @@ function sv_action_known(string $action): bool {
 }
 /**
  * Auftragsdatei für den Agent ablegen (atomar, nie für andere lesbar). $approval (🔐 Freigabe): ['rid', 'key', 'sig', 'exp', 'by'] – prüft der Agent
- * selbst gegen /etc/ghostnode/approvers. Fehler: InvalidArgumentException.
+ * selbst gegen /etc/ghostnode/approvers. $extra['via'] = 'claude': Auftrag aus dem Claude-Konnektor (Agent: nur feste Liste, ändernde nur mit Freigabe).
+ * Fehler: InvalidArgumentException.
  */
 function sv_job_write(string $id, string $action, string $arg, string $by, string $otp = '', array $extra = [], ?array $approval = null): void {
     if (!preg_match('/^[0-9a-f]{16}$/', $id)) throw new InvalidArgumentException('Ungültige Auftrags-ID.');
@@ -192,7 +194,8 @@ function sv_job_write(string $id, string $action, string $arg, string $by, strin
     $f = SV_DIR . '/requests/' . $id . '.json';
     $old = umask(0117);   // Auftragsdatei nie für andere lesbar (enthält ggf. den verschlüsselten Zugang)
     $okw = @file_put_contents($f . '.tmp', json_encode(['id' => $id, 'action' => $action, 'arg' => $arg, 'by' => $by, 'ts' => fg_now()] + ($otp !== '' ? ['otp' => $otp] : [])
-        + (isset($extra['seal']) ? ['seal' => $extra['seal']] : []) + ($approval !== null ? ['approval' => $approval] : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) !== false;
+        + (isset($extra['seal']) ? ['seal' => $extra['seal']] : []) + ($approval !== null ? ['approval' => $approval] : [])
+        + (($extra['via'] ?? '') === 'claude' ? ['via' => 'claude'] : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) !== false;   // 🔌 Claude: Agent prüft dann nur seine feste Liste (gn-claude-agent)
     umask($old);
     if (!$okw || !@rename($f . '.tmp', $f)) { @unlink($f . '.tmp'); throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.'); }
     @chmod($f, 0660);
@@ -356,7 +359,7 @@ function sv_fg_card(): string {
         $open = fg_open();
         if ($open) {
             $h .= '<div class="panel-title" style="margin-top:10px"><span>// Offen – in der Admin-App bestätigen</span></div><table class="sv-t">';
-            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '') . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
+            foreach ($open as $r) $h .= '<tr><td>' . e(fg_label((string)$r['action'])) . ($r['arg'] !== '' ? ' <code class="small">' . e(mb_substr((string)$r['arg'], 0, 60)) . '</code>' : '') . '<br><span class="muted small">von @' . e((string)$r['requester']) . ((int)$r['self_req'] === FG_SELF_CLAUDE ? ' (🔌 Claude – entscheidet nur die Besitzerin)' : ((int)$r['self_req'] ? ' (eigene Bestätigung)' : '')) . ' · bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td></tr>';
             $h .= '</table>';
         }
     }

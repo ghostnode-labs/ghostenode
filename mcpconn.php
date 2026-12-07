@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * 🔌 Claude-Konnektoren – Eingang für alle Adressen (Rewrite in .htaccess, Regeln in inc/modules/mcpconn.php):
- *   POST /mcp/social | /mcp/server | /mcp/medien                       MCP (Streamable HTTP, JSON-RPC)          → ?r=mcp&e=…
- *   GET  /.well-known/oauth-protected-resource/mcp/{social|server|medien}  RFC 9728                             → ?r=prm&e=…
+ *   POST /mcp/social | /mcp/server | /mcp/medien | /mcp/aktionen       MCP (Streamable HTTP, JSON-RPC)          → ?r=mcp&e=…
+ *   GET  /.well-known/oauth-protected-resource/mcp/{social|server|medien|aktionen}  RFC 9728                    → ?r=prm&e=…
  *   GET  /.well-known/oauth-authorization-server/mcp                     RFC 8414 (Aussteller https://<domain>/mcp) → ?r=as
  *   POST /mcp/oauth/register (JSON) · GET /mcp/oauth/authorize (Zustimmung) · POST /mcp/oauth/token · POST /mcp/oauth/revoke
  * Die Seite ist eine Schnittstelle (nicht im Menü).
@@ -11,7 +11,7 @@
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/modules/mcpconn.php';
 
-const MCC_BODY_MAX = ['social' => 15728640, 'server' => 65536, 'medien' => 65536];   // social: Bild als Base64 (≤ 10 MB) möglich
+const MCC_BODY_MAX = ['social' => 15728640, 'server' => 65536, 'medien' => 65536, 'aktionen' => 16384];   // social: Bild als Base64 (≤ 10 MB) möglich
 
 $r = (string)($_GET['r'] ?? '');
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -170,6 +170,7 @@ $_SESSION['mcc_nonce'] = bin2hex(random_bytes(16));
     </ul>
     <?php if ($loop): ?><p class="mcc-warn">⚠ Rückleitung an ein Programm auf <b>diesem Rechner</b> (<code data-no-i18n><?= e($host) ?></code>, z. B. Claude Code). Erlaube das nur, wenn du die Verbindung gerade selbst gestartet hast.</p>
     <?php else: ?><p class="mcc-note">Rückleitung an <b data-no-i18n><?= e($host) ?></b>.</p><?php endif; ?>
+    <?php if ($ep === 'aktionen'): ?><p class="mcc-warn">🛠 Claude kann damit deinen Server lesen und <b>Änderungen anfragen</b> (feste Liste, kein freier Befehl). Jede Änderung wartet auf <b>deine</b> Freigabe in der Admin-App (Handy/Uhr) – Claude kann nie selbst freigeben.</p><?php endif; ?>
     <p class="mcc-note">Kein Zugriff auf Passwort, Einstellungen oder 🔞-Bereiche. Zugriff gilt nur für diesen einen Endpunkt, läuft ohne Nutzung nach 30 Tagen ab und
         lässt sich jederzeit widerrufen: <a href="me.php?tab=privacy">Mein Profil → Datenschutz</a>. Jeder Aufruf wird protokolliert.</p>
     <form method="post" action="<?= e($self) ?>" class="mcc-btns">

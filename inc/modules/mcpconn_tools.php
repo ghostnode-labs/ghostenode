@@ -6,6 +6,7 @@
  *  - medien  (medien.read): nur SFW – Social API mit dem normalen Schlüssel (nie der Besitzerin-Schlüssel, nie adult=1), nur Anbieter mit
  *            Freigabe „alle“ (nie Grauzone), jeder Beitrag mit nsfw === false, dazu eine feste Sperrliste; nur Text + Links (kein Medien-Proxy).
  *  - social  (social.read/social.write): Werkzeuge liefert das Zusatzmodul (ext_mcp('instagram')) – dieselben Funktionen und Schutzregeln wie das Dashboard.
+ *  - aktionen (aktionen.read/aktionen.write): Server-Aktionen der Besitzerin (inc/modules/mcpconn_aktionen.php) – feste Liste, Änderungen nur nach Freigabe.
  * Antworten enthalten nie Geheimnisse, Rechner-Namen oder interne Fehlertexte.
  */
 require_once __DIR__ . '/mcp_http.php';
@@ -270,6 +271,7 @@ function mcc_dispatch(string $ep, array $ctx, array $req): array {
     $user = $ctx['user']; $cname = (string)$ctx['client']['name'];
     if ($ep === 'server') $tools = mccs_tools();
     elseif ($ep === 'medien') $tools = mccm_tools();
+    elseif ($ep === 'aktionen') { require_once __DIR__ . '/mcpconn_aktionen.php'; $tools = mcca_tools($user, $ctx); }
     else $tools = mccsb_tools($user, ['client' => $cname, 'connection' => mcc_tag($ctx['family'])]);
     foreach ($tools as &$t) {
         $h = $t['handler'];
@@ -277,6 +279,13 @@ function mcc_dispatch(string $ep, array $ctx, array $req): array {
             $t['handler'] = function (array $a) use ($h) {
                 if (mcc_panic() || site_settings()['maintenance']) throw new McpToolError('Wartungsmodus ist aktiv – gerade wird nichts angelegt, geändert oder gesendet.');
                 if (setting('ig_paused', '') === '1') throw new McpToolError('Der Social-Bot ist pausiert – gerade wird nichts angelegt, geändert oder gesendet.');
+                return $h($a);
+            };
+        } elseif ($ep === 'aktionen') {   // 🛠 Not-Aus sperrt alles (zusätzlich zur 503 in mcpconn.php), Bremse je Konto für jeden Aufruf
+            $uid = (int)$user['id'];
+            $t['handler'] = function (array $a) use ($h, $uid) {
+                if (mcc_panic()) throw new McpToolError('Not-Aus ist an – Server-Aktionen sind gesperrt.');
+                if (mcc_rate_over('akt|' . $uid, 30)) throw new McpToolError('Zu viele Aufrufe – bitte eine Minute warten.');
                 return $h($a);
             };
         } elseif ($ep === 'medien') {
