@@ -475,4 +475,17 @@ grep -q '^| Rolle | Name | Zeit' "$V/dienstplan-event.md" && grep -q '^- \[ \]' 
 grep -q 'event-planung.json' "$V/index.html" && grep -q 'meeting-notizen.md' "$V/index.html" && grep -q 'dienstplan-event.md' "$V/index.html" && grep -q 'checkliste-welt-update.md' "$V/index.html" && grep -q 'Importieren' "$V/index.html" && ! grep -q '<script' "$V/index.html"
 t $(( $? == 0 )) "Vorlagen-Seite: alle Links + Anleitung, kein Skript"
 
+# customize/ muss für den Dienst lesbar sein (EACCES nach dem Bau) – docs_code_perms korrigiert und meldet es genau einmal
+(
+    eval "$(root_func docs_code_perms)"; warn() { :; }
+    DOCS_DIR=$T/permtest; mkdir -p "$DOCS_DIR/customize/www/x"; echo hi > "$DOCS_DIR/customize/www/x/index.html"
+    chmod 700 "$DOCS_DIR/customize/www"; chmod 600 "$DOCS_DIR/customize/www/x/index.html"
+    [ "$(id -u)" = 0 ] && chown -R nobody "$DOCS_DIR/customize/www" 2>/dev/null
+    docs_code_perms || exit 1
+    [ "$(stat -c '%a %U' "$DOCS_DIR/customize/www")" = "755 root" ] && [ "$(stat -c %a "$DOCS_DIR/customize/www/x/index.html")" = 644 ] || exit 1
+    ! docs_code_perms   # zweiter Lauf: nichts zu tun
+)
+t $(( $? == 0 )) "docs_code_perms: unlesbares customize/ wird korrigiert (root, u=rwX,go=rX), zweiter Lauf ohne Änderung"
+grep -q 'docs_code_perms || true' "$RSRC" 2>/dev/null || root_grep -q 'docs_code_perms || true'; t $(( $? == 0 )) "docs_restart korrigiert die Rechte vor jedem Neustart"
+
 echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }
