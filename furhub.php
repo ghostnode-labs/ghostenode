@@ -8,6 +8,7 @@
 require_once __DIR__ . '/inc/modules/furhub.php';
 require_once __DIR__ . '/inc/modules/countdown.php';
 require_once __DIR__ . '/inc/modules/linkcheck.php';
+require_once __DIR__ . '/inc/modules/fastatus.php';
 
 auth_require_setup();
 $me = current_user();
@@ -187,6 +188,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <title>Furry Hub</title>
     <?php echo emoji_favicon('🦊'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
+    <link rel="stylesheet" href="assets/css/fastatus.css">
     <link rel="stylesheet" href="assets/css/furhub.css?v=<?php echo filemtime(__DIR__ . '/assets/css/furhub.css'); ?>">
 </head>
 <body class="fh">
@@ -232,6 +234,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                 <?php if (!$upcoming): ?><p class="muted">Keine Countdowns – <a href="countdown.php">einen anlegen</a>, z. B. bis zur nächsten Con.</p><?php endif; ?>
             </div>
             <div class="fh-card"><div class="fh-ct">🎲 Entdecke etwas</div><div id="randLink" class="rand-link"></div><button type="button" class="fh-btn sm" id="randLinkBtn">Noch einer</button></div>
+            <?php echo fastatus_card_html(null, 'fh'); ?>
             <div class="fh-card wide"><div class="fh-ct">🏆 Deine Erfolge <small id="achCount"></small></div><div class="ach-grid" id="achGrid"></div></div>
             <div class="fh-card wide quick"><div class="fh-ct">🎮 Schnell spielen</div>
                 <div class="quick-btns"><?php foreach (array_slice($TABS, 1, null, true) as $k => [$ic, $l]): ?><button type="button" data-goto="<?php echo $k; ?>"><b><?php echo $ic; ?></b><?php echo e($l); ?></button><?php endforeach; ?></div>

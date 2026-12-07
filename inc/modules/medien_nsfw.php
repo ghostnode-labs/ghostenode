@@ -9,6 +9,7 @@ require_once __DIR__ . '/medien.php';
 require_once __DIR__ . '/botsso.php';
 require_once __DIR__ . '/nexusacct.php';
 require_once __DIR__ . '/nsfwstart.php';
+require_once __DIR__ . '/fastatus.php';
 require_once __DIR__ . '/nsfwsocial.php';
 
 /** Aktion im NSFW-Modus → Antwort (Array). Wirft NsfwError mit Meldung. */
@@ -190,6 +191,7 @@ function medien_nsfw_page(array $G, string $switch): void {
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
     <link rel="stylesheet" href="assets/css/medien.css">
+    <link rel="stylesheet" href="assets/css/fastatus.css">
 </head>
 <body class="ns-body">
 <?php auth_corner(); ?>
@@ -217,6 +219,7 @@ function medien_nsfw_page(array $G, string $switch): void {
 
     <section data-pane="start" aria-label="Start">
         <?php echo $startHtml; ?>
+        <div class="nl-grid" style="margin-top: 18px;"><?php echo fastatus_card_html(null, 'panel'); ?></div>
         <?php if ($owner) echo nsfw_start_editor_html(); ?>
     </section>
 
@@ -390,6 +393,7 @@ function medien_age_page(string $switch): void {
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/nsfw.css">
     <link rel="stylesheet" href="assets/css/medien.css">
+    <link rel="stylesheet" href="assets/css/fastatus.css">
 </head>
 <body class="ns-body">
 <?php auth_corner(); ?>

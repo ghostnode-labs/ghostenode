@@ -11,6 +11,7 @@
  */
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/medien.php';
+require_once __DIR__ . '/inc/modules/fastatus.php';
 
 auth_require_setup();
 $me = current_user();
@@ -136,6 +137,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/community.css">
     <link rel="stylesheet" href="assets/css/medien.css">
+    <link rel="stylesheet" href="assets/css/fastatus.css">
 </head>
 <body class="cm md-body">
 <?php auth_corner(); ?>
@@ -169,6 +171,7 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
             <button type="button" class="btn btn-sm" data-src="<?php echo e($id); ?>">Durchsuchen</button>
         </section>
 <?php endforeach; ?>
+        <?php echo fastatus_card_html(null, 'cm'); ?>
         <section class="cm-card sz-m">
             <h2>💡 Tipps</h2>
             <ul class="md-list">

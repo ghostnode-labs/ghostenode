@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Fur Affinity – Status (inc/modules/fastatus.php). Farben nur über die HUD-Variablen (Theme „Warm“ passt mit); der Zustand steht immer
+ * zusätzlich als Text und Symbol da. Text ≥ 12px, Links ≥ 28px Trefferfläche. */
+.fa-card .fa-title { margin: 0 0 8px; }
+.fa-line { margin: 0 0 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fa-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 12px; border: 1px solid currentColor; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+.fa-ok { color: var(--accent-green); }
+.fa-warn { color: var(--accent-gold); }
+.fa-down { color: var(--accent-red, #ff5555); }
+.fa-maint { color: var(--accent-cyan); }
+.fa-unknown { color: var(--text-muted); }
+.fa-stale, .fa-muted, .fa-foot { font-size: .8rem; color: var(--text-muted); }
+.fa-note { margin: 0 0 8px; font-size: .85rem; }
+.fa-evt { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--accent-gold); font-size: .85rem; line-height: 1.5; }
+.fa-group { margin: 10px 0 4px; font-size: .8rem; letter-spacing: .5px; color: var(--text-muted); font-weight: 600; }
+.fa-list { list-style: none; margin: 0; padding: 0; }
+.fa-mon { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; padding: 3px 0; font-size: .85rem; border-bottom: 1px solid var(--border-color); }
+.fa-name { overflow-wrap: anywhere; }
+.fa-st { white-space: nowrap; }
+.fa-m-up .fa-st { color: var(--accent-green); }
+.fa-m-down .fa-st { color: var(--accent-red, #ff5555); }
+.fa-m-maintenance .fa-st { color: var(--accent-cyan); }
+.fa-m-unknown .fa-st, .fa-up { color: var(--text-muted); }
+.fa-up { white-space: nowrap; font-size: .8rem; }
+.fa-foot { margin: 10px 0 0; }
+.fa-foot a { display: inline-flex; align-items: center; min-height: 28px; }
+.fa-foot a::after { content: " \2197"; }
+@media (max-width: 480px) { .fa-mon { grid-template-columns: minmax(0, 1fr) auto; } .fa-up { grid-column: 1 / -1; } }
