@@ -51,6 +51,18 @@ end
 def gn_badge(url, side)
   "content:\"\";display:inline-block;width:1.1em;height:1.1em;margin-inline-#{side}:.3em;vertical-align:-.18em;background:url(\"#{url}\") center/contain no-repeat"
 end
+if ENV['GN_ROLLEN_CSS'] == '0'
+  # GhostNode-Build (ghostnode-labs/mastodon, Zweig ghostnode): Rollen-Abzeichen sind eingebaut – kein CSS-Abschnitt, ein alter wird entfernt
+  css = Setting.custom_css.to_s
+  if css.include?(A) && css.include?(Z)
+    neu = css.sub(/\s*#{Regexp.escape(A)}.*?#{Regexp.escape(Z)}/m, '').strip
+    Setting.custom_css = (neu.empty? ? nil : neu + "\n"); Rails.cache.delete(:setting_digest_custom_css)
+    puts; puts 'Eigenes CSS: Abschnitt ghostnode-rollen entfernt – der GhostNode-Build zeigt die Rollen-Abzeichen selbst.'
+  else
+    puts; puts 'Eigenes CSS: nichts zu tun – der GhostNode-Build zeigt die Rollen-Abzeichen selbst.'
+  end
+  exit
+end
 rules = []; mit_bild = 0; konten = 0
 UserRole.where.not(id: UserRole::EVERYONE_ROLE_ID).select { |r| r.highlighted && r.color.present? }.each do |r|
   c = r.color; sel = "[data-account-role-id=\"#{r.id}\"]"

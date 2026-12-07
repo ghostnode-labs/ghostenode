@@ -361,6 +361,22 @@ ghostnode mastodon status | logs | update | remove [--daten-loeschen]
 4. Medien (falls gesichert): `tar -xzf mastodon-medien.tar.gz -C /var/lib/ghostnode-mastodon && chown -R 991:991 /var/lib/ghostnode-mastodon/system`
 5. `systemctl start ghostnode-mastodon`, dann `ghostnode mastodon update` (migriert, falls die Sicherung älter ist).
 
+**Quelle: offizielle Abbilder oder eigener GhostNode-Fork** (`MSTDN_SOURCE` in `mastodon.conf`, Standard `original` – bestehende Installationen bleiben unverändert):
+
+```bash
+ghostnode mastodon quelle [status]     # Quelle, Commit, lokale Abbilder
+ghostnode mastodon quelle ghostnode    # Fork holen (nur gültig signierte Commits), bauen, umschalten
+ghostnode mastodon quelle original     # zurück auf die festen ghcr.io-Abbilder (Tag + Digest)
+ghostnode mastodon bauen               # nur bauen (20–30 min), ohne umzuschalten
+```
+
+- **Fork:** `https://github.com/ghostnode-labs/mastodon`, Zweig `ghostnode` (Mastodon-Veröffentlichung + kleine GhostNode-Commits, siehe `GHOSTNODE.md` dort). Quelle in `/opt/ghostnode/mastodon-src` (root), geholt mit `gn_git_update` – also nur Commits mit gültiger Signatur aus `update-signers`/`update-keys.asc` (ohne Schlüssel nur mit `--unsigned`, wie bei Webseite und Modulen).
+- **Version:** `lib/mastodon/version.rb` des Forks muss genau `MSTDN_INSTALLED` entsprechen; sonst wird nichts gebaut (Migrationen springen nie still). Versionswechsel: `quelle original` → `ghostnode versionen update mastodon` → Fork auf dieselbe Version bringen → `quelle ghostnode`.
+- **Bau:** auf dem Server (`docker build` von `Dockerfile` und `streaming/Dockerfile` aus `git archive` des signierten Commits, `SOURCE_COMMIT`), mit `nice`/`ionice`, Protokoll `/var/log/ghostnode-mastodon-bau.log`. Vorher geprüft: freier RAM + Swap ≥ ~4 GB, frei unter Dockers Datenordner ≥ ~15 GB. Lokale Namen `ghostnode/mastodon[-streaming]:<version>-gn-<sha12>`, in Compose mit `pull_policy: never` (nie aus einer Registry); statt des Digests prüft das Script die Abbild-ID. Die Basis-Abbilder (Ruby/Node) lädt der Bau aus `BASE_REGISTRY` des Dockerfiles (docker.io); ein eigener Spiegel geht über `MSTDN_BUILD_REGISTRY=host[/pfad]` in der Umgebung.
+- **Umschalten** (beide Richtungen): Backup → Compose auf die neuen Abbilder → Migrationen wie beim Update → Neustart → `/health` (Web + Streaming). Jeder Fehler: alte Compose-Datei und Einstellungen zurück, Neustart, Meldung.
+- **Eingebaut im Fork:** GhostNode-Look und Rollen-Abzeichen – das Script schreibt dann keinen `ghostnode-theme`- und keinen `ghostnode-rollen`-Abschnitt ins „Eigene CSS“ (vorhandene werden entfernt; `farben` setzt weiter die Rollenfarben in der Datenbank). Mit `quelle original` kommen beide Abschnitte zurück.
+- **`ghostnode update`:** neuer signierter Commit derselben Version → bauen + umschalten (gleiches Sicherheitsnetz); sonst bleibt das laufende Abbild, kein Neubau.
+
 **Lizenzen** (alles läuft als eigenständige Programme in unveränderten offiziellen Abbildern; das Script lädt sie nur):
 
 | Teil | Version | Lizenz |
