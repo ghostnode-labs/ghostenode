@@ -32,7 +32,8 @@
  * Datenbank: eigene Tabellen mcc_clients, mcc_codes, mcc_tokens – idempotent beim ersten Gebrauch angelegt, nur hinzufügend (SQLite + MySQL).
  */
 require_once __DIR__ . '/../core/common.php';
-require_once __DIR__ . '/../core/auth.php';   // Konten, Rechte, Protokoll (audit), Zwei-Faktor
+require_once __DIR__ . '/../core/auth.php';       // Konten, Rechte, Protokoll (audit), Zwei-Faktor
+require_once __DIR__ . '/../core/netguard.php';   // CIMD-Abruf (SSRF-Schutz)
 
 /** Endpunkt => [Symbol, Name, nötiges Recht ('' = angemeldet genügt), Scopes, Beschreibung] */
 const MCC_ENDPOINTS = [
@@ -58,6 +59,12 @@ const MCC_DEFAULT_REDIRECTS = "https://claude.ai/api/mcp/auth_callback\nhttp://l
 const MCC_DEFAULT_ORIGINS = "https://claude.ai\nhttps://claude.com";
 const MCC_TOKEN_RE = '/^gnm(at|rt)_[A-Za-z0-9_-]{43}$/';
 const MCC_CID_RE = '/^gnmc_[0-9a-f]{32}$/';
+/** CIMD (Client ID Metadata Document, draft-ietf-oauth-client-id-metadata-document; MCP-Autorisierung 2025-11-25): die client_id IST eine
+ *  https-Adresse, unter der der Client seine Metadaten veröffentlicht – Claudes Standard („OAuth-Client von Claude (CIMD)“).
+ *  Nur Rechner aus der Erlaubt-Liste (Einstellung mcc_cimd_hosts, Standard claude.ai/claude.com), Abruf über net_fetch (SSRF-Schutz, nur https,
+ *  keine Weiterleitungen, ≤ 64 KB, 5 s), Ergebnis 1 Tag zwischengespeichert. */
+const MCC_DEFAULT_CIMD_HOSTS = "claude.ai\nclaude.com";
+const MCC_CIMD_TTL = 86400;
 
 /** Fehler mit OAuth-Fehlercode (RFC 6749/7591/6750) */
 class MccError extends RuntimeException {
@@ -185,7 +192,7 @@ function mcc_as_meta(): array {
         'grant_types_supported' => ['authorization_code', 'refresh_token'], 'code_challenge_methods_supported' => ['S256'],
         'token_endpoint_auth_methods_supported' => ['none'], 'revocation_endpoint_auth_methods_supported' => ['none'],
         'scopes_supported' => array_merge(array_keys(MCC_SCOPES), ['offline_access']), 'authorization_response_iss_parameter_supported' => true,
-        'client_id_metadata_document_supported' => false, 'service_documentation' => mcc_base() . '/api.php#claude'];
+        'client_id_metadata_document_supported' => true, 'service_documentation' => mcc_base() . '/api.php#claude'];
 }
 /** Kopf für 401/403 (RFC 6750 + RFC 9728) */
 function mcc_www_auth(string $ep, string $error = '', string $desc = '', string $scope = ''): string {
@@ -200,7 +207,46 @@ function mcc_www_auth(string $ep, string $error = '', string $desc = '', string 
 
 // ---------------------------------------------------------------- Clients (RFC 7591, nur öffentliche Clients)
 
-function mcc_client(string $cid): ?array {
+/** Ist $cid eine zulässige CIMD-Adresse? (https, Rechner aus der Erlaubt-Liste, Pfad, ohne Query/Fragment/Anmeldedaten, ≤ 190 Zeichen – passt in den MySQL-Index-Präfix) */
+function mcc_cimd_url_ok(string $cid): bool {
+    if (strlen($cid) > 190 || !preg_match('#^https://[a-z0-9.-]+/[A-Za-z0-9._~/%-]+$#', $cid)) return false;
+    $p = parse_url($cid);
+    if (!is_array($p) || isset($p['port']) || isset($p['query']) || isset($p['fragment']) || isset($p['user'])) return false;
+    $h = strtolower((string)($p['host'] ?? ''));
+    foreach (mcc_list_setting('mcc_cimd_hosts', MCC_DEFAULT_CIMD_HOSTS) as $a) if ($h === strtolower(trim($a))) return true;
+    return false;
+}
+/** CIMD-Dokument holen + streng prüfen → Client-Zeile (angelegt/aktualisiert) oder null. $fetch(url) → net_fetch-förmige Antwort (Tests). */
+function mcc_cimd_client(string $cid, ?callable $fetch = null): ?array {
+    if (!mcc_cimd_url_ok($cid)) return null;
+    mcc_schema();
+    $db = site_db(); $now = mcc_now();
+    $st = $db->prepare('SELECT * FROM mcc_clients WHERE client_id = ?'); $st->execute([$cid]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if ($row && (int)$row['created'] > $now - MCC_CIMD_TTL) { $row['redirects'] = json_decode((string)$row['redirects'], true) ?: []; return $row; }
+    if (mcc_rate_over('cimd|' . $cid, 6)) { if ($row) $row['redirects'] = json_decode((string)$row['redirects'], true) ?: []; return $row ?: null; }   // gebremst: alte Fassung weiter nutzen
+    try {
+        $r = $fetch ? (array)$fetch($cid) : net_fetch($cid, ['timeout' => 5, 'connect' => 3, 'redirects' => 0, 'max' => 65536, 'headers' => ['Accept: application/json']]);
+    } catch (Throwable $e) { $r = []; }
+    $doc = (int)($r['code'] ?? 0) === 200 ? json_decode((string)($r['body'] ?? ''), true, 8) : null;
+    if (!is_array($doc) || ($doc['client_id'] ?? null) !== $cid) return null;                       // Dokument muss sich selbst benennen
+    if (($doc['token_endpoint_auth_method'] ?? 'none') !== 'none') return null;                    // nur öffentliche Clients
+    $red = $doc['redirect_uris'] ?? null;
+    if (!is_array($red) || !$red || count($red) > 5) return null;
+    foreach ($red as $u) if (!is_string($u) || !mcc_redirect_allowed($u)) return null;
+    $name = mcc_clean_text(is_string($doc['client_name'] ?? null) ? $doc['client_name'] : '', 80) ?: (string)parse_url($cid, PHP_URL_HOST);
+    $json = json_encode(array_values($red), JSON_UNESCAPED_SLASHES);
+    if ($row) $db->prepare('UPDATE mcc_clients SET name = ?, redirects = ?, created = ? WHERE id = ?')->execute([$name, $json, $now, (int)$row['id']]);
+    else {
+        $db->prepare('INSERT INTO mcc_clients (client_id, name, redirects, app_type, created, last_used) VALUES (?, ?, ?, ?, ?, 0)')->execute([$cid, $name, $json, 'web', $now]);
+        audit('Claude-Konnektor: CIMD-Client erkannt', $name . ' (' . $cid . ')', 'info', ['id' => null, 'username' => '']);
+    }
+    $st->execute([$cid]); $row = $st->fetch(PDO::FETCH_ASSOC);
+    if ($row) $row['redirects'] = json_decode((string)$row['redirects'], true) ?: [];
+    return $row ?: null;
+}
+function mcc_client(string $cid, ?callable $fetch = null): ?array {
+    if (strncmp($cid, 'https://', 8) === 0) return mcc_cimd_client($cid, $fetch);
     if (!preg_match(MCC_CID_RE, $cid)) return null;
     mcc_schema();
     $st = site_db()->prepare('SELECT * FROM mcc_clients WHERE client_id = ?');

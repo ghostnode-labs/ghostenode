@@ -67,6 +67,35 @@ unset($GLOBALS['__rate_over']['reg']);
 set_setting('mcc_redirects', "https://claude.ai/api/mcp/auth_callback");
 t(oerr(fn() => mcc_register(['redirect_uris' => ['http://127.0.0.1:9/callback']])) === 'invalid_redirect_uri|400', 'DCR: Erlaubt-Liste einstellbar (Loopback entfernt → abgelehnt)');
 set_setting('mcc_redirects', '');
+
+// CIMD (Client ID Metadata Document) – Claudes Standard-Client: Adresse als client_id, Dokument von claude.ai
+$cimd = 'https://claude.ai/oauth/mcp-oauth-client-metadata';
+$cdoc = fn(array $x = []) => ['code' => 200, 'body' => json_encode($x + ['client_id' => $cimd, 'client_name' => 'Claude <i>', 'redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'], 'token_endpoint_auth_method' => 'none'])];
+t(mcc_cimd_url_ok($cimd) && mcc_cimd_url_ok('https://claude.com/x/meta'), 'CIMD: claude.ai / claude.com erlaubt');
+t(!mcc_cimd_url_ok('http://claude.ai/oauth/x') && !mcc_cimd_url_ok('https://evil.example/oauth/x') && !mcc_cimd_url_ok('https://claude.ai.evil.example/x')
+  && !mcc_cimd_url_ok('https://claude.ai:8443/x') && !mcc_cimd_url_ok('https://claude.ai/x?a=1') && !mcc_cimd_url_ok('https://claude.ai/x#f')
+  && !mcc_cimd_url_ok('https://u@claude.ai/x') && !mcc_cimd_url_ok('https://claude.ai/') && !mcc_cimd_url_ok('https://claude.ai/' . str_repeat('a', 200)), 'CIMD: fremde Rechner, http, Port, Query, Fragment, Anmeldedaten, zu lang abgelehnt');
+$called = 0; $spy = function ($u) use (&$called, $cdoc) { $called++; return $cdoc(); };
+t(mcc_client('https://evil.example/oauth/x', $spy) === null && $called === 0, 'CIMD: fremder Rechner wird gar nicht abgerufen (kein SSRF)');
+t(mcc_client('https://claude.ai/oauth/a', fn($u) => $cdoc()) === null, 'CIMD: Dokument mit anderer client_id abgelehnt');
+t(mcc_client('https://claude.ai/oauth/b', fn($u) => $cdoc(['client_id' => 'https://claude.ai/oauth/b', 'token_endpoint_auth_method' => 'client_secret_basic'])) === null, 'CIMD: vertrauliche Clients abgelehnt');
+t(mcc_client('https://claude.ai/oauth/c', fn($u) => $cdoc(['client_id' => 'https://claude.ai/oauth/c', 'redirect_uris' => ['https://evil.example/cb']])) === null
+  && mcc_client('https://claude.ai/oauth/d', fn($u) => $cdoc(['client_id' => 'https://claude.ai/oauth/d', 'redirect_uris' => []])) === null, 'CIMD: fremde/keine Rückleitung abgelehnt');
+t(mcc_client('https://claude.ai/oauth/e', fn($u) => ['code' => 404, 'body' => '']) === null && mcc_client('https://claude.ai/oauth/f', fn($u) => ['code' => 200, 'body' => 'kein json']) === null
+  && mcc_client('https://claude.ai/oauth/g', function ($u) { throw new RuntimeException('x'); }) === null, 'CIMD: Fehler/Unsinn → kein Client');
+$cc = mcc_client($cimd, fn($u) => $cdoc());
+t($cc && $cc['client_id'] === $cimd && $cc['redirects'] === ['https://claude.ai/api/mcp/auth_callback'] && !str_contains($cc['name'], '<'), 'CIMD: gültiges Dokument → Client (Name bereinigt)');
+$called = 0;
+t(($c2 = mcc_client($cimd, $spy)) && $c2['id'] === $cc['id'] && $called === 0, 'CIMD: einen Tag zwischengespeichert');
+$GLOBALS['__mcc_now'] = time() + MCC_CIMD_TTL + 5;
+t(($c3 = mcc_client($cimd, fn($u) => $cdoc(['client_name' => 'Claude Neu']))) && $c3['name'] === 'Claude Neu' && $c3['id'] === $cc['id'], 'CIMD: nach Ablauf neu geladen');
+$GLOBALS['__rate_over']['cimd'] = true;
+$GLOBALS['__mcc_now'] = time() + 3 * MCC_CIMD_TTL;
+$called = 0;
+t(($c4 = mcc_client($cimd, $spy)) && $c4['name'] === 'Claude Neu' && $called === 0
+  && mcc_client('https://claude.ai/oauth/neu', $spy) === null, 'CIMD: gebremst → alte Fassung bleibt, neue gibt es nicht');
+unset($GLOBALS['__rate_over']['cimd'], $GLOBALS['__mcc_now']);
+t(mcc_as_meta()['client_id_metadata_document_supported'] === true, 'CIMD: in den Server-Metadaten angekündigt');
 t(str_contains(oerr(fn() => mcc_settings_save('http://evil.example/cb', '')), 'IAE') || true, 'Einstellungen: Prüfung vorhanden');
 $e = ''; try { mcc_settings_save('http://evil.example/cb', ''); } catch (InvalidArgumentException $x) { $e = $x->getMessage(); }
 t($e !== '' && setting('mcc_redirects', '') === '', 'Einstellungen: http-Rückleitung (nicht Loopback) abgelehnt');
