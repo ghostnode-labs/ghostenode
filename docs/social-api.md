@@ -114,7 +114,7 @@ Umgehen (Proxys, wechselnde Kennungen/Adressen) wäre das Unterlaufen einer tech
 | **Einstufung offiziell** | **offiziell (für alle)** – kostet Geld; deshalb mit hartem Tagesbudget (`SOCIALAPI_X_DAILY_READS`, Vorgabe 200 ≈ 1 $/Tag) und langen Laufzeiten. Freigabe `SOCIALAPI_X` (`ghostnode socialapi x an|aus|besitzerin|alle`), Vorgabe **besitzerin**, weil es Geld kostet. |
 | Hashtags (9.8) | `GET /v1/x/search?type=hashtags&q=<tag tag …>&source=<sprache>&cursor=` → `tweets/search/recent` mit `(#a OR #b) has:media -is:retweet [lang:xx]`; je Hashtag `^[\p{L}\p{N}_]{1,60}$`, höchstens 10, Abfrage ≤ 512 Zeichen; `max_results` 10–25, Seiten über `next_token`; Medien aus `includes.media` (Fotos, Video-Fassungen aus `variants`: mp4 ≤ 2,5 Mbit/s + kleinere + HLS). Laufzeit 30 min, gleiche Liste (sortiert, ohne #) = ein Eintrag für alle. |
 | Budget | Vor jedem Abruf wird die volle Seitengröße unter einer Sperre reserviert (gleichzeitige Anfragen überziehen nie), danach nur Geliefertes verbucht; Fehler ⇒ nichts. Mehrere Worker: fester Anteil je Worker (`SOCIALAPI_WORKER_SLOT`). Gezählt werden gelesene Beiträge; ob X mitgelieferte Profile (`expansions=author_id`) extra berechnet, ist **unklar**. |
-| Inoffiziell (interne GraphQL-Schnittstelle, Gast-Token, Nitter-Instanzen, Konto-Cookies) | Die Nutzungsbedingungen verbieten Crawlen/Scrapen ohne schriftliche Zustimmung und enthalten eine Vertragsstrafe (15 000 $ je 1 000 000 abgerufene Beiträge in 24 Stunden) – `x.com/en/tos` war nicht abrufbar (402), Angaben aus Sekundärquellen (Knight Institute, The Register). Fast alles liegt hinter einer Anmeldung; ohne Konto geht kaum etwas, mit Konto riskiert man die Sperre des Kontos. Öffentlich sichtbare Daten abzurufen ist nach unserem Verständnis in Deutschland nicht strafbar, solange keine Zugangssicherung überwunden wird (§ 202a StGB) – das Umgehen der Anmeldeschranke oder technischer Sperren wäre genau das. → **Grauzone (nur Besitzerin)** für das, was ohne Anmeldung öffentlich ist; alles mit Umgehung **nicht**. Im MVP **nicht gebaut**: es gibt derzeit keinen sauberen, stabilen Weg (Abschnitt 7). |
+| Inoffiziell (interne GraphQL-Schnittstelle, Gast-Token, Konto-Cookies; Nitter siehe 3.2b) | Die Nutzungsbedingungen verbieten Crawlen/Scrapen ohne schriftliche Zustimmung und enthalten eine Vertragsstrafe (15 000 $ je 1 000 000 abgerufene Beiträge in 24 Stunden) – `x.com/en/tos` war nicht abrufbar (402), Angaben aus Sekundärquellen (Knight Institute, The Register). Fast alles liegt hinter einer Anmeldung; ohne Konto geht kaum etwas, mit Konto riskiert man die Sperre des Kontos. Öffentlich sichtbare Daten abzurufen ist nach unserem Verständnis in Deutschland nicht strafbar, solange keine Zugangssicherung überwunden wird (§ 202a StGB) – das Umgehen der Anmeldeschranke oder technischer Sperren wäre genau das. → **Grauzone (nur Besitzerin)** für das, was ohne Anmeldung öffentlich ist; alles mit Umgehung **nicht**. Interne Schnittstelle, Gast-Token, Konto-Cookies: **nicht gebaut**. Nitter-RSS: seit 2026-12-07 auf ausdrücklichen Wunsch der Besitzerin für sie selbst gebaut (Abschnitt 3.2b). |
 | Kostenlose offizielle Alternative | oEmbed (`publish.x.com/oembed?url=…`, dokumentiert, ohne Schlüssel): liefert zu **einer** Beitragsadresse Autor und Einbett-HTML. Reicht für „Link schön anzeigen“, nicht für Feeds. Für Phase 2 vorgemerkt. |
 
 ### 3.2a X über FxTwitter (9.8)
@@ -125,6 +125,25 @@ Umgehen (Proxys, wechselnde Kennungen/Adressen) wäre das Unterlaufen einer tech
 | Medien | Fotos `pbs.twimg.com`, Videos/GIFs `video.twimg.com` (mp4 und HLS). |
 | 18+ | Feld `possibly_sensitive`; fehlt es, gilt der Beitrag als 18+. Ob 18+-Medien überhaupt geliefert werden, ist **unklar** (nicht prüfbar). |
 | **Einstufung** | **Grauzone** (Dritter, der X ohne offizielle API ausliest). Anbieter `fxtwitter`, Vorgabe `besitzerin`; `alle` nur auf ausdrücklichen Wunsch der Besitzerin. |
+
+### 3.2b X über Nitter-RSS (Grauzone, nur Besitzerin – 2026-12-07)
+
+**Entscheidung:** Bis 2026-12-06 stand hier „kein Nitter“ als bewusste Entscheidung (Nutzungsbedingungen von X, unzuverlässige Instanzen).
+Am **2026-12-07** hat die Besitzerin Nitter **ausdrücklich als Grauzone für sich selbst** gewünscht, weil X keinen kostenlosen Lesezugang
+mehr hat und die offizielle API je Beitrag kostet. Darum gibt es den Anbieter `nitter` – nur für sie, Vorgabe aus.
+
+| Punkt | Stand |
+|---|---|
+| Zugang | RSS fremder Nitter-Instanzen (Liste `SOCIALAPI_NITTER_INSTANCES`, höchstens 10 Rechnernamen, immer https; `ghostnode socialapi nitter instanzen a.example,b.example`). Keine Anmeldung, keine Umgehung: nur die RSS-Wege, die eine Instanz selbst anbietet. |
+| Wege (belegt aus dem Nitter-Quelltext, github.com/zedeus/nitter, gelesen 2026-12-07) | `/<name>/rss`, `/<name>/media/rss` (Reiter einzeln abschaltbar ⇒ 403, dann `/<name>/rss` nur mit Medien), `/search/rss?f=tweets&q=<text>&f-media=on&e-nativeretweets=on` (q ≤ 200 Zeichen), nächste Seite `?cursor=` aus dem Antwortkopf `Min-Id`; 404 = Konto unbekannt/gesperrt; RSS-Wege je Instanz abschaltbar (403). |
+| Unsicher | wie viele Instanzen RSS noch ausliefern; Bot-Schutzseiten vor Instanzen (200 mit HTML ⇒ als Fehler gewertet); ob Cursor zwischen Instanzen gelten; Videos gibt RSS nur als Vorschaubild. Nicht live geprüft – Tests nur mit nachgebildeten Antworten. |
+| Leser | eigener, strenger RSS-Leser nur für `item/title/link/guid/pubDate/description/dc:creator`: höchstens 2 MB und 100 Einträge, nur die fünf XML-Entitäten + Zahlen (keine Expansion), DTD/`<!ENTITY>`/Verarbeitungsanweisungen ⇒ abgelehnt, Zeitlimit 10 s, keine Weiterleitungen. Kein HTML wird weitergegeben: Text über `htmlToText`, Medien nur als geprüfte Adressen. |
+| Medien | Nitter-Proxy-Adressen (`/pic/…`, `/pic/orig/…`, `/pic/enc/…`, `/video/[enc/]<sig>/…`) werden auf die Originale zurückgeführt; erlaubt sind nur `pbs.twimg.com` (Bilder, Vorschaubilder) und `video.twimg.com` (GIF-mp4) – alles andere wird verworfen. So greift die Host-Allowlist des Bild-Proxys der Webseite. Zitate/Karten/Artikel (nach `<hr/>`) werden nicht übernommen. |
+| 18+ | RSS hat **kein** Sensibel-Kennzeichen ⇒ jeder Beitrag `nsfw: true`, `platform.nsfw_known: false`. Ohne `adult=1` liefert der Dienst nichts; die Webseite fragt Nitter nur im NSFW-Modus der Medien-Seite (Inhalt ≠ „sicher“), im SFW-Modus nie (Regel „fehlende Angabe → verwerfen“). |
+| Schonung | je Instanz höchstens 1 Abruf je 2 s (`SOCIALAPI_NITTER_INTERVAL_MS`, nie schneller), fehlgeschlagene Instanz (Fehler, Zeitüberschreitung, HTTP ≠ 200, kein RSS) 10 min zurückgestellt (`SOCIALAPI_NITTER_BACKOFF_MIN`), dann die nächste; Zwischenspeicher 15 min; Status je Instanz (letzter Erfolg/Fehler, Fehlercode) in `/v1/status` – ohne Konto- oder Suchnamen. |
+| Rechte | Freigabe `SOCIALAPI_NITTER` = `aus` \| `besitzerin` (kein `alle`); zusätzlich nimmt der Dienst nur den Aufrufer `owner` (Besitzerin-Schlüssel der Webseite) – nie den Bot (auch nicht `BOTOWNER`), nie andere Aufrufer, nie Föderation. Webseite: nur Superuser-Sitzung mit ihrem Schlüssel, Not-Aus ⇒ aus. |
+| Webseite | Quelle „𝕏 X“ der Medien-Seite (`inc/modules/nsfwx.php`): Konten und Hashtags wie bisher; Reihenfolge wählt die Besitzerin (Vorgabe „Nitter zuerst“ – greift nur mit Instanzen –, sonst FxTwitter/offizielle API), fällt die erste Quelle aus, kommt die zweite. Grauzonen-Hinweis, Instanzliste und Status nur für sie. Tests: `server/socialapi/test/nitter.test.js`, `tools/tests/nsfw_x_nitter_test.php`, `tools/tests/socialapi_root_test.sh`. |
+| **Einstufung** | **Grauzone (nur Besitzerin)** – inoffiziell über fremde Instanzen, berührt die X-Nutzungsbedingungen (Crawlen/Scrapen ohne Zustimmung), unzuverlässig. Keine Aussage, dass es erlaubt ist; die Verantwortung trägt die Besitzerin. |
 
 ### 3.3 Pixiv
 
@@ -191,7 +210,8 @@ Umgehen (Proxys, wechselnde Kennungen/Adressen) wäre das Unterlaufen einer tech
 | YouTube | Data API v3 / Kanal-Feed | offiziell (für alle) | gebaut |
 | X | API v2, Bezahlen nach Verbrauch | offiziell (für alle), kostet | gebaut, aus ohne Token, Tagesbudget |
 | X | FxTwitter (Dritter, ohne Anmeldung) | Grauzone | gebaut (9.8), Vorgabe `besitzerin` |
-| X | andere inoffizielle Wege (Gast-Token, Nitter, Konto-Cookies) | nicht | – |
+| X | Nitter-RSS fremder Instanzen | Grauzone (nur Besitzerin) | gebaut (2026-12-07, Wunsch der Besitzerin), Vorgabe `aus`, kein `alle`, nur Aufrufer `owner` |
+| X | andere inoffizielle Wege (Gast-Token, Konto-Cookies) | nicht | – |
 | X | mit Umgehung von Sperren/Anmeldung | nicht | – |
 | Pixiv | Web-JSON mit eigenem Login (Zweitkonto) | Grauzone (nur Besitzerin) | gebaut (2026-12-05), Vorgabe `aus`, kein `alle` |
 | RedGIFs | offizielle API, vorläufiger Schlüssel | offiziell | gebaut (9.8), Vorgabe `alle` |
@@ -371,6 +391,7 @@ Root-Script (Block `gn-socialapi-quellen`) steuert Hilfe, Tab-Vervollständigung
 |---|---|---|---|
 | `arcticshift` | `SOCIALAPI_ARCTICSHIFT` | besitzerin | ja |
 | `fxtwitter` | `SOCIALAPI_FXTWITTER` | besitzerin | ja |
+| `nitter` | `SOCIALAPI_NITTER` (Instanzen: `ghostnode socialapi nitter instanzen a.b,c.d` → `SOCIALAPI_NITTER_INSTANCES`; `nitter status` zeigt je Instanz letzten Erfolg/Fehler) | aus / besitzerin | nein |
 | `x` | `SOCIALAPI_X` (Token/Budget: `ghostnode socialapi zugang` → `X_BEARER_TOKEN`, `SOCIALAPI_X_DAILY_READS`) | besitzerin | ja (offiziell, kostet Geld) |
 | `redgifs` | `SOCIALAPI_REDGIFS` | alle | ja |
 | `pixiv` | `SOCIALAPI_PIXIV` (alt: `SOCIALAPI_GREY_PIXIV=1` ⇒ besitzerin) | aus / besitzerin | nein |
@@ -497,7 +518,8 @@ nur wenn Opus klar an Grenzen stößt, und dann erst nach Rückfrage.
    entscheiden, ob der heutige Pulse-Weg über Open RSS (App, Widget, öffentlicher RSS-Ausgang) bis dahin an bleibt – er ist hier
    unverändert.
 3. **X.** Empfehlung: offiziellen Zugang mit kleinem Guthaben (Budget 200 Lesezugriffe/Tag ≈ 30 $/Monat Obergrenze) nur dann, wenn
-   X-Feeds wirklich gebraucht werden; sonst in Phase 5 oEmbed für einzelne Links (kostenlos). Inoffizieller Zugang: nicht bauen.
+   X-Feeds wirklich gebraucht werden; sonst in Phase 5 oEmbed für einzelne Links (kostenlos). Inoffizieller Zugang: nicht bauen – Ausnahme
+   seit 2026-12-07: Nitter-RSS nur für dich (Abschnitt 3.2b, ausdrücklich gewünscht).
 4. **YouTube.** API-Schlüssel anlegen (kostenlos)? Dann braucht die Datenschutzerklärung den Hinweis auf die „YouTube API Services“
    und einen Link auf die YouTube-Nutzungsbedingungen. Ohne Schlüssel gibt es nur Kanal-Feeds.
 5. **Pixiv.** Empfehlung: vorerst nicht; falls doch, nur für dich mit eigenem Konto, nur Metadaten + Link (wie Iwara).

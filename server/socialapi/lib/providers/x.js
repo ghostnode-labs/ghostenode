@@ -11,8 +11,9 @@
  * einen Eintrag im Zwischenspeicher teilen (der zahlt nur einmal).
  * Tagesbudget: vor jedem Abruf wird die volle Seitengröße reserviert (unter einer Sperre – gleichzeitige Anfragen können es nicht
  * überziehen), danach wird nicht Geliefertes zurückgebucht; Fehler ⇒ alles zurück. Mehrere Worker: fester Anteil je Worker.
- * KEIN inoffizieller Zugang (interne Schnittstellen, Gast-Token, Konto-Cookies, Nitter): gegen die Nutzungsbedingungen, meist nur
- * mit Umgehung der Anmeldung – wird hier bewusst nicht gebaut (docs/social-api.md 3.2).
+ * KEIN inoffizieller Zugang hier (interne Schnittstellen, Gast-Token, Konto-Cookies): gegen die Nutzungsbedingungen, meist nur
+ * mit Umgehung der Anmeldung – wird bewusst nicht gebaut (docs/social-api.md 3.2). Nitter-RSS ist ein eigener Anbieter (nitter.js,
+ * Grauzone, nur Besitzerin – ausdrücklicher Wunsch 2026-12-07, docs/social-api.md 3.2b).
  */
 const M = require('../model');
 
