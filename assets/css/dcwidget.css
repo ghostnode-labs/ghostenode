@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Discord-Karte (inc/modules/dcwidget.php). Farben nur über HUD-Variablen (Theme „Warm“ passt mit); Status immer auch als Text + Symbol. Text ≥ 12px, Ziele ≥ 28px. */
+.dc-card { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 10px; width: 100%; box-sizing: border-box; padding: 22px 20px; border-radius: 10px; background: linear-gradient(180deg, rgba(255, 255, 255, .03), rgba(255, 255, 255, .01)), var(--panel-bg); border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.dc-card span { font-size: inherit; }
+.ld-links > .dc-card { flex: 1 1 100%; }
+.dc-title { margin: 0; font-size: 1.15rem; }
+.dc-line { margin: 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dc-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 12px; border: 1px solid currentColor; border-radius: 999px; font-size: .85rem; font-weight: 700; color: var(--accent-green); }
+.dc-muted, .dc-note { margin: 0; font-size: .8rem; color: var(--text-muted); }
+.dc-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; }
+@media (max-width: 980px) { .dc-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .dc-list { grid-template-columns: 1fr; } }
+.dc-m { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: .85rem; min-width: 0; }
+.dc-av { flex: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: .8rem; background: var(--border-color); color: var(--text-main, inherit); }
+.dc-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dc-st { flex: none; font-size: .75rem; color: var(--text-muted); white-space: nowrap; }
+.dc-s-online .dc-st { color: var(--accent-green); }
+.dc-s-idle .dc-st { color: var(--accent-gold); }
+.dc-s-dnd .dc-st { color: var(--accent-red, #ff5555); }
+.dc-voice { margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
+.dc-join, .dc-live { margin: 0; }
+.dc-join .btn, .dc-live .btn { min-height: 44px; display: inline-flex; align-items: center; }
+.dc-live { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.dc-frame { width: 100%; height: 500px; border: 0; border-radius: 8px; }

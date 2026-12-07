@@ -15,7 +15,7 @@
 const WEBSEC_CSP_BASE = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
 const WEBSEC_CSP_REPORT = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
     . "img-src 'self' data: blob: https:; media-src 'self' https: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss:; "
-    . "frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com https://player.twitch.tv https://www.google.com; "
+    . "frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com https://player.twitch.tv https://www.google.com https://discord.com; "
     . "worker-src 'self' blob:; manifest-src 'self'; form-action 'self' https:; frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
 
 function websec_https(): bool {

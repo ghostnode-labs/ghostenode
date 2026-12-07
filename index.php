@@ -7,6 +7,7 @@
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
+require_once __DIR__ . '/inc/modules/dcwidget.php';
 
 auth_require_setup();
 pages_sync();
@@ -111,6 +112,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <?php echo emoji_favicon('◈'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/landing.css">
+    <link rel="stylesheet" href="assets/css/dcwidget.css">
 </head>
 <body class="ld">
 <nav class="ld-top"><div class="ld-top-in">
@@ -256,8 +258,10 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
         <a class="ld-lcard sz-s patreon" href="<?php echo e(LANDING_LINKS['patreon']); ?>" target="_blank" rel="noopener"><span>❤️</span><b>Patreon</b><small>Die Entwicklung unterstützen</small></a>
         <?php if (isset($pages['api.php'])): ?><a class="ld-lcard sz-s" href="<?php echo e($pages['api.php']['href']); ?>"><span>🔌</span><b>API</b><small>Für Entwickler: Web- und Client-API mit Doku</small></a><?php endif; ?>
         <?php if (is_file(__DIR__ . '/Roadmap.php')): ?><a class="ld-lcard sz-s" href="Roadmap.php"><span>🗺</span><b>Roadmap</b><small>Was als Nächstes kommt</small></a><?php endif; ?>
+        <?php echo dcwidget_card_html(LANDING_LINKS['discord']); ?>
     </div>
 </section>
+<script src="assets/js/dcwidget.js" defer></script>
 
 </main>
 <footer class="ld-foot">
