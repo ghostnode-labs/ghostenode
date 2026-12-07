@@ -3,7 +3,7 @@
 # Aufruf: bin/rails runner /tmp/rollen.rb   (Mastodon 4.x, Modell UserRole: name, color, position, permissions, highlighted)
 PLAN = [
   # name,        farbe,     position (nur für neue), suchen nach (bestehende Namen, Groß/klein egal)
-  ['Owner',     '#dc2626', nil, %w[owner besitzerin inhaberin]],
+  ['Owner',     '#e8b04a', nil, %w[owner besitzerin inhaberin]],
   ['Admin',     '#dc2626', nil, %w[admin administrator]],
   ['Moderator', '#16a34a', nil, %w[moderator mod]],
   ['Creator',   '#2563eb', 30,  %w[creator]],
