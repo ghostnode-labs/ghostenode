@@ -531,6 +531,7 @@ function me_privacy(int $uid): array {
     try { require_once APP_ROOT . '/inc/modules/nexus_client.php'; $out['devices'] = nc_tokens($uid); } catch (Throwable $e) { $out['devices'] = []; }
     try { $out['sessions'] = count(sessions_list($uid)); } catch (Throwable $e) { $out['sessions'] = 0; }
     try { require_once APP_ROOT . '/inc/modules/oauth.php'; $out['apps'] = oa_grants($uid); } catch (Throwable $e) { $out['apps'] = []; }   // 8.1 „Mit GhostNode anmelden“
+    try { require_once APP_ROOT . '/inc/modules/mcpconn.php'; $out['mcc'] = mcc_connections($uid); } catch (Throwable $e) { $out['mcc'] = []; }   // 🔌 Claude-Konnektoren
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; $acc = vrc_account($uid); $out['vrchat'] = !empty($acc['vrc_id']); } catch (Throwable $e) { /* egal */ }
     try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_sub_of_user($uid); } catch (Throwable $e) { $out['newsletter'] = null; }   // 9.3
     try { require_once __DIR__ . '/collab.php'; $q = cb_db()->prepare("SELECT COUNT(*) FROM collab_posts WHERE user_id = ? AND status IN ('open', 'review')"); $q->execute([$uid]); $out['collab'] = (int)$q->fetchColumn(); } catch (Throwable $e) { $out['collab'] = 0; }
@@ -567,6 +568,14 @@ function me_privacy_act(int $uid, string $act, array $in): string {
             $n = oa_revoke_grants($uid, $act === 'apps_all' ? 0 : max(1, (int)($in['app'] ?? 0)));
             audit('Datenschutz', 'App-Zugriff widerrufen (' . $n . ')', 'info');
             return $n ? 'Zugriff widerrufen.' : 'Nichts zu widerrufen.';
+        case 'mcc_all':   // 🔌 Claude-Konnektoren: alle bzw. eine Verbindung trennen
+        case 'mcc_revoke':
+            require_once APP_ROOT . '/inc/modules/mcpconn.php';
+            $tag = $act === 'mcc_all' ? '' : (string)($in['tag'] ?? '');
+            if ($act === 'mcc_revoke' && !preg_match('/^[0-9a-f]{8}$/', $tag)) return 'Nichts zu widerrufen.';
+            $n = mcc_revoke_user($uid, $tag);
+            audit('Datenschutz', ($act === 'mcc_all' ? 'alle Claude-Zugriffe widerrufen' : 'Claude-Verbindung getrennt') . ' (' . $n . ')', 'security');
+            return $n ? 'Claude-Zugriff widerrufen – die Verbindung endet sofort.' : 'Nichts zu widerrufen.';
         case 'newsletter_off':   // 9.3
             require_once __DIR__ . '/newsletter.php';
             news_unsubscribe_user($uid);
