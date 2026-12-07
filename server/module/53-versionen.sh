@@ -266,6 +266,11 @@ ver_table() {
         printf '  %-22s %-14s %-24s %-16s %s\n' "$(ver_name "$t")" "${inst:-–}" "$pin$([[ " ${VER_OVR_TOOLS[*]} " == *" $t "* ]] && echo ' (versions.env)')" "${new:-?}" "$hint"
     done
 }
+ver_mstdn_fork_on() {   # läuft Mastodon aus dem eigenen GhostNode-Fork? (Modul 37; ohne Mastodon: nein)
+    declare -F mstdn_installed >/dev/null && declare -F mstdn_gn_on >/dev/null || return 1
+    mstdn_installed || return 1
+    ( mstdn_load >/dev/null 2>&1; mstdn_gn_on )
+}
 ver_check() {   # aus „ghostnode check“: Hinweis auf neuere stabile Versionen (Zwischenspeicher ≤ 6 h; offline kein Fehler)
     local r t inst pin new upd sec maj n=0
     for t in "${VER_OVR_TOOLS[@]}"; do ok "Eigene Festlegung aktiv: $(ver_name "$t") $(ver_pin "$t") ($VER_FILE)"; done
@@ -276,6 +281,10 @@ ver_check() {   # aus „ghostnode check“: Hinweis auf neuere stabile Versione
         IFS='|' read -r t inst pin new upd sec maj <<<"$r"
         [ -n "$inst" ] && [ "$upd" = 1 ] || continue
         n=$((n + 1))
+        if [ "$t" = mastodon ] && ver_mstdn_fork_on; then   # eigener GhostNode-Fork: erst nachziehen (neue Fork-Version + Freigabe), dann „ghostnode update“
+            warn "$([ "$sec" = ja ] && echo "Sicherheitsupdate: " || echo "Neuere Version: ")Mastodon $pin → $new – GhostNode-Fork nachziehen (neuer Stand im Fork + signierter Tag, dann ghostnode update)$([ "$sec" = ja ] && echo " · bis dahin sofort sicher: ghostnode mastodon quelle original")"
+            continue
+        fi
         warn "$([ "$sec" = ja ] && echo "Sicherheitsupdate: " || echo "Neuere Version: ")$(ver_name "$t") $pin → $new$([ "$maj" = 1 ] && echo " (Hauptversion)") – ghostnode versionen update $t"
     done
     [ "$n" = 0 ] && ok "Versionen: eingerichtete Werkzeuge auf der neuesten stabilen Version (ghostnode versionen)"

@@ -155,6 +155,13 @@ python3 -I -c 'import json,sys; json.load(open(sys.argv[1]))' "$T/state/versione
 [ ! -e "$VER_FILE" ] && ! grep -qE 'run_backup|ver_sub|cloud_rclone_install|_install|setup_pma' "$LOG"; t $(( $? == 0 )) "Prüfen installiert nichts, schreibt keine Festlegung, macht kein Backup"
 ver_table > "$T/table"; has "$T/table" "Sicherheitsupdate · Update: ghostnode versionen update mastodon" && has "$T/table" "Quelle nicht erreichbar"; t $(( $? == 0 )) "Tabelle: Sicherheitsupdate + Befehl, nicht erreichbare Quelle"
 reset_run; ver_check; has "$OUT" "WARN Sicherheitsupdate: Mastodon v4.7.7 → v4.7.8 – ghostnode versionen update mastodon" && ! has "$OUT" "rclone"; t $(( $? == 0 )) "check: Warnung nur für eingerichtete Werkzeuge"
+# eigener GhostNode-Fork: statt „versionen update“ → Fork nachziehen; bei Sicherheitsupdate Hinweis auf „quelle original“
+mstdn_installed() { return 0; }; mstdn_load() { :; }; mstdn_gn_on() { return 0; }
+reset_run; ver_check; has "$OUT" "WARN Sicherheitsupdate: Mastodon v4.7.7 → v4.7.8 – GhostNode-Fork nachziehen" && has "$OUT" "bis dahin sofort sicher: ghostnode mastodon quelle original" && ! has "$OUT" "ghostnode versionen update mastodon"
+t $(( $? == 0 )) "check im Fork-Modus: Fork nachziehen + Notweg „quelle original“ statt versionen update"
+mstdn_gn_on() { return 1; }
+reset_run; ver_check; has "$OUT" "ghostnode versionen update mastodon"; t $(( $? == 0 )) "check mit offiziellen Abbildern: wie bisher"
+unset -f mstdn_installed mstdn_load mstdn_gn_on
 ! grep -q '^curl' "$LOG"; t $(( $? == 0 )) "check nutzt den frischen Zwischenspeicher (kein Netz)"
 touch -d '7 hours ago' "$T/state/versionen.tsv"; touch "$T/offline"; reset_run; touch "$T/offline"; ver_check; rc=$?
 t $(( rc == 0 )) "check offline mit altem Zwischenspeicher: kein Fehler"
