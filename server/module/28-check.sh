@@ -13,7 +13,8 @@ check_all() {
     step "Prüfung"
     FAILS=0
     # 9.4: Sicherheits-Stand
-    signing_configured && ok "Updates nur mit gültiger Signatur ($UPDATE_SIGNERS)" || warn "Signaturprüfung für Updates nicht eingerichtet – Auto-Update ist aus (server/SECURITY.md)"
+    local sp; sp=$(signing_problems); [ -z "$sp" ] || while IFS= read -r l; do fail "Signaturprüfung: $l"; done <<<"$sp"
+    signing_configured && [ -z "$sp" ] && ok "Updates nur mit gültiger Signatur ($UPDATE_SIGNERS)" || [ -n "$sp" ] || warn "Signaturprüfung für Updates nicht eingerichtet – Auto-Update ist aus (server/SECURITY.md)"
     [ -s "$BACKUP_RECIPIENTS" ] && command -v age >/dev/null && ok "Backups verschlüsselt (age, Empfänger: $BACKUP_RECIPIENTS)" || warn "Backups unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen"
     [ -f "$CONF_DIR/agent-otp.key" ] && ok "Server-Code für Admin-Aufträge eingeschaltet (aus: ghostnode agent-2fa aus)" || ok "Server-Code aus (optional)"
     if [ -d /etc/letsencrypt/live/ghostnode ]; then   # HTTPS: leitet ein Name auf sich selbst um? (Schleife)
