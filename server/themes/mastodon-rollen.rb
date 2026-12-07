@@ -32,19 +32,46 @@ UserRole.where.not(id: UserRole::EVERYONE_ROLE_ID).order(position: :desc).each d
   printf("  %-12s Pos %-5d Farbe %-8s Abzeichen %-4s Personen %d\n", r.name, r.position, r.color.presence || '-', r.highlighted ? 'an' : 'aus', r.users.count)
 end
 
-# ---- Farben der Abzeichen im Profil (Mastodon färbt Rollen-Schilder nicht selbst): eigener, markierter Abschnitt im „Eigenen CSS“.
-# Alles außerhalb von „ghostnode-rollen“ (z. B. der GhostNode-Look „ghostnode-theme“) bleibt unverändert.
+# ---- Abzeichen sichtbar machen (eigener, markierter Abschnitt im „Eigenen CSS“; alles außerhalb von „ghostnode-rollen“ bleibt unverändert).
+# Mastodon 5 färbt Rollen-Schilder nicht selbst und zeigt Rollen nicht an Beiträgen. Stabile Merkmale im HTML (live geprüft 2026-12-07):
+#   Rollen-Schild:   [data-account-role-id="<Rollen-ID>"]   (Profilkopf)
+#   Name im Beitrag: [data-hover-card-account="<Konto-ID>"] .display-name__html
+# Daraus: Rollen-Schild in der Rollenfarbe mit dem passenden Abzeichen-Emoji statt Männchen, und das Abzeichen hinter dem Namen –
+# im Profil und an jedem Beitrag. Hängt an der ROLLE (nicht am Anzeigenamen) → nicht fälschbar. Nur auf dieser Instanz sichtbar.
 A = '/* >>> ghostnode-rollen */'
 Z = '/* <<< ghostnode-rollen */'
-rules = UserRole.where.not(id: UserRole::EVERYONE_ROLE_ID).select { |r| r.highlighted && r.color.present? }.map do |r|
-  c = r.color
-  ".account-role[data-account-role-id=\"#{r.id}\"]{color:#{c}!important;border-color:#{c}!important;background:color-mix(in srgb,#{c} 14%,transparent)!important}\n" \
-  ".account-role[data-account-role-id=\"#{r.id}\"] svg{fill:#{c}!important;color:#{c}!important}"
+EMO = { 'owner' => 'gn_owner', 'admin' => 'gn_admin', 'security' => 'gn_security', 'moderator' => 'gn_moderator', 'creator' => 'gn_creator',
+        'partner' => 'gn_partner', 'dj' => 'gn_dj', 'vip' => 'gn_vip', 'supporter' => 'gn_supporter', 'bot' => 'gn_bot' }
+def gn_emoji_url(code)
+  e = CustomEmoji.local.find_by(shortcode: code)
+  return nil unless e
+  u = (e.image.url(:static) rescue e.image.url).to_s
+  u.match?(%r{\A(https://|/)[^"'()\\\s]+\z}) ? u : nil
 end
-block = "#{A}\n/* erzeugt von rollen.rb – Farben der Rollen-Abzeichen; bei Änderung einfach rollen.rb erneut ausführen */\n#{rules.join("\n")}\n#{Z}"
+def gn_badge(url, side)
+  "content:\"\";display:inline-block;width:1.1em;height:1.1em;margin-inline-#{side}:.3em;vertical-align:-.18em;background:url(\"#{url}\") center/contain no-repeat"
+end
+rules = []; mit_bild = 0; konten = 0
+UserRole.where.not(id: UserRole::EVERYONE_ROLE_ID).select { |r| r.highlighted && r.color.present? }.each do |r|
+  c = r.color; sel = "[data-account-role-id=\"#{r.id}\"]"
+  rules << "#{sel}{color:#{c}!important;border-color:#{c}!important;background:color-mix(in srgb,#{c} 14%,transparent)!important}"
+  url = (k = EMO[r.name.to_s.downcase]) && gn_emoji_url(k)
+  if url
+    mit_bild += 1
+    rules << "#{sel} svg{display:none!important}"
+    rules << "#{sel}::before{#{gn_badge(url, 'end')}}"
+    rules << "[class*=\"account_header__barWrapper\"]:has(#{sel}) h1 bdi > span::after{#{gn_badge(url, 'start')}}"
+    ids = r.users.pluck(:account_id).compact.uniq
+    konten += ids.size
+    ids.each_slice(40) { |sl| rules << sl.map { |i| "[data-hover-card-account=\"#{i.to_i}\"] .display-name__html::after" }.join(',') + "{#{gn_badge(url, 'start')}}" }
+  else
+    rules << "#{sel} svg{fill:#{c}!important;color:#{c}!important}"
+  end
+end
+block = "#{A}\n/* erzeugt von „ghostnode mastodon farben“ – Rollen-Abzeichen; bei Rollenänderungen läuft es mit „ghostnode mastodon rollen“ und beim Update neu */\n#{rules.join("\n")}\n#{Z}"
 css = Setting.custom_css.to_s
 css = css.include?(A) && css.include?(Z) ? css.sub(/#{Regexp.escape(A)}.*?#{Regexp.escape(Z)}/m, block) : [css.rstrip, block].reject(&:empty?).join("\n\n")
 Setting.custom_css = css
 puts
-puts "Eigenes CSS: Farben für #{rules.size} Abzeichen eingetragen (Abschnitt ghostnode-rollen)."
-puts 'Hinweis: Browser einmal hart neu laden (Strg+F5) – das CSS wird lange zwischengespeichert.'
+puts "Eigenes CSS: #{rules.empty? ? 0 : rules.size} Regeln – #{mit_bild} Rollen mit Abzeichen-Bild, Abzeichen hinter dem Namen bei #{konten} Konto/Konten (Abschnitt ghostnode-rollen)."
+puts 'Fehlt ein Bild: zuerst „ghostnode mastodon abzeichen“. Browser einmal hart neu laden (Strg+F5).'
