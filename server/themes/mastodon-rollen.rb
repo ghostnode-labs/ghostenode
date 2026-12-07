@@ -5,9 +5,13 @@ PLAN = [
   # name,        farbe,     position (nur für neue), suchen nach (bestehende Namen, Groß/klein egal)
   ['Owner',     '#e8b04a', nil, %w[owner besitzerin inhaberin]],
   ['Admin',     '#dc2626', nil, %w[admin administrator]],
+  ['Security',  '#991b1b', 40,  %w[security sicherheit]],
   ['Moderator', '#16a34a', nil, %w[moderator mod]],
   ['Creator',   '#2563eb', 30,  %w[creator]],
-  ['VIP',       '#eab308', 20,  %w[vip supporter]],
+  ['Partner',   '#db2777', 25,  %w[partner]],
+  ['DJ',        '#7c3aed', 22,  %w[dj]],
+  ['VIP',       '#eab308', 20,  %w[vip]],
+  ['Supporter', '#059669', 15,  %w[supporter unterstützer]],
   ['Bot',       '#64748b', 10,  %w[bot]],
 ]
 PLAN.each do |name, color, pos, aliases|

@@ -1344,7 +1344,7 @@ mstdn_abzeichen() {   # alle gn_*.png als eigene Emojis (nicht in der Auswahl si
     [ -f "$tmp/abzeichen.tar.gz" ] || { rm -rf "$tmp"; die "Paket fehlt."; }
     mstdn_dc cp "$tmp/abzeichen.tar.gz" web:/tmp/gn-abzeichen.tar.gz </dev/null >/dev/null 2>&1 || { rm -rf "$tmp"; die "Paket ließ sich nicht in den Container legen."; }
     rm -rf "$tmp"
-    if mstdn_dc exec -T web bin/tootctl emoji import --unlisted /tmp/gn-abzeichen.tar.gz </dev/null; then ok "$n Abzeichen-Emojis eingespielt (:gn_admin: :gn_moderator: :gn_creator: :gn_vip: :gn_bot:) – nicht in der Auswahl sichtbar"
+    if mstdn_dc exec -T web bin/tootctl emoji import --unlisted /tmp/gn-abzeichen.tar.gz </dev/null; then ok "$n Abzeichen-Emojis eingespielt (:gn_owner: :gn_admin: :gn_security: :gn_moderator: :gn_creator: :gn_partner: :gn_dj: :gn_vip: :gn_supporter: :gn_bot:) – nicht in der Auswahl sichtbar"
     else warn "Import meldete einen Fehler – Details oben"; fi
     mstdn_dc exec -T web rm -f /tmp/gn-abzeichen.tar.gz </dev/null >/dev/null 2>&1 || true
 }
@@ -1353,7 +1353,7 @@ mstdn_rollen() {   # Rollen Owner/Admin/Moderator (nur Farbe + Abzeichen) und Cr
     rb=$(mstdn_themes_dir)/mastodon-rollen.rb
     [ -f "$rb" ] || die "Rollen-Skript fehlt ($rb)."
     mstdn_rails_in web bin/rails runner "$(cat "$rb")" </dev/null || die "Rollen ließen sich nicht einrichten – Details: ghostnode mastodon logs"
-    ok "Rollen eingerichtet – Abzeichen-Farben stehen im eigenen CSS (Abschnitt ghostnode-rollen); Browser einmal mit Strg+F5 neu laden"
+    ok "Rollen-Farben eingerichtet (Owner gold, Admin rot, Security dunkelrot, Moderator grün, Creator blau, Partner pink, DJ violett, VIP gelb, Supporter smaragd, Bot grau) – Abzeichen-Farben stehen im eigenen CSS (Abschnitt ghostnode-rollen); Browser einmal mit Strg+F5 neu laden"
 }
 # <<< Abzeichen + Rollen
 cmd_mastodon() {
