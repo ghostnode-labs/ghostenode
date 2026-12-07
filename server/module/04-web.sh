@@ -189,7 +189,10 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schre
         echo "        proxy_set_header X-Forwarded-Proto \$scheme;"
         echo "        proxy_set_header Connection \"\";"
         if [ "$kind" = sse ]; then echo "        proxy_buffering off;"; echo "        proxy_cache off;"; echo "        proxy_read_timeout 3600s;"; echo "        gzip off;"
-        else echo "        proxy_read_timeout 120s;"; fi
+        else echo "        proxy_read_timeout 120s;"
+            # ⚡ ghostnode tempo an brotli: nginx komprimiert selbst (sonst liefert Apache schon gzip und Brotli käme nie zum Zug)
+            [ "$kind" != redirect ] && [ -e "${TEMPO_BROTLI_CONF:-/etc/nginx/conf.d/90-ghostnode-tempo-brotli.conf}" ] && echo '        proxy_set_header Accept-Encoding "";'
+        fi
         echo "    }"
     }
     {

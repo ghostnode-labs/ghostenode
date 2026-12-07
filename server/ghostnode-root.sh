@@ -224,6 +224,9 @@ $(sa_sources_help)
   nitter [status|install|update|konto [liste|entfernen NR]|entfernen]   🐦 eigene Nitter-Instanz NUR für dich (Grauzone): nur 127.0.0.1:18100,
                     Docker (feste Abbilder), X-ZWEITKONTO über unsichtbare Eingabe (Cookies auth_token + ct0, nie das Hauptkonto) – die Social API
                     fragt sie vor fremden Instanzen
+  tempo [status|check|an [punkt…]|aus [punkt…]|reset]   ⚡ Speedboost: 1 opcache · 2 bbr (TCP BBR+fq) · 3 brotli (nginx) · 4 mastodon (Puma/Sidekiq-Größen) · 5 zram · 6 slowlog (PHP ab 2 s,
+                    MariaDB ab 1 s). „check“ misst nur (OPcache-Treffer, max_children, DB-Puffer, Swap, I/O, BBR, Brotli/HTTP2) und nennt „Das bremst bei dir“;
+                    „an“/„aus“ schalten Punkte (ohne Angabe alle 6), Einstellungen /etc/ghostnode/tempo.conf, „ghostnode update“ wendet an Punkte erneut an
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur Superuser stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
   dns [status|install|zone liste|domain add D|domain remove D|eintrag …|import D|uebernehmen D|dnssec an|aus|status D|sekundaer …|pruefen D|remove]
@@ -273,7 +276,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs logs ui-status ui-katalog musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs logs ui-status ui-katalog musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = dns ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -300,6 +303,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "discord ntfy" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = waechter ] && [[ "$cur" == -* ]]; then
         COMPREPLY=($(compgen -W "--ziel= --ip= --standard --leise --ja" -- "$cur"))
+    elif [ "$prev" = tempo ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status check an aus reset" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = tempo ] && [ "$COMP_CWORD" -eq 3 ] && { [ "${COMP_WORDS[2]:-}" = an ] || [ "${COMP_WORDS[2]:-}" = aus ]; }; then
+        COMPREPLY=($(compgen -W "opcache bbr brotli mastodon zram slowlog" -- "$cur"))
     elif [ "$prev" = nitter ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update konto entfernen" -- "$cur"))
     elif [ "$prev" = nitter ] && [ "${COMP_WORDS[2]:-}" = konto ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -436,6 +443,7 @@ for a in "$@"; do
            case "$CMD" in versionen|versions) continue ;; esac   # liste|pruefen [--leise]|update WERKZEUG|alle [--ja]
            [ "$CMD" = socialapi ] && continue   # status|install|update|zugang|remove|reddit-direkt …|redditapis …
            [ "$CMD" = webcache ] && continue    # Alias von socialapi
+           [ "$CMD" = tempo ] && continue       # status|check|an [punkt…]|aus [punkt…]|reset
            [ "$CMD" = nitter ] && continue      # status|install|update|konto [liste|entfernen NR] --stdin|entfernen
            [ "$CMD" = mcp ] && continue         # status|install|update|token neu NAME --nur-lesen|token liste|token sperren ID|deploykey|remove
            case "$CMD" in avatare|avatar|profilbilder|bann|banne|social-api|admin-geraete|admin-device) continue ;; esac   # 9.6: Unterbefehle status|sync …
@@ -548,6 +556,7 @@ gn_modul_ok 54-uikatalog.sh && . "$GN_MOD_DIR/54-uikatalog.sh"   # gn-uikatalog
 gn_modul_ok 55-dns.sh && . "$GN_MOD_DIR/55-dns.sh"   # gn-dns
 gn_modul_ok 56-waechter.sh && . "$GN_MOD_DIR/56-waechter.sh"   # gn-waechter
 gn_modul_ok 57-nitter.sh && . "$GN_MOD_DIR/57-nitter.sh"   # gn-nitter
+gn_modul_ok 58-tempo.sh && . "$GN_MOD_DIR/58-tempo.sh"   # gn-tempo
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -573,6 +582,7 @@ case "$CMD" in
         want web  && setup_web
         want db   && setup_db
         { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen – erneut mit: $0 update"; }
+        tempo_server || warn "Speedboost übersprungen – Details: $0 tempo status"   # ⚡ nur die Punkte, die mit „ghostnode tempo an“ eingeschaltet wurden
         want web  && setup_olddb
         want web  && setup_pma   # phpMyAdmin nur mit MariaDB/MySQL (sonst Hinweis)
         want web  && [ "$RUN_MODE" = systemd ] && setup_live
@@ -605,6 +615,7 @@ case "$CMD" in
         if want web; then step "Webseite"; rc=0; gn_git_update "$WEB_DIR" || rc=$?
             case $rc in 0) ok "aktuell: $GN_GIT_INFO" ;; 2) warn "Webseite bleibt: $GN_GIT_INFO" ;; *) die "Update der Webseite fehlgeschlagen: $GN_GIT_INFO" ;; esac
             code_perms "$WEB_DIR" "data:$APP_USER" "uploads:$APP_USER"; svc reload apache2 || true; fi
+        if want web; then tempo_load; tempo_deploy_reset || true; fi   # ⚡ OPcache (schnelle Stufe prüft keine Dateien): nach neuem Code PHP-FPM neu laden
         want web && setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
         want web && voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
@@ -613,6 +624,7 @@ case "$CMD" in
         sa_installed && { sa_update || warn "Social API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
         mcp_installed && { mcp_update || warn "MCP-Server: nicht aktualisiert – Details: $0 mcp status"; }   # nur wenn eingerichtet (ghostnode mcp install)
         { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
+        tempo_server || warn "Speedboost nicht (vollständig) angewendet – Details: $0 tempo status"   # ⚡ eingeschaltete Punkte erneut anwenden (idempotent); setzt auch den OPcache zurück, wenn neue PHP-Dateien da sind
         want web && { dpkg -s fonts-dejavu-core >/dev/null 2>&1 || apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true; }   # Schrift für Poster-Platzhalter
         want web && [ "$RUN_MODE" = systemd ] && setup_live
         want hr  && setup_hr
@@ -735,6 +747,7 @@ case "$CMD" in
     firewall|fw) cmd_firewall ;;
     fdroid|f-droid) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_fdroid ;;
     socialapi|social-api|webcache) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_socialapi ;;
+    tempo) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_tempo ;;   # ⚡ Speedboost (Block „gn-tempo“)
     nitter) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nitter ;;   # 🐦 eigene Nitter-Instanz (Block „gn-nitter“), Grauzone, nur Besitzerin
     mcp) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_mcp ;;   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;

@@ -445,7 +445,7 @@ root_grep -q "ProtectProc=invisible" && root_grep -q 'write_unit ghostnode-bot .
 # 9.6: jeder Befehl mit Unterbefehl muss am Options-Parser vorbeikommen (vorher: „Unbekannte Option: status“ bei avatare/bann)
 if command -v runuser >/dev/null 2>&1 && id nobody >/dev/null 2>&1; then
     for c in "avatare status" "avatar sync" "profilbilder status" "bann status" "banne sync" "socialapi status" "social-api status" "webcache reddit vrchat neu" \
-             "admin-geraet liste" "admin-geraete liste" "mailcow status" "cloud ziele" "cloud test 1" "cloud jetzt 1" "cloud an 1" "cloud aus 1" "mastodon sperrliste status" "firewall status" "fdroid status" "instagram status" "postfach status" "mail check" "pelican status" "sso status" "versionen pruefen --leise" "versions liste" "versionen update mastodon --ja" "mcp status" "mcp token neu test --nur-lesen" "nitter status" "nitter konto liste" "nitter konto --stdin" "speicher status" "speicher bereich an alle --ja"; do
+             "admin-geraet liste" "admin-geraete liste" "mailcow status" "cloud ziele" "cloud test 1" "cloud jetzt 1" "cloud an 1" "cloud aus 1" "mastodon sperrliste status" "firewall status" "fdroid status" "instagram status" "postfach status" "mail check" "pelican status" "sso status" "versionen pruefen --leise" "versions liste" "versionen update mastodon --ja" "tempo status" "tempo check" "tempo an brotli bbr" "mcp status" "mcp token neu test --nur-lesen" "nitter status" "nitter konto liste" "nitter konto --stdin" "speicher status" "speicher bereich an alle --ja"; do
         o=$(cd / && runuser -u nobody -- bash "$SCRIPT" $c 2>&1 | head -n 3)
         case "$o" in *"Unbekannte Option"*) t 0 "Parser lässt „ghostnode $c“ nicht durch" ;; *) t 1 "" ;; esac
     done
@@ -495,6 +495,8 @@ bash "$HERE/mailcow_root_test.sh"; MCR=$?
 bash "$HERE/socialapi_root_test.sh"; SAR=$?
 # 🐦 eigene Nitter-Instanz (Block „gn-nitter“: nur 127.0.0.1:18100, feste Abbilder, Cookies nur unsichtbar/stdin und 0600, nie auf Bildschirm/argv)
 bash "$HERE/nitter_root_test.sh" < /dev/null; NTR=$?
+# ⚡ Speedboost „ghostnode tempo“ (Block „gn-tempo“: OPcache, BBR, Brotli, Mastodon-Größen, zram, Slow-Logs – alles mit Rückbau und Prüfung vor dem Neuladen)
+bash "$HERE/tempo_root_test.sh" < /dev/null; TPR=$?
 # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“: Aufträge der Webseite, Hooks nur mit declare -F, nie vor dem Löschdatum, Grund bereinigt)
 bash "$HERE/bann_root_test.sh"; BNR=$?
 bash "$HERE/admindev_root_test.sh"; ADR=$?
@@ -536,4 +538,4 @@ bash "$HERE/libexec_root_test.sh" < /dev/null; LXR=$?
 bash "$HERE/libexec_trust_root_test.sh" < /dev/null; LTR=$?
 # 🔒 Sicherheits-Kern (ERR-Trap ohne Befehlstext, Konfiguration nur aus sicheren Dateien, Geheimnisse nicht exportiert, globale Sperre, NodeSource-Fingerabdruck, Zustand von install/update)
 bash "$HERE/kern_root_test.sh" < /dev/null; KRR=$?
-[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$NTR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ] && [ "$GOR" = 0 ] && [ "$MOR" = 0 ] && [ "$LXR" = 0 ] && [ "$LTR" = 0 ] && [ "$KRR" = 0 ]
+[ "$FAILN" = 0 ] && [ "$DNR" = 0 ] && [ "$AVR" = 0 ] && [ "$MR" = 0 ] && [ "$CR" = 0 ] && [ "$PR" = 0 ] && [ "$MLR" = 0 ] && [ "$IR" = 0 ] && [ "$FR" = 0 ] && [ "$SR" = 0 ] && [ "$FWR" = 0 ] && [ "$PLR" = 0 ] && [ "$PSR" = 0 ] && [ "$MPR" = 0 ] && [ "$MCR" = 0 ] && [ "$SAR" = 0 ] && [ "$NTR" = 0 ] && [ "$TPR" = 0 ] && [ "$BNR" = 0 ] && [ "$ADR" = 0 ] && [ "$VRR" = 0 ] && [ "$MCR2" = 0 ] && [ "$SYR" = 0 ] && [ "$ZGR" = 0 ] && [ "$SUR" = 0 ] && [ "$FGR" = 0 ] && [ "$SPR" = 0 ] && [ "$N2R" = 0 ] && [ "$WAR" = 0 ] && [ "$DOR" = 0 ] && [ "$UKR" = 0 ] && [ "$B2R" = 0 ] && [ "$BAR" = 0 ] && [ "$GOR" = 0 ] && [ "$MOR" = 0 ] && [ "$LXR" = 0 ] && [ "$LTR" = 0 ] && [ "$KRR" = 0 ]

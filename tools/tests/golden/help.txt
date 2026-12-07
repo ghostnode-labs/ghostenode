@@ -110,6 +110,9 @@ Einstellungen
   nitter [status|install|update|konto [liste|entfernen NR]|entfernen]   🐦 eigene Nitter-Instanz NUR für dich (Grauzone): nur 127.0.0.1:18100,
                     Docker (feste Abbilder), X-ZWEITKONTO über unsichtbare Eingabe (Cookies auth_token + ct0, nie das Hauptkonto) – die Social API
                     fragt sie vor fremden Instanzen
+  tempo [status|check|an [punkt…]|aus [punkt…]|reset]   ⚡ Speedboost: 1 opcache · 2 bbr (TCP BBR+fq) · 3 brotli (nginx) · 4 mastodon (Puma/Sidekiq-Größen) · 5 zram · 6 slowlog (PHP ab 2 s,
+                    MariaDB ab 1 s). „check“ misst nur (OPcache-Treffer, max_children, DB-Puffer, Swap, I/O, BBR, Brotli/HTTP2) und nennt „Das bremst bei dir“;
+                    „an“/„aus“ schalten Punkte (ohne Angabe alle 6), Einstellungen /etc/ghostnode/tempo.conf, „ghostnode update“ wendet an Punkte erneut an
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur Superuser stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
   dns [status|install|zone liste|domain add D|domain remove D|eintrag …|import D|uebernehmen D|dnssec an|aus|status D|sekundaer …|pruefen D|remove]

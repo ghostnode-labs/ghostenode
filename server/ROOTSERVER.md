@@ -192,6 +192,31 @@ Ist die Webseite nicht erreichbar, bleibt die letzte ACL stehen; neue Anmeldunge
 
 Eigene Werte oder abschalten in `/etc/ghostnode/tune.conf` (wird beim ersten Lauf mit Beispielen angelegt): `TUNE=off`, `TUNE_PHP=off`, `TUNE_DB=off`, `PHP_MAX_CHILDREN=48`, `DB_BUFFER_POOL_MB=8192`, `TUNE_RESERVE_MB=4096` …
 
+## Speedboost (⚡ `ghostnode tempo`)
+
+Ergänzt die [Feinabstimmung](#feinabstimmung-php-fpm-und-mariadb) (PHP-FPM `pm.*`, MariaDB-Puffer – die bleibt, wie sie ist) um das, was dort nicht liegt. Alles ist **aus**, bis du es einschaltest; jeder Punkt hat Prüfung, Anwenden und Rückbau.
+
+```bash
+ghostnode tempo check           # nur messen (ändert nichts) + Liste „Das bremst bei dir“ mit den passenden Befehlen
+ghostnode tempo status          # welche Punkte sind an
+ghostnode tempo an              # alle sechs · einzeln: ghostnode tempo an brotli bbr   (Name oder Nummer)
+ghostnode tempo aus [punkt…]    # nimmt Dateien/Einstellungen zurück
+ghostnode tempo reset           # OPcache von Hand zurücksetzen (PHP-FPM neu laden), z. B. nach einer Hand-Änderung am Code
+```
+
+`ghostnode install`/`update` wenden die eingeschalteten Punkte erneut an (idempotent; ein Dienst wird nur neu geladen, wenn sich seine Datei wirklich geändert hat). Einstellungen: `/etc/ghostnode/tempo.conf` (nur `KEY=on|off`/Zahlen, wird nie als Script ausgeführt; `TEMPO=off` schaltet alles ab).
+
+| Nr | Punkt | Schreibt | Hinweise |
+|---|---|---|---|
+| 1 | `opcache` | `/etc/php/<ver>/fpm/conf.d/90-ghostnode-tempo.ini` (Größe nach RAM: 128–512 MB, Strings 16–32 MB, `max_accelerated_files` = 2 × PHP-Dateien, mind. 20000) + Block `; >>> ghostnode-tempo` im Pool `ghostnode` | **Schnelle Stufe (Standard):** im Pool `validate_timestamps=0` – nur dieser Pool (Panel/Roundcube bleiben unberührt). Absicherung: `ghostnode update` lädt PHP-FPM neu, sobald eine `.php`-Datei der Webseite jünger ist als der letzte Reset (direkt nach dem Code-Update und am Ende des Updates; Marke `/var/lib/ghostnode/tempo/opcache.stamp`). Wer Dateien von Hand ändert: `ghostnode tempo reset`. **Sichere Stufe:** `TEMPO_OPCACHE_VALIDATE=on` → Prüfung alle 60 s, kein Reset nötig. JIT aus (`TEMPO_JIT=on` → tracing, 64 MB). `TEMPO_OPCACHE_MB=…` übersteuert die Größe |
+| 2 | `bbr` | `/etc/sysctl.d/90-ghostnode-tempo.conf`: `default_qdisc=fq`, `tcp_congestion_control=bbr`, `tcp_fastopen=3`, `tcp_mtu_probing=1` | nur mit Kernel-Unterstützung (`tcp_bbr` in `tcp_available_congestion_control`, sonst Modul laden); in Containern/VPS ohne eigenen Kernel übersprungen; nie `ip_forward`/Bridge (Docker, Pelican, Mastodon unberührt); „aus“ stellt die alten Werte wieder her |
+| 3 | `brotli` | Pakete `libnginx-mod-http-brotli-filter` (+ `-static`, wenn vorhanden), `/etc/nginx/conf.d/90-ghostnode-tempo-brotli.conf` (Stufe 5, gleiche MIME-Typen wie die vorhandene gzip-Konfiguration, gzip bleibt), in den von uns erzeugten nginx-Server-Blöcken `proxy_set_header Accept-Encoding "";` | der Zeilenzusatz ist nötig, weil sonst Apache schon gzip liefert und nginx nie Brotli sieht (`nginx_site` schreibt ihn bei bestehender Brotli-Datei selbst weiter). `nginx -t` vor jedem Reload, bei Fehler werden Datei **und** Server-Blöcke zurückgesetzt. Übersprungen, wenn das Paket fehlt oder nginx nicht aus der Ubuntu/Debian-Quelle stammt |
+| 4 | `mastodon` | nur mit `ghostnode mastodon`: `WEB_CONCURRENCY`, `MAX_THREADS`, `SIDEKIQ_THREADS`, `DB_POOL` in `/etc/ghostnode/mastodon.env` (über `mstdn_env_put`) | konservativ nach RAM/Kernen (Puma ≤ 3 Prozesse, Sidekiq 5–20 Threads, `DB_POOL` ≥ Threads, unter PostgreSQL-100-Verbindungen); von Hand gesetzte Werte bleiben; danach nur `web` + `sidekiq` neu erstellt |
+| 5 | `zram` | Paket `systemd-zram-generator`, `/etc/systemd/zram-generator.conf` (`min(ram / 2, 4096)`, zstd), `/etc/sysctl.d/90-ghostnode-tempo-zram.conf` (`vm.swappiness = 100`) | nur bei < 16 GB RAM oder ohne Swap; Platten-Swap wird nie angefasst; keine Container/OpenVZ; fremde `zram-generator.conf` bleibt |
+| 6 | `slowlog` | im Pool `request_slowlog_timeout = 2s` + `slowlog = /var/log/ghostnode-php-slow.log`; `/etc/mysql/mariadb.conf.d/91-ghostnode-tempo.cnf` (`slow_query_log`, `long_query_time = 1`, ohne Neustart per `SET GLOBAL`); `/etc/logrotate.d/ghostnode-tempo` (7 Tage) | MariaDB-Teil nur mit lokaler MariaDB/MySQL |
+
+PHP-FPM-Änderungen (1 + 6) werden mit `php-fpmX.Y -t` geprüft; bei Fehler bleibt der alte Stand, bei einem Reload-Fehler kommt er zurück. Live-OPcache-Werte (Trefferquote, Neustarts) liest `check` nur über den FPM-Socket mit `cgi-fcgi` (`apt install libfcgi-bin`); ohne das zeigt es die gesetzten Werte. `check` testet außerdem HTTP/2 und Brotli live gegen die eigene Domain.
+
 ## Alte MySQL übernehmen und als Backup nutzen
 
 Beim `install` fragt das Script nach einer alten MySQL (z. B. Plesk), also nach Adresse, Port, Datenbank, Benutzer und Passwort. Dann:
