@@ -37,7 +37,7 @@ const ROLE_PERM_TITLES = [
     'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin',
     'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
     'links.edit' => 'Links bearbeiten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
-    'nsfw.browse' => '18+-Galerie', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
+    'nsfw.browse' => '18+-Galerie', 'media.browse' => 'Medien', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
     'calendar.subscriptions' => 'Kalender-Abos', 'budget.access' => 'Budget', 'con.access' => 'Con-Rechner', 'vrcx.access' => 'VRC Nexus Web',
     'discord.manage' => 'Discord', 'furhub.moderate' => 'Furry Hub moderieren', 'posters.view' => 'Poster ansehen', 'posters.upload' => 'Poster hochladen',
     'posters.edit' => 'Poster bearbeiten', 'posters.manage' => 'Poster verwalten', 'roadmap.edit' => 'Roadmap', 'vip.manage' => 'VIP-Listen',

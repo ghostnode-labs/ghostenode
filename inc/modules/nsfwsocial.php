@@ -38,6 +38,23 @@ const NSFW_SOCIAL_HLS_HOSTS = ['v.redd.it', 'video.twimg.com'];
 
 function nsfw_social_is(string $p): bool { return isset(NSFW_SOCIAL_SA[$p]); }
 
+/**
+ * Medien (SFW-Modus): Rohkennzeichen eines Beitrags der Social API → 'sfw' | 'nsfw' | '' (keine Angabe). Gelesen werden die Felder
+ * nsfw (Dienst), over_18 (Reddit), possibly_sensitive (X) – direkt und unter „platform“ – sowie die 18+-Kennzeichen des Subreddits
+ * (subreddit_over18, over18). 'sfw' nur, wenn mindestens eine Angabe da ist und ALLE vorhandenen ausdrücklich „nein“ sagen.
+ */
+function nsfw_social_rr(array $it): string {
+    $seen = false;
+    foreach ([$it, is_array($it['platform'] ?? null) ? $it['platform'] : []] as $src) {
+        foreach (['nsfw', 'over_18', 'over18', 'possibly_sensitive', 'subreddit_over18', 'sensitive'] as $k) {
+            if (!array_key_exists($k, $src)) continue;
+            $seen = true;
+            if ($src[$k] !== false && $src[$k] !== 0 && $src[$k] !== '0' && $src[$k] !== 'false') return 'nsfw';
+        }
+    }
+    return $seen ? 'sfw' : '';
+}
+
 function nsfw_social_panic(): bool {
     if (!function_exists('nx_panic_on')) require_once __DIR__ . '/nexusacct.php';
     return nx_panic_on();

@@ -1,0 +1,202 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Medien (SFW-Modus) – Suche, Großansicht, Favoriten, gespeicherte Suchen. Eigene Umsetzung. Daten aus <script type="application/json" id="mdData">,
+ * Aktionen per POST an medien.php (der Server prüft alles selbst; hier wird nur angezeigt). Texte werden immer maskiert. */
+(function () {
+    'use strict';
+    const $ = (s, r) => (r || document).querySelector(s);
+    const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const store = { get(k, d) { try { const v = localStorage.getItem('md-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('md-' + k, JSON.stringify(v)); } catch (e) {} } };
+    let D;
+    try { D = JSON.parse($('#mdData').textContent); } catch (e) { return; }
+    const SRC = D.sources || {};
+
+    function api(act, data) {
+        const body = new URLSearchParams();
+        body.append('act', act);
+        Object.entries(data || {}).forEach(([k, v]) => body.append(k, v ?? ''));
+        return fetch('medien.php', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body }).then(async r => {
+            let j; try { j = await r.json(); } catch (e) { throw new Error('Unerwartete Antwort (HTTP ' + r.status + ').'); }
+            if (!r.ok || j.error) throw new Error(j.error || 'Fehler ' + r.status);
+            return j;
+        });
+    }
+    function toast(msg, bad) {
+        $$('.md-toast').forEach(t => t.remove());
+        const t = document.createElement('div');
+        t.className = 'md-toast' + (bad ? ' bad' : '');
+        t.setAttribute('role', 'status');
+        t.textContent = msg;
+        document.body.append(t);
+        setTimeout(() => t.remove(), 3200);
+    }
+
+    // ---------- Reiter
+    function tab(n) {
+        if (!$('[data-pane="' + n + '"]')) n = 'start';
+        $$('#mdTabs [data-tab]').forEach(b => { const on = b.dataset.tab === n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+        $$('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== n; });
+        if (n === 'favs') loadFavs();
+        if (n === 'saved') loadSaved();
+        if (window.nxMasonry) try { nxMasonry.refresh(); } catch (e) {}
+    }
+    $('#mdTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
+    document.addEventListener('click', e => {
+        const s = e.target.closest('[data-src]');
+        if (s) { prov.value = s.dataset.src; form.q.value = ''; provChanged(); tab('search'); search(false); return; }
+        const g = e.target.closest('[data-go]');
+        if (g) { tab(g.dataset.go); return; }
+        const r = e.target.closest('[data-run]');
+        if (r) { const it = (D.saved || []).find(x => x.id === r.dataset.run); if (it && SRC[it.provider]) { prov.value = it.provider; form.q.value = it.q || ''; form.order.value = it.order || 'new'; provChanged(); tab('search'); search(false); } }
+    });
+
+    // ---------- Suche
+    const form = $('#mdForm'), prov = $('#mdProv');
+    prov.innerHTML = Object.entries(SRC).map(([id, p]) => '<option value="' + esc(id) + '">' + esc(p.icon + ' ' + p.name) + '</option>').join('');
+    const last = store.get('last', null);
+    prov.value = last && SRC[last.provider] ? last.provider : (D.default || Object.keys(SRC)[0] || '');
+    if (last && SRC[last.provider]) { form.q.value = last.q || ''; form.order.value = last.order || 'new'; }
+    function provChanged() {
+        const p = SRC[prov.value];
+        if (!p) return;
+        $('#mdHint').textContent = p.icon + ' ' + p.hint;
+        const cats = $('#mdCats');
+        if (p.cats) {
+            cats.hidden = false;
+            cats.innerHTML = '<span class="muted small">Kategorie:</span>' + p.cats.map(c => '<button type="button" class="md-chip' + (form.q.value === c ? ' on' : '') + '" data-cat="' + esc(c) + '" aria-pressed="' + (form.q.value === c) + '">' + esc(c) + '</button>').join('');
+            form.q.placeholder = 'Kategorie, z. B. ' + p.cats[0];
+        } else { cats.hidden = true; cats.innerHTML = ''; form.q.placeholder = 'Tags, z. B. fox solo'; }
+    }
+    prov.addEventListener('change', () => { if (SRC[prov.value] && SRC[prov.value].cats) form.q.value = ''; provChanged(); });
+    $('#mdCats').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { form.q.value = b.dataset.cat; provChanged(); search(false); } });
+    provChanged();
+
+    let posts = [], page = 1, cursor = '', busy = false;
+    function search(more) {
+        if (busy || !prov.value) return;
+        busy = true;
+        const box = $('#mdResults');
+        if (!more) { page = 1; posts = []; cursor = ''; box.innerHTML = '<p class="muted">Suche …</p>'; } else page++;
+        const q = { provider: prov.value, q: form.q.value.trim(), order: form.order.value, page };
+        store.set('last', q);
+        api('search', Object.assign({}, q, { cursor: more ? cursor : '' })).then(r => {
+            cursor = r.cursor || '';
+            posts = posts.concat(r.posts || []);
+            if (!posts.length) box.innerHTML = '<p class="muted">Nichts gefunden.' + (r.hidden ? ' (' + Number(r.hidden) + ' Treffer ausgeblendet)' : '') + '</p>';
+            else renderGrid(box, posts);
+            if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
+            $('#mdMore').hidden = !r.more;
+        }).catch(x => { if (!more) box.innerHTML = '<p class="md-error" role="alert">⚠ ' + esc(x.message) + '</p>'; else toast(x.message, true); page = Math.max(1, page - 1); })
+            .finally(() => { busy = false; });
+    }
+    form.addEventListener('submit', e => { e.preventDefault(); search(false); });
+    $('#mdMore').addEventListener('click', () => search(true));
+    if ('IntersectionObserver' in window) new IntersectionObserver(en => { if (en[0].isIntersecting && !$('#mdMore').hidden && !busy && !$('[data-pane=search]').hidden) search(true); }, { rootMargin: '600px' }).observe($('#mdMore'));
+
+    // ---------- Bilder: erst direkt, bei Fehlern über den eigenen Server (signierte SFW-Adresse)
+    function sources(p, kind) {
+        const list = [p['v_' + kind], p['x_' + kind]].concat(kind === 'preview' ? [p.x_sample] : kind === 'sample' ? [p.x_url] : []).filter(Boolean);
+        return list.filter((u, i) => list.indexOf(u) === i);
+    }
+    const media = (tag, list, attrs) => '<' + tag + ' src="' + esc(list[0]) + '" data-fb="' + esc(JSON.stringify(list.slice(1))) + '" ' + attrs + (tag === 'img' ? '>' : '></' + tag + '>');
+    document.addEventListener('error', e => {
+        const el = e.target;
+        if (!el || !el.dataset || el.dataset.fb === undefined) return;
+        let fb = []; try { fb = JSON.parse(el.dataset.fb); } catch (x) {}
+        if (fb.length) { el.dataset.fb = JSON.stringify(fb.slice(1)); el.src = fb[0]; return; }
+        const it = el.closest('.md-item'); if (it) it.classList.add('broken');
+    }, true);
+    function renderGrid(box, list) {
+        box.innerHTML = list.map((p, i) => '<button type="button" class="md-item" data-i="' + i + '" aria-label="' + esc((SRC[p.provider] || { name: p.provider }).name + ' #' + p.id) + '">'
+            + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
+            + '<span class="md-badges">' + (p.provider === 'twitch' ? '<b>● Live</b>' : p.provider === 'youtube' ? '<b>▶ Video</b>' : '') + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>⭐</b>' : '') + '</span></button>').join('');
+        box._list = list;
+    }
+    ['#mdResults', '#mdFavs'].forEach(s => { const b = $(s); if (b) b.addEventListener('click', e => { const it = e.target.closest('[data-i]'); if (it) openLb(e.currentTarget._list, +it.dataset.i, it); }); });
+
+    // ---------- Großansicht
+    const lb = $('#mdLb');
+    let lbList = [], lbIdx = 0, lbBack = null;
+    function openLb(list, i, from) { lbList = list; lbIdx = i; lbBack = from || null; render(); lb.hidden = false; document.body.style.overflow = 'hidden'; $('.md-lbx', lb).focus(); }
+    function closeLb() { lb.hidden = true; document.body.style.overflow = ''; $('#mdLbMedia').innerHTML = ''; if (lbBack) lbBack.focus(); }
+    function render() {
+        const p = lbList[lbIdx];
+        if (!p) return;
+        const P = SRC[p.provider] || { icon: '', name: p.provider };
+        const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (VIDEO[p.provider]) $('#mdLbMedia').innerHTML = '<div class="md-consent">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"')
+            + '<p class="small">' + esc(p.title || '') + '</p><button type="button" class="btn btn-gold" data-a="embed">' + esc(VIDEO[p.provider].label) + '</button>'
+            + '<p class="muted small">Erst nach dem Klick verbindet sich dein Browser mit ' + esc(VIDEO[p.provider].who) + ' (US-Anbieter, US CLOUD Act). Oder ohne Einbettung: „Zur Quelle“.</p></div>';
+        else $('#mdLbMedia').innerHTML = p.media && p.media.length && p.media[0].t !== 'image'
+            ? '<video controls playsinline preload="metadata"' + (calm ? '' : ' autoplay') + ' loop muted src="' + esc(p.media[0].src) + '"' + (p.media[0].poster ? ' poster="' + esc(p.media[0].poster) + '"' : '') + '></video>'
+            : p.video ? media('video', sources(p, 'url'), 'controls playsinline loop muted' + (calm ? '' : ' autoplay'))
+            : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"');
+        $('#mdLbSide').innerHTML = '<h2 class="md-lbtitle">' + esc(P.icon + ' ' + P.name) + ' #' + esc(p.id) + '</h2>' + (p.title ? '<p class="small">' + esc(p.title) + '</p>' : '')
+            + '<p class="muted small">' + (p.w ? esc(p.w + '×' + p.h) + ' · ' : '') + esc(String(p.ext || '').toUpperCase()) + (p.score ? ' · ⬆ ' + esc(p.score) : '') + '</p>'
+            + '<div class="md-acts">' + (D.member ? '<button type="button" class="btn btn-sm' + (p.fav ? ' btn-gold' : '') + '" data-a="fav" aria-pressed="' + (p.fav ? 'true' : 'false') + '">' + (p.fav ? '⭐ Favorit' : '☆ Favorit') + '</button>' : '')
+            + '<a class="btn btn-sm" href="' + esc(p.page) + '" target="_blank" rel="noopener noreferrer">🔗 Zur Quelle</a></div>'
+            + (p.artists && p.artists.length ? '<h3>🎨 Künstler</h3><p class="small">' + p.artists.map(esc).join(', ') + '</p>' : '')
+            + (p.tags && p.tags.length ? '<h3>Tags</h3><div class="md-tags">' + p.tags.slice(0, 60).map(t => '<button type="button" class="md-chip" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' : '')
+            + '<p class="muted small">← → blättern · Esc schließen</p>';
+        $$('.md-nav', lb).forEach(b => { b.hidden = lbList.length < 2; });
+    }
+    // ---------- YouTube/Twitch: Zwei-Klick – der Rahmen entsteht erst nach dem Klick, Adresse aus geprüfter ID (youtube-nocookie.com bzw. Twitch mit parent=eigene Domain)
+    const VIDEO = { youtube: { label: 'Von YouTube laden (US-Anbieter, setzt Cookies)', who: 'YouTube (Google)' }, twitch: { label: 'Von Twitch laden (US-Anbieter, setzt Cookies)', who: 'Twitch (Amazon)' } };
+    function embed(p) {
+        let src = '';
+        if (p.provider === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(p.id)) src = 'https://www.youtube-nocookie.com/embed/' + p.id + '?rel=0';
+        if (p.provider === 'twitch' && /^[a-z0-9_]{3,25}$/.test(p.id) && /^[a-z0-9.-]{1,253}$/.test(D.parent || '')) src = 'https://player.twitch.tv/?channel=' + p.id + '&parent=' + D.parent + '&muted=true&autoplay=false';
+        if (!src) return toast('Einbetten geht hier nicht – „Zur Quelle“ öffnet es beim Anbieter.', true);
+        const f = document.createElement('iframe');
+        f.src = src; f.className = 'md-frame'; f.title = (VIDEO[p.provider] || {}).who || 'Video';
+        f.setAttribute('allow', 'encrypted-media; picture-in-picture; fullscreen'); f.setAttribute('allowfullscreen', ''); f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        const box = $('#mdLbMedia'); box.innerHTML = ''; box.append(f);
+    }
+    function toggleFav(p) {
+        return api('fav_toggle', { post: JSON.stringify(p) }).then(r => { p.fav = r.fav; toast(r.msg); if (!r.fav && lbList === ($('#mdFavs') || {})._list) loadFavs(); }).catch(x => toast(x.message, true));
+    }
+    lb.addEventListener('click', e => {
+        if (e.target === lb || e.target.closest('[data-close]')) return closeLb();
+        const nav = e.target.closest('[data-nav]');
+        if (nav) { lbIdx = (lbIdx + +nav.dataset.nav + lbList.length) % lbList.length; return render(); }
+        const t = e.target.closest('[data-t]');
+        if (t && !SRC[lbList[lbIdx].provider].cats && !['reddit', 'x'].includes(lbList[lbIdx].provider)) { prov.value = lbList[lbIdx].provider; form.q.value = t.dataset.t; closeLb(); provChanged(); tab('search'); search(false); return; }
+        const a = e.target.closest('[data-a="fav"]');
+        if (a) toggleFav(lbList[lbIdx]).then(render);
+        if (e.target.closest('[data-a="embed"]')) embed(lbList[lbIdx]);
+    });
+    document.addEventListener('keydown', e => {
+        if (lb.hidden) return;
+        if (e.key === 'Escape') closeLb();
+        else if (e.key === 'ArrowRight' && lbList.length > 1) { lbIdx = (lbIdx + 1) % lbList.length; render(); }
+        else if (e.key === 'ArrowLeft' && lbList.length > 1) { lbIdx = (lbIdx - 1 + lbList.length) % lbList.length; render(); }
+        else if (e.key === 'Tab') {   // Fokus bleibt in der Großansicht
+            const f = $$('button:not([hidden]), a[href], video', lb).filter(x => x.offsetParent !== null);
+            if (!f.length) return;
+            if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+            else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+        }
+    });
+
+    // ---------- Favoriten & gespeicherte Suchen (nur Mitglieder – der Server prüft das Recht selbst)
+    function loadFavs() {
+        const box = $('#mdFavs'); if (!box) return;
+        box.innerHTML = '<p class="muted">Lade …</p>';
+        api('favs').then(r => { if (!r.posts.length) box.innerHTML = '<p class="muted">Noch keine Favoriten.</p>'; else renderGrid(box, r.posts); }).catch(x => { box.innerHTML = '<p class="md-error" role="alert">⚠ ' + esc(x.message) + '</p>'; });
+    }
+    function renderSaved(items) {
+        D.saved = items;
+        const box = $('#mdSavedBox'); if (!box) return;
+        box.innerHTML = items.length ? '<ul class="md-saved">' + items.map(s => '<li><button type="button" class="btn btn-sm" data-run="' + esc(s.id) + '">' + esc(((SRC[s.provider] || {}).icon || '') + ' ' + s.name) + '</button>'
+            + '<button type="button" class="btn btn-sm" data-del="' + esc(s.id) + '" aria-label="' + esc('„' + s.name + '“ löschen') + '">✕</button></li>').join('') + '</ul>' : '<p class="muted">Noch keine gespeicherten Suchen – in der Suche mit 📌 merken.</p>';
+    }
+    function loadSaved() { if ($('#mdSavedBox')) api('saved').then(r => renderSaved(r.items)).catch(x => toast(x.message, true)); }
+    const sb = $('#mdSavedBox');
+    if (sb) sb.addEventListener('click', e => { const d = e.target.closest('[data-del]'); if (d) api('saved_delete', { id: d.dataset.del }).then(r => renderSaved(r.items)).catch(x => toast(x.message, true)); });
+    const save = $('#mdSave');
+    if (save) save.addEventListener('click', () => {
+        const name = prompt('Name für diese Suche:', form.q.value.trim() || (SRC[prov.value] || {}).name || 'Suche');
+        if (name === null) return;
+        api('saved_add', { provider: prov.value, q: form.q.value.trim(), order: form.order.value, name }).then(r => { renderSaved(r.items); toast(r.msg); }).catch(x => toast(x.message, true));
+    });
+})();

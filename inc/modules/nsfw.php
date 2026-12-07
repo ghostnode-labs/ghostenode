@@ -25,6 +25,7 @@ const NSFW_PROVIDERS = [
     'rule34'    => ['Rule34', '🔞', 'https://api.rule34.xxx', 'gelbooru', true, false, 'Rule 34; braucht API-Schlüssel (Konto → Optionen)', 'https://rule34.xxx/index.php?page=post&s=view&id='],
     'yandere'   => ['Yande.re', '🌸', 'https://yande.re', 'moebooru', true, true, 'Hochauflösende Anime-Scans', 'https://yande.re/post/show/'],
     'konachan'  => ['Konachan', '🌌', 'https://konachan.com', 'moebooru', true, true, 'Anime-Wallpaper', 'https://konachan.com/post/show/'],
+    'konachannet' => ['Konachan.net', '🌌', 'https://konachan.net', 'moebooru', false, true, 'Anime-Wallpaper (jugendfreie Variante von Konachan)', 'https://konachan.net/post/show/'],   // Medien (SFW)
     'waifuim'   => ['waifu.im', '💮', 'https://api.waifu.im', 'waifuim', true, true, 'Zufallsbilder nach Kategorie', ''],
     'waifupics' => ['waifu.pics', '💕', 'https://api.waifu.pics', 'waifupics', true, true, 'Zufallsbilder & Reaktions-GIFs nach Kategorie', ''],
     'iwara'     => ['Iwara (Videos)', '🎞️', 'https://api.iwara.tv', 'iwara', true, true, 'MMD-/3D-Videos; Suche über Tags (z. B. mmd dance), abgespielt wird auf iwara.tv', 'https://www.iwara.tv/video/'],
@@ -134,7 +135,7 @@ function nsfw_provider(string $p): array {
 /** Zugelassene Bild-Hosts (für den Bild-Proxy) */
 function nsfw_host_allowed(string $host): bool {
     $host = strtolower($host);
-    foreach (['e621.net', 'e926.net', 'donmai.us', 'gelbooru.com', 'rule34.xxx', 'yande.re', 'konachan.com', 'waifu.im', 'waifu.pics', 'catbox.moe', 'iwara.tv'] as $h) {
+    foreach (['e621.net', 'e926.net', 'donmai.us', 'gelbooru.com', 'rule34.xxx', 'yande.re', 'konachan.com', 'konachan.net', 'waifu.im', 'waifu.pics', 'catbox.moe', 'iwara.tv'] as $h) {
         if ($host === $h || substr($host, -strlen($h) - 1) === '.' . $h) return true;
     }
     require_once __DIR__ . '/nsfwsocial.php';   // 9.8: Vorschaubilder der Social-API-Quellen nur, wenn die Quelle für diese Person an ist (Videos nie über den Server)
@@ -241,6 +242,9 @@ function nsfw_allowed(array $post, string $rating): bool {
  */
 function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $order = 'new', int $page = 1, int $limit = 40, string $cursor = '', string $kind = ''): array {
     $P = nsfw_provider($p);
+    // Medien (SFW-Modus): „general“ = strengste jugendfreie Stufe der Quelle (Danbooru rating:g statt g,s); sonst wie „safe“
+    $general = $rating === 'general';
+    if ($general) $rating = 'safe';
     if (!$P['nsfw'] && $rating !== 'safe') $rating = 'safe';
     if (!$P['sfw'] && $rating === 'safe') throw new NsfwError($P['name'] . ' hat keine jugendfreien Inhalte.');
     $limit = max(1, min(100, $limit));
@@ -277,7 +281,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
                     $flat = array_values(array_filter((array)($x['tags'] ?? []), 'is_string'));
                     $posts[] = nsfw_post($p, (string)$x['id'], $url, (string)($f['sample']['jpg'] ?? $f['sample']['url'] ?? ''), (string)($f['preview']['jpg'] ?? $f['preview']['url'] ?? ''), $ext,
                         (int)($f['original']['width'] ?? 0), (int)($f['original']['height'] ?? 0), (string)($x['rating'] ?? 'e'), (int)($x['stats']['score']['total'] ?? 0), (int)($x['stats']['fav_count'] ?? 0),
-                        $flat, [], (array)($x['sources'] ?? []), $P, (string)($x['created_at'] ?? ''));
+                        $flat, [], (array)($x['sources'] ?? []), $P, (string)($x['created_at'] ?? '')) + ['rr' => (string)($x['rating'] ?? '')];   // rr = Rohbewertung der Quelle (Medien: SFW-Prüfung)
                     continue;
                 }
                 if (empty($x['file']['url'])) continue;
@@ -285,11 +289,11 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
                 foreach ((array)($x['tags'] ?? []) as $grp) $flat = array_merge($flat, (array)$grp);
                 $posts[] = nsfw_post($p, (string)$x['id'], $x['file']['url'], $x['sample']['url'] ?? '', $x['preview']['url'] ?? '', (string)($x['file']['ext'] ?? ''),
                     (int)($x['file']['width'] ?? 0), (int)($x['file']['height'] ?? 0), (string)($x['rating'] ?? 'e'), (int)($x['score']['total'] ?? 0), (int)($x['fav_count'] ?? 0),
-                    $flat, (array)($x['tags']['artist'] ?? []), (array)($x['sources'] ?? []), $P, (string)($x['created_at'] ?? ''));
+                    $flat, (array)($x['tags']['artist'] ?? []), (array)($x['sources'] ?? []), $P, (string)($x['created_at'] ?? '')) + ['rr' => (string)($x['rating'] ?? '')];
             }
             break;
         case 'danbooru':
-            $r = ['safe' => 'rating:g,s', 'nsfw' => 'rating:q,e', 'questionable' => 'rating:q', 'explicit' => 'rating:e'][$rating] ?? '';
+            $r = $general ? 'rating:g' : (['safe' => 'rating:g,s', 'nsfw' => 'rating:q,e', 'questionable' => 'rating:q', 'explicit' => 'rating:e'][$rating] ?? '');
             $o = ['score' => 'order:score', 'favs' => 'order:favcount', 'random' => 'order:random'][$order] ?? '';
             $max = $k['key'] !== '' ? 6 : 2;
             $all = $tags;
@@ -303,7 +307,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
                 $posts[] = nsfw_post($p, (string)$x['id'], $x['file_url'], $x['large_file_url'] ?? '', $x['preview_file_url'] ?? '', (string)($x['file_ext'] ?? ''),
                     (int)($x['image_width'] ?? 0), (int)($x['image_height'] ?? 0), ['g' => 's', 's' => 's'][$x['rating'] ?? ''] ?? (string)($x['rating'] ?? 'q'),
                     (int)($x['score'] ?? 0), (int)($x['fav_count'] ?? 0), explode(' ', (string)($x['tag_string'] ?? '')), array_filter(explode(' ', (string)($x['tag_string_artist'] ?? ''))),
-                    array_filter([(string)($x['source'] ?? '')]), $P, (string)($x['created_at'] ?? ''));
+                    array_filter([(string)($x['source'] ?? '')]), $P, (string)($x['created_at'] ?? '')) + ['rr' => (string)($x['rating'] ?? '')];
             }
             break;
         case 'gelbooru':
@@ -322,7 +326,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
                 $rt = in_array($rt, ['general', 'safe', 'sensitive', 's', 'g'], true) ? 's' : ($rt === 'questionable' || $rt === 'q' ? 'q' : 'e');
                 $ext = strtolower(pathinfo(parse_url($x['file_url'], PHP_URL_PATH) ?: '', PATHINFO_EXTENSION));
                 $posts[] = nsfw_post($p, (string)$x['id'], $x['file_url'], $x['sample_url'] ?? '', $x['preview_url'] ?? '', $ext, (int)($x['width'] ?? 0), (int)($x['height'] ?? 0),
-                    $rt, (int)($x['score'] ?? 0), 0, explode(' ', trim((string)($x['tags'] ?? ''))), [], array_filter([(string)($x['source'] ?? '')]), $P, (string)($x['created_at'] ?? ''));
+                    $rt, (int)($x['score'] ?? 0), 0, explode(' ', trim((string)($x['tags'] ?? ''))), [], array_filter([(string)($x['source'] ?? '')]), $P, (string)($x['created_at'] ?? '')) + ['rr' => (string)($x['rating'] ?? '')];
             }
             break;
         case 'moebooru':
@@ -334,7 +338,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
                 if (empty($x['file_url'])) continue;
                 $posts[] = nsfw_post($p, (string)$x['id'], $x['file_url'], $x['sample_url'] ?? '', $x['preview_url'] ?? '', (string)($x['file_ext'] ?? ''),
                     (int)($x['width'] ?? 0), (int)($x['height'] ?? 0), (string)($x['rating'] ?? 'q'), (int)($x['score'] ?? 0), 0,
-                    explode(' ', (string)($x['tags'] ?? '')), array_filter([(string)($x['author'] ?? '')]), array_filter([(string)($x['source'] ?? '')]), $P, isset($x['created_at']) ? date('c', (int)$x['created_at']) : '');
+                    explode(' ', (string)($x['tags'] ?? '')), array_filter([(string)($x['author'] ?? '')]), array_filter([(string)($x['source'] ?? '')]), $P, isset($x['created_at']) ? date('c', (int)$x['created_at']) : '') + ['rr' => (string)($x['rating'] ?? '')];
             }
             break;
         case 'iwara':
@@ -376,7 +380,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
                 $tg = array_map(function ($t) { return nsfw_norm_tag(is_array($t) ? (string)($t['name'] ?? '') : (string)$t); }, (array)($x['tags'] ?? []));
                 $posts[] = nsfw_post($p, (string)($x['image_id'] ?? md5($x['url'])), $x['url'], $x['url'], $x['preview_url'] ?? $x['url'], ltrim((string)($x['extension'] ?? ''), '.'),
                     (int)($x['width'] ?? 0), (int)($x['height'] ?? 0), !empty($x['is_nsfw']) ? 'e' : 's', (int)($x['favorites'] ?? 0), (int)($x['favorites'] ?? 0), $tg,
-                    array_filter([(string)($x['artist']['name'] ?? '')]), array_filter([(string)($x['source'] ?? '')]), $P, (string)($x['uploaded_at'] ?? ''));
+                    array_filter([(string)($x['artist']['name'] ?? '')]), array_filter([(string)($x['source'] ?? '')]), $P, (string)($x['uploaded_at'] ?? '')) + ['rr' => array_key_exists('is_nsfw', $x) ? ($x['is_nsfw'] === false ? 'sfw' : 'nsfw') : ''];
             }
             break;
         case 'waifupics':
@@ -387,7 +391,7 @@ function nsfw_search(string $p, string $q, string $rating = 'nsfw', string $orde
             $j = nsfw_http($P['base'] . '/many/' . $type . '/' . $cat, 'POST', ['exclude' => []]);
             foreach (array_slice((array)($j['files'] ?? []), 0, $limit) as $u) {
                 if (!is_string($u)) continue;
-                $posts[] = nsfw_post($p, substr(md5($u), 0, 12), $u, $u, $u, strtolower(pathinfo(parse_url($u, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION)), 0, 0, $nsfw ? 'e' : 's', 0, 0, [$cat], [], [], $P, '');
+                $posts[] = nsfw_post($p, substr(md5($u), 0, 12), $u, $u, $u, strtolower(pathinfo(parse_url($u, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION)), 0, 0, $nsfw ? 'e' : 's', 0, 0, [$cat], [], [], $P, '') + ['rr' => $type];   // waifu.pics: Endpunkt sfw|nsfw
             }
             break;
     }
@@ -494,14 +498,20 @@ function nsfw_proxy_secret(): string {
     return $s;
 }
 
-/** Signierte Proxy-Adresse (Bild über den eigenen Server laden) */
-function nsfw_proxy_url(string $url): string {
-    if (!preg_match('#^https?://#', $url)) return $url;
-    return 'nsfw.php?img=' . rawurlencode($url) . '&s=' . substr(hash_hmac('sha256', $url, nsfw_proxy_secret()), 0, 24);
+/** Signatur einer Proxy-Adresse. Medien (SFW-Modus): eigene Signatur „sfw|…“ – nur für Bilder, die die SFW-Prüfung bestanden haben;
+ *  im SFW-Modus nimmt der Proxy nur diese an (eine 18+-Signatur gilt dort nie). */
+function nsfw_proxy_sig(string $url, bool $sfw = false): string {
+    return substr(hash_hmac('sha256', ($sfw ? 'sfw|' : '') . $url, nsfw_proxy_secret()), 0, 24);
 }
 
-function nsfw_img(string $url): string {
-    return nsfw_cfg()['proxy'] ? nsfw_proxy_url($url) : $url;
+/** Signierte Proxy-Adresse (Bild über den eigenen Server laden) – seit „Medien“ über medien.php (nsfw.php leitet alte Adressen weiter) */
+function nsfw_proxy_url(string $url, bool $sfw = false): string {
+    if (!preg_match('#^https?://#', $url)) return $url;
+    return 'medien.php?img=' . rawurlencode($url) . '&s=' . nsfw_proxy_sig($url, $sfw) . ($sfw ? '&m=sfw' : '');
+}
+
+function nsfw_img(string $url, bool $sfw = false): string {
+    return nsfw_cfg()['proxy'] ? nsfw_proxy_url($url, $sfw) : $url;
 }
 
 /**
@@ -509,18 +519,18 @@ function nsfw_img(string $url): string {
  * Der Browser weicht bei Ladefehlern automatisch auf x_* aus (z. B. wenn ein Werbeblocker, DNS-Filter oder
  * Hotlink-Schutz die Bilder-Seite blockiert).
  */
-function nsfw_view(array $post): array {
+function nsfw_view(array $post, bool $sfw = false): array {
     $always = ($post['provider'] ?? '') === 'pixiv';   // i.pximg.net lädt nur mit Referer von pixiv.net ⇒ immer über den Server
     foreach (['preview', 'sample', 'url'] as $k) {
-        $post['x_' . $k] = nsfw_proxy_url($post[$k]);
-        $post['v_' . $k] = $always ? $post['x_' . $k] : nsfw_img($post[$k]);
+        $post['x_' . $k] = nsfw_proxy_url($post[$k], $sfw);
+        $post['v_' . $k] = $always ? $post['x_' . $k] : nsfw_img($post[$k], $sfw);
     }
     if ($always && !empty($post['media']) && is_array($post['media'])) $post['pmedia'] = nsfw_pixiv_proxied($post['media']);
     return $post;
 }
 
 /** Bild vom Server aus holen: [Daten, MIME, HTTP-Code, Fehlertext] */
-function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024): array {
+function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024, string $hostOk = 'nsfw_host_allowed'): array {
     $host = strtolower((string)parse_url($url, PHP_URL_HOST));
     $referer = '';
     $redirects = 3;
@@ -531,7 +541,7 @@ function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024): array {
         if ($host === $h || substr($host, -strlen($root) - 1) === '.' . $root) { $referer = ($p[7] !== '' ? preg_replace('#^(https://[^/]+/).*$#', '$1', $p[7]) : $p[2] . '/'); break; }
     }
     require_once __DIR__ . '/../core/netguard.php';   // 9.4: SSRF-Schutz – Freigabeliste und öffentliche IP gelten für JEDEN Sprung
-    $r = net_fetch($url, ['connect' => 8, 'timeout' => 40, 'agent' => nsfw_user_agent(), 'redirects' => $redirects, 'max' => $max, 'host_ok' => 'nsfw_host_allowed',
+    $r = net_fetch($url, ['connect' => 8, 'timeout' => 40, 'agent' => nsfw_user_agent(), 'redirects' => $redirects, 'max' => $max, 'host_ok' => $hostOk,
         'headers' => array_values(array_filter(['Accept: image/avif,image/webp,image/*,video/*;q=0.9,*/*;q=0.5', $referer !== '' ? 'Referer: ' . $referer : '']))]);
     $data = $r['code'] === 0 ? false : (string)$r['body'];
     $type = strtolower((string)($r['headers']['content-type'] ?? ''));
@@ -550,10 +560,18 @@ function nsfw_fetch_image(string $url, int $max = 60 * 1024 * 1024): array {
     return [(string)$data, $m[0], $code, ''];
 }
 
-function nsfw_proxy(string $url, string $sig): void {
+/**
+ * Bild-Proxy. $sfw = true (Medien im SFW-Modus, auch Gäste): nur SFW-signierte Adressen, nur die festen SFW-Rechner (medien_sfw_host_ok,
+ * auch für jede Weiterleitung), höchstens 15 MB. Sonst (18+-Modus): 18+- oder SFW-Signatur, Rechner wie bisher.
+ */
+function nsfw_proxy(string $url, string $sig, bool $sfw = false): void {
     $host = (string)parse_url($url, PHP_URL_HOST);
-    if (!hash_equals(substr(hash_hmac('sha256', $url, nsfw_proxy_secret()), 0, 24), $sig) || !nsfw_host_allowed($host)) { http_response_code(403); exit; }
-    [$data, $mime, $code, $err] = nsfw_fetch_image($url);
+    if ($sfw) {
+        require_once __DIR__ . '/medien.php';
+        $ok = preg_match('#^https://#', $url) && hash_equals(nsfw_proxy_sig($url, true), $sig) && medien_sfw_host_ok($host);
+    } else $ok = (hash_equals(nsfw_proxy_sig($url), $sig) || hash_equals(nsfw_proxy_sig($url, true), $sig)) && nsfw_host_allowed($host);
+    if (!$ok) { http_response_code(403); exit; }
+    [$data, $mime, $code, $err] = $sfw ? nsfw_fetch_image($url, 15 * 1024 * 1024, 'medien_sfw_host_ok') : nsfw_fetch_image($url);
     if ($err !== '') {
         http_response_code(502);
         header('Content-Type: text/plain; charset=utf-8');
@@ -586,7 +604,7 @@ function nsfw_favs_save(int $uid, array $l): void {
 
 /** Beitrag für Favoriten/Posts auf das Nötigste kürzen */
 function nsfw_slim(array $p): array {
-    $keep = ['key', 'provider', 'id', 'url', 'sample', 'preview', 'ext', 'video', 'w', 'h', 'rating', 'score', 'tags', 'artists', 'sources', 'page', 'title', 'duration', 'media', 'rg', 'acct', 'pages'];
+    $keep = ['key', 'provider', 'id', 'url', 'sample', 'preview', 'ext', 'video', 'w', 'h', 'rating', 'score', 'tags', 'artists', 'sources', 'page', 'title', 'duration', 'media', 'rg', 'acct', 'pages', 'rr', 'mode', 'sig'];   // rr/mode/sig: Medien (SFW-Prüfung, Modus des Eintrags)
     $o = array_intersect_key($p, array_flip($keep));
     $o['tags'] = array_slice((array)($o['tags'] ?? []), 0, 80);
     return $o;

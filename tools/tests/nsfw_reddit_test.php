@@ -120,7 +120,7 @@ t($p['page'] === 'https://www.reddit.com/r/NsfwArt/comments/aaa001/titel/' && $p
 t($p['title'] === 'Bild aaa001' && $p['artists'] === ['kuenstler_1'] && $p['tags'] === ['nsfwart', 'oc'] && $p['score'] === 42, 'Titel, Autor, Subreddit + Flair als Tags, Punkte');
 t($r['posts'][1]['url'] === 'https://preview.redd.it/vid001.jpg?s=1' && $r['posts'][1]['video'] === false, 'Video → nur das Standbild (kein v.redd.it)');
 $v = nsfw_view($p);
-t(strpos($v['x_preview'], 'nsfw.php?img=') === 0, 'Bild-Proxy-Adresse wie bei den anderen Quellen');
+t(strpos($v['x_preview'], 'medien.php?img=') === 0, 'Bild-Proxy-Adresse wie bei den anderen Quellen');
 foreach (['https://i.redd.it/a.jpg' => true, 'https://preview.redd.it/a.jpg?x=1&s=2' => true, 'https://external-preview.redd.it/a.png' => true, 'https://i.imgur.com/a.gif' => true,
           'https://v.redd.it/a.mp4' => false, 'http://i.redd.it/a.jpg' => false, 'https://i.redd.it.evil.example/a.jpg' => false, 'https://evil.example/i.redd.it/a.jpg' => false,
           'https://user@i.redd.it/a.jpg' => false, 'https://i.redd.it:8443/a.jpg' => false, 'https://i.redd.it/a b.jpg' => false, "https://i.redd.it/a'.jpg" => false, 'javascript:alert(1)' => false] as $u => $ok)
@@ -201,9 +201,9 @@ t($err(fn() => nsfw_post_from_input(json_encode($f))) === 'Dieser Beitrag ist ge
 t(strpos($err(fn() => nsfw_discord_payload($in)), 'nicht nach Discord') !== false, 'nie nach Discord (auch nicht für die Besitzerin)');
 
 // ---- Seite: alle Reddit-Aktionen hinter guard_post (CSRF + Recht) und dem 18+-Tor; Bot/Automatik nie
-$src = (string)file_get_contents(__DIR__ . '/../../nsfw.php');
-$g = strpos($src, "guard_post('nsfw.browse')"); $v18 = strpos($src, 'botsso_verified18(current_user())');
-t($v18 !== false && $g !== false && $v18 < $g && $g < strpos($src, "case 'reddit_save'") && strpos($src, "case 'reddit_save'") < strpos($src, "default:\n"), 'reddit_save nur nach Verified-18+-Tor und guard_post (CSRF, Recht nsfw.browse)');
+require_once __DIR__ . '/_medien_src.php';
+$src = medien_src();
+t(medien_src_gated('reddit_save'), 'reddit_save nur nach Verified-18+-Tor und guard_post (CSRF, Recht nsfw.browse – Medien im NSFW-Modus)');
 t(strpos($src, "(\$in['provider'] ?? '') === 'reddit') throw new NsfwError('Reddit-Subreddits") !== false, 'gespeicherte Suche (Automatik/Bot) für Reddit abgelehnt');
 t(strpos($src, "\$reddit = isset(\$providers['reddit']) ? nsfw_reddit_view(\$uid) : null;") !== false, 'Liste/Status nur in die Seite, wenn die Quelle für diese Person an ist');
 // CSRF-Mechanik selbst (wie bei jedem POST über guard_post): ohne/mit falschem Token abgelehnt, mit dem Token der Sitzung angenommen
@@ -244,8 +244,8 @@ $fv = json_decode($fav, true); $fv['media'] = $by['vhl001']['media'];
 t(nsfw_post_from_input(json_encode($fv))['media'][0]['hls'] === 'https://v.redd.it/abc/HLSPlaylist.m3u8?a=1&b=2', 'Favorit mit Medien: geprüft übernommen');
 $fv['media'][0]['src'] = 'https://evil.example/x.mp4';
 t($err(fn() => nsfw_post_from_input(json_encode($fv))) === 'Ungültiger Beitrag.', 'Favorit mit fremder Medien-Adresse abgelehnt');
-$src = (string)file_get_contents(__DIR__ . '/../../nsfw.php');
-t(strpos($src, "header('Content-Security-Policy: ' . WEBSEC_CSP_BASE . '; media-src ' . implode(' ', array_unique(\$mh)));") !== false && strpos($src, "foreach (nsfw_social_media_hosts() as \$h) \$mh[] = 'https://' . \$h;") !== false, 'CSP: media-src der Galerie aus der Rechner-Liste');
+$src = medien_src();
+t(strpos($src, "return WEBSEC_CSP_BASE . '; media-src ' . implode(' ', array_unique(\$mh));") !== false && strpos($src, "header('Content-Security-Policy: ' . medien_csp(\$G['mode']));") !== false && strpos($src, "foreach (nsfw_social_media_hosts() as \$h) \$mh[] = 'https://' . \$h;") !== false, 'CSP: media-src der Galerie aus der Rechner-Liste');
 $mh = nsfw_social_media_hosts(); sort($mh);
 t($mh === ['i.imgur.com', 'media.redgifs.com', 'preview.redd.it', 'v.redd.it', 'video.twimg.com'], 'CSP-Rechner genau: ' . implode(' ', $mh));
 

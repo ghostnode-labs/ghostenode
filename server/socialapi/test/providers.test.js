@@ -119,7 +119,8 @@ test('YouTube mit Schlüssel: Kanal, Uploads, Statistik, Altersbeschränkung, Su
     assert.equal((await s.get('/v1/youtube/user/@gibtsnicht')).status, 404);
     assert.equal((await s.get('/v1/youtube/post/nichtda0000')).status, 404);
     r = await s.get('/v1/youtube/post/bbbbbbbbbb2'); assert.equal(r.body.error.code, 'adult_required');
-    assert.equal((await s.get('/v1/youtube/search?q=eins')).status, 200); assert.ok(urls(s).some(u => u.includes('safeSearch=strict')));
+    r = await s.get('/v1/youtube/search?q=eins'); assert.equal(r.status, 200); assert.ok(urls(s).some(u => u.includes('safeSearch=strict')));
+    assert.deepEqual(r.body.items.map(i => [i.id, i.platform.nsfw_known, i.statistics.views]), [['aaaaaaaaaa1', true, 100]]);   // Suche lädt contentDetails nach (Altersbeschränkung bekannt)
     assert.equal((await s.get('/v1/youtube/search?q=eins')).body.cache.hit, true);
     assert.equal((await s.get('/v1/youtube/search?q=zwei&adult=1')).status, 200); assert.ok(urls(s).some(u => u.includes('safeSearch=none')));
     r = await s.get('/v1/youtube/search?q=drei'); assert.deepEqual([r.status, r.body.error.code], [429, 'budget_exhausted']); assert.equal(searches, 2);

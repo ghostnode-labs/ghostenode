@@ -103,7 +103,13 @@ module.exports = function create({ cfg, http, kv, now }) {
             needApi(); await budget();
             const j = await api('search', { part: 'snippet', type: type === 'users' ? 'channel' : 'video', q, maxResults: limit, safeSearch: adult ? 'none' : 'strict' });
             if (type === 'users') return { items: (j.items || []).filter(i => i.id && CH.test(String(i.id.channelId))).map(i => M.user({ provider: 'youtube', id: i.id.channelId, name: i.snippet && i.snippet.title, url: 'https://www.youtube.com/channel/' + i.id.channelId, description: i.snippet && i.snippet.description, avatar: thumb(i.snippet && i.snippet.thumbnails), created_at: i.snippet && i.snippet.publishedAt })) };
-            return { items: (j.items || []).map(videoOf).filter(Boolean) };
+            // search.list liefert keine contentDetails (Altersbeschränkung) – für Videos daher videos.list nachladen (1 Einheit), damit
+            // „nsfw“ verlässlich ist (platform.nsfw_known = true). Reihenfolge wie in der Suche; fehlende (privat/gelöscht) fallen heraus.
+            const ids = (j.items || []).map(i => i && i.id && i.id.videoId).filter(i => VID.test(String(i)));
+            if (!ids.length) return { items: [] };
+            const v = await api('videos', { part: 'snippet,statistics,contentDetails', id: ids.join(','), maxResults: 50 });
+            const by = new Map((v.items || []).map(i => [i.id, i]));
+            return { items: ids.map(i => by.get(i)).filter(Boolean).map(videoOf).filter(Boolean) };
         },
         async autocomplete() { throw M.err(501, 'not_supported', 'YouTube bietet über die offizielle API keine Vorschläge.'); },
     };

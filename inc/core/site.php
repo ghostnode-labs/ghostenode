@@ -8,7 +8,7 @@
  */
 require_once __DIR__ . '/common.php';
 
-const SITE_SCHEMA_VERSION = 12;
+const SITE_SCHEMA_VERSION = 13;
 
 /** Alle Rechte, die Rollen haben können: key => [Beschreibung, Gruppe] */
 const PERMISSIONS = [
@@ -38,6 +38,7 @@ const PERMISSIONS = [
     'feed.edit'              => ['Feed-Quellen verwalten', 'Inhalte'],
     'linkcheck.run'          => ['Link-Check starten', 'Inhalte'],
     'widgets.manage'         => ['Startseiten-Widgets hinzufügen, anordnen & einstellen', 'Inhalte'],
+    'media.browse'           => ['Medien (medien.php): Favoriten, gespeicherte Suchen und eigene Listen – stöbern geht auch ohne Anmeldung', 'Inhalte'],
     'nsfw.browse'            => ['NSFW-Galerie (e621, Rule34, Danbooru …) öffnen – nur für Volljährige', 'Inhalte'],
     'countdown.edit'         => ['Countdowns bearbeiten', 'Kalender'],
     'calendar.edit'          => ['Kalender-Termine anlegen & bearbeiten', 'Kalender'],
@@ -615,8 +616,26 @@ function site_migrate(PDO $db): void {
     $db->exec('PRAGMA user_version = ' . SITE_SCHEMA_VERSION);
     $db->commit();
     if ($version < 12) site_roles_seed($db);
+    if ($version < 13) site_media_seed($db);
 
     site_import_legacy($db);
+}
+
+/**
+ * Migration 13 (Daten, Besitzerin 2026-12-07 „Medien“): das neue Recht media.browse bekommen die Standardrolle („Mitglied“ bzw. die
+ * Registrierungs-Rolle) und jede Rolle, die schon die 18+-Galerie öffnen durfte (nsfw.browse) – niemand verliert Favoriten/Suchen.
+ * Rein additiv und idempotent (INSERT OR IGNORE); Systemrollen haben ohnehin alle Rechte. Nimmt eine Admin das Recht später weg, bleibt es weg.
+ */
+function site_media_seed(PDO $db): void {
+    $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+    $ids = [];
+    $def = (int)$one("SELECT value FROM settings WHERE key = 'reg_role'");
+    if (!$def || !$one("SELECT id FROM roles WHERE id = ? AND is_system = 0 AND kind = 'normal'", [$def])) $def = (int)$one("SELECT id FROM roles WHERE name = 'Mitglied' AND is_system = 0 AND kind = 'normal' ORDER BY id LIMIT 1");
+    if ($def) $ids[] = $def;
+    $st = $db->prepare('SELECT role_id FROM role_permissions WHERE permission = ?'); $st->execute(['nsfw.browse']);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $rid) $ids[] = (int)$rid;
+    $ins = $db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
+    foreach (array_unique($ids) as $rid) $ins->execute([$rid, 'media.browse']);
 }
 
 /**

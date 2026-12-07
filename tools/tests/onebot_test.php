@@ -144,7 +144,7 @@ file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export(realpath(__DIR__ . '/../..'), true) . ');'
     . ' if (strpos($_SERVER["REQUEST_URI"], "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($_SERVER["REQUEST_URI"], 13))); echo "ok"; exit; }'
-    . ' $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); if ($p === "/nsfw.php") { require "nsfw.php"; exit; } require "discord.php";');
+    . ' $p = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); if ($p === "/nsfw.php" || $p === "/medien.php") { $_SERVER["SCRIPT_NAME"] = $p; require substr($p, 1); exit; } require "discord.php";');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, array_merge(getenv(), ['GN_BOT_SSO_SECRET' => T_SECRET, 'GN_BOT_SSO_URL' => 'http://127.0.0.1:9']));
 for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
@@ -182,8 +182,9 @@ try {
     // Galerie → Discord: 18+ nur mit Verified 18+ (der Bot prüft zusätzlich)
     $jn = $login('noage'); set_setting('nsfw_age_' . $U['noage']['id'], date('c'));
     $post = json_encode(['provider' => 'e621', 'id' => '1', 'url' => 'https://static1.e621.net/x.png', 'rating' => 'e']);
-    $r = req('/nsfw.php', $jn, ['act' => 'discord_post', 'post' => $post, 'channel' => '500000000000000002'], $same);
-    t($r['code'] === 403 && str_contains($r['body'], 'Verified 18+'), 'Galerie: ohne Verified 18+ schon die ganze Galerie gesperrt (9.4), also auch kein NSFW-Post');
+    set_setting('media_mode_' . $U['noage']['id'], 'nsfw');   // Medien: selbst mit gewähltem NSFW-Modus …
+    $r = req('/medien.php', $jn, ['act' => 'discord_post', 'post' => $post, 'channel' => '500000000000000002'], $same);
+    t($r['code'] === 400 && str_contains($r['body'], 'Unbekannte Aktion') && !str_contains($r['body'], 'gepostet'), 'Medien: ohne Verified 18+ nur SFW (9.4: 18+-Galerie ganz gesperrt), also auch kein NSFW-Post');
 } finally {
     proc_terminate($proc);
 }
