@@ -281,6 +281,15 @@ EOF
 # bis zum Schließen des Browsers oder bis zum Klick auf „GhostNode“), Versuchs-Marke gn_mstdn_try (60 s, keine Schleife bei Fehlern).
 MSTDN_SSO_JS='(function(){if(/[?&]lokal=1/.test(location.search))return;var t=document.querySelector("meta[name=csrf-token]"),p=document.querySelector("meta[name=csrf-param]");if(!t||!p)return;var f=document.createElement("form");f.method="post";f.action="/auth/auth/openid_connect";var i=document.createElement("input");i.type="hidden";i.name=p.content;i.value=t.content;f.appendChild(i);document.body.appendChild(f);f.submit();})();'
 mstdn_sso_auto_on() { [ "${MSTDN_SSO:-0}" = 1 ] && [ "${MSTDN_SSO_AUTO:-1}" = 1 ]; }
+# GhostNode-Fork: „Anmelden“ führt direkt zu GhostNode (GHOSTNODE_ONE_CLICK_SSO + ONE_CLICK_SSO_LOGIN), die Passwort-Seite bleibt
+# als Notzugang. Die offiziellen Abbilder kennen GHOSTNODE_ONE_CLICK_SSO nicht und werten ONE_CLICK_SSO_LOGIN nur mit OMNIAUTH_ONLY=true
+# aus (bleibt false) – dort ändert sich also nichts. → 0 geändert (Neustart nötig), 1 unverändert
+mstdn_one_click_env() {
+    local v=false c=1; mstdn_sso_auto_on && v=true
+    mstdn_env_put ONE_CLICK_SSO_LOGIN "$v" && c=0
+    mstdn_env_put GHOSTNODE_ONE_CLICK_SSO "$v" && c=0
+    return $c
+}
 mstdn_nginx_sub_ok() { nginx -V 2>&1 | grep -q -- '--with-http_sub_module'; }   # Debian/Ubuntu „nginx“/„nginx-core“: ja
 mstdn_nginx_proxy() {   # Weiterleitung an Mastodon-Web (gleiche Kopfzeilen wie location /)
     echo "        proxy_pass http://127.0.0.1:$MSTDN_WEB_PORT;"
@@ -546,6 +555,7 @@ mstdn_sso() {   # „Mit GhostNode anmelden“ (OIDC der Webseite, Recht social.
             mstdn_env_put OIDC_SECURITY_ASSUME_EMAIL_IS_VERIFIED false || true   # E-Mail bestätigt Mastodon selbst
             mstdn_env_put OMNIAUTH_ONLY false || true
             MSTDN_SSO=1
+            mstdn_one_click_env || true
             ok "„Mit GhostNode anmelden“ in Mastodon (nur Konten mit Recht „social.access“; Passwort-Anmeldung bleibt als Notzugang)"
         else
             warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus (Mastodon nutzt eigene Konten)."
@@ -658,6 +668,7 @@ mstdn_sso_cmd() {   # ghostnode mastodon sso [an|aus|status|verknuepfen @konto N
         an|aus)
             [ "$1" = an ] && [ "${MSTDN_SSO:-0}" != 1 ] && die "„Mit GhostNode anmelden“ ist in Mastodon nicht eingerichtet – zuerst: ghostnode mastodon update"
             MSTDN_SSO_AUTO=$([ "$1" = an ] && echo 1 || echo 0); mstdn_save; mstdn_nginx; mstdn_state
+            if mstdn_one_click_env && mstdn_gn_on; then mstdn_run_log mstdn_dc up -d --force-recreate web || warn "Mastodon-Web ließ sich nicht neu starten – Protokoll: $MSTDN_LOG"; fi
             if [ "$1" = an ] && ! mstdn_nginx_sub_ok; then warn "nginx ohne Modul „sub“ – automatische Anmeldung nicht möglich, GhostNode-Knopf bleibt."; fi
             ok "Mastodon-Anmeldung: $([ "$1" = an ] && echo 'nur GhostNode (automatisch) · Notzugang /auth/sign_in?lokal=1' || echo 'GhostNode + eigene (normale Anmeldeseite)')" ;;
         verknuepfen|verknüpfen|link) mstdn_sso_link "${2:-}" "${3:-}" ;;

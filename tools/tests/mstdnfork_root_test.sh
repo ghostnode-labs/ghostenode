@@ -375,5 +375,20 @@ grep -q "^C('mastodon-quelle', 'mastodon', .*'mastodon quelle {wert}', \[ENUM('w
 t $(( $? == 0 )) "Windows-App-Katalog: quelle status (nur lesen), quelle original|ghostnode, bauen (lang)"
 grep -q 'mstdn_gn_refresh || true' <<<"$(root_func mstdn_install)"; t $(( $? == 0 )) "update: GhostNode-Quelle wird bei jedem Mastodon-Update abgeglichen (Fehler halten nichts auf)"
 
+# ---- Direkt-Anmeldung über GhostNode (Fork: GHOSTNODE_ONE_CLICK_SSO + ONE_CLICK_SSO_LOGIN; offizielle Abbilder unverändert)
+for f in mstdn_env_get mstdn_env_line mstdn_env_put mstdn_sso_auto_on mstdn_one_click_env; do eval "$(root_func $f)"; done
+: > "$MSTDN_ENV"; chmod 600 "$MSTDN_ENV"
+MSTDN_SSO=1; MSTDN_SSO_AUTO=1
+mstdn_one_click_env; is "$?" "0" "Direkt-Anmeldung: beim ersten Mal geändert (Neustart nötig)"
+is "$(mstdn_env_get ONE_CLICK_SSO_LOGIN)/$(mstdn_env_get GHOSTNODE_ONE_CLICK_SSO)" "true/true" "Direkt-Anmeldung an: beide Schalter true"
+mstdn_one_click_env; is "$?" "1" "Direkt-Anmeldung: zweimal = unverändert (kein Neustart)"
+MSTDN_SSO_AUTO=0; mstdn_one_click_env
+is "$(mstdn_env_get ONE_CLICK_SSO_LOGIN)/$(mstdn_env_get GHOSTNODE_ONE_CLICK_SSO)" "false/false" "sso aus: beide Schalter false"
+MSTDN_SSO=0; MSTDN_SSO_AUTO=1; mstdn_one_click_env
+is "$(mstdn_env_get GHOSTNODE_ONE_CLICK_SSO)" "false" "ohne eingerichtetes SSO: aus"
+! grep -q '^OMNIAUTH_ONLY=' "$MSTDN_ENV"; t $(( $? == 0 )) "Direkt-Anmeldung setzt nie OMNIAUTH_ONLY (Passwort-Notzugang bleibt)"
+grep -q 'mstdn_one_click_env || true' <<<"$(root_func mstdn_sso)"; t $(( $? == 0 )) "SSO-Einrichtung schreibt die Direkt-Anmeldung"
+grep -q 'mstdn_one_click_env && mstdn_gn_on' <<<"$(root_func mstdn_sso_cmd)"; t $(( $? == 0 )) "sso an|aus: Schalter + Neustart im Fork-Modus"
+
 echo "mstdnfork_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]
