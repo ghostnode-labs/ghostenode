@@ -282,7 +282,7 @@ html[data-color-scheme='light'][data-contrast='high'] {
 .admin-wrapper .sidebar > a:has(> .logo)::after { font-size: 1.15rem; }
 
 /* ---- sichtbarer Fokus (Tastatur) */
-:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {   /* tabindex=-1: nur programmatischer Fokus (z. B. Überschrift für Screenreader) – kein Rahmen */
   outline: 2px solid var(--gn-focus, #f3c262) !important;
   outline-offset: 2px;
 }
