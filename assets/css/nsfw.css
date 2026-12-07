@@ -186,3 +186,10 @@
 .nl-grid :focus-visible, .ns-tabs :focus-visible { outline: 2px solid var(--accent-cyan); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .nl-grid * { transition: none !important; animation: none !important; } }
 @media (prefers-contrast: more) { .nl-chip, .nl-badge, .nl-fav { border-width: 2px; } .nl-ph { color: var(--text-main); } }
+/* X über Nitter (Grauzone, nur Besitzerin): Instanzen + Status */
+.ns-nitter { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-color, rgba(255,255,255,.12)); }
+.ns-nitter h3.field { font-size: 0.9rem; margin: 0 0 6px; }
+.ns-tablewrap { overflow-x: auto; margin-top: 10px; }
+.ns-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+.ns-table th, .ns-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border-color, rgba(255,255,255,.12)); white-space: nowrap; }
+.ns-table th { color: var(--text-muted); font-weight: 600; }

@@ -609,7 +609,9 @@
         $('#xList').addEventListener('change', e => { if (e.target.dataset.xmedia !== undefined) xAcc[+e.target.dataset.xmedia].media_only = e.target.checked; });
         $('#xList').addEventListener('click', e => { const b = e.target.closest('[data-xdel]'); if (b) { xAcc.splice(+b.dataset.xdel, 1); xRender(); } });
         $('#xSave').addEventListener('click', () => {
-            api('x_save', { accounts: JSON.stringify(xAcc), block: $('#xBlock').value, tags: xTags.join(' '), lang: $('#xLang').value }).then(r => {
+            const xd = { accounts: JSON.stringify(xAcc), block: $('#xBlock').value, tags: xTags.join(' '), lang: $('#xLang').value };
+            if ($('#xFirst')) xd.first = $('#xFirst').value;   // Nitter-Reihenfolge – nur die Besitzerin sieht das Feld
+            api('x_save', xd).then(r => {
                 XS.accounts = r.x.accounts; XS.block = r.x.block; XS.tags = r.x.tags; XS.lang = r.x.lang;
                 xAcc = XS.accounts.map(a => Object.assign({}, a)); xTags = XS.tags.slice();
                 xRender(); xTagsRender(); provChanged(); toast(r.msg);

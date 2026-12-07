@@ -52,7 +52,7 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
             case 'x_save':   // 9.8: X-Konten, Hashtags, Sprache + Sperrwörter (je Konto; CSRF + Recht: guard_post oben; nur wenn die Quelle an ist)
                 require_once __DIR__ . '/nsfwx.php';
                 $out = ['msg' => 'X-Einstellungen gespeichert.', 'x' => nsfw_x_cfg_save($uid, (string)($in['accounts'] ?? ''), (string)($in['block'] ?? ''),
-                    isset($in['tags']) ? (string)$in['tags'] : null, isset($in['lang']) ? (string)$in['lang'] : null)];
+                    isset($in['tags']) ? (string)$in['tags'] : null, isset($in['lang']) ? (string)$in['lang'] : null, isset($in['first']) ? (string)$in['first'] : null)];
                 break;
             case 'redgifs_play':   // 9.8: RedGIFs-Medien (auch für RedGIFs-Links in Reddit-Beiträgen) – der Browser lädt direkt von RedGIFs
                 if (!nsfw_provider_on('redgifs')) throw new NsfwError('RedGIFs ist für dich gerade nicht freigegeben – „Auf RedGIFs öffnen“ geht immer.');
@@ -333,6 +333,25 @@ function medien_nsfw_page(array $G, string $switch): void {
                 <select id="xLang"><?php foreach (NSFW_X_LANGS as $k => $l): ?><option value="<?php echo e($k); ?>"<?php echo $k === $xsrc['lang'] ? ' selected' : ''; ?>><?php echo e($l); ?></option><?php endforeach; ?></select>
                 <label class="field" for="xBlock">X-Sperrwörter (eine Zeile oder Komma je Eintrag) – gelten für Text und Kontoname</label>
                 <textarea id="xBlock" rows="3" placeholder="z. B. werbung"><?php echo e(implode("\n", $xsrc['block'])); ?></textarea>
+<?php if (!empty($xsrc['nitter'])): $nt = $xsrc['nitter']; ?>
+                <div class="ns-nitter" id="xNitter" aria-labelledby="xNitterTitle">
+                    <h3 class="field" id="xNitterTitle">🕳 X über Nitter (Grauzone) · nur für dich</h3>
+                    <p class="ns-diaghint" role="note"><?php echo e($nt['notice']); ?></p>
+                    <?php if (!$nt['ready']): ?><p class="ns-diaghint"><?php echo e($nt['setup']); ?></p><?php endif; ?>
+                    <label class="field" for="xFirst">Welche Quelle zuerst? (fällt sie aus, kommt die andere)</label>
+                    <select id="xFirst"><?php foreach ($nt['firsts'] as $k => $l): ?><option value="<?php echo e($k); ?>"<?php echo $k === $nt['first'] ? ' selected' : ''; ?>><?php echo e($l); ?></option><?php endforeach; ?></select>
+                    <?php if ($nt['instances']): ?>
+                    <div class="ns-tablewrap"><table class="ns-table" aria-label="Nitter-Instanzen und Status">
+                        <thead><tr><th scope="col">Instanz</th><th scope="col">Zustand</th><th scope="col">Letzter Erfolg</th><th scope="col">Letzter Fehler</th></tr></thead>
+                        <tbody><?php foreach ($nt['instances'] as $i): ?><tr><td><?php echo e($i['host']); ?></td>
+                            <td><?php echo e(['ok' => '✔ ok', 'fehler' => '✖ Fehler', 'zurueckgestellt' => '⏸ zurückgestellt', 'unbekannt' => '– noch nicht gefragt'][$i['state']] ?? '–'); ?><?php echo $i['retry_after'] ? ' (noch ' . (int)ceil($i['retry_after'] / 60) . ' min)' : ''; ?></td>
+                            <td><?php echo e($i['last_ok'] !== '' ? substr($i['last_ok'], 0, 16) : '–'); ?></td>
+                            <td><?php echo e($i['last_fail'] !== '' ? substr($i['last_fail'], 0, 16) . ($i['error'] !== '' ? ' · ' . $i['error'] : '') : '–'); ?></td></tr><?php endforeach; ?></tbody>
+                    </table></div>
+                    <p class="ns-small">Instanzen ändern: „ghostnode socialapi nitter instanzen a.example,b.example“ · Status: „ghostnode socialapi nitter status“. Zeiten in UTC.</p>
+                    <?php else: ?><p class="ns-small">Noch keine Instanzen eingetragen.</p><?php endif; ?>
+                </div>
+<?php endif; ?>
                 <button type="button" class="btn btn-gold" id="xSave" style="margin-top: 12px;">X speichern</button>
             </div>
 <?php endif; ?>

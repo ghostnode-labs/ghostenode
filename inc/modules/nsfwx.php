@@ -13,6 +13,15 @@
  * optional eine Sprache. Nur, wenn der Dienst „x“ als eingerichtet meldet und seine Freigabe die Person zulässt (Besitzerin: besitzerin|alle;
  * andere: alle + 18+-Tor). Hashtags auf einer Sperrliste werden vor jedem Abruf verworfen (kostet nichts). „alle gemischt“ mischt Konten
  * (FxTwitter) und eine ODER-Abfrage über alle Hashtags (X-API) nach Zeit, Cursor je Quelle. Das Tagesbudget sieht nur die Besitzerin.
+ *
+ * Nitter (2026-12-07, Auftrag der Besitzerin – GRAUZONE, NUR FÜR SIE): Konten und Hashtags zusätzlich über Nitter-RSS fremder Instanzen
+ * (Anbieter „nitter“ im Dienst, server/socialapi/lib/providers/nitter.js; docs/social-api.md 3.2b). Inoffiziell, X-Nutzungsbedingungen
+ * berührt, unzuverlässig. Nur wenn ALLES gilt: Besitzerin (Superuser-Sitzung) mit ihrem Schlüssel, kein Not-Aus, Dienst meldet „nitter“ an
+ * (Instanzen gesetzt, Freigabe besitzerin) UND 18+-Abruf (NSFW-Modus mit Inhalt ≠ „sicher“): RSS kennzeichnet sensible Inhalte nicht – im
+ * SFW-Modus der Medien-Seite (Bewertung „general“) und bei „sicher“ wird Nitter nie gefragt (fehlende Angabe → verwerfen). Nie für andere
+ * Konten, nie Bot/Discord/API (der Dienst nimmt dafür nur den Besitzerin-Schlüssel der Webseite an). Reihenfolge wählt die Besitzerin
+ * („first“: nitter = Nitter zuerst – Vorgabe, greift nur mit Instanzen –, api = bisherige Wege zuerst); fällt die erste Quelle aus, kommt die
+ * zweite. Cursor-Schlüssel mit „!“ davor gehören zu Nitter.
  */
 require_once __DIR__ . '/nsfwsocial.php';
 
@@ -22,6 +31,10 @@ const NSFW_X_SETUP = 'X kommt über die GhostNode Social API (FxTwitter – Grau
 const NSFW_X_TAGS_MAX = 10;
 const NSFW_X_QUERY_MAX = 480;   // Länge der ODER-Abfrage (X erlaubt 512; Rest für has:media -is:retweet lang:xx)
 const NSFW_X_LANGS = ['' => 'alle Sprachen', 'de' => 'Deutsch', 'en' => 'Englisch', 'ja' => 'Japanisch', 'fr' => 'Französisch', 'es' => 'Spanisch'];
+const NSFW_X_NITTER_QUERY_MAX = 190;   // Nitter erlaubt in der Suche höchstens 200 Zeichen (Rest für „ lang:xx“)
+const NSFW_X_NITTER_NOTICE = 'X über Nitter: Grauzone – nur für dich. Inoffiziell über fremde Nitter-Instanzen (berührt die X-Nutzungsbedingungen); unzuverlässig – Instanzen kommen und gehen. Nur im NSFW-Modus: RSS kennzeichnet sensible Inhalte nicht.';
+const NSFW_X_NITTER_SETUP = 'Nitter: auf dem Server als root „ghostnode socialapi nitter instanzen a.example,b.example“ und „ghostnode socialapi nitter besitzerin“.';
+const NSFW_X_FIRST = ['nitter' => 'Nitter (Grauzone) zuerst – nur wenn Instanzen gesetzt', 'api' => 'Bisherige Wege zuerst (Konten: FxTwitter, Hashtags: offizielle X-API)'];
 const NSFW_X_TAGS_SETUP = 'Hashtags brauchen die offizielle X-API (X-API-Token nötig, kostenpflichtig, Budget einstellbar). Auf dem Server als root: „ghostnode socialapi zugang“ (X-Bearer-Token und Tagesbudget) und „ghostnode socialapi x besitzerin“ (für alle: „… x alle“).';
 
 function nsfw_x_name(string $s): string {
@@ -62,11 +75,12 @@ function nsfw_x_cfg(int $uid): array {
     $block = array_values(array_filter(array_map(fn($w) => nsfw_norm_tag((string)$w), (array)($c['block'] ?? [])), 'strlen'));
     $tags = array_slice(array_values(array_unique(array_filter(array_map(fn($t) => nsfw_x_tag((string)$t), (array)($c['tags'] ?? [])), 'strlen'))), 0, NSFW_X_TAGS_MAX);
     $lang = is_string($c['lang'] ?? null) && isset(NSFW_X_LANGS[$c['lang']]) ? $c['lang'] : '';
-    return ['accounts' => array_slice(array_values($acc), 0, NSFW_X_MAX), 'block' => array_slice($block, 0, 200), 'tags' => $tags, 'lang' => $lang];
+    $first = is_string($c['first'] ?? null) && isset(NSFW_X_FIRST[$c['first']]) ? $c['first'] : 'nitter';
+    return ['accounts' => array_slice(array_values($acc), 0, NSFW_X_MAX), 'block' => array_slice($block, 0, 200), 'tags' => $tags, 'lang' => $lang, 'first' => $first];
 }
 
 /** Liste speichern (CSRF/Recht prüft nsfw.php vorher). Ungültige Namen/Hashtags ⇒ nichts gespeichert. $tags/$lang null = unverändert. */
-function nsfw_x_cfg_save(int $uid, string $json, string $block, ?string $tags = null, ?string $lang = null): array {
+function nsfw_x_cfg_save(int $uid, string $json, string $block, ?string $tags = null, ?string $lang = null, ?string $first = null): array {
     if (!nsfw_social_on('x')) throw new NsfwError('Unbekannte Bilder-Quelle.');
     $in = json_decode($json, true);
     if (!is_array($in)) throw new NsfwError('Ungültige Konten-Liste.');
@@ -94,7 +108,13 @@ function nsfw_x_cfg_save(int $uid, string $json, string $block, ?string $tags = 
     }
     $lg = $lang === null ? $old['lang'] : (isset(NSFW_X_LANGS[$lang]) ? $lang : '');
     if ($lang !== null && !isset(NSFW_X_LANGS[$lang])) throw new NsfwError('Ungültige Sprache.');
-    set_setting('nsfw_x_' . $uid, json_encode(['accounts' => array_values($acc), 'block' => $words, 'tags' => $tl, 'lang' => $lg], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    $fi = $old['first'];
+    if ($first !== null) {   // Reihenfolge der Quellen: nur die Besitzerin (Nitter gibt es nur für sie)
+        if (!nsfw_social_owner()) throw new NsfwError('Nur die Besitzerin wählt die Reihenfolge der X-Quellen.');
+        if (!isset(NSFW_X_FIRST[$first])) throw new NsfwError('Ungültige Reihenfolge.');
+        $fi = $first;
+    }
+    set_setting('nsfw_x_' . $uid, json_encode(['accounts' => array_values($acc), 'block' => $words, 'tags' => $tl, 'lang' => $lg, 'first' => $fi], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     audit('NSFW-Galerie: X-Konten gespeichert', count($acc) . ' Konten, ' . count($tl) . ' Hashtags, ' . count($words) . ' Sperrwörter');
     return nsfw_x_cfg($uid);
 }
@@ -136,8 +156,11 @@ function nsfw_x_cursor_unpack(string $s): array {
     $out = [];
     foreach (is_array($j) ? $j : [] as $k => $v) {
         $k = (string)$k;
+        $n = $k !== '' && $k[0] === '!' ? '!' : '';   // „!“ = Cursor von Nitter
+        $k = substr($k, strlen($n));
+        if ($k === '') continue;
         $ok = $k === '#' || ($k[0] === '#' ? nsfw_x_tag(substr($k, 1)) === substr($k, 1) : nsfw_x_name($k) !== '');
-        if ($ok && is_string($v) && preg_match('/^[A-Za-z0-9_=-]{1,200}$/', $v)) $out[$k[0] === '#' ? $k : strtolower($k)] = $v;
+        if ($ok && is_string($v) && preg_match('/^[A-Za-z0-9_=-]{1,200}$/', $v)) $out[$n . ($k[0] === '#' ? $k : strtolower($k))] = $v;
     }
     return $out;
 }
@@ -163,13 +186,42 @@ function nsfw_x_budget(): ?array {
     return is_array($b) && isset($b['used'], $b['limit']) ? ['used' => max(0, (int)$b['used']), 'limit' => max(0, (int)$b['limit'])] : null;
 }
 
+/**
+ * Nitter (Grauzone) für diese Anfrage? NUR Besitzerin mit ihrem Schlüssel, kein Not-Aus, Dienst meldet „nitter“ mit Freigabe besitzerin
+ * (also Instanzen gesetzt) – und nur für 18+-Abrufe ($adult): im SFW-Modus und bei „sicher“ nie (RSS hat kein Sensibel-Kennzeichen).
+ */
+function nsfw_x_nitter_ready(): bool {
+    if (!nsfw_social_owner() || nsfw_social_panic() || !sa_ready() || sa_cfg()['owner'] === '') return false;
+    return nsfw_social_sa_access('nitter') === 'besitzerin';
+}
+function nsfw_x_nitter_on(bool $adult): bool { return $adult && nsfw_x_nitter_ready(); }
+/** Abruf über Nitter: immer mit 18+ und dem Besitzerin-Schlüssel (sa_call prüft die Superuser-Sitzung selbst noch einmal) */
+function nsfw_x_nitter_call(string $path, array $query): array {
+    if (!nsfw_x_nitter_on(true)) return [403, ['ok' => false, 'error' => ['code' => 'forbidden']]];
+    return sa_call($path, $query + ['adult' => 1], ['owner' => true, 'timeout' => 25]);
+}
+/** Instanzen + Status aus dem Dienst (nur Rechnernamen, Zustand, Zeiten, Fehlercode) – nur für die Besitzerin, sonst [] */
+function nsfw_x_nitter_status(): array {
+    if (!nsfw_social_owner()) return [];
+    $pr = nsfw_social_rows()['nitter'] ?? null;
+    $out = [];
+    foreach (is_array($pr) ? array_slice((array)($pr['instances'] ?? []), 0, 10) : [] as $i) {
+        if (!is_array($i) || !is_string($i['host'] ?? null) || !preg_match('/^[a-z0-9.-]{4,253}$/', $i['host'])) continue;
+        $t = fn($k) => is_string($i[$k] ?? null) && preg_match('/^[0-9T:.\-Z]{0,30}$/', $i[$k]) ? $i[$k] : '';
+        $out[] = ['host' => $i['host'], 'state' => in_array($i['state'] ?? '', ['ok', 'fehler', 'zurueckgestellt', 'unbekannt'], true) ? $i['state'] : 'unbekannt',
+                  'last_ok' => $t('last_ok'), 'last_fail' => $t('last_fail'), 'error' => preg_replace('/[^a-z0-9_]/', '', (string)($i['error'] ?? '')),
+                  'retry_after' => max(0, min(86400, (int)($i['retry_after'] ?? 0)))];
+    }
+    return $out;
+}
+
 /** Hashtags für eine Abfrage: Sperrlisten raus (vor jedem Abruf – kostet nichts), dann so viele, wie in eine Abfrage passen → [tags, notes] */
-function nsfw_x_tags_fit(array $tags, array $block): array {
+function nsfw_x_tags_fit(array $tags, array $block, int $max = NSFW_X_QUERY_MAX): array {
     $ok = []; $notes = []; $len = 0;
     foreach ($tags as $t) {
         if (nsfw_x_tag_blocked($t, $block)) { $notes[] = '#' . $t . ' steht auf einer Sperrliste – übersprungen.'; continue; }
         $add = intdiv(strlen((string)mb_convert_encoding('#' . $t, 'UTF-16LE', 'UTF-8')), 2) + ($ok ? 4 : 0) + (count($ok) === 1 ? 2 : 0);   // Länge wie bei X (UTF-16), „ OR “ und Klammern
-        if ($len + $add > NSFW_X_QUERY_MAX) { $notes[] = '#' . $t . ' passt nicht mehr in eine Abfrage – übersprungen.'; continue; }
+        if ($len + $add > $max) { $notes[] = '#' . $t . ' passt nicht mehr in eine Abfrage – übersprungen.'; continue; }
         $ok[] = $t; $len += $add;
     }
     return [$ok, $notes];
@@ -182,76 +234,101 @@ function nsfw_x_search(array $P, string $q, string $rating, int $page, int $limi
     if (nsfw_social_panic()) return $none;
     $cfg = nsfw_x_cfg($uid ?? nsfw_uid());
     $owner = nsfw_social_owner();
+    $adult = $rating !== 'safe';
+    $nit = nsfw_x_nitter_on($adult && $rating !== 'general');   // Nitter (Grauzone): nur Besitzerin, nur NSFW-Modus mit 18+-Abruf („general“ = SFW-Modus der Medien-Seite)
+    $nFirst = $nit && $cfg['first'] === 'nitter';
+    $fxOk = nsfw_x_acc_on() && nsfw_social_ready('x');      // Konten über FxTwitter
+    $apiOk = nsfw_x_tags_on();                             // Hashtags über die offizielle X-API
+    $nitHint = $owner && !$nit && nsfw_x_nitter_ready() ? ' (Nitter gibt es nur im NSFW-Inhalt – RSS kennzeichnet nichts.)' : '';
     $q = trim($q);
-    $acc = []; $tags = []; $tagKey = ''; $notes = [];
+    $acc = []; $tags = []; $ntags = []; $tagKey = ''; $notes = [];
     if ($q !== '' && $q[0] === '#') {   // ein Hashtag aus der eigenen Liste
         $t = nsfw_x_tag($q);
         if ($t === '') throw new NsfwError('Ungültiger Hashtag.');
         if (!in_array($t, $cfg['tags'], true)) throw new NsfwError('#' . $t . ' steht nicht in deiner Liste – unter ⚙ Einstellungen → X hinzufügen.');
         if (nsfw_x_tag_blocked($t, $cfg['block'])) throw new NsfwError('#' . $t . ' steht auf einer Sperrliste.');
-        if (!nsfw_x_tags_on()) throw new NsfwError($owner ? NSFW_X_TAGS_SETUP : 'Hashtags bei X sind gerade nicht freigegeben.');
-        $tags = [$t]; $tagKey = '#' . $t;
+        if (!$apiOk && !$nit) throw new NsfwError(($owner ? NSFW_X_TAGS_SETUP : 'Hashtags bei X sind gerade nicht freigegeben.') . $nitHint);
+        $tags = $apiOk ? [$t] : []; $ntags = $nit ? [$t] : []; $tagKey = '#' . $t;
     } elseif ($q !== '') {              // ein Konto aus der eigenen Liste
         $n = nsfw_x_name($q);
         if ($n === '') throw new NsfwError('Ungültiger X-Name.');
         $acc = array_values(array_filter($cfg['accounts'], fn($a) => strcasecmp($a['name'], $n) === 0));
         if (!$acc) throw new NsfwError('@' . $n . ' steht nicht in deiner Liste – unter ⚙ Einstellungen → X hinzufügen.');
-        if (!nsfw_x_acc_on()) throw new NsfwError('X-Konten sind gerade nur für die Besitzerin freigegeben – Hashtags gehen weiter.');
-        if (!nsfw_social_ready('x')) throw new NsfwError($owner ? NSFW_X_SETUP : 'X ist gerade nicht erreichbar.');
-    } else {                            // alle gemischt: Konten (FxTwitter) + alle Hashtags in einer Abfrage (X-API)
+        if (!nsfw_x_acc_on() && !$nit) throw new NsfwError('X-Konten sind gerade nur für die Besitzerin freigegeben – Hashtags gehen weiter.');
+        if (!$fxOk && !$nit) throw new NsfwError(($owner ? NSFW_X_SETUP : 'X ist gerade nicht erreichbar.') . $nitHint);
+    } else {                            // alle gemischt: Konten (FxTwitter/Nitter) + alle Hashtags in einer Abfrage (X-API/Nitter)
         if (!$cfg['accounts'] && !$cfg['tags']) throw new NsfwError('Noch keine X-Konten oder Hashtags – unter ⚙ Einstellungen → X hinzufügen.');
-        if ($cfg['accounts'] && nsfw_x_acc_on()) {
-            if (nsfw_social_ready('x')) $acc = array_slice($cfg['accounts'], 0, NSFW_X_MIX);
+        if ($cfg['accounts'] && (nsfw_x_acc_on() || $nit)) {
+            if ($fxOk || $nit) $acc = array_slice($cfg['accounts'], 0, NSFW_X_MIX);
             elseif ($page === 1) $notes[] = 'Konten: ' . ($owner ? NSFW_X_SETUP : 'X ist gerade nicht erreichbar.');
         }
         if ($cfg['tags']) {
-            if (nsfw_x_tags_on()) { [$tags, $skip] = nsfw_x_tags_fit($cfg['tags'], $cfg['block']); if ($page === 1) $notes = array_merge($notes, $skip); $tagKey = '#'; }
-            elseif ($page === 1) $notes[] = 'Hashtags: ' . ($owner ? NSFW_X_TAGS_SETUP : 'bei X gerade nicht freigegeben.');
+            if ($apiOk || $nit) {
+                [$tags, $skip] = nsfw_x_tags_fit($cfg['tags'], $cfg['block']);
+                [$ntags, $nskip] = $nit ? nsfw_x_tags_fit($cfg['tags'], $cfg['block'], NSFW_X_NITTER_QUERY_MAX) : [[], []];
+                if (!$apiOk) $tags = [];
+                if ($page === 1) $notes = array_merge($notes, $nFirst || !$apiOk ? $nskip : $skip);
+                $tagKey = '#';
+            } elseif ($page === 1) $notes[] = 'Hashtags: ' . ($owner ? NSFW_X_TAGS_SETUP : 'bei X gerade nicht freigegeben.');
         }
-        if (!$acc && !$tags) {
+        if (!$acc && !$tags && !$ntags) {
             if ($cfg['accounts'] && !nsfw_x_acc_on() && !$cfg['tags']) throw new NsfwError('X-Konten sind gerade nur für die Besitzerin freigegeben.');
             if ($page > 1) return $none;
             throw new NsfwError(implode(' · ', array_slice($notes, 0, 3)) ?: 'X ist gerade nicht erreichbar.');
         }
     }
-    $adult = $rating !== 'safe';
     $prev = $page > 1 ? nsfw_x_cursor_unpack($cursor) : [];
     if ($page > 1 && !$prev) return $none;
-    $all = []; $next = []; $errors = []; $hidden = 0; $calls = 0;
-    $take = function (array $items) use (&$all, &$hidden, $P, $cfg, $adult, $rating) {
+    $all = []; $next = []; $errors = []; $hidden = 0; $units = 0;
+    $take = function (array $items) use (&$all, &$hidden, $P, $cfg, $adult, $rating, $nit) {
         foreach ($items as $it) {
             if (!is_array($it)) continue;
             if (!$adult && !empty($it['nsfw'])) continue;   // doppelt gesichert (der Dienst filtert ohne adult=1 selbst)
+            if (!$nit && is_array($it['platform'] ?? null) && ($it['platform']['via'] ?? '') === 'nitter') continue;   // Nitter-Beiträge nie außerhalb des NSFW-Abrufs der Besitzerin
             $p = nsfw_x_post($it, $P, $cfg['block'], $blocked);
             if ($p === null) { if ($blocked) $hidden++; continue; }
             if (!nsfw_allowed($p, $rating)) { $hidden++; continue; }
             $all[$p['key']] = $p;
         }
     };
-    foreach ($acc as $a) {
-        $key = strtolower($a['name']);
-        if ($page > 1 && !isset($prev[$key])) continue;   // dieses Konto ist schon zu Ende
-        $qs = ['type' => $a['media_only'] ? 'media' : 'statuses', 'limit' => 40] + ($page > 1 ? ['cursor' => $prev[$key]] : []);
-        $calls++;
-        [$code, $j] = nsfw_social_call('x', '/v1/fxtwitter/feed/' . rawurlencode($a['name']), $qs, $adult);
-        if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) { $errors[] = '@' . $a['name'] . ': ' . nsfw_social_err('X', $code, $j, NSFW_X_SETUP); continue; }
-        $c = (string)($j['cursor'] ?? '');
-        if ($c !== '' && preg_match('/^[A-Za-z0-9_=-]{1,200}$/', $c) && ($j['items'] ?? []) !== []) $next[$key] = $c;
-        $take($j['items']);
-    }
-    if ($tags && !($page > 1 && !isset($prev[$tagKey]))) {   // Hashtags: eine Abfrage (X-API, kostet – Budget im Dienst)
-        $qs = ['type' => 'hashtags', 'q' => implode(' ', $tags), 'limit' => 25] + ($cfg['lang'] !== '' ? ['source' => $cfg['lang']] : []) + ($page > 1 ? ['cursor' => $prev[$tagKey]] : []);
-        $calls++;
-        [$code, $j] = nsfw_social_call('x', '/v1/x/search', $qs, $adult);
-        $label = $tagKey === '#' ? 'Hashtags' : $tagKey;
-        if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) $errors[] = $label . ': ' . nsfw_social_err('X', $code, $j, NSFW_X_TAGS_SETUP);
-        else {
-            $c = (string)($j['cursor'] ?? '');
-            if ($c !== '' && preg_match('/^[A-Za-z0-9_=-]{1,200}$/', $c) && ($j['items'] ?? []) !== []) $next[$tagKey] = $c;
-            $take($j['items']);
+    /**
+     * Eine Einheit (ein Konto bzw. die Hashtag-Abfrage) aus den Kandidaten in Reihenfolge: Seite 1 → erste, die antwortet; weitere Seiten →
+     * nur die Quelle, deren Cursor vorliegt („!“ = Nitter). $cands: [[nitter?, Bezeichnung, fn(?cursor) → [code, json], Einrichtungs-Hinweis]]
+     */
+    $unit = function (string $key, string $label, array $cands) use (&$units, &$errors, &$next, $prev, $page, $take) {
+        $cur = null;
+        if ($page > 1) {
+            $pick = [];
+            foreach ($cands as $c) { $k = ($c[0] ? '!' : '') . $key; if (isset($prev[$k])) { $pick = [$c]; $cur = $prev[$k]; break; } }
+            if (!$pick) return;   // diese Einheit ist schon zu Ende
+            $cands = $pick;
         }
+        if (!$cands) return;
+        $units++;
+        $errs = [];
+        foreach ($cands as [$isN, $src, $fn, $setup]) {
+            [$code, $j] = $fn($cur);
+            if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) { $errs[] = nsfw_social_err($src, $code, $j, $setup); continue; }
+            $c = (string)($j['cursor'] ?? '');
+            if ($c !== '' && preg_match('/^[A-Za-z0-9_=-]{1,200}$/', $c) && ($j['items'] ?? []) !== []) $next[($isN ? '!' : '') . $key] = $c;
+            $take($j['items']);
+            return;
+        }
+        $errors[] = $label . ': ' . implode(' / ', $errs);
+    };
+    $ord = fn(?array $official, ?array $nitter) => array_values(array_filter($nFirst ? [$nitter, $official] : [$official, $nitter]));
+    foreach ($acc as $a) {
+        $key = strtolower($a['name']); $type = $a['media_only'] ? 'media' : 'statuses';
+        $fx = $fxOk ? [false, 'X', fn(?string $cur) => nsfw_social_call('x', '/v1/fxtwitter/feed/' . rawurlencode($a['name']), ['type' => $type, 'limit' => 40] + ($cur !== null ? ['cursor' => $cur] : []), $adult), NSFW_X_SETUP] : null;
+        $nt = $nit ? [true, 'X (Nitter)', fn(?string $cur) => nsfw_x_nitter_call('/v1/nitter/feed/' . rawurlencode($a['name']), ['type' => $type] + ($cur !== null ? ['cursor' => $cur] : [])), NSFW_X_NITTER_SETUP] : null;
+        $unit($key, '@' . $a['name'], $ord($fx, $nt));
     }
-    if ($errors && !$all && count($errors) === $calls) throw new NsfwError($calls === 1 ? substr($errors[0], strpos($errors[0], ': ') + 2) : implode(' · ', array_slice($errors, 0, 3)));
+    if ($tags || $ntags) {   // Hashtags: eine Abfrage (X-API kostet – Budget im Dienst; Nitter: Grauzone)
+        $api = $tags ? [false, 'X', fn(?string $cur) => nsfw_social_call('x', '/v1/x/search', ['type' => 'hashtags', 'q' => implode(' ', $tags), 'limit' => 25] + ($cfg['lang'] !== '' ? ['source' => $cfg['lang']] : []) + ($cur !== null ? ['cursor' => $cur] : []), $adult), NSFW_X_TAGS_SETUP] : null;
+        $nt = $ntags ? [true, 'X (Nitter)', fn(?string $cur) => nsfw_x_nitter_call('/v1/nitter/search', ['type' => 'hashtags', 'q' => implode(' ', $ntags)] + ($cfg['lang'] !== '' ? ['source' => $cfg['lang']] : []) + ($cur !== null ? ['cursor' => $cur] : [])), NSFW_X_NITTER_SETUP] : null;
+        $unit($tagKey, $tagKey === '#' ? 'Hashtags' : $tagKey, $ord($api, $nt));
+    }
+    if ($errors && !$all && count($errors) === $units) throw new NsfwError($units === 1 ? substr($errors[0], strpos($errors[0], ': ') + 2) : implode(' · ', array_slice($errors, 0, 3)));
     $all = array_values($all);
     usort($all, fn($a, $b) => strcmp((string)$b['created'], (string)$a['created']));
     return ['posts' => $all, 'more' => $next !== [], 'hidden' => $hidden, 'notes' => $page === 1 ? array_merge($notes, $errors) : [], 'cursor' => nsfw_x_cursor_pack($next)];
@@ -266,5 +343,11 @@ function nsfw_x_view(int $uid): array {
             'acc_on' => nsfw_x_acc_on(), 'tags' => $c['tags'], 'lang' => $c['lang'], 'langs' => NSFW_X_LANGS, 'tags_on' => $tagsOn,
             'tags_hint' => $tagsOn ? '' : ($owner ? NSFW_X_TAGS_SETUP : 'Hashtags bei X sind gerade nicht freigegeben.')];
     if ($owner) $out['budget'] = nsfw_x_budget();
+    if ($owner && is_array(nsfw_social_rows()['nitter'] ?? null) && !nsfw_social_panic()) {   // Nitter (Grauzone): nur die Besitzerin sieht es überhaupt
+        $ready = nsfw_x_nitter_ready();
+        $out['nitter'] = ['ready' => $ready, 'notice' => NSFW_X_NITTER_NOTICE, 'setup' => NSFW_X_NITTER_SETUP, 'first' => $c['first'], 'firsts' => NSFW_X_FIRST,
+                          'instances' => nsfw_x_nitter_status()];
+        if ($ready) { $out['tags_on'] = true; $out['tags_hint'] = ''; }   // Hashtags gehen dann auch ohne X-API (im NSFW-Inhalt)
+    }
     return $out;
 }
