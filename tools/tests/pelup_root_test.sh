@@ -35,6 +35,25 @@ pel_up_if_stuck; grep -q '^WARN Panel bleibt im Wartungsmodus' "$OUT"; t $(( $? 
 # ohne vendor/: nicht einschalten
 UP_OK=1; rm -f "$PEL_DIR/vendor/autoload.php"; : > "$OUT"; : > "$T/act.log"
 pel_up_if_stuck; t $(( $(wc -c < "$T/act.log") == 0 )) "ohne vendor/autoload.php: nicht einschalten"
+
+# ---- Social API: Rechte-Reparatur des Code-Ordners (sa_code_perms) – Elternordner im Besitz eines anderen Benutzers
+eval "$(root_func sa_code_perms)"
+declare -F sa_code_perms >/dev/null; t $(( $? == 0 )) "sa_code_perms gefunden"
+SA_DIR=$T/opt/ghostnode/socialapi; SA_USER=gn-social; mkdir -p "$SA_DIR"; : > "$SA_DIR/app.js"
+OWN_DIR=$T/opt/ghostnode
+stat() { case "$*" in *"%u"*"$OWN_DIR") [ -e "$T/fixed" ] && echo 0 || echo 1001 ;; *"%U:%G"*) echo "ghostnode:ghostnode" ;; *"%u"*) echo 0 ;; *) command stat "$@" ;; esac; }
+chown() { echo "chown $*" >> "$T/perm.log"; [ "$2" = "$OWN_DIR" ] && : > "$T/fixed"; return 0; }
+chmod() { echo "chmod $*" >> "$T/perm.log"; return 0; }
+id() { return 0; }
+runuser() { shift 3; [ -e "$T/fixed" ]; }
+: > "$OUT"; : > "$T/perm.log"; sa_code_perms; rc=$?
+grep -q "^chown root:root $OWN_DIR$" "$T/perm.log"; t $(( $? == 0 )) "fremder Elternordner wird wieder root:root"
+grep -q "^WARN Sicherheit: $OWN_DIR gehörte ghostnode:ghostnode" "$OUT"; t $(( $? == 0 )) "Warnung nennt Ordner und alten Besitzer"
+grep -q "^chmod go-w,o+x $OWN_DIR$" "$T/perm.log"; t $(( $? == 0 )) "Elternordner: nur durchgängig, nie beschreibbar für andere"
+! grep -q "chmod .*777\|chmod .*o+w\|chmod .*a+w" "$T/perm.log"; t $(( $? == 0 )) "nie Schreibrechte für andere"
+t $(( rc == 0 )) "danach kann der Dienst-Benutzer app.js lesen"
+unset -f stat chown chmod id runuser
+
 # Befehl + Hilfe vorhanden
 grep -q 'wartung|maintenance)' "$(root_src_file)"; t $(( $? == 0 )) "Befehl „pelican wartung“ vorhanden"
 echo "pelup_root_test: $PASS ok, $FAILN Fehler"; [ "$FAILN" = 0 ]

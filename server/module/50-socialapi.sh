@@ -43,7 +43,15 @@ sa_code_perms() {   # Dienst-Benutzer muss den Code-Ordner betreten können (son
     [ -d "$SA_DIR" ] || return 0
     chown -R root:root "$SA_DIR" 2>/dev/null || true; chmod -R u=rwX,go=rX "$SA_DIR" 2>/dev/null || true
     # jeden Ordner auf dem Weg (/opt, /opt/ghostnode, …) durchgängig machen – auch wenn er nicht root gehört; nur „x“ für andere, nichts sonst
-    for d in $(printf '%s' "$SA_DIR" | tr '/' ' '); do p="$p/$d"; [ -d "$p" ] && chmod o+x "$p" 2>/dev/null || true; done
+    # Ordner auf dem Weg (/opt, /opt/ghostnode, …) müssen root gehören und für andere durchgängig sein: wem ein Elternordner gehört, der kann
+    # den Code darunter austauschen (z. B. /opt/ghostnode im Besitz des Web-Benutzers – Sicherheitslücke und Grund für „CHDIR: Permission denied“)
+    for d in $(printf '%s' "$SA_DIR" | tr '/' ' '); do p="$p/$d"; [ -d "$p" ] || continue
+        if [ "$p" != "$SA_DIR" ] && [ "$(stat -c %u "$p" 2>/dev/null)" != 0 ]; then
+            warn "Sicherheit: $p gehörte $(stat -c %U:%G "$p" 2>/dev/null) – jetzt root:root (sonst könnte dieser Benutzer den Dienst-Code darunter austauschen)"
+            chown root:root "$p" 2>/dev/null || true
+        fi
+        chmod go-w,o+x "$p" 2>/dev/null || true
+    done
     id "$SA_USER" >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 || return 0
     runuser -u "$SA_USER" -- test -r "$SA_DIR/app.js" 2>/dev/null && return 0
     # immer noch gesperrt (z. B. ACL-Maske): ACL für genau diesen Dienst-Benutzer, nur „x“ auf dem Weg und „rX“ im Code
