@@ -839,7 +839,7 @@ docs_sup_fail() {   # docs_sup_fail MELDUNG [auto] → Fehler merken (letzte gü
     return 1
 }
 docs_sup_sync() {   # docs_sup_sync [auto|full] → 0 abgeglichen/nichts zu tun, 1 Fehler (CryptPad unverändert, letzte gültige Liste bleibt)
-    local mode=${1:-full} tmp exp now nl added=0 ch=0 f
+    local mode=${1:-full} tmp exp now nl added=0 ch=0 f stopped=0
     docs_installed || return 0
     docs_load
     if ! docs_sup_web_ok; then [ "$mode" = auto ] || warn "Supporter-Speicher: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
@@ -854,6 +854,15 @@ docs_sup_sync() {   # docs_sup_sync [auto|full] → 0 abgeglichen/nichts zu tun,
     docs_qpy get "@$tmp/diff" lines > "$tmp/lines" || { rm -rf "$tmp"; docs_sup_fail "Regeln von CryptPad nicht lesbar" "$mode"; return 1; }
     nl=$(python3 -I -c 'import sys, json; print(len(json.load(open(sys.argv[1]))))' "$tmp/lines" 2>/dev/null) || nl=-1
     if ! [[ "$nl" =~ ^[0-9]+$ ]] || [ "$nl" -gt "$DOCS_SUP_MAX_LINES" ]; then rm -rf "$tmp"; docs_sup_fail "zu viele Änderungen auf einmal ($nl) – nichts geschrieben" "$mode"; return 1; fi
+    if [ "$nl" -gt 0 ] && is_active "$DOCS_UNIT"; then
+        # Nie schreiben, während CryptPad selbst Regeln anhängen kann (Admin-Seite): Dienst kurz stoppen, Stand NEU lesen, dann schreiben
+        svc stop "$DOCS_UNIT" 2>/dev/null || true; stopped=1
+        if ! docs_qpy diff "$DOCS_DECREE_FILE" "@$tmp/plan" "${now}000" > "$tmp/diff" || [ ! -s "$tmp/diff" ] \
+           || ! docs_qpy get "@$tmp/diff" lines > "$tmp/lines"; then
+            docs_restart; rm -rf "$tmp"; docs_sup_fail "Regeln von CryptPad nicht lesbar" "$mode"; return 1; fi
+        nl=$(python3 -I -c 'import sys, json; print(len(json.load(open(sys.argv[1]))))' "$tmp/lines" 2>/dev/null) || nl=-1
+        if ! [[ "$nl" =~ ^[0-9]+$ ]] || [ "$nl" -gt "$DOCS_SUP_MAX_LINES" ]; then docs_restart; rm -rf "$tmp"; docs_sup_fail "zu viele Änderungen auf einmal ($nl) – nichts geschrieben" "$mode"; return 1; fi
+    fi
     if [ "$nl" -gt 0 ]; then
         python3 -I -c 'import sys, json
 for l in json.load(open(sys.argv[1])): print(l)' "$tmp/lines" > "$tmp/append" 2>/dev/null || { rm -rf "$tmp"; docs_sup_fail "Regeln nicht schreibbar" "$mode"; return 1; }
@@ -869,7 +878,8 @@ for l in json.load(open(sys.argv[1])): print(l)' "$tmp/lines" > "$tmp/append" 2>
     docs_sup_log "OK Supporter $(docs_qpy get "@$tmp/plan" with_key)/$(docs_qpy get "@$tmp/plan" supporters) mit Schlüssel · neu $(docs_qpy get "@$tmp/diff" set) · geändert $(docs_qpy get "@$tmp/diff" update) · entfernt $(docs_qpy get "@$tmp/diff" rm) · unverändert $(docs_qpy get "@$tmp/diff" keep) · eigene Regel der Besitzerin (nicht angefasst) $(python3 -I -c 'import sys, json; print(len(json.loads(sys.argv[1])))' "${f:-[]}" 2>/dev/null || echo ?)"
     if [ "$ch" = 1 ]; then
         ok "Supporter-Speicher: $added Änderung(en) in die CryptPad-Regeln geschrieben"
-        if is_active "$DOCS_UNIT"; then docs_restart; else ok "Dienst läuft nicht – CryptPad liest die Regeln beim nächsten Start."; fi
+        if [ "${stopped:-0}" = 1 ] || is_active "$DOCS_UNIT"; then docs_restart; else ok "Dienst läuft nicht – CryptPad liest die Regeln beim nächsten Start."; fi
+    elif [ "${stopped:-0}" = 1 ]; then docs_restart   # nach dem Stopp doch nichts zu tun → wieder starten
     elif [ "$mode" != auto ]; then ok "Supporter-Speicher: nichts zu ändern"; fi
     rm -rf "$tmp"
     return 0
