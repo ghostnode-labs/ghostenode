@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+'use strict';
+/* X über Nitter-RSS (Grauzone, nur Besitzerin): strenger RSS-Leser, Medien-Rückführung, Rückfall/Zurückstellung, Bremse je Instanz,
+ * Konfiguration, Rechte. Nur nachgebildete Antworten, kein Netz, nie echte Instanzen oder Konten. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { mk, KEYS, hash } = require('./helpers');
+const N = require('../lib/providers/nitter');
+const { load, nitterInstances } = require('../lib/config');
+
+const enc = s => encodeURIComponent(s);
+const b64 = s => Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const item = (id, x = {}) => {
+    const o = Object.assign({ title: 'Text ' + id, creator: '@Artist_1', guid: String(id), link: 'https://nitter.example/Artist_1/status/' + id + '#m', pub: 'Tue, 01 Dec 2026 10:00:00 GMT',
+        desc: '<p>Hallo #Fuchs &amp; mehr</p>\n<img src="https://nitter.example/pic/' + enc('media/P' + id + '.jpg') + '" style="max-width:250px;" />' }, x);
+    return '<item>\n<title>' + o.title + '</title>\n<dc:creator>' + o.creator + '</dc:creator>\n<description><![CDATA[' + o.desc + ']]></description>\n<pubDate>' + o.pub
+        + '</pubDate>\n<guid isPermaLink="false">' + o.guid + '</guid>\n<link>' + o.link + '</link>\n</item>';
+};
+const rss = (...items) => '<?xml version="1.0" encoding="UTF-8"?>\n<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/" version="2.0">\n<channel>\n<title>A / @Artist_1</title>\n'
+    + items.join('\n') + '\n</channel>\n</rss>\n';
+const ENV = { SOCIALAPI_NITTER: 'besitzerin', SOCIALAPI_NITTER_INSTANCES: 'a.example,b.example' };
+
+test('Nitter: Konfiguration – nur gültige Rechnernamen, höchstens 10, Vorgabe aus, kein „alle“', () => {
+    const w = [];
+    assert.deepEqual(nitterInstances('nitter.example, https://B.Example/ ,a.example,a.example http://c.example 10.0.0.1 x localhost evil.local d.example:8443 e.example/path', w),
+        ['nitter.example', 'b.example', 'a.example']);
+    assert.equal(w.length, 7);
+    assert.equal(nitterInstances(Array.from({ length: 12 }, (_, i) => 'n' + i + '.example').join(',')).length, 10);
+    let c = load({});
+    assert.deepEqual([c.nitter.mode, c.nitter.instances, c.nitter.intervalMs], ['aus', [], 2000]);
+    c = load({ SOCIALAPI_NITTER: 'alle', SOCIALAPI_NITTER_INSTANCES: 'a.example', SOCIALAPI_NITTER_INTERVAL_MS: '100' });
+    assert.deepEqual([c.nitter.mode, c.nitter.instances, c.nitter.intervalMs], ['besitzerin', ['a.example'], 2000]);   // „alle“ gibt es nicht; nie schneller als 2 s
+    assert.equal(load({ SOCIALAPI_NITTER: 'an' }).nitter.mode, 'besitzerin');
+});
+
+test('Nitter: RSS-Leser – gültig, kaputt, riesig, DTD/Entitäten, fremdes Format', () => {
+    const items = N.parseRss(rss(item(1000001), item(1000002, { title: 'A &lt;b&gt; &amp;amp; &#x1F98A; &nbsp;' })));
+    assert.equal(items.length, 2);
+    assert.deepEqual([items[0].guid, items[0].creator, items[0].pubDate], ['1000001', '@Artist_1', 'Tue, 01 Dec 2026 10:00:00 GMT']);
+    assert.equal(items[1].title, 'A <b> &amp; 🦊 &nbsp;');   // nur feste Entitäten, keine Doppel-Auflösung, unbekannte bleiben wörtlich
+    for (const bad of ['', 'kein xml', '<html><body>Bot-Schutz</body></html>', '<rss><item></item>', '{"ok":true}',
+        '<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss><channel><item><title>&x;</title></item></channel></rss>',
+        '<rss><channel><!ENTITY a "b"></channel></rss>', '<?xml version="1.0"?><?xml-stylesheet href="x"?><rss><channel></channel></rss>',
+        '<rss><channel>' + 'x'.repeat(2 * 1024 * 1024 + 10) + '</channel></rss>']) {
+        assert.throws(() => N.parseRss(bad), e => e.status === 502, bad.slice(0, 40));
+    }
+    // verschachtelte Tags in einem Textfeld ⇒ Feld leer (kein HTML außerhalb von CDATA)
+    const odd = N.parseRss(rss(item(1000003, { title: '<b>x</b>', creator: '<![CDATA[@a]]><![CDATA[b]]>' })));
+    assert.deepEqual([odd[0].title, odd[0].creator], ['', '']);
+    assert.equal(N.parseRss(rss(...Array.from({ length: 150 }, (_, i) => item(2000000 + i)))).length, 100);
+});
+
+test('Nitter: Medienadressen → pbs.twimg.com / video.twimg.com, sonst verworfen', () => {
+    const P = 'https://nitter.example';
+    assert.equal(N.originalOf(P + '/pic/' + enc('media/AbC_1.jpg')), 'https://pbs.twimg.com/media/AbC_1.jpg');
+    assert.equal(N.originalOf('/pic/' + enc('media/AbC.jpg?format=jpg&name=small&evil=1')), 'https://pbs.twimg.com/media/AbC.jpg?format=jpg&name=small');
+    assert.equal(N.originalOf(P + '/pic/orig/' + enc('media/AbC.jpg')), 'https://pbs.twimg.com/media/AbC.jpg?name=orig');
+    assert.equal(N.originalOf(P + '/pic/enc/' + b64('media/Enc.png')), 'https://pbs.twimg.com/media/Enc.png');
+    assert.equal(N.originalOf(P + '/pic/orig/enc/' + b64('https://pbs.twimg.com/media/E2.jpg')), 'https://pbs.twimg.com/media/E2.jpg?name=orig');
+    assert.equal(N.originalOf(P + '/pic/' + enc('video.twimg.com/tweet_video/G.mp4')), 'https://video.twimg.com/tweet_video/G.mp4');
+    assert.equal(N.originalOf(P + '/pic/' + enc('ext_tw_video_thumb/1/pu/img/t.jpg')), 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/t.jpg');
+    assert.equal(N.originalOf(P + '/video/ABCDEF1234567/' + enc('https://video.twimg.com/ext_tw_video/1/pu/vid/720/v.mp4?tag=12')), 'https://video.twimg.com/ext_tw_video/1/pu/vid/720/v.mp4?tag=12');
+    assert.equal(N.originalOf(P + '/video/enc/ABCDEF1234567/' + b64('https://video.twimg.com/amplify_video/1/vid/v.mp4')), 'https://video.twimg.com/amplify_video/1/vid/v.mp4');
+    for (const bad of [P + '/pic/' + enc('https://evil.example/x.jpg'), P + '/pic/' + enc('http://pbs.twimg.com/media/a.jpg'), P + '/pic/' + enc('https://abs.twimg.com/a.jpg'),
+        P + '/pic/' + enc('https://pbs.twimg.com.evil.example/a.jpg'), P + '/pic/' + enc('https://u:p@pbs.twimg.com/a.jpg'), P + '/pic/' + enc('https://pbs.twimg.com:8443/a.jpg'),
+        P + '/pic/' + enc('media/../../x'), P + '/pic/' + enc('media/a b.jpg'), P + '/pic/' + enc('media/a".jpg'), P + '/pic/%E0%A4%A', P + '/pic/enc/!!!', P + '/video/sig/' + enc('https://pbs.twimg.com/a.mp4'),
+        P + '/pic/' + enc('amplify_video/1/vid/x.mp4'), 'https://evil.example/x.jpg', 'javascript:alert(1)', 'data:image/png;base64,AAAA', P + '/other/a.jpg', '']) {
+        assert.equal(N.originalOf(bad), '', bad);
+    }
+    const html = '<p>Text</p>\n<img src="https://n.example/pic/' + enc('media/A.jpg') + '" />\n<a href="https://n.example/a/status/1#m">\n<br>Video<br>\n  <img src="https://n.example/pic/' + enc('ext_tw_video_thumb/1/pu/img/t.jpg') + '" style="max-width:250px;" />\n</a>'
+        + '\n<video poster="https://n.example/pic/' + enc('tweet_video_thumb/G.jpg') + '" autoplay muted loop style="max-width:250px;">\n  <source src="https://n.example/pic/' + enc('video.twimg.com/tweet_video/G.mp4') + '" type="video/mp4"></video>'
+        + '\n<img src="https://evil.example/x.jpg" /><img src="https://n.example/pic/' + enc('https://evil.example/y.jpg') + '" />'
+        + '\n<hr/>\n<blockquote><img src="https://n.example/pic/' + enc('media/QUOTE.jpg') + '" /></blockquote>';
+    const m = N.mediaOfHtml(html);
+    assert.deepEqual(m.map(x => [x.type, x.url]), [['image', 'https://pbs.twimg.com/media/A.jpg'], ['image', 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/t.jpg'], ['gif', 'https://video.twimg.com/tweet_video/G.mp4']]);
+    assert.match(m[1].alt, /nur Vorschaubild/);
+    assert.equal(m[2].preview, 'https://pbs.twimg.com/tweet_video_thumb/G.jpg');
+});
+
+test('Nitter: Beitrag – nur Text (entschärft), Adresse bei x.com, 18+ unbekannt ⇒ nsfw, Reposts raus', () => {
+    const [a, rt, bad, old] = N.parseRss(rss(item(1000001, { desc: '<p>Hallo <b>#Fuchs</b> &lt;script&gt;alert(1)&lt;/script&gt;<script>x()</script> <a href="javascript:x">#Wolf</a></p><img src="https://n.example/pic/' + enc('media/A.jpg') + '"/>' }),
+        item(1000002, { title: 'RT by @Artist_1: fremd' }), item(1000003, { creator: '@böse name' }),
+        item(1000004, { guid: 'https://nitter.example/Artist_1/status/1000004#m', title: 'Pinned: Image', desc: '<img src="/pic/' + enc('media/B.jpg') + '"/>' })));
+    const p = N.postOf(a, 'a.example');
+    assert.equal(p.url, 'https://x.com/Artist_1/status/1000001');
+    assert.equal(p.description, 'Hallo #Fuchs ‹script>alert(1)‹/script> #Wolf');
+    assert.ok(!/<[a-z]/i.test(p.description));
+    assert.deepEqual([p.nsfw, p.platform.nsfw_known, p.platform.via, p.platform.instance, p.author.handle, p.tags], [true, false, 'nitter', 'a.example', '@Artist_1', ['fuchs', 'wolf']]);
+    assert.equal(p.created_at, '2026-12-01T10:00:00.000Z');
+    assert.equal(N.postOf(rt, 'a.example'), null);
+    assert.equal(N.postOf(bad, 'a.example'), null);
+    const o = N.postOf(old, 'a.example');
+    assert.deepEqual([o.id, o.description, o.platform.pinned, o.media[0].url], ['1000004', '', true, 'https://pbs.twimg.com/media/B.jpg']);
+});
+
+test('Nitter: nur der Besitzerin-Schlüssel der Webseite – nie Bot (auch nicht mit grauzone), nie andere; ohne 18+ nichts', async () => {
+    const BOTOWNER = 'bto-' + 'e'.repeat(40);
+    const s = mk({ env: Object.assign({ SOCIALAPI_CLIENT_BOTOWNER: 'read,adult,grauzone:' + hash(BOTOWNER) }, ENV), routes: [[/^https:\/\/a\.example\//, { text: rss(item(1000001)), headers: { 'min-id': 'CUR_1-x' } }]] });
+    for (const k of [KEYS.web, KEYS.bot, KEYS.plain, BOTOWNER]) assert.equal((await s.get('/v1/nitter/feed/Artist_1?adult=1', k)).body.error.code, 'grauzone_only');
+    assert.equal(s.calls.length, 0);
+    let r = await s.get('/v1/nitter/feed/Artist_1', KEYS.owner);   // ohne adult=1: RSS hat kein Kennzeichen ⇒ alles 18+ ⇒ gefiltert
+    assert.deepEqual([r.status, r.body.items.length, r.body.adult_filtered], [200, 0, 1]);
+    r = await s.get('/v1/nitter/feed/Artist_1?adult=1&type=media', KEYS.owner);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.items[0].media[0].url, 'https://pbs.twimg.com/media/P1000001.jpg');
+    assert.ok(s.calls.every(c => c.url.startsWith('https://a.example/')));
+    assert.ok(s.calls.some(c => c.url === 'https://a.example/artist_1/media/rss'));
+    assert.equal(r.body.cursor, 'CUR_1-x');
+    // Not-Aus: keine 18+-Abrufe
+    await s.post('/v1/admin/panic', { on: true });
+    assert.equal((await s.get('/v1/nitter/feed/other?adult=1', KEYS.owner)).body.error.code, 'adult_paused');
+    // aus ohne Instanzen / mit Freigabe aus
+    for (const env of [{ SOCIALAPI_NITTER: 'besitzerin' }, { SOCIALAPI_NITTER: 'aus', SOCIALAPI_NITTER_INSTANCES: 'a.example' }]) {
+        const t = mk({ env });
+        assert.equal((await t.get('/v1/nitter/feed/x?adult=1', KEYS.owner)).body.error.code, 'provider_not_configured');
+    }
+});
+
+test('Nitter: Rückfall über Instanzen, Zurückstellung, Status, alle 404 ⇒ nicht gefunden', async () => {
+    let aMode = 'html';
+    const s = mk({ env: Object.assign({}, ENV, { SOCIALAPI_NITTER_INSTANCES: 'a.example,b.example,c.example' }), routes: [
+        [/^https:\/\/a\.example\//, () => aMode === 'html' ? { text: '<html>Bitte Captcha lösen</html>' } : { text: rss(item(1000009)) }],
+        [/^https:\/\/b\.example\//, { status: 403, text: 'RSS feed is disabled' }],
+        [/^https:\/\/c\.example\/artist_1\/rss/, { text: rss(item(1000001)) }],
+        [/^https:\/\/c\.example\/nobody\/rss/, { status: 404, text: 'User "nobody" not found' }],
+    ] });
+    let r = await s.get('/v1/nitter/feed/Artist_1?adult=1', KEYS.owner);
+    assert.equal(r.status, 200);
+    assert.deepEqual(s.calls.map(c => new URL(c.url).hostname), ['a.example', 'b.example', 'c.example']);
+    let st = (await s.get('/v1/status', KEYS.owner)).body.providers.find(p => p.id === 'nitter');
+    assert.deepEqual(st.instances.map(i => [i.host, i.state, i.error]), [['a.example', 'zurueckgestellt', 'no_rss'], ['b.example', 'zurueckgestellt', 'http_403'], ['c.example', 'ok', '']]);
+    assert.ok(st.instances[0].retry_after > 500 && st.instances[0].last_fail);
+    assert.equal(st.access, 'besitzerin');
+    assert.ok(!JSON.stringify(st).includes('artist'));   // Status ohne Konto- oder Suchnamen
+    // zurückgestellte Instanzen werden übersprungen; c antwortet 404 ⇒ 404 (kurz gemerkt)
+    s.calls.length = 0;
+    r = await s.get('/v1/nitter/feed/nobody?adult=1', KEYS.owner);
+    assert.deepEqual([r.status, r.body.error.code], [404, 'not_found']);
+    assert.deepEqual(s.calls.map(c => new URL(c.url).hostname), ['c.example']);
+    // nach der Rückstellzeit ist a wieder dran (und liefert jetzt RSS)
+    aMode = 'rss'; s.clock.t += 11 * 60000; s.calls.length = 0;
+    r = await s.get('/v1/nitter/feed/someone?adult=1', KEYS.owner);
+    assert.deepEqual([r.status, r.body.items[0].id, s.calls.length], [200, '1000009', 1]);
+    // alle zurückgestellt ⇒ 503 mit Wartezeit, ohne Abruf
+    const t = mk({ env: ENV, routes: [[/^https:\/\//, { status: 500, text: 'x' }]] });
+    assert.equal((await t.get('/v1/nitter/feed/a1?adult=1', KEYS.owner)).body.error.code, 'upstream_error');
+    t.calls.length = 0;
+    r = await t.get('/v1/nitter/feed/a2?adult=1', KEYS.owner);
+    assert.deepEqual([r.status, r.body.error.code, t.calls.length], [503, 'provider_paused', 0]);
+    assert.ok(r.body.error.retry_after > 0);
+});
+
+test('Nitter: Zeitüberschreitung und Weiterleitung ⇒ nächste Instanz; nie einer Weiterleitung folgen', async () => {
+    const s = mk({ env: ENV, routes: [
+        [/^https:\/\/a\.example\//, () => { throw require('../lib/model').err(504, 'upstream_timeout', 'zu langsam'); }],
+        [/^https:\/\/b\.example\//, { status: 302, headers: { location: 'https://evil.example/' }, text: '' }],
+    ] });
+    const r = await s.get('/v1/nitter/feed/abc?adult=1', KEYS.owner);
+    assert.deepEqual([r.status, r.body.error.code], [502, 'upstream_error']);
+    assert.ok(!s.calls.some(c => c.url.includes('evil.example')));
+    const st = (await s.get('/v1/providers', KEYS.owner)).body.providers.find(p => p.id === 'nitter');
+    assert.deepEqual(st.instances.map(i => i.error), ['timeout', 'upstream_error']);
+});
+
+test('Nitter: höchstens 1 Abruf je 2 s und Instanz; Hashtag-Suche mit Filtern, Cursor, geteilter Zwischenspeicher', async () => {
+    const s = mk({ env: Object.assign({}, ENV, { SOCIALAPI_NITTER_INSTANCES: 'a.example' }), routes: [[/^https:\/\/a\.example\//, url => ({ text: rss(item(1000000 + s.calls.length)), headers: { 'min-id': 'C' + s.calls.length } })]] });
+    for (const n of ['a1', 'a2', 'a3']) assert.equal((await s.get('/v1/nitter/feed/' + n + '?adult=1', KEYS.owner)).status, 200);
+    const at = s.calls.map(c => c.at);
+    assert.ok(at[1] - at[0] >= 2000 && at[2] - at[1] >= 2000, at.join(','));
+    // gleichzeitig: trotzdem Abstand
+    s.calls.length = 0;
+    const before = s.sleeps.length;
+    await Promise.all(['b1', 'b2'].map(n => s.get('/v1/nitter/feed/' + n + '?adult=1', KEYS.owner)));
+    const sl = s.sleeps.slice(before);
+    assert.equal(s.calls.length, 2);
+    assert.ok(sl.length === 2 && Math.abs(sl[1] - sl[0]) >= 2000, sl.join(','));   // jeder Abruf bekam einen eigenen Zeitpunkt
+    // Hashtags
+    s.calls.length = 0;
+    let r = await s.get('/v1/nitter/search?type=hashtags&q=' + enc('#Wolf fox') + '&source=de&adult=1', KEYS.owner);
+    assert.equal(r.status, 200);
+    const u = new URL(s.calls[0].url);
+    assert.deepEqual([u.pathname, u.searchParams.get('f'), u.searchParams.get('q'), u.searchParams.get('f-media'), u.searchParams.get('e-nativeretweets')], ['/search/rss', 'tweets', '(#fox OR #wolf) lang:de', 'on', 'on']);
+    r = await s.get('/v1/nitter/search?type=hashtags&q=' + enc('fox #wolf') + '&source=DE&adult=1', KEYS.owner);   // gleiche Liste ⇒ ein Eintrag
+    assert.deepEqual([r.body.cache.hit, s.calls.length], [true, 1]);
+    r = await s.get('/v1/nitter/search?type=hashtags&q=fox&adult=1&cursor=' + r.body.cursor, KEYS.owner);
+    assert.equal(new URL(s.calls[1].url).searchParams.get('cursor'), 'C1');
+    for (const [qs, code] of [['q=a.b', 'bad_request'], ['q=fox&source=deu', 'bad_request'], ['q=' + Array.from({ length: 10 }, (_, i) => 'a'.repeat(25) + i).join('+'), 'query_too_long'], ['q=fox&cursor=' + enc('a b'), 'bad_request']]) {
+        assert.equal((await s.get('/v1/nitter/search?type=hashtags&adult=1&' + qs, KEYS.owner)).body.error.code, code, qs);
+    }
+    assert.equal((await s.get('/v1/nitter/search?type=posts&q=x&adult=1', KEYS.owner)).body.error.code, 'bad_request');
+    assert.equal((await s.get('/v1/nitter/post/1234567', KEYS.owner)).body.error.code, 'not_supported');
+    assert.equal(s.calls.length, 2);
+});
+
+test('Nitter: zu große Antwort und fremde Medien-Rechner werden verworfen', async () => {
+    const s = mk({ env: Object.assign({}, ENV, { SOCIALAPI_NITTER_INSTANCES: 'a.example' }), routes: [[/^https:\/\/a\.example\/big/, { text: rss('x'.repeat(2 * 1024 * 1024)) }],
+        [/^https:\/\/a\.example\/ok/, { text: rss(item(1000001, { desc: '<p>x</p><img src="https://evil.example/a.jpg"/><video poster="x"><source src="https://a.example/pic/' + enc('https://evil.example/v.mp4') + '"></video>' })) }]] });
+    assert.equal((await s.get('/v1/nitter/feed/big?adult=1', KEYS.owner)).body.error.code, 'upstream_error');
+    s.clock.t += 11 * 60000;
+    const r = await s.get('/v1/nitter/feed/ok?adult=1', KEYS.owner);
+    assert.deepEqual(r.body.items[0].media, []);
+    assert.equal((await s.get('/v1/nitter/feed/ok?adult=1&type=media', KEYS.owner)).body.items.length, 0);   // ohne Medien nicht im Medien-Reiter
+});

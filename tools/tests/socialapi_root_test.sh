@@ -32,7 +32,7 @@ systemctl() { echo "systemctl $*" >> "$LOG"; }
 sleep() { :; }
 HEALTH=200
 curl() { echo "curl $*" >> "$LOG"; local a cfg=''; for a in "$@"; do [ "$a" = - ] && cfg=$(cat); done; [ -n "$cfg" ] && echo "$cfg" > "$T/curl.cfg"
-    case "$*" in *"/v1/reddit/bulk/"*) printf '%s' "$REDDIT_REPLY";; *"/v1/redgifs/"*|*"/v1/fxtwitter/"*) printf '%s' "$SRC_REPLY";; *"/health"*) printf '%s' "$HEALTH" ;; *"/v1/status"*) printf '%s' '{"ok":true,"adult":true,"panic":false,"cache":{"backend":"sqlite"},"warnings":[],"providers":[{"id":"reddit","label":"Reddit","enabled":true,"grey":true,"hint":"Open RSS – Grauzone – nur Besitzerin"},{"id":"x","label":"X","enabled":false,"grey":false,"hint":"aus","budget":{"used":0,"limit":200}}]}' ;; esac; }
+    case "$*" in *"/v1/reddit/bulk/"*) printf '%s' "$REDDIT_REPLY";; *"/v1/redgifs/"*|*"/v1/fxtwitter/"*) printf '%s' "$SRC_REPLY";; *"/health"*) printf '%s' "$HEALTH" ;; *"/v1/status"*) [ -n "${STATUS_REPLY:-}" ] && { printf '%s' "$STATUS_REPLY"; return 0; }; printf '%s' '{"ok":true,"adult":true,"panic":false,"cache":{"backend":"sqlite"},"warnings":[],"providers":[{"id":"reddit","label":"Reddit","enabled":true,"grey":true,"hint":"Open RSS – Grauzone – nur Besitzerin"},{"id":"x","label":"X","enabled":false,"grey":false,"hint":"aus","budget":{"used":0,"limit":200}}]}' ;; esac; }
 REDDIT_REPLY='{"ok":true,"items":[{"title":"Hallo Welt","url":"https://www.reddit.com/r/VRChat/comments/abc/x/","author":{"handle":"u1"},"statistics":{"likes":42},"nsfw":false}]}'
 HAS_SYSTEMD=1; APP_USER=ghostnode; DOMAIN=example.org; ARGS=()
 REDDIT_CLIENT_ID=; REDDIT_CLIENT_SECRET=; OPENRSS_TOKEN=ORTOKEN-aus-secrets
@@ -175,7 +175,7 @@ REDDIT_REPLY='{"ok":false,"error":{"code":"provider_not_configured"}}'; ( ARGS=(
 root_grep -q 'reddit @SA_QUELLEN@' && root_grep -q '"neu hot top --nsfw"'; t $(( $? == 0 )) "reddit: Vervollständigung"
 
 # ---- einheitlicher Befehl je Quelle: ghostnode socialapi <quelle> an|aus|besitzerin|alle|status (Tabelle SA_SOURCES steuert alles)
-for q in arcticshift fxtwitter x redgifs pixiv openrss reddit-direkt reddit-app redditapis; do sa_source_row "$q"; t $(( $? == 0 )) "Quellen-Tabelle kennt $q"; done
+for q in arcticshift fxtwitter x redgifs pixiv nitter openrss reddit-direkt reddit-app redditapis; do sa_source_row "$q"; t $(( $? == 0 )) "Quellen-Tabelle kennt $q"; done
 sa_source_row quatsch; t $(( $? != 0 )) "unbekannte Quelle: nicht in der Tabelle"
 has "$E" "^SOCIALAPI_REDGIFS='alle'\$" && has "$E" "^SOCIALAPI_FXTWITTER='besitzerin'\$" && has "$E" "^SOCIALAPI_PIXIV='aus'\$"; t $(( $? == 0 )) "Vorgaben: redgifs alle (offiziell), fxtwitter besitzerin (Grauzone), pixiv aus"
 : > "$LOG"; ( ARGS=(redgifs aus); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_REDGIFS='aus'\$" && has "$LOG" '^svc restart ghostnode-socialapi$'; t $(( $? == 0 )) "redgifs aus → Dienst neu gestartet"
@@ -238,6 +238,28 @@ has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && [ "$(stat -c %a "$PX")" = 600 ] && has 
 has "$OUT" 'WARN Pixiv ist noch aus'; t $(( $? == 0 )) "pixiv zugang: Hinweis, wenn Pixiv noch aus ist"
 : > "$OUT"; ( ARGS=(pixiv zugang --stdin); cmd_socialapi ) <<<'kein-gueltiger-wert $(id)' >/dev/null 2>&1; has "$OUT" 'DIE Das sieht nicht wie ein Pixiv-PHPSESSID aus' && has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && ! grep -q 'kein-gueltiger' "$OUT"; t $(( $? == 0 )) "pixiv zugang: ungültiger Wert abgelehnt, alter Login bleibt, Wert nicht in der Meldung"
 ( sa_env_write ) >/dev/null 2>&1; has "$PX" "^PIXIV_PHPSESSID='$PXV'\$" && ! has "$E" 'PIXIV_PHPSESSID'; t $(( $? == 0 )) "pixiv: sa_env_write lässt die Login-Datei in Ruhe"
+
+# ---- Nitter (X über Nitter-RSS fremder Instanzen – Grauzone, nur Besitzerin): Vorgabe aus, kein „alle“, Instanzliste geprüft
+has "$E" "^SOCIALAPI_NITTER='aus'\$" && has "$E" "^SOCIALAPI_NITTER_INSTANCES=''\$"; t $(( $? == 0 )) "nitter: Vorgabe aus, keine Instanzen"
+: > "$OUT"; ( ARGS=(nitter alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht für nitter' && has "$E" "^SOCIALAPI_NITTER='aus'\$"; t $(( $? == 0 )) "nitter alle: abgelehnt"
+: > "$OUT"; : > "$LOG"; ( ARGS=(nitter instanzen "https://Nitter.Example.org/,b.example" c.example b.example); cmd_socialapi ) > "$T/ni.txt" 2>&1
+has "$E" "^SOCIALAPI_NITTER_INSTANCES='nitter.example.org,b.example,c.example'\$" && has "$LOG" '^svc restart ghostnode-socialapi$' && has "$OUT" 'WARN Nitter ist noch aus'; t $(( $? == 0 )) "nitter instanzen: geprüft, klein, ohne https:// und /, doppelte raus, Hinweis „noch aus“"
+for bad in "http://a.example" "10.0.0.1" "a.example:8443" "a.example/pfad" "localhost" "x.onion" 'a.example;id' '$(id).example' "a_b.example"; do
+    : > "$OUT"; ( ARGS=(nitter instanzen "ok.example,$bad"); cmd_socialapi ) >/dev/null 2>&1
+    has "$OUT" 'DIE Nichts gespeichert' && has "$E" "^SOCIALAPI_NITTER_INSTANCES='nitter.example.org,b.example,c.example'\$"; t $(( $? == 0 )) "nitter instanzen: „$bad“ abgelehnt, alte Liste bleibt"
+done
+: > "$OUT"; ( ARGS=(nitter instanzen "$(seq -s, -f 'n%g.example' 1 11)"); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Nichts gespeichert'; t $(( $? == 0 )) "nitter instanzen: höchstens 10"
+( ARGS=(nitter an); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_NITTER='besitzerin'\$"; t $(( $? == 0 )) "nitter an = besitzerin"
+( ARGS=(nitter instanzen) ; cmd_socialapi ) > "$T/nl.txt" 2>&1; grep -q 'Nitter-Instanzen: nitter.example.org,b.example,c.example' "$T/nl.txt"; t $(( $? == 0 )) "nitter instanzen ohne Wert: zeigt die Liste"
+STATUS_REPLY='{"ok":true,"providers":[{"id":"nitter","label":"X (Nitter)","enabled":true,"grey":true,"access":"besitzerin","hint":"Nitter-RSS","instances":[{"host":"nitter.example.org","state":"ok","last_ok":"2026-12-07T10:00:00.000Z","error":""},{"host":"b.example","state":"zurueckgestellt","last_fail":"2026-12-07T10:01:00.000Z","error":"http_403","retry_after":540}]}]}'
+( ARGS=(nitter status); cmd_socialapi ) > "$T/ns.txt" 2>&1; STATUS_REPLY=
+grep -q 'nitter: besitzerin' "$T/ns.txt" && grep -q 'nitter.example.org: ok · letzter Erfolg 2026-12-07T10:00:00.000Z' "$T/ns.txt" && grep -q 'b.example: zurueckgestellt · letzter Fehler 2026-12-07T10:01:00.000Z (http_403) · wieder in 9 min' "$T/ns.txt"; t $(( $? == 0 )) "nitter status: Freigabe + je Instanz letzter Erfolg/Fehler"
+R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log(c.nitter.mode+" "+c.nitter.instances.join(","))' "$SA_DIR" 2>&1)
+is "$R" "besitzerin nitter.example.org,b.example,c.example" "Dienst liest Nitter-Freigabe und Instanzen"
+( ARGS=(nitter instanzen loeschen); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_NITTER_INSTANCES=''\$"; t $(( $? == 0 )) "nitter instanzen loeschen"
+( . "$CF"; COMP_WORDS=(ghostnode socialapi nitter i); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c6.txt" 2>/dev/null; grep -qx 'instanzen' "$T/c6.txt"; t $(( $? == 0 )) "Vervollständigung: nitter instanzen"
+( . "$CF"; COMP_WORDS=(ghostnode socialapi nitter a); COMP_CWORD=3; _ghostnode; echo "${COMPREPLY[*]}" ) > "$T/c7.txt" 2>/dev/null; grep -qx 'an aus' "$T/c7.txt"; t $(( $? == 0 )) "Vervollständigung: nitter ohne „alle“"
+grep -q 'nitter instanzen a.example,b.example' "$T/help.txt"; t $(( $? == 0 )) "Hilfe nennt nitter instanzen"
 ( ARGS=(pixiv besitzerin); cmd_socialapi ) >/dev/null 2>&1
 R=$(set -a; . "$E"; . "$PX"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load().pixiv;console.log([c.mode,c.session.length>0,c.intervalMs].join(" "))' "$SA_DIR" 2>&1); is "$R" "besitzerin true 2000" "Dienst liest Pixiv-Schalter und Login (zwei Dateien)"
 : > "$OUT"; ( ARGS=(pixiv alle); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE „alle“ gibt es nicht für pixiv' && has "$E" "^SOCIALAPI_PIXIV='besitzerin'\$"; t $(( $? == 0 )) "pixiv: „alle“ bleibt unmöglich"

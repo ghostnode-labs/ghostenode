@@ -216,6 +216,8 @@ $(sa_sources_help)
                     „fxtwitter konto <name> [--nsfw] | post <id|adresse> [--nsfw]“
                     „pixiv zugang [--stdin] | pixiv zugang loeschen“ – dein Pixiv-Login (Cookie PHPSESSID, unsichtbar; Zweitkonto mit R-18 empfohlen;
                     Grauzone: Pixiv verbietet automatisches Abrufen und kann das Konto sperren) – danach „pixiv besitzerin“
+                    „nitter instanzen a.example,b.example | instanzen loeschen | status“ – X über Nitter-RSS fremder Instanzen (Grauzone, nur du,
+                    unzuverlässig; Instanzen wechseln) – danach „nitter besitzerin“
   webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur Superuser stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
@@ -351,6 +353,7 @@ _ghostnode() {
         case "${COMP_WORDS[2]}" in redgifs) COMPREPLY=($(compgen -W "an aus besitzerin alle status suche creator tags gif" -- "$cur")) ;;
                         fxtwitter) COMPREPLY=($(compgen -W "an aus besitzerin alle status konto post" -- "$cur")) ;;
                         pixiv) COMPREPLY=($(compgen -W "an aus besitzerin status zugang" -- "$cur")) ;;
+                        nitter) COMPREPLY=($(compgen -W "an aus besitzerin status instanzen" -- "$cur")) ;;
                         *) COMPREPLY=($(compgen -W "an aus besitzerin alle status" -- "$cur")) ;; esac
     elif [ "$prev" = mcp ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update token deploykey remove" -- "$cur"))

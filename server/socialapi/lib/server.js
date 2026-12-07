@@ -111,6 +111,7 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep
         const st = p.status();
         if (!st.enabled) throw err(503, 'provider_not_configured', p.label + ': ' + st.hint + '.', { provider: pid });
         if (!accessOk(client, st)) throw err(403, 'grauzone_only', p.label + ': Grauzone – nur Besitzerin.', { provider: pid });
+        if (p.onlyClients && !p.onlyClients.includes(client.name)) throw err(403, 'grauzone_only', p.label + ': nur für den Besitzerin-Zugang der Webseite.', { provider: pid });   // z. B. Nitter: nie Bot
         const acc = accessOf(st);   // gehört in jeden Schlüssel des Zwischenspeichers: Ergebnisse aus „besitzerin“ landen nie unter „alle“
         if (!st.caps[type]) throw err(501, 'not_supported', p.label + ' kann das in diesem Modus nicht.', { provider: pid });
 

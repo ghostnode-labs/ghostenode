@@ -12,6 +12,7 @@ SA_SOURCES=(
     "x|SOCIALAPI_X|besitzerin|besitzerin|alle|X offizielle API v2 (kostenpflichtig je Beitrag, Tagesbudget; Token + Budget: zugang)"
     "redgifs|SOCIALAPI_REDGIFS|alle|alle|alle|RedGIFs (offizielle API, nur 18+)"
     "pixiv|SOCIALAPI_PIXIV|aus|besitzerin|besitzerin|Pixiv mit deinem Pixiv-Login (Grauzone, nur du; Login: pixiv zugang)"
+    "nitter|SOCIALAPI_NITTER|aus|besitzerin|besitzerin|X über Nitter-RSS fremder Instanzen (Grauzone, nur du; Instanzen: nitter instanzen)"
     "openrss|SOCIALAPI_REDDIT_OPENRSS|besitzerin|besitzerin|besitzerin|Reddit über Open RSS (Grauzone)"
     "reddit-direkt|SOCIALAPI_REDDIT_DIREKT|aus|besitzerin|besitzerin|Reddit direkt (Grauzone)"
     "reddit-app|SOCIALAPI_REDDIT_APP|aus|besitzerin|besitzerin|Reddit über eine App-Kennung (Grauzone)"

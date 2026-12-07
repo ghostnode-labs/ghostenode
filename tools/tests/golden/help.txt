@@ -93,6 +93,7 @@ Einstellungen
                     x              X offizielle API v2 (kostenpflichtig je Beitrag, Tagesbudget; Token + Budget: zugang) – an = besitzerin
                     redgifs        RedGIFs (offizielle API, nur 18+) – an = alle
                     pixiv          Pixiv mit deinem Pixiv-Login (Grauzone, nur du; Login: pixiv zugang) – an = besitzerin, kein „alle“
+                    nitter         X über Nitter-RSS fremder Instanzen (Grauzone, nur du; Instanzen: nitter instanzen) – an = besitzerin, kein „alle“
                     openrss        Reddit über Open RSS (Grauzone) – an = besitzerin, kein „alle“
                     reddit-direkt  Reddit direkt (Grauzone) – an = besitzerin, kein „alle“
                     reddit-app     Reddit über eine App-Kennung (Grauzone) – an = besitzerin, kein „alle“
@@ -101,6 +102,8 @@ Einstellungen
                     „fxtwitter konto <name> [--nsfw] | post <id|adresse> [--nsfw]“
                     „pixiv zugang [--stdin] | pixiv zugang loeschen“ – dein Pixiv-Login (Cookie PHPSESSID, unsichtbar; Zweitkonto mit R-18 empfohlen;
                     Grauzone: Pixiv verbietet automatisches Abrufen und kann das Konto sperren) – danach „pixiv besitzerin“
+                    „nitter instanzen a.example,b.example | instanzen loeschen | status“ – X über Nitter-RSS fremder Instanzen (Grauzone, nur du,
+                    unzuverlässig; Instanzen wechseln) – danach „nitter besitzerin“
   webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur Superuser stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)

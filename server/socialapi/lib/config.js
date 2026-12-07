@@ -20,9 +20,10 @@ const TTL = {   // Sekunden; Begründung in docs/social-api.md 4.7
     pixiv:    { feed: 1800, post: 3600, user: 3600, search: 1800, autocomplete: 3600 },     // Grauzone (Login der Besitzerin): 15–60 min, schont Pixiv
     redgifs:  { feed: 600, post: 1800, user: 3600, search: 600, autocomplete: 3600, tags: 86400 },   // offizielle API (vorläufiger Schlüssel): Listen 10 min, Schlagwörter 1 Tag
     fxtwitter: { feed: 900, post: 1800, user: 3600, search: 900, autocomplete: 3600 },               // Grauzone (Dritter, FxEmbed): Listen 15 min
+    nitter:   { feed: 900, post: 1800, user: 3600, search: 900, autocomplete: 3600 },               // Grauzone (fremde Nitter-Instanzen): Listen 15 min, schont die Instanzen
 };
 const TTL_TAGS = 86400;   // Vorgabe für „tags“, wo die Zeile oben nichts sagt
-const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 20, redgifs: 60, fxtwitter: 30 };
+const UPSTREAM_PER_MIN = { reddit: 60, 'reddit-direkt': 30, 'reddit-app': 20, redditapis: 120, arcticshift: 60, openrss: 6, bluesky: 60, mastodon: 60, youtube: 60, x: 15, pixiv: 20, redgifs: 60, fxtwitter: 30, nitter: 30 };
 const TTL_MAX = 86400, STALE_MAX = 6 * 3600, NEG_TTL = 300;
 
 const int = (v, def, min, max) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
@@ -30,6 +31,22 @@ const list = v => String(v || '').split(/[\s,]+/).map(s => s.trim().toLowerCase(
 /** Pixiv-Sitzung (Cookie PHPSESSID): <Konto-Nummer>_<Zeichen> */
 const PIXIV_SESSION = /^[0-9]{1,12}_[A-Za-z0-9]{16,80}$/;
 const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+const NITTER_MAX = 10;
+/**
+ * SOCIALAPI_NITTER_INSTANCES: kommagetrennte Rechnernamen (https wird immer verwendet; „https://“ davor und „/“ dahinter werden geduldet).
+ * Nur gültige öffentliche Namen (HOST), keine IP, kein Port, kein Pfad, kein http://; höchstens 10, doppelte raus. Ungültiges ⇒ Warnung, ignoriert.
+ */
+function nitterInstances(raw, warnings = []) {
+    const out = [];
+    for (const part of String(raw || '').split(/[\s,]+/).filter(Boolean)) {
+        const h = part.toLowerCase().replace(/^https:\/\//, '').replace(/\/$/, '');
+        if (!HOST.test(h) || /\.(local|localhost|internal|lan|home|arpa|onion)$/.test(h)) { warnings.push('SOCIALAPI_NITTER_INSTANCES: „' + part.replace(/[^\x21-\x7e]/g, '').slice(0, 60) + '“ ist kein gültiger Rechnername – ignoriert.'); continue; }
+        if (out.includes(h)) continue;
+        if (out.length >= NITTER_MAX) { warnings.push('SOCIALAPI_NITTER_INSTANCES: höchstens ' + NITTER_MAX + ' Instanzen – Rest ignoriert.'); break; }
+        out.push(h);
+    }
+    return out;
+}
 
 /**
  * Einheitliche Freigabe je Anbieter (ghostnode socialapi <anbieter> an|aus|besitzerin|alle):
@@ -124,6 +141,12 @@ function load(env = process.env) {
         redgifs: { mode: accessMode(env.SOCIALAPI_REDGIFS, 'alle'), userAgent: String(env.REDGIFS_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         // FxTwitter (api.fxtwitter.com, Projekt FxEmbed eines Dritten) als Quelle „X“ – Grauzone, Vorgabe besitzerin
         fxtwitter: { mode: accessMode(env.SOCIALAPI_FXTWITTER, 'besitzerin'), userAgent: String(env.FXTWITTER_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
+        // X über Nitter-RSS (fremde Instanzen, Grauzone, nur Besitzerin – Auftrag 2026-12-07): „alle“ gibt es nicht; an nur mit Instanzliste.
+        nitter: { mode: accessMode(env.SOCIALAPI_NITTER || 'aus', 'besitzerin', 'besitzerin'), instances: nitterInstances(env.SOCIALAPI_NITTER_INSTANCES, warnings),
+            intervalMs: int(env.SOCIALAPI_NITTER_INTERVAL_MS, 2000, 2000, 60000),             // je Instanz höchstens 1 Abruf je 2 s, nie schneller
+            backoffMs: int(env.SOCIALAPI_NITTER_BACKOFF_MIN, 10, 1, 1440) * 60000,              // fehlgeschlagene Instanz so lange zurückstellen
+            timeoutMs: int(env.SOCIALAPI_NITTER_TIMEOUT_MS, 10000, 2000, 30000),
+            userAgent: String(env.NITTER_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev; private RSS reader)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         warnings,
     };
     if (ra === 'besitzerin' && !env.REDDITAPIS_KEY) warnings.push('SOCIALAPI_REDDITAPIS ist an, aber REDDITAPIS_KEY fehlt.');
@@ -132,4 +155,4 @@ function load(env = process.env) {
     if (!clients.length) warnings.push('Kein Aufrufer eingetragen (SOCIALAPI_CLIENT_…) – jede Anfrage wird abgelehnt.');
     return cfg;
 }
-module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST, ACCESS, accessMode, PIXIV_SESSION };
+module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST, ACCESS, accessMode, PIXIV_SESSION, nitterInstances };

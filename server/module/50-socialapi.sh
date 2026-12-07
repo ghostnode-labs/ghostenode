@@ -19,7 +19,7 @@ SA_WEB_ENV=${SA_WEB_ENV:-$CONF_DIR/socialapi-web.env}
 SA_BOT_ENV=${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}
 SA_PIXIV_ENV=${SA_PIXIV_ENV:-$CONF_DIR/socialapi-pixiv.env}   # Pixiv-Login der Besitzerin (PIXIV_PHPSESSID), 0600 root – zweite EnvironmentFile der Unit, nur über „pixiv zugang“
 SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REDDITAPIS_KEY REDDIT_APP_CLIENT_ID REDDIT_APP_USER_AGENT REDDIT_APP_HEADERS OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN)
-SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDIT_APP SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDGIFS SOCIALAPI_FXTWITTER SOCIALAPI_X SOCIALAPI_PIXIV SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
+SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDIT_APP SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDGIFS SOCIALAPI_FXTWITTER SOCIALAPI_X SOCIALAPI_PIXIV SOCIALAPI_NITTER SOCIALAPI_NITTER_INSTANCES SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
 SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER SOCIALAPI_CLIENT_BOTOWNER)
 sa_src() { echo "${SA_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/socialapi}"; }
 sa_installed() { [ -f "$SA_DIR/app.js" ] && [ -f "$SA_ENV" ]; }
@@ -334,6 +334,42 @@ sa_pixiv_zugang() {   # sa_pixiv_zugang [loeschen] [--stdin] – Pixiv-Login (Co
     ok "Pixiv-Login gespeichert: $SA_PIXIV_ENV (0600 root, nie auf dem Bildschirm) – Dienst neu gestartet."
     [ "$(sa_file_val "$SA_ENV" SOCIALAPI_PIXIV)" = besitzerin ] || warn "Pixiv ist noch aus – einschalten: ghostnode socialapi pixiv besitzerin"
 }
+sa_nitter_hosts() {   # sa_nitter_hosts WERT… → geprüfte Liste „a.b,c.d“ auf stdout (https, nur Rechnernamen, höchstens 10, doppelte raus); 1 = ungültig
+    local raw h out=() seen=" "
+    raw=$(printf '%s ' "$@" | tr ',' ' ' | tr '[:upper:]' '[:lower:]')
+    for h in $raw; do
+        h=${h#https://}; h=${h%/}
+        if [[ ! "$h" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$ ]] || [ ${#h} -gt 253 ] || [[ "$h" =~ \.(local|localhost|internal|lan|home|arpa|onion)$ ]]; then
+            echo "„${h//[^[:print:]]/}“ ist kein gültiger Rechnername (nur z. B. nitter.example.org – kein http://, keine IP, kein Port, kein Pfad)" >&2; return 1
+        fi
+        [[ "$seen" == *" $h "* ]] && continue
+        seen+="$h "; out+=("$h")
+    done
+    [ ${#out[@]} -le 10 ] || { echo "Höchstens 10 Instanzen." >&2; return 1; }
+    local IFS=,; printf '%s' "${out[*]}"
+}
+sa_nitter_instanzen() {   # sa_nitter_instanzen [a.b,c.d … | loeschen] – Liste fremder Nitter-Instanzen (Grauzone, nur Besitzerin); ohne Wert: anzeigen
+    local list cur
+    sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
+    cur=$(sa_file_val "$SA_ENV" SOCIALAPI_NITTER_INSTANCES)
+    case "${1:-}" in
+        '') echo "  Nitter-Instanzen: ${cur:-(keine – Quelle aus)}"; echo "  Ändern: ghostnode socialapi nitter instanzen a.example,b.example | instanzen loeschen"; return 0 ;;
+        loeschen|löschen|leer) SA_SET[SOCIALAPI_NITTER_INSTANCES]='' ;;
+        *) list=$(sa_nitter_hosts "$@") || die "Nichts gespeichert."; SA_SET[SOCIALAPI_NITTER_INSTANCES]=$list ;;
+    esac
+    sa_env_write
+    svc restart "$SA_UNIT"
+    if [ -z "${SA_SET[SOCIALAPI_NITTER_INSTANCES]}" ]; then ok "Nitter-Instanzen gelöscht – Quelle aus. Dienst neu gestartet."; return 0; fi
+    ok "Nitter-Instanzen: ${SA_SET[SOCIALAPI_NITTER_INSTANCES]} – Dienst neu gestartet."
+    echo "  Grauzone: inoffiziell über fremde Instanzen (X-Nutzungsbedingungen), unzuverlässig; Instanzen kommen und gehen – Status: ghostnode socialapi nitter status"
+    [ "$(sa_file_val "$SA_ENV" SOCIALAPI_NITTER)" = besitzerin ] || warn "Nitter ist noch aus – einschalten: ghostnode socialapi nitter besitzerin"
+}
+sa_nitter_status() {   # Instanzen mit letztem Erfolg/Fehler aus dem Dienststatus (nur Rechnernamen + Fehlercodes, nie Konten)
+    local j; echo "  Instanzen (Einstellung): $(sa_file_val "$SA_ENV" SOCIALAPI_NITTER_INSTANCES)"
+    j=$(sa_api /v1/status 2>/dev/null) || return 0
+    [ -n "$j" ] && command -v node >/dev/null 2>&1 || return 0
+    printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const p=(JSON.parse(s).providers||[]).find(x=>x.id==="nitter");for(const i of (p&&p.instances)||[]){const c=v=>String(v==null?"":v).replace(/[^\x20-\x7e]/g,"").slice(0,80);console.log("    "+c(i.host)+": "+c(i.state)+(i.last_ok?" · letzter Erfolg "+c(i.last_ok):"")+(i.last_fail?" · letzter Fehler "+c(i.last_fail)+" ("+c(i.error)+")":"")+(i.retry_after?" · wieder in "+Math.ceil(i.retry_after/60)+" min":""))}}catch(e){}})' 2>/dev/null || true
+}
 cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang|remove|reddit-direkt …|redditapis …]
     local pos=() a rc=0
     for a in "${ARGS[@]}"; do case "$a" in -*) ;; *) pos+=("$a") ;; esac; done
@@ -347,6 +383,7 @@ cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang
         redgifs) case "${pos[1]:-status}" in suche|creator|tags|gif) sa_redgifs "${pos[@]:1}" ;; *) sa_switch redgifs "${pos[1]:-status}" ;; esac ;;
         fxtwitter) case "${pos[1]:-status}" in konto|post) sa_fxtwitter "${pos[@]:1}" ;; *) sa_switch fxtwitter "${pos[1]:-status}" ;; esac ;;
         pixiv) case "${pos[1]:-status}" in zugang) sa_pixiv_zugang "${pos[2]:-}" ;; *) sa_switch pixiv "${pos[1]:-status}" ;; esac ;;
+        nitter) case "${pos[1]:-status}" in instanzen) sa_nitter_instanzen "${pos[@]:2}" ;; status) sa_switch nitter status; sa_nitter_status ;; *) sa_switch nitter "${pos[1]}" ;; esac ;;
         *) if sa_source_row "${pos[0]}"; then sa_switch "${pos[0]}" "${pos[1]:-status}"
            else die "Aufruf: ghostnode socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  Quellen: $(sa_source_ids)(Alias: ghostnode webcache …)"; fi ;;
     esac
