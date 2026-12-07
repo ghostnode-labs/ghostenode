@@ -91,7 +91,7 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php
     // 6.6: eigene Bereiche (im Menü fest bzw. persönlich)
     'me.php', 'u.php', 'search.php', 'downloads.php', 'offline.php',
     // interne Seiten (Anmeldung für Fremd-Apps, Entwickler, Themes, Übersetzen, Föderation, 404, Status) – direkt erreichbar, aber nicht im Menü
-    'oauth.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php', 'errors.php',
+    'oauth.php', 'mcpconn.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php', 'errors.php',
     // 9.x: Discord-Zentrale + Bot-Dashboard sind ein Menüpunkt „Discord“ (discord.php); botdash.php bleibt als Anmelde-Schritt, botapi.php ist die Bot-Schnittstelle
     'botdash.php', 'botapi.php',
     // 9.4: 🔞 18+-Zentrale (Daten & Ein-Klick-Privat, Regeln) – nie im öffentlichen Menü, erreichbar aus App, Nexus Web und Bot

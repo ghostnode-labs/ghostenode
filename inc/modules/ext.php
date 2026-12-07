@@ -89,6 +89,18 @@ function ext_tasks_run(): string {
 }
 
 /**
+ * 🔌 Claude-Konnektor eines Moduls (optionale Einträge, API bleibt 1): mcp_tools() → [Werkzeug-Beschreibung …], mcp_call(name, args, user, ctx) → Ergebnis.
+ * → ['tools' => fn, 'call' => fn] oder null. Recht, Anmeldung, Scope, Not-Aus und Protokoll prüft die Webseite (mcpconn.php); das Modul prüft seine Regeln selbst.
+ */
+function ext_mcp(string $id): ?array {
+    if (!isset(EXT_MODULES[$id]) || !ext_load($id)) return null;
+    $info = $GLOBALS['__ext'][$id];
+    $t = $info['mcp_tools'] ?? null; $c = $info['mcp_call'] ?? null;
+    if (!is_string($t) || !function_exists($t) || !is_string($c) || !function_exists($c)) return null;
+    return ['tools' => $t, 'call' => $c];
+}
+
+/**
  * 9.8: Dashboard eines geladenen Moduls → ['view' => fn, 'post' => fn, 'file' => fn|null, 'actions' => [Name => true], 'title' => …, 'perm' => …, 'page' => …]
  * oder null (Modul fehlt, Fehler, oder Modul ohne Dashboard – dann bleibt nur der Admin-Bereich).
  */

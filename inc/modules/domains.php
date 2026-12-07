@@ -8,7 +8,7 @@
  * Fehlende Pfade landen per .htaccess (ErrorDocument 404) in go.php, das die Kurz-Weiterleitungen auflöst.
  */
 const DOM_MAX_REDIRECTS = 200;
-const DOM_RESERVED = ['/inc', '/data', '/tools', '/clients', '/assets', '/api.php', '/admin.php', '/oauth.php', '/go.php', '/cron.php'];
+const DOM_RESERVED = ['/inc', '/data', '/tools', '/clients', '/assets', '/api.php', '/admin.php', '/oauth.php', '/mcp', '/mcpconn.php', '/go.php', '/cron.php'];
 
 function dom_host(string $h): string {
     $h = strtolower(trim($h));
