@@ -516,7 +516,16 @@ docs_state() {   # Stand für Admin → Server (der Agent ergänzt den Dienststa
         "$([ "$DOCS_OFFICE" = 1 ] && echo true || echo false)" "$DOCS_QUOTA_MB" "$DOCS_UPLOAD_MB" "$(docs_admin_list | wc -l | tr -d ' ')" "$(date +%s)" > "$DOCS_STATE.tmp"
     chown root:"$APP_USER" "$DOCS_STATE.tmp" 2>/dev/null || true; chmod 640 "$DOCS_STATE.tmp"; mv "$DOCS_STATE.tmp" "$DOCS_STATE"
 }
+docs_code_perms() {   # customize/ (Look, Vorlagen, Vorschau-Seiten aus „npm run build“) muss für den Dienst lesbar sein → 0 korrigiert, 1 war ok
+    local c=$DOCS_DIR/customize
+    [ -d "$c" ] || return 1
+    [ -n "$(find "$c" \( ! -user root -o ! -perm -o=r -o \( -type d ! -perm -o=x \) \) -print -quit 2>/dev/null)" ] || return 1
+    chown -R root:root "$c" && chmod -R u=rwX,go=rX "$c"
+    warn "Dokumente: Rechte in $c korrigiert (für den Dienst nicht lesbar – führte zu „EACCES“ und langsamem Laden)"
+    return 0
+}
 docs_restart() {   # Dienst an + neu starten, kurz auf Antwort warten
+    docs_code_perms || true
     svc enable "$DOCS_UNIT"; svc restart "$DOCS_UNIT"
     local i=0; while [ $i -lt 30 ] && ! docs_health; do sleep 2; i=$((i + 1)); done
     if docs_health; then ok "Dienst $DOCS_UNIT läuft (127.0.0.1:$DOCS_PORT)"; else warn "CryptPad antwortet noch nicht – journalctl -u $DOCS_UNIT -n 40 (erster Start kann dauern)"; fi
@@ -564,6 +573,7 @@ docs_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
     docs_unit && changed=1
     [ "$rc" = 0 ] && DOCS_INSTALLED=$DOCS_VERSION
     docs_save
+    docs_code_perms && changed=1   # falsche Rechte (z. B. nach einem abgebrochenen Bau) → korrigieren + neu starten
     if [ "$changed" = 1 ] || ! is_active "$DOCS_UNIT"; then docs_restart; else ok "Dienst $DOCS_UNIT unverändert"; fi
     [ "$rc" = 0 ] && [ -d "$DOCS_DIR.alt" ] && docs_health && rm -rf "$DOCS_DIR.alt"
     docs_backup_hook
