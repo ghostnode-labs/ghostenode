@@ -15,10 +15,13 @@ $db = site_db();
 $settings = site_settings();
 $user = current_user();
 
+/** rel="me": bestätigt die Mastodon-Profile (grüner Haken am Webseiten-Link im Profil) – Besitzerin und GhostNode-Bot */
+const LANDING_REL_ME = ['https://social.ghostnode-labs.dev/@xXLoonaXx', 'https://social.ghostnode-labs.dev/@8'];
 const LANDING_LINKS = [
     'github'   => 'https://github.com/ghostnode-labs',
     'download' => 'https://github.com/ghostnode-labs/vrc_nexus/releases/latest',
     'discord'  => 'https://discord.gg/YaktdxVr2C',
+    'mastodon' => 'https://social.ghostnode-labs.dev/@xXLoonaXx',
     'patreon'  => 'https://www.patreon.com/cw/VRCNexusTools',
     'signing'  => 'https://github.com/ghostnode-labs/vrc_nexus/blob/claude/friendly-gates-kzgsll/CODE_SIGNING_POLICY.md',
 ];
@@ -109,7 +112,8 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
     <meta property="og:title" content="<?php echo e($title); ?> · Software & Programmierung">
     <meta property="og:description" content="Apps, Bots, Server und Web – selbst programmiert. Node.js, Electron, PHP, Kotlin, C#, Python und Linux.">
     <meta property="og:image" content="assets/img/landing/nexus-home.jpg">
-    <?php echo emoji_favicon('◈'); ?>
+    <?php foreach (LANDING_REL_ME as $rm) echo '<link rel="me" href="' . e($rm) . '">' . "\n    "; ?>
+<?php echo emoji_favicon('◈'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/landing.css">
     <link rel="stylesheet" href="assets/css/dcwidget.css">
@@ -146,6 +150,7 @@ $title = in_array($settings['site_title'], ['', 'Startseite'], true) ? 'GhostNod
             <a class="btn btn-gold ld-big" href="#projekte">🧩 Projekte ansehen</a>
             <a class="btn ld-big" href="<?php echo e(LANDING_LINKS['github']); ?>" target="_blank" rel="noopener">🐙 GitHub</a>
             <a class="btn ld-big ld-discord" href="<?php echo e(LANDING_LINKS['discord']); ?>" target="_blank" rel="noopener">💬 Discord</a>
+            <a class="btn ld-big" href="<?php echo e(LANDING_LINKS['mastodon']); ?>" target="_blank" rel="me noopener">🐘 Mastodon</a>
         </div>
         <div class="ld-badges"><span>⬢ Node.js</span><span>⚛ Electron</span><span>🐘 PHP</span><span>🤖 Kotlin / Android</span><span>♯ C# / Unity</span><span>🐍 Python</span><span>🐧 Linux & systemd</span></div>
     </div>
