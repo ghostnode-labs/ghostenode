@@ -671,7 +671,7 @@ module/58-tempo.sh:23	gn-tempo	zuweisung	TEMPO_LOGROTATE=${TEMPO_LOGROTATE:-/etc
 module/58-tempo.sh:24	gn-tempo	zuweisung	TEMPO_PHP_SLOWLOG=${TEMPO_PHP_SLOWLOG:-/var/log/ghostnode-php-slow.log}
 module/58-tempo.sh:25	gn-tempo	zuweisung	TEMPO_DB_SLOWLOG=${TEMPO_DB_SLOWLOG:-/var/log/mysql/ghostnode-slow.log}
 module/58-tempo.sh:26	gn-tempo	zuweisung	TEMPO_MARK="# erzeugt von ghostnode tempo"
-module/58-tempo.sh:478	gn-tempo	zuweisung	TEMPO_TIPS=()
+module/58-tempo.sh:481	gn-tempo	zuweisung	TEMPO_TIPS=()
 ghostnode-root.sh:562	KERN	befehl	gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
 ghostnode-root.sh:565	KERN	case	case "$CMD" in waechter|watchdog) rc=0; cmd_waechter || rc=$?; exit "$rc" ;; esac
 ghostnode-root.sh:567	KERN	case	case "$CMD" in ui-katalog|ui-status|logs|protokolle) rc=0; cmd_ui || rc=$?; exit "$rc" ;; esac
@@ -734,141 +734,142 @@ ghostnode-root.sh:623	KERN	befehl	want web && fd_enabled && { fd_update || warn 
 ghostnode-root.sh:624	KERN	befehl	sa_installed && { sa_update || warn "Social API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
 ghostnode-root.sh:625	KERN	befehl	mcp_installed && { mcp_update || warn "MCP-Server: nicht aktualisiert – Details: $0 mcp status"; }   # nur wenn eingerichtet (ghostnode mcp install)
 ghostnode-root.sh:626	KERN	gruppe	{ want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
-ghostnode-root.sh:627	KERN	befehl	tempo_server || warn "Speedboost nicht (vollständig) angewendet – Details: $0 tempo status"   # ⚡ eingeschaltete Punkte erneut anwenden (idempotent); setzt auch den OPcache zurück, wenn neue PHP-Dateien da sind
-ghostnode-root.sh:628	KERN	befehl	want web && { dpkg -s fonts-dejavu-core >/dev/null 2>&1 || apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true; }   # Schrift für Poster-Platzhalter
-ghostnode-root.sh:629	KERN	befehl	want web && [ "$RUN_MODE" = systemd ] && setup_live
-ghostnode-root.sh:630	KERN	befehl	want hr  && setup_hr
-ghostnode-root.sh:631	KERN	befehl	want bot && setup_bot
-ghostnode-root.sh:632	KERN	befehl	want voice && voice_update   # Voice 2.0: Ice-Einstellungen + Authenticator (mumble-server nur bei Änderung neu starten)
-ghostnode-root.sh:633	KERN	befehl	want cron && setup_cron   # Wächter/Backup/Auto-Update mit dem neuesten Stand
-ghostnode-root.sh:634	KERN	befehl	[ -f "$SP_CONF" ] && { ( sp_refresh ) || warn "Zusatzspeicher: Dienst-Dateien nicht aktualisiert – Details: $0 speicher status"; }   # 🗄 nur wenn eingerichtet
-ghostnode-root.sh:635	KERN	befehl	want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle
-ghostnode-root.sh:636	KERN	befehl	scripts_sync || true          # eigene Skripte aus server/scripts
-ghostnode-root.sh:637	KERN	gruppe	{ want web && want postfach; } && { setup_postbox || warn "Postfach: nicht eingerichtet – Details: $0 postfach status"; }   # 9.6: internes Postfach (vor Panel/Mastodon)
-ghostnode-root.sh:638	KERN	gruppe	{ want web && want postfach && declare -F mp_update >/dev/null; } && { mp_update || true; }   # 9.6: Mail-Programme/Webmail – nur, wenn eingeschaltet (feste Roundcube-Version)
-ghostnode-root.sh:639	KERN	ablauf	if pel_installed; then ( pel_install ) || warn "Gameserver-Panel: Update übersprungen/fehlgeschlagen – Details: $0 pelican install"; fi   # nur wenn eingerichtet: feste Versionen, Backup vor Updates (eigene Subshell: Fehler stoppen das übrige Update nicht)
-ghostnode-root.sh:640	KERN	ablauf	if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
-ghostnode-root.sh:641	KERN	ablauf	if docs_installed; then ( docs_install ) || warn "Dokumente (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
-ghostnode-root.sh:642	KERN	ablauf	if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
-ghostnode-root.sh:643	KERN	ablauf	if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
-ghostnode-root.sh:644	KERN	gruppe	( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
-ghostnode-root.sh:645	KERN	ablauf	if dns_installed; then ( dns_update ) || warn "DNS (Knot): Einstellungen nicht aktualisiert – Details: $0 dns status"; fi   # eigene Nameserver: knot.conf, Backup-Hook (idempotent)
-ghostnode-root.sh:646	KERN	ablauf	if syl_installed; then ( syl_install ) || warn "Sylvan Club: Update übersprungen/fehlgeschlagen – Details: $0 sylvan status"; fi   # nur wenn eingerichtet: Pool, nginx (neue Anwendungen), Zertifikat   # nur wenn eingerichtet: fester Tag + Commit, Backup vor Versionswechsel, Stufe bleibt
-ghostnode-root.sh:647	KERN	befehl	want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
-ghostnode-root.sh:648	KERN	befehl	install_cli
-ghostnode-root.sh:649	KERN	befehl	zs_ok
-ghostnode-root.sh:650	KERN	befehl	check_all ;;
-ghostnode-root.sh:651	KERN	befehl	bot)   # nur der Discord-Bot: Code holen (Git oder Release-ZIP), Einstellungen schreiben, neu starten, prüfen
-ghostnode-root.sh:652	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
-ghostnode-root.sh:653	KERN	befehl	self_update bot
-ghostnode-root.sh:654	KERN	befehl	want bot || die "Der Bot ist auf diesem Server abgeschaltet (--skip=bot / Rolle)."
-ghostnode-root.sh:655	KERN	befehl	setup_bot
-ghostnode-root.sh:656	KERN	befehl	[ "${FAILS:-0}" -eq 0 ] && ok "Fertig. Dashboard: https://$BOT_HOST" || exit 1 ;;
-ghostnode-root.sh:657	KERN	befehl	certs)
-ghostnode-root.sh:658	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
-ghostnode-root.sh:659	KERN	befehl	[ -n "${LE_EMAIL:-}" ] || { YES=0; ask LE_EMAIL "E-Mail für Let's Encrypt" ""; save_kv "$CONF" "${CONF_VARS[@]}"; }
-ghostnode-root.sh:660	KERN	zuweisung	NO_TLS=0; setup_tls; check_all || true ;;
-ghostnode-root.sh:661	KERN	befehl	bungie)
-ghostnode-root.sh:663	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
-ghostnode-root.sh:664	KERN	befehl	[ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
-ghostnode-root.sh:665	KERN	befehl	echo "Bungie-App für D2 Nexus (bungie.net/en/Application) – Enter = Wert behalten"
-ghostnode-root.sh:666	KERN	ablauf	for v in GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET; do
-ghostnode-root.sh:667	KERN	case	case $v in GN_BUNGIE_KEY) lbl="API-Key";; GN_BUNGIE_CLIENT_ID) lbl="OAuth client_id";; *) lbl="OAuth client_secret (nur bei „Confidential“, sonst Enter)";; esac
-ghostnode-root.sh:668	KERN	befehl	[ -n "${!v:-}" ] && st="gesetzt" || st="leer"
-ghostnode-root.sh:669	KERN	ablauf	if [ "$v" = GN_BUNGIE_CLIENT_ID ]; then read -r -p "  $lbl ($st): " nv; else read -r -s -p "  $lbl ($st, unsichtbar): " nv; echo; fi
-ghostnode-root.sh:670	KERN	zuweisung	nv=$(printf '%s' "$nv" | tr -d '[:space:]')
-ghostnode-root.sh:671	KERN	befehl	[ -n "$nv" ] && printf -v "$v" '%s' "$nv"
-ghostnode-root.sh:672	KERN	ablauf	done
-ghostnode-root.sh:673	KERN	befehl	[[ "${GN_BUNGIE_KEY:-}" =~ ^[A-Fa-f0-9]{32}$ ]] || warn "Der API-Key hat normalerweise 32 Zeichen (0-9, a-f) – bitte prüfen."
-ghostnode-root.sh:674	KERN	befehl	[[ "${GN_BUNGIE_CLIENT_ID:-}" =~ ^[0-9]+$ ]] || warn "Die client_id ist eine Zahl – bitte prüfen."
-ghostnode-root.sh:675	KERN	ablauf	if [ -z "${GN_BUNGIE_CLIENT_SECRET:-}" ]; then warn "Kein client_secret: geht mit einer Bungie-App vom Typ „Public“ – dann aber stündlich neu anmelden. Besser: Typ „Confidential“, dann erscheint das Secret."
-ghostnode-root.sh:676	KERN	ablauf	elif [ "${#GN_BUNGIE_CLIENT_SECRET}" -lt 16 ]; then warn "Das client_secret ist zu kurz – bitte prüfen."; fi
-ghostnode-root.sh:677	KERN	befehl	save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
-ghostnode-root.sh:678	KERN	befehl	want web && setup_web
-ghostnode-root.sh:679	KERN	zuweisung	c=$(curl --noproxy '*' -sk --resolve "$DOMAIN:443:127.0.0.1" -o /dev/null -w '%{http_code}' -X POST -H 'X-D2-Client: 0' -d '{}' "https://$DOMAIN/d2auth.php" || true)
-ghostnode-root.sh:680	KERN	case	case "${c:-000}" in 403) ok "D2-Nexus-Anmeldung ist eingerichtet – in der App jetzt „Mit Bungie anmelden“.";; 503) warn "Es fehlt noch ein Wert – $0 bungie erneut ausführen.";; *) warn "Prüfung ergab HTTP ${c:-000} – Webseite erreichbar?";; esac ;;
-ghostnode-root.sh:681	KERN	befehl	secrets)
-ghostnode-root.sh:682	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
-ghostnode-root.sh:683	KERN	ablauf	for v in HYPERATE_API_KEY DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET STATUS_WEBHOOK GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET GN_KOFI_TOKEN GN_GIST_TOKEN SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM; do
-ghostnode-root.sh:684	KERN	befehl	[ -n "${!v:-}" ] && echo "  $v: gesetzt (Enter = behalten, - = löschen)" || echo "  $v: leer"
-ghostnode-root.sh:685	KERN	ablauf	if [ -t 0 ]; then read -r -s -p "  neuer Wert für $v: " nv; echo; [ "$nv" = "-" ] && printf -v "$v" '%s' "" || { [ -n "$nv" ] && printf -v "$v" '%s' "$nv"; }; fi
-ghostnode-root.sh:686	KERN	ablauf	done
-ghostnode-root.sh:687	KERN	befehl	save_kv "$SECRETS" "${SECRET_VARS[@]}"
-ghostnode-root.sh:688	KERN	befehl	want mail && setup_mail; want web && setup_web; want hr && setup_hr; want bot && setup_bot
-ghostnode-root.sh:689	KERN	gruppe	{ want web && want postfach && pf_enabled; } && { setup_postbox || true; }   # 9.6: neues SMTP-Konto auch für das Postfach (Mails nach außen)
-ghostnode-root.sh:690	KERN	befehl	check_all || true ;;
-ghostnode-root.sh:691	KERN	befehl	check)  [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; zs_hinweis; check_all || exit 1 ;;
-ghostnode-root.sh:692	KERN	befehl	migrate) cmd_migrate ;;
-ghostnode-root.sh:693	KERN	befehl	crons) cmd_crons ;;
-ghostnode-root.sh:694	KERN	befehl	bericht|report) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; zs_hinweis; cmd_bericht ;;
-ghostnode-root.sh:695	KERN	befehl	usedb) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_usedb ;;
-ghostnode-root.sh:696	KERN	befehl	login)   # Notfall-Zugang zur Webseite über SSH (Sperre aufheben, Passwort, Zwei-Faktor)
-ghostnode-root.sh:697	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
-ghostnode-root.sh:698	KERN	befehl	want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."
-ghostnode-root.sh:699	KERN	befehl	[ -f "$WEB_DIR/tools/login.php" ] || { gn_git_update "$WEB_DIR" || true; }
-ghostnode-root.sh:700	KERN	befehl	[ -f "$WEB_DIR/tools/login.php" ] || die "tools/login.php fehlt – zuerst: $0 update"
-ghostnode-root.sh:701	KERN	befehl	runuser -u "$APP_USER" -- php "$WEB_DIR/tools/login.php" "${ARGS[@]}" || exit $? ;;
-ghostnode-root.sh:702	KERN	befehl	olddb)
-ghostnode-root.sh:703	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
-ghostnode-root.sh:704	KERN	ablauf	if [ -z "${OLD_DB_HOST:-}" ] || [[ " ${ARGS[*]} " == *" --neu "* ]]; then
-ghostnode-root.sh:705	KERN	zuweisung	YES=0; OLD_DB_HOST=""; ask OLD_DB_HOST "Adresse der alten MySQL" ""; ask OLD_DB_PORT "Port" "3306"; ask OLD_DB_NAME "Datenbank" ""; ask OLD_DB_USER "Benutzer" ""
-ghostnode-root.sh:706	KERN	zuweisung	OLD_DB_PASS=""; ask OLD_DB_PASS "Passwort" "" s; ask OLD_DB_MIRROR "Danach als Backup-Ziel nutzen? j/n" "j"
-ghostnode-root.sh:707	KERN	case	case "$OLD_DB_MIRROR" in j|J|ja|y|yes|1) OLD_DB_MIRROR=1 ;; *) OLD_DB_MIRROR=0 ;; esac
-ghostnode-root.sh:708	KERN	befehl	save_kv "$CONF" "${CONF_VARS[@]}"; save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
-ghostnode-root.sh:709	KERN	ablauf	fi
-ghostnode-root.sh:710	KERN	befehl	[[ " ${ARGS[*]} " == *" --force "* ]] && rm -f /var/lib/ghostnode/old-db-imported
-ghostnode-root.sh:711	KERN	befehl	setup_olddb; want cron && setup_cron ;;
-ghostnode-root.sh:712	KERN	befehl	backup) case "${ARGS[0]:-}" in
-ghostnode-root.sh:713	KERN	befehl	einstellen|settings) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; bk_settings; exit 0 ;;
-ghostnode-root.sh:714	KERN	befehl	pruefen|prüfen|verify) bkv=0; bk_verify || bkv=$?; exit "$bkv" ;;
-ghostnode-root.sh:715	KERN	befehl	''|--yes|-y) ;; *) die "Aufruf: ghostnode backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]" ;;
-ghostnode-root.sh:716	KERN	befehl	esac
-ghostnode-root.sh:717	KERN	befehl	[ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
-ghostnode-root.sh:718	KERN	case	case $brc in 0) ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
-ghostnode-root.sh:719	KERN	befehl	3) warn "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)) – nur der Spiegel in die alte MySQL ist fehlgeschlagen." ;;
-ghostnode-root.sh:720	KERN	befehl	4) die "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)), aber unvollständig – unsichere Datei(en) ausgelassen (Grund oben). Rechte korrigieren, dann erneut: ghostnode backup" ;;
-ghostnode-root.sh:721	KERN	befehl	*) die "Backup fehlgeschlagen (Code $brc) – Grund steht oben." ;; esac ;;
-ghostnode-root.sh:722	KERN	befehl	scriptload) self_update scriptload; scripts_sync ;;
-ghostnode-root.sh:723	KERN	befehl	scripts) cmd_scripts ;;
-ghostnode-root.sh:724	KERN	befehl	script) n=${ARGS[0]:-}; [ -n "$n" ] || die "Aufruf: ghostnode script NAME [Argumente]"; [ -x "$SCRIPTS_DST/$n" ] || n=$(cd "$SCRIPTS_DST" 2>/dev/null && ls | grep -m1 "^${n}\\." || true)
-ghostnode-root.sh:725	KERN	befehl	[ -n "$n" ] && [ -x "$SCRIPTS_DST/$n" ] || die "Skript nicht gefunden: ${ARGS[0]} (Liste: ghostnode scripts)"; exec "$SCRIPTS_DST/$n" "${ARGS[@]:1}" ;;
-ghostnode-root.sh:726	KERN	befehl	sshkey|ssh-key|ssh) cmd_sshkey ;;
-ghostnode-root.sh:727	KERN	befehl	agent-2fa|agent2fa) cmd_agent_2fa ;;
-ghostnode-root.sh:728	KERN	befehl	superuser|superusers) cmd_superuser ;;
-ghostnode-root.sh:729	KERN	befehl	admin-geraet|admin-geraete|admin-device) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_admin_geraet ;;   # Admin-App: Geräte (Block „gn-admindev“)
-ghostnode-root.sh:730	KERN	befehl	freigabe|freigaben) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_freigabe ;;   # 🔐 Freigabe-Geräte (Block „gn-freigabe“), nur Terminal
-ghostnode-root.sh:731	KERN	befehl	sso) sso_cmd ;;
-ghostnode-root.sh:732	KERN	befehl	avatare|avatar|profilbilder) avs_cmd "${ARGS[0]:-status}" ;;   # 9.6: Profilbilder → Mastodon/Panel (Block „gn-avatar“)
-ghostnode-root.sh:733	KERN	befehl	bann|banne) bann_cmd "${ARGS[0]:-status}" ;;   # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“)
-ghostnode-root.sh:734	KERN	befehl	pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
-ghostnode-root.sh:735	KERN	befehl	pelican|panel) cmd_pelican ;;
-ghostnode-root.sh:736	KERN	befehl	mastodon|social) cmd_mastodon ;;
-ghostnode-root.sh:737	KERN	befehl	docs|dokumente|cryptpad) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_docs ;;   # 📝 Dokumente: CryptPad (Block „gn-docs“)
-ghostnode-root.sh:738	KERN	befehl	cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
-ghostnode-root.sh:739	KERN	befehl	speicher|zusatzspeicher) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_speicher ;;   # 🗄 Zusatzspeicher (Block „gn-speicher“)
-ghostnode-root.sh:740	KERN	befehl	versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“
-ghostnode-root.sh:741	KERN	befehl	postfach|mailbox) cmd_postfach ;;
-ghostnode-root.sh:742	KERN	befehl	mailcow) cmd_mailcow ;;
-ghostnode-root.sh:743	KERN	befehl	sylvan|sylvanclub|woltlab|forum) cmd_sylvan ;;
-ghostnode-root.sh:744	KERN	befehl	zugang|zugaenge|notzugang) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_zugang ;;   # Notzugang (Block „gn-zugang“): nur SSH-Schlüssel-Sitzung   # Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain (Block „gn-sylvan“)
-ghostnode-root.sh:745	KERN	befehl	mail|mailserver) cmd_mail ;;
-ghostnode-root.sh:746	KERN	befehl	dns|nameserver) cmd_dns ;;   # eigene Nameserver ns1/ns2 (Block „gn-dns“) – „sekundaer …“ läuft auch ohne GhostNode-Installation
-ghostnode-root.sh:747	KERN	befehl	firewall|fw) cmd_firewall ;;
-ghostnode-root.sh:748	KERN	befehl	fdroid|f-droid) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_fdroid ;;
-ghostnode-root.sh:749	KERN	befehl	socialapi|social-api|webcache) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_socialapi ;;
-ghostnode-root.sh:750	KERN	befehl	tempo) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_tempo ;;   # ⚡ Speedboost (Block „gn-tempo“)
-ghostnode-root.sh:751	KERN	befehl	nitter) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nitter ;;   # 🐦 eigene Nitter-Instanz (Block „gn-nitter“), Grauzone, nur Besitzerin
-ghostnode-root.sh:752	KERN	befehl	mcp) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_mcp ;;   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
-ghostnode-root.sh:753	KERN	befehl	instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
-ghostnode-root.sh:754	KERN	befehl	musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
-ghostnode-root.sh:755	KERN	befehl	cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;
-ghostnode-root.sh:756	KERN	befehl	*) die "Unbekannter Befehl: $CMD – Hilfe: ghostnode help" ;;
-ghostnode-root.sh:757	KERN	befehl	esac
-# Zeilen mit Ladezeit-Code: 864
-# Fortsetzungszeilen mehrzeiliger Strings (nicht ausgegeben): 1232
+ghostnode-root.sh:627	KERN	befehl	want web && { nginx_h2_migrate || warn "nginx: HTTP/2 nicht nachgezogen (Server-Blöcke unverändert)."; }   # ⚡ HTTP/2 in vorhandenen Blöcken (idempotent, nginx -t + Rückbau)
+ghostnode-root.sh:628	KERN	befehl	tempo_server || warn "Speedboost nicht (vollständig) angewendet – Details: $0 tempo status"   # ⚡ eingeschaltete Punkte erneut anwenden (idempotent); setzt auch den OPcache zurück, wenn neue PHP-Dateien da sind
+ghostnode-root.sh:629	KERN	befehl	want web && { dpkg -s fonts-dejavu-core >/dev/null 2>&1 || apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true; }   # Schrift für Poster-Platzhalter
+ghostnode-root.sh:630	KERN	befehl	want web && [ "$RUN_MODE" = systemd ] && setup_live
+ghostnode-root.sh:631	KERN	befehl	want hr  && setup_hr
+ghostnode-root.sh:632	KERN	befehl	want bot && setup_bot
+ghostnode-root.sh:633	KERN	befehl	want voice && voice_update   # Voice 2.0: Ice-Einstellungen + Authenticator (mumble-server nur bei Änderung neu starten)
+ghostnode-root.sh:634	KERN	befehl	want cron && setup_cron   # Wächter/Backup/Auto-Update mit dem neuesten Stand
+ghostnode-root.sh:635	KERN	befehl	[ -f "$SP_CONF" ] && { ( sp_refresh ) || warn "Zusatzspeicher: Dienst-Dateien nicht aktualisiert – Details: $0 speicher status"; }   # 🗄 nur wenn eingerichtet
+ghostnode-root.sh:636	KERN	befehl	want fw   && setup_firewall   # nur hinzufügen, nie zurücksetzen; fail2ban mit passender Protokollquelle
+ghostnode-root.sh:637	KERN	befehl	scripts_sync || true          # eigene Skripte aus server/scripts
+ghostnode-root.sh:638	KERN	gruppe	{ want web && want postfach; } && { setup_postbox || warn "Postfach: nicht eingerichtet – Details: $0 postfach status"; }   # 9.6: internes Postfach (vor Panel/Mastodon)
+ghostnode-root.sh:639	KERN	gruppe	{ want web && want postfach && declare -F mp_update >/dev/null; } && { mp_update || true; }   # 9.6: Mail-Programme/Webmail – nur, wenn eingeschaltet (feste Roundcube-Version)
+ghostnode-root.sh:640	KERN	ablauf	if pel_installed; then ( pel_install ) || warn "Gameserver-Panel: Update übersprungen/fehlgeschlagen – Details: $0 pelican install"; fi   # nur wenn eingerichtet: feste Versionen, Backup vor Updates (eigene Subshell: Fehler stoppen das übrige Update nicht)
+ghostnode-root.sh:641	KERN	ablauf	if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
+ghostnode-root.sh:642	KERN	ablauf	if docs_installed; then ( docs_install ) || warn "Dokumente (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
+ghostnode-root.sh:643	KERN	ablauf	if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
+ghostnode-root.sh:644	KERN	ablauf	if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
+ghostnode-root.sh:645	KERN	gruppe	( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
+ghostnode-root.sh:646	KERN	ablauf	if dns_installed; then ( dns_update ) || warn "DNS (Knot): Einstellungen nicht aktualisiert – Details: $0 dns status"; fi   # eigene Nameserver: knot.conf, Backup-Hook (idempotent)
+ghostnode-root.sh:647	KERN	ablauf	if syl_installed; then ( syl_install ) || warn "Sylvan Club: Update übersprungen/fehlgeschlagen – Details: $0 sylvan status"; fi   # nur wenn eingerichtet: Pool, nginx (neue Anwendungen), Zertifikat   # nur wenn eingerichtet: fester Tag + Commit, Backup vor Versionswechsel, Stufe bleibt
+ghostnode-root.sh:648	KERN	befehl	want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
+ghostnode-root.sh:649	KERN	befehl	install_cli
+ghostnode-root.sh:650	KERN	befehl	zs_ok
+ghostnode-root.sh:651	KERN	befehl	check_all ;;
+ghostnode-root.sh:652	KERN	befehl	bot)   # nur der Discord-Bot: Code holen (Git oder Release-ZIP), Einstellungen schreiben, neu starten, prüfen
+ghostnode-root.sh:653	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+ghostnode-root.sh:654	KERN	befehl	self_update bot
+ghostnode-root.sh:655	KERN	befehl	want bot || die "Der Bot ist auf diesem Server abgeschaltet (--skip=bot / Rolle)."
+ghostnode-root.sh:656	KERN	befehl	setup_bot
+ghostnode-root.sh:657	KERN	befehl	[ "${FAILS:-0}" -eq 0 ] && ok "Fertig. Dashboard: https://$BOT_HOST" || exit 1 ;;
+ghostnode-root.sh:658	KERN	befehl	certs)
+ghostnode-root.sh:659	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+ghostnode-root.sh:660	KERN	befehl	[ -n "${LE_EMAIL:-}" ] || { YES=0; ask LE_EMAIL "E-Mail für Let's Encrypt" ""; save_kv "$CONF" "${CONF_VARS[@]}"; }
+ghostnode-root.sh:661	KERN	zuweisung	NO_TLS=0; setup_tls; check_all || true ;;
+ghostnode-root.sh:662	KERN	befehl	bungie)
+ghostnode-root.sh:664	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+ghostnode-root.sh:665	KERN	befehl	[ -t 0 ] || die "Bitte direkt im Terminal ausführen (Eingabe nötig)."
+ghostnode-root.sh:666	KERN	befehl	echo "Bungie-App für D2 Nexus (bungie.net/en/Application) – Enter = Wert behalten"
+ghostnode-root.sh:667	KERN	ablauf	for v in GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET; do
+ghostnode-root.sh:668	KERN	case	case $v in GN_BUNGIE_KEY) lbl="API-Key";; GN_BUNGIE_CLIENT_ID) lbl="OAuth client_id";; *) lbl="OAuth client_secret (nur bei „Confidential“, sonst Enter)";; esac
+ghostnode-root.sh:669	KERN	befehl	[ -n "${!v:-}" ] && st="gesetzt" || st="leer"
+ghostnode-root.sh:670	KERN	ablauf	if [ "$v" = GN_BUNGIE_CLIENT_ID ]; then read -r -p "  $lbl ($st): " nv; else read -r -s -p "  $lbl ($st, unsichtbar): " nv; echo; fi
+ghostnode-root.sh:671	KERN	zuweisung	nv=$(printf '%s' "$nv" | tr -d '[:space:]')
+ghostnode-root.sh:672	KERN	befehl	[ -n "$nv" ] && printf -v "$v" '%s' "$nv"
+ghostnode-root.sh:673	KERN	ablauf	done
+ghostnode-root.sh:674	KERN	befehl	[[ "${GN_BUNGIE_KEY:-}" =~ ^[A-Fa-f0-9]{32}$ ]] || warn "Der API-Key hat normalerweise 32 Zeichen (0-9, a-f) – bitte prüfen."
+ghostnode-root.sh:675	KERN	befehl	[[ "${GN_BUNGIE_CLIENT_ID:-}" =~ ^[0-9]+$ ]] || warn "Die client_id ist eine Zahl – bitte prüfen."
+ghostnode-root.sh:676	KERN	ablauf	if [ -z "${GN_BUNGIE_CLIENT_SECRET:-}" ]; then warn "Kein client_secret: geht mit einer Bungie-App vom Typ „Public“ – dann aber stündlich neu anmelden. Besser: Typ „Confidential“, dann erscheint das Secret."
+ghostnode-root.sh:677	KERN	ablauf	elif [ "${#GN_BUNGIE_CLIENT_SECRET}" -lt 16 ]; then warn "Das client_secret ist zu kurz – bitte prüfen."; fi
+ghostnode-root.sh:678	KERN	befehl	save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
+ghostnode-root.sh:679	KERN	befehl	want web && setup_web
+ghostnode-root.sh:680	KERN	zuweisung	c=$(curl --noproxy '*' -sk --resolve "$DOMAIN:443:127.0.0.1" -o /dev/null -w '%{http_code}' -X POST -H 'X-D2-Client: 0' -d '{}' "https://$DOMAIN/d2auth.php" || true)
+ghostnode-root.sh:681	KERN	case	case "${c:-000}" in 403) ok "D2-Nexus-Anmeldung ist eingerichtet – in der App jetzt „Mit Bungie anmelden“.";; 503) warn "Es fehlt noch ein Wert – $0 bungie erneut ausführen.";; *) warn "Prüfung ergab HTTP ${c:-000} – Webseite erreichbar?";; esac ;;
+ghostnode-root.sh:682	KERN	befehl	secrets)
+ghostnode-root.sh:683	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+ghostnode-root.sh:684	KERN	ablauf	for v in HYPERATE_API_KEY DISCORD_TOKEN DISCORD_APP_ID DISCORD_GUILD_ID RELEASE_CHANNEL_ID DISCORD_CLIENT_SECRET GN_DISCORD_CLIENT_ID GN_DISCORD_CLIENT_SECRET STATUS_WEBHOOK GN_BUNGIE_KEY GN_BUNGIE_CLIENT_ID GN_BUNGIE_CLIENT_SECRET GN_KOFI_TOKEN GN_GIST_TOKEN SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_FROM; do
+ghostnode-root.sh:685	KERN	befehl	[ -n "${!v:-}" ] && echo "  $v: gesetzt (Enter = behalten, - = löschen)" || echo "  $v: leer"
+ghostnode-root.sh:686	KERN	ablauf	if [ -t 0 ]; then read -r -s -p "  neuer Wert für $v: " nv; echo; [ "$nv" = "-" ] && printf -v "$v" '%s' "" || { [ -n "$nv" ] && printf -v "$v" '%s' "$nv"; }; fi
+ghostnode-root.sh:687	KERN	ablauf	done
+ghostnode-root.sh:688	KERN	befehl	save_kv "$SECRETS" "${SECRET_VARS[@]}"
+ghostnode-root.sh:689	KERN	befehl	want mail && setup_mail; want web && setup_web; want hr && setup_hr; want bot && setup_bot
+ghostnode-root.sh:690	KERN	gruppe	{ want web && want postfach && pf_enabled; } && { setup_postbox || true; }   # 9.6: neues SMTP-Konto auch für das Postfach (Mails nach außen)
+ghostnode-root.sh:691	KERN	befehl	check_all || true ;;
+ghostnode-root.sh:692	KERN	befehl	check)  [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; zs_hinweis; check_all || exit 1 ;;
+ghostnode-root.sh:693	KERN	befehl	migrate) cmd_migrate ;;
+ghostnode-root.sh:694	KERN	befehl	crons) cmd_crons ;;
+ghostnode-root.sh:695	KERN	befehl	bericht|report) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; zs_hinweis; cmd_bericht ;;
+ghostnode-root.sh:696	KERN	befehl	usedb) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_usedb ;;
+ghostnode-root.sh:697	KERN	befehl	login)   # Notfall-Zugang zur Webseite über SSH (Sperre aufheben, Passwort, Zwei-Faktor)
+ghostnode-root.sh:698	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+ghostnode-root.sh:699	KERN	befehl	want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."
+ghostnode-root.sh:700	KERN	befehl	[ -f "$WEB_DIR/tools/login.php" ] || { gn_git_update "$WEB_DIR" || true; }
+ghostnode-root.sh:701	KERN	befehl	[ -f "$WEB_DIR/tools/login.php" ] || die "tools/login.php fehlt – zuerst: $0 update"
+ghostnode-root.sh:702	KERN	befehl	runuser -u "$APP_USER" -- php "$WEB_DIR/tools/login.php" "${ARGS[@]}" || exit $? ;;
+ghostnode-root.sh:703	KERN	befehl	olddb)
+ghostnode-root.sh:704	KERN	befehl	[ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+ghostnode-root.sh:705	KERN	ablauf	if [ -z "${OLD_DB_HOST:-}" ] || [[ " ${ARGS[*]} " == *" --neu "* ]]; then
+ghostnode-root.sh:706	KERN	zuweisung	YES=0; OLD_DB_HOST=""; ask OLD_DB_HOST "Adresse der alten MySQL" ""; ask OLD_DB_PORT "Port" "3306"; ask OLD_DB_NAME "Datenbank" ""; ask OLD_DB_USER "Benutzer" ""
+ghostnode-root.sh:707	KERN	zuweisung	OLD_DB_PASS=""; ask OLD_DB_PASS "Passwort" "" s; ask OLD_DB_MIRROR "Danach als Backup-Ziel nutzen? j/n" "j"
+ghostnode-root.sh:708	KERN	case	case "$OLD_DB_MIRROR" in j|J|ja|y|yes|1) OLD_DB_MIRROR=1 ;; *) OLD_DB_MIRROR=0 ;; esac
+ghostnode-root.sh:709	KERN	befehl	save_kv "$CONF" "${CONF_VARS[@]}"; save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
+ghostnode-root.sh:710	KERN	ablauf	fi
+ghostnode-root.sh:711	KERN	befehl	[[ " ${ARGS[*]} " == *" --force "* ]] && rm -f /var/lib/ghostnode/old-db-imported
+ghostnode-root.sh:712	KERN	befehl	setup_olddb; want cron && setup_cron ;;
+ghostnode-root.sh:713	KERN	befehl	backup) case "${ARGS[0]:-}" in
+ghostnode-root.sh:714	KERN	befehl	einstellen|settings) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; bk_settings; exit 0 ;;
+ghostnode-root.sh:715	KERN	befehl	pruefen|prüfen|verify) bkv=0; bk_verify || bkv=$?; exit "$bkv" ;;
+ghostnode-root.sh:716	KERN	befehl	''|--yes|-y) ;; *) die "Aufruf: ghostnode backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]" ;;
+ghostnode-root.sh:717	KERN	befehl	esac
+ghostnode-root.sh:718	KERN	befehl	[ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
+ghostnode-root.sh:719	KERN	case	case $brc in 0) ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
+ghostnode-root.sh:720	KERN	befehl	3) warn "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)) – nur der Spiegel in die alte MySQL ist fehlgeschlagen." ;;
+ghostnode-root.sh:721	KERN	befehl	4) die "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)), aber unvollständig – unsichere Datei(en) ausgelassen (Grund oben). Rechte korrigieren, dann erneut: ghostnode backup" ;;
+ghostnode-root.sh:722	KERN	befehl	*) die "Backup fehlgeschlagen (Code $brc) – Grund steht oben." ;; esac ;;
+ghostnode-root.sh:723	KERN	befehl	scriptload) self_update scriptload; scripts_sync ;;
+ghostnode-root.sh:724	KERN	befehl	scripts) cmd_scripts ;;
+ghostnode-root.sh:725	KERN	befehl	script) n=${ARGS[0]:-}; [ -n "$n" ] || die "Aufruf: ghostnode script NAME [Argumente]"; [ -x "$SCRIPTS_DST/$n" ] || n=$(cd "$SCRIPTS_DST" 2>/dev/null && ls | grep -m1 "^${n}\\." || true)
+ghostnode-root.sh:726	KERN	befehl	[ -n "$n" ] && [ -x "$SCRIPTS_DST/$n" ] || die "Skript nicht gefunden: ${ARGS[0]} (Liste: ghostnode scripts)"; exec "$SCRIPTS_DST/$n" "${ARGS[@]:1}" ;;
+ghostnode-root.sh:727	KERN	befehl	sshkey|ssh-key|ssh) cmd_sshkey ;;
+ghostnode-root.sh:728	KERN	befehl	agent-2fa|agent2fa) cmd_agent_2fa ;;
+ghostnode-root.sh:729	KERN	befehl	superuser|superusers) cmd_superuser ;;
+ghostnode-root.sh:730	KERN	befehl	admin-geraet|admin-geraete|admin-device) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_admin_geraet ;;   # Admin-App: Geräte (Block „gn-admindev“)
+ghostnode-root.sh:731	KERN	befehl	freigabe|freigaben) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_freigabe ;;   # 🔐 Freigabe-Geräte (Block „gn-freigabe“), nur Terminal
+ghostnode-root.sh:732	KERN	befehl	sso) sso_cmd ;;
+ghostnode-root.sh:733	KERN	befehl	avatare|avatar|profilbilder) avs_cmd "${ARGS[0]:-status}" ;;   # 9.6: Profilbilder → Mastodon/Panel (Block „gn-avatar“)
+ghostnode-root.sh:734	KERN	befehl	bann|banne) bann_cmd "${ARGS[0]:-status}" ;;   # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“)
+ghostnode-root.sh:735	KERN	befehl	pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
+ghostnode-root.sh:736	KERN	befehl	pelican|panel) cmd_pelican ;;
+ghostnode-root.sh:737	KERN	befehl	mastodon|social) cmd_mastodon ;;
+ghostnode-root.sh:738	KERN	befehl	docs|dokumente|cryptpad) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_docs ;;   # 📝 Dokumente: CryptPad (Block „gn-docs“)
+ghostnode-root.sh:739	KERN	befehl	cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
+ghostnode-root.sh:740	KERN	befehl	speicher|zusatzspeicher) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_speicher ;;   # 🗄 Zusatzspeicher (Block „gn-speicher“)
+ghostnode-root.sh:741	KERN	befehl	versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“
+ghostnode-root.sh:742	KERN	befehl	postfach|mailbox) cmd_postfach ;;
+ghostnode-root.sh:743	KERN	befehl	mailcow) cmd_mailcow ;;
+ghostnode-root.sh:744	KERN	befehl	sylvan|sylvanclub|woltlab|forum) cmd_sylvan ;;
+ghostnode-root.sh:745	KERN	befehl	zugang|zugaenge|notzugang) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_zugang ;;   # Notzugang (Block „gn-zugang“): nur SSH-Schlüssel-Sitzung   # Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain (Block „gn-sylvan“)
+ghostnode-root.sh:746	KERN	befehl	mail|mailserver) cmd_mail ;;
+ghostnode-root.sh:747	KERN	befehl	dns|nameserver) cmd_dns ;;   # eigene Nameserver ns1/ns2 (Block „gn-dns“) – „sekundaer …“ läuft auch ohne GhostNode-Installation
+ghostnode-root.sh:748	KERN	befehl	firewall|fw) cmd_firewall ;;
+ghostnode-root.sh:749	KERN	befehl	fdroid|f-droid) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_fdroid ;;
+ghostnode-root.sh:750	KERN	befehl	socialapi|social-api|webcache) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_socialapi ;;
+ghostnode-root.sh:751	KERN	befehl	tempo) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_tempo ;;   # ⚡ Speedboost (Block „gn-tempo“)
+ghostnode-root.sh:752	KERN	befehl	nitter) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nitter ;;   # 🐦 eigene Nitter-Instanz (Block „gn-nitter“), Grauzone, nur Besitzerin
+ghostnode-root.sh:753	KERN	befehl	mcp) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_mcp ;;   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
+ghostnode-root.sh:754	KERN	befehl	instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
+ghostnode-root.sh:755	KERN	befehl	musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
+ghostnode-root.sh:756	KERN	befehl	cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;
+ghostnode-root.sh:757	KERN	befehl	*) die "Unbekannter Befehl: $CMD – Hilfe: ghostnode help" ;;
+ghostnode-root.sh:758	KERN	befehl	esac
+# Zeilen mit Ladezeit-Code: 865
+# Fortsetzungszeilen mehrzeiliger Strings (nicht ausgegeben): 1235
 # Klammertiefe am Dateiende: 0 (0 = Funktionen sauber geschlossen)
 # Anzahl je Block (Blockname, Zeilen):
-#   KERN                         417
+#   KERN                         418
 #   gn-mastodon                  41
 #   gn-mailprog                  33
 #   gn-dns                       32
@@ -905,7 +906,7 @@ ghostnode-root.sh:757	KERN	befehl	esac
 #   gn-sso                       1
 #   gn-voice                     1
 # Anzahl je Datei (Datei, Zeilen):
-#   ghostnode-root.sh            322
+#   ghostnode-root.sh            323
 #   module/37-mastodon.sh        46
 #   module/43-mailprog.sh        39
 #   module/44-mailcow.sh         34

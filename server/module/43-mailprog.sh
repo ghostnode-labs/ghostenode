@@ -653,7 +653,7 @@ mp_auto_site() {   # mp_auto_site AN(0|1) – nginx-Block: autoconfig./autodisco
         echo "}"
         if [ -n "$tls" ]; then
             echo "server {"
-            echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+            echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
             echo "    server_name $names;"
             echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
             echo "    ssl_protocols TLSv1.2 TLSv1.3;"
@@ -989,7 +989,7 @@ rcw_nginx_text() {   # rcw_nginx_text MIT_TLS(0|1) → eigener Block für mail.<
     echo "}"
     [ "${1:-0}" = 1 ] || return 0
     echo "server {"
-    echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+    echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
     echo "    server_name $MAIL_HOST;"
     echo "    root $RCW_DIR/public_html;"
     echo "    index index.php;"

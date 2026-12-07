@@ -21,6 +21,7 @@ eval "$(root_block tempo)"
 eval "$(root_func conf_source_ok)"
 for f in mstdn_installed mstdn_load mstdn_env_get mstdn_env_line mstdn_env_put mstdn_env_add; do eval "$(root_func $f)"; done
 eval "$(root_func gn_lock_readonly)"
+for f in nginx_ver nginx_h2_mode nginx_h2_listen nginx_h2_on nginx_h2_migrate; do eval "$(root_func $f)"; done
 declare -F tempo_calc tempo_opcache_calc tempo_switch tempo_check tempo_server >/dev/null 2>&1 || true
 declare -F tempo_opcache_calc tempo_switch tempo_check tempo_server tempo_deploy_reset >/dev/null; t $(( $? == 0 )) "gn-tempo-Block gefunden"
 
@@ -54,7 +55,7 @@ apt-cache() { case "$*" in *brotli*) [ "$NGINX_BREW" = 1 ] && printf '%s\n' "x:"
 APT_SIM=''
 apt-get() { echo "apt-get $*" >> "$LOG"; case "$1" in -s) printf '%s\n' "$APT_SIM" ;; esac; return 0; }
 dpkg() { return 1; }
-nginx() { case "$1" in -t) echo "nginx -t" >> "$LOG"; [ -f "$T/nginx_fail" ] && { echo "nginx: [emerg] unknown directive" >&2; return 1; }; return 0 ;; -V) echo "nginx version: nginx/1.24.0" >&2 ;; esac; }
+nginx() { case "$1" in -t) echo "nginx -t" >> "$LOG"; [ -f "$T/nginx_fail" ] && { echo "nginx: [emerg] unknown directive" >&2; return 1; }; return 0 ;; -V) echo "nginx version: nginx/1.24.0" >&2 ;; -v) [ -n "${NGINX_VER:-}" ] && echo "nginx version: nginx/$NGINX_VER" >&2 ;; esac; }
 sysctl() { case "$1" in -n) case "$2" in net.ipv4.tcp_congestion_control) echo "${SYS_CC:-cubic}" ;; net.core.default_qdisc) echo "${SYS_QD:-fq_codel}" ;; vm.swappiness) echo "${SYS_SW:-60}" ;; *) echo 0 ;; esac ;;
     -p) echo "sysctl -p $2" >> "$LOG"; if grep -q 'bbr' "$2" 2>/dev/null; then SYS_CC=bbr; fi; if grep -q 'swappiness' "$2" 2>/dev/null; then SYS_SW=100; fi ;; -w) echo "sysctl -w $2" >> "$LOG" ;; esac; return 0; }
 modprobe() { return 1; }
@@ -245,21 +246,59 @@ grep -q 'TEMPO_BROTLI_CONF:-/etc/nginx/conf.d/90-ghostnode-tempo-brotli.conf' "$
 command() { if [ "$1 $2" = "-v nginx" ]; then return 1; fi; builtin command "$@"; }; : > "$OUT"; printf '%s\n' 'TEMPO_BROTLI=on' > "$TEMPO_CONF"; tempo_load; tempo_brotli_apply >/dev/null 2>&1; unset -f command
 has "$OUT" 'kein nginx'; t $(( $? == 0 )) "ohne nginx (Apache vorne): übersprungen"
 
+# ================================================================ HTTP/2 in den nginx-Server-Blöcken (04-web.sh)
+NGINX_VER=1.28.0; is "$(nginx_h2_mode)" "new" "nginx 1.28.0: neue Syntax (http2 on;)"
+NGINX_VER=1.25.1; is "$(nginx_h2_mode)" "new" "nginx 1.25.1: neue Syntax"
+NGINX_VER=1.25.0; is "$(nginx_h2_mode)" "old" "nginx 1.25.0: alte Syntax (listen … http2)"
+NGINX_VER=1.24.0; is "$(nginx_h2_mode)" "old" "nginx 1.24.0: alte Syntax"
+NGINX_VER=2.0.1; is "$(nginx_h2_mode)" "new" "nginx 2.x: neue Syntax"
+NGINX_VER=; is "$(nginx_h2_mode)" "unknown" "Version nicht lesbar: unverändert"; is "$(nginx_h2_listen)$(nginx_h2_on)" "" "unbekannte Version: keine Zusatzzeilen"
+NGINX_VER=1.28.0; is "$(nginx_h2_listen)" "" "neu: kein Suffix an der listen-Zeile"; is "$(nginx_h2_on)" "    http2 on;" "neu: eigene Zeile http2 on;"
+NGINX_VER=1.24.0; is "$(nginx_h2_listen)" " http2" "alt: Suffix  http2 an der listen-Zeile"; is "$(nginx_h2_on)" "" "alt: keine eigene Zeile"
+SITES=$FS/h2sites; mkdir -p "$SITES"; NGINX_SITES_DIR=$SITES
+printf '%s\n' '# erzeugt von ghostnode-root.sh – x' 'server {' '    listen 80;' '}' 'server {' '    listen 443 ssl;' '    listen [::]:443 ssl;' '    server_name a.example;' '}' > "$SITES/a.conf"
+printf '%s\n' '# erzeugt von ghostnode-root.sh – default' 'server {' '    listen 443 ssl default_server;' '    ssl_reject_handshake on;' '}' > "$SITES/00-default.conf"
+printf '%s\n' 'server {' '    listen 443 ssl;' '}' > "$SITES/fremd.conf"
+cp -a "$SITES" "$T/h2.orig"; NGINX_VER=1.28.0; : > "$LOG"; : > "$OUT"; nginx_h2_migrate >/dev/null 2>&1
+is "$(cnt "$SITES/a.conf" '^    http2 on;$')" "1" "migrate (neu): http2 on; einmal je Server-Block, nach den listen-Zeilen"
+awk '/listen \[::\]:443 ssl;/ {getline n; print n}' "$SITES/a.conf" | grep -q 'http2 on;'; t $(( $? == 0 )) "migrate (neu): direkt hinter der letzten listen-Zeile"
+cmp -s "$SITES/00-default.conf" "$T/h2.orig/00-default.conf" && cmp -s "$SITES/fremd.conf" "$T/h2.orig/fremd.conf"; t $(( $? == 0 )) "migrate: Standard-Block (reject) und fremde Dateien bleiben"
+has "$LOG" '^nginx -t$' && has "$LOG" '^svc reload nginx$'; t $(( $? == 0 )) "migrate: nginx -t, dann Reload"
+: > "$LOG"; S1=$(snap); nginx_h2_migrate >/dev/null 2>&1; is "$(snap)" "$S1" "migrate zweimal: unverändert"; is "$(cnt "$LOG" '^svc reload')" "0" "migrate zweimal: kein Reload"
+rm -rf "$SITES"; cp -a "$T/h2.orig" "$SITES"; touch "$T/nginx_fail"; : > "$LOG"; : > "$OUT"; nginx_h2_migrate >/dev/null 2>&1; rm -f "$T/nginx_fail"
+cmp -s "$SITES/a.conf" "$T/h2.orig/a.conf"; t $(( $? == 0 )) "migrate: nginx -t schlägt fehl → Server-Block wie vorher"
+has "$OUT" 'WARN nginx: HTTP/2 nicht eingeschaltet' && ! has "$LOG" '^svc reload'; t $(( $? == 0 )) "migrate: Fehler gemeldet, kein Reload"
+NGINX_VER=1.24.0; nginx_h2_migrate >/dev/null 2>&1
+is "$(cnt "$SITES/a.conf" 'listen (\[::\]:)?443 ssl http2;')" "2" "migrate (alt): listen … ssl http2; in beiden Zeilen"
+grep -q 'default_server;' "$SITES/00-default.conf" && ! grep -q http2 "$SITES/00-default.conf"; t $(( $? == 0 )) "migrate (alt): Standard-Block bleibt"
+NGINX_VER=
+# alle Generatoren benutzen die Helfer (keine festen „listen 443 ssl;“ mehr außer dem Standard-Block)
+! grep -n 'echo "    listen 443 ssl;"' "$HERE"/../../server/module/*.sh | grep -q .; t $(( $? == 0 )) "alle Server-Block-Generatoren schreiben die listen-Zeile über nginx_h2_listen"
+[ "$(grep -l 'nginx_h2_on' "$HERE"/../../server/module/*.sh | wc -l)" -ge 8 ]; t $(( $? == 0 )) "alle Generatoren hängen nginx_h2_on an (8 Module inkl. Definition)"
+root_grep -q 'nginx_h2_migrate ||'; t $(( $? == 0 )) "update zieht vorhandene Blöcke nach (nginx_h2_migrate)"
+
 # ================================================================ Punkt 4: Mastodon
 printf '%s\n' 'TEMPO_MASTODON=on' > "$TEMPO_CONF"; tempo_load; : > "$OUT"; : > "$LOG"
 tempo_mstdn_apply >/dev/null 2>&1; has "$OUT" 'OK Mastodon: übersprungen \(nicht eingerichtet'; t $(( $? == 0 )) "Mastodon nicht installiert: übersprungen"
 ! has "$LOG" 'mstdn_dc'; t $(( $? == 0 )) "Mastodon nicht installiert: nichts angefasst"
 printf 'MSTDN_HOST=social.example.org\n' > "$MSTDN_CONF"; chmod 640 "$MSTDN_CONF"; printf 'LOCAL_DOMAIN=social.example.org\nMAX_THREADS=7\nSECRET_KEY_BASE=abc\n' > "$MSTDN_ENV"; chmod 600 "$MSTDN_ENV"
 : > "$OUT"; : > "$LOG"; tempo_mstdn_apply >/dev/null 2>&1
-is "$(mstdn_env_get WEB_CONCURRENCY)/$(mstdn_env_get SIDEKIQ_THREADS)/$(mstdn_env_get DB_POOL)" "2/15/15" "Mastodon (8 GB/4 Kerne): WEB_CONCURRENCY 2, SIDEKIQ_THREADS 15, DB_POOL 15 in mastodon.env"
+is "$(mstdn_env_get WEB_CONCURRENCY)/$(mstdn_env_get SIDEKIQ_CONCURRENCY)/$(mstdn_env_get DB_POOL)" "2/15/15" "Mastodon (8 GB/4 Kerne): WEB_CONCURRENCY 2, SIDEKIQ_CONCURRENCY 15, DB_POOL 15 in mastodon.env"
 is "$(mstdn_env_get MAX_THREADS)" "7" "von Hand gesetzter Wert (MAX_THREADS=7) bleibt"
 is "$(mstdn_env_get SECRET_KEY_BASE)" "abc" "Geheimnisse in mastodon.env bleiben"
 has "$LOG" '^mstdn_dc up -d --force-recreate web sidekiq$'; t $(( $? == 0 )) "nur web und sidekiq werden neu erstellt"
 : > "$LOG"; S1=$(snap); tempo_mstdn_apply >/dev/null 2>&1; is "$(snap)" "$S1" "Mastodon zweimal: unverändert"; ! has "$LOG" 'mstdn_dc'; t $(( $? == 0 )) "Mastodon zweimal: keine Container neu erstellt"
 printf '%s\n' 'TEMPO_MASTODON=off' > "$TEMPO_CONF"; tempo_load; : > "$LOG"; tempo_mstdn_apply >/dev/null 2>&1
-is "$(mstdn_env_get WEB_CONCURRENCY)$(mstdn_env_get SIDEKIQ_THREADS)$(mstdn_env_get DB_POOL)" "" "Mastodon aus: nur die selbst gesetzten Werte entfernt"
+is "$(mstdn_env_get WEB_CONCURRENCY)$(mstdn_env_get SIDEKIQ_CONCURRENCY)$(mstdn_env_get DB_POOL)" "" "Mastodon aus: nur die selbst gesetzten Werte entfernt"
 is "$(mstdn_env_get MAX_THREADS)" "7" "Mastodon aus: Handwert bleibt"
 has "$LOG" '^mstdn_dc up -d --force-recreate web sidekiq$'; t $(( $? == 0 )) "Mastodon aus: Container neu erstellt"
+
+# frühere Version schrieb SIDEKIQ_THREADS (falscher Name) → wird entfernt, richtiger Name gesetzt
+printf '%s\n' 'TEMPO_MASTODON=on' > "$TEMPO_CONF"; tempo_load; printf 'LOCAL_DOMAIN=social.example.org\nSIDEKIQ_THREADS=15\nWEB_CONCURRENCY=2\n' > "$MSTDN_ENV"; tempo_state_put mastodon.keys "WEB_CONCURRENCY MAX_THREADS SIDEKIQ_THREADS DB_POOL"
+: > "$LOG"; tempo_mstdn_apply >/dev/null 2>&1
+is "$(mstdn_env_get SIDEKIQ_THREADS)|$(mstdn_env_get SIDEKIQ_CONCURRENCY)" "|15" "alte SIDEKIQ_THREADS-Zeile entfernt, SIDEKIQ_CONCURRENCY gesetzt"
+printf '%s\n' 'TEMPO_MASTODON=off' > "$TEMPO_CONF"; tempo_load; tempo_mstdn_apply >/dev/null 2>&1; is "$(mstdn_env_get SIDEKIQ_CONCURRENCY)" "" "aus: SIDEKIQ_CONCURRENCY entfernt"
+printf 'LOCAL_DOMAIN=x\nSIDEKIQ_THREADS=15\n' > "$MSTDN_ENV"; tempo_state_put mastodon.keys "SIDEKIQ_THREADS"; tempo_mstdn_apply >/dev/null 2>&1; is "$(mstdn_env_get SIDEKIQ_THREADS)" "" "aus: auch eine alte SIDEKIQ_THREADS-Zeile verschwindet"
 
 # ================================================================ Punkt 5: zram
 printf '%s\n' 'TEMPO_ZRAM=on' > "$TEMPO_CONF"; tempo_load

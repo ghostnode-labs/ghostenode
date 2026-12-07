@@ -5,7 +5,7 @@
 # stellt weiterhin tune_server ein – hier nur das, was dort NICHT liegt (OPcache, BBR, Brotli, Mastodon-Größen, zram, Messprotokolle).
 # Eigene Umsetzung; gelesen wurden nur die Handbücher: PHP-Handbuch „OPcache Configuration“, php-fpm.conf (slowlog), Linux-Kernel
 # Documentation/networking/ip-sysctl, systemd zram-generator.conf(5), nginx-Module ngx_http_gzip/ngx_brotli (Ausgangsbeschreibung), Mastodon-Handbuch
-# „Scaling up your server“ (WEB_CONCURRENCY, MAX_THREADS, SIDEKIQ_THREADS, DB_POOL).
+# „Scaling up your server“ (WEB_CONCURRENCY, MAX_THREADS, SIDEKIQ_CONCURRENCY, DB_POOL).
 
 # >>> gn-tempo (Block wird von tools/tests/tempo_root_test.sh herausgelöst und mit Mocks geprüft; nutzt tune_* aus gn-tune und mstdn_* aus gn-mastodon)
 # Einstellungen: /etc/ghostnode/tempo.conf – nur KEY=on|off bzw. Zahlen, nie als Script ausgeführt (zusätzlich Prüfung mit conf_source_ok).
@@ -354,9 +354,12 @@ tempo_mstdn_apply() {
     if ! mstdn_installed; then ok "Mastodon: übersprungen (nicht eingerichtet – ghostnode mastodon install)"; return 0; fi
     mstdn_load
     managed=" $(tempo_state_get mastodon.keys) "
+    if [[ "$managed" == *" SIDEKIQ_THREADS "* ]]; then   # frühere Version schrieb den falschen Namen (Mastodon liest SIDEKIQ_CONCURRENCY) → Zeile entfernen
+        mstdn_env_put SIDEKIQ_THREADS "" && changed=1; managed=${managed/ SIDEKIQ_THREADS / }
+    fi
     if tempo_on mastodon; then
         tempo_mstdn_calc "$(tune_mem_mb)" "$(tune_cores)"
-        vals="WEB_CONCURRENCY=$TEMPO_M_WEB MAX_THREADS=$TEMPO_M_THR SIDEKIQ_THREADS=$TEMPO_M_SK DB_POOL=$TEMPO_M_POOL"
+        vals="WEB_CONCURRENCY=$TEMPO_M_WEB MAX_THREADS=$TEMPO_M_THR SIDEKIQ_CONCURRENCY=$TEMPO_M_SK DB_POOL=$TEMPO_M_POOL"
         for v in $vals; do
             k=${v%%=*}; cur=$(mstdn_env_get "$k")
             if [ -n "$cur" ] && [[ "$managed" != *" $k "* ]]; then ok "Mastodon: $k=$cur ist von Hand gesetzt – bleibt (Vorschlag: ${v#*=})"; continue; fi
@@ -586,7 +589,7 @@ tempo_check_web() {
         proto=$(awk 'NR==1{print $1}' <<<"$hdr"); st=$(awk 'NR==1{print $2}' <<<"$hdr"); enc=$(awk 'tolower($1)=="content-encoding:"{print tolower($2)}' <<<"$hdr")
         if [ -z "$proto" ]; then tempo_say info "Live-Test von https://$DOMAIN/ nicht möglich (kein Zertifikat/Antwort)"
         else
-            case "$proto" in HTTP/2*) tempo_say ok "HTTP/2 aktiv" ;; *) tempo_say warn "nur $proto (kein HTTP/2)"; tempo_tip "HTTP/2 fehlt in den nginx-Server-Blöcken (nginx_site schreibt „listen 443 ssl;“ ohne „http2 on;“) – kein tempo-Punkt; in 04-web.sh ergänzen lassen" ;; esac
+            case "$proto" in HTTP/2*) tempo_say ok "HTTP/2 aktiv" ;; *) tempo_say warn "nur $proto (kein HTTP/2)"; tempo_tip "HTTP/2 fehlt in den nginx-Server-Blöcken → ghostnode update (schreibt „http2 on;“ in unsere Blöcke, mit nginx -t und Rückbau)" ;; esac
             case "$enc" in br) tempo_say ok "Antwort mit Brotli komprimiert" ;; gzip) tempo_say warn "nur gzip (kein Brotli)"; tempo_tip "Brotli fehlt → ghostnode tempo an brotli" ;; *) [ "${st:-}" = 200 ] && { tempo_say warn "Startseite unkomprimiert"; tempo_tip "Keine Komprimierung der Startseite → ghostnode tempo an brotli (aktiviert auch gzip für Proxy-Antworten)"; } ;; esac
         fi
     else tempo_say info "kein Live-Test (DOMAIN oder curl fehlt)"; fi
@@ -600,7 +603,7 @@ tempo_check_mstdn() {
         p=$(docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}  CPU {{.CPUPerc}}' 2>/dev/null | grep -i "${MSTDN_PROJECT:-mastodon}" || true)
         if [ -n "$p" ]; then while IFS= read -r p; do tempo_say info "$p"; done <<<"$p"; else tempo_say info "keine laufenden Mastodon-Container gefunden"; fi
     fi
-    if [ -z "$(mstdn_env_get WEB_CONCURRENCY)" ]; then tempo_tip "Mastodon läuft mit den Standard-Größen → ghostnode tempo an mastodon (Puma/Sidekiq nach RAM und Kernen)"; else tempo_say ok "Größen gesetzt: Web $(mstdn_env_get WEB_CONCURRENCY) × $(mstdn_env_get MAX_THREADS), Sidekiq $(mstdn_env_get SIDEKIQ_THREADS), DB_POOL $(mstdn_env_get DB_POOL)"; fi
+    if [ -z "$(mstdn_env_get WEB_CONCURRENCY)" ]; then tempo_tip "Mastodon läuft mit den Standard-Größen → ghostnode tempo an mastodon (Puma/Sidekiq nach RAM und Kernen)"; else tempo_say ok "Größen gesetzt: Web $(mstdn_env_get WEB_CONCURRENCY) × $(mstdn_env_get MAX_THREADS), Sidekiq $(mstdn_env_get SIDEKIQ_CONCURRENCY), DB_POOL $(mstdn_env_get DB_POOL)"; fi
 }
 tempo_check() {   # nur lesen – ändert nichts
     TEMPO_TIPS=()
