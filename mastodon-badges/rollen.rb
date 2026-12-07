@@ -27,3 +27,20 @@ puts 'Alle Rollen:'
 UserRole.where.not(id: UserRole::EVERYONE_ROLE_ID).order(position: :desc).each do |r|
   printf("  %-12s Pos %-5d Farbe %-8s Abzeichen %-4s Personen %d\n", r.name, r.position, r.color.presence || '-', r.highlighted ? 'an' : 'aus', r.users.count)
 end
+
+# ---- Farben der Abzeichen im Profil (Mastodon färbt Rollen-Schilder nicht selbst): eigener, markierter Abschnitt im „Eigenen CSS“.
+# Alles außerhalb von „ghostnode-rollen“ (z. B. der GhostNode-Look „ghostnode-theme“) bleibt unverändert.
+A = '/* >>> ghostnode-rollen */'
+Z = '/* <<< ghostnode-rollen */'
+rules = UserRole.where.not(id: UserRole::EVERYONE_ROLE_ID).select { |r| r.highlighted && r.color.present? }.map do |r|
+  c = r.color
+  ".account-role[data-account-role-id=\"#{r.id}\"]{color:#{c}!important;border-color:#{c}!important;background:color-mix(in srgb,#{c} 14%,transparent)!important}\n" \
+  ".account-role[data-account-role-id=\"#{r.id}\"] svg{fill:#{c}!important;color:#{c}!important}"
+end
+block = "#{A}\n/* erzeugt von rollen.rb – Farben der Rollen-Abzeichen; bei Änderung einfach rollen.rb erneut ausführen */\n#{rules.join("\n")}\n#{Z}"
+css = Setting.custom_css.to_s
+css = css.include?(A) && css.include?(Z) ? css.sub(/#{Regexp.escape(A)}.*?#{Regexp.escape(Z)}/m, block) : [css.rstrip, block].reject(&:empty?).join("\n\n")
+Setting.custom_css = css
+puts
+puts "Eigenes CSS: Farben für #{rules.size} Abzeichen eingetragen (Abschnitt ghostnode-rollen)."
+puts 'Hinweis: Browser einmal hart neu laden (Strg+F5) – das CSS wird lange zwischengespeichert.'
