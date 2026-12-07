@@ -125,7 +125,7 @@ function mcph_handle(array $req, array $srv): array {
                 if (isset($srv['audit'])) ($srv['audit'])($name, false, $e->getMessage());
                 $result = mcph_tool_error($e->getMessage());
             } catch (Throwable $e) {
-                error_log('mcp ' . $srv['name'] . '/' . $name . ': ' . get_class($e) . ' ' . $e->getMessage());
+                error_log('mcp ' . $srv['name'] . '/' . $name . ': ' . get_class($e) . ' @' . basename($e->getFile()) . ':' . $e->getLine());   // ohne Meldungstext (könnte Daten enthalten)
                 if (isset($srv['audit'])) ($srv['audit'])($name, false, 'interner Fehler (' . get_class($e) . ')');
                 $result = mcph_tool_error('Interner Fehler – bitte später noch einmal oder im Protokoll der Webseite nachsehen.');
             }

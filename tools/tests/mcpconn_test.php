@@ -307,6 +307,19 @@ t((int)$a >= 5, 'Protokoll: Social-Aufrufe (auch abgelehnte) mit Client-Namen');
 $bad = $db->query("SELECT detail FROM audit_log WHERE action LIKE 'Claude-Konnektor%'")->fetchAll(PDO::FETCH_COLUMN);
 t(!array_filter($bad, fn($d) => preg_match('/gnm(at|rt)_|' . preg_quote($ver, '/') . '/', $d)), 'Protokoll: nie Token oder Verifier');
 
+// ---------- Verwaltung (Ansicht) + Konto ----------
+require_once $ROOT . '/inc/admin/mcp_tab.php';
+mcc_register(['client_name' => 'A&B "x" <script>y</script>', 'redirect_uris' => ['https://claude.ai/api/mcp/auth_callback']]);
+ob_start(); admin_mcc_view($L('adm'), fn($a) => '<form method="POST" action="admin.php?tab=mcp"><input type="hidden" name="action" value="' . $a . '">', fn($x) => htmlspecialchars((string)$x, ENT_QUOTES), fn($x) => (int)$x ? date('d.m.Y', (int)$x) : '–'); $html = ob_get_clean();
+t(str_contains($html, '/mcp/social') && str_contains($html, 'mcp_cc_revoke_all') && str_contains($html, 'mcp_cc_client_del') && !str_contains($html, '<script>') && str_contains($html, 'A&amp;B &quot;x&quot;')
+  && preg_match_all('/class="panel sz-(s|m|l|xl)"/', $html) >= 4, 'Verwaltung: Adressen, Clients (escaped), Widerruf – Karten im Raster');
+t(isset(MCP_ADMIN_ACTIONS['mcp_cc_revoke_all'], MCP_ADMIN_ACTIONS['mcp_cc_client_del']), 'Verwaltung: Aktionen angemeldet (nur Superuser, Prüfung in admin_mcp_post)');
+$e = ''; try { admin_mcc_post('mcp_cc_revoke_all', ['confirm' => 'nein'], $L('adm')); } catch (InvalidArgumentException $x) { $e = $x->getMessage(); }
+t(str_contains($e, 'ALLE'), 'Verwaltung: „Alle widerrufen“ nur mit Bestätigung');
+require_once $ROOT . '/inc/modules/me.php';
+$code = mcc_issue_code($req, $L('ig')); $tp['code'] = $code; $tF = mcc_token($tp);
+t(count(me_privacy($U['ig'])['mcc']) >= 1 && str_contains(me_privacy_act($U['ig'], 'mcc_all', []), 'widerrufen') && !me_privacy($U['ig'])['mcc'] && oerr(fn() => mcc_auth('social', 'Bearer ' . $tF['access_token'])) === 'invalid_token|401', 'Mein Profil → Datenschutz: Verbindungen sehen, alle widerrufen');
+
 // ---------- HTTP (Rewrite-Nachbildung, Anmeldung, Zustimmung) ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
