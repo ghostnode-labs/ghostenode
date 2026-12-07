@@ -1745,3 +1745,11 @@ Meeting-Notizen	Meeting notes	Notes de réunion	会議メモ
 Dienstplan fürs Event	Event duty roster	Planning de service pour l'événement	イベントのシフト表
 Checkliste Welt-Update	World update checklist	Liste de contrôle de mise à jour du monde	ワールド更新チェックリスト
 Vorlage herunterladen, neues Dokument öffnen, dort „Datei ▸ Importieren“ wählen.	Download a template, open a new document and choose “File ▸ Import” there.	Téléchargez un modèle, ouvrez un nouveau document et choisissez « Fichier ▸ Importer ».	テンプレートをダウンロードし、新しいドキュメントを開いて「ファイル ▸ インポート」を選びます。
+🔑 CryptPad-Schlüssel	🔑 CryptPad key	🔑 Clé CryptPad	🔑 CryptPad キー
+Öffentlicher Signaturschlüssel	Public signing key	Clé de signature publique	公開署名キー
+Schlüssel löschen	Delete key	Supprimer la clé	キーを削除
+CryptPad-Schlüssel gespeichert.	CryptPad key saved.	Clé CryptPad enregistrée.	CryptPad キーを保存しました。
+CryptPad-Schlüssel gelöscht.	CryptPad key deleted.	Clé CryptPad supprimée.	CryptPad キーを削除しました。
+Dieser Schlüssel ist schon einem anderen Konto zugeordnet.	This key is already assigned to another account.	Cette clé est déjà attribuée à un autre compte.	このキーはすでに別のアカウントに割り当てられています。
+Speicher je Supporter (MB)	Storage per supporter (MB)	Stockage par soutien (Mo)	サポーターごとの容量 (MB)
+📝 Dokumente (CryptPad) – Speicher	📝 Documents (CryptPad) – storage	📝 Documents (CryptPad) – stockage	📝 ドキュメント (CryptPad) – 容量

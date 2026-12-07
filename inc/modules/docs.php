@@ -110,3 +110,138 @@ function docs_access_roles(): array {
     usort($out, fn($a, $b) => $a['id'] <=> $b['id']);
     return $out;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// Supporter-Speicher: Wer Supporter ist (Rolle „supporter“, automatisch über die Nexus-Lizenz/Ko-fi/Patreon), bekommt in CryptPad mehr Speicher
+// (Standard 5 GB statt dem Standard der Instanz). CryptPad kennt Konten nur über den öffentlichen Signaturschlüssel (Einstellungen → Konto) – den
+// trägt jede Person selbst unter „Mein Bereich → Dokumente“ ein (Persönliche Einstellung „docs_key“ in user_kv: kein neues Schema). Der Root-Agent
+// (server/module/52-docs.sh, „ghostnode docs supporter“) holt die Liste über tools/docs-quota.php und trägt sie als Admin-Regeln (SET_QUOTA) ein.
+// Der Schlüssel ist öffentlich (CryptPad zeigt ihn auch anderen) – er darf im Protokoll stehen, gibt aber keinen Zugriff auf Inhalte.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+const DOCS_KEY_PREF = 'docs_key';
+const DOCS_SUPPORTER_SETTING = 'docs_supporter_mb';
+const DOCS_SUPPORTER_DEFAULT_MB = 5000;
+const DOCS_SUPPORTER_MAX_MB = 1000000;
+/** Merkmale der von uns gesetzten CryptPad-Regeln (Plan + Notiz): daran erkennt das Root-Script „unsere“ Regeln und fasst fremde nie an */
+const DOCS_SUPPORTER_PLAN = 'supporter';
+const DOCS_SUPPORTER_NOTE = 'GhostNode-Supporter';
+
+/** Host der eigenen Docs-Adresse („docs.example.org“) oder '' */
+function docs_host(): string { $u = docs_url(); return $u === '' ? '' : strtolower((string)parse_url($u, PHP_URL_HOST)); }
+
+/**
+ * Eingabe aus CryptPad („[name@docs.<domain>/<43 Zeichen>=]“) prüfen → kanonischer Schlüssel (44 Zeichen Base64, wie ihn CryptPad intern führt:
+ * „-“ im Text ist „/“). Streng: nur diese Form, Host = eigene Docs-Adresse, 32 Byte Ed25519-Schlüssel. Fehler → InvalidArgumentException.
+ */
+function docs_key_canonical(string $in, ?string $host = null): string {
+    $in = trim($in);
+    $host = strtolower($host ?? docs_host());
+    if ($in === '' || strlen($in) > 400 || preg_match('/[\x00-\x1f\x7f]/', $in)) throw new InvalidArgumentException('Bitte den öffentlichen Signaturschlüssel aus CryptPad einfügen (Form [name@docs.…/…=]).');
+    if (!preg_match('~^\[(.{1,120})@([A-Za-z0-9.-]{1,200})/([A-Za-z0-9+-]{43}=)\]$~su', $in, $m) || str_contains($m[1], ']') || str_contains($m[1], '[')) {
+        throw new InvalidArgumentException('Das ist kein CryptPad-Schlüssel. Er sieht so aus: [name@' . ($host !== '' ? $host : 'docs.example.org') . '/…=] – CryptPad ▸ Einstellungen ▸ Konto ▸ „Öffentlicher Signaturschlüssel“.');
+    }
+    if ($host === '') throw new InvalidArgumentException('Die Dokumente sind hier noch nicht eingerichtet.');
+    if (strtolower($m[2]) !== $host) throw new InvalidArgumentException('Der Schlüssel gehört zu einer anderen CryptPad-Adresse (' . $m[2] . '). Gebraucht wird der Schlüssel deines Kontos auf ' . $host . '.');
+    $key = strtr($m[3], '-', '/');
+    $raw = base64_decode($key, true);
+    if ($raw === false || strlen($raw) !== 32 || base64_encode($raw) !== $key) throw new InvalidArgumentException('Der Schlüssel ist ungültig (kein 32-Byte-Schlüssel).');
+    return $key;
+}
+/** kanonischer Schlüssel (44 Zeichen) – ohne Umwandlung geprüft (Export) */
+function docs_key_valid(string $k): bool {
+    if (!preg_match('~^[A-Za-z0-9+/]{43}=$~', $k)) return false;
+    $raw = base64_decode($k, true);
+    return $raw !== false && strlen($raw) === 32 && base64_encode($raw) === $k;
+}
+function docs_key_get(int $uid): string { $v = user_pref($uid, DOCS_KEY_PREF, ''); return docs_key_valid($v) ? $v : ''; }
+/** Konto mit diesem Schlüssel (groß/klein beachtet – MySQL vergleicht sonst ohne) oder null */
+function docs_key_owner(string $key, int $except = 0): ?int {
+    $st = site_db()->prepare('SELECT user_id, value FROM user_kv WHERE pkey = ? AND value = ?');
+    $st->execute([DOCS_KEY_PREF, $key]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as $r) if ((string)$r['value'] === $key && (int)$r['user_id'] !== $except) return (int)$r['user_id'];
+    return null;
+}
+/** Schlüssel speichern (nur mit docs.access). Doppelte werden abgelehnt: ein Schlüssel gehört zu genau einem Konto. → kanonischer Schlüssel */
+function docs_key_set(array $u, string $input): string {
+    if (!docs_user_allowed($u)) throw new InvalidArgumentException('Dafür brauchst du Zugang zu den Dokumenten.');
+    $uid = (int)($u['id'] ?? 0);
+    if ($uid <= 0) throw new InvalidArgumentException('Bitte anmelden.');
+    $key = docs_key_canonical($input);
+    if (docs_key_owner($key, $uid) !== null) throw new InvalidArgumentException('Dieser Schlüssel ist schon einem anderen Konto zugeordnet.');
+    $old = docs_key_get($uid);
+    user_pref_set($uid, DOCS_KEY_PREF, $key);
+    if ($old !== $key) audit('Dokumente: CryptPad-Schlüssel gespeichert', 'Konto #' . $uid . ' · ' . $key, 'info', $u);
+    return $key;
+}
+function docs_key_clear(array $u): void {
+    $uid = (int)($u['id'] ?? 0);
+    if ($uid <= 0) throw new InvalidArgumentException('Bitte anmelden.');
+    $old = docs_key_get($uid);
+    user_pref_delete($uid, DOCS_KEY_PREF);
+    if ($old !== '') audit('Dokumente: CryptPad-Schlüssel gelöscht', 'Konto #' . $uid . ' · ' . $old, 'info', $u);
+}
+
+/** Speicher für Supporter in MB (Webseiten-Einstellung, Standard 5000) */
+function docs_supporter_mb(): int {
+    $v = (int)setting(DOCS_SUPPORTER_SETTING, (string)DOCS_SUPPORTER_DEFAULT_MB);
+    return $v >= 1 && $v <= DOCS_SUPPORTER_MAX_MB ? $v : DOCS_SUPPORTER_DEFAULT_MB;
+}
+function docs_supporter_save(string $mb, ?array $actor = null): int {
+    $mb = trim($mb);
+    if (!preg_match('/^[1-9][0-9]{0,6}$/', $mb) || (int)$mb > DOCS_SUPPORTER_MAX_MB) throw new InvalidArgumentException('Supporter-Speicher: 1 bis ' . DOCS_SUPPORTER_MAX_MB . ' MB.');
+    $old = docs_supporter_mb();
+    set_setting(DOCS_SUPPORTER_SETTING, (string)(int)$mb);
+    if ($old !== (int)$mb) audit('Dokumente: Supporter-Speicher geändert', $old . ' → ' . (int)$mb . ' MB', 'info', $actor);
+    return (int)$mb;
+}
+/** „1 GB“, „5 GB“, „1,5 GB“, „500 MB“ (1 GB = 1000 MB wie in den Einstellungen) */
+function docs_fmt_mb(int $mb): string {
+    if ($mb < 1000) return $mb . ' MB';
+    $g = $mb / 1000;
+    return rtrim(rtrim(number_format($g, 1, ',', ''), '0'), ',') . ' GB';
+}
+
+/** Ist das Konto Supporter? (Rolle „supporter“ – auch als eine von mehreren Rollen) */
+function docs_is_supporter(int $uid): bool {
+    if ($uid <= 0) return false;
+    $role = role_by_slug('supporter');
+    if (!$role) return false;
+    $st = site_db()->prepare('SELECT 1 FROM user_roles WHERE user_id = ? AND role_id = ?'); $st->execute([$uid, (int)$role['id']]);
+    $has = (bool)$st->fetchColumn(); $st->closeCursor();
+    if ($has) return true;
+    $st = site_db()->prepare('SELECT 1 FROM users WHERE id = ? AND role_id = ?'); $st->execute([$uid, (int)$role['id']]);
+    $has = (bool)$st->fetchColumn(); $st->closeCursor();
+    return $has;
+}
+/** Anzeige für „Mein Bereich“: [MB, Text] – nach dem Plan (Supporter ja/nein); Standard = Einstellung der Instanz (docs_quota_mb), 0 = unbekannt */
+function docs_storage_for(int $uid): array {
+    $sup = docs_is_supporter($uid);
+    if ($sup) return [docs_supporter_mb(), docs_fmt_mb(docs_supporter_mb()) . ' (Supporter)', true];
+    $q = docs_quota_mb();
+    return [$q, $q > 0 ? docs_fmt_mb($q) : 'Standard der Instanz', false];
+}
+
+/**
+ * Soll-Stand für den Server: alle aktiven, nicht gesperrten Supporter-Konten mit Schlüssel (und Zugang zu den Dokumenten).
+ * Ein Schlüssel zweimal (nur durch Zufall/Altlast möglich) → nur das älteste Konto. → ['v','ok','limit_mb','supporters','with_key','duplicates','entries'=>[…]]
+ */
+function docs_supporters_export(): array {
+    require_once __DIR__ . '/../core/roles.php';
+    $mb = docs_supporter_mb();
+    $total = 0; $entries = []; $seen = []; $dupes = 0;
+    $rows = site_db()->query('SELECT u.id, u.active, u.expires_at, u.role_id FROM users u ORDER BY u.id')->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as $r) {
+        if (!(int)$r['active'] || user_expired($r) || oidc_user_banned((int)$r['id'])) continue;
+        $rr = roles_user_reconcile((int)$r['id'], (int)$r['role_id']);
+        if (!array_filter($rr, fn($x) => (string)($x['slug'] ?? '') === 'supporter')) continue;
+        $total++;
+        $key = docs_key_get((int)$r['id']);
+        if ($key === '') continue;
+        if (!in_array('docs.access', roles_perms_of($rr)[0], true)) continue;
+        if (isset($seen[$key])) { $dupes++; continue; }
+        $seen[$key] = true;
+        $entries[] = ['key' => $key, 'limit_mb' => $mb, 'plan' => DOCS_SUPPORTER_PLAN, 'note' => DOCS_SUPPORTER_NOTE];
+    }
+    return ['v' => 1, 'ok' => true, 'limit_mb' => $mb, 'supporters' => $total, 'with_key' => count($entries), 'duplicates' => $dupes, 'entries' => $entries];
+}

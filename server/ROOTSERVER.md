@@ -721,11 +721,18 @@ CryptPad (AGPL-3.0-or-later) läuft auf **docs.<domain>** mit der Sandbox **docs
 ghostnode docs install                         # Version + Commit fest (oben im Script), DNS (eigener ns1) oder Hinweis, Zertifikat, nginx, SSO
 ghostnode docs admin add '[name@docs.<domain>/…]'   # eigenen Signaturschlüssel (CryptPad → Einstellungen → Konto) als Admin eintragen
 ghostnode docs quota 1024 [--upload=100]       # Speicher je Konto / größte Datei in MB (Vorgabe 500 / 50)
+ghostnode docs supporter [status|sync]        # mehr Speicher für Supporter (Webseite: Rolle „Supporter“ + eingetragener CryptPad-Schlüssel), stündlich vom Agent
 ghostnode docs office an                       # Tabellen, Word, Präsentationen (Euro-Office/ONLYOFFICE, Lizenz bestätigen)
 ghostnode docs sso nur|offen                   # neue Konten nur über GhostNode (Vorgabe) oder auch eigene CryptPad-Konten
 ghostnode docs status | logs | remove          # remove: Daten + Einstellungen bleiben, Backup vorher
 ```
 
+- **Supporter-Speicher:** Wer auf der Webseite die Rolle „Supporter“ hat, bekommt mehr Speicher (Webseite → Admin → Server → 📝 Dokumente, Standard 5000 MB;
+  Standard für alle: `ghostnode docs quota MB`). CryptPad kennt Konten nur über den öffentlichen Signaturschlüssel – jede Person trägt ihn unter
+  „Mein Bereich → Dokumente“ ein. Der Agent holt die Liste stündlich (`tools/docs-quota.php export`) und hängt sie als Regeln (`SET_QUOTA`/`RM_QUOTA`, Plan
+  „supporter“, Notiz „GhostNode-Supporter“) an `decree.ndjson` an; CryptPad liest sie beim Start, darum wird der Dienst nur bei einer Änderung neu gestartet.
+  **Vorrang:** Einzelregeln der Besitzerin in der CryptPad-Verwaltung (anderer Plan/andere Notiz) gewinnen immer – wir schreiben nichts gegen sie und entfernen
+  sie nie. Der Eintrag `customLimits` der `config.js` wird von CryptPad 2026.10.2 nicht mehr gelesen. Bei einem Fehler der Webseite bleibt die letzte Liste.
 - **Anmeldung:** „Mit GhostNode anmelden“ über das offizielle SSO-Plugin (OIDC, App „docs“, Recht `docs.access`, Weiterleitung `https://docs.<domain>/ssoauth`,
   PKCE + nonce). Gesperrte und gebannte Konten kommen nicht hinein. Beim ersten Einrichten bekommt die Standardrolle „Mitglied“ einmalig `docs.access`.
 - **Eigenes CryptPad-Passwort (Pflicht):** Ohne es würde CryptPad die Schlüssel nur aus einem Wert ableiten, den der Server speichert – wer Server und

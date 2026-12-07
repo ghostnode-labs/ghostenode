@@ -1017,6 +1017,18 @@ def plim_tick(now=None):
     open(PLIM_MARK, 'w').close(); os.utime(PLIM_MARK, (now, now))
     subprocess.Popen(['bash', ROOT_SCRIPT, 'pelican', 'grenzen', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return True
+# Dokumente (Block „gn-docs“): einmal pro Stunde „ghostnode docs supporter auto“ – Supporter-Speicher (Rolle „Supporter“ + eingetragener CryptPad-Schlüssel)
+# mit den CryptPad-Regeln abgleichen; das Root-Script schreibt nur bei Änderung und startet CryptPad dann neu.
+DOCSUP_EVERY = 3600; DOCSUP_MARK = S + '/.docs-supporter-tick'
+def docsup_tick(now=None):
+    now = time.time() if now is None else now
+    if not os.path.exists('/etc/ghostnode/docs.conf'): return False
+    try:
+        if now - os.path.getmtime(DOCSUP_MARK) < DOCSUP_EVERY: return False
+    except FileNotFoundError: pass
+    open(DOCSUP_MARK, 'w').close(); os.utime(DOCSUP_MARK, (now, now))
+    subprocess.Popen(['bash', ROOT_SCRIPT, 'docs', 'supporter', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return True
 # 9.6: Mastodon (Block „gn-mastodon“): jede Minute „ghostnode mastodon auto“ – Rollen (Hash, spätestens alle 5 Minuten), Löschfristen gesperrter
 # Konten, IFTAS-Sperrliste (höchstens alle 24 h). Das Root-Script prüft selbst, ob es etwas zu tun gibt.
 MSR_EVERY = 55; MSR_MARK = S + '/.mastodon-tick'
@@ -1167,6 +1179,8 @@ if __name__ == '__main__':
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'bann: ' + repr(e) + '\n')
     try: msr_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'mastodon: ' + repr(e) + '\n')
+    try: docsup_tick()
+    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'docs-supporter: ' + repr(e) + '\n')
     try: ver_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'versionen: ' + repr(e) + '\n')
     try: dns_tick()
