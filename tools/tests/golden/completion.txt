@@ -1,4 +1,4 @@
-<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons dns docs fdroid firewall freigabe help instagram install login logs mail mailcow mastodon mcp migrate musik-login olddb pelican pma postfach script scriptload scripts secrets socialapi speicher sshkey superuser sylvan ui-katalog ui-status update usedb versionen waechter webcache zugang
+<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons dns docs fdroid firewall freigabe help instagram install login logs mail mailcow mastodon mcp migrate musik-login nitter olddb pelican pma postfach script scriptload scripts secrets socialapi speicher sshkey superuser sylvan ui-katalog ui-status update usedb versionen waechter webcache zugang
 admin-geraet => liste neu sperren
 admin-geraet liste => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 admin-geraet neu => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
@@ -139,6 +139,14 @@ migrate => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --
 musik-login => aus neu
 musik-login aus => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 musik-login neu => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+nitter => entfernen install konto status update
+nitter entfernen => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+nitter install => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+nitter konto => entfernen liste
+nitter konto entfernen => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+nitter konto liste => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+nitter status => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+nitter update => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 olddb => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 pelican => grenzen install logs remove sso status subuser-picker theme update
 pelican grenzen => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen

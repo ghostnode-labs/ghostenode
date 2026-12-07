@@ -33,7 +33,16 @@ const NSFW_X_QUERY_MAX = 480;   // Länge der ODER-Abfrage (X erlaubt 512; Rest 
 const NSFW_X_LANGS = ['' => 'alle Sprachen', 'de' => 'Deutsch', 'en' => 'Englisch', 'ja' => 'Japanisch', 'fr' => 'Französisch', 'es' => 'Spanisch'];
 const NSFW_X_NITTER_QUERY_MAX = 190;   // Nitter erlaubt in der Suche höchstens 200 Zeichen (Rest für „ lang:xx“)
 const NSFW_X_NITTER_NOTICE = 'X über Nitter: Grauzone – nur für dich. Inoffiziell über fremde Nitter-Instanzen (berührt die X-Nutzungsbedingungen); unzuverlässig – Instanzen kommen und gehen. Nur im NSFW-Modus: RSS kennzeichnet sensible Inhalte nicht.';
-const NSFW_X_NITTER_SETUP = 'Nitter: auf dem Server als root „ghostnode socialapi nitter instanzen a.example,b.example“ und „ghostnode socialapi nitter besitzerin“.';
+const NSFW_X_NITTER_SETUP = 'Nitter: auf dem Server als root „ghostnode nitter install“ (eigene Instanz, nur für dich) und „ghostnode nitter konto“ (X-Zweitkonto) – oder fremde Instanzen: „ghostnode socialapi nitter instanzen a.example,b.example“ und „ghostnode socialapi nitter besitzerin“.';
+/** Gründe vom Dienst (error.reason / error.public, feste Wörter) → Text für die Besitzerin – nie für andere (Grauzonen-Details) */
+const NSFW_X_NITTER_REASONS = [
+    'local_no_sessions' => 'eigene Instanz ohne X-Konto – auf dem Server: „ghostnode nitter konto“',
+    'local_rate_limited' => 'eigene Instanz: X bremst das hinterlegte Konto gerade – später erneut (oder zweites Konto: „ghostnode nitter konto“)',
+    'local_offline' => 'eigene Instanz antwortet nicht – „ghostnode nitter status“',
+    'local_error' => 'eigene Instanz liefert kein RSS – „ghostnode nitter status“',
+    'public_blocked' => 'fremde Instanzen blockieren/zurückgestellt',
+    'all_paused' => 'alle Instanzen gerade zurückgestellt – in ein paar Minuten erneut',
+];
 const NSFW_X_FIRST = ['nitter' => 'Nitter (Grauzone) zuerst – nur wenn Instanzen gesetzt', 'api' => 'Bisherige Wege zuerst (Konten: FxTwitter, Hashtags: offizielle X-API)'];
 const NSFW_X_TAGS_SETUP = 'Hashtags brauchen die offizielle X-API (X-API-Token nötig, kostenpflichtig, Budget einstellbar). Auf dem Server als root: „ghostnode socialapi zugang“ (X-Bearer-Token und Tagesbudget) und „ghostnode socialapi x besitzerin“ (für alle: „… x alle“).';
 
@@ -200,15 +209,27 @@ function nsfw_x_nitter_call(string $path, array $query): array {
     if (!nsfw_x_nitter_on(true)) return [403, ['ok' => false, 'error' => ['code' => 'forbidden']]];
     return sa_call($path, $query + ['adult' => 1], ['owner' => true, 'timeout' => 25]);
 }
+/** Fehler einer Nitter-Abfrage als Text für die Besitzerin: mit Grund vom Dienst (eigene Instanz / fremde Instanzen), sonst wie alle Quellen */
+function nsfw_x_nitter_err(int $code, array $j): string {
+    $e = is_array($j['error'] ?? null) ? $j['error'] : [];
+    $why = [];
+    foreach (['reason', 'public'] as $k) {
+        $r = is_string($e[$k] ?? null) ? $e[$k] : '';
+        if (isset(NSFW_X_NITTER_REASONS[$r]) && !in_array(NSFW_X_NITTER_REASONS[$r], $why, true)) $why[] = NSFW_X_NITTER_REASONS[$r];
+    }
+    if ($why && nsfw_social_owner()) return 'Nitter: ' . implode('; ', $why) . '.';
+    return nsfw_social_err('X (Nitter)', $code, $j, NSFW_X_NITTER_SETUP);
+}
 /** Instanzen + Status aus dem Dienst (nur Rechnernamen, Zustand, Zeiten, Fehlercode) – nur für die Besitzerin, sonst [] */
 function nsfw_x_nitter_status(): array {
     if (!nsfw_social_owner()) return [];
     $pr = nsfw_social_rows()['nitter'] ?? null;
     $out = [];
     foreach (is_array($pr) ? array_slice((array)($pr['instances'] ?? []), 0, 10) : [] as $i) {
-        if (!is_array($i) || !is_string($i['host'] ?? null) || !preg_match('/^[a-z0-9.-]{4,253}$/', $i['host'])) continue;
+        $local = is_array($i) && !empty($i['local']);   // eigene Instanz: genau 127.0.0.1:<Port>
+        if (!is_array($i) || !is_string($i['host'] ?? null) || !preg_match($local ? '/^127\.0\.0\.1:[1-9][0-9]{3,4}$/' : '/^[a-z0-9.-]{4,253}$/', $i['host'])) continue;
         $t = fn($k) => is_string($i[$k] ?? null) && preg_match('/^[0-9T:.\-Z]{0,30}$/', $i[$k]) ? $i[$k] : '';
-        $out[] = ['host' => $i['host'], 'state' => in_array($i['state'] ?? '', ['ok', 'fehler', 'zurueckgestellt', 'unbekannt'], true) ? $i['state'] : 'unbekannt',
+        $out[] = ['host' => $i['host'], 'local' => $local, 'state' => in_array($i['state'] ?? '', ['ok', 'fehler', 'zurueckgestellt', 'unbekannt'], true) ? $i['state'] : 'unbekannt',
                   'last_ok' => $t('last_ok'), 'last_fail' => $t('last_fail'), 'error' => preg_replace('/[^a-z0-9_]/', '', (string)($i['error'] ?? '')),
                   'retry_after' => max(0, min(86400, (int)($i['retry_after'] ?? 0)))];
     }
@@ -227,7 +248,7 @@ function nsfw_x_tags_fit(array $tags, array $block, int $max = NSFW_X_QUERY_MAX)
     return [$ok, $notes];
 }
 
-/** Suche für nsfw_search(): $q = Konto, „#hashtag“ aus der eigenen Liste oder leer = alle gemischt → ['posts', 'more', 'hidden', 'notes', 'cursor'] */
+/** Suche für nsfw_search(): $q = Konto, „#hashtag“ aus der eigenen Liste oder leer = alle gemischt → ['posts', 'more', 'hidden', 'notes', 'cursor', 'why'] */
 function nsfw_x_search(array $P, string $q, string $rating, int $page, int $limit, string $cursor = '', ?int $uid = null): array {
     $none = ['posts' => [], 'more' => false, 'hidden' => 0, 'notes' => [], 'cursor' => ''];
     if (!nsfw_social_on('x')) throw new NsfwError('Unbekannte Bilder-Quelle.');
@@ -279,7 +300,7 @@ function nsfw_x_search(array $P, string $q, string $rating, int $page, int $limi
     }
     $prev = $page > 1 ? nsfw_x_cursor_unpack($cursor) : [];
     if ($page > 1 && !$prev) return $none;
-    $all = []; $next = []; $errors = []; $hidden = 0; $units = 0;
+    $all = []; $next = []; $errors = []; $hidden = 0; $units = 0; $why = [];   // $why: warum Nitter nichts lieferte (nur Besitzerin)
     $take = function (array $items) use (&$all, &$hidden, $P, $cfg, $adult, $rating, $nit) {
         foreach ($items as $it) {
             if (!is_array($it)) continue;
@@ -295,7 +316,7 @@ function nsfw_x_search(array $P, string $q, string $rating, int $page, int $limi
      * Eine Einheit (ein Konto bzw. die Hashtag-Abfrage) aus den Kandidaten in Reihenfolge: Seite 1 → erste, die antwortet; weitere Seiten →
      * nur die Quelle, deren Cursor vorliegt („!“ = Nitter). $cands: [[nitter?, Bezeichnung, fn(?cursor) → [code, json], Einrichtungs-Hinweis]]
      */
-    $unit = function (string $key, string $label, array $cands) use (&$units, &$errors, &$next, $prev, $page, $take) {
+    $unit = function (string $key, string $label, array $cands) use (&$units, &$errors, &$next, &$why, $prev, $page, $take) {
         $cur = null;
         if ($page > 1) {
             $pick = [];
@@ -308,7 +329,12 @@ function nsfw_x_search(array $P, string $q, string $rating, int $page, int $limi
         $errs = [];
         foreach ($cands as [$isN, $src, $fn, $setup]) {
             [$code, $j] = $fn($cur);
-            if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) { $errs[] = nsfw_social_err($src, $code, $j, $setup); continue; }
+            if ($code !== 200 || empty($j['ok']) || !is_array($j['items'] ?? null)) {
+                $e = $isN ? nsfw_x_nitter_err($code, $j) : nsfw_social_err($src, $code, $j, $setup);
+                if ($isN && !in_array($label . ' – ' . $e, $why, true)) $why[] = $label . ' – ' . $e;
+                $errs[] = $e; continue;
+            }
+            if ($isN && $j['items'] === [] && $page === 1) $why[] = $label . ' – Nitter antwortet, aber ohne Beiträge.';
             $c = (string)($j['cursor'] ?? '');
             if ($c !== '' && preg_match('/^[A-Za-z0-9_=-]{1,200}$/', $c) && ($j['items'] ?? []) !== []) $next[($isN ? '!' : '') . $key] = $c;
             $take($j['items']);
@@ -331,7 +357,8 @@ function nsfw_x_search(array $P, string $q, string $rating, int $page, int $limi
     if ($errors && !$all && count($errors) === $units) throw new NsfwError($units === 1 ? substr($errors[0], strpos($errors[0], ': ') + 2) : implode(' · ', array_slice($errors, 0, 3)));
     $all = array_values($all);
     usort($all, fn($a, $b) => strcmp((string)$b['created'], (string)$a['created']));
-    return ['posts' => $all, 'more' => $next !== [], 'hidden' => $hidden, 'notes' => $page === 1 ? array_merge($notes, $errors) : [], 'cursor' => nsfw_x_cursor_pack($next)];
+    return ['posts' => $all, 'more' => $next !== [], 'hidden' => $hidden, 'notes' => $page === 1 ? array_merge($notes, $errors) : [], 'cursor' => nsfw_x_cursor_pack($next),
+            'why' => $owner && $page === 1 ? array_slice($why, 0, 4) : []];   // „Nichts gefunden“: welche Quelle, welcher Grund – nur die Besitzerin
 }
 
 /** Für die Seite (window.NS.x) – nur aufrufen, wenn die Quelle für diese Person an ist. Budget nur für die Besitzerin. */

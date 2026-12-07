@@ -23,7 +23,7 @@ Abschnitten 4 und 5 stammen aus dem früheren Einzelskript.
 | `server/lib/50-dienste.sh` | `svc`, `is_active`, `nosd_*`, `php_ver`, `public_ip`, `dns_ok`, `git_as` | vorhanden |
 | `server/lib/60-signatur.sh` | Signaturpflicht für Updates (`GN_ALLOW_UNSIGNED`, `ssh_key_only_session`) – braucht `signing_configured` aus Modul `02-sec94` | vorhanden |
 | `server/lib/70-umgebung.sh` | `detect_env`, `apply_role`, Ports, Pakete, Node.js mit festem Fingerabdruck (S4), Lizenz-Schlüssel der Webseite | vorhanden |
-| `server/module/NN-name.sh` | die `gn-`-Blöcke, je ein Modul, 1:1 übernommen (55 Module) | vorhanden |
+| `server/module/NN-name.sh` | die `gn-`-Blöcke, je ein Modul, 1:1 übernommen (56 Module) | vorhanden |
 | `server/libexec/` | Programme, die nach `/usr/local/sbin` installiert werden (`ghostnode-agent`, `-backup`, `-cron`, `-watchdog`, `-docker-fw`, `-run`) | vorhanden |
 | `server/module.index` | Befehl → benötigte Module (Laden bei Bedarf) | bewusst nicht umgesetzt, siehe Abschnitt 9 |
 
@@ -41,7 +41,7 @@ Tatsächliche Reihenfolge (Einstieg `server/ghostnode-root.sh`, vollständige Li
 3. Hilfe (`show_help`, `install_cli`) und Ausstieg bei `help`; Argumente (`--warten=`, Optionen).
 4. `lib/30-sperre` (Funktionen, Sperre noch nicht geholt); Root- und Systemprüfung (bleibt im Einstieg).
 5. `lib/40-konfig`, `lib/50-dienste`, `module/02-sec94`, `lib/60-signatur`, `lib/70-umgebung`.
-6. `module/03` … `module/56` (alle Module, feste Reihenfolge = Dateiname).
+6. `module/03` … `module/57` (alle Module, feste Reihenfolge = Dateiname).
 7. Abschnitt „Befehle“: `gn_lock` (S1), Wächter- und Windows-App-Befehle (vor `load_conf`), `load_conf`, `detect_env`,
    `apply_role`, Dispatch `case "$CMD"`.
 
@@ -155,7 +155,7 @@ und deckt auch Änderungen ab, die Tests nicht erfassen.
 
 ## 8. Hinweise zur Ladecode-Liste
 
-- `server/ARCHITEKTUR-ladecode.txt` enthält 818 Zeilen mit Ladezeit-Code in echter Ladereihenfolge
+- `server/ARCHITEKTUR-ladecode.txt` enthält 930 Zeilen mit Ladezeit-Code in echter Ladereihenfolge
   (`DATEI:ZEILE`, Einstieg 311 Zeilen, davon die meisten im Dispatch; `lib/` und Module folgen an ihrer Ladestelle).
 - Die Liste wird mit `bash tools/load-time-code.sh > server/ARCHITEKTUR-ladecode.txt` erzeugt; das Werkzeug folgt den
   Ladezeilen `gn_lib_ok`/`gn_modul_ok`. Die Erkennung ist einfach gehalten (siehe Kopf des Skripts).

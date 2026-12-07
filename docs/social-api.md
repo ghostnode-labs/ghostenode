@@ -145,6 +145,27 @@ mehr hat und die offizielle API je Beitrag kostet. Darum gibt es den Anbieter `n
 | Webseite | Quelle „𝕏 X“ der Medien-Seite (`inc/modules/nsfwx.php`): Konten und Hashtags wie bisher; Reihenfolge wählt die Besitzerin (Vorgabe „Nitter zuerst“ – greift nur mit Instanzen –, sonst FxTwitter/offizielle API), fällt die erste Quelle aus, kommt die zweite. Grauzonen-Hinweis, Instanzliste und Status nur für sie. Tests: `server/socialapi/test/nitter.test.js`, `tools/tests/nsfw_x_nitter_test.php`, `tools/tests/socialapi_root_test.sh`. |
 | **Einstufung** | **Grauzone (nur Besitzerin)** – inoffiziell über fremde Instanzen, berührt die X-Nutzungsbedingungen (Crawlen/Scrapen ohne Zustimmung), unzuverlässig. Keine Aussage, dass es erlaubt ist; die Verantwortung trägt die Besitzerin. |
 
+### 3.2c Eigene Nitter-Instanz (Grauzone, nur Besitzerin – 2026-12-07)
+
+**Anlass:** Live-Prüfung am 2026-12-07 – alle öffentlichen Nitter-Instanzen blockieren Server-RSS (410/451/403, Bot-Schutzseiten).
+Die Besitzerin hat entschieden: **eine eigene Nitter-Instanz auf ihrem Server, nur für sie.** Seit 2024 braucht Nitter echte X-Konten
+(Sitzungs-Cookies) – deshalb ist auch die eigene Instanz **Grauzone** (X-Nutzungsbedingungen, X kann das Konto sperren) und nur mit einem
+**Zweitkonto** gedacht, nie mit dem Hauptkonto.
+
+| Punkt | Stand |
+|---|---|
+| Einrichtung | `ghostnode nitter install` (Modul `server/module/57-nitter.sh`, Block „gn-nitter“): Docker Compose mit dem offiziellen Abbild `zedeus/nitter` (AGPL-3.0, fest mit Commit-Tag **und** Digest) und Valkey (BSD-3-Clause, fest mit Tag + Digest); Dienst `ghostnode-nitter`, Container als eigener Benutzer `gn-nitter`, schreibgeschützt, ohne Capabilities. `ghostnode update` hält sie aktuell (nur wenn eingerichtet). |
+| Netz | Nitter **nur `127.0.0.1:18100`** (kein nginx, kein vhost, keine Firewall-Regel); Valkey nur im internen Docker-Netz, ohne Port, ohne Speichern auf Platte. |
+| Konto | `ghostnode nitter konto`: Cookies `auth_token` und `ct0` des X-Zweitkontos (Browser → Entwicklerwerkzeuge → Cookies von x.com) unsichtbar eingeben, optional ein Name zur Anzeige. Nie ein Passwort, nie argv, nie Bildschirm/Protokoll. Datei `/etc/ghostnode/nitter/sessions.jsonl` (0600 `gn-nitter`, Nitter-Format: eine JSON-Zeile je Konto, `{"kind":"cookie","auth_token":…,"ct0":…,"username":…}`), höchstens 10 Konten; `konto liste` zeigt nur Namen, `konto entfernen NR\|@NAME`. Nitter liest die Datei nur beim Start ⇒ automatischer Neustart. |
+| Social API | Das Root-Script setzt `SOCIALAPI_NITTER_LOCAL='127.0.0.1:18100'` (und `SOCIALAPI_NITTER='besitzerin'`). Der Dienst prüft streng: nur genau `127.0.0.1:<Port 1024–65535>`, nicht der eigene Port. Die eigene Instanz wird **zuerst** gefragt, fremde Instanzen (`SOCIALAPI_NITTER_INSTANCES`) danach als Rückfall. Zurückgestellt wird sie nach einem Fehler nur 60 s (`SOCIALAPI_NITTER_LOCAL_BACKOFF_S`). |
+| SSRF-Schutz | Unverändert für alles andere: nur öffentliche https-Rechner. **Eine** enge Ausnahme in `lib/upstream.js` („loopback“): `http://127.0.0.1:<Port>/…` wörtlich, nur für die Bremse `nitter`, nur der konfigurierte Port, ohne Zugangsdaten; Weiterleitungen dorthin laufen weiter durch die normale Prüfung (also verboten). Eigener Transport ohne DNS. |
+| Gründe | Kein Konto ⇒ Nitter antwortet 429 „Instance has no auth tokens“ ⇒ Fehlercode `no_sessions`. Der Dienst gibt bei „nichts bekommen“ feste Gründe mit: `error.reason` = `local_no_sessions` \| `local_rate_limited` \| `local_offline` \| `local_error` \| `public_blocked` \| `all_paused`, `error.public` = Zustand der fremden Instanzen. Nitter selbst antwortet nie mit 410 – 410/451 fremder Instanzen gelten deshalb als Sperre, nicht als „nicht gefunden“. |
+| Webseite | Medien-Seite (NSFW-Modus, nur Besitzerin): bei „Nichts gefunden“ eine Zeile „Warum: …“ mit Quelle und Grund (z. B. „Nitter: eigene Instanz ohne X-Konto – auf dem Server: ghostnode nitter konto; fremde Instanzen blockieren/zurückgestellt“). Andere Konten bekommen nie Gründe (sie erreichen Nitter ohnehin nie). Statustabelle zeigt „eigene Instanz (127.0.0.1:18100)“. |
+| Medien | unverändert: Proxy-Adressen der Instanz (`http://127.0.0.1:18100/pic/…`) werden auf `pbs.twimg.com`/`video.twimg.com` zurückgeführt; die lokale Adresse erscheint nie in Beiträgen. |
+| Unsicher | Abbild nicht live gestartet (Tests nur mit Attrappen); ob das Abbild mit fremder UID + `read_only` ohne Schreibzugriff läuft (laut Quelltext schreibt Nitter nichts auf Platte); wie schnell X Zweitkonten über Nitter sperrt. |
+| Tests | `server/socialapi/test/nitter.test.js` (Konfiguration, SSRF-Ausnahme, echter lokaler Transport, Reihenfolge, Gründe), `tools/tests/nitter_root_test.sh`, `tools/tests/nsfw_x_nitter_test.php`. |
+| **Einstufung** | **Grauzone (nur Besitzerin)** – X-Konto über eine inoffizielle Oberfläche; die Verantwortung trägt die Besitzerin. |
+
 ### 3.3 Pixiv
 
 | Punkt | Stand |

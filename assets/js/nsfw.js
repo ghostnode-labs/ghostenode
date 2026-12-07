@@ -147,7 +147,8 @@
             posts = posts.concat(r.posts);
             renderGrid(box, posts);
             if (r.notes && r.notes.length) toast(r.notes.join(' · '), true);
-            if (!posts.length) box.innerHTML = '<div class="ns-empty">Nichts gefunden.' + (r.hidden ? ' (' + r.hidden + ' Treffer durch die Blacklist ausgeblendet)' : '') + '</div>';
+            if (!posts.length) box.innerHTML = '<div class="ns-empty">Nichts gefunden.' + (r.hidden ? ' (' + r.hidden + ' Treffer durch die Blacklist ausgeblendet)' : '')
+                + (r.why && r.why.length ? '<div class="ns-small ns-why">Warum: ' + r.why.map(esc).join(' · ') + '</div>' : '') + '</div>';   // nur Besitzerin bekommt „why“
             else if (r.hidden) toast(r.hidden + ' Treffer durch die Blacklist ausgeblendet.');
             $('#moreBtn').hidden = !r.more;
         }).catch(x => { if (!more) box.innerHTML = '<div class="ns-error">⚠ ' + esc(x.message) + '</div>'; else toast(x.message, true); page = Math.max(1, page - 1); })

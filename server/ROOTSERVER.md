@@ -652,6 +652,25 @@ ghostnode socialapi remove      # Dienst, Code, Zwischenspeicher und Schlüssel 
 
 **Lizenzen:** der Dienst benutzt keine fremden Pakete (nur Node.js selbst, MIT). Gelesen, aber nicht übernommen: der Discord-Bot Lawliet (GPL-3.0) als Anschauung für die Idee; die Schnittstellen der Plattformen sind nach deren öffentlicher Dokumentation umgesetzt (Quellen stehen in den Dateien unter `server/socialapi/lib/providers/`).
 
+## Eigene Nitter-Instanz (🐦 optional, Grauzone – nur für die Besitzerin)
+
+Alle öffentlichen Nitter-Instanzen blockieren Server-RSS; deshalb kann die Social API eine **eigene** Nitter-Instanz fragen. Konzept und Einstufung: [`docs/social-api.md`](../docs/social-api.md) 3.2c.
+
+```bash
+ghostnode nitter install            # Docker (wie Panel/Mastodon), Abbilder zedeus/nitter + Valkey (Tag + Digest), Dienst ghostnode-nitter, nur 127.0.0.1:18100;
+                                    # stellt die Social API auf die eigene Instanz (zuerst) und startet sie neu
+ghostnode nitter konto              # X-ZWEITKONTO: Cookies auth_token + ct0 unsichtbar eingeben (Browser → Entwicklerwerkzeuge → Cookies von x.com)
+ghostnode nitter konto liste        # nur Namen · konto entfernen NR|@NAME
+ghostnode nitter status             # Dienst, lokale Antwort, Anzahl Konten (nie Werte), letzter Fehler (geschwärzt), Kopplung an die Social API
+ghostnode nitter update             # feste Abbilder abgleichen (macht auch „ghostnode update“, nur wenn eingerichtet)
+ghostnode nitter entfernen          # Dienst + Compose + hinterlegte Cookies löschen, Social API lösen
+```
+
+- **Grauzone:** Nitter liest X mit einem echten X-Konto – X kann es sperren. **Nie das Hauptkonto.** Abmelden im Browser macht die Cookies ungültig (dann neu eintragen).
+- **Dateien:** `/etc/ghostnode/nitter/` (0750 `root:gn-nitter`, im Container nur lesbar): `nitter.conf` (0640, erzeugt, mit hmacKey), `sessions.jsonl` (0600 `gn-nitter`); `/etc/ghostnode/nitter.env` (0600, hmacKey bleibt bei Updates); Compose unter `/opt/ghostnode/nitter`. Alles unter `/etc/ghostnode` ist im täglichen Backup (Valkey hält nur Zwischenspeicher – kein eigener Haken).
+- **Netz:** kein nginx, keine Firewall-Regel; Valkey nur im internen Docker-Netz.
+- **Lizenz:** Nitter AGPL-3.0 (unverändertes Abbild, Quelltext beim Projekt github.com/zedeus/nitter), Valkey BSD-3-Clause.
+
 ## MCP-Server für den Obsidian-Vault (🧠 optional)
 
 Ein [MCP](https://modelcontextprotocol.io)-Server unter `https://mcp.<domain>/mcp`, über den KI-Clients (Claude als Konnektor, Claude Code, Claude Desktop und andere MCP-Clients) den Obsidian-Vault suchen, lesen und vorsichtig ändern. Der Vault ist das private GitHub-Repo `ghostnode-labs/obsidian-vault` (Obsidian gleicht es über das Plugin „Obsidian Git“ ab); der Server arbeitet mit einem eigenen Git-Klon davon. Ohne den Befehl ändert sich auf dem Server nichts.

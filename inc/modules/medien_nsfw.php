@@ -23,7 +23,8 @@ function medien_nsfw_api(array $G, string $act, array $in): array {
                 $r = nsfw_search((string)($in['provider'] ?? 'e621'), (string)($in['q'] ?? ''), (string)($in['rating'] ?? 'nsfw'), (string)($in['order'] ?? 'new'), (int)($in['page'] ?? 1), (int)($in['limit'] ?? 40),
                     mb_substr((string)($in['cursor'] ?? ''), 0, 4000), (string)($in['kind'] ?? ''));
                 $favs = array_flip(array_column(nsfw_favs($uid), 'key'));
-                $out = ['posts' => array_map(function ($p) use ($favs) { return nsfw_view($p) + ['fav' => isset($favs[$p['key']])]; }, $r['posts']), 'more' => $r['more'], 'hidden' => $r['hidden'], 'notes' => $r['notes'] ?? [], 'cursor' => $r['cursor'] ?? ''];
+                $out = ['posts' => array_map(function ($p) use ($favs) { return nsfw_view($p) + ['fav' => isset($favs[$p['key']])]; }, $r['posts']), 'more' => $r['more'], 'hidden' => $r['hidden'], 'notes' => $r['notes'] ?? [], 'cursor' => $r['cursor'] ?? '',
+                        'why' => nsfw_social_owner() ? array_values(array_map('strval', (array)($r['why'] ?? []))) : []];   // nur Besitzerin (Grauzonen-Gründe)
                 break;
             case 'diag':
                 // Fehlersuche: API, Bild über den Server, Bild direkt (prüft der Browser)
@@ -346,12 +347,12 @@ function medien_nsfw_page(array $G, string $switch): void {
                     <?php if ($nt['instances']): ?>
                     <div class="ns-tablewrap"><table class="ns-table" aria-label="Nitter-Instanzen und Status">
                         <thead><tr><th scope="col">Instanz</th><th scope="col">Zustand</th><th scope="col">Letzter Erfolg</th><th scope="col">Letzter Fehler</th></tr></thead>
-                        <tbody><?php foreach ($nt['instances'] as $i): ?><tr><td><?php echo e($i['host']); ?></td>
+                        <tbody><?php foreach ($nt['instances'] as $i): ?><tr><td><?php echo e(!empty($i['local']) ? 'eigene Instanz (' . $i['host'] . ')' : $i['host']); ?></td>
                             <td><?php echo e(['ok' => '✔ ok', 'fehler' => '✖ Fehler', 'zurueckgestellt' => '⏸ zurückgestellt', 'unbekannt' => '– noch nicht gefragt'][$i['state']] ?? '–'); ?><?php echo $i['retry_after'] ? ' (noch ' . (int)ceil($i['retry_after'] / 60) . ' min)' : ''; ?></td>
                             <td><?php echo e($i['last_ok'] !== '' ? substr($i['last_ok'], 0, 16) : '–'); ?></td>
                             <td><?php echo e($i['last_fail'] !== '' ? substr($i['last_fail'], 0, 16) . ($i['error'] !== '' ? ' · ' . $i['error'] : '') : '–'); ?></td></tr><?php endforeach; ?></tbody>
                     </table></div>
-                    <p class="ns-small">Instanzen ändern: „ghostnode socialapi nitter instanzen a.example,b.example“ · Status: „ghostnode socialapi nitter status“. Zeiten in UTC.</p>
+                    <p class="ns-small">Eigene Instanz: „ghostnode nitter status“ · X-Konto: „ghostnode nitter konto“ · fremde Instanzen ändern: „ghostnode socialapi nitter instanzen a.example,b.example“ · Status: „ghostnode socialapi nitter status“. Zeiten in UTC.</p>
                     <?php else: ?><p class="ns-small">Noch keine Instanzen eingetragen.</p><?php endif; ?>
                 </div>
 <?php endif; ?>

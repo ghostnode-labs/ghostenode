@@ -95,7 +95,7 @@ Einstellungen
                     x              X offizielle API v2 (kostenpflichtig je Beitrag, Tagesbudget; Token + Budget: zugang) – an = besitzerin
                     redgifs        RedGIFs (offizielle API, nur 18+) – an = alle
                     pixiv          Pixiv mit deinem Pixiv-Login (Grauzone, nur du; Login: pixiv zugang) – an = besitzerin, kein „alle“
-                    nitter         X über Nitter-RSS fremder Instanzen (Grauzone, nur du; Instanzen: nitter instanzen) – an = besitzerin, kein „alle“
+                    nitter         X über Nitter-RSS: eigene Instanz (ghostnode nitter) + fremde Instanzen (Grauzone, nur du; Instanzen: nitter instanzen) – an = besitzerin, kein „alle“
                     openrss        Reddit über Open RSS (Grauzone) – an = besitzerin, kein „alle“
                     reddit-direkt  Reddit direkt (Grauzone) – an = besitzerin, kein „alle“
                     reddit-app     Reddit über eine App-Kennung (Grauzone) – an = besitzerin, kein „alle“
@@ -105,8 +105,11 @@ Einstellungen
                     „pixiv zugang [--stdin] | pixiv zugang loeschen“ – dein Pixiv-Login (Cookie PHPSESSID, unsichtbar; Zweitkonto mit R-18 empfohlen;
                     Grauzone: Pixiv verbietet automatisches Abrufen und kann das Konto sperren) – danach „pixiv besitzerin“
                     „nitter instanzen a.example,b.example | instanzen loeschen | status“ – X über Nitter-RSS fremder Instanzen (Grauzone, nur du,
-                    unzuverlässig; Instanzen wechseln) – danach „nitter besitzerin“
+                    unzuverlässig; Instanzen wechseln) – danach „nitter besitzerin“; eigene Instanz: „ghostnode nitter install“
   webcache [...]    🗂️ Alias von „socialapi“: Webcache für Reddit (/v1/reddit/single|bulk|autocomplete) – z. B. „ghostnode webcache redditapis an“
+  nitter [status|install|update|konto [liste|entfernen NR]|entfernen]   🐦 eigene Nitter-Instanz NUR für dich (Grauzone): nur 127.0.0.1:18100,
+                    Docker (feste Abbilder), X-ZWEITKONTO über unsichtbare Eingabe (Cookies auth_token + ct0, nie das Hauptkonto) – die Social API
+                    fragt sie vor fremden Instanzen
   mcp [status|install|update|token neu NAME [--nur-lesen]|token liste|token sperren ID|deploykey|remove]  🧠 MCP-Server für den Obsidian-Vault:
                     https://mcp.<domain>/mcp für KI-Clients (Token je Client, nur Superuser stellen aus), Vault als Git-Klon (Deploy-Key mit Schreibrecht)
   dns [status|install|zone liste|domain add D|domain remove D|eintrag …|import D|uebernehmen D|dnssec an|aus|status D|sekundaer …|pruefen D|remove]

@@ -101,6 +101,34 @@ t(count($calls) === 1 && strpos($calls[0][0], '/v1/fxtwitter/') !== false, 'Reih
 t($err(fn() => nsfw_x_cfg_save(0, '[]', '', null, null, 'quatsch')) === 'Ungültige Reihenfolge.', 'ungültige Reihenfolge abgelehnt');
 nsfw_x_cfg_save(0, json_encode([['name' => 'Artist_1', 'media_only' => true]]), '', null, null, 'nitter');
 
+// ---- „Nichts gefunden“: warum (eigene Instanz ohne Konto, fremde blockieren) – nur die Besitzerin, feste Texte, nie rohe Dienst-Texte
+$replies['/v1/nitter/feed/Artist_1'] = [502, ['ok' => false, 'error' => ['code' => 'upstream_error', 'reason' => 'local_no_sessions', 'public' => 'public_blocked', 'message' => '<b>roh</b>']]];
+$replies['/v1/fxtwitter/feed/Artist_1'] = [200, ['ok' => true, 'cursor' => '', 'items' => []]];
+$calls = [];
+$r = nsfw_search('x', '@Artist_1', 'nsfw');
+t($r['posts'] === [] && count($r['why']) === 1 && strpos($r['why'][0], '@Artist_1 – Nitter: eigene Instanz ohne X-Konto – auf dem Server: „ghostnode nitter konto“; fremde Instanzen blockieren/zurückgestellt.') === 0, 'Nichts gefunden: Grund (eigene Instanz ohne Konto + fremde blockieren): ' . json_encode($r['why'], JSON_UNESCAPED_UNICODE));
+t(strpos(json_encode($r, JSON_UNESCAPED_UNICODE), 'roh') === false, 'rohe Dienst-Meldung wird nicht weitergegeben');
+$replies['/v1/fxtwitter/feed/Artist_1'] = [503, ['ok' => false, 'error' => ['code' => 'provider_paused']]];
+foreach (['local_offline' => 'eigene Instanz antwortet nicht – „ghostnode nitter status“', 'local_rate_limited' => 'X bremst das hinterlegte Konto', 'all_paused' => 'alle Instanzen gerade zurückgestellt', 'quatsch<x>' => 'X (Nitter) meldet Fehler 502'] as $why => $want) {
+    $replies['/v1/nitter/feed/Artist_1'] = [502, ['ok' => false, 'error' => ['code' => 'upstream_error', 'reason' => $why]]];
+    $m = $err(fn() => nsfw_search('x', '@Artist_1', 'nsfw'));
+    t(strpos($m, $want) !== false && strpos($m, '<x>') === false, 'Fehlertext mit Grund „' . $why . '“: ' . $m);
+}
+$replies['/v1/nitter/feed/Artist_1'] = [200, ['ok' => true, 'cursor' => '', 'items' => []]];
+$replies['/v1/fxtwitter/feed/Artist_1'] = [200, ['ok' => true, 'cursor' => '', 'items' => []]];
+$r = nsfw_search('x', '@Artist_1', 'nsfw');
+t($r['why'] === ['@Artist_1 – Nitter antwortet, aber ohne Beiträge.'], 'Nitter leer: Hinweis statt Rätsel');
+$src = file_get_contents(__DIR__ . '/../../inc/modules/medien_nsfw.php') . file_get_contents(__DIR__ . '/../../assets/js/nsfw.js');
+t(strpos($src, "'why' => nsfw_social_owner() ?") !== false && strpos($src, "r.why.map(esc)") !== false, 'Seite: Grund nur für die Besitzerin, im Browser escaped');
+// eigene Instanz in der Statustabelle: nur genau 127.0.0.1:<Port>
+$GLOBALS['__sa_rows'] = $rows(); $GLOBALS['__sa_rows']['nitter']['instances'] = [['host' => '127.0.0.1:18100', 'local' => true, 'state' => 'zurueckgestellt', 'error' => 'no_sessions', 'retry_after' => 50],
+    ['host' => '10.0.0.1:80', 'local' => true, 'state' => 'ok'], ['host' => '127.0.0.1:18100', 'state' => 'ok'], ['host' => 'a.example', 'state' => 'ok']];
+$ns = nsfw_x_nitter_status();
+t(array_column($ns, 'host') === ['127.0.0.1:18100', 'a.example'] && $ns[0]['local'] === true && $ns[0]['error'] === 'no_sessions' && $ns[1]['local'] === false, 'Status: eigene Instanz nur als 127.0.0.1:<Port> mit Kennzeichen');
+$GLOBALS['__sa_rows'] = $rows();
+$replies['/v1/nitter/feed/Artist_1'] = [200, ['ok' => true, 'cursor' => '', 'items' => [$st('1000001', 'Artist_1')]]];
+$replies['/v1/fxtwitter/feed/Artist_1'] = [200, ['ok' => true, 'cursor' => '', 'items' => [$fx('1000004', 'Artist_1')]]];
+
 // ---- Ansicht: nur die Besitzerin sieht Nitter (Hinweis, Instanzen, Status – nur geprüfte Werte)
 $v = nsfw_x_view(0);
 t(isset($v['nitter']) && $v['nitter']['ready'] && $v['nitter']['notice'] === NSFW_X_NITTER_NOTICE && strpos(NSFW_X_NITTER_NOTICE, 'Grauzone') !== false && strpos(NSFW_X_NITTER_NOTICE, 'X-Nutzungsbedingungen') !== false && strpos(NSFW_X_NITTER_NOTICE, 'unzuverlässig') !== false, 'Besitzerin: Grauzonen-Hinweis (fremde Instanzen, X-Nutzungsbedingungen, unzuverlässig)');
@@ -134,6 +162,7 @@ $replies['/v1/fxtwitter/feed/Artist_1'] = [200, ['ok' => true, 'cursor' => '', '
 $calls = [];
 $r = nsfw_search('x', '', 'nsfw', 'new', 1, 40, '', 5);
 t(!nsfw_x_nitter_ready() && $nitterCalls() === [] && count($r['posts']) === 1 && array_unique(array_map($keyOf, $calls)) === ['web'], 'anderes Konto: nur FxTwitter mit dem normalen Schlüssel, nie Nitter');
+t(($r['why'] ?? null) === [] && nsfw_x_nitter_err(502, ['error' => ['code' => 'upstream_error', 'reason' => 'local_no_sessions']]) === 'X (Nitter) meldet Fehler 502 (upstream_error).', 'anderes Konto: kein „warum“, keine Grauzonen-Gründe');
 t(!isset(nsfw_x_view(5)['nitter']) && nsfw_x_nitter_status() === [], 'anderes Konto: keine Nitter-Ansicht, kein Status');
 t($err(fn() => nsfw_x_cfg_save(5, '[]', '', null, null, 'nitter')) === 'Nur die Besitzerin wählt die Reihenfolge der X-Quellen.', 'anderes Konto: darf die Reihenfolge nicht setzen');
 $m = $err(fn() => nsfw_search('x', '#fuchs', 'nsfw', 'new', 1, 40, '', 5));

@@ -19,7 +19,7 @@ SA_WEB_ENV=${SA_WEB_ENV:-$CONF_DIR/socialapi-web.env}
 SA_BOT_ENV=${SA_BOT_ENV:-$CONF_DIR/socialapi-bot.env}
 SA_PIXIV_ENV=${SA_PIXIV_ENV:-$CONF_DIR/socialapi-pixiv.env}   # Pixiv-Login der Besitzerin (PIXIV_PHPSESSID), 0600 root – zweite EnvironmentFile der Unit, nur über „pixiv zugang“
 SA_SECRET_VARS=(REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REDDITAPIS_KEY REDDIT_APP_CLIENT_ID REDDIT_APP_USER_AGENT REDDIT_APP_HEADERS OPENRSS_TOKEN YOUTUBE_API_KEY X_BEARER_TOKEN SOCIALAPI_MASTODON_TOKEN)
-SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDIT_APP SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDGIFS SOCIALAPI_FXTWITTER SOCIALAPI_X SOCIALAPI_PIXIV SOCIALAPI_NITTER SOCIALAPI_NITTER_INSTANCES SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
+SA_PLAIN_VARS=(SOCIALAPI_REDDIT_OPENRSS SOCIALAPI_REDDIT_DIREKT SOCIALAPI_REDDIT_APP SOCIALAPI_REDDITAPIS SOCIALAPI_REDDITAPIS_BUDGET SOCIALAPI_ARCTICSHIFT SOCIALAPI_REDGIFS SOCIALAPI_FXTWITTER SOCIALAPI_X SOCIALAPI_PIXIV SOCIALAPI_NITTER SOCIALAPI_NITTER_INSTANCES SOCIALAPI_NITTER_LOCAL SOCIALAPI_REDDIT_SFW SOCIALAPI_MASTODON_DEFAULT SOCIALAPI_MASTODON_HOSTS SOCIALAPI_X_DAILY_READS SOCIALAPI_YOUTUBE_SEARCH_PER_DAY SOCIALAPI_WORKERS SOCIALAPI_ADULT SOCIALAPI_GREY_PIXIV SOCIALAPI_REDIS_URL)
 SA_CLIENT_VARS=(SOCIALAPI_CLIENT_WEB SOCIALAPI_CLIENT_BOT SOCIALAPI_CLIENT_OWNER SOCIALAPI_CLIENT_BOTOWNER)
 sa_src() { echo "${SA_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/socialapi}"; }
 sa_installed() { [ -f "$SA_DIR/app.js" ] && [ -f "$SA_ENV" ]; }
@@ -377,9 +377,10 @@ sa_nitter_instanzen() {   # sa_nitter_instanzen [a.b,c.d … | loeschen] – Lis
 }
 sa_nitter_status() {   # Instanzen mit letztem Erfolg/Fehler aus dem Dienststatus (nur Rechnernamen + Fehlercodes, nie Konten)
     local j; echo "  Instanzen (Einstellung): $(sa_file_val "$SA_ENV" SOCIALAPI_NITTER_INSTANCES)"
+    [ -n "$(sa_file_val "$SA_ENV" SOCIALAPI_NITTER_LOCAL)" ] && echo "  Eigene Instanz: $(sa_file_val "$SA_ENV" SOCIALAPI_NITTER_LOCAL) (zuerst gefragt; ghostnode nitter status)"
     j=$(sa_api /v1/status 2>/dev/null) || return 0
     [ -n "$j" ] && command -v node >/dev/null 2>&1 || return 0
-    printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const p=(JSON.parse(s).providers||[]).find(x=>x.id==="nitter");for(const i of (p&&p.instances)||[]){const c=v=>String(v==null?"":v).replace(/[^\x20-\x7e]/g,"").slice(0,80);console.log("    "+c(i.host)+": "+c(i.state)+(i.last_ok?" · letzter Erfolg "+c(i.last_ok):"")+(i.last_fail?" · letzter Fehler "+c(i.last_fail)+" ("+c(i.error)+")":"")+(i.retry_after?" · wieder in "+Math.ceil(i.retry_after/60)+" min":""))}}catch(e){}})' 2>/dev/null || true
+    printf '%s' "$j" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const p=(JSON.parse(s).providers||[]).find(x=>x.id==="nitter");for(const i of (p&&p.instances)||[]){const c=v=>String(v==null?"":v).replace(/[^\x20-\x7e]/g,"").slice(0,80);console.log("    "+c(i.host)+(i.local?" (eigene Instanz)":"")+": "+c(i.state)+(i.last_ok?" · letzter Erfolg "+c(i.last_ok):"")+(i.last_fail?" · letzter Fehler "+c(i.last_fail)+" ("+c(i.error)+")":"")+(i.retry_after?" · wieder in "+Math.ceil(i.retry_after/60)+" min":""))}}catch(e){}})' 2>/dev/null || true
 }
 cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang|remove|reddit-direkt …|redditapis …]
     local pos=() a rc=0

@@ -2,6 +2,7 @@
 [hidden] { display: none !important; }
 :root { --ns-pink: #ff6fae; }
 .ns-small { font-size: 0.78rem; color: var(--text-muted); line-height: 1.6; }
+.ns-why { display: block; margin-top: 6px; text-align: left; }   /* Nitter: warum nichts kam – nur Besitzerin */
 .ns-error { border: 1px solid var(--accent-red); color: var(--accent-red); background: rgba(255, 85, 85, 0.07); padding: 10px 14px; margin: 10px 0; font-size: 0.85rem; grid-column: 1 / -1; }
 .ns-empty { color: var(--text-muted); font-size: 0.85rem; padding: 18px; border: 1px dashed var(--border-color); text-align: center; grid-column: 1 / -1; }
 .ns-ok { color: var(--accent-green); font-size: .75rem; }
