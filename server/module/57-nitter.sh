@@ -216,7 +216,7 @@ nit_socialapi() {   # nit_socialapi an|aus – Social API auf die eigene Instanz
         SA_SET[SOCIALAPI_NITTER_LOCAL]=''
     fi
     sa_env_write
-    svc restart "$SA_UNIT"
+    if declare -F sa_restart >/dev/null; then sa_restart; else svc restart "$SA_UNIT"; fi
     if [ "$1" = an ]; then ok "Social API fragt jetzt zuerst die eigene Instanz (127.0.0.1:$NIT_PORT), fremde Instanzen danach – Freigabe: nur Besitzerin"
     else ok "Social API nutzt die eigene Instanz nicht mehr"; fi
 }

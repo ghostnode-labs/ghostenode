@@ -180,6 +180,7 @@ ${b}Einstellungen${z}
   pma [status|update [--force]|rollback|remove]   phpMyAdmin (nur MariaDB/MySQL): feste, geprüfte Version; öffnen nur im Admin → 🗄 Datenbank
   pelican [status|install|update|remove|logs]     Gameserver-Panel (Pelican + Wings) auf panel.<domain> – optional
            theme [an|aus]                          GhostNode-Look im Panel (Standard: an)
+           wartung [an|aus|status]                 Wartungsmodus des Panels (503 für Besucher); „aus“ hilft nach einem abgebrochenen Update
            subuser-picker [an|aus]                 Unterbenutzer aus vorhandenen Panel-Konten wählen (Suche ohne E-Mail; Standard: an)
            sso [an|aus|status]                     Anmeldung nur über GhostNode (automatisch, Standard: an) – Notzugang /login?lokal=1
            grenzen [status|sync]                   Grenzen je Rolle (Server, CPU, RAM, Platte) ins Panel; Server ohne Panel-Recht sperren
@@ -209,7 +210,7 @@ ${b}Einstellungen${z}
                     frisches „ghostnode backup“), zurueck = alter Stack wieder aktiv. Nie wird etwas gelöscht. RAM ≥ 6 GB.
   instagram [status|schluessel|update|zugang|aus]  📸 optionale Instagram-Brücke (privates Repo): Deploy-Key (nur Lesen), holen/einspielen
                     nach ext/instagram (signierte Versionen wie die Webseite), Zugang eintragen; aus = nur aus der Webseite nehmen
-  socialapi [status|install|update|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
+  socialapi [status|install|update|restart|zugang|remove|reddit <subreddit> [neu|hot|top] [--nsfw]|<quelle> an|aus|besitzerin|alle|status]  🌐 Social API: ein Dienst mit Zwischenspeicher vor Reddit, Bluesky, Mastodon, YouTube, X, RedGIFs
                     (nur 127.0.0.1:18094, Schlüssel je Aufrufer; Grauzonen-Wege nur für die Besitzerin) – docs/social-api.md
                     „reddit <subreddit> [neu|hot|top] [--nsfw]“ zeigt die ersten 10 Beiträge (Titel, Autorin, Punkte, Link); --nsfw nur mit Absicht
                     Quellen (an = Vorgabe; besitzerin = nur du; alle = jedes Konto mit 18+-Freigabe der Webseite):
@@ -309,9 +310,11 @@ _ghostnode() {
     elif [ "$prev" = musik-login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs theme sso grenzen subuser-picker" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update remove logs theme sso grenzen subuser-picker wartung" -- "$cur"))
     elif [ "$prev" = theme ] || [ "$prev" = subuser-picker ] && [ "${COMP_WORDS[1]:-}" = pelican ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus" -- "$cur"))
+    elif [ "$prev" = wartung ] && [ "${COMP_WORDS[1]:-}" = pelican ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = docs ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs admin quota supporter einstellungen office sso theme" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -355,7 +358,7 @@ _ghostnode() {
     elif [ "$prev" = instagram ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status schluessel update zugang aus" -- "$cur"))
     elif { [ "$prev" = socialapi ] || [ "$prev" = webcache ]; } && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update zugang remove reddit @SA_QUELLEN@" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update restart zugang remove reddit @SA_QUELLEN@" -- "$cur"))
     elif [ "$COMP_CWORD" -eq 4 ] && [ "${COMP_WORDS[2]}" = reddit ] && { [ "${COMP_WORDS[1]}" = socialapi ] || [ "${COMP_WORDS[1]}" = webcache ]; }; then
         COMPREPLY=($(compgen -W "neu hot top --nsfw" -- "$cur"))
     elif [ "$COMP_CWORD" -eq 3 ] && { [ "${COMP_WORDS[1]}" = socialapi ] || [ "${COMP_WORDS[1]}" = webcache ]; } && [[ " @SA_QUELLEN@ " == *" ${COMP_WORDS[2]} "* ]]; then

@@ -346,6 +346,7 @@ C('mcp-remove', 'socialapi', 'MCP entfernen', 'Dienst, Code, vhost entfernen (Da
 C('pelican-status', 'pelican', 'Panel', 'Zustand von Panel + Wings', 'pelican status', nur_lesen=True)
 C('pelican-install', 'pelican', 'Panel einrichten', 'Pelican + Wings auf panel.<domain>', 'pelican install', lang=True)
 C('pelican-update', 'pelican', 'Panel aktualisieren', 'Feste Versionen, Backup vorher, Migrationen', 'pelican update', lang=True)
+C('pelican-wartung', 'pelican', 'Panel-Wartungsmodus', 'Wartungsmodus an/aus (nach abgebrochenem Update: aus)', 'pelican wartung {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
 C('pelican-logs', 'pelican', 'Panel-Protokolle', 'Letzte Zeilen von Panel und Wings', 'pelican logs', nur_lesen=True)
 C('pelican-theme', 'pelican', 'Panel-Look', 'GhostNode-Look im Panel', 'pelican theme {wert}', [ENUM('wert', AN_AUS)])
 C('pelican-sso', 'pelican', 'Panel-Anmeldung', 'Anmeldung nur über GhostNode', 'pelican sso {wert}', [ENUM('wert', ['status', 'an', 'aus'])])

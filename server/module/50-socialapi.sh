@@ -46,6 +46,7 @@ sa_code_perms() {   # Dienst-Benutzer muss den Code-Ordner betreten können (son
     done
     chown -R root:root "$SA_DIR" 2>/dev/null || true; chmod -R u=rwX,go=rX "$SA_DIR" 2>/dev/null || true
 }
+sa_restart() { sa_code_perms; svc restart "$SA_UNIT"; }   # jeder Neustart prüft vorher die Rechte des Code-Ordners (sonst „CHDIR: Permission denied“)
 sa_sha256() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 sa_file_val() {   # sa_file_val DATEI VAR → Wert aus einer save_kv-Datei (VAR='wert'), ohne die Datei auszuführen
     [ -f "$1" ] || return 0
@@ -130,7 +131,7 @@ sa_install() {   # „install“: Node, Benutzer, Code, Einstellungen, Dienst �
     sa_env_write
     need_port "$SA_PORT" node
     write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"
-    svc enable "$SA_UNIT"; svc restart "$SA_UNIT"
+    svc enable "$SA_UNIT"; sa_restart
     local i=0; while [ $i -lt 10 ] && ! sa_health; do sleep 1; i=$((i + 1)); done
     if sa_health; then ok "läuft auf 127.0.0.1:$SA_PORT (von außen nicht erreichbar)"; else warn "Social API antwortet noch nicht – Protokoll: journalctl -u $SA_UNIT -n 30"; fi
     [ "$SA_KEYS_NEW" = 1 ] && ok "Schlüssel der Aufrufer erzeugt: $SA_WEB_ENV (Webseite), $SA_BOT_ENV (Bot) – stehen nie auf dem Bildschirm"
@@ -160,7 +161,7 @@ sa_switch() {   # sa_switch QUELLE ARG – Freigabe einer Quelle aus der Tabelle
     if [ "$var" = SOCIALAPI_REDDITAPIS ] && [ "${SA_SET[$var]}" = besitzerin ] && [ -z "$(sa_file_val "$SA_ENV" REDDITAPIS_KEY)" ] && [ -z "${REDDITAPIS_KEY:-}" ]; then warn "RedditAPIs: noch kein Schlüssel – ghostnode socialapi zugang (REDDITAPIS_KEY)"; fi
     if [ "$var" = SOCIALAPI_REDDIT_APP ] && [ "${SA_SET[$var]}" = besitzerin ] && { [ -z "$(sa_file_val "$SA_ENV" REDDIT_APP_CLIENT_ID)" ] || [ -z "$(sa_file_val "$SA_ENV" REDDIT_APP_USER_AGENT)" ]; }; then warn "Reddit-App: noch nicht eingerichtet (Client-ID und User-Agent) – ghostnode socialapi zugang"; fi
     sa_env_write
-    svc restart "$SA_UNIT"
+    sa_restart
     case "${SA_SET[$var]}" in
         alle) ok "$sub: alle – jedes Konto mit 18+-Freigabe der Webseite (Not-Aus und 18+-Tor gelten weiter) – Dienst neu gestartet" ;;
         besitzerin) ok "$sub: besitzerin (nur Besitzerin) – Dienst neu gestartet" ;;
@@ -173,9 +174,9 @@ sa_update() {   # „update“ (auch aus „ghostnode update“): Code abgleiche
     step "Social API"
     sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
     case $rc in
-        0) sa_code_perms; sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"; svc restart "$SA_UNIT"; ok "aktualisiert und neu gestartet" ;;
+        0) sa_code_perms; sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"; sa_restart; ok "aktualisiert und neu gestartet" ;;
         1) sa_code_perms
-           if is_active "$SA_UNIT"; then ok "unverändert"; else svc restart "$SA_UNIT"; ok "unverändert – Rechte geprüft, Dienst neu gestartet"; fi ;;
+           if is_active "$SA_UNIT"; then ok "unverändert"; else sa_restart; ok "unverändert – Rechte geprüft, Dienst neu gestartet"; fi ;;
         *) return 1 ;;
     esac
 }
@@ -216,7 +217,7 @@ sa_zugang() {   # Zugangsdaten der Plattformen eintragen (unsichtbar, nie auf de
     v=$(printf '%s' "$v" | tr -d '[:space:]')
     if [ "$v" = - ]; then SA_SET[OWNER_ID]=''; elif [[ "$v" =~ ^[1-9][0-9]{16,19}$ ]]; then SA_SET[OWNER_ID]=$v; elif [ -n "$v" ]; then warn "Keine gültige Discord-ID – unverändert."; fi
     sa_env_write
-    svc restart "$SA_UNIT"
+    sa_restart
     ok "Gespeichert: $SA_ENV (0600) – Dienst neu gestartet. Stand: ghostnode socialapi status"
 }
 sa_status() {
@@ -322,7 +323,7 @@ sa_pixiv_zugang() {   # sa_pixiv_zugang [loeschen] [--stdin] – Pixiv-Login (Co
     sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"
     case "$sub" in
         loeschen|löschen|entfernen)
-            rm -f "$SA_PIXIV_ENV"; svc restart "$SA_UNIT"
+            rm -f "$SA_PIXIV_ENV"; sa_restart
             ok "Pixiv-Login gelöscht ($SA_PIXIV_ENV) – Dienst neu gestartet; Pixiv ist damit aus."; return 0 ;;
         '') ;;
         *) die "Aufruf: ghostnode socialapi pixiv zugang [--stdin] | pixiv zugang loeschen" ;;
@@ -341,7 +342,7 @@ sa_pixiv_zugang() {   # sa_pixiv_zugang [loeschen] [--stdin] – Pixiv-Login (Co
     install -d -m 0750 "$CONF_DIR"
     save_kv "$SA_PIXIV_ENV" PIXIV_PHPSESSID; PIXIV_PHPSESSID=''
     chown root:root "$SA_PIXIV_ENV" 2>/dev/null || true; chmod 600 "$SA_PIXIV_ENV"
-    svc restart "$SA_UNIT"
+    sa_restart
     ok "Pixiv-Login gespeichert: $SA_PIXIV_ENV (0600 root, nie auf dem Bildschirm) – Dienst neu gestartet."
     [ "$(sa_file_val "$SA_ENV" SOCIALAPI_PIXIV)" = besitzerin ] || warn "Pixiv ist noch aus – einschalten: ghostnode socialapi pixiv besitzerin"
 }
@@ -369,7 +370,7 @@ sa_nitter_instanzen() {   # sa_nitter_instanzen [a.b,c.d … | loeschen] – Lis
         *) list=$(sa_nitter_hosts "$@") || die "Nichts gespeichert."; SA_SET[SOCIALAPI_NITTER_INSTANCES]=$list ;;
     esac
     sa_env_write
-    svc restart "$SA_UNIT"
+    sa_restart
     if [ -z "${SA_SET[SOCIALAPI_NITTER_INSTANCES]}" ]; then ok "Nitter-Instanzen gelöscht – Quelle aus. Dienst neu gestartet."; return 0; fi
     ok "Nitter-Instanzen: ${SA_SET[SOCIALAPI_NITTER_INSTANCES]} – Dienst neu gestartet."
     echo "  Grauzone: inoffiziell über fremde Instanzen (X-Nutzungsbedingungen), unzuverlässig; Instanzen kommen und gehen – Status: ghostnode socialapi nitter status"
@@ -387,6 +388,9 @@ cmd_socialapi() {   # ghostnode socialapi|webcache [status|install|update|zugang
     for a in "${ARGS[@]}"; do case "$a" in -*) ;; *) pos+=("$a") ;; esac; done
     case "${pos[0]:-status}" in
         status) sa_status ;;
+        restart|neustart) sa_installed || die "Social API ist nicht eingerichtet – zuerst: ghostnode socialapi install"; sa_restart
+            local i=0; while [ $i -lt 10 ] && ! sa_health; do sleep 1; i=$((i + 1)); done
+            if sa_health; then ok "Social API neu gestartet – antwortet auf 127.0.0.1:$SA_PORT"; else warn "Social API antwortet nicht – journalctl -u $SA_UNIT -n 30"; fi ;;
         install|an) sa_install ;;
         update) sa_update || rc=$?; [ "$rc" = 0 ] || exit "$rc" ;;
         zugang) sa_zugang ;;

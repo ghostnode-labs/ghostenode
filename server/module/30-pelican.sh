@@ -60,6 +60,12 @@ pel_save() {
 # Befehl als Panel-Benutzer im Panel-Ordner – mit leerer Umgebung (die Geheimnisse dieses Scripts gehen nie an das Panel)
 pel_run() { ( cd "$PEL_DIR" && runuser -u "$PEL_USER" -- env -i PATH="$PEL_BIN:/usr/local/bin:/usr/bin:/bin" HOME="$PEL_HOME" COMPOSER_HOME="$PEL_HOME/composer" LANG=C.UTF-8 "$@" ); }
 pel_artisan() { pel_run php artisan "$@"; }
+pel_is_down() { [ -f "$PEL_DIR/storage/framework/down" ]; }   # Laravel-Wartungsmodus aktiv (artisan down)
+pel_up_if_stuck() {   # Panel hängt im Wartungsmodus, obwohl das Update fertig ist (z. B. Abbruch zwischen „down“ und „up“) → wieder einschalten
+    pel_is_down || return 0
+    [ "${PEL_PANEL_INSTALLED:-}" = "$PEL_PANEL_VERSION" ] && [ -f "$PEL_DIR/vendor/autoload.php" ] || { warn "Panel steht im Wartungsmodus, Update aber nicht fertig – zuerst: ghostnode pelican update"; return 0; }
+    if pel_artisan up --no-interaction >/dev/null 2>&1 && ! pel_is_down; then ok "Panel war im Wartungsmodus hängen geblieben – wieder eingeschaltet"; else warn "Panel bleibt im Wartungsmodus – Protokoll: ghostnode pelican logs"; fi
+}
 # kleines PHP im gestarteten Panel (Laravel) – Werte nur über Umgebungsvariablen, nie in der Befehlszeile
 pel_php_boot() { local code=$1; shift; pel_run "$@" php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); '"$code"; }
 pel_fetch() {   # pel_fetch URL SHA256 ZIEL – laden und prüfen; bei falscher Prüfsumme nichts behalten (fail closed)
@@ -772,8 +778,10 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
         PEL_PANEL_INSTALLED=$PEL_PANEL_VERSION; PEL_RESTART_QUEUE=1; pel_save
         [ "$fresh" = 0 ] && { pel_artisan queue:restart --no-interaction >/dev/null 2>&1 || true; }
         pel_artisan up --no-interaction >/dev/null 2>&1 || true
+        pel_is_down && warn "Panel steht noch im Wartungsmodus – ghostnode pelican wartung aus"
     else
         pel_env; pel_db_setup; pel_plugin_heal
+        pel_up_if_stuck
         ok "Panel ist auf $PEL_PANEL_VERSION"
     fi
     pel_admin
@@ -838,6 +846,7 @@ pel_status() {
     echo "  Anmeldung:  $(pel_sso_auto_on && echo 'nur GhostNode (automatisch, Recht panel.access) · Notzugang /login?lokal=1 · ghostnode pelican sso an|aus' || { [ "${PEL_SSO:-0}" = 1 ] && echo 'GhostNode (Recht panel.access) + eigene Panel-Konten · ghostnode pelican sso an|aus' || echo 'nur eigene Panel-Konten'; })"
     echo "  Aussehen:   GhostNode-Look $([ "$PEL_THEME" = 1 ] && echo an || echo aus)$([ "$PEL_THEME" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-theme/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican theme an)') · ghostnode pelican theme an|aus"
     echo "  Unterbenutzer: Konto-Auswahl $([ "$PEL_SUBPICK" = 1 ] && echo an || echo aus)$([ "$PEL_SUBPICK" = 1 ] && [ ! -f "$PEL_DIR/plugins/ghostnode-subusers/plugin.json" ] && echo ' (nicht eingespielt – ghostnode pelican subuser-picker an)') · ghostnode pelican subuser-picker an|aus"
+    if pel_is_down; then warn "Panel steht im Wartungsmodus (Besucher sehen 503) – beenden: ghostnode pelican wartung aus"; fi
     local u; for u in pelican-queue pelican-wings "php$PEL_PHPV-fpm" docker; do printf '  %-18s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
 }
 
@@ -857,11 +866,19 @@ cmd_pelican() {
                 aus) pel_theme aus; PEL_THEME=0; pel_save ;;
                 *) die "Aufruf: ghostnode pelican theme [an|aus]" ;;
             esac ;;
+        wartung|maintenance) pel_installed || die "Nicht eingerichtet – zuerst: ghostnode pelican install"; pel_load
+            case "${ARGS[1]:-status}" in
+                status) if pel_is_down; then echo "Wartungsmodus: an (Besucher sehen 503)"; else echo "Wartungsmodus: aus"; fi ;;
+                an) pel_artisan down --no-interaction >/dev/null 2>&1 || die "„artisan down“ fehlgeschlagen – ghostnode pelican logs"; ok "Panel im Wartungsmodus" ;;
+                aus) pel_artisan up --no-interaction >/dev/null 2>&1 || true
+                     pel_is_down && die "Panel bleibt im Wartungsmodus – ghostnode pelican logs"; ok "Wartungsmodus beendet – Panel wieder erreichbar" ;;
+                *) die "Aufruf: ghostnode pelican wartung [an|aus|status]" ;;
+            esac ;;
         logs|log) pel_installed || die "Nicht eingerichtet."; pel_load
             journalctl -u pelican-queue -u pelican-wings -n 80 --no-pager 2>/dev/null || true
             local l; l=$(ls -t "$PEL_DIR"/storage/logs/*.log 2>/dev/null | head -1 || true)
             if [ -n "$l" ]; then echo "── $l"; tail -n 40 "$l"; fi ;;
-        *) die "Aufruf: ghostnode pelican [status|install|update|remove|logs|theme [an|aus]|subuser-picker [an|aus]|sso [an|aus|status]|grenzen [status|sync]]" ;;
+        *) die "Aufruf: ghostnode pelican [status|install|update|remove|wartung [an|aus|status]|logs|theme [an|aus]|subuser-picker [an|aus]|sso [an|aus|status]|grenzen [status|sync]]" ;;
     esac
 }
 # <<< gn-pelcmd

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2034
+# SPDX-License-Identifier: AGPL-3.0-only
+# Tests: Panel hängt im Laravel-Wartungsmodus (artisan down ohne up) – Selbstheilung bei „ghostnode pelican update“ und
+# Anzeige/Befehl „ghostnode pelican wartung“. Nur Mocks (kein Panel). Aufruf: bash tools/tests/pelup_root_test.sh
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+. "$HERE/lib/rootsrc.sh"
+PASS=0; FAILN=0
+t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
+OUT=$T/out.log
+ok() { echo "OK $*" >> "$OUT"; }; warn() { echo "WARN $*" >> "$OUT"; }
+eval "$(root_func pel_is_down)"; eval "$(root_func pel_up_if_stuck)"
+declare -F pel_is_down pel_up_if_stuck >/dev/null; t $(( $? == 0 )) "Funktionen gefunden"
+PEL_DIR=$T/p; mkdir -p "$PEL_DIR/storage/framework" "$PEL_DIR/vendor"; : > "$PEL_DIR/vendor/autoload.php"
+UP_OK=1
+pel_artisan() { echo "artisan $*" >> "$T/act.log"; [ "$1" = up ] && [ "$UP_OK" = 1 ] && rm -f "$PEL_DIR/storage/framework/down"; return 0; }
+
+# nicht im Wartungsmodus: nichts tun
+: > "$OUT"; : > "$T/act.log"; PEL_PANEL_INSTALLED=1.0; PEL_PANEL_VERSION=1.0
+pel_up_if_stuck; t $(( $(wc -c < "$T/act.log") == 0 )) "ohne Wartungsmodus: kein artisan-Aufruf"
+# hängt nach fertigem Update: wieder einschalten
+: > "$PEL_DIR/storage/framework/down"; : > "$OUT"; : > "$T/act.log"
+pel_up_if_stuck; grep -q '^artisan up' "$T/act.log"; t $(( $? == 0 )) "hängender Wartungsmodus: artisan up"
+[ ! -f "$PEL_DIR/storage/framework/down" ]; t $(( $? == 0 )) "danach nicht mehr im Wartungsmodus"
+grep -q '^OK Panel war im Wartungsmodus' "$OUT"; t $(( $? == 0 )) "Meldung: wieder eingeschaltet"
+# Update nicht fertig (andere Version): NICHT einschalten
+: > "$PEL_DIR/storage/framework/down"; : > "$OUT"; : > "$T/act.log"; PEL_PANEL_INSTALLED=0.9
+pel_up_if_stuck; t $(( $(wc -c < "$T/act.log") == 0 )) "Update nicht fertig: Panel bleibt aus (kein halbes Update online)"
+grep -q '^WARN Panel steht im Wartungsmodus, Update aber nicht fertig' "$OUT"; t $(( $? == 0 )) "Warnung bei unfertigem Update"
+# up scheitert: Warnung
+PEL_PANEL_INSTALLED=1.0; UP_OK=0; : > "$OUT"
+pel_up_if_stuck; grep -q '^WARN Panel bleibt im Wartungsmodus' "$OUT"; t $(( $? == 0 )) "up scheitert: Warnung mit Protokoll-Hinweis"
+# ohne vendor/: nicht einschalten
+UP_OK=1; rm -f "$PEL_DIR/vendor/autoload.php"; : > "$OUT"; : > "$T/act.log"
+pel_up_if_stuck; t $(( $(wc -c < "$T/act.log") == 0 )) "ohne vendor/autoload.php: nicht einschalten"
+# Befehl + Hilfe vorhanden
+grep -q 'wartung|maintenance)' "$(root_src_file)"; t $(( $? == 0 )) "Befehl „pelican wartung“ vorhanden"
+echo "pelup_root_test: $PASS ok, $FAILN Fehler"; [ "$FAILN" = 0 ]
