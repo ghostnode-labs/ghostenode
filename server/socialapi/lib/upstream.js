@@ -8,8 +8,12 @@
  *    (RFC 6890) über net.BlockList. Gleiche Aufgabe wie netsafe.js des Discord-Bots – hier neu und kleiner geschrieben.
  *  - Weiterleitungen werden nicht automatisch verfolgt, sondern einzeln geprüft (höchstens 3)
  *  - Zeitlimit, Größenlimit, Bremse je Anbieter (Token-Eimer) und Sicherung je Anbieter + Zielrechner (Circuit Breaker)
+ *  - EINE eng begrenzte Ausnahme (loopback): die eigene Nitter-Instanz der Besitzerin auf http://127.0.0.1:<port> – nur wenn sie
+ *    konfiguriert ist (SOCIALAPI_NITTER_LOCAL, vom Root-Script gesetzt), nur für genau diese Bremse („nitter“), genau diese Adresse
+ *    und genau diesen Port; Weiterleitungen dorthin bleiben verboten (sie laufen weiter durch checkUrl). Alles andere unverändert.
  */
 const https = require('https');
+const http = require('http');
 const dns = require('dns');
 const net = require('net');
 const zlib = require('zlib');
@@ -41,6 +45,16 @@ async function resolvePublic(hostname, lookup = dns.promises.lookup) {
     return all;
 }
 
+/** Antwort lesen (gzip, Größenlimit) – gemeinsam für https und die lokale Ausnahme */
+function collect(req, res, maxBytes, resolve, reject) {
+    const chunks = []; let n = 0;
+    const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+    const stream = enc === 'gzip' ? res.pipe(zlib.createGunzip()) : res;
+    stream.on('data', d => { n += d.length; if (n > maxBytes) { req.destroy(err(502, 'upstream_error', 'Antwort zu groß.')); return; } chunks.push(d); });
+    stream.on('error', e => reject(e instanceof ApiError ? e : err(502, 'upstream_error', 'Antwort unlesbar.')));
+    stream.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+}
+
 /** Standard-Transport: ein https-Abruf ohne Weiterleitung → { status, headers, body: Buffer } */
 function httpsTransport(url, { method = 'GET', headers = {}, body, timeout = 12000, maxBytes = 2 * 1024 * 1024, lookup } = {}) {
     return new Promise((resolve, reject) => {
@@ -51,14 +65,7 @@ function httpsTransport(url, { method = 'GET', headers = {}, body, timeout = 120
                 host: u.hostname, servername: u.hostname, port: 443, path: u.pathname + u.search, method,
                 headers: Object.assign({ 'Accept-Encoding': 'gzip' }, headers), agent: false,
                 lookup: (h, o, cb) => (o && o.all ? cb(null, [pin]) : cb(null, pin.address, pin.family)),   // festgehaltene, geprüfte Adresse
-            }, res => {
-                const chunks = []; let n = 0;
-                const enc = String(res.headers['content-encoding'] || '').toLowerCase();
-                const stream = enc === 'gzip' ? res.pipe(zlib.createGunzip()) : res;
-                stream.on('data', d => { n += d.length; if (n > maxBytes) { req.destroy(err(502, 'upstream_error', 'Antwort zu groß.')); return; } chunks.push(d); });
-                stream.on('error', e => reject(e instanceof ApiError ? e : err(502, 'upstream_error', 'Antwort unlesbar.')));
-                stream.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
-            });
+            }, res => collect(req, res, maxBytes, resolve, reject));
             req.setTimeout(timeout, () => req.destroy(err(504, 'upstream_timeout', 'Plattform antwortet nicht rechtzeitig.')));
             req.on('error', e => reject(e instanceof ApiError ? e : err(502, 'upstream_error', 'Plattform nicht erreichbar.')));
             if (body != null) req.write(body);
@@ -68,12 +75,40 @@ function httpsTransport(url, { method = 'GET', headers = {}, body, timeout = 120
 }
 
 /**
- * createUpstream({ transport, now, log, perMin: { anbieter: n }, userAgent })
+ * Transport NUR für die lokale Ausnahme: http zu 127.0.0.1:<port> – ohne DNS (feste Adresse), ohne Weiterleitung.
+ * Wird ausschließlich von request() benutzt, nachdem localUrl() Bremse, Adresse und Port geprüft hat.
+ * Nicht erreichbar ⇒ ApiError mit offline: true (der Anbieter meldet dann „eigene Instanz läuft nicht“).
+ */
+function loopbackTransport(url, { method = 'GET', headers = {}, body, timeout = 12000, maxBytes = 2 * 1024 * 1024 } = {}) {
+    return new Promise((resolve, reject) => {
+        let u; try { u = new URL(url); } catch (e) { reject(err(502, 'upstream_error', 'Ungültige Adresse.')); return; }
+        if (u.protocol !== 'http:' || u.hostname !== '127.0.0.1' || !u.port) { reject(err(502, 'upstream_error', 'Nur die eigene lokale Instanz.')); return; }
+        const req = http.request({ host: '127.0.0.1', family: 4, port: Number(u.port), path: u.pathname + u.search, method,
+            headers: Object.assign({ 'Accept-Encoding': 'gzip' }, headers), agent: false }, res => collect(req, res, maxBytes, resolve, reject));
+        req.setTimeout(timeout, () => req.destroy(err(504, 'upstream_timeout', 'Eigene Instanz antwortet nicht rechtzeitig.')));
+        req.on('error', e => reject(e instanceof ApiError ? e : err(502, 'upstream_error', 'Eigene Instanz nicht erreichbar.', { offline: true })));
+        if (body != null) req.write(body);
+        req.end();
+    });
+}
+
+/**
+ * createUpstream({ transport, now, log, perMin: { anbieter: n }, userAgent, loopback: { bucket, port } | null, loopbackTransport })
  * request(bucket, url, { headers, method, body, as: 'json'|'text', timeout, maxBytes, okStatus: [..], redirects: 0..3 }) → { status, data, headers }
  * „bucket“ = Name der Bremse (meist der Anbieter). Fehler sind immer ApiError – nie mit Adresse, Kopfzeilen oder Geheimnissen.
+ * okStatus: diese Status wertet der Anbieter selbst aus – auch 429/5xx (dann ohne Bremse/Sicherung; nur auf ausdrücklichen Wunsch).
+ * loopback: einzige Ausnahme von „nur öffentliche https-Adressen“ – http://127.0.0.1:<port>/… NUR für die Bremse loopback.bucket.
  */
-function createUpstream({ transport = httpsTransport, now = Date.now, log = () => {}, perMin = {}, userAgent = 'GhostNodeSocialAPI' } = {}) {
+const LOOPBACK_BUCKETS = ['nitter'];   // nur diese Bremse darf eine lokale Ausnahme haben (eigene Nitter-Instanz der Besitzerin)
+function createUpstream({ transport = httpsTransport, now = Date.now, log = () => {}, perMin = {}, userAgent = 'GhostNodeSocialAPI', loopback = null, loopbackTransport: lbTransport = loopbackTransport } = {}) {
     const buckets = new Map(), breakers = new Map();
+    const lb = loopback && LOOPBACK_BUCKETS.includes(loopback.bucket) && Number.isInteger(loopback.port) && loopback.port >= 1024 && loopback.port <= 65535 ? { bucket: loopback.bucket, port: String(loopback.port) } : null;
+    /** URL-Objekt, wenn GENAU die erlaubte lokale Adresse gemeint ist (Bremse, http, 127.0.0.1, Port, ohne Zugangsdaten) – sonst null */
+    function localUrl(bucket, url) {
+        if (!lb || bucket !== lb.bucket || !String(url).startsWith('http://127.0.0.1:' + lb.port + '/')) return null;   // wörtlich, keine anderen Schreibweisen (0x7f.1 …)
+        let u; try { u = new URL(url); } catch (e) { return null; }
+        return u.protocol === 'http:' && u.hostname === '127.0.0.1' && u.port === lb.port && !u.username && !u.password ? u : null;
+    }
     function take(name) {
         const cap = perMin[name] || 60, t = now();
         let b = buckets.get(name); if (!b) { b = { tokens: cap, t }; buckets.set(name, b); }
@@ -87,7 +122,8 @@ function createUpstream({ transport = httpsTransport, now = Date.now, log = () =
     function succeeded(k) { const b = bk(k); b.fails = 0; b.pause = 0; b.until = 0; }
 
     async function request(bucket, url, opt = {}) {
-        let u = checkUrl(url);
+        const local = localUrl(bucket, url);
+        let u = local || checkUrl(url);
         const key = bucket + '|' + u.hostname, b = bk(key);
         if (b.until > now()) throw err(503, 'provider_paused', 'Plattform antwortet gerade nicht – Abrufe pausieren kurz.', { retry_after: Math.ceil((b.until - now()) / 1000) });
         take(bucket);
@@ -95,7 +131,7 @@ function createUpstream({ transport = httpsTransport, now = Date.now, log = () =
         const headers = Object.assign({ 'User-Agent': userAgent, Accept: opt.as === 'text' ? 'application/atom+xml, application/rss+xml, application/xml;q=0.9, text/xml;q=0.8' : 'application/json' }, opt.headers || {});
         try {
             for (;;) {
-                res = await transport(u.href, { method: opt.method || 'GET', headers, body: opt.body, timeout: opt.timeout, maxBytes: opt.maxBytes });
+                res = await (local && u === local ? lbTransport : transport)(u.href, { method: opt.method || 'GET', headers, body: opt.body, timeout: opt.timeout, maxBytes: opt.maxBytes });
                 if (![301, 302, 303, 307, 308].includes(res.status)) break;
                 const loc = res.headers && (res.headers.location || res.headers.Location);
                 if (!loc || ++hops > (opt.redirects == null ? 3 : opt.redirects)) throw err(502, 'upstream_error', 'Zu viele Weiterleitungen.');
@@ -105,14 +141,15 @@ function createUpstream({ transport = httpsTransport, now = Date.now, log = () =
             }
         } catch (e) { failed(key); throw e instanceof ApiError ? e : err(502, 'upstream_error', 'Plattform nicht erreichbar.'); }
         const s = res.status, h = res.headers || {};
-        if (s === 429 || s === 503) {
+        const own = !!(opt.okStatus && opt.okStatus.includes(s));   // vom Anbieter selbst ausgewertet (auch 429/5xx)
+        if (!own && (s === 429 || s === 503)) {
             const ra = Math.min(900, Math.max(30, parseInt(h['retry-after'] || h['x-ratelimit-reset'], 10) || 60));
             trip(key, ra * 1000);
             throw err(s === 429 ? 429 : 503, s === 429 ? 'upstream_budget' : 'provider_paused', 'Plattform bremst gerade – später erneut.', { retry_after: ra });
         }
-        if (s >= 500) { failed(key); throw err(502, 'upstream_error', 'Plattform meldet einen Fehler (HTTP ' + s + ').'); }
+        if (!own && s >= 500) { failed(key); throw err(502, 'upstream_error', 'Plattform meldet einen Fehler (HTTP ' + s + ').'); }
         succeeded(key);
-        if (opt.okStatus && opt.okStatus.includes(s)) { /* vom Anbieter selbst ausgewertet */ }
+        if (own) { /* vom Anbieter selbst ausgewertet */ }
         else if (s === 401 || s === 403) throw err(502, 'provider_refused', 'Plattform verweigert den Zugriff (HTTP ' + s + ').', { upstream: s });
         else if (s === 404) throw err(404, 'not_found', 'Nicht gefunden.');
         else if (s === 410) throw err(410, 'gone', 'Nicht mehr vorhanden.');
@@ -129,4 +166,4 @@ function createUpstream({ transport = httpsTransport, now = Date.now, log = () =
     }
     return { request, state };
 }
-module.exports = { createUpstream, httpsTransport, ipBlocked, checkUrl, resolvePublic };
+module.exports = { createUpstream, httpsTransport, loopbackTransport, ipBlocked, checkUrl, resolvePublic, LOOPBACK_BUCKETS };

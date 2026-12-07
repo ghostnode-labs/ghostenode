@@ -11,6 +11,11 @@
  *     zurückgestellt (Vorgabe 10 min), Zwischenspeicher 15 min; keine Vorab-Abrufe;
  *   - Protokoll: nur Rechnername der Instanz + Fehlercode, nie Konto- oder Suchnamen.
  *
+ * EIGENE INSTANZ (Auftrag der Besitzerin 2026-12-07, weil alle fremden Instanzen Server-RSS blockieren): „ghostnode nitter install“
+ * (server/module/57-nitter.sh) betreibt Nitter nur auf 127.0.0.1:<port> mit ihrem X-Zweitkonto. SOCIALAPI_NITTER_LOCAL='127.0.0.1:<port>'
+ * ⇒ diese Instanz wird ZUERST gefragt (http, einzige Ausnahme in upstream.js „loopback“, nur für diese Bremse/Adresse/Port), die fremden
+ * danach. Ohne Konto antwortet Nitter mit 429 „Instance has no auth tokens“ ⇒ Grund local_no_sessions (Webseite: „ghostnode nitter konto“).
+ *
  * Eigene Umsetzung. Gelesen (nur lesen, nichts übernommen) wurde der Quelltext von Nitter (github.com/zedeus/nitter, AGPL-3.0,
  * Stand 2026-12-07): src/routes/rss.nim, src/views/rss.nimf, src/routes/media.nim, src/utils.nim, src/query.nim, src/routes/router_utils.nim.
  * Daraus BELEGT:
@@ -173,52 +178,78 @@ function postOf(it, host) {
 
 // ------------------------------------------------------------------ Anbieter
 
+/** Gründe für die Webseite (nur Besitzerin sieht sie): feste Wörter, nie Adressen, Konten oder Suchtexte */
+const LOCAL_REASON = { no_sessions: 'local_no_sessions', rate_limited: 'local_rate_limited', offline: 'local_offline', timeout: 'local_offline' };
+const REASON_TEXT = {
+    local_no_sessions: 'Eigene Nitter-Instanz: kein X-Konto hinterlegt (auf dem Server: ghostnode nitter konto).',
+    local_rate_limited: 'Eigene Nitter-Instanz: X bremst das hinterlegte Konto gerade (später erneut; zweites Konto: ghostnode nitter konto).',
+    local_offline: 'Eigene Nitter-Instanz antwortet nicht (ghostnode nitter status).',
+    local_error: 'Eigene Nitter-Instanz liefert kein RSS (ghostnode nitter status).',
+    public_blocked: 'Fremde Nitter-Instanzen blockieren das Abrufen (RSS gesperrt, Bot-Schutz) oder sind zurückgestellt.',
+    all_paused: 'Alle Nitter-Instanzen sind gerade zurückgestellt.',
+};
+
 module.exports = function create({ cfg, http, now, sleep = ms => new Promise(r => setTimeout(r, ms)) }) {
     const c = cfg.nitter;
-    const gap = Math.max(2000, c.intervalMs || 2000), backoff = Math.max(60000, c.backoffMs || 600000);
+    const gap = Math.max(2000, c.intervalMs || 2000), backoff = Math.max(60000, c.backoffMs || 600000), localBackoff = Math.max(10000, c.localBackoffMs || 60000);
+    // Reihenfolge: eigene Instanz (nur 127.0.0.1, http) zuerst, dann die fremden (immer https) als Rückfall
+    const hosts = (c.local ? [{ id: c.local.id, base: 'http://' + c.local.id, local: true }] : []).concat(c.instances.map(h => ({ id: h, base: 'https://' + h, local: false })));
     const st = new Map();   // Rechner → { nextAt, until, okAt, failAt, error, ok, fail }
     const S = h => { let s = st.get(h); if (!s) { s = { nextAt: 0, until: 0, okAt: 0, failAt: 0, error: '', ok: 0, fail: 0 }; st.set(h, s); } return s; };
-    const on = () => c.mode !== 'aus' && c.instances.length > 0;
+    const on = () => c.mode !== 'aus' && hosts.length > 0;
     const iso = t => (t ? new Date(t).toISOString() : '');
-    function failed(h, code) { const s = S(h); s.fail++; s.failAt = now(); s.until = now() + backoff; s.error = String(code || 'error').replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'error'; }
-    function succeeded(h) { const s = S(h); s.ok++; s.okAt = now(); s.until = 0; s.error = ''; }
+    function failed(h, code) { const s = S(h.id); s.fail++; s.failAt = now(); s.until = now() + (h.local ? localBackoff : backoff); s.error = String(code || 'error').replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'error'; }
+    function succeeded(h) { const s = S(h.id); s.ok++; s.okAt = now(); s.until = 0; s.error = ''; }
+    /** Grund für „nichts bekommen“: eigene Instanz zuerst (die fremden sind ohnehin oft gesperrt), sonst die fremden */
+    function reasonOf(skippedAll) {
+        const loc = hosts.find(h => h.local);
+        let reason = '', pub = '';
+        if (loc) { const e = S(loc.id).error; reason = LOCAL_REASON[e] || (e ? 'local_error' : ''); }
+        if (hosts.some(h => !h.local)) pub = skippedAll ? 'all_paused' : 'public_blocked';
+        if (!reason) reason = pub || 'all_paused';
+        const text = [REASON_TEXT[reason], reason !== pub && pub ? REASON_TEXT[pub] : ''].filter(Boolean).join(' ');
+        return { reason, public: pub, text };
+    }
 
     /**
      * Ein RSS-Weg reihum über die Instanzen. Zurückgestellte und gerade ausgelastete Instanzen werden übersprungen; jede Instanz höchstens
      * 1 Abruf je gap. Fehler/Zeitüberschreitung/HTTP≠200/kein RSS ⇒ Instanz zurückstellen, nächste. Alle 404 ⇒ 404. Wirft nie mit Adresse.
+     * Die eigene Instanz meldet „kein Konto“ als 429 („Instance has no auth tokens“, src/nitter.nim) – das wird hier als no_sessions erkannt.
      */
     async function rss(path, alt) {
         let tried = 0, notFound = 0, busy = 0;
-        for (const host of c.instances) {
-            const s = S(host), t = now();
+        for (const h of hosts) {
+            const s = S(h.id), t = now();
             if (s.until > t) continue;
             const at = Math.max(t, s.nextAt);
             if (at - t > MAX_WAIT) { busy++; continue; }
             s.nextAt = at + gap;
             if (at > t) await sleep(at - t);
             tried++;
-            const tryPath = p => http('nitter', 'https://' + host + p, { as: 'text', okStatus: [401, 403, 404, 410], redirects: 0, timeout: c.timeoutMs || 10000, maxBytes: MAX_BYTES,
+            const tryPath = p => http('nitter', h.base + p, { as: 'text', okStatus: h.local ? [401, 403, 404, 410, 429, 451, 500, 502, 503] : [401, 403, 404, 410, 451], redirects: 0, timeout: c.timeoutMs || 10000, maxBytes: MAX_BYTES,
                     headers: { 'User-Agent': c.userAgent, Accept: 'application/rss+xml, application/xml;q=0.9, text/xml;q=0.8' } });
             try {
                 let r = await tryPath(path);
                 if (r.status === 403 && alt) { s.nextAt = now() + 2 * gap; await sleep(gap); r = await tryPath(alt); }   // Reiter abgeschaltet: einmal die normale Liste
-                if (r.status === 404 || r.status === 410) { notFound++; succeeded(host); continue; }   // Instanz antwortet – das Konto gibt es dort nicht
-                if (r.status !== 200) { failed(host, 'http_' + r.status); continue; }
+                if (r.status === 404) { notFound++; succeeded(h); continue; }   // Instanz antwortet – das Konto gibt es dort nicht (Nitter selbst antwortet nie mit 410)
+                if (r.status === 429 && h.local) { failed(h, /no auth tokens/i.test(String(r.data || '')) ? 'no_sessions' : 'rate_limited'); continue; }
+                if (r.status !== 200) { failed(h, 'http_' + r.status); continue; }
                 const items = parseRss(r.data);
-                succeeded(host);
+                succeeded(h);
                 const cur = String((r.headers && (r.headers['min-id'] || r.headers['Min-Id'])) || '');
-                return { items, cursor: CURSOR.test(cur) ? cur : '', host };
+                return { items, cursor: CURSOR.test(cur) ? cur : '', host: h.id, local: h.local };
             } catch (e) {
-                failed(host, e && e.code === 'upstream_timeout' ? 'timeout' : e && e.code === 'upstream_error' && /RSS|DTD|groß/.test(e.message) ? 'no_rss' : e && e.code);
+                failed(h, e && e.offline ? 'offline' : e && e.code === 'upstream_timeout' ? 'timeout' : e && e.code === 'upstream_error' && /RSS|DTD|groß/.test(e.message) ? 'no_rss' : e && e.code);
             }
         }
         if (tried && notFound === tried) throw M.err(404, 'not_found', 'Bei X (über Nitter) nicht gefunden.');
         if (!tried) {
-            const next = Math.min(...c.instances.map(h => S(h).until).filter(u => u > now()), Infinity);
-            throw M.err(busy ? 429 : 503, busy ? 'upstream_budget' : 'provider_paused', busy ? 'Nitter-Instanzen ausgelastet – kurz warten.' : 'Alle Nitter-Instanzen sind gerade zurückgestellt.',
-                { retry_after: Number.isFinite(next) ? Math.max(1, Math.ceil((next - now()) / 1000)) : 60 });
+            const next = Math.min(...hosts.map(h => S(h.id).until).filter(u => u > now()), Infinity), why = reasonOf(true);
+            throw M.err(busy ? 429 : 503, busy ? 'upstream_budget' : 'provider_paused', busy ? 'Nitter-Instanzen ausgelastet – kurz warten.' : 'Alle Nitter-Instanzen sind gerade zurückgestellt. ' + why.text,
+                { retry_after: Number.isFinite(next) ? Math.max(1, Math.ceil((next - now()) / 1000)) : 60, reason: busy ? '' : why.reason, public: busy ? '' : why.public });
         }
-        throw M.err(502, 'upstream_error', 'Keine Nitter-Instanz lieferte RSS.');
+        const why = reasonOf(false);
+        throw M.err(502, 'upstream_error', 'Keine Nitter-Instanz lieferte RSS. ' + why.text, { reason: why.reason, public: why.public });
     }
     const list = (r, onlyMedia) => {
         const items = r.items.map(i => postOf(i, r.host)).filter(Boolean).filter(p => !onlyMedia || p.media.length);
@@ -230,12 +261,12 @@ module.exports = function create({ cfg, http, now, sleep = ms => new Promise(r =
         onlyClients: ['owner'],   // nur der Besitzerin-Schlüssel der Webseite – nie der Bot (auch nicht BOTOWNER), nie andere Aufrufer
         status() {
             const e = on(), t = now();
-            return { enabled: e, mode: e ? 'nitter' : '', grey: true, access: c.mode,
+            return { enabled: e, mode: e ? 'nitter' : '', grey: true, access: c.mode, local: !!c.local,
                 caps: { feed: e, post: false, user: false, search: e, autocomplete: false },
-                hint: !c.instances.length ? 'aus – keine Instanzen (ghostnode socialapi nitter instanzen a.b,c.d)'
+                hint: !hosts.length ? 'aus – keine Instanz (eigene: ghostnode nitter install · fremde: ghostnode socialapi nitter instanzen a.b,c.d)'
                     : c.mode === 'aus' ? 'aus (ghostnode socialapi nitter besitzerin)'
-                    : 'Nitter-RSS über ' + c.instances.length + ' fremde Instanz(en) – Grauzone, nur Besitzerin, unzuverlässig',
-                instances: c.instances.map(h => { const s = S(h); return { host: h, state: s.until > t ? 'zurueckgestellt' : s.okAt && s.okAt >= s.failAt ? 'ok' : s.failAt ? 'fehler' : 'unbekannt',
+                    : 'Nitter-RSS über ' + (c.local ? 'die eigene Instanz' + (c.instances.length ? ' zuerst, dann ' : '') : '') + (c.instances.length ? c.instances.length + ' fremde Instanz(en)' : '') + ' – Grauzone, nur Besitzerin',
+                instances: hosts.map(h => { const s = S(h.id); return { host: h.id, local: h.local, state: s.until > t ? 'zurueckgestellt' : s.okAt && s.okAt >= s.failAt ? 'ok' : s.failAt ? 'fehler' : 'unbekannt',
                     last_ok: iso(s.okAt), last_fail: iso(s.failAt), error: s.error, retry_after: s.until > t ? Math.ceil((s.until - t) / 1000) : 0, ok: s.ok, fail: s.fail }; }) };
         },
         key(type, id) {

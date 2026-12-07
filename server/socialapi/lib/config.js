@@ -47,6 +47,18 @@ function nitterInstances(raw, warnings = []) {
     }
     return out;
 }
+/**
+ * SOCIALAPI_NITTER_LOCAL: die EIGENE Nitter-Instanz der Besitzerin (ghostnode nitter install, server/module/57-nitter.sh) – genau
+ * „127.0.0.1:<port>“ mit Port 1024–65535, sonst nichts (kein localhost, kein ::1, keine andere Adresse, kein Pfad). Wird nur vom Root-Script
+ * gesetzt; Ungültiges ⇒ Warnung, ignoriert. Einzige Ausnahme von „nur öffentliche https-Rechner“ – siehe upstream.js (loopback).
+ */
+function nitterLocal(raw, warnings = []) {
+    const s = String(raw == null ? '' : raw).trim();
+    if (!s) return null;
+    const m = /^127\.0\.0\.1:([1-9][0-9]{3,4})$/.exec(s), port = m ? Number(m[1]) : 0;
+    if (!m || port < 1024 || port > 65535) { warnings.push('SOCIALAPI_NITTER_LOCAL: nur „127.0.0.1:<Port>“ erlaubt – ignoriert.'); return null; }
+    return { host: '127.0.0.1', port, id: '127.0.0.1:' + port };
+}
 
 /**
  * Einheitliche Freigabe je Anbieter (ghostnode socialapi <anbieter> an|aus|besitzerin|alle):
@@ -142,17 +154,21 @@ function load(env = process.env) {
         // FxTwitter (api.fxtwitter.com, Projekt FxEmbed eines Dritten) als Quelle „X“ – Grauzone, Vorgabe besitzerin
         fxtwitter: { mode: accessMode(env.SOCIALAPI_FXTWITTER, 'besitzerin'), userAgent: String(env.FXTWITTER_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         // X über Nitter-RSS (fremde Instanzen, Grauzone, nur Besitzerin – Auftrag 2026-12-07): „alle“ gibt es nicht; an nur mit Instanzliste.
+        // Eigene Instanz (SOCIALAPI_NITTER_LOCAL, nur 127.0.0.1) wird ZUERST gefragt, fremde Instanzen danach als Rückfall.
         nitter: { mode: accessMode(env.SOCIALAPI_NITTER || 'aus', 'besitzerin', 'besitzerin'), instances: nitterInstances(env.SOCIALAPI_NITTER_INSTANCES, warnings),
+            local: nitterLocal(env.SOCIALAPI_NITTER_LOCAL, warnings),
+            localBackoffMs: int(env.SOCIALAPI_NITTER_LOCAL_BACKOFF_S, 60, 10, 3600) * 1000,   // eigene Instanz nach Fehler nur kurz zurückstellen
             intervalMs: int(env.SOCIALAPI_NITTER_INTERVAL_MS, 2000, 2000, 60000),             // je Instanz höchstens 1 Abruf je 2 s, nie schneller
             backoffMs: int(env.SOCIALAPI_NITTER_BACKOFF_MIN, 10, 1, 1440) * 60000,              // fehlgeschlagene Instanz so lange zurückstellen
             timeoutMs: int(env.SOCIALAPI_NITTER_TIMEOUT_MS, 10000, 2000, 30000),
             userAgent: String(env.NITTER_USER_AGENT || 'GhostNodeSocialAPI/0.1 (+https://ghostnode-labs.dev; private RSS reader)').replace(/[^\x20-\x7e]/g, '').slice(0, 200) },
         warnings,
     };
+    if (cfg.nitter.local && cfg.nitter.local.port === cfg.port) { warnings.push('SOCIALAPI_NITTER_LOCAL zeigt auf die Social API selbst – ignoriert.'); cfg.nitter.local = null; }
     if (ra === 'besitzerin' && !env.REDDITAPIS_KEY) warnings.push('SOCIALAPI_REDDITAPIS ist an, aber REDDITAPIS_KEY fehlt.');
     if (env.PIXIV_PHPSESSID && !cfg.pixiv.session) warnings.push('PIXIV_PHPSESSID hat nicht die erwartete Form – ignoriert (ghostnode socialapi pixiv zugang).');
     if (mastoDefault && !cfg.mastodon.defaultHost) warnings.push('SOCIALAPI_MASTODON_DEFAULT ist kein gültiger Rechnername – ignoriert.');
     if (!clients.length) warnings.push('Kein Aufrufer eingetragen (SOCIALAPI_CLIENT_…) – jede Anfrage wird abgelehnt.');
     return cfg;
 }
-module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST, ACCESS, accessMode, PIXIV_SESSION, nitterInstances };
+module.exports = { load, SCOPES, TYPES, WEBCACHE_TYPES, HOST, ACCESS, accessMode, PIXIV_SESSION, nitterInstances, nitterLocal };

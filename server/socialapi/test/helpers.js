@@ -33,7 +33,8 @@ function mk({ env = {}, routes = [], dir = '' } = {}) {
     };
     const log = (level, event, f) => logs.push(Object.assign({ level, event }, f));
     const cache = createCache({ backend: dir ? 'auto' : 'memory', dir, now, log });
-    const upstream = createUpstream({ transport, now, log, perMin: cfg.upstreamPerMin, userAgent: cfg.userAgent });
+    const loopback = cfg.nitter.local ? { bucket: 'nitter', port: cfg.nitter.local.port } : null;   // wie app.js; lokale Abrufe gehen an dieselbe Attrappe
+    const upstream = createUpstream({ transport, loopbackTransport: transport, loopback, now, log, perMin: cfg.upstreamPerMin, userAgent: cfg.userAgent });
     let seq = 0;   // Zufall nachgebildet: reihum statt echt zufällig (Tests bleiben wiederholbar); Wartezeiten schieben nur die Uhr
     const app = createApp({ cfg, cache, upstream, now, log, sleep: async ms => { const target = clock.t + ms; sleeps.push(target); await null; clock.t = Math.max(clock.t, target); }, random: () => ((seq++ * 0.37) % 1) });
     const call = (method, path, key, body) => app.handle({ method, url: path, headers: key ? { authorization: 'Bearer ' + key } : {}, body: body == null ? '' : JSON.stringify(body) });

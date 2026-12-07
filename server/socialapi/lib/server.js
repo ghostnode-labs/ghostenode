@@ -250,6 +250,8 @@ function createApp({ cfg, cache, upstream, now = Date.now, log = () => {}, sleep
             const error = { code: a ? a.code : 'internal', message: a ? a.message : 'Interner Fehler.' };
             if (a && a.provider) { error.provider = a.provider; meta.provider = a.provider; }
             if (a && a.retry_after) { error.retry_after = a.retry_after; headers['Retry-After'] = String(a.retry_after); }
+            // Grund in festen Wörtern (z. B. Nitter: local_no_sessions) – nie Adressen/Konten; Grauzonen-Anbieter erreicht ohnehin nur die Besitzerin
+            for (const k of ['reason', 'public']) if (a && typeof a[k] === 'string' && /^[a-z_]{1,40}$/.test(a[k])) error[k] = a[k];
             body = { ok: false, error }; meta.code = error.code;
             if (!a) note('error', 'internal', { message: String(e && e.message).slice(0, 200) });
             else if (status >= 500 || status === 429) note('warn', 'request_failed', { provider: a.provider || '', code: a.code, status });

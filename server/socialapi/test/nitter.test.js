@@ -201,3 +201,138 @@ test('Nitter: zu große Antwort und fremde Medien-Rechner werden verworfen', asy
     assert.deepEqual(r.body.items[0].media, []);
     assert.equal((await s.get('/v1/nitter/feed/ok?adult=1&type=media', KEYS.owner)).body.items.length, 0);   // ohne Medien nicht im Medien-Reiter
 });
+
+// ------------------------------------------------------------------ eigene Instanz (127.0.0.1, ghostnode nitter install)
+
+const { createUpstream } = require('../lib/upstream');
+const LENV = { SOCIALAPI_NITTER: 'besitzerin', SOCIALAPI_NITTER_LOCAL: '127.0.0.1:18100', SOCIALAPI_NITTER_INSTANCES: 'a.example' };
+
+test('Nitter lokal: Konfiguration – nur genau 127.0.0.1:<Port 1024–65535>, nie die Social API selbst', () => {
+    const { nitterLocal } = require('../lib/config');
+    assert.deepEqual(nitterLocal('127.0.0.1:18100'), { host: '127.0.0.1', port: 18100, id: '127.0.0.1:18100' });
+    assert.equal(nitterLocal(''), null);
+    assert.equal(nitterLocal(' 127.0.0.1:18100 ').port, 18100);   // Leerraum außen wird geduldet
+    for (const bad of ['localhost:18100', '127.0.0.2:18100', '[::1]:18100', '::1:18100', '127.0.0.1:80', '127.0.0.1:65536', '127.0.0.1:018100', '127.0.0.1:18100/x', 'http://127.0.0.1:18100',
+        '10.0.0.1:18100', '127.0.0.1', '127.0.0.1:', 'a.example:18100', '0x7f.1:18100', '127.0.0.1:18100,a.example']) {
+        const w = [];
+        assert.equal(nitterLocal(bad, w), null, bad);
+        assert.equal(w.length, 1, bad);
+    }
+    let c = load({ SOCIALAPI_NITTER: 'besitzerin', SOCIALAPI_NITTER_LOCAL: '127.0.0.1:18100' });
+    assert.deepEqual([c.nitter.local && c.nitter.local.port, c.nitter.instances, c.nitter.localBackoffMs], [18100, [], 60000]);
+    c = load({ SOCIALAPI_NITTER_LOCAL: '127.0.0.1:18094', PORT: '18094' });
+    assert.equal(c.nitter.local, null);
+    assert.ok(c.warnings.some(w => /Social API selbst/.test(w)));
+    // localhost-Namen bleiben in der Liste fremder Instanzen weiterhin verboten
+    assert.deepEqual(nitterInstances('127.0.0.1:18100,localhost,a.example'), ['a.example']);
+});
+
+test('Nitter lokal: SSRF-Schutz bleibt – Ausnahme nur für Bremse „nitter“, http://127.0.0.1 und genau den Port', async () => {
+    const pub = [], loc = [];
+    const transport = async url => { pub.push(url); return { status: 200, headers: {}, body: Buffer.from('ok') }; };
+    const loopbackTransport = async url => { loc.push(url); return url.endsWith('/weiter') ? { status: 302, headers: { location: 'http://127.0.0.1:18100/anders' }, body: Buffer.from('') } : { status: 200, headers: {}, body: Buffer.from('lokal') }; };
+    const up = createUpstream({ transport, loopbackTransport, loopback: { bucket: 'nitter', port: 18100 } });
+    const r = await up.request('nitter', 'http://127.0.0.1:18100/a/rss', { as: 'text' });
+    assert.deepEqual([r.data, loc, pub], ['lokal', ['http://127.0.0.1:18100/a/rss'], []]);
+    for (const [bucket, url] of [['reddit', 'http://127.0.0.1:18100/x'], ['pixiv', 'http://127.0.0.1:18100/x'], ['nitter', 'http://127.0.0.1:18101/x'], ['nitter', 'http://localhost:18100/x'],
+        ['nitter', 'https://127.0.0.1:18100/x'], ['nitter', 'http://u:p@127.0.0.1:18100/x'], ['nitter', 'http://127.0.0.2:18100/x'], ['nitter', 'http://127.0.0.1/x'], ['nitter', 'http://[::1]:18100/x'],
+        ['nitter', 'http://0x7f.1:18100/x'], ['nitter', 'http://a.example/x']]) {
+        await assert.rejects(up.request(bucket, url, { as: 'text' }), e => e.status === 502, bucket + ' ' + url);
+    }
+    assert.equal(loc.length + pub.length, 1);   // nichts davon wurde abgerufen
+    // auch eine Weiterleitung der eigenen Instanz zurück auf 127.0.0.1 wird nicht verfolgt
+    await assert.rejects(up.request('nitter', 'http://127.0.0.1:18100/weiter', { as: 'text', redirects: 3 }), e => e.status === 502);
+    assert.ok(!loc.includes('http://127.0.0.1:18100/anders'));
+    // ohne Einstellung – oder mit einer anderen Bremse als „nitter“ – gibt es keine Ausnahme
+    for (const lb of [null, { bucket: 'reddit', port: 18100 }, { bucket: 'nitter', port: 80 }, { bucket: 'nitter', port: '18100' }]) {
+        const u2 = createUpstream({ transport, loopbackTransport, loopback: lb });
+        await assert.rejects(u2.request(lb && lb.bucket || 'nitter', 'http://127.0.0.1:18100/a/rss', { as: 'text' }), e => e.status === 502, JSON.stringify(lb));
+    }
+    assert.equal(loc.length, 2);
+});
+
+test('Nitter lokal: echter http-Transport nur auf 127.0.0.1 – läuft, aus ⇒ offline', async () => {
+    const httpMod = require('http');
+    const srv = httpMod.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'application/rss+xml' }); res.end('<rss></rss>'); });
+    await new Promise(r => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
+    const { loopbackTransport } = require('../lib/upstream');
+    const r = await loopbackTransport('http://127.0.0.1:' + port + '/x/rss', { headers: {} });
+    assert.deepEqual([r.status, r.body.toString()], [200, '<rss></rss>']);
+    await new Promise(r2 => srv.close(r2));
+    await assert.rejects(loopbackTransport('http://127.0.0.1:' + port + '/x/rss', {}), e => e.offline === true && e.code === 'upstream_error' && !/127\.0\.0\.1/.test(e.message));
+    await assert.rejects(loopbackTransport('http://10.0.0.1:' + port + '/x', {}), e => e.status === 502 && !e.offline);
+});
+
+test('Nitter lokal: eigene Instanz zuerst, fremde als Rückfall; Medien ⇒ pbs.twimg.com; Status ohne Konten', async () => {
+    const own = 'http://127.0.0.1:18100';
+    const s = mk({ env: LENV, routes: [
+        [own + '/artist_1/rss', { text: rss(item(1000001, { link: own + '/Artist_1/status/1000001#m', desc: '<p>Hi</p><img src="' + own + '/pic/' + enc('media/L1.jpg') + '" /><video poster="' + own + '/pic/' + enc('tweet_video_thumb/G.jpg') + '"><source src="' + own + '/pic/' + enc('video.twimg.com/tweet_video/G.mp4') + '"></video>' })), headers: { 'min-id': 'L1' } }],
+        [own + '/down/rss', () => { throw require('../lib/model').err(502, 'upstream_error', 'Eigene Instanz nicht erreichbar.', { offline: true }); }],
+        [/^https:\/\/a\.example\/down\/rss/, { text: rss(item(1000002)) }],
+    ] });
+    let r = await s.get('/v1/nitter/feed/Artist_1?adult=1', KEYS.owner);
+    assert.equal(r.status, 200);
+    assert.deepEqual(s.calls.map(c => c.url), [own + '/artist_1/rss']);
+    assert.deepEqual(r.body.items[0].media.map(m => m.url), ['https://pbs.twimg.com/media/L1.jpg', 'https://video.twimg.com/tweet_video/G.mp4']);
+    assert.equal(r.body.items[0].url, 'https://x.com/Artist_1/status/1000001');
+    assert.ok(!JSON.stringify(r.body.items).includes('127.0.0.1:18100/'));   // keine Adresse der eigenen Instanz in Medien/Links
+    // eigene Instanz aus ⇒ fremde Instanz liefert, eigene kurz (60 s) zurückgestellt
+    s.calls.length = 0;
+    r = await s.get('/v1/nitter/feed/down?adult=1', KEYS.owner);
+    assert.deepEqual([r.status, r.body.items[0].id], [200, '1000002']);
+    assert.deepEqual(s.calls.map(c => new URL(c.url).host), ['127.0.0.1:18100', 'a.example']);
+    const st = (await s.get('/v1/status', KEYS.owner)).body.providers.find(p => p.id === 'nitter');
+    assert.equal(st.local, true);
+    assert.match(st.hint, /eigene Instanz zuerst, dann 1 fremde/);
+    assert.deepEqual(st.instances.map(i => [i.host, i.local, i.state, i.error]), [['127.0.0.1:18100', true, 'zurueckgestellt', 'offline'], ['a.example', false, 'ok', '']]);
+    assert.ok(st.instances[0].retry_after <= 60 && st.instances[0].retry_after > 0);
+    // nach 61 s ist die eigene wieder dran
+    s.clock.t += 61000; s.calls.length = 0;
+    await s.get('/v1/nitter/feed/artist_1?adult=1&type=statuses&x=1', KEYS.owner);
+    // (Zwischenspeicher: gleicher Schlüssel ⇒ kein Abruf) – anderer Name holt wieder zuerst lokal
+    await s.get('/v1/nitter/feed/other?adult=1', KEYS.owner);
+    assert.equal(new URL(s.calls[0].url).host, '127.0.0.1:18100');
+    // Freigabe und Rechte unverändert: nur der Besitzerin-Schlüssel
+    for (const k of [KEYS.web, KEYS.bot, KEYS.plain]) assert.equal((await s.get('/v1/nitter/feed/x2?adult=1', k)).body.error.code, 'grauzone_only');
+    // nur eigene Instanz (ohne fremde) reicht zum Einschalten; „aus“ bleibt aus
+    const only = mk({ env: { SOCIALAPI_NITTER: 'besitzerin', SOCIALAPI_NITTER_LOCAL: '127.0.0.1:18100' } });
+    assert.equal((await only.get('/v1/status', KEYS.owner)).body.providers.find(p => p.id === 'nitter').enabled, true);
+    const off = mk({ env: { SOCIALAPI_NITTER: 'aus', SOCIALAPI_NITTER_LOCAL: '127.0.0.1:18100' } });
+    assert.equal((await off.get('/v1/nitter/feed/x?adult=1', KEYS.owner)).body.error.code, 'provider_not_configured');
+});
+
+test('Nitter lokal: Gründe für die Webseite – kein Konto, gebremst, aus; fremde blockieren (410/451/403 ⇒ nie „nicht gefunden“)', async () => {
+    const own = 'http://127.0.0.1:18100';
+    let mode = 'nosess';
+    const s = mk({ env: Object.assign({}, LENV, { SOCIALAPI_NITTER_INSTANCES: 'a.example,b.example,c.example' }), routes: [
+        [own + '/', () => mode === 'nosess' ? { status: 429, text: '<html><body><div class="error-panel"><span>Instance has no auth tokens, or is fully rate limited.<br>Use <a href="x">another instance</a></span></div></body></html>' }
+            : mode === 'limited' ? { status: 429, text: '<html>Instance has been rate limited.</html>' } : { status: 500, text: 'An error occurred' }],
+        [/^https:\/\/a\.example\//, { status: 410, text: 'Gone' }],
+        [/^https:\/\/b\.example\//, { status: 451, text: 'Unavailable For Legal Reasons' }],
+        [/^https:\/\/c\.example\//, { status: 403, text: 'RSS feed is disabled' }],
+    ] });
+    let r = await s.get('/v1/nitter/feed/abc?adult=1', KEYS.owner);
+    assert.deepEqual([r.status, r.body.error.code, r.body.error.reason, r.body.error.public], [502, 'upstream_error', 'local_no_sessions', 'public_blocked']);
+    assert.match(r.body.error.message, /kein X-Konto hinterlegt \(auf dem Server: ghostnode nitter konto\)/);
+    assert.ok(!/127\.0\.0\.1|a\.example|abc/.test(JSON.stringify(r.body.error)), 'keine Adressen oder Namen im Fehler');
+    let st = (await s.get('/v1/status', KEYS.owner)).body.providers.find(p => p.id === 'nitter');
+    assert.deepEqual(st.instances.map(i => i.error), ['no_sessions', 'http_410', 'http_451', 'http_403']);
+    // alle zurückgestellt ⇒ 503, Grund bleibt (eigene Instanz ohne Konto)
+    r = await s.get('/v1/nitter/feed/abd?adult=1', KEYS.owner);
+    assert.deepEqual([r.status, r.body.error.code, r.body.error.reason, r.body.error.public], [503, 'provider_paused', 'local_no_sessions', 'all_paused']);
+    // gebremst / Fehler 500
+    for (const [m, want, code] of [['limited', 'local_rate_limited', 'rate_limited'], ['broken', 'local_error', 'http_500']]) {
+        mode = m; s.clock.t += 11 * 60000;
+        r = await s.get('/v1/nitter/feed/n' + m + '?adult=1', KEYS.owner);
+        assert.equal(r.body.error.reason, want, m);
+        st = (await s.get('/v1/status', KEYS.owner)).body.providers.find(p => p.id === 'nitter');
+        assert.equal(st.instances[0].error, code);
+    }
+    // nur fremde Instanzen: Grund public_blocked
+    const p = mk({ env: ENV, routes: [[/^https:\/\//, { status: 410, text: 'Gone' }]] });
+    r = await p.get('/v1/nitter/feed/abc?adult=1', KEYS.owner);
+    assert.deepEqual([r.body.error.code, r.body.error.reason, r.body.error.public], ['upstream_error', 'public_blocked', 'public_blocked']);
+    // die Bremse der Plattform (429 von fremden Instanzen) bleibt wie bisher: kein Abruf-Sturm
+    assert.equal(p.calls.length, 2);
+});

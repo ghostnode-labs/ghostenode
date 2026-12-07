@@ -15,7 +15,9 @@ const log = (level, event, f = {}) => { try { process.stdout.write(JSON.stringif
 
 function createServer(cfg, deps = {}) {
     const cache = deps.cache || createCache({ backend: cfg.cacheBackend, dir: cfg.dataDir, redisUrl: cfg.redisUrl, log });
-    const upstream = deps.upstream || createUpstream({ perMin: cfg.upstreamPerMin, userAgent: cfg.userAgent, log });
+    // einzige lokale Ausnahme: die eigene Nitter-Instanz (nur 127.0.0.1:<port>, nur Bremse „nitter“) – sonst nur öffentliche https-Rechner
+    const loopback = cfg.nitter && cfg.nitter.local ? { bucket: 'nitter', port: cfg.nitter.local.port } : null;
+    const upstream = deps.upstream || createUpstream({ perMin: cfg.upstreamPerMin, userAgent: cfg.userAgent, log, loopback });
     const app = createApp({ cfg, cache, upstream, log: deps.log || log });
     const server = http.createServer((req, res) => {
         const chunks = []; let n = 0, over = false;
