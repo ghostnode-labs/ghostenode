@@ -388,7 +388,9 @@ function mcc_token(array $p): array {
             mcc_revoke_family((string)$code['family'], 'Code wurde zweimal eingelöst');
             throw new MccError('invalid_grant', 'Code wurde schon benutzt.');
         }
-        $db->prepare('UPDATE mcc_codes SET used = 1 WHERE id = ?')->execute([(int)$code['id']]);
+        $up = $db->prepare('UPDATE mcc_codes SET used = 1 WHERE id = ? AND used = 0');   // ein Schritt: zwei gleichzeitige Einlösungen können nicht beide gewinnen
+        $up->execute([(int)$code['id']]);
+        if ($up->rowCount() !== 1) { mcc_revoke_family((string)$code['family'], 'Code gleichzeitig zweimal eingelöst'); throw new MccError('invalid_grant', 'Code wurde schon benutzt.'); }
         if ((string)($p['redirect_uri'] ?? '') !== (string)$code['redirect']) throw new MccError('invalid_grant', 'redirect_uri passt nicht.');
         $ver = (string)($p['code_verifier'] ?? '');
         if (!preg_match('/^[A-Za-z0-9._~-]{43,128}$/', $ver) || !hash_equals((string)$code['challenge'], mcc_b64url(hash('sha256', $ver, true)))) throw new MccError('invalid_grant', 'PKCE-Prüfung fehlgeschlagen.');
