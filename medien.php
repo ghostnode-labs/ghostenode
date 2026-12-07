@@ -70,6 +70,12 @@ if ($method === 'POST') {
             if (!$json) { header('Location: medien.php', true, 303); exit; }
             $send(200, ['ok' => true, 'mode' => 'nsfw']);
         }
+        if ($act === 'video_cfg') {   // Verwaltung: YouTube/Twitch (US-Anbieter) an/aus + empfohlene Kanäle – nur mit Recht „System“
+            if (!can('system.manage')) throw new NsfwError('Dafür fehlt deiner Rolle das Recht „System“.');
+            medien_video_cfg_save($in);
+            if (!$json || stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'json') === false) { header('Location: medien.php', true, 303); exit; }
+            $send(200, ['ok' => true, 'msg' => 'Gespeichert.']);
+        }
         if ($act === 'search' && medien_rate_over('search', $guest)) $send(429, ['error' => 'Zu viele Suchen – bitte kurz warten.']);
         if ($G['mode'] === 'nsfw') {
             require_once __DIR__ . '/inc/modules/medien_nsfw.php';
@@ -114,7 +120,8 @@ $sources = medien_sfw_sources($uid);
 $saved = $G['member'] ? medien_sfw_saved($uid) : [];
 $favCount = $G['member'] ? count(medien_sfw_favs($uid)) : 0;
 $index = $guest && ($_SERVER['QUERY_STRING'] ?? '') === '';   // nur die Startansicht für Gäste darf in Suchmaschinen
-$data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'uid' => $uid, 'saved' => $saved, 'default' => isset($sources['e926']) ? 'e926' : (string)array_key_first($sources)];
+$host = strtolower((string)preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+$data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'uid' => $uid, 'saved' => $saved, 'parent' => preg_match('/^[a-z0-9.-]{1,253}$/', $host) ? $host : '', 'default' => isset($sources['e926']) ? 'e926' : (string)array_key_first($sources)];
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -195,6 +202,21 @@ $data = ['sources' => $sources, 'member' => $G['member'], 'guest' => $guest, 'ui
             <h2>🔑 Mit Konto mehr</h2>
             <p class="muted small"><?php echo $guest ? 'Angemeldet kannst du Bilder als Favoriten merken und Suchen speichern.' : 'Favoriten und gespeicherte Suchen sind für deine Rolle nicht freigegeben.'; ?></p>
             <?php if ($guest): ?><a class="btn btn-sm" href="admin.php?next=medien.php">Anmelden</a><?php endif; ?>
+        </section>
+<?php endif; ?>
+<?php if (can('system.manage')): ?>
+        <section class="cm-card sz-m md-admin" aria-labelledby="mdVidT">
+            <h2 id="mdVidT">⚙ Video-Quellen (Verwaltung)</h2>
+            <p class="muted small">YouTube (Google) und Twitch (Amazon) sind US-Anbieter: Nach dem US CLOUD Act und FISA können US-Behörden auf Daten dieser Firmen zugreifen. Darum sind beide optional und standardmäßig aus; eingebettet wird erst nach einem Klick.</p>
+            <form method="post" action="medien.php" class="cm-form">
+                <input type="hidden" name="act" value="video_cfg">
+<?php foreach (MEDIEN_VIDEO_SOURCES as $vp => [$vn]): $ready = medien_video_ready($vp); ?>
+                <label class="cm-check"><input type="checkbox" name="<?php echo $vp; ?>_on" value="1"<?php echo setting('media_' . $vp . '_on', '0') === '1' ? ' checked' : ''; ?>> <?php echo e($vn); ?> einschalten (US-Anbieter)<?php echo $ready ? '' : ' – noch nicht eingerichtet: ' . ($vp === 'youtube' ? 'Social API mit YOUTUBE_API_KEY' : 'GN_TWITCH_CLIENT_ID/-SECRET in /etc/ghostnode/twitch.env'); ?></label>
+                <label class="field" for="md<?php echo $vp; ?>L">Empfohlene <?php echo $vp === 'youtube' ? 'Kanäle (UC… oder @handle)' : 'Streamer (Twitch-Namen)'; ?> – Leerzeichen oder Zeilen</label>
+                <textarea id="md<?php echo $vp; ?>L" name="<?php echo $vp; ?>_list" rows="2"><?php echo e(implode("\n", medien_video_list($vp))); ?></textarea>
+<?php endforeach; ?>
+                <div class="cm-row"><button class="btn btn-sm btn-gold">Speichern</button></div>
+            </form>
         </section>
 <?php endif; ?>
     </div>

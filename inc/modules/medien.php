@@ -18,6 +18,7 @@
  * nimmt im SFW-Modus nur SFW-signierte Adressen (nsfw_proxy_sig(…, true)) von SFW-Rechnern an.
  */
 require_once __DIR__ . '/nsfw.php';
+require_once __DIR__ . '/medien_video.php';   // optionale Video-Quellen YouTube/Twitch (US-Anbieter, Vorgabe aus)
 
 /**
  * SFW-Quellen: id => [Name, Symbol, Hinweis, erlaubte Rohbewertungen (rr)]. Nicht dabei (lassen sich nicht sicher als SFW filtern):
@@ -91,6 +92,7 @@ function medien_sfw_host_ok(string $host): bool {
     $host = strtolower(trim($host));
     if ($host === '' || !preg_match('/^[a-z0-9.-]+$/', $host)) return false;
     if (in_array($host, MEDIEN_SFW_HOST_EXACT, true)) return true;
+    foreach (MEDIEN_VIDEO_THUMB_HOSTS as $vp => $hs) if (in_array($host, $hs, true) && medien_video_on($vp)) return true;   // Vorschaubilder YouTube/Twitch nur, wenn die Quelle an ist
     foreach (MEDIEN_SFW_HOST_SUFFIX as $h) if ($host === $h || substr($host, -strlen($h) - 1) === '.' . $h) return true;
     return false;
 }
@@ -107,12 +109,23 @@ function medien_sfw_sources(int $uid): array {
         if ($id === 'gelbooru' && nsfw_key('gelbooru')['key'] === '') continue;                              // ohne Schlüssel der Webseite geht Gelbooru nicht
         $out[$id] = ['name' => $name, 'icon' => $icon, 'hint' => $hint, 'cats' => MEDIEN_SFW_CATS[$id] ?? null];
     }
+    foreach (MEDIEN_VIDEO_SOURCES as $id => [$name, $icon, $hint]) {
+        if (!medien_video_on($id)) continue;
+        $out[$id] = ['name' => $name, 'icon' => $icon, 'hint' => $hint, 'cats' => null, 'us' => true, 'video' => true, 'list' => medien_video_list($id)];
+    }
     return $out;
 }
 
 /** Ist dieser Beitrag sicher SFW? Rohbewertung muss ausdrücklich passen (fehlt ⇒ nein), alle Adressen nur von SFW-Rechnern. */
 function medien_sfw_ok(array $p): bool {
-    $src = MEDIEN_SFW_SOURCES[(string)($p['provider'] ?? '')] ?? null;
+    $vp = (string)($p['provider'] ?? '');
+    if (isset(MEDIEN_VIDEO_SOURCES[$vp])) {   // YouTube/Twitch: nur wenn an, geprüfte ID, Vorschaubild vom festen Rechner, keine Medienliste
+        if (!medien_video_on($vp) || ($p['rating'] ?? '') !== 's' || ($p['rr'] ?? null) !== 'sfw' || !empty($p['media']) || !empty($p['video'])) return false;
+        if (!preg_match($vp === 'youtube' ? MEDIEN_YT_VID : MEDIEN_TW_LOGIN, (string)($p['id'] ?? '')) || !medien_video_title_ok((string)($p['title'] ?? ''))) return false;
+        foreach (['url', 'sample', 'preview'] as $k) if (!medien_video_thumb_ok($vp, (string)($p[$k] ?? ''))) return false;
+        return ($p['page'] ?? '') === ($vp === 'youtube' ? 'https://www.youtube.com/watch?v=' : 'https://www.twitch.tv/') . $p['id'];
+    }
+    $src = MEDIEN_SFW_SOURCES[$vp] ?? null;
     if ($src === null || ($p['rating'] ?? '') !== 's') return false;
     if (!is_string($p['rr'] ?? null) || !in_array($p['rr'], $src[3], true)) return false;
     if (!is_array($p['tags'] ?? null) || !nsfw_allowed($p, 'safe')) return false;
@@ -140,7 +153,9 @@ function medien_sfw_filter(array $posts, array $favKeys = []): array {
         if (!is_array($p) || !medien_sfw_ok($p)) continue;
         unset($p['rg']);
         $p['sig'] = medien_sfw_sig($p);
-        $out[] = nsfw_view($p, true) + ['fav' => isset($favKeys[$p['key']])];
+        $v = nsfw_view($p, true);
+        if (isset(MEDIEN_VIDEO_SOURCES[$p['provider']])) foreach (['preview', 'sample', 'url'] as $k) $v['v_' . $k] = $v['x_' . $k];   // YouTube/Twitch: Vorschau nur über den eigenen Server
+        $out[] = $v + ['fav' => isset($favKeys[$p['key']])];
     }
     return $out;
 }
@@ -151,6 +166,12 @@ function medien_sfw_search(int $uid, string $p, string $q, string $order, int $p
     if (isset(MEDIEN_SFW_CATS[$p])) {
         $q = trim($q) === '' ? MEDIEN_SFW_CATS[$p][0] : nsfw_norm_tag($q);
         if (!in_array($q, MEDIEN_SFW_CATS[$p], true)) throw new NsfwError('Diese Kategorie gibt es hier nicht. Möglich: ' . implode(', ', MEDIEN_SFW_CATS[$p]));
+    }
+    if (isset(MEDIEN_VIDEO_SOURCES[$p])) {
+        if ($uid <= 0 && $p === 'youtube' && trim($q) !== '' && !preg_match('/^(UC[A-Za-z0-9_-]{22}|@[A-Za-z0-9._-]{3,30})$/', trim($q))) throw new NsfwError('Die freie YouTube-Suche gibt es angemeldet (Tageskontingent) – ohne Anmeldung: empfohlene Kanäle oder @kanal.');
+        $raw = $page > 1 ? [] : medien_video_search($p, $q);
+        $posts = medien_sfw_filter($raw, $favKeys);
+        return ['posts' => $posts, 'more' => false, 'hidden' => count($raw) - count($posts), 'notes' => [], 'cursor' => ''];
     }
     $order = in_array($order, ['new', 'score', 'favs', 'random'], true) ? $order : 'new';
     $r = nsfw_search($p, $q, 'general', $order, max(1, min(50, $page)), max(1, min(40, $limit)), mb_substr($cursor, 0, 4000), '');
@@ -163,7 +184,13 @@ function medien_sfw_search(int $uid, string $p, string $q, string $order, int $p
 function medien_sfw_post_from_input(string $json): array {
     $raw = json_decode($json, true);
     if (!is_array($raw) || !is_string($raw['sig'] ?? null) || !hash_equals(medien_sfw_sig($raw), $raw['sig'])) throw new NsfwError('Ungültiger Beitrag.');
-    if (!isset(MEDIEN_SFW_SOURCES[(string)($raw['provider'] ?? '')])) throw new NsfwError('Ungültiger Beitrag.');
+    $vp = (string)($raw['provider'] ?? '');
+    if (!isset(MEDIEN_SFW_SOURCES[$vp]) && !isset(MEDIEN_VIDEO_SOURCES[$vp])) throw new NsfwError('Ungültiger Beitrag.');
+    if (isset(MEDIEN_VIDEO_SOURCES[$vp])) {
+        $p = medien_video_post_from_input($raw);
+        if (!medien_sfw_ok($p)) throw new NsfwError('Ungültiger Beitrag.');
+        return ['mode' => 'sfw', 'sig' => medien_sfw_sig($p)] + $p;
+    }
     $p = nsfw_post_from_input($json);
     $p['rr'] = (string)($raw['rr'] ?? '');
     $p['rating'] = (string)($raw['rating'] ?? '');
@@ -197,11 +224,11 @@ function medien_sfw_fav_toggle(int $uid, array $p): bool {
     return !$had;
 }
 function medien_sfw_saved(int $uid): array {
-    return array_values(array_filter(nsfw_saved($uid), fn($s) => is_array($s) && medien_entry_mode($s) === 'sfw' && isset(MEDIEN_SFW_SOURCES[$s['provider'] ?? ''])));
+    return array_values(array_filter(nsfw_saved($uid), fn($s) => is_array($s) && medien_entry_mode($s) === 'sfw' && (isset(MEDIEN_SFW_SOURCES[$s['provider'] ?? '']) || isset(MEDIEN_VIDEO_SOURCES[$s['provider'] ?? '']))));
 }
 function medien_sfw_saved_add(int $uid, string $provider, string $q, string $name, string $order): array {
-    if (!isset(MEDIEN_SFW_SOURCES[$provider]) || in_array($provider, NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Diese Quelle lässt sich nicht als gespeicherte Suche ablegen.');
-    $q = implode(' ', nsfw_parse_tags($q));
+    if ((!isset(MEDIEN_SFW_SOURCES[$provider]) && !isset(MEDIEN_VIDEO_SOURCES[$provider])) || in_array($provider, NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('Diese Quelle lässt sich nicht als gespeicherte Suche ablegen.');
+    $q = isset(MEDIEN_VIDEO_SOURCES[$provider]) ? mb_substr(trim($q), 0, 100) : implode(' ', nsfw_parse_tags($q));
     $item = ['id' => bin2hex(random_bytes(5)), 'name' => mb_substr(trim($name) ?: ($q ?: 'Suche'), 0, 60), 'provider' => $provider, 'q' => $q, 'rating' => 'safe',
              'order' => in_array($order, ['new', 'score', 'favs', 'random'], true) ? $order : 'new', 'mode' => 'sfw'];
     $l = nsfw_saved($uid);
@@ -229,7 +256,9 @@ function medien_csp(string $mode): string {
     foreach (MEDIEN_SFW_HOST_SUFFIX as $x) { $h[] = 'https://' . $x; $h[] = 'https://*.' . $x; }
     foreach (MEDIEN_SFW_HOST_EXACT as $x) $h[] = 'https://' . $x;
     $hs = implode(' ', $h);
-    return WEBSEC_CSP_BASE . "; img-src 'self' data: blob: " . $hs . "; media-src 'self' blob: " . $hs;
+    $fr = [];   // Einbettungen (Zwei-Klick) nur von genau diesen Rechnern und nur, wenn die Quelle an ist – sonst gar keine Rahmen
+    foreach (MEDIEN_VIDEO_FRAME as $vp => $fh) if (medien_video_on($vp)) $fr[] = $fh;
+    return WEBSEC_CSP_BASE . "; img-src 'self' data: blob: " . $hs . "; media-src 'self' blob: " . $hs . '; frame-src ' . ($fr ? implode(' ', $fr) : "'none'");
 }
 
 // ---------------------------------------------------------------- Schalter

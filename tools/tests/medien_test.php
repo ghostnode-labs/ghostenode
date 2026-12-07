@@ -99,6 +99,14 @@ $mock = [
         ['image_id' => 32, 'url' => 'https://cdn.waifu.im/32.jpg', 'is_nsfw' => true, 'tags' => [['name' => 'maid']]],
         ['image_id' => 33, 'url' => 'https://cdn.waifu.im/33.jpg', 'tags' => [['name' => 'maid']]]]]),
     'api.waifu.pics/many/sfw/hug' => json_encode(['files' => ['https://i.waifu.pics/41.gif']]),
+    'id.twitch.tv/oauth2/token' => json_encode(['access_token' => 'tok' . str_repeat('t', 20), 'expires_in' => 3600, 'token_type' => 'bearer']),
+    'api.twitch.tv/helix/search/channels' => json_encode(['data' => array_map(fn($l) => ['broadcaster_login' => $l, 'is_live' => true], ['alpha', 'beta', 'gamma', 'delta', 'eps'])]),
+    'api.twitch.tv/helix/streams' => json_encode(['data' => [
+        ['user_login' => 'alpha', 'user_name' => 'Alpha', 'type' => 'live', 'is_mature' => false, 'title' => 'Pixel-Art', 'game_name' => 'Art', 'thumbnail_url' => 'https://static-cdn.jtvnw.net/previews-ttv/live_user_alpha-{width}x{height}.jpg'],
+        ['user_login' => 'beta', 'type' => 'live', 'is_mature' => true, 'title' => 'x', 'thumbnail_url' => 'https://static-cdn.jtvnw.net/previews-ttv/live_user_beta-{width}x{height}.jpg'],
+        ['user_login' => 'gamma', 'type' => 'live', 'title' => 'x', 'thumbnail_url' => 'https://static-cdn.jtvnw.net/previews-ttv/live_user_gamma-{width}x{height}.jpg'],
+        ['user_login' => 'delta', 'type' => 'live', 'is_mature' => false, 'content_classification_labels' => ['SexualThemes'], 'title' => 'x', 'thumbnail_url' => 'https://static-cdn.jtvnw.net/previews-ttv/live_user_delta-{width}x{height}.jpg'],
+        ['user_login' => 'eps', 'type' => '', 'is_mature' => false, 'title' => 'x', 'thumbnail_url' => 'https://static-cdn.jtvnw.net/previews-ttv/live_user_eps-{width}x{height}.jpg']]]),
     'e621.net/posts.json' => json_encode(['posts' => [['id' => 51, 'rating' => 'e', 'file' => ['url' => 'https://static1.e621.net/data/51.png', 'ext' => 'png'], 'tags' => ['general' => ['wolf']]]]]),
 ];
 file_put_contents($tmp . '/mock.json', json_encode($mock));
@@ -108,7 +116,19 @@ file_put_contents($tmp . '/mock.php', '<?php $GLOBALS["__net_resolve"] = fn($h) 
     . ' if (isset($mk[$hp])) return ["code" => 200, "headers" => ["content-type" => "application/json"], "body" => $mk[$hp], "error" => ""];'
     . ' if (preg_match("#\\.(png|jpg|gif)$#", $hp)) return ["code" => 200, "headers" => ["content-type" => "image/png"], "body" => base64_decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), "error" => ""];'
     . ' return ["code" => 404, "headers" => [], "body" => "", "error" => ""]; };');
+// Social API (YouTube) als Mock: Antworten je Pfad; Twitch-Zugang aus einer Wegwerf-Datei (Format wie /etc/ghostnode/twitch.env)
+$TWS = 'S3cr3t' . str_repeat('x', 20); $TWI = 'Cl1ent' . str_repeat('y', 20);
+file_put_contents($tmp . '/twitch.env', "GN_TWITCH_CLIENT_ID='$TWI'\nGN_TWITCH_CLIENT_SECRET='$TWS'\n");
+file_put_contents($tmp . '/sa.env', "GN_SOCIALAPI_URL='http://127.0.0.1:9999'\nGN_SOCIALAPI_KEY='" . str_repeat('k', 48) . "'\n");
+$yt = fn($id, $nsfw, $known, $thumb = null) => array_filter(['id' => $id, 'title' => 'Video ' . $id, 'author' => ['name' => 'Kanal'], 'nsfw' => $nsfw, 'platform' => ['nsfw_known' => $known, 'live' => 'none'],
+    'media' => [['type' => 'video', 'url' => 'https://www.youtube.com/watch?v=' . $id, 'preview' => $thumb ?? 'https://i.ytimg.com/vi/' . $id . '/hq.jpg']]], fn($v) => $v !== null);
+file_put_contents($tmp . '/sa.json', json_encode(['/v1/youtube/search' => ['ok' => true, 'items' => [$yt('aaaaaaaaaa1', false, true), $yt('bbbbbbbbbb2', true, true), $yt('ccccccccc03', false, false), $yt('ddddddddd04', null, true), $yt('eeeeeeeee05', false, true, 'https://evil.example/x.jpg')]],
+    '/v1/youtube/feed/@kanal' => ['ok' => true, 'items' => [$yt('fffffffff06', false, true)]]]));
+file_put_contents($tmp . '/mock.php', (string)file_get_contents($tmp . '/mock.php') . ' putenv("GN_TWITCH_ENV=' . $tmp . '/twitch.env"); putenv("GN_SOCIALAPI_ENV=' . $tmp . '/sa.env"); putenv("GN_SOCIALAPI_URL"); putenv("GN_SOCIALAPI_KEY"); putenv("GN_TWITCH_CLIENT_ID"); putenv("GN_TWITCH_CLIENT_SECRET");'
+    . ' $GLOBALS["__sa_transport"] = function ($url, $h, $b) { $d = ' . var_export($tmp, true) . '; file_put_contents($d . "/sa.log", $url . "\n", FILE_APPEND); $m = json_decode(file_get_contents($d . "/sa.json"), true);'
+    . ' $p = rawurldecode((string)parse_url($url, PHP_URL_PATH)); return isset($m[$p]) ? [200, json_encode($m[$p])] : [404, "{}"]; };');
 require $tmp . '/mock.php';
+require_once $root . '/inc/modules/socialapi.php'; sa_cfg(true);   // Zugang neu lesen (Wegwerf-Datei)
 $ids = fn(array $r) => array_column($r['posts'], 'id');
 $r = medien_sfw_search(0, 'e926', 'fox', 'new', 1, 40);
 t($ids($r) === ['1'] && str_contains(urldecode((string)file_get_contents($tmp . '/net.log')), 'rating:s'), 'e926: nur rating s; q/e/ohne Bewertung/fremder Rechner/Sperr-Tag verworfen');
@@ -147,6 +167,32 @@ medien_sfw_saved_add($A, 'e926', 'fox', 'Füchse', 'new');
 t(count(medien_sfw_saved($A)) === 1 && count(nsfw_saved($A)) === 2, 'gespeicherte Suchen: SFW getrennt vom NSFW-Bestand');
 try { medien_sfw_saved_add($A, 'rule34', 'x', 'x', 'new'); $ok = false; } catch (NsfwError $e) { $ok = true; }
 t($ok, 'gespeicherte Suche mit NSFW-Quelle im SFW-Modus abgelehnt');
+
+// ---- Video-Quellen YouTube/Twitch (US-Anbieter): Vorgabe aus, SFW-Filter, Schlüssel nie in der Ausgabe
+t(!medien_video_on('youtube') && !medien_video_on('twitch') && !isset(medien_sfw_sources($A)['youtube']) && str_contains(medien_csp('sfw'), "frame-src 'none'"), 'YouTube/Twitch: Vorgabe AUS (keine Quelle, CSP ohne Rahmen)');
+set_setting('media_youtube_on', '1'); set_setting('media_twitch_on', '1');
+t(medien_video_on('youtube') && medien_video_on('twitch') && str_contains(medien_csp('sfw'), 'frame-src https://www.youtube-nocookie.com https://player.twitch.tv') && !str_contains(medien_csp('sfw'), 'i.ytimg.com'), 'eingeschaltet: Quelle da, frame-src genau YouTube-nocookie + Twitch-Player, Vorschau-Rechner nicht im img-src (nur Proxy)');
+$r = medien_sfw_search($A, 'twitch', 'kunst', 'new', 1, 40);
+t(array_column($r['posts'], 'id') === ['alpha'] && $r['posts'][0]['v_preview'] === $r['posts'][0]['x_preview'] && str_starts_with($r['posts'][0]['x_preview'], 'medien.php?img='), 'Twitch: nur is_mature=false + live + ohne 18+-Kennzeichen (is_mature fehlt/true, SexualThemes, offline verworfen); Vorschau nur über den Proxy');
+$net = (string)@file_get_contents($tmp . '/net.log');
+t(str_contains($net, 'api.twitch.tv/helix/streams?user_login=alpha&user_login=beta') && !str_contains(json_encode($r), $TWS) && !str_contains(json_encode($r), $TWI) && !str_contains(json_encode($r), 'tok' . str_repeat('t', 20)), 'Twitch: Streams je Name abgefragt; Client-ID/-Secret/Token nie in der Antwort');
+t(!str_contains((string)@file_get_contents(DATA_DIR . '/medien/twitch_token.bin'), 'tok' . str_repeat('t', 20)), 'Twitch: App-Token nur verschlüsselt abgelegt');
+$r = medien_sfw_search($A, 'youtube', 'katzen', 'new', 1, 40);
+t(array_column($r['posts'], 'id') === ['aaaaaaaaaa1'] && $r['hidden'] === 0 && str_contains((string)file_get_contents($tmp . '/sa.log'), '/v1/youtube/search?q=katzen'), 'YouTube: nur Videos ohne Altersbeschränkung mit bekannter Angabe (ytAgeRestricted/unbekannt/fehlend/fremdes Vorschaubild verworfen)');
+t(array_column(medien_sfw_search(0, 'youtube', '@kanal', 'new', 1, 40)['posts'], 'id') === ['fffffffff06'], 'YouTube: Kanal-Liste (@kanal) auch für Gäste');
+try { medien_sfw_search(0, 'youtube', 'katzen', 'new', 1, 40); $ok = false; } catch (NsfwError $e) { $ok = true; }
+t($ok, 'YouTube: freie Suche (Tageskontingent) nur angemeldet');
+$vy = medien_sfw_search($A, 'youtube', 'katzen', 'new', 1, 40)['posts'][0];
+$vp = medien_sfw_post_from_input(json_encode($vy));
+try { medien_sfw_post_from_input(json_encode(['id' => 'bbbbbbbbbb2'] + $vy)); $ok = false; } catch (NsfwError $e) { $ok = true; }
+t($vp['provider'] === 'youtube' && $vp['mode'] === 'sfw' && $ok, 'YouTube-Favorit: nur mit Server-Signatur (geänderte ID abgelehnt)');
+$th = 'https://i.ytimg.com/vi/aaaaaaaaaa1/hq.jpg';
+t(medien_sfw_host_ok('i.ytimg.com') && medien_sfw_host_ok('static-cdn.jtvnw.net'), 'Bild-Proxy: Vorschau-Rechner nur bei eingeschalteter Quelle');
+set_setting('media_youtube_on', '0');
+t(!medien_sfw_host_ok('i.ytimg.com') && !medien_sfw_ok($vp), 'YouTube aus: Vorschau-Rechner und Favoriten sofort gesperrt');
+set_setting('media_youtube_on', '1');
+try { medien_video_list_parse('youtube', 'https://evil.example'); $ok = false; } catch (NsfwError $e) { $ok = true; }
+t($ok && medien_video_list_parse('twitch', '@Alpha beta') === ['alpha', 'beta'], 'empfohlene Listen werden geprüft');
 
 // ---- CSP
 $c = medien_csp('sfw');
@@ -263,6 +309,17 @@ try {
     $verified(false);
     t($clean(req('/medien.php', $jA)['body']), 'Verified 18+ weg: sofort SFW ohne Schalter');
     $verified(true);
+    // YouTube/Twitch auf der Seite: Zwei-Klick (kein Rahmen, kein Fremd-Rechner im ersten HTML), Kennzeichnung US-Anbieter, Schlüssel nie im HTML
+    $r = req('/medien.php'); $D = $data($r['body']);
+    t(isset($D['sources']['youtube'], $D['sources']['twitch']) && str_contains($D['sources']['youtube']['hint'], 'US-Anbieter') && !preg_match('/<iframe|youtube-nocookie|player\.twitch|ytimg|jtvnw|googleapis/i', $r['body'])
+      && !str_contains($r['body'], $TWS) && !str_contains($r['body'], $TWI), 'Video-Quellen: Kennzeichnung „US-Anbieter“, kein Rahmen/Fremd-Rechner und kein Schlüssel im ersten HTML');
+    preg_match('/^Content-Security-Policy: (.*)$/mi', $r['head'], $m);
+    t(str_contains($m[1] ?? '', 'frame-src https://www.youtube-nocookie.com https://player.twitch.tv'), 'CSP: frame-src nur für die eingeschalteten Quellen');
+    $x = req('/medien.php', '', ['act' => 'search', 'provider' => 'twitch', 'q' => 'kunst']); $j = json_decode($x['body'], true);
+    t($x['code'] === 200 && array_column($j['posts'] ?? [], 'id') === ['alpha'] && !str_contains($x['body'], $TWS) && !array_filter(array_map(fn($k) => !str_starts_with((string)($j['posts'][0]['v_' . $k] ?? ''), 'medien.php?img='), ['preview', 'sample', 'url'])), 'Gast: Twitch-Suche gefiltert, Vorschau nur über den Proxy, Schlüssel nie in der Antwort');
+    $tv = 'https://static-cdn.jtvnw.net/previews-ttv/live_user_alpha-640x360.jpg';
+    t(req('/medien.php?img=' . rawurlencode($tv) . '&s=' . nsfw_proxy_sig($tv, true) . '&m=sfw')['code'] === 200, 'Bild-Proxy: Twitch-Vorschau (SFW-signiert) geht');
+    t(req('/medien.php', $jM, ['act' => 'video_cfg', 'youtube_on' => 1])['code'] === 400 && dbset('media_twitch_on') === '1', 'Video-Schalter nur mit Recht „System“');
     // Rate-Limit für Gäste (30 Suchen je Minute)
     $codes = [];
     for ($i = 0; $i < 32; $i++) $codes[] = req('/medien.php', '', ['act' => 'search', 'provider' => 'e926', 'q' => 'fox'])['code'];

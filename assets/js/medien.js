@@ -109,7 +109,7 @@
     function renderGrid(box, list) {
         box.innerHTML = list.map((p, i) => '<button type="button" class="md-item" data-i="' + i + '" aria-label="' + esc((SRC[p.provider] || { name: p.provider }).name + ' #' + p.id) + '">'
             + media('img', sources(p, 'preview'), 'alt="" loading="lazy" referrerpolicy="no-referrer"')
-            + '<span class="md-badges">' + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>⭐</b>' : '') + '</span></button>').join('');
+            + '<span class="md-badges">' + (p.provider === 'twitch' ? '<b>● Live</b>' : p.provider === 'youtube' ? '<b>▶ Video</b>' : '') + (p.video ? '<b>▶ ' + esc(p.ext) + '</b>' : p.ext === 'gif' ? '<b>GIF</b>' : '') + (p.fav ? '<b>⭐</b>' : '') + '</span></button>').join('');
         box._list = list;
     }
     ['#mdResults', '#mdFavs'].forEach(s => { const b = $(s); if (b) b.addEventListener('click', e => { const it = e.target.closest('[data-i]'); if (it) openLb(e.currentTarget._list, +it.dataset.i, it); }); });
@@ -124,7 +124,10 @@
         if (!p) return;
         const P = SRC[p.provider] || { icon: '', name: p.provider };
         const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-        $('#mdLbMedia').innerHTML = p.media && p.media.length && p.media[0].t !== 'image'
+        if (VIDEO[p.provider]) $('#mdLbMedia').innerHTML = '<div class="md-consent">' + media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"')
+            + '<p class="small">' + esc(p.title || '') + '</p><button type="button" class="btn btn-gold" data-a="embed">' + esc(VIDEO[p.provider].label) + '</button>'
+            + '<p class="muted small">Erst nach dem Klick verbindet sich dein Browser mit ' + esc(VIDEO[p.provider].who) + ' (US-Anbieter, US CLOUD Act). Oder ohne Einbettung: „Zur Quelle“.</p></div>';
+        else $('#mdLbMedia').innerHTML = p.media && p.media.length && p.media[0].t !== 'image'
             ? '<video controls playsinline preload="metadata"' + (calm ? '' : ' autoplay') + ' loop muted src="' + esc(p.media[0].src) + '"' + (p.media[0].poster ? ' poster="' + esc(p.media[0].poster) + '"' : '') + '></video>'
             : p.video ? media('video', sources(p, 'url'), 'controls playsinline loop muted' + (calm ? '' : ' autoplay'))
             : media('img', sources(p, 'sample'), 'alt="" referrerpolicy="no-referrer"');
@@ -137,6 +140,18 @@
             + '<p class="muted small">← → blättern · Esc schließen</p>';
         $$('.md-nav', lb).forEach(b => { b.hidden = lbList.length < 2; });
     }
+    // ---------- YouTube/Twitch: Zwei-Klick – der Rahmen entsteht erst nach dem Klick, Adresse aus geprüfter ID (youtube-nocookie.com bzw. Twitch mit parent=eigene Domain)
+    const VIDEO = { youtube: { label: 'Von YouTube laden (US-Anbieter, setzt Cookies)', who: 'YouTube (Google)' }, twitch: { label: 'Von Twitch laden (US-Anbieter, setzt Cookies)', who: 'Twitch (Amazon)' } };
+    function embed(p) {
+        let src = '';
+        if (p.provider === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(p.id)) src = 'https://www.youtube-nocookie.com/embed/' + p.id + '?rel=0';
+        if (p.provider === 'twitch' && /^[a-z0-9_]{3,25}$/.test(p.id) && /^[a-z0-9.-]{1,253}$/.test(D.parent || '')) src = 'https://player.twitch.tv/?channel=' + p.id + '&parent=' + D.parent + '&muted=true&autoplay=false';
+        if (!src) return toast('Einbetten geht hier nicht – „Zur Quelle“ öffnet es beim Anbieter.', true);
+        const f = document.createElement('iframe');
+        f.src = src; f.className = 'md-frame'; f.title = (VIDEO[p.provider] || {}).who || 'Video';
+        f.setAttribute('allow', 'encrypted-media; picture-in-picture; fullscreen'); f.setAttribute('allowfullscreen', ''); f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        const box = $('#mdLbMedia'); box.innerHTML = ''; box.append(f);
+    }
     function toggleFav(p) {
         return api('fav_toggle', { post: JSON.stringify(p) }).then(r => { p.fav = r.fav; toast(r.msg); if (!r.fav && lbList === ($('#mdFavs') || {})._list) loadFavs(); }).catch(x => toast(x.message, true));
     }
@@ -148,6 +163,7 @@
         if (t && !SRC[lbList[lbIdx].provider].cats && !['reddit', 'x'].includes(lbList[lbIdx].provider)) { prov.value = lbList[lbIdx].provider; form.q.value = t.dataset.t; closeLb(); provChanged(); tab('search'); search(false); return; }
         const a = e.target.closest('[data-a="fav"]');
         if (a) toggleFav(lbList[lbIdx]).then(render);
+        if (e.target.closest('[data-a="embed"]')) embed(lbList[lbIdx]);
     });
     document.addEventListener('keydown', e => {
         if (lb.hidden) return;
