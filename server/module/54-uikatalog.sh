@@ -374,6 +374,7 @@ C('docs-update', 'dokumente', 'Dokumente aktualisieren', 'Feste Version, Backup 
 C('docs-theme', 'dokumente', 'Dokumente-Look', 'GhostNode-Look in CryptPad (Farben, Zeichen, Texte)', 'docs theme {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
 C('docs-quota', 'dokumente', 'Speicher je Konto', 'Speicher je Konto und größte Datei; ohne Angaben: anzeigen', ['docs', 'quota', '{mb}', '--upload={upload}'],
   [INT('mb', 1, 1000000, False, 'MB je Konto'), INT('upload', 1, 2048, False, 'größte Datei in MB')])
+C('docs-supporter', 'dokumente', 'Supporter-Speicher', 'Abgleich des Supporter-Speichers anzeigen oder jetzt ausführen', 'docs supporter {wert}', [ENUM('wert', ['status', 'sync'])])
 C('docs-office-status', 'dokumente', 'Office-Teil', 'Tabellen, Word, Präsentationen: an oder aus?', 'docs office status', nur_lesen=True)
 C('docs-office', 'dokumente', 'Office-Teil schalten', 'Office-Teil an/aus (an: Lizenzen im Terminal bestätigen)', 'docs office {wert}', [ENUM('wert', AN_AUS)], terminal=True, lang=True)
 C('docs-sso', 'dokumente', 'Dokumente-Anmeldung', 'nur GhostNode, oder auch eigene CryptPad-Konten', 'docs sso {wert}', [ENUM('wert', ['status', 'nur', 'offen'])])

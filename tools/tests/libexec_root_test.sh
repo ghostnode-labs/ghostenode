@@ -123,6 +123,24 @@ n2 = ("        # S1: läuft gerade ein anderer ghostnode-Lauf (z. B. Update), wa
       "        try: rc, o = sh(['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-' + act.replace(':', '-')] + cmd, t, inp)\n"
       "        finally: os.environ.pop('GN_LOCK_WAIT', None)   # Hintergrund-Läufe (Ticks) sollen bei Sperre weiter still überspringen\n")
 if s.count(o2) == 1: s = s.replace(o2, n2)
+# Dokumente: stündlicher Abgleich des Supporter-Speichers (Block gn-docs) – Funktion vor msr_tick + Aufruf in der Hauptschleife
+a3 = "# 9.6: Mastodon (Block \u201egn-mastodon\u201c): jede Minute"
+n3 = ("# Dokumente (Block \u201egn-docs\u201c): einmal pro Stunde \u201eghostnode docs supporter auto\u201c \u2013 Supporter-Speicher (Rolle \u201eSupporter\u201c + eingetragener CryptPad-Schl\u00fcssel)\n"
+      "# mit den CryptPad-Regeln abgleichen; das Root-Script schreibt nur bei \u00c4nderung und startet CryptPad dann neu.\n"
+      "DOCSUP_EVERY = 3600; DOCSUP_MARK = S + '/.docs-supporter-tick'\n"
+      "def docsup_tick(now=None):\n"
+      "    now = time.time() if now is None else now\n"
+      "    if not os.path.exists('/etc/ghostnode/docs.conf'): return False\n"
+      "    try:\n"
+      "        if now - os.path.getmtime(DOCSUP_MARK) < DOCSUP_EVERY: return False\n"
+      "    except FileNotFoundError: pass\n"
+      "    open(DOCSUP_MARK, 'w').close(); os.utime(DOCSUP_MARK, (now, now))\n"
+      "    subprocess.Popen(['bash', ROOT_SCRIPT, 'docs', 'supporter', 'auto'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)\n"
+      "    return True\n") + a3
+if s.count(a3) == 1: s = s.replace(a3, n3)
+a4 = "    try: msr_tick()\n    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'mastodon: ' + repr(e) + '\\n')\n"
+n4 = a4 + "    try: docsup_tick()\n    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'docs-supporter: ' + repr(e) + '\\n')\n"
+if s.count(a4) == 1: s = s.replace(a4, n4)
 open(p, 'w').write(s)
 PYL
     }

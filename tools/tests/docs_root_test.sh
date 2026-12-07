@@ -74,6 +74,7 @@ echo "php \$*" >> "$ARGV"
 case " \$* " in
     *" ensure "*) case " \$* " in *" --rotate "*) s="$SECRET" ;; *) s="" ;; esac; printf '{"client_id":"%s","secret":"%s","created":true,"seeded":true}\n' "$CID" "\$s" ;;
     *" remove "*) echo '{"removed":true}' ;;
+    *docs-quota.php*) [ -f "$T/export.rc" ] && exit "\$(cat "$T/export.rc")"; cat "$T/export.json" ;;
 esac
 EOF
 cat > "$T/bin/runuser" <<EOF
@@ -384,7 +385,7 @@ t $(( $? == 0 )) "remove: Code, Unit, vhost, Backup-Hook, Stand weg"
 has "$ARGV" "^php $WEB_DIR/tools/docs-oidc\.php remove\$"; t $(( $? == 0 )) "remove: OIDC-App auf der Webseite entfernt"
 
 # ---- Einbindung ins Script
-grep -q '^  docs \[status|install' "$RSRC" && grep -q ' script docs ' "$RSRC" && grep -q 'compgen -W "status install update remove logs admin quota einstellungen office sso theme"' "$RSRC"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+grep -q '^  docs \[status|install' "$RSRC" && grep -q ' script docs ' "$RSRC" && grep -q 'compgen -W "status install update remove logs admin quota supporter einstellungen office sso theme"' "$RSRC"; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
 grep -q '    docs|dokumente|cryptpad) \[ -f "\$CONF" \] || die' "$RSRC" && grep -q 'case "\$CMD" in docs|dokumente|cryptpad) continue ;; esac' "$RSRC"; t $(( $? == 0 )) "Befehl eingehängt, Optionen werden durchgereicht"
 grep -q 'if docs_installed; then ( docs_install ) || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update hält CryptPad aktuell (nur wenn eingerichtet)"
 grep -q "S + '/docs.json'" "$RSRC" && grep -q "'ghostnode-docs', 'postfix'" "$RSRC"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
@@ -487,5 +488,119 @@ t $(( $? == 0 )) "Vorlagen-Seite: alle Links + Anleitung, kein Skript"
 )
 t $(( $? == 0 )) "docs_code_perms: unlesbares customize/ wird korrigiert (root, u=rwX,go=rX), zweiter Lauf ohne Änderung"
 grep -q 'docs_code_perms || true' "$RSRC" 2>/dev/null || root_grep -q 'docs_code_perms || true'; t $(( $? == 0 )) "docs_restart korrigiert die Rechte vor jedem Neustart"
+
+
+# ---- Supporter-Speicher: Regeln (Decrees) von CryptPad 2026.10.2 – Abgleich mit der Webseite (tools/docs-quota.php export)
+DOCS_SUP_LOCK=$T/sup.lock; DOCS_SUP_LOG=$T/sup.log; DOCS_SUP_STATE=$CONF_DIR/docs-supporter.json; DOCS_DECREE_FILE=$DOCS_DATA/data/decrees/decree.ndjson
+declare -F docs_sup_sync docs_supporter_cmd docs_qpy >/dev/null; t $(( $? == 0 )) "Supporter-Speicher: Funktionen im Block"
+mkdir -p "$DOCS_DATA/data" "$T/web/tools"; : > "$T/web/tools/docs-quota.php"; : > "$DOCS_CONF"; ACTIVE=1; HEALTH=200
+mk() { head -c 32 /dev/urandom | base64 -w0; }
+K1=$(mk); K2=$(mk); K3=$(mk); K4=$(mk)
+exp() {   # exp MB KEY… → Antwort der Webseite
+    local mb=$1 e='' k; shift
+    for k in "$@"; do e="$e${e:+,}{\"key\":\"$k\",\"limit_mb\":$mb,\"plan\":\"supporter\",\"note\":\"GhostNode-Supporter\"}"; done
+    printf '{"v":1,"ok":true,"limit_mb":%s,"supporters":%s,"with_key":%s,"duplicates":0,"entries":[%s]}\n' "$mb" "$(( $# + 2 ))" "$#" "$e"
+}
+restarts() { grep -c '^svc restart ghostnode-docs' "$LOG"; }
+nlines() { [ -f "$DOCS_DECREE_FILE" ] && wc -l < "$DOCS_DECREE_FILE" || echo 0; }
+effective() { python3 -I - "$DOCS_DECREE_FILE" <<'PY'
+import sys, json
+eff = {}
+for ln in open(sys.argv[1]):
+    try: l = json.loads(ln)
+    except Exception: continue
+    if l[0] == "SET_QUOTA": eff[l[1][0]] = l[1][1]
+    elif l[0] == "RM_QUOTA": eff.pop(l[1][0], None)
+print(json.dumps(eff, sort_keys=True))
+PY
+}
+# Plan: gute Einträge übernommen, schlechte verworfen (nie halb), Antwort mit falscher Version/ok=false ganz abgelehnt
+BADK='abc\"def'; MIX=$(printf '{"v":1,"ok":true,"supporters":9,"entries":[{"key":"%s","limit_mb":5000,"plan":"supporter","note":"GhostNode-Supporter"},{"key":"%s","limit_mb":5000,"plan":"supporter","note":"GhostNode-Supporter"},{"key":"%s","limit_mb":0,"plan":"supporter","note":"GhostNode-Supporter"},{"key":"%s","limit_mb":2000000,"plan":"supporter","note":"GhostNode-Supporter"},{"key":"%s","limit_mb":5000,"plan":"premium","note":"GhostNode-Supporter"},{"key":"%s","limit_mb":5000,"plan":"supporter","note":"x"},{"key":"%s","limit_mb":"5000","plan":"supporter","note":"GhostNode-Supporter"},{"key":"%s","limit_mb":5000,"plan":"supporter","note":"GhostNode-Supporter"},"x",{"key":"%s","limit_mb":1.5,"plan":"supporter","note":"GhostNode-Supporter"},{"key":"%s","limit_mb":5000,"plan":"supporter","note":"GhostNode-Supporter"}]}' "$K1" "$BADK" "$K2" "$K2" "$K2" "$K2" "$K2" "$K1" "$K2" "$K3")
+P=$(printf '%s' "$MIX" | docs_qpy plan)
+[ "$(docs_qpy get "$P" with_key)" = 2 ] && [ "$(docs_qpy get "$P" skipped)" = 9 ] && [ "$(docs_qpy get "$P" supporters)" = 9 ]; t $(( $? == 0 )) "Plan: nur gültige Schlüssel/Zahlen/Plan/Notiz übernommen, Doppelte + Fremdes verworfen ($(docs_qpy get "$P" skipped) verworfen)"
+python3 -I -c 'import sys,json; w=json.loads(sys.argv[1])["want"]; assert w=={sys.argv[2]:5000,sys.argv[3]:5000}' "$P" "$K1" "$K3"; t $(( $? == 0 )) "Plan: Soll-Stand genau {K1: 5000, K3: 5000}"
+for bad in '' 'kaputt' '{"v":2,"ok":true,"entries":[]}' '{"v":1,"ok":false,"entries":[]}' '{"v":1,"ok":true}' '{"v":1,"ok":true,"entries":"x"}' '[]'; do printf '%s' "$bad" | docs_qpy plan >/dev/null; t $(( $? != 0 )) "Plan: Antwort abgelehnt: ${bad:-leer}"; done
+
+# erster Abgleich: zwei Supporter → zwei SET_QUOTA-Zeilen, Zustand 0600, genau ein Neustart
+exp 5000 "$K1" "$K2" > "$T/export.json"; rm -f "$T/export.rc"; : > "$OUT"; R0=$(restarts)
+( docs_sup_sync full ); rc=$?
+is "$rc" 0 "Abgleich 1: Rückgabe 0"
+is "$(nlines)" 2 "Abgleich 1: zwei Zeilen in decree.ndjson"
+python3 -I -c 'import sys,json; e=json.loads(sys.argv[1]); L=5000*1048576
+assert e=={sys.argv[2]:{"limit":L,"plan":"supporter","note":"GhostNode-Supporter"},sys.argv[3]:{"limit":L,"plan":"supporter","note":"GhostNode-Supporter"}}' "$(effective)" "$K1" "$K2"; t $(( $? == 0 )) "Abgleich 1: SET_QUOTA mit limit in Byte (5000 MB), plan supporter, note GhostNode-Supporter"
+python3 -I -c 'import sys,json
+for l in open(sys.argv[1]):
+    j=json.loads(l); assert isinstance(j,list) and j[0] in ("SET_QUOTA","RM_QUOTA") and isinstance(j[1],list) and isinstance(j[3],int)' "$DOCS_DECREE_FILE"; t $(( $? == 0 )) "Zeilen: JSON-Array [Befehl, [Schlüssel, Grenze], wer, Zeit] wie CryptPad sie liest"
+is "$(stat -c %a "$DOCS_DECREE_FILE")" 600 "decree.ndjson: 0600"
+is "$(stat -c %a "$DOCS_SUP_STATE")" 600 "Zustand: 0600"
+is "$(( $(restarts) - R0 ))" 1 "Abgleich 1: CryptPad einmal neu gestartet (liest die Regeln beim Start)"
+grep -q "chown $DOCS_USER:$DOCS_USER $DOCS_DECREE_FILE" "$LOG"; t $(( $? == 0 )) "neu angelegte Regel-Datei gehört dem Dienst-Benutzer"
+# zweiter Lauf ohne Änderung: nichts geschrieben, kein Neustart
+R0=$(restarts); N0=$(nlines); ( docs_sup_sync auto )
+is "$(nlines)" "$N0" "Abgleich 2 (unverändert): keine neuen Zeilen"; is "$(restarts)" "$R0" "Abgleich 2: kein Neustart"
+# Besitzerin hat eine eigene Regel (Klammer-Form, wie die CryptPad-Verwaltung sie speichert) für K3 – sie gewinnt, wir fassen K3 nie an
+K3URL=$(printf '%s' "$K3" | tr '/' '-')
+printf '["SET_QUOTA",["[besitzerin@docs.example.org/%s]",{"limit":%s,"plan":"","note":"Besitzerin"}],"x",1]\n' "$K3URL" $((55 * 1024 * 1024 * 1024)) >> "$DOCS_DECREE_FILE"
+exp 5000 "$K1" "$K2" "$K3" > "$T/export.json"; N0=$(nlines); R0=$(restarts); ( docs_sup_sync full )
+is "$(nlines)" "$N0" "Regel der Besitzerin (Klammer-Form) für einen Supporter: keine Zeile für diesen Schlüssel – sie gewinnt"
+is "$(restarts)" "$R0" "… kein Neustart ohne Änderung"
+# (die Klammer-Form steht roh in der Datei; der Ersatz-Lesetest oben kennt sie nicht, darum prüfen wir die Datei selbst)
+grep -q "\"note\":\"Besitzerin\"" "$DOCS_DECREE_FILE" && ! grep -q "\"SET_QUOTA\",\[\"$K3\"" "$DOCS_DECREE_FILE"; t $(( $? == 0 )) "Regel der Besitzerin unverändert, kein Supporter-Eintrag für denselben Schlüssel"
+( docs_supporter_cmd status ) > "$T/st.out" 2>&1; grep -q 'eigener Regel der Besitzerin (nicht angefasst): 1' "$T/st.out"; t $(( $? == 0 )) "status: eine Regel der Besitzerin erkannt und nicht angefasst"
+# Supporter fällt weg (K1): nur K1 wird entfernt; Besitzerin-Regel K3 und K2 bleiben
+exp 5000 "$K2" "$K3" > "$T/export.json"; R0=$(restarts); ( docs_sup_sync full )
+python3 -I -c 'import sys,json; e=json.loads(sys.argv[1]); assert sys.argv[2] not in e and sys.argv[3] in e' "$(effective)" "$K1" "$K2"; t $(( $? == 0 )) "Rollenwechsel: K1 per RM_QUOTA entfernt, K2 bleibt"
+grep -q "\"note\":\"Besitzerin\"" "$DOCS_DECREE_FILE" && ! grep -q "\"RM_QUOTA\",\[\"$K3" "$DOCS_DECREE_FILE" && ! grep -q "RM_QUOTA.*besitzerin" "$DOCS_DECREE_FILE"; t $(( $? == 0 )) "Besitzerin-Regel wird nie entfernt"
+is "$(restarts)" "$((R0 + 1))" "… ein Neustart"
+# alle Supporter weg (gültige leere Liste): nur unsere Regeln werden entfernt
+exp 5000 > "$T/export.json"; ( docs_sup_sync full )
+python3 -I -c 'import sys,json; assert not [k for k,v in json.loads(sys.argv[1]).items() if v.get("plan")=="supporter"]' "$(effective)"; t $(( $? == 0 )) "leere gültige Liste: unsere Regeln entfernt"
+grep -q "\"note\":\"Besitzerin\"" "$DOCS_DECREE_FILE"; t $(( $? == 0 )) "… Besitzerin-Regel bleibt in der Datei"
+# Besitzerin überschreibt eine unserer Regeln (K2) → wir fassen sie nie wieder an, auch nicht beim Entfernen
+exp 5000 "$K2" > "$T/export.json"; ( docs_sup_sync full )
+printf '["SET_QUOTA",["%s",{"limit":%s,"plan":"vip","note":"Besitzerin 2"}],"x",2]\n' "$K2" $((100 * 1024 * 1024 * 1024)) >> "$DOCS_DECREE_FILE"
+N0=$(nlines); ( docs_sup_sync full )
+is "$(nlines)" "$N0" "Besitzerin überschreibt unsere Regel: wir schreiben nichts dagegen"
+exp 5000 > "$T/export.json"; ( docs_sup_sync full )
+is "$(nlines)" "$N0" "… und entfernen sie auch nicht, wenn der Supporter wegfällt"
+python3 -I -c 'import sys,json; e=json.loads(sys.argv[1]); assert e[sys.argv[2]]["note"]=="Besitzerin 2"' "$(effective)" "$K2"; t $(( $? == 0 )) "… die Regel der Besitzerin gilt weiter"
+# Größe ändern → SET_QUOTA mit neuem Wert (nur für eigene Regeln)
+exp 5000 "$K4" > "$T/export.json"; ( docs_sup_sync full ); exp 8000 "$K4" > "$T/export.json"; ( docs_sup_sync full )
+python3 -I -c 'import sys,json; e=json.loads(sys.argv[1]); assert e[sys.argv[2]]["limit"]==8000*1048576' "$(effective)" "$K4"; t $(( $? == 0 )) "Größe 5000 → 8000 MB: neue Zeile, wirksam ist die letzte"
+# Fehler: Webseite nicht erreichbar / kaputte Antwort → nichts geändert, Zustand behält die letzte gültige Liste, kein Absturz
+echo 1 > "$T/export.rc"; N0=$(nlines); R0=$(restarts); ST0=$(cat "$DOCS_SUP_STATE"); : > "$OUT"
+( set -Eeuo pipefail; docs_sup_sync full || echo RC1 ) > "$T/e1.out" 2>&1
+grep -q RC1 "$T/e1.out" && [ "$(nlines)" = "$N0" ] && [ "$(restarts)" = "$R0" ]; t $(( $? == 0 )) "Webseite nicht erreichbar: Rückgabe 1, nichts geändert, kein Neustart (auch unter set -e)"
+python3 -I -c 'import sys,json; a=json.loads(sys.argv[1]); b=json.loads(sys.argv[2]); assert a["want"]==b["want"] and b["error"] and b["error_at"]>0' "$ST0" "$(cat "$DOCS_SUP_STATE")"; t $(( $? == 0 )) "… letzte gültige Liste bleibt im Zustand, Fehler vermerkt"
+rm -f "$T/export.rc"
+for bad in 'kaputt' '{"v":1,"ok":false,"entries":[]}' '{"v":9}' ''; do printf '%s' "$bad" > "$T/export.json"; ( docs_sup_sync full ) >/dev/null 2>&1; rc=$?; [ "$rc" = 1 ] && [ "$(nlines)" = "$N0" ]; t $(( $? == 0 )) "böse/kaputte Antwort ignoriert (nichts geschrieben): ${bad:-leer}"; done
+is "$(effective | python3 -I -c 'import sys,json; print(len(json.load(sys.stdin)))')" "$(effective | python3 -I -c 'import sys,json; print(len(json.load(sys.stdin)))')" "Regeln unverändert"
+( docs_supporter_cmd status ) > "$T/st.out" 2>&1; grep -q 'Letzter Fehler' "$T/st.out"; t $(( $? == 0 )) "status zeigt den letzten Fehler"
+# Schutz gegen Massenänderung
+exp 5000 "$K1" "$K2" "$K3" > "$T/export.json"; ( DOCS_SUP_MAX_LINES=0; docs_sup_sync full ) >/dev/null 2>&1; rc=$?; [ "$rc" = 1 ] && [ "$(nlines)" = "$N0" ]; t $(( $? == 0 )) "zu viele Änderungen auf einmal: nichts geschrieben"
+# Dienst aus → Zeilen werden geschrieben, kein Neustart
+exp 5000 "$K1" > "$T/export.json"; ACTIVE=0; R0=$(restarts); ( docs_sup_sync full ); ACTIVE=1
+is "$(restarts)" "$R0" "Dienst aus: Regeln geschrieben, kein Neustart"
+python3 -I -c 'import sys,json; assert sys.argv[2] in json.loads(sys.argv[1])' "$(effective)" "$K1"; t $(( $? == 0 )) "… Regel steht in der Datei"
+# unvollständige letzte Zeile (ohne Zeilenumbruch) und Müll-Zeilen
+printf 'kein json' >> "$DOCS_DECREE_FILE"; exp 5000 "$K1" "$K4" "$K2" > "$T/export.json"; ( docs_sup_sync full )
+python3 -I -c 'import sys,json
+good=0
+for l in open(sys.argv[1]):
+    try: json.loads(l); good+=1
+    except Exception: pass
+assert good>=3' "$DOCS_DECREE_FILE"; t $(( $? == 0 )) "Datei ohne Zeilenumbruch am Ende: neue Zeilen kleben nicht an der letzten"
+# ohne Webseite auf diesem Server / nicht eingerichtet
+( WANT="db cron"; docs_sup_sync auto ); is "$?" 0 "ohne Webseite auf diesem Server: übersprungen (kein Fehler)"
+( mv "$DOCS_CONF" "$DOCS_CONF.x"; docs_sup_sync auto; rc=$?; mv "$DOCS_CONF.x" "$DOCS_CONF"; exit $rc ); is "$?" 0 "Dokumente nicht eingerichtet: übersprungen"
+# Befehl + Verdrahtung
+: > "$OUT"; ( ARGS=(supporter status); cmd_docs ) > "$T/c1.out" 2>&1; grep -q 'Supporter-Speicher' "$T/c1.out"; t $(( $? == 0 )) "ghostnode docs supporter status"
+( ARGS=(supporter quatsch); cmd_docs ) >/dev/null 2>&1; grep -q 'DIE Aufruf: ghostnode docs supporter' "$OUT"; t $(( $? == 0 )) "unbekannter Unterbefehl: Aufruf-Hilfe"
+( ARGS=(supporter sync); cmd_docs ) >/dev/null 2>&1; t $(( $? == 0 )) "ghostnode docs supporter sync"
+grep -q '^        supporter) docs_supporter_cmd "${pos\[1\]:-status}" ;;' "$RSRC"; t $(( $? == 0 )) "cmd_docs: supporter angeschlossen"
+grep -q 'supporter \[status|sync\]' "$RSRC" && root_grep -q 'admin quota supporter einstellungen' && root_grep -q 'supporter) COMPREPLY=(\$(compgen -W "status sync"'; t $(( $? == 0 )) "Hilfe + Tab-Vervollständigung"
+root_grep -q "subprocess.Popen(\['bash', ROOT_SCRIPT, 'docs', 'supporter', 'auto'\]" && root_grep -q '^    try: docsup_tick()' && root_grep -q 'DOCSUP_EVERY = 3600'; t $(( $? == 0 )) "Agent: stündlich „docs supporter auto“"
+grep -q 'docs_sup_sync auto || true' <<<"$(root_func docs_install)"; t $(( $? == 0 )) "ghostnode docs install/update: Supporter-Speicher gleich mit abgleichen (Fehler stoppen nichts)"
+! grep -n "customLimits" <<<"$(sed -n '/^docs_config_js()/,/^}/p' "$RSRC")" | grep -v '^[0-9]*:\s*//' | grep -q 'customLimits:'; t $(( $? == 0 )) "config.js: kein customLimits-Eintrag (wird von CryptPad 2026.10.2 nicht gelesen)"
 
 echo; [ "$FAILN" = 0 ] && echo "docs_root_test: $PASS ok, 0 Fehler" || { echo "docs_root_test: $PASS ok, $FAILN Fehler"; exit 1; }

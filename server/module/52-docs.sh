@@ -578,6 +578,7 @@ docs_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
     [ "$rc" = 0 ] && [ -d "$DOCS_DIR.alt" ] && docs_health && rm -rf "$DOCS_DIR.alt"
     docs_backup_hook
     docs_state
+    docs_sup_sync auto || true   # Supporter-Speicher gleich mit abgleichen (Fehler stoppen die Einrichtung nie)
     if [ "$fresh" = 1 ]; then
         echo
         echo "  ${c_b}Dokumente:${c_0} https://$DOCS_HOST   (Sandbox https://$DOCS_SANDBOX)"
@@ -597,6 +598,7 @@ docs_status() {
     echo "  Office:      $([ "$DOCS_OFFICE" = 1 ] && echo an || echo 'aus (ghostnode docs office an)') · Speicher je Konto: $DOCS_QUOTA_MB MB · größte Datei: $DOCS_UPLOAD_MB MB"
     echo "  Vorgaben:    Apps ausgeblendet: ${DOCS_APPS_OFF:-keine} · Sprache: Browser-Sprache (Englisch, wenn Deutsch fehlt – CryptPad hat dafür keine Instanz-Vorgabe) · ändern: ghostnode docs einstellungen"
     echo "  Vorlagen:    https://$DOCS_HOST/customize/vorlagen/index.html $([ \"$DOCS_THEME\" = 1 ] && echo '(mit dem Look)' || echo '(nur mit Look an)')"
+    echo "  Supporter:   mehr Speicher für Supporter mit eingetragenem CryptPad-Schlüssel, stündlich abgeglichen (ghostnode docs supporter status)"
     echo "  Admins:      $(docs_admin_list | wc -l | tr -d ' ') (ghostnode docs admin liste)"
     echo "  Look:        GhostNode $([ "$DOCS_THEME" = 1 ] && echo an || echo 'aus (ghostnode docs theme an)') (dunkel + hell, Standard dunkel)"
     echo "  Daten:       $DOCS_DATA ($(du -sh "$DOCS_DATA" 2>/dev/null | cut -f1 || echo ?)) – im täglichen Backup"
@@ -726,6 +728,186 @@ docs_sso_cmd() {   # ghostnode docs sso nur|offen|status
     docs_state
     ok "Anmeldung: $([ "$DOCS_SSO_ENFORCED" = 1 ] && echo 'neue Konten nur über GhostNode' || echo 'auch eigene CryptPad-Konten erlaubt')"
 }
+# ---- Supporter-Speicher (Rolle „Supporter“ auf der Webseite → mehr Speicher in CryptPad) – ghostnode docs supporter [status|sync|auto]
+# Wie es in CryptPad ankommt (cryptpad-server 1.0.8 = CryptPad 2026.10.2, build/core.js gelesen, nichts übernommen): Einzelregeln je Konto sind
+# „Decrees“ in $DOCS_DATA/data/decrees/decree.ndjson (eine JSON-Zeile je Befehl: ["SET_QUOTA",[<Schlüssel>,{limit,plan,note}],<wer>,<Zeit>] bzw.
+# ["RM_QUOTA",[<Schlüssel>],…]), die CryptPad beim Start der Reihe nach einliest – die letzte Zeile je Schlüssel gilt. Die Besitzerin setzt ihre Regeln
+# in der CryptPad-Verwaltung (Admin-Seite → Speicher) – dort entstehen genau solche Zeilen. Der Eintrag „customLimits“ der config.js wird von dieser
+# Version NICHT mehr gelesen (Env.customLimits startet leer und füllt sich nur aus Decrees) – darum schreiben wir Decrees, keine config.js-Zeilen.
+# Vorrang: Einzelregeln der Besitzerin gewinnen immer. Wir erkennen UNSERE Regeln an plan="supporter" + note="GhostNode-Supporter"; hat ein Schlüssel
+# eine andere (fremde) wirksame Regel, schreiben wir nichts für ihn und entfernen nie etwas Fremdes. Entfällt ein Supporter, setzen wir nur dann
+# RM_QUOTA, wenn die wirksame Regel noch unsere ist. Änderungen werden nur angehängt (nie umgeschrieben); CryptPad liest sie beim nächsten Start,
+# darum wird der Dienst nur bei einer Änderung neu gestartet. Der Soll-Stand kommt von der Webseite (tools/docs-quota.php export).
+DOCS_DECREE_FILE=${DOCS_DECREE_FILE:-$DOCS_DATA/data/decrees/decree.ndjson}
+DOCS_SUP_STATE=${DOCS_SUP_STATE:-$CONF_DIR/docs-supporter.json}   # 0600 root: letzte gültige Liste + Zähler + letzter Fehler
+DOCS_SUP_LOCK=${DOCS_SUP_LOCK:-/run/ghostnode-docs-supporter.lock}
+DOCS_SUP_LOG=${DOCS_SUP_LOG:-/var/log/ghostnode-docs-supporter.log}
+DOCS_SUP_MAX_IN=${DOCS_SUP_MAX_IN:-4000000}                       # Obergrenze für die Antwort der Webseite (Zeichen)
+DOCS_SUP_MAX_LINES=${DOCS_SUP_MAX_LINES:-20000}                   # mehr Änderungen auf einmal sind verdächtig → nichts schreiben
+# Python-Helfer (streng: was nicht passt, wird verworfen – nie halb übernommen; ohne einfache Anführungszeichen, steht in '…').
+#   plan             stdin = Antwort der Webseite → {"want": {Schlüssel: MB}, "supporters": N, "with_key": N, "skipped": N}
+#   diff DECR WANT NOW  Decree-Datei einlesen (wie CryptPad) → {"lines": [...], "set": N, "update": N, "rm": N, "keep": N, "foreign": [Schlüssel]}
+#   state PLAN DIFF NOW | err STATE MSG NOW | show STATE | get JSON KEY
+DOCS_QPY='import sys, json, re
+PLAN = "supporter"; NOTE = "GhostNode-Supporter"; MAXMB = 1000000
+KEYRE = re.compile(r"^[A-Za-z0-9+/]{43}=$")
+def load(s):
+    d = json.loads(s); assert isinstance(d, dict); return d
+def out(d): print(json.dumps(d, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
+def isint(x): return type(x) is int
+def keyok(k):
+    import base64
+    if not (isinstance(k, str) and KEYRE.match(k)): return False
+    try: return base64.b64encode(base64.b64decode(k, validate=True)).decode() == k and len(base64.b64decode(k)) == 32
+    except Exception: return False
+def canon(x):
+    if not isinstance(x, str): return None
+    if len(x) == 44: return x.replace("-", "/")
+    if not re.match(r"^\[.*?@.*\]$", x, re.S): return None
+    t = x[1:-1]; m = re.search(r"/([a-zA-Z0-9+-]{43}=)$", t)
+    if not m: return None
+    t = t[:m.start()]
+    if t.rfind("@") < 1: return None
+    return m.group(1).replace("-", "/")
+def validlimit(o):
+    if not isinstance(o, dict): return False
+    if type(o.get("limit")) not in (int, float) or not isinstance(o.get("plan"), str) or not isinstance(o.get("note"), str): return False
+    if "users" in o and not isinstance(o["users"], list): return False
+    return all(k in ("limit", "plan", "note", "users", "origin") for k in o)
+def ours(o): return o.get("plan") == PLAN and o.get("note") == NOTE
+cmd = sys.argv[1]; a = [open(x[1:], encoding="utf-8").read() if x.startswith("@") else x for x in sys.argv[2:]]
+if cmd == "plan":
+    d = load(sys.stdin.read())
+    assert d.get("v") == 1 and d.get("ok") is True and isinstance(d.get("entries"), list) and len(d["entries"]) <= 200000
+    want = {}; skipped = 0
+    for e in d["entries"]:
+        if not isinstance(e, dict): skipped += 1; continue
+        k = e.get("key"); mb = e.get("limit_mb")
+        if not keyok(k) or not isint(mb) or not (1 <= mb <= MAXMB) or e.get("plan") != PLAN or e.get("note") != NOTE or k in want: skipped += 1; continue
+        want[k] = mb
+    sup = d.get("supporters"); wk = d.get("with_key")
+    out({"want": want, "supporters": sup if isint(sup) and 0 <= sup <= 10000000 else len(want), "with_key": len(want), "skipped": skipped})
+elif cmd == "diff":
+    want = load(a[1])["want"]; now = int(a[2]); eff = {}
+    try: raw = open(a[0], encoding="utf-8").read().split("\n")
+    except FileNotFoundError: raw = []
+    for ln in raw:
+        if not ln.strip(): continue
+        try: line = json.loads(ln)
+        except Exception: continue
+        if not isinstance(line, list) or len(line) < 2 or not isinstance(line[1], list): continue
+        if line[0] == "SET_QUOTA" and len(line[1]) == 2:
+            k = canon(line[1][0])
+            if k and validlimit(line[1][1]): eff[k] = line[1][1]
+        elif line[0] == "RM_QUOTA" and len(line[1]) == 1:
+            k = canon(line[1][0])
+            if k: eff.pop(k, None)
+    lines = []; n = {"set": 0, "update": 0, "rm": 0, "keep": 0}; foreign = []
+    for k in sorted(want):
+        b = want[k] * 1048576; cur = eff.get(k)
+        if cur is None: lines.append(json.dumps(["SET_QUOTA", [k, {"limit": b, "plan": PLAN, "note": NOTE}], "ghostnode-root", now], separators=(",", ":"))); n["set"] += 1
+        elif ours(cur):
+            if cur["limit"] == b: n["keep"] += 1
+            else: lines.append(json.dumps(["SET_QUOTA", [k, {"limit": b, "plan": PLAN, "note": NOTE}], "ghostnode-root", now], separators=(",", ":"))); n["update"] += 1
+        else: foreign.append(k)
+    for k in sorted(eff):
+        if ours(eff[k]) and k not in want: lines.append(json.dumps(["RM_QUOTA", [k], "ghostnode-root", now], separators=(",", ":"))); n["rm"] += 1
+    n["lines"] = lines; n["foreign"] = foreign; out(n)
+elif cmd == "state":
+    p = load(a[0]); d = load(a[1])
+    out({"at": int(a[2]), "want": p["want"], "supporters": p["supporters"], "with_key": p["with_key"], "skipped": p["skipped"], "set": d["set"] + d["update"], "rm": d["rm"], "keep": d["keep"], "foreign": len(d["foreign"]), "error": ""})
+elif cmd == "err":
+    try: s = load(a[0])
+    except Exception: s = {}
+    s["error"] = a[1][:200]; s["error_at"] = int(a[2]); out(s)
+elif cmd == "show":
+    s = load(a[0]); print(json.dumps(s, sort_keys=True))
+elif cmd == "get":
+    v = load(a[0]).get(a[1], "")
+    print(json.dumps(v) if isinstance(v, (dict, list)) else v)
+else: sys.exit(2)'
+docs_qpy() { python3 -I -c "$DOCS_QPY" "$@" 2>/dev/null; }
+docs_sup_log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$DOCS_SUP_LOG" 2>/dev/null || true; }
+docs_sup_web_ok() { want web && [ -f "${WEB_DIR:-/nonexistent}/tools/docs-quota.php" ]; }
+docs_sup_state_put() { ( umask 077; printf '%s\n' "$1" > "$DOCS_SUP_STATE.tmp" ); chmod 600 "$DOCS_SUP_STATE.tmp"; chown root:root "$DOCS_SUP_STATE.tmp" 2>/dev/null || true; mv -f "$DOCS_SUP_STATE.tmp" "$DOCS_SUP_STATE"; }
+docs_sup_fail() {   # docs_sup_fail MELDUNG [auto] → Fehler merken (letzte gültige Liste bleibt im Zustand), 1
+    local cur='{}'; [ -s "$DOCS_SUP_STATE" ] && cur=$(cat "$DOCS_SUP_STATE")
+    docs_qpy err "$cur" "$1" "$(date +%s)" > "$DOCS_SUP_STATE.neu" && [ -s "$DOCS_SUP_STATE.neu" ] && docs_sup_state_put "$(cat "$DOCS_SUP_STATE.neu")"
+    rm -f "$DOCS_SUP_STATE.neu"
+    docs_sup_log "FEHLER $1"
+    [ "${2:-}" = auto ] || warn "Supporter-Speicher: $1 – nichts geändert."
+    return 1
+}
+docs_sup_sync() {   # docs_sup_sync [auto|full] → 0 abgeglichen/nichts zu tun, 1 Fehler (CryptPad unverändert, letzte gültige Liste bleibt)
+    local mode=${1:-full} tmp exp now nl added=0 ch=0 f stopped=0
+    docs_installed || return 0
+    docs_load
+    if ! docs_sup_web_ok; then [ "$mode" = auto ] || warn "Supporter-Speicher: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
+    exec 5>"$DOCS_SUP_LOCK" 2>/dev/null || exec 5>"$CONF_DIR/.docs-supporter.lock"
+    flock -n 5 || { [ "$mode" = auto ] || ok "Abgleich des Supporter-Speichers läuft schon."; return 0; }
+    tmp=$(mktemp -d) || return 1; chmod 700 "$tmp"
+    exp=$( (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/docs-quota.php" export) 2>/dev/null ) || { rm -rf "$tmp"; docs_sup_fail "Webseite nicht erreichbar" "$mode"; return 1; }
+    if [ "${#exp}" -gt "$DOCS_SUP_MAX_IN" ]; then rm -rf "$tmp"; docs_sup_fail "Antwort der Webseite zu groß" "$mode"; return 1; fi
+    if ! printf '%s' "$exp" | docs_qpy plan > "$tmp/plan" || [ ! -s "$tmp/plan" ]; then rm -rf "$tmp"; docs_sup_fail "Antwort der Webseite ungültig" "$mode"; return 1; fi
+    now=$(date +%s)
+    if ! docs_qpy diff "$DOCS_DECREE_FILE" "@$tmp/plan" "${now}000" > "$tmp/diff" || [ ! -s "$tmp/diff" ]; then rm -rf "$tmp"; docs_sup_fail "Regeln von CryptPad nicht lesbar" "$mode"; return 1; fi
+    docs_qpy get "@$tmp/diff" lines > "$tmp/lines" || { rm -rf "$tmp"; docs_sup_fail "Regeln von CryptPad nicht lesbar" "$mode"; return 1; }
+    nl=$(python3 -I -c 'import sys, json; print(len(json.load(open(sys.argv[1]))))' "$tmp/lines" 2>/dev/null) || nl=-1
+    if ! [[ "$nl" =~ ^[0-9]+$ ]] || [ "$nl" -gt "$DOCS_SUP_MAX_LINES" ]; then rm -rf "$tmp"; docs_sup_fail "zu viele Änderungen auf einmal ($nl) – nichts geschrieben" "$mode"; return 1; fi
+    if [ "$nl" -gt 0 ] && is_active "$DOCS_UNIT"; then
+        # Nie schreiben, während CryptPad selbst Regeln anhängen kann (Admin-Seite): Dienst kurz stoppen, Stand NEU lesen, dann schreiben
+        svc stop "$DOCS_UNIT" 2>/dev/null || true; stopped=1
+        if ! docs_qpy diff "$DOCS_DECREE_FILE" "@$tmp/plan" "${now}000" > "$tmp/diff" || [ ! -s "$tmp/diff" ] \
+           || ! docs_qpy get "@$tmp/diff" lines > "$tmp/lines"; then
+            docs_restart; rm -rf "$tmp"; docs_sup_fail "Regeln von CryptPad nicht lesbar" "$mode"; return 1; fi
+        nl=$(python3 -I -c 'import sys, json; print(len(json.load(open(sys.argv[1]))))' "$tmp/lines" 2>/dev/null) || nl=-1
+        if ! [[ "$nl" =~ ^[0-9]+$ ]] || [ "$nl" -gt "$DOCS_SUP_MAX_LINES" ]; then docs_restart; rm -rf "$tmp"; docs_sup_fail "zu viele Änderungen auf einmal ($nl) – nichts geschrieben" "$mode"; return 1; fi
+    fi
+    if [ "$nl" -gt 0 ]; then
+        python3 -I -c 'import sys, json
+for l in json.load(open(sys.argv[1])): print(l)' "$tmp/lines" > "$tmp/append" 2>/dev/null || { rm -rf "$tmp"; docs_sup_fail "Regeln nicht schreibbar" "$mode"; return 1; }
+        if [ ! -d "$(dirname "$DOCS_DECREE_FILE")" ]; then install -d -m 0700 -o "$DOCS_USER" -g "$DOCS_USER" "$(dirname "$DOCS_DECREE_FILE")" || { rm -rf "$tmp"; docs_sup_fail "Ordner für CryptPad-Regeln fehlt" "$mode"; return 1; }; fi
+        if [ ! -f "$DOCS_DECREE_FILE" ]; then ( umask 077; : > "$DOCS_DECREE_FILE" ); chmod 600 "$DOCS_DECREE_FILE"; chown "$DOCS_USER:$DOCS_USER" "$DOCS_DECREE_FILE" 2>/dev/null || true; fi
+        # eine Zeile endet immer mit Zeilenumbruch (sonst klebt unsere erste Zeile an eine unvollständige letzte)
+        if [ -s "$DOCS_DECREE_FILE" ] && [ -n "$(tail -c 1 "$DOCS_DECREE_FILE" 2>/dev/null)" ]; then printf '\n' >> "$DOCS_DECREE_FILE"; fi
+        cat "$tmp/append" >> "$DOCS_DECREE_FILE" || { rm -rf "$tmp"; docs_sup_fail "Regeln nicht schreibbar" "$mode"; return 1; }
+        added=$nl; ch=1
+    fi
+    docs_qpy state "@$tmp/plan" "@$tmp/diff" "$now" > "$tmp/state" && [ -s "$tmp/state" ] && docs_sup_state_put "$(cat "$tmp/state")"
+    f=$(docs_qpy get "@$tmp/diff" foreign)
+    docs_sup_log "OK Supporter $(docs_qpy get "@$tmp/plan" with_key)/$(docs_qpy get "@$tmp/plan" supporters) mit Schlüssel · neu $(docs_qpy get "@$tmp/diff" set) · geändert $(docs_qpy get "@$tmp/diff" update) · entfernt $(docs_qpy get "@$tmp/diff" rm) · unverändert $(docs_qpy get "@$tmp/diff" keep) · eigene Regel der Besitzerin (nicht angefasst) $(python3 -I -c 'import sys, json; print(len(json.loads(sys.argv[1])))' "${f:-[]}" 2>/dev/null || echo ?)"
+    if [ "$ch" = 1 ]; then
+        ok "Supporter-Speicher: $added Änderung(en) in die CryptPad-Regeln geschrieben"
+        if [ "${stopped:-0}" = 1 ] || is_active "$DOCS_UNIT"; then docs_restart; else ok "Dienst läuft nicht – CryptPad liest die Regeln beim nächsten Start."; fi
+    elif [ "${stopped:-0}" = 1 ]; then docs_restart   # nach dem Stopp doch nichts zu tun → wieder starten
+    elif [ "$mode" != auto ]; then ok "Supporter-Speicher: nichts zu ändern"; fi
+    rm -rf "$tmp"
+    return 0
+}
+docs_supporter_cmd() {   # ghostnode docs supporter [status|sync|auto]
+    docs_installed || die "Dokumente nicht eingerichtet – zuerst: ghostnode docs install"
+    docs_load
+    case "${1:-status}" in
+        sync|abgleich) docs_sup_sync full ;;
+        auto) docs_sup_sync auto ;;
+        status)
+            local st='{}' at err
+            [ -s "$DOCS_SUP_STATE" ] && st=$(cat "$DOCS_SUP_STATE")
+            docs_qpy get "$st" at >/dev/null || st='{}'
+            at=$(docs_qpy get "$st" at); err=$(docs_qpy get "$st" error)
+            echo "Supporter-Speicher (Rolle „Supporter“ auf der Webseite → mehr Speicher in CryptPad) – Größe einstellen: Webseite → Admin → Server → 📝 Dokumente"
+            if [[ "$at" =~ ^[0-9]+$ ]]; then
+                echo "  Letzter Abgleich: $(date -d "@$at" '+%d.%m.%Y %H:%M' 2>/dev/null || echo "$at") · Supporter mit Schlüssel: $(docs_qpy get "$st" with_key) von $(docs_qpy get "$st" supporters) · ungültig verworfen: $(docs_qpy get "$st" skipped)"
+                echo "  Zuletzt geschrieben: $(docs_qpy get "$st" set) neu/geändert, $(docs_qpy get "$st" rm) entfernt · Schlüssel mit eigener Regel der Besitzerin (nicht angefasst): $(docs_qpy get "$st" foreign)"
+            else echo "  Noch kein Abgleich – jetzt: ghostnode docs supporter sync"; fi
+            [ -n "$err" ] && echo "  ⚠ Letzter Fehler: $err (die zuletzt gültige Liste bleibt in CryptPad)"
+            echo "  Regeln: $DOCS_DECREE_FILE (Zeilen mit plan „supporter“ sind unsere; alles andere gehört der CryptPad-Verwaltung und gewinnt immer)"
+            echo "  Standard-Speicher je Konto: $DOCS_QUOTA_MB MB (ändern: ghostnode docs quota MB)"
+            [ -f "$DOCS_SUP_LOG" ] && { echo "  Letzte Einträge ($DOCS_SUP_LOG):"; tail -n 6 "$DOCS_SUP_LOG" | sed 's/^/    /'; }
+            return 0 ;;
+        *) die "Aufruf: ghostnode docs supporter [status|sync]" ;;
+    esac
+}
 docs_remove() {   # Dienst, Code, nginx, OIDC-App weg – Daten, Einstellungen und Schlüssel bleiben (Kopie), vorher ein Backup
     local a brc=0
     docs_installed || die "Die Dokumente sind hier nicht eingerichtet."
@@ -751,7 +933,7 @@ docs_remove() {   # Dienst, Code, nginx, OIDC-App weg – Daten, Einstellungen u
     ok "Entfernt. Behalten: Daten $DOCS_DATA, Einstellungen $DOCS_CFG, Zugang $DOCS_ENV, Admins $DOCS_ADMINS, Zertifikat $DOCS_HOST."
     echo "  Wieder einschalten: ghostnode docs install (nutzt Daten und Einstellungen weiter)."
 }
-cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota …|einstellungen …|office …|sso …|theme …|logs]
+cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota …|supporter …|einstellungen …|office …|sso …|theme …|logs]
     local pos=() a
     for a in "${ARGS[@]}"; do
         case "$a" in
@@ -771,6 +953,7 @@ cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota �
         remove|entfernen) docs_remove ;;
         admin|admins) docs_admin_cmd "${pos[1]:-liste}" "${pos[2]:-}" ;;
         quota|speicher) docs_quota_cmd "${pos[1]:-}" ;;
+        supporter) docs_supporter_cmd "${pos[1]:-status}" ;;
         einstellungen|vorgaben) docs_settings_cmd ;;
         office) docs_office_cmd "${pos[1]:-status}" ;;
         theme|look) docs_theme_cmd "${pos[1]:-status}" ;;
@@ -782,7 +965,7 @@ cmd_docs() {   # ghostnode docs [status|install|update|remove|admin …|quota �
                     | sed -E 's/[A-Za-z0-9+\/_-]{32,}={0,2}/•••/g' || true
             fi
             [ -f "$DOCS_LOG" ] && { echo "── $DOCS_LOG"; tail -n 30 "$DOCS_LOG"; } ;;
-        *) die "Aufruf: ghostnode docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|einstellungen [speicher=MB] [apps-aus=a,b|keine]|office an|aus|sso nur|offen|theme an|aus|status|logs]" ;;
+        *) die "Aufruf: ghostnode docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|admin add|entfernen SCHLÜSSEL|admin liste|quota [MB] [--upload=MB]|supporter [status|sync]|einstellungen [speicher=MB] [apps-aus=a,b|keine]|office an|aus|sso nur|offen|theme an|aus|status|logs]" ;;
     esac
 }
 # <<< gn-docs

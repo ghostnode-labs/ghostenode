@@ -138,13 +138,115 @@ $html = sv_docs_card($st, $admin);
 t(str_contains($html, 'class="panel sv-docs sz-m"') && str_contains($html, 'docs.site.test') && str_contains($html, 'docs-sandbox.site.test') && str_contains($html, '2026.10.2&lt;script&gt;') && !str_contains($html, '<script'), 'Admin-Karte: Adressen, Version maskiert, Größe sz-m');
 t(str_contains($html, '500 MB') && str_contains($html, '● läuft') && str_contains($html, 'nur GhostNode') && str_contains($html, 'Pflicht'), 'Admin-Karte: Speicher, Dienst, Anmeldung, CryptPad-Passwort');
 t(str_contains($html, 'Systemrolle') && str_contains($html, 'docs.access') && str_contains($html, 'href="https://docs.site.test/admin/"'), 'Admin-Karte: wer Zugang hat (Rollen) + Link zur CryptPad-Verwaltung');
-t(!preg_match('/<form|<button|name="action"/i', $html), 'Admin-Karte: nur Anzeige (Änderungen nur über ghostnode docs …)');
+t(substr_count($html, '<form') === 1 && str_contains($html, 'name="action" value="docs_supporter_save"') && !preg_match('/name="action" value="(?!docs_supporter_save)/', $html), 'Admin-Karte: genau ein Formular (Supporter-Speicher), sonst nur Anzeige (Rest über ghostnode docs …)');
 t(sv_docs_card($st, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_docs_card($st, null) === '' && sv_docs_card($st, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');
 t(sv_docs_card(null, $admin) === '' && sv_docs_card(['installed' => false], $admin) === '', 'Admin-Karte: unsichtbar ohne CryptPad');
 $bad = sv_docs_card(['installed' => true, 'url' => 'javascript:alert(1)', 'sandbox' => 'https://x', 'quota_mb' => '5<b>'], $admin);
 t(!str_contains($bad, 'href=') && !str_contains($bad, '5<b>') && !str_contains($bad, '5&lt;b') && str_contains($bad, '>?<'), 'Admin-Karte: fremdes Schema nie als Link, ungültige Werte als „?“');
 $tab = (string)file_get_contents(__DIR__ . '/../../inc/admin/server_tab.php');
 t(str_contains($tab, "require_once __DIR__ . '/docs_card.php'") && str_contains($tab, "sv_docs_card(\$s['docs'] ?? null, current_user())") && str_contains($tab, "'ghostnode-docs' => 'Dokumente (CryptPad)'"), 'Server-Bereich: Karte + Dienst in der Liste');
+
+
+// ---------- Supporter-Speicher: CryptPad-Schlüssel, Export ----------
+$mkkey = function (string $user = 'name') { $raw = random_bytes(32); $k = base64_encode($raw); return [$k, '[' . $user . '@docs.site.test/' . strtr($k, '/', '-') . ']']; };
+[$k1, $in1] = $mkkey();
+t(docs_key_canonical($in1) === $k1 && strlen($k1) === 44 && docs_key_canonical('  ' . $in1 . "\n") === $k1, 'Schlüssel: gültige Form → kanonisch (44 Zeichen, „-“ wird „/“)');
+t(docs_key_canonical('[x@DOCS.Site.Test/' . strtr($k1, '/', '-') . ']') === $k1, 'Schlüssel: Host ohne Rücksicht auf Groß/Klein');
+$bads = ['', 'abc', $k1, '[name@docs.site.test/' . substr($k1, 0, 43) . ']', '[name@docs.site.test/' . substr(strtr($k1, '/', '-'), 0, 42) . '!=]',
+    '[name@evil.test/' . strtr($k1, '/', '-') . ']', '[name@docs-sandbox.site.test/' . strtr($k1, '/', '-') . ']', '[name@docs.site.test.evil.test/' . strtr($k1, '/', '-') . ']',
+    "[na\nme@docs.site.test/" . strtr($k1, '/', '-') . ']', '[]@docs.site.test/' . strtr($k1, '/', '-'), '[name@docs.site.test/' . strtr($k1, '/', '-') . '"]', '[name@docs.site.test/' . str_repeat('A', 43) . '=]' . "'; DROP",
+    '[name@docs.site.test/' . str_repeat('A', 42) . 'B=]', '[a]b@docs.site.test/' . strtr($k1, '/', '-') . ']', str_repeat('[', 500)];
+$allbad = true; foreach ($bads as $b) { if (!throws(fn() => docs_key_canonical($b))) { $allbad = false; echo "   nicht abgelehnt: " . substr($b, 0, 60) . "\n"; } }
+t($allbad, 'Schlüssel: falsche Form, fremder Host, kurz/lang, Steuerzeichen, Anführungszeichen, kein 32-Byte-Schlüssel → abgelehnt (' . count($bads) . ' Fälle)');
+t(throws(fn() => docs_key_canonical($in1, ''), '/nicht eingerichtet/'), 'Schlüssel: ohne eingerichtete Dokumente keine Annahme');
+t(docs_key_valid($k1) && !docs_key_valid($k1 . 'x') && !docs_key_valid(str_repeat('A', 44)) && !docs_key_valid('[x@h/' . $k1 . ']'), 'Schlüssel: Prüfung des kanonischen Werts');
+
+$sup = role_by_slug('supporter');
+t($sup !== null, 'Rolle „Supporter“ (slug supporter) ist vorhanden (' . $engine . ')');
+$addrole = fn(int $uid, int $rid) => $db->prepare('INSERT ' . (db_is_mysql() ? 'IGNORE ' : 'OR IGNORE ') . 'INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$uid, $rid]);
+$delrole = fn(int $uid, int $rid) => $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, $rid]);
+$exp = fn() => docs_supporters_export();
+$expkeys = fn() => array_column($exp()['entries'], 'key');
+$ud = user_load($UD);
+t(docs_key_get($UD) === '' && !docs_is_supporter($UD) && !in_array($k1, $expkeys(), true), 'vorher: kein Schlüssel, kein Supporter, nicht im Export');
+t(throws(fn() => docs_key_set($up, $in1), '/Zugang/'), 'ohne docs.access kein Schlüssel');
+t(docs_key_set($ud, $in1) === $k1 && docs_key_get($UD) === $k1, 'Schlüssel speichern (Mein Bereich)');
+$lastAudit = (string)$db->query("SELECT action FROM audit_log WHERE action LIKE 'Dokumente: CryptPad-Schlüssel%' ORDER BY id DESC LIMIT 1")->fetchColumn();
+t($lastAudit === 'Dokumente: CryptPad-Schlüssel gespeichert', 'Schlüssel speichern: Audit-Eintrag');
+t(!in_array($k1, $expkeys(), true), 'Export: Konto mit Schlüssel, aber ohne Supporter-Rolle → nicht enthalten');
+// Eindeutigkeit
+$ud2 = user_load($UD); $umem = user_load($MEM);
+t(throws(fn() => docs_key_set($umem, $in1), '/anderen Konto/'), 'Eindeutigkeit: derselbe Schlüssel für ein zweites Konto wird abgelehnt');
+t(docs_key_set($ud, $in1) === $k1, 'Eindeutigkeit: dasselbe Konto darf denselben Schlüssel erneut speichern');
+[$k2, $in2] = $mkkey('zwei');
+t(docs_key_set($umem, $in2) === $k2 && docs_key_owner($k2) === $MEM && docs_key_owner($k2, $MEM) === null, 'zweites Konto mit eigenem Schlüssel; Besitzer-Suche');
+// Groß-/Kleinschreibung: Schlüssel, der sich nur in der Schreibweise unterscheidet, ist ein anderer
+$k2case = preg_replace_callback('/[A-Za-z]/', fn($m) => ctype_upper($m[0]) ? strtolower($m[0]) : strtoupper($m[0]), $k2, 1);
+t($k2case !== $k2 && docs_key_owner($k2case) === null, 'Besitzer-Suche beachtet Groß/Klein (' . $engine . ')');
+
+// Export: nur Supporter mit Schlüssel (+ Zugang, aktiv, nicht gebannt)
+t($sup && $addrole($UD, (int)$sup['id']) !== null && docs_is_supporter($UD), 'Konto bekommt die Rolle Supporter (zusätzlich zur eigenen Rolle)');
+$e = $exp();
+t($e['ok'] === true && $e['v'] === 1 && $e['limit_mb'] === 5000 && in_array($k1, array_column($e['entries'], 'key'), true) && !in_array($k2, array_column($e['entries'], 'key'), true), 'Export: Supporter mit Schlüssel enthalten, Mitglied ohne Supporter-Rolle nicht');
+$row = array_values(array_filter($e['entries'], fn($x) => $x['key'] === $k1))[0] ?? [];
+t($row === ['key' => $k1, 'limit_mb' => 5000, 'plan' => 'supporter', 'note' => 'GhostNode-Supporter'], 'Export: Eintrag {key, limit_mb, plan, note} wie von CryptPad (SET_QUOTA) verlangt');
+t($e['supporters'] >= 1 && $e['with_key'] === count($e['entries']) && $e['with_key'] <= $e['supporters'], 'Export: Zahlen Supporter / mit Schlüssel');
+// Supporter ohne Schlüssel
+$addrole($UP, (int)$sup['id']);
+$e2 = $exp();
+t($e2['supporters'] === $e['supporters'] + 1 && $e2['with_key'] === $e['with_key'], 'Export: Supporter ohne Schlüssel zählt als Supporter, steht aber nicht in der Liste');
+$delrole($UP, (int)$sup['id']);
+// Wert ändern
+t(docs_supporter_mb() === 5000 && docs_fmt_mb(5000) === '5 GB' && docs_fmt_mb(1000) === '1 GB' && docs_fmt_mb(1500) === '1,5 GB' && docs_fmt_mb(500) === '500 MB', 'Supporter-Speicher: Standard 5000 MB, Anzeige in GB');
+t(docs_supporter_save('8000', $ud) === 8000 && $exp()['limit_mb'] === 8000 && array_column($exp()['entries'], 'limit_mb') === array_fill(0, count($exp()['entries']), 8000), 'Supporter-Speicher ändern → Export folgt');
+foreach (['0', '-5', '1e3', 'abc', '', '1000001', '5 0', '05'] as $badmb) t(throws(fn() => docs_supporter_save($badmb)), 'Supporter-Speicher: ungültig abgelehnt: „' . $badmb . '“');
+set_setting(DOCS_SUPPORTER_SETTING, '99999999'); t(docs_supporter_mb() === 5000, 'Supporter-Speicher: kaputte Einstellung → Standard'); docs_supporter_save('5000');
+// Anzeige in „Mein Bereich“
+set_setting('docs_quota_mb', '1000');
+t(docs_storage_for($UD) === [5000, '5 GB (Supporter)', true] && docs_storage_for($MEM)[1] === '1 GB' && docs_storage_for($MEM)[2] === false, 'Anzeige: „5 GB (Supporter)“ bzw. „1 GB“');
+// gesperrt/gebannt/Zugang weg
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$UD]); t(!in_array($k1, $expkeys(), true), 'Export: gesperrtes Konto fällt heraus'); $db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$UD]);
+t(in_array($k1, $expkeys(), true), 'Export: wieder aktiv → wieder drin');
+$db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$UD, time(), time()]);
+$bid = (int)$db->lastInsertId();
+$db->prepare("INSERT INTO ban_links (ban_id, kind, value, created) VALUES (?, 'user', ?, ?)")->execute([$bid, (string)$UD, time()]);
+t(!in_array($k1, $expkeys(), true), 'Export: gebanntes Konto fällt heraus');
+$db->prepare('DELETE FROM ban_links WHERE ban_id = ?')->execute([$bid]); $db->prepare('DELETE FROM bans WHERE id = ?')->execute([$bid]);
+t(in_array($k1, $expkeys(), true), 'Export: Bann aufgehoben → wieder drin');
+// Rollenwechsel → fällt heraus
+$delrole($UD, (int)$sup['id']);
+t(!docs_is_supporter($UD) && !in_array($k1, $expkeys(), true), 'Rollenwechsel: Supporter-Rolle weg → nicht mehr im Export');
+// Rolle als einzige (users.role_id) → ebenfalls Supporter
+$db->prepare('UPDATE users SET role_id = ? WHERE id = ?')->execute([(int)$sup['id'], $UD]);
+t(docs_is_supporter($UD), 'Supporter auch, wenn die Rolle nur in users.role_id steht');
+$db->prepare('UPDATE users SET role_id = ? WHERE id = ?')->execute([(int)$ud['role_id'], $UD]);
+// Duplikate (Altlast): nur das älteste Konto
+$addrole($UD, (int)$sup['id']); $addrole($MEM, (int)$sup['id']);
+$db->prepare("UPDATE user_kv SET value = ? WHERE user_id = ? AND pkey = ?")->execute([$k1, $MEM, DOCS_KEY_PREF]);
+$e3 = $exp();
+t(count(array_keys(array_column($e3['entries'], 'key'), $k1, true)) === 1 && $e3['duplicates'] === 1, 'Export: derselbe Schlüssel bei zwei Konten (Altlast) → nur einmal, gezählt');
+$db->prepare("UPDATE user_kv SET value = ? WHERE user_id = ? AND pkey = ?")->execute([$k2, $MEM, DOCS_KEY_PREF]);
+$db->prepare("UPDATE user_kv SET value = 'kaputt\"; x' WHERE user_id = ? AND pkey = ?")->execute([$UD, DOCS_KEY_PREF]);
+t(docs_key_get($UD) === '' && !in_array('kaputt"; x', $expkeys(), true), 'Export: beschädigter Schlüssel in der Datenbank wird nie ausgegeben');
+docs_key_set(user_load($UD), $in1);
+// Löschen
+docs_key_clear($ud);
+t(docs_key_get($UD) === '' && !in_array($k1, $expkeys(), true) && (string)$db->query("SELECT action FROM audit_log WHERE action LIKE 'Dokumente: CryptPad-Schlüssel%' ORDER BY id DESC LIMIT 1")->fetchColumn() === 'Dokumente: CryptPad-Schlüssel gelöscht', 'Schlüssel löschen: weg aus dem Export, Audit-Eintrag');
+$delrole($UD, (int)$sup['id']); $delrole($MEM, (int)$sup['id']);
+// Admin-Aktion
+$su = ['id' => 1, 'permissions' => ['system.manage', 'admin.access']];
+t(isset(DOCS_ADMIN_ACTIONS['docs_supporter_save']) && DOCS_ADMIN_ACTIONS['docs_supporter_save'] === 'system.manage', 'Admin-Aktion braucht system.manage');
+$adm = (string)file_get_contents(__DIR__ . '/../../admin.php');
+t(str_contains($adm, 'DOCS_ADMIN_ACTIONS[$act]') && str_contains($adm, 'admin_docs_post($act, $_POST)') && str_contains($adm, '+ DOCS_ADMIN_ACTIONS +'), 'admin.php: Aktion angeschlossen (mit Rechteprüfung über die Aktionsliste)');
+$html2 = sv_docs_card($st, $admin);
+t(str_contains($html2, 'Supporter mit Schlüssel') && str_contains($html2, 'name="docs_supporter_mb"') && str_contains($html2, 'value="5000"') && str_contains($html2, 'ohne Schlüssel'), 'Admin-Karte: Supporter mit/ohne Schlüssel + Einstellung (5000 MB)');
+// Mein Bereich + Werkzeug
+$me = (string)file_get_contents(__DIR__ . '/../../me.php');
+t(str_contains($me, "case 'docs_key_save'") && str_contains($me, "docs_key_set(\$me") && str_contains($me, "\$tab === 'docs'") && str_contains($me, 'docs_user_allowed($me)'), 'Mein Bereich: Reiter „Dokumente“ nur mit Zugang, Schlüssel speichern/löschen');
+$qt = (string)file_get_contents(__DIR__ . '/../docs-quota.php');
+t(str_contains($qt, "PHP_SAPI !== 'cli'") && str_contains($qt, 'docs_supporters_export'), 'tools/docs-quota.php: nur Kommandozeile');
+$o = []; exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/../docs-quota.php') . ' 2>&1', $o, $rc);
+t($rc === 2 && str_contains(implode("\n", $o), 'Aufruf'), 'tools/docs-quota.php: ohne Befehl → Aufruf-Hinweis, Exit 2');
 
 // ---------- Werkzeug fürs Root-Script ----------
 $tool = (string)file_get_contents(__DIR__ . '/../docs-oidc.php');

@@ -85,6 +85,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 require_once __DIR__ . '/inc/modules/activitypub.php';
                 $r = ap_post_share($uid, (int)($_POST['post'] ?? 0), !empty($_POST['share']));
                 $msg = $r['share'] ? ($r['federated'] ? 'Beitrag wird im Fediverse geteilt.' : 'Zum Teilen markiert – erscheint, sobald dein Fediverse-Profil an ist.') : 'Beitrag wird nicht mehr geteilt (Löschung an die Follower).'; break;
+            case 'docs_key_save': case 'docs_key_clear':   // CryptPad-Schlüssel für den Supporter-Speicher (inc/modules/docs.php)
+                require_once __DIR__ . '/inc/modules/docs.php';
+                if ($_POST['action'] === 'docs_key_clear') { docs_key_clear($me); $msg = 'CryptPad-Schlüssel gelöscht.'; }
+                else { docs_key_set($me, (string)($_POST['docs_key'] ?? '')); $msg = 'CryptPad-Schlüssel gespeichert.'; }
+                break;
             case 'delete':
                 me_delete(user_load($uid) + $me, (string)($_POST['confirm'] ?? ''), (string)($_POST['password'] ?? ''));
                 auth_logout();
@@ -95,6 +100,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $p = me_get($uid); $d = $p['d'];
 $TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'privacy' => ['🛡', 'Datenschutz']];
+require_once __DIR__ . '/inc/modules/docs.php';
+if (docs_user_allowed($me) && docs_url() !== '') $TABS = array_slice($TABS, 0, -1, true) + ['docs' => ['📝', 'Dokumente']] + array_slice($TABS, -1, 1, true);   // vor „Datenschutz“
 if (!isset($TABS[$tab])) $tab = 'notes';
 $notes = $tab === 'notes' ? me_notes($me) : [];
 $unread = $tab === 'notes' ? count(array_filter($notes, fn($n) => $n['new'])) : 0;
@@ -239,6 +246,17 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <?php foreach ($lic['keys'] as $k): $exp = (int)$k['exp']; $st = (int)$k['revoked'] ? '<span class="bad">⛔ gesperrt</span>' : ($exp && $exp < time() ? '<span class="bad">abgelaufen</span>' : ($exp && $exp < time() + 14 * 86400 ? '⏳ läuft bald ab' : '<span class="ok">✓ gültig</span>')); ?>
 <div><?php echo e(str_replace(',', ', ', (string)$k['roles']) ?: '–'); ?></div><div><?php echo $exp ? date('d.m.Y', $exp) : 'unbegrenzt'; ?></div><div><?php echo $st; ?></div><?php endforeach; ?></div>
 <p class="muted">Verlängern oder übertragen kann die Besitzerin – schreib ihr im Discord.</p><?php endif; ?></div>
+
+<?php elseif ($tab === 'docs'): $dk = docs_key_get($uid); [$dmb, $dtxt, $dsup] = docs_storage_for($uid); $dhost = docs_host(); ?>
+<div class="me-card"><h3>📝 Dokumente (CryptPad) – Speicher</h3>
+<p>Speicher: <b><?php echo e($dtxt); ?></b></p>
+<p class="muted"><?php echo $dsup ? 'Danke fürs Unterstützen! Damit der größere Speicher in CryptPad ankommt, trag unten den öffentlichen Schlüssel deines CryptPad-Kontos ein.' : 'Als Supporter (Nexus-Lizenz über Ko-fi/Patreon) bekommst du mehr Speicher – er wird automatisch freigeschaltet, sobald du die Rolle hast und unten deinen CryptPad-Schlüssel eingetragen hast.'; ?></p></div>
+<form method="POST" class="me-card" id="docs-key"><input type="hidden" name="tab" value="docs"><input type="hidden" name="action" value="docs_key_save"><h3>🔑 CryptPad-Schlüssel</h3>
+<p class="muted">CryptPad kennt dein Konto nur über den <b>öffentlichen Signaturschlüssel</b> – die Webseite sieht ihn nicht von selbst. So findest du ihn: in CryptPad oben rechts auf dein Konto ▸ <b>Einstellungen</b> ▸ <b>Konto</b> ▸ „Öffentlicher Signaturschlüssel“ kopieren. Er sieht so aus: <code data-no-i18n>[name@<?php echo e($dhost); ?>/…=]</code>. Der Schlüssel ist öffentlich und gibt keinen Zugriff auf deine Dokumente.</p>
+<?php if ($dk !== ''): ?><p>Gespeichert: <code data-no-i18n><?php echo e($dk); ?></code></p><?php endif; ?>
+<div class="me-row"><label for="docs_key">Öffentlicher Signaturschlüssel</label><input type="text" id="docs_key" name="docs_key" maxlength="400" autocomplete="off" spellcheck="false" placeholder="[name@<?php echo e($dhost); ?>/…=]" data-no-i18n></div>
+<div class="me-row"><button class="btn btn-gold">Speichern</button></div></form>
+<?php if ($dk !== ''): ?><form method="POST" class="me-card"><input type="hidden" name="tab" value="docs"><input type="hidden" name="action" value="docs_key_clear"><p class="muted">Schlüssel entfernen: Dein Konto bekommt dann wieder den normalen Speicher.</p><button class="btn btn-sm">Schlüssel löschen</button></form><?php endif; ?>
 
 <?php elseif ($tab === 'privacy'): $pv = me_privacy($uid); $pf = fn($do, $label, $cls = '', $extra = '') => '<form method="POST" style="display:inline"><input type="hidden" name="tab" value="privacy"><input type="hidden" name="action" value="priv"><input type="hidden" name="do" value="' . $do . '">' . $extra . '<button class="btn btn-sm ' . $cls . '">' . $label . '</button></form>'; ?>
 <div class="me-card"><h3>🛡 Datenschutz-Center</h3><p class="muted">Alles, was mit deinen Daten passiert, an einem Ort – mit Sofort-Knöpfen. Keine Werbe- oder Tracking-Cookies; nur ein Sitzungs-Cookie für die Anmeldung.</p>
