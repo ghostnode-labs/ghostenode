@@ -188,7 +188,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' $GLOBALS["__nx_vrc_mock"] = function ($who, $path) { $m = json_decode(file_get_contents(' . var_export($tmp . '/vrc.json', true) . '), true); $k = (strpos($who, "self:") === 0 ? $who : "service") . $path; if (!isset($m[$k])) throw new NxError("VRChat-Profil nicht abrufbar: 404"); return $m[$k]; };'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
-    . ' $f = ltrim($u, "/"); if (!in_array($f, ["nexusacct.php", "toyrelay.php", "me.php", "admin.php", "nsfw.php", "nexus.php", "collab.php"], true)) { http_response_code(404); exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["nexusacct.php", "toyrelay.php", "me.php", "admin.php", "nsfw.php", "medien.php", "nexus.php", "collab.php"], true)) { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2'] + getenv());
@@ -259,11 +259,14 @@ try {
     foreach (['nsfw.browse', 'vrcx.access'] as $pp) $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, $pp]);
     set_setting('nsfw_age_' . $U['cat'], date('c'));
     $jc = $login('cat');
-    $r = req('/nsfw.php', $jc);
-    t($r['code'] === 403 && str_contains($r['body'], 'Verified 18+'), 'nsfw.php: mit Recht + Altersklick, aber ohne Verified 18+ → 403');
+    set_setting('media_mode_' . $U['cat'], 'nsfw');
+    $r = req('/nsfw.php', $jc); $r2 = req('/medien.php?modus=nsfw', $jc);
+    t($r['code'] === 302 && !str_contains($r['head'], 'modus=nsfw') && $r2['code'] === 200 && !str_contains($r2['body'], 'nsData') && !str_contains($r2['body'], 'role="switch"') && !str_contains($r2['body'], 'ageForm'),
+      'Medien: mit Recht + Altersklick, aber ohne Verified 18+ → nur SFW (kein Schalter, keine Galerie)');
     $jb = $login('bob'); $db->prepare('UPDATE users SET role_id = ? WHERE id = ?')->execute([$rid, $U['bob']]);
-    $r = req('/nsfw.php', $jb);
-    t($r['code'] === 200, 'nsfw.php: mit Verified 18+ (und NSFW an) offen');
+    set_setting('nsfw_age_' . $U['bob'], date('c')); set_setting('media_mode_' . $U['bob'], 'nsfw');
+    $r = req('/nsfw.php', $jb); $r2 = req('/medien.php', $jb);
+    t($r['code'] === 302 && str_contains($r['head'], 'medien.php?modus=nsfw') && $r2['code'] === 200 && str_contains($r2['body'], 'id="nsData"'), 'Medien: mit Verified 18+ (und NSFW an) NSFW-Modus offen; nsfw.php leitet dorthin');
     // Browser-Fernsteuerung: nur Stopp
     $r = req('/nexus.php', $jb, ['act' => 'nxp_toy_send', 'target' => 'self', 'c' => 'set', 'lv' => '0.5'], $same);
     t(str_contains($r['body'], 'signierten Schl'), 'Browser-Fernsteuerung: Steuerbefehle abgelehnt (deutscher Hinweis)');

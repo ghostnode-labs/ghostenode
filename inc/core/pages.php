@@ -44,7 +44,7 @@ const PAGE_DEFAULTS = [
     'contests.php'         => ['Wettbewerbe & Game-Jams', '🏆', 'Mitmachen, einreichen und abstimmen – mit Kategorien, geheimer Abstimmung und Ergebnissen', 'Community', 'public'],
     'showcase.php'         => ['Showcase', '✨', 'Wöchentliche Highlights: Gewinner, Welten, Avatare, Tutorials und Projekte aus der Community – mit Archiv', 'Community', 'public'],
     'tutorials.php'        => ['Tutorials', '📘', 'Schritt-für-Schritt-Anleitungen mit Bildern und Videos – geprüft von der Redaktion', 'Community', 'public'],
-    'nsfw.php'             => ['NSFW-Galerie', '🔞', 'Bilder-APIs (e621, Rule34, Danbooru, Gelbooru …) durchsuchen, Favoriten & Discord – 18+', 'Community', 'users'],
+    'medien.php'           => ['Medien', '🖼️', 'Bilder und GIFs aus offenen Bilder-Quellen durchsuchen – Favoriten und gespeicherte Suchen für Mitglieder', 'Community', 'public'],
     'linkcheck.php'        => ['Link-Check', '🩺', 'Prüft alle Links der Hubs auf Erreichbarkeit', 'System', 'public'],
     'backup.php'           => ['Backup', '💾', 'Alle Daten als ZIP herunterladen', 'System', 'users'],
     'api.php'              => ['API & Entwickler', '🔌', 'Web-API und Client-API (WebSocket) mit Dokumentation und eigenen Schlüsseln', 'Community', 'public'],
@@ -65,7 +65,7 @@ const PAGE_DEFAULTS = [
 ];
 
 /** Rechte, ohne die eine Dateiseite für angemeldete Benutzer ausgeblendet wird */
-const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access', 'nsfw.php' => 'nsfw.browse'];
+const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access'];
 
 /**
  * Private Seiten der Besitzerin (owner, 2026-12-01: „Con und Budget sind meine eigenen Seiten“): erscheinen in Menü, „Mehr“, Index und Suche
@@ -92,7 +92,9 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php
     // 9.x: Discord-Zentrale + Bot-Dashboard sind ein Menüpunkt „Discord“ (discord.php); botdash.php bleibt als Anmelde-Schritt, botapi.php ist die Bot-Schnittstelle
     'botdash.php', 'botapi.php',
     // 9.4: 🔞 18+-Zentrale (Daten & Ein-Klick-Privat, Regeln) – nie im öffentlichen Menü, erreichbar aus App, Nexus Web und Bot
-    'daten18.php', 'regeln18.php'];
+    'daten18.php', 'regeln18.php',
+    // Besitzerin 2026-12-07: die frühere 18+-Galerie ist jetzt „Medien“ (medien.php, Schalter SFW/NSFW) – nsfw.php leitet nur noch weiter
+    'nsfw.php'];
 
 /** Umbenannte Dateien: alter Name => neuer Name (Einstellungen der Kachel bleiben erhalten) */
 const PAGE_RENAMES = ['vrcx.php' => 'nexus.php'];

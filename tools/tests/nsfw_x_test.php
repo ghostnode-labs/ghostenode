@@ -211,9 +211,10 @@ $in = nsfw_post_from_input(json_encode($fav));
 t($in['media'][0]['hls'] === 'https://video.twimg.com/v/pl.m3u8' && $in['acct'] === 'NASA', 'Favorit angenommen');
 foreach (['page' => 'https://x.com.evil.example/NASA/status/1', 'url' => 'https://evil.example/a.jpg'] as $k => $bad) { $f = $fav; $f[$k] = $bad; t($err(fn() => nsfw_post_from_input(json_encode($f))) === 'Ungültiger Beitrag.', 'Favorit mit fremder Adresse (' . $k . ') abgelehnt'); }
 t(strpos($err(fn() => nsfw_discord_payload($in)), 'nicht nach Discord') !== false, 'nie nach Discord');
-$src = (string)file_get_contents(__DIR__ . '/../../nsfw.php');
+require_once __DIR__ . '/_medien_src.php';
+$src = medien_src();
 t(strpos($src, "\$xsrc['owner'] && !empty(\$xsrc['budget'])") !== false, 'Seite: Budget-Zeile nur für die Besitzerin');
-t(strpos($src, "case 'x_save':") > strpos($src, "guard_post('nsfw.browse')") && strpos($src, "\$xsrc = isset(\$providers['x']) ? nsfw_x_view(\$uid) : null;") !== false, 'x_save hinter guard_post; Liste nur, wenn die Quelle an ist');
+t(medien_src_gated('x_save') && strpos($src, "\$xsrc = isset(\$providers['x']) ? nsfw_x_view(\$uid) : null;") !== false, 'x_save hinter guard_post; Liste nur, wenn die Quelle an ist');
 t($cacheFiles() === [], 'nichts im Zwischenspeicher der Webseite');
 
 echo ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";

@@ -1,10 +1,11 @@
-/* NSFW-Galerie – Suche, Lightbox, Favoriten, gespeicherte Suchen, Posten nach Discord. Texte werden immer maskiert. */
+/* Medien im NSFW-Modus (frühere NSFW-Galerie, Daten aus <script type="application/json" id="nsData">, Aktionen an medien.php) – Suche, Lightbox, Favoriten, gespeicherte Suchen, Posten nach Discord. Texte werden immer maskiert. */
 (function () {
     const $ = (s, r) => (r || document).querySelector(s);
     const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const store = { get(k, d) { try { const v = localStorage.getItem('ns-' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('ns-' + k, JSON.stringify(v)); } catch (e) {} } };
-    const NS = window.NS;
+    const NS = window.NS || (() => { try { return JSON.parse(document.getElementById('nsData').textContent); } catch (e) { return null; } })();
+    if (!NS) return;
 
     // Panik-Taste: Shift + P → sofort zur Startseite (und Verlauf ersetzen)
     document.addEventListener('keydown', e => {
@@ -15,7 +16,7 @@
         const body = new URLSearchParams();
         body.append('act', act);
         Object.entries(data || {}).forEach(([k, v]) => body.append(k, v ?? ''));
-        return fetch('nsfw.php', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body }).then(async r => {
+        return fetch('medien.php', { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body }).then(async r => {
             let j; try { j = await r.json(); } catch (e) { throw new Error('Unerwartete Antwort (HTTP ' + r.status + ').'); }
             if (!r.ok || j.error) throw new Error(j.error || 'Fehler ' + r.status);
             return j;
@@ -163,7 +164,7 @@
     // Blockiert der Browser die Bilder-Seite (Werbeblocker, DNS-/Jugendschutzfilter, Hotlink-Schutz), schaltet die Galerie
     // nach einigen Fehlschlägen automatisch auf „über den Server“ um.
     const auto = { direct: 0, on: store.get('autoproxy', false) };
-    const isProxy = u => /nsfw\.php\?img=/.test(u || '');
+    const isProxy = u => /(?:medien|nsfw)\.php\?img=/.test(u || '');
     function sources(p, kind) {
         const direct = { preview: p.v_preview, sample: p.v_sample, url: p.v_url }[kind], prox = { preview: p.x_preview, sample: p.x_sample, url: p.x_url }[kind];
         const extra = kind === 'preview' ? [p.x_sample] : kind === 'sample' ? [p.x_url] : [];

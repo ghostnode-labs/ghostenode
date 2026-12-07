@@ -124,6 +124,7 @@ function nsfw_x_post(array $it, array $P, array $block, ?bool &$blocked = null):
     $post['title'] = mb_substr($text, 0, 200);
     $post['page'] = $page;
     $post['acct'] = $handle;
+    $post['rr'] = nsfw_social_rr($it);   // Medien (SFW): possibly_sensitive/nsfw
     return $post;
 }
 

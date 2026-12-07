@@ -99,7 +99,7 @@ t(in_array('r-18g', $by['3']['tags'], true) && in_array('ai_generated', $by['3']
 t($by['2']['pages'] === 4 && $by['2']['acct'] === '77' && $by['2']['artists'] === ['künstlerin'] && $by['2']['page'] === 'https://www.pixiv.net/artworks/2', 'Seitenzahl, Konto-Nummer, Künstlerin, Werk-Adresse');
 t($r['more'] === true && $r['cursor'] === '2' && $r['notes'] === ['Pixiv: „beliebt“ braucht Premium – neueste zuerst.'], 'weitere Seite und Hinweis des Dienstes');
 $vw = nsfw_view($by['2']);
-t(str_starts_with($vw['v_preview'], 'nsfw.php?img=') && $vw['v_preview'] === $vw['x_preview'] && str_starts_with($vw['pmedia'][0]['src'], 'nsfw.php?img=') && $vw['media'][0]['src'] === $img('2'), 'Anzeige immer über den Bild-Proxy (pmedia), Rohadressen bleiben für Favoriten');
+t(str_starts_with($vw['v_preview'], 'medien.php?img=') && $vw['v_preview'] === $vw['x_preview'] && str_starts_with($vw['pmedia'][0]['src'], 'medien.php?img=') && $vw['media'][0]['src'] === $img('2'), 'Anzeige immer über den Bild-Proxy (pmedia), Rohadressen bleiben für Favoriten');
 $r = nsfw_search('pixiv', 'fox', 'explicit', 'new', 2, 40);
 $q = $qs(end($calls)[0]);
 t($q['type'] === 'r18' && $q['sort'] === 'date_d' && $q['cursor'] === '2' && array_column($r['posts'], 'id') === ['2', '3'], 'explizit → Modus r18, neueste, Seite 2; nur e');
@@ -122,7 +122,7 @@ $replies['/v1/pixiv/post/12'] = [200, ['ok' => true, 'item' => $art('12', ['medi
 $r = nsfw_search('pixiv', 'https://www.pixiv.net/artworks/12', 'all', 'new', 1, 40);
 t(array_column($r['posts'], 'id') === ['12'] && count($r['posts'][0]['media']) === 2, 'Werk-Adresse → ein Werk mit allen Seiten');
 $pg = nsfw_pixiv_pages('12');
-t(count($pg['media']) === 2 && str_starts_with($pg['media'][1]['src'], 'nsfw.php?img=') && str_contains(urldecode($pg['media'][1]['src']), $img('12', 1)), 'Seiten nachladen: über den Bild-Proxy');
+t(count($pg['media']) === 2 && str_starts_with($pg['media'][1]['src'], 'medien.php?img=') && str_contains(urldecode($pg['media'][1]['src']), $img('12', 1)), 'Seiten nachladen: über den Bild-Proxy');
 t($err(fn() => nsfw_pixiv_pages('abc')) !== '', 'Seiten: ungültige Nummer abgelehnt');
 
 // ---- Favoriten: Rohadressen geprüft, fremde Rechner/Seiten abgelehnt
@@ -164,7 +164,8 @@ $replies['/v1/pixiv/autocomplete'] = [200, ['ok' => true, 'items' => [['value' =
 t(array_column(nsfw_autocomplete('pixiv', 'fo'), 'tag') === ['風景', 'fox girl'], 'Vorschläge ohne gesperrte Begriffe');
 
 // ---- Webseite gibt nie Pixiv an Bot/Discord/gespeicherte Suchen (Quelltext-Prüfung)
-$page = (string)file_get_contents(__DIR__ . '/../../nsfw.php');
+require_once __DIR__ . '/_medien_src.php';
+$page = medien_src();
 t(str_contains($page, "in_array(\$in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw") && str_contains($page, "if (in_array(\$p['provider'], NSFW_SOCIAL_SOURCES, true)) throw"), 'gespeicherte Suchen und Discord sperren alle Social-API-Quellen (inkl. Pixiv)');
 
 echo ($fails ? "✖ $fails von $n Tests fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";

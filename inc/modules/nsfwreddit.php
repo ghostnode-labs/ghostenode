@@ -156,6 +156,7 @@ function nsfw_reddit_post(array $it, array $P, array $block, ?bool &$blocked = n
     $post['page'] = $page;
     $post['title'] = $title;
     $post['sub'] = $sub;
+    $post['rr'] = nsfw_social_rr($it);   // Medien (SFW): over_18/nsfw des Beitrags und des Subreddits
     return $post;
 }
 

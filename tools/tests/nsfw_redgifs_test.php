@@ -146,9 +146,10 @@ t($err(fn() => nsfw_post_from_input(json_encode($f))) === 'Ungültiger Beitrag.'
 t(strpos($err(fn() => nsfw_discord_payload($in)), 'nicht nach Discord') !== false, 'nie nach Discord');
 $GLOBALS['__nsfw_gate18'] = false;
 t($err(fn() => nsfw_post_from_input(json_encode($fav))) === 'Ungültiger Beitrag.', 'ohne 18+-Tor: Favorit abgelehnt');
-$src = (string)file_get_contents(__DIR__ . '/../../nsfw.php');
+require_once __DIR__ . '/_medien_src.php';
+$src = medien_src();
 t(strpos($src, "if (in_array(\$in['provider'] ?? '', NSFW_SOCIAL_SOURCES, true)) throw new NsfwError('RedGIFs, X und Pixiv lassen sich nicht als gespeicherte Suche") !== false, 'keine gespeicherte Suche (Automatik/Bot)');
-t(strpos($src, "case 'redgifs_play':") > strpos($src, "guard_post('nsfw.browse')") && strpos($src, "case 'redgifs_tags':") > strpos($src, "guard_post('nsfw.browse')"), 'Abspiel-/Tag-Aktionen hinter guard_post und 18+-Tor');
+t(medien_src_gated('redgifs_play') && medien_src_gated('redgifs_tags'), 'Abspiel-/Tag-Aktionen hinter guard_post und 18+-Tor');
 t($cacheFiles() === [], 'nichts im Zwischenspeicher der Webseite');
 $js = (string)file_get_contents(__DIR__ . '/../../assets/js/nsfw.js');
 t(strpos($js, "enableWorker: false") !== false && strpos($js, 'NS.hls') !== false && strpos($src, "'hls' => 'assets/vendor/hls.js-1.7.4/hls.min.js'") !== false && is_file(__DIR__ . '/../../assets/vendor/hls.js-1.7.4/hls.min.js') && is_file(__DIR__ . '/../../assets/vendor/hls.js-1.7.4/LICENSE'), 'hls.js 1.7.4 lokal (mit Lizenz), erst bei Bedarf geladen');

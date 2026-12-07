@@ -50,7 +50,7 @@ t(array_values($hoisted) === ['Admin', 'Moderator', 'Support', 'Creator', 'Suppo
 $mod = role_permissions($rid('Moderator')); $sup = role_permissions($rid('Support'));
 t(in_array('nexus.community', $mod, true) && !array_intersect(['users.manage', 'roles.manage', 'system.manage', 'bans.manage'], $mod)
     && !array_diff($sup, ['users.view', 'audit.view', 'stats.view']) && count($sup) === 3 && role_permissions($rid('Gameserver-Team')) === ['panel.access']
-    && role_permissions($rid('Mitglied')) === ['calendar.private'] && !role_permissions($slug('verified18')['id']), 'Rechte: Moderator ohne Verwaltung/System, Support nur ansehen, Gameserver = panel.access, Mitglied = private Termine, 18+-Rolle leer');
+    && (function ($l) { sort($l); return $l; })(role_permissions($rid('Mitglied'))) === ['calendar.private', 'media.browse'] && !role_permissions($slug('verified18')['id']), 'Rechte: Moderator ohne Verwaltung/System, Support nur ansehen, Gameserver = panel.access, Mitglied = private Termine + Medien (Migration 13), 18+-Rolle leer');
 $low = array_filter(roles_all(), fn($r) => roles_contrast(roles_color_fix($r['color'])[0], '#121c2a') < 4.5 || (role_kind($r) !== 'trenner' && roles_contrast($r['color'], '#0d131d') < 4.5));
 t(!$low, 'Alle Rollenfarben ≥ 4.5:1 auf dunklem Grund (#121c2a / #0d131d)' . ($low ? ': ' . implode(', ', array_column($low, 'name')) : ''));
 // idempotent + additiv: zweimal laufen lassen, eigene gleichnamige Rolle bleibt

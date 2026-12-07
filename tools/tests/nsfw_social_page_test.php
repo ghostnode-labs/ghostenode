@@ -1,7 +1,7 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * 9.8: Galerie-Seite nsfw.php mit den Social-API-Quellen (Reddit, RedGIFs, X) – wer sieht was?
+ * 9.8: Galerie-Seite (seit „Medien“: medien.php im NSFW-Modus) mit den Social-API-Quellen (Reddit, RedGIFs, X) – wer sieht was?
  * Startet zwei eingebaute PHP-Server auf 127.0.0.1 (freie Ports): die Webseite und eine nachgebildete Social API (gibt nur
  * Test-Antworten, protokolliert, welcher Schlüssel benutzt wurde). Testkonten: A = Besitzerin (Superuser), B = normales Konto mit
  * Verified 18+. Kein Netz, keine echten Konten. NIE gegen die echte Datenbank laufen lassen.
@@ -36,6 +36,7 @@ foreach ([[$A, 'a'], [$B, 'b']] as [$u, $k]) {
     nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$v, 'VR' . $k, time(), time(), time(), time() + 86400]);
     nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$v]);
     set_setting('nsfw_age_' . $u, date('c'));
+    set_setting('media_mode_' . $u, 'nsfw');   // Medien: Modus NSFW gewählt (Standard wäre SFW)
 }
 set_setting('discord_nsfw_off', '');
 set_setting('nsfw_x_' . $B, json_encode(['accounts' => [['name' => 'esa', 'media_only' => true]], 'block' => []]));
@@ -66,7 +67,7 @@ file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, tr
     . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
     . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
-    . ' if ($u !== "/nsfw.php") { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = "/nsfw.php"; require "nsfw.php";');
+    . ' if (!in_array($u, ["/medien.php", "/nsfw.php"], true)) { http_response_code(404); exit; } $_SERVER["SCRIPT_NAME"] = $u; require substr($u, 1);');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
 $pa = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $saPort, $tmp . '/sa.php'], [1 => ['file', $tmp . '/sa-srv.log', 'a'], 2 => ['file', $tmp . '/sa-srv.log', 'a']], $pp);
 $proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '3']);
@@ -83,12 +84,12 @@ function req(string $path, string $jar = '', $post = null): array {
     return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs)];
 }
 $login = function (int $u) use ($tmp) { $jar = $tmp . '/jar_' . $u; req('/__testlogin/' . $u, $jar); return $jar; };
-$ns = function (string $body): array { return preg_match('/<script>window\.NS = (.*?);<\/script>/s', $body, $m) ? (array)json_decode($m[1], true) : []; };
+$ns = function (string $body): array { return preg_match('#<script type="application/json" id="nsData">(.*?)</script>#s', $body, $m) ? (array)json_decode($m[1], true) : []; };
 $log = fn() => is_file($tmp . '/sa.log') ? (string)file_get_contents($tmp . '/sa.log') : '';
 try {
     $ja = $login($A); $jb = $login($B);
     // Besitzerin: alle drei Quellen, Listen-Karten für Reddit und X, CSP für Medien
-    $r = req('/nsfw.php', $ja); $N = $ns($r['body']);
+    $r = req('/medien.php', $ja); $N = $ns($r['body']);
     t($r['code'] === 200 && isset($N['providers']['reddit'], $N['providers']['redgifs'], $N['providers']['x']), 'Besitzerin sieht Reddit, RedGIFs und X (' . $engine . ')');
     t(is_array($N['reddit']) && is_array($N['x']) && is_array($N['redgifs']) && str_contains($r['body'], 'id="redditCard"') && str_contains($r['body'], 'id="xCard"'), 'Besitzerin: Einstellungen für Subreddits und X-Konten');
     t(str_contains($r['body'], 'id="xBudget"') && str_contains($r['body'], '17 von 321') && ($N['x']['budget'] ?? null) === ['used' => 17, 'limit' => 321] && ($N['x']['tags_on'] ?? false) === true, 'Besitzerin: X-Tagesbudget sichtbar (nur sie), Hashtags an');
@@ -99,60 +100,62 @@ try {
     t(isset($N['providers']['pixiv']) && is_array($N['pixiv']) && str_contains($r['body'], 'data-tab="start" class="on"') && str_contains($r['body'], '<section data-pane="search" hidden>'), 'Besitzerin: Start ist der erste Reiter, Pixiv sichtbar');
     t(str_contains($r['body'], 'data-open="pixiv"') && str_contains($r['body'], 'Grauzone · nur du') && str_contains($r['body'], 'id="nlEditor"') && str_contains($r['body'], 'id="pixivCard"') && str_contains($r['body'], 'Pixiv: Grauzone – nur für dich.'), 'Besitzerin: Pixiv-Kachel, Hinweis-Karte, Texte bearbeiten');
     file_put_contents($tmp . '/sa.log', '');
-    $x = req('/nsfw.php', $ja, ['act' => 'search', 'provider' => 'pixiv', 'q' => 'fox', 'rating' => 'nsfw', 'order' => 'new', 'page' => 1]); $j = json_decode($x['body'], true);
-    t($x['code'] === 200 && ($j['posts'][0]['id'] ?? '') === '42' && str_starts_with((string)($j['posts'][0]['v_preview'] ?? ''), 'nsfw.php?img=') && str_contains($log(), 'owner /v1/pixiv/search?') && !str_contains($log(), 'web /v1/pixiv'), 'Besitzerin: Pixiv-Suche mit dem Besitzerin-Schlüssel, Bilder über den Proxy');
-    $x = req('/nsfw.php', $ja, ['act' => 'start_texts_check', 'json' => json_encode(['de' => ['hero_title' => '<b>Neu</b>']])]); $j = json_decode($x['body'], true);
+    $x = req('/medien.php', $ja, ['act' => 'search', 'provider' => 'pixiv', 'q' => 'fox', 'rating' => 'nsfw', 'order' => 'new', 'page' => 1]); $j = json_decode($x['body'], true);
+    t($x['code'] === 200 && ($j['posts'][0]['id'] ?? '') === '42' && str_starts_with((string)($j['posts'][0]['v_preview'] ?? ''), 'medien.php?img=') && str_contains($log(), 'owner /v1/pixiv/search?') && !str_contains($log(), 'web /v1/pixiv'), 'Besitzerin: Pixiv-Suche mit dem Besitzerin-Schlüssel, Bilder über den Proxy');
+    $x = req('/medien.php', $ja, ['act' => 'start_texts_check', 'json' => json_encode(['de' => ['hero_title' => '<b>Neu</b>']])]); $j = json_decode($x['body'], true);
     t($x['code'] === 200 && ($j['preview']['de']['hero_title'] ?? '') === 'Neu' && setting('nsfw_start_texts', '') === '', 'Texte: Vorschau bereinigt, nichts gespeichert');
-    $x = req('/nsfw.php', $ja, ['act' => 'start_texts_save', 'json' => json_encode(['de' => ['quatsch' => 'x']])]);
+    $x = req('/medien.php', $ja, ['act' => 'start_texts_save', 'json' => json_encode(['de' => ['quatsch' => 'x']])]);
     t($x['code'] === 400 && str_contains($x['body'], 'unbekannter Schlüssel'), 'Texte: unbekannter Schlüssel abgelehnt');
-    $x = req('/nsfw.php', $ja, ['act' => 'start_texts_save', 'json' => json_encode(['de' => ['hero_title' => 'Meine <i>Galerie</i>', 'panic_notice' => 'Pause.'], 'en' => ['hero_title' => 'My gallery']])]);
-    $rr = req('/nsfw.php', $ja);
+    $x = req('/medien.php', $ja, ['act' => 'start_texts_save', 'json' => json_encode(['de' => ['hero_title' => 'Meine <i>Galerie</i>', 'panic_notice' => 'Pause.'], 'en' => ['hero_title' => 'My gallery']])]);
+    $rr = req('/medien.php', $ja);
     t($x['code'] === 200 && str_contains($rr['body'], 'Meine Galerie') && str_contains($rr['body'], 'My gallery') && !str_contains($rr['body'], '<i>Galerie'), 'Texte: Besitzerin speichert, Seite zeigt sie maskiert (de + en)');
     t($N['hls'] === 'assets/vendor/hls.js-1.7.4/hls.min.js' && !str_contains($r['body'], 'hls.min.js"></script>'), 'hls.js nur als Adresse für das Nachladen bei Bedarf');
     // normales Konto mit Verified 18+: nur RedGIFs (alle); Reddit/X sind besitzerin
-    $r = req('/nsfw.php', $jb); $N = $ns($r['body']);
+    $r = req('/medien.php', $jb); $N = $ns($r['body']);
     t($r['code'] === 200 && isset($N['providers']['redgifs']) && !isset($N['providers']['reddit']) && !isset($N['providers']['x']) && $N['reddit'] === null && $N['x'] === null && !str_contains($r['body'], 'id="xCard"'), 'normales 18+-Konto: RedGIFs ja; Reddit und X (besitzerin) unsichtbar');
     t(!isset($N['providers']['pixiv']) && $N['pixiv'] === null && !str_contains($r['body'], 'data-open="pixiv"') && !str_contains($r['body'], 'pixivCard') && !str_contains($r['body'], 'nlEditor') && str_contains($r['body'], 'data-open="redgifs"') && str_contains($r['body'], 'data-tab="start" class="on"'), 'normales 18+-Konto: Startansicht ohne Pixiv und ohne Editor');
-    set_setting('nsfw_age_' . $B, ''); $x = req('/nsfw.php', $jb);
-    t($x['code'] === 200 && str_contains($x['body'], 'id="ageForm"') && !str_contains($x['body'], 'nlGrid') && !str_contains($x['body'], 'data-open'), 'ohne Altersbestätigung: keine Startansicht');
+    set_setting('nsfw_age_' . $B, ''); $x = req('/medien.php', $jb); $x2 = req('/medien.php?modus=nsfw', $jb);
+    t($x['code'] === 200 && !str_contains($x['body'], 'nsData') && !str_contains($x['body'], 'nlGrid') && !str_contains($x['body'], 'data-open')
+      && $x2['code'] === 200 && str_contains($x2['body'], 'id="ageForm"') && !str_contains($x2['body'], 'nlGrid') && !str_contains($x2['body'], 'data-open'), 'ohne Altersbestätigung: keine Startansicht (SFW bzw. Altersbestätigung)');
     set_setting('nsfw_age_' . $B, date('c'));
     $vb = 'usr_' . substr(md5('b' . $tag), 0, 8) . '-1111-2222-3333-444444444444';
-    nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vb]); $x = req('/nsfw.php', $jb);
-    t($x['code'] === 403 && !str_contains($x['body'], 'nlGrid'), 'ohne Verified 18+ (NSFW-Schalter aus): keine Startansicht');
+    nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vb]); $x = req('/medien.php', $jb); $x2 = req('/medien.php', $jb, ['act' => 'search', 'provider' => 'redgifs', 'q' => 'dance', 'rating' => 'nsfw', 'page' => 1]);
+    t($x['code'] === 200 && !str_contains($x['body'], 'nlGrid') && !str_contains($x['body'], 'nsData') && !str_contains($x['body'], 'role="switch"') && $x2['code'] === 400 && !str_contains($x2['body'], '"posts"'), 'ohne Verified 18+ (NSFW-Schalter aus): keine Startansicht, kein Schalter, keine 18+-Suche');
     nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vb]);
-    $x = req('/nsfw.php', $jb, ['act' => 'start_texts_save', 'json' => json_encode(['de' => ['hero_title' => 'Hack']])]);
+    $x = req('/medien.php', $jb, ['act' => 'start_texts_save', 'json' => json_encode(['de' => ['hero_title' => 'Hack']])]);
     t($x['code'] === 400 && !str_contains((string)setting('nsfw_start_texts', ''), 'Hack'), 'normales Konto: Texte speichern abgelehnt');
-    $x = req('/nsfw.php', $jb, ['act' => 'search', 'provider' => 'pixiv', 'q' => 'fox', 'rating' => 'nsfw', 'page' => 1]);
+    $x = req('/medien.php', $jb, ['act' => 'search', 'provider' => 'pixiv', 'q' => 'fox', 'rating' => 'nsfw', 'page' => 1]);
     t($x['code'] === 400 && str_contains($x['body'], 'Unbekannte Bilder-Quelle'), 'normales Konto: Pixiv-Suche abgelehnt');
     file_put_contents($tmp . '/sa.log', '');
-    $r = req('/nsfw.php', $jb, ['act' => 'search', 'provider' => 'redgifs', 'q' => 'dance', 'rating' => 'nsfw', 'order' => 'random', 'page' => 1]);
+    $r = req('/medien.php', $jb, ['act' => 'search', 'provider' => 'redgifs', 'q' => 'dance', 'rating' => 'nsfw', 'order' => 'random', 'page' => 1]);
     $j = json_decode($r['body'], true);
     t($r['code'] === 200 && ($j['posts'][0]['media'][0]['src'] ?? '') === 'https://media.redgifs.com/alphabeta.mp4', 'normales Konto: RedGIFs-Suche liefert direkt abspielbare Medien');
     t(str_contains($log(), 'web /v1/redgifs/search?') && !str_contains($log(), 'owner '), 'normales Konto: nur der normale Schlüssel – nie der Besitzerin-Schlüssel');
-    $r = req('/nsfw.php', $jb, ['act' => 'search', 'provider' => 'x', 'q' => '', 'rating' => 'nsfw', 'page' => 1]);
+    $r = req('/medien.php', $jb, ['act' => 'search', 'provider' => 'x', 'q' => '', 'rating' => 'nsfw', 'page' => 1]);
     t($r['code'] === 400 && str_contains($r['body'], 'Unbekannte Bilder-Quelle'), 'normales Konto: X (besitzerin) abgelehnt');
-    $r = req('/nsfw.php', $jb, ['act' => 'x_save', 'accounts' => '[{"name":"NASA"}]', 'block' => '']);
+    $r = req('/medien.php', $jb, ['act' => 'x_save', 'accounts' => '[{"name":"NASA"}]', 'block' => '']);
     t($r['code'] === 400, 'normales Konto: X-Liste speichern abgelehnt (besitzerin)');
     // Freigabe X auf „alle“: normales Konto sieht X mit eigener Liste
     file_put_contents($tmp . '/access.json', json_encode(['arcticshift' => 'alle', 'redgifs' => 'alle', 'fxtwitter' => 'alle', 'x' => 'alle']));
-    $r = req('/nsfw.php', $jb); $N = $ns($r['body']);
+    $r = req('/medien.php', $jb); $N = $ns($r['body']);
     t(isset($N['providers']['x'], $N['providers']['reddit']) && ($N['x']['accounts'][0]['name'] ?? '') === 'esa' && ($N['x']['owner'] ?? true) === false && !str_contains($r['body'], 'ghostnode socialapi'), '„alle“: normales Konto sieht Reddit und X mit eigener Liste, ohne Server-Befehle');
     file_put_contents($tmp . '/sa.log', '');
-    $r = req('/nsfw.php', $jb, ['act' => 'search', 'provider' => 'x', 'q' => '', 'rating' => 'nsfw', 'page' => 1]);
+    $r = req('/medien.php', $jb, ['act' => 'search', 'provider' => 'x', 'q' => '', 'rating' => 'nsfw', 'page' => 1]);
     t($r['code'] === 200 && str_contains($log(), 'web /v1/fxtwitter/feed/esa?') && !str_contains($log(), 'owner '), '„alle“: X über den normalen Schlüssel');
-    t(!str_contains($r['body'], '321') && !str_contains(req('/nsfw.php', $jb)['body'], 'xBudget') && !array_key_exists('budget', $ns(req('/nsfw.php', $jb)['body'])['x'] ?? []), '„alle“: Tagesbudget der X-API nie für andere');
-    $x = req('/nsfw.php', $jb, ['act' => 'x_save', 'accounts' => '[{"name":"esa"}]', 'block' => '', 'tags' => '#Fuchs', 'lang' => 'de']);
+    t(!str_contains($r['body'], '321') && !str_contains(req('/medien.php', $jb)['body'], 'xBudget') && !array_key_exists('budget', $ns(req('/medien.php', $jb)['body'])['x'] ?? []), '„alle“: Tagesbudget der X-API nie für andere');
+    $x = req('/medien.php', $jb, ['act' => 'x_save', 'accounts' => '[{"name":"esa"}]', 'block' => '', 'tags' => '#Fuchs', 'lang' => 'de']);
     file_put_contents($tmp . '/sa.log', '');
-    $r = req('/nsfw.php', $jb, ['act' => 'search', 'provider' => 'x', 'q' => '#fuchs', 'rating' => 'nsfw', 'page' => 1]);
+    $r = req('/medien.php', $jb, ['act' => 'search', 'provider' => 'x', 'q' => '#fuchs', 'rating' => 'nsfw', 'page' => 1]);
     t($x['code'] === 200 && $r['code'] === 200 && str_contains($log(), 'web /v1/x/search?type=hashtags&q=fuchs&limit=25&source=de&adult=1') && !str_contains($log(), 'owner '), '„alle“: Hashtags speichern und suchen über den normalen Schlüssel');
-    $r = req('/nsfw.php', $jb, ['act' => 'saved_add', 'provider' => 'redgifs', 'q' => 'dance', 'name' => 'x']);
+    $r = req('/medien.php', $jb, ['act' => 'saved_add', 'provider' => 'redgifs', 'q' => 'dance', 'name' => 'x']);
     t($r['code'] === 400, 'keine gespeicherte Suche für Social-API-Quellen');
     // Not-Aus: nichts mehr (Seite selbst zu)
     set_setting('discord_nsfw_off', '1');
-    $r = req('/nsfw.php', $jb); $ra = req('/nsfw.php', $ja);
-    t($r['code'] === 503 && $ra['code'] === 503 && !str_contains($r['body'] . $ra['body'], 'window.NS') && str_contains($r['body'], '18+ ist gerade aus (Panik)') && str_contains($r['body'], 'Pause. Panik schaltet alles ab.') && !str_contains($r['body'], 'data-open'), 'Not-Aus: nur „18+ ist gerade aus (Panik)“ – für alle');
-    $x = req('/nsfw.php', $ja, ['act' => 'search', 'provider' => 'e621', 'q' => '', 'rating' => 'nsfw', 'page' => 1]);
-    t($x['code'] === 503 && !str_contains($x['body'], 'posts'), 'Not-Aus: keine Aktion');
+    $r = req('/medien.php', $jb); $ra = req('/medien.php', $ja);
+    t($r['code'] === 200 && $ra['code'] === 200 && !preg_match('/nsData|window\.NS|data-open|nlGrid|role="switch"|18\+|🔞/', $r['body'] . $ra['body']) && str_contains($r['body'], 'id="mdData"'), 'Not-Aus: Medien sofort SFW – ohne Schalter, ohne 18+-Element (für alle, auch die Besitzerin)');
+    $x = req('/medien.php', $ja, ['act' => 'search', 'provider' => 'e621', 'q' => '', 'rating' => 'nsfw', 'page' => 1]);
+    $x2 = req('/medien.php', $ja, ['act' => 'search', 'provider' => 'redgifs', 'q' => 'dance', 'rating' => 'nsfw', 'page' => 1]);
+    t($x['code'] === 400 && !str_contains($x['body'], 'posts') && $x2['code'] === 400 && !str_contains($x2['body'], 'posts'), 'Not-Aus: keine 18+-Aktion');
     set_setting('discord_nsfw_off', '');
 } finally {
     proc_terminate($proc); proc_close($proc); proc_terminate($pa); proc_close($pa);
