@@ -234,7 +234,7 @@ syl_nginx_sec() {   # in Blöcken mit eigenem add_header werden die des Servers 
 }
 syl_nginx_tls() {   # syl_nginx_tls NAMEN
     local c; c=$(syl_cert_dir)
-    echo "    listen 443 ssl;"; [ -n "${SYL_V6:-}" ] && echo "    listen [::]:443 ssl;"
+    echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "${SYL_V6:-}" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
     echo "    server_name $1;"
     echo "    ssl_certificate $c/fullchain.pem;"; echo "    ssl_certificate_key $c/privkey.pem;"
     echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_timeout 1d;"

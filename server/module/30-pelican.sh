@@ -421,7 +421,7 @@ pel_nginx() {   # eigener Block für panel.<domain>: ohne Zertifikat nur ACME + 
         echo "}"
         if [ -n "$tls" ]; then
             echo "server {"
-            echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+            echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
             echo "    server_name $PEL_HOST;"
             echo "    root $PEL_DIR/public;"
             echo "    index index.php;"

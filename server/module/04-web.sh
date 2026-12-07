@@ -138,6 +138,40 @@ EOF
     ok "Apache: $DOMAIN → $WEB_DIR$([ "$FRONT" = nginx ] && echo " (über nginx → 127.0.0.1:$BACKEND_PORT)")"
 }
 
+# HTTP/2 für unsere TLS-Server-Blöcke: nginx ≥ 1.25.1 → eigene Zeile „http2 on;“, ältere → „listen … ssl http2;“, unbekannte Version → nichts (wie bisher)
+nginx_ver() { local v; v=$(nginx -v 2>&1 | sed -n 's#.*nginx/\([0-9]*\.[0-9]*\.[0-9]*\).*#\1#p' | head -1); echo "$v"; }
+nginx_h2_mode() {   # → new | old | unknown
+    local v maj min pat; v=$(nginx_ver); [ -n "$v" ] || { echo unknown; return 0; }
+    IFS=. read -r maj min pat <<<"$v"
+    if [ "$maj" -gt 1 ] || { [ "$maj" = 1 ] && { [ "$min" -gt 25 ] || { [ "$min" = 25 ] && [ "$pat" -ge 1 ]; }; }; }; then echo new; else echo old; fi
+}
+nginx_h2_listen() { [ "$(nginx_h2_mode)" = old ] && printf ' http2'; return 0; }   # Suffix für „listen 443 ssl“
+nginx_h2_on() { [ "$(nginx_h2_mode)" = new ] && echo "    http2 on;"; return 0; }   # eigene Zeile direkt nach den listen-Zeilen
+nginx_h2_migrate() {   # vorhandene, von uns erzeugte Server-Blöcke nachziehen (idempotent): nginx -t, bei Fehler alles zurück, Reload nur bei Änderung
+    command -v nginx >/dev/null 2>&1 || return 0
+    local mode f snap changed=0 why; mode=$(nginx_h2_mode); [ "$mode" != unknown ] || return 0
+    snap=$(mktemp -d)
+    for f in "${NGINX_SITES_DIR:-/etc/nginx/sites-available}"/*.conf; do
+        [ -f "$f" ] && grep -q 'erzeugt von ghostnode-root.sh' "$f" 2>/dev/null && grep -qE '^[[:space:]]*listen .*443 ssl' "$f" || continue
+        if [ "$mode" = new ]; then grep -qE '^[[:space:]]*http2 on;' "$f" && continue; else grep -qE 'listen .*443 ssl[^;]* http2' "$f" && continue; fi
+        cp -a "$f" "$snap/$(basename "$f")"
+        if [ "$mode" = new ]; then
+            # nach dem letzten listen-443-ssl-Block jedes Servers (außer dem Standard-Block, der nur ablehnt) „http2 on;“ einfügen
+            awk '
+                { buf[NR]=$0 }
+                END { for (i=1;i<=NR;i++) { print buf[i]
+                        if (buf[i] ~ /^[[:space:]]*listen .*443 ssl/ && buf[i] !~ /default_server/ && buf[i+1] !~ /^[[:space:]]*listen .*443 ssl/) { ind=buf[i]; sub(/listen.*/, "", ind); print ind "http2 on;" } } }' "$f" > "$f.tmp-h2" && cat "$f.tmp-h2" > "$f"; rm -f "$f.tmp-h2"
+        else sed -i -E '/^[[:space:]]*listen .*443 ssl/ { /default_server/! s/ ssl;/ ssl http2;/ }' "$f"; fi
+        cmp -s "$f" "$snap/$(basename "$f")" && { rm -f "$snap/$(basename "$f")"; continue; }   # Standard-Block u. Ä.: nichts zu tun
+        changed=1
+    done
+    if [ "$changed" = 1 ]; then
+        if why=$(nginx -t 2>&1); then svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || warn "nginx ließ sich nicht neu laden – bitte prüfen: nginx -t"; ok "nginx: HTTP/2 in den Server-Blöcken eingeschaltet"
+        else for f in "$snap"/*; do cp -a "$f" "${NGINX_SITES_DIR:-/etc/nginx/sites-available}/$(basename "$f")"; done
+            warn "nginx: HTTP/2 nicht eingeschaltet (nginx -t schlug fehl, alter Stand ist zurück): $(printf '%s' "$why" | tail -2 | tr '\n' ' ' | cut -c1-200)"; fi
+    fi
+    rm -rf "$snap"
+}
 # nginx als Reverse Proxy vorne: ein Server-Block je Name, Ziel = interner Port (Apache, Bot, HypeRate, Panel-Zuweisung)
 nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schreibt HTTP + (mit Zertifikat) HTTPS selbst
     local name=$1 hosts=$2 port=$3 kind=$4 f=/etc/nginx/sites-available/$1.conf up
@@ -189,7 +223,10 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schre
         echo "        proxy_set_header X-Forwarded-Proto \$scheme;"
         echo "        proxy_set_header Connection \"\";"
         if [ "$kind" = sse ]; then echo "        proxy_buffering off;"; echo "        proxy_cache off;"; echo "        proxy_read_timeout 3600s;"; echo "        gzip off;"
-        else echo "        proxy_read_timeout 120s;"; fi
+        else echo "        proxy_read_timeout 120s;"
+            # ⚡ ghostnode tempo an brotli: nginx komprimiert selbst (sonst liefert Apache schon gzip und Brotli käme nie zum Zug)
+            [ "$kind" != redirect ] && [ -e "${TEMPO_BROTLI_CONF:-/etc/nginx/conf.d/90-ghostnode-tempo-brotli.conf}" ] && echo '        proxy_set_header Accept-Encoding "";'
+        fi
         echo "    }"
     }
     {
@@ -202,7 +239,7 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schre
         echo "}"
         if [ -n "$tls" ]; then
             echo "server {"
-            echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+            echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
             echo "    server_name $hosts;"
             echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
             echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_cache shared:GhostNodeSSL:10m;"; echo "    ssl_session_timeout 1d;"

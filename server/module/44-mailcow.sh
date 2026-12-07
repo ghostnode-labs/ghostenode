@@ -380,7 +380,7 @@ mcow_nginx_text() {   # mcow_nginx_text ZERT-ORDNER|"" "NAMEN"
     [ -n "$1" ] || return 0
     [ "${MCOW_AVATAR:-an}" = aus ] || echo "limit_req_zone \$binary_remote_addr zone=gn_mailavatar:2m rate=30r/s;   # Profilbilder im Webmail: je Besucher höchstens 30/s (+ Spitze)"
     echo "server {"
-    echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+    echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
     echo "    server_name $2;"
     echo "    ssl_certificate $1/fullchain.pem;"; echo "    ssl_certificate_key $1/privkey.pem;"
     echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_timeout 1d;"

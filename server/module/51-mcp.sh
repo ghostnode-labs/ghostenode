@@ -113,7 +113,7 @@ mcp_nginx_conf() {   # mcp_nginx_conf TLS(0|1) → Inhalt des vhosts; ohne Zerti
     echo "}"
     [ "$1" = 1 ] || return 0
     echo "server {"
-    echo "    listen 443 ssl;"; [ -n "$v6" ] && echo "    listen [::]:443 ssl;"
+    echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
     echo "    server_name $host;"
     echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
     echo "    ssl_protocols TLSv1.2 TLSv1.3;"
