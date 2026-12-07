@@ -14,7 +14,8 @@ IG_KNOWN_HOSTS=${IG_KNOWN_HOSTS:-$IG_DEPLOY_DIR/github_known_hosts}
 IG_SRC=${IG_SRC:-/opt/ghostnode/src/instagramm-bridge}
 IG_ENV_FILE=${IG_ENV_FILE:-$CONF_DIR/instagram.env}
 IG_CRON_FILE=${IG_CRON_FILE:-/etc/cron.d/ghostnode-instagram}
-IG_ENV_VARS=(IG_API_HOST IG_USER_ID IG_TOKEN IG_TOKEN_KIND IG_TOKEN_EXPIRES IG_TOKEN_UPDATED IG_APP_ID IG_APP_SECRET)
+IG_ENV_VARS=(IG_API_HOST IG_USER_ID IG_TOKEN IG_TOKEN_KIND IG_TOKEN_EXPIRES IG_TOKEN_UPDATED IG_APP_ID IG_APP_SECRET MASTODON_BOT_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID)
+# (Modul 1.1: der Social-Bot postet auch auf Mastodon und Telegram – deren Zugänge stehen in derselben Datei, nie in Datenbank/Git/Protokoll)
 # GitHubs veröffentlichte SSH-Host-Schlüssel (docs.github.com → „GitHub's SSH key fingerprints“, Stand 2026-11-30), Fingerabdrücke:
 #   Ed25519 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU · ECDSA SHA256:p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM · RSA SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s
 # Wechselt GitHub die Schlüssel, hier nach der Doku neu eintragen – bis dahin lehnt ssh ab (StrictHostKeyChecking=yes), nichts wird blind übernommen.
@@ -111,7 +112,8 @@ ig_zugang() {   # Zugang eintragen (Eingaben unsichtbar, nie auf dem Bildschirm 
     for v in "${IG_ENV_VARS[@]}"; do printf -v "$v" '%s' ""; done
     if [ -f "$IG_ENV_FILE" ] && conf_source_ok "$IG_ENV_FILE"; then . "$IG_ENV_FILE"; fi
     echo "Instagram Graph API (Meta-App, Business-/Creator-Konto) – Enter = Wert behalten. Anleitung: docs/plan-9.6.md"
-    for v in IG_API_HOST IG_USER_ID IG_TOKEN_KIND IG_APP_ID IG_APP_SECRET IG_TOKEN; do
+    echo "Danach: Mastodon (eigene Instanz, Bot-Konto) und Telegram (Bot + Kanal) – Enter = Wert behalten, leer lassen = Ziel nicht genutzt."
+    for v in IG_API_HOST IG_USER_ID IG_TOKEN_KIND IG_APP_ID IG_APP_SECRET IG_TOKEN MASTODON_BOT_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
         case $v in
             IG_API_HOST) lbl="Anmeldung: graph.facebook.com (Facebook Login, Seite) oder graph.instagram.com (Instagram Login)";;
             IG_USER_ID) lbl="Instagram-Konto-ID (Zahl, z. B. 1784…)";;
@@ -119,11 +121,19 @@ ig_zugang() {   # Zugang eintragen (Eingaben unsichtbar, nie auf dem Bildschirm 
             IG_APP_ID) lbl="Meta-App-ID";;
             IG_APP_SECRET) lbl="Meta-App-Geheimnis";;
             IG_TOKEN) lbl="langlebiges Token";;
+            MASTODON_BOT_TOKEN) lbl="Mastodon: Zugriffstoken des Bot-Kontos (Einstellungen → Entwicklung → Neue Anwendung; write:statuses write:media read:accounts)";;
+            TELEGRAM_BOT_TOKEN) lbl="Telegram: Bot-Token von @BotFather";;
+            TELEGRAM_CHAT_ID) lbl="Telegram: Kanal/Gruppe (@name oder -100…)";;
         esac
         [ -n "${!v:-}" ] && st="gesetzt" || st="leer"
-        if [ "$v" = IG_APP_SECRET ] || [ "$v" = IG_TOKEN ]; then read -r -s -p "  $lbl ($st, unsichtbar): " nv; echo; else read -r -p "  $lbl ($st${!v:+: ${!v}}): " nv; fi
+        if [ "$v" = IG_APP_SECRET ] || [ "$v" = IG_TOKEN ] || [ "$v" = MASTODON_BOT_TOKEN ] || [ "$v" = TELEGRAM_BOT_TOKEN ]; then read -r -s -p "  $lbl ($st, unsichtbar): " nv; echo; else read -r -p "  $lbl ($st${!v:+: ${!v}}): " nv; fi
         nv=$(printf '%s' "$nv" | tr -d '[:space:]')
         [ -n "$nv" ] || continue
+        case $v in   # Mastodon/Telegram (Modul 1.1): Form prüfen, Ungültiges verwerfen – der alte Wert bleibt
+            MASTODON_BOT_TOKEN) [[ "$nv" =~ ^[A-Za-z0-9._~+/=-]{20,}$ ]] || { warn "Mastodon-Token sieht ungültig aus – alter Wert bleibt."; continue; } ;;
+            TELEGRAM_BOT_TOKEN) [[ "$nv" =~ ^[0-9]{5,15}:[A-Za-z0-9_-]{30,64}$ ]] || { warn "Telegram-Token sieht ungültig aus – alter Wert bleibt."; continue; } ;;
+            TELEGRAM_CHAT_ID) [[ "$nv" =~ ^(-?[0-9]{5,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$ ]] || { warn "Telegram-Ziel: @kanalname oder -100… – alter Wert bleibt."; continue; } ;;
+        esac
         [ "$v" = IG_TOKEN ] && { IG_TOKEN_UPDATED=$(date +%s); read -r -p "  Token gültig für wie viele Tage? (0 = läuft nicht ab, Seiten-Token) [60]: " days; days=${days:-60}; [[ "$days" =~ ^[0-9]{1,4}$ ]] || days=60
             if [ "$days" = 0 ]; then IG_TOKEN_EXPIRES=0; else IG_TOKEN_EXPIRES=$(( $(date +%s) + days * 86400 )); fi; }
         printf -v "$v" '%s' "$nv"
@@ -147,6 +157,9 @@ ig_status() {
         env_mode=$(stat -c '%a %U:%G' "$IG_ENV_FILE"); exp=$(sed -n "s/^IG_TOKEN_EXPIRES='\([0-9]*\)'$/\1/p" "$IG_ENV_FILE")
         ok "Zugang: $IG_ENV_FILE ($env_mode) · Token $( [ "${exp:-0}" -gt 0 ] 2>/dev/null && echo "gültig bis $(date -d "@$exp" +%F)" || echo "ohne Ablauf/unbekannt")"
     else warn "Zugang fehlt – ghostnode instagram zugang"; fi
+    if [ -f "$IG_ENV_FILE" ] && grep -q "^MASTODON_BOT_TOKEN='[^']\{1,\}'$" "$IG_ENV_FILE"; then ok "Mastodon: Token gesetzt"; else warn "Mastodon: Token fehlt (optional – ghostnode instagram zugang)"; fi
+    if [ -f "$IG_ENV_FILE" ] && grep -q "^TELEGRAM_BOT_TOKEN='[^']\{1,\}'$" "$IG_ENV_FILE"; then ok "Telegram: Token gesetzt"; else warn "Telegram: Token fehlt (optional – ghostnode instagram zugang)"; fi
+    if [ -f "$IG_ENV_FILE" ] && grep -q "^TELEGRAM_CHAT_ID='[^']\{1,\}'$" "$IG_ENV_FILE"; then ok "Telegram: Ziel gesetzt"; else warn "Telegram: Ziel (TELEGRAM_CHAT_ID) fehlt"; fi
     [ -f "$IG_CRON_FILE" ] && ok "Token-Erneuerung: täglich ($IG_CRON_FILE)" || warn "Token-Erneuerung nicht geplant"
 }
 ig_off() {   # „aus“: nur den Modul-Ordner der Webseite + Cron entfernen; Daten, Zugang, Quelle und Deploy-Key bleiben
