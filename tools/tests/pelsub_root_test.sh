@@ -119,7 +119,7 @@ L_THEME=$(grep -n 'pel_theme an || true; fi' "$RSRC" | cut -d: -f1); L_SUB=$(gre
 [ -n "$L_SUB" ] && [ "$L_SUB" -gt "$L_THEME" ]; t $(( $? == 0 )) "pel_install (install + update): Plugin nach dem Look, Fehler halten das Panel nicht auf"
 grep -q 'subuser-picker|kontowahl) pelsub_cmd "${ARGS\[1\]:-}" ;;' "$RSRC"; t $(( $? == 0 )) "cmd_pelican: subuser-picker"
 grep -q '^           subuser-picker \[an|aus\] ' "$RSRC"; t $(( $? == 0 )) "Hilfe-Text"
-root_grep -q 'compgen -W "status install update remove logs theme sso grenzen subuser-picker"'; t $(( $? == 0 )) "Vervollständigung: subuser-picker"
+root_grep -q 'compgen -W "status install update remove logs theme sso grenzen subuser-picker wartung"'; t $(( $? == 0 )) "Vervollständigung: subuser-picker"
 grep -q '\[ "\$prev" = subuser-picker \] && \[ "${COMP_WORDS\[1\]:-}" = pelican \]' "$RSRC"; t $(( $? == 0 )) "Vervollständigung: an|aus"
 root_grep -q 'echo "  Unterbenutzer: Konto-Auswahl'; t $(( $? == 0 )) "pelican status: Zeile Konto-Auswahl"
 root_grep -q 'pel_panel_files() {.*plugins/ bleiben'; t $(( $? == 0 )) "Panel-Update lässt plugins/ stehen"

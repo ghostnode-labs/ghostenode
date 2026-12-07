@@ -39,14 +39,26 @@ sa_install_code() {   # sa_install_code QUELLE ZIEL – nur Laufzeit-Dateien (oh
     return 0
 }
 sa_code_perms() {   # Dienst-Benutzer muss den Code-Ordner betreten können (sonst systemd „CHDIR: Permission denied“) – nur Lese-/Durchgangsrechte ergänzen, nie Schreibrechte für andere
-    local d
+    local d p=''
     [ -d "$SA_DIR" ] || return 0
-    for d in "$(dirname "$SA_DIR")" "$(dirname "$(dirname "$SA_DIR")")"; do
-        [ -d "$d" ] && [ "$(stat -c %u "$d" 2>/dev/null)" = 0 ] && chmod go+x "$d" 2>/dev/null || true
-    done
     chown -R root:root "$SA_DIR" 2>/dev/null || true; chmod -R u=rwX,go=rX "$SA_DIR" 2>/dev/null || true
+    # jeden Ordner auf dem Weg (/opt, /opt/ghostnode, …) durchgängig machen – auch wenn er nicht root gehört; nur „x“ für andere, nichts sonst
+    for d in $(printf '%s' "$SA_DIR" | tr '/' ' '); do p="$p/$d"; [ -d "$p" ] && chmod o+x "$p" 2>/dev/null || true; done
+    id "$SA_USER" >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 || return 0
+    runuser -u "$SA_USER" -- test -r "$SA_DIR/app.js" 2>/dev/null && return 0
+    # immer noch gesperrt (z. B. ACL-Maske): ACL für genau diesen Dienst-Benutzer, nur „x“ auf dem Weg und „rX“ im Code
+    p=''
+    if command -v setfacl >/dev/null 2>&1; then
+        for d in $(printf '%s' "$SA_DIR" | tr '/' ' '); do p="$p/$d"; setfacl -m "u:$SA_USER:x" "$p" 2>/dev/null || true; done
+        setfacl -R -m "u:$SA_USER:rX" "$SA_DIR" 2>/dev/null || true
+        runuser -u "$SA_USER" -- test -r "$SA_DIR/app.js" 2>/dev/null && { ok "Social API: Zugriff für $SA_USER per ACL freigegeben"; return 0; }
+    fi
+    p=''; for d in $(printf '%s' "$SA_DIR" | tr '/' ' '); do p="$p/$d"
+        runuser -u "$SA_USER" -- test -x "$p" 2>/dev/null || { warn "Social API: $SA_USER kommt nicht in $p ($(stat -c '%A %U:%G' "$p" 2>/dev/null)) – bitte: namei -l $SA_DIR/app.js"; return 1; }
+    done
+    warn "Social API: $SA_USER kann $SA_DIR/app.js nicht lesen – bitte: namei -l $SA_DIR/app.js"; return 1
 }
-sa_restart() { sa_code_perms; svc restart "$SA_UNIT"; }   # jeder Neustart prüft vorher die Rechte des Code-Ordners (sonst „CHDIR: Permission denied“)
+sa_restart() { sa_code_perms || true; svc restart "$SA_UNIT"; }   # jeder Neustart prüft vorher die Rechte des Code-Ordners (sonst „CHDIR: Permission denied“)
 sa_sha256() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 sa_file_val() {   # sa_file_val DATEI VAR → Wert aus einer save_kv-Datei (VAR='wert'), ohne die Datei auszuführen
     [ -f "$1" ] || return 0
@@ -127,7 +139,7 @@ sa_install() {   # „install“: Node, Benutzer, Code, Einstellungen, Dienst �
     sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
     [ "$rc" = 2 ] && { [ -f "$SA_DIR/app.js" ] || die "Social API: Code ließ sich nicht einspielen."; }
     install -d -m 0700 "$SA_DATA"; chown "$SA_USER:$SA_USER" "$SA_DATA" 2>/dev/null || true
-    sa_code_perms
+    sa_code_perms || true
     sa_env_write
     need_port "$SA_PORT" node
     write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"
@@ -174,8 +186,8 @@ sa_update() {   # „update“ (auch aus „ghostnode update“): Code abgleiche
     step "Social API"
     sa_install_code "$(sa_src)" "$SA_DIR" || rc=$?
     case $rc in
-        0) sa_code_perms; sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"; sa_restart; ok "aktualisiert und neu gestartet" ;;
-        1) sa_code_perms
+        0) sa_code_perms || true; sa_env_write; write_unit "$SA_UNIT" "GhostNode Social API (Zwischenspeicher vor fremden Plattformen)" "$SA_DIR" app.js "$SA_ENV" "$SA_USER" "$SA_DATA" "$SA_PIXIV_ENV"; sa_restart; ok "aktualisiert und neu gestartet" ;;
+        1) sa_code_perms || true
            if is_active "$SA_UNIT"; then ok "unverändert"; else sa_restart; ok "unverändert – Rechte geprüft, Dienst neu gestartet"; fi ;;
         *) return 1 ;;
     esac

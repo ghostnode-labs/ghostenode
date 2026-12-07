@@ -110,7 +110,7 @@ HEALTH=000; : > "$OUT"; sa_status >/dev/null 2>&1; has "$OUT" 'WARN antwortet ni
 # ---- zugang nur im Terminal; Befehl, Hilfe, Update-Haken
 : > "$OUT"; ( sa_zugang ) </dev/null >/dev/null 2>&1; has "$OUT" 'DIE Bitte direkt im Terminal'; t $(( $? == 0 )) "zugang: nur im Terminal (keine Geheimnisse über Pipes/Cron)"
 : > "$OUT"; ( ARGS=(quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode socialapi'; t $(( $? == 0 )) "unbekannter Unterbefehl → Hilfe"
-grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$RSRC" && grep -q '^  socialapi \[status|install|update|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|<quelle> an|aus|besitzerin|alle|status\]' "$RSRC" && root_grep -q '^  webcache \[' && grep -q 'socialapi|social-api|webcache)' "$RSRC"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
+grep -q '^    socialapi|social-api|webcache) .*cmd_socialapi ;;' "$RSRC" && grep -q '^  socialapi \[status|install|update|restart|zugang|remove|reddit <subreddit> \[neu|hot|top\] \[--nsfw\]|<quelle> an|aus|besitzerin|alle|status\]' "$RSRC" && root_grep -q '^  webcache \[' && grep -q 'socialapi|social-api|webcache)' "$RSRC"; t $(( $? == 0 )) "Befehl und Hilfe eingetragen"
 grep -q 'sa_installed && { sa_update || warn' "$RSRC"; t $(( $? == 0 )) "ghostnode update aktualisiert die Social API (nur wenn eingerichtet)"
 ! root_block socialapi | grep -v '^#' | grep -qE 'nginx|proxy_vhost|ufw|0\.0\.0\.0'; t $(( $? == 0 )) "kein nginx-Block, keine Firewall-Öffnung: der Dienst bleibt intern"
 
@@ -143,7 +143,7 @@ has "$E" "^SOCIALAPI_ARCTICSHIFT='besitzerin'\$"; t $(( $? == 0 )) "arcticshift:
 ( ARGS=(arcticshift status); cmd_socialapi ) > "$T/as.txt" 2>&1; grep -q 'arcticshift: aus' "$T/as.txt"; t $(( $? == 0 )) "arcticshift status zeigt den Modus"
 ( ARGS=(arcticshift quatsch); cmd_socialapi ) >/dev/null 2>&1; has "$E" "^SOCIALAPI_ARCTICSHIFT='aus'\$"; t $(( $? == 0 )) "arcticshift: ungültiger Unterbefehl ändert nichts"
 R=$(set -a; . "$E"; set +a; node -e 'const c=require(process.argv[1]+"/lib/config").load();console.log(c.arcticshift.mode)' "$SA_DIR" 2>&1); is "$R" "aus" "Dienst liest SOCIALAPI_ARCTICSHIFT"
-root_grep -q '"status install update zugang remove reddit @SA_QUELLEN@"' && [[ " $(sa_source_ids) " == *" arcticshift "* ]]; t $(( $? == 0 )) "arcticshift: Befehl und Vervollständigung (aus der Quellen-Tabelle)"
+root_grep -q '"status install update restart zugang remove reddit @SA_QUELLEN@"' && [[ " $(sa_source_ids) " == *" arcticshift "* ]]; t $(( $? == 0 )) "arcticshift: Befehl und Vervollständigung (aus der Quellen-Tabelle)"
 ( ARGS=(arcticshift an); cmd_socialapi ) >/dev/null 2>&1
 
 # ---- Reddit-App (anonymer App-Client, Grauzone, nur Besitzerin): Vorgabe aus, an/aus/status, kein „alle“, Zugänge nur in der 0600-Datei
