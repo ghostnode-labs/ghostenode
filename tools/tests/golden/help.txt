@@ -69,6 +69,8 @@ Einstellungen
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
            remove --daten-loeschen                 auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen)
+           fetcher [status|an [@konto …] [--neu]|aus [@konto …]]   🤖 FediFetcher: holt fehlende Antworten/Beiträge (nur lesen, alle 15 min;
+                                                   Vorgabe Konto der Besitzerin; Not-Aus/Wartung der Webseite → übersprungen)
   docs [status|install [--domain=docs.D] [--sandbox=docs-sandbox.D]|update|remove|einstellungen|supporter|theme|logs]   📝 Dokumente: CryptPad (Ende-zu-Ende-
                     verschlüsselte Texte, Tabellen, Whiteboards, Formulare, Kanban, Code) mit „Mit GhostNode anmelden“ (Recht docs.access) – optional
        admin add|entfernen '[name@docs.D/…]' | admin liste    CryptPad-Admins (öffentlicher Signaturschlüssel aus CryptPad → Einstellungen)

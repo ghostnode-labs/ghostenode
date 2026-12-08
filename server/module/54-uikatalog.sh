@@ -380,6 +380,11 @@ C('mastodon-rollen', 'mastodon', 'Rollen abgleichen', 'Moderator/Admin/Owner aus
 C('mastodon-abzeichen', 'mastodon', 'Abzeichen-Emojis', ':gn_admin: :gn_moderator: :gn_creator: :gn_vip: :gn_bot: einspielen', 'mastodon abzeichen')
 C('mastodon-farben', 'mastodon', 'Rollen-Farben', 'Farbige Rollen-Schilder (Admin rot, Moderator grün, Creator blau, VIP gelb, Bot grau)', 'mastodon farben')
 C('mastodon-sperrliste', 'mastodon', 'IFTAS-Sperrliste', 'Sperrliste: Zustand, jetzt, an, aus, Probelauf', 'mastodon sperrliste {wert}', [ENUM('wert', ['status', 'jetzt', 'an', 'aus', 'probelauf'])])
+C('mastodon-fetcher-status', 'mastodon', 'FediFetcher', 'Bot „FediFetcher“: Konten, letzter/nächster Lauf (ohne Token)', 'mastodon fetcher status', nur_lesen=True)
+C('mastodon-fetcher-an', 'mastodon', 'FediFetcher an', 'Fehlende Antworten/Beiträge holen – Zugang nur lesen (leer = Konto der Besitzerin)', 'mastodon fetcher an {konto}',
+  [TXT('konto', r'^@?[A-Za-z0-9_]{1,30}$', False, '@konto (nur lokal)')], lang=True)
+C('mastodon-fetcher-aus', 'mastodon', 'FediFetcher aus', 'Zugang in Mastodon widerrufen, Timer und Dateien entfernen (leer = alle Konten)', 'mastodon fetcher aus {konto}',
+  [TXT('konto', r'^@?[A-Za-z0-9_]{1,30}$', False, '@konto')], gefahr=True)
 C('mastodon-remove', 'mastodon', 'Mastodon entfernen', 'Mastodon entfernen – Daten bleiben (Bestätigung im Terminal)', 'mastodon remove', gefahr=True, terminal=True)
 C('mastodon-remove-daten', 'mastodon', 'Mastodon + Daten löschen', 'Auch Daten + Schlüssel löschen (Backup vorher, zwei Bestätigungen im Terminal)', 'mastodon remove --daten-loeschen', gefahr=True, terminal=True, wort='DATEN-LOESCHEN')
 # --- Dokumente (CryptPad, Block gn-docs)

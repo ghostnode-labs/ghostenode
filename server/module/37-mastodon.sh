@@ -692,6 +692,7 @@ mstdn_check() {
             mstdn_dc logs --no-color --tail 12 web 2>&1 | cut -c1-220 | sed -E 's/(pass(word)?|secret|token|key)([=:] *)[^ ,;]{6,}/\1\3•••/Ig; s/^/    /' || true
         fi
     else warn "Mastodon noch ohne HTTPS ($MSTDN_HOST)"; fi
+    if declare -F ff_check >/dev/null; then ff_check; fi   # 🤖 FediFetcher (nur wenn an)
     return 0
 }
 
@@ -737,6 +738,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     if declare -F avs_sync >/dev/null; then avs_sync full || true; fi   # 9.6: Profilbilder → Mastodon (Block „gn-avatar“, GhostNode ist die einzige Quelle)
     mstdn_roles_sync full || true   # 9.6: Moderator/Admin/Owner aus der Webseite
     mstdn_iftas_sync auto || true   # 9.6: IFTAS-Sperrliste (an, solange in der Zentrale nicht ausgeschaltet)
+    if declare -F ff_update >/dev/null; then ff_update || true; fi   # 🤖 FediFetcher: nur wenn an (feste Version, Units, offene Widerrufe)
     mstdn_check
     if [ "$fresh" = 1 ]; then
         echo
@@ -873,6 +875,7 @@ mstdn_remove() {   # Dienst, Container, nginx weg – Daten + Schlüssel bleiben
         read -r -p "  Mastodon abschalten und entfernen? Daten und Schlüssel bleiben. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
     fi
     step "Mastodon entfernen"
+    if declare -F ff_remove_all >/dev/null; then ff_remove_all || true; fi   # 🤖 FediFetcher: Tokens widerrufen, solange Mastodon noch läuft
     if [ -x "$MSTDN_BACKUP_BIN" ]; then
         local brc=0; run_backup "$MSTDN_BACKUP_BIN" || brc=$?
         if [ "$brc" = 0 ] || [ "$brc" = 3 ]; then ok "Backup vorher (/var/backups/ghostnode)"
@@ -1379,9 +1382,10 @@ cmd_mastodon() {
         sso) mstdn_sso_cmd "${pos[1]:-status}" "${pos[2]:-}" "${pos[3]:-}" ;;
         rollen|roles) mstdn_roles_sync full || exit 1 ;;   # 9.6: Moderator/Admin/Owner aus der Webseite
         sperrliste|blocklist) mstdn_iftas_cmd "${pos[1]:-status}" ;;   # 9.6: IFTAS-Sperrliste
+        fetcher|fedifetcher) ff_cmd "${pos[@]:1}" ;;   # 🤖 FediFetcher (Block „gn-fedifetcher“, Modul 59)
         konto|account) mstdn_installed || die "Nicht eingerichtet."; mstdn_account_cmd "${pos[1]:-}" "${pos[2]:-}" "${pos[3]:-}" "${pos[4]:-}" ;;   # 9.6: Hooks für den Bann-Abgleich
         auto) mstdn_auto ;;   # jede Minute über den Agent
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|konto sperren|freigeben …]" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …]" ;;
     esac
 }
 # <<< gn-mastodon

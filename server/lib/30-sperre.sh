@@ -21,6 +21,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
     case "$CMD" in
         -h|--help|help|hilfe|'?'|check|bericht|report|crons|scripts|ui-katalog|ui-status|logs|protokolle) return 0 ;;
         tempo) case "$sub" in ''|status|check|pruefen|prüfen|messen) return 0 ;; esac; return 1 ;;
+        mastodon|social) case "$sub:${ARGS[1]:-status}" in fetcher:status|fedifetcher:status) return 0 ;; esac ;;   # 🤖 FediFetcher-Zustand nur lesen
         waechter|watchdog) case "$sub" in ''|status|pruefen|prüfen|run|hilfe|help|liste|list) return 0 ;; esac; return 1 ;;
     esac
     case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac
