@@ -18,7 +18,7 @@ bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 # ---- Umgebung + Mocks (PATH zuerst)
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR" "$T/bin" "$T/box" "$T/run" "$T/var"
 export MOCK_LOG=$T/mock.log MOCK_MOUNTS=$T/mounts MOCK_ACTIVE=$T/active MOCK_BOX=$T/box MOCK_T=$T; : > "$MOCK_LOG"; : > "$MOCK_MOUNTS"; : > "$MOCK_ACTIVE"
-export SP_UNIT_DIR=$T/units SP_MNT=$T/mnt SP_BMNT=$T/bmnt; mkdir -p "$SP_UNIT_DIR"
+export SP_UNIT_DIR=$T/units SP_MNT=$T/mnt SP_BMNT=$T/bmnt SP_RUN_UNIT_DIR=$T/run-units; mkdir -p "$SP_UNIT_DIR"
 cat > "$T/bin/mockmap" <<'MOCK'
 #!/bin/bash
 # eingehängter lokaler Pfad → Ordner auf der „Box“ (wie FUSE + Bind): Dienst-Datei mit ExecStart …  PFAD  oder ExecStartPost … PFAD
@@ -29,7 +29,7 @@ s=$(grep -h '^ExecStart=' "$f" | awk '{print $3}'); echo "$MOCK_BOX/${s#gn-speic
 MOCK
 cat > "$T/bin/rclone" <<'MOCK'
 #!/bin/bash
-args=(); dry=0; oneway=0; while [ $# -gt 0 ]; do case "$1" in --config) shift 2 ;; --dry-run) dry=1; args+=("$1"); shift ;; --one-way) oneway=1; args+=("$1"); shift ;; *) args+=("$1"); shift ;; esac; done
+args=(); dry=0; oneway=0; maxdel=; while [ $# -gt 0 ]; do case "$1" in --config) shift 2 ;; --dry-run) dry=1; args+=("$1"); shift ;; --one-way) oneway=1; args+=("$1"); shift ;; --max-delete) maxdel=$2; args+=("$1" "$2"); shift 2 ;; *) args+=("$1"); shift ;; esac; done
 echo "rclone ${args[*]}" >> "$MOCK_LOG"
 p() { case "$1" in gn-speicher:*) echo "$MOCK_BOX/${1#gn-speicher:}" ;; *) mockmap "$1" ;; esac; }
 cmpdirs() {   # Unterschiede wie „sync --dry-run“ melden
@@ -50,9 +50,14 @@ case "${args[0]}" in
         n=$(( $(cat "$MOCK_T/syncs" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$MOCK_T/syncs"
         if [ "${MOCK_FAIL_COPY:-}" = 1 ] || [ "${MOCK_FAIL_SYNC_AT:-0}" = "$n" ]; then mkdir -p "$d"; f=$(find "$s" -type f | head -n 1); [ -n "$f" ] && cp "$f" "$d/"; echo "ERROR : sftp: connection lost key_pass=GEHEIM12345678" >&2; exit 1; fi
         echo "2026/12/08 10:00:00 NOTICE:    1.500 KiB / 3.000 KiB, 50%, 2.000 MiB/s, ETA 1m2s" >&2
+        if [ -n "$maxdel" ] && [ -d "$d" ]; then
+          del=$( (cd "$d" && find . -type f) | while read -r f; do [ -e "$s/$f" ] || echo x; done | wc -l)
+          [ "$del" -gt "$maxdel" ] && { echo "ERROR : Attempt to delete $del files with --max-delete $maxdel" >&2; exit 1; }
+        fi
         mkdir -p "$d"; find "$d" -mindepth 1 -delete; cp -a "$s/." "$d/"
         echo "2026/12/08 10:00:10 NOTICE:    3.000 KiB / 3.000 KiB, 100%, 2.000 MiB/s, ETA 0s" >&2
         [ -x "$MOCK_T/hook" ] && { "$MOCK_T/hook"; rm -f "$MOCK_T/hook"; }
+        [ -x "$MOCK_T/hook$n" ] && { "$MOCK_T/hook$n"; rm -f "$MOCK_T/hook$n"; }   # nach dem n-ten Abgleich (Zähler $MOCK_T/syncs)
         exit 0 ;;
   check) s=$(p "${args[1]}"); d=$(p "${args[2]}")
         [ "${MOCK_FAIL_CHECK:-}" = 1 ] && { echo "ERROR : 1 differences found" >&2; exit 1; }
@@ -62,7 +67,8 @@ case "${args[0]}" in
   purge) rm -rf "$(p "${args[1]}")" ;;
   size) d=$(p "${args[-1]}"); [ -d "$d" ] || exit 1
         c=$(find "$d" \( -type f -o -type l \) | wc -l); b=$(find "$d" -type f -printf '%s\n' | awk '{s+=$1} END{print s+0}')
-        [ "${MOCK_SIZE_OFF:-}" = 1 ] && [ "$d" = "${MOCK_SIZE_PATH:-}" ] && c=$((c + 1))
+        [ "${MOCK_SIZE_OFF:-}" = 1 ] && [ "$d" = "${MOCK_SIZE_PATH:-}" ] && c=$((c + ${MOCK_SIZE_ADD:-1}))
+        [ -n "${MOCK_SIZE_REMOTE_ADD:-}" ] && [[ "${args[-1]}" == gn-speicher:* ]] && c=$((c + MOCK_SIZE_REMOTE_ADD))
         echo "{\"count\":$c,\"bytes\":$b}" ;;
   moveto) s=$(p "${args[1]}"); d=$(p "${args[2]}"); mkdir -p "$(dirname "$d")"; mv "$s" "$d" ;;
   *) echo "unbekannt ${args[0]}" >&2; exit 2 ;;
@@ -73,17 +79,22 @@ cat > "$T/bin/systemctl" <<'MOCK'
 echo "systemctl $*" >> "$MOCK_LOG"
 mnts() { grep -h '^ExecStart=' "$1" 2>/dev/null | awk '{print $4}'; grep -h '^ExecStartPost=' "$1" 2>/dev/null | awk '{print $NF}'; }
 [ "${1:-}" = is-active ] && { [ "${2:-}" = --quiet ] && n=$3 || n=$2; grep -qxF "$n" "$MOCK_ACTIVE"; exit; }
+if [ "${1:-}" = show ]; then n=${*: -1}; n=${n%.service}; cat "$MOCK_T/ts.$n" 2>/dev/null || echo 0; exit 0; fi
+tick() { local c; c=$(( $(cat "$MOCK_T/tick" 2>/dev/null || echo 100) + 1 )); echo "$c" > "$MOCK_T/tick"; echo "$c"; }
 act=$1; shift; [ "${1:-}" = --now ] && shift
 for u in "$@"; do
   n=${u%.service}; f="$SP_UNIT_DIR/$n.service"
   case "$act" in
     enable|start|restart)
+      [ -f "$SP_RUN_UNIT_DIR/$n.service.d/zz-ghostnode-speicher-umzug.conf" ] && { echo "systemctl: $n gesperrt (Bedingung)" >> "$MOCK_LOG"; continue; }
+      [ "${MOCK_KILL_ON:-}" = "$n" ] && [ -f "$MOCK_T/mainpid" ] && kill -TERM "$(cat "$MOCK_T/mainpid")"
+      [ "${MOCK_HOOK_ON:-}" = "$n" ] && [ -x "$MOCK_T/unithook" ] && "$MOCK_T/unithook"
       if [ -f "$f" ]; then
         [ "${MOCK_MOUNT_FAIL:-}" = "$n" ] && exit 1
-        for m in $(mnts "$f"); do grep -qxF "$m" "$MOCK_MOUNTS" || echo "$m" >> "$MOCK_MOUNTS"; done
+        for m in $(mnts "$f"); do grep -qxF "$m" "$MOCK_MOUNTS" || echo "$m" >> "$MOCK_MOUNTS"; tick > "$MOCK_T/mid.$(echo "$m" | md5sum | cut -c1-12)"; done
         if [ "$n" = ghostnode-speicher ]; then src=$(grep -h '^ExecStart=' "$f" | awk '{print $3}'); cp "$MOCK_BOX/${src#gn-speicher:}/.ghostnode-speicher-id" "$(mnts "$f" | head -n 1)/" 2>/dev/null; fi
       fi
-      grep -qxF "$n" "$MOCK_ACTIVE" || echo "$n" >> "$MOCK_ACTIVE" ;;
+      grep -qxF "$n" "$MOCK_ACTIVE" || echo "$n" >> "$MOCK_ACTIVE"; tick > "$MOCK_T/ts.$n" ;;
     stop|disable)
       [ -f "$f" ] && for m in $(mnts "$f"); do grep -vxF "$m" "$MOCK_MOUNTS" > "$MOCK_MOUNTS.n"; mv "$MOCK_MOUNTS.n" "$MOCK_MOUNTS"; done
       grep -vxF "$n" "$MOCK_ACTIVE" > "$MOCK_ACTIVE.n"; mv "$MOCK_ACTIVE.n" "$MOCK_ACTIVE" ;;
@@ -100,7 +111,15 @@ grep -qxF "$2" "$MOCK_MOUNTS" || { echo "mount: $2: not mounted" >&2; exit 32; }
 echo "$3" >> "$MOCK_MOUNTS"
 MOCK
 printf '#!/bin/bash\n[ "$1" = -q ] && shift; [ "$1" = -- ] && shift; grep -qxF "$1" "$MOCK_MOUNTS"\n' > "$T/bin/mountpoint"
-printf '#!/bin/bash\ngrep -qxF "${@: -1}" "$MOCK_MOUNTS" && echo fuse.rclone\n' > "$T/bin/findmnt"
+cat > "$T/bin/findmnt" <<'MOCK'
+#!/bin/bash
+case " $* " in
+  *" -o ID "*) m=${*: -1}; grep -qxF "$m" "$MOCK_MOUNTS" && cat "$MOCK_T/mid.$(echo "$m" | md5sum | cut -c1-12)" 2>/dev/null ;;
+  *" -o TARGET"*) cat "$MOCK_MOUNTS"; [ -n "${MOCK_SUBMOUNT:-}" ] && echo "$MOCK_SUBMOUNT" ;;
+  *) grep -qxF "${@: -1}" "$MOCK_MOUNTS" && echo fuse.rclone ;;
+esac
+exit 0
+MOCK
 printf '#!/bin/bash\nexit 0\n' > "$T/bin/fusermount3"
 printf '#!/bin/bash\necho "chattr $*" >> "$MOCK_LOG"\n' > "$T/bin/chattr"
 printf '#!/bin/bash\necho "umount $*" >> "$MOCK_LOG"; m=${@: -1}; grep -vxF "$m" "$MOCK_MOUNTS" > "$MOCK_MOUNTS.n"; mv "$MOCK_MOUNTS.n" "$MOCK_MOUNTS"\n' > "$T/bin/umount"
@@ -133,7 +152,7 @@ SP_DIR=$CONF_DIR/speicher; SP_CONF=$SP_DIR/speicher.conf; SP_RCONF=$SP_DIR/rclon
 SP_CACHE_D=$T/cache; SP_STATUS=$T/var/speicher.json; SP_JOB=$T/var/speicher.job; SP_LOCK=$T/run/speicher.lock; SP_BIN=$T/bin/rclone; SP_HOOK=$CONF_DIR/backup.d/speicher.sh
 SP_CLOUD_D=$CONF_DIR/cloud.d; SP_CLOUD_RCONF=$CONF_DIR/rclone.conf
 SP_P_FDROID=$T/web/fdroid; SP_P_MASTODON=$T/mstdn/system; SP_P_PELICAN=$T/pelican/backups
-SP_STATS=1s; SP_PRE_REPEAT=300
+SP_STATS=1s; SP_PRE_REPEAT=300; SP_JOURNAL=$T/var/speicher.journal; SP_SD_DIR=$T/kein-systemd; SP_LOCAL_RESERVE=0
 YES=0
 run() { ARGS=("$@"); ( cmd_speicher ) >> "$OUT" 2>&1 < /dev/null; }
 dbg() { tail -n "${1:-5}" "$OUT"; }
@@ -361,6 +380,142 @@ MOCK_FAIL_COPY=1 run bereich aus fdroid --ja; t $(( $? != 0 )) "aus: Kopieren sc
 [ -f "$SP_B_D/fdroid.conf" ] && grep -qxF "$SP_P_FDROID" "$MOCK_MOUNTS" && ! ls -d "$SP_P_FDROID".zurueck-* >/dev/null 2>&1; t $(( $? == 0 )) "… eingehängt, keine halbe lokale Kopie"
 run bereich aus alle --ja; t $(( $? == 0 )) "aus alle"
 [ -z "$(sp_active_names)" ] && [ -f "$SP_P_FDROID/.snap/1/repo/app3.apk" ] && [ -f "$SP_P_PELICAN/s1.tar.gz" ]; t $(( $? == 0 )) "… alle Bereiche wieder lokal"
+# ==== Prüfung (Review): Start-Sperre, Schutz vor fremden Starts, Abbruch, Hintergrund, Wächter, Pfade
+BOXM=$T/box/ghostnode-speicher/bereiche/mastodon-medien
+ruf() { ( echo "$BASHPID" > "$T/mainpid"; ARGS=("$@"); cmd_speicher ) >> "$OUT" 2>&1 < /dev/null; }
+grep -qx ghostnode-mastodon "$MOCK_ACTIVE" || echo ghostnode-mastodon >> "$MOCK_ACTIVE"
+printf x > "$SP_P_MASTODON/a.png"
+# H1: Start während des Stillstands (z. B. nächtliches „update --auto“ → mstdn_install) wird gesperrt; Umzug klappt
+rm -f "$T/syncs"; : > "$MOCK_LOG"; : > "$OUT"
+printf '#!/bin/bash\nls "%s"/*/zz-ghostnode-speicher-umzug.conf > "%s/sperre.seen" 2>/dev/null\nsystemctl start ghostnode-mastodon\n' "$SP_RUN_UNIT_DIR" "$T" > "$T/hook2"; chmod +x "$T/hook2"
+ruf bereich an mastodon-medien --ja; t $(( $? == 0 )) "Umzug mit fremdem Start-Versuch im Stillstand $(dbg 3)"
+grep -q "ghostnode-mastodon.service.d/zz-ghostnode-speicher-umzug.conf" "$T/sperre.seen" 2>/dev/null && grep -q "systemctl: ghostnode-mastodon gesperrt" "$MOCK_LOG"; t $(( $? == 0 )) "H1: Start-Sperre (Laufzeit-Drop-in) während des Stillstands, fremder Start bleibt wirkungslos"
+grep -q '^ConditionPathExists=/ghostnode-speicher-umzug-laeuft-nie-vorhanden$' <<<"$(sp_block_text)"; t $(( $? == 0 )) "… Sperre = Bedingung, die nie erfüllt ist"
+[ ! -e "$SP_RUN_UNIT_DIR/ghostnode-mastodon.service.d/zz-ghostnode-speicher-umzug.conf" ] && grep -qx ghostnode-mastodon "$MOCK_ACTIVE" && [ -f "$SP_B_D/mastodon-medien.conf" ]; t $(( $? == 0 )) "… danach Sperre weg, Mastodon läuft, Bereich ausgelagert"
+run bereich aus mastodon-medien --ja; t $(( $? == 0 )) "zurück für die nächsten Prüfungen $(dbg 2)"
+# H1: läuft trotz Sperre etwas (Dienst ohne systemd o. ä.) → nicht umschalten
+rm -f "$T/syncs"; : > "$OUT"
+printf '#!/bin/bash\necho ghostnode-mastodon >> "%s"\n' "$MOCK_ACTIVE" > "$T/hook2"; chmod +x "$T/hook2"
+ruf bereich an mastodon-medien --ja; t $(( $? != 0 )) "H1: Dienst läuft trotz Sperre → Fehler"
+grep -q 'Trotz Sperre läuft: ghostnode-mastodon' "$OUT" && [ -f "$SP_P_MASTODON/a.png" ] && [ ! -e "$BOXM" ] && [ ! -f "$SP_B_D/mastodon-medien.conf" ] && [ ! -e "$SP_RUN_UNIT_DIR/ghostnode-mastodon.service.d/zz-ghostnode-speicher-umzug.conf" ]
+t $(( $? == 0 )) "… nicht umgeschaltet, lokal unverändert, Box sauber, Sperre weg"
+# H1: nach dem letzten Abgleich lokal geschrieben → lokale Kopie bleibt (nie löschen, was auf der Box fehlt)
+rm -f "$T/syncs"; : > "$OUT"
+printf '#!/bin/bash\nsleep 1; for d in "%s".vor-speicher-*; do printf spaet > "$d/spaet.png"; done\n' "$SP_P_MASTODON" > "$T/unithook"; chmod +x "$T/unithook"   # Container mit dem alten Ordner schreibt weiter
+MOCK_HOOK_ON=ghostnode-speicher-mastodon-medien ruf bereich an mastodon-medien --ja; rc=$?; rm -f "$T/unithook"
+ALT=$(ls -d "$SP_P_MASTODON".vor-speicher-* 2>/dev/null | head -n 1)
+t $(( rc != 0 )) "H1: nach dem Abgleich lokal geschrieben → Fehler gemeldet"
+[ -n "$ALT" ] && [ -f "$ALT/spaet.png" ] && grep -q 'lokale Kopie bleibt' "$SP_JOB" && grep -q 'nach dem letzten Abgleich wurde lokal geschrieben' "$OUT"; t $(( $? == 0 )) "… lokale Kopie mit der neuen Datei bleibt ($ALT)"
+run bereich aus mastodon-medien --ja; rm -rf "$ALT"; rm -f "$SP_P_MASTODON/spaet.png"
+# andere Module starten nichts, solange ein Umzug läuft
+exec 7>"$SP_LOCK"; flock -n 7
+sp_move_running; t $(( $? == 0 )) "sp_move_running: Umzug läuft (Sperre gehalten)"
+: > "$OUT"; ( sp_refresh ) >> "$OUT" 2>&1; grep -q 'Auftrag läuft – Dienst-Dateien' "$OUT"; t $(( $? == 0 )) "L3: sp_refresh (ghostnode update) wartet während eines Umzugs"
+exec 7>&-
+sp_move_running; t $(( $? != 0 )) "… ohne Sperre: kein Umzug"
+for f in 'mstdn_install() {' 'pel_install() {'; do
+    grep -q 'sp_move_running' <(awk -v f="$f" 'index($0, f) == 1 {on = 1; n = 0} on {print; if (++n > 4) exit}' "$RSRC"); t $(( $? == 0 )) "H1: $f startet nichts während eines Umzugs"
+done
+root_grep -q 'Zusatzspeicher-Umzug läuft – „ghostnode mastodon $sub“' && root_grep -q 'Zusatzspeicher-Umzug läuft – „ghostnode pelican $sub“' && root_grep -q 'F-Droid: Zusatzspeicher-Umzug läuft – Update übersprungen'
+t $(( $? == 0 )) "H1/M3: ghostnode mastodon/pelican (ändernd) und F-Droid-Update während eines Umzugs gesperrt"
+# H2: „bereich aus“ – rclone stirbt nach der Vorab-Kopie (Bind weg, leerer Ordner) → nie den leeren Ordner spiegeln
+run bereich an mastodon-medien --ja; t $(( $? == 0 )) "wieder ausgelagert für H2 $(dbg 2)"
+for fall in getrennt neu leer-maxdel leer-null fehlt; do
+    rm -f "$T/syncs"; : > "$OUT"
+    case "$fall" in
+        getrennt) printf '#!/bin/bash\ngrep -vxF "%s" "%s" | grep -vxF "%s" > "%s.n"; mv "%s.n" "%s"\n' "$SP_P_MASTODON" "$MOCK_MOUNTS" "$SP_BMNT/mastodon-medien" "$MOCK_MOUNTS" "$MOCK_MOUNTS" "$MOCK_MOUNTS" > "$T/hook1" ;;
+        neu) printf '#!/bin/bash\necho 99999 > "%s/mid.%s"\n' "$T" "$(echo "$SP_P_MASTODON" | md5sum | cut -c1-12)" > "$T/hook1" ;;
+        leer-*) printf '#!/bin/bash\nfind "%s" -type f -delete\n' "$BOXM" > "$T/hook1" ;;
+        fehlt) : ;;
+    esac
+    [ -f "$T/hook1" ] && chmod +x "$T/hook1"
+    case "$fall" in
+        leer-maxdel) SP_MAXDEL_MIN=1 run bereich aus mastodon-medien --ja ;;
+        leer-null) SP_MAXDEL_MIN=100000 run bereich aus mastodon-medien --ja ;;
+        fehlt) MOCK_SIZE_REMOTE_ADD=500 run bereich aus mastodon-medien --ja ;;
+        *) run bereich aus mastodon-medien --ja ;;
+    esac
+    rc=$?; rm -f "$T/hook1"
+    t $(( rc != 0 )) "H2 ($fall): zurückholen abgebrochen"
+    [ -f "$SP_B_D/mastodon-medien.conf" ] && ! ls -d "$SP_P_MASTODON".zurueck-* >/dev/null 2>&1 && grep -qx ghostnode-mastodon "$MOCK_ACTIVE" && [ ! -e "$SP_RUN_UNIT_DIR/ghostnode-mastodon.service.d/zz-ghostnode-speicher-umzug.conf" ]
+    t $(( $? == 0 )) "… bleibt ausgelagert, keine halbe Kopie, Mastodon läuft ($fall) $(dbg 3 | tr '\n' ' ' | cut -c1-200)"
+    case "$fall" in
+        getrennt|neu) grep -q 'nicht mehr derselbe Mount' "$OUT"; t $(( $? == 0 )) "… Mount-Wechsel erkannt ($fall)"
+                      sed -i "\|^$SP_P_MASTODON\$|d; \|^$SP_BMNT/mastodon-medien\$|d" "$MOCK_MOUNTS"; systemctl restart ghostnode-speicher-mastodon-medien ;;
+        leer-maxdel) grep -q 'max-delete' "$OUT"; t $(( $? == 0 )) "… letzter Abgleich bricht an --max-delete ab" ;;
+        leer-null) grep -q 'zeigt 0 Dateien' "$OUT"; t $(( $? == 0 )) "… 0 Dateien bei ausgelagerten Daten erkannt" ;;
+        fehlt) grep -q 'passen nicht zusammen' "$OUT"; t $(( $? == 0 )) "… Box hat deutlich mehr als die lokale Kopie $(dbg 4 | tr '\n' ' ' | cut -c1-300)" ;;
+    esac
+    [ "${fall#leer}" != "$fall" ] && { printf x > "$BOXM/a.png"; mkdir -p "$BOXM/cache"; printf y > "$BOXM/cache/b.png"; }
+done
+grep -q -- "--max-delete" "$MOCK_LOG"; t $(( $? == 0 )) "H2: letzter Abgleich mit --max-delete"
+is "$(SP_MAXDEL_MIN=1000 SP_MAXDEL_PCT=5; sp_maxdel 100)/$(SP_MAXDEL_MIN=1000; sp_maxdel 1000000)" "1000/50000" "--max-delete: mindestens 1000, sonst 5 %"
+# M1: Abbruch per Signal im Stillstand und beim Umschalten → Rücknahme
+run bereich aus mastodon-medien --ja
+rm -f "$T/syncs"; : > "$OUT"
+printf '#!/bin/bash\nkill -TERM "$(cat "%s/mainpid")"\n' "$T" > "$T/hook2"; chmod +x "$T/hook2"
+ruf bereich an mastodon-medien --ja --vordergrund; rc=$?
+t $(( rc == 130 )) "M1: SIGTERM im letzten Abgleich → Abbruch (130) $(dbg 3 | tr '\n' ' ' | cut -c1-200)"
+[ -f "$SP_P_MASTODON/a.png" ] && [ ! -e "$BOXM" ] && [ ! -f "$SP_B_D/mastodon-medien.conf" ] && grep -qx ghostnode-mastodon "$MOCK_ACTIVE" && [ ! -e "$SP_RUN_UNIT_DIR/ghostnode-mastodon.service.d/zz-ghostnode-speicher-umzug.conf" ] && grep -q 'Abbruch durch Signal' "$OUT"
+t $(( $? == 0 )) "… lokal unverändert, Box sauber, Sperre weg, Mastodon läuft"
+rm -f "$T/syncs"; : > "$OUT"
+MOCK_KILL_ON=ghostnode-speicher-mastodon-medien ruf bereich an mastodon-medien --ja; rc=$?
+t $(( rc == 130 )) "M1: SIGTERM beim Einhängen (nach dem Umbenennen) → Abbruch"
+[ -f "$SP_P_MASTODON/a.png" ] && [ "$(stat -c %a "$SP_P_MASTODON")" != 0 ] && ! ls -d "$SP_P_MASTODON".vor-speicher-* >/dev/null 2>&1 && [ ! -e "$BOXM" ] && [ ! -f "$SP_B_D/mastodon-medien.conf" ] && [ ! -e "$SP_JOURNAL" ] && grep -qx ghostnode-mastodon "$MOCK_ACTIVE"
+t $(( $? == 0 )) "… Original-Ordner zurück, Journal weg, Mastodon läuft"
+# M1: Journal eines unterbrochenen Umschaltens → status + Wächter zeigen den Weg zurück, Wächter hängt nichts ein
+sp_journal_write mastodon-medien an "$SP_P_MASTODON" "$SP_P_MASTODON.vor-speicher-1"
+: > "$OUT"; : > "$MOCK_LOG"; ( sp_watch ) >> "$OUT" 2>&1; rc=$?
+t $(( rc != 0 )) "Wächter meldet unterbrochenes Umschalten"
+grep -q "mv -T $SP_P_MASTODON.vor-speicher-1 $SP_P_MASTODON" "$OUT" && ! grep -q '^systemctl restart' "$MOCK_LOG"; t $(( $? == 0 )) "… mit Weg zurück, ohne etwas einzuhängen"
+: > "$OUT"; run status; grep -q '⚠ Unterbrochen:' "$OUT"; t $(( $? == 0 )) "status zeigt das unterbrochene Umschalten"
+sp_journal_clear
+# Start-Sperre eines abgestürzten Laufs (kein Journal, keine Sperre) → Wächter entfernt sie und startet den Dienst
+sp_svcs_block mastodon-medien an; SP_BLOCKED=; grep -vxF ghostnode-mastodon "$MOCK_ACTIVE" > "$MOCK_ACTIVE.n"; mv "$MOCK_ACTIVE.n" "$MOCK_ACTIVE"; : > "$SP_UNIT_DIR/ghostnode-mastodon.service"
+: > "$OUT"; ( sp_watch ) >> "$OUT" 2>&1
+[ ! -e "$SP_RUN_UNIT_DIR/ghostnode-mastodon.service.d/zz-ghostnode-speicher-umzug.conf" ] && grep -qx ghostnode-mastodon "$MOCK_ACTIVE" && grep -q 'Start-Sperre von ghostnode-mastodon' "$OUT"; t $(( $? == 0 )) "Wächter: verwaiste Start-Sperre weg, Mastodon läuft wieder"
+rm -f "$SP_UNIT_DIR/ghostnode-mastodon.service"
+# M1: im Terminal laufen Umzüge im Hintergrund (systemd-run), --vordergrund bleibt hier
+mkdir -p "$SP_SD_DIR"; printf '#!/bin/bash\necho "systemd-run $*" >> "$MOCK_LOG"\n' > "$T/bin/systemd-run"; chmod +x "$T/bin/systemd-run"; hash -r
+: > "$MOCK_LOG"; run bereich an mastodon-medien --ja --trotzdem
+grep -q "^systemd-run --unit=ghostnode-speicher-auftrag --collect --quiet -p TimeoutStopSec=900 --setenv=GN_SP_BG=1 -- bash .* speicher bereich an mastodon-medien --trotzdem --ja$" "$MOCK_LOG" && ! grep -q '^rclone sync' "$MOCK_LOG"
+t $(( $? == 0 )) "M1: ohne --vordergrund → Hintergrund-Auftrag (mit --trotzdem weitergereicht, Abbruchzeit 15 min) $(grep systemd-run "$MOCK_LOG" | head -c 300)"
+: > "$MOCK_LOG"; run bereich an mastodon-medien --ja --vordergrund; t $(( $? == 0 )) "--vordergrund: läuft hier"
+! grep -q '^systemd-run' "$MOCK_LOG" && grep -q '^rclone sync' "$MOCK_LOG" && [ -f "$SP_B_D/mastodon-medien.conf" ]; t $(( $? == 0 )) "… ohne systemd-run"
+rm -rf "$SP_SD_DIR" "$T/bin/systemd-run"; hash -r
+# M2: Bereich-Dienst startet abhängige Dienste nach einem rclone-Neustart neu; Wächter startet Dienste, die älter als der Mount sind
+grep -q '^ExecStartPost=-/bin/systemctl --no-block try-restart ghostnode-mastodon$' "$SP_UNIT_DIR/ghostnode-speicher-mastodon-medien.service" \
+  && [ "$(grep -n '^ExecStartPost=' "$SP_UNIT_DIR/ghostnode-speicher-mastodon-medien.service" | head -n 1 | cut -d: -f2-)" = "ExecStartPost=/bin/mount --bind $SP_BMNT/mastodon-medien $SP_P_MASTODON" ]
+t $(( $? == 0 )) "M2: nach dem Bind: try-restart von Mastodon (ohne zu warten)"
+SP_B_PATH=/var/www/ghostnode/fdroid; SP_B_UID=0; SP_B_GID=33; SP_B_MODE=750; ! grep -q 'try-restart' <<<"$(sp_b_unit_text fdroid)"; t $(( $? == 0 )) "… F-Droid hat keinen Dienst: kein try-restart"
+echo 5 > "$T/ts.ghostnode-mastodon"; echo 50 > "$T/ts.ghostnode-speicher-mastodon-medien"; : > "$MOCK_LOG"
+( sp_watch ) >/dev/null 2>&1; grep -q '^systemctl restart ghostnode-mastodon$' "$MOCK_LOG"; t $(( $? == 0 )) "M2: Wächter startet Mastodon neu, wenn es älter ist als der Mount"
+echo 60 > "$T/ts.ghostnode-mastodon"; : > "$MOCK_LOG"; ( sp_watch ) >/dev/null 2>&1; ! grep -q '^systemctl restart ghostnode-mastodon$' "$MOCK_LOG"; t $(( $? == 0 )) "… jünger als der Mount: kein Neustart"
+run bereich aus mastodon-medien --ja --vordergrund; t $(( $? == 0 )) "zurück $(dbg 2)"
+# M4: Größe nicht messbar → nur mit --trotzdem; „aus“ lässt lokal eine Reserve
+: > "$OUT"; ( sp_du() { echo; }; ARGS=(bereich an mastodon-medien --ja); cmd_speicher ) >> "$OUT" 2>&1; rc=$?
+t $(( rc != 0 )) "M4: Größe nicht messbar → abgelehnt"
+grep -q 'nur mit --trotzdem' "$OUT" && [ ! -f "$SP_B_D/mastodon-medien.conf" ] && [ ! -e "$BOXM" ]; t $(( $? == 0 )) "… mit Hinweis auf --trotzdem, nichts verändert"
+( sp_du() { echo; }; ARGS=(bereich an mastodon-medien --ja --trotzdem); cmd_speicher ) >> "$OUT" 2>&1; t $(( $? == 0 )) "… mit --trotzdem: ohne Platzprüfung ausgelagert"
+: > "$OUT"; SP_LOCAL_RESERVE=1099511627776000 run bereich aus mastodon-medien --ja; t $(( $? != 0 )) "M4: aus – Reserve auf der lokalen Platte fehlt → abgelehnt"
+grep -q 'Reserve' "$OUT" && [ -f "$SP_B_D/mastodon-medien.conf" ]; t $(( $? == 0 )) "… bleibt ausgelagert, Grund genannt"
+run bereich aus mastodon-medien --ja
+# L1: nur der erwartete Ordner je Bereich
+( SP_P_FDROID=; WEB_DIR=/var/www/ghostnode; sp_b_path_ok fdroid /var/www/ghostnode/fdroid ) 2>/dev/null; t $(( $? == 0 )) "L1: fdroid = Webseite/fdroid"
+( SP_P_FDROID=; WEB_DIR=/var/www/ghostnode; sp_b_path_ok fdroid /var/www/andere/fdroid ) 2>/dev/null; t $(( $? != 0 )) "L1: fdroid woanders abgelehnt"
+( SP_P_MASTODON=; MSTDN_DATA=/var/lib/ghostnode-mastodon; sp_b_path_ok mastodon-medien /var/lib/ghostnode-mastodon/postgres ) 2>/dev/null; t $(( $? != 0 )) "L1: Mastodon nur …/system"
+for p in /var/lib/pelican/backups /srv/wings/backups; do ( sp_b_path_ok pelican-backups "$p" ) 2>/dev/null; t $(( $? == 0 )) "L1: Pelican erlaubt: $p"; done
+for p in /var/lib/docker /srv/daten /backups /a/backups; do ( sp_b_path_ok pelican-backups "$p" ) 2>/dev/null; t $(( $? != 0 )) "L1: Pelican abgelehnt: $p"; done
+# L2: Einhängepunkte unterhalb → abgelehnt
+: > "$OUT"; MOCK_SUBMOUNT=$SP_P_MASTODON/cache run bereich an mastodon-medien --ja; t $(( $? != 0 )) "L2: Einhängepunkt unterhalb → abgelehnt"
+grep -q 'weitere Einhängepunkte' "$OUT" && [ ! -e "$BOXM" ]; t $(( $? == 0 )) "… nichts kopiert"
+! root_grep -qE 'rm -rf -- "\$(alt|new)"'; t $(( $? == 0 )) "L2: lokale Kopien nur mit rm --one-file-system gelöscht"
+# L8: das rclone --daemon der Probe erbt die Sperre (fd 9) nicht
+root_grep -q -- '--daemon --daemon-wait 60s > "$out" 2>&1 < /dev/null 9>&-'; t $(( $? == 0 )) "L8: Probe-rclone ohne Sperr-Deskriptor"
+# L6: Box aus → Wächter hängt keine Bereiche ein
+run bereich an fdroid --ja --vordergrund; sed -i "s/^SP_ON=.*/SP_ON='0'/" "$SP_CONF"; sed -i "\|^$SP_P_FDROID\$|d" "$MOCK_MOUNTS"; : > "$MOCK_LOG"
+( sp_watch ) >/dev/null 2>&1; ! grep -q '^systemctl restart' "$MOCK_LOG"; t $(( $? == 0 )) "L6: Zusatzspeicher aus → Wächter hängt nichts neu ein"
+sed -i "s/^SP_ON=.*/SP_ON='1'/" "$SP_CONF"; systemctl restart ghostnode-speicher-fdroid; run bereich aus fdroid --ja; t $(( $? == 0 )) "fdroid wieder lokal $(dbg 2)"
 run aus; t $(( $? == 0 )) "speicher aus (ohne ausgelagerte Bereiche)"
 ! grep -qxF "$SP_MNT" "$MOCK_MOUNTS" && grep -q "^SP_ON='0'" "$SP_CONF"; t $(( $? == 0 )) "… ausgehängt, Einstellungen bleiben"
 
