@@ -220,7 +220,7 @@ function wa_route(string $method, string $path, ?array $key): array {
             $GLOBALS['__wa_user'] = $u;
             $rows = site_db()->query('SELECT p.*, c.name AS cat FROM pages p LEFT JOIN page_categories c ON c.id = p.category_id WHERE p.hidden = 0 ORDER BY p.sort, p.title')->fetchAll(PDO::FETCH_ASSOC);
             $out = [];
-            foreach ($rows as $p) if (wa_page_ok($p, $u)) $out[] = ['title' => $p['title'], 'icon' => $p['icon'], 'description' => $p['description'], 'category' => (string)$p['cat'], 'url' => page_href($p)];
+            foreach ($rows as $p) if (page_visible_in_index($p, false) && wa_page_ok($p, $u)) $out[] = ['title' => $p['title'], 'icon' => $p['icon'], 'description' => $p['description'], 'category' => (string)$p['cat'], 'url' => page_href($p)];
             return ['items' => $out];
         }
         case 'GET calendar': {
