@@ -964,9 +964,16 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
 - **Notfall-Admin:** lokales Konto `notfall-admin`; das Passwort erscheint bei der ersten Einrichtung **einmal** im Terminal und steht in
   `/etc/ghostnode/nextcloud-admin.txt` (0600, nur root). Anmeldung ohne GhostNode: `https://cloud.<domain>/login?direct=1`. Danach in Nextcloud
   Zwei-Faktor (TOTP) einschalten. **Erstinstallation ohne Passwörter in argv:** `occ maintenance:install` bekommt seine ganze Befehlszeile als JSON
-  über stdin (kleiner PHP-Starter, der Nextclouds `console.php` lädt) – in `ps` steht nur der Starter. Direkt danach (Port noch zu) wird geprüft:
+  über stdin (kleiner PHP-Starter, der Nextclouds `console.php` lädt) – in `ps` steht nur der Starter. Die Erstinstallation läuft komplett in
+  Wegwerf-Containern **ohne Netz** (`network_mode: none`; MariaDB über den eingehängten Socket): Code kopieren, installieren, prüfen – erst danach
+  startet der normale Stapel mit Netz. Kein Prozess (auch nicht über die Bridge-IP) erreicht vorher den Web-Installer. Vor jedem Start hält root
+  fest, was schon da war (config.php, Tabellen der Datenbank, Inhalt des Datenordners – ohne Links zu folgen): installiert wird nur auf
+  nachweislich leerem Stand; meldet sich Nextcloud als eingerichtet, ohne dass vorher etwas da war und ohne eigene Installation, wird nichts
+  übernommen. Behaltene Daten (nach `remove`) werden nur übernommen, wenn config.php schon vorher da war und nur `notfall-admin` Admin ist
+  (sonst bewusst: `ghostnode nextcloud install --uebernehmen`). Direkt nach der Installation (Port noch zu) wird geprüft:
   einziges Konto und einziges Mitglied der Gruppe `admin` ist `notfall-admin`, Datenbank ist MariaDB; seine Sitzungen/App-Passwörter werden
-  gelöscht. Sonst wird die frische Installation verworfen (Datenbank leer, Code-/Datenordner gelöscht).
+  gelöscht. Sonst wird die frische Installation verworfen (Datenbank leer, Code-/Datenordner gelöscht) – aber nur, wenn dieser Lauf sie selbst auf
+  leerem Stand angelegt hat; sonst wird nichts gelöscht, nur gestoppt, mit Hinweis.
 - **Mail:** über die Mailcow, sobald sie umgeschaltet ist (`no-reply@<domain>`, Port 587, STARTTLS; Passwort nur über stdin in `config.php`).
   Ohne (umgeschaltete) Mailcow verschickt Nextcloud keine Mails – Hinweis bei `install`; nach dem Umschalten: `ghostnode nextcloud update`.
 - **Hintergrundjobs:** `ghostnode-nextcloud-cron.timer` startet alle 5 Minuten `cron.php` im Container (Einstellung „Cron“, kein AJAX-Cron).
@@ -997,6 +1004,10 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
   Prüfung (`occ status`: Version, keine Wartung, kein offenes Upgrade). Schlägt das fehl: **Rücknahme** – altes Abbild, Code/config und Datenbank
   vom Sicherungspunkt, der Fehlversuch bleibt als `rollback/html.fehler.tar.gz`. Der Sicherungspunkt entsteht im
   Wartungsmodus – bei der Rücknahme wird er vor dem Start ausgeschaltet. Gleiche Version mit neuem Digest = nur Container ersetzen.
+- **Nie als root auf dem Host entpacken:** Nextcloud-Archive (`nextcloud-config.tar.gz`, `nextcloud-daten.tar.gz`, `rollback/*.tar.gz`) nie als root in
+  `/var/lib/ghostnode-nextcloud/…` entpacken – die Ordner gehören www-data (UID 33, im Container dieselbe), root würde dort gelegten Links folgen.
+  Immer im Container als www-data zurückspielen (`docker compose … run --rm --no-deps -T -u www-data --entrypoint tar app -xzf - -C …`), so wie
+  die Scripte es tun.
 - **Wiederherstellen von Hand:** `systemctl stop ghostnode-nextcloud`; `gunzip -c nextcloud-datenbank.sql.gz | mysql nextcloud`;
   `config/` aus `nextcloud-config.tar.gz` im Container als www-data zurückspielen (`docker compose -p ghostnode-nextcloud
   -f /opt/ghostnode/nextcloud/docker-compose.yml run --rm --no-deps -T -u www-data --entrypoint tar app -xzf - -C /var/www/html < nextcloud-config.tar.gz`

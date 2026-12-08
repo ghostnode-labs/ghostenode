@@ -96,7 +96,8 @@ nc_load() {
 }
 nc_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$NC_CONF" "${NC_CONF_VARS[@]}"; chmod 640 "$NC_CONF"; }
 nc_dc() { docker compose -p "$NC_PROJECT" -f "$NC_DIR/docker-compose.yml" "$@"; }
-nc_occ() { nc_dc exec -T -u www-data app php occ "$@"; }
+nc_x() { if [ "${NC_OFFLINE:-0}" = 1 ]; then nc_dc run --rm --no-deps -T "$@"; else nc_dc exec -T "$@"; fi; }   # Befehl im Container (Erstinstallation: Wegwerf-Container ohne Netz)
+nc_occ() { nc_x -u www-data app php occ "$@"; }
 nc_run_log() { ( umask 077; "$@" >>"$NC_LOG" 2>&1 ); }   # Ausgaben nur ins Protokoll (0600, auch wenn es neu entsteht), nicht auf den Bildschirm
 nc_quiet() { "$@" >/dev/null 2>&1; }   # Befehle, deren Ausgabe Geheimnisse enthalten könnte (files_external:import, user_oidc:provider): nirgends hin
 # occ mit Geheimnissen: die ganze Befehlszeile geht als JSON über stdin an einen kleinen PHP-Starter im Container, der $_SERVER['argv'] setzt
@@ -112,7 +113,7 @@ a=[]
 for x in sys.argv[1:]:
     m=re.fullmatch(r"(--[a-z-]+=)@([A-Z][A-Z0-9_]*)", x)
     a.append(m.group(1) + os.environ[m.group(2)] if m else x)
-print(json.dumps({"a": a}))' "$@" | nc_dc exec -T -u www-data -w /var/www/html app php -r "$NC_OCC_STDIN_PHP"
+print(json.dumps({"a": a}))' "$@" | nc_x -u www-data -w /var/www/html app php -r "$NC_OCC_STDIN_PHP"
 }
 nc_img_ok() { [[ "${1:-}" =~ ^[a-z0-9.-]+(/[a-z0-9._-]+)+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]]; }
 nc_pins_ok() {   # Abbilder mit Tag UND Digest, Version passt zum Tag, user_oidc mit Version + SHA-256 – sonst wird nichts installiert
@@ -236,6 +237,11 @@ SystemCallArchitectures=native
 WantedBy=multi-user.target
 EOF
 }
+nc_app_net() {   # Erstinstallation (NC_OFFLINE=1): gar kein Netz – niemand erreicht den Web-Installer; MariaDB geht über den eingehängten Socket
+    if [ "${NC_OFFLINE:-0}" = 1 ]; then printf '    network_mode: none'; return 0; fi
+    nc_ports; [ "${NC_READY:-0}" = 1 ] && echo
+    printf '    networks: [nc_front, nc_internal]\n    depends_on: [redis]'; nc_extra_hosts
+}
 nc_compose_yml() {
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Nextcloud ${NC_RUN_VERSION:-$NC_VERSION} auf $NC_HOST (nicht von Hand ändern; wird bei install/update neu geschrieben)
@@ -246,17 +252,15 @@ services:
     image: $NC_IMAGE_RUN
     restart: always
     environment:
-      REDIS_HOST: nc-redis
+$([ "${NC_OFFLINE:-0}" = 1 ] || printf '      REDIS_HOST: nc-redis')
       APACHE_DISABLE_REWRITE_IP: '1'
       PHP_UPLOAD_LIMIT: '$NC_UPLOAD'
       PHP_MEMORY_LIMIT: '1024M'
       APACHE_BODY_LIMIT: '0'
-$(nc_ports)
-    networks: [nc_front, nc_internal]
+$(nc_app_net)
     security_opt: ['no-new-privileges:true']
     cap_drop: [ALL]
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, NET_BIND_SERVICE, KILL, AUDIT_WRITE]   # Einstieg (rsync --chown, su) + Apache (Port 80, Kinder)
-    depends_on: [redis]$(nc_extra_hosts)
     volumes:
       - $NC_DATA/html:/var/www/html
       - $NC_DATA/data:/srv/ncdata
@@ -525,8 +529,10 @@ nc_wait_ver() {   # nc_wait_ver VERSION – wartet auf das Upgrade im Einstieg; 
     done
     return 1
 }
-nc_first_install() {   # occ maintenance:install – Passwörter nur über stdin (nc_occ_secret), nie in argv
+nc_first_install() {   # occ maintenance:install – Passwörter nur über stdin (nc_occ_secret), nie in argv; nur auf nachweislich leerem Stand
     local real adm
+    [ "${NC_PRE_FRESH:-0}" = 1 ] && [ -z "${NC_INSTALLED:-}" ] || die "Erstinstallation nur auf leerem Stand (keine config.php, Datenbank ohne Tabellen, Datenordner leer) – nichts verändert."
+    NC_OWN_INSTALL=1
     real=$(nc_env_get NC_DB_PASS); adm=$(nc_env_get NC_ADMIN_PASS)
     nc_db_pw "$real"
     GN_S_DB=$real GN_S_ADM=$adm nc_run_log nc_occ_secret maintenance:install -n --database=mysql --database-name="$NC_DB_NAME" --database-host=localhost:/run/mysqld/mysqld.sock \
@@ -537,6 +543,34 @@ nc_first_install() {   # occ maintenance:install – Passwörter nur über stdin
     nc_fresh_assert || { nc_fresh_wipe; die "Nach der Installation gibt es unerwartete Konten/Admins oder keine MariaDB – Installation verworfen (Port war noch nicht offen). Protokoll: $NC_LOG"; }
     ok "Nextcloud eingerichtet (Datenbank „$NC_DB_NAME“ über die Weiterleitung, Notfall-Admin „$NC_ADMIN_NAME“, geprüft: einziges Konto, einziger Admin)"
     NC_FIRST=1
+}
+nc_pre_record() {   # Befund VOR jedem Start (root, folgt keinen Links): gab es schon config.php, Daten, Tabellen? → NC_PRE_*
+    local t
+    [ -L "$NC_DATA" ] || [ -L "$NC_DATA/html" ] || [ -L "$NC_DATA/data" ] && die "$NC_DATA (bzw. html/ oder data/) ist ein Link – bitte prüfen, nichts verändert."
+    t=$(mysql --protocol=socket -uroot -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$NC_DB_NAME'" </dev/null 2>/dev/null) || t=''
+    t=$(printf '%s' "$t" | tr -d '[:space:]')
+    [[ "$t" =~ ^[0-9]+$ ]] || die "MariaDB: Tabellen der Datenbank „$NC_DB_NAME“ nicht zählbar – nichts verändert."
+    NC_PRE_TABLES=$t
+    NC_PRE_CFG=0; [ -n "$(find "$NC_DATA/html" -mindepth 2 -maxdepth 2 -path "$NC_DATA/html/config/config.php" -print -quit 2>/dev/null)" ] && NC_PRE_CFG=1
+    NC_PRE_DATA=0; [ -n "$(find "$NC_DATA/data" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ] && NC_PRE_DATA=1
+    NC_PRE_FRESH=0; [ "$t" = 0 ] && [ "$NC_PRE_CFG" = 0 ] && [ "$NC_PRE_DATA" = 0 ] && NC_PRE_FRESH=1
+    return 0
+}
+nc_adopt_assert() {   # behaltene Daten übernehmen: nur der Notfall-Admin ist Admin, MariaDB mit unserem Benutzer – sonst nur mit --uebernehmen
+    local d rc=0
+    d=$(mktemp -d)
+    nc_occ group:list --output=json </dev/null > "$d/g" 2>/dev/null || rc=1
+    nc_occ config:system:get dbtype </dev/null > "$d/t" 2>/dev/null || rc=1
+    nc_occ config:system:get dbuser </dev/null > "$d/u" 2>/dev/null || rc=1
+    [ "$rc" = 0 ] && python3 -I -c 'import json,sys
+d=sys.argv[1]; a=sys.argv[2]
+g=json.load(open(d+"/g"))
+assert isinstance(g, dict) and set(g.get("admin", [])) <= {a}
+assert open(d+"/t").read().strip() == "mysql" and open(d+"/u").read().strip() == sys.argv[3]' "$d" "$NC_ADMIN_NAME" "$NC_DB_USER" 2>>"$NC_LOG" || rc=1
+    rm -rf "$d"
+    [ "$rc" = 0 ] && return 0
+    if [[ " ${ARGS[*]} " == *" --uebernehmen "* ]]; then warn "Behaltene Daten mit weiteren Admins/anderem Datenbank-Zugang – auf ausdrücklichen Wunsch (--uebernehmen) übernommen."; return 0; fi
+    die "Behaltene Daten: weitere Admins neben $NC_ADMIN_NAME oder anderer Datenbank-Zugang – nicht übernommen (nichts gelöscht). Prüfen (ghostnode nextcloud occ group:list), dann bewusst: ghostnode nextcloud install --uebernehmen"
 }
 nc_fresh_assert() {   # direkt nach der Erstinstallation (Port noch nicht veröffentlicht): nur der Notfall-Admin, nur er ist Admin, MariaDB → 0 ok
     local d rc=0
@@ -554,11 +588,17 @@ assert t == "mysql", "Datenbank"' "$d" "$NC_ADMIN_NAME" 2>>"$NC_LOG" || rc=1
     nc_run_log nc_occ user:auth-tokens:delete "$NC_ADMIN_NAME" --last-used-before="$(date -d tomorrow +%F 2>/dev/null || date +%F)" </dev/null || true
     return $rc
 }
-nc_fresh_wipe() {   # frische, verdächtige Installation verwerfen: Container aus, Datenbank leer, Code-/Datenordner neu (root löscht nur – rm folgt keinen Links)
+nc_fresh_wipe() {   # frische, verdächtige Installation verwerfen – NUR, was dieser Lauf selbst angelegt hat (vorher leer, eigene Installation)
+    local conf_inst=''
+    [ -f "$NC_CONF" ] && conf_inst=$(sed -n "s/^NC_INSTALLED='\(.*\)'\$/\1/p" "$NC_CONF" | tail -n 1)
+    if [ "${NC_PRE_FRESH:-0}" != 1 ] || [ "${NC_PRE_TABLES:-x}" != 0 ] || [ "${NC_PRE_CFG:-1}" != 0 ] || [ "${NC_PRE_DATA:-1}" != 0 ] || [ "${NC_OWN_INSTALL:-0}" != 1 ] || [ -n "$conf_inst" ]; then
+        nc_run_log nc_dc down --remove-orphans || true
+        die "Verdächtige Installation NICHT verworfen: dieser Lauf hat sie nicht nachweislich selbst auf leerem Stand angelegt – nichts gelöscht, Container gestoppt. Bitte $NC_DATA und die Datenbank „$NC_DB_NAME“ von Hand prüfen."
+    fi
     nc_run_log nc_dc down --remove-orphans || true
     printf 'DROP DATABASE IF EXISTS `%s`; CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;\n' "$NC_DB_NAME" "$NC_DB_NAME" | mysql --protocol=socket -uroot 2>>"$NC_LOG" || true
     [ "$(basename "$NC_DATA")" = ghostnode-nextcloud ] && rm -rf "${NC_DATA:?}/html" "${NC_DATA:?}/data"
-    NC_INSTALLED=''; NC_READY=0; nc_save
+    NC_INSTALLED=''; NC_READY=0; NC_OFFLINE=0; nc_save
 }
 nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse, je Schlüssel mit „occ config:system:set“ (keine Annahmen über config:import)
     local bad=0 h=$NC_HOST a i
@@ -979,6 +1019,8 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
             die "Hier liegen noch Daten von Nextcloud $kept ($NC_DATA), fest eingetragen ist $NC_VERSION – ohne Sicherungspunkt wird nichts umgestellt. Erst mit Version $kept wieder einrichten (dann ghostnode nextcloud update) oder die Daten bewusst entfernen."
         fi
     fi
+    NC_PRE_FRESH=0; NC_PRE_CFG=0; NC_OWN_INSTALL=0
+    if [ -z "${NC_INSTALLED:-}" ]; then nc_pre_record; fi   # VOR jedem Start festhalten, was schon da war (root, ohne Links zu folgen)
     step "Nextcloud $NC_VERSION – $NC_HOST"
     nc_docker
     need_port "$NC_PORT" docker-proxy
@@ -1000,14 +1042,30 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
         ok "Abbilder geladen (Tag + Digest geprüft)"
     fi
     nc_nginx   # Port 80 (ACME) + 503 auf 443 – der Web-Installer ist nie erreichbar
-    nc_run_log nc_dc up -d --remove-orphans || die "Nextcloud startet nicht – Protokoll: $NC_LOG"
-    nc_wait_occ || die "Nextcloud antwortet nicht (occ) – Protokoll: ghostnode nextcloud logs"
-    local j; j=$(nc_status_json) || j='{}'
-    if [ "$(nc_st "$j" installed)" != 1 ]; then
+    local j
+    if [ -z "${NC_INSTALLED:-}" ] && [ "$NC_PRE_CFG" = 0 ]; then
+        # Erstinstallation komplett ohne Netz (Wegwerf-Container, network_mode none): Code kopieren, installieren, prüfen – erst danach der
+        # normale Stapel mit Netz. So kann niemand (auch kein Prozess auf dem Server über die Bridge-IP) den Web-Installer vorher benutzen.
+        [ "$NC_PRE_FRESH" = 1 ] || die "Keine frühere Nextcloud-Installation erkennbar, aber die Datenbank „$NC_DB_NAME“ hat schon $NC_PRE_TABLES Tabelle(n) bzw. $NC_DATA/data ist nicht leer – es wird NICHTS installiert und NICHTS gelöscht. Bitte prüfen (Reste einer alten Installation? Backup?) und bewusst bereinigen, dann erneut: ghostnode nextcloud install"
+        NC_OFFLINE=1; nc_files
+        nc_run_log nc_dc run --rm --no-deps -T -e NEXTCLOUD_UPDATE=1 app true || die "Nextcloud-Code nicht eingerichtet (Container ohne Netz) – Protokoll: $NC_LOG"
+        j=$(nc_status_json) || j=''; [ -n "$j" ] || j='{}'
+        [ "$(nc_st "$j" installed)" = 1 ] && die "Nextcloud meldet sich als eingerichtet, obwohl vorher keine Installation da war und dieser Lauf noch nichts installiert hat – wird NICHT übernommen und nichts gelöscht. Bitte $NC_DATA und die Datenbank „$NC_DB_NAME“ prüfen."
         nc_first_install
         NC_INSTALLED=$NC_VERSION; NC_IMAGE_RUN=$NC_IMAGE; nc_save
-    elif [ -z "${NC_INSTALLED:-}" ]; then
-        NC_INSTALLED=$(nc_st "$j" versionstring); nc_save   # Daten von früher (nach „remove“ behalten)
+        NC_OFFLINE=0; nc_files
+        nc_run_log nc_dc up -d --remove-orphans || die "Nextcloud startet nicht – Protokoll: $NC_LOG"
+        nc_wait_ver "$NC_VERSION" || die "Nextcloud antwortet nach der Installation nicht – Protokoll: $NC_LOG"
+    else
+        nc_run_log nc_dc up -d --remove-orphans || die "Nextcloud startet nicht – Protokoll: $NC_LOG"
+        nc_wait_occ || die "Nextcloud antwortet nicht (occ) – Protokoll: ghostnode nextcloud logs"
+        j=$(nc_status_json) || j='{}'
+        if [ -z "${NC_INSTALLED:-}" ]; then   # Daten von früher (nach „remove“ behalten) – nur, weil VOR dem Start schon config.php da war
+            [ "$(nc_st "$j" installed)" = 1 ] || die "Behaltene Daten in $NC_DATA, aber Nextcloud meldet sich nicht als eingerichtet – nichts verändert. Bitte prüfen (ghostnode nextcloud logs)."
+            nc_adopt_assert
+            NC_INSTALLED=$(nc_st "$j" versionstring); nc_save
+            ok "Behaltene Nextcloud-Daten übernommen ($NC_INSTALLED)"
+        fi
     fi
     if [ "$NC_INSTALLED" != "$NC_VERSION" ]; then nc_upgrade
     elif [ "$NC_IMAGE_RUN" != "$NC_IMAGE" ]; then   # gleiche Version, neu gebautes Abbild (Sicherheitsupdates der Basis): nur Container ersetzen
