@@ -743,6 +743,8 @@ pel_check() {
 }
 
 pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bringen
+    # 🗄 Zusatzspeicher-Umzug läuft (Wings absichtlich angehalten): nichts neu starten – Wings schriebe sonst in den alten Ordner
+    if declare -F sp_move_running >/dev/null && sp_move_running; then warn "Gameserver-Panel: Zusatzspeicher-Umzug läuft – Einrichten/Update übersprungen (danach erneut: ghostnode pelican install)."; return 1; fi
     pel_load; pel_preflight || return 1
     step "Gameserver-Panel (Pelican $PEL_PANEL_VERSION, Wings $PEL_WINGS_VERSION) – $PEL_HOST"
     local fresh=0; pel_installed || fresh=1
@@ -852,6 +854,7 @@ pel_status() {
 
 cmd_pelican() {
     local sub=${ARGS[0]:-status}
+    case "$sub" in status) ;; *) if declare -F sp_move_running >/dev/null && sp_move_running; then die "Zusatzspeicher-Umzug läuft – „ghostnode pelican $sub“ bitte danach (Stand: ghostnode speicher status)."; fi ;; esac
     case "$sub" in
         status) pel_status ;;
         install|update) if [ "$sub" = update ] && ! pel_installed; then die "Nicht eingerichtet – zuerst: ghostnode pelican install"; fi; pel_install || exit 1 ;;

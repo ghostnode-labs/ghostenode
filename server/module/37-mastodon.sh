@@ -719,6 +719,8 @@ mstdn_check() {
 }
 
 mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder bringen
+    # 🗄 Zusatzspeicher-Umzug läuft (Mastodon absichtlich angehalten): nichts starten – Container sähen sonst den alten Ordner
+    if declare -F sp_move_running >/dev/null && sp_move_running; then warn "Mastodon: Zusatzspeicher-Umzug läuft – Einrichten/Update übersprungen (danach erneut: ghostnode mastodon install)."; return 1; fi
     mstdn_load
     local fresh=0; mstdn_installed || fresh=1
     if [ "$fresh" = 1 ] && [ -z "${MSTDN_HOST_SET:-}" ]; then   # Vorgabe: früherer Name (Daten nach „remove“ behalten) oder social.<domain>
@@ -1731,6 +1733,8 @@ cmd_mastodon() {
     local pos=() a
     for a in "${ARGS[@]}"; do case "$a" in --daten-loeschen) MSTDN_WIPE=1 ;; --host=*) MSTDN_HOST=${a#--host=}; MSTDN_HOST_SET=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
     local sub=${pos[0]:-status}
+    case "$sub" in status|logs|log) ;; *)   # 🗄 während eines Zusatzspeicher-Umzugs keine Container starten/ändern
+        if declare -F sp_move_running >/dev/null && sp_move_running; then [ "$sub" = auto ] && return 0; die "Zusatzspeicher-Umzug läuft – „ghostnode mastodon $sub“ bitte danach (Stand: ghostnode speicher status)."; fi ;; esac
     case "$sub" in
         status) mstdn_status ;;
         abzeichen|badges) mstdn_installed || die "Nicht eingerichtet."; mstdn_load; mstdn_abzeichen ;;
