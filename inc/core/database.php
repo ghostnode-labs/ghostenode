@@ -347,6 +347,182 @@ function db_transfer(string $from, string $to, ?callable $log = null): array {
     return $sum;
 }
 
+// ---------- SQLite-Kopie für das Server-Backup (ohne umzuschalten) ----------
+
+/**
+ * Kopie der gesamten Webseiten-Datenbank als SQLite-Dateien in den NEUEN Ordner $target (Besitzerin 2026-12-08: ersetzt den
+ * Spiegel in die alte MySQL). Der Ordner sieht aus wie data/ im SQLite-Modus: db/<modul>_<zufall>.sqlite je Modul (Schema aus den
+ * eigenen Migrationen, also direkt von der Webseite nutzbar), json/ und archive/ (JSON-Dokumente) und LIESMICH.txt.
+ *  - MySQL/MariaDB-Quelle: je Modul ein fester Stand (START TRANSACTION WITH CONSISTENT SNAPSHOT), Zeilen werden kopiert; Tabellen
+ *    oder Spalten, die das Schema nicht kennt, werden ohne Typ angelegt (nichts geht verloren).
+ *  - SQLite-Quelle: VACUUM INTO (Online-Kopie, auch während geschrieben wird – nie die lebende Datei kopieren).
+ * Nie angefasst: data/config.php und die laufende Datenbank. Ein vorhandenes Ziel wird nie überschrieben. Gebaut wird in einem
+ * Nachbarordner (.NAME.tmp-…), geprüft (PRAGMA integrity_check, Zeilen je Tabelle = Quelle) und erst dann umbenannt; bei jedem
+ * Fehler wird der Nachbarordner gelöscht und eine Ausnahme geworfen.
+ * @return array{tables:int, rows:int, docs:int, files:int, source:string}
+ */
+function db_export_sqlite(string $target, ?callable $log = null): array {
+    @set_time_limit(0);
+    db_load_modules();
+    $log = $log ?: function ($s) {};
+    $target = rtrim($target, '/');
+    if ($target === '' || basename($target) === '.' || basename($target) === '..') throw new RuntimeException('Bitte einen neuen Zielordner angeben.');
+    if (file_exists($target) || is_link($target)) throw new RuntimeException("$target existiert schon – wird nie überschrieben.");
+    $parent = dirname($target);
+    if (!is_dir($parent) || !is_writable($parent)) throw new RuntimeException("Ordner $parent fehlt oder ist nicht beschreibbar.");
+    $mysql = db_is_mysql();
+    $tmp = $parent . '/.' . basename($target) . '.tmp-' . bin2hex(random_bytes(6));
+    if (!@mkdir($tmp, 0700) || !@mkdir($tmp . '/db', 0700)) throw new RuntimeException("Konnte $tmp nicht anlegen.");
+    $sum = ['tables' => 0, 'rows' => 0, 'docs' => 0, 'files' => 0, 'source' => $mysql ? 'mysql' : 'sqlite'];
+    $qi = function (string $n): string { return '"' . str_replace('"', '""', $n) . '"'; };
+    try {
+        if ($mysql) doc_db();   // legt die Dokument-Tabelle vor dem festen Stand an (DDL würde die Transaktion beenden)
+        foreach (array_keys(DB_MODULES) as $m) {
+            $file = $tmp . '/db/' . DB_MODULES[$m]['file'] . '_' . bin2hex(random_bytes(12)) . '.sqlite';
+            $src = db_get($m);   // wie jeder Seitenaufruf: Schema ist danach aktuell
+            $counts = $mysql ? db_export_copy_mysql($src, $m, $file, $qi, $log) : db_export_copy_sqlite($src, $m, $file, $qi, $log);
+            // Prüfung der fertigen Datei mit einer eigenen Verbindung
+            $chk = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $bad = array_values(array_filter($chk->query('PRAGMA integrity_check')->fetchAll(PDO::FETCH_COLUMN), function ($r) { return $r !== 'ok'; }));
+            if ($bad) throw new RuntimeException("$m: integrity_check meldet " . implode('; ', array_slice($bad, 0, 3)));
+            foreach ($counts as $t => $n) {
+                $got = (int)$chk->query('SELECT COUNT(*) FROM ' . $qi($t))->fetchColumn();
+                if ($got !== $n) throw new RuntimeException("$m/$t: $got Zeilen in der Kopie, Quelle hat $n");
+                $sum['tables']++; $sum['rows'] += $n;
+            }
+            $chk = null;
+            if (is_file($file . '-wal') || is_file($file . '-journal')) throw new RuntimeException("$m: Kopie ist nicht abgeschlossen (Journal übrig)");
+            @chmod($file, 0600);
+            $sum['files']++;
+            $log('✔ ' . $m . ': ' . count($counts) . ' Tabellen, ' . array_sum($counts) . ' Zeilen, integrity_check ok');
+        }
+        $sum['docs'] = db_export_docs($tmp, $mysql);
+        $log('✔ ' . $sum['docs'] . ' JSON-Dokumente');
+        file_put_contents($tmp . '/LIESMICH.txt', "SQLite-Kopie der GhostNode-Webseite vom " . date('d.m.Y H:i') . " (Quelle: " . ($mysql ? 'MySQL/MariaDB' : 'SQLite') . ")\n"
+            . "Notfall: Webseite aus dieser Kopie starten (Anleitung: server/ROOTSERVER.md, Abschnitt Backups)\n"
+            . "  1. alten Ordner data/db wegschieben:   mv data/db data/db.alt-\$(date +%Y%m%d-%H%M)\n"
+            . "  2. db/, json/, archive/ aus dieser Kopie nach data/ kopieren (Besitzer: Web-Benutzer, Rechte 0600)\n"
+            . "  3. php tools/db.php use sqlite        (zurück: php tools/db.php use mysql)\n"
+            . "Schlüssel (data/keys) stehen nicht hier, sondern im Archiv webseite-data.tar.gz.\n");
+        @chmod($tmp . '/LIESMICH.txt', 0600);
+        if (file_exists($target) || is_link($target) || !@rename($tmp, $target)) throw new RuntimeException("$target ist inzwischen belegt oder nicht umbenennbar – nichts überschrieben.");
+    } catch (Throwable $e) {
+        db_export_rmtree($tmp);
+        throw $e;
+    }
+    return $sum;
+}
+
+/** Neue SQLite-Datei mit dem Schema des Moduls (eigene Migrationen) – ohne WAL, damit nur EINE Datei entsteht */
+function db_export_open(string $file, string $m): Db {
+    $db = new Db('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    $db->init('sqlite', $m, '');
+    $db->exec('PRAGMA journal_mode = DELETE');
+    (DB_MODULES[$m]['migrate'])($db);
+    return $db;
+}
+
+/** MySQL → SQLite: fester Stand je Modul, Zeilen kopieren; liefert Zeilen je Tabelle (Quelle) */
+function db_export_copy_mysql(Db $src, string $m, string $file, callable $qi, callable $log): array {
+    $dst = db_export_open($file, $m);
+    $dst->foreignKeys(false);
+    $counts = [];
+    $src->rawExec('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+    $src->rawExec('START TRANSACTION WITH CONSISTENT SNAPSHOT');
+    try {
+        foreach (db_tables($src) as $t) {
+            if (in_array($t, ['schema_versions', 'documents'], true)) continue;
+            $scols = db_columns($src, $t);
+            if (!$scols) continue;
+            if (!in_array($t, db_tables($dst), true)) {   // Tabelle ohne Schema (z. B. alter Rest): ohne Typen anlegen, Daten bleiben erhalten
+                $dst->exec('CREATE TABLE ' . $qi($t) . ' (' . implode(', ', array_map($qi, $scols)) . ')');
+                $log("⚠ $m/$t: nicht im Schema – ohne Typen übernommen");
+            }
+            foreach (array_diff($scols, db_columns($dst, $t)) as $c) {
+                $dst->exec('ALTER TABLE ' . $qi($t) . ' ADD COLUMN ' . $qi($c));
+                $log("⚠ $m/$t.$c: Spalte nicht im Schema – ohne Typ übernommen");
+            }
+            $from = '`' . str_replace('`', '``', $src->prefix . $t) . '`';
+            $n = (int)$src->rawQuery('SELECT COUNT(*) FROM ' . $from)->fetchColumn();
+            $sel = $src->rawQuery('SELECT ' . implode(', ', array_map(function ($c) { return '`' . str_replace('`', '``', $c) . '`'; }, $scols)) . ' FROM ' . $from);
+            $dst->beginTransaction();
+            $dst->exec('DELETE FROM ' . $qi($t));   // Startwerte der Migration (z. B. Rollen) durch den echten Stand ersetzen
+            $ins = $dst->prepare('INSERT INTO ' . $qi($t) . ' (' . implode(', ', array_map($qi, $scols)) . ') VALUES (' . implode(', ', array_fill(0, count($scols), '?')) . ')');
+            $k = 0;
+            while ($row = $sel->fetch(PDO::FETCH_NUM)) { $ins->execute($row); $k++; }
+            $dst->commit();
+            if ($k !== $n) throw new RuntimeException("$m/$t: $k Zeilen gelesen, Quelle meldet $n");
+            $counts[$t] = $n;
+            $log("  $m/$t: $n Zeilen");
+        }
+    } finally {
+        $src->rawExec('COMMIT');
+    }
+    $dst->foreignKeys(true);
+    $dst = null;
+    return $counts;
+}
+
+/** SQLite → SQLite: VACUUM INTO (Online-Kopie); Zeilen je Tabelle, bei gleichzeitigem Schreiben bis zu drei Versuche */
+function db_export_copy_sqlite(Db $src, string $m, string $file, callable $qi, callable $log): array {
+    for ($try = 1; ; $try++) {
+        @unlink($file);
+        $src->exec('VACUUM INTO ' . $src->quote($file));
+        $src->beginTransaction();   // fester Lesestand für die Zählung
+        $counts = [];
+        foreach (db_tables($src) as $t) $counts[$t] = (int)$src->query('SELECT COUNT(*) FROM ' . $qi($t))->fetchColumn();
+        $src->commit();
+        $chk = new PDO('sqlite:' . $file, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $same = true;
+        foreach ($counts as $t => $n) {
+            try { $got = (int)$chk->query('SELECT COUNT(*) FROM ' . $qi($t))->fetchColumn(); } catch (PDOException $e) { $got = -1; }
+            if ($got !== $n) { $same = false; break; }
+        }
+        $chk = null;
+        if ($same || $try >= 3) { $log("  $m: VACUUM INTO, " . count($counts) . ' Tabellen'); return $counts; }   // nach drei Versuchen meldet die Prüfung die Abweichung
+        $log("… $m: während der Kopie geschrieben – neuer Versuch");
+    }
+}
+
+/** JSON-Dokumente (MySQL: Tabelle documents, SQLite: data/json + data/archive) in den Exportordner; liefert die Anzahl */
+function db_export_docs(string $tmp, bool $mysql): int {
+    $n = 0;
+    $put = function (string $rel, string $body, int $time) use ($tmp, &$n) {
+        if (!preg_match('#^(json|archive)/([A-Za-z0-9._-]+/)*[A-Za-z0-9._-]+$#', $rel) || preg_match('#(^|/)\.\.?(/|$)#', $rel)) throw new RuntimeException("Ungültiger Dokumentname: $rel");
+        $p = $tmp . '/' . $rel;
+        if (!is_dir(dirname($p)) && !@mkdir(dirname($p), 0700, true)) throw new RuntimeException('Konnte ' . dirname($rel) . ' nicht anlegen');
+        if (file_put_contents($p, $body) !== strlen($body)) throw new RuntimeException("Konnte $rel nicht schreiben");
+        @chmod($p, 0600); @touch($p, $time ?: time());
+        $n++;
+    };
+    if ($mysql) {
+        $db = doc_db();
+        $want = (int)$db->rawQuery('SELECT COUNT(*) FROM ' . doc_table())->fetchColumn();
+        foreach ($db->rawQuery('SELECT name, body, updated FROM ' . doc_table() . ' ORDER BY name') as $r) $put((string)$r['name'], (string)$r['body'], (int)$r['updated']);
+        if ($n !== $want) throw new RuntimeException("JSON-Dokumente: $n kopiert, Quelle hat $want");
+        return $n;
+    }
+    foreach (['json', 'archive'] as $d) {
+        if (!is_dir(DATA_DIR . '/' . $d)) continue;
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(DATA_DIR . '/' . $d, FilesystemIterator::SKIP_DOTS)) as $f) {
+            if (!$f->isFile() || $f->isLink() || substr($f->getFilename(), -5) !== '.json') continue;
+            $body = file_get_contents($f->getPathname());
+            if ($body === false) throw new RuntimeException('Konnte ' . $f->getPathname() . ' nicht lesen');
+            $put(substr($f->getPathname(), strlen(DATA_DIR) + 1), $body, (int)$f->getMTime());
+        }
+    }
+    return $n;
+}
+
+/** Ordner samt Inhalt löschen (nur für den eigenen Bau-Ordner des Exports; Links werden nie verfolgt) */
+function db_export_rmtree(string $dir): void {
+    if (!is_dir($dir) || is_link($dir)) return;
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) {
+        $f->isDir() && !$f->isLink() ? @rmdir($f->getPathname()) : @unlink($f->getPathname());
+    }
+    @rmdir($dir);
+}
+
 /** SQL-Dump aller MySQL-Tabellen (für das Backup) in eine Datei schreiben */
 function db_mysql_dump(string $file): bool {
     $GLOBALS['__db_driver_override'] = 'mysql';

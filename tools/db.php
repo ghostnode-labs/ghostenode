@@ -9,6 +9,7 @@
  *   php tools/db.php to-sqlite                   alles zurück nach SQLite kopieren und umschalten
  *   php tools/db.php use sqlite|mysql            nur umschalten (ohne Kopieren)
  *   php tools/db.php dump datei.sql              SQL-Sicherung (nur MySQL-Modus)
+ *   php tools/db.php export-sqlite NEUER-ORDNER  SQLite-Kopie von allem (für das Server-Backup) – schaltet NICHT um, überschreibt nie
  *   php tools/db.php check | optimize            Prüfen bzw. aufräumen
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -61,6 +62,11 @@ try {
             if (!db_is_mysql()) $fail('Nur im MySQL-Modus – im SQLite-Modus einfach den Ordner data/db sichern.');
             $file = $args[0] ?? ('dump_' . date('Y-m-d_His') . '.sql');
             db_mysql_dump($file) ? $say('Gespeichert: ' . $file) : $fail('Konnte ' . $file . ' nicht schreiben');
+            break;
+        case 'export-sqlite':   // Server-Backup: datenbank-sqlite/webseite (Notfall-Start: server/ROOTSERVER.md)
+            if (($args[0] ?? '') === '') $fail('Aufruf: php tools/db.php export-sqlite NEUER-ORDNER');
+            $sum = db_export_sqlite($args[0], $say);
+            $say("Fertig: {$sum['files']} SQLite-Dateien, {$sum['tables']} Tabellen, {$sum['rows']} Zeilen, {$sum['docs']} Dokumente (Quelle {$sum['source']}) → {$args[0]}");
             break;
         case 'check':
             foreach (array_keys(DB_MODULES) as $m) { $p = db_check(db_get($m)); $say(sprintf('  %-9s %s', $m, $p ? implode('; ', $p) : 'OK')); }

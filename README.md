@@ -69,7 +69,7 @@ Beim ersten Aufruf nach dem Update werden Dateien der alten Struktur (z. B. `bud
 - Werkzeuge: **🩺 Prüfen** (Integrität), **🗜️ Optimieren**, **💾 SQL-Sicherung** (Download). Das normale Backup enthält im MySQL-Modus einen SQL-Dump.
 - Bewusst **keine** Datenbank: Zwischenspeicher (entsteht neu), Schlüssel in `data/keys` (getrennt von der Datenbank – ein
   Datenbank-Leck allein verrät so keine Geheimnisse) und Bilder.
-- Kommandozeile: `php tools/db.php status | config --host=… --name=… --user=… --pass=… | test | to-mysql | to-sqlite | dump datei.sql | check | optimize`
+- Kommandozeile: `php tools/db.php status | config --host=… --name=… --user=… --pass=… | test | to-mysql | to-sqlite | dump datei.sql | export-sqlite NEUER-ORDNER | check | optimize` (`export-sqlite`: SQLite-Kopie für das Server-Backup, schaltet nie um)
 - Technik: Die Module schreiben SQLite-SQL; `inc/core/database.php` übersetzt es für MySQL automatisch
   (Upserts, Datumsfunktionen, `PRAGMA user_version`, Tabellen-/Spaltentypen, Fremdschlüssel, reservierte Namen).
 
