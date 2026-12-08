@@ -108,7 +108,7 @@ EOS
     }
     later() {   # spätere, gewollte Änderungen nach dem Umzug auf die alte Ausgabe anwenden – alles andere muss weiter byte-gleich sein
         [ -f "$1" ] || return 0
-        python3 -I - "$1" <<'PYL'
+        python3 -I - "$1" "$LX/ghostnode-agent.py" <<'PYL'
 import sys
 p = sys.argv[1]; s = open(p).read()
 old = "    for f in sorted(glob.glob(REQ + '/*.json'), key=lambda x: os.lstat(x).st_mtime):\n"
@@ -141,6 +141,36 @@ if s.count(a3) == 1: s = s.replace(a3, n3)
 a4 = "    try: msr_tick()\n    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'mastodon: ' + repr(e) + '\\n')\n"
 n4 = a4 + "    try: docsup_tick()\n    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'docs-supporter: ' + repr(e) + '\\n')\n"
 if s.count(a4) == 1: s = s.replace(a4, n4)
+# 🔌 Claude-Konnektor „Server-Aktionen“ (Block gn-claude-agent, Test aktionen_root_test.sh): Block wörtlich aus libexec vor job_allowed, neue Lese-Aufträge,
+# mstdn_quelle nur Superuser, „via“ in requests() – genau diese Stellen, alles andere bleibt byte-gleich
+L = open(sys.argv[2], encoding='utf-8').read() if len(sys.argv) > 2 else ''
+i, j = L.find('# >>> gn-claude-agent'), L.find('# <<< gn-claude-agent\n')
+a5 = 'def job_allowed(act, arg, by, otp, appr, rid):\n'
+if i >= 0 and j > i and s.count(a5) == 1: s = s.replace(a5, L[i:j + len('# <<< gn-claude-agent\n')] + a5)
+a6 = "    if act == 'apt_upgrade':"
+n6 = ("    if act in ('tempo_status', 'mstdn_status'):   # 🔌 nur lesen (Claude „Server-Aktionen“): ghostnode tempo status | mastodon status\n"
+      "        if arg != '': return (['sh', '-c', 'echo \"Ungültige Angabe\"; exit 1'], 5)\n"
+      "        return (['bash', ROOT_SCRIPT, 'tempo', 'status'] if act == 'tempo_status' else ['bash', ROOT_SCRIPT, 'mastodon', 'status'], 120)\n"
+      "    if act == 'mstdn_quelle':   # 🔌 ghostnode mastodon quelle status|original|ghostnode – Umschalten nur Superuser (su_only), mit Freigabe-Geräten nur mit Freigabe\n"
+      "        if arg not in ('status', 'original', 'ghostnode'): return (['sh', '-c', 'echo \"Ungültige Angabe (status|original|ghostnode)\"; exit 1'], 5)\n"
+      "        return (['bash', ROOT_SCRIPT, 'mastodon', 'quelle', arg], 120 if arg == 'status' else 7200)   # Fork bauen dauert\n") + a6
+if s.count(a6) == 1: s = s.replace(a6, n6)
+a7 = "    if act == 'cloud_remove': return len(p) > 1 and p[1] == 'zugang'              # Zugang (+ SSH-Schlüssel) mit löschen\n"
+n7 = a7 + "    if act == 'mstdn_quelle': return arg in ('original', 'ghostnode')               # Mastodon-Abbilder umschalten (Neubau/Neustart)\n"
+if s.count(a7) == 1: s = s.replace(a7, n7)
+a8 = "        appr = r.get('approval') if 'approval' in r else None   # 🔐 Freigabe aus der Admin-App (prüft job_allowed/approval_check selbst)\n"
+n8 = a8 + "        via = r.get('via')   # 🔌 „claude“: Auftrag aus dem Claude-Konnektor → nur feste Liste, ändernde nur mit Geräte-Freigabe (gn-claude-agent)\n"
+if s.count(a8) == 1: s = s.replace(a8, n8)
+a9 = "        ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid)   #"
+n9 = ("        if via is not None: ok, why, fgnote = (False, 'Root-Script: ' + rs_why, '') if not rs_ok else claude_job_allowed(act, arg, by, appr, rid) if via == 'claude' else (False, 'Unbekannte Herkunft des Auftrags.', '')\n"
+      "        else: ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid)   #")
+if s.count(a9) == 1: s = s.replace(a9, n9)
+a10 = "        if fgnote: d['approval'] = fgnote[:200]\n        write(d)\n"
+n10 = "        if fgnote: d['approval'] = fgnote[:200]\n        if via == 'claude': d['via'] = 'claude'\n        write(d)\n"
+if s.count(a10) == 1: s = s.replace(a10, n10)
+# Auftragsnamen dürfen Ziffern enthalten (sonst wurde f2b_unban still verworfen)
+a11 = "re.fullmatch(r'[a-z_]{2,20}(:[a-z0-9-]{2,40})?', act)"
+if s.count(a11) == 1: s = s.replace(a11, "re.fullmatch(r'[a-z0-9_]{2,20}(:[a-z0-9-]{2,40})?', act)")
 open(p, 'w').write(s)
 PYL
     }

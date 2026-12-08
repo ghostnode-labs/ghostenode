@@ -19,6 +19,12 @@ RedirectMatch 404 ^.*/(data|tools|clients|server|ext)/.*$
     RewriteEngine On
     RewriteRule ^\.well-known/openid-configuration$ oauth.php?r=oidc [L,QSA]
     RewriteRule ^oauth/(authorize|token|userinfo|revoke|jwks)$ oauth.php?r=$1 [L,QSA]
+    # 🔌 Claude-Konnektoren (mcpconn.php): MCP-Endpunkte, eigener Autorisierungsserver (Aussteller /mcp) und Metadaten (RFC 9728/8414).
+    # Der Obsidian-Vault-MCP liegt auf mcp.<domain>/mcp (eigener nginx-Block) – keine Überschneidung mit /mcp/… auf der Hauptdomain.
+    RewriteRule ^\.well-known/oauth-authorization-server/mcp$ mcpconn.php?r=as [L]
+    RewriteRule ^\.well-known/oauth-protected-resource/mcp/(social|server|medien|aktionen)$ mcpconn.php?r=prm&e=$1 [L]
+    RewriteRule ^mcp/(social|server|medien|aktionen)$ mcpconn.php?r=mcp&e=$1 [L]
+    RewriteRule ^mcp/oauth/(register|authorize|token|revoke)$ mcpconn.php?r=$1 [L,QSA]
     # 9.6 Mail-Programme: automatische Einrichtung (Thunderbird-Autoconfig, Outlook-Autodiscover) – mailconfig.php, ohne Passwörter
     RewriteRule ^\.well-known/autoconfig/mail/config-v1\.1\.xml$ mailconfig.php?t=thunderbird [L]
     RewriteRule ^mail/config-v1\.1\.xml$ mailconfig.php?t=thunderbird [L]

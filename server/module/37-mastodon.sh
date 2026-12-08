@@ -47,7 +47,8 @@ MSTDN_NGINX_DIR=/etc/nginx
 MSTDN_CRON_FILE=/etc/cron.d/ghostnode-mastodon
 MSTDN_PFLEGE=/usr/local/sbin/ghostnode-mastodon-pflege
 MSTDN_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
-MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME MSTDN_SSO_AUTO MSTDN_MASCOT)
+MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME MSTDN_SSO_AUTO MSTDN_MASCOT
+    MSTDN_SOURCE MSTDN_GN_SHA MSTDN_GN_VERSION MSTDN_GN_WEB_ID MSTDN_GN_STREAM_ID MSTDN_GN_BUILT MSTDN_GN_ROLLEN_CSS)   # Quelle: original|ghostnode (eigener Fork, siehe unten)
 
 mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
 mstdn_load() {
@@ -55,6 +56,7 @@ mstdn_load() {
     if [ -f "$MSTDN_CONF" ] && conf_source_ok "$MSTDN_CONF"; then . "$MSTDN_CONF"; fi
     MSTDN_HOST=${MSTDN_HOST:-social.${DOMAIN:-example.org}}; MSTDN_REG=${MSTDN_REG:-zu}; MSTDN_SSO=${MSTDN_SSO:-0}
     MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}; MSTDN_THEME=${MSTDN_THEME:-1}; MSTDN_SSO_AUTO=${MSTDN_SSO_AUTO:-1}
+    case "${MSTDN_SOURCE:-}" in ghostnode) ;; *) MSTDN_SOURCE=original ;; esac   # fehlt/unbekannt → offizielle Abbilder (alte Installationen unverändert)
     return 0
 }
 mstdn_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MSTDN_CONF" "${MSTDN_CONF_VARS[@]}"; chmod 640 "$MSTDN_CONF"; }
@@ -177,6 +179,7 @@ mstdn_env_tool_secrets() {   # Schlüssel, die Mastodon selbst erzeugt (Verschl�
 
 # ---- Dateien, die das Script schreibt (Text auf stdout – so prüfbar)
 mstdn_compose_yml() {
+    local pn=''; mstdn_gn_on && pn=$'\n    pull_policy: never'   # GhostNode-Build: nur lokal, nie aus einer Registry ziehen (gleichnamiges fremdes Abbild)
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Mastodon $MSTDN_VERSION auf $MSTDN_HOST (nicht von Hand ändern; wird bei install/update neu geschrieben)
 # Alle Ports nur an 127.0.0.1 – von außen geht es nur über nginx (HTTPS). Daten: $MSTDN_DATA (bleibt bei update/remove).
@@ -206,7 +209,7 @@ services:
     volumes:
       - $MSTDN_DATA/redis:/data
   web:
-    image: $MSTDN_IMAGE
+    image: $(mstdn_img web)$pn
     restart: always
     env_file: $MSTDN_ENV
     command: bundle exec puma -C config/puma.rb
@@ -219,7 +222,7 @@ services:
     volumes:
       - $MSTDN_DATA/system:/mastodon/public/system
   streaming:
-    image: $MSTDN_STREAMING_IMAGE
+    image: $(mstdn_img streaming)$pn
     restart: always
     env_file: $MSTDN_ENV
     command: node ./streaming/index.js
@@ -230,7 +233,7 @@ services:
       - '127.0.0.1:$MSTDN_STREAM_PORT:4000'
     depends_on: [db, redis]
   sidekiq:
-    image: $MSTDN_IMAGE
+    image: $(mstdn_img web)$pn
     restart: always
     env_file: $MSTDN_ENV
     command: bundle exec sidekiq
@@ -278,6 +281,15 @@ EOF
 # bis zum Schließen des Browsers oder bis zum Klick auf „GhostNode“), Versuchs-Marke gn_mstdn_try (60 s, keine Schleife bei Fehlern).
 MSTDN_SSO_JS='(function(){if(/[?&]lokal=1/.test(location.search))return;var t=document.querySelector("meta[name=csrf-token]"),p=document.querySelector("meta[name=csrf-param]");if(!t||!p)return;var f=document.createElement("form");f.method="post";f.action="/auth/auth/openid_connect";var i=document.createElement("input");i.type="hidden";i.name=p.content;i.value=t.content;f.appendChild(i);document.body.appendChild(f);f.submit();})();'
 mstdn_sso_auto_on() { [ "${MSTDN_SSO:-0}" = 1 ] && [ "${MSTDN_SSO_AUTO:-1}" = 1 ]; }
+# GhostNode-Fork: „Anmelden“ führt direkt zu GhostNode (GHOSTNODE_ONE_CLICK_SSO + ONE_CLICK_SSO_LOGIN), die Passwort-Seite bleibt
+# als Notzugang. Die offiziellen Abbilder kennen GHOSTNODE_ONE_CLICK_SSO nicht und werten ONE_CLICK_SSO_LOGIN nur mit OMNIAUTH_ONLY=true
+# aus (bleibt false) – dort ändert sich also nichts. → 0 geändert (Neustart nötig), 1 unverändert
+mstdn_one_click_env() {
+    local v=false c=1; mstdn_sso_auto_on && v=true
+    mstdn_env_put ONE_CLICK_SSO_LOGIN "$v" && c=0
+    mstdn_env_put GHOSTNODE_ONE_CLICK_SSO "$v" && c=0
+    return $c
+}
 mstdn_nginx_sub_ok() { nginx -V 2>&1 | grep -q -- '--with-http_sub_module'; }   # Debian/Ubuntu „nginx“/„nginx-core“: ja
 mstdn_nginx_proxy() {   # Weiterleitung an Mastodon-Web (gleiche Kopfzeilen wie location /)
     echo "        proxy_pass http://127.0.0.1:$MSTDN_WEB_PORT;"
@@ -438,7 +450,7 @@ mstdn_files() {   # Compose-Datei, Datenordner (Medien gehören dem Mastodon-Ben
     local tmp; tmp=$(mktemp "$MSTDN_COMPOSE_DIR/.compose.XXXXXX")
     mstdn_compose_yml > "$tmp"; chmod 640 "$tmp"; mv "$tmp" "$MSTDN_COMPOSE_DIR/docker-compose.yml"
 }
-mstdn_images_present() { local p; for p in "$MSTDN_IMAGE" "$MSTDN_STREAMING_IMAGE" "$MSTDN_PG_IMAGE" "$MSTDN_KV_IMAGE"; do docker image inspect "$p" >/dev/null 2>&1 || return 1; done; }
+mstdn_images_present() { local p; for p in "$(mstdn_img web)" "$(mstdn_img streaming)" "$MSTDN_PG_IMAGE" "$MSTDN_KV_IMAGE"; do docker image inspect "$p" >/dev/null 2>&1 || return 1; done; }
 mstdn_has_schema() { mstdn_dc exec -T db psql -U "$MSTDN_DB_USER" -d "$MSTDN_DB_NAME" -tAc "SELECT to_regclass('public.accounts') IS NOT NULL" 2>/dev/null | tr -d '[:space:]'; }
 mstdn_db_wait() {
     local i
@@ -454,10 +466,7 @@ mstdn_db() {   # erste Einrichtung: db:setup; Update: Migrationen in der dokumen
     mstdn_run_log mstdn_dc up -d db redis || die "Datenbank/Valkey starten nicht – Protokoll: $MSTDN_LOG"
     mstdn_db_wait || die "PostgreSQL antwortet nicht – Protokoll: ghostnode mastodon logs"
     if [ "$(mstdn_has_schema)" = t ]; then
-        mstdn_run_log mstdn_dc run --rm -T -e SKIP_POST_DEPLOYMENT_MIGRATIONS=true web bundle exec rails db:migrate \
-            || die "Migration (vor dem Neustart) fehlgeschlagen – Backup liegt in /var/backups/ghostnode. Protokoll: $MSTDN_LOG"
-        mstdn_run_log mstdn_dc up -d --remove-orphans || die "Mastodon startet nicht – Protokoll: $MSTDN_LOG"
-        mstdn_run_log mstdn_dc run --rm -T web bundle exec rails db:migrate || die "Migration (nach dem Neustart) fehlgeschlagen – Protokoll: $MSTDN_LOG"
+        mstdn_migrate_update || die "Update abgebrochen – Backup liegt in /var/backups/ghostnode. Protokoll: $MSTDN_LOG"
         MSTDN_DB_READY=1
         ok "Datenbank migriert (vor und nach dem Neustart)"
     else
@@ -469,6 +478,12 @@ mstdn_db() {   # erste Einrichtung: db:setup; Update: Migrationen in der dokumen
     # 9.6: Abfrage-Statistik für PgHero (Administration → PgHero → Query Stats); harmlos, wenn schon vorhanden
     mstdn_run_log mstdn_dc exec -T db psql -U "$MSTDN_DB_USER" -d "$MSTDN_DB_NAME" -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' \
         && ok "PgHero: Abfrage-Statistik (pg_stat_statements) an" || warn "PgHero-Abfrage-Statistik nicht eingeschaltet (nicht schlimm) – Protokoll: $MSTDN_LOG"
+}
+mstdn_migrate_update() {   # Migrationen wie beim Update: vor dem Neustart (ohne Post-Deployment), Neustart, danach – 0 ok, 1 Fehler (Text als Warnung)
+    mstdn_run_log mstdn_dc run --rm -T -e SKIP_POST_DEPLOYMENT_MIGRATIONS=true web bundle exec rails db:migrate \
+        || { warn "Migration (vor dem Neustart) fehlgeschlagen – Protokoll: $MSTDN_LOG"; return 1; }
+    mstdn_run_log mstdn_dc up -d --remove-orphans || { warn "Mastodon startet nicht – Protokoll: $MSTDN_LOG"; return 1; }
+    mstdn_run_log mstdn_dc run --rm -T web bundle exec rails db:migrate || { warn "Migration (nach dem Neustart) fehlgeschlagen – Protokoll: $MSTDN_LOG"; return 1; }
 }
 mstdn_unit() {
     if [ "$HAS_SYSTEMD" = 1 ]; then
@@ -540,6 +555,7 @@ mstdn_sso() {   # „Mit GhostNode anmelden“ (OIDC der Webseite, Recht social.
             mstdn_env_put OIDC_SECURITY_ASSUME_EMAIL_IS_VERIFIED false || true   # E-Mail bestätigt Mastodon selbst
             mstdn_env_put OMNIAUTH_ONLY false || true
             MSTDN_SSO=1
+            mstdn_one_click_env || true
             ok "„Mit GhostNode anmelden“ in Mastodon (nur Konten mit Recht „social.access“; Passwort-Anmeldung bleibt als Notzugang)"
         else
             warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus (Mastodon nutzt eigene Konten)."
@@ -652,6 +668,7 @@ mstdn_sso_cmd() {   # ghostnode mastodon sso [an|aus|status|verknuepfen @konto N
         an|aus)
             [ "$1" = an ] && [ "${MSTDN_SSO:-0}" != 1 ] && die "„Mit GhostNode anmelden“ ist in Mastodon nicht eingerichtet – zuerst: ghostnode mastodon update"
             MSTDN_SSO_AUTO=$([ "$1" = an ] && echo 1 || echo 0); mstdn_save; mstdn_nginx; mstdn_state
+            if mstdn_one_click_env && mstdn_gn_on; then mstdn_run_log mstdn_dc up -d --force-recreate web || warn "Mastodon-Web ließ sich nicht neu starten – Protokoll: $MSTDN_LOG"; fi
             if [ "$1" = an ] && ! mstdn_nginx_sub_ok; then warn "nginx ohne Modul „sub“ – automatische Anmeldung nicht möglich, GhostNode-Knopf bleibt."; fi
             ok "Mastodon-Anmeldung: $([ "$1" = an ] && echo 'nur GhostNode (automatisch) · Notzugang /auth/sign_in?lokal=1' || echo 'GhostNode + eigene (normale Anmeldeseite)')" ;;
         verknuepfen|verknüpfen|link) mstdn_sso_link "${2:-}" "${3:-}" ;;
@@ -668,9 +685,11 @@ mstdn_state() {   # Status für Admin → Server (der Agent ergänzt die laufend
     install -d -m 0750 -o root -g "$APP_USER" "$(dirname "$MSTDN_STATE")" 2>/dev/null || true
     local admins='[]'
     if declare -F sso_json >/dev/null; then admins=$(sso_json "$(sso_state_get mastodon '{}')" admins); [[ "$admins" =~ ^\[(\"[0-9]{1,12}\"(,\"[0-9]{1,12}\")*)?\]$ ]] || admins='[]'; fi
-    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","registrations":"%s","sso":%s,"sso_auto":%s,"admin_subs":%s,"media_backup":%s,"updated":%s}\n' \
+    local gsha=''; mstdn_gn_on && [[ "${MSTDN_GN_SHA:-}" =~ ^[0-9a-f]{40}$ ]] && gsha=${MSTDN_GN_SHA:0:12}
+    printf '{"installed":true,"url":"https://%s","domain":"%s","version":"%s","registrations":"%s","sso":%s,"sso_auto":%s,"admin_subs":%s,"media_backup":%s,"source":"%s","source_sha":"%s","updated":%s}\n' \
         "$MSTDN_HOST" "$MSTDN_HOST" "${MSTDN_INSTALLED:-?}" "$MSTDN_REG" "$([ "$MSTDN_SSO" = 1 ] && echo true || echo false)" \
-        "$(mstdn_sso_auto_on && mstdn_nginx_sub_ok && echo true || echo false)" "$admins" "$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo true || echo false)" "$(date +%s)" > "$MSTDN_STATE.tmp"
+        "$(mstdn_sso_auto_on && mstdn_nginx_sub_ok && echo true || echo false)" "$admins" "$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo true || echo false)" \
+        "$(mstdn_gn_on && echo ghostnode || echo original)" "$gsha" "$(date +%s)" > "$MSTDN_STATE.tmp"
     chown root:"$APP_USER" "$MSTDN_STATE.tmp" 2>/dev/null || true; chmod 640 "$MSTDN_STATE.tmp"; mv "$MSTDN_STATE.tmp" "$MSTDN_STATE"
 }
 mstdn_check() {
@@ -678,6 +697,9 @@ mstdn_check() {
     if [ "$HAS_SYSTEMD" = 1 ]; then is_active "$MSTDN_UNIT" && ok "Mastodon-Dienst läuft" || fail "Mastodon-Dienst läuft nicht (journalctl -u $MSTDN_UNIT)"; fi
     local s run; run=$(mstdn_dc ps --status running --services 2>/dev/null || true)
     for s in db redis web streaming sidekiq; do grep -qx "$s" <<<"$run" || fail "Mastodon-Container „$s“ läuft nicht (ghostnode mastodon logs)"; done
+    if ! mstdn_gn_on; then ok "Mastodon-Quelle: offizielle Abbilder ($MSTDN_VERSION, Tag + Digest)"
+    elif mstdn_gn_pins_ok; then ok "Mastodon-Quelle: $(mstdn_src_name) – lokal gebaut, Abbild-IDs geprüft"
+    else fail "Mastodon-Quelle GhostNode: $MSTDN_GN_WHY (neu bauen: ghostnode mastodon quelle ghostnode)"; fi
     if [ -s "/etc/letsencrypt/live/$MSTDN_HOST/fullchain.pem" ]; then
         local c i
         for i in $(seq 1 18); do   # 9.5.3: Web (Puma) braucht nach dem Start bis ~1,5 min – solange gibt nginx 502
@@ -704,31 +726,35 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
         MSTDN_HOST=""; ask MSTDN_HOST "Adresse für Mastodon (eigene Subdomain)" "$def"
     fi
     mstdn_preflight
-    step "Mastodon $MSTDN_VERSION – $MSTDN_HOST"
-    if [ "$fresh" = 0 ] && [ "${MSTDN_INSTALLED:-}" != "$MSTDN_VERSION" ] && [ -x "$MSTDN_BACKUP_BIN" ]; then
-        local brc=0; run_backup "$MSTDN_BACKUP_BIN" || brc=$?
-        case $brc in
-            0) ok "Backup vor dem Mastodon-Update" ;;
-            3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Mastodon-Update läuft weiter." ;;
-            *) printf '%s\n' "$GN_BACKUP_OUT" | sed 's/^/    /' >&2
-               die "Backup fehlgeschlagen (Code $brc, Grund oben) – Mastodon-Update abgebrochen (nichts verändert)." ;;
-        esac
+    local tv=$MSTDN_VERSION   # Zielversion: feste Abbilder – beim GhostNode-Build die Version des Builds (Migrationen springen nie still)
+    if mstdn_gn_on; then tv=${MSTDN_GN_VERSION:-${MSTDN_INSTALLED:-$MSTDN_VERSION}}; fi
+    step "Mastodon $tv – $MSTDN_HOST$(mstdn_gn_on && echo " (GhostNode-Build ${MSTDN_GN_SHA:0:12})")"
+    if mstdn_gn_on && [ "$tv" != "$MSTDN_VERSION" ]; then
+        warn "Fest eingetragen ist Mastodon $MSTDN_VERSION, der GhostNode-Build ist $tv – Mastodon bleibt auf $tv. Wechsel: ghostnode mastodon quelle original → update → quelle ghostnode (Fork auf derselben Version)."
+    fi
+    if [ "$fresh" = 0 ] && [ "${MSTDN_INSTALLED:-}" != "$tv" ] && [ -x "$MSTDN_BACKUP_BIN" ]; then
+        mstdn_backup_before "Mastodon-Update" || die "Mastodon-Update abgebrochen (nichts verändert)."
     fi
     mstdn_docker
     mstdn_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode mastodon install“ setzt fort)
     mstdn_env_ensure || true
     pf_mastodon_prepare || true   # 9.6: internes Postfach – Mails über das lokale Postfix (nur wenn eingerichtet; eigene SMTP-Werte bleiben)
+    if mstdn_gn_on; then   # eigener Fork: neuer signierter Commit derselben Version → bauen + umschalten (mit Rücknahme); sonst bleibt das laufende Abbild
+        mstdn_gn_refresh || true
+        mstdn_gn_pins_ok || die "GhostNode-Abbilder: $MSTDN_GN_WHY – neu bauen: ghostnode mastodon quelle ghostnode · zurück: ghostnode mastodon quelle original"
+    fi
     mstdn_files
     if ! mstdn_images_present; then
-        mstdn_run_log mstdn_dc pull -q || die "Abbilder nicht ladbar (ghcr.io / Docker Hub erreichbar?) – Protokoll: $MSTDN_LOG"
-        ok "Abbilder geladen (Tag + Digest geprüft): Mastodon $MSTDN_VERSION, PostgreSQL, Valkey"
+        local only=(); mstdn_gn_on && only=(db redis)   # GhostNode-Build: nur PostgreSQL/Valkey aus der Registry – Mastodon nie
+        mstdn_run_log mstdn_dc pull -q "${only[@]}" || die "Abbilder nicht ladbar (ghcr.io / Docker Hub erreichbar?) – Protokoll: $MSTDN_LOG"
+        ok "Abbilder geladen (Tag + Digest geprüft): $(mstdn_gn_on && echo PostgreSQL, Valkey || echo "Mastodon $MSTDN_VERSION, PostgreSQL, Valkey")"
     fi
     mstdn_env_tool_secrets
     mstdn_nginx; mstdn_cert; mstdn_nginx
     mstdn_sso
     mstdn_nginx   # GhostNode-Anmeldung als Standard (nur mit eingerichtetem SSO + MSTDN_SSO_AUTO=1)
-    if [ "${MSTDN_INSTALLED:-}" != "$MSTDN_VERSION" ] || [ "${MSTDN_DB_READY:-0}" != 1 ]; then mstdn_db; fi
-    MSTDN_INSTALLED=$MSTDN_VERSION; mstdn_save
+    if [ "${MSTDN_INSTALLED:-}" != "$tv" ] || [ "${MSTDN_DB_READY:-0}" != 1 ]; then mstdn_db; fi
+    MSTDN_INSTALLED=$tv; mstdn_save
     mstdn_unit
     if [ "$MSTDN_THEME" = 1 ]; then mstdn_theme_apply an || true; fi   # GhostNode-Look; ein Fehler hält das Update nie auf
     if [ "$MSTDN_THEME" = 1 ] && [ "${MSTDN_MASCOT:-fuchs}" != aus ]; then mstdn_mascot_apply "${MSTDN_MASCOT:-fuchs}" 0 || true; fi   # nur, wenn noch keins gesetzt ist
@@ -782,6 +808,9 @@ mstdn_rails_in() {   # mstdn_rails_in ARGS… – im laufenden „web“-Contain
 }
 mstdn_theme_apply() {   # mstdn_theme_apply an|aus → 0 gesetzt/unverändert, 1 Fehler (Mastodon bleibt, wie es war)
     local mode=$1 css out src=/dev/null
+    if [ "$mode" = an ] && mstdn_gn_on; then   # GhostNode-Build: Look ist eingebaut – kein Abschnitt im eigenen CSS (ein alter wird entfernt)
+        mstdn_css_strip ghostnode-theme "GhostNode-Look"; return
+    fi
     if [ "$mode" = an ]; then
         css=$(mstdn_theme_css)
         [ -s "$css" ] || { warn "GhostNode-Look für Mastodon fehlt ($css) – übersprungen."; return 1; }
@@ -903,6 +932,7 @@ mstdn_status() {
     mstdn_load
     echo "${c_b}Mastodon${c_0}  https://$MSTDN_HOST"
     echo "  Version:      ${MSTDN_INSTALLED:-?} (fest: $MSTDN_VERSION) · PostgreSQL ${MSTDN_PG_IMAGE##*:} · Valkey ${MSTDN_KV_IMAGE##*:}" | sed -E 's/@sha256:[0-9a-f]{64}//g'
+    echo "  Quelle:       $(mstdn_src_name) (ghostnode mastodon quelle original|ghostnode)"
     echo "  Registrierung: $MSTDN_REG · Anmeldung: $(mstdn_sso_auto_on && echo 'nur GhostNode (automatisch, Recht social.access) · Notzugang /auth/sign_in?lokal=1' || { [ "$MSTDN_SSO" = 1 ] && echo 'eigene Konten + mit GhostNode (Recht social.access)' || echo 'nur eigene Konten'; })"
     echo "  Backup:       Datenbank + Schlüssel täglich$([ "$MSTDN_MEDIA_BACKUP" = 1 ] && echo ' + Medien' || echo ' (ohne Medien)')"
     echo "  Aussehen:     GhostNode-Look $([ "$MSTDN_THEME" = 1 ] && echo an || echo aus) (ghostnode mastodon theme an|aus)"
@@ -1347,7 +1377,7 @@ mstdn_abzeichen() {   # alle gn_*.png als eigene Emojis (nicht in der Auswahl si
     [ -f "$tmp/abzeichen.tar.gz" ] || { rm -rf "$tmp"; die "Paket fehlt."; }
     mstdn_dc cp "$tmp/abzeichen.tar.gz" web:/tmp/gn-abzeichen.tar.gz </dev/null >/dev/null 2>&1 || { rm -rf "$tmp"; die "Paket ließ sich nicht in den Container legen."; }
     rm -rf "$tmp"
-    if mstdn_dc exec -T web bin/tootctl emoji import --unlisted /tmp/gn-abzeichen.tar.gz </dev/null; then ok "$n Abzeichen-Emojis eingespielt (:gn_admin: :gn_moderator: :gn_creator: :gn_vip: :gn_bot:) – nicht in der Auswahl sichtbar"
+    if mstdn_dc exec -T web bin/tootctl emoji import --unlisted --overwrite /tmp/gn-abzeichen.tar.gz </dev/null; then ok "$n Abzeichen-Emojis eingespielt (:gn_owner: :gn_admin: :gn_security: :gn_moderator: :gn_creator: :gn_partner: :gn_dj: :gn_vip: :gn_supporter: :gn_bot:) – nicht in der Auswahl sichtbar"
     else warn "Import meldete einen Fehler – Details oben"; fi
     mstdn_dc exec -T web rm -f /tmp/gn-abzeichen.tar.gz </dev/null >/dev/null 2>&1 || true
 }
@@ -1355,10 +1385,334 @@ mstdn_rollen() {   # Rollen Owner/Admin/Moderator (nur Farbe + Abzeichen) und Cr
     local rb
     rb=$(mstdn_themes_dir)/mastodon-rollen.rb
     [ -f "$rb" ] || die "Rollen-Skript fehlt ($rb)."
-    mstdn_rails_in web bin/rails runner "$(cat "$rb")" </dev/null || die "Rollen ließen sich nicht einrichten – Details: ghostnode mastodon logs"
-    ok "Rollen eingerichtet – Abzeichen-Farben stehen im eigenen CSS (Abschnitt ghostnode-rollen); Browser einmal mit Strg+F5 neu laden"
+    # GhostNode-Build: Rollen-Abzeichen sind eingebaut → Farben in der Datenbank ja, CSS-Abschnitt nein (GN_ROLLEN_CSS=0 entfernt einen alten)
+    mstdn_rails_in -e "GN_ROLLEN_CSS=$(mstdn_gn_on && echo 0 || echo 1)" web bin/rails runner "$(cat "$rb")" </dev/null || die "Rollen ließen sich nicht einrichten – Details: ghostnode mastodon logs"
+    if mstdn_gn_on; then MSTDN_GN_ROLLEN_CSS=1; mstdn_save; ok "Rollen-Farben eingerichtet – die Abzeichen zeigt der GhostNode-Build selbst (kein eigenes CSS; bei „quelle original“ wird es wieder geschrieben)"; return 0; fi
+    ok "Rollen-Farben eingerichtet (Owner gold, Admin rot, Security dunkelrot, Moderator grün, Creator blau, Partner pink, DJ violett, VIP gelb, Supporter smaragd, Bot grau) – Abzeichen-Farben stehen im eigenen CSS (Abschnitt ghostnode-rollen); Browser einmal mit Strg+F5 neu laden"
 }
 # <<< Abzeichen + Rollen
+# ---------------------------------------------------------------- Quelle: offizielle Abbilder oder eigener GhostNode-Fork (auf dem Server gebaut)
+# „ghostnode mastodon quelle original|ghostnode“, „ghostnode mastodon bauen“. Fork: github.com/ghostnode-labs/mastodon, Zweig ghostnode
+# (= Mastodon-Veröffentlichung + kleine GhostNode-Commits: Rollen-Abzeichen, eingebauter Look, Quell-Link – siehe GHOSTNODE.md dort).
+#   Quelle      nur gültig signierte Commits (gn_git_update, gleiche Regeln wie Webseite/Module; GN_ALLOW_UNSIGNED wie dort), root-eigen
+#   Version     lib/mastodon/version.rb des Forks muss genau der installierten Version entsprechen – sonst wird nichts gebaut/umgeschaltet
+#   Bau         docker build auf dem Server (Dockerfile + streaming/Dockerfile aus „git archive“ des signierten Commits), lokale Namen
+#               ghostnode/mastodon[-streaming]:<version>-gn-<sha12>, „pull_policy: never“ (nie aus einer Registry); geprüft über die
+#               Abbild-ID statt Digest (lokale Abbilder haben keinen Registry-Digest). Basis-Abbilder (Ruby/Node) lädt der Bau aus
+#               BASE_REGISTRY (Vorgabe des Dockerfiles: docker.io) – andere Quelle (z. B. EU-Spiegel): MSTDN_BUILD_REGISTRY=host[/pfad].
+#   Umschalten  Backup → Compose auf die neuen Abbilder → Migrationen wie beim Update → Neustart → /health (Web + Streaming);
+#               jeder Fehler: alte Compose-Datei + Einstellungen zurück, Neustart, Meldung – die Instanz bleibt nie unten.
+# Gelesen (nur zur Orientierung): Dockerfile, streaming/Dockerfile, docker-compose.yml („build:“) und lib/mastodon/version.rb des Forks (v5.0.0).
+MSTDN_GN_REPO=${MSTDN_GN_REPO:-https://github.com/ghostnode-labs/mastodon.git}
+MSTDN_GN_BRANCH=${MSTDN_GN_BRANCH:-ghostnode}
+MSTDN_GN_SRC=${MSTDN_GN_SRC:-/opt/ghostnode/mastodon-src}
+MSTDN_GN_BUILD_DIR=${MSTDN_GN_BUILD_DIR:-/opt/ghostnode/mastodon-bau}
+MSTDN_BUILD_LOG=${MSTDN_BUILD_LOG:-/var/log/ghostnode-mastodon-bau.log}
+MSTDN_GN_MIN_MEM_MB=${MSTDN_GN_MIN_MEM_MB:-4000}      # freier RAM + freier Swap (Assets-Bau mit Node braucht viel)
+MSTDN_GN_MIN_DISK_MB=${MSTDN_GN_MIN_DISK_MB:-15000}   # frei unter Dockers Datenordner (Bau-Zwischenstufen)
+MSTDN_HEALTH_TRIES=${MSTDN_HEALTH_TRIES:-36}           # × MSTDN_HEALTH_SLEEP s – Puma braucht nach dem Start bis ~1,5 min
+MSTDN_HEALTH_SLEEP=${MSTDN_HEALTH_SLEEP:-5}
+mstdn_gn_on() { [ "${MSTDN_SOURCE:-original}" = ghostnode ]; }
+mstdn_gn_tag() {   # mstdn_gn_tag web|streaming VERSION SHA → lokaler Name (gibt es nur auf diesem Server)
+    local n=mastodon; [ "$1" = streaming ] && n=mastodon-streaming
+    printf 'ghostnode/%s:%s-gn-%s\n' "$n" "$2" "${3:0:12}"
+}
+mstdn_img() {   # mstdn_img web|streaming → Abbild, das Compose startet (original: Tag + Digest; ghostnode: lokaler Build)
+    if mstdn_gn_on && [ -n "${MSTDN_GN_SHA:-}" ]; then mstdn_gn_tag "$1" "${MSTDN_GN_VERSION:-}" "$MSTDN_GN_SHA"
+    elif [ "$1" = streaming ]; then echo "$MSTDN_STREAMING_IMAGE"
+    else echo "$MSTDN_IMAGE"; fi
+}
+mstdn_src_name() {
+    if mstdn_gn_on; then echo "GhostNode-Fork ${MSTDN_GN_SHA:0:12} (Mastodon ${MSTDN_GN_VERSION:-?})"
+    else echo "offizielle Abbilder (ghcr.io, Mastodon $MSTDN_VERSION)"; fi
+}
+mstdn_img_id() { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null </dev/null; }
+mstdn_gn_ids_ok() {   # mstdn_gn_ids_ok VERSION SHA WEB-ID STREAM-ID → lokale Abbilder vorhanden und unverändert (gleiche ID wie beim Bau)?
+    [[ "$1" =~ ^v[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}$ ]] && [[ "$2" =~ ^[0-9a-f]{40}$ ]] || return 1
+    [[ "$3" =~ ^sha256:[0-9a-f]{64}$ ]] && [[ "$4" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+    [ "$(mstdn_img_id "$(mstdn_gn_tag web "$1" "$2")")" = "$3" ] && [ "$(mstdn_img_id "$(mstdn_gn_tag streaming "$1" "$2")")" = "$4" ]
+}
+mstdn_gn_pins_ok() {   # „Pin“-Prüfung für den GhostNode-Build: Commit, Version, Abbild-IDs → 0 ok, sonst Grund in MSTDN_GN_WHY
+    MSTDN_GN_WHY=""
+    mstdn_gn_on || return 0
+    mstdn_gn_ids_ok "${MSTDN_GN_VERSION:-}" "${MSTDN_GN_SHA:-}" "${MSTDN_GN_WEB_ID:-}" "${MSTDN_GN_STREAM_ID:-}" && return 0
+    MSTDN_GN_WHY="lokale Abbilder fehlen oder passen nicht zum gebauten Stand (${MSTDN_GN_SHA:0:12})"; return 1
+}
+
+# ---- Quelle holen (nur signiert), Version lesen und prüfen
+mstdn_gn_fetch() {   # → 0 aktualisiert/aktuell, 1 Fehler, 2 keine freigegebene (signierte) Version; Text in GN_GIT_INFO
+    local mode='' rc=0
+    if [ ! -d "$MSTDN_GN_SRC/.git" ]; then   # erster Abruf: leeres Repo + origin, dann dieselbe Prüfung wie bei jedem Update
+        install -d -m 0755 "$(dirname "$MSTDN_GN_SRC")" "$MSTDN_GN_SRC"
+        git -c init.defaultBranch="$MSTDN_GN_BRANCH" init -q "$MSTDN_GN_SRC" && git_v "$MSTDN_GN_SRC" remote add origin "$MSTDN_GN_REPO" \
+            || { GN_GIT_INFO="git init fehlgeschlagen"; return 1; }
+        mode=--hard
+        echo "  Erster Abruf der GhostNode-Quelle (ganze Mastodon-Historie, einige 100 MB) …"
+    fi
+    git_v "$MSTDN_GN_SRC" remote set-url origin "$MSTDN_GN_REPO" 2>/dev/null || true
+    GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update "$MSTDN_GN_SRC" $mode || rc=$?
+    chown -R root:root "$MSTDN_GN_SRC" 2>/dev/null || true
+    return $rc
+}
+mstdn_gn_head() { git_v "$MSTDN_GN_SRC" rev-parse -q --verify HEAD 2>/dev/null; }
+mstdn_gn_src_version() {   # mstdn_gn_src_version SHA → vX.Y.Z aus lib/mastodon/version.rb (major/minor/patch; Vorabversion → Fehler)
+    git_v "$MSTDN_GN_SRC" show "$1:lib/mastodon/version.rb" 2>/dev/null | awk '
+        /def (major|minor|patch)[[:space:]]*$/ { k = $2; next }
+        /def default_prerelease[[:space:]]*$/ { k = "pre"; next }
+        k != "" && k != "pre" && /^[[:space:]]*[0-9]+[[:space:]]*$/ { v[k] = $1 + 0; k = ""; next }
+        k == "pre" && !/^[[:space:]]*(def|end)/ { pre = $0; gsub(/[^A-Za-z0-9.]/, "", pre); k = ""; next }
+        /^[[:space:]]*def / { k = "" }
+        END { if (!("major" in v) || !("minor" in v) || !("patch" in v) || pre != "") exit 1; printf "v%d.%d.%d\n", v["major"], v["minor"], v["patch"] }'
+}
+mstdn_gn_version_ok() {   # mstdn_gn_version_ok VERSION → gleiche Version oder Update innerhalb derselben Hauptversion (Backup + Migrationen); nie zurück
+    local v=$1 i=${MSTDN_INSTALLED:-}
+    if [ -n "$i" ] && [ "$v" = "$i" ]; then return 0; fi
+    if [ -n "$i" ] && ! mstdn_ver_lt "$v" "$i" && [ "$(echo "${v#v}" | cut -d. -f1)" = "$(echo "${i#v}" | cut -d. -f1)" ]; then
+        echo "  Update mit dem GhostNode-Fork: Mastodon $i → $v (Backup, Migrationen in zwei Stufen, Prüfung)"
+        return 0
+    fi
+    warn "Version passt nicht: GhostNode-Fork $v, installiert ${i:-?} – nichts gebaut, nichts umgeschaltet."
+    if [ -n "$i" ] && mstdn_ver_lt "$v" "$i"; then warn "Der Fork ist älter als die installierte Version – kein Rückschritt der Datenbank. Fork erst nachziehen."
+    else echo "    Sprung der Hauptversion nur bewusst: ghostnode mastodon quelle original → MSTDN_VERSION=$v (ghostnode versionen update mastodon) → ghostnode mastodon quelle ghostnode"; fi
+    return 1
+}
+
+# ---- Bau
+mstdn_gn_resources_ok() {   # freier RAM + Swap ≥ MSTDN_GN_MIN_MEM_MB, freier Platz unter Dockers Datenordner ≥ MSTDN_GN_MIN_DISK_MB
+    local mem disk root
+    mem=$(awk '/^MemAvailable:/{a=$2} /^SwapFree:/{s=$2} END{print int((a+s)/1024)}' "${MSTDN_MEMINFO:-/proc/meminfo}" 2>/dev/null) || mem=0
+    root=${MSTDN_DOCKER_ROOT:-$(docker info -f '{{.DockerRootDir}}' 2>/dev/null </dev/null || true)}; root=${root:-/var/lib/docker}
+    while [ ! -d "$root" ] && [ "$root" != / ]; do root=$(dirname "$root"); done
+    disk=$(df -Pm "$root" 2>/dev/null | awk 'NR==2{print $4}') || disk=0
+    if [ "${mem:-0}" -lt "$MSTDN_GN_MIN_MEM_MB" ]; then
+        warn "Zu wenig Arbeitsspeicher für den Bau: ${mem:-0} MB frei (RAM + Swap), nötig ≈ $MSTDN_GN_MIN_MEM_MB MB – nichts gebaut. Swap anlegen oder Dienste pausieren."; return 1
+    fi
+    if [ "${disk:-0}" -lt "$MSTDN_GN_MIN_DISK_MB" ]; then
+        warn "Zu wenig Platz für den Bau: $(( ${disk:-0} / 1024 )) GB frei unter $root, nötig ≈ $(( MSTDN_GN_MIN_DISK_MB / 1024 )) GB – nichts gebaut (alte Abbilder: docker image prune)."; return 1
+    fi
+}
+mstdn_gn_docker_build() {   # mstdn_gn_docker_build ARGS… – niedrige CPU-/E/A-Priorität, Ausgabe nur ins Bau-Protokoll
+    local pre=(); command -v nice >/dev/null && pre+=(nice -n 10); command -v ionice >/dev/null && pre+=(ionice -c 3)
+    DOCKER_BUILDKIT=1 "${pre[@]}" docker build "$@" </dev/null >>"$MSTDN_BUILD_LOG" 2>&1
+}
+mstdn_gn_build() {   # mstdn_gn_build SHA VERSION → baut Web + Streaming (oder nutzt einen geprüften, schon gebauten Stand); Ergebnis in MSTDN_GN_BUILT
+    local sha=$1 ver=$2 web st dir=$MSTDN_GN_BUILD_DIR rc=0 reg=() b=()
+    read -r -a b <<<"${MSTDN_GN_BUILT:-}"
+    if [ "${b[0]:-}" = "$sha" ] && [ "${b[1]:-}" = "$ver" ] && mstdn_gn_ids_ok "$ver" "$sha" "${b[2]:-}" "${b[3]:-}"; then
+        ok "GhostNode-Build ${sha:0:12} ist schon gebaut (Abbild-IDs geprüft)"; return 0
+    fi
+    mstdn_gn_resources_ok || return 1
+    web=$(mstdn_gn_tag web "$ver" "$sha"); st=$(mstdn_gn_tag streaming "$ver" "$sha")
+    ( umask 077; : >> "$MSTDN_BUILD_LOG" ); chmod 600 "$MSTDN_BUILD_LOG" 2>/dev/null || true
+    printf '\n==== %s Bau %s (Mastodon %s)\n' "$(date '+%F %T')" "$sha" "$ver" >> "$MSTDN_BUILD_LOG"
+    echo "  Baue Mastodon $ver aus dem GhostNode-Fork (${sha:0:12}) – das dauert meist 20–30 Minuten. Protokoll: $MSTDN_BUILD_LOG"
+    rm -rf "${dir:?}"; install -d -m 0700 "$dir"
+    git_v "$MSTDN_GN_SRC" archive --format=tar "$sha" | tar -x -C "$dir" || { rm -rf "${dir:?}"; warn "Quelle ließ sich nicht entpacken – nichts gebaut."; return 1; }
+    [ -f "$dir/Dockerfile" ] && [ -f "$dir/streaming/Dockerfile" ] || { rm -rf "${dir:?}"; warn "Dockerfile oder streaming/Dockerfile fehlt im Fork – nichts gebaut."; return 1; }
+    [[ "${MSTDN_BUILD_REGISTRY:-}" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9._-]+)*$ ]] && reg=(--build-arg "BASE_REGISTRY=$MSTDN_BUILD_REGISTRY")
+    mstdn_gn_docker_build -f "$dir/Dockerfile" -t "$web" --build-arg "SOURCE_COMMIT=$sha" "${reg[@]}" "$dir" \
+        && mstdn_gn_docker_build -f "$dir/streaming/Dockerfile" -t "$st" "${reg[@]}" "$dir" || rc=1
+    rm -rf "${dir:?}"
+    if [ "$rc" != 0 ]; then
+        warn "Bau fehlgeschlagen – Mastodon läuft unverändert weiter. Protokoll: $MSTDN_BUILD_LOG"
+        tail -n 8 "$MSTDN_BUILD_LOG" 2>/dev/null | cut -c1-200 | sed 's/^/    /' || true
+        return 1
+    fi
+    b=("$sha" "$ver" "$(mstdn_img_id "$web")" "$(mstdn_img_id "$st")")
+    mstdn_gn_ids_ok "$ver" "$sha" "${b[2]}" "${b[3]}" || { warn "Gebaute Abbilder nicht auffindbar – Protokoll: $MSTDN_BUILD_LOG"; return 1; }
+    MSTDN_GN_BUILT="${b[*]}"; mstdn_save
+    ok "Gebaut: $web + $st"
+}
+
+# ---- Umschalten mit Rücknahme
+mstdn_backup_before() {   # mstdn_backup_before ANLASS → 0 Backup ok, 1 fehlgeschlagen/nicht möglich (Aufrufer ändert dann nichts)
+    [ -x "$MSTDN_BACKUP_BIN" ] || { warn "ghostnode-backup fehlt ($MSTDN_BACKUP_BIN) – ohne Backup keine Änderung ($1)."; return 1; }
+    local brc=0; run_backup "$MSTDN_BACKUP_BIN" || brc=$?
+    case $brc in
+        0) ok "Backup vor: $1" ;;
+        3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Weiter: $1." ;;
+        *) printf '%s\n' "$GN_BACKUP_OUT" | sed 's/^/    /' >&2
+           warn "Backup fehlgeschlagen (Code $brc, Grund oben) – $1 abgebrochen (nichts verändert)."; return 1 ;;
+    esac
+}
+mstdn_health() {   # Web /health und Streaming-Health direkt an den lokalen Ports – beide „OK“ (wartet, bis Puma hochgefahren ist)
+    local i w s
+    for i in $(seq 1 "$MSTDN_HEALTH_TRIES"); do
+        w=$(curl --noproxy '*' -s -m 10 -H "Host: $MSTDN_HOST" -H 'X-Forwarded-Proto: https' "http://127.0.0.1:$MSTDN_WEB_PORT/health" 2>/dev/null </dev/null) || w=""
+        s=$(curl --noproxy '*' -s -m 10 "http://127.0.0.1:$MSTDN_STREAM_PORT/api/v1/streaming/health" 2>/dev/null </dev/null) || s=""
+        [[ "$w" == OK* && "$s" == OK* ]] && return 0
+        [ "$i" -lt "$MSTDN_HEALTH_TRIES" ] && sleep "$MSTDN_HEALTH_SLEEP"
+    done
+    return 1
+}
+mstdn_switch_vars() {   # mstdn_switch_vars QUELLE SHA VERSION WEB-ID STREAM-ID – setzt die Quelle (ohne zu speichern)
+    MSTDN_SOURCE=$1; MSTDN_GN_SHA=$2; MSTDN_GN_VERSION=$3; MSTDN_GN_WEB_ID=$4; MSTDN_GN_STREAM_ID=$5
+}
+mstdn_switch() {   # mstdn_switch QUELLE SHA VERSION WEB-ID STREAM-ID ZIELVERSION → 0 umgeschaltet + gesund, 1 abgebrochen/zurückgenommen
+    local new_inst=$6 old_inst=${MSTDN_INSTALLED:-} yml=$MSTDN_COMPOSE_DIR/docker-compose.yml bak
+    local old=("$MSTDN_SOURCE" "${MSTDN_GN_SHA:-}" "${MSTDN_GN_VERSION:-}" "${MSTDN_GN_WEB_ID:-}" "${MSTDN_GN_STREAM_ID:-}")
+    [ -f "$yml" ] || { warn "Compose-Datei fehlt ($yml) – zuerst: ghostnode mastodon install"; return 1; }
+    mstdn_backup_before "Umschalten der Mastodon-Quelle" || return 1
+    bak=$(mktemp "$MSTDN_COMPOSE_DIR/.compose.vorher.XXXXXX"); cp -a "$yml" "$bak"
+    ( umask 077; : >> "$MSTDN_LOG" ); chmod 600 "$MSTDN_LOG" 2>/dev/null || true
+    mstdn_switch_vars "$1" "$2" "$3" "$4" "$5"
+    mstdn_files
+    echo "  Umschalten auf: $(mstdn_src_name) – Migrationen, Neustart, Prüfung (/health) …"
+    if [ -n "$old_inst" ] && [ "$new_inst" != "$old_inst" ]; then mstdn_switch_upgrade "$new_inst" "$old_inst" "$bak" "${old[@]}"; return $?; fi
+    if mstdn_run_log mstdn_dc up -d db redis && mstdn_db_wait && [ "$(mstdn_has_schema)" = t ] && mstdn_migrate_update && mstdn_health; then
+        MSTDN_INSTALLED=$new_inst; mstdn_save; rm -f "$bak"; mstdn_state
+        ok "Mastodon läuft mit: $(mstdn_src_name) – /health OK"
+        return 0
+    fi
+    warn "Umschalten fehlgeschlagen – nehme zurück (alte Abbilder, alte Compose-Datei) …"
+    mstdn_switch_vars "${old[@]}"; MSTDN_INSTALLED=$old_inst
+    mv -f "$bak" "$yml"; mstdn_save
+    mstdn_run_log mstdn_dc up -d --remove-orphans || true
+    if mstdn_health; then warn "Zurückgenommen – Mastodon läuft wieder mit: $(mstdn_src_name). Protokoll: $MSTDN_LOG"
+    else fail "Mastodon antwortet auch nach der Rücknahme nicht – Protokoll: $MSTDN_LOG · Backup: /var/backups/ghostnode · ghostnode mastodon logs"; fi
+    mstdn_state
+    return 1
+}
+# Versionswechsel beim Umschalten (z. B. Fork v5.0.0 → v5.0.1): Stufe 1 = Migrationen vor dem Neustart (abwärtsverträglich, so gebaut
+# für laufende Updates), Neustart, /health – Fehler hier → Rücknahme auf die alten Abbilder ist sicher. Stufe 2 = Migrationen nach dem
+# Neustart (Post-Deployment, passen nicht mehr zum alten Code) – Fehler hier → KEINE Rücknahme der Abbilder, klare Meldung + Backup-Pfad.
+mstdn_switch_upgrade() {   # mstdn_switch_upgrade NEU ALT BAK ALTE-VARS… → 0 ok, 1 Fehler
+    local new_inst=$1 old_inst=$2 bak=$3 yml=$MSTDN_COMPOSE_DIR/docker-compose.yml; shift 3
+    if mstdn_run_log mstdn_dc up -d db redis && mstdn_db_wait && [ "$(mstdn_has_schema)" = t ] \
+       && mstdn_run_log mstdn_dc run --rm -T -e SKIP_POST_DEPLOYMENT_MIGRATIONS=true web bundle exec rails db:migrate \
+       && mstdn_run_log mstdn_dc up -d --remove-orphans && mstdn_health; then
+        MSTDN_INSTALLED=$new_inst; mstdn_save; rm -f "$bak"; mstdn_state
+        if mstdn_run_log mstdn_dc run --rm -T web bundle exec rails db:migrate && mstdn_health; then
+            ok "Mastodon läuft mit: $(mstdn_src_name) – Update $old_inst → $new_inst, /health OK"; return 0
+        fi
+        fail "Update auf $new_inst: Migrationen nach dem Neustart fehlgeschlagen – $(mstdn_src_name) bleibt aktiv (Rücknahme wäre hier unsicher). Protokoll: $MSTDN_LOG · Backup: /var/backups/ghostnode"
+        return 1
+    fi
+    warn "Update auf $new_inst fehlgeschlagen (vor den Post-Deployment-Migrationen) – nehme zurück (alte Abbilder, alte Compose-Datei) …"
+    mstdn_switch_vars "$@"; MSTDN_INSTALLED=$old_inst
+    mv -f "$bak" "$yml"; mstdn_save
+    mstdn_run_log mstdn_dc up -d --remove-orphans || true
+    if mstdn_health; then warn "Zurückgenommen – Mastodon läuft wieder mit: $(mstdn_src_name) ($old_inst). Protokoll: $MSTDN_LOG"
+    else fail "Mastodon antwortet auch nach der Rücknahme nicht – Protokoll: $MSTDN_LOG · Backup: /var/backups/ghostnode · ghostnode mastodon logs"; fi
+    mstdn_state
+    return 1
+}
+MSTDN_CSS_STRIP_RB='n = ENV["GN_SECTION"].to_s; abort "GNSTRIP=bad" unless n.match?(/\Aghostnode-[a-z]+\z/)
+a = "/* >>> #{n} */"; z = "/* <<< #{n} */"
+old = Setting.custom_css.to_s.dup.force_encoding("UTF-8")
+if old.include?(a) && old.include?(z)
+  neu = old.gsub(/\s*#{Regexp.escape(a)}.*?#{Regexp.escape(z)}/m, "").strip
+  Setting.custom_css = (neu.empty? ? nil : neu + "\n"); Rails.cache.delete(:setting_digest_custom_css); puts "GNSTRIP=removed"
+else puts "GNSTRIP=same" end'
+mstdn_css_strip() {   # mstdn_css_strip ABSCHNITT NAME – markierten Abschnitt aus dem eigenen CSS nehmen → 0 entfernt/nicht da (MSTDN_CSS_STRIPPED), 1 Fehler
+    local out; MSTDN_CSS_STRIPPED=0
+    out=$(mstdn_rails_in -e "GN_SECTION=$1" web bin/rails runner "$MSTDN_CSS_STRIP_RB" </dev/null 2>>"$MSTDN_LOG") || true
+    case "$out" in
+        *GNSTRIP=removed*) MSTDN_CSS_STRIPPED=1; ok "Mastodon: $2 ist im GhostNode-Build eingebaut – Abschnitt im eigenen CSS entfernt" ;;
+        *GNSTRIP=same*) ok "Mastodon: $2 ist im GhostNode-Build eingebaut (kein eigenes CSS nötig)" ;;
+        *) warn "Mastodon: eigenes CSS ($2) nicht geprüft – läuft Mastodon? Protokoll: $MSTDN_LOG"; return 1 ;;
+    esac
+}
+mstdn_gn_after_switch() {   # nach dem Wechsel auf den Fork: eingebaute Teile nicht doppelt (Look + Rollen-Abzeichen aus dem eigenen CSS)
+    mstdn_theme_apply an || true
+    if mstdn_css_strip ghostnode-rollen "Rollen-Abzeichen" && [ "$MSTDN_CSS_STRIPPED" = 1 ]; then MSTDN_GN_ROLLEN_CSS=1; mstdn_save; fi
+}
+mstdn_orig_after_switch() {   # zurück auf die offiziellen Abbilder: Look wieder als eigenes CSS, Rollen-Abzeichen, falls vorher entfernt
+    if [ "$MSTDN_THEME" = 1 ]; then mstdn_theme_apply an || true; fi
+    if [ "${MSTDN_GN_ROLLEN_CSS:-0}" = 1 ]; then
+        if ( mstdn_rollen ) >>"$MSTDN_LOG" 2>&1; then MSTDN_GN_ROLLEN_CSS=0; mstdn_save; ok "Rollen-Abzeichen wieder im eigenen CSS"
+        else warn "Rollen-Abzeichen nicht wieder geschrieben – von Hand: ghostnode mastodon farben"; fi
+    fi
+}
+mstdn_gn_activate() {   # mstdn_gn_activate SHA → Version prüfen, bauen (falls nötig), umschalten (mit Rücknahme)
+    local sha=$1 ver b=() was_gn=0 old_sha=${MSTDN_GN_SHA:-} old_ver=${MSTDN_GN_VERSION:-}
+    ver=$(mstdn_gn_src_version "$sha") || { warn "lib/mastodon/version.rb im Fork nicht lesbar (oder Vorabversion) – nichts gebaut."; return 1; }
+    mstdn_gn_version_ok "$ver" || return 1
+    mstdn_gn_build "$sha" "$ver" || return 1
+    read -r -a b <<<"$MSTDN_GN_BUILT"
+    mstdn_gn_on && was_gn=1
+    mstdn_switch ghostnode "$sha" "$ver" "${b[2]}" "${b[3]}" "$ver" || return 1
+    mstdn_gn_after_switch
+    if [ "$was_gn" = 1 ] && [ -n "$old_sha" ] && [ "$old_sha" != "$sha" ]; then   # vorheriger Build wird nicht mehr gebraucht (Platz)
+        docker image rm "$(mstdn_gn_tag web "$old_ver" "$old_sha")" "$(mstdn_gn_tag streaming "$old_ver" "$old_sha")" </dev/null >/dev/null 2>&1 || true
+    fi
+}
+mstdn_gn_refresh() {   # aus install/update (Quelle ghostnode): neuer signierter Commit → bauen + umschalten; sonst bleibt das laufende Abbild
+    local rc=0 head b=()
+    mstdn_gn_fetch || rc=$?
+    [ "$rc" = 0 ] || warn "GhostNode-Quelle: $GN_GIT_INFO – Mastodon bleibt auf ${MSTDN_GN_SHA:0:12}"
+    head=$(mstdn_gn_head) || head=""
+    if [ -n "$head" ] && [ "$head" != "${MSTDN_GN_SHA:-}" ]; then
+        echo "  Neue signierte Version des GhostNode-Forks: ${head:0:12} (läuft: ${MSTDN_GN_SHA:0:12})"
+        mstdn_gn_activate "$head" || { warn "Mastodon bleibt auf ${MSTDN_GN_SHA:0:12}"; return 1; }
+        return 0
+    fi
+    if ! mstdn_gn_pins_ok; then   # gleicher Stand, aber Abbilder weg (z. B. docker image prune) → denselben Commit neu bauen
+        warn "GhostNode-Abbilder für ${MSTDN_GN_SHA:0:12} fehlen – baue denselben Stand neu"
+        mstdn_gn_build "$MSTDN_GN_SHA" "$MSTDN_GN_VERSION" || return 1
+        read -r -a b <<<"$MSTDN_GN_BUILT"; MSTDN_GN_WEB_ID=${b[2]}; MSTDN_GN_STREAM_ID=${b[3]}; mstdn_save
+        return 0
+    fi
+    ok "GhostNode-Build ${MSTDN_GN_SHA:0:12} ist aktuell – kein Neubau"
+}
+mstdn_to_ghostnode() {   # „quelle ghostnode“
+    local rc=0 head
+    step "Mastodon-Quelle: GhostNode-Fork ($MSTDN_GN_REPO, Zweig $MSTDN_GN_BRANCH)"
+    mstdn_gn_fetch || rc=$?
+    case $rc in
+        0) ok "Quelle: $GN_GIT_INFO" ;;
+        2) warn "Quelle: $GN_GIT_INFO" ;;
+        *) warn "Quelle nicht geholt: $GN_GIT_INFO – nichts geändert."; return 1 ;;
+    esac
+    head=$(mstdn_gn_head) || { warn "Keine gültig signierte Version des Forks – nichts gebaut, Mastodon bleibt bei: $(mstdn_src_name)."; return 1; }
+    if mstdn_gn_on && [ "$head" = "${MSTDN_GN_SHA:-}" ] && mstdn_gn_pins_ok; then ok "Mastodon läuft schon mit: $(mstdn_src_name)"; return 0; fi
+    mstdn_gn_activate "$head"
+}
+mstdn_ver_lt() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "${1#v}" "${2#v}" | sort -V | head -n1)" = "${1#v}" ]; }
+mstdn_to_original() {   # „quelle original“: zurück auf die festen offiziellen Abbilder (Tag + Digest)
+    local p
+    step "Mastodon-Quelle: offizielle Abbilder ($MSTDN_VERSION)"
+    if ! mstdn_gn_on; then ok "Mastodon nutzt schon die offiziellen Abbilder ($MSTDN_VERSION)."; return 0; fi
+    mstdn_pins_ok || { warn "Offizielle Abbilder nicht fest eingetragen – nichts geändert."; return 1; }
+    if mstdn_ver_lt "$MSTDN_VERSION" "${MSTDN_INSTALLED:-v0.0.0}"; then
+        warn "Fest eingetragen ist $MSTDN_VERSION, installiert ist ${MSTDN_INSTALLED:-?} – kein Rückschritt der Datenbank. Zuerst MSTDN_VERSION ≥ ${MSTDN_INSTALLED:-?} (ghostnode versionen update mastodon)."; return 1
+    fi
+    [ "$MSTDN_VERSION" = "${MSTDN_INSTALLED:-}" ] || echo "  Hinweis: zugleich Update ${MSTDN_INSTALLED:-?} → $MSTDN_VERSION (Migrationen nach dem Backup)."
+    for p in "$MSTDN_IMAGE" "$MSTDN_STREAMING_IMAGE"; do
+        docker image inspect "$p" </dev/null >/dev/null 2>&1 || mstdn_run_log docker pull -q "$p" </dev/null \
+            || { warn "Abbild nicht ladbar ($p) – nichts geändert. Protokoll: $MSTDN_LOG"; return 1; }
+    done
+    mstdn_switch original "" "" "" "" "$MSTDN_VERSION" || return 1
+    mstdn_orig_after_switch
+}
+mstdn_quelle_cmd() {   # ghostnode mastodon quelle [status|original|ghostnode]
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    case "${1:-status}" in
+        status)
+            echo "Mastodon-Quelle: $(mstdn_src_name)"
+            if mstdn_gn_on; then if mstdn_gn_pins_ok; then echo "  Abbilder: $(mstdn_img web) · $(mstdn_img streaming) (IDs geprüft)"; else echo "  ⚠ $MSTDN_GN_WHY"; fi; fi
+            if mstdn_gn_head >/dev/null; then echo "  Fork-Quelle: $MSTDN_GN_SRC ($(git_v "$MSTDN_GN_SRC" log -1 --format='%h %cs' 2>/dev/null), Zweig $MSTDN_GN_BRANCH)"
+            else echo "  Fork-Quelle: noch nicht geholt (ghostnode mastodon quelle ghostnode)"; fi
+            echo "  Ändern: ghostnode mastodon quelle original|ghostnode · nur bauen: ghostnode mastodon bauen" ;;
+        ghostnode|fork) mstdn_to_ghostnode || exit 1 ;;
+        original|offiziell|upstream) mstdn_to_original || exit 1 ;;
+        *) die "Aufruf: ghostnode mastodon quelle [status|original|ghostnode]" ;;
+    esac
+}
+mstdn_bauen_cmd() {   # ghostnode mastodon bauen – signierte Quelle holen, Version prüfen, Abbilder bauen (ohne umzuschalten)
+    local rc=0 head ver
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    step "Mastodon: GhostNode-Fork bauen"
+    mstdn_gn_fetch || rc=$?
+    case $rc in 0) ok "Quelle: $GN_GIT_INFO" ;; 2) warn "Quelle: $GN_GIT_INFO" ;; *) die "Quelle nicht geholt: $GN_GIT_INFO" ;; esac
+    head=$(mstdn_gn_head) || die "Keine gültig signierte Version des Forks – nichts gebaut."
+    ver=$(mstdn_gn_src_version "$head") || die "lib/mastodon/version.rb im Fork nicht lesbar (oder Vorabversion) – nichts gebaut."
+    mstdn_gn_version_ok "$ver" || exit 1
+    mstdn_gn_build "$head" "$ver" || exit 1
+    if mstdn_gn_on && [ "$head" = "${MSTDN_GN_SHA:-}" ]; then echo "  Läuft bereits."; else echo "  Einschalten: ghostnode mastodon quelle ghostnode"; fi
+}
 cmd_mastodon() {
     local pos=() a
     for a in "${ARGS[@]}"; do case "$a" in --daten-loeschen) MSTDN_WIPE=1 ;; --host=*) MSTDN_HOST=${a#--host=}; MSTDN_HOST_SET=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
@@ -1380,12 +1734,14 @@ cmd_mastodon() {
         theme|design) mstdn_theme_cmd "${pos[1]:-}" ;;
         maskottchen|mascot) mstdn_mascot_cmd "${pos[1]:-}" ;;
         sso) mstdn_sso_cmd "${pos[1]:-status}" "${pos[2]:-}" "${pos[3]:-}" ;;
+        quelle|source) mstdn_quelle_cmd "${pos[1]:-status}" ;;   # offizielle Abbilder oder eigener GhostNode-Fork (nicht verwechseln mit „rollen“/„farben“)
+        bauen|build) mstdn_bauen_cmd ;;
         rollen|roles) mstdn_roles_sync full || exit 1 ;;   # 9.6: Moderator/Admin/Owner aus der Webseite
         sperrliste|blocklist) mstdn_iftas_cmd "${pos[1]:-status}" ;;   # 9.6: IFTAS-Sperrliste
         fetcher|fedifetcher) ff_cmd "${pos[@]:1}" ;;   # 🤖 FediFetcher (Block „gn-fedifetcher“, Modul 59)
         konto|account) mstdn_installed || die "Nicht eingerichtet."; mstdn_account_cmd "${pos[1]:-}" "${pos[2]:-}" "${pos[3]:-}" "${pos[4]:-}" ;;   # 9.6: Hooks für den Bann-Abgleich
         auto) mstdn_auto ;;   # jede Minute über den Agent
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …]" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|quelle [status|original|ghostnode]|bauen|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …]" ;;
     esac
 }
 # <<< gn-mastodon

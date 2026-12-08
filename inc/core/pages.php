@@ -91,13 +91,15 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php
     // 6.6: eigene Bereiche (im Menü fest bzw. persönlich)
     'me.php', 'u.php', 'search.php', 'downloads.php', 'offline.php',
     // interne Seiten (Anmeldung für Fremd-Apps, Entwickler, Themes, Übersetzen, Föderation, 404, Status) – direkt erreichbar, aber nicht im Menü
-    'oauth.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php', 'errors.php',
+    'oauth.php', 'mcpconn.php', 'dev.php', 'themes.php', 'uebersetzen.php', 'fed.php', 'go.php', 'status.php', 'errors.php',
     // 9.x: Discord-Zentrale + Bot-Dashboard sind ein Menüpunkt „Discord“ (discord.php); botdash.php bleibt als Anmelde-Schritt, botapi.php ist die Bot-Schnittstelle
     'botdash.php', 'botapi.php',
     // 9.4: 🔞 18+-Zentrale (Daten & Ein-Klick-Privat, Regeln) – nie im öffentlichen Menü, erreichbar aus App, Nexus Web und Bot
     'daten18.php', 'regeln18.php',
     // Besitzerin 2026-12-07: die frühere 18+-Galerie ist jetzt „Medien“ (medien.php, Schalter SFW/NSFW) – nsfw.php leitet nur noch weiter
-    'nsfw.php'];
+    'nsfw.php',
+    // Schnittstellen ohne eigene Seite (Besitzerin 2026-12-07: „einsortieren“): Admin-App, Profilbilder, Mail-Anmeldung/-Einrichtung
+    'adminapi.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php'];
 
 /** Umbenannte Dateien: alter Name => neuer Name (Einstellungen der Kachel bleiben erhalten) */
 const PAGE_RENAMES = ['vrcx.php' => 'nexus.php'];

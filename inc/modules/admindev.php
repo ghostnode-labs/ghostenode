@@ -595,7 +595,8 @@ function adm_handle(array $req): array {
                     if (!function_exists('fg_open')) require_once __DIR__ . '/../admin/server_tab.php';
                     $ap = fg_approvers();
                     // 🔞 manuelle 18+-Anfragen (age_grant) sieht und entscheidet nur die Besitzerin
-                    $mine = fn(array $r) => (string)$r['action'] !== FG_AGE_ACTION || (int)$u['id'] === adm_owner_id();
+                    // 🔌 Anfragen aus dem Claude-Konnektor (self_req FG_SELF_CLAUDE) ebenso nur die Besitzerin
+                    $mine = fn(array $r) => ((string)$r['action'] !== FG_AGE_ACTION && (int)$r['self_req'] !== FG_SELF_CLAUDE) || (int)$u['id'] === adm_owner_id();
                     return [200, ['approvals' => array_map('fg_out', array_values(array_filter(fg_open(), $mine))), 'approvers' => ['state' => $ap['state'], 'count' => $ap['count']],
                         'device_registered' => in_array((string)$dev['key_fp'], $ap['fps'], true), 'key' => (string)$dev['key_fp'], 'sig_prefix' => FG_SIG_PREFIX, 'server_time' => adm_now()]];
                 case 'devices':

@@ -188,6 +188,8 @@ ${b}Einstellungen${z}
            admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
            theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
            maskottchen [fuchs|geist|aus]           eigenes Maskottchen (Standard: Geisterfuchs, nur wenn noch keins da ist)
+           quelle [status|original|ghostnode]      offizielle Abbilder oder eigener GhostNode-Fork (signiert, auf dem Server gebaut; Backup, Rücknahme)
+           bauen                                   GhostNode-Fork nur bauen (20–30 min), ohne umzuschalten
            abzeichen | farben                      Abzeichen-Emojis (:gn_admin: …) einspielen · Rollen-Farben (Admin rot, Moderator grün …; „rollen“ = Abgleich mit der Webseite)
            sso [an|aus|status] | sso verknuepfen @konto WEBSEITEN-NAME   Anmeldung automatisch über GhostNode (Notzugang
                                                    /auth/sign_in?lokal=1) · eigenes Konto mit dem GhostNode-Konto verknüpfen
@@ -330,11 +332,13 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
         case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs admin register theme abzeichen farben rollen fetcher" -- "$cur"))
+        COMPREPLY=($(compgen -W "status install update remove logs admin register theme abzeichen farben rollen quelle bauen fetcher" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = mastodon ] && [ "$prev" = fetcher ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "${COMP_WORDS[2]:-}" = register ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "zu antrag offen" -- "$cur"))
+    elif [ "$prev" = mastodon ] && [ "${COMP_WORDS[2]:-}" = quelle ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "status original ghostnode" -- "$cur"))
     elif [ "$prev" = theme ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus" -- "$cur"))
     elif [ "$prev" = firewall ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -634,6 +638,7 @@ case "$CMD" in
         mcp_installed && { mcp_update || warn "MCP-Server: nicht aktualisiert – Details: $0 mcp status"; }   # nur wenn eingerichtet (ghostnode mcp install)
         { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
         want web && { nginx_h2_migrate || warn "nginx: HTTP/2 nicht nachgezogen (Server-Blöcke unverändert)."; }   # ⚡ HTTP/2 in vorhandenen Blöcken (idempotent, nginx -t + Rückbau)
+        want web && { nginx_upgrade_migrate || warn "nginx: Upgrade-Kopfzeile nicht nachgezogen (Server-Blöcke unverändert)."; }   # HTTP/2: „Upgrade: h2c“ von Apache ausblenden (sonst leere Antworten)
         tempo_server || warn "Speedboost nicht (vollständig) angewendet – Details: $0 tempo status"   # ⚡ eingeschaltete Punkte erneut anwenden (idempotent); setzt auch den OPcache zurück, wenn neue PHP-Dateien da sind
         want web && { dpkg -s fonts-dejavu-core >/dev/null 2>&1 || apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true; }   # Schrift für Poster-Platzhalter
         want web && [ "$RUN_MODE" = systemd ] && setup_live

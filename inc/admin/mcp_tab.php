@@ -7,9 +7,12 @@
  * Der Dienst speichert nur den SHA-256; die Webseite speichert gar nichts davon (nur das Protokoll „MCP: Token …“).
  */
 require_once __DIR__ . '/../modules/mcpvault.php';
+require_once __DIR__ . '/../modules/mcpconn.php';   // 🔌 Claude-Konnektoren (eigener Autorisierungsserver für /mcp/…)
 
 const MCP_ADMIN_TABS = ['mcp' => ['🧠', 'MCP-Zugänge', 'admin.access']];
-const MCP_ADMIN_ACTIONS = ['mcp_issue' => 'admin.access', 'mcp_revoke' => 'admin.access'];
+const MCP_ADMIN_ACTIONS = ['mcp_issue' => 'admin.access', 'mcp_revoke' => 'admin.access',
+    // 🔌 Claude-Konnektoren (/mcp/social|server|medien|aktionen, inc/modules/mcpconn.php) – ebenfalls nur Superuser
+    'mcp_cc_client_del' => 'admin.access', 'mcp_cc_conn_del' => 'admin.access', 'mcp_cc_revoke_all' => 'admin.access', 'mcp_cc_settings' => 'admin.access'];
 
 /** Bereich nur für Superuser sichtbar (admin.php nimmt ihn sonst gar nicht in die Liste auf) */
 function mcp_tab_visible(): bool {
@@ -22,6 +25,7 @@ function admin_mcp_post(string $act, array $in): string {
     $me = current_user();
     if (!$me || !empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
     if (!sv_is_superuser($me)) throw new InvalidArgumentException('Nur Superuser verwalten MCP-Zugänge.');
+    if (strpos($act, 'mcp_cc_') === 0) return admin_mcc_post($act, $in, $me);
     if (!mcp_ready()) throw new InvalidArgumentException('Der MCP-Server ist nicht eingerichtet (auf dem Server: ghostnode mcp install).');
     if ($act === 'mcp_issue') {
         $name = trim((string)($in['name'] ?? ''));
@@ -67,6 +71,7 @@ function admin_mcp_view(): void {
         echo '<div class="panel sz-m"><div class="panel-title"><span>// MCP-Zugänge</span></div><p>Diesen Bereich verwalten nur Superuser.</p></div></div>';
         return;
     }
+    admin_mcc_view($me, $form = fn(string $act) => '<form method="POST" action="admin.php?tab=mcp" class="mcp-f"><input type="hidden" name="tab" value="mcp"><input type="hidden" name="action" value="' . $h($act) . '">', $h, $dt);
     if (!mcp_ready()) {
         echo '<div class="panel sz-l"><div class="panel-title"><span>// 🧠 MCP-Server ist nicht eingerichtet</span></div>'
             . '<p>Der MCP-Server macht den Obsidian-Vault für KI-Clients erreichbar (Claude, Claude Desktop/Code und andere). Auf dem Server als root:</p>'
@@ -146,4 +151,68 @@ function admin_mcp_view(): void {
         echo '</tbody></table></div>';
     }
     echo '</div></div>';
+}
+
+// ======================================================================= 🔌 Claude-Konnektoren (nur Superuser)
+
+function admin_mcc_post(string $act, array $in, array $me): string {
+    switch ($act) {
+        case 'mcp_cc_client_del':
+            if (!mcc_client_delete((int)($in['id'] ?? 0), $me)) throw new InvalidArgumentException('Diesen Client gibt es nicht (mehr).');
+            return 'Client gelöscht – alle seine Zugriffe sind widerrufen.';
+        case 'mcp_cc_conn_del':
+            $uid = (int)($in['uid'] ?? 0); $tag = (string)($in['tag'] ?? '');
+            if ($uid <= 0 || !preg_match('/^[0-9a-f]{8}$/', $tag)) throw new InvalidArgumentException('Unbekannte Verbindung.');
+            return mcc_revoke_user($uid, $tag, $me) ? 'Verbindung getrennt.' : 'Nichts zu trennen.';
+        case 'mcp_cc_revoke_all':
+            if (($in['confirm'] ?? '') !== 'ALLE') throw new InvalidArgumentException('Zur Bestätigung „ALLE“ eintippen.');
+            $n = mcc_revoke_all($me);
+            return 'Alle Claude-Zugriffe widerrufen (' . $n . ' Token).';
+        case 'mcp_cc_settings':
+            return mcc_settings_save((string)($in['redirects'] ?? ''), (string)($in['origins'] ?? ''), $me);
+    }
+    throw new InvalidArgumentException('Unbekannte Aktion.');
+}
+
+function admin_mcc_view(array $me, callable $form, callable $h, callable $dt): void {
+    $clients = mcc_clients(); $conns = mcc_connections(0);
+    $base = mcc_base();
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔌 Claude-Konnektoren</span><span class="muted small">' . count($conns) . ' Verbindung(en)</span></div>'
+        . '<p>Eigene Dienste direkt in Claude: <b>Einstellungen → Konnektoren → „Eigenen Konnektor hinzufügen“</b>, Adresse eintragen, verbinden, hier anmelden (mit Zwei-Faktor) und erlauben.</p><ul class="small">';
+    foreach (MCC_ENDPOINTS as $ep => $e) echo '<li>' . $h($e[0] . ' ' . $e[1]) . ': <code class="small">' . $h($base . '/mcp/' . $ep) . '</code>' . ($e[2] !== '' ? ' <span class="muted">(Recht ' . $h($e[2]) . (in_array($ep, MCC_OWNER_ONLY, true) ? ', nur Besitzerin' : '') . ')</span>' : ' <span class="muted">(angemeldet)</span>') . '</li>';
+    echo '</ul><p class="muted small">🛠 <b>Server-Aktionen</b>: lesen (Prüfung, Dienste, Speicher, Protokolle aus fester Liste, Speedboost-/Mastodon-Stand) sofort; Backup, Dienst-Neustart, Wartung an/aus, <code>ghostnode update</code> und Mastodon-Quelle nur als Freigabe-Anfrage, die die Besitzerin in der Admin-App bestätigt (der Server prüft die Geräte-Signatur selbst). Kein freier Befehl. <a href="api.php#claude-aktionen">Mehr</a></p>'
+        . '<p class="muted small">Kein Token zum Kopieren nötig – Claude meldet sich über OAuth an. Not-Aus schaltet alle Endpunkte ab. Jeder Aufruf steht im Protokoll („Claude-Konnektor: …“).</p>'
+        . $form('mcp_cc_revoke_all') . '<label>Zur Bestätigung „ALLE“ eintippen<input type="text" name="confirm" autocomplete="off" required pattern="ALLE"></label><button class="btn btn-danger">Alle Claude-Zugriffe widerrufen</button></form></div>';
+    // Erlaubt-Listen
+    echo '<div class="panel sz-m"><div class="panel-title"><span>// Rückleitungen & Herkunft</span></div>' . $form('mcp_cc_settings')
+        . '<label>Erlaubte Rückleitungen (eine je Zeile; Loopback ohne Port = jeder Port, für Claude Code)<textarea name="redirects" rows="4">' . $h(implode("\n", mcc_redirect_allowlist())) . '</textarea></label>'
+        . '<label>Erlaubte Browser-Herkunft (Origin) der MCP-Endpunkte<textarea name="origins" rows="3">' . $h(implode("\n", mcc_origin_allowlist())) . '</textarea></label>'
+        . '<button class="btn btn-gold">Speichern</button></form><p class="muted small">Standard laut Claude-Doku: <code>https://claude.ai/api/mcp/auth_callback</code>, <code>http://localhost/callback</code>, <code>http://127.0.0.1/callback</code>.</p></div>';
+    // Verbindungen
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Aktive Verbindungen</span></div>';
+    if (!$conns) echo '<p class="muted">Keine.</p>';
+    else {
+        echo '<div class="mcp-scroll"><table class="mcp-tbl"><thead><tr><th scope="col">Client</th><th scope="col">Konto</th><th scope="col">Endpunkt</th><th scope="col">Freigaben</th><th scope="col">Seit</th><th scope="col">Zuletzt</th><th scope="col">Aktion</th></tr></thead><tbody>';
+        foreach ($conns as $c) {
+            $u = user_load($c['user_id']);
+            echo '<tr><td>' . $h($c['client_name']) . '</td><td>' . $h($u ? '@' . $u['username'] : '#' . $c['user_id']) . '</td><td><code class="small">/mcp/' . $h($c['endpoint']) . '</code></td><td>' . $h($c['scopes']) . '</td>'
+                . '<td>' . $h($dt($c['since'])) . '</td><td>' . $h($dt($c['last_used'])) . '</td><td>' . $form('mcp_cc_conn_del') . '<input type="hidden" name="uid" value="' . (int)$c['user_id'] . '"><input type="hidden" name="tag" value="' . $h($c['tag']) . '">'
+                . '<button class="btn btn-sm btn-danger" aria-label="Verbindung von ' . $h($c['client_name']) . ' trennen">Trennen</button></form></td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }
+    echo '</div>';
+    // Clients
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// Registrierte Clients</span><span class="muted small">' . count($clients) . ' (nie benutzte verschwinden nach 30 Tagen)</span></div>';
+    if (!$clients) echo '<p class="muted">Noch keine.</p>';
+    else {
+        echo '<div class="mcp-scroll"><table class="mcp-tbl"><thead><tr><th scope="col">Name (vom Client)</th><th scope="col">Rückleitung</th><th scope="col">Registriert</th><th scope="col">Zuletzt</th><th scope="col">Aktiv</th><th scope="col">Aktion</th></tr></thead><tbody>';
+        foreach ($clients as $c) {
+            echo '<tr><td>' . $h($c['name']) . '<br><code class="small">' . $h($c['client_id']) . '</code></td><td>' . $h(implode(', ', array_map(fn($r) => (string)parse_url((string)$r, PHP_URL_HOST), $c['redirects']))) . '</td>'
+                . '<td>' . $h($dt($c['created'])) . '</td><td>' . $h($dt($c['last_used'])) . '</td><td>' . (int)$c['active'] . '</td><td>' . $form('mcp_cc_client_del') . '<input type="hidden" name="id" value="' . (int)$c['id'] . '">'
+                . '<button class="btn btn-sm btn-danger" aria-label="Client ' . $h($c['name']) . ' löschen">Löschen</button></form></td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }
+    echo '</div>';
 }

@@ -24,6 +24,11 @@
  * gemeldeten Liste steht (fg_approvers), und trägt die Freigabe erst dann ein (nx_age_grant_apply). Die Notiz liegt bis zur Entscheidung
  * in „extra“ und ist über ihren Hash im signierten Text gebunden.
  *
+ * 🔌 Claude-Konnektor „Server-Aktionen“ (Besitzerin, 2026-12-07; inc/modules/mcpconn_aktionen.php): ändernde Aktionen, die Claude für die
+ * Besitzerin anfragt, sind Freigabe-Anfragen mit self_req = FG_SELF_CLAUDE. Sie entscheidet NUR die Besitzerin auf IHREM Gerät (wie age_grant),
+ * nie während Not-Aus, und während der Wartung nur „Wartung aus“. Server-Aufträge gehen mit „via: claude“ an den Agent, der dafür IMMER die
+ * Geräte-Signatur prüft (gn-claude-agent). „Wartung an/aus“ (FG_MAINT_ACTION) setzt die Webseite selbst nach der Signaturprüfung hier.
+ *
  * Fingerabdruck eines Geräts = SHA-256 des öffentlichen Schlüssels (SPKI, DER) als Hex – gleich in Webseite (adm_key_fp), App und
  * Root-Script; angezeigt in Vierergruppen.
  */
@@ -33,6 +38,8 @@ const FG_TTL = 600;                 // eine Anfrage gilt 10 Minuten
 const FG_SIG_PREFIX = 'gn-approve-v1';
 const FG_MAX_OPEN = 5;              // offene Anfragen je Person
 const FG_AGE_ACTION = 'age_grant';  // 🔞 manuelle 18+-Freigabe der Besitzerin (nie ein Auftrag für den Agent)
+const FG_MAINT_ACTION = 'site_maintenance';   // 🔌 Wartungsmodus der Webseite an/aus (Claude-Anfrage; setzt die Webseite selbst, nie der Agent)
+const FG_SELF_CLAUDE = 2;           // self_req: Anfrage aus dem Claude-Konnektor „Server-Aktionen“ (nur die Besitzerin entscheidet)
 const FG_STATES = ['offen' => '⏳ offen', 'freigegeben' => '✅ freigegeben', 'abgelehnt' => '❌ abgelehnt', 'abgelaufen' => '⌛ abgelaufen'];
 /** lesbare Namen der Aufträge (Rest: SV_ACTIONS bzw. der Auftragsname) */
 const FG_LABELS = [
@@ -45,6 +52,8 @@ const FG_LABELS = [
     'backup_plan' => 'Backup-Plan ändern', 'backup_verify' => 'Neuestes Backup prüfen', 'superuser_add' => 'Superuser ernennen', 'superuser_del' => 'Superuser entfernen',
     'age_grant' => '🔞 Verified 18+ manuell vergeben (Besitzerin)',
     'speicher_test' => 'Zusatzspeicher testen', 'speicher_bereich' => 'Zusatzspeicher: Bereich auslagern/zurückholen',
+    'site_maintenance' => '🛠 Wartungsmodus der Webseite an/aus', 'mstdn_quelle' => 'Mastodon-Quelle umschalten (offiziell/GhostNode-Fork)',
+    'tempo_status' => 'Speedboost-Stand ansehen', 'mstdn_status' => 'Mastodon-Zustand ansehen',
 ];
 
 function fg_now(): int { return (int)($GLOBALS['__adm_now'] ?? time()); }
@@ -153,7 +162,7 @@ function fg_age_arg(string $vrc_id, int $days, string $note): string { return st
  * Anfrage anlegen (Prüfungen macht der Aufrufer: fg_request bzw. sv_request). $self: Superuser bestätigt eigenen kritischen Auftrag.
  * $extra (nur cloud_add): ['id' => Auftrags-ID, 'seal' => Umschlag] – der Umschlag ist an root verschlüsselt und bleibt höchstens 10 Minuten.
  */
-function fg_create(array $me, string $action, string $arg, bool $self, array $extra = []): array {
+function fg_create(array $me, string $action, string $arg, bool $self, array $extra = [], bool $claude = false): array {
     fg_schema(); fg_expire();
     $db = site_db(); $now = fg_now(); $uid = (int)($me['id'] ?? 0);
     $st = $db->prepare("SELECT * FROM admin_approvals WHERE requester_id = ? AND status = 'offen' ORDER BY id DESC"); $st->execute([$uid]);
@@ -163,9 +172,10 @@ function fg_create(array $me, string $action, string $arg, bool $self, array $ex
     $rid = bin2hex(random_bytes(8));
     $job = isset($extra['id']) && preg_match('/^[0-9a-f]{16}$/', (string)$extra['id']) ? (string)$extra['id'] : bin2hex(random_bytes(8));
     $db->prepare('INSERT INTO admin_approvals (rid, job_id, action, arg, requester_id, requester, self_req, extra, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-       ->execute([$rid, $job, $action, $arg, $uid, (string)$me['username'], $self ? 1 : 0, fg_extra_json($extra), $now, $now + FG_TTL]);
+       ->execute([$rid, $job, $action, $arg, $uid, (string)$me['username'], $claude ? FG_SELF_CLAUDE : ($self ? 1 : 0), fg_extra_json($extra), $now, $now + FG_TTL]);
     $row = fg_row($rid);
-    fg_log($self ? 'eigene Bestätigung angefragt (Superuser-Auftrag)' : 'angefragt', $row, $me, 'gilt bis ' . date('H:i', $now + FG_TTL));
+    fg_log($claude ? 'von Claude angefragt (Konnektor „Server-Aktionen“, nur die Besitzerin entscheidet)' : ($self ? 'eigene Bestätigung angefragt (Superuser-Auftrag)' : 'angefragt'), $row, $me,
+        'gilt bis ' . date('H:i', $now + FG_TTL) . ($claude && isset($extra['client']) ? ' · Client „' . mb_substr((string)$extra['client'], 0, 60) . '“' : ''));
     return $row;
 }
 
@@ -192,7 +202,7 @@ function fg_request(?array $me, string $action, string $arg = ''): string {
 function fg_out(array $r): array {
     $now = fg_now();
     return ['id' => (string)$r['rid'], 'job_id' => (string)$r['job_id'], 'action' => (string)$r['action'], 'arg' => (string)$r['arg'], 'label' => fg_label((string)$r['action']),
-        'requester' => (string)$r['requester'], 'self' => (int)$r['self_req'] === 1, 'created' => (int)$r['created'], 'expires' => (int)$r['expires'],
+        'requester' => (string)$r['requester'], 'self' => (int)$r['self_req'] === 1, 'via' => (int)$r['self_req'] === FG_SELF_CLAUDE ? 'claude' : '', 'created' => (int)$r['created'], 'expires' => (int)$r['expires'],
         'age' => max(0, $now - (int)$r['created']), 'status' => (string)$r['status'], 'decided_by' => (string)$r['decided_by'], 'agent_state' => (string)$r['agent_state']];
 }
 /** offene Anfragen (älteste zuerst) */
@@ -233,6 +243,17 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
             throw new AdmError(403, 'Eine manuelle 18+-Freigabe entscheidet nur die Besitzerin auf ihrem eigenen Gerät.');
         }
     }
+    $claude = (int)$r['self_req'] === FG_SELF_CLAUDE;
+    if ($claude) {   // 🔌 Claude-Anfrage: nur die Besitzerin, auf ihrem eigenen Gerät, über ihre eigene Anfrage – nie während Not-Aus
+        $own = adm_owner_id();
+        if ($own <= 0 || (int)$u['id'] !== $own || (int)($dev['user_id'] ?? 0) !== $own || (int)$r['requester_id'] !== $own) {
+            fg_log('Claude-Anfrage: Entscheidung von Nicht-Besitzerin abgelehnt', $r, $u, adm_device_label($dev), 'abgelehnt');
+            throw new AdmError(403, 'Anfragen aus dem Claude-Konnektor entscheidet nur die Besitzerin auf ihrem eigenen Gerät.');
+        }
+        if ($approve && setting('discord_nsfw_off', '') === '1') throw new AdmError(423, 'Not-Aus ist an – Claude-Aktionen werden gerade nicht ausgeführt.');
+        if ($approve && site_settings()['maintenance'] && !((string)$r['action'] === FG_MAINT_ACTION && (string)$r['arg'] === 'aus'))
+            throw new AdmError(423, 'Wartungsmodus ist an – über Claude geht gerade nur „Wartung aus“.');
+    }
     if (!$approve) {
         $up = $db->prepare("UPDATE admin_approvals SET status = 'abgelehnt', decided = ?, decided_by = ?, device_id = ?, extra = '' WHERE id = ? AND status = 'offen'");
         $up->execute([$now, mb_substr($who, 0, 120), (int)$dev['id'], (int)$r['id']]);
@@ -255,8 +276,10 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     if ($up->rowCount() !== 1) throw new AdmError(409, 'Diese Anfrage wurde gerade schon entschieden.');
     $extra = json_decode((string)$r['extra'], true);
     if ($age) return fg_age_apply($u, $dev, $r, is_array($extra) ? (array)($extra['age'] ?? []) : [], $fp);
+    if ((string)$r['action'] === FG_MAINT_ACTION) return fg_maint_apply($u, $dev, $r, $fp);
     try {
-        sv_job_write((string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], '', is_array($extra) && isset($extra['seal']) ? ['seal' => (string)$extra['seal']] : [],
+        sv_job_write((string)$r['job_id'], (string)$r['action'], (string)$r['arg'], (string)$r['requester'], '',
+            (is_array($extra) && isset($extra['seal']) ? ['seal' => (string)$extra['seal']] : []) + ($claude ? ['via' => 'claude'] : []),
             ['rid' => (string)$r['rid'], 'key' => $fp, 'sig' => base64_encode($raw), 'exp' => (int)$r['expires'], 'by' => (string)$u['username']]);
     } catch (InvalidArgumentException $e) {
         $db->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ? WHERE id = ?")->execute([mb_substr($e->getMessage(), 0, 200), (int)$r['id']]);
@@ -293,6 +316,29 @@ function fg_age_apply(array $u, array $dev, array $r, array $g, string $fp): arr
         'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note . ' · Gerät ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…', 'level' => 'warn']);
     fg_log('freigegeben (18+ manuell eingetragen)', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
     return ['ok' => true, 'status' => 'freigegeben', 'message' => '✅ Freigegeben – Verified 18+ ist bis ' . date('d.m.Y', $until) . ' eingetragen. NSFW schaltet die Person selbst ein.'];
+}
+
+/**
+ * 🔌 freigegebene „Wartung an/aus“ (nur aus dem Claude-Konnektor, Signatur + Besitzerin in fg_decide geprüft) – setzt die Webseite selbst,
+ * genau wie die Admin-App (adm_action 'maintenance'). Ergebnis in agent_state „angewendet“ (fg_sync lässt die Zeile aus).
+ */
+function fg_maint_apply(array $u, array $dev, array $r, string $fp): array {
+    $on = (string)$r['arg'] === 'an';
+    if (!in_array((string)$r['arg'], ['an', 'aus'], true) || (int)$r['self_req'] !== FG_SELF_CLAUDE) {
+        site_db()->prepare("UPDATE admin_approvals SET agent_state = 'Fehler', agent_note = ? WHERE id = ?")->execute(['Ungültige Angabe.', (int)$r['id']]);
+        throw new AdmError(400, 'Ungültige Angabe.');
+    }
+    set_setting('maintenance', $on ? '1' : '0');
+    if ($on) {   // sofort: ein geplanter Beginn in der Zukunft würde sonst warten
+        set_setting('maintenance_from', '');
+        $until = strtotime(setting('maintenance_until', '')) ?: 0;
+        if ($until > 0 && $until <= fg_now()) set_setting('maintenance_until', '');
+    }
+    site_db()->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ?, extra = '' WHERE id = ?")->execute([$on ? 'Wartungsmodus an' : 'Wartungsmodus aus', (int)$r['id']]);
+    require_once __DIR__ . '/../core/logs.php';
+    log_record('einstellung', $on ? 'Wartungsmodus EIN (Claude-Anfrage, Geräte-Freigabe)' : 'Wartungsmodus AUS (Claude-Anfrage, Geräte-Freigabe)', ['actor_id' => (int)$u['id'], 'actor' => (string)$u['username'], 'level' => 'warn'], true);
+    fg_log('freigegeben (Wartungsmodus ' . ($on ? 'an' : 'aus') . ')', $r, $u, 'auf ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…');
+    return ['ok' => true, 'status' => 'freigegeben', 'maintenance' => $on, 'message' => $on ? '✅ Freigegeben – 🛠️ Wartungsmodus ist an.' : '✅ Freigegeben – Wartungsmodus ist aus.'];
 }
 
 /** Ergebnis des Agents zu freigegebenen Anfragen übernehmen (angenommen/abgelehnt + Grund) und protokollieren → Anzahl */

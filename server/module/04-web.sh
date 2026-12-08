@@ -85,6 +85,9 @@ Header setifempty X-Frame-Options "SAMEORIGIN"
 Header setifempty Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
 Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"
 Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
+# Hinter nginx spricht Apache nur HTTP/1.1 – sonst kündigt mod_http2 „Upgrade: h2,h2c“ an, nginx reicht das weiter und HTTP/2-Clients
+# (curl, API-Programme, Claude-Konnektoren) verwerfen die Antwort. Eigene Server-Blöcke mit „Protocols h2 …“ (Apache vorne) gelten weiter.
+Protocols http/1.1
 EOF
     a2enconf -q ghostnode-security >/dev/null
 
@@ -172,6 +175,24 @@ nginx_h2_migrate() {   # vorhandene, von uns erzeugte Server-Blöcke nachziehen 
     fi
     rm -rf "$snap"
 }
+nginx_upgrade_migrate() {   # vorhandene, von uns erzeugte Blöcke: „proxy_hide_header Upgrade;“ nach jedem „proxy_set_header Connection "";“ (idempotent, nginx -t + Rückbau)
+    command -v nginx >/dev/null 2>&1 || return 0
+    local f snap changed=0 why; snap=$(mktemp -d)
+    for f in "${NGINX_SITES_DIR:-/etc/nginx/sites-available}"/*.conf; do
+        [ -f "$f" ] && grep -q 'erzeugt von ghostnode-root.sh' "$f" 2>/dev/null && grep -q 'proxy_set_header Connection "";' "$f" || continue
+        grep -q 'proxy_hide_header Upgrade;' "$f" && continue
+        cp -a "$f" "$snap/$(basename "$f")"
+        sed -i 's/^\([[:space:]]*\)proxy_set_header Connection "";$/&\n\1proxy_hide_header Upgrade;/' "$f"
+        cmp -s "$f" "$snap/$(basename "$f")" && { rm -f "$snap/$(basename "$f")"; continue; }
+        changed=1
+    done
+    if [ "$changed" = 1 ]; then
+        if why=$(nginx -t 2>&1); then svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || warn "nginx ließ sich nicht neu laden – bitte prüfen: nginx -t"; ok "nginx: „Upgrade“ vom Hintergrund-Server wird ausgeblendet (HTTP/2-Antworten kommen vollständig an)"
+        else for f in "$snap"/*; do cp -a "$f" "${NGINX_SITES_DIR:-/etc/nginx/sites-available}/$(basename "$f")"; done
+            warn "nginx: Upgrade-Kopfzeile nicht ausgeblendet (nginx -t schlug fehl, alter Stand ist zurück): $(printf '%s' "$why" | tail -2 | tr '\n' ' ' | cut -c1-200)"; fi
+    fi
+    rm -rf "$snap"
+}
 # nginx als Reverse Proxy vorne: ein Server-Block je Name, Ziel = interner Port (Apache, Bot, HypeRate, Panel-Zuweisung)
 nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schreibt HTTP + (mit Zertifikat) HTTPS selbst
     local name=$1 hosts=$2 port=$3 kind=$4 f=/etc/nginx/sites-available/$1.conf up
@@ -222,6 +243,7 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schre
         echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
         echo "        proxy_set_header X-Forwarded-Proto \$scheme;"
         echo "        proxy_set_header Connection \"\";"
+        echo "        proxy_hide_header Upgrade;"   # „Upgrade: h2c“ vom Hintergrund-Server ist unter HTTP/2 verboten (Antwort käme leer an)
         if [ "$kind" = sse ]; then echo "        proxy_buffering off;"; echo "        proxy_cache off;"; echo "        proxy_read_timeout 3600s;"; echo "        gzip off;"
         else echo "        proxy_read_timeout 120s;"
             # ⚡ ghostnode tempo an brotli: nginx komprimiert selbst (sonst liefert Apache schon gzip und Brotli käme nie zum Zug)

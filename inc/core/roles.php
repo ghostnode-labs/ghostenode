@@ -34,7 +34,7 @@ const ROLE_PERM_TITLES = [
     'admin.access' => 'Zentrale öffnen', 'users.view' => 'Benutzer ansehen', 'users.manage' => 'Benutzer verwalten', 'roles.manage' => 'Rollen verwalten',
     'invites.manage' => 'Einladungen', 'pages.manage' => 'Seiten verwalten', 'system.manage' => 'System', 'panel.access' => 'Gameserver-Panel',
     'social.access' => 'Mastodon', 'social.moderate' => 'Mastodon moderieren', 'audit.view' => 'Protokoll ansehen', 'audit.export' => 'Protokoll exportieren',
-    'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin',
+    'announce.manage' => 'Ankündigungen', 'backup.download' => 'Backups', 'database.manage' => 'Datenbank', 'database.admin' => 'phpMyAdmin', 'server.actions' => 'Claude: Server-Aktionen',
     'security.manage' => 'Sicherheit', 'sessions.manage' => 'Sitzungen', 'settings.nsfw' => 'NSFW-Schalter', 'nsfw.view' => 'NSFW-Links sehen',
     'links.edit' => 'Links bearbeiten', 'pages.edit' => 'Seiteninhalte', 'feed.edit' => 'Feeds', 'linkcheck.run' => 'Link-Check', 'widgets.manage' => 'Startseiten-Widgets',
     'nsfw.browse' => '18+-Galerie', 'media.browse' => 'Medien', 'countdown.edit' => 'Countdowns', 'calendar.edit' => 'Termine bearbeiten', 'calendar.private' => 'Private Termine',
