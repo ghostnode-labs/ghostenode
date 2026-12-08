@@ -14,19 +14,31 @@
 #            wenn ein Backup-Ziel ein Sub-Account derselben Box ist (das Hauptkonto sieht alle Sub-Account-Ordner) – Ransomware oder
 #            ein Fehler hier dürfen die Backups nie erreichen.
 #   Einhängen ghostnode-speicher.service: ganze Box unter /mnt/ghostnode-speicher (nur root, für Platz/Prüfung);
-#            je Bereich ghostnode-speicher-<bereich>.service: rclone mount direkt auf den Original-Pfad, mit Besitzer/Rechten des
-#            Ordners (--uid/--gid/--umask, --allow-other + --default-permissions, damit der Kernel die Rechte prüft).
+#            je Bereich ghostnode-speicher-<bereich>.service: rclone mount (FUSE) unter /mnt/ghostnode-speicher-bereiche/<bereich>
+#            (0700, nur root) mit Besitzer/Rechten des Ordners (--uid/--gid/--umask, --allow-other + --default-permissions, damit
+#            der Kernel die Rechte prüft), danach bindet derselbe Dienst (ExecStartPost, root, nicht über fusermount3) diesen Mount
+#            per „mount --bind“ auf den Original-Pfad. Warum: Ubuntus AppArmor-Profil für fusermount3 (/etc/apparmor.d/fusermount3)
+#            erlaubt FUSE-Einhängepunkte nur unter $HOME, /mnt, /media, /tmp, /run/user/<uid> – ein FUSE-Mount direkt auf
+#            /var/www/… scheitert („failed mntpnt match“, auf dem echten Server im dmesg gesehen). Das Profil bleibt unverändert.
+#            Der Bind lebt genau so lange wie der Dienst: fällt rclone aus, räumt ExecStopPost den Bind weg – der Original-Pfad zeigt
+#            dann den leeren, unveränderlichen Ordner, nie einen toten Mount und nie die lokale Platte.
 #            Warum rclone mount statt CIFS: Schlüssel statt Passwort (SFTP), dieselbe geprüfte rclone-Version, Cache auf der lokalen Platte.
 #   Ausfall  Der leere Original-Ordner unter dem Einhängepunkt ist chmod 000 + chattr +i (unveränderlich): fällt die Verbindung weg,
 #            kann kein Dienst (auch root nicht) in den leeren Ordner schreiben – Fehler statt stiller Daten an der falschen Stelle.
-#            Wächter (alle 5 min) hängt neu ein und startet abhängige Dienste neu; „ghostnode check“ warnt; die Webseite zeigt
-#            „Zusatzspeicher nicht erreichbar“ (fdroid.php).
-#   Umzug    rclone copy (nicht rsync über den FUSE-Cache: der lädt nach dem Schließen im Hintergrund hoch – eine Prüfung über den Mount
-#            würde den Cache prüfen, nicht die Box) + rclone check (Größe + Prüfsumme, soweit die Box sie liefert) + Dateizahl über
-#            den neuen Mount. Erst danach wird umgeschaltet und die lokale Kopie gelöscht (--lokal-behalten: bleibt).
-#            Fehler beim Kopieren/Prüfen → Kopie auf der Box wieder weg, lokal bleibt alles, Dienste laufen wieder.
-#            Zurück („bereich aus“) wird über den eingehängten Bereich gelesen – der VFS-Cache kann noch nicht hochgeladene
-#            Änderungen halten (im echten Test mit sshd + FUSE gesehen), die Box allein wäre dann nicht aktuell.
+#            Wächter (alle 5 min) hängt neu ein und startet abhängige Dienste neu (nicht, solange ein Umzug läuft); „ghostnode check“
+#            warnt; die Webseite zeigt „Zusatzspeicher nicht erreichbar“ (fdroid.php).
+#   Umzug    Vor dem Kopieren eine Probe: FUSE unter /mnt/ghostnode-speicher-bereiche + Bind auf einen leeren, unveränderlichen
+#            Probe-Ordner neben dem Ziel – genau wie später; scheitert sie, wird nichts kopiert.
+#            Dann mit laufenden Diensten eine Vorab-Kopie (rclone sync, ggf. ein zweiter Durchlauf), Prüfsummen der bis dahin
+#            unveränderten Dateien (rclone check --min-age). Erst dann halten die Dienste an: letzter Abgleich (rclone sync, Löschungen
+#            gespiegelt), Prüfung (Anzahl + Bytes per rclone size, Prüfsumme der seither geänderten Dateien; ohne gemeinsame Prüfsumme:
+#            Größe + Änderungszeit per „sync --dry-run“), umschalten, einhängen, Inhalt über den Mount vergleichen, Dienste starten.
+#            Nicht rsync über den FUSE-Cache: der lädt nach dem Schließen im Hintergrund hoch – eine Prüfung über den Mount würde
+#            den Cache prüfen, nicht die Box. Fehler in der Vorab-Kopie → Dienste liefen durch, Box-Kopie weg, lokal unverändert;
+#            Fehler danach → Box-Kopie weg, lokal unverändert, Dienste laufen wieder. --lokal-behalten: die lokale Kopie bleibt.
+#            Zurück („bereich aus“) genauso (Vorab-Kopie mit laufenden Diensten, dann anhalten, Abgleich, Prüfung, umschalten) und
+#            über den eingehängten Bereich gelesen – der VFS-Cache kann noch nicht hochgeladene Änderungen halten.
+#            Fortschritt (Phase, %, Tempo, Restzeit) steht im Auftrags-Stand → ghostnode speicher status und Zentrale.
 #   Backup   Inhalte der Bereiche sind NICHT im täglichen Backup (groß, wiederherstellbar). Die Einstellungen + Schlüssel liegen in
 #            /etc/ghostnode/speicher und damit im (verschlüsselten) Backup von /etc/ghostnode; backup.d/speicher.sh legt eine Liste
 #            der ausgelagerten Bereiche dazu.
@@ -37,6 +49,7 @@ SP_KEY=${SP_KEY:-$SP_DIR/id_ed25519}
 SP_KH=${SP_KH:-$SP_DIR/known_hosts}
 SP_B_D=${SP_B_D:-$SP_DIR/bereiche}
 SP_MNT=${SP_MNT:-/mnt/ghostnode-speicher}
+SP_BMNT=${SP_BMNT:-/mnt/ghostnode-speicher-bereiche}       # FUSE der Bereiche (AppArmor: fusermount3 darf unter /mnt), von dort per Bind an den Original-Pfad
 SP_CACHE_D=${SP_CACHE_D:-/var/cache/ghostnode-speicher}
 SP_UNIT_DIR=${SP_UNIT_DIR:-/etc/systemd/system}
 SP_STATUS=${SP_STATUS:-/var/lib/ghostnode/speicher.json}
@@ -50,6 +63,11 @@ SP_UNIT=ghostnode-speicher
 SP_JOB_UNIT=ghostnode-speicher-auftrag
 SP_REMOTE=gn-speicher
 SP_QUOTA_WARN=90                                          # Prozent belegt → Warnung
+SP_DU_TIMEOUT=${SP_DU_TIMEOUT:-1800}                      # Größe messen (du) vor einem Umzug: höchstens so viele Sekunden
+SP_DU_LIST=${SP_DU_LIST:-15}                              # … für „bereich liste“/„status“ (sonst „?“)
+SP_PRE_REPEAT=${SP_PRE_REPEAT:-300}                       # Vorab-Kopie länger als so viele Sekunden (oder Fehler) → zweiter Durchlauf
+SP_STATS=${SP_STATS:-10s}                                 # rclone: Fortschritt alle …
+declare -gA SP_SIZES=()                                   # gemessene Größen je Pfad (ein Lauf misst nur einmal)
 SP_CONF_VARS=(SP_ON SP_HOST SP_USER SP_PORT SP_PFAD SP_CACHE_MODE SP_CACHE_MAX SP_ID SP_MBPS)
 SP_B_VARS=(SP_B_PATH SP_B_UID SP_B_GID SP_B_MODE SP_B_SINCE SP_B_SIZE)
 # Bereiche: Name | Beschreibung | Dienste, die beim Umzug anhalten (und nach einem Neu-Einhängen neu starten)
@@ -88,7 +106,7 @@ sp_path_ok() {   # nur einfache, absolute Pfade; nie Datenbanken, Mail, Backups,
     local p=${1:-}
     [[ "$p" =~ ^/[A-Za-z0-9._/-]{1,250}$ ]] && [[ "/$p/" != *"/../"* && "/$p/" != *"/./"* && "$p" != */ && "$p" != *//* ]] || { sp_err "Pfad ungültig: „$p“"; return 1; }
     case "$p/" in
-        /|/etc/*|/root/*|/boot/*|/usr/*|/bin/*|/sbin/*|/lib*|/proc/*|/sys/*|/dev/*|/run/*|/var/lib/mysql/*|/var/lib/postgresql/*|/var/backups/*|/var/vmail/*|/var/mail/*|"${SP_MNT%/}/"*)
+        /|/etc/*|/root/*|/boot/*|/usr/*|/bin/*|/sbin/*|/lib*|/proc/*|/sys/*|/dev/*|/run/*|/var/lib/mysql/*|/var/lib/postgresql/*|/var/backups/*|/var/vmail/*|/var/mail/*|"${SP_MNT%/}/"*|"${SP_BMNT%/}/"*)
             sp_err "Pfad „$p“ darf nie ausgelagert werden (System, Datenbank, Mail oder Backups)."; return 1 ;;
     esac
     case "$p" in *mysql*|*mariadb*|*postgres*|*/vmail*|*/backups/ghostnode*) sp_err "Pfad „$p“ darf nie ausgelagert werden."; return 1 ;; esac
@@ -125,15 +143,21 @@ sp_rc() { "$SP_BIN" --config "$SP_RCONF" "$@"; }
 sp_rroot() { printf '%s:%s' "$SP_REMOTE" "$SP_PFAD"; }
 sp_rpath() { printf '%s:%s/bereiche/%s' "$SP_REMOTE" "$SP_PFAD" "$1"; }
 sp_unit_of() { echo "$SP_UNIT-$1"; }
+sp_b_src() { printf '%s/%s' "$SP_BMNT" "$1"; }   # FUSE-Einhängepunkt des Bereichs (der Original-Pfad bekommt davon einen Bind)
 sp_mounted() { mountpoint -q -- "$1" 2>/dev/null; }
 sp_main_ok() {   # Box eingehängt UND es ist unsere (Kennung in .ghostnode-speicher-id)?
     sp_mounted "$SP_MNT" || return 1
     local id; id=$(head -c 64 "$SP_MNT/.ghostnode-speicher-id" 2>/dev/null || true)
     [ -n "$SP_ID" ] && [ "$id" = "$SP_ID" ]
 }
-sp_b_ok() {   # Bereich eingehängt (rclone, nicht nur der leere Ordner)?
+sp_b_ok() {   # Bereich eingehängt (FUSE unter $SP_BMNT UND Bind am Original-Pfad, beide rclone – nicht nur der leere Ordner)?
     local p; p=$(sp_b_path "$1") || return 1
-    sp_mounted "$p" && [ "$(findmnt -n -o FSTYPE -M "$p" 2>/dev/null | head -n 1)" = fuse.rclone ]
+    sp_mounted "$(sp_b_src "$1")" && sp_mounted "$p" && [ "$(findmnt -n -o FSTYPE -M "$p" 2>/dev/null | head -n 1)" = fuse.rclone ]
+}
+sp_b_umount() {   # sp_b_umount NAME PFAD – Bind und FUSE lösen (erst der Bind)
+    sp_mounted "$2" && { umount -l "$2" 2>/dev/null || true; }
+    sp_mounted "$(sp_b_src "$1")" && { umount -l "$(sp_b_src "$1")" 2>/dev/null || true; }
+    return 0
 }
 sp_host_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] && [[ "$1" != *..* ]]; }
 sp_user_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; }
@@ -150,7 +174,19 @@ sp_valid() {
     return 0
 }
 sp_size() { if [[ "${1:-}" =~ ^[0-9]+$ ]]; then numfmt --to=iec --suffix=B "$1" 2>/dev/null || echo "$1 B"; else echo "–"; fi; }
-sp_du() { local s; s=$(du -sb -- "$1" 2>/dev/null | awk 'NR==1{print $1}'); [[ "$s" =~ ^[0-9]+$ ]] && echo "$s" || echo 0; }
+sp_du() {   # sp_du PFAD [SEKUNDEN] → Bytes; leer, wenn die Messung scheitert oder zu lange dauert
+    local s; s=$(timeout "${2:-$SP_DU_TIMEOUT}" du -sb -- "$1" 2>/dev/null | awk 'NR==1{print $1}' || true)
+    [[ "$s" =~ ^[0-9]+$ ]] && echo "$s" || echo
+}
+sp_measure() {   # sp_measure PFAD → SP_M = Bytes (leer = unbekannt); sichtbar, weil es bei vielen Dateien Minuten dauert; je Lauf nur einmal
+    if [ -n "${SP_SIZES[$1]+x}" ]; then SP_M=${SP_SIZES[$1]}; return 0; fi
+    sp_say "messe Größe von $1 … (bei sehr vielen Dateien einige Minuten, höchstens $(( SP_DU_TIMEOUT / 60 )) min)"
+    sp_job läuft "messe Größe von ${1##*/}" messen
+    SP_M=$(sp_du "$1")
+    [ -n "$SP_M" ] || sp_say "⚠ Größe von $1 nicht messbar (Zeitlimit) – weiter ohne Platzprüfung"
+    SP_SIZES[$1]=$SP_M
+    return 0
+}
 sp_local_free() { local s; s=$(df -B1 --output=avail -- "$1" 2>/dev/null | awk 'NR==2{print $1}'); [[ "$s" =~ ^[0-9]+$ ]] && echo "$s" || echo; }
 sp_box_space() {   # → SP_TOTAL SP_USED SP_FREE (Bytes, leer = unbekannt): erst df auf der eingehängten Box, sonst „rclone about“
     SP_TOTAL=; SP_USED=; SP_FREE=
@@ -253,9 +289,11 @@ sp_umask_of() {   # Rechte des Ordners → umask für rclone (z. B. 755 → 022,
     printf '0%d%d%d' $(( 7 - (u & 7) )) $(( 7 - (g & 7) )) $(( 7 - (o & 7) ))
 }
 sp_b_unit_text() {   # sp_b_unit_text NAME (SP_B_* geladen)
+    local src; src=$(sp_b_src "$1")
     cat <<EOF
-# erzeugt von ghostnode-root.sh (Block gn-speicher) – Bereich „$1“ auf der Storage Box, eingehängt am Original-Pfad.
-# Ohne diesen Dienst ist $SP_B_PATH ein leerer, unveränderlicher Ordner (chattr +i): niemand schreibt dann versehentlich lokal hinein.
+# erzeugt von ghostnode-root.sh (Block gn-speicher) – Bereich „$1“ auf der Storage Box: FUSE unter $src (das AppArmor-Profil
+# von fusermount3 erlaubt /mnt), dann Bind auf den Original-Pfad. Ohne diesen Dienst ist $SP_B_PATH ein leerer, unveränderlicher
+# Ordner (chmod 000 + chattr +i): niemand schreibt dann versehentlich lokal hinein. Der Bind lebt nur, solange rclone läuft.
 [Unit]
 Description=GhostNode Zusatzspeicher – Bereich $1 ($SP_B_PATH)
 Wants=network-online.target
@@ -266,8 +304,13 @@ StartLimitBurst=5
 [Service]
 Type=notify
 ExecStartPre=-/bin/umount -l $SP_B_PATH
-ExecStart=$SP_BIN mount $(sp_rpath "$1") $SP_B_PATH $(sp_mount_flags "$1") --allow-other --default-permissions --uid $SP_B_UID --gid $SP_B_GID --umask $(sp_umask_of "$SP_B_MODE")
+ExecStartPre=-/bin/umount -l $src
+ExecStartPre=/usr/bin/install -d -m 0700 $SP_BMNT $src
+ExecStart=$SP_BIN mount $(sp_rpath "$1") $src $(sp_mount_flags "$1") --allow-other --default-permissions --uid $SP_B_UID --gid $SP_B_GID --umask $(sp_umask_of "$SP_B_MODE")
+ExecStartPost=/bin/mount --bind $src $SP_B_PATH
+ExecStop=-/bin/umount -l $SP_B_PATH
 ExecStopPost=-/bin/umount -l $SP_B_PATH
+ExecStopPost=-/bin/umount -l $src
 Restart=on-failure
 RestartSec=20
 TimeoutStartSec=120
@@ -294,9 +337,23 @@ sp_rconf_text() {
 sp_systemctl() { systemctl "$@"; }
 
 # ---- Auftrags-Stand (für die Zentrale, auch bei Läufen im Hintergrund)
-sp_job() {   # sp_job ZUSTAND TEXT
-    local msg; msg=$(printf '%s' "${2:-}" | tr -d '\000-\037\177"\\' | cut -c1-200)
-    mkdir -p "$(dirname "$SP_JOB")" && printf 'time=%s\nstate=%s\nmsg=%s\n' "$(date +%s)" "$1" "$msg" > "$SP_JOB.tmp" && mv -f "$SP_JOB.tmp" "$SP_JOB" || true
+sp_clean() { printf '%s' "${1:-}" | tr -d '\000-\037\177"\\=' | cut -c1-"${2:-200}"; }
+sp_job() {   # sp_job ZUSTAND TEXT [PHASE PROZENT ÜBERTRAGEN GESAMT TEMPO RESTZEIT] – atomar (eigene Temp-Datei je Schreiber + rename)
+    local tmp d; d=$(dirname "$SP_JOB")
+    mkdir -p "$d" 2>/dev/null || true
+    tmp=$(mktemp "$d/.speicher.job.XXXXXX" 2>/dev/null) || return 0
+    if printf 'time=%s\nstate=%s\nmsg=%s\nphase=%s\npct=%s\ndone=%s\ntotal=%s\nspeed=%s\neta=%s\n' "$(date +%s)" "$(sp_clean "$1" 20)" "$(sp_clean "${2:-}")" \
+        "$(sp_clean "${3:-}" 20)" "$(sp_clean "${4:-}" 3)" "$(sp_clean "${5:-}" 24)" "$(sp_clean "${6:-}" 24)" "$(sp_clean "${7:-}" 24)" "$(sp_clean "${8:-}" 24)" > "$tmp" \
+        && chmod 600 "$tmp" && mv -f "$tmp" "$SP_JOB"; then
+        # neue Phase → status.json gleich auffrischen (Zentrale); in einer Subshell: sp_status_write lädt SP_B_* anderer Bereiche
+        if [ -n "${3:-}" ] && [ "${3:-}" != "${SP_LAST_PHASE:-}" ]; then SP_LAST_PHASE=$3; ( sp_status_write ) >/dev/null 2>&1 || true; fi
+        return 0
+    fi
+    rm -f "$tmp"; return 0
+}
+sp_lock_free() {   # läuft gerade KEIN verändernder Lauf (Umzug, an/aus, einrichten)? – eigene Dateibeschreibung, darum auch im selben Prozess richtig
+    [ -e "$SP_LOCK" ] || return 0
+    ( exec 8<"$SP_LOCK" && flock -n 8 ) 2>/dev/null
 }
 sp_lock() {   # nur ein verändernder Lauf zur Zeit
     mkdir -p "$(dirname "$SP_LOCK")" 2>/dev/null || true
@@ -307,13 +364,18 @@ sp_lock() {   # nur ein verändernder Lauf zur Zeit
 # ---- Status als JSON (Agent → status.json → Zentrale; ohne Geheimnisse)
 sp_json_str() { printf '"%s"' "$(printf '%s' "${1:-}" | tr -d '\000-\037\177"\\' | cut -c1-200)"; }
 sp_json_num() { [[ "${1:-}" =~ ^[0-9]{1,18}$ ]] && printf '%s' "$1" || printf 'null'; }
-sp_status_write() {
-    local n p first=1 inst act mnt size since jt= js= jm= k v
+sp_status_write() {   # schreibt in eine eigene Temp-Datei im selben Ordner, dann rename – gleichzeitige Läufe (Auftrag, Wächter, status) stören sich nie
+    local n p first=1 inst act mnt size since jt="" js="" jm="" jp="" jc="" jd="" jg="" jv="" je="" k v tmp d
     sp_load
-    [ -f "$SP_CONF" ] || { mkdir -p "$(dirname "$SP_STATUS")"; printf '{"configured":false,"time":%s}\n' "$(date +%s)" > "$SP_STATUS.tmp" && mv -f "$SP_STATUS.tmp" "$SP_STATUS"; return 0; }
+    d=$(dirname "$SP_STATUS"); mkdir -p "$d" 2>/dev/null || true
+    tmp=$(mktemp "$d/.speicher.json.XXXXXX") || return 1
+    if [ ! -f "$SP_CONF" ]; then
+        printf '{"configured":false,"time":%s}\n' "$(date +%s)" > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$SP_STATUS" || { rm -f "$tmp"; return 1; }
+        return 0
+    fi
     sp_box_space
-    if [ -r "$SP_JOB" ]; then while IFS='=' read -r k v; do case "$k" in time) jt=$v ;; state) js=$v ;; msg) jm=$v ;; esac; done < "$SP_JOB"; fi
-    mkdir -p "$(dirname "$SP_STATUS")"
+    if [ -r "$SP_JOB" ]; then while IFS='=' read -r k v; do case "$k" in time) jt=$v ;; state) js=$v ;; msg) jm=$v ;; phase) jp=$v ;; pct) jc=$v ;; done) jd=$v ;; total) jg=$v ;; speed) jv=$v ;; eta) je=$v ;; esac; done < "$SP_JOB"; fi
+    [[ "$jc" =~ ^[0-9]{1,3}$ ]] && [ "$jc" -le 100 ] || jc=
     {
         printf '{"configured":true,"time":%s,"on":%s,"host":%s,"user":%s,"port":%s,"dir":%s,"cache":%s,' "$(date +%s)" "$([ "$SP_ON" = 1 ] && echo true || echo false)" \
             "$(sp_json_str "$SP_HOST")" "$(sp_json_str "$SP_USER")" "$(sp_json_num "$SP_PORT")" "$(sp_json_str "$SP_PFAD")" "$(sp_json_str "$SP_CACHE_MODE")"
@@ -327,8 +389,9 @@ sp_status_write() {
             printf '{"name":%s,"label":%s,"path":%s,"installed":%s,"active":%s,"mounted":%s,"size":%s,"since":%s}' "$(sp_json_str "$n")" "$(sp_json_str "$(sp_b_field "$n" 2)")" \
                 "$(sp_json_str "$p")" "$inst" "$act" "$mnt" "$(sp_json_num "$size")" "$(sp_json_num "$since")"
         done < <(sp_names)
-        printf '],"job":{"time":%s,"state":%s,"msg":%s}}\n' "$(sp_json_num "$jt")" "$(sp_json_str "$js")" "$(sp_json_str "$jm")"
-    } > "$SP_STATUS.tmp" && chmod 600 "$SP_STATUS.tmp" && mv -f "$SP_STATUS.tmp" "$SP_STATUS"
+        printf '],"job":{"time":%s,"state":%s,"msg":%s,"phase":%s,"pct":%s,"done":%s,"total":%s,"speed":%s,"eta":%s}}\n' "$(sp_json_num "$jt")" "$(sp_json_str "$js")" "$(sp_json_str "$jm")" \
+            "$(sp_json_str "$jp")" "$(sp_json_num "$jc")" "$(sp_json_str "$jd")" "$(sp_json_str "$jg")" "$(sp_json_str "$jv")" "$(sp_json_str "$je")"
+    } > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$SP_STATUS" || { rm -f "$tmp"; return 1; }
 }
 
 # ---- Einrichten, Test, an/aus, entfernen
@@ -439,7 +502,7 @@ sp_off() {   # aushängen; Daten bleiben auf der Box, Einstellungen bleiben
         sp_err "Mit --trotzdem werden nur die Einhängepunkte entfernt: diese Ordner sind dann leer und schreibgeschützt (Dienste scheitern beim Schreiben)."
         return 1
     fi
-    while IFS= read -r n; do [ -n "$n" ] && { sp_systemctl disable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true; }; done <<<"$act"
+    while IFS= read -r n; do [ -n "$n" ] && { sp_systemctl disable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true; sp_b_umount "$n" "$(sp_b_path "$n")"; }; done <<<"$act"
     sp_systemctl disable --now "$SP_UNIT.service" >/dev/null 2>&1 || true
     sp_mounted "$SP_MNT" && { umount -l "$SP_MNT" 2>/dev/null || true; }
     SP_ON=0; sp_save
@@ -492,110 +555,230 @@ sp_immutable() {   # sp_immutable PFAD an|aus – leerer Ordner unter dem Einhä
     else chattr -i "$1" 2>/dev/null || true; fi
     return 0
 }
-sp_rcopy() {   # sp_rcopy QUELLE ZIEL → rclone copy + check (Größe + Prüfsumme, soweit vorhanden); 0 nur, wenn beides ok
-    local out
-    sp_job läuft "kopiere ${1##*/} → ${2##*/}"
-    if ! out=$(sp_rc copy "$1" "$2" --links --transfers 4 --checkers 8 --retries 3 --low-level-retries 10 --stats 0 2>&1); then
-        sp_err "Kopieren fehlgeschlagen: $(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 2 | sp_mask | tr '\n' ' ' | cut -c1-240)"; return 1
-    fi
-    sp_job läuft "prüfe ${2##*/}"
-    if ! out=$(sp_rc check "$1" "$2" --one-way --links --checkers 8 2>&1); then
-        sp_err "Prüfung nach dem Kopieren fehlgeschlagen: $(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 2 | sp_mask | tr '\n' ' ' | cut -c1-240)"; return 1
-    fi
+# ---- Kopieren mit Fortschritt, Prüfen, Probe
+SP_RE_STATS='([0-9.]+ ?[A-Za-z]*) / ([0-9.]+ ?[A-Za-z]*), (-|[0-9]{1,3}%), ([0-9.]+ ?[A-Za-z]*/s), ETA ([0-9A-Za-z.-]+)'
+SP_RLOG=; SP_LAST_PHASE=
+sp_progress_read() {   # sp_progress_read PROTOKOLL PHASE TEXT – Ausgabe von rclone: Fortschritt → Auftrags-Stand (+ status.json alle 30 s), Rest → Protokoll
+    local log=$1 line last=-1000 pct
+    while IFS= read -r line; do
+        if [[ "$line" =~ $SP_RE_STATS ]]; then
+            pct=${BASH_REMATCH[3]%\%}; [ "$pct" = - ] && pct=
+            sp_job läuft "$3" "$2" "$pct" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}"
+            if [ $(( SECONDS - last )) -ge 30 ]; then ( sp_status_write ) >/dev/null 2>&1 || true; last=$SECONDS; fi
+        else printf '%s\n' "$line" >> "$log"; fi
+    done
     return 0
 }
-sp_count() { find "$1" -xdev \( -type f -o -type l \) 2>/dev/null | wc -l | tr -d ' '; }
-sp_b_on() {   # sp_b_on NAME – Bereich auf die Box umziehen
-    local n=$1 p size free lfree0 lfree1 st alt nloc nmnt u g m list
+sp_rrun() {   # sp_rrun PHASE TEXT RCLONE-ARGUMENTE… → rclone mit Fortschritt (--stats-one-line); übrige Ausgabe in $SP_RLOG
+    local phase=$1 text=$2 rc=0; shift 2
+    [ -n "$SP_RLOG" ] && [ -f "$SP_RLOG" ] || SP_RLOG=$(mktemp "${TMPDIR:-/tmp}/gn-speicher-rclone.XXXXXX") || return 1
+    : > "$SP_RLOG"
+    sp_job läuft "$text" "$phase"
+    sp_rc "$@" --stats "$SP_STATS" --stats-one-line --stats-log-level NOTICE 2>&1 | sp_progress_read "$SP_RLOG" "$phase" "$text" || rc=$?
+    return $rc
+}
+sp_rerr() { grep -v '^[[:space:]]*$' "$SP_RLOG" 2>/dev/null | tail -n 2 | sp_mask | tr '\n' ' ' | cut -c1-240; }
+sp_outerr() { printf '%s\n' "$1" | grep -v '^[[:space:]]*$' | tail -n 2 | sp_mask | tr '\n' ' ' | cut -c1-240; }
+sp_sync() {   # sp_sync QUELLE ZIEL PHASE TEXT – rclone sync: Ziel wird genau wie die Quelle (Löschungen gespiegelt). Ziel ist immer der
+              # eigene, vorher leere Bereichs-Ordner auf der Box bzw. ein frischer lokaler Ordner – nie etwas anderes.
+    sp_rrun "$3" "$4" sync "$1" "$2" --links --create-empty-src-dirs --transfers 4 --checkers 8 --retries 3 --low-level-retries 10
+}
+sp_precopy() {   # sp_precopy QUELLE ZIEL NAME – Vorab-Kopie, Dienste laufen; zweiter Durchlauf nach einem Fehler oder einem langen ersten
+    local t0=$SECONDS
+    sp_say "Vorab-Kopie (Dienste laufen weiter): $1 → $2"
+    if sp_sync "$1" "$2" vorab "Vorab-Kopie $3"; then
+        [ $(( SECONDS - t0 )) -le "$SP_PRE_REPEAT" ] && return 0
+        sp_say "erster Durchlauf dauerte $(( (SECONDS - t0) / 60 )) min – zweiter Durchlauf holt die Änderungen nach (kürzerer Stillstand)"
+    else sp_say "⚠ erster Durchlauf mit Fehler ($(sp_rerr)) – zweiter Durchlauf"; fi
+    sp_sync "$1" "$2" vorab "Vorab-Kopie $3 (2. Durchlauf)" && return 0
+    sp_err "Vorab-Kopie fehlgeschlagen: $(sp_rerr)"; return 1
+}
+sp_rsize() {   # sp_rsize PFAD [SEKUNDEN] → „ANZAHL BYTES“ (rclone size, Links als .rclonelink wie beim Kopieren)
+    local j c
+    j=$(timeout "${2:-0}" "$SP_BIN" --config "$SP_RCONF" size --json --links "$1" 2>/dev/null | tr -d ' \n') || return 1
+    [[ "$j" =~ \"count\":([0-9]+) ]] || return 1; c=${BASH_REMATCH[1]}
+    [[ "$j" =~ \"bytes\":([0-9]+) ]] || return 1
+    echo "$c ${BASH_REMATCH[1]}"
+}
+sp_precheck() {   # sp_precheck QUELLE ZIEL ALTER – Prüfsummen aller Dateien, die seit Beginn der Vorab-Kopie (vor ALTER Sekunden) unverändert sind
+    local out
+    sp_job läuft "prüfe Prüfsummen der Vorab-Kopie (Dienste laufen)" pruefen
+    out=$(sp_rc check "$1" "$2" --one-way --links --checkers 8 --min-age "${3}s" 2>&1) && ! grep -qi 'no common hash' <<<"$out"
+}
+sp_verify() {   # sp_verify QUELLE ZIEL hash|zeit [FENSTER] – nach dem letzten Abgleich (Dienste angehalten) → SP_VCOUNT SP_VBYTES
+                # 1. Anzahl + Bytes beider Seiten gleich; 2. hash: Prüfsummen (nur Dateien, die im FENSTER in Sekunden geändert wurden;
+                # leer = alle); ohne gemeinsame Prüfsumme bzw. „zeit“: Größe + Änderungszeit je Datei („sync --dry-run“ findet nichts)
+    local a b out
+    SP_VCOUNT=; SP_VBYTES=
+    sp_job läuft "prüfe Anzahl und Größe" pruefen
+    a=$(sp_rsize "$1") && b=$(sp_rsize "$2") || { sp_err "Prüfung: Anzahl/Größe nicht ermittelbar."; return 1; }
+    [ "$a" = "$b" ] || { sp_err "Prüfung: Quelle ${a% *} Dateien / ${a#* } B, Ziel ${b% *} Dateien / ${b#* } B – weicht ab."; return 1; }
+    SP_VCOUNT=${a% *}; SP_VBYTES=${a#* }
+    sp_say "✔ Anzahl + Größe gleich: $SP_VCOUNT Dateien, $(sp_size "$SP_VBYTES")"
+    if [ "$3" = hash ]; then
+        sp_job läuft "prüfe Prüfsummen$([ -n "${4:-}" ] && echo " (seit der Vorab-Kopie geänderte Dateien)")" pruefen
+        if ! out=$(sp_rc check "$1" "$2" --links --checkers 8 ${4:+--max-age "${4}s"} 2>&1); then
+            sp_err "Prüfung (Prüfsumme) fehlgeschlagen: $(sp_outerr "$out")"; return 1
+        fi
+        if ! grep -qi 'no common hash' <<<"$out"; then sp_say "✔ Prüfsummen gleich"; return 0; fi
+        sp_say "⚠ keine gemeinsame Prüfsumme (die Gegenseite liefert keine) – prüfe Größe + Änderungszeit je Datei"
+    fi
+    sp_job läuft "prüfe Größe + Änderungszeit je Datei" pruefen
+    if ! out=$(sp_rc sync "$1" "$2" --dry-run --links --create-empty-src-dirs --checkers 8 2>&1); then sp_err "Prüfung (Abgleich ohne Änderung) fehlgeschlagen: $(sp_outerr "$out")"; return 1; fi
+    if grep -qE 'Skipped (copy|delete|update|move)' <<<"$out"; then
+        sp_err "Prüfung: $(grep -cE 'Skipped (copy|delete|update|move)' <<<"$out") Dateien weichen ab (Größe/Änderungszeit)."; return 1
+    fi
+    sp_say "✔ Größe + Änderungszeit je Datei gleich"
+    return 0
+}
+sp_toplist() { ( cd -- "$1" 2>/dev/null && find . -mindepth 1 -maxdepth 2 -printf '%P\n' 2>/dev/null | LC_ALL=C sort ) || true; }   # Inhalt (2 Ebenen) – Mount gegen lokal
+sp_b_probe() {   # sp_b_probe NAME PFAD UID GID MODUS – vor dem Kopieren genau das spätere Einhängen nachstellen (nur lesen): FUSE unter
+                 # $SP_BMNT/.probe-NAME, Bind auf einen leeren, unveränderlichen Probe-Ordner (chmod 000 + chattr +i) neben dem Ziel
+    local src="$SP_BMNT/.probe-$1" pr out rc=0
+    pr="$(dirname "$2")/.ghostnode-speicher-probe-$1"
+    sp_job läuft "Probe: Einhängen wie später testen" probe
+    sp_say "Probe: FUSE unter $SP_BMNT + Bind neben $2 (kopiert wird erst, wenn das klappt)"
+    if [ -e "$pr" ]; then { sp_mounted "$pr" && umount -l "$pr" 2>/dev/null; } || true; sp_immutable "$pr" aus; rmdir "$pr" 2>/dev/null || { sp_err "Probe: $pr ist nicht leer – bitte prüfen."; return 1; }; fi
+    sp_mounted "$src" && { umount -l "$src" 2>/dev/null || true; }
+    if ! install -d -m 700 "$SP_BMNT" "$src" || ! install -d -m 000 -o "$3" -g "$4" "$pr"; then sp_err "Probe: Ordner ließen sich nicht anlegen."; rmdir "$pr" "$src" 2>/dev/null; return 1; fi
+    sp_immutable "$pr" an
+    out=$(mktemp "${TMPDIR:-/tmp}/gn-speicher-probe.XXXXXX") || return 1
+    # Ausgabe in eine Datei, nicht in $(…): der Hintergrund-Teil von --daemon erbt sie, $(…) würde bis zu seinem Ende warten
+    if ! sp_rc mount "$(sp_rroot)" "$src" --read-only --allow-other --default-permissions --uid "$3" --gid "$4" --umask "$(sp_umask_of "$5")" \
+            --dir-cache-time 5s --log-level NOTICE --daemon --daemon-wait 60s > "$out" 2>&1 < /dev/null || ! sp_mounted "$src"; then
+        sp_err "Probe: FUSE-Einhängen unter $src scheitert: $(sp_outerr "$(cat "$out")")"; rc=1
+    elif ! mount --bind "$src" "$pr" > "$out" 2>&1 || [ "$(findmnt -n -o FSTYPE -M "$pr" 2>/dev/null | head -n 1)" != fuse.rclone ]; then
+        sp_err "Probe: Bind auf $pr scheitert: $(sp_outerr "$(cat "$out")")"; rc=1
+    fi
+    rm -f "$out"
+    sp_mounted "$pr" && { umount "$pr" 2>/dev/null || umount -l "$pr" 2>/dev/null || true; }
+    sp_mounted "$src" && { umount "$src" 2>/dev/null || umount -l "$src" 2>/dev/null || true; }
+    sp_immutable "$pr" aus; rmdir "$pr" "$src" 2>/dev/null || true
+    if [ "$rc" = 0 ]; then sp_say "✔ Probe: FUSE + Bind klappen"; return 0; fi
+    sp_err "Nichts kopiert, nichts verändert. Ursache suchen: dmesg | grep -i 'apparmor=\"DENIED\"' · rclone-Fehler oben"
+    return 1
+}
+sp_b_on() {   # sp_b_on NAME – Bereich auf die Box umziehen; Dienste stehen nur für letzten Abgleich, Prüfung und Umschalten still
+    local n=$1 p rp size free lfree0 lfree1 st alt lst mst u g m list t0 full=1
     sp_b_known "$n" || { sp_err "Unbekannter Bereich „$n“ (vorhanden: $(sp_names | tr '\n' ' '))"; return 1; }
     p=$(sp_b_path "$n"); sp_path_ok "$p" || return 1
     if sp_b_active "$n"; then sp_say "Bereich „$n“ ist schon ausgelagert."; return 0; fi
     [ -d "$p" ] && [ ! -L "$p" ] || { sp_err "Bereich „$n“ gibt es auf diesem Server nicht ($p fehlt)."; return 1; }
     sp_mounted "$p" && { sp_err "$p ist schon ein Einhängepunkt – nichts verändert."; return 1; }
     sp_main_ok || { sp_err "Zusatzspeicher ist nicht eingehängt – zuerst: ghostnode speicher an"; return 1; }
-    size=$(sp_du "$p"); sp_box_space; free=$SP_FREE; lfree0=$(sp_local_free "$(dirname "$p")")
-    echo "── Bereich „$n“: $p · $(sp_size "$size") · frei auf der Box: $(sp_size "$free") · $(sp_eta "$size")"
-    if [[ "$free" =~ ^[0-9]+$ ]] && [ $(( size + size / 20 )) -gt "$free" ]; then sp_err "Zu wenig Platz auf der Box ($(sp_size "$free") frei, nötig ≈ $(sp_size $(( size + size / 20 ))))."; return 1; fi
-    list=$(sp_rc lsf --max-depth 1 "$(sp_rpath "$n")" 2>/dev/null || true)
-    [ -z "$list" ] || { sp_err "Auf der Box liegt schon etwas unter $(sp_rpath "$n") – bitte prüfen (z. B. Rest eines abgebrochenen Laufs) und dort aufräumen."; return 1; }
+    rp=$(sp_rpath "$n")
+    sp_measure "$p"; size=$SP_M; sp_box_space; free=$SP_FREE; lfree0=$(sp_local_free "$(dirname "$p")")
+    echo "── Bereich „$n“: $p · $(sp_size "$size") · frei auf der Box: $(sp_size "$free") · Kopie $([ -n "$size" ] && sp_eta "$size" || echo "Dauer unbekannt") (Dienste laufen dabei weiter)"
+    if [ -n "$size" ] && [[ "$free" =~ ^[0-9]+$ ]] && [ $(( size + size / 20 )) -gt "$free" ]; then sp_err "Zu wenig Platz auf der Box ($(sp_size "$free") frei, nötig ≈ $(sp_size $(( size + size / 20 ))))."; return 1; fi
+    list=$(sp_rc lsf --max-depth 1 "$rp" 2>/dev/null || true)
+    [ -z "$list" ] || { sp_err "Auf der Box liegt schon etwas unter $rp – bitte prüfen (z. B. Rest eines abgebrochenen Laufs) und dort aufräumen."; return 1; }
     u=$(stat -c %u "$p"); g=$(stat -c %g "$p"); m=$(stat -c %a "$p")
-    sp_svcs_stop "$n" || { sp_svcs_start; return 1; }
-    if ! sp_rcopy "$p" "$(sp_rpath "$n")"; then
-        sp_rc purge "$(sp_rpath "$n")" >/dev/null 2>&1 || true
-        sp_svcs_start; sp_job Fehler "Bereich $n: Kopieren/Prüfen fehlgeschlagen – lokal unverändert"
-        sp_err "Bereich „$n“ NICHT ausgelagert – lokal ist alles unverändert, die Teilkopie auf der Box ist wieder weg."; return 1
+    sp_b_probe "$n" "$p" "$u" "$g" "$m" || { sp_job Fehler "Bereich $n: Einhängen nicht möglich (Probe) – nichts verändert"; return 1; }
+    # (a) Vorab-Kopie, Dienste laufen
+    t0=$SECONDS
+    if ! sp_precopy "$p" "$rp" "$n"; then
+        sp_rc purge "$rp" >/dev/null 2>&1 || true
+        sp_job Fehler "Bereich $n: Vorab-Kopie fehlgeschlagen – lokal unverändert, Dienste liefen weiter"
+        sp_err "Bereich „$n“ NICHT ausgelagert – lokal unverändert, die Dienste liefen die ganze Zeit, die Teilkopie auf der Box ist wieder weg."; return 1
     fi
-    nloc=$(sp_count "$p")
+    if sp_precheck "$p" "$rp" $(( SECONDS - t0 )); then full=0; sp_say "✔ Prüfsummen der Vorab-Kopie gleich – nach dem Anhalten werden nur noch geänderte Dateien geprüft"
+    else sp_say "⚠ Prüfsummen der Vorab-Kopie nicht vollständig prüfbar (Dateien geändert oder keine Prüfsumme) – nach dem Anhalten wird alles geprüft"; fi
+    # (b) Dienste anhalten, (c) letzter Abgleich, (d) Prüfung
+    sp_svcs_stop "$n" || { sp_svcs_start; sp_rc purge "$rp" >/dev/null 2>&1 || true; sp_job Fehler "Bereich $n: Dienst ließ sich nicht anhalten – lokal unverändert"; return 1; }
+    if ! sp_sync "$p" "$rp" abgleich "letzter Abgleich $n (Dienste angehalten)"; then sp_err "Letzter Abgleich fehlgeschlagen: $(sp_rerr)"; full=fehler
+    elif ! sp_verify "$p" "$rp" hash "$([ "$full" = 0 ] && echo $(( SECONDS - t0 + 120 )))"; then full=fehler; fi
+    if [ "$full" = fehler ]; then
+        sp_rc purge "$rp" >/dev/null 2>&1 || true
+        sp_svcs_start; sp_job Fehler "Bereich $n: Abgleich/Prüfung fehlgeschlagen – lokal unverändert"
+        sp_err "Bereich „$n“ NICHT ausgelagert – lokal ist alles unverändert, die Kopie auf der Box ist wieder weg, Dienste laufen wieder."; return 1
+    fi
+    # (e) umschalten + einhängen
+    sp_job läuft "Bereich $n: umschalten und einhängen" umschalten
+    lst=$(sp_toplist "$p")
     st=$(date +%Y%m%d-%H%M%S); alt="$p.vor-speicher-$st"
-    SP_B_PATH=$p; SP_B_UID=$u; SP_B_GID=$g; SP_B_MODE=$m; SP_B_SINCE=$(date +%s); SP_B_SIZE=$size
+    SP_B_PATH=$p; SP_B_UID=$u; SP_B_GID=$g; SP_B_MODE=$m; SP_B_SINCE=$(date +%s); SP_B_SIZE=$SP_VBYTES
     sp_switch_back() {   # Umschalten rückgängig: Einhängen weg, lokaler Ordner zurück, Kopie auf der Box weg
         sp_systemctl disable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
-        sp_mounted "$p" && { umount -l "$p" 2>/dev/null || true; }
+        sp_b_umount "$n" "$p"
         rm -f "$SP_UNIT_DIR/$(sp_unit_of "$n").service"; sp_systemctl daemon-reload || true
         if [ -d "$alt" ]; then sp_immutable "$p" aus; rmdir "$p" 2>/dev/null || true; mv -T "$alt" "$p" || sp_err "ACHTUNG: lokale Daten liegen noch in $alt – bitte von Hand zurückbenennen."; fi
         rm -f "$SP_B_D/$n.conf"
         sp_rc purge "$(sp_rpath "$n")" >/dev/null 2>&1 || true
         sp_svcs_start; sp_job Fehler "Bereich $n: Umschalten fehlgeschlagen – zurückgerollt"
     }
-    mv -T "$p" "$alt" || { sp_err "Umbenennen fehlgeschlagen – nichts umgeschaltet."; sp_rc purge "$(sp_rpath "$n")" >/dev/null 2>&1 || true; sp_svcs_start; return 1; }
+    mv -T "$p" "$alt" || { sp_err "Umbenennen fehlgeschlagen – nichts umgeschaltet."; sp_rc purge "$rp" >/dev/null 2>&1 || true; sp_svcs_start; sp_job Fehler "Bereich $n: Umbenennen fehlgeschlagen – lokal unverändert"; return 1; }
     if ! install -d -m 000 -o "$u" -g "$g" "$p"; then sp_err "Leerer Ordner $p ließ sich nicht anlegen."; sp_switch_back; return 1; fi
     sp_immutable "$p" an
-    install -d -m 700 "$SP_CACHE_D"
+    install -d -m 700 "$SP_CACHE_D"; install -d -m 700 "$SP_BMNT"
     sp_b_unit_text "$n" | sp_write_file "$SP_UNIT_DIR/$(sp_unit_of "$n").service" 644 || { sp_err "Dienst-Datei ließ sich nicht schreiben."; sp_switch_back; return 1; }
     sp_systemctl daemon-reload || true
     if ! sp_systemctl enable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || ! sp_b_ok "$n"; then
         sp_err "Bereich ließ sich nicht einhängen – zurückgerollt (journalctl -u $(sp_unit_of "$n"))."; sp_switch_back; return 1
     fi
-    nmnt=$(sp_count "$p")
-    if [ "$nmnt" != "$nloc" ]; then sp_err "Dateizahl über den Mount ($nmnt) ≠ lokal ($nloc) – zurückgerollt."; sp_switch_back; return 1; fi
+    mst=$(sp_toplist "$p")
+    if [ "$mst" != "$lst" ]; then sp_err "Inhalt über den Mount ($(grep -c . <<<"$mst") Einträge) ≠ lokal ($(grep -c . <<<"$lst")) – zurückgerollt."; sp_switch_back; return 1; fi
     sp_b_save "$n" || { sp_err "Zustand ließ sich nicht speichern."; sp_switch_back; return 1; }
     sp_dropins "$n" an; sp_systemctl daemon-reload || true
+    # (f) Dienste starten
     sp_svcs_start
     if [ "$SO_KEEP" = 1 ]; then sp_say "Lokale Kopie bleibt (--lokal-behalten): $alt"
     else [[ "$alt" == "$p".vor-speicher-* ]] && rm -rf -- "$alt"; fi
     lfree1=$(sp_local_free "$(dirname "$p")")
-    ok "Bereich „$n“ ausgelagert: $nloc Dateien, $(sp_size "$size") → $(sp_rpath "$n") · lokal frei vorher $(sp_size "$lfree0"), jetzt $(sp_size "$lfree1")"
+    ok "Bereich „$n“ ausgelagert: $SP_VCOUNT Dateien, $(sp_size "$SP_VBYTES") → $rp · lokal frei vorher $(sp_size "$lfree0"), jetzt $(sp_size "$lfree1")"
     sp_job ok "Bereich $n ausgelagert"
     return 0
 }
-sp_b_off() {   # sp_b_off NAME – Bereich zurück auf die lokale Platte
-    local n=$1 p rsize lfree st new j out rem
+sp_b_off() {   # sp_b_off NAME – Bereich zurück auf die lokale Platte; Dienste stehen nur für letzten Abgleich, Prüfung und Umschalten still
+    local n=$1 p rsize lfree st new a rem out
     sp_b_known "$n" || { sp_err "Unbekannter Bereich „$n“"; return 1; }
     sp_b_active "$n" || { sp_say "Bereich „$n“ ist nicht ausgelagert."; return 0; }
     sp_b_load "$n" || return 1
     p=$SP_B_PATH
     if ! sp_b_ok "$n"; then sp_systemctl restart "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true; fi
     sp_b_ok "$n" || { sp_err "Bereich „$n“ ist nicht erreichbar – zuerst den Zusatzspeicher reparieren (ghostnode speicher status)."; return 1; }
-    rsize=$(sp_du "$p")   # über den Mount (zählt auch Änderungen, die nur im VFS-Cache liegen)
-    if [ "$rsize" = 0 ]; then j=$(sp_rc size --json "$(sp_rpath "$n")" 2>/dev/null | tr -d ' \n' || true); [[ "$j" =~ \"bytes\":([0-9]+) ]] && rsize=${BASH_REMATCH[1]}; fi
+    sp_say "messe Größe von $(sp_rpath "$n") …"; sp_job läuft "messe Größe von $n" messen
+    rsize=$SP_B_SIZE; a=$(sp_rsize "$(sp_rpath "$n")" "$SP_DU_TIMEOUT" || true); [ -n "$a" ] && rsize=${a#* }
     lfree=$(sp_local_free "$(dirname "$p")")
-    echo "── Bereich „$n“ zurückholen: $(sp_size "$rsize") → $p · lokal frei: $(sp_size "$lfree") · $(sp_eta "$rsize")"
-    if [[ "$lfree" =~ ^[0-9]+$ ]] && [ $(( rsize + rsize / 10 )) -gt "$lfree" ]; then sp_err "Zu wenig Platz auf der lokalen Platte ($(sp_size "$lfree") frei)."; return 1; fi
+    echo "── Bereich „$n“ zurückholen: $(sp_size "$rsize") → $p · lokal frei: $(sp_size "$lfree") · Kopie $(sp_eta "${rsize:-0}") (Dienste laufen dabei weiter)"
+    if [[ "$rsize" =~ ^[0-9]+$ ]] && [[ "$lfree" =~ ^[0-9]+$ ]] && [ $(( rsize + rsize / 10 )) -gt "$lfree" ]; then sp_err "Zu wenig Platz auf der lokalen Platte ($(sp_size "$lfree") frei)."; return 1; fi
     st=$(date +%Y%m%d-%H%M%S); new="$p.zurueck-$st"
-    sp_svcs_stop "$n" || { sp_svcs_start; return 1; }
-    install -d -m 700 "$new" || { sp_svcs_start; return 1; }
-    # über den eingehängten Bereich lesen (nicht direkt von der Box): der VFS-Cache kann noch nicht hochgeladene Änderungen halten
-    if ! sp_rcopy "$p" "$new"; then
+    install -d -m 700 "$new" || return 1
+    # (a) Vorab-Kopie über den eingehängten Bereich (nicht direkt von der Box: der VFS-Cache kann noch nicht hochgeladene Änderungen halten)
+    if ! sp_precopy "$p" "$new" "$n"; then
+        rm -rf -- "$new"; sp_job Fehler "Bereich $n: Zurückholen fehlgeschlagen – bleibt ausgelagert, Dienste liefen weiter"
+        sp_err "Bereich „$n“ bleibt ausgelagert – nichts verändert."; return 1
+    fi
+    # (b) Dienste anhalten, (c) letzter Abgleich, (d) Prüfung (Anzahl, Bytes, Größe + Änderungszeit je Datei; Prüfsummen prüft rclone je Übertragung)
+    sp_svcs_stop "$n" || { sp_svcs_start; rm -rf -- "$new"; sp_job Fehler "Bereich $n: Dienst ließ sich nicht anhalten – bleibt ausgelagert"; return 1; }
+    a=ok
+    if ! sp_sync "$p" "$new" abgleich "letzter Abgleich $n (Dienste angehalten)"; then sp_err "Letzter Abgleich fehlgeschlagen: $(sp_rerr)"; a=fehler
+    elif ! sp_verify "$p" "$new" zeit; then a=fehler; fi
+    if [ "$a" = fehler ]; then
         rm -rf -- "$new"; sp_svcs_start; sp_job Fehler "Bereich $n: Zurückholen fehlgeschlagen – bleibt ausgelagert"
         sp_err "Bereich „$n“ bleibt ausgelagert – nichts verändert."; return 1
     fi
+    # (e) umschalten
+    sp_job läuft "Bereich $n: umschalten" umschalten
     chown -R "$SP_B_UID:$SP_B_GID" "$new" && chmod "$SP_B_MODE" "$new" || warn "Besitzer/Rechte von $new ließen sich nicht ganz setzen."
     sp_systemctl disable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
-    sp_mounted "$p" && { umount -l "$p" 2>/dev/null || true; }
+    sp_b_umount "$n" "$p"
     sp_immutable "$p" aus
     if ! rmdir "$p" 2>/dev/null || ! mv -T "$new" "$p"; then
         sp_err "Umschalten fehlgeschlagen – Bereich wird wieder eingehängt, die lokale Kopie bleibt in $new."
         [ -d "$p" ] || install -d -m 000 -o "$SP_B_UID" -g "$SP_B_GID" "$p"
-        sp_immutable "$p" an; sp_systemctl enable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true; sp_svcs_start; return 1
+        sp_immutable "$p" an; sp_systemctl enable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true; sp_svcs_start
+        sp_job Fehler "Bereich $n: Umschalten fehlgeschlagen – bleibt ausgelagert"; return 1
     fi
     rm -f "$SP_UNIT_DIR/$(sp_unit_of "$n").service"; sp_dropins "$n" aus; sp_systemctl daemon-reload || true
     mv -f "$SP_B_D/$n.conf" "$SP_B_D/$n.conf.zurueck-$st"
     [[ "$n" =~ ^[a-z][a-z0-9-]+$ ]] && rm -rf -- "${SP_CACHE_D:?}/$n"   # Cache des Bereichs (alles ist jetzt lokal)
+    rmdir "$(sp_b_src "$n")" 2>/dev/null || true
+    # (f) Dienste starten
     sp_svcs_start
     rem="$(sp_rroot)/alt/$n-$st"
     if out=$(sp_rc moveto "$(sp_rpath "$n")" "$rem" 2>&1); then sp_say "Kopie auf der Box bleibt als $rem (löschen, wenn alles läuft: rclone --config $SP_RCONF purge $rem)"
     else sp_say "⚠ Kopie auf der Box ließ sich nicht umbenennen – liegt noch unter $(sp_rpath "$n") (vor einem neuen „bereich an“ aufräumen)."; fi
-    ok "Bereich „$n“ ist wieder lokal: $p ($(sp_size "$(sp_du "$p")"))"
+    ok "Bereich „$n“ ist wieder lokal: $p ($SP_VCOUNT Dateien, $(sp_size "$SP_VBYTES"))"
     sp_job ok "Bereich $n zurückgeholt"
     return 0
 }
@@ -607,7 +790,7 @@ sp_list() {   # ghostnode speicher bereich liste
     while IFS= read -r n; do
         p=$(sp_b_path "$n" || true)
         if sp_b_active "$n" && sp_b_load "$n" 2>/dev/null; then sz=$SP_B_SIZE; if sp_b_ok "$n"; then st="ausgelagert"; else st="⚠ getrennt"; fi
-        elif sp_b_installed "$n"; then st="lokal"; sz=$(sp_du "$p")
+        elif sp_b_installed "$n"; then st="lokal"; sz=$(sp_du "$p" "$SP_DU_LIST")   # kurz: „status“ soll nie minutenlang messen
         else st="–"; sz=; fi
         printf '  %-17s %-12s %-10s %-44s %s\n' "$n" "$st" "$(sp_size "$sz")" "$p" "$(sp_b_field "$n" 2)"
     done < <(sp_names)
@@ -641,8 +824,8 @@ sp_bereich() {   # ghostnode speicher bereich an|aus NAME|alle
         echo "$([ "$what" = an ] && echo "Auslagern" || echo "Zurückholen") – der Reihe nach, beim ersten Fehler wird angehalten:"
         printf '  %-17s %-10s %-14s %s\n' Bereich Größe "Frei (Box)" Dauer
         for x in "${names[@]}"; do
-            if [ "$what" = an ]; then size=$(sp_du "$(sp_b_path "$x")"); else sp_b_load "$x" >/dev/null 2>&1 || true; size=${SP_B_SIZE:-0}; fi
-            tot=$(( tot + size ))
+            if [ "$what" = an ]; then sp_measure "$(sp_b_path "$x")"; size=$SP_M; else sp_b_load "$x" >/dev/null 2>&1 || true; size=${SP_B_SIZE:-}; fi
+            [[ "$size" =~ ^[0-9]+$ ]] && tot=$(( tot + size ))
             printf '  %-17s %-10s %-14s %s\n' "$x" "$(sp_size "$size")" "$(sp_size "$SP_FREE")" "$(sp_eta "$size")"
         done
         printf '  %-17s %-10s %-14s %s\n' gesamt "$(sp_size "$tot")" "" "$(sp_eta "$tot")"
@@ -653,12 +836,14 @@ sp_bereich() {   # ghostnode speicher bereich an|aus NAME|alle
         local a; read -r -p "  $([ "$what" = an ] && echo Auslagern || echo Zurückholen): ${names[*]} – Dienste halten dabei kurz an. Weiter? [j/N]: " a
         case "$a" in j|J|ja|y|yes) ;; *) echo "  Abgebrochen – nichts verändert."; return 0 ;; esac
     fi
+    SP_RLOG=$(mktemp "${TMPDIR:-/tmp}/gn-speicher-rclone.XXXXXX") || exit 1
     for x in "${names[@]}"; do
         if [ "$what" = an ]; then sp_b_on "$x" || rc=1; else sp_b_off "$x" || rc=1; fi
         sp_status_write || true
         [ "$rc" = 0 ] || break
         done+=("$x")
     done
+    rm -f "$SP_RLOG"; SP_RLOG=
     if [ "$n" = alle ]; then
         [ "${#done[@]}" -gt 0 ] && sp_say "Fertig: ${done[*]}"
         if [ "$rc" != 0 ]; then
@@ -675,6 +860,17 @@ sp_watch() {   # alle 5 min (ghostnode-watchdog): Box + Bereiche eingehängt? so
     sp_load
     [ -f "$SP_CONF" ] || return 0
     local rc=0 n s
+    if ! sp_lock_free; then   # ein Umzug läuft: er hängt selbst ein/aus – der Wächter darf ihm nicht dazwischen einhängen
+        echo "Zusatzspeicher: Auftrag läuft – Wächter wartet"; sp_status_write || true; return 0
+    fi
+    # „läuft“ ohne Sperre (Auftrag abgestürzt oder hart beendet) → als Fehler markieren, sonst sperrt die Zentrale weitere Aufträge
+    if [ -r "$SP_JOB" ] && grep -qx 'state=läuft' "$SP_JOB"; then
+        local jt; jt=$(sed -n 's/^time=//p' "$SP_JOB" | head -n 1)
+        if [[ "$jt" =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - jt )) -gt 300 ]; then
+            echo "Zusatzspeicher: Auftrag ohne Sperre seit $(( ($(date +%s) - jt) / 60 )) min – als abgebrochen markiert"
+            sp_job Fehler "Auftrag abgebrochen ($(sed -n 's/^msg=//p' "$SP_JOB" | head -n 1 | cut -c1-120)) – Stand prüfen: ghostnode speicher status, journalctl -u $SP_JOB_UNIT"
+        fi
+    fi
     if [ "$SP_ON" = 1 ] && ! sp_main_ok; then
         echo "Zusatzspeicher nicht eingehängt – Neustart: $SP_UNIT"; sp_systemctl restart "$SP_UNIT.service" >/dev/null 2>&1 || true; rc=1
     fi
@@ -708,6 +904,10 @@ sp_check() {   # für „ghostnode check“ (Warnungen, keine Fehler)
     done < <(sp_active_names)
     return 0
 }
+sp_phase_text() {   # Phase → Text (gleiche Liste wie inc/admin/speicher_card.php)
+    case "$1" in messen) echo "Größe messen" ;; probe) echo "Einhängen testen" ;; vorab) echo "Vorab-Kopie (Dienste laufen)" ;; pruefen) echo "Prüfen" ;;
+        abgleich) echo "letzter Abgleich (Dienste angehalten)" ;; umschalten) echo "Umschalten" ;; *) echo "$1" ;; esac
+}
 sp_status() {
     sp_load
     echo "Zusatzspeicher (Storage Box)"
@@ -721,7 +921,15 @@ sp_status() {
     [ -n "$SP_TOTAL" ] && echo "  Platz:    $(sp_size "$SP_USED") belegt von $(sp_size "$SP_TOTAL") · frei $(sp_size "$SP_FREE")"
     echo "  Cache:    $SP_CACHE_MODE$([ "$SP_CACHE_MODE" = full ] && echo " (höchstens $SP_CACHE_MAX je Bereich)") in $SP_CACHE_D"
     echo "  Backup:   Inhalte der Bereiche sind NICHT im täglichen Backup (nur Einstellungen + Liste)."
-    if [ -r "$SP_JOB" ]; then echo "  Auftrag:  $(sed -n 's/^state=//p' "$SP_JOB") – $(sed -n 's/^msg=//p' "$SP_JOB") ($(date -d "@$(sed -n 's/^time=//p' "$SP_JOB")" '+%d.%m. %H:%M' 2>/dev/null || echo ?))"; fi
+    if [ -r "$SP_JOB" ]; then
+        local k v js="" jm="" jt="" jp="" jc="" jd="" jg="" jv="" je=""
+        while IFS='=' read -r k v; do case "$k" in time) jt=$v ;; state) js=$v ;; msg) jm=$v ;; phase) jp=$v ;; pct) jc=$v ;; done) jd=$v ;; total) jg=$v ;; speed) jv=$v ;; eta) je=$v ;; esac; done < "$SP_JOB"
+        echo "  Auftrag:  $js – $jm ($(date -d "@$jt" '+%d.%m. %H:%M' 2>/dev/null || echo ?))"
+        if [ "$js" = läuft ] && [ -n "$jp" ]; then
+            echo "  Phase:    $(sp_phase_text "$jp")${jc:+ · $jc %}${jd:+ · $jd${jg:+ von $jg}}${jv:+ · $jv}${je:+ · noch $je}"
+            sp_lock_free && [ -n "$jt" ] && [ $(( $(date +%s) - jt )) -gt 600 ] && echo "  ⚠ Kein Auftrag hält die Sperre und seit $(( ($(date +%s) - jt) / 60 )) min kein neuer Stand – abgebrochen? journalctl -u $SP_JOB_UNIT"
+        fi
+    fi
     echo
     sp_list
     sp_status_write || true
@@ -782,8 +990,9 @@ ghostnode speicher – Zusatzspeicher (Storage Box) für große, wiederherstellb
   test [--uebernehmen]           Verbindung prüfen (schreiben, lesen, löschen) und Platz anzeigen
   an | aus [--trotzdem]          Box unter $SP_MNT einhängen / aushängen (Daten bleiben)
   bereich liste                  Bereiche: $(sp_names | tr '\n' ' ')
-  bereich an NAME|alle [--ja] [--lokal-behalten] [--hintergrund]   auslagern (kopieren, prüfen, umschalten)
-  bereich aus NAME|alle [--ja] [--hintergrund]                     zurückholen
+  bereich an NAME|alle [--ja] [--lokal-behalten] [--hintergrund]   auslagern: Probe, Vorab-Kopie (Dienste laufen),
+                                 anhalten nur für letzten Abgleich + Prüfung + Umschalten
+  bereich aus NAME|alle [--ja] [--hintergrund]                     zurückholen (genauso)
   entfernen [--ja]               Dienst, Zugang, Schlüssel entfernen (Daten auf der Box bleiben)
 Nie ausgelagert: Datenbanken, Mail, /var/backups/ghostnode. Inhalte der Bereiche sind nicht im täglichen Backup.
 EOF
