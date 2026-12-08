@@ -41,7 +41,10 @@ git_signed_target() {   # git_signed_target DIR REF → neuester Commit zwischen
     for c in $(git_v "$dir" rev-list --first-parent --max-count=300 "$range" 2>/dev/null); do
         if git_v "$dir" verify-commit "$c" >/dev/null 2>&1; then echo "$c"; return 0; fi
         for t in $(git_v "$dir" tag --points-at "$c" 2>/dev/null); do
-            if git_v "$dir" verify-tag "$t" >/dev/null 2>&1; then echo "$c"; return 0; fi
+            # Tag-Namen nur ohne „-“ am Anfang und immer voll ausgeschrieben: ein Tag namens „--help“ würde sonst als Option gelesen
+            # (verify-tag --help → rc 0 = „signiert“) – nie einem Namen aus dem Remote als Argument vertrauen.
+            [[ $t =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ ]] || continue
+            if git_v "$dir" verify-tag "refs/tags/$t" >/dev/null 2>&1; then echo "$c"; return 0; fi
         done
     done
     return 1

@@ -399,6 +399,12 @@ if command -v gpg >/dev/null && command -v git >/dev/null; then
     F2=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr/{print $10; exit}'); (cd "$T/up" && echo 5 > f && G commit -qam "fremd signiert" -S"$F2"); unset GNUPGHOME
     rc=0; gn_git_update "$T/inst" || rc=$?
     is "$rc/$(git -C "$T/inst" log -1 --format=%s)" "2/zwei" "Update: Signatur mit fremdem Schlüssel zählt nicht"
+    # Tag-Name als Option („--help“): verify-tag --help gibt rc 0 – darf nie als Signatur zählen
+    (cd "$T/up" && G update-ref refs/tags/--help HEAD && G update-ref refs/tags/-h HEAD)
+    rc=0; gn_git_update "$T/inst" || rc=$?
+    is "$rc/$(git -C "$T/inst" log -1 --format=%s)" "2/zwei" "Update: Tag „--help“/„-h“ gilt nicht als Signatur"
+    git -C "$T/inst" tag --points-at origin/main 2>/dev/null | grep -qx -- '--help'; t $(( $? == 0 )) "Update: Tag „--help“ wurde tatsächlich mitgeholt (Test greift)"
+    (cd "$T/up" && G update-ref -d refs/tags/--help && G update-ref -d refs/tags/-h); git -C "$T/inst" update-ref -d refs/tags/--help; git -C "$T/inst" update-ref -d refs/tags/-h
     (cd "$T/up" && G tag -s v9 -m frei -u "$FPR" HEAD 2>/dev/null) || (cd "$T/up" && GNUPGHOME=$T/gpg-sign G tag -s v9 -m frei -u "$FPR" HEAD)
     rc=0; gn_git_update "$T/inst" || rc=$?
     is "$rc/$(git -C "$T/inst" log -1 --format=%s)" "0/fremd signiert" "Update: signierter Tag gibt einen Commit frei"
