@@ -56,6 +56,7 @@
             $('f-ahead').textContent = String(j.ahead) + ' insgesamt' + ((j.commits || []).length < j.ahead ? ', die neuesten ' + j.commits.length : '');
             var ol = $('f-commits');
             var el = function (tag, text, cls) { var x = document.createElement(tag); x.textContent = text; if (cls) x.className = cls; return x; };
+            if (j.container_hinweis === true) $('f-mstdn').hidden = false;   // Mastodon: alles läuft mit Datenbankzugriff
             if ((j.root_paths || []).length) {   // M-A: Änderungen an Code, den root ausführt/baut
                 var w = $('f-root'); w.hidden = false;
                 var ul = $('f-root-list');

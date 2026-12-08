@@ -375,13 +375,46 @@ print('SIGN', subj.get('signiert vom PC', {}).get('signiert'), subj.get('root-co
 print('ROOT', pg['root_paths'], pg['root_more'])
 upd_cleanup = a.upd_cleanup; upd_cleanup(H('f')[:15] + '3')
 # unlesbarer Datensatz → Angebot abgelehnt (nie still übersprungen)
-real_git = a.upd_git
-def bad_git(d, *x, t=30):
-    rc, o = real_git(d, *x, t=t)
-    if x[:2] == ('show', '-s') and x[-1] == top: return 0, o.replace('\n', ' ', 2)
-    return rc, o
-a.upd_git = bad_git; r = offer(H('f')[:15] + '4', 'webseite ' + top, rid=H('f')[:15] + '5'); a.upd_git = real_git
+real_gitout = a.upd_gitout
+def bad_gitout(d, *x, t=30):
+    rc, o, b = real_gitout(d, *x, t=t)
+    if x[:2] == ('show', '-s') and x[-1] == top: return 0, o.replace('\n', ' ', 2), b
+    return rc, o, b
+a.upd_gitout = bad_gitout; r = offer(H('f')[:15] + '4', 'webseite ' + top, rid=H('f')[:15] + '5'); a.upd_gitout = real_gitout
 print('BAD', r['state'], 'nicht lesbar' in r['out'], os.path.exists(a.UPD_WEB + '/a/' + H('f')[:15] + '5.json'))
+# Tags vom Remote nie als Option: „--help“/„-h“ (update-ref) zählen nie als signiert; höchstens 5 Tags je Commit; ungültiges UTF-8 → bereinigt; Zeitbudget
+wr = AG + '/webrepo'
+def gw(*x): return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=test@example.invalid', '-C', wr] + list(x), capture_output=True)
+gw('fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+rc_sha = g('rev-parse', 'main~2').stdout.strip()   # „root-code“-Commit liegt unter dem Merge
+rc_sha = [c['sha'] for c in pg['commits'] if c['subject'] == 'root-code'][0]
+gw('update-ref', 'refs/tags/--help', rc_sha); gw('update-ref', 'refs/tags/-h', rc_sha)
+print('TAGHELP', a.upd_signed(wr, rc_sha), sorted(gw('tag', '--points-at', rc_sha).stdout.decode().split()))
+for k in range(6): gw('update-ref', 'refs/tags/a%d' % k, rc_sha)
+gw('-c', 'gpg.format=ssh', '-c', 'user.signingkey=' + os.environ['T'] + '/sshkey', 'tag', '-s', 'zz-frei', '-m', 'frei', rc_sha)
+capped = a.upd_signed(wr, rc_sha)
+for k in range(6): gw('update-ref', '-d', 'refs/tags/a%d' % k)
+print('TAGCAP', capped, a.upd_signed(wr, rc_sha))
+subprocess.run(['git', '-c', b'user.name=Na\xff\xfeme', '-c', 'user.email=test@example.invalid', '-C', up, 'commit', '-q', '--allow-empty', '-m', 'kaputt'])   # ungültiges UTF-8 (Name wird nicht umkodiert)
+topu = g('rev-parse', 'main').stdout.strip(); gw('fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+inst = gw('rev-parse', 'HEAD').stdout.decode().strip()
+real_run = a.subprocess.run
+def run_kaputt(cmd, *x, **k):   # git gibt normalerweise gültiges UTF-8 aus – hier kaputte Bytes von „git show“ nachstellen
+    p = real_run(cmd, *x, **k)
+    if 'show' in cmd and isinstance(p.stdout, bytes): p = subprocess.CompletedProcess(p.args, p.returncode, p.stdout.replace(b'kaputt', b'kap\xffutt'), b'warnung auf stderr\n')
+    return p
+a.subprocess.run = run_kaputt
+okc, ci = a.upd_commits(wr, 'webseite', inst, topu)
+a.subprocess.run = real_run
+print('UTF8', okc, [c['bereinigt'] for c in ci['commits'] if c['subject'].startswith('kap')] if okc else ci, [ascii(c['subject']) for c in ci['commits'] if c['subject'].startswith('kap')] if okc else '')
+okb, cb = a.upd_commits(wr, 'webseite', inst, topu, budget=-1)
+print('BUDGET', okb, 'Zu viele Prüfungen' in cb)
+print('OPTS', a.upd_commits(wr, 'webseite', '--help', topu)[0], a.upd_signed(wr, '--help'))
+# Ordner/Dateien nur root: 0700-Ordner mit falschen Rechten werden nicht repariert; fremde Datei wird nicht gelesen
+td = AG + '/rd'; os.mkdir(td, 0o755); os.chmod(td, 0o755)
+print('RDIR', a.upd_rdir(td), oct(os.stat(td).st_mode & 0o777))
+fj = AG + '/fremd.json'; open(fj, 'w').write('{"x": 1}'); os.chown(fj, 65534, 65534)
+print('RJSON', a.upd_rjson(fj), a.upd_rjson(fj, root=False))
 # mehr als 200 neue Commits → abgelehnt; Karte zeigt trotzdem Anzahl (nicht strikt)
 for i in range(200): g('commit', '-q', '--allow-empty', '-m', 'viele %d' % i)
 top2 = g('rev-parse', 'main').stdout.strip()
@@ -442,6 +475,13 @@ grep -q '^SIGN True False t <test@example.invalid> t <test@example.invalid>$' "$
 grep -q "^ROOT \['server/neu.sh'\] 0$" "$L"; t $(( $? == 0 )) "M-A: Warnung bei Änderungen unter server/ (Liste) $(grep '^ROOT' "$L")"
 grep -q '^BAD abgelehnt True False$' "$L"; t $(( $? == 0 )) "M-A: unlesbarer Datensatz → Angebot abgelehnt (nie übersprungen)"
 grep -q '^MANY abgelehnt True True 20 True$' "$L"; t $(( $? == 0 )) "M-A: mehr als 200 Commits → kein Angebot; Karte zeigt die Anzahl $(grep '^MANY' "$L")"
+grep -q "^TAGHELP False \['--help', '-h'\]$" "$L"; t $(( $? == 0 )) "Tags „--help“/„-h“ (update-ref) zählen nie als signiert (nie als Option an git) $(grep '^TAGHELP' "$L")"
+grep -q '^TAGCAP False True$' "$L"; t $(( $? == 0 )) "höchstens 5 Tags je Commit geprüft; signiertes Tag „zz-frei“ zählt ohne die vielen davor $(grep '^TAGCAP' "$L")"
+grep -q '^UTF8 True \[True\] ' "$L"; t $(( $? == 0 )) "ungültiges UTF-8 im Betreff → ersetzt und als bereinigt markiert (stdout ohne stderr) $(grep '^UTF8' "$L")"
+grep -q '^BUDGET False True$' "$L"; t $(( $? == 0 )) "Zeitbudget je Angebot überschritten → abgelehnt"
+grep -q '^OPTS False False$' "$L"; t $(( $? == 0 )) "keine Option als Commit (z. B. „--help“) an git"
+grep -q '^RDIR False 0o755$' "$L"; t $(( $? == 0 )) "Ordner nur für root mit falschen Rechten → abgelehnt, nicht repariert"
+grep -q "^RJSON None {'x': 1}$" "$L"; t $(( $? == 0 )) "Datei, die nicht root gehört, wird als root-Datei nie gelesen (Antworten der Webseite schon)"
 grep -q '^CAP 2 1 3$' "$L"; t $(( $? == 0 )) "L-E: höchstens 2 Angebote je Lauf, der dritte wartet auf den nächsten $(grep '^CAP' "$L")"
 grep -q "^DIRS 0o711 0o700$" "$L"; t $(( $? == 0 )) "L-D: a/ 0711 (nicht auflistbar), offene Angebote 0700 $(grep '^DIRS' "$L")"
 grep -q 'Traceback' "$L"; t $(( $? != 0 )) "Agent-Test ohne Python-Fehler $(grep -A5 Traceback "$L" | head -10)"

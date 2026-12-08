@@ -199,6 +199,7 @@ t(str_contains($card, 'href="https://freigabe.site.test/#a=' . $r3['rid'] . '"')
 t(str_contains($card, 'signiertes Tag vom PC') && str_contains($card, 'git des Servers'), 'Karte: beide Wege und die Grenze ehrlich erklärt');
 t(str_contains($card, 'als root ausführt: server/ghostnode-root.sh') && str_contains($card, '>Merge</span>') && str_contains($card, 'nicht signiert') && str_contains($card, '· signiert') && str_contains($card, 'Steuerzeichen entfernt') && str_contains($card, 'Mia &lt;m@x&gt;'),
     'Karte: Warnung bei server/, Merge-, Signatur- und Steuerzeichen-Markierung, Autor escaped');
+t(str_contains($card, 'läuft der gesamte Code in Containern mit Zugriff auf die Mastodon-Datenbank'), 'Karte: Mastodon-Fork – Root-Markierung nur Faustregel, alle Änderungen prüfen');
 t(preg_match('/name="sha" value="' . $C[1] . '" checked/', $card) === 1 && str_contains($card, 'value="sv_upd_req"'), 'Karte: neuester Commit vorausgewählt, Formular „Update anfragen“');
 $status('aus', ['seite' => false, 'sperre' => true]);
 $card2 = sv_upd_card();

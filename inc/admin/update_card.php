@@ -49,6 +49,7 @@ function sv_upd_card(): string {
             . '<div class="sv-k"><span>Installiert</span><b>' . sv_upd_short($t['installed']) . '</b></div>'
             . '<div class="sv-k"><span>Neuester auf dem Zweig</span><b>' . sv_upd_short($t['remote']) . ($t['ahead'] > 0 ? ' <span class="sv-warn small">' . (int)$t['ahead'] . ' neu</span>' : '') . '</b></div>';
         if ($t['error'] !== '') $h .= '<p class="sv-warn small">⚠ ' . e($t['error']) . '</p>';
+        if ($teil === 'mastodon') $h .= '<p class="sv-warn small">Beim Mastodon-Fork läuft der gesamte Code in Containern mit Zugriff auf die Mastodon-Datenbank und die Medien – die Root-Markierung ist hier nur eine Faustregel. Prüfe alle Änderungen.</p>';
         if ($t['root_paths']) $h .= '<p class="sv-warn small" role="alert">⚠ Geändert wird Code, den der Server als root ausführt: ' . e(implode(', ', array_slice($t['root_paths'], 0, 8))) . (count($t['root_paths']) > 8 || $t['root_more'] > 0 ? ' …' : '') . '</p>';
         if (!$t['commits']) { $h .= '<p class="muted small">Aktuell – nichts freizugeben.</p>'; continue; }
         $h .= '<form method="POST" class="sv-upd-form"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_upd_req"><input type="hidden" name="teil" value="' . e($teil) . '">'

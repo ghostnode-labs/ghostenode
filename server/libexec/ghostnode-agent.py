@@ -234,20 +234,24 @@ def upd_rdir(p, mode=0o700):
     except FileNotFoundError:
         os.mkdir(p, mode); st = os.lstat(p)
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0: return False
-    if stat.S_IMODE(st.st_mode) != mode: os.chmod(p, mode)   # L-D: a/ und r/ 0711 (nicht auflistbar), Rest 0700
-    return True
-def upd_rjson(p, maxlen=65536):
-    # kleine JSON-Datei ohne Links lesen → dict oder None
+    m = stat.S_IMODE(st.st_mode)
+    if mode == 0o711:   # a/ und r/ der Freigabe-Seite: nur von 0755 auf 0711 verschärfen (nicht auflistbar), Schreibrechte für andere → unsicher
+        if m & 0o022: return False
+        if m != 0o711: os.chmod(p, 0o711)
+        return True
+    return not m & 0o077   # Ordner nur für root (0700): falsche Rechte werden nie repariert, sondern abgelehnt
+def upd_rjson(p, maxlen=65536, root=True):
+    # kleine JSON-Datei ohne Links lesen → dict oder None; root=True: nur Dateien, die root gehören (Antworten der Webseite: root=False)
     try:
         fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, 'O_NONBLOCK', 0)); st = os.fstat(fd)
-        raw = os.read(fd, maxlen + 1) if stat.S_ISREG(st.st_mode) else b''; os.close(fd)
+        raw = os.read(fd, maxlen + 1) if stat.S_ISREG(st.st_mode) and (not root or (st.st_uid == 0 and not st.st_mode & 0o022)) else b''; os.close(fd)
         if not raw or len(raw) > maxlen: return None
         d = json.loads(raw.decode('utf-8'))
         return d if isinstance(d, dict) else None
     except Exception: return None
 def upd_take(p, maxlen=16384):
     # Antwort der Webseite lesen und sofort löschen (gilt höchstens einmal)
-    d = upd_rjson(p, maxlen)
+    d = upd_rjson(p, maxlen, root=False)
     try: os.unlink(p)
     except OSError: pass
     return d
@@ -355,42 +359,61 @@ def upd_clean(t):
     import unicodedata
     c = ''.join(ch for ch in t if unicodedata.category(ch) not in ('Cc', 'Cf', 'Co', 'Cs', 'Zl', 'Zp'))
     return c, c != t
+UPD_TAGS_PER_COMMIT = 5; UPD_OFFER_BUDGET = 60   # höchstens 5 Tags je Commit prüfen; ein Angebot darf höchstens 60 s Prüfzeit kosten
+UPD_TAG_RE = re.compile(r'[A-Za-z0-9._][A-Za-z0-9._/-]{0,99}')   # wie git_signed_target: nie mit „-“ am Anfang (sonst Option, z. B. „--help“ → rc 0)
+def upd_gitout(d, *a, t=30):
+    # git nur mit stdout (stderr nie in die ausgewerteten Daten), Bytes → Text mit Ersatzzeichen; → (rc, Text, ersetzt?)
+    try:
+        p = subprocess.run(['git', '-c', 'safe.directory=' + d, '-C', d] + list(a), stdin=subprocess.DEVNULL, capture_output=True, timeout=t)
+        o = p.stdout.decode('utf-8', 'replace')
+        return p.returncode, o, '\ufffd' in o
+    except Exception: return 1, '', False
 def upd_signed(d, c):
-    # gleiche Regel wie git_signed_target (Block gn-sec94): Commit oder ein Tag darauf mit Schlüssel aus update-signers/update-keys.asc
+    # gleiche Regel wie git_signed_target (Block gn-sec94): Commit oder ein Tag darauf mit Schlüssel aus update-signers/update-keys.asc.
+    # Nie ein Name vom Remote als Option: c ist ein geprüfter 40-Hex-Commit, Tags nur mit sicherem Namen und als „refs/tags/NAME“, höchstens 5 je Commit.
+    if not re.fullmatch(r'[0-9a-f]{40}', c or ''): return False
     if not any(os.path.isfile(f) and os.path.getsize(f) > 0 for f in (UPD_SIGNERS, UPD_GPG_KEYS)): return False
     g = ['git', '-c', 'safe.directory=' + d, '-c', 'gpg.ssh.allowedSignersFile=' + UPD_SIGNERS, '-C', d]
     env = dict(os.environ, GNUPGHOME=UPD_GNUPG)
     run = lambda *a: subprocess.run(g + list(a), env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
     try:
         if run('verify-commit', c).returncode == 0: return True
-        for t in run('tag', '--points-at', c).stdout.decode('utf-8', 'replace').split():
-            if re.fullmatch(r'[A-Za-z0-9._/-]{1,100}', t) and run('verify-tag', t).returncode == 0: return True
+        n = 0
+        for t in run('tag', '--points-at', c).stdout.decode('utf-8', 'replace').split('\n'):
+            if not UPD_TAG_RE.fullmatch(t) or '..' in t or t.endswith('/') or t.endswith('.lock'): continue
+            n += 1
+            if n > UPD_TAGS_PER_COMMIT: break
+            if run('verify-tag', 'refs/tags/' + t).returncode == 0: return True
     except Exception: pass
     return False
-def upd_commits(d, teil, base, top, detail=UPD_MAX_COMMITS, strict=True):
+def upd_commits(d, teil, base, top, detail=UPD_MAX_COMMITS, strict=True, budget=UPD_OFFER_BUDGET):
     # M-A: ALLE Commits base..top (nicht nur erste Eltern) → (True, info) | (False, Grund). Je Commit: Autor, Committer, Merge, signiert, bereinigter Betreff.
-    # Ein unlesbarer Datensatz lehnt das Angebot ab (nie still überspringen); mehr als UPD_MAX_COMMITS → abgelehnt (strict).
-    rc, n = upd_git(d, 'rev-list', '--count', '%s..%s' % (base, top))
+    # Ein unlesbarer Datensatz lehnt das Angebot ab (nie still überspringen); mehr als UPD_MAX_COMMITS → abgelehnt (strict); mehr als „budget“ Sekunden → abgelehnt.
+    if not re.fullmatch(r'[0-9a-f]{40}', base or '') or not re.fullmatch(r'[0-9a-f]{40}', top or ''): return False, 'Commit-Liste nicht lesbar.'
+    until = time.monotonic() + budget
+    rc, n, _ = upd_gitout(d, 'rev-list', '--count', '--end-of-options', '%s..%s' % (base, top))
     if rc or not n.strip().isdigit(): return False, 'Commit-Liste nicht lesbar.'
     total = int(n.strip())
     if strict and total > UPD_MAX_COMMITS: return False, 'Zu viele neue Commits (%d, höchstens %d) – bitte in kleineren Schritten freigeben oder ein signiertes Tag vom PC setzen.' % (total, UPD_MAX_COMMITS)
-    rc, o = upd_git(d, 'rev-list', '--max-count=%d' % max(1, detail), '%s..%s' % (base, top))
+    rc, o, _ = upd_gitout(d, 'rev-list', '--max-count=%d' % max(1, detail), '--end-of-options', '%s..%s' % (base, top))
     shas = o.split()
     if rc or len(shas) != min(total, max(1, detail)) or not all(re.fullmatch(r'[0-9a-f]{40}', x) for x in shas): return False, 'Commit-Liste nicht lesbar.'
     out = {'commits': [], 'ahead': total, 'merges': 0, 'root_paths': [], 'root_more': 0}
     for c in shas:
-        rc, o = upd_git(d, 'show', '-s', '--format=%H%n%P%n%an%n%ae%n%cn%n%ce%n%cI%n%s', c)
+        if time.monotonic() > until: return False, 'Zu viele Prüfungen für ein Angebot (über %d s) – bitte in kleineren Schritten freigeben.' % budget
+        rc, o, bad = upd_gitout(d, 'show', '-s', '--format=%H%n%P%n%an%n%ae%n%cn%n%ce%n%cI%n%s', '--end-of-options', c)
         f = o.split('\n')
         if rc or len(f) != 9 or f[8] != '' or f[0] != c or not re.fullmatch(r'(?:[0-9a-f]{40}(?: [0-9a-f]{40})*)?', f[1]) or not re.fullmatch(r'[0-9T:+-]{19,25}', f[6]):
             return False, 'Commit %s ist nicht lesbar – Angebot abgelehnt.' % c[:12]
-        fixed = False; vals = []
+        fixed = bad; vals = []
         for v in (f[2], f[3], f[4], f[5], f[7]):
-            cv, ch = upd_clean(v); vals.append(cv[:160]); fixed = fixed or ch
+            cv, ch = upd_clean(v); vals.append(cv[:160]); fixed = fixed or ch or '\ufffd' in v
         merge = len(f[1].split()) > 1
         out['merges'] += merge
         out['commits'].append({'sha': c, 'date': f[6], 'subject': vals[4], 'author': '%s <%s>' % (vals[0], vals[1]), 'committer': '%s <%s>' % (vals[2], vals[3]),
                                'merge': merge, 'signiert': upd_signed(d, c), 'bereinigt': fixed})
-    rc, o = upd_git(d, 'diff', '--name-only', '-z', base, top)
+    if time.monotonic() > until: return False, 'Zu viele Prüfungen für ein Angebot (über %d s) – bitte in kleineren Schritten freigeben.' % budget
+    rc, o, _ = upd_gitout(d, 'diff', '--name-only', '-z', '--end-of-options', base, top)
     if rc: return False, 'Geänderte Dateien nicht lesbar.'
     hits = [p for p in o.split('\0') if p and any(p == r or p.startswith(r) for r in UPD_ROOT_PATHS.get(teil, ()))]
     out['root_paths'] = [upd_clean(p)[0][:200] for p in hits[:30]]; out['root_more'] = max(0, len(hits) - 30)
@@ -402,14 +425,14 @@ def upd_repo_info(d, br, fetch=True, upto=None, teil='webseite', strict=False, d
     if fetch:
         rc, o = upd_git(d, 'fetch', '-q', 'origin', '+refs/heads/%s:refs/remotes/origin/%s' % (br, br), t=90)
         if rc: out['error'] = 'git fetch fehlgeschlagen'
-    rc, h = upd_git(d, 'rev-parse', '-q', '--verify', 'HEAD^{commit}')
-    rc2, r = upd_git(d, 'rev-parse', '-q', '--verify', 'refs/remotes/origin/%s^{commit}' % br)
+    rc, h, _ = upd_gitout(d, 'rev-parse', '-q', '--verify', 'HEAD^{commit}')
+    rc2, r, _ = upd_gitout(d, 'rev-parse', '-q', '--verify', 'refs/remotes/origin/%s^{commit}' % br)
     h, r = h.strip(), r.strip()
     if rc == 0 and re.fullmatch(r'[0-9a-f]{40}', h): out['installed'] = h
     if rc2 == 0 and re.fullmatch(r'[0-9a-f]{40}', r): out['remote'] = r
     top = upto or out['remote']
     if out['installed'] and top and out['installed'] != top:
-        if upd_git(d, 'merge-base', '--is-ancestor', out['installed'], top)[0] != 0: out['error'] = 'kein Nachfolger des installierten Stands'
+        if upd_git(d, 'merge-base', '--is-ancestor', '--end-of-options', out['installed'], top)[0] != 0: out['error'] = 'kein Nachfolger des installierten Stands'
         else:
             ok, ci = upd_commits(d, teil, out['installed'], top, detail, strict)
             if ok: out.update(ci)
@@ -421,9 +444,9 @@ def upd_target(teil, sha, fetch=True):
     info = upd_repo_info(d, br, fetch, teil=teil)
     if info is None: return False, 'Kein git-Checkout für %s (%s).' % (teil, d)
     if info['error'] == 'git fetch fehlgeschlagen': return False, 'git fetch fehlgeschlagen (Zweig %s).' % br
-    if upd_git(d, 'cat-file', '-e', sha + '^{commit}')[0] != 0: return False, 'Commit %s gibt es nach dem Abruf nicht.' % sha[:12]
-    if not info['remote'] or upd_git(d, 'merge-base', '--is-ancestor', sha, info['remote'])[0] != 0: return False, 'Commit %s liegt nicht auf dem Zweig %s.' % (sha[:12], br)
-    if not info['installed'] or sha == info['installed'] or upd_git(d, 'merge-base', '--is-ancestor', info['installed'], sha)[0] != 0:
+    if not re.fullmatch(r'[0-9a-f]{40}', sha) or upd_git(d, 'cat-file', '-e', '--end-of-options', sha + '^{commit}')[0] != 0: return False, 'Commit %s gibt es nach dem Abruf nicht.' % sha[:12]
+    if not info['remote'] or upd_git(d, 'merge-base', '--is-ancestor', '--end-of-options', sha, info['remote'])[0] != 0: return False, 'Commit %s liegt nicht auf dem Zweig %s.' % (sha[:12], br)
+    if not info['installed'] or sha == info['installed'] or upd_git(d, 'merge-base', '--is-ancestor', '--end-of-options', info['installed'], sha)[0] != 0:
         return False, 'Commit %s ist kein Nachfolger des installierten Stands (nie zurück, nie seitwärts).' % sha[:12]
     info = upd_repo_info(d, br, False, sha, teil, True, UPD_MAX_COMMITS)
     if info['error']: return False, info['error']
@@ -463,7 +486,7 @@ def upd_offer(r, job, arg, by, gid, now=None, fetch=True):
     ch = hashlib.sha256((upd_text(arid, job, p[0], p[1], exp) + '\n' + nonce.hex()).encode()).digest()
     host = upd_host(dom)
     pend = {'rid': arid, 'job': job, 'teil': p[0], 'sha': p[1], 'installed': info['installed'], 'exp': exp, 'challenge': b64u(ch), 'by': by, 'via': 'claude' if r.get('via') == 'claude' else ''}
-    page = {'v': 1, 'art': 'freigabe', 'rid': arid, 'teil': p[0], 'label': UPD_LABEL[p[0]], 'sha': p[1], 'installed': info['installed'], 'branch': info['branch'],
+    page = {'v': 1, 'art': 'freigabe', 'rid': arid, 'teil': p[0], 'label': UPD_LABEL[p[0]], 'container_hinweis': p[0] == 'mastodon', 'sha': p[1], 'installed': info['installed'], 'branch': info['branch'],
             'commits': info['commits'], 'ahead': info['ahead'], 'merges': info['merges'], 'root_paths': info['root_paths'], 'root_more': info['root_more'], 'exp': exp, 'challenge': b64u(ch), 'rp': host,
             'creds': [b64u(v['cred']) for v in keys.values()], 'post': 'https://%s/freigabe-ablage.php' % dom}
     try:
