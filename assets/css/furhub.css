@@ -1,6 +1,5 @@
 /* Furry Hub – warmer, verspielter Look im HUD-Stil */
 .fh { --fh-a: #ff9f43; --fh-b: #ff6b9d; --fh-c: #7bd88f; }
-.fh-wrap { max-width: 1240px; }
 .muted { color: var(--text-muted); }
 .small { font-size: 0.78rem; }
 .fh a { color: var(--accent-cyan); }
@@ -20,13 +19,61 @@
 .fh-counter b { display: block; font-size: 1.15rem; color: #fff; font-variant-numeric: tabular-nums; }
 .fh-counter small { font-size: .75rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
 
-/* Reiter */
-.fh-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 18px; scrollbar-width: thin; }
-.fh-tabs button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; font: inherit; font-size: 0.8rem; letter-spacing: 1px; color: var(--text-main);
-    background: rgba(14, 20, 27, 0.75); border: 1px solid var(--border-color); cursor: pointer; transition: all 0.15s; }
-.fh-tabs button:hover { border-color: var(--fh-a); }
-.fh-tabs button.active { background: linear-gradient(90deg, rgba(255, 159, 67, 0.22), rgba(255, 107, 157, 0.18)); border-color: var(--fh-a); color: #fff; }
-.fh-tabs button span { font-size: 1rem; }
+/* Seitenleiste links | Inhalt (volle Breite zwischen den Leisten); Fenster/Pop-ups liegen zwischen den Leisten, die Leiste bleibt sichtbar */
+.fh { --fh-side-w: 232px; }
+.fh-wrap { max-width: none; width: 100%; box-sizing: border-box; }
+.fh-shell { display: grid; grid-template-columns: var(--fh-side-w) minmax(0, 1fr); gap: 18px; align-items: start; }
+.fh-main { min-width: 0; }
+.fh-side { position: sticky; top: 56px; align-self: start; max-height: calc(100vh - 68px); overflow-y: auto; scrollbar-width: thin; padding: 10px 8px 12px;
+    background: rgba(8, 12, 18, 0.92); border: 1px solid var(--border-color); border-radius: 10px; }
+.fh-side-toggle { display: none; }
+.fh-tabs { display: flex; flex-direction: column; gap: 2px; }
+.fh-sgroup { display: flex; flex-direction: column; gap: 2px; }
+.fh-sgroup + .fh-sgroup { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-color); }
+.fh-shead { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: .75rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
+.fh-tabs button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; font: inherit; font-size: .875rem; text-align: left; color: var(--text-main);
+    background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer; transition: background .15s, border-color .15s; }
+.fh-tabs button b { font-weight: 600; }
+.fh-tabs button:hover { background: rgba(255, 255, 255, 0.05); border-color: var(--border-color); }
+.fh-tabs button:focus-visible, .fh-side-toggle:focus-visible, .fh-chips a:focus-visible { outline: 2px solid var(--fh-a); outline-offset: 2px; }
+.fh-tabs button.active, .fh-tabs button[aria-current="page"] { background: linear-gradient(90deg, rgba(255, 159, 67, 0.22), rgba(255, 107, 157, 0.18)); border-color: var(--fh-a); color: #fff; }
+.fh-tabs button span { font-size: 1.05rem; width: 22px; text-align: center; flex: 0 0 22px; }
+@media (pointer: coarse) { .fh-tabs button { min-height: 44px; } .fh-side-toggle { min-height: 44px; } }
+/* Handy / schmal: Leiste klappt über einen sichtbaren Knopf auf und steht dann über dem Inhalt */
+@media (max-width: 700px) {
+    .fh-shell { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .fh-side { position: static; max-height: none; overflow: visible; padding: 6px; }
+    .fh-side-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; font-size: .9rem; color: var(--text-main); background: transparent; border: 0; cursor: pointer; text-align: left; }
+    .fh-side-toggle b { flex: 1; color: #fff; }
+    .fh-side-toggle::after { content: '▾'; transition: transform .2s; }
+    .fh-shell.side-open .fh-side-toggle::after { transform: rotate(180deg); }
+    .fh-tabs { display: none; margin-top: 6px; border-top: 1px solid var(--border-color); padding-top: 8px; }
+    .fh-shell.side-open .fh-tabs { display: flex; }
+    .fh-tabs button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .fh-tabs button, .fh-side-toggle::after { transition: none; } }
+/* Pop-ups (Link bearbeiten …) sitzen zwischen den Leisten: Seitenleiste bleibt sichtbar */
+@media (min-width: 701px) { .fh .hub-modal { left: calc(var(--fh-side-w) + 32px); } }
+
+/* Community: Cons, Stammtische, Shops & Links */
+.fh-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.fh-chips a { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 12px; font-size: .8rem; color: var(--text-main); text-decoration: none; border: 1px solid var(--border-color); border-radius: 16px; background: rgba(14, 20, 27, 0.75); }
+.fh-chips a:hover { border-color: var(--fh-a); color: #fff; }
+.fh-links .category-section { margin-bottom: 22px; }
+.fh-links .category-title { margin: 0 0 12px; padding-left: 12px; border-left: 4px solid var(--fh-b); font-size: .95rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #fff; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fh-links .card-wrap { position: relative; }
+.fh-links .card { display: flex; align-items: flex-start; gap: 12px; min-height: 64px; padding: 12px; box-sizing: border-box; text-decoration: none; color: var(--text-main); background: rgba(14, 20, 27, 0.85); border: 1px solid var(--border-color); border-radius: 10px; transition: border-color .15s, transform .15s; }
+.fh-links .card:hover { border-color: var(--fh-b); transform: translateY(-2px); }
+.fh-links .card:focus-visible { outline: 2px solid var(--fh-a); outline-offset: 2px; }
+.fh-links .icon-wrapper { flex: 0 0 40px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; border-radius: 8px; background: rgba(255, 107, 157, 0.1); border: 1px solid rgba(255, 107, 157, 0.25); }
+.fh-links .info { min-width: 0; }
+.fh-links .title { font-weight: 700; font-size: .95rem; color: #fff; overflow-wrap: anywhere; }
+.fh-links .desc { margin-top: 3px; font-size: .8rem; line-height: 1.35; color: var(--text-muted); }
+.fh-links .link-warn { display: inline-block; font-size: .75rem; font-weight: 700; color: #ff5555; border: 1px solid rgba(255, 85, 85, 0.5); padding: 0 5px; margin-left: 4px; }
+.fh-links .no-results { text-align: center; padding: 26px; color: var(--text-muted); border: 1px dashed var(--fh-b); }
+.fh-links-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .fh-links-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .fh-links-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Karten & Knöpfe */
 .fh-card { background: var(--panel-bg); border: 1px solid var(--border-color); padding: 16px 18px; clip-path: var(--cut-md); backdrop-filter: blur(10px); min-width: 0; }

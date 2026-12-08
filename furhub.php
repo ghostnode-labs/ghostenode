@@ -9,9 +9,16 @@ require_once __DIR__ . '/inc/modules/furhub.php';
 require_once __DIR__ . '/inc/modules/countdown.php';
 require_once __DIR__ . '/inc/modules/linkcheck.php';
 require_once __DIR__ . '/inc/modules/fastatus.php';
+require_once __DIR__ . '/inc/modules/hub.php';
 
 auth_require_setup();
 $me = current_user();
+// Bereich „Community“ (Cons, Stammtische, Shops, Links): Daten und gespeicherte Änderungen der früheren Seite furry.php
+// (Hub-Datei bleibt furry.php → data/json/links_furry.json bleibt unverändert; Bearbeiten nur mit Recht links.edit wie bisher)
+if (!defined('FURHUB_EMBED')) define('FURHUB_EMBED', true);
+$furryCats = (function () { return include __DIR__ . '/furry.php'; })();
+if (!is_array($furryCats)) $furryCats = [];
+hub_handle_post(__DIR__ . '/furry.php', $furryCats, 'furhub.php');
 if (isset($_GET['img'])) fh_img_serve((string)$_GET['img']);
 if (isset($_GET['avatar'])) fh_avatar_serve((int)$_GET['avatar']);
 // Fluffogotchi als Offline-Spiel (ZIP aus games/fluffogotchi – gleiche Dateien wie im GitHub-Release)
@@ -157,7 +164,7 @@ $upcoming = array_slice($upcoming, 0, 4);
 $links = [];
 try {
     foreach (collect_hub_links() as $url => $l) {
-        if (in_array('furry.php', $l['hubs'] ?? [], true) && empty($l['nsfw'])) $links[] = ['title' => $l['title'], 'url' => $url, 'category' => $l['category']];
+        if (array_intersect(['furry.php', 'furhub.php'], (array)($l['hubs'] ?? [])) && empty($l['nsfw'])) $links[] = ['title' => $l['title'], 'url' => $url, 'category' => $l['category']];
     }
 } catch (Throwable $e) { /* Link-Hub nicht lesbar – Zufallslink entfällt */ }
 
@@ -173,10 +180,20 @@ $boot = fh_client_data() + [
     'fact' => $fact, 'prompt' => $prompt,
 ];
 $json = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
-$TABS = ['start' => ['🏠', 'Mein Bereich'], 'overview' => ['🌍', 'Übersicht'], 'tama' => ['🥚', 'Tamagotchi'], 'sona' => ['🎨', 'Fursona'], 'avatar' => ['🧑‍🎨', 'Avatar'], 'cards' => ['🃏', 'Karten'], 'community' => ['🐾', 'Community'],
-         'games' => ['🕹️', 'Minispiele'], 'toys' => ['🎉', 'Spielzeug'], 'bingo' => ['🎲', 'Con-Bingo'], 'quiz' => ['❓', 'Quiz'], 'sounds' => ['🔊', 'Sounds'], 'owo' => ['💬', 'OwO'], 'glossary' => ['📖', 'Glossar'], 'paws' => ['✍️', 'Pfotenabdrücke']];
+// Seitenleiste links: Gruppen mit Symbol + Name (Schlüssel = data-tab, Fläche = data-panel)
+$TAB_GROUPS = [
+    'ich' => ['🦊', 'Ich', ['start' => ['🏠', 'Mein Bereich'], 'overview' => ['🌍', 'Übersicht'], 'tama' => ['🥚', 'Tamagotchi'], 'sona' => ['🎨', 'Fursona'], 'avatar' => ['🧑‍🎨', 'Avatar']]],
+    'spiele' => ['🎮', 'Spiele', ['games' => ['🕹️', 'Minispiele'], 'toys' => ['🎉', 'Spielzeug'], 'bingo' => ['🎲', 'Con-Bingo'], 'quiz' => ['❓', 'Quiz'], 'cards' => ['🃏', 'Karten'], 'sounds' => ['🔊', 'Sounds'], 'owo' => ['💬', 'OwO']]],
+    'community' => ['🐾', 'Community', ['community' => ['🎪', 'Cons, Shops & Links'], 'gallery' => ['🖼️', 'Galerie'], 'glossary' => ['📖', 'Glossar'], 'paws' => ['✍️', 'Pfotenabdrücke']]],
+];
 // Persönliche Bereiche nur mit Anmeldung – Besucher sehen die allgemeine Übersicht
-if (!$me) $TABS = array_diff_key($TABS, array_flip(['start', 'tama', 'sona', 'avatar', 'cards']));
+$PERSONAL = ['start', 'tama', 'sona', 'avatar', 'cards'];
+$TABS = [];
+foreach ($TAB_GROUPS as $gk => [$gi, $gl, $items]) {
+    if (!$me) $items = array_diff_key($items, array_flip($PERSONAL));
+    $TAB_GROUPS[$gk][2] = $items;
+    $TABS += $items;
+}
 $GENDERS = ['neutral' => '⚪ Keine Angabe', 'female' => '♀ Weiblich', 'male' => '♂ Männlich', 'nonbinary' => '⚧ Nicht-binär'];
 $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad' => ['🥺', 'Traurig'], 'angry' => ['😠', 'Wütend'], 'surprised' => ['😳', 'Überrascht'], 'sleepy' => ['😴', 'Müde']];
 ?>
@@ -189,15 +206,29 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <?php echo emoji_favicon('🦊'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/fastatus.css">
+    <link rel="stylesheet" href="assets/css/format.css">
+    <link rel="stylesheet" href="assets/css/hub-admin.css">
     <link rel="stylesheet" href="assets/css/furhub.css?v=<?php echo filemtime(__DIR__ . '/assets/css/furhub.css'); ?>">
 </head>
 <body class="fh">
 <?php auth_corner(); ?>
 <div class="wrapper fh-wrap">
+<div class="fh-shell" id="fhShell">
+    <aside class="fh-side" aria-label="Furry Hub Navigation">
+        <button type="button" class="fh-side-toggle" id="fhSideToggle" aria-expanded="false" aria-controls="fhTabs"><span aria-hidden="true">☰</span> <b id="fhSideNow">Menü</b></button>
+        <nav class="fh-tabs" id="fhTabs" aria-label="Bereiche">
+            <?php foreach ($TAB_GROUPS as $gk => [$gi, $gl, $items]): if (!$items) continue; ?>
+            <div class="fh-sgroup" role="group" aria-labelledby="fhSg-<?php echo $gk; ?>">
+                <div class="fh-shead" id="fhSg-<?php echo $gk; ?>"><span aria-hidden="true"><?php echo $gi; ?></span><?php echo e($gl); ?></div>
+                <?php foreach ($items as $k => [$ic, $l]): ?><button type="button" data-tab="<?php echo $k; ?>"><span aria-hidden="true"><?php echo $ic; ?></span><b><?php echo e($l); ?></b></button><?php endforeach; ?>
+            </div>
+            <?php endforeach; ?>
+        </nav>
+    </aside>
+    <div class="fh-main">
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
         <div class="nav-tabs">
-            <a href="furry.php" class="nav-tab">🔗 Furry-Links</a>
             <a href="countdown.php" class="nav-tab">⏳ Countdowns</a>
             <?php require_once __DIR__ . '/inc/core/pages.php'; if (page_is_site_owner()): ?><a href="con.php" class="nav-tab">🎪 Con-Rechner</a><?php endif; ?>
             <button type="button" class="nav-tab" id="pawTrail" title="Pfotenspur am Mauszeiger">🐾 Spur</button>
@@ -213,10 +244,6 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
         </div>
         <div class="fh-counters" id="fhCounters"></div>
     </header>
-
-    <nav class="fh-tabs" id="fhTabs" role="tablist">
-        <?php foreach ($TABS as $k => [$ic, $l]): ?><button type="button" role="tab" data-tab="<?php echo $k; ?>"><span><?php echo $ic; ?></span><?php echo e($l); ?></button><?php endforeach; ?>
-    </nav>
 
     <!-- Übersicht (für alle) -->
     <section class="fh-panel" data-panel="overview" hidden>
@@ -440,7 +467,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     </section>
 
     <!-- Community -->
-    <section class="fh-panel" data-panel="community" hidden>
+    <section class="fh-panel" data-panel="gallery" hidden>
         <div class="fh-toolbar">
             <span class="seg"><button type="button" data-com="sonas" class="on">🐾 Sonas</button><button type="button" data-com="cards">🃏 Karten</button></span>
             <input type="search" id="comSearch" placeholder="Suchen: Name, Art, Merkmal …">
@@ -448,6 +475,50 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
             <span class="muted small" id="comCount"></span>
         </div>
         <div class="com-grid" id="comGrid"></div>
+    </section>
+
+    <!-- Community: Cons, Stammtische, Shops & Links (früher furry.php) – 18+-Einträge werden hier nie angezeigt -->
+    <section class="fh-panel" data-panel="community" hidden>
+        <?php hub_flash(); ?>
+        <div class="fh-toolbar">
+            <input type="search" id="searchInput" placeholder="Links durchsuchen: Cons, Stammtische, Shops …" autocomplete="off" aria-label="Links durchsuchen">
+            <span class="muted small" id="linkCount"></span>
+            <?php if (can('links.edit')): ?><span style="flex: 1;"></span><button type="button" class="hub-btn hub-btn-main" data-hub-open="link">＋ Link hinzufügen</button><button type="button" class="hub-btn" data-hub-open="category">＋ Kategorie</button><?php endif; ?>
+        </div>
+        <?php
+        // 18+ strikt getrennt: Einträge mit NSFW-Markierung (oder 18+/NSFW-Kategorie) werden auf dieser Seite für niemanden gezeigt
+        $visCats = [];
+        foreach ($furryCats as $catName => $tools) {
+            $keep = [];
+            foreach ((array)$tools as $i => $tool) if (is_array($tool) && !empty($tool['url']) && empty($tool['nsfw']) && !is_nsfw_link($tool, (string)$catName)) $keep[$i] = $tool;
+            if ($keep || (can('links.edit') && !is_nsfw_link([], (string)$catName))) $visCats[$catName] = $keep;
+        }
+        ?>
+        <?php if (count($visCats) > 1): ?><div class="fh-chips" aria-label="Kategorien"><?php $ci = 0; foreach ($visCats as $catName => $_): ?><a href="#cat-<?php echo $ci++; ?>" data-cat-jump><?php echo e((string)$catName); ?></a><?php endforeach; ?></div><?php endif; ?>
+        <div id="contentWrapper" class="fh-links">
+            <?php if (!$visCats && can('links.edit')): ?><div class="hub-empty">Noch keine Kategorien – <button type="button" data-hub-open="category">erste Kategorie anlegen</button></div><?php endif; ?>
+            <?php $cat_pos = 0; $ci = 0; $catTotal = count($furryCats); foreach ($visCats as $catName => $tools): $cat_index = array_search($catName, array_keys($furryCats), true); ?>
+                <div class="category-section" id="cat-<?php echo $ci++; ?>">
+                    <div class="category-title hub-editable"><span><?php echo e((string)$catName); ?></span><?php hub_category_actions((string)$catName, (int)$cat_index, $catTotal); ?></div>
+                    <div class="fh-grid fh-links-grid">
+                        <?php if (!$tools && can('links.edit')): ?><div class="hub-empty sz-xl">Noch keine Links – <button type="button" data-hub-open="link" data-category="<?php echo e((string)$catName); ?>">jetzt hinzufügen</button></div><?php endif; ?>
+                        <?php foreach ($tools as $i => $tool): ?>
+                            <div class="card-wrap sz-s">
+                                <a href="<?php echo e($tool['url']); ?>" class="card" target="_blank" rel="noopener noreferrer">
+                                    <div class="icon-wrapper"><?php echo e((string)($tool['icon'] ?? '🔗')); ?></div>
+                                    <div class="info">
+                                        <div class="title"><?php echo e((string)$tool['title']); ?> <?php echo link_badge($tool['url']); ?></div>
+                                        <?php if (($tool['desc'] ?? '') !== ''): ?><div class="desc"><?php echo format_inline($tool['desc'], ['links' => false]); ?></div><?php endif; ?>
+                                    </div>
+                                </a>
+                                <?php hub_link_actions((string)$catName, (int)$i, $tool); ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+            <div class="fh-card no-results" id="linkNone" hidden>Keine Treffer – anderen Suchbegriff probieren.</div>
+        </div>
     </section>
 
     <!-- Begleiter -->
@@ -519,6 +590,8 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
         <?php endif; ?>
         <div class="paws" id="paws"></div>
     </section>
+    </div><!-- /fh-main -->
+</div><!-- /fh-shell -->
 </div>
 
 <div class="fh-toast" id="fhToast" hidden></div>
@@ -526,5 +599,6 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 <script>window.FH = <?php echo json_encode($boot, $json); ?>;</script>
 <?php foreach (array_merge(['furhub'], $me ? ['furhub-tama'] : [], ['furhub-cards', 'furhub-games', 'furhub-toys']) as $js): ?><script src="assets/js/<?php echo $js; ?>.js?v=<?php echo filemtime(__DIR__ . '/assets/js/' . $js . '.js'); ?>"></script>
 <?php endforeach; ?>
+<?php hub_dialogs($furryCats, false); ?>
 </body>
 </html>

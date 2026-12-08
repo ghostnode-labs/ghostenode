@@ -203,10 +203,12 @@ function hub_link_actions(string $category, int $index, array $link): void {
 <?php }
 
 /** Dialoge (Link / Kategorie) + Styles + Skript */
-function hub_dialogs(array $categories): void {
-    auth_corner();
-    echo '<link rel="stylesheet" href="assets/css/hub-admin.css">';
-    echo '<link rel="stylesheet" href="assets/css/format.css">';
+function hub_dialogs(array $categories, bool $standalone = true): void {
+    if ($standalone) {   // eigenständige Hub-Seite: Anmelde-Leiste + Styles hier; eingebettet (Furry Hub) bringt die Seite beides selbst mit
+        auth_corner();
+        echo '<link rel="stylesheet" href="assets/css/hub-admin.css">';
+        echo '<link rel="stylesheet" href="assets/css/format.css">';
+    }
     echo '<style>.nsfw-badge{display:inline-block;font-size:.75rem;font-weight:800;letter-spacing:1px;color:#ff5555;border:1px solid rgba(255,85,85,.6);padding:0 4px;margin-left:4px;vertical-align:middle}.nsfw-badge.hidden-for-guests{border-style:dashed}</style>';
     if (!can('links.edit')) return;
     $icons = ['🔗', '⭐', '🛠️', '📚', '🎮', '🎥', '🎵', '🛒', '🐾', '🦊', '💻', '🐧', '🌐', '📰', '🔒', '🎨', '🥽', '🛡️', '💬', '📦'];
