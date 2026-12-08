@@ -14,6 +14,9 @@ const SV_SPEICHER_ACTIONS = ['speicher_test', 'speicher_bereich'];
 /** Bereiche, die das Root-Script kennt (gleiche Liste: SP_BEREICHE im Root-Script, special_action im Agent) */
 const SP_CARD_BEREICHE = ['fdroid', 'mastodon-medien', 'pelican-backups'];
 const SP_CARD_STALE = 900;   // Stand älter als 15 min (Wächter läuft alle 5 min) → Hinweis
+/** Phasen eines Umzugs (gleich wie sp_phase_text im Root-Script) */
+const SP_CARD_PHASES = ['messen' => 'Größe messen', 'probe' => 'Einhängen testen', 'vorab' => 'Vorab-Kopie (Dienste laufen)', 'pruefen' => 'Prüfen',
+    'abgleich' => 'Letzter Abgleich (Dienste angehalten)', 'umschalten' => 'Umschalten'];
 
 /** Argument eines Zusatzspeicher-Auftrags prüfen (wie im Agent) */
 function sv_speicher_arg_ok(string $action, string $arg): bool {
@@ -40,7 +43,11 @@ function sv_speicher_info(?array $s): ?array {
             'size' => $int($b['size'] ?? null), 'since' => $int($b['since'] ?? null) ?? 0];
     }
     $j = is_array($sp['job'] ?? null) ? $sp['job'] : [];
-    $out['job'] = ['time' => $int($j['time'] ?? null) ?? 0, 'state' => in_array($j['state'] ?? '', ['läuft', 'ok', 'Fehler'], true) ? $j['state'] : '', 'msg' => mb_substr((string)($j['msg'] ?? ''), 0, 200)];
+    $pct = $int($j['pct'] ?? null);
+    $out['job'] = ['time' => $int($j['time'] ?? null) ?? 0, 'state' => in_array($j['state'] ?? '', ['läuft', 'ok', 'Fehler'], true) ? $j['state'] : '', 'msg' => mb_substr((string)($j['msg'] ?? ''), 0, 200),
+        'phase' => isset(SP_CARD_PHASES[$j['phase'] ?? '']) ? $j['phase'] : '', 'pct' => $pct !== null && $pct <= 100 ? $pct : null,
+        'done' => $txt($j['done'] ?? null, '/^[0-9.]{1,12} ?[A-Za-z]{0,6}$/'), 'total' => $txt($j['total'] ?? null, '/^[0-9.]{1,12} ?[A-Za-z]{0,6}$/'),
+        'speed' => $txt($j['speed'] ?? null, '#^[0-9.]{1,12} ?[A-Za-z]{0,6}/s$#'), 'eta' => $txt($j['eta'] ?? null, '/^[0-9a-z.-]{1,20}$/')];
     return $out;
 }
 
@@ -105,8 +112,16 @@ function bk_speicher_section(?array $s, int $now): string {
     if ($stale) $h .= '<p class="sv-warn small">▲ Stand von ' . bk_when($sp['time']) . ' – läuft der Wächter?</p>';
     if ($sp['job']['state'] !== '') {
         $jc = ['läuft' => ['sv-warn', '⏳'], 'ok' => ['sv-ok', '✔'], 'Fehler' => ['sv-bad', '✖']][$sp['job']['state']];
-        $h .= '<div class="sv-k"><span>Letzter Umzug</span><b class="' . $jc[0] . '">' . $jc[1] . ' ' . e($sp['job']['state']) . ' · ' . bk_when($sp['job']['time']) . '</b></div>'
-            . ($sp['job']['msg'] !== '' ? '<p class="muted small">' . e($sp['job']['msg']) . '</p>' : '');
+        $jb = $sp['job'];
+        $h .= '<div class="sv-k"><span>' . ($busy ? 'Umzug' : 'Letzter Umzug') . '</span><b class="' . $jc[0] . '">' . $jc[1] . ' ' . e($jb['state']) . ' · ' . bk_when($jb['time']) . '</b></div>'
+            . ($jb['msg'] !== '' ? '<p class="muted small">' . e($jb['msg']) . '</p>' : '');
+        if ($busy && $jb['phase'] !== '') {   // Fortschritt (rclone): Phase, Prozent, übertragen/gesamt, Tempo, Restzeit
+            $bits = array_filter([$jb['pct'] !== null ? $jb['pct'] . ' %' : '', $jb['done'] !== '' ? $jb['done'] . ($jb['total'] !== '' ? ' von ' . $jb['total'] : '') : '',
+                $jb['speed'], $jb['eta'] !== '' && $jb['eta'] !== '-' ? 'noch ' . $jb['eta'] : ''], fn($x) => $x !== '');
+            $h .= '<div class="sv-k"><span>Phase</span><b>' . e(SP_CARD_PHASES[$jb['phase']]) . '</b></div>'
+                . ($bits ? '<p class="small" role="status">' . e(implode(' · ', $bits)) . '</p>' : '')
+                . ($jb['pct'] !== null ? '<div class="sv-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . $jb['pct'] . '" aria-label="Fortschritt des Umzugs"><i style="width:' . $jb['pct'] . '%;background:var(--accent-cyan)"></i></div>' : '');
+        }
     }
     $h .= '<p class="muted small">Inhalte der Bereiche sind <b>nicht</b> im täglichen Backup (groß, wiederherstellbar) – nur Einstellungen und die Liste der Bereiche. Nie ausgelagert: Datenbanken, Mail, Backups.</p>';
     if ($act) $h .= '<div class="bk-row">' . $form('test', '🔌 Verbindung testen') . '</div>';
@@ -121,7 +136,7 @@ function bk_speicher_section(?array $s, int $now): string {
         else { $st = ['', '● lokal']; $local++; }
         $btn = '';
         if ($su && $b['active']) $btn = $form('aus', 'Zurückholen', '<input type="hidden" name="bereich" value="' . e($b['name']) . '">', 'Bereich „' . $b['name'] . '“ zurück auf die lokale Platte holen? Der Dienst hält dabei kurz an.');
-        elseif ($su && $b['installed']) $btn = $form('an', 'Auslagern', '<input type="hidden" name="bereich" value="' . e($b['name']) . '">', 'Bereich „' . $b['name'] . '“ auf die Storage Box auslagern? Der Dienst hält dabei kurz an; die lokale Kopie wird nach der Prüfung gelöscht.');
+        elseif ($su && $b['installed']) $btn = $form('an', 'Auslagern', '<input type="hidden" name="bereich" value="' . e($b['name']) . '">', 'Bereich „' . $b['name'] . '“ auf die Storage Box auslagern? Erst eine Kopie bei laufendem Dienst, danach hält er nur für den letzten Abgleich und die Prüfung an; die lokale Kopie wird nach der Prüfung gelöscht.');
         $h .= '<tr><td><b>' . e($b['label'] !== '' ? $b['label'] : $b['name']) . '</b><br><code class="small">' . e($b['path']) . '</code></td>'
             . '<td class="' . $st[0] . '">' . $st[1] . ($b['active'] && $b['since'] ? '<br><span class="muted small">seit ' . bk_when($b['since']) . '</span>' : '') . '</td>'
             . '<td>' . ($b['size'] !== null ? e(sv_bytes((float)$b['size'])) : '–') . '</td>' . ($su ? '<td class="bk-acts">' . $btn . '</td>' : '') . '</tr>';
@@ -130,7 +145,7 @@ function bk_speicher_section(?array $s, int $now): string {
     if ($busy) $h .= '<p class="sv-warn small" role="status">⏳ Ein Umzug läuft gerade im Hintergrund – die Seite aktualisiert sich.</p>';
     if ($su && $local > 0) {
         $h .= '<details class="bk-ed bk-danger"><summary>Alle Bereiche auslagern (' . $local . ')</summary>'
-            . '<p class="muted small">Alle lokalen Bereiche, einer nach dem anderen: kopieren, prüfen, umschalten. Beim ersten Fehler hält der Server an und meldet, welche fertig sind. Dienste halten dabei kurz an.</p>'
+            . '<p class="muted small">Alle lokalen Bereiche, einer nach dem anderen: Probe, Kopie bei laufenden Diensten, kurz anhalten für Abgleich und Prüfung, umschalten. Beim ersten Fehler hält der Server an und meldet, welche fertig sind. </p>'
             . '<form method="POST" class="bk-row"><input type="hidden" name="tab" value="backup"><input type="hidden" name="action" value="bk_speicher"><input type="hidden" name="do" value="alle">'
             . '<label class="bk-f">Zum Bestätigen ALLE eintippen<input name="confirm" required pattern="ALLE" autocomplete="off" aria-label="Zum Bestätigen ALLE eintippen"></label>'
             . '<button class="btn btn-sm"' . ($busy ? ' disabled' : '') . '>Alle Bereiche auslagern</button></form></details>';

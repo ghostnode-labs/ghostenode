@@ -113,6 +113,13 @@ t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'an', 'bereich' => 'masto
 t(str_contains(bk_speicher_section(sv_status(), $now), 'nicht erreichbar'), 'Box nicht eingehängt: deutlicher Hinweis');
 $x = $st; $x['speicher']['job']['state'] = 'läuft'; $writeStatus($x);
 t(throws(fn() => admin_bk_post('bk_speicher', ['do' => 'aus', 'bereich' => 'fdroid']), '/läuft schon/') && !$reqs() && str_contains(bk_speicher_section(sv_status(), $now), ' disabled'), 'Umzug läuft: weitere gesperrt, Knöpfe aus');
+$x = $st; $x['speicher']['job'] = ['time' => $now - 5, 'state' => 'läuft', 'msg' => 'Vorab-Kopie mastodon-medien', 'phase' => 'vorab', 'pct' => 42, 'done' => '51.2 GiB', 'total' => '122.0 GiB', 'speed' => '19.8 MiB/s', 'eta' => '1h1m'];
+$writeStatus($x); $c = bk_speicher_section(sv_status(), $now);
+t(str_contains($c, 'Vorab-Kopie (Dienste laufen)') && str_contains($c, '42 % · 51.2 GiB von 122.0 GiB · 19.8 MiB/s · noch 1h1m') && str_contains($c, 'aria-valuenow="42"') && str_contains($c, 'width:42%'), 'Umzug läuft: Phase, Prozent, Tempo, Restzeit + Balken');
+$i = sv_speicher_info(['speicher' => ['configured' => true, 'job' => ['state' => 'läuft', 'phase' => 'boese', 'pct' => 150, 'done' => '<b>1</b>', 'speed' => '5', 'eta' => '1 h']]]);
+t($i['job']['phase'] === '' && $i['job']['pct'] === null && $i['job']['done'] === '' && $i['job']['speed'] === '' && $i['job']['eta'] === '', 'Fortschritt gesäubert (Phase aus der Liste, Prozent ≤ 100, Texte geprüft)');
+$x['speicher']['job'] = ['time' => $now - 5, 'state' => 'ok', 'msg' => 'fertig', 'phase' => 'vorab', 'pct' => 42]; $writeStatus($x);
+t(!str_contains(bk_speicher_section(sv_status(), $now), 'role="progressbar"'), 'fertig: kein Fortschrittsbalken');
 $x = $st; $x['speicher']['used'] = 950 * 1073741824; $writeStatus($x);
 t(str_contains(bk_speicher_section(sv_status(), $now), 'zu 95 % belegt'), 'Box fast voll: Warnung');
 $writeStatus(['otp' => false, 'speicher' => ['configured' => false]]);
