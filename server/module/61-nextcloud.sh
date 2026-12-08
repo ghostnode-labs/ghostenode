@@ -1047,6 +1047,7 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
         # Erstinstallation komplett ohne Netz (Wegwerf-Container, network_mode none): Code kopieren, installieren, prüfen – erst danach der
         # normale Stapel mit Netz. So kann niemand (auch kein Prozess auf dem Server über die Bridge-IP) den Web-Installer vorher benutzen.
         [ "$NC_PRE_FRESH" = 1 ] || die "Keine frühere Nextcloud-Installation erkennbar, aber die Datenbank „$NC_DB_NAME“ hat schon $NC_PRE_TABLES Tabelle(n) bzw. $NC_DATA/data ist nicht leer – es wird NICHTS installiert und NICHTS gelöscht. Bitte prüfen (Reste einer alten Installation? Backup?) und bewusst bereinigen, dann erneut: ghostnode nextcloud install"
+        nc_dc down --remove-orphans >/dev/null 2>&1 || true   # kein Container mit Netz aus einem abgebrochenen früheren Lauf darf weiterlaufen
         NC_OFFLINE=1; nc_files
         nc_run_log nc_dc run --rm --no-deps -T -e NEXTCLOUD_UPDATE=1 app true || die "Nextcloud-Code nicht eingerichtet (Container ohne Netz) – Protokoll: $NC_LOG"
         j=$(nc_status_json) || j=''; [ -n "$j" ] || j='{}'
