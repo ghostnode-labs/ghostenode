@@ -3,7 +3,7 @@
 # shellcheck disable=SC2016   # Einfachanführungen mit „$“ sind Absicht (Text für erzeugte Dateien)
 # S2-Nachtrag: die Programme aus server/libexec laden/führen Dateien nur aus, wenn sie (und Ordner, Link-Ziel, dessen Ordner) root bzw. dem
 # ausführenden Benutzer gehören und weder Gruppe noch Andere sie ändern können – gleiche Regel wie conf_source_ok im Einstieg.
-#   ghostnode-backup   (root)     backup.d-Hooks, old-db.cnf, age-Empfänger, backup.conf → unsicher: auslassen, laut melden, Backup läuft weiter (Code 4)
+#   ghostnode-backup   (root)     backup.d-Hooks, age-Empfänger, backup.conf → unsicher: auslassen, laut melden, Backup läuft weiter (Code 4)
 #   ghostnode-watchdog (root)     setup.conf → unsicher: nicht laden, laut melden, mit Vorgaben weiterwachen (Code 1)
 #   ghostnode-cron     (APP_USER) web.env → unsicher: nicht laden, abbrechen (Code 1)
 #   ghostnode-agent    (root)     Superuser-Liste, Server-Code-Schlüssel, Freigabe-Ordner, Seal-Schlüssel, backup.conf, ROOT_SCRIPT
@@ -43,10 +43,10 @@ CASES_BAD=(gruppe andere link_unsicher link_ordner ordner); [ "$ROOT" = 1 ] && C
 # Platzhalter wie gn_libexec_install (reiner Text), danach nur die festen Systempfade in den Wegwerf-Ordner umbiegen
 CLOUD_UPLOADER=$T/up-mock; printf '#!/bin/sh\necho "$@" > "%s/up.args"\n' "$T" > "$CLOUD_UPLOADER"; chmod 0700 "$CLOUD_UPLOADER"
 eval "$(root_func cloud_backup_hook)"; HOOK=$(cloud_backup_hook)
-mkbackup() {   # mkbackup R WANT_WEB OLD_DB_MIRROR → $R/backup.sh
+mkbackup() {   # mkbackup R WANT_WEB → $R/backup.sh
     local R=$1 tpl
     tpl=$(cat "$LX/ghostnode-backup.sh"; printf x); tpl=${tpl%x}
-    for pair in "CONF_DIR=$R/etc/ghostnode" "WEB_DIR=$R/www" "DB_ENGINE=sqlite" "DB_NAME=gn" "OLD_DB_MIRROR=$3" "OLD_DB_NAME=alt" "OLD_DB_HOST=alt.example" \
+    for pair in "CONF_DIR=$R/etc/ghostnode" "WEB_DIR=$R/www" "DB_ENGINE=sqlite" "DB_NAME=gn" "APP_USER=gnweb" \
                 "BACKUP_RECIPIENTS=$R/etc/ghostnode/backup-recipients.txt" "BACKUP_CONF=$R/etc/ghostnode/backup.conf" "WANT_WEB=$2" "CLOUD_BACKUP_HOOK=$HOOK"; do
         tpl=${tpl//"@${pair%%=*}@"/"${pair#*=}"}
     done
@@ -59,7 +59,7 @@ runbk() { rm -f "$T/up.args"; ( cd "$1" && env -i PATH="$PATH" TMPDIR="$T" bash 
 grep -q 'gn_vertraut' "$LX/ghostnode-backup.sh"; t $(( $? == 0 )) "Backup: eigene Prüffunktion vorhanden"
 
 # 1) nur sichere Hooks → Code 0, Hook lief und steht im Archiv, keine Warnung
-R=$(newroot); mkbackup "$R" "" 0
+R=$(newroot); mkbackup "$R" ""
 mk sicher "$R/etc/ghostnode/backup.d" ok.sh 'echo hook > "$W/hook-ok.txt"'$'\n'
 rc=$(runbk "$R"); arc=$(ls "$R"/bk/ghostnode-*.tar 2>/dev/null | head -n1)
 t $(( rc == 0 )) "Backup sicher: Code 0 (ist $rc: $(tail -n 3 "$R/out" | tr '\n' ' '))"
@@ -69,7 +69,7 @@ t $(( rc == 0 )) "Backup sicher: Code 0 (ist $rc: $(tail -n 3 "$R/out" | tr '\n'
 
 # 2) je unsicherer Fall: Hook nicht ausgeführt, laut gemeldet, Backup trotzdem gespeichert (Code 4), sichere Hooks laufen weiter
 for c in "${CASES_BAD[@]}"; do
-    R=$(newroot); mkbackup "$R" "" 0
+    R=$(newroot); mkbackup "$R" ""
     mk sicher "$R/etc/ghostnode/backup.d" a-ok.sh 'echo hook > "$W/hook-ok.txt"'$'\n'
     if [ "$c" = ordner ]; then   # unsicherer backup.d-Ordner: dann ist JEDER Hook darin unsicher
         mk ordner "$R/etc/ghostnode/backup.d" b-boese.sh "touch '$R/BOESE'"$'\n'
@@ -87,26 +87,24 @@ done
 # 3) age-Empfänger: sicher → verschlüsselt; unsicher → nicht verwenden (fremde Schlüssel könnten mitlesen), lokal unverschlüsselt, Code 4
 if command -v age >/dev/null && command -v age-keygen >/dev/null; then
     age-keygen -o "$T/id.txt" >/dev/null 2>&1; PUB=$(age-keygen -y "$T/id.txt")
-    R=$(newroot); mkbackup "$R" "" 0; mk sicher "$R/etc/ghostnode" backup-recipients.txt "$PUB"$'\n'
+    R=$(newroot); mkbackup "$R" ""; mk sicher "$R/etc/ghostnode" backup-recipients.txt "$PUB"$'\n'
     rc=$(runbk "$R"); t $(( rc == 0 )) "age sicher: Code 0 (ist $rc)"; ls "$R"/bk/ghostnode-*.tar.age >/dev/null 2>&1; t $(( $? == 0 )) "age sicher: verschlüsseltes Archiv"
     for c in gruppe link_unsicher; do
-        R=$(newroot); mkbackup "$R" "" 0; mk "$c" "$R/etc/ghostnode" backup-recipients.txt "$PUB"$'\n'
+        R=$(newroot); mkbackup "$R" ""; mk "$c" "$R/etc/ghostnode" backup-recipients.txt "$PUB"$'\n'
         rc=$(runbk "$R")
         ! ls "$R"/bk/ghostnode-*.tar.age >/dev/null 2>&1 && ls "$R"/bk/ghostnode-*.tar >/dev/null 2>&1; t $(( $? == 0 )) "age $c: Empfängerliste nicht verwendet, Archiv lokal (nicht hochladbar)"
         t $(( rc == 4 )) "age $c: Code 4 (ist $rc)"; grep -q 'Unsichere Datei .*backup-recipients.txt (age-Empfänger' "$R/out"; t $(( $? == 0 )) "age $c: gemeldet"
     done
 else echo "(age fehlt – Empfänger-Fälle übersprungen)"; fi
 
-# 4) backup.conf: unsicher → Vorgabe 14 Tage + Meldung; old-db.cnf: unsicher → Spiegel übersprungen + Meldung
-R=$(newroot); mkbackup "$R" "" 0; mk andere "$R/etc/ghostnode" backup.conf "BACKUP_KEEP_DAYS='3'"$'\n'
+# 4) backup.conf: unsicher → Vorgabe 14 Tage + Meldung (old-db.cnf/Spiegel gibt es nicht mehr – SQLite-Kopie: backupsqlite_root_test.sh)
+R=$(newroot); mkbackup "$R" ""; mk andere "$R/etc/ghostnode" backup.conf "BACKUP_KEEP_DAYS='3'"$'\n'
 rc=$(runbk "$R"); t $(( rc == 4 )) "backup.conf unsicher: Code 4 (ist $rc)"; grep -q 'Unsichere Datei .*backup.conf (Aufbewahrung – Vorgabe 14 Tage)' "$R/out"; t $(( $? == 0 )) "backup.conf unsicher: gemeldet"
-R=$(newroot); mkbackup "$R" "" 0; mk sicher "$R/etc/ghostnode" backup.conf "BACKUP_KEEP_DAYS='30'"$'\n'
+R=$(newroot); mkbackup "$R" ""; mk sicher "$R/etc/ghostnode" backup.conf "BACKUP_KEEP_DAYS='30'"$'\n'
 rc=$(runbk "$R"); t $(( rc == 0 )) "backup.conf sicher: Code 0 (ist $rc)"
-R=$(newroot); mkbackup "$R" 1 1; mk gruppe "$R/etc/ghostnode" old-db.cnf $'[client]\nplugin-dir=/tmp\n'
-rc=$(runbk "$R"); t $(( rc == 4 )) "old-db.cnf unsicher: Code 4 (ist $rc)"
-grep -q 'Unsichere Datei .*old-db.cnf (Zugang alte MySQL – Spiegel übersprungen)' "$R/out" && ! grep -q 'Spiegel in alte MySQL' "$R/out"; t $(( $? == 0 )) "old-db.cnf unsicher: mysql nicht aufgerufen, gemeldet"
-R=$(newroot); mkbackup "$R" 1 1; mk sicher "$R/etc/ghostnode" old-db.cnf $'[client]\n'
-rc=$(runbk "$R"); grep -q 'Spiegel in alte MySQL (alt.example)' "$R/out" && ! grep -q 'Unsichere Datei' "$R/out"; t $(( $? == 0 )) "old-db.cnf sicher: Spiegel wird versucht (rc=$rc)"
+R=$(newroot); mkbackup "$R" ""; mk gruppe "$R/etc/ghostnode" old-db.cnf $'[client]\nplugin-dir=/tmp\n'
+rc=$(runbk "$R"); t $(( rc == 0 )) "alte old-db.cnf (auch unsicher) wird nicht mehr gelesen: Code 0 (ist $rc)"
+! grep -q 'old-db.cnf\|Spiegel' "$R/out"; t $(( $? == 0 )) "alte old-db.cnf: keine Meldung, kein Spiegel"
 
 # ======================================================================================================== ghostnode-watchdog
 STUB=$T/stub; mkdir -p "$STUB"

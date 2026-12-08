@@ -12,7 +12,7 @@ cmd_bericht() {   # Zustand zum Weitergeben (z. B. an Claude) – ohne Passwört
     want web && echo "Webseite:   $(git -c safe.directory='*' -C "$WEB_DIR" log -1 --format='%h %cd' --date=short 2>/dev/null || echo ?) · DB-Treiber $(grep -o '"driver": *"[a-z]*"' "$WEB_DIR/data/config.php" 2>/dev/null | cut -d'"' -f4 || echo ?) · Präfix $(grep -o '"prefix": *"[A-Za-z0-9_]*"' "$WEB_DIR/data/config.php" 2>/dev/null | cut -d'"' -f4)"
     [ -f /opt/ghostnode/discord-bot/package.json ] && echo "Bot:        $(grep -o '"version": *"[^"]*"' /opt/ghostnode/discord-bot/package.json | cut -d'"' -f4)"
     echo "PHP:        $(php -r 'echo PHP_VERSION;' 2>/dev/null) · Node $(node -v 2>/dev/null) · nginx $(nginx -v 2>&1 | cut -d/ -f2) · MariaDB $(mysql -V 2>/dev/null | grep -o 'Distrib [0-9.]*\|from [0-9.]*' | head -1)"
-    [ -f /var/lib/ghostnode/old-db-imported ] && echo "Alte MySQL: übernommen am $(cat /var/lib/ghostnode/old-db-imported) · Spiegeln ${OLD_DB_MIRROR:-0}"
+    [ -f /var/lib/ghostnode/old-db-imported ] && echo "Alte MySQL: übernommen am $(cat /var/lib/ghostnode/old-db-imported) (kein Spiegel mehr)"
     if [ "$DB_ENGINE" = mariadb ] && want db; then
         local pre; pre=$(mariadb_prefix)
         echo "MariaDB:    $(mysql --protocol=socket -uroot -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_NAME'" 2>/dev/null) Tabellen · Präfix ${pre:-–} · Konten: $(mysql --protocol=socket -uroot -N -e "SELECT GROUP_CONCAT(username SEPARATOR ', ') FROM \`$DB_NAME\`.\`${pre}users\`" 2>/dev/null)"

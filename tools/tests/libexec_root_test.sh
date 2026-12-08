@@ -41,7 +41,7 @@ bash -n "$(root_src_file)"; t $(( $? == 0 )) "bash -n über root_src (mit libexe
 # ---- 2. Platzhalter (erlaubt je Programm)
 declare -A ALLOW=(
     [ghostnode-cron.sh]="CONF_DIR WEB_DIR"
-    [ghostnode-backup.sh]="BACKUP_CONF BACKUP_RECIPIENTS CLOUD_BACKUP_HOOK CONF_DIR DB_ENGINE DB_NAME OLD_DB_HOST OLD_DB_MIRROR OLD_DB_NAME WANT_WEB WEB_DIR"
+    [ghostnode-backup.sh]="APP_USER BACKUP_CONF BACKUP_RECIPIENTS CLOUD_BACKUP_HOOK CONF_DIR DB_ENGINE DB_NAME WANT_WEB WEB_DIR"
     [ghostnode-run.sh]="" [ghostnode-watchdog.sh]="" [ghostnode-agent.py]="APP_USER ROOT_SCRIPT")
 for f in "${PROGS[@]}"; do
     got=$(grep -oE '@[A-Z][A-Z_]*@' "$LX/$f" | tr -d '@' | LC_ALL=C sort -u | tr '\n' ' '); got=${got% }
@@ -69,7 +69,7 @@ set -Eeuo pipefail
 # $1 = old|new, $2 = Ausgabeordner; alle Werte kommen aus der Umgebung
 MODE=$1; OUT=$2; mkdir -p "$OUT/sbin"
 step() { :; }; install_quiet() { :; }; warn() { :; }; ok() { :; }; die() { echo "DIE: $*" >&2; exit 9; }; ensure_backup_recipient() { :; }
-cloud_install_uploader() { :; }; cloud_migrate() { :; }; cloud_enabled_names() { :; }; cloud_rclone_install() { :; }
+cloud_install_uploader() { :; }; cloud_migrate() { :; }; cloud_enabled_names() { :; }; cloud_rclone_install() { :; }; old_mirror_notice() { :; }
 cloud_backup_hook() { printf '%b' "$HOOK"; }
 chgrp() { :; }
 chmod() { case "${2:-}" in /var/lib/*) ;; *) command chmod "$@" ;; esac; }
@@ -99,6 +99,13 @@ EOS
                 'APP_USER=app user&1' 'HOOK=a\\\\b &&\n' ;;   # Benutzer mit Leerzeichen/&; Backslashes im Hook (als %b: „a\\b“ → „a\b“)
             E) printf '%s\n' CONF_DIR=/etc/ghostnode WEB_DIR=/var/www/ghostnode DB_ENGINE=mariadb DB_NAME=ghostnode OLD_DB_HOST=h BACKUP_RECIPIENTS=/r BACKUP_CONF=/c FAKE_RS=/s WANT_WEB=1 HOOK=x ;;   # OLD_DB_MIRROR/NAME ungesetzt → Vorgaben 0/leer
         esac
+    }
+    fill_old() {   # fill_old FALL DATEI → DATEI.alt: Platzhalter OLD_DB_*, die setup_cron seit 2026-12-08 nicht mehr übergibt, mit den Werten der alten setup_cron
+        local m=0 n='' h='' l s
+        while IFS= read -r l; do case "$l" in OLD_DB_MIRROR=*) m=${l#*=} ;; OLD_DB_NAME=*) n=${l#*=} ;; OLD_DB_HOST=*) h=${l#*=} ;; esac; done < <(caseenv "$1")
+        s=$(cat "$2"; printf x); s=${s%x}
+        s=${s//"@OLD_DB_MIRROR@"/"$m"}; s=${s//"@OLD_DB_NAME@"/"$n"}; s=${s//"@OLD_DB_HOST@"/"$h"}
+        printf '%s' "$s" > "$2.alt"
     }
     runcase() {   # runcase old|new FALL OUT
         mkfn "$3"
@@ -201,8 +208,11 @@ def back(s, new, old, f):
     if s.count(new) != 1: fail.append('%s: S2-Zeile %d× gefunden: %r' % (f, s.count(new), new[:90])); return s
     return s.replace(new, old)
 SPEC = {
- 'ghostnode-backup.sh': ([('# S2: Dateien, die dieses Programm', '}', '')], [
-    ('[ -r @CONF_DIR@/old-db.cnf ] && gn_vertraut "@CONF_DIR@/old-db.cnf" "Zugang alte MySQL – Spiegel übersprungen"; then', '[ -r @CONF_DIR@/old-db.cnf ]; then'),
+ 'ghostnode-backup.sh': ([('# S2: Dateien, die dieses Programm', '}', ''),
+                          # 2026-12-08: SQLite-Kopie statt Spiegel in die alte MySQL (Gegenstück in BCUTS: der alte Spiegel-Block in BASE)
+                          ('    # SQLite-Kopie der Webseiten-Datenbank (Besitzerin 2026-12-08', '    rm -rf "$S" "$GN_SQ_LOG"', '@@SQLITE_STATT_SPIEGEL@@\n')], [
+    ('# 3 = Backup gespeichert, nur die SQLite-Kopie der Webseiten-Datenbank fehlt (Aufrufer dürfen weitermachen)\n',
+     '# 3 = Backup gespeichert, nur der Spiegel in die alte MySQL fehlte (Aufrufer dürfen weitermachen)\n'),
     ('[ -r "$h" ] && gn_vertraut "$h" "Backup-Hook – übersprungen" && . "$h"; done', '[ -r "$h" ] && . "$h"; done'),
     ('[ -s "@BACKUP_RECIPIENTS@" ] && gn_vertraut "@BACKUP_RECIPIENTS@" "age-Empfänger – fremde Schlüssel könnten mitlesen, Backup bleibt lokal unverschlüsselt" && command -v age', '[ -s "@BACKUP_RECIPIENTS@" ] && command -v age'),
     ('K=; if [ ! -e "@BACKUP_CONF@" ] || gn_vertraut "@BACKUP_CONF@" "Aufbewahrung – Vorgabe 14 Tage"; then K=$(', 'K=$('),
@@ -221,14 +231,20 @@ SPEC = {
     ("    if os.path.lexists(BACKUP_CONF) and not path_trusted(BACKUP_CONF)[0]: return keep, sched   # S2: unsicher → Vorgaben (wie ghostnode-backup)\n", ''),
     ("        rs_ok, rs_why = root_script_ok() if ROOT_SCRIPT in cmd else (True, '')   # S2: unsicheres Root-Script → ablehnen, bevor Code/Freigabe verbraucht wird\n", ''),
     ("job_allowed(act, arg, by, otp, appr, rid) if rs_ok else (False, 'Root-Script: ' + rs_why, '')   #", 'job_allowed(act, arg, by, otp, appr, rid)   #'),
+    ("'sqlite_copy': True}   # jedes Backup enthält datenbank-sqlite/webseite (Spiegel in die alte MySQL entfällt, 2026-12-08)\n", "'mirror': conf().get('OLD_DB_MIRROR') == '1'}\n"),
     ("    rs_ok, rs_why = root_script_ok()\n    if not rs_ok:   # S2: keine Hintergrund-Läufe mit unsicherem Root-Script; Aufträge damit lehnt requests() mit Grund ab (sichtbar im Admin-Panel)\n"
      "        log('Root-Script unsicher – Hintergrund-Läufe und Aufträge damit gesperrt: ' + rs_why)\n"
      "        open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'root-script: ' + rs_why + '\\n')\n        requests(); sys.exit(1)\n", '')]),
  'ghostnode-run.sh': ([], []),
 }
+# Blöcke, die in BASE durch einen Platzhalter ersetzt werden (Gegenstück zu einem Schnitt in SPEC – gewollt anderer Inhalt an genau dieser Stelle)
+BCUTS = {
+ 'ghostnode-backup.sh': [('    # alte MySQL (z. B. Plesk) als zweites Backup-Ziel', '    fi', '@@SQLITE_STATT_SPIEGEL@@\n')],
+}
 for f, (cuts, pairs) in SPEC.items():
     s = open(L + '/' + f, encoding='utf-8').read(); b = open(B + '/' + f, encoding='utf-8').read()
     for c in cuts: s = cut(s, *c, f)
+    for c in BCUTS.get(f, []): b = cut(b, *c, f + ' (BASE)')
     for n, o in pairs: s = back(s, n, o, f)
     print('%s %s' % ('GLEICH' if s == b else 'ANDERS', f))
     if s != b:
@@ -247,7 +263,9 @@ PYS2
         n=0
         for f in ghostnode-cron ghostnode-backup ghostnode-run ghostnode-watchdog ghostnode-agent; do
             if [ -e "$T/o$c/sbin/$f" ] || [ -e "$T/b$c/sbin/$f" ] || [ -e "$T/n$c/sbin/$f" ]; then
-                cmp -s "$T/o$c/sbin/$f" "$T/b$c/sbin/$f"; t $(( $? == 0 )) "Fall $c: $f byte-gleich (alt ↔ gn_libexec_install mit BASE)"
+                bf=$T/b$c/sbin/$f
+                if [ "$f" = ghostnode-backup ]; then fill_old "$c" "$bf"; bf=$bf.alt; fi   # seit 2026-12-08 nicht mehr übergeben: OLD_DB_* (Spiegel entfällt)
+                cmp -s "$T/o$c/sbin/$f" "$bf"; t $(( $? == 0 )) "Fall $c: $f byte-gleich (alt ↔ gn_libexec_install mit BASE)"
                 [ "$(stat -c %a "$T/o$c/sbin/$f")" = "$(stat -c %a "$T/n$c/sbin/$f")" ]; t $(( $? == 0 )) "Fall $c: $f gleiche Rechte ($(stat -c %a "$T/o$c/sbin/$f" 2>/dev/null) ↔ $(stat -c %a "$T/n$c/sbin/$f" 2>/dev/null))"
                 if [ "$f" = ghostnode-run ]; then cmp -s "$T/o$c/sbin/$f" "$T/n$c/sbin/$f"; t $(( $? == 0 )) "Fall $c: $f (unverändert) byte-gleich (alt ↔ neu)"; fi
                 n=$((n + 1))

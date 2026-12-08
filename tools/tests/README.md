@@ -183,6 +183,19 @@ Zwei-Faktor (HTTP-Basic wie Mastodon), Admin-Karte nur Anzeige und maskiert; im 
 Compose nur an 127.0.0.1, Datenbank-Container ohne die übrigen Geheimnisse, nginx (WebSocket-Streaming, kein Klartext-HTTP), `mastodon.env` 0600 +
 idempotent + nichts auf dem Bildschirm, Registrierung nur zu/antrag/offen, Besitzer-Passwort nur in der Datei, `remove` behält Daten ohne `--daten-loeschen`.
 
+## SQLite-Kopie im Server-Backup (`php tools/db.php export-sqlite`, ersetzt den Spiegel in die alte MySQL)
+
+```bash
+php tools/tests/dbexport_test.php               # SQLite-Quelle (VACUUM INTO)
+php my.php tools/tests/dbexport_test.php        # MySQL/MariaDB-Quelle (fester Stand je Modul, Zeilen kopieren)
+bash tools/tests/backupsqlite_root_test.sh      # ghostnode-backup mit Attrappen (runuser/php): Ablage im Archiv, Rückgabe 3, Hinweis OLD_DB_MIRROR
+```
+
+Geprüft: alle Module mit gleichen Zeilen je Tabelle, unbekannte Tabellen/Spalten, JSON-Dokumente, `integrity_check`, Webseite startet im
+SQLite-Modus direkt aus der Kopie, nie überschreiben (Ordner, Datei, Link), Abbruch mittendrin hinterlässt nichts, schaltet nie um
+(`data/config.php`/Treiber), Kommandozeile mit Rückgabecodes; im Backup: `datenbank-sqlite/webseite` im (verschlüsselten) Archiv, kein
+Passwort auf der Kommandozeile, Fehler → Archiv trotzdem, Code 3 + Cloud-Kopie, kein Spiegel mehr, Meldungen der Aufrufer.
+
 ## Cloud-Kopie der Backups (optional): Root-Script-Block „gn-cloud“, Admin-Karte
 
 Nur Mocks – rclone ist ein Platzhalter-Script, die „Cloud“ ein Wegwerf-Ordner; kein Netz, keine echten Konten:

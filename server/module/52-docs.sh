@@ -547,7 +547,7 @@ docs_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
         run_backup "$DOCS_BACKUP_BIN" || brc=$?
         case $brc in
             0) ok "Backup vor dem CryptPad-Update" ;;
-            3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Update läuft weiter." ;;
+            3) warn "Backup gespeichert – nur die SQLite-Kopie der Webseiten-Datenbank fehlt. Update läuft weiter." ;;
             *) printf '%s\n' "$GN_BACKUP_OUT" | sed 's/^/    /' >&2
                die "Backup fehlgeschlagen (Code $brc, Grund oben) – CryptPad-Update abgebrochen (nichts verändert)." ;;
         esac

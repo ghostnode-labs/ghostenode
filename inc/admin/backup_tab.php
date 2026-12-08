@@ -121,7 +121,7 @@ function bk_health(?array $s, array $web, int $now): array {
         if (!$arch) $it[] = ['bad', 'Noch kein Server-Backup vorhanden.'];
         elseif ($now - $arch[0]['time'] > BK_MAX_AGE) $it[] = ['bad', 'Letztes Server-Backup ist älter als 36 Stunden.'];
         if ($last && !in_array($last['rc'], [0, 3], true)) $it[] = ['bad', 'Letzter Backup-Lauf fehlgeschlagen (Code ' . $last['rc'] . ').'];
-        elseif ($last && $last['rc'] === 3) $it[] = ['warn', 'Backup gespeichert, aber der Spiegel in die alte MySQL fehlte.'];
+        elseif ($last && $last['rc'] === 3) $it[] = ['warn', 'Backup gespeichert, aber die SQLite-Kopie der Webseiten-Datenbank fehlt (Grund im Protokoll des Laufs).'];
         if (($s['backup']['recipients'] ?? null) === false && !($arch && !$arch[0]['enc'])) $it[] = ['bad', 'Kein age-Schlüssel eingetragen – das nächste Backup wird unverschlüsselt. Öffentlichen Schlüssel (age1…) in /etc/ghostnode/backup-recipients.txt eintragen (server/SECURITY.md).'];
         $dk = $s['backup']['disk'] ?? null;
         if (is_array($dk) && is_int($dk['total'] ?? null) && is_int($dk['free'] ?? null) && $dk['total'] > 0
@@ -279,7 +279,7 @@ function bk_overview_card(?array $s, array $web, int $now, bool $limited = false
     $h = '<div class="panel sz-xl bk-ov"><div class="panel-title"><span>// Übersicht</span><span class="bk-health ' . $cls . '" role="status"><span aria-hidden="true">' . $sym . '</span> ' . $txt . '</span></div><div class="bk-kv">';
     if ($s) {
         $arch = bk_archives($s); $last = bk_last_run($s); $a0 = $arch[0] ?? null;
-        $state = !$last ? ['', '–'] : ($last['rc'] === 0 ? ['sv-ok', '✔ ok'] : ($last['rc'] === 3 ? ['sv-warn', '▲ ok, Spiegel fehlte'] : ['sv-bad', '✖ Fehler (Code ' . $last['rc'] . ')']));
+        $state = !$last ? ['', '–'] : ($last['rc'] === 0 ? ['sv-ok', '✔ ok'] : ($last['rc'] === 3 ? ['sv-warn', '▲ ok, SQLite-Kopie fehlte'] : ['sv-bad', '✖ Fehler (Code ' . $last['rc'] . ')']));
         $h .= '<div class="sv-k"><span>Letztes Server-Backup</span><b>' . ($a0 ? bk_when($a0['time']) . ' · ' . e(sv_bytes((float)$a0['size'])) . ($a0['enc'] ? ' · 🔒 verschlüsselt' : ' · ⚠ unverschlüsselt') : 'noch keins') . '</b></div>'
             . '<div class="sv-k"><span>Letzter Lauf</span><b class="' . $state[0] . '">' . ($last ? bk_when($last['time']) . ' · ' : '') . $state[1] . '</b></div>'
             . '<div class="sv-k"><span>Nächster Lauf</span><b>' . bk_when(bk_next_run($now, bk_schedule($s))) . ' (täglich ' . bk_hm(bk_schedule($s)) . ')</b></div>'
@@ -462,7 +462,7 @@ function bk_oauth_hint(): string {
     return '<p class="muted small">Google Drive, OneDrive, Dropbox: Anmeldung im Browser (OAuth) – geht nur im Terminal des Servers: <code>ghostnode cloud einrichten NAME</code> (Anleitung erscheint dort).</p>';
 }
 
-/** ⚙ Plan & Prüfung: Aufbewahrung, Uhrzeit, Prüfung des neuesten Archivs, Verschlüsselung, Spiegel in die alte MySQL */
+/** ⚙ Plan & Prüfung: Aufbewahrung, Uhrzeit, Prüfung des neuesten Archivs, Verschlüsselung, SQLite-Kopie der Webseite */
 function bk_plan_card(array $s, array $pend): string {
     [$can, $why] = bk_can_act();
     $hm = bk_schedule($s); $keep = bk_keep_days($s); $v = bk_verify($s); $arch = bk_archives($s);
@@ -483,8 +483,9 @@ function bk_plan_card(array $s, array $pend): string {
     $h .= '<div class="sv-k"><span>Verschlüsselung (age)</span><b class="' . ($keys || !empty($s['backup']['recipients']) ? 'sv-ok' : 'sv-bad') . '">' . ($keys ? count($keys) . ' öffentliche Schlüssel' : (!empty($s['backup']['recipients']) ? 'eingetragen' : '✖ kein Schlüssel')) . '</b></div>';
     if ($keys) $h .= '<p class="small muted">' . implode(' · ', array_map(fn($k) => '<code>' . e($k) . '</code>', $keys)) . '</p>';
     $h .= '<p class="muted small">Schlüssel ändern nur als root auf dem Server: öffentlichen Schlüssel (age1…) in <code>/etc/ghostnode/backup-recipients.txt</code> eintragen (server/SECURITY.md) – absichtlich nicht über die Webseite, damit niemand mit Webseiten-Zugang die Backups für sich lesbar machen kann.</p>';
-    if (isset($s['backup']['mirror'])) $h .= '<div class="sv-k"><span>Spiegel in alte MySQL</span><b>' . (!empty($s['backup']['mirror']) ? '● an (nach jedem Backup)' : '○ aus') . '</b></div>'
-        . '<p class="muted small">Ändern nur im Terminal (Zugang zur alten Datenbank): <code>ghostnode olddb --neu</code></p>';
+    // 2026-12-08: statt des Spiegels in die alte MySQL (gibt es nicht mehr) enthält jedes Backup eine SQLite-Kopie der Webseite
+    if (!empty($s['backup']['sqlite_copy'])) $h .= '<div class="sv-k"><span>SQLite-Kopie der Webseite</span><b>● in jedem Backup</b></div>'
+        . '<p class="muted small">Im Archiv unter <code>datenbank-sqlite/webseite</code> (verschlüsselt, gleich lange aufbewahrt). Notfall-Start der Webseite daraus: server/ROOTSERVER.md → „SQLite-Kopie im Backup“.</p>';
     return $h . '</div>';
 }
 

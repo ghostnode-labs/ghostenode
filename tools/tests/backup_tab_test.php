@@ -76,7 +76,7 @@ t(bk_health($x, $web, $now)['level'] === 'bad' && str_contains(json_encode(bk_he
 $x = $g2; $x['cron'][0]['rc'] = 1;
 t(bk_health($x, $web, $now)['level'] === 'bad', 'letzter Lauf fehlgeschlagen → rot');
 $x = $g2; $x['cron'][0]['rc'] = 3;
-t(bk_health($x, $web, $now)['level'] === 'warn', 'nur Spiegel in alte MySQL fehlte (rc 3) → gelb');
+t(bk_health($x, $web, $now)['level'] === 'warn' && str_contains(json_encode(bk_health($x, $web, $now)['items'], JSON_UNESCAPED_UNICODE), 'SQLite-Kopie') && !str_contains(json_encode(bk_health($x, $web, $now)['items'], JSON_UNESCAPED_UNICODE), 'alte MySQL'), 'nur die SQLite-Kopie fehlte (rc 3) → gelb, Text nennt die SQLite-Kopie');
 $x = $g2; $x['backup']['archives'][1]['name'] = 'ghostnode-2026-12-05_0317.tar';
 $hj = json_encode(bk_health($x, $web, $now)["items"], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 t(bk_health($x, $web, $now)['level'] === 'bad' && str_contains($hj, 'unverschlüsselt') && str_contains($hj, '/etc/ghostnode/backup-recipients.txt') && str_contains($hj, 'server/SECURITY.md') && str_contains($hj, 'ghostnode backup'),
@@ -238,7 +238,7 @@ $priv = openssl_pkey_new(['private_key_bits' => 3072, 'private_key_type' => OPEN
 $pub = openssl_pkey_get_details($priv)['key'];
 $ext = $good;
 $ext['seal_pub'] = $pub;
-$ext['backup'] += ['schedule' => '5 2 * * *', 'recipient_keys' => ['age1k3yaj2yf…vsau93'], 'mirror' => true, 'disk' => ['total' => 100 * 1073741824, 'free' => 50 * 1073741824],
+$ext['backup'] += ['schedule' => '5 2 * * *', 'recipient_keys' => ['age1k3yaj2yf…vsau93'], 'sqlite_copy' => true, 'disk' => ['total' => 100 * 1073741824, 'free' => 50 * 1073741824],
     'verify' => ['time' => $now - 600, 'rc' => 0, 'file' => 'ghostnode-2026-12-05_0317.tar.age', 'size' => 2 * 1073741824, 'msg' => 'ok: age-Kopf gültig (1 Schlüssel)']];
 $ext['backup']['keep_days'] = 30;
 $ext['cloud']['targets'][2] = $tg(['name' => 'box', 'enabled' => false, 'type' => 'sftp', 'remote' => 'gn-box', 'dir' => 'gn', 'last' => null, 'ok_time' => null, 'count' => null, 'total' => null,
@@ -343,8 +343,8 @@ t(str_contains($ac, 'sz-m') && str_contains($ac, 'value="sftp"') && str_contains
 t(str_contains(bk_cloud_add_card(['cloud' => []] + $good), 'ghostnode update'), 'Hinzufügen: ohne Schlüssel vom Agent → Hinweis statt S3-Formular');
 $writeStatus($ext);
 $pc = bk_plan_card($ext, []);
-t(str_contains($pc, 'sz-m') && str_contains($pc, 'value="30"') && str_contains($pc, 'value="02:05"') && str_contains($pc, 'value="verify"') && str_contains($pc, 'age1k3yaj2yf…vsau93') && str_contains($pc, 'ghostnode olddb --neu') && str_contains($pc, '✔ ok'),
-    'Plan & Prüfung: Formular, Prüfen-Knopf, letzte Prüfung, öffentliche Schlüssel, Spiegel-Hinweis');
+t(str_contains($pc, 'sz-m') && str_contains($pc, 'value="30"') && str_contains($pc, 'value="02:05"') && str_contains($pc, 'value="verify"') && str_contains($pc, 'age1k3yaj2yf…vsau93') && str_contains($pc, 'SQLite-Kopie der Webseite') && str_contains($pc, 'datenbank-sqlite/webseite') && !str_contains($pc, 'alte MySQL') && str_contains($pc, '✔ ok'),
+    'Plan & Prüfung: Formular, Prüfen-Knopf, letzte Prüfung, öffentliche Schlüssel, Hinweis SQLite-Kopie (kein Spiegel mehr)');
 $login($DL); t(!str_contains(bk_plan_card($ext, []), 'name="tage"') && !str_contains(bk_cloud_add_card($ext), 'name="host"'), 'ohne Recht: Plan/Anlegen nur Ansicht'); $login($OWN);
 // Warnungen
 $x = $ext; $x['backup']['recipients'] = false; $x['backup']['recipient_keys'] = [];

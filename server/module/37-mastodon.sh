@@ -1530,7 +1530,7 @@ mstdn_backup_before() {   # mstdn_backup_before ANLASS → 0 Backup ok, 1 fehlge
     local brc=0; run_backup "$MSTDN_BACKUP_BIN" || brc=$?
     case $brc in
         0) ok "Backup vor: $1" ;;
-        3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Weiter: $1." ;;
+        3) warn "Backup gespeichert – nur die SQLite-Kopie der Webseiten-Datenbank fehlt. Weiter: $1." ;;
         *) printf '%s\n' "$GN_BACKUP_OUT" | sed 's/^/    /' >&2
            warn "Backup fehlgeschlagen (Code $brc, Grund oben) – $1 abgebrochen (nichts verändert)."; return 1 ;;
     esac

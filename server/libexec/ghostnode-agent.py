@@ -424,7 +424,7 @@ def backup_info():
     except OSError: rcpt = False
     keep, sched = backup_plan()
     out = {'dir': BACKUP_DIR, 'keep_days': keep, 'schedule': sched, 'recipients': rcpt, 'recipient_keys': backup_recipient_keys(), 'hooks': hooks[:20],
-           'archives': arch[:30], 'count': len(arch), 'total': sum(a['size'] for a in arch), 'mirror': conf().get('OLD_DB_MIRROR') == '1'}
+           'archives': arch[:30], 'count': len(arch), 'total': sum(a['size'] for a in arch), 'sqlite_copy': True}   # jedes Backup enthält datenbank-sqlite/webseite (Spiegel in die alte MySQL entfällt, 2026-12-08)
     try: du = shutil.disk_usage(BACKUP_DIR); out['disk'] = {'total': du.total, 'free': du.free}
     except OSError: pass
     v = backup_verify_info()

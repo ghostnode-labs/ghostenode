@@ -35,10 +35,11 @@ setup_cron() {
     if want web; then gn_libexec_install ghostnode-cron.sh /usr/local/sbin/ghostnode-cron 0755 CONF_DIR="$CONF_DIR" WEB_DIR="$WEB_DIR"; fi   # Platzhalter: CONF_DIR WEB_DIR
     command -v age >/dev/null || install_quiet age || warn "Paket „age“ fehlt – Backups bleiben unverschlüsselt."   # 9.4: Backup-Verschlüsselung
     ensure_backup_recipient
-    # Platzhalter: CONF_DIR WEB_DIR DB_ENGINE DB_NAME OLD_DB_MIRROR OLD_DB_NAME OLD_DB_HOST BACKUP_RECIPIENTS BACKUP_CONF WANT_WEB (1 oder leer) CLOUD_BACKUP_HOOK (mehrzeilig)
+    # Platzhalter: CONF_DIR WEB_DIR DB_ENGINE DB_NAME APP_USER BACKUP_RECIPIENTS BACKUP_CONF WANT_WEB (1 oder leer) CLOUD_BACKUP_HOOK (mehrzeilig)
     gn_libexec_install ghostnode-backup.sh /usr/local/sbin/ghostnode-backup 0700 CONF_DIR="$CONF_DIR" WEB_DIR="$WEB_DIR" DB_ENGINE="$DB_ENGINE" DB_NAME="$DB_NAME" \
-        OLD_DB_MIRROR="${OLD_DB_MIRROR:-0}" OLD_DB_NAME="${OLD_DB_NAME:-}" OLD_DB_HOST="$OLD_DB_HOST" BACKUP_RECIPIENTS="$BACKUP_RECIPIENTS" BACKUP_CONF="$BACKUP_CONF" \
+        APP_USER="$APP_USER" BACKUP_RECIPIENTS="$BACKUP_RECIPIENTS" BACKUP_CONF="$BACKUP_CONF" \
         WANT_WEB="$(want web && echo 1)" CLOUD_BACKUP_HOOK="$(cloud_backup_hook)"
+    old_mirror_notice
     # optionale Cloud-Kopie: Upload-Script immer aktuell halten (tut nichts, solange „ghostnode cloud einrichten“ nicht lief)
     cloud_install_uploader || warn "Cloud-Kopie: Upload-Script ließ sich nicht schreiben ($CLOUD_UPLOADER)."
     cloud_migrate || warn "Cloud-Kopie: alte Einrichtung ließ sich nicht als Ziel „1“ übernehmen – ghostnode cloud ziele"
@@ -78,7 +79,15 @@ setup_cron() {
     [ -s "$BACKUP_RECIPIENTS" ] || warn "Backups sind noch unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen (Anleitung: server/SECURITY.md)."
     ok "Übersicht: $0 crons · Protokoll: /var/log/ghostnode-cron.log"
 }
-run_backup() {   # run_backup → Rückgabe von ghostnode-backup (0 ok, 3 nur Spiegel fehlgeschlagen, 4 unsichere Datei ausgelassen – Aufrufer brechen ab); letzte Zeilen (Geheimnisse maskiert) in GN_BACKUP_OUT
+# Besitzerin 2026-12-08: die alte MySQL gibt es nicht mehr – statt des Spiegels enthält jedes Backup eine SQLite-Kopie der Webseite.
+# Alte Einstellung OLD_DB_MIRROR=1 wird ignoriert; einmal Bescheid geben (Merker), danach still.
+OLD_MIRROR_NOTE=/var/lib/ghostnode/old-db-spiegel-aus
+old_mirror_notice() {
+    [ "${OLD_DB_MIRROR:-0}" = 1 ] && [ ! -e "$OLD_MIRROR_NOTE" ] || return 0
+    warn "Spiegel in die alte MySQL ist aus: die alte MySQL gibt es nicht mehr – stattdessen SQLite-Kopie im Backup (datenbank-sqlite/webseite, verschlüsselt im Archiv). Die Einstellung OLD_DB_MIRROR wird ignoriert."
+    mkdir -p "$(dirname "$OLD_MIRROR_NOTE")" && date '+%d.%m.%Y %H:%M' > "$OLD_MIRROR_NOTE" || true
+}
+run_backup() {   # run_backup → Rückgabe von ghostnode-backup (0 ok, 3 nur die SQLite-Kopie fehlt, 4 unsichere Datei ausgelassen – Aufrufer brechen ab); letzte Zeilen (Geheimnisse maskiert) in GN_BACKUP_OUT
     local out rc=0
     out=$("${1:-/usr/local/sbin/ghostnode-backup}" 2>&1) || rc=$?
     GN_BACKUP_OUT=$(printf '%s\n' "$out" | tail -n 5 | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig")

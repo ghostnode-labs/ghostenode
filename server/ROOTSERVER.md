@@ -25,7 +25,7 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 | `web`, `db`, `ftp`, `mail`, `cron` | nur Rolle `alles`: Webseite, MariaDB, Poster-FTPS, Mailversand, Aufgabenplaner alle 5 min | `https://<domain>` |
 | `social` (optional) | Mastodon über Docker Compose – nur mit `ghostnode mastodon install` bzw. `install --rolle=social` (siehe „Mastodon“) | `https://social.<domain>` |
 
-Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`; ändern: `ghostnode backup einstellen --tage=N --zeit=HH:MM` oder Zentrale → 💾 Backup). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“.
+Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`; ändern: `ghostnode backup einstellen --tage=N --zeit=HH:MM` oder Zentrale → 💾 Backup). Es enthält auch eine SQLite-Kopie der Webseiten-Datenbank (siehe „SQLite-Kopie im Backup“). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“.
 
 ## Vorher: DNS
 
@@ -217,16 +217,40 @@ ghostnode tempo reset           # OPcache von Hand zurücksetzen (PHP-FPM neu la
 
 PHP-FPM-Änderungen (1 + 6) werden mit `php-fpmX.Y -t` geprüft; bei Fehler bleibt der alte Stand, bei einem Reload-Fehler kommt er zurück. Live-OPcache-Werte (Trefferquote, Neustarts) liest `check` nur über den FPM-Socket mit `cgi-fcgi` (`apt install libfcgi-bin`); ohne das zeigt es die gesetzten Werte. `check` testet außerdem HTTP/2 und Brotli live gegen die eigene Domain.
 
-## Alte MySQL übernehmen und als Backup nutzen
+## Alte MySQL einmalig übernehmen
 
 Beim `install` fragt das Script nach einer alten MySQL (z. B. Plesk), also nach Adresse, Port, Datenbank, Benutzer und Passwort. Dann:
 1. Es sichert die alte Datenbank als `/var/backups/ghostnode/alte-mysql-….sql.gz`.
 2. Es spielt sie einmalig in die neue MariaDB ein, mit Sicherung vorher und automatischem Rückweg bei Fehlern.
-3. Auf Wunsch wird die alte MySQL danach zum Backup-Ziel: Jede Nacht um 03:17 wird die neue Datenbank dorthin gespiegelt.
+
+Den früheren Spiegel (jede Nacht die neue Datenbank in die alte MySQL) gibt es nicht mehr (Besitzerin 2026-12-08: die alte MySQL ist abgeschaltet). Stattdessen enthält jedes Backup eine **SQLite-Kopie der Webseite** (siehe „SQLite-Kopie im Backup“). Eine alte Einstellung `OLD_DB_MIRROR=1` wird ignoriert; `ghostnode update` sagt das einmal.
 
 Später geht das mit: `… olddb` (erneut versuchen), `… olddb --force` (neu holen), `… olddb --neu` (Zugang ändern).
 
 In Plesk muss beim Datenbank-Benutzer der Fernzugriff erlaubt sein, entweder von der IP des neuen Servers oder von „beliebig“.
+
+## SQLite-Kopie im Backup
+
+Jedes Backup (täglich und `ghostnode backup`) enthält zusätzlich zum MariaDB-Dump (`datenbank.sql.gz`) die ganze Webseiten-Datenbank als **SQLite-Dateien** unter `datenbank-sqlite/webseite/` – im selben Archiv, also mit age verschlüsselt, genauso lange aufbewahrt (14 Tage bzw. `backup einstellen`) und in der Cloud-Kopie dabei.
+
+- **Wie:** `ghostnode-backup` ruft als Web-Benutzer `php tools/db.php export-sqlite <neuer Ordner>` auf. Das liest den Zugang selbst aus `data/config.php` (kein Passwort auf der Kommandozeile), schaltet **nie** um, überschreibt nie einen vorhandenen Ordner und baut in einem Nachbarordner, der erst nach der Prüfung umbenannt wird. Je Modul eine Datei `db/<modul>_<zufall>.sqlite` mit dem Schema der Webseite (eigene Migrationen) und festem Stand (MariaDB: `START TRANSACTION WITH CONSISTENT SNAPSHOT` je Modul; im SQLite-Modus `VACUUM INTO` statt die lebende Datei zu kopieren), dazu die JSON-Dokumente (`json/`, `archive/`) und `LIESMICH.txt`. Geprüft: `PRAGMA integrity_check` und Zeilen je Tabelle gleich der Quelle; Tabellen/Spalten, die das Schema nicht kennt, kommen ohne Typ mit.
+- **Fehler:** das Backup wird trotzdem gespeichert, Rückgabe **3** = „nur die SQLite-Kopie fehlt“ (Grund in der Ausgabe bzw. `/var/log/ghostnode-cron.log`; Zentrale: gelb). Updates und die Cloud-Kopie laufen weiter.
+- **Nur die Webseite:** andere Datenbanken (Gameserver-Panel/Pelican, Mailcow, Mastodon/PostgreSQL) bleiben bei ihrem eigenen Dump – ein allgemeines Umschreiben fremder Schemata nach SQLite wäre nicht sicher (Typen, Indizes, Fremdschlüssel, eigene Migrationen der Programme).
+
+**Notfall: Webseite aus der SQLite-Kopie starten** (z. B. wenn MariaDB nicht mehr startet und der Dump sich nicht einspielen lässt):
+
+```bash
+# auf dem eigenen Rechner entschlüsseln (siehe unten), dann den Ordner datenbank-sqlite/webseite auf den Server kopieren
+cd /var/www/ghostnode
+mv data/db "data/db.alt-$(date +%Y%m%d-%H%M)"              # alte SQLite-Dateien beiseite (nie löschen)
+cp -a /root/webseite/db data/db                             # db/<modul>_<zufall>.sqlite
+cp -a /root/webseite/json /root/webseite/archive data/ 2>/dev/null || true   # JSON-Dokumente (im SQLite-Modus Dateien)
+chown -R ghostnode: data/db data/json data/archive; chmod 0600 data/db/*.sqlite
+runuser -u ghostnode -- php tools/db.php use sqlite         # nur umschalten, nichts kopieren
+runuser -u ghostnode -- php tools/db.php check               # alles „OK“?
+```
+
+Zurück auf MariaDB, sobald sie wieder läuft: `php tools/db.php use mysql` (Stand von vor dem Ausfall) oder mit den inzwischen geänderten Daten `php tools/db.php to-mysql` (kopiert SQLite → MariaDB und schaltet um).
 
 ## Cloud-Kopie der Backups (optional)
 
@@ -257,7 +281,7 @@ Ohne `NAME` gelten `status`, `test`, `jetzt`, `liste`, `an` und `aus` für **all
 - **Mehrere Ziele:** je Ziel eine Datei `/etc/ghostnode/cloud.d/<name>.conf` (eigener Ordner/Bucket, Anzahl, Bandbreite, Object Lock) und ein eigenes Ergebnis `/var/lib/ghostnode/cloud.d/<name>.status` (letzter Lauf, letzter Erfolg, Anzahl und Gesamtgröße in der Cloud, Art des Google-Clients). Jedes Ziel läuft für sich – fällt eins aus, bekommen die anderen das Backup trotzdem; der Gesamtcode ist der höchste der Ziele. Namen: Buchstaben, Ziffern, `_`, `-` (höchstens 32 Zeichen).
 - **Übernahme (Update auf 9.6):** eine bestehende Einrichtung (`/etc/ghostnode/cloud.conf`) wird beim ersten `ghostnode update` (oder beim ersten Aufruf von `ghostnode cloud`/dem täglichen Upload) automatisch zu Ziel **„1“** – Einstellungen und letztes Ergebnis werden übernommen, die alte Datei bleibt als `cloud.conf.vor-9.6` liegen. Keine Neueinrichtung nötig.
 - **Nur verschlüsselt:** hochgeladen wird ausschließlich `ghostnode-*.tar.age` (age an die öffentlichen Schlüssel in `/etc/ghostnode/backup-recipients.txt`, siehe `server/SECURITY.md`); die Datei muss außerdem mit einem age-Kopf beginnen. Ist das neueste Backup unverschlüsselt (`.tar`), wird **nichts** hochgeladen und `status`/`check` warnen. Der private Schlüssel liegt nie auf dem Server – ein Zugriff auf die Cloud allein reicht also nicht zum Lesen.
-- **Täglich:** `ghostnode-backup` (03:17) ruft nach einem erfolgreichen Backup (Code 0, oder 3 = nur der Spiegel in die alte MySQL fehlte) `/usr/local/sbin/ghostnode-cloud-upload` auf; das lädt in jedes eingeschaltete Ziel: `rclone copyto --immutable` (eine vorhandene Datei gleichen Namens wird nie überschrieben), danach Vergleich der Größe in der Cloud. Ein Fehler der Cloud-Kopie ändert den Code des Backups nicht; er steht im Ergebnis des Ziels und im Admin-Bereich (🖥 Server → Backups, Tabelle je Ziel), `ghostnode check` warnt je Ziel, wenn der letzte Erfolg älter als 2 Tage ist. Die Aktion „Backup“ im Admin-Bereich darf dafür bis zu 2 Stunden laufen.
+- **Täglich:** `ghostnode-backup` (03:17) ruft nach einem erfolgreichen Backup (Code 0, oder 3 = nur die SQLite-Kopie der Webseite fehlte) `/usr/local/sbin/ghostnode-cloud-upload` auf; das lädt in jedes eingeschaltete Ziel: `rclone copyto --immutable` (eine vorhandene Datei gleichen Namens wird nie überschrieben), danach Vergleich der Größe in der Cloud. Ein Fehler der Cloud-Kopie ändert den Code des Backups nicht; er steht im Ergebnis des Ziels und im Admin-Bereich (🖥 Server → Backups, Tabelle je Ziel), `ghostnode check` warnt je Ziel, wenn der letzte Erfolg älter als 2 Tage ist. Die Aktion „Backup“ im Admin-Bereich darf dafür bis zu 2 Stunden laufen.
 - **Aufräumen:** in jedem Ziel bleiben die neuesten `CLOUD_KEEP` (Standard 14) Dateien `ghostnode-*.tar.age` im Zielordner. Andere Dateien im Ordner (und Unterordner) fasst das Script nie an. Zwei Ziele sollten nicht denselben Ordner nutzen (`einrichten` warnt).
 - **S3 Object Lock** (`CLOUD_LOCK_DAYS`, fragt `einrichten` bei `s3`/`b2`): gelöschte oder überschriebene Backups lassen sich dann auch mit gestohlenem Zugang nicht vernichten. Das Script löscht nie ein Backup, das jünger als Sperrtage + 1 ist oder dessen Alter es nicht sicher kennt – solche bleiben über `CLOUD_KEEP` hinaus liegen. Object Lock beim **Anlegen** des Buckets einschalten (Versionierung ist dann an, Standard-Aufbewahrung z. B. „Compliance, 30 Tage“) und dieselbe Zahl als Sperrtage eintragen. Weil Löschen bei Versionierung nur eine Lösch-Markierung setzt, im Bucket eine **Lebenszyklus-Regel** anlegen, die nicht aktuelle Versionen nach Sperrtage + 1 Tagen endgültig entfernt (sonst wächst der Speicher).
 - **Anbieter:** alles, was rclone kann – Google Drive (`drive`), OneDrive (`onedrive`), Dropbox (`dropbox`), S3-kompatibel (`s3`: Hetzner Object Storage, Backblaze B2, Wasabi …), `b2`, Hetzner Storage Box (`sftp`). Für S3/B2 einen Schlüssel nur für den einen Bucket anlegen.
@@ -280,7 +304,7 @@ Entschlüsseln **nur auf dem eigenen Rechner** (dort liegt der private Schlüsse
 
 ```bash
 age -d -i ghostnode-backup.key ghostnode-<datum>.tar.age > ghostnode-<datum>.tar
-tar -xf ghostnode-<datum>.tar   # datenbank.sql.gz, webseite-data.tar.gz, bot-data.tar.gz, mumble.tar.gz, einstellungen.tar.gz …
+tar -xf ghostnode-<datum>.tar   # datenbank.sql.gz, datenbank-sqlite/webseite/, webseite-data.tar.gz, bot-data.tar.gz, mumble.tar.gz, einstellungen.tar.gz …
 ```
 
 Danach die benötigten Teile auf den (neuen) Server kopieren – z. B. mit `… migrate --db=datenbank.sql.gz --files=webseite-data.tar.gz`.

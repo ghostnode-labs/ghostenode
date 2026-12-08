@@ -1652,7 +1652,7 @@ Noch keine Archive	No archives yet	Aucune archive pour l’instant	アーカイ�
 Noch kein Server-Backup vorhanden	No server backup yet	Aucune sauvegarde du serveur pour l’instant	サーバーバックアップはまだありません
 Letztes Server-Backup ist älter als 36 Stunden	Last server backup is older than 36 hours	La dernière sauvegarde du serveur date de plus de 36 heures	最新のサーバーバックアップが36時間以上前です
 Server-Status ist veraltet – läuft der Agent	Server status is stale – is the agent running	L’état du serveur est obsolète – l’agent tourne-t-il	サーバーの状態が古いです – エージェントは動いていますか
-Backup gespeichert, aber der Spiegel in die alte MySQL fehlte	Backup saved, but the mirror to the old MySQL failed	Sauvegarde enregistrée, mais la copie vers l’ancien MySQL a échoué	バックアップは保存されましたが、旧 MySQL へのミラーに失敗しました
+Backup gespeichert, aber die SQLite-Kopie der Webseiten-Datenbank fehlt (Grund im Protokoll des Laufs).	Backup saved, but the SQLite copy of the website database is missing (reason in the run log).	Sauvegarde enregistrée, mais la copie SQLite de la base du site manque (raison dans le journal de l’exécution).	バックアップは保存されましたが、Web サイトのデータベースの SQLite コピーがありません（理由は実行ログを参照）。
 Keine Cloud-Kopie eingerichtet – die Backups liegen nur auf diesem Server	No cloud copy set up – the backups exist only on this server	Aucune copie cloud – les sauvegardes ne sont que sur ce serveur	クラウドコピー未設定 – バックアップはこのサーバーにしかありません
 Alle Cloud-Ziele sind aus – die Backups liegen nur auf diesem Server	All cloud destinations are off – the backups exist only on this server	Toutes les destinations cloud sont désactivées – les sauvegardes ne sont que sur ce serveur	クラウドの保存先はすべてオフ – バックアップはこのサーバーにしかありません
 Server-Backup aktuell, verschlüsselt und in der Cloud	Server backup is current, encrypted and in the cloud	Sauvegarde du serveur à jour, chiffrée et dans le cloud	サーバーバックアップは最新・暗号化済み・クラウドにあります
@@ -1685,7 +1685,9 @@ Plan speichern	Save schedule	Enregistrer la planification	スケジュールを�
 🔍 Neuestes Archiv prüfen	🔍 Check newest archive	🔍 Vérifier la dernière archive	🔍 最新のアーカイブを確認
 Letzte Prüfung	Last check	Dernière vérification	最終確認
 Verschlüsselung (age)	Encryption (age)	Chiffrement (age)	暗号化（age）
-Spiegel in alte MySQL	Mirror to old MySQL	Miroir vers l’ancienne base MySQL	旧MySQLへのミラー
+SQLite-Kopie der Webseite	SQLite copy of the website	Copie SQLite du site	Web サイトの SQLite コピー
+● in jedem Backup	● in every backup	● dans chaque sauvegarde	● すべてのバックアップに含まれる
+▲ ok, SQLite-Kopie fehlte	▲ ok, SQLite copy missing	▲ ok, copie SQLite manquante	▲ OK（SQLite コピーなし）
 Ziel entfernen	Remove destination	Supprimer la destination	保存先を削除
 Name zum Bestätigen	Name to confirm	Nom pour confirmer	確認のための名前
 Alle Zugänge löschen	Delete all credentials	Supprimer tous les accès	すべての認証情報を削除

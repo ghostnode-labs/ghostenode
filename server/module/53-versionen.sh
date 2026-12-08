@@ -417,7 +417,7 @@ ver_update_one() {   # TOOL JA(0/1) ALLE(0/1) → 0 ok/aktuell/abgebrochen, 1 Fe
         local brc=0; run_backup "$VER_BACKUP_BIN" || brc=$?
         case $brc in
             0) ok "Backup vor dem Update" ;;
-            3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Update läuft weiter." ;;
+            3) warn "Backup gespeichert – nur die SQLite-Kopie der Webseiten-Datenbank fehlt. Update läuft weiter." ;;
             *) printf '%s\n' "${GN_BACKUP_OUT:-}" | sed 's/^/    /' >&2; fail "Backup fehlgeschlagen (Code $brc) – Update abgebrochen, nichts geändert."; return 1 ;;
         esac
         VER_BACKUP_DONE=1

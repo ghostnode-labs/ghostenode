@@ -718,8 +718,7 @@ case "$CMD" in
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         if [ -z "${OLD_DB_HOST:-}" ] || [[ " ${ARGS[*]} " == *" --neu "* ]]; then
             YES=0; OLD_DB_HOST=""; ask OLD_DB_HOST "Adresse der alten MySQL" ""; ask OLD_DB_PORT "Port" "3306"; ask OLD_DB_NAME "Datenbank" ""; ask OLD_DB_USER "Benutzer" ""
-            OLD_DB_PASS=""; ask OLD_DB_PASS "Passwort" "" s; ask OLD_DB_MIRROR "Danach als Backup-Ziel nutzen? j/n" "j"
-            case "$OLD_DB_MIRROR" in j|J|ja|y|yes|1) OLD_DB_MIRROR=1 ;; *) OLD_DB_MIRROR=0 ;; esac
+            OLD_DB_PASS=""; ask OLD_DB_PASS "Passwort" "" s
             save_kv "$CONF" "${CONF_VARS[@]}"; save_kv "$SECRETS" "${SECRET_VARS[@]}"; chmod 600 "$SECRETS"
         fi
         [[ " ${ARGS[*]} " == *" --force "* ]] && rm -f /var/lib/ghostnode/old-db-imported
@@ -731,7 +730,7 @@ case "$CMD" in
             esac
             [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
             case $brc in 0) ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
-                3) warn "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)) – nur der Spiegel in die alte MySQL ist fehlgeschlagen." ;;
+                3) warn "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)) – nur die SQLite-Kopie der Webseiten-Datenbank fehlt (Grund oben)." ;;
                 4) die "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)), aber unvollständig – unsichere Datei(en) ausgelassen (Grund oben). Rechte korrigieren, dann erneut: ghostnode backup" ;;
                 *) die "Backup fehlgeschlagen (Code $brc) – Grund steht oben." ;; esac ;;
     scriptload) self_update scriptload; scripts_sync ;;

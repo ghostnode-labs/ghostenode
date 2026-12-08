@@ -183,7 +183,7 @@ rm -f "${R:?}/ghostnode-2026-12-02_0317.tar.age"; cloud_upload >/dev/null 2>&1
 # ---- täglich: nur wenn eingeschaltet, nur nach Code 0/3
 : > "$MOCK_LOG"; cloud_auto 1 >/dev/null 2>&1; cloud_auto "" >/dev/null 2>&1; is "$(wc -l < "$MOCK_LOG")" "0" "cloud_auto nach fehlgeschlagenem Backup (Code 1/leer) → kein rclone-Aufruf"
 mkbk ghostnode-2026-12-02_0400.tar.age "" "2026-12-02 04:00"
-: > "$MOCK_LOG"; cloud_auto 3 >/dev/null 2>&1; is "$(calls copyto)" "1" "cloud_auto 3 (nur Spiegel fehlte) → Upload"
+: > "$MOCK_LOG"; cloud_auto 3 >/dev/null 2>&1; is "$(calls copyto)" "1" "cloud_auto 3 (nur die SQLite-Kopie fehlte) → Upload"
 CLOUD_ENABLED=0; cloud_save; : > "$MOCK_LOG"; out=$(cloud_auto 0 2>&1); is "$(wc -l < "$MOCK_LOG")/$out" "0/" "ausgeschaltet → still, kein rclone-Aufruf"
 rc=0; cloud_upload >/dev/null 2>&1 || rc=$?; is "$rc" "4" "„jetzt“ bei ausgeschalteter Kopie → Hinweis, Code 4"
 CLOUD_ENABLED=1; cloud_save
@@ -206,7 +206,7 @@ HOOK_LOG=$T/hook.log; printf '#!/bin/sh\necho "$@" >> %s\nexit 1\n' "$HOOK_LOG" 
 mkbs() { { echo '#!/bin/bash'; echo 'set -euo pipefail'; echo "$1"; echo "$2"; CLOUD_UPLOADER=$T/sbin/up-mock cloud_backup_hook; } > "$T/bs.sh"; : > "$HOOK_LOG"; bash "$T/bs.sh" 2>/dev/null; echo "$?:$(cat "$HOOK_LOG")"; }
 is "$(mkbs 'false' '')" "1:" "Backup bricht ab → Cloud-Kopie läuft nicht"
 is "$(mkbs 'true' '')" "0:--auto 0" "Backup ok → Cloud-Kopie mit Code 0; ihr Fehler ändert den Code nicht"
-is "$(mkbs 'true' 'SPIEGEL_FEHLER=3')" "3:--auto 3" "nur Spiegel fehlte → Cloud-Kopie mit Code 3, Backup-Code bleibt 3"
+is "$(mkbs 'true' 'SPIEGEL_FEHLER=3')" "3:--auto 3" "nur die SQLite-Kopie fehlte → Cloud-Kopie mit Code 3, Backup-Code bleibt 3"
 is "$(mkbs 'true' 'SPIEGEL_FEHLER=4')" "4:--auto 4" "S2: unsichere Datei ausgelassen → Cloud-Kopie mit Code 4, Backup-Code bleibt 4"
 
 # ---- einrichten nur im Terminal; status/liste ohne Geheimnisse
@@ -629,7 +629,7 @@ J=$(sed -n 's/^BKI //p' "$T/agent_new.log")
 python3 -c '
 import json,sys; b=json.loads(sys.argv[1])
 assert b["keep_days"]==30 and b["schedule"]=="5 2 * * *" and b["verify"]["rc"]==0 and b["verify"]["file"]=="ghostnode-2026-12-04_0317.tar.age"
-assert b["recipient_keys"]==["age1k3yaj2yf…vsau93"] and b["disk"]["total"]>0 and b["mirror"] is False' "$J" 2>"$T/bkierr"; t $(( $? == 0 )) "Agent: Plan aus backup.conf, letzte Prüfung, Empfänger (öffentlich, gekürzt), freier Platz $(head -c 300 "$T/bkierr")"
+assert b["recipient_keys"]==["age1k3yaj2yf…vsau93"] and b["disk"]["total"]>0 and b["sqlite_copy"] is True and "mirror" not in b' "$J" 2>"$T/bkierr"; t $(( $? == 0 )) "Agent: Plan aus backup.conf, letzte Prüfung, Empfänger (öffentlich, gekürzt), freier Platz, SQLite-Kopie statt Spiegel $(head -c 300 "$T/bkierr")"
 ! grep -q 'AGE-SECRET-KEY' <<<"$J"; t $(( $? == 0 )) "Agent: ein privater age-Schlüssel in der Empfängerliste wird nie gemeldet"
 grep -q "^PUB True 0o600 True$" "$T/agent_new.log"; t $(( $? == 0 )) "Umschlag: Schlüssel 0600 erzeugt, nur öffentlicher Teil gemeldet"
 grep -q "^OPEN True$" "$T/agent_new.log" && grep -q "^BAD \[True, True, True, True, True, True, True, True\]$" "$T/agent_new.log" && grep -q "^PERM True$" "$T/agent_new.log"; t $(( $? == 0 )) "Umschlag: nur für diesen Auftrag/dieses Ziel, frisch, gültige Zeichen; falsche Rechte → nichts $(grep -E '^(OPEN|BAD|PERM)' "$T/agent_new.log" | tr '\n' ' ')"

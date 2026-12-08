@@ -3,7 +3,7 @@
 # Pterodactyl-Server (Eggs) sichert das Panel selbst (Server → Backups).
 set -euo pipefail
 umask 077
-# S2: Dateien, die dieses Programm als root lädt (backup.d-Hooks) oder als Einstellung nimmt (old-db.cnf, age-Empfänger, backup.conf), nur
+# S2: Dateien, die dieses Programm als root lädt (backup.d-Hooks) oder als Einstellung nimmt (age-Empfänger, backup.conf), nur
 # verwenden, wenn sie, ihr Ordner, das Link-Ziel und dessen Ordner root gehören und weder Gruppe noch Andere sie ändern können – gleiche
 # Regel wie conf_source_ok in ghostnode-root.sh (dieses Programm ist eigenständig installiert und lädt den Einstieg nicht). Sonst: laut
 # melden, nur diese Datei auslassen – das Backup selbst läuft weiter (Rückgabe 4 = gespeichert, aber unvollständig; nie ganz ausfallen).
@@ -27,11 +27,18 @@ D=/var/backups/ghostnode; T=$(date +%Y-%m-%d_%H%M); W=$(mktemp -d)
 mkdir -p "$D"
 if [ "@WANT_WEB@" = 1 ]; then
     if [ "@DB_ENGINE@" = mariadb ]; then mysqldump --single-transaction --routines "@DB_NAME@" | gzip > "$W/datenbank.sql.gz"; fi
-    # alte MySQL (z. B. Plesk) als zweites Backup-Ziel: Tabellen dort werden mit dem heutigen Stand überschrieben
-    # neue Sortierregeln (MariaDB 11: utf8mb4_uca1400_*, MySQL 8: utf8mb4_0900_*) kennt die alte MySQL nicht → utf8mb4_unicode_ci
-    if [ "@OLD_DB_MIRROR@" = 1 ] && [ -r @CONF_DIR@/old-db.cnf ] && gn_vertraut "@CONF_DIR@/old-db.cnf" "Zugang alte MySQL – Spiegel übersprungen"; then
-        gunzip -c "$W/datenbank.sql.gz" | sed -e '/^\/\*M!999999/d' -e 's/utf8mb4_uca1400_[a-z_]*/utf8mb4_unicode_ci/g' -e 's/utf8mb4_0900_[a-z_]*/utf8mb4_unicode_ci/g' | mysql --defaults-extra-file=@CONF_DIR@/old-db.cnf --connect-timeout=20 "@OLD_DB_NAME@"             && echo "Spiegel in alte MySQL (@OLD_DB_HOST@): ok" || { echo "Spiegel in alte MySQL (@OLD_DB_HOST@) fehlgeschlagen" >&2; SPIEGEL_FEHLER=3; }
-    fi
+    # SQLite-Kopie der Webseiten-Datenbank (Besitzerin 2026-12-08, ersetzt den Spiegel in die alte MySQL, die es nicht mehr gibt):
+    # „php tools/db.php export-sqlite“ als Web-Benutzer – liest den Zugang selbst aus data/config.php (kein Passwort auf der Kommandozeile),
+    # schaltet nie um, prüft integrity_check + Zeilen je Tabelle. SQLite-Modus: VACUUM INTO (nie die lebende Datei). Landet unter
+    # datenbank-sqlite/webseite im (verschlüsselten) Archiv und wird mit ihm aufbewahrt. Fehler: Backup läuft weiter, Rückgabe 3.
+    # Notfall-Start der Webseite aus dieser Kopie: server/ROOTSERVER.md (Backups).
+    S=$(mktemp -d); GN_SQ_LOG=$W/.sqlite.log; GN_SQ=1   # S: Arbeitsordner für den Web-Benutzer (W bleibt root-only)
+    if ! grep -q "'export-sqlite'" "@WEB_DIR@/tools/db.php" 2>/dev/null; then echo "Webseite zu alt (tools/db.php ohne export-sqlite) – ghostnode update" > "$GN_SQ_LOG"
+    elif chown "@APP_USER@" "$S" && ( cd / && runuser -u "@APP_USER@" -- php "@WEB_DIR@/tools/db.php" export-sqlite "$S/webseite" ) > "$GN_SQ_LOG" 2>&1 \
+         && [ -d "$S/webseite/db" ] && [ ! -L "$S/webseite" ] && mkdir "$W/datenbank-sqlite" && mv "$S/webseite" "$W/datenbank-sqlite/webseite"; then GN_SQ=0; fi
+    if [ "$GN_SQ" = 0 ]; then echo "SQLite-Kopie der Webseite: ok ($(tail -n 1 "$GN_SQ_LOG" | cut -c1-200))"
+    else echo "SQLite-Kopie der Webseiten-Datenbank fehlgeschlagen: $(tail -n 3 "$GN_SQ_LOG" 2>/dev/null | tr '\n' ' ' | cut -c1-400)" >&2; SPIEGEL_FEHLER=3; fi
+    rm -rf "$S" "$GN_SQ_LOG"
     tar -czf "$W/webseite-data.tar.gz" -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads )
 fi
 [ -d /var/lib/mumble-server ] && tar -czf "$W/mumble.tar.gz" -C /var/lib mumble-server
@@ -53,7 +60,7 @@ K=; if [ ! -e "@BACKUP_CONF@" ] || gn_vertraut "@BACKUP_CONF@" "Aufbewahrung –
 [[ "$K" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$K" -ge 3 ] && [ "$K" -le 365 ] || K=14
 find "$D" \( -name 'ghostnode-*.tar' -o -name 'ghostnode-*.tar.age' \) -mtime +$K -delete
 # alte Klartext-Backups (vor der Verschlüsselung) laufen nach 14 Tagen ab – sofort löschen von Hand: find /var/backups/ghostnode -name 'ghostnode-*.tar' -delete
-# 3 = Backup gespeichert, nur der Spiegel in die alte MySQL fehlte (Aufrufer dürfen weitermachen)
+# 3 = Backup gespeichert, nur die SQLite-Kopie der Webseiten-Datenbank fehlt (Aufrufer dürfen weitermachen)
 # 4 = Backup gespeichert, aber unvollständig: eine unsichere Datei wurde ausgelassen (S2) – Aufrufer vor Änderungen brechen ab, Cloud-Kopie läuft
 if [ -n "$GN_UNSICHER" ]; then echo "WARNUNG: Backup gespeichert, aber unvollständig – unsichere Datei(en) ausgelassen: $GN_UNSICHER" >&2; SPIEGEL_FEHLER=4; fi
 @CLOUD_BACKUP_HOOK@

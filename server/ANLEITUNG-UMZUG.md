@@ -7,7 +7,7 @@ Ein Befehl holt alles von GitHub:
 - den Discord-Bot (`node_discord`)
 - die HypeRate-Weiterleitung (aus `vrc_nexus`)
 
-Danach richtet er alles ein. Aus Plesk wird **nur die alte MySQL-Datenbank** übernommen, direkt über das Netz. Die alte MySQL dient danach als Backup.
+Danach richtet er alles ein. Aus Plesk wird **nur die alte MySQL-Datenbank** übernommen, direkt über das Netz (einmalig; einen Spiegel in die alte MySQL gibt es nicht mehr – jedes Backup enthält stattdessen eine SQLite-Kopie der Webseite).
 
 ---
 
@@ -44,7 +44,6 @@ curl -fsSL https://raw.githubusercontent.com/ghostnode-labs/ghostenode/main/serv
 | **Alte MySQL – Adresse** | der Datenbankserver aus Schritt 1 |
 | … Port | **Enter** (`3306`) |
 | … Name / Benutzer | aus Schritt 1 |
-| Alte MySQL danach als Backup nutzen? | **Enter** (`j`) |
 | Automatische Updates | **Enter** (`1`) |
 | Adressen hr / discord / turn / voice, Zeitzone | jeweils **Enter** |
 | HypeRate-Key, Bot-Token, Application-ID | eintragen (oder Enter = später mit `… secrets`) |
@@ -81,7 +80,7 @@ bash /root/ghostenode/server/ghostnode-root.sh check
 ## 5. Plesk aufräumen
 
 - Node.js-Apps für `discord.` und `hr.` in Plesk **deaktivieren**. Sonst laufen zwei Bots mit demselben Token.
-- Die alte Datenbank **nicht löschen**: Sie ist jetzt dein Backup-Ziel und wird jede Nacht um 03:17 aktualisiert.
+- Die alte Datenbank wird nach der Übernahme nicht mehr gebraucht (kein nächtlicher Spiegel mehr). Gesichert wird über das tägliche Backup (03:17) – mit MariaDB-Dump und SQLite-Kopie der Webseite.
 
 ---
 

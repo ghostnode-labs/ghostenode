@@ -900,7 +900,7 @@ mcow_install() {   # einrichten oder (wenn schon da) auf die feste Version bring
         local brc=0; run_backup "$MCOW_BACKUP_BIN" || brc=$?
         case $brc in
             0) ok "Backup vor dem Mailcow-Update" ;;
-            3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Mailcow-Update läuft weiter." ;;
+            3) warn "Backup gespeichert – nur die SQLite-Kopie der Webseiten-Datenbank fehlt. Mailcow-Update läuft weiter." ;;
             *) printf '%s\n' "${GN_BACKUP_OUT:-}" | sed 's/^/    /' >&2
                die "Backup fehlgeschlagen (Code $brc, Grund oben) – Mailcow-Update abgebrochen (nichts verändert)." ;;
         esac

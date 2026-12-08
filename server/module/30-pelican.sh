@@ -751,7 +751,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
             local brc=0; run_backup || brc=$?
             case $brc in
                 0) ok "Backup vor dem Panel-Update" ;;
-                3) warn "Backup gespeichert – nur der Spiegel in die alte MySQL ist fehlgeschlagen. Panel-Update läuft weiter." ;;
+                3) warn "Backup gespeichert – nur die SQLite-Kopie der Webseiten-Datenbank fehlt. Panel-Update läuft weiter." ;;
                 *) printf '%s\n' "$GN_BACKUP_OUT" | sed 's/^/    /' >&2
                    die "Backup fehlgeschlagen (Code $brc, Grund oben; ganze Ausgabe: ghostnode backup) – Panel-Update abgebrochen (nichts verändert)." ;;
             esac

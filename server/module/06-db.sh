@@ -74,7 +74,7 @@ EOF
     ok "MariaDB: Datenbank „$DB_NAME“, Benutzer „$DB_USER“ (nur lokal)"
 }
 
-# ---------------------------------------------------------------- alte MySQL: einmal übernehmen, danach als Backup-Ziel
+# ---------------------------------------------------------------- alte MySQL: einmal übernehmen (kein Spiegel mehr – Backups enthalten eine SQLite-Kopie)
 old_db_cnf() {   # Zugang zur alten MySQL (nur root lesbar)
     umask 077
     printf '[client]\nhost=%s\nport=%s\nuser=%s\npassword="%s"\ndefault-character-set=utf8mb4\n' "$OLD_DB_HOST" "${OLD_DB_PORT:-3306}" "$OLD_DB_USER" "${OLD_DB_PASS//\"/\\\"}" > "$CONF_DIR/old-db.cnf"
@@ -98,6 +98,6 @@ setup_olddb() {
             || { warn "Übernahme der alten MySQL fehlgeschlagen – vorheriger Stand ist wiederhergestellt. Erneut: $0 olddb"; return 0; }
         warn "Ohne die Schlüsseldateien aus Plesk (data/keys) lassen sich verschlüsselt gespeicherte Werte nicht lesen: im Admin „Mit Discord anmelden“ (Client-Secret) neu eintragen und das VRChat-Dienstkonto neu verbinden."
     fi
-    [ "${OLD_DB_MIRROR:-0}" = 1 ] && ok "Alte MySQL ist ab jetzt Backup-Ziel: jede Nacht (03:17) wird die neue Datenbank dorthin gespiegelt" || ok "Alte MySQL bleibt unverändert (kein Spiegeln)"
+    ok "Alte MySQL bleibt unverändert (kein Spiegel – jedes Backup enthält stattdessen eine SQLite-Kopie der Webseite)"
 }
 # <<< gn-db
