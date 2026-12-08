@@ -143,6 +143,8 @@ function oidc_id_token(array $app, array $u, array $o, ?int $now = null): string
 function oidc_user_allowed(array $app, ?array $u): bool {
     // 9.6: gesperrte/gebannte Konten bekommen nie eine Anmeldung bei Diensten – auch Apps ohne eigenes Recht
     if ($u && ((isset($u['active']) && !(int)$u['active']) || oidc_user_banned((int)($u['id'] ?? 0)))) return false;
+    // abgelaufene Konten (users.expires_at) bekommen weder Code noch Token – gilt für alle Dienst-Apps (authorize UND token-Austausch)
+    if ($u && function_exists('user_expired') && user_expired($u)) return false;
     $perm = (string)($app['req_perm'] ?? '');
     if ($perm === '') return true;
     if (!$u) return false;

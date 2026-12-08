@@ -85,6 +85,11 @@ t(count(array_filter($subs, fn($s) => !preg_match('/^[0-9]{1,12}$/', $s))) === 0
 $UEXP = auth_create('nce' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $RC, 'Abgelaufen');
 $db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 3600), $UEXP]);
 t(!in_array((string)$UEXP, oidc_nextcloud_allowed_subs(), true), 'Abgleich-Liste: abgelaufenes Konto fehlt');
+$uexp = user_load($UEXP);
+t(!oidc_user_allowed($app, $uexp) && !oidc_user_allowed(['req_perm' => ''], $uexp) && !oidc_user_allowed(oa_app_by_client($docs['client_id']), $uexp),
+    'abgelaufenes Konto: keine Anmeldung bei Nextcloud und keiner anderen Dienst-App (gilt auch beim Token-Austausch)');
+$inc = (string)file_get_contents(__DIR__ . '/../../inc/modules/oauth.php');
+t(str_contains($inc, "if (!oidc_user_allowed(\$app, \$u)) throw new OaError('access_denied'"), 'Token-Austausch prüft oidc_user_allowed (damit auch Ablauf, Bann, Recht)');
 $db->prepare("DELETE FROM role_permissions WHERE role_id = ? AND permission = 'cloud.access'")->execute([$RC]);
 t(!in_array((string)$UC, oidc_nextcloud_allowed_subs(), true), 'Abgleich-Liste: Recht entzogen → Konto fehlt (wird in Nextcloud deaktiviert)');
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$RC, 'cloud.access']);
