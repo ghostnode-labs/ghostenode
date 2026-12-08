@@ -29,6 +29,9 @@
  * nie während Not-Aus, und während der Wartung nur „Wartung aus“. Server-Aufträge gehen mit „via: claude“ an den Agent, der dafür IMMER die
  * Geräte-Signatur prüft (gn-claude-agent). „Wartung an/aus“ (FG_MAINT_ACTION) setzt die Webseite selbst nach der Signaturprüfung hier.
  *
+ * ⬆️ Update-Freigabe per Passkey (Besitzerin, 2026-12-08; inc/modules/updfreigabe.php): Anfragen „update_commit“ liegen in derselben Tabelle,
+ * werden aber NIE auf einem Gerät entschieden (fg_decide lehnt ab, fg_open zeigt sie der App nicht) – nur mit dem Passkey der Besitzerin in der Zentrale.
+ *
  * Fingerabdruck eines Geräts = SHA-256 des öffentlichen Schlüssels (SPKI, DER) als Hex – gleich in Webseite (adm_key_fp), App und
  * Root-Script; angezeigt in Vierergruppen.
  */
@@ -54,6 +57,7 @@ const FG_LABELS = [
     'speicher_test' => 'Zusatzspeicher testen', 'speicher_bereich' => 'Zusatzspeicher: Bereich auslagern/zurückholen',
     'site_maintenance' => '🛠 Wartungsmodus der Webseite an/aus', 'mstdn_quelle' => 'Mastodon-Quelle umschalten (offiziell/GhostNode-Fork)',
     'tempo_status' => 'Speedboost-Stand ansehen', 'mstdn_status' => 'Mastodon-Zustand ansehen',
+    'update_commit' => '⬆️ Update freigeben (bestimmter Commit, nur Passkey der Besitzerin)',
 ];
 
 function fg_now(): int { return (int)($GLOBALS['__adm_now'] ?? time()); }
@@ -208,7 +212,7 @@ function fg_out(array $r): array {
 /** offene Anfragen (älteste zuerst) */
 function fg_open(): array {
     fg_schema(); fg_expire();
-    $st = site_db()->prepare("SELECT * FROM admin_approvals WHERE status = 'offen' AND expires >= ? ORDER BY id ASC LIMIT 50"); $st->execute([fg_now()]);
+    $st = site_db()->prepare("SELECT * FROM admin_approvals WHERE status = 'offen' AND expires >= ? AND action <> 'update_commit' ORDER BY id ASC LIMIT 50"); $st->execute([fg_now()]);   // ⬆️ Update-Freigaben nur per Passkey (Zentrale)
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 function fg_open_count(): int { try { return count(fg_open()); } catch (Throwable $e) { return 0; } }
@@ -233,6 +237,10 @@ function fg_decide(array $u, array $dev, string $rid, bool $approve, string $sig
     if ($r['status'] !== 'offen') throw new AdmError(409, 'Diese Anfrage ist schon ' . (FG_STATES[$r['status']] ?? $r['status']) . '.');
     $now = fg_now();
     if ((int)$r['expires'] < $now) throw new AdmError(409, 'Diese Anfrage ist abgelaufen.');
+    if ((string)$r['action'] === 'update_commit') {   // ⬆️ nie auf einem Gerät – nur mit dem Passkey der Besitzerin in der Zentrale
+        fg_log('Update-Freigabe: Entscheidung auf einem Gerät abgelehnt (nur Passkey)', $r, $u, adm_device_label($dev), 'abgelehnt');
+        throw new AdmError(403, 'Update-Freigaben gehen nur mit dem Passkey der Besitzerin in der Admin-Zentrale.');
+    }
     $db = site_db();
     $who = (string)$u['username'] . ' (' . adm_device_label($dev) . ')';
     $age = (string)$r['action'] === FG_AGE_ACTION;

@@ -10,6 +10,9 @@
  *   php tools/admin-devices.php freigabe-schluessel FINGERABDRUCK   → {"pubkey":"<SPKI Base64>","fp":"…","device":"gnd_…","name":"…","kind":"phone",
  *        "owner":"…","superuser":true,"state":"aktiv","approve":true} – nur der öffentliche Teil; root prüft selbst, dass der SHA-256 zum Fingerabdruck passt
  *   php tools/admin-devices.php freigabe-liste   → {"devices":[{fp, name, kind, owner, superuser, state, approve}]} (Geräte mit Schlüssel)
+ *   php tools/admin-devices.php passkey-schluessel FINGERABDRUCK   → ⬆️ {"pubkey":"<SPKI Base64>","fp":"…","alg":-7,"cred":"<base64url>","name":"…","kind":"…",
+ *        "owner":"…","is_owner":true,"rp":"…"} – nur Passkeys der BESITZERIN (ghostnode freigabe passkey add); root prüft Fingerabdruck, Typ und rpId selbst
+ *   php tools/admin-devices.php passkey-liste   → {"passkeys":[{fp, name, kind, alg}], "owner":"…", "rp":"…"} (Passkeys der Besitzerin)
  * Fehler: {"error":"…"} auf STDOUT und Rückgabewert 1 (Aufruf falsch: 2). Gibt nie Schlüssel aus – die Webseite hat keine privaten Schlüssel.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -67,8 +70,25 @@ try {
                     'superuser' => adm_is_superuser($u), 'state' => adm_device_state($d), 'approve' => in_array('approve', adm_scopes_parse((string)$d['scopes']), true)];
             }
             $out(['devices' => $list]);
+        case 'passkey-schluessel': case 'passkey-liste':   // ⬆️ Update-Freigabe per Passkey: nur Passkeys der Besitzerin, nur der öffentliche Teil
+            require_once __DIR__ . '/../inc/modules/updfreigabe.php';
+            $own = adm_owner_id();
+            $ou = $own > 0 ? user_load($own) : null;
+            if (!$ou) $out(['error' => 'Keine Besitzerin eingetragen.'], 1);
+            $rows = [];
+            foreach (webauthn_list($own) as $c) { $f = uf_fp((string)$c['public_key']); if ($f !== '') $rows[$f] = $c; }
+            if ($cmd === 'passkey-liste') $out(['owner' => (string)$ou['username'], 'rp' => uf_rp_id_config(),
+                'passkeys' => array_values(array_map(fn($f, $c) => ['fp' => $f, 'name' => (string)$c['name'], 'kind' => webauthn_kind($c), 'alg' => (int)$c['alg'], 'flagged' => !empty($c['flagged'])], array_keys($rows), $rows))]);
+            $fp = strtolower((string)preg_replace('/[\s:]+/', '', (string)($pos[1] ?? '')));
+            if (!preg_match('/^[0-9a-f]{64}$/', $fp)) $out(['error' => 'Fingerabdruck: 64 Hex-Zeichen (SHA-256, wie in der Zentrale angezeigt).'], 2);
+            $c = $rows[$fp] ?? null;
+            if (!$c) $out(['error' => 'Kein Passkey der Besitzerin mit diesem Fingerabdruck.'], 1);
+            if (!empty($c['flagged'])) $out(['error' => 'Dieser Passkey ist wegen eines auffälligen Zählers markiert – bitte einen anderen nehmen.'], 1);
+            $der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', (string)$c['public_key']), true);
+            $out(['pubkey' => base64_encode((string)$der), 'fp' => $fp, 'alg' => (int)$c['alg'], 'cred' => (string)$c['cred_id'], 'name' => (string)$c['name'], 'kind' => webauthn_kind($c),
+                  'owner' => (string)$ou['username'], 'is_owner' => true, 'rp' => uf_rp_id_config()]);
     }
 } catch (AdmError $e) { $out(['error' => $e->getMessage()], 1); }
 catch (Throwable $e) { fwrite(STDERR, 'Fehler: ' . $e->getMessage() . "\n"); $out(['error' => 'Fehler auf der Webseite.'], 1); }
-fwrite(STDERR, "Aufruf: php tools/admin-devices.php neu KONTO [--art=handy|uhr] [--name=…] [--tage=N] [--rechte=…] | liste [KONTO] | sperren GERÄT [GRUND] | freigabe-schluessel FP | freigabe-liste\n");
+fwrite(STDERR, "Aufruf: php tools/admin-devices.php neu KONTO [--art=handy|uhr] [--name=…] [--tage=N] [--rechte=…] | liste [KONTO] | sperren GERÄT [GRUND] | freigabe-schluessel FP | freigabe-liste | passkey-schluessel FP | passkey-liste\n");
 exit(2);
