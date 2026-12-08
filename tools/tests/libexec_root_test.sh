@@ -185,22 +185,21 @@ def seg(a, b):   # Text in L von a (einschließlich) bis b (ausschließlich)
     return L[i:j] if i >= 0 and j > i else ''
 u1 = seg('# >>> gn-update-agent', 'def job_allowed(act, arg, by, otp, appr, rid):\n')
 if u1 and s.count(a5) == 1: s = s.replace(a5, u1 + a5)
-u2 = seg("    if act == 'update_commit':   #", a6)
-if u2 and s.count(a6) == 1: s = s.replace(a6, u2 + a6)
-u3 = seg("        if act == 'update_commit': ok, why, fgnote = upd_job_allowed", "        elif via is not None:")
-a12 = "        if via is not None: ok, why, fgnote = (False, 'Root-Script: ' + rs_why, '') if not rs_ok else"
-if u3 and s.count(a12) == 1: s = s.replace(a12, u3 + "        elif via is not None: ok, why, fgnote = (False, 'Root-Script: ' + rs_why, '') if not rs_ok else")
-a13 = "        log('ausgeführt %s von %s' % (act, by))\n"
-u4 = seg("        pins = []\n", a13)
+a12 = "        by = re.sub(r'[^\\w .@-]', '?', by)\n"
+u3 = seg("        if act == 'update_commit': upd_offer(", "        special = dns_action(")
+if u3 and s.count(a12) == 1: s = s.replace(a12, a12 + u3)
+a13 = "    for f in glob.glob(RES + '/*.json'):\n"
+u4 = seg("    try: upd_answers(gid)", a13)
 if u4 and s.count(a13) == 1: s = s.replace(a13, u4 + a13)
-a14 = "        finally: os.environ.pop('GN_LOCK_WAIT', None)   # Hintergrund-Läufe (Ticks) sollen bei Sperre weiter still überspringen\n"
-u5 = seg("        finally: os.environ.pop('GN_LOCK_WAIT', None); upd_pins_clear(pins)", "        inp = None\n        log('fertig")
-if u5 and s.count(a14) == 1: s = s.replace(a14, u5)
 a15 = "    try:   # 🔄 Updates (Block „gn-versionen“)"
 u6 = seg("    try: out['update_info'] = upd_info()", a15)
 if u6 and s.count(a15) == 1: s = s.replace(a15, u6 + a15)
+a16 = "    if len(sys.argv) == 3 and sys.argv[1] == '--ssh-password': sys.exit(ssh_password(sys.argv[2]))\n"
+u8 = seg("    if len(sys.argv) >= 2 and sys.argv[1].startswith('--upk-reg-')", "    try: status()\n")
+if u8 and s.count(a16) == 1: s = s.replace(a16, a16 + u8)
+u9 = seg("    try: upd_panic_tick()", "    requests()\n    try: upd_tick()")
 u7 = L[L.find("    try: upd_tick()"):] if L.find("    try: upd_tick()") > 0 else ''
-if u7 and s.endswith('    requests()\n'): s += u7
+if u7 and u9 and s.endswith('    requests()\n'): s = s[:-len('    requests()\n')] + u9 + '    requests()\n' + u7
 open(p, 'w').write(s)
 PYL
     }

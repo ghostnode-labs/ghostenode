@@ -18,8 +18,14 @@ check_all() {
     if declare -F upk_keys >/dev/null; then   # ⬆️ zweiter Weg: Update-Freigabe per Passkey der Besitzerin (Block gn-freigabe / gn-update-agent)
         local upw upn; upn=$(upk_keys | wc -l)
         if ! upw=$(upk_dir_ok); then fail "Update-Passkeys: $upw – Update-Freigaben per Passkey nimmt der Agent so nicht an"
-        elif [ "$upn" -gt 0 ]; then ok "Update-Freigabe per Passkey: $upn Passkey(s) der Besitzerin (zusätzlich zu signierten Tags vom PC)"
-        else ok "Update-Freigabe per Passkey aus (optional: ghostnode freigabe passkey add <fingerabdruck>) – Updates nur signiert"; fi
+        elif [ "$upn" -gt 0 ]; then ok "Update-Freigabe per Passkey: $upn Update-Passkey(s) für https://$(upk_host) (zusätzlich zu signierten Tags vom PC)"
+        else ok "Update-Freigabe per Passkey aus (optional: ghostnode freigabe passkey neu) – Updates nur signiert"; fi
+        if want web && [ "$FRONT" = nginx ]; then
+            if ! dns_ok "$(upk_host)"; then warn "$(upk_host) zeigt nicht auf diesen Server – DNS-Eintrag (A/AAAA) anlegen, dann ghostnode update (sonst keine Update-Freigabe per Passkey)"
+            elif [ ! -f "$UPK_WEB/index.html" ]; then warn "Freigabe-Seite fehlt ($UPK_WEB) – ghostnode update"
+            else ok "Freigabe-Seite https://$(upk_host) (statisch)"; fi
+        fi
+        [ -e "$UPK_LOCK" ] && warn "Update-Sperre ist an (Not-Aus gesehen) – Update-Freigaben per Passkey gesperrt; aufheben: ghostnode freigabe sperre aus"
     fi
     [ -s "$BACKUP_RECIPIENTS" ] && command -v age >/dev/null && ok "Backups verschlüsselt (age, Empfänger: $BACKUP_RECIPIENTS)" || warn "Backups unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen"
     [ -f "$CONF_DIR/agent-otp.key" ] && ok "Server-Code für Admin-Aufträge eingeschaltet (aus: ghostnode agent-2fa aus)" || ok "Server-Code aus (optional)"
