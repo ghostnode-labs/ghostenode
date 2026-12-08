@@ -168,6 +168,236 @@ def claude_job_allowed(act, arg, by, appr, rid):
     ok, why = approval_check(appr, rid, act, arg, by)
     return ok, why, (why if ok else '')
 # <<< gn-claude-agent
+# >>> gn-update-agent: ⬆️ Update-Freigabe per Passkey (Besitzerin, 2026-12-08; Webseite: inc/modules/updfreigabe.php; Tests: tools/tests/updfreigabe_root_test.sh).
+# Bisher installiert der Server nur Commits/Tags mit gültiger Signatur aus update-signers (Schlüssel der Besitzerin auf ihrem PC). Zweiter Weg:
+# Auftrag „update_commit“ mit Argument „<teil> <40-Hex-Commit>“ (teil: webseite | mastodon), freigegeben NUR mit dem Passkey der Besitzerin
+# (WebAuthn, in der Zentrale). Der Agent prüft die Passkey-Bestätigung (Assertion) SELBST – der Webseite wird dafür nicht vertraut:
+#   Challenge   = SHA-256 von „gn-update-v1\n<Anfrage>\n<Auftrags-ID>\n<teil>\n<sha>\n<gültig bis>“ (die Webseite kann keinen anderen Auftrag unterschieben)
+#   clientData  type „webauthn.get“, challenge, origin = https://<DOMAIN aus setup.conf> (root), kein crossOrigin
+#   authData    rpIdHash = SHA-256(rpId, von root beim Eintragen gespeichert und gegen DOMAIN geprüft), Flags UP + UV, Zähler streng steigend
+#               (gespeichert nur bei root; 0/0 = Schlüssel ohne Zähler, z. B. synchronisierte Passkeys), keine angehängten Schlüsseldaten (AT)
+#   Signatur    über authenticatorData ‖ SHA-256(clientDataJSON) mit dem öffentlichen Schlüssel aus UPD_PASSKEYS (ES256, EdDSA, RS256 – openssl)
+#   Liste       UPD_PASSKEYS pflegt nur root („ghostnode freigabe passkey add <fingerabdruck>“, nur Passkeys der Besitzerin): Ordner 0700, Dateien 0600
+#   einmalig    Anfrage + Auftrags-ID in APPROVALS_USED (wie Geräte-Freigaben); gültig bis + APPROVAL_GRACE, höchstens APPROVAL_MAX in der Zukunft
+# Danach schreibt der Agent einen Einmal-Pin (UPD_PIN_DIR/<name>, 0600, Commit + Ablauf ≤ 1 h) und startet das Update. gn_git_update (Block gn-sec94)
+# nimmt den Pin genau einmal (löscht ihn sofort) und installiert den Commit nur, wenn er nach dem Abruf auf dem Zweig liegt und ein Nachfolger des
+# installierten Stands ist (nie zurück, nie seitwärts). Nach dem Lauf löscht der Agent übrige Pins. Signierte Updates bleiben unverändert.
+# Gelesen (nur zur Orientierung, Code selbst geschrieben): W3C Web Authentication Level 2 – §5.8.1 Client Data (clientDataJSON), §6.1 Authenticator Data
+# (rpIdHash, Flags UP/UV/AT/ED, signCount), §6.1.1 Signature Counter, §7.2 Verifying an Authentication Assertion (Schritte 11–21); RFC 8152/9053
+# (COSE-Algorithmen −7 ES256, −8 EdDSA, −257 RS256); OpenSSL-Handbuch zu „dgst -verify“ und „pkeyutl -verify -rawin“.
+UPD_PASSKEYS = '/etc/ghostnode/update-passkeys'; UPD_COUNTS = '/etc/ghostnode/.update-passkey-counts'
+UPD_PIN_DIR = S + '/update-pins'; UPD_INFO = S + '/update-info.json'; UPD_MARK = S + '/.update-info-tick'
+UPD_PIN_TTL = 3600; UPD_EVERY = 600
+UPD_ALGS = {-7: 'ES256', -8: 'EdDSA', -257: 'RS256'}
+UPD_DER_P256 = bytes.fromhex('3059301306072a8648ce3d020106082a8648ce3d030107034200')
+UPD_DER_ED25519 = bytes.fromhex('302a300506032b6570032100')
+UPD_OID_RSA = bytes.fromhex('2a864886f70d010101')
+UPD_DOM_RE = r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}'
+def b64u_dec(s, maxlen=12000):
+    # base64url ohne Auffüllung (streng) → Bytes oder None
+    if not isinstance(s, str) or len(s) > maxlen or not re.fullmatch(r'[A-Za-z0-9_-]*', s) or len(s) % 4 == 1: return None
+    try: return base64.urlsafe_b64decode(s + '=' * (-len(s) % 4))
+    except Exception: return None
+def upd_arg(arg):
+    # „webseite|mastodon <40 Hex>“ → (teil, sha) oder None – nie ein kurzer Commit
+    m = re.fullmatch(r'(webseite|mastodon) ([0-9a-f]{40})', arg or '')
+    return (m.group(1), m.group(2)) if m else None
+def upd_rp_ok(rp, domain):
+    return bool(re.fullmatch(UPD_DOM_RE, rp or '')) and (domain == rp or domain.endswith('.' + rp))
+def upd_domain():
+    d = conf().get('DOMAIN', '').strip().lower()
+    return d if re.fullmatch(UPD_DOM_RE, d) else ''
+def upd_passkeys():
+    # → ('aus', {}) | ('an', {fingerabdruck: {'pem', 'alg', 'cred', 'rp'}}) | ('fehler', Grund) – Regeln wie approvers()
+    try: st = os.lstat(UPD_PASSKEYS)
+    except FileNotFoundError: return 'aus', {}
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o077: return 'fehler', 'Passkey-Ordner %s hat falsche Rechte (nur root, 0700).' % UPD_PASSKEYS
+    ok, why = path_trusted(UPD_PASSKEYS, 'dir')
+    if not ok: return 'fehler', 'Passkey-Ordner: ' + why
+    keys = {}
+    for n in sorted(os.listdir(UPD_PASSKEYS)):
+        m = re.fullmatch(r'([0-9a-f]{64})\.pem', n)
+        if not m: continue
+        fp = m.group(1); c = {}
+        for suf in ('.pem', '.conf'):
+            try: fs = os.lstat(UPD_PASSKEYS + '/' + fp + suf)
+            except OSError: return 'fehler', 'Passkey %s…: %s fehlt.' % (fp[:16], suf)
+            if not stat.S_ISREG(fs.st_mode) or fs.st_uid != 0 or fs.st_mode & 0o077: return 'fehler', 'Passkey %s… hat falsche Rechte (nur root, 0600).' % fp[:16]
+        try:
+            for l in open(UPD_PASSKEYS + '/' + fp + '.conf', encoding='ascii').read(4096).splitlines():
+                k, _, v = l.partition('=')
+                if k in ('alg', 'cred', 'rp') and k not in c: c[k] = v.strip()
+        except (OSError, UnicodeDecodeError): return 'fehler', 'Passkey %s…: Angaben nicht lesbar.' % fp[:16]
+        cred = b64u_dec(c.get('cred', ''), 1400)
+        try: alg = int(c.get('alg', ''))
+        except ValueError: alg = 0
+        if alg not in UPD_ALGS or not cred or not re.fullmatch(UPD_DOM_RE, c.get('rp', '')): return 'fehler', 'Passkey %s…: Angaben unvollständig.' % fp[:16]
+        keys[fp] = {'pem': UPD_PASSKEYS + '/' + fp + '.pem', 'alg': alg, 'cred': cred, 'rp': c['rp']}
+    return ('an', keys) if keys else ('aus', {})
+def upd_passkeys_info():
+    # für status.json: Fingerabdruck, Schlüssel-ID (öffentlich, für allowCredentials) und rpId – nie Pfade oder Schlüssel
+    st, k = upd_passkeys()
+    if st != 'an': return {'state': st, 'count': 0, 'keys': [], 'error': k if st == 'fehler' else ''}
+    return {'state': 'an', 'count': len(k), 'error': '', 'keys': [{'fp': fp, 'cred': base64.urlsafe_b64encode(v['cred']).decode().rstrip('='), 'rp': v['rp'], 'alg': v['alg']} for fp, v in sorted(k.items())]}
+def upd_text(arid, rid, teil, sha, exp):
+    return 'gn-update-v1\n%s\n%s\n%s\n%s\n%d' % (arid, rid, teil, sha, exp)
+def upd_counts():
+    try:
+        d = json.load(open(UPD_COUNTS))
+        return {k: v for k, v in d.items() if re.fullmatch(r'[0-9a-f]{64}', k) and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 2 ** 32} if isinstance(d, dict) else {}
+    except Exception: return {}
+def upd_counts_set(fp, n):
+    d = upd_counts(); d[fp] = int(n)
+    fd = os.open(UPD_COUNTS + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.write(fd, json.dumps(d).encode()); os.close(fd)
+    os.replace(UPD_COUNTS + '.tmp', UPD_COUNTS)
+def upd_key_type_ok(alg, der):
+    if alg == -7: return len(der) == 91 and der.startswith(UPD_DER_P256)
+    if alg == -8: return len(der) == 44 and der.startswith(UPD_DER_ED25519)
+    return alg == -257 and UPD_OID_RSA in der[:40] and 290 <= len(der) <= 560   # RSA 2048–4096 Bit
+def upd_sig_ok(pem, alg, data, sig):
+    # Signatur mit openssl prüfen – Daten und Signatur nur in Dateien (eigener Ordner 0700), nie auf der Kommandozeile
+    d = tempfile.mkdtemp(prefix='gn-upd-')
+    try:
+        with open(d + '/d', 'wb') as f: f.write(data)
+        with open(d + '/s', 'wb') as f: f.write(sig)
+        if alg == -8:
+            p = subprocess.run(['openssl', 'pkeyutl', '-verify', '-pubin', '-inkey', pem, '-rawin', '-in', d + '/d', '-sigfile', d + '/s'], stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+            return p.returncode == 0 and b'Signature Verified Successfully' in p.stdout
+        p = subprocess.run(['openssl', 'dgst', '-sha256', '-verify', pem, '-signature', d + '/s', d + '/d'], stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+        return p.returncode == 0 and b'Verified OK' in p.stdout
+    except Exception: return False
+    finally: shutil.rmtree(d, ignore_errors=True)
+def upd_passkey_check(a, rid, arg, now=None, domain=None):
+    # → (True|False, Grund/Hinweis). W3C WebAuthn §7.2 (Prüfung einer Assertion), angewandt auf die Update-Freigabe.
+    now = time.time() if now is None else now
+    domain = upd_domain() if domain is None else domain
+    p = upd_arg(arg)
+    if p is None: return False, 'Ungültige Angabe (teil + vollständiger 40-stelliger Commit).'
+    if not isinstance(a, dict) or a.get('kind') != 'passkey': return False, 'Freigabe fehlt (Bestätigung mit dem Passkey der Besitzerin in der Zentrale nötig).'
+    arid, fp, exp = str(a.get('rid', '')), str(a.get('fp', '')), a.get('exp')
+    cid, cdj, ad, sig = b64u_dec(a.get('id'), 1400), b64u_dec(a.get('cdj'), 11000), b64u_dec(a.get('ad'), 2000), b64u_dec(a.get('sig'), 1400)
+    if not re.fullmatch(r'[0-9a-f]{16}', arid) or not re.fullmatch(r'[0-9a-f]{64}', fp) or not isinstance(exp, int) or isinstance(exp, bool) \
+            or not cid or not cdj or not ad or not sig: return False, 'Freigabe ungültig (Form).'
+    if now > exp + APPROVAL_GRACE: return False, 'Freigabe abgelaufen.'
+    if exp > now + APPROVAL_MAX: return False, 'Freigabe gilt zu lange – abgelehnt.'
+    if not domain: return False, 'DOMAIN fehlt in /etc/ghostnode/setup.conf – Herkunft nicht prüfbar.'
+    st, keys = upd_passkeys()
+    if st == 'fehler': return False, keys
+    if fp not in keys: return False, 'Passkey %s… ist auf dem Server nicht für Update-Freigaben eingetragen (ghostnode freigabe passkey add).' % fp[:16]
+    k = keys[fp]
+    if not hmac.compare_digest(cid, k['cred']): return False, 'Passkey-Kennung passt nicht zum eingetragenen Passkey.'
+    used = approvals_used(now)
+    if ('upd:' + arid) in used or ('job:' + rid) in used: return False, 'Freigabe wurde schon benutzt.'
+    try:
+        der = subprocess.run(['openssl', 'pkey', '-pubin', '-in', k['pem'], '-outform', 'DER'], stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+        if der.returncode != 0 or hashlib.sha256(der.stdout).hexdigest() != fp: return False, 'Schlüsseldatei passt nicht zum Fingerabdruck.'
+    except Exception: return False, 'Passkey-Schlüssel nicht lesbar.'
+    if not upd_key_type_ok(k['alg'], der.stdout): return False, 'Schlüssel-Typ passt nicht zum Algorithmus.'
+    try: c = json.loads(cdj.decode('utf-8'))   # §5.8.1
+    except Exception: return False, 'clientDataJSON ungültig.'
+    if not isinstance(c, dict) or c.get('type') != 'webauthn.get': return False, 'Falscher Vorgang (type).'
+    text = upd_text(arid, rid, p[0], p[1], exp)
+    ch = b64u_dec(c.get('challenge'), 100)
+    if ch is None or not hmac.compare_digest(ch, hashlib.sha256(text.encode('utf-8')).digest()): return False, 'Challenge passt nicht zu diesem Auftrag.'
+    if c.get('origin') != 'https://' + domain: return False, 'Falsche Herkunft (origin) – nur https://%s.' % domain
+    if c.get('crossOrigin') not in (None, False) or 'topOrigin' in c: return False, 'Eingebettete Bestätigung (crossOrigin) nicht erlaubt.'
+    if len(ad) < 37: return False, 'authenticatorData zu kurz.'   # §6.1
+    if not upd_rp_ok(k['rp'], domain) or not hmac.compare_digest(ad[:32], hashlib.sha256(k['rp'].encode()).digest()): return False, 'Falsche Webseite (rpId).'
+    fl = ad[32]
+    if not fl & 0x01: return False, 'Passkey nicht bestätigt (Anwesenheit fehlt).'
+    if not fl & 0x04: return False, 'Ohne Nutzerprüfung (PIN/Fingerabdruck/Gesicht) keine Update-Freigabe.'
+    if fl & 0x40 or (not fl & 0x80 and len(ad) != 37): return False, 'authenticatorData unerwartet (Schlüsseldaten/Länge).'
+    cnt = struct.unpack('>I', ad[33:37])[0]; old = upd_counts().get(fp, 0)   # §6.1.1
+    if (cnt or old) and cnt <= old: return False, 'Zähler des Passkeys springt zurück (%d ≤ %d) – geklonter Schlüssel? Abgelehnt.' % (cnt, old)
+    if not upd_sig_ok(k['pem'], k['alg'], ad + hashlib.sha256(cdj).digest(), sig): return False, 'Signatur des Passkeys ungültig.'
+    approvals_mark(['upd:' + arid, 'job:' + rid], exp, now)   # vor dem Ausführen: auch nach einem Absturz nie zweimal
+    if cnt: upd_counts_set(fp, cnt)
+    return True, 'Passkey-Freigabe %s… (Anfrage %s, %s %s)' % (fp[:16], arid, p[0], p[1][:12])
+def upd_job_allowed(arg, by, appr, rid):
+    # → (True|False, Grund, Hinweis). Für „update_commit“ gilt NUR das – auch über Claude („via“): Superuser + gültiger Passkey der Besitzerin.
+    ok, why = superuser_ok(by)
+    if not ok: return False, why, ''
+    ok, why = upd_passkey_check(appr, rid, arg)
+    return ok, why, (why if ok else '')
+def upd_pin_names(teil):
+    # Webseite: Checkout der Webseite und (eigener) Checkout des Installers – beide aus demselben Repo; Mastodon: Fork-Quelle
+    return ['webseite', 'installer'] if teil == 'webseite' else ['mastodon']
+def upd_pin_dir_ok():
+    try: st = os.lstat(UPD_PIN_DIR)
+    except FileNotFoundError:
+        os.mkdir(UPD_PIN_DIR, 0o700); st = os.lstat(UPD_PIN_DIR)
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o077
+def upd_pins_write(arg, arid, now=None):
+    # Einmal-Pins für den freigegebenen Commit (nur root, 0600) → Liste der Pfade; Fehler → OSError
+    now = int(time.time() if now is None else now); teil, sha = upd_arg(arg)
+    if not upd_pin_dir_ok(): raise OSError('Pin-Ordner %s ist nicht sicher (nur root, 0700).' % UPD_PIN_DIR)
+    out = []
+    for n in upd_pin_names(teil):
+        f = UPD_PIN_DIR + '/' + n
+        if os.path.lexists(f + '.tmp'): os.unlink(f + '.tmp')
+        fd = os.open(f + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        os.write(fd, ('sha=%s\nexp=%d\nrid=%s\n' % (sha, now + UPD_PIN_TTL, arid)).encode()); os.close(fd)
+        os.replace(f + '.tmp', f); out.append(f)
+    return out
+def upd_pins_clear(paths):
+    for f in paths:
+        try: os.unlink(f)
+        except OSError: pass
+def upd_git(d, *a, t=30):
+    return sh(['git', '-c', 'safe.directory=' + d, '-C', d] + list(a), t)
+def upd_repo_info(d, br, fetch=True):
+    # Stand eines Checkouts: installierter Commit, neuester Commit auf dem Zweig, bis zu 20 neue Commits (erste Eltern) – nur lesen + git fetch
+    if not os.path.isdir(d + '/.git'): return None
+    out = {'branch': br, 'installed': '', 'remote': '', 'commits': [], 'ahead': 0, 'error': ''}
+    if fetch:
+        rc, o = upd_git(d, 'fetch', '-q', 'origin', '+refs/heads/%s:refs/remotes/origin/%s' % (br, br), t=90)
+        if rc: out['error'] = 'git fetch fehlgeschlagen'
+    rc, h = upd_git(d, 'rev-parse', '-q', '--verify', 'HEAD^{commit}')
+    rc2, r = upd_git(d, 'rev-parse', '-q', '--verify', 'refs/remotes/origin/%s^{commit}' % br)
+    h, r = h.strip(), r.strip()
+    if rc == 0 and re.fullmatch(r'[0-9a-f]{40}', h): out['installed'] = h
+    if rc2 == 0 and re.fullmatch(r'[0-9a-f]{40}', r): out['remote'] = r
+    if out['installed'] and out['remote'] and out['installed'] != out['remote']:
+        if upd_git(d, 'merge-base', '--is-ancestor', out['installed'], out['remote'])[0] != 0: out['error'] = 'Zweig ist kein Nachfolger des installierten Stands'
+        else:
+            rc, o = upd_git(d, 'log', '--first-parent', '--max-count=20', '--format=%H%x1f%cI%x1f%s', '%s..%s' % (out['installed'], out['remote']))
+            rc3, n = upd_git(d, 'rev-list', '--first-parent', '--count', '%s..%s' % (out['installed'], out['remote']))
+            if rc == 0:
+                for l in o.splitlines():
+                    s = l.split('\x1f')
+                    if len(s) == 3 and re.fullmatch(r'[0-9a-f]{40}', s[0]): out['commits'].append({'sha': s[0], 'date': s[1][:25], 'subject': s[2][:160]})
+            out['ahead'] = int(n.strip()) if rc3 == 0 and n.strip().isdigit() else len(out['commits'])
+    return out
+def upd_tick(now=None, fetch=True):
+    # alle UPD_EVERY Sekunden: Stand für die Karte „⬆️ Update freigeben“ (status.json → update_info)
+    now = time.time() if now is None else now
+    try:
+        if now - os.path.getmtime(UPD_MARK) < UPD_EVERY: return False
+    except FileNotFoundError: pass
+    open(UPD_MARK, 'w').close(); os.utime(UPD_MARK, (now, now))
+    c = conf(); info = {'checked': int(now), 'teile': {}}
+    w = upd_repo_info(c.get('WEB_DIR', '/var/www/ghostnode'), 'main', fetch)
+    if w: info['teile']['webseite'] = w
+    try: m = json.load(open(S + '/mastodon.json'))
+    except Exception: m = {}
+    if isinstance(m, dict) and m.get('installed') and m.get('source') == 'ghostnode':
+        mi = upd_repo_info('/opt/ghostnode/mastodon-src', 'ghostnode', fetch)
+        if mi: info['teile']['mastodon'] = mi
+    fd = os.open(UPD_INFO + '.tmp', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.write(fd, json.dumps(info).encode()); os.close(fd)
+    os.replace(UPD_INFO + '.tmp', UPD_INFO)
+    return True
+def upd_info():
+    # → {'passkeys': …, 'teile': {…}, 'checked': ts} für status.json (nur bekannte Felder)
+    out = {'passkeys': upd_passkeys_info(), 'teile': {}, 'checked': 0}
+    try: j = json.load(open(UPD_INFO))
+    except Exception: return out
+    if not isinstance(j, dict): return out
+    out['checked'] = j['checked'] if isinstance(j.get('checked'), int) and not isinstance(j.get('checked'), bool) else 0
+    for k in ('webseite', 'mastodon'):
+        v = (j.get('teile') or {}).get(k) if isinstance(j.get('teile'), dict) else None
+        if isinstance(v, dict): out['teile'][k] = v
+    return out
+# <<< gn-update-agent
 def job_allowed(act, arg, by, otp, appr, rid):
     # → (True|False, Grund, Hinweis zur Freigabe). Entscheidet für jeden Auftrag, wer ihn geben darf (siehe oben).
     ok, why = superuser_ok(by)   # Superuser (ghostnode superuser @name): ohne Server-Code (Besitzerin, 2026-12-05)
@@ -721,6 +951,8 @@ def status():
     except Exception: pass
     try: out['procs'] = procs_snapshot()
     except Exception as e: out['procs'] = {'error': str(e)[:200]}
+    try: out['update_info'] = upd_info()   # ⬆️ Update-Freigabe per Passkey: eingetragene Passkeys (öffentlich) + Stand je Teil
+    except Exception as e: out['update_info'] = {'passkeys': {'state': 'fehler', 'count': 0, 'keys': [], 'error': str(e)[:200]}, 'teile': {}, 'checked': 0}
     try:   # 🔄 Updates (Block „gn-versionen“): Ergebnis der täglichen Prüfung – nur Anzeige, installiert wird nur von Hand
         out.update(ver_info())
     except Exception: pass
@@ -997,6 +1229,10 @@ def special_action(act, arg):
     if act == 'mstdn_quelle':   # 🔌 ghostnode mastodon quelle status|original|ghostnode – Umschalten nur Superuser (su_only), mit Freigabe-Geräten nur mit Freigabe
         if arg not in ('status', 'original', 'ghostnode'): return (['sh', '-c', 'echo "Ungültige Angabe (status|original|ghostnode)"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'mastodon', 'quelle', arg], 120 if arg == 'status' else 7200)   # Fork bauen dauert
+    if act == 'update_commit':   # ⬆️ „webseite|mastodon <40 Hex>“ – nur mit Passkey der Besitzerin (gn-update-agent); der Commit kommt über einen Einmal-Pin
+        p = upd_arg(arg)
+        if p is None: return (['sh', '-c', 'echo "Ungültige Angabe (teil + vollständiger 40-stelliger Commit)"; exit 1'], 5)
+        return (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800) if p[0] == 'webseite' else (['bash', ROOT_SCRIPT, 'mastodon', 'forkupdate'], 7200)
     if act == 'apt_upgrade': return (['sh', '-c', 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get -y -q -o Dpkg::Options::=--force-confold upgrade'], 1800)
     if act == 'reboot': return (['shutdown', '-r', '+1', 'GhostNode: Neustart aus dem Admin-Panel'], 30)
     return None
@@ -1155,7 +1391,8 @@ def requests():
         appr = r.get('approval') if 'approval' in r else None   # 🔐 Freigabe aus der Admin-App (prüft job_allowed/approval_check selbst)
         via = r.get('via')   # 🔌 „claude“: Auftrag aus dem Claude-Konnektor → nur feste Liste, ändernde nur mit Geräte-Freigabe (gn-claude-agent)
         rs_ok, rs_why = root_script_ok() if ROOT_SCRIPT in cmd else (True, '')   # S2: unsicheres Root-Script → ablehnen, bevor Code/Freigabe verbraucht wird
-        if via is not None: ok, why, fgnote = (False, 'Root-Script: ' + rs_why, '') if not rs_ok else claude_job_allowed(act, arg, by, appr, rid) if via == 'claude' else (False, 'Unbekannte Herkunft des Auftrags.', '')
+        if act == 'update_commit': ok, why, fgnote = upd_job_allowed(arg, by, appr, rid) if rs_ok else (False, 'Root-Script: ' + rs_why, '')   # ⬆️ nur Passkey der Besitzerin (auch über Claude)
+        elif via is not None: ok, why, fgnote = (False, 'Root-Script: ' + rs_why, '') if not rs_ok else claude_job_allowed(act, arg, by, appr, rid) if via == 'claude' else (False, 'Unbekannte Herkunft des Auftrags.', '')
         else: ok, why, fgnote = job_allowed(act, arg, by, otp, appr, rid) if rs_ok else (False, 'Root-Script: ' + rs_why, '')   # Superuser frei (kritisch ggf. mit Freigabe), sonst Freigabe oder Server-Code
         if fgnote: log('Freigabe ok %s von %s: %s' % (act, by, fgnote))
         if not ok:
@@ -1175,6 +1412,15 @@ def requests():
                 os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
                 continue
         seal = None
+        pins = []
+        if act == 'update_commit':   # ⬆️ Einmal-Pin für genau diesen Commit (gn_git_update nimmt ihn einmal; Rest löscht der Agent nach dem Lauf)
+            try: pins = upd_pins_write(arg, str(appr.get('rid', '')))
+            except Exception as e:
+                log('abgelehnt %s von %s: Pin nicht geschrieben (%s)' % (act, by, e))
+                d = {'id': rid, 'action': act, 'arg': arg[:100], 'by': by, 'started': int(time.time()), 'finished': int(time.time()), 'rc': 1, 'state': 'Fehler', 'out': 'Freigabe-Pin konnte nicht geschrieben werden.'}
+                with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
+                os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
+                continue
         log('ausgeführt %s von %s' % (act, by))
         def write(d):
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
@@ -1186,7 +1432,7 @@ def requests():
         # S1: läuft gerade ein anderer ghostnode-Lauf (z. B. Update), wartet der Auftrag bis zur halben Zeit auf die globale Sperre statt sofort zu scheitern
         os.environ['GN_LOCK_WAIT'] = str(max(30, t // 2))
         try: rc, o = sh(['env', 'GN_ECHO=1', '/usr/local/sbin/ghostnode-run', 'web-' + act.replace(':', '-')] + cmd, t, inp)
-        finally: os.environ.pop('GN_LOCK_WAIT', None)   # Hintergrund-Läufe (Ticks) sollen bei Sperre weiter still überspringen
+        finally: os.environ.pop('GN_LOCK_WAIT', None); upd_pins_clear(pins)   # Hintergrund-Läufe bei Sperre weiter still; ⬆️ Pins nie liegen lassen   # Hintergrund-Läufe (Ticks) sollen bei Sperre weiter still überspringen
         inp = None
         log('fertig %s rc=%s' % (act, rc))
         o = SECRET_MASK.sub(r'\1\2\3\4•••', re.sub(r'\x1b\[[0-9;]*m', '', o))   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)
@@ -1223,3 +1469,5 @@ if __name__ == '__main__':
     try: dns_tick()
     except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'dns: ' + repr(e) + '\n')
     requests()
+    try: upd_tick()   # ⬆️ nach den Aufträgen: „git fetch“ (bis 90 s) hält keinen Auftrag auf
+    except Exception as e: open(S + '/agent-error.log', 'a').write(time.strftime('%F %T ') + 'update-info: ' + repr(e) + '\n')

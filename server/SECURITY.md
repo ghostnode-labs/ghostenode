@@ -38,7 +38,9 @@ Das tägliche Auto-Update (04:41) läuft nur, wenn Signaturschlüssel eingericht
 
 Wichtig: den Schlüssel von GitHub für Web-Commits (Merge über die GitHub-Seite) **nicht** eintragen, sonst könnte jedes übernommene GitHub-Konto „gültig signierte“ Versionen erzeugen.
 Bewusst ohne Prüfung (nur im Terminal): `ghostnode update --unsigned`.
-Gilt für Webseite, Installer, Discord-Bot und vrc_nexus (HypeRate/Live). Die Bot-Release-ZIP hat keine Signatur und wird mit eingerichteten Schlüsseln nicht mehr benutzt.
+Gilt für Webseite, Installer, Discord-Bot und vrc_nexus (HypeRate/Live).
+
+**Zweiter Weg ohne PC (⬆️ Update-Freigabe per Passkey):** Für Webseite (mit Installer) und den Mastodon-Fork kann die Besitzerin einen bestimmten Commit auch in der Zentrale mit ihrem Passkey freigeben. Der Root-Agent prüft die WebAuthn-Bestätigung selbst gegen Passkeys, die nur root einträgt (`ghostnode freigabe passkey add <fingerabdruck>`), und installiert dann genau diesen Commit – nur auf dem Zweig, nur vorwärts, einmalig. Details: `server/ROOTSERVER.md` → „Update-Freigabe per Passkey“. Signierte Tags vom PC funktionieren unverändert weiter. Die Bot-Release-ZIP hat keine Signatur und wird mit eingerichteten Schlüsseln nicht mehr benutzt.
 
 ## 3. Verschlüsselte Backups
 

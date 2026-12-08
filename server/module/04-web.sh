@@ -25,7 +25,7 @@ setup_web() {
     install -d -m 0755 "$WEB_DIR"
     # shellcheck disable=SC2010   # unten werden nur die festen Namen data/ und uploads/ geprüft
     if [ -d "$WEB_DIR/.git" ]; then
-        local rc=0; gn_git_update "$WEB_DIR" || rc=$?   # 9.4: nur signierte Versionen (wenn eingerichtet), immer nur Fast-Forward
+        local rc=0; GN_GIT_PIN=webseite gn_git_update "$WEB_DIR" || rc=$?   # 9.4: nur signierte Versionen (wenn eingerichtet), immer nur Fast-Forward
         case $rc in 0) ok "Webseite: $GN_GIT_INFO" ;; 2) warn "Webseite nicht aktualisiert: $GN_GIT_INFO" ;; *) warn "Webseite nicht aktualisiert: $GN_GIT_INFO (git -C $WEB_DIR status)" ;; esac
     elif [ -z "$(ls -A "$WEB_DIR" | grep -vxE 'data|uploads')" ]; then
         # leer (oder nur data/ und uploads/ aus einem früheren Lauf/Umzug) → in ein Zwischenverzeichnis holen und dazulegen

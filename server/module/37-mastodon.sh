@@ -1450,7 +1450,7 @@ mstdn_gn_fetch() {   # → 0 aktualisiert/aktuell, 1 Fehler, 2 keine freigegeben
         echo "  Erster Abruf der GhostNode-Quelle (ganze Mastodon-Historie, einige 100 MB) …"
     fi
     git_v "$MSTDN_GN_SRC" remote set-url origin "$MSTDN_GN_REPO" 2>/dev/null || true
-    GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update "$MSTDN_GN_SRC" $mode || rc=$?
+    GN_GIT_PIN=${MSTDN_GN_PIN:-} GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update "$MSTDN_GN_SRC" $mode || rc=$?   # ⬆️ MSTDN_GN_PIN nur bei „mastodon forkupdate“ (Passkey-Freigabe)
     chown -R root:root "$MSTDN_GN_SRC" 2>/dev/null || true
     return $rc
 }
@@ -1700,6 +1700,20 @@ mstdn_quelle_cmd() {   # ghostnode mastodon quelle [status|original|ghostnode]
         *) die "Aufruf: ghostnode mastodon quelle [status|original|ghostnode]" ;;
     esac
 }
+mstdn_forkupdate_cmd() {   # ghostnode mastodon forkupdate – ⬆️ nur aus dem Root-Agent nach Passkey-Freigabe (update_commit mastodon): Fork-Quelle mit Einmal-Pin
+    # holen, dann wie beim Update bauen + umschalten (gleiche Versionsregel: gleiche Hauptversion, nie zurück; Backup + Rücknahme wie immer)
+    mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
+    mstdn_load
+    mstdn_gn_on || die "Mastodon nutzt die offiziellen Abbilder – Fork-Updates nur mit „ghostnode mastodon quelle ghostnode“."
+    local rc=0 head
+    step "Mastodon: GhostNode-Fork aktualisieren (freigegebener Commit)"
+    MSTDN_GN_PIN=mastodon mstdn_gn_fetch || rc=$?
+    [ "$rc" = 0 ] || die "GhostNode-Quelle: $GN_GIT_INFO – Mastodon bleibt auf ${MSTDN_GN_SHA:0:12}"
+    ok "Quelle: $GN_GIT_INFO"
+    head=$(mstdn_gn_head) || die "Fork-Quelle ohne Stand – nichts gebaut."
+    if [ "$head" = "${MSTDN_GN_SHA:-}" ] && mstdn_gn_pins_ok; then ok "GhostNode-Build ${head:0:12} läuft schon"; return 0; fi
+    mstdn_gn_activate "$head" || { warn "Mastodon bleibt auf ${MSTDN_GN_SHA:0:12}"; exit 1; }
+}
 mstdn_bauen_cmd() {   # ghostnode mastodon bauen – signierte Quelle holen, Version prüfen, Abbilder bauen (ohne umzuschalten)
     local rc=0 head ver
     mstdn_installed || die "Mastodon ist hier nicht eingerichtet – zuerst: ghostnode mastodon install"
@@ -1736,6 +1750,7 @@ cmd_mastodon() {
         sso) mstdn_sso_cmd "${pos[1]:-status}" "${pos[2]:-}" "${pos[3]:-}" ;;
         quelle|source) mstdn_quelle_cmd "${pos[1]:-status}" ;;   # offizielle Abbilder oder eigener GhostNode-Fork (nicht verwechseln mit „rollen“/„farben“)
         bauen|build) mstdn_bauen_cmd ;;
+        forkupdate) mstdn_forkupdate_cmd ;;   # ⬆️ nur vom Root-Agent (Update-Freigabe per Passkey); ohne Pin wie ein normales Fork-Update (nur signiert)
         rollen|roles) mstdn_roles_sync full || exit 1 ;;   # 9.6: Moderator/Admin/Owner aus der Webseite
         sperrliste|blocklist) mstdn_iftas_cmd "${pos[1]:-status}" ;;   # 9.6: IFTAS-Sperrliste
         fetcher|fedifetcher) ff_cmd "${pos[@]:1}" ;;   # 🤖 FediFetcher (Block „gn-fedifetcher“, Modul 59)

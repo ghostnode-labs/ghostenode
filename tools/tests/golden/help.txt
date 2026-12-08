@@ -48,6 +48,9 @@ Einstellungen
                     🔐 Freigabe-Geräte (nur root, nur im Terminal): Superuser bestätigen Aufträge in der Admin-App, der Agent prüft die
                     Signatur selbst. Normale Admins können dann „Freigabe anfragen“ statt Server-Code; Superuser-Aufträge (Zugänge,
                     Superuser, Ports öffnen, DNS) brauchen ab dem ersten Gerät auch für Superuser eine Bestätigung auf dem Gerät
+  freigabe passkey [liste|add <fingerabdruck>|entfernen <fingerabdruck>] [--yes]
+                    ⬆️ Update-Freigabe per Passkey der Besitzerin (zweiter Weg neben signierten Tags vom PC): Zentrale → 🖥 Server →
+                    ⬆️ Update freigeben; der Agent prüft die Passkey-Bestätigung selbst und installiert nur neuere Commits des Zweigs
   firewall [status|auf <port[-port]> <tcp|udp|beide> [kommentar] [--von=CIDR]|zu <port[-port]> <tcp|udp|beide>|sync|pelican [an|aus]]
                     🧱 Ports freigeben/schließen (ufw + Docker-Kette für Spielserver); SSH, 80, 443 und eigene Dienst-Ports sind geschützt;
                     pelican an|aus = Ports der Pelican-Server automatisch freigeben (Standard: an, jede Minute abgeglichen)

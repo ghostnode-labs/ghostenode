@@ -171,6 +171,9 @@ ${b}Einstellungen${z}
                     🔐 Freigabe-Geräte (nur root, nur im Terminal): Superuser bestätigen Aufträge in der Admin-App, der Agent prüft die
                     Signatur selbst. Normale Admins können dann „Freigabe anfragen“ statt Server-Code; Superuser-Aufträge (Zugänge,
                     Superuser, Ports öffnen, DNS) brauchen ab dem ersten Gerät auch für Superuser eine Bestätigung auf dem Gerät
+  freigabe passkey [liste|add <fingerabdruck>|entfernen <fingerabdruck>] [--yes]
+                    ⬆️ Update-Freigabe per Passkey der Besitzerin (zweiter Weg neben signierten Tags vom PC): Zentrale → 🖥 Server →
+                    ⬆️ Update freigeben; der Agent prüft die Passkey-Bestätigung selbst und installiert nur neuere Commits des Zweigs
   firewall [status|auf <port[-port]> <tcp|udp|beide> [kommentar] [--von=CIDR]|zu <port[-port]> <tcp|udp|beide>|sync|pelican [an|aus]]
                     🧱 Ports freigeben/schließen (ufw + Docker-Kette für Spielserver); SSH, 80, 443 und eigene Dienst-Ports sind geschützt;
                     pelican an|aus = Ports der Pelican-Server automatisch freigeben (Standard: an, jede Minute abgeglichen)
@@ -394,8 +397,8 @@ _ghostnode() {
     elif [ "$prev" = update ] && [ "${COMP_WORDS[1]:-}" = versionen ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "alle mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone" -- "$cur"))
     elif [ "$prev" = freigabe ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status geraete geraet" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = freigabe ] && [ "$prev" = geraet ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "status geraete geraet passkey" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = freigabe ] && { [ "$prev" = geraet ] || [ "$prev" = passkey ]; } && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "liste add entfernen" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status update rollback remove" -- "$cur"))
@@ -625,7 +628,7 @@ case "$CMD" in
         self_update update
         cred_migrate   # Zugänge von /root/ghostnode-zugaenge.txt nach $CRED (nur root, 0600)
         voice_secrets_ensure   # Voice 2.0: fehlende Schlüssel erzeugen (vorhandene bleiben)
-        if want web; then step "Webseite"; rc=0; gn_git_update "$WEB_DIR" || rc=$?
+        if want web; then step "Webseite"; rc=0; GN_GIT_PIN=webseite gn_git_update "$WEB_DIR" || rc=$?   # ⬆️ Pin: nur nach Passkey-Freigabe (gn-update-agent)
             case $rc in 0) ok "aktuell: $GN_GIT_INFO" ;; 2) warn "Webseite bleibt: $GN_GIT_INFO" ;; *) die "Update der Webseite fehlgeschlagen: $GN_GIT_INFO" ;; esac
             code_perms "$WEB_DIR" "data:$APP_USER" "uploads:$APP_USER"; svc reload apache2 || true; fi
         if want web; then tempo_load; tempo_deploy_reset || true; fi   # ⚡ OPcache (schnelle Stufe prüft keine Dateien): nach neuem Code PHP-FPM neu laden

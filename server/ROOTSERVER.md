@@ -125,6 +125,27 @@ ghostnode freigabe geraet entfernen <fp>   # austragen (mind. die ersten 12 Zeic
 
 **Grenzen:** Normale Aufträge von Superusern prüft der Agent weiter nur über die Superuser-Liste (die Webseite meldet „von“). Wer root auf dem Server hat, kann die Liste ändern – das ist gewollt. Geht ein Gerät verloren: in der Zentrale sperren **und** `ghostnode freigabe geraet entfernen <fp>`.
 
+## Update-Freigabe per Passkey (⬆️ zweiter Weg neben signierten Tags)
+
+**Wozu:** Der Server installiert Code nur, wenn die Besitzerin ihn freigegeben hat. Bisher heißt das: ein mit ihrem SSH-Schlüssel **signierter Commit oder Tag vom PC** (`update-signers`, siehe `server/SECURITY.md`) – das bleibt unverändert der erste Weg. Zweiter Weg ohne PC: in der Zentrale → 🖥 Server → **⬆️ Update freigeben** einen bestimmten Commit anfragen und ihn mit **ihrem Passkey** (WebAuthn, mit PIN/Fingerabdruck/Gesicht) freigeben. Ein Schlüssel bei GitHub o. Ä. wird dafür bewusst **nicht** benutzt.
+
+**Ablauf:**
+1. Karte zeigt je Teil (Webseite mit Installer; Mastodon-Fork, wenn die Quelle „ghostnode“ ist) den installierten Commit, den neuesten auf dem Zweig und die neuen Commits (Betreffzeilen) – der Agent holt das alle 10 Minuten selbst (`git fetch`, nur lesen).
+2. **Update anfragen** (nur die Besitzerin, Passwort + 2FA wie bei kritischen Aufträgen) – oder Claude fragt über „Server-Aktionen“ an (`update_freigeben`, nur Anfrage). Auftrag `update_commit`, Argument `<teil> <40-Hex-Commit>` (nie gekürzt), gültig 10 Minuten. Nie während Not-Aus.
+3. **🔑 Mit Passkey freigeben** – nur die Besitzerin, nur in der Zentrale, nur mit einem Passkey, den root dafür eingetragen hat (nie über die Admin-App/Uhr, nie mit Passwort/TOTP allein, nie über Claude). Challenge = SHA-256 von `gn-update-v1\n<Anfrage>\n<Auftrags-ID>\n<teil>\n<sha>\n<gültig bis>`.
+4. **Der Agent prüft selbst** (Block `gn-update-agent`, nach W3C WebAuthn §7.2): `clientDataJSON` (type `webauthn.get`, Challenge, origin = `https://<DOMAIN>` aus `/etc/ghostnode/setup.conf`, kein crossOrigin), `authenticatorData` (rpIdHash, Flags UP + UV, Zähler streng steigend – bei root gespeichert in `/etc/ghostnode/.update-passkey-counts`), Signatur über `authenticatorData ‖ SHA-256(clientDataJSON)` mit dem öffentlichen Schlüssel aus `/etc/ghostnode/update-passkeys` (ES256, EdDSA, RS256 – openssl). Jede Freigabe gilt einmal (`/etc/ghostnode/.freigabe-used`). Einer übernommenen Webseite wird nichts davon geglaubt.
+5. Danach schreibt der Agent einen **Einmal-Pin** (`/var/lib/ghostnode/update-pins/<webseite|installer|mastodon>`, Ordner 0700, Datei 0600, root, höchstens 1 h) und startet `ghostnode update` bzw. `ghostnode mastodon forkupdate`. `gn_git_update` nimmt den Pin genau einmal (löscht ihn sofort) und installiert den Commit nur, wenn er nach dem Abruf **auf dem Zweig** liegt und ein **Nachfolger des installierten Stands** ist (nie zurück, nie seitwärts). Übrige Pins löscht der Agent nach dem Lauf. Fast-Forward, Backups, Rücknahme und beim Mastodon-Fork die Versionsregel (gleiche Hauptversion, nie zurück) gelten wie immer.
+
+**Einrichten (einmalig, als root):** Passkey der Besitzerin unter „Mein Konto“ anlegen, Fingerabdruck in der Karte ⬆️ Update freigeben ablesen, dann
+
+```bash
+ghostnode freigabe passkey add <fingerabdruck>   # holt nur den öffentlichen Schlüssel (nur Passkeys der Besitzerin), prüft Fingerabdruck, Typ und rpId selbst, fragt nach
+ghostnode freigabe passkey                       # Liste
+ghostnode freigabe passkey entfernen <fp>        # austragen (mind. die ersten 12 Zeichen)
+```
+
+Ohne eingetragenen Update-Passkey bleibt der Knopf aus und die Karte zeigt diesen Befehl. `ghostnode check` meldet den Stand. Freigeben nur über `https://<DOMAIN>` (nicht über www. oder eine Subdomain – die Herkunft prüft der Agent genau).
+
 ## Firewall: Ports freigeben (🧱, Webseite 9.8)
 
 Admin → 🖥 Server → **🧱 Firewall** oder im Terminal:

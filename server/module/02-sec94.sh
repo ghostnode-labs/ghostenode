@@ -13,6 +13,7 @@ BACKUP_RECIPIENTS=${BACKUP_RECIPIENTS:-/etc/ghostnode/backup-recipients.txt}   #
 OWNER_BACKUP_RECIPIENT=${OWNER_BACKUP_RECIPIENT:-age1k3yaj2yfn4g8f8vfe8jkxj99m2sm62nupxe0yxgymfuzjhhaw95svsau93}
 DOCKER_PORTS_CONF=${DOCKER_PORTS_CONF:-/etc/ghostnode/docker-ports.conf}       # von außen erreichbare Container-Ports (z. B. Spielserver)
 GN_ALLOW_UNSIGNED=${GN_ALLOW_UNSIGNED:-0}
+GN_UPDATE_PIN_DIR=${GN_UPDATE_PIN_DIR:-/var/lib/ghostnode/update-pins}   # ⬆️ Einmal-Pins des Root-Agents (Update-Freigabe per Passkey, Block gn-update-agent)
 SVC_USERS=(gn-bot gn-live gn-hr gn-lava)                              # je Dienst ein eigener Systembenutzer (PHP-FPM bleibt $APP_USER)
 signing_file_ok() { [ -f "$1" ] && [ -s "$1" ]; }   # nur eine echte, nicht leere Datei zählt (ein Ordner an der Stelle zählte früher mit – dann war nie etwas gültig)
 signing_configured() { signing_file_ok "$UPDATE_SIGNERS" || signing_file_ok "$UPDATE_GPG_KEYS"; }
@@ -49,14 +50,45 @@ git_signed_target() {   # git_signed_target DIR REF → neuester Commit zwischen
     done
     return 1
 }
+gn_pin_take() {   # gn_pin_take NAME → gibt den freigegebenen Commit (40 Hex) aus, wenn ein gültiger Pin da ist; der Pin wird IMMER sofort gelöscht
+    # ⬆️ Den Pin schreibt nur der Root-Agent nach geprüfter Passkey-Freigabe der Besitzerin. Ordner root 0700, Datei root 0600, keine Links,
+    # Ablauf höchstens 1 h – sonst zählt er nicht (und wird trotzdem gelöscht: ein Pin gilt höchstens einmal).
+    local n=$1 d=$GN_UPDATE_PIN_DIR f sha='' exp='' now st
+    [[ $n =~ ^(webseite|installer|mastodon)$ ]] || return 1
+    f=$d/$n
+    [ -e "$f" ] || [ -L "$f" ] || return 1
+    st=$( [ -d "$d" ] && [ ! -L "$d" ] && stat -c '%u %a' "$d" 2>/dev/null) || st=''
+    if [ "$st" != "0 700" ] || [ -L "$f" ] || [ ! -f "$f" ] || [ "$(stat -c '%u %a' "$f" 2>/dev/null)" != "0 600" ]; then
+        rm -f -- "$f"; GN_PIN_WHY="Freigabe-Pin $n verworfen (Rechte/Art falsch)"; return 1
+    fi
+    sha=$(sed -n 's/^sha=\([0-9a-f]\{40\}\)$/\1/p' "$f" | head -n1); exp=$(sed -n 's/^exp=\([0-9]\{1,12\}\)$/\1/p' "$f" | head -n1)
+    rm -f -- "$f"
+    now=$(date +%s)
+    if [ -z "$sha" ] || [ -z "$exp" ] || [ "$exp" -lt "$now" ] || [ "$exp" -gt $((now + 3600)) ]; then GN_PIN_WHY="Freigabe-Pin $n abgelaufen oder ungültig"; return 1; fi
+    echo "$sha"
+}
+gn_pin_target() {   # gn_pin_target DIR SHA REF HEAD → 0, wenn SHA nach dem Abruf existiert, auf dem Zweig liegt (Vorgänger von REF oder REF) und ein echter Nachfolger von HEAD ist; sonst Grund in GN_PIN_WHY
+    local dir=$1 sha=$2 ref=$3 head=$4
+    [[ $sha =~ ^[0-9a-f]{40}$ ]] || { GN_PIN_WHY="kein vollständiger Commit"; return 1; }
+    git_v "$dir" cat-file -e "$sha^{commit}" 2>/dev/null || { GN_PIN_WHY="Commit ${sha:0:12} gibt es nach dem Abruf nicht"; return 1; }
+    git_v "$dir" merge-base --is-ancestor "$sha" "$ref" 2>/dev/null || { GN_PIN_WHY="Commit ${sha:0:12} liegt nicht auf dem Zweig"; return 1; }
+    if [ -n "$head" ]; then
+        [ "$sha" != "$head" ] || { GN_PIN_WHY="schon installiert"; return 1; }
+        git_v "$dir" merge-base --is-ancestor "$head" "$sha" 2>/dev/null || { GN_PIN_WHY="Commit ${sha:0:12} ist kein Nachfolger des installierten Stands (nie zurück, nie seitwärts)"; return 1; }
+    fi
+    return 0
+}
 gn_git_default_branch() {   # gn_git_default_branch DIR → Standard-Zweig von origin (HEAD des Remotes), sonst „main“
     local b
     b=$(git_v "$1" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's#^ref: refs/heads/\(.*\)\tHEAD$#\1#p' | head -n1)
     echo "${b:-main}"
 }
 gn_git_update() {   # gn_git_update DIR [--hard] → 0 aktualisiert/aktuell, 1 Fehler, 2 keine freigegebene (signierte) Version; Text in GN_GIT_INFO
-    local dir=$1 mode=${2:-} ref head target br
-    GN_GIT_INFO=""
+    local dir=$1 mode=${2:-} ref head target br pin=''
+    GN_GIT_INFO=""; GN_PIN_WHY=""
+    # ⬆️ Update-Freigabe per Passkey: GN_GIT_PIN=NAME (webseite|installer|mastodon) → Einmal-Pin des Root-Agents zuerst nehmen (wird sofort gelöscht,
+    # auch wenn danach etwas scheitert). Ohne Pin bleibt alles wie bisher (nur signiert bzw. --unsigned).
+    if [ -n "${GN_GIT_PIN:-}" ]; then pin=$(gn_pin_take "$GN_GIT_PIN") || pin=""; fi
     # 9.5.3: Standard-Zweig des Repos statt fest „main“ (vrc_nexus hat kein main → vorher „git fetch fehlgeschlagen“)
     br=${GN_GIT_BRANCH:-$(gn_git_default_branch "$dir")}
     git_v "$dir" fetch -q --tags origin "+refs/heads/$br:refs/remotes/origin/$br" 2>/dev/null || { GN_GIT_INFO="git fetch fehlgeschlagen (Zweig $br)"; return 1; }
@@ -66,13 +98,17 @@ gn_git_update() {   # gn_git_update DIR [--hard] → 0 aktualisiert/aktuell, 1 F
     if [ -n "$head" ] && ! git_v "$dir" merge-base --is-ancestor "$head" "$ref" 2>/dev/null; then
         GN_GIT_INFO="origin/$br ist kein Nachfolger des installierten Stands (Historie umgeschrieben?) – nichts geändert"; return 1
     fi
-    if signing_configured && [ "$GN_ALLOW_UNSIGNED" != 1 ]; then
+    if [ -n "$pin" ]; then   # ⬆️ per Passkey freigegebener Commit (Prüfung der Freigabe: Root-Agent; hier: Zweig + nur vorwärts)
+        if [ "$pin" = "$head" ]; then GN_GIT_INFO="schon aktuell (freigegebener Commit ${pin:0:12} ist installiert)"; return 0; fi
+        gn_pin_target "$dir" "$pin" "$ref" "$head" || { GN_GIT_INFO="freigegebener Commit ${pin:0:12} nicht installiert: $GN_PIN_WHY – nichts geändert"; return 1; }
+        target=$pin
+    elif signing_configured && [ "$GN_ALLOW_UNSIGNED" != 1 ]; then
         target=$(git_signed_target "$dir" "$ref") || { GN_GIT_INFO="keine neue, gültig signierte Version (erlaubte Schlüssel: $UPDATE_SIGNERS / $UPDATE_GPG_KEYS)"; return 2; }
     elif [ "$GN_ALLOW_UNSIGNED" = 1 ]; then target=$ref
     else GN_GIT_INFO="Signaturprüfung nicht eingerichtet – automatische Updates sind aus (nur „ghostnode update“ von Hand)"; return 2; fi
     if [ "$mode" = --hard ]; then git_v "$dir" reset -q --hard "$target" || { GN_GIT_INFO="reset fehlgeschlagen"; return 1; }
     else git_v "$dir" merge -q --ff-only "$target" || { GN_GIT_INFO="Fast-Forward fehlgeschlagen (lokale Änderungen?)"; return 1; }; fi
-    GN_GIT_INFO="$(git_v "$dir" log -1 --format='%h %s' | cut -c1-90)$([ "$target" != "$ref" ] && echo " (neuere, unsignierte Commits übersprungen)")"
+    GN_GIT_INFO="$(git_v "$dir" log -1 --format='%h %s' | cut -c1-90)$(if [ -n "$pin" ]; then echo " (per Passkey freigegeben)"; elif [ "$target" != "$ref" ]; then echo " (neuere, unsignierte Commits übersprungen)"; fi)"
     return 0
 }
 svc_user() {   # svc_user NAME – Systembenutzer ohne Anmeldung und ohne Home
