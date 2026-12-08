@@ -113,11 +113,11 @@ $sc = fn(array $r) => (array)($r['result']['structuredContent'] ?? []);
 
 $list = $res(mcc_dispatch('aktionen', $ctxW, $mkreq(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])));
 $names = array_column($list['result']['tools'], 'name');
-t($names === ['dienste', 'speicher', 'pruefung', 'protokoll', 'tempo_status', 'mastodon_status', 'mastodon_quelle_status', 'status_anfrage', 'backup_starten', 'dienst_neustarten', 'wartung', 'update_starten', 'mastodon_quelle'],
+t($names === ['dienste', 'speicher', 'pruefung', 'protokoll', 'tempo_status', 'mastodon_status', 'mastodon_quelle_status', 'status_anfrage', 'backup_starten', 'dienst_neustarten', 'wartung', 'update_starten', 'update_freigeben', 'mastodon_quelle'],
   'Werkzeuge: feste Liste (kein freier Befehl)');
 $byName = array_column($list['result']['tools'], null, 'name');
 t(!array_filter(['dienste', 'speicher', 'pruefung', 'protokoll', 'status_anfrage'], fn($x) => empty($byName[$x]['annotations']['readOnlyHint']))
-  && !array_filter(['backup_starten', 'dienst_neustarten', 'wartung', 'update_starten', 'mastodon_quelle'], fn($x) => empty($byName[$x]['annotations']['destructiveHint'])), 'Hinweise: lesen = readOnly, ändern = destructive');
+  && !array_filter(['backup_starten', 'dienst_neustarten', 'wartung', 'update_starten', 'update_freigeben', 'mastodon_quelle'], fn($x) => empty($byName[$x]['annotations']['destructiveHint'])), 'Hinweise: lesen = readOnly, ändern = destructive');
 $r = $res(mcc_dispatch('aktionen', $ctxW, $mkreq(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'shell', 'arguments' => ['cmd' => 'id']]])));
 t(($r['error']['code'] ?? 0) === -32602 && !$jobs(), 'unbekanntes Werkzeug „shell“ → abgelehnt, kein Auftrag');
 

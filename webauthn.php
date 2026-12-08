@@ -7,6 +7,8 @@
  *   ?a=reg_finish     angemeldet: Schlüssel prüfen und speichern
  *   ?a=stepup_options angemeldet: Bestätigung mit einem eigenen Passkey (für Löschen, Server-Bereich …)
  *   ?a=stepup_finish
+ *   ?a=upd_options    ⬆️ Besitzerin: Update-Freigabe (rid) – Challenge = SHA-256 des festen Auftragstextes, nur eingetragene Update-Passkeys, UV Pflicht
+ *   ?a=upd_finish     ⬆️ Antwort vorab prüfen und den Auftrag samt Bestätigung für den Root-Agent ablegen (inc/modules/updfreigabe.php; verbindlich prüft der Agent)
  *   ?a=login_options  Gast: mode = second (zweiter Faktor nach dem Passwort) | passwordless (Anmelden nur mit Passkey, UV Pflicht)
  *   ?a=login_finish
  */
@@ -68,6 +70,22 @@ try {
         $av = sec_available($u);
         $open = array_values(array_filter(['passkey', 'key'], fn($c) => $av[$c] && !in_array($c, webauthn_proof_classes((int)$u['id']), true)));
         wn_out(['ok' => true, 'cls' => webauthn_kind($row), 'proved' => webauthn_proof_classes((int)$u['id']), 'open' => $open, 'need' => sec_required($u), 'totp' => $av['totp']]);
+    }
+
+    // ---------- ⬆️ Update-Freigabe per Passkey (nur Besitzerin, nur Admin-Zentrale) ----------
+    if ($a === 'upd_options' || $a === 'upd_finish') {
+        $me = current_user();
+        if (!$me) wn_out(['error' => 'Bitte zuerst anmelden.'], 403);
+        if (!empty($me['preview'])) wn_out(['error' => 'Nicht während „Ansicht als Rolle“.'], 403);
+        if (auth_locked_seconds() > 0 || auth_account_wait((string)$me['username']) > 0) wn_out(['error' => 'Zu viele Fehlversuche – bitte warten.'], 429);
+        require_once __DIR__ . '/inc/admin/server_tab.php';
+        require_once __DIR__ . '/inc/modules/updfreigabe.php';
+        $rid = (string)($in['rid'] ?? '');
+        if (!preg_match('/^[0-9a-f]{16}$/', $rid)) wn_out(['error' => 'Ungültige Anfrage.'], 400);
+        $me = user_load((int)$me['id']);
+        if ($a === 'upd_options') wn_out(['options' => uf_options($me, $rid)]);
+        try { wn_out(uf_finish($me, $rid, $cred)); }
+        catch (PkError $e) { auth_register_fail(); throw $e; }
     }
 
     // ---------- Anmeldung (Gast) ----------

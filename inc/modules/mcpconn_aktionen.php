@@ -14,6 +14,9 @@
  *                                    auf IHREM Gerät legt die Webseite den Auftrag mit der Geräte-Signatur und „via: claude“ ab. Der Root-Agent
  *                                    (Block gn-claude-agent) nimmt für Claude nur seine feste Liste an und prüft die Signatur selbst gegen die
  *                                    Schlüssel, die nur root einträgt. „Wartung an/aus“ setzt die Webseite selbst nach der Signaturprüfung.
+ *   update_freigeben (aktionen.write, ⬆️ Besitzerin 2026-12-08): legt nur eine Anfrage „update_commit <teil> <40-Hex-Commit>“ an
+ *                                  (inc/modules/updfreigabe.php). Freigegeben wird sie NIE über Claude und nie in der Admin-App – nur von der
+ *                                  Besitzerin mit ihrem Passkey in der Admin-Zentrale; der Root-Agent prüft die WebAuthn-Bestätigung selbst.
  *   status_anfrage(id)             → wartet_auf_freigabe | freigegeben | abgelehnt | abgelaufen | wartet | laeuft | fertig | fehler | vom_server_abgelehnt
  * Regeln: nur die Besitzerin (MCC_OWNER_ONLY + Recht server.actions, 2FA, nie „Ansicht als Rolle“), Not-Aus sperrt alles, Wartung sperrt
  * Änderungen außer „Wartung aus“, Bremsen je Konto, Ausgaben geschwärzt (Geheimnisse, Tokens, Umgebungswerte, E-Mail-Adressen) und gekürzt,
@@ -34,6 +37,8 @@ const MCCA_READ_JOBS = [
     'mastodon_status'        => ['mstdn_status', '', 'Mastodon-Zustand (ghostnode mastodon status)'],
     'mastodon_quelle_status' => ['mstdn_quelle', 'status', 'Mastodon-Quelle (ghostnode mastodon quelle status)'],
 ];
+/** ⬆️ Teile für update_freigeben (gleich wie UF_TEILE in updfreigabe.php – Test prüft das; hier fest, damit die Werkzeugliste ohne das Modul auskommt) */
+const UF_TEILE_MCP = ['webseite' => 'Webseite', 'mastodon' => 'Mastodon-Fork'];
 const MCCA_OUT_LINES = 60;        // höchstens so viele Zeilen (der Agent behält ohnehin nur die letzten 60)
 const MCCA_OUT_CHARS = 6000;      // höchstens so viele Zeichen Ausgabe je Antwort
 const MCCA_LINE_CHARS = 300;      // je Zeile
@@ -240,6 +245,34 @@ function mcca_change(array $u, array $ctx, string $tool, array $a): array {
         'data' => ['id' => $id, 'status' => 'wartet_auf_freigabe', 'action' => $name, 'expires' => mcca_iso((int)$row['expires'])], 'audit' => $action . ($arg !== '' ? ' ' . $arg : '') . ' → Anfrage ' . $id];
 }
 
+/** ⬆️ Update-Freigabe anfragen (nur Anfrage – freigegeben wird nur mit dem Passkey der Besitzerin in der Zentrale) */
+function mcca_update(array $u, array $ctx, array $a): array {
+    mcca_require($u, true);
+    require_once __DIR__ . '/updfreigabe.php';
+    $teil = (string)($a['teil'] ?? ''); $sha = strtolower((string)($a['commit'] ?? ''));
+    if (!isset(UF_TEILE[$teil])) throw new McpToolError('Teil: webseite oder mastodon.');
+    if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new McpToolError('Bitte den vollständigen Commit (40 Hex-Zeichen) angeben – nie einen gekürzten.');
+    if ((bool)site_settings()['maintenance']) throw new McpToolError('Wartungsmodus ist aktiv – über Claude geht gerade nur „Wartung aus“.');
+    $uid = (int)$u['id'];
+    mcca_schema(); fg_expire();
+    foreach (fg_recent($uid, 50) as $r)
+        if ($r['status'] === 'offen' && (int)$r['self_req'] === FG_SELF_CLAUDE && $r['action'] === UF_ACTION && $r['arg'] === $teil . ' ' . $sha && (int)$r['expires'] >= fg_now()) {
+            $st = site_db()->prepare('SELECT job_id FROM mcc_actions WHERE rid = ? AND user_id = ?'); $st->execute([(string)$r['rid'], $uid]);
+            if ($job = $st->fetchColumn()) return ['text' => 'Diese Update-Anfrage wartet schon auf deinen Passkey (Kennung ' . $job . ', bis ' . date('H:i', (int)$r['expires']) . ').',
+                'data' => ['id' => (string)$job, 'status' => 'wartet_auf_freigabe', 'expires' => mcca_iso((int)$r['expires']), 'existing' => true], 'audit' => UF_ACTION . ' ' . $teil . ' ' . $sha . ' → ' . $job . ' (wartet schon)'];
+        }
+    if (mcc_rate_over('akw|' . $uid, 5)) throw new McpToolError('Zu viele Änderungs-Anfragen – bitte eine Minute warten.');
+    $id = mcca_new_id();
+    try { $row = uf_request($u, $teil, $sha, true, ['id' => $id, 'client' => (string)($ctx['client']['name'] ?? '')]); }
+    catch (InvalidArgumentException $e) { throw new McpToolError($e->getMessage()); }
+    if ((string)$row['job_id'] !== $id) throw new McpToolError('Anfrage konnte nicht angelegt werden.');
+    site_db()->prepare('INSERT INTO mcc_actions (job_id, rid, user_id, family, tool, action, arg, zeilen, created) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)')
+       ->execute([$id, (string)$row['rid'], $uid, mcc_tag((string)$ctx['family']), 'update_freigeben', UF_ACTION, $teil . ' ' . $sha, time()]);
+    return ['text' => '⬆️ Update ' . UF_TEILE[$teil] . ' → ' . substr($sha, 0, 12) . ': wartet auf Freigabe. Bitte in der Admin-Zentrale (🖥 Server → ⬆️ Update freigeben) mit deinem Passkey bestätigen – gültig bis '
+            . date('H:i', (int)$row['expires']) . '. Kennung ' . $id . ' (Stand mit status_anfrage). Claude kann nie selbst freigeben.',
+        'data' => ['id' => $id, 'status' => 'wartet_auf_freigabe', 'action' => 'update_commit ' . $teil . ' ' . $sha, 'expires' => mcca_iso((int)$row['expires'])], 'audit' => UF_ACTION . ' ' . $teil . ' ' . $sha . ' → Anfrage ' . $id];
+}
+
 // ---------------------------------------------------------------- Stand einer Anfrage
 
 const MCCA_STATUS_TEXT = ['wartet_auf_freigabe' => '⏳ wartet auf deine Freigabe in der Admin-App', 'freigegeben' => '✅ freigegeben – der Server holt den Auftrag innerhalb einer Minute ab',
@@ -337,6 +370,11 @@ function mcca_tools(array $user, array $ctx): array {
          'description' => 'Wartungsmodus der Webseite an- oder ausschalten (Besucher sehen dann die Wartungsseite).' . $wn],
         ['name' => 'update_starten', 'title' => 'ghostnode update', 'scope' => 'aktionen.write', 'annotations' => $rw, 'inputSchema' => $none, 'handler' => $w('update_starten'),
          'description' => '„ghostnode update“: Webseite, Dienste und Installer auf den neuesten geprüften Stand bringen.' . $wn],
+        ['name' => 'update_freigeben', 'title' => 'Update eines bestimmten Commits anfragen', 'scope' => 'aktionen.write', 'annotations' => $rw, 'handler' => fn($a) => mcca_update($user, $ctx, $a),
+         'inputSchema' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['teil', 'commit'], 'properties' => [
+            'teil' => ['type' => 'string', 'enum' => array_keys(UF_TEILE_MCP), 'description' => 'webseite = Webseite (mit Installer), mastodon = GhostNode-Fork von Mastodon'],
+            'commit' => ['type' => 'string', 'pattern' => '^[0-9a-f]{40}$', 'description' => 'vollständiger Commit (40 Hex-Zeichen), neuer als der installierte Stand, auf dem Zweig']]],
+         'description' => 'Fragt ein Update auf genau diesen Commit an. Freigegeben wird es NUR von der Besitzerin mit ihrem Passkey in der Admin-Zentrale (nicht in der Admin-App, nie über Claude); der Server prüft die Bestätigung selbst. Antwort: Kennung für status_anfrage.'],
         ['name' => 'mastodon_quelle', 'title' => 'Mastodon-Quelle umschalten', 'scope' => 'aktionen.write', 'annotations' => $rw, 'handler' => $w('mastodon_quelle'),
          'inputSchema' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['quelle'], 'properties' => ['quelle' => ['type' => 'string', 'enum' => ['original', 'ghostnode'], 'description' => 'original = offizielle Abbilder, ghostnode = eigener signierter Fork']]],
          'description' => '„ghostnode mastodon quelle original|ghostnode“ (kann bauen und Mastodon neu starten).' . $wn],

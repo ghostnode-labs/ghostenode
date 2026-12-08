@@ -32,6 +32,7 @@ require_once __DIR__ . '/pellimits_card.php';   // 9.6: Panel-Grenzen je Rolle (
 require_once __DIR__ . '/superuser_card.php';   // 👑 Superuser ernennen/entfernen (Agent-Aufträge superuser_add/superuser_del)
 require_once __DIR__ . '/dns_tab.php';   // 🌐 DNS: eigene Nameserver (Aufträge dns_*, Bereich „DNS“)
 require_once __DIR__ . '/../modules/freigabe.php';   // 🔐 Freigabe-Anfragen (Admin-App bestätigt, Root-Agent prüft die Signatur)
+require_once __DIR__ . '/update_card.php';   // ⬆️ Update-Freigabe per Passkey der Besitzerin (Root-Agent prüft die WebAuthn-Bestätigung selbst)
 
 /** Status des Agents oder null (kein Root-Server / Agent läuft nicht) */
 function sv_status(): ?array {
@@ -246,6 +247,7 @@ function admin_server_post(string $act, array $in): string {
         return sv_request('fw_open', $arg, (string)($in['otp'] ?? ''));
     }
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 Superuser ernennen/entfernen
+    if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
     if ($act === 'sv_do' && !empty($in['fg'])) return fg_request(current_user(), (string)($in['do'] ?? ''), (string)($in['arg'] ?? ''));   // 🔐 statt Server-Code
     if ($act === 'sv_do') return sv_request((string)($in['do'] ?? ''), (string)($in['arg'] ?? ''), (string)($in['otp'] ?? ''));
     throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -414,6 +416,8 @@ function admin_server_view(): void {
         .sv-log{font-family:monospace;font-size:.75rem;white-space:pre-wrap;max-height:280px;overflow:auto;background:rgba(0,0,0,.25);padding:8px;margin:6px 0 0}
         .sv-actions{display:flex;flex-wrap:wrap;gap:6px}
         .sv-procs{grid-column:span 2;min-width:0}
+        .sv-upd{min-width:0}.sv-upd-list{border:0;margin:8px 0;padding:0;min-width:0}.sv-upd-c{display:flex;gap:6px;align-items:center;min-height:28px;padding:2px 0;overflow-wrap:anywhere}
+        .sv-upd-c input{flex:none;width:18px;height:18px}
         .sv-su{min-width:0}.sv-su-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}.sv-su-add{margin-top:12px;border-top:1px solid rgba(56,213,230,.12);padding-top:10px}
         .sv-su-add .sv-su-row{justify-content:flex-start;margin-top:6px}.sv-su-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.75rem;border:1px solid currentColor;color:var(--accent-gold)}
         @media (pointer:coarse){.sv-su .btn,.sv-su input{min-height:44px}}
@@ -534,6 +538,7 @@ function admin_server_view(): void {
         <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
         <?= sv_su_card() ?>
         <?= sv_fg_card() ?>
+        <?= sv_upd_card() ?>
         <?= sv_fw_card($s['firewall'] ?? null, sv_can_act() ? $btn : null, sv_is_superuser(), sv_needs_code('fw_open')) ?>
         <?= sv_procs_panel() ?>
     </div>
