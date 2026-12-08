@@ -17,7 +17,7 @@ bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 # ---- Einbindung: Hilfe, Vervollständigung, Aufruf, Optionen
 has "$RSRC" '^  freigabe \[status|geraete|geraet add <fingerabdruck>|geraet entfernen <fingerabdruck>\]' "Hilfe: freigabe"
 has "$RSRC" 'mcp certs freigabe scriptload' "Vervollständigung: Befehl"
-has "$RSRC" 'compgen -W "status geraete geraet"' "Vervollständigung: Unterbefehle"
+has "$RSRC" 'compgen -W "status geraete geraet passkey"' "Vervollständigung: Unterbefehle"
 has "$RSRC" '    freigabe|freigaben) .*cmd_freigabe ;;' "Aufruf: cmd_freigabe"
 has "$RSRC" 'case "$CMD" in freigabe|freigaben) continue ;; esac' "Optionen: Unterbefehle durchgelassen"
 n_root=$(grep -n '^\[ "$(id -u)" = 0 \] || die "Bitte als root' "$RSRC" | head -1 | cut -d: -f1)

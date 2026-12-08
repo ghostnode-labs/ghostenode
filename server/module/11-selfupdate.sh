@@ -24,7 +24,7 @@ self_update() {   # Auto-Updater: zuerst dieses Script selbst von GitHub holen, 
         step "Installer-Script aktualisieren"
         # 9.4: nur Fast-Forward auf eine gültig signierte Version (Schlüssel in $UPDATE_SIGNERS / $UPDATE_GPG_KEYS); ohne Schlüssel nur von Hand
         gpg_keys_import
-        local rc=0; gn_git_update "$self_repo" --hard || rc=$?
+        local rc=0; GN_GIT_PIN=installer gn_git_update "$self_repo" --hard || rc=$?   # ⬆️ oder per Passkey freigegebener Commit (Einmal-Pin des Root-Agents)
         case $rc in 0) ok "$GN_GIT_INFO" ;; 2) warn "Installer: $GN_GIT_INFO – weiter mit der vorhandenen Fassung." ;; *) warn "Script-Update fehlgeschlagen ($GN_GIT_INFO) – weiter mit der vorhandenen Fassung." ;; esac
         GN_SELF_UPDATED=1 GN_ALLOW_UNSIGNED=$GN_ALLOW_UNSIGNED exec bash "$(readlink -f "$0")" "$1" "${ARGS[@]}"
     fi

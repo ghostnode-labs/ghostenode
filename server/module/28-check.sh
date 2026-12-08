@@ -15,6 +15,12 @@ check_all() {
     # 9.4: Sicherheits-Stand
     local sp; sp=$(signing_problems); [ -z "$sp" ] || while IFS= read -r l; do fail "Signaturprüfung: $l"; done <<<"$sp"
     signing_configured && [ -z "$sp" ] && ok "Updates nur mit gültiger Signatur ($UPDATE_SIGNERS)" || [ -n "$sp" ] || warn "Signaturprüfung für Updates nicht eingerichtet – Auto-Update ist aus (server/SECURITY.md)"
+    if declare -F upk_keys >/dev/null; then   # ⬆️ zweiter Weg: Update-Freigabe per Passkey der Besitzerin (Block gn-freigabe / gn-update-agent)
+        local upw upn; upn=$(upk_keys | wc -l)
+        if ! upw=$(upk_dir_ok); then fail "Update-Passkeys: $upw – Update-Freigaben per Passkey nimmt der Agent so nicht an"
+        elif [ "$upn" -gt 0 ]; then ok "Update-Freigabe per Passkey: $upn Passkey(s) der Besitzerin (zusätzlich zu signierten Tags vom PC)"
+        else ok "Update-Freigabe per Passkey aus (optional: ghostnode freigabe passkey add <fingerabdruck>) – Updates nur signiert"; fi
+    fi
     [ -s "$BACKUP_RECIPIENTS" ] && command -v age >/dev/null && ok "Backups verschlüsselt (age, Empfänger: $BACKUP_RECIPIENTS)" || warn "Backups unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen"
     [ -f "$CONF_DIR/agent-otp.key" ] && ok "Server-Code für Admin-Aufträge eingeschaltet (aus: ghostnode agent-2fa aus)" || ok "Server-Code aus (optional)"
     if [ -d /etc/letsencrypt/live/ghostnode ]; then   # HTTPS: leitet ein Name auf sich selbst um? (Schleife)
