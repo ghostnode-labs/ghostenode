@@ -22,6 +22,7 @@
 #    panel Gameserver-Panel Pelican + Wings (optional: ghostnode pelican install / install --rolle=panel, panel.<domain>)
 #    social Mastodon (optional: ghostnode mastodon install / install --rolle=social, social.<domain>, Docker Compose)
 #    docs  Dokumente: CryptPad (optional: ghostnode docs install, docs.<domain> + docs-sandbox.<domain>, „Mit GhostNode anmelden“)
+#    cloud Nextcloud (optional: ghostnode nextcloud install, cloud.<domain>, Docker Compose, „Mit GhostNode anmelden“ mit Recht cloud.access)
 #    mailcow Mailcow (optional: ghostnode mailcow install → import → umschalten; ersetzt Postfix/Dovecot/rspamd/Roundcube, mail.<domain>)
 #
 #  Aufruf (als root):   ghostnode <befehl>   (Befehl wird bei install/update angelegt; sonst einmal: bash ghostnode-root.sh cli)
@@ -207,6 +208,12 @@ ${b}Einstellungen${z}
        supporter [status|sync]              mehr Speicher für Supporter (Webseiten-Rolle + eingetragener CryptPad-Schlüssel), stündlich vom Agent
                                             abgeglichen; Regeln der Besitzerin in der CryptPad-Verwaltung gehen immer vor
        theme an|aus|status                  GhostNode-Look in CryptPad (Farben dunkel + hell, Zeichen, Favicon, Startseitentexte; Standard an)
+  nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …]   ☁️ Nextcloud auf cloud.<domain> – optional
+                    (Docker Compose, offizielles Abbild fest per Tag + Digest, eigene Datenbank in der MariaDB, Daten lokal in /var/lib/ghostnode-nextcloud;
+                    update = Backup → Wartung → Sicherungspunkt → neue Version → Prüfung, sonst Rücknahme; nie mehr als eine Hauptversion)
+       sso [an|aus|status]                  Anmeldung nur über GhostNode (automatisch, Standard: an; Recht cloud.access) – Notzugang /login?direct=1
+       speicher [status|an --host=H --user=U [--port=23]|aus]   Storage Box als „Externer Speicher“ (SFTP) – nur mit EIGENEM Sub-Account,
+                                            nie dem Backup- oder Zusatzspeicher-Zugang; Inhalte nicht im täglichen Backup
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
@@ -288,7 +295,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs logs ui-status ui-katalog musik-login motd sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud logs ui-status ui-katalog musik-login motd sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = dns ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -339,6 +346,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install update remove logs admin quota supporter einstellungen office sso theme" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
         case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
+    elif [ "$prev" = nextcloud ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status install update remove logs occ sso speicher" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher)$ ]]; then
+        COMPREPLY=($(compgen -W "an aus status" -- "$cur"))
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs admin register theme abzeichen farben rollen quelle bauen fetcher" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = mastodon ] && [ "$prev" = fetcher ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -459,7 +470,8 @@ for a in "$@"; do
            [ "$CMD" = mailcow ] && continue    # status|install|update|sync|import|umschalten|domain list|add D|zurueck|logs|remove
            case "$CMD" in sylvan|sylvanclub|woltlab|forum|zugang|zugaenge|notzugang) continue ;; esac   # status|install|import|zugang|remove, --domain=, --dateien=, --datenbank=
            case "$CMD" in dns|nameserver) continue ;; esac
-           case "$CMD" in docs|dokumente|cryptpad) continue ;; esac   # status|install --domain= --sandbox=|admin add KEY|quota MB --upload=|supporter status|sync|office an --lizenz-ok|sso nur|offen
+           case "$CMD" in docs|dokumente|cryptpad) continue ;; esac
+           case "$CMD" in nextcloud|nc) continue ;; esac   # status|install --domain=|update|remove --daten-loeschen|occ … (Optionen gehen an occ)|sso an|aus|speicher an --host= --user= --port= --stdin   # status|install --domain= --sandbox=|admin add KEY|quota MB --upload=|supporter status|sync|office an --lizenz-ok|sso nur|offen
            case "$CMD" in waechter|watchdog) continue ;; esac   # einrichten --ziel= --ip= --standard|pruefen --leise|check add NAME TYP ZIEL|entfernen --ja …   # status|install|domain add D|eintrag add D NAME TYP WERT|… --ns1= --ttl= --datei= --namen= --aktivieren
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
            [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
@@ -583,6 +595,7 @@ gn_modul_ok 57-nitter.sh && . "$GN_MOD_DIR/57-nitter.sh"   # gn-nitter
 gn_modul_ok 58-tempo.sh && . "$GN_MOD_DIR/58-tempo.sh"   # gn-tempo
 gn_modul_ok 59-fedifetcher.sh && . "$GN_MOD_DIR/59-fedifetcher.sh"   # gn-fedifetcher
 gn_modul_ok 60-motd.sh && . "$GN_MOD_DIR/60-motd.sh"   # gn-motd
+gn_modul_ok 61-nextcloud.sh && . "$GN_MOD_DIR/61-nextcloud.sh"   # gn-nextcloud
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -671,6 +684,7 @@ case "$CMD" in
         if pel_installed; then ( pel_install ) || warn "Gameserver-Panel: Update übersprungen/fehlgeschlagen – Details: $0 pelican install"; fi   # nur wenn eingerichtet: feste Versionen, Backup vor Updates (eigene Subshell: Fehler stoppen das übrige Update nicht)
         if mstdn_installed; then ( mstdn_install ) || warn "Mastodon: Update übersprungen/fehlgeschlagen – Details: $0 mastodon install"; fi   # nur wenn eingerichtet: feste Abbilder, Backup vor Versionswechsel
         if docs_installed; then ( docs_install ) || warn "Dokumente (CryptPad): Update übersprungen/fehlgeschlagen – Details: $0 docs status"; fi   # nur wenn eingerichtet: feste Version + Commit, Backup vor Versionswechsel
+        if nc_installed; then ( nc_install ) || warn "Nextcloud: Update übersprungen/fehlgeschlagen – Details: $0 nextcloud status"; fi   # nur wenn eingerichtet: feste Abbilder, Backup + Sicherungspunkt + Rücknahme
         if nit_installed; then ( nit_install ) || warn "Eigene Nitter-Instanz: Update übersprungen/fehlgeschlagen – Details: $0 nitter status"; fi   # nur wenn eingerichtet: feste Abbilder (Tag + Digest)
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
@@ -767,6 +781,7 @@ case "$CMD" in
     pelican|panel) cmd_pelican ;;
     mastodon|social) cmd_mastodon ;;
     docs|dokumente|cryptpad) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_docs ;;   # 📝 Dokumente: CryptPad (Block „gn-docs“)
+    nextcloud|nc) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nextcloud ;;   # ☁️ Nextcloud (Block „gn-nextcloud“)
     cloud) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_cloud ;;
     speicher|zusatzspeicher) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_speicher ;;   # 🗄 Zusatzspeicher (Block „gn-speicher“)
     versionen|versions) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_versionen ;;   # Block „gn-versionen“

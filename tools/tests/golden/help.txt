@@ -84,6 +84,12 @@ Einstellungen
        supporter [status|sync]              mehr Speicher für Supporter (Webseiten-Rolle + eingetragener CryptPad-Schlüssel), stündlich vom Agent
                                             abgeglichen; Regeln der Besitzerin in der CryptPad-Verwaltung gehen immer vor
        theme an|aus|status                  GhostNode-Look in CryptPad (Farben dunkel + hell, Zeichen, Favicon, Startseitentexte; Standard an)
+  nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …]   ☁️ Nextcloud auf cloud.<domain> – optional
+                    (Docker Compose, offizielles Abbild fest per Tag + Digest, eigene Datenbank in der MariaDB, Daten lokal in /var/lib/ghostnode-nextcloud;
+                    update = Backup → Wartung → Sicherungspunkt → neue Version → Prüfung, sonst Rücknahme; nie mehr als eine Hauptversion)
+       sso [an|aus|status]                  Anmeldung nur über GhostNode (automatisch, Standard: an; Recht cloud.access) – Notzugang /login?direct=1
+       speicher [status|an --host=H --user=U [--port=23]|aus]   Storage Box als „Externer Speicher“ (SFTP) – nur mit EIGENEM Sub-Account,
+                                            nie dem Backup- oder Zusatzspeicher-Zugang; Inhalte nicht im täglichen Backup
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)

@@ -1,0 +1,895 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# GhostNode – Modul gn-nextcloud: geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
+
+# Nextcloud (optional – „ghostnode nextcloud install“): offizielles Abbild „nextcloud“ (Docker Official Image, Variante apache), fest mit Tag UND
+# Digest des Multi-Arch-Index (Stand 2026-12-08: 34.0.6 = Kanal „production/stable“ von Nextcloud; 35.0.3 ist „latest“, kommt mit dem nächsten
+# Hauptversions-Schritt). Neue Version: Tags auf hub.docker.com/_/nextcloud (nur X.Y.Z-apache), Versionshinweise lesen (nextcloud.com/changelog),
+# Digest holen: Token von https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/nextcloud:pull, dann
+# HEAD https://registry-1.docker.io/v2/library/nextcloud/manifests/<tag> (Accept: application/vnd.oci.image.index.v1+json) → docker-content-digest;
+# NC_VERSION + NC_IMAGE ändern (höchstens EINE Hauptversion weiter), dann „ghostnode update“ (Backup + Sicherungspunkt + Rücknahme bei Fehlern).
+# user_oidc (AGPL-3.0-or-later): Release-Archiv von github.com/nextcloud-releases/user_oidc, fest mit Version + SHA-256 (Stand 2026-12-08: 8.13.0,
+# laut App-Store für Nextcloud 29–36). Ohne gültige Werte (z. B. „TODO“) verweigert das Script die Installation.
+NC_VERSION=34.0.6
+NC_IMAGE=docker.io/library/nextcloud:34.0.6-apache@sha256:143c5910670b7364debbbbe99a82924d96dfe0a5fcc00c2c8639b366ffc4916c
+NC_KV_IMAGE=docker.io/valkey/valkey:8.1.12-alpine@sha256:c3b7a10e8080c9de0c61791a78c791b293fa440e791d7b67bcd2be968f3446a7   # Valkey (BSD-3-Clause) statt Redis ≥ 7.4 (RSALv2/SSPL, nicht OSI)
+NC_OIDC_APP_VERSION=8.13.0
+NC_OIDC_APP_URL=https://github.com/nextcloud-releases/user_oidc/releases/download/v8.13.0/user_oidc-v8.13.0.tar.gz
+NC_OIDC_APP_SHA256=6f13fa0477144a6812d8648626c64cee91807d1d0b60ca41424543086b9e2775
+
+# >>> gn-nextcloud (☁️ Nextcloud auf cloud.<domain> – Tests lösen diesen Block heraus und prüfen ihn mit Mocks: tools/tests/nextcloud_root_test.sh)
+# Eigene Umsetzung. Gelesen (nur zur Orientierung, nichts übernommen): docs.nextcloud.com (Admin-Handbuch: reverse proxy, occ-Befehle,
+# Hintergrundjobs/cron, Upgrade „nur eine Hauptversion je Schritt“, Härtung, files_external), github.com/nextcloud/docker (entrypoint.sh und
+# .config/*.config.php der Variante 34/apache: Kopieren des Codes + „occ upgrade“ beim Start eines neueren Abbilds, REDIS_HOST,
+# APACHE_DISABLE_REWRITE_IP, PHP_UPLOAD_LIMIT, APACHE_BODY_LIMIT) und das Release-Archiv user_oidc 8.13.0 (README, lib/Command/UpsertProvider.php,
+# appinfo/routes.php: Weiterleitung /apps/user_oidc/code, soft_auto_provision, allow_multiple_user_backends, --clientsecret-env).
+#   Adresse     eigene Subdomain cloud.<domain>
+#   Betrieb     Docker Compose (offizielle, unveränderte Abbilder), Projekt „ghostnode-nextcloud“, Dienst ghostnode-nextcloud.service;
+#               Variante „apache“ statt „fpm“: der nginx auf dem Host leitet nur weiter (TLS, Kopfzeilen) – die von Nextcloud gepflegten
+#               Regeln (.htaccess: Sicherheits-Kopfzeilen, Rewrites, gesperrte Ordner) bleiben im Abbild und passen immer zur Version.
+#               Bei „fpm“ müsste der Host-nginx Nextclouds lange, versionsabhängige nginx-Vorlage nachbauen und den Code-Ordner lesen.
+#   Port        127.0.0.1:$NC_PORT → Apache im Container (nur lokal; nach außen nur nginx mit HTTPS)
+#   Datenbank   eigene Datenbank + eigener Benutzer in der MariaDB des Hosts – angebunden über den Unix-Socket (/run/mysqld nur lesbar
+#               eingehängt): kein Netzwerk-Port, die bind-address der MariaDB bleibt unverändert. Darum kein eigener PostgreSQL-Container.
+#   Cache       eigener Valkey-Container (nur internes Netz, nur Cache/Sperren, nichts auf der Platte)
+#   Dateien     /opt/ghostnode/nextcloud (Compose), $NC_DATA/html (Code + config.php + custom_apps), $NC_DATA/data (Daten – nie im
+#               Web-Ordner), $NC_DATA/rollback (Sicherungspunkt vor Updates) – bleiben bei update/remove
+#   Geheimnisse $NC_ENV (0600 root, einmal erzeugt): Datenbank-Passwort, Notfall-Admin, OIDC-Zugang. Nie in argv (außer den Wegwerf-
+#               Passwörtern der allerersten Installation, die sofort ersetzt werden), nie im Protokoll, nie im Stand für die Webseite.
+#   Anmeldung   „Mit GhostNode anmelden“ (user_oidc, fest eingetragen) gegen die OIDC der Webseite, App „nextcloud“, Recht cloud.access.
+#               Benutzername = GhostNode-Name (preferred_username), keine Gruppen, kein Admin über die Anmeldung; soft_auto_provision aus →
+#               ein GhostNode-Konto kann nie ein vorhandenes lokales Konto (z. B. den Notfall-Admin) übernehmen.
+#   Notzugang   lokales Konto „$NC_ADMIN_NAME“ (Passwort einmal im Terminal + $NC_ADMIN_FILE, 0600): https://cloud.<domain>/login?direct=1
+#   Nie 18+     Nextcloud ist ein normaler Bereich: keine NSFW-Verknüpfung, kein 18+-Schalter; Not-Aus/Alterssperren bleiben unberührt.
+NC_DIR=${NC_DIR:-/opt/ghostnode/nextcloud}
+NC_DATA=${NC_DATA:-/var/lib/ghostnode-nextcloud}
+NC_CONF=${NC_CONF:-$CONF_DIR/nextcloud.conf}
+NC_ENV=${NC_ENV:-$CONF_DIR/nextcloud.env}
+NC_ADMIN_FILE=${NC_ADMIN_FILE:-$CONF_DIR/nextcloud-admin.txt}
+NC_SP_ENV=${NC_SP_ENV:-$CONF_DIR/nextcloud-speicher.env}   # Zugang zum externen Speicher (eigener Sub-Account der Storage Box, 0600 root)
+NC_STATE=${NC_STATE:-/var/lib/ghostnode/nextcloud.json}
+NC_LOG=${NC_LOG:-/var/log/ghostnode-nextcloud.log}
+NC_UNIT=ghostnode-nextcloud
+NC_PROJECT=ghostnode-nextcloud
+NC_UNIT_DIR=${NC_UNIT_DIR:-/etc/systemd/system}
+NC_NGINX_DIR=${NC_NGINX_DIR:-/etc/nginx}
+NC_LE_LIVE=${NC_LE_LIVE:-/etc/letsencrypt/live}
+NC_BACKUP_BIN=${NC_BACKUP_BIN:-/usr/local/sbin/ghostnode-backup}
+NC_DB_SOCK=${NC_DB_SOCK:-/run/mysqld/mysqld.sock}          # Socket der Host-MariaDB (Ordner wird nur lesbar in den Container gehängt)
+NC_PORT=${NC_PORT:-18120}
+NC_SUBNET=${NC_SUBNET:-172.30.120.0/24}                    # festes Netz des Containers → genau ein vertrauter Proxy (Gateway .1)
+NC_GW=${NC_GW:-172.30.120.1}
+NC_DB_NAME=nextcloud
+NC_DB_USER=nextcloud
+NC_ADMIN_NAME=notfall-admin
+NC_PROVIDER=ghostnode                                      # Kennung des OIDC-Anbieters in user_oidc
+NC_UPLOAD=16G
+NC_WAIT=${NC_WAIT:-90}                                     # × 2 s: Start des Containers (Code kopieren)
+NC_WAIT_UP=${NC_WAIT_UP:-360}                              # × 5 s: Upgrade beim Start eines neuen Abbilds (bis 30 min)
+# Apps, die nach außen telefonieren oder hier nichts nützen (US-Dienste, Nextcloud-Server, Wetter, App-Store-Hilfen) – aus; App-Store selbst aus
+NC_APPS_OFF="nextcloud_announcements updatenotification survey_client support firstrunwizard recommendations weather_status app_api lookup_server_connector"
+NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP)
+NC_ENV_VARS=(NC_DB_PASS NC_ADMIN_PASS NC_OIDC_CLIENT_ID NC_OIDC_SECRET)
+
+nc_installed() { [ -f "$NC_CONF" ]; }
+nc_load() {
+    # shellcheck source=/dev/null
+    if [ -f "$NC_CONF" ] && conf_source_ok "$NC_CONF"; then . "$NC_CONF"; fi
+    if [ ! -f "$NC_CONF" ] && [ -n "${NC_WANT_HOST:-}" ]; then NC_HOST=$NC_WANT_HOST; fi   # --domain= nur beim ersten Einrichten
+    NC_HOST=${NC_HOST:-cloud.${DOMAIN:-example.org}}
+    NC_READY=${NC_READY:-0}; NC_SSO=${NC_SSO:-0}; NC_SSO_AUTO=${NC_SSO_AUTO:-1}; NC_MAIL=${NC_MAIL:-0}; NC_SPEICHER=${NC_SPEICHER:-0}; NC_DATA_BACKUP=${NC_DATA_BACKUP:-0}
+    NC_IMAGE_RUN=${NC_IMAGE_RUN:-$NC_IMAGE}
+    return 0
+}
+nc_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$NC_CONF" "${NC_CONF_VARS[@]}"; chmod 640 "$NC_CONF"; }
+nc_dc() { docker compose -p "$NC_PROJECT" -f "$NC_DIR/docker-compose.yml" "$@"; }
+nc_occ() { nc_dc exec -T -u www-data app php occ "$@"; }
+nc_run_log() { "$@" >>"$NC_LOG" 2>&1; }   # Ausgaben nur ins Protokoll (0600), nicht auf den Bildschirm
+nc_img_ok() { [[ "${1:-}" =~ ^[a-z0-9.-]+(/[a-z0-9._-]+)+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]]; }
+nc_pins_ok() {   # Abbilder mit Tag UND Digest, Version passt zum Tag, user_oidc mit Version + SHA-256 – sonst wird nichts installiert
+    local p bad=0
+    for p in "$NC_IMAGE" "$NC_KV_IMAGE"; do nc_img_ok "$p" || { echo "  ✖ Abbild nicht fest eingetragen (Tag + Digest nötig): ${p:-leer}" >&2; bad=1; }; done
+    [[ "${NC_VERSION:-}" =~ ^[0-9]{2,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "  ✖ NC_VERSION ungültig: ${NC_VERSION:-leer}" >&2; bad=1; }
+    [[ "$NC_IMAGE" == *"/nextcloud:$NC_VERSION-apache@sha256:"* ]] || { echo "  ✖ Nextcloud-Abbild passt nicht zu NC_VERSION=$NC_VERSION (Variante apache)" >&2; bad=1; }
+    [[ "${NC_OIDC_APP_VERSION:-}" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "  ✖ NC_OIDC_APP_VERSION ungültig" >&2; bad=1; }
+    [[ "${NC_OIDC_APP_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "  ✖ NC_OIDC_APP_SHA256 ungültig (64 Hex-Zeichen nötig)" >&2; bad=1; }
+    [[ "${NC_OIDC_APP_URL:-}" == "https://github.com/nextcloud-releases/user_oidc/releases/download/v$NC_OIDC_APP_VERSION/user_oidc-v$NC_OIDC_APP_VERSION.tar.gz" ]] \
+        || { echo "  ✖ NC_OIDC_APP_URL passt nicht zur Version $NC_OIDC_APP_VERSION" >&2; bad=1; }
+    return $bad
+}
+nc_host_ok() {   # gültige Subdomain, nicht die Hauptdomain
+    [[ "${1:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] && [ "${#1}" -le 200 ] && [ "$1" != "${DOMAIN:-}" ] && [ "$1" != "www.${DOMAIN:-}" ]
+}
+nc_major() { printf '%s' "${1%%.*}"; }
+nc_ver_lt() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" = "$1" ]; }
+nc_step_ok() {   # nc_step_ok VON NACH → 0 gleich oder erlaubter Schritt (höchstens eine Hauptversion, nie zurück); Grund in NC_STEP_WHY
+    local from=$1 to=$2
+    NC_STEP_WHY=''
+    [ "$from" = "$to" ] && return 0
+    if nc_ver_lt "$to" "$from"; then NC_STEP_WHY="Nextcloud $from ist neuer als die feste Version $to – zurück geht nie (nur über ein Backup)."; return 1; fi
+    if [ "$(nc_major "$to")" -gt $(( $(nc_major "$from") + 1 )) ]; then
+        NC_STEP_WHY="Von $from nach $to wären mehr als eine Hauptversion – Nextcloud erlaubt nur einen Schritt: zuerst die neueste $(( $(nc_major "$from") + 1 )).x fest eintragen und updaten."
+        return 1
+    fi
+    return 0
+}
+
+# ---- Geheimnisse ($NC_ENV): nur über diese Funktionen; Werte nie als Programm-Argument
+nc_env_get() { [ -f "$NC_ENV" ] || return 0; sed -n "s/^$1='\\(.*\\)'\$/\\1/p" "$NC_ENV" | tail -n 1; }
+nc_env_set() {   # nc_env_set SCHLÜSSEL=WERT … (Shell-Funktion – kein neuer Prozess, nichts in argv)
+    local NC_DB_PASS NC_ADMIN_PASS NC_OIDC_CLIENT_ID NC_OIDC_SECRET kv k
+    for k in "${NC_ENV_VARS[@]}"; do printf -v "$k" '%s' "$(nc_env_get "$k")"; done
+    for kv in "$@"; do k=${kv%%=*}; case " ${NC_ENV_VARS[*]} " in *" $k "*) printf -v "$k" '%s' "${kv#*=}" ;; *) die "Unbekannter Schlüssel $k" ;; esac; done
+    install -d -m 0750 "$CONF_DIR"
+    ( umask 077; save_kv "$NC_ENV" "${NC_ENV_VARS[@]}" ); chmod 600 "$NC_ENV"; chown root:root "$NC_ENV" 2>/dev/null || true
+}
+nc_env_ensure() {   # fehlende Passwörter erzeugen (vorhandene bleiben)
+    local db adm
+    db=$(nc_env_get NC_DB_PASS); adm=$(nc_env_get NC_ADMIN_PASS)
+    [[ "$db" =~ ^[A-Za-z0-9]{32,}$ ]] || db=$(rand 40)
+    [[ "$adm" =~ ^[A-Za-z0-9]{24,}$ ]] || adm=$(rand 32)
+    nc_env_set NC_DB_PASS="$db" NC_ADMIN_PASS="$adm"
+}
+# config.php-Werte mit Geheimnissen: JSON über stdin in eine Datei IM Container (0600, sofort gelöscht) → „occ config:import“
+nc_cfg_import() {   # stdin: {"system": {…}} → 0 ok
+    nc_dc exec -T -u www-data app sh -c 'umask 077; f=$(mktemp); cat > "$f"; php occ config:import "$f"; r=$?; rm -f "$f"; exit $r'
+}
+nc_json() { python3 -I -c "$1"; }   # nc_json PYTHON-CODE – Werte nur aus der Umgebung (os.environ), nie aus argv
+
+# ---- Dateien, die das Script schreibt (Text auf stdout – so prüfbar)
+nc_compose_yml() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Nextcloud ${NC_RUN_VERSION:-$NC_VERSION} auf $NC_HOST (nicht von Hand ändern; wird bei install/update neu geschrieben)
+# Port nur an 127.0.0.1 – von außen nur über nginx (HTTPS). Daten: $NC_DATA (bleiben bei update/remove). Keine Geheimnisse in dieser Datei.
+name: $NC_PROJECT
+services:
+  app:
+    image: $NC_IMAGE_RUN
+    restart: always
+    environment:
+      REDIS_HOST: nc-redis
+      APACHE_DISABLE_REWRITE_IP: '1'
+      PHP_UPLOAD_LIMIT: '$NC_UPLOAD'
+      PHP_MEMORY_LIMIT: '1024M'
+      APACHE_BODY_LIMIT: '0'
+    ports:
+      - '127.0.0.1:$NC_PORT:80'
+    networks: [nc_front, nc_internal]
+    depends_on: [redis]
+    healthcheck:
+      test: ['CMD-SHELL', "curl -fsS -o /dev/null http://localhost/status.php || exit 1"]
+      interval: 60s
+      timeout: 10s
+      start_period: 15m
+    volumes:
+      - $NC_DATA/html:/var/www/html
+      - $NC_DATA/data:/srv/ncdata
+      - $(dirname "$NC_DB_SOCK"):/run/mysqld:ro
+  redis:
+    image: $NC_KV_IMAGE
+    restart: always
+    command: ['valkey-server', '--save', '', '--appendonly', 'no']
+    networks:
+      nc_internal:
+        aliases: [nc-redis]
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+networks:
+  nc_front:
+    ipam:
+      config:
+        - subnet: $NC_SUBNET
+          gateway: $NC_GW
+  nc_internal:
+    internal: true
+EOF
+}
+nc_unit_text() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Nextcloud (Docker Compose, Projekt $NC_PROJECT)
+[Unit]
+Description=Nextcloud $NC_HOST (GhostNode)
+After=docker.service network-online.target mariadb.service
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=$NC_DIR
+ExecStart=/usr/bin/docker compose -p $NC_PROJECT -f $NC_DIR/docker-compose.yml up -d --remove-orphans
+ExecStop=/usr/bin/docker compose -p $NC_PROJECT -f $NC_DIR/docker-compose.yml down
+TimeoutStartSec=1800
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+nc_cron_service_text() {   # Hintergrundjobs: cron.php im laufenden Container (statt AJAX-Cron), alle 5 Minuten über den Timer
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Nextcloud-Hintergrundjobs (cron.php im Container, Benutzer www-data)
+[Unit]
+Description=Nextcloud-Hintergrundjobs ($NC_HOST)
+After=$NC_UNIT.service
+Requisite=$NC_UNIT.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker compose -p $NC_PROJECT -f $NC_DIR/docker-compose.yml exec -T -u www-data app php -f /var/www/html/cron.php
+TimeoutStartSec=1800
+EOF
+}
+nc_cron_timer_text() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – alle 5 Minuten Nextcloud-Hintergrundjobs
+[Unit]
+Description=Nextcloud-Hintergrundjobs alle 5 Minuten
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=$NC_UNIT-cron.service
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+nc_nginx_proxy() {
+    echo "        proxy_pass http://127.0.0.1:$NC_PORT;"
+    echo "        proxy_http_version 1.1;"
+    echo "        proxy_set_header Host \$host;"
+    echo "        proxy_set_header X-Real-IP \$remote_addr;"
+    echo "        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;"
+    echo "        proxy_set_header X-Forwarded-Proto https;"
+    echo "        proxy_set_header X-Forwarded-Host \$host;"
+    echo "        proxy_set_header Connection \"\";"
+    echo "        proxy_redirect off;"
+    echo "        proxy_buffering off;"
+    echo "        proxy_request_buffering off;   # große Uploads direkt durchreichen (kein Zwischenspeicher auf der Platte von nginx)"
+    echo "        proxy_max_temp_file_size 0;"
+    echo "        proxy_read_timeout 3600s;"
+    echo "        proxy_send_timeout 3600s;"
+}
+# nginx: eigene Fassung nach dem Admin-Handbuch („Reverse proxy“). Sicherheits-Kopfzeilen (X-Content-Type-Options, X-Frame-Options, Referrer-Policy,
+# X-Robots-Tag, X-Permitted-Cross-Domain-Policies) setzt Nextcloud selbst (.htaccess + PHP) – nginx ergänzt nur HSTS (Nextcloud prüft ≥ 180 Tage),
+# damit keine Kopfzeile doppelt kommt. Ohne fertige Einrichtung (NC_READY) antwortet 443 nur mit 503: der Web-Installer ist nie erreichbar.
+nc_nginx_conf() {   # nc_nginx_conf TLS(0|1) BEREIT(0|1)
+    local tls=$1 ready=${2:-0} cert=$NC_LE_LIVE/$NC_HOST v6=""
+    [ -s /proc/net/if_inet6 ] && v6=1
+    echo "# erzeugt von ghostnode-root.sh – Nextcloud $NC_HOST (nicht von Hand ändern)"
+    echo "server {"
+    echo "    listen 80;"; [ -n "$v6" ] && echo "    listen [::]:80;"
+    echo "    server_name $NC_HOST;"
+    echo "    location /.well-known/acme-challenge/ { root /var/www/letsencrypt; }"
+    if [ "$tls" = 1 ]; then echo "    location / { return 301 https://\$host\$request_uri; }"
+    else echo "    location / { default_type text/plain; return 503 \"Nextcloud: HTTPS-Zertifikat fehlt noch (ghostnode nextcloud install).\"; }"; fi
+    echo "}"
+    [ "$tls" = 1 ] || return 0
+    echo "server {"
+    echo "    listen 443 ssl$(nginx_h2_listen);"; [ -n "$v6" ] && echo "    listen [::]:443 ssl$(nginx_h2_listen);"; nginx_h2_on
+    echo "    server_name $NC_HOST;"
+    echo "    ssl_certificate $cert/fullchain.pem;"; echo "    ssl_certificate_key $cert/privkey.pem;"
+    echo "    ssl_protocols TLSv1.2 TLSv1.3;"; echo "    ssl_session_timeout 1d;"; echo "    ssl_session_tickets off;"
+    echo "    add_header Strict-Transport-Security \"max-age=31536000\" always;"
+    echo "    access_log /var/log/nginx/ghostnode-nextcloud.access.log;"; echo "    error_log /var/log/nginx/ghostnode-nextcloud.error.log error;"
+    echo "    client_max_body_size $NC_UPLOAD;"
+    echo "    client_body_timeout 3600s;"
+    echo "    client_body_buffer_size 512k;"
+    echo "    keepalive_timeout 70;"
+    if [ "$ready" != 1 ]; then
+        echo "    location / { default_type text/plain; return 503 \"Nextcloud wird eingerichtet (ghostnode nextcloud install).\"; }"
+        echo "}"; return 0
+    fi
+    echo "    location = /.well-known/carddav { return 301 https://\$host/remote.php/dav/; }"
+    echo "    location = /.well-known/caldav { return 301 https://\$host/remote.php/dav/; }"
+    echo "    location / {"
+    nc_nginx_proxy
+    echo "    }"
+    echo "}"
+}
+nc_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): Datenbank + config/ + App-Liste (Wartungsmodus nur während des Dumps)
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner). Nextcloud: Datenbank (Wartungsmodus während des Dumps),
+# config/ + Einstellungen + App-Liste. Der Datenordner $NC_DATA/data ist NICHT dabei (groß) – außer mit NC_DATA_BACKUP='1' in $NC_CONF.
+if [ -f $NC_CONF ] && [ -f $NC_DIR/docker-compose.yml ]; then
+    NC_BK_DC="docker compose -p $NC_PROJECT -f $NC_DIR/docker-compose.yml"
+    NC_BK_MM=0; \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode --on >/dev/null 2>&1 && NC_BK_MM=1
+    { mysqldump --protocol=socket -uroot --single-transaction --default-character-set=utf8mb4 $NC_DB_NAME > "\$W/nextcloud-datenbank.sql" \\
+      && [ -s "\$W/nextcloud-datenbank.sql" ] && gzip -f "\$W/nextcloud-datenbank.sql"; } \\
+        || { echo "Nextcloud-Backup: Datenbank-Dump fehlgeschlagen" >&2; NC_BACKUP_FEHLER=1; }
+    [ "\$NC_BK_MM" = 1 ] && { \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode --off >/dev/null 2>&1 || echo "Nextcloud: Wartungsmodus nicht beendet – ghostnode nextcloud occ maintenance:mode --off" >&2; }
+    \$NC_BK_DC exec -T -u www-data app php occ app:list --output=json > "\$W/nextcloud-apps.json" 2>/dev/null || true
+    tar -czf "\$W/nextcloud-einstellungen.tar.gz" -C $NC_DATA/html config -C $CONF_DIR $(basename "$NC_CONF") $(basename "$NC_ENV") \\
+        || { echo "Nextcloud-Backup: Einstellungen fehlgeschlagen" >&2; NC_BACKUP_FEHLER=1; }
+    if grep -q "^NC_DATA_BACKUP='1'" $NC_CONF; then
+        { tar --warning=no-file-changed -czf "\$W/nextcloud-daten.tar.gz" -C $NC_DATA data; [ \$? -le 1 ]; } || { echo "Nextcloud-Backup: Datenordner fehlgeschlagen" >&2; NC_BACKUP_FEHLER=1; }
+    fi
+fi
+EOF
+}
+
+# ---- Schritte der Einrichtung
+nc_preflight() {
+    [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
+    nc_pins_ok || die "Nextcloud ist nicht fest eingetragen (NC_* oben im Modul: Tag + sha256-Digest, user_oidc Version + SHA-256) – nichts installiert."
+    nc_host_ok "$NC_HOST" || die "Ungültige Adresse für Nextcloud: $NC_HOST (eigene Subdomain, z. B. cloud.${DOMAIN:-example.org} – nicht die Hauptdomain)."
+    command -v nginx >/dev/null || die "nginx fehlt – zuerst: $0 install"
+    [ "${FRONT:-nginx}" = nginx ] || die "Nextcloud braucht nginx vorne (Rolle mit nginx)."
+    [ "$HAS_SYSTEMD" = 1 ] || die "Nextcloud braucht systemd (Dienst + Timer für die Hintergrundjobs)."
+    [ -S "$NC_DB_SOCK" ] || die "MariaDB-Socket $NC_DB_SOCK fehlt – Nextcloud nutzt die MariaDB dieses Servers (zuerst: $0 install mit Datenbank)."
+    mysql --protocol=socket -uroot -N -e 'SELECT 1' >/dev/null 2>&1 </dev/null || die "MariaDB antwortet nicht als root über den Socket – Nextcloud braucht eine eigene Datenbank dort."
+    case "$(dpkg --print-architecture 2>/dev/null)" in amd64|arm64) ;; *) die "Die offiziellen Nextcloud-Abbilder gibt es hier nur für amd64/arm64." ;; esac
+    local mem free; mem=$(awk '/^MemTotal:/{print int($2/1024)}' "${NC_MEMINFO:-/proc/meminfo}" 2>/dev/null || echo 0)
+    install -d -m 0755 "$(dirname "$NC_DATA")"
+    free=$(df -Pm "$(dirname "$NC_DATA")" 2>/dev/null | awk 'NR==2{print $4}' || echo 0)
+    [ "${mem:-0}" -ge 1900 ] || warn "Nur ${mem:-?} MB RAM – Nextcloud braucht meist ≥ 2 GB (läuft, aber langsam)."
+    [ "${free:-0}" -ge 20480 ] || warn "Nur $(( ${free:-0} / 1024 )) GB frei unter $(dirname "$NC_DATA") – für Dateien sind ≥ 20 GB empfohlen."
+    return 0
+}
+nc_docker() {   # Docker CE wie beim Gameserver-Panel/Mastodon (gleiche Paketquelle) + Compose-Plugin
+    if declare -F mstdn_docker >/dev/null; then mstdn_docker; return 0; fi
+    pel_docker
+    docker compose version >/dev/null 2>&1 || apt-get install -y -qq docker-compose-plugin >/dev/null 2>&1 || die "Docker Compose ließ sich nicht installieren."
+}
+nc_files() {   # Ordner + Compose-Datei (Code/Daten gehören www-data im Abbild: UID 33)
+    install -d -m 0750 "$NC_DIR"
+    install -d -m 0700 "$NC_DATA" "$NC_DATA/rollback"
+    install -d -m 0750 -o 33 -g 33 "$NC_DATA/html"
+    install -d -m 0770 -o 33 -g 33 "$NC_DATA/data"
+    local tmp; tmp=$(mktemp "$NC_DIR/.compose.XXXXXX")
+    nc_compose_yml > "$tmp"; chmod 640 "$tmp"; mv "$tmp" "$NC_DIR/docker-compose.yml"
+}
+nc_db_pw() {   # nc_db_pw PASSWORT – Datenbank + Benutzer anlegen bzw. Passwort setzen (SQL nur über stdin; nur Buchstaben/Ziffern)
+    [[ "${1:-}" =~ ^[A-Za-z0-9]{24,}$ ]] || die "Datenbank-Passwort für Nextcloud ungültig."
+    mysql --protocol=socket -uroot <<EOF || die "Nextcloud-Datenbank/-Benutzer konnte nicht eingerichtet werden (MariaDB als root über den Socket)."
+CREATE DATABASE IF NOT EXISTS \`$NC_DB_NAME\` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+CREATE USER IF NOT EXISTS '$NC_DB_USER'@'localhost' IDENTIFIED BY '$1';
+ALTER USER '$NC_DB_USER'@'localhost' IDENTIFIED BY '$1';
+GRANT ALL PRIVILEGES ON \`$NC_DB_NAME\`.* TO '$NC_DB_USER'@'localhost';
+FLUSH PRIVILEGES;
+EOF
+}
+nc_status_json() { nc_occ status --output=json 2>/dev/null </dev/null | sed -n '/^{/,$p'; }
+nc_st() {   # nc_st JSON SCHLÜSSEL → Wert (true/false als 1/0)
+    GN_J=$1 GN_K=$2 python3 -I -c 'import json,os
+try: d=json.loads(os.environ["GN_J"])
+except Exception: raise SystemExit(1)
+v=d.get(os.environ["GN_K"])
+print(1 if v is True else 0 if v is False else ("" if v is None else v))' 2>/dev/null
+}
+nc_wait_occ() {   # bis occ antwortet (der Einstieg des Abbilds kopiert beim ersten Start den Code) → 0 ok
+    local i j
+    for i in $(seq 1 "$NC_WAIT"); do
+        j=$(nc_status_json) && [ -n "$(nc_st "$j" installed)" ] && return 0
+        sleep 2
+    done
+    return 1
+}
+nc_ready_ver() {   # nc_ready_ver VERSION → 0, wenn installiert, ohne Wartung/offenes Upgrade und genau diese Version läuft
+    local j; j=$(nc_status_json) || return 1
+    [ "$(nc_st "$j" installed)" = 1 ] && [ "$(nc_st "$j" maintenance)" = 0 ] && [ "$(nc_st "$j" needsDbUpgrade)" = 0 ] && [ "$(nc_st "$j" versionstring)" = "$1" ]
+}
+nc_wait_ver() {   # nc_wait_ver VERSION – wartet auf das Upgrade im Einstieg; bricht ab, wenn der Container nicht mehr läuft
+    local i
+    for i in $(seq 1 "$NC_WAIT_UP"); do
+        nc_ready_ver "$1" && return 0
+        if [ "$i" -gt 3 ] && ! nc_dc ps --status running --services </dev/null 2>/dev/null | grep -qx app; then return 1; fi
+        sleep 5
+    done
+    return 1
+}
+nc_first_install() {   # occ maintenance:install mit Wegwerf-Passwörtern (stehen kurz in argv), danach sofort die echten setzen (nie in argv)
+    local tdb tadm real adm j
+    tdb=$(rand 32); tadm=$(rand 32); real=$(nc_env_get NC_DB_PASS); adm=$(nc_env_get NC_ADMIN_PASS)
+    nc_db_pw "$tdb"
+    nc_run_log nc_occ maintenance:install -n --database mysql --database-name "$NC_DB_NAME" --database-host "localhost:/run/mysqld/$(basename "$NC_DB_SOCK")" \
+        --database-user "$NC_DB_USER" --database-pass "$tdb" --admin-user "$NC_ADMIN_NAME" --admin-pass "$tadm" --data-dir /srv/ncdata \
+        || { nc_db_pw "$real"; die "Nextcloud-Installation (occ maintenance:install) fehlgeschlagen – Protokoll: $NC_LOG"; }
+    nc_db_pw "$real"
+    GN_PW=$real nc_json 'import json,os; print(json.dumps({"system": {"dbpassword": os.environ["GN_PW"], "dbuser": "'"$NC_DB_USER"'"}}))' | nc_run_log nc_cfg_import \
+        || die "Datenbank-Passwort nicht in config.php übernommen – Protokoll: $NC_LOG"
+    OC_PASS=$adm nc_run_log nc_dc exec -T -e OC_PASS -u www-data app php occ user:resetpassword --password-from-env "$NC_ADMIN_NAME" \
+        || die "Passwort des Notfall-Admins nicht gesetzt – Protokoll: $NC_LOG"
+    j=$(nc_status_json) || j=''
+    [ -n "$j" ] || j='{}'
+    [ "$(nc_st "$j" installed)" = 1 ] || die "Nextcloud meldet sich nach der Installation nicht als eingerichtet – Protokoll: $NC_LOG"
+    ok "Nextcloud eingerichtet (Datenbank „$NC_DB_NAME“ über den MariaDB-Socket, Notfall-Admin „$NC_ADMIN_NAME“)"
+    NC_FIRST=1
+}
+nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse
+    local js
+    js=$(GN_H=$NC_HOST GN_D=${DOMAIN:-} GN_GW=$NC_GW nc_json 'import json,os
+E=os.environ; h=E["GN_H"]
+print(json.dumps({"system": {
+  "trusted_domains": [h], "overwriteprotocol": "https", "overwritehost": h, "overwrite.cli.url": "https://" + h,
+  "trusted_proxies": [E["GN_GW"]], "forwarded_for_headers": ["HTTP_X_FORWARDED_FOR"], "htaccess.RewriteBase": "/",
+  "default_phone_region": "DE", "default_language": "de", "default_locale": "de_DE", "logtimezone": "Europe/Berlin", "loglevel": 2,
+  "auth.bruteforce.protection.enabled": True, "appstoreenabled": False, "updatechecker": False, "upgrade.disable-web": True,
+  "has_internet_connection": True, "connectivity_check_domains": [E["GN_D"]] if E["GN_D"] else [], "lookup_server": "", "gs.enabled": False,
+  "maintenance_window_start": 1, "skeletondirectory": "", "templatedirectory": "", "lost_password_link": "disabled",
+  "allow_user_to_change_display_name": False,
+  "user_oidc": {"auto_provision": True, "soft_auto_provision": False, "single_logout": False, "login_label": "Mit GhostNode anmelden"}}}))') \
+        || die "Nextcloud-Einstellungen nicht erzeugt (python3)."
+    printf '%s\n' "$js" | nc_run_log nc_cfg_import || die "Nextcloud-Einstellungen nicht übernommen – Protokoll: $NC_LOG"
+    nc_run_log nc_occ background:cron || warn "Hintergrundjobs nicht auf „Cron“ gestellt – Protokoll: $NC_LOG"
+    local a n=0
+    for a in $NC_APPS_OFF; do nc_run_log nc_occ app:disable "$a" && n=$((n + 1)) || true; done
+    nc_run_log nc_occ maintenance:update:htaccess || true
+    ok "Nextcloud-Einstellungen: $NC_HOST, HTTPS hinter nginx, Brute-Force-Schutz, App-Store + Update-Meldungen aus, Hintergrundjobs per Cron, Apps mit Verbindungen nach außen aus"
+}
+nc_after_upgrade() {   # nach einem Versionswechsel/der Erstinstallation: fehlende Indizes/Spalten (Hinweise in der Verwaltung)
+    nc_run_log nc_occ db:add-missing-indices || true
+    nc_run_log nc_occ db:add-missing-columns || true
+    nc_run_log nc_occ db:add-missing-primary-keys || true
+    nc_run_log nc_occ maintenance:repair --include-expensive || true
+}
+nc_oidc_app() {   # user_oidc: Archiv fest per SHA-256, nach custom_apps (nur ein Ordner user_oidc/, keine Pfade nach oben), dann einschalten
+    local dest=$NC_DATA/html/custom_apps have='' tmp d
+    [ -f "$dest/user_oidc/appinfo/info.xml" ] && have=$(sed -n 's#.*<version>\([0-9.]*\)</version>.*#\1#p' "$dest/user_oidc/appinfo/info.xml" | head -1)
+    if [ "$have" != "$NC_OIDC_APP_VERSION" ]; then
+        tmp=$(mktemp -d)
+        curl -fsSL --proto '=https' --tlsv1.2 -m 120 --max-filesize 52428800 -o "$tmp/a.tgz" "$NC_OIDC_APP_URL" 2>>"$NC_LOG" \
+            || { rm -rf "$tmp"; warn "user_oidc $NC_OIDC_APP_VERSION nicht ladbar (github.com erreichbar?) – Anmeldung mit GhostNode bleibt, wie sie ist."; return 1; }
+        echo "$NC_OIDC_APP_SHA256  $tmp/a.tgz" | sha256sum -c --quiet - >/dev/null 2>&1 \
+            || { rm -rf "$tmp"; warn "user_oidc: SHA-256 passt NICHT zum festen Wert – nicht eingespielt."; return 1; }
+        tar -tzf "$tmp/a.tgz" > "$tmp/liste" 2>/dev/null || : > "$tmp/liste"
+        if [ ! -s "$tmp/liste" ] || grep -qvE '^user_oidc(/|$)' "$tmp/liste" || grep -qE '(^|/)\.\.(/|$)' "$tmp/liste"; then
+            rm -rf "$tmp"; warn "user_oidc: unerwarteter Inhalt im Archiv – nicht eingespielt."; return 1
+        fi
+        mkdir "$tmp/x"; tar -xzf "$tmp/a.tgz" -C "$tmp/x" --no-same-owner --no-same-permissions || { rm -rf "$tmp"; warn "user_oidc: Archiv nicht lesbar."; return 1; }
+        d=$(sed -n 's#.*<version>\([0-9.]*\)</version>.*#\1#p' "$tmp/x/user_oidc/appinfo/info.xml" 2>/dev/null | head -1)
+        [ "$d" = "$NC_OIDC_APP_VERSION" ] || { rm -rf "$tmp"; warn "user_oidc: Version im Archiv (${d:-?}) ≠ $NC_OIDC_APP_VERSION – nicht eingespielt."; return 1; }
+        install -d -m 0750 -o 33 -g 33 "$dest"
+        rm -rf "$dest/user_oidc.alt"; [ -d "$dest/user_oidc" ] && mv "$dest/user_oidc" "$dest/user_oidc.alt"
+        mv "$tmp/x/user_oidc" "$dest/user_oidc"; chown -R 33:33 "$dest/user_oidc"; rm -rf "$tmp" "$dest/user_oidc.alt"
+        ok "user_oidc $NC_OIDC_APP_VERSION eingespielt (SHA-256 geprüft)"
+    fi
+    nc_run_log nc_occ app:enable user_oidc || { warn "user_oidc ließ sich nicht einschalten – Protokoll: $NC_LOG"; return 1; }
+    [ -n "$have" ] && [ "$have" != "$NC_OIDC_APP_VERSION" ] && { nc_run_log nc_occ upgrade || warn "occ upgrade nach dem user_oidc-Update meldet einen Fehler – Protokoll: $NC_LOG"; }
+    NC_OIDC_APP=$NC_OIDC_APP_VERSION
+    return 0
+}
+nc_sso_backends() {   # automatische Weiterleitung zu GhostNode (0) oder Anmeldeseite mit Knopf + lokale Konten (1)
+    nc_run_log nc_occ config:app:set --type=string --value="$([ "${NC_SSO_AUTO:-1}" = 1 ] && echo 0 || echo 1)" user_oidc allow_multiple_user_backends
+}
+nc_sso() {   # „Mit GhostNode anmelden“: OIDC-App „nextcloud“ der Webseite (Recht cloud.access) ↔ Anbieter „ghostnode“ in user_oidc
+    local was=${NC_SSO:-0} out='' cid='' sec='' rot=()
+    NC_SSO=0
+    if ! want web || [ ! -f "${WEB_DIR:-/nonexistent}/tools/nextcloud-oidc.php" ]; then
+        warn "Anmeldung mit GhostNode bleibt aus (Webseite nicht auf diesem Server oder zu alt) – nur der Notfall-Admin kann sich anmelden."
+    elif [ ! -s "$NC_LE_LIVE/$NC_HOST/fullchain.pem" ]; then
+        warn "Anmeldung mit GhostNode erst mit HTTPS für $NC_HOST."
+    elif [ "${NC_OIDC_APP:-}" != "$NC_OIDC_APP_VERSION" ]; then
+        warn "Anmeldung mit GhostNode bleibt aus – user_oidc fehlt (Hinweis oben)."
+    else
+        [ -n "$(nc_env_get NC_OIDC_SECRET)" ] || rot=(--rotate)
+        if out=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/nextcloud-oidc.php" ensure "--url=https://$NC_HOST" "${rot[@]}" 2>/dev/null); then
+            cid=$(printf '%s' "$out" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["client_id"])' 2>/dev/null) || cid=""
+            sec=$(printf '%s' "$out" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["secret"])' 2>/dev/null) || sec=""
+        fi
+        if [[ "$cid" =~ ^gnc_[0-9a-f]{24}$ ]] && { [ -z "$sec" ] || [[ "$sec" =~ ^gns_[0-9a-f]{48}$ ]]; }; then
+            if [ -n "$sec" ]; then nc_env_set NC_OIDC_CLIENT_ID="$cid" NC_OIDC_SECRET="$sec"; else nc_env_set NC_OIDC_CLIENT_ID="$cid"; fi
+            sec=$(nc_env_get NC_OIDC_SECRET)
+            if GN_NC_OIDC=$sec nc_run_log nc_dc exec -T -e GN_NC_OIDC -u www-data app php occ user_oidc:provider "$NC_PROVIDER" \
+                    --clientid="$cid" --clientsecret-env=GN_NC_OIDC --discoveryuri="https://$DOMAIN/.well-known/openid-configuration" --scope="openid profile email" \
+                    --unique-uid=0 --mapping-uid=preferred_username --mapping-display-name=name --mapping-email=email --mapping-avatar=picture \
+                    --group-provisioning=0 --check-bearer=0 --bearer-provisioning=0 --send-id-token-hint=0 </dev/null \
+               && nc_sso_backends; then
+                NC_SSO=1
+                ok "„Mit GhostNode anmelden“ in Nextcloud (nur Konten mit Recht „cloud.access“; Name = GhostNode-Name; nie Admin über die Anmeldung)"
+            else warn "Anbieter „$NC_PROVIDER“ in user_oidc nicht eingetragen – Protokoll: $NC_LOG"; fi
+        else
+            warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."
+        fi
+    fi
+    [ "$NC_SSO" = 0 ] && [ "$was" = 1 ] && warn "Anmeldung mit GhostNode war an und ist jetzt aus – Details oben."
+    return 0
+}
+nc_mail() {   # Mailversand über die eingerichtete (umgeschaltete) Mailcow – sonst nur Hinweis. Passwort nur über stdin → config.php
+    NC_MAIL=0
+    if declare -F mcow_live >/dev/null && mcow_live && declare -F mcow_env_get >/dev/null; then
+        mcow_load
+        local pw; pw=$(mcow_env_get MCOW_NOREPLY_PASS)
+        if [ -n "$pw" ] && GN_PW=$pw GN_H=$MCOW_HOST GN_D=$MCOW_DOMAIN nc_json 'import json,os
+E=os.environ
+print(json.dumps({"system": {"mail_smtpmode": "smtp", "mail_smtphost": E["GN_H"], "mail_smtpport": 587, "mail_smtpsecure": "", "mail_smtpauth": True,
+  "mail_smtpname": "no-reply@" + E["GN_D"], "mail_smtppassword": E["GN_PW"], "mail_from_address": "no-reply", "mail_domain": E["GN_D"]}}))' | nc_run_log nc_cfg_import; then
+            NC_MAIL=mailcow; ok "Nextcloud-Mails über Mailcow ($MCOW_HOST:587, STARTTLS) als no-reply@$MCOW_DOMAIN"; return 0
+        fi
+        warn "Mailversand über Mailcow nicht eingerichtet – Protokoll: $NC_LOG"; return 0
+    fi
+    if declare -F mcow_installed >/dev/null && mcow_installed; then
+        warn "Mailversand: Mailcow läuft noch parallel (nur 127.0.0.1) – Nextcloud verschickt erst nach „ghostnode mailcow umschalten“ + „ghostnode nextcloud update“ Mails."
+    else
+        warn "Mailversand: keine Mailcow eingerichtet – Nextcloud verschickt keine Mails (Benachrichtigungen erscheinen nur in Nextcloud). Später: ghostnode mailcow install … umschalten, dann ghostnode nextcloud update."
+    fi
+    return 0
+}
+nc_cert() {   # eigenes Zertifikat für cloud.<domain> (Webroot wie Mastodon/Dokumente); Verlängerung lädt nginx über den vorhandenen Deploy-Hook neu
+    [ -s "$NC_LE_LIVE/$NC_HOST/fullchain.pem" ] && return 0
+    [ "$NO_TLS" = 1 ] && { warn "--no-tls: kein Zertifikat für $NC_HOST – später: ghostnode nextcloud install"; return 0; }
+    [ -n "${LE_EMAIL:-}" ] || { warn "Keine E-Mail für Let's Encrypt (setup.conf) – kein Zertifikat für $NC_HOST. Später: ghostnode certs, dann ghostnode nextcloud install"; return 0; }
+    if ! dns_ok "$NC_HOST"; then
+        warn "DNS FEHLT: $NC_HOST zeigt (noch) nicht auf diesen Server. Beim DNS-Anbieter eintragen: $NC_HOST  A  $(public_ip 2>/dev/null || echo '<Server-IP>') (oder Wildcard „*“) – dann: ghostnode nextcloud install"
+        return 0
+    fi
+    command -v certbot >/dev/null || apt-get install -y -qq certbot >/dev/null
+    local out; out=$(certbot certonly --webroot -w /var/www/letsencrypt --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --cert-name "$NC_HOST" -d "$NC_HOST" 2>&1) \
+        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $NC_HOST nicht erhalten – Port 80 offen, DNS richtig? Später: ghostnode nextcloud install"; return 0; }
+    ok "Zertifikat für $NC_HOST (Verlängerung automatisch)"
+}
+nc_nginx() {   # vhost schreiben, prüfen, bei Fehler zurücknehmen (nginx läuft dann unverändert weiter)
+    local f="$NC_NGINX_DIR/sites-available/ghostnode-nextcloud.conf" l="$NC_NGINX_DIR/sites-enabled/ghostnode-nextcloud.conf" bak='' tls=0
+    [ -s "$NC_LE_LIVE/$NC_HOST/fullchain.pem" ] && [ -s "$NC_LE_LIVE/$NC_HOST/privkey.pem" ] && tls=1
+    install -d -m 0755 "$NC_NGINX_DIR/sites-available" "$NC_NGINX_DIR/sites-enabled" /var/www/letsencrypt 2>/dev/null || true
+    [ -f "$f" ] && { bak="$f.bak"; cp -p "$f" "$bak"; }
+    nc_nginx_conf "$tls" "${NC_READY:-0}" > "$f"; ln -sf "$f" "$l"
+    if ! nginx -t >/dev/null 2>&1; then
+        local why; why=$(nginx -t 2>&1 | tail -2 || true)
+        if [ -n "$bak" ]; then mv "$bak" "$f"; else rm -f "$l" "$f"; fi
+        die "nginx-Konfiguration für $NC_HOST fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"
+    fi
+    rm -f "$bak"
+    svc reload nginx 2>/dev/null || svc restart nginx
+    if [ "$tls" = 1 ] && [ "${NC_READY:-0}" = 1 ]; then ok "nginx: https://$NC_HOST → 127.0.0.1:$NC_PORT (HSTS, Uploads bis $NC_UPLOAD)"
+    elif [ "$tls" = 1 ]; then ok "nginx: https://$NC_HOST vorbereitet (503, bis die Einrichtung fertig ist)"
+    else warn "nginx: $NC_HOST noch ohne Zertifikat – Nextcloud ist erst mit HTTPS erreichbar"; fi
+}
+nc_unit() {   # Compose-Dienst + Timer für cron.php
+    nc_unit_text > "$NC_UNIT_DIR/$NC_UNIT.service"
+    nc_cron_service_text > "$NC_UNIT_DIR/$NC_UNIT-cron.service"
+    nc_cron_timer_text > "$NC_UNIT_DIR/$NC_UNIT-cron.timer"
+    chmod 644 "$NC_UNIT_DIR/$NC_UNIT.service" "$NC_UNIT_DIR/$NC_UNIT-cron.service" "$NC_UNIT_DIR/$NC_UNIT-cron.timer"
+    systemctl daemon-reload
+    systemctl enable "$NC_UNIT" >/dev/null 2>&1 || true
+    is_active "$NC_UNIT" || systemctl start "$NC_UNIT" || die "Nextcloud startet nicht – journalctl -u $NC_UNIT; ghostnode nextcloud logs"
+    systemctl enable --now "$NC_UNIT-cron.timer" >/dev/null 2>&1 || warn "Timer für die Hintergrundjobs nicht eingeschaltet – systemctl status $NC_UNIT-cron.timer"
+    ok "Dienst $NC_UNIT (Docker Compose) + Hintergrundjobs alle 5 Minuten ($NC_UNIT-cron.timer)"
+}
+nc_backup_hook() {
+    install -d -m 0750 "$CONF_DIR/backup.d"
+    nc_backup_hook_text > "$CONF_DIR/backup.d/nextcloud.sh"; chmod 640 "$CONF_DIR/backup.d/nextcloud.sh"
+    if [ -f "$NC_BACKUP_BIN" ] && ! grep -q 'backup.d' "$NC_BACKUP_BIN"; then want cron && setup_cron; fi
+    ok "tägliches Backup enthält Nextcloud-Datenbank + config/ + App-Liste$([ "$NC_DATA_BACKUP" = 1 ] && echo ' + Datenordner' || echo " (Datenordner $NC_DATA/data NICHT – zu groß; NC_DATA_BACKUP='1' in $NC_CONF schaltet ihn dazu)")"
+}
+nc_state() {   # Stand für Admin → Server (der Agent ergänzt Dienst + Container) – ohne Geheimnisse
+    install -d -m 0750 -o root -g "$APP_USER" "$(dirname "$NC_STATE")" 2>/dev/null || install -d -m 0750 "$(dirname "$NC_STATE")"
+    printf '{"installed":true,"url":"https://%s","version":"%s","pinned":"%s","sso":%s,"sso_auto":%s,"mail":"%s","speicher":%s,"data_backup":%s,"ready":%s,"updated":%s}\n' \
+        "$NC_HOST" "${NC_INSTALLED:-?}" "$NC_VERSION" "$([ "$NC_SSO" = 1 ] && echo true || echo false)" "$([ "$NC_SSO_AUTO" = 1 ] && echo true || echo false)" \
+        "$([ "$NC_MAIL" = mailcow ] && echo mailcow || echo aus)" "$([ "$NC_SPEICHER" = 1 ] && echo true || echo false)" "$([ "$NC_DATA_BACKUP" = 1 ] && echo true || echo false)" \
+        "$([ "$NC_READY" = 1 ] && echo true || echo false)" "$(date +%s)" > "$NC_STATE.tmp"
+    chown root:"$APP_USER" "$NC_STATE.tmp" 2>/dev/null || true; chmod 640 "$NC_STATE.tmp"; mv "$NC_STATE.tmp" "$NC_STATE"
+}
+nc_health() {   # status.php direkt am lokalen Port → 0, wenn eingerichtet und nicht in Wartung
+    local b
+    b=$(curl --noproxy '*' -s -m 10 -H "Host: $NC_HOST" "http://127.0.0.1:$NC_PORT/status.php" 2>/dev/null) || return 1
+    [ "$(nc_st "$b" installed)" = 1 ] && [ "$(nc_st "$b" maintenance)" = 0 ]
+}
+nc_check() {
+    nc_load
+    is_active "$NC_UNIT" && ok "Nextcloud-Dienst läuft" || fail "Nextcloud-Dienst läuft nicht (journalctl -u $NC_UNIT)"
+    local s run; run=$(nc_dc ps --status running --services 2>/dev/null </dev/null || true)
+    for s in app redis; do grep -qx "$s" <<<"$run" || fail "Nextcloud-Container „$s“ läuft nicht (ghostnode nextcloud logs)"; done
+    is_active "$NC_UNIT-cron.timer" && ok "Nextcloud-Hintergrundjobs: Timer aktiv" || warn "Nextcloud-Hintergrundjobs: Timer $NC_UNIT-cron.timer nicht aktiv"
+    if [ -s "$NC_LE_LIVE/$NC_HOST/fullchain.pem" ]; then
+        local c b
+        b=$(curl --noproxy '*' -sk -m 10 --resolve "$NC_HOST:443:127.0.0.1" "https://$NC_HOST/status.php" 2>/dev/null) || b=''
+        [ -n "$b" ] || b='{}'
+        if [ "$(nc_st "$b" installed)" = 1 ] && [ "$(nc_st "$b" maintenance)" = 0 ]; then ok "https://$NC_HOST/status.php → eingerichtet, keine Wartung ($(nc_st "$b" versionstring))"
+        else fail "Nextcloud antwortet über https://$NC_HOST nicht richtig (Wartungsmodus? ghostnode nextcloud logs)"; fi
+        c=$(curl --noproxy '*' -sk -m 10 -o /dev/null -w '%{http_code}' --resolve "$NC_HOST:443:127.0.0.1" "https://$NC_HOST/.well-known/caldav" 2>/dev/null) || c=000
+        [ "$c" = 301 ] && ok "CalDAV/CardDAV-Weiterleitung (.well-known) → 301" || warn "https://$NC_HOST/.well-known/caldav antwortet mit $c (erwartet 301)"
+    else warn "Nextcloud noch ohne HTTPS ($NC_HOST) – DNS prüfen, dann: ghostnode nextcloud install"; fi
+    return 0
+}
+nc_backup_before() {   # nc_backup_before ANLASS → 0 Backup ok (oder nur SQLite-Kopie fehlt), sonst 1
+    [ -x "$NC_BACKUP_BIN" ] || { warn "$1: ghostnode-backup fehlt – ohne tägliches Backup kein Versionswechsel."; return 1; }
+    local brc=0; run_backup "$NC_BACKUP_BIN" || brc=$?
+    case $brc in
+        0) ok "Backup vor dem $1" ;;
+        3) warn "Backup gespeichert – nur die SQLite-Kopie der Webseiten-Datenbank fehlt. $1 läuft weiter." ;;
+        *) printf '%s\n' "${GN_BACKUP_OUT:-}" | sed 's/^/    /' >&2; warn "Backup fehlgeschlagen (Code $brc, Grund oben)."; return 1 ;;
+    esac
+}
+nc_snapshot() {   # Sicherungspunkt für die Rücknahme: Datenbank + Code/config/custom_apps (ohne Datenordner) → 0 ok
+    local rb=$NC_DATA/rollback
+    install -d -m 0700 "$rb"
+    rm -f "$rb/db.sql.gz.tmp" "$rb/html.tar.gz.tmp"
+    { mysqldump --protocol=socket -uroot --single-transaction --default-character-set=utf8mb4 "$NC_DB_NAME" </dev/null | gzip > "$rb/db.sql.gz.tmp"; } 2>>"$NC_LOG" || return 1
+    [ -s "$rb/db.sql.gz.tmp" ] || return 1
+    tar -czf "$rb/html.tar.gz.tmp" -C "$NC_DATA" html 2>>"$NC_LOG" || return 1
+    mv -f "$rb/db.sql.gz.tmp" "$rb/db.sql.gz"; mv -f "$rb/html.tar.gz.tmp" "$rb/html.tar.gz"
+    printf 'version=%s\nimage=%s\nzeit=%s\n' "${NC_INSTALLED:-?}" "${NC_IMAGE_RUN:-?}" "$(date +%s)" > "$rb/stand"
+    chmod 600 "$rb/db.sql.gz" "$rb/html.tar.gz" "$rb/stand"
+}
+nc_rollback() {   # nc_rollback ABBILD VERSION – Code + config + Datenbank vom Sicherungspunkt, altes Abbild → 0 läuft wieder
+    local img=$1 ver=$2 rb=$NC_DATA/rollback
+    [ -s "$rb/db.sql.gz" ] && [ -s "$rb/html.tar.gz" ] || { warn "Kein Sicherungspunkt in $rb – Rücknahme nur über das Backup (/var/backups/ghostnode)."; return 1; }
+    nc_run_log nc_dc stop app || true
+    rm -rf "$NC_DATA/html.fehler"; [ -d "$NC_DATA/html" ] && mv "$NC_DATA/html" "$NC_DATA/html.fehler"
+    tar -xzf "$rb/html.tar.gz" -C "$NC_DATA" 2>>"$NC_LOG" || { warn "Code/config nicht zurückgespielt."; return 1; }
+    { printf 'DROP DATABASE IF EXISTS `%s`; CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;\n' "$NC_DB_NAME" "$NC_DB_NAME" \
+        | mysql --protocol=socket -uroot; } 2>>"$NC_LOG" || { warn "Datenbank nicht neu angelegt."; return 1; }
+    { gzip -dc "$rb/db.sql.gz" | mysql --protocol=socket -uroot "$NC_DB_NAME"; } 2>>"$NC_LOG" || { warn "Datenbank nicht zurückgespielt."; return 1; }
+    nc_db_pw "$(nc_env_get NC_DB_PASS)"
+    NC_IMAGE_RUN=$img; NC_RUN_VERSION=$ver; nc_files
+    nc_run_log nc_dc up -d --remove-orphans || return 1
+    nc_wait_ver "$ver" || return 1
+    nc_run_log nc_occ maintenance:mode --off || true
+    return 0
+}
+nc_upgrade() {   # NC_INSTALLED → NC_VERSION: Backup → Wartung → Sicherungspunkt → neues Abbild (Einstieg macht „occ upgrade“) → Prüfung → sonst Rücknahme
+    local from=${NC_INSTALLED:-} to=$NC_VERSION old=$NC_IMAGE_RUN
+    nc_step_ok "$from" "$to" || die "$NC_STEP_WHY"
+    step "Nextcloud-Update $from → $to"
+    nc_backup_before "Nextcloud-Update" || die "Nextcloud-Update abgebrochen (nichts verändert)."
+    nc_run_log docker pull -q "$NC_IMAGE" || die "Abbild $NC_VERSION nicht ladbar (Docker Hub erreichbar?) – nichts verändert. Protokoll: $NC_LOG"
+    nc_run_log nc_occ maintenance:mode --on || die "Wartungsmodus nicht eingeschaltet – nichts verändert. Protokoll: $NC_LOG"
+    if ! nc_snapshot; then nc_run_log nc_occ maintenance:mode --off || true; die "Sicherungspunkt nicht angelegt – nichts verändert (Wartungsmodus wieder aus). Protokoll: $NC_LOG"; fi
+    ok "Sicherungspunkt: Datenbank + Code/config ($NC_DATA/rollback), Wartungsmodus an"
+    nc_run_log nc_dc stop app || true
+    # „occ upgrade“ verweigert im Wartungsmodus – bei gestopptem Container (niemand schreibt) mit dem ALTEN Abbild ausschalten
+    nc_run_log nc_dc run --rm --no-deps -T -u www-data app php occ maintenance:mode --off || true
+    NC_PREV_IMAGE=$old; NC_PREV_VERSION=$from; NC_IMAGE_RUN=$NC_IMAGE; NC_RUN_VERSION=$to; nc_save; nc_files
+    nc_run_log nc_dc up -d --remove-orphans || true
+    if nc_wait_ver "$to"; then
+        NC_INSTALLED=$to; nc_save
+        nc_after_upgrade
+        rm -rf "$NC_DATA/html.fehler"
+        ok "Nextcloud $to läuft (vorher $from; Sicherungspunkt bleibt bis zum nächsten Update in $NC_DATA/rollback)"
+        return 0
+    fi
+    warn "Nextcloud $to startet nicht sauber – Rücknahme auf $from (Abbild, Code/config, Datenbank). Protokoll: $NC_LOG"
+    if nc_rollback "$old" "$from"; then
+        NC_IMAGE_RUN=$old; NC_INSTALLED=$from; nc_save
+        die "Update auf $to zurückgenommen – Nextcloud läuft wieder mit $from. Fehlversuch: $NC_DATA/html.fehler, Protokoll: $NC_LOG"
+    fi
+    NC_IMAGE_RUN=$old; nc_save
+    die "Rücknahme fehlgeschlagen – Nextcloud bleibt im Wartungsmodus/aus. Wiederherstellen: Sicherungspunkt $NC_DATA/rollback oder Backup /var/backups/ghostnode (server/ROOTSERVER.md → Nextcloud)."
+}
+nc_admin_note() {   # Notfall-Admin: Zugang in $NC_ADMIN_FILE (0600) – das Passwort erscheint genau einmal im Terminal (erste Einrichtung)
+    local pw; pw=$(nc_env_get NC_ADMIN_PASS)
+    ( umask 077; printf '%s\n' "# Nextcloud – lokaler Notfall-Admin ($(date '+%d.%m.%Y %H:%M')). Nur für root. Anmeldung ohne GhostNode:" \
+        "#   https://$NC_HOST/login?direct=1" "Konto:    $NC_ADMIN_NAME" "Passwort: $pw" \
+        "# Nach der ersten Anmeldung: Zwei-Faktor (TOTP) einschalten. Passwort ändern: ghostnode nextcloud occ user:resetpassword $NC_ADMIN_NAME" > "$NC_ADMIN_FILE" )
+    chmod 600 "$NC_ADMIN_FILE"; chown root:root "$NC_ADMIN_FILE" 2>/dev/null || true
+    echo
+    echo "  ${c_b}Notfall-Admin (nur EINMAL angezeigt, steht auch in $NC_ADMIN_FILE – 0600, nur root):${c_0}"
+    echo "    https://$NC_HOST/login?direct=1   Konto: $NC_ADMIN_NAME   Passwort: $pw"
+}
+
+nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen – wiederholbar
+    nc_load
+    local fresh=0 p; nc_installed || fresh=1
+    if [ "$fresh" = 0 ] && [ -n "${NC_WANT_HOST:-}" ] && [ "$NC_WANT_HOST" != "$NC_HOST" ]; then
+        die "Nextcloud läuft schon unter $NC_HOST – die Adresse lässt sich nachträglich nicht ändern (Freigabe-Links, Clients, trusted_domains)."
+    fi
+    nc_preflight
+    step "Nextcloud $NC_VERSION – $NC_HOST"
+    nc_docker
+    for p in "$NC_PORT"; do need_port "$p" docker-proxy; done
+    : >> "$NC_LOG"; chmod 600 "$NC_LOG"
+    nc_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode nextcloud install“ setzt fort)
+    nc_env_ensure
+    NC_FIRST=0
+    if [ -n "${NC_INSTALLED:-}" ] && [ "$NC_INSTALLED" != "$NC_VERSION" ]; then
+        nc_step_ok "$NC_INSTALLED" "$NC_VERSION" || die "$NC_STEP_WHY"
+    fi
+    if [ -z "${NC_INSTALLED:-}" ]; then   # noch nie fertig installiert: neues Abbild, leerer Code-Ordner
+        NC_IMAGE_RUN=$NC_IMAGE; NC_RUN_VERSION=$NC_VERSION
+        nc_db_pw "$(nc_env_get NC_DB_PASS)"
+    else NC_RUN_VERSION=$NC_INSTALLED; fi
+    nc_files
+    if ! docker image inspect "$NC_IMAGE_RUN" >/dev/null 2>&1 || ! docker image inspect "$NC_KV_IMAGE" >/dev/null 2>&1; then
+        nc_run_log nc_dc pull -q || die "Abbilder nicht ladbar (Docker Hub erreichbar?) – Protokoll: $NC_LOG"
+        ok "Abbilder geladen (Tag + Digest geprüft)"
+    fi
+    nc_nginx   # Port 80 (ACME) + 503 auf 443 – der Web-Installer ist nie erreichbar
+    nc_run_log nc_dc up -d --remove-orphans || die "Nextcloud startet nicht – Protokoll: $NC_LOG"
+    nc_wait_occ || die "Nextcloud antwortet nicht (occ) – Protokoll: ghostnode nextcloud logs"
+    local j; j=$(nc_status_json) || j='{}'
+    if [ "$(nc_st "$j" installed)" != 1 ]; then
+        nc_first_install
+        NC_INSTALLED=$NC_VERSION; NC_IMAGE_RUN=$NC_IMAGE; nc_save
+    elif [ -z "${NC_INSTALLED:-}" ]; then
+        NC_INSTALLED=$(nc_st "$j" versionstring); nc_save   # Daten von früher (nach „remove“ behalten)
+    fi
+    if [ "$NC_INSTALLED" != "$NC_VERSION" ]; then nc_upgrade
+    elif [ "$NC_IMAGE_RUN" != "$NC_IMAGE" ]; then   # gleiche Version, neu gebautes Abbild (Sicherheitsupdates der Basis): nur Container ersetzen
+        nc_run_log docker pull -q "$NC_IMAGE" || die "Abbild nicht ladbar – Nextcloud bleibt, wie es war."
+        NC_IMAGE_RUN=$NC_IMAGE; nc_files; nc_run_log nc_dc up -d --remove-orphans || die "Nextcloud startet nicht – Protokoll: $NC_LOG"
+        nc_wait_ver "$NC_VERSION" || die "Nextcloud antwortet nach dem Abbild-Wechsel nicht – Protokoll: $NC_LOG"
+        nc_save; ok "Abbild erneuert (gleiche Version $NC_VERSION, neuer Digest)"
+    fi
+    nc_configure
+    [ "$NC_FIRST" = 1 ] && nc_after_upgrade
+    nc_oidc_app || true
+    nc_cert
+    nc_sso
+    nc_mail
+    NC_READY=1; nc_save
+    nc_nginx
+    nc_unit
+    nc_backup_hook
+    nc_state
+    nc_check
+    if [ "$fresh" = 1 ] || [ "$NC_FIRST" = 1 ]; then
+        [ "$NC_FIRST" = 1 ] && nc_admin_note
+        echo
+        echo "  ${c_b}Nextcloud:${c_0} https://$NC_HOST"
+        echo "   1. DNS: $NC_HOST  A  $(public_ip 2>/dev/null || echo '<Server-IP>')  – ohne Eintrag kein Zertifikat (dann erneut: ghostnode nextcloud install)."
+        echo "   2. Webseite → Zentrale → Rollen: Recht „cloud.access“ an die Rollen geben, die Nextcloud nutzen dürfen (auch dir selbst)."
+        echo "   3. Anmeldung: https://$NC_HOST → „Mit GhostNode anmelden“ (Notzugang: /login?direct=1 mit dem Notfall-Admin)."
+        echo "   4. Optional: Externer Speicher (Storage Box, EIGENER Sub-Account): ghostnode nextcloud speicher an --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN"
+    fi
+}
+nc_sso_cmd() {   # ghostnode nextcloud sso [an|aus|status]
+    nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
+    nc_load
+    case "${1:-status}" in
+        status) echo "Anmeldung in Nextcloud: $([ "$NC_SSO" = 1 ] && { [ "$NC_SSO_AUTO" = 1 ] && echo "nur GhostNode (automatische Weiterleitung, Recht cloud.access) – Notzugang https://$NC_HOST/login?direct=1" || echo 'GhostNode-Knopf + lokale Konten auf der Anmeldeseite'; } || echo 'nur lokale Konten (GhostNode nicht eingerichtet – ghostnode nextcloud update)')" ;;
+        an|aus)
+            [ "$1" = an ] && [ "$NC_SSO" != 1 ] && die "„Mit GhostNode anmelden“ ist in Nextcloud nicht eingerichtet – zuerst: ghostnode nextcloud update"
+            NC_SSO_AUTO=$([ "$1" = an ] && echo 1 || echo 0)
+            if [ "$NC_SSO" = 1 ]; then nc_sso_backends || die "Einstellung in user_oidc nicht übernommen – läuft Nextcloud? (ghostnode nextcloud status)"; fi
+            nc_save; nc_state
+            ok "Nextcloud-Anmeldung: $([ "$1" = an ] && echo 'nur GhostNode (automatisch) · Notzugang /login?direct=1' || echo 'GhostNode-Knopf + lokale Konten')" ;;
+        *) die "Aufruf: ghostnode nextcloud sso [an|aus|status]" ;;
+    esac
+}
+# ---- Externer Speicher: Hetzner Storage Box (SFTP) mit einem EIGENEN Sub-Account – nie der Backup-Zugang (ghostnode cloud), nie der
+# Zusatzspeicher (ghostnode speicher). Sichtbar nur für die Gruppe „admin“ in Nextcloud (Freigabe an andere Gruppen in der Verwaltung).
+NC_SP_MOUNT="/Storage Box"
+nc_sp_val() { [ -f "$1" ] || return 0; sed -n "s/^$2='\\(.*\\)'\$/\\1/p" "$1" | tail -n 1; }
+nc_sp_used_by() {   # nc_sp_used_by BENUTZER → Name des Bereichs, der diesen Zugang schon nutzt (Backup-Kopie, Zusatzspeicher) oder leer
+    local f u
+    for f in "$CONF_DIR"/cloud.d/*.conf "$CONF_DIR/cloud.conf"; do [ -f "$f" ] || continue; u=$(nc_sp_val "$f" CLOUD_USER); [ -n "$u" ] && [ "$u" = "$1" ] && { echo "Backup-Kopie (ghostnode cloud)"; return 0; }; done
+    u=$(nc_sp_val "$CONF_DIR/speicher/speicher.conf" SP_USER); [ -n "$u" ] && [ "$u" = "$1" ] && { echo "Zusatzspeicher (ghostnode speicher)"; return 0; }
+    return 0
+}
+nc_speicher_cmd() {   # ghostnode nextcloud speicher [status|an --host=H --user=U [--port=23] [--stdin]|aus]
+    nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
+    nc_load
+    local a host='' user='' port='' stdin=0 pw used js id
+    for a in "${ARGS[@]}"; do case "$a" in --host=*) host=${a#--host=} ;; --user=*|--benutzer=*) user=${a#*=} ;; --port=*) port=${a#--port=} ;; --stdin) stdin=1 ;; esac; done
+    case "${1:-status}" in
+        status)
+            echo "Externer Speicher in Nextcloud: $([ "$NC_SPEICHER" = 1 ] && echo "an – „$NC_SP_MOUNT“ (SFTP $(nc_sp_val "$NC_SP_ENV" NCS_USER)@$(nc_sp_val "$NC_SP_ENV" NCS_HOST):$(nc_sp_val "$NC_SP_ENV" NCS_PORT), nur Gruppe admin)" || echo aus)"
+            echo "  Eigener Sub-Account nötig – nie den Backup-Zugang (sub1) oder den Zusatzspeicher (sub2). Inhalte sind NICHT im täglichen Backup." ;;
+        an|on)
+            host=${host:-$(nc_sp_val "$NC_SP_ENV" NCS_HOST)}; user=${user:-$(nc_sp_val "$NC_SP_ENV" NCS_USER)}; port=${port:-$(nc_sp_val "$NC_SP_ENV" NCS_PORT)}; port=${port:-23}
+            [[ "$host" =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] && [[ "$host" != *..* ]] || die "Aufruf: ghostnode nextcloud speicher an --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN [--port=23]"
+            [[ "$user" =~ ^u[0-9]{3,12}-sub[0-9]{1,4}$ ]] || die "Nur ein Sub-Account der Storage Box (Form uNNNNN-subN) – nie das Hauptkonto (es sieht alle Sub-Accounts, auch das Backup)."
+            [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$port" -le 65535 ] || die "Port ungültig: $port"
+            used=$(nc_sp_used_by "$user")
+            [ -z "$used" ] || die "Der Zugang $user gehört schon zu: $used – für Nextcloud bitte einen EIGENEN Sub-Account anlegen (Hetzner Robot → Storage Box → Sub-Accounts)."
+            pw=$(nc_sp_val "$NC_SP_ENV" NCS_PASS)
+            if [ "$stdin" = 1 ]; then IFS= read -r pw || true
+            elif [ -t 0 ]; then read -r -s -p "  Passwort des Sub-Accounts $user (unsichtbar, Enter = behalten): " a; echo; [ -n "$a" ] && pw=$a
+            fi
+            [ -n "$pw" ] || die "Kein Passwort – im Terminal ausführen oder mit --stdin übergeben."
+            case "$pw" in *"'"*|*$'\n'*) die "Passwort darf kein ' enthalten." ;; esac
+            local NCS_HOST=$host NCS_USER=$user NCS_PORT=$port NCS_PASS=$pw
+            install -d -m 0750 "$CONF_DIR"; ( umask 077; save_kv "$NC_SP_ENV" NCS_HOST NCS_USER NCS_PORT NCS_PASS ); chmod 600 "$NC_SP_ENV"; chown root:root "$NC_SP_ENV" 2>/dev/null || true
+            nc_run_log nc_occ app:enable files_external || die "App „files_external“ ließ sich nicht einschalten – Protokoll: $NC_LOG"
+            for id in $(nc_occ files_external:list --output=json 2>/dev/null </dev/null | GN_M=$NC_SP_MOUNT python3 -I -c 'import json,os,sys
+try: d=json.load(sys.stdin)
+except Exception: d=[]
+print(" ".join(str(m["mount_id"]) for m in d if isinstance(m, dict) and m.get("mount_point") == os.environ["GN_M"]))' 2>/dev/null); do
+                [[ "$id" =~ ^[0-9]+$ ]] && nc_run_log nc_occ files_external:delete --yes "$id" || true
+            done
+            js=$(GN_H=$host GN_U=$user GN_P=$port GN_PW=$pw GN_M=$NC_SP_MOUNT nc_json 'import json,os
+E=os.environ
+print(json.dumps([{"mount_point": E["GN_M"], "storage": "\\OCA\\Files_External\\Lib\\Storage\\SFTP", "authentication_type": "password::password",
+  "configuration": {"host": E["GN_H"] + ":" + E["GN_P"], "root": "", "user": E["GN_U"], "password": E["GN_PW"]},
+  "options": {"enable_sharing": False, "encrypt": False, "previews": True, "filesystem_check_changes": 1},
+  "applicable_users": [], "applicable_groups": ["admin"]}]))') || die "Einstellung nicht erzeugt (python3)."
+            printf '%s\n' "$js" | nc_run_log nc_dc exec -T -u www-data app sh -c 'umask 077; f=$(mktemp); cat > "$f"; php occ files_external:import "$f"; r=$?; rm -f "$f"; exit $r' \
+                || die "Externer Speicher nicht eingetragen – Protokoll: $NC_LOG"
+            NC_SPEICHER=1; nc_save; nc_state
+            ok "Externer Speicher „$NC_SP_MOUNT“: SFTP $user@$host:$port (nur Gruppe admin, Zugang nur in $NC_SP_ENV und verschlüsselt in Nextcloud). Inhalte NICHT im täglichen Backup." ;;
+        aus|off)
+            for id in $(nc_occ files_external:list --output=json 2>/dev/null </dev/null | GN_M=$NC_SP_MOUNT python3 -I -c 'import json,os,sys
+try: d=json.load(sys.stdin)
+except Exception: d=[]
+print(" ".join(str(m["mount_id"]) for m in d if isinstance(m, dict) and m.get("mount_point") == os.environ["GN_M"]))' 2>/dev/null); do
+                [[ "$id" =~ ^[0-9]+$ ]] && nc_run_log nc_occ files_external:delete --yes "$id" || true
+            done
+            NC_SPEICHER=0; nc_save; nc_state
+            ok "Externer Speicher aus (Daten auf der Storage Box bleiben; Zugang bleibt in $NC_SP_ENV – löschen: rm $NC_SP_ENV)" ;;
+        *) die "Aufruf: ghostnode nextcloud speicher [status|an --host=H --user=U [--port=23] [--stdin]|aus]" ;;
+    esac
+}
+nc_remove() {   # Dienst, Container, nginx, OIDC-App weg – Daten, Datenbank und Schlüssel bleiben (außer --daten-loeschen nach zwei Bestätigungen + Backup)
+    nc_installed || die "Nextcloud ist hier nicht eingerichtet."
+    nc_load
+    local wipe=0 a; [ "${NC_WIPE:-0}" = 1 ] && wipe=1
+    if [ "$wipe" = 1 ]; then
+        [ -t 0 ] || die "Daten löschen geht nur im Terminal (zwei Bestätigungen) – --yes reicht dafür nicht."
+        read -r -p "  ALLE Nextcloud-Daten (Dateien, Kalender, Kontakte, Datenbank, Schlüssel) endgültig löschen? Tippe LÖSCHEN: " a; [ "$a" = LÖSCHEN ] || die "Abgebrochen."
+        read -r -p "  Zur Sicherheit: tippe die Adresse ($NC_HOST): " a; [ "$a" = "$NC_HOST" ] || die "Abgebrochen."
+    elif [ "$YES" != 1 ]; then
+        [ -t 0 ] || die "Zum Entfernen bitte im Terminal ausführen oder --yes angeben."
+        read -r -p "  Nextcloud abschalten und entfernen? Daten, Datenbank und Schlüssel bleiben. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
+    fi
+    step "Nextcloud entfernen"
+    if [ -x "$NC_BACKUP_BIN" ]; then
+        local brc=0; run_backup "$NC_BACKUP_BIN" || brc=$?
+        if [ "$brc" = 0 ] || [ "$brc" = 3 ]; then ok "Backup vorher (/var/backups/ghostnode)"
+        elif [ "$wipe" = 1 ]; then die "Backup fehlgeschlagen – Daten werden NICHT gelöscht."
+        else warn "Backup fehlgeschlagen – weiter, Daten bleiben ohnehin."; fi
+    elif [ "$wipe" = 1 ]; then die "Kein Backup möglich (ghostnode-backup fehlt) – Daten werden NICHT gelöscht."; fi
+    systemctl disable --now "$NC_UNIT-cron.timer" >/dev/null 2>&1 || true
+    systemctl disable --now "$NC_UNIT" >/dev/null 2>&1 || true
+    rm -f "$NC_UNIT_DIR/$NC_UNIT.service" "$NC_UNIT_DIR/$NC_UNIT-cron.service" "$NC_UNIT_DIR/$NC_UNIT-cron.timer"; systemctl daemon-reload 2>/dev/null || true
+    [ -f "$NC_DIR/docker-compose.yml" ] && { nc_run_log nc_dc down --remove-orphans || warn "Container nicht sauber gestoppt – docker ps prüfen."; }
+    rm -f "$NC_NGINX_DIR/sites-enabled/ghostnode-nextcloud.conf" "$NC_NGINX_DIR/sites-available/ghostnode-nextcloud.conf"
+    nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
+    if want web && [ -f "${WEB_DIR:-/nonexistent}/tools/nextcloud-oidc.php" ]; then (cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/nextcloud-oidc.php" remove >/dev/null 2>&1) && ok "OIDC-App auf der Webseite entfernt (Anmeldungen widerrufen)"; fi
+    rm -f "$NC_STATE" "$CONF_DIR/backup.d/nextcloud.sh"
+    [ "$(basename "$NC_DIR")" = nextcloud ] || die "Ordner unklar ($NC_DIR) – nicht gelöscht."
+    rm -rf "${NC_DIR:?}"
+    if [ "$wipe" = 1 ]; then
+        printf 'DROP DATABASE IF EXISTS `%s`; DROP USER IF EXISTS '"'"'%s'"'"'@'"'"'localhost'"'"';\n' "$NC_DB_NAME" "$NC_DB_USER" | mysql --protocol=socket -uroot 2>>"$NC_LOG" || warn "Datenbank/Benutzer nicht gelöscht – von Hand: mysql -e 'DROP DATABASE $NC_DB_NAME'"
+        [ "$(basename "$NC_DATA")" = ghostnode-nextcloud ] && rm -rf "${NC_DATA:?}"
+        rm -f "$NC_ENV" "$NC_ADMIN_FILE" "$NC_SP_ENV" "$NC_CONF"
+        ok "Nextcloud und alle Daten gelöscht (Backup: /var/backups/ghostnode). Zertifikat bleibt: certbot delete --cert-name $NC_HOST"
+    else
+        mv -f "$NC_CONF" "$NC_CONF.entfernt"
+        ok "Entfernt. Behalten: Daten + Code $NC_DATA, Datenbank „$NC_DB_NAME“, Schlüssel $NC_ENV, Zertifikat $NC_HOST, Docker."
+        echo "  Wieder einschalten: ghostnode nextcloud install (nutzt alles weiter).  Ganz löschen: ghostnode nextcloud remove --daten-loeschen"
+    fi
+}
+nc_status() {
+    if ! nc_installed; then echo "Nextcloud: nicht eingerichtet – ghostnode nextcloud install (optional, eigene Subdomain cloud.<domain>)"; return 0; fi
+    nc_load
+    echo "${c_b}Nextcloud${c_0}  https://$NC_HOST"
+    echo "  Version:     ${NC_INSTALLED:-?} (fest: $NC_VERSION, Abbild apache, Tag + Digest) · user_oidc ${NC_OIDC_APP:-–} (fest: $NC_OIDC_APP_VERSION) · Valkey ${NC_KV_IMAGE##*:}" | sed -E 's/@sha256:[0-9a-f]{64}//g'
+    echo "  Dienst:      $(is_active "$NC_UNIT" && echo läuft || echo aus) · $(nc_health && echo 'antwortet' || echo 'antwortet nicht') auf 127.0.0.1:$NC_PORT · Hintergrundjobs: $(is_active "$NC_UNIT-cron.timer" && echo 'Timer aktiv' || echo 'Timer aus')"
+    echo "  Anmeldung:   $([ "$NC_SSO" = 1 ] && { [ "$NC_SSO_AUTO" = 1 ] && echo 'nur GhostNode (automatisch, Recht cloud.access)' || echo 'GhostNode-Knopf + lokale Konten'; } || echo 'nur lokale Konten') · Notzugang /login?direct=1 ($NC_ADMIN_NAME, $NC_ADMIN_FILE)"
+    echo "  Mail:        $([ "$NC_MAIL" = mailcow ] && echo 'über Mailcow (no-reply)' || echo 'aus (keine umgeschaltete Mailcow)')"
+    echo "  Speicher:    Daten lokal $NC_DATA/data ($(du -sh "$NC_DATA/data" 2>/dev/null | cut -f1 || echo ?)) · externer Speicher (Storage Box): $([ "$NC_SPEICHER" = 1 ] && echo an || echo aus)"
+    echo "  Backup:      Datenbank + config/ + App-Liste täglich$([ "$NC_DATA_BACKUP" = 1 ] && echo ' + Datenordner' || echo " – Datenordner NICHT im täglichen Backup (NC_DATA_BACKUP='1' in $NC_CONF)")"
+    echo "  Verschlüsselung: serverseitige Verschlüsselung aus (Schlüssel lägen auf demselben Server) · Datenträger/Storage Box: siehe server/ROOTSERVER.md"
+    local run s; run=$(nc_dc ps --status running --services 2>/dev/null </dev/null || true)
+    for s in app redis; do printf '  %-12s %s\n' "$s" "$(grep -qx "$s" <<<"$run" && echo läuft || echo aus)"; done
+    [ -s "$NC_LE_LIVE/$NC_HOST/fullchain.pem" ] || echo "  ⚠ noch ohne Zertifikat – DNS: $NC_HOST A $(public_ip 2>/dev/null || echo '<Server-IP>'), dann: ghostnode nextcloud install"
+    return 0
+}
+nc_logs() {
+    nc_installed || die "Nicht eingerichtet."
+    nc_load
+    journalctl -u "$NC_UNIT" -u "$NC_UNIT-cron" -n 20 --no-pager 2>/dev/null || true
+    nc_dc logs --no-color --tail 60 app 2>&1 | sed -E "s/(pass(wor[dt])?|secret|token|api[-_]?key)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig; s/gns_[0-9a-f]{6,}/gns_•••/g" || true
+    [ -f "$NC_LOG" ] && { echo "── $NC_LOG"; tail -n 30 "$NC_LOG" | sed -E "s/(pass(wor[dt])?|secret)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig; s/gns_[0-9a-f]{6,}/gns_•••/g"; }
+    return 0
+}
+nc_occ_cmd() {   # ghostnode nextcloud occ … – direkt im laufenden Container (als www-data)
+    nc_installed || die "Nicht eingerichtet."
+    nc_load
+    local t=(-T); [ -t 0 ] && [ -t 1 ] && t=()
+    nc_dc exec "${t[@]}" -u www-data app php occ "$@"
+}
+cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten-loeschen]|logs|occ …|sso [an|aus|status]|speicher [an|aus|status]]
+    local pos=() a i=0 sub=''
+    for a in "${ARGS[@]}"; do
+        if [ -z "$sub" ] && [[ "$a" != -* ]]; then sub=$a; i=$((i + 1)); continue; fi
+        [ "$sub" = occ ] && break
+        case "$a" in --daten-loeschen) NC_WIPE=1 ;; --domain=*) NC_WANT_HOST=${a#--domain=} ;; -*) ;; *) pos+=("$a") ;; esac
+        i=$((i + 1))
+    done
+    case "${sub:-status}" in
+        status) nc_status ;;
+        install|an) nc_install ;;
+        update) nc_installed || die "Nicht eingerichtet – zuerst: ghostnode nextcloud install"; nc_install ;;
+        remove|entfernen) nc_remove ;;
+        logs|log) nc_logs ;;
+        occ) nc_occ_cmd "${ARGS[@]:$i}" ;;
+        sso|anmeldung) nc_sso_cmd "${pos[0]:-status}" ;;
+        speicher|storage) nc_speicher_cmd "${pos[0]:-status}" ;;
+        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]]" ;;
+    esac
+}
+# <<< gn-nextcloud
