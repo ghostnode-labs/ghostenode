@@ -264,7 +264,7 @@ socialapi x aus => --daten-loeschen --db= --files= --force --from= --kommentar= 
 socialapi x besitzerin => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 socialapi x status => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 socialapi zugang => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
-speicher => an aus bereich einrichten entfernen hilfe status test
+speicher => an aus bereich einrichten entfernen hilfe status test wiederherstellen
 speicher an => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 speicher aus => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 speicher bereich => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
@@ -273,6 +273,7 @@ speicher entfernen => --daten-loeschen --db= --files= --force --from= --kommenta
 speicher hilfe => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 speicher status => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 speicher test => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+speicher wiederherstellen => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 sshkey => add list lock remove status unlock
 sshkey add => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 sshkey list => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen

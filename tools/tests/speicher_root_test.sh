@@ -79,6 +79,7 @@ cat > "$T/bin/systemctl" <<'MOCK'
 echo "systemctl $*" >> "$MOCK_LOG"
 mnts() { grep -h '^ExecStart=' "$1" 2>/dev/null | awk '{print $4}'; grep -h '^ExecStartPost=' "$1" 2>/dev/null | awk '{print $NF}'; }
 [ "${1:-}" = is-active ] && { [ "${2:-}" = --quiet ] && n=$3 || n=$2; grep -qxF "$n" "$MOCK_ACTIVE"; exit; }
+if [ "${1:-}" = is-enabled ]; then n=${*: -1}; grep -qxF "${n%.service}" "$MOCK_T/enabled" 2>/dev/null; exit; fi
 if [ "${1:-}" = show ]; then n=${*: -1}; n=${n%.service}; cat "$MOCK_T/ts.$n" 2>/dev/null || echo 0; exit 0; fi
 tick() { local c; c=$(( $(cat "$MOCK_T/tick" 2>/dev/null || echo 100) + 1 )); echo "$c" > "$MOCK_T/tick"; echo "$c"; }
 act=$1; shift; [ "${1:-}" = --now ] && shift
@@ -159,7 +160,7 @@ dbg() { tail -n "${1:-5}" "$OUT"; }
 
 # ---- Hilfe, Tab-Vervollständigung, Befehl, Parser, Wächter, Prüfung
 grep -q '  speicher \[status|einrichten' "$RSRC"; t $(( $? == 0 )) "Hilfe: „ghostnode speicher“"
-root_grep -q 'compgen -W "status einrichten test an aus bereich entfernen hilfe"'; t $(( $? == 0 )) "Tab-Vervollständigung: Unterbefehle"
+root_grep -q 'compgen -W "status einrichten test an aus bereich wiederherstellen entfernen hilfe"'; t $(( $? == 0 )) "Tab-Vervollständigung: Unterbefehle"
 grep -q "compgen -W \"alle $(sp_names | tr '\n' ' ' | sed 's/ $//')\"" "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung: alle Bereiche der Tabelle + alle"
 root_grep -q 'secrets bungie speicher socialapi'; t $(( $? == 0 )) "Tab-Vervollständigung: Befehl speicher"
 grep -q 'speicher|zusatzspeicher) \[ -f "$CONF" \] || die .*cmd_speicher ;;' "$RSRC"; t $(( $? == 0 )) "Befehl: ghostnode speicher"
@@ -225,10 +226,12 @@ grep -q "^ExecStartPost=/bin/mount --bind $SP_BMNT/fdroid /var/www/ghostnode/fdr
 grep -q "^ExecStop=-/bin/umount -l /var/www/ghostnode/fdroid$" <<<"$B" && [ "$(grep -n '^ExecStopPost=' <<<"$B" | cut -d: -f2- | tr '\n' '|')" = "ExecStopPost=-/bin/umount -l /var/www/ghostnode/fdroid|ExecStopPost=-/bin/umount -l $SP_BMNT/fdroid|" ]; t $(( $? == 0 )) "Bereich-Dienst: erst Bind lösen, dann FUSE (auch nach Absturz)"
 grep -q "^ExecStartPre=/usr/bin/install -d -m 0700 $SP_BMNT $SP_BMNT/fdroid$" <<<"$B"; t $(( $? == 0 )) "Bereich-Dienst: FUSE-Ordner nur root (0700)"
 ( sp_path_ok "$SP_BMNT/x" ) 2>/dev/null; t $(( $? != 0 )) "Pfad abgelehnt: FUSE-Ordner der Bereiche"
+grep -q "^Before=ghostnode-mastodon.service$" <<<"$(SP_B_PATH=/x/y/system; sp_b_unit_text mastodon-medien)" && ! grep -q '^Before=' <<<"$B"; t $(( $? == 0 )) "M2: Bereich-Dienst vor seinen Diensten (Before=), F-Droid ohne"
 grep -q '^Type=notify$' <<<"$B" && grep -q "^After=network-online.target ghostnode-speicher.service$" <<<"$B" && grep -q '^ExecStopPost=-/bin/umount -l /var/www/ghostnode/fdroid$' <<<"$B"; t $(( $? == 0 )) "Bereich-Dienst: notify, Reihenfolge, Aufräumen"
 SP_CACHE_MODE=full; SP_CACHE_MAX=25G; grep -q -- '--vfs-cache-mode full .*--vfs-cache-max-size 25G' <<<"$(sp_b_unit_text fdroid)"; t $(( $? == 0 )) "Cache full: mit Obergrenze"
 sp_load
-is "$(sp_dropin_text mastodon-medien | tr '\n' ' ')" "# erzeugt von ghostnode-root.sh (Block gn-speicher) [Unit] Wants=ghostnode-speicher-mastodon-medien.service After=ghostnode-speicher-mastodon-medien.service " "Drop-in: Dienst nach dem Bereich"
+is "$(MSTDN_PROJECT=gnm MSTDN_COMPOSE_DIR=/opt/m; sp_dropin_text mastodon-medien | tr '\n' ' ')" "# erzeugt von ghostnode-root.sh (Block gn-speicher) [Unit] Requires=ghostnode-speicher-mastodon-medien.service After=ghostnode-speicher-mastodon-medien.service [Service] ExecStartPre=-/usr/bin/docker compose -p gnm -f /opt/m/docker-compose.yml down " "M2: Drop-in: Mastodon nur mit dem Bereich (Requires/After), vor jedem Start „down“ (Container nach Stromausfall vor dem Mount)"
+is "$(sp_dropin_text pelican-backups | tr '\n' ' ')" "# erzeugt von ghostnode-root.sh (Block gn-speicher) [Unit] Requires=ghostnode-speicher-pelican-backups.service After=ghostnode-speicher-pelican-backups.service " "Drop-in: Wings nur mit dem Bereich, ohne docker down"
 
 # ---- test + an
 run an; t $(( $? != 0 )) "an vor dem Test: abgelehnt (Kennung fehlt)"
@@ -467,7 +470,7 @@ t $(( $? == 0 )) "… Original-Ordner zurück, Journal weg, Mastodon läuft"
 sp_journal_write mastodon-medien an "$SP_P_MASTODON" "$SP_P_MASTODON.vor-speicher-1"
 : > "$OUT"; : > "$MOCK_LOG"; ( sp_watch ) >> "$OUT" 2>&1; rc=$?
 t $(( rc != 0 )) "Wächter meldet unterbrochenes Umschalten"
-grep -q "mv -T $SP_P_MASTODON.vor-speicher-1 $SP_P_MASTODON" "$OUT" && ! grep -q '^systemctl restart' "$MOCK_LOG"; t $(( $? == 0 )) "… mit Weg zurück, ohne etwas einzuhängen"
+grep -q "ghostnode speicher wiederherstellen" "$OUT" && grep -q "$SP_P_MASTODON.vor-speicher-1" "$OUT" && ! grep -q '^systemctl restart ghostnode-speicher-mastodon-medien' "$MOCK_LOG"; t $(( $? == 0 )) "… mit Weg zurück (ghostnode speicher wiederherstellen), Bereich unangetastet"
 : > "$OUT"; run status; grep -q '⚠ Unterbrochen:' "$OUT"; t $(( $? == 0 )) "status zeigt das unterbrochene Umschalten"
 sp_journal_clear
 # Start-Sperre eines abgestürzten Laufs (kein Journal, keine Sperre) → Wächter entfernt sie und startet den Dienst
@@ -505,7 +508,7 @@ run bereich aus mastodon-medien --ja
 ( SP_P_FDROID=; WEB_DIR=/var/www/ghostnode; sp_b_path_ok fdroid /var/www/andere/fdroid ) 2>/dev/null; t $(( $? != 0 )) "L1: fdroid woanders abgelehnt"
 ( SP_P_MASTODON=; MSTDN_DATA=/var/lib/ghostnode-mastodon; sp_b_path_ok mastodon-medien /var/lib/ghostnode-mastodon/postgres ) 2>/dev/null; t $(( $? != 0 )) "L1: Mastodon nur …/system"
 for p in /var/lib/pelican/backups /srv/wings/backups; do ( sp_b_path_ok pelican-backups "$p" ) 2>/dev/null; t $(( $? == 0 )) "L1: Pelican erlaubt: $p"; done
-for p in /var/lib/docker /srv/daten /backups /a/backups; do ( sp_b_path_ok pelican-backups "$p" ) 2>/dev/null; t $(( $? != 0 )) "L1: Pelican abgelehnt: $p"; done
+for p in /var/lib/docker /srv/daten /backups /a/backups /var/lib/pelican/volumes /var/lib/pelican/x/y; do ( sp_b_path_ok pelican-backups "$p" ) 2>/dev/null; t $(( $? != 0 )) "L1: Pelican abgelehnt: $p"; done
 # L2: Einhängepunkte unterhalb → abgelehnt
 : > "$OUT"; MOCK_SUBMOUNT=$SP_P_MASTODON/cache run bereich an mastodon-medien --ja; t $(( $? != 0 )) "L2: Einhängepunkt unterhalb → abgelehnt"
 grep -q 'weitere Einhängepunkte' "$OUT" && [ ! -e "$BOXM" ]; t $(( $? == 0 )) "… nichts kopiert"
@@ -516,6 +519,61 @@ root_grep -q -- '--daemon --daemon-wait 60s > "$out" 2>&1 < /dev/null 9>&-'; t $
 run bereich an fdroid --ja --vordergrund; sed -i "s/^SP_ON=.*/SP_ON='0'/" "$SP_CONF"; sed -i "\|^$SP_P_FDROID\$|d" "$MOCK_MOUNTS"; : > "$MOCK_LOG"
 ( sp_watch ) >/dev/null 2>&1; ! grep -q '^systemctl restart' "$MOCK_LOG"; t $(( $? == 0 )) "L6: Zusatzspeicher aus → Wächter hängt nichts neu ein"
 sed -i "s/^SP_ON=.*/SP_ON='1'/" "$SP_CONF"; systemctl restart ghostnode-speicher-fdroid; run bereich aus fdroid --ja; t $(( $? == 0 )) "fdroid wieder lokal $(dbg 2)"
+# ==== Nachprüfung: Signal nach dem letzten mv, Journal nur für seinen Bereich, wiederherstellen, Reihenfolge, Mastodon-Grenze, Start nach Mount
+is "$(sp_maxdel 1000000 mastodon-medien)/$(sp_maxdel 1000000 fdroid)/$(sp_maxdel 100 mastodon-medien)" "200000/50000/1000" "N6: --max-delete für Mastodon-Medien 20 % (sonst 5 %), mindestens 1000"
+# N4: Rücknahme beim Umschalten startet die Dienste VOR dem (langen) Aufräumen der Box
+: > "$MOCK_LOG"; MOCK_MOUNT_FAIL=ghostnode-speicher-mastodon-medien run bereich an mastodon-medien --ja; t $(( $? != 0 )) "Einhängen scheitert (für N4)"
+LG=$(grep -n '^systemctl start ghostnode-mastodon' "$MOCK_LOG" | tail -n 1 | cut -d: -f1); LP=$(grep -n "^rclone purge gn-speicher:ghostnode-speicher/bereiche/mastodon-medien" "$MOCK_LOG" | tail -n 1 | cut -d: -f1)
+[ -n "$LG" ] && [ -n "$LP" ] && [ "$LG" -lt "$LP" ]; t $(( $? == 0 )) "N4: erst Dienste starten, dann die Box aufräumen ($LG < $LP)"
+# N1: Signal genau nach dem gelungenen „mv“ beim Zurückholen → fertig machen, nie den Mount über die echten Daten legen
+run bereich an mastodon-medien --ja; t $(( $? == 0 )) "für N1 ausgelagert $(dbg 2)"
+: > "$OUT"
+( echo "$BASHPID" > "$T/mainpid"
+  mv() { command mv "$@"; local r=$?; [[ "$*" == "-T $SP_P_MASTODON.zurueck-"* ]] && kill -TERM "$BASHPID"; return $r; }
+  ARGS=(bereich aus mastodon-medien --ja); cmd_speicher ) >> "$OUT" 2>&1 < /dev/null; rc=$?
+t $(( rc == 130 )) "N1: Signal direkt nach dem Umbenennen → Abbruch (130)"
+[ -f "$SP_P_MASTODON/a.png" ] && [ "$(stat -c %a "$SP_P_MASTODON")" != 0 ] && ! grep -qxF "$SP_P_MASTODON" "$MOCK_MOUNTS" && [ ! -f "$SP_B_D/mastodon-medien.conf" ] && [ ! -e "$SP_JOURNAL" ] && grep -qx ghostnode-mastodon "$MOCK_ACTIVE" && [ ! -e "$SP_RUN_UNIT_DIR/ghostnode-mastodon.service.d/zz-ghostnode-speicher-umzug.conf" ]
+t $(( $? == 0 )) "… Daten lokal, nicht gesperrt, nicht überhängt, Zustand weg, Journal weg, Mastodon läuft"
+# N2: Journal sperrt nur seinen Bereich – Box und andere Bereiche hängt der Wächter weiter ein
+run bereich an fdroid --ja; t $(( $? == 0 )) "fdroid ausgelagert (für N2)"
+sp_journal_write mastodon-medien an "$SP_P_MASTODON" "$SP_P_MASTODON.vor-speicher-1"
+sed -i "\\|^$SP_P_FDROID\$|d; \\|^$SP_MNT\$|d" "$MOCK_MOUNTS"; : > "$MOCK_LOG"
+( sp_watch ) >/dev/null 2>&1
+grep -q '^systemctl restart ghostnode-speicher.service' "$MOCK_LOG" && grep -q '^systemctl restart ghostnode-speicher-fdroid.service' "$MOCK_LOG" && ! grep -q 'mastodon-medien' "$MOCK_LOG"; t $(( $? == 0 )) "N2: Wächter hängt Box + fdroid neu ein, lässt nur mastodon-medien (Journal) liegen"
+sp_journal_clear; run bereich aus fdroid --ja
+# N3: ghostnode speicher wiederherstellen (Dienst-Datei von Mastodon vorhanden, wie auf dem Server)
+: > "$SP_UNIT_DIR/ghostnode-mastodon.service"
+#  a) Auslagern nach dem Umbenennen hart abgebrochen: Daten in .vor-speicher-*, Bereich eingehängt, Start-Sperre, Mastodon aus
+run bereich an mastodon-medien --ja --lokal-behalten; t $(( $? == 0 )) "für N3a ausgelagert (lokale Kopie bleibt) $(dbg 4 | tr "\n" " ")"
+ALT=$(ls -d "$SP_P_MASTODON".vor-speicher-* | head -n 1); sp_journal_write mastodon-medien an "$SP_P_MASTODON" "$ALT"
+sp_svcs_block mastodon-medien an; SP_BLOCKED=; systemctl stop ghostnode-mastodon
+: > "$OUT"; run wiederherstellen; t $(( $? == 0 )) "N3a: wiederherstellen $(dbg 3)"
+[ -f "$SP_P_MASTODON/a.png" ] && [ ! -e "$ALT" ] && ! grep -qxF "$SP_P_MASTODON" "$MOCK_MOUNTS" && [ ! -f "$SP_B_D/mastodon-medien.conf" ] && [ ! -f "$SP_UNIT_DIR/ghostnode-speicher-mastodon-medien.service" ] \
+  && [ ! -e "$SP_JOURNAL" ] && [ ! -e "$SP_RUN_UNIT_DIR/ghostnode-mastodon.service.d/zz-ghostnode-speicher-umzug.conf" ] && grep -qx ghostnode-mastodon "$MOCK_ACTIVE" && [ ! -e "$BOXM" ]
+t $(( $? == 0 )) "… Daten zurück am Platz, Bereich/Zustand/Journal/Sperre weg, Mastodon läuft, Teilkopie auf der Box weg"
+#  b) Zurückholen vor dem Umbenennen abgebrochen: Bereich ausgehängt, Kopie in .zurueck-* → wieder einhängen, Kopie weg
+run bereich an mastodon-medien --ja; t $(( $? == 0 )) "für N3b ausgelagert"
+NEW="$SP_P_MASTODON.zurueck-1"; mkdir -p "$NEW"; printf x > "$NEW/a.png"; sp_journal_write mastodon-medien aus "$SP_P_MASTODON" "$NEW"
+systemctl stop ghostnode-mastodon; systemctl disable --now ghostnode-speicher-mastodon-medien; sp_svcs_block mastodon-medien an; SP_BLOCKED=
+: > "$OUT"; run wiederherstellen; t $(( $? == 0 )) "N3b: wiederherstellen $(dbg 3)"
+sp_b_ok mastodon-medien && [ -f "$SP_B_D/mastodon-medien.conf" ] && [ ! -e "$NEW" ] && [ ! -e "$SP_JOURNAL" ] && grep -qx ghostnode-mastodon "$MOCK_ACTIVE"; t $(( $? == 0 )) "… wieder eingehängt, Teilkopie weg, Mastodon läuft"
+#  c) Zurückholen nach dem Umbenennen abgebrochen: Daten schon lokal → fertig machen
+systemctl stop ghostnode-mastodon; systemctl disable --now ghostnode-speicher-mastodon-medien; chattr -i "$SP_P_MASTODON" 2>/dev/null; rmdir "$SP_P_MASTODON"
+mkdir -p "$SP_P_MASTODON"; printf x > "$SP_P_MASTODON/a.png"; sp_journal_write mastodon-medien aus "$SP_P_MASTODON" "$SP_P_MASTODON.zurueck-2"
+: > "$OUT"; run wiederherstellen; t $(( $? == 0 )) "N3c: wiederherstellen $(dbg 3)"
+[ -f "$SP_P_MASTODON/a.png" ] && [ ! -f "$SP_B_D/mastodon-medien.conf" ] && [ ! -f "$SP_UNIT_DIR/ghostnode-speicher-mastodon-medien.service" ] && [ ! -e "$SP_JOURNAL" ] && grep -qx ghostnode-mastodon "$MOCK_ACTIVE"; t $(( $? == 0 )) "… lokal fertig, Zustand weg, Mastodon läuft"
+#  d) unplausibles Journal → nichts verändert
+printf 'name=mastodon-medien\nrichtung=an\npfad=/etc\nkopie=/etc.vor-speicher-1\n' > "$SP_JOURNAL"
+run wiederherstellen; t $(( $? != 0 )) "N3d: unplausibles Journal → abgelehnt"; [ -f "$SP_JOURNAL" ] && [ -f "$SP_P_MASTODON/a.png" ]; t $(( $? == 0 )) "… nichts verändert"; sp_journal_clear
+rm -f "$SP_UNIT_DIR/ghostnode-mastodon.service"
+sp_help | grep -q 'wiederherstellen'; t $(( $? == 0 )) "N3: Hilfe nennt „wiederherstellen“"
+# M2: Mastodon hängt per Requires am Bereich → nach einem Neu-Einhängen startet der Wächter es, wenn es eingeschaltet ist
+run bereich an mastodon-medien --ja; t $(( $? == 0 )) "für M2 ausgelagert"
+echo ghostnode-mastodon > "$T/enabled"; systemctl stop ghostnode-mastodon; sed -i "\\|^$SP_P_MASTODON\$|d" "$MOCK_MOUNTS"; : > "$MOCK_LOG"
+( sp_watch ) >/dev/null 2>&1; grep -qx ghostnode-mastodon "$MOCK_ACTIVE" && grep -q '^systemctl start ghostnode-mastodon' "$MOCK_LOG"; t $(( $? == 0 )) "M2: nach dem Neu-Einhängen startet der Wächter das eingeschaltete Mastodon"
+rm -f "$T/enabled"; systemctl stop ghostnode-mastodon; sed -i "\\|^$SP_P_MASTODON\$|d" "$MOCK_MOUNTS"; : > "$MOCK_LOG"
+( sp_watch ) >/dev/null 2>&1; ! grep -q '^systemctl start ghostnode-mastodon' "$MOCK_LOG"; t $(( $? == 0 )) "… ein ausgeschaltetes Mastodon bleibt aus"
+systemctl start ghostnode-mastodon; run bereich aus mastodon-medien --ja; t $(( $? == 0 )) "zurück $(dbg 2)"
 run aus; t $(( $? == 0 )) "speicher aus (ohne ausgelagerte Bereiche)"
 ! grep -qxF "$SP_MNT" "$MOCK_MOUNTS" && grep -q "^SP_ON='0'" "$SP_CONF"; t $(( $? == 0 )) "… ausgehängt, Einstellungen bleiben"
 
