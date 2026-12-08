@@ -206,6 +206,12 @@ if u8 and s.count(a16) == 1: s = s.replace(a16, a16 + u8)
 u9 = seg("    try: upd_panic_tick()", "    requests()\n    try: upd_tick()")
 u7 = L[L.find("    try: upd_tick()"):] if L.find("    try: upd_tick()") > 0 else ''
 if u7 and u9 and s.endswith('    requests()\n'): s = s[:-len('    requests()\n')] + u9 + '    requests()\n' + u7
+# ☁️ Nextcloud (Block gn-nextcloud, Test nextcloud_root_test.sh): Stand in status() direkt nach den Dokumenten + Dienst in SERVICES – genau diese Stellen
+a19 = "            out['docs'] = d\n    except Exception: pass\n"
+u19 = seg("    try:   # \u2601\ufe0f Nextcloud", "    try:   # 9.7: Mailserver")
+if u19 and s.count(a19) == 1: s = s.replace(a19, a19 + u19)
+a20 = "'ghostnode-mastodon', 'ghostnode-docs', 'postfix', 'rspamd']"
+if s.count(a20) == 1: s = s.replace(a20, "'ghostnode-mastodon', 'ghostnode-docs', 'ghostnode-nextcloud', 'postfix', 'rspamd']")
 open(p, 'w').write(s)
 PYL
     }

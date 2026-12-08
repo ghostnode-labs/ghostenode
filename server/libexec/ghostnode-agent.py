@@ -828,7 +828,7 @@ def log(line):
     try:
         fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600); os.write(fd, (time.strftime('%F %T ') + line + '\n').encode('utf-8', 'replace')); os.close(fd)
     except Exception: pass
-SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'ghostnode-docs', 'postfix', 'rspamd']
+SERVICES = ['nginx', 'apache2', 'php-fpm', 'mariadb', 'ghostnode-live', 'ghostnode-bot', 'ghostnode-hr', 'coturn', 'mumble-server', 'ghostnode-mumble-auth', 'vsftpd', 'cron', 'fail2ban', 'pelican-queue', 'pelican-wings', 'ghostnode-mastodon', 'ghostnode-docs', 'ghostnode-nextcloud', 'postfix', 'rspamd']
 ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit mehreren Cloud-Zielen dauert das Hochladen großer Backups länger
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
@@ -1317,6 +1317,15 @@ def status():
         if d.get('installed'):
             d['unit'] = active('ghostnode-docs') if exists('ghostnode-docs') else None
             out['docs'] = d
+    except Exception: pass
+    try:   # ☁️ Nextcloud (optional, Block „gn-nextcloud“): Stand vom Root-Script (ohne Geheimnisse), Dienst, Timer und Container live
+        n = json.load(open(S + '/nextcloud.json'))
+        if n.get('installed'):
+            rc, o = sh(['docker', 'ps', '-a', '--filter', 'label=com.docker.compose.project=ghostnode-nextcloud', '--format', '{{.Label "com.docker.compose.service"}} {{.State}}'], 10)
+            n['containers'] = {} if rc else {l.split()[0]: l.split()[1] == 'running' for l in o.splitlines() if len(l.split()) == 2}
+            n['unit'] = active('ghostnode-nextcloud') if exists('ghostnode-nextcloud') else None
+            n['cron'] = active('ghostnode-nextcloud-cron.timer') if os.path.exists('/etc/systemd/system/ghostnode-nextcloud-cron.timer') else None
+            out['nextcloud'] = n
     except Exception: pass
     try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
         mi = mail_info()

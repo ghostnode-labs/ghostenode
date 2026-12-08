@@ -8,7 +8,8 @@
  * Scopes: openid (Pflicht), profile (Name, Profilbild „picture“), email (E-Mail – sonst die interne Postfach-Adresse „u<ID>@post.<domain>“, inc/modules/inbox.php).
  * Apps können ein Recht verlangen (oauth_apps.req_perm, z. B. „panel.access“, „social.access“) – ohne dieses Recht keine Anmeldung.
  * Zweite Dienst-App: Mastodon (ghostnode mastodon install, tools/mastodon-oidc.php) – gleicher Ablauf, eigene client_id.
- * Weitere: Dokumente (CryptPad, ghostnode docs install, tools/docs-oidc.php, Recht docs.access).
+ * Weitere: Dokumente (CryptPad, ghostnode docs install, tools/docs-oidc.php, Recht docs.access), Nextcloud (ghostnode nextcloud install,
+ * tools/nextcloud-oidc.php, Recht cloud.access, Weiterleitung https://cloud.<domain>/apps/user_oidc/code).
  */
 require_once __DIR__ . '/oauth.php';
 
@@ -24,6 +25,8 @@ const OIDC_ROUNDCUBE_NAME = '🌐 GhostNode-Webmail';
 const OIDC_MAILCOW_NAME = '✉️ GhostNode-Mail (Mailcow)';
 /** feste Kennung der Dokumente-App (CryptPad mit dem offiziellen SSO-Plugin, Einstellung „docs_oidc_client“, Recht docs.access – inc/modules/docs.php) */
 const OIDC_DOCS_NAME = '📝 GhostNode-Dokumente (CryptPad)';
+/** feste Kennung der Nextcloud-App (App user_oidc, Einstellung „nextcloud_oidc_client“, Recht cloud.access – server/module/61-nextcloud.sh) */
+const OIDC_NEXTCLOUD_NAME = '☁️ GhostNode-Cloud (Nextcloud)';
 const OIDC_WEBMAIL_TTL = 43200;   // = MP_WEBMAIL_TTL: so lange gilt eine Roundcube-Sitzung (Roundcube beendet sie nach „expires_in“)
 
 /** Zusatz-Spalten für OIDC (additiv, SQLite + MySQL): oauth_codes.oidc (Nonce + Scopes), oauth_apps.req_perm */
@@ -165,6 +168,7 @@ const OIDC_SERVICE_APPS = [
     'roundcube' => [OIDC_ROUNDCUBE_NAME, 'roundcube_oidc_client', 'mail.webmail'],
     'mailcow'  => [OIDC_MAILCOW_NAME, 'mailcow_oidc_client', 'mail.webmail|mail.send'],   // eines der beiden Rechte genügt („a|b“)
     'docs'     => [OIDC_DOCS_NAME, 'docs_oidc_client', 'docs.access'],   // CryptPad: Weiterleitung https://docs.<domain>/ssoauth (ghostnode docs install)
+    'nextcloud' => [OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'],   // Nextcloud (user_oidc): Weiterleitung https://cloud.<domain>/apps/user_oidc/code
 ];
 /** Recht(e) einer App: „a“ oder „a|b“ (eines genügt) → Liste; leer = kein Recht nötig */
 function oidc_perm_list(string $perm): array { return array_values(array_filter(explode('|', $perm), fn($p) => $p !== '')); }
@@ -225,6 +229,9 @@ function oidc_pelican_client_remove(): bool { return oidc_service_client_remove(
 /** Dokumente-App (CryptPad, Recht docs.access) – legt nur ghostnode-root.sh über tools/docs-oidc.php an */
 function oidc_docs_client(string $redirect, bool $rotate = false): array { return oidc_service_client('docs', $redirect, $rotate); }
 function oidc_docs_client_remove(): bool { return oidc_service_client_remove('docs'); }
+/** Nextcloud-App (user_oidc, Recht cloud.access) – legt nur ghostnode-root.sh über tools/nextcloud-oidc.php an */
+function oidc_nextcloud_client(string $redirect, bool $rotate = false): array { return oidc_service_client('nextcloud', $redirect, $rotate); }
+function oidc_nextcloud_client_remove(): bool { return oidc_service_client_remove('nextcloud'); }
 /** Angabe „expires_in“ der Token-Antwort: Roundcube hält seine Sitzung genau so lange (kein refresh_token) – dort 12 h, sonst 10 min */
 function oidc_expires_in(array $app): int {
     $rc = setting('roundcube_oidc_client', '');
