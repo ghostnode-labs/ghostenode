@@ -147,7 +147,7 @@ ${b}Täglich${z}
                     · cloud entfernen NAME [--zugang-loeschen]   (alles auch in der Zentrale → 💾 Backup)
   backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]   Aufbewahrung (3–365 Tage) und Uhrzeit des täglichen Backups;
                     neuestes Archiv prüfen (age-Kopf/Größe, nie entschlüsseln)
-  speicher [status|einrichten --host=H --user=U [--port=23]|test|an|aus|bereich liste|bereich an|aus NAME|alle [--ja]|entfernen]
+  speicher [status|einrichten --host=H --user=U [--port=23]|test|an|aus|bereich liste|bereich an|aus NAME|alle [--ja] [--vordergrund]|wiederherstellen|entfernen]
                     🗄 Zusatzspeicher: Storage Box (eigener Sub-Account, nie der Backup-Zugang) per rclone mount; Bereiche
                     (F-Droid-Downloads, Mastodon-Medien, Spielserver-Backups) auslagern – kopieren, prüfen, umschalten; nie Datenbanken,
                     Mail oder Backups; Inhalte nicht im täglichen Backup (auch in der Zentrale → 💾 Backup & Speicher)
@@ -362,7 +362,7 @@ _ghostnode() {
     elif [ "$prev" = sshkey ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status add list remove lock unlock" -- "$cur"))
     elif [ "$prev" = speicher ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status einrichten test an aus bereich entfernen hilfe" -- "$cur"))
+        COMPREPLY=($(compgen -W "status einrichten test an aus bereich wiederherstellen entfernen hilfe" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "$prev" = bereich ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "liste an aus" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "${COMP_WORDS[2]:-}" = bereich ] && [ "$COMP_CWORD" -eq 4 ]; then
