@@ -967,8 +967,10 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
   danach `ghostnode nextcloud occ maintenance:data-fingerprint`.
 - **Grenzen:** Wer `cloud.access` verliert, kann sich nicht mehr anmelden – schon angelegte App-Passwörter (Sync-Clients) bleiben aber gültig, bis
   das Konto in Nextcloud gesperrt wird (`ghostnode nextcloud occ user:disable NAME`). GhostNode-Namen mit Zeichen außerhalb von a–z, 0–9 und
-  `_ . - @` (z. B. Umlaute) sind mit Nextcloud nicht geprüft – im Zweifel vorher mit einem Testkonto ausprobieren. Ein umbenanntes GhostNode-Konto
-  bekommt beim nächsten Anmelden ein neues Nextcloud-Konto (der Name ist die Kennung).
+  `_ . - @` (z. B. Umlaute) sind mit Nextcloud nicht geprüft – im Zweifel vorher mit einem Testkonto ausprobieren. **Wichtig – Umbenennen:** der GhostNode-Name ist in
+  Nextcloud die Kennung. Ein umbenanntes Konto bekommt beim nächsten Anmelden ein neues, leeres Nextcloud-Konto – und wer später den alten Namen
+  bekommt, landet im alten Nextcloud-Konto mit dessen Dateien. Darum Konten mit Nextcloud-Nutzung nicht umbenennen bzw. das alte Nextcloud-Konto
+  vorher sperren oder löschen (`ghostnode nextcloud occ user:disable ALTER-NAME`).
 
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
