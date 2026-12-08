@@ -59,9 +59,11 @@ function uf_info(): array {
         $c = [];
         foreach (array_slice((array)($v['commits'] ?? []), 0, 20) as $x)
             if (is_array($x) && preg_match('/^[0-9a-f]{40}$/', (string)($x['sha'] ?? '')))
-                $c[] = ['sha' => (string)$x['sha'], 'subject' => mb_substr((string)($x['subject'] ?? ''), 0, 160), 'date' => mb_substr((string)($x['date'] ?? ''), 0, 25)];
+                $c[] = ['sha' => (string)$x['sha'], 'subject' => mb_substr((string)($x['subject'] ?? ''), 0, 160), 'date' => mb_substr((string)($x['date'] ?? ''), 0, 25),
+                    'author' => mb_substr((string)($x['author'] ?? ''), 0, 200), 'merge' => !empty($x['merge']), 'signiert' => !empty($x['signiert']), 'bereinigt' => !empty($x['bereinigt'])];
         $h = fn($k) => preg_match('/^[0-9a-f]{40}$/', (string)($v[$k] ?? '')) ? (string)$v[$k] : '';
         $teile[$t] = ['installed' => $h('installed'), 'remote' => $h('remote'), 'commits' => $c, 'ahead' => max(0, (int)($v['ahead'] ?? 0)),
+            'root_paths' => array_slice(array_map(fn($x) => mb_substr((string)$x, 0, 200), array_filter((array)($v['root_paths'] ?? []), 'is_string')), 0, 30), 'root_more' => max(0, (int)($v['root_more'] ?? 0)),
             'branch' => preg_match('/^[A-Za-z0-9._\/-]{1,60}$/', (string)($v['branch'] ?? '')) ? (string)$v['branch'] : '', 'error' => mb_substr((string)($v['error'] ?? ''), 0, 160)];
     }
     return ['state' => $state, 'fps' => $fps, 'error' => mb_substr((string)($pk['error'] ?? ''), 0, 200), 'host' => $host, 'seite' => !empty($u['seite']),

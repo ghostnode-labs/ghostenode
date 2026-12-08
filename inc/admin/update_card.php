@@ -49,13 +49,15 @@ function sv_upd_card(): string {
             . '<div class="sv-k"><span>Installiert</span><b>' . sv_upd_short($t['installed']) . '</b></div>'
             . '<div class="sv-k"><span>Neuester auf dem Zweig</span><b>' . sv_upd_short($t['remote']) . ($t['ahead'] > 0 ? ' <span class="sv-warn small">' . (int)$t['ahead'] . ' neu</span>' : '') . '</b></div>';
         if ($t['error'] !== '') $h .= '<p class="sv-warn small">⚠ ' . e($t['error']) . '</p>';
+        if ($t['root_paths']) $h .= '<p class="sv-warn small" role="alert">⚠ Geändert wird Code, den der Server als root ausführt: ' . e(implode(', ', array_slice($t['root_paths'], 0, 8))) . (count($t['root_paths']) > 8 || $t['root_more'] > 0 ? ' …' : '') . '</p>';
         if (!$t['commits']) { $h .= '<p class="muted small">Aktuell – nichts freizugeben.</p>'; continue; }
         $h .= '<form method="POST" class="sv-upd-form"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_upd_req"><input type="hidden" name="teil" value="' . e($teil) . '">'
             . '<fieldset class="sv-upd-list"><legend class="small muted">Bis zu welchem Commit? (neueste zuerst)</legend>';
         foreach (array_slice($t['commits'], 0, 10) as $i => $c) {
             $id = 'sv-upd-' . $teil . '-' . $i;
             $h .= '<label class="sv-upd-c" for="' . $id . '"><input type="radio" id="' . $id . '" name="sha" value="' . e($c['sha']) . '"' . ($i === 0 ? ' checked' : '') . ($can ? '' : ' disabled') . '> '
-                . '<code>' . e(substr($c['sha'], 0, 12)) . '</code> ' . e($c['subject']) . ($c['date'] !== '' ? ' <span class="muted small">' . e(substr($c['date'], 0, 10)) . '</span>' : '') . '</label>';
+                . '<code>' . e(substr($c['sha'], 0, 12)) . '</code> ' . ($c['merge'] ? '<span class="sv-su-tag">Merge</span> ' : '') . e($c['subject'])
+                . ' <span class="muted small">' . e($c['author']) . ($c['date'] !== '' ? ' · ' . e(substr($c['date'], 0, 10)) : '') . ' · ' . ($c['signiert'] ? 'signiert' : 'nicht signiert') . ($c['bereinigt'] ? ' · ⚠ Steuerzeichen entfernt' : '') . '</span></label>';
         }
         if (count($t['commits']) > 10 || $t['ahead'] > count($t['commits'])) $h .= '<p class="muted small">… weitere ältere Commits werden mit dem gewählten mitinstalliert.</p>';
         $h .= '</fieldset><button class="btn btn-sm"' . ($ok ? '' : ' disabled title="' . e(!$owner ? 'Nur die Besitzerin' : (!$on ? 'Erst einen Update-Passkey anlegen (Terminal)' : (!$inf['seite'] ? 'Freigabe-Seite fehlt (DNS, ghostnode update)' : ($panic || $inf['sperre'] ? 'Gesperrt (Not-Aus)' : 'Erst oben mit Passwort + 2FA bestätigen')))) . '"') . '>Update anfragen</button></form>';
