@@ -466,7 +466,7 @@
 :root[data-site-theme="warm"] .gm-video { background: var(--bg-color, #faf9f5); }
 :root[data-site-theme="warm"] .cm-dlg { background: var(--bg-color, #faf9f5); color: var(--text-main, #8f3e1f); }
 :root[data-site-theme="warm"] .cm-dlg::backdrop { background: rgba(0,0,0,0.3); }
-/* ---- con.css ---- */
+/* ---- conplan.css ---- */
 :root[data-site-theme="warm"] .cn-pick.on { background: rgba(106,155,204,0.1); box-shadow: 0 0 14px rgba(106,155,204,0.11); }
 :root[data-site-theme="warm"] .cn-sub { color: #56544d; }
 :root[data-site-theme="warm"] .cn-tab.on { color: #141413; background: rgba(106,155,204,0.1); }
@@ -1487,7 +1487,7 @@
 /* ---- widgets/clock/widget.css ---- */
 :root[data-site-theme="warm"] .wg-type-clock .ck-time { text-shadow: none; }
 :root[data-site-theme="warm"] .wg-type-clock .ck-date { color: #141413; }
-/* ---- widgets/con/widget.css ---- */
+/* ---- widgets/conplan/widget.css ---- */
 :root[data-site-theme="warm"] .wg-type-con .cw-bar { background: rgba(217,119,87,0.1); }
 :root[data-site-theme="warm"] .wg-type-con .cw-bar i { background: var(--w-green); }
 :root[data-site-theme="warm"] .wg-type-con .cw-bar i.warn { background: var(--w-blue); }

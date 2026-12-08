@@ -35,7 +35,7 @@ const PAGE_DEFAULTS = [
     'countdown.php'        => ['Countdowns', '⏳', 'Countdowns bis Cons, Urlaub & Geburtstagen', 'Planung', 'public'],
     'feed.php'             => ['Live-Feed', '📡', 'RSS-Reader: Neuigkeiten aus Tech, Gaming & Furry-Fandom – eigene Quellen, gemerkt & gelesen', 'Planung', 'public'],
     'budget.php'           => ['Budget', '💶', 'Monatsbudget mit Diagrammen, Limits, Sparzielen, Abos & Bank-Sync', 'Finanzen', 'users'],
-    'con.php'              => ['Con-Rechner', '🎪', 'Budget & Planung für Conventions', 'Finanzen', 'users'],
+    'conplan.php'          => ['Con-Rechner', '🎪', 'Budget & Planung für Conventions', 'Finanzen', 'users'],
     'd2nexus.php'          => ['D2 Nexus', '💠', 'Destiny 2: Wochen-Reset, Xûr, Bungie-News, die D2-Nexus-App (Inventar, Loadouts, Optimierer) sowie Builds, Guides, Creator & Tools der Hüter-Zentrale', 'Community', 'public'],
     'nexus.php'            => ['VRC Nexus', '🥽', 'VRChat-Zentrale: Freunde, Verlauf, Statistik, Welten, Avatare & Gruppen – Direkt-Zugriff per Zwischenablage', 'Community', 'users'],
     'discord.php'          => ['Discord', '💬', 'Discord-Server mit dem GhostNode-Bot verwalten: Nachrichten, Mitglieder & Moderation, Rollen, Kanäle, Events mit Kalender, Begrüßung, Level, AutoMod – Anmeldung mit deinem GhostNode-Konto', 'Community', 'users'],
@@ -69,7 +69,7 @@ const PAGE_DEFAULTS = [
 ];
 
 /** Rechte, ohne die eine Dateiseite für angemeldete Benutzer ausgeblendet wird */
-const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'con.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access', 'socialbot.php' => 'instagram.manage'];
+const PAGE_REQUIRED_PERMISSION = ['budget.php' => 'budget.access', 'conplan.php' => 'con.access', 'backup.php' => 'backup.download', 'nexus.php' => 'vrcx.access', 'socialbot.php' => 'instagram.manage'];
 /** 9.8: Seiten eines optionalen Zusatzmoduls (inc/modules/ext.php) – im Menü nur, wenn das Modul auf dem Server liegt */
 const PAGE_REQUIRES_EXT = ['socialbot.php' => 'instagram'];
 
@@ -77,7 +77,7 @@ const PAGE_REQUIRES_EXT = ['socialbot.php' => 'instagram'];
  * Private Seiten der Besitzerin (owner, 2026-12-01: „Con und Budget sind meine eigenen Seiten“): erscheinen in Menü, „Mehr“, Index und Suche
  * nur für die Besitzerin (erstes Administrator-Konto, page_is_site_owner()). Der Zugriff auf die Seite selbst bleibt beim Recht (PAGE_REQUIRED_PERMISSION).
  */
-const PAGE_OWNER_ONLY = ['budget.php', 'con.php'];
+const PAGE_OWNER_ONLY = ['budget.php', 'conplan.php'];
 
 /** Ist die angemeldete Person die Besitzerin der Webseite? = das erste/älteste Administrator-Konto (auth_account(), wie bei der Ersteinrichtung angelegt) */
 function page_is_site_owner(?array $u = null): bool {
@@ -105,7 +105,8 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php
     'adminapi.php', 'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php'];
 
 /** Umbenannte Dateien: alter Name => neuer Name (Einstellungen der Kachel bleiben erhalten) */
-const PAGE_RENAMES = ['vrcx.php' => 'nexus.php'];
+/** Umbenannte Seiten (alter Dateiname → neuer): das Seitenregister zieht Titel, Zugriff und Reihenfolge mit. con.php → conplan.php: „con“ ist unter Windows reserviert. */
+const PAGE_RENAMES = ['vrcx.php' => 'nexus.php', 'con.php' => 'conplan.php'];
 
 function page_category_id(string $name): int {
     $db = site_db();

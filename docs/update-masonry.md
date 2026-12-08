@@ -27,7 +27,7 @@
 | admin.php?tab=system | div.grid2 | 1366:1653 1920:1339 | ok |
 | budget.php | div.bd-addgrid | 420:25 | 420:25 |
 | budget.php | div.bd-kpis | 420:44 | 420:44 |
-| con.php | div.cn-kpis | 420:27 | 420:27 |
+| conplan.php | div.cn-kpis | 420:27 | 420:27 |
 | d2nexus.php | div.feat | – | 1366:30 1920:30 |
 | dashboard.php | div.mc-grid | 1366:32 1920:32 420:32 | 1920:32 420:32 |
 | downloads.php | div.dl-grid | 1366:93 1920:93 | ok |

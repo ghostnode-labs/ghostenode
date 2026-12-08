@@ -7,7 +7,7 @@ PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) 
 | `index.php` | Startseite: listet alle Seiten automatisch, Websuche + lokale Suche über **alle** Hub-Links |
 | `1linkseite.php`, `2VRchat.php` | Link-Hubs mit Live-Suche (die Hüter-Zentrale steckt seit der Fusion in `d2nexus.php`, `3hueter-Zentrale.php` leitet per 301 dorthin) |
 | `budget.php` | Monatsbudget mit Fixkosten-/Abo-Vorlagen, CSV-Import (z. B. Revolut) und Archiv |
-| `con.php` | Con-Rechner: mehrere Cons, Ausgaben, Abrechnung unter Mitreisenden, Rechner, Zeitplan, Packliste, Wunschliste, Vergleich |
+| `conplan.php` | Con-Rechner: mehrere Cons, Ausgaben, Abrechnung unter Mitreisenden, Rechner, Zeitplan, Packliste, Wunschliste, Vergleich |
 | `feed.php` | RSS/Atom-Feed-Sammler mit Cache (15 Min.) und Countdown |
 | `countdown.php` | Beliebig viele Countdowns (auch jährlich wiederkehrend), Haupt-Countdown für Feed & Startseite, Kalender-Export (.ics) |
 | `linkcheck.php` | Prüft alle Hub-Links auf Erreichbarkeit (in kleinen Paketen mit Live-Fortschritt, damit kein Hoster-Zeitlimit greift); kaputte Links bekommen in den Hubs einen ⚠-Hinweis |
@@ -519,7 +519,7 @@ wird pro Benutzer im Protokoll vermerkt. Suchmaschinen werden per `noindex` ausg
 - **Privatsphäre**: Bilder optional über den eigenen Server laden (signierter Proxy, nur bekannte Bilder-Hosts).
   **Panik-Taste** `⇧ + P` springt sofort zur Startseite.
 
-## Con-Rechner (`con.php`)
+## Con-Rechner (`conplan.php`)
 
 - **Mehrere Cons** gleichzeitig (Auswahl oben), mit Icon, Datum, Ort, Webseite, Hotel, Status (in Planung / gebucht / läuft / vorbei),
   eigenem Budget und **Fremdwährung** samt Kurs (z. B. Anthrocon in USD). Die zuletzt geöffnete Con erscheint in der Index-Kachel.

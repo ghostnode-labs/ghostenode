@@ -21,7 +21,7 @@ eval "$(root_block tempo)"
 eval "$(root_func conf_source_ok)"
 for f in mstdn_installed mstdn_load mstdn_env_get mstdn_env_line mstdn_env_put mstdn_env_add; do eval "$(root_func $f)"; done
 eval "$(root_func gn_lock_readonly)"
-for f in nginx_ver nginx_h2_mode nginx_h2_listen nginx_h2_on nginx_h2_migrate nginx_upgrade_migrate; do eval "$(root_func $f)"; done
+for f in nginx_ver nginx_h2_mode nginx_h2_listen nginx_h2_on nginx_h2_migrate nginx_upgrade_migrate nginx_con_migrate; do eval "$(root_func $f)"; done
 declare -F tempo_calc tempo_opcache_calc tempo_switch tempo_check tempo_server >/dev/null 2>&1 || true
 declare -F tempo_opcache_calc tempo_switch tempo_check tempo_server tempo_deploy_reset >/dev/null; t $(( $? == 0 )) "gn-tempo-Block gefunden"
 
@@ -292,6 +292,20 @@ rm -f "$SITES/w.conf" "$SITES/fremd2.conf"
 root_grep -q 'nginx_upgrade_migrate ||'; t $(( $? == 0 )) "update zieht den Upgrade-Hotfix nach"
 grep -q 'echo "        proxy_hide_header Upgrade;"' "$HERE"/../../server/module/04-web.sh; t $(( $? == 0 )) "neue Server-Blöcke blenden Upgrade aus"
 grep -q '^Protocols http/1.1$' "$HERE"/../../server/module/04-web.sh; t $(( $? == 0 )) "Apache hinter nginx: nur HTTP/1.1 (keine h2c-Ankündigung)"
+# con.php → conplan.php (Windows-Dateiname): Weiterleitung in neuen und vorhandenen Web-Blöcken
+printf '%s\n' '# erzeugt von ghostnode-root.sh – w' 'server {' '    location /live/ {' '        proxy_pass http://127.0.0.1:1;' '    }' '    location / {' '        proxy_pass http://127.0.0.1:18080;' '    }' '}' > "$SITES/w.conf"
+printf '%s\n' 'server {' '    location /live/ {' '    }' '}' > "$SITES/fremd3.conf"
+cp -a "$SITES" "$T/con.orig"; : > "$LOG"; : > "$OUT"; nginx_con_migrate >/dev/null 2>&1
+is "$(cnt "$SITES/w.conf" '^    location = /con.php \{ return 301 /conplan.php\$is_args\$args; \}$')" "1" "con-Weiterleitung: einmal vor dem /live/-Block"
+cmp -s "$SITES/fremd3.conf" "$T/con.orig/fremd3.conf"; t $(( $? == 0 )) "con-Weiterleitung: fremde Dateien bleiben"
+has "$LOG" '^nginx -t$' && has "$LOG" '^svc reload nginx$'; t $(( $? == 0 )) "con-Weiterleitung: nginx -t, dann Reload"
+: > "$LOG"; S1=$(snap); nginx_con_migrate >/dev/null 2>&1; is "$(snap)" "$S1" "con-Weiterleitung zweimal: unverändert"; is "$(cnt "$LOG" '^svc reload')" "0" "con-Weiterleitung zweimal: kein Reload"
+rm -rf "$SITES"; cp -a "$T/con.orig" "$SITES"; touch "$T/nginx_fail"; : > "$LOG"; : > "$OUT"; nginx_con_migrate >/dev/null 2>&1; rm -f "$T/nginx_fail"
+cmp -s "$SITES/w.conf" "$T/con.orig/w.conf" && has "$OUT" 'WARN nginx: Weiterleitung /con.php nicht eingerichtet' && ! has "$LOG" '^svc reload'; t $(( $? == 0 )) "con-Weiterleitung: nginx -t schlägt fehl → alter Stand, Warnung, kein Reload"
+rm -f "$SITES/w.conf" "$SITES/fremd3.conf"
+root_grep -q 'nginx_con_migrate ||'; t $(( $? == 0 )) "update zieht die con-Weiterleitung nach"
+grep -q 'location = /con.php { return 301 /conplan.php' "$HERE"/../../server/module/04-web.sh; t $(( $? == 0 )) "neue Web-Blöcke leiten /con.php auf /conplan.php"
+grep -q 'RewriteRule ^con\\.php\$ conplan.php \[R=301' "$HERE"/../../.htaccess; t $(( $? == 0 )) ".htaccess leitet con.php auf conplan.php"
 
 # ================================================================ Punkt 4: Mastodon
 printf '%s\n' 'TEMPO_MASTODON=on' > "$TEMPO_CONF"; tempo_load; : > "$OUT"; : > "$LOG"
