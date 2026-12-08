@@ -12,7 +12,7 @@
 # terminal = fragt selbst nach (TTY nötig) – beides öffnet die App in einem echten Terminal (ssh -t), nie mitgeschnitten.
 UI_KATALOG_V=1
 # Dienste, die dieses Script einrichtet (Kandidaten – angezeigt werden nur vorhandene); php*-fpm je nach PHP-Version
-UI_UNITS="nginx apache2 php8.1-fpm php8.2-fpm php8.3-fpm php8.4-fpm php8.5-fpm mariadb ghostnode-live ghostnode-bot ghostnode-hr ghostnode-lavalink coturn mumble-server ghostnode-mumble-auth vsftpd cron fail2ban ufw ssh postfix rspamd dovecot clamav-daemon knot docker pelican-queue pelican-wings ghostnode-mastodon ghostnode-mailcow ghostnode-socialapi ghostnode-mcp ghostnode-speicher ghostnode-docker-fw ghostnode-waechter.timer ghostnode-db-notroot-off.timer"
+UI_UNITS="nginx apache2 php8.1-fpm php8.2-fpm php8.3-fpm php8.4-fpm php8.5-fpm mariadb ghostnode-live ghostnode-bot ghostnode-hr ghostnode-lavalink coturn mumble-server ghostnode-mumble-auth vsftpd cron fail2ban ufw ssh postfix rspamd dovecot clamav-daemon knot docker pelican-queue pelican-wings ghostnode-mastodon ghostnode-nextcloud ghostnode-nextcloud-cron.timer ghostnode-mailcow ghostnode-socialapi ghostnode-mcp ghostnode-speicher ghostnode-docker-fw ghostnode-waechter.timer ghostnode-db-notroot-off.timer"
 ui_script_info() {   # → „VERSION COMMIT“ (Commit leer, wenn kein Git-Checkout)
     local d c=''; d=$(dirname "$(readlink -f "$0")")
     c=$(git -c safe.directory="$(dirname "$d")" -C "$d" rev-parse --short=12 HEAD 2>/dev/null) || c=''
@@ -145,6 +145,7 @@ GRUPPEN = [
     ('pelican', 'Pelican', 'Gameserver-Panel (Pelican + Wings)'),
     ('mastodon', 'Mastodon', 'Mastodon, Profilbilder, Bann-Abgleich'),
     ('dokumente', 'Dokumente (CryptPad)', 'Verschlüsselte Dokumente auf docs.<domain>: Zustand, Look, Speicher, Office, Anmeldung'),
+    ('nextcloud', 'Nextcloud', 'Dateien, Kalender und Kontakte auf cloud.<domain>: Zustand, Update, Anmeldung, externer Speicher'),
     ('module', 'Webseiten-Module', 'Instagram-Brücke, F-Droid-Paketquelle, Sylvan Club'),
     ('pma', 'Datenbank (pma)', 'phpMyAdmin und Datenbank-Umschaltung'),
     ('waechter', 'Wächter', 'Externer Wächter auf einem Zweitserver'),
@@ -408,6 +409,20 @@ C('docs-office', 'dokumente', 'Office-Teil schalten', 'Office-Teil an/aus (an: L
 C('docs-sso', 'dokumente', 'Dokumente-Anmeldung', 'nur GhostNode, oder auch eigene CryptPad-Konten', 'docs sso {wert}', [ENUM('wert', ['status', 'nur', 'offen'])])
 C('docs-admin-liste', 'dokumente', 'CryptPad-Admins', 'Liste der CryptPad-Admins (öffentliche Schlüssel)', 'docs admin liste', nur_lesen=True)
 C('docs-logs', 'dokumente', 'Dokumente-Protokolle', 'Letzte Zeilen (Geheimnisse geschwärzt)', 'docs logs', nur_lesen=True)
+# --- Nextcloud (Block gn-nextcloud)
+C('nextcloud-status', 'nextcloud', 'Nextcloud', 'Zustand von Nextcloud (Version, Dienst, Anmeldung, Speicher, Backup)', 'nextcloud status', nur_lesen=True)
+C('nextcloud-install', 'nextcloud', 'Nextcloud einrichten', 'Nextcloud auf cloud.<domain> (offizielles Abbild, feste Version)', 'nextcloud install', lang=True)
+C('nextcloud-update', 'nextcloud', 'Nextcloud aktualisieren', 'Feste Version, Backup + Sicherungspunkt, Rücknahme bei Fehlern', 'nextcloud update', lang=True)
+C('nextcloud-sso', 'nextcloud', 'Nextcloud-Anmeldung', 'nur GhostNode (automatisch) oder GhostNode-Knopf + lokale Konten', 'nextcloud sso {wert}', [ENUM('wert', ['status', 'an', 'aus'])])
+C('nextcloud-speicher-status', 'nextcloud', 'Externer Speicher', 'Storage Box in Nextcloud: an oder aus?', 'nextcloud speicher status', nur_lesen=True)
+C('nextcloud-speicher-an', 'nextcloud', 'Externer Speicher an', 'Storage Box (EIGENER Sub-Account, nie Backup/Zusatzspeicher) per SFTP – Passwort unsichtbar im Terminal',
+  ['nextcloud', 'speicher', 'an', '--host={host}', '--user={user}', '--port={port}'],
+  [P('host', 'domain', True, 'Host, z. B. u123456-sub3.your-storagebox.de'), TXT('user', r'^u[0-9]{3,12}-sub[0-9]{1,4}$', True, 'Sub-Account, z. B. u123456-sub3'), INT('port', 1, 65535, False, 'Port (23)')],
+  terminal=True, geheim=True)
+C('nextcloud-speicher-aus', 'nextcloud', 'Externer Speicher aus', 'Storage Box aus Nextcloud nehmen (Daten dort bleiben)', 'nextcloud speicher aus', gefahr=True)
+C('nextcloud-logs', 'nextcloud', 'Nextcloud-Protokolle', 'Letzte Zeilen (Geheimnisse geschwärzt)', 'nextcloud logs', nur_lesen=True)
+C('nextcloud-remove', 'nextcloud', 'Nextcloud entfernen', 'Nextcloud entfernen – Daten, Datenbank und Schlüssel bleiben (Bestätigung im Terminal)', 'nextcloud remove', gefahr=True, terminal=True)
+C('nextcloud-remove-daten', 'nextcloud', 'Nextcloud + Daten löschen', 'Auch Dateien, Datenbank und Schlüssel löschen (Backup vorher, zwei Bestätigungen im Terminal)', 'nextcloud remove --daten-loeschen', gefahr=True, terminal=True, wort='DATEN-LOESCHEN')
 C('avatare-status', 'mastodon', 'Profilbilder', 'Abgleich der Profilbilder → Mastodon/Panel', 'avatare status', nur_lesen=True)
 C('avatare-sync', 'mastodon', 'Profilbilder abgleichen', 'Jetzt vollständig abgleichen', 'avatare sync', lang=True)
 C('bann-status', 'mastodon', 'Bann-Abgleich', 'GhostNode-Bann → Mastodon', 'bann status', nur_lesen=True)

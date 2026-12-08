@@ -114,6 +114,7 @@ check_all() {
     fi
     if pel_installed; then pel_check; fi
     if mstdn_installed; then mstdn_check; fi
+    if declare -F nc_installed >/dev/null && nc_installed; then nc_check; fi   # ☁️ Nextcloud (Block „gn-nextcloud“)
     if mcow_installed; then mcow_check; fi   # 9.6: Mailcow (Container, API, Zertifikat, Ports)
     cloud_check
     sp_check   # 🗄 Zusatzspeicher (nur wenn eingerichtet)
