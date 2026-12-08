@@ -13,11 +13,13 @@ require_once __DIR__ . '/format.php';
 const WIDGETS_DIR = APP_ROOT . '/widgets';
 const WIDGET_SIZES = ['s' => 'klein', 'm' => 'mittel', 'l' => 'breit', 'xl' => 'ganze Zeile'];
 /** 9.0: Gruppen fürs Dashboard (Filter-Leiste). Ein Widget kann im Manifest 'group' => '…' setzen, sonst gilt diese Zuordnung. */
+/** Umbenannte Widget-Typen (alte ID → neue ID): gespeicherte Anordnungen bleiben gültig. „con“ ist unter Windows ein reservierter Dateiname (widgets/con/). */
+const WIDGET_TYPE_RENAMES = ['con' => 'conplan'];
 const WIDGET_GROUPS = ['overview' => ['🧭', 'Übersicht'], 'plan' => ['📅', 'Planung'], 'personal' => ['📝', 'Persönlich'], 'projects' => ['🚀', 'Projekte'],
                        'community' => ['🫂', 'Community'], 'system' => ['🛠', 'System'], 'fun' => ['🎲', 'Freizeit']];
 const WIDGET_GROUP_DEFAULT = [
     'clock' => 'overview', 'weather' => 'overview', 'quote' => 'overview', 'progress' => 'overview', 'block' => 'overview', 'buttons' => 'overview', 'quicklinks' => 'overview', 'sunmoon' => 'overview', 'notify' => 'overview',
-    'calendar' => 'plan', 'countdowns' => 'plan', 'todo' => 'plan', 'con' => 'plan', 'budget' => 'plan', 'currency' => 'plan', 'pomodoro' => 'plan', 'habits' => 'plan',
+    'calendar' => 'plan', 'countdowns' => 'plan', 'todo' => 'plan', 'conplan' => 'plan', 'budget' => 'plan', 'currency' => 'plan', 'pomodoro' => 'plan', 'habits' => 'plan',
     'notes' => 'personal', 'notebook' => 'personal', 'bookmarks' => 'personal', 'snippets' => 'personal', 'accountcheck' => 'personal', 'photo' => 'personal',
     'nexus' => 'projects', 'releases' => 'projects', 'dlstats' => 'projects', 'market' => 'projects', 'services' => 'projects',
     'vrchat' => 'community', 'vrclive' => 'community', 'today' => 'community', 'discord' => 'community', 'feed' => 'community', 'rss' => 'community',
@@ -156,11 +158,17 @@ function widget_visible(array $inst): bool {
     return true;
 }
 
+/** Alte Widget-Typen in einer gespeicherten Anordnung auf die neuen IDs abbilden (uid, Größe, Einstellungen und Inhalte bleiben unverändert) */
+function widgets_layout_migrate(array $l): array {
+    foreach ($l as $i => $w) if (is_array($w) && isset($w['type'], WIDGET_TYPE_RENAMES[$w['type']])) $l[$i]['type'] = WIDGET_TYPE_RENAMES[$w['type']];
+    return $l;
+}
+
 /** Anordnung auf der Startseite (gemeinsam, bearbeitbar mit „widgets.manage“ – oder das eigene Dashboard des Kontos) */
 function widgets_layout(): array {
     if (widgets_mine()) {
         $l = json_decode(setting('widgets_layout_u' . (int)current_user()['id'], '[]'), true);
-        return is_array($l) ? array_values(array_filter($l, function ($w) { return isset($w['uid'], $w['type']); })) : [];
+        return is_array($l) ? array_values(array_filter(widgets_layout_migrate($l), function ($w) { return isset($w['uid'], $w['type']); })) : [];
     }
     $raw = setting('widgets_layout', '');
     if ($raw === '') {
@@ -176,10 +184,11 @@ function widgets_layout(): array {
         return $layout;
     }
     $l = json_decode($raw, true);
-    return is_array($l) ? array_values(array_filter($l, function ($w) { return isset($w['uid'], $w['type']); })) : [];
+    return is_array($l) ? array_values(array_filter(widgets_layout_migrate($l), function ($w) { return isset($w['uid'], $w['type']); })) : [];
 }
 
 function widgets_layout_save(array $layout): void {
+    $layout = widgets_layout_migrate($layout);
     if (widgets_mine()) { set_setting('widgets_layout_u' . (int)current_user()['id'], json_encode(array_values($layout), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)); return; }
     set_setting('widgets_layout', json_encode(array_values($layout), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 }

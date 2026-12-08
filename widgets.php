@@ -67,6 +67,7 @@ try {
             $lay = []; $map = [];
             foreach (array_slice($j['layout'], 0, 40) as $w) {
                 $t = (string)($w['type'] ?? '');
+                $t = WIDGET_TYPE_RENAMES[$t] ?? $t;   // Dateien aus älteren Versionen
                 if (!isset($avail[$t]) || !empty($avail[$t]['error'])) continue;
                 $new = substr(bin2hex(random_bytes(6)), 0, 10);   // immer neue IDs: nie fremde Inhalte übernehmen
                 $map[(string)($w['uid'] ?? '')] = $new;

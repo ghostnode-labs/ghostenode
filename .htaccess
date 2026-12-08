@@ -17,6 +17,8 @@ RedirectMatch 404 ^.*/(data|tools|clients|server|ext)/.*$
 # OpenID Connect für „Mit GhostNode anmelden“ (z. B. Gameserver-Panel): Pfade ohne „?“, Metadaten unter /.well-known
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    # Con-Rechner: Datei heißt wegen Windows (reservierter Name „con“) conplan.php – alte Adresse bleibt gültig
+    RewriteRule ^con\.php$ conplan.php [R=301,L,QSA]
     RewriteRule ^\.well-known/openid-configuration$ oauth.php?r=oidc [L,QSA]
     RewriteRule ^oauth/(authorize|token|userinfo|revoke|jwks)$ oauth.php?r=$1 [L,QSA]
     # 🔌 Claude-Konnektoren (mcpconn.php): MCP-Endpunkte, eigener Autorisierungsserver (Aussteller /mcp) und Metadaten (RFC 9728/8414).

@@ -118,9 +118,9 @@ $roles = $db->query('SELECT id, name, color FROM roles ORDER BY id')->fetchAll()
 function live_info(array $p): string {
     try {
         switch ($p['slug']) {
-            case 'con.php':
+            case 'conplan.php':
                 if (!can('con.access') || !page_is_site_owner()) return '';   // 9.6: private Seite der Besitzerin
-                require_once __DIR__ . '/inc/modules/con.php';
+                require_once __DIR__ . '/inc/modules/conplan.php';
                 con_load();   // übernimmt ggf. das alte Format
                 return con_live_info();
             case 'budget.php':

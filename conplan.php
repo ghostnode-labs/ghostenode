@@ -6,7 +6,7 @@
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/auth.php';
-require_once __DIR__ . '/inc/modules/con.php';
+require_once __DIR__ . '/inc/modules/conplan.php';
 require_once __DIR__ . '/inc/core/templates.php';
 
 require_permission('con.access');
@@ -337,7 +337,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (InvalidArgumentException $e) {
         $err = $e->getMessage();
     }
-    header('Location: con.php?c=' . urlencode($cid) . ($err ? '&error=' . urlencode($err) : ($msg ? '&msg=' . urlencode($msg) : '')) . '#' . preg_replace('/\W/', '', $tab));
+    header('Location: conplan.php?c=' . urlencode($cid) . ($err ? '&error=' . urlencode($err) : ($msg ? '&msg=' . urlencode($msg) : '')) . '#' . preg_replace('/\W/', '', $tab));
     exit;
 }
 
@@ -376,7 +376,7 @@ function con_donut(array $parts, float $total): string {
     <?php echo emoji_favicon($con['icon'] ?: '🎪'); ?>
     <link rel="stylesheet" href="assets/css/hud.css">
     <link rel="stylesheet" href="assets/css/page.css">
-    <link rel="stylesheet" href="assets/css/con.css">
+    <link rel="stylesheet" href="assets/css/conplan.css">
 </head>
 <body>
 <?php auth_corner(); ?>
@@ -392,7 +392,7 @@ function con_donut(array $parts, float $total): string {
     <!-- Con-Auswahl -->
     <div class="cn-switch" role="tablist" aria-label="Cons">
         <?php foreach ($data['cons'] as $x): $xd = con_days($x); ?>
-            <a href="con.php?c=<?php echo e(urlencode($x['id'])); ?>" class="cn-pick<?php echo $x['id'] === $con['id'] ? ' on' : ''; ?> st-<?php echo e($x['status']); ?>">
+            <a href="conplan.php?c=<?php echo e(urlencode($x['id'])); ?>" class="cn-pick<?php echo $x['id'] === $con['id'] ? ' on' : ''; ?> st-<?php echo e($x['status']); ?>">
                 <span class="cn-pick-ic"><?php echo e($x['icon']); ?></span>
                 <span><b><?php echo e($x['name']); ?></b><small><?php echo e(CON_STATUS[$x['status']][0] . ' ' . ($x['start'] ? date('d.m.Y', strtotime($x['start'])) : CON_STATUS[$x['status']][1])); ?><?php echo $xd['phase'] === 'before' ? ' · in ' . $xd['until'] . ' T.' : ''; ?></small></span>
             </a>
@@ -417,7 +417,7 @@ function con_donut(array $parts, float $total): string {
             <?php echo tpl_button('con_duplicate', $cf, '⧉ Als Vorlage', 'Für nächstes Jahr kopieren (Ausgaben als „geplant“)', 'btn btn-sm');
                   if (can('countdown.edit')) echo tpl_button('countdown', $cf, '⏳ Countdown', 'Countdown anlegen/aktualisieren', 'btn btn-sm');
                   if (can('calendar.edit')) echo tpl_button('calendar', $cf, '📅 Kalender', !empty($con['cal_id']) ? 'Kalendertermin aktualisieren' : 'In den Kalender eintragen', 'btn btn-sm'); ?>
-            <a class="btn btn-sm" href="con.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=csv" title="Ausgaben als CSV (Excel)">⬇ CSV</a>
+            <a class="btn btn-sm" href="conplan.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=csv" title="Ausgaben als CSV (Excel)">⬇ CSV</a>
             <button type="button" class="btn btn-sm" onclick="window.print()" title="Drucken / als PDF speichern">🖨</button>
             <?php if (count($data['cons']) > 1) echo tpl_button('con_delete', $cf, '🗑', 'Con löschen', 'btn btn-sm btn-danger', 'Con „' . $con['name'] . '“ mit allen Ausgaben, Zeitplan und Listen wirklich löschen?'); ?>
         </div>
@@ -678,7 +678,7 @@ function con_donut(array $parts, float $total): string {
     <section class="cn-pane" data-pane="schedule" hidden>
         <div class="tb">
             <button type="button" class="btn btn-gold" data-open="schedModal" data-title="Neuer Programmpunkt" data-fill="<?php echo tpl_fill(['id' => '', 'date' => $con['start'] ?: date('Y-m-d')]); ?>">＋ Programmpunkt</button>
-            <a class="btn" href="con.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=ics" title="Zeitplan für Handy-Kalender (.ics)">📥 In Kalender-App (.ics)</a>
+            <a class="btn" href="conplan.php?c=<?php echo e(urlencode($con['id'])); ?>&amp;export=ics" title="Zeitplan für Handy-Kalender (.ics)">📥 In Kalender-App (.ics)</a>
             <label class="vx-check"><input type="checkbox" id="onlyFav"> nur ★ Favoriten</label>
         </div>
         <?php
@@ -821,7 +821,7 @@ function con_donut(array $parts, float $total): string {
             <div class="panel-title">Kosten je Con (Balken) · Budget (Linie)</div>
             <div class="cn-cmp">
                 <?php foreach ($rows as $x): $c = $x['c']; $xr = $x['r']; ?>
-                    <a class="cn-cmprow<?php echo $c['id'] === $con['id'] ? ' on' : ''; ?>" href="con.php?c=<?php echo e(urlencode($c['id'])); ?>">
+                    <a class="cn-cmprow<?php echo $c['id'] === $con['id'] ? ' on' : ''; ?>" href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>">
                         <span class="cn-cmpname"><?php echo e($c['icon'] . ' ' . $c['name']); ?><small><?php echo $c['start'] ? e(date('m/Y', strtotime($c['start']))) : e(CON_STATUS[$c['status']][1]); ?></small></span>
                         <span class="cn-cmpbar">
                             <?php $l = 0; foreach ($xr['my_by_cat'] as $k => $v): $w = $v / $mxc * 100; ?><i style="left: <?php echo round($l, 2); ?>%; width: <?php echo round($w, 2); ?>%; background: <?php echo CON_CATS[$k][2]; ?>;" title="<?php echo e(CON_CATS[$k][1] . ': ' . con_money($v)); ?>"></i><?php $l += $w; endforeach; ?>
@@ -839,7 +839,7 @@ function con_donut(array $parts, float $total): string {
                 <thead><tr><th>Con</th><th>Datum</th><th>Tage</th><th class="t-money">Budget</th><th class="t-money">Kosten</th><th class="t-money">Differenz</th><th>Größter Posten</th></tr></thead>
                 <tbody>
                     <?php foreach (array_reverse($rows) as $x): $c = $x['c']; $xr = $x['r']; $top = $xr['my_by_cat'] ? array_keys($xr['my_by_cat'], max($xr['my_by_cat']))[0] : null; ?>
-                        <tr><td><a href="con.php?c=<?php echo e(urlencode($c['id'])); ?>"><?php echo e($c['icon'] . ' ' . $c['name']); ?></a> <small class="muted"><?php echo e(CON_STATUS[$c['status']][0]); ?></small></td>
+                        <tr><td><a href="conplan.php?c=<?php echo e(urlencode($c['id'])); ?>"><?php echo e($c['icon'] . ' ' . $c['name']); ?></a> <small class="muted"><?php echo e(CON_STATUS[$c['status']][0]); ?></small></td>
                             <td><?php echo $c['start'] ? e(date('d.m.Y', strtotime($c['start']))) : '–'; ?></td><td><?php echo $xr['days']['days'] ?: '–'; ?></td>
                             <td class="t-money"><?php echo con_money($xr['budget']); ?></td><td class="t-money"><?php echo con_money($xr['my']); ?></td>
                             <td class="t-money <?php echo $xr['rest'] < 0 ? 'neg' : 'pos'; ?>"><?php echo con_money($xr['rest']); ?></td>
@@ -943,6 +943,6 @@ tpl_modal_open('wishModal', 'Wunsch', 'wish_save'); ?>
 
 <script src="assets/js/page.js"></script>
 <script src="assets/js/editor.js"></script>
-<script src="assets/js/con.js"></script>
+<script src="assets/js/conplan.js"></script>
 </body>
 </html>

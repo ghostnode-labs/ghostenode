@@ -49,7 +49,7 @@ $hrefs = fn(array $m) => array_column($m['search'], 'h');
 $u = $as(null);
 $m = sitenav_model($u); $tl = $tiles($m);
 t($keys($m) === ['downloads.php', 'market.php', 'events.php', 'changelog.php'], 'Gast: Leiste = Downloads · Marktplatz · Events · Changelog (' . $engine . ')');
-t(!isset($tl['budget.php']) && !isset($tl['con.php']) && !in_array('budget.php', $hrefs($m), true) && !in_array('con.php', $hrefs($m), true), 'Gast: Budget/Con weder in „Mehr“ noch in der Suche');
+t(!isset($tl['budget.php']) && !isset($tl['conplan.php']) && !in_array('budget.php', $hrefs($m), true) && !in_array('conplan.php', $hrefs($m), true), 'Gast: Budget/Con weder in „Mehr“ noch in der Suche');
 t(($tl['market.php'] ?? '') === 'creator:dup' && ($tl['changelog.php'] ?? '') === 'news:dup' && !isset($tl['downloads.php']), 'Gast: Leisten-Einträge nur als Doppel in ihrer Gruppe (Downloads bleibt immer in der Leiste)');
 t(($tl['contests.php'] ?? '') === 'community' && ($tl['poster.php'] ?? '') === 'creator' && ($tl['Roadmap.php'] ?? '') === 'news' && ($tl['wiki.php'] ?? '') === 'community' && ($tl['tutorials.php'] ?? '') === 'creator', 'Gast: frühere Hauptpunkte gruppiert (Wettbewerbe, Poster, Roadmap, Steckbriefe, Tutorials)');
 $lock = null; foreach ($m['groups'] as [, , , $items]) foreach ($items as $i) if ($i['key'] === 'creatorboard.php') $lock = $i['lock'];
@@ -67,7 +67,7 @@ t(substr_count($html, 'class="gn-grp ') === count($m['groups']) && str_contains(
 $u = $as($MEM);
 $m = sitenav_model($u); $tl = $tiles($m);
 t($keys($m) === ['dashboard.php', 'downloads.php', 'events.php'], 'Mitglied ohne Rechte: Dashboard · Downloads · Events (kein VRC Nexus ohne vrcx.access, kein Sozial/Panel)');
-t(!isset($tl['nexus.php']) && !isset($tl['budget.php']) && !isset($tl['con.php']) && !isset($tl['backup.php']), 'Mitglied: nichts in „Mehr“, was es nicht öffnen darf (VRC Nexus, Budget, Con, Backup)');
+t(!isset($tl['nexus.php']) && !isset($tl['budget.php']) && !isset($tl['conplan.php']) && !isset($tl['backup.php']), 'Mitglied: nichts in „Mehr“, was es nicht öffnen darf (VRC Nexus, Budget, Con, Backup)');
 t(isset($tl['market.php']) && isset($tl['changelog.php']) && ($tl['events.php'] ?? '') === 'community:dup', 'Mitglied: Marktplatz + Changelog in „Mehr“, Events als Doppel');
 $html = sitenav_html();
 t(str_contains($html, 'href="postfach.php"') && str_contains($html, 'aria-label="Postfach"') && !str_contains($html, 'gn-mail"><b>'), 'Mitglied-HTML: 📬 Postfach immer da, ohne Zähler bei 0 ungelesen');
@@ -116,7 +116,7 @@ set_setting('mastodon_oidc_client', $mst['client_id']);
 $set($mst['client_id'], 'https://social.site.test', []);
 
 // ---------- Budget / Con: nur die Besitzerin ----------
-$priv = function (?int $uid) use ($as, $tiles, $hrefs) { $u = $as($uid); $m = sitenav_model($u); $tl = $tiles($m); return [$tl['budget.php'] ?? null, $tl['con.php'] ?? null, in_array('budget.php', $hrefs($m), true), page_visible_in_index(page_get('budget.php') ?: [], false), array_key_first($m['groups'])]; };
+$priv = function (?int $uid) use ($as, $tiles, $hrefs) { $u = $as($uid); $m = sitenav_model($u); $tl = $tiles($m); return [$tl['budget.php'] ?? null, $tl['conplan.php'] ?? null, in_array('budget.php', $hrefs($m), true), page_visible_in_index(page_get('budget.php') ?: [], false), array_key_first($m['groups'])]; };
 [$b, $c, $s, $v, $first] = $priv($OWNER);
 t($b === 'private' && $c === 'private' && $s && $v && $first === 'private', 'Besitzerin: Budget + Con in eigener Gruppe „🔒 Privat“ (zuerst), in Suche und Index');
 [$b, $c, $s, $v] = $priv($ADMIN2);
@@ -127,7 +127,7 @@ require_once __DIR__ . '/../../inc/core/widgets.php';
 $wm = ['permission' => 'budget.access', 'owner' => true];
 $as($OWNER); $wo = widget_allowed($wm); $as($ADMIN2); $wa = widget_allowed($wm); $as($RICH); $wr = widget_allowed($wm);
 t($wo && !$wa && !$wr, 'Widgets Budget/Con: nur für die Besitzerin (nicht zweite Admin, nicht Mitglied mit Recht)');
-foreach (['budget.php', 'con.php'] as $pf) { $src = (string)file_get_contents(__DIR__ . '/../../' . $pf); t(preg_match('/require_permission\([^)]*\);\s*\n[^\n]*\n[^\n]*page_is_site_owner\(\)\) render_notice_page\(403/', $src) === 1, $pf . ': direkter Aufruf nur für die Besitzerin (403 sonst)'); }
+foreach (['budget.php', 'conplan.php'] as $pf) { $src = (string)file_get_contents(__DIR__ . '/../../' . $pf); t(preg_match('/require_permission\([^)]*\);\s*\n[^\n]*\n[^\n]*page_is_site_owner\(\)\) render_notice_page\(403/', $src) === 1, $pf . ': direkter Aufruf nur für die Besitzerin (403 sonst)'); }
 t(page_is_site_owner(user_load($OWNER)) && !page_is_site_owner(user_load($ADMIN2)) && !page_is_site_owner(null), 'page_is_site_owner: nur das erste Administrator-Konto');
 $as($ADMIN2);
 t(!in_array('budget.php', array_column(admin_quick_actions(), 2), true), 'Zentrale-Schnellaktionen: Budget nur für die Besitzerin');

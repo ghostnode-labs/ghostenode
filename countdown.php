@@ -154,7 +154,7 @@ $icons = ['⏳', '🐾', '🎉', '🎂', '🎄', '🎆', '✈️', '🚆', '🏨
         <div class="nav-tabs">
             <a href="calendar.php" class="nav-tab" title="Countdowns erscheinen automatisch im Kalender">📅 Kalender</a>
             <a href="feed.php" class="nav-tab">Feed</a>
-            <?php require_once __DIR__ . '/inc/core/pages.php'; if (page_is_site_owner()): ?><a href="con.php" class="nav-tab">Con</a><?php endif; ?>
+            <?php require_once __DIR__ . '/inc/core/pages.php'; if (page_is_site_owner()): ?><a href="conplan.php" class="nav-tab">Con</a><?php endif; ?>
         </div>
     </div>
 

@@ -199,7 +199,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
         <div class="nav-tabs">
             <a href="furry.php" class="nav-tab">🔗 Furry-Links</a>
             <a href="countdown.php" class="nav-tab">⏳ Countdowns</a>
-            <?php require_once __DIR__ . '/inc/core/pages.php'; if (page_is_site_owner()): ?><a href="con.php" class="nav-tab">🎪 Con-Rechner</a><?php endif; ?>
+            <?php require_once __DIR__ . '/inc/core/pages.php'; if (page_is_site_owner()): ?><a href="conplan.php" class="nav-tab">🎪 Con-Rechner</a><?php endif; ?>
             <button type="button" class="nav-tab" id="pawTrail" title="Pfotenspur am Mauszeiger">🐾 Spur</button>
         </div>
     </div>

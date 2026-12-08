@@ -193,6 +193,24 @@ nginx_upgrade_migrate() {   # vorhandene, von uns erzeugte Blöcke: „proxy_hid
     fi
     rm -rf "$snap"
 }
+nginx_con_migrate() {   # vorhandene Web-Blöcke: alte Adresse /con.php → /conplan.php (Datei umbenannt, „con“ ist unter Windows reserviert); idempotent, nginx -t + Rückbau
+    command -v nginx >/dev/null 2>&1 || return 0
+    local f snap changed=0 why; snap=$(mktemp -d)
+    for f in "${NGINX_SITES_DIR:-/etc/nginx/sites-available}"/*.conf; do
+        [ -f "$f" ] && grep -q 'erzeugt von ghostnode-root.sh' "$f" 2>/dev/null && grep -qE '^[[:space:]]*location /live/ \{' "$f" || continue
+        grep -q 'location = /con.php' "$f" && continue
+        cp -a "$f" "$snap/$(basename "$f")"
+        sed -i 's/^\([[:space:]]*\)location \/live\/ {$/\1location = \/con.php { return 301 \/conplan.php$is_args$args; }\n&/' "$f"
+        cmp -s "$f" "$snap/$(basename "$f")" && { rm -f "$snap/$(basename "$f")"; continue; }
+        changed=1
+    done
+    if [ "$changed" = 1 ]; then
+        if why=$(nginx -t 2>&1); then svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || warn "nginx ließ sich nicht neu laden – bitte prüfen: nginx -t"; ok "nginx: /con.php leitet auf /conplan.php weiter"
+        else for f in "$snap"/*; do cp -a "$f" "${NGINX_SITES_DIR:-/etc/nginx/sites-available}/$(basename "$f")"; done
+            warn "nginx: Weiterleitung /con.php nicht eingerichtet (nginx -t schlug fehl, alter Stand ist zurück): $(printf '%s' "$why" | tail -2 | tr '\n' ' ' | cut -c1-200)"; fi
+    fi
+    rm -rf "$snap"
+}
 # nginx als Reverse Proxy vorne: ein Server-Block je Name, Ziel = interner Port (Apache, Bot, HypeRate, Panel-Zuweisung)
 nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static – schreibt HTTP + (mit Zertifikat) HTTPS selbst (static: PORT = Ordner)
     local name=$1 hosts=$2 port=$3 kind=$4 f=/etc/nginx/sites-available/$1.conf up
@@ -241,6 +259,7 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static �
             echo "        proxy_read_timeout 3600s;"
             echo "        proxy_send_timeout 3600s;"
             echo "    }"
+            echo "    location = /con.php { return 301 /conplan.php\$is_args\$args; }"   # alte Adresse (Datei heißt wegen Windows jetzt conplan.php)
         fi
         if [ "$kind" = web ] && [ -n "${WEB_DIR:-}" ]; then   # 9.3: Fehlerseiten, die auch ohne PHP/Apache erscheinen (errors/*.html, reines HTML)
             echo "    error_page 413 /__gn_err/413.html;"; echo "    error_page 500 /__gn_err/500.html;"; echo "    error_page 502 /__gn_err/502.html;"
