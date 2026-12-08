@@ -23,6 +23,7 @@ const PERMISSIONS = [
     'social.access'          => ['Mastodon (social.<domain>): mit dem GhostNode-Konto anmelden (legt beim ersten Mal ein Mastodon-Konto an)', 'Verwaltung'],
     'social.moderate'        => ['Mastodon: Moderator-Rolle in Mastodon (Meldungen, Sperren, Konten prüfen) – gleicht der Root-Agent für verknüpfte Konten ab', 'Verwaltung'],
     'docs.access'            => ['📝 Dokumente (CryptPad, docs.<domain>): mit dem GhostNode-Konto anmelden + Widget „📝 Dokumente“ – Inhalte Ende-zu-Ende-verschlüsselt, GhostNode kann sie nicht lesen', 'Community'],
+    'cloud.access'           => ['☁️ Nextcloud (cloud.<domain>): mit dem GhostNode-Konto anmelden – Dateien, Kalender, Kontakte (legt beim ersten Mal ein Nextcloud-Konto mit dem GhostNode-Namen an, nie mit Admin-Rechten)', 'Community'],
     'audit.view'             => ['Protokoll ansehen', 'Verwaltung'],
     'audit.export'           => ['Protokoll als CSV exportieren', 'Verwaltung'],
     'announce.manage'        => ['Ankündigungs-Banner für alle setzen', 'Verwaltung'],

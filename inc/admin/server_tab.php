@@ -18,10 +18,11 @@ const SV_FW_ACTIONS = ['fw_open', 'fw_close', 'fw_pelican'];
 if (!defined('SV_SUPERUSERS_FILE')) define('SV_SUPERUSERS_FILE', '/etc/ghostnode/superusers');
 const SV_LABELS = ['nginx' => 'nginx (Reverse Proxy)', 'apache2' => 'Apache (Webseite)', 'php-fpm' => 'PHP-FPM', 'mariadb' => 'MariaDB (Datenbank)',
     'ghostnode-live' => 'Live-Dienst (Echtzeit)', 'ghostnode-bot' => 'Discord-Bot', 'ghostnode-hr' => 'HypeRate-Weiterleitung', 'coturn' => 'TURN (Anrufe)', 'mumble-server' => 'Mumble (Voice)',
-    'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)', 'ghostnode-docs' => 'Dokumente (CryptPad)', 'postfix' => 'Postfix (Mail)', 'rspamd' => 'rspamd (Spamfilter)'];
+    'vsftpd' => 'Poster-FTPS', 'cron' => 'Cron', 'fail2ban' => 'fail2ban', 'pelican-queue' => 'Gameserver-Panel (Queue)', 'pelican-wings' => 'Gameserver-Wings', 'ghostnode-mastodon' => 'Mastodon (Docker)', 'ghostnode-docs' => 'Dokumente (CryptPad)', 'ghostnode-nextcloud' => 'Nextcloud (Docker)', 'postfix' => 'Postfix (Mail)', 'rspamd' => 'rspamd (Spamfilter)'];
 require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/docs_card.php';   // 📝 Dokumente (CryptPad) – nur Anzeige, prüft system.manage selbst
+require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/cloud_card.php';
 require_once __DIR__ . '/speicher_card.php';   // 🗄 Zusatzspeicher (Aufträge speicher_test/speicher_bereich, Anzeige im Bereich 💾 Backup & Speicher)
 require_once __DIR__ . '/versionen_card.php';   // 🔄 Updates (ghostnode versionen, Block „gn-versionen“)
@@ -535,6 +536,7 @@ function admin_server_view(): void {
         <?= sv_plim_card($s['pelican'] ?? null, plim_status(), sv_is_superuser()) ?>
         <?= sv_mastodon_card($s['mastodon'] ?? null, $btn, sv_is_superuser(), (int)(current_user()['id'] ?? 0)) ?>
         <?= sv_docs_card($s['docs'] ?? null, current_user()) ?>
+        <?= sv_nextcloud_card($s['nextcloud'] ?? null, current_user()) ?>
         <?php $mstats = null; try { require_once APP_ROOT . '/inc/modules/inbox.php'; $mstats = !empty($s['mail']['on']) ? mail_stats() : null; } catch (Throwable $e) { $mstats = null; } ?>
         <?= sv_mail_card($s['mail'] ?? null, $btn, $mstats) ?>
         <?= sv_su_card() ?>
