@@ -55,9 +55,22 @@
             $('f-branch').textContent = String(j.branch); $('f-exp').textContent = zeit(j.exp);
             $('f-ahead').textContent = String(j.ahead) + ' insgesamt' + ((j.commits || []).length < j.ahead ? ', die neuesten ' + j.commits.length : '');
             var ol = $('f-commits');
+            var el = function (tag, text, cls) { var x = document.createElement(tag); x.textContent = text; if (cls) x.className = cls; return x; };
+            if ((j.root_paths || []).length) {   // M-A: Änderungen an Code, den root ausführt/baut
+                var w = $('f-root'); w.hidden = false;
+                var ul = $('f-root-list');
+                j.root_paths.forEach(function (p) { ul.appendChild(el('li', String(p))); });
+                if (j.root_more > 0) ul.appendChild(el('li', '… und ' + j.root_more + ' weitere'));
+            }
+            if (j.merges > 0) $('f-merges').textContent = String(j.merges) + ' Merge-Commit(s) – deren eingebrachte Commits stehen einzeln in der Liste.';
             (j.commits || []).forEach(function (c) {
-                var li = document.createElement('li'), code = document.createElement('code');
-                code.textContent = String(c.sha).slice(0, 12); li.appendChild(code); li.appendChild(document.createTextNode(String(c.subject)));
+                var li = document.createElement('li');
+                li.appendChild(el('code', String(c.sha).slice(0, 12)));
+                if (c.merge) li.appendChild(el('span', 'Merge', 'marke'));
+                li.appendChild(el('span', String(c.subject), 'betreff'));
+                li.appendChild(el('div', 'Autor: ' + String(c.author) + ' · Committer: ' + String(c.committer), 'leise'));
+                li.appendChild(el('div', 'signiert (update-signers): ' + (c.signiert ? 'ja' : 'nein'), c.signiert ? 'gut-t' : 'warn-t'));
+                if (c.bereinigt) li.appendChild(el('div', '⚠ Enthielt Steuer- oder Richtungszeichen (entfernt) – besonders genau prüfen.', 'warn-t'));
                 ol.appendChild(li);
             });
             $('freigabe').hidden = false;
@@ -100,7 +113,18 @@
                 })
                 .then(function (d) {
                     var hex = Array.prototype.map.call(new Uint8Array(d), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
-                    $('r-fp').textContent = hex.replace(/(.{4})/g, '$1 ').trim();
+                    // L-A: Fingerabdruck mit Positionen (1–64), das Terminal fragt nach Zeichen an zufälligen Stellen
+                    var box = $('r-fp'); box.textContent = '';
+                    for (var i = 0; i < 64; i += 4) {
+                        var g = document.createElement('span'); g.className = 'gruppe';
+                        var pos = document.createElement('small'); pos.textContent = (i + 1) + '–' + (i + 4);
+                        var tx = document.createElement('b'); tx.textContent = hex.slice(i, i + 4);
+                        g.appendChild(pos); g.appendChild(tx); box.appendChild(g);
+                    }
+                    $('r-cred').textContent = bufToB64u(cred.rawId).slice(0, 12);
+                    var flags = 0;
+                    try { if (typeof cred.response.getAuthenticatorData === 'function') flags = new Uint8Array(cred.response.getAuthenticatorData())[32]; } catch (e) { flags = 0; }
+                    $('r-sync').hidden = !(flags & 0x08);   // L-F: BE = synchronisierter Passkey
                     $('r-fp-box').hidden = false;
                     return senden(j.post, { t: 'r', reg: j.id, id: bufToB64u(cred.rawId), cdj: bufToB64u(cred.response.clientDataJSON), att: bufToB64u(cred.response.attestationObject) });
                 })

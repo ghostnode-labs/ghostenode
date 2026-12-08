@@ -209,10 +209,10 @@ root_grep -q "^    try: avs_tick()$" && root_grep -q "subprocess.Popen(\['bash',
 t $(( $? == 0 )) "Agent ruft jede Minute „ghostnode avatare auto“, Befehl „ghostnode avatare“"
 grep -q 'avs_sync full || true    # 9.6' "$RSRC" && grep -q 'then avs_sync full || true; fi   # 9.6: Profilbilder → Mastodon' "$RSRC" && grep -q 'then avs_pel_plugin || true; fi' "$RSRC"
 t $(( $? == 0 )) "„ghostnode update“: Panel und Mastodon gleichen die Profilbilder ab"
-AGENT=$(root_agent_body)
-python3 -I - "$AGENT" "$T" <<'PY'
+root_agent_body > "$T/agent_body.py"   # als Datei: der Agent ist größer als ein einzelnes Argument (128 KiB) sein darf
+python3 -I - "$T/agent_body.py" "$T" <<'PY'
 import sys, types, os
-src, tmp = sys.argv[1], sys.argv[2]
+src, tmp = open(sys.argv[1]).read(), sys.argv[2]
 start = src.index('AVS_EVERY = 55'); end = src.index('def requests():')
 ns = {'os': os, 'time': __import__('time'), 'S': tmp, 'ROOT_SCRIPT': '/x', 'subprocess': types.SimpleNamespace(Popen=lambda *a, **k: calls.append(a[0]), DEVNULL=None)}
 calls = []
