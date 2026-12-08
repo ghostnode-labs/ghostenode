@@ -98,7 +98,8 @@ foreach ($cats as $cn => $tools) {
     foreach ($tools as $tl) if (!str_contains($b3, htmlspecialchars($tl['url'], ENT_QUOTES))) $missing[] = $tl['title'];
 }
 t(!$missing, 'd2nexus.php: alle ' . count($cats) . ' Kategorien (Leiste + Abschnitt) und alle ' . $total . ' Links gerendert' . ($missing ? ' – fehlt: ' . implode(', ', $missing) : ''));
-t(substr_count($b3, 'class="card-wrap sz-s"') === $total, 'd2nexus.php: jede Link-Karte ist eine S-Kachel (' . $total . ')');
+t(preg_match_all('/class="card-wrap sz-(s|m|xl)"/', $b3) === $total, 'd2nexus.php: jede Link-Karte ist eine Kachel im Raster (' . $total . ')');
+t(substr_count($b3, 'class="card-wrap sz-xl"') + substr_count($b3, 'class="card-wrap sz-m"') > 0, 'd2nexus.php: letzte Reihe je Kategorie wird gefüllt (M/XL)');
 preg_match_all('/<a href="https?:\/\/(?!site\.test)[^"]*" class="card"[^>]*>/', $b3, $mm);
 t(count($mm[0]) === $total && !array_filter($mm[0], fn($a) => !str_contains($a, 'target="_blank"') || !str_contains($a, 'rel="noopener noreferrer"')), 'd2nexus.php: Link-Karten mit target="_blank" rel="noopener noreferrer"');
 t(str_contains($b3, 'Testexot') && str_contains($b3, 'Testmeilenstein') && str_contains($b3, 'Testnews') && str_contains($b3, 'Windows-Installer'), 'd2nexus.php: bisherige Funktionen (Xûr, Woche, News, Download) bleiben');

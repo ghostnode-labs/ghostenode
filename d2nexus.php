@@ -176,8 +176,15 @@ if (can('system.manage')) $side['admin'] = ['⚙️', 'Verwaltung', [['admin', '
         <div class="category-title hub-editable"><span><?= e((string)$catName) ?></span><?php hub_category_actions((string)$catName, (int)$cat_index, $catTotal); ?></div>
         <div class="d2-grid nx-masonry">
           <?php if (!$tools && can('links.edit')): ?><div class="hub-empty sz-xl">Noch keine Links – <button type="button" data-hub-open="link" data-category="<?= e((string)$catName) ?>">jetzt hinzufügen</button></div><?php endif; ?>
-          <?php foreach ($tools as $i => $tool): if (!is_array($tool) || empty($tool['url']) || !nsfw_visible($tool, (string)$catName)) continue; ?>
-            <div class="card-wrap sz-s">
+          <?php
+            // 4-Spalten-Raster ohne Lücke rechts: Rest der letzten Reihe füllen (1 → XL, 2 → M+M, 3 → S+S+M)
+            $vis = array_keys(array_filter($tools, fn($t) => is_array($t) && !empty($t['url']) && nsfw_visible($t, (string)$catName)));
+            $rest = count($vis) % 4; $fill = [];
+            if ($rest === 1) $fill = [end($vis) => 'sz-xl'];
+            elseif ($rest === 2) $fill = [$vis[count($vis) - 2] => 'sz-m', $vis[count($vis) - 1] => 'sz-m'];
+            elseif ($rest === 3) $fill = [$vis[count($vis) - 1] => 'sz-m'];
+            foreach ($vis as $i): $tool = $tools[$i]; ?>
+            <div class="card-wrap <?= $fill[$i] ?? 'sz-s' ?>">
               <a href="<?= e($tool['url']) ?>" class="card" target="_blank" rel="noopener noreferrer">
                 <div class="icon-wrapper"><?= e((string)($tool['icon'] ?? '🔗')) ?></div>
                 <div class="info">
