@@ -234,6 +234,16 @@ cur=$(readlink "$D/repo")
 t $(( $? == 0 )) "Zusatzspeicher: vorheriger Stand per rename zum neuen, nur ein Stand auf der Box, Index vollständig"
 [ "$(stat -c %i "$D/repo/VRC-Nexus-9.6.0-android.apk")" = "$ino" ]; t $(( $? == 0 )) "… unveränderte APKs nicht neu geschrieben (kein erneutes Hochladen)"
 grep -q "rsync \"\${r\[@\]}\" --exclude='/entry.jar' --exclude='/index\*'" "$RSRC" && grep -q 'rsync "${r\[@\]}" --delete-after' "$RSRC"; t $(( $? == 0 )) "… erst APKs ohne Index, dann Index + Löschungen"
+# Index-Upload bricht ab (entry.jar) → alter Index (index-v2.json + entry.jar) bleibt zusammen gültig, keine Reste
+sleep 1; i0=$(sha256sum "$D/repo/index-v2.json" "$D/repo/entry.jar" | awk '{print $1}' | tr '\n' ' ')
+( fd_on_rclone() { return 0; }; cp() { [[ "${*: -1}" == */.index-neu/entry.jar ]] && return 1; command cp "$@"; }; fd_update ) >/dev/null 2>&1; rc=$?
+i1=$(sha256sum "$D/repo/index-v2.json" "$D/repo/entry.jar" | awk '{print $1}' | tr '\n' ' ')
+[ "$rc" = 1 ] && [ "$i0" = "$i1" ] && [ -z "$(find "$D/.snap" -name '.index-neu')" ]; t $(( $? == 0 )) "Zusatzspeicher: abgebrochener Index-Upload → alter Index bleibt vollständig, keine Reste ($rc)"
+: > "$LOG"; printf alt > "$D/repo/index-alt.json"
+( fd_on_rclone() { return 0; }; fd_update ) >/dev/null 2>&1; rc=$?
+{ [ "$rc" = 0 ] || [ "$rc" = 3 ]; } && [ "$(sha256sum < "$D/repo/entry.jar")" = "$(sha256sum < "$FD_WORK/repo/entry.jar")" ] && [ ! -e "$D/repo/index-alt.json" ] && ! grep -q "^chown.* $D" "$LOG"
+t $(( $? == 0 )) "Zusatzspeicher: danach neuer Index, alte Index-Datei weg, kein chown auf dem Mount"
+grep -q 'mv -f "$tmpd/entry.jar" "$new/entry.jar"' "$RSRC"; t $(( $? == 0 )) "… entry.jar wird als Letztes umbenannt"
 cur=$(readlink "$D/repo"); : > "$OUT"
 ( sp_move_running() { return 0; }; fd_update ) >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && [ "$(readlink "$D/repo")" = "$cur" ] && grep -q "Zusatzspeicher-Umzug läuft" "$OUT"; t $(( $? == 0 )) "Zusatzspeicher-Umzug läuft → F-Droid-Update übersprungen, nichts verändert"
