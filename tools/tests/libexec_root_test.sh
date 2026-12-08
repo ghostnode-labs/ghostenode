@@ -211,7 +211,7 @@ a19 = "            out['docs'] = d\n    except Exception: pass\n"
 u19 = seg("    try:   # \u2601\ufe0f Nextcloud", "    try:   # 9.7: Mailserver")
 if u19 and s.count(a19) == 1: s = s.replace(a19, a19 + u19)
 a20 = "'ghostnode-mastodon', 'ghostnode-docs', 'postfix', 'rspamd']"
-if s.count(a20) == 1: s = s.replace(a20, "'ghostnode-mastodon', 'ghostnode-docs', 'ghostnode-nextcloud', 'postfix', 'rspamd']")
+if s.count(a20) == 1: s = s.replace(a20, "'ghostnode-mastodon', 'ghostnode-docs', 'postfix', 'rspamd', 'ghostnode-nextcloud']")
 open(p, 'w').write(s)
 PYL
     }
