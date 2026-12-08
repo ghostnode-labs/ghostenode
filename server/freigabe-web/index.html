@@ -28,7 +28,12 @@
       <dt>Zweig</dt><dd id="f-branch"></dd>
       <dt>Gültig bis</dt><dd id="f-exp"></dd>
     </dl>
+    <div id="f-root" class="warnung" role="alert" hidden>
+      <h3>⚠ Geändert wird Code, den der Server als root ausführt oder baut</h3>
+      <ul id="f-root-list"></ul>
+    </div>
     <h3>Neue Commits laut git des Servers (<span id="f-ahead"></span>)</h3>
+    <p id="f-merges" class="leise"></p>
     <ol id="f-commits" class="commits"></ol>
     <p class="leise">Diese Liste stammt aus dem git-Abruf des Servers selbst, nicht von der Webseite. Prüfe, ob das die Änderungen sind, die du installieren willst.</p>
     <button id="f-go" type="button" class="haupt">🔑 Mit Update-Passkey freigeben</button>
@@ -38,9 +43,14 @@
     <p>Dieser Passkey gilt nur für <b id="r-rp"></b> und kann auf der normalen Webseite nie benutzt werden. Gültig bis <span id="r-exp"></span>.</p>
     <button id="r-go" type="button" class="haupt">🔑 Update-Passkey erstellen</button>
     <div id="r-fp-box" hidden>
+      <div id="r-sync" class="warnung" role="alert" hidden>
+        <h3>⚠ Synchronisierter Passkey</h3>
+        <p>Dieser Passkey liegt bei Apple, Google oder Microsoft – US-Anbieter (CLOUD Act). Empfohlen: ein Passkey nur auf dem Gerät oder ein Sicherheitsschlüssel wie YubiKey bzw. Windows Hello. Wenn du ihn trotzdem nimmst, musst du das im Terminal ausdrücklich bestätigen.</p>
+      </div>
       <h3>Fingerabdruck (hier im Browser berechnet)</h3>
       <p id="r-fp" class="fp"></p>
-      <p>Vergleiche ihn Zeichen für Zeichen mit der Anzeige im Terminal. Nur wenn er gleich ist, bestätige dort mit „j“.</p>
+      <p>Schlüssel-ID (Anfang): <code id="r-cred"></code></p>
+      <p>Das Terminal fragt nach den Zeichen an zwei Stellen (z. B. 17–21 und 49–53) – lies sie hier ab und tippe sie dort ein. Die Schlüssel-ID muss mit der im Terminal übereinstimmen.</p>
     </div>
   </section>
   <p id="status" class="status" role="status" hidden></p>

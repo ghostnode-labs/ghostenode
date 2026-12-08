@@ -92,7 +92,7 @@ upk_src() { echo "${GN_UPK_SRC:-$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/
 upk_host() { echo "freigabe.${DOMAIN,,}"; }
 upk_agent() { "${GN_AGENT_BIN:-/usr/local/sbin/ghostnode-agent}" "$@"; }   # Prüfung (CBOR/COSE/WebAuthn) im Python-Teil des Agents
 upk_tty() { [ -t 0 ]; }
-upk_confirm() { local yn; read -r -p "$1 [j/N] " yn; case "$yn" in j|J|ja|y|yes) return 0 ;; *) return 1 ;; esac; }
+upk_ask() { local a; read -r -p "$1 " a; printf '%s' "$a"; }   # Eingabe im Terminal (Tests ersetzen die Funktion)
 upk_dir_ok() {   # Ordner nur root (0700), sonst Grund auf stdout
     local st; [ -e "$UPK_DIR" ] || [ -L "$UPK_DIR" ] || return 0
     [ -L "$UPK_DIR" ] && { echo "$UPK_DIR ist ein Link"; return 1; }
@@ -113,15 +113,17 @@ upk_web_setup() {   # statische Freigabe-Seite (root-eigen) + nginx-Block + Zert
     local src f host; src=$(upk_src); host=$(upk_host)
     [ "$FRONT" = nginx ] || { warn "Freigabe-Seite ($host) gibt es nur mit nginx vorne – Updates gehen weiter über signierte Tags."; return 0; }
     for f in $UPK_FILES; do [ -f "$src/$f" ] || { warn "Freigabe-Seite: $src/$f fehlt – nicht eingerichtet."; return 1; }; done
-    install -d -m 0755 -o root -g root "$UPK_WEB" "$UPK_WEB/a" "$UPK_WEB/r"
+    install -d -m 0755 -o root -g root "$UPK_WEB"; install -d -m 0711 -o root -g root "$UPK_WEB/a" "$UPK_WEB/r"
     for f in $UPK_FILES; do install -m 0644 -o root -g root "$src/$f" "$UPK_WEB/$f"; done
-    chown root:root "$UPK_WEB" "$UPK_WEB/a" "$UPK_WEB/r"; chmod 0755 "$UPK_WEB" "$UPK_WEB/a" "$UPK_WEB/r"
+    chown root:root "$UPK_WEB" "$UPK_WEB/a" "$UPK_WEB/r"; chmod 0755 "$UPK_WEB"; chmod 0711 "$UPK_WEB/a" "$UPK_WEB/r"   # L-D: a/ und r/ nicht auflistbar
     install -d -m 1770 -o root -g "$APP_USER" "$UPK_ANSWERS"
-    nginx_site ghostnode-freigabe "$host" "$UPK_WEB" static
+    ( nginx_site ghostnode-freigabe "$host" "$UPK_WEB" static ) || { warn "Freigabe-Seite: nginx-Block nicht übernommen (nginx -t) – die übrige Konfiguration läuft weiter."; return 0; }   # L-C
     if ! dns_ok "$host"; then warn "$host zeigt (noch) nicht auf diesen Server – DNS-Eintrag (A/AAAA) anlegen, dann ghostnode update. Bis dahin keine Update-Freigabe per Passkey."; return 0; fi
-    local cert=/etc/letsencrypt/live/ghostnode/fullchain.pem
+    local cert=/etc/letsencrypt/live/ghostnode/fullchain.pem stamp=${CONF_DIR:-/etc/ghostnode}/.freigabe-zertifikat
     if [ -s "$cert" ] && ! openssl x509 -in "$cert" -noout -text 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | grep -qxF "$host" && [ -n "${LE_EMAIL:-}" ]; then
-        ( setup_tls ) || warn "Zertifikat für $host nicht geholt – später: ghostnode certs"
+        if [ -z "$(find "$stamp" -mmin -1440 2>/dev/null)" ]; then   # L-C: höchstens einmal am Tag neu anfragen (Let's-Encrypt-Grenzen)
+            touch "$stamp"; ( setup_tls ) || warn "Zertifikat für $host nicht geholt – später: ghostnode certs"
+        else warn "Zertifikat enthält $host noch nicht – nächster Versuch frühestens morgen (oder: ghostnode certs)."; fi
     fi
     ok "Freigabe-Seite: https://$host (nur statische Dateien, strenge CSP)"
 }
@@ -134,7 +136,7 @@ upk_wait() {   # upk_wait ID → 0, sobald die Antwort der Freigabe-Seite abgele
     return 1
 }
 upk_neu() {   # ghostnode freigabe passkey neu – Update-Passkey auf der Freigabe-Seite anlegen, Fingerabdruck am Terminal vergleichen
-    local out id url res fp alg cred rp pem typ tmp why host txt
+    local out id url res fp alg cred rp pem typ tmp why host txt be p1 p2 want got ex
     want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."
     upk_tty || die "Nur im Terminal – der Fingerabdruck muss mit der Anzeige der Freigabe-Seite verglichen werden (kein --yes)."
     [[ ${DOMAIN:-} =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || die "DOMAIN fehlt in $CONF."
@@ -143,12 +145,15 @@ upk_neu() {   # ghostnode freigabe passkey neu – Update-Passkey auf der Freiga
     out=$(upk_agent --upk-reg-neu 2>/dev/null) || die "Registrierung nicht angelegt: $(admdev_get why <<<"$out")"
     id=$(admdev_get id <<<"$out"); url=$(admdev_get url <<<"$out")
     [[ $id =~ ^[0-9a-f]{16}$ ]] && [ "$url" = "https://$host/#r=$id" ] || die "Registrierung nicht angelegt (unerwartete Antwort)."
+    # shellcheck disable=SC2064   # id jetzt einsetzen
+    trap "upk_agent --upk-reg-abbrechen '$id' >/dev/null 2>&1; trap - INT TERM; echo; echo '  Abgebrochen – Registrierung verworfen.'; exit 130" INT TERM   # Strg+C: nichts bleibt liegen
     echo "  1. Öffne auf dem Gerät mit deinem Passkey-Speicher (Handy/PC, Sicherheitsschlüssel):"
     echo "       $url"
     echo "  2. „Update-Passkey erstellen“ – die Seite zeigt danach einen Fingerabdruck."
     echo "  Warte bis zu $(( ${GN_UPK_WAIT:-900} / 60 )) Minuten auf die Antwort … (Abbrechen: Strg+C)"
     upk_wait "$id" || { upk_agent --upk-reg-pruefen "$id" >/dev/null 2>&1 || true; die "Keine Antwort von der Freigabe-Seite – nichts eingetragen (neu: ghostnode freigabe passkey neu)."; }
     res=$(upk_agent --upk-reg-pruefen "$id" 2>/dev/null) || true
+    trap - INT TERM
     [ "$(admdev_get ok <<<"$res")" = True ] || die "Update-Passkey abgelehnt: $(admdev_get why <<<"$res" | tr -d '\000-\037' | head -c 300)"
     fp=$(admdev_get fp <<<"$res"); alg=$(admdev_get alg <<<"$res"); cred=$(admdev_get cred <<<"$res"); rp=$(admdev_get rp <<<"$res"); pem=$(admdev_get pem <<<"$res")
     [[ $fp =~ ^[0-9a-f]{64}$ ]] && [[ $cred =~ ^[A-Za-z0-9_-]{2,1400}$ ]] && [ "$rp" = "$host" ] || die "Antwort des Agents unvollständig – nichts eingetragen."
@@ -162,13 +167,24 @@ upk_neu() {   # ghostnode freigabe passkey neu – Update-Passkey auf der Freiga
     case "$typ" in
         ES256) grep -Eq 'prime256v1|P-256' <<<"$txt" ;;
         EdDSA) grep -q 'ED25519' <<<"$txt" ;;
-        RS256) grep -Eq 'Public-Key: \((2048|3072|4096) bit\)' <<<"$txt" ;;
+        RS256) grep -Eq 'Public-Key: \((2048|3072|4096) bit\)' <<<"$txt" && ex=$(sed -n 's/^Exponent: \([0-9]\{1,20\}\) .*/\1/p' <<<"$txt" | head -n1) && [ -n "$ex" ] && [ "$ex" -ge 3 ] && [ $(( ex % 2 )) = 1 ] ;;   # Exponent ungerade, ≥ 3
     esac || { rm -rf -- "${tmp:?}"; die "Schlüssel-Typ passt nicht zu $typ – nichts eingetragen."; }
     if [ -e "$UPK_DIR/$fp.pem" ]; then rm -rf -- "${tmp:?}"; die "Dieser Update-Passkey ist schon eingetragen."; fi
-    echo "  Fingerabdruck laut Server ($typ, rpId $rp):"
-    echo "       $(fg_show "$fp")"
-    if ! upk_confirm "Zeigt die Freigabe-Seite GENAU diesen Fingerabdruck?"; then rm -rf -- "${tmp:?}"; die "Abgebrochen – nichts eingetragen. Stimmt der Fingerabdruck nicht, war die Antwort unterwegs verändert (Webseite prüfen!)."; fi
-    printf 'alg=%s\ncred=%s\nrp=%s\n' "$alg" "$cred" "$rp" > "${tmp:?}/k.conf"
+    be=$(admdev_get be <<<"$res")
+    echo "  Update-Passkey: $typ, rpId $rp, Schlüssel-ID (Anfang): ${cred:0:12} – muss auf der Freigabe-Seite gleich lauten."
+    if [ "$be" = True ]; then   # L-F: synchronisierter Passkey (BE=1) nur mit ausdrücklicher Bestätigung
+        echo "  ⚠ Synchronisierter Passkey – liegt bei Apple/Google/Microsoft, US-Anbieter (CLOUD Act). Empfohlen: Gerät/Sicherheitsschlüssel wie YubiKey oder Windows Hello."
+        got=$(upk_ask "Trotzdem verwenden? Dann „synchronisiert“ eintippen:")
+        [ "$got" = synchronisiert ] || { rm -rf -- "${tmp:?}"; die "Abgebrochen – synchronisierter Passkey nicht bestätigt, nichts eingetragen."; }
+    fi
+    # L-A: Vergleich mit der Seite durch Abtippen an zufälligen Stellen (der volle Fingerabdruck steht hier erst danach)
+    p1=$(( RANDOM % 27 + 1 )); p2=$(( RANDOM % 27 + 33 ))
+    want="${fp:p1-1:5}${fp:p2-1:5}"
+    got=$(upk_ask "Tippe von der Freigabe-Seite die Zeichen $p1–$((p1 + 4)) und $p2–$((p2 + 4)) des Fingerabdrucks ab (10 Zeichen):")
+    got=${got//[[:space:]]/}; got=${got,,}
+    if [ "$got" != "$want" ]; then rm -rf -- "${tmp:?}"; die "Die Zeichen stimmen nicht mit dem Fingerabdruck überein – nichts eingetragen. Die Antwort war unterwegs verändert oder vertippt (Webseite prüfen, neu: ghostnode freigabe passkey neu)."; fi
+    echo "  ✔ Fingerabdruck stimmt: $(fg_show "$fp")"
+    printf 'alg=%s\ncred=%s\nrp=%s\nbe=%s\n' "$alg" "$cred" "$rp" "$([ "$be" = True ] && echo 1 || echo 0)" > "${tmp:?}/k.conf"
     printf 'Update-Passkey (%s) – eingetragen %s\n' "$typ" "$(date '+%d.%m.%Y %H:%M')" > "${tmp:?}/k.txt"
     install -d -m 0700 -o root -g root "$UPK_DIR"; chmod 0700 "$UPK_DIR"
     install -m 0600 -o root -g root "${tmp:?}/k.pem" "$UPK_DIR/$fp.pem"

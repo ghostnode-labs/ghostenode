@@ -186,8 +186,14 @@ def seg(a, b):   # Text in L von a (einschließlich) bis b (ausschließlich)
 u1 = seg('# >>> gn-update-agent', 'def job_allowed(act, arg, by, otp, appr, rid):\n')
 if u1 and s.count(a5) == 1: s = s.replace(a5, u1 + a5)
 a12 = "        by = re.sub(r'[^\\w .@-]', '?', by)\n"
-u3 = seg("        if act == 'update_commit': upd_offer(", "        special = dns_action(")
+u3 = seg("        if act == 'update_commit': upd_offers[0]", "        special = dns_action(")
 if u3 and s.count(a12) == 1: s = s.replace(a12, a12 + u3)
+a17 = "    gid = grp.getgrnam(APP_GROUP).gr_gid\n"
+u10 = seg("    upd_offers = [0]", "    def _mtime(x):")
+if u10 and s.count(a17) == 1: s = s.replace(a17, a17 + u10)
+a18 = "        try: os.unlink(f)\n        except Exception: pass\n        if not isinstance(r, dict): continue\n"
+u11 = seg("        if isinstance(r, dict) and r.get('action') == 'update_commit' and upd_offers", "        try: os.unlink(f)\n        except Exception: pass\n        if not isinstance(r, dict)")
+if u11 and s.count(a18) == 1: s = s.replace(a18, u11 + a18)
 a13 = "    for f in glob.glob(RES + '/*.json'):\n"
 u4 = seg("    try: upd_answers(gid)", a13)
 if u4 and s.count(a13) == 1: s = s.replace(a13, u4 + a13)

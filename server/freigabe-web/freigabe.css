@@ -33,3 +33,13 @@ button.haupt[disabled] { background: #3a4a5a; color: #c9d4df; cursor: not-allowe
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (prefers-contrast: more) { :root { --muted: #b9c6d4; --line: #7a8ea3; } }
 @media (max-width: 700px) { .frame { grid-template-columns: minmax(0, 1fr); } .werte { grid-template-columns: minmax(0, 1fr); } }
+.warnung { border: 1px solid var(--gold); border-radius: 10px; padding: 12px 16px; margin: 12px 0; background: #1d1a10; }
+.warnung h3 { margin-top: 0; color: var(--gold); }
+.marke { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font-size: .75rem; }
+.betreff { overflow-wrap: anywhere; }
+.gut-t { color: var(--ok); font-size: .875rem; }
+.warn-t { color: var(--gold); font-size: .875rem; }
+.fp { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.fp .gruppe { display: flex; flex-direction: column; align-items: center; }
+.fp small { color: var(--muted); font-size: .75rem; letter-spacing: 0; }
+@media (min-width: 701px) { .fp { grid-template-columns: repeat(8, minmax(0, 1fr)); } }

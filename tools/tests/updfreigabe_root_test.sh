@@ -24,7 +24,7 @@ bash -n "$RSRC"; t $(( $? == 0 )) "bash -n ghostnode-root.sh"
 
 # ---- Einbindung
 rg -q -- '^  freigabe passkey \[liste|neu|entfernen <fingerabdruck>\] | freigabe sperre \[status|an|aus\]$'; t $(( $? == 0 )) "Hilfe: freigabe passkey/sperre"
-rg -q -- "if act == 'update_commit': upd_offer(r, rid, arg, by, gid); continue"; t $(( $? == 0 )) "Agent: update_commit wird nur angeboten (auch über Claude), nie direkt ausgeführt"
+rg -qF -- "if act == 'update_commit': upd_offers[0] += 1; upd_offer(r, rid, arg, by, gid); continue"; t $(( $? == 0 )) "Agent: update_commit wird nur angeboten (auch über Claude), nie direkt ausgeführt"
 ! rg -q -- "approval_check(appr, rid, 'update_commit'\|update_commit.*job_allowed"; t $(( $? == 0 )) "Agent: update_commit nie über Geräte-Freigaben/job_allowed"
 rg -q -- 'GN_GIT_PIN=webseite gn_git_update "$WEB_DIR"' && rg -q -- 'GN_GIT_PIN=installer gn_git_update "$self_repo" --hard' && rg -q -- 'GN_GIT_PIN=${MSTDN_GN_PIN:-} GN_GIT_BRANCH=$MSTDN_GN_BRANCH gn_git_update'
 t $(( $? == 0 )) "Pins nur in Webseite, Installer, Mastodon-Fork"
@@ -133,7 +133,7 @@ cat > "$T/upk_answer.py" <<'PYT'
 import sys, os, json; sys.path.insert(0, os.environ['T']); import ta
 rid, mode = sys.argv[1], sys.argv[2]
 page = json.load(open(os.environ['AG'] + '/web/r/' + rid + '.json'))
-kw = {'es': {}, 'ed': {'key': 'ed'}, 'rsa': {'key': 'rsa'}, 'es2': {'key': 'es2'}, 'origin_main': {'origin': 'https://ghostnode.example'}, 'origin_evil': {'origin': 'https://evil.example'},
+kw = {'es': {}, 'ed': {'key': 'ed'}, 'rsa': {'key': 'rsa'}, 'es2': {'key': 'es2'}, 'es2_be': {'key': 'es2', 'flags': 0x45 | 0x08}, 'bs_ohne_be': {'key': 'es2', 'flags': 0x45 | 0x10}, 'origin_main': {'origin': 'https://ghostnode.example'}, 'origin_evil': {'origin': 'https://evil.example'},
       'rp_main': {'rp': 'ghostnode.example'}, 'nouv': {'flags': 0x41}, 'challenge': {'challenge': ta.b64u(b'x' * 32)}, 'type': {'typ': 'webauthn.get'}, 'credid': {'cred': b'andere-id-12345'}}[mode]
 json.dump(ta.reg_answer(page, **kw), open(os.environ['AG'] + '/ans/r-' + rid + '.json', 'w'))
 PYT
@@ -149,11 +149,21 @@ eval "$(root_block freigabe)"
 declare -F upk_neu upk_del upk_list upk_sperre upk_web_setup >/dev/null; t $(( $? == 0 )) "gn-freigabe: Passkey-Funktionen gefunden"
 ! declare -F upk_add >/dev/null; t $(( $? == 0 )) "alter Weg (Anmelde-Passkey der Webseite eintragen) ist entfernt"
 UPK_DIR=$UPKD; UPK_ANSWERS=$AG/ans; UPK_LOCK=$AG/etc/update-sperre; UPK_WEB=$AG/web; FG_DIR=$T/approvers
-upk_agent() { python3 "$T/upk_agent.py" "$@"; }
+upk_agent() {
+    if [ "$ANS" = rsa_e1 ] && [ "$1" = --upk-reg-pruefen ]; then cat "$T/rsa_e1.json"; return 0; fi   # Agent-Antwort mit RSA-Exponent 1 (Prüfung der Shell)
+    python3 "$T/upk_agent.py" "$@"
+}
 logger() { :; }
-ANS=es; CONFIRM=0
-upk_wait() { [ "$ANS" = none ] && return 1; python3 "$T/upk_answer.py" "$1" "$ANS"; }
-upk_confirm() { echo "FRAGE $*" >> "$OUT"; [ "$CONFIRM" = 1 ]; }
+ANS=es; TYPE_OK=0; SYNC=''
+upk_wait() { [ "$ANS" = none ] && return 1; [ "$ANS" = rsa_e1 ] && return 0; python3 "$T/upk_answer.py" "$1" "$ANS"; }
+fpof() { openssl pkey -in "$T/$1.key" -pubout -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1; }
+upk_ask() {   # L-A: tippt die erfragten Stellen des Fingerabdrucks von der „Seite“ ab (TYPE_OK=0: vertippt/anderer Schlüssel)
+    echo "FRAGE $1" >> "$OUT"
+    case "$1" in *synchronisiert*) printf '%s' "$SYNC"; return 0 ;; esac
+    local a b fp; a=$(sed -n 's/.*Zeichen \([0-9]*\)–[0-9]* und \([0-9]*\)–.*/\1/p' <<<"$1"); b=$(sed -n 's/.*Zeichen \([0-9]*\)–[0-9]* und \([0-9]*\)–.*/\2/p' <<<"$1")
+    fp=$(fpof "${ANS%%_*}"); echo "POS $a $b" >> "$OUT"
+    if [ "$TYPE_OK" = 1 ]; then printf '%s %s' "${fp:a-1:5}" "${fp:b-1:5}" | tr 'a-f' 'A-F'; else printf '%s' "${fp:b-1:5}${fp:a-1:5}"; fi
+}
 upk_tty() { [ "${TTY:-1}" = 1 ]; }
 reset() { : > "$OUT"; }
 run() { ARGS=("$@"); ( cmd_freigabe ) > "$T/stdout" 2>&1 < /dev/null; }
@@ -166,13 +176,18 @@ done
 t "$([ -e "$UPKD" ] && [ -n "$(ls "$UPKD" 2>/dev/null)" ] && echo 0 || echo 1)" "nach Ablehnungen: nichts eingetragen"
 ls "$AG/web/r/"*.json >/dev/null 2>&1; t $(( $? != 0 )) "Registrierung gilt einmal: statische Datei nach der Prüfung weg"
 ANS=none; reset; run passkey neu; has "$OUT" 'DIE Keine Antwort von der Freigabe-Seite' "ohne Antwort → nichts eingetragen"
-ANS=es; CONFIRM=0; reset; run passkey neu
-has "$OUT" 'FRAGE Zeigt die Freigabe-Seite GENAU diesen Fingerabdruck?' "Fingerabdruck wird am Terminal abgefragt"
-has "$OUT" 'DIE Abgebrochen – nichts eingetragen' "Fingerabdruck stimmt nicht (Nein) → nichts eingetragen"
-FPES=$(openssl pkey -in "$T/es.key" -pubout -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1)
-has "$T/stdout" "$(sed 's/.\{4\}/& /g;s/ $//' <<<"$FPES" | cut -c1-39)" "Terminal zeigt den vom Agent nachgerechneten Fingerabdruck (= SHA-256 des SPKI)"
+ANS=es; TYPE_OK=0; reset; run passkey neu
+has "$OUT" 'FRAGE Tippe von der Freigabe-Seite die Zeichen [0-9]*–[0-9]* und [0-9]*–[0-9]* des Fingerabdrucks ab' "L-A: Terminal fragt 10 Zeichen an zufälligen Stellen ab"
+has "$OUT" 'DIE Die Zeichen stimmen nicht' "L-A: falsche Zeichen → nichts eingetragen"
+FPES=$(fpof es)
+! grep -q "$(sed 's/.\{4\}/& /g;s/ $//' <<<"$FPES" | cut -c1-19)" "$T/stdout"; t $(( $? == 0 )) "L-A: Terminal zeigt den Fingerabdruck NICHT vor dem Abtippen"
+CRED_ES=$(printf 'cred-es-0123456789' | base64 -w0 | tr '+/' '-_' | tr -d '=')
+has "$T/stdout" "Schlüssel-ID (Anfang): ${CRED_ES:0:12}" "L-A: Terminal zeigt den Anfang der Schlüssel-ID"
 has "$T/stdout" "https://freigabe.ghostnode.example/#r=" "Terminal zeigt den Link zur Freigabe-Seite"
-CONFIRM=1; reset; run passkey neu; rc=$?
+P=$(sed -n 's/^POS //p' "$OUT"); a=${P% *}; b=${P#* }
+t $(( a >= 1 && a <= 27 && b >= 33 && b <= 59 )) "L-A: Stellen in getrennten Hälften ($P)"
+TYPE_OK=1; reset; run passkey neu; rc=$?
+has "$T/stdout" "✔ Fingerabdruck stimmt: $(sed 's/.\{4\}/& /g;s/ $//' <<<"$FPES" | cut -c1-19)" "L-A: richtige Zeichen (Groß/Leerzeichen egal) → Fingerabdruck danach gezeigt"
 t $(( rc == 0 )) "Registrierung ES256 → eingetragen $(cat "$OUT" | head -c 300)"
 is "$(stat -c '%u %a' "$UPKD")/$(stat -c '%u %a' "$UPKD/$FPES.pem")/$(stat -c '%a' "$UPKD/$FPES.conf")" "0 700/0 600/600" "Ordner root 0700, Dateien root 0600"
 has "$UPKD/$FPES.conf" '^rp=freigabe.ghostnode.example$' "rpId = genau freigabe.<DOMAIN>"
@@ -187,17 +202,54 @@ python3 - > "$T/reg.log" 2>&1 <<'PYT'
 import sys, os, json, time; sys.path.insert(0, os.environ['T']); import ta
 a = ta.agent()
 r = a.upk_reg_new(); page = json.load(open(os.environ['AG'] + '/web/r/' + r['id'] + '.json'))
-print('PAGE', page['rp'], page['art'], len(page['exclude']), oct(os.stat(os.environ['AG'] + '/web/r/' + r['id'] + '.json').st_mode & 0o777), oct(os.stat(a.UPD_REG + '/' + r['id'] + '.json').st_mode & 0o777))
+print('PAGE', page['rp'], page['art'], len(page['exclude']), oct(os.stat(os.environ['AG'] + '/web/r/' + r['id'] + '.json').st_mode & 0o777), oct(os.stat(a.UPD_REG + '/' + r['id'] + '.json').st_mode & 0o777), oct(os.stat(os.environ['AG'] + '/web/r').st_mode & 0o777))
 json.dump(ta.reg_answer(page, key='es2'), open(a.UPD_ANSWERS + '/r-' + r['id'] + '.json', 'w'))
 x1 = a.upk_reg_check(r['id']); json.dump(ta.reg_answer(page, key='es2'), open(a.UPD_ANSWERS + '/r-' + r['id'] + '.json', 'w')); x2 = a.upk_reg_check(r['id'])
 print('REUSE', x1['ok'], x2['ok'], x2.get('why', '')[:70])
 r = a.upk_reg_new(now=time.time() - 2000); page = json.load(open(os.environ['AG'] + '/web/r/' + r['id'] + '.json'))
 json.dump(ta.reg_answer(page, key='es2'), open(a.UPD_ANSWERS + '/r-' + r['id'] + '.json', 'w'))
 x3 = a.upk_reg_check(r['id']); print('EXPIRED', x3['ok'], 'abgelaufen' in x3.get('why', ''))
+r = a.upk_reg_new(now=time.time() - 2000); r2 = a.upk_reg_new(); a.upk_cli(['--upk-reg-abbrechen', r2['id']])
+os.makedirs(a.UPD_WEB + '/a', exist_ok=True); open(a.UPD_WEB + '/a/' + 'f' * 16 + '.json', 'w').write('{}')
+a.upd_sweep()
+print('SWEEP', os.path.exists(a.UPD_REG + '/' + r['id'] + '.json'), os.path.exists(a.UPD_WEB + '/r/' + r['id'] + '.json'), os.path.exists(a.UPD_WEB + '/r/' + r2['id'] + '.json'), os.path.exists(a.UPD_WEB + '/a/' + 'f' * 16 + '.json'))
+for name, v in (('bool', {True: 1}), ('dup', None)):
+    try: a.upd_cbor(ta.cb(v) if v else b'\xa2\x01\x01\x01\x02'); print('CBOR', name, 'angenommen')
+    except ValueError: print('CBOR', name, 'abgelehnt')
+k = ta.cose('rsa'); k[-2] = b'\x01'
+try: a.upd_cose_der(k); print('RSAE1 angenommen')
+except ValueError as e: print('RSAE1 abgelehnt', e)
+k[-2] = b'\x01\x00\x00'
+try: a.upd_cose_der(k); print('RSAEVEN angenommen')
+except ValueError: print('RSAEVEN abgelehnt')
 PYT
-grep -q '^PAGE freigabe.ghostnode.example registrierung 3 0o644 0o600$' "$T/reg.log"; t $(( $? == 0 )) "Registrierung: statische Datei 0644 (root), Nonce bei root 0600, vorhandene Passkeys ausgeschlossen $(head -c 400 "$T/reg.log")"
+grep -q '^SWEEP False False False False$' "$T/reg.log"; t $(( $? == 0 )) "Agent räumt abgelaufene Registrierungen und verwaiste Dateien der Seite weg; Abbruch verwirft sofort $(grep SWEEP "$T/reg.log") $(tail -4 "$T/reg.log")"
+grep -q '^CBOR bool abgelehnt$' "$T/reg.log" && grep -q '^CBOR dup abgelehnt$' "$T/reg.log"; t $(( $? == 0 )) "CBOR: Schlüssel true/false und doppelte Schlüssel abgelehnt"
+grep -q '^RSAE1 abgelehnt' "$T/reg.log" && grep -q '^RSAEVEN abgelehnt' "$T/reg.log"; t $(( $? == 0 )) "RSA-Exponent 1 bzw. gerade → im Agent abgelehnt" 
+grep -q '^PAGE freigabe.ghostnode.example registrierung 3 0o644 0o600 0o711$' "$T/reg.log"; t $(( $? == 0 )) "Registrierung: statische Datei 0644 (root), Nonce bei root 0600, vorhandene Passkeys ausgeschlossen $(head -c 400 "$T/reg.log")"
 grep -q "^REUSE True False Registrierung unbekannt oder schon benutzt" "$T/reg.log"; t $(( $? == 0 )) "Registrierung (Nonce) nur einmal benutzbar $(grep REUSE "$T/reg.log")"
 grep -q '^EXPIRED False True$' "$T/reg.log"; t $(( $? == 0 )) "Registrierung nach 15 Minuten abgelaufen"
+# L-F: synchronisierter Passkey (BE) nur mit ausdrücklicher Bestätigung; BS ohne BE → abgelehnt
+ANS=es2_be; SYNC=''; reset; run passkey neu
+has "$T/stdout" 'Synchronisierter Passkey – liegt bei Apple/Google/Microsoft, US-Anbieter (CLOUD Act)' "L-F: Warnung im Terminal"
+has "$OUT" 'DIE Abgebrochen – synchronisierter Passkey nicht bestätigt' "L-F: ohne „synchronisiert“ → nichts eingetragen"
+ANS=bs_ohne_be; reset; run passkey neu; has "$OUT" 'DIE Update-Passkey abgelehnt: Flags widersprechen sich' "BS ohne BE → abgelehnt"
+FPES2=$(fpof es2)
+ANS=es2_be; SYNC=synchronisiert; reset; run passkey neu
+t "$([ -e "$UPKD/$FPES2.pem" ] && grep -qx 'be=1' "$UPKD/$FPES2.conf" && echo 1 || echo 0)" "L-F: mit „synchronisiert“ eingetragen, be=1 vermerkt $(grep -o 'DIE.*' "$OUT")"
+rm -f "$UPKD/$FPES2."*
+grep -q "r-sync" "$HERE/../../server/freigabe-web/index.html" && grep -q 'flags & 0x08' "$HERE/../../server/freigabe-web/freigabe.js"; t $(( $? == 0 )) "L-F: Warnung auch auf der Seite (BE aus authenticatorData)"
+# RSA-Exponent 1: die Shell prüft selbst (zusätzlich zum Agent)
+python3 - <<'PYT'
+import sys, os, json, hashlib; sys.path.insert(0, os.environ['T']); import ta
+a = ta.agent(); n = ta.cose('rsa')[-1]
+rsa = a.upd_der(0x30, a.upd_der_uint(n) + a.upd_der_uint(b'\x01'))
+der = a.upd_der(0x30, a.upd_der(0x30, a.UPD_OID_RSA + b'\x05\x00') + a.upd_der(0x03, b'\0' + rsa))
+json.dump({'ok': True, 'fp': hashlib.sha256(der).hexdigest(), 'alg': -257, 'typ': 'RS256', 'cred': 'Y3JlZC1lMQ', 'pem': a.upd_pem(der), 'rp': 'freigabe.ghostnode.example', 'be': False}, open(os.environ['T'] + '/rsa_e1.json', 'w'))
+PYT
+ANS=rsa_e1; reset; run passkey neu; has "$OUT" 'DIE Schlüssel-Typ passt nicht zu RS256' "RSA mit Exponent 1 → in der Shell abgelehnt"
+ANS=es
+rg -q -- "trap \"upk_agent --upk-reg-abbrechen '\$id'"; t $(( $? == 0 )) "Strg+C in „passkey neu“ verwirft die Registrierung (trap)"
 # Sperre
 reset; run sperre an; t "$([ -e "$AG/etc/update-sperre" ] && echo 1 || echo 0)" "sperre an → Sperrdatei"
 reset; run sperre status; has "$OUT" 'WARN Update-Sperre ist an' "sperre status meldet die Sperre"
@@ -302,11 +354,56 @@ print('TICK', t1, os.path.exists(a.UPD_LOCK), a.upd_info()['sperre']); os.unlink
 a.sh = real_sh
 a.upd_tick(now=time.time()); i = a.upd_info(); w = i['teile'].get('webseite', {})
 print('INFO', i['passkeys']['state'], i['passkeys']['count'], i['host'], i['seite'], w.get('branch'), w.get('ahead'), [c['subject'] for c in w.get('commits', [])], 'cred' in json.dumps(i['passkeys']))
+# 11) M-A: vollständige Liste (versteckter Merge), Steuer-/Bidi-Zeichen, Autor/Committer, „signiert“, Warnung bei server/, Grenzen
+import subprocess
+up = os.environ['T'] + '/up'
+def g(*x): return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-C', up] + list(x), capture_output=True, text=True)
+g('checkout', '-q', 'main')
+g('-c', 'gpg.format=ssh', '-c', 'user.signingkey=' + os.environ['T'] + '/sshkey', 'commit', '-q', '--allow-empty', '-S', '-m', 'signiert vom PC')
+os.makedirs(up + '/server', exist_ok=True); open(up + '/server/neu.sh', 'w').write('echo root\n'); g('add', 'server/neu.sh'); g('commit', '-q', '-m', 'root-code')
+g('commit', '-q', '--allow-empty', '-m', 'bidi \u202e exe.txt \u200b \u2066x\u2069 \ufeff')
+g('commit', '-q', '--allow-empty', '-m', 'mit \x1f Trenner \x07 Glocke')
+g('checkout', '-q', '-b', 'neben', 'main~3'); g('commit', '-q', '--allow-empty', '-m', 'versteckt im Merge'); g('checkout', '-q', 'main'); g('merge', '-q', '--no-ff', '-m', 'Merge neben', 'neben')
+top = g('rev-parse', 'main').stdout.strip()
+a.UPD_SIGNERS = AG + '/etc/update-signers'
+open(a.UPD_SIGNERS, 'w').write('test@example.invalid namespaces="git" ' + open(os.environ['T'] + '/sshkey.pub').read())
+r = offer(H('f')[:15] + '2', 'webseite ' + top, rid=H('f')[:15] + '3'); pg = page(H('f')[:15] + '3')
+subj = {c['subject']: c for c in pg['commits']}
+print('LIST', pg['ahead'], len(pg['commits']), 'versteckt im Merge' in subj, pg['merges'], subj.get('Merge neben', {}).get('merge'), subj.get('versteckt im Merge', {}).get('merge'))
+print('CLEAN', json.dumps(sorted(c['subject'] for c in pg['commits'] if c['bereinigt']), ensure_ascii=True), any(ord(ch) < 32 or 0x202a <= ord(ch) <= 0x202e or 0x2066 <= ord(ch) <= 0x2069 or ord(ch) in (0x200b, 0xfeff) for c in pg['commits'] for ch in c['subject']))
+print('SIGN', subj.get('signiert vom PC', {}).get('signiert'), subj.get('root-code', {}).get('signiert'), subj.get('root-code', {}).get('author'), subj.get('root-code', {}).get('committer'))
+print('ROOT', pg['root_paths'], pg['root_more'])
+upd_cleanup = a.upd_cleanup; upd_cleanup(H('f')[:15] + '3')
+# unlesbarer Datensatz → Angebot abgelehnt (nie still übersprungen)
+real_git = a.upd_git
+def bad_git(d, *x, t=30):
+    rc, o = real_git(d, *x, t=t)
+    if x[:2] == ('show', '-s') and x[-1] == top: return 0, o.replace('\n', ' ', 2)
+    return rc, o
+a.upd_git = bad_git; r = offer(H('f')[:15] + '4', 'webseite ' + top, rid=H('f')[:15] + '5'); a.upd_git = real_git
+print('BAD', r['state'], 'nicht lesbar' in r['out'], os.path.exists(a.UPD_WEB + '/a/' + H('f')[:15] + '5.json'))
+# mehr als 200 neue Commits → abgelehnt; Karte zeigt trotzdem Anzahl (nicht strikt)
+for i in range(200): g('commit', '-q', '--allow-empty', '-m', 'viele %d' % i)
+top2 = g('rev-parse', 'main').stdout.strip()
+r = offer(H('f')[:15] + '6', 'webseite ' + top2, rid=H('f')[:15] + '7')
+os.utime(a.UPD_MARK, (0, 0)); a.sh = real_sh; a.upd_tick(now=time.time()); i2 = a.upd_info()['teile']['webseite']; a.sh = fake_sh
+print('MANY', r['state'], 'Zu viele neue Commits' in r['out'], i2['ahead'] > 200, len(i2['commits']), i2['error'] == '')
+# L-E: höchstens 2 Angebote je Lauf, der Rest wartet
+seen = []; real_offer = a.upd_offer
+a.upd_offer = lambda r, job, arg, by, gid, **k: seen.append(job)
+for k in '123':
+    f = a.REQ + '/' + k * 16 + '.json'; json.dump({'id': k * 16, 'action': 'update_commit', 'arg': 'webseite ' + top, 'by': 'besitzerin', 'ts': int(time.time())}, open(f, 'w'))
+    os.utime(f, (time.time() + int(k), time.time() + int(k)))
+a.requests(); first = list(seen); left = len(glob.glob(a.REQ + '/*.json')); a.requests()
+a.upd_offer = real_offer
+print('CAP', len(first), left, len(seen))
+print('DIRS', oct(os.stat(a.UPD_WEB + '/a').st_mode & 0o777), oct(os.stat(a.UPD_PENDING).st_mode & 0o777))
 blob = ''.join(open(f).read() for f in glob.glob(a.RES + '/*.json')) + open(a.LOG).read()
 print('LEAK', '"cdj"' in blob or '"sig"' in blob)
 print('TMP', len(glob.glob('/tmp/gn-upd-*')))
 PYT
 export FPES
+ssh-keygen -q -t ed25519 -N '' -C test -f "$T/sshkey" >/dev/null 2>&1
 python3 "$T/agent_upd.py" > "$T/agent_upd.log" 2>&1
 L=$T/agent_upd.log
 grep -q "^OFFER läuft https://freigabe.ghostnode.example/#a=aaaaaaaaaaaaaaaa freigabe.ghostnode.example main 40 \['drei <b>fett</b>', 'zwei'\] https://ghostnode.example/freigabe-ablage.php 3 0o644 0o600 0o700$" "$L"
@@ -339,6 +436,14 @@ grep -q '^TICK True True True$' "$L"; t $(( $? == 0 )) "Agent setzt bei Not-Aus 
 grep -q "^INFO an 3 freigabe.ghostnode.example True main 2 \['drei <b>fett</b>', 'zwei'\] False$" "$L"; t $(( $? == 0 )) "Stand für die Karte: fester Zweig main (nicht HEAD=dev), keine Schlüssel-IDs $(grep '^INFO' "$L")"
 grep -q '^LEAK False$' "$L"; t $(( $? == 0 )) "Bestätigungen nie in results/ oder im Agent-Protokoll"
 grep -q '^TMP 0$' "$L"; t $(( $? == 0 )) "temporäre Signaturdateien aufgeräumt"
+grep -q '^LIST [0-9]* [0-9]* True 1 True False$' "$L"; t $(( $? == 0 )) "M-A: alle Commits (nicht nur erste Eltern) – im Merge versteckter Commit sichtbar, Merge markiert $(grep '^LIST' "$L")"
+grep -q '^CLEAN \["bidi  exe.txt  x ", "mit  Trenner  Glocke"\] False$' "$L"; t $(( $? == 0 )) "M-A: \\x1f-/Steuer- und Bidi-/Nullbreiten-Zeichen entfernt und markiert $(grep '^CLEAN' "$L")"
+grep -q '^SIGN True False t <test@example.invalid> t <test@example.invalid>$' "$L"; t $(( $? == 0 )) "M-A: je Commit Autor/Committer und „signiert (update-signers): ja/nein“ $(grep '^SIGN' "$L")"
+grep -q "^ROOT \['server/neu.sh'\] 0$" "$L"; t $(( $? == 0 )) "M-A: Warnung bei Änderungen unter server/ (Liste) $(grep '^ROOT' "$L")"
+grep -q '^BAD abgelehnt True False$' "$L"; t $(( $? == 0 )) "M-A: unlesbarer Datensatz → Angebot abgelehnt (nie übersprungen)"
+grep -q '^MANY abgelehnt True True 20 True$' "$L"; t $(( $? == 0 )) "M-A: mehr als 200 Commits → kein Angebot; Karte zeigt die Anzahl $(grep '^MANY' "$L")"
+grep -q '^CAP 2 1 3$' "$L"; t $(( $? == 0 )) "L-E: höchstens 2 Angebote je Lauf, der dritte wartet auf den nächsten $(grep '^CAP' "$L")"
+grep -q "^DIRS 0o711 0o700$" "$L"; t $(( $? == 0 )) "L-D: a/ 0711 (nicht auflistbar), offene Angebote 0700 $(grep '^DIRS' "$L")"
 grep -q 'Traceback' "$L"; t $(( $? != 0 )) "Agent-Test ohne Python-Fehler $(grep -A5 Traceback "$L" | head -10)"
 
 # ---- gn_git_update mit Einmal-Pin (Block gn-sec94)

@@ -194,7 +194,7 @@ UPD_WEB = '/var/www/ghostnode-freigabe'                      # statische Freigab
 UPD_ANSWERS = S + '/upd-antworten'                           # Ablage der Webseite (freigabe-ablage.php) – Inhalt ist nie vertrauenswürdig
 UPD_PENDING = S + '/upd-offen'; UPD_REG = S + '/upd-registrierung'   # nur root (0700)
 UPD_PIN_DIR = S + '/update-pins'; UPD_INFO = S + '/update-info.json'; UPD_MARK = S + '/.update-info-tick'
-UPD_TTL = 600; UPD_REG_TTL = 900; UPD_PIN_TTL = 3600; UPD_EVERY = 600
+UPD_OFFERS_PER_RUN = 2; UPD_TTL = 600; UPD_REG_TTL = 900; UPD_PIN_TTL = 3600; UPD_EVERY = 600
 UPD_BRANCH = {'webseite': 'main', 'installer': 'main', 'mastodon': 'ghostnode'}   # M1: feste Zweige, nie der HEAD des Remotes
 UPD_MSTDN_SRC = '/opt/ghostnode/mastodon-src'
 UPD_LABEL = {'webseite': 'Webseite (mit Installer)', 'mastodon': 'Mastodon (GhostNode-Fork)'}
@@ -233,7 +233,9 @@ def upd_rdir(p, mode=0o700):
     try: st = os.lstat(p)
     except FileNotFoundError:
         os.mkdir(p, mode); st = os.lstat(p)
-    return stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not st.st_mode & (0o077 if mode == 0o700 else 0o022)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0: return False
+    if stat.S_IMODE(st.st_mode) != mode: os.chmod(p, mode)   # L-D: a/ und r/ 0711 (nicht auflistbar), Rest 0700
+    return True
 def upd_rjson(p, maxlen=65536):
     # kleine JSON-Datei ohne Links lesen → dict oder None
     try:
@@ -345,10 +347,58 @@ def upd_git(d, *a, t=30):
     return sh(['git', '-c', 'safe.directory=' + d, '-C', d] + list(a), t)
 def upd_dir(teil):
     return conf().get('WEB_DIR', '/var/www/ghostnode') if teil == 'webseite' else UPD_MSTDN_SRC
-def upd_repo_info(d, br, fetch=True, upto=None):
-    # Stand eines Checkouts: installierter Commit, neuester auf dem Zweig (oder bis „upto“), bis zu 20 neue Commits (erste Eltern) – nur lesen + git fetch
+UPD_MAX_COMMITS = 200   # M-A: mehr neue Commits → kein Angebot (in kleineren Schritten oder signiertes Tag vom PC)
+UPD_ROOT_PATHS = {'webseite': ('server/',), 'mastodon': ('Dockerfile', 'streaming/Dockerfile', '.dockerignore', 'docker-compose')}   # als root ausgeführt/gebaut
+UPD_SIGNERS = '/etc/ghostnode/update-signers'; UPD_GPG_KEYS = '/etc/ghostnode/update-keys.asc'; UPD_GNUPG = '/etc/ghostnode/gnupg'
+def upd_clean(t):
+    # Steuer- und Formatzeichen entfernen (\x00–\x1f, \x7f, Bidi U+202A–202E/U+2066–2069, U+200B–200F, U+FEFF …) → (Text, verändert?)
+    import unicodedata
+    c = ''.join(ch for ch in t if unicodedata.category(ch) not in ('Cc', 'Cf', 'Co', 'Cs', 'Zl', 'Zp'))
+    return c, c != t
+def upd_signed(d, c):
+    # gleiche Regel wie git_signed_target (Block gn-sec94): Commit oder ein Tag darauf mit Schlüssel aus update-signers/update-keys.asc
+    if not any(os.path.isfile(f) and os.path.getsize(f) > 0 for f in (UPD_SIGNERS, UPD_GPG_KEYS)): return False
+    g = ['git', '-c', 'safe.directory=' + d, '-c', 'gpg.ssh.allowedSignersFile=' + UPD_SIGNERS, '-C', d]
+    env = dict(os.environ, GNUPGHOME=UPD_GNUPG)
+    run = lambda *a: subprocess.run(g + list(a), env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+    try:
+        if run('verify-commit', c).returncode == 0: return True
+        for t in run('tag', '--points-at', c).stdout.decode('utf-8', 'replace').split():
+            if re.fullmatch(r'[A-Za-z0-9._/-]{1,100}', t) and run('verify-tag', t).returncode == 0: return True
+    except Exception: pass
+    return False
+def upd_commits(d, teil, base, top, detail=UPD_MAX_COMMITS, strict=True):
+    # M-A: ALLE Commits base..top (nicht nur erste Eltern) → (True, info) | (False, Grund). Je Commit: Autor, Committer, Merge, signiert, bereinigter Betreff.
+    # Ein unlesbarer Datensatz lehnt das Angebot ab (nie still überspringen); mehr als UPD_MAX_COMMITS → abgelehnt (strict).
+    rc, n = upd_git(d, 'rev-list', '--count', '%s..%s' % (base, top))
+    if rc or not n.strip().isdigit(): return False, 'Commit-Liste nicht lesbar.'
+    total = int(n.strip())
+    if strict and total > UPD_MAX_COMMITS: return False, 'Zu viele neue Commits (%d, höchstens %d) – bitte in kleineren Schritten freigeben oder ein signiertes Tag vom PC setzen.' % (total, UPD_MAX_COMMITS)
+    rc, o = upd_git(d, 'rev-list', '--max-count=%d' % max(1, detail), '%s..%s' % (base, top))
+    shas = o.split()
+    if rc or len(shas) != min(total, max(1, detail)) or not all(re.fullmatch(r'[0-9a-f]{40}', x) for x in shas): return False, 'Commit-Liste nicht lesbar.'
+    out = {'commits': [], 'ahead': total, 'merges': 0, 'root_paths': [], 'root_more': 0}
+    for c in shas:
+        rc, o = upd_git(d, 'show', '-s', '--format=%H%n%P%n%an%n%ae%n%cn%n%ce%n%cI%n%s', c)
+        f = o.split('\n')
+        if rc or len(f) != 9 or f[8] != '' or f[0] != c or not re.fullmatch(r'(?:[0-9a-f]{40}(?: [0-9a-f]{40})*)?', f[1]) or not re.fullmatch(r'[0-9T:+-]{19,25}', f[6]):
+            return False, 'Commit %s ist nicht lesbar – Angebot abgelehnt.' % c[:12]
+        fixed = False; vals = []
+        for v in (f[2], f[3], f[4], f[5], f[7]):
+            cv, ch = upd_clean(v); vals.append(cv[:160]); fixed = fixed or ch
+        merge = len(f[1].split()) > 1
+        out['merges'] += merge
+        out['commits'].append({'sha': c, 'date': f[6], 'subject': vals[4], 'author': '%s <%s>' % (vals[0], vals[1]), 'committer': '%s <%s>' % (vals[2], vals[3]),
+                               'merge': merge, 'signiert': upd_signed(d, c), 'bereinigt': fixed})
+    rc, o = upd_git(d, 'diff', '--name-only', '-z', base, top)
+    if rc: return False, 'Geänderte Dateien nicht lesbar.'
+    hits = [p for p in o.split('\0') if p and any(p == r or p.startswith(r) for r in UPD_ROOT_PATHS.get(teil, ()))]
+    out['root_paths'] = [upd_clean(p)[0][:200] for p in hits[:30]]; out['root_more'] = max(0, len(hits) - 30)
+    return True, out
+def upd_repo_info(d, br, fetch=True, upto=None, teil='webseite', strict=False, detail=20):
+    # Stand eines Checkouts: installierter Commit, neuester auf dem Zweig (oder bis „upto“), neue Commits (alle, nicht nur erste Eltern) – nur lesen + git fetch
     if not os.path.isdir(d + '/.git'): return None
-    out = {'branch': br, 'installed': '', 'remote': '', 'commits': [], 'ahead': 0, 'error': ''}
+    out = {'branch': br, 'installed': '', 'remote': '', 'commits': [], 'ahead': 0, 'merges': 0, 'root_paths': [], 'root_more': 0, 'error': ''}
     if fetch:
         rc, o = upd_git(d, 'fetch', '-q', 'origin', '+refs/heads/%s:refs/remotes/origin/%s' % (br, br), t=90)
         if rc: out['error'] = 'git fetch fehlgeschlagen'
@@ -361,25 +411,23 @@ def upd_repo_info(d, br, fetch=True, upto=None):
     if out['installed'] and top and out['installed'] != top:
         if upd_git(d, 'merge-base', '--is-ancestor', out['installed'], top)[0] != 0: out['error'] = 'kein Nachfolger des installierten Stands'
         else:
-            rc, o = upd_git(d, 'log', '--first-parent', '--max-count=20', '--format=%H%x1f%cI%x1f%s', '%s..%s' % (out['installed'], top))
-            rc3, n = upd_git(d, 'rev-list', '--first-parent', '--count', '%s..%s' % (out['installed'], top))
-            if rc == 0:
-                for l in o.splitlines():
-                    s = l.split('\x1f')
-                    if len(s) == 3 and re.fullmatch(r'[0-9a-f]{40}', s[0]): out['commits'].append({'sha': s[0], 'date': s[1][:25], 'subject': s[2][:160]})
-            out['ahead'] = int(n.strip()) if rc3 == 0 and n.strip().isdigit() else len(out['commits'])
+            ok, ci = upd_commits(d, teil, out['installed'], top, detail, strict)
+            if ok: out.update(ci)
+            else: out['error'] = ci
     return out
 def upd_target(teil, sha, fetch=True):
     # → (True, info) | (False, Grund): Commit existiert nach dem Abruf, liegt auf dem festen Zweig und ist ein echter Nachfolger des installierten Stands
     d, br = upd_dir(teil), UPD_BRANCH[teil]
-    info = upd_repo_info(d, br, fetch)
+    info = upd_repo_info(d, br, fetch, teil=teil)
     if info is None: return False, 'Kein git-Checkout für %s (%s).' % (teil, d)
     if info['error'] == 'git fetch fehlgeschlagen': return False, 'git fetch fehlgeschlagen (Zweig %s).' % br
     if upd_git(d, 'cat-file', '-e', sha + '^{commit}')[0] != 0: return False, 'Commit %s gibt es nach dem Abruf nicht.' % sha[:12]
     if not info['remote'] or upd_git(d, 'merge-base', '--is-ancestor', sha, info['remote'])[0] != 0: return False, 'Commit %s liegt nicht auf dem Zweig %s.' % (sha[:12], br)
     if not info['installed'] or sha == info['installed'] or upd_git(d, 'merge-base', '--is-ancestor', info['installed'], sha)[0] != 0:
         return False, 'Commit %s ist kein Nachfolger des installierten Stands (nie zurück, nie seitwärts).' % sha[:12]
-    return True, upd_repo_info(d, br, False, sha)
+    info = upd_repo_info(d, br, False, sha, teil, True, UPD_MAX_COMMITS)
+    if info['error']: return False, info['error']
+    return True, info
 # ---- Angebot auf der Freigabe-Seite
 def upd_result(job, d, gid):
     res = RES + '/' + job + '.json'
@@ -416,11 +464,11 @@ def upd_offer(r, job, arg, by, gid, now=None, fetch=True):
     host = upd_host(dom)
     pend = {'rid': arid, 'job': job, 'teil': p[0], 'sha': p[1], 'installed': info['installed'], 'exp': exp, 'challenge': b64u(ch), 'by': by, 'via': 'claude' if r.get('via') == 'claude' else ''}
     page = {'v': 1, 'art': 'freigabe', 'rid': arid, 'teil': p[0], 'label': UPD_LABEL[p[0]], 'sha': p[1], 'installed': info['installed'], 'branch': info['branch'],
-            'commits': info['commits'], 'ahead': info['ahead'], 'exp': exp, 'challenge': b64u(ch), 'rp': host,
+            'commits': info['commits'], 'ahead': info['ahead'], 'merges': info['merges'], 'root_paths': info['root_paths'], 'root_more': info['root_more'], 'exp': exp, 'challenge': b64u(ch), 'rp': host,
             'creds': [b64u(v['cred']) for v in keys.values()], 'post': 'https://%s/freigabe-ablage.php' % dom}
     try:
         upd_wfile(UPD_PENDING + '/' + arid + '.json', json.dumps(pend))
-        if not upd_rdir(UPD_WEB + '/a', 0o755): raise OSError('Ordner a/ der Freigabe-Seite ist nicht sicher')
+        if not upd_rdir(UPD_WEB + '/a', 0o711): raise OSError('Ordner a/ der Freigabe-Seite ist nicht sicher')
         upd_wfile(UPD_WEB + '/a/' + arid + '.json', json.dumps(page, ensure_ascii=False), 0o644)
     except OSError as e: return upd_reject(job, arid, arg, by, 'Angebot nicht ablegbar: %s' % e, gid, 'Fehler')
     url = 'https://%s/#a=%s' % (host, arid)
@@ -556,7 +604,7 @@ def upd_cbor(d, off=0, depth=0):
         out = {}
         for _ in range(n):
             k, off = upd_cbor(d, off, depth + 1)
-            if not isinstance(k, (int, str)) or k in out: raise ValueError('CBOR')
+            if type(k) is not int and type(k) is not str or k in out: raise ValueError('CBOR')   # nie bool (Unterklasse von int)
             out[k], off = upd_cbor(d, off, depth + 1)
         return out, off
     if mt == 7 and ai in (20, 21, 22): return {20: False, 21: True, 22: None}[ai], off
@@ -582,6 +630,8 @@ def upd_cose_der(k):
     if alg == -257:
         n, e = k.get(-1), k.get(-2)
         if kty != 3 or not isinstance(n, bytes) or not isinstance(e, bytes) or not (256 <= len(n.lstrip(b'\0')) <= 512) or not (1 <= len(e.lstrip(b'\0')) <= 8): raise ValueError('RSA-Schlüssel ungültig')
+        ev = int.from_bytes(e, 'big')
+        if ev < 3 or not ev % 2: raise ValueError('RSA-Exponent ungültig (ungerade, mindestens 3)')
         rsa = upd_der(0x30, upd_der_uint(n) + upd_der_uint(e))
         return alg, upd_der(0x30, upd_der(0x30, UPD_OID_RSA + b'\x05\x00') + upd_der(0x03, b'\0' + rsa))
     raise ValueError('Algorithmus nicht unterstützt (nur ES256, EdDSA, RS256)')
@@ -594,7 +644,7 @@ def upk_reg_new(now=None, domain=None):
     domain = upd_domain() if domain is None else domain
     if not domain: raise OSError('DOMAIN fehlt in /etc/ghostnode/setup.conf')
     if not os.path.isfile(UPD_WEB + '/index.html'): raise OSError('Freigabe-Seite %s fehlt – zuerst: ghostnode update (DNS für %s nötig)' % (UPD_WEB, upd_host(domain)))
-    if not upd_rdir(UPD_REG) or not upd_rdir(UPD_WEB + '/r', 0o755): raise OSError('Ordner nicht sicher')
+    if not upd_rdir(UPD_REG) or not upd_rdir(UPD_WEB + '/r', 0o711): raise OSError('Ordner nicht sicher')
     rid = os.urandom(8).hex(); nonce = os.urandom(32); exp = now + UPD_REG_TTL; host = upd_host(domain)
     st, keys = upd_passkeys()
     upd_wfile(UPD_REG + '/' + rid + '.json', json.dumps({'id': rid, 'challenge': b64u(nonce), 'exp': exp, 'rp': host}))
@@ -640,7 +690,9 @@ def upk_reg_check(rid, now=None, domain=None):
         if end2 != len(ad) and not fl & 0x80: raise ValueError('überzählige Daten')
         alg, der = upd_cose_der(cose)
     except (ValueError, struct.error, UnicodeDecodeError) as e: return {'ok': False, 'why': 'Antwort nicht lesbar (%s).' % e}
-    return {'ok': True, 'fp': hashlib.sha256(der).hexdigest(), 'alg': alg, 'typ': UPD_ALGS[alg], 'cred': b64u(cred), 'pem': upd_pem(der), 'count': cnt, 'rp': host}
+    be, bs = bool(fl & 0x08), bool(fl & 0x10)   # L-F: BE = synchronisierbar (Passkey liegt bei einem Cloud-Anbieter), BS = gerade gesichert
+    if bs and not be: return {'ok': False, 'why': 'Flags widersprechen sich (BS ohne BE).'}
+    return {'ok': True, 'fp': hashlib.sha256(der).hexdigest(), 'alg': alg, 'typ': UPD_ALGS[alg], 'cred': b64u(cred), 'pem': upd_pem(der), 'count': cnt, 'rp': host, 'be': be, 'bs': bs}
 # ---- Stand für die Zentrale
 def upd_tick(now=None, fetch=True):
     # alle UPD_EVERY Sekunden: Stand für die Karte „⬆️ Update freigeben“ (status.json → update_info), feste Zweige
@@ -650,12 +702,12 @@ def upd_tick(now=None, fetch=True):
     except FileNotFoundError: pass
     open(UPD_MARK, 'w').close(); os.utime(UPD_MARK, (now, now))
     info = {'checked': int(now), 'teile': {}}
-    w = upd_repo_info(upd_dir('webseite'), UPD_BRANCH['webseite'], fetch)
+    w = upd_repo_info(upd_dir('webseite'), UPD_BRANCH['webseite'], fetch, teil='webseite')
     if w: info['teile']['webseite'] = w
     try: m = json.load(open(S + '/mastodon.json'))
     except Exception: m = {}
     if isinstance(m, dict) and m.get('installed') and m.get('source') == 'ghostnode':
-        mi = upd_repo_info(UPD_MSTDN_SRC, UPD_BRANCH['mastodon'], fetch)
+        mi = upd_repo_info(UPD_MSTDN_SRC, UPD_BRANCH['mastodon'], fetch, teil='mastodon')
         if mi: info['teile']['mastodon'] = mi
     upd_wfile(UPD_INFO, json.dumps(info))
     return True
@@ -671,9 +723,33 @@ def upd_info():
         v = (j.get('teile') or {}).get(t) if isinstance(j.get('teile'), dict) else None
         if isinstance(v, dict): out['teile'][t] = v
     return out
+def upk_reg_drop(rid):
+    # Registrierung verwerfen (Abbruch mit Strg+C im Terminal)
+    if not re.fullmatch(r'[0-9a-f]{16}', rid or ''): return False
+    for f in (UPD_REG + '/' + rid + '.json', UPD_WEB + '/r/' + rid + '.json', UPD_ANSWERS + '/r-' + rid + '.json'):
+        try: os.unlink(f)
+        except OSError: pass
+    return True
+def upd_sweep(now=None):
+    # abgelaufene Registrierungen und verwaiste Angebote/Registrierungen der Freigabe-Seite wegräumen (jede Minute)
+    now = time.time() if now is None else now
+    for f in glob.glob(UPD_REG + '/*.json'):
+        r = upd_rjson(f); rid = os.path.basename(f)[:-5]
+        if not r or now > int(r.get('exp', 0)) + 60: upk_reg_drop(rid)
+    for f in glob.glob(UPD_WEB + '/r/*.json'):
+        if not os.path.lexists(UPD_REG + '/' + os.path.basename(f)): upk_reg_drop(os.path.basename(f)[:-5])
+    for f in glob.glob(UPD_WEB + '/a/*.json'):
+        if not os.path.lexists(UPD_PENDING + '/' + os.path.basename(f)):
+            try: os.unlink(f)
+            except OSError: pass
+    for f in glob.glob(UPD_ANSWERS + '/r-*.json'):
+        if not os.path.lexists(UPD_REG + '/' + os.path.basename(f)[2:]):
+            try: os.unlink(f)
+            except OSError: pass
 def upk_cli(argv):
-    # Terminal (gn-freigabe): --upk-reg-neu | --upk-reg-pruefen ID → JSON auf stdout
+    # Terminal (gn-freigabe): --upk-reg-neu | --upk-reg-pruefen ID | --upk-reg-abbrechen ID → JSON auf stdout
     try:
+        if len(argv) == 2 and argv[0] == '--upk-reg-abbrechen': print(json.dumps({'ok': upk_reg_drop(argv[1])})); return 0
         if argv[:1] == ['--upk-reg-neu']: print(json.dumps(upk_reg_new())); return 0
         if len(argv) == 2 and argv[0] == '--upk-reg-pruefen': r = upk_reg_check(argv[1]); print(json.dumps(r)); return 0 if r.get('ok') else 1
     except OSError as e: print(json.dumps({'ok': False, 'why': str(e)})); return 1
@@ -1640,6 +1716,7 @@ def requests():
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError: return   # ein Auftrag läuft noch
     gid = grp.getgrnam(APP_GROUP).gr_gid
+    upd_offers = [0]   # ⬆️ Angebote der Update-Freigabe in diesem Lauf (git fetch je Angebot)
     def _mtime(x):   # Datei kann zwischen glob und lstat verschwinden (Web-Benutzer räumt auf) – nie den ganzen Lauf abbrechen
         try: return os.lstat(x).st_mtime
         except OSError: return 0
@@ -1650,6 +1727,7 @@ def requests():
             raw = os.read(fd, 8192) if stat.S_ISREG(st.st_mode) and st.st_size <= 8192 else b''; os.close(fd)
             r = json.loads(raw.decode('utf-8')) if raw else None
         except Exception: r = None
+        if isinstance(r, dict) and r.get('action') == 'update_commit' and upd_offers[0] >= UPD_OFFERS_PER_RUN: continue   # ⬆️ L-E: höchstens 2 Angebote je Lauf, Rest wartet
         try: os.unlink(f)
         except Exception: pass
         if not isinstance(r, dict): continue
@@ -1659,7 +1737,7 @@ def requests():
         except Exception: ts = 0
         if not re.fullmatch(r'[0-9a-f]{16}', rid) or not re.fullmatch(r'[a-z0-9_]{2,20}(:[a-z0-9-]{2,40})?', act) or abs(time.time() - ts) > 900: continue
         by = re.sub(r'[^\w .@-]', '?', by)
-        if act == 'update_commit': upd_offer(r, rid, arg, by, gid); continue   # ⬆️ nur Angebot auf der Freigabe-Seite – ausgeführt wird erst nach geprüftem Passkey (upd_answers)
+        if act == 'update_commit': upd_offers[0] += 1; upd_offer(r, rid, arg, by, gid); continue   # ⬆️ nur Angebot auf der Freigabe-Seite – ausgeführt wird erst nach geprüftem Passkey (upd_answers)
         special = dns_action(act, arg) or special_action(act, arg)   # 🌐 DNS: eigener Abschnitt (dns_action), sonst die übrigen Aufträge
         if special is not None: cmd, t = special
         elif act.startswith('restart:') and act[8:] in SERVICES: cmd, t = ['systemctl', 'restart', unit(act[8:])] if os.path.isdir('/run/systemd/system') else ['service', unit(act[8:]), 'restart'], 120
@@ -1705,7 +1783,7 @@ def requests():
         log('fertig %s rc=%s' % (act, rc))
         o = SECRET_MASK.sub(r'\1\2\3\4•••', re.sub(r'\x1b\[[0-9;]*m', '', o))   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)
         d.update({'finished': int(time.time()), 'rc': rc, 'state': 'ok' if rc == 0 else 'Fehler', 'out': '\n'.join(o.splitlines()[-60:])}); write(d)
-    try: upd_answers(gid)   # ⬆️ Antworten der Freigabe-Seite prüfen (unter derselben Sperre wie die Aufträge)
+    try: upd_answers(gid); upd_sweep()   # ⬆️ Antworten der Freigabe-Seite prüfen (unter derselben Sperre wie die Aufträge), Abgelaufenes wegräumen
     except Exception as e: log('update-freigabe: ' + repr(e)[:200])
     for f in glob.glob(RES + '/*.json'):
         if time.time() - os.path.getmtime(f) > 7 * 86400: os.unlink(f)
