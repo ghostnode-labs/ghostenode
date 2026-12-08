@@ -208,24 +208,25 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <link rel="stylesheet" href="assets/css/fastatus.css">
     <link rel="stylesheet" href="assets/css/format.css">
     <link rel="stylesheet" href="assets/css/hub-admin.css">
+    <link rel="stylesheet" href="assets/css/hubside.css?v=<?php echo filemtime(__DIR__ . '/assets/css/hubside.css'); ?>">
     <link rel="stylesheet" href="assets/css/furhub.css?v=<?php echo filemtime(__DIR__ . '/assets/css/furhub.css'); ?>">
 </head>
-<body class="fh">
+<body class="fh hs-page">
 <?php auth_corner(); ?>
 <div class="wrapper fh-wrap">
-<div class="fh-shell" id="fhShell">
-    <aside class="fh-side" aria-label="Furry Hub Navigation">
-        <button type="button" class="fh-side-toggle" id="fhSideToggle" aria-expanded="false" aria-controls="fhTabs"><span aria-hidden="true">☰</span> <b id="fhSideNow">Menü</b></button>
-        <nav class="fh-tabs" id="fhTabs" aria-label="Bereiche">
+<div class="hs-shell" id="fhShell">
+    <aside class="hs-side" aria-label="Furry Hub Navigation">
+        <button type="button" class="hs-side-toggle" id="fhSideToggle" aria-expanded="false" aria-controls="fhTabs"><span aria-hidden="true">☰</span> <b id="fhSideNow">Menü</b></button>
+        <nav class="hs-tabs" id="fhTabs" aria-label="Bereiche">
             <?php foreach ($TAB_GROUPS as $gk => [$gi, $gl, $items]): if (!$items) continue; ?>
-            <div class="fh-sgroup" role="group" aria-labelledby="fhSg-<?php echo $gk; ?>">
-                <div class="fh-shead" id="fhSg-<?php echo $gk; ?>"><span aria-hidden="true"><?php echo $gi; ?></span><?php echo e($gl); ?></div>
+            <div class="hs-sgroup" role="group" aria-labelledby="fhSg-<?php echo $gk; ?>">
+                <div class="hs-shead" id="fhSg-<?php echo $gk; ?>"><span aria-hidden="true"><?php echo $gi; ?></span><?php echo e($gl); ?></div>
                 <?php foreach ($items as $k => [$ic, $l]): ?><button type="button" data-tab="<?php echo $k; ?>"><span aria-hidden="true"><?php echo $ic; ?></span><b><?php echo e($l); ?></b></button><?php endforeach; ?>
             </div>
             <?php endforeach; ?>
         </nav>
     </aside>
-    <div class="fh-main">
+    <div class="hs-main">
     <div class="nav-bar">
         <a href="dashboard.php" class="nav-back">&larr; ZUM DASHBOARD</a>
         <div class="nav-tabs">

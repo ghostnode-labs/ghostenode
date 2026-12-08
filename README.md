@@ -5,7 +5,7 @@ PHP-Dashboard ohne Framework. Datenbank wahlweise **SQLite** (ohne Einrichtung) 
 | Datei | Inhalt |
 |---|---|
 | `index.php` | Startseite: listet alle Seiten automatisch, Websuche + lokale Suche über **alle** Hub-Links |
-| `1linkseite.php`, `2VRchat.php`, `3hueter-Zentrale.php` | Link-Hubs mit Live-Suche |
+| `1linkseite.php`, `2VRchat.php` | Link-Hubs mit Live-Suche (die Hüter-Zentrale steckt seit der Fusion in `d2nexus.php`, `3hueter-Zentrale.php` leitet per 301 dorthin) |
 | `budget.php` | Monatsbudget mit Fixkosten-/Abo-Vorlagen, CSV-Import (z. B. Revolut) und Archiv |
 | `con.php` | Con-Rechner: mehrere Cons, Ausgaben, Abrechnung unter Mitreisenden, Rechner, Zeitplan, Packliste, Wunschliste, Vergleich |
 | `feed.php` | RSS/Atom-Feed-Sammler mit Cache (15 Min.) und Countdown |

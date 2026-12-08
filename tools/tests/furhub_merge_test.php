@@ -74,7 +74,7 @@ t($c1 === 301 && preg_match('/^Location: furhub\.php#community\s*$/mi', $h1) ===
 [$c2, $h2] = $http('/furry.php?msg=Gespeichert');
 t($c2 === 301 && preg_match('/^Location: furhub\.php\?msg=Gespeichert#community\s*$/mi', $h2) === 1, 'furry.php?msg=… → 301, Abfrage bleibt erhalten');
 [$c3, , $b3] = $http('/furhub.php');
-t($c3 === 200 && str_contains($b3, 'class="fh-side"') && str_contains($b3, 'id="fhTabs"') && str_contains($b3, 'id="fhSideToggle"'), 'furhub.php: Seitenleiste mit Knopf für schmale Anzeige');
+t($c3 === 200 && str_contains($b3, 'class="hs-side"') && str_contains($b3, 'id="fhTabs"') && str_contains($b3, 'id="fhSideToggle"'), 'furhub.php: Seitenleiste mit Knopf für schmale Anzeige');
 t(str_contains($b3, 'data-tab="community"') && str_contains($b3, 'data-panel="community"') && str_contains($b3, 'data-tab="gallery"') && str_contains($b3, 'data-tab="overview"'), 'furhub.php: Bereiche Community (Links) und Galerie vorhanden');
 t(!str_contains($b3, 'role="tablist"'), 'furhub.php: keine Reiterleiste mehr');
 t(str_contains($b3, 'Test-Con') && str_contains($b3, 'Test-Shop'), 'furhub.php: Cons/Shops der früheren furry.php sichtbar (gespeicherte Daten)');

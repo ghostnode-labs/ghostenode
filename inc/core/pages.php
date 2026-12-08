@@ -22,7 +22,7 @@ const PAGE_TEMPLATES = [
 const PAGE_ACCESS = ['public' => '🌍 Öffentlich', 'users' => '🔑 Nur angemeldet (Gäste sehen sie mit Schloss)', 'members' => '🔒 Nur angemeldet – für Gäste unsichtbar', 'roles' => '🛡️ Nur bestimmte Rollen'];
 
 /** Seiten, die in einer anderen aufgegangen sind: Datei => neues Ziel. Die Datei bleibt (Hub-Daten, alte Links per 301), steht aber in keinem Menü/Index mehr. */
-const PAGE_MERGED = ['furry.php' => 'furhub.php#community'];
+const PAGE_MERGED = ['furry.php' => 'furhub.php#community', '3hueter-Zentrale.php' => 'd2nexus.php#tools'];
 
 /** Standardwerte der mitgelieferten Seiten: Datei => [Titel, Icon, Beschreibung, Kategorie, Zugriff] */
 const PAGE_DEFAULTS = [
@@ -36,7 +36,7 @@ const PAGE_DEFAULTS = [
     'feed.php'             => ['Live-Feed', '📡', 'RSS-Reader: Neuigkeiten aus Tech, Gaming & Furry-Fandom – eigene Quellen, gemerkt & gelesen', 'Planung', 'public'],
     'budget.php'           => ['Budget', '💶', 'Monatsbudget mit Diagrammen, Limits, Sparzielen, Abos & Bank-Sync', 'Finanzen', 'users'],
     'con.php'              => ['Con-Rechner', '🎪', 'Budget & Planung für Conventions', 'Finanzen', 'users'],
-    'd2nexus.php'          => ['D2 Nexus', '💠', 'Destiny 2: Wochen-Reset, Rotation, Xûr, Bungie-News & die D2-Nexus-App (Inventar, Loadouts, Optimierer)', 'Community', 'public'],
+    'd2nexus.php'          => ['D2 Nexus', '💠', 'Destiny 2: Wochen-Reset, Xûr, Bungie-News, die D2-Nexus-App (Inventar, Loadouts, Optimierer) sowie Builds, Guides, Creator & Tools der Hüter-Zentrale', 'Community', 'public'],
     'nexus.php'            => ['VRC Nexus', '🥽', 'VRChat-Zentrale: Freunde, Verlauf, Statistik, Welten, Avatare & Gruppen – Direkt-Zugriff per Zwischenablage', 'Community', 'users'],
     'discord.php'          => ['Discord', '💬', 'Discord-Server mit dem GhostNode-Bot verwalten: Nachrichten, Mitglieder & Moderation, Rollen, Kanäle, Events mit Kalender, Begrüßung, Level, AutoMod – Anmeldung mit deinem GhostNode-Konto', 'Community', 'users'],
     'poster.php'           => ['VRChat-Poster', '🖼️', 'Feste Bild-Adressen für VRChat-Welten: Bild tauschen per Upload, Bildlink oder FTP – Rotation, Zeitplan, Rechte', 'Community', 'public'],
@@ -215,8 +215,13 @@ function page_is_merged(array $p): bool {
     return ($p['kind'] ?? '') === 'file' && isset(PAGE_MERGED[$p['slug'] ?? '']);
 }
 
+/** Anzeigename der Seite, in der eine aufgegangene Seite jetzt steckt (für „Link · …“ in Suche und Dashboard) */
+function page_merged_label(array $p): string {
+    return ['furry.php' => 'Furry Hub', '3hueter-Zentrale.php' => 'D2 Nexus'][$p['slug'] ?? ''] ?? (string)($p['title'] ?? '');
+}
+
 function page_visible_in_index(array $p, bool $edit_mode): bool {
-    if (page_is_merged($p)) return false;   // eigener Eintrag entfällt – der Furry Hub zeigt die Inhalte
+    if (page_is_merged($p)) return false;   // eigener Eintrag entfällt – die Zielseite (Furry Hub, D2 Nexus) zeigt die Inhalte
     if ($edit_mode) return true;
     if ($p['hidden']) return false;
     if (($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_OWNER_ONLY, true) && !page_is_site_owner()) return false;   // private Seiten der Besitzerin

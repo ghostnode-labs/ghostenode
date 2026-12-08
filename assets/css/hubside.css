@@ -1,0 +1,38 @@
+/* Gemeinsame Seitenleiste links | Inhalt für Hub-Seiten (Furry Hub, D2 Nexus …) – volle Breite zwischen den Leisten.
+   Fenster/Pop-ups liegen zwischen den Leisten, die Leiste bleibt sichtbar. Eigene Optik je Seite über Variablen:
+   --hs-a (Rahmen/Fokus), --hs-act1/--hs-act2 (Verlauf des aktiven Eintrags). Einträge sind <button> oder <a>. */
+:root { --hs-side-w: 232px; }
+body.hs-page { --hs-a: var(--accent-cyan); --hs-act1: rgba(56, 213, 230, 0.2); --hs-act2: rgba(243, 194, 98, 0.16); }
+.hs-wrap { max-width: none; width: 100%; box-sizing: border-box; }
+.hs-shell { display: grid; grid-template-columns: var(--hs-side-w) minmax(0, 1fr); gap: 18px; align-items: start; }
+.hs-main { min-width: 0; }
+.hs-side { position: sticky; top: 56px; align-self: start; max-height: calc(100vh - 68px); overflow-y: auto; scrollbar-width: thin; padding: 10px 8px 12px;
+    background: rgba(8, 12, 18, 0.92); border: 1px solid var(--border-color); border-radius: 10px; }
+.hs-side-toggle { display: none; }
+.hs-tabs { display: flex; flex-direction: column; gap: 2px; }
+.hs-sgroup { display: flex; flex-direction: column; gap: 2px; }
+.hs-sgroup + .hs-sgroup { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-color); }
+.hs-shead { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: .75rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
+.hs-tabs :is(button, a) { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; min-height: 36px; padding: 6px 10px; font: inherit; font-size: .875rem; text-align: left; text-decoration: none; color: var(--text-main);
+    background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer; transition: background .15s, border-color .15s; }
+.hs-tabs :is(button, a) b { font-weight: 600; }
+.hs-tabs :is(button, a):hover { background: rgba(255, 255, 255, 0.05); border-color: var(--border-color); }
+.hs-tabs :is(button, a):focus-visible, .hs-side-toggle:focus-visible { outline: 2px solid var(--hs-a); outline-offset: 2px; }
+.hs-tabs :is(button, a).active, .hs-tabs :is(button, a)[aria-current="page"], .hs-tabs :is(button, a)[aria-current="location"] { background: linear-gradient(90deg, var(--hs-act1), var(--hs-act2)); border-color: var(--hs-a); color: #fff; }
+.hs-tabs :is(button, a) span { font-size: 1.05rem; width: 22px; text-align: center; flex: 0 0 22px; }
+@media (pointer: coarse) { .hs-tabs :is(button, a) { min-height: 44px; } .hs-side-toggle { min-height: 44px; } }
+/* Handy / schmal: Leiste klappt über einen sichtbaren Knopf auf und steht dann über dem Inhalt */
+@media (max-width: 700px) {
+    .hs-shell { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .hs-side { position: static; max-height: none; overflow: visible; padding: 6px; }
+    .hs-side-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; font-size: .9rem; color: var(--text-main); background: transparent; border: 0; cursor: pointer; text-align: left; }
+    .hs-side-toggle b { flex: 1; color: #fff; }
+    .hs-side-toggle::after { content: '▾'; transition: transform .2s; }
+    .hs-shell.side-open .hs-side-toggle::after { transform: rotate(180deg); }
+    .hs-tabs { display: none; margin-top: 6px; border-top: 1px solid var(--border-color); padding-top: 8px; }
+    .hs-shell.side-open .hs-tabs { display: flex; }
+    .hs-tabs :is(button, a) { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .hs-tabs :is(button, a), .hs-side-toggle::after { transition: none; } }
+/* Pop-ups (Link bearbeiten …) sitzen zwischen den Leisten: Seitenleiste bleibt sichtbar */
+@media (min-width: 701px) { body.hs-page .hub-modal { left: calc(var(--hs-side-w) + 32px); } }

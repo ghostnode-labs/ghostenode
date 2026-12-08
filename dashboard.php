@@ -212,7 +212,7 @@ foreach ($all_pages as $p) {
             if (isset($seen[$key])) continue;
             $seen[$key] = true;
             $global_links[] = ['title' => $l['title'], 'url' => $l['url'], 'desc' => $l['desc'] ?? '', 'icon' => $l['icon'] ?? '🔗',
-                               'category' => $category, 'hub' => $merged ? 'Furry Hub' : $p['title'], 'nsfw' => is_nsfw_link($l, $category)];
+                               'category' => $category, 'hub' => $merged ? page_merged_label($p) : $p['title'], 'nsfw' => is_nsfw_link($l, $category)];
         }
     }
 }

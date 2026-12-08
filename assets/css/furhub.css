@@ -19,41 +19,10 @@
 .fh-counter b { display: block; font-size: 1.15rem; color: #fff; font-variant-numeric: tabular-nums; }
 .fh-counter small { font-size: .75rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
 
-/* Seitenleiste links | Inhalt (volle Breite zwischen den Leisten); Fenster/Pop-ups liegen zwischen den Leisten, die Leiste bleibt sichtbar */
-.fh { --fh-side-w: 232px; }
+/* Seitenleiste: gemeinsam in assets/css/hubside.css (Klassen hs-*); hier nur die Furry-Farben */
+body.fh { --hs-a: var(--fh-a); --hs-act1: rgba(255, 159, 67, 0.22); --hs-act2: rgba(255, 107, 157, 0.18); }
 .fh-wrap { max-width: none; width: 100%; box-sizing: border-box; }
-.fh-shell { display: grid; grid-template-columns: var(--fh-side-w) minmax(0, 1fr); gap: 18px; align-items: start; }
-.fh-main { min-width: 0; }
-.fh-side { position: sticky; top: 56px; align-self: start; max-height: calc(100vh - 68px); overflow-y: auto; scrollbar-width: thin; padding: 10px 8px 12px;
-    background: rgba(8, 12, 18, 0.92); border: 1px solid var(--border-color); border-radius: 10px; }
-.fh-side-toggle { display: none; }
-.fh-tabs { display: flex; flex-direction: column; gap: 2px; }
-.fh-sgroup { display: flex; flex-direction: column; gap: 2px; }
-.fh-sgroup + .fh-sgroup { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border-color); }
-.fh-shead { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: .75rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
-.fh-tabs button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; font: inherit; font-size: .875rem; text-align: left; color: var(--text-main);
-    background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer; transition: background .15s, border-color .15s; }
-.fh-tabs button b { font-weight: 600; }
-.fh-tabs button:hover { background: rgba(255, 255, 255, 0.05); border-color: var(--border-color); }
-.fh-tabs button:focus-visible, .fh-side-toggle:focus-visible, .fh-chips a:focus-visible { outline: 2px solid var(--fh-a); outline-offset: 2px; }
-.fh-tabs button.active, .fh-tabs button[aria-current="page"] { background: linear-gradient(90deg, rgba(255, 159, 67, 0.22), rgba(255, 107, 157, 0.18)); border-color: var(--fh-a); color: #fff; }
-.fh-tabs button span { font-size: 1.05rem; width: 22px; text-align: center; flex: 0 0 22px; }
-@media (pointer: coarse) { .fh-tabs button { min-height: 44px; } .fh-side-toggle { min-height: 44px; } }
-/* Handy / schmal: Leiste klappt über einen sichtbaren Knopf auf und steht dann über dem Inhalt */
-@media (max-width: 700px) {
-    .fh-shell { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-    .fh-side { position: static; max-height: none; overflow: visible; padding: 6px; }
-    .fh-side-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; font-size: .9rem; color: var(--text-main); background: transparent; border: 0; cursor: pointer; text-align: left; }
-    .fh-side-toggle b { flex: 1; color: #fff; }
-    .fh-side-toggle::after { content: '▾'; transition: transform .2s; }
-    .fh-shell.side-open .fh-side-toggle::after { transform: rotate(180deg); }
-    .fh-tabs { display: none; margin-top: 6px; border-top: 1px solid var(--border-color); padding-top: 8px; }
-    .fh-shell.side-open .fh-tabs { display: flex; }
-    .fh-tabs button { min-height: 44px; }
-}
-@media (prefers-reduced-motion: reduce) { .fh-tabs button, .fh-side-toggle::after { transition: none; } }
-/* Pop-ups (Link bearbeiten …) sitzen zwischen den Leisten: Seitenleiste bleibt sichtbar */
-@media (min-width: 701px) { .fh .hub-modal { left: calc(var(--fh-side-w) + 32px); } }
+.fh-chips a:focus-visible { outline: 2px solid var(--fh-a); outline-offset: 2px; }
 
 /* Community: Cons, Stammtische, Shops & Links */
 .fh-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
@@ -567,8 +536,8 @@ label.chk.sm { font-size: 0.75rem; }
 /* ================= Tamagotchi: Spielstände, Hardcore, Einstellungen, Cheats ================= */
 .tama-tabs { grid-template-columns: repeat(3, 1fr); }
 .tama-keys { margin: 10px 0 0; font-size: .75rem; }
-.fh-tabs button.alert { position: relative; }
-.fh-tabs button.alert::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-red); box-shadow: 0 0 8px var(--accent-red); animation: fhPulse 1.4s ease-in-out infinite; }
+.hs-tabs button.alert { position: relative; }
+.hs-tabs button.alert::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-red); box-shadow: 0 0 8px var(--accent-red); animation: fhPulse 1.4s ease-in-out infinite; }
 @keyframes fhPulse { 50% { transform: scale(1.4); opacity: 0.6; } }
 .tama-device.hardcore { box-shadow: inset 0 -10px 24px rgba(0, 0, 0, 0.3), inset 0 8px 18px rgba(255, 255, 255, 0.25), 0 0 0 3px rgba(255, 85, 85, 0.6), 0 16px 40px rgba(255, 40, 40, 0.25); }
 .tama-device.rainbow { animation: tamaRainbow 4s linear infinite; }

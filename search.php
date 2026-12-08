@@ -46,7 +46,7 @@ if (mb_strlen($q) >= 2) {
                 if (isset($seenUrl[$k]) || !$has((string)($l['title'] ?? ''), (string)($l['desc'] ?? ''), (string)$cat)) continue;
                 $seenUrl[$k] = 1;
                 if (!preg_match('#^https?://#i', (string)$l['url'])) continue;
-                $hits[] = ['k' => '🔗 Link · ' . (page_is_merged($p) ? 'Furry Hub' : $p['title']), 'icon' => (string)($l['icon'] ?? '🔗'), 't' => (string)($l['title'] ?? $l['url']), 's' => $cat . ((string)($l['desc'] ?? '') !== '' ? ' — ' . $snip((string)$l['desc']) : ''), 'h' => (string)$l['url'], 'ext' => true];
+                $hits[] = ['k' => '🔗 Link · ' . (page_is_merged($p) ? page_merged_label($p) : $p['title']), 'icon' => (string)($l['icon'] ?? '🔗'), 't' => (string)($l['title'] ?? $l['url']), 's' => $cat . ((string)($l['desc'] ?? '') !== '' ? ' — ' . $snip((string)$l['desc']) : ''), 'h' => (string)$l['url'], 'ext' => true];
                 if (count($seenUrl) >= 30) break 3;
             }
         }
