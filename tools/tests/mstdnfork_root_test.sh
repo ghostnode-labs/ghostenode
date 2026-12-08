@@ -391,7 +391,7 @@ has "$MOCK_LOG" "docker build .*-gn-${SHA4:0:12}" && ! has "$DC_LOG" 'BACKUP|^DC
 
 # ---- Verdrahtung: Hilfe, Vervollständigung, Windows-App-Katalog, Prüfung
 grep -q '^           quelle \[status|original|ghostnode\]' "$RSRC" && grep -q '^           bauen  ' "$RSRC"; t $(( $? == 0 )) "Hilfe: mastodon quelle + bauen"
-root_grep -q 'compgen -W "status install update remove logs admin register theme abzeichen farben rollen quelle bauen"' && root_grep -q 'compgen -W "status original ghostnode"'; t $(( $? == 0 )) "Tab-Vervollständigung: quelle/bauen + Werte"
+root_grep -q 'compgen -W "status install update remove logs admin register theme abzeichen farben rollen quelle bauen fetcher"' && root_grep -q 'compgen -W "status original ghostnode"'; t $(( $? == 0 )) "Tab-Vervollständigung: quelle/bauen + Werte"
 grep -q "^C('mastodon-quelle', 'mastodon', .*'mastodon quelle {wert}', \[ENUM('wert', \['original', 'ghostnode'\])\], lang=True)" "$RSRC" && grep -q "^C('mastodon-quelle-status', .*'mastodon quelle status', nur_lesen=True)" "$RSRC" && grep -q "^C('mastodon-bauen', .*'mastodon bauen', lang=True)" "$RSRC"
 t $(( $? == 0 )) "Windows-App-Katalog: quelle status (nur lesen), quelle original|ghostnode, bauen (lang)"
 grep -q 'mstdn_gn_refresh || true' <<<"$(root_func mstdn_install)"; t $(( $? == 0 )) "update: GhostNode-Quelle wird bei jedem Mastodon-Update abgeglichen (Fehler halten nichts auf)"

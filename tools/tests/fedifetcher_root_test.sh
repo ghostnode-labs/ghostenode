@@ -236,7 +236,7 @@ PY
 grep -qE '^        fetcher\|fedifetcher\) ff_cmd ' "$T/cm.sh" && grep -qE '^        rollen\|roles\) mstdn_roles_sync full' "$T/cm.sh" && grep -qE '^        farben\|rollenfarben\) ' "$T/cm.sh"; t $(( $? == 0 )) "fetcher → ff_cmd; rollen bleibt Abgleich, farben bleibt Farben"
 ! grep -qE '^    (fetcher|fedifetcher)[|)]' "$SCRIPT"; t $(( $? == 0 )) "kein gleichnamiger Hauptbefehl"
 out=$(bash "$SCRIPT" hilfe 2>/dev/null); grep -q 'fetcher \[status|an \[@konto …\] \[--neu\]|aus \[@konto …\]\]' <<<"$out"; t $(( $? == 0 )) "Hilfe: mastodon fetcher"
-grep -q 'abzeichen farben rollen fetcher" -- "\$cur"' "$SCRIPT" && grep -q '\[ "\$prev" = fetcher \] && \[ "\$COMP_CWORD" -eq 3 \]' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: fetcher + status/an/aus"
+grep -q 'abzeichen farben rollen quelle bauen fetcher" -- "\$cur"' "$SCRIPT" && grep -q '\[ "\$prev" = fetcher \] && \[ "\$COMP_CWORD" -eq 3 \]' "$SCRIPT"; t $(( $? == 0 )) "Tab-Vervollständigung: fetcher + status/an/aus"
 grep -q '^gn_modul_ok 59-fedifetcher\.sh && \. "\$GN_MOD_DIR/59-fedifetcher\.sh"' "$SCRIPT"; t $(( $? == 0 )) "Modul 59 wird geladen"
 kat=$(bash "$SCRIPT" ui-katalog 2>/dev/null)
 command python3 -I -c 'import json,sys; d={e["id"]:e for e in json.loads(sys.argv[1])["befehle"]}
