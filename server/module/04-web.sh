@@ -194,7 +194,7 @@ nginx_upgrade_migrate() {   # vorhandene, von uns erzeugte Blöcke: „proxy_hid
     rm -rf "$snap"
 }
 # nginx als Reverse Proxy vorne: ein Server-Block je Name, Ziel = interner Port (Apache, Bot, HypeRate, Panel-Zuweisung)
-nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schreibt HTTP + (mit Zertifikat) HTTPS selbst
+nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static – schreibt HTTP + (mit Zertifikat) HTTPS selbst (static: PORT = Ordner)
     local name=$1 hosts=$2 port=$3 kind=$4 f=/etc/nginx/sites-available/$1.conf up
     up=$port; [[ "$up" == *:* ]] || up="127.0.0.1:$up"
     command -v nginx >/dev/null || { apt-get install -y -qq nginx >/dev/null; rm -f /etc/nginx/sites-enabled/default; }
@@ -216,6 +216,18 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect – schre
     local tls=""; [ -s "$cert/fullchain.pem" ] && [ -s "$cert/privkey.pem" ] && tls=1
     body() {   # Inhalt eines Server-Blocks (gleich für HTTP ohne Zertifikat und HTTPS)
         if [ "$kind" = redirect ]; then echo "    location / { return 302 https://$DOMAIN\$request_uri; }"; return; fi
+        if [ "$kind" = static ]; then   # ⬆️ Freigabe-Seite: nur statische Dateien von root (kein PHP, kein Proxy), strenge CSP, nie in einem Rahmen
+            echo "    access_log /var/log/nginx/$name.access.log;"; echo "    error_log /var/log/nginx/$name.error.log;"
+            echo "    root $port;"; echo "    index index.html;"; echo "    autoindex off;"; echo "    client_max_body_size 1k;"; echo "    server_tokens off;"
+            echo "    add_header Content-Security-Policy \"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://$DOMAIN; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\" always;"
+            echo "    add_header X-Frame-Options \"DENY\" always;"; echo "    add_header X-Content-Type-Options \"nosniff\" always;"
+            echo "    add_header Referrer-Policy \"no-referrer\" always;"; echo "    add_header Cache-Control \"no-store\" always;"
+            echo "    add_header Cross-Origin-Opener-Policy \"same-origin\" always;"; echo "    add_header X-Robots-Tag \"noindex\" always;"
+            echo "    add_header Permissions-Policy \"publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=()\" always;"
+            echo "    location / { limit_except GET HEAD { deny all; } try_files \$uri =404; }"
+            echo "    location ~ /\\. { deny all; }"
+            return
+        fi
         echo "    access_log /var/log/nginx/$name.access.log;"; echo "    error_log /var/log/nginx/$name.error.log;"
         echo "    client_max_body_size 70m;"
         if [ "$kind" = web ]; then   # Live-Dienst (WebSocket) auf derselben Domain

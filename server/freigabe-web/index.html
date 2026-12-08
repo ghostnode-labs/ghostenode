@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- ⬆️ GhostNode Update-Freigabe – statische Seite unter https://freigabe.<DOMAIN> (nur root schreibt, nginx liefert aus, kein PHP).
+     Zeigt genau das Angebot, das der Root-Agent als Datei a/<id>.json abgelegt hat, bzw. die Einmal-Registrierung r/<id>.json. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>GhostNode · Update-Freigabe</title>
+<link rel="stylesheet" href="freigabe.css">
+</head>
+<body>
+<main id="main" class="frame" aria-live="polite">
+  <header class="kopf">
+    <h1>⬆️ GhostNode · Update-Freigabe</h1>
+    <p class="leise">Eigene Seite nur für Update-Freigaben – vom Server statisch ausgeliefert, ohne die Webseite.</p>
+  </header>
+  <section id="leer" class="karte">
+    <h2>Kein Vorgang geöffnet</h2>
+    <p>Öffne diese Seite über den Link aus der Admin-Zentrale (⬆️ Update freigeben) oder aus dem Terminal (<code>ghostnode freigabe passkey neu</code>).</p>
+  </section>
+  <section id="freigabe" class="karte" hidden>
+    <h2>Update freigeben: <span id="f-label"></span></h2>
+    <dl class="werte">
+      <dt>Neuer Commit</dt><dd><code id="f-sha" class="lang"></code></dd>
+      <dt>Installiert</dt><dd><code id="f-inst" class="lang"></code></dd>
+      <dt>Zweig</dt><dd id="f-branch"></dd>
+      <dt>Gültig bis</dt><dd id="f-exp"></dd>
+    </dl>
+    <h3>Neue Commits laut git des Servers (<span id="f-ahead"></span>)</h3>
+    <ol id="f-commits" class="commits"></ol>
+    <p class="leise">Diese Liste stammt aus dem git-Abruf des Servers selbst, nicht von der Webseite. Prüfe, ob das die Änderungen sind, die du installieren willst.</p>
+    <button id="f-go" type="button" class="haupt">🔑 Mit Update-Passkey freigeben</button>
+  </section>
+  <section id="reg" class="karte" hidden>
+    <h2>Update-Passkey erstellen</h2>
+    <p>Dieser Passkey gilt nur für <b id="r-rp"></b> und kann auf der normalen Webseite nie benutzt werden. Gültig bis <span id="r-exp"></span>.</p>
+    <button id="r-go" type="button" class="haupt">🔑 Update-Passkey erstellen</button>
+    <div id="r-fp-box" hidden>
+      <h3>Fingerabdruck (hier im Browser berechnet)</h3>
+      <p id="r-fp" class="fp"></p>
+      <p>Vergleiche ihn Zeichen für Zeichen mit der Anzeige im Terminal. Nur wenn er gleich ist, bestätige dort mit „j“.</p>
+    </div>
+  </section>
+  <p id="status" class="status" role="status" hidden></p>
+</main>
+<script src="freigabe.js"></script>
+</body>
+</html>

@@ -91,6 +91,7 @@ gn_git_update() {   # gn_git_update DIR [--hard] → 0 aktualisiert/aktuell, 1 F
     if [ -n "${GN_GIT_PIN:-}" ]; then pin=$(gn_pin_take "$GN_GIT_PIN") || pin=""; fi
     # 9.5.3: Standard-Zweig des Repos statt fest „main“ (vrc_nexus hat kein main → vorher „git fetch fehlgeschlagen“)
     br=${GN_GIT_BRANCH:-$(gn_git_default_branch "$dir")}
+    if [ -n "$pin" ]; then case $GN_GIT_PIN in webseite|installer) br=main ;; mastodon) br=ghostnode ;; esac; fi   # ⬆️ M1: Pin nur auf festem Zweig, nie HEAD des Remotes
     git_v "$dir" fetch -q --tags origin "+refs/heads/$br:refs/remotes/origin/$br" 2>/dev/null || { GN_GIT_INFO="git fetch fehlgeschlagen (Zweig $br)"; return 1; }
     ref=$(git_v "$dir" rev-parse -q --verify "refs/remotes/origin/$br" 2>/dev/null) || { GN_GIT_INFO="origin/$br fehlt"; return 1; }
     head=$(git_v "$dir" rev-parse -q --verify HEAD 2>/dev/null) || head=""

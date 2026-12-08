@@ -51,6 +51,7 @@ setup_cron() {
     # Server-Agent (root, jede Minute): Status für das Admin-Panel (🖥 Server) + erlaubte Aufträge aus der Webseite ausführen
     install -d -m 0750 -o root -g "$APP_USER" /var/lib/ghostnode/results
     install -d -m 1770 -o root -g "$APP_USER" /var/lib/ghostnode/requests
+    install -d -m 1770 -o root -g "$APP_USER" /var/lib/ghostnode/upd-antworten   # ⬆️ Ablage der Freigabe-Seite (freigabe-ablage.php schreibt, der Agent prüft selbst)
     chgrp "$APP_USER" /var/lib/ghostnode; chmod 0750 /var/lib/ghostnode
     # Platzhalter: ROOT_SCRIPT (Pfad dieses Scripts) APP_USER – der Python-Block gn-superuser-agent steht in server/libexec/ghostnode-agent.py
     gn_libexec_install ghostnode-agent.py /usr/local/sbin/ghostnode-agent 0700 ROOT_SCRIPT="$(readlink -f "$0")" APP_USER="$APP_USER"

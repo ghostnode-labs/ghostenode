@@ -171,9 +171,10 @@ ${b}Einstellungen${z}
                     🔐 Freigabe-Geräte (nur root, nur im Terminal): Superuser bestätigen Aufträge in der Admin-App, der Agent prüft die
                     Signatur selbst. Normale Admins können dann „Freigabe anfragen“ statt Server-Code; Superuser-Aufträge (Zugänge,
                     Superuser, Ports öffnen, DNS) brauchen ab dem ersten Gerät auch für Superuser eine Bestätigung auf dem Gerät
-  freigabe passkey [liste|add <fingerabdruck>|entfernen <fingerabdruck>] [--yes]
-                    ⬆️ Update-Freigabe per Passkey der Besitzerin (zweiter Weg neben signierten Tags vom PC): Zentrale → 🖥 Server →
-                    ⬆️ Update freigeben; der Agent prüft die Passkey-Bestätigung selbst und installiert nur neuere Commits des Zweigs
+  freigabe passkey [liste|neu|entfernen <fingerabdruck>] | freigabe sperre [status|an|aus]
+                    ⬆️ Update-Freigabe per Passkey (zweiter Weg neben signierten Tags vom PC): eigener Update-Passkey nur für
+                    https://freigabe.<domain> (statische Seite, nie die Anmelde-Passkeys); der Agent prüft selbst, nur neuere Commits
+                    des festen Zweigs; bei Not-Aus sperrt er sich selbst, „sperre aus“ hebt das nur als root auf
   firewall [status|auf <port[-port]> <tcp|udp|beide> [kommentar] [--von=CIDR]|zu <port[-port]> <tcp|udp|beide>|sync|pelican [an|aus]]
                     🧱 Ports freigeben/schließen (ufw + Docker-Kette für Spielserver); SSH, 80, 443 und eigene Dienst-Ports sind geschützt;
                     pelican an|aus = Ports der Pelican-Server automatisch freigeben (Standard: an, jede Minute abgeglichen)
@@ -397,9 +398,13 @@ _ghostnode() {
     elif [ "$prev" = update ] && [ "${COMP_WORDS[1]:-}" = versionen ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "alle mastodon mailcow pelican-panel pelican-wings composer phpmyadmin roundcube rclone" -- "$cur"))
     elif [ "$prev" = freigabe ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status geraete geraet passkey" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = freigabe ] && { [ "$prev" = geraet ] || [ "$prev" = passkey ]; } && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "status geraete geraet passkey sperre" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = freigabe ] && [ "$prev" = geraet ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "liste add entfernen" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = freigabe ] && [ "$prev" = passkey ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "liste neu entfernen" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = freigabe ] && [ "$prev" = sperre ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = pma ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status update rollback remove" -- "$cur"))
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -601,6 +606,7 @@ case "$CMD" in
         tempo_server || warn "Speedboost übersprungen – Details: $0 tempo status"   # ⚡ nur die Punkte, die mit „ghostnode tempo an“ eingeschaltet wurden
         want web  && setup_olddb
         want web  && setup_pma   # phpMyAdmin nur mit MariaDB/MySQL (sonst Hinweis)
+        want web  && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – erneut: $0 update"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
         want web  && [ "$RUN_MODE" = systemd ] && setup_live
         want hr   && setup_hr
         want bot  && setup_bot
@@ -635,6 +641,7 @@ case "$CMD" in
         want web && setup_lic_key   # 9.0: Lizenz-Schlüssel der Webseite (idempotent, nie überschrieben)
         want web && voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
+        want web && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – Details: $0 freigabe"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
         want web && ig_configured && { ig_update || warn "Instagram-Modul: nicht aktualisiert – Details: $0 instagram status"; }   # 9.6: nur wenn eingerichtet (Deploy-Key + Quelle)
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle: nicht (vollständig) aktualisiert – Details: $0 fdroid status"; }   # 9.6: nur wenn eingerichtet (ghostnode fdroid init)
         sa_installed && { sa_update || warn "Social API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
