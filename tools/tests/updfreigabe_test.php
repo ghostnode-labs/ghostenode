@@ -59,7 +59,9 @@ $status = function (string $state, array $o = []) use ($C, $INST, $M) {
         'update_info' => ['checked' => time(), 'host' => 'freigabe.site.test', 'seite' => $o['seite'] ?? true, 'sperre' => $o['sperre'] ?? false,
             'passkeys' => ['state' => $state, 'count' => $state === 'an' ? 1 : 0, 'fps' => $state === 'an' ? [str_repeat('a', 64)] : [], 'error' => $state === 'fehler' ? 'Passkey-Ordner hat falsche Rechte' : ''],
             'teile' => ['webseite' => ['branch' => 'main', 'installed' => $INST, 'remote' => $C[1], 'ahead' => 2, 'error' => '',
-                'commits' => [['sha' => $C[1], 'subject' => 'Neu: <script>alert(1)</script> & mehr', 'date' => '2026-12-08T10:00:00+01:00'], ['sha' => $C[0], 'subject' => 'eins', 'date' => '2026-12-07T10:00:00+01:00']]],
+                'root_paths' => ['server/ghostnode-root.sh'], 'root_more' => 0,
+                'commits' => [['sha' => $C[1], 'subject' => 'Neu: <script>alert(1)</script> & mehr', 'date' => '2026-12-08T10:00:00+01:00', 'author' => 'Mia <m@x>', 'merge' => true, 'signiert' => false, 'bereinigt' => true],
+                              ['sha' => $C[0], 'subject' => 'eins', 'date' => '2026-12-07T10:00:00+01:00', 'author' => 'Mia <m@x>', 'merge' => false, 'signiert' => true, 'bereinigt' => false]]],
                 'mastodon' => ['branch' => 'ghostnode', 'installed' => $INST, 'remote' => $M, 'ahead' => 1, 'error' => '', 'commits' => [['sha' => $M, 'subject' => 'Fork', 'date' => '']]]]]]));
 };
 $status('aus');
@@ -118,7 +120,7 @@ a.root_script_ok = lambda: (True, ""); a.upd_web_panic = lambda: False
 a.RES = SV + "/results"; a.LOG = AG + "/agent.log"; a.APPROVALS_USED = AG + "/used.json"; a.SUPERUSERS = SV + "/../superusers"
 a.UPD_PASSKEYS = AG + "/etc/update-passkeys"; a.UPD_COUNTS = AG + "/etc/counts.json"; a.UPD_LOCK = AG + "/etc/sperre"; a.UPD_WEB = ST; a.UPD_ANSWERS = SV + "/upd-antworten"
 a.UPD_PENDING = AG + "/offen"; a.UPD_PIN_DIR = AG + "/pins"; a.conf = lambda: {"DOMAIN": "site.test", "WEB_DIR": AG + "/web"}
-a.upd_target = lambda teil, sha, fetch=True: (True, {"branch": "main", "installed": "0" * 40, "commits": [{"sha": sha, "subject": "Neu <b>", "date": ""}], "ahead": 1})
+a.upd_target = lambda teil, sha, fetch=True: (True, {"branch": "main", "installed": "0" * 40, "commits": [{"sha": sha, "subject": "Neu <b>", "date": "", "author": "t <t@x>", "committer": "t <t@x>", "merge": False, "signiert": False, "bereinigt": False}], "ahead": 1, "merges": 0, "root_paths": [], "root_more": 0})
 calls = []; a.sh = lambda cmd, t=20, inp=None: (calls.append(" ".join(cmd[4:])), (0, "ok"))[1]
 if CMD == "angebot":
     for f in sorted(glob.glob(SV + "/requests/*.json")):
@@ -195,6 +197,8 @@ $card = sv_upd_card();
 t(str_contains($card, 'class="panel sz-m sv-upd"') && str_contains($card, '&lt;script&gt;alert(1)&lt;/script&gt; &amp; mehr') && !str_contains($card, '<script>alert'), 'Karte: 4-Spalten-Raster (sz-m), Betreffzeilen escaped');
 t(str_contains($card, 'href="https://freigabe.site.test/#a=' . $r3['rid'] . '"') && str_contains($card, 'Zur Freigabe-Seite') && !str_contains($card, 'data-wa-') && !str_contains($card, '<script'), 'Karte: nur Link zur Freigabe-Seite, kein Freigabe-Knopf/Skript auf der Webseite');
 t(str_contains($card, 'signiertes Tag vom PC') && str_contains($card, 'git des Servers'), 'Karte: beide Wege und die Grenze ehrlich erklärt');
+t(str_contains($card, 'als root ausführt: server/ghostnode-root.sh') && str_contains($card, '>Merge</span>') && str_contains($card, 'nicht signiert') && str_contains($card, '· signiert') && str_contains($card, 'Steuerzeichen entfernt') && str_contains($card, 'Mia &lt;m@x&gt;'),
+    'Karte: Warnung bei server/, Merge-, Signatur- und Steuerzeichen-Markierung, Autor escaped');
 t(preg_match('/name="sha" value="' . $C[1] . '" checked/', $card) === 1 && str_contains($card, 'value="sv_upd_req"'), 'Karte: neuester Commit vorausgewählt, Formular „Update anfragen“');
 $status('aus', ['seite' => false, 'sperre' => true]);
 $card2 = sv_upd_card();
