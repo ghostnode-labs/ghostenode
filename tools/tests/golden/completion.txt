@@ -1,4 +1,4 @@
-<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons dns docs fdroid firewall freigabe help instagram install login logs mail mailcow mastodon mcp migrate musik-login nitter olddb pelican pma postfach script scriptload scripts secrets socialapi speicher sshkey superuser sylvan tempo ui-katalog ui-status update usedb versionen waechter webcache zugang
+<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons dns docs fdroid firewall freigabe help instagram install login logs mail mailcow mastodon mcp migrate motd musik-login nitter olddb pelican pma postfach script scriptload scripts secrets socialapi speicher sshkey superuser sylvan tempo ui-katalog ui-status update usedb versionen waechter webcache zugang
 admin-geraet => liste neu sperren
 admin-geraet liste => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 admin-geraet neu => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
@@ -147,6 +147,12 @@ mcp status => --daten-loeschen --db= --files= --force --from= --kommentar= --neu
 mcp token => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 mcp update => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 migrate => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+motd => an aus farbe status vorschau
+motd an => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+motd aus => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+motd farbe => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+motd status => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+motd vorschau => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 musik-login => aus neu
 musik-login aus => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 musik-login neu => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen

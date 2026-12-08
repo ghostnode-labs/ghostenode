@@ -248,6 +248,39 @@ ghostnode tempo reset           # OPcache von Hand zurücksetzen (PHP-FPM neu la
 
 PHP-FPM-Änderungen (1 + 6) werden mit `php-fpmX.Y -t` geprüft; bei Fehler bleibt der alte Stand, bei einem Reload-Fehler kommt er zurück. Live-OPcache-Werte (Trefferquote, Neustarts) liest `check` nur über den FPM-Socket mit `cgi-fcgi` (`apt install libfcgi-bin`); ohne das zeigt es die gesetzten Werte. `check` testet außerdem HTTP/2 und Brotli live gegen die eigene Domain.
 
+## Anmeldebild (🪧 `ghostnode motd`)
+
+Statt Ubuntus Werbung (Hilfetext, Neuigkeiten, ESM/Pro, Landscape) zeigt jede SSH-Anmeldung ein kompaktes GhostNode-Bild (höchstens ~25 Zeilen):
+Kopf (Host, Domain, installierter Webseiten-Commit mit Datum), **Warnungen zuerst** (Not-Aus/Panik, Wartungsmodus, `update-sperre`, letztes Backup
+älter als 26 h oder fehlgeschlagen, Platte `/` über 85 %, Neustart nötig), **Dienste** mit ✔/✖ (nginx, apache2, php-fpm, mariadb, Bot, Live,
+HypeRate, Mastodon samt Containern, Mailcow, Wings, Mumble – nur, was installiert ist), Last/RAM/Platte/Laufzeit, offene Updates (davon
+Sicherheit), letztes Backup (Zeit + Größe), fail2ban und die Schnellbefehle.
+
+```bash
+ghostnode motd              # status: an/aus, welche Ubuntu-Skripte abgeschaltet sind
+ghostnode motd vorschau     # so sieht die Anmeldung jetzt aus (Farben nur im Terminal)
+ghostnode motd farbe aus    # Farben beim Login aus (an = Standard; NO_COLOR schaltet sie immer aus)
+ghostnode motd aus          # Ubuntus Bild genau wie vorher; install/update lassen es dann aus
+ghostnode motd an           # wieder einschalten
+```
+
+- **Standard an:** `ghostnode install` und `update` richten es idempotent ein – außer es wurde mit `motd aus` abgewählt (`MOTD_AUS='1'` in `/etc/ghostnode/motd.conf`).
+- **Datei:** `/etc/update-motd.d/05-ghostnode` (root:root 0755, Quelle `server/libexec/ghostnode-motd.py`, Python 3 aus dem Basissystem).
+- **Ubuntu:** `00-header`, `10-help-text`, `50-motd-news`, `50-landscape-sysinfo`, `*esm*`, `*ubuntu-pro*`, `80-livepatch`, `91-contract-ux-info`, `*workshop*`, `90-updates-available`
+  werden **nie gelöscht**, nur ohne Ausführrecht (`chmod a-x`); die alten Rechte stehen in `/etc/ghostnode/motd.state` (0600). `/etc/default/motd-news` bekommt
+  `ENABLED=0` (Kopie der Datei: `/etc/ghostnode/motd-news.orig`). `98-reboot-required` und alles andere bleiben unberührt (die Update-Zahl zeigt das GhostNode-Bild selbst). `aus`
+  stellt Rechte und Datei wieder her und entfernt das GhostNode-Bild.
+- **Nur lesen, nie das Netz:** das Programm liest Dateien (`/proc`, `/etc/ghostnode/setup.conf` nur den Wert `DOMAIN`, `/var/lib/ghostnode/status.json` des Agents,
+  `/var/lib/update-notifier/updates-available`, Backup-Ordner) und fragt `systemctl is-active` – kein PHP, keine Datenbank, kein `git`, keine Geheimnisse.
+  Zwischenspeicher älter als 15 min (status.json) bzw. 30 min (safety.json) und nicht root-eigene Dateien werden ignoriert. Gesamtzeit höchstens 5 s
+  (Alarm), Ende immer mit Code 0 – die Anmeldung scheitert nie daran.
+- **Not-Aus/Wartung:** stehen nur in der Webseiten-Datenbank; der Root-Agent liest sie ohnehin (eine PHP-Abfrage als Web-Benutzer, gemeinsam mit der Update-Sperre,
+  `upd_web_state`) und schreibt sie höchstens alle 4 min als `/var/lib/ghostnode/safety.json` (root:Web-Gruppe 0640, nur `panik`/`wartung`). Die Warnung
+  „Update-Freigabe gesperrt“ kommt von `/etc/ghostnode/update-sperre` (aufheben: `ghostnode freigabe sperre aus`).
+- **Farben** (Cyan/Gold) sind Standard, auch beim Login über `pam_motd`; aus mit `NO_COLOR`, `MOTD_FARBE='0'` in `/etc/ghostnode/motd.conf` oder `ghostnode motd farbe aus`.
+  `vorschau` folgt der Einstellung, entfernt die Farben aber, wenn die Ausgabe kein Terminal ist.
+- Tests: `tools/tests/motd_root_test.sh` (läuft mit `server_root_test.sh`), alles in einem Wegwerf-Ordner.
+
 ## Alte MySQL einmalig übernehmen
 
 Beim `install` fragt das Script nach einer alten MySQL (z. B. Plesk), also nach Adresse, Port, Datenbank, Benutzer und Passwort. Dann:

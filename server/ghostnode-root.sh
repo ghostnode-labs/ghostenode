@@ -247,6 +247,8 @@ $(sa_sources_help)
                     🛰 externer Wächter auf einem ZWEITEN Server (z. B. ns2): prüft Webseite, Status-Seite, Nameserver, Mail und HypeRate jede
                     Minute von außen, meldet Ausfälle (nach 2 Fehlschlägen, Erinnerung stündlich, Rückkehr mit Dauer) über Discord-Webhook
                     und/oder ntfy – Zugänge nur unsichtbar eingegeben (/etc/ghostnode/waechter.env, 0600) – ghostnode waechter hilfe
+  motd [status|an|aus|vorschau|farbe an|aus]  🪧 GhostNode-Anmeldebild bei SSH statt Ubuntu-Werbung (Dienste, Warnungen, Backup, Schnellbefehle – nur lesen, kein Netz);
+                    „aus“ stellt Ubuntus Bild genau wieder her; install/update schalten es ein, außer es wurde mit „aus“ abgewählt
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
 
@@ -286,7 +288,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs logs ui-status ui-katalog musik-login sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs logs ui-status ui-katalog musik-login motd sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = dns ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -302,6 +304,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = dns ] && [ "${COMP_WORDS[3]:-}" = extern ] && [ "${COMP_WORDS[4]:-}" = add ] && [[ "$cur" == -* ]]; then
         COMPREPLY=($(compgen -W "--ip= --transfer-ip= --tsig --ohne-tsig" -- "$cur"))
+    elif [ "$prev" = motd ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status an aus vorschau farbe" -- "$cur"))
     elif [ "$prev" = waechter ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status einrichten pruefen test check kanal an aus entfernen hilfe" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = waechter ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -578,6 +582,7 @@ gn_modul_ok 56-waechter.sh && . "$GN_MOD_DIR/56-waechter.sh"   # gn-waechter
 gn_modul_ok 57-nitter.sh && . "$GN_MOD_DIR/57-nitter.sh"   # gn-nitter
 gn_modul_ok 58-tempo.sh && . "$GN_MOD_DIR/58-tempo.sh"   # gn-tempo
 gn_modul_ok 59-fedifetcher.sh && . "$GN_MOD_DIR/59-fedifetcher.sh"   # gn-fedifetcher
+gn_modul_ok 60-motd.sh && . "$GN_MOD_DIR/60-motd.sh"   # gn-motd
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -619,6 +624,7 @@ case "$CMD" in
         { want web && want postfach; } && { setup_postbox || warn "Postfach nicht eingerichtet – erneut: $0 postfach an"; }   # 9.6: internes Postfach (Postfix, nur lokal)
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle nicht aktualisiert – erneut: $0 fdroid update"; }   # 9.6: nur wenn eingerichtet
         write_credentials
+        motd_auto   # 🪧 GhostNode-Anmeldebild (Standard an, außer mit „ghostnode motd aus“ abgewählt)
         install_cli
         if [ "$ROLLE_OPT" = panel ] || pel_installed; then ( pel_install ) || warn "Gameserver-Panel nicht fertig eingerichtet – erneut: $0 pelican install"; fi
         if [ "$ROLLE_OPT" = social ] || mstdn_installed; then ( mstdn_install ) || warn "Mastodon nicht fertig eingerichtet – erneut: $0 mastodon install"; fi
@@ -670,6 +676,7 @@ case "$CMD" in
         if dns_installed; then ( dns_update ) || warn "DNS (Knot): Einstellungen nicht aktualisiert – Details: $0 dns status"; fi   # eigene Nameserver: knot.conf, Backup-Hook (idempotent)
         if syl_installed; then ( syl_install ) || warn "Sylvan Club: Update übersprungen/fehlgeschlagen – Details: $0 sylvan status"; fi   # nur wenn eingerichtet: Pool, nginx (neue Anwendungen), Zertifikat   # nur wenn eingerichtet: fester Tag + Commit, Backup vor Versionswechsel, Stufe bleibt
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
+        motd_auto   # 🪧 Anmeldebild aktuell halten (idempotent; abgewählt → bleibt aus)
         install_cli
         zs_ok
         check_all ;;
@@ -776,6 +783,7 @@ case "$CMD" in
     mcp) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_mcp ;;   # MCP-Server für den Obsidian-Vault (Block „gn-mcp“)
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
+    motd|anmeldebild) cmd_motd ;;   # 🪧 GhostNode-Anmeldebild statt Ubuntu-Werbung (Block „gn-motd“)
     cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;
     *) die "Unbekannter Befehl: $CMD – Hilfe: ghostnode help" ;;
 esac

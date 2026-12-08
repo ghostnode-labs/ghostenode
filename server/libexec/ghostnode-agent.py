@@ -319,18 +319,26 @@ def upd_client_data(cdj, typ, challenge, origin):
     if c.get('crossOrigin') not in (None, False) or 'topOrigin' in c: return False, 'Eingebettete Bestätigung (crossOrigin) nicht erlaubt.'
     return True, ''
 # ---- Not-Aus (M2): Webseite fragen (nur lesen, als Web-Benutzer) + eigene Sperre, die nur root löscht
+UPD_WEB_STATE = []   # Zwischenspeicher je Lauf: eine PHP-Abfrage liefert Not-Aus UND Wartung (auch für das Anmeldebild, safety.json)
+def upd_web_state():
+    # → {'panik': bool, 'wartung': bool} | None (nicht lesbar) – nur lesen, als Web-Benutzer, höchstens einmal je Agent-Lauf
+    if UPD_WEB_STATE: return UPD_WEB_STATE[0]
+    web = conf().get('WEB_DIR', '/var/www/ghostnode'); res = None
+    if os.path.isfile(web + '/inc/core/common.php'):
+        code = ('chdir(getenv("GN_UI_WEB")); $_SERVER["REMOTE_ADDR"] = "127.0.0.1"; require_once "inc/core/common.php"; require_once "inc/core/site.php";'
+                ' echo json_encode(["panik" => setting("discord_nsfw_off", "") === "1", "wartung" => setting("maintenance", "0") === "1"]);')
+        try:
+            p = subprocess.run(['runuser', '-u', APP_GROUP, '--', 'timeout', '10', 'php', '-d', 'display_errors=0', '-r', code], env={'PATH': '/usr/local/bin:/usr/bin:/bin', 'GN_UI_WEB': web},
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+            j = json.loads(p.stdout.decode('utf-8', 'replace')[:200])
+            if isinstance(j, dict) and isinstance(j.get('panik'), bool) and isinstance(j.get('wartung'), bool): res = {'panik': j['panik'], 'wartung': j['wartung']}
+        except Exception: res = None
+    UPD_WEB_STATE.append(res)
+    return res
 def upd_web_panic():
     # → True | False | None (nicht lesbar)
-    web = conf().get('WEB_DIR', '/var/www/ghostnode')
-    if not os.path.isfile(web + '/inc/core/common.php'): return None
-    code = ('chdir(getenv("GN_UI_WEB")); $_SERVER["REMOTE_ADDR"] = "127.0.0.1"; require_once "inc/core/common.php"; require_once "inc/core/site.php";'
-            ' echo json_encode(["panik" => setting("discord_nsfw_off", "") === "1"]);')
-    try:
-        p = subprocess.run(['runuser', '-u', APP_GROUP, '--', 'timeout', '10', 'php', '-d', 'display_errors=0', '-r', code], env={'PATH': '/usr/local/bin:/usr/bin:/bin', 'GN_UI_WEB': web},
-                           stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
-        j = json.loads(p.stdout.decode('utf-8', 'replace')[:200])
-        return j['panik'] if isinstance(j, dict) and isinstance(j.get('panik'), bool) else None
-    except Exception: return None
+    st = upd_web_state()
+    return st['panik'] if st else None
 def upd_latch(why):
     try: upd_wfile(UPD_LOCK, '%d %s\n' % (int(time.time()), why))
     except OSError: pass
@@ -1233,6 +1241,18 @@ def net_stat(now):   # Netz (Admin-App/Uhr): Summe aller Schnittstellen ohne lo/
     try: open(S + '/net.prev', 'w').write('%d %d %d' % (now, rx, tx))
     except Exception: pass
     return out
+def safety_refresh(c, now):
+    # Anmeldebild (ghostnode motd): Not-Aus/Wartung der Webseite als kleine Datei zwischenspeichern – aus DERSELBEN Abfrage wie die Update-Sperre
+    # (upd_web_state, ein PHP-Aufruf je Lauf, höchstens alle 4 min). Fehler → Datei bleibt (das Anmeldebild ignoriert Stände älter als 30 min).
+    f = S + '/safety.json'
+    try:
+        if now - os.path.getmtime(f) < 240: return
+    except OSError: pass
+    st = upd_web_state()
+    if not st: return
+    tmp = f + '.tmp'
+    with open(tmp, 'w') as fh: json.dump({'time': now, 'panik': st['panik'], 'wartung': st['wartung']}, fh)
+    os.chmod(tmp, 0o640); os.chown(tmp, 0, grp.getgrnam(APP_GROUP).gr_gid); os.replace(tmp, f)
 def status():
     c = conf(); now = int(time.time())
     mem = {}
@@ -1335,6 +1355,8 @@ def status():
     except Exception as e: out['update_info'] = {'passkeys': {'state': 'fehler', 'count': 0, 'keys': [], 'error': str(e)[:200]}, 'teile': {}, 'checked': 0}
     try:   # 🔄 Updates (Block „gn-versionen“): Ergebnis der täglichen Prüfung – nur Anzeige, installiert wird nur von Hand
         out.update(ver_info())
+    except Exception: pass
+    try: safety_refresh(c, now)   # 🪧 Zwischenspeicher für das Anmeldebild
     except Exception: pass
     tmp = S + '/status.json.tmp'
     with open(tmp, 'w') as f: json.dump(out, f)
