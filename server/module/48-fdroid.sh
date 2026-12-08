@@ -368,6 +368,23 @@ fd_apache() {   # dieselben Regeln fest im VirtualHost (zusätzlich zur .htacces
     fi
     rm -f "$bak"; svc reload apache2 2>/dev/null || true
 }
+fd_on_rclone() { [ "$(findmnt -n -o FSTYPE -T "$1" 2>/dev/null | head -n 1)" = fuse.rclone ]; }   # Ordner liegt auf dem Zusatzspeicher (ghostnode speicher)?
+fd_publish_rclone() {   # fd_publish_rclone ZIEL ZEIT VORHER – auf dem Zusatzspeicher (rclone mount): dort gibt es keine harten Links (rsync --link-dest
+    # schlüge fehl bzw. lüde jedes Mal alles hoch) und chown wirkt nicht (--uid/--gid fest). Darum: vorherigen Stand per rename
+    # (auf der Box ohne Kopie) zum neuen machen, „repo“ gleich darauf zeigen lassen (alter, vollständiger Stand), dann nur die Änderungen
+    # in zwei Durchgängen: erst neue APKs/Bilder ohne Index, dann Index + Löschungen am Ende – Clients sehen nie einen Index ohne seine APKs.
+    # shellcheck disable=SC2054   # „D0755,F0644“ ist ein Wert von --chmod, keine Liste
+    local dst=$1 ts=$2 prev=$3 new="$1/.snap/$2" r=(-rlt --chmod=D0755,F0644 --exclude='*.php' --exclude='*.php[0-9]' --exclude='*.phtml' --exclude='*.phar' --exclude='.htaccess' --exclude='.user.ini')
+    if [ -n "$prev" ]; then
+        mv -T "$prev" "$new" || { warn "F-Droid: vorherigen Stand nicht umbenennbar (Zusatzspeicher)."; return 1; }
+        ln -sfn ".snap/$ts" "$dst/.repo.lnk" && mv -Tf "$dst/.repo.lnk" "$dst/repo" || { warn "F-Droid: Umschalten fehlgeschlagen."; return 1; }
+    else install -d -m 0755 "$new" || return 1; fi
+    rsync "${r[@]}" --exclude='/entry.jar' --exclude='/index*' "$FD_WORK/repo/" "$new/" || { warn "F-Droid: Kopieren fehlgeschlagen (Zusatzspeicher) – alter Index bleibt."; return 1; }
+    rsync "${r[@]}" --delete-after "$FD_WORK/repo/" "$new/" || { warn "F-Droid: Index/Löschungen fehlgeschlagen (Zusatzspeicher)."; return 1; }
+    if [ -e "$dst/repo" ] && [ ! -L "$dst/repo" ]; then mv "$dst/repo" "$dst/.snap/alt-$ts"; fi
+    ln -sfn ".snap/$ts" "$dst/.repo.lnk" && mv -Tf "$dst/.repo.lnk" "$dst/repo" || { warn "F-Droid: Umschalten fehlgeschlagen."; return 1; }
+    # kein Rückfall-Stand auf der Box (sonst doppelter Platz und jedes Mal alles hochladen): der vorherige Stand ist jetzt der neue
+}
 fd_publish() {   # repo/ atomar veröffentlichen: Kopie in .snap/<Zeit>, dann Link „repo“ per rename umhängen; Status für die Webseite
     local dst ts cur prev s fp
     dst=$(fd_web_dir)
@@ -378,11 +395,14 @@ fd_publish() {   # repo/ atomar veröffentlichen: Kopie in .snap/<Zeit>, dann Li
     fd_htaccess > "$dst/.htaccess.tmp" && chmod 644 "$dst/.htaccess.tmp" && mv -f "$dst/.htaccess.tmp" "$dst/.htaccess"
     ts=$(date +%Y%m%d-%H%M%S)-$$
     cur=$(readlink "$dst/repo" 2>/dev/null || true); prev=""; [ -n "$cur" ] && [ -d "$dst/$cur" ] && prev="$dst/$cur"
+    if fd_on_rclone "$dst"; then fd_publish_rclone "$dst" "$ts" "$prev" || return 1
+    else
     rsync -a --delete --chmod=D0755,F0644 --exclude='*.php' --exclude='*.php[0-9]' --exclude='*.phtml' --exclude='*.phar' --exclude='.htaccess' --exclude='.user.ini' \
         ${prev:+--link-dest="$prev"} "$FD_WORK/repo/" "$dst/.snap/$ts/" || { rm -rf "${dst:?}/.snap/$ts"; warn "F-Droid: Kopieren fehlgeschlagen."; return 1; }
     chown -R root:root "$dst/.snap/$ts" 2>/dev/null || true
     if [ -e "$dst/repo" ] && [ ! -L "$dst/repo" ]; then mv "$dst/repo" "$dst/.snap/alt-$ts"; fi   # alter Ordner statt Link
     ln -sfn ".snap/$ts" "$dst/.repo.lnk" && mv -Tf "$dst/.repo.lnk" "$dst/repo" || { warn "F-Droid: Umschalten fehlgeschlagen."; return 1; }
+    fi
     for s in "$dst"/.snap/*; do   # aktueller + vorheriger Stand bleiben
         [ -d "$s" ] || continue
         [ "$s" = "$dst/.snap/$ts" ] || [ "$s" = "$prev" ] || rm -rf "${s:?}"
@@ -402,6 +422,7 @@ EOF
 }
 fd_update() {   # „update“ (auch aus „ghostnode update“ und dem Cron): Releases prüfen, APKs laden, Index signieren, veröffentlichen
     local json plan line bad=0 n=0 rc=0
+    if declare -F sp_move_running >/dev/null && sp_move_running; then warn "F-Droid: Zusatzspeicher-Umzug läuft – Update übersprungen (nächster Lauf holt es nach)."; return 0; fi
     step "F-Droid-Paketquelle"
     fd_enabled || { warn "F-Droid: nicht eingerichtet – zuerst: ghostnode fdroid init"; return 2; }
     fd_tools || return 1

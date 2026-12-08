@@ -226,6 +226,18 @@ grep -q 'ln -sfn ".snap/$ts" "$dst/.repo.lnk" && mv -Tf "$dst/.repo.lnk" "$dst/r
 [ "$(stat -c %i "$D/$first/VRC-Nexus-9.6.0-android.apk")" = "$(stat -c %i "$D/$second/VRC-Nexus-9.6.0-android.apk")" ]; t $(( $? == 0 )) "unveränderte APKs als harte Links (kein doppelter Platz)"
 cnt=$(grep -c "^curl $REL/vrc-nexus-v9.6.0/VRC-Nexus-9.6.0-android.apk$" "$MOCK_LOG"); is "$cnt" "1" "schon geprüfte APKs werden nicht erneut geladen"
 
+# ---- auf dem Zusatzspeicher (rclone mount, keine harten Links): vorherigen Stand umbenennen, nur Änderungen, Index zuletzt
+sleep 1; prevr=$(readlink "$D/repo"); ino=$(stat -c %i "$D/$prevr/VRC-Nexus-9.6.0-android.apk")
+( fd_on_rclone() { return 0; }; fd_update ) >/dev/null 2>&1; rc=$?
+cur=$(readlink "$D/repo")
+{ [ "$rc" = 0 ] || [ "$rc" = 3 ]; } && [ "$cur" != "$prevr" ] && [ ! -e "$D/$prevr" ] && [ -s "$D/repo/index-v2.json" ] && [ -s "$D/repo/entry.jar" ] && [ "$(find "$D/.snap" -mindepth 1 -maxdepth 1 -type d | wc -l)" = 1 ]
+t $(( $? == 0 )) "Zusatzspeicher: vorheriger Stand per rename zum neuen, nur ein Stand auf der Box, Index vollständig"
+[ "$(stat -c %i "$D/repo/VRC-Nexus-9.6.0-android.apk")" = "$ino" ]; t $(( $? == 0 )) "… unveränderte APKs nicht neu geschrieben (kein erneutes Hochladen)"
+grep -q "rsync \"\${r\[@\]}\" --exclude='/entry.jar' --exclude='/index\*'" "$RSRC" && grep -q 'rsync "${r\[@\]}" --delete-after' "$RSRC"; t $(( $? == 0 )) "… erst APKs ohne Index, dann Index + Löschungen"
+cur=$(readlink "$D/repo"); : > "$OUT"
+( sp_move_running() { return 0; }; fd_update ) >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && [ "$(readlink "$D/repo")" = "$cur" ] && grep -q "Zusatzspeicher-Umzug läuft" "$OUT"; t $(( $? == 0 )) "Zusatzspeicher-Umzug läuft → F-Droid-Update übersprungen, nichts verändert"
+
 # ---- fdroid update schlägt fehl → alter Stand bleibt online
 cur=$(readlink "$D/repo"); : > "$OUT"
 ( FDROID_MOCK_FAIL=1; export FDROID_MOCK_FAIL; fd_update ) >/dev/null 2>&1; rc=$?
