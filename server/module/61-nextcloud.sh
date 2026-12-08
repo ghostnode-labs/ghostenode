@@ -156,11 +156,6 @@ services:
       - '127.0.0.1:$NC_PORT:80'
     networks: [nc_front, nc_internal]
     depends_on: [redis]
-    healthcheck:
-      test: ['CMD-SHELL', "curl -fsS -o /dev/null http://localhost/status.php || exit 1"]
-      interval: 60s
-      timeout: 10s
-      start_period: 15m
     volumes:
       - $NC_DATA/html:/var/www/html
       - $NC_DATA/data:/srv/ncdata
@@ -662,14 +657,20 @@ nc_admin_note() {   # Notfall-Admin: Zugang in $NC_ADMIN_FILE (0600) – das Pas
 
 nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen – wiederholbar
     nc_load
-    local fresh=0 p; nc_installed || fresh=1
+    local fresh=0; nc_installed || fresh=1
     if [ "$fresh" = 0 ] && [ -n "${NC_WANT_HOST:-}" ] && [ "$NC_WANT_HOST" != "$NC_HOST" ]; then
         die "Nextcloud läuft schon unter $NC_HOST – die Adresse lässt sich nachträglich nicht ändern (Freigabe-Links, Clients, trusted_domains)."
     fi
     nc_preflight
+    if [ -z "${NC_INSTALLED:-}" ]; then   # behaltene Daten (nach „remove“) einer anderen Version: nie still vom Einstieg des Abbilds upgraden lassen
+        local kept; kept=$(sed -n "s/^[$]OC_VersionString = '\([0-9.]*\)';.*/\1/p" "$NC_DATA/html/version.php" 2>/dev/null | head -1)
+        if [ -n "$kept" ] && [ "$kept" != "$NC_VERSION" ]; then
+            die "Hier liegen noch Daten von Nextcloud $kept ($NC_DATA), fest eingetragen ist $NC_VERSION – ohne Sicherungspunkt wird nichts umgestellt. Erst mit Version $kept wieder einrichten (dann ghostnode nextcloud update) oder die Daten bewusst entfernen."
+        fi
+    fi
     step "Nextcloud $NC_VERSION – $NC_HOST"
     nc_docker
-    for p in "$NC_PORT"; do need_port "$p" docker-proxy; done
+    need_port "$NC_PORT" docker-proxy
     : >> "$NC_LOG"; chmod 600 "$NC_LOG"
     nc_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode nextcloud install“ setzt fort)
     nc_env_ensure
@@ -677,7 +678,7 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
     if [ -n "${NC_INSTALLED:-}" ] && [ "$NC_INSTALLED" != "$NC_VERSION" ]; then
         nc_step_ok "$NC_INSTALLED" "$NC_VERSION" || die "$NC_STEP_WHY"
     fi
-    if [ -z "${NC_INSTALLED:-}" ]; then   # noch nie fertig installiert: neues Abbild, leerer Code-Ordner
+    if [ -z "${NC_INSTALLED:-}" ]; then   # noch nie fertig installiert (oder nach „remove“): neues Abbild
         NC_IMAGE_RUN=$NC_IMAGE; NC_RUN_VERSION=$NC_VERSION
         nc_db_pw "$(nc_env_get NC_DB_PASS)"
     else NC_RUN_VERSION=$NC_INSTALLED; fi
