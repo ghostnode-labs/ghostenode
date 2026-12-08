@@ -348,6 +348,12 @@ t $(( $? == 0 )) "remove: Dienst, Timer, Compose, nginx, Backup-Hook, Stand weg"
 [ -d "$NC_DATA/data" ] && [ -f "$NC_ENV" ] && [ -f "$NC_CONF.entfernt" ] && ! grep -q 'DROP DATABASE' "$ST/sql.log.after" 2>/dev/null && has "$ARGV" "^php $WEB_DIR/tools/nextcloud-oidc\.php remove$"
 t $(( $? == 0 )) "remove: Daten, Datenbank, Schlüssel bleiben; OIDC-App auf der Webseite entfernt"
 
+# ---- nach remove: behaltene Daten einer anderen Version werden nie still vom Einstieg des Abbilds upgegradet
+printf "<?php\n\$OC_Version = array(35,0,3,1);\n\$OC_VersionString = '35.0.3';\n" > "$NC_DATA/html/version.php"
+: > "$OUT"; : > "$ARGV"; ( ARGS=(install); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "Neu-Einrichtung über behaltene Daten (35.0.3) mit fester Version 34.0.6 → verweigert"
+has "$OUT" 'DIE Hier liegen noch Daten von Nextcloud 35\.0\.3' && ! has "$ARGV" 'compose .* up -d' && [ ! -e "$NC_CONF" ]; t $(( $? == 0 )) "… mit Hinweis, ohne Container zu starten oder die Rolle einzutragen"
+
 # ---- Einbindung in ghostnode-root.sh, Agent, Webseite
 E=$HERE/../../server/ghostnode-root.sh
 grep -q '^gn_modul_ok 61-nextcloud.sh && \. "\$GN_MOD_DIR/61-nextcloud.sh"   # gn-nextcloud$' "$E"; t $(( $? == 0 )) "Modul geladen"
