@@ -422,6 +422,8 @@ C('nextcloud-speicher-an', 'nextcloud', 'Externer Speicher an', 'Storage Box (EI
 C('nextcloud-speicher-aus', 'nextcloud', 'Externer Speicher aus', 'Storage Box aus Nextcloud nehmen (Daten dort bleiben)', 'nextcloud speicher aus', gefahr=True)
 C('nextcloud-sync-status', 'nextcloud', 'Zugangs-Abgleich', 'Wer wurde ohne Recht cloud.access deaktiviert?', 'nextcloud sync status', nur_lesen=True)
 C('nextcloud-sync', 'nextcloud', 'Zugang jetzt abgleichen', 'Ohne cloud.access → Konto deaktiviert (App-Passwörter weg), mit Recht wieder aktiv', 'nextcloud sync jetzt')
+C('nextcloud-push-status', 'nextcloud', 'Push an Handy-Apps', 'Push über Nextclouds Proxy (→ Apple/Google, US-Anbieter): an oder aus?', 'nextcloud push status', nur_lesen=True)
+C('nextcloud-push', 'nextcloud', 'Push schalten', 'Push an Handy-Apps an/aus (an: Hinweis zum CLOUD Act, Bestätigung im Terminal)', 'nextcloud push {wert}', [ENUM('wert', AN_AUS)], terminal=True)
 C('nextcloud-logs', 'nextcloud', 'Nextcloud-Protokolle', 'Letzte Zeilen (Geheimnisse geschwärzt)', 'nextcloud logs', nur_lesen=True)
 C('nextcloud-remove', 'nextcloud', 'Nextcloud entfernen', 'Nextcloud entfernen – Daten, Datenbank und Schlüssel bleiben (Bestätigung im Terminal)', 'nextcloud remove', gefahr=True, terminal=True)
 C('nextcloud-remove-daten', 'nextcloud', 'Nextcloud + Daten löschen', 'Auch Dateien, Datenbank und Schlüssel löschen (Backup vorher, zwei Bestätigungen im Terminal)', 'nextcloud remove --daten-loeschen', gefahr=True, terminal=True, wort='DATEN-LOESCHEN')
