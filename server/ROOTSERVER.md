@@ -921,6 +921,79 @@ ghostnode docs status | logs | remove          # remove: Daten + Einstellungen b
 - **Neue Version:** Tag aus `git ls-remote --tags https://github.com/cryptpad/cryptpad`, CHANGELOG lesen (Upgrade-Hinweise, SSO-Plugin-Version),
   `DOCS_VERSION`/`DOCS_COMMIT` (und ggf. `DOCS_SSO_*`) ändern, dann `ghostnode update` (Backup vorher, Bau als `gn-docs`, Commit geprüft).
 
+## Nextcloud (☁️ optional, `ghostnode nextcloud`)
+Dateien, Kalender und Kontakte auf **cloud.<domain>** – ohne US-Cloud, Daten auf diesem Server. Offizielles Docker-Abbild `nextcloud`
+(AGPL-3.0, Variante **apache**) als Docker-Compose-Projekt `ghostnode-nextcloud` (Dienst `ghostnode-nextcloud`), fest mit Tag **und** Digest
+(`NC_VERSION`/`NC_IMAGE` oben in `server/module/61-nextcloud.sh`, Stand 2026-12-08: 34.0.6 = Kanal „production“). Dazu ein Valkey-Container
+(BSD-3-Clause, nur Cache, nur internes Netz) und die App **user_oidc** 8.13.0 (AGPL-3.0-or-later, Release-Archiv fest per SHA-256).
+
+```bash
+ghostnode nextcloud install [--domain=cloud.<domain>]   # Abbilder fest, Datenbank + Benutzer in der MariaDB, Zertifikat, nginx, SSO, Timer, Backup-Hook
+ghostnode nextcloud sso an|aus|status                  # an (Standard) = nur GhostNode, automatisch · aus = GhostNode-Knopf + lokale Konten
+ghostnode nextcloud speicher an --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN [--port=23]   # Storage Box als „Externer Speicher“
+ghostnode nextcloud speicher aus|status
+ghostnode nextcloud occ user:list                      # beliebiger occ-Befehl im laufenden Container (als www-data)
+ghostnode nextcloud status | logs | update | remove [--daten-loeschen]
+```
+
+**Vorher:** DNS-Eintrag `cloud.<domain>  A  <Server-IP>` (oder Wildcard `*`) beim DNS-Anbieter – ohne ihn gibt es kein Zertifikat, und Nextcloud
+bleibt hinter einer 503-Seite (`install` warnt deutlich und kann einfach wiederholt werden, sobald DNS stimmt).
+**Danach:** Webseite → Zentrale → Rollen → Recht **`cloud.access`** an die Rollen geben, die Nextcloud nutzen dürfen (Administratoren mit der
+Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
+
+- **Warum apache statt fpm:** der nginx auf dem Host leitet nur weiter (TLS, HSTS, große Uploads). Die von Nextcloud gepflegten Regeln
+  (`.htaccess`: Sicherheits-Kopfzeilen, Rewrites, gesperrte Ordner) bleiben im Abbild und passen immer zur Version; bei fpm müsste der Host-nginx
+  Nextclouds lange, versionsabhängige Vorlage nachbauen und den Code-Ordner lesen dürfen.
+- **Datenbank:** eigene Datenbank `nextcloud` + Benutzer `nextcloud@localhost` in der MariaDB des Hosts, angebunden über den **Unix-Socket**
+  (`/run/mysqld` nur lesbar in den Container gehängt) – kein Netzwerk-Port, die `bind-address` der MariaDB bleibt. Darum kein eigener PostgreSQL.
+  Zufallspasswort nur in `/etc/ghostnode/nextcloud.env` (0600) und in Nextclouds `config.php`.
+- **Netz:** nur `127.0.0.1:18120` → Apache im Container; nach außen nur nginx mit HTTPS (`client_max_body_size 16G`, Puffer aus, 1 h Zeitgrenzen,
+  `/.well-known/carddav|caldav` → `/remote.php/dav/`, HSTS ein Jahr; X-Frame-Options & Co. setzt Nextcloud selbst – keine doppelten Kopfzeilen).
+  Der Container hat ein festes Netz `172.30.120.0/24`; vertraut wird genau dem Gateway `172.30.120.1` (`trusted_proxies`), dazu
+  `trusted_domains = cloud.<domain>`, `overwriteprotocol = https`. Bis die Einrichtung fertig ist, antwortet 443 nur mit 503 (der Web-Installer
+  ist nie erreichbar).
+- **Daten:** `/var/lib/ghostnode-nextcloud/data` (lokal, nie im Web-Ordner), Code/`config.php`/`custom_apps` in `/var/lib/ghostnode-nextcloud/html`,
+  Sicherungspunkt vor Updates in `/var/lib/ghostnode-nextcloud/rollback`. Alles bleibt bei `update`/`remove`.
+- **Anmeldung:** „Mit GhostNode anmelden“ über user_oidc (Anbieter `ghostnode`, OIDC der Webseite, App „nextcloud“, Weiterleitung
+  `https://cloud.<domain>/apps/user_oidc/code`, PKCE). Nur Konten mit `cloud.access`; gesperrte/gebannte nie. Benutzername = GhostNode-Name
+  (`preferred_username`), keine Gruppen, **nie Admin über die Anmeldung**; `soft_auto_provision` ist aus – ein GhostNode-Konto kann nie ein
+  vorhandenes lokales Konto (z. B. den Notfall-Admin) übernehmen. Das OIDC-Geheimnis geht an Nextcloud nur über eine Umgebungsvariable
+  (`--clientsecret-env`), nie in argv.
+- **Notfall-Admin:** lokales Konto `notfall-admin`; das Passwort erscheint bei der ersten Einrichtung **einmal** im Terminal und steht in
+  `/etc/ghostnode/nextcloud-admin.txt` (0600, nur root). Anmeldung ohne GhostNode: `https://cloud.<domain>/login?direct=1`. Danach in Nextcloud
+  Zwei-Faktor (TOTP) einschalten.
+- **Mail:** über die Mailcow, sobald sie umgeschaltet ist (`no-reply@<domain>`, Port 587, STARTTLS; Passwort nur über stdin in `config.php`).
+  Ohne (umgeschaltete) Mailcow verschickt Nextcloud keine Mails – Hinweis bei `install`; nach dem Umschalten: `ghostnode nextcloud update`.
+- **Hintergrundjobs:** `ghostnode-nextcloud-cron.timer` startet alle 5 Minuten `cron.php` im Container (Einstellung „Cron“, kein AJAX-Cron).
+- **Sicherheit:** Brute-Force-Schutz an; App-Store aus (nur die festen Apps), Update-Prüfung aus (Updates nur über die feste Version hier).
+  Aus, weil sie nach außen telefonieren oder hier nichts nützen: `nextcloud_announcements`, `updatenotification`, `survey_client`, `support`,
+  `firstrunwizard`, `recommendations`, `weather_status`, `app_api`, `lookup_server_connector` (würde Profildaten an lookup.nextcloud.com
+  geben); `lookup_server` leer, Verbindungsprüfung nur gegen die eigene Domain. Keine Beispieldateien für neue Konten.
+- **Serverseitige Verschlüsselung: aus (bewusst).** Die Schlüssel lägen auf demselben Server wie die Daten – gegen jemanden mit Zugriff auf den
+  Server schützt sie nicht, sie kostet Leistung und macht Wiederherstellungen riskanter (ohne Schlüssel sind die Dateien verloren). Schutz für den
+  Datenträger ist Sache des Servers/Hosters. Für die Storage Box wäre sie sinnvoller (fremder Speicher) – dann nur für diesen Mount, mit Backup der
+  Schlüssel (`config.php` + `data/files_encryption`), und erst nach einem Test.
+- **Externer Speicher (Storage Box):** nur über einen **eigenen Sub-Account** (Hetzner Robot → Storage Box → Sub-Accounts, z. B. `uNNNNN-sub3`).
+  **Nie** den Backup-Zugang (`ghostnode cloud`, z. B. sub1) oder den Zusatzspeicher (`ghostnode speicher`, z. B. sub2) – das Script lehnt beide
+  und das Hauptkonto ab. Passwort unsichtbar im Terminal (oder `--stdin`), gespeichert nur in `/etc/ghostnode/nextcloud-speicher.env` (0600) und
+  verschlüsselt in Nextcloud. Eingebunden als „Storage Box“ (SFTP, Port 23), sichtbar nur für die Gruppe `admin`; Freigabe an andere Gruppen in
+  Nextcloud → Verwaltung → Externer Speicher. Inhalte dort sind **nicht** im täglichen Backup.
+- **Backup:** täglich `nextcloud-datenbank.sql.gz` (Wartungsmodus nur während des Dumps), `nextcloud-einstellungen.tar.gz` (`config/` +
+  `nextcloud.conf`/`nextcloud.env`) und `nextcloud-apps.json`. Der **Datenordner ist nicht dabei** (zu groß) – mit `NC_DATA_BACKUP='1'` in
+  `/etc/ghostnode/nextcloud.conf` kommt `nextcloud-daten.tar.gz` dazu (Platz prüfen!).
+- **Update (`ghostnode update` bzw. `ghostnode nextcloud update`):** neue Version oben im Modul eintragen (Tag + Digest, höchstens **eine**
+  Hauptversion weiter – sonst bricht das Script vor jeder Änderung ab). Ablauf: `ghostnode-backup` → neues Abbild laden → Wartungsmodus →
+  Sicherungspunkt (Datenbank-Dump + Code/config) → Container stoppen → neues Abbild starten (der Einstieg des Abbilds führt `occ upgrade` aus) →
+  Prüfung (`occ status`: Version, keine Wartung, kein offenes Upgrade). Schlägt das fehl: **Rücknahme** – altes Abbild, Code/config und Datenbank
+  vom Sicherungspunkt, der Fehlversuch bleibt in `html.fehler`. Gleiche Version mit neuem Digest = nur Container ersetzen.
+- **Wiederherstellen von Hand:** `systemctl stop ghostnode-nextcloud`; `gunzip -c nextcloud-datenbank.sql.gz | mysql nextcloud`;
+  `config/` aus `nextcloud-einstellungen.tar.gz` nach `/var/lib/ghostnode-nextcloud/html/`; `ghostnode nextcloud install`;
+  danach `ghostnode nextcloud occ maintenance:data-fingerprint`.
+- **Grenzen:** Wer `cloud.access` verliert, kann sich nicht mehr anmelden – schon angelegte App-Passwörter (Sync-Clients) bleiben aber gültig, bis
+  das Konto in Nextcloud gesperrt wird (`ghostnode nextcloud occ user:disable NAME`). GhostNode-Namen mit Zeichen außerhalb von a–z, 0–9 und
+  `_ . - @` (z. B. Umlaute) sind mit Nextcloud nicht geprüft – im Zweifel vorher mit einem Testkonto ausprobieren. Ein umbenanntes GhostNode-Konto
+  bekommt beim nächsten Anmelden ein neues Nextcloud-Konto (der Name ist die Kennung).
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
@@ -1181,6 +1254,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit Social API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
 | `/opt/ghostnode/mcpvault`, `/var/lib/ghostnode-mcp`, `/etc/ghostnode/mcp*.env` | nur mit MCP-Server: Code (root-eigen), Vault-Klon + Tokens (SHA-256) + Audit-Log + Deploy-Key (0700 `gn-mcp`), Einstellungen (0600) und Verwaltungsschlüssel der Zentrale (0640) |
 | `/opt/ghostnode/mastodon`, `/var/lib/ghostnode-mastodon`, `/etc/ghostnode/mastodon*.env` | nur mit Mastodon: Compose-Datei, Daten (Datenbank, Valkey, Medien) und Schlüssel (0600) |
+| `/opt/ghostnode/nextcloud`, `/var/lib/ghostnode-nextcloud`, `/etc/ghostnode/nextcloud*` | nur mit Nextcloud: Compose-Datei, Code/config (`html/`), Daten (`data/`), Sicherungspunkt (`rollback/`), Einstellungen (0640), Schlüssel + Notfall-Admin + Storage-Box-Zugang (0600) |
 | `/etc/postfix/main.cf`, `/etc/postfix/gn_*`, `/etc/ghostnode/postfach.conf` | internes Postfach: Postfix (nur lokal, erzeugt vom Script), Transport, SMTP-Zugang für außen (0600) |
 | `/etc/ghostnode/mail.conf`, `/etc/rspamd/local.d/`, `/var/lib/rspamd/dkim/`, `/etc/cron.d/ghostnode-mail` | nur mit Mailserver (`ghostnode mail an`): Einstellungen, rspamd, DKIM-Schlüssel (0600, nur `_rspamd`), Empfänger-Liste alle 2 min |
 | `/etc/ghostnode/mailprog.conf`, `/etc/ghostnode/mailprog.env`, `/etc/ghostnode/roundcube.env`, `/etc/ghostnode-mail/`, `/etc/dovecot/`, `/var/vmail`, `/var/www/roundcube`, `/var/lib/roundcube` | nur mit Mail-Programmen/Webmail (`ghostnode mail programme an`, `… webmail an`): Einstellungen, Geheimnisse (0600/0640), Dovecot, Postfächer (Maildir, 0700 vmail), Roundcube (Code root, Daten 0700 roundcube) |
