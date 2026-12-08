@@ -1179,25 +1179,47 @@ sp_box_to_alt() {   # sp_box_to_alt NAME ZEIT – Kopie auf der Box nach alt/ (n
 sp_restore() {   # ghostnode speicher wiederherstellen – nach einem harten Abbruch (Journal eines unterbrochenen Umschaltens, Start-Sperren)
     sp_load
     [ -f "$SP_CONF" ] || { echo "  Zusatzspeicher ist nicht eingerichtet."; return 0; }
-    local k v n="" r="" p="" c="" x s rc=0 todo=()
+    local k v n="" r="" p="" c="" t="" x s rc=0 todo=() neu sfx
     if [ -r "$SP_JOURNAL" ]; then
-        while IFS='=' read -r k v; do case "$k" in name) n=$v ;; richtung) r=$v ;; pfad) p=$v ;; kopie) c=$v ;; esac; done < "$SP_JOURNAL"
-        if ! sp_b_known "$n" || [ "$p" != "$(sp_b_path "$n")" ] || ! sp_path_ok "$p" 2>/dev/null \
-            || { [ "$r" = an ] && [[ "$c" != "$p".vor-speicher-* ]]; } || { [ "$r" = aus ] && [[ "$c" != "$p".zurueck-* ]]; } || { [ "$r" != an ] && [ "$r" != aus ]; }; then
+        while IFS='=' read -r k v; do case "$k" in time) t=$v ;; name) n=$v ;; richtung) r=$v ;; pfad) p=$v ;; kopie) c=$v ;; esac; done < "$SP_JOURNAL"
+        sfx=; case "$r" in an) sfx=${c#"$p".vor-speicher-} ;; aus) sfx=${c#"$p".zurueck-} ;; esac
+        if ! sp_b_known "$n" || [ "$p" != "$(sp_b_path "$n")" ] || ! sp_path_ok "$p" 2>/dev/null || [[ ! "$t" =~ ^[0-9]{1,12}$ ]] \
+            || { [ "$r" != an ] && [ "$r" != aus ]; } || [ "$sfx" = "$c" ] || [[ ! "$sfx" =~ ^[0-9-]+$ ]]; then
             sp_err "Journal $SP_JOURNAL ist unplausibel – nichts verändert, bitte von Hand prüfen."; return 1
         fi
         todo+=("$n")
         if [ "$r" = an ] && [ -d "$c" ]; then
-            echo "── Bereich „$n“: Auslagern war unterbrochen – lokale Daten aus $c zurück nach $p"
-            sp_systemctl disable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
-            sp_b_umount "$n" "$p"
-            rm -f "$SP_UNIT_DIR/$(sp_unit_of "$n").service"; sp_dropins "$n" aus; sp_systemctl daemon-reload || true
-            sp_immutable "$p" aus
-            if [ -e "$p" ] && ! rmdir "$p" 2>/dev/null; then sp_err "$p ist nicht leer – nichts verschoben (lokale Daten bleiben in $c). Bitte prüfen."; return 1; fi
-            mv -T "$c" "$p" || { sp_err "Zurückbenennen fehlgeschlagen – lokale Daten liegen in $c."; return 1; }
-            rm -f "$SP_B_D/$n.conf"; rmdir "$(sp_b_src "$n")" 2>/dev/null || true
-            ok "„$n“ ist wieder lokal ($p). Teilkopie auf der Box wird nach dem Start der Dienste entfernt."
-            r=an-purge
+            # Lief der Bereich nach dem Absturz schon eingehängt (Umschalten fast fertig, danach Neustart)? Dann können Dienste seitdem
+            # auf die Box geschrieben haben – diese Dateien dürfen nie verloren gehen: dann NICHT zurück, sondern fertig auslagern.
+            neu=""
+            if [ -f "$SP_UNIT_DIR/$(sp_unit_of "$n").service" ]; then
+                neu=$(sp_rc lsf -R --files-only --max-age "$(( $(date +%s) - t + 1 ))s" "$(sp_rpath "$n")" 2>/dev/null | head -n 3 || true)
+            fi
+            if [ -n "$neu" ]; then
+                echo "── Bereich „$n“: seit dem Abbruch wurde auf der Box geschrieben ($(tr '\n' ' ' <<<"$neu")…) – das Auslagern wird fertig gemacht, nicht zurückgerollt"
+                sp_b_ok "$n" || sp_systemctl start "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
+                sp_b_ok "$n" || { sp_err "„$n“ lässt sich nicht einhängen – nichts verändert, lokale Daten in $c, neue Daten auf der Box. Bitte prüfen (journalctl -u $(sp_unit_of "$n"))."; return 1; }
+                if ! sp_b_active "$n"; then
+                    SP_B_PATH=$p; SP_B_UID=$(stat -c %u "$c"); SP_B_GID=$(stat -c %g "$c"); SP_B_MODE=$(stat -c %a "$c"); SP_B_SINCE=$t
+                    x=$(sp_rsize "$(sp_rpath "$n")" || true); SP_B_SIZE=${x#* }
+                    sp_b_save "$n" || { sp_err "Zustand ließ sich nicht speichern."; return 1; }
+                fi
+                sp_dropins "$n" an; sp_systemctl daemon-reload || true
+                ok "„$n“ ist ausgelagert. Die alte lokale Kopie bleibt zum Vergleichen in $c – erst löschen, wenn alles stimmt (rm -rf --one-file-system $c)."
+            else
+                echo "── Bereich „$n“: Auslagern war unterbrochen – lokale Daten aus $c zurück nach $p"
+                sp_svcs_stop "$n" || { sp_svcs_start; sp_err "Dienste ließen sich nicht anhalten – nichts verändert."; return 1; }
+                sp_systemctl disable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
+                sp_b_umount "$n" "$p"
+                rm -f "$SP_UNIT_DIR/$(sp_unit_of "$n").service"; sp_dropins "$n" aus; sp_systemctl daemon-reload || true
+                sp_immutable "$p" aus
+                if [ -e "$p" ] && ! rmdir "$p" 2>/dev/null; then sp_svcs_start; sp_err "$p ist nicht leer – nichts verschoben (lokale Daten bleiben in $c). Bitte prüfen."; return 1; fi
+                mv -T "$c" "$p" || { sp_svcs_start; sp_err "Zurückbenennen fehlgeschlagen – lokale Daten liegen in $c."; return 1; }
+                rm -f "$SP_B_D/$n.conf"; rmdir "$(sp_b_src "$n")" 2>/dev/null || true
+                sp_svcs_start
+                ok "„$n“ ist wieder lokal ($p)."
+                r=aus-alt   # Kopie auf der Box nicht löschen, nur nach alt/ verschieben
+            fi
         elif [ "$r" = an ]; then
             if sp_b_active "$n" && sp_b_ok "$n"; then ok "„$n“: das Umschalten war schon fertig – Bereich ist ausgelagert und eingehängt."
             else sp_err "„$n“: $c fehlt und der Bereich ist nicht (richtig) ausgelagert – nichts verändert, bitte prüfen (ghostnode speicher status)."; return 1; fi
@@ -1209,13 +1231,14 @@ sp_restore() {   # ghostnode speicher wiederherstellen – nach einem harten Abb
             sp_systemctl enable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
             if sp_b_ok "$n"; then rm -rf --one-file-system -- "$c"; ok "„$n“ ist wieder ausgelagert und eingehängt; die lokale Teilkopie ist entfernt."
             else sp_err "„$n“ lässt sich nicht einhängen – die lokale Kopie bleibt in $c (journalctl -u $(sp_unit_of "$n"))."; rc=1; fi
-        elif [ -d "$p" ] && ! sp_mounted "$p"; then
+        elif [ -d "$p" ] && ! sp_mounted "$p" && [ -n "$(ls -A "$p" 2>/dev/null | head -n 1)" ] && [ "$(stat -c %a "$p")" != 0 ] \
+            && ! lsattr -d "$p" 2>/dev/null | awk '{print $1}' | grep -q i; then
             echo "── Bereich „$n“: Zurückholen war fast fertig – lokale Daten sind schon in $p, räume auf"
             rm -f "$SP_UNIT_DIR/$(sp_unit_of "$n").service"; sp_dropins "$n" aus; sp_systemctl daemon-reload || true
             [ ! -f "$SP_B_D/$n.conf" ] || mv -f "$SP_B_D/$n.conf" "$SP_B_D/$n.conf.zurueck-$(date +%Y%m%d-%H%M%S)"
             rmdir "$(sp_b_src "$n")" 2>/dev/null || true
             ok "„$n“ ist lokal ($p)."; r=aus-alt
-        else sp_err "„$n“: Stand unklar ($c fehlt, $p eingehängt oder fehlt) – nichts verändert, bitte prüfen."; return 1; fi
+        else sp_err "„$n“: Stand unklar ($c fehlt; $p ist eingehängt, fehlt, ist leer oder der gesperrte Platzhalter) – nichts verändert. Liegen die Daten noch auf der Box: ghostnode speicher bereich liste, ggf. systemctl start $(sp_unit_of "$n")."; return 1; fi
     fi
     # Start-Sperren entfernen (auch ohne Journal), Dienste starten
     for x in $(sp_names); do
@@ -1226,7 +1249,6 @@ sp_restore() {   # ghostnode speicher wiederherstellen – nach einem harten Abb
         for s in $(sp_b_field "$x" 3); do sp_svc_exists "$s" && ! sp_svc_active "$s" && { echo "  starte $s"; sp_systemctl start "$s" || sp_err "$s startet nicht – journalctl -u $s"; }; done
     done
     [ "$r" = aus-alt ] && sp_box_to_alt "$n" "$(date +%Y%m%d-%H%M%S)"
-    [ "$r" = an-purge ] && { sp_rc purge "$(sp_rpath "$n")" >/dev/null 2>&1 || sp_say "⚠ Teilkopie unter $(sp_rpath "$n") ließ sich nicht entfernen – vor einem neuen „bereich an“ aufräumen."; }
     if [ "$rc" = 0 ]; then sp_journal_clear; [ -n "$n" ] && sp_job Fehler "Bereich $n: nach Abbruch wiederhergestellt"; [ ${#todo[@]} -gt 0 ] || ok "Nichts wiederherzustellen."; fi
     sp_status_write || true
     return $rc
