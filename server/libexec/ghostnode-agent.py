@@ -900,7 +900,12 @@ def speicher_info():
                                 'installed': b.get('installed') is True, 'active': b.get('active') is True, 'mounted': b.get('mounted') is True,
                                 'size': num(b.get('size')), 'since': num(b.get('since'))})
     jb = j.get('job') if isinstance(j.get('job'), dict) else {}
-    out['job'] = {'time': num(jb.get('time')), 'state': txt(jb.get('state'), r'läuft|ok|Fehler'), 'msg': str(jb.get('msg', ''))[:200]}
+    pct = num(jb.get('pct'))
+    out['job'] = {'time': num(jb.get('time')), 'state': txt(jb.get('state'), r'läuft|ok|Fehler'), 'msg': str(jb.get('msg', ''))[:200],
+                  # Fortschritt eines laufenden Umzugs (rclone --stats-one-line): Phase, Prozent, übertragen/gesamt, Tempo, Restzeit
+                  'phase': txt(jb.get('phase'), r'messen|probe|vorab|pruefen|abgleich|umschalten'), 'pct': pct if pct is not None and pct <= 100 else None,
+                  'done': txt(jb.get('done'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'), 'total': txt(jb.get('total'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'),
+                  'speed': txt(jb.get('speed'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}/s'), 'eta': txt(jb.get('eta'), r'[0-9a-z.-]{1,20}')}
     return out
 def cloud_info():
     # Cloud-Kopie der Backups (ghostnode cloud …): Liste „targets“ je Ziel; die alten Einzelfelder (erstes Ziel) bleiben für ältere Webseiten
