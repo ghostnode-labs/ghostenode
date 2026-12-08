@@ -420,6 +420,8 @@ C('nextcloud-speicher-an', 'nextcloud', 'Externer Speicher an', 'Storage Box (EI
   [P('host', 'domain', True, 'Host, z. B. u123456-sub3.your-storagebox.de'), TXT('user', r'^u[0-9]{3,12}-sub[0-9]{1,4}$', True, 'Sub-Account, z. B. u123456-sub3'), INT('port', 1, 65535, False, 'Port (23)')],
   terminal=True, geheim=True)
 C('nextcloud-speicher-aus', 'nextcloud', 'Externer Speicher aus', 'Storage Box aus Nextcloud nehmen (Daten dort bleiben)', 'nextcloud speicher aus', gefahr=True)
+C('nextcloud-sync-status', 'nextcloud', 'Zugangs-Abgleich', 'Wer wurde ohne Recht cloud.access deaktiviert?', 'nextcloud sync status', nur_lesen=True)
+C('nextcloud-sync', 'nextcloud', 'Zugang jetzt abgleichen', 'Ohne cloud.access → Konto deaktiviert (App-Passwörter weg), mit Recht wieder aktiv', 'nextcloud sync jetzt')
 C('nextcloud-logs', 'nextcloud', 'Nextcloud-Protokolle', 'Letzte Zeilen (Geheimnisse geschwärzt)', 'nextcloud logs', nur_lesen=True)
 C('nextcloud-remove', 'nextcloud', 'Nextcloud entfernen', 'Nextcloud entfernen – Daten, Datenbank und Schlüssel bleiben (Bestätigung im Terminal)', 'nextcloud remove', gefahr=True, terminal=True)
 C('nextcloud-remove-daten', 'nextcloud', 'Nextcloud + Daten löschen', 'Auch Dateien, Datenbank und Schlüssel löschen (Backup vorher, zwei Bestätigungen im Terminal)', 'nextcloud remove --daten-loeschen', gefahr=True, terminal=True, wort='DATEN-LOESCHEN')

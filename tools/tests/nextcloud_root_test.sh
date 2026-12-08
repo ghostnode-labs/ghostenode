@@ -82,15 +82,23 @@ case "$sub" in
     run|exec)
         [ "$sub" = exec ] && [ "$(rd running 0)" != 1 ] && exit 1
         case "$*" in
-            *config:import*) n=$(find "$S" -name 'import.*' | wc -l); cat > "$S/import.$n.json"; exit "${STUB_IMPORT_RC:-0}" ;;
-            *files_external:import*) cat > "$S/fe.json"; exit 0 ;;
+            *config:import*) n=$(find "$S" -name 'import.*' | wc -l); cat > "$S/import.$n.json"; python3 -I "$NCCFG" import "$S/import.$n.json" || exit 1; exit "${STUB_IMPORT_RC:-0}" ;;
+            *files_external:import*) cat > "$S/fe.json"; [ "${STUB_FE_OK:-1}" = 1 ] && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps([{"mount_id": 9, "mount_point": d[0]["mount_point"], "storage": "SFTP"}]))' "$S/fe.json" > "$S/fe.list"; exit 0 ;;
             *cron.php*) exit 0 ;;
+            *ATTR_INIT_COMMAND*) echo 1002; exit 0 ;;
+            *file_get_contents*) [ "${STUB_HAIRPIN:-1}" = 1 ] && printf '{"issuer":"https://example.org","authorization_endpoint":"https://example.org/oauth/authorize"}'; exit 0 ;;
         esac
-        cmd=''; prev=''; for a in "$@"; do [ "$prev" = occ ] && { cmd=$a; break; }; prev=$a; done
+        cmd=''; prev=''; rest=(); for a in "$@"; do if [ -n "$cmd" ]; then rest+=("$a"); elif [ "$prev" = occ ]; then cmd=$a; fi; prev=$a; done
         case "$cmd" in
+            config:system:set|config:system:get|config:system:delete) python3 -I "$NCCFG" "$cmd" "${rest[@]}"; exit $? ;;
+            user_oidc:provider) if [ "${#rest[@]}" -gt 0 ]; then echo "${rest[0]}" > "$S/provider"; else cat "$S/provider" 2>/dev/null; fi ;;
+            user:list) cat "$S/users.json" 2>/dev/null || echo '{}' ;;
+            user:disable|user:enable) echo "$cmd ${rest[0]}" >> "$S/useracts"
+                python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d[sys.argv[2]]["enabled"]=(sys.argv[3]=="user:enable"); json.dump(d,open(f,"w"))' "$S/users.json" "${rest[0]}" "$cmd" ;;
+            user:auth-tokens:delete) echo "tokens ${rest[*]}" >> "$S/useracts" ;;
             status) v=$(rd version 0); printf '{"installed":%s,"version":"%s.1","versionstring":"%s","maintenance":%s,"needsDbUpgrade":false}\n' \
                         "$([ "$(rd installed 0)" = 1 ] && echo true || echo false)" "$v" "$v" "$([ "$(rd mm 0)" = 1 ] && echo true || echo false)" ;;
-            maintenance:install) echo 1 > "$S/installed"; exit "${STUB_INSTALL_RC:-0}" ;;
+            maintenance:install) echo 1 > "$S/installed"; python3 -I "$NCCFG" init; exit "${STUB_INSTALL_RC:-0}" ;;
             maintenance:mode) case "$*" in *--on*) echo 1 > "$S/mm" ;; *--off*) echo 0 > "$S/mm" ;; esac ;;
             files_external:list) cat "$S/fe.list" 2>/dev/null || echo '[]' ;;
         esac
@@ -98,6 +106,47 @@ case "$sub" in
 esac
 exit 0
 EOF
+# config.php des Platzhalters: JSON in $NC_DATA/html/config/config.php (so prüft die Rücknahme dieselbe Datei wie in echt)
+NCCFG=$T/nccfg.py
+cat > "$NCCFG" <<'EOF'
+import json, os, sys
+f = os.environ["NCCFG_FILE"]
+def load():
+    try: return json.load(open(f))
+    except Exception: return None
+def save(d): os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(d, open(f, "w"))
+op = sys.argv[1]; a = sys.argv[2:]
+if op == "init":
+    save({"instanceid": "ocabc123", "passwordsalt": "salzsalz", "secret": "geheimgeheim", "datadirectory": "/srv/ncdata", "dbname": "nextcloud",
+          "dbtype": "mysql", "dbuser": "oc_admin", "dbpassword": "wegwerf", "trusted_domains": {"0": "localhost"}}); sys.exit(0)
+d = load()
+if d is None: sys.exit(1)
+if op == "import":
+    new = json.load(open(a[0]))["system"]
+    if os.environ.get("STUB_IMPORT_REPLACE") == "1": d = new
+    else: d.update(new)
+    save(d); sys.exit(0)
+keys = [x for x in a if not x.startswith("--")]
+opts = dict(x[2:].split("=", 1) if "=" in x else (x[2:], "") for x in a if x.startswith("--"))
+if op == "config:system:set":
+    v = opts.get("value", ""); t = opts.get("type", "string")
+    v = (v == "true") if t == "boolean" else int(v) if t == "integer" else v
+    c = d
+    for k in keys[:-1]: c = c.setdefault(k, {})
+    c[keys[-1]] = v; save(d); sys.exit(0)
+c = d
+for k in keys[:-1]: c = c.get(k, {}) if isinstance(c, dict) else {}
+if op == "config:system:delete":
+    if isinstance(c, dict): c.pop(keys[-1], None)
+    save(d); sys.exit(0)
+if op == "config:system:get":
+    if not isinstance(c, dict) or keys[-1] not in c: sys.exit(1)
+    v = c[keys[-1]]
+    if isinstance(v, dict): print("\n".join(str(x) for x in v.values()))
+    elif isinstance(v, bool): print("true" if v else "false")
+    else: print(v)
+EOF
+NCCFG_FILE=$NC_DATA/html/config/config.php
 cat > "$T/bin/mysql" <<'EOF'
 #!/bin/sh
 echo "mysql $*" >> "$ARGV"
@@ -115,6 +164,7 @@ echo "php \$*" >> "$ARGV"
 case " \$* " in
     *" ensure "*) case " \$* " in *" --rotate "*) s="$SECRET" ;; *) s="" ;; esac; printf '{"client_id":"%s","secret":"%s","created":true}\n' "$CID" "\$s" ;;
     *" remove "*) echo '{"removed":true}' ;;
+    *" liste"*) [ -f "$ST/web_fail" ] && exit 1; cat "$ST/web_subs.json" 2>/dev/null || echo '{"v":1,"ok":true,"subs":[]}' ;;
 esac
 EOF
 cat > "$T/bin/runuser" <<'EOF'
@@ -134,7 +184,7 @@ case "$*" in
 esac
 exit 0
 EOF
-chmod 755 "$T/bin/"*; PATH="$T/bin:$PATH"; export ARGV ST STUB_IMG_RC STUB_PULL_RC STUB_UPGRADE_FAIL STUB_INSTALL_RC STUB_IMPORT_RC STUB_MYSQL_RC STUB_BK_RC STUB_CURL_RC FAKE_TGZ
+chmod 755 "$T/bin/"*; PATH="$T/bin:$PATH"; export ARGV ST NCCFG NCCFG_FILE STUB_FE_OK STUB_HAIRPIN STUB_IMPORT_REPLACE STUB_IMG_RC STUB_PULL_RC STUB_UPGRADE_FAIL STUB_INSTALL_RC STUB_IMPORT_RC STUB_MYSQL_RC STUB_BK_RC STUB_CURL_RC FAKE_TGZ
 # gefälschtes user_oidc-Archiv (ein Ordner user_oidc/, Version 8.13.0)
 mkdir -p "$T/tgz/user_oidc/appinfo"; printf '<info>\n\t<id>user_oidc</id>\n\t<version>%s</version>\n</info>\n' "$NC_OIDC_APP_VERSION" > "$T/tgz/user_oidc/appinfo/info.xml"
 FAKE_TGZ=$T/user_oidc.tgz; tar -czf "$FAKE_TGZ" -C "$T/tgz" user_oidc
@@ -171,6 +221,8 @@ grep -qF "        - subnet: $NC_SUBNET" <<<"$Y" && grep -qF "          gateway: 
 t $(( $? == 0 )) "Compose: festes Netz (ein vertrauter Proxy), Valkey nur intern, Apache schreibt die IP nicht um"
 grep -qF "PHP_UPLOAD_LIMIT: '16G'" <<<"$Y" && grep -qF "APACHE_BODY_LIMIT: '0'" <<<"$Y" && grep -qF "REDIS_HOST: nc-redis" <<<"$Y"; t $(( $? == 0 )) "Compose: Uploads bis 16G, Valkey als Cache"
 ! grep -qiE 'password|secret|gns_|MYSQL_' <<<"$Y"; t $(( $? == 0 )) "Compose: keine Geheimnisse"
+grep -qF '      - "example.org:host-gateway"' <<<"$Y"; t $(( $? == 0 )) "Compose: Webseite über den Host erreichbar (extra_hosts host-gateway, kein Hairpin-NAT)"
+( DOMAIN='bad domain;x'; nc_compose_yml ) | grep -q 'extra_hosts'; t $(( $? != 0 )) "Compose: ungültige Domain → kein extra_hosts"
 U=$(nc_unit_text); grep -qxF "ExecStart=/usr/bin/docker compose -p ghostnode-nextcloud -f $NC_DIR/docker-compose.yml up -d --remove-orphans" <<<"$U" && grep -qxF 'Requires=docker.service' <<<"$U"
 t $(( $? == 0 )) "Unit: Compose-Projekt ghostnode-nextcloud"
 CS=$(nc_cron_service_text); CT=$(nc_cron_timer_text)
@@ -196,7 +248,7 @@ mkdir -p "$NC_LE_LIVE/cloud.example.org"; echo x > "$NC_LE_LIVE/cloud.example.or
 NC_OIDC_APP_SHA256=$(sha256sum "$FAKE_TGZ" | cut -d' ' -f1)
 : > "$OUT"; : > "$LOG"; : > "$ARGV"
 ( ARGS=(install); cmd_nextcloud ) > "$T/screen1.txt" 2>&1; rc=$?
-is "$rc" "0" "install läuft durch $(grep DIE "$OUT")"
+is "$rc" "0" "install läuft durch $(grep "DIE\|^FAIL Selbst" "$OUT")"
 is "$(cat "$ST/installed")/$(cat "$ST/version")" "1/34.0.6" "Nextcloud 34.0.6 über occ maintenance:install eingerichtet"
 DBPW=$(sed -n "s/^NC_DB_PASS='\(.*\)'$/\1/p" "$NC_ENV"); ADPW=$(sed -n "s/^NC_ADMIN_PASS='\(.*\)'$/\1/p" "$NC_ENV")
 [[ "$DBPW" =~ ^[A-Za-z0-9]{40}$ ]] && [[ "$ADPW" =~ ^[A-Za-z0-9]{32}$ ]] && [ "$(stat -c %a "$NC_ENV")" = 600 ]; t $(( $? == 0 )) "nextcloud.env 0600: zufälliges Datenbank- + Admin-Passwort"
@@ -210,15 +262,18 @@ grep -qx "OC_PASS=$ADPW" "$ST/env" && has "$ARGV" "exec -T -e OC_PASS -u www-dat
 python3 -I -c 'import json,sys,glob
 d=[json.load(open(f)) for f in sorted(glob.glob(sys.argv[1]+"/import.*.json"))]
 assert any(x["system"].get("dbpassword")==sys.argv[2] and x["system"].get("dbuser")=="nextcloud" for x in d)' "$ST" "$DBPW"; t $(( $? == 0 )) "Datenbank-Passwort über stdin → config:import"
-python3 -I -c 'import json,sys,glob
-s={}
-for f in sorted(glob.glob(sys.argv[1]+"/import.*.json")): s.update(json.load(open(f))["system"])
-assert s["trusted_domains"]==["cloud.example.org"] and s["overwriteprotocol"]=="https" and s["overwrite.cli.url"]=="https://cloud.example.org"
-assert s["trusted_proxies"]==["172.30.120.1"] and s["auth.bruteforce.protection.enabled"] is True
-assert s["appstoreenabled"] is False and s["updatechecker"] is False and s["lookup_server"]=="" and s["connectivity_check_domains"]==["example.org"]
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["dbpassword"]==sys.argv[2] and d["instanceid"]=="ocabc123" and d["secret"]=="geheimgeheim"' "$NCCFG_FILE" "$DBPW" && [ ! -e "$NCCFG_FILE.gn-vorher" ]
+t $(( $? == 0 )) "config.php: Passwort gesetzt, Grundwerte (instanceid, secret) unverändert, keine Sicherungskopie übrig"
+python3 -I -c 'import json,sys
+s=json.load(open(sys.argv[1]))
+assert s["trusted_domains"]=={"0": "cloud.example.org"} and s["overwriteprotocol"]=="https" and s["overwrite.cli.url"]=="https://cloud.example.org"
+assert s["trusted_proxies"]=={"0": "172.30.120.1"} and s["auth.bruteforce.protection.enabled"] is True and s["loglevel"]==2
+assert s["appstoreenabled"] is False and s["updatechecker"] is False and s["lookup_server"]=="" and s["connectivity_check_domains"]=={"0": "example.org"}
 u=s["user_oidc"]; assert u["soft_auto_provision"] is False and u["auto_provision"] is True
-assert s["default_phone_region"]=="DE" and s["skeletondirectory"]==""' "$ST"
-t $(( $? == 0 )) "Einstellungen: trusted_domains, HTTPS, ein vertrauter Proxy, Brute-Force-Schutz, App-Store/Update-Prüfung/Lookup aus, keine Übernahme lokaler Konten"
+assert s["default_phone_region"]=="DE" and s["skeletondirectory"]==""
+assert s["dbdriveroptions"]=={"1002": "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED"}' "$NCCFG_FILE"
+t $(( $? == 0 )) "MariaDB: READ COMMITTED je Verbindung (dbdriveroptions) statt globaler Einstellung"
+has "$ARGV" 'occ config:system:set trusted_domains 0 --value=cloud.example.org$' && ! has "$ARGV" 'config:import.*trusted'; t $(( $? == 0 )) "Einstellungen: trusted_domains, HTTPS, ein vertrauter Proxy, Brute-Force-Schutz, App-Store/Update-Prüfung/Lookup aus, keine Übernahme lokaler Konten"
 for a in nextcloud_announcements updatenotification survey_client lookup_server_connector weather_status app_api; do has "$ARGV" "occ app:disable $a$"; t $(( $? == 0 )) "App mit Verbindungen nach außen aus: $a"; done
 has "$ARGV" 'occ background:cron$'; t $(( $? == 0 )) "Hintergrundjobs auf Cron gestellt"
 [ -f "$NC_DATA/html/custom_apps/user_oidc/appinfo/info.xml" ] && has "$ARGV" 'occ app:enable user_oidc$' && has "$ARGV" "^curl .*--proto =https .*$NC_OIDC_APP_URL$"
@@ -227,8 +282,8 @@ has "$ARGV" "^php $WEB_DIR/tools/nextcloud-oidc\.php ensure --url=https://cloud\
 grep -qx "NC_OIDC_SECRET='$SECRET'" "$NC_ENV" && grep -qx "NC_OIDC_CLIENT_ID='$CID'" "$NC_ENV"; t $(( $? == 0 )) "nextcloud.env: client_id + Geheimnis"
 grep -qx "GN_NC_OIDC=$SECRET" "$ST/env" && has "$ARGV" "occ user_oidc:provider ghostnode --clientid=$CID --clientsecret-env=GN_NC_OIDC --discoveryuri=https://example.org/\.well-known/openid-configuration "
 t $(( $? == 0 )) "Anbieter „ghostnode“ in user_oidc – Geheimnis nur über die Umgebung (--clientsecret-env)"
-has "$ARGV" '--unique-uid=0 --mapping-uid=preferred_username --mapping-display-name=name --mapping-email=email --mapping-avatar=picture --group-provisioning=0 --check-bearer=0 --bearer-provisioning=0'
-t $(( $? == 0 )) "Benutzername = GhostNode-Name, keine Gruppen (kein Admin über die Anmeldung)"
+has "$ARGV" '--unique-uid=0 --mapping-uid=sub --mapping-display-name=preferred_username --mapping-email=email --mapping-avatar=picture --group-provisioning=0 --check-bearer=0 --bearer-provisioning=0'
+t $(( $? == 0 )) "Kennung = OIDC-sub (feste Konto-Nummer), Anzeige = GhostNode-Name, keine Gruppen (kein Admin über die Anmeldung)"
 has "$ARGV" 'occ config:app:set --type=string --value=0 user_oidc allow_multiple_user_backends$'; t $(( $? == 0 )) "Standard: automatische Weiterleitung zu GhostNode (Notzugang ?direct=1)"
 ! grep -qF "$SECRET" "$ARGV" "$LOG" "$OUT" "$T/screen1.txt" "$NC_STATE" "$NC_CONF" "$NC_DIR/docker-compose.yml"; t $(( $? == 0 )) "OIDC-Geheimnis nie in argv, Bildschirm, Protokoll, Stand, nextcloud.conf oder Compose"
 is "$(grep -cF "$ADPW" "$T/screen1.txt")" "1" "Passwort des Notfall-Admins genau einmal im Terminal"
@@ -246,7 +301,7 @@ grep -q 'cloud.access' "$T/screen1.txt" && grep -q 'cloud.example.org  A  203.0.
 has "$OUT" '^OK https://cloud.example.org/status.php → eingerichtet'; t $(( $? == 0 )) "Prüfung über HTTPS (status.php)"
 
 # ---- Webseiten-Backup-Hook läuft (mit Mocks): Wartung an → Dump → Wartung aus
-W=$T/bk; mkdir -p "$W"; mkdir -p "$NC_DATA/html/config"; echo '<?php' > "$NC_DATA/html/config/config.php"
+W=$T/bk; mkdir -p "$W"
 ( set -euo pipefail; . "$HK" ) 2>"$T/hook.err"; rc=$?
 is "$rc" "0" "Backup-Hook läuft unter set -euo pipefail $(head -c 200 "$T/hook.err")"
 [ -s "$W/nextcloud-datenbank.sql.gz" ] && tar -tzf "$W/nextcloud-einstellungen.tar.gz" | grep -q '^config/config.php$' && [ ! -e "$W/nextcloud-daten.tar.gz" ] && [ "$(cat "$ST/mm")" = 0 ]
@@ -257,6 +312,41 @@ cp "$NC_ENV" "$T/env.1"; : > "$OUT"; : > "$LOG"; : > "$ARGV"
 ( ARGS=(update); cmd_nextcloud ) > "$T/screen2.txt" 2>&1; is "$?" "0" "zweiter Lauf (update, gleiche Version)"
 ! has "$ARGV" 'maintenance:install' && ! has "$ARGV" 'ensure .*--rotate' && cmp -s "$NC_ENV" "$T/env.1" && ! has "$LOG" '^BACKUP$'; t $(( $? == 0 )) "idempotent: keine neue Installation, kein neues Geheimnis, kein Backup ohne Versionswechsel"
 ! grep -qF "$ADPW" "$T/screen2.txt" && ! has "$ARGV" '^curl .*user_oidc'; t $(( $? == 0 )) "zweiter Lauf: Admin-Passwort nicht erneut gezeigt, user_oidc nicht erneut geladen"
+
+# ---- config:import, das config.php ersetzen würde: Grundwerte fehlen → Datei zurück, Fehler
+cp "$NCCFG_FILE" "$T/cfg.vorher"
+( STUB_IMPORT_REPLACE=1; export STUB_IMPORT_REPLACE; printf '{"system": {"mail_smtppassword": "x123"}}' | nc_cfg_secret mail_smtppassword ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "config:import mit unerwarteter Wirkung → Fehler"
+cmp -s "$NCCFG_FILE" "$T/cfg.vorher" && [ ! -e "$NCCFG_FILE.gn-vorher" ]; t $(( $? == 0 )) "… config.php byte-gleich zurückgesetzt"
+( printf '{"system": {"mail_smtppassword": "x123"}}' | nc_cfg_secret mail_smtppassword ) >/dev/null 2>&1; t $(( $? == 0 )) "config:import, das zusammenführt → angenommen"
+cp "$T/cfg.vorher" "$NCCFG_FILE"
+
+# ---- Selbsttest schlägt laut fehl (Container erreicht die Webseite nicht)
+: > "$OUT"; ( STUB_HAIRPIN=0; export STUB_HAIRPIN; ARGS=(update); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "Selbsttest: Webseite aus dem Container nicht erreichbar → update meldet Fehler"
+has "$OUT" '^FAIL Selbsttest: Container erreicht https://example.org/.well-known/openid-configuration nicht' && has "$OUT" '^DIE Nextcloud-Selbsttest fehlgeschlagen'; t $(( $? == 0 )) "… mit Grund"
+has "$OUT" '^OK Selbsttest: trusted_domains = cloud.example.org' && has "$OUT" '^OK Selbsttest: Anbieter „ghostnode“' && has "$OUT" '^OK Selbsttest: https://cloud.example.org/status.php über nginx'
+t $(( $? == 0 )) "Selbsttest prüft trusted_domains, user_oidc-Anbieter und status.php über nginx"
+
+# ---- Zugangs-Abgleich (Recht cloud.access → Nextcloud-Konten)
+echo '{"12":{"enabled":true,"backend":"OIDC"},"13":{"enabled":true,"backend":"OIDC"},"99":{"enabled":false,"backend":"OIDC"},"notfall-admin":{"enabled":true,"backend":"Database"},"alice":{"enabled":true,"backend":"Database"}}' > "$ST/users.json"
+echo '{"v":1,"ok":true,"subs":["12"]}' > "$ST/web_subs.json"; : > "$ST/useracts"; : > "$OUT"
+( nc_sync jetzt ) >/dev/null 2>&1; is "$?" "0" "Abgleich läuft"
+is "$(sort "$ST/useracts" | tr '\n' '|')" "tokens 13 --last-used-before=$(date -d tomorrow +%F)|user:disable 13|" "ohne cloud.access: Konto 13 deaktiviert + App-Passwörter gelöscht – sonst nichts (Admin, lokale, schon gesperrte nie)"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["deaktiviert"]==["13"]' "$NC_SYNC_STATE" && [ "$(stat -c %a "$NC_SYNC_STATE")" = 600 ]; t $(( $? == 0 )) "Abgleich merkt sich, wen er deaktiviert hat (0600)"
+: > "$ST/useracts"; ( nc_sync auto ) >/dev/null 2>&1; [ ! -s "$ST/useracts" ]; t $(( $? == 0 )) "zweiter Abgleich: nichts zu tun"
+echo '{"v":1,"ok":true,"subs":["12","13","99"]}' > "$ST/web_subs.json"; : > "$ST/useracts"
+( nc_sync auto ) >/dev/null 2>&1; is "$(cat "$ST/useracts")" "user:enable 13" "Recht wieder da → nur das vom Abgleich deaktivierte Konto wird aktiviert (99 war von Hand gesperrt und bleibt)"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["deaktiviert"]==[]' "$NC_SYNC_STATE"; t $(( $? == 0 )) "… und aus der Liste genommen"
+echo '{"v":1,"ok":true,"subs":[]}' > "$ST/web_subs.json"; : > "$ST/useracts"; : > "$OUT"
+( NC_SYNC_MAX=1; nc_sync auto ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "zu viele Sperren auf einmal → abgebrochen"; [ ! -s "$ST/useracts" ] && has "$OUT" 'WARN Zugangs-Abgleich: 2 Konten würden auf einmal'; t $(( $? == 0 )) "… ohne Änderung, mit Hinweis"
+( NC_SYNC_MAX=1; nc_sync alle ) >/dev/null 2>&1; is "$(grep -c '^user:disable' "$ST/useracts")" "2" "„sync alle“ setzt es bewusst trotzdem um"
+touch "$ST/web_fail"; : > "$ST/useracts"; ( nc_sync auto ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "Webseite antwortet nicht → Fehler"; [ ! -s "$ST/useracts" ]; t $(( $? == 0 )) "… nichts verändert"; rm -f "$ST/web_fail"
+echo '{"ok":false}' > "$ST/web_subs.json"; ( nc_sync auto ) >/dev/null 2>&1; t $(( $? != 0 )) "unerwartete Antwort der Webseite → nichts verändert"
+[ -f "$NC_UNIT_DIR/ghostnode-nextcloud-sync.timer" ] && grep -qxF 'OnUnitActiveSec=10min' "$NC_UNIT_DIR/ghostnode-nextcloud-sync.timer" && grep -qxF 'ExecStart=/usr/local/bin/ghostnode nextcloud sync auto' "$NC_UNIT_DIR/ghostnode-nextcloud-sync.service" && has "$LOG" 'systemctl enable --now ghostnode-nextcloud-sync\.timer'
+t $(( $? == 0 )) "Abgleich alle 10 Minuten (Timer, „sync auto“ überspringt bei laufender Sperre)"
 
 # ---- Update auf die nächste Hauptversion (Erfolg)
 OLD_IMG=$NC_IMAGE; echo "MARKE-34" > "$NC_DATA/html/marke"
@@ -361,7 +451,7 @@ grep -q '^    nextcloud|nc) \[ -f "\$CONF" \] || die .*cmd_nextcloud ;;' "$E"; t
 grep -q '^        if nc_installed; then ( nc_install ) || warn ' "$E"; t $(( $? == 0 )) "ghostnode update hält Nextcloud aktuell (eigene Subshell)"
 grep -q 'nc_installed; then nc_check; fi' "$HERE/../../server/module/28-check.sh"; t $(( $? == 0 )) "ghostnode check prüft Nextcloud"
 out=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$E" hilfe 2>/dev/null); grep -q '  nextcloud \[status|install' <<<"$out" && grep -q 'speicher \[status|an --host=H --user=U' <<<"$out"; t $(( $? == 0 )) "Hilfe nennt nextcloud"
-grep -q 'compgen -W "status install update remove logs occ sso speicher"' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
+grep -q 'compgen -W "status install update remove logs occ sso speicher sync"' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
 AG=$HERE/../../server/libexec/ghostnode-agent.py
 grep -q "S + '/nextcloud.json'" "$AG" && grep -q "'postfix', 'rspamd', 'ghostnode-nextcloud']" "$AG" && grep -q "label=com.docker.compose.project=ghostnode-nextcloud" "$AG"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
 grep -q "'cloud.access'" "$HERE/../../inc/core/site.php" && grep -q "'nextcloud' => \[OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'\]" "$HERE/../../inc/modules/oidc.php"; t $(( $? == 0 )) "Webseite: Recht cloud.access + Dienst-App „nextcloud“"

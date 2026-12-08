@@ -232,6 +232,20 @@ function oidc_docs_client_remove(): bool { return oidc_service_client_remove('do
 /** Nextcloud-App (user_oidc, Recht cloud.access) – legt nur ghostnode-root.sh über tools/nextcloud-oidc.php an */
 function oidc_nextcloud_client(string $redirect, bool $rotate = false): array { return oidc_service_client('nextcloud', $redirect, $rotate); }
 function oidc_nextcloud_client_remove(): bool { return oidc_service_client_remove('nextcloud'); }
+/**
+ * Wer darf sich gerade bei Nextcloud anmelden? → Liste der „sub“ (Konto-Nummern = Kennung in Nextcloud). Gleiche Prüfung wie bei jeder
+ * Anmeldung (Recht cloud.access, aktiv, nicht gebannt, ggf. 2FA) plus nicht abgelaufen. Nur lesen – für den Abgleich „ghostnode nextcloud sync“.
+ */
+function oidc_nextcloud_allowed_subs(): array {
+    $app = ['req_perm' => OIDC_SERVICE_APPS['nextcloud'][2]];   // fest cloud.access – auch ohne angelegte App gleich streng
+    $subs = [];
+    foreach (site_db()->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $u = user_load((int)$id);
+        if (!$u || user_expired($u) || !oidc_user_allowed($app, $u)) continue;
+        $subs[] = (string)(int)$u['id'];
+    }
+    return $subs;
+}
 /** Angabe „expires_in“ der Token-Antwort: Roundcube hält seine Sitzung genau so lange (kein refresh_token) – dort 12 h, sonst 10 min */
 function oidc_expires_in(array $app): int {
     $rc = setting('roundcube_oidc_client', '');

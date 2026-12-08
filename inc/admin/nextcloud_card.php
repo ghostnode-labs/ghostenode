@@ -46,12 +46,13 @@ function sv_nextcloud_card(?array $d, ?array $u): string {
     foreach (NC_CARD_SERVICES as $k => $label) { [$t, $cl] = $c === null ? ['–', ''] : $on(!empty($c[$k])); $h .= $row($label, $t, $cl); }
     if (array_key_exists('cron', $d) && $d['cron'] !== null) $h .= $row('Hintergrundjobs (Cron, alle 5 min)', $d['cron'] ? 'Timer aktiv' : 'Timer aus', $d['cron'] ? 'sv-ok' : 'sv-bad');
     $h .= $row('Anmeldung mit GhostNode', $sso ? ($auto ? 'an – nur GhostNode (automatisch)' : 'an – Knopf + lokale Konten') : 'aus', $sso ? 'sv-ok' : 'sv-warn')
+        . (isset($d['gesperrt']) && is_int($d['gesperrt']) ? $row('Ohne Recht deaktiviert (Abgleich alle 10 min)', e((string)$d['gesperrt'])) : '')
         . $row('Mail', ($d['mail'] ?? '') === 'mailcow' ? 'über Mailcow' : 'aus', ($d['mail'] ?? '') === 'mailcow' ? '' : 'sv-warn')
         . $row('Externer Speicher (Storage Box)', !empty($d['speicher']) ? 'an (eigener Sub-Account)' : 'aus')
         . $row('Backup', !empty($d['data_backup']) ? 'Datenbank + config + Dateien' : 'Datenbank + config (Dateien nicht)', !empty($d['data_backup']) ? '' : 'sv-warn');
     $roles = [];
     try { $roles = sv_nc_access_roles(); } catch (Throwable $e) { $roles = []; }
-    $h .= '<p class="muted small" style="margin:10px 0 4px">Zugang (Recht „cloud.access“ – Benutzername in Nextcloud = GhostNode-Name, nie Admin über die Anmeldung):</p>';
+    $h .= '<p class="muted small" style="margin:10px 0 4px">Zugang (Recht „cloud.access“ – Kennung in Nextcloud = feste Konto-Nummer, angezeigt wird der GhostNode-Name; nie Admin über die Anmeldung; ohne Recht wird das Konto deaktiviert):</p>';
     if (!$roles) $h .= '<p class="muted small">keine Rolle – niemand kann sich mit GhostNode anmelden.</p>';
     else {
         $h .= '<ul class="sv-nc-roles" style="margin:0;padding-left:18px">';
