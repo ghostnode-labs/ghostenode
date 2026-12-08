@@ -375,12 +375,24 @@ fd_publish_rclone() {   # fd_publish_rclone ZIEL ZEIT VORHER – auf dem Zusatzs
     # in zwei Durchgängen: erst neue APKs/Bilder ohne Index, dann Index + Löschungen am Ende – Clients sehen nie einen Index ohne seine APKs.
     # shellcheck disable=SC2054   # „D0755,F0644“ ist ein Wert von --chmod, keine Liste
     local dst=$1 ts=$2 prev=$3 new="$1/.snap/$2" r=(-rlt --chmod=D0755,F0644 --exclude='*.php' --exclude='*.php[0-9]' --exclude='*.phtml' --exclude='*.phar' --exclude='.htaccess' --exclude='.user.ini')
-    if [ -n "$prev" ]; then
+    if [ -n "$prev" ] && [ "$prev" = "$new" ]; then :   # gleicher Name (zweiter Lauf in derselben Sekunde): weiter im selben Stand
+    elif [ -n "$prev" ]; then
         mv -T "$prev" "$new" || { warn "F-Droid: vorherigen Stand nicht umbenennbar (Zusatzspeicher)."; return 1; }
         ln -sfn ".snap/$ts" "$dst/.repo.lnk" && mv -Tf "$dst/.repo.lnk" "$dst/repo" || { warn "F-Droid: Umschalten fehlgeschlagen."; return 1; }
     else install -d -m 0755 "$new" || return 1; fi
-    rsync "${r[@]}" --exclude='/entry.jar' --exclude='/index*' "$FD_WORK/repo/" "$new/" || { warn "F-Droid: Kopieren fehlgeschlagen (Zusatzspeicher) – alter Index bleibt."; return 1; }
-    rsync "${r[@]}" --delete-after "$FD_WORK/repo/" "$new/" || { warn "F-Droid: Index/Löschungen fehlgeschlagen (Zusatzspeicher)."; return 1; }
+    local tmpd="$new/.index-neu" idx f
+    rsync "${r[@]}" --exclude='/entry.jar' --exclude='/index*' --exclude='/.index-neu/' "$FD_WORK/repo/" "$new/" || { warn "F-Droid: Kopieren fehlgeschlagen (Zusatzspeicher) – alter Index bleibt."; return 1; }
+    # Index unter vorläufigem Namen hochladen, erst wenn ALLE Dateien da sind umbenennen (entry.jar zuletzt – sie verweist auf index-v2.json):
+    # ein abgebrochener Lauf lässt nie Index und entry.jar verschiedener Stände zurück, der alte Index bleibt bis dahin gültig
+    idx=$(cd "$FD_WORK/repo" && find . -maxdepth 1 -type f \( -name entry.jar -o -name 'index*' \) -printf '%P\n' | LC_ALL=C sort)
+    rm -rf "$tmpd"; mkdir -p "$tmpd" || return 1
+    for f in $idx; do cp "$FD_WORK/repo/$f" "$tmpd/$f" || { rm -rf "$tmpd"; warn "F-Droid: Index nicht hochgeladen (Zusatzspeicher) – alter Index bleibt."; return 1; }; done
+    for f in $idx; do [ "$f" = entry.jar ] || mv -f "$tmpd/$f" "$new/$f" || { warn "F-Droid: Index nicht umbenannt ($f)."; return 1; }; done
+    mv -f "$tmpd/entry.jar" "$new/entry.jar" || { warn "F-Droid: entry.jar nicht umbenannt."; return 1; }
+    rmdir "$tmpd" 2>/dev/null || rm -rf "$tmpd"
+    # zuletzt die Löschungen (alte APKs) und Index-Dateien, die es nicht mehr gibt
+    rsync "${r[@]}" --delete-after --exclude='/entry.jar' --exclude='/index*' --exclude='/.index-neu/' "$FD_WORK/repo/" "$new/" || { warn "F-Droid: Löschungen fehlgeschlagen (Zusatzspeicher) – neuer Index ist schon gültig."; return 1; }
+    for f in "$new"/entry.jar "$new"/index*; do [ -e "$f" ] && [ ! -e "$FD_WORK/repo/${f##*/}" ] && rm -f "$f"; done
     if [ -e "$dst/repo" ] && [ ! -L "$dst/repo" ]; then mv "$dst/repo" "$dst/.snap/alt-$ts"; fi
     ln -sfn ".snap/$ts" "$dst/.repo.lnk" && mv -Tf "$dst/.repo.lnk" "$dst/repo" || { warn "F-Droid: Umschalten fehlgeschlagen."; return 1; }
     # kein Rückfall-Stand auf der Box (sonst doppelter Platz und jedes Mal alles hochladen): der vorherige Stand ist jetzt der neue
@@ -391,8 +403,9 @@ fd_publish() {   # repo/ atomar veröffentlichen: Kopie in .snap/<Zeit>, dann Li
     [ -n "$WEB_DIR" ] && [ -d "$WEB_DIR" ] || { warn "Webseiten-Ordner fehlt."; return 1; }
     [ -s "$FD_WORK/repo/index-v2.json" ] && [ -s "$FD_WORK/repo/entry.jar" ] || { warn "F-Droid: kein vollständiger Index (index-v2.json/entry.jar) – nichts veröffentlicht."; return 1; }
     fp=$(fd_fingerprint) || { warn "F-Droid: Fingerabdruck nicht lesbar."; return 1; }
-    install -d -m 0755 "$dst" "$dst/.snap"; chown root:root "$dst" "$dst/.snap" 2>/dev/null || true
-    fd_htaccess > "$dst/.htaccess.tmp" && chmod 644 "$dst/.htaccess.tmp" && mv -f "$dst/.htaccess.tmp" "$dst/.htaccess"
+    if fd_on_rclone "$dst"; then mkdir -p "$dst/.snap" || return 1   # Zusatzspeicher: Besitzer/Rechte setzt der Mount (--uid/--gid/--umask), kein chown/chmod
+    else install -d -m 0755 "$dst" "$dst/.snap"; chown root:root "$dst" "$dst/.snap" 2>/dev/null || true; fi
+    fd_htaccess > "$dst/.htaccess.tmp" && { chmod 644 "$dst/.htaccess.tmp" 2>/dev/null || true; } && mv -f "$dst/.htaccess.tmp" "$dst/.htaccess"
     ts=$(date +%Y%m%d-%H%M%S)-$$
     cur=$(readlink "$dst/repo" 2>/dev/null || true); prev=""; [ -n "$cur" ] && [ -d "$dst/$cur" ] && prev="$dst/$cur"
     if fd_on_rclone "$dst"; then fd_publish_rclone "$dst" "$ts" "$prev" || return 1
