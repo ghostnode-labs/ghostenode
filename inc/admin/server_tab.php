@@ -196,6 +196,7 @@ function sv_job_write(string $id, string $action, string $arg, string $by, strin
     $old = umask(0117);   // Auftragsdatei nie für andere lesbar (enthält ggf. den verschlüsselten Zugang)
     $okw = @file_put_contents($f . '.tmp', json_encode(['id' => $id, 'action' => $action, 'arg' => $arg, 'by' => $by, 'ts' => fg_now()] + ($otp !== '' ? ['otp' => $otp] : [])
         + (isset($extra['seal']) ? ['seal' => $extra['seal']] : []) + ($approval !== null ? ['approval' => $approval] : [])
+        + (isset($extra['rid']) && preg_match('/^[0-9a-f]{16}$/', (string)$extra['rid']) ? ['rid' => (string)$extra['rid']] : [])   // ⬆️ Anfrage-ID (Angebot auf der Freigabe-Seite)
         + (($extra['via'] ?? '') === 'claude' ? ['via' => 'claude'] : []), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) !== false;   // 🔌 Claude: Agent prüft dann nur seine feste Liste (gn-claude-agent)
     umask($old);
     if (!$okw || !@rename($f . '.tmp', $f)) { @unlink($f . '.tmp'); throw new InvalidArgumentException('Auftrag konnte nicht abgelegt werden.'); }

@@ -2,27 +2,30 @@
 require_once __DIR__ . '/lib/rootsrc.php';
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Tests für ⬆️ Update-Freigabe per Passkey (inc/modules/updfreigabe.php, inc/admin/update_card.php, webauthn.php?a=upd_*, Claude-Werkzeug update_freigeben):
- * nur die Besitzerin fragt an (Passwort + 2FA in der Zentrale), nie während Not-Aus, nur vollständige Commits aus der Liste des Agents; nie auf einem
- * Gerät entschieden (fg_decide lehnt ab, App sieht die Anfrage nicht); Optionen (Challenge = SHA-256 des festen Textes, nur eingetragene Passkeys,
- * Nutzerprüfung Pflicht); Abschluss mit echter ES256-Signatur (Wegwerf-Schlüssel) → Auftragsdatei mit vollständiger Bestätigung, die der Python-Teil
- * des Root-Agents (upd_passkey_check) selbst annimmt; Ablehnungen (UV, Herkunft, Challenge, fremder Passkey, Wiederholung, abgelaufen);
- * Karte (escaped, Knöpfe nur für die Besitzerin, Einrichtungs-Hinweis); Claude legt nur Anfragen an.
- * Nur Attrappen: Agent-Ordner + Status in einem Wegwerf-Ordner, keine echten Konten.
+ * Tests für ⬆️ Update-Freigabe per Passkey – Webseiten-Teil (inc/modules/updfreigabe.php, inc/admin/update_card.php, freigabe-ablage.php → uf_ablage,
+ * Claude-Werkzeug update_freigeben) nach der Überarbeitung (eigene statische Freigabe-Seite, eigener Update-Passkey):
+ *   - nur die Besitzerin fragt an (Passwort + 2FA in der Zentrale), nie während Not-Aus/Sperre, nur vollständige Commits aus der Liste des Agents;
+ *     die Webseite legt NUR den Auftrag ab (mit Anfrage-ID), freigeben kann sie nicht (kein Endpunkt, kein Gerät, kein sv_request)
+ *   - Ablage: nur von https://freigabe.<DOMAIN> (CORS), nur für offene Angebote/Registrierungen, einmal, Form begrenzt
+ *   - durchgehend: Python-Agent legt das Angebot ab → Antwort eines Wegwerf-Passkeys (ES256, rpId freigabe.site.test) → Ablage → Agent prüft selbst
+ *     (Erfolg; Anmelde-Herkunft https://site.test und rpId der Hauptseite abgelehnt) → Ergebnis in der Zentrale (uf_sync)
+ *   - Karte: Link zur Freigabe-Seite, escaped, Hinweise (Passkey, DNS, Sperre), nie ein Freigabe-Knopf auf der Webseite
+ * Nur Attrappen in Wegwerf-Ordnern, keine echten Konten.
  *   php tools/tests/updfreigabe_test.php            (SQLite)
  *   php my.php tools/tests/updfreigabe_test.php     (gegen ein lokales Test-MySQL/MariaDB)
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $tmp = sys_get_temp_dir() . '/gnuf-' . bin2hex(random_bytes(4));
-mkdir($tmp . '/data', 0700, true); mkdir($tmp . '/sv/requests', 0700, true); mkdir($tmp . '/sv/results', 0700, true);
+mkdir($tmp . '/data', 0700, true); mkdir($tmp . '/sv/requests', 0700, true); mkdir($tmp . '/sv/results', 0700, true); mkdir($tmp . '/sv/upd-antworten', 0700, true);
+mkdir($tmp . '/static/a', 0755, true); mkdir($tmp . '/static/r', 0755, true); file_put_contents($tmp . '/static/index.html', '<!doctype html>');
 define('DATA_DIR', $tmp . '/data');
 define('SV_DIR', $tmp . '/sv');
 define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+define('UF_STATIC_DIR', $tmp . '/static');
 $_SERVER['REMOTE_ADDR'] = '203.0.113.61';
 $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/admin.php';
 require_once __DIR__ . '/../../inc/core/pages.php';
 require_once __DIR__ . '/../../inc/core/accounts.php';
-require_once __DIR__ . '/../../inc/core/webauthn.php';
 require_once __DIR__ . '/../../inc/admin/server_tab.php';
 require_once __DIR__ . '/../../inc/modules/admindev.php';
 require_once __DIR__ . '/../../inc/modules/mcpconn_aktionen.php';
@@ -31,15 +34,15 @@ session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.c
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
 function throws(callable $f, string $rx = ''): bool { try { $f(); } catch (Throwable $e) { return $rx === '' || (bool)preg_match($rx, $e->getMessage()); } return false; }
-function why(callable $f): string { try { $f(); } catch (Throwable $e) { return $e->getMessage(); } return '(kein Fehler)'; }
 $engine = db_is_mysql() ? 'MySQL' : 'SQLite';
 $db = site_db();
 acc_schema(); fg_schema();
-set_setting('server_stepup', '0'); set_setting('discord_nsfw_off', '0'); set_setting('webauthn_rp_id', ''); set_setting('site_url', 'https://site.test');
+set_setting('server_stepup', '0'); set_setting('discord_nsfw_off', '0');
 $jobs = function () { $o = []; foreach (glob(SV_DIR . '/requests/*.json') as $f) $o[] = json_decode((string)file_get_contents($f), true); return $o; };
 $clear = function () { foreach (glob(SV_DIR . '/requests/*.json') as $f) unlink($f); };
+$b64u = fn(string $b) => rtrim(strtr(base64_encode($b), '+/', '-_'), '=');
 
-// ---------- Konten + Passkeys (ES256, Wegwerf-Schlüssel) ----------
+// ---------- Konten ----------
 $PW = 'Test-Passwort-123!'; $sfx = bin2hex(random_bytes(2));
 $owner = auth_account(); if (!$owner) { auth_create('ufown' . $sfx, $PW, 1, 'Besitzerin'); $owner = auth_account(); }
 $db->prepare('INSERT INTO roles (name, is_system) VALUES (?, 0)')->execute(['UF' . $sfx]); $rid0 = (int)$db->lastInsertId();
@@ -49,54 +52,32 @@ file_put_contents(SV_SUPERUSERS_FILE, $owner['username'] . "\nufsup$sfx\n");
 $uO = user_load((int)$owner['id']); $uS = user_load($S);
 t(sv_is_superuser($uO) && sv_is_superuser($uS) && uf_is_owner($uO) && !uf_is_owner($uS), 'Besitzerin + zweiter Superuser angelegt (' . $engine . ')');
 
-final class UfKey {
-    public $priv; public string $pem; public string $cred; public int $cnt = 0;
-    public function __construct() {
-        $this->priv = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-        $this->pem = openssl_pkey_get_details($this->priv)['key']; $this->cred = random_bytes(32);
-    }
-    /** Antwort wie aus dem Browser (navigator.credentials.get) */
-    public function get(string $challenge, array $o = []): array {
-        $flags = $o['flags'] ?? (PK_F_UP | PK_F_UV);
-        $ad = hash('sha256', $o['rp'] ?? 'site.test', true) . chr($flags) . pack('N', $o['count'] ?? ++$this->cnt);
-        $c = json_encode(['type' => 'webauthn.get', 'challenge' => pk_b64u($o['challenge'] ?? $challenge), 'origin' => $o['origin'] ?? 'https://site.test', 'crossOrigin' => false], JSON_UNESCAPED_SLASHES);
-        openssl_sign($ad . hash('sha256', $c, true), $sig, $this->priv, OPENSSL_ALGO_SHA256);
-        return ['id' => pk_b64u($o['cred'] ?? $this->cred), 'type' => 'public-key', 'clientDataJSON' => pk_b64u($c), 'authenticatorData' => pk_b64u($ad), 'signature' => pk_b64u($sig), 'userHandle' => ''];
-    }
-}
-$store = function (int $uid, UfKey $k, string $name) use ($db) {
-    $db->prepare("INSERT INTO webauthn_credentials (user_id, cred_hash, cred_id, public_key, alg, sign_count, name, cls, created) VALUES (?, ?, ?, ?, -7, 0, ?, 'passkey', ?)")
-       ->execute([$uid, hash('sha256', $k->cred), pk_b64u($k->cred), $k->pem, $name, date('Y-m-d H:i:s')]);
-};
-$kO = new UfKey(); $kO2 = new UfKey(); $kS = new UfKey();
-$store((int)$uO['id'], $kO, 'iPhone der Besitzerin'); $store((int)$uO['id'], $kO2, 'Zweiter Passkey'); $store($S, $kS, 'Passkey Superuser');
-$fpO = uf_fp($kO->pem); $fpO2 = uf_fp($kO2->pem); $fpS = uf_fp($kS->pem);
-$der = base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', $kO->pem));
-t(preg_match('/^[0-9a-f]{64}$/', $fpO) === 1 && $fpO === hash('sha256', $der) && $fpO !== $fpO2, 'Fingerabdruck = SHA-256 des SPKI (wie Root-Script/Agent)');
-
 // ---------- Stand vom Agent (status.json) ----------
 $C = [str_repeat('1', 40), str_repeat('2', 40)]; $INST = str_repeat('0', 40); $M = str_repeat('3', 40);
-$status = function (string $state, array $keys) use ($C, $INST, $M) {
+$status = function (string $state, array $o = []) use ($C, $INST, $M) {
     file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'approvers' => ['state' => 'aus', 'count' => 0, 'fps' => [], 'error' => ''], 'backup' => ['keep_days' => 14],
-        'update_info' => ['checked' => time(), 'passkeys' => ['state' => $state, 'count' => count($keys), 'keys' => $keys, 'error' => $state === 'fehler' ? 'Passkey-Ordner hat falsche Rechte' : ''],
+        'update_info' => ['checked' => time(), 'host' => 'freigabe.site.test', 'seite' => $o['seite'] ?? true, 'sperre' => $o['sperre'] ?? false,
+            'passkeys' => ['state' => $state, 'count' => $state === 'an' ? 1 : 0, 'fps' => $state === 'an' ? [str_repeat('a', 64)] : [], 'error' => $state === 'fehler' ? 'Passkey-Ordner hat falsche Rechte' : ''],
             'teile' => ['webseite' => ['branch' => 'main', 'installed' => $INST, 'remote' => $C[1], 'ahead' => 2, 'error' => '',
                 'commits' => [['sha' => $C[1], 'subject' => 'Neu: <script>alert(1)</script> & mehr', 'date' => '2026-12-08T10:00:00+01:00'], ['sha' => $C[0], 'subject' => 'eins', 'date' => '2026-12-07T10:00:00+01:00']]],
                 'mastodon' => ['branch' => 'ghostnode', 'installed' => $INST, 'remote' => $M, 'ahead' => 1, 'error' => '', 'commits' => [['sha' => $M, 'subject' => 'Fork', 'date' => '']]]]]]));
 };
-$key = fn(UfKey $k, string $rp = 'site.test') => ['fp' => uf_fp($k->pem), 'cred' => pk_b64u($k->cred), 'rp' => $rp, 'alg' => -7];
-$status('aus', []);
-t(uf_info()['state'] === 'aus' && count(uf_info()['teile']) === 2, 'Stand: ohne Update-Passkeys „aus“, Teile gemeldet');
+$status('aus');
+$inf = uf_info();
+t($inf['state'] === 'aus' && $inf['host'] === 'freigabe.site.test' && count($inf['teile']) === 2 && $inf['teile']['webseite']['branch'] === 'main', 'Stand: Freigabe-Seite, Teile mit festem Zweig, ohne Update-Passkey „aus“');
 
 // ---------- Anfrage ----------
 $_SESSION['sv_stepup'] = ['uid' => (int)$uO['id'], 'until' => time() + 300];
-t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/kein Passkey für Update-Freigaben eingetragen.*passkey add/'), 'ohne eingetragenen Update-Passkey: keine Anfrage (Hinweis auf den Befehl)');
-$status('an', [$key($kO), $key($kS)]);   // kS: Passkey eines anderen Kontos (würde die Webseite nie anbieten)
-t(uf_info()['state'] === 'an' && count(uf_info()['keys']) === 2, 'Stand: Passkeys vom Agent übernommen');
+t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/ghostnode freigabe passkey neu/'), 'ohne Update-Passkey: keine Anfrage (Hinweis auf „passkey neu“)');
+$status('an', ['seite' => false]);
+t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/DNS-Eintrag/'), 'ohne Freigabe-Seite (DNS): keine Anfrage');
+$status('an', ['sperre' => true]);
+t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/sperre aus/'), 'Update-Sperre (Not-Aus gesehen): keine Anfrage');
+$status('an');
 t(throws(fn() => uf_request($uS, 'webseite', $C[1]), '/nur die Besitzerin/'), 'anderer Superuser → keine Anfrage');
 t(throws(fn() => uf_request($uO + ['preview' => 1], 'webseite', $C[1]), '/nur die Besitzerin/'), '„Ansicht als Rolle“ → keine Anfrage');
 t(throws(fn() => uf_request($uO, 'webseite', substr($C[1], 0, 12)), '/vollständigen Commit/'), 'kurzer Commit → abgelehnt');
-t(throws(fn() => uf_request($uO, 'webseite', str_repeat('9', 40)), '/kein neuer Stand/'), 'Commit nicht in der Liste des Agents (zurück/seitwärts) → abgelehnt');
-t(throws(fn() => uf_request($uO, 'bot', $C[1]), '/Unbekannter Teil/'), 'unbekannter Teil → abgelehnt');
+t(throws(fn() => uf_request($uO, 'webseite', str_repeat('9', 40)), '/kein neuer Stand/'), 'Commit nicht in der Liste des Agents → abgelehnt');
 t(throws(fn() => uf_request($uO, 'mastodon', $C[1]), '/kein neuer Stand/'), 'Commit eines anderen Teils → abgelehnt');
 set_setting('discord_nsfw_off', '1');
 t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/Not-Aus/'), 'Not-Aus → keine Anfrage');
@@ -105,142 +86,137 @@ unset($_SESSION['sv_stepup']);
 t(throws(fn() => uf_request($uO, 'webseite', $C[1]), '/Passwort und 2FA/'), 'Zentrale: ohne Passwort + 2FA → keine Anfrage');
 $_SESSION['sv_stepup'] = ['uid' => (int)$uO['id'], 'until' => time() + 300];
 $r1 = uf_request($uO, 'webseite', strtoupper($C[1]));
-t($r1['action'] === 'update_commit' && $r1['arg'] === 'webseite ' . $C[1] && (int)$r1['self_req'] === 1 && $r1['status'] === 'offen' && !$jobs(), 'Anfrage angelegt (Besitzerin, offen, noch kein Auftrag)');
-t(!empty(uf_request($uO, 'webseite', $C[1])['existing']), 'gleiche Anfrage noch einmal → dieselbe');
-t(!array_filter(fg_open(), fn($r) => $r['action'] === 'update_commit') && count(uf_open()) === 1, 'App (fg_open) sieht Update-Anfragen nicht – nur die Zentrale');
+$j = $jobs();
+t($r1['action'] === 'update_commit' && $r1['arg'] === 'webseite ' . $C[1] && $r1['status'] === 'offen' && count($j) === 1 && $j[0]['id'] === $r1['job_id'] && $j[0]['rid'] === $r1['rid']
+    && $j[0]['action'] === 'update_commit' && !isset($j[0]['approval']) && !isset($j[0]['via']), 'Anfrage: Auftrag mit Anfrage-ID für den Agent, ohne jede Freigabe');
+t(!empty(uf_request($uO, 'webseite', $C[1])['existing']) && count($jobs()) === 1, 'gleiche Anfrage noch einmal → dieselbe, kein zweiter Auftrag');
+t(!array_filter(fg_open(), fn($r) => $r['action'] === 'update_commit') && count(uf_open()) === 1, 'Admin-App (fg_open) sieht Update-Anfragen nicht');
 $dev = ['id' => 1, 'user_id' => (int)$uO['id'], 'name' => 'Handy', 'kind' => 'phone', 'pubkey' => '', 'key_fp' => ''];
-t(throws(fn() => fg_decide($uO, $dev, (string)$r1['rid'], true, 'AAAA'), '/nur mit dem Passkey/') && throws(fn() => fg_decide($uO, $dev, (string)$r1['rid'], false), '/nur mit dem Passkey/')
-    && fg_row((string)$r1['rid'])['status'] === 'offen', 'Gerät (Admin-App/Uhr) kann Update-Anfragen weder freigeben noch ablehnen');
-t(throws(fn() => sv_request('update_commit', 'webseite ' . $C[1]), '/Unbekannter Auftrag/'), 'normaler Server-Auftrag „update_commit“ ohne Passkey unmöglich (sv_request)');
+t(throws(fn() => fg_decide($uO, $dev, (string)$r1['rid'], true, 'AAAA'), '/Passkey/') && fg_row((string)$r1['rid'])['status'] === 'offen', 'Gerät (Admin-App/Uhr) kann Update-Anfragen nie freigeben');
+t(throws(fn() => sv_request('update_commit', 'webseite ' . $C[1]), '/Unbekannter Auftrag/'), 'sv_request kennt update_commit nicht');
+t(!function_exists('uf_options') && !function_exists('uf_finish') && !str_contains((string)file_get_contents(__DIR__ . '/../../webauthn.php'), 'upd_') && !str_contains((string)file_get_contents(__DIR__ . '/../../assets/js/webauthn.js'), 'data-wa-update'),
+    'die Hauptseite hat keinen Weg mehr, eine Update-Freigabe abzufragen (kein Endpunkt, kein Skript)');
+t(!str_contains((string)file_get_contents(__DIR__ . '/../../tools/admin-devices.php'), 'passkey-schluessel'), 'Terminal-Werkzeug liefert keine Anmelde-Passkeys mehr (alter Weg entfernt)');
 
-// ---------- Optionen ----------
-$ch = uf_challenge($r1);
-t($ch === hash('sha256', "gn-update-v1\n" . $r1['rid'] . "\n" . $r1['job_id'] . "\nwebseite\n" . $C[1] . "\n" . $r1['expires'], true), 'Challenge = SHA-256 von „gn-update-v1\\nAnfrage\\nAuftrag\\nteil\\nsha\\ngültig bis“');
-$opt = uf_options($uO, (string)$r1['rid']);
-t($opt['challenge'] === pk_b64u($ch) && $opt['rpId'] === 'site.test' && $opt['userVerification'] === 'required' && $opt['allowCredentials'] === [['type' => 'public-key', 'id' => pk_b64u($kO->cred)]],
-    'Optionen: Challenge vom Server, rpId, UV Pflicht, nur eingetragene Passkeys der Besitzerin (nicht ihr zweiter, nicht fremde)');
-t(throws(fn() => uf_options($uS, (string)$r1['rid']), '/nur die Besitzerin/'), 'Optionen: anderer Superuser → abgelehnt');
-set_setting('discord_nsfw_off', '1');
-t(throws(fn() => uf_options($uO, (string)$r1['rid']), '/Not-Aus/') && throws(fn() => uf_finish($uO, (string)$r1['rid'], $kO->get($ch)), '/Not-Aus/'), 'Not-Aus: keine Optionen, keine Freigabe');
-set_setting('discord_nsfw_off', '0');
-$status('an', [$key($kO, 'other.test')]);
-t(throws(fn() => uf_options($uO, (string)$r1['rid']), '/Keiner deiner Passkeys/'), 'Passkey für eine andere rpId eingetragen → nicht angeboten');
-$status('an', [$key($kO), $key($kS)]);
-
-// ---------- Abschluss: Ablehnungen ----------
-$rid = (string)$r1['rid'];
-t(throws(fn() => uf_finish($uO, $rid, $kO->get($ch, ['flags' => PK_F_UP])), '/PIN|Fingerabdruck/'), 'ohne Nutzerprüfung (UV) → abgelehnt');
-t(throws(fn() => uf_finish($uO, $rid, $kO->get($ch, ['origin' => 'https://evil.test'])), '/Herkunft/'), 'fremde Herkunft → abgelehnt');
-t(throws(fn() => uf_finish($uO, $rid, $kO->get($ch, ['rp' => 'evil.test'])), '/rpId/'), 'fremde rpId → abgelehnt');
-t(throws(fn() => uf_finish($uO, $rid, $kO->get(hash('sha256', 'anderer Auftrag', true))), '/Challenge|Anfrage/'), 'Bestätigung für einen anderen Auftrag → abgelehnt');
-t(throws(fn() => uf_finish($uO, $rid, $kO2->get($ch)), '/nicht für Update-Freigaben eingetragen/'), 'zweiter (nicht eingetragener) Passkey der Besitzerin → abgelehnt');
-t(throws(fn() => uf_finish($uO, $rid, $kS->get($ch)), '/nicht für Update-Freigaben eingetragen/'), 'Passkey eines anderen Kontos → abgelehnt');
-$bad = $kO->get($ch); $bad['signature'] = pk_b64u(str_repeat("\x30", 70));
-t(throws(fn() => uf_finish($uO, $rid, $bad), '/Signatur/'), 'falsche Signatur → abgelehnt');
-t(throws(fn() => uf_finish($uS, $rid, $kS->get($ch)), '/nur die Besitzerin/'), 'Abschluss durch anderen Superuser → abgelehnt');
-t(fg_row($rid)['status'] === 'offen' && !$jobs(), 'nach Ablehnungen: Anfrage offen, kein Auftrag');
-
-// ---------- Abschluss: gültig → Auftrag mit Bestätigung für den Agent ----------
-$res = uf_finish($uO, $rid, $kO->get($ch));
-$j = $jobs(); $row = fg_row($rid);
-t($res['ok'] && $row['status'] === 'freigegeben' && $row['key_fp'] === $fpO && count($j) === 1, 'gültig → freigegeben, ein Auftrag');
-$a = $j[0]['approval'] ?? [];
-t($j[0]['id'] === $row['job_id'] && $j[0]['action'] === 'update_commit' && $j[0]['arg'] === 'webseite ' . $C[1] && $j[0]['by'] === $uO['username'] && !isset($j[0]['via'])
-    && $a['kind'] === 'passkey' && $a['rid'] === $rid && $a['fp'] === $fpO && $a['exp'] === (int)$row['expires'] && $a['id'] === pk_b64u($kO->cred)
-    && isset($a['cdj'], $a['ad'], $a['sig']), 'Auftragsdatei: Bestätigung vollständig (Anfrage, Fingerabdruck, Ablauf, clientDataJSON, authenticatorData, Signatur)');
-t((int)$db->query('SELECT sign_count FROM webauthn_credentials WHERE cred_hash = ' . $db->quote(hash('sha256', $kO->cred)))->fetchColumn() === $kO->cnt, 'Zähler der Webseite nachgezogen');
-t(throws(fn() => uf_finish($uO, $rid, $kO->get($ch)), '/schon/'), 'Wiederholung → abgelehnt (Anfrage schon freigegeben)');
-
-// ---------- Root-Agent prüft dieselbe Bestätigung selbst (Python-Teil, Wegwerf-Ordner) ----------
-$upk = $tmp . '/upk'; mkdir($upk, 0700);
-file_put_contents("$upk/$fpO.pem", $kO->pem); chmod("$upk/$fpO.pem", 0600);
-file_put_contents("$upk/$fpO.conf", "alg=-7\ncred=" . pk_b64u($kO->cred) . "\nrp=site.test\n"); chmod("$upk/$fpO.conf", 0600);
-$agent = file_get_contents(__DIR__ . '/../../server/libexec/ghostnode-agent.py');
-$agent = "ROOT_SCRIPT='/x'\nAPP_GROUP='root'\n" . substr($agent, strpos($agent, "\n", strpos($agent, 'APP_GROUP = ')) + 1);
-file_put_contents("$tmp/agent.py", $agent);
-file_put_contents("$tmp/check.py", '
-import sys, json, importlib.util, os
-T = sys.argv[1]; job = json.load(open(sys.argv[2]))
+// ---------- durchgehend: Agent legt Angebot ab → Passkey → Ablage → Agent prüft selbst ----------
+$ag = $tmp . '/ag'; @mkdir($ag . '/etc/update-passkeys', 0700, true); chmod($ag . '/etc/update-passkeys', 0700); chmod($ag . '/etc', 0755); chmod($ag, 0755);
+$priv = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem = openssl_pkey_get_details($priv)['key'];
+$priv2 = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem2 = openssl_pkey_get_details($priv2)['key'];
+$fpOf = fn(string $p) => hash('sha256', base64_decode((string)preg_replace('/-----[A-Z ]+-----|\s+/', '', $p)));
+$cred = random_bytes(24); $cred2 = random_bytes(24);
+foreach ([[$pem, $cred, 'freigabe.site.test'], [$pem2, $cred2, 'site.test']] as [$p, $c, $rp]) {   // zweiter = Passkey der Hauptseite (darf nie gelten)
+    $fp = $fpOf($p); file_put_contents("$ag/etc/update-passkeys/$fp.pem", $p); file_put_contents("$ag/etc/update-passkeys/$fp.conf", "alg=-7\ncred=" . $b64u($c) . "\nrp=$rp\n");
+    chmod("$ag/etc/update-passkeys/$fp.pem", 0600); chmod("$ag/etc/update-passkeys/$fp.conf", 0600);
+}
+$agent = (string)file_get_contents(__DIR__ . '/../../server/libexec/ghostnode-agent.py');
+file_put_contents("$tmp/agent.py", "ROOT_SCRIPT='/x'\nAPP_GROUP='root'\n" . substr($agent, strpos($agent, "\n", strpos($agent, 'APP_GROUP = ')) + 1));
+file_put_contents("$tmp/ag.py", '
+import sys, json, importlib.util, os, glob
+T, AG, SV, ST, CMD = sys.argv[1:6]
 spec = importlib.util.spec_from_file_location("agent", T + "/agent.py"); a = importlib.util.module_from_spec(spec); sys.argv = ["agent"]; spec.loader.exec_module(a)
-a.UPD_PASSKEYS = T + "/upk"; a.UPD_COUNTS = T + "/counts.json"; a.APPROVALS_USED = T + "/used.json"
-ok3 = a.upd_passkey_check(job["approval"], job["id"], job["arg"].replace("webseite", "mastodon"), domain="site.test")
-ok4 = a.upd_passkey_check(job["approval"], job["id"], job["arg"], domain="evil.test")
-ok1 = a.upd_passkey_check(job["approval"], job["id"], job["arg"], domain="site.test")
-ok2 = a.upd_passkey_check(job["approval"], job["id"], job["arg"], domain="site.test")
-print(json.dumps([ok1, ok2, ok3, ok4], ensure_ascii=False))');
-$jf = glob(SV_DIR . '/requests/*.json')[0];
-$out = shell_exec('python3 -I ' . escapeshellarg("$tmp/check.py") . ' ' . escapeshellarg($tmp) . ' ' . escapeshellarg($jf) . ' 2>&1');
-$py = json_decode((string)$out, true);
-t(is_array($py) && $py[0][0] === true, 'Root-Agent nimmt die von der Webseite abgelegte Bestätigung selbst an (' . trim((string)$out) . ')');
-t(is_array($py) && $py[1][0] === false && str_contains($py[1][1], 'schon benutzt'), 'Root-Agent: dieselbe Bestätigung nur einmal');
-t(is_array($py) && $py[2][0] === false && str_contains($py[2][1], 'Challenge'), 'Root-Agent: Bestätigung gilt nicht für einen anderen Teil (Challenge)');
-t(is_array($py) && $py[3][0] === false && str_contains($py[3][1], 'Herkunft'), 'Root-Agent: Herkunft muss https://DOMAIN aus der Root-Konfiguration sein');
-$clear();
+a.root_script_ok = lambda: (True, ""); a.upd_web_panic = lambda: False
+a.RES = SV + "/results"; a.LOG = AG + "/agent.log"; a.APPROVALS_USED = AG + "/used.json"; a.SUPERUSERS = SV + "/../superusers"
+a.UPD_PASSKEYS = AG + "/etc/update-passkeys"; a.UPD_COUNTS = AG + "/etc/counts.json"; a.UPD_LOCK = AG + "/etc/sperre"; a.UPD_WEB = ST; a.UPD_ANSWERS = SV + "/upd-antworten"
+a.UPD_PENDING = AG + "/offen"; a.UPD_PIN_DIR = AG + "/pins"; a.conf = lambda: {"DOMAIN": "site.test", "WEB_DIR": AG + "/web"}
+a.upd_target = lambda teil, sha, fetch=True: (True, {"branch": "main", "installed": "0" * 40, "commits": [{"sha": sha, "subject": "Neu <b>", "date": ""}], "ahead": 1})
+calls = []; a.sh = lambda cmd, t=20, inp=None: (calls.append(" ".join(cmd[4:])), (0, "ok"))[1]
+if CMD == "angebot":
+    for f in sorted(glob.glob(SV + "/requests/*.json")):
+        r = json.load(open(f)); os.unlink(f)
+        a.upd_offer(r, r["id"], r["arg"], r["by"], 0)
+    print(json.dumps({"ok": True}))
+else:
+    a.upd_answers(0); print(json.dumps({"calls": calls}))');
+$py = function (string $cmd) use ($tmp, $ag) {
+    return json_decode((string)shell_exec('python3 -I ' . escapeshellarg("$tmp/ag.py") . ' ' . escapeshellarg($tmp) . ' ' . escapeshellarg($ag) . ' ' . escapeshellarg(SV_DIR) . ' ' . escapeshellarg(UF_STATIC_DIR) . ' ' . $cmd . ' 2>&1'), true);
+};
+$res = fn(string $job) => json_decode((string)@file_get_contents(SV_DIR . '/results/' . $job . '.json'), true);
+$py('angebot');
+$page = json_decode((string)@file_get_contents(UF_STATIC_DIR . '/a/' . $r1['rid'] . '.json'), true);
+t(is_array($page) && $page['rp'] === 'freigabe.site.test' && $page['sha'] === $C[1] && $page['post'] === 'https://site.test/freigabe-ablage.php' && ($res($r1['job_id'])['state'] ?? '') === 'läuft',
+    'Agent legt das Angebot auf die Freigabe-Seite (rpId freigabe.<DOMAIN>, Commit, Ablage-Adresse)');
+uf_sync(); $row = fg_row((string)$r1['rid']);
+t($row['agent_state'] === 'angeboten' && str_contains((string)$row['agent_note'], 'https://freigabe.site.test/#a=' . $r1['rid']) && uf_link($row) === 'https://freigabe.site.test/#a=' . $r1['rid'], 'Zentrale: Stand „angeboten“ + Link zur Freigabe-Seite');
+$assert = function (array $page, $key, string $credId, string $origin, string $rp, int $cnt, int $flags = 0x05) use ($b64u) {
+    $ad = hash('sha256', $rp, true) . chr($flags) . pack('N', $cnt);
+    $c = json_encode(['type' => 'webauthn.get', 'challenge' => $page['challenge'], 'origin' => $origin, 'crossOrigin' => false], JSON_UNESCAPED_SLASHES);
+    openssl_sign($ad . hash('sha256', $c, true), $sig, $key, OPENSSL_ALGO_SHA256);
+    return ['t' => 'a', 'rid' => $page['rid'], 'id' => $b64u($credId), 'cdj' => $b64u($c), 'ad' => $b64u($ad), 'sig' => $b64u($sig)];
+};
+$FO = 'https://freigabe.site.test';
+// Ablage: Herkunft, Form, offene Angebote, einmal
+$body = json_encode($assert($page, $priv, $cred, $FO, 'freigabe.site.test', 1));
+[$code] = uf_ablage('POST', 'https://site.test', $body); t($code === 403, 'Ablage: Herkunft der Hauptseite → 403');
+[$code] = uf_ablage('POST', 'https://evil.test', $body); t($code === 403, 'Ablage: fremde Herkunft → 403');
+[$code] = uf_ablage('GET', $FO, ''); t($code === 405, 'Ablage: nur POST');
+[$code, $hdr] = uf_ablage('OPTIONS', $FO, ''); t($code === 204 && ($hdr['Access-Control-Allow-Origin'] ?? '') === $FO, 'Ablage: CORS nur für die Freigabe-Seite');
+[$code] = uf_ablage('POST', $FO, str_repeat('x', UF_ABLAGE_MAX + 1)); t($code === 413, 'Ablage: zu groß → 413');
+[$code] = uf_ablage('POST', $FO, json_encode(['t' => 'a', 'rid' => str_repeat('f', 16), 'id' => 'AA', 'cdj' => 'AA', 'ad' => 'AA', 'sig' => 'AA'])); t($code === 404, 'Ablage: kein offenes Angebot → 404');
+[$code] = uf_ablage('POST', $FO, json_encode(['t' => 'a', 'rid' => $r1['rid'], 'id' => '<x>', 'cdj' => 'AA', 'ad' => 'AA', 'sig' => 'AA'])); t($code === 400, 'Ablage: Form falsch → 400');
+[$code, $hdr, $out] = uf_ablage('POST', $FO, $body);
+t($code === 200 && !empty($out['ok']) && is_file(SV_DIR . '/upd-antworten/a-' . $r1['rid'] . '.json') && fg_row((string)$r1['rid'])['status'] === 'offen', 'Ablage: Antwort gespeichert – die Webseite gibt dabei nichts frei');
+[$code] = uf_ablage('POST', $FO, $body); t($code === 409, 'Ablage: zweite Antwort → 409 (überschreibt nie)');
+$out = $py('pruefen');
+t(($res($r1['job_id'])['state'] ?? '') === 'ok' && ($out['calls'] ?? []) === ['bash /x update --yes'], 'Agent prüft die abgelegte Antwort selbst → Update gestartet (' . json_encode($out) . ' ' . json_encode($res($r1['job_id'])) . ')');
+uf_sync(); $row = fg_row((string)$r1['rid']);
+t($row['status'] === 'freigegeben' && $row['agent_state'] === 'angenommen' && str_contains((string)$row['agent_note'], 'Passkey-Freigabe'), 'Zentrale: Ergebnis übernommen (freigegeben, angenommen)');
+// Anmelde-Herkunft und Passkey der Hauptseite werden vom Agent abgelehnt
+$try = function (string $origin, string $rp, $key, string $credId, int $cnt) use ($uO, $C, $py, $res, $assert, $FO, $db) {
+    $db->exec("UPDATE admin_approvals SET status = 'abgelaufen' WHERE status = 'offen'");
+    $r = uf_request($uO, 'webseite', $C[0]); $py('angebot');
+    $page = json_decode((string)file_get_contents(UF_STATIC_DIR . '/a/' . $r['rid'] . '.json'), true);
+    [$code] = uf_ablage('POST', $FO, json_encode($assert($page, $key, $credId, $origin, $rp, $cnt)));
+    $out = $py('pruefen'); $x = $res($r['job_id']);
+    return [$code, $x['state'] ?? '', (string)($x['out'] ?? ''), $out['calls'] ?? null];
+};
+[$code, $st, $why, $calls] = $try('https://site.test', 'site.test', $priv, $cred, 5);
+t($code === 200 && $st === 'abgelehnt' && str_contains($why, 'Herkunft') && $calls === [], 'Agent: Bestätigung mit Herkunft der Hauptseite (https://site.test) → abgelehnt');
+[$code, $st, $why, $calls] = $try($FO, 'site.test', $priv, $cred, 6);
+t($st === 'abgelehnt' && str_contains($why, 'rpId') && $calls === [], 'Agent: rpId der Hauptseite → abgelehnt');
+[$code, $st, $why, $calls] = $try($FO, 'freigabe.site.test', $priv2, $cred2, 7);
+t($st === 'abgelehnt' && str_contains($why, 'gehört nicht zu freigabe.site.test') && $calls === [], 'Agent: Anmelde-Passkey (rpId der Hauptseite) zählt nie');
+[$code, $st, $why, $calls] = $try($FO, 'freigabe.site.test', $priv, $cred, 8);
+t($st === 'ok' && $calls === ['bash /x update --yes'], 'Agent: danach wieder gültig (Zähler steigt)');
 
-// ---------- Ablauf ----------
-$r2 = uf_request($uO, 'mastodon', $M);
-$ch2 = uf_challenge($r2);
-$db->prepare('UPDATE admin_approvals SET expires = ? WHERE rid = ?')->execute([time() - 5, $r2['rid']]);
-t(throws(fn() => uf_finish($uO, (string)$r2['rid'], $kO->get($ch2)), '/abgelaufen|nicht gefunden|schon/') && !$jobs(), 'abgelaufene Anfrage → nicht freigebbar');
-
-// ---------- Ergebnis des Agents (fg_sync) ----------
-file_put_contents(SV_DIR . '/results/' . $row['job_id'] . '.json', json_encode(['id' => $row['job_id'], 'state' => 'abgelehnt', 'out' => 'Signatur des Passkeys ungültig.']));
-fg_sync();
-t(fg_row($rid)['agent_state'] === 'abgelehnt' && str_contains((string)fg_row($rid)['agent_note'], 'Passkey'), 'Ergebnis des Agents übernommen (abgelehnt + Grund)');
+// ---------- Registrierung: Ablage nur für offene Registrierungen ----------
+$reg = str_repeat('b', 16);
+[$code] = uf_ablage('POST', $FO, json_encode(['t' => 'r', 'reg' => $reg, 'id' => 'AAAA', 'cdj' => 'AAAA', 'att' => 'AAAA'])); t($code === 404, 'Ablage Registrierung: ohne offene Registrierung → 404');
+file_put_contents(UF_STATIC_DIR . '/r/' . $reg . '.json', '{}');
+[$code] = uf_ablage('POST', $FO, json_encode(['t' => 'r', 'reg' => $reg, 'id' => 'AAAA', 'cdj' => 'AAAA', 'att' => 'AAAA']));
+[$code2] = uf_ablage('POST', $FO, json_encode(['t' => 'r', 'reg' => $reg, 'id' => 'BBBB', 'cdj' => 'BBBB', 'att' => 'BBBB']));
+t($code === 200 && $code2 === 409 && str_contains((string)file_get_contents(SV_DIR . '/upd-antworten/r-' . $reg . '.json'), 'AAAA'), 'Ablage Registrierung: einmal, nie überschrieben');
 
 // ---------- Karte ----------
 auth_start_session($uO); $me = current_user(true);
 $_SESSION['sv_stepup'] = ['uid' => (int)$uO['id'], 'until' => time() + 300];
-t($me && (int)$me['id'] === (int)$uO['id'], 'Karte: als Besitzerin angemeldet');
-$r3 = uf_request($uO, 'webseite', $C[0]);
+$db->exec("UPDATE admin_approvals SET status = 'abgelaufen' WHERE status = 'offen'");
+$r3 = uf_request($uO, 'webseite', $C[0]); $py('angebot');
 $card = sv_upd_card();
 t(str_contains($card, 'class="panel sz-m sv-upd"') && str_contains($card, '&lt;script&gt;alert(1)&lt;/script&gt; &amp; mehr') && !str_contains($card, '<script>alert'), 'Karte: 4-Spalten-Raster (sz-m), Betreffzeilen escaped');
-t(str_contains($card, 'signiertes Tag vom PC'), 'Karte: beide Wege erklärt');
-{
-    t(str_contains($card, 'data-wa-update="' . $r3['rid'] . '"') && str_contains($card, 'Mit Passkey freigeben') && !str_contains($card, 'onclick') && !str_contains($card, '<script'), 'Karte (Besitzerin): Knopf „Mit Passkey freigeben“ über data-Attribut, kein Inline-Skript');
-    t(preg_match('/name="sha" value="' . $C[1] . '" checked/', $card) === 1 && str_contains($card, 'value="sv_upd_req"'), 'Karte: neuester Commit vorausgewählt, Formular „Update anfragen“');
-}
-$status('aus', []);
+t(str_contains($card, 'href="https://freigabe.site.test/#a=' . $r3['rid'] . '"') && str_contains($card, 'Zur Freigabe-Seite') && !str_contains($card, 'data-wa-') && !str_contains($card, '<script'), 'Karte: nur Link zur Freigabe-Seite, kein Freigabe-Knopf/Skript auf der Webseite');
+t(str_contains($card, 'signiertes Tag vom PC') && str_contains($card, 'git des Servers'), 'Karte: beide Wege und die Grenze ehrlich erklärt');
+t(preg_match('/name="sha" value="' . $C[1] . '" checked/', $card) === 1 && str_contains($card, 'value="sv_upd_req"'), 'Karte: neuester Commit vorausgewählt, Formular „Update anfragen“');
+$status('aus', ['seite' => false, 'sperre' => true]);
 $card2 = sv_upd_card();
-t(str_contains($card2, 'ghostnode freigabe passkey add') && str_contains($card2, 'nicht eingerichtet') && str_contains($card2, 'data-wa-update="' . $r3['rid'] . '" disabled'), 'Karte ohne Update-Passkey: Einrichtungs-Befehl, Knöpfe aus');
-t(str_contains($card2, fg_fp_show($fpO)) && preg_match('/<button class="btn btn-sm" disabled[^>]*>Update anfragen/', $card2) === 1, 'Karte ohne Update-Passkey: Fingerabdrücke der eigenen Passkeys, „Update anfragen“ aus');
-$status('an', [$key($kO)]);
+t(str_contains($card2, 'ghostnode freigabe passkey neu') && str_contains($card2, 'DNS-Eintrag') && str_contains($card2, 'sperre aus') && preg_match('/<button class="btn btn-sm" disabled[^>]*>Update anfragen/', $card2) === 1,
+    'Karte ohne Passkey/DNS mit Sperre: Befehle erklärt, „Update anfragen“ aus');
+$status('an');
 
 // ---------- Claude-Konnektor: nur Anfrage ----------
 $tools = array_column(mcca_tools($uO, ['family' => 'claude', 'client' => ['name' => 'Test']]), null, 'name');
 t(isset($tools['update_freigeben']) && $tools['update_freigeben']['scope'] === 'aktionen.write' && $tools['update_freigeben']['inputSchema']['properties']['commit']['pattern'] === '^[0-9a-f]{40}$'
     && array_keys(UF_TEILE_MCP) === array_keys(UF_TEILE), 'Claude: Werkzeug update_freigeben (Schreib-Recht, nur 40-Hex, gleiche Teile)');
-$db->exec("UPDATE admin_approvals SET status = 'abgelaufen' WHERE status = 'offen'");
-unset($_SESSION['sv_stepup']);   // Claude braucht kein Passwort + 2FA – freigegeben wird ohnehin nur mit dem Passkey
-$cr = null; $err = why(function () use ($tools, &$cr, $C) { $cr = ($tools['update_freigeben']['handler'])(['teil' => 'webseite', 'commit' => $C[1]]); });
-$rowC = $cr ? fg_row((string)(fg_recent((int)$uO['id'], 1)[0]['rid'] ?? '')) : null;
-t($cr && ($cr['data']['status'] ?? '') === 'wartet_auf_freigabe' && $rowC && (int)$rowC['self_req'] === FG_SELF_CLAUDE && $rowC['action'] === 'update_commit' && !$jobs(), 'Claude: legt nur eine Anfrage an (' . ($cr['text'] ?? $err) . ')');
-t(str_contains((string)($cr['text'] ?? ''), 'Passkey') && str_contains((string)($cr['text'] ?? ''), 'Admin-Zentrale'), 'Claude: Antwort nennt den Passkey in der Zentrale');
+$db->exec("UPDATE admin_approvals SET status = 'abgelaufen' WHERE status = 'offen'"); $clear();
+unset($_SESSION['sv_stepup']);
+$cr = ($tools['update_freigeben']['handler'])(['teil' => 'webseite', 'commit' => $C[1]]);
+$jc = $jobs();
+t(($cr['data']['status'] ?? '') === 'wartet_auf_freigabe' && count($jc) === 1 && ($jc[0]['via'] ?? '') === 'claude' && !isset($jc[0]['approval']) && str_contains((string)$cr['text'], 'freigabe.site.test'),
+    'Claude: legt nur Anfrage + Auftrag (via claude, ohne Freigabe) an, Antwort nennt die Freigabe-Seite');
 t(throws(fn() => ($tools['update_freigeben']['handler'])(['teil' => 'webseite', 'commit' => substr($C[1], 0, 7)]), '/vollständigen Commit/'), 'Claude: kurzer Commit → abgelehnt');
 set_setting('discord_nsfw_off', '1');
 t(throws(fn() => ($tools['update_freigeben']['handler'])(['teil' => 'webseite', 'commit' => $C[0]]), '/Not-Aus/'), 'Claude: Not-Aus → keine Anfrage');
 set_setting('discord_nsfw_off', '0');
-$chC = uf_challenge($rowC);
-$resC = uf_finish($uO, (string)$rowC['rid'], $kO->get($chC));
-$jC = $jobs();
-t($resC['ok'] && count($jC) === 1 && ($jC[0]['via'] ?? '') === 'claude' && ($jC[0]['approval']['kind'] ?? '') === 'passkey', 'Claude-Anfrage: Freigabe nur mit dem Passkey in der Zentrale, Auftrag mit „via: claude“');
-t(throws(fn() => fg_decide($uO, $dev, (string)$rowC['rid'], true, 'AAAA')), 'Claude-Anfrage: auch nicht auf dem Gerät freigebbar');
-
-// ---------- Werkzeug fürs Terminal (tools/admin-devices.php passkey-schluessel) ----------
-$pre = $tmp . '/prepend.php';
-file_put_contents($pre, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); ' . (db_is_mysql() ? '$GLOBALS["__db_cfg"] = ' . var_export(db_config(), true) . ';' : ''));
-$cli = function (array $args) use ($pre): array {
-    $p = proc_open(array_merge([PHP_BINARY, '-d', 'auto_prepend_file=' . $pre, '-d', 'display_errors=stderr', __DIR__ . '/../../tools/admin-devices.php'], $args), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-    fclose($pipes[0]); $o = stream_get_contents($pipes[1]); stream_get_contents($pipes[2]); return [proc_close($p), json_decode((string)$o, true)];
-};
-[$rc, $o] = $cli(['passkey-schluessel', fg_fp_show($fpO)]);
-t($rc === 0 && $o['fp'] === $fpO && $o['pubkey'] === base64_encode($der) && $o['alg'] === -7 && $o['cred'] === pk_b64u($kO->cred) && $o['is_owner'] === true && $o['rp'] === 'site.test'
-    && $o['owner'] === $uO['username'] && !str_contains(json_encode($o), 'PRIVATE'), 'Terminal-Werkzeug: öffentlicher Schlüssel, Algorithmus, Schlüssel-ID, rpId – nur Besitzerin');
-[$rc, $o] = $cli(['passkey-schluessel', $fpS]);
-t($rc === 1 && str_contains((string)($o['error'] ?? ''), 'Kein Passkey der Besitzerin'), 'Terminal-Werkzeug: Passkey eines anderen Kontos → Fehler');
-[$rc, $o] = $cli(['passkey-liste']);
-t($rc === 0 && count($o['passkeys']) === 2 && !in_array($fpS, array_column($o['passkeys'], 'fp'), true), 'Terminal-Werkzeug: Liste nur mit Passkeys der Besitzerin');
 
 echo "\nupdfreigabe_test ($engine): $n Tests, $fails Fehler\n";
-@array_map('unlink', glob($tmp . '/*/*/*') ?: []); exec('rm -rf ' . escapeshellarg($tmp));
+exec('rm -rf ' . escapeshellarg($tmp));
 exit($fails ? 1 : 0);

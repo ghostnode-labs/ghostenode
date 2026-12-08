@@ -15,8 +15,9 @@
  *                                    (Block gn-claude-agent) nimmt für Claude nur seine feste Liste an und prüft die Signatur selbst gegen die
  *                                    Schlüssel, die nur root einträgt. „Wartung an/aus“ setzt die Webseite selbst nach der Signaturprüfung.
  *   update_freigeben (aktionen.write, ⬆️ Besitzerin 2026-12-08): legt nur eine Anfrage „update_commit <teil> <40-Hex-Commit>“ an
- *                                  (inc/modules/updfreigabe.php). Freigegeben wird sie NIE über Claude und nie in der Admin-App – nur von der
- *                                  Besitzerin mit ihrem Passkey in der Admin-Zentrale; der Root-Agent prüft die WebAuthn-Bestätigung selbst.
+ *                                  (inc/modules/updfreigabe.php). Freigegeben wird sie NIE über Claude, nie in der Admin-App und nie auf der Webseite –
+ *                                  nur von der Besitzerin mit ihrem Update-Passkey auf der statischen Freigabe-Seite https://freigabe.<DOMAIN>;
+ *                                  der Root-Agent prüft die WebAuthn-Bestätigung selbst.
  *   status_anfrage(id)             → wartet_auf_freigabe | freigegeben | abgelehnt | abgelaufen | wartet | laeuft | fertig | fehler | vom_server_abgelehnt
  * Regeln: nur die Besitzerin (MCC_OWNER_ONLY + Recht server.actions, 2FA, nie „Ansicht als Rolle“), Not-Aus sperrt alles, Wartung sperrt
  * Änderungen außer „Wartung aus“, Bremsen je Konto, Ausgaben geschwärzt (Geheimnisse, Tokens, Umgebungswerte, E-Mail-Adressen) und gekürzt,
@@ -268,7 +269,7 @@ function mcca_update(array $u, array $ctx, array $a): array {
     if ((string)$row['job_id'] !== $id) throw new McpToolError('Anfrage konnte nicht angelegt werden.');
     site_db()->prepare('INSERT INTO mcc_actions (job_id, rid, user_id, family, tool, action, arg, zeilen, created) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)')
        ->execute([$id, (string)$row['rid'], $uid, mcc_tag((string)$ctx['family']), 'update_freigeben', UF_ACTION, $teil . ' ' . $sha, time()]);
-    return ['text' => '⬆️ Update ' . UF_TEILE[$teil] . ' → ' . substr($sha, 0, 12) . ': wartet auf Freigabe. Bitte in der Admin-Zentrale (🖥 Server → ⬆️ Update freigeben) mit deinem Passkey bestätigen – gültig bis '
+    return ['text' => '⬆️ Update ' . UF_TEILE[$teil] . ' → ' . substr($sha, 0, 12) . ': wartet auf Freigabe. Der Server legt das Angebot auf die Freigabe-Seite ' . (uf_info()['host'] ?: 'freigabe.<domain>') . ' – dort mit deinem Update-Passkey bestätigen (Link auch in der Admin-Zentrale → 🖥 Server → ⬆️ Update freigeben), gültig bis '
             . date('H:i', (int)$row['expires']) . '. Kennung ' . $id . ' (Stand mit status_anfrage). Claude kann nie selbst freigeben.',
         'data' => ['id' => $id, 'status' => 'wartet_auf_freigabe', 'action' => 'update_commit ' . $teil . ' ' . $sha, 'expires' => mcca_iso((int)$row['expires'])], 'audit' => UF_ACTION . ' ' . $teil . ' ' . $sha . ' → Anfrage ' . $id];
 }
@@ -290,6 +291,7 @@ function mcca_status(array $u, string $id): array {
     $status = '';
     if ((string)$row['rid'] !== '') {
         fg_expire(); fg_sync();
+        if ((string)$row['action'] === 'update_commit') { require_once __DIR__ . '/updfreigabe.php'; uf_sync(); }   // ⬆️ Ergebnis des Agents (Angebot/Update)
         $ap = fg_row((string)$row['rid']);
         if (!$ap) $status = 'abgelaufen';
         else {
@@ -374,7 +376,7 @@ function mcca_tools(array $user, array $ctx): array {
          'inputSchema' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['teil', 'commit'], 'properties' => [
             'teil' => ['type' => 'string', 'enum' => array_keys(UF_TEILE_MCP), 'description' => 'webseite = Webseite (mit Installer), mastodon = GhostNode-Fork von Mastodon'],
             'commit' => ['type' => 'string', 'pattern' => '^[0-9a-f]{40}$', 'description' => 'vollständiger Commit (40 Hex-Zeichen), neuer als der installierte Stand, auf dem Zweig']]],
-         'description' => 'Fragt ein Update auf genau diesen Commit an. Freigegeben wird es NUR von der Besitzerin mit ihrem Passkey in der Admin-Zentrale (nicht in der Admin-App, nie über Claude); der Server prüft die Bestätigung selbst. Antwort: Kennung für status_anfrage.'],
+         'description' => 'Fragt ein Update auf genau diesen Commit an. Freigegeben wird es NUR von der Besitzerin mit ihrem Update-Passkey auf der eigenen Freigabe-Seite des Servers (nicht in der Admin-App, nicht auf der Webseite, nie über Claude); der Server prüft die Bestätigung selbst. Antwort: Kennung für status_anfrage.'],
         ['name' => 'mastodon_quelle', 'title' => 'Mastodon-Quelle umschalten', 'scope' => 'aktionen.write', 'annotations' => $rw, 'handler' => $w('mastodon_quelle'),
          'inputSchema' => ['type' => 'object', 'additionalProperties' => false, 'required' => ['quelle'], 'properties' => ['quelle' => ['type' => 'string', 'enum' => ['original', 'ghostnode'], 'description' => 'original = offizielle Abbilder, ghostnode = eigener signierter Fork']]],
          'description' => '„ghostnode mastodon quelle original|ghostnode“ (kann bauen und Mastodon neu starten).' . $wn],

@@ -8,7 +8,6 @@
  *   button[data-wa-register]       neuen Schlüssel hinzufügen (Felder wa_name, wa_confirm im selben Formular)
  *   form[data-wa-confirm]          Bestätigung: Feld „confirm“ leer → erst mit Passkey bestätigen, dann absenden (wa_ok=1)
  *   button[data-wa-prove="passkey|key"]  eine Schlüssel-Art frisch bestätigen (Server-Bereich, Sicherheitsstufe) – Formular danach normal absenden
- *   button[data-wa-update="RID"]   ⬆️ Update-Freigabe mit dem Passkey der Besitzerin (webauthn.php?a=upd_options/upd_finish, Challenge vom Server)
  *   [data-wa-status]               Meldungen (aria-live)
  */
 (function () {
@@ -164,20 +163,6 @@
                 if (sub && sub.name) { var h = document.createElement('input'); h.type = 'hidden'; h.name = sub.name; h.value = sub.value; f.appendChild(h); }
                 HTMLFormElement.prototype.submit.call(f);
             }).catch(function (e) { status(f, e.message, true); });
-        });
-    });
-
-    // ---------- ⬆️ Update-Freigabe per Passkey (nur Besitzerin): Challenge kommt vom Server (SHA-256 des Auftragstextes), Prüfung im Root-Agent ----------
-    document.querySelectorAll('button[data-wa-update]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var rid = btn.getAttribute('data-wa-update') || '', scope = btn.closest('.panel') || document;
-            if (!/^[0-9a-f]{16}$/.test(rid)) return;
-            busy(btn, true); status(scope, T('Bitte mit deinem Passkey bestätigen (PIN/Fingerabdruck/Gesicht) …'), false);
-            api('upd_options', { rid: rid })
-                .then(function (j) { return get(j.options); })
-                .then(function (cred) { return api('upd_finish', { rid: rid, credential: cred }); })
-                .then(function (j) { status(scope, j.msg || T('Freigegeben.'), false); setTimeout(function () { location.reload(); }, 1500); })
-                .catch(function (e) { busy(btn, false); status(scope, e.message, true); });
         });
     });
 

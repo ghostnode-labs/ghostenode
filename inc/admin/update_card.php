@@ -1,13 +1,13 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Admin → 🖥 Server: Karte „⬆️ Update freigeben“ (Besitzerin, 2026-12-08) – eigene Umsetzung. Logik: inc/modules/updfreigabe.php,
- * Prüfung im Root-Agent (Block gn-update-agent), Einmal-Pin in gn_git_update (Block gn-sec94).
+ * Admin → 🖥 Server: Karte „⬆️ Update freigeben“ (Besitzerin, 2026-12-08; Überarbeitung nach Sicherheits-Prüfung) – eigene Umsetzung.
+ * Logik: inc/modules/updfreigabe.php, Prüfung im Root-Agent (Block gn-update-agent), Einmal-Pin in gn_git_update (Block gn-sec94).
  *
- * Je Teil (Webseite, Mastodon-Fork): installierter Commit, neuester Commit auf dem Zweig und die neuen Commits (Betreffzeilen, escaped) – alles
- * vom Root-Agent gemeldet (nur lesen). „Update anfragen“ legt eine Anfrage an (nur Besitzerin, Passwort + 2FA); freigegeben wird sie NUR mit
- * ihrem Passkey („🔑 Mit Passkey freigeben“, assets/js/webauthn.js → webauthn.php?a=upd_*). Ohne eingetragenen Update-Passkey erklärt die Karte
- * den einmaligen Befehl im Terminal und die Knöpfe bleiben aus. Der Weg über ein signiertes Tag vom PC bleibt unverändert.
+ * Die Karte fragt nur an und zeigt den Stand. Freigegeben wird NICHT hier, sondern auf der eigenen, statischen Freigabe-Seite
+ * https://freigabe.<DOMAIN> mit dem eigenen Update-Passkey – die Karte verlinkt nur dorthin. Je Teil: installierter Commit, neuester Commit auf dem
+ * festen Zweig und die neuen Commits (Betreffzeilen, escaped) vom Root-Agent. Ohne Update-Passkey, ohne Freigabe-Seite/DNS oder mit Update-Sperre
+ * erklärt die Karte den nächsten Schritt und „Update anfragen“ bleibt aus. Der Weg über ein signiertes Tag vom PC bleibt unverändert.
  */
 require_once __DIR__ . '/../modules/updfreigabe.php';
 
@@ -18,37 +18,29 @@ function sv_upd_post(array $in): string {
     $me = current_user();
     try { $r = uf_request($me, (string)($in['teil'] ?? ''), (string)($in['sha'] ?? '')); }
     catch (InvalidArgumentException $e) { audit('Server: Update-Freigabe nicht angefragt', mb_substr($e->getMessage(), 0, 160), 'security'); throw $e; }
-    if (!empty($r['existing'])) return 'Diese Anfrage wartet schon – bitte unten mit deinem Passkey freigeben (bis ' . date('H:i', (int)$r['expires']) . ').';
+    if (!empty($r['existing'])) return 'Diese Anfrage läuft schon – unten den Link zur Freigabe-Seite benutzen (bis ' . date('H:i', (int)$r['expires']) . ').';
     audit('Server: Update-Freigabe angefragt', (string)$r['arg'], 'security');
-    return '⬆️ Update angefragt – jetzt unten „🔑 Mit Passkey freigeben“ (gültig bis ' . date('H:i', (int)$r['expires']) . '). Ohne Passkey passiert nichts.';
+    return '⬆️ Update angefragt – der Server prüft den Commit und legt ihn innerhalb einer Minute auf die Freigabe-Seite. Dort mit deinem Update-Passkey freigeben (bis ' . date('H:i', (int)$r['expires']) . ').';
 }
 
 function sv_upd_short(string $sha): string { return $sha === '' ? '–' : '<code title="' . e($sha) . '">' . e(substr($sha, 0, 12)) . '</code>'; }
 
 function sv_upd_card(): string {
     $me = current_user() ?: [];
-    try { fg_expire(); fg_sync(); $inf = uf_info(); } catch (Throwable $e) { return ''; }
+    try { fg_expire(); uf_sync(); $inf = uf_info(); } catch (Throwable $e) { return ''; }
     $owner = uf_is_owner($me ?: null); $panic = uf_panic(); $on = $inf['state'] === 'an';
+    $host = $inf['host'] !== '' ? $inf['host'] : 'freigabe.<domain>';
     $h = '<div class="panel sz-m sv-upd" id="sv-upd"><div class="panel-title"><span>// ⬆️ Update freigeben</span><span class="' . ($on ? 'sv-ok' : ($inf['state'] === 'fehler' ? 'sv-bad' : 'sv-warn')) . '">'
-        . ($on ? '● ' . count($inf['keys']) . ' Passkey' . (count($inf['keys']) === 1 ? '' : 's') : ($inf['state'] === 'fehler' ? '● Fehler' : '○ nicht eingerichtet')) . '</span></div>'
-        . '<p class="muted small">Zwei Wege für Updates: wie bisher ein <b>signiertes Tag vom PC</b> (Schlüssel in <code>update-signers</code>) – oder hier einen bestimmten Commit anfragen und ihn mit dem <b>Passkey der Besitzerin</b> freigeben. Der Server prüft die Passkey-Bestätigung selbst und installiert nur Commits auf dem Zweig, die neuer sind als der installierte Stand.</p>';
+        . ($on ? '● ' . count($inf['fps']) . ' Update-Passkey' . (count($inf['fps']) === 1 ? '' : 's') : ($inf['state'] === 'fehler' ? '● Fehler' : '○ nicht eingerichtet')) . '</span></div>'
+        . '<p class="muted small">Zwei Wege für Updates: wie bisher ein <b>signiertes Tag vom PC</b> – oder hier einen bestimmten Commit anfragen und ihn auf der eigenen Freigabe-Seite <b>' . e($host) . '</b> mit deinem <b>Update-Passkey</b> freigeben. Der Server prüft die Bestätigung selbst und installiert nur Commits des festen Zweigs, die neuer sind als der installierte Stand.</p>'
+        . '<p class="muted small">Grenze: Die Freigabe-Seite zeigt die Commits aus dem git des Servers (Betreffzeilen). Wer bei GitHub auf den Zweig schreiben kann, kann dort Commits ablegen – prüfe die Liste vor der Freigabe. Das signierte Tag vom PC bleibt der stärkere Weg.</p>';
     if ($inf['state'] === 'fehler') $h .= '<p class="sv-bad small" role="alert">⚠ ' . e($inf['error'] ?: 'Passkey-Liste auf dem Server ist nicht in Ordnung.') . '</p>';
-    if (!$on) {
-        $h .= '<p class="sv-warn small">Einmal einrichten (als root im Terminal): <code>ghostnode freigabe passkey add &lt;fingerabdruck&gt;</code> – der Server holt nur den öffentlichen Schlüssel eines Passkeys der Besitzerin, rechnet den Fingerabdruck selbst nach und fragt zur Bestätigung.</p>';
-        if ($owner) {
-            $rows = '';
-            foreach (webauthn_list((int)$me['id']) as $c) {
-                $fp = uf_fp((string)$c['public_key']);
-                if ($fp === '' || !empty($c['flagged'])) continue;
-                $rows .= '<tr><td><b>' . e((string)$c['name']) . '</b> <span class="muted small">' . e(webauthn_kind_label($c)) . '</span><br><code class="small" style="word-break:break-all">' . e(fg_fp_show($fp)) . '</code></td></tr>';
-            }
-            $h .= $rows !== '' ? '<p class="muted small">Deine Passkeys (Fingerabdruck für den Befehl):</p><table class="sv-t"><tbody>' . $rows . '</tbody></table>'
-                : '<p class="muted small">Du hast noch keinen Passkey – zuerst unter „Mein Konto“ einen hinzufügen.</p>';
-        }
-    }
+    if (!$inf['seite']) $h .= '<p class="sv-warn small">Die Freigabe-Seite <b>' . e($host) . '</b> ist noch nicht eingerichtet: DNS-Eintrag (A/AAAA) für <code>' . e($host) . '</code> auf diesen Server anlegen, dann als root <code>ghostnode update</code> (prüfen: <code>ghostnode check</code>).</p>';
+    if (!$on) $h .= '<p class="sv-warn small">Einmal einrichten (als root im Terminal): <code>ghostnode freigabe passkey neu</code> – öffne den angezeigten Link auf deinem Gerät, erstelle den Update-Passkey und vergleiche den Fingerabdruck auf der Seite mit dem im Terminal. Die Anmelde-Passkeys der Webseite zählen dafür nie.</p>';
+    if ($inf['sperre']) $h .= '<p class="sv-bad small" role="alert">Update-Sperre ist an (Not-Aus wurde gesehen) – aufheben nur als root: <code>ghostnode freigabe sperre aus</code>.</p>';
     if ($panic) $h .= '<p class="sv-bad small" role="alert">Not-Aus ist an – Update-Freigaben sind gesperrt.</p>';
-    if (!$owner) $h .= '<p class="muted small">👁 Updates freigeben kann nur die Besitzerin (mit ihrem Passkey).</p>';
-    $can = $owner && $on && !$panic;
+    if (!$owner) $h .= '<p class="muted small">👁 Updates freigeben kann nur die Besitzerin (mit ihrem Update-Passkey).</p>';
+    $can = $owner && $on && !$panic && $inf['seite'] && !$inf['sperre'];
     $ok = $can && sv_stepup_ok($me ?: null);
     foreach (UF_TEILE as $teil => $label) {
         $t = $inf['teile'][$teil] ?? null;
@@ -66,20 +58,21 @@ function sv_upd_card(): string {
                 . '<code>' . e(substr($c['sha'], 0, 12)) . '</code> ' . e($c['subject']) . ($c['date'] !== '' ? ' <span class="muted small">' . e(substr($c['date'], 0, 10)) . '</span>' : '') . '</label>';
         }
         if (count($t['commits']) > 10 || $t['ahead'] > count($t['commits'])) $h .= '<p class="muted small">… weitere ältere Commits werden mit dem gewählten mitinstalliert.</p>';
-        $h .= '</fieldset><button class="btn btn-sm"' . ($ok ? '' : ' disabled title="' . e(!$owner ? 'Nur die Besitzerin' : (!$on ? 'Erst einen Update-Passkey eintragen (Terminal)' : ($panic ? 'Not-Aus ist an' : 'Erst oben mit Passwort + 2FA bestätigen'))) . '"') . '>Update anfragen</button></form>';
+        $h .= '</fieldset><button class="btn btn-sm"' . ($ok ? '' : ' disabled title="' . e(!$owner ? 'Nur die Besitzerin' : (!$on ? 'Erst einen Update-Passkey anlegen (Terminal)' : (!$inf['seite'] ? 'Freigabe-Seite fehlt (DNS, ghostnode update)' : ($panic || $inf['sperre'] ? 'Gesperrt (Not-Aus)' : 'Erst oben mit Passwort + 2FA bestätigen')))) . '"') . '>Update anfragen</button></form>';
     }
     if (!$inf['teile']) $h .= '<p class="muted small">Der Server meldet noch keinen Stand (wird alle 10 Minuten geprüft).</p>';
     if ($can && !$ok && $inf['teile']) $h .= '<p class="muted small">Anfragen braucht dein Passwort + 2FA (gilt 5 Minuten) – Formular „Bestätigen“ oben im Server-Bereich bzw. bei 👑 Superuser.</p>';
     $open = $owner ? uf_open() : [];
     if ($open) {
-        $h .= '<div class="panel-title" style="margin-top:12px"><span>// Wartet auf deinen Passkey</span></div><table class="sv-t"><tbody>';
+        $h .= '<div class="panel-title" style="margin-top:12px"><span>// Wartet auf deinen Update-Passkey</span></div><table class="sv-t"><tbody>';
         foreach ($open as $r) {
-            $p = uf_arg((string)$r['arg']);
-            $h .= '<tr><td>' . e(UF_TEILE[$p[0]] ?? $p[0]) . ' → ' . sv_upd_short($p[1]) . '<br><span class="muted small">' . ((int)$r['self_req'] === FG_SELF_CLAUDE ? 'über Claude angefragt · ' : '') . 'gültig bis ' . e(date('H:i', (int)$r['expires'])) . '</span></td>'
-                . '<td style="text-align:right"><button type="button" class="btn btn-sm btn-gold" data-wa-need hidden data-wa-update="' . e((string)$r['rid']) . '"' . ($can ? '' : ' disabled') . '>🔑 Mit Passkey freigeben</button>'
-                . '<span class="muted small" data-wa-unsupported hidden>Dieser Browser kann keine Passkeys.</span></td></tr>';
+            $p = uf_arg((string)$r['arg']) ?? ['?', ''];
+            $link = uf_link($r);
+            $h .= '<tr><td>' . e(UF_TEILE[$p[0]] ?? $p[0]) . ' → ' . sv_upd_short($p[1]) . '<br><span class="muted small">' . ((int)$r['self_req'] === FG_SELF_CLAUDE ? 'über Claude angefragt · ' : '') . 'gültig bis ' . e(date('H:i', (int)$r['expires']))
+                . ($r['agent_state'] === 'abgelehnt' || $r['agent_state'] === 'Fehler' ? ' · ' . e(mb_substr((string)$r['agent_note'], 0, 120)) : '') . '</span></td>'
+                . '<td style="text-align:right">' . ($link !== '' ? '<a class="btn btn-sm btn-gold" href="' . e($link) . '" target="_blank" rel="noopener noreferrer">Zur Freigabe-Seite</a>' : '<span class="muted small">⏳ Server prüft den Commit …</span>') . '</td></tr>';
         }
-        $h .= '</tbody></table><p class="wa-status small" data-wa-status role="status" aria-live="polite" hidden></p>';
+        $h .= '</tbody></table>';
     }
     $rec = $owner ? array_values(array_filter(uf_recent(5), fn($r) => $r['status'] !== 'offen')) : [];
     if ($rec) {
