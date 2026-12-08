@@ -363,7 +363,7 @@ grep -q 'nc_installed; then nc_check; fi' "$HERE/../../server/module/28-check.sh
 out=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$E" hilfe 2>/dev/null); grep -q '  nextcloud \[status|install' <<<"$out" && grep -q 'speicher \[status|an --host=H --user=U' <<<"$out"; t $(( $? == 0 )) "Hilfe nennt nextcloud"
 grep -q 'compgen -W "status install update remove logs occ sso speicher"' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
 AG=$HERE/../../server/libexec/ghostnode-agent.py
-grep -q "S + '/nextcloud.json'" "$AG" && grep -q "'ghostnode-docs', 'ghostnode-nextcloud', 'postfix'" "$AG" && grep -q "label=com.docker.compose.project=ghostnode-nextcloud" "$AG"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
+grep -q "S + '/nextcloud.json'" "$AG" && grep -q "'postfix', 'rspamd', 'ghostnode-nextcloud']" "$AG" && grep -q "label=com.docker.compose.project=ghostnode-nextcloud" "$AG"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
 grep -q "'cloud.access'" "$HERE/../../inc/core/site.php" && grep -q "'nextcloud' => \[OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'\]" "$HERE/../../inc/modules/oidc.php"; t $(( $? == 0 )) "Webseite: Recht cloud.access + Dienst-App „nextcloud“"
 grep -q "/apps/user_oidc/code" "$HERE/../nextcloud-oidc.php"; t $(( $? == 0 )) "tools/nextcloud-oidc.php: Weiterleitung /apps/user_oidc/code"
 [ "$(grep -iE 'nsfw|adult|🔞' "$HERE/../../server/module/61-nextcloud.sh" | grep -vc 'Nie 18+')" = 0 ]; t $(( $? == 0 )) "Modul ohne NSFW-/🔞-Bezug (außer dem Hinweis „Nie 18+“)"
