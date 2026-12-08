@@ -42,7 +42,9 @@ case "${args[0]}" in
   cat) cat "$(p "${args[1]}")" ;;
   deletefile) rm -f "$(p "${args[1]}")" ;;
   about) [ -n "${MOCK_ABOUT:-}" ] && echo "$MOCK_ABOUT" || exit 1 ;;
-  lsf) d=$(p "${args[-1]}"); [ -d "$d" ] && ls -A "$d" ;;
+  lsf) d=$(p "${args[-1]}"); [ -d "$d" ] || exit 0
+       age=; for i in "${!args[@]}"; do [ "${args[$i]}" = --max-age ] && age=${args[$((i + 1))]%s}; done
+       if [ -n "$age" ]; then find "$d" -type f -newermt "@$(( $(date +%s) - age ))" -printf '%P\n'; else ls -A "$d"; fi ;;
   mount) d=${args[2]}; [ "${MOCK_PROBE_FAIL:-}" = 1 ] && { echo "2026/12/08 10:00:00 mount helper error: fusermount3: mount failed: Permission denied" >&2; exit 1; }
          echo "$d" >> "$MOCK_MOUNTS" ;;
   sync) s=$(p "${args[1]}"); d=$(p "${args[2]}")
@@ -565,6 +567,36 @@ mkdir -p "$SP_P_MASTODON"; printf x > "$SP_P_MASTODON/a.png"; sp_journal_write m
 #  d) unplausibles Journal → nichts verändert
 printf 'name=mastodon-medien\nrichtung=an\npfad=/etc\nkopie=/etc.vor-speicher-1\n' > "$SP_JOURNAL"
 run wiederherstellen; t $(( $? != 0 )) "N3d: unplausibles Journal → abgelehnt"; [ -f "$SP_JOURNAL" ] && [ -f "$SP_P_MASTODON/a.png" ]; t $(( $? == 0 )) "… nichts verändert"; sp_journal_clear
+#  e) B1: Absturz nach dem Einhängen, Mastodon schrieb danach auf die Box → nie zurückrollen/löschen, fertig auslagern, alte Kopie bleibt
+run bereich an mastodon-medien --ja --lokal-behalten; t $(( $? == 0 )) "für B1 ausgelagert"
+ALT=$(ls -d "$SP_P_MASTODON".vor-speicher-* | head -n 1); sp_journal_write mastodon-medien an "$SP_P_MASTODON" "$ALT"
+sed -i "s/^time=.*/time=$(( $(date +%s) - 3600 ))/" "$SP_JOURNAL"; rm -f "$SP_B_D/mastodon-medien.conf" "$SP_UNIT_DIR/ghostnode-mastodon.service.d/ghostnode-speicher-mastodon-medien.conf"
+printf neu > "$BOXM/upload-nach-absturz.png"
+: > "$OUT"; : > "$MOCK_LOG"; run wiederherstellen; t $(( $? == 0 )) "B1: wiederherstellen $(dbg 3)"
+[ -f "$BOXM/upload-nach-absturz.png" ] && [ -d "$ALT" ] && [ -f "$SP_B_D/mastodon-medien.conf" ] && sp_b_ok mastodon-medien && [ -f "$SP_UNIT_DIR/ghostnode-mastodon.service.d/ghostnode-speicher-mastodon-medien.conf" ] && ! grep -q '^rclone purge' "$MOCK_LOG" && [ ! -e "$SP_JOURNAL" ] && grep -q 'bleibt zum Vergleichen' "$OUT"
+t $(( $? == 0 )) "… neue Datei bleibt auf der Box, Bereich fertig ausgelagert (Zustand neu geschrieben), alte Kopie bleibt, nichts gelöscht"
+grep -q "^SP_B_SINCE='$(( $(date +%s) - 3600 ))'" "$SP_B_D/mastodon-medien.conf" 2>/dev/null || grep -q "^SP_B_SINCE=" "$SP_B_D/mastodon-medien.conf"; t $(( $? == 0 )) "… Zustand aus der lokalen Kopie und dem Journal"
+rm -rf "$ALT"; rm -f "$BOXM/upload-nach-absturz.png"
+#  f) B1: Zurückrollen hält laufende Dienste vorher an und löscht die Box-Kopie nie (nur alt/)
+run bereich aus mastodon-medien --ja; run bereich an mastodon-medien --ja --lokal-behalten; ALT=$(ls -d "$SP_P_MASTODON".vor-speicher-* | head -n 1)
+sp_journal_write mastodon-medien an "$SP_P_MASTODON" "$ALT"; sleep 1
+: > "$MOCK_LOG"; run wiederherstellen; t $(( $? == 0 )) "B1: zurückrollen ohne neue Dateien"
+LS=$(grep -n '^systemctl stop ghostnode-mastodon' "$MOCK_LOG" | head -n 1 | cut -d: -f1); LD=$(grep -n '^systemctl disable --now ghostnode-speicher-mastodon-medien' "$MOCK_LOG" | head -n 1 | cut -d: -f1)
+[ -n "$LS" ] && [ -n "$LD" ] && [ "$LS" -lt "$LD" ] && ! grep -q '^rclone purge' "$MOCK_LOG" && grep -q '^rclone moveto gn-speicher:ghostnode-speicher/bereiche/mastodon-medien gn-speicher:ghostnode-speicher/alt/mastodon-medien-' "$MOCK_LOG" && [ -f "$SP_P_MASTODON/a.png" ] && grep -qx ghostnode-mastodon "$MOCK_ACTIVE"
+t $(( $? == 0 )) "… Dienste erst anhalten, Box-Kopie nach alt/ statt löschen, Daten lokal, Mastodon läuft"
+! grep -q 'purge' <(awk '/^sp_restore\(\) \{/{f=1} f{print} f&&/^}/{exit}' "$RSRC"); t $(( $? == 0 )) "B1: wiederherstellen löscht auf der Box nie (kein purge)"
+#  g) N-a: Journal mit fremdem Kopie-Namen → abgelehnt
+for k in "$SP_P_MASTODON.vor-speicher-../../etc" "$SP_P_MASTODON.vor-speicher-abc" "$SP_P_MASTODON.vor-speicher-"; do
+    printf 'time=%s\nname=mastodon-medien\nrichtung=an\npfad=%s\nkopie=%s\n' "$(date +%s)" "$SP_P_MASTODON" "$k" > "$SP_JOURNAL"
+    : > "$OUT"; run wiederherstellen; rc=$?; t $(( rc != 0 )) "N-a: Kopie „${k##*/}“ abgelehnt"; grep -q unplausibel "$OUT"; t $(( $? == 0 )) "… als unplausibel"
+done
+sp_journal_clear
+#  h) N-b: Zurückholen-Journal, Kopie fehlt, an der Stelle nur der leere gesperrte Platzhalter → nie als „lokal fertig“ werten
+run bereich an mastodon-medien --ja; systemctl disable --now ghostnode-speicher-mastodon-medien
+sp_journal_write mastodon-medien aus "$SP_P_MASTODON" "$SP_P_MASTODON.zurueck-3"
+: > "$OUT"; run wiederherstellen; t $(( $? != 0 )) "N-b: Platzhalter statt Daten → abgelehnt"
+[ -f "$SP_B_D/mastodon-medien.conf" ] && [ -f "$SP_JOURNAL" ] && grep -q 'gesperrte Platzhalter' "$OUT"; t $(( $? == 0 )) "… Bereich bleibt ausgelagert, Journal bleibt, Hinweis"
+sp_journal_clear; systemctl start ghostnode-speicher-mastodon-medien; run bereich aus mastodon-medien --ja; t $(( $? == 0 )) "zurück $(dbg 2)"
 rm -f "$SP_UNIT_DIR/ghostnode-mastodon.service"
 sp_help | grep -q 'wiederherstellen'; t $(( $? == 0 )) "N3: Hilfe nennt „wiederherstellen“"
 # M2: Mastodon hängt per Requires am Bereich → nach einem Neu-Einhängen startet der Wächter es, wenn es eingeschaltet ist
