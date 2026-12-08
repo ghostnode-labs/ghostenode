@@ -9,6 +9,9 @@
  *       Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach /etc/ghostnode/nextcloud.env, 0600, und gibt es an
  *       Nextcloud nur über eine Umgebungsvariable weiter – nie ins Protokoll, nie auf den Bildschirm): {"client_id": "gnc_…", "secret": "gns_…" | "", "created": bool}
  *   php tools/nextcloud-oidc.php remove     App löschen (alle Anmeldungen über GhostNode widerrufen); die Daten in Nextcloud bleiben
+ *   php tools/nextcloud-oidc.php liste      nur lesen: wer darf sich gerade anmelden? {"v":1,"ok":true,"subs":["12",…]} – „sub“ = Konto-Nummer
+ *       (= Kennung in Nextcloud). Gleiche Prüfung wie bei jeder Anmeldung (oidc_user_allowed: Recht cloud.access, aktiv, nicht gebannt, ggf. 2FA)
+ *       plus nicht abgelaufen. Der Abgleich im Root-Script (ghostnode nextcloud sync, alle 10 min) deaktiviert damit Nextcloud-Konten ohne Zugang.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 chdir(dirname(__DIR__));
@@ -37,11 +40,15 @@ try {
         echo json_encode($r, JSON_UNESCAPED_SLASHES), "\n";
         exit(0);
     }
+    if ($cmd === 'liste') {
+        echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_nextcloud_allowed_subs()]), "\n";
+        exit(0);
+    }
     if ($cmd === 'remove') {
         echo json_encode(['removed' => oidc_nextcloud_client_remove()]), "\n";
         exit(0);
     }
-    fwrite(STDERR, "Aufruf: php tools/nextcloud-oidc.php ensure --url=https://cloud.<domain> [--rotate] | remove\n");
+    fwrite(STDERR, "Aufruf: php tools/nextcloud-oidc.php ensure --url=https://cloud.<domain> [--rotate] | remove | liste\n");
     exit(2);
 } catch (Throwable $e) {
     fwrite(STDERR, '✖ ' . $e->getMessage() . "\n");

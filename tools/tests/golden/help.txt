@@ -90,6 +90,8 @@ Einstellungen
        sso [an|aus|status]                  Anmeldung nur über GhostNode (automatisch, Standard: an; Recht cloud.access) – Notzugang /login?direct=1
        speicher [status|an --host=H --user=U [--port=23]|aus]   Storage Box als „Externer Speicher“ (SFTP) – nur mit EIGENEM Sub-Account,
                                             nie dem Backup- oder Zusatzspeicher-Zugang; Inhalte nicht im täglichen Backup
+       sync [jetzt|alle|status]             Zugang abgleichen (sonst alle 10 min): ohne Recht cloud.access → Konto deaktiviert + App-Passwörter weg,
+                                            mit Recht wieder aktiv; „alle“ hebt die Grenze von 25 Sperren je Lauf auf
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)

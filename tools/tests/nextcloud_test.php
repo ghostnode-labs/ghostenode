@@ -77,6 +77,19 @@ $pl = json_decode((string)base64_decode(strtr(explode('.', $tok)[1], '-_', '+/')
 t(($pl['preferred_username'] ?? '') === $uc['username'] && ($pl['aud'] ?? '') === $c1['client_id'] && ($pl['sub'] ?? '') === (string)$UC && !isset($pl['groups']) && !isset($pl['is_admin']),
     'id_token: preferred_username = GhostNode-Name, keine Gruppen/Admin-Angaben');
 
+// ---------- Liste für den Abgleich (wer darf sich anmelden?) ----------
+$subs = oidc_nextcloud_allowed_subs();
+t(in_array((string)$UC, $subs, true) && !in_array((string)$UD, $subs, true) && !in_array((string)$UOFF, $subs, true) && !in_array((string)$UBAN, $subs, true),
+    'Abgleich-Liste: nur cloud.access, ohne gesperrte/gebannte Konten');
+t(count(array_filter($subs, fn($s) => !preg_match('/^[0-9]{1,12}$/', $s))) === 0, 'Abgleich-Liste: nur Konto-Nummern (= Kennung in Nextcloud)');
+$UEXP = auth_create('nce' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $RC, 'Abgelaufen');
+$db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 3600), $UEXP]);
+t(!in_array((string)$UEXP, oidc_nextcloud_allowed_subs(), true), 'Abgleich-Liste: abgelaufenes Konto fehlt');
+$db->prepare("DELETE FROM role_permissions WHERE role_id = ? AND permission = 'cloud.access'")->execute([$RC]);
+t(!in_array((string)$UC, oidc_nextcloud_allowed_subs(), true), 'Abgleich-Liste: Recht entzogen → Konto fehlt (wird in Nextcloud deaktiviert)');
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$RC, 'cloud.access']);
+t(str_contains((string)file_get_contents(__DIR__ . '/../nextcloud-oidc.php'), "\$cmd === 'liste'"), 'tools/nextcloud-oidc.php: Befehl „liste“');
+
 // ---------- Admin-Karte ----------
 $st = ['installed' => true, 'url' => 'https://cloud.site.test', 'version' => '34.0.6', 'pinned' => '34.0.6', 'sso' => true, 'sso_auto' => true, 'mail' => 'aus', 'speicher' => false,
     'data_backup' => false, 'ready' => true, 'unit' => true, 'cron' => true, 'containers' => ['app' => true, 'redis' => false], 'updated' => time()];
@@ -88,6 +101,7 @@ t(substr_count($html, '● läuft') === 2 && substr_count($html, '● aus') === 
 t(str_contains($html, 'Datenbank + config (Dateien nicht)') && str_contains($html, 'cloud.access') && str_contains($html, 'Systemrolle'), 'Admin-Karte: Backup-Umfang (Dateien nicht), Rollen mit Zugang');
 t(str_contains($html, 'href="https://cloud.site.test/"') && str_contains($html, 'rel="noopener noreferrer"') && !str_contains($html, '<form') && !str_contains($html, '<script'), 'Admin-Karte: Link „Nextcloud öffnen“, kein Formular, kein Skript');
 t(!preg_match('/gns_|secret|password|passwort:/i', $html), 'Admin-Karte: keine Geheimnisse');
+t(str_contains(sv_nextcloud_card(['gesperrt' => 3] + $st, $admin), 'Ohne Recht deaktiviert') && !str_contains($html, 'Ohne Recht deaktiviert'), 'Admin-Karte: Zahl der vom Abgleich deaktivierten Konten (nur wenn gemeldet)');
 $html2 = sv_nextcloud_card(['sso' => false, 'version' => '35.0.3', 'pinned' => '35.0.3', 'data_backup' => true, 'mail' => 'mailcow'] + $st, $admin);
 t(str_contains($html2, '>aus<') && str_contains($html2, 'über Mailcow') && str_contains($html2, 'Datenbank + config + Dateien'), 'Admin-Karte: SSO aus, Mail über Mailcow, Datenordner im Backup');
 $html3 = sv_nextcloud_card(['version' => '34.0.6', 'pinned' => '35.0.3'] + $st, $admin);

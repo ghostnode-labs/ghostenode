@@ -37,8 +37,11 @@ NC_OIDC_APP_SHA256=6f13fa0477144a6812d8648626c64cee91807d1d0b60ca41424543086b9e2
 #   Geheimnisse $NC_ENV (0600 root, einmal erzeugt): Datenbank-Passwort, Notfall-Admin, OIDC-Zugang. Nie in argv (außer den Wegwerf-
 #               Passwörtern der allerersten Installation, die sofort ersetzt werden), nie im Protokoll, nie im Stand für die Webseite.
 #   Anmeldung   „Mit GhostNode anmelden“ (user_oidc, fest eingetragen) gegen die OIDC der Webseite, App „nextcloud“, Recht cloud.access.
-#               Benutzername = GhostNode-Name (preferred_username), keine Gruppen, kein Admin über die Anmeldung; soft_auto_provision aus →
-#               ein GhostNode-Konto kann nie ein vorhandenes lokales Konto (z. B. den Notfall-Admin) übernehmen.
+#               Kennung in Nextcloud = OIDC-„sub“ (feste Konto-Nummer der Webseite) – ein umbenanntes oder neu vergebenes GhostNode-Konto
+#               bekommt nie die Dateien eines anderen; angezeigt wird der GhostNode-Name. Keine Gruppen, kein Admin über die Anmeldung;
+#               soft_auto_provision aus → ein GhostNode-Konto kann nie ein vorhandenes lokales Konto (z. B. den Notfall-Admin) übernehmen.
+#   Abgleich    alle 10 Minuten (ghostnode-nextcloud-sync.timer): Konten ohne cloud.access (oder gesperrt/gebannt) werden in Nextcloud
+#               deaktiviert (App-Passwörter gelöscht), mit Recht wieder aktiviert – nur die, die der Abgleich selbst deaktiviert hat.
 #   Notzugang   lokales Konto „$NC_ADMIN_NAME“ (Passwort einmal im Terminal + $NC_ADMIN_FILE, 0600): https://cloud.<domain>/login?direct=1
 #   Nie 18+     Nextcloud ist ein normaler Bereich: keine NSFW-Verknüpfung, kein 18+-Schalter; Not-Aus/Alterssperren bleiben unberührt.
 NC_DIR=${NC_DIR:-/opt/ghostnode/nextcloud}
@@ -68,6 +71,8 @@ NC_WAIT=${NC_WAIT:-90}                                     # × 2 s: Start des C
 NC_WAIT_UP=${NC_WAIT_UP:-360}                              # × 5 s: Upgrade beim Start eines neuen Abbilds (bis 30 min)
 # Apps, die nach außen telefonieren oder hier nichts nützen (US-Dienste, Nextcloud-Server, Wetter, App-Store-Hilfen) – aus; App-Store selbst aus
 NC_APPS_OFF="nextcloud_announcements updatenotification survey_client support firstrunwizard recommendations weather_status app_api lookup_server_connector"
+NC_SYNC_STATE=${NC_SYNC_STATE:-$CONF_DIR/nextcloud-sync.json}   # 0600 root: vom Abgleich deaktivierte Konten (nur die werden wieder aktiviert)
+NC_SYNC_MAX=${NC_SYNC_MAX:-25}                             # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
 NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP)
 NC_ENV_VARS=(NC_DB_PASS NC_ADMIN_PASS NC_OIDC_CLIENT_ID NC_OIDC_SECRET)
 
@@ -134,9 +139,35 @@ nc_env_ensure() {   # fehlende Passwörter erzeugen (vorhandene bleiben)
 nc_cfg_import() {   # stdin: {"system": {…}} → 0 ok
     nc_dc exec -T -u www-data app sh -c 'umask 077; f=$(mktemp); cat > "$f"; php occ config:import "$f"; r=$?; rm -f "$f"; exit $r'
 }
-nc_json() { python3 -I -c "$1"; }   # nc_json PYTHON-CODE – Werte nur aus der Umgebung (os.environ), nie aus argv
+nc_json() { python3 -I -c "$1"; }
+nc_set() { nc_run_log nc_occ config:system:set "$@" </dev/null; }   # nur Werte OHNE Geheimnis (stehen in argv)
+nc_cfg_fp() {   # Fingerabdruck der Grundwerte von config.php (Werte nie ausgegeben) – ändert config:import sie, ist etwas schiefgegangen
+    local k v out=''
+    for k in instanceid passwordsalt secret datadirectory dbname dbtype; do
+        v=$(nc_occ config:system:get "$k" </dev/null 2>/dev/null) || return 1
+        [ -n "$v" ] || return 1
+        out+="$k=$v;"
+    done
+    printf '%s' "$out" | sha256sum | cut -c1-64
+}
+nc_cfg_secret() {   # nc_cfg_secret SCHLÜSSEL (stdin: {"system": {…}} mit Geheimnis) → 0 übernommen und geprüft; sonst config.php zurück + 1
+    local cfg=$NC_DATA/html/config/config.php before after
+    [ -s "$cfg" ] || { warn "config.php fehlt ($cfg)."; return 1; }
+    before=$(nc_cfg_fp) || { warn "config.php: Grundwerte nicht lesbar – nichts geändert."; return 1; }
+    cp -p "$cfg" "$cfg.gn-vorher"
+    if nc_run_log nc_cfg_import && after=$(nc_cfg_fp) && [ "$after" = "$before" ] && [ -n "$(nc_occ config:system:get "$1" </dev/null 2>/dev/null)" ]; then
+        rm -f "$cfg.gn-vorher"; return 0
+    fi
+    cp -p "$cfg.gn-vorher" "$cfg"; rm -f "$cfg.gn-vorher"
+    warn "config:import hat config.php nicht wie erwartet geändert (Schlüssel $1 fehlt oder Grundwerte verändert) – config.php zurückgesetzt."
+    return 1
+}   # nc_json PYTHON-CODE – Werte nur aus der Umgebung (os.environ), nie aus argv
 
 # ---- Dateien, die das Script schreibt (Text auf stdout – so prüfbar)
+nc_extra_hosts() {   # die Webseite (OIDC) über den nginx des Hosts erreichen – ohne Umweg über die öffentliche IP (Hairpin-NAT)
+    [[ "${DOMAIN:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || return 0
+    printf '\n    extra_hosts:\n      - "%s:host-gateway"' "$DOMAIN"
+}
 nc_compose_yml() {
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Nextcloud ${NC_RUN_VERSION:-$NC_VERSION} auf $NC_HOST (nicht von Hand ändern; wird bei install/update neu geschrieben)
@@ -155,7 +186,7 @@ services:
     ports:
       - '127.0.0.1:$NC_PORT:80'
     networks: [nc_front, nc_internal]
-    depends_on: [redis]
+    depends_on: [redis]$(nc_extra_hosts)
     volumes:
       - $NC_DATA/html:/var/www/html
       - $NC_DATA/data:/srv/ncdata
@@ -213,6 +244,36 @@ Requisite=$NC_UNIT.service
 Type=oneshot
 ExecStart=/usr/bin/docker compose -p $NC_PROJECT -f $NC_DIR/docker-compose.yml exec -T -u www-data app php -f /var/www/html/cron.php
 TimeoutStartSec=1800
+EOF
+}
+nc_sync_service_text() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – Abgleich Recht cloud.access → Nextcloud-Konten (deaktivieren/aktivieren)
+[Unit]
+Description=Nextcloud: Zugang mit der Webseite abgleichen ($NC_HOST)
+After=$NC_UNIT.service
+Requisite=$NC_UNIT.service
+
+[Service]
+Type=oneshot
+ExecStart=${NC_GHOSTNODE_BIN:-/usr/local/bin/ghostnode} nextcloud sync auto
+TimeoutStartSec=600
+EOF
+}
+nc_sync_timer_text() {
+    cat <<EOF
+# erzeugt von ghostnode-root.sh – alle 10 Minuten Zugang abgleichen
+[Unit]
+Description=Nextcloud: Zugang alle 10 Minuten abgleichen
+
+[Timer]
+OnBootSec=7min
+OnUnitActiveSec=10min
+AccuracySec=1min
+Unit=$NC_UNIT-sync.service
+
+[Install]
+WantedBy=timers.target
 EOF
 }
 nc_cron_timer_text() {
@@ -383,8 +444,10 @@ nc_first_install() {   # occ maintenance:install mit Wegwerf-Passwörtern (stehe
         --database-user "$NC_DB_USER" --database-pass "$tdb" --admin-user "$NC_ADMIN_NAME" --admin-pass "$tadm" --data-dir /srv/ncdata \
         || { nc_db_pw "$real"; die "Nextcloud-Installation (occ maintenance:install) fehlgeschlagen – Protokoll: $NC_LOG"; }
     nc_db_pw "$real"
-    GN_PW=$real nc_json 'import json,os; print(json.dumps({"system": {"dbpassword": os.environ["GN_PW"], "dbuser": "'"$NC_DB_USER"'"}}))' | nc_run_log nc_cfg_import \
+    GN_PW=$real nc_json 'import json,os; print(json.dumps({"system": {"dbpassword": os.environ["GN_PW"], "dbuser": "'"$NC_DB_USER"'"}}))' | nc_cfg_secret dbpassword \
         || die "Datenbank-Passwort nicht in config.php übernommen – Protokoll: $NC_LOG"
+    [ "$(nc_occ config:system:get dbpassword </dev/null 2>/dev/null)" = "$real" ] && [ "$(nc_occ config:system:get dbuser </dev/null 2>/dev/null)" = "$NC_DB_USER" ] \
+        || die "config.php: Datenbank-Zugang nach dem Setzen nicht wie erwartet – Protokoll: $NC_LOG"
     OC_PASS=$adm nc_run_log nc_dc exec -T -e OC_PASS -u www-data app php occ user:resetpassword --password-from-env "$NC_ADMIN_NAME" \
         || die "Passwort des Notfall-Admins nicht gesetzt – Protokoll: $NC_LOG"
     j=$(nc_status_json) || j=''
@@ -393,26 +456,54 @@ nc_first_install() {   # occ maintenance:install mit Wegwerf-Passwörtern (stehe
     ok "Nextcloud eingerichtet (Datenbank „$NC_DB_NAME“ über den MariaDB-Socket, Notfall-Admin „$NC_ADMIN_NAME“)"
     NC_FIRST=1
 }
-nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse
-    local js
-    js=$(GN_H=$NC_HOST GN_D=${DOMAIN:-} GN_GW=$NC_GW nc_json 'import json,os
-E=os.environ; h=E["GN_H"]
-print(json.dumps({"system": {
-  "trusted_domains": [h], "overwriteprotocol": "https", "overwritehost": h, "overwrite.cli.url": "https://" + h,
-  "trusted_proxies": [E["GN_GW"]], "forwarded_for_headers": ["HTTP_X_FORWARDED_FOR"], "htaccess.RewriteBase": "/",
-  "default_phone_region": "DE", "default_language": "de", "default_locale": "de_DE", "logtimezone": "Europe/Berlin", "loglevel": 2,
-  "auth.bruteforce.protection.enabled": True, "appstoreenabled": False, "updatechecker": False, "upgrade.disable-web": True,
-  "has_internet_connection": True, "connectivity_check_domains": [E["GN_D"]] if E["GN_D"] else [], "lookup_server": "", "gs.enabled": False,
-  "maintenance_window_start": 1, "skeletondirectory": "", "templatedirectory": "", "lost_password_link": "disabled",
-  "allow_user_to_change_display_name": False,
-  "user_oidc": {"auto_provision": True, "soft_auto_provision": False, "single_logout": False, "login_label": "Mit GhostNode anmelden"}}}))') \
-        || die "Nextcloud-Einstellungen nicht erzeugt (python3)."
-    printf '%s\n' "$js" | nc_run_log nc_cfg_import || die "Nextcloud-Einstellungen nicht übernommen – Protokoll: $NC_LOG"
-    nc_run_log nc_occ background:cron || warn "Hintergrundjobs nicht auf „Cron“ gestellt – Protokoll: $NC_LOG"
-    local a n=0
-    for a in $NC_APPS_OFF; do nc_run_log nc_occ app:disable "$a" && n=$((n + 1)) || true; done
-    nc_run_log nc_occ maintenance:update:htaccess || true
+nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse, je Schlüssel mit „occ config:system:set“ (keine Annahmen über config:import)
+    local bad=0 h=$NC_HOST a i
+    nc_set trusted_domains 0 --value="$h" || bad=1
+    for i in 1 2 3 4 5; do nc_run_log nc_occ config:system:delete trusted_domains "$i" </dev/null || true; done   # z. B. „localhost“ der Installation
+    nc_set overwriteprotocol --value=https || bad=1
+    nc_set overwritehost --value="$h" || bad=1
+    nc_set overwrite.cli.url --value="https://$h" || bad=1
+    nc_set trusted_proxies 0 --value="$NC_GW" || bad=1
+    nc_set forwarded_for_headers 0 --value=HTTP_X_FORWARDED_FOR || bad=1
+    nc_set htaccess.RewriteBase --value=/ || bad=1
+    nc_set default_phone_region --value=DE || bad=1
+    nc_set default_language --value=de || bad=1
+    nc_set default_locale --value=de_DE || bad=1
+    nc_set logtimezone --value=Europe/Berlin || bad=1
+    nc_set loglevel --type=integer --value=2 || bad=1
+    nc_set auth.bruteforce.protection.enabled --type=boolean --value=true || bad=1
+    nc_set appstoreenabled --type=boolean --value=false || bad=1
+    nc_set updatechecker --type=boolean --value=false || bad=1
+    nc_set upgrade.disable-web --type=boolean --value=true || bad=1
+    nc_set has_internet_connection --type=boolean --value=true || bad=1
+    if [[ "${DOMAIN:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then nc_set connectivity_check_domains 0 --value="$DOMAIN" || bad=1; fi
+    nc_set lookup_server --value= || bad=1
+    nc_set gs.enabled --type=boolean --value=false || bad=1
+    nc_set maintenance_window_start --type=integer --value=1 || bad=1
+    nc_set skeletondirectory --value= || bad=1
+    nc_set templatedirectory --value= || bad=1
+    nc_set lost_password_link --value=disabled || bad=1
+    nc_set allow_user_to_change_display_name --type=boolean --value=false || bad=1
+    nc_set user_oidc auto_provision --type=boolean --value=true || bad=1
+    nc_set user_oidc soft_auto_provision --type=boolean --value=false || bad=1
+    nc_set user_oidc single_logout --type=boolean --value=false || bad=1
+    nc_set user_oidc login_label --value="Mit GhostNode anmelden" || bad=1
+    [ "$bad" = 0 ] || die "Nextcloud-Einstellungen nicht (vollständig) übernommen – Protokoll: $NC_LOG"
+    nc_db_isolation
+    nc_run_log nc_occ background:cron </dev/null || warn "Hintergrundjobs nicht auf „Cron“ gestellt – Protokoll: $NC_LOG"
+    for a in $NC_APPS_OFF; do nc_run_log nc_occ app:disable "$a" </dev/null || true; done
+    nc_run_log nc_occ maintenance:update:htaccess </dev/null || true
     ok "Nextcloud-Einstellungen: $NC_HOST, HTTPS hinter nginx, Brute-Force-Schutz, App-Store + Update-Meldungen aus, Hintergrundjobs per Cron, Apps mit Verbindungen nach außen aus"
+}
+# Nextcloud verlangt „READ COMMITTED“. Statt die MariaDB des Hosts (auch die der Webseite) umzustellen: je Verbindung über dbdriveroptions
+# (PDO-Option MYSQL_ATTR_INIT_COMMAND, Wert aus dem PHP des Abbilds). Klappt danach keine Datenbank-Abfrage, wird die Option wieder entfernt.
+nc_db_isolation() {
+    local k
+    k=$(nc_dc exec -T -u www-data app php -d error_reporting=0 -r 'echo defined("Pdo\\Mysql::ATTR_INIT_COMMAND") ? constant("Pdo\\Mysql::ATTR_INIT_COMMAND") : PDO::MYSQL_ATTR_INIT_COMMAND;' </dev/null 2>/dev/null) || k=''
+    if ! [[ "$k" =~ ^[0-9]{3,5}$ ]]; then warn "MariaDB: Isolationsstufe nicht gesetzt (PDO-Konstante nicht lesbar) – Hinweise in Nextcloud → Verwaltung → Übersicht beachten."; return 0; fi
+    nc_set dbdriveroptions "$k" --value="SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED" || { warn "MariaDB: Isolationsstufe nicht gesetzt – Protokoll: $NC_LOG"; return 0; }
+    if nc_run_log nc_occ user:list --limit=1 </dev/null; then ok "MariaDB: READ COMMITTED je Verbindung (dbdriveroptions) – globale Einstellungen unverändert"
+    else nc_run_log nc_occ config:system:delete dbdriveroptions </dev/null || true; warn "MariaDB: Isolationsstufe je Verbindung ging nicht – wieder entfernt (Hinweis in Nextcloud → Verwaltung → Übersicht)."; fi
 }
 nc_after_upgrade() {   # nach einem Versionswechsel/der Erstinstallation: fehlende Indizes/Spalten (Hinweise in der Verwaltung)
     nc_run_log nc_occ db:add-missing-indices || true
@@ -469,11 +560,11 @@ nc_sso() {   # „Mit GhostNode anmelden“: OIDC-App „nextcloud“ der Websei
             sec=$(nc_env_get NC_OIDC_SECRET)
             if GN_NC_OIDC=$sec nc_run_log nc_dc exec -T -e GN_NC_OIDC -u www-data app php occ user_oidc:provider "$NC_PROVIDER" \
                     --clientid="$cid" --clientsecret-env=GN_NC_OIDC --discoveryuri="https://$DOMAIN/.well-known/openid-configuration" --scope="openid profile email" \
-                    --unique-uid=0 --mapping-uid=preferred_username --mapping-display-name=name --mapping-email=email --mapping-avatar=picture \
+                    --unique-uid=0 --mapping-uid=sub --mapping-display-name=preferred_username --mapping-email=email --mapping-avatar=picture \
                     --group-provisioning=0 --check-bearer=0 --bearer-provisioning=0 --send-id-token-hint=0 </dev/null \
                && nc_sso_backends; then
                 NC_SSO=1
-                ok "„Mit GhostNode anmelden“ in Nextcloud (nur Konten mit Recht „cloud.access“; Name = GhostNode-Name; nie Admin über die Anmeldung)"
+                ok "„Mit GhostNode anmelden“ in Nextcloud (nur Konten mit Recht „cloud.access“; Kennung = feste Konto-Nummer, Anzeige = GhostNode-Name; nie Admin über die Anmeldung)"
             else warn "Anbieter „$NC_PROVIDER“ in user_oidc nicht eingetragen – Protokoll: $NC_LOG"; fi
         else
             warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung mit GhostNode bleibt aus."
@@ -490,7 +581,7 @@ nc_mail() {   # Mailversand über die eingerichtete (umgeschaltete) Mailcow – 
         if [ -n "$pw" ] && GN_PW=$pw GN_H=$MCOW_HOST GN_D=$MCOW_DOMAIN nc_json 'import json,os
 E=os.environ
 print(json.dumps({"system": {"mail_smtpmode": "smtp", "mail_smtphost": E["GN_H"], "mail_smtpport": 587, "mail_smtpsecure": "", "mail_smtpauth": True,
-  "mail_smtpname": "no-reply@" + E["GN_D"], "mail_smtppassword": E["GN_PW"], "mail_from_address": "no-reply", "mail_domain": E["GN_D"]}}))' | nc_run_log nc_cfg_import; then
+  "mail_smtpname": "no-reply@" + E["GN_D"], "mail_smtppassword": E["GN_PW"], "mail_from_address": "no-reply", "mail_domain": E["GN_D"]}}))' | nc_cfg_secret mail_smtppassword; then
             NC_MAIL=mailcow; ok "Nextcloud-Mails über Mailcow ($MCOW_HOST:587, STARTTLS) als no-reply@$MCOW_DOMAIN"; return 0
         fi
         warn "Mailversand über Mailcow nicht eingerichtet – Protokoll: $NC_LOG"; return 0
@@ -536,12 +627,15 @@ nc_unit() {   # Compose-Dienst + Timer für cron.php
     nc_unit_text > "$NC_UNIT_DIR/$NC_UNIT.service"
     nc_cron_service_text > "$NC_UNIT_DIR/$NC_UNIT-cron.service"
     nc_cron_timer_text > "$NC_UNIT_DIR/$NC_UNIT-cron.timer"
-    chmod 644 "$NC_UNIT_DIR/$NC_UNIT.service" "$NC_UNIT_DIR/$NC_UNIT-cron.service" "$NC_UNIT_DIR/$NC_UNIT-cron.timer"
+    nc_sync_service_text > "$NC_UNIT_DIR/$NC_UNIT-sync.service"
+    nc_sync_timer_text > "$NC_UNIT_DIR/$NC_UNIT-sync.timer"
+    chmod 644 "$NC_UNIT_DIR/$NC_UNIT.service" "$NC_UNIT_DIR/$NC_UNIT-cron.service" "$NC_UNIT_DIR/$NC_UNIT-cron.timer" "$NC_UNIT_DIR/$NC_UNIT-sync.service" "$NC_UNIT_DIR/$NC_UNIT-sync.timer"
     systemctl daemon-reload
     systemctl enable "$NC_UNIT" >/dev/null 2>&1 || true
     is_active "$NC_UNIT" || systemctl start "$NC_UNIT" || die "Nextcloud startet nicht – journalctl -u $NC_UNIT; ghostnode nextcloud logs"
     systemctl enable --now "$NC_UNIT-cron.timer" >/dev/null 2>&1 || warn "Timer für die Hintergrundjobs nicht eingeschaltet – systemctl status $NC_UNIT-cron.timer"
-    ok "Dienst $NC_UNIT (Docker Compose) + Hintergrundjobs alle 5 Minuten ($NC_UNIT-cron.timer)"
+    systemctl enable --now "$NC_UNIT-sync.timer" >/dev/null 2>&1 || warn "Timer für den Zugangs-Abgleich nicht eingeschaltet – systemctl status $NC_UNIT-sync.timer"
+    ok "Dienst $NC_UNIT (Docker Compose) + Hintergrundjobs alle 5 Minuten ($NC_UNIT-cron.timer) + Zugangs-Abgleich alle 10 Minuten ($NC_UNIT-sync.timer)"
 }
 nc_backup_hook() {
     install -d -m 0750 "$CONF_DIR/backup.d"
@@ -551,10 +645,10 @@ nc_backup_hook() {
 }
 nc_state() {   # Stand für Admin → Server (der Agent ergänzt Dienst + Container) – ohne Geheimnisse
     install -d -m 0750 -o root -g "$APP_USER" "$(dirname "$NC_STATE")" 2>/dev/null || install -d -m 0750 "$(dirname "$NC_STATE")"
-    printf '{"installed":true,"url":"https://%s","version":"%s","pinned":"%s","sso":%s,"sso_auto":%s,"mail":"%s","speicher":%s,"data_backup":%s,"ready":%s,"updated":%s}\n' \
+    printf '{"installed":true,"url":"https://%s","version":"%s","pinned":"%s","sso":%s,"sso_auto":%s,"mail":"%s","speicher":%s,"data_backup":%s,"ready":%s,"updated":%s,"gesperrt":%s}\n' \
         "$NC_HOST" "${NC_INSTALLED:-?}" "$NC_VERSION" "$([ "$NC_SSO" = 1 ] && echo true || echo false)" "$([ "$NC_SSO_AUTO" = 1 ] && echo true || echo false)" \
         "$([ "$NC_MAIL" = mailcow ] && echo mailcow || echo aus)" "$([ "$NC_SPEICHER" = 1 ] && echo true || echo false)" "$([ "$NC_DATA_BACKUP" = 1 ] && echo true || echo false)" \
-        "$([ "$NC_READY" = 1 ] && echo true || echo false)" "$(date +%s)" > "$NC_STATE.tmp"
+        "$([ "$NC_READY" = 1 ] && echo true || echo false)" "$(date +%s)" "$(nc_sync_count)" > "$NC_STATE.tmp"
     chown root:"$APP_USER" "$NC_STATE.tmp" 2>/dev/null || true; chmod 640 "$NC_STATE.tmp"; mv "$NC_STATE.tmp" "$NC_STATE"
 }
 nc_health() {   # status.php direkt am lokalen Port → 0, wenn eingerichtet und nicht in Wartung
@@ -655,6 +749,103 @@ nc_admin_note() {   # Notfall-Admin: Zugang in $NC_ADMIN_FILE (0600) – das Pas
     echo "    https://$NC_HOST/login?direct=1   Konto: $NC_ADMIN_NAME   Passwort: $pw"
 }
 
+# ---- Zugang abgleichen: Recht cloud.access auf der Webseite → Nextcloud-Konten (Kennung = OIDC-„sub“ = Konto-Nummer der Webseite).
+# Deaktiviert werden nur Konten aus der GhostNode-Anmeldung (Kennung nur Ziffern) ohne Recht bzw. gesperrt/gebannt; der Notfall-Admin und
+# lokale Konten nie. Wieder aktiviert werden nur Konten, die dieser Abgleich selbst deaktiviert hat ($NC_SYNC_STATE) – eine Sperre von Hand
+# in Nextcloud bleibt. Beim Deaktivieren werden auch die App-Passwörter (Sync-Clients) gelöscht.
+NC_SYNC_PY='import json, os, sys, re
+mode = sys.argv[1]; mx = int(sys.argv[2]); admin = sys.argv[3]
+try:
+    web = json.loads(os.environ["GN_WEB"])
+    assert web.get("ok") is True and isinstance(web.get("subs"), list)
+    allow = {str(x) for x in web["subs"] if re.fullmatch(r"[0-9]{1,12}", str(x))}
+except Exception:
+    print("FEHLER webseite"); sys.exit(0)
+try:
+    users = json.loads(os.environ["GN_NC"])
+    assert isinstance(users, dict)
+except Exception:
+    print("FEHLER nextcloud"); sys.exit(0)
+try: st = json.loads(os.environ.get("GN_ST") or "{}")
+except Exception: st = {}
+ours = [str(x) for x in st.get("deaktiviert", []) if re.fullmatch(r"[0-9]{1,12}", str(x))]
+oidc = {}
+for uid, info in users.items():
+    if uid == admin or not re.fullmatch(r"[0-9]{1,12}", uid): continue
+    info = info if isinstance(info, dict) else {}
+    be = str(info.get("backend", "")).lower()
+    if be and "oidc" not in be: continue
+    oidc[uid] = info.get("enabled", True) is not False
+dis = sorted(u for u, en in oidc.items() if u not in allow and en and u not in ours)
+ena = sorted(u for u in ours if u in allow and u in oidc)
+keep = sorted(u for u in ours if u in oidc and u not in allow)
+if len(dis) > mx and mode != "alle":
+    print("ZUVIEL %d" % len(dis)); sys.exit(0)
+for u in dis: print("D " + u)
+for u in ena: print("E " + u)
+print("K " + ",".join(keep))'
+nc_sync_count() { [ -s "$NC_SYNC_STATE" ] && python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("deaktiviert", [])))' "$NC_SYNC_STATE" 2>/dev/null || echo 0; }
+nc_sync() {   # nc_sync [auto|jetzt|alle|status] → 0 abgeglichen/nichts zu tun, 1 Fehler (nichts verändert)
+    local mode=${1:-jetzt} web users st plan line u done_d=() done_e=() keep=() keep_k=() fehl=0 tomorrow
+    nc_load
+    if [ "$mode" = status ]; then
+        echo "Zugangs-Abgleich (Recht cloud.access → Nextcloud), alle 10 Minuten: vom Abgleich deaktiviert: $(nc_sync_count)"
+        [ -s "$NC_SYNC_STATE" ] && python3 -I -c 'import json,sys,time; d=json.load(open(sys.argv[1])); print("  zuletzt: " + time.strftime("%d.%m.%Y %H:%M", time.localtime(d.get("zeit", 0))) + " · deaktiviert: " + (", ".join(d.get("deaktiviert", [])) or "–"))' "$NC_SYNC_STATE" 2>/dev/null
+        return 0
+    fi
+    if ! want web || [ ! -f "${WEB_DIR:-/nonexistent}/tools/nextcloud-oidc.php" ]; then [ "$mode" = auto ] || warn "Zugangs-Abgleich: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
+    nc_dc ps --status running --services </dev/null 2>/dev/null | grep -qx app || { [ "$mode" = auto ] || warn "Zugangs-Abgleich: Nextcloud läuft nicht – übersprungen."; return 0; }
+    web=$(cd /tmp && runuser -u "$APP_USER" -- php "$WEB_DIR/tools/nextcloud-oidc.php" liste 2>/dev/null) || { warn "Zugangs-Abgleich: Webseite antwortet nicht – nichts verändert."; return 1; }
+    users=$(nc_occ user:list --info --output=json --limit=100000 </dev/null 2>/dev/null | sed -n '/^{/,$p') || { warn "Zugangs-Abgleich: Nextcloud-Konten nicht lesbar – nichts verändert."; return 1; }
+    st=$(cat "$NC_SYNC_STATE" 2>/dev/null || echo '{}')
+    plan=$(GN_WEB=$web GN_NC=$users GN_ST=$st python3 -I -c "$NC_SYNC_PY" "$mode" "$NC_SYNC_MAX" "$NC_ADMIN_NAME") || plan='FEHLER python'
+    case "$plan" in
+        FEHLER*) warn "Zugangs-Abgleich: unerwartete Antwort (${plan#FEHLER }) – nichts verändert."; return 1 ;;
+        ZUVIEL*) warn "Zugangs-Abgleich: ${plan#ZUVIEL } Konten würden auf einmal deaktiviert (Grenze $NC_SYNC_MAX) – nichts verändert. Prüfen, dann: ghostnode nextcloud sync alle"; return 1 ;;
+    esac
+    tomorrow=$(date -d tomorrow +%F 2>/dev/null || date +%F)
+    while IFS= read -r line; do
+        u=${line#? }
+        case "$line" in
+            "D "*) if nc_run_log nc_occ user:disable "$u" </dev/null; then
+                       done_d+=("$u")
+                       nc_run_log nc_occ user:auth-tokens:delete "$u" --last-used-before="$tomorrow" </dev/null || warn "Nextcloud-Konto $u deaktiviert; App-Passwörter nicht gelöscht (sind mit dem deaktivierten Konto ohnehin wirkungslos)."
+                   else fehl=1; fi ;;
+            "E "*) if nc_run_log nc_occ user:enable "$u" </dev/null; then done_e+=("$u"); else fehl=1; keep+=("$u"); fi ;;
+            "K "*) [ -n "$u" ] && IFS=, read -r -a keep_k <<<"$u" && keep+=("${keep_k[@]}") ;;
+        esac
+    done <<<"$plan"
+    install -d -m 0750 "$CONF_DIR"
+    ( umask 077; GN_L="${keep[*]:-} ${done_d[*]:-}" python3 -I -c 'import json,os,time; l=sorted(set(x for x in os.environ["GN_L"].split() if x.isdigit())); print(json.dumps({"deaktiviert": l, "zeit": int(time.time())}))' > "$NC_SYNC_STATE.tmp" ) \
+        && chmod 600 "$NC_SYNC_STATE.tmp" && mv -f "$NC_SYNC_STATE.tmp" "$NC_SYNC_STATE"
+    if [ "${#done_d[@]}" -gt 0 ] || [ "${#done_e[@]}" -gt 0 ] || [ "$mode" != auto ]; then
+        ok "Nextcloud-Zugang abgeglichen: ${#done_d[@]} deaktiviert, ${#done_e[@]} wieder aktiviert (Recht cloud.access)"
+        nc_state
+    fi
+    return $fehl
+}
+nc_selfcheck() {   # nach install/update: laut, wenn etwas nicht stimmt → 0 ok, 1 Fehler (Gründe als „fail“)
+    local bad=0 j td b o
+    j=$(nc_status_json) || j=''; [ -n "$j" ] || j='{}'
+    if [ "$(nc_st "$j" installed)" = 1 ] && [ "$(nc_st "$j" maintenance)" = 0 ] && [ "$(nc_st "$j" versionstring)" = "${NC_INSTALLED:-}" ]; then ok "Selbsttest: occ status – Nextcloud ${NC_INSTALLED}, keine Wartung"
+    else fail "Selbsttest: occ status meldet nicht „eingerichtet, keine Wartung, Version ${NC_INSTALLED:-?}“"; bad=1; fi
+    td=$(nc_occ config:system:get trusted_domains </dev/null 2>/dev/null) || td=''
+    if [ "$td" = "$NC_HOST" ]; then ok "Selbsttest: trusted_domains = $NC_HOST"; else fail "Selbsttest: trusted_domains ist nicht genau $NC_HOST"; bad=1; fi
+    if [ "${NC_SSO:-0}" = 1 ]; then
+        if nc_occ user_oidc:provider </dev/null 2>/dev/null | grep -qw "$NC_PROVIDER"; then ok "Selbsttest: Anbieter „$NC_PROVIDER“ in user_oidc eingetragen"
+        else fail "Selbsttest: Anbieter „$NC_PROVIDER“ fehlt in user_oidc"; bad=1; fi
+        o=$(nc_dc exec -T -u www-data app php -d error_reporting=0 -r '$c = stream_context_create(["http" => ["timeout" => 10]]); echo (string)@file_get_contents("https://'"$DOMAIN"'/.well-known/openid-configuration", false, $c);' </dev/null 2>/dev/null) || o=''
+        if [ "$(nc_st "${o:-x}" issuer)" = "https://$DOMAIN" ]; then ok "Selbsttest: Container erreicht die Anmeldung der Webseite (https://$DOMAIN)"
+        else fail "Selbsttest: Container erreicht https://$DOMAIN/.well-known/openid-configuration nicht (extra_hosts/host-gateway, Firewall 443?)"; bad=1; fi
+    fi
+    if [ -s "$NC_LE_LIVE/$NC_HOST/fullchain.pem" ]; then
+        b=$(curl --noproxy '*' -sk -m 15 --resolve "$NC_HOST:443:127.0.0.1" "https://$NC_HOST/status.php" 2>/dev/null) || b=''
+        if [ "$(nc_st "${b:-x}" installed)" = 1 ] && [ "$(nc_st "$b" maintenance)" = 0 ]; then ok "Selbsttest: https://$NC_HOST/status.php über nginx"
+        else fail "Selbsttest: https://$NC_HOST/status.php antwortet über nginx nicht richtig"; bad=1; fi
+    else warn "Selbsttest: ohne Zertifikat keine Prüfung über https://$NC_HOST (DNS prüfen, dann: ghostnode nextcloud install)"; fi
+    return $bad
+}
+
 nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen – wiederholbar
     nc_load
     local fresh=0; nc_installed || fresh=1
@@ -714,6 +905,7 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
     nc_nginx
     nc_unit
     nc_backup_hook
+    nc_sync jetzt || true
     nc_state
     nc_check
     if [ "$fresh" = 1 ] || [ "$NC_FIRST" = 1 ]; then
@@ -725,6 +917,7 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
         echo "   3. Anmeldung: https://$NC_HOST → „Mit GhostNode anmelden“ (Notzugang: /login?direct=1 mit dem Notfall-Admin)."
         echo "   4. Optional: Externer Speicher (Storage Box, EIGENER Sub-Account): ghostnode nextcloud speicher an --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN"
     fi
+    nc_selfcheck || die "Nextcloud-Selbsttest fehlgeschlagen – Gründe oben (ghostnode nextcloud logs). Einrichtung ist sonst durchgelaufen; nach der Korrektur: ghostnode nextcloud update"
 }
 nc_sso_cmd() {   # ghostnode nextcloud sso [an|aus|status]
     nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
@@ -789,6 +982,13 @@ print(json.dumps([{"mount_point": E["GN_M"], "storage": "\\OCA\\Files_External\\
   "applicable_users": [], "applicable_groups": ["admin"]}]))') || die "Einstellung nicht erzeugt (python3)."
             printf '%s\n' "$js" | nc_run_log nc_dc exec -T -u www-data app sh -c 'umask 077; f=$(mktemp); cat > "$f"; php occ files_external:import "$f"; r=$?; rm -f "$f"; exit $r' \
                 || die "Externer Speicher nicht eingetragen – Protokoll: $NC_LOG"
+            id=$(nc_occ files_external:list --output=json 2>/dev/null </dev/null | GN_M=$NC_SP_MOUNT python3 -I -c 'import json,os,sys
+try: d=json.load(sys.stdin)
+except Exception: d=[]
+m=[x for x in d if isinstance(x, dict) and x.get("mount_point") == os.environ["GN_M"] and "sftp" in str(x.get("storage", "")).lower()]
+print(m[0]["mount_id"] if len(m) == 1 else "")' 2>/dev/null) || id=''
+            [[ "$id" =~ ^[0-9]+$ ]] || die "Externer Speicher: nach dem Import nicht (eindeutig) als SFTP-Mount „$NC_SP_MOUNT“ vorhanden – bitte in Nextcloud → Verwaltung → Externer Speicher prüfen. Protokoll: $NC_LOG"
+            nc_run_log nc_occ files_external:verify "$id" </dev/null && ok "Externer Speicher: Verbindung geprüft" || warn "Externer Speicher eingetragen, Verbindung aber nicht bestätigt (Passwort/Host prüfen) – Protokoll: $NC_LOG"
             NC_SPEICHER=1; nc_save; nc_state
             ok "Externer Speicher „$NC_SP_MOUNT“: SFTP $user@$host:$port (nur Gruppe admin, Zugang nur in $NC_SP_ENV und verschlüsselt in Nextcloud). Inhalte NICHT im täglichen Backup." ;;
         aus|off)
@@ -823,8 +1023,9 @@ nc_remove() {   # Dienst, Container, nginx, OIDC-App weg – Daten, Datenbank un
         else warn "Backup fehlgeschlagen – weiter, Daten bleiben ohnehin."; fi
     elif [ "$wipe" = 1 ]; then die "Kein Backup möglich (ghostnode-backup fehlt) – Daten werden NICHT gelöscht."; fi
     systemctl disable --now "$NC_UNIT-cron.timer" >/dev/null 2>&1 || true
+    systemctl disable --now "$NC_UNIT-sync.timer" >/dev/null 2>&1 || true
     systemctl disable --now "$NC_UNIT" >/dev/null 2>&1 || true
-    rm -f "$NC_UNIT_DIR/$NC_UNIT.service" "$NC_UNIT_DIR/$NC_UNIT-cron.service" "$NC_UNIT_DIR/$NC_UNIT-cron.timer"; systemctl daemon-reload 2>/dev/null || true
+    rm -f "$NC_UNIT_DIR/$NC_UNIT.service" "$NC_UNIT_DIR/$NC_UNIT-cron.service" "$NC_UNIT_DIR/$NC_UNIT-cron.timer" "$NC_UNIT_DIR/$NC_UNIT-sync.service" "$NC_UNIT_DIR/$NC_UNIT-sync.timer"; systemctl daemon-reload 2>/dev/null || true
     [ -f "$NC_DIR/docker-compose.yml" ] && { nc_run_log nc_dc down --remove-orphans || warn "Container nicht sauber gestoppt – docker ps prüfen."; }
     rm -f "$NC_NGINX_DIR/sites-enabled/ghostnode-nextcloud.conf" "$NC_NGINX_DIR/sites-available/ghostnode-nextcloud.conf"
     nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
@@ -890,7 +1091,8 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
         occ) nc_occ_cmd "${ARGS[@]:$i}" ;;
         sso|anmeldung) nc_sso_cmd "${pos[0]:-status}" ;;
         speicher|storage) nc_speicher_cmd "${pos[0]:-status}" ;;
-        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]]" ;;
+        sync|abgleich) nc_installed || die "Nicht eingerichtet."; nc_sync "${pos[0]:-jetzt}" || exit 1 ;;
+        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|sync [jetzt|alle|status]]" ;;
     esac
 }
 # <<< gn-nextcloud

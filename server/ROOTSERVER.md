@@ -933,6 +933,7 @@ ghostnode nextcloud sso an|aus|status                  # an (Standard) = nur Gho
 ghostnode nextcloud speicher an --host=uNNNNN-subN.your-storagebox.de --user=uNNNNN-subN [--port=23]   # Storage Box als „Externer Speicher“
 ghostnode nextcloud speicher aus|status
 ghostnode nextcloud occ user:list                      # beliebiger occ-Befehl im laufenden Container (als www-data)
+ghostnode nextcloud sync [jetzt|alle|status]           # Zugang abgleichen (sonst automatisch alle 10 Minuten)
 ghostnode nextcloud status | logs | update | remove [--daten-loeschen]
 ```
 
@@ -955,10 +956,20 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
 - **Daten:** `/var/lib/ghostnode-nextcloud/data` (lokal, nie im Web-Ordner), Code/`config.php`/`custom_apps` in `/var/lib/ghostnode-nextcloud/html`,
   Sicherungspunkt vor Updates in `/var/lib/ghostnode-nextcloud/rollback`. Alles bleibt bei `update`/`remove`.
 - **Anmeldung:** „Mit GhostNode anmelden“ über user_oidc (Anbieter `ghostnode`, OIDC der Webseite, App „nextcloud“, Weiterleitung
-  `https://cloud.<domain>/apps/user_oidc/code`, PKCE). Nur Konten mit `cloud.access`; gesperrte/gebannte nie. Benutzername = GhostNode-Name
-  (`preferred_username`), keine Gruppen, **nie Admin über die Anmeldung**; `soft_auto_provision` ist aus – ein GhostNode-Konto kann nie ein
-  vorhandenes lokales Konto (z. B. den Notfall-Admin) übernehmen. Das OIDC-Geheimnis geht an Nextcloud nur über eine Umgebungsvariable
-  (`--clientsecret-env`), nie in argv.
+  `https://cloud.<domain>/apps/user_oidc/code`, PKCE). Nur Konten mit `cloud.access`; gesperrte/gebannte nie. **Kennung in Nextcloud = OIDC-`sub`**
+  (die feste Konto-Nummer der Webseite, z. B. `42`), angezeigt wird der GhostNode-Name (`preferred_username`), E-Mail aus dem Konto. Darum bekommt
+  ein umbenanntes oder später neu vergebenes GhostNode-Konto **nie** die Dateien eines anderen. Keine Gruppen, **nie Admin über die Anmeldung**;
+  `soft_auto_provision` ist aus – ein GhostNode-Konto kann nie ein vorhandenes lokales Konto (z. B. den Notfall-Admin) übernehmen. Das
+  OIDC-Geheimnis geht an Nextcloud nur über eine Umgebungsvariable (`--clientsecret-env`), nie in argv. Der Container erreicht die Webseite über
+  `extra_hosts: <domain>:host-gateway` direkt am nginx des Hosts (kein Hairpin-NAT über die öffentliche IP).
+- **Zugang entziehen (Abgleich):** `ghostnode-nextcloud-sync.timer` ruft alle 10 Minuten `ghostnode nextcloud sync auto` auf. Die Webseite liefert
+  (nur lesen, als Web-Benutzer: `tools/nextcloud-oidc.php liste`) die Konto-Nummern, die sich gerade anmelden dürfen – dieselbe Prüfung wie bei
+  der Anmeldung (Recht, aktiv, nicht gebannt, ggf. 2FA) plus „nicht abgelaufen“. Nextcloud-Konten aus der GhostNode-Anmeldung ohne Zugang werden
+  mit `occ user:disable` deaktiviert, ihre App-Passwörter (Sync-Clients) mit `occ user:auth-tokens:delete … --last-used-before=morgen` gelöscht
+  (klappt das nicht, sind sie mit dem deaktivierten Konto trotzdem wirkungslos). Bekommt das Konto das Recht wieder, wird es aktiviert – aber nur
+  Konten, die der Abgleich selbst deaktiviert hat (`/etc/ghostnode/nextcloud-sync.json`, 0600); eine Sperre von Hand in Nextcloud bleibt. Der
+  Notfall-Admin und lokale Konten werden nie angefasst. Schutz: mehr als 25 Sperren auf einmal → nichts tun (`ghostnode nextcloud sync alle` setzt
+  es bewusst um); Fehler oder unerwartete Antwort der Webseite → nichts verändert.
 - **Notfall-Admin:** lokales Konto `notfall-admin`; das Passwort erscheint bei der ersten Einrichtung **einmal** im Terminal und steht in
   `/etc/ghostnode/nextcloud-admin.txt` (0600, nur root). Anmeldung ohne GhostNode: `https://cloud.<domain>/login?direct=1`. Danach in Nextcloud
   Zwei-Faktor (TOTP) einschalten.
@@ -989,13 +1000,17 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
 - **Wiederherstellen von Hand:** `systemctl stop ghostnode-nextcloud`; `gunzip -c nextcloud-datenbank.sql.gz | mysql nextcloud`;
   `config/` aus `nextcloud-einstellungen.tar.gz` nach `/var/lib/ghostnode-nextcloud/html/`; `ghostnode nextcloud install`;
   danach `ghostnode nextcloud occ maintenance:data-fingerprint`.
-- **Grenzen:** Wer `cloud.access` verliert, kann sich nicht mehr anmelden – schon angelegte App-Passwörter (Sync-Clients) bleiben aber gültig, bis
-  das Konto in Nextcloud gesperrt wird (`ghostnode nextcloud occ user:disable NAME`). GhostNode-Namen mit Zeichen außerhalb von a–z, 0–9 und
-  `_ . - @` (z. B. Umlaute) sind mit Nextcloud nicht geprüft – im Zweifel vorher mit einem Testkonto ausprobieren. **Wichtig – Umbenennen:** der GhostNode-Name ist in
-  Nextcloud die Kennung. Ein umbenanntes Konto bekommt beim nächsten Anmelden ein neues, leeres Nextcloud-Konto – und wer später den alten Namen
-  bekommt, landet im alten Nextcloud-Konto mit dessen Dateien. Darum Konten mit Nextcloud-Nutzung nicht umbenennen bzw. das alte Nextcloud-Konto
-  vorher sperren oder löschen (`ghostnode nextcloud occ user:disable ALTER-NAME`).
-
+- **Robuste Einrichtung:** Einstellungen ohne Geheimnis setzt das Script einzeln mit `occ config:system:set`. Werte mit Geheimnis
+  (Datenbank-Passwort, Mail-Passwort) gehen über stdin in `occ config:import`; vorher wird `config.php` kopiert und danach geprüft, dass die
+  Grundwerte (`instanceid`, `passwordsalt`, `secret`, Datenordner, Datenbank) unverändert sind und der neue Wert da ist – sonst kommt die Kopie
+  zurück und die Einrichtung bricht ab. Der externe Speicher wird nach dem Import in der Mount-Liste nachgeprüft. Am Ende jedes install/update
+  läuft ein **Selbsttest** (`occ status`, `trusted_domains`, Anbieter in user_oidc, OIDC-Discovery der Webseite aus dem Container,
+  `https://cloud.<domain>/status.php` über nginx) – schlägt er fehl, endet der Lauf mit Fehler und nennt die Gründe.
+- **MariaDB „READ COMMITTED“:** nur je Verbindung über Nextclouds `dbdriveroptions` (PDO-Option `MYSQL_ATTR_INIT_COMMAND` =
+  `SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED`) – die globalen Einstellungen der MariaDB (und damit die Webseite) bleiben unberührt.
+  Klappt danach keine Datenbank-Abfrage, wird die Option wieder entfernt (Hinweis).
+- **Umbenennen:** GhostNode-Namen werden in Nextcloud nur angezeigt (beim nächsten Anmelden aktualisiert); die Kennung ist die Konto-Nummer –
+  Umbenennen oder ein später neu vergebener Name ändern nichts an Dateien oder Freigaben.
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
