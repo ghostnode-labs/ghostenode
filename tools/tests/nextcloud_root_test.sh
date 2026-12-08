@@ -103,7 +103,7 @@ if [ "${cmd[0]}" = php ]; then
     case "$c" in
         status) [ "$(rd installed 0)" = 1 ] && mm=$(python3 -I "$NCCFG" config:system:get maintenance 2>/dev/null) || mm=false; v=$(rd version 0)
             printf '{"installed":%s,"version":"%s.1","versionstring":"%s","maintenance":%s,"needsDbUpgrade":false}\n' "$([ "$(rd installed 0)" = 1 ] && echo true || echo false)" "$v" "$v" "${mm:-false}" ;;
-        maintenance:install) echo 1 > "$S/installed"
+        maintenance:install) echo 1 > "$S/installed"; echo 42 > "$S/db_tables"; { [ "$sub" = run ] && grep -q '^    network_mode: none$' "$f" && echo offline || echo online; } > "$S/install_net"
             for a in "${rest[@]}"; do case "$a" in --database-pass=*) echo "${a#*=}" > "$S/inst_dbpass" ;; --admin-pass=*) echo "${a#*=}" > "$S/inst_admpass" ;; esac; done
             python3 -I "$NCCFG" init "$(cat "$S/inst_dbpass" 2>/dev/null)"; exit "${STUB_INSTALL_RC:-0}" ;;
         maintenance:mode) case "${rest[*]}" in *--on*) python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=true ;; *--off*) python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=false ;; esac ;;
@@ -169,7 +169,9 @@ NCCFG_FILE=$NC_DATA/html/config/config.php
 cat > "$T/bin/mysql" <<'EOF'
 #!/bin/sh
 echo "mysql $*" >> "$ARGV"
+case "$*" in *information_schema*) cat "$ST/db_tables" 2>/dev/null || echo 0; exit 0 ;; esac
 if [ -t 0 ]; then :; else cat >> "$ST/sql.log"; fi
+grep -q 'DROP DATABASE' "$ST/sql.log" 2>/dev/null && [ "$(tail -c 300 "$ST/sql.log" | grep -c 'DROP DATABASE')" -gt 0 ] && tail -n 1 "$ST/sql.log" | grep -q 'DROP DATABASE' && echo 0 > "$ST/db_tables"
 exit "${STUB_MYSQL_RC:-0}"
 EOF
 cat > "$T/bin/mysqldump" <<'EOF'
@@ -278,6 +280,39 @@ grep -q "NC_DATA_BACKUP='1'" <<<"$H" && grep -q 'nextcloud-daten.tar.gz' <<<"$H"
 mkdir -p "$NC_LE_LIVE/cloud.example.org"; echo x > "$NC_LE_LIVE/cloud.example.org/fullchain.pem"; echo x > "$NC_LE_LIVE/cloud.example.org/privkey.pem"
 NC_OIDC_APP_SHA256=$(sha256sum "$FAKE_TGZ" | cut -d' ' -f1)
 
+# ---- B1/B2: vorher Vorhandenes wird nie übernommen oder gelöscht
+Yoff=$(NC_OFFLINE=1 NC_READY=0 nc_compose_yml); appoff=$(awk '/^  app:/{f=1} /^  redis:/{f=0} f' <<<"$Yoff")
+grep -qx '    network_mode: none' <<<"$appoff" && ! grep -q 'networks:\|ports:\|REDIS_HOST\|extra_hosts\|depends_on' <<<"$appoff"
+t $(( $? == 0 )) "Erstinstallation: Container ohne jedes Netz (network_mode none), ohne Valkey/Port/extra_hosts"
+mkdir -p "$NC_DATA/data"
+# (a) jemand hat „installiert“, obwohl vorher nichts da war → nie übernehmen, nichts löschen
+echo 1 > "$ST/installed"; echo 34.0.6 > "$ST/version"; : > "$OUT"; : > "$ARGV"; : > "$ST/sql.log"
+( ARGS=(install); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "B1: eingerichtet ohne eigene Installation (vorher leer) → abgebrochen"
+has "$OUT" '^DIE Nextcloud meldet sich als eingerichtet, obwohl vorher keine Installation da war' && ! grep -q 'DROP' "$ST/sql.log" && ! has "$ARGV" 'compose .* up -d' && ! ls "$ST"/stdin_occ.* >/dev/null 2>&1
+t $(( $? == 0 )) "… nie übernommen, nichts gelöscht, kein Stapel mit Netz gestartet"
+rm -f "$NC_CONF" "$ST/installed" "$ST/version"
+# (b) Datenbank hat schon Tabellen (ohne config.php) → nichts installieren, nichts löschen
+echo 7 > "$ST/db_tables"; : > "$OUT"; : > "$ARGV"; : > "$ST/sql.log"
+( ARGS=(install); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "B2: Datenbank mit 7 Tabellen, keine config.php → abgebrochen"
+has "$OUT" '^DIE Keine frühere Nextcloud-Installation erkennbar, aber die Datenbank „nextcloud“ hat schon 7 Tabelle' && ! grep -q 'DROP' "$ST/sql.log" && ! has "$ARGV" 'compose .* (up|run)'
+t $(( $? == 0 )) "… nichts installiert, nichts gelöscht"
+rm -f "$NC_CONF"; echo 0 > "$ST/db_tables"
+# (c) Datenordner nicht leer → ebenso
+echo alt > "$NC_DATA/data/fremd.txt"; : > "$OUT"; : > "$ARGV"
+( ARGS=(install); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "B2: Datenordner nicht leer → abgebrochen"; [ -f "$NC_DATA/data/fremd.txt" ] && ! has "$ARGV" 'compose .* (up|run)'; t $(( $? == 0 )) "… Datei bleibt, nichts gestartet"
+rm -f "$NC_CONF" "$NC_DATA/data/fremd.txt"
+# (d) das Verwerfen selbst prüft nach: ohne nachweislich leeren Stand + eigene Installation wird nichts gelöscht
+mkdir -p "$NC_DATA/html/x"; echo bleibt > "$NC_DATA/html/x/datei"; : > "$ST/sql.log"; : > "$OUT"
+( NC_PRE_FRESH=0; NC_OWN_INSTALL=1; nc_load; nc_fresh_wipe ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "Verwerfen ohne leeren Vorab-Stand → verweigert"
+[ -f "$NC_DATA/html/x/datei" ] && ! grep -q 'DROP' "$ST/sql.log" && has "$OUT" '^DIE Verdächtige Installation NICHT verworfen'; t $(( $? == 0 )) "… nichts gelöscht (Dateien, Datenbank)"
+( NC_PRE_FRESH=1; NC_PRE_TABLES=0; NC_PRE_CFG=0; NC_PRE_DATA=0; NC_OWN_INSTALL=0; nc_load; nc_fresh_wipe ) >/dev/null 2>&1; t $(( $? != 0 )) "Verwerfen ohne eigene Installation in diesem Lauf → verweigert"
+[ -f "$NC_DATA/html/x/datei" ]; t $(( $? == 0 )) "… nichts gelöscht"
+rm -rf "$NC_DATA/html/x" "$NC_CONF"
+
 # ---- frische Installation mit unerwartetem Admin bzw. ohne MariaDB → verworfen, Port nie veröffentlicht
 for case in "STUB_EXTRA_ADMIN=1" "STUB_EXTRA_USER=1" "STUB_DBTYPE=sqlite"; do
     : > "$OUT"; : > "$ST/sql.log"
@@ -291,6 +326,9 @@ done
 
 : > "$OUT"; : > "$LOG"; : > "$ARGV"
 ( ARGS=(install); cmd_nextcloud ) > "$T/screen1.txt" 2>&1; rc=$?
+is "$(cat "$ST/install_net")" "offline" "Erstinstallation lief im Wegwerf-Container OHNE Netz"
+awk '/-e NEXTCLOUD_UPDATE=1 app true/{c=NR} /run --rm --no-deps -T -u www-data -w \/var\/www\/html app php -r/{i=NR} /compose .* up -d/{if(!u)u=NR} END{exit !(c && i && u && c<i && i<u)}' "$ARGV"
+t $(( $? == 0 )) "Reihenfolge: Code kopieren (ohne Netz) → installieren + prüfen (ohne Netz) → erst dann Stapel mit Netz"
 is "$rc" "0" "install läuft durch $(grep "DIE\|^FAIL Selbst" "$OUT")"
 is "$(cat "$ST/installed")/$(cat "$ST/version")" "1/34.0.6" "Nextcloud 34.0.6 über occ maintenance:install eingerichtet"
 DBPW=$(sed -n "s/^NC_DB_PASS='\(.*\)'$/\1/p" "$NC_ENV"); ADPW=$(sed -n "s/^NC_ADMIN_PASS='\(.*\)'$/\1/p" "$NC_ENV")
@@ -517,6 +555,16 @@ printf "<?php\n\$OC_Version = array(35,0,3,1);\n\$OC_VersionString = '35.0.3';\n
 : > "$OUT"; : > "$ARGV"; ( ARGS=(install); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
 t $(( rc != 0 )) "Neu-Einrichtung über behaltene Daten (35.0.3) mit fester Version 34.0.6 → verweigert"
 has "$OUT" 'DIE Hier liegen noch Daten von Nextcloud 35\.0\.3' && ! has "$ARGV" 'compose .* up -d' && [ ! -e "$NC_CONF" ]; t $(( $? == 0 )) "… mit Hinweis, ohne Container zu starten oder die Rolle einzutragen"
+# behaltene Daten derselben Version: übernehmen nur mit Prüfung (einziger Admin, MariaDB, unser Benutzer)
+printf "<?php\n\$OC_Version = array(34,0,6,1);\n\$OC_VersionString = '34.0.6';\n" > "$NC_DATA/html/version.php"
+echo 1 > "$ST/installed"; echo 34.0.6 > "$ST/version"; echo 42 > "$ST/db_tables"; python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=false
+: > "$OUT"; ( STUB_EXTRA_ADMIN=1; export STUB_EXTRA_ADMIN; ARGS=(install); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
+t $(( rc != 0 )) "behaltene Daten mit weiterem Admin → nicht übernommen"; has "$OUT" '^DIE Behaltene Daten: weitere Admins'; t $(( $? == 0 )) "… mit Hinweis auf --uebernehmen"
+grep -q 'DROP' "$ST/sql.log.nach" 2>/dev/null; t $(( $? != 0 )) "… nichts gelöscht"
+rm -f "$NC_CONF"; : > "$OUT"; : > "$ST/sql.log"
+( ARGS=(install); cmd_nextcloud ) >/dev/null 2>&1; rc=$?
+is "$rc" "0" "behaltene Daten (34.0.6, nur Notfall-Admin) → übernommen $(grep 'DIE\|^FAIL Selbst' "$OUT")"
+has "$OUT" '^OK Behaltene Nextcloud-Daten übernommen \(34\.0\.6\)' && ! grep -q DROP "$ST/sql.log" && grep -qx "NC_INSTALLED='34.0.6'" "$NC_CONF"; t $(( $? == 0 )) "… ohne Neuinstallation, ohne Löschen"
 
 # ---- Einbindung in ghostnode-root.sh, Agent, Webseite
 E=$HERE/../../server/ghostnode-root.sh
