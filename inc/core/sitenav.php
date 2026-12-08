@@ -29,7 +29,7 @@ const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php
  * Sichtbar ist nur, was die Person öffnen darf (page_visible_in_index bzw. das Recht am Eintrag der Leiste).
  */
 const SITENAV_GROUPS = [
-    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@social', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'spaces.php', 'discord.php', 'socialbot.php', 'medien.php', 'furhub.php', 'furry.php']],
+    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@social', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'spaces.php', 'discord.php', 'socialbot.php', 'medien.php', 'furhub.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', '3hueter-Zentrale.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
@@ -46,7 +46,7 @@ const SITENAV_SHORT = [
     'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen',
     'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
     'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten', 'socialbot.php' => 'Beiträge für Instagram, Mastodon, Telegram',
-    'furhub.php' => 'Fursona, Minispiele, Quiz', 'furry.php' => 'Cons, Stammtische, Shops', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
+    'furhub.php' => 'Fursona, Spiele, Cons, Stammtische, Shops', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
     'tutorials.php' => 'Anleitungen Schritt für Schritt', 'assets.php' => 'Assets mit klarer Lizenz', 'creator.php' => 'Portfolios und Aufträge', 'creatorboard.php' => 'Aufträge anfragen und anbieten',
     '2VRchat.php' => 'Assets, Shader, Prefabs', 'newsletter.php' => 'News für Creator per Mail', 'd2nexus.php' => 'Destiny 2: Reset, Xûr, App', '3hueter-Zentrale.php' => 'Destiny 2: Builds und Guides',
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',

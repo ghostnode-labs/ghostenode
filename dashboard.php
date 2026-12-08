@@ -189,13 +189,16 @@ $visible_count = 0;
 
 foreach ($all_pages as $p) {
     $p['_cat_members'] = isset($cat_members[(int)$p['category_id']]);
-    if (!page_visible_in_index($p, $edit)) continue;
+    $merged = page_is_merged($p);   // z. B. furry.php: keine eigene Kachel mehr, die Links bleiben aber in der Suche
+    if (!$merged && !page_visible_in_index($p, $edit)) continue;
     $accessible = page_access_ok($p);
-    $p['locked'] = !$accessible;
-    $p['href'] = $accessible ? page_href($p) : 'admin.php?next=' . urlencode(page_href($p));
-    $p['live'] = ($p['show_live'] && $accessible) ? live_info($p) : '';
-    $groups[(int)$p['category_id'] ?: 0]['pages'][] = $p;
-    $visible_count++;
+    if (!$merged) {
+        $p['locked'] = !$accessible;
+        $p['href'] = $accessible ? page_href($p) : 'admin.php?next=' . urlencode(page_href($p));
+        $p['live'] = ($p['show_live'] && $accessible) ? live_info($p) : '';
+        $groups[(int)$p['category_id'] ?: 0]['pages'][] = $p;
+        $visible_count++;
+    }
 
     // Links der Hubs für die Suche einsammeln (nur aus zugänglichen Seiten)
     if (!$accessible) continue;
@@ -209,7 +212,7 @@ foreach ($all_pages as $p) {
             if (isset($seen[$key])) continue;
             $seen[$key] = true;
             $global_links[] = ['title' => $l['title'], 'url' => $l['url'], 'desc' => $l['desc'] ?? '', 'icon' => $l['icon'] ?? '🔗',
-                               'category' => $category, 'hub' => $p['title'], 'nsfw' => is_nsfw_link($l, $category)];
+                               'category' => $category, 'hub' => $merged ? 'Furry Hub' : $p['title'], 'nsfw' => is_nsfw_link($l, $category)];
         }
     }
 }

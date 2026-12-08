@@ -21,13 +21,16 @@ const PAGE_TEMPLATES = [
 
 const PAGE_ACCESS = ['public' => '🌍 Öffentlich', 'users' => '🔑 Nur angemeldet (Gäste sehen sie mit Schloss)', 'members' => '🔒 Nur angemeldet – für Gäste unsichtbar', 'roles' => '🛡️ Nur bestimmte Rollen'];
 
+/** Seiten, die in einer anderen aufgegangen sind: Datei => neues Ziel. Die Datei bleibt (Hub-Daten, alte Links per 301), steht aber in keinem Menü/Index mehr. */
+const PAGE_MERGED = ['furry.php' => 'furhub.php#community'];
+
 /** Standardwerte der mitgelieferten Seiten: Datei => [Titel, Icon, Beschreibung, Kategorie, Zugriff] */
 const PAGE_DEFAULTS = [
     '1linkseite.php'       => ['Linksammlung', '🔗', 'Tools, News & Ressourcen für Linux, Code, Gaming und mehr', 'Link-Hubs', 'public'],
     '2VRchat.php'          => ['VRChat Creator Hub', '🥽', 'Assets, Prefabs, Shader & Tutorials für VRChat-Creator', 'Link-Hubs', 'public'],
     '3hueter-Zentrale.php' => ['Hüter-Zentrale', '🛡️', 'Destiny 2: Builds, Datenbanken, God-Rolls & Guides', 'Link-Hubs', 'public'],
-    'furry.php'            => ['Furry Community Hub', '🐾', 'Cons, Stammtische, Shops & Kunst aus der Community', 'Link-Hubs', 'public'],
-    'furhub.php'           => ['Furry Hub', '🦊', 'Tamagotchi, Fursona mit eigenen Bildern, Karten-Editor, Minispiele, Con-Bingo, Quiz, Soundboard & mehr', 'Community', 'public'],
+    'furry.php'            => ['Furry Hub – Cons & Links', '🐾', 'Cons, Stammtische, Shops & Kunst aus der Community (jetzt im Furry Hub, Bereich Community)', 'Link-Hubs', 'public'],
+    'furhub.php'           => ['Furry Hub', '🦊', 'Fursona, Tamagotchi, Minispiele, Quiz, Karten-Editor sowie Cons, Stammtische, Shops & Links der Furry-Community', 'Community', 'public'],
     'calendar.php'         => ['Kalender', '📅', 'Termine, Kalender-Abos, Feiertage & Erinnerungen', 'Planung', 'public'],
     'countdown.php'        => ['Countdowns', '⏳', 'Countdowns bis Cons, Urlaub & Geburtstagen', 'Planung', 'public'],
     'feed.php'             => ['Live-Feed', '📡', 'RSS-Reader: Neuigkeiten aus Tech, Gaming & Furry-Fandom – eigene Quellen, gemerkt & gelesen', 'Planung', 'public'],
@@ -201,13 +204,19 @@ function page_cat_schema(): void {
 
 /** Ziel-Adresse einer Seite */
 function page_href(array $p): string {
-    if ($p['kind'] === 'file') return $p['slug'];
+    if ($p['kind'] === 'file') return PAGE_MERGED[$p['slug']] ?? $p['slug'];
     if ($p['template'] === 'external') return $p['url'];
     return 'page.php?p=' . rawurlencode($p['slug']);
 }
 
 /** Darf der aktuelle Benutzer die Seite im Index sehen? (Gäste sehen geschützte Seiten mit Schloss) */
+/** Ist die Seite in eine andere aufgegangen (z. B. furry.php im Furry Hub)? Ihre Link-Daten zählen für Suche/Dashboard weiter. */
+function page_is_merged(array $p): bool {
+    return ($p['kind'] ?? '') === 'file' && isset(PAGE_MERGED[$p['slug'] ?? '']);
+}
+
 function page_visible_in_index(array $p, bool $edit_mode): bool {
+    if (page_is_merged($p)) return false;   // eigener Eintrag entfällt – der Furry Hub zeigt die Inhalte
     if ($edit_mode) return true;
     if ($p['hidden']) return false;
     if (($p['kind'] ?? '') === 'file' && in_array($p['slug'] ?? '', PAGE_OWNER_ONLY, true) && !page_is_site_owner()) return false;   // private Seiten der Besitzerin

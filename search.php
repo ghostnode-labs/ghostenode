@@ -32,7 +32,7 @@ if (mb_strlen($q) >= 2) {
         require_once __DIR__ . '/inc/modules/hub.php';
         $seenUrl = [];
         foreach (site_db()->query('SELECT * FROM pages ORDER BY sort, title')->fetchAll() as $p) {
-            if (!page_visible_in_index($p, false) || !page_access_ok($p)) continue;
+            if ((!page_visible_in_index($p, false) && !page_is_merged($p)) || !page_access_ok($p)) continue;   // aufgegangene Seiten (furry.php): Links bleiben durchsuchbar
             $hub = null;
             if ($p['kind'] === 'custom' && $p['template'] === 'links') $hub = hub_load('page_' . $p['slug'], []);
             elseif ($p['kind'] === 'file' && preg_match('/^[\w\-]+\.php$/', (string)$p['slug']) && is_file(__DIR__ . '/' . $p['slug'])
@@ -46,7 +46,7 @@ if (mb_strlen($q) >= 2) {
                 if (isset($seenUrl[$k]) || !$has((string)($l['title'] ?? ''), (string)($l['desc'] ?? ''), (string)$cat)) continue;
                 $seenUrl[$k] = 1;
                 if (!preg_match('#^https?://#i', (string)$l['url'])) continue;
-                $hits[] = ['k' => '🔗 Link · ' . $p['title'], 'icon' => (string)($l['icon'] ?? '🔗'), 't' => (string)($l['title'] ?? $l['url']), 's' => $cat . ((string)($l['desc'] ?? '') !== '' ? ' — ' . $snip((string)$l['desc']) : ''), 'h' => (string)$l['url'], 'ext' => true];
+                $hits[] = ['k' => '🔗 Link · ' . (page_is_merged($p) ? 'Furry Hub' : $p['title']), 'icon' => (string)($l['icon'] ?? '🔗'), 't' => (string)($l['title'] ?? $l['url']), 's' => $cat . ((string)($l['desc'] ?? '') !== '' ? ' — ' . $snip((string)$l['desc']) : ''), 'h' => (string)$l['url'], 'ext' => true];
                 if (count($seenUrl) >= 30) break 3;
             }
         }
