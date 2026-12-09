@@ -35,7 +35,8 @@ setup_tls() {
     fi
     local names=() n
     local all=("$HR_HOST" "$BOT_HOST" "$TURN_HOST" "$VOICE_HOST"); if want web; then all=("$DOMAIN" "www.$DOMAIN" "${all[@]}"); fi
-    if want web && [ "$FRONT" = nginx ]; then all+=("freigabe.$DOMAIN" "up.$DOMAIN"); fi   # 📤 up.<domain>: GhostNode Upload (Block gn-upload)   # ⬆️ eigene Herkunft der Update-Freigabe (statische Seite, Block gn-freigabe)
+    if want web && [ "$FRONT" = nginx ]; then all+=("freigabe.$DOMAIN"); fi   # ⬆️ eigene Herkunft der Update-Freigabe (statische Seite, Block gn-freigabe)
+    if want web && [ "$FRONT" = nginx ]; then all+=("up.$DOMAIN"); fi   # 📤 GhostNode Upload: eigene Herkunft der Dateien (statisch, Block gn-upload)
     local mh=""; if want web && declare -F pf_mail_on >/dev/null && pf_mail_on; then mh=mail.$(pf_mail_domain); all+=("$mh"); fi   # 9.7: TLS für den Mailserver
     local mhr=$mh   # Name für die Umleitung im Block „ghostnode-turn“ – leer, wenn unter mail.<domain> der Webmailer läuft (eigener nginx-Block)
     if [ -n "$mh" ] && declare -F mp_on >/dev/null && mp_on; then   # 9.6: Mail-Programme – Namen für die automatische Einrichtung (nur wenn das DNS passt)

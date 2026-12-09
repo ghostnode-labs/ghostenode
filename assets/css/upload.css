@@ -52,6 +52,7 @@ body.up { padding: 0; display: block; }
 .up-results:empty { display: none; }
 @media (max-width: 979px) { .up-results { grid-template-columns: minmax(0, 1fr); } .up-results > * { grid-column: 1 / -1 !important; } }
 .up-results > .sz-m { grid-column: span 2; }
+.up-results > .up-res:last-child:nth-child(odd) { grid-column: 1 / -1; }   /* keine Lücke rechts */
 .up-res { display: flex; flex-direction: column; gap: 10px; }
 .up-res-err { border-color: var(--accent-red); }
 .up-res-head { display: flex; gap: 12px; align-items: center; min-width: 0; }
@@ -69,6 +70,7 @@ body.up { padding: 0; display: block; }
 /* Meine Uploads */
 .up-mine { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 979px) { .up-mine { grid-template-columns: minmax(0, 1fr); } }
+.up-mine > .up-item:last-child:nth-child(odd) { grid-column: 1 / -1; }   /* keine Lücke rechts */
 .up-item { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; }
 .up-item img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: #0b121b; }
 .up-item-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }

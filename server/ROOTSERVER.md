@@ -35,6 +35,7 @@ Bei Rolle `dienste` zeigen `<domain>`/`www` weiter auf Plesk.
 Stehen die Einträge noch nicht, läuft trotzdem alles. Die Zertifikate holst du später mit `… certs`.
 Für den öffentlichen Mailserver (optional, `ghostnode mail an`) zeigt `ghostnode mail dns` die nötigen Einträge (MX, `mail.<domain>`, SPF, DKIM, DMARC).
 Für die Mail-Programme (optional, `ghostnode mail programme an`) kommen freiwillig `autoconfig.<domain>` und `autodiscover.<domain>` dazu (automatische Einrichtung in Thunderbird/Outlook).
+Für 📤 GhostNode Upload (Bilder teilen, siehe unten) kommt `up.<domain>` dazu – ohne den Eintrag bleibt der Upload aus.
 
 ## Einrichten
 
@@ -155,6 +156,21 @@ ghostnode freigabe sperre [status|an|aus] # Update-Sperre (setzt der Agent bei N
 ```
 
 **Grenzen (ehrlich):** Die Freigabe-Seite zeigt die Commit-Liste aus dem git des Servers – also das, was auf dem Zweig bei GitHub liegt. Wer dort schreiben kann, kann Commits ablegen; die Seite zeigt deren Betreffzeilen, nicht den ganzen Code. Vor der Freigabe die Liste prüfen; das signierte Tag vom PC (Code lokal angesehen) bleibt der stärkere Weg. Not-Aus sieht der Agent über die Webseite: wird er innerhalb derselben Minute wieder ausgeschaltet, kann der Agent ihn verpassen (dann hilft `ghostnode freigabe sperre an`). Wer root hat, kann alles ändern – gewollt.
+
+## GhostNode Upload (📤 `up.<DOMAIN>`, Bilder teilen)
+
+**Wozu:** eigener Bild-Host wie directupload.eu. Hochladen auf der Webseite (`upload.php`, nur angemeldet), ausgeliefert **nur** von `https://up.<DOMAIN>` – einer eigenen Herkunft ohne die Cookies der Webseite (das Sitzungs-Cookie `__Host-GHOSTNODE` gilt nur für die Hauptdomain).
+
+**Was der Server macht (Block „gn-upload“, `server/module/62-upload.sh`):**
+- Ordner `/var/lib/ghostnode-upload` (außerhalb des Web-Ordners; anderer Ort: `GN_UPLOAD_DIR` für Root-Script **und** PHP gleich setzen – so kann er später auf den Zusatzspeicher): `pub/` (schreibt die Webseite, liest nginx: `f/` Dateien, `t/` Vorschaubilder, `v/` Ansichtsseiten, `b/` Sperr-Marken, `g/` Lösch-Marken, je in Unterordnern nach den ersten zwei Zeichen der ID), `q/` Quarantäne gesperrter Dateien (0700, nie ausgeliefert), `pub/assets/` Stil + Fehlerseiten (root, Quelle `server/upload-web/`), `upload.conf` (root; erst wenn DNS und Zertifikat passen – ohne die Datei nimmt die Webseite nichts an).
+- nginx-Block `ghostnode-upload` (Art `upload` in `nginx_site`): **nur statische Dateien** – kein PHP, kein Proxy, `autoindex off`, `disable_symlinks on`, nur GET/HEAD, feste Adress-Muster (`/<id>.<png|jpg|webp|gif|pdf>`, `/t/<id>.<webp|png>`, `/v/<id>`, `/assets/…`), alles andere 404. Content-Type aus der Endung, die die Webseite aus dem geprüften Inhalt vergibt (`types {}` nur für diese Arten, `nosniff`). Bilder `inline` + `Cross-Origin-Resource-Policy: cross-origin` (Foren dürfen einbetten), PDF nur `attachment`. CSP für Dateien `default-src 'none'; … sandbox`, für Ansichtsseiten `default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Sperr-Marke → **451**, Lösch-Marke → **410** (eigene Fehlerseiten). **Kein Zugriffsprotokoll** (Datenschutz), nur Fehler ab „crit“.
+- `install`/`update` richten alles ein, `certs` nimmt `up.<DOMAIN>` ins Zertifikat, `check` warnt bei fehlendem DNS und prüft „statisch erreichbar, kein PHP“.
+
+**Einrichten:** DNS `up.<DOMAIN>` (A/AAAA) auf den Server, dann `ghostnode update` (holt höchstens einmal am Tag das Zertifikat nach, sonst `ghostnode certs`). Danach in der Zentrale → 📤 Upload Grenzen einstellen und der Moderation das Recht **`upload.moderate`** geben.
+
+**Was die Webseite prüft (inc/modules/upload.php):** Art an den ersten Bytes + Dekodieren (PNG, JPEG, WebP, GIF; PDF nur mit Schalter, ohne aktive Inhalte), SVG/HTML/alles andere abgelehnt, Kantenlänge/Pixelzahl vor dem Dekodieren (Dekompressionsbomben). Bilder werden mit GD **neu kodiert** (EXIF/GPS weg, JPEG-Ausrichtung angewendet); GIFs Block für Block neu zusammengesetzt (Animation bleibt, Kommentare/fremde Blöcke/angehängte Daten weg). Kontingent je Rolle, Tagesgrenze, Bremse je Konto und IP, Not-Aus/Wartung/Pause sperren neue Uploads. Melden ohne Anmeldung (Honigtopf + Zeitprüfung), ab N Meldungen automatisch gesperrt. Upload-IP nur als HMAC, nach 30 Tagen geleert. Aufgabe „📤 GhostNode Upload“ löscht Abgelaufenes (danach 410, nach 90 Tagen 404).
+
+**Grenzen (ehrlich):** Die Dateien sind nicht im täglichen Server-Backup (sie laufen ab und können groß werden). PDF-Dateien werden nicht neu kodiert (nur geprüft und nur als Download ausgeliefert). Nur mit nginx vorne.
 
 ## Firewall: Ports freigeben (🧱, Webseite 9.8)
 
@@ -1309,6 +1325,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/tune.conf` | eigene Werte für die Feinabstimmung (PHP-FPM, MariaDB) |
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
 | `/etc/ghostnode/cloud.d/<name>.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.d/<name>.status` | nur mit Cloud-Kopie: Ziele (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis je Ziel (bis 9.5: `cloud.conf`/`cloud.status`, bleibt als `cloud.conf.vor-9.6`) |
+| `/var/lib/ghostnode-upload/` | 📤 GhostNode Upload: `pub/` (Dateien, Vorschau, Ansichtsseiten, Marken – liefert nginx unter `up.<domain>` aus), `q/` Quarantäne (0700), `upload.conf` (root) |
 | `/etc/ghostnode/fdroid/`, `/var/lib/ghostnode-fdroid/`, `$WEB_DIR/fdroid/` | nur mit F-Droid-Paketquelle: Signier-Schlüssel + Passwort (0600, nur root), Arbeitsordner (0700), veröffentlichte Quelle (statisch, root-eigen) |
 | `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit Social API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
 | `/opt/ghostnode/mcpvault`, `/var/lib/ghostnode-mcp`, `/etc/ghostnode/mcp*.env` | nur mit MCP-Server: Code (root-eigen), Vault-Klon + Tokens (SHA-256) + Audit-Log + Deploy-Key (0700 `gn-mcp`), Einstellungen (0600) und Verwaltungsschlüssel der Zentrale (0640) |

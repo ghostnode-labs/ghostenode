@@ -550,8 +550,9 @@ function upl_viewer_html(array $r): string {
         . '<link rel="stylesheet" href="/assets/up.css"></head><body><main class="up-v" id="main">'
         . '<header class="up-bar"><a class="up-brand" href="' . $h($site) . '/upload.php">GhostNode Upload</a><span class="up-tag">nur mit Link sichtbar</span></header>'
         . '<section class="up-card up-media">';
-    if ($pdf) $o .= '<p class="up-pdf">PDF-Datei <b>' . $h($id) . '.pdf</b></p><p><a class="up-btn" href="' . $h($l['direct']) . '" download>PDF herunterladen</a></p><p class="up-muted">PDF-Dateien werden nur heruntergeladen, nie im Browser dieser Seite geöffnet.</p>';
-    else $o .= '<a href="' . $h($l['direct']) . '"><img src="' . $h($l['direct']) . '" width="' . (int)$r['width'] . '" height="' . (int)$r['height'] . '" alt="Hochgeladenes Bild ' . $h($id) . '"></a>';
+    $self = '/' . $id . '.' . $r['ext'];   // gleiche Herkunft: relativ (unabhängig vom Hostnamen)
+    if ($pdf) $o .= '<p class="up-pdf">PDF-Datei <b>' . $h($id) . '.pdf</b></p><p><a class="up-btn" href="' . $h($self) . '" download>PDF herunterladen</a></p><p class="up-muted">PDF-Dateien werden nur heruntergeladen, nie im Browser dieser Seite geöffnet.</p>';
+    else $o .= '<a href="' . $h($self) . '"><img src="' . $h($self) . '" width="' . (int)$r['width'] . '" height="' . (int)$r['height'] . '" alt="Hochgeladenes Bild ' . $h($id) . '"></a>';
     $o .= '<p class="up-muted">' . $h($meta) . '</p></section>'
         . '<section class="up-card up-links"><h1>Links</h1>' . $field('Direktlink', $l['direct']) . $field('Ansichtsseite', $l['viewer'])
         . $field($pdf ? 'BBCode' : 'BBCode (Bild)', $l['bbcode']) . ($pdf ? '' : $field('BBCode (Vorschau mit Link)', $l['bbthumb'])) . $field('HTML', $l['html']) . $field('Markdown', $l['md']) . '</section>'

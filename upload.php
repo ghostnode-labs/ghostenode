@@ -201,7 +201,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
         <label class="up-lbl">Läuft ab nach<select name="expiry"><?php foreach (UPL_EXPIRY as $k => [, $l]) echo '<option value="' . $k . '"' . ($k === '30d' ? ' selected' : '') . '>' . $h($l) . '</option>'; ?></select></label>
         <div class="up-lbl"><span>Sichtbarkeit</span><span class="up-fixed">🔗 Nur mit Link (keine öffentliche Galerie)</span></div>
     </div>
-    <label class="up-terms"><input type="checkbox" name="terms" value="1" required> Ich lade nur <b>jugendfreie</b> Inhalte hoch, an denen ich die Rechte habe – keine 18+-Inhalte, nichts Rechtswidriges, keine Bilder von Personen ohne deren Zustimmung.</label>
+    <label class="up-terms"><input type="checkbox" name="terms" value="1" required><span>Ich lade nur <b>jugendfreie</b> Inhalte hoch, an denen ich die Rechte habe – keine 18+-Inhalte, nichts Rechtswidriges, keine Bilder von Personen ohne deren Zustimmung.</span></label>
     <button class="btn btn-gold up-go" id="up-go"<?php echo $why !== '' ? ' disabled' : ''; ?>>Hochladen</button>
 </form>
 <aside class="up-card sz-s"><h2>Regeln &amp; Schutz</h2><ul class="up-list">
