@@ -6,7 +6,9 @@
  * Geprüft: Passwort nie gespeichert (Datenbank, Dateien, Sitzung), Cookie verschlüsselt, nur Besitzerin + Step-up, Admins nur lesen,
  * nie über die Admin-App, Hauptkonto/Gruppenbesitzer abgelehnt, Kriterien (nur eindeutige Treffer annehmen, nie ablehnen), 18+ nur bei
  * ausdrücklicher 18+-Gruppe, Pause bei Not-Aus/Wartung, Events idempotent inkl. Ändern/Absagen, Ankündigungen (Grenze, nie 18+),
- * Rückzug bei 429, Budget, Sitzung abgelaufen → Pause + einmalige Meldung, Moderation mit Rechten/Schutz/Protokoll.
+ * Rückzug bei 429, Budget (atomar, Rücklage für Moderation), Sitzung abgelaufen → Pause + einmalige Meldung, Moderation mit Rechten/Schutz/
+ * Einmal-Schlüssel/Protokoll, 18+-Gruppe nur mit Verified 18+ (auch von Hand), freigegebener Event-Text, Aufräumen auch bei Not-Aus,
+ * Beiträge vor dem Senden neu geprüft und nie doppelt, Cookie nur mit echter Verschlüsselung.
  *   php tools/tests/vrcgruppe_test.php            (SQLite)
  *   php my.php tools/tests/vrcgruppe_test.php     (gleiche Tests gegen ein lokales Test-MySQL/MariaDB)
  */
@@ -45,6 +47,8 @@ $M = ['calls' => [], 'mode' => '', 'verified' => false, 'owner' => $MAIN, 'reque
 $GLOBALS['__vg_transport'] = function (array &$cookies, string $method, string $path, array $query, $body, array $headers) use (&$M, $PW_VRC, $AUTHC, $GACC, $MAIN, $GID) {
     $M['calls'][] = [$method, $path, $body];
     if ($M['mode'] === '429') return [429, ['error' => ['message' => 'slow down']]];
+    if ($M['mode'] === 'timeout' && strpos($path, '/posts') !== false) throw new RuntimeException('VRChat ist nicht erreichbar (Operation timed out).');
+    if ($M['mode'] === 'postfail' && strpos($path, '/posts') !== false) return [400, ['error' => ['message' => 'bad request']]];
     $authed = ($cookies['auth'] ?? '') === $AUTHC && $M['mode'] !== '401';
     if ($path === '/auth/user') {
         foreach ($headers as $h) if (stripos($h, 'Authorization: Basic ') === 0) {
@@ -214,6 +218,7 @@ t(vg_evaluate($OK, null, $cc)['verdict'] === 'manual', '18+-Gruppe bei Not-Aus: 
 set_setting('discord_nsfw_off', '');
 
 // ---------------------------------------------------------------- Lauf: Anfragen
+$ma = fn(?array $u, string $a, string $t) => vg_mod_action($u, $a, $t, vg_mod_token($u, $a, $t));   // Aktion mit frischem Einmal-Schlüssel (wie der Knopf)
 $req = fn(string $id, string $name) => ['userId' => $id, 'user' => ['id' => $id, 'displayName' => $name], 'createdAt' => '2026-12-08T10:00:00Z', 'membershipStatus' => 'requested'];
 $M['requests'] = [$OK => $req($OK, 'Klar'), $UNL => $req($UNL, 'Fremd'), $BAN => $req($BAN, 'Gebannt')];
 $M['calls'] = [];
@@ -224,16 +229,51 @@ t(count(array_filter($M['calls'], fn($c) => ($c[2]['action'] ?? '') === 'reject'
 $M['calls'] = [];
 vg_task();
 t($calls('GET', '/requests') === 0, 'Mindestabstand: zweiter Lauf direkt danach fragt nicht erneut');
+// Wiederholte Anfrage: früher entschieden, steht wieder in der Liste → wieder offen
+$db->prepare("UPDATE vrcg_requests SET state = 'rejected', decided_by = 'mod', decided_at = ? WHERE vrc_user = ?")->execute([time() - 3600, $BAN]);
+vg_state_set(['run_requests' => 0]); vg_task();
+t($st($BAN) === 'pending' && (string)$db->query("SELECT decided_by FROM vrcg_requests WHERE vrc_user = '" . $BAN . "'")->fetchColumn() === '', 'Erneute Anfrage nach früherer Entscheidung erscheint wieder als offen');
+
+// M3: Profil-Abrufe je Lauf begrenzt, Profil 24 h gemerkt
+$cM3 = vg_conf(); $cM3['criteria']['min_trust'] = 'known'; set_setting('vrcgruppe_conf', json_encode($cM3));
+$many = []; for ($i = 0; $i < 8; $i++) { $v = sprintf('usr_%08x-0000-4000-8000-%012x', 0xabc00 + $i, $i); $many[] = $v; $M['requests'][$v] = $req($v, 'Viele' . $i); }
+vg_state_set(['run_requests' => 0]); $M['calls'] = []; $rr = vg_task();
+$g1 = $calls('GET', '/users/');
+vg_state_set(['run_requests' => 0]); $M['calls'] = []; vg_task();
+$g2 = $calls('GET', '/users/');
+vg_state_set(['run_requests' => 0]); $M['calls'] = []; vg_task();
+$g3 = $calls('GET', '/users/');
+t($g1 === VG_PROFILE_RUN && $g2 <= VG_PROFILE_RUN && $g1 + $g2 >= 10 && $g3 === 0, 'Höchstens ' . VG_PROFILE_RUN . ' Profil-Abrufe je Lauf, danach aus dem 24-h-Speicher (' . $g1 . '/' . $g2 . '/' . $g3 . ')');
+t(strpos($rr, 'ungeprüft') !== false, 'Nicht abgerufene Profile bleiben „noch ungeprüft“ (kein Annehmen)');
+foreach ($many as $v) unset($M['requests'][$v]);
+$cM3['criteria']['min_trust'] = ''; set_setting('vrcgruppe_conf', json_encode($cM3));
+
+// ---------------------------------------------------------------- Budget (atomar, Rücklage für Moderation von Hand)
+$cB = vg_conf(); $cB['budget'] = 15; set_setting('vrcgruppe_conf', json_encode($cB));
+$b = vg_budget();
+t($b['auto'] === 10 && $b['reserve'] === 5, 'Budget 15/Std.: 10 automatisch, 5 Rücklage für die Moderation');
+$db->prepare('DELETE FROM vrcg_budget')->execute();
+$taken = 0; for ($i = 0; $i < 25; $i++) { try { vg_budget_take(); $taken++; } catch (VgBackoff $e) { } }
+t($taken === 10 && vg_budget()['used'] === 10, 'Zähler stoppt genau an der Grenze (atomares UPDATE … WHERE used < Grenze)');
+vg_state_set(['run_requests' => 0]); $M['calls'] = [];
+$rb = vg_task();
+t(count($M['calls']) === 0 && strpos($rb, 'Budget') !== false, 'Automatische Läufe stoppen, wenn ihr Anteil verbraucht ist');
+t(strpos($ma($O, 'reject', $UNL), 'Erledigt') === 0 && count($M['calls']) === 1 && vg_budget()['manual'] === 1, 'Moderation von Hand geht trotzdem (nur 429 bremst sie)');
+$db->prepare("UPDATE vrcg_requests SET state = 'pending' WHERE vrc_user = ?")->execute([$UNL]);
+$db->prepare('DELETE FROM vrcg_budget')->execute();
+$cB['budget'] = 60; set_setting('vrcgruppe_conf', json_encode($cB));
+vg_state_set(['probe_a' => 1]); vg_state_set(['probe_b' => 2]);
+t(vg_state()['probe_a'] === 1 && vg_state()['probe_b'] === 2 && vg_kv('st:probe_a') === '1' && vg_kv('state', '-') === '-', 'Zustand je Feld in eigener Zeile (gleichzeitige Schreiber überschreiben sich nicht)');
 
 // ---------------------------------------------------------------- Pause bei Not-Aus und Wartung
 foreach ([['discord_nsfw_off', '1', 'Not-Aus'], ['maintenance', '1', 'Wartung']] as [$k, $v, $label]) {
     set_setting($k, $v); vg_state_set(['run_requests' => 0, 'run_events' => 0, 'run_posts' => 0]); $M['calls'] = [];
     $r1 = vg_task();
-    t(strpos($r1, 'pausiert') === 0 && count($M['calls']) === 0 && $throws(fn() => vg_mod_action($O, 'kick', $UNL, true), 'pausiert'), $label . ': Hintergrund und Moderation pausieren, kein Aufruf');
+    t(strpos($r1, 'pausiert') === 0 && count($M['calls']) === 0 && $throws(fn() => $ma($O, 'kick', $UNL), 'pausiert'), $label . ': Hintergrund und Moderation pausieren, kein Aufruf');
     set_setting($k, $k === 'maintenance' ? '0' : '');
 }
 
-// ---------------------------------------------------------------- Events (idempotent, ändern, absagen)
+// ---------------------------------------------------------------- Events (idempotent, Freigabe-Text, Zeiten, Absagen, Aufräumen)
 $cid = cal_insert(['title' => 'Community-Abend', 'description' => 'Wir treffen uns', 'location' => 'GhostNode Hub', 'url' => '', 'start_at' => date('Y-m-d H:i', time() + 86400), 'end_at' => date('Y-m-d H:i', time() + 90000), 'all_day' => 0, 'private' => 0]);
 $pid = cal_insert(['title' => 'Privat', 'description' => '', 'location' => '', 'url' => '', 'start_at' => date('Y-m-d H:i', time() + 86400), 'end_at' => date('Y-m-d H:i', time() + 90000), 'all_day' => 0, 'private' => 1]);
 $nid = cal_insert(['title' => 'NSFW Party', 'description' => '', 'location' => '', 'url' => '', 'start_at' => date('Y-m-d H:i', time() + 86400), 'end_at' => date('Y-m-d H:i', time() + 90000), 'all_day' => 0, 'private' => 0]);
@@ -248,6 +288,8 @@ t($throws(fn() => vg_event_optin($O, 'cal', $pid, true), 'privat') && $throws(fn
 t($throws(fn() => vg_event_optin($A2, 'cal', $cid, true), 'Nur die Besitzerin'), 'Event-Freigabe nur durch die Besitzerin');
 t((int)$db->query('SELECT COUNT(*) FROM vrcg_events')->fetchColumn() === 0, 'Standard: kein Event freigegeben (opt-in)');
 vg_event_optin($O, 'cal', $cid, true); vg_event_optin($O, 'club', $ceid, true);
+$evrow = fn(string $src, int $id) => vg_db()->query("SELECT * FROM vrcg_events WHERE src = '" . $src . "' AND src_id = " . $id)->fetch(PDO::FETCH_ASSOC);
+t(strlen((string)$evrow('cal', $cid)['approved_hash']) === 40 && strpos((string)$evrow('cal', $cid)['approved'], 'Community-Abend') !== false, 'Freigabe merkt den freigegebenen Text (Prüfsumme)');
 $w = 0; $M['calls'] = [];
 $r1 = vg_run_events($w);
 t(count($M['events']) === 2 && $calls('POST', '/calendar/') === 2, 'Zwei Events angelegt (' . $r1 . ')');
@@ -255,17 +297,40 @@ $ev = array_values($M['events']);
 t($ev[0]['accessType'] === 'group' && $ev[0]['isDraft'] === false && $ev[0]['sendCreationNotification'] === false && in_array($ev[1]['category'], ['other', 'dance'], true) && preg_match('/Z$/', $ev[0]['startsAt']), 'Event-Inhalt: nur Gruppe, kein Entwurf, keine Massenbenachrichtigung, UTC-Zeit');
 $w = 0; $M['calls'] = []; vg_run_events($w);
 t(count($M['calls']) === 0 && count($M['events']) === 2, 'Zweiter Abgleich ohne Änderung: kein Aufruf (idempotent)');
+$calCid = (string)$evrow('cal', $cid)['vrc_event_id'];
 cal_update($cid, ['title' => 'Community-Abend (neu)']);
 $w = 0; $M['calls'] = []; vg_run_events($w);
-t($calls('PUT', '/event') === 1 && in_array('Community-Abend (neu)', array_column($M['events'], 'title'), true) && count($M['events']) === 2, 'Änderung → PUT (kein Doppel-Event)');
+t(count($M['calls']) === 0 && $M['events'][$calCid]['title'] === 'Community-Abend' && $evrow('cal', $cid)['state'] === 'review', 'Textänderung nach Freigabe → kein PUT, Zustand „neu prüfen“, alter Text bleibt');
+ob_start(); admin_vg_view($O); $hR = ob_get_clean();
+t(strpos($hR, 'Neu freigeben') !== false && strpos($hR, 'bitte neu freigeben') !== false, 'Zentrale zeigt „Neu freigeben“');
+cal_update($cid, ['start_at' => date('Y-m-d H:i', time() + 2 * 86400), 'end_at' => date('Y-m-d H:i', time() + 2 * 86400 + 3600)]);
+$w = 0; $M['calls'] = []; vg_run_events($w);
+t($calls('PUT', '/event') === 1 && $M['events'][$calCid]['title'] === 'Community-Abend' && $M['events'][$calCid]['startsAt'] === gmdate('Y-m-d\TH:i:s\Z', strtotime(date('Y-m-d H:i', time() + 2 * 86400))), 'Zeitänderung wird trotzdem gespiegelt – mit dem freigegebenen Text');
+vg_event_optin($O, 'cal', $cid, true);
+$w = 0; $M['calls'] = []; vg_run_events($w);
+t($calls('PUT', '/event') === 1 && $M['events'][$calCid]['title'] === 'Community-Abend (neu)' && $evrow('cal', $cid)['state'] === 'synced' && count($M['events']) === 2, 'Neu freigegeben → neuer Text per PUT (kein Doppel-Event)');
+cl_db()->prepare("UPDATE club_events SET descr = 'jetzt mit NSFW-Bereich' WHERE id = ?")->execute([$ceid]);
+$w = 0; $M['calls'] = []; vg_run_events($w);
+t($calls('DELETE', '/calendar/') === 1 && count($M['events']) === 1 && $calls('PUT', '/event') === 0, 'Neuer Text fällt durch den 18+-Filter → Event wird gelöscht');
+// Absage während Not-Aus: nur Löschen läuft trotzdem
+set_setting('discord_nsfw_off', '1');
 cal_db()->prepare('UPDATE events SET cancelled = 1 WHERE id = ?')->execute([$cid]);
-$w = 0; $M['calls'] = []; vg_run_events($w);
-t($calls('DELETE', '/calendar/') === 1 && count($M['events']) === 1, 'Absage → DELETE im Gruppenkalender');
-vg_event_optin($O, 'club', $ceid, false);
-$w = 0; $M['calls'] = []; vg_run_events($w);
-t(count($M['events']) === 0 && $calls('DELETE', '/calendar/') === 1, 'Freigabe zurückgezogen → Event gelöscht');
-$w = 0; $M['calls'] = []; vg_run_events($w);
-t(count($M['calls']) === 0, 'Danach nichts mehr zu tun');
+$M['calls'] = []; $rp = vg_task();
+t(strpos($rp, 'pausiert') === 0 && $calls('DELETE', '/calendar/') === 1 && count($M['events']) === 0 && count($M['calls']) === 1, 'Not-Aus: nur das Löschen (Absage) läuft, sonst nichts');
+set_setting('discord_nsfw_off', '');
+$M['calls'] = []; vg_task();
+t($calls('DELETE', '/calendar/') === 0, 'Danach nichts mehr zu löschen');
+// Funktion „Events“ aus → alle übertragenen Events weg
+$cid2 = cal_insert(['title' => 'Spieleabend', 'description' => 'Brettspiele', 'location' => '', 'url' => '', 'start_at' => date('Y-m-d H:i', time() + 86400), 'end_at' => date('Y-m-d H:i', time() + 90000), 'all_day' => 0, 'private' => 0]);
+vg_event_optin($O, 'cal', $cid2, true);
+vg_state_set(['run_events' => 0]); $M['calls'] = []; vg_task();
+t(count($M['events']) === 1, 'Neues freigegebenes Event angelegt');
+$cE = vg_conf(); $cE['features']['events'] = false; set_setting('vrcgruppe_conf', json_encode($cE));
+$M['calls'] = []; vg_task();
+t(count($M['events']) === 0 && $calls('DELETE', '/calendar/') === 1 && $evrow('cal', $cid2)['state'] === 'deleted', 'Funktion „Events“ ausgeschaltet → übertragene Events werden gelöscht');
+$cE['features']['events'] = true; set_setting('vrcgruppe_conf', json_encode($cE));
+vg_event_optin($O, 'cal', $cid2, false);
+cl_db()->prepare("UPDATE club_events SET descr = 'Musik' WHERE id = ?")->execute([$ceid]);
 cl_db()->prepare('UPDATE clubs SET adult = 1 WHERE id = ?')->execute([$clubId]);
 vg_db()->prepare("UPDATE vrcg_events SET optin = 1 WHERE src = 'club'")->execute();
 $w = 0; $M['calls'] = []; vg_run_events($w);
@@ -292,49 +357,103 @@ $sk = $db->query("SELECT ref FROM vrcg_posts WHERE state = 'skipped' ORDER BY re
 t(count($M['posts']) === 2 && vg_posts_sent_24h() === 2, 'Grenze: höchstens 2 Beiträge je 24 Std. (eingestellt), Rest wartet');
 t($sk === ['note4', 'note5'] && !array_filter($M['posts'], fn($p) => vg_is_nsfw($p['title'] . ' ' . $p['text'])), '18+-Einträge werden übersprungen, nie gepostet');
 t((int)$db->query("SELECT COUNT(*) FROM vrcg_posts WHERE src = 'rel_bot'")->fetchColumn() === 0, 'Nicht eingeschaltete Quelle bleibt unberührt');
+// L2: kurz vor dem Senden neu prüfen – zurückgezogener Eintrag und nachträglich 18+ gewordener Text gehen nie raus
+$GLOBALS['__vg_items'] = array_values(array_filter($GLOBALS['__vg_items'], fn($x) => $x['ref'] !== 'note6'));
+foreach ($GLOBALS['__vg_items'] as &$x) if ($x['ref'] === 'note7') $x['body'] = 'Bald 🔞 ***'; unset($x);
 $GLOBALS['__vg_now'] = time() + 86400 + 60;
-$w = 0; vg_run_posts($w);
-t(count($M['posts']) === 3, 'Nach 24 Std. geht der nächste raus');
+for ($i = 0; $i < 3; $i++) { $w = 0; vg_run_posts($w); }
+$pst = fn(string $ref) => (string)$db->query("SELECT state FROM vrcg_posts WHERE ref = '" . $ref . "'")->fetchColumn();
+t($pst('note6') === 'gone' && $pst('note7') === 'skipped' && count($M['posts']) === 2, 'Vor dem Senden neu geprüft: zurückgezogen → nicht gesendet, jetzt 18+ → übersprungen');
 set_setting('discord_nsfw_off', '1');
+$GLOBALS['__vg_items'][] = ['src' => 'news', 'ref' => 'note8', 'title' => 'Treffen', 'body' => 'Abends'];
 $w = 0; $before = count($M['posts']); vg_run_posts($w);
-t(count($M['posts']) === $before, 'Bei Not-Aus: kein Beitrag');
+t(count($M['posts']) === $before && $pst('note8') === 'queued', 'Bei Not-Aus: kein Beitrag (Eintrag wartet)');
 set_setting('discord_nsfw_off', '');
+// L9: Zeitüberschreitung → „sending“, zählt zur Grenze, nie doppelt; Fehlercode → zurück in die Warteschlange
+$GLOBALS['__vg_now'] = time() + 3 * 86400;
+$M['mode'] = 'timeout';
+$w = 0; $thr = $throws(fn() => vg_run_posts($w), 'nicht erreichbar');
+t($thr && $pst('note8') === 'sending' && vg_posts_sent_24h() === 1, 'Zeitüberschreitung: Beitrag bleibt „sending“ und zählt zur Tagesgrenze');
+$M['mode'] = '';
+$before = count($M['posts']); for ($i = 0; $i < 3; $i++) { $w = 0; vg_run_posts($w); }
+t($pst('note8') === 'sending' && count($M['posts']) === $before, '… und wird nie automatisch erneut gesendet (keine Doppel-Beiträge)');
+$GLOBALS['__vg_items'][] = ['src' => 'news', 'ref' => 'note9', 'title' => 'Info', 'body' => 'Kurz'];
+$GLOBALS['__vg_now'] = time() + 5 * 86400; $w = 0; vg_run_posts($w);   // note9 einreihen (+ ggf. senden)
+$db->prepare("UPDATE vrcg_posts SET state = 'queued', sent_at = 0, attempts = 0 WHERE ref = 'note9'")->execute();
+$GLOBALS['__vg_now'] = time() + 7 * 86400;
+$M['mode'] = 'postfail';
+for ($i = 0; $i < 3; $i++) { $w = 0; try { vg_run_posts($w); } catch (VgError $e) { } }
+$r9 = $db->query("SELECT state, attempts FROM vrcg_posts WHERE ref = 'note9'")->fetch(PDO::FETCH_ASSOC);
+t($r9['state'] === 'error' && (int)$r9['attempts'] === 3, 'Abgelehnt von VRChat: zurück in die Warteschlange, nach 3 Versuchen aufgegeben');
+$M['mode'] = '';
 unset($GLOBALS['__vg_now']);
 $c2['posts']['max_day'] = 99; set_setting('vrcgruppe_conf', json_encode($c2));
-$beforeP = count($M['posts']); $GLOBALS['__vg_now'] = time() + 3 * 86400;
+for ($k = 0; $k < 6; $k++) $GLOBALS['__vg_items'][] = ['src' => 'news', 'ref' => 'neu' . $k, 'title' => 'Neu ' . $k, 'body' => 'x'];
+$beforeP = count($M['posts']); $GLOBALS['__vg_now'] = time() + 10 * 86400;
 for ($i = 0; $i < 6; $i++) { $w = 0; vg_run_posts($w); }
-t(count($M['posts']) - $beforeP <= VG_POST_MAX_DAY, 'Auch bei manipulierter Einstellung höchstens ' . VG_POST_MAX_DAY . ' Beiträge je 24 Std.');
+t(count($M['posts']) - $beforeP <= VG_POST_MAX_DAY && count($M['posts']) > $beforeP, 'Auch bei manipulierter Einstellung höchstens ' . VG_POST_MAX_DAY . ' Beiträge je 24 Std.');
 unset($GLOBALS['__vg_now']); $GLOBALS['__vg_items'] = [];
 vg_conf_save($O, $conf);
 
 // ---------------------------------------------------------------- Moderation von Hand
 $M['calls'] = [];
-t($throws(fn() => vg_mod_action($MO, 'ban', $UNL, true), 'vrcgroup.ban'), 'Moderation ohne Ban-Recht darf nicht bannen');
-t($throws(fn() => vg_mod_action($BN, 'kick', $UNL, true), 'vrcgroup.moderate'), 'Ban-Recht allein darf nicht entfernen');
-t($throws(fn() => vg_mod_action($MO, 'kick', $UNL, false), 'bestätigen'), 'Ohne Bestätigung: nichts');
-t($throws(fn() => vg_mod_action($MO, 'kick', $MAIN, true), 'geschützt') && $throws(fn() => vg_mod_action($BN, 'ban', $GACC, true), 'geschützt'), 'Gruppenbesitzer/Hauptkonto und Gruppenkonto geschützt');
+t($throws(fn() => $ma($MO, 'ban', $UNL), 'vrcgroup.ban'), 'Moderation ohne Ban-Recht darf nicht bannen');
+t($throws(fn() => $ma($BN, 'kick', $UNL), 'vrcgroup.moderate'), 'Ban-Recht allein darf nicht entfernen');
+t($throws(fn() => vg_mod_action($MO, 'reject', $UNL, ''), 'Knopf') && $throws(fn() => vg_mod_action($MO, 'reject', $UNL, str_repeat('a', 32)), 'Knopf'), 'Ohne gültigen Einmal-Schlüssel: nichts (confirm=1 reicht nicht)');
+$tk = vg_mod_token($MO, 'reject', $BAN);
+t($throws(fn() => vg_mod_action($MO, 'reject', $UNL, $tk), 'Knopf') && $throws(fn() => vg_mod_action($MO, 'reject', $BAN, $tk), 'Knopf'), 'Schlüssel gilt nur für Aktion + Ziel und nur einmal');
+t($throws(fn() => vg_mod_action($BN, 'reject', $BAN, vg_mod_token($MO, 'reject', $BAN)), 'vrcgroup.moderate'), 'Schlüssel einer anderen Person hilft nicht');
+$TEAM = $U('8'); vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$mod, $TEAM, 'Mod', vrc_encrypt([]), time()]);
+t($throws(fn() => $ma($O, 'ban', $MAIN), 'geschützt') && $throws(fn() => $ma($BN, 'ban', $GACC), 'Gruppenkonto') && $throws(fn() => $ma($O, 'ban', $TEAM), 'Teammitglied'), 'Geschützt: Hauptkonto der Besitzerin, Gruppenkonto, Team mit vrcgroup.*-Rechten');
+t($throws(fn() => $ma($MO, 'kick', $UNL), 'Mitgliederliste'), 'Entfernen nur für Personen aus der geladenen Mitgliederliste');
+t($throws(fn() => $ma($BN, 'ban', $NEW), 'Mitglieder oder Anfragende'), 'Bannen (nicht Besitzerin) nur für Mitglieder/Anfragende');
 t(count($M['calls']) === 0, '… und dabei kein Aufruf');
-t(strpos(vg_mod_action($MO, 'reject', $UNL, true), 'Erledigt') === 0 && $st($UNL) === 'rejected', 'Ablehnen von Hand (Moderation) geht');
-vg_mod_action($MO, 'kick', $UNL, true); vg_mod_action($BN, 'ban', $UNL, true); vg_mod_action($BN, 'unban', $UNL, true);
-t($calls('DELETE', '/members/') === 1 && $calls('POST', '/bans') === 1 && $calls('DELETE', '/bans/') === 1, 'Entfernen, bannen, entbannen über das Gruppenkonto');
+t(strpos($ma($MO, 'reject', $UNL), 'Erledigt') === 0 && $st($UNL) === 'rejected', 'Ablehnen von Hand (Moderation) geht');
+$M['members'] = [['userId' => $OK, 'user' => ['displayName' => 'Klar'], 'joinedAt' => '2026-11-01T00:00:00Z'], ['userId' => $UNL, 'user' => ['displayName' => 'Fremd'], 'joinedAt' => '2026-11-02T00:00:00Z']];
+t(strpos(vg_mod_refresh($MO), '2 Mitglieder') === 0 && count(vg_mod_cache()['audit']) === 1, 'Listen + Gruppen-Protokoll laden (zwischengespeichert)');
+$ma($MO, 'kick', $UNL); $ma($BN, 'ban', $UNL); $ma($BN, 'unban', $UNL); $ma($O, 'ban', $NEW);
+t($calls('DELETE', '/members/') === 1 && $calls('POST', '/bans') === 2 && $calls('DELETE', '/bans/') === 1, 'Entfernen, bannen, entbannen über das Gruppenkonto (Besitzerin darf jeden bannen)');
 $aud = $db->prepare("SELECT COUNT(*) FROM admin_audit WHERE action LIKE 'VRChat-Gruppe: %' AND actor = ?");
 $aud->execute([$MO['username']]); $am = (int)$aud->fetchColumn(); $aud->closeCursor(); $aud->execute([$BN['username']]); $ab = (int)$aud->fetchColumn(); $aud->closeCursor();
 t($am >= 2 && $ab >= 2, 'Jede Aktion im Audit-Log mit der handelnden Person');
-$M['members'] = [['userId' => $OK, 'user' => ['displayName' => 'Klar'], 'joinedAt' => '2026-11-01T00:00:00Z']];
-t(strpos(vg_mod_refresh($MO), '1 Mitglieder') === 0 && count(vg_mod_cache()['audit']) === 1, 'Listen + Gruppen-Protokoll laden (zwischengespeichert)');
 ob_start(); admin_vg_mod_view($MO); $hm = ob_get_clean();
 ob_start(); admin_vg_mod_view($BN); $hb = ob_get_clean();
-t(strpos($hm, 'value="kick"') !== false && strpos($hm, 'value="ban"') === false && strpos($hb, 'value="ban"') !== false && strpos($hb, 'value="kick"') === false && strpos($hm, 'data-confirm=') !== false, 'Knöpfe je Recht, jede Aktion mit Rückfrage');
+t(strpos($hm, 'value="kick"') !== false && strpos($hm, 'value="ban"') === false && strpos($hb, 'value="ban"') !== false && strpos($hb, 'value="kick"') === false && strpos($hm, 'data-confirm=') !== false
+  && preg_match('/name="tok" value="[0-9a-f]{32}"/', $hm) && strpos($hm, 'name="confirm"') === false, 'Knöpfe je Recht, jede Aktion mit Rückfrage und eigenem Einmal-Schlüssel');
+// M1: 18+-Gruppe – Annehmen von Hand nur mit Verified 18+ (für niemanden eine Ausnahme)
+$cA = vg_conf(); $cA['adult_group'] = true; set_setting('vrcgruppe_conf', json_encode($cA));
+$M['requests'][$UNL] = $req($UNL, 'Fremd'); $db->prepare("UPDATE vrcg_requests SET state = 'pending' WHERE vrc_user = ?")->execute([$UNL]);
+$M['calls'] = [];
+t($throws(fn() => $ma($O, 'accept', $UNL), 'Verified 18+') && $throws(fn() => $ma($MO, 'accept', $UNL), 'Verified 18+') && count($M['calls']) === 0, '18+-Gruppe: Annehmen ohne „Verified 18+“ verweigert – auch für die Besitzerin');
+ob_start(); admin_vg_mod_view($O); $h18 = ob_get_clean();
+t(strpos($h18, 'kein „Verified 18+“') !== false && !preg_match('/value="accept"><input type="hidden" name="target" value="' . preg_quote($UNL, '/') . '"/', $h18), 'Knopf „Annehmen“ ausgeblendet, Grund angezeigt');
+$db->prepare("INSERT INTO vrcg_requests (group_id, vrc_user, state) VALUES (?, ?, 'pending') ON CONFLICT(group_id, vrc_user) DO UPDATE SET state = 'pending'")->execute([$GID, $OK]);
+t(strpos($ma($O, 'accept', $OK), 'Erledigt') === 0, '18+-Gruppe: mit „Verified 18+“ geht Annehmen von Hand');
+set_setting('discord_nsfw_off', '1');
+t(vg_accept_block($OK) !== null, '18+-Gruppe bei Not-Aus: niemand wird angenommen');
+set_setting('discord_nsfw_off', '');
+$cA['adult_group'] = false; set_setting('vrcgruppe_conf', json_encode($cA));
 $GLOBALS['__log_admin_ctx'] = true;
-t($throws(fn() => vg_mod_action($O, 'kick', $UNL, true), 'nie über Admin-App'), 'Moderation nie über die Admin-App');
+t($throws(fn() => $ma($O, 'kick', $UNL), 'nie über Admin-App'), 'Moderation nie über die Admin-App');
 unset($GLOBALS['__log_admin_ctx']);
 
-// ---------------------------------------------------------------- Budget
-$c3 = vg_conf(); $c3['budget'] = 5; set_setting('vrcgruppe_conf', json_encode($c3));
-vg_state_set(['budget_hour' => intdiv(time(), 3600), 'budget_used' => 5]);
+// ---------------------------------------------------------------- Verschlüsselung (L6), sensible Parameter (L7), alte Sitzung abmelden (L8), Wortlaut
+t($throws(function () { $GLOBALS['__vg_no_openssl'] = true; try { vg_encrypt(['auth' => 'x']); } finally { unset($GLOBALS['__vg_no_openssl']); } }, 'OpenSSL'), 'Ohne OpenSSL wird nichts gespeichert');
+t(vg_decrypt('plain:' . base64_encode(json_encode(['auth' => 'x']))) === [] && vg_decrypt(crypto_encrypt('vrcgruppe', ['auth' => 'y']))['auth'] === 'y', '„plain:“ wird nie gelesen, „gcm:“ schon');
+$rp1 = (new ReflectionFunction('vg_login'))->getParameters()[2]->getAttributes(); $rp2 = (new ReflectionFunction('admin_vg_post'))->getParameters()[1]->getAttributes();
+t(($rp1[0] ?? null)?->getName() === 'SensitiveParameter' && ($rp2[0] ?? null)?->getName() === 'SensitiveParameter', 'Passwort-Parameter als #[\SensitiveParameter] markiert (nie in Stacktraces)');
+$_SESSION['sv_stepup']['until'] = time() - 1;
+try { vg_need_owner($O, 'Test'); $msgS = ''; } catch (VgError $e) { $msgS = $e->getMessage(); }
+t(strpos($msgS, 'Die Bestätigung gilt 5 Minuten.') !== false && strpos($msgS, 'Server') === false, 'Allgemeiner Wortlaut der Bestätigung („gilt 5 Minuten“)');
+sv_stepup($O, $PW, totp_code($secret, intdiv(time(), 30) + 1));
 $M['calls'] = [];
-t($throws(fn() => vg_mod_action($MO, 'kick', $UNL, true), 'Budget') && count($M['calls']) === 0, 'Budget je Stunde aufgebraucht → keine Aufrufe mehr');
-vg_state_set(['budget_used' => 0]); $c3['budget'] = 60; set_setting('vrcgruppe_conf', json_encode($c3));
+vg_login($O, 'grp', $PW_VRC); vg_login_2fa($O, 'totp', '123456');
+t($calls('PUT', '/logout') === 1 && vg_account()['status'] === 'ok', 'Neue Anmeldung meldet die alte Sitzung bei VRChat ab');
+$good = (string)$db->query('SELECT cookies FROM vrcg_account WHERE id = 1')->fetchColumn();
+$db->prepare('UPDATE vrcg_account SET cookies = ? WHERE id = 1')->execute(['plain:' . base64_encode(json_encode(['auth' => $AUTHC]))]);
+t(vg_account()['status'] === 'expired' && vg_pause_reason() !== null, 'Unlesbares/Klartext-Cookie → wie abgelaufen (pausiert)');
+$db->prepare("UPDATE vrcg_account SET cookies = ?, status = 'ok' WHERE id = 1")->execute([$good]);
+vg_state_set(['expired_notified' => 0]);
 
 // ---------------------------------------------------------------- 429 → Rückzug
 $M['mode'] = '429'; $M['calls'] = [];
@@ -354,16 +473,17 @@ t((int)vg_state()['backoff_n'] === 0, 'Erfolg → Rückzug zurückgesetzt');
 unset($GLOBALS['__vg_now']);
 
 // ---------------------------------------------------------------- Sitzung abgelaufen
+$ne0 = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = 'VRChat-Gruppenkonto: Sitzung abgelaufen'")->fetchColumn();
 $M['mode'] = '401'; vg_state_set(['run_requests' => 0, 'run_events' => 0, 'run_posts' => 0, 'backoff_until' => 0]);
 $rx = vg_task();
 $acc = vg_account();
 t($acc['status'] === 'expired' && $acc['jar'] === [] && strpos($rx, 'abgelaufen') !== false, 'Sitzung abgelaufen → Cookie gelöscht, alles pausiert');
 $ne = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = 'VRChat-Gruppenkonto: Sitzung abgelaufen' AND level = 'warn'")->fetchColumn();
 $M['calls'] = []; vg_task(); vg_task();
-t($ne === 1 && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = 'VRChat-Gruppenkonto: Sitzung abgelaufen'")->fetchColumn() === 1 && count($M['calls']) === 0, 'Meldung genau einmal (Ereignis-Log → Discord), danach keine Aufrufe');
+t($ne === $ne0 + 1 && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = 'VRChat-Gruppenkonto: Sitzung abgelaufen'")->fetchColumn() === $ne0 + 1 && count($M['calls']) === 0, 'Meldung genau einmal (Ereignis-Log → Discord), danach keine Aufrufe');
 ob_start(); admin_vg_view($A2); $hx = ob_get_clean();
 t(strpos($hx, 'Sitzung abgelaufen') !== false, 'Hinweis in der Zentrale (auch für Admins sichtbar)');
-t($throws(fn() => vg_mod_action($O, 'kick', $UNL, true), 'abgelaufen'), 'Moderation pausiert bei abgelaufener Sitzung');
+t($throws(fn() => $ma($O, 'kick', $UNL), 'abgelaufen'), 'Moderation pausiert bei abgelaufener Sitzung');
 $M['mode'] = '';
 vg_login($O, 'grp', $PW_VRC); vg_login_2fa($O, 'totp', '123456');
 t(vg_account()['status'] === 'ok' && vg_pause_reason() === null && (int)vg_state()['expired_notified'] === 0, 'Neu anmelden → läuft wieder');
@@ -416,7 +536,7 @@ t(task_run('vrcgruppe') !== '' && $calls('GET', '/requests') === 1, 'Aufgabe „
 t($throws(fn() => vg_logout($A2), 'Nur die Besitzerin'), 'Admin kann nicht abmelden');
 $_SESSION['sv_stepup']['until'] = time() - 1;
 t($throws(fn() => vg_logout($O), 'Passwort und 2FA'), 'Abmelden braucht frischen Step-up');
-sv_stepup($O, $PW, totp_code($secret, intdiv(time(), 30) + 1));
+$_SESSION['sv_stepup'] = ['uid' => $owner, 'until' => time() + 300];   // echte Bestätigung oben schon geprüft (TOTP-Schritte verbraucht)
 vg_logout($O);
 t(vg_account() === null && $calls('PUT', '/logout') >= 1 && vg_pause_reason() === 'Kein Gruppenkonto angemeldet.', 'Abmelden löscht das Cookie (auch bei VRChat abgemeldet)');
 t($scan($PW_VRC) === [] && $scan($AUTHC) === [], 'Am Ende: Passwort und Cookie nirgends im Klartext');

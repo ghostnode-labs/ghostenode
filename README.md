@@ -566,7 +566,8 @@ with the owner's main account – the site refuses the main account (linked VRCh
 - **Moderation:** accept/reject requests, remove members, ban/unban, view the VRChat group log – every action is confirmed and written to the
   audit log with the acting person. Permissions `vrcgroup.moderate` and `vrcgroup.ban` (ban/unban).
 - **Events:** public, safe-for-work calendar and club events that the owner explicitly releases ("In VRChat-Gruppe posten", off by default)
-  are mirrored to the VRChat group calendar, including changes and cancellations (idempotent mapping table `vrcg_events`).
+  are mirrored to the VRChat group calendar (idempotent mapping table `vrcg_events`). Only the text approved by the owner is sent – later text
+  edits need a new approval, while time changes and cancellations sync automatically; deletions also run during the panic switch.
 - **Announcements:** optional group posts for new VRC Nexus / Discord bot releases and site news – opt-in per source, at most 3 per 24 hours,
   existing entries are only remembered on the first run.
 - **Safety:** everything pauses during the panic switch, maintenance and when the session has expired (the owner is told in the Zentrale, in the

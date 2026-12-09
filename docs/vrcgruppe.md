@@ -34,8 +34,11 @@ Tests `tools/tests/vrcgruppe_test.php` (nur VRChat-Attrappe).
      wenn die Bewertungen passen. Pflicht ist immer: verknüpftes, aktives GhostNode-Konto, nicht auf Bann- oder Warnliste.
      Optional: Vertrauensstufe und Mindestalter des VRChat-Kontos. Abgelehnt wird nie automatisch.
    - 18+: Die Gruppe ist standardmäßig jugendfrei – 18+ wird dann nie betrachtet. Nur wenn die Gruppe ausdrücklich als 18+-Gruppe
-     eingestellt ist (Haken + „18+“ eintippen), ist „Verified 18+“ für automatisches Annehmen Pflicht.
+     eingestellt ist (Haken + „18+“ eintippen), ist „Verified 18+“ Pflicht – automatisch UND von Hand, für alle (auch die Besitzerin), nie bei Not-Aus.
    - Events: jedes Event einzeln mit „Freigeben“ markieren (Standard aus). Nur öffentliche, jugendfreie Termine; Serien und Abo-Termine nicht.
+     Übertragen wird der Text, der bei der Freigabe galt. Ändert jemand danach Titel, Beschreibung oder Ort, bleibt in VRChat der alte Text
+     stehen und die Zentrale zeigt „Neu freigeben“; Zeitänderungen und Absagen werden weiter automatisch gespiegelt. Fällt der neue Text durch
+     den 18+-Filter, wird das Event sofort gelöscht. Funktion „Events“ ausschalten löscht alle übertragenen Events; Löschen läuft auch bei Not-Aus.
    - Ankündigungen: Quellen wählen; höchstens 3 Beiträge je 24 Std. Beim ersten Lauf einer Quelle wird nur gemerkt, was es schon gibt.
 4. Moderation (🛡 Gruppen-Moderation): Rechte `vrcgroup.moderate` (annehmen, ablehnen, entfernen, Listen laden) und `vrcgroup.ban`
    (bannen, entbannen) in „Rollen & Rechte“ vergeben. Die Besitzerin darf immer alles.
@@ -43,8 +46,13 @@ Tests `tools/tests/vrcgruppe_test.php` (nur VRChat-Attrappe).
 ## 3. Betrieb
 
 - Läuft mit der Aufgabe „👥 VRChat-Gruppenkonto“ (`cron.php`, alle 5 Minuten, mit Sperre). Mindestabstände: Anfragen 10 min,
-  Events 15 min, Ankündigungen 30 min; Budget je Stunde (Standard 30 Aufrufe, höchstens 60); bei „zu vielen Anfragen“ (429) Pause mit
+  Events 15 min, Ankündigungen 30 min; Budget je Stunde (Standard 30 Aufrufe, höchstens 60, davon ein Drittel – mind. 5 – nur für die
+  Moderation von Hand); höchstens 5 Profil-Abrufe je Lauf, Profile 24 Std. gemerkt; bei „zu vielen Anfragen“ (429) Pause mit
   wachsender Wartezeit (2, 4, 8 … höchstens 60 Minuten).
+- Moderation: jeder Knopf hat einen eigenen Einmal-Schlüssel (15 Minuten); Entfernen nur aus der geladenen Mitgliederliste, Bannen nur
+  Mitglieder/Anfragende (die Besitzerin jeden); geschützt sind Gruppenkonto, Gruppenbesitzer, Hauptkonto und Team mit `vrcgroup.*`.
+- Ankündigungen: vor dem Senden wird neu geprüft (noch vorhanden, jugendfrei). Bei einer Zeitüberschreitung bleibt der Beitrag
+  „Zustellung unklar“ und wird nie automatisch wiederholt (in VRChat nachsehen).
 - Pausiert bei Not-Aus (Panik), Wartungsmodus, abgelaufener Sitzung, VRChat-Bremse und ohne Gruppe/Konto.
 - **Sitzung abgelaufen**: Cookie wird gelöscht, alles pausiert, Meldung einmal in der Zentrale, im Ereignis-Log (→ Discord über
   „📣 Logs → Discord“, Bereich 🥽 Nexus) und optional als Push. Dann einfach wieder bestätigen und neu anmelden.

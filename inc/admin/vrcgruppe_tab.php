@@ -15,14 +15,15 @@ const VG_ADMIN_TABS = ['vrcgruppe' => ['👥', 'VRChat-Gruppe', 'admin.access'],
 const VG_ADMIN_ACTIONS = ['vg_reauth' => 'admin.access', 'vg_login' => 'admin.access', 'vg_2fa' => 'admin.access', 'vg_logout' => 'admin.access', 'vg_conf' => 'admin.access',
                           'vg_optin' => 'admin.access', 'vg_run' => 'admin.access', 'vg_mod' => VG_PERM_MOD, 'vg_ban' => VG_PERM_BAN, 'vg_mod_refresh' => VG_PERM_MOD];
 
-function admin_vg_post(string $act, array $in): string {
+function admin_vg_post(string $act, #[\SensitiveParameter] array $in): string {
     $u = current_user();
     try {
         switch ($act) {
             case 'vg_reauth':
                 vg_web_only($u);
                 if (!vg_is_owner($u)) throw new VgError('Nur die Besitzerin bedient das Gruppenkonto.');
-                return sv_stepup($u, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']));
+                sv_stepup($u, (string)($in['password'] ?? ''), (string)($in['code'] ?? ''), !empty($in['wa_ok']));
+                return 'Bestätigt – die Bestätigung gilt 5 Minuten.';
             case 'vg_login':
                 $r = vg_login($u, (string)($in['vrc_user'] ?? ''), (string)($in['vrc_pass'] ?? ''));
                 return isset($r['need2fa']) ? 'VRChat verlangt einen zweiten Faktor – bitte den Code eingeben.' : (string)$r['done'];
@@ -37,7 +38,7 @@ function admin_vg_post(string $act, array $in): string {
             case 'vg_mod': case 'vg_ban':
                 $a = (string)($in['do'] ?? '');
                 if (($act === 'vg_ban') !== in_array($a, ['ban', 'unban'], true)) throw new VgError('Unbekannte Aktion.');
-                return vg_mod_action($u, $a, trim((string)($in['target'] ?? '')), ($in['confirm'] ?? '') === '1');
+                return vg_mod_action($u, $a, trim((string)($in['target'] ?? '')), (string)($in['tok'] ?? ''));
             case 'vg_mod_refresh': return vg_mod_refresh($u);
         }
     } catch (RuntimeException $e) { throw new InvalidArgumentException($e->getMessage()); }   // VgError, VRChat nicht erreichbar …
@@ -91,7 +92,7 @@ function admin_vg_view(?array $me = null): void {
     // ---- Anmelden (nur Besitzerin)
     echo '<div class="panel sz-m"><div class="panel-title"><span>// 🔐 Anmelden</span><span class="muted small">nur Besitzerin</span></div>';
     if (!$owner) echo '<p class="muted small">👁 Nur ansehen. An- und abmelden, Kriterien und Schalter ändert nur die Besitzerin (mit Passwort + 2FA) – nie über Admin-App, API oder Bot.</p>';
-    elseif (!$ok) echo '<p class="muted small">Jede Änderung am Gruppenkonto braucht dein Passwort + 2FA (gilt 5 Minuten).</p>'
+    elseif (!$ok) echo '<p class="muted small">Änderungen am Gruppenkonto brauchen eine frische Bestätigung mit Passwort + 2FA. Die Bestätigung gilt 5 Minuten.</p>'
         . vg_h_form('vrcgruppe', 'vg_reauth', '<div class="vg-row">' . (function_exists('sv_stepup_fields') ? sv_stepup_fields($me) : '') . ' <button class="btn btn-sm">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></div>');
     else {
         $p = $_SESSION['vg_pending'] ?? null;
@@ -128,7 +129,7 @@ function admin_vg_view(?array $me = null): void {
         . '<p class="small muted">Immer Pflicht: verknüpftes GhostNode-Konto (aktiv), nicht auf Bann- oder Warnliste.</p>'
         . '<label class="vg-chk">Vertrauensstufe <select name="min_trust"' . $dis . '>' . $trust . '</select></label>'
         . $num('min_age_days', (int)$c['criteria']['min_age_days'], 0, 3650, 'VRChat-Konto mindestens (Tage, 0 = egal)') . '</fieldset>'
-        . '<fieldset><legend>📅 Events</legend>' . $chk('f_events', $c['features']['events'], 'Freigegebene Termine in den Gruppenkalender übernehmen (ändern/absagen wird gespiegelt)')
+        . '<fieldset><legend>📅 Events</legend>' . $chk('f_events', $c['features']['events'], 'Freigegebene Termine in den Gruppenkalender übernehmen (Zeiten und Absagen werden gespiegelt, Textänderungen erst nach neuer Freigabe; ausschalten löscht übertragene Events)')
         . $num('every_events', (int)$c['every']['events'], 15, 1440, 'alle (Minuten, mind. 15)')
         . '<label class="vg-chk">Sichtbar für <select name="ev_access"' . $dis . '><option value="group"' . ($c['events']['access'] === 'group' ? ' selected' : '') . '>nur Gruppe</option><option value="public"' . ($c['events']['access'] === 'public' ? ' selected' : '') . '>öffentlich</option></select></label></fieldset>'
         . '<fieldset><legend>📣 Ankündigungen</legend>' . $chk('f_posts', $c['features']['posts'], 'Neue Einträge als Gruppen-Beitrag senden (nie 18+)') . $src
@@ -168,9 +169,10 @@ function admin_vg_view(?array $me = null): void {
         echo '<div class="vg-scroll"><table class="tbl"><tr><th>Termin</th><th>Beginn</th><th>Quelle</th><th>In VRChat-Gruppe posten</th></tr>';
         foreach ($cand as $ev) {
             $r = $map[$ev['src'] . ':' . $ev['id']] ?? null; $on = $r && (int)$r['optin'] === 1;
-            $st = $r ? ['synced' => '✔ übertragen', 'deleted' => 'gelöscht', 'error' => '✖ ' . $r['error'], 'past' => 'vorbei', 'new' => '⏳ wartet'][$r['state']] ?? $r['state'] : '';
-            $btn = $ok ? vg_h_form('vrcgruppe', 'vg_optin', '<input type="hidden" name="src" value="' . e($ev['src']) . '"><input type="hidden" name="id" value="' . (int)$ev['id'] . '"><input type="hidden" name="on" value="' . ($on ? '0' : '1') . '">'
-                . '<button class="btn btn-sm' . ($on ? '' : ' btn-gold') . '">' . ($on ? 'Zurückziehen' : 'Freigeben') . '</button>') : ($on ? 'an' : 'aus');
+            $st = $r ? ['synced' => '✔ übertragen', 'deleted' => 'gelöscht', 'error' => '✖ ' . $r['error'], 'past' => 'vorbei', 'new' => '⏳ wartet', 'review' => '⚠ Text geändert – bitte neu freigeben'][$r['state']] ?? $r['state'] : '';
+            $optin = fn(bool $to, string $label, string $cls) => vg_h_form('vrcgruppe', 'vg_optin', '<input type="hidden" name="src" value="' . e($ev['src']) . '"><input type="hidden" name="id" value="' . (int)$ev['id'] . '"><input type="hidden" name="on" value="' . ($to ? '1' : '0') . '">'
+                . '<button class="btn btn-sm' . $cls . '">' . $label . '</button>');
+            $btn = $ok ? ($on && $r['state'] === 'review' ? $optin(true, 'Neu freigeben', ' btn-gold') : '') . $optin(!$on, $on ? 'Zurückziehen' : 'Freigeben', $on ? '' : ' btn-gold') : ($on ? 'an' : 'aus');
             echo '<tr><td>' . e($ev['title']) . '</td><td>' . e(vg_h_time((int)$ev['start'])) . '</td><td>' . ($ev['src'] === 'cal' ? 'Kalender' : 'Club') . '</td><td>' . $btn . ' <span class="small">' . e($st) . '</span></td></tr>';
         }
         echo '</table></div>';
@@ -184,7 +186,7 @@ function admin_vg_view(?array $me = null): void {
     else {
         echo '<div class="vg-scroll"><table class="tbl"><tr><th>Eintrag</th><th>Stand</th></tr>';
         foreach ($posts as $p) echo '<tr><td>' . e($p['title']) . '<div class="vg-why muted">' . e(VG_POST_SOURCES[$p['src']] ?? $p['src']) . '</div></td><td>'
-            . e(['seen' => 'gemerkt (alt)', 'queued' => '⏳ in der Warteschlange', 'sent' => '✔ gesendet ' . vg_h_time((int)$p['sent_at']), 'skipped' => 'übersprungen (18+)'][$p['state']] ?? $p['state'])
+            . e(['seen' => 'gemerkt (alt)', 'queued' => '⏳ in der Warteschlange', 'sent' => '✔ gesendet ' . vg_h_time((int)$p['sent_at']), 'skipped' => 'übersprungen (18+)', 'sending' => '⚠ Zustellung unklar – in VRChat prüfen', 'gone' => 'nicht mehr vorhanden', 'error' => '✖ aufgegeben'][$p['state']] ?? $p['state'])
             . ($p['error'] !== '' ? '<div class="vg-why">✖ ' . e($p['error']) . '</div>' : '') . '</td></tr>';
         echo '</table></div>';
     }
@@ -198,14 +200,16 @@ function admin_vg_mod_view(?array $me = null): void {
     $cache = vg_mod_cache();
     echo VG_CSS . '<div class="grid2 vg-grid">';
     echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🛡 Moderation über das Gruppenkonto</span><span class="muted small">' . ($why === null ? '● bereit' : '⏸ ' . e($why)) . '</span></div>'
-        . '<p class="small">Jede Aktion läuft über das GhostNode-Gruppenkonto, wird vorher bestätigt und mit deinem Namen im Audit-Log vermerkt. Geschützt: Gruppenkonto, Gruppenbesitzer und das Hauptkonto der Besitzerin.'
+        . '<p class="small">Jede Aktion läuft über das GhostNode-Gruppenkonto, wird vorher bestätigt und mit deinem Namen im Audit-Log vermerkt. Geschützt: Gruppenkonto, Gruppenbesitzer, das Hauptkonto der Besitzerin und Teammitglieder mit Gruppen-Rechten. Entfernen nur aus der geladenen Mitgliederliste.'
         . ($ban ? '' : ' Bannen/Entbannen nur mit dem Recht „' . e(VG_PERM_BAN) . '“.') . '</p>'
         . ($mod && $why === null ? vg_h_form('vrcg_mod', 'vg_mod_refresh', '<button class="btn btn-sm">Mitglieder, Banne & Protokoll neu laden</button> <span class="muted small">Stand: ' . e(vg_h_time((int)($cache['ts'] ?? 0))) . '</span>', '', 'vg-row') : '')
         . '</div>';
-    $act = function (string $do, string $target, string $label, string $cls) use ($why): string {
+    $act = function (string $do, string $target, string $label, string $cls) use ($why, $me): string {
         if ($why !== null) return '';
+        if ($do === 'accept' && ($b = vg_accept_block($target)) !== null) return '<span class="small muted">' . e($b) . '</span> ';
+        if (in_array($do, ['kick', 'ban', 'reject'], true) && ($p = vg_protected_why($target)) !== null) return '<span class="small muted">geschützt (' . e($p) . ')</span> ';
         $tab = in_array($do, ['ban', 'unban'], true) ? 'vg_ban' : 'vg_mod';
-        return vg_h_form('vrcg_mod', $tab, '<input type="hidden" name="do" value="' . e($do) . '"><input type="hidden" name="target" value="' . e($target) . '"><input type="hidden" name="confirm" value="1">'
+        return vg_h_form('vrcg_mod', $tab, '<input type="hidden" name="do" value="' . e($do) . '"><input type="hidden" name="target" value="' . e($target) . '"><input type="hidden" name="tok" value="' . e(vg_mod_token($me, $do, $target)) . '">'
             . '<button class="btn btn-sm ' . $cls . '">' . e($label) . '</button>', $label . ': ' . $target . ' – wirklich?');
     };
     // Anfragen
