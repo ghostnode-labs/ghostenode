@@ -436,7 +436,9 @@ nc_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner
 # config/ (nextcloud-config.tar.gz) + Einstellungen + App-Liste. Der Datenordner $NC_DATA/data ist NICHT dabei (groß) – außer mit NC_DATA_BACKUP='1' in $NC_CONF.
 if [ -f $NC_CONF ] && [ -f $NC_DIR/docker-compose.yml ]; then
     NC_BK_DC="docker compose -p $NC_PROJECT -f $NC_DIR/docker-compose.yml"
-    NC_BK_MM=0; \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode --on >/dev/null 2>&1 && NC_BK_MM=1
+    # schon in Wartung (z. B. von Hand über die Werkzeuge der Zentrale)? Dann bleibt sie an – das Backup beendet nur die eigene Wartung
+    NC_BK_MM=0; \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode 2>/dev/null | grep -q "currently enabled" \\
+        || { \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode --on >/dev/null 2>&1 && NC_BK_MM=1; }
     { mysqldump --protocol=socket -uroot --single-transaction --default-character-set=utf8mb4 $NC_DB_NAME > "\$W/nextcloud-datenbank.sql" \\
       && [ -s "\$W/nextcloud-datenbank.sql" ] && gzip -f "\$W/nextcloud-datenbank.sql"; } \\
         || { echo "Nextcloud-Backup: Datenbank-Dump fehlgeschlagen" >&2; NC_BACKUP_FEHLER=1; }
@@ -1263,6 +1265,175 @@ print(" ".join(str(m["mount_id"]) for m in d if isinstance(m, dict) and m.get("m
         *) die "Aufruf: ghostnode nextcloud speicher [status|an --host=H --user=U [--port=23] [--stdin]|aus]" ;;
     esac
 }
+# ---- ☁️ Werkzeuge für die Zentrale (Admin → Server → ☁️ Nextcloud → Werkzeuge): feste occ-Aufgaben, jeder Wert streng geprüft.
+# Nie ein freier occ-Befehl: der Root-Agent ruft nur „ghostnode nextcloud werkzeug NAME [WERT …]“ mit genau diesen Namen auf (gleiche Prüfungen
+# im Agent – nct_action – und auf der Webseite – nct_arg_ok). Werte gehen einzeln als Argumente an occ (hinter „--“), nie durch eine Shell.
+# Ausgabe gekürzt (NC_TOOL_MAX Zeilen à 300 Zeichen), ohne Farb-/Steuerzeichen, Geheimnisse geschwärzt. Lange Läufe (scan alle, reparieren teuer,
+# papierkorb/versionen alle) laufen im Hintergrund (systemd-run), Stand in $NC_TOOL_JOB → status.json → Zentrale.
+# Absichtlich nicht dabei: user:resetpassword/user:add (Passwörter nie über die Webseite – Konten kommen über „Mit GhostNode anmelden“, Notfall-Admin
+# nur im Terminal), user:delete, app:install/enable/disable/remove (Apps nur bewusst im Terminal), config:* (Einstellungen setzt nur das Root-Script),
+# encryption:*, db:convert-type, upgrade (macht ghostnode update mit Sicherungspunkt), group:add/delete, Gruppe „admin“ (nie Admin über die Webseite).
+NC_TOOL_JOB=${NC_TOOL_JOB:-$(dirname "$NC_STATE")/nextcloud-werkzeug.json}
+NC_TOOL_UNIT=ghostnode-nc-werkzeug
+NC_TOOL_MAX=${NC_TOOL_MAX:-58}
+NC_SYSTEMD_RUN=${NC_SYSTEMD_RUN:-/run/systemd/system}   # gibt es nur mit laufendem systemd (sonst laufen lange Aufgaben im Vordergrund)
+NC_2FA_PROVIDERS="totp backup_codes twofactor_webauthn email twofactor_nextcloud_notification"   # bekannte Anbieter-Kennungen (occ twofactorauth:disable UID ANBIETER)
+nc_uid_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ ]]; }    # Nextcloud-Kennung: SSO = Konto-Nummer, lokal z. B. notfall-admin
+nc_group_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ ]] && [ "${1,,}" != admin ]; }   # nie die Gruppe admin
+nc_mail_ok() {
+    local LC_ALL=C
+    [ "${#1}" -le 254 ] && [[ "$1" =~ ^[A-Za-z0-9_%+]([A-Za-z0-9._%+-]{0,62}[A-Za-z0-9_%+-])?@([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] && [[ "$1" != *..* ]]
+}
+nc_quota_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^(none|default|[1-9][0-9]{0,4}(MB|GB|TB))$ ]]; }   # → occ: „none“, „default“ oder „10 GB“
+nc_tool_clean() {   # stdin → höchstens NC_TOOL_MAX Zeilen à 300 Zeichen, ohne Farbcodes/Steuerzeichen, Geheimnisse geschwärzt
+    sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' | tr -d '\000-\010\013-\037\177' \
+        | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key|clientsecret)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig; s/gn[sc]_[0-9a-f]{6,}/gn•_•••/g" \
+        | awk -v m="$NC_TOOL_MAX" '{ if (NR <= m) { if (length($0) > 300) $0 = substr($0, 1, 300) "…"; print } } END { if (NR > m) printf "… gekürzt: %d von %d Zeilen – vollständig im Terminal (ghostnode nextcloud occ …)\n", m, NR }'
+}
+nc_tool_run() { local rc; nc_occ "$@" </dev/null 2>&1 | nc_tool_clean; rc=${PIPESTATUS[0]}; return "$rc"; }   # occ im Container → gekürzte Ausgabe, Rückgabe von occ
+nc_tool_job() {   # nc_tool_job ZUSTAND TEXT [AUSGABE-DATEI] → $NC_TOOL_JOB (atomar, ohne Geheimnisse: Ausgabe nur gekürzt/geschwärzt)
+    local d f; d=$(dirname "$NC_TOOL_JOB"); install -d -m 0750 "$d" 2>/dev/null || true
+    f=$(mktemp "$d/.nc-werkzeug.XXXXXX") || return 1
+    GN_S=$1 GN_M=$2 GN_O=${3:-} python3 -I -c 'import json,os,time
+E=os.environ; out=""
+if E["GN_O"]:
+    try: out=open(E["GN_O"], encoding="utf-8", errors="replace").read()[-4000:]
+    except OSError: out=""
+print(json.dumps({"state": E["GN_S"], "msg": E["GN_M"][:200], "time": int(time.time()), "out": out}, ensure_ascii=False))' > "$f" || { rm -f "$f"; return 1; }
+    chown root:"$APP_USER" "$f" 2>/dev/null || true; chmod 640 "$f"; mv -f "$f" "$NC_TOOL_JOB"
+}
+nc_tool_bg() {   # nc_tool_bg NAME WERT… – startet den Lauf im Hintergrund (systemd-run) und kehrt sofort zurück; ohne systemd hier im Vordergrund (→ 1)
+    command -v systemd-run >/dev/null 2>&1 && [ -d "$NC_SYSTEMD_RUN" ] || return 1
+    systemctl is-active --quiet "$NC_TOOL_UNIT" 2>/dev/null && die "Es läuft schon ein Nextcloud-Werkzeug im Hintergrund – Stand: ghostnode nextcloud werkzeug hintergrund"
+    nc_tool_job läuft "$*"
+    systemd-run --unit="$NC_TOOL_UNIT" --collect --quiet -p RuntimeMaxSec=21600 --setenv=GN_NCT_BG=1 -- bash "$(readlink -f "$0")" nextcloud werkzeug "$@" >/dev/null \
+        || { nc_tool_job Fehler "$* – Start im Hintergrund fehlgeschlagen"; die "Hintergrund-Lauf ließ sich nicht starten."; }
+    ok "Läuft im Hintergrund ($*) – Stand: Zentrale → Server → ☁️ Nextcloud → Werkzeuge bzw. ghostnode nextcloud werkzeug hintergrund"
+    return 0
+}
+nc_tool_long() {   # nc_tool_long NAME WERT… -- OCC-ARG… – im Hintergrund starten oder (im Hintergrund-Lauf/ohne systemd) hier ausführen + Stand schreiben
+    local spec=() rc o
+    while [ $# -gt 0 ] && [ "$1" != -- ]; do spec+=("$1"); shift; done; shift
+    if [ -z "${GN_NCT_BG:-}" ] && nc_tool_bg "${spec[@]}"; then return 0; fi
+    [ -n "${GN_NCT_BG:-}" ] && nc_tool_job läuft "${spec[*]}"
+    o=$(mktemp) || die "mktemp"; rc=0
+    nc_tool_run "$@" > "$o" || rc=$?
+    cat "$o"
+    if [ "$rc" = 0 ]; then nc_tool_job ok "${spec[*]} – fertig" "$o"; else nc_tool_job Fehler "${spec[*]} – Fehler (rc=$rc)" "$o"; fi
+    rm -f "$o"; return "$rc"
+}
+nc_tool_extern() {   # files_external:list ohne Zugangsdaten: nur Nummer, Ordner, Art, Anmeldeart, für wen
+    local j; j=$(nc_occ files_external:list --output=json </dev/null 2>/dev/null) || { echo "Externer Speicher: App files_external aus oder Nextcloud antwortet nicht."; return 1; }
+    printf '%s' "$j" | python3 -I -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception: print("keine Angaben"); sys.exit(0)
+if not d: print("Kein externer Speicher eingetragen.")
+for m in d if isinstance(d, list) else []:
+    if not isinstance(m, dict): continue
+    st=str(m.get("storage","")).rsplit("\\",1)[-1]; au=str(m.get("authentication_type","")).split("::")[0]
+    who=", ".join([str(x) for x in (m.get("applicable_users") or [])] + ["Gruppe " + str(x) for x in (m.get("applicable_groups") or [])]) or "alle"
+    print("#%s  %s  (%s, %s) – %s" % (m.get("mount_id","?"), str(m.get("mount_point",""))[:80], st[:30], au[:30], who[:120]))' | nc_tool_clean
+}
+nc_tool_apps() {   # app:list als kurze Liste: aktive Apps mit Version, abgeschaltete nur als Namen
+    local j; j=$(nc_occ app:list --output=json </dev/null 2>/dev/null) || { echo "Nextcloud antwortet nicht."; return 1; }
+    printf '%s' "$j" | python3 -I -c 'import json,sys,textwrap
+try: d=json.load(sys.stdin)
+except Exception: print("keine Angaben"); sys.exit(0)
+en=d.get("enabled") or {}; di=d.get("disabled") or {}
+print("Aktiv (%d):" % len(en))
+for k in sorted(en): print("  %s %s" % (k[:60], str(en[k])[:20]))
+print("Aus (%d):" % len(di))
+for l in textwrap.wrap(", ".join(sorted(di)), 110): print("  " + l)' | nc_tool_clean
+}
+nc_tool_list() {
+    cat <<'TXT'
+Nextcloud-Werkzeuge (auch in der Zentrale → Server → ☁️ Nextcloud → Werkzeuge) – ghostnode nextcloud werkzeug NAME [WERT …]
+ lesen:    status · pruefen · apps · app_updates · benutzer [SEITE] · benutzer_info UID · gruppen · log [ZEILEN 1-50] · jobs · extern
+           zweifaktor_status UID · hintergrund
+ wartung:  wartung an|aus · db · reparieren [teuer] · scan UID|alle · aufraeumen · papierkorb UID|alle · versionen UID|alle
+           app_update (nur bei offenem App-Store) · appstore status|an [MINUTEN]|aus · mimetype
+ benutzer: aktivieren UID · deaktivieren UID · email UID ADRESSE · quota UID none|default|10GB · gruppe_rein UID GRUPPE · gruppe_raus UID GRUPPE
+           zweifaktor_aus UID
+ Nie hier: Passwörter (Anmeldung über GhostNode, Notzugang /login?direct=1), Konten anlegen/löschen, Apps installieren, Gruppe „admin“.
+TXT
+}
+nc_tool_job_show() {
+    [ -s "$NC_TOOL_JOB" ] || { echo "Kein Hintergrund-Lauf bisher."; return 0; }
+    python3 -I -c 'import json,sys,time
+try: j=json.load(open(sys.argv[1]))
+except Exception: print("Stand nicht lesbar."); sys.exit(0)
+print("Hintergrund: %s – %s (%s)" % (j.get("state","?"), j.get("msg",""), time.strftime("%d.%m.%Y %H:%M", time.localtime(int(j.get("time",0))))))
+if j.get("out"): print(j["out"])' "$NC_TOOL_JOB" | nc_tool_clean
+}
+nc_tool_bad() { die "Ungültige Angabe für „$1“ – ghostnode nextcloud werkzeug liste"; }
+nc_tool_cmd() {   # ghostnode nextcloud werkzeug NAME [WERT …] – nur feste Aufgaben (siehe nc_tool_list)
+    local name=${1:-liste}; [ $# -gt 0 ] && shift
+    local v=("$@") n=$# p rc=0 x lines min
+    case "$name" in
+        liste|hilfe|help) nc_tool_list; return 0 ;;
+        hintergrund) [ "$n" = 0 ] || nc_tool_bad "$name"; nc_tool_job_show; return 0 ;;
+    esac
+    nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
+    nc_load
+    [ "$NC_READY" = 1 ] || die "Nextcloud ist noch nicht fertig eingerichtet – ghostnode nextcloud status"
+    nc_dc ps --status running --services 2>/dev/null </dev/null | grep -qx app || die "Nextcloud läuft nicht – ghostnode nextcloud status (Dienst neu starten: systemctl restart $NC_UNIT)"
+    case "$name" in
+        status|pruefen|apps|app_updates|gruppen|jobs|extern|db|aufraeumen|app_update|mimetype) [ "$n" = 0 ] || nc_tool_bad "$name" ;;
+        benutzer_info|zweifaktor_status|aktivieren|deaktivieren|zweifaktor_aus) [ "$n" = 1 ] && nc_uid_ok "${v[0]}" || nc_tool_bad "$name" ;;
+        scan|papierkorb|versionen) [ "$n" = 1 ] && nc_uid_ok "${v[0]}" || nc_tool_bad "$name" ;;   # „alle“ ist auch eine gültige Form
+        benutzer) [ "$n" = 0 ] || { [ "$n" = 1 ] && [[ "${v[0]}" =~ ^[1-9][0-9]{0,2}$ ]]; } || nc_tool_bad "$name" ;;
+        log) [ "$n" = 0 ] || { [ "$n" = 1 ] && [[ "${v[0]}" =~ ^[1-9][0-9]?$ ]] && [ "${v[0]}" -le 50 ]; } || nc_tool_bad "$name" ;;
+        wartung) [ "$n" = 1 ] && [[ "${v[0]}" =~ ^(an|aus)$ ]] || nc_tool_bad "$name" ;;
+        reparieren) [ "$n" = 0 ] || { [ "$n" = 1 ] && [ "${v[0]}" = teuer ]; } || nc_tool_bad "$name" ;;
+        appstore) { [ "$n" = 1 ] && [[ "${v[0]}" =~ ^(status|an|aus)$ ]]; } || { [ "$n" = 2 ] && [ "${v[0]}" = an ] && [[ "${v[1]}" =~ ^[0-9]{1,3}$ ]] && [ "${v[1]}" -ge 5 ] && [ "${v[1]}" -le 480 ]; } || nc_tool_bad "$name" ;;
+        email) [ "$n" = 2 ] && nc_uid_ok "${v[0]}" && nc_mail_ok "${v[1]}" || nc_tool_bad "$name" ;;
+        quota) [ "$n" = 2 ] && nc_uid_ok "${v[0]}" && nc_quota_ok "${v[1]}" || nc_tool_bad "$name" ;;
+        gruppe_rein|gruppe_raus) [ "$n" = 2 ] && nc_uid_ok "${v[0]}" && nc_group_ok "${v[1]}" || nc_tool_bad "$name" ;;
+        *) die "Unbekanntes Werkzeug „$name“ – ghostnode nextcloud werkzeug liste" ;;
+    esac
+    case "$name" in
+        status|pruefen|apps|app_updates|benutzer|benutzer_info|gruppen|log|jobs|extern|zweifaktor_status) ;;
+        *) logger -t ghostnode "Nextcloud-Werkzeug: $name ${v[*]}" 2>/dev/null || true ;;   # ändernde Aufgaben ins Systemprotokoll (die Webseite schreibt ihr Audit-Log)
+    esac
+    case "$name" in
+        status) nc_tool_run status ;;
+        pruefen) nc_tool_run setupchecks ;;
+        apps) nc_tool_apps ;;
+        app_updates)
+            if nc_store_open; then nc_tool_run app:update --all --showonly
+            else echo "App-Store ist zu – Updates der Store-Apps lassen sich nur im App-Store-Fenster prüfen (Werkzeug appstore an)."; fi ;;
+        benutzer) p=${v[0]:-1}; nc_tool_run user:list --limit=50 --offset=$(( (p - 1) * 50 )) ;;
+        benutzer_info) nc_tool_run user:info -- "${v[0]}" ;;
+        gruppen) nc_tool_run group:list ;;
+        log) lines=${v[0]:-30}; nc_tool_run log:tail -- "$lines" ;;
+        jobs) nc_tool_run background-job:list --limit=40 ;;
+        extern) nc_tool_extern ;;
+        zweifaktor_status) nc_tool_run twofactorauth:state -- "${v[0]}" ;;
+        wartung) if [ "${v[0]}" = an ]; then nc_tool_run maintenance:mode --on; else nc_tool_run maintenance:mode --off; fi ;;
+        db) for x in db:add-missing-indices db:add-missing-columns db:add-missing-primary-keys; do echo "── $x"; nc_tool_run "$x" || rc=1; done; return "$rc" ;;
+        reparieren) if [ "${v[0]:-}" = teuer ]; then nc_tool_long reparieren teuer -- maintenance:repair --include-expensive; else nc_tool_run maintenance:repair; fi ;;
+        scan) if [ "${v[0]}" = alle ]; then nc_tool_long scan alle -- files:scan --all; else nc_tool_run files:scan -- "${v[0]}"; fi ;;
+        aufraeumen) nc_tool_run files:cleanup ;;
+        papierkorb) if [ "${v[0]}" = alle ]; then nc_tool_long papierkorb alle -- trashbin:cleanup --all-users; else nc_tool_run trashbin:cleanup -- "${v[0]}"; fi ;;
+        versionen) if [ "${v[0]}" = alle ]; then nc_tool_long versionen alle -- versions:cleanup; else nc_tool_run versions:cleanup -- "${v[0]}"; fi ;;
+        app_update)
+            nc_store_open || die "App-Store ist zu – zuerst das Fenster öffnen (Werkzeug „appstore an“, schließt sich selbst), dann app_update."
+            nc_tool_run app:update --all ;;
+        appstore) min=${v[1]:-60}; NC_STORE_MIN=$min nc_appstore_cmd "${v[0]}" 2>&1 | nc_tool_clean; return "${PIPESTATUS[0]}" ;;
+        mimetype) nc_tool_run maintenance:mimetype:update-db && nc_tool_run maintenance:mimetype:update-js ;;
+        aktivieren) nc_tool_run user:enable -- "${v[0]}" ;;
+        deaktivieren)
+            [ "${v[0]}" = "$NC_ADMIN_NAME" ] && die "Der Notfall-Admin ($NC_ADMIN_NAME) wird nie über die Werkzeuge deaktiviert – er ist der Notzugang."
+            nc_tool_run user:disable -- "${v[0]}" ;;
+        email) nc_tool_run user:setting -- "${v[0]}" settings email "${v[1]}" ;;
+        quota) x=${v[1]}; [[ "$x" =~ ^[0-9] ]] && x="${x%[MGT]B} ${x: -2}"; nc_tool_run user:setting -- "${v[0]}" files quota "$x" ;;
+        gruppe_rein) nc_tool_run group:adduser -- "${v[1]}" "${v[0]}" ;;
+        gruppe_raus) nc_tool_run group:removeuser -- "${v[1]}" "${v[0]}" ;;
+        zweifaktor_aus)
+            for p in $NC_2FA_PROVIDERS; do echo "── $p"; nc_tool_run twofactorauth:disable -- "${v[0]}" "$p" || true; done
+            nc_tool_run twofactorauth:state -- "${v[0]}" ;;
+    esac
+}
 nc_remove() {   # Dienst, Container, nginx, OIDC-App weg – Daten, Datenbank und Schlüssel bleiben (außer --daten-loeschen nach zwei Bestätigungen + Backup)
     nc_installed || die "Nextcloud ist hier nicht eingerichtet."
     nc_load
@@ -1343,7 +1514,7 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
     local pos=() a i=0 sub=''
     for a in "${ARGS[@]}"; do
         if [ -z "$sub" ] && [[ "$a" != -* ]]; then sub=$a; i=$((i + 1)); continue; fi
-        [ "$sub" = occ ] && break
+        [[ "$sub" =~ ^(occ|werkzeug|tool)$ ]] && break   # Rest geht unverändert an occ bzw. an die geprüften Werkzeuge
         case "$a" in --daten-loeschen) NC_WIPE=1 ;; --domain=*) NC_WANT_HOST=${a#--domain=} ;; --minuten=*) NC_STORE_MIN=${a#--minuten=} ;; -*) ;; *) pos+=("$a") ;; esac
         i=$((i + 1))
     done
@@ -1354,12 +1525,13 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
         remove|entfernen) nc_remove ;;
         logs|log) nc_logs ;;
         occ) nc_occ_cmd "${ARGS[@]:$i}" ;;
+        werkzeug|tool) nc_tool_cmd "${ARGS[@]:$i}" ;;
         sso|anmeldung) nc_sso_cmd "${pos[0]:-status}" ;;
         speicher|storage) nc_speicher_cmd "${pos[0]:-status}" ;;
         push) nc_push_cmd "${pos[0]:-status}" ;;
         appstore|apps) nc_appstore_cmd "${pos[0]:-status}" ;;
         sync|abgleich) nc_installed || die "Nicht eingerichtet."; nc_sync "${pos[0]:-jetzt}" || exit 1 ;;
-        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]]" ;;
+        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]|werkzeug NAME …]" ;;
     esac
 }
 # <<< gn-nextcloud

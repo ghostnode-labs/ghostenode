@@ -1053,6 +1053,27 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
   Zähler (z. B. ältere MariaDB/MySQL nach einem Neustart, SQLite-Tabellen ohne AUTOINCREMENT, Import in eine neue Datenbank) könnte eine
   gelöschte Nummer aber wieder auftauchen – das neue Konto bekäme dann die alten Dateien.
 
+### Nextcloud-Werkzeuge in der Zentrale (`ghostnode nextcloud werkzeug`)
+Zentrale → 🖥 Server → **☁️ Nextcloud → Werkzeuge**: die wichtigen occ-Aufgaben als feste Aktionen – **nie ein freies occ-Feld**. Die Webseite
+legt den Auftrag `nc_tool` mit `NAME [WERT …]` ab, der Root-Agent prüft Name und Werte gegen seine eigene Liste (Block `gn-nctool-agent`) und ruft
+`ghostnode nextcloud werkzeug NAME WERT…` auf; das Root-Script prüft ein drittes Mal und gibt die Werte einzeln (hinter `--`) an occ – keine Shell.
+Ausgabe höchstens 58 Zeilen à 300 Zeichen, ohne Farb-/Steuerzeichen, Passwörter/Tokens geschwärzt. Im Terminal: `ghostnode nextcloud werkzeug liste`.
+
+| Art | Aufgaben (occ) | Rechte |
+|---|---|---|
+| Ansehen | `status`, `pruefen` (setupchecks), `apps` (app:list), `app_updates` (nur bei offenem App-Store), `benutzer [SEITE]`, `benutzer_info UID`, `gruppen`, `log [1–50]` (log:tail), `jobs` (background-job:list), `extern` (ohne Zugangsdaten), `zweifaktor_status UID`, `hintergrund` | `system.manage` + Superuser oder Server-Code |
+| Ändern | `wartung an\|aus`, `db` (add-missing-indices/-columns/-primary-keys), `reparieren [teuer]`, `scan UID\|alle`, `aufraeumen` (files:cleanup), `app_update` (nur im App-Store-Fenster), `appstore an [MIN]\|aus`, `mimetype`, `aktivieren\|deaktivieren UID`, `email UID ADR`, `quota UID 10GB\|none\|default`, `gruppe_rein\|gruppe_raus UID GRUPPE` | zusätzlich **immer Passwort + 2FA** (5 Minuten), nie aus der Admin-App, nicht bei Not-Aus/Wartung der Webseite, Audit „security“ |
+| Gefahr | `papierkorb UID\|alle`, `versionen UID\|alle`, `zweifaktor_aus UID` | zusätzlich eingetippte Kennung bzw. `ALLE`; **„alle“ und 2FA aus nur Superuser** |
+
+- **Prüfungen:** Kennung `[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}` (kein `-` am Anfang, keine Pfade/Leerzeichen/Unicode), Gruppe ebenso und nie `admin`,
+  E-Mail mit fester Form, Quota nur Zahl + MB/GB/TB, `none` oder `default`, Zahlen mit Grenzen. Der Notfall-Admin wird nie deaktiviert.
+- **Lange Läufe** (`scan alle`, `reparieren teuer`, `papierkorb/versionen alle`) laufen im Hintergrund (`systemd-run`, Einheit
+  `ghostnode-nc-werkzeug`, höchstens 6 h); Stand in `/var/lib/ghostnode/nextcloud-werkzeug.json` → Karte „Ergebnis“.
+- **Absichtlich nicht dabei:** Passwörter (`user:resetpassword`, `user:add` – Konten kommen über „Mit GhostNode anmelden“, Notzugang
+  `/login?direct=1`), `user:delete`, Apps installieren/abschalten, `config:*`, `encryption:*`, `upgrade`/`db:convert-type` (macht `ghostnode update`
+  mit Sicherungspunkt), Gruppen anlegen/löschen, Gruppe `admin`. Dafür bleibt `ghostnode nextcloud occ …` im Terminal.
+- **Wartungsmodus und Backup:** ist Nextcloud schon in Wartung (z. B. über die Werkzeuge), lässt das nächtliche Backup sie an.
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
