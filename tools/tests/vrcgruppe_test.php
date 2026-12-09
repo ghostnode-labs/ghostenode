@@ -49,6 +49,8 @@ $GLOBALS['__vg_transport'] = function (array &$cookies, string $method, string $
     if ($M['mode'] === '429') return [429, ['error' => ['message' => 'slow down']]];
     if ($M['mode'] === 'timeout' && strpos($path, '/posts') !== false) throw new RuntimeException('VRChat ist nicht erreichbar (Operation timed out).');
     if ($M['mode'] === 'postfail' && strpos($path, '/posts') !== false) return [400, ['error' => ['message' => 'bad request']]];
+    if ($M['mode'] === 'delfail' && $method === 'DELETE' && strpos($path, '/calendar/') === 0) return [500, ['error' => ['message' => 'Nicht gefunden (Text täuscht)']]];
+    if ($M['mode'] === 'del404' && $method === 'DELETE' && strpos($path, '/calendar/') === 0) return [404, ['error' => ['message' => 'gone']]];
     $authed = ($cookies['auth'] ?? '') === $AUTHC && $M['mode'] !== '401';
     if ($path === '/auth/user') {
         foreach ($headers as $h) if (stripos($h, 'Authorization: Basic ') === 0) {
@@ -451,9 +453,47 @@ vg_login($O, 'grp', $PW_VRC); vg_login_2fa($O, 'totp', '123456');
 t($calls('PUT', '/logout') === 1 && vg_account()['status'] === 'ok', 'Neue Anmeldung meldet die alte Sitzung bei VRChat ab');
 $good = (string)$db->query('SELECT cookies FROM vrcg_account WHERE id = 1')->fetchColumn();
 $db->prepare('UPDATE vrcg_account SET cookies = ? WHERE id = 1')->execute(['plain:' . base64_encode(json_encode(['auth' => $AUTHC]))]);
-t(vg_account()['status'] === 'expired' && vg_pause_reason() !== null, 'Unlesbares/Klartext-Cookie → wie abgelaufen (pausiert)');
+$neA = (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = 'VRChat-Gruppenkonto: Sitzung abgelaufen'")->fetchColumn();
+ob_start(); admin_vg_view($A2); ob_end_clean();
+t(vg_account()['status'] === 'expired' && vg_pause_reason() !== null && (string)$db->query('SELECT status FROM vrcg_account WHERE id = 1')->fetchColumn() === 'ok'
+  && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = 'VRChat-Gruppenkonto: Sitzung abgelaufen'")->fetchColumn() === $neA, 'Unlesbares/Klartext-Cookie → pausiert; Ansehen durch Admins speichert/meldet nichts');
+vg_task();
+t((string)$db->query('SELECT status FROM vrcg_account WHERE id = 1')->fetchColumn() === 'expired' && (int)$db->query("SELECT COUNT(*) FROM event_log WHERE action = 'VRChat-Gruppenkonto: Sitzung abgelaufen'")->fetchColumn() === $neA + 1, '… erst der Hintergrundlauf speichert „abgelaufen“ und meldet einmal');
 $db->prepare("UPDATE vrcg_account SET cookies = ?, status = 'ok' WHERE id = 1")->execute([$good]);
 vg_state_set(['expired_notified' => 0]);
+
+// ---------------------------------------------------------------- Nacharbeiten: Löschen mit Wiederholung, Profil-Speicher, Quelle nicht erreichbar
+t((string)(new ReflectionFunction('vg_run_event_deletes'))->getReturnType() === 'int', 'Löschzähler ist eine echte Zahl (int)');
+$cid3 = cal_insert(['title' => 'Quizabend', 'description' => 'Fragen', 'location' => '', 'url' => '', 'start_at' => date('Y-m-d H:i', time() + 86400), 'end_at' => date('Y-m-d H:i', time() + 90000), 'all_day' => 0, 'private' => 0]);
+vg_event_optin($O, 'cal', $cid3, true);
+$w = 0; vg_run_events($w);
+t($evrow('cal', $cid3)['vrc_event_id'] !== '', 'Testevent übertragen');
+vg_event_optin($O, 'cal', $cid3, false);
+$M['mode'] = 'delfail'; $M['calls'] = [];
+vg_task();
+$r3 = $evrow('cal', $cid3);
+t($calls('DELETE', '/calendar/') === 1 && (int)$r3['del_tries'] === 1 && (int)$r3['del_next'] >= time() + 290 && $r3['vrc_event_id'] !== '', 'Löschen scheitert (500, Text „Nicht gefunden“ täuscht) → nicht als gelöscht gewertet, Wartezeit');
+$M['calls'] = []; vg_task();
+t($calls('DELETE', '/calendar/') === 0, 'Während der Wartezeit kein neuer Versuch');
+for ($i = 0; $i < 12; $i++) { $GLOBALS['__vg_now'] = (int)$evrow('cal', $cid3)['del_next'] + 1; vg_task(); }
+$r3 = $evrow('cal', $cid3); $M['calls'] = []; $GLOBALS['__vg_now'] = time() + 40 * 86400; vg_task();
+t((int)$r3['del_tries'] === VG_DEL_MAX && strpos((string)$r3['error'], 'aufgegeben') !== false && $calls('DELETE', '/calendar/') === 0, 'Nach ' . VG_DEL_MAX . ' Versuchen aufgegeben (Hinweis), danach keine Aufrufe mehr');
+unset($GLOBALS['__vg_now']);
+$db->prepare("UPDATE vrcg_events SET del_tries = 0, del_next = 0 WHERE src = 'cal' AND src_id = ?")->execute([$cid3]);
+$M['mode'] = 'del404'; vg_task(); $M['mode'] = '';
+t($evrow('cal', $cid3)['state'] === 'deleted' && $evrow('cal', $cid3)['vrc_event_id'] === '', 'HTTP 404 beim Löschen (am Status erkannt) → als gelöscht vermerkt');
+vg_kv_set('prof:usr_alt', json_encode(['t' => time() - 2 * 86400, 'p' => null])); vg_kv_set('prof:usr_neu', json_encode(['t' => time(), 'p' => null]));
+t(vg_profile_prune() >= 1 && vg_kv('prof:usr_alt', '-') === '-' && vg_kv('prof:usr_neu', '-') !== '-', 'Abgelaufene Profile werden aus dem Speicher gelöscht, frische bleiben');
+$db->prepare("INSERT INTO vrcg_posts (src, ref, title, body, state, created) VALUES ('news', 'offline1', 'Offline', 'x', 'queued', ?)")->execute([time()]);
+$db->prepare("UPDATE vrcg_posts SET state = 'seen' WHERE state = 'queued' AND ref <> 'offline1'")->execute();
+$GLOBALS['__vg_items'] = []; $GLOBALS['__vg_now'] = time() + 30 * 86400;
+$w = 0; vg_run_posts($w);
+t($pst('offline1') === 'queued', 'Quelle nicht erreichbar (nichts geliefert) → Beitrag bleibt in der Warteschlange, nie „gone“');
+$GLOBALS['__vg_items'] = [['src' => 'news', 'ref' => 'anders', 'title' => 'Anders', 'body' => 'x']];
+$w = 0; vg_run_posts($w);
+t($pst('offline1') === 'gone', 'Quelle liefert, Eintrag fehlt → „gone“');
+unset($GLOBALS['__vg_now']); $GLOBALS['__vg_items'] = [];
+$db->prepare("UPDATE vrcg_posts SET state = 'seen' WHERE state = 'queued'")->execute();
 
 // ---------------------------------------------------------------- 429 → Rückzug
 $M['mode'] = '429'; $M['calls'] = [];

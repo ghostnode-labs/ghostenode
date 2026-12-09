@@ -69,6 +69,7 @@ const VG_TOPIC_CAT = ['musik' => 'music', 'tanz' => 'dance', 'kunst' => 'arts', 
 const VG_NEEDED_PERMS = ['requests' => 'group-invites-manage', 'kick' => 'group-members-remove', 'ban' => 'group-bans-manage', 'events' => 'group-calendar-manage',
                          'posts' => 'group-announcement-manage', 'audit' => 'group-audit-view'];
 
+/** Fehler des Gruppenkontos; getCode() = HTTP-Status der VRChat-Antwort (0 = keine Antwort/eigene Prüfung) */
 class VgError extends RuntimeException {}
 final class VgBackoff extends VgError {}
 final class VgExpired extends VgError {}
@@ -84,7 +85,7 @@ function vg_schema(): void {
     if ($done) return;
     $db = site_db();
     $have = db_tables($db);
-    if (setting('vrcgruppe_schema', '0') === '2' && in_array('vrcg_budget', $have, true)) { $done = true; return; }
+    if (setting('vrcgruppe_schema', '0') === '3' && in_array('vrcg_budget', $have, true)) { $done = true; return; }
     $db->exec("CREATE TABLE IF NOT EXISTS vrcg_account (id INTEGER PRIMARY KEY, vrc_id TEXT NOT NULL DEFAULT '', display_name TEXT NOT NULL DEFAULT '',
         cookies TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'ok', connected_at INTEGER NOT NULL DEFAULT 0, connected_by INTEGER NOT NULL DEFAULT 0,
         group_json TEXT NOT NULL DEFAULT '{}', checked_at INTEGER NOT NULL DEFAULT 0)");
@@ -101,10 +102,10 @@ function vg_schema(): void {
     $db->exec('CREATE INDEX IF NOT EXISTS idx_vrcg_posts_state ON vrcg_posts (state, sent_at)');
     // Stufe 2 (Prüfung 2026-12-09): Budget-Zähler atomar je Stunde, Bewertungs-Zeitpunkt, freigegebener Event-Text, Sendeversuche – nur hinzufügen
     $db->exec('CREATE TABLE IF NOT EXISTS vrcg_budget (hour INTEGER PRIMARY KEY, used INTEGER NOT NULL DEFAULT 0, manual INTEGER NOT NULL DEFAULT 0)');
-    $add = ['vrcg_requests' => ['eval_at' => 'INTEGER NOT NULL DEFAULT 0'], 'vrcg_events' => ['approved' => "TEXT NOT NULL DEFAULT ''", 'approved_hash' => "TEXT NOT NULL DEFAULT ''"],
+    $add = ['vrcg_requests' => ['eval_at' => 'INTEGER NOT NULL DEFAULT 0'], 'vrcg_events' => ['approved' => "TEXT NOT NULL DEFAULT ''", 'approved_hash' => "TEXT NOT NULL DEFAULT ''", 'del_tries' => 'INTEGER NOT NULL DEFAULT 0', 'del_next' => 'INTEGER NOT NULL DEFAULT 0'],
             'vrcg_posts' => ['attempts' => 'INTEGER NOT NULL DEFAULT 0']];
     foreach ($add as $tb => $cols) { $have = db_columns($db, $tb); foreach ($cols as $c => $def) if (!in_array($c, $have, true)) $db->exec("ALTER TABLE $tb ADD COLUMN $c $def"); }
-    set_setting('vrcgruppe_schema', '2');
+    set_setting('vrcgruppe_schema', '3');   // Stufe 3: Wiederholung beim Löschen (del_tries, del_next)
     $done = true;
 }
 
@@ -165,6 +166,7 @@ function vg_need_owner(?array $u, string $what): void {
         throw new VgError('Nur die Besitzerin darf ' . $what . '.');
     }
     if (!vg_stepup_ok($u)) throw new VgError('Bitte zuerst mit Passwort und 2FA bestätigen – nötig für ' . $what . '. Die Bestätigung gilt 5 Minuten.');
+    vg_account_verify();
 }
 function vg_can_moderate(?array $u): bool { return $u !== null && empty($u['preview']) && (vg_is_owner($u) || in_array(VG_PERM_MOD, (array)($u['permissions'] ?? []), true)); }
 function vg_can_ban(?array $u): bool { return $u !== null && empty($u['preview']) && (vg_is_owner($u) || in_array(VG_PERM_BAN, (array)($u['permissions'] ?? []), true)); }
@@ -213,12 +215,16 @@ function vg_account(): ?array {
     if (!$r || (string)$r['vrc_id'] === '') return null;
     $r['jar'] = vg_decrypt((string)$r['cookies']);
     $r['group'] = json_decode((string)$r['group_json'], true) ?: [];
-    if ($r['status'] === 'ok' && !$r['jar']) {   // Cookie fehlt/unlesbar (Klartext, falscher Schlüssel) → wie abgelaufen
-        vg_expire('Gespeichertes Sitzungs-Cookie nicht lesbar.');
-        $r['status'] = 'expired';
+    if ($r['status'] === 'ok' && !$r['jar']) {   // Cookie fehlt/unlesbar (Klartext, falscher Schlüssel) → wie abgelaufen behandeln, aber
+        $r['status'] = 'expired'; $r['unreadable'] = true;   // nur lesen: gespeichert/gemeldet wird erst von vg_account_verify (Cron, Besitzerin, API)
     }
     unset($r['cookies']);
     return $r;
+}
+/** Unlesbares Cookie wirklich als abgelaufen speichern und einmal melden – nur aus Cron, Aktionen der Besitzerin und API-Aufrufen, nie beim Ansehen */
+function vg_account_verify(): void {
+    $a = vg_account();
+    if ($a && !empty($a['unreadable'])) vg_expire('Gespeichertes Sitzungs-Cookie nicht lesbar.');
 }
 function vg_account_jar_save(array $jar): void {
     vg_db()->prepare('UPDATE vrcg_account SET cookies = ? WHERE id = 1')->execute([$jar ? vg_encrypt($jar) : '']);
@@ -279,6 +285,7 @@ function vg_expire(string $why = ''): void {
  * 429 → Rückzug (2, 4, 8 … min, höchstens 60) + VgBackoff. 401 → Gegenprobe /auth/user; abgelaufen → vg_expire + VgExpired.
  */
 function vg_api(string $method, string $path, array $query = [], $body = null, string $mode = 'auto'): array {
+    vg_account_verify();
     if (in_array($mode, ['auto', 'manual'], true) && ($why = vg_pause_reason()) !== null) throw new VgError($why);
     if ($mode === 'cleanup' && ($why = vg_hard_pause()) !== null) throw new VgError($why);
     $a = vg_account();
@@ -302,7 +309,7 @@ function vg_api(string $method, string $path, array $query = [], $body = null, s
         }
         if ($expired) { vg_expire(); throw new VgExpired('Die VRChat-Sitzung des Gruppenkontos ist abgelaufen – alles pausiert, bitte neu anmelden.'); }
     }
-    if ($code < 200 || $code >= 300) throw new VgError(vrc_error_text($code, $json));
+    if ($code < 200 || $code >= 300) throw new VgError(vrc_error_text($code, $json), $code);
     if ((int)(vg_state()['backoff_n'] ?? 0) > 0) vg_state_set(['backoff_n' => 0]);
     return $json ?? [];
 }
@@ -508,10 +515,11 @@ function vg_task(): string {
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return 'läuft schon';
     try {
         vg_schema();
+        vg_account_verify();
         // Aufräumen zuerst und unabhängig von Schaltern/Not-Aus: Events löschen, die nicht (mehr) in die Gruppe gehören
         $clean = '';
         if (vg_hard_pause() === null && vg_events_to_delete()) {
-            try { $clean = vg_run_event_deletes(); } catch (Throwable $e) { $clean = 'Aufräumen: ' . $e->getMessage(); }
+            try { $d = vg_run_event_deletes(); $clean = $d ? $d . ' Event(s) aus dem Gruppenkalender gelöscht' : ''; } catch (Throwable $e) { $clean = 'Aufräumen: ' . $e->getMessage(); }
         }
         if (($why = vg_pause_reason()) !== null) { vg_state_set(['last_pause' => $why]); return 'pausiert: ' . $why . ($clean !== '' ? ' · ' . $clean : ''); }
         $c = vg_conf(); $s = vg_state(); $out = $clean !== '' ? [$clean] : []; $writes = 0;
@@ -538,6 +546,16 @@ function vg_task(): string {
 const VG_PROFILE_TTL = 86400;   // VRChat-Profil je Person höchstens einmal am Tag abrufen
 const VG_PROFILE_RUN = 5;       // höchstens 5 Profil-Abrufe je Lauf (viele Anfragen dürfen das Budget nicht leeren)
 
+/** Abgelaufene Profile (älter als 24 h) aus dem Zwischenspeicher löschen → Anzahl */
+function vg_profile_prune(): int {
+    $db = vg_db(); $n = 0; $del = $db->prepare('DELETE FROM vrcg_kv WHERE k = ?');
+    foreach ($db->query("SELECT k, v FROM vrcg_kv WHERE k LIKE 'prof:%'")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $c = json_decode((string)$r['v'], true);
+        if (!is_array($c) || (int)($c['t'] ?? 0) + VG_PROFILE_TTL <= vg_now()) { $del->execute([$r['k']]); $n++; }
+    }
+    return $n;
+}
+
 /** Profil aus dem Zwischenspeicher (24 h) oder – solange $left > 0 – von VRChat. → [gefunden?, Profil|null] */
 function vg_profile(string $vid, int &$left): array {
     $c = json_decode(vg_kv('prof:' . $vid, ''), true);
@@ -557,6 +575,7 @@ function vg_profile(string $vid, int &$left): array {
  */
 function vg_run_requests(int &$writes): string {
     $c = vg_conf(); $gid = (string)$c['group_id']; $db = vg_db();
+    vg_profile_prune();
     $list = vg_api('GET', '/groups/' . rawurlencode($gid) . '/requests', ['n' => 50, 'offset' => 0]);
     $seen = []; $acc = 0; $manual = 0; $left = VG_PROFILE_RUN; $later = 0;
     $needProfile = ($c['criteria']['min_trust'] ?? '') !== '' || (int)($c['criteria']['min_age_days'] ?? 0) > 0;
@@ -698,33 +717,43 @@ function vg_event_delete_why(array $r, array $e, array $c): ?string {
 function vg_events_to_delete(): array {
     $c = vg_conf(); $out = [];
     foreach (vg_db()->query("SELECT * FROM vrcg_events WHERE vrc_event_id <> ''")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if ((int)$r['del_tries'] >= VG_DEL_MAX || (int)$r['del_next'] > vg_now()) continue;   // aufgegeben bzw. Wartezeit läuft noch
         $e = vg_event_source((string)$r['src'], (int)$r['src_id']);
         if (($why = vg_event_delete_why($r, $e, $c)) !== null) $out[] = [$r, $e, $why];
     }
     return $out;
 }
-/** Nur löschen – läuft auch bei Not-Aus, Hauptschalter aus und Funktion aus (nicht ohne Sitzung/Gruppe und nicht während VRChat bremst) */
-function vg_run_event_deletes(int $max = VG_RUN_WRITES): string {
+const VG_DEL_MAX = 10;   // höchstens 10 Löschversuche je Event (Wartezeit 5 min, 10, 20 … höchstens 24 h), danach Hinweis in der Zentrale
+
+/** Nur löschen – läuft auch bei Not-Aus, Hauptschalter aus und Funktion aus (nicht ohne Sitzung/Gruppe und nicht während VRChat bremst). → Anzahl gelöscht */
+function vg_run_event_deletes(int $max = VG_RUN_WRITES): int {
     $n = 0; $db = vg_db(); $gid = (string)vg_conf()['group_id'];
     foreach (vg_events_to_delete() as [$r, $e, $why]) {
         if ($n >= $max) break;
         $g = $r['group_id'] !== '' ? $r['group_id'] : $gid;
         try { vg_api('DELETE', '/calendar/' . rawurlencode($g) . '/' . rawurlencode((string)$r['vrc_event_id']), [], null, 'cleanup'); }
         catch (VgBackoff | VgExpired $x) { throw $x; }
-        catch (VgError $x) { if (stripos($x->getMessage(), 'Nicht gefunden') === false) { $db->prepare('UPDATE vrcg_events SET state = ?, error = ? WHERE src = ? AND src_id = ?')->execute(['error', mb_substr($x->getMessage(), 0, 200), $r['src'], $r['src_id']]); continue; } }
-        $db->prepare("UPDATE vrcg_events SET vrc_event_id = '', hash = '', state = 'deleted', group_id = '', synced_at = ?, error = ? WHERE src = ? AND src_id = ?")
+        catch (Throwable $x) {
+            if (!($x instanceof VgError && $x->getCode() === 404)) {   // 404 = schon weg → wie gelöscht; sonst später erneut
+                $tries = (int)$r['del_tries'] + 1;
+                $db->prepare('UPDATE vrcg_events SET state = ?, error = ?, del_tries = ?, del_next = ? WHERE src = ? AND src_id = ?')
+                   ->execute(['error', mb_substr(($tries >= VG_DEL_MAX ? 'Löschen aufgegeben – bitte in VRChat von Hand löschen: ' : '') . $x->getMessage(), 0, 200), $tries, vg_now() + min(86400, 300 * 2 ** ($tries - 1)), $r['src'], $r['src_id']]);
+                continue;
+            }
+        }
+        $db->prepare("UPDATE vrcg_events SET vrc_event_id = '', hash = '', state = 'deleted', group_id = '', synced_at = ?, error = ?, del_tries = 0, del_next = 0 WHERE src = ? AND src_id = ?")
            ->execute([vg_now(), mb_substr($why, 0, 200), $r['src'], $r['src_id']]);
         log_record('nexus', 'VRChat-Gruppe: Event gelöscht', ['actor' => 'Gruppenkonto', 'target' => $r['src'] . '#' . $r['src_id'] . ' → ' . $r['vrc_event_id'], 'detail' => $why], false);
         $n++;
     }
-    return $n ? $n . ' Event(s) aus dem Gruppenkalender gelöscht' : '';
+    return $n;
 }
 
 /** Abgleich: anlegen, Zeiten ändern, löschen. Text nur so, wie er freigegeben wurde (sonst „neu prüfen“). Idempotent über vrcg_events. */
 function vg_run_events(int &$writes): string {
     $c = vg_conf(); $gid = (string)$c['group_id']; $db = vg_db();
     $n = ['neu' => 0, 'geändert' => 0, 'gelöscht' => 0, 'unverändert' => 0, 'neu zu prüfen' => 0];
-    if (vg_events_to_delete()) { $d = vg_run_event_deletes(max(0, VG_RUN_WRITES - $writes)); $n['gelöscht'] = (int)$d; $writes += (int)$d; }
+    if (vg_events_to_delete()) { $d = vg_run_event_deletes(max(0, VG_RUN_WRITES - $writes)); $n['gelöscht'] = $d; $writes += $d; }
     foreach ($db->query("SELECT * FROM vrcg_events WHERE optin = 1")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         if ($writes >= VG_RUN_WRITES) break;
         $src = (string)$r['src']; $id = (int)$r['src_id']; $cid = (string)$r['vrc_event_id'];
@@ -838,6 +867,8 @@ function vg_run_posts(int &$writes): string {
             $cur = $now[$p['src'] . "\x1f" . $p['ref']] ?? null;
             if (vg_panic()) {
                 // Not-Aus: nichts senden, Eintrag wartet (der Hintergrundlauf pausiert ohnehin)
+            } elseif ($cur === null && empty($got[$p['src']])) {
+                // Quelle hat in diesem Lauf nichts geliefert (GitHub/Archiv nicht erreichbar) → nicht „weg“, später erneut
             } elseif ($cur === null) {
                 $db->prepare("UPDATE vrcg_posts SET state = 'gone', error = 'Eintrag nicht mehr vorhanden/veröffentlicht' WHERE id = ?")->execute([$pid]);
             } elseif (vg_is_nsfw((string)$cur['title'] . ' ' . (string)$cur['body'] . ' ' . (string)($cur['raw'] ?? '') . ' ' . $p['title'] . ' ' . $p['body'])) {
