@@ -538,6 +538,21 @@ rm -f "$NC_SYNC_STATE"
 ( ARGS=(push an); nc_push_cmd an ) </dev/null >/dev/null 2>&1; t $(( $? != 0 )) "push an ohne Terminal/--ja → verweigert"
 ( ARGS=(push an --ja); nc_push_cmd an ) >/dev/null 2>&1 && [ "$(python3 -I "$NCCFG" config:system:get has_internet_connection)" = true ] && grep -qx "NC_PUSH='1'" "$NC_CONF"; t $(( $? == 0 )) "push an --ja → has_internet_connection = true"
 ( nc_push_cmd aus ) >/dev/null 2>&1 && [ "$(python3 -I "$NCCFG" config:system:get has_internet_connection)" = false ]; t $(( $? == 0 )) "push aus → wieder false"
+# App-Store nur als Zeitfenster
+G() { python3 -I "$NCCFG" config:system:get "$1"; }
+( nc_appstore_cmd status ) 2>&1 | grep -q "App-Store: zu"; t $(( $? == 0 )) "appstore status → zu (Standard)"
+( NC_STORE_MIN=2; nc_appstore_cmd an ) >/dev/null 2>&1; t $(( $? != 0 )) "appstore an --minuten=2 → verweigert (5 … 480)"
+( NC_STORE_MIN='9;x'; nc_appstore_cmd an ) >/dev/null 2>&1; t $(( $? != 0 )) "appstore an mit kaputten Minuten → verweigert"
+( NC_STORE_MIN=30; nc_appstore_cmd an ) >/dev/null 2>&1 && [ "$(G appstoreenabled)" = true ] && [ "$(G has_internet_connection)" = true ] && grep -q "^NC_APPSTORE_BIS='[0-9]*'" "$NC_CONF"; t $(( $? == 0 )) "appstore an → Store + Internet an, Ende gespeichert"
+b=$(sed -n "s/^NC_APPSTORE_BIS='\([0-9]*\)'/\1/p" "$NC_CONF"); n=$(date +%s); [ "$b" -gt $((n + 29*60)) ] && [ "$b" -le $((n + 30*60)) ]; t $(( $? == 0 )) "appstore an --minuten=30 → Ende in 30 Minuten"
+( nc_load; nc_store_expire ) >/dev/null 2>&1 && [ "$(G appstoreenabled)" = true ]; t $(( $? == 0 )) "offenes Fenster bleibt beim Abgleich offen"
+sed -i "s/^NC_APPSTORE_BIS=.*/NC_APPSTORE_BIS='$(( $(date +%s) - 5 ))'/" "$NC_CONF"
+( nc_load; nc_store_expire ) >/dev/null 2>&1 && [ "$(G appstoreenabled)" = false ] && [ "$(G has_internet_connection)" = false ] && grep -qx "NC_APPSTORE_BIS='0'" "$NC_CONF"; t $(( $? == 0 )) "abgelaufenes Fenster → Abgleich schließt Store + Internet"
+( NC_STORE_MIN=60; nc_appstore_cmd an; nc_appstore_cmd aus ) >/dev/null 2>&1 && [ "$(G appstoreenabled)" = false ] && [ "$(G has_internet_connection)" = false ]; t $(( $? == 0 )) "appstore aus → sofort zu"
+( ARGS=(push an --ja); nc_push_cmd an; NC_STORE_MIN=60; nc_appstore_cmd an; nc_appstore_cmd aus ) >/dev/null 2>&1 && [ "$(G has_internet_connection)" = true ] && [ "$(G appstoreenabled)" = false ]; t $(( $? == 0 )) "appstore aus bei Push an → Internet bleibt an"
+( nc_push_cmd aus ) >/dev/null 2>&1
+sed -i "s/^NC_APPSTORE_BIS=.*/NC_APPSTORE_BIS='x\$(id)'/" "$NC_CONF"; ( nc_load; nc_store_open ); t $(( $? != 0 )) "kaputter Wert in der Konfiguration → Fenster zu"
+sed -i "s/^NC_APPSTORE_BIS=.*/NC_APPSTORE_BIS='0'/" "$NC_CONF"
 grep -q 'DATEIEN-OHNE-BACKUP-LOESCHEN' "$M" && grep -q 'NC_DATA_BACKUP:-0}" != 1' "$M"; t $(( $? == 0 )) "remove --daten-loeschen ohne Datei-Backup: zusätzlicher Satz im Terminal nötig"
 
 # ---- Protokolle schwärzen Geheimnisse

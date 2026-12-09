@@ -83,7 +83,7 @@ NC_APPS_OFF="nextcloud_announcements updatenotification survey_client support fi
 NC_APPS_OFF_NS="NextcloudAnnouncements UpdateNotification Survey_Client Support FirstRunWizard Recommendations WeatherStatus AppAPI LookupServerConnector User_LDAP"
 NC_SYNC_STATE=${NC_SYNC_STATE:-$CONF_DIR/nextcloud-sync.json}   # 0600 root: vom Abgleich deaktivierte Konten (nur die werden wieder aktiviert)
 NC_SYNC_MAX=${NC_SYNC_MAX:-25}                             # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
-NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH)
+NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH NC_APPSTORE_BIS)
 NC_ENV_VARS=(NC_DB_PASS NC_ADMIN_PASS NC_OIDC_CLIENT_ID NC_OIDC_SECRET)
 
 nc_installed() { [ -f "$NC_CONF" ]; }
@@ -92,10 +92,13 @@ nc_load() {
     if [ -f "$NC_CONF" ] && conf_source_ok "$NC_CONF"; then . "$NC_CONF"; fi
     if [ ! -f "$NC_CONF" ] && [ -n "${NC_WANT_HOST:-}" ]; then NC_HOST=$NC_WANT_HOST; fi   # --domain= nur beim ersten Einrichten
     NC_HOST=${NC_HOST:-cloud.${DOMAIN:-example.org}}
-    NC_READY=${NC_READY:-0}; NC_SSO=${NC_SSO:-0}; NC_SSO_AUTO=${NC_SSO_AUTO:-1}; NC_MAIL=${NC_MAIL:-0}; NC_SPEICHER=${NC_SPEICHER:-0}; NC_DATA_BACKUP=${NC_DATA_BACKUP:-0}; NC_PUSH=${NC_PUSH:-0}
+    NC_READY=${NC_READY:-0}; NC_SSO=${NC_SSO:-0}; NC_SSO_AUTO=${NC_SSO_AUTO:-1}; NC_MAIL=${NC_MAIL:-0}; NC_SPEICHER=${NC_SPEICHER:-0}; NC_DATA_BACKUP=${NC_DATA_BACKUP:-0}; NC_PUSH=${NC_PUSH:-0}; NC_APPSTORE_BIS=${NC_APPSTORE_BIS:-0}
+    [[ "$NC_APPSTORE_BIS" =~ ^[0-9]{1,12}$ ]] || NC_APPSTORE_BIS=0
     NC_IMAGE_RUN=${NC_IMAGE_RUN:-$NC_IMAGE}
     return 0
 }
+nc_store_open() { [ "${NC_APPSTORE_BIS:-0}" -gt "$(date +%s)" ]; }   # App-Store-Fenster gerade offen?
+nc_net_val() { { [ "${NC_PUSH:-0}" = 1 ] || nc_store_open; } && echo true || echo false; }   # has_internet_connection: Push ODER offenes App-Store-Fenster
 nc_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$NC_CONF" "${NC_CONF_VARS[@]}"; chmod 640 "$NC_CONF"; }
 nc_dc() { docker compose -p "$NC_PROJECT" -f "$NC_DIR/docker-compose.yml" "$@"; }
 nc_x() { if [ "${NC_OFFLINE:-0}" = 1 ]; then nc_dc run --rm --no-deps -T "$@"; else nc_dc exec -T "$@"; fi; }   # Befehl im Container (Erstinstallation: Wegwerf-Container ohne Netz)
@@ -618,7 +621,7 @@ nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse, je S
     nc_set logtimezone --value=Europe/Berlin || bad=1
     nc_set loglevel --type=integer --value=2 || bad=1
     nc_set auth.bruteforce.protection.enabled --type=boolean --value=true || bad=1
-    nc_set appstoreenabled --type=boolean --value=false || bad=1
+    nc_set appstoreenabled --type=boolean --value="$(nc_store_open && echo true || echo false)" || bad=1   # nur im Fenster (ghostnode nextcloud appstore an)
     nc_set updatechecker --type=boolean --value=false || bad=1
     nc_set upgrade.disable-web --type=boolean --value=true || bad=1
     if [[ "${DOMAIN:-}" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]]; then nc_set connectivity_check_domains 0 --value="$DOMAIN" || bad=1; fi
@@ -636,7 +639,7 @@ nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse, je S
     nc_set user_oidc enable_default_claims --type=boolean --value=false || bad=1   # nur die festgelegten Claims – keine E-Mail, keine Gruppen
     # Push über den Push-Proxy von Nextcloud (leitet an Apple/Google weiter – US-Anbieter, CLOUD Act) nur auf Wunsch: ghostnode nextcloud push an.
     # Nextcloud kennt dafür keinen eigenen Schalter; „has_internet_connection = false“ hält den Versand an (und App-Store/Verbindungsprüfung).
-    nc_set has_internet_connection --type=boolean --value="$([ "${NC_PUSH:-0}" = 1 ] && echo true || echo false)" || bad=1
+    nc_set has_internet_connection --type=boolean --value="$(nc_net_val)" || bad=1
     nc_run_log nc_occ config:app:set core shareapi_restrict_user_enumeration_full_match_email --value=no </dev/null || bad=1
     [ "$bad" = 0 ] || die "Nextcloud-Einstellungen nicht (vollständig) übernommen – Protokoll: $NC_LOG"
     nc_db_isolation
@@ -964,6 +967,7 @@ nc_sync_count() { [ -s "$NC_SYNC_STATE" ] && python3 -I -c 'import json,sys; pri
 nc_sync() {   # nc_sync [auto|jetzt|alle|status] → 0 abgeglichen/nichts zu tun, 1 Fehler (nichts verändert)
     local mode=${1:-jetzt} tmp plan line u done_d=() done_e=() keep=() keep_k=() fehl=0 tomorrow
     nc_load
+    [ "$mode" = status ] || nc_store_expire
     if [ "$mode" = status ]; then
         echo "Zugangs-Abgleich (Recht cloud.access → Nextcloud), alle 10 Minuten: vom Abgleich deaktiviert: $(nc_sync_count)"
         [ -s "$NC_SYNC_STATE" ] && python3 -I -c 'import json,sys,time; d=json.load(open(sys.argv[1])); print("  zuletzt: " + time.strftime("%d.%m.%Y %H:%M", time.localtime(d.get("zeit", 0))) + " · deaktiviert: " + (", ".join(d.get("deaktiviert", [])) or "–"))' "$NC_SYNC_STATE" 2>/dev/null
@@ -1138,9 +1142,42 @@ nc_push_cmd() {   # ghostnode nextcloud push [an|aus|status] – Push-Benachrich
         aus) NC_PUSH=0 ;;
         *) die "Aufruf: ghostnode nextcloud push [an|aus|status]" ;;
     esac
-    nc_set has_internet_connection --type=boolean --value="$([ "$NC_PUSH" = 1 ] && echo true || echo false)" || die "Einstellung nicht übernommen – läuft Nextcloud?"
+    nc_set has_internet_connection --type=boolean --value="$(nc_net_val)" || die "Einstellung nicht übernommen – läuft Nextcloud?"
     nc_save; nc_state
     ok "Push an Handy-Apps: $([ "$NC_PUSH" = 1 ] && echo an || echo aus)"
+}
+nc_store_apply() {   # App-Store-Schalter + Internet-Schalter nach NC_APPSTORE_BIS/NC_PUSH setzen
+    nc_set appstoreenabled --type=boolean --value="$(nc_store_open && echo true || echo false)" && nc_set has_internet_connection --type=boolean --value="$(nc_net_val)"
+}
+nc_store_expire() {   # vom Abgleich-Timer (alle 10 Minuten): abgelaufenes App-Store-Fenster schließen – auch nach Neustart/abgebrochenem Befehl
+    [ "${NC_APPSTORE_BIS:-0}" -gt 0 ] && ! nc_store_open || return 0
+    NC_APPSTORE_BIS=0
+    nc_store_apply >/dev/null 2>&1 || { warn "App-Store-Fenster abgelaufen, Schließen fehlgeschlagen – nächster Versuch in 10 Minuten."; NC_APPSTORE_BIS=1; return 0; }
+    nc_save; logger -t ghostnode "Nextcloud: App-Store-Fenster abgelaufen und geschlossen" 2>/dev/null || true
+    return 0
+}
+nc_appstore_cmd() {   # ghostnode nextcloud appstore [status|an [--minuten=N]|aus] – App-Store nur für ein Zeitfenster (Standard 60, höchstens 480 Minuten)
+    nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
+    nc_load
+    local min=${NC_STORE_MIN:-60}
+    case "${1:-status}" in
+        status)
+            if nc_store_open; then echo "App-Store: offen bis $(date -d "@$NC_APPSTORE_BIS" '+%d.%m.%Y %H:%M') – schließt sich dann selbst (ghostnode nextcloud appstore aus = sofort)"
+            else echo "App-Store: zu (Standard) – öffnen für eine Stunde: ghostnode nextcloud appstore an [--minuten=N]"; fi
+            return 0 ;;
+        an|auf)
+            [[ "$min" =~ ^[0-9]{1,3}$ ]] && [ "$min" -ge 5 ] && [ "$min" -le 480 ] || die "--minuten=5 … 480"
+            NC_APPSTORE_BIS=$(( $(date +%s) + min * 60 ))
+            echo "  App-Store (apps.nextcloud.com, Nextcloud GmbH, Deutschland) für $min Minuten offen: Apps unter Apps → Entdecken/Kategorien."
+            echo "  Apps sind von Nextcloud signiert, kommen aber von Dritten – nur bekannte Apps installieren. Solange das Fenster offen ist,"
+            echo "  steht has_internet_connection auf true (Verbindungsprüfung; mit eingeschaltetem Push auch Push über US-Anbieter)."
+            echo "  Updates der installierten Store-Apps im Fenster: ghostnode nextcloud occ app:update --all" ;;
+        aus|zu) NC_APPSTORE_BIS=0 ;;
+        *) die "Aufruf: ghostnode nextcloud appstore [status|an [--minuten=N]|aus]" ;;
+    esac
+    nc_store_apply || die "Einstellung nicht übernommen – läuft Nextcloud?"
+    nc_save; nc_state
+    if nc_store_open; then ok "App-Store offen bis $(date -d "@$NC_APPSTORE_BIS" '+%H:%M') – schließt sich danach selbst"; else ok "App-Store zu"; fi
 }
 nc_sso_cmd() {   # ghostnode nextcloud sso [an|aus|status]
     nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
@@ -1307,7 +1344,7 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
     for a in "${ARGS[@]}"; do
         if [ -z "$sub" ] && [[ "$a" != -* ]]; then sub=$a; i=$((i + 1)); continue; fi
         [ "$sub" = occ ] && break
-        case "$a" in --daten-loeschen) NC_WIPE=1 ;; --domain=*) NC_WANT_HOST=${a#--domain=} ;; -*) ;; *) pos+=("$a") ;; esac
+        case "$a" in --daten-loeschen) NC_WIPE=1 ;; --domain=*) NC_WANT_HOST=${a#--domain=} ;; --minuten=*) NC_STORE_MIN=${a#--minuten=} ;; -*) ;; *) pos+=("$a") ;; esac
         i=$((i + 1))
     done
     case "${sub:-status}" in
@@ -1320,8 +1357,9 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
         sso|anmeldung) nc_sso_cmd "${pos[0]:-status}" ;;
         speicher|storage) nc_speicher_cmd "${pos[0]:-status}" ;;
         push) nc_push_cmd "${pos[0]:-status}" ;;
+        appstore|apps) nc_appstore_cmd "${pos[0]:-status}" ;;
         sync|abgleich) nc_installed || die "Nicht eingerichtet."; nc_sync "${pos[0]:-jetzt}" || exit 1 ;;
-        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|sync [jetzt|alle|status]|push [an|aus|status]]" ;;
+        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]]" ;;
     esac
 }
 # <<< gn-nextcloud
