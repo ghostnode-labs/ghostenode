@@ -385,7 +385,7 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "${COMP_WORDS[2]:-}" = import ] && [ "$prev" = einrichten ] && [ "$COMP_CWORD" -eq 4 ]; then
         COMPREPLY=($(compgen -W "onedrive google dropbox pcloud box icloud" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "${COMP_WORDS[2]:-}" = import ] && [[ "$cur" == -* ]]; then
-        COMPREPLY=($(compgen -W "--host= --user= --port= --ziel= --bwlimit= --region= --passwort --schluessel --ja --vordergrund" -- "$cur"))
+        COMPREPLY=($(compgen -W "--host= --user= --port= --ziel= --bwlimit= --region= --passwort --schluessel --ja --vordergrund --protokoll-loeschen" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "$prev" = bereich ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "liste an aus" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "${COMP_WORDS[2]:-}" = bereich ] && [ "$COMP_CWORD" -eq 4 ]; then

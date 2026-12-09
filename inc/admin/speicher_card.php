@@ -79,6 +79,7 @@ function sv_speicher_import_info(?array $s): ?array {
         'port' => $int($si['port'] ?? null), 'ziel' => $txt($si['ziel'] ?? null, '#^[A-Za-z0-9_./-]{1,120}$#'), 'auth' => $txt($si['auth'] ?? null, '/^(passwort|schluessel)$/'),
         'bwlimit' => $txt($si['bwlimit'] ?? null, '/^[0-9.]{1,8}[KMG]?$/'), 'ready' => ($si['ready'] ?? false) === true, 'running' => ($si['running'] ?? false) === true,
         'complete' => ($si['complete'] ?? false) === true,
+        'safety_warn' => $txt($si['safety_warn'] ?? null, '/^(Not-Aus|Wartung)( und Wartung)?$/u'),
         'job' => ['time' => $int($j['time'] ?? null) ?? 0, 'state' => in_array($j['state'] ?? '', ['läuft', 'ok', 'Fehler', 'gestoppt'], true) ? $j['state'] : '',
             'msg' => mb_substr((string)($j['msg'] ?? ''), 0, 200), 'phase' => in_array($j['phase'] ?? '', ['kopieren', 'pruefen'], true) ? $j['phase'] : '',
             'pct' => $pct !== null && $pct <= 100 ? $pct : null, 'done' => $txt($j['done'] ?? null, '/^[0-9.]{1,12} ?[A-Za-z]{0,6}$/'),
@@ -127,6 +128,7 @@ function bk_speicher_import_card(?array $s, int $now): string {
             $h .= '<p class="muted small">Quelle ' . (int)$c['src_count'] . ' Dateien / ' . e(sv_bytes((float)$c['src_bytes'])) . ' · Box ' . (int)$c['dst_count'] . ' Dateien / ' . e(sv_bytes((float)$c['dst_bytes'])) . '</p>';
         if ($c['ok'] === 1) $h .= '<p class="small">Jetzt den Zugang löschen: <code>ghostnode speicher import entfernen</code> – und die App-Freigabe beim Anbieter widerrufen.</p>';
     } else $h .= '<div class="sv-k"><span>Prüfung</span><b class="muted">noch keine</b></div>';
+    if ($j['state'] === 'läuft' && $si['safety_warn'] !== '') $h .= '<p class="sv-warn small" role="alert">▲ ' . e($si['safety_warn']) . ' der Webseite ist an – der Import läuft trotzdem weiter. Anhalten auf dem Server: <code>ghostnode speicher import stoppen</code></p>';
     if ($si['time'] > 0 && $now - $si['time'] > SP_CARD_STALE && $j['state'] === 'läuft') $h .= '<p class="sv-warn small">▲ Stand von ' . bk_when($si['time']) . ' – läuft der Import noch?</p>';
     if (isset(SPI_CARD_MISSING[$si['anbieter']])) $h .= '<p class="muted small"><b>Kommt nicht mit:</b> ' . e(SPI_CARD_MISSING[$si['anbieter']]) . '.</p>';
     $h .= '<p class="muted small">Weder der Import-Zugang (Token) noch die importierten Dateien sind im täglichen Backup – die Dateien liegen nur auf der Storage Box. '

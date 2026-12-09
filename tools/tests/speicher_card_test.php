@@ -149,6 +149,9 @@ t(str_contains($c, '📥 Umzug aus einer Cloud') && str_contains($c, 'OneDrive (
 t(str_contains($c, '37 % · 120.5 GiB von 325 GiB · 48.2 MiB/s · noch 1h12m · 2 Fehler') && str_contains($c, 'aria-valuenow="37"') && str_contains($c, '⏳') && str_contains($c, 'kopiert'), 'Import-Karte: Fortschritt, Fehlerzahl, Balken');
 t(str_contains($c, 'Persönlicher Tresor') && str_contains($c, 'OneNote') && str_contains($c, 'Weder der Import-Zugang (Token) noch die importierten Dateien sind im täglichen Backup'), 'Import-Karte: was nicht mitkommt + Backup-Hinweis');
 t(!preg_match('/<form[^>]*>(?:(?!<\/form>).)*speicher_import/s', $c) && !str_contains($c, 'value="import'), 'Import-Karte: nur Anzeige, keine Aufträge');
+$y = $imp; $y['safety_warn'] = 'Not-Aus und Wartung'; $writeStatus($st + ['speicher_import' => $y]); $c = bk_speicher_section(sv_status(), $now);
+t(str_contains($c, 'Not-Aus und Wartung der Webseite ist an – der Import läuft trotzdem weiter') && str_contains($c, 'role="alert"'), 'Import-Karte: Warnung bei Not-Aus/Wartung während eines Laufs');
+t(sv_speicher_import_info(['speicher_import' => ['configured' => true, 'safety_warn' => '<b>x</b>']])['safety_warn'] === '', 'Import: safety_warn gesäubert');
 $x = $imp; $x['running'] = false; $x['complete'] = true; $x['job'] = ['time' => $now - 60, 'state' => 'ok', 'msg' => 'Prüfung: vollständig – 0 Unterschiede', 'phase' => 'pruefen'];
 $x['check'] = ['time' => $now - 60, 'rc' => 0, 'ok' => 1, 'missing' => 0, 'differ' => 0, 'errors' => 0, 'src_count' => 15234, 'src_bytes' => 348966092800, 'dst_count' => 15234, 'dst_bytes' => 348966092800];
 $writeStatus($st + ['speicher_import' => $x]); $c = bk_speicher_section(sv_status(), $now);

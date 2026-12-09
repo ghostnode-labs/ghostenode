@@ -924,6 +924,7 @@ def speicher_import_info():
             'port': num(j.get('port')), 'ziel': txt(j.get('ziel'), r'[A-Za-z0-9_./-]{1,120}'), 'auth': txt(j.get('auth'), r'passwort|schluessel'),
             'bwlimit': txt(j.get('bwlimit'), r'[0-9.]{1,8}[KMG]?'), 'since': num(j.get('since')), 'ready': j.get('ready') is True,
             'running': j.get('running') is True, 'complete': j.get('complete') is True,
+            'safety_warn': txt(j.get('safety_warn'), r'(Not-Aus|Wartung)( und Wartung)?'),
             'job': {'time': num(jb.get('time')), 'state': txt(jb.get('state'), r'läuft|ok|Fehler|gestoppt'), 'msg': str(jb.get('msg', ''))[:200],
                     'phase': txt(jb.get('phase'), r'kopieren|pruefen'), 'pct': pct if pct is not None and pct <= 100 else None,
                     'done': txt(jb.get('done'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'), 'total': txt(jb.get('total'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'),

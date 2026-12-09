@@ -88,7 +88,11 @@ SP_ON=0; SP_HOST=; SP_USER=; SP_PORT=23; SP_PFAD=ghostnode-speicher; SP_CACHE_MO
 
 sp_say() { echo "  $*"; }
 sp_err() { echo "  ✖ $*" >&2; }
-sp_mask() { sed -E "s/(pass(wor[dt])?|passwd|secret|token|key|credential)([^=:]{0,40}[=:] *)([\"']?)[^ \"',;&]{6,}/\1\3\4•••/Ig"; }   # Ausgaben von rclone: nie Geheimnisse
+sp_mask() {   # Ausgaben von rclone: nie Geheimnisse – key=wert, JSON (auch maskiert als \"access_token\":\"…\"), „Bearer …“
+    sed -E -e "s/(pass(wor[dt])?|passwd|secret|token|key|credential)([^=:]{0,40}[=:] *)([\"']?)[^ \"',;&]{6,}/\1\3\4•••/Ig" \
+        -e 's/((token|secret|pass(word)?|credential)(\\\\)*\\?"?[[:space:]]*:[[:space:]]*(\\\\)*\\?")[^"\\]{4,}/\1•••/Ig' \
+        -e 's/(bearer[[:space:]]+)[A-Za-z0-9._~+\/=-]{8,}/\1•••/Ig'
+}
 sp_names() { local r; for r in "${SP_BEREICHE[@]}"; do printf '%s\n' "${r%%|*}"; done; }
 sp_b_known() { local r; for r in "${SP_BEREICHE[@]}"; do [ "${r%%|*}" = "${1:-}" ] && return 0; done; return 1; }
 sp_b_field() {   # sp_b_field NAME 2|3 → Beschreibung | Dienste
@@ -433,6 +437,7 @@ sp_setup() {   # ghostnode speicher einrichten [--host= --user= --port=23 --pfad
     fi
     sp_valid || die "Eingabe ungültig – nichts verändert."
     sp_conflict "$SP_HOST" "$SP_USER" || die "Zusatzspeicher NICHT eingerichtet – nichts verändert."
+    ! declare -F spi_conflict >/dev/null || spi_conflict "$SP_HOST" "$SP_USER" || die "Zusatzspeicher NICHT eingerichtet – nichts verändert."   # 📥 nie der Import-Zugang
     if [ -n "$(sp_active_names)" ] && [ "$new" = 0 ]; then
         local oh ou op; oh=$(sed -n "s/^SP_HOST='\(.*\)'\$/\1/p" "$SP_CONF"); ou=$(sed -n "s/^SP_USER='\(.*\)'\$/\1/p" "$SP_CONF"); op=$(sed -n "s/^SP_PFAD='\(.*\)'\$/\1/p" "$SP_CONF")
         [ "$oh|$ou|$op" = "$SP_HOST|$SP_USER|$SP_PFAD" ] || die "Es sind Bereiche ausgelagert ($(sp_active_names | tr '\n' ' ')) – Host/Benutzer/Ordner erst ändern, wenn alle zurückgeholt sind (ghostnode speicher bereich aus alle)."

@@ -46,7 +46,7 @@ SPI_ANBIETER_LISTE=(
     "icloud|iCloud Drive (Apple)|iclouddrive|us|0|0"
 )
 SPI_OD_SCOPES='Files.Read Files.Read.All Sites.Read.All offline_access'   # OneDrive nur lesen (rclone onedrive access_scopes)
-SPIO_HOST=; SPIO_USER=; SPIO_PORT=; SPIO_ZIEL=; SPIO_BW=; SPIO_REGION=; SPIO_AUTH=; SPIO_JA=0; SPIO_FG=0
+SPIO_HOST=; SPIO_USER=; SPIO_PORT=; SPIO_ZIEL=; SPIO_BW=; SPIO_REGION=; SPIO_AUTH=; SPIO_JA=0; SPIO_FG=0; SPIO_LOG_DEL=0
 SPI_ANBIETER=; SPI_HOST=; SPI_USER=; SPI_PORT=23; SPI_AUTH=; SPI_ZIEL=; SPI_BWLIMIT=; SPI_REGION=; SPI_SINCE=
 
 spi_tty() { [ -t 0 ]; }   # Eingaben (Token, Passwort) nur im Terminal – Tests ersetzen diese Funktion
@@ -107,6 +107,7 @@ spi_missing() {   # was NICHT mitkommt (Status, Hilfe, Doku)
         icloud) echo "iCloud-Fotos (liegen nicht in iCloud Drive – eigener Export), Ordner anderer, Papierkorb; mit „Erweiterter Datenschutz“ oder ohne „Zugriff auf iCloud-Daten im Web“ geht es nicht" ;;
     esac
 }
+spi_pc_version() { local v=${RCLONE_VERSION:-v1.76.0}; echo "${v#v}"; }   # dieselbe fest eingetragene rclone-Version wie auf dem Server
 spi_b64() { base64 -w0 | tr -d '='; }   # Konfigurations-Blob für „rclone authorize“ (ohne Auffüllzeichen, wie rclone ihn ausgibt)
 spi_authorize_cmd() {   # Befehl für den PC der Besitzerin (Browser-Anmeldung), mit nur-Lese-Zugriff wo möglich
     case "$1" in
@@ -117,20 +118,42 @@ spi_authorize_cmd() {   # Befehl für den PC der Besitzerin (Browser-Anmeldung),
 }
 
 # ---- Trennung: eigener Sub-Account nur für den Import
+spi_same_acct() {   # spi_same_acct H1 U1 H2 U2 → 0 = derselbe Zugang. Hetzner-Benutzer (uNNNNN[-subN]) sind weltweit eindeutig:
+                    # gleich unabhängig vom Host (IP, eigener DNS-Name …); sonst gleicher Benutzer auf derselben Box (sp_box_of)
+    local u1=${2,,} u2=${4,,}
+    [ -n "$u1" ] && [ "$u1" = "$u2" ] || return 1
+    [[ "$u1" =~ ^u[0-9]+(-sub[0-9]+)?$ ]] && return 0
+    [ "$(sp_box_of "${1,,}" "$u1")" = "$(sp_box_of "${3,,}" "$u2")" ]
+}
+spi_box_hu() {   # Host und Benutzer aus [box] der Import-rclone.conf → „HOST|USER“ (nur diese beiden Werte, nie Geheimnisse)
+    local sec h u
+    sec=$(awk '$0=="[box]"{f=1; next} /^\[/{f=0} f && /^[[:space:]]*(host|user)[[:space:]]*=/' "$SPI_RCONF" 2>/dev/null || true)
+    h=$(sed -n 's/^[[:space:]]*host[[:space:]]*=[[:space:]]*\([A-Za-z0-9.:-]*\).*/\1/p' <<<"$sec" | head -n 1)
+    u=$(sed -n 's/^[[:space:]]*user[[:space:]]*=[[:space:]]*\([A-Za-z0-9._-]*\).*/\1/p' <<<"$sec" | head -n 1)
+    printf '%s|%s\n' "$h" "$u"
+}
+spi_conflict() {   # für „ghostnode cloud“ und „ghostnode speicher einrichten“: HOST USER ist der Zugang des Imports? → 1 (Grund auf stderr)
+    local x h u
+    [ -f "$SPI_CONF" ] || [ -s "$SPI_RCONF" ] || return 0
+    for x in "$( spi_load; printf '%s|%s' "$SPI_HOST" "$SPI_USER" )" "$(spi_box_hu)"; do
+        IFS='|' read -r h u <<<"$x"
+        spi_same_acct "$1" "$2" "$h" "$u" && { sp_err "Abgelehnt: $2 ist der Zugang des Cloud-Imports (ghostnode speicher import) – jeder Zweck braucht einen eigenen Sub-Account."; return 1; }
+    done
+    return 0
+}
 spi_account_ok() {   # spi_account_ok HOST USER → 0 = erlaubt; sonst Grund auf stderr
-    local h=${1,,} u=${2,,} box n bh bu d
+    local h=${1,,} u=${2,,} n bh bu d
     if [[ "$u" =~ ^u[0-9]+$ ]]; then
         sp_err "Abgelehnt: $2 ist das Hauptkonto der Storage Box – es sieht alle Sub-Account-Ordner (auch Backups). Bitte einen eigenen Sub-Account anlegen (Hetzner Console → Storage Box → Sub-accounts)."; return 1
     fi
     if [[ "$h" == *.your-storagebox.de || "$h" == *.your-backup.de ]] && [[ ! "$u" =~ ^u[0-9]+-sub[0-9]+$ ]]; then
         sp_err "Abgelehnt: „$2“ ist kein Sub-Account (uNNNNN-subN) – der Import braucht einen eigenen Sub-Account."; return 1
     fi
-    box=$(sp_box_of "$h" "$u")
     while IFS='|' read -r n bh bu d; do
         [ -n "$n" ] || continue
-        [ "$(sp_box_of "$bh" "$bu")" = "$box" ] && [ "${bu,,}" = "$u" ] && { sp_err "Abgelehnt: Backup-Ziel „$n“ nutzt denselben Zugang ($bu) – der Import braucht einen EIGENEN Sub-Account, nie den der Backups."; return 1; }
+        spi_same_acct "$h" "$u" "$bh" "$bu" && { sp_err "Abgelehnt: Backup-Ziel „$n“ nutzt denselben Zugang ($bu) – der Import braucht einen EIGENEN Sub-Account, nie den der Backups."; return 1; }
     done < <(sp_backup_targets)
-    ( sp_load; [ -n "$SP_USER" ] && [ "$(sp_box_of "$SP_HOST" "$SP_USER")" = "$box" ] && [ "${SP_USER,,}" = "$u" ] ) \
+    ( sp_load; spi_same_acct "$h" "$u" "$SP_HOST" "$SP_USER" ) \
         && { sp_err "Abgelehnt: $2 ist der Zugang des Zusatzspeichers (ghostnode speicher) – der Import braucht einen eigenen Sub-Account."; return 1; }
     return 0
 }
@@ -146,6 +169,19 @@ if not isinstance(j, dict) or not isinstance(j.get("access_token"), str) or len(
 if sys.argv[1] == "1" and not (isinstance(j.get("refresh_token"), str) and j["refresh_token"]): sys.exit(2)
 print(json.dumps(j, separators=(",", ":"), ensure_ascii=True))' "$1"
 }
+spi_token_read() {   # spi_token_read REFRESH-NÖTIG → gültiges Token auf stdout. Liest verdeckt mit „read -n“ (Terminal ohne kanonischen
+                     # Zeilenmodus – keine 4095-Byte-Grenze je Zeile) und notfalls mehrere Zeilen (z. B. mit „Paste the following …“ eingefügt),
+                     # bis ein vollständiges JSON da ist; höchstens 40 Zeilen, Abbruch bei „End paste“ oder einem abgeschlossenen, ungültigen JSON
+    local acc="" line i t
+    for i in $(seq 1 40); do
+        IFS= read -r -s -n 65535 line || { [ -n "$line" ] || break; }
+        acc+=$line
+        t=$(printf '%s' "$acc" | spi_token_check "$1") && { printf '%s\n' "$t"; return 0; }
+        [[ "$line" == *"End paste"* ]] && break
+        [[ "$acc" == *"{"* && "$acc" == *"}" ]] && break
+    done
+    return 1
+}
 spi_drives_parse() {   # stdin: Frage von „rclone config update … --non-interactive“ → „ID<TAB>Beschreibung“ je Laufwerk
     python3 -I -c '
 import json, re, sys
@@ -155,7 +191,7 @@ except ValueError: j = {}
 o = j.get("Option") or {} if isinstance(j, dict) else {}
 if o.get("Name") != "config_driveid": sys.exit(1)
 for e in (o.get("Examples") or [])[:50]:
-    v = str(e.get("Value", "")); h = re.sub(r"[\x00-\x1f\x7f]", " ", str(e.get("Help", "")))[:120]
+    v = str(e.get("Value", "")); h = re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(e.get("Help", "")))[:120]
     if re.fullmatch(r"[A-Za-z0-9!._-]{1,200}", v): print(v + "\t" + h)'
 }
 spi_onedrive_drive() {   # Laufwerk wählen (Privat/Business) – nicht-interaktiv über die Fragen von rclone; sonst Anleitung für „rclone config“
@@ -230,6 +266,7 @@ spi_status_write() {
         printf '{"configured":true,"time":%s,"anbieter":%s,"label":%s,"us":%s,"host":%s,"user":%s,"port":%s,"ziel":%s,"auth":%s,"bwlimit":%s,"since":%s,' "$(date +%s)" \
             "$(sp_json_str "$SPI_ANBIETER")" "$(sp_json_str "$(spi_field "$SPI_ANBIETER" 2)")" "$([ "$(spi_field "$SPI_ANBIETER" 4)" = us ] && echo true || echo false)" \
             "$(sp_json_str "$SPI_HOST")" "$(sp_json_str "$SPI_USER")" "$(sp_json_num "$SPI_PORT")" "$(sp_json_str "$SPI_ZIEL")" "$(sp_json_str "$SPI_AUTH")" "$(sp_json_str "$SPI_BWLIMIT")" "$(sp_json_num "$SPI_SINCE")"
+        printf '"safety_warn":%s,' "$(sp_json_str "$(spi_safety_warn)")"
         printf '"ready":%s,"running":%s,"complete":%s,"missing_info":%s,"job":{' "$(spi_configured && spi_src_ready && echo true || echo false)" \
             "$(sp_systemctl is-active --quiet "$SPI_UNIT" 2>/dev/null && echo true || echo false)" "$(spi_complete && echo true || echo false)" "$(sp_json_str "$(spi_missing "$SPI_ANBIETER")")"
         f=1; for k in time state msg phase pct "done" total speed eta errors; do
@@ -297,7 +334,7 @@ spi_setup() {   # ghostnode speicher import einrichten ANBIETER [--host= --user=
         echo "    $(cat "$SPI_KEY.pub")"
         read -r -p "  Enter, sobald der Schlüssel eingetragen ist … " r || true
     else
-        read -r -s -p "  Passwort des Sub-Accounts $SPI_USER (wird nicht angezeigt): " pw || pw=; echo
+        IFS= read -r -s -p "  Passwort des Sub-Accounts $SPI_USER (wird nicht angezeigt): " pw || pw=; echo
         [ -n "$pw" ] || die "Kein Passwort eingegeben – nichts verändert."
         ob=$(printf '%s' "$pw" | "$SPI_BIN" obscure - 2>/dev/null) || ob=; pw=
         [[ "$ob" =~ ^[A-Za-z0-9_-]{8,}$ ]] || die "rclone obscure fehlgeschlagen – nichts verändert."
@@ -305,13 +342,14 @@ spi_setup() {   # ghostnode speicher import einrichten ANBIETER [--host= --user=
     if [ "$an" != icloud ]; then
         echo
         echo "  Anmeldung bei $(spi_field "$an" 2) auf DEINEM PC (Browser) – in PowerShell:"
-        echo "    winget install Rclone.Rclone"
+        echo "    winget install --id Rclone.Rclone --exact --version $(spi_pc_version)"
         echo "    # neues PowerShell-Fenster öffnen (damit rclone gefunden wird), dann:"
         echo "    $(spi_authorize_cmd "$an")"
+        echo "  Ohne winget: https://downloads.rclone.org/v$(spi_pc_version)/rclone-v$(spi_pc_version)-windows-amd64.zip – Prüfsumme mit"
+        echo "    https://downloads.rclone.org/v$(spi_pc_version)/SHA256SUMS vergleichen (PowerShell: Get-FileHash .\\rclone-v$(spi_pc_version)-windows-amd64.zip)."
         echo "  Im Browser anmelden und zustimmen. PowerShell zeigt danach eine Zeile {\"access_token\":…} zwischen"
         echo "  „Paste the following …“ und „<---End paste“. Diese EINE Zeile kopieren und hier einfügen (wird nicht angezeigt):"
-        IFS= read -r -s r || r=; echo
-        tok=$(printf '%s' "$r" | spi_token_check "$(spi_field "$an" 6)") || tok=; r=
+        tok=$(spi_token_read "$(spi_field "$an" 6)") || tok=; echo
         [ -n "$tok" ] || die "Das ist kein gültiges Token (JSON mit access_token$([ "$(spi_field "$an" 6)" = 1 ] && echo ' und refresh_token')) – nichts verändert."
     fi
     { spi_box_text "$ob"; [ -z "$tok" ] || spi_src_text "$an" "$tok"; } | sp_write_file "$SPI_RCONF" 600 || die "rclone.conf ließ sich nicht schreiben."
@@ -349,6 +387,12 @@ spi_ready() {
     spi_known "$SPI_ANBIETER" && sp_pfad_ok "$SPI_ZIEL" && spi_bw_ok "$SPI_BWLIMIT" || { sp_err "Einstellungen in $SPI_CONF sind ungültig."; return 1; }
     spi_src_ready || { sp_err "$(spi_field "$SPI_ANBIETER" 2) ist noch nicht vollständig eingerichtet (Remote „quelle“)."; spi_manual_hint "$SPI_ANBIETER"; return 1; }
     [ -x "$SPI_BIN" ] || { sp_err "rclone fehlt ($SPI_BIN) – ghostnode update"; return 1; }
+    local bh bu
+    IFS='|' read -r bh bu <<<"$(spi_box_hu)"
+    if [ "$(grep -c '^\[box\]$' "$SPI_RCONF")" != 1 ] || [ "${bh,,}" != "${SPI_HOST,,}" ] || [ "${bu,,}" != "${SPI_USER,,}" ]; then
+        sp_err "Der Box-Zugang in $SPI_RCONF ([box]: ${bu:-?}@${bh:-?}) passt nicht zu den Einstellungen ($SPI_USER@$SPI_HOST) – bitte neu einrichten (ghostnode speicher import einrichten $SPI_ANBIETER)."; return 1
+    fi
+    spi_account_ok "$bh" "$bu" || { sp_err "Import gesperrt – der Box-Zugang ist nicht (mehr) getrennt."; return 1; }
     chmod 600 "$SPI_RCONF" 2>/dev/null || true   # rclone schreibt erneuerte Token zurück
     return 0
 }
@@ -357,6 +401,21 @@ spi_wartung() {   # Wartung der Webseite an (Stand höchstens 30 min alt)?
     python3 -I -c 'import json, sys, time
 j = json.load(open(sys.argv[1]))
 sys.exit(0 if j.get("wartung") is True and time.time() - int(j.get("time", 0)) < 1800 else 1)' "$SPI_SAFETY" 2>/dev/null
+}
+spi_hardening() {   # → SPI_HARD: Schutz der Hintergrund-Unit – nur Netz (IPv4/IPv6) + lokale Sockets, Dateisystem nur lesbar außer den nötigen Pfaden
+    local p; SPI_HARD=()
+    for p in NoNewPrivileges=yes PrivateTmp=yes PrivateDevices=yes ProtectSystem=strict ProtectHome=read-only UMask=0077 ProtectKernelTunables=yes \
+        ProtectControlGroups=yes "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX" "ReadWritePaths=$SPI_DIR $(dirname "$SPI_STATUS") $SPI_LOG $SPI_LOCK"; do
+        SPI_HARD+=(-p "$p")
+    done
+}
+spi_safety_warn() {   # Not-Aus oder Wartung der Webseite an (Stand ≤ 30 min)? → Text; der Import läuft weiter (nur Hinweis, nie still angehalten)
+    [ -r "$SPI_SAFETY" ] || return 0
+    python3 -I -c 'import json, sys, time
+j = json.load(open(sys.argv[1]))
+if time.time() - int(j.get("time", 0)) >= 1800: sys.exit(0)
+w = [n for n, k in (("Not-Aus", "panik"), ("Wartung", "wartung")) if j.get(k) is True]
+if w: print(" und ".join(w))' "$SPI_SAFETY" 2>/dev/null || true
 }
 spi_bg_ok() { [ -z "${GN_SPI_BG:-}" ] && [ "$SPIO_FG" != 1 ] && command -v systemd-run >/dev/null 2>&1 && [ -d "$SPI_SD_DIR" ]; }
 spi_begin() {   # spi_begin kopieren|pruefen – Prüfungen, dann im Hintergrund (systemd-run) oder hier
@@ -367,12 +426,16 @@ spi_begin() {   # spi_begin kopieren|pruefen – Prüfungen, dann im Hintergrund
     fi
     if [ "$1" = kopieren ] && spi_wartung; then sp_err "Die Webseite ist im Wartungsmodus – Import erst danach starten."; return 1; fi
     if spi_bg_ok; then
-        spi_job läuft "gestartet: $1" "$1"
+        spi_logfile || return 1
+        ( umask 077; mkdir -p "$(dirname "$SPI_LOCK")"; : >> "$SPI_LOCK" ) 2>/dev/null || true
+        spi_job läuft "gestartet: $1" "$1"; spi_hardening
         systemd-run --unit="$SPI_UNIT" --collect --quiet -p Nice=10 -p IOSchedulingClass=best-effort -p IOSchedulingPriority=7 -p TimeoutStopSec=60 \
-            --setenv=GN_SPI_BG=1 -- bash "$(readlink -f "$0")" speicher import lauf "$1" >/dev/null || { spi_job Fehler "Hintergrund-Auftrag ließ sich nicht starten"; sp_err "Hintergrund-Auftrag ließ sich nicht starten."; return 1; }
+            "${SPI_HARD[@]}" --setenv=GN_SPI_BG=1 --setenv=RCLONE_CACHE_DIR=/tmp/rclone-cache --setenv=TMPDIR=/tmp \
+            -- bash "$(readlink -f "$0")" speicher import lauf "$1" >/dev/null || { spi_job Fehler "Hintergrund-Auftrag ließ sich nicht starten"; sp_err "Hintergrund-Auftrag ließ sich nicht starten."; return 1; }
         ok "Läuft im Hintergrund ($SPI_UNIT, übersteht SSH-Abbrüche) – Stand: ghostnode speicher import status · Zentrale → 💾 Backup & Speicher · anhalten: ghostnode speicher import stoppen"
         spi_status_write || true; return 0
     fi
+    { exec 200>&-; } 2>/dev/null || true   # lange Läufe im Vordergrund geben die globale Sperre ab (SPI_LOCK schützt den Import selbst)
     spi_run "$1"
 }
 spi_term() { spi_job gestoppt "angehalten – erneut „ghostnode speicher import start“ setzt fort (kopiert nur Fehlendes)"; ( spi_status_write ) >/dev/null 2>&1 || true; exit 143; }
@@ -470,9 +533,17 @@ spi_remove() {
         [ "$a" = ENTFERNEN ] || { echo "  Abgebrochen – nichts verändert."; return 0; }
     fi
     local f st; st=$(date +%Y%m%d-%H%M%S)
-    for f in "$SPI_RCONF" "$SPI_KEY" "$SPI_KH"; do [ -f "$f" ] && [ ! -L "$f" ] && { shred -u "$f" 2>/dev/null || rm -f "$f"; }; done
-    rm -f "$SPI_KEY.pub" "$SPI_RCONF".* 2>/dev/null
+    # auch Reste wie rclone.conf.XXXX (temporäre Dateien, Sicherungen von „rclone config“); shred hilft auf Journaling-/COW-Dateisystemen
+    # und SSDs nur begrenzt – darum zusätzlich: App-Freigabe beim Anbieter widerrufen (unten)
+    for f in "$SPI_RCONF" "$SPI_RCONF".* "$SPI_DIR"/.rclone.conf* "$SPI_KEY" "$SPI_KH"; do [ -f "$f" ] && [ ! -L "$f" ] && { shred -u "$f" 2>/dev/null || rm -f "$f"; }; done
+    rm -f "$SPI_KEY.pub" 2>/dev/null
     [ -f "$SPI_CONF" ] && mv -f "$SPI_CONF" "$SPI_CONF.entfernt-$st"
+    if [ -f "$SPI_LOG" ]; then
+        local lg=n
+        if [ "$SPIO_LOG_DEL" = 1 ]; then lg=j
+        elif [ "$SPIO_JA" != 1 ] && spi_tty; then read -r -p "  Auch das Protokoll $SPI_LOG löschen (enthält Datei- und Ordnernamen)? [j/N]: " lg || lg=n; fi
+        case "$lg" in j|J|ja) { shred -u "$SPI_LOG" 2>/dev/null || rm -f "$SPI_LOG"; } && ok "Protokoll gelöscht" ;; *) echo "  Protokoll bleibt: $SPI_LOG (löschen: --protokoll-loeschen)" ;; esac
+    fi
     ok "Import-Zugang gelöscht (Einstellungen ohne Geheimnisse bleiben als ${SPI_CONF##*/}.entfernt-$st). Dateien auf der Box bleiben in $SPI_ZIEL."
     case "$SPI_ANBIETER" in
         onedrive) echo "  Auch beim Anbieter widerrufen: account.microsoft.com → Datenschutz → „Apps und Dienste“ → rclone entfernen." ;;
@@ -500,6 +571,7 @@ spi_status() {
     if [ -n "$js" ]; then
         echo "  Auftrag:  $js – $jm"
         [ "$js" = läuft ] && [ "$jp" = kopieren ] && echo "  Fortschritt: ${jc:+$jc % · }${jd:+$jd${jg:+ von $jg} · }${jv:+$jv · }${je:+noch $je · }${jr:-0} Fehler"
+        [ "$js" = läuft ] && [ -n "$(spi_safety_warn)" ] && echo "  ⚠ $(spi_safety_warn) der Webseite ist an – der Import läuft weiter. Anhalten: ghostnode speicher import stoppen"
         [ "$js" = läuft ] && ! spi_running && echo "  ⚠ Kein Lauf aktiv – abgebrochen? journalctl -u $SPI_UNIT · erneut: ghostnode speicher import start"
     fi
     if [ -r "$SPI_CHECK" ]; then
@@ -520,7 +592,7 @@ ghostnode speicher import – einmaliger Umzug aus einer Cloud auf die Storage B
   start [--vordergrund]          kopieren im Hintergrund ($SPI_UNIT); erneut starten setzt fort (nur Fehlendes)
   pruefen [--vordergrund]        rclone check --one-way + Anzahl/Größe – „vollständig“ nur bei 0 Unterschieden
   stoppen                        anhalten
-  entfernen [--ja]               Token und Box-Zugang löschen (Dateien auf der Box bleiben) – nach erfolgreicher Prüfung
+  entfernen [--ja] [--protokoll-loeschen]   Token und Box-Zugang löschen (Dateien auf der Box bleiben) – nach erfolgreicher Prüfung
 Nicht im täglichen Backup: weder der Zugang ($SPI_DIR) noch die importierten Dateien (liegen nur auf der Box).
 EOF
 }
@@ -530,7 +602,7 @@ spi_cmd() {   # ghostnode speicher import [status|einrichten ANBIETER|start|prue
         case "$a" in
             --host=*) SPIO_HOST=${a#*=} ;; --user=*|--benutzer=*) SPIO_USER=${a#*=} ;; --port=*) SPIO_PORT=${a#*=} ;; --ziel=*|--ordner=*) SPIO_ZIEL=${a#*=} ;;
             --bwlimit=*) SPIO_BW=${a#*=} ;; --region=*) SPIO_REGION=${a#*=} ;; --passwort) SPIO_AUTH=passwort ;; --schluessel|--key) SPIO_AUTH=schluessel ;;
-            --ja|--yes|-y) SPIO_JA=1 ;; --vordergrund) SPIO_FG=1 ;;
+            --ja|--yes|-y) SPIO_JA=1 ;; --vordergrund) SPIO_FG=1 ;; --protokoll-loeschen) SPIO_LOG_DEL=1 ;;
             -*) die "Unbekannte Option: $a (ghostnode speicher import hilfe)" ;; *) pos+=("$a") ;;
         esac
     done

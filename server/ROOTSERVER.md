@@ -456,7 +456,8 @@ Schritt für Schritt (OneDrive):
 
 1. Auf dem Server: `ghostnode speicher import einrichten onedrive` – fragt Host, Sub-Account, Passwort (verdeckt; oder
    `--schluessel` für einen eigenen SSH-Schlüssel) und zeigt die Zeilen für deinen PC.
-2. Auf deinem Windows-PC in PowerShell: `winget install Rclone.Rclone`, neues PowerShell-Fenster, dann den angezeigten Befehl
+2. Auf deinem Windows-PC in PowerShell: `winget install --id Rclone.Rclone --exact --version 1.76.0` (dieselbe fest eingetragene
+   Version wie auf dem Server; ohne winget: ZIP von downloads.rclone.org und mit deren `SHA256SUMS` vergleichen), neues PowerShell-Fenster, dann den angezeigten Befehl
    `rclone authorize "onedrive" "…"` (der Zusatz fordert nur Lesezugriff an). Im Browser anmelden, die eine Zeile
    `{"access_token":…}` kopieren und im Server-Terminal einfügen (wird nicht angezeigt, nie protokolliert).
 3. Laufwerk wählen (Privat/Business – der Server fragt die Liste über rclone ab). Klappt das nicht, zeigt er den Weg über
@@ -466,8 +467,10 @@ Schritt für Schritt (OneDrive):
    💾 Backup & Speicher → „📥 Umzug aus einer Cloud“. Anhalten: `… stoppen`; erneut `start` setzt fort (kopiert nur Fehlendes).
 5. `ghostnode speicher import pruefen` – `rclone check --one-way` plus Anzahl/Größe beider Seiten; „vollständig“ nur bei
    0 Unterschieden (Liste der fehlenden Dateien im Protokoll `/var/log/ghostnode-speicher-import.log`, nur root).
-6. `ghostnode speicher import entfernen` – löscht Token und Box-Zugang (Dateien auf der Box bleiben). Danach beim Anbieter
-   die App-Freigabe für rclone widerrufen.
+6. `ghostnode speicher import entfernen [--protokoll-loeschen]` – löscht Token, Box-Zugang und Reste wie `rclone.conf.*`
+   mit `shred` (Dateien auf der Box bleiben; das Protokoll auf Nachfrage). `shred` wirkt auf Journaling-/Copy-on-Write-
+   Dateisystemen (ext4 mit data=journal, btrfs, ZFS) und SSDs nur begrenzt – darum danach immer beim Anbieter die
+   App-Freigabe für rclone widerrufen; erst damit ist das Token sicher ungültig.
 
 Andere Anbieter genauso: `einrichten google` (`rclone authorize "drive" "…"`, Docs/Tabellen/Präsentationen als
 docx/xlsx/pptx, Verknüpfungen übersprungen), `dropbox`, `pcloud` (Region `--region=eu|us`), `box`. **iCloud Drive** braucht
@@ -482,7 +485,15 @@ freigegeben“, geteilte Ablagen, Formulare/Sites; pCloud Crypto-Ordner; iCloud-
 täglichen Backup (`ghostnode-backup` schließt den Ordner aus) – Token eines US-Dienstes gehören nicht ins Archiv. Die
 importierten Dateien liegen nur auf der Storage Box und sind ebenfalls nicht im täglichen Backup (Hetzner-Snapshots der
 Box nutzen, wenn eine zweite Kopie gewünscht ist). Ein Zusatzspeicher-Umzug und der Import laufen nie gleichzeitig; im
-Wartungsmodus der Webseite startet kein Import.
+Wartungsmodus der Webseite startet kein Import. Werden Not-Aus oder Wartung eingeschaltet, während ein Import läuft, zeigen
+`status` und die Zentrale eine Warnung – der Import wird nicht still angehalten (`ghostnode speicher import stoppen`).
+
+**Absicherung:** Die Trennung der Zugänge wird bei jedem `start`/`pruefen` neu geprüft – auch gegen den `[box]`-Abschnitt der
+rclone.conf (falls sie von Hand geändert wurde); Hetzner-Benutzer `uNNNNN[-subN]` gelten unabhängig vom Host (IP, eigener
+DNS-Name) als derselbe Zugang. Umgekehrt lehnen `ghostnode cloud` und `ghostnode speicher einrichten` den Import-Zugang ab.
+Der Hintergrund-Dienst läuft gehärtet (NoNewPrivileges, PrivateTmp, PrivateDevices, ProtectSystem=strict mit Schreibrecht nur
+für `/etc/ghostnode/import`, `/var/lib/ghostnode`, Protokoll und Sperrdatei, ProtectHome=read-only, UMask 0077, nur
+IPv4/IPv6/Unix-Sockets) und hält nie die globale Sperre von `ghostnode` – auch nicht mit `--vordergrund`.
 
 ## Mastodon (optional)
 

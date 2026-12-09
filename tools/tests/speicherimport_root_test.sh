@@ -25,7 +25,7 @@ conf=; args=(); while [ $# -gt 0 ]; do case "$1" in --config) conf=$2; shift 2 ;
 echo "rclone ${args[*]}" >> "$MOCK_LOG"
 p() { case "$1" in quelle:*) echo "$MOCK_T/src/${1#quelle:}" ;; box:*) echo "$MOCK_T/box/${1#box:}" ;; *) echo "$1" ;; esac; }
 case "${args[0]}" in
-  obscure) [ "${args[1]}" = - ] || exit 2; read -r pw; printf 'OBSCURED%s\n' "$(printf '%s' "$pw" | md5sum | cut -c1-16)" ;;
+  obscure) [ "${args[1]}" = - ] || exit 2; IFS= read -r pw; printf 'OBSCURED%s\n' "$(printf '%s' "$pw" | md5sum | cut -c1-16)" ;;
   config)
     if [ "${args[1]:-}" = update ]; then
       if [[ " ${args[*]} " == *" config_driveid="* ]]; then
@@ -39,6 +39,7 @@ case "${args[0]}" in
   lsf) ls -A "$(p "${args[1]}")" ;;
   mkdir) mkdir -p "$(p "${args[1]}")" ;;
   copy) s=$(p "${args[1]}"); d=$(p "${args[2]}"); mkdir -p "$d"
+        [ -e "/proc/$$/fd/200" ] && echo "FD200-OFFEN" >> "$MOCK_LOG"   # globale Sperre (fd 200) darf ein langer Lauf nie halten
         echo "2026/12/09 10:00:00 NOTICE:    1.500 GiB / 3.000 GiB, 50%, 20.000 MiB/s, ETA 1m2s" >&2
         if [ "${MOCK_COPY_ERR:-}" = 1 ]; then f=$(find "$s" -type f | head -n 1); cp "$f" "$d/"; echo "2026/12/09 ERROR : x.docx: Failed to copy: unauthorized refresh_token=GEHEIMTOKEN9999" >&2; exit 1; fi
         cp -a "$s/." "$d/"; echo "2026/12/09 10:00:10 NOTICE:    3.000 GiB / 3.000 GiB, 100%, 20.000 MiB/s, ETA 0s" >&2 ;;
@@ -143,7 +144,7 @@ spi_section quelle | grep -qx 'type = onedrive' && spi_section quelle | grep -qx
 spi_section quelle | grep -qx 'drive_id = abc123def' && spi_section quelle | grep -qx 'drive_type = personal'; t $(( $? == 0 )) "OneDrive: Laufwerk 2 (Privat) über rclone gewählt"
 grep -q '^rclone config update quelle config_refresh_token=false config_type=onedrive --non-interactive$' "$MOCK_LOG"; t $(( $? == 0 )) "Laufwerke nicht-interaktiv abgefragt"
 ! grep -qE 'GEHEIM123456|GEHEIM654321' "$MOCK_LOG" "$OUT"; t $(( $? == 0 )) "Token nie in argv oder Ausgabe"
-has "$OUT" 'winget install Rclone.Rclone' "PowerShell: winget install Rclone.Rclone"
+has "$OUT" 'winget install --id Rclone.Rclone --exact --version' "PowerShell: winget install Rclone.Rclone (feste Version)"
 has "$OUT" 'US CLOUD Act' "Hinweis US CLOUD Act beim Einrichten"
 has "$OUT" 'Persönlicher Tresor' "beim Einrichten: was nicht mitkommt"
 has "$SPI_CONF" "SPI_ZIEL='onedrive'" "Zielordner Vorgabe = Anbieter"; has "$SPI_CONF" "SPI_BWLIMIT='20M'" "Bandbreite gespeichert"
@@ -201,7 +202,7 @@ env_for onedrive
 mkdir -p "$T/src/Dokumente" "$T/src/Bilder"; head -c 3000 /dev/urandom > "$T/src/Dokumente/a.docx"; head -c 5000 /dev/urandom > "$T/src/Bilder/b.jpg"; echo hi > "$T/src/c.txt"
 mkdir -p "$T/sd"; SPI_SD_DIR=$T/sd; : > "$MOCK_LOG"
 run start; t $(( $? == 0 )) "start → Hintergrund"
-grep -q "^systemd-run --unit=ghostnode-speicher-import --collect --quiet -p Nice=10 -p IOSchedulingClass=best-effort -p IOSchedulingPriority=7 .*--setenv=GN_SPI_BG=1 -- bash .* speicher import lauf kopieren$" "$MOCK_LOG"; t $(( $? == 0 )) "systemd-run: eigene Unit, niedrige Priorität, übersteht SSH-Abbruch"
+grep -q "^systemd-run --unit=ghostnode-speicher-import --collect --quiet -p Nice=10 -p IOSchedulingClass=best-effort -p IOSchedulingPriority=7 .*--setenv=GN_SPI_BG=1 .*-- bash .* speicher import lauf kopieren$" "$MOCK_LOG"; t $(( $? == 0 )) "systemd-run: eigene Unit, niedrige Priorität, übersteht SSH-Abbruch"
 ! grep -q '^rclone copy' "$MOCK_LOG"; t $(( $? == 0 )) "… kopiert nicht im Vordergrund"
 echo ghostnode-speicher-import >> "$MOCK_ACTIVE"
 run start; t $(( $? != 0 )) "start, während ein Import läuft: abgelehnt"
@@ -267,10 +268,79 @@ has "$OUT" 'account.microsoft.com' "… Hinweis: Freigabe bei Microsoft widerruf
 has "$OUT" 'letzte Prüfung war NICHT vollständig' "… Warnung: letzte Prüfung nicht vollständig"
 spi_status_write; python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["configured"] is False' "$SPI_STATUS"; t $(( $? == 0 )) "status.json: nicht eingerichtet"
 
+# ---- Nachbesserungen aus der Sicherheitsprüfung
+# M1 (b): Hetzner-Benutzer unabhängig vom Host
+( spi_account_ok 10.0.0.5 u735194-sub1 ) 2>/dev/null; t $(( $? != 0 )) "M1b: Backup-Sub-Account auch über eine IP abgelehnt"
+( spi_account_ok box.example.org U735194-SUB2 ) 2>/dev/null; t $(( $? != 0 )) "M1b: Zusatzspeicher-Sub-Account auch über einen anderen DNS-Namen abgelehnt"
+( spi_account_ok 10.0.0.5 u735194 ) 2>/dev/null; t $(( $? != 0 )) "M1b: Hauptkonto auch über eine IP abgelehnt"
+( spi_account_ok 10.0.0.5 u735194-sub7 ) 2>/dev/null; t $(( $? == 0 )) "M1b: eigener Sub-Account über eine IP erlaubt"
+# M1 (a): Start prüft [box] in der rclone.conf und die Trennung jedes Mal neu (auch nach Änderungen von Hand)
+env_for sec; spi_tty() { return 0; }
+PW2='  Leer zeichen am Rand  '
+run einrichten dropbox --host=u735194-sub3.your-storagebox.de --user=u735194-sub3 --passwort < <(printf '%s\n%s\n' "$PW2" "$TOK"); t $(( $? == 0 )) "N6: einrichten mit Passwort mit Leerzeichen am Rand"
+spi_section box | grep -qx "pass = OBSCURED$(printf '%s' "$PW2" | md5sum | cut -c1-16)"; t $(( $? == 0 )) "N6: Passwort unverändert (IFS= read -r -s, Leerzeichen bleiben)"
+has "$OUT" "winget install --id Rclone.Rclone --exact --version 1.76.0" "N6: rclone-Version für den PC fest angegeben"
+has "$OUT" "downloads.rclone.org/v1.76.0/SHA256SUMS" "N6: Download mit Prüfsumme als Alternative"
+: > "$MOCK_LOG"; run start; t $(( $? == 0 )) "M1a: start mit passendem, getrenntem Zugang"
+cp "$SPI_RCONF" "$T/rc.bak"
+sed -i 's/^user = u735194-sub3$/user = u735194-sub1/' "$SPI_RCONF"
+: > "$OUT"; run start; t $(( $? != 0 )) "M1a: [box] von Hand auf einen anderen Benutzer geändert → start abgelehnt"; has "$OUT" "passt nicht zu den Einstellungen" "… mit Grund"
+sed -i "s/^SPI_USER=.*/SPI_USER='u735194-sub1'/" "$SPI_CONF"
+: > "$OUT"; run start; t $(( $? != 0 )) "M1a: Einstellungen + [box] beide auf den Backup-Zugang → start abgelehnt (Trennung neu geprüft)"; has "$OUT" "Backup-Ziel" "… Grund: Backup-Zugang"
+run pruefen; t $(( $? != 0 )) "M1a: auch pruefen abgelehnt"
+printf '[box]\ntype = sftp\nhost = x\nuser = u735194-sub3\n' >> "$SPI_RCONF"; sed -i "s/^SPI_USER=.*/SPI_USER='u735194-sub3'/" "$SPI_CONF"; sed -i 's/^user = u735194-sub1$/user = u735194-sub3/' "$SPI_RCONF"
+run start; t $(( $? != 0 )) "M1a: doppelter [box]-Abschnitt → abgelehnt"
+cp "$T/rc.bak" "$SPI_RCONF"
+# M1 (c): andere Module lehnen den Import-Zugang ab
+( spi_conflict u735194-sub3.your-storagebox.de u735194-sub3 ) 2>"$T/c1"; t $(( $? != 0 )) "M1c: spi_conflict erkennt den Import-Zugang"; grep -q 'Cloud-Imports' "$T/c1"; t $(( $? == 0 )) "… mit Grund"
+( spi_conflict 10.1.2.3 U735194-SUB3 ) 2>/dev/null; t $(( $? != 0 )) "M1c: … auch über eine IP"
+( spi_conflict u735194-sub5.your-storagebox.de u735194-sub5 ) 2>/dev/null; t $(( $? == 0 )) "M1c: anderer Sub-Account ok"
+: > "$OUT"; ARGS=(einrichten --host=u735194-sub3.your-storagebox.de --user=u735194-sub3); ( cmd_speicher ) >> "$OUT" 2>&1 < /dev/null; t $(( $? != 0 )) "M1c: Zusatzspeicher einrichten mit dem Import-Zugang abgelehnt"
+grep -q "SP_USER='u735194-sub2'" "$SP_CONF"; t $(( $? == 0 )) "… Zusatzspeicher unverändert"
+grep -q 'spi_conflict "$CLOUD_HOST" "$CLOUD_USER" || die' "$HERE/../../server/module/39-cloud.sh" && grep -q 'spi_conflict "$ch" "$cu" || die' "$HERE/../../server/module/39-cloud.sh"; t $(( $? == 0 )) "M1c: Cloud-Kopie (neu + einrichten) lehnt den Import-Zugang ab"
+awk "/^# >>> gn-cloud/{f=1} f && /spi_conflict/{n++} /^# <<< gn-cloud/{f=0} END{exit !(n>=2)}" "$HERE/../../server/module/39-cloud.sh"; t $(( $? == 0 )) "M1c: Prüfung steht im Block gn-cloud"
+# N1: Maskierung
+m=$(printf '%s\n' 'ERROR : {\"access_token\":\"EwBGEHEIMabc\",\"refresh_token\":\"M.R3GEHEIM\"} Authorization: Bearer eyJGEHEIMxyz123 {"token":"plainGEHEIM1"}' | sp_mask)
+! grep -q GEHEIM <<<"$m" && grep -q 'Bearer •••' <<<"$m" && grep -qF '\"access_token\":\"•••\"' <<<"$m"; t $(( $? == 0 )) "N1: maskiert auch \\\"access_token\\\":\\\"…\\\", refresh_token und Bearer ($m)"
+# N2: lange Läufe im Vordergrund halten die globale Sperre nicht
+exec 200>"$T/global.lock"
+: > "$MOCK_LOG"; SPI_SD_DIR=$T/kein-systemd run start; t $(( $? == 0 )) "N2: start ohne systemd-run (Vordergrund)"
+grep -q '^rclone copy ' "$MOCK_LOG" && ! grep -q 'FD200-OFFEN' "$MOCK_LOG"; t $(( $? == 0 )) "N2: globale Sperre (fd 200) vor dem langen Lauf abgegeben"
+: > "$MOCK_LOG"; mkdir -p "$T/sd"; SPI_SD_DIR=$T/sd run start --vordergrund; grep -q '^rclone copy ' "$MOCK_LOG" && ! grep -q 'FD200-OFFEN' "$MOCK_LOG" && ! grep -q '^systemd-run' "$MOCK_LOG"; t $(( $? == 0 )) "N2: start --vordergrund ebenso"
+exec 200>&-
+# N3: gehärtete Unit
+: > "$MOCK_LOG"; SPI_SD_DIR=$T/sd run start
+L=$(grep '^systemd-run' "$MOCK_LOG")
+for p in NoNewPrivileges=yes PrivateTmp=yes PrivateDevices=yes ProtectSystem=strict ProtectHome=read-only UMask=0077 "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX" "ReadWritePaths=$SPI_DIR $T/var $SPI_LOG $SPI_LOCK"; do
+    grep -qF -- "-p $p " <<<"$L" || { echo "  fehlt: $p"; false; } || break
+done; t $(( $? == 0 )) "N3: Unit gehärtet (NoNewPrivileges, PrivateTmp, ProtectSystem=strict + ReadWritePaths, ProtectHome, PrivateDevices, UMask, RestrictAddressFamilies)"
+[ -f "$SPI_LOG" ] && [ -f "$SPI_LOCK" ]; t $(( $? == 0 )) "N3: Protokoll und Sperrdatei vorher angelegt (ReadWritePaths braucht sie)"
+# N4: Steuerzeichen (auch C1) aus Laufwerksnamen
+d=$(printf '{"Option":{"Name":"config_driveid","Examples":[{"Value":"abc","Help":"Evil\\u001b[31m\\u009b2JName\\u0085x"}]}}' | spi_drives_parse)
+[ "$(printf '%s' "$d" | LC_ALL=C grep -c $'\x1b\|\xc2\x9b\|\xc2\x85')" = 0 ] && grep -q 'Evil' <<<"$d"; t $(( $? == 0 )) "N4: C0/C1-Steuerzeichen aus Anbieter-Namen entfernt"
+# N6: langes Token (> 4095 Byte) und Token über mehrere Zeilen
+LONG=$(printf '{"access_token":"%s","refresh_token":"R%s"}' "$(head -c 6000 /dev/zero | tr '\0' a)" "$(head -c 100 /dev/zero | tr '\0' b)")
+r=$(printf '%s\n' "$LONG" | spi_token_read 1); is "${#r}" "${#LONG}" "N6: Token mit 6 KB in einer Zeile"
+r=$(printf '%s\n' 'Paste the following into your remote machine --->' "$TOK" '<---End paste' | spi_token_read 1); is "$r" "$(printf '%s' "$TOK" | spi_token_check 1)" "N6: Token mit den Pfeil-Zeilen eingefügt"
+r=$(printf '%s\n' '{"access_token":"EwBAccess' 'TokenGEHEIM123456","refresh_token":"x1"}' | spi_token_read 1); grep -q 'EwBAccessTokenGEHEIM123456' <<<"$r"; t $(( $? == 0 )) "N6: Token über zwei Zeilen umgebrochen"
+printf '%s\n' '{"x":1}' "$TOK" | spi_token_read 1 >/dev/null; t $(( $? != 0 )) "N6: abgeschlossenes ungültiges JSON → Abbruch (kein Warten)"
+# N6: Warnung bei Not-Aus/Wartung während eines Laufs (kein stilles Anhalten)
+spi_job läuft "kopiere" kopieren 10
+printf '{"time":%s,"panik":true,"wartung":true}' "$(date +%s)" > "$SPI_SAFETY"
+: > "$OUT"; : > "$MOCK_LOG"; run status; has "$OUT" "Not-Aus und Wartung der Webseite ist an – der Import läuft weiter" "N6: status warnt bei Not-Aus/Wartung"
+! grep -q 'systemctl stop' "$MOCK_LOG"; t $(( $? == 0 )) "… hält nicht still an"
+python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["safety_warn"]=="Not-Aus und Wartung"' "$SPI_STATUS"; t $(( $? == 0 )) "… status.json: safety_warn"
+rm -f "$SPI_SAFETY"
+# N5: entfernen räumt Reste mit weg, Protokoll auf Wunsch
+printf 'token = GEHEIM\n' > "$SPI_RCONF.old"; printf 'token = GEHEIM\n' > "$SPI_DIR/.rclone.conf.tmp123"
+: > "$OUT"; run entfernen --ja --protokoll-loeschen; t $(( $? == 0 )) "N5: entfernen --ja --protokoll-loeschen"
+[ -z "$(find "$SPI_DIR" -name '*rclone.conf*')" ] && [ ! -e "$SPI_LOG" ]; t $(( $? == 0 )) "N5: rclone.conf-Reste und Protokoll gelöscht"
+grep -q 'shred' "$HERE/../../server/ROOTSERVER.md"; t $(( $? == 0 )) "N5: Grenzen von shred dokumentiert"
+
 # ---- Agent
 root_agent_body > "$T/agent_body.py"
 { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
-printf '{"configured":true,"time":5,"anbieter":"onedrive","us":true,"host":"u1-sub3.your-storagebox.de","user":"u1-sub3","port":23,"ziel":"onedrive","auth":"passwort","bwlimit":"20M","since":3,"ready":true,"running":true,"complete":false,"token":"GEHEIM","job":{"time":4,"state":"läuft","msg":"kopiere","phase":"kopieren","pct":42,"done":"1.5 GiB","total":"3 GiB","speed":"20 MiB/s","eta":"1h2m3s","errors":2},"check":{"time":1,"ok":0,"missing":3,"src_count":"x"}}' > "$T/si.json"
+printf '{"configured":true,"time":5,"anbieter":"onedrive","us":true,"host":"u1-sub3.your-storagebox.de","user":"u1-sub3","port":23,"ziel":"onedrive","auth":"passwort","bwlimit":"20M","since":3,"ready":true,"running":true,"complete":false,"safety_warn":"Wartung","token":"GEHEIM","job":{"time":4,"state":"läuft","msg":"kopiere","phase":"kopieren","pct":42,"done":"1.5 GiB","total":"3 GiB","speed":"20 MiB/s","eta":"1h2m3s","errors":2},"check":{"time":1,"ok":0,"missing":3,"src_count":"x"}}' > "$T/si.json"
 printf '{"configured":true,"anbieter":"evil","job":{"state":"<b>","phase":"x","pct":500}}' > "$T/si2.json"
 cat > "$T/agent_si.py" <<'PYT'
 import sys, json, importlib.util
@@ -283,7 +353,7 @@ a.SPI_JSON = T + '/fehlt'; print('NONE', a.speicher_import_info())
 PYT
 python3 "$T/agent_si.py" "$T" > "$T/agent_si.log" 2>&1
 I=$(sed -n 's/^INFO //p' "$T/agent_si.log")
-python3 -c 'import json,sys; j=json.loads(sys.argv[1]); assert j["anbieter"]=="onedrive" and j["us"] and j["job"]["pct"]==42 and j["job"]["errors"]==2 and j["check"]["missing"]==3 and j["check"]["src_count"] is None and "token" not in j' "$I" 2>/dev/null; t $(( $? == 0 )) "Agent: speicher_import_info nur bekannte Felder $(head -c 300 "$T/agent_si.log")"
+python3 -c 'import json,sys; j=json.loads(sys.argv[1]); assert j["anbieter"]=="onedrive" and j["us"] and j["job"]["pct"]==42 and j["job"]["errors"]==2 and j["check"]["missing"]==3 and j["check"]["src_count"] is None and "token" not in j and j["safety_warn"]=="Wartung"' "$I" 2>/dev/null; t $(( $? == 0 )) "Agent: speicher_import_info nur bekannte Felder $(head -c 300 "$T/agent_si.log")"
 I2=$(sed -n 's/^INFO2 //p' "$T/agent_si.log")
 python3 -c 'import json,sys; j=json.loads(sys.argv[1]); assert j["anbieter"]=="" and j["job"]["state"]=="" and j["job"]["phase"]=="" and j["job"]["pct"] is None' "$I2" 2>/dev/null; t $(( $? == 0 )) "Agent: ungültige Werte verworfen"
 grep -q '^NONE None$' "$T/agent_si.log"; t $(( $? == 0 )) "Agent: ohne Datei kein Eintrag"
