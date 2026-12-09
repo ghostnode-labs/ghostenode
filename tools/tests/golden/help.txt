@@ -28,6 +28,9 @@ Täglich
                     🗄 Zusatzspeicher: Storage Box (eigener Sub-Account, nie der Backup-Zugang) per rclone mount; Bereiche
                     (F-Droid-Downloads, Mastodon-Medien, Spielserver-Backups) auslagern – kopieren, prüfen, umschalten; nie Datenbanken,
                     Mail oder Backups; Inhalte nicht im täglichen Backup (auch in der Zentrale → 💾 Backup & Speicher)
+  speicher import [status|einrichten onedrive|google|dropbox|pcloud|box|icloud|start|pruefen|stoppen|entfernen]
+                    📥 einmaliger Umzug aus einer (US-)Cloud auf die Storage Box: eigener Sub-Account, rclone copy (nie löschen),
+                    Hintergrund, Prüfung „vollständig“; Zugang nicht im täglichen Backup (server/ROOTSERVER.md → Umzug aus OneDrive)
 
 Einstellungen
   secrets           Schlüssel (Discord, HypeRate, SMTP …) ändern und übernehmen

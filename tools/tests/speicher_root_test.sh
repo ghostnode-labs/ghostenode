@@ -162,7 +162,7 @@ dbg() { tail -n "${1:-5}" "$OUT"; }
 
 # ---- Hilfe, Tab-Vervollständigung, Befehl, Parser, Wächter, Prüfung
 grep -q '  speicher \[status|einrichten' "$RSRC"; t $(( $? == 0 )) "Hilfe: „ghostnode speicher“"
-root_grep -q 'compgen -W "status einrichten test an aus bereich wiederherstellen entfernen hilfe"'; t $(( $? == 0 )) "Tab-Vervollständigung: Unterbefehle"
+root_grep -q 'compgen -W "status einrichten test an aus bereich import wiederherstellen entfernen hilfe"'; t $(( $? == 0 )) "Tab-Vervollständigung: Unterbefehle"
 grep -q "compgen -W \"alle $(sp_names | tr '\n' ' ' | sed 's/ $//')\"" "$RSRC"; t $(( $? == 0 )) "Tab-Vervollständigung: alle Bereiche der Tabelle + alle"
 root_grep -q 'secrets bungie speicher socialapi'; t $(( $? == 0 )) "Tab-Vervollständigung: Befehl speicher"
 grep -q 'speicher|zusatzspeicher) \[ -f "$CONF" \] || die .*cmd_speicher ;;' "$RSRC"; t $(( $? == 0 )) "Befehl: ghostnode speicher"

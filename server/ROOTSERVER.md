@@ -440,6 +440,50 @@ Jeder Fehler ab Schritt 4 rollt zurück: lokal bleibt alles unverändert, die Ko
 
 **Zentrale:** 💾 Backup & Speicher → „🗄 Zusatzspeicher“ – Zustand, Platz, Bereiche; Auslagern/Zurückholen (auch „Alle Bereiche auslagern“, Bestätigung mit ALLE) nur für Superuser mit Passwort + 2FA, läuft im Hintergrund.
 
+## Umzug aus OneDrive (und anderen Clouds) auf die Storage Box (`ghostnode speicher import`)
+
+Einmaliger Umzug **weg** von einer Cloud auf die eigene Hetzner Storage Box (EU). OneDrive, Google Drive, Dropbox, Box und
+iCloud Drive sind US-Anbieter – ihre Daten unterliegen dem US CLOUD Act und FISA (Section 702), auch auf Servern in der EU.
+pCloud ist ein Schweizer Anbieter (je nach Region Daten in Luxemburg oder Dallas). Kopiert wird mit `rclone copy` – **nie**
+`sync`, nie gelöscht, die Quelle wird nie verändert. Nur-Lese-Zugriff, wo rclone ihn anbietet: OneDrive (`Files.Read …`),
+Google Drive (`drive.readonly`); Dropbox, pCloud, Box und iCloud fragen vollen Zugriff an, der Import liest trotzdem nur.
+
+**Ziel:** ein **eigener Sub-Account nur für den Import** (Hetzner Console → Storage Box → Sub-accounts → anlegen, z. B.
+`u123456-sub3`, „SSH-Unterstützung“ + „Externe Erreichbarkeit“ an). Abgelehnt werden: der Zugang eines Backup-Ziels
+(`ghostnode cloud`), der Zusatzspeicher-Zugang (`ghostnode speicher`) und das Hauptkonto `uNNNNN` (sieht alle Ordner).
+
+Schritt für Schritt (OneDrive):
+
+1. Auf dem Server: `ghostnode speicher import einrichten onedrive` – fragt Host, Sub-Account, Passwort (verdeckt; oder
+   `--schluessel` für einen eigenen SSH-Schlüssel) und zeigt die Zeilen für deinen PC.
+2. Auf deinem Windows-PC in PowerShell: `winget install Rclone.Rclone`, neues PowerShell-Fenster, dann den angezeigten Befehl
+   `rclone authorize "onedrive" "…"` (der Zusatz fordert nur Lesezugriff an). Im Browser anmelden, die eine Zeile
+   `{"access_token":…}` kopieren und im Server-Terminal einfügen (wird nicht angezeigt, nie protokolliert).
+3. Laufwerk wählen (Privat/Business – der Server fragt die Liste über rclone ab). Klappt das nicht, zeigt er den Weg über
+   `rclone config --config /etc/ghostnode/import/rclone.conf` (Remote `quelle` bearbeiten).
+4. `ghostnode speicher import start` – läuft im Hintergrund (`ghostnode-speicher-import`, übersteht SSH-Abbrüche), niedrige
+   Priorität, Bandbreite mit `--bwlimit=20M` beim Einrichten. Stand: `ghostnode speicher import status` oder Zentrale →
+   💾 Backup & Speicher → „📥 Umzug aus einer Cloud“. Anhalten: `… stoppen`; erneut `start` setzt fort (kopiert nur Fehlendes).
+5. `ghostnode speicher import pruefen` – `rclone check --one-way` plus Anzahl/Größe beider Seiten; „vollständig“ nur bei
+   0 Unterschieden (Liste der fehlenden Dateien im Protokoll `/var/log/ghostnode-speicher-import.log`, nur root).
+6. `ghostnode speicher import entfernen` – löscht Token und Box-Zugang (Dateien auf der Box bleiben). Danach beim Anbieter
+   die App-Freigabe für rclone widerrufen.
+
+Andere Anbieter genauso: `einrichten google` (`rclone authorize "drive" "…"`, Docs/Tabellen/Präsentationen als
+docx/xlsx/pptx, Verknüpfungen übersprungen), `dropbox`, `pcloud` (Region `--region=eu|us`), `box`. **iCloud Drive** braucht
+Apple-ID, Passwort und 2FA – das geht nur geführt in `rclone config` mit der eigenen Datei (Remote `quelle`, Typ
+`iclouddrive`; vorher „Erweiterter Datenschutz“ aus, „Zugriff auf iCloud-Daten im Web“ an; Anmeldung hält etwa 30 Tage).
+
+**Kommt nicht mit:** OneDrive Persönlicher Tresor (vorher in einen normalen Ordner verschieben), „Für mich freigegeben“
+(Shared with me), OneNote-Notizbücher (vorher exportieren), Versionsverlauf und Papierkorb; bei Google „Für mich
+freigegeben“, geteilte Ablagen, Formulare/Sites; pCloud Crypto-Ordner; iCloud-Fotos (eigener Export).
+
+**Backup:** `/etc/ghostnode/import` (rclone.conf mit Token und verschleiertem Passwort, 0700/0600) ist bewusst **nicht** im
+täglichen Backup (`ghostnode-backup` schließt den Ordner aus) – Token eines US-Dienstes gehören nicht ins Archiv. Die
+importierten Dateien liegen nur auf der Storage Box und sind ebenfalls nicht im täglichen Backup (Hetzner-Snapshots der
+Box nutzen, wenn eine zweite Kopie gewünscht ist). Ein Zusatzspeicher-Umzug und der Import laufen nie gleichzeitig; im
+Wartungsmodus der Webseite startet kein Import.
+
 ## Mastodon (optional)
 
 Eigener Mastodon-Server auf **`social.<domain>`** (eigene Subdomain, weil die Hauptdomain schon das ActivityPub/WebFinger der Webseite beantwortet – `ap.php`, `/.well-known/webfinger`). Ohne den Befehl ändert sich auf dem Server nichts.

@@ -231,6 +231,13 @@ C('speicher-bereich', 'speicher', 'Bereich umschalten', 'Bereich auslagern bzw. 
 C('speicher-einrichten', 'speicher', 'Zusatzspeicher einrichten', 'Storage Box (eigener Sub-Account) einrichten', ['speicher', 'einrichten', '--host={host}', '--user={user}', '--port={port}'],
   [P('host', 'domain', True, 'Host der Storage Box'), P('user', 'name', True, 'Sub-Account'), INT('port', 1, 65535, False, 'Port (23)')], terminal=True, superuser=True)
 C('speicher-entfernen', 'speicher', 'Zusatzspeicher entfernen', 'Einrichtung entfernen (Bestätigung im Terminal)', 'speicher entfernen', gefahr=True, terminal=True)
+C('speicher-import-status', 'speicher', 'Cloud-Import', 'Umzug aus OneDrive/Google Drive/Dropbox …: Stand, Fortschritt, Prüfung', 'speicher import status', nur_lesen=True)
+C('speicher-import-einrichten', 'speicher', 'Cloud-Import einrichten', 'Eigener Sub-Account + Token aus „rclone authorize“ (verdeckt im Terminal)', 'speicher import einrichten {anbieter}',
+  [ENUM('anbieter', ['onedrive', 'google', 'dropbox', 'pcloud', 'box', 'icloud'])], terminal=True, superuser=True)
+C('speicher-import-start', 'speicher', 'Cloud-Import starten', 'Kopieren im Hintergrund (nie löschen; erneut = fortsetzen)', 'speicher import start', lang=True)
+C('speicher-import-pruefen', 'speicher', 'Cloud-Import prüfen', 'Quelle gegen die Box vergleichen (vollständig nur bei 0 Unterschieden)', 'speicher import pruefen', lang=True)
+C('speicher-import-stoppen', 'speicher', 'Cloud-Import anhalten', 'Laufenden Import anhalten', 'speicher import stoppen')
+C('speicher-import-entfernen', 'speicher', 'Cloud-Import-Zugang löschen', 'Token und Box-Zugang löschen (Bestätigung im Terminal)', 'speicher import entfernen', gefahr=True, terminal=True)
 # --- DNS
 REC = r'^(@|\*|(\*\.)?[A-Za-z0-9_]([A-Za-z0-9_-]{0,62})(\.[A-Za-z0-9_]([A-Za-z0-9_-]{0,62}))*)$'
 WERT = r'^[^-\x00-\x1f\x7f$`\\][^\x00-\x1f\x7f$`\\]{0,999}$'   # ; und " erlaubt (TXT/DKIM) – die App setzt jedes Wort in einfache Anführungszeichen
