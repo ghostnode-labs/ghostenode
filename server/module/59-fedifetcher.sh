@@ -350,6 +350,7 @@ ff_install() {   # Programm + Units bereitstellen (idempotent); setzt keine Toke
     svc_user "$FF_USER"
     local rc=0; ff_build || rc=$?
     case $rc in 0) ok "FediFetcher $FF_VERSION gebaut (Commit + Abhängigkeiten geprüft)" ;; 1) ;; *) return 1 ;; esac
+    gn_path_traverse "$(ff_dir)"   # gn-fetcher muss den Weg zum Programm betreten können (sonst „Permission denied“ beim Start, 2026-12-08)
     install -d -m 0700 -o root -g root "$FF_CONF_DIR"
     install -d -m 0711 -o root -g root "$FF_STATE_BASE"
     ff_darf_text | ff_put "$FF_DARF" 0755 || true

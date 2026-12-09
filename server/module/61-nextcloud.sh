@@ -673,7 +673,7 @@ nc_oidc_app() {   # user_oidc: Archiv fest per SHA-256, geprüft in einem root-e
             rm -rf "$tmp"; warn "user_oidc: unerwarteter Inhalt im Archiv – nicht eingespielt."; return 1
         fi
         mkdir "$tmp/x"; tar -xzf "$tmp/a.tgz" -C "$tmp/x" --no-same-owner --no-same-permissions || { rm -rf "$tmp"; warn "user_oidc: Archiv nicht lesbar."; return 1; }
-        d=$(sed -n 's#.*<version>\([0-9.]*\)</version>.*#\1#p' "$tmp/x/user_oidc/appinfo/info.xml" 2>/dev/null | head -1)
+        d=$(sed -n 's#.*<version>\([0-9.]*\)</version>.*#\1#p' "$tmp/x/user_oidc/appinfo/info.xml" 2>/dev/null | head -1) || d=""
         [ "$d" = "$NC_OIDC_APP_VERSION" ] || { rm -rf "$tmp"; warn "user_oidc: Version im Archiv (${d:-?}) ≠ $NC_OIDC_APP_VERSION – nicht eingespielt."; return 1; }
         # geprüften Ordner als Datenstrom in den Container; dort entpackt und tauscht www-data selbst (root fasst custom_apps nie an)
         if ! tar -czf - -C "$tmp/x" user_oidc | nc_run_log nc_dc exec -T -u www-data app sh -c 'set -e; umask 022; c=/var/www/html/custom_apps; mkdir -p "$c"; cd "$c"
@@ -1014,7 +1014,7 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
     nc_preflight
     if [ -z "${NC_INSTALLED:-}" ]; then   # behaltene Daten (nach „remove“) einer anderen Version: nie still vom Einstieg des Abbilds upgraden lassen
         local kept; [ -L "$NC_DATA/html/version.php" ] && die "$NC_DATA/html/version.php ist ein Link – bitte prüfen (Code-Ordner gehört www-data)."
-        kept=$(sed -n "s/^[$]OC_VersionString = '\([0-9.]*\)';.*/\1/p" "$NC_DATA/html/version.php" 2>/dev/null | head -1)
+        kept=$(sed -n "s/^[$]OC_VersionString = '\([0-9.]*\)';.*/\1/p" "$NC_DATA/html/version.php" 2>/dev/null | head -1) || kept=""
         if [ -n "$kept" ] && [ "$kept" != "$NC_VERSION" ]; then
             die "Hier liegen noch Daten von Nextcloud $kept ($NC_DATA), fest eingetragen ist $NC_VERSION – ohne Sicherungspunkt wird nichts umgestellt. Erst mit Version $kept wieder einrichten (dann ghostnode nextcloud update) oder die Daten bewusst entfernen."
         fi

@@ -36,6 +36,14 @@ gpg_keys_import() {   # GPG-Schlüssel in den eigenen Schlüsselbund (idempotent
     install -d -m 0700 "$UPDATE_GNUPG"
     gpg --batch --quiet --homedir "$UPDATE_GNUPG" --import "$UPDATE_GPG_KEYS" >/dev/null 2>&1 || warn "GPG-Schlüssel aus $UPDATE_GPG_KEYS ließen sich nicht einlesen."
 }
+gn_path_traverse() {   # gn_path_traverse PFAD – jeder vorhandene Ordner auf dem Weg ist für Dienst-Benutzer durchgängig (nur o+x, keine Schreibrechte, Besitz bleibt)
+    local d p=''
+    for d in $(printf '%s' "${1:-}" | tr '/' ' '); do
+        p="$p/$d"; [ -d "$p" ] && [ ! -L "$p" ] || continue
+        chmod o+x,go-w "$p" 2>/dev/null || true
+    done
+    return 0
+}
 git_signed_target() {   # git_signed_target DIR REF → neuester Commit zwischen HEAD und REF (erste Eltern) mit gültiger Signatur (Commit oder Tag)
     local dir=$1 ref=$2 c t range
     range="HEAD..$ref"; git_v "$dir" rev-parse -q --verify HEAD >/dev/null 2>&1 || range=$ref   # 9.6: frisches Repo ohne Stand (erste Installation)

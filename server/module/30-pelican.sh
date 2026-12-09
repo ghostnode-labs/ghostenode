@@ -184,6 +184,13 @@ pel_composer() {
     install -m 0755 "$tmp" "$PEL_BIN/composer"; rm -f "$tmp"
     ok "Composer $PEL_COMPOSER_VERSION (Prüfsumme geprüft)"
 }
+pel_bin_access() {   # Panel-Benutzer muss PHP-Verweis und Composer lesen können („Could not open input file …/composer“, 2026-12-09)
+    chmod 0755 "$PEL_BIN" 2>/dev/null || true; chmod 0755 "$PEL_BIN/composer" 2>/dev/null || true
+    gn_path_traverse "$PEL_BIN"
+    id "$PEL_USER" >/dev/null 2>&1 || return 0
+    runuser -u "$PEL_USER" -- test -r "$PEL_BIN/composer" 2>/dev/null \
+        || die "Der Panel-Benutzer „$PEL_USER“ kann $PEL_BIN/composer nicht lesen (Rechte auf dem Weg dorthin: namei -l $PEL_BIN/composer) – nichts am Panel verändert."
+}
 
 pel_user() {
     id "$PEL_USER" >/dev/null 2>&1 || useradd --system --home-dir "$PEL_HOME" --shell /usr/sbin/nologin "$PEL_USER"
@@ -763,6 +770,7 @@ pel_install() {   # einrichten oder (wenn schon da) auf die festen Versionen bri
     pel_db_choose
     pel_php_setup
     pel_composer
+    pel_bin_access
     pel_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode pelican install“ setzt fort)
     if [ "${PEL_PANEL_INSTALLED:-}" != "$PEL_PANEL_VERSION" ] || [ ! -f "$PEL_DIR/artisan" ]; then
         if [ "$fresh" = 0 ] && [ -f "$PEL_DIR/artisan" ]; then
