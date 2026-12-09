@@ -35,6 +35,7 @@ motd_noise_files() {   # abzuschaltende Skripte (ausführbar, nicht unseres), ei
             [[ $n == $p ]] && { printf '%s\n' "$f"; break; }
         done
     done
+    return 0   # nie mit Fehlercode enden (läuft in <( ), sonst meldet die Fehlerfalle „Abbruch“)
 }
 motd_state_has() { [ -f "$MOTD_STATE" ] && grep -qxF "mode	$2	$1" "$MOTD_STATE" 2>/dev/null; }
 motd_aus_flag() { [ -f "$MOTD_CONF" ] && grep -q "^MOTD_AUS='1'$" "$MOTD_CONF" 2>/dev/null; }

@@ -16,7 +16,7 @@ fg_dir_ok() {   # Ordner nur root (0700), sonst Grund auf stdout
     st=$(stat -c '%u %a' "$FG_DIR")
     [ "$st" = "0 700" ] || { echo "$FG_DIR hat falsche Rechte ($st, erwartet: root 700)"; return 1; }
 }
-fg_keys() { [ -d "$FG_DIR" ] && find "$FG_DIR" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{64}\.pem' -printf '%f\n' 2>/dev/null | sed 's/\.pem$//' | sort; }
+fg_keys() { [ -d "$FG_DIR" ] || return 0; find "$FG_DIR" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{64}\.pem' -printf '%f\n' 2>/dev/null | sed 's/\.pem$//' | sort; }
 fg_list() {
     local n=0 fp
     while read -r fp; do
@@ -99,7 +99,7 @@ upk_dir_ok() {   # Ordner nur root (0700), sonst Grund auf stdout
     st=$(stat -c '%u %a' "$UPK_DIR")
     [ "$st" = "0 700" ] || { echo "$UPK_DIR hat falsche Rechte ($st, erwartet: root 700)"; return 1; }
 }
-upk_keys() { [ -d "$UPK_DIR" ] && find "$UPK_DIR" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{64}\.pem' -printf '%f\n' 2>/dev/null | sed 's/\.pem$//' | sort; }
+upk_keys() { [ -d "$UPK_DIR" ] || return 0; find "$UPK_DIR" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{64}\.pem' -printf '%f\n' 2>/dev/null | sed 's/\.pem$//' | sort; }   # ohne Ordner: leer, aber Erfolg (sonst bricht set -e/pipefail ab)
 upk_list() {
     local n=0 fp
     while read -r fp; do
