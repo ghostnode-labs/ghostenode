@@ -23,6 +23,7 @@ require_once __DIR__ . '/inc/admin/c93_tab.php';     // 9.3: Wettbewerbe, Showca
 require_once __DIR__ . '/inc/admin/w94b_tab.php';    // 9.4: Statistik (stats.view) + Hilfe-Wiki (help.edit)
 require_once __DIR__ . '/inc/admin/w94_tab.php';     // 9.4: Rückmeldungen (feedback.manage) + Archiv (archive.manage)
 require_once __DIR__ . '/inc/admin/avatar_tab.php';  // 9.6: Profilbilder moderieren (avatars.moderate)
+require_once __DIR__ . '/inc/admin/upload_tab.php';  // 📤 GhostNode Upload: Zahlen, Einstellungen (system.manage), Meldungen (upload.moderate)
 require_once __DIR__ . '/inc/admin/dsp_tab.php';     // 9.6: Wegwerf-Mails (users.manage)
 require_once __DIR__ . '/inc/admin/st_tab.php';      // 9.6: Status-Hinweise (status.manage, erbt von system.manage)
 require_once __DIR__ . '/inc/admin/am_tab.php';      // 9.4: Auto-Moderation (automod.review / automod.manage) + Community-Räume (spaces.manage)
@@ -223,7 +224,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'sv_fw_open' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
     ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
-      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
+      + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     // Während „Ansicht als Rolle“ zählt für diese Aktionen die echte Rolle nicht – nur die Vorschau beenden geht immer.
     guard_post($perm_for[$act] ?? null);
@@ -271,6 +272,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(DSP_ADMIN_ACTIONS[$act])) { $msg = admin_dsp_post($act, $_POST); $act = '__done'; }   // 9.6: Wegwerf-Mails
         if (isset(ST_ADMIN_ACTIONS[$act])) { $msg = admin_st_post($act, $_POST); $act = '__done'; }   // 9.6: Status-Hinweise
         if (isset(AV_ADMIN_ACTIONS[$act])) { $msg = admin_av_post($act, $_POST); $act = '__done'; }   // 9.6: Profilbilder
+        if (isset(UPL_ADMIN_ACTIONS[$act])) { $msg = admin_upl_post($act, $_POST); $act = '__done'; }   // 📤 GhostNode Upload
         if (isset(BANS_ADMIN_ACTIONS[$act])) { $msg = admin_bans_post($act, $_POST); $act = '__done'; }   // 9.6: Banne & Sperren
         if (isset(LOGS_ADMIN_ACTIONS[$act])) { $msg = admin_logs_post($act, $_POST); $act = '__done'; }   // 9.6: Logs → Discord
         if (isset(ADMDEV_ADMIN_ACTIONS[$act])) { $msg = admin_admindev_post($act, $_POST); $act = '__done'; }   // 📱 Admin-Geräte
@@ -1001,7 +1003,7 @@ if ($mode === 'panel') {
         'audit'    => ['📜', 'Protokoll', 'audit.view'],
         'database' => ['🗄️', 'Datenbank', 'database.manage'],
         'system'   => ['🛰️', 'System', 'system.manage'],
-    ] + SV_ADMIN_TABS + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
+    ] + SV_ADMIN_TABS + BK_ADMIN_TABS + DNS_ADMIN_TABS + PMA_ADMIN_TABS + NX_ADMIN_TABS + LIC_ADMIN_TABS + PS_ADMIN_TABS + VIP_ADMIN_TABS + VO_ADMIN_TABS + MKT_ADMIN_TABS + CR_ADMIN_TABS + C93_ADMIN_TABS + CM_ADMIN_TABS + W94_ADMIN_TABS + W94B_ADMIN_TABS + AM_ADMIN_TABS + AV_ADMIN_TABS + UPL_ADMIN_TABS + DSP_ADMIN_TABS + ST_ADMIN_TABS + EXT_ADMIN_TABS + BANS_ADMIN_TABS + LOGS_ADMIN_TABS + ADMDEV_ADMIN_TABS + (mcp_tab_visible() ? MCP_ADMIN_TABS : []) + [
         'account'  => ['👤', 'Mein Konto', null],
     ];
     $TABS = array_filter($TABS, function ($t) { return $t[2] === null || count(array_filter((array)$t[2], 'can')) > 0; });
@@ -2131,6 +2133,8 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <?php admin_st_view(); ?>
 <?php elseif (isset(AV_ADMIN_TABS[$tab])): ?>
         <?php admin_av_view(); ?>
+<?php elseif (isset(UPL_ADMIN_TABS[$tab])): ?>
+        <?php admin_upl_view(); ?>
 <?php elseif (isset(BANS_ADMIN_TABS[$tab])): ?>
         <?php admin_bans_view(); ?>
 <?php elseif (isset(ADMDEV_ADMIN_TABS[$tab])): ?>

@@ -27,6 +27,7 @@ $WEB = [
     ['Web-Nexus: VRChat-Verbindung', 'VRChat-Sitzungs-Cookie (das VRChat-Passwort wird nie gespeichert), Freundesliste, Verlauf, Statistik, eigene Notizen', 'VRChat-API (inoffiziell) über den Server; Ablage in der Datenbank der Webseite', 'freiwillig', 'Sitzungs-Cookie verschlüsselt (AES-256-GCM); Verlauf 180 Tage, Statistik 90 Tage; Trennen löscht die Verbindung'],
     ['„Mit GhostNode anmelden“ (OAuth)', 'Freigaben für Apps (App, Bereiche, Zeitpunkte), Zugangs-Token', 'Datenbank der Webseite', 'freiwillig', 'bis zum Widerruf (Mein Profil → Datenschutz → Verbundene Apps)'],
     ['Eingebettete Inhalte & Bilder-Dienste', 'IP-Adresse und Browser-Daten beim Laden', 'jeweiliger Anbieter (z. B. Video- oder Bilder-Dienste), wenn eine Seite Inhalte einbettet; in der 18+-Galerie optional über den eigenen Server geladen', 'nur beim Öffnen solcher Seiten', 'beim Anbieter'],
+    ['📤 GhostNode Upload (Bilder teilen)', 'Hochgeladene Datei (Bilder neu gespeichert, ohne EXIF/GPS-Metadaten), ursprünglicher Dateiname, Größe, Zeitpunkt, Ablaufdatum, Konto-ID, Upload-IP nur als Prüfsumme (HMAC mit Server-Schlüssel, nicht umkehrbar)', 'eigener Server: Datenbank der Webseite und Upload-Ordner; ausgeliefert über up.<Domain> (ohne Zugriffsprotokoll)', 'nur wenn du etwas hochlädst', 'bis zum Ablauf bzw. Löschen (Meine Uploads, Lösch-Link, Kontolöschung); IP-Prüfsumme 30 Tage; Meldungen bis zu 1 Jahr nach der Erledigung'],
     ['VIP-Listen (Ko-fi-Webhook)', 'nur der Anzeigename sowie Art/Stufe/Datum der Unterstützung', 'Ko-fi → Datenbank der Webseite', 'nur bei Unterstützung über Ko-fi', 'keine E-Mail, kein Betrag, keine Nachricht, keine Transaktions-ID gespeichert'],
     ['Twitch-Panel (Erweiterung)', 'Twitch-Token der Erweiterung, Stimmen in Umfragen; vom Streamer gesendeter Stand (Welt, Puls, Song, Umfrage)', 'Twitch ↔ twitchext.php', 'freiwillig (Streamer verbindet die App)', 'Verbindungscode nur als SHA-256 gespeichert; Inhalte sind für Zuschauer öffentlich'],
     ['VRChat-Poster', 'Aufrufzähler je Bild und Tag', 'Datenbank der Webseite', 'technisch notwendig', 'ohne IP-Adresse, ohne Benutzer'],
@@ -171,6 +172,17 @@ $table = function (array $rows): string {
             <h2>Server-Protokolle &amp; Sicherungen</h2>
             <p>Der Webserver schreibt Zugriffs- und Fehlerprotokolle (IP-Adresse, Zeit, Adresse, Browser-Kennung). Sie dienen dem Betrieb und der Abwehr von Angriffen.</p>
             <p>Einmal täglich wird eine Sicherung des Servers erstellt (Datenbank, Daten und Uploads der Webseite, Daten des Discord-Bots, Einstellungen). Sie bleibt <b>14 Tage</b> auf dem Server und wird danach automatisch gelöscht. Gelöschte Daten können bis dahin noch in einer Sicherung enthalten sein.</p>
+        </section>
+
+        <section class="ds-card sz-xl" id="upload" data-no-i18n>
+            <h2>GhostNode Upload (up.&lt;Domain&gt;)</h2>
+            <ul>
+                <li>Hochladen geht nur mit Konto. Bilder werden auf dem Server neu gespeichert – EXIF, GPS-Ort und andere Metadaten werden dabei entfernt. PDF-Dateien (falls erlaubt) bleiben unverändert.</li>
+                <li>Dateien sind nur mit dem Link sichtbar (keine öffentliche Galerie) und werden von der eigenen Subdomain ausgeliefert, die keine Cookies der Webseite bekommt. Der Upload-Server schreibt <b>kein Zugriffsprotokoll</b>.</li>
+                <li>Zur Missbrauchsabwehr (Art. 6 Abs. 1 lit. f DSGVO, Pflichten nach dem Digital Services Act) speichern wir zu jedem Upload die Konto-ID und die IP-Adresse <b>nur als Prüfsumme</b> (HMAC mit geheimem Server-Schlüssel) für <b>30 Tage</b>.</li>
+                <li><b>Melden</b> geht ohne Konto: gespeichert werden Grund, deine Angaben und die IP als Prüfsumme (30 Tage nach der Erledigung geleert, Meldung nach einem Jahr gelöscht).</li>
+                <li>Löschen: jederzeit unter „Meine Uploads“, mit dem Lösch-Link oder automatisch mit dem Ablaufdatum bzw. der Kontolöschung. Danach antwortet die Adresse 90 Tage mit „410 – gelöscht“.</li>
+            </ul>
         </section>
 
         <section class="ds-card sz-xl" id="webseite">

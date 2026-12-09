@@ -599,6 +599,7 @@ gn_modul_ok 58-tempo.sh && . "$GN_MOD_DIR/58-tempo.sh"   # gn-tempo
 gn_modul_ok 59-fedifetcher.sh && . "$GN_MOD_DIR/59-fedifetcher.sh"   # gn-fedifetcher
 gn_modul_ok 60-motd.sh && . "$GN_MOD_DIR/60-motd.sh"   # gn-motd
 gn_modul_ok 61-nextcloud.sh && . "$GN_MOD_DIR/61-nextcloud.sh"   # gn-nextcloud
+gn_modul_ok 62-upload.sh && . "$GN_MOD_DIR/62-upload.sh"   # gn-upload
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -628,6 +629,7 @@ case "$CMD" in
         want web  && setup_olddb
         want web  && setup_pma   # phpMyAdmin nur mit MariaDB/MySQL (sonst Hinweis)
         want web  && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – erneut: $0 update"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
+        want web  && { upl_web_setup || warn "GhostNode Upload nicht eingerichtet – erneut: $0 update"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)
         want web  && [ "$RUN_MODE" = systemd ] && setup_live
         want hr   && setup_hr
         want bot  && setup_bot
@@ -664,6 +666,7 @@ case "$CMD" in
         want web && voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
         want web && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – Details: $0 freigabe"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
+        want web && { upl_web_setup || warn "GhostNode Upload nicht eingerichtet – Details: $0 check"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)
         want web && ig_configured && { ig_update || warn "Instagram-Modul: nicht aktualisiert – Details: $0 instagram status"; }   # 9.6: nur wenn eingerichtet (Deploy-Key + Quelle)
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle: nicht (vollständig) aktualisiert – Details: $0 fdroid status"; }   # 9.6: nur wenn eingerichtet (ghostnode fdroid init)
         sa_installed && { sa_update || warn "Social API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)

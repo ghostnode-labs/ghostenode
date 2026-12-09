@@ -212,7 +212,7 @@ nginx_con_migrate() {   # vorhandene Web-Blöcke: alte Adresse /con.php → /con
     rm -rf "$snap"
 }
 # nginx als Reverse Proxy vorne: ein Server-Block je Name, Ziel = interner Port (Apache, Bot, HypeRate, Panel-Zuweisung)
-nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static – schreibt HTTP + (mit Zertifikat) HTTPS selbst (static: PORT = Ordner)
+nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static|upload – schreibt HTTP + (mit Zertifikat) HTTPS selbst (static: PORT = Ordner)
     local name=$1 hosts=$2 port=$3 kind=$4 f=/etc/nginx/sites-available/$1.conf up
     up=$port; [[ "$up" == *:* ]] || up="127.0.0.1:$up"
     command -v nginx >/dev/null || { apt-get install -y -qq nginx >/dev/null; rm -f /etc/nginx/sites-enabled/default; }
@@ -234,6 +234,7 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static �
     local tls=""; [ -s "$cert/fullchain.pem" ] && [ -s "$cert/privkey.pem" ] && tls=1
     body() {   # Inhalt eines Server-Blocks (gleich für HTTP ohne Zertifikat und HTTPS)
         if [ "$kind" = redirect ]; then echo "    location / { return 302 https://$DOMAIN\$request_uri; }"; return; fi
+        if [ "$kind" = upload ]; then upl_nginx_body "$port"; return; fi   # 📤 GhostNode Upload (Block gn-upload): nur statische Dateien, PORT = Ordner
         if [ "$kind" = static ]; then   # ⬆️ Freigabe-Seite: nur statische Dateien von root (kein PHP, kein Proxy), strenge CSP, nie in einem Rahmen
             echo "    access_log /var/log/nginx/$name.access.log;"; echo "    error_log /var/log/nginx/$name.error.log;"
             echo "    root $port;"; echo "    index index.html;"; echo "    autoindex off;"; echo "    client_max_body_size 1k;"; echo "    server_tokens off;"

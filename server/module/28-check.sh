@@ -27,6 +27,7 @@ check_all() {
         fi
         [ -e "$UPK_LOCK" ] && warn "Update-Sperre ist an (Not-Aus gesehen) – Update-Freigaben per Passkey gesperrt; aufheben: ghostnode freigabe sperre aus"
     fi
+    if declare -F upl_check >/dev/null; then upl_check; fi   # 📤 GhostNode Upload: DNS „up“, Einrichtung, statisch + kein PHP (Block „gn-upload“)
     [ -s "$BACKUP_RECIPIENTS" ] && command -v age >/dev/null && ok "Backups verschlüsselt (age, Empfänger: $BACKUP_RECIPIENTS)" || warn "Backups unverschlüsselt – öffentlichen age-Schlüssel in $BACKUP_RECIPIENTS eintragen"
     [ -f "$CONF_DIR/agent-otp.key" ] && ok "Server-Code für Admin-Aufträge eingeschaltet (aus: ghostnode agent-2fa aus)" || ok "Server-Code aus (optional)"
     if [ -d /etc/letsencrypt/live/ghostnode ]; then   # HTTPS: leitet ein Name auf sich selbst um? (Schleife)
