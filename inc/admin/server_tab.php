@@ -221,7 +221,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     }
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
     if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter Superuser
-    if ($action === 'nc_tool') nct_request_check($arg, $as);   // ☁️ ändernde Werkzeuge: immer Passwort + 2FA, nie Admin-App, nicht bei Not-Aus/Wartung
+    if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur Superuser; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)

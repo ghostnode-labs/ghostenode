@@ -1331,8 +1331,9 @@ def status():
             n['containers'] = {} if rc else {l.split()[0]: l.split()[1] == 'running' for l in o.splitlines() if len(l.split()) == 2}
             n['unit'] = active('ghostnode-nextcloud') if exists('ghostnode-nextcloud') else None
             n['cron'] = active('ghostnode-nextcloud-cron.timer') if os.path.exists('/etc/systemd/system/ghostnode-nextcloud-cron.timer') else None
-            try: n['job'] = nct_job(json.load(open(S + '/nextcloud-werkzeug.json')))   # ☁️ Werkzeuge: Hintergrund-Lauf (scan alle …)
+            try: n['job'] = nct_job(json.load(open(S + '/nextcloud-werkzeug.json')), active('ghostnode-nc-werkzeug'))   # ☁️ Werkzeuge: Hintergrund-Lauf (scan alle …)
             except Exception: pass
+            n['wartung_seit'] = nct_wartung_seit()
             out['nextcloud'] = n
     except Exception: pass
     try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
@@ -1569,11 +1570,16 @@ def su_action(act, arg):
 # >>> gn-nctool-agent
 # ☁️ Nextcloud → Werkzeuge (Zentrale, inc/admin/nextcloud_tools.php): Auftrag „nc_tool“, Argument „NAME [WERT …]“ → bash ROOT_SCRIPT nextcloud werkzeug NAME WERT…
 # Nur diese Namen und Formen; jeder Wert wird hier geprüft (gleiche Regeln wie nc_tool_cmd im Root-Script und nct_arg_ok auf der Webseite), einzeln
-# übergeben, nie an eine Shell. Nie ein freier occ-Befehl. Nur Superuser: 2FA eines Kontos abschalten, Papierkorb/Versionen ALLER Konten leeren.
+# übergeben, nie an eine Shell. Nie ein freier occ-Befehl. Nur Superuser: 2FA abschalten, in Gruppen aufnehmen, Protokoll, Scan/Papierkorb/Versionen
+# ALLER Konten. Zu jedem Auftrag reicht der Agent GN_NCT_VON=web durch und GN_NCT_SU=1 nur, wenn er den Auftraggeber selbst als Superuser geprüft hat –
+# das Root-Script schützt damit Konten der Nextcloud-Gruppe admin (echte Gruppenliste per occ user:info) vor normalen Admins.
 NCT_UID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}')
 NCT_MAIL = re.compile(r'[A-Za-z0-9_%+](?:[A-Za-z0-9._%+-]{0,62}[A-Za-z0-9_%+-])?@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}')
 NCT_QUOTA = re.compile(r'none|default|[1-9][0-9]{0,4}(?:MB|GB|TB)')
-def _nct_uid(v): return bool(NCT_UID.fullmatch(v))
+def _nct_uid(v): return bool(NCT_UID.fullmatch(v)) and (v.lower() != 'alle' or v == 'alle')   # „ALLE“/„Alle“ nie (Verwechslung mit alle)
+NCT_ADMIN_NAME = 'notfall-admin'   # Notfall-Admin (NC_ADMIN_NAME im Root-Script): nie deaktivieren – Nextcloud vergleicht Kennungen ohne Groß-/Kleinschreibung
+NCT_SHARE = re.compile(r'(/(?:index\.php/)?s/)[A-Za-z0-9]{4,}')
+def nct_mask(o): return NCT_SHARE.sub(r'\1•••', SECRET_MASK.sub(r'\1\2\3\4•••', o))   # Geheimnisse + Freigabe-Links (/s/<Token>)
 def _nct_group(v): return bool(NCT_UID.fullmatch(v)) and v.lower() != 'admin'
 def _nct_mail(v): return len(v) <= 254 and '..' not in v and bool(NCT_MAIL.fullmatch(v))
 def _nct_num(lo, hi): return lambda v: bool(re.fullmatch(r'[1-9][0-9]{0,2}', v)) and lo <= int(v) <= hi
@@ -1593,22 +1599,34 @@ def nct_parse(arg):
     p = arg.split(' '); name, vals = p[0], p[1:]
     if name not in NCT_TOOLS: return None
     for form in NCT_TOOLS[name][0]:
-        if len(form) == len(vals) and all(chk(v) for chk, v in zip(form, vals)): return name, vals
+        if len(form) == len(vals) and all(chk(v) for chk, v in zip(form, vals)):
+            if name == 'deaktivieren' and vals[0].lower() == NCT_ADMIN_NAME: return None
+            return name, vals
     return None
 def nct_su_only(arg):
     p = nct_parse(arg)
     if p is None: return True   # unbekannt → so streng wie möglich (wird ohnehin abgelehnt)
-    return p[0] == 'zweifaktor_aus' or (p[0] in ('papierkorb', 'versionen') and p[1] == ['alle'])
+    return p[0] in ('zweifaktor_aus', 'gruppe_rein', 'log') or (p[0] in ('papierkorb', 'versionen', 'scan') and p[1] == ['alle'])
+def nct_env(cmd, by):
+    # Herkunft + (nur wenn hier selbst geprüft) Superuser-Merkmal für das Root-Script
+    return ['env', 'GN_NCT_VON=web'] + (['GN_NCT_SU=1'] if superuser_ok(by)[0] else []) + cmd
 def nct_action(arg):
     p = nct_parse(arg)
     if p is None: return (['sh', '-c', 'echo "Ungültiges Nextcloud-Werkzeug oder ungültige Angabe"; exit 1'], 5)
     return (['bash', ROOT_SCRIPT, 'nextcloud', 'werkzeug', p[0]] + p[1], NCT_TOOLS[p[0]][1])
-def nct_job(j):
-    # Stand eines Hintergrund-Laufs (nextcloud-werkzeug.json) – nur geprüfte Felder
+def nct_job(j, running=None):
+    # Stand eines Hintergrund-Laufs (nextcloud-werkzeug.json) – nur geprüfte Felder; „läuft“ ohne aktive Einheit = abgebrochen (z. B. SIGKILL)
     if not isinstance(j, dict) or j.get('state') not in ('läuft', 'ok', 'Fehler'): return None
-    t = j.get('time')
-    return {'state': j['state'], 'msg': str(j.get('msg', ''))[:200], 'time': t if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 10**11 else 0,
-            'out': SECRET_MASK.sub(r'\1\2\3\4•••', str(j.get('out', ''))[-4000:])}
+    t = j.get('time'); st = j['state']
+    if st == 'läuft' and running is False: st = 'abgebrochen'
+    return {'state': st, 'msg': str(j.get('msg', ''))[:200], 'time': t if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 10**11 else 0,
+            'out': nct_mask(str(j.get('out', ''))[-4000:])}
+def nct_wartung_seit():
+    # „wartung an“ über die Werkzeuge → Zeitpunkt (Datei vom Root-Script), sonst None
+    try:
+        v = open(S + '/nc-wartung-seit').read(20).strip()
+        return int(v) if re.fullmatch(r'[0-9]{9,11}', v) else None
+    except (OSError, UnicodeDecodeError): return None
 # <<< gn-nctool-agent
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
@@ -1874,6 +1892,7 @@ def requests():
                 os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
                 continue
         seal = None
+        if act == 'nc_tool': cmd = nct_env(cmd, by)   # ☁️ Herkunft + geprüftes Superuser-Merkmal (gn-nctool-agent)
         log('ausgeführt %s von %s' % (act, by))
         def write(d):
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
@@ -1889,6 +1908,7 @@ def requests():
         inp = None
         log('fertig %s rc=%s' % (act, rc))
         o = SECRET_MASK.sub(r'\1\2\3\4•••', re.sub(r'\x1b\[[0-9;]*m', '', o))   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)
+        if act == 'nc_tool': o = nct_mask(o)   # ☁️ auch Freigabe-Links (/s/<Token>)
         d.update({'finished': int(time.time()), 'rc': rc, 'state': 'ok' if rc == 0 else 'Fehler', 'out': '\n'.join(o.splitlines()[-60:])}); write(d)
     try: upd_answers(gid); upd_sweep()   # ⬆️ Antworten der Freigabe-Seite prüfen (unter derselben Sperre wie die Aufträge), Abgelaufenes wegräumen
     except Exception as e: log('update-freigabe: ' + repr(e)[:200])

@@ -218,6 +218,10 @@ u21 = seg('# >>> gn-nctool-agent', 'def special_action(act, arg):\n')
 if u21 and s.count(a21) == 1: s = s.replace(a21, u21 + a21 + "    if act == 'nc_tool': return nct_action(arg)   # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent)\n")
 a22 = "    if act == 'mstdn_quelle': return arg in ('original', 'ghostnode')               # Mastodon-Abbilder umschalten (Neubau/Neustart)\n"
 if s.count(a22) == 1: s = s.replace(a22, a22 + "    if act == 'nc_tool': return nct_su_only(arg)                                    # ☁️ 2FA abschalten, Papierkorb/Versionen aller Konten leeren\n")
+a23 = "        seal = None\n        log('ausgeführt %s von %s' % (act, by))\n"
+if s.count(a23) == 1: s = s.replace(a23, "        seal = None\n        if act == 'nc_tool': cmd = nct_env(cmd, by)   # ☁️ Herkunft + geprüftes Superuser-Merkmal (gn-nctool-agent)\n        log('ausgeführt %s von %s' % (act, by))\n")
+a24 = "   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)\n"
+if s.count(a24) == 1: s = s.replace(a24, a24 + "        if act == 'nc_tool': o = nct_mask(o)   # ☁️ auch Freigabe-Links (/s/<Token>)\n")
 open(p, 'w').write(s)
 PYL
     }

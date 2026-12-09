@@ -83,6 +83,7 @@ NC_APPS_OFF="nextcloud_announcements updatenotification survey_client support fi
 NC_APPS_OFF_NS="NextcloudAnnouncements UpdateNotification Survey_Client Support FirstRunWizard Recommendations WeatherStatus AppAPI LookupServerConnector User_LDAP"
 NC_SYNC_STATE=${NC_SYNC_STATE:-$CONF_DIR/nextcloud-sync.json}   # 0600 root: vom Abgleich deaktivierte Konten (nur die werden wieder aktiviert)
 NC_SYNC_MAX=${NC_SYNC_MAX:-25}                             # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
+NC_BK_MARK=${NC_BK_MARK:-$(dirname "$NC_STATE")/nc-backup-wartung}   # Wartung kam vom Backup (nach --off gelöscht)
 NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH NC_APPSTORE_BIS)
 NC_ENV_VARS=(NC_DB_PASS NC_ADMIN_PASS NC_OIDC_CLIENT_ID NC_OIDC_SECRET)
 
@@ -436,13 +437,16 @@ nc_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner
 # config/ (nextcloud-config.tar.gz) + Einstellungen + App-Liste. Der Datenordner $NC_DATA/data ist NICHT dabei (groß) – außer mit NC_DATA_BACKUP='1' in $NC_CONF.
 if [ -f $NC_CONF ] && [ -f $NC_DIR/docker-compose.yml ]; then
     NC_BK_DC="docker compose -p $NC_PROJECT -f $NC_DIR/docker-compose.yml"
-    # schon in Wartung (z. B. von Hand über die Werkzeuge der Zentrale)? Dann bleibt sie an – das Backup beendet nur die eigene Wartung
-    NC_BK_MM=0; \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode 2>/dev/null | grep -q "currently enabled" \\
-        || { \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode --on >/dev/null 2>&1 && NC_BK_MM=1; }
+    # Wartung nur für den Dump. War sie schon an (z. B. über die Werkzeuge der Zentrale), bleibt sie an – außer die Marke zeigt, dass ein
+    # früheres, abgebrochenes Backup sie eingeschaltet hat: dann beendet dieses Backup sie wieder.
+    NC_BK_MARK=$NC_BK_MARK; NC_BK_MM=0
+    if [ -e "\$NC_BK_MARK" ] || ! \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode 2>/dev/null | grep -q "currently enabled"; then
+        : > "\$NC_BK_MARK"; if \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode --on >/dev/null 2>&1; then NC_BK_MM=1; else rm -f "\$NC_BK_MARK"; fi
+    fi
     { mysqldump --protocol=socket -uroot --single-transaction --default-character-set=utf8mb4 $NC_DB_NAME > "\$W/nextcloud-datenbank.sql" \\
       && [ -s "\$W/nextcloud-datenbank.sql" ] && gzip -f "\$W/nextcloud-datenbank.sql"; } \\
         || { echo "Nextcloud-Backup: Datenbank-Dump fehlgeschlagen" >&2; NC_BACKUP_FEHLER=1; }
-    [ "\$NC_BK_MM" = 1 ] && { \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode --off >/dev/null 2>&1 || echo "Nextcloud: Wartungsmodus nicht beendet – ghostnode nextcloud occ maintenance:mode --off" >&2; }
+    [ "\$NC_BK_MM" = 1 ] && { \$NC_BK_DC exec -T -u www-data app php occ maintenance:mode --off >/dev/null 2>&1 && rm -f "\$NC_BK_MARK" || echo "Nextcloud: Wartungsmodus nicht beendet – ghostnode nextcloud occ maintenance:mode --off" >&2; }
     \$NC_BK_DC exec -T -u www-data app php occ app:list --output=json > "\$W/nextcloud-apps.json" 2>/dev/null || true
     # config/ und Daten liest www-data im Container (root folgt nie Links in Ordnern von www-data); root schreibt nur ins Arbeitsverzeichnis
     { \$NC_BK_DC exec -T -u www-data app tar -czf - -C /var/www/html config > "\$W/nextcloud-config.tar.gz" && [ -s "\$W/nextcloud-config.tar.gz" ]; } \\
@@ -1277,8 +1281,13 @@ NC_TOOL_JOB=${NC_TOOL_JOB:-$(dirname "$NC_STATE")/nextcloud-werkzeug.json}
 NC_TOOL_UNIT=ghostnode-nc-werkzeug
 NC_TOOL_MAX=${NC_TOOL_MAX:-58}
 NC_SYSTEMD_RUN=${NC_SYSTEMD_RUN:-/run/systemd/system}   # gibt es nur mit laufendem systemd (sonst laufen lange Aufgaben im Vordergrund)
+NC_TOOL_LOCK=${NC_TOOL_LOCK:-/run/ghostnode-nc-werkzeug.lock}   # eigene Sperre der Hintergrund-Läufe (nie die globale Sperre über Stunden halten)
+NC_TOOL_WSEIT=${NC_TOOL_WSEIT:-$(dirname "$NC_STATE")/nc-wartung-seit}   # Zeitpunkt „wartung an“ über die Werkzeuge (Anzeige „Wartung an seit …“)
+# Wer ruft? Der Root-Agent setzt GN_NCT_VON=web für jeden Auftrag aus der Zentrale und GN_NCT_SU=1 nur, wenn er den Auftraggeber selbst als Superuser
+# geprüft hat (Liste nur root). Aus dem root-Terminal (ohne GN_NCT_VON) ist alles erlaubt.
+nc_tool_su() { [ "${GN_NCT_VON:-}" != web ] || [ "${GN_NCT_SU:-}" = 1 ]; }
 NC_2FA_PROVIDERS="totp backup_codes twofactor_webauthn email twofactor_nextcloud_notification"   # bekannte Anbieter-Kennungen (occ twofactorauth:disable UID ANBIETER)
-nc_uid_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ ]]; }    # Nextcloud-Kennung: SSO = Konto-Nummer, lokal z. B. notfall-admin
+nc_uid_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ ]] && { [ "${1,,}" != alle ] || [ "$1" = alle ]; }; }   # „ALLE“/„Alle“ nie (Verwechslung mit alle)    # Nextcloud-Kennung: SSO = Konto-Nummer, lokal z. B. notfall-admin
 nc_group_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ ]] && [ "${1,,}" != admin ]; }   # nie die Gruppe admin
 nc_mail_ok() {
     local LC_ALL=C
@@ -1287,7 +1296,7 @@ nc_mail_ok() {
 nc_quota_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^(none|default|[1-9][0-9]{0,4}(MB|GB|TB))$ ]]; }   # → occ: „none“, „default“ oder „10 GB“
 nc_tool_clean() {   # stdin → höchstens NC_TOOL_MAX Zeilen à 300 Zeichen, ohne Farbcodes/Steuerzeichen, Geheimnisse geschwärzt
     sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' | tr -d '\000-\010\013-\037\177' \
-        | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key|clientsecret)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig; s/gn[sc]_[0-9a-f]{6,}/gn•_•••/g" \
+        | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key|clientsecret)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig; s/gn[sc]_[0-9a-f]{6,}/gn•_•••/g; s#(/(index\.php/)?s/)[A-Za-z0-9]{4,}#\1•••#g" \
         | awk -v m="$NC_TOOL_MAX" '{ if (NR <= m) { if (length($0) > 300) $0 = substr($0, 1, 300) "…"; print } } END { if (NR > m) printf "… gekürzt: %d von %d Zeilen – vollständig im Terminal (ghostnode nextcloud occ …)\n", m, NR }'
 }
 nc_tool_run() { local rc; nc_occ "$@" </dev/null 2>&1 | nc_tool_clean; rc=${PIPESTATUS[0]}; return "$rc"; }   # occ im Container → gekürzte Ausgabe, Rückgabe von occ
@@ -1302,11 +1311,18 @@ if E["GN_O"]:
 print(json.dumps({"state": E["GN_S"], "msg": E["GN_M"][:200], "time": int(time.time()), "out": out}, ensure_ascii=False))' > "$f" || { rm -f "$f"; return 1; }
     chown root:"$APP_USER" "$f" 2>/dev/null || true; chmod 640 "$f"; mv -f "$f" "$NC_TOOL_JOB"
 }
+nc_tool_lock() {   # nc_tool_lock WARTEN – eigene Sperre der langen Läufe (fd 201) → 0 bekommen
+    command -v flock >/dev/null 2>&1 || return 0
+    { ( umask 077; : >> "$NC_TOOL_LOCK" ) && exec 201<> "$NC_TOOL_LOCK"; } 2>/dev/null || return 0
+    if [ "$1" = 0 ]; then flock -n 201; else flock -w "$1" 201; fi
+}
 nc_tool_bg() {   # nc_tool_bg NAME WERT… – startet den Lauf im Hintergrund (systemd-run) und kehrt sofort zurück; ohne systemd hier im Vordergrund (→ 1)
     command -v systemd-run >/dev/null 2>&1 && [ -d "$NC_SYSTEMD_RUN" ] || return 1
+    nc_tool_lock 0 || die "Es läuft schon ein Nextcloud-Werkzeug im Hintergrund – Stand: ghostnode nextcloud werkzeug hintergrund"
     systemctl is-active --quiet "$NC_TOOL_UNIT" 2>/dev/null && die "Es läuft schon ein Nextcloud-Werkzeug im Hintergrund – Stand: ghostnode nextcloud werkzeug hintergrund"
-    nc_tool_job läuft "$*"
-    systemd-run --unit="$NC_TOOL_UNIT" --collect --quiet -p RuntimeMaxSec=21600 --setenv=GN_NCT_BG=1 -- bash "$(readlink -f "$0")" nextcloud werkzeug "$@" >/dev/null \
+    local env=(--setenv=GN_NCT_BG=1); [ -n "${GN_NCT_VON:-}" ] && env+=(--setenv=GN_NCT_VON="$GN_NCT_VON"); [ "${GN_NCT_SU:-}" = 1 ] && env+=(--setenv=GN_NCT_SU=1)
+    # den Stand „läuft“ schreibt erst der Lauf selbst (sonst könnte ein schneller Lauf sein „ok“ vor unserem „läuft“ schreiben)
+    systemd-run --unit="$NC_TOOL_UNIT" --collect --quiet -p RuntimeMaxSec=21600 "${env[@]}" -- bash "$(readlink -f "$0")" nextcloud werkzeug "$@" >/dev/null \
         || { nc_tool_job Fehler "$* – Start im Hintergrund fehlgeschlagen"; die "Hintergrund-Lauf ließ sich nicht starten."; }
     ok "Läuft im Hintergrund ($*) – Stand: Zentrale → Server → ☁️ Nextcloud → Werkzeuge bzw. ghostnode nextcloud werkzeug hintergrund"
     return 0
@@ -1315,12 +1331,38 @@ nc_tool_long() {   # nc_tool_long NAME WERT… -- OCC-ARG… – im Hintergrund 
     local spec=() rc o
     while [ $# -gt 0 ] && [ "$1" != -- ]; do spec+=("$1"); shift; done; shift
     if [ -z "${GN_NCT_BG:-}" ] && nc_tool_bg "${spec[@]}"; then return 0; fi
-    [ -n "${GN_NCT_BG:-}" ] && nc_tool_job läuft "${spec[*]}"
+    nc_tool_lock 60 || { nc_tool_job Fehler "${spec[*]} – ein anderer Werkzeug-Lauf hält die Sperre"; die "Es läuft schon ein Nextcloud-Werkzeug im Hintergrund."; }
+    nc_tool_job läuft "${spec[*]}"
+    # abgebrochen (systemctl stop, Zeitlimit, Strg+C): Endstand statt eines ewigen „läuft“ (SIGKILL fängt die Anzeige ab: „läuft“ ohne aktive Einheit)
+    trap 'nc_tool_job Fehler "'"${spec[*]}"' – abgebrochen"; exit 143' TERM INT HUP
     o=$(mktemp) || die "mktemp"; rc=0
     nc_tool_run "$@" > "$o" || rc=$?
     cat "$o"
     if [ "$rc" = 0 ]; then nc_tool_job ok "${spec[*]} – fertig" "$o"; else nc_tool_job Fehler "${spec[*]} – Fehler (rc=$rc)" "$o"; fi
+    trap - TERM INT HUP
     rm -f "$o"; return "$rc"
+}
+nc_tool_target() {   # nc_tool_target UID → NC_T_ID (echte Kennung laut Nextcloud), NC_T_ADMIN (1 = in Gruppe admin); stirbt, wenn es das Konto nicht gibt
+    local j r
+    j=$(nc_occ user:info --output=json -- "$1" </dev/null 2>/dev/null) || die "Konto „$1“ gibt es in Nextcloud nicht."
+    r=$(printf '%s' "$j" | python3 -I -c 'import json,re,sys
+try: d=json.load(sys.stdin)
+except Exception: sys.exit(1)
+u=d.get("user_id") if isinstance(d, dict) else None
+g=d.get("groups") if isinstance(d, dict) else None
+if not isinstance(u, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}", u) or not isinstance(g, list): sys.exit(1)
+print(u, 1 if any(isinstance(x, str) and x.lower() == "admin" for x in g) else 0)' 2>/dev/null) || die "Konto „$1“: Angaben von Nextcloud nicht lesbar – nichts geändert."
+    read -r NC_T_ID NC_T_ADMIN <<<"$r"
+    [ "${NC_T_ID,,}" = "${1,,}" ] || die "Konto „$1“: Nextcloud meldet ein anderes Konto – nichts geändert."
+}
+nc_tool_guard() {   # nc_tool_guard AUFGABE UID – echte Kennung holen; Notfall-Admin + Konten der Gruppe admin schützen
+    nc_tool_target "$2"
+    if [ "$1" = deaktivieren ] && { [ "${NC_T_ID,,}" = "${NC_ADMIN_NAME,,}" ] || [ "${2,,}" = "${NC_ADMIN_NAME,,}" ]; }; then
+        die "Der Notfall-Admin ($NC_ADMIN_NAME) wird nie über die Werkzeuge deaktiviert – er ist der Notzugang."
+    fi
+    if [ "$NC_T_ADMIN" = 1 ] || [ "${NC_T_ID,,}" = "${NC_ADMIN_NAME,,}" ]; then
+        nc_tool_su || die "Konto „$NC_T_ID“ ist in Nextcloud Admin (Gruppe admin) – das dürfen nur Superuser ändern."
+    fi
 }
 nc_tool_extern() {   # files_external:list ohne Zugangsdaten: nur Nummer, Ordner, Art, Anmeldeart, für wen
     local j; j=$(nc_occ files_external:list --output=json </dev/null 2>/dev/null) || { echo "Externer Speicher: App files_external aus oder Nextcloud antwortet nicht."; return 1; }
@@ -1362,8 +1404,10 @@ nc_tool_job_show() {
     python3 -I -c 'import json,sys,time
 try: j=json.load(open(sys.argv[1]))
 except Exception: print("Stand nicht lesbar."); sys.exit(0)
-print("Hintergrund: %s – %s (%s)" % (j.get("state","?"), j.get("msg",""), time.strftime("%d.%m.%Y %H:%M", time.localtime(int(j.get("time",0))))))
-if j.get("out"): print(j["out"])' "$NC_TOOL_JOB" | nc_tool_clean
+st=j.get("state","?")
+if st == "läuft" and sys.argv[2] != "active": st = "abgebrochen (Lauf endete ohne Abschluss)"
+print("Hintergrund: %s – %s (%s)" % (st, j.get("msg",""), time.strftime("%d.%m.%Y %H:%M", time.localtime(int(j.get("time",0))))))
+if j.get("out"): print(j["out"])' "$NC_TOOL_JOB" "$(systemctl is-active "$NC_TOOL_UNIT" 2>/dev/null || echo inactive)" | nc_tool_clean
 }
 nc_tool_bad() { die "Ungültige Angabe für „$1“ – ghostnode nextcloud werkzeug liste"; }
 nc_tool_cmd() {   # ghostnode nextcloud werkzeug NAME [WERT …] – nur feste Aufgaben (siehe nc_tool_list)
@@ -1391,8 +1435,17 @@ nc_tool_cmd() {   # ghostnode nextcloud werkzeug NAME [WERT …] – nur feste A
         gruppe_rein|gruppe_raus) [ "$n" = 2 ] && nc_uid_ok "${v[0]}" && nc_group_ok "${v[1]}" || nc_tool_bad "$name" ;;
         *) die "Unbekanntes Werkzeug „$name“ – ghostnode nextcloud werkzeug liste" ;;
     esac
+    case "$name" in   # nur Superuser (aus der Zentrale; gleiche Liste wie Agent und Webseite) – aus dem root-Terminal immer
+        log|gruppe_rein|zweifaktor_aus) nc_tool_su || die "„$name“ dürfen aus der Zentrale nur Superuser." ;;
+        scan|papierkorb|versionen) [ "${v[0]}" != alle ] || nc_tool_su || die "„$name alle“ dürfen aus der Zentrale nur Superuser." ;;
+    esac
+    case "$name" in   # Konto-Aufgaben: echte Kennung von Nextcloud (Groß-/Kleinschreibung!), Notfall-Admin + Admins geschützt
+        aktivieren|deaktivieren|email|quota|gruppe_rein|gruppe_raus|zweifaktor_aus) nc_tool_guard "$name" "${v[0]}"; v[0]=$NC_T_ID ;;
+        papierkorb|versionen) [ "${v[0]}" = alle ] || { nc_tool_guard "$name" "${v[0]}"; v[0]=$NC_T_ID; } ;;
+    esac
     case "$name" in
         status|pruefen|apps|app_updates|benutzer|benutzer_info|gruppen|log|jobs|extern|zweifaktor_status) ;;
+        appstore) [ "${v[0]}" = status ] || logger -t ghostnode "Nextcloud-Werkzeug: $name ${v[*]}" 2>/dev/null || true ;;
         *) logger -t ghostnode "Nextcloud-Werkzeug: $name ${v[*]}" 2>/dev/null || true ;;   # ändernde Aufgaben ins Systemprotokoll (die Webseite schreibt ihr Audit-Log)
     esac
     case "$name" in
@@ -1409,7 +1462,9 @@ nc_tool_cmd() {   # ghostnode nextcloud werkzeug NAME [WERT …] – nur feste A
         jobs) nc_tool_run background-job:list --limit=40 ;;
         extern) nc_tool_extern ;;
         zweifaktor_status) nc_tool_run twofactorauth:state -- "${v[0]}" ;;
-        wartung) if [ "${v[0]}" = an ]; then nc_tool_run maintenance:mode --on; else nc_tool_run maintenance:mode --off; fi ;;
+        wartung)
+            if [ "${v[0]}" = an ]; then nc_tool_run maintenance:mode --on || return 1; { date +%s > "$NC_TOOL_WSEIT.tmp" && mv -f "$NC_TOOL_WSEIT.tmp" "$NC_TOOL_WSEIT"; } 2>/dev/null || true
+            else nc_tool_run maintenance:mode --off || return 1; rm -f "$NC_TOOL_WSEIT"; fi ;;
         db) for x in db:add-missing-indices db:add-missing-columns db:add-missing-primary-keys; do echo "── $x"; nc_tool_run "$x" || rc=1; done; return "$rc" ;;
         reparieren) if [ "${v[0]:-}" = teuer ]; then nc_tool_long reparieren teuer -- maintenance:repair --include-expensive; else nc_tool_run maintenance:repair; fi ;;
         scan) if [ "${v[0]}" = alle ]; then nc_tool_long scan alle -- files:scan --all; else nc_tool_run files:scan -- "${v[0]}"; fi ;;
@@ -1422,9 +1477,7 @@ nc_tool_cmd() {   # ghostnode nextcloud werkzeug NAME [WERT …] – nur feste A
         appstore) min=${v[1]:-60}; NC_STORE_MIN=$min nc_appstore_cmd "${v[0]}" 2>&1 | nc_tool_clean; return "${PIPESTATUS[0]}" ;;
         mimetype) nc_tool_run maintenance:mimetype:update-db && nc_tool_run maintenance:mimetype:update-js ;;
         aktivieren) nc_tool_run user:enable -- "${v[0]}" ;;
-        deaktivieren)
-            [ "${v[0]}" = "$NC_ADMIN_NAME" ] && die "Der Notfall-Admin ($NC_ADMIN_NAME) wird nie über die Werkzeuge deaktiviert – er ist der Notzugang."
-            nc_tool_run user:disable -- "${v[0]}" ;;
+        deaktivieren) nc_tool_run user:disable -- "${v[0]}" ;;
         email) nc_tool_run user:setting -- "${v[0]}" settings email "${v[1]}" ;;
         quota) x=${v[1]}; [[ "$x" =~ ^[0-9] ]] && x="${x%[MGT]B} ${x: -2}"; nc_tool_run user:setting -- "${v[0]}" files quota "$x" ;;
         gruppe_rein) nc_tool_run group:adduser -- "${v[1]}" "${v[0]}" ;;
