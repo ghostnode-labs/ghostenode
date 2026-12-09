@@ -27,5 +27,15 @@ eval "$(sed -n '/^gn_path_traverse() {/,/^}/p' "$REPO/server/module/02-sec94.sh"
 gn_path_traverse "$T/a/b/c"
 [ "$(stat -c %a "$T/a")" = 751 ] && [ "$(stat -c %a "$T/a/b")" = 751 ]; t $(( $? == 0 )) "gn_path_traverse: o+x gesetzt, Gruppe/Andere nicht schreibbar ($(stat -c %a "$T/a") $(stat -c %a "$T/a/b"))"
 grep -q "pel_composer\n*" "$REPO/server/module/30-pelican.sh" && grep -q "^    pel_bin_access$" "$REPO/server/module/30-pelican.sh"; t $(( $? == 0 )) "Pelican: Zugriff auf Composer wird vor dem Panel-Update geprüft"
+# load_conf im gehärteten Dienst (ProtectSystem=strict, Cloud-Import 2026-12-09): vorhandener Ordner root/0750 → kein install/chmod
+mkdir -p "$T/cd"; chmod 0750 "$T/cd"
+lc=$(sed -n '/^load_conf() {/,/^}/p' "$REPO/server/lib/40-konfig.sh")
+out=$(bash -c "set -eEo pipefail; trap 'echo ABBRUCH' ERR; install() { echo INSTALL; return 1; }; conf_source_ok() { return 1; }; gn_secrets_unexport() { :; }; CONF_DIR=$T/cd; CONF=$T/cd/setup.conf; SECRETS=$T/cd/s.env; $lc; load_conf; echo ok" 2>&1)
+[ "$out" = "ok" ]; t $(( $? == 0 )) "load_conf: vorhandener Ordner (root, 0750) → kein install (bekommen: $out)"
+chmod 0755 "$T/cd"
+out=$(bash -c "set -eEo pipefail; install() { echo INSTALL; }; conf_source_ok() { return 1; }; gn_secrets_unexport() { :; }; CONF_DIR=$T/cd; CONF=$T/cd/setup.conf; SECRETS=$T/cd/s.env; $lc; load_conf; echo ok" 2>&1)
+[ "$out" = "$(printf 'INSTALL\nok')" ]; t $(( $? == 0 )) "load_conf: falsche Rechte → install korrigiert (bekommen: $out)"
+out=$(bash -c "set -eEo pipefail; install() { echo INSTALL; }; conf_source_ok() { return 1; }; gn_secrets_unexport() { :; }; CONF_DIR=$T/neu; CONF=$T/neu/setup.conf; SECRETS=$T/neu/s.env; $lc; load_conf; echo ok" 2>&1)
+[ "$out" = "$(printf 'INSTALL\nok')" ]; t $(( $? == 0 )) "load_conf: fehlender Ordner → install legt ihn an (bekommen: $out)"
 echo "emptyset_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

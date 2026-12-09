@@ -22,7 +22,8 @@ conf_source_ok() {   # conf_source_ok DATEI – darf diese Einstellungsdatei als
     return 0
 }
 load_conf() {
-    install -d -m 0750 "$CONF_DIR"
+    # nur anlegen/korrigieren, wenn nötig – gehärtete Dienste (ProtectSystem=strict, z. B. der Cloud-Import) sehen /etc nur lesbar
+    if [ ! -d "$CONF_DIR" ] || [ -L "$CONF_DIR" ] || { [ -w "$CONF_DIR" ] && [ "$(stat -c '%u %a' -- "$CONF_DIR" 2>/dev/null)" != '0 750' ]; }; then install -d -m 0750 "$CONF_DIR"; fi
     if [ -f "$CONF" ] && conf_source_ok "$CONF"; then . "$CONF"; fi
     # Geheimnisse nur als Shell-Variablen, nie exportiert: sonst erbt sie jedes Kind (apt, curl, docker, composer, npm …).
     # Wer einen Wert braucht, bekommt ihn ausdrücklich (Datei 0600, stdin oder „VAR=… befehl“ nur für diesen einen Aufruf).

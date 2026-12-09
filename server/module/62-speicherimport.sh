@@ -303,6 +303,7 @@ spi_setup() {   # ghostnode speicher import einrichten ANBIETER [--host= --user=
     [ -n "$SPIO_USER" ] || { read -r -p "  Benutzer (z. B. u123456-sub3)${SPI_USER:+ [$SPI_USER]}: " r || r=; SPI_USER=${r:-$SPI_USER}; }
     sp_host_ok "$SPI_HOST" || die "Host ungültig: „$SPI_HOST“ – nichts verändert."
     sp_user_ok "$SPI_USER" || die "Benutzer ungültig: „$SPI_USER“ – nichts verändert."
+    [[ "${SPI_USER,,}" == u123456* || "${SPI_HOST,,}" == u123456* ]] && die "„u123456…“ ist nur das Beispiel – deine echte Nummer steht in der Hetzner Console (Storage Box → Sub-accounts). Nichts verändert."
     sp_port_ok "$SPI_PORT" || die "Port ungültig: „$SPI_PORT“ – nichts verändert."
     spi_account_ok "$SPI_HOST" "$SPI_USER" || die "Import NICHT eingerichtet – nichts verändert."
     SPI_ZIEL=${SPIO_ZIEL:-$an}; SPI_ZIEL=${SPI_ZIEL#/}
@@ -316,7 +317,7 @@ spi_setup() {   # ghostnode speicher import einrichten ANBIETER [--host= --user=
         [[ "$SPI_REGION" =~ ^(eu|us)$ ]] || die "Region ungültig: „$SPI_REGION“ (eu oder us) – nichts verändert."
     fi
     SPI_AUTH=$SPIO_AUTH
-    [ -n "$SPI_AUTH" ] || { read -r -p "  Anmeldung an der Box: [p]asswort des Sub-Accounts oder [s]SH-Schlüssel? [p]: " r || r=; case "$r" in s|S) SPI_AUTH=schluessel ;; *) SPI_AUTH=passwort ;; esac; }
+    [ -n "$SPI_AUTH" ] || { read -r -p "  Anmeldung an der Box – nur p oder s eingeben (Enter = p; das Passwort wird erst danach verdeckt abgefragt): [p]asswort / [s]SH-Schlüssel? [p]: " r || r=; case "$r" in s|S) SPI_AUTH=schluessel ;; *) SPI_AUTH=passwort ;; esac; }
     [ -x "$SPI_BIN" ] || { { declare -F cloud_rclone_install >/dev/null && ( cloud_rclone_install ); } || die "rclone ließ sich nicht installieren – nichts verändert."; }
     install -d -m 700 "$SPI_DIR"; chown root:root "$SPI_DIR" 2>/dev/null || true; chmod 700 "$SPI_DIR"
     { [ -L "$SPI_RCONF" ] || [ -L "$SPI_KEY" ] || [ -L "$SPI_KH" ] || [ -L "$SPI_CONF" ]; } && die "Zugangsdatei in $SPI_DIR ist ein Link – abgebrochen."
