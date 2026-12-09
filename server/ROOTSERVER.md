@@ -1007,6 +1007,7 @@ ghostnode nextcloud speicher aus|status
 ghostnode nextcloud occ user:list                      # beliebiger occ-Befehl im laufenden Container (als www-data)
 ghostnode nextcloud sync [jetzt|alle|status]           # Zugang abgleichen (sonst automatisch alle 10 Minuten)
 ghostnode nextcloud push [an|aus|status]               # Push an Handy-Apps (US-Anbieter, Standard: aus)
+ghostnode nextcloud office [an|aus|status]            # Dokumente im Browser bearbeiten (Collabora Online/CODE auf office.<domain>, Standard: aus)
 ghostnode nextcloud status | logs | update | remove [--daten-loeschen]   # --daten-loeschen: nur im Terminal, zwei Bestätigungen; ohne
                                                        # NC_DATA_BACKUP='1' zusätzlich „DATEIEN-OHNE-BACKUP-LOESCHEN“ (Dateien sind nicht im Backup)
 ```
@@ -1072,6 +1073,35 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
   leerem Stand angelegt hat; sonst wird nichts gelöscht, nur gestoppt, mit Hinweis.
 - **Mail:** über die Mailcow, sobald sie umgeschaltet ist (`no-reply@<domain>`, Port 587, STARTTLS; Passwort nur über stdin in `config.php`).
   Ohne (umgeschaltete) Mailcow verschickt Nextcloud keine Mails – Hinweis bei `install`; nach dem Umschalten: `ghostnode nextcloud update`.
+- **Office (Collabora, optional – `ghostnode nextcloud office an`):** Texte, Tabellen und Präsentationen direkt in Nextcloud → Dateien bearbeiten.
+  **Vorher:** DNS-Eintrag `office.<domain>  A  <Server-IP>` (oder Wildcard `*`) – sonst gibt es kein Zertifikat (`ghostnode nextcloud office an`
+  warnt, `ghostnode check` meldet „DNS FEHLT“; nach dem Eintrag den Befehl wiederholen). Aufbau: eigener Container `office` im selben Compose-Projekt
+  (Abbild `collabora/code`, Collabora Online Development Edition, MPL-2.0, fest mit Tag + Digest: `NC_OFFICE_IMAGE` oben im Modul, mit Anleitung zum
+  Aktualisieren), nur `127.0.0.1:18121`, eigenes Netz `172.30.121.0/24`, RAM-Grenze 3 GB (`NC_OFFICE_MEM`, ohne Auslagern), `restart: always`,
+  Healthcheck wie im Abbild (`coolwsd --probe`; das Abbild hat keine Shell). **Nicht** die App „Built-in CODE Server“ (richdocumentscode): laut Hersteller nur zum Testen und läuft als
+  AppImage im PHP-Container. Einstellungen: `aliasgroup1=https://cloud.<domain>:443` (nur diese Nextcloud darf Dokumente öffnen), TLS macht der
+  Host-nginx (`ssl.enable=false`, `ssl.termination=true`), Admin-Konsole aus (`admin_console.enable=false`, kein Admin-Passwort nötig), Willkommens-
+  Dialog und Update-Hinweis im Editor aus (`allow_update_popup=false`), Wörterbücher `de_DE en_US`. Optionsschlüssel aus `coolwsd.xml`/`coolwsd` des
+  Abbilds 26.04 geprüft. Der Container läuft als Benutzer 1001 mit `cap_drop: ALL` + `CHOWN FOWNER SYS_CHROOT MKNOD` (die Datei-Fähigkeiten von
+  `coolforkit-caps` sind CHOWN, FOWNER, SYS_CHROOT; kein `privileged`, kein `SYS_ADMIN`); bewusst ohne `no-new-privileges`, weil Datei-Fähigkeiten damit
+  wirkungslos wären. CODE speichert nichts Dauerhaftes (Dokumente liegen in Nextcloud). **Datenschutz-Rest:** Willkommens-, Feedback- und Update-Seiten im
+  Editor lädt der Browser der Nutzer von `rating.collaboraonline.com`; vollständig abschalten geht in Collabora nur mit `home_mode.enable` (dann höchstens
+  20 Verbindungen/10 Dokumente, nur für private Nutzung gedacht) – deshalb aus. Das periodische `fetch_update_check` (Vorgabe 10 h) bleibt unverändert.
+  CODE ist die Community-Ausgabe ohne Herstellersupport.
+  nginx `office.<domain>` (eigenes Zertifikat wie `cloud.<domain>`, `certbot --cert-name office.<domain>`; `ghostnode certs` nimmt den Namen nicht auf –
+  er gehört nur zu Office und entsteht nur, wenn Office an ist): erlaubt sind nur `/browser`, `/hosting/discovery`, `/hosting/capabilities`, `/cool/…`
+  (WebSocket mit `Upgrade`); `/browser/dist/admin`, `/cool/adminws` und `/cool/getMetrics` sind gesperrt, alles andere liefert 404; HSTS, keine
+  eigenen Frame-Kopfzeilen (Collabora setzt `frame-ancestors` selbst). **Verbindung:** Nextcloud → Collabora über `https://office.<domain>`
+  (`wopi_url` = `public_wopi_url`, Zertifikat wird geprüft – `disable_certificate_verification = no`, **kein** `allow_local_remote_servers`; der Server
+  muss dafür seine eigene öffentliche Adresse aus dem Container erreichen – der Selbsttest prüft das); Collabora → Nextcloud über
+  `extra_hosts: cloud.<domain>:host-gateway` am nginx des Hosts. `wopi_allowlist` enthält nur das Netz des Office-Containers (`172.30.121.0/24`).
+  App `richdocuments` (Nextcloud Office, AGPL-3.0-or-later): Release-Archiv fest mit Version + SHA-256 (`NC_OFFICE_APP_*`, Stand 2026-12-09:
+  11.1.4, im App-Store nur für Nextcloud 34), offline eingespielt wie user_oidc. **Schon vorhanden** (z. B. über den App-Store)? Dann bricht nichts ab: gleiche
+  Version → nur einschalten und einstellen; neuere → wird weiterverwendet; ältere → auf die feste Version gebracht (`occ upgrade`).
+  **Rechte:** wer Nextcloud nutzen darf (`cloud.access`), darf auch Office – es gibt keine eigene Berechtigung und keine Gruppen-Beschränkung in
+  richdocuments; kein 18+-Bezug. `office aus` entfernt Container und nginx-Block und deaktiviert `richdocuments`; Dateien, App-Dateien,
+  Zertifikat und Daten bleiben. Solange Office an ist, zieht auch `ghostnode nextcloud install|update` es nach (idempotent). Zentrale/Agent: der Stand
+  `nextcloud.json` enthält `office` (an/aus) und `office_host`, der Container erscheint unter `containers.office`.
 - **Hintergrundjobs:** `ghostnode-nextcloud-cron.timer` startet alle 5 Minuten `cron.php` im Container (Einstellung „Cron“, kein AJAX-Cron).
 - **Sicherheit:** Brute-Force-Schutz an; App-Store aus (nur die festen Apps), Update-Prüfung aus (Updates nur über die feste Version hier).
   Aus, weil sie nach außen telefonieren oder hier nichts nützen: `nextcloud_announcements`, `updatenotification`, `survey_client`, `support`,

@@ -220,6 +220,8 @@ ${b}Einstellungen${z}
        sync [jetzt|alle|status]             Zugang abgleichen (sonst alle 10 min): ohne Recht cloud.access → Konto deaktiviert + App-Passwörter weg,
                                             mit Recht wieder aktiv; „alle“ hebt die Grenze von 25 Sperren je Lauf auf
        push [an|aus|status]                 Push an Handy-Apps (Push-Proxy → Apple/Google, US-Anbieter) – Standard: aus
+       office [an|aus|status]               Dokumente im Browser bearbeiten: Collabora (CODE) auf office.<domain> + App richdocuments, fest per Tag/Digest bzw.
+                                            SHA-256 – braucht den DNS-Eintrag office.<domain>; Recht cloud.access genügt – Standard: aus
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
@@ -353,8 +355,8 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
         case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
     elif [ "$prev" = nextcloud ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs occ sso speicher sync push" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|sync|push)$ ]]; then
+        COMPREPLY=($(compgen -W "status install update remove logs occ sso speicher sync push office" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|sync|push|office)$ ]]; then
         if [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs admin register theme abzeichen farben rollen quelle bauen fetcher" -- "$cur"))
