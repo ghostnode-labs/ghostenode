@@ -38,6 +38,7 @@ const TASKS = [
     'logs'      => ['📣', 'Logs → Discord', 'Audit-Log und Ereignis-Log über den GhostNode-Bot in die eingestellten Discord-Kanäle senden (sofort oder gesammelt; Wiederholung, wenn der Bot nicht erreichbar ist). Ohne Einstellung passiert nichts.', 1, true],
     'bkwatch'   => ['💾', 'Backup-Wächter', 'Server-Backups, Prüfung, Verschlüsselung, Speicherplatz und Cloud-Kopie beobachten (wie Admin → 💾 Backup) und jedes neue Problem einmal ins Ereignis-Log schreiben (Bereich 💾 Backups – mit „📣 Logs → Discord“ auch nach Discord), dazu „wieder in Ordnung“.', 15, true],
     'roles'     => ['🛡️', 'Verwaltete Rollen', 'Automatische Rollen abgleichen: Verified 18+, VRChat verknüpft, Supporter, Creator (vergeben und entziehen – zusätzlich bei jedem Login).', 60, true],
+    'vrcgruppe' => ['👥', 'VRChat-Gruppenkonto', 'Mit dem GhostNode-Gruppenkonto (zweites VRChat-Konto) Beitrittsanfragen prüfen, freigegebene Events in den Gruppenkalender spiegeln und Ankündigungen senden – sparsam (Mindestabstände, Budget je Stunde, Pause bei 429), pausiert bei Not-Aus, Wartung und abgelaufener Sitzung. Ohne Anmeldung passiert nichts.', 5, true],
     'mailcow'   => ['✉️', 'Mailcow-Abgleich', 'Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts.', 5, true],
 ];
 const TASK_INTERVALS = [1 => '1 min', 5 => '5 min', 15 => '15 min', 30 => '30 min', 60 => '1 Std.', 180 => '3 Std.', 360 => '6 Std.', 720 => '12 Std.', 1440 => 'täglich', 10080 => 'wöchentlich'];
@@ -80,6 +81,9 @@ function task_run(string $id): string {
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
             require_once APP_ROOT . '/inc/modules/mailcow.php';
             return mcow_task();
+        case 'vrcgruppe':   // 👥 GhostNode-Gruppenkonto (inc/modules/vrcgruppe.php) – eigene Sperre, Mindestabstände je Funktion
+            require_once APP_ROOT . '/inc/modules/vrcgruppe.php';
+            return vg_task();
         case 'bans':   // 9.6: GhostNode-Bann (inc/modules/bans.php)
             require_once APP_ROOT . '/inc/modules/bans.php';
             return ban_task();

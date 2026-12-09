@@ -252,14 +252,20 @@ SPEC = {
     ('K=; if [ ! -e "@BACKUP_CONF@" ] || gn_vertraut "@BACKUP_CONF@" "Aufbewahrung – Vorgabe 14 Tage"; then K=$(', 'K=$('),
     ('2>/dev/null | head -n 1 || true); fi\n', '2>/dev/null | head -n 1 || true)\n'),
     ('# 4 = Backup gespeichert, aber unvollständig: eine unsichere Datei wurde ausgelassen (S2) – Aufrufer vor Änderungen brechen ab, Cloud-Kopie läuft\n'
-     'if [ -n "$GN_UNSICHER" ]; then echo "WARNUNG: Backup gespeichert, aber unvollständig – unsichere Datei(en) ausgelassen: $GN_UNSICHER" >&2; SPIEGEL_FEHLER=4; fi\n', '')]),
+     'if [ -n "$GN_UNSICHER" ]; then echo "WARNUNG: Backup gespeichert, aber unvollständig – unsichere Datei(en) ausgelassen: $GN_UNSICHER" >&2; SPIEGEL_FEHLER=4; fi\n', ''),
+    # 2026-12-09: Import-Zugang (Token eines Cloud-Imports, ghostnode speicher import) nicht im Archiv
+    ('# 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)\n'
+     'tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode\n', 'tar -czf "$W/einstellungen.tar.gz" -C / etc/ghostnode\n')]),
  'ghostnode-watchdog.sh': ([('# S2: setup.conf wird als root geladen', 'fi', '[ -r /etc/ghostnode/setup.conf ] && . /etc/ghostnode/setup.conf\n')], [
     ('[ -z "$W_UNSICHER" ] || echo "$W_UNSICHER" >&2   # am Ende noch einmal: ghostnode-run protokolliert nur die letzten Zeilen\n', '')]),
  'ghostnode-cron.sh': ([('# S2: web.env (Geheimnisse der Webseite)', 'if [ -r "@CONF_DIR@/web.env" ]; then gn_vertraut "@CONF_DIR@/web.env" || exit 1; set -a; . "@CONF_DIR@/web.env"; set +a; fi',
                         'set -a; [ -r @CONF_DIR@/web.env ] && . @CONF_DIR@/web.env; set +a\n')], []),
  'ghostnode-agent.py': ([('def path_trusted(p, kind=', "    return path_trusted(ROOT_SCRIPT, 'file', True)", ''),
                         # 2026-12-08: Zwischenspeicher safety.json für das Anmeldebild (ghostnode motd) – kein Gegenstück in BASE
-                        ('def safety_refresh(c, now):', "    os.chmod(tmp, 0o640); os.chown(tmp, 0, grp.getgrnam(APP_GROUP).gr_gid); os.replace(tmp, f)", '')], [
+                        ('def safety_refresh(c, now):', "    os.chmod(tmp, 0o640); os.chown(tmp, 0, grp.getgrnam(APP_GROUP).gr_gid); os.replace(tmp, f)", ''),
+                        # 2026-12-09: Stand eines Cloud-Imports (ghostnode speicher import) – kein Gegenstück in BASE
+                        ("SPI_JSON = S + '/speicher-import.json'", "            'check': {k: num(ck.get(k)) for k in ('time', 'rc', 'ok', 'missing', 'differ', 'errors', 'src_count', 'src_bytes', 'dst_count', 'dst_bytes')}}", '')], [
+    ("    try:   # 📥 Umzug aus einer Cloud (ghostnode speicher import): Stand vom Root-Script, ohne Token\n        si = speicher_import_info()\n        if si: out['speicher_import'] = si\n    except Exception: pass\n", ''),
     ("    try: safety_refresh(c, now)   # 🪧 Zwischenspeicher für das Anmeldebild\n    except Exception: pass\n", ''),
     # 2026-12-08: Fortschritt eines Zusatzspeicher-Umzugs (Phase, %, Tempo, Restzeit) in speicher_info – kein Gegenstück in BASE
     ("    pct = num(jb.get('pct'))\n    out['job'] = {'time': num(jb.get('time')), 'state': txt(jb.get('state'), r'läuft|ok|Fehler'), 'msg': str(jb.get('msg', ''))[:200],\n                  # Fortschritt eines laufenden Umzugs (rclone --stats-one-line): Phase, Prozent, übertragen/gesamt, Tempo, Restzeit\n                  'phase': txt(jb.get('phase'), r'messen|probe|vorab|pruefen|abgleich|umschalten'), 'pct': pct if pct is not None and pct <= 100 else None,\n                  'done': txt(jb.get('done'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'), 'total': txt(jb.get('total'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'),\n                  'speed': txt(jb.get('speed'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}/s'), 'eta': txt(jb.get('eta'), r'[0-9a-z.-]{1,20}')}\n",

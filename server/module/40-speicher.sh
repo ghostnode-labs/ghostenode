@@ -88,7 +88,11 @@ SP_ON=0; SP_HOST=; SP_USER=; SP_PORT=23; SP_PFAD=ghostnode-speicher; SP_CACHE_MO
 
 sp_say() { echo "  $*"; }
 sp_err() { echo "  ✖ $*" >&2; }
-sp_mask() { sed -E "s/(pass(wor[dt])?|passwd|secret|token|key|credential)([^=:]{0,40}[=:] *)([\"']?)[^ \"',;&]{6,}/\1\3\4•••/Ig"; }   # Ausgaben von rclone: nie Geheimnisse
+sp_mask() {   # Ausgaben von rclone: nie Geheimnisse – key=wert, JSON (auch maskiert als \"access_token\":\"…\"), „Bearer …“
+    sed -E -e "s/(pass(wor[dt])?|passwd|secret|token|key|credential)([^=:]{0,40}[=:] *)([\"']?)[^ \"',;&]{6,}/\1\3\4•••/Ig" \
+        -e 's/((token|secret|pass(word)?|credential)(\\\\)*\\?"?[[:space:]]*:[[:space:]]*(\\\\)*\\?")[^"\\]{4,}/\1•••/Ig' \
+        -e 's/(bearer[[:space:]]+)[A-Za-z0-9._~+\/=-]{8,}/\1•••/Ig'
+}
 sp_names() { local r; for r in "${SP_BEREICHE[@]}"; do printf '%s\n' "${r%%|*}"; done; }
 sp_b_known() { local r; for r in "${SP_BEREICHE[@]}"; do [ "${r%%|*}" = "${1:-}" ] && return 0; done; return 1; }
 sp_b_field() {   # sp_b_field NAME 2|3 → Beschreibung | Dienste
@@ -433,6 +437,7 @@ sp_setup() {   # ghostnode speicher einrichten [--host= --user= --port=23 --pfad
     fi
     sp_valid || die "Eingabe ungültig – nichts verändert."
     sp_conflict "$SP_HOST" "$SP_USER" || die "Zusatzspeicher NICHT eingerichtet – nichts verändert."
+    ! declare -F spi_conflict >/dev/null || spi_conflict "$SP_HOST" "$SP_USER" || die "Zusatzspeicher NICHT eingerichtet – nichts verändert."   # 📥 nie der Import-Zugang
     if [ -n "$(sp_active_names)" ] && [ "$new" = 0 ]; then
         local oh ou op; oh=$(sed -n "s/^SP_HOST='\(.*\)'\$/\1/p" "$SP_CONF"); ou=$(sed -n "s/^SP_USER='\(.*\)'\$/\1/p" "$SP_CONF"); op=$(sed -n "s/^SP_PFAD='\(.*\)'\$/\1/p" "$SP_CONF")
         [ "$oh|$ou|$op" = "$SP_HOST|$SP_USER|$SP_PFAD" ] || die "Es sind Bereiche ausgelagert ($(sp_active_names | tr '\n' ' ')) – Host/Benutzer/Ordner erst ändern, wenn alle zurückgeholt sind (ghostnode speicher bereich aus alle)."
@@ -988,6 +993,7 @@ sp_bereich() {   # ghostnode speicher bereich an|aus NAME|alle – lange Umzüge
     [ "$n" = alle ] || sp_b_known "$n" || die "Unbekannter Bereich „$n“ (vorhanden: $(sp_names | tr '\n' ' ')alle)"
     sp_ready || exit 1
     [ "$what" = an ] && [ "$SP_ON" != 1 ] && die "Zusatzspeicher ist aus – zuerst: ghostnode speicher an"
+    declare -F spi_running >/dev/null && spi_running && die "Es läuft gerade ein Import aus einer Cloud (ghostnode speicher import status) – Umzüge danach."
     if sp_bg_ok && { [ "$SO_BG" = 1 ] || [ "$SO_FG" != 1 ]; }; then
         sp_bereich_names "$what" "$n"; names=(${SP_NAMES[@]+"${SP_NAMES[@]}"})
         [ "${#names[@]}" -gt 0 ] || { sp_say "Nichts zu tun – $([ "$what" = an ] && echo "keine lokalen Bereiche auf diesem Server" || echo "kein Bereich ausgelagert")."; return 0; }
@@ -1253,8 +1259,9 @@ sp_restore() {   # ghostnode speicher wiederherstellen – nach einem harten Abb
     sp_status_write || true
     return $rc
 }
-cmd_speicher() {   # ghostnode speicher [status|einrichten|test|an|aus|entfernen|bereich liste|an|aus NAME|alle|waechter]
+cmd_speicher() {   # ghostnode speicher [status|einrichten|test|an|aus|entfernen|bereich liste|an|aus NAME|alle|waechter|import …]
     local pos=() a
+    if [ "${ARGS[0]:-}" = import ]; then spi_cmd "${ARGS[@]:1}"; return; fi   # 📥 Umzug aus einer Cloud (Block „gn-speicherimport“)
     for a in "${ARGS[@]}"; do
         case "$a" in
             --host=*) SO_HOST=${a#*=} ;; --user=*|--benutzer=*) SO_USER=${a#*=} ;; --port=*) SO_PORT=${a#*=} ;; --pfad=*|--ordner=*) SO_PFAD=${a#*=} ;;
@@ -1298,6 +1305,8 @@ ghostnode speicher – Zusatzspeicher (Storage Box) für große, wiederherstellb
                                  --trotzdem: weiter, auch wenn die Größe nicht messbar ist (ohne Platzprüfung)
   wiederherstellen               nach einem harten Abbruch: unterbrochenes Umschalten zurechtrücken, Start-Sperren weg, Dienste starten
   entfernen [--ja]               Dienst, Zugang, Schlüssel entfernen (Daten auf der Box bleiben)
+  import [status|einrichten ANBIETER|start|pruefen|stoppen|entfernen]   📥 Umzug aus OneDrive, Google Drive, Dropbox, pCloud, Box, iCloud
+                                 auf die Box (eigener Sub-Account) – ghostnode speicher import hilfe
 Nie ausgelagert: Datenbanken, Mail, /var/backups/ghostnode. Inhalte der Bereiche sind nicht im täglichen Backup.
 EOF
 }

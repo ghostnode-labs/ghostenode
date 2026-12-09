@@ -19,7 +19,7 @@ const ADMIN_NAV_GROUPS = [
     'people'    => ['👥', 'Benutzer & Rechte', ['users', 'roles', 'invites', 'sessions', 'disposable', 'bans']],
     'content'   => ['🗂️', 'Inhalte & Seiten', ['pages', 'posters', 'vip', 'help', 'newsletter', 'market', 'instagram', 'archive']],
     'community' => ['🫂', 'Community & Moderation', ['community', 'creator', 'collab', 'feedback', 'automod', 'avatars', 'uploads', 'spaces']],
-    'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'voice']],
+    'nexus'     => ['🥽', 'Nexus & Apps', ['nx_accounts', 'nx_warn', 'nx_comm', 'nx_cadm', 'nx_chat', 'nx_lic', 'voice', 'vrcgruppe', 'vrcg_mod']],
     'server'    => ['🖥️', 'Server & Dienste', ['server', 'backup', 'dns', 'database', 'pma']],
     'system'    => ['🛡️', 'System & Sicherheit', ['system', 'status_notes', 'security', 'audit', 'events', 'adminaudit', 'logsend', 'admindev', 'mcp']],
 ];

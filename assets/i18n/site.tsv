@@ -1823,6 +1823,27 @@ Alle Tools	All tools	Tous les outils	すべてのツール
 Hüter-Zentrale	Guardian hub	Centre des Gardiens	ガーディアン・ハブ
 Bungie-Schlüssel & Anmeldung	Bungie key & sign-in	Clé Bungie et connexion	Bungieキーとサインイン
 Tool, YouTuber oder Datenbank suchen …	Search tools, YouTubers or databases …	Rechercher outils, YouTubeurs ou bases …	ツール、YouTuber、データベースを検索 …
+// 👥 VRChat-Gruppenkonto (Zentrale)
+VRChat-Gruppe	VRChat group	Groupe VRChat	VRChat グループ
+Gruppen-Moderation	Group moderation	Modération du groupe	グループのモデレーション
+Gruppenkonto	Group account	Compte du groupe	グループアカウント
+VRChat-Gruppenkonto	VRChat group account	Compte de groupe VRChat	VRChat グループアカウント
+Kriterien & Schalter	Criteria & switches	Critères et options	条件とスイッチ
+Offene Beitrittsanfragen	Open join requests	Demandes d’adhésion en attente	未処理の参加リクエスト
+Beitrittsanfragen	Join requests	Demandes d’adhésion	参加リクエスト
+Läufe	Runs	Exécutions	実行履歴
+In VRChat-Gruppe posten	Post to VRChat group	Publier dans le groupe VRChat	VRChat グループに投稿
+Gruppen-Protokoll (VRChat)	Group log (VRChat)	Journal du groupe (VRChat)	グループのログ（VRChat）
+Moderation über das Gruppenkonto	Moderation via the group account	Modération via le compte du groupe	グループアカウントによるモデレーション
+Events → VRChat-Gruppenkalender	Events → VRChat group calendar	Événements → calendrier du groupe VRChat	イベント → VRChat グループカレンダー
+Sitzung abgelaufen	Session expired	Session expirée	セッションの有効期限切れ
+Bannen	Ban	Bannir	BANする
+Entbannen	Unban	Débannir	BAN を解除
+Jetzt einmal laufen lassen	Run once now	Exécuter une fois maintenant	今すぐ一度実行
+Neu anmelden	Sign in again	Se reconnecter	再ログイン
+Mitglieder	Members	Membres	メンバー
+Bestätigen	Confirm	Confirmer	確認
+Annehmen	Accept	Accepter	承認
 // 📤 GhostNode Upload (upload.php, Admin → Upload)
 Bilder hochladen und teilen	Upload and share images	Téléverser et partager des images	画像をアップロードして共有
 Dateien hierher ziehen	Drag files here	Glissez les fichiers ici	ここにファイルをドラッグ

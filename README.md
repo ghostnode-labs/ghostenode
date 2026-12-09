@@ -564,6 +564,30 @@ Wer nur das Recht `widgets.manage` hat, bekommt auf der Startseite den Knopf „
 
 **HTTPS** beim Hoster aktivieren, sonst werden Passwörter unverschlüsselt übertragen (die Admin-Zentrale warnt dann).
 
+### 👥 VRChat group account (Zentrale → Nexus & Apps → VRChat-Gruppe)
+
+A **second VRChat account** that only holds a moderator/admin role in the owner's own VRChat group ("GhostNode Labs"). Group ownership stays
+with the owner's main account – the site refuses the main account (linked VRChat ID) and refuses an account that owns the group.
+
+- **Sign-in:** owner only, after a fresh password + 2FA confirmation (5 minutes). Username/password + VRChat 2FA are typed in by hand; the
+  password is sent to VRChat once and **never stored** – only the session cookie, encrypted (AES-256-GCM, key `vrcgruppe` in `data/keys`).
+  Admins can see the status but never sign in/out or change criteria; nothing is reachable through the admin app, the API or the bot.
+- **Join requests:** fetched at most every 10 min and checked against GhostNode data (linked and active GhostNode account, not on the ban
+  list, not on the Nexus warn list, optional minimum VRChat trust rank and account age). Only clear matches are accepted automatically (separate
+  switch, off by default); nothing is ever rejected automatically – everything else waits for a manual decision.
+- **Moderation:** accept/reject requests, remove members, ban/unban, view the VRChat group log – every action is confirmed and written to the
+  audit log with the acting person. Permissions `vrcgroup.moderate` and `vrcgroup.ban` (ban/unban).
+- **Events:** public, safe-for-work calendar and club events that the owner explicitly releases ("In VRChat-Gruppe posten", off by default)
+  are mirrored to the VRChat group calendar (idempotent mapping table `vrcg_events`). Only the text approved by the owner is sent – later text
+  edits need a new approval, while time changes and cancellations sync automatically; deletions also run during the panic switch.
+- **Announcements:** optional group posts for new VRC Nexus / Discord bot releases and site news – opt-in per source, at most 3 per 24 hours,
+  existing entries are only remembered on the first run.
+- **Safety:** everything pauses during the panic switch, maintenance and when the session has expired (the owner is told in the Zentrale, in the
+  event log → Discord, optionally by push). Strict API budget per hour, minimum intervals per feature, back-off on HTTP 429. The VRChat API is
+  unofficial – low frequency, second account only; VRChat may restrict that second account, the main account and the group ownership are unaffected.
+- Background job `vrcgruppe` (cron.php, every 5 minutes, with lock). Setup steps: `docs/vrcgruppe.md`. Tests (mocked VRChat only):
+  `php tools/tests/vrcgruppe_test.php` (SQLite) and `php my.php tools/tests/vrcgruppe_test.php` (MySQL/MariaDB).
+
 ## Kalender (`calendar.php`)
 
 - Ansichten **Monat** (mit Kalenderwochen), **Woche** (Zeitleiste mit Jetzt-Linie, überlappende Termine nebeneinander),
