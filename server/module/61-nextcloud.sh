@@ -78,7 +78,9 @@ NC_UPLOAD=16G
 NC_WAIT=${NC_WAIT:-90}                                     # × 2 s: Start des Containers (Code kopieren)
 NC_WAIT_UP=${NC_WAIT_UP:-360}                              # × 5 s: Upgrade beim Start eines neuen Abbilds (bis 30 min)
 # Apps, die nach außen telefonieren oder hier nichts nützen (US-Dienste, Nextcloud-Server, Wetter, App-Store-Hilfen) – aus; App-Store selbst aus
-NC_APPS_OFF="nextcloud_announcements updatenotification survey_client support firstrunwizard recommendations weather_status app_api lookup_server_connector"
+NC_APPS_OFF="nextcloud_announcements updatenotification survey_client support firstrunwizard recommendations weather_status app_api lookup_server_connector user_ldap"
+# PHP-Namensräume dieser Apps – ihre Hintergrundjobs bleiben nach app:disable eingetragen und erzeugen sonst bei jedem Cron-Lauf eine Warnung
+NC_APPS_OFF_NS="NextcloudAnnouncements UpdateNotification Survey_Client Support FirstRunWizard Recommendations WeatherStatus AppAPI LookupServerConnector User_LDAP"
 NC_SYNC_STATE=${NC_SYNC_STATE:-$CONF_DIR/nextcloud-sync.json}   # 0600 root: vom Abgleich deaktivierte Konten (nur die werden wieder aktiviert)
 NC_SYNC_MAX=${NC_SYNC_MAX:-25}                             # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
 NC_CONF_VARS=(NC_HOST NC_INSTALLED NC_IMAGE_RUN NC_PREV_IMAGE NC_PREV_VERSION NC_READY NC_SSO NC_SSO_AUTO NC_MAIL NC_SPEICHER NC_DATA_BACKUP NC_OIDC_APP NC_PUSH)
@@ -640,8 +642,25 @@ nc_configure() {   # feste Einstellungen (idempotent) – ohne Geheimnisse, je S
     nc_db_isolation
     nc_run_log nc_occ background:cron </dev/null || warn "Hintergrundjobs nicht auf „Cron“ gestellt – Protokoll: $NC_LOG"
     for a in $NC_APPS_OFF; do nc_run_log nc_occ app:disable "$a" </dev/null || true; done
+    nc_orphan_jobs
+    nc_set serverid --type=integer --value=1 || true   # ein einzelner Server – stillt den Hinweis „Server-ID nicht eingerichtet“
     nc_run_log nc_occ maintenance:update:htaccess </dev/null || true
     ok "Nextcloud-Einstellungen: $NC_HOST, HTTPS hinter nginx, Brute-Force-Schutz, App-Store + Update-Meldungen aus, Hintergrundjobs per Cron, Apps mit Verbindungen nach außen aus"
+}
+nc_orphan_jobs() {   # Hintergrundjobs abgeschalteter Apps entfernen (sonst „Could not resolve …BackgroundJob“ bei jedem Cron-Lauf)
+    local ids id
+    ids=$(nc_occ background-job:list --output=json --limit=5000 </dev/null 2>/dev/null | GN_NS="$NC_APPS_OFF_NS" python3 -I -c '
+import json, os, sys
+ns = os.environ.get("GN_NS", "").split()
+try: d = json.load(sys.stdin)
+except Exception: d = []
+for j in d if isinstance(d, list) else []:
+    c = str(j.get("class", "")) if isinstance(j, dict) else ""
+    i = str(j.get("id", "")) if isinstance(j, dict) else ""
+    if i.isdigit() and any(c.startswith("OCA\\" + n + "\\") for n in ns): print(i)
+' 2>/dev/null) || ids=''
+    for id in $ids; do [[ $id =~ ^[0-9]+$ ]] && nc_run_log nc_occ background-job:delete "$id" </dev/null || true; done
+    return 0
 }
 # Nextcloud verlangt „READ COMMITTED“. Statt die MariaDB des Hosts (auch die der Webseite) umzustellen: je Verbindung über dbdriveroptions
 # (PDO-Option MYSQL_ATTR_INIT_COMMAND, Wert aus dem PHP des Abbilds). Klappt danach keine Datenbank-Abfrage, wird die Option wieder entfernt.

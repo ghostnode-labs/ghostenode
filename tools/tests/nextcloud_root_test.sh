@@ -358,7 +358,9 @@ assert s["default_phone_region"]=="DE" and s["skeletondirectory"]==""
 assert s["dbdriveroptions"]=={"1002": "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED"}' "$NCCFG_FILE"
 t $(( $? == 0 )) "MariaDB: READ COMMITTED je Verbindung (dbdriveroptions) statt globaler Einstellung"
 has "$ARGV" 'occ config:system:set trusted_domains 0 --value=cloud.example.org$' && ! has "$ARGV" 'config:import.*trusted'; t $(( $? == 0 )) "Einstellungen: trusted_domains, HTTPS, ein vertrauter Proxy, Brute-Force-Schutz, App-Store/Update-Prüfung/Lookup aus, keine Übernahme lokaler Konten"
-for a in nextcloud_announcements updatenotification survey_client lookup_server_connector weather_status app_api; do has "$ARGV" "occ app:disable $a$"; t $(( $? == 0 )) "App mit Verbindungen nach außen aus: $a"; done
+for a in nextcloud_announcements updatenotification survey_client lookup_server_connector weather_status app_api user_ldap; do has "$ARGV" "occ app:disable $a$"; t $(( $? == 0 )) "App mit Verbindungen nach außen aus: $a"; done
+has "$ARGV" "occ config:system:set serverid --type=integer --value=1"; t $(( $? == 0 )) "Server-ID gesetzt (ein Server)"
+has "$ARGV" "occ background-job:list --output=json"; t $(( $? == 0 )) "Hintergrundjobs abgeschalteter Apps werden gesucht"
 has "$ARGV" 'occ background:cron$'; t $(( $? == 0 )) "Hintergrundjobs auf Cron gestellt"
 python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["has_internet_connection"] is False and d["user_oidc"]["enable_default_claims"] is False' "$NCCFG_FILE" \
   && has "$ARGV" 'occ config:app:set core shareapi_restrict_user_enumeration_full_match_email --value=no$'
