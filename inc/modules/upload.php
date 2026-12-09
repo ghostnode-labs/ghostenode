@@ -755,7 +755,8 @@ function upl_block(string $id, ?array $mod, string $reason, bool $auto = false):
     @unlink(upl_path('v', $id));
     $reason = mb_substr(trim($reason), 0, 300);
     upl_db()->prepare("UPDATE upload_files SET status = 'blocked', mod_by = ?, mod_at = ?, mod_reason = ? WHERE id = ?")->execute([(int)($mod['id'] ?? 0), time(), $reason, $id]);
-    audit($auto ? 'Upload automatisch gesperrt (451)' : 'Upload gesperrt (451)', $id . '.' . $r['ext'] . ' · Konto #' . $r['user_id'] . ($reason !== '' ? ' · ' . $reason : ''), 'warn', $mod);
+    $line = [$auto ? 'Upload automatisch gesperrt (451)' : 'Upload gesperrt (451)', $id . '.' . $r['ext'] . ' · Konto #' . $r['user_id'] . ($reason !== '' ? ' · ' . $reason : ''), 'warn', $mod];
+    if ($auto) upl_audit(...$line); else audit(...$line);   // automatisch = in der Anfrage einer meldenden Person → ohne IP
     return 'Upload ' . $id . ' gesperrt – ausgeliefert wird jetzt 451.';
 }
 /** freigeben: Datei zurück, offene Meldungen erledigt */
@@ -849,7 +850,7 @@ function upl_report(string $id, array $in, string $ip, ?array $u = null, ?int $n
         }
         if ((int)$st->fetchColumn() >= $need) {
             if (upl_auto_budget($now)) upl_block($id, null, 'automatisch: ' . $need . ' Meldungen' . ($r['reviewed'] ? ' (angemeldet, nach Prüfung)' : '') . ' – wartet auf Prüfung', true);
-            else { set_setting('upl_auto_capped', (string)$now); audit('Upload: Grenze für automatische Sperren erreicht', $id . ' nicht gesperrt – bitte die Meldungen prüfen', 'warn', ['id' => 0, 'username' => 'Upload']); }
+            else { set_setting('upl_auto_capped', (string)$now); upl_audit('Upload: Grenze für automatische Sperren erreicht', $id . ' nicht gesperrt – bitte die Meldungen prüfen', 'warn', ['id' => 0, 'username' => 'Upload']); }
         }
     }
     return $ok;
@@ -858,11 +859,14 @@ function upl_report(string $id, array $in, string $ip, ?array $u = null, ?int $n
 function upl_auto_budget(int $now): bool {
     $max = upl_settings()['auto_hour'];
     if ($max <= 0) return false;
+    $lk = upl_lock('autobudget');   // zwei gleichzeitige Meldungen dürfen das Stundenbudget nicht überziehen
+    try {
     $ts = array_values(array_filter(array_map('intval', (array)json_decode(setting('upl_auto_ts', '[]'), true)), fn($t) => $t > $now - 3600));
     if (count($ts) >= $max) return false;
     $ts[] = $now;
     set_setting('upl_auto_ts', json_encode($ts));
     return true;
+    } finally { upl_unlock($lk); }
 }
 /** Zeitpunkt, zu dem die Grenze zuletzt erreicht wurde (0 = in den letzten 24 Std. nicht) – Hinweis in der Zentrale */
 function upl_auto_capped(): int { $t = (int)setting('upl_auto_capped', '0'); return $t > time() - 86400 ? $t : 0; }

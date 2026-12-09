@@ -13,7 +13,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 // Melden und Löschen per Lösch-Link bleiben auch in der Wartung für Gäste erreichbar (Pflicht zur Meldestelle, DSA) – alles andere wie immer
-$pubReq = isset($_GET['melden']) || isset($_GET['del']) || in_array((string)($_POST['action'] ?? ''), ['report', 'deltoken'], true);
+$pubPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+// POST: nur Melden/Lösch-Link zählt (sonst ginge z. B. „?melden=x“ + action=upload an Seitenrechten und Passwortwechsel vorbei); GET: nur die beiden Ansichten
+$pubReq = $pubPost ? in_array((string)($_POST['action'] ?? ''), ['report', 'deltoken'], true) : (isset($_GET['melden']) || isset($_GET['del']));
 if ($pubReq) { if (!auth_configured()) { header('Location: admin.php'); exit; } ip_block_check(); }
 else auth_require_setup();
 require_once __DIR__ . '/inc/modules/upload.php';

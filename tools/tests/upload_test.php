@@ -460,6 +460,12 @@ try {
     $rg = req('/upload.php'); $rm = req('/upload.php?melden=' . $wid);
     t($rg['code'] === 503 && $rm['code'] === 200 && str_contains($rm['body'], 'name="website"'), 'Wartung: Upload-Seite 503, Melden für Gäste weiter erreichbar');
     set_setting('maintenance', '0');
+    // Nachprüfung: „?melden=“ in der Adresse darf Hochladen nicht an Passwortwechsel/Seitenrechten vorbeischleusen
+    site_db()->prepare('UPDATE users SET must_change_pw = 1 WHERE id = ?')->execute([$U['cat']]);
+    $nb = (int)upl_db()->query('SELECT COUNT(*) FROM upload_files')->fetchColumn();
+    $r = req('/upload.php?melden=' . $wid, $jc, ['action' => 'upload', 'ajax' => '1', 'terms' => '1', 'expiry' => '1d', 'file' => $file('a.png')], array_merge($same, ['Accept: application/json']));
+    t($r['code'] !== 200 && (int)upl_db()->query('SELECT COUNT(*) FROM upload_files')->fetchColumn() === $nb, 'POST ?melden= mit action=upload bei Pflicht-Passwortwechsel → kein Upload');
+    site_db()->prepare('UPDATE users SET must_change_pw = 0 WHERE id = ?')->execute([$U['cat']]);
     // Admin-Bereich
     $jm = $login('mod');
     $r = req('/admin.php?tab=uploads', $jm);
