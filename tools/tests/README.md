@@ -555,3 +555,17 @@ bash tools/tests/mcp_root_test.sh               # Block „gn-mcp“; läuft auc
 php tools/tests/mcp_tab_test.php                # SQLite
 php my.php tools/tests/mcp_tab_test.php         # gleiche Tests gegen ein lokales Test-MySQL
 ```
+
+## 👥 VRChat-Gruppenkonto (inc/modules/vrcgruppe.php)
+
+Reine PHP-Tests mit einer VRChat-Attrappe (`$GLOBALS['__vg_transport']`) – nie echte Konten; starten kurz einen eingebauten PHP-Server für die Zentrale:
+
+```bash
+php tools/tests/vrcgruppe_test.php              # SQLite
+php my.php tools/tests/vrcgruppe_test.php       # gleiche Tests gegen ein lokales Test-MySQL/MariaDB
+```
+
+Geprüft werden u. a.: Passwort nie gespeichert (alle Tabellen, alle Dateien per grep, Sitzung), Cookie verschlüsselt, nur Besitzerin + Step-up,
+Admins nur lesen, nie über die Admin-App, Hauptkonto/Gruppenbesitzer abgelehnt, Kriterien (nur eindeutige Treffer annehmen, nie ablehnen),
+18+ nur bei ausdrücklicher 18+-Gruppe, Pause bei Not-Aus/Wartung, Event-Abgleich idempotent inkl. Ändern/Absagen, Ankündigungen (Grenze, nie 18+),
+Rückzug bei 429, Budget, abgelaufene Sitzung (Pause + einmalige Meldung), Moderation mit Rechten/Schutz/Audit-Log.
