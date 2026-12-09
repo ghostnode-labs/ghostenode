@@ -36,6 +36,14 @@
         if (q && !window.confirm(q)) ev.preventDefault();
     }, true);
 
+    // Lösch-Link: der Schlüssel steht im Fragment (#t=…) – das schickt der Browser nie an den Server (kein Zugriffsprotokoll, kein Referer)
+    var tok = $('up-deltok');
+    if (tok) {
+        var m = /(?:^#|&)t=([0-9A-Za-z]{32})/.exec(location.hash || '');
+        if (m && !tok.value) tok.value = m[1];
+        if (location.hash && history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+    }
+
     var form = $('up-form');
     if (!form || form.getAttribute('aria-disabled') === 'true') return;
     var input = $('up-files'), drop = $('up-drop'), queueEl = $('up-queue'), results = $('up-results'), go = $('up-go');
@@ -76,7 +84,7 @@
     }
     function card(r) {
         var c = el('article', 'up-card sz-m up-res'), head = el('div', 'up-res-head'), l = r.links;
-        if (l.thumb) { var im = el('img'); im.src = l.thumb; im.alt = 'Vorschau ' + r.id; head.appendChild(im); } else head.appendChild(el('span', 'up-pdfic', 'PDF'));
+        if (l.thumb) { var im = el('img'); im.src = l.thumb; im.alt = 'Vorschau ' + r.id; head.appendChild(im); } else head.appendChild(el('span', 'up-ph', '?'));
         var t = el('div'); var h = el('h2', '', r.name || r.id); h.setAttribute('data-no-i18n', ''); t.appendChild(h);
         t.appendChild(el('p', 'up-muted', [r.type, r.dims, r.size].filter(Boolean).join(' · ') + ' · läuft ab: ' + r.expires)); head.appendChild(t); c.appendChild(head);
         c.appendChild(field('Direktlink', l.direct, 'd' + r.id)); c.appendChild(field('Ansichtsseite', l.viewer, 'v' + r.id)); c.appendChild(field('BBCode', l.bbcode, 'b' + r.id));

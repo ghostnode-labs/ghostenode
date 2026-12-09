@@ -58,7 +58,7 @@ body.up { padding: 0; display: block; }
 .up-res-head { display: flex; gap: 12px; align-items: center; min-width: 0; }
 .up-res-head img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: #0b121b; flex: none; }
 .up-res-head h2 { margin: 0 0 4px; }
-.up-pdfic { width: 72px; height: 72px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 8px; font-weight: 700; color: var(--text-muted); font-size: .85rem; }
+.up-ph { width: 72px; height: 72px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 8px; font-weight: 700; color: var(--text-muted); font-size: .85rem; }
 .up-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .up-copy label { font-size: .78rem; color: var(--text-muted); }
 .up-copy-row { display: flex; gap: 6px; min-width: 0; }

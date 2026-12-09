@@ -3,8 +3,8 @@
 /**
  * Admin-Zentrale – „📤 Upload“ (GhostNode Upload, inc/modules/upload.php):
  *  • Zahlen (Dateien, Speicher, gesperrt, offene Meldungen, letzte 24 Std., Konten) und Stand der Subdomain.
- *  • Einstellungen (Recht system.manage): Uploads pausieren, PDF an/aus, Größe je Datei, Kontingent (Standard + je Rolle), Tagesgrenze,
- *    automatisch sperren ab N Meldungen.
+ *  • Einstellungen (Recht system.manage): Uploads pausieren, Größe je Datei, Kontingent (Standard + je Rolle), Tagesgrenze, automatisch
+ *    sperren ab N Meldungen und höchstens M je Stunde, Mindest-Freiplatz und Gesamtgrenze des Speichers.
  *  • Warteschlange (Recht upload.moderate): gemeldete Dateien sperren (451), freigeben, löschen (410), Konto vom Hochladen ausschließen;
  *    Datei per ID/Adresse direkt sperren oder löschen; ausgeschlossene Konten wieder zulassen. Alles im Protokoll.
  */
@@ -65,11 +65,14 @@ function admin_upl_view(): void {
         $roles = site_db()->query("SELECT id, name, slug, is_system FROM roles WHERE kind <> 'trenner' ORDER BY position DESC, id")->fetchAll(PDO::FETCH_ASSOC);
         echo '<form method="POST" action="admin.php?tab=uploads" class="upa-set"><input type="hidden" name="tab" value="uploads"><input type="hidden" name="action" value="upl_settings">'
             . '<label class="chk"><input type="checkbox" name="paused" value="1"' . ($s['paused'] ? ' checked' : '') . '> Uploads pausieren</label>'
-            . '<label class="chk"><input type="checkbox" name="pdf" value="1"' . ($s['pdf'] ? ' checked' : '') . '> PDF erlauben (nur Download)</label>'
+            . '<span></span>'
             . '<label>Größe je Datei (MB)<input type="number" name="max_mb" min="1" max="100" value="' . (int)$s['max_mb'] . '"></label>'
             . '<label>Kontingent je Konto (MB)<input type="number" name="quota_mb" min="0" max="1048576" value="' . (int)$s['quota_mb'] . '"></label>'
             . '<label>Uploads je Konto in 24 Std.<input type="number" name="day_limit" min="1" max="10000" value="' . (int)$s['day_limit'] . '"></label>'
             . '<label>Automatisch sperren ab Meldungen (0 = aus)<input type="number" name="auto_block" min="0" max="50" value="' . (int)$s['auto_block'] . '"></label>'
+            . '<label>Höchstens automatische Sperren je Stunde<input type="number" name="auto_hour" min="0" max="1000" value="' . (int)$s['auto_hour'] . '"></label>'
+            . '<label>Mindestens frei auf dem Speicher (MB)<input type="number" name="min_free_mb" min="0" max="1048576" value="' . (int)$s['min_free_mb'] . '"></label>'
+            . '<label>Gesamtgrenze aller Uploads (GB, 0 = keine)<input type="number" name="total_gb" min="0" max="100000" value="' . (int)$s['total_gb'] . '"></label>'
             . '<details class="wide"><summary>Kontingent je Rolle (leer = Standard; es gilt der größte Wert der eigenen Rollen)</summary><div class="upa-set" style="margin-top:8px">';
         foreach ($roles as $r) {
             $def = (string)$r['slug'] === 'supporter' ? UPL_QUOTA_SUPPORTER_MB : ((int)$r['is_system'] ? UPL_QUOTA_ADMIN_MB : null);
@@ -77,13 +80,14 @@ function admin_upl_view(): void {
             echo '<label>' . $h($r['name']) . ' (MB)<input type="number" name="role_quota[' . (int)$r['id'] . ']" min="0" max="1048576" value="' . ($v !== null ? (int)$v : '') . '" placeholder="' . ($def !== null ? $def . ' (Standard der Rolle)' : 'Standard') . '"></label>';
         }
         echo '</div></details><div class="wide"><button class="btn btn-gold">Speichern</button></div></form>';
-    } else echo '<p class="muted small">Pause ' . ($s['paused'] ? 'an' : 'aus') . ' · PDF ' . ($s['pdf'] ? 'an' : 'aus') . ' · ' . (int)$s['max_mb'] . ' MB je Datei · ' . (int)$s['quota_mb'] . ' MB je Konto. Ändern: Recht „System“.</p>';
-    echo '<p class="muted small">Not-Aus und Wartung sperren neue Uploads automatisch; vorhandene Dateien bleiben erreichbar. Nur jugendfreie Inhalte.</p></div>';
+    } else echo '<p class="muted small">Pause ' . ($s['paused'] ? 'an' : 'aus') . ' · ' . (int)$s['max_mb'] . ' MB je Datei · ' . (int)$s['quota_mb'] . ' MB je Konto. Ändern: Recht „System“.</p>';
+    echo '<p class="muted small">Not-Aus und Wartung sperren neue Uploads automatisch; vorhandene Dateien bleiben erreichbar. Nur jugendfreie Inhalte. Nur PNG, JPEG, WebP und GIF.</p></div>';
     if (!$mod) { echo '</div>'; return; }
     // Warteschlange
     $open = upl_reports_open(100);
     $base = upl_configured() ? upl_base() : '';
     echo '<div class="panel sz-xl"><div class="panel-title"><span>// Gemeldete Dateien (' . count($open) . ')</span></div>';
+    if ($cap = upl_auto_capped()) echo '<p class="sv-bad small" role="alert">⚠ Grenze für automatische Sperren erreicht (' . $h(date('d.m.Y H:i', $cap)) . ') – gemeldete Dateien blieben online. Bitte die Meldungen prüfen; die Grenze steht in den Einstellungen.</p>';
     if (!$open) echo '<p class="muted">Keine offenen Meldungen. 🎉</p>';
     foreach ($open as $r) {
         $id = $r['id'];

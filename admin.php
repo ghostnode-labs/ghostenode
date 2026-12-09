@@ -571,6 +571,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                 require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower
                 av_delete_user($uid);   // 9.6: Profilbild samt Dateien
+                if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostNode Upload: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 audit('Benutzer gelöscht', $u['username'], 'security');
                 $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
@@ -619,6 +620,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             if ($self) continue 2;
                             if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                             av_delete_user($uid);   // 9.6: Profilbild samt Dateien
+                            if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostNode Upload: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                             $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                             break;
                         default: throw new InvalidArgumentException('Unbekannte Aktion.');

@@ -44,6 +44,7 @@ $mkrole = function (array $perms, string $slug = '') use ($db, $tag) {
     return $id;
 };
 $rPlain = $mkrole([]); $rMod = $mkrole(['admin.access', 'upload.moderate']); $rSys = $mkrole(['admin.access', 'system.manage']);
+$db->prepare('UPDATE roles SET position = ? WHERE id = ?')->execute([900, $rMod]); $db->prepare('UPDATE roles SET position = ? WHERE id = ?')->execute([901, $rSys]);   // Rangfolge: Moderation über Mitgliedern
 $U = [];
 foreach (['ann' => $rPlain, 'ben' => $rPlain, 'cat' => $rPlain, 'dan' => $rPlain, 'eve' => $rPlain, 'fay' => $rPlain, 'mod' => $rMod, 'sys' => $rSys] as $k => $r) $U[$k] = auth_create($k . $tag, 'Test-Passwort-123!', $r, ucfirst($k) . ' Test');
 $u = fn(string $k) => user_load($U[$k]);
@@ -87,7 +88,7 @@ function gif_anim(): string {
 $PDF = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
 
 // ---------- Erkennen, Prüfen, neu kodieren ----------
-t(upl_sniff(gd_png()) === 'png' && upl_sniff(gd_jpg()) === 'jpg' && upl_sniff(gd_webp()) === 'webp' && upl_sniff(gd_gif(1)) === 'gif' && upl_sniff($PDF) === 'pdf' && upl_sniff('<svg/>') === '', 'Art an den ersten Bytes erkannt');
+t(upl_sniff(gd_png()) === 'png' && upl_sniff(gd_jpg()) === 'jpg' && upl_sniff(gd_webp()) === 'webp' && upl_sniff(gd_gif(1)) === 'gif' && upl_sniff($PDF) === '' && upl_sniff('<svg/>') === '', 'Art an den ersten Bytes erkannt');
 $p = upl_process(gd_png(40, 30));
 t($p['ext'] === 'png' && $p['mime'] === 'image/png' && $p['w'] === 40 && $p['h'] === 30 && $p['thumb'] && imagecreatefromstring($p['bytes']) !== false, 'PNG angenommen, neu kodiert, Vorschau erzeugt');
 $p = upl_process(gd_webp());
@@ -117,10 +118,8 @@ t(throws(fn() => upl_process($bomb), '/zu viele Pixel/', 413), 'Dekompressionsbo
 $vp8x = 'VP8X' . pack('V', 10) . "\x02\0\0\0" . substr(pack('V', 99), 0, 3) . substr(pack('V', 99), 0, 3);
 $awebp = 'RIFF' . pack('V', 4 + strlen($vp8x)) . 'WEBP' . $vp8x;
 t(throws(fn() => upl_process($awebp), '/Animierte WebP/', 415), 'animierte WebP abgelehnt (Hinweis auf GIF)');
-t(throws(fn() => upl_process($PDF), '/PDF/', 415), 'PDF ohne Einstellung abgelehnt');
-t(upl_process($PDF, true)['ext'] === 'pdf', 'PDF mit Einstellung angenommen (unverändert)');
-t(throws(fn() => upl_process(str_replace('/Type /Catalog', '/Type /Catalog /OpenAction << /S /JavaScript /JS (app.alert(1)) >>', $PDF), true), '/aktiven Inhalten/'), 'PDF mit JavaScript abgelehnt');
-t(throws(fn() => upl_process(str_replace('/Type /Catalog', '/Type /Catalog /Names << /J#61vaScript 2 0 R >>', $PDF), true), '/aktiven Inhalten/'), 'PDF mit verstecktem /J#61vaScript abgelehnt');
+t(throws(fn() => upl_process($PDF), '/nicht erlaubt/', 415), 'PDF wird nie angenommen (Unterstützung entfernt)');
+t(!function_exists('upl_pdf_check') && !isset(UPL_TYPES['pdf']) && !isset(UPL_DEFAULTS['upl_pdf']), 'kein PDF-Code, keine PDF-Einstellung');
 
 // ---------- Speichern, Adressen, Ansichtsseite ----------
 rl_reset();
@@ -136,7 +135,7 @@ t(!str_contains($dump, '203.0.113.7'), 'Klar-IP steht nirgends in der Tabelle');
 $l = $res['links'];
 t($l['direct'] === 'https://up.gn.example.test/' . $id . '.png' && $l['viewer'] === 'https://up.gn.example.test/v/' . $id && $l['thumb'] === 'https://up.gn.example.test/t/' . $id . '.' . $r['thumb_ext'], 'Adressen auf up.<Domain>: /<id>.png, /v/<id>, /t/<id>');
 t($l['bbcode'] === '[img]' . $l['direct'] . '[/img]' && $l['bbthumb'] === '[url=' . $l['viewer'] . '][img]' . $l['thumb'] . '[/img][/url]' && str_contains($l['html'], '<img src="' . $l['direct'] . '"') && str_starts_with($l['md'], '[![Bild ' . $id . ']('), 'BBCode, BBCode mit Vorschau, HTML, Markdown');
-t(preg_match('#^https://gn\.example\.test/upload\.php\?del=' . $id . '&t=[0-9A-Za-z]{32}$#', $l['delete']) === 1 && $r['del_hash'] === hash('sha256', $res['token']), 'Lösch-Link einmalig, nur Prüfsumme gespeichert');
+t(preg_match('#^https://gn\.example\.test/upload\.php\?del=' . $id . '\#t=[0-9A-Za-z]{32}$#', $l['delete']) === 1 && $r['del_hash'] === hash('sha256', $res['token']), 'Lösch-Link einmalig, nur Prüfsumme gespeichert');
 $v = (string)file_get_contents(upl_path('v', $id));
 t(!preg_match('/<script|\son\w+=|javascript:/i', $v) && str_contains($v, '/assets/up.css') && str_contains($v, 'https://gn.example.test/upload.php?melden=' . $id) && str_contains($v, 'datenschutz.php#verantwortlicher'), 'Ansichtsseite: ohne Skript, mit Melden-, Kontakt- und Datenschutz-Link');
 t(!str_contains($v, 'Mein Bild') && !str_contains($v, 'Ann Test'), 'Ansichtsseite ohne Dateiname und ohne Konto (nur mit Link sichtbar)');
@@ -144,12 +143,7 @@ t(is_file(UPL_DIR . '/pub/assets/up.css') && str_contains((string)file_get_conte
 $res2 = upl_store($u('ann'), gif_anim(), 'anim.gif', 'never', '203.0.113.7');
 t($res2['row']['frames'] === 2 && $res2['row']['expires'] === 0 && is_file(upl_path('f', $res2['row']['id'], 'gif')), 'animierte GIF gespeichert, läuft nie ab');
 t(upl_store($u('ann'), $ex, 'foto.jpg', 'quatsch', '203.0.113.7')['row']['expires'] - time() > 29 * 86400, 'unbekannte Ablauf-Angabe → 30 Tage');
-t(throws(fn() => upl_store($u('ann'), $PDF, 'a.pdf', '1d', '203.0.113.7'), '/PDF/'), 'PDF aus (Standard)');
-set_setting('upl_pdf', '1');
-$rp = upl_store($u('ann'), $PDF, 'a.pdf', '1d', '203.0.113.7');
-t($rp['row']['ext'] === 'pdf' && $rp['row']['thumb_ext'] === '' && str_contains($rp['links']['bbcode'], '[url=') && str_contains((string)file_get_contents(upl_path('v', $rp['row']['id'])), 'download'), 'PDF mit Einstellung: gespeichert, Ansicht mit Download, BBCode als Link');
-set_setting('upl_pdf', '0');
-t(throws(fn() => upl_store($u('ann'), '<svg/>', 'x.svg', '1d', '203.0.113.7'), '/SVG/', 415) && (int)$db->query("SELECT COUNT(*) FROM upload_files WHERE user_id = " . $U['ann'])->fetchColumn() === 4, 'abgelehnte Datei hinterlässt keine Zeile');
+t(throws(fn() => upl_store($u('ann'), '<svg/>', 'x.svg', '1d', '203.0.113.7'), '/SVG/', 415) && (int)$db->query("SELECT COUNT(*) FROM upload_files WHERE user_id = " . $U['ann'])->fetchColumn() === 3, 'abgelehnte Datei hinterlässt keine Zeile');
 
 // ---------- Grenzen: Größe, Kontingent je Rolle, Tagesgrenze, Bremse ----------
 rl_reset();
@@ -247,9 +241,9 @@ t(throws(fn() => upl_store($u('fay'), gd_png(), 'x.png', '1d', '198.51.100.6'), 
 t(throws(fn() => admin_upl_post('upl_ban', ['uid' => $U['mod']], $u('mod')), '/eigene/'), 'eigenes Konto nicht ausschließbar');
 admin_upl_post('upl_unban', ['uid' => $U['fay']], $u('mod'));
 t(upl_block_reason($u('fay')) === '', 'Ausschluss aufgehoben');
-admin_upl_post('upl_settings', ['paused' => '1', 'pdf' => '1', 'max_mb' => '999', 'quota_mb' => '-5', 'day_limit' => '7', 'auto_block' => '2', 'role_quota' => [$rPlain => '50', 'x' => '9', $rMod => '']], $u('sys'));
+admin_upl_post('upl_settings', ['paused' => '1', 'max_mb' => '999', 'quota_mb' => '-5', 'day_limit' => '7', 'auto_block' => '2', 'role_quota' => [$rPlain => '50', 'x' => '9', $rMod => '']], $u('sys'));
 $st = upl_settings();
-t($st['paused'] && $st['pdf'] && $st['max_mb'] === 100 && $st['quota_mb'] === 0 && $st['day_limit'] === 7 && $st['auto_block'] === 2 && $st['quota_roles'] === [(string)$rPlain => 50], 'Einstellungen gespeichert und begrenzt');
+t($st['paused'] && $st['max_mb'] === 100 && $st['quota_mb'] === 0 && $st['day_limit'] === 7 && $st['auto_block'] === 2 && $st['quota_roles'] === [(string)$rPlain => 50], 'Einstellungen gespeichert und begrenzt');
 foreach (UPL_DEFAULTS as $k => $vv) set_setting($k, $vv);
 t(upl_admin_id('https://up.gn.example.test/t/' . $id . '.webp') === $id && upl_admin_id($id) === $id && upl_admin_id('../../etc/passwd') === '', 'ID aus Adresse lesen, Unsinn abgelehnt');
 $audit = json_encode($db->query("SELECT action, detail FROM audit_log WHERE action LIKE 'Upload%' ORDER BY id")->fetchAll());
@@ -260,7 +254,7 @@ foreach (['Upload hochgeladen', 'Upload gelöscht', 'Upload gemeldet', 'Upload a
 $sx = upl_stats();
 t($sx['files'] >= 5 && $sx['bytes'] > 0 && $sx['users'] >= 3 && $sx['deleted'] >= 1, 'Statistik: Dateien, Speicher, Konten, gelöscht');
 $exp = upl_export_user($U['ann']);
-t(count($exp) === 4 && !str_contains(json_encode($exp), 'ip') && str_starts_with($exp[0]['file'], 'https://up.gn.example.test/'), 'Export: eigene Uploads mit Links, ohne IP');
+t(count($exp) === 3 && !str_contains(json_encode($exp), 'ip') && str_starts_with($exp[0]['file'], 'https://up.gn.example.test/'), 'Export: eigene Uploads mit Links, ohne IP');
 upl_delete_user($U['ann']);
 t(upl_list_user($U['ann']) === [] && is_file(upl_path('g', $id)) && !is_file(upl_path('f', $id, 'png')) && (int)$db->query('SELECT COUNT(*) FROM upload_files WHERE user_id = ' . $U['ann'])->fetchColumn() === 0, 'Kontolöschung: alle Dateien weg (410), Zeilen vom Konto gelöst');
 // ---------- Ablauf und Aufräumen ----------
@@ -281,6 +275,111 @@ $src = '';
 foreach (['upload.php', 'inc/modules/upload.php', 'inc/admin/upload_tab.php', 'assets/js/upload.js'] as $f) $src .= file_get_contents($root . '/' . $f);
 t(!preg_match('/\son(click|submit|load|change|error)\s*=/i', $src), 'keine Inline-Ereignisse (CSP)');
 t(!preg_match('/18\+-Inhalte? (sind )?erlaubt|nsfw\.php/i', $src) && str_contains($src, 'jugendfrei'), 'nur jugendfrei (Hinweis), keine Verbindung zum 18+-Bereich');
+
+// ---------- Sicherheitsprüfung 2026-12-09 (M1–M5, G1–G11) ----------
+rl_reset();
+foreach (UPL_DEFAULTS as $k => $vv) set_setting($k, $vv);
+$V = [];
+foreach (['r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'gus', 'hal'] as $k) $V[$k] = user_load(auth_create($k . $tag, 'Test-Passwort-123!', $rPlain, ucfirst($k)));
+// M1: GIF – vom Hochladenden gewählte Bytes, Einzelbild-Grenzen, Summe der Einzelbilder (Proben des Prüfers)
+$mkg = function (int $sw, int $sh, array $frames): string {
+    $o = 'GIF89a' . pack('vv', $sw, $sh) . "\x80\x00\x00" . "\x00\x00\x00\xff\xff\xff";
+    foreach ($frames as [$fl, $ft, $fw, $fh, $data]) $o .= "\x2C" . pack('vvvv', $fl, $ft, $fw, $fh) . "\x00" . "\x02" . $data . "\x00";
+    return $o . "\x3B";
+};
+$pl = '<script>alert(1)</script><html>' . str_repeat('A', 100);
+$okData = upl_lzw_encode(str_repeat("\x01", 16), 2);   // gültige Daten für 4×4 (mit 0-Block am Ende)
+$okData = substr($okData, 0, -1);
+t(throws(fn() => upl_process($mkg(4, 4, [[0, 0, 4, 4, $okData], [0, 0, 4, 4, chr(strlen($pl)) . $pl]])), '/beschädigt|Daten/'), 'GIF: frei gewählte Bytes als Bilddaten (Einzelbild 2) abgelehnt');
+t(throws(fn() => upl_process($mkg(4, 4, [[0, 0, 4, 4, $okData . chr(strlen($pl)) . $pl]])), '/beschädigt|Daten/'), 'GIF: Nutzlast nach gültigen Bilddaten abgelehnt');
+t(throws(fn() => upl_process($mkg(1, 1, [[0, 0, 10000, 10000, $okData]])), '/außerhalb/'), 'GIF: Einzelbild größer als der Bildschirm abgelehnt');
+t(throws(fn() => upl_process($mkg(4, 4, [[2, 0, 4, 4, $okData]])), '/außerhalb/'), 'GIF: Einzelbild über den Rand (links + Breite) abgelehnt');
+$big20 = substr(upl_lzw_encode(str_repeat("\x01", 5000 * 4000), 2), 0, -1);
+$many = []; for ($i = 0; $i < 3; $i++) $many[] = [0, 0, 5000, 4000, $big20];
+t(throws(fn() => upl_gif_clean($mkg(5000, 4000, $many)), '/zu groß/', 413), 'GIF: Summe der Einzelbild-Pixel begrenzt (3 × 20 MP)');
+$ga2 = gif_anim();
+[$clean] = upl_gif_clean($ga2);
+$p2 = 0; $frameData = [];
+// Bilddaten der Ausgabe = genau das, was der eigene Kodierer aus den dekodierten Indizes macht (nichts vom Original übernommen)
+$im1 = imagecreatefromstring($ga2); $im2 = imagecreatefromstring($clean); $same = true;
+for ($y = 0; $y < 12; $y++) for ($x = 0; $x < 16; $x++) if (imagecolorsforindex($im1, imagecolorat($im1, $x, $y)) != imagecolorsforindex($im2, imagecolorat($im2, $x, $y))) $same = false;
+t($same, 'GIF: Bild nach Dekodieren + Neu-Kodieren gleich');
+$noise = ''; for ($i = 0; $i < 200 * 150; $i++) $noise .= chr(random_int(0, 255));
+t(upl_lzw_decode(substr(implode('', array_map(fn($b) => substr($b, 1), str_split(substr(upl_lzw_encode($noise, 8), 0, -1), 256))), 0), 8, 200 * 150) === $noise, 'LZW: Kodierer/Dekoder verlustfrei (Rauschen, Wortlängen bis 12 Bit, Neustart des Wörterbuchs)');
+$gNoise = 'GIF89a' . pack('vv', 200, 150) . "\xF7\x00\x00" . str_repeat("\x10\x20\x30", 256) . "\x2C" . pack('vvvv', 0, 0, 200, 150) . "\x00\x08" . upl_lzw_encode($noise, 8) . "\x3B";
+$gi = imagecreatefromstring(upl_gif_clean($gNoise)[0]);
+t($gi && imagesx($gi) === 200 && imagecolorat($gi, 17, 33) === ord($noise[33 * 200 + 17]), 'GIF mit eigenem Kodierer: GD liest jeden Farbindex richtig');
+t(strpos(file_get_contents($root . '/inc/modules/upload.php'), 'keine Original-LZW-Daten') !== false, 'Kommentar beschreibt das Neu-Kodieren');
+// M2: IPv6 je /64, „geprüft“, Grenze je Stunde
+t(upl_ip_hash('2001:db8:1:2::1') === upl_ip_hash('2001:db8:1:2:ffff:eeee::9') && upl_ip_hash('2001:db8:1:2::1') !== upl_ip_hash('2001:db8:1:3::1') && upl_ip_hash('192.0.2.1') !== upl_ip_hash('192.0.2.2'), 'IPv6 als /64 zusammengefasst (IPv4 je Adresse)');
+$rv = upl_store($V['gus'], gd_png(), 'rv.png', '30d', '198.51.100.20')['row']['id'];
+$now = time();
+$frm = fn(string $fid, array $x = []) => $x + ['reason' => 'spam', 'note' => '', 'ts' => $now - 10, 'sig' => upl_form_sig($fid, $now - 10), 'website' => ''];
+foreach (['2001:db8:9:9::1', '2001:db8:9:9::2', '2001:db8:9:9::3'] as $ip6) upl_report($rv, $frm($rv), $ip6, null, $now);
+t(upl_row($rv)['status'] === 'active' && (int)$db->query("SELECT COUNT(*) FROM upload_reports WHERE file_id = '" . $rv . "'")->fetchColumn() === 1, 'drei IPv6-Adressen aus einem /64 zählen als eine Meldung');
+foreach (['192.0.2.31', '192.0.2.32', '192.0.2.33'] as $ip4) upl_report($rv, $frm($rv), $ip4, null, $now);
+t(upl_row($rv)['status'] === 'blocked', 'drei verschiedene Meldende: automatisch gesperrt');
+upl_unblock($rv, $u('mod'));
+t(upl_row($rv)['reviewed'] === 1 && upl_row($rv)['status'] === 'active', 'Freigabe durch die Moderation markiert „geprüft“');
+foreach (['192.0.2.41', '192.0.2.42', '192.0.2.43', '192.0.2.44'] as $ip4) upl_report($rv, $frm($rv), $ip4, null, $now + 5);
+t(upl_row($rv)['status'] === 'active', 'nach „geprüft“: Gäste-Meldungen sperren nicht mehr automatisch');
+foreach (['r1', 'r2', 'r3', 'r4', 'r5'] as $i => $k) upl_report($rv, $frm($rv), '192.0.2.5' . $i, $V[$k], $now + 5);
+t(upl_row($rv)['status'] === 'active', 'nach „geprüft“: 5 angemeldete Meldende reichen nicht (Schwelle 2 × 3)');
+upl_report($rv, $frm($rv), '192.0.2.59', $V['r6'], $now + 5);
+t(upl_row($rv)['status'] === 'blocked', 'nach „geprüft“: 6 angemeldete Meldende sperren');
+set_setting('upl_auto_hour', '1'); set_setting('upl_auto_ts', '[]'); set_setting('upl_auto_capped', '0');
+$c1 = upl_store($V['gus'], gd_png(), 'c1.png', '30d', '198.51.100.20')['row']['id']; $c2 = upl_store($V['gus'], gd_png(), 'c2.png', '30d', '198.51.100.20')['row']['id'];
+foreach ([$c1, $c2] as $cid) foreach (['192.0.2.71', '192.0.2.72', '192.0.2.73'] as $ip4) upl_report($cid, $frm($cid), $ip4, null, $now);
+t(upl_row($c1)['status'] === 'blocked' && upl_row($c2)['status'] === 'active' && upl_auto_capped() > 0, 'höchstens N automatische Sperren je Stunde, danach Hinweis für die Zentrale');
+foreach (UPL_DEFAULTS as $k => $vv) set_setting($k, $vv);
+// M4: keine Klar-IP im Protokoll bei Hochladen/Melden/Löschen
+$_SERVER['REMOTE_ADDR'] = '203.0.113.99';
+$a4 = upl_store($V['hal'], gd_png(), 'a4.png', '30d', '203.0.113.99');
+upl_report($a4['row']['id'], $frm($a4['row']['id']), '203.0.113.99', null, $now);
+upl_delete_token($a4['row']['id'], $a4['token'], '203.0.113.99');
+$ips = $db->query("SELECT ip FROM audit_log WHERE action IN ('Upload hochgeladen', 'Upload gemeldet', 'Upload gelöscht') ORDER BY id DESC LIMIT 3")->fetchAll(PDO::FETCH_COLUMN);
+$ev = json_encode($db->query("SELECT * FROM event_log ORDER BY id DESC LIMIT 5")->fetchAll());
+t(count($ips) === 3 && implode('', $ips) === '' && !str_contains($ev, '203.0.113') && $_SERVER['REMOTE_ADDR'] === '203.0.113.99', 'Protokoll ohne Klar-IP (Audit + Ereignis-Log), IP danach wieder gesetzt');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+// G4: gesperrt → nicht selbst löschbar; Quarantäne nach Ablauf noch 30 Tage
+$q = upl_store($V['hal'], gd_png(), 'q.png', '1d', '198.51.100.30'); $qid = $q['row']['id'];
+upl_block($qid, $u('mod'), 'Test');
+t(throws(fn() => upl_delete_own($V['hal'], $qid), '/Moderation/', 409) && throws(fn() => upl_delete_token($qid, $q['token'], '198.51.100.30'), '/Moderation/', 409) && upl_row($qid)['status'] === 'blocked', 'gesperrte Datei: weder in „Meine Uploads“ noch per Lösch-Link löschbar');
+upl_cleanup(time() + 2 * 86400);
+t(upl_row($qid)['status'] === 'blocked' && is_file(upl_quarantine_paths(upl_row($qid))[0]), 'abgelaufen + gesperrt: bleibt in der Quarantäne');
+upl_cleanup(time() + 32 * 86400);
+t(upl_row($qid)['status'] === 'deleted' && !is_file(upl_quarantine_paths(upl_row($qid))[0]), '30 Tage nach Ablauf: Quarantäne gelöscht');
+// G6: Rangfolge beim Ausschluss
+t(throws(fn() => admin_upl_post('upl_ban', ['uid' => $U['sys']], $u('mod')), '/höhere Rolle/') && upl_block_reason($u('sys')) === '', 'Ausschluss: Konto mit höherer Rolle abgelehnt');
+// G1/G2/G3: Sperren, Freiplatz, Gesamtgrenze, Dekodier-Plätze
+set_setting('upl_min_free_mb', '1048576');
+t(throws(fn() => upl_store($V['hal'], gd_png(), 'x.png', '1d', '198.51.100.30'), '/fast voll/', 507), 'Mindest-Freiplatz auf dem Speicher (507)');
+set_setting('upl_min_free_mb', '0'); set_setting('upl_total_gb', '1');
+$db->prepare("INSERT INTO upload_files (id, user_id, ext, size, created, status) VALUES (?, 0, 'png', ?, ?, 'active')")->execute(['ZZbigbigbig1', 1100 * 1048576, time()]);
+t(throws(fn() => upl_store($V['hal'], gd_png(), 'x.png', '1d', '198.51.100.30'), '/Gesamtgrenze/', 507), 'Gesamtgrenze aller Uploads (507)');
+$db->exec("DELETE FROM upload_files WHERE id = 'ZZbigbigbig1'");
+foreach (UPL_DEFAULTS as $k => $vv) set_setting($k, $vv);
+$held = []; for ($i = 0; $i < UPL_DECODE_SLOTS; $i++) { $hh = fopen(DATA_DIR . '/cache/upl-slot-' . $i . '.lock', 'c'); flock($hh, LOCK_EX); $held[] = $hh; }
+$GLOBALS['__upl_slot_tries'] = 2;
+t(throws(fn() => upl_process(gd_png()), '/ausgelastet/', 503), 'alle Dekodier-Plätze belegt → 503 statt Überlast');
+foreach ($held as $hh) { flock($hh, LOCK_UN); fclose($hh); } unset($GLOBALS['__upl_slot_tries']);
+t(upl_process(gd_png())['ext'] === 'png', 'Plätze frei → geht wieder');
+$lk = upl_lock('u' . $V['hal']['id']); $h2 = fopen(DATA_DIR . '/cache/upl-u' . $V['hal']['id'] . '.lock', 'c');
+t(!flock($h2, LOCK_EX | LOCK_NB), 'Sperre je Konto um Kontingent-/Tagesprüfung + Eintrag');
+fclose($h2); upl_unlock($lk);
+// M3 + G11: Stapel ohne Obergrenze, Meldungen des Kontos geleert
+$bu = $V['r1']; $bid = (int)$bu['id'];
+$ins = $db->prepare("INSERT INTO upload_files (id, user_id, ext, mime, size, created, expires, status) VALUES (?, ?, 'png', 'image/png', 10, ?, 0, 'active')");
+for ($i = 0; $i < 1205; $i++) $ins->execute([sprintf('B%011d', $i), $bid, time() - $i]);
+t(count(upl_export_user($bid)) === 1205, 'Export ohne Obergrenze (1205 Uploads in Stapeln)');
+$db->prepare("UPDATE upload_reports SET contact = 'mail@example.org' WHERE user_id = ?")->execute([$bid]);
+upl_delete_user($bid);
+t((int)$db->query("SELECT COUNT(*) FROM upload_files WHERE status = 'active' AND (user_id = $bid OR id LIKE 'B0%')")->fetchColumn() === 0, 'Kontolöschung löscht alle (auch > 1000)');
+t((int)$db->query("SELECT COUNT(*) FROM upload_reports WHERE user_id = $bid OR contact = 'mail@example.org'")->fetchColumn() === 0, 'Kontolöschung: eigene Meldungen ohne Konto und Kontakt');
+$adm = (string)file_get_contents($root . '/admin.php');
+t(substr_count($adm, "upl_delete_user(\$uid)") === 2, 'admin.php: Löschen und Sammel-Löschen entfernen auch die Uploads');
+// G10: Lösch-Schlüssel nur im Fragment
+t(str_contains((string)file_get_contents($root . '/assets/js/upload.js'), 'location.hash') && !str_contains((string)file_get_contents($root . '/upload.php'), "\$_GET['t']"), 'Lösch-Schlüssel im Fragment (#t=…), nie aus der Adresse gelesen');
 
 // ---------- HTTP (eingebauter PHP-Server, gleiche Datenbank) ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
@@ -353,6 +452,14 @@ try {
     t($r['code'] === 200 && str_contains($r['body'], 'Endgültig löschen') && str_contains($r['body'], 'data-confirm'), 'Lösch-Link: Bestätigungsseite');
     $r = req('/upload.php', '', ['action' => 'deltoken', 'id' => $j['id'], 't' => $tok], $same);
     t($r['code'] === 200 && str_contains($r['body'], 'Gelöscht') && upl_row($j['id'])['status'] === 'deleted', 'Lösch-Link über die Seite: gelöscht');
+    // G10: Bestätigungsseite ohne Schlüssel in der Adresse; G7: Melden/Löschen auch in der Wartung
+    $wst = upl_store(user_load($U['cat']), gd_png(), 'w.png', '30d', '198.51.100.40'); $wid = $wst['row']['id'];
+    $r = req('/upload.php?del=' . $wid);
+    t($r['code'] === 200 && str_contains($r['body'], 'id="up-deltok"') && !str_contains($r['body'], $wst['token']) && str_contains($wst['links']['delete'], '#t='), 'Lösch-Seite ohne Schlüssel (kommt aus dem Fragment oder wird eingefügt)');
+    set_setting('maintenance', '1');
+    $rg = req('/upload.php'); $rm = req('/upload.php?melden=' . $wid);
+    t($rg['code'] === 503 && $rm['code'] === 200 && str_contains($rm['body'], 'name="website"'), 'Wartung: Upload-Seite 503, Melden für Gäste weiter erreichbar');
+    set_setting('maintenance', '0');
     // Admin-Bereich
     $jm = $login('mod');
     $r = req('/admin.php?tab=uploads', $jm);

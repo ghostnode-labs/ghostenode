@@ -21,7 +21,6 @@ a { color: var(--cyan); } a:focus-visible, input:focus-visible { outline: 2px so
 .up-f input { width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text);
     font: .8rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .up-muted { color: var(--muted); font-size: .85rem; }
-.up-pdf { font-size: 1.1rem; }
 .up-btn { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border: 1px solid var(--cyan); border-radius: 8px; text-decoration: none; }
 .up-foot { font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
 .up-foot a { min-height: 28px; display: inline-flex; align-items: center; }

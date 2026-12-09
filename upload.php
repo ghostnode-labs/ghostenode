@@ -12,7 +12,10 @@ declare(strict_types=1);
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
-auth_require_setup();
+// Melden und Löschen per Lösch-Link bleiben auch in der Wartung für Gäste erreichbar (Pflicht zur Meldestelle, DSA) – alles andere wie immer
+$pubReq = isset($_GET['melden']) || isset($_GET['del']) || in_array((string)($_POST['action'] ?? ''), ['report', 'deltoken'], true);
+if ($pubReq) { if (!auth_configured()) { header('Location: admin.php'); exit; } ip_block_check(); }
+else auth_require_setup();
 require_once __DIR__ . '/inc/modules/upload.php';
 
 $me = current_user();
@@ -30,7 +33,7 @@ $back = function (string $q = '') { header('Location: upload.php' . ($q !== '' ?
 $result = function (array $res, string $name): array {
     $r = $res['row'];
     return ['ok' => true, 'id' => $r['id'], 'name' => upl_clean_name($name), 'type' => UPL_TYPE_NAMES[$r['ext']] ?? '', 'size' => upl_human((int)$r['size']),
-        'dims' => $r['ext'] === 'pdf' ? '' : (int)$r['width'] . ' × ' . (int)$r['height'] . ' px', 'expires' => (int)$r['expires'] ? date('d.m.Y H:i', (int)$r['expires']) : 'nie',
+        'dims' => (int)$r['width'] . ' × ' . (int)$r['height'] . ' px', 'expires' => (int)$r['expires'] ? date('d.m.Y H:i', (int)$r['expires']) : 'nie',
         'links' => $res['links']];
 };
 
@@ -44,7 +47,6 @@ if ($isPost) {
         try { $pubNow = ['ok', $act === 'report' ? upl_report($id, $_POST, $ip, $me) : upl_delete_token($id, (string)($_POST['t'] ?? ''), $ip)]; $_GET['done'] = '1'; }
         catch (UplError $e) { $pubNow = ['err', $e->getMessage()]; http_response_code($e->http); }
         $_GET[$act === 'report' ? 'melden' : 'del'] = $id;
-        if ($act === 'deltoken') $_GET['t'] = (string)($_POST['t'] ?? '');
     }
     if ($act === 'report' || $act === 'deltoken') { /* oben erledigt */ } else {
     if (!$me && $ajax) $json(401, ['ok' => false, 'error' => 'Bitte anmelden.']);
@@ -107,7 +109,7 @@ $copy = function (string $label, string $value, string $key) use ($h): string {
 $resultCard = function (array $r) use ($h, $copy): string {
     if (!$r['ok']) return '<article class="up-card sz-m up-res up-res-err" role="alert"><h2>⚠ ' . $h($r['name']) . '</h2><p>' . $h($r['error']) . '</p></article>';
     $l = $r['links'];
-    $o = '<article class="up-card sz-m up-res"><div class="up-res-head">' . ($l['thumb'] !== '' ? '<img src="' . $h($l['thumb']) . '" alt="Vorschau ' . $h($r['id']) . '" loading="lazy">' : '<span class="up-pdfic" aria-hidden="true">PDF</span>')
+    $o = '<article class="up-card sz-m up-res"><div class="up-res-head">' . ($l['thumb'] !== '' ? '<img src="' . $h($l['thumb']) . '" alt="Vorschau ' . $h($r['id']) . '" loading="lazy">' : '<span class="up-ph" aria-hidden="true">?</span>')
         . '<div><h2 data-no-i18n>' . $h($r['name'] !== '' ? $r['name'] : $r['id']) . '</h2><p class="up-muted">' . $h(trim($r['type'] . ' · ' . ($r['dims'] !== '' ? $r['dims'] . ' · ' : '') . $r['size'])) . ' · läuft ab: ' . $h($r['expires']) . '</p></div></div>';
     $o .= $copy('Direktlink', $l['direct'], 'd' . $r['id']) . $copy('Ansichtsseite', $l['viewer'], 'v' . $r['id']) . $copy('BBCode', $l['bbcode'], 'b' . $r['id']);
     if ($l['thumb'] !== '') $o .= $copy('BBCode (Vorschau mit Link)', $l['bbthumb'], 't' . $r['id']);
@@ -156,7 +158,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
 </ul><p><a href="datenschutz.php#upload">Datenschutz</a> · <a href="datenschutz.php#verantwortlicher">Kontakt &amp; Impressum</a></p></aside>
 <?php endif; ?>
 
-<?php elseif ($view === 'del'): $tok = (string)($_GET['t'] ?? ''); ?>
+<?php elseif ($view === 'del'): $tok = (string)($_POST['t'] ?? ''); /* Schlüssel kommt aus dem Fragment (#t=…, setzt upload.js) oder wird eingefügt – nie in der Adresse an den Server */ ?>
 <?php if (!empty($_GET['done']) && $pub && $pub[0] === 'ok'): ?>
 <section class="up-card sz-xl"><h1>🗑 Gelöscht</h1><p>Die Datei ist weg. Der Upload-Server antwortet unter ihrer Adresse jetzt mit „410 – gelöscht“.</p><?php if ($me): ?><a class="btn" href="upload.php">Zu GhostNode Upload</a><?php endif; ?></section>
 <?php elseif (!$file || $file['status'] === 'deleted'): ?>
@@ -165,7 +167,8 @@ $resultCard = function (array $r) use ($h, $copy): string {
 <form class="up-card sz-m up-form" method="POST" action="upload.php?del=<?php echo $h($fid); ?>" data-confirm="Datei <?php echo $h($fid); ?> endgültig löschen?">
     <h1>🗑 Datei löschen</h1>
     <p>Mit diesem Lösch-Link löschst du <b data-no-i18n><?php echo $h($fid . '.' . $file['ext']); ?></b> endgültig. Das lässt sich nicht rückgängig machen.</p>
-    <input type="hidden" name="action" value="deltoken"><input type="hidden" name="id" value="<?php echo $h($fid); ?>"><input type="hidden" name="t" value="<?php echo $h($tok); ?>">
+    <input type="hidden" name="action" value="deltoken"><input type="hidden" name="id" value="<?php echo $h($fid); ?>">
+    <label class="up-lbl">Lösch-Schlüssel (steht im Lösch-Link hinter „#t=“ – wird automatisch eingesetzt)<input type="text" name="t" id="up-deltok" required pattern="[0-9A-Za-z]{32}" maxlength="32" autocomplete="off" spellcheck="false" value="<?php echo $h($tok); ?>" data-no-i18n></label>
     <button class="btn btn-danger">Endgültig löschen</button>
 </form>
 <?php endif; ?>
@@ -192,9 +195,9 @@ $resultCard = function (array $r) use ($h, $copy): string {
     <div class="up-drop" id="up-drop" tabindex="0" role="button" aria-describedby="up-drop-hint">
         <span class="up-drop-ic" aria-hidden="true">⬆</span>
         <b>Dateien hierher ziehen</b>
-        <span id="up-drop-hint" class="up-muted">oder auswählen · Bilder mit Strg+V einfügen · bis <?php echo $s['max_mb']; ?> MB je Datei · PNG, JPEG, WebP, GIF<?php echo $s['pdf'] ? ', PDF' : ''; ?></span>
+        <span id="up-drop-hint" class="up-muted">oder auswählen · Bilder mit Strg+V einfügen · bis <?php echo $s['max_mb']; ?> MB je Datei · PNG, JPEG, WebP, GIF</span>
         <label class="btn" for="up-files">Dateien auswählen</label>
-        <input type="file" id="up-files" name="files[]" multiple accept="image/png,image/jpeg,image/webp,image/gif<?php echo $s['pdf'] ? ',application/pdf' : ''; ?>" class="up-file"<?php echo $why !== '' ? ' disabled' : ''; ?>>
+        <input type="file" id="up-files" name="files[]" multiple accept="image/png,image/jpeg,image/webp,image/gif" class="up-file"<?php echo $why !== '' ? ' disabled' : ''; ?>>
     </div>
     <ul class="up-queue" id="up-queue" aria-live="polite"></ul>
     <div class="up-opts">
@@ -219,7 +222,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
 <ul class="up-mine">
 <?php foreach ($mine as $m): $l = upl_configured() ? upl_links(upl_row((string)$m['id'])) : null; ?>
     <li class="up-item<?php echo $m['status'] === 'blocked' ? ' is-blocked' : ''; ?>">
-        <?php if ($l && $l['thumb'] !== '' && $m['status'] === 'active'): ?><img src="<?php echo $h($l['thumb']); ?>" alt="Vorschau <?php echo $h($m['id']); ?>" loading="lazy" width="72" height="72"><?php else: ?><span class="up-pdfic" aria-hidden="true"><?php echo $m['status'] === 'blocked' ? '451' : 'PDF'; ?></span><?php endif; ?>
+        <?php if ($l && $l['thumb'] !== '' && $m['status'] === 'active'): ?><img src="<?php echo $h($l['thumb']); ?>" alt="Vorschau <?php echo $h($m['id']); ?>" loading="lazy" width="72" height="72"><?php else: ?><span class="up-ph" aria-hidden="true"><?php echo $m['status'] === 'blocked' ? '451' : '?'; ?></span><?php endif; ?>
         <div class="up-item-txt"><b data-no-i18n><?php echo $h($m['orig_name'] !== '' ? $m['orig_name'] : $m['id']); ?></b>
             <span class="up-muted"><?php echo $h(UPL_TYPE_NAMES[$m['ext']] ?? '') . ' · ' . $h(upl_human((int)$m['size'])) . ' · ' . $h(date('d.m.Y', (int)$m['created'])) . ' · läuft ab: ' . $h((int)$m['expires'] ? date('d.m.Y', (int)$m['expires']) : 'nie'); ?></span>
             <?php if ($m['status'] === 'blocked'): ?><span class="up-warn">Von der Moderation gesperrt<?php echo $m['mod_reason'] !== '' ? ': ' . $h($m['mod_reason']) : ''; ?> – Einspruch über <a href="moderation.php">Moderations-Hinweise</a>.</span><?php endif; ?>
@@ -227,7 +230,7 @@ $resultCard = function (array $r) use ($h, $copy): string {
         <div class="up-item-act">
             <?php if ($l && $m['status'] === 'active'): ?><a class="btn btn-sm" href="<?php echo $h($l['viewer']); ?>" target="_blank" rel="noopener">Ansehen</a>
             <input type="hidden" id="upm-<?php echo $h($m['id']); ?>" value="<?php echo $h($l['direct']); ?>"><button type="button" class="btn btn-sm" data-copy="upm-<?php echo $h($m['id']); ?>" aria-label="Direktlink von <?php echo $h($m['id']); ?> kopieren">Link kopieren</button><?php endif; ?>
-            <form method="POST" action="upload.php" data-confirm="Upload <?php echo $h($m['id']); ?> endgültig löschen?"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo $h($m['id']); ?>"><button class="btn btn-sm btn-danger" aria-label="Upload <?php echo $h($m['id']); ?> löschen">Löschen</button></form>
+            <?php if ($m['status'] !== 'blocked'): /* gesperrt: nur die Moderation löscht (Beweissicherung) */ ?><form method="POST" action="upload.php" data-confirm="Upload <?php echo $h($m['id']); ?> endgültig löschen?"><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?php echo $h($m['id']); ?>"><button class="btn btn-sm btn-danger" aria-label="Upload <?php echo $h($m['id']); ?> löschen">Löschen</button></form><?php endif; ?>
         </div>
     </li>
 <?php endforeach; ?>
