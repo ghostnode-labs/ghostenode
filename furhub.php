@@ -372,12 +372,13 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <section class="fh-panel" data-panel="avatar" hidden>
         <div class="sona-layout">
             <div class="fh-card sona-preview">
-                <div id="sonaSvg" class="sona-svg"></div>
+                <div id="sonaSvg" class="sona-svg" data-fh-anim="full" title="Klick: der Avatar hüpft"></div>
                 <div class="sona-tools">
                     <button type="button" class="fh-btn" id="sonaRandom">🎲 Alles zufällig</button>
                     <button type="button" class="fh-btn" id="sonaColors">🎨 Nur Farben</button>
                     <button type="button" class="fh-btn sm" id="avPng">⬇ PNG</button>
                     <button type="button" class="fh-btn sm" id="sonaSvgDl">⬇ SVG</button>
+                    <button type="button" class="fh-btn sm" id="sonaSvgAnim" title="Mit eingebauter Animation (Blinzeln, Atmen, Ohrzucken), ohne Skripte">⬇ SVG (animiert)</button>
                 </div>
                 <div class="expr-row">Emotion: <?php foreach ($EMO as $k => [$ic, $l]): ?><button type="button" data-expr="<?php echo $k; ?>" title="<?php echo e($l); ?>"><?php echo $ic; ?></button><?php endforeach; ?></div>
                 <p class="muted small">Dein Avatar ist dein Profilbild im Furry Hub – in der Community, bei Pfotenabdrücken und überall, wo kein eigenes Bild da ist.</p>
@@ -560,8 +561,12 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 
     <!-- Sounds -->
     <section class="fh-panel" data-panel="sounds" hidden>
-        <div class="fh-toolbar"><b>🔊 Tier-Soundboard</b><span class="muted small">alle Laute werden live im Browser erzeugt · Tasten 1–0</span><span style="flex: 1;"></span><label class="small">Lautstärke <input type="range" id="vol" min="0" max="100" value="60"></label></div>
-        <div class="sounds" id="sounds"></div>
+        <div class="fh-toolbar"><b>🔊 Tier-Soundboard</b><span class="muted small" id="sndCount"></span><span class="muted small">echte Aufnahmen von unserem Server · Tasten 1–0</span><span style="flex: 1;"></span><label class="small">Lautstärke <input type="range" id="vol" min="0" max="100" value="60"></label></div>
+        <div class="sounds" id="sounds" aria-label="Tierlaute"><p class="muted small">Lädt …</p></div>
+        <div class="fh-toolbar snd-sub"><b>🎛️ Effekte</b><span class="muted small">kleine synthetische Geräusche, direkt im Browser erzeugt</span></div>
+        <div class="sounds" id="sfxs" aria-label="Effekte"></div>
+        <details class="fh-card snd-src" id="sndSrc"><summary>📜 Quellen &amp; Lizenzen der Tierlaute</summary><div id="sndSrcBody"></div>
+            <p class="muted small">Dieselbe Liste als Text: <a href="assets/sounds/tiere/QUELLEN.md" target="_blank" rel="noopener">QUELLEN.md</a></p></details>
     </section>
 
     <!-- OwO -->
@@ -598,7 +603,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 <div class="fh-toast" id="fhToast" hidden></div>
 <div class="fh-lightbox" id="fhLightbox" hidden><button type="button" class="lb-x" data-lb="close" aria-label="Schließen">×</button><button type="button" class="lb-nav prev" data-lb="prev" aria-label="Zurück">‹</button><figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure><button type="button" class="lb-nav next" data-lb="next" aria-label="Weiter">›</button></div>
 <script>window.FH = <?php echo json_encode($boot, $json); ?>;</script>
-<?php foreach (array_merge(['furhub'], $me ? ['furhub-tama'] : [], ['furhub-cards', 'furhub-games', 'furhub-toys']) as $js): ?><script src="assets/js/<?php echo $js; ?>.js?v=<?php echo filemtime(__DIR__ . '/assets/js/' . $js . '.js'); ?>"></script>
+<?php foreach (array_merge(['furhub', 'furhub-anim'], $me ? ['furhub-tama'] : [], ['furhub-cards', 'furhub-games', 'furhub-toys']) as $js): ?><script src="assets/js/<?php echo $js; ?>.js?v=<?php echo filemtime(__DIR__ . '/assets/js/' . $js . '.js'); ?>"></script>
 <?php endforeach; ?>
 <?php hub_dialogs($furryCats, false); ?>
 </body>

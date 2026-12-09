@@ -804,3 +804,41 @@ img.ov-av { object-fit: cover; }
 @keyframes tpBall { 0% { transform: translate(0, 0); } 25% { transform: translate(70%, -140%); } 50% { transform: translate(140%, 0); } 75% { transform: translate(200%, -90%); } 100% { transform: translate(260%, 0); opacity: 0; } }
 @keyframes tpBubble { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(60%, -120%) scale(1.4); } }
 @media (prefers-reduced-motion: reduce) { .tama-pet * { animation: none !important; } }
+
+/* Lebendiger Avatar (assets/js/furhub-anim.js): Gruppen kommen aus sonaSVG(); Klasse .fh-live setzt das Skript nur, wenn Bewegung erlaubt ist */
+.fh-sona .fh-eye { transition: transform 0.07s ease-in; }
+.fh-sona.fh-blink .fh-eye { transform: scaleY(0.08); }
+.fh-sona .fh-blush { transition: opacity 0.2s; }
+.fh-live .fh-fig { transform-origin: 100px 200px; animation: fhBreathe 4.2s ease-in-out infinite; }
+@keyframes fhBreathe { 50% { transform: translateY(-0.8px) scale(1.015); } }
+.fh-live[data-fh-anim="full"] .fh-charm { animation: fhSway 3.4s ease-in-out infinite; }
+@keyframes fhSway { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+.fh-live .fh-ear-l.tw { animation: fhTwL 0.4s ease-in-out; }
+.fh-live .fh-ear-r.tw { animation: fhTwR 0.4s ease-in-out; }
+@keyframes fhTwL { 30% { transform: rotate(-9deg); } 65% { transform: rotate(3deg); } }
+@keyframes fhTwR { 30% { transform: rotate(9deg); } 65% { transform: rotate(-3deg); } }
+.fh-live[data-fh-anim="full"] .fh-look { transform: translate(calc(var(--lx, 0) * 1px), calc(var(--ly, 0) * 1px)); transition: transform 0.12s ease-out; }
+.fh-live.fh-paused .fh-fig, .fh-live.fh-paused .fh-charm { animation-play-state: paused; }
+[data-fh-anim="full"] { cursor: pointer; }
+.fh-hop .fh-sona { animation: fhHop 0.5s ease; }
+@keyframes fhHop { 30% { transform: translateY(-7%) scale(1.04, 0.97); } 60% { transform: translateY(0) scale(0.98, 1.03); } }
+.fh-pop .fh-sona { animation: fhPop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1); }
+@keyframes fhPop { 0% { transform: scale(0.55) rotate(-180deg); opacity: 0.2; } 100% { transform: none; opacity: 1; } }
+.fh-xroot { position: relative; }
+.fh-xin { position: absolute; inset: 0; opacity: 0; transition: opacity 0.2s ease; }
+.fh-xin.go { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+    .fh-sona, .fh-sona *, .fh-hop .fh-sona, .fh-pop .fh-sona { animation: none !important; transition: none !important; }
+    .fh-xin { transition: none; }
+}
+
+/* Sounds: echte Tierlaute */
+.snd-sub { margin-top: 18px; }
+.snd.playing { border-color: var(--fh-b); box-shadow: 0 0 0 2px var(--fh-b) inset; }
+.snd:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.snd { min-height: 44px; }
+.snd-src { margin-top: 18px; }
+.snd-src summary { cursor: pointer; min-height: 28px; font-weight: 600; }
+.snd-src-list { margin: 10px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 0.82rem; line-height: 1.5; }
+.snd-src-list a { color: var(--accent-cyan, #4cc9f0); }
+.snd-by { font-style: normal; font-size: 0.75rem; color: var(--accent-gold); border: 1px solid currentColor; padding: 0 5px; }

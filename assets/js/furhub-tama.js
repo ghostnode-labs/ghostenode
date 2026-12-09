@@ -477,7 +477,7 @@
         const hk = emo + '|' + JSON.stringify(L);
         if (sig !== petSig || !el.querySelector('.tp-head')) {
             petSig = sig; headKey = hk;
-            el.innerHTML = `<div class="tp-move"><div class="tp-wrap ${s.fx.sparkle ? 'sparkle' : ''}" style="--sc:${sc}">${withBody ? bodySvg(L) : ''}<div class="tp-head">${head}${hat}</div>`
+            el.innerHTML = `<div class="tp-move"><div class="tp-wrap ${s.fx.sparkle ? 'sparkle' : ''}" style="--sc:${sc}">${withBody ? bodySvg(L) : ''}<div class="tp-head" data-fh-anim="lite">${head}${hat}</div>`
                 + (s.sleeping ? '<span class="tp-zzz">z</span><span class="tp-zzz z2">z</span><span class="tp-zzz z3">Z</span>' : '') + `</div><div class="tp-shadow"></div></div>`;
         } else if (hk !== headKey) {
             headKey = hk; const h = el.querySelector('.tp-head'); if (h) h.innerHTML = head + hat;

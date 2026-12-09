@@ -158,36 +158,44 @@
     // ---------- Tierlaute raten ----------
     function gameSound() {
         const b = box();
-        const pool = SOUNDS.filter(([k]) => k !== 'boop');
-        let round = 0, score = 0, cur = null;
-        const next = () => {
-            if (round >= 10) return finish();
-            round++;
-            cur = rnd(pool);
-            const opts = [cur].concat(pool.filter(x => x !== cur).sort(() => Math.random() - 0.5).slice(0, 3)).sort(() => Math.random() - 0.5);
-            b.innerHTML = `<div class="g-head"><b>🔊 Tierlaute raten</b><span>Runde ${round}/10 · ${score} ✓</span></div>
-                <div class="snd-q"><button type="button" class="fh-btn gold big" id="gsPlay">▶ Anhören</button></div>
-                <div class="snd-opts">${opts.map(([k, ic, l]) => `<button type="button" class="fh-btn" data-ans="${k}">${ic} ${esc(l)}</button>`).join('')}</div>`;
-            $('#gsPlay').onclick = () => sfx[cur[0]]();
-            setTimeout(() => sfx[cur[0]](), 250);
-            $$('[data-ans]', b).forEach(btn => btn.onclick = () => {
-                const ok = btn.dataset.ans === cur[0];
-                if (ok) score++;
-                btn.classList.add(ok ? 'right' : 'wrong');
-                if (!ok) $(`[data-ans="${cur[0]}"]`, b).classList.add('right');
-                $$('[data-ans]', b).forEach(x => { x.disabled = true; });
-                setTimeout(next, 900);
-            });
-        };
-        const finish = () => {
-            const rec = best('sound', score), coins = score;
-            if (score >= 8) unlock('ear');
-            if (rec) confetti(25);
-            b.innerHTML = `<div class="g-result big">👂 <b>${score} von 10</b> richtig${rec ? ' – Rekord! 🏆' : ''}<br>${score >= 9 ? 'Du sprichst fließend Tier!' : score >= 6 ? 'Sehr gutes Gehör!' : 'Übung macht den Fluff.'} · 🪙 ${coins}<button type="button" class="fh-btn gold" data-game="sound">↺ Nochmal</button></div>`;
-            reward(coins, 'Tierlaute raten');
-        };
-        stopCurrent = null;
-        next();
+        b.innerHTML = '<div class="g-head"><b>🔊 Tierlaute raten</b><span>lädt …</span></div>';
+        K.animals().then(list => {
+            if (!b.isConnected || !b.querySelector('.g-head')) return;
+            // echte Aufnahmen; fehlen sie, greifen die synthetischen Effekte wie früher
+            const pool = list.length >= 4
+                ? list.map(c => ({ id: c.slug, ic: c.emoji, l: c.label_de, play: () => K.clip.play(c) }))
+                : SOUNDS.filter(([k]) => k !== 'boop').map(([k, ic, l]) => ({ id: k, ic, l, play: () => sfx[k]() }));
+            const order = pool.slice().sort(() => Math.random() - 0.5).slice(0, 10);   // 10 Runden, jede Art höchstens einmal als Lösung
+            let round = 0, score = 0, cur = null;
+            const next = () => {
+                if (round >= order.length) return finish();
+                cur = order[round++];
+                const opts = [cur].concat(pool.filter(x => x !== cur).sort(() => Math.random() - 0.5).slice(0, 3)).sort(() => Math.random() - 0.5);
+                b.innerHTML = `<div class="g-head"><b>🔊 Tierlaute raten</b><span>Runde ${round}/${order.length} · ${score} ✓</span></div>
+                    <div class="snd-q"><button type="button" class="fh-btn gold big" id="gsPlay">▶ Anhören</button></div>
+                    <div class="snd-opts">${opts.map(o => `<button type="button" class="fh-btn" data-ans="${esc(o.id)}">${esc(o.ic)} ${esc(o.l)}</button>`).join('')}</div>`;
+                $('#gsPlay').onclick = () => cur.play();
+                setTimeout(() => { if (b.isConnected && $('#gsPlay')) cur.play(); }, 250);
+                $$('[data-ans]', b).forEach(btn => btn.onclick = () => {
+                    const ok = btn.dataset.ans === cur.id;
+                    if (ok) score++;
+                    btn.classList.add(ok ? 'right' : 'wrong');
+                    if (!ok) $$('[data-ans]', b).find(x => x.dataset.ans === cur.id).classList.add('right');
+                    $$('[data-ans]', b).forEach(x => { x.disabled = true; });
+                    setTimeout(next, 900);
+                });
+            };
+            const finish = () => {
+                K.clip.stop();
+                const rec = best('sound', score), coins = score;
+                if (score >= 8) unlock('ear');
+                if (rec) confetti(25);
+                b.innerHTML = `<div class="g-result big">👂 <b>${score} von ${order.length}</b> richtig${rec ? ' – Rekord! 🏆' : ''}<br>${score >= 9 ? 'Du sprichst fließend Tier!' : score >= 6 ? 'Sehr gutes Gehör!' : 'Übung macht den Fluff.'} · 🪙 ${coins}<button type="button" class="fh-btn gold" data-game="sound">↺ Nochmal</button></div>`;
+                reward(coins, 'Tierlaute raten');
+            };
+            next();
+        });
+        stopCurrent = () => K.clip.stop();
     }
 
     // ---------- Glücksrad ----------
