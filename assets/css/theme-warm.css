@@ -296,6 +296,15 @@
 :root[data-site-theme="warm"] body.gna-app .gna-side .gna-super { border-top: 2px solid rgba(106,155,204,0.35); }
 :root[data-site-theme="warm"] .gna-qt { background: rgba(217,119,87,0.04); }
 :root[data-site-theme="warm"] .gna-qt:hover, :root[data-site-theme="warm"] .gna-qt:focus-visible { background: rgba(217,119,87,0.1); }
+/* ---- alter18.css ---- */
+:root[data-site-theme="warm"] .a18-stage { background: rgba(250,249,245,0.38); }
+:root[data-site-theme="warm"] .a18-cam { background: #141413; }
+:root[data-site-theme="warm"] .a18-cue { background: #faf9f5; color: #141413; }
+:root[data-site-theme="warm"] .a18-prog { background: rgba(255,255,255,0.45); }
+:root[data-site-theme="warm"] .a18-prog span { background: var(--w-orange); }
+@media (prefers-contrast:more) {
+:root[data-site-theme="warm"] .a18-cue { background: #141413; }
+}
 /* ---- api.php ---- */
 :root[data-site-theme="warm"] .ap h3 { color: #141413; }
 :root[data-site-theme="warm"] .ap code { background: rgba(217,119,87,0.1); }
@@ -832,6 +841,7 @@
 :root[data-site-theme="warm"] .tama-pet.st-sick .tp-wrap { filter: hue-rotate(45deg) saturate(.7) drop-shadow(0 8px 10px rgba(250,249,245,0.45)); }
 :root[data-site-theme="warm"] .tp-zzz { color: #0056d4; text-shadow: none; }
 :root[data-site-theme="warm"] .tp-prop { filter: drop-shadow(0 2px 2px rgba(250,249,245,0.45)); }
+:root[data-site-theme="warm"] .snd-src-list a { color: var(--accent-cyan, #8f3e1f); }
 /* ---- hilfe.php ---- */
 :root[data-site-theme="warm"] .hw-body pre { background: rgba(250,249,245,0.27); }
 /* ---- hubside.css ---- */
@@ -1355,6 +1365,9 @@
 @media (prefers-contrast:more) {
 :root[data-site-theme="warm"] .pf-muted, :root[data-site-theme="warm"] .pf-pre, :root[data-site-theme="warm"] .pf-when, :root[data-site-theme="warm"] .pf-gh { color: var(--text-color,#8f3e1f); }
 }
+/* ---- providerstatus.css ---- */
+:root[data-site-theme="warm"] .ps-down { color: var(--accent-red, #9b1c1c); }
+:root[data-site-theme="warm"] .ps-m-down .ps-st { color: var(--accent-red, #9b1c1c); }
 /* ---- roles.css ---- */
 :root[data-site-theme="warm"] .rl-badge { color: #141413; border: 1px solid color-mix(in srgb, var(--rc, #d97757) 45%, transparent); background: color-mix(in srgb, var(--rc, #d97757) 10%, #faf9f5); }
 :root[data-site-theme="warm"] .rl-chip { color: #8f3e1f; border: 1px solid #b0aea5; background: #faf9f5; }
@@ -1427,6 +1440,16 @@
 :root[data-site-theme="warm"] .st-bars i.d1 { background: var(--w-blue); }
 :root[data-site-theme="warm"] .st-bars i.d2 { background: var(--w-red); }
 :root[data-site-theme="warm"] .st-bars i.d1, :root[data-site-theme="warm"] .st-bars i.d2 { background-image: repeating-linear-gradient(135deg,rgba(250,249,245,0.53) 0 2px,transparent 2px 5px); }
+/* ---- support.css ---- */
+:root[data-site-theme="warm"] .gn-tip-main, :root[data-site-theme="warm"] .gn-tip-more { background: #e8e6dc; color: #141413; border: 1px solid #b0aea5; box-shadow: 0 2px 10px rgba(0,0,0,0.14); }
+:root[data-site-theme="warm"] .gn-tip-main:hover, :root[data-site-theme="warm"] .gn-tip-more:hover { background: #e8e6dc; color: #141413; }
+:root[data-site-theme="warm"] .gn-tip-main:focus-visible, :root[data-site-theme="warm"] .gn-tip-more:focus-visible { outline: 2px solid #6a9bcc; }
+:root[data-site-theme="warm"] .gn-tip-menu { background: #e8e6dc; color: #4e6279; border: 1px solid #b0aea5; box-shadow: 0 6px 24px rgba(0,0,0,0.18); }
+:root[data-site-theme="warm"] .gn-tip-menu a { color: #141413; }
+:root[data-site-theme="warm"] .gn-tip-menu a:focus-visible { outline: 2px solid #6a9bcc; }
+:root[data-site-theme="warm"] .gn-tip-menu p { color: #4e6279; }
+:root[data-site-theme="warm"] .gn-sfoot { color: var(--text-muted, #56544d); }
+:root[data-site-theme="warm"] .gn-sfoot a { color: var(--accent-cyan, #8f3e1f); }
 /* ---- u.php ---- */
 :root[data-site-theme="warm"] .up-av { background: linear-gradient(135deg,var(--w-orange),var(--w-blue)); color: #141413; }
 :root[data-site-theme="warm"] .up-av-img { background: #faf9f5; }
@@ -1435,6 +1458,10 @@
 /* ---- uebersetzen.php ---- */
 :root[data-site-theme="warm"] .tc-bar i { background: var(--w-orange); }
 :root[data-site-theme="warm"] .tc-miss { color: #2d5a87; }
+/* ---- upload.css ---- */
+:root[data-site-theme="warm"] .up-drop:hover, :root[data-site-theme="warm"] .up-drop.is-over { background: rgba(217,119,87,0.06); }
+:root[data-site-theme="warm"] .up-res-head img { background: #faf9f5; }
+:root[data-site-theme="warm"] .up-item img { background: #faf9f5; }
 /* ---- widgets.css ---- */
 :root[data-site-theme="warm"] .editing .wg-grid { outline: 1px dashed rgba(106,155,204,0.35); background-image: repeating-linear-gradient(90deg, rgba(106,155,204,0.07) 0 var(--colw, 25%), transparent var(--colw, 25%) calc(var(--colw, 25%) + var(--gap))),
                       repeating-linear-gradient(0deg, rgba(217,119,87,0.07) 0 1px, transparent 1px 40px); }

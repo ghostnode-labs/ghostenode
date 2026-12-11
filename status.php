@@ -10,12 +10,14 @@
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/modules/status.php';
 require_once __DIR__ . '/inc/core/support.php';   // Karte „Unser Hoster“
+require_once __DIR__ . '/inc/modules/providerstatus.php';   // Karte „Provider: MC-HOST24“
 
 $sum = st_summary();
 if (isset($_GET['api']) || ($_GET['format'] ?? '') === 'json') {
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store');
     header('Access-Control-Allow-Origin: *');
+    $sum['provider'] = provstatus_summary();   // nur Zusammenfassung, aus dem 5-Minuten-Zwischenspeicher
     echo json_encode($sum, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
@@ -45,6 +47,7 @@ $dayLabel = ['-1' => 'keine Messung', '0' => 'alles in Ordnung', '1' => 'zeitwei
 <?php echo emoji_favicon($level === 'ok' ? '🟢' : '🟠'); ?>
 <meta http-equiv="refresh" content="120">
 <link rel="stylesheet" href="assets/css/hud.css">
+<link rel="stylesheet" href="assets/css/providerstatus.css">
 <style>
 body.st{padding:0;display:block}
 .st-wrap{box-sizing:border-box;width:100%;padding-top:28px;padding-bottom:60px}
@@ -116,6 +119,7 @@ body.st{padding:0;display:block}
             <?php if ($sup['aff']): ?><p class="st-meta" style="margin:0 0 8px"><a href="<?= e($sup['aff_url']) ?>" target="_blank" rel="noopener sponsored" title="<?= e(SUPPORT_AFF_NOTE) ?>">Affiliate-Link</a> (gekennzeichnet)</p><?php endif; ?>
             <?php if ($sup['tip']): ?><p class="st-meta" style="margin:0"><a href="<?= e($sup['donate']) ?>" target="_blank" rel="noopener noreferrer">Serverkosten direkt unterstützen</a></p><?php endif; ?>
         </section>
+        <?php echo provstatus_card_html(); ?>
         <p class="st-foot sz-xl">Letzte Messung: <?= $sum['checked'] ? date('d.m.Y H:i', $sum['checked']) : '–' ?> · Seite lädt alle 2 Minuten neu · JSON: <a href="status.php?format=json">status.php?format=json</a></p>
     </main>
 </div>
