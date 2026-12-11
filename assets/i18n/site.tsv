@@ -1875,3 +1875,21 @@ Gemeldete Uploads	Reported uploads	Fichiers signalés	報告されたアップ�
 Uploads moderieren	Moderate uploads	Modérer les fichiers	アップロードを管理
 Uploads pausieren	Pause uploads	Suspendre les téléversements	アップロードを一時停止
 Gemeldete Dateien (#)	Reported files (#)	Fichiers signalés (#)	報告されたファイル (#)
+// 🪪 18+ per Ausweis-Prüfung (alter18.php, Zentrale → Ausweis-Prüfung)
+18+ verifizieren	Verify 18+	Vérifier 18+	18+ を確認
+Wozu?	What for?	Pourquoi ?	目的は？
+Ehrlich gesagt	To be honest	Pour être honnête	正直に言うと
+So geht’s	How it works	Comment ça marche	使い方
+Ausweis-Prüfung	ID check	Vérification d'identité	身分証の確認
+Ausweis-Vorderseite vorbereiten	Prepare the front of your ID	Préparer le recto de la pièce d'identité	身分証の表面を準備
+Geschwärzte Kopie hochladen	Upload redacted copy	Envoyer la copie masquée	黒塗りしたコピーをアップロード
+↶ Rückgängig	↶ Undo	↶ Annuler	↶ 元に戻す
+Alles zurücksetzen	Reset all	Tout réinitialiser	すべてリセット
+⟳ Drehen	⟳ Rotate	⟳ Pivoter	⟳ 回転
+3. Einwilligung	3. Consent	3. Consentement	3. 同意
+Noch kein Bild ausgewählt.	No image selected yet.	Aucune image sélectionnée.	まだ画像が選択されていません。
+Was wird gespeichert – und wann gelöscht?	What is stored – and when is it deleted?	Qu'est-ce qui est conservé – et quand est-ce supprimé ?	何が保存され、いつ削除されるか
+Anfrage zurückziehen & Kopie löschen	Withdraw request & delete copy	Retirer la demande et supprimer la copie	申請を取り下げてコピーを削除
+Noch nicht bestätigt.	Not confirmed yet.	Pas encore confirmé.	まだ確認されていません。
+Offene Anfragen	Open requests	Demandes en attente	未処理の申請
+Zuletzt entschieden	Recently decided	Décidé récemment	最近の判断

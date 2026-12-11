@@ -1,0 +1,396 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Tests: 18+ per Ausweis-Upload mit manueller Prüfung durch die Besitzerin (inc/modules/idcheck.php, alter18.php, inc/admin/idcheck_tab.php).
+ * Upload nur angemeldet/Einwilligung/Canvas, kein Klartext auf der Platte, EXIF weg, nur die Besitzerin sieht/entscheidet (Admin/Superuser/
+ * Bot/Vorschau → 403), Step-up + Einmal-Link, no-store, Bestätigen über den bestehenden manuellen Weg (max. 90 Tage), Ablehnen, Löschen nach
+ * Entscheidung/7 Tagen/Zurückziehen/Kontolöschung, Panik, Bremse, Datenexport, kein Abruf per erratenem Pfad.
+ * Nur Attrappen: Wegwerf-Ordner, Testschlüssel, erzeugte Bilder – keine echten Konten oder Ausweise.
+ *   php tools/tests/idcheck_test.php            (SQLite)
+ *   php my.php tools/tests/idcheck_test.php     (Test-MySQL/MariaDB)
+ */
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$tmp = sys_get_temp_dir() . '/gnidc-' . bin2hex(random_bytes(4));
+mkdir($tmp . '/data', 0700, true); mkdir($tmp . '/sv/requests', 0700, true); mkdir($tmp . '/sv/results', 0700, true);
+define('DATA_DIR', $tmp . '/data');
+define('SV_DIR', $tmp . '/sv');
+define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
+$_SERVER['REMOTE_ADDR'] = '203.0.113.71';
+$_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/admin.php';
+require_once __DIR__ . '/../../inc/core/pages.php';
+require_once __DIR__ . '/../../inc/core/accounts.php';
+require_once __DIR__ . '/../../inc/core/webauthn.php';
+require_once __DIR__ . '/../../inc/core/tasks.php';
+require_once __DIR__ . '/../../inc/admin/server_tab.php';
+require_once __DIR__ . '/../../inc/modules/admindev.php';
+require_once __DIR__ . '/../../inc/modules/nexusacct.php';
+require_once __DIR__ . '/../../inc/admin/nexus_tabs.php';
+require_once __DIR__ . '/../../inc/admin/idcheck_tab.php';
+require_once __DIR__ . '/../../inc/admin/nav.php';
+require_once __DIR__ . '/../../inc/modules/botsso.php';
+require_once __DIR__ . '/../../inc/modules/me.php';
+session_save_path($tmp); ini_set('session.use_cookies', '0'); ini_set('session.cache_limiter', ''); session_start(); ob_start();
+
+$fails = 0; $n = 0;
+function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
+function throws(callable $f, string $rx = '', int $http = 0): bool {
+    try { $f(); } catch (Throwable $e) { return ($rx === '' || (bool)preg_match($rx, $e->getMessage())) && (!$http || ($e instanceof IdcError && $e->http === $http)); }
+    return false;
+}
+$engine = db_is_mysql() ? 'MySQL' : 'SQLite';
+$db = site_db(); $nx = nx_db();
+acc_schema(); fg_schema(); idc_schema();
+set_setting('discord_nsfw_off', '');
+file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => false, 'approvers' => ['state' => 'aus', 'count' => 0, 'fps' => [], 'error' => '']]));
+$one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
+$audits = fn(string $a) => (int)$one('SELECT COUNT(*) FROM audit_log WHERE action = ?', [$a]);
+$row = fn(string $rid) => idc_row($rid);
+
+// ---------- Konten ----------
+$PW = 'Test-Passwort-123!'; $sfx = bin2hex(random_bytes(3)); $SECRET = 'JBSWY3DPEHPK3PXP';
+$owner = auth_account(); if (!$owner) { auth_create('icown' . $sfx, $PW, 1, 'Besitzerin'); $owner = auth_account(); }
+$O = (int)$owner['id'];
+$db->prepare('UPDATE users SET password_hash = ?, active = 1 WHERE id = ?')->execute([password_hash($PW, PASSWORD_DEFAULT), $O]);   // nur Test-Datenbank
+$A2 = auth_create('icadm' . $sfx, $PW, 1, 'Zweit-Admin');
+$S = auth_create('icsup' . $sfx, $PW, 1, 'Superuser');
+foreach ([$O, $A2, $S] as $id) totp_enable($id, $SECRET);
+$uO = user_load($O); $uA2 = user_load($A2); $uS = user_load($S);
+file_put_contents(SV_SUPERUSERS_FILE, "# Test\n" . $uO['username'] . "\n" . $uS['username'] . "\n");
+$vid = fn(string $c) => 'usr_' . str_repeat($c, 8) . '-4444-5555-6666-' . substr(str_repeat($c, 12) . $sfx, 0, 12);
+$mk = function (string $name, ?string $v) use ($PW) { $id = auth_create($name, $PW, 2); if ($v) vrc_save_account($id, ['id' => $v, 'displayName' => ucfirst($name)], ['auth' => 'testcookie']); return user_load($id); };
+$M = $mk('icmia' . $sfx, $vid('a')); $M2 = $mk('icmib' . $sfx, $vid('b')); $M3 = $mk('icmic' . $sfx, $vid('c')); $M4 = $mk('icmid' . $sfx, $vid('d')); $NV = $mk('icnov' . $sfx, null);
+$ok = ['consent' => '1', 'own' => '1', 'canvas' => '1'];
+$stepup = function (int $uid) { $_SESSION['sv_stepup'] = ['uid' => $uid, 'until' => time() + 300]; };
+$nostep = function () { unset($_SESSION['sv_stepup']); };
+$rl = function () { foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f); };   // Minuten-Bremse zwischen den Testschritten leeren
+
+// ---------- Testbilder (GD) mit EXIF/GPS-Block ----------
+$img = function (int $w = 1200, int $h = 760, string $kind = 'jpg'): string {
+    $im = imagecreatetruecolor($w, $h); imagefill($im, 0, 0, imagecolorallocate($im, 40, 90, 160));
+    imagefilledrectangle($im, 40, 40, 300, 380, imagecolorallocate($im, 220, 200, 170)); imagestring($im, 5, 340, 60, 'MUSTERFRAU ERIKA 12.08.1990', imagecolorallocate($im, 255, 255, 255));
+    ob_start(); $kind === 'png' ? imagepng($im) : ($kind === 'webp' ? imagewebp($im, null, 80) : imagejpeg($im, null, 90)); $b = ob_get_clean(); imagedestroy($im);
+    if ($kind === 'jpg') {   // APP1/Exif mit Markierung + „GPS“ direkt hinter SOI
+        $tiff = "II*\x00\x08\x00\x00\x00\x00\x00" . 'GPSLatitude SECRET-EXIF-MARKER 52.52N 13.40E';
+        $seg = "Exif\x00\x00" . $tiff;
+        $b = "\xFF\xD8" . "\xFF\xE1" . pack('n', strlen($seg) + 2) . $seg . substr($b, 2);
+    }
+    return $b;
+};
+$jpg = $img();
+t(strpos($jpg, 'SECRET-EXIF-MARKER') !== false && @getimagesizefromstring($jpg) !== false, 'Testbild: JPEG mit EXIF/GPS-Block lesbar');
+$scan = function () use ($tmp): array {   // alle Dateien im Wegwerf-Ordner, die mit Bild-Kopfdaten beginnen oder die Markierung enthalten
+    $hits = [];
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS));
+    foreach ($it as $f) {
+        if (!$f->isFile() || preg_match('/\.sqlite(-wal|-shm|-journal)?$/', $f->getFilename())) continue;   // SQLite-Dateien nie öffnen (POSIX-Sperren des Prozesses gingen sonst verloren)
+        $b = (string)file_get_contents($f->getPathname());
+        if (strncmp($b, "\xFF\xD8\xFF", 3) === 0 || strncmp($b, "\x89PNG", 4) === 0 || strpos($b, 'SECRET-EXIF-MARKER') !== false || strpos($b, 'JFIF') !== false || strpos($b, 'MUSTERFRAU') !== false) $hits[] = $f->getPathname();
+    }
+    return $hits;
+};
+
+// ---------- Anfrage: Voraussetzungen ----------
+t(idc_block_reason(null) !== '' && strpos(idc_block_reason($NV), 'VRChat') !== false && idc_block_reason($M) === '', 'Sperrgründe: ohne Anmeldung / ohne VRChat-Verbindung; mit Verbindung frei');
+t(strpos(idc_block_reason($M + ['preview' => ['role' => 'x']]), 'Ansicht als Rolle') !== false, '„Ansicht als Rolle“ → keine Anfrage');
+foreach (['consent' => '/willige/', 'own' => '/eigener Ausweis/', 'canvas' => '/Bearbeitungsfeld/'] as $k => $rx) {
+    $in = $ok; unset($in[$k]);
+$rl();
+    t(throws(fn() => idc_submit($M, $in, $jpg), $rx) && !idc_open_for((int)$M['id']), 'ohne „' . $k . '“ → abgelehnt, nichts gespeichert');
+}
+$rl();
+t(throws(fn() => idc_submit($NV, $ok, $jpg), '/VRChat/', 403), 'ohne VRChat-Verbindung → 403');
+set_setting('discord_nsfw_off', '1');
+$rl();
+t(throws(fn() => idc_submit($M, $ok, $jpg), '/Not-Aus/', 403) && !idc_open_for((int)$M['id']), 'Panik/Not-Aus → Upload gesperrt');
+set_setting('discord_nsfw_off', '');
+$rl();
+t(throws(fn() => idc_submit($M, $ok, 'GIF89a' . str_repeat("\0", 40)), '/JPEG, PNG oder WebP/', 415), 'GIF → 415');
+$rl();
+t(throws(fn() => idc_submit($M, $ok, '<svg xmlns="http://www.w3.org/2000/svg"></svg>'), '/JPEG, PNG oder WebP/', 415), 'SVG → 415');
+$rl();
+t(throws(fn() => idc_submit($M, $ok, "\xFF\xD8\xFF\xE0" . random_bytes(200)), '/Bildformat|lesen/'), 'kaputtes JPEG → abgelehnt');
+$rl();
+t(throws(fn() => idc_submit($M, $ok, $img(150, 100)), '/zu klein/'), 'zu kleines Bild → abgelehnt');
+$rl();
+t(throws(fn() => idc_submit($M, $ok, str_repeat('x', IDC_MAX_BYTES + 1)), '/zu groß/', 413), 'zu große Datei → 413');
+t(!glob(DATA_DIR . '/idcheck/*.bin'), 'nach allen Fehlversuchen keine Datei');
+$rl(); $hit = false; for ($i = 0; $i < 8 && !$hit; $i++) $hit = throws(fn() => idc_submit($M, $ok, 'x'), '/Zu viele Versuche/', 429);
+t($hit, 'Minuten-Bremse: zu viele Versuche → 429');
+
+// ---------- Anfrage: speichern ----------
+$rl();
+$r1 = idc_submit($M, $ok, $jpg, '203.0.113.71');
+$R = $row($r1['rid']);
+$path = DATA_DIR . '/idcheck/' . $R['file'];
+t($R && $R['status'] === 'open' && $R['method'] === 'ausweis_upload' && (int)$R['user_id'] === (int)$M['id'] && $R['vrc_id'] === $vid('a'), 'Anfrage offen: Konto, VRChat-ID, Methode „ausweis_upload“');
+t(is_file($path) && (fileperms($path) & 0777) === 0600 && (fileperms(DATA_DIR . '/idcheck') & 0777) === 0700, 'Datei 0600 in Ordner 0700');
+t(is_file(DATA_DIR . '/idcheck/.htaccess') && strpos((string)file_get_contents(DATA_DIR . '/idcheck/.htaccess'), 'Require all denied') !== false, 'Ordner per .htaccess gesperrt');
+$blob = (string)file_get_contents($path);
+t(strncmp($blob, IDC_FILE_MAGIC, 6) === 0 && strpos($blob, "\xFF\xD8\xFF") === false && strpos($blob, 'JFIF') === false && strpos($blob, 'SECRET-EXIF-MARKER') === false, 'Datei ist verschlüsselt (kein JPEG, keine Markierung)');
+t($scan() === [], 'kein Klartext-Bild irgendwo im Daten-/Temp-Ordner (auch keine .tmp-Reste)');
+t(preg_match('/^[0-9a-f]{40}\.bin$/', $R['file']) && strpos($R['file'], $r1['rid']) === false, 'Dateiname zufällig, ohne Bezug zu Anfrage oder Konto');
+t(strpos($R['wkey'], 'gcm:') === 0 && strpos((string)$one('SELECT wkey FROM idcheck_requests WHERE id = ?', [(int)$R['id']]), base64_encode(idc_row_key($R))) === false, 'Anfrage-Schlüssel nur verschlüsselt in der Datenbank');
+$plain = idc_decrypt($blob, idc_row_key($R), idc_aad($r1['rid'], (int)$M['id']));
+$info = $plain ? @getimagesizefromstring($plain) : false;
+t($plain !== null && $info && $info[2] === IMAGETYPE_JPEG && $info[0] === 1200, 'mit Anfrage-Schlüssel entschlüsselbar → JPEG');
+t($plain !== null && strpos($plain, 'SECRET-EXIF-MARKER') === false && strpos($plain, "Exif\0\0") === false && strpos($plain, 'GPSLatitude') === false, 'EXIF/GPS entfernt (neu kodiert)');
+t(idc_decrypt($blob, idc_row_key($R), idc_aad($r1['rid'], (int)$M2['id'])) === null && idc_decrypt($blob, random_bytes(32), idc_aad($r1['rid'], (int)$M['id'])) === null, 'falsche Zuordnung/falscher Schlüssel → nicht entschlüsselbar (GCM)');
+$big = idc_process_image($img(3600, 2400, 'png'));
+$bi = getimagesizefromstring($big);
+t(max($bi[0], $bi[1]) <= IDC_OUT_SIDE && $bi[2] === IMAGETYPE_JPEG, 'großes PNG → JPEG, höchstens ' . IDC_OUT_SIDE . ' px');
+if (function_exists('imagewebp')) t(getimagesizefromstring(idc_process_image($img(900, 600, 'webp')))[2] === IMAGETYPE_JPEG, 'WebP angenommen → JPEG');
+t($audits('Ausweis-Prüfung: Anfrage gestellt') === 1, 'Anfrage im Protokoll');
+$rl();
+t(throws(fn() => idc_submit($M, $ok, $jpg), '/offene Anfrage/', 403), 'zweite Anfrage bei offener → abgelehnt (höchstens 1 offen)');
+$inbox = in_array('inbox_mail', db_tables($db), true);
+if ($inbox) t((int)$one('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND subject LIKE ?', [$O, '%Ausweis-Prüfung%']) === 1
+    && strpos((string)$one('SELECT body_text FROM inbox_mail WHERE user_id = ? ORDER BY id DESC', [$O]), 'MUSTERFRAU') === false, 'Besitzerin: Hinweis im Postfach (ohne Ausweisdaten)');
+t(idc_open_count() === 1 && isset(admin_open_items(['idcheck' => 1])['idcheck']), 'Zähler „Ausweis-Prüfungen warten“ in der Schnellinfo');
+
+// ---------- Zugriff: nur die Besitzerin ----------
+$ref = $audits('Ausweis-Prüfung: Zugriff abgelehnt');
+foreach ([['weiterer Administrator', $uA2, $A2], ['Superuser', $uS, $S]] as [$who, $u, $id]) {
+    $stepup($id);
+    $tok = '';
+    t(throws(fn() => idc_view_token($u, $r1['rid']), '/Nur die Besitzerin/', 403), $who . ' (mit Passwort + 2FA) → kein Ansichts-Link');
+    [$c, , $b] = idc_image_response($u, $r1['rid'], str_repeat('a', 32));
+    t($c === 403 && strpos($b, "\xFF\xD8") === false, $who . ' → Bild 403');
+    t(throws(fn() => idc_approve($u, $r1['rid'], ['confirm' => '1', 'days' => '30']), '/Nur die Besitzerin/', 403) && throws(fn() => idc_reject($u, $r1['rid'], ['reason' => 'nicht lesbar']), '/Nur die Besitzerin/', 403), $who . ' → bestätigen/ablehnen 403');
+    t(!idc_tab_visible($u), $who . ': Bereich unsichtbar');
+}
+$stepup($O);
+[$c] = idc_image_response($uO + ['preview' => ['role' => 'Admin']], $r1['rid'], str_repeat('a', 32));
+t($c === 403, 'Besitzerin in „Ansicht als Rolle“ → 403');
+[$c] = idc_image_response(null, $r1['rid'], str_repeat('a', 32));
+t($c === 403, 'ohne Anmeldung (Bot/CLI) → 403');
+t($audits('Ausweis-Prüfung: Zugriff abgelehnt') - $ref >= 10, 'abgelehnte Zugriffe protokolliert');
+t(!array_filter(array_keys(ADM_ENDPOINTS), fn($k) => stripos($k, 'idc') !== false || stripos($k, 'ausweis') !== false), 'Admin-App/API: keine Route für Ausweis-Prüfungen');
+$_SESSION['sv_stepup'] = ['uid' => $A2, 'until' => time() + 300];
+auth_start_session($uA2); current_user(true);
+t(throws(fn() => admin_idc_post('idc_approve', ['rid' => $r1['rid'], 'confirm' => '1']), '/Nur die Besitzerin/'), 'admin_idc_post als weiterer Admin → abgelehnt');
+$nostep();
+t(throws(fn() => admin_idc_post('idc_stepup', ['password' => $PW, 'code' => totp_code($SECRET, intdiv(time(), 30))]), '/Nur die Besitzerin/') && !isset($_SESSION['sv_stepup']), 'Step-up über diesen Bereich nur für die Besitzerin');
+ob_start(); admin_idc_view(user_load($A2)); $hv = ob_get_clean();
+t(strpos($hv, 'Nur die Besitzerin') !== false && strpos($hv, 'idc_img') === false && strpos($hv, $M['username']) === false, 'Ansicht als weiterer Admin: nur Hinweis, keine Liste, kein Bild');
+auth_start_session($uO); current_user(true); $uO = current_user();
+
+// ---------- Besitzerin: Step-up + Einmal-Link ----------
+$nostep();
+t(throws(fn() => idc_view_token($uO, $r1['rid']), '/Passwort und 2FA/', 403), 'Besitzerin ohne Step-up → kein Ansichts-Link');
+[$c] = idc_image_response($uO, $r1['rid'], str_repeat('a', 32));
+t($c === 403, 'Besitzerin ohne Step-up → Bild 403');
+ob_start(); admin_idc_view($uO); $hv = ob_get_clean();
+t(strpos($hv, '@' . $M['username']) !== false && strpos($hv, 'idc_img') === false && strpos($hv, 'name="action" value="idc_stepup"') !== false && strpos($hv, 'name="password"') !== false, 'Liste ohne Step-up: Konto + Datum, kein Bild, Formular Passwort + 2FA');
+t(throws(fn() => admin_idc_post('idc_stepup', ['password' => 'falsch', 'code' => totp_code($SECRET, intdiv(time(), 30))]), '/falsch/') && !sv_stepup_ok($uO), 'Step-up mit falschem Passwort → abgelehnt');
+auth_account_clear((string)$uO['username']); $db->exec('DELETE FROM login_attempts');
+$m = admin_idc_post('idc_stepup', ['password' => $PW, 'code' => totp_code($SECRET, intdiv(time(), 30) + 1)]);
+t(strpos($m, '5 Minuten') !== false && sv_stepup_ok($uO), 'Step-up mit Passwort + 2FA → 5 Minuten freigeschaltet');
+$nonce = idc_view_token($uO, $r1['rid']);
+[$c, $hd, $b] = idc_image_response($uO, $r1['rid'], str_repeat('0', 32));
+t($c === 403, 'falscher Einmal-Link → 403');
+$nonce = idc_view_token($uO, $r1['rid']);
+[$c, $hd, $b] = idc_image_response($uO, $r1['rid'], $nonce);
+$hs = implode("\n", $hd);
+t($c === 200 && strncmp($b, "\xFF\xD8\xFF", 3) === 0 && strpos($b, 'SECRET-EXIF-MARKER') === false, 'Besitzerin mit Step-up + Einmal-Link → Bild (im Speicher entschlüsselt)');
+t(strpos($hs, 'Cache-Control: no-store') !== false && strpos($hs, 'X-Content-Type-Options: nosniff') !== false && strpos($hs, "Content-Security-Policy: default-src 'none'; sandbox") !== false
+    && strpos($hs, 'Content-Type: image/jpeg') !== false && strpos($hs, 'attachment') === false && strpos($hs, 'Referrer-Policy: no-referrer') !== false, 'Antwort: no-store, nosniff, CSP sandbox, kein Download');
+[$c] = idc_image_response($uO, $r1['rid'], $nonce);
+t($c === 403, 'derselbe Einmal-Link ein zweites Mal → 403');
+$nonce = idc_view_token($uO, $r1['rid']); $_SESSION['idc_view'][$r1['rid']]['until'] = time() - 1;
+[$c] = idc_image_response($uO, $r1['rid'], $nonce);
+t($c === 403, 'abgelaufener Einmal-Link → 403');
+t($audits('Ausweis-Prüfung: Bild angesehen') === 1 && (int)$row($r1['rid'])['views'] === 1, 'jeder Abruf im Protokoll (1 Abruf)');
+[$c] = idc_image_response($uO, bin2hex(random_bytes(10)), str_repeat('a', 32));
+[$c2] = idc_image_response($uO, '../idcheck/' . $R['file'], str_repeat('a', 32));
+[$c3] = idc_image_response($uO, $R['file'], str_repeat('a', 32));
+t($c === 403 && $c2 === 403 && $c3 === 403, 'erratene Anfrage-ID / Pfad / Dateiname → kein Bild');
+$_GET['idc'] = $r1['rid'];
+ob_start(); admin_idc_view($uO); $hv = ob_get_clean(); unset($_GET['idc']);
+t(preg_match('/<img class="idc-img" src="admin\.php\?idc_img=' . $r1['rid'] . '&amp;n=([0-9a-f]{32})"/', $hv, $mm) === 1 && strpos($hv, 'value="idc_approve"') !== false && strpos($hv, 'value="idc_reject"') !== false
+    && strpos($hv, '<option value="90" selected>') !== false && strpos($hv, 'value="91"') === false && strpos($hv, '<script') === false, 'Ansicht mit Step-up: Bild über Einmal-Link, Bestätigen (max. 90 Tage) / Ablehnen, kein Inline-Skript');
+[$c] = idc_image_response($uO, $r1['rid'], $mm[1] ?? '');
+t($c === 200, 'Einmal-Link aus der Ansicht funktioniert genau einmal');
+
+// ---------- Bestätigen über den bestehenden manuellen Weg ----------
+t(throws(fn() => idc_approve($uO, $r1['rid'], ['days' => '30']), '/selbst geprüft/'), 'ohne Haken „selbst geprüft“ → abgelehnt');
+foreach (['91', '0', 'abc', '12.5'] as $d) t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => $d]), '/1 bis 90/'), 'Gültigkeit ' . $d . ' → abgelehnt');
+set_setting('discord_nsfw_off', '1');
+t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']), '/Not-Aus/', 423) && $row($r1['rid'])['status'] === 'open', 'Panik → keine Freigabe (Anfrage bleibt offen)');
+set_setting('discord_nsfw_off', '');
+$nostep();
+t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']), '/Passwort und 2FA/', 403), 'Bestätigen ohne Step-up → abgelehnt');
+$stepup($O);
+$m = idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']);
+$a = nx_account($vid('a')); $R1 = $row($r1['rid']);
+t(nx_verified18($a) && $a['age_src'] === 'manual' && (int)$a['age_manual_until'] <= time() + 90 * 86400 && (int)$a['age_manual_until'] >= time() + 90 * 86400 - 10, 'Verified 18+ eingetragen (manuell, höchstens 90 Tage)');
+t(strpos($a['age_manual_note'], 'Ausweis-Prüfung (Upload) am ' . date('d.m.Y')) === 0 && strpos($a['age_manual_by'], 'Besitzerin') === 0 && (int)$a['nsfw_on'] === 0, 'Nachweis-Notiz „Ausweis-Prüfung (Upload) am …“, von der Besitzerin, NSFW bleibt aus');
+t($audits('Nexus: 18+ manuell vergeben (Besitzerin)') === 1 && $audits('Ausweis-Prüfung: 18+ bestätigt') === 1, 'bestehendes Protokoll der manuellen Freigabe + eigenes Protokoll');
+t($R1['status'] === 'approved' && $R1['file'] === '' && $R1['wkey'] === '' && (int)$R1['valid_until'] === (int)$a['age_manual_until'] && strpos($R1['decided_by'], 'Besitzerin') === 0 && (int)$R1['decided_at'] > 0, 'gespeichert bleibt nur: Ergebnis, Datum, Prüferin, Ablauf');
+t(!is_file($path) && !glob(DATA_DIR . '/idcheck/*.bin'), 'Bild nach der Entscheidung sofort gelöscht');
+[$c] = idc_image_response($uO, $r1['rid'], str_repeat('a', 32));
+t($c === 403 || $c === 404, 'entschiedene Anfrage → kein Bild mehr');
+t(strpos($m, 'Ausweis-Kopie ist gelöscht') !== false, 'Rückmeldung nennt die Löschung');
+t(strpos(idc_block_reason($M), 'schon „Verified 18+“') !== false, 'danach: neue Anfrage nicht nötig (Status sichtbar)');
+if ($inbox) t((int)$one('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND subject LIKE ?', [(int)$M['id'], '%bestätigt%']) === 1, 'Hinweis an das Konto (Postfach)');
+t(!botsso_verified18(user_load((int)$M['id'])), '18+-Tor bleibt zu, bis die Person NSFW selbst einschaltet');
+$nx = nx_db(); $nx->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vid('a')]);
+t(botsso_verified18(user_load((int)$M['id'])), 'mit NSFW an: Webseiten-/Bot-Tor erkennt die Freigabe');
+set_setting('discord_nsfw_off', '1');
+t(!botsso_verified18(user_load((int)$M['id'])), 'Panik gilt auch für per Ausweis bestätigte Konten');
+set_setting('discord_nsfw_off', '');
+
+// ---------- Ablehnen ----------
+$rl();
+$r2 = idc_submit($M2, $ok, $img(1000, 640), '203.0.113.72');
+$p2 = DATA_DIR . '/idcheck/' . $row($r2['rid'])['file'];
+t(throws(fn() => idc_reject($uO, $r2['rid'], ['reason' => 'nö']), '/5 bis 300/') && throws(fn() => idc_reject($uO, $r2['rid'], ['reason' => 'Geburtsdatum 12.08.2010 zu jung']), '/keine Ausweisdaten/'), 'Grund: Pflicht, keine Ausweisdaten im Text');
+$m = idc_reject($uO, $r2['rid'], ['reason' => 'Geburtsdatum geschwärzt – nicht prüfbar']);
+$R2 = $row($r2['rid']);
+t($R2['status'] === 'rejected' && $R2['reason'] === 'Geburtsdatum geschwärzt – nicht prüfbar' && $R2['file'] === '' && !is_file($p2) && !nx_verified18(nx_account($vid('b')) ?? []), 'Ablehnen: Grund gespeichert, Bild gelöscht, kein Verified 18+');
+t($audits('Ausweis-Prüfung: abgelehnt') === 1, 'Ablehnung im Protokoll');
+if ($inbox) t((int)$one('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND subject LIKE ?', [(int)$M2['id'], '%nicht bestätigt%']) === 1, 'Hinweis mit Grund an das Konto');
+
+// ---------- Bremse ----------
+t(idc_block_reason($M2) === '' || strpos(idc_block_reason($M2), '24 Stunden') !== false, 'nach Ablehnung neue Anfrage möglich (Bremse zählt)');
+$db->prepare("INSERT INTO idcheck_requests (rid, user_id, vrc_id, created, status, decided_at) VALUES (?, ?, ?, ?, 'withdrawn', ?), (?, ?, ?, ?, 'withdrawn', ?)")
+    ->execute([bin2hex(random_bytes(10)), (int)$M2['id'], $vid('b'), time() - 60, time(), bin2hex(random_bytes(10)), (int)$M2['id'], $vid('b'), time() - 50, time()]);
+$rl();
+t(throws(fn() => idc_submit($M2, $ok, $jpg), '/Höchstens 3 Anfragen in 24 Stunden/', 403), 'Bremse: höchstens 3 Anfragen in 24 Stunden');
+
+// ---------- Ablauf nach 7 Tagen ----------
+$rl();
+$r3 = idc_submit($M3, $ok, $img(), '203.0.113.73');
+$p3 = DATA_DIR . '/idcheck/' . $row($r3['rid'])['file'];
+$db->prepare('UPDATE idcheck_requests SET created = ? WHERE rid = ?')->execute([time() - 6 * 86400, $r3['rid']]);
+idc_task();
+t($row($r3['rid'])['status'] === 'open' && is_file($p3), 'nach 6 Tagen noch offen');
+$db->prepare('UPDATE idcheck_requests SET created = ? WHERE rid = ?')->execute([time() - 7 * 86400 - 60, $r3['rid']]);
+$stepup($O);
+t(throws(fn() => idc_view_token($uO, $r3['rid']), '/abgelaufen/', 404), 'abgelaufene Anfrage: auch vor dem Lauf nicht mehr ansehbar');
+$res = task_run('idcheck');
+$R3 = $row($r3['rid']);
+t($R3['status'] === 'expired' && $R3['file'] === '' && !is_file($p3) && strpos($R3['decided_by'], 'automatisch') === 0, 'nach 7 Tagen: automatisch gelöscht (Aufgabe „idcheck“)');
+t(isset(TASKS['idcheck']) && TASKS['idcheck'][4] === true && TASKS['idcheck'][3] <= 1440, 'Aufgabe „idcheck“ standardmäßig an, mindestens täglich');
+if ($inbox) t((int)$one('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND subject LIKE ?', [(int)$M3['id'], '%gelöscht%']) === 1, 'Hinweis an das Konto nach Ablauf');
+// verwaiste Datei (Absturz zwischen Schreiben und Eintragen)
+$orph = DATA_DIR . '/idcheck/' . bin2hex(random_bytes(20)) . '.bin'; file_put_contents($orph, 'x'); touch($orph, time() - 7200);
+$fresh = DATA_DIR . '/idcheck/' . bin2hex(random_bytes(20)) . '.bin'; file_put_contents($fresh, 'y');
+idc_task();
+t(!is_file($orph) && is_file($fresh), 'verwaiste Dateien (älter als 1 Std.) werden entfernt, frische nicht');
+@unlink($fresh);
+$db->prepare('UPDATE idcheck_requests SET decided_at = ? WHERE rid = ?')->execute([time() - 91 * 86400, $r3['rid']]);
+idc_task();
+t($row($r3['rid']) === null && $row($r1['rid']) !== null, 'abgelaufene Einträge nach 90 Tagen ganz weg; Bestätigungen bleiben');
+
+// ---------- Zurückziehen ----------
+$rl();
+$r3b = idc_submit($M3, $ok, $img(), '203.0.113.73');
+$p3b = DATA_DIR . '/idcheck/' . $row($r3b['rid'])['file'];
+t(strpos(idc_withdraw($M3), 'gelöscht') !== false && $row($r3b['rid'])['status'] === 'withdrawn' && !is_file($p3b), 'Zurückziehen → Bild sofort gelöscht');
+t(throws(fn() => idc_withdraw($M3), '/Keine offene/'), 'nichts mehr zum Zurückziehen');
+
+// ---------- Datenexport + Kontolöschung ----------
+$rl();
+$r4 = idc_submit($M4, $ok, $img(), '203.0.113.74');
+$p4 = DATA_DIR . '/idcheck/' . $row($r4['rid'])['file'];
+$ex = me_export(user_load((int)$M4['id']));
+$exj = json_encode($ex['age_id_check'] ?? null);
+t(isset($ex['age_id_check'][0]) && $ex['age_id_check'][0]['status'] === 'open' && $ex['age_id_check'][0]['method'] === 'ausweis_upload' && $ex['age_id_check'][0]['image_stored'] === true
+    && strpos($exj, '.bin') === false && strpos($exj, 'gcm:') === false, 'Datenexport: Ergebnis-Daten, ohne Datei/Schlüssel');
+auth_start_session(user_load((int)$M4['id'])); current_user(true);
+me_delete(user_load((int)$M4['id']), $M4['username'], $PW);
+t(!is_file($p4) && $row($r4['rid']) === null && !user_load((int)$M4['id']), 'Kontolöschung: offene Kopie sofort gelöscht, Einträge weg');
+auth_start_session($uO); current_user(true);
+$src = (string)file_get_contents(__DIR__ . '/../../admin.php');
+t(substr_count($src, 'idc_delete_user($uid);') === 2, 'Admin löscht Konto (einzeln + Sammelaktion) → Ausweis-Kopie mit weg');
+
+// ---------- HTTP (eingebauter PHP-Server, gleiche Datenbank): angemeldet, CSRF, echter Upload, Bild-Abruf ----------
+$root = realpath(__DIR__ . '/../..');
+$cfg = $GLOBALS['__db_cfg'] ?? null;
+file_put_contents($tmp . '/cfg.json', json_encode($cfg));
+$router = $tmp . '/router.php';
+file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); define("SV_DIR", ' . var_export(SV_DIR, true) . '); define("SV_SUPERUSERS_FILE", ' . var_export(SV_SUPERUSERS_FILE, true) . ');'
+    . ' $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
+    . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH);'
+    . ' if (strpos($u, "/__testlogin/") === 0) { require "inc/core/pages.php"; auth_start_session(user_load((int)substr($u, 13))); echo "ok"; exit; }'
+    . ' $f = ltrim($u, "/"); if (!in_array($f, ["alter18.php", "admin.php"], true)) { http_response_code(404); exit; }'
+    . ' $_SERVER["SCRIPT_NAME"] = "/" . $f; require $f;');
+$sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
+$proc = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $port, $router], [1 => ['file', $tmp . '/srv.log', 'a'], 2 => ['file', $tmp . '/srv.log', 'a']], $pipes, null, ['PHP_CLI_SERVER_WORKERS' => '2']);
+for ($i = 0; $i < 50 && !@fsockopen('127.0.0.1', $port); $i++) usleep(100000);
+function req(string $path, string $jar = '', $post = null, array $hdr = [], bool $csrf = true): array {
+    global $port;
+    require_once __DIR__ . '/_csrf.php'; if ($csrf) $hdr = array_merge($hdr, test_csrf_hdr($jar));
+    $ch = curl_init('http://127.0.0.1:' . $port . $path);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HEADER => true, CURLOPT_HTTPHEADER => array_merge(['Origin: http://127.0.0.1:' . $port], $hdr)]);
+    if ($post !== null) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $post]);
+    if ($jar !== '') curl_setopt_array($ch, [CURLOPT_COOKIEJAR => $jar, CURLOPT_COOKIEFILE => $jar]);
+    $r = (string)curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); curl_close($ch);
+    return ['code' => $code, 'head' => substr($r, 0, $hs), 'body' => substr($r, $hs)];
+}
+try {
+    $_SERVER['HTTP_HOST'] = '127.0.0.1:' . $port;
+    $M5 = $mk('icmie' . $sfx, $vid('e'));
+    $jarG = $tmp . '/jar_guest'; $jar5 = $tmp . '/jar_m5'; $jarO = $tmp . '/jar_o'; $jarA = $tmp . '/jar_a';
+    $r = req('/alter18.php', $jarG);
+    t($r['code'] === 302 && strpos($r['head'], 'Location: admin.php?next=alter18.php') !== false, 'HTTP: ohne Anmeldung → Weiterleitung zur Anmeldung');
+    $up = tempnam(sys_get_temp_dir(), 'gnidcup'); file_put_contents($up, $img(1100, 700));   // Testbild außerhalb des geprüften Ordners
+    $form = fn() => ['action' => 'submit', 'canvas' => '1', 'consent' => '1', 'own' => '1', 'bild' => new CURLFile($up, 'image/jpeg', 'ausweis-kopie.jpg')];
+    $r = req('/alter18.php', $jarG, $form(), ['Accept: application/json']);
+    t($r['code'] >= 300 && !glob(DATA_DIR . '/idcheck/*.bin'), 'HTTP: Upload ohne Anmeldung → abgelehnt, nichts gespeichert');
+    req('/__testlogin/' . (int)$M5['id'], $jar5);
+    $r = req('/alter18.php', $jar5);
+    t($r['code'] === 200 && strpos($r['body'], 'id="a18-form"') !== false && stripos($r['head'], 'Cache-Control: no-store') !== false && strpos($r['body'], 'name="_csrf"') !== false, 'HTTP: angemeldet → Seite mit Formular (CSRF-Feld, no-store)');
+    $r = req('/alter18.php', $jar5, $form(), ['Accept: application/json'], false);
+    t($r['code'] === 403 && !glob(DATA_DIR . '/idcheck/*.bin'), 'HTTP: Upload ohne CSRF-Token → 403, nichts gespeichert');
+    $f = $form(); unset($f['consent']);
+    $r = req('/alter18.php', $jar5, $f, ['Accept: application/json']);
+    t($r['code'] === 400 && strpos($r['body'], 'willige') !== false && !glob(DATA_DIR . '/idcheck/*.bin'), 'HTTP: ohne Einwilligung → 400');
+    $rl();
+    $r = req('/alter18.php', $jar5, $form(), ['Accept: application/json']);
+    $j = json_decode($r['body'], true);
+    $R5 = idc_open_for((int)$M5['id']);
+    t($r['code'] === 200 && !empty($j['ok']) && $R5 && is_file(DATA_DIR . '/idcheck/' . $R5['file']) && $scan() === [], 'HTTP: echter Upload (multipart) → verschlüsselt gespeichert, kein Klartext im Datenordner');
+    $r = req('/alter18.php', $jar5);
+    t(strpos($r['body'], 'wartet auf die Prüfung') !== false && strpos($r['body'], 'value="withdraw"') !== false, 'HTTP: Seite zeigt offene Anfrage + Zurückziehen');
+    // Bild-Abruf: weiterer Admin, Besitzerin ohne/mit Step-up
+    req('/__testlogin/' . $A2, $jarA);
+    $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . str_repeat('a', 32), $jarA);
+    t($r['code'] === 403 && strpos($r['body'], "\xFF\xD8") === false && stripos($r['head'], 'no-store') !== false, 'HTTP: weiterer Admin → Bild 403');
+    $r = req('/admin.php?tab=idcheck', $jarA);
+    t(strpos($r['body'], 'idc_img') === false && strpos($r['body'], 'Ausweis-Prüfung</') === false, 'HTTP: weiterer Admin sieht den Bereich nicht');
+    $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . str_repeat('a', 32), $jarG);
+    t($r['code'] !== 200 || strpos($r['body'], "\xFF\xD8") === false, 'HTTP: Gast → kein Bild');
+    req('/__testlogin/' . $O, $jarO);
+    $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . str_repeat('a', 32), $jarO);
+    t($r['code'] === 403, 'HTTP: Besitzerin ohne Step-up → 403');
+    auth_account_clear((string)$uO['username']); $db->exec('DELETE FROM login_attempts'); set_setting('totp_last_' . $O, '0');   // nur Test: Code-Sperre gegen Wiederverwendung zurücksetzen
+    $rs = req('/admin.php', $jarO, http_build_query(['tab' => 'idcheck', 'action' => 'idc_stepup', 'password' => $PW, 'code' => totp_code($SECRET, intdiv(time(), 30))]));
+    $r = req('/admin.php?tab=idcheck&idc=' . $R5['rid'], $jarO);
+    $hasImg = preg_match('/src="admin\.php\?idc_img=' . $R5['rid'] . '&amp;n=([0-9a-f]{32})"/', $r['body'], $mm) === 1;
+    t($hasImg && strpos($r['body'], 'value="idc_approve"') !== false, 'HTTP: Besitzerin nach Step-up → Ansicht mit Einmal-Link');
+    $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . ($mm[1] ?? ''), $jarO);
+    t($r['code'] === 200 && strncmp($r['body'], "\xFF\xD8\xFF", 3) === 0 && stripos($r['head'], 'Cache-Control: no-store') !== false && stripos($r['head'], 'X-Content-Type-Options: nosniff') !== false
+        && stripos($r['head'], "Content-Security-Policy: default-src 'none'; sandbox") !== false && stripos($r['head'], 'Content-Type: image/jpeg') !== false, 'HTTP: Bild 200 mit no-store/nosniff/CSP sandbox');
+    $r = req('/admin.php?idc_img=' . $R5['rid'] . '&n=' . ($mm[1] ?? ''), $jarO);
+    t($r['code'] === 403, 'HTTP: derselbe Link ein zweites Mal → 403');
+    $r = req('/admin.php', $jarO, http_build_query(['tab' => 'idcheck', 'action' => 'idc_reject', 'rid' => $R5['rid'], 'reason' => 'Testlauf – bitte erneut versuchen']));
+    t(idc_row($R5['rid'])['status'] === 'rejected' && !glob(DATA_DIR . '/idcheck/*.bin'), 'HTTP: Ablehnen über die Zentrale → Bild gelöscht');
+} finally { proc_terminate($proc); @unlink($up ?? ''); }
+
+// ---------- Seite alter18.php (Aufbau) ----------
+$page = (string)file_get_contents(__DIR__ . '/../../alter18.php');
+t(strpos($page, "if (!\$uid) { header('Location: admin.php?next=") !== false && preg_match('/if \(\$isPost\) \{\s*guard_post\(\);/', $page) === 1, 'nur angemeldet; POST nur mit guard_post (gleiche Herkunft + CSRF-Token)');
+t(preg_match('/<script(?![^>]*\bsrc=)[^>]*>/i', $page) === 0 && strpos($page, 'onclick=') === false, 'kein Inline-Skript');
+t(preg_match('/<input type="file" id="a18-file"[^>]*>/', $page, $fm) === 1 && strpos($fm[0], 'name=') === false, 'Dateifeld ohne name – das Original wird nie mitgeschickt');
+t(strpos($page, '<noscript>') !== false && preg_match('/<form [^>]*id="a18-form"[^>]*\bhidden\b/', $page) === 1, 'ohne JavaScript: Formular verborgen + Hinweis');
+t(strpos($page, 'name="consent"') !== false && strpos($page, '§ 20 PAuswG') !== false && strpos($page, 'kein</b> von der KJM') !== false && strpos($page, 'EU-Wallet') !== false && strpos($page, 'freiwillig') !== false, 'Einwilligung, § 20 PAuswG, ehrlicher KJM-Hinweis, andere Wege');
+t(strpos($page, 'sz-xl') !== false && strpos($page, 'sz-m') !== false && strpos((string)file_get_contents(__DIR__ . '/../../assets/css/alter18.css'), 'repeat(4,minmax(0,1fr))') !== false, '4-Spalten-Raster mit sz-*');
+$js = (string)file_get_contents(__DIR__ . '/../../assets/js/alter18.js');
+t(strpos($js, "toBlob") !== false && strpos($js, "fd.append('bild'") !== false && strpos($js, 'fillRect(r.x, r.y, r.w, r.h)') !== false && strpos($js, 'data-mark') !== false, 'Browser: Canvas schwärzt, Wasserzeichen, nur Canvas-Bild wird gesendet');
+t(in_array('alter18.php', PAGE_IGNORE, true), 'Seite steht nicht im öffentlichen Menü');
+t(strpos((string)file_get_contents(__DIR__ . '/../../datenschutz.php'), 'id="ausweis"') !== false, 'Datenschutz-Text ergänzt');
+t(strpos((string)file_get_contents(__DIR__ . '/../../server/libexec/ghostnode-backup.sh'), '--exclude=data/idcheck') !== false, 'Ausweis-Kopien nicht im Server-Backup');
+
+echo "\n$n Tests, $fails Fehler ($engine)\n";
+exit($fails ? 1 : 0);

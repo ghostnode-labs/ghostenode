@@ -103,7 +103,7 @@ cmd_migrate() {
     mkdir -p /var/backups/ghostnode; safety=/var/backups/ghostnode/vor-umzug-$ts
     mkdir -p "$safety"; chmod 700 "$safety"
     mysqldump --single-transaction "$DB_NAME" > "$safety/datenbank.sql"
-    tar -czf "$safety/data.tar.gz" -C "$WEB_DIR" data $( [ -d "$WEB_DIR/uploads" ] && echo uploads ) 2>/dev/null || true
+    tar -czf "$safety/data.tar.gz" --exclude=data/idcheck -C "$WEB_DIR" data $( [ -d "$WEB_DIR/uploads" ] && echo uploads ) 2>/dev/null || true
     ok "$safety"
     step "Datenbank übernehmen"
     svc stop apache2 >/dev/null 2>&1 || true   # kurz Wartung: nginx zeigt 502, nichts schreibt dazwischen
