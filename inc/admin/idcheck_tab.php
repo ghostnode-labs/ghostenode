@@ -41,7 +41,7 @@ function idc_h_left(int $created): string {
 const IDC_STATUS = ['approved' => ['✅', 'bestätigt'], 'rejected' => ['❌', 'abgelehnt'], 'expired' => ['⌛', 'nach 7 Tagen gelöscht'], 'withdrawn' => ['↩', 'zurückgezogen'], 'deleted' => ['🗑', 'gelöscht'], 'open' => ['⏳', 'offen']];
 
 const IDC_CSS = '<style>.idc-grid .idc-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.idc-grid .idc-img{display:block;max-width:100%;height:auto;border:1px solid var(--border-color);background:#000}'
-    . '.idc-grid textarea{width:100%;box-sizing:border-box;min-height:64px}.idc-grid .idc-list a{display:inline-flex;min-height:28px;align-items:center}.idc-grid .tbl-wrap{overflow-x:auto}'
+    . '.idc-grid textarea{width:100%;box-sizing:border-box;min-height:64px}.idc-grid .idc-list a{display:inline-flex;min-height:28px;align-items:center}.idc-grid .tbl th,.idc-grid .tbl td{white-space:nowrap}.idc-grid .tbl-wrap{overflow-x:auto}'
     . '.idc-grid label.idc-chk{display:flex;gap:8px;align-items:flex-start;margin:8px 0;min-height:28px}.idc-grid label.idc-chk input{width:auto;min-height:0;margin-top:3px}</style>';
 
 /** Ansicht des Bereichs */

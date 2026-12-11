@@ -33,10 +33,10 @@
     // Kennzeichnung als Kopie (§ 20 PAuswG): schräg über das ganze Bild + Band unten
     var txt = mark + ' · ' + today(), fs = Math.max(14, Math.round(Math.min(W, H) / 14));
     ctx.save();
-    ctx.globalAlpha = 0.32; ctx.fillStyle = '#d00'; ctx.font = 'bold ' + fs + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.globalAlpha = 0.24; ctx.fillStyle = '#d00'; ctx.font = 'bold ' + fs + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.translate(W / 2, H / 2); ctx.rotate(-Math.atan2(H, W));
     var diag = Math.sqrt(W * W + H * H);
-    for (var y = -diag / 2; y < diag / 2; y += fs * 3) ctx.fillText(txt, 0, y);
+    for (var y = -diag / 2; y < diag / 2; y += fs * 4) ctx.fillText(txt, 0, y);
     ctx.restore();
     var band = Math.round(fs * 1.6);
     ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(0, H - band, W, band);
