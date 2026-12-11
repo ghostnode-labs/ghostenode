@@ -35,6 +35,7 @@ Bei Rolle `dienste` zeigen `<domain>`/`www` weiter auf Plesk.
 Stehen die Einträge noch nicht, läuft trotzdem alles. Die Zertifikate holst du später mit `… certs`.
 Für den öffentlichen Mailserver (optional, `ghostnode mail an`) zeigt `ghostnode mail dns` die nötigen Einträge (MX, `mail.<domain>`, SPF, DKIM, DMARC).
 Für die Mail-Programme (optional, `ghostnode mail programme an`) kommen freiwillig `autoconfig.<domain>` und `autodiscover.<domain>` dazu (automatische Einrichtung in Thunderbird/Outlook).
+Für 📤 GhostNode Upload (Bilder teilen, siehe unten) kommt `up.<domain>` dazu – ohne den Eintrag bleibt der Upload aus.
 
 ## Einrichten
 
@@ -155,6 +156,22 @@ ghostnode freigabe sperre [status|an|aus] # Update-Sperre (setzt der Agent bei N
 ```
 
 **Grenzen (ehrlich):** Die Freigabe-Seite zeigt die Commit-Liste aus dem git des Servers – also das, was auf dem Zweig bei GitHub liegt. Wer dort schreiben kann, kann Commits ablegen; die Seite zeigt deren Betreffzeilen, nicht den ganzen Code. Vor der Freigabe die Liste prüfen; das signierte Tag vom PC (Code lokal angesehen) bleibt der stärkere Weg. Not-Aus sieht der Agent über die Webseite: wird er innerhalb derselben Minute wieder ausgeschaltet, kann der Agent ihn verpassen (dann hilft `ghostnode freigabe sperre an`). Wer root hat, kann alles ändern – gewollt.
+
+## GhostNode Upload (📤 `up.<DOMAIN>`, Bilder teilen)
+
+**Wozu:** eigener Bild-Host wie directupload.eu. Hochladen auf der Webseite (`upload.php`, nur angemeldet), ausgeliefert **nur** von `https://up.<DOMAIN>` – einer eigenen Herkunft ohne die Cookies der Webseite (das Sitzungs-Cookie `__Host-GHOSTNODE` gilt nur für die Hauptdomain).
+
+**Was der Server macht (Block „gn-upload“, `server/module/62-upload.sh`):**
+- Ordner `/var/lib/ghostnode-upload` (außerhalb des Web-Ordners; anderer Ort: `GN_UPLOAD_DIR` für Root-Script **und** PHP gleich setzen – so kann er später auf den Zusatzspeicher): `pub/` (root; darin schreibt die Webseite nur in `f/` Dateien, `t/` Vorschaubilder, `v/` Ansichtsseiten, `b/` Sperr-Marken, `g/` Lösch-Marken, je in Unterordnern nach den ersten zwei Zeichen der ID – diese fünf gehören dem Web-Benutzer), `q/` Quarantäne gesperrter Dateien (0700, nie ausgeliefert), `pub/assets/` Stil + Fehlerseiten (root, Quelle `server/upload-web/`), `upload.conf` (root; erst wenn DNS und Zertifikat passen – ohne die Datei nimmt die Webseite nichts an).
+- nginx-Block `ghostnode-upload` (Art `upload` in `nginx_site`): **nur statische Dateien** – kein PHP, kein Proxy, `autoindex off`, `disable_symlinks on`, nur GET/HEAD, feste Adress-Muster (`/<id>.<png|jpg|webp|gif>`, `/t/<id>.<webp|png>`, `/v/<id>`, `/assets/…`), alles andere 404. Content-Type aus der Endung, die die Webseite aus dem geprüften Inhalt vergibt (`types {}` nur für diese Arten, `nosniff`). Bilder `inline` + `Cross-Origin-Resource-Policy: cross-origin` (Foren dürfen einbetten), Zwischenspeicher 5 Minuten, Fehlerseiten `no-store`. CSP für Dateien `default-src 'none'; … sandbox`, für Ansichtsseiten `default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Sperr-Marke → **451**, Lösch-Marke → **410** (eigene Fehlerseiten). **Kein Zugriffsprotokoll** (Datenschutz), nur Fehler ab „crit“.
+- **Sicherheit beim Einrichten:** root fasst unter dem Upload-Ordner nie einen symbolischen Link an und nur Einträge, deren Elternordner root gehört (`chown -h`, Prüfung mit `stat`). Alte Einrichtungen (bis 2026-12-09 gehörte `pub/` dem Web-Benutzer) stellt `ghostnode update` um; findet es dabei einen Link, bricht es mit einer Warnung ab (Link prüfen und entfernen, dann erneut `ghostnode update`).
+- `install`/`update` richten alles ein, `certs` nimmt `up.<DOMAIN>` ins Zertifikat, `check` warnt bei fehlendem DNS und prüft „statisch erreichbar, kein PHP“.
+
+**Einrichten:** DNS `up.<DOMAIN>` (A/AAAA) auf den Server, dann `ghostnode update` (holt höchstens einmal am Tag das Zertifikat nach, sonst `ghostnode certs`). Danach in der Zentrale → 📤 Upload Grenzen einstellen und der Moderation das Recht **`upload.moderate`** geben.
+
+**Was die Webseite prüft (inc/modules/upload.php):** Art an den ersten Bytes + Dekodieren (nur PNG, JPEG, WebP, GIF – PDF bewusst nicht), SVG/HTML/alles andere abgelehnt, Kantenlänge/Pixelzahl vor dem Dekodieren (Dekompressionsbomben). Bilder werden mit GD **neu kodiert** (EXIF/GPS weg, JPEG-Ausrichtung angewendet); GIFs vollständig neu erzeugt (jedes Einzelbild mit eigenem LZW-Dekoder dekodiert und neu kodiert, Einzelbilder müssen im Bild liegen; Animation bleibt). Kontingent je Rolle, Tagesgrenze, Bremse je Konto und IP, Not-Aus/Wartung/Pause sperren neue Uploads. Melden ohne Anmeldung (Honigtopf + Zeitprüfung), ab N Meldungen automatisch gesperrt (IPv6 je /64; nach einer Freigabe nur noch angemeldete Meldende mit doppelter Schwelle; höchstens M automatische Sperren je Stunde). Gesperrte Dateien löscht nur die Moderation; nach Ablauf bleiben sie 30 Tage in der Quarantäne. Upload-IP nur als HMAC, nach 30 Tagen geleert. Aufgabe „📤 GhostNode Upload“ löscht Abgelaufenes (danach 410, nach 90 Tagen 404).
+
+**Grenzen (ehrlich):** Die Dateien sind nicht im täglichen Server-Backup (sie laufen ab und können groß werden). Nur mit nginx vorne.
 
 ## Firewall: Ports freigeben (🧱, Webseite 9.8)
 
@@ -439,6 +456,61 @@ Jeder Fehler ab Schritt 4 rollt zurück: lokal bleibt alles unverändert, die Ko
 **Backup:** Die **Inhalte** der Bereiche sind nicht im täglichen Backup (groß, wiederherstellbar). Einstellungen und Schlüssel liegen in `/etc/ghostnode/speicher` und sind damit im (verschlüsselten) Backup; dazu eine Liste der ausgelagerten Bereiche.
 
 **Zentrale:** 💾 Backup & Speicher → „🗄 Zusatzspeicher“ – Zustand, Platz, Bereiche; Auslagern/Zurückholen (auch „Alle Bereiche auslagern“, Bestätigung mit ALLE) nur für Superuser mit Passwort + 2FA, läuft im Hintergrund.
+
+## Umzug aus OneDrive (und anderen Clouds) auf die Storage Box (`ghostnode speicher import`)
+
+Einmaliger Umzug **weg** von einer Cloud auf die eigene Hetzner Storage Box (EU). OneDrive, Google Drive, Dropbox, Box und
+iCloud Drive sind US-Anbieter – ihre Daten unterliegen dem US CLOUD Act und FISA (Section 702), auch auf Servern in der EU.
+pCloud ist ein Schweizer Anbieter (je nach Region Daten in Luxemburg oder Dallas). Kopiert wird mit `rclone copy` – **nie**
+`sync`, nie gelöscht, die Quelle wird nie verändert. Nur-Lese-Zugriff, wo rclone ihn anbietet: OneDrive (`Files.Read …`),
+Google Drive (`drive.readonly`); Dropbox, pCloud, Box und iCloud fragen vollen Zugriff an, der Import liest trotzdem nur.
+
+**Ziel:** ein **eigener Sub-Account nur für den Import** (Hetzner Console → Storage Box → Sub-accounts → anlegen, z. B.
+`u123456-sub3`, „SSH-Unterstützung“ + „Externe Erreichbarkeit“ an). Abgelehnt werden: der Zugang eines Backup-Ziels
+(`ghostnode cloud`), der Zusatzspeicher-Zugang (`ghostnode speicher`) und das Hauptkonto `uNNNNN` (sieht alle Ordner).
+
+Schritt für Schritt (OneDrive):
+
+1. Auf dem Server: `ghostnode speicher import einrichten onedrive` – fragt Host, Sub-Account, Passwort (verdeckt; oder
+   `--schluessel` für einen eigenen SSH-Schlüssel) und zeigt die Zeilen für deinen PC.
+2. Auf deinem Windows-PC in PowerShell: `winget install --id Rclone.Rclone --exact --version 1.76.0` (dieselbe fest eingetragene
+   Version wie auf dem Server; ohne winget: ZIP von downloads.rclone.org und mit deren `SHA256SUMS` vergleichen), neues PowerShell-Fenster, dann den angezeigten Befehl
+   `rclone authorize "onedrive" "…"` (der Zusatz fordert nur Lesezugriff an). Im Browser anmelden, die eine Zeile
+   `{"access_token":…}` kopieren und im Server-Terminal einfügen (wird nicht angezeigt, nie protokolliert).
+3. Laufwerk wählen (Privat/Business – der Server fragt die Liste über rclone ab). Klappt das nicht, zeigt er den Weg über
+   `rclone config --config /etc/ghostnode/import/rclone.conf` (Remote `quelle` bearbeiten).
+4. `ghostnode speicher import start` – läuft im Hintergrund (`ghostnode-speicher-import`, übersteht SSH-Abbrüche), niedrige
+   Priorität, Bandbreite mit `--bwlimit=20M` beim Einrichten. Stand: `ghostnode speicher import status` oder Zentrale →
+   💾 Backup & Speicher → „📥 Umzug aus einer Cloud“. Anhalten: `… stoppen`; erneut `start` setzt fort (kopiert nur Fehlendes).
+5. `ghostnode speicher import pruefen` – `rclone check --one-way` plus Anzahl/Größe beider Seiten; „vollständig“ nur bei
+   0 Unterschieden (Liste der fehlenden Dateien im Protokoll `/var/log/ghostnode-speicher-import.log`, nur root).
+6. `ghostnode speicher import entfernen [--protokoll-loeschen]` – löscht Token, Box-Zugang und Reste wie `rclone.conf.*`
+   mit `shred` (Dateien auf der Box bleiben; das Protokoll auf Nachfrage). `shred` wirkt auf Journaling-/Copy-on-Write-
+   Dateisystemen (ext4 mit data=journal, btrfs, ZFS) und SSDs nur begrenzt – darum danach immer beim Anbieter die
+   App-Freigabe für rclone widerrufen; erst damit ist das Token sicher ungültig.
+
+Andere Anbieter genauso: `einrichten google` (`rclone authorize "drive" "…"`, Docs/Tabellen/Präsentationen als
+docx/xlsx/pptx, Verknüpfungen übersprungen), `dropbox`, `pcloud` (Region `--region=eu|us`), `box`. **iCloud Drive** braucht
+Apple-ID, Passwort und 2FA – das geht nur geführt in `rclone config` mit der eigenen Datei (Remote `quelle`, Typ
+`iclouddrive`; vorher „Erweiterter Datenschutz“ aus, „Zugriff auf iCloud-Daten im Web“ an; Anmeldung hält etwa 30 Tage).
+
+**Kommt nicht mit:** OneDrive Persönlicher Tresor (vorher in einen normalen Ordner verschieben), „Für mich freigegeben“
+(Shared with me), OneNote-Notizbücher (vorher exportieren), Versionsverlauf und Papierkorb; bei Google „Für mich
+freigegeben“, geteilte Ablagen, Formulare/Sites; pCloud Crypto-Ordner; iCloud-Fotos (eigener Export).
+
+**Backup:** `/etc/ghostnode/import` (rclone.conf mit Token und verschleiertem Passwort, 0700/0600) ist bewusst **nicht** im
+täglichen Backup (`ghostnode-backup` schließt den Ordner aus) – Token eines US-Dienstes gehören nicht ins Archiv. Die
+importierten Dateien liegen nur auf der Storage Box und sind ebenfalls nicht im täglichen Backup (Hetzner-Snapshots der
+Box nutzen, wenn eine zweite Kopie gewünscht ist). Ein Zusatzspeicher-Umzug und der Import laufen nie gleichzeitig; im
+Wartungsmodus der Webseite startet kein Import. Werden Not-Aus oder Wartung eingeschaltet, während ein Import läuft, zeigen
+`status` und die Zentrale eine Warnung – der Import wird nicht still angehalten (`ghostnode speicher import stoppen`).
+
+**Absicherung:** Die Trennung der Zugänge wird bei jedem `start`/`pruefen` neu geprüft – auch gegen den `[box]`-Abschnitt der
+rclone.conf (falls sie von Hand geändert wurde); Hetzner-Benutzer `uNNNNN[-subN]` gelten unabhängig vom Host (IP, eigener
+DNS-Name) als derselbe Zugang. Umgekehrt lehnen `ghostnode cloud` und `ghostnode speicher einrichten` den Import-Zugang ab.
+Der Hintergrund-Dienst läuft gehärtet (NoNewPrivileges, PrivateTmp, PrivateDevices, ProtectSystem=strict mit Schreibrecht nur
+für `/etc/ghostnode/import`, `/var/lib/ghostnode`, Protokoll und Sperrdatei, ProtectHome=read-only, UMask 0077, nur
+IPv4/IPv6/Unix-Sockets) und hält nie die globale Sperre von `ghostnode` – auch nicht mit `--vordergrund`.
 
 ## Mastodon (optional)
 
@@ -1330,6 +1402,7 @@ Optionen: `--yes` (keine Rückfragen), `--no-tls`, `--only=hr,bot`, `--skip=voic
 | `/etc/ghostnode/tune.conf` | eigene Werte für die Feinabstimmung (PHP-FPM, MariaDB) |
 | `/var/backups/ghostnode` | tägliche Backups (Datenbank, `data/`, Bot-Daten, Mumble, Einstellungen) |
 | `/etc/ghostnode/cloud.d/<name>.conf`, `/etc/ghostnode/rclone.conf`, `/var/lib/ghostnode/cloud.d/<name>.status` | nur mit Cloud-Kopie: Ziele (ohne Geheimnisse), Zugang (0600, nur root), letztes Ergebnis je Ziel (bis 9.5: `cloud.conf`/`cloud.status`, bleibt als `cloud.conf.vor-9.6`) |
+| `/var/lib/ghostnode-upload/` | 📤 GhostNode Upload: `pub/` (Dateien, Vorschau, Ansichtsseiten, Marken – liefert nginx unter `up.<domain>` aus), `q/` Quarantäne (0700), `upload.conf` (root) |
 | `/etc/ghostnode/fdroid/`, `/var/lib/ghostnode-fdroid/`, `$WEB_DIR/fdroid/` | nur mit F-Droid-Paketquelle: Signier-Schlüssel + Passwort (0600, nur root), Arbeitsordner (0700), veröffentlichte Quelle (statisch, root-eigen) |
 | `/opt/ghostnode/socialapi`, `/var/lib/ghostnode-socialapi`, `/etc/ghostnode/socialapi*.env` | nur mit Social API: Code (root-eigen), Zwischenspeicher + Not-Aus-Merker (0700 `gn-social`), Zugänge der Plattformen (0600) und Schlüssel der Aufrufer (0640) |
 | `/opt/ghostnode/mcpvault`, `/var/lib/ghostnode-mcp`, `/etc/ghostnode/mcp*.env` | nur mit MCP-Server: Code (root-eigen), Vault-Klon + Tokens (SHA-256) + Audit-Log + Deploy-Key (0700 `gn-mcp`), Einstellungen (0600) und Verwaltungsschlüssel der Zentrale (0640) |

@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* 📤 GhostNode Upload – Stil der statischen Ansichts- und Fehlerseiten auf https://up.<DOMAIN> (CSP: style-src 'self', keine Skripte).
+   GhostNode-Look (dunkel, Cyan/Gold); Text ≥ 12px, Kontrast ≥ 4.5:1, sichtbarer Fokus, Ziele ≥ 28px (44px Touch). */
+:root { --bg: #0a0f16; --panel: #121c2a; --line: #26364a; --text: #e8eef5; --muted: #8696ab; --cyan: #38d5e6; --gold: #f3c262; --red: #ff8a8a; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--cyan); } a:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.up-v { width: 100%; padding: 20px clamp(16px, 4vw, 48px) 40px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 979px) { .up-v { grid-template-columns: minmax(0, 1fr); } }
+.up-bar, .up-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+.up-brand { font-weight: 700; color: var(--text); text-decoration: none; min-height: 28px; display: inline-flex; align-items: center; }
+.up-brand::before { content: "⬆"; color: var(--cyan); margin-right: 8px; }
+.up-tag { font-size: .8rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+.up-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+.up-media { grid-column: span 3; text-align: center; }
+.up-links { grid-column: span 1; display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 979px) { .up-media, .up-links { grid-column: 1 / -1; } }
+.up-media img { max-width: 100%; height: auto; max-height: 80vh; border-radius: 6px; background: #0b121b; }
+.up-card h1 { font-size: 1rem; color: var(--gold); margin: 0 0 4px; letter-spacing: .5px; }
+.up-f { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; color: var(--muted); }
+.up-f input { width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text);
+    font: .8rem/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.up-muted { color: var(--muted); font-size: .85rem; }
+.up-btn { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border: 1px solid var(--cyan); border-radius: 8px; text-decoration: none; }
+.up-foot { font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
+.up-foot a { min-height: 28px; display: inline-flex; align-items: center; }
+.up-err { grid-column: 1 / -1; max-width: none; }
+.up-err h1 { font-size: 1.4rem; color: var(--text); }
+.up-code { color: var(--red); font-weight: 700; }
+@media (pointer: coarse) { .up-f input, .up-foot a, .up-brand { min-height: 44px; } }
+@media (prefers-contrast: more) { :root { --muted: #b6c2d2; --line: #5b6f88; } }

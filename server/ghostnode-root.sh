@@ -152,6 +152,9 @@ ${b}Täglich${z}
                     🗄 Zusatzspeicher: Storage Box (eigener Sub-Account, nie der Backup-Zugang) per rclone mount; Bereiche
                     (F-Droid-Downloads, Mastodon-Medien, Spielserver-Backups) auslagern – kopieren, prüfen, umschalten; nie Datenbanken,
                     Mail oder Backups; Inhalte nicht im täglichen Backup (auch in der Zentrale → 💾 Backup & Speicher)
+  speicher import [status|einrichten onedrive|google|dropbox|pcloud|box|icloud|start|pruefen|stoppen|entfernen]
+                    📥 einmaliger Umzug aus einer (US-)Cloud auf die Storage Box: eigener Sub-Account, rclone copy (nie löschen),
+                    Hintergrund, Prüfung „vollständig“; Zugang nicht im täglichen Backup (server/ROOTSERVER.md → Umzug aus OneDrive)
 
 ${b}Einstellungen${z}
   secrets           Schlüssel (Discord, HypeRate, SMTP …) ändern und übernehmen
@@ -378,7 +381,13 @@ _ghostnode() {
     elif [ "$prev" = sshkey ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status add list remove lock unlock" -- "$cur"))
     elif [ "$prev" = speicher ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status einrichten test an aus bereich wiederherstellen entfernen hilfe" -- "$cur"))
+        COMPREPLY=($(compgen -W "status einrichten test an aus bereich import wiederherstellen entfernen hilfe" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "$prev" = import ] && [ "$COMP_CWORD" -eq 3 ]; then
+        COMPREPLY=($(compgen -W "status einrichten start pruefen stoppen entfernen hilfe" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "${COMP_WORDS[2]:-}" = import ] && [ "$prev" = einrichten ] && [ "$COMP_CWORD" -eq 4 ]; then
+        COMPREPLY=($(compgen -W "onedrive google dropbox pcloud box icloud" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "${COMP_WORDS[2]:-}" = import ] && [[ "$cur" == -* ]]; then
+        COMPREPLY=($(compgen -W "--host= --user= --port= --ziel= --bwlimit= --region= --passwort --schluessel --ja --vordergrund --protokoll-loeschen" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "$prev" = bereich ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "liste an aus" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "${COMP_WORDS[2]:-}" = bereich ] && [ "$COMP_CWORD" -eq 4 ]; then
@@ -601,6 +610,8 @@ gn_modul_ok 58-tempo.sh && . "$GN_MOD_DIR/58-tempo.sh"   # gn-tempo
 gn_modul_ok 59-fedifetcher.sh && . "$GN_MOD_DIR/59-fedifetcher.sh"   # gn-fedifetcher
 gn_modul_ok 60-motd.sh && . "$GN_MOD_DIR/60-motd.sh"   # gn-motd
 gn_modul_ok 61-nextcloud.sh && . "$GN_MOD_DIR/61-nextcloud.sh"   # gn-nextcloud
+gn_modul_ok 62-speicherimport.sh && . "$GN_MOD_DIR/62-speicherimport.sh"   # gn-speicherimport
+gn_modul_ok 62-upload.sh && . "$GN_MOD_DIR/62-upload.sh"   # gn-upload
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -630,6 +641,7 @@ case "$CMD" in
         want web  && setup_olddb
         want web  && setup_pma   # phpMyAdmin nur mit MariaDB/MySQL (sonst Hinweis)
         want web  && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – erneut: $0 update"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
+        want web  && { upl_web_setup || warn "GhostNode Upload nicht eingerichtet – erneut: $0 update"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)
         want web  && [ "$RUN_MODE" = systemd ] && setup_live
         want hr   && setup_hr
         want bot  && setup_bot
@@ -666,6 +678,7 @@ case "$CMD" in
         want web && voice_web_env   # Voice 2.0: Sprach-Host + Schlüssel für die Webseite (nur bei Änderung neu laden)
         want web && setup_pma       # phpMyAdmin: feste Version, geprüft; nur mit MariaDB/MySQL
         want web && { upk_web_setup || warn "Freigabe-Seite nicht eingerichtet – Details: $0 freigabe"; }   # ⬆️ https://freigabe.<domain> (statisch, Update-Freigabe per Passkey)
+        want web && { upl_web_setup || warn "GhostNode Upload nicht eingerichtet – Details: $0 check"; }   # 📤 https://up.<domain> (statisch, Bilder der Webseite)
         want web && ig_configured && { ig_update || warn "Instagram-Modul: nicht aktualisiert – Details: $0 instagram status"; }   # 9.6: nur wenn eingerichtet (Deploy-Key + Quelle)
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle: nicht (vollständig) aktualisiert – Details: $0 fdroid status"; }   # 9.6: nur wenn eingerichtet (ghostnode fdroid init)
         sa_installed && { sa_update || warn "Social API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)

@@ -34,7 +34,7 @@ const SITENAV_GROUPS = [
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
     'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'moderation.php', 'design.php', 'datenschutz.php']],
-    'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['1linkseite.php', 'linkcheck.php', 'backup.php']],
+    'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['upload.php', '1linkseite.php', 'linkcheck.php', 'backup.php']],
 ];
 /** Nur für die Besitzerin (erstes Administrator-Konto, page_is_site_owner()): eigene Gruppe für PAGE_OWNER_ONLY */
 const SITENAV_GROUP_PRIVATE = ['🔒', 'Privat', 'Nur für dich sichtbar'];
@@ -52,7 +52,7 @@ const SITENAV_SHORT = [
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',
     'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
     'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
-    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
+    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'upload.php' => 'Bilder hochladen und teilen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
     'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'conplan.php' => 'Con-Budget und Planung',
 ];
 

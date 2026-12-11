@@ -908,6 +908,29 @@ def speicher_info():
                   'done': txt(jb.get('done'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'), 'total': txt(jb.get('total'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'),
                   'speed': txt(jb.get('speed'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}/s'), 'eta': txt(jb.get('eta'), r'[0-9a-z.-]{1,20}')}
     return out
+SPI_JSON = S + '/speicher-import.json'   # schreibt „ghostnode speicher import …“ – nur root, ohne Token/Passwort
+def speicher_import_info():
+    # 📥 Umzug aus einer Cloud auf die Storage Box: nur bekannte Felder in geprüfter Form (nie Token, nie rclone.conf)
+    try: j = json.load(open(SPI_JSON, encoding='utf-8', errors='replace'))
+    except Exception: return None
+    if not isinstance(j, dict): return None
+    if not j.get('configured'): return {'configured': False}
+    num = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 10**18 else None
+    txt = lambda v, rx: v if isinstance(v, str) and re.fullmatch(rx, v) else ''
+    jb = j.get('job') if isinstance(j.get('job'), dict) else {}
+    ck = j.get('check') if isinstance(j.get('check'), dict) else {}
+    pct = num(jb.get('pct'))
+    return {'configured': True, 'time': num(j.get('time')), 'anbieter': txt(j.get('anbieter'), r'onedrive|google|dropbox|pcloud|box|icloud'),
+            'us': j.get('us') is True, 'host': txt(j.get('host'), r'[A-Za-z0-9.-]{1,253}'), 'user': txt(j.get('user'), r'[A-Za-z0-9._-]{1,64}'),
+            'port': num(j.get('port')), 'ziel': txt(j.get('ziel'), r'[A-Za-z0-9_./-]{1,120}'), 'auth': txt(j.get('auth'), r'passwort|schluessel'),
+            'bwlimit': txt(j.get('bwlimit'), r'[0-9.]{1,8}[KMG]?'), 'since': num(j.get('since')), 'ready': j.get('ready') is True,
+            'running': j.get('running') is True, 'complete': j.get('complete') is True,
+            'safety_warn': txt(j.get('safety_warn'), r'(Not-Aus|Wartung)( und Wartung)?'),
+            'job': {'time': num(jb.get('time')), 'state': txt(jb.get('state'), r'läuft|ok|Fehler|gestoppt'), 'msg': str(jb.get('msg', ''))[:200],
+                    'phase': txt(jb.get('phase'), r'kopieren|pruefen'), 'pct': pct if pct is not None and pct <= 100 else None,
+                    'done': txt(jb.get('done'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'), 'total': txt(jb.get('total'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}'),
+                    'speed': txt(jb.get('speed'), r'[0-9.]{1,12} ?[A-Za-z]{0,6}/s'), 'eta': txt(jb.get('eta'), r'[0-9a-z.-]{1,20}'), 'errors': num(jb.get('errors'))},
+            'check': {k: num(ck.get(k)) for k in ('time', 'rc', 'ok', 'missing', 'differ', 'errors', 'src_count', 'src_bytes', 'dst_count', 'dst_bytes')}}
 def cloud_info():
     # Cloud-Kopie der Backups (ghostnode cloud …): Liste „targets“ je Ziel; die alten Einzelfelder (erstes Ziel) bleiben für ältere Webseiten
     try: names = [f[:-5] for f in os.listdir(CLOUD_CONF_D) if f.endswith('.conf') and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,31}', f[:-5])]
@@ -1345,6 +1368,10 @@ def status():
     try:   # 🗄 Zusatzspeicher (ghostnode speicher): Stand vom Root-Script, ohne Geheimnisse
         sp = speicher_info()
         if sp: out['speicher'] = sp
+    except Exception: pass
+    try:   # 📥 Umzug aus einer Cloud (ghostnode speicher import): Stand vom Root-Script, ohne Token
+        si = speicher_import_info()
+        if si: out['speicher_import'] = si
     except Exception: pass
     try: out['backup'] = backup_info()   # 💾 Backup-Bereich: Archive (Name/Größe/Zeit), Hooks, Verschlüsselung
     except Exception as e: out['backup'] = {'error': str(e)[:200]}

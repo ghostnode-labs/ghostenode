@@ -131,6 +131,44 @@ ob_start(); admin_bk_view(); $v = ob_get_clean();
 t(str_contains($v, 'id="zusatzspeicher"') && substr_count($v, '<div class="gna-grid nx-masonry">') === 2, 'Ansicht: Abschnitt nach dem Backup-Raster, beide Raster geschlossen');
 t(substr_count($v, '<div') === substr_count($v, '</div>'), 'Ansicht: div-Tags ausgeglichen');
 
+// ---------- 📥 Umzug aus einer Cloud (nur Anzeige)
+$imp = ['configured' => true, 'time' => $now, 'anbieter' => 'onedrive', 'us' => true, 'host' => 'u1-sub3.your-storagebox.de', 'user' => 'u1-sub3', 'port' => 23, 'ziel' => 'onedrive',
+    'auth' => 'passwort', 'bwlimit' => '20M', 'since' => $now - 99, 'ready' => true, 'running' => true, 'complete' => false,
+    'job' => ['time' => $now - 5, 'state' => 'läuft', 'msg' => 'kopiere OneDrive', 'phase' => 'kopieren', 'pct' => 37, 'done' => '120.5 GiB', 'total' => '325 GiB', 'speed' => '48.2 MiB/s', 'eta' => '1h12m', 'errors' => 2],
+    'check' => ['time' => null, 'ok' => null]];
+t(sv_speicher_import_info([]) === null && sv_speicher_import_info(['speicher_import' => ['configured' => false]]) === ['configured' => false], 'Import: alter Agent → null; nicht eingerichtet → configured false');
+$i = sv_speicher_import_info(['speicher_import' => ['configured' => true, 'anbieter' => 'evil', 'host' => '<x>', 'token' => 'GEHEIM', 'job' => ['state' => '<b>', 'phase' => 'x', 'pct' => 500, 'errors' => -1], 'check' => ['ok' => 'ja', 'missing' => 3]]]);
+t($i['anbieter'] === '' && $i['host'] === '' && !isset($i['token']) && $i['job']['state'] === '' && $i['job']['phase'] === '' && $i['job']['pct'] === null && $i['job']['errors'] === null && $i['check']['ok'] === null && $i['check']['missing'] === 3,
+    'Import: Status gesäubert (nur bekannte Felder und Werte)');
+$writeStatus($st + ['speicher_import' => $imp]);
+$login($OWN);
+$c = bk_speicher_section(sv_status(), $now);
+preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $c, $m);
+t($m[1] === ['m', 'm', 'xl'] && substr_count($c, '<div') === substr_count($c, '</div>') && substr_count($c, 'gna-grid nx-masonry') === 1, 'Import-Karte: XL nach M+M im selben Raster, div-Tags ausgeglichen');
+t(str_contains($c, '📥 Umzug aus einer Cloud') && str_contains($c, 'OneDrive (Microsoft)') && str_contains($c, 'US-Anbieter (CLOUD Act)') && str_contains($c, 'u1-sub3@u1-sub3.your-storagebox.de:23 → onedrive'), 'Import-Karte: Quelle, US-Hinweis, Ziel');
+t(str_contains($c, '37 % · 120.5 GiB von 325 GiB · 48.2 MiB/s · noch 1h12m · 2 Fehler') && str_contains($c, 'aria-valuenow="37"') && str_contains($c, '⏳') && str_contains($c, 'kopiert'), 'Import-Karte: Fortschritt, Fehlerzahl, Balken');
+t(str_contains($c, 'Persönlicher Tresor') && str_contains($c, 'OneNote') && str_contains($c, 'Weder der Import-Zugang (Token) noch die importierten Dateien sind im täglichen Backup'), 'Import-Karte: was nicht mitkommt + Backup-Hinweis');
+t(!preg_match('/<form[^>]*>(?:(?!<\/form>).)*speicher_import/s', $c) && !str_contains($c, 'value="import'), 'Import-Karte: nur Anzeige, keine Aufträge');
+$y = $imp; $y['safety_warn'] = 'Not-Aus und Wartung'; $writeStatus($st + ['speicher_import' => $y]); $c = bk_speicher_section(sv_status(), $now);
+t(str_contains($c, 'Not-Aus und Wartung der Webseite ist an – der Import läuft trotzdem weiter') && str_contains($c, 'role="alert"'), 'Import-Karte: Warnung bei Not-Aus/Wartung während eines Laufs');
+t(sv_speicher_import_info(['speicher_import' => ['configured' => true, 'safety_warn' => '<b>x</b>']])['safety_warn'] === '', 'Import: safety_warn gesäubert');
+$x = $imp; $x['running'] = false; $x['complete'] = true; $x['job'] = ['time' => $now - 60, 'state' => 'ok', 'msg' => 'Prüfung: vollständig – 0 Unterschiede', 'phase' => 'pruefen'];
+$x['check'] = ['time' => $now - 60, 'rc' => 0, 'ok' => 1, 'missing' => 0, 'differ' => 0, 'errors' => 0, 'src_count' => 15234, 'src_bytes' => 348966092800, 'dst_count' => 15234, 'dst_bytes' => 348966092800];
+$writeStatus($st + ['speicher_import' => $x]); $c = bk_speicher_section(sv_status(), $now);
+t(str_contains($c, '✔ vollständig – 0 Unterschiede') && str_contains($c, 'Quelle 15234 Dateien') && str_contains($c, 'ghostnode speicher import entfernen') && !str_contains($c, 'role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="37"'), 'Import-Karte: vollständig, Zahlen, Hinweis Zugang löschen');
+$x['complete'] = false; $x['check'] = ['time' => $now - 60, 'rc' => 1, 'ok' => 0, 'missing' => 4, 'differ' => 1, 'errors' => 0]; $x['job']['state'] = 'Fehler';
+$writeStatus($st + ['speicher_import' => $x]); $c = bk_speicher_section(sv_status(), $now);
+t(str_contains($c, '✖ 4 fehlen, 1 abweichend, 0 Fehler') && str_contains($c, 'sv-bad'), 'Import-Karte: nicht vollständig deutlich');
+$writeStatus(['otp' => false, 'speicher' => ['configured' => false], 'speicher_import' => ['configured' => false]]); $c = bk_speicher_section(sv_status(), $now);
+preg_match_all('/<div class="panel (?:[a-z-]+ )?sz-(s|m|l|xl)\b/', $c, $m);
+t($m[1] === ['xl', 'xl'] && str_contains($c, 'ghostnode speicher import einrichten onedrive') && str_contains($c, 'CLOUD Act') && substr_count($c, '<div') === substr_count($c, '</div>'), 'Import nicht eingerichtet: Hinweis (XL), Zusatzspeicher-Hinweis bleibt XL');
+$writeStatus(['otp' => false, 'speicher' => ['configured' => false], 'speicher_import' => ['configured' => true, 'anbieter' => 'pcloud', 'us' => false, 'ziel' => 'pcloud', 'job' => [], 'check' => []]]);
+$c = bk_speicher_section(sv_status(), $now);
+t(str_contains($c, 'pCloud') && !str_contains($c, 'US-Anbieter (CLOUD Act)') && str_contains($c, 'Crypto-Ordner'), 'Import pCloud: kein US-Hinweis, eigene Hinweise');
+$writeStatus($st);
+t(!str_contains(bk_speicher_section(sv_status(), $now), 'Umzug aus einer Cloud'), 'alter Agent ohne „speicher_import“: keine Import-Karte');
+t(str_contains($sh0 = (string)root_src($root), '"onedrive|OneDrive (Microsoft)|onedrive|us|1|1"') && array_keys(SPI_CARD_ANBIETER) === ['onedrive', 'google', 'dropbox', 'pcloud', 'box', 'icloud'], 'Anbieter gleich in Webseite und Root-Script');
+
 // ---------- Einbindung
 t(BK_ADMIN_TABS['backup'][1] === 'Backup & Speicher' && isset(BK_ADMIN_ACTIONS['bk_speicher']) && BK_ADMIN_ACTIONS['bk_speicher'] === 'system.manage', 'Bereich heißt „Backup & Speicher“ (Schlüssel „backup“ bleibt), Aktion bk_speicher = system.manage');
 t(in_array('speicher_bereich', BK_JOB_ACTIONS, true) && in_array('speicher_test', BK_JOB_ACTIONS, true), 'Aufträge erscheinen in „Letzte Aufträge“');

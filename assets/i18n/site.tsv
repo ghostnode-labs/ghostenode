@@ -1860,3 +1860,34 @@ unbegrenzt	unlimited	illimité	無制限
 Noch keine Werkzeug-Aufträge.	No tool jobs yet.	Aucune tâche d’outil pour l’instant.	ツールのジョブはまだありません。
 ● Ändern gesperrt	● Changes locked	● Modifications verrouillées	● 変更はロック中
 Passwörter nie hier	Never passwords here	Jamais de mots de passe ici	パスワードはここでは扱いません
+// 📤 GhostNode Upload (upload.php, Admin → Upload)
+Bilder hochladen und teilen	Upload and share images	Téléverser et partager des images	画像をアップロードして共有
+Dateien hierher ziehen	Drag files here	Glissez les fichiers ici	ここにファイルをドラッグ
+Dateien auswählen	Choose files	Choisir des fichiers	ファイルを選択
+Läuft ab nach	Expires after	Expire après	有効期限
+1 Tag	1 day	1 jour	1日
+7 Tage	7 days	7 jours	7日
+30 Tage	30 days	30 jours	30日
+Sichtbarkeit	Visibility	Visibilité	公開範囲
+🔗 Nur mit Link (keine öffentliche Galerie)	🔗 Link only (no public gallery)	🔗 Uniquement avec le lien (pas de galerie publique)	🔗 リンクを知っている人のみ（公開ギャラリーなし）
+Regeln & Schutz	Rules & protection	Règles et protection	ルールと保護
+🗂 Meine Uploads (#)	🗂 My uploads (#)	🗂 Mes fichiers (#)	🗂 マイアップロード (#)
+Noch nichts hochgeladen.	Nothing uploaded yet.	Rien téléversé pour l’instant.	まだアップロードはありません。
+Kopieren	Copy	Copier	コピー
+Kopiert ✓	Copied ✓	Copié ✓	コピーしました ✓
+Link kopieren	Copy link	Copier le lien	リンクをコピー
+Direktlink	Direct link	Lien direct	直リンク
+Ansichtsseite	Viewer page	Page d’affichage	表示ページ
+BBCode (Vorschau mit Link)	BBCode (thumbnail with link)	BBCode (miniature avec lien)	BBCode（リンク付きサムネイル）
+Lösch-Link – wird nur jetzt angezeigt, bitte aufheben	Delete link – shown only now, please keep it	Lien de suppression – affiché une seule fois, conservez-le	削除リンク – 今だけ表示されます。保存してください
+Anmelden zum Hochladen	Sign in to upload	Se connecter pour téléverser	ログインしてアップロード
+⚑ Datei melden	⚑ Report file	⚑ Signaler le fichier	⚑ ファイルを報告
+⚑ Meldung gesendet	⚑ Report sent	⚑ Signalement envoyé	⚑ 報告を送信しました
+Was passiert dann?	What happens next?	Que se passe-t-il ensuite ?	この後どうなりますか？
+🗑 Datei löschen	🗑 Delete file	🗑 Supprimer le fichier	🗑 ファイルを削除
+🔍 Datei nicht gefunden	🔍 File not found	🔍 Fichier introuvable	🔍 ファイルが見つかりません
+Kontakt & Impressum	Contact & legal notice	Contact et mentions légales	お問い合わせ・運営者情報
+Gemeldete Uploads	Reported uploads	Fichiers signalés	報告されたアップロード
+Uploads moderieren	Moderate uploads	Modérer les fichiers	アップロードを管理
+Uploads pausieren	Pause uploads	Suspendre les téléversements	アップロードを一時停止
+Gemeldete Dateien (#)	Reported files (#)	Fichiers signalés (#)	報告されたファイル (#)

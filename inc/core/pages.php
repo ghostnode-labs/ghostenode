@@ -55,6 +55,7 @@ const PAGE_DEFAULTS = [
     'doku.php'             => ['Dokumentation', '📘', 'Anleitung zu VRC Nexus und D2 Nexus: Installation, erste Schritte, Funktionen, Einstellungen und Hilfe', 'Community', 'public'],
     'Roadmap.php'          => ['Roadmap', '🗺️', 'Was als Nächstes kommt: VRC Nexus 5.x, Webseite 2.0 & mehr', 'Community', 'public'],
     'admin.php'            => ['Zentrale', '🏠', 'Dein Konto, Sicherheit und Postfach – dazu Verwaltung je nach Recht', 'System', 'public'],
+    'upload.php'           => ['GhostNode Upload', '📤', 'Bilder hochladen und teilen: Direktlink, BBCode, HTML und Markdown – nur mit Link sichtbar, mit Ablaufdatum', 'Community', 'users'],
     'collab.php'           => ['Kollab-Suche', '🤝', 'Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests', 'Community', 'public'],
     'archiv.php'           => ['Archiv', '🗄', 'Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks', 'Community', 'public'],
     'feedback.php'         => ['Rückmelde-Center', '💡', 'Ideen und Fehler melden, Ideen unterstützen und den Stand verfolgen', 'Community', 'public'],

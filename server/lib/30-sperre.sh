@@ -29,6 +29,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
             case "${ARGS[1]:-liste}" in liste|hilfe|help|hintergrund|status|pruefen|apps|app_updates|benutzer|benutzer_info|gruppen|log|jobs|extern|zweifaktor_status) return 0 ;;
                 appstore) [ "${ARGS[2]:-}" = status ] && return 0 ;; esac
             return 1 ;; esac ;;
+        speicher|zusatzspeicher) case "$sub:${ARGS[1]:-status}" in import:status|import:hilfe|import:help|import:lauf) return 0 ;; esac ;;   # 📥 Import: eigene Sperre (läuft Tage – nie die globale halten)
     esac
     case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac
     case "$CMD:$sub" in
