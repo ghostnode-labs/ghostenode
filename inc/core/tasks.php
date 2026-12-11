@@ -37,6 +37,7 @@ const TASKS = [
     'bans'      => ['🚫', 'Banne & Sperren', 'Abgelaufene zeitliche Sperren aufheben (Konto, Nexus, Discord, Mastodon wieder frei) und Bann-Aufträge an den Discord-Bot senden (Wiederholung mit Wartezeit).', 1, true],
     'logs'      => ['📣', 'Logs → Discord', 'Audit-Log und Ereignis-Log über den GhostNode-Bot in die eingestellten Discord-Kanäle senden (sofort oder gesammelt; Wiederholung, wenn der Bot nicht erreichbar ist). Ohne Einstellung passiert nichts.', 1, true],
     'bkwatch'   => ['💾', 'Backup-Wächter', 'Server-Backups, Prüfung, Verschlüsselung, Speicherplatz und Cloud-Kopie beobachten (wie Admin → 💾 Backup) und jedes neue Problem einmal ins Ereignis-Log schreiben (Bereich 💾 Backups – mit „📣 Logs → Discord“ auch nach Discord), dazu „wieder in Ordnung“.', 15, true],
+    'kofirole'  => ['💖', 'Ko-fi-Supporter', 'Ko-fi-Mitgliedschaften: Supporter-Rolle 35 Tage nach der letzten Zahlung entziehen (nur die von Ko-fi vergebene), während des Not-Aus vorgemerkte Zahlungen anwenden, alte Codes/Einträge aufräumen.', 1440, true],
     'roles'     => ['🛡️', 'Verwaltete Rollen', 'Automatische Rollen abgleichen: Verified 18+, VRChat verknüpft, Supporter, Creator (vergeben und entziehen – zusätzlich bei jedem Login).', 60, true],
     'vrcgruppe' => ['👥', 'VRChat-Gruppenkonto', 'Mit dem GhostNode-Gruppenkonto (zweites VRChat-Konto) Beitrittsanfragen prüfen, freigegebene Events in den Gruppenkalender spiegeln und Ankündigungen senden – sparsam (Mindestabstände, Budget je Stunde, Pause bei 429), pausiert bei Not-Aus, Wartung und abgelaufener Sitzung. Ohne Anmeldung passiert nichts.', 5, true],
     'mailcow'   => ['✉️', 'Mailcow-Abgleich', 'Postfächer in Mailcow aus den Webseiten-Konten abgleichen (Rechte mail.webmail/mail.send, Admin-Postfach für mail.admin; sperren statt löschen) und neue Mails in die Übersicht des Postfachs holen. Ohne Mailcow passiert nichts.', 5, true],
@@ -140,6 +141,9 @@ function task_run(string $id): string {
         case 'webhooks':
             require_once APP_ROOT . '/inc/modules/me.php';
             return me_hooks_run();
+        case 'kofirole':   // 💖 Ko-fi-Mitgliedschaft → Rolle „Supporter“ (inc/modules/kofirole.php)
+            require_once APP_ROOT . '/inc/modules/kofirole.php';
+            return kr_task();
         case 'roles':   // Rollen wie bei Discord: verwaltete Rollen (inc/core/roles.php)
             require_once APP_ROOT . '/inc/core/roles.php';
             return roles_sync_managed_all();

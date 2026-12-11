@@ -18,7 +18,7 @@
 require_once __DIR__ . '/../core/crypto.php';
 require_once __DIR__ . '/nexuswarn.php';   // nw_rate_over
 
-const NEWS_SCHEMA = '1';
+const NEWS_SCHEMA = '2';   // 2: Konto-Verknüpfung erst nach Bestätigung (link_uid/link_hash)
 const NEWS_CONFIRM_TTL = 172800;   // 48 Std.
 const NEWS_BATCH = 50;             // Standard: Mails je Aufgabenlauf
 const NEWS_PER_HOUR = 300;         // Standard: Mails je Stunde
@@ -41,6 +41,10 @@ function news_schema(): void {
         created_by INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0, queued INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0,
         total INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0)");
     $db->exec('CREATE TABLE IF NOT EXISTS news_queue (issue_id INTEGER NOT NULL, sub_id INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (issue_id, sub_id))');
+    // Migration 2 (Sicherheitsprüfung 2026-12-11): eine vorhandene Adresse wird erst nach neuer Bestätigung an ein Konto gehängt
+    $have = db_columns($db, 'news_subs');
+    foreach (['link_uid' => 'INTEGER NOT NULL DEFAULT 0', 'link_hash' => "TEXT NOT NULL DEFAULT ''", 'link_created' => 'INTEGER NOT NULL DEFAULT 0'] as $c => $def)
+        if (!in_array($c, $have, true)) $db->exec("ALTER TABLE news_subs ADD COLUMN $c $def");
     $db->exec("CREATE TABLE IF NOT EXISTS news_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL DEFAULT 0, issue_id INTEGER NOT NULL DEFAULT 0, actor TEXT NOT NULL DEFAULT '',
         action TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '')");
     set_setting('news_schema', NEWS_SCHEMA);
@@ -145,6 +149,23 @@ function news_render(array $issue, string $unsubUrl): array {
     return [$text, $html];
 }
 
+/** höchstens $max Bestätigungs-Mails je Adresse und Tag (gegen Mail-Flut als Belästigung) */
+function news_daily_over(string $email, int $max = 3): bool {
+    $dir = DATA_DIR . '/newsletter';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    $f = $dir . '/day_' . substr(hash('sha256', 'nld|' . $email), 0, 20) . '.json';
+    $h = @fopen($f, 'c+');
+    if (!$h) return false;
+    flock($h, LOCK_EX);
+    $d = json_decode((string)stream_get_contents($h), true) ?: [];
+    $day = gmdate('Ymd');
+    if (($d['d'] ?? '') !== $day) $d = ['d' => $day, 'n' => 0];
+    $over = ++$d['n'] > $max;
+    ftruncate($h, 0); rewind($h); fwrite($h, json_encode($d)); flock($h, LOCK_UN); fclose($h);
+    if (mt_rand(1, 200) === 1) foreach (glob($dir . '/day_*.json') ?: [] as $x) if (time() - (int)@filemtime($x) > 2 * 86400) @unlink($x);
+    return $over;
+}
+
 // ---------- Anmelden / Bestätigen / Abmelden ----------
 /**
  * Anmeldung anstoßen: legt (oder erneuert) eine unbestätigte Anmeldung an und schickt die Bestätigungs-Mail.
@@ -160,34 +181,62 @@ function news_subscribe(string $email, int $uid = 0, ?int $now = null): string {
     $db = news_db();
     $s = news_sub_by_email($email);
     if ($s && $s['status'] === 'active') {
-        if ($uid > 0 && (int)$s['user_id'] === 0) $db->prepare('UPDATE news_subs SET user_id = ? WHERE id = ?')->execute([$uid, $s['id']]);   // eigenes Konto verknüpfen
+        // Konto verknüpfen nur nach neuer Bestätigung durch die Adresse selbst (sonst könnte jemand eine fremde, bestätigte Adresse übernehmen)
+        if ($uid > 0 && (int)$s['user_id'] !== $uid && (int)$s['link_created'] <= $now - 600
+            && !((int)$s['link_uid'] > 0 && (int)$s['link_uid'] !== $uid && (int)$s['link_created'] > $now - 48 * 3600)   // fremden offenen Verknüpfungswunsch nicht überschreiben
+            && !news_daily_over($email)) {
+            $tok = bin2hex(random_bytes(24));
+            $db->prepare('UPDATE news_subs SET link_uid = ?, link_hash = ?, link_created = ? WHERE id = ?')->execute([$uid, hash('sha256', $tok), $now, $s['id']]);
+            news_confirm_mail($email, $tok, $uid);
+        }
         return $generic;
     }
     if ($s && (int)$s['created'] > $now - 600) return $generic;   // höchstens eine Bestätigungs-Mail je 10 Minuten
+    // offene Anmeldung eines ANDEREN Kontos (oder Gast-Anmeldung, die ein Konto übernehmen will) nicht umbiegen, solange sie gilt (48 h)
+    if ($s && $s['status'] !== 'active' && (int)$s['created'] > $now - 48 * 3600) {
+        $owner = (int)$s['link_uid'] > 0 ? (int)$s['link_uid'] : (int)$s['user_id'];
+        if ($owner > 0 && $owner !== max(0, $uid)) return $generic;
+    }
+    if (news_daily_over($email)) return $generic;   // höchstens 3 Bestätigungs-Mails je Adresse und Tag
     if ($uid > 0) { $old = news_sub_of_user($uid); if ($old && $old['email'] !== $email) $db->prepare('DELETE FROM news_subs WHERE id = ?')->execute([$old['id']]); }   // eine Adresse je Konto
     $tok = bin2hex(random_bytes(24));
-    if ($s) $db->prepare("UPDATE news_subs SET status = 'pending', confirm_hash = ?, created = ?, user_id = ? WHERE id = ?")->execute([hash('sha256', $tok), $now, $uid > 0 ? $uid : (int)$s['user_id'], $s['id']]);
+    // offene Anmeldung einer fremden Adresse: user_id bleibt, das anfragende Konto wird erst mit der Bestätigung übernommen (link_uid)
+    if ($s) $db->prepare("UPDATE news_subs SET status = 'pending', confirm_hash = ?, created = ?, link_uid = ? WHERE id = ?")->execute([hash('sha256', $tok), $now, $uid > 0 && $uid !== (int)$s['user_id'] ? $uid : 0, $s['id']]);
     else $db->prepare("INSERT INTO news_subs (email, user_id, status, salt, confirm_hash, created) VALUES (?, ?, 'pending', ?, ?, ?)")->execute([$email, max(0, $uid), bin2hex(random_bytes(16)), hash('sha256', $tok), $now]);
-    $url = news_site() . '/newsletter.php?c=' . rawurlencode($tok);
-    $text = "Hallo!\n\nBitte bestätige deine Anmeldung zum Creator-Newsletter von GhostNode:\n" . $url . "\n\nDer Link gilt 48 Stunden. Warst du das nicht? Dann ignoriere diese Mail einfach – ohne Bestätigung wird nichts verschickt und die Adresse nach 48 Stunden gelöscht.\n";
-    $html = '<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;font-size:16px;color:#1a1f24;background:#ffffff"><p>Hallo!</p><p>Bitte bestätige deine Anmeldung zum Creator-Newsletter von GhostNode:</p>'
-        . '<p><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" style="display:inline-block;padding:10px 18px;background:#0b7285;color:#ffffff;text-decoration:none;border-radius:6px">Anmeldung bestätigen</a></p>'
-        . '<p style="font-size:13px;color:#4a5560">Der Link gilt 48 Stunden. Warst du das nicht? Dann ignoriere diese Mail einfach – ohne Bestätigung wird nichts verschickt und die Adresse nach 48 Stunden gelöscht.</p></body></html>';
-    if (!news_mail($email, 'Bitte bestätigen: Creator-Newsletter von GhostNode', $text, $html)) error_log('newsletter: Bestätigungs-Mail nicht versendet');
+    news_confirm_mail($email, $tok, $uid > 0 && (!$s || $uid !== (int)$s['user_id']) ? $uid : 0);
     return $generic;
 }
-/** Bestätigungs-Token prüfen (ohne es einzulösen) */
+/** Bestätigungs-Mail (Anmeldung bzw. Verknüpfung mit einem Konto – dann nennt die Mail das Konto) */
+function news_confirm_mail(string $email, string $tok, int $link_uid = 0): void {
+    $url = news_site() . '/newsletter.php?c=' . rawurlencode($tok);
+    $acct = '';
+    if ($link_uid > 0 && ($u = user_load($link_uid))) $acct = 'Die Anmeldung wird mit dem GhostNode-Konto @' . $u['username'] . ' verknüpft. ';
+    $text = "Hallo!\n\nBitte bestätige deine Anmeldung zum Creator-Newsletter von GhostNode:\n" . $url . "\n\n" . $acct . "Der Link gilt 48 Stunden. Warst du das nicht? Dann ignoriere diese Mail einfach – ohne Bestätigung wird nichts verschickt bzw. nichts verknüpft.\n";
+    $html = '<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;font-size:16px;color:#1a1f24;background:#ffffff"><p>Hallo!</p><p>Bitte bestätige deine Anmeldung zum Creator-Newsletter von GhostNode:</p>'
+        . '<p><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" style="display:inline-block;padding:10px 18px;background:#0b7285;color:#ffffff;text-decoration:none;border-radius:6px">Anmeldung bestätigen</a></p>'
+        . ($acct !== '' ? '<p>' . htmlspecialchars($acct, ENT_QUOTES, 'UTF-8') . '</p>' : '')
+        . '<p style="font-size:13px;color:#4a5560">Der Link gilt 48 Stunden. Warst du das nicht? Dann ignoriere diese Mail einfach – ohne Bestätigung wird nichts verschickt bzw. nichts verknüpft.</p></body></html>';
+    if (!news_mail($email, 'Bitte bestätigen: Creator-Newsletter von GhostNode', $text, $html)) error_log('newsletter: Bestätigungs-Mail nicht versendet');
+}
+/** Bestätigungs-Token prüfen (ohne es einzulösen) – Anmeldung oder Konto-Verknüpfung */
 function news_confirm_find(string $tok, ?int $now = null): ?array {
     $now = $now ?? time();
     if (!preg_match('/^[0-9a-f]{48}$/', $tok)) return null;
     $st = news_db()->prepare("SELECT * FROM news_subs WHERE confirm_hash = ? AND status = 'pending'"); $st->execute([hash('sha256', $tok)]);
     $s = $st->fetch();
-    return $s && (int)$s['created'] > $now - NEWS_CONFIRM_TTL ? $s : null;
+    if ($s && (int)$s['created'] > $now - NEWS_CONFIRM_TTL) return $s;
+    $st = news_db()->prepare("SELECT * FROM news_subs WHERE link_hash = ? AND link_uid > 0 AND status = 'active'"); $st->execute([hash('sha256', $tok)]);
+    $s = $st->fetch();
+    return $s && (int)$s['link_created'] > $now - NEWS_CONFIRM_TTL ? $s + ['_link' => true] : null;
 }
 function news_confirm(string $tok, ?int $now = null): bool {
     $s = news_confirm_find($tok, $now);
     if (!$s) return false;
-    news_db()->prepare("UPDATE news_subs SET status = 'active', confirm_hash = '', confirmed = ? WHERE id = ?")->execute([$now ?? time(), $s['id']]);
+    $db = news_db();
+    $uid = (int)$s['link_uid'];
+    if ($uid > 0) $db->prepare('DELETE FROM news_subs WHERE user_id = ? AND id <> ?')->execute([$uid, $s['id']]);   // eine Adresse je Konto
+    if (!empty($s['_link'])) $db->prepare("UPDATE news_subs SET user_id = ?, link_uid = 0, link_hash = '', link_created = 0 WHERE id = ?")->execute([$uid, $s['id']]);
+    else $db->prepare("UPDATE news_subs SET status = 'active', confirm_hash = '', confirmed = ?, user_id = CASE WHEN link_uid > 0 THEN link_uid ELSE user_id END, link_uid = 0 WHERE id = ?")->execute([$now ?? time(), $s['id']]);
     return true;
 }
 /** Abmelden per Token (ein Klick) – löscht die Adresse */
