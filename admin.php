@@ -553,6 +553,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         try { if (inbox_alias_on_rename($uid, (string)$was['username'], $username)) audit('Postfach: alte Adresse bleibt Alias', $was['username'] . ' → ' . $username . ' (' . MAIL_ALIAS_DAYS . ' Tage)', 'info'); } catch (Throwable $e) { error_log('inbox alias: ' . $e->getMessage()); }
                     }
                     if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid);   // neu anmelden lassen
+                    if (!$active) { try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ } }   // über GhostNode verbundene Nexus-Geräte widerrufen
                     if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));
                     audit('Benutzer geändert', $username . ($active ? '' : ' · deaktiviert') . ($pw !== '' ? ' · Passwort neu gesetzt' : ''), 'security');
@@ -576,6 +577,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower
                 av_delete_user($uid);   // 9.6: Profilbild samt Dateien
                 if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostNode Upload: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
+                try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 audit('Benutzer gelöscht', $u['username'], 'security');
                 $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
@@ -608,6 +610,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                             $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$uid]);
                             user_bump_sessions($uid);
+                            try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
                             break;
                         case 'logout': if (!$self) user_bump_sessions($uid); break;
                         case 'must_change': $db->prepare('UPDATE users SET must_change_pw = 1 WHERE id = ?')->execute([$uid]); break;
@@ -625,6 +628,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             if ($u['role_is_system'] && $admins_left($uid) === 0) throw new InvalidArgumentException('Es muss mindestens ein aktiver Administrator bleiben.');
                             av_delete_user($uid);   // 9.6: Profilbild samt Dateien
                             if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostNode Upload: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
+                            try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
                             $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                             break;
                         default: throw new InvalidArgumentException('Unbekannte Aktion.');

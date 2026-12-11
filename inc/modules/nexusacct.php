@@ -95,10 +95,10 @@ function nx_account_ensure(string $vrc_id, string $name, string $how): array {
     return nx_account($vrc_id);
 }
 /** neues Geräte-Token für ein (nachgewiesenes) Konto */
-function nx_device_token(string $vrc_id, string $device): string {
+function nx_device_token(string $vrc_id, string $device, int $gn_uid = 0): string {
     $token = bin2hex(random_bytes(32));
-    nx_db()->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen) VALUES (?, ?, ?, ?, ?)')
-        ->execute([hash('sha256', $token), $vrc_id, mb_substr(trim($device) ?: 'Gerät', 0, 60), nx_now(), nx_now()]);
+    nx_db()->prepare('INSERT INTO nexus_devices (token_hash, vrc_id, name, created, last_seen, gn_uid) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([hash('sha256', $token), $vrc_id, mb_substr(trim($device) ?: 'Gerät', 0, 60), nx_now(), nx_now(), max(0, $gn_uid)]);
     return $token;
 }
 /**
@@ -128,12 +128,44 @@ function nx_link_gn(?array $key, string $vrc_id, string $device = ''): array {
         throw new NxLinkError('Dieses VRChat-Konto ist auf der Webseite mit mehreren GhostNode-Konten verbunden. Pro VRChat-Konto ist nur eines erlaubt – trenne die Verbindung bei den anderen Konten (Dashboard → VRC Nexus) oder wende dich an das Team.', 409, ['ambiguous' => true]);
     $prev = nx_account($vid);
     if ($prev && !empty($prev['banned'])) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);
+    nx_gn_live_check($uid, $acc, $vid);   // die gespeicherte Verbindung allein ist kein dauerhafter Nachweis
     $a = nx_account_ensure($vid, $name, 'GhostNode-Konto #' . $uid);
     if (!empty($a['banned'])) throw new NxLinkError('Dieses Konto ist gesperrt.', 403);
     $dev = mb_substr(trim($device), 0, 60);
     nw_log($vid, 'Gerät verknüpft (GhostNode-Konto)', $vid, $dev);
     audit('Nexus: Gerät verbunden (GhostNode)', $vid . ($dev !== '' ? ' · ' . $dev : ''), 'info', $user);
-    return ['token' => nx_device_token($vid, $device), 'account' => nx_public(nx_account($vid))];
+    return ['token' => nx_device_token($vid, $device, $uid), 'account' => nx_public(nx_account($vid))];
+}
+/**
+ * Prüfung M1: die VRChat-Sitzung, die der Benutzer auf der Webseite verbunden hat, muss JETZT noch gültig sein und zu $vid gehören
+ * (GET /auth/user mit seiner eigenen Sitzung; Test-Haken wie in nx_web_verify18). Abgelaufen/andere ID → 409 need_vrc, Netzfehler → 503.
+ */
+function nx_gn_live_check(int $uid, array $acc, string $vid): void {
+    $relogin = 'Deine VRChat-Verbindung auf der Webseite ist nicht mehr gültig. Melde dich auf der Webseite neu mit VRChat an (Dashboard → VRC Nexus → mit VRChat anmelden) und klicke danach noch einmal „Mit GhostNode verbinden“.';
+    try {
+        $me = nx_vrc_mock('self:' . $uid, '/auth/user');
+        if ($me === null) {
+            if (empty($acc['cookie_jar'])) throw new VrcAuthError('keine Sitzung');
+            $me = (array)vrc_call($acc, 'GET', '/auth/user');
+        }
+    } catch (VrcAuthError $e) {
+        throw new NxLinkError($relogin, 409, ['need_vrc' => true, 'url' => 'nexus.php']);
+    } catch (Throwable $e) {
+        error_log('nexusacct link_gn: VRChat nicht erreichbar: ' . $e->getMessage());
+        throw new NxLinkError('VRChat ist gerade nicht erreichbar – bitte gleich noch einmal versuchen.', 503);
+    }
+    if (strtolower((string)($me['id'] ?? '')) !== $vid) throw new NxLinkError($relogin, 409, ['need_vrc' => true, 'url' => 'nexus.php']);
+}
+/**
+ * Über GhostNode verbundenes Gerät (gn_uid > 0) noch gültig? Das GhostNode-Konto muss aktiv sein und weiterhin mit dieser VRChat-ID
+ * verbunden (Absicherung zusätzlich zum Widerruf an den Stellen Trennen/Sperren/Lösen/Löschen). Alte Geräte (gn_uid = 0) immer gültig.
+ */
+function nx_gn_device_ok(int $gn_uid, string $vid): bool {
+    if ($gn_uid <= 0) return true;
+    $u = site_db()->prepare('SELECT active FROM users WHERE id = ?'); $u->execute([$gn_uid]);
+    $active = $u->fetchColumn(); $u->closeCursor();
+    if ($active === false || !(int)$active) return false;
+    return in_array($gn_uid, vrc_users_for($vid), true);
 }
 /** Ist dieser API-Schlüssel ein gno_-Token der eingebauten App „GhostNode Apps“? (wie vo_key_is_app in inc/modules/voice.php) */
 function nx_gn_app_key(array $k): bool {
@@ -153,10 +185,16 @@ function nx_register(string $vrc_id, string $name, string $device): array { thro
 function nx_auth(string $token): array {
     if (!preg_match('/^[0-9a-f]{64}$/', $token)) throw new NxError('Nicht angemeldet.');
     $h = hash('sha256', $token);
-    $st = nx_db()->prepare('SELECT vrc_id FROM nexus_devices WHERE token_hash = ?');
+    $st = nx_db()->prepare('SELECT vrc_id, gn_uid FROM nexus_devices WHERE token_hash = ?');
     $st->execute([$h]);
-    $id = (string)$st->fetchColumn();
+    $dev = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    $st->closeCursor();
+    $id = (string)($dev['vrc_id'] ?? '');
     if ($id === '') throw new NxError('Nicht angemeldet.');
+    if (!nx_gn_device_ok((int)($dev['gn_uid'] ?? 0), $id)) {   // GhostNode-Konto gesperrt/gelöscht oder VRChat getrennt → Gerät weg
+        nx_db()->prepare('DELETE FROM nexus_devices WHERE token_hash = ?')->execute([$h]);
+        throw new NxError('Nicht angemeldet.');
+    }
     $a = nx_account($id);
     if (!$a) throw new NxError('Nicht angemeldet.');
     if (!empty($a['banned'])) throw new NxError('Dieses Konto ist gesperrt.');

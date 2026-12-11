@@ -41,6 +41,15 @@ $tag = bin2hex(random_bytes(3));
 $vid = fn(string $c) => 'usr_' . str_repeat($c, 8) . '-1111-2222-3333-' . substr(str_repeat($c, 12) . $tag, 0, 12);
 $V = ['ann' => $vid('a'), 'bob' => $vid('b'), 'cat' => $vid('c'), 'dup' => $vid('d'), 'ban' => $vid('e'), 'adult' => $vid('f')];
 $PW = 'Test-Passwort-123!';
+// VRChat-Attrappe (eigene Sitzung, GET /auth/user): Datei, damit auch der Test-Server sie sieht. Wert "auth" = Sitzung abgelaufen, "net" = Netzfehler
+$vrc = [];
+$saveVrc = function () use (&$vrc, $tmp) { file_put_contents($tmp . '/vrc.json', json_encode($vrc)); };
+$GLOBALS['__nx_vrc_mock'] = function (string $who, string $path) use (&$vrc) {
+    $v = $vrc[$who . $path] ?? 'auth';
+    if ($v === 'auth') throw new VrcAuthError('abgelaufen');
+    if ($v === 'net') throw new RuntimeException('Netzfehler');
+    return $v;
+};
 $roleU = (int)$db->query('SELECT id FROM roles WHERE is_system = 0 ORDER BY id LIMIT 1')->fetchColumn() ?: 2;
 $owner = auth_account(); if (!$owner) { auth_create('glown' . $tag, $PW, 1, 'Besitzerin'); $owner = auth_account(); }
 $U = [];
@@ -90,11 +99,15 @@ nx_account_ensure($V['adult'], 'Adult', 'Test');
 $nx->prepare("UPDATE nexus_accounts SET age_status = '18+', age_checked = ?, age_until = ?, age_src = 'web' WHERE vrc_id = ?")->execute([time(), time() + 30 * 86400, $V['adult']]);
 $adultBefore = nx_account($V['adult']);
 $tokOld = nx_device_token($V['adult'], 'Alt-Gerät');   // schon ausgegebenes Geräte-Token (früher über die Bio verbunden)
+t(in_array('gn_uid', db_columns($nx, 'nexus_devices'), true) && (int)$one($nx, 'SELECT gn_uid FROM nexus_devices WHERE token_hash = ?', [hash('sha256', $tokOld)]) === 0, 'Migration 24: Spalte gn_uid (alte Geräte 0)');
+foreach (['ann', 'bob', 'dup1', 'ban', 'adult', 'off'] as $k) $vrc['self:' . $U[$k] . '/auth/user'] = ['id' => $k === 'off' ? $vid('9') : ($k === 'dup1' ? $V['dup'] : $V[$k])];
+$saveVrc();
 
 // ---------- HTTP ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
 $router = $tmp . '/router.php';
 file_put_contents($router, '<?php define("DATA_DIR", ' . var_export(DATA_DIR, true) . '); $c = json_decode(file_get_contents(' . var_export($tmp . '/cfg.json', true) . '), true); if ($c) $GLOBALS["__db_cfg"] = $c; chdir(' . var_export($root, true) . ');'
+    . ' $GLOBALS["__nx_vrc_mock"] = function ($who, $path) { $m = json_decode(file_get_contents(' . var_export($tmp . '/vrc.json', true) . '), true); $v = $m[$who . $path] ?? "auth"; if ($v === "auth") throw new VrcAuthError("abgelaufen"); if ($v === "net") throw new RuntimeException("Netzfehler"); return $v; };'
     . ' $u = parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH); if (ltrim($u, "/") !== "nexusacct.php") { http_response_code(404); exit; }'
     . ' $_SERVER["SCRIPT_NAME"] = "/nexusacct.php"; require "nexusacct.php";');
 $sock = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($sock, false))[1]; fclose($sock);
@@ -150,6 +163,19 @@ try {
     $r = $link($K['off'], $vid('9'));
     t($r['code'] === 403 && !isset($r['json']['token']), 'gesperrtes GhostNode-Konto → 403');
     t($devs($V['ann']) === 2, 'keiner der Fehlversuche hat ein Gerät angelegt');
+    t((int)$one($nx, 'SELECT COUNT(*) FROM nexus_devices WHERE vrc_id = ? AND gn_uid = ?', [$V['ann'], $U['ann']]) === 2, 'link_gn merkt das GhostNode-Konto am Gerät (gn_uid)');
+    // M1: VRChat-Sitzung wird live geprüft
+    $vrc['self:' . $U['ann'] . '/auth/user'] = 'auth'; $saveVrc();
+    $r = $link($K['ann'], $V['ann']);
+    t($r['code'] === 409 && !empty($r['json']['need_vrc']) && str_contains((string)$r['json']['error'], 'neu mit VRChat an') && !isset($r['json']['token']), 'abgelaufene VRChat-Sitzung → 409 „neu mit VRChat anmelden“, kein Token');
+    $vrc['self:' . $U['ann'] . '/auth/user'] = ['id' => $V['bob']]; $saveVrc();
+    $r = $link($K['ann'], $V['ann']);
+    t($r['code'] === 409 && !empty($r['json']['need_vrc']) && !isset($r['json']['token']), 'Sitzung gehört zu einer anderen VRChat-ID → 409, kein Token');
+    $vrc['self:' . $U['ann'] . '/auth/user'] = 'net'; $saveVrc();
+    $r = $link($K['ann'], $V['ann']);
+    t($r['code'] === 503 && !isset($r['json']['token']), 'VRChat nicht erreichbar → 503, kein Token');
+    t($devs($V['ann']) === 2, 'ohne gültige Sitzung kein weiteres Gerät');
+    $vrc['self:' . $U['ann'] . '/auth/user'] = ['id' => strtoupper($V['ann'])]; $saveVrc();
     // gesperrtes Nexus-Konto
     $r = $link($K['ban'], $V['ban']);
     t($r['code'] === 403 && !isset($r['json']['token']) && str_contains((string)$r['json']['error'], 'gesperrt') && $devs($V['ban']) === 0, 'gesperrtes Nexus-Konto → 403, kein Token');
@@ -205,6 +231,46 @@ $krow = $db->prepare('SELECT * FROM api_keys WHERE key_hash = ?'); $krow->execut
 $r = nx_link_gn([$krow, user_load($U['dup1'])], $V['dup'], 'PC');
 t((bool)preg_match('/^[0-9a-f]{64}$/', $r['token']) && !$r['account']['verified18'], 'nach dem Lösen: Verbinden geht');
 t(throws(fn() => nx_link_gn(null, $V['dup']), '/GhostNode-Konto anmelden/'), 'nx_link_gn ohne Schlüssel → Fehler');
+
+// ---------- M2: Widerruf der über GhostNode verbundenen Geräte ----------
+$tokAnnGn = nx_device_token($V['ann'], 'GN', $U['ann']); $tokAnnOld = nx_device_token($V['ann'], 'Alt');
+t(nx_auth($tokAnnGn)['vrc_id'] === $V['ann'], 'GN-Gerät gültig, solange Konto aktiv und verbunden');
+vrc_disconnect($U['ann'], false);
+t(throws(fn() => nx_auth($tokAnnGn), '/Nicht angemeldet/') && nx_auth($tokAnnOld)['vrc_id'] === $V['ann'] && (int)$one($nx, 'SELECT COUNT(*) FROM nexus_devices WHERE gn_uid = ?', [$U['ann']]) === 0, 'VRChat selbst getrennt → GN-Geräte widerrufen, alte Geräte (gn_uid 0) bleiben');
+// Prüfung beim Benutzen: Konto gesperrt (egal über welche Stelle) → Gerät weg
+vrc_save_account($U['ann'], ['id' => $V['ann'], 'displayName' => 'Ann'], ['auth' => 'x']);
+$t1 = nx_device_token($V['ann'], 'GN', $U['ann']);
+$db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$U['ann']]);
+t(throws(fn() => nx_auth($t1), '/Nicht angemeldet/') && (int)$one($nx, 'SELECT COUNT(*) FROM nexus_devices WHERE token_hash = ?', [hash('sha256', $t1)]) === 0, 'GhostNode-Konto gesperrt → GN-Gerät beim nächsten Aufruf ungültig und gelöscht');
+$db->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$U['ann']]);
+$t2 = nx_device_token($V['ann'], 'GN', $U['ann']);
+t(vrc_nexus_revoke_gn($U['ann']) === 1 && throws(fn() => nx_auth($t2)) && nx_auth($tokAnnOld)['vrc_id'] === $V['ann'], 'vrc_nexus_revoke_gn (Sperren/Löschen/Bann): nur GN-Geräte des Kontos');
+// Wechsel auf ein anderes VRChat-Konto → GN-Geräte des alten widerrufen
+$t3 = nx_device_token($V['ann'], 'GN', $U['ann']);
+vrc_save_account($U['ann'], ['id' => $vid('7'), 'displayName' => 'Ann2'], ['auth' => 'x']);
+t(throws(fn() => nx_auth($t3)), 'VRChat-Konto gewechselt → GN-Geräte des alten widerrufen');
+vrc_save_account($U['ann'], ['id' => $V['ann'], 'displayName' => 'Ann'], ['auth' => 'x']);
+// Sperren über die Web-API / Bann rufen den Widerruf auf (Quelltext-Prüfung der Stellen)
+foreach (['admin.php' => 4, 'inc/modules/webapi.php' => 1, 'inc/modules/bans.php' => 1, 'inc/modules/me.php' => 1] as $f => $min)
+    t(substr_count((string)file_get_contents($root . '/' . $f), 'vrc_nexus_revoke_gn(') >= $min, $f . ': Sperren/Löschen widerruft GN-Geräte');
+// Lösen einer Doppelten widerruft die GN-Geräte des gelösten Kontos (G2: nur genau diese Zeile)
+$vdb->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, \'\', ?, \'{}\', ?)')->execute([$U['dup2'], $V['dup'], 'Dup alt', vrc_encrypt(['auth' => 'y']), time()]);
+$tD1 = nx_device_token($V['dup'], 'GN1', $U['dup1']); $tD2 = nx_device_token($V['dup'], 'GN2', $U['dup2']);
+admin_nexus_vrc_unlink($uSup, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]);
+t(throws(fn() => nx_auth($tD2)) && nx_auth($tD1)['vrc_id'] === $V['dup'], 'Verbindung gelöst → nur die GN-Geräte des gelösten Kontos widerrufen');
+$vdb->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, \'\', ?, \'{}\', ?)')->execute([$U['dup2'], $V['dup'], 'Dup alt', vrc_encrypt(['auth' => 'y']), time()]);
+$vdb->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$vid('6'), $U['dup2']]);   // Zeile hat sich inzwischen geändert
+t(throws(fn() => admin_nexus_vrc_unlink($uSup, ['vrc_id' => $V['dup'], 'user_id' => $U['dup2']]), '/nicht mehr\) doppelt|geändert/') && vrc_account($U['dup2'])['vrc_id'] === $vid('6'), 'G2: fremde/inzwischen geänderte Zeile wird nicht gelöscht');
+
+// ---------- G1: gleichzeitiges Speichern ----------
+$GLOBALS['__vrc_save_race'] = function (string $v) use ($vdb, $U, $vid) { $vdb->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, \'R\', \'\', ?, \'{}\', ?)')->execute([$U['novrc'], $v, vrc_encrypt([]), time()]); };
+$before = vrc_account($U['cat']);
+t(throws(fn() => vrc_save_account($U['cat'], ['id' => $vid('5'), 'displayName' => 'Neu'], ['auth' => 'z']), '/anderen GhostNode-Konto/'), 'Rennen: anderes Konto speichert dieselbe ID gleichzeitig → Ablehnung');
+$after = vrc_account($U['cat']);
+t($after['vrc_id'] === $before['vrc_id'] && $after['display_name'] === $before['display_name'] && $after['cookies'] === $before['cookies'], 'Rennen: eigene Zeile auf den alten Stand zurückgesetzt');
+$vdb->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['novrc']]);
+t(throws(fn() => vrc_save_account($U['adm'], ['id' => $vid('4'), 'displayName' => 'Neu'], ['auth' => 'z'])) && vrc_account($U['adm']) === null && vrc_users_for($vid('4')) === [$U['novrc']], 'Rennen ohne vorherige Verbindung: eigene Zeile entfernt, nur die andere bleibt');
+unset($GLOBALS['__vrc_save_race']);
 
 echo ($fails ? "✖ $fails von $n fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
 if ($fails) echo @file_get_contents($tmp . '/srv.log');
