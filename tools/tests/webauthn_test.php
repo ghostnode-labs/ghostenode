@@ -133,6 +133,17 @@ t(webauthn_rp()['id'] === 'ghostnode.test' && webauthn_rp()['origins'] === ['htt
 $_SERVER['HTTP_HOST'] = 'app.ghostnode.test'; set_setting('webauthn_rp_id', 'ghostnode.test');
 t(webauthn_rp()['id'] === 'ghostnode.test' && webauthn_rp()['origins'] === ['https://app.ghostnode.test'], 'rpId einstellbar (Hauptdomain für Subdomains), Herkunft bleibt die Subdomain');
 $_SERVER['HTTP_HOST'] = 'other.example'; $refused = false; try { webauthn_rp(); } catch (PkError $e) { $refused = true; } t($refused, 'fremder Host-Header bei eingestellter rpId wird abgelehnt (kein Rückfall)');
+// Zweit-Domain (ghostnode zweitdomain): nur aus der Server-Einstellung GN_ALT_DOMAIN, nie aus dem Host-Kopf
+set_setting('webauthn_rp_id', 'ghostnode.test');
+$_SERVER['HTTP_HOST'] = 'alt.example'; $refused = false; try { webauthn_rp(); } catch (PkError $e) { $refused = true; }
+t($refused, 'Zweit-Domain ohne Server-Einstellung: Host-Kopf allein genügt nicht (abgelehnt)');
+putenv('GN_ALT_DOMAIN=alt.example');
+t(webauthn_alt_domain() === 'alt.example' && webauthn_rp()['id'] === 'alt.example' && webauthn_rp()['origins'] === ['https://alt.example'], 'Zweit-Domain aus GN_ALT_DOMAIN: rpId = Zweit-Domain, Herkunft = Anfrage-Host');
+$_SERVER['HTTP_HOST'] = 'ghostnode.test'; t(webauthn_rp()['id'] === 'ghostnode.test', 'Hauptdomain bleibt unverändert, auch wenn GN_ALT_DOMAIN gesetzt ist');
+$_SERVER['HTTP_HOST'] = 'evil.example'; $refused = false; try { webauthn_rp(); } catch (PkError $e) { $refused = true; } t($refused, 'fremder Host-Kopf wird auch mit GN_ALT_DOMAIN abgelehnt');
+$_SERVER['HTTP_HOST'] = 'alt.example.evil.test'; $refused = false; try { webauthn_rp(); } catch (PkError $e) { $refused = true; } t($refused, 'Host mit der Zweit-Domain nur als Anfang (alt.example.evil.test) wird abgelehnt');
+putenv('GN_ALT_DOMAIN=alt.example/../x'); t(webauthn_alt_domain() === '', 'ungültiger Wert in GN_ALT_DOMAIN wird ignoriert');
+putenv('GN_ALT_DOMAIN');
 set_setting('webauthn_rp_id', ''); $_SERVER['HTTP_HOST'] = 'ghostnode.test';
 t(pk_origin_ok('https://ghostnode.test', $RP) && !pk_origin_ok('http://ghostnode.test', $RP) && !pk_origin_ok('https://evil.test', $RP) && !pk_origin_ok('https://ghostnode.test.evil.test', $RP)
   && !pk_origin_ok('https://x.ghostnode.test', $RP) && !pk_origin_ok('https://ghostnode.test/pfad', $RP), 'Herkunft: nur https://eigene Seite (keine Fremd-/Unter-Domain ohne Freigabe, kein http, kein Pfad)');

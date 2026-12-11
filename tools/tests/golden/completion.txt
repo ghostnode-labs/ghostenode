@@ -1,4 +1,4 @@
-<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons dns docs fdroid firewall freigabe help instagram install login loginip logs mail mailcow mastodon mcp migrate motd musik-login nextcloud nitter olddb pelican pma postfach script scriptload scripts secrets socialapi speicher sshkey superuser sylvan tempo ui-katalog ui-status update usedb versionen videocheck waechter webcache zugang
+<anfang> => admin-geraet agent-2fa avatare backup bann bericht bot bungie certs check cli cloud crons dns docs fdroid firewall freigabe help instagram install login loginip logs mail mailcow mastodon mcp migrate motd musik-login nextcloud nitter olddb pelican pma postfach script scriptload scripts secrets socialapi speicher sshkey superuser sylvan tempo ui-katalog ui-status update usedb versionen videocheck waechter webcache zugang zweitdomain
 admin-geraet => liste neu sperren
 admin-geraet liste => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 admin-geraet neu => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
@@ -442,5 +442,9 @@ webcache x besitzerin => --daten-loeschen --db= --files= --force --from= --komme
 webcache x status => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 webcache zugang => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 zugang => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+zweitdomain => an aus status
+zweitdomain an => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+zweitdomain aus => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
+zweitdomain status => --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen
 --- Optionen (Wort beginnt mit -) ---
 --daten-loeschen --db= --files= --force --from= --kommentar= --neu --no-tls --only= --rolle=panel --rolle=social --skip= --src-db= --src-port= --src-user= --unsigned --von= --warten= --yes --zugang-loeschen 

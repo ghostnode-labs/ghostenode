@@ -146,6 +146,9 @@ Einstellungen
                     🌐 eigene Nameserver mit Knot DNS: ns1 = dieser Server (primär), ns2 = zweiter Server (sekundär, TSIG) und/oder externe
                     Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“, AXFR/IXFR + NOTIFY); Einträge geprüft,
                     Serial automatisch, DNSSEC optional; „pruefen“ zeigt die Schritte beim Registrar (dort ändert GhostNode nie etwas) – ghostnode dns hilfe
+  zweitdomain [status|an DOMAIN|aus]  🌐 dauerhafte Zweit-Domain (z. B. ghostnode-labs.de): die Webseite zusätzlich unter https://DOMAIN (www → DOMAIN, KEINE Umleitung
+                    auf die Hauptdomain), eigenes Let's-Encrypt-Zertifikat, Mastodon ALTERNATE_DOMAINS; greift erst, wenn DOMAIN + www.DOMAIN per DNS auf diesen
+                    Server zeigen (sonst „DNS zeigt noch nicht hierher“, nichts wird geändert); „status“ zeigt DNS, Zertifikat, nginx, Selbsttest und die Mail-DNS-Einträge
   waechter [status|einrichten --ziel=DOMAIN [--ip=IPv4]|pruefen|test|check liste|add NAME TYP ZIEL|entfernen NAME|kanal discord|ntfy|an|aus|entfernen]
                     🛰 externer Wächter auf einem ZWEITEN Server (z. B. ns2): prüft Webseite, Status-Seite, Nameserver, Mail und HypeRate jede
                     Minute von außen, meldet Ausfälle (nach 2 Fehlschlägen, Erinnerung stündlich, Rückkehr mit Dauer) über Discord-Webhook

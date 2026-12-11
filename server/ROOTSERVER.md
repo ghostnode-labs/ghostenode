@@ -241,6 +241,32 @@ ghostnode loginip aus                # nginx-Blöcke, ufw- und Docker-Regeln ent
 - **Einstellung:** `/etc/ghostnode/loginip.conf` (`LIP_IP='…'`, kein Geheimnis; wird nie ausgeführt).
 - Tests: `tools/tests/loginip_root_test.sh` (mit `server_root_test.sh`; echter Wegwerf-nginx mit zwei Adressen), `tools/tests/loginip_test.php`.
 
+## Zweit-Domain (🌐 `ghostnode zweitdomain`)
+
+Dauerhafte zweite Adresse der Webseite (z. B. `ghostnode-labs.de`), die auch dann funktioniert, wenn die Hauptdomain nicht erreichbar ist.
+Beim Anbieter genügt `@ A <Server-IP>` und `* A <Server-IP>`. **Keine Umleitung** auf die Hauptdomain; `www.<domain>` → `<domain>`.
+
+```bash
+ghostnode zweitdomain                  # status: DNS, Zertifikat (gültig bis), nginx, Selbsttest (curl --resolve), Mail-DNS-Einträge als Text
+ghostnode zweitdomain an beispiel.de   # einschalten – nur wenn beispiel.de UND www.beispiel.de per DNS auf diesen Server zeigen
+ghostnode zweitdomain aus              # nginx-Block, PHP-Umgebung und Mastodon-Eintrag entfernen (Zertifikat bleibt liegen)
+```
+
+- **Vorgabe aus.** Der Name steht in `/etc/ghostnode/zweitdomain.conf` (kein Geheimnis). Er wird streng geprüft (gültiger Name, nicht die
+  Hauptdomain, keine Unterdomain davon, ohne `www.`). Zeigt der DNS noch nicht hierher, meldet `an` „DNS zeigt noch nicht hierher“ und ändert
+  **nichts** (auch `ghostnode update` überspringt die Zweit-Domain dann mit Hinweis). Ist sie eingeschaltet, richtet `update` sie idempotent nach.
+- **Zertifikat:** Let's Encrypt wie für die Hauptdomain (`certbot certonly --webroot`, eigener Name `ghostnode-zweitdomain`, Namen `<domain>` und
+  `www.<domain>`), Verlängerung über den certbot-Timer; ein eigener Hook lädt nginx nach.
+- **nginx:** eigener Block `ghostnode-zweitdomain.conf` (`nginx -t`, bei Fehler Rückbau, Neuladen nur bei Änderung); die Webseite läuft über denselben
+  Apache-Weg wie der Haupt-Block. HSTS ohne Unterdomains.
+- **Webseite:** kennt den zusätzlichen Host nur aus der Server-Einstellung (PHP-FPM-Umgebung `GN_ALT_DOMAIN`, von `setup_web`/`zweitdomain`
+  geschrieben) – nie aus dem Host-Kopf. Heute nutzt nur der Passkey-Teil sie (`webauthn_rp()`: auf der Zweit-Domain ist sie selbst die rpId; Passkeys
+  sind an die Domain gebunden, dort müssen sie neu eingerichtet werden). Alles andere (Same-Origin, Cookies, CSRF) ist ohnehin host-relativ. Der
+  OAuth/OIDC-Aussteller bleibt die Hauptdomain.
+- **Mastodon:** ist es eingerichtet, kommt die Zweit-Domain in `ALTERNATE_DOMAINS` (`mastodon.env`; andere Einträge bleiben, Neustart nur bei Änderung).
+- **Mail:** wird **nicht** automatisch eingerichtet. `status` gibt MX-, SPF-, DMARC-Einträge und den DKIM-Hinweis (`ghostnode mailcow domain <domain>`) aus.
+- Tests: `tools/tests/zweitdomain_root_test.sh` (Attrappen + echter `nginx -t`), PHP: `tools/tests/webauthn_test.php`.
+
 ## Sprachräume (Voice 2.0): Mumble mit GhostNode-Konto
 
 Mumble-Kanäle sind die Sprachräume von VRC Nexus. Anmelden kann sich nur, wer ein GhostNode-Konto hat – über VRC Nexus mit einem

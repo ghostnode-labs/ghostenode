@@ -261,6 +261,9 @@ $(sa_sources_help)
                     🌐 eigene Nameserver mit Knot DNS: ns1 = dieser Server (primär), ns2 = zweiter Server (sekundär, TSIG) und/oder externe
                     Sekundär-Nameserver des Hosters („sekundaer extern add NAME --ip=…“, AXFR/IXFR + NOTIFY); Einträge geprüft,
                     Serial automatisch, DNSSEC optional; „pruefen“ zeigt die Schritte beim Registrar (dort ändert GhostNode nie etwas) – ghostnode dns hilfe
+  zweitdomain [status|an DOMAIN|aus]  🌐 dauerhafte Zweit-Domain (z. B. ghostnode-labs.de): die Webseite zusätzlich unter https://DOMAIN (www → DOMAIN, KEINE Umleitung
+                    auf die Hauptdomain), eigenes Let's-Encrypt-Zertifikat, Mastodon ALTERNATE_DOMAINS; greift erst, wenn DOMAIN + www.DOMAIN per DNS auf diesen
+                    Server zeigen (sonst „DNS zeigt noch nicht hierher“, nichts wird geändert); „status“ zeigt DNS, Zertifikat, nginx, Selbsttest und die Mail-DNS-Einträge
   waechter [status|einrichten --ziel=DOMAIN [--ip=IPv4]|pruefen|test|check liste|add NAME TYP ZIEL|entfernen NAME|kanal discord|ntfy|an|aus|entfernen]
                     🛰 externer Wächter auf einem ZWEITEN Server (z. B. ns2): prüft Webseite, Status-Seite, Nameserver, Mail und HypeRate jede
                     Minute von außen, meldet Ausfälle (nach 2 Fehlschlägen, Erinnerung stündlich, Rückkehr mit Dauer) über Discord-Webhook
@@ -312,9 +315,11 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud logs ui-status ui-katalog musik-login motd videocheck sshkey loginip agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
+    elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = dns ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install zone domain eintrag import uebernehmen dnssec sekundaer pruefen remove hilfe" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = dns ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -629,6 +634,7 @@ gn_modul_ok 62-speicherimport.sh && . "$GN_MOD_DIR/62-speicherimport.sh"   # gn-
 gn_modul_ok 62-upload.sh && . "$GN_MOD_DIR/62-upload.sh"   # gn-upload
 gn_modul_ok 63-videocheck.sh && . "$GN_MOD_DIR/63-videocheck.sh"   # gn-videocheck
 gn_modul_ok 64-loginip.sh && . "$GN_MOD_DIR/64-loginip.sh"   # gn-loginip
+gn_modul_ok 65-zweitdomain.sh && . "$GN_MOD_DIR/65-zweitdomain.sh"   # gn-zweitdomain
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -728,6 +734,7 @@ case "$CMD" in
         if mcow_installed; then ( mcow_install ) || warn "Mailcow: Update übersprungen/fehlgeschlagen – Details: $0 mailcow install"; fi
         ( zug_dbr_cleanup ) || true   # Datenbank-Root auf Zeit: abgelaufen → weg (zusätzlich zum Timer)
         if dns_installed; then ( dns_update ) || warn "DNS (Knot): Einstellungen nicht aktualisiert – Details: $0 dns status"; fi   # eigene Nameserver: knot.conf, Backup-Hook (idempotent)
+        if zd_enabled; then ( zd_update ) || warn "Zweit-Domain: nicht aktualisiert – Details: $0 zweitdomain status"; fi   # nur wenn eingeschaltet (ghostnode zweitdomain an DOMAIN): nur bei passendem DNS; nginx, Zertifikat, Mastodon, PHP-Umgebung
         if syl_installed; then ( syl_install ) || warn "Sylvan Club: Update übersprungen/fehlgeschlagen – Details: $0 sylvan status"; fi   # nur wenn eingerichtet: Pool, nginx (neue Anwendungen), Zertifikat   # nur wenn eingerichtet: fester Tag + Commit, Backup vor Versionswechsel, Stufe bleibt
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
         want web && lip_auto   # 🔐 Login-IP (nur wenn eingeschaltet): nginx-Blöcke neu, ufw-Regeln wieder ganz oben, Docker-Regel – nach der Firewall
@@ -833,6 +840,7 @@ case "$CMD" in
     zugang|zugaenge|notzugang) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_zugang ;;   # Notzugang (Block „gn-zugang“): nur SSH-Schlüssel-Sitzung   # Sylvan Club: WoltLab-Forum auf der alten Projekt-Domain (Block „gn-sylvan“)
     mail|mailserver) cmd_mail ;;
     dns|nameserver) cmd_dns ;;   # eigene Nameserver ns1/ns2 (Block „gn-dns“) – „sekundaer …“ läuft auch ohne GhostNode-Installation
+    zweitdomain|zweit-domain|altdomain) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_zweitdomain; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;   # 🌐 dauerhafte Zweit-Domain (Block „gn-zweitdomain“)
     firewall|fw) cmd_firewall ;;
     fdroid|f-droid) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_fdroid ;;
     socialapi|social-api|webcache) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_socialapi ;;

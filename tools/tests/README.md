@@ -574,6 +574,7 @@ Rückzug bei 429, Budget, abgelaufene Sitzung (Pause + einmalige Meldung), Moder
 
 ```bash
 bash tools/tests/loginip_root_test.sh < /dev/null    # IP-Prüfung, echter Wegwerf-nginx (127.0.0.1 = Haupt-IP, 127.0.0.2 = Login-IP), ufw-/iptables-Attrappen, an/aus/update
+bash tools/tests/zweitdomain_root_test.sh < /dev/null    # Zweit-Domain: Namensprüfung, DNS zeigt nicht hierher → nichts geändert, nginx-Block ohne Umleitung auf die Hauptdomain, Zertifikat, GN_ALT_DOMAIN, Mastodon, Rückbau, status/Selbsttest, echter nginx -t
 php tools/tests/loginip_test.php                    # SQLite: admin.php zeigt auf der Login-IP nur die App-Anmeldung
 php tools/ci/my.php tools/tests/loginip_test.php    # Test-MySQL/MariaDB (GN_TEST_MYSQL_*)
 ```

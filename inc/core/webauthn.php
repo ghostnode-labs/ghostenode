@@ -369,6 +369,12 @@ function pk_login_verify(array $rp, string $challenge, array $resp, array $cred,
 // Ebene 2: Einstellungen, Sitzung, Datenbank
 // =====================================================================
 
+/** Zusätzlich erlaubte Zweit-Domain aus der Server-Einstellung (PHP-FPM-Umgebung GN_ALT_DOMAIN, gesetzt von „ghostnode zweitdomain“); sonst '' */
+function webauthn_alt_domain(): string {
+    $a = strtolower(trim((string)getenv('GN_ALT_DOMAIN')));
+    return preg_match('/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $a) ? $a : '';
+}
+
 /** Host der Anfrage (ohne Port, klein) */
 function webauthn_req_host(): string {
     $h = strtolower(preg_replace('/[^A-Za-z0-9.\-:\[\]]/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
@@ -378,6 +384,7 @@ function webauthn_req_host(): string {
 /**
  * Vertrauende Partei: ['id' => rpId, 'name' => Seitenname, 'origins' => erlaubte Herkünfte]
  * rpId: GN_WEBAUTHN_RP_ID → Einstellung „webauthn_rp_id“ → Host von „site_url“ (ohne www.) → Host der Anfrage.
+ * Kommt die Anfrage von der Zweit-Domain GN_ALT_DOMAIN (nur Server-Einstellung), ist sie selbst die rpId (Passkeys sind an die Domain gebunden).
  * Gilt nur, wenn die Anfrage von diesem Host oder einer Subdomain kommt – sonst der Host der Anfrage.
  * Herkünfte: die eigene Seite (https://Host[:Port] der Anfrage) + GN_WEBAUTHN_ORIGINS / „webauthn_origins“ (kommagetrennt).
  */
@@ -386,6 +393,9 @@ function webauthn_rp(): array {
     $cfg = strtolower(trim((string)(getenv('GN_WEBAUTHN_RP_ID') ?: setting('webauthn_rp_id', ''))));
     if ($cfg === '') $cfg = preg_replace('/^www\./', '', strtolower((string)parse_url((string)setting('site_url', ''), PHP_URL_HOST)));
     $under = fn(string $id) => $id !== '' && preg_match('/^[a-z0-9.\-]+$/', $id) && ($req === $id || substr($req, -strlen('.' . $id)) === '.' . $id);
+    // Zweit-Domain (ghostnode zweitdomain): nur wenn der Server sie eingestellt hat (GN_ALT_DOMAIN) – nie aus dem Host-Kopf abgeleitet
+    $alt = webauthn_alt_domain();
+    if ($alt !== '' && $under($alt)) $cfg = $alt;
     if ($cfg !== '' && !$under((string)$cfg) && $req !== 'localhost' && $req !== '127.0.0.1')
         throw new PkError('Passkeys gehen nur über die eingestellte Adresse der Webseite (' . $cfg . ').');   // Lead-Review: kein Rückfall auf fremde Host-Header
     $id = $under((string)$cfg) ? (string)$cfg : $req;

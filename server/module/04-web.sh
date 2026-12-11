@@ -58,6 +58,7 @@ setup_web() {
             [ -n "${!v:-}" ] && printf 'env[%s] = "%s"\n' "$v" "${!v//\"/}"
         done
         echo 'env[PATH] = /usr/local/bin:/usr/bin:/bin'
+        if declare -F zd_pool_line >/dev/null; then zd_pool_line; fi   # Block gn-zweitdomain: zusätzlicher Host nur aus der Server-Einstellung (GN_ALT_DOMAIN)
         echo "env[GN_HSTS_SUB] = ${HSTS_SUBDOMAINS:-1}"   # 9.4: HSTS mit Subdomains (0 = nur die Hauptdomain)
     } > "$POOL"
     chmod 640 "$POOL"
