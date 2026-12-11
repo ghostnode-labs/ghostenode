@@ -24,6 +24,11 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
         mastodon|social) case "$sub:${ARGS[1]:-status}" in fetcher:status|fedifetcher:status) return 0 ;; esac ;;   # 🤖 FediFetcher-Zustand nur lesen
         motd|anmeldebild) case "$sub" in ''|status|vorschau|preview|test) return 0 ;; esac; return 1 ;;   # 🪧 Anmeldebild: Zustand/Vorschau nur lesen
         waechter|watchdog) case "$sub" in ''|status|pruefen|prüfen|run|hilfe|help|liste|list) return 0 ;; esac; return 1 ;;
+        nextcloud|nc) case "$sub" in werkzeug|tool)   # ☁️ Nextcloud-Werkzeuge: lesende ohne Sperre; lange Hintergrund-Läufe nehmen ihre eigene (nc_tool_lock)
+            [ -n "${GN_NCT_BG:-}" ] && return 0
+            case "${ARGS[1]:-liste}" in liste|hilfe|help|hintergrund|status|pruefen|apps|app_updates|benutzer|benutzer_info|gruppen|log|jobs|extern|zweifaktor_status) return 0 ;;
+                appstore) [ "${ARGS[2]:-}" = status ] && return 0 ;; esac
+            return 1 ;; esac ;;
         speicher|zusatzspeicher) case "$sub:${ARGS[1]:-status}" in import:status|import:hilfe|import:help|import:lauf) return 0 ;; esac ;;   # 📥 Import: eigene Sperre (läuft Tage – nie die globale halten)
     esac
     case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac

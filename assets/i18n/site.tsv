@@ -1844,6 +1844,22 @@ Neu anmelden	Sign in again	Se reconnecter	再ログイン
 Mitglieder	Members	Membres	メンバー
 Bestätigen	Confirm	Confirmer	確認
 Annehmen	Accept	Accepter	承認
+// ☁️ Nextcloud → Werkzeuge (Zentrale → Server)
+Nextcloud → Werkzeuge	Nextcloud → Tools	Nextcloud → Outils	Nextcloud → ツール
+Konten	Accounts	Comptes	アカウント
+Anzeigen	Show	Afficher	表示
+Ausführen	Run	Exécuter	実行
+Aufgabe	Task	Tâche	タスク
+Konto-Kennung (Nextcloud)	Account ID (Nextcloud)	Identifiant du compte (Nextcloud)	アカウント ID（Nextcloud）
+Quota	Quota	Quota	クォータ
+Gruppe (nie „admin“)	Group (never “admin”)	Groupe (jamais « admin »)	グループ（「admin」は不可）
+Seite	Page	Page	ページ
+Zeilen	Lines	Lignes	行数
+Minuten offen	Minutes open	Minutes ouvert	開いておく分数
+unbegrenzt	unlimited	illimité	無制限
+Noch keine Werkzeug-Aufträge.	No tool jobs yet.	Aucune tâche d’outil pour l’instant.	ツールのジョブはまだありません。
+● Ändern gesperrt	● Changes locked	● Modifications verrouillées	● 変更はロック中
+Passwörter nie hier	Never passwords here	Jamais de mots de passe ici	パスワードはここでは扱いません
 // 📤 GhostNode Upload (upload.php, Admin → Upload)
 Bilder hochladen und teilen	Upload and share images	Téléverser et partager des images	画像をアップロードして共有
 Dateien hierher ziehen	Drag files here	Glissez les fichiers ici	ここにファイルをドラッグ

@@ -55,6 +55,7 @@ cat > "$T/bin/docker" <<'EOF'
 # Platzhalter für docker/compose: Zustand in $ST, config.php als JSON (nccfg.py). Befehle im Container, die nicht occ sind (tar, cat, sed, sh -c …),
 # laufen hier lokal mit umgeschriebenen Pfaden (/var/www → $NC_DATA, /srv/ncdata → $NC_DATA/data) – so prüft der Test echte Dateien.
 echo "docker $*" >> "$ARGV"
+trap '' PIPE   # „… ps | grep -qx app“ mit pipefail: grep endet nach dem ersten Treffer – ein SIGPIPE hier ließ den Test selten scheitern
 S=$ST
 rd() { cat "$S/$1" 2>/dev/null || echo "$2"; }
 case "${1:-}" in
@@ -106,7 +107,8 @@ if [ "${cmd[0]}" = php ]; then
         maintenance:install) echo 1 > "$S/installed"; echo 42 > "$S/db_tables"; { [ "$sub" = run ] && grep -q '^    network_mode: none$' "$f" && echo offline || echo online; } > "$S/install_net"
             for a in "${rest[@]}"; do case "$a" in --database-pass=*) echo "${a#*=}" > "$S/inst_dbpass" ;; --admin-pass=*) echo "${a#*=}" > "$S/inst_admpass" ;; esac; done
             python3 -I "$NCCFG" init "$(cat "$S/inst_dbpass" 2>/dev/null)"; exit "${STUB_INSTALL_RC:-0}" ;;
-        maintenance:mode) case "${rest[*]}" in *--on*) python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=true ;; *--off*) python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=false ;; esac ;;
+        maintenance:mode) case "${rest[*]}" in *--on*) python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=true ;; *--off*) python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=false ;;
+                          *) [ "$(python3 -I "$NCCFG" config:system:get maintenance 2>/dev/null)" = true ] && echo "Maintenance mode is currently enabled" || echo "Maintenance mode is currently disabled" ;; esac ;;
         config:system:set|config:system:get|config:system:delete) python3 -I "$NCCFG" "$c" "${rest[@]}"; exit $? ;;
         user_oidc:provider) if [ "${#rest[@]}" -gt 0 ]; then echo "${rest[0]}" > "$S/provider"; printf '%s\n' "${rest[@]}" > "$S/provider.args"; echo "Provider gespeichert: ${rest[*]}"; else cat "$S/provider" 2>/dev/null; fi ;;
         user:list) if [[ " ${rest[*]} " == *" --info "* ]]; then cat "$S/users.json" 2>/dev/null || echo '{}'
@@ -116,6 +118,13 @@ if [ "${cmd[0]}" = php ]; then
             python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d[sys.argv[2]]["enabled"]=(sys.argv[3]=="user:enable"); json.dump(d,open(f,"w"))' "$S/users.json" "${rest[0]}" "$c" ;;
         user:auth-tokens:delete) echo "tokens ${rest[*]}" >> "$S/useracts" ;;
         files_external:list) cat "$S/fe.list" 2>/dev/null || echo '[]' ;;
+        user:info) if [ "${rest[0]:-}" = --output=json ]; then   # Nextcloud findet Kennungen ohne Groß-/Kleinschreibung; Konten: Kennung Gruppen…
+                       u=${rest[-1]}; l=$(awk -v u="${u,,}" 'tolower($1) == u' "$S/nc_konten" 2>/dev/null | head -1)
+                       [ -n "$l" ] || { echo "user not found"; exit 1; }
+                       [ -n "${STUB_UINFO_RAW:-}" ] && { printf '%s' "$STUB_UINFO_RAW"; exit 0; }
+                       read -r id gr <<<"$l"; python3 -I -c 'import json,sys; print(json.dumps({"user_id": sys.argv[1], "display_name": "x", "groups": [g for g in sys.argv[2].split(",") if g]}))' "$id" "${gr:-}"
+                   else [ -f "$S/occ_out" ] && cat "$S/occ_out"; exit "${STUB_OCC_RC:-0}"; fi ;;
+        *) [ -n "${STUB_OCC_SLEEP:-}" ] && sleep "$STUB_OCC_SLEEP"; [ -f "$S/occ_out" ] && cat "$S/occ_out"; exit "${STUB_OCC_RC:-0}" ;;   # Werkzeuge: vorgegebene Ausgabe/Rückgabe
     esac
     exit 0
 fi
@@ -583,6 +592,249 @@ rm -f "$NC_CONF"; : > "$OUT"; : > "$ST/sql.log"
 is "$rc" "0" "behaltene Daten (34.0.6, nur Notfall-Admin) → übernommen $(grep 'DIE\|^FAIL Selbst' "$OUT")"
 has "$OUT" '^OK Behaltene Nextcloud-Daten übernommen \(34\.0\.6\)' && ! grep -q DROP "$ST/sql.log" && grep -qx "NC_INSTALLED='34.0.6'" "$NC_CONF"; t $(( $? == 0 )) "… ohne Neuinstallation, ohne Löschen"
 
+# ---- ☁️ Werkzeuge für die Zentrale (ghostnode nextcloud werkzeug NAME [WERT …]): nur feste Aufgaben, Werte streng geprüft, Ausgabe gekürzt/geschwärzt
+NC_TOOL_JOB=$T/var/lib/ghostnode/nextcloud-werkzeug.json; NC_SYSTEMD_RUN=$T/nosystemd; NC_TOOL_LOCK=$T/nc-werkzeug.lock; NC_TOOL_WSEIT=$T/var/lib/ghostnode/nc-wartung-seit
+NC_BK_MARK=$T/var/lib/ghostnode/nc-backup-wartung; mkdir -p "$T/var/lib/ghostnode"
+printf '%s\n' 'notfall-admin admin' '42 team' '7 admin,team' 'Anna team' > "$ST/nc_konten"   # Nextcloud-Konten im Stub: Kennung Gruppen
+LOGGER=$T/logger.log; : > "$LOGGER"
+logger() { echo "logger $*" >> "$LOGGER"; }
+SDACTIVE=1; systemctl() { echo "systemctl $*" >> "$LOG"; [ "$1" = is-active ] && return "$SDACTIVE"; return 0; }
+cat > "$T/bin/systemd-run" <<'EOS'
+#!/bin/sh
+echo "systemd-run $*" >> "$ARGV"
+exit "${STUB_SDRUN_RC:-0}"
+EOS
+chmod 755 "$T/bin/systemd-run"; export STUB_OCC_RC STUB_SDRUN_RC
+WZ=$T/wz.out
+wz() { : > "$OUT"; : > "$ARGV"; ( ARGS=(werkzeug "$@"); cmd_nextcloud ) > "$WZ" 2>&1; }
+occ_called() { grep -qF -- "exec -T -u www-data app php occ $1" "$ARGV"; }
+occ_count() { grep -c 'app php occ ' "$ARGV"; }
+nc_load; sed -i "s/^NC_READY=.*/NC_READY='1'/" "$NC_CONF"; grep -q "^NC_READY=" "$NC_CONF" || echo "NC_READY='1'" >> "$NC_CONF"; echo 1 > "$ST/running"; rm -f "$ST/occ_out"
+wz liste; is "$?" "0" "werkzeug liste"; grep -q 'benutzer_info UID' "$WZ" && grep -q 'Nie hier: Passwörter' "$WZ" && [ "$(occ_count)" = 0 ]; t $(( $? == 0 )) "… nennt die Aufgaben und was nie geht, ohne occ"
+for c in "status|status" "pruefen|setupchecks" "benutzer|user:list --limit=50 --offset=0" "benutzer 3|user:list --limit=50 --offset=100" "benutzer_info 42|user:info -- 42" \
+         "gruppen|group:list" "log|log:tail -- 30" "log 7|log:tail -- 7" "jobs|background-job:list --limit=40" "zweifaktor_status notfall-admin|twofactorauth:state -- notfall-admin" \
+         "wartung an|maintenance:mode --on" "wartung aus|maintenance:mode --off" "reparieren|maintenance:repair" "scan 42|files:scan -- 42" "aufraeumen|files:cleanup" \
+         "papierkorb 42|trashbin:cleanup -- 42" "versionen 42|versions:cleanup -- 42" "aktivieren 42|user:enable -- 42" "deaktivieren 42|user:disable -- 42" \
+         "email 42 anna@mail.example.org|user:setting -- 42 settings email anna@mail.example.org" "quota 42 10GB|user:setting -- 42 files quota 10 GB" \
+         "quota 42 none|user:setting -- 42 files quota none" "gruppe_rein 42 team|group:adduser -- team 42" "gruppe_raus 42 team|group:removeuser -- team 42"; do
+    in=${c%%|*}; want=${c#*|}
+    # shellcheck disable=SC2086
+    wz $in; rc=$?; occ_called "$want"; ok1=$?
+    t $(( rc == 0 && ok1 == 0 )) "werkzeug $in → occ $want rc=$rc $(tail -c 200 "$OUT") $( [ "$ok1" = 0 ] || grep 'occ' "$ARGV" | head -2 | sed 's/.* occ /occ /')"
+done
+wz reparieren; ! grep -q 'include-expensive' "$ARGV"; t $(( $? == 0 )) "reparieren ohne „teuer“: ohne --include-expensive"
+wz db; occ_called db:add-missing-indices && occ_called db:add-missing-columns && occ_called db:add-missing-primary-keys; t $(( $? == 0 )) "db: Indizes, Spalten, Primärschlüssel"
+wz mimetype; occ_called maintenance:mimetype:update-db && occ_called maintenance:mimetype:update-js; t $(( $? == 0 )) "mimetype: Datenbank + JS"
+wz zweifaktor_aus 42; for p in totp backup_codes twofactor_webauthn email twofactor_nextcloud_notification; do occ_called "twofactorauth:disable -- 42 $p"; t $(( $? == 0 )) "zweifaktor_aus: Anbieter $p"; done
+occ_called "twofactorauth:state -- 42"; t $(( $? == 0 )) "zweifaktor_aus: danach Stand"
+: > "$LOGGER"; wz wartung an; wz status; grep -q 'logger -t ghostnode Nextcloud-Werkzeug: wartung an' "$LOGGER" && ! grep -q 'status' "$LOGGER"; t $(( $? == 0 )) "ändernde Aufgaben ins Systemprotokoll, lesende nicht"
+# Injektionen + ungültige Werte: abgelehnt, ohne einen einzigen occ-Aufruf
+for args in "benutzer_info|a;id" "benutzer_info|--help" "benutzer_info|-h" "benutzer_info|../../etc/passwd" "benutzer_info|a/b" "benutzer_info|Ä" "benutzer_info|ａ" "benutzer_info|\$(id)" \
+            "benutzer_info|\`id\`" "benutzer_info|a b" "benutzer_info|" "benutzer_info" "status|x" "user:delete|42" "occ|user:list" "log|51" "log|0" "benutzer|0" "appstore|an|4" "appstore|zu" \
+            "wartung|--on" "scan|--all" "email|42|a@b" "email|42|a@b.de;id" "email|42|-x@b.de" "quota|42|10 GB" "quota|42|10gb" "quota|42|10PB" "gruppe_rein|42|admin" "gruppe_rein|42|ADMIN" \
+            "gruppe_raus|42|Admin" "gruppe_rein|42|a;b" "zweifaktor_aus|42|totp" "deaktivieren|notfall-admin" "reparieren|--include-expensive"; do
+    IFS='|' read -r -a A <<<"$args"; [[ "$args" == *"|" ]] && A+=("")
+    [ "$args" = "benutzer_info|a b" ] && A=(benutzer_info a b)
+    wz "${A[@]}"; rc=$?
+    t $(( rc != 0 && $(occ_count) == 0 )) "abgelehnt ohne occ: werkzeug ${args//|/ } $(head -c 120 "$OUT")"
+done
+wz benutzer_info $'a\nid'; t $(( $? != 0 && $(occ_count) == 0 )) "abgelehnt: Zeilenumbruch in der Kennung"
+has "$OUT" 'Notfall-Admin .* nie über die Werkzeuge deaktiviert' 2>/dev/null || { wz deaktivieren notfall-admin; has "$OUT" 'nie über die Werkzeuge deaktiviert'; }; t $(( $? == 0 )) "Notfall-Admin nie deaktivierbar (mit Grund)"
+# App-Store-Fenster: app_update nur offen
+wz app_update; t $(( $? != 0 )) "app_update bei geschlossenem App-Store → abgelehnt"; ! occ_called "app:update"; t $(( $? == 0 )) "… ohne occ app:update"
+wz app_updates; is "$?" "0" "app_updates bei geschlossenem App-Store → Hinweis"; grep -q 'App-Store ist zu' "$WZ" && ! occ_called app:update; t $(( $? == 0 )) "… ohne Anfrage an den App-Store"
+sed -i "/^NC_APPSTORE_BIS=/d" "$NC_CONF"; echo "NC_APPSTORE_BIS='$(( $(date +%s) + 600 ))'" >> "$NC_CONF"
+wz app_update; is "$?" "0" "app_update bei offenem App-Store"; occ_called "app:update --all"; t $(( $? == 0 )) "… occ app:update --all"
+wz app_updates; occ_called "app:update --all --showonly"; t $(( $? == 0 )) "app_updates bei offenem App-Store: --showonly"
+wz appstore aus; is "$?" "0" "appstore aus"; grep -q "^NC_APPSTORE_BIS='0'" "$NC_CONF"; t $(( $? == 0 )) "… Fenster zu"
+wz appstore an 90; is "$?" "0" "appstore an 90"; b=$(sed -n "s/^NC_APPSTORE_BIS='\([0-9]*\)'/\1/p" "$NC_CONF"); n=$(date +%s); t $(( b > n + 5300 && b <= n + 5400 )) "… 90 Minuten offen"
+wz appstore aus
+# Ausgabe: gekürzt, ohne Farb-/Steuerzeichen, Geheimnisse geschwärzt
+{ printf '\033[31mrot\033[0m und\001Steuer\n'; echo 'dbpassword: Geheim12345'; echo 'token=abcdef123456 gns_0123456789abcdef'; printf 'L%.0s' {1..500}; echo; for i in $(seq 1 100); do echo "Zeile $i"; done; } > "$ST/occ_out"
+wz log 20; rm -f "$ST/occ_out"
+! grep -q $'\033' "$WZ" && ! grep -q $'\001' "$WZ" && grep -q '^rot undSteuer$' "$WZ"; t $(( $? == 0 )) "Ausgabe ohne Farb- und Steuerzeichen"
+! grep -q 'Geheim12345\|abcdef123456\|0123456789abcdef' "$WZ" && grep -q 'dbpassword: •••' "$WZ"; t $(( $? == 0 )) "Ausgabe: Passwörter/Tokens geschwärzt"
+[ "$(wc -l < "$WZ")" -le 59 ] && grep -q '^… gekürzt: 58 von 104 Zeilen' "$WZ" && [ "$(awk '{ if (length($0) > m) m = length($0) } END { print m }' "$WZ")" -le 303 ]; t $(( $? == 0 )) "Ausgabe: höchstens 58 Zeilen à 300 Zeichen + Hinweis ($(wc -l < "$WZ") Zeilen)"
+STUB_OCC_RC=3; wz aufraeumen; rc=$?; STUB_OCC_RC=0; is "$rc" "3" "Rückgabe von occ kommt durch"
+# Apps + externer Speicher: kurze Liste, ohne Zugangsdaten
+printf '{"enabled":{"files":"2.0","user_oidc":"8.13.0"},"disabled":{"weather_status":"1.0","survey_client":"1.0"}}' > "$ST/occ_out"; wz apps; rm -f "$ST/occ_out"
+grep -q '^Aktiv (2):' "$WZ" && grep -q '^  user_oidc 8.13.0' "$WZ" && grep -q '^Aus (2):' "$WZ" && grep -q 'survey_client, weather_status' "$WZ"; t $(( $? == 0 )) "apps: aktive mit Version, abgeschaltete als Namen"
+printf '[{"mount_id":9,"mount_point":"/Storage Box","storage":"\\\\OCA\\\\Files_External\\\\Lib\\\\Storage\\\\SFTP","authentication_type":"password::password","configuration":{"host":"u1-sub3.example","user":"u1-sub3","password":"SFTPGEHEIM99"},"applicable_users":[],"applicable_groups":["admin"]}]' > "$ST/fe.list"
+wz extern; grep -q '^#9  /Storage Box  (SFTP, password) – Gruppe admin$' "$WZ" && ! grep -q 'SFTPGEHEIM99\|u1-sub3' "$WZ"; t $(( $? == 0 )) "extern: Nummer, Ordner, Art, für wen – nie Zugangsdaten $(head -c 200 "$WZ")"
+rm -f "$ST/fe.list"
+# lange Läufe: im Hintergrund (systemd-run), Stand in $NC_TOOL_JOB
+mkdir -p "$NC_SYSTEMD_RUN"; rm -f "$NC_TOOL_JOB"
+wz scan alle; is "$?" "0" "scan alle startet im Hintergrund"
+grep -q "^systemd-run --unit=ghostnode-nc-werkzeug --collect --quiet -p RuntimeMaxSec=21600 --setenv=GN_NCT_BG=1 -- bash .* nextcloud werkzeug scan alle$" "$ARGV" && ! occ_called "files:scan"; t $(( $? == 0 )) "… systemd-run mit festem Namen, kein Scan im Auftrag selbst"
+[ ! -e "$NC_TOOL_JOB" ]; t $(( $? == 0 )) "G3: Auftrag schreibt keinen Stand – „läuft“ schreibt erst der Lauf selbst (kein Rennen mit seinem „ok“)"
+SDACTIVE=0; wz papierkorb alle; rc=$?; SDACTIVE=1; t $(( rc != 0 )) "zweiter Hintergrund-Lauf, solange einer läuft → abgelehnt"; ! grep -q systemd-run "$ARGV"; t $(( $? == 0 )) "… nichts gestartet"
+STUB_SDRUN_RC=1; wz versionen alle; rc=$?; STUB_SDRUN_RC=0; t $(( rc != 0 )) "systemd-run schlägt fehl → Fehler"; grep -q '"state": "Fehler"' "$NC_TOOL_JOB"; t $(( $? == 0 )) "… Stand „Fehler“"
+echo "Scan fertig password=Geheim987654" > "$ST/occ_out"
+( GN_NCT_BG=1; export GN_NCT_BG; wz scan alle ); occ_called "files:scan --all" && ! grep -q systemd-run "$ARGV"; t $(( $? == 0 )) "Hintergrund-Lauf selbst: files:scan --all, kein neues systemd-run"
+python3 -I -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j["state"]=="ok" and "Scan fertig" in j["out"] and "Geheim987654" not in j["out"]' "$NC_TOOL_JOB" 2>/dev/null; t $(( $? == 0 )) "… Stand „ok“ mit geschwärzter Ausgabe"
+[ "$(stat -c %a "$NC_TOOL_JOB")" = 640 ] && [ -z "$(find "$(dirname "$NC_TOOL_JOB")" -name '.nc-werkzeug.*')" ]; t $(( $? == 0 )) "… Stand 0640, atomar geschrieben (keine Reste)"
+STUB_OCC_RC=1; ( GN_NCT_BG=1; export GN_NCT_BG; wz reparieren teuer ); STUB_OCC_RC=0; occ_called "maintenance:repair --include-expensive"; t $(( $? == 0 )) "reparieren teuer: --include-expensive"
+grep -q '"state": "Fehler"' "$NC_TOOL_JOB"; t $(( $? == 0 )) "… Fehler im Stand"
+rm -f "$ST/occ_out"; rmdir "$NC_SYSTEMD_RUN"
+wz versionen alle; occ_called "versions:cleanup" && ! grep -q systemd-run "$ARGV" && grep -q '"state": "ok"' "$NC_TOOL_JOB"; t $(( $? == 0 )) "ohne systemd: lange Aufgabe hier im Vordergrund, Stand ok"
+wz papierkorb alle; occ_called "trashbin:cleanup --all-users"; t $(( $? == 0 )) "papierkorb alle: --all-users"
+wz hintergrund; grep -q '^Hintergrund: ok' "$WZ"; t $(( $? == 0 )) "hintergrund: zeigt den letzten Stand"
+# nicht bereit / läuft nicht
+echo 0 > "$ST/running"; wz status; rc=$?; echo 1 > "$ST/running"; t $(( rc != 0 )) "Container läuft nicht → abgelehnt"; has "$OUT" 'Nextcloud läuft nicht'; t $(( $? == 0 )) "… mit Hinweis"
+sed -i "s/^NC_READY=.*/NC_READY='0'/" "$NC_CONF"; wz status; rc=$?; sed -i "s/^NC_READY=.*/NC_READY='1'/" "$NC_CONF"; t $(( rc != 0 && $(occ_count) == 0 )) "Einrichtung nicht fertig → abgelehnt"
+grep -q 'occ maintenance:mode 2>/dev/null | grep -q "currently enabled"' <<<"$(nc_backup_hook_text)"; t $(( $? == 0 )) "Backup-Hook: beendet keine Wartung, die schon vorher an war (z. B. von den Werkzeugen)"
+# ---- Sicherheitsprüfung (M1–M3, G1–G5): echte Kennung, geschützte Konten, Superuser-Merkmal, Sperren, Abbruch, Wartungs-Marke, Freigabe-Links
+# M1: NOTFALL-ADMIN – schon vor jedem occ-Aufruf abgelehnt, in jeder Schreibweise
+for x in NOTFALL-ADMIN Notfall-Admin notfall-ADMIN; do wz deaktivieren "$x"; rc=$?; t $(( rc != 0 && $(occ_count) == 0 )) "NOTFALL-ADMIN: deaktivieren $x → abgelehnt ohne occ"; done
+has "$OUT" 'nie über die Werkzeuge deaktiviert'; t $(( $? == 0 )) "… mit Grund"
+# echte Kennung laut occ user:info (Nextcloud sucht ohne Groß-/Kleinschreibung) geht an occ – nicht die Eingabe
+wz aktivieren anna; occ_called "user:enable -- Anna" && ! occ_called "user:enable -- anna"; t $(( $? == 0 )) "M1: echte Kennung (Anna statt anna) geht an occ"
+wz quota ANNA 5GB; occ_called "user:setting -- Anna files quota 5 GB"; t $(( $? == 0 )) "M1: auch bei quota (ANNA → Anna)"
+wz email unbekannt a@mail.example.org; rc=$?; t $(( rc != 0 )) "M1: unbekanntes Konto → abgelehnt"; ! occ_called "user:setting"; t $(( $? == 0 )) "… nichts geändert"
+STUB_UINFO_RAW='{"user_id":"jemand-anders","groups":[]}'; export STUB_UINFO_RAW; wz aktivieren 42; rc=$?; unset STUB_UINFO_RAW
+t $(( rc != 0 )) "M1: Nextcloud meldet ein anderes Konto → abgelehnt"; ! occ_called "user:enable"; t $(( $? == 0 )) "… nichts geändert"
+STUB_UINFO_RAW='kaputt'; export STUB_UINFO_RAW; wz deaktivieren 42; rc=$?; unset STUB_UINFO_RAW; t $(( rc != 0 )) "M1: unlesbare Antwort von user:info → abgelehnt"; ! occ_called "user:disable"; t $(( $? == 0 )) "… nichts geändert"
+STUB_UINFO_RAW='{"user_id":"notfall-admin","groups":["admin"]}'; export STUB_UINFO_RAW
+printf '%s\n' 'notfall-admin admin' '42 team' '7 admin,team' 'Anna team' 'nfa team' > "$ST/nc_konten"
+wz deaktivieren nfa; rc=$?; unset STUB_UINFO_RAW; t $(( rc != 0 )) "M1: Kennung, hinter der Nextcloud den Notfall-Admin meldet → nie deaktiviert"; ! occ_called "user:disable"; t $(( $? == 0 )) "… kein user:disable"
+# M2: Konten der Nextcloud-Gruppe admin (+ Notfall-Admin) aus der Zentrale nur mit Superuser-Merkmal; aus dem root-Terminal immer
+web() { ( GN_NCT_VON=web; export GN_NCT_VON; [ "${1:-}" = su ] && { GN_NCT_SU=1; export GN_NCT_SU; }; shift; wz "$@" ); }
+for c in "aktivieren 7|user:enable" "deaktivieren 7|user:disable" "gruppe_raus 7 team|group:removeuser" "email 7 x@mail.example.org|user:setting" "quota 7 1GB|user:setting" \
+         "zweifaktor_aus 7|twofactorauth:disable" "aktivieren NOTFALL-ADMIN|user:enable" "email notfall-admin x@mail.example.org|user:setting" "papierkorb 7|trashbin:cleanup" "versionen 7|versions:cleanup"; do
+    in=${c%%|*}; o=${c#*|}
+    # shellcheck disable=SC2086
+    web - $in; rc=$?; ! occ_called "$o"; t $(( rc != 0 && $? == 0 )) "M2: Zentrale ohne Superuser: $in (Gruppe admin) → abgelehnt, kein $o"
+done
+has "$OUT" 'Gruppe admin\) – das dürfen nur Superuser'; t $(( $? == 0 )) "… mit Grund"
+web su quota 7 1GB; occ_called "user:setting -- 7 files quota 1 GB"; t $(( $? == 0 )) "M2: Zentrale mit Superuser-Merkmal (vom Agent geprüft): Admin-Konto geht"
+wz quota 7 1GB; occ_called "user:setting -- 7 files quota 1 GB"; t $(( $? == 0 )) "M2: root-Terminal: Admin-Konto geht"
+( GN_NCT_SU=1; export GN_NCT_SU; GN_NCT_VON=web; export GN_NCT_VON; GN_NCT_SU=0 wz quota 7 1GB ); ! occ_called "user:setting"; t $(( $? == 0 )) "M2: Merkmal zählt nur als genau 1"
+web - quota 42 1GB; occ_called "user:setting -- 42 files quota 1 GB"; t $(( $? == 0 )) "M2: Zentrale ohne Superuser: gewöhnliches Konto geht"
+web - gruppe_raus 42 team; occ_called "group:removeuser -- team 42"; t $(( $? == 0 )) "M2: gruppe_raus gewöhnliches Konto geht"
+for in in "gruppe_rein 42 team" "log" "log 5" "zweifaktor_aus 42" "scan alle" "papierkorb alle" "versionen alle"; do
+    # shellcheck disable=SC2086
+    web - $in; rc=$?; t $(( rc != 0 && $(occ_count) == 0 )) "M2/M3/G2: Zentrale ohne Superuser: $in → nur Superuser, ohne occ"
+done
+web su gruppe_rein 42 team; occ_called "group:adduser -- team 42"; t $(( $? == 0 )) "gruppe_rein: Superuser geht"
+web su log 5; occ_called "log:tail -- 5"; t $(( $? == 0 )) "log: Superuser geht"
+# M2: lost_password_link bleibt „disabled“ – eine neue E-Mail-Adresse führt nie zu einem Passwort-Reset per Mail
+wz email 42 neu@mail.example.org; python3 -I "$NCCFG" config:system:get lost_password_link > "$T/lpl" 2>/dev/null
+is "$(cat "$T/lpl")" "disabled" "M2: lost_password_link bleibt disabled (auch nach email)"
+! grep -q 'config:system' <<<"$(declare -f nc_tool_cmd)"; t $(( $? == 0 )) "M2: Werkzeuge ändern nie config:system (Einstellungen setzt nur die Einrichtung)"
+# G2: Freigabe-Links /s/<Token> und /index.php/s/<Token> geschwärzt
+printf '%s\n' 'Freigabe https://cloud.example.org/s/AbCdEf123456 und /index.php/s/ZyXw98765 kurz /s/ab' > "$ST/occ_out"; web su log 5; rm -f "$ST/occ_out"
+! grep -q 'AbCdEf123456\|ZyXw98765' "$WZ" && grep -q '/s/••• und /index.php/s/•••' "$WZ"; t $(( $? == 0 )) "G2: Freigabe-Links geschwärzt ($(head -c 160 "$WZ"))"
+printf '%s\n' '{"url":"https:\/\/cloud.example.org\/s\/AbCdEf123456"}' > "$ST/occ_out"; web su log 5; rm -f "$ST/occ_out"
+! grep -q 'AbCdEf123456' "$WZ"; t $(( $? == 0 )) "N4: Freigabe-Links in JSON-Schreibweise geschwärzt ($(head -c 160 "$WZ"))"
+# G1 + Anzeige: wartung an/aus über die Werkzeuge
+: > "$NC_BK_MARK"; wz wartung an; [ -s "$NC_TOOL_WSEIT" ] && [ ! -e "$NC_BK_MARK" ]; t $(( $? == 0 )) "wartung an: Zeitpunkt für „Wartung an seit …“, Backup-Marke weg (Wartung gehört den Werkzeugen)"
+wz wartung aus; [ ! -e "$NC_TOOL_WSEIT" ]; t $(( $? == 0 )) "wartung aus: Zeitpunkt weg"
+grep -A2 'nc_dc run --rm --no-deps -T -u www-data app php occ maintenance:mode --off' <<<"$(declare -f nc_upgrade nc_rollback_apply 2>/dev/null; sed -n '/^nc_upgrade()/,/^}/p; /maintenance:mode --off || { warn/,+1p' "$HERE/../../server/module/61-nextcloud.sh")" | grep -q 'rm -f "$NC_TOOL_WSEIT"'
+t $(( $? == 0 )) "Update/Rücknahme schalten die Wartung aus → Anzeige weg"
+# G1: Backup-Hook mit Marke
+H=$(nc_backup_hook_text); printf '%s\n' "$H" > "$T/hook2.sh"; mkdir -p "$T/w"; hook() { ( W=$T/w; ST=$ST; export ST; . "$T/hook2.sh" ) >/dev/null 2>&1; }
+mm() { python3 -I "$NCCFG" config:system:get maintenance 2>/dev/null; }
+python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=false; rm -f "$NC_BK_MARK"; : > "$ARGV"
+hook; is "$(mm)" "false" "G1: Backup: Wartung nur während des Dumps"; [ ! -e "$NC_BK_MARK" ] && grep -q 'maintenance:mode --on' "$ARGV" && grep -q 'maintenance:mode --off' "$ARGV"; t $(( $? == 0 )) "… Marke danach gelöscht"
+python3 -I "$NCCFG" config:system:set maintenance --type=boolean --value=true; : > "$ARGV"
+hook; is "$(mm)" "true" "G1: Wartung war schon an (ohne Marke, z. B. Werkzeuge) → bleibt an"; ! grep -q 'maintenance:mode --off' "$ARGV"; t $(( $? == 0 )) "… kein --off"
+: > "$NC_BK_MARK"; hook; is "$(mm)" "false" "G1: Marke eines abgebrochenen Backups → dieses Backup beendet die Wartung"; [ ! -e "$NC_BK_MARK" ]; t $(( $? == 0 )) "… Marke weg"
+grep -q '^    NC_BK_MARK=.*/nc-backup-wartung; NC_BK_MM=0$' "$T/hook2.sh" && grep -q ': > "$NC_BK_MARK"; if .* occ maintenance:mode --on ' "$T/hook2.sh"; t $(( $? == 0 )) "G1: Marke vor maintenance:mode --on"
+# M3: lesende Werkzeuge + hintergrund/status ohne globale Sperre, ändernde mit
+if ! declare -F gn_lock_readonly >/dev/null; then eval "$(sed -n '/^gn_lock_readonly() {/,/^}/p' "$HERE/../../server/lib/30-sperre.sh")"; fi
+ro() { ( CMD=nextcloud; ARGS=("$@"); unset GN_NCT_BG; gn_lock_readonly ); }
+bad=''; for a in "werkzeug" "werkzeug liste" "werkzeug hintergrund" "werkzeug status" "werkzeug benutzer_info 42" "werkzeug log 5" "werkzeug extern" "werkzeug appstore status" "status"; do
+    # shellcheck disable=SC2086
+    ro $a || bad="$bad|$a"; done
+t $(( ${#bad} == 0 )) "M3: lesende Werkzeuge ohne globale Sperre$bad"
+bad=''; for a in "werkzeug wartung an" "werkzeug appstore an" "werkzeug quota 42 1GB" "werkzeug scan alle" "werkzeug deaktivieren 42" "install" "update"; do
+    # shellcheck disable=SC2086
+    ro $a && bad="$bad|$a"; done
+t $(( ${#bad} == 0 )) "M3: ändernde Werkzeuge mit globaler Sperre$bad"
+( CMD=nextcloud; ARGS=(werkzeug scan alle); GN_NCT_BG=1; gn_lock_readonly ); t $(( $? == 0 )) "M3: Hintergrund-Lauf hält nie die globale Sperre (eigene: $NC_TOOL_LOCK)"
+# M3: eigene Sperre der langen Läufe
+mkdir -p "$NC_SYSTEMD_RUN"; rm -f "$NC_TOOL_JOB"
+( exec 9>>"$NC_TOOL_LOCK"; flock 9; command sleep 3 ) & lp=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do flock -n "$NC_TOOL_LOCK" true 2>/dev/null || break; command sleep 0.1; done
+wz scan alle; rc=$?; ! grep -q systemd-run "$ARGV"; t $(( rc != 0 && $? == 0 )) "M3: eigene Sperre belegt → kein zweiter Hintergrund-Lauf"
+kill "$lp" 2>/dev/null; wait "$lp" 2>/dev/null
+rmdir "$NC_SYSTEMD_RUN"
+# M3: Abbruch (systemctl stop → SIGTERM) → Endstand statt ewig „läuft“
+rm -f "$NC_TOOL_JOB"; : > "$ARGV"
+( export GN_NCT_BG=1 STUB_OCC_SLEEP=1; ARGS=(werkzeug scan alle); cmd_nextcloud ) > "$WZ" 2>&1 & bp=$!
+for _ in $(seq 1 40); do grep -q '"läuft"' "$NC_TOOL_JOB" 2>/dev/null && break; command sleep 0.1; done
+grep -q '"läuft"' "$NC_TOOL_JOB" 2>/dev/null; t $(( $? == 0 )) "M3: der Lauf selbst schreibt „läuft“"
+kill -TERM "$bp"; wait "$bp"; rc=$?
+python3 -I -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j["state"]=="Fehler" and "abgebrochen" in j["msg"], j' "$NC_TOOL_JOB" 2>/dev/null; t $(( $? == 0 && rc == 143 )) "M3: SIGTERM → Stand „Fehler – abgebrochen“ (rc=$rc)"
+# „läuft“ ohne aktive Einheit (SIGKILL, Stromausfall) → abgebrochen
+python3 -I -c 'import json,sys,time; json.dump({"state":"läuft","msg":"scan alle","time":int(time.time()),"out":""}, open(sys.argv[1],"w"))' "$NC_TOOL_JOB"
+SDACTIVE=1; wz hintergrund; grep -q '^Hintergrund: abgebrochen' "$WZ"; t $(( $? == 0 )) "M3: „läuft“ ohne aktive Einheit → „abgebrochen“"
+SDACTIVE=0; ( systemctl() { [ "$1" = is-active ] && { echo active; return 0; }; return 0; }; wz hintergrund ); grep -q '^Hintergrund: läuft' "$WZ"; SDACTIVE=1; t $(( $? == 0 )) "… mit aktiver Einheit bleibt „läuft“"
+# G5: appstore status liest (kein Systemprotokoll), appstore an/aus ändern
+: > "$LOGGER"; wz appstore status; ! grep -q appstore "$LOGGER"; t $(( $? == 0 )) "G5: appstore status = lesen (nicht im Systemprotokoll)"
+wz appstore aus; grep -q 'Nextcloud-Werkzeug: appstore aus' "$LOGGER"; t $(( $? == 0 )) "G5: appstore aus = ändern (im Systemprotokoll)"
+# Agent: gleiche Liste, gleiche Prüfungen
+root_agent_body > "$T/agent_body.py"; { echo "ROOT_SCRIPT='/x'"; echo "APP_GROUP='root'"; cat "$T/agent_body.py"; } > "$T/agent.py"
+cat > "$T/agent_nct.py" <<'PYT'
+import sys, json, importlib.util
+T = sys.argv[1]
+spec = importlib.util.spec_from_file_location('agent', T + '/agent.py'); a = importlib.util.module_from_spec(spec)
+sys.argv = ['agent']; spec.loader.exec_module(a)
+def sa(arg):
+    r = a.special_action('nc_tool', arg)
+    return 'NONE' if r is None else ('ERR' if r[0][0] == 'sh' else ' '.join(r[0][1:]) + ' t=%d' % r[1])
+good = ['status', 'benutzer 2', 'benutzer_info 42', 'log 50', 'wartung an', 'reparieren teuer', 'scan alle', 'scan 42', 'email 42 a.b@x.example', 'quota 42 10GB', 'quota 42 none',
+        'gruppe_rein 42 team', 'zweifaktor_aus 42', 'appstore an 480', 'papierkorb alle', 'hintergrund']
+bad = ['', 'status x', ' status', 'status ', 'occ user:list', 'user:delete 42', 'benutzer_info a;id', 'benutzer_info --help', 'benutzer_info ../x', 'benutzer_info Ä', 'benutzer_info ａ',
+       'benutzer_info a\nid', 'benutzer_info a\x00b', 'benutzer_info $(id)', 'log 51', 'appstore an 4', 'email 42 a@b', 'email 42 a..b@x.de', 'quota 42 10 GB', 'quota 42 10gb', 'gruppe_rein 42 admin',
+       'gruppe_rein 42 ADMIN', 'wartung --on', 'scan --all', 'benutzer_info  42', 'benutzer_info ' + 'a' * 65, 'zweifaktor_aus 42 totp']
+for g in good: print('G|%s|%s' % (g, sa(g)))
+print('BAD', sum(1 for b in bad if sa(b) != 'ERR'), len(bad))
+print('SU', a.su_only('nc_tool', 'zweifaktor_aus 42'), a.su_only('nc_tool', 'papierkorb alle'), a.su_only('nc_tool', 'versionen alle'), a.su_only('nc_tool', 'papierkorb 42'), a.su_only('nc_tool', 'wartung an'), a.su_only('nc_tool', 'kaputt;x'))
+print('RE', bool(__import__('re').fullmatch(r'[a-z0-9_]{2,20}(:[a-z0-9-]{2,40})?', 'nc_tool')))
+print('JOB', json.dumps(a.nct_job({'state': 'ok', 'msg': 'm' * 300, 'time': 5, 'out': 'x password=Geheim12345 y'}), sort_keys=True))
+print('JOB2', a.nct_job({'state': 'x;rm'}), a.nct_job('kaputt'), json.dumps(a.nct_job({'state': 'läuft', 'time': True})['time']))
+print('SU2', a.su_only('nc_tool', 'log'), a.su_only('nc_tool', 'log 5'), a.su_only('nc_tool', 'gruppe_rein 42 team'), a.su_only('nc_tool', 'scan alle'), a.su_only('nc_tool', 'scan 42'), a.su_only('nc_tool', 'gruppe_raus 42 team'))
+print('NFA', sa('deaktivieren notfall-admin'), sa('deaktivieren NOTFALL-ADMIN'), sa('deaktivieren Notfall-Admin'), sa('scan ALLE'), sa('papierkorb Alle'))
+print('JOB3', a.nct_job({'state': 'läuft', 'msg': 'x', 'time': 1}, False)['state'], a.nct_job({'state': 'läuft', 'msg': 'x', 'time': 1}, True)['state'], a.nct_job({'state': 'läuft', 'msg': 'x', 'time': 1})['state'])
+print('MASK', a.nct_mask('https://c.example/s/AbCdEf123456 /index.php/s/ZyXw98765 password=Geheim12345'))
+print('MASKJOB', a.nct_job({'state': 'ok', 'out': 'link /s/AbCdEf123456'})['out'])
+a.superuser_ok = lambda by: (by == 'chefin', '')
+print('ENV', ' '.join(a.nct_env(['bash', '/x'], 'chefin')), '|', ' '.join(a.nct_env(['bash', '/x'], 'admin2')))
+a.approvers = lambda: ('an', {'f': '/x'})
+print('ENVFG', ' '.join(a.nct_env(['bash', '/x'], 'chefin')), '|', ' '.join(a.nct_env(['bash', '/x'], 'chefin', 'Gerät ok')))
+print('MASKJ', a.nct_mask('{"u":"https:\\/\\/c.example\\/s\\/AbCdEf123456"}'))
+import os, time as _t
+a.S = T + '/agstate'; os.makedirs(a.S, exist_ok=True)
+w0 = a.nct_wartung_seit(); open(a.S + '/nc-backup-wartung', 'w').close(); w1 = a.nct_wartung_seit()
+open(a.S + '/nc-wartung-seit', 'w').write('1765000000\n'); w2 = a.nct_wartung_seit(); open(a.S + '/nc-wartung-seit', 'w').write('x;1'); w3 = a.nct_wartung_seit()
+print('WS', w0, w1[1], abs(w1[0] - _t.time()) < 60, w2, w3[1])
+print('CLAUDE', a.claude_job_allowed('nc_tool', 'status', 'x', None, '0123456789abcdef')[0] if hasattr(a, 'claude_job_allowed') else 'fehlt')
+PYT
+python3 "$T/agent_nct.py" "$T" > "$T/agent_nct.log" 2>&1
+g() { grep -F "G|$1|" "$T/agent_nct.log" | cut -d'|' -f3; }
+is "$(g 'benutzer_info 42')" "/x nextcloud werkzeug benutzer_info 42 t=120" "Agent: benutzer_info → Root-Script mit einzelnen Werten $(head -c 300 "$T/agent_nct.log")"
+is "$(g 'scan alle')" "/x nextcloud werkzeug scan alle t=3600" "Agent: scan alle"
+is "$(g 'email 42 a.b@x.example')" "/x nextcloud werkzeug email 42 a.b@x.example t=120" "Agent: email"
+is "$(grep -c '^G|.*|ERR$' "$T/agent_nct.log")" "0" "Agent: alle gültigen Formen angenommen"
+grep -q '^BAD 0 27$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Injektionen/ungültige Werte abgelehnt ($(grep '^BAD' "$T/agent_nct.log"))"
+grep -q '^SU True True True False False True$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: nur Superuser – 2FA aus, Papierkorb/Versionen aller Konten (unbekannt → ja)"
+grep -q '^RE True$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Auftragsname passt zur Prüfung in requests()"
+J=$(sed -n 's/^JOB //p' "$T/agent_nct.log"); python3 -c 'import json,sys; j=json.loads(sys.argv[1]); assert len(j["msg"])==200 and j["time"]==5 and "Geheim12345" not in j["out"]' "$J" 2>/dev/null; t $(( $? == 0 )) "Agent: Hintergrund-Stand begrenzt + geschwärzt"
+grep -q '^JOB2 None None 0$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: ungültiger Stand verworfen"
+grep -q '^SU2 True True True True False False$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: nur Superuser auch Protokoll, gruppe_rein, scan alle – nicht scan/gruppe_raus eines Kontos"
+grep -q '^NFA ERR ERR ERR ERR ERR$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: NOTFALL-ADMIN nie deaktivieren, „ALLE“ nie als Kennung ($(grep '^NFA' "$T/agent_nct.log"))"
+grep -q '^JOB3 abgebrochen läuft läuft$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: „läuft“ ohne aktive Einheit → abgebrochen"
+grep -q '^MASK https://c.example/s/••• /index.php/s/••• password=•••$' "$T/agent_nct.log" && grep -q '^MASKJOB link /s/•••$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Freigabe-Links + Geheimnisse geschwärzt ($(grep '^MASK ' "$T/agent_nct.log"))"
+grep -q '^ENV env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web GN_NCT_SU=1 bash /x | env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web bash /x$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Herkunft immer, Superuser-Merkmal nur nach eigener Prüfung, geerbte Merkmale entfernt (N3)"
+grep -q '^ENVFG env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web bash /x | env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web GN_NCT_SU=1 bash /x$' "$T/agent_nct.log"; t $(( $? == 0 )) "N1: mit Freigabe-Geräten Superuser-Merkmal nur nach bestätigter Freigabe ($(grep '^ENVFG' "$T/agent_nct.log"))"
+grep -q '^MASKJ .*s\\/•••' "$T/agent_nct.log" && ! grep -q 'AbCdEf123456' <(grep '^MASKJ' "$T/agent_nct.log"); t $(( $? == 0 )) "N4: Freigabe-Links in JSON-Schreibweise geschwärzt ($(grep '^MASKJ' "$T/agent_nct.log"))"
+grep -q '^WS (None, None) backup True (1765000000, .werkzeuge.) backup$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Wartung an seit … (Werkzeuge vor Backup-Marke, kaputte Datei ignoriert) ($(grep '^WS' "$T/agent_nct.log"))"
+grep -q "if act == 'nc_tool': cmd = nct_env(cmd, by, fgnote)" "$HERE/../../server/libexec/ghostnode-agent.py" && grep -q "if act == 'nc_tool': o = nct_mask(o)" "$HERE/../../server/libexec/ghostnode-agent.py"; t $(( $? == 0 )) "Agent: requests() reicht Merkmal durch und schwärzt Freigabe-Links"
+grep -q '^CLAUDE False$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Claude-Konnektor darf nc_tool nie (nicht in seiner festen Liste)"
+grep -q "n\['job'\] = nct_job(json.load(open(S + '/nextcloud-werkzeug.json')), active('ghostnode-nc-werkzeug'))" "$HERE/../../server/libexec/ghostnode-agent.py" \
+  && grep -q "n\['wartung_seit'\], n\['wartung_von'\] = nct_wartung_seit()" "$HERE/../../server/libexec/ghostnode-agent.py"; t $(( $? == 0 )) "Agent: status.json → nextcloud.job (mit laufender Einheit) + Wartung an seit"
+
 # ---- Einbindung in ghostnode-root.sh, Agent, Webseite
 E=$HERE/../../server/ghostnode-root.sh
 grep -q '^gn_modul_ok 61-nextcloud.sh && \. "\$GN_MOD_DIR/61-nextcloud.sh"   # gn-nextcloud$' "$E"; t $(( $? == 0 )) "Modul geladen"
@@ -590,7 +842,7 @@ grep -q '^    nextcloud|nc) \[ -f "\$CONF" \] || die .*cmd_nextcloud ;;' "$E"; t
 grep -q '^        if nc_installed; then ( nc_install ) || warn ' "$E"; t $(( $? == 0 )) "ghostnode update hält Nextcloud aktuell (eigene Subshell)"
 grep -q 'nc_installed; then nc_check; fi' "$HERE/../../server/module/28-check.sh"; t $(( $? == 0 )) "ghostnode check prüft Nextcloud"
 out=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$E" hilfe 2>/dev/null); grep -q '  nextcloud \[status|install' <<<"$out" && grep -q 'speicher \[status|an --host=H --user=U' <<<"$out"; t $(( $? == 0 )) "Hilfe nennt nextcloud"
-grep -q 'compgen -W "status install update remove logs occ sso speicher sync push"' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
+grep -q 'compgen -W "status install update remove logs occ werkzeug sso speicher sync push"' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
 AG=$HERE/../../server/libexec/ghostnode-agent.py
 grep -q "S + '/nextcloud.json'" "$AG" && grep -q "'postfix', 'rspamd', 'ghostnode-nextcloud']" "$AG" && grep -q "label=com.docker.compose.project=ghostnode-nextcloud" "$AG"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
 grep -q "'cloud.access'" "$HERE/../../inc/core/site.php" && grep -q "'nextcloud' => \[OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'\]" "$HERE/../../inc/modules/oidc.php"; t $(( $? == 0 )) "Webseite: Recht cloud.access + Dienst-App „nextcloud“"

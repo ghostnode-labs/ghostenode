@@ -195,6 +195,7 @@ function fg_request(?array $me, string $action, string $arg = ''): string {
     if (!sv_action_known($action)) throw new InvalidArgumentException('Unbekannter Auftrag.');
     if (sv_superuser_only($action, $arg)) throw new InvalidArgumentException('Das dürfen nur Superuser – auch mit Freigabe nicht.');
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException('Ungültige Angabe.');
+    if ($action === 'nc_tool' && function_exists('nct_request_check')) nct_request_check($arg, null, $me);   // ☁️ geschützte Konten, Step-up, nicht bei Not-Aus
     if (!fg_active()) throw new InvalidArgumentException('Auf diesem Server ist noch kein Freigabe-Gerät eingetragen (als root: ghostnode freigabe geraet add <fingerabdruck>) – bitte den Server-Code benutzen.');
     if (sv_critical($action) && !sv_stepup_ok($me)) throw new InvalidArgumentException('Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     $r = fg_create($me, $action, $arg, false);

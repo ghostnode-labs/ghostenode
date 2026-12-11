@@ -55,6 +55,7 @@ def su_only(act, arg):
     p = arg.split(' ')
     if act == 'cloud_remove': return len(p) > 1 and p[1] == 'zugang'              # Zugang (+ SSH-Schlüssel) mit löschen
     if act == 'mstdn_quelle': return arg in ('original', 'ghostnode')               # Mastodon-Abbilder umschalten (Neubau/Neustart)
+    if act == 'nc_tool': return nct_su_only(arg)                                    # ☁️ 2FA abschalten, Papierkorb/Versionen aller Konten leeren
     if act in ('fw_pelican', 'mail_server'): return arg == 'an'                     # Ports automatisch öffnen / Port 25 öffentlich
     if act == 'backup_plan':                                                        # kürzere Aufbewahrung (löscht ältere Archive)
         for tkn in p:
@@ -793,6 +794,9 @@ def job_allowed(act, arg, by, otp, appr, rid):
         if su_only(act, arg) and approvers()[0] != 'aus':   # 🔐 kritisch + Freigabe-Geräte eingetragen → Bestätigung auf dem Gerät
             ok, why = approval_check(appr, rid, act, arg, by)
             return ok, why, (why if ok else '')
+        if act == 'nc_tool' and appr is not None and approvers()[0] != 'aus':   # ☁️ Konto-Werkzeug mit Freigabe: Gerät bestätigt → Superuser-Merkmal (N1)
+            ok, why = approval_check(appr, rid, act, arg, by)
+            return ok, why, (why if ok else '')
         return True, '', ''
     if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie Superuser-Aufträge
         if su_only(act, arg): return False, 'Das dürfen nur Superuser – auch mit Freigabe nicht.', ''
@@ -1353,6 +1357,9 @@ def status():
             n['containers'] = {} if rc else {l.split()[0]: l.split()[1] == 'running' for l in o.splitlines() if len(l.split()) == 2}
             n['unit'] = active('ghostnode-nextcloud') if exists('ghostnode-nextcloud') else None
             n['cron'] = active('ghostnode-nextcloud-cron.timer') if os.path.exists('/etc/systemd/system/ghostnode-nextcloud-cron.timer') else None
+            try: n['job'] = nct_job(json.load(open(S + '/nextcloud-werkzeug.json')), active('ghostnode-nc-werkzeug'))   # ☁️ Werkzeuge: Hintergrund-Lauf (scan alle …)
+            except Exception: pass
+            n['wartung_seit'], n['wartung_von'] = nct_wartung_seit()   # „Wartung an seit …“ (Werkzeuge oder Backup)
             out['nextcloud'] = n
     except Exception: pass
     try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
@@ -1590,8 +1597,75 @@ def su_action(act, arg):
     if not [x for x in have if x != arg.lower()]: return err('Der letzte Superuser wird nie aus der Zentrale entfernt (nur im Terminal mit --force)')
     return (['bash', ROOT_SCRIPT, 'superuser', '-d', arg], 600)
 # <<< gn-superuser-agent
+# >>> gn-nctool-agent
+# ☁️ Nextcloud → Werkzeuge (Zentrale, inc/admin/nextcloud_tools.php): Auftrag „nc_tool“, Argument „NAME [WERT …]“ → bash ROOT_SCRIPT nextcloud werkzeug NAME WERT…
+# Nur diese Namen und Formen; jeder Wert wird hier geprüft (gleiche Regeln wie nc_tool_cmd im Root-Script und nct_arg_ok auf der Webseite), einzeln
+# übergeben, nie an eine Shell. Nie ein freier occ-Befehl. Nur Superuser: 2FA abschalten, in Gruppen aufnehmen, Protokoll, Scan/Papierkorb/Versionen
+# ALLER Konten. Zu jedem Auftrag reicht der Agent GN_NCT_VON=web durch und GN_NCT_SU=1 nur, wenn er den Auftraggeber selbst als Superuser geprüft hat –
+# das Root-Script schützt damit Konten der Nextcloud-Gruppe admin (echte Gruppenliste per occ user:info) vor normalen Admins.
+NCT_UID = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}')
+NCT_MAIL = re.compile(r'[A-Za-z0-9_%+](?:[A-Za-z0-9._%+-]{0,62}[A-Za-z0-9_%+-])?@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}')
+NCT_QUOTA = re.compile(r'none|default|[1-9][0-9]{0,4}(?:MB|GB|TB)')
+def _nct_uid(v): return bool(NCT_UID.fullmatch(v)) and (v.lower() != 'alle' or v == 'alle')   # „ALLE“/„Alle“ nie (Verwechslung mit alle)
+NCT_ADMIN_NAME = 'notfall-admin'   # Notfall-Admin (NC_ADMIN_NAME im Root-Script): nie deaktivieren – Nextcloud vergleicht Kennungen ohne Groß-/Kleinschreibung
+NCT_SHARE = re.compile(r'(\\?/(?:index\.php\\?/)?s\\?/)[A-Za-z0-9]{4,}')   # auch JSON-Schreibweise \/s\/<Token> (N4)
+def nct_mask(o): return NCT_SHARE.sub(r'\1•••', SECRET_MASK.sub(r'\1\2\3\4•••', o))   # Geheimnisse + Freigabe-Links (/s/<Token>)
+def _nct_group(v): return bool(NCT_UID.fullmatch(v)) and v.lower() != 'admin'
+def _nct_mail(v): return len(v) <= 254 and '..' not in v and bool(NCT_MAIL.fullmatch(v))
+def _nct_num(lo, hi): return lambda v: bool(re.fullmatch(r'[1-9][0-9]{0,2}', v)) and lo <= int(v) <= hi
+def _nct_lit(*w): return lambda v: v in w
+NCT_TOOLS = {   # Name: (erlaubte Formen der Werte, Zeit in s)
+    'status': ([()], 120), 'pruefen': ([()], 300), 'apps': ([()], 120), 'app_updates': ([()], 300), 'gruppen': ([()], 120), 'jobs': ([()], 120),
+    'extern': ([()], 120), 'benutzer': ([(), (_nct_num(1, 999),)], 120), 'benutzer_info': ([(_nct_uid,)], 120), 'log': ([(), (_nct_num(1, 50),)], 120),
+    'zweifaktor_status': ([(_nct_uid,)], 120), 'hintergrund': ([()], 30),
+    'wartung': ([(_nct_lit('an', 'aus'),)], 180), 'db': ([()], 1800), 'reparieren': ([(), (_nct_lit('teuer'),)], 1800),
+    'scan': ([(_nct_uid,)], 3600), 'aufraeumen': ([()], 1800), 'papierkorb': ([(_nct_uid,)], 1800), 'versionen': ([(_nct_uid,)], 1800),
+    'app_update': ([()], 900), 'appstore': ([(_nct_lit('status', 'an', 'aus'),), (_nct_lit('an'), _nct_num(5, 480))], 180), 'mimetype': ([()], 600),
+    'aktivieren': ([(_nct_uid,)], 120), 'deaktivieren': ([(_nct_uid,)], 120), 'email': ([(_nct_uid, _nct_mail)], 120), 'quota': ([(_nct_uid, lambda v: bool(NCT_QUOTA.fullmatch(v)))], 120),
+    'gruppe_rein': ([(_nct_uid, _nct_group)], 120), 'gruppe_raus': ([(_nct_uid, _nct_group)], 120), 'zweifaktor_aus': ([(_nct_uid,)], 300)}
+def nct_parse(arg):
+    # → (Name, [Werte]) oder None
+    if not isinstance(arg, str) or not arg or len(arg) > 400 or arg != arg.strip() or '  ' in arg: return None
+    p = arg.split(' '); name, vals = p[0], p[1:]
+    if name not in NCT_TOOLS: return None
+    for form in NCT_TOOLS[name][0]:
+        if len(form) == len(vals) and all(chk(v) for chk, v in zip(form, vals)):
+            if name == 'deaktivieren' and vals[0].lower() == NCT_ADMIN_NAME: return None
+            return name, vals
+    return None
+def nct_su_only(arg):
+    p = nct_parse(arg)
+    if p is None: return True   # unbekannt → so streng wie möglich (wird ohnehin abgelehnt)
+    return p[0] in ('zweifaktor_aus', 'gruppe_rein', 'log') or (p[0] in ('papierkorb', 'versionen', 'scan') and p[1] == ['alle'])
+def nct_env(cmd, by, fgnote=''):
+    # Herkunft + (nur wenn hier selbst geprüft) Superuser-Merkmal für das Root-Script. Sind Freigabe-Geräte eingetragen, gilt das Merkmal
+    # nur mit bestätigter Freigabe – sonst könnte eine übernommene Webseite mit by=<Superuser> Konten der Gruppe admin ändern (N1).
+    # Vererbte GN_NCT_* aus der Umgebung des Agents werden nie weitergereicht (N3).
+    su = superuser_ok(by)[0] and (approvers()[0] == 'aus' or bool(fgnote))
+    return ['env', '-u', 'GN_NCT_SU', '-u', 'GN_NCT_BG', 'GN_NCT_VON=web'] + (['GN_NCT_SU=1'] if su else []) + cmd
+def nct_action(arg):
+    p = nct_parse(arg)
+    if p is None: return (['sh', '-c', 'echo "Ungültiges Nextcloud-Werkzeug oder ungültige Angabe"; exit 1'], 5)
+    return (['bash', ROOT_SCRIPT, 'nextcloud', 'werkzeug', p[0]] + p[1], NCT_TOOLS[p[0]][1])
+def nct_job(j, running=None):
+    # Stand eines Hintergrund-Laufs (nextcloud-werkzeug.json) – nur geprüfte Felder; „läuft“ ohne aktive Einheit = abgebrochen (z. B. SIGKILL)
+    if not isinstance(j, dict) or j.get('state') not in ('läuft', 'ok', 'Fehler'): return None
+    t = j.get('time'); st = j['state']
+    if st == 'läuft' and running is False: st = 'abgebrochen'
+    return {'state': st, 'msg': str(j.get('msg', ''))[:200], 'time': t if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 10**11 else 0,
+            'out': nct_mask(str(j.get('out', ''))[-4000:])}
+def nct_wartung_seit():
+    # → (Zeitpunkt, 'werkzeuge'|'backup') oder (None, None): „wartung an“ über die Werkzeuge (Datei vom Root-Script) bzw. Marke des Backups (Änderungszeit)
+    try:
+        v = open(S + '/nc-wartung-seit').read(20).strip()
+        if re.fullmatch(r'[0-9]{9,11}', v): return int(v), 'werkzeuge'
+    except (OSError, UnicodeDecodeError): pass
+    try: return int(os.stat(S + '/nc-backup-wartung').st_mtime), 'backup'
+    except OSError: return None, None
+# <<< gn-nctool-agent
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben
+    if act == 'nc_tool': return nct_action(arg)   # ☁️ Nextcloud-Werkzeuge (Block gn-nctool-agent)
     if act in ('superuser_add', 'superuser_del'): return su_action(act, arg)   # 👑 eigener Abschnitt gn-superuser-agent (Namen hier als Text: Tests laden special_action allein)
     if act == 'ssh_key_add':
         if not KEYRE.match(arg.strip()): return (['sh', '-c', 'echo "Ungültiger SSH-Schlüssel (erwartet: ssh-ed25519 AAAA… Name)"; exit 1'], 10)
@@ -1853,6 +1927,7 @@ def requests():
                 os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
                 continue
         seal = None
+        if act == 'nc_tool': cmd = nct_env(cmd, by, fgnote)   # ☁️ Herkunft + geprüftes Superuser-Merkmal (gn-nctool-agent)
         log('ausgeführt %s von %s' % (act, by))
         def write(d):
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)
@@ -1868,6 +1943,7 @@ def requests():
         inp = None
         log('fertig %s rc=%s' % (act, rc))
         o = SECRET_MASK.sub(r'\1\2\3\4•••', re.sub(r'\x1b\[[0-9;]*m', '', o))   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)
+        if act == 'nc_tool': o = nct_mask(o)   # ☁️ auch Freigabe-Links (/s/<Token>)
         d.update({'finished': int(time.time()), 'rc': rc, 'state': 'ok' if rc == 0 else 'Fehler', 'out': '\n'.join(o.splitlines()[-60:])}); write(d)
     try: upd_answers(gid); upd_sweep()   # ⬆️ Antworten der Freigabe-Seite prüfen (unter derselben Sperre wie die Aufträge), Abgelaufenes wegräumen
     except Exception as e: log('update-freigabe: ' + repr(e)[:200])

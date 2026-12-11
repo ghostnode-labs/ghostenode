@@ -23,6 +23,7 @@ require_once __DIR__ . '/pelican_card.php';
 require_once __DIR__ . '/mastodon_card.php';
 require_once __DIR__ . '/docs_card.php';   // 📝 Dokumente (CryptPad) – nur Anzeige, prüft system.manage selbst
 require_once __DIR__ . '/nextcloud_card.php';   // ☁️ Nextcloud – nur Anzeige, prüft system.manage selbst
+require_once __DIR__ . '/nextcloud_tools.php';   // ☁️ Nextcloud → Werkzeuge: feste occ-Aufgaben (Auftrag nc_tool, Agent-Block gn-nctool-agent)
 require_once __DIR__ . '/cloud_card.php';
 require_once __DIR__ . '/speicher_card.php';   // 🗄 Zusatzspeicher (Aufträge speicher_test/speicher_bereich, Anzeige im Bereich 💾 Backup & Speicher)
 require_once __DIR__ . '/versionen_card.php';   // 🔄 Updates (ghostnode versionen, Block „gn-versionen“)
@@ -71,6 +72,7 @@ function sv_arg_ok(string $action, string $arg): bool {
         case 'speicher_test': case 'speicher_bereich': return sv_speicher_arg_ok($action, $arg);   // 🗄 Zusatzspeicher (speicher_card.php)
         case 'backup_plan': return sv_backup_plan_ok($arg);   // 💾 „tage=N zeit=HH:MM“
         case 'superuser_add': case 'superuser_del': return sv_su_name_ok($arg);   // 👑 Benutzername (Agent + Root-Script prüfen gleich)
+        case 'nc_tool': return nct_arg_ok($arg);   // ☁️ Nextcloud-Werkzeuge: nur feste Namen + geprüfte Werte (nextcloud_tools.php)
     }
     return $arg === '';
 }
@@ -125,6 +127,7 @@ function sv_superuser_only(string $action, string $arg = ''): bool {
     $p = explode(' ', trim($arg));
     if ($action === 'cloud_remove') return ($p[1] ?? '') === 'zugang';                          // Zugang mit löschen
     if ($action === 'mstdn_quelle') return in_array($arg, ['original', 'ghostnode'], true);       // 🔌 Mastodon-Abbilder umschalten (wie su_only im Agent)
+    if ($action === 'nc_tool') return nct_superuser_only($arg);                                   // ☁️ 2FA abschalten, Papierkorb/Versionen aller Konten (wie nct_su_only im Agent)
     if ($action === 'fw_pelican' || $action === 'mail_server') return $arg === 'an';             // Ports automatisch / Port 25 öffnen
     if ($action === 'backup_plan') {                                                              // kürzere Aufbewahrung (unbekannt → wie kürzer)
         foreach ($p as $t) if (preg_match('/^tage=(\d+)$/', $t, $m)) { $cur = sv_status()['backup']['keep_days'] ?? null; return !is_int($cur) || (int)$m[1] < $cur; }
@@ -183,7 +186,7 @@ function sv_stepup_fields(array $u): string {
 
 /** bekannter Auftrag? (fest erlaubte Liste – der Agent hat seine eigene) */
 function sv_action_known(string $action): bool {
-    return isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
+    return isset(SV_ACTIONS[$action]) || in_array($action, SV_ARG_ACTIONS, true) || in_array($action, SV_FW_ACTIONS, true) || in_array($action, SV_CLOUD_ACTIONS, true) || in_array($action, SV_BK_ACTIONS, true) || in_array($action, SV_SU_ACTIONS, true) || in_array($action, SV_DNS_ACTIONS, true) || in_array($action, SV_SPEICHER_ACTIONS, true) || in_array($action, SV_NCT_ACTIONS, true) || (strpos($action, 'restart:') === 0 && in_array(substr($action, 8), SV_SERVICES, true));
 }
 /**
  * Auftragsdatei für den Agent ablegen (atomar, nie für andere lesbar). $approval (🔐 Freigabe): ['rid', 'key', 'sig', 'exp', 'by'] – prüft der Agent
@@ -218,6 +221,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     }
     if (!sv_arg_ok($action, $arg)) throw new InvalidArgumentException($action === 'ssh_key_add' ? 'Das ist kein öffentlicher SSH-Schlüssel (Form: ssh-ed25519 AAAA… name). Nie den privaten Schlüssel einfügen!' : 'Ungültige Angabe.');
     if (in_array($action, SV_SU_ACTIONS, true)) sv_su_check($action, $arg, $me, $as);   // 👑 nie Admin-App, Server-Code eingerichtet, Step-up, Ziel/letzter Superuser
+    if ($action === 'nc_tool') nct_request_check($arg, $as, $me);   // ☁️ geschützte Konten nur Superuser; Ändern immer mit Passwort + 2FA, nie Admin-App, nicht bei Not-Aus
     if (in_array($action, SV_ALWAYS_STEPUP, true) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Zugänge anlegen oder löschen geht nur in der Zentrale (mit Passwort + 2FA).' : 'Bitte zuerst oben mit Passwort und 2FA bestätigen (gilt 5 Minuten) – nötig für Zugänge anlegen oder löschen.');
     if (sv_critical($action) && ($as !== null || !sv_stepup_ok())) throw new InvalidArgumentException($as !== null ? 'Die Zusatz-Bestätigung (Passwort + 2FA) ist eingeschaltet – diesen Auftrag bitte in der Zentrale geben.' : 'Bitte zuerst oben mit Passwort und 2FA-Code bestätigen (gilt 5 Minuten).');
     if (sv_needs_code($action, $me)) {   // Server-Code (prüft der Agent mit einem nur für root lesbaren Schlüssel)
@@ -225,7 +229,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
         if (!preg_match('/^\d{6}$/', $otp)) throw new InvalidArgumentException('Bitte den 6-stelligen Server-Code eingeben (Authenticator-Eintrag „GhostNode Server“, eingerichtet mit „ghostnode agent-2fa“ auf dem Server).');
     } else $otp = '';
     if (!@is_dir(SV_DIR . '/requests') || !@is_writable(SV_DIR . '/requests')) throw new InvalidArgumentException('Aufträge gehen nur auf dem GhostNode-Root-Server (Agent nicht gefunden).');
-    if (sv_is_superuser($me) && sv_superuser_only($action, $arg) && fg_required_for_superuser()) {
+    if (sv_is_superuser($me) && (sv_superuser_only($action, $arg) || ($action === 'nc_tool' && nct_needs_fg_su($arg))) && fg_required_for_superuser()) {
         // 🔐 Lead, 2026-12-05: sind Freigabe-Geräte eingetragen, bestätigt der Superuser kritische Aufträge zusätzlich auf seinem Gerät –
         // der Agent nimmt sie sonst nicht an (schützt gegen eine übernommene Webseite, die sich als Superuser ausgibt).
         $r = fg_create($me, $action, $arg, true, $extra);
@@ -237,7 +241,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
     $id = (string)($extra['id'] ?? bin2hex(random_bytes(8)));
     sv_job_write($id, $action, $arg, (string)($u['username'] ?? '?'), $otp, $extra);
     $shown = $action === 'ssh_key_add' ? implode(' ', array_slice(explode(' ', $arg), 2)) ?: 'Schlüssel' : $arg;
-    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
+    audit('Server: Auftrag', $action . ($shown !== '' ? ' ' . $shown : ''), in_array($action, ['update', 'reboot', 'apt_upgrade', 'ssh_key_add', 'ssh_key_del', 'ssh_password', 'f2b_unban', 'pel_local_login', 'mstdn_local_login', 'mail_server', 'fw_open', 'fw_close', 'fw_pelican', 'cloud_toggle', 'cloud_add', 'cloud_edit', 'cloud_remove', 'cloud_wipe', 'backup_plan', 'superuser_add', 'superuser_del'], true) || strpos($action, 'restart:') === 0 || ($action === 'nc_tool' && nct_kind($arg) !== 'lesen') || (strpos($action, 'dns_') === 0 && !in_array($action, ['dns_export', 'dns_check', 'dns_takeover'], true)) ? 'security' : 'info', $u);
     return 'Auftrag angenommen – der Server führt ihn innerhalb einer Minute aus. Ergebnis erscheint unten.';
 }
 
@@ -250,6 +254,7 @@ function admin_server_post(string $act, array $in): string {
     }
     if (isset(SV_SU_ADMIN_ACTIONS[$act])) return sv_su_post($act, $in);   // 👑 Superuser ernennen/entfernen
     if (isset(UF_ADMIN_ACTIONS[$act])) return sv_upd_post($in);   // ⬆️ Update-Freigabe anfragen (freigegeben wird nur per Passkey)
+    if ($act === 'sv_do' && in_array((string)($in['do'] ?? ''), SV_NCT_ACTIONS, true)) throw new InvalidArgumentException('Nextcloud-Werkzeuge bitte über „☁️ Nextcloud → Werkzeuge“ (mit Bestätigung).');
     if ($act === 'sv_do' && !empty($in['fg'])) return fg_request(current_user(), (string)($in['do'] ?? ''), (string)($in['arg'] ?? ''));   // 🔐 statt Server-Code
     if ($act === 'sv_do') return sv_request((string)($in['do'] ?? ''), (string)($in['arg'] ?? ''), (string)($in['otp'] ?? ''));
     throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -436,6 +441,13 @@ function admin_server_view(): void {
         .sv-fw-proto{border:0;margin:0;padding:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:.85rem}.sv-fw-proto legend{color:var(--text-muted);padding:0;margin-bottom:4px}
         .sv-fw-proto label{display:inline-flex;align-items:center;gap:4px;min-height:28px}
         .panel details summary,.sv-t code{overflow-wrap:anywhere;word-break:break-word}
+        .nct{margin-top:16px}.nct-h{font-size:1.05rem;margin:0 0 4px}.nct-grid{margin-top:10px}
+        .nct-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end}
+        .nct-f{display:flex;flex-direction:column;gap:4px;font-size:.85rem;min-width:0}.nct-f>span:first-child{color:var(--text-muted)}.nct-f[hidden]{display:none}
+        .nct-f input,.nct-f select{min-height:28px;width:100%;min-width:0}.nct-q{display:flex;gap:6px}.nct-q input{flex:1}.nct-q select{width:auto}
+        .nct-go{grid-column:1/-1}.nct-go .btn{min-height:28px}.nct-pre{max-height:320px;margin:6px 0 8px}.nct-res summary{min-height:28px;cursor:pointer}
+        .nct-step{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.nct-step p{flex-basis:100%;margin:0}
+        @media (pointer:coarse){.nct-f input,.nct-f select,.nct-go .btn,.nct-step .btn,.nct-res summary{min-height:44px}}
         @media (max-width:760px){.sv-procs{grid-column:auto}}
         .sv-p-head{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;margin-bottom:10px}
         @media (max-width:560px){.sv-p-head{grid-template-columns:1fr}}
@@ -545,6 +557,7 @@ function admin_server_view(): void {
         <?= sv_fw_card($s['firewall'] ?? null, sv_can_act() ? $btn : null, sv_is_superuser(), sv_needs_code('fw_open')) ?>
         <?= sv_procs_panel() ?>
     </div>
+    <?= sv_nextcloud_tools($s['nextcloud'] ?? null, current_user(), $res) ?>
     <script src="assets/js/sv-procs.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-procs.js') ?>"></script>
     <script src="assets/js/sv-fw.js?v=<?= (int)@filemtime(APP_ROOT . '/assets/js/sv-fw.js') ?>"></script>
 
