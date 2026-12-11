@@ -50,6 +50,9 @@ Y=$(mstdn_compose_yml)
 is "$(grep -c '^ *- .*:[0-9]*:[0-9]*'"'"'*$' <<<"$Y")" "2" "Compose: genau zwei veröffentlichte Ports (Web, Streaming)"
 ! grep -E "^ *- '?[0-9]" <<<"$Y" | grep -vqE "^ *- '127\.0\.0\.1:"; t $(( $? == 0 )) "Compose: alle Ports nur an 127.0.0.1"
 grep -qx "      - '127.0.0.1:18095:3000'" <<<"$Y" && grep -qx "      - '127.0.0.1:18096:4000'" <<<"$Y"; t $(( $? == 0 )) "Compose: Web 18095, Streaming 18096"
+[ "$(grep -c '^      - "example.org:host-gateway"$' <<<"$Y")" = 2 ] && [ "$(grep -c '^    extra_hosts:$' <<<"$Y")" = 2 ]; t $(( $? == 0 )) "Compose: Web + Sidekiq erreichen die Webseite über den Host (OIDC beim Start, kein Hairpin)"
+Y2=$(MSTDN_MAIL_HOSTS=$'\n    extra_hosts:\n      - "mail.example.org:172.22.1.253"' mstdn_compose_yml)
+[ "$(grep -c '^    extra_hosts:$' <<<"$Y2")" = 2 ] && [ "$(grep -c 'example.org:host-gateway' <<<"$Y2")" = 2 ] && [ "$(grep -c 'mail.example.org:172' <<<"$Y2")" = 2 ]; t $(( $? == 0 )) "Compose mit Mailcow: ein extra_hosts-Block mit beiden Einträgen"
 ! grep -q '0\.0\.0\.0\|network_mode: *host\|privileged' <<<"$Y"; t $(( $? == 0 )) "Compose: kein 0.0.0.0, kein Host-Netz, nicht privilegiert"
 is "$(grep -c '^    image: ' <<<"$Y")" "5" "Compose: fünf Dienste mit Abbild"
 is "$(grep '^    image: ' <<<"$Y" | grep -cE '@sha256:[0-9a-f]{64}$')" "5" "Compose: jedes Abbild mit Digest"

@@ -164,7 +164,7 @@ tempo_fpm_apply() {   # OPcache-Datei + Pool-Block schreiben, mit php-fpmX.Y -t 
     case $rc_p in 1) warn "PHP-FPM: Pool-Zeilen (OPcache-Prüfung/Slowlog) ungültig (php-fpm$pv -t) – alter Stand bleibt." ;; esac
     if [ "$rc_i" = 0 ] || [ "$rc_p" = 0 ]; then
         if svc reload "php$pv-fpm" 2>/dev/null || svc restart "php$pv-fpm" 2>/dev/null; then
-            ok "PHP-FPM neu geladen: OPcache $(tempo_on opcache && echo "an ($TEMPO_OC_MB MB, ${TEMPO_OC_FILES} Dateien, Prüfung $([ "${TP_TEMPO_OPCACHE_VALIDATE:-off}" = on ] && echo 'alle 60 s' || echo 'aus – Reset bei jedem Deploy'))" || echo aus), Slowlog $(tempo_on slowlog && echo an || echo aus)"
+            ok "PHP-FPM neu geladen: OPcache $(tempo_on opcache && [ -n "${TEMPO_OC_MB:-}" ] && echo "an ($TEMPO_OC_MB MB, ${TEMPO_OC_FILES:-?} Dateien, Prüfung $([ "${TP_TEMPO_OPCACHE_VALIDATE:-off}" = on ] && echo 'alle 60 s' || echo 'aus – Reset bei jedem Deploy'))" || echo aus), Slowlog $(tempo_on slowlog && echo an || echo aus)"
             tempo_stamp_touch
         else
             [ "$had_i" = 1 ] && cat "$hold_i" > "$ini" || rm -f "$ini"; cat "$hold_p" > "$pool"; svc restart "php$pv-fpm" 2>/dev/null || true
