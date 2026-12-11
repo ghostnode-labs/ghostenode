@@ -90,6 +90,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($_POST['action'] === 'docs_key_clear') { docs_key_clear($me); $msg = 'CryptPad-Schlüssel gelöscht.'; }
                 else { docs_key_set($me, (string)($_POST['docs_key'] ?? '')); $msg = 'CryptPad-Schlüssel gespeichert.'; }
                 break;
+            case 'kofi_code': case 'kofi_unlink':   // 💖 Ko-fi-Mitgliedschaft → Rolle „Supporter“ (inc/modules/kofirole.php)
+                require_once __DIR__ . '/inc/modules/kofirole.php'; require_once __DIR__ . '/inc/modules/nexuswarn.php';
+                if (!empty($me['preview'])) throw new RuntimeException('Nicht während „Ansicht als Rolle“.');
+                if (nw_rate_over('kofi-code|' . $uid, 5)) throw new RuntimeException('Bitte einen Moment warten und dann noch einmal versuchen.');
+                if ($_POST['action'] === 'kofi_unlink') { kr_unlink($uid); $msg = 'Ko-fi-Verknüpfung gelöst – künftige Zahlungen werden nicht mehr automatisch zugeordnet.'; }
+                else { $GLOBALS['kofi_new_code'] = kr_code_new($uid); $msg = 'Neuer Ko-fi-Code erzeugt.'; }
+                break;
             case 'delete':
                 me_delete(user_load($uid) + $me, (string)($_POST['confirm'] ?? ''), (string)($_POST['password'] ?? ''));
                 auth_logout();
@@ -99,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $err = $e->getMessage(); }
 }
 $p = me_get($uid); $d = $p['d'];
-$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'privacy' => ['🛡', 'Datenschutz']];
+$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
 require_once __DIR__ . '/inc/modules/docs.php';
 if (docs_user_allowed($me) && docs_url() !== '') $TABS = array_slice($TABS, 0, -1, true) + ['docs' => ['📝', 'Dokumente']] + array_slice($TABS, -1, 1, true);   // vor „Datenschutz“
 if (!isset($TABS[$tab])) $tab = 'notes';
@@ -246,6 +253,23 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <?php foreach ($lic['keys'] as $k): $exp = (int)$k['exp']; $st = (int)$k['revoked'] ? '<span class="bad">⛔ gesperrt</span>' : ($exp && $exp < time() ? '<span class="bad">abgelaufen</span>' : ($exp && $exp < time() + 14 * 86400 ? '⏳ läuft bald ab' : '<span class="ok">✓ gültig</span>')); ?>
 <div><?php echo e(str_replace(',', ', ', (string)$k['roles']) ?: '–'); ?></div><div><?php echo $exp ? date('d.m.Y', $exp) : 'unbegrenzt'; ?></div><div><?php echo $st; ?></div><?php endforeach; ?></div>
 <p class="muted">Verlängern oder übertragen kann die Besitzerin – schreib ihr im Discord.</p><?php endif; ?></div>
+
+<?php elseif ($tab === 'kofi'): require_once __DIR__ . '/inc/modules/kofirole.php'; $kp = kr_profile($uid); $kcode = (string)($GLOBALS['kofi_new_code'] ?? ''); ?>
+<div class="me-card"><h3>💖 Ko-fi-Supporter</h3>
+<?php if ($kp['state'] === 'aktiv' && $kp['expires'] > time()): ?><p class="ok">✓ Supporter bis <b><?php echo e(date('d.m.Y', $kp['expires'])); ?></b> – jede Monatszahlung bei Ko-fi verlängert automatisch.</p>
+<?php elseif ($kp['state'] === 'vermerk' && $kp['expires'] > time()): ?><p>Deine Ko-fi-Mitgliedschaft ist bis <b><?php echo e(date('d.m.Y', $kp['expires'])); ?></b> vermerkt (dein Konto behält seine Rollen unverändert).</p>
+<?php elseif ($kp['state'] === 'abgelaufen'): ?><p class="muted">Deine Ko-fi-Mitgliedschaft ist abgelaufen. Mit einer neuen Zahlung der Stufe „<?php echo e($kp['tier']); ?>“ bist du wieder Supporter.</p>
+<?php else: ?><p class="muted">Mit einer Ko-fi-Mitgliedschaft der Stufe „<?php echo e($kp['tier']); ?>“ bekommst du hier die Rolle „Supporter“ (mehr Speicher, größeres Upload-Kontingent, Abzeichen).</p><?php endif; ?>
+<?php if ($kp['linked']): ?><p class="muted">Deine Ko-fi-E-Mail ist verknüpft (wir speichern nur eine Prüfsumme, nie die Adresse) – Monatszahlungen werden automatisch zugeordnet.</p><?php endif; ?>
+</div>
+<div class="me-card" id="kofi-link"><h3>🔗 Ko-fi verknüpfen</h3>
+<?php if ($kcode !== ''): ?><p>Dein Code (nur jetzt sichtbar, gültig bis <?php echo e(date('d.m.Y', time() + KR_CODE_DAYS * 86400)); ?>, einmal verwendbar):</p>
+<p style="font-size:1.4rem;letter-spacing:2px"><code data-no-i18n><?php echo e($kcode); ?></code></p>
+<ol class="muted"><li>Bei Ko-fi die Mitgliedschaft „<?php echo e($kp['tier']); ?>“ abschließen.</li><li>Den Code <b>in die Ko-fi-Nachricht schreiben</b> (am besten „privat“ – dann sieht ihn niemand sonst).</li><li>Fertig: Die Rolle kommt mit der Zahlung, spätere Monatszahlungen werden über deine Ko-fi-E-Mail (nur als Prüfsumme) zugeordnet.</li></ol>
+<?php else: ?><p class="muted">Erzeuge einen Code und schreib ihn in die Nachricht deiner Ko-fi-Zahlung – so wird sie sicher deinem Konto zugeordnet (nie über den Namen). <?php echo $kp['code_until'] ? 'Ein Code ist noch gültig bis ' . e(date('d.m.Y', $kp['code_until'])) . ' – ein neuer ersetzt ihn.' : ''; ?></p><?php endif; ?>
+<form method="POST" class="me-row"><input type="hidden" name="tab" value="kofi"><input type="hidden" name="action" value="kofi_code"><button class="btn btn-gold">💖 <?php echo $kcode !== '' || $kp['code_until'] ? 'Neuen Code erzeugen' : 'Ko-fi verknüpfen'; ?></button></form>
+<?php if ($kp['linked'] || $kp['code_until']): ?><form method="POST" class="me-row"><input type="hidden" name="tab" value="kofi"><input type="hidden" name="action" value="kofi_unlink"><button class="btn btn-sm">Verknüpfung lösen</button></form><?php endif; ?>
+<p class="muted">Was gespeichert wird, steht in der <a href="datenschutz.php">Datenschutzerklärung</a> (Abschnitt Ko-fi).</p></div>
 
 <?php elseif ($tab === 'docs'): $dk = docs_key_get($uid); [$dmb, $dtxt, $dsup] = docs_storage_for($uid); $dhost = docs_host(); ?>
 <div class="me-card"><h3>📝 Dokumente (CryptPad) – Speicher</h3>

@@ -6,11 +6,24 @@
 require_once __DIR__ . '/../modules/vip.php';
 
 const VIP_ADMIN_TABS = ['vip' => ['⭐', 'VIP-Listen', 'vip.manage']];
-const VIP_ADMIN_ACTIONS = ['vip_list_save', 'vip_list_delete', 'vip_entry_save', 'vip_entry_delete', 'vip_entry_approve', 'vip_kofi_settings', 'vip_gist_settings', 'vip_gist_sync', 'vip_list_move', 'vip_list_sort', 'vip_entry_move', 'vip_kofi_test', 'vip_kofi_import', 'vip_kofi_log_clear', 'vip_kofi_assign', 'vip_kofi_map_delete', 'vip_style_save', 'vip_style_delete', 'vip_board_bg'];
+const VIP_ADMIN_ACTIONS = ['vip_list_save', 'vip_list_delete', 'vip_entry_save', 'vip_entry_delete', 'vip_entry_approve', 'vip_kofi_settings', 'vip_gist_settings', 'vip_gist_sync', 'vip_list_move', 'vip_list_sort', 'vip_entry_move', 'vip_kofi_test', 'vip_kofi_import', 'vip_kofi_log_clear', 'vip_kofi_assign', 'vip_kofi_map_delete', 'vip_style_save', 'vip_style_delete', 'vip_board_bg', 'vip_kr_assign', 'vip_kr_dismiss', 'vip_kr_settings', 'vip_kr_run'];
 
 function admin_vip_post(string $act, array $in): string {
     vip_schema();
     switch ($act) {
+        // 💖 Ko-fi → Rolle „Supporter“ (inc/modules/kofirole.php): Zuordnen/Einstellungen = Rechte-Vergabe → nur Besitzerin/Superuser (prüft das Modul)
+        case 'vip_kr_assign':
+        case 'vip_kr_dismiss':
+        case 'vip_kr_settings':
+        case 'vip_kr_run':
+            require_once __DIR__ . '/../modules/kofirole.php';
+            $_SESSION['vip_list'] = 'settings';
+            $me = current_user() ?? [];
+            if ($act === 'vip_kr_assign') return kr_assign($me, (int)($in['id'] ?? 0), (string)($in['user'] ?? ''));
+            if ($act === 'vip_kr_dismiss') return kr_dismiss($me, (int)($in['id'] ?? 0));
+            if ($act === 'vip_kr_settings') return kr_settings_save($me, $in);
+            kr_need_assign($me, 'Ko-fi-Supporter abgleichen');
+            return 'Ko-fi-Supporter abgeglichen: ' . kr_task() . '.';
         case 'vip_list_save':
             $id = vip_list_save($in);
             $_SESSION['vip_list'] = $id;
@@ -346,6 +359,8 @@ function vip_settings_view(array $lists, array $kc, string $base, bool $gist_on,
         . '<div class="vip-actions"><button class="btn btn-gold">Speichern</button>'
         . ($gist_on && $gist_tok !== '' ? '<button class="btn" form="vipSync">🔄 Jetzt abgleichen</button>' : '') . '</div></form>';
 
+    vip_kr_view();
+
     // ---------- Wartet auf Prüfung + Zuordnungen ----------
     $pend = vip_kofi_pending();
     echo '<div class="panel' . ($pend ? ' vip-pending' : '') . '"><div class="panel-title"><span>// ⏳ Wartet auf Prüfung (' . count($pend) . ')</span></div>';
@@ -444,4 +459,68 @@ function vip_styles_view(array $cur, array $rows): void {
             echo '<li data-vip-prev="' . e($g) . '"><span class="vip-badge vb-' . e($s['anim']) . '" style="--vb-c:' . e($s['color']) . ';--vb-t:' . e($tx) . '">' . e($g) . '</span><span class="vb-name">' . e($nm) . '</span></li>';
     }
     echo '</ul><p class="vb-note">Animationen ruhen, wenn dein System „Bewegung reduzieren“ eingestellt hat.</p></figure></div></div>';
+}
+
+/** 💖 Ko-fi → Rolle „Supporter“: Einstellungen, „wartet auf Verknüpfung“, Mitglieder, Shop-Bestellungen (ohne E-Mail, ohne Adressen) */
+function vip_kr_view(): void {
+    require_once __DIR__ . '/../modules/kofirole.php';
+    $me = current_user() ?? [];
+    $can = kr_can_assign($me);
+    $role = kr_role(); $rwhy = kr_role_why($role);
+    $open = kr_pending_list('offen');
+    $link = array_values(array_filter($open, fn($p) => $p['reason'] === 'link'));
+    $pan = array_values(array_filter($open, fn($p) => $p['reason'] === 'panik'));
+    $d = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '–';
+    echo '<div class="panel' . ($link ? ' vip-pending' : '') . '"><div class="panel-title"><span>// 💖 Supporter-Rolle über Ko-fi</span>'
+        . (kr_on() ? vip_chip('an', 'ok') : vip_chip('aus')) . '</div>'
+        . '<p class="muted small">Ko-fi-Mitgliedschaft der Stufe „' . e(kr_tier()) . '“ (Art „Subscription“) → Website-Rolle „' . e((string)($role['name'] ?? 'Supporter')) . '“, '
+        . kr_days() . ' Tage nach der letzten Zahlung läuft sie ab; jede Monatszahlung verlängert. Zugeordnet wird nur sicher: Verknüpfungs-Code aus „Mein Bereich → 💖 Ko-fi“ in der Ko-fi-Nachricht, '
+        . 'eine früher verknüpfte Ko-fi-E-Mail (nur als Prüfsumme gespeichert) oder genau eine bestätigte E-Mail (Newsletter, doppeltes Opt-in) – nie über den Namen. '
+        . 'Besitzerin und Admins bekommen nur einen Vermerk; während des Not-Aus wird vorgemerkt. Entzogen wird nur die Rolle, die Ko-fi selbst vergeben hat.</p>'
+        . ($rwhy !== '' ? '<div class="vip-warnbox"><b>⚠ Es wird keine Rolle vergeben:</b> ' . e($rwhy) . '</div>' : '')
+        . ($pan ? '<p>' . vip_chip('⏸ ' . count($pan) . ' wegen Not-Aus vorgemerkt', 'warn') . ' <span class="muted small">werden beim nächsten Abgleich nach dem Not-Aus angewendet.</span></p>' : '');
+    if ($can) echo vip_form('vip_kr_settings', [], ' class="f2" autocomplete="off"')
+        . '<div><label class="check"><input type="checkbox" name="on" value="1"' . (kr_on() ? ' checked' : '') . '> Rolle automatisch vergeben</label></div>'
+        . '<div><label class="field" for="krtier">Ko-fi-Stufe (Tier-Name)</label><input type="text" id="krtier" name="tier" maxlength="60" value="' . e(kr_tier()) . '"></div>'
+        . '<div class="vip-actions"><button class="btn btn-sm btn-gold">Speichern</button></div></form>'
+        . vip_form('vip_kr_run') . '<button class="btn btn-sm" title="Abgelaufene entziehen, Vorgemerkte anwenden (sonst täglich)">🔄 Jetzt abgleichen</button></form>';
+    else echo '<p class="muted small">Zuordnen und Einstellungen: nur die Besitzerin und Superuser (Rechte-Vergabe).</p>';
+    echo '<h4>⏳ Wartet auf Verknüpfung (' . count($link) . ')</h4>';
+    if (!$link) echo '<p class="muted small">Nichts offen.</p>';
+    else {
+        echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zahlung</th><th>Ko-fi-Name</th><th>Stufe</th><th>Hinweis</th><th>Konto zuordnen</th></tr></thead><tbody>';
+        foreach ($link as $p) {
+            echo '<tr><td>' . e($d((int)$p['paid'])) . '</td><td data-no-i18n>' . e((string)$p['kofi_name']) . '</td><td>' . e((string)$p['tier']) . '</td><td class="muted small">'
+                . e((string)$p['hint'] !== '' ? (string)$p['hint'] : 'keine sichere Zuordnung') . ((string)$p['mkey'] !== '' ? ' · E-Mail wird nach dem Zuordnen gemerkt (Prüfsumme)' : '') . '</td><td class="vip-act">';
+            if ($can) echo vip_form('vip_kr_assign', ['id' => (int)$p['id']], ' class="vip-assign"')
+                . '<input type="text" name="user" maxlength="64" required placeholder="@benutzername oder #ID" aria-label="Konto für Ko-fi-Eintrag ' . (int)$p['id'] . '">'
+                . '<button class="btn btn-sm btn-gold">Zuordnen</button></form>'
+                . vip_form('vip_kr_dismiss', ['id' => (int)$p['id']], ' data-confirm="Eintrag verwerfen?"') . '<button class="btn btn-sm" title="Verwerfen">🗑</button></form>';
+            else echo '<span class="muted small">nur Besitzerin/Superuser</span>';
+            echo '</td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }
+    $mem = kr_members();
+    echo '<h4>👥 Ko-fi-Supporter (' . count(array_filter($mem, fn($m) => $m['state'] === 'aktiv')) . ' aktiv)</h4>';
+    if (!$mem) echo '<p class="muted small">Noch niemand.</p>';
+    else {
+        $stl = ['aktiv' => ['aktiv', 'ok'], 'vermerk' => ['nur Vermerk', 'warn'], 'abgelaufen' => ['abgelaufen', '']];
+        echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Konto</th><th>Stand</th><th>bis</th><th>Herkunft</th><th>verknüpft über</th></tr></thead><tbody>';
+        foreach (array_slice($mem, 0, 100) as $m) echo '<tr><td>' . ($m['username'] !== null ? '@' . e((string)$m['username']) : '#' . (int)$m['user_id']) . '</td><td>'
+            . vip_chip(e($stl[$m['state']][0] ?? $m['state']), $stl[$m['state']][1] ?? '') . ((string)$m['note'] !== '' ? ' <span class="muted small">' . e((string)$m['note']) . '</span>' : '') . '</td><td>' . e($d((int)$m['expires'])) . '</td>'
+            . '<td class="muted small">' . ($m['origin'] === 'hand' ? 'Rolle war schon da – bleibt' : 'von Ko-fi vergeben') . '</td><td class="muted small">' . e((string)$m['via']) . '</td></tr>';
+        echo '</tbody></table></div>';
+    }
+    echo '</div>';
+    $shop = kr_shop_list(50);
+    echo '<div class="panel"><div class="panel-title"><span>// 🛒 Ko-fi-Shop (' . count($shop) . ')</span></div>'
+        . '<p class="muted small">Shop-Bestellungen zählen nicht als Unterstützung in der VIP-Liste. Gespeichert: Zeit, Ko-fi-Name, Artikel und Betrag – keine Adresse, keine E-Mail; nach ' . KR_KEEP_SHOP_DAYS . ' Tagen gelöscht.</p>';
+    if ($shop) {
+        echo '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Zeit</th><th>Ko-fi-Name</th><th>Artikel</th><th>Betrag</th></tr></thead><tbody>';
+        foreach ($shop as $o) echo '<tr><td>' . e(date('d.m.Y H:i', (int)$o['ts'])) . '</td><td data-no-i18n>' . e((string)$o['kofi_name']) . '</td><td data-no-i18n>' . e((string)$o['items']) . '</td><td>'
+            . e(trim((string)$o['amount'] . ' ' . (string)$o['currency'])) . '</td></tr>';
+        echo '</tbody></table></div>';
+    } else echo '<p class="muted small">Noch keine Bestellung.</p>';
+    echo '</div>';
 }

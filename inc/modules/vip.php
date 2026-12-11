@@ -24,7 +24,7 @@ const VIP_RATE = 60;          // Abrufe von vip.php je Minute und IP
 const VIP_KOFI_RATE = 30;     // Webhook-Zustellungen je Minute und IP
 const VIP_MAX_ENTRIES = 2000; // je Liste in der Ausgabe
 const VIP_GIST_MIN_GAP = 60;  // Sekunden zwischen zwei Gist-Schreibvorgängen (Drosselung)
-const VIP_KOFI_TYPES = ['Donation', 'Subscription', 'Shop Order', 'Commission'];
+const VIP_KOFI_TYPES = ['Donation', 'Subscription', 'Commission'];   // „Shop Order“ nie in die VIP-Liste (eigene Liste, inc/modules/kofirole.php)
 
 /** 9.3: Animationen der Abzeichen (Unity-Tafel liest das Feld „anim“; die Web-Vorschau achtet auf „weniger Bewegung“) */
 const VIP_ANIMS = ['none' => 'Keine', 'shimmer' => '✨ Schimmern', 'pulse' => '💓 Pulsieren', 'glow' => '🌟 Leuchten'];
@@ -559,7 +559,7 @@ function vip_kofi_assign(string $key, string $kofi_name, string $vrc): int {
 function vip_kofi_cfg(): array {
     return ['list' => (int)setting('vip_kofi_list', '0'), 'review' => setting('vip_kofi_review', '0') === '1', 'grp' => vip_clean_grp(setting('vip_kofi_group', 'KOFI'), 'KOFI'),
             'sub_days' => max(1, (int)setting('vip_kofi_sub_days', '35')), 'don_days' => max(0, (int)setting('vip_kofi_don_days', '0')),
-            'types' => array_values(array_intersect(VIP_KOFI_TYPES, explode(',', setting('vip_kofi_types', 'Donation,Subscription,Shop Order,Commission'))))];
+            'types' => array_values(array_intersect(VIP_KOFI_TYPES, explode(',', setting('vip_kofi_types', 'Donation,Subscription,Commission'))))];
 }
 /**
  * Ko-fi-Zustellung verarbeiten. $data = Inhalt des Formularfelds „data“ (JSON) → [HTTP-Code, Text].
@@ -580,8 +580,14 @@ function vip_kofi_handle(string $data): array {
     $ins->execute([$h, time()]);
     if ($ins->rowCount() !== 1) return [200, 'Schon verarbeitet.'];
     if (mt_rand(1, 50) === 1) $db->prepare('DELETE FROM vip_kofi_seen WHERE ts < ?')->execute([time() - 180 * 86400]);
-    try { return vip_kofi_apply($j); }
-    catch (Throwable $e) { $db->prepare('DELETE FROM vip_kofi_seen WHERE mid = ?')->execute([$h]); throw $e; }   // Fehler → Ko-fi darf erneut zustellen
+    // Ko-fi-Mitgliedschaft → Website-Rolle „Supporter“ und Shop-Bestellungen (inc/modules/kofirole.php) – eigener Fehlerbereich, die VIP-Liste läuft weiter
+    $role = '';
+    try { require_once __DIR__ . '/kofirole.php'; $role = kr_handle($j); }
+    catch (Throwable $e) { error_log('kofirole: ' . $e->getMessage()); audit('Ko-fi: Supporter-Rolle – Fehler', mb_substr($e->getMessage(), 0, 120), 'warn', ['id' => null, 'username' => 'ko-fi']); }
+    try { $r = vip_kofi_apply($j); }
+    catch (Throwable $e) { $db->prepare('DELETE FROM vip_kofi_seen WHERE mid = ?')->execute([$h]); throw $e; }   // Fehler → Ko-fi darf erneut zustellen (Rolle: gleiche Zahlung = gleicher Ablauf, kein Doppel)
+    if ($role !== '' && $r[0] === 200 && !str_starts_with($r[1], 'Shop-Bestellung')) $r[1] .= ' · ' . $role;
+    return $r;
 }
 const VIP_KOFI_SELFTEST = 'GhostNode-Selbsttest';
 /** Rohdaten einer Zustellung: Formularfeld „data“ (so sendet Ko-fi), sonst Rohtext (JSON oder „data=…“) */
@@ -625,6 +631,8 @@ function vip_kofi_status(array $x): array {
     if ($c >= 400) return ['ungültige Zustellung', 'warn', 'Die Daten kamen nicht von Ko-fi oder waren unvollständig.'];
     if (str_starts_with($m, 'Art ignoriert')) return ['Art ignoriert', 'warn', 'Diese Art ist oben nicht angehakt – anhaken, wenn sie übernommen werden soll.'];
     if (str_starts_with($m, 'Keine Ko-fi-Liste')) return ['keine Liste', 'bad', 'Oben „Neue Unterstützer landen in“ wählen – sonst geht nichts in eine Liste.'];
+    if (str_starts_with($m, 'Shop-Bestellung')) return ['Shop-Bestellung', 'ok', 'Steht unten unter „🛒 Ko-fi-Shop“ – nicht in der VIP-Liste.'];
+    if (str_contains($m, 'Supporter: wartet auf Verknüpfung')) return ['Supporter – wartet auf Verknüpfung', 'warn', 'Unten bei „💖 Supporter-Rolle“ einem Konto zuordnen (nur Besitzerin/Superuser).'];
     if (str_starts_with($m, 'Schon verarbeitet')) return ['doppelt zugestellt', 'ok', 'Ko-fi hat dieselbe Zahlung zweimal geschickt – nichts zu tun.'];
     if ($m === 'Kein Name.') return ['kein Name', 'warn', 'Anonyme Unterstützung ohne Namen – bei Bedarf von Hand eintragen.'];
     if (str_starts_with($m, 'Selbsttest')) return ['Selbsttest', 'ok', ''];
@@ -718,6 +726,7 @@ function vip_kofi_apply(array $j): array {
     $c = vip_kofi_cfg();
     $type = (string)($j['type'] ?? '');
     if ($type === VIP_KOFI_SELFTEST) return [200, 'Selbsttest OK.'];
+    if ($type === 'Shop Order') return [200, 'Shop-Bestellung (nicht in der VIP-Liste – Zentrale → VIP-Listen → Einstellungen → 🛒 Shop).'];
     if (!in_array($type, $c['types'], true)) return [200, 'Art ignoriert (' . mb_substr(vip_clean_name($type), 0, 30) . ').'];
     $list = $c['list'] > 0 ? vip_list($c['list']) : null;
     if (!$list) return [200, 'Keine Ko-fi-Liste gewählt.'];

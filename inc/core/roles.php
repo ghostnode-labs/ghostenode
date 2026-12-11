@@ -20,7 +20,7 @@ const ROLE_KINDS = ['normal' => 'Normal', 'trenner' => 'Trenner', 'farbe' => 'Fa
 const ROLE_MANAGED = [
     'verified18' => ['Nexus-Altersverifizierung (Verified 18+)', false],
     'vrchat'     => ['VRChat-Verknüpfung (Nexus)', true],
-    'supporter'  => ['Nexus-Lizenz-Tag „Supporter“ / „Early Supporter“', true],
+    'supporter'  => ['Nexus-Lizenz-Tag „Supporter“ / „Early Supporter“ oder Ko-fi-Mitgliedschaft', true],
     'creator'    => ['Creator-Seite (freigeschaltet) oder Nexus-Tag „creator“', true],
 ];
 /** Rechte, die die Rolle „Verified 18+“ nie geben kann (18+ prüft immer die Verifizierung selbst) */
@@ -634,6 +634,8 @@ function roles_managed_state(int $uid): array {
     if ($vrc) { try { require_once APP_ROOT . '/inc/modules/nexuslic.php'; $tags = nl_tags_for((string)$vrc['id']); } catch (Throwable $e) { $tags = null; } }
     elseif ($vrc === []) $tags = [];
     $out['supporter'] = $tags === null ? null : (bool)array_intersect(['supporter', 'og'], $tags);
+    // Ko-fi-Mitgliedschaft (inc/modules/kofirole.php): aktive Stufe „Supporter“ hält die Rolle zusätzlich zur Nexus-Lizenz
+    try { require_once APP_ROOT . '/inc/modules/kofirole.php'; if (kr_active($uid)) $out['supporter'] = true; } catch (Throwable $e) { /* ohne Ko-fi-Tabellen: nur Nexus */ }
     $cr = null;
     try {
         $st = site_db()->prepare('SELECT enabled FROM creator_pages WHERE user_id = ?'); $st->execute([$uid]); $cr = (int)$st->fetchColumn() === 1; $st->closeCursor();
