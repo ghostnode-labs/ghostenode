@@ -298,6 +298,32 @@ ghostnode motd an           # wieder einschalten
   `vorschau` folgt der Einstellung, entfernt die Farben aber, wenn die Ausgabe kein Terminal ist.
 - Tests: `tools/tests/motd_root_test.sh` (läuft mit `server_root_test.sh`), alles in einem Wegwerf-Ordner.
 
+## Video-Hilfe der 18+-Prüfung (🎥 `ghostnode videocheck`)
+
+Optionale Hilfe für die Ausweis-Prüfung (`alter18.php`, Zentrale → 🪪 Ausweis-Prüfung): wertet 10–15 Einzelbilder einer 5-Sekunden-Aufnahme
+**lokal** aus – Kopfbewegung nach Zufallsaufgabe (Lebendigkeit, nur Hinweis), Gesichtsabgleich mit dem Passbild (SFace), Alter aus dem
+Geburtsdatum (Tesseract, MRZ mit Prüfziffern). Nur eine Hilfe: Verified 18+ vergibt weiter nur die Besitzerin.
+
+```bash
+ghostnode videocheck          # status: Modelle (SHA-256), Python-Umgebung, Tesseract, Socket
+ghostnode videocheck test     # Selbsttest über den Socket als Web-Benutzer
+ghostnode videocheck aus      # Webseite bietet kein Video mehr an; install/update lassen es aus
+ghostnode videocheck an       # wieder einrichten
+```
+
+- **Standard an:** `install` und `update` richten es ein (Rolle mit Webseite, systemd). Fehler brechen das Update nie ab.
+- **Dienst:** Socket `/run/ghostnode-videocheck.sock` (root:Web-Gruppe 0660, `Accept=yes`, höchstens 2 gleichzeitig) → je Anfrage
+  `ghostnode-videocheck@…service` als `gn-videocheck`: kein Netz (`PrivateNetwork`, `IPAddressDeny=any`, nur AF_UNIX), nichts beschreibbar
+  (`ProtectSystem=strict`, `LimitFSIZE=0`), `PrivateTmp`, `NoNewPrivileges`, keine Rechte, `MemoryMax=1G`, 90 s, keine Core-Dumps.
+- **Dateien:** `/opt/ghostnode/videocheck/` (root, nur lesbar): `venv/` (numpy + opencv-python-headless, Hash je Wheel aus
+  `server/videocheck/requirements.txt`), `models/` (YuNet + SFace aus opencv_zoo, Commit + SHA-256 fest), `ghostnode-videocheck.py`.
+  Pakete aus apt: `python3-venv`, `tesseract-ocr`, `tesseract-ocr-deu`, `tesseract-ocr-eng`. Einmalige Downloads: PyPI und GitHub (Modelle).
+- **Apache:** `Permissions-Policy` erlaubt die Kamera nur für `/alter18.php` (vorhandene Einrichtungen werden beim Update umgestellt,
+  `apachectl configtest` + Rückbau).
+- **Daten:** Bilder liegen nur verschlüsselt in `data/idcheck` (nicht im Backup) und werden mit der Ausweis-Kopie gelöscht.
+  Datenschutz: `datenschutz.php#ausweis-video`, Folgenabschätzung: `docs/dsfa-videocheck.md`.
+- Tests: `tools/tests/videocheck_root_test.sh` (mit `server_root_test.sh`), `tools/tests/videocheck_py_test.py`, `tools/tests/videocheck_test.php`.
+
 ## Alte MySQL einmalig übernehmen
 
 Beim `install` fragt das Script nach einer alten MySQL (z. B. Plesk), also nach Adresse, Port, Datenbank, Benutzer und Passwort. Dann:

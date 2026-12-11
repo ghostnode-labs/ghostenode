@@ -1909,6 +1909,14 @@ Anfrage zurückziehen & Kopie löschen	Withdraw request & delete copy	Retirer la
 Noch nicht bestätigt.	Not confirmed yet.	Pas encore confirmé.	まだ確認されていません。
 Offene Anfragen	Open requests	Demandes en attente	未処理の申請
 Zuletzt entschieden	Recently decided	Décidé récemment	最近の判断
+// 🎥 Video-Hilfe der Ausweis-Prüfung (alter18.php, Zentrale)
+Video-Hilfe	Video help	Aide vidéo	動画サポート
+Video	Video	Vidéo	動画
+4. Optional: Video-Hilfe (5 Sekunden)	4. Optional: video help (5 seconds)	4. Facultatif : aide vidéo (5 secondes)	4. 任意：動画サポート（5秒）
+📷 Kamera starten	📷 Start camera	📷 Démarrer la caméra	📷 カメラを起動
+⏺ Aufnahme starten	⏺ Start recording	⏺ Démarrer l'enregistrement	⏺ 録画を開始
+Video verwerfen	Discard video	Supprimer la vidéo	動画を破棄
+🎥 Jetzt auswerten	🎥 Evaluate now	🎥 Analyser maintenant	🎥 今すぐ解析
 💖 Ko-fi-Supporter	💖 Ko-fi supporter	💖 Supporter Ko-fi	💖 Ko-fi サポーター
 🔗 Ko-fi verknüpfen	🔗 Link Ko-fi	🔗 Lier Ko-fi	🔗 Ko-fi を連携
 💖 Ko-fi verknüpfen	💖 Link Ko-fi	💖 Lier Ko-fi	💖 Ko-fi を連携

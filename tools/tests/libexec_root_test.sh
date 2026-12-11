@@ -21,7 +21,7 @@ PASS=0; FAILN=0
 t() { if [ "$1" = 1 ]; then PASS=$((PASS + 1)); else FAILN=$((FAILN + 1)); echo "✖ $2"; fi; }
 
 # ---- 1. Syntax
-PROGS=(ghostnode-cron.sh ghostnode-backup.sh ghostnode-run.sh ghostnode-watchdog.sh ghostnode-agent.py ghostnode-motd.py)
+PROGS=(ghostnode-cron.sh ghostnode-backup.sh ghostnode-run.sh ghostnode-watchdog.sh ghostnode-agent.py ghostnode-motd.py ghostnode-videocheck.py)
 for f in "${PROGS[@]}"; do [ -f "$LX/$f" ]; t $(( $? == 0 )) "libexec/$f vorhanden"; done
 [ "$(find "$LX" -type f | wc -l)" = "${#PROGS[@]}" ]; t $(( $? == 0 )) "libexec enthält genau die erwarteten Programme"
 for f in "${PROGS[@]}"; do case "$f" in *.sh) bash -n "$LX/$f" 2> "$T/syn.err"; t $(( $? == 0 )) "bash -n $f $(head -c 200 "$T/syn.err")";; esac; done
@@ -42,7 +42,7 @@ bash -n "$(root_src_file)"; t $(( $? == 0 )) "bash -n über root_src (mit libexe
 declare -A ALLOW=(
     [ghostnode-cron.sh]="CONF_DIR WEB_DIR"
     [ghostnode-backup.sh]="APP_USER BACKUP_CONF BACKUP_RECIPIENTS CLOUD_BACKUP_HOOK CONF_DIR DB_ENGINE DB_NAME WANT_WEB WEB_DIR"
-    [ghostnode-run.sh]="" [ghostnode-watchdog.sh]="" [ghostnode-agent.py]="APP_USER ROOT_SCRIPT" [ghostnode-motd.py]="")
+    [ghostnode-run.sh]="" [ghostnode-watchdog.sh]="" [ghostnode-agent.py]="APP_USER ROOT_SCRIPT" [ghostnode-motd.py]="" [ghostnode-videocheck.py]="")
 for f in "${PROGS[@]}"; do
     got=$(grep -oE '@[A-Z][A-Z_]*@' "$LX/$f" | tr -d '@' | LC_ALL=C sort -u | tr '\n' ' '); got=${got% }
     [ "$got" = "${ALLOW[$f]}" ]; t $(( $? == 0 )) "Platzhalter in $f: „$got“ (erwartet „${ALLOW[$f]}“)"

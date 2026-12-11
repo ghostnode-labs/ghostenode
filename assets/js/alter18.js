@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // 🪪 alter18.php – Ausweis-Vorderseite im Browser schwärzen und als Kopie kennzeichnen; hochgeladen wird NUR das fertige Canvas-Bild.
 // Das Original verlässt den Browser nie (das Dateifeld hat keinen Namen, wird also nicht mitgeschickt). Eigene Umsetzung (Canvas-API).
+// 🎥 Optional: Video-Hilfe (nur wenn #a18-vc da ist = Dienst eingerichtet): zufällige Aufgabe vom Server, 5 s Kamera (getUserMedia, ohne Ton),
+// 15 JPEG-Einzelbilder (≤ 640 px, Zeit in ms) nur im Arbeitsspeicher; die Kamera geht nach der Aufnahme sofort aus. Nichts wird im Browser
+// gespeichert (kein Browser-Speicher); die Bilder gehen nur zusammen mit der Kopie und nur mit Einwilligung an den Server.
 (function () {
   'use strict';
   var form = document.getElementById('a18-form');
@@ -38,10 +41,10 @@
     var diag = Math.sqrt(W * W + H * H);
     for (var y = -diag / 2; y < diag / 2; y += fs * 4) ctx.fillText(txt, 0, y);
     ctx.restore();
-    var band = Math.round(fs * 1.6);
-    ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(0, H - band, W, band);
+    var band = Math.round(fs * 1.6);   // Band OBEN: die maschinenlesbare Zone unten (Pass) bleibt lesbar
+    ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(0, 0, W, band);
     ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(fs * 0.8) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(txt, W / 2, H - band / 2, W - 20);
+    ctx.fillText(txt, W / 2, band / 2, W - 20);
     if (preview) {
       var lw = Math.max(2, Math.round(W / 400));
       if (drag && drag.w && drag.h) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(drag.x, drag.y, drag.w, drag.h); }
@@ -115,6 +118,89 @@
   }
   fileIn.addEventListener('change', function () { load(fileIn.files && fileIn.files[0]); });
 
+  // ---------------------------------------------------------------- 🎥 Video-Hilfe (optional)
+  var vc = { frames: null, task: null, stream: null, busy: false, consent: null };
+  var vcBox = document.getElementById('a18-vc');
+  function csrfHeaders() { var m = document.querySelector('meta[name="csrf-token"]'); return Object.assign({ Accept: 'application/json' }, m ? { 'X-CSRF-Token': m.content } : {}); }
+  if (vcBox) (function () {
+    var STEPS = 15, STEP_MS = 350, FIRST_MS = 100, SIDE = 640;
+    var consent = vc.consent = document.getElementById('a18-vc-consent'), st = document.getElementById('a18-vc-status');
+    var bStart = vcBox.querySelector('[data-vc="start"]'), bRec = vcBox.querySelector('[data-vc="rec"]'), bDrop = vcBox.querySelector('[data-vc="drop"]');
+    var cam = document.getElementById('a18-cam'), video = document.getElementById('a18-video'), cue = document.getElementById('a18-cue'), prog = document.getElementById('a18-prog');
+    var canUse = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext !== false);
+    if (!canUse) st.textContent = 'Dieser Browser erlaubt hier keine Kamera – lade die Kopie einfach ohne Video hoch.';
+    function buttons() {
+      var on = consent.checked && !vc.busy && canUse;
+      bStart.disabled = !on || !!vc.stream;
+      bRec.disabled = !on || !vc.stream || !vc.task;
+      bDrop.disabled = vc.busy || (!vc.stream && !vc.frames);
+    }
+    function stopCam() {
+      if (vc.stream) vc.stream.getTracks().forEach(function (t) { t.stop(); });
+      vc.stream = null; video.srcObject = null; cam.hidden = true;
+    }
+    function drop(msg) { stopCam(); vc.frames = null; vc.task = null; cue.textContent = ''; prog.style.width = '0'; st.textContent = msg; buttons(); }
+    function label(i) { var s = vc.task.steps[i]; return s[0] + ' ' + s[1]; }
+    consent.addEventListener('change', function () {
+      if (!consent.checked && (vc.stream || vc.frames)) drop('Ohne Einwilligung kein Video – die Kopie wird ohne Video hochgeladen.');
+      buttons();
+    });
+    bDrop.addEventListener('click', function () { drop('Video verworfen – die Kopie wird ohne Video hochgeladen.'); });
+    window.addEventListener('pagehide', stopCam);
+    bStart.addEventListener('click', function () {
+      vc.busy = true; buttons(); st.textContent = 'Aufgabe wird geholt …';
+      (async function () {
+        var fd = new FormData(); fd.append('action', 'vc_task');
+        var r = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: csrfHeaders() });
+        var j = await r.json().catch(function () { return { ok: false, msg: 'Unerwartete Antwort (' + r.status + ').' }; });
+        if (!j.ok || !j.task) throw new Error(j.msg || 'Keine Aufgabe erhalten.');
+        vc.task = j.task; vc.frames = null;
+        try { vc.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
+        catch (e) { throw new Error(e && e.name === 'NotAllowedError' ? 'Kamera nicht erlaubt – du kannst die Kopie auch ohne Video hochladen.' : 'Keine Kamera gefunden – du kannst die Kopie auch ohne Video hochladen.'); }
+        video.srcObject = vc.stream; cam.hidden = false; await video.play();
+        cue.textContent = 'Deine Aufgabe: ' + label(0) + ', dann ' + label(1);
+        st.textContent = 'Kamera an. Gesicht mittig, gutes Licht, allein im Bild. Dann „Aufnahme starten“: erst geradeaus, dann ' + label(0) + ', zurück, dann ' + label(1) + '.';
+      })().catch(function (e) { stopCam(); vc.task = null; st.textContent = '⚠ ' + e.message; }).then(function () { vc.busy = false; buttons(); });
+    });
+    var plan = function () { return [[0, '◎ Geradeaus in die Kamera schauen'], [1000, label(0)], [2300, '◎ Wieder geradeaus'], [2800, label(1)], [4100, '◎ Wieder geradeaus']]; };
+    function wait(ms) { return new Promise(function (res) { window.setTimeout(res, ms); }); }
+    function grab(c, x) {
+      var w = video.videoWidth, h = video.videoHeight;
+      if (!w || !h) return Promise.resolve(null);
+      var s = Math.min(1, SIDE / Math.max(w, h)); c.width = Math.round(w * s); c.height = Math.round(h * s);
+      x.drawImage(video, 0, 0, c.width, c.height);   // ungespiegelt (die Vorschau spiegelt nur per CSS)
+      return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.85); }).then(function (b) {
+        return b ? new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result).split(',')[1] || null); }; fr.onerror = function () { res(null); }; fr.readAsDataURL(b); }) : null;
+      });
+    }
+    bRec.addEventListener('click', function () {
+      vc.busy = true; buttons(); vc.frames = null;
+      (async function () {
+        for (var n = 3; n > 0; n--) { cue.textContent = 'Gleich geht’s los … ' + n; await wait(1000); }
+        var c = document.createElement('canvas'), x = c.getContext('2d'), p = plan(), out = [], t0 = performance.now(), last = -1;
+        var tick = window.setInterval(function () {
+          var t = performance.now() - t0, cur = p[0][1];
+          p.forEach(function (q) { if (t >= q[0]) cur = q[1]; });
+          cue.textContent = cur; prog.style.width = Math.min(100, t / 50) + '%';
+        }, 100);
+        try {
+          for (var i = 0; i < STEPS; i++) {
+            var due = FIRST_MS + i * STEP_MS, now = performance.now() - t0;
+            if (due > now) await wait(due - now);
+            var t = Math.round(performance.now() - t0); if (t <= last) t = last + 1;
+            var d = await grab(c, x);
+            if (!d) throw new Error('Kein Kamerabild – bitte noch einmal.');
+            out.push({ t: t, d: d }); last = t;
+          }
+        } finally { window.clearInterval(tick); c.width = c.height = 1; }
+        stopCam();
+        vc.frames = out; cue.textContent = ''; prog.style.width = '100%';
+        st.textContent = '✓ ' + out.length + ' Einzelbilder aufgenommen (nur im Arbeitsspeicher). Die Kamera ist aus. Sie werden mit der Kopie hochgeladen – oder „Video verwerfen“.';
+      })().catch(function (e) { drop('⚠ ' + e.message); }).then(function () { vc.busy = false; buttons(); });
+    });
+    buttons();
+  })();
+
   function blobOf(q) { return new Promise(function (res) { cv.toBlob(res, 'image/jpeg', q); }); }
   form.addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -129,12 +215,16 @@
       if (!b || b.size > maxBytes) throw new Error('Das Bild ist zu groß.');
       var fd = new FormData(form);   // ohne das Dateifeld (kein name) – nur Einwilligung, Aktion, CSRF-Token
       fd.append('bild', b, 'ausweis-kopie.jpg');
+      if (vc.frames) {   // 🎥 nur mit Einwilligung (sonst wurde gar nicht aufgenommen)
+        if (!vc.consent || !vc.consent.checked) throw new Error('Für das Video bitte einwilligen – oder „Video verwerfen“.');
+        fd.append('vc', '1'); fd.append('vc_task', vc.task.id); fd.append('vc_frames', JSON.stringify(vc.frames));
+      }
       var meta = document.querySelector('meta[name="csrf-token"]');
       stat.textContent = 'Wird hochgeladen …';
       var r = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: Object.assign({ Accept: 'application/json' }, meta ? { 'X-CSRF-Token': meta.content } : {}) });
       var j = await r.json().catch(function () { return { ok: false, msg: 'Unerwartete Antwort (' + r.status + ').' }; });
       if (!j.ok) throw new Error(j.msg || 'Fehler');
-      base = null; rects = []; ctx.clearRect(0, 0, cv.width, cv.height); cv.width = cv.height = 1; fileIn.value = '';
+      base = null; rects = []; ctx.clearRect(0, 0, cv.width, cv.height); cv.width = cv.height = 1; fileIn.value = ''; vc.frames = null; vc.task = null;
       stat.textContent = '✓ ' + j.msg;
       window.setTimeout(function () { window.location.reload(); }, 1200);
     })().catch(function (e) { busy = false; tools(!!base); stat.textContent = '⚠ ' + e.message; });

@@ -1050,6 +1050,10 @@ if ($mode === 'panel') {
         [$ic, $ih, $ib] = idc_image_response($me, (string)$_GET['idc_img'], (string)($_GET['n'] ?? ''));
         http_response_code($ic); foreach ($ih as $hl) header($hl); echo $ib; exit;
     }
+    if (isset($_GET['vc_img'])) {   // 🎥 Einzelbilder der Video-Hilfe: gleiche Regeln (Besitzerin + Step-up + Einmal-Link, nur im Speicher), inc/modules/videocheck.php
+        [$ic, $ih, $ib] = vc_image_response($me, (string)$_GET['vc_img'], (string)($_GET['n'] ?? ''));
+        http_response_code($ic); foreach ($ih as $hl) header($hl); echo $ib; exit;
+    }
     if ($tab === 'nx_comm' && isset($_GET['nx_img'])) {   // Vorschau für die Bild-Freigabe (nur Admins)
         try { [$mime, $bin] = nc_media_get(['vrc_id' => 'web', '_mod' => true, '_nsfw' => true], (string)$_GET['nx_img']); }
         catch (Throwable $e) { http_response_code(404); exit; }

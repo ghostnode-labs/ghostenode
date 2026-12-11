@@ -5,13 +5,16 @@
  * als Rolle“, Admin-App, Bot oder API; der Bereich ist für alle anderen unsichtbar, die Aktionen lehnen zusätzlich ab und protokollieren).
  * Liste offener Anfragen (Konto, Datum, Restzeit) · Ansehen erst nach frischem Step-up (Passwort + 2FA, 5 Minuten) über einen
  * Einmal-Link · ✅ bestätigen (bestehender manueller Weg, höchstens 90 Tage) / ❌ ablehnen mit Grund → Bild sofort gelöscht.
+ * 🎥 Video-Hilfe (inc/modules/videocheck.php): Ergebnis-Karte mit Ampel und Klartext neben der Kopie, Einzelbilder als Übersichtsbild über
+ * einen eigenen Einmal-Link (gleiche Regeln), „Jetzt auswerten“ – nur eine Hilfe, bestätigt wird weiter über den bestehenden Weg.
  * Logik: inc/modules/idcheck.php. Kein Inline-Skript: Rückfragen über form[data-confirm] (assets/js/roles.js), Passkey über webauthn.js.
  */
 require_once __DIR__ . '/../modules/idcheck.php';
+require_once __DIR__ . '/../modules/videocheck.php';
 
 const IDC_ADMIN_TABS = ['idcheck' => ['🪪', 'Ausweis-Prüfung', 'admin.access']];
 /** Aktionen → Recht für admin.php ($perm_for); dass es die Besitzerin ist, prüft admin_idc_post / das Modul selbst */
-const IDC_ADMIN_ACTIONS = ['idc_stepup' => 'admin.access', 'idc_approve' => 'admin.access', 'idc_reject' => 'admin.access'];
+const IDC_ADMIN_ACTIONS = ['idc_stepup' => 'admin.access', 'idc_approve' => 'admin.access', 'idc_reject' => 'admin.access', 'idc_vc_analyse' => 'admin.access'];
 
 /** Bereich nur für die Besitzerin sichtbar */
 function idc_tab_visible(?array $me = null): bool { return idc_is_owner($me ?? current_user()); }
@@ -26,6 +29,7 @@ function admin_idc_post(string $act, #[\SensitiveParameter] array $in): string {
                 return 'Bestätigt – Ausweis-Kopien kannst du jetzt 5 Minuten lang ansehen und entscheiden.';
             case 'idc_approve': return idc_approve($me, (string)($in['rid'] ?? ''), $in);
             case 'idc_reject':  return idc_reject($me, (string)($in['rid'] ?? ''), $in);
+            case 'idc_vc_analyse': return vc_analyse_now($me, (string)($in['rid'] ?? ''));
         }
     } catch (IdcError $e) { throw new InvalidArgumentException($e->getMessage()); }
     throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -42,7 +46,10 @@ const IDC_STATUS = ['approved' => ['✅', 'bestätigt'], 'rejected' => ['❌', '
 
 const IDC_CSS = '<style>.idc-grid .idc-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.idc-grid .idc-img{display:block;max-width:100%;height:auto;border:1px solid var(--border-color);background:#000}'
     . '.idc-grid textarea{width:100%;box-sizing:border-box;min-height:64px}.idc-grid .idc-list a{display:inline-flex;min-height:28px;align-items:center}.idc-grid .tbl th,.idc-grid .tbl td{white-space:nowrap}.idc-grid .tbl-wrap{overflow-x:auto}'
-    . '.idc-grid label.idc-chk{display:flex;gap:8px;align-items:flex-start;margin:8px 0;min-height:28px}.idc-grid label.idc-chk input{width:auto;min-height:0;margin-top:3px}</style>';
+    . '.idc-grid label.idc-chk{display:flex;gap:8px;align-items:flex-start;margin:8px 0;min-height:28px}.idc-grid label.idc-chk input{width:auto;min-height:0;margin-top:3px}'
+    . '.idc-grid .vc-rows{list-style:none;margin:6px 0 10px;padding:0}.idc-grid .vc-rows li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--border-color)}'
+    . '.idc-grid .vc-rows li:last-child{border-bottom:0}.idc-grid .vc-ic{flex:none;min-width:1.6em;text-align:center}.idc-grid .vc-gruen{color:var(--accent-green)}.idc-grid .vc-gelb{color:var(--accent-gold)}.idc-grid .vc-rot{color:var(--accent-red)}'
+    . '.idc-grid .vc-head{font-size:1.05rem;font-weight:600;margin:4px 0 2px}.idc-grid .vc-note{border-left:3px solid var(--accent-gold);padding:4px 10px;margin:8px 0}</style>';
 
 /** Ansicht des Bereichs */
 function admin_idc_view(?array $me = null): void {
@@ -57,6 +64,7 @@ function admin_idc_view(?array $me = null): void {
     $open = idc_open_list();
     $sel = (string)($_GET['idc'] ?? '');
     $panic = nx_panic_on();
+    $vcOn = vc_available();
 
     if ($panic) echo '<div class="panel sz-xl" role="alert"><div class="panel-title"><span>// ⛔ Not-Aus (Panik) ist an</span></div><p>Neue Anfragen sind gesperrt und es werden keine 18+-Freigaben vergeben. Ansehen und Ablehnen (= Löschen) geht weiter; offene Kopien werden trotzdem nach ' . IDC_KEEP_DAYS . ' Tagen gelöscht.</p></div>';
 
@@ -64,10 +72,11 @@ function admin_idc_view(?array $me = null): void {
     echo '<div class="panel sz-m"><div class="panel-title"><span>// ⏳ Offene Anfragen</span><span class="muted small">' . count($open) . '</span></div>';
     if (!$open) echo '<p class="muted">✓ Nichts offen.</p>';
     else {
-        echo '<div class="tbl-wrap"><table class="tbl idc-list"><thead><tr><th>Konto</th><th>Eingang</th><th>Löschung in</th><th>Abrufe</th><th></th></tr></thead><tbody>';
+        echo '<div class="tbl-wrap"><table class="tbl idc-list"><thead><tr><th>Konto</th><th>Eingang</th><th>Löschung in</th><th>Abrufe</th><th>Video</th><th></th></tr></thead><tbody>';
         foreach ($open as $r) {
             $u = user_load((int)$r['user_id']);
             echo '<tr><td>' . e($u ? '@' . $u['username'] : 'Konto #' . (int)$r['user_id']) . '</td><td>' . e(date('d.m.Y H:i', (int)$r['created'])) . '</td><td>' . e(idc_h_left((int)$r['created'])) . '</td><td>' . (int)$r['views'] . '</td>'
+                . '<td>' . idc_h_vc_badge(vc_for_request((int)$r['id'])) . '</td>'
                 . '<td>' . ($ok ? '<a class="btn btn-sm" href="admin.php?tab=idcheck&amp;idc=' . e($r['rid']) . '#idc-view">Ansehen</a>' : '<span class="muted small">erst bestätigen</span>') . '</td></tr>';
         }
         echo '</tbody></table></div>';
@@ -80,7 +89,14 @@ function admin_idc_view(?array $me = null): void {
     else echo '<p class="small">Ausweis-Kopien siehst du erst nach einer frischen Bestätigung mit Passwort + 2FA (gilt 5 Minuten). Jeder Abruf steht im Protokoll.</p>'
         . idc_h_form('idc_stepup', '<div class="idc-row">' . sv_stepup_fields($me) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></div>');
     echo '<p class="muted small">Sichtprüfung einer Ausweis-Kopie ist <b>kein</b> von der KJM bewertetes Altersverifikationssystem – sie ist deine persönliche Prüfung (Rückfall-Weg). '
-        . 'Keine KI, keine automatische Freigabe, keine Weitergabe. Freigabe höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage.</p></div>';
+        . 'Keine automatische Freigabe, keine Weitergabe. Freigabe höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage.</p>';
+    if ($vcOn) {
+        $pg = vc_ping();
+        echo $pg['ok'] ? '<p class="small">🎥 Video-Hilfe: bereit – wertet lokal auf diesem Server aus (ohne Netz)' . ($pg['ocr'] ? '' : ', <span class="red">Texterkennung fehlt (Geburtsdatum bleibt „unsicher“)</span>') . '. Nur eine Hilfe, kein Beweis.</p>'
+            : '<p class="small red" role="alert">🎥 Video-Hilfe: Dienst antwortet nicht (' . e(VC_ERR[$pg['err']] ?? $pg['err']) . ') – auf dem Server: <code data-no-i18n>ghostnode videocheck test</code>.</p>';
+    } else echo '<p class="small vc-note">🎥 Video-Hilfe: <b>nicht verfügbar</b> – der lokale Auswerte-Dienst ist auf diesem Server nicht eingerichtet (unter Plesk nicht möglich; auf dem Root-Server richtet <code data-no-i18n>ghostnode update</code> ihn ein'
+        . (setting('vc_off', '0') === '1' ? '; abgeschaltet mit <code data-no-i18n>ghostnode videocheck aus</code>' : '') . '). Personen sehen dann kein Video-Angebot, die Prüfung läuft wie bisher.</p>';
+    echo '</div>';
 
     // ---- Ansicht einer Anfrage
     if ($ok && $sel !== '' && ($r = idc_row($sel)) && $r['status'] === 'open' && !idc_expired($r)) {
@@ -90,13 +106,16 @@ function admin_idc_view(?array $me = null): void {
         $n = '';
         $fileOk = idc_file_ok($r);
         if ($fileOk) { try { $n = idc_view_token($me, $sel); } catch (IdcError $e) { /* nicht offen */ } }
-        echo '<div class="panel sz-xl" id="idc-view"><div class="panel-title"><span>// 🪪 Anfrage #' . e(substr($sel, 0, 8)) . '</span><span class="muted small">' . e($u ? '@' . $u['username'] : 'Konto #' . (int)$r['user_id']) . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
+        $vrow = vc_for_request((int)$r['id']);
+        $hasVc = $vrow && (string)$vrow['file'] !== '';
+        echo '<div class="panel ' . ($hasVc ? 'sz-m' : 'sz-xl') . '" id="idc-view"><div class="panel-title"><span>// 🪪 Anfrage #' . e(substr($sel, 0, 8)) . '</span><span class="muted small">' . e($u ? '@' . $u['username'] : 'Konto #' . (int)$r['user_id']) . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
             . '<p class="small">VRChat: <code data-no-i18n>' . e((string)$r['vrc_id']) . '</code>' . ($vidNow !== (string)$r['vrc_id'] ? ' <span class="red">⚠ Verbindung hat sich geändert – bitte ablehnen</span>' : '') . ' · Abrufe bisher: ' . (int)$r['views'] . '</p>'
             . ($n !== '' ? '<img class="idc-img" src="admin.php?idc_img=' . e($sel) . '&amp;n=' . e($n) . '" alt="Ausweis-Kopie der Anfrage ' . e(substr($sel, 0, 8)) . ' (nur für die Prüfung)" referrerpolicy="no-referrer" decoding="async">'
                 . '<p class="muted small">Der Bild-Link gilt einmal und ' . (IDC_VIEW_TTL / 60) . ' Minuten. Zum erneuten Ansehen die Seite neu laden. Nichts speichern, nichts weitergeben.</p>' : '')
             . (!$fileOk ? '<p class="red" role="alert">⚠ ' . e(IDC_FILE_GONE) . '</p>' . idc_h_form('idc_reject', '<input type="hidden" name="rid" value="' . e($sel) . '"><input type="hidden" name="reason" value="Datei fehlt oder ist nicht lesbar – bitte neu hochladen">'
                 . '<button class="btn btn-danger">❌ Ablehnen (Datei fehlt)</button>', 'Anfrage ablehnen (Datei fehlt)?') : '')
             . '</div>';
+        if ($hasVc) admin_idc_vc_card($me, $sel, $vrow);
         if (!$fileOk) { echo '</div>'; return; }
         $days = ''; foreach ([90, 60, 30, 14, 7] as $d) $days .= '<option value="' . $d . '"' . ($d === NX_MANUAL_MAX_DAYS ? ' selected' : '') . '>' . $d . ' Tage</option>';
         echo '<div class="panel sz-m"><div class="panel-title"><span>// ✅ 18+ bestätigen</span></div>'
@@ -127,4 +146,39 @@ function admin_idc_view(?array $me = null): void {
         echo '</tbody></table></div>';
     }
     echo '</div></div>';
+}
+
+/** kleines Kennzeichen in der Liste: Ampel oder Stand der Video-Hilfe */
+function idc_h_vc_badge(?array $v): string {
+    if (!$v || (string)$v['file'] === '') return '<span class="muted small">–</span>';
+    if ($v['status'] === 'done' && ($res = vc_result($v))) {
+        $m = $res['match'] ?? null;
+        return $m ? '<span title="Video-Hilfe: Gesicht ' . e(VC_AMPEL[$m['ampel']][1]) . '">' . VC_AMPEL[$m['ampel']][0] . ' ' . (int)$m['pct'] . ' %</span>' : '<span class="small">⚪ ohne Abgleich</span>';
+    }
+    return $v['status'] === 'error' ? '<span class="small red">Fehler</span>' : '<span class="small">⏳ wartet</span>';
+}
+/** Karte „🎥 Video-Hilfe“ neben der Kopie (nur mit Step-up, also nur aus admin_idc_view) */
+function admin_idc_vc_card(array $me, string $rid, array $v): void {
+    echo '<div class="panel sz-m" id="idc-video"><div class="panel-title"><span>// 🎥 Video-Hilfe</span><span class="muted small">Aufgabe: ' . e(implode(' → ', array_map(fn($m) => VC_MOVES[$m][0], array_filter(explode(',', (string)$v['task']), fn($m) => isset(VC_MOVES[$m]))))) . '</span></div>';
+    $res = $v['status'] === 'done' ? vc_result($v) : null;
+    if ($res) {
+        $sum = vc_summary($res);
+        echo '<p class="vc-head">' . e($sum['short']) . '</p><ul class="vc-rows">';
+        foreach ($sum['rows'] as [$ic, $txt, $cls]) echo '<li><span class="vc-ic vc-' . e($cls) . '" aria-hidden="true">' . e($ic) . '</span><span>' . e($txt) . '</span></li>';
+        echo '</ul><p class="muted small">Details: ' . (int)($res['one_face'] ?? 0) . ' von ' . (int)($res['frames'] ?? 0) . ' Bildern mit genau einem Gesicht · erkannte Bewegungen: '
+            . e($res['seen'] ? implode(' → ', array_map(fn($m) => VC_MOVES[$m][1], $res['seen'])) : 'keine') . ($res['match'] ? ' · Ähnlichkeit (Kosinus) ' . e(number_format((float)$res['match']['cos'], 2, ',', '')) : '')
+            . ($res['same_min'] !== null ? ' · gleiche Person über die Bilder ab ' . e(number_format((float)$res['same_min'], 2, ',', '')) : '') . '.</p>';
+    } elseif ($v['status'] === 'error' && (int)$v['tries'] >= VC_TRIES) {
+        echo '<p class="red" role="alert">⚠ Auswertung fehlgeschlagen: ' . e(VC_ERR[(string)$v['err']] ?? 'unbekannt') . '. Bitte selbst prüfen – oder erneut versuchen.</p>';
+    } else {
+        echo '<p>⏳ Noch nicht ausgewertet' . ((string)$v['err'] !== '' ? ' (letzter Versuch: ' . e(VC_ERR[(string)$v['err']] ?? $v['err']) . ')' : '') . '.</p>';
+    }
+    if ($v['status'] !== 'done' && vc_available())
+        echo idc_h_form('idc_vc_analyse', '<input type="hidden" name="rid" value="' . e($rid) . '"><button class="btn btn-sm">🎥 Jetzt auswerten</button>');
+    $n = '';
+    try { $n = vc_view_token($me, $rid); } catch (IdcError $e) { /* keine Bilder */ }
+    if ($n !== '') echo '<img class="idc-img" src="admin.php?vc_img=' . e($rid) . '&amp;n=' . e($n) . '" alt="Einzelbilder des Videos der Anfrage ' . e(substr($rid, 0, 8)) . ' (nur für die Prüfung)" referrerpolicy="no-referrer" decoding="async">'
+        . '<p class="muted small">' . (int)$v['nframes'] . ' Einzelbilder · Link gilt einmal und ' . (IDC_VIEW_TTL / 60) . ' Minuten.</p>';
+    echo '<p class="small vc-note"><b>Nur eine Hilfe, kein Beweis.</b> Lebendigkeit ist ein Hinweis, der Gesichtsabgleich kann irren (altes Passbild, Licht, Brille). '
+        . 'Prüfe Geburtsdatum, Gültigkeit und Foto selbst – bestätigt wird wie bisher nur von dir. Video, Gesichtsdaten und Ergebnis werden mit deiner Entscheidung gelöscht.</p></div>';
 }

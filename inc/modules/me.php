@@ -500,6 +500,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/avatar.php'; $out['profile_picture'] = av_export_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild */ }
     try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload (Liste mit Links, ohne IP-Prüfsummen) */ }
     try { require_once __DIR__ . '/idcheck.php'; $out['age_id_check'] = idc_export_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: nur Ergebnis-Daten, nie das Bild */ }
+    try { require_once __DIR__ . '/videocheck.php'; if ($v = vc_export_user($uid)) $out['age_id_check_video'] = $v; } catch (Throwable $e) { /* 🎥 Video-Hilfe: nur ob genutzt/gespeichert, nie Bilder oder Werte */ }
     return $out;
 }
 /** Konto löschen – nur mit Bestätigung; Besitzer-/Systemkonten nicht */

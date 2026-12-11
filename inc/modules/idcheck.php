@@ -25,7 +25,10 @@ declare(strict_types=1);
  *     Danach wird das Bild SOFORT gelöscht (überschreiben + unlink, Schlüssel aus der Datenbank entfernt). Ohne Entscheidung:
  *     automatisch nach IDC_KEEP_DAYS Tagen (Aufgabe „idcheck“) + Hinweis an das Konto (internes Postfach).
  *  5. Gespeichert bleibt nur: Ergebnis, Methode „ausweis_upload“, Datum, Prüferin, Ablauf (bei Ablehnung der Grund).
- *  6. Nie automatisch freigeben, keine KI-Prüfung, keine Weitergabe.
+ *  6. Nie automatisch freigeben, keine Weitergabe. Optional (Besitzerin 2026-12-11, eigene Einwilligung nach Art. 9 DSGVO): Video-Hilfe
+ *     (inc/modules/videocheck.php) – 10–15 Einzelbilder mit zufälliger Kopf-Aufgabe, lokal auf dem eigenen Server ausgewertet
+ *     (Lebendigkeit als Hinweis, Gesichtsabgleich mit dem Passbild, Alter aus dem Geburtsdatum). Das Ergebnis ist NUR eine Hilfe für
+ *     die Besitzerin; gespeichert und gelöscht wie die Kopie selbst.
  *
  * Hinweis (ehrlich, auch im Seitentext): Eine Sichtprüfung einer Ausweiskopie ist KEIN von der KJM positiv bewertetes
  * Altersverifikationssystem (AVS) – sie ist die persönliche Prüfung der Besitzerin als Rückfall-Weg.
@@ -151,7 +154,8 @@ function idc_row_key(array $r): ?string {
 }
 
 // ---------------------------------------------------------------- Bild prüfen + neu erzeugen
-/** Text-Wasserzeichen mit der eingebauten GD-Schrift (nur ASCII), hochskaliert auf ~70 % der Bildbreite, unten auf dunklem Band */
+/** Text-Wasserzeichen mit der eingebauten GD-Schrift (nur ASCII), hochskaliert auf ~70 % der Bildbreite, OBEN auf dunklem Band
+ *  (oben, damit die maschinenlesbare Zone unten auf Pässen lesbar bleibt – für die Besitzerin und die Video-Hilfe) */
 function idc_stamp(GdImage $im, string $text): void {
     $w = imagesx($im); $h = imagesy($im);
     $font = 5; $fw = imagefontwidth($font) * strlen($text); $fh = imagefontheight($font);
@@ -164,8 +168,8 @@ function idc_stamp(GdImage $im, string $text): void {
     if ($th > $h / 6) { $th = max(8, (int)($h / 6)); $tw = (int)round(($fw + 4) * $th / ($fh + 4)); }
     $band = $th + (int)round($th * 0.5);
     imagealphablending($im, true);
-    imagefilledrectangle($im, 0, $h - $band, $w - 1, $h - 1, imagecolorallocatealpha($im, 0, 0, 0, 45));
-    imagecopyresampled($im, $t, (int)(($w - $tw) / 2), $h - $band + (int)(($band - $th) / 2), 0, 0, $tw, $th, $fw + 4, $fh + 4);
+    imagefilledrectangle($im, 0, 0, $w - 1, $band - 1, imagecolorallocatealpha($im, 0, 0, 0, 45));
+    imagecopyresampled($im, $t, (int)(($w - $tw) / 2), (int)(($band - $th) / 2), 0, 0, $tw, $th, $fw + 4, $fh + 4);
     imagedestroy($t);
 }
 /** Hochgeladenes Bild prüfen und mit GD neu als JPEG erzeugen (ohne Metadaten) → JPEG-Bytes */
@@ -299,8 +303,9 @@ function idc_submit_upload(array $u, array $in, array $file, string $ip): array 
     return idc_submit($u, $in, $bytes, $ip);
 }
 /**
- * Anfrage anlegen. $in: consent=1 (Einwilligung), own=1 (eigener Ausweis), canvas=1 (im Browser bearbeitet).
- * → ['rid' => …, 'msg' => Text]. Wirft IdcError.
+ * Anfrage anlegen. $in: consent=1 (Einwilligung), own=1 (eigener Ausweis), canvas=1 (im Browser bearbeitet); optional Video-Hilfe:
+ * vc=1, vc_consent=1 (Art. 9 DSGVO), vc_task (Aufgabe), vc_frames (Einzelbilder) – siehe inc/modules/videocheck.php.
+ * → ['rid' => …, 'msg' => Text, 'video' => bool]. Wirft IdcError.
  */
 function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array {
     if (empty($in['consent'])) throw new IdcError('Bitte willige ein, dass die Kopie zur Altersprüfung gespeichert und von der Besitzerin angesehen wird.');
@@ -312,6 +317,8 @@ function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array 
     if (nw_rate_over('idc|' . $uid, 4)) throw new IdcError('Zu viele Versuche – bitte kurz warten.', 429);
     $jpg = idc_process_image($bytes);
     $bytes = '';
+    $video = null;
+    if (($in['vc'] ?? '') === '1') { require_once __DIR__ . '/videocheck.php'; $video = vc_prepare($u, $in); }   // 🎥 optional, vor dem Speichern geprüft
     $st = idc_age_state($uid);
     $vid = strtolower((string)($st['vrc_id'] ?? ''));
     if (!nx_uid_ok($vid)) throw new IdcError('VRChat-Verbindung nicht gefunden.', 403);
@@ -332,17 +339,28 @@ function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array 
         @chmod($path, 0600);
         idc_db()->prepare("INSERT INTO idcheck_requests (rid, user_id, vrc_id, created, status, method, file, wkey, size) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?)")
             ->execute([$rid, $uid, $vid, idc_now(), IDC_METHOD, $file, crypto_encrypt('idcheck', base64_encode($key)), strlen($blob)]);
+        if ($video) {   // 🎥 Einzelbilder verschlüsselt an dieselbe Anfrage – scheitert das, wird die ganze Anfrage zurückgenommen
+            try { vc_store((int)idc_row($rid)['id'], $uid, $video); }
+            catch (Throwable $e) {
+                idc_wipe_file($path);
+                idc_db()->prepare('DELETE FROM idcheck_requests WHERE rid = ?')->execute([$rid]);
+                throw $e instanceof IdcError ? $e : new IdcError('Speichern fehlgeschlagen.', 500);
+            }
+            $video = true;
+        }
     } finally { if ($lock) { flock($lock, LOCK_UN); fclose($lock); } }
-    idc_log('Ausweis-Prüfung: Anfrage gestellt', ['actor_id' => $uid, 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $rid, 'detail' => 'wartet auf die Besitzerin'], false);
+    idc_log('Ausweis-Prüfung: Anfrage gestellt', ['actor_id' => $uid, 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $rid, 'detail' => 'wartet auf die Besitzerin' . ($video ? ' · mit Video-Hilfe' : '')], false);
     idc_notify(idc_owner_id(), 'Neue Ausweis-Prüfung wartet', "Konto @" . ($u['username'] ?? '?') . " hat eine Ausweis-Kopie zur 18+-Prüfung hochgeladen.\n\n"
         . "Ansehen und entscheiden: Zentrale → 🥽 Nexus & Apps → 🪪 Ausweis-Prüfung (nur du, mit Passwort + 2FA).\n"
         . "Ohne Entscheidung wird das Bild nach " . IDC_KEEP_DAYS . " Tagen automatisch gelöscht.");
-    return ['rid' => $rid, 'msg' => 'Hochgeladen und verschlüsselt. Die Besitzerin prüft deine Kopie persönlich – spätestens nach ' . IDC_KEEP_DAYS . ' Tagen wird sie gelöscht, mit oder ohne Entscheidung.'];
+    return ['rid' => $rid, 'video' => (bool)$video, 'msg' => 'Hochgeladen und verschlüsselt. Die Besitzerin prüft deine Kopie' . ($video ? ' (mit Video-Hilfe)' : '') . ' persönlich – spätestens nach ' . IDC_KEEP_DAYS . ' Tagen wird ' . ($video ? 'alles' : 'sie') . ' gelöscht, mit oder ohne Entscheidung.'];
 }
 
 // ---------------------------------------------------------------- Löschen
 /** Bild + Schlüssel einer Anfrage entfernen und neuen Stand setzen */
 function idc_purge_file(array $r, string $status, array $set = []): void {
+    require_once __DIR__ . '/videocheck.php';
+    vc_purge_request($r);   // 🎥 Einzelbilder, Schlüssel und Ergebnis der Video-Hilfe gleich mit
     if ((string)$r['file'] !== '') { try { idc_wipe_file(idc_path((string)$r['file'])); } catch (Throwable $e) { /* ungültiger Name: nichts auf der Platte */ } }
     $cols = ['status' => $status, 'file' => '', 'wkey' => '', 'size' => 0] + $set;
     $sql = 'UPDATE idcheck_requests SET ' . implode(', ', array_map(fn($k) => $k . ' = ?', array_keys($cols))) . ' WHERE id = ?';
@@ -373,6 +391,8 @@ function idc_delete_user(int $uid): void {
     $st = idc_db()->prepare('SELECT * FROM idcheck_requests WHERE user_id = ?');
     $st->execute([$uid]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) idc_purge_file($r, 'deleted');
+    require_once __DIR__ . '/videocheck.php';
+    vc_delete_user($uid);   // 🎥 auch Einträge der Video-Hilfe
     idc_db()->prepare('DELETE FROM idcheck_requests WHERE user_id = ?')->execute([$uid]);
 }
 /** Datenexport: nur Ergebnis-Daten, nie Bild, Dateiname oder Schlüssel */
@@ -426,8 +446,10 @@ function idc_task(): string {
         if (!preg_match('/^[0-9a-f]{40}\.bin(\.tmp)?$/', $b) || isset($known[$b])) continue;
         if ((int)@filemtime($f) < idc_now() - 3600) { idc_wipe_file($f); $orph++; }
     }
+    require_once __DIR__ . '/videocheck.php';
+    $vt = vc_task();   // 🎥 Video-Hilfe: offene Auswertungen, Reste ohne offene Anfrage
     set_setting('idc_task_last', (string)idc_now());
-    return $n . ' abgelaufen gelöscht' . ($orph ? ', ' . $orph . ' verwaiste Dateien' : '');
+    return $n . ' abgelaufen gelöscht' . ($orph ? ', ' . $orph . ' verwaiste Dateien' : '') . ($vt !== '' ? ', ' . $vt : '');
 }
 /** gedrosselt (höchstens alle 5 Minuten) – auch beim Öffnen der Zentrale und von alter18.php, falls der Aufgabenplaner ruht */
 function idc_task_maybe(): void {

@@ -1,0 +1,18 @@
+# GhostNode Video-Hilfe (server/libexec/ghostnode-videocheck.py) – feste Versionen mit SHA-256 je Datei (pip --require-hashes, nur Wheels,
+# keine weiteren Abhängigkeiten). Quelle der Hashes: PyPI (https://pypi.org/pypi/<paket>/<version>/json), Stand 2026-12-11; mit
+# „pip install --require-hashes --only-binary=:all: --no-deps“ nachgeprüft. Neue Version: Hashes aller Linux-Wheels (x86_64 + aarch64,
+# CPython 3.10–3.13) eintragen und VCHK_REQ_SHA256 in server/module/63-videocheck.sh anpassen. Lizenzen: docs/third-party.md.
+numpy==2.2.6 \
+    --hash=sha256:fc7b73d02efb0e18c000e9ad8b83480dfcd5dfd11065997ed4c6747470ae8915 \
+    --hash=sha256:efd28d4e9cd7d7a8d39074a4d44c63eda73401580c5c76acda2ce969e0a38e83 \
+    --hash=sha256:ba10f8411898fc418a521833e014a77d3ca01c15b0c6cdcce6a0d2897e6dbbdf \
+    --hash=sha256:b64d8d4d17135e00c8e346e0a738deb17e754230d7e0810ac5012750bbd85a5a \
+    --hash=sha256:fd83c01228a688733f1ded5201c678f0c53ecc1006ffbc404db9f7a899ac6249 \
+    --hash=sha256:f2618db89be1b4e05f7a1a847a9c1c0abd63e63a1607d892dd54668dd92faf87 \
+    --hash=sha256:1bc23a79bfabc5d056d106f9befb8d50c31ced2fbc70eedb8155aec74a45798f \
+    --hash=sha256:f92729c95468a2f4f15e9bb94c432a9229d0d50de67304399627a943201baa2f
+opencv-python-headless==4.14.0.94 \
+    --hash=sha256:5e02669eac0ba67b2a22d7245af1e8ee1a2ef1185ee526a063d8f0555224bd52 \
+    --hash=sha256:29714d7716dbfddf9fec20ffb878765e94ccaecd7d3ebd6750877420296e2dc5 \
+    --hash=sha256:211e581f5a4670acbbe08fff36a35e9946039d2eea28b80394632d036d1be527 \
+    --hash=sha256:97c6e818c6f71c0cfa214e12293b1d0266d679c38f4e086de08357c8ac6ece0d

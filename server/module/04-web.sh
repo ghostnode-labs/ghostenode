@@ -83,7 +83,13 @@ Header always set Referrer-Policy "strict-origin-when-cross-origin"
 # 9.4: zentrale Sicherheits-Header (die Webseite setzt dieselben als Rückfall; eigene, strengere Werte einzelner Seiten bleiben)
 Header setifempty X-Frame-Options "SAMEORIGIN"
 Header setifempty Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+# Kamera nur auf alter18.php (🎥 Video-Hilfe der 18+-Prüfung, inc/modules/videocheck.php) – überall sonst weiter gesperrt
+<If "%{REQUEST_URI} == '/alter18.php'">
+Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"
+</If>
+<Else>
 Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"
+</Else>
 Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
 # Hinter nginx spricht Apache nur HTTP/1.1 – sonst kündigt mod_http2 „Upgrade: h2,h2c“ an, nginx reicht das weiter und HTTP/2-Clients
 # (curl, API-Programme, Claude-Konnektoren) verwerfen die Antwort. Eigene Server-Blöcke mit „Protocols h2 …“ (Apache vorne) gelten weiter.

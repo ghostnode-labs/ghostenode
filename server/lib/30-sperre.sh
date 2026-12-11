@@ -23,6 +23,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
         tempo) case "$sub" in ''|status|check|pruefen|prüfen|messen) return 0 ;; esac; return 1 ;;
         mastodon|social) case "$sub:${ARGS[1]:-status}" in fetcher:status|fedifetcher:status) return 0 ;; esac ;;   # 🤖 FediFetcher-Zustand nur lesen
         motd|anmeldebild) case "$sub" in ''|status|vorschau|preview|test) return 0 ;; esac; return 1 ;;   # 🪧 Anmeldebild: Zustand/Vorschau nur lesen
+        videocheck|video-hilfe) case "$sub" in ''|status|test|pruefen|prüfen) return 0 ;; esac; return 1 ;;   # 🎥 Video-Hilfe: Zustand/Selbsttest nur lesen
         waechter|watchdog) case "$sub" in ''|status|pruefen|prüfen|run|hilfe|help|liste|list) return 0 ;; esac; return 1 ;;
         nextcloud|nc) case "$sub" in werkzeug|tool)   # ☁️ Nextcloud-Werkzeuge: lesende ohne Sperre; lange Hintergrund-Läufe nehmen ihre eigene (nc_tool_lock)
             [ -n "${GN_NCT_BG:-}" ] && return 0

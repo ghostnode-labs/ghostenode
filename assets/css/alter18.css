@@ -33,3 +33,13 @@ body.a18{padding:0;display:block}
 .a18-consent input{width:auto;min-width:20px;min-height:20px;margin-top:2px;flex:none}
 @media (pointer:coarse){.a18-bar .btn{min-height:44px}.a18-consent input{min-width:28px;min-height:28px}}
 @media (prefers-reduced-motion:reduce){.a18-card *{transition:none !important;animation:none !important}}
+/* 🎥 Video-Hilfe (optional): Vorschau gespiegelt (wie ein Spiegel), Hinweis oben auf festem dunklem Band (kein Blur), Fortschritt */
+.a18-small{font-size:.875rem;margin:0 0 8px}
+.a18-cam{position:relative;max-width:520px;border-radius:8px;overflow:hidden;background:#000;margin:10px 0}
+.a18-cam[hidden]{display:none}
+.a18-cam video{display:block;width:100%;height:auto;transform:scaleX(-1)}
+.a18-cue{position:absolute;left:0;right:0;top:0;padding:10px 12px;background:rgba(0,0,0,.78);color:#fff;font-size:1.15rem;font-weight:600;text-align:center;min-height:1.4em}
+.a18-cue:empty{display:none}
+.a18-prog{height:6px;background:rgba(255,255,255,.18)}
+.a18-prog span{display:block;height:100%;width:0;background:var(--accent-cyan)}
+@media (prefers-contrast:more){.a18-cue{background:#000}}

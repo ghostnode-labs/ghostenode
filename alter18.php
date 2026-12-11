@@ -7,6 +7,8 @@ declare(strict_types=1);
  *   alter18.php            Erklärung, Einwilligung, Schwärzen im Browser (assets/js/alter18.js), Hochladen, Stand der eigenen Anfrage
  *   POST action=submit     Bild (nur das im Browser bearbeitete Canvas-Bild) + consent/own/canvas → verschlüsselt gespeichert
  *   POST action=withdraw   eigene offene Anfrage zurückziehen → Bild sofort gelöscht
+ *   POST action=vc_task    (JSON) 🎥 optionale Video-Hilfe: zufällige Aufgabe für die Aufnahme (inc/modules/videocheck.php); die Einzelbilder
+ *                          kommen mit action=submit (vc=1, vc_consent, vc_task, vc_frames) und werden danach lokal ausgewertet
  * Nur angemeldet, mit verbundenem VRChat-Konto, nie während Not-Aus (Panik). Logik und Regeln: inc/modules/idcheck.php.
  * Prüfung: Zentrale → 🪪 Ausweis-Prüfung (nur die Besitzerin).
  */
@@ -14,6 +16,7 @@ require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/idcheck.php';
+require_once __DIR__ . '/inc/modules/videocheck.php';
 
 $me = current_user();
 $uid = $me ? (int)$me['id'] : 0;
@@ -23,16 +26,24 @@ $ajax = $isPost && str_contains((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'applic
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
 header('X-Robots-Tag: noindex, nofollow');
+$vcOn = vc_available();
+// 🎥 Kamera nur auf dieser Seite und nur, wenn die Video-Hilfe eingerichtet ist (sonst bleibt camera=() wie überall)
+if ($vcOn) header('Permissions-Policy: camera=(self), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()');
 
 if ($isPost) {
     guard_post();   // angemeldet + gleiche Herkunft + CSRF-Token
     $act = (string)($_POST['action'] ?? '');
+    $extra = []; $after = '';
     try {
         if ($act === 'submit') {
             $f = $_FILES['bild'] ?? null;
             if (!is_array($f) || is_array($f['name'] ?? null)) throw new IdcError('Kein Bild erhalten.');
             $r = idc_submit_upload($me, $_POST, $f, client_ip());
             $out = ['ok', $r['msg']];
+            if (!empty($r['video'])) $after = $r['rid'];
+        } elseif ($act === 'vc_task') {   // 🎥 Aufgabe für die Aufnahme (nur JSON)
+            $extra = ['task' => vc_task_new($me)];
+            $out = ['ok', 'Aufgabe bereit'];
         } elseif ($act === 'withdraw') {
             $out = ['ok', idc_withdraw($me)];
         } else throw new IdcError('Unbekannte Aktion.');
@@ -40,7 +51,11 @@ if ($isPost) {
     if ($ajax) {
         http_response_code($out[0] === 'ok' ? 200 : (int)($out[2] ?? 400));
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['ok' => $out[0] === 'ok', 'msg' => $out[1]], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => $out[0] === 'ok', 'msg' => $out[1]] + ($out[0] === 'ok' ? $extra : []), JSON_UNESCAPED_UNICODE);
+        if ($after !== '' && function_exists('fastcgi_finish_request')) {   // 🎥 Antwort ist raus – jetzt lokal auswerten (sonst: Aufgabe „idcheck“)
+            session_write_close(); fastcgi_finish_request(); ignore_user_abort(true); @set_time_limit(VC_TIMEOUT + 30);
+            vc_analyse_rid($after);
+        }
         exit;
     }
     $_SESSION['idc_flash'] = [$out[0], $out[1]];
@@ -71,7 +86,7 @@ $h = fn($v) => e((string)$v);
     <p>Ausweis-Prüfung durch die Besitzerin von GhostNode – ein <b>freiwilliger Rückfall-Weg</b>, falls die Bestätigung über VRChat bei dir nicht klappt.</p>
     <p class="a18-state">
     <?php if (!empty($st['verified'])): ?><span class="a18-ok">✔ Du bist Verified 18+<?php echo !empty($st['manual']) ? ' (manuell freigegeben)' : ''; ?> – gültig bis <?php echo $h(date('d.m.Y', (int)$st['until'])); ?>.</span>
-    <?php elseif ($open): ?><span class="a18-wait">⏳ Deine Anfrage vom <?php echo $h(date('d.m.Y H:i', (int)$open['created'])); ?> wartet auf die Prüfung. Spätestens am <?php echo $h(date('d.m.Y', (int)$open['created'] + IDC_KEEP_DAYS * 86400)); ?> wird die Kopie gelöscht.</span>
+    <?php elseif ($open): ?><span class="a18-wait">⏳ Deine Anfrage<?php echo ($ov = vc_for_request((int)$open['id'])) && (string)$ov['file'] !== '' ? ' (mit Video-Hilfe)' : ''; ?> vom <?php echo $h(date('d.m.Y H:i', (int)$open['created'])); ?> wartet auf die Prüfung. Spätestens am <?php echo $h(date('d.m.Y', (int)$open['created'] + IDC_KEEP_DAYS * 86400)); ?> wird die Kopie gelöscht.</span>
     <?php elseif ($last && $last['status'] === 'rejected'): ?><span class="a18-bad">✖ Zuletzt nicht bestätigt (<?php echo $h(date('d.m.Y', (int)$last['decided_at'])); ?>): <?php echo $h($last['reason']); ?> – die Kopie ist gelöscht.</span>
     <?php elseif ($last && $last['status'] === 'expired'): ?><span class="a18-bad">⌛ Deine letzte Anfrage wurde nach <?php echo IDC_KEEP_DAYS; ?> Tagen ohne Entscheidung gelöscht.</span>
     <?php elseif ($last && $last['status'] === 'approved' && (int)$last['valid_until'] === 0): ?><span class="a18-wait">⏳ Geprüft – Verified 18+ wird eingetragen, sobald die Besitzerin es auf ihrem Gerät bestätigt hat.</span>
@@ -91,7 +106,8 @@ $h = fn($v) => e((string)$v);
     <ul class="a18-list">
         <li>Nur die <b>Vorderseite</b>, so wie du sie im Browser geschwärzt hast, mit dem Aufdruck „<?php echo $h(IDC_WATERMARK); ?>“.</li>
         <li>Auf dem Server neu erzeugt (keine Metadaten, kein Standort) und <b>sofort verschlüsselt</b> (AES-256-GCM, eigener Schlüssel je Anfrage). Unverschlüsselt nur kurz als Zwischendatei beim Hochladen, die sofort gelöscht wird. Nicht in Backups.</li>
-        <li>Ansehen kann <b>nur die Besitzerin</b> – nach erneuter Anmeldung mit Passwort + 2FA; jeder Abruf wird protokolliert. Keine KI, keine automatische Freigabe, keine Weitergabe.</li>
+        <li>Ansehen kann <b>nur die Besitzerin</b> – nach erneuter Anmeldung mit Passwort + 2FA; jeder Abruf wird protokolliert. Keine automatische Freigabe, keine Weitergabe.</li>
+        <?php if ($vcOn): ?><li>Optional mit <b>5-Sekunden-Video</b> (eigene Einwilligung): lokal auf unserem Server ausgewertet, ohne US-Cloud – nur als Hilfe für die Besitzerin, gelöscht wie die Kopie.</li><?php endif; ?>
         <li>Gelöscht <b>sofort nach der Entscheidung</b>, spätestens nach <b><?php echo IDC_KEEP_DAYS; ?> Tagen</b>, beim Zurückziehen oder bei Kontolöschung.</li>
         <li>Danach bleibt nur: Ergebnis, Methode „Ausweis-Upload“, Datum, Prüferin und Ablaufdatum (höchstens <?php echo NX_MANUAL_MAX_DAYS; ?> Tage).</li>
     </ul>
@@ -110,6 +126,7 @@ $h = fn($v) => e((string)$v);
         <li>Foto oder Scan der <b>Vorderseite</b> auswählen (JPEG, PNG oder WebP).</li>
         <li>Im Bild Rechtecke aufziehen, um zu schwärzen. Empfehlung: <b>alles außer Foto, Geburtsdatum und „Gültig bis“</b> – also Ausweisnummer, Zugangsnummer (CAN), Unterschrift, Name auf Wunsch.</li>
         <li>Der Aufdruck „KOPIE …“ kommt automatisch ins Bild. Hochgeladen wird nur das fertige Bild.</li>
+        <?php if ($vcOn): ?><li>Optional: ein <b>5-Sekunden-Video</b> mit zwei zufälligen Kopfbewegungen – hilft der Besitzerin, schneller zu prüfen.</li><?php endif; ?>
     </ol>
 </section>
 
@@ -133,6 +150,25 @@ $h = fn($v) => e((string)$v);
         <label><input type="checkbox" name="consent" value="1" required> <span>Ich willige ein, dass GhostNode diese als Kopie gekennzeichnete Ausweis-Kopie verschlüsselt speichert und die Besitzerin sie <b>nur zur Altersprüfung</b> ansieht (§ 20 PAuswG, Art. 6 Abs. 1 lit. a DSGVO). Gelöscht wird sie nach der Entscheidung, spätestens nach <?php echo IDC_KEEP_DAYS; ?> Tagen. Ich kann die Einwilligung jederzeit widerrufen (Anfrage zurückziehen).</span></label>
         <label><input type="checkbox" name="own" value="1" required> <span>Es ist mein eigener, gültiger Ausweis (Personalausweis, Reisepass oder Führerschein).</span></label>
     </fieldset>
+<?php if ($vcOn): ?>
+    <fieldset class="a18-consent a18-vc" id="a18-vc">
+        <legend>4. Optional: Video-Hilfe (5 Sekunden)</legend>
+        <p class="a18-small">Du nimmst mit deiner Kamera 5 Sekunden auf und machst zwei <b>zufällige</b> Kopfbewegungen, die der Server vorgibt. Unser eigener Server prüft daraus <b>lokal, ohne US-Cloud</b>: ob es eine lebende Person ist (nur ein Hinweis), ob dein Gesicht zum Foto auf der Kopie passt, und er liest das Geburtsdatum. Die Besitzerin sieht nur das Ergebnis (z. B. „Gesicht passt, lebendig ✔, 23 Jahre“) und auf Wunsch die Einzelbilder – sie entscheidet weiter selbst.</p>
+        <p class="a18-small">Gespeichert werden 10–15 Einzelbilder (kein Ton, keine Videodatei), sofort verschlüsselt, gelöscht mit der Kopie: nach der Entscheidung, spätestens nach <?php echo IDC_KEEP_DAYS; ?> Tagen. Ohne Video läuft die Prüfung genauso, nur von Hand. Mehr: <a href="datenschutz.php#ausweis-video">Datenschutz → Video-Hilfe</a></p>
+        <label><input type="checkbox" name="vc_consent" value="1" id="a18-vc-consent"> <span>Ich willige <b>ausdrücklich</b> ein, dass GhostNode die Einzelbilder meines Gesichts und das Foto auf der Kopie <b>automatisch vergleicht</b> (biometrische Daten, Art. 9 Abs. 2 lit. a DSGVO) und das Geburtsdatum ausliest – nur zur Altersprüfung, nur auf dem eigenen Server, ohne Weitergabe. Freiwillig; widerrufen kann ich jederzeit (Anfrage zurückziehen = alles gelöscht).</span></label>
+        <div class="a18-bar" role="toolbar" aria-label="Video-Hilfe">
+            <button type="button" class="btn btn-sm" data-vc="start" disabled>📷 Kamera starten</button>
+            <button type="button" class="btn btn-sm" data-vc="rec" disabled>⏺ Aufnahme starten</button>
+            <button type="button" class="btn btn-sm" data-vc="drop" disabled>Video verwerfen</button>
+        </div>
+        <div class="a18-cam" id="a18-cam" hidden>
+            <video id="a18-video" playsinline muted aria-label="Kamera-Vorschau (gespiegelt)"></video>
+            <div class="a18-cue" id="a18-cue" aria-live="assertive"></div>
+            <div class="a18-prog" aria-hidden="true"><span id="a18-prog"></span></div>
+        </div>
+        <p class="a18-muted" id="a18-vc-status" role="status" aria-live="polite">Erst einwilligen, dann die Kamera starten. Die Bilder bleiben bis zum Hochladen nur im Arbeitsspeicher deines Browsers.</p>
+    </fieldset>
+<?php endif; ?>
     <div class="a18-bar"><button type="submit" class="btn btn-gold" id="a18-send" disabled>Geschwärzte Kopie hochladen</button><span class="a18-muted" id="a18-status" role="status" aria-live="polite"></span></div>
 </form>
 <?php endif; ?>

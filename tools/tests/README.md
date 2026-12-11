@@ -569,3 +569,18 @@ Geprüft werden u. a.: Passwort nie gespeichert (alle Tabellen, alle Dateien per
 Admins nur lesen, nie über die Admin-App, Hauptkonto/Gruppenbesitzer abgelehnt, Kriterien (nur eindeutige Treffer annehmen, nie ablehnen),
 18+ nur bei ausdrücklicher 18+-Gruppe, Pause bei Not-Aus/Wartung, Event-Abgleich idempotent inkl. Ändern/Absagen, Ankündigungen (Grenze, nie 18+),
 Rückzug bei 429, Budget, abgelaufene Sitzung (Pause + einmalige Meldung), Moderation mit Rechten/Schutz/Audit-Log.
+
+## 🎥 Video-Hilfe der 18+-Prüfung (inc/modules/videocheck.php, server/libexec/ghostnode-videocheck.py)
+
+Nur Attrappen – nie echte Gesichter, Ausweise oder Konten. Der Auswerte-Dienst wird in PHP durch `$GLOBALS['__vc_transport']` ersetzt
+(einmal zusätzlich über einen echten Unix-Socket mit einem kleinen Python-Attrappen-Server); die Python-Logik wird mit synthetischen Punkten geprüft.
+
+```bash
+php tools/tests/videocheck_test.php                   # SQLite
+php tools/ci/my.php tools/tests/videocheck_test.php   # Test-MySQL/MariaDB (GN_TEST_MYSQL_*)
+python3 -I tools/tests/videocheck_py_test.py          # MRZ-Prüfziffern, Datumslogik, Kopfhaltung/Reihenfolge, Grenzen (ohne OpenCV)
+bash tools/tests/videocheck_root_test.sh < /dev/null  # Block gn-videocheck: feste Pakete/Modelle, Härtung, Einrichtung mit Attrappen
+```
+
+Geprüft werden u. a.: Aufgabe zufällig/einmalig/an Konto gebunden, Einwilligung Pflicht (Art. 9), Einzelbilder neu kodiert und verschlüsselt,
+nur bekannte Ergebnis-Felder (nie ein Datum), Zentrale nur für die Besitzerin mit Step-up + Einmal-Link, Löschung mit der Kopie, Export, Dienst fehlt → kein Angebot.
