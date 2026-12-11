@@ -152,7 +152,7 @@ mkdir -p "$R/unterordner"; printf x > "$R/unterordner/ghostnode-2020-01-01_0317.
 : > "$MOCK_LOG"; rc=0; cloud_upload >"$T/o" 2>&1 || rc=$?
 is "$rc" "0" "verschlüsseltes Backup hochgeladen"
 cmp -s "$CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age" "$R/ghostnode-2026-11-30_0317.tar.age"; t $(( $? == 0 )) "… Datei in der Cloud gleich"
-grep -q "^copyto $CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age gdrive:ghostnode-backups/ghostnode-2026-11-30_0317.tar.age --immutable" "$MOCK_LOG"; t $(( $? == 0 )) "copyto mit --immutable an den festen Namen"
+grep -q "^copyto $CLOUD_BACKUP_DIR/ghostnode-2026-11-30_0317.tar.age gdrive:ghostnode-backups/ghostnode-2026-11-30_0317.tar.age --transfers 4 --checkers 4 --immutable" "$MOCK_LOG"; t $(( $? == 0 )) "copyto mit --immutable an den festen Namen"
 ! grep -q -- '--bwlimit' "$MOCK_LOG"; t $(( $? == 0 )) "ohne CLOUD_BWLIMIT keine Bandbreitenbegrenzung"
 is "$(ls "$R" | grep -c '^ghostnode-.*\.tar\.age$')" "14" "Aufräumen: genau 14 ghostnode-*.tar.age bleiben"
 [ ! -e "$R/ghostnode-2026-10-01_0317.tar.age" ] && [ ! -e "$R/ghostnode-2026-10-02_0317.tar.age" ] && [ ! -e "$R/ghostnode-2026-10-03_0317.tar.age" ] && [ -e "$R/ghostnode-2026-10-04_0317.tar.age" ]; t $(( $? == 0 )) "… die ältesten drei gelöscht"

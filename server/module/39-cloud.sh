@@ -112,6 +112,8 @@ cloud_endpoint_ok() { local h=${1:-} p=; [[ "$h" == *:* ]] && { p=${h##*:}; h=${
 cloud_user_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; }
 cloud_region_ok() { [[ "${1:-}" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]]; }
 cloud_cred_ok() { [[ "${1:-}" =~ ^[A-Za-z0-9+/=._~-]{8,128}$ ]]; }   # S3-Schlüssel-ID/-Geheimnis: keine Leer-, Anführungs-, Kommentarzeichen (INI)
+# Hetzner-Doku: höchstens 10 gleichzeitige Verbindungen je Storage-Box-Account, --checkers unter 8 empfohlen (rclone-Standard: 8) → immer 4
+CLOUD_RC_PAR=(--transfers 4 --checkers 4)
 cloud_rc() { "$CLOUD_BIN" --config "$CLOUD_RCLONE_CONF" "$@"; }
 cloud_target() { printf '%s:%s' "$CLOUD_REMOTE" "$CLOUD_DIR"; }
 cloud_is_backup() { [[ "$1" == ghostnode-*.tar.age && "$1" != */* ]]; }   # nur solche Dateien zeigt/löscht die Cloud-Kopie
@@ -217,7 +219,7 @@ cloud_upload() {   # neuestes verschlüsseltes Backup ins aktuelle Ziel → 0 ok
     size=$(stat -c %s "$f")
     [ -n "$CLOUD_BWLIMIT" ] && bw=(--bwlimit "$CLOUD_BWLIMIT")
     # --immutable: eine schon vorhandene Datei gleichen Namens wird nie überschrieben (gleich = übersprungen, anders = Fehler)
-    if ! out=$(cloud_rc copyto "$f" "$tgt/$name" --immutable --retries 3 --low-level-retries 10 --stats 0 ${bw[@]+"${bw[@]}"} 2>&1); then
+    if ! out=$(cloud_rc copyto "$f" "$tgt/$name" "${CLOUD_RC_PAR[@]}" --immutable --retries 3 --low-level-retries 10 --stats 0 ${bw[@]+"${bw[@]}"} 2>&1); then
         out=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 3 | cloud_mask || true)
         cloud_err "Hochladen fehlgeschlagen: $name → $tgt"; [ -n "$out" ] && printf '%s\n' "$out" | sed 's/^/    /' >&2
         cloud_status_write 1 "$name" "$size" "" "Hochladen fehlgeschlagen: ${out##*$'\n'}"; return 1
@@ -274,7 +276,7 @@ cloud_uploader_script() {   # eigenständiges Script für das tägliche Backup �
     echo 'umask 077'
     for v in CLOUD_OLD_CONF CLOUD_OLD_STATUS CLOUD_CONF_D CLOUD_STATUS_D CLOUD_RCLONE_CONF CLOUD_BACKUP_DIR CLOUD_BIN CLOUD_RECIPIENTS; do printf '%s=%q\n' "$v" "${!v}"; done
     echo 'CLOUD_NAME=; CLOUD_CONF=; CLOUD_STATUS=; CLOUD_CLIENT='
-    declare -p CLOUD_CONF_VARS
+    declare -p CLOUD_CONF_VARS CLOUD_RC_PAR
     echo 'die() { echo "  ✖ $*" >&2; exit 1; }'
     declare -f save_kv cloud_say cloud_err cloud_mask cloud_name_ok cloud_use cloud_load cloud_save cloud_migrate cloud_names cloud_enabled_names \
         cloud_valid cloud_host_ok cloud_port_ok cloud_endpoint_ok cloud_user_ok cloud_rc cloud_target cloud_is_backup cloud_newest cloud_is_age cloud_remote_info cloud_client_hint cloud_last \
@@ -395,7 +397,7 @@ cloud_test() {   # Verbindungstest des aktuellen Ziels: kleine Testdatei hochlad
     w=$(mktemp -d); tgt=$(cloud_target); name="ghostnode-verbindungstest-$(date +%s)-$RANDOM.txt"
     printf 'GhostNode Verbindungstest %s %s\n' "$(date -u +%FT%TZ)" "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" > "$w/$name"
     echo "Verbindungstest „$CLOUD_NAME“ → $tgt"
-    if ! cloud_rc copyto "$w/$name" "$tgt/$name" --stats 0 >/dev/null 2>"$w/err"; then cloud_err "Hochladen fehlgeschlagen: $(tail -n 2 "$w/err" | cloud_mask | tr '\n' ' ')"; rc=1
+    if ! cloud_rc copyto "$w/$name" "$tgt/$name" "${CLOUD_RC_PAR[@]}" --stats 0 >/dev/null 2>"$w/err"; then cloud_err "Hochladen fehlgeschlagen: $(tail -n 2 "$w/err" | cloud_mask | tr '\n' ' ')"; rc=1
     elif ! cloud_rc cat "$tgt/$name" > "$w/back" 2>"$w/err" || ! cmp -s "$w/$name" "$w/back"; then cloud_err "Zurücklesen fehlgeschlagen oder Inhalt anders."; rc=1
     else cloud_say "✔ hochladen und zurücklesen ok"; fi
     if cloud_rc deletefile "$tgt/$name" >/dev/null 2>&1; then [ "$rc" = 0 ] && cloud_say "✔ Testdatei wieder gelöscht"
