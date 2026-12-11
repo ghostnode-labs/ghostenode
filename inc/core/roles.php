@@ -655,7 +655,8 @@ function roles_sync_managed(int $uid, ?array $state = null): int {
         if (!$r || role_kind($r) !== 'verwaltet' || !array_key_exists($slug, $state) || $state[$slug] === null) continue;
         $on = (bool)$state[$slug]; $is = isset($have[(int)$r['id']]);
         if ($on && !$is) { $db->prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$uid, (int)$r['id']]); $n++; audit('Verwaltete Rolle vergeben', $r['name'] . ' → #' . $uid . ' (' . $src . ')', 'info', $sys); }
-        if (!$on && $is) { $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]); $n++; audit('Verwaltete Rolle entzogen', $r['name'] . ' ← #' . $uid . ' (' . $src . ')', 'info', $sys); }
+        if (!$on && $is) { $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]); $n++; if (role_permissions((int)$r['id'])) user_bump_sessions($uid);   // Rechte weg → neu anmelden (beim Login läuft das vor dem Sitzungsstart)
+ audit('Verwaltete Rolle entzogen', $r['name'] . ' ← #' . $uid . ' (' . $src . ')', 'info', $sys); }
     }
     if ($n) roles_sync_compat($uid);
     return $n;

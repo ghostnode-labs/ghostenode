@@ -7,9 +7,8 @@
  * Ablauf (aus kofi.php → vip_kofi_handle, NACH Token-Prüfung und Replay-Schutz über message_id):
  *  - type = „Subscription“ und tier_name = eingestellte Stufe (Standard „Supporter“, Groß/Klein egal) → Rolle vergeben bzw. verlängern.
  *  - Zuordnung zum Konto NUR sicher: (a) Verknüpfungs-Code GN-XXXX-XXXX aus „Mein Bereich → 💖 Ko-fi“ in der Ko-fi-Nachricht
- *    (zufällig, nur als HMAC gespeichert, 30 Tage gültig, einmalig), (b) früher sicher verknüpfte Ko-fi-E-Mail (nur HMAC am Konto),
- *    (c) Ko-fi-E-Mail = genau EINE bestätigte E-Mail (doppeltes Opt-in des Newsletters) und kein anderes Konto nennt dieselbe Adresse.
- *    Nie über den Anzeigenamen. Sonst: Eintrag „wartet auf Verknüpfung“ – die Besitzerin bzw. ein Superuser ordnet in der Zentrale zu.
+ *    (zufällig, nur als HMAC gespeichert, 30 Tage gültig, einmalig), (b) früher sicher verknüpfte Ko-fi-E-Mail (nur HMAC am Konto).
+ *    Nie über den Anzeigenamen und nie über Konto-/Newsletter-E-Mails (Sicherheitsprüfung 2026-12-11). Sonst: Eintrag „wartet auf Verknüpfung“ – die Besitzerin bzw. ein Superuser ordnet in der Zentrale zu.
  *  - Ablauf 35 Tage nach der letzten Zahlung (täglicher Task „kofirole“); jede Monatszahlung verlängert. Entzogen wird nur, was
  *    Ko-fi selbst vergeben hat (Herkunft „kofi“) – von Hand vergebene bzw. schon vorhandene Rolle bleibt.
  *  - Schutz: nur Rechte aus KOFI_ROLE_ALLOWED_PERMS (panel.access), nie Systemrolle/18+; Besitzerin, Admins (Systemrolle) und gesperrte Konten bekommen nur einen
@@ -20,7 +19,7 @@
 require_once __DIR__ . '/../core/crypto.php';
 require_once __DIR__ . '/../core/roles.php';
 
-const KR_SCHEMA = '1';
+const KR_SCHEMA = '2';   // Stufe 2: message_id-Prüfsumme (mid) eindeutig in kofi_pending und kofi_shop
 const KR_DAYS_DEFAULT = 35;        // Tage nach der letzten Zahlung
 const KR_CODE_DAYS = 30;           // Gültigkeit eines Verknüpfungs-Codes
 const KR_CODE_ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // ohne 0/O, 1/I/L
@@ -46,21 +45,26 @@ function kr_schema(): void {
     $done = true;
     $db = site_db();
     if (setting('kofirole_schema', '0') === KR_SCHEMA && in_array('kofi_members', db_tables($db), true)) return;
+    // Stufe 1 (+ mid für Neuanlagen): erst alle Tabellen, dann Spalten, dann Indizes – die MySQL-Übersetzung liest die Spaltentypen beim ersten Index
     $db->exec("CREATE TABLE IF NOT EXISTS kofi_codes (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, code_hash TEXT NOT NULL UNIQUE,
         created INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0)");
-    $db->exec('CREATE INDEX IF NOT EXISTS idx_kofi_codes_user ON kofi_codes (user_id)');
     // je Konto: Stand der Ko-fi-Mitgliedschaft. origin = kofi (Ko-fi hat die Rolle vergeben) | hand (Rolle war schon da) ; state = aktiv | vermerk | abgelaufen
     $db->exec("CREATE TABLE IF NOT EXISTS kofi_members (user_id INTEGER PRIMARY KEY, mkey TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'aktiv',
         origin TEXT NOT NULL DEFAULT 'kofi', role_id INTEGER NOT NULL DEFAULT 0, first_paid INTEGER NOT NULL DEFAULT 0, last_paid INTEGER NOT NULL DEFAULT 0,
         expires INTEGER NOT NULL DEFAULT 0, tier TEXT NOT NULL DEFAULT '', via TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL DEFAULT 0)");
-    $db->exec('CREATE INDEX IF NOT EXISTS idx_kofi_members_mkey ON kofi_members (mkey)');
-    // offene Zahlungen: reason = link (keine sichere Zuordnung) | panik (Not-Aus – vorgemerkt) ; status = offen | erledigt | verworfen
+    // offene Zahlungen: reason = link (keine sichere Zuordnung) | panik (Not-Aus – vorgemerkt) | pruefen (Zeitstempel fehlt/alt) ; status = offen | erledigt | verworfen
     $db->exec("CREATE TABLE IF NOT EXISTS kofi_pending (id INTEGER PRIMARY KEY AUTOINCREMENT, mkey TEXT NOT NULL DEFAULT '', kofi_name TEXT NOT NULL DEFAULT '',
         tier TEXT NOT NULL DEFAULT '', paid INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT 'link', user_id INTEGER NOT NULL DEFAULT 0, hint TEXT NOT NULL DEFAULT '',
-        status TEXT NOT NULL DEFAULT 'offen', done_by INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0)");
-    $db->exec('CREATE INDEX IF NOT EXISTS idx_kofi_pending_status ON kofi_pending (status, reason)');
+        status TEXT NOT NULL DEFAULT 'offen', done_by INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0, mid TEXT)");
     $db->exec("CREATE TABLE IF NOT EXISTS kofi_shop (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL DEFAULT 0, kofi_name TEXT NOT NULL DEFAULT '',
-        items TEXT NOT NULL DEFAULT '', amount TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0)");
+        items TEXT NOT NULL DEFAULT '', amount TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, mid TEXT)");
+    // Stufe 2 (additiv): mid = SHA-256 der Ko-fi-message_id; NULL bei Altbeständen (mehrere NULL sind in UNIQUE erlaubt – SQLite und MySQL)
+    foreach (['kofi_pending', 'kofi_shop'] as $t) if (!in_array('mid', db_columns($db, $t), true)) $db->exec("ALTER TABLE $t ADD COLUMN mid TEXT");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_kofi_codes_user ON kofi_codes (user_id)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_kofi_members_mkey ON kofi_members (mkey)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_kofi_pending_status ON kofi_pending (status, reason)');
+    $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_kofi_pending_mid ON kofi_pending (mid)');
+    $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_kofi_shop_mid ON kofi_shop (mid)');
     set_setting('kofirole_schema', KR_SCHEMA);
 }
 
@@ -79,11 +83,17 @@ function kr_mkey(string $mail): string {
     return hash_hmac('sha256', 'mail|' . $mail, crypto_key('kofi-link'));
 }
 function kr_code_hash(string $code): string { return hash_hmac('sha256', 'code|' . strtoupper($code), crypto_key('kofi-link')); }
-/** Zahlungszeitpunkt: Ko-fi-„timestamp“, aber nie in der Zukunft und nie älter als 40 Tage (sonst jetzt) */
-function kr_paid_at(array $j, int $now): int {
+/** Zahlungszeitpunkt: Ko-fi-„timestamp“, aber nie in der Zukunft und nie älter als 40 Tage (sonst jetzt) – nur für Anzeige/Shop */
+function kr_paid_at(array $j, int $now): int { return kr_paid_check($j, $now)[1] ? kr_paid_check($j, $now)[0] : $now; }
+/** Zeitstempel prüfen → [Zeit, plausibel?]: fehlt, älter als 40 Tage oder mehr als 5 Min. in der Zukunft = nicht plausibel (→ zur Prüfung vormerken) */
+function kr_paid_check(array $j, int $now): array {
     $ts = (int)strtotime((string)($j['timestamp'] ?? ''));
-    return ($ts > 0 && $ts <= $now && $ts >= $now - 40 * 86400) ? $ts : $now;
+    if ($ts <= 0) return [$now, false];
+    if ($ts > $now + 300 || $ts < $now - 40 * 86400) return [$ts, false];
+    return [min($ts, $now), true];
 }
+/** SHA-256 der Ko-fi-message_id (wie vip_kofi_seen) – Schlüssel gegen doppelte Einträge */
+function kr_mid(array $j): ?string { $m = (string)($j['message_id'] ?? ''); return $m === '' ? null : hash('sha256', 'kofi|' . $m); }
 
 /** die Supporter-Rolle (Kennung „supporter“, sonst Name „Supporter“) */
 function kr_role(): ?array {
@@ -125,7 +135,8 @@ function kr_member(int $uid): ?array {
 /** Ist die Ko-fi-Mitgliedschaft aktiv (für den Abgleich der verwalteten Rolle)? Fehler → false */
 function kr_active(int $uid, ?int $now = null): bool {
     try { $m = kr_member($uid); } catch (Throwable $e) { return false; }
-    return $m && $m['state'] === 'aktiv' && (int)$m['expires'] > ($now ?? time());
+    if (!$m || $m['state'] !== 'aktiv' || (int)$m['expires'] <= ($now ?? time())) return false;
+    try { return kr_role_why(kr_role()) === ''; } catch (Throwable $e) { return false; }   // Positivliste verletzt → zählt nicht (Rolle wird entzogen)
 }
 function kr_label(int $uid): string { $u = user_load($uid); return $u ? '@' . $u['username'] : '#' . $uid; }
 
@@ -167,20 +178,6 @@ function kr_code_redeem(string $msg, int $now): int {
 
 // ---------------------------------------------------------------- Zuordnung
 
-/** bestätigte E-Mail (Newsletter, doppeltes Opt-in) → Konto-ID, nur bei genau einem Treffer und ohne zweites Konto mit derselben Adresse; sonst 0 */
-function kr_mail_match(string $mail): int {
-    $mail = strtolower(trim($mail));
-    if ($mail === '' || !filter_var($mail, FILTER_VALIDATE_EMAIL)) return 0;
-    require_once __DIR__ . '/newsletter.php';
-    $db = news_db();
-    $st = $db->prepare("SELECT DISTINCT user_id FROM news_subs WHERE LOWER(email) = ? AND status = 'active' AND confirmed > 0 AND user_id > 0"); $st->execute([$mail]);
-    $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
-    if (count($ids) !== 1) return 0;
-    $uid = $ids[0];
-    $st = $db->prepare('SELECT COUNT(*) FROM users WHERE LOWER(email) = ? AND id <> ?'); $st->execute([$mail, $uid]);
-    if ((int)$st->fetchColumn() > 0) return 0;   // ein anderes Konto nennt dieselbe Adresse → nicht eindeutig
-    return user_load($uid) ? $uid : 0;
-}
 /** Konto über einen früher sicher verknüpften E-Mail-Hash → Konto-ID oder 0 */
 function kr_mkey_match(string $mkey): int {
     if ($mkey === '') return 0;
@@ -188,12 +185,14 @@ function kr_mkey_match(string $mkey): int {
     $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     return count($ids) === 1 && user_load($ids[0]) ? $ids[0] : 0;
 }
-/** sichere Zuordnung einer Zustellung → [Konto-ID, Weg code|verknuepft|mail] oder [0, ''] */
+/**
+ * sichere Zuordnung einer Zustellung → [Konto-ID, Weg code|verknuepft] oder [0, ''].
+ * Kein Abgleich über Newsletter-/Konto-E-Mails (Sicherheitsprüfung 2026-12-11: eine fremde Adresse ließ sich an ein Konto hängen) – sonst Zuordnung von Hand.
+ */
 function kr_match(array $j, int $now): array {
     if ($uid = kr_code_redeem((string)($j['message'] ?? ''), $now)) return [$uid, 'code'];
     $mkey = kr_mkey((string)($j['email'] ?? ''));
     if ($uid = kr_mkey_match($mkey)) return [$uid, 'verknuepft'];
-    if ($uid = kr_mail_match((string)($j['email'] ?? ''))) return [$uid, 'mail'];
     return [0, ''];
 }
 
@@ -216,6 +215,8 @@ function kr_grant(int $uid, int $paid, string $tier, string $via, string $mkey, 
     $who = $actor ?? KR_SYS;
     if ($why !== '' || $rwhy !== '') {
         $state = 'vermerk'; $note = $why !== '' ? $why : $rwhy;
+        if ($old && $old['state'] === 'aktiv' && $old['origin'] === 'kofi' && kr_revoke($uid, $old))   // vorher von Ko-fi vergeben → sofort weg
+            audit('Ko-fi: Supporter-Rolle entzogen', kr_label($uid) . ' – ' . $note, 'security', $who);
         audit('Ko-fi: Supporter nur vermerkt', kr_label($uid) . ' – ' . $note . ' – keine Rollenänderung, bis ' . date('d.m.Y', $exp), $rwhy !== '' ? 'security' : 'info', $who);
     } else {
         $rid = (int)$role['id'];
@@ -238,10 +239,18 @@ function kr_grant(int $uid, int $paid, string $tier, string $via, string $mkey, 
 /** Eintrag „wartet“ anlegen → ID */
 function kr_pending_add(string $reason, array $j, int $paid, int $uid, string $mkey, int $now): int {
     $msg = (string)($j['message'] ?? '');
-    $hint = preg_match('/\bGN-[A-Z0-9]{4}-[A-Z0-9]{4}\b/i', $msg) ? 'Code in der Nachricht ungültig, abgelaufen oder schon benutzt' : '';
-    kr_db()->prepare('INSERT INTO kofi_pending (mkey, kofi_name, tier, paid, reason, user_id, hint, status, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$mkey, kr_clean((string)($j['from_name'] ?? '')), kr_clean((string)($j['tier_name'] ?? ''), 60), $paid, $reason, $uid, $hint, 'offen', $now]);
-    return (int)kr_db()->lastInsertId();
+    $hint = $reason === 'pruefen' ? 'Zeitstempel der Zahlung fehlt oder ist unplausibel – bitte in Ko-fi prüfen'
+        : (preg_match('/\bGN-[A-Z0-9]{4}-[A-Z0-9]{4}\b/i', $msg) ? 'Code in der Nachricht ungültig, abgelaufen oder schon benutzt' : '');
+    $mid = kr_mid($j);
+    if ($mid !== null) {   // gleiche Zustellung noch einmal (z. B. nach Fehler neu zugestellt) → derselbe Eintrag
+        $st = kr_db()->prepare('SELECT id FROM kofi_pending WHERE mid = ?'); $st->execute([$mid]); $id = (int)$st->fetchColumn(); $st->closeCursor();
+        if ($id) return $id;
+    }
+    kr_db()->prepare('INSERT OR IGNORE INTO kofi_pending (mkey, kofi_name, tier, paid, reason, user_id, hint, status, created, mid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$mkey, kr_clean((string)($j['from_name'] ?? '')), kr_clean((string)($j['tier_name'] ?? ''), 60), $paid, $reason, $uid, $hint, 'offen', $now, $mid]);
+    $st = kr_db()->prepare('SELECT id FROM kofi_pending WHERE ' . ($mid !== null ? 'mid = ?' : 'id = ?')); $st->execute([$mid ?? (int)kr_db()->lastInsertId()]);
+    $id = (int)$st->fetchColumn(); $st->closeCursor();
+    return $id;
 }
 
 /**
@@ -255,9 +264,22 @@ function kr_handle(array $j, ?int $now = null): string {
     if (!kr_on() || $type !== 'Subscription') return '';
     $tier = kr_clean((string)($j['tier_name'] ?? ''), 60);
     if ($tier === '' || mb_strtolower($tier) !== mb_strtolower(kr_tier())) return '';
-    $paid = kr_paid_at($j, $now);
+    // eine Transaktion: Code-Einlösung, Vergabe und Einträge gemeinsam – bei einem Fehler bleibt der Code gültig (Ko-fi stellt neu zu)
+    $db = kr_db();
+    $own = !$db->inTransaction();
+    if ($own) $db->beginTransaction();
+    try { $r = kr_handle_sub($j, $tier, $now); if ($own) $db->commit(); return $r; }
+    catch (Throwable $e) { if ($own && $db->inTransaction()) $db->rollBack(); throw $e; }
+}
+function kr_handle_sub(array $j, string $tier, int $now): string {
+    [$paid, $plausible] = kr_paid_check($j, $now);
     $mkey = kr_mkey((string)($j['email'] ?? ''));
     [$uid, $via] = kr_match($j, $now);
+    if ($uid > 0 && !$plausible) {   // fehlender/alter Zeitstempel: nicht automatisch voll verlängern
+        $id = kr_pending_add('pruefen', $j, $now, $uid, $mkey, $now);
+        audit('Ko-fi: Supporter zur Prüfung vorgemerkt', kr_label($uid) . ' – Eintrag #' . $id . ' (Zeitstempel fehlt/unplausibel)', 'warn', KR_SYS);
+        return 'Supporter: zur Prüfung vorgemerkt';
+    }
     if ($uid <= 0) {
         $id = kr_pending_add('link', $j, $paid, 0, $mkey, $now);
         audit('Ko-fi: Supporter wartet auf Verknüpfung', 'Eintrag #' . $id . ' (keine sichere Zuordnung)', 'info', KR_SYS);
@@ -284,8 +306,10 @@ function kr_shop_add(array $j, int $now): string {
     }
     $amount = preg_match('/^\d{1,7}(?:[.,]\d{1,2})?$/', trim((string)($j['amount'] ?? ''))) ? trim((string)$j['amount']) : '';
     $cur = preg_match('/^[A-Z]{3}$/', (string)($j['currency'] ?? '')) ? (string)$j['currency'] : '';
-    kr_db()->prepare('INSERT INTO kofi_shop (ts, kofi_name, items, amount, currency, created) VALUES (?, ?, ?, ?, ?, ?)')
-        ->execute([kr_paid_at($j, $now), kr_clean((string)($j['from_name'] ?? '')), mb_substr(implode(', ', $items), 0, 500), $amount, $cur, $now]);
+    $mid = kr_mid($j);
+    if ($mid !== null) { $st = kr_db()->prepare('SELECT 1 FROM kofi_shop WHERE mid = ?'); $st->execute([$mid]); $dup = (bool)$st->fetchColumn(); $st->closeCursor(); if ($dup) return 'Shop-Bestellung schon gemerkt'; }
+    kr_db()->prepare('INSERT OR IGNORE INTO kofi_shop (ts, kofi_name, items, amount, currency, created, mid) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        ->execute([kr_paid_at($j, $now), kr_clean((string)($j['from_name'] ?? '')), mb_substr(implode(', ', $items), 0, 500), $amount, $cur, $now, $mid]);
     audit('Ko-fi: Shop-Bestellung', count($items) . ' Artikel', 'info', KR_SYS);
     return 'Shop-Bestellung gemerkt';
 }
@@ -333,7 +357,7 @@ function kr_assign(array $actor, int $pid, string $who, ?int $now = null): strin
     $now = $now ?? time();
     kr_need_assign($actor, 'Zuordnung #' . $pid);
     $p = kr_pending($pid);
-    if (!$p || $p['status'] !== 'offen' || $p['reason'] !== 'link') throw new InvalidArgumentException('Eintrag nicht (mehr) offen – bitte neu laden.');
+    if (!$p || $p['status'] !== 'offen' || !in_array($p['reason'], ['link', 'pruefen'], true)) throw new InvalidArgumentException('Eintrag nicht (mehr) offen – bitte neu laden.');
     $u = kr_find_user($who);
     if (!$u) throw new InvalidArgumentException('Konto nicht gefunden (Benutzername oder #ID).');
     if (kr_panic()) {   // Not-Aus: Zuordnung merken, Rolle erst danach (Task „kofirole“)
@@ -341,7 +365,7 @@ function kr_assign(array $actor, int $pid, string $who, ?int $now = null): strin
         audit('Ko-fi: Zahlung zugeordnet (vorgemerkt, Not-Aus)', 'Eintrag #' . $pid . ' → @' . $u['username'], 'security', $actor);
         return 'Zugeordnet – wegen des Not-Aus wird die Rolle erst danach vergeben.';
     }
-    $st = kr_grant((int)$u['id'], (int)$p['paid'], (string)$p['tier'], 'zuordnung', (string)$p['mkey'], $now, $actor);
+    $st = kr_grant((int)$u['id'], $p['reason'] === 'pruefen' ? $now : (int)$p['paid'], (string)$p['tier'], 'zuordnung', (string)$p['mkey'], $now, $actor);   // „prüfen“: ab Freigabe
     kr_db()->prepare("UPDATE kofi_pending SET status = 'erledigt', user_id = ?, done_by = ?, done_at = ? WHERE id = ?")->execute([(int)$u['id'], (int)$actor['id'], $now, $pid]);
     audit('Ko-fi: Zahlung zugeordnet', 'Eintrag #' . $pid . ' → @' . $u['username'] . ' (' . $st . ')', 'security', $actor);
     return match ($st) {
@@ -401,19 +425,27 @@ function kr_task(?int $now = null): string {
             $n['vorgemerkt']++;
         }
     }
+    // 2a) Rolle verletzt die Positivliste (z. B. Recht nachträglich ergänzt) → alle von Ko-fi vergebenen sofort entziehen
+    if (($why = kr_role_why(kr_role())) !== '') {
+        foreach ($db->query("SELECT * FROM kofi_members WHERE state = 'aktiv' AND origin = 'kofi'")->fetchAll(PDO::FETCH_ASSOC) as $m) {
+            $uid = (int)$m['user_id'];
+            $db->prepare("UPDATE kofi_members SET state = 'vermerk', note = ?, updated = ? WHERE user_id = ?")->execute([mb_substr($why, 0, 200), $now, $uid]);
+            if (kr_revoke($uid, $m)) { $n['entzogen']++; audit('Ko-fi: Supporter-Rolle entzogen', kr_label($uid) . ' – ' . $why, 'security', KR_SYS); }
+        }
+    }
     // 2) abgelaufen: nur Ko-fi-vergebene Rolle entziehen
     $st = $db->prepare("SELECT * FROM kofi_members WHERE state IN ('aktiv', 'vermerk') AND expires <= ?"); $st->execute([$now]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $m) {
         $uid = (int)$m['user_id'];
         $db->prepare("UPDATE kofi_members SET state = 'abgelaufen', updated = ? WHERE user_id = ?")->execute([$now, $uid]);   // zuerst: Abgleich der verwalteten Rolle zählt Ko-fi nicht mehr
-        $gone = $m['state'] === 'aktiv' && kr_revoke($uid, $m);
+        $gone = kr_revoke($uid, $m);   // nur Herkunft „kofi“ (auch bei „vermerk“, falls noch vorhanden)
         $n['abgelaufen']++; if ($gone) $n['entzogen']++;
         audit('Ko-fi: Supporter abgelaufen', kr_label($uid) . ($gone ? ' – Rolle entzogen' : ($m['origin'] === 'hand' ? ' – Rolle bleibt (von Hand/schon vorher vergeben)' : ' – keine Rollenänderung')), 'info', KR_SYS);
     }
     // 3) aufräumen
     foreach ([['DELETE FROM kofi_codes WHERE expires < ?', $now - KR_CODE_DAYS * 86400], ['DELETE FROM kofi_shop WHERE ts < ?', $now - KR_KEEP_SHOP_DAYS * 86400],
               ["DELETE FROM kofi_pending WHERE status <> 'offen' AND done_at < ?", $now - KR_KEEP_DONE_DAYS * 86400],
-              ["DELETE FROM kofi_pending WHERE status = 'offen' AND reason = 'link' AND created < ?", $now - KR_KEEP_OPEN_DAYS * 86400]] as [$sql, $cut]) {
+              ["DELETE FROM kofi_pending WHERE status = 'offen' AND reason IN ('link', 'pruefen') AND created < ?", $now - KR_KEEP_OPEN_DAYS * 86400]] as [$sql, $cut]) {
         $q = $db->prepare($sql); $q->execute([$cut]); $n['aufgeräumt'] += $q->rowCount();
     }
     $parts = [];

@@ -53,6 +53,21 @@ $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')
 $db->prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$U['vipmgr'], $vipRole]); roles_sync_compat($U['vipmgr']);
 $L = fn(int $id) => user_load($id);
 
+// ---------- Schema: Stufe 1 (alter Stand ohne mid) → Stufe 2 additiv ----------
+$db->exec("CREATE TABLE IF NOT EXISTS kofi_pending (id INTEGER PRIMARY KEY AUTOINCREMENT, mkey TEXT NOT NULL DEFAULT '', kofi_name TEXT NOT NULL DEFAULT '',
+    tier TEXT NOT NULL DEFAULT '', paid INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT 'link', user_id INTEGER NOT NULL DEFAULT 0, hint TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'offen', done_by INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 0)");
+$db->exec('CREATE INDEX IF NOT EXISTS idx_kofi_pending_status ON kofi_pending (status, reason)');
+$db->exec("CREATE TABLE IF NOT EXISTS kofi_shop (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL DEFAULT 0, kofi_name TEXT NOT NULL DEFAULT '',
+    items TEXT NOT NULL DEFAULT '', amount TEXT NOT NULL DEFAULT '', currency TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0)");
+$db->exec("INSERT INTO kofi_pending (kofi_name, created) VALUES ('Alt A', 1)"); $db->exec("INSERT INTO kofi_pending (kofi_name, created) VALUES ('Alt B', 1)");
+set_setting('kofirole_schema', '1');
+kr_schema();
+$dupMid = false; try { $db->exec("INSERT INTO kofi_shop (mid) VALUES ('x" . $sfx . "')"); $db->exec("INSERT INTO kofi_shop (mid) VALUES ('x" . $sfx . "')"); } catch (Throwable $e) { $dupMid = true; }
+t(in_array('mid', db_columns($db, 'kofi_pending'), true) && in_array('mid', db_columns($db, 'kofi_shop'), true) && (int)$one('SELECT COUNT(*) FROM kofi_pending WHERE mid IS NULL') === 2 && $dupMid,
+  'M4: Stufe 2 ergänzt mid (eindeutig) an kofi_pending/kofi_shop – Altbestand bleibt (NULL), doppelter mid abgelehnt (' . $engine . ')');
+$db->exec("DELETE FROM kofi_pending"); $db->exec("DELETE FROM kofi_shop");
+
 // ---------- Schema, Registrierung ----------
 kr_schema();
 t(!array_diff(['kofi_codes', 'kofi_members', 'kofi_pending', 'kofi_shop'], db_tables($db)) && setting('kofirole_schema') === KR_SCHEMA, 'Tabellen kofi_codes, kofi_members, kofi_pending, kofi_shop (' . $engine . ')');
@@ -109,23 +124,45 @@ t($has($U['name']), 'Stufenname ist einstellbar (Groß/Klein egal)');
 set_setting('kofi_role_tier', 'Supporter');
 $db->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$U['name'], $rid]); $db->prepare('DELETE FROM kofi_members WHERE user_id = ?')->execute([$U['name']]);
 
-// ---------- (b) E-Mail nur bestätigt und eindeutig ----------
+// ---------- K1: keine Zuordnung über Newsletter-/Konto-E-Mails ----------
 $nsub = function (string $mail, int $uid, bool $confirmed) {
-    news_db()->prepare('INSERT INTO news_subs (email, user_id, status, created, confirmed) VALUES (?, ?, ?, ?, ?)')->execute([$mail, $uid, $confirmed ? 'active' : 'pending', time(), $confirmed ? time() : 0]);
+    news_db()->prepare('INSERT INTO news_subs (email, user_id, status, created, confirmed) VALUES (?, ?, ?, ?, ?)')->execute([$mail, $uid, $confirmed ? 'active' : 'pending', time() - 3600, $confirmed ? time() - 3000 : 0]);
 };
 $nsub('mail-' . $sfx . '@example.invalid', $U['mail'], true);
-$nsub('unbest-' . $sfx . '@example.invalid', $U['unbest'], false);
-$nsub('doppelt-' . $sfx . '@example.invalid', $U['doppelt'], true);
-$db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute(['Doppelt-' . $sfx . '@example.invalid', $U['doppelt2']]);   // zweites Konto nennt dieselbe Adresse (unbestätigt)
 $db->prepare('UPDATE users SET email = ? WHERE id = ?')->execute(['unbest-' . $sfx . '@example.invalid', $U['unbest']]);
-vip_kofi_handle($mk(['email' => 'MAIL-' . $sfx . '@example.invalid']));
-t($has($U['mail']) && $M($U['mail'])['via'] === 'mail', 'Ko-fi-E-Mail = genau eine bestätigte E-Mail (doppeltes Opt-in) → Rolle');
 $before = $cntP();
+vip_kofi_handle($mk(['email' => 'MAIL-' . $sfx . '@example.invalid']));
 vip_kofi_handle($mk(['email' => 'unbest-' . $sfx . '@example.invalid']));
-vip_kofi_handle($mk(['email' => 'doppelt-' . $sfx . '@example.invalid']));
 vip_kofi_handle($mk(['email' => 'nix-' . $sfx . '@example.invalid', 'from_name' => 'name' . $sfx, 'message' => 'vrc: name' . $sfx]));
-t(!$has($U['unbest']) && !$has($U['doppelt']) && !$has($U['doppelt2']) && !$has($U['name']) && $cntP() === $before + 3,
-  'unbestätigte E-Mail, mehrdeutige E-Mail und gleicher Anzeige-/Benutzername: keine Rolle, „wartet auf Verknüpfung“');
+t(!$has($U['mail']) && !$has($U['unbest']) && !$has($U['name']) && $cntP() === $before + 3 && !function_exists('kr_mail_match'),
+  'bestätigte Newsletter-E-Mail, Konto-E-Mail und gleicher Name: keine Rolle, „wartet auf Verknüpfung“ (Weg über E-Mail gestrichen)');
+vip_kofi_handle($mk(['message' => kr_code_new($U['mail']), 'email' => 'mail-' . $sfx . '@example.invalid']));   // für spätere Prüfungen: per Code
+
+// ---------- P1: fremde Newsletter-Adresse übernehmen (beide Varianten) ----------
+$mails = [];
+$GLOBALS['__news_mail'] = function ($to, $subject, $body, $headers) use (&$mails) {
+    preg_match_all('/\r\n\r\n([A-Za-z0-9+\/=\r\n]+?)--gn/', $body, $mm);
+    $mails[] = [$to, implode("\n", array_map(fn($x) => base64_decode(str_replace("\r\n", '', $x)), $mm[1]))]; return true;
+};
+set_setting('news_guests', '1');
+$victim = 'opfer-' . $sfx . '@example.invalid';
+$db->prepare("INSERT INTO news_subs (email, user_id, status, salt, confirm_hash, created, confirmed) VALUES (?, 0, 'active', 'x', '', ?, ?)")->execute([$victim, $now - 900, $now - 800]);
+news_subscribe($victim, $U['doppelt']);   // Angreifer, angemeldet, ohne Zugriff auf das Postfach
+$row = $db->query("SELECT * FROM news_subs WHERE email = " . $db->quote($victim))->fetch(PDO::FETCH_ASSOC);
+$lastMail = end($mails);
+t((int)$row['user_id'] === 0 && (int)$row['link_uid'] === $U['doppelt'] && $lastMail && $lastMail[0] === $victim && str_contains($lastMail[1], '@doppelt' . $sfx),
+  'P1a: bestätigte Gast-Adresse wird NICHT ans Konto gehängt – neue Bestätigungs-Mail an die Adresse (nennt das Konto)');
+vip_kofi_handle($mk(['email' => $victim]));
+t(!$has($U['doppelt']), 'P1a: Angreifer bekommt keine Ko-fi-Zahlung/Rolle des Opfers');
+preg_match('/c=([0-9a-f]{48})/', $lastMail[1], $tm);
+t(news_confirm($tm[1] ?? '') && (int)$one('SELECT user_id FROM news_subs WHERE email = ?', [$victim]) === $U['doppelt'] && (int)$one('SELECT link_uid FROM news_subs WHERE email = ?', [$victim]) === 0,
+  'erst mit dem Link aus der Mail (Postfach-Besitz) wird verknüpft');
+$victim2 = 'opfer2-' . $sfx . '@example.invalid';
+$db->prepare("INSERT INTO news_subs (email, user_id, status, salt, confirm_hash, created, confirmed) VALUES (?, ?, 'pending', 'x', 'abc', ?, 0)")->execute([$victim2, $U['unbest'], $now - 1200]);
+news_subscribe($victim2, $U['doppelt2']);   // offene Anmeldung eines anderen Kontos übernehmen
+t((int)$one('SELECT user_id FROM news_subs WHERE email = ?', [$victim2]) === $U['unbest'] && (int)$one('SELECT link_uid FROM news_subs WHERE email = ?', [$victim2]) === $U['doppelt2'],
+  'P1b: offene Anmeldung – user_id bleibt bis zur Bestätigung unverändert');
+unset($GLOBALS['__news_mail']);
 
 // ---------- Besitzerin / Admins: nur Vermerk ----------
 $audN = (int)$one('SELECT COUNT(*) FROM audit_log');
@@ -172,7 +209,7 @@ t(kr_role_why(kr_role()) === '', 'Rolle mit nur „panel.access“ darf vergeben
 vip_kofi_handle($mk(['message' => kr_code_new($U['panel']), 'email' => 'panel-' . $sfx . '@example.invalid']));
 t($has($U['panel']) && in_array('panel.access', roles_user_permissions($U['panel']), true) && !array_diff(roles_user_permissions($U['panel']), ['panel.access', 'calendar.private', 'media.browse']),
   'Ko-fi-Supporter bekommt panel.access – und sonst nichts außer den Mitglied-Rechten');
-ob_start(); vip_kr_view(); $hp = (string)ob_get_clean();
+ob_start(); vip_kr_view($L($owner)); $hp = (string)ob_get_clean();
 t(str_contains($hp, 'Gameserver-Vorteil aktiv') && !str_contains($hp, 'greift nicht'), 'Zentrale: „🎮 Gameserver-Vorteil aktiv“, wenn die Rolle panel.access hat');
 $secN = (int)$one("SELECT COUNT(*) FROM audit_log WHERE action = 'Ko-fi: Supporter nur vermerkt' AND level = 'security'");
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, 'nsfw.view']);
@@ -255,6 +292,81 @@ t(!$has($U['code']), 'Abgleich der verwalteten Rollen vergibt die abgelaufene Ro
 $res2 = kr_task($later);
 t(!str_contains($res2, 'entzogen') && !str_contains($res2, 'abgelaufen'), 'zweiter Lauf: nichts mehr zu entziehen (' . $res2 . ')');
 
+// ---------- K2: Ko-fi-Token nur Besitzerin/Superuser ----------
+$tokEnc = setting('vip_kofi_token_enc');
+auth_start_session(user_load($U['vipmgr'])); current_user(true);
+$k2 = null; try { admin_vip_post('vip_kofi_settings', ['token' => 'selbst-gesetzt', 'list' => 0]); } catch (Throwable $e) { $k2 = $e; }
+$k2b = null; try { admin_vip_post('vip_kofi_settings', ['token_clear' => 1, 'list' => 0]); } catch (Throwable $e) { $k2b = $e; }
+t($k2 instanceof InvalidArgumentException && $k2b instanceof InvalidArgumentException && setting('vip_kofi_token_enc') === $tokEnc && vip_kofi_handle($mk(['verification_token' => 'selbst-gesetzt', 'message' => kr_code_new($U['vipmgr'])]))[0] === 401 && !$has($U['vipmgr']),
+  'K2: vip.manage allein darf den Ko-fi-Token weder setzen noch löschen (abgelehnt, Token unverändert, gefälschte Zustellung 401)');
+t(str_contains(admin_vip_post('vip_kofi_settings', ['list' => 0, 'sub_days' => 35]), 'gespeichert') && setting('vip_kofi_token_enc') === $tokEnc, 'K2: übrige Ko-fi-Einstellungen bleiben mit vip.manage möglich');
+auth_start_session(user_load($owner)); current_user(true);
+$secT = (int)$one("SELECT COUNT(*) FROM audit_log WHERE action LIKE 'Ko-fi: Verification Token%' AND level = 'security'");
+admin_vip_post('vip_kofi_settings', ['token' => $tok, 'list' => 0]);
+t(setting('vip_kofi_token_enc') !== $tokEnc && vip_secret('kofi') === $tok && (int)$one("SELECT COUNT(*) FROM audit_log WHERE action LIKE 'Ko-fi: Verification Token%' AND level = 'security'") === $secT + 1,
+  'K2: Besitzerin ändert den Token – Audit „security“');
+$_SESSION = []; current_user(true);
+set_setting('vip_kofi_types', implode(',', VIP_KOFI_TYPES));
+
+// ---------- M3 / P2: Rolle bekommt nachträglich ein verbotenes Recht ----------
+$p2 = auth_create('ptwo' . $sfx, $PW, $mem, 'P2'); $p3 = auth_create('pthree' . $sfx, $PW, $mem, 'P3');
+vip_kofi_handle($mk(['message' => kr_code_new($p2), 'email' => 'p2-' . $sfx . '@example.invalid']));
+vip_kofi_handle($mk(['message' => kr_code_new($p3), 'email' => 'p3-' . $sfx . '@example.invalid']));
+t($has($p2) && $has($p3), 'P2: beide per Code Supporter');
+$db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, 'users.manage']);
+t(!kr_active($p2) && (roles_managed_state($p2)['supporter'] ?? null) !== true, 'M3: kr_active zählt nicht, solange die Rolle die Positivliste verletzt');
+$sv = (int)$one('SELECT session_version FROM users WHERE id = ?', [$p2]);
+vip_kofi_handle($mk(['email' => 'p2-' . $sfx . '@example.invalid']));   // Monatszahlung
+t(!$has($p2) && $M($p2)['state'] === 'vermerk' && (int)$one('SELECT session_version FROM users WHERE id = ?', [$p2]) === $sv + 1, 'M3: Verlängerung bei verbotenem Recht → Rolle sofort entzogen, Sitzungen erneuert');
+$sv3 = (int)$one('SELECT session_version FROM users WHERE id = ?', [$p3]);
+$r3 = kr_task();
+t(!$has($p3) && $M($p3)['state'] === 'vermerk' && (int)$one('SELECT session_version FROM users WHERE id = ?', [$p3]) === $sv3 + 1 && str_contains($r3, 'entzogen'), 'M3: Task entzieht alle von Ko-fi vergebenen sofort (' . $r3 . ')');
+roles_sync_managed($p3);
+t(!$has($p3), 'M3: Abgleich der verwalteten Rollen gibt sie nicht zurück');
+$db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$rid, 'users.manage']);
+kr_task(time() + 80 * 86400);
+t(!$has($p2) && !$has($p3) && $M($p2)['state'] === 'abgelaufen', 'M3: nach Ablauf (Vermerk, Herkunft kofi) bleibt nichts zurück');
+
+// ---------- M4 / P3: Fehler → erneute Zustellung ohne Doppel ----------
+$pn = (int)$one('SELECT COUNT(*) FROM kofi_pending');
+$d3 = $mk(['email' => 'unbekannt-' . $sfx . '@example.invalid']);
+vip_kofi_handle($d3);
+$db->prepare('DELETE FROM vip_kofi_seen WHERE mid = ?')->execute([hash('sha256', 'kofi|' . json_decode($d3, true)['message_id'])]);
+vip_kofi_handle($d3);
+$ds = $mk(['type' => 'Shop Order', 'tier_name' => null, 'shop_items' => [['variation_name' => 'Tasse', 'quantity' => 1]]]);
+vip_kofi_handle($ds);
+$db->prepare('DELETE FROM vip_kofi_seen WHERE mid = ?')->execute([hash('sha256', 'kofi|' . json_decode($ds, true)['message_id'])]);
+vip_kofi_handle($ds);
+t((int)$one('SELECT COUNT(*) FROM kofi_pending') === $pn + 1 && (int)$one("SELECT COUNT(*) FROM kofi_shop WHERE items = 'Tasse × 1'") === 1, 'M4: erneute Zustellung derselben message_id → kein zweiter „wartet“-/Shop-Eintrag');
+// Fehler in kr_handle → seen gelöscht, Ko-fi darf neu zustellen
+set_setting('kofi_role_tier', 'Supporter');
+$de = $mk(['message' => kr_code_new($p2), 'email' => 'p2e-' . $sfx . '@example.invalid']);
+$pfx = db_is_mysql() ? (string)($GLOBALS['__db_cfg']['prefix'] ?? '') : '';   // die MySQL-Übersetzung setzt den Präfix nur beim ersten Tabellennamen
+$db->exec('ALTER TABLE kofi_members RENAME TO ' . $pfx . 'kofi_members_x');
+$thrown = false; try { vip_kofi_handle($de); } catch (Throwable $e) { $thrown = true; }
+$db->exec('ALTER TABLE kofi_members_x RENAME TO ' . $pfx . 'kofi_members');
+$seen = (int)$one('SELECT COUNT(*) FROM vip_kofi_seen WHERE mid = ?', [hash('sha256', 'kofi|' . json_decode($de, true)['message_id'])]);
+t($thrown && $seen === 0, 'M4: Fehler bei der Rollenvergabe → Zustellung nicht als verarbeitet gemerkt (Ko-fi stellt neu zu)');
+$r = vip_kofi_handle($de);
+t($r[0] === 200 && $has($p2), 'M4: erneute Zustellung nach dem Fehler vergibt die Rolle');
+
+// ---------- Zeitstempel fehlt / zu alt → Prüfung ----------
+$ts1 = auth_create('tsalt' . $sfx, $PW, $mem, 'TS');
+$r = vip_kofi_handle($mk(['message' => kr_code_new($ts1), 'email' => 'ts-' . $sfx . '@example.invalid', 'timestamp' => gmdate('Y-m-d\TH:i:s\Z', time() - 60 * 86400)]));
+$r2 = vip_kofi_handle($mk(['message' => kr_code_new($ts1), 'email' => 'ts2-' . $sfx . '@example.invalid', 'timestamp' => '']));
+$pp = $db->query("SELECT * FROM kofi_pending WHERE reason = 'pruefen' AND status = 'offen' AND user_id = " . (int)$ts1)->fetchAll(PDO::FETCH_ASSOC);
+t(!$has($ts1) && str_contains($r[1], 'Prüfung') && str_contains($r2[1], 'Prüfung') && count($pp) === 2, 'Zeitstempel älter als 40 Tage oder fehlend: keine Verlängerung, „zur Prüfung vorgemerkt“');
+t(str_contains(kr_assign($L($owner), (int)$pp[0]['id'], '#' . $ts1), 'Supporter') && $has($ts1) && abs((int)$M($ts1)['expires'] - (time() + 35 * 86400)) < 60, 'Besitzerin gibt die geprüfte Zahlung frei (35 Tage ab Freigabe)');
+
+// ---------- roles_sync_managed: Rolle mit Rechten entzogen → Sitzungen erneuert ----------
+$db->prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$rid, 'panel.access']);
+$sx = auth_create('syncx' . $sfx, $PW, $mem, 'SX');
+$db->prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)')->execute([$sx, $rid]);
+$svx = (int)$one('SELECT session_version FROM users WHERE id = ?', [$sx]);
+roles_sync_managed($sx);
+t(!$has($sx) && (int)$one('SELECT session_version FROM users WHERE id = ?', [$sx]) === $svx + 1, 'Abgleich entzieht verwaltete Rolle mit Recht → Sitzungen erneuert');
+
+
 // ---------- Protokoll + Datenschutz ----------
 $aud = json_encode($db->query("SELECT action, detail FROM audit_log WHERE action LIKE 'Ko-fi%'")->fetchAll(PDO::FETCH_ASSOC), JSON_UNESCAPED_UNICODE);
 $mem2 = json_encode($db->query('SELECT * FROM kofi_members')->fetchAll(PDO::FETCH_ASSOC)) . json_encode($db->query('SELECT * FROM kofi_pending')->fetchAll(PDO::FETCH_ASSOC));
@@ -276,7 +388,9 @@ t(!$M($U['code']) && !(int)$one('SELECT COUNT(*) FROM kofi_codes WHERE user_id =
 
 // ---------- Zentrale-Ansicht ----------
 $_SESSION = [];
-ob_start(); vip_kr_view(); $html = (string)ob_get_clean();
+ob_start(); vip_kr_view($L($U['vipmgr'])); $hv = (string)ob_get_clean();
+t(str_contains($hv, 'nur die Besitzerin und Superuser') && !str_contains($hv, 'Shopper') && !str_contains($hv, '🛒 Ko-fi-Shop') && !str_contains($hv, '@code' . $sfx), 'Zentrale ohne Besitzerin/Superuser: keine Ko-fi-Namen, Konten oder Shop-Liste');
+ob_start(); vip_kr_view($L($owner)); $html = (string)ob_get_clean();
 t(str_contains($html, '💖 Supporter-Rolle über Ko-fi') && str_contains($html, '🛒 Ko-fi-Shop') && !str_contains($html, '<script') && !str_contains($html, 'onsubmit') && !str_contains($html, 'example.invalid'), 'Zentrale: Ko-fi-Bereich ohne Inline-Skripte und ohne E-Mail');
 
 // ---------- echter Weg über kofi.php (eingebauter PHP-Server, wie vip_test) ----------
