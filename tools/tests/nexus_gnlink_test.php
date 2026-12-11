@@ -271,6 +271,14 @@ t($after['vrc_id'] === $before['vrc_id'] && $after['display_name'] === $before['
 $vdb->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['novrc']]);
 t(throws(fn() => vrc_save_account($U['adm'], ['id' => $vid('4'), 'displayName' => 'Neu'], ['auth' => 'z'])) && vrc_account($U['adm']) === null && vrc_users_for($vid('4')) === [$U['novrc']], 'Rennen ohne vorherige Verbindung: eigene Zeile entfernt, nur die andere bleibt');
 unset($GLOBALS['__vrc_save_race']);
+// Nachprüfung (mittel): abgelaufene VRChat-Sitzung der Webseite (Zeile weg) meldet Geräte nicht ab – ein ANDERES Konto an der ID schon
+$vX = $vid('e'); $vdb->prepare('DELETE FROM accounts WHERE user_id IN (?, ?)')->execute([$U['cat'], $U['ban']]);
+t(nx_gn_device_ok($U['cat'], $vX) && nx_gn_device_ok(0, $vX), 'Gerät bleibt gültig, wenn die VRChat-Verbindung nur abgelaufen ist (ID an keinem Konto)');
+vrc_save_account($U['ban'], ['id' => $vX, 'displayName' => 'Andere'], ['auth' => 'x']);
+t(!nx_gn_device_ok($U['cat'], $vX) && nx_gn_device_ok($U['ban'], $vX), 'Gerät ungültig, sobald die VRChat-ID an einem anderen Konto hängt');
+$GLOBALS['__vrc_save_race'] = 'phpinfo';
+t(!throws(fn() => vrc_save_account($U['ban'], ['id' => $vX, 'displayName' => 'Andere'], ['auth' => 'x'])), 'Test-Haken: nur Closure, kein Funktionsname');
+unset($GLOBALS['__vrc_save_race']);
 
 echo ($fails ? "✖ $fails von $n fehlgeschlagen" : "✔ $n Tests bestanden") . " ($engine)\n";
 if ($fails) echo @file_get_contents($tmp . '/srv.log');

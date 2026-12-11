@@ -545,7 +545,7 @@ function vrc_save_account(int $uid, array $user, array $cookies): void {
                        ON CONFLICT(user_id) DO UPDATE SET vrc_id = excluded.vrc_id, display_name = excluded.display_name, avatar = excluded.avatar,
                        cookies = excluded.cookies, me_json = excluded.me_json, connected_at = excluded.connected_at, last_error = \'\'')
             ->execute([$uid, $vid, $user['displayName'] ?? '', vrc_user_image($user), vrc_encrypt($cookies), json_encode(vrc_me_slim($user), JSON_UNESCAPED_UNICODE), time()]);
-    if (is_callable($GLOBALS['__vrc_save_race'] ?? null)) ($GLOBALS['__vrc_save_race'])($vid);   // Test-Haken (nur Tests, nie auf dem Server gesetzt): gleichzeitiges Speichern nachstellen
+    if (($GLOBALS['__vrc_save_race'] ?? null) instanceof Closure) ($GLOBALS['__vrc_save_race'])($vid);   // Test-Haken (nur Tests, nie auf dem Server gesetzt): gleichzeitiges Speichern nachstellen
     // Rennen schließen: hat ein anderes Konto dieselbe ID gleichzeitig gespeichert, die eigene Zeile zurücknehmen (alten Stand wiederherstellen).
     // Im ungünstigsten Fall nehmen beide zurück und versuchen es neu – nie bleiben zwei Konten an einer ID.
     if (array_diff(vrc_users_for($vid), [$uid])) {
