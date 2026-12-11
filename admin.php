@@ -209,7 +209,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $perm_for = [
         'toggle_nsfw' => 'settings.nsfw', 'user_save' => 'users.manage', 'user_delete' => 'users.manage', 'user_logout' => 'users.manage', 'user_bulk' => 'users.manage',
         'role_save' => 'roles.manage', 'role_delete' => 'roles.manage', 'role_copy' => 'roles.manage', 'matrix_save' => 'roles.manage', 'preview_start' => 'roles.manage',
-        'settings_save' => 'system.manage', 'privacy_save' => 'system.manage', 'clear_feed_cache' => 'system.manage', 'db_optimize' => 'system.manage',
+        'settings_save' => 'system.manage', 'privacy_save' => 'system.manage', 'support_save' => 'system.manage', 'clear_feed_cache' => 'system.manage', 'db_optimize' => 'system.manage',
         'reset_hub' => 'system.manage', 'logout_all' => 'system.manage', 'audit_prune' => 'system.manage', 'unlock_ips' => 'system.manage',
         'security_save' => 'security.manage', 'ip_add' => 'security.manage', 'ip_remove' => 'security.manage', 'ip_unlock' => 'security.manage', 'user_2fa_reset' => 'security.manage',
         'sessions_user_revoke' => 'sessions.manage', 'sessions_prune' => 'sessions.manage',
@@ -757,6 +757,13 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 privacy_save($_POST);
                 audit('Datenschutz-Angaben geändert', '', 'info');
                 $msg = 'Angaben für die Datenschutzerklärung gespeichert.';
+                break;
+
+            case 'support_save':   // ☕ Tip Us, Hoster-Fußzeile, Affiliate-Link (inc/core/support.php)
+                require_once __DIR__ . '/inc/core/support.php';
+                support_save($_POST);
+                audit('Unterstützen-Links geändert', '', 'info');
+                $msg = 'Einstellungen für Spendenknopf und Hoster-Hinweis gespeichert.';
                 break;
 
             case 'clear_feed_cache':
@@ -1980,6 +1987,21 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
             <?php endforeach; ?>
             <p class="muted small"><?php echo $pvs['privacy_updated'] !== '' ? 'Zuletzt gespeichert: ' . e(date('d.m.Y', strtotime($pvs['privacy_updated']) ?: time())) : 'Noch nicht ausgefüllt.'; ?></p>
             <button class="btn btn-gold">Speichern</button>
+        </form>
+        <?php require_once __DIR__ . '/inc/core/support.php'; $spc = support_cfg(); ?>
+        <form method="POST" class="panel" id="support">
+            <input type="hidden" name="tab" value="system"><input type="hidden" name="action" value="support_save">
+            <div class="panel-title"><span>// Unterstützen &amp; Hoster</span><a class="small" href="infrastruktur.php" target="_blank" rel="noopener">Seite ansehen ↗</a></div>
+            <p class="muted small">Schwebender Knopf „☕ Tip Us“ (unten links) und Fußzeile „Gehostet bei MC-HOST24 · Affiliate-Link“ auf öffentlichen Seiten – nie in der Zentrale oder im 18+-Bereich. Nur Links, keine fremden Skripte. Leere Felder = Standardwert.</p>
+            <label class="check"><input type="checkbox" name="support_tip_on" value="1" <?php echo $spc['tip'] ? 'checked' : ''; ?>> ☕ Spendenknopf und Link „Serverkosten direkt unterstützen“ zeigen</label>
+            <label class="field" for="sp-kofi">Ko-fi-Name (ko-fi.com/…) – Standard <?php echo e(SUPPORT_DEFAULT_KOFI); ?></label>
+            <input id="sp-kofi" type="text" name="support_kofi_name" value="<?php echo e(setting('support_kofi_name', '')); ?>" maxlength="40" placeholder="<?php echo e(SUPPORT_DEFAULT_KOFI); ?>">
+            <label class="field" for="sp-don">Adresse der Serverkosten-Spende (https)</label>
+            <input id="sp-don" type="url" name="support_donate_url" value="<?php echo e(setting('support_donate_url', '')); ?>" maxlength="300" placeholder="<?php echo e(SUPPORT_DEFAULT_DONATE); ?>">
+            <label class="check" style="margin-top:10px"><input type="checkbox" name="support_aff_on" value="1" <?php echo $spc['aff'] ? 'checked' : ''; ?>> 🖥 Hoster-Hinweis und Affiliate-Link zeigen (Fußzeile, Status, Infrastruktur)</label>
+            <label class="field" for="sp-aff">Affiliate-Adresse (https)</label>
+            <input id="sp-aff" type="url" name="support_aff_url" value="<?php echo e(setting('support_aff_url', '')); ?>" maxlength="300" placeholder="<?php echo e(SUPPORT_DEFAULT_AFF); ?>">
+            <button class="btn btn-gold" style="margin-top:12px">Speichern</button>
         </form>
         <div class="grid2">
             <div class="panel">

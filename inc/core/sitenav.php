@@ -5,6 +5,8 @@
  * Ausgenommen: Schnittstellen/Bilder/Downloads, die Landing-Page (eigenes Menü) und Seiten mit data-no-sitenav.
  */
 
+require_once __DIR__ . '/support.php';
+
 const SITENAV_SKIP = ['index.php', 'p.php', 'cron.php', 'session.php', 'toyrelay.php', 'client.php', 'backup.php',
     'nexusacct.php', 'nexuschat.php', 'nexuscomm.php', 'nexuswarn.php', 'nexuspulse.php', 'nexuslic.php', 'auth-discord.php', 'vip.php', 'kofi.php', 'botapi.php', 'media.php', 'adminapi.php',
     'avatar.php', 'avatar-mail.php', 'mailauth.php', 'mailconfig.php'];
@@ -33,7 +35,7 @@ const SITENAV_GROUPS = [
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
-    'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'moderation.php', 'design.php', 'datenschutz.php']],
+    'help'      => ['💡', 'Hilfe & Infos', 'Anleitungen, Rückmeldungen, Regeln', ['doku.php', 'hilfe.php', 'feedback.php', 'moderation.php', 'design.php', 'infrastruktur.php', 'datenschutz.php']],
     'tools'     => ['🧰', 'Werkzeuge', 'Links und Helfer', ['upload.php', '1linkseite.php', 'linkcheck.php', 'backup.php']],
 ];
 /** Nur für die Besitzerin (erstes Administrator-Konto, page_is_site_owner()): eigene Gruppe für PAGE_OWNER_ONLY */
@@ -52,7 +54,7 @@ const SITENAV_SHORT = [
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',
     'archiv.php' => 'Alle Versionen und Ankündigungen', 'feed.php' => 'Neuigkeiten aus dem Netz', 'calendar.php' => 'Termine und Kalender-Abos', 'countdown.php' => 'Countdowns bis zum Ereignis',
     'doku.php' => 'Anleitung zu den Apps', 'hilfe.php' => 'Hilfe-Artikel mit Suche', 'feedback.php' => 'Ideen und Fehler melden', 'moderation.php' => 'Entscheidungen zu deinen Inhalten',
-    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'upload.php' => 'Bilder hochladen und teilen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
+    'design.php' => 'Farben, Schrift, Bausteine', 'datenschutz.php' => 'Datenschutzerklärung', 'infrastruktur.php' => 'Wo wir laufen: Server und Speicher', 'upload.php' => 'Bilder hochladen und teilen', '1linkseite.php' => 'Tools, News und Ressourcen', 'linkcheck.php' => 'Links der Hubs prüfen',
     'backup.php' => 'Daten als ZIP sichern', 'budget.php' => 'Monatsbudget und Sparziele', 'conplan.php' => 'Con-Budget und Planung',
 ];
 
@@ -209,6 +211,7 @@ function a11y_fix(string $buf): string {
         $bp = strripos($out, '</body>');
         $out = $bp === false ? $out . $tags : substr($out, 0, $bp) . $tags . substr($out, $bp);
     }
+    if (function_exists('support_inject')) $out = support_inject($out, basename((string)($_SERVER['SCRIPT_NAME'] ?? '')));   // ☕ Tip Us + Hoster-Fußzeile (inc/core/support.php)
     return $out;
 }
 

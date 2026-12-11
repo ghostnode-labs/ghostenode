@@ -9,6 +9,7 @@
  */
 require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/modules/status.php';
+require_once __DIR__ . '/inc/core/support.php';   // Karte „Unser Hoster“
 
 $sum = st_summary();
 if (isset($_GET['api']) || ($_GET['format'] ?? '') === 'json') {
@@ -70,6 +71,7 @@ body.st{padding:0;display:block}
 .st-key i{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:5px}
 .st-note,.st-inc{border-left:4px solid var(--accent-gold);padding:6px 12px;margin:8px 0}.st-note.resolved,.st-inc.done{border-color:var(--accent-green)}.st-inc{border-color:var(--accent-red)}
 .st-note p{margin:4px 0 0;white-space:pre-line}
+.st-card a{color:var(--accent-cyan);text-decoration:underline;text-underline-offset:3px}
 .st-foot{color:var(--text-muted);font-size:.8rem}
 @media (prefers-reduced-motion:no-preference){.st-bars i{transition:opacity .2s}}
 </style>
@@ -108,6 +110,12 @@ body.st{padding:0;display:block}
             <?php endforeach; ?>
         </section>
         <?php endif; ?>
+        <?php $sup = support_cfg(); ?>
+        <section class="st-card sz-s" aria-labelledby="st-h-host"><h2 id="st-h-host">Unser Hoster</h2>
+            <p class="st-meta" style="margin:0 0 8px"><span aria-hidden="true">🖥</span> <a href="infrastruktur.php">Gehostet bei MC-HOST24</a></p>
+            <?php if ($sup['aff']): ?><p class="st-meta" style="margin:0 0 8px"><a href="<?= e($sup['aff_url']) ?>" target="_blank" rel="noopener sponsored" title="<?= e(SUPPORT_AFF_NOTE) ?>">Affiliate-Link</a> (gekennzeichnet)</p><?php endif; ?>
+            <?php if ($sup['tip']): ?><p class="st-meta" style="margin:0"><a href="<?= e($sup['donate']) ?>" target="_blank" rel="noopener noreferrer">Serverkosten direkt unterstützen</a></p><?php endif; ?>
+        </section>
         <p class="st-foot sz-xl">Letzte Messung: <?= $sum['checked'] ? date('d.m.Y H:i', $sum['checked']) : '–' ?> · Seite lädt alle 2 Minuten neu · JSON: <a href="status.php?format=json">status.php?format=json</a></p>
     </main>
 </div>

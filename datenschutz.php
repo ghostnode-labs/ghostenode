@@ -207,6 +207,13 @@ $table = function (array $rows): string {
             <div data-no-i18n><?php echo $table($BOT); ?></div>
         </section>
 
+        <section class="ds-card sz-m" id="affiliate" data-no-i18n>
+            <h2>Affiliate-Link &amp; Spenden-Links</h2>
+            <p>Auf der Webseite stehen ein Spendenknopf („Tip Us“, Ko-fi), ein Link zur Spende für die Serverkosten bei MC-HOST24 und ein <b>Affiliate-Link</b> zu MC-HOST24 (Hoster). Es sind nur Links: Beim Laden unserer Seiten werden keine Skripte, Bilder oder Rahmen dieser Anbieter eingebunden, es fließen keine Daten dorthin.</p>
+            <p>Erst wenn du einen Link anklickst, öffnet sich die Seite des Anbieters in einem neuen Tab. Dann erhält er wie bei jedem Aufruf deine IP-Adresse und Browser-Angaben. Bei einem Affiliate-Link kann der Anbieter ein Cookie oder eine Kennung setzen, damit er eine Bestellung uns zuordnen kann; dafür erhalten wir eine Provision, für dich ändert sich am Preis nichts. Was der Anbieter speichert, steht in dessen Datenschutzerklärung (MC-HOST24, Ko-fi, PayPal, Stripe).</p>
+            <p>Spenden über Ko-fi laufen über PayPal oder Stripe (US-Anbieter, CLOUD Act). Spenden für die Serverkosten werden bei MC-HOST24 als Guthaben verbucht; wir können sie dir nicht zuordnen und erhalten keine Zahlungsdaten. Beides ist freiwillig und für keine Funktion nötig. Mehr dazu: <a href="infrastruktur.php">Unsere Infrastruktur</a>.</p>
+        </section>
+
         <section class="ds-card sz-m" id="rechtsgrundlagen" data-no-i18n>
             <h2>Rechtsgrundlagen</h2>
             <ul>
