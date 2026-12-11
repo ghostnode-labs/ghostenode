@@ -444,7 +444,7 @@ t $(( $? == 0 )) "Compose mit Office: festes Abbild, nur 127.0.0.1:18121, aliasg
 ! ( NC_OFFLINE=1 NC_OFFICE=1 nc_compose_yml ) | grep -q office; t $(( $? == 0 )) "Erstinstallation ohne Netz: nie ein Office-Container"
 NG=$(nc_office_nginx_conf 1); NG0=$(nc_office_nginx_conf 0)
 grep -qF "server_name office.example.org;" <<<"$NG" && grep -qF 'Strict-Transport-Security' <<<"$NG" && grep -qF 'location ^~ /browser/dist/admin { return 404; }' <<<"$NG" \
-  && grep -qF 'location ^~ /cool/adminws { return 404; }' <<<"$NG" && grep -qF 'location = /cool/getMetrics { return 404; }' <<<"$NG" && grep -qF 'location / { return 404; }' <<<"$NG" \
+  && grep -qF 'location ^~ /cool/adminws { return 404; }' <<<"$NG" && grep -qF 'location ^~ /cool/getMetrics { return 404; }' <<<"$NG" && grep -qF 'allow 172.30.120.0/24; allow 127.0.0.1; deny all;' <<<"$NG" && grep -qF 'location / { return 404; }' <<<"$NG" \
   && grep -qF 'proxy_set_header Upgrade $http_upgrade;' <<<"$NG" && grep -qF 'proxy_pass http://127.0.0.1:18121;' <<<"$NG" && ! grep -qiE 'X-Frame-Options|Content-Security' <<<"$NG"
 t $(( $? == 0 )) "nginx Office: Admin-Konsole/Zahlen gesperrt, nur Office-Pfade, WebSocket, HSTS, alles andere 404, keine doppelten Frame-Kopfzeilen"
 ! grep -q '443' <<<"$NG0" && grep -qF 'return 503' <<<"$NG0"; t $(( $? == 0 )) "nginx Office ohne Zertifikat: nur Port 80 (503 + ACME)"
@@ -478,8 +478,8 @@ export STUB_OFFICE_CODE=200
 : > "$OUT"; : > "$LOG"; : > "$ARGV"
 ( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/screen_o2.txt" 2>&1; is "$?" "0" "office an (gesund, mit Zertifikat)"
 has "$ARGV" 'occ config:app:set richdocuments wopi_url --value=https://office\.example\.org$' && has "$ARGV" 'occ config:app:set richdocuments public_wopi_url --value=https://office\.example\.org$' \
-  && has "$ARGV" 'occ config:app:set richdocuments wopi_allowlist --value=172\.30\.121\.0/24,203\.0\.113\.7$' && has "$ARGV" 'occ config:app:set richdocuments disable_certificate_verification --value=no$' && has "$ARGV" 'occ richdocuments:activate-config$'
-t $(( $? == 0 )) "richdocuments: wopi_url/public_wopi_url = https://office.example.org, wopi_allowlist nur Office-Netz + Server-IP, Zertifikatsprüfung an, Verbindung geprüft"
+  && has "$ARGV" 'occ config:app:set richdocuments wopi_allowlist --value=172\.30\.121\.0/24$' && has "$ARGV" 'occ config:app:set richdocuments disable_certificate_verification --value=no$' && has "$ARGV" 'occ richdocuments:activate-config$'
+t $(( $? == 0 )) "richdocuments: wopi_url/public_wopi_url = https://office.example.org, wopi_allowlist nur Office-Netz (G1), Zertifikatsprüfung an, Verbindung geprüft"
 ! has "$ARGV" 'allow_local_remote_servers' && ! has "$ARGV" 'disable_certificate_verification --value=yes'; t $(( $? == 0 )) "kein allow_local_remote_servers, Zertifikatsprüfung nie aus"
 is "$(ofs_get mode)" eigen "Zustand: Modus eigen"; is "$(ofs_get by)" manual "Zustand: von Hand"; is "$(ofs_get auto)" 1 "Zustand: Automatik an (Standard)"
 grep -q 'listen 443' "$OF" && grep -q 'ssl_certificate .*office.example.org/fullchain.pem' "$OF"; t $(( $? == 0 )) "nginx-Block mit HTTPS (Zertifikat office.example.org)"
@@ -506,8 +506,11 @@ CODEI=$NC_DATA/html/custom_apps/richdocumentscode/appinfo/info.xml; mkdir -p "$(
 : > "$OUT"; : > "$ARGV"
 ( set -Eeu; ARGS=(office ersatz); cmd_nextcloud ) > "$T/o7.txt" 2>&1; is "$?" 0 "office ersatz (richdocumentscode vorhanden)"
 has "$ARGV" 'occ app:enable richdocumentscode$' && has "$ARGV" 'occ config:app:set richdocuments wopi_url --value=https://cloud\.example\.org/custom_apps/richdocumentscode/proxy\.php\?req=$' \
-  && has "$ARGV" 'occ config:app:delete richdocuments public_wopi_url$' && has "$ARGV" 'occ config:app:delete richdocuments wopi_allowlist$' && has "$ARGV" 'occ config:app:set richdocuments disable_certificate_verification --value=no$' && has "$ARGV" 'occ richdocuments:activate-config$'
-t $(( $? == 0 )) "Ersatz: wopi_url = <cloud>/custom_apps/richdocumentscode/proxy.php?req= (wie „eingebaute CODE verwenden“), public_wopi_url + Erlaubnisliste weg, Zertifikatsprüfung an"
+  && has "$ARGV" 'occ config:app:delete richdocuments public_wopi_url$' && has "$ARGV" 'occ config:app:set richdocuments wopi_allowlist --value=172\.30\.120\.0/24,127\.0\.0\.1,::1,203\.0\.113\.7$' && has "$ARGV" 'occ config:app:set richdocuments disable_certificate_verification --value=no$' && has "$ARGV" 'occ richdocuments:activate-config$'
+t $(( $? == 0 )) "Ersatz: wopi_url = <cloud>/custom_apps/richdocumentscode/proxy.php?req= (wie „eingebaute CODE verwenden“), public_wopi_url weg, Erlaubnisliste nie leer (M1), Zertifikatsprüfung an"
+: > "$ARGV"; ( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/o7b.txt" 2>&1
+has "$ARGV" 'occ app:disable richdocumentscode$'; t $(( $? == 0 )) "M2: zurück auf eigen schaltet die eingebaute CODE aus ($(tail -c 300 "$T/o7b.txt"))"
+: > "$OUT"; : > "$ARGV"; ( set -Eeu; ARGS=(office ersatz); cmd_nextcloud ) > "$T/o7.txt" 2>&1; is "$?" 0 "office ersatz (wieder, für die folgenden Prüfungen)"
 is "$(ofs_get mode)" ersatz "Zustand: Modus ersatz"; is "$(ofs_get by)" manual "Zustand: von Hand umgeschaltet"
 grep -q '^  office:' "$NC_DIR/docker-compose.yml" && [ -f "$CODEI" ] && [ -f "$OF" ] && ! has "$ARGV" 'app:disable richdocumentscode'; t $(( $? == 0 )) "Ersatz: Container, nginx-Block und App richdocumentscode bleiben"
 # von Hand auf Ersatz: Automatik schaltet NICHT zurück

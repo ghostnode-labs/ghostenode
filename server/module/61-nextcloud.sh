@@ -549,7 +549,11 @@ nc_office_nginx_conf() {   # nc_office_nginx_conf TLS(0|1)
     echo "    # gesperrt: Admin-Konsole und Zahlen (länger als die erlaubten Pfade darunter → gewinnen)"
     echo "    location ^~ /browser/dist/admin { return 404; }"
     echo "    location ^~ /cool/adminws { return 404; }"
-    echo "    location = /cool/getMetrics { return 404; }"
+    echo "    location ^~ /cool/getMetrics { return 404; }"
+    echo "    location ~ ^/cool/(convert-to|extract-|transform-|render-search-result) {   # Umwandlungsdienst nur intern"
+    echo "        allow $NC_SUBNET; allow 127.0.0.1; deny all;"
+    nc_office_proxy
+    echo "    }"
     echo "    location ^~ /browser {"; nc_office_proxy; echo "    }"
     echo "    location ^~ /hosting/discovery {"; nc_office_proxy; echo "    }"
     echo "    location ^~ /hosting/capabilities {"; nc_office_proxy; echo "    }"
@@ -1379,6 +1383,7 @@ nc_office_wait() {   # bis Collabora am lokalen Port antwortet → 0 ok
 }
 nc_office_reach() {   # kann der Nextcloud-Container Collabora über die öffentliche Adresse erreichen (HTTPS, Zertifikat geprüft)? → 0 ja
     local o
+    nc_host_ok "$NC_OFFICE_HOST" || return 1
     o=$(nc_dc exec -T -u www-data app php -d error_reporting=0 -r '$c = stream_context_create(["http" => ["timeout" => 10]]); echo (string)@file_get_contents("https://'"$NC_OFFICE_HOST"'/hosting/discovery", false, $c);' </dev/null 2>/dev/null) || o=''
     [[ "$o" == *wopi-discovery* ]]
 }
@@ -1442,17 +1447,24 @@ nc_office_code_app() {   # Id der installierten eingebauten CODE (Ersatz): richd
 }
 nc_rd_set() { nc_run_log nc_occ config:app:set richdocuments "$1" --value="$2" </dev/null; }
 nc_rd_del() { nc_run_log nc_occ config:app:delete richdocuments "$1" </dev/null || true; }
-nc_office_allowlist() {   # wopi_allowlist: nur das Netz des Office-Containers + die eigene öffentliche Adresse des Servers (falls Collabora so zurückruft)
+nc_office_allowlist() {   # wopi_allowlist (eigener Server): nur das Netz des Office-Containers – Collabora ruft über host-gateway zurück, nie über die öffentliche IP
+    printf '%s' "$NC_OFFICE_SUBNET"
+}
+nc_office_allowlist_ersatz() {   # wopi_allowlist (Ersatz): die eingebaute CODE ruft aus dem App-Container zurück – App-Netz, localhost und (Hairpin) die eigene öffentliche Adresse; nie leer
     local ip; ip=$(public_ip 2>/dev/null) || ip=''
-    if [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then printf '%s,%s' "$NC_OFFICE_SUBNET" "$ip"; else printf '%s' "$NC_OFFICE_SUBNET"; fi
+    printf '%s,127.0.0.1,::1' "$NC_SUBNET"
+    [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && printf ',%s' "$ip"
+    return 0
 }
 nc_office_set_eigen() {   # richdocuments → eigener Collabora-Server (nur Werte ohne Geheimnis) → 0 ok
-    local bad=0 u="https://$NC_OFFICE_HOST"
+    local bad=0 code u="https://$NC_OFFICE_HOST"
     nc_rd_set wopi_url "$u" || bad=1
     nc_rd_set public_wopi_url "$u" || bad=1
     nc_rd_set wopi_allowlist "$(nc_office_allowlist)" || bad=1
     nc_rd_set disable_certificate_verification no || bad=1
     [ "$bad" = 0 ] && { nc_run_log nc_occ richdocuments:activate-config </dev/null || bad=1; }
+    # die eingebaute CODE im Modus „eigen“ ausschalten: ihr proxy.php ist sonst ohne Anmeldung erreichbar und startet coolwsd im App-Container (set_ersatz schaltet sie wieder ein)
+    if [ "$bad" = 0 ] && code=$(nc_office_code_app 2>/dev/null); then nc_run_log nc_occ app:disable "$code" </dev/null || warn "Office: eingebaute CODE ($code) nicht ausgeschaltet – ghostnode nextcloud occ app:disable $code"; fi
     return $bad
 }
 nc_office_set_ersatz() {   # nc_office_set_ersatz APP → dieselben Werte wie die Nextcloud-Option „eingebaute CODE verwenden“ (AdminSettings.vue: wopi_url = <Adresse der App>/proxy.php?req=, Zertifikatsprüfung an) → 0 ok
@@ -1460,7 +1472,7 @@ nc_office_set_ersatz() {   # nc_office_set_ersatz APP → dieselben Werte wie di
     nc_run_log nc_occ app:enable "$app" </dev/null || bad=1
     nc_rd_set wopi_url "https://$NC_HOST/custom_apps/$app/proxy.php?req=" || bad=1
     nc_rd_del public_wopi_url
-    nc_rd_del wopi_allowlist   # die eingebaute CODE ruft von innen zurück (Container selbst) – eine Liste mit dem Collabora-Netz würde sie aussperren
+    nc_rd_set wopi_allowlist "$(nc_office_allowlist_ersatz)" || bad=1   # nie leer: sonst nähme WOPI im Ersatz Anfragen von überall an
     nc_rd_set disable_certificate_verification no || bad=1
     [ "$bad" = 0 ] && { nc_run_log nc_occ richdocuments:activate-config </dev/null || bad=1; }
     return $bad
@@ -1491,10 +1503,10 @@ nc_office_infra() {   # Zertifikat, nginx, Container, richdocuments (idempotent)
     nc_office_nginx
     nc_files
     if ! docker image inspect "$NC_OFFICE_IMAGE" >/dev/null 2>&1; then
-        nc_run_log nc_dc pull -q || die "Office-Abbild nicht ladbar (Docker Hub erreichbar?) – Protokoll: $NC_LOG"
+        nc_run_log nc_dc pull -q || { warn "Office-Abbild nicht ladbar (Docker Hub erreichbar?) – Protokoll: $NC_LOG"; return 1; }
         ok "Office-Abbild geladen (Tag + Digest geprüft)"
     fi
-    nc_run_log nc_dc up -d --remove-orphans || die "Collabora startet nicht – Protokoll: $NC_LOG"
+    nc_run_log nc_dc up -d --remove-orphans || { warn "Collabora startet nicht – Protokoll: $NC_LOG"; return 1; }
     if nc_office_wait; then ok "Collabora läuft (127.0.0.1:$NC_OFFICE_PORT, RAM-Grenze $NC_OFFICE_MEM)"; else warn "Collabora antwortet noch nicht (ghostnode nextcloud logs) – beim nächsten update erneut geprüft."; rc=1; fi
     if nc_app_pinned richdocuments "$NC_OFFICE_APP_VERSION" "$NC_OFFICE_APP_URL" "$NC_OFFICE_APP_SHA256" 1; then NC_OFFICE_APP=$NC_APP_HAVE; else rc=1; fi
     nc_save; nc_state
@@ -1552,7 +1564,7 @@ nc_office_watch() {   # Wächter im 10-Minuten-Abgleich: Container prüfen; 2× 
     if [ "$OFS_MODE" = eigen ] && [ "$h" = 0 ] && [ "$OFS_FAILS" -ge "$NC_OFFICE_STRIKES" ]; then
         if ! nc_office_code_app >/dev/null 2>&1; then
             [ "$OFS_FAILS" = "$NC_OFFICE_STRIKES" ] && { warn "Office: Collabora $OFS_FAILS× ungesund, aber kein Ersatz installiert (App richdocumentscode über das App-Store-Fenster: ghostnode nextcloud appstore an)."; nc_office_log "kein Ersatz installiert – kein Wechsel"; }
-        elif [ "$since" -lt "$NC_OFFICE_HOLD" ]; then
+        elif [ "$OFS_BY" = auto ] && [ "$since" -lt "$NC_OFFICE_HOLD" ]; then
             nc_office_log "Wechsel auf den Ersatz aufgeschoben (Flatterschutz: letzter Wechsel vor ${since}s, Mindestabstand ${NC_OFFICE_HOLD}s)"
         elif nc_office_apply_mode ersatz auto ungesund; then
             warn "Office: Collabora $NC_OFFICE_STRIKES× hintereinander ungesund – Nextcloud nutzt jetzt den ERSATZ (eingebaute CODE). Prüfen: ghostnode nextcloud office status · Zurück erfolgt automatisch."
