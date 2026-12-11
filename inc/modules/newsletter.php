@@ -149,6 +149,23 @@ function news_render(array $issue, string $unsubUrl): array {
     return [$text, $html];
 }
 
+/** höchstens $max Bestätigungs-Mails je Adresse und Tag (gegen Mail-Flut als Belästigung) */
+function news_daily_over(string $email, int $max = 3): bool {
+    $dir = DATA_DIR . '/newsletter';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    $f = $dir . '/day_' . substr(hash('sha256', 'nld|' . $email), 0, 20) . '.json';
+    $h = @fopen($f, 'c+');
+    if (!$h) return false;
+    flock($h, LOCK_EX);
+    $d = json_decode((string)stream_get_contents($h), true) ?: [];
+    $day = gmdate('Ymd');
+    if (($d['d'] ?? '') !== $day) $d = ['d' => $day, 'n' => 0];
+    $over = ++$d['n'] > $max;
+    ftruncate($h, 0); rewind($h); fwrite($h, json_encode($d)); flock($h, LOCK_UN); fclose($h);
+    if (mt_rand(1, 200) === 1) foreach (glob($dir . '/day_*.json') ?: [] as $x) if (time() - (int)@filemtime($x) > 2 * 86400) @unlink($x);
+    return $over;
+}
+
 // ---------- Anmelden / Bestätigen / Abmelden ----------
 /**
  * Anmeldung anstoßen: legt (oder erneuert) eine unbestätigte Anmeldung an und schickt die Bestätigungs-Mail.
@@ -165,7 +182,9 @@ function news_subscribe(string $email, int $uid = 0, ?int $now = null): string {
     $s = news_sub_by_email($email);
     if ($s && $s['status'] === 'active') {
         // Konto verknüpfen nur nach neuer Bestätigung durch die Adresse selbst (sonst könnte jemand eine fremde, bestätigte Adresse übernehmen)
-        if ($uid > 0 && (int)$s['user_id'] !== $uid && (int)$s['link_created'] <= $now - 600) {
+        if ($uid > 0 && (int)$s['user_id'] !== $uid && (int)$s['link_created'] <= $now - 600
+            && !((int)$s['link_uid'] > 0 && (int)$s['link_uid'] !== $uid && (int)$s['link_created'] > $now - 48 * 3600)   // fremden offenen Verknüpfungswunsch nicht überschreiben
+            && !news_daily_over($email)) {
             $tok = bin2hex(random_bytes(24));
             $db->prepare('UPDATE news_subs SET link_uid = ?, link_hash = ?, link_created = ? WHERE id = ?')->execute([$uid, hash('sha256', $tok), $now, $s['id']]);
             news_confirm_mail($email, $tok, $uid);
@@ -173,6 +192,12 @@ function news_subscribe(string $email, int $uid = 0, ?int $now = null): string {
         return $generic;
     }
     if ($s && (int)$s['created'] > $now - 600) return $generic;   // höchstens eine Bestätigungs-Mail je 10 Minuten
+    // offene Anmeldung eines ANDEREN Kontos (oder Gast-Anmeldung, die ein Konto übernehmen will) nicht umbiegen, solange sie gilt (48 h)
+    if ($s && $s['status'] !== 'active' && (int)$s['created'] > $now - 48 * 3600) {
+        $owner = (int)$s['link_uid'] > 0 ? (int)$s['link_uid'] : (int)$s['user_id'];
+        if ($owner > 0 && $owner !== max(0, $uid)) return $generic;
+    }
+    if (news_daily_over($email)) return $generic;   // höchstens 3 Bestätigungs-Mails je Adresse und Tag
     if ($uid > 0) { $old = news_sub_of_user($uid); if ($old && $old['email'] !== $email) $db->prepare('DELETE FROM news_subs WHERE id = ?')->execute([$old['id']]); }   // eine Adresse je Konto
     $tok = bin2hex(random_bytes(24));
     // offene Anmeldung einer fremden Adresse: user_id bleibt, das anfragende Konto wird erst mit der Bestätigung übernommen (link_uid)

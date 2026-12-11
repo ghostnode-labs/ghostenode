@@ -160,8 +160,9 @@ t(news_confirm($tm[1] ?? '') && (int)$one('SELECT user_id FROM news_subs WHERE e
 $victim2 = 'opfer2-' . $sfx . '@example.invalid';
 $db->prepare("INSERT INTO news_subs (email, user_id, status, salt, confirm_hash, created, confirmed) VALUES (?, ?, 'pending', 'x', 'abc', ?, 0)")->execute([$victim2, $U['unbest'], $now - 1200]);
 news_subscribe($victim2, $U['doppelt2']);   // offene Anmeldung eines anderen Kontos übernehmen
-t((int)$one('SELECT user_id FROM news_subs WHERE email = ?', [$victim2]) === $U['unbest'] && (int)$one('SELECT link_uid FROM news_subs WHERE email = ?', [$victim2]) === $U['doppelt2'],
-  'P1b: offene Anmeldung – user_id bleibt bis zur Bestätigung unverändert');
+t((int)$one('SELECT user_id FROM news_subs WHERE email = ?', [$victim2]) === $U['unbest'] && (int)$one('SELECT link_uid FROM news_subs WHERE email = ?', [$victim2]) === 0
+  && (string)$one('SELECT confirm_hash FROM news_subs WHERE email = ?', [$victim2]) === 'abc',
+  'P1b: offene Anmeldung eines anderen Kontos wird nicht umgebogen (user_id, Token und link_uid bleiben)');
 unset($GLOBALS['__news_mail']);
 
 // ---------- Besitzerin / Admins: nur Vermerk ----------

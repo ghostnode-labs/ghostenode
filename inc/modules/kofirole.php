@@ -281,7 +281,8 @@ function kr_handle_sub(array $j, string $tier, int $now): string {
         return 'Supporter: zur Prüfung vorgemerkt';
     }
     if ($uid <= 0) {
-        $id = kr_pending_add('link', $j, $paid, 0, $mkey, $now);
+        // ohne Zuordnung: unplausibler Zeitstempel nie übernehmen – als „prüfen“ vormerken (Laufzeit dann ab der Freigabe)
+        $id = kr_pending_add($plausible ? 'link' : 'pruefen', $j, $plausible ? $paid : $now, 0, $mkey, $now);
         audit('Ko-fi: Supporter wartet auf Verknüpfung', 'Eintrag #' . $id . ' (keine sichere Zuordnung)', 'info', KR_SYS);
         return 'Supporter: wartet auf Verknüpfung';
     }
@@ -331,7 +332,7 @@ function kr_can_assign(?array $actor): bool {
 function kr_need_assign(?array $actor, string $what): void {
     if (kr_can_assign($actor)) return;
     audit('Ko-fi: Aktion verweigert', $what . ' – nur Besitzerin/Superuser', 'security', $actor);
-    throw new InvalidArgumentException('Ko-fi-Zahlungen Konten zuordnen dürfen nur die Besitzerin und Superuser.');
+    throw new InvalidArgumentException('Diese Ko-fi-Aktion dürfen nur die Besitzerin und Superuser ausführen.');
 }
 function kr_pending_list(string $status = 'offen'): array {
     $st = kr_db()->prepare('SELECT * FROM kofi_pending WHERE status = ? ORDER BY created DESC, id DESC LIMIT 200'); $st->execute([$status]);
@@ -365,7 +366,7 @@ function kr_assign(array $actor, int $pid, string $who, ?int $now = null): strin
         audit('Ko-fi: Zahlung zugeordnet (vorgemerkt, Not-Aus)', 'Eintrag #' . $pid . ' → @' . $u['username'], 'security', $actor);
         return 'Zugeordnet – wegen des Not-Aus wird die Rolle erst danach vergeben.';
     }
-    $st = kr_grant((int)$u['id'], $p['reason'] === 'pruefen' ? $now : (int)$p['paid'], (string)$p['tier'], 'zuordnung', (string)$p['mkey'], $now, $actor);   // „prüfen“: ab Freigabe
+    $st = kr_grant((int)$u['id'], $p['reason'] === 'pruefen' ? $now : min((int)$p['paid'], $now), (string)$p['tier'], 'zuordnung', (string)$p['mkey'], $now, $actor);   // „prüfen“: ab Freigabe
     kr_db()->prepare("UPDATE kofi_pending SET status = 'erledigt', user_id = ?, done_by = ?, done_at = ? WHERE id = ?")->execute([(int)$u['id'], (int)$actor['id'], $now, $pid]);
     audit('Ko-fi: Zahlung zugeordnet', 'Eintrag #' . $pid . ' → @' . $u['username'] . ' (' . $st . ')', 'security', $actor);
     return match ($st) {
