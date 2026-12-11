@@ -12,7 +12,7 @@
  *    Nie über den Anzeigenamen. Sonst: Eintrag „wartet auf Verknüpfung“ – die Besitzerin bzw. ein Superuser ordnet in der Zentrale zu.
  *  - Ablauf 35 Tage nach der letzten Zahlung (täglicher Task „kofirole“); jede Monatszahlung verlängert. Entzogen wird nur, was
  *    Ko-fi selbst vergeben hat (Herkunft „kofi“) – von Hand vergebene bzw. schon vorhandene Rolle bleibt.
- *  - Schutz: nie eine Rolle mit Rechten/Systemrolle/18+; Besitzerin, Admins (Systemrolle) und gesperrte Konten bekommen nur einen
+ *  - Schutz: nur Rechte aus KOFI_ROLE_ALLOWED_PERMS (panel.access), nie Systemrolle/18+; Besitzerin, Admins (Systemrolle) und gesperrte Konten bekommen nur einen
  *    Vermerk, keine Rollenänderung; während des Not-Aus (Panik) wird nichts vergeben, die Zahlung wird vorgemerkt.
  *  - Shop-Bestellungen landen nicht in der VIP-Liste, sondern in einer eigenen Liste (Zeit, Ko-fi-Name, Artikel – keine Adressen).
  *  - Audit-Log ohne E-Mail und ohne Ko-fi-Namen; die E-Mail wird nie im Klartext gespeichert.
@@ -28,6 +28,14 @@ const KR_KEEP_SHOP_DAYS = 180;     // Shop-Bestellungen
 const KR_KEEP_DONE_DAYS = 90;      // erledigte/verworfene „wartet“-Einträge
 const KR_KEEP_OPEN_DAYS = 180;     // offene „wartet“-Einträge
 const KR_SYS = ['id' => null, 'username' => 'ko-fi'];
+/**
+ * Positivliste (Lead/Besitzerin, 2026-12-11): Rechte, die die automatisch vergebene Rolle tragen DARF – sonst wird nie vergeben.
+ * Grund: Ko-fi-Supportern ist „🎮 Eigener Gameserver – 3 Kerne, 8 GB RAM“ versprochen; dafür braucht die Rolle „panel.access“.
+ * panel.access gibt nur die Anmeldung im Gameserver-Panel als normales Konto (OIDC-App verlangt dieses Recht, inc/modules/oidc.php);
+ * Panel-„Root Admin“ vergibt allein der Superuser-Abgleich (server/module/31-sso.sh), die Grenzen je Rolle setzt gn-pellimits
+ * (Stufe „Supporter“). Jedes andere Recht (Verwaltung, 18+, System …) könnte ein Zahlender sich so kaufen – deshalb eng halten.
+ */
+const KOFI_ROLE_ALLOWED_PERMS = ['panel.access'];
 
 function kr_db(): PDO { kr_schema(); return site_db(); }
 
@@ -85,13 +93,14 @@ function kr_role(): ?array {
     $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
     return $r ?: null;
 }
-/** Darf diese Rolle automatisch vergeben werden? → '' oder Grund (nie Rechte, nie System, nie 18+) */
+/** Darf diese Rolle automatisch vergeben werden? → '' oder Grund (nur Rechte aus KOFI_ROLE_ALLOWED_PERMS, nie System, nie 18+) */
 function kr_role_why(?array $r): string {
     if (!$r) return 'Rolle „Supporter“ gibt es nicht.';
     if ((int)$r['is_system'] === 1 || role_is_super($r)) return 'Die Rolle ist eine Systemrolle.';
     if ((string)($r['slug'] ?? '') === 'verified18') return 'Die Rolle betrifft 18+.';
     if (!in_array(role_kind($r), ['normal', 'verwaltet'], true)) return 'Die Rolle ist ein Trenner oder eine Farbrolle.';
-    if (role_permissions((int)$r['id'])) return 'Die Rolle gibt Rechte (' . implode(', ', array_slice(role_permissions((int)$r['id']), 0, 3)) . ') – Ko-fi vergibt nur Rollen ohne Rechte.';
+    $bad = array_values(array_diff(role_permissions((int)$r['id']), KOFI_ROLE_ALLOWED_PERMS));
+    if ($bad) return 'Die Rolle gibt Rechte außerhalb der Positivliste (' . implode(', ', array_slice($bad, 0, 3)) . ') – Ko-fi vergibt nur Rollen mit höchstens: ' . implode(', ', KOFI_ROLE_ALLOWED_PERMS) . '.';
     return '';
 }
 /** Besitzerin, Admins (Systemrolle), Superuser und gesperrte Konten: nur Vermerk → '' oder Grund */
@@ -375,6 +384,7 @@ function kr_revoke(int $uid, array $m): bool {
     }
     site_db()->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]);
     roles_sync_compat($uid);
+    if (role_permissions((int)$r['id'])) user_bump_sessions($uid);   // Recht (panel.access) weg → neu anmelden; Panel sperrt gn-pellimits
     return true;
 }
 function kr_task(?int $now = null): string {

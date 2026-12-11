@@ -478,6 +478,9 @@ function vip_kr_view(): void {
         . 'eine früher verknüpfte Ko-fi-E-Mail (nur als Prüfsumme gespeichert) oder genau eine bestätigte E-Mail (Newsletter, doppeltes Opt-in) – nie über den Namen. '
         . 'Besitzerin und Admins bekommen nur einen Vermerk; während des Not-Aus wird vorgemerkt. Entzogen wird nur die Rolle, die Ko-fi selbst vergeben hat.</p>'
         . ($rwhy !== '' ? '<div class="vip-warnbox"><b>⚠ Es wird keine Rolle vergeben:</b> ' . e($rwhy) . '</div>' : '')
+        . ($role && $rwhy === '' ? (in_array('panel.access', role_permissions((int)$role['id']), true)
+            ? '<p>' . vip_chip('🎮 Gameserver-Vorteil aktiv', 'ok') . ' <span class="muted small">Die Rolle hat „panel.access“ – Grenzen der Stufe „Supporter“ (Admin → Server → Panel-Grenzen); nach Ablauf sperrt der Abgleich die Server (nie löschen).</span></p>'
+            : '<div class="vip-warnbox"><b>⚠ Gameserver-Vorteil greift nicht</b> – Recht panel.access an die Rolle „' . e((string)$role['name']) . '“ geben (Admin → Rollen).</div>') : '')
         . ($pan ? '<p>' . vip_chip('⏸ ' . count($pan) . ' wegen Not-Aus vorgemerkt', 'warn') . ' <span class="muted small">werden beim nächsten Abgleich nach dem Not-Aus angewendet.</span></p>' : '');
     if ($can) echo vip_form('vip_kr_settings', [], ' class="f2" autocomplete="off"')
         . '<div><label class="check"><input type="checkbox" name="on" value="1"' . (kr_on() ? ' checked' : '') . '> Rolle automatisch vergeben</label></div>'
