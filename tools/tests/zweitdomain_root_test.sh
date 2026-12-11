@@ -5,7 +5,7 @@
 # nichts unter /etc oder /var wird angefasst, kein echtes certbot/systemctl/docker, DNS-Antworten kommen aus einer Tabelle (erfundene Namen
 # und Adressen aus den Dokumentationsbereichen 192.0.2.0/24, 198.51.100.0/24; Testname beispiel-zweit.test).
 #  1. Eingaben (nur gültige Namen, nie die Hauptdomain), 2. DNS zeigt nicht hierher → NICHTS wird geändert, 3. eingeschaltet: nginx-Block
-#  (keine Umleitung auf die Hauptdomain), Zertifikat, PHP-Umgebung, Mastodon; 4. idempotent, 5. Rückbau bei nginx-Fehler, 6. aus,
+#  (keine Umleitung auf die Hauptdomain), Zertifikat, PHP-Umgebung, Apache-Alias; 4. idempotent, 5. Rückbau bei nginx-Fehler, 6. aus,
 #  7. update, 8. status (DNS, Zertifikat gültig bis, nginx, Selbsttest, Mail-DNS-Text), 9. echter nginx -t (wenn nginx/openssl da sind).
 # Aufruf: bash tools/tests/zweitdomain_root_test.sh < /dev/null   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
 set -uo pipefail
@@ -44,8 +44,14 @@ NGX_FAIL=0
 nginx() { echo "nginx $*" >> "$LOG"; case "${1:-}" in -t) [ "$NGX_FAIL" = 0 ] && return 0; echo "nginx: [emerg] Platzhalter-Fehler" >&2; return 1 ;; -v) echo "nginx version: nginx/1.24.0" >&2 ;; esac; return 0; }
 # Tabelle: Name → IPv4-Adressen (leer = keine Antwort); eigene Adresse 192.0.2.10
 declare -A DNS; DNS=()
-zd_resolve() { local n=$1; [ -n "${DNS[$n]:-}" ] && tr ' ' '\n' <<<"${DNS[$n]}"; return 0; }
+eval "$(declare -f zd_resolve | sed '1s/^zd_resolve/zd_resolve_real/')"; eval "$(declare -f zd_local_ips | sed '1s/^zd_local_ips/zd_local_ips_real/')"   # echte Fassungen für eigene Tests
+zd_resolve() { ZD_RES=${DNS[$1]:-}; }
 zd_local_ips() { echo 192.0.2.10; }
+NOW=1800000000; zd_now() { echo "$NOW"; }
+SITE_MODE=""; zd_site_mode() { echo "$SITE_MODE"; }
+ZD_APACHE_CONF=$T/apache-ghostnode.conf
+printf '# erzeugt von ghostnode-root.sh\n<VirtualHost 127.0.0.1:18080>\n    ServerName %s\n    ServerAlias www.%s\n    # gn-zweitdomain (aus)\n    DocumentRoot /var/www/x\n</VirtualHost>\n' ghostnode-labs.dev ghostnode-labs.dev > "$ZD_APACHE_CONF"
+APACHE_FAIL=0; apache2ctl() { echo "apache2ctl $*" >> "$LOG"; [ "$APACHE_FAIL" = 0 ] && return 0; echo "AH00526: Platzhalter-Fehler" >&2; return 1; }
 dns_ok_all() { DNS[$ZD]=192.0.2.10; DNS[www.$ZD]=192.0.2.10; }
 CERT_MADE=0
 certbot() {   # Attrappe: legt ein selbstsigniertes Zertifikat unter live/<cert-name> an (Namen aus -d)
@@ -77,7 +83,7 @@ for d in ghostnode-labs.de beispiel-zweit.test a.b-c.example.org xn--bcher-kva.e
 for d in "" ghostnode-labs.dev www.ghostnode-labs.dev x.ghostnode-labs.dev www.beispiel.de Beispiel.de foo a_b.de 'x.de;rm' '-x.de' 'x-.de' 1.2.3.4 'x.d' 'a..de' 'x.de/pfad' 'x.de y.de'; do
     zd_domain_ok "$d"; t $(( $? != 0 )) "Name abgelehnt: „$d“"
 done
-t $(( ${#ZD_CONF_VARS[@]} == 3 )) "nur drei Werte in der Einstellung (kein Geheimnis)"
+t $(( ${#ZD_CONF_VARS[@]} == 5 )) "nur fünf Werte in der Einstellung (Name, eingerichtet, seit, falscher DNS seit, zurückgefallen – kein Geheimnis)"
 
 # ---- 2. Vorgabe aus; DNS zeigt nicht hierher → nichts ändern
 zd_enabled; t $(( $? != 0 )) "Vorgabe: aus (keine Einstellungsdatei)"
@@ -102,7 +108,7 @@ is "$rc" 0 "DNS zeigt auf eine fremde IP: nur vorgemerkt"; rm -f "$ZD_CONF"; gre
 cp "$T/vorgemerkt.conf" "$ZD_CONF"; DNS=(); : > "$LOG"; ( zd_update ) > "$T/vm1.txt" 2>&1; is "$?" 0 "update bei vorgemerkter Domain ohne DNS: kein Abbruch"
 [ ! -s "$LOG" ] && [ ! -e "$SITE" ]; t $(( $? == 0 )) "… nichts eingerichtet"
 dns_ok_all; ( zd_update ) > "$T/vm2.txt" 2>&1; is "$?" 0 "update bei vorgemerkter Domain mit DNS: Erfolg"
-[ -f "$SITE" ] && grep -q "ALTERNATE_DOMAINS=$ZD" "$MSTDN_ENV" && grep -q GN_ALT_DOMAIN "$ZD_POOL"; t $(( $? == 0 )) "… jetzt eingerichtet (nginx, Mastodon, Pool)"
+[ -f "$SITE" ] && grep -q "ServerAlias $ZD www.$ZD" "$ZD_APACHE_CONF" && grep -q GN_ALT_DOMAIN "$ZD_POOL"; t $(( $? == 0 )) "… jetzt eingerichtet (nginx, Apache-Alias, Pool)"
 zd_load; is "$ZD_APPLIED" 1 "… als eingerichtet markiert"
 ( zd_aus ) > /dev/null 2>&1; rm -f "$ZD_CONF"; rm -rf "$ZD_LE_DIR"; DNS=(); sed -i "/^ALTERNATE_DOMAINS=/d" "$MSTDN_ENV"
 ( zd_an ghostnode-labs.dev ) > "$T/an3.txt" 2>&1; rc=$?; is "$rc" 1 "an Hauptdomain: Abbruch"; grep -q 'Hauptdomain' "$T/an3.txt"; t $(( $? == 0 )) "… Meldung nennt die Hauptdomain"
@@ -132,9 +138,10 @@ zd_load; is "$ZD_DOMAIN" "$ZD" "Einstellung: Domain gespeichert"; is "$ZD_APPLIE
 grep -qxF "env[GN_ALT_DOMAIN] = \"$ZD\"" "$ZD_POOL" && grep -q '^env\[PATH\]' "$ZD_POOL" && [ "$(grep -c GN_ALT_DOMAIN "$ZD_POOL")" = 1 ]; t $(( $? == 0 )) "PHP-FPM-Pool: GN_ALT_DOMAIN gesetzt (einmal), übriges unverändert"
 grep -q '^svc reload php8.3-fpm' "$LOG"; t $(( $? == 0 )) "PHP-FPM neu geladen"
 is "$(zd_pool_line)" "env[GN_ALT_DOMAIN] = \"$ZD\"" "setup_web-Zeile (zd_pool_line) = dieselbe Zeile"
-grep -qx "ALTERNATE_DOMAINS=$ZD" "$MSTDN_ENV" && grep -q '^LOCAL_DOMAIN=social.ghostnode-labs.dev$' "$MSTDN_ENV" && grep -q '^SECRET_KEY_BASE=platzhalter$' "$MSTDN_ENV"; t $(( $? == 0 )) "Mastodon: ALTERNATE_DOMAINS gesetzt, andere Zeilen unverändert"
+! grep -q ALTERNATE_DOMAINS "$MSTDN_ENV" && grep -q '^LOCAL_DOMAIN=social.ghostnode-labs.dev$' "$MSTDN_ENV" && grep -q '^SECRET_KEY_BASE=platzhalter$' "$MSTDN_ENV"; t $(( $? == 0 )) "Mastodon: ALTERNATE_DOMAINS wird NICHT gesetzt, andere Zeilen unverändert"
 [ "$(stat -c %a "$MSTDN_ENV")" = 600 ]; t $(( $? == 0 )) "mastodon.env bleibt 0600"
-grep -q '^mstdn mstdn_dc up -d --force-recreate web sidekiq streaming' "$LOG"; t $(( $? == 0 )) "Mastodon neu gestartet (Änderung)"
+! grep -q '^mstdn' "$LOG"; t $(( $? == 0 )) "Mastodon wird nicht neu gestartet"
+grep -q "ServerAlias $ZD www.$ZD" "$ZD_APACHE_CONF" && [ "$(grep -c 'gn-zweitdomain' "$ZD_APACHE_CONF")" = 1 ] && grep -q 'ServerAlias www.ghostnode-labs.dev' "$ZD_APACHE_CONF" && grep -q '^apache2ctl configtest' "$LOG" && grep -q '^svc reload apache2' "$LOG"; t $(( $? == 0 )) "Apache: ServerAlias im Haupt-VirtualHost (einmal), configtest + Neuladen"
 ! grep -qiE 'mailcow|mcow|postfix|dovecot' "$LOG"; t $(( $? == 0 )) "Mail/Mailcow wird nicht angefasst"
 ! grep -qE 'https?://' <(grep -v "$ZD" "$T/an8.txt" || true); t $(( $? == 0 )) "Ausgabe ohne fremde Adressen"
 
@@ -150,25 +157,28 @@ is "$CERT_MADE" "$cc" "zweites an: kein neues Zertifikat"
 
 # ---- 5. update bei später ungültigem DNS: nichts ändern
 DNS=(); snap > "$T/d0.snap"; : > "$LOG"; ( zd_update ) > "$T/up2.txt" 2>&1; is "$?" 0 "update ohne DNS: kein Abbruch"
-grep -q 'DNS zeigt noch nicht hierher' "$T/up2.txt"; t $(( $? == 0 )) "update ohne DNS: Hinweis"
-snap > "$T/d1.snap"; cmp -s "$T/d0.snap" "$T/d1.snap"; t $(( $? == 0 )) "update ohne DNS: nichts verändert"; [ ! -s "$LOG" ]; t $(( $? == 0 )) "update ohne DNS: keine Aufrufe"
+grep -q 'ACHTUNG' "$T/up2.txt"; t $(( $? == 0 )) "update ohne DNS (eingerichtet): laute Warnung"
+snap > "$T/d1.snap"; diff <(grep -v 'zweitdomain.conf' "$T/d0.snap") <(grep -v 'zweitdomain.conf' "$T/d1.snap") >/dev/null; t $(( $? == 0 )) "update ohne DNS: außer dem Vermerk in der Einstellung nichts verändert"
+zd_load; ZD_BADSINCE=""; zd_save; [ ! -s "$LOG" ]; t $(( $? == 0 )) "update ohne DNS: keine Aufrufe"
 dns_ok_all
 
-# ---- 6. fremde ALTERNATE_DOMAINS bleiben; aus
-printf 'ALTERNATE_DOMAINS=fremd.example\n' >> "$MSTDN_ENV"; mstdn_env_put ALTERNATE_DOMAINS "fremd.example"; : > "$LOG"
-zd_an "$ZD" > /dev/null 2>&1; grep -qx "ALTERNATE_DOMAINS=fremd.example,$ZD" "$MSTDN_ENV"; t $(( $? == 0 )) "Mastodon: fremder Eintrag bleibt, Zweit-Domain wird ergänzt"
+# ---- 6. früher gesetzter ALTERNATE_DOMAINS-Eintrag wird entfernt (fremde bleiben); aus
+mstdn_env_put ALTERNATE_DOMAINS "fremd.example,$ZD"; : > "$LOG"
+zd_an "$ZD" > /dev/null 2>&1; grep -qx "ALTERNATE_DOMAINS=fremd.example" "$MSTDN_ENV"; t $(( $? == 0 )) "Mastodon: früherer Eintrag der Zweit-Domain entfernt, fremder bleibt"
+grep -q '^mstdn mstdn_dc up -d --force-recreate web sidekiq streaming' "$LOG"; t $(( $? == 0 )) "Mastodon: Neustart wegen der Änderung"
 : > "$LOG"; zd_aus > "$T/aus1.txt" 2>&1; is "$?" 0 "aus: Erfolg"
 [ ! -e "$SITE" ] && [ ! -e "$ZD_NGINX_DIR/sites-enabled/$ZD_SITE" ]; t $(( $? == 0 )) "aus: nginx-Block entfernt"
 [ -s "$ZD_NGINX_DIR/sites-available/ghostnode.conf" ] && [ -L "$ZD_NGINX_DIR/sites-enabled/ghostnode.conf" ]; t $(( $? == 0 )) "aus: Haupt-Block unberührt"
 ! grep -q GN_ALT_DOMAIN "$ZD_POOL" && grep -q '^env\[PATH\]' "$ZD_POOL"; t $(( $? == 0 )) "aus: PHP-Umgebung ohne GN_ALT_DOMAIN"
 grep -qx "ALTERNATE_DOMAINS=fremd.example" "$MSTDN_ENV"; t $(( $? == 0 )) "aus: nur die Zweit-Domain aus ALTERNATE_DOMAINS entfernt"
 zd_enabled; t $(( $? != 0 )) "aus: Einstellung leer"; [ -s "$ZD_LE_DIR/live/$ZD_CERT/fullchain.pem" ]; t $(( $? == 0 )) "aus: Zertifikat bleibt liegen"
-grep -q '^mstdn mstdn_dc up' "$LOG"; t $(( $? == 0 )) "aus: Mastodon-Neustart nur wegen der Änderung"
+! grep -q '^mstdn' "$LOG"; t $(( $? == 0 )) "aus: Mastodon unverändert (Eintrag war schon weg)"
+! grep -q "ServerAlias $ZD" "$ZD_APACHE_CONF" && grep -q 'gn-zweitdomain (aus)' "$ZD_APACHE_CONF" && grep -q 'ServerAlias www.ghostnode-labs.dev' "$ZD_APACHE_CONF"; t $(( $? == 0 )) "aus: Apache-Alias entfernt, Haupt-Alias bleibt"
 is "$(zd_pool_line)" "" "aus: setup_web schreibt keine Zeile"
 : > "$LOG"; zd_aus > "$T/aus2.txt" 2>&1; is "$?" 0 "zweites aus: nichts zu tun"; [ ! -s "$LOG" ]; t $(( $? == 0 )) "zweites aus: keine Aufrufe"
 ( zd_update ) > /dev/null 2>&1; [ ! -e "$SITE" ]; t $(( $? == 0 )) "update bei „aus“: bringt nichts zurück"
 # Mastodon-env ohne ALTERNATE_DOMAINS, wenn nur wir sie gesetzt hatten
-sed -i '/^ALTERNATE_DOMAINS=/d' "$MSTDN_ENV"; zd_an "$ZD" > /dev/null 2>&1; zd_aus > /dev/null 2>&1; ! grep -q ALTERNATE_DOMAINS "$MSTDN_ENV"; t $(( $? == 0 )) "aus: Zeile ganz entfernt, wenn nur unsere drin war"
+sed -i '/^ALTERNATE_DOMAINS=/d' "$MSTDN_ENV"; mstdn_env_put ALTERNATE_DOMAINS "$ZD"; zd_an "$ZD" > /dev/null 2>&1; zd_aus > /dev/null 2>&1; ! grep -q ALTERNATE_DOMAINS "$MSTDN_ENV"; t $(( $? == 0 )) "aus: Zeile ganz entfernt, wenn nur unsere drin war"
 
 # ---- 7. nginx-Fehler: Rückbau, nichts bleibt liegen
 rm -f "$ZD_CONF"; rm -rf "$ZD_LE_DIR"; DNS=(); dns_ok_all; NGX_FAIL=1; snap > "$T/f0.snap"
@@ -194,7 +204,7 @@ zd_aus > /dev/null 2>&1
 zd_an "$ZD" > /dev/null 2>&1; FAILS=0; : > "$LOG"
 zd_status > "$T/st1.txt" 2>&1
 for k in "Zweit-Domain: $ZD" "✔ $ZD → 192.0.2.10" "✔ www.$ZD → 192.0.2.10" "Zertifikat: ja, gültig bis 20" "nginx: aktiv" "Selbsttest" "https://$ZD/ → HTTP 200, Zertifikat passt" \
-         "https://www.$ZD/ → HTTP 301 nach https://$ZD/, Zertifikat passt" "$ZD.                 MX    10 mail.$ZD." 'v=spf1 mx -all' "_dmarc.$ZD." 'v=DMARC1' "dkim._domainkey.$ZD." 'ghostnode mailcow domain'; do
+         "https://www.$ZD/ → HTTP 301 nach https://$ZD/, Zertifikat passt" "$ZD.                 MX    10 mail.$ZD." 'v=spf1 mx -all' "_dmarc.$ZD." 'v=DMARC1' "dkim._domainkey.$ZD." 'ghostnode mailcow domain' 'Auto-Verlängerung UND Registrar-Lock'; do
     grep -qF -- "$k" "$T/st1.txt"; t $(( $? == 0 )) "status zeigt: $k"
 done
 is "$FAILS" 0 "status bei gesundem Stand: keine Fehler"
@@ -236,6 +246,61 @@ if command -v nginx >/dev/null 2>&1 && [ -x /usr/sbin/nginx ] || command -v /usr
         /usr/sbin/nginx -t -p "$NG" -c "$NG/nginx0.conf" > "$NG/t0.log" 2>&1; t $(( $? == 0 )) "echter nginx -t: Block ohne Zertifikat gültig"
     else echo "übersprungen: openssl fehlt – echter nginx -t nicht geprüft"; fi
 else echo "übersprungen: nginx fehlt – echter nginx -t nicht geprüft"; fi
+
+# ---- 12. M2: DNS fällt weg → warnen, nach 3 Tagen zurück auf „vorgemerkt“
+dns_ok_all; rm -f "$ZD_CONF"; rm -rf "$ZD_LE_DIR"; zd_an "$ZD" > /dev/null 2>&1; zd_load; is "$ZD_APPLIED" 1 "M2: eingerichtet (Ausgangslage)"
+DNS=(); NOW=1800000000; : > "$LOG"; ( zd_update ) > "$T/m1.txt" 2>&1; zd_load
+grep -q 'ACHTUNG' "$T/m1.txt" && grep -q 'Nichts geändert' "$T/m1.txt"; t $(( $? == 0 )) "M2: update bei weggefallenem DNS warnt laut (ACHTUNG, nichts geändert)"
+is "$ZD_BADSINCE" 1800000000 "M2: Beginn des falschen DNS gemerkt"; is "$ZD_APPLIED" 1 "M2: noch eingerichtet (Frist läuft)"; [ -f "$SITE" ] && grep -q GN_ALT_DOMAIN "$ZD_POOL"; t $(( $? == 0 )) "M2: nginx-Block + Pool-Zeile bleiben in der Frist"
+NOW=$((1800000000 + 2*86400)); ( zd_update ) > "$T/m2.txt" 2>&1; zd_load; is "$ZD_APPLIED" 1 "M2: nach 2 Tagen noch eingerichtet"; is "$ZD_BADSINCE" 1800000000 "M2: Beginn bleibt (wird nicht neu gesetzt)"
+zd_status > "$T/m2s.txt" 2>&1; grep -q 'ACHTUNG: DNS zeigt nicht mehr auf diesen Server (seit 48 Std.)' "$T/m2s.txt"; t $(( $? == 0 )) "M2: status warnt mit Dauer"
+dns_ok_all; ( zd_update ) > /dev/null 2>&1; zd_load; is "$ZD_BADSINCE" "" "M2: DNS wieder da → Frist zurückgesetzt"; DNS=()
+NOW=1800000000; ( zd_update ) > /dev/null 2>&1; NOW=$((1800000000 + 3*86400 + 5)); : > "$LOG"; ( zd_update ) > "$T/m3.txt" 2>&1; zd_load
+is "$ZD_APPLIED" "" "M2: nach 3 Tagen zurück auf vorgemerkt"; is "$ZD_DOMAIN" "$ZD" "M2: Name bleibt vorgemerkt"; [ -n "$ZD_REVERTED" ]; t $(( $? == 0 )) "M2: Zeitpunkt des Rückfalls gemerkt ($ZD_REVERTED)"
+[ ! -e "$SITE" ] && ! grep -q GN_ALT_DOMAIN "$ZD_POOL" && ! grep -q "ServerAlias $ZD" "$ZD_APACHE_CONF"; t $(( $? == 0 )) "M2: nginx-Block, Pool-Zeile und Apache-Alias entfernt"
+is "$(zd_pool_line)" "" "M2: setup_web schreibt keine Pool-Zeile mehr"; grep -q 'zurück auf „vorgemerkt“' "$T/m3.txt"; t $(( $? == 0 )) "M2: Meldung zum Rückfall"
+zd_status > "$T/m3s.txt" 2>&1; grep -q 'Zuletzt zurückgefallen' "$T/m3s.txt" && grep -q 'vorgemerkt' "$T/m3s.txt"; t $(( $? == 0 )) "M2: status zeigt Rückfall"
+dns_ok_all; ( zd_update ) > /dev/null 2>&1; zd_load; is "$ZD_APPLIED" 1 "M2: DNS kommt zurück → update richtet wieder ein"; [ -f "$SITE" ] && grep -q GN_ALT_DOMAIN "$ZD_POOL"; t $(( $? == 0 )) "… nginx + Pool wieder da"
+is "$ZD_REVERTED" "" "… Rückfall-Vermerk gelöscht"
+# a) „an“ bei eingerichteter Domain und falschem DNS zählt genauso
+DNS=(); NOW=1800000000; ( zd_an "$ZD" ) > "$T/m4.txt" 2>&1; is "$?" 0 "an bei eingerichteter Domain ohne DNS: Rückgabe 0"; grep -q 'ACHTUNG' "$T/m4.txt"; t $(( $? == 0 )) "… warnt laut"; zd_load; is "$ZD_APPLIED" 1 "… bleibt eingerichtet (Frist)"
+zd_aus > /dev/null 2>&1; rm -f "$ZD_CONF"; rm -rf "$ZD_LE_DIR"; dns_ok_all
+
+# ---- 13. G1: Apache-Alias – Rückbau bei configtest-Fehler, idempotent, Marker im neu erzeugten VirtualHost
+cp "$ZD_APACHE_CONF" "$T/apache.vor"; APACHE_FAIL=1; ( zd_apache_sync "$ZD" ) > "$T/g1.txt" 2>&1; is "$?" 1 "G1: configtest schlägt fehl: Abbruch"; cmp -s "$ZD_APACHE_CONF" "$T/apache.vor"; t $(( $? == 0 )) "G1: … VirtualHost wiederhergestellt"; grep -q zurückgenommen "$T/g1.txt"; t $(( $? == 0 )) "G1: … Meldung „zurückgenommen“"; APACHE_FAIL=0
+zd_apache_sync "$ZD" > /dev/null 2>&1; cp "$ZD_APACHE_CONF" "$T/apache.an"; : > "$LOG"; zd_apache_sync "$ZD" > /dev/null 2>&1; cmp -s "$ZD_APACHE_CONF" "$T/apache.an" && [ ! -s "$LOG" ]; t $(( $? == 0 )) "G1: zweites Setzen ändert nichts, kein Neuladen"
+printf '<VirtualHost *:80>\n    ServerName ghostnode-labs.dev\n    ServerAlias www.ghostnode-labs.dev\n    DocumentRoot /x\n</VirtualHost>\n' > "$ZD_APACHE_CONF"   # alter VirtualHost ohne Marker
+zd_apache_sync "$ZD" > /dev/null 2>&1; [ "$(grep -c 'ServerAlias' "$ZD_APACHE_CONF")" = 2 ] && grep -q "ServerAlias $ZD www.$ZD" "$ZD_APACHE_CONF"; t $(( $? == 0 )) "G1: alter VirtualHost ohne Marker: Alias wird nach dem Haupt-Alias eingefügt"
+zd_apache_sync "" > /dev/null 2>&1; ! grep -q "$ZD" "$ZD_APACHE_CONF"; t $(( $? == 0 )) "G1: entfernen"
+zd_load; ZD_DOMAIN=$ZD; ZD_APPLIED=1; zd_save; zd_apache_alias_lines | grep -qx "    ServerAlias $ZD www.$ZD"; t $(( $? == 0 )) "G1: setup_web-Zeilen (zd_apache_alias_lines) mit Alias"
+ZD_APPLIED=""; zd_save; [ "$(zd_apache_alias_lines)" = "    # gn-zweitdomain (aus)" ]; t $(( $? == 0 )) "G1: setup_web-Zeilen ohne Alias, wenn nicht eingerichtet"
+rm -f "$ZD_CONF"
+grep -q 'zd_apache_alias_lines' "$REPO/server/module/04-web.sh"; t $(( $? == 0 )) "G1: setup_web (04-web.sh) schreibt die Alias-Zeilen in den Haupt-VirtualHost"
+
+# ---- 14. G2: Zweit-Domain nie Elternteil der Hauptdomain
+( DOMAIN=app.beispiel-haupt.test; zd_domain_ok beispiel-haupt.test; r1=$?; zd_domain_ok andere.test; r2=$?; [ "$r1" != 0 ] && [ "$r2" = 0 ] ); t $(( $? == 0 )) "G2: Elternteil der Hauptdomain abgelehnt, fremde Domain erlaubt"
+( DOMAIN=app.beispiel-haupt.test; zd_domain_why beispiel-haupt.test | grep -q Elternteil ); t $(( $? == 0 )) "G2: Meldung nennt „Elternteil“"
+
+# ---- 15. G3: öffentliche Auflösung (dig @Resolver), nie über /etc/hosts; Login-IP zählt nicht als „dieser Server“
+DIG_MODE=ok; dig() { echo "dig $*" >> "$LOG"; case "$DIG_MODE" in ok) printf 'alias.example.\n192.0.2.10\n198.51.100.7\n' ;; leer) ;; down) return 9 ;; esac; }
+getent() { echo "getent $*" >> "$LOG"; echo "192.0.2.99 STREAM $2"; }
+: > "$LOG"; zd_resolve_real "$ZD"; is "$ZD_RES" "192.0.2.10 198.51.100.7" "G3: dig-Antwort (nur IPv4, ohne CNAME-Zeilen), sortiert"
+grep -q "^dig +short .*@$ZD_RESOLVER A $ZD" "$LOG" && ! grep -q '^getent' "$LOG"; t $(( $? == 0 )) "G3: Abfrage an den öffentlichen Resolver $ZD_RESOLVER, kein getent"
+DIG_MODE=leer; : > "$LOG"; ZD_DNS_NOTE=""; zd_resolve_real "$ZD"; is "$ZD_RES" "" "G3: leere öffentliche Antwort bleibt leer (kein Rückfall auf /etc/hosts)"; ! grep -q '^getent' "$LOG"; t $(( $? == 0 )) "G3: … getent nicht benutzt"
+DIG_MODE=down; : > "$LOG"; ZD_DNS_NOTE=""; zd_resolve_real "$ZD"; is "$ZD_RES" "192.0.2.99" "G3: Resolver nicht erreichbar → Rückfall getent"; grep -q 'nicht erreichbar' <<<"$ZD_DNS_NOTE"; t $(( $? == 0 )) "G3: … mit Hinweis"
+unset -f dig; ( PATH=/nonexistent; command -v dig >/dev/null && exit 1; exit 0 ); t $(( $? == 0 )) "G3: (Vorbereitung) dig ist als Funktion entfernt"
+ZD_DNS_NOTE=""; ( command() { [ "$1" = -v ] && [ "$2" = dig ] && return 1; builtin command "$@"; }; zd_resolve_real "$ZD"; grep -q 'dig fehlt' <<<"$ZD_DNS_NOTE" ); t $(( $? == 0 )) "G3: ohne dig: Rückfall getent mit Hinweis „dig fehlt“"
+unset -f getent
+ip() { printf '2: eth0    inet 192.0.2.10/24 brd 192.0.2.255 scope global eth0\n2: eth0    inet 192.0.2.50/24 scope global secondary eth0\n'; }
+lip_conf_ip() { echo 192.0.2.50; }
+is "$(zd_local_ips_real | paste -sd' ' -)" "192.0.2.10" "G3: Login-IP (192.0.2.50) zählt nicht als IP dieses Servers"
+unset -f lip_conf_ip; is "$(zd_local_ips_real | paste -sd' ' -)" "192.0.2.10 192.0.2.50" "G3: ohne Login-IP-Modul: alle Adressen"
+unset -f ip
+
+# ---- 16. G4: Admin → Domains im Modus „redirect“
+dns_ok_all; zd_an "$ZD" > /dev/null 2>&1; SITE_MODE=redirect; zd_status > "$T/g4.txt" 2>&1; grep -q 'Modus „redirect“' "$T/g4.txt" && grep -q 'hilft dann NICHT' "$T/g4.txt"; t $(( $? == 0 )) "G4: status warnt bei Modus „redirect“ (Admin → Domains)"
+SITE_MODE=serve; zd_status > "$T/g4b.txt" 2>&1; ! grep -q 'Modus „redirect“' "$T/g4b.txt"; t $(( $? == 0 )) "G4: Modus „ausliefern“: keine Warnung"
+SITE_MODE=""; zd_aus > /dev/null 2>&1; rm -rf "$ZD_LE_DIR"
 
 echo "zweitdomain_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

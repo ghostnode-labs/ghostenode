@@ -258,13 +258,22 @@ ghostnode zweitdomain aus              # nginx-Block, PHP-Umgebung und Mastodon-
   Zweit-Domain automatisch ein, sobald DOMAIN und www.DOMAIN hierher zeigen, und zieht sie danach idempotent nach.
 - **Zertifikat:** Let's Encrypt wie für die Hauptdomain (`certbot certonly --webroot`, eigener Name `ghostnode-zweitdomain`, Namen `<domain>` und
   `www.<domain>`), Verlängerung über den certbot-Timer; ein eigener Hook lädt nginx nach.
-- **nginx:** eigener Block `ghostnode-zweitdomain.conf` (`nginx -t`, bei Fehler Rückbau, Neuladen nur bei Änderung); die Webseite läuft über denselben
-  Apache-Weg wie der Haupt-Block. HSTS ohne Unterdomains.
+- **nginx + Apache:** eigener nginx-Block `ghostnode-zweitdomain.conf` (`nginx -t`, bei Fehler Rückbau, Neuladen nur bei Änderung); im Haupt-VirtualHost von
+  Apache steht dazu ein `ServerAlias <domain> www.<domain>` (Marker `# gn-zweitdomain`, von `setup_web` mitgeschrieben, sonst von `zweitdomain` gesetzt;
+  `apache2ctl configtest` + Rückbau). HSTS ohne Unterdomains.
+- **DNS-Prüfung:** öffentlich über `dig @9.9.9.9` (Quad9; `ZD_RESOLVER`), nie über `/etc/hosts`; fehlt `dig` oder ist der Resolver nicht erreichbar, gibt es
+  einen Rückfall auf den Server-Resolver mit Hinweis. Als „dieser Server“ zählen die Schnittstellen-Adressen ohne die Login-IP (`ghostnode loginip`).
 - **Webseite:** kennt den zusätzlichen Host nur aus der Server-Einstellung (PHP-FPM-Umgebung `GN_ALT_DOMAIN`, von `setup_web`/`zweitdomain`
-  geschrieben) – nie aus dem Host-Kopf. Heute nutzt nur der Passkey-Teil sie (`webauthn_rp()`: auf der Zweit-Domain ist sie selbst die rpId; Passkeys
-  sind an die Domain gebunden, dort müssen sie neu eingerichtet werden). Alles andere (Same-Origin, Cookies, CSRF) ist ohnehin host-relativ. Der
-  OAuth/OIDC-Aussteller bleibt die Hauptdomain.
-- **Mastodon:** ist es eingerichtet, kommt die Zweit-Domain in `ALTERNATE_DOMAINS` (`mastodon.env`; andere Einträge bleiben, Neustart nur bei Änderung).
+  geschrieben) – nie aus dem Host-Kopf. Heute nutzt nur der Passkey-Teil sie (`webauthn_rp()`: auf der Zweit-Domain ist sie selbst die rpId, die
+  eingestellte Hauptdomain hat Vorrang; Passkeys sind an die Domain gebunden, dort müssen sie neu eingerichtet werden). Alles andere (Same-Origin,
+  Cookies, CSRF) ist ohnehin host-relativ. Der OAuth/OIDC-Aussteller bleibt die Hauptdomain. Die Zweit-Domain darf nicht Elternteil der Hauptdomain sein.
+- **Mastodon:** wird nicht angefasst (WebFinger/ActivityPub der Zweit-Domain gehört der Webseite). Ein früher gesetzter `ALTERNATE_DOMAINS`-Eintrag wird bei
+  `update`/`aus` entfernt (nur dieser Name, Neustart nur bei Änderung).
+- **Wächter:** zeigt eine eingerichtete Zweit-Domain nicht mehr hierher (abgelaufen, gesperrt, umgeleitet), warnen `update` und `status` laut. Nach **3 Tagen**
+  ununterbrochen falschem DNS fällt sie bei `update` automatisch auf „vorgemerkt“ zurück (nginx-Block, Apache-Alias und `GN_ALT_DOMAIN` weg; Zeitpunkt in
+  `status`), damit Passkeys einer verlorenen Domain nicht weiter gelten. Kommt der DNS zurück, richtet `update` alles wieder ein.
+  **Beim Registrar der Zweit-Domain Auto-Verlängerung und Registrar-Lock (Transfersperre) einschalten.**
+- **Admin → Domains:** steht die Zweit-Domain dort im Modus „redirect“, warnt `status` (die Seite leitet dann auf die Hauptdomain um und hilft bei deren Ausfall nicht).
 - **Mail:** wird **nicht** automatisch eingerichtet. `status` gibt MX-, SPF-, DMARC-Einträge und den DKIM-Hinweis (`ghostnode mailcow domain <domain>`) aus.
 - Tests: `tools/tests/zweitdomain_root_test.sh` (Attrappen + echter `nginx -t`), PHP: `tools/tests/webauthn_test.php`.
 

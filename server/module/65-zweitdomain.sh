@@ -13,7 +13,10 @@
 #   Wo       Einstellung /etc/ghostnode/zweitdomain.conf (kein Geheimnis, Vorgabe: aus), eigener nginx-Block ghostnode-zweitdomain.conf mit
 #            eigenem Zertifikat (certbot --cert-name ghostnode-zweitdomain, Verlängerung über den certbot-Timer + eigenen Hook).
 #            Die Webseite erfährt den Namen nur aus dieser Server-Einstellung (PHP-FPM-Umgebung GN_ALT_DOMAIN) – nie aus dem Host-Kopf.
-#   Mastodon Ist es eingerichtet: ALTERNATE_DOMAINS in mastodon.env (nur dieser Name wird ergänzt/entfernt, Neustart nur bei Änderung).
+#   Mastodon Wird NICHT angefasst (WebFinger/ActivityPub der Zweit-Domain gehört der Webseite). Ein früher gesetzter Eintrag in ALTERNATE_DOMAINS
+#            (mastodon.env) wird bei update/aus sauber wieder entfernt (nur dieser Name, Neustart nur bei Änderung).
+#   Wächter  Zeigt die eingerichtete Zweit-Domain nicht mehr hierher: update/status warnen; nach 3 Tagen ununterbrochen falschem DNS fällt sie
+#            automatisch auf „vorgemerkt“ zurück (nginx-Block, Apache-Alias und GN_ALT_DOMAIN weg), damit Passkeys einer verlorenen .de nicht weiter gelten.
 #   Mail     Wird NICHT automatisch eingerichtet; „status“ zeigt die DNS-Einträge (MX, SPF, DMARC, DKIM-Hinweis) als Text.
 ZD_CONF=${ZD_CONF:-$CONF_DIR/zweitdomain.conf}
 ZD_SITE=${ZD_SITE:-ghostnode-zweitdomain.conf}
@@ -21,13 +24,18 @@ ZD_CERT=${ZD_CERT:-ghostnode-zweitdomain}                    # Name des Zertifik
 ZD_LE_DIR=${ZD_LE_DIR:-/etc/letsencrypt}
 ZD_NGINX_DIR=${ZD_NGINX_DIR:-/etc/nginx}
 ZD_HOOK=${ZD_HOOK:-$ZD_LE_DIR/renewal-hooks/deploy/ghostnode-zweitdomain.sh}
-ZD_CONF_VARS=(ZD_DOMAIN ZD_APPLIED ZD_SINCE)
+ZD_CONF_VARS=(ZD_DOMAIN ZD_APPLIED ZD_SINCE ZD_BADSINCE ZD_REVERTED)
+ZD_APACHE_CONF=${ZD_APACHE_CONF:-/etc/apache2/sites-available/ghostnode.conf}
+ZD_GRACE=${ZD_GRACE:-259200}                                  # Sekunden mit falschem DNS, danach zurück auf „vorgemerkt“ (3 Tage)
+ZD_RESOLVER=${ZD_RESOLVER:-9.9.9.9}                           # öffentlicher Resolver für die DNS-Prüfung (Quad9, Schweiz)
+zd_now() { date +%s; }
 
 zd_load() {
-    ZD_DOMAIN=""; ZD_APPLIED=""; ZD_SINCE=""
+    ZD_DOMAIN=""; ZD_APPLIED=""; ZD_SINCE=""; ZD_BADSINCE=""; ZD_REVERTED=""
     # shellcheck disable=SC1090   # eigene Datei (save_kv, 0640 root)
     if [ -f "$ZD_CONF" ] && conf_source_ok "$ZD_CONF"; then . "$ZD_CONF"; fi
     zd_domain_ok "${ZD_DOMAIN:-}" || { ZD_DOMAIN=""; ZD_APPLIED=""; }   # beschädigt/unsicher → wie „aus“
+    [[ "${ZD_BADSINCE:-}" =~ ^[0-9]{1,12}$ ]] || ZD_BADSINCE=""
     return 0
 }
 zd_save() { install -d -m 0750 "$CONF_DIR" 2>/dev/null || true; save_kv "$ZD_CONF" "${ZD_CONF_VARS[@]}"; chmod 640 "$ZD_CONF"; }
@@ -41,6 +49,7 @@ zd_domain_ok() {   # kleingeschriebener Name mit mindestens zwei Teilen, Endung 
     if [ -n "${DOMAIN:-}" ]; then
         [ "$d" = "$DOMAIN" ] && return 1; [ "$d" = "www.$DOMAIN" ] && return 1
         [[ "$d" == *".$DOMAIN" ]] && return 1
+        [[ "$DOMAIN" == *".$d" ]] && return 1   # Elternteil der Hauptdomain (z. B. dev bei ghostnode-labs.dev) – nie
     fi
     return 0
 }
@@ -51,19 +60,30 @@ zd_domain_why() {   # warum nicht? (für die Meldung)
     if [ -n "${DOMAIN:-}" ]; then
         { [ "$d" = "$DOMAIN" ] || [ "$d" = "www.$DOMAIN" ]; } && { echo "das ist die Hauptdomain"; return; }
         [[ "$d" == *".$DOMAIN" ]] && { echo "Unterdomain der Hauptdomain – dafür ist diese Funktion nicht gedacht"; return; }
+        [[ "$DOMAIN" == *".$d" ]] && { echo "Elternteil der Hauptdomain – dafür ist diese Funktion nicht gedacht"; return; }
     fi
     echo "kein gültiger Domain-Name (a–z, 0–9, Bindestrich, mindestens zwei Teile, z. B. beispiel.de)"
 }
 
 # ---- DNS: zeigt der Name (öffentlich, über die Namensauflösung dieses Servers) auf eine IP dieses Servers?
-zd_resolve() { getent ahostsv4 "$1" 2>/dev/null | awk '{print $1}' | LC_ALL=C sort -u; return 0; }   # IPv4-Adressen des Namens, eine je Zeile
-zd_local_ips() {   # IPv4-Adressen dieses Servers (Schnittstellen + Adresse der Standardroute)
-    { ip -4 -o addr show 2>/dev/null | awk '{split($4, a, "/"); print a[1]}'; public_ip 2>/dev/null; } | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | LC_ALL=C sort -u
+ZD_DNS_NOTE=""; ZD_RES=""
+zd_resolve() {   # zd_resolve NAME → setzt ZD_RES (IPv4-Adressen, durch Leerzeichen getrennt) und ggf. ZD_DNS_NOTE; bevorzugt öffentliche Auflösung (dig @ZD_RESOLVER), nie über /etc/hosts
+    local out rc=0; ZD_RES=""
+    if command -v dig >/dev/null 2>&1; then
+        out=$(dig +short +time=3 +tries=2 "@$ZD_RESOLVER" A "$1" 2>/dev/null) || rc=$?
+        if [ "$rc" = 0 ]; then ZD_RES=$(grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' <<<"$out" | LC_ALL=C sort -u | paste -sd' ' -); return 0; fi
+        ZD_DNS_NOTE="öffentlicher Resolver $ZD_RESOLVER nicht erreichbar – Antwort des Server-Resolvers (kann /etc/hosts einschließen)"
+    else ZD_DNS_NOTE="dig fehlt (Paket dnsutils) – Antwort des Server-Resolvers (kann /etc/hosts einschließen), keine öffentliche Prüfung"; fi
+    ZD_RES=$(getent ahostsv4 "$1" 2>/dev/null | awk '{print $1}' | LC_ALL=C sort -u | paste -sd' ' -); return 0
+}
+zd_local_ips() {   # IPv4-Adressen dieses Servers (Schnittstellen + Adresse der Standardroute), OHNE die Login-IP (ghostnode loginip)
+    local lip=""; declare -F lip_conf_ip >/dev/null && lip=$(lip_conf_ip 2>/dev/null || true)
+    { ip -4 -o addr show 2>/dev/null | awk '{split($4, a, "/"); print a[1]}'; public_ip 2>/dev/null; } | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | { if [ -n "$lip" ]; then grep -vxF "$lip"; else cat; fi; } | LC_ALL=C sort -u
     return 0
 }
 ZD_DNS_IPS=""
 zd_dns_ok() {   # zd_dns_ok NAME → 0 = mindestens eine IP des Namens gehört diesem Server (ZD_DNS_IPS = alle Antworten)
-    local n=$1 ip mine; ZD_DNS_IPS=$(zd_resolve "$n" | paste -sd' ' -); mine=$(zd_local_ips)
+    local n=$1 ip mine; zd_resolve "$n"; ZD_DNS_IPS=$ZD_RES; mine=$(zd_local_ips)
     for ip in $ZD_DNS_IPS; do grep -qxF "$ip" <<<"$mine" && return 0; done
     return 1
 }
@@ -73,6 +93,7 @@ zd_dns_report() {   # zd_dns_report DOMAIN → Zeilen je Name; Rückgabe 0 = bei
         if zd_dns_ok "$n"; then echo "  ✔ $n → ${ZD_DNS_IPS}"
         else echo "  ✖ $n → ${ZD_DNS_IPS:-keine Antwort} (DNS zeigt noch nicht hierher; dieser Server: ${mine:-?})"; rc=1; fi
     done
+    [ -z "$ZD_DNS_NOTE" ] || echo "  ⚠ Hinweis: $ZD_DNS_NOTE"
     return $rc
 }
 zd_dns_hint() { echo "  Beim Anbieter nötig: „@ A <IP dieses Servers>“ und „* A <IP dieses Servers>“ (oder www gesondert). Danach: ghostnode zweitdomain an $1"; }
@@ -220,27 +241,56 @@ zd_pool_sync() {   # zd_pool_sync DOMAIN|'' – Zeile setzen/entfernen, PHP-FPM 
     if [ -n "$want" ]; then ok "Webseite: $want als zusätzlicher Host erlaubt (GN_ALT_DOMAIN)"; else ok "Webseite: zusätzlicher Host entfernt"; fi
 }
 
-# ---- Mastodon: ALTERNATE_DOMAINS (nur dieser Name wird ergänzt/entfernt, andere Einträge bleiben)
-zd_mastodon() {   # zd_mastodon add|del DOMAIN
+# ---- Mastodon wird NICHT angefasst (WebFinger der Zweit-Domain gehört der Webseite). Nur: ein früher gesetzter Eintrag in
+#      ALTERNATE_DOMAINS (frühere Fassung dieses Moduls) wird sauber entfernt – nur dieser Name, andere Einträge bleiben, Neustart nur bei Änderung.
+zd_mastodon() {   # zd_mastodon del DOMAIN
     declare -F mstdn_installed >/dev/null && mstdn_installed || return 0
     mstdn_load
     [ -f "$MSTDN_ENV" ] || return 0
-    local mode=$1 d=$2 cur item out=() have=0 new
+    local d=$2 cur item out=() new
     cur=$(mstdn_env_get ALTERNATE_DOMAINS)
+    [ -n "$cur" ] || return 0
     local IFS=,; for item in $cur; do
         item=${item// /}; [ -n "$item" ] || continue
-        if [ "$item" = "$d" ]; then have=1; [ "$mode" = add ] && out+=("$item"); else out+=("$item"); fi
+        [ "$item" = "$d" ] || out+=("$item")
     done
-    [ "$mode" = add ] && [ "$have" = 0 ] && out+=("$d")
     new="${out[*]}"; unset IFS
-    new=$(printf '%s' "$new" | tr ' ' ',')
     if mstdn_env_put ALTERNATE_DOMAINS "$new"; then
         if is_active "$MSTDN_UNIT"; then
             mstdn_run_log mstdn_dc up -d --force-recreate web sidekiq streaming || warn "Mastodon ließ sich nicht neu starten – Protokoll: $MSTDN_LOG"
         fi
-        ok "Mastodon: ALTERNATE_DOMAINS ${new:-(leer)}"
+        ok "Mastodon: früheren Eintrag $d aus ALTERNATE_DOMAINS entfernt (jetzt: ${new:-leer})"
     fi
     return 0
+}
+
+# ---- Apache: ServerAlias im Haupt-VirtualHost (hinter nginx wählt Apache sonst nur zufällig den ersten Block) – idempotent, configtest + Rückbau
+zd_apache_text() {   # zd_apache_text DOMAIN|'' → Zeilen für den VirtualHost (Marker + ServerAlias, oder nur Marker „aus“)
+    if [ -n "${1:-}" ]; then printf '    # gn-zweitdomain\n    ServerAlias %s www.%s\n' "$1" "$1"; else printf '    # gn-zweitdomain (aus)\n'; fi
+}
+zd_apache_alias_lines() {   # von setup_web beim Schreiben des Haupt-VirtualHosts aufgerufen
+    zd_load; if [ -n "$ZD_DOMAIN" ] && [ "$ZD_APPLIED" = 1 ]; then zd_apache_text "$ZD_DOMAIN"; else zd_apache_text ""; fi
+}
+zd_apache_sync() {   # zd_apache_sync DOMAIN|'' – Block im Haupt-VirtualHost setzen/entfernen
+    local want=${1:-} f=$ZD_APACHE_CONF new bak
+    [ "${FRONT:-nginx}" = nginx ] || return 0
+    [ -f "$f" ] || { [ -z "$want" ] || warn "Apache-Haupt-VirtualHost nicht gefunden ($f) – der Alias kommt mit: ghostnode update"; return 0; }
+    new=$(mktemp)
+    local has=0; grep -q '^    # gn-zweitdomain' "$f" && has=1   # Marker schon da → ersetzen, sonst nach dem Haupt-Alias einfügen
+    ZD_T=$(zd_apache_text "$want") ZD_D=${DOMAIN:-} ZD_HAS=$has awk '
+        BEGIN { t = ENVIRON["ZD_T"] "\n"; d = ENVIRON["ZD_D"]; done = (ENVIRON["ZD_HAS"] == "1") }
+        /^    # gn-zweitdomain/ { printf "%s", t; skip = 1; next }
+        skip && /^    ServerAlias / { skip = 0; next }
+        { skip = 0; print }
+        !done && $0 == "    ServerAlias www." d { printf "%s", t; done = 1 }' "$f" > "$new"
+    if cmp -s "$new" "$f"; then rm -f "$new"; return 0; fi
+    bak=$(mktemp); cp -p "$f" "$bak"; cat "$new" > "$f"; rm -f "$new"
+    if command -v apache2ctl >/dev/null 2>&1 && ! apache2ctl configtest >/dev/null 2>&1; then
+        local why; why=$(apache2ctl configtest 2>&1 | tail -2 || true); cat "$bak" > "$f"; rm -f "$bak"
+        die "Apache-Konfiguration mit dem Alias fehlerhaft – zurückgenommen: $why"
+    fi
+    rm -f "$bak"; svc reload apache2 2>/dev/null || svc restart apache2 2>/dev/null || true
+    if [ -n "$want" ]; then ok "Apache: ServerAlias $want www.$want im Haupt-VirtualHost"; else ok "Apache: ServerAlias der Zweit-Domain entfernt"; fi
 }
 
 # ---- Ablauf
@@ -253,9 +303,10 @@ zd_apply() {   # zd_apply DOMAIN → 0 = eingerichtet, 3 = DNS zeigt noch nicht 
     zd_nginx "$d"      # erst HTTP (ACME), dann Zertifikat, dann HTTPS
     zd_cert "$d"
     zd_nginx "$d"
-    ZD_DOMAIN=$d; ZD_APPLIED=1; [ -n "${ZD_SINCE:-}" ] || ZD_SINCE=$(date +%F); zd_save
+    ZD_DOMAIN=$d; ZD_APPLIED=1; ZD_BADSINCE=""; ZD_REVERTED=""; [ -n "${ZD_SINCE:-}" ] || ZD_SINCE=$(date +%F); zd_save
+    zd_apache_sync "$d"
     zd_pool_sync "$d"
-    zd_mastodon add "$d"
+    zd_mastodon del "$d"   # frühere Fassung hatte ALTERNATE_DOMAINS gesetzt → sauber entfernen
     if zd_tls "$d"; then ok "Zweit-Domain eingerichtet: https://$d (Prüfung: ghostnode zweitdomain status)"; else warn "Zweit-Domain: Zertifikat fehlt noch – nginx antwortet vorläufig nur mit einem Hinweis. Erneut: ghostnode zweitdomain an $d"; fi
     return 0
 }
@@ -266,8 +317,9 @@ zd_an() {
     [ -z "$ZD_DOMAIN" ] || [ "$ZD_DOMAIN" = "$d" ] || die "Zweit-Domain ist schon auf $ZD_DOMAIN eingestellt – zuerst: ghostnode zweitdomain aus"
     local rc=0; zd_apply "$d" || rc=$?
     if [ "$rc" = 3 ]; then
-        ZD_DOMAIN=$d; [ -z "${ZD_SINCE:-}" ] && ZD_SINCE=$(date +%F); zd_save   # nur vormerken (ZD_APPLIED bleibt, wie es war)
-        echo "⚠ DNS zeigt noch nicht hierher – $d ist vorgemerkt (wartet auf DNS). Eingerichtet wurde nichts: kein Zertifikat, kein nginx, keine PHP-Umgebung, kein Mastodon."
+        if [ "$ZD_APPLIED" = 1 ]; then zd_dns_lost; zd_dns_report "$d"; zd_dns_hint "$d"; return 0; fi
+        ZD_DOMAIN=$d; [ -z "${ZD_SINCE:-}" ] && ZD_SINCE=$(date +%F); zd_save   # nur vormerken
+        echo "⚠ DNS zeigt noch nicht hierher – $d ist vorgemerkt (wartet auf DNS). Eingerichtet wurde nichts: kein Zertifikat, kein nginx, kein Apache-Alias, keine PHP-Umgebung."
         zd_dns_report "$d"; zd_dns_hint "$d"
         echo "  Sobald DOMAIN und www.DOMAIN hierher zeigen, richtet „ghostnode update“ alles automatisch ein (oder erneut: ghostnode zweitdomain an $d)."
         return 0
@@ -280,16 +332,39 @@ zd_aus() {
     local d=$ZD_DOMAIN
     step "Zweit-Domain $d ausschalten"
     zd_nginx_off
+    zd_apache_sync ""
     zd_pool_sync ""
     zd_mastodon del "$d"
-    ZD_DOMAIN=""; ZD_APPLIED=""; ZD_SINCE=""; zd_save
+    ZD_DOMAIN=""; ZD_APPLIED=""; ZD_SINCE=""; ZD_BADSINCE=""; ZD_REVERTED=""; zd_save
     ok "Zweit-Domain aus. Das Zertifikat bleibt liegen (entfernen: certbot delete --cert-name $ZD_CERT, dazu $ZD_HOOK löschen)."
 }
-zd_update() {   # ghostnode update: eingeschaltete/vorgemerkte Zweit-Domain einrichten bzw. nachziehen – nur wenn der DNS stimmt, sonst Hinweis und nichts ändern
+zd_revert() {   # eingerichtet → vorgemerkt (nginx-Block, Apache-Alias, Pool-Zeile weg; Einstellung und Zertifikat bleiben)
+    local d=$ZD_DOMAIN
+    zd_nginx_off; zd_apache_sync ""; zd_pool_sync ""; zd_mastodon del "$d"
+    ZD_APPLIED=""; ZD_BADSINCE=""; ZD_REVERTED=$(date -d "@$(zd_now)" '+%F %H:%M' 2>/dev/null || date '+%F %H:%M'); zd_save
+    warn "Zweit-Domain $d: DNS zeigt seit über $((ZD_GRACE / 86400)) Tagen nicht mehr hierher – zurück auf „vorgemerkt“ (nginx-Block, Apache-Alias und GN_ALT_DOMAIN entfernt, damit Passkeys einer verlorenen/umgeleiteten Domain nicht weiter gelten). Kommt der DNS zurück, richtet „ghostnode update“ alles wieder ein."
+}
+zd_dns_lost() {   # eingerichtete Zweit-Domain, DNS zeigt nicht mehr hierher: laut warnen, Zeitpunkt merken, nach ZD_GRACE zurück auf „vorgemerkt“
+    local now age left; now=$(zd_now)
+    if [ -z "$ZD_BADSINCE" ]; then ZD_BADSINCE=$now; zd_save; fi
+    age=$(( now - ZD_BADSINCE ))
+    if [ "$age" -ge "$ZD_GRACE" ]; then zd_revert; return 0; fi
+    left=$(( (ZD_GRACE - age) / 3600 ))
+    warn "ACHTUNG Zweit-Domain $ZD_DOMAIN: DNS zeigt nicht mehr auf diesen Server (seit $((age / 3600)) Std.) – Domain abgelaufen/gesperrt/umgeleitet? Nach $((ZD_GRACE / 86400)) Tagen ununterbrochen falschem DNS fällt sie automatisch auf „vorgemerkt“ zurück (in ca. $left Std.). Nichts geändert."
+}
+zd_update() {   # ghostnode update: vorgemerkte Zweit-Domain einrichten bzw. eingerichtete nachziehen – nur wenn der DNS stimmt; sonst warnen (nach 3 Tagen zurück auf „vorgemerkt“)
     zd_load; [ -n "$ZD_DOMAIN" ] || return 0
     local rc=0; zd_apply "$ZD_DOMAIN" || rc=$?
-    if [ "$rc" = 3 ]; then warn "Zweit-Domain $ZD_DOMAIN: DNS zeigt noch nicht hierher – nichts geändert (Details: ghostnode zweitdomain status)"; return 0; fi
+    if [ "$rc" = 3 ]; then
+        if [ "$ZD_APPLIED" = 1 ]; then zd_dns_lost
+        else warn "Zweit-Domain $ZD_DOMAIN: vorgemerkt, DNS zeigt noch nicht hierher – nichts geändert (Details: ghostnode zweitdomain status)"; fi
+        return 0
+    fi
     return "$rc"
+}
+zd_site_mode() {   # zd_site_mode DOMAIN → Modus unter Admin → Domains der Webseite („redirect“, „serve“ oder leer)
+    command -v php >/dev/null 2>&1 && [ -f "${WEB_DIR:-/nonexistent}/inc/modules/domains.php" ] || return 0
+    (cd /tmp && runuser -u "$APP_USER" -- php -r 'chdir($argv[1]); $_SERVER["REMOTE_ADDR"]="127.0.0.1"; require "inc/core/pages.php"; require_once "inc/modules/domains.php"; foreach (dom_cfg()["domains"] as $d) if ($d["host"] === $argv[2]) echo $d["mode"];' "$WEB_DIR" "$1" 2>/dev/null) || true
 }
 zd_selftest() {   # zd_selftest NAME ERWARTET → Zeile; Rückgabe 0 = ok. curl --resolve NAME:443:127.0.0.1 (prüft diesen Server, unabhängig vom DNS)
     local n=$1 want=$2 r code ver loc
@@ -335,8 +410,13 @@ zd_status() {
         zd_selftest "$d" 200 || st=1
         zd_selftest "www.$d" 301 || st=1
     fi
-    if declare -F mstdn_installed >/dev/null && mstdn_installed; then mstdn_load; echo "  Mastodon: ALTERNATE_DOMAINS=$(mstdn_env_get ALTERNATE_DOMAINS)"; fi
-    [ "$dnsok" = 1 ] || warn "DNS zeigt noch nicht hierher – $d greift erst, wenn der Name auf diesen Server zeigt (ghostnode update richtet es dann ein)"
+    [ -z "${ZD_REVERTED:-}" ] || echo "  Zuletzt zurückgefallen auf „vorgemerkt“: $ZD_REVERTED (DNS war über $((ZD_GRACE / 86400)) Tage falsch)"
+    if [ "$dnsok" = 1 ]; then :
+    elif [ "$ZD_APPLIED" = 1 ]; then
+        warn "ACHTUNG: DNS zeigt nicht mehr auf diesen Server${ZD_BADSINCE:+ (seit $(( ($(zd_now) - ZD_BADSINCE) / 3600 )) Std.)} – Domain abgelaufen/gesperrt/umgeleitet? Nach $((ZD_GRACE / 86400)) Tagen ununterbrochen falschem DNS fällt sie bei „ghostnode update“ automatisch auf „vorgemerkt“ zurück."
+    else warn "DNS zeigt noch nicht hierher – $d greift erst, wenn der Name auf diesen Server zeigt (ghostnode update richtet es dann ein)"; fi
+    [ "$(zd_site_mode "$d")" != redirect ] || warn "Admin → Domains: $d steht im Modus „redirect“ – Besucher werden auf die Hauptdomain umgeleitet, die Zweit-Domain hilft dann NICHT, wenn die Hauptdomain ausfällt. Modus „ausliefern“ wählen oder den Eintrag entfernen."
+    echo "  Hinweis: Beim Registrar der Zweit-Domain Auto-Verlängerung UND Registrar-Lock/Transfersperre einschalten – läuft sie ab oder wird sie umgeleitet, ist sie nur noch ein Risiko (siehe auch automatischer Rückfall nach $((ZD_GRACE / 86400)) Tagen falschem DNS)."
     [ "$dnsok" = 0 ] || [ "$ZD_APPLIED" != 1 ] || [ "$st" = 0 ] || fail "Zweit-Domain $d: nicht vollständig – ghostnode zweitdomain an $d"
     echo; zd_mail_dns "$d"
 }

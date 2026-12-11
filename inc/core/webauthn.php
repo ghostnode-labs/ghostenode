@@ -395,7 +395,7 @@ function webauthn_rp(): array {
     $under = fn(string $id) => $id !== '' && preg_match('/^[a-z0-9.\-]+$/', $id) && ($req === $id || substr($req, -strlen('.' . $id)) === '.' . $id);
     // Zweit-Domain (ghostnode zweitdomain): nur wenn der Server sie eingestellt hat (GN_ALT_DOMAIN) – nie aus dem Host-Kopf abgeleitet
     $alt = webauthn_alt_domain();
-    if ($alt !== '' && $under($alt)) $cfg = $alt;
+    if ($alt !== '' && $under($alt) && !$under((string)$cfg)) $cfg = $alt;   // die Hauptdomain (site_url/rpId) hat Vorrang
     if ($cfg !== '' && !$under((string)$cfg) && $req !== 'localhost' && $req !== '127.0.0.1')
         throw new PkError('Passkeys gehen nur über die eingestellte Adresse der Webseite (' . $cfg . ').');   // Lead-Review: kein Rückfall auf fremde Host-Header
     $id = $under((string)$cfg) ? (string)$cfg : $req;

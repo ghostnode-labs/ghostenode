@@ -116,6 +116,7 @@ EOF
 <VirtualHost $vh>
     ServerName $DOMAIN
     ServerAlias www.$DOMAIN
+$(declare -F zd_apache_alias_lines >/dev/null && zd_apache_alias_lines)
     DocumentRoot $WEB_DIR
     DirectoryIndex index.php index.html
 $extra

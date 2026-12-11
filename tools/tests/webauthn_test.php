@@ -142,6 +142,9 @@ t(webauthn_alt_domain() === 'alt.example' && webauthn_rp()['id'] === 'alt.exampl
 $_SERVER['HTTP_HOST'] = 'ghostnode.test'; t(webauthn_rp()['id'] === 'ghostnode.test', 'Hauptdomain bleibt unverändert, auch wenn GN_ALT_DOMAIN gesetzt ist');
 $_SERVER['HTTP_HOST'] = 'evil.example'; $refused = false; try { webauthn_rp(); } catch (PkError $e) { $refused = true; } t($refused, 'fremder Host-Kopf wird auch mit GN_ALT_DOMAIN abgelehnt');
 $_SERVER['HTTP_HOST'] = 'alt.example.evil.test'; $refused = false; try { webauthn_rp(); } catch (PkError $e) { $refused = true; } t($refused, 'Host mit der Zweit-Domain nur als Anfang (alt.example.evil.test) wird abgelehnt');
+set_setting('webauthn_rp_id', 'app.ghostnode.test'); putenv('GN_ALT_DOMAIN=ghostnode.test'); $_SERVER['HTTP_HOST'] = 'app.ghostnode.test';
+t(webauthn_rp()['id'] === 'app.ghostnode.test', 'Zweit-Domain als Elternteil der eingestellten rpId: die eingestellte Hauptdomain hat Vorrang');
+set_setting('webauthn_rp_id', 'ghostnode.test'); $_SERVER['HTTP_HOST'] = 'evil.example';
 putenv('GN_ALT_DOMAIN=alt.example/../x'); t(webauthn_alt_domain() === '', 'ungültiger Wert in GN_ALT_DOMAIN wird ignoriert');
 putenv('GN_ALT_DOMAIN');
 set_setting('webauthn_rp_id', ''); $_SERVER['HTTP_HOST'] = 'ghostnode.test';
