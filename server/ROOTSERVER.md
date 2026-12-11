@@ -494,6 +494,8 @@ docx/xlsx/pptx, Verknüpfungen übersprungen), `dropbox`, `pcloud` (Region `--re
 Apple-ID, Passwort und 2FA – das geht nur geführt in `rclone config` mit der eigenen Datei (Remote `quelle`, Typ
 `iclouddrive`; vorher „Erweiterter Datenschutz“ aus, „Zugriff auf iCloud-Daten im Web“ an; Anmeldung hält etwa 30 Tage).
 
+Der Persönliche Tresor (alle bekannten Sprachvarianten des Wurzelordners) wird bei OneDrive automatisch übersprungen (kopieren und prüfen), sonst bricht rclone mit „ObjectHandle is Invalid“ ab. Hetzner erlaubt höchstens 10 gleichzeitige Verbindungen je Box-Account: der Import und der Zusatzspeicher laufen mit `--transfers 4 --checkers 4`. Das Protokoll enthält nur reinen Text. Google: das geteilte rclone-Kontingent liefert oft „403 rate_limit_exceeded“ – später erneut versuchen, Google Takeout nutzen oder `einrichten google --client-id=ID` mit eigenem Client (Secret verdeckt abgefragt, nur in der rclone.conf, 0600; am PC `rclone authorize "drive" "ID" "SECRET"`).
+
 **Kommt nicht mit:** OneDrive Persönlicher Tresor (vorher in einen normalen Ordner verschieben), „Für mich freigegeben“
 (Shared with me), OneNote-Notizbücher (vorher exportieren), Versionsverlauf und Papierkorb; bei Google „Für mich
 freigegeben“, geteilte Ablagen, Formulare/Sites; pCloud Crypto-Ordner; iCloud-Fotos (eigener Export).

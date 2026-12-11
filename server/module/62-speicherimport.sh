@@ -35,6 +35,15 @@ SPI_SAFETY=${SPI_SAFETY:-/var/lib/ghostnode/safety.json}   # Not-Aus/Wartung der
 SPI_SD_DIR=${SPI_SD_DIR:-/run/systemd/system}
 SPI_UNIT=ghostnode-speicher-import
 SPI_STATS=${SPI_STATS:-30s}
+# Hetzner-Doku (Storage Box, SSH/SFTP): höchstens 10 gleichzeitige Verbindungen je Account, sonst Prüfsummenfehler; --checkers unter 8 empfohlen.
+SPI_RC_CHECKERS=4
+SPI_RC_PAR="--transfers 4 --checkers $SPI_RC_CHECKERS"
+# OneDrive „Persönlicher Tresor“: Ordnername in der Wurzel je nach Sprache (Microsoft-Oberflächentexte); rclone kann ihn nicht lesen
+# („invalidRequest: invalidResourceId: ObjectHandle is Invalid“) → je Name --exclude "/NAME/**" (rclone filtering: Verzeichnis-Regeln „dir/**“)
+SPI_OD_VAULT=("Personal Vault" "Persönlicher Tresor" "Coffre-fort personnel" "Cassaforte personale" "Almacén personal" "Persoonlijke kluis"
+    "Cofre Pessoal" "Osobní trezor" "Personligt valv" "Personlig hvælving" "Personlig hvelv" "Henkilökohtainen holvi" "Osobisty magazyn"
+    "Személyes tároló" "Kişisel Kasa" "Личное хранилище" "个人保管库" "個人保存庫" "個人用 Vault" "개인 중요 보관소")
+SPI_CLIENT_ID=; SPI_CLIENT_SECRET=   # nur Google, optional (eigener OAuth-Client); das Secret nur im Speicher + rclone.conf (0600), nie in argv/Protokoll
 SPI_CONF_VARS=(SPI_ANBIETER SPI_HOST SPI_USER SPI_PORT SPI_AUTH SPI_ZIEL SPI_BWLIMIT SPI_REGION SPI_SINCE)
 # Anbieter: Name | Anzeige | rclone-Typ | Land (us = US CLOUD Act, ch = Schweiz) | nur-Lese-Zugriff möglich (1/0) | Refresh-Token nötig (1/0)
 SPI_ANBIETER_LISTE=(
@@ -46,7 +55,7 @@ SPI_ANBIETER_LISTE=(
     "icloud|iCloud Drive (Apple)|iclouddrive|us|0|0"
 )
 SPI_OD_SCOPES='Files.Read Files.Read.All Sites.Read.All offline_access'   # OneDrive nur lesen (rclone onedrive access_scopes)
-SPIO_HOST=; SPIO_USER=; SPIO_PORT=; SPIO_ZIEL=; SPIO_BW=; SPIO_REGION=; SPIO_AUTH=; SPIO_JA=0; SPIO_FG=0; SPIO_LOG_DEL=0
+SPIO_HOST=; SPIO_USER=; SPIO_PORT=; SPIO_ZIEL=; SPIO_BW=; SPIO_REGION=; SPIO_AUTH=; SPIO_JA=0; SPIO_FG=0; SPIO_LOG_DEL=0; SPIO_CLIENT_ID=
 SPI_ANBIETER=; SPI_HOST=; SPI_USER=; SPI_PORT=23; SPI_AUTH=; SPI_ZIEL=; SPI_BWLIMIT=; SPI_REGION=; SPI_SINCE=
 
 spi_tty() { [ -t 0 ]; }   # Eingaben (Token, Passwort) nur im Terminal – Tests ersetzen diese Funktion
@@ -55,6 +64,11 @@ spi_field() {   # spi_field ANBIETER 2..6
     local r a; for r in "${SPI_ANBIETER_LISTE[@]}"; do IFS='|' read -r -a a <<<"$r"; [ "${a[0]}" = "${1:-}" ] && { echo "${a[$(( $2 - 1 ))]}"; return 0; }; done
     return 1
 }
+spi_filter_args() {   # Filter-Optionen für copy/check: bei OneDrive den Persönlichen Tresor (nur Wurzelordner) auslassen – eine Zeile je Argument
+    [ "$(spi_field "$SPI_ANBIETER" 3)" = onedrive ] || return 0
+    local n; for n in "${SPI_OD_VAULT[@]}"; do printf '%s\n%s\n' --exclude "/$n/**"; done
+}
+spi_clean() { tr '\r' '\n' | LC_ALL=C tr -d '\000-\010\013\014\016-\037\177'; }   # Protokoll nur als reiner Text: \r → Zeilenumbruch, sonst keine Steuerzeichen
 spi_known() { spi_field "${1:-}" 1 >/dev/null 2>&1; }
 spi_rc() { "$SPI_BIN" --config "$SPI_RCONF" "$@"; }
 spi_load() {
@@ -112,7 +126,11 @@ spi_b64() { base64 -w0 | tr -d '='; }   # Konfigurations-Blob für „rclone aut
 spi_authorize_cmd() {   # Befehl für den PC der Besitzerin (Browser-Anmeldung), mit nur-Lese-Zugriff wo möglich
     case "$1" in
         onedrive) printf 'rclone authorize "onedrive" "%s"' "$(printf '{"access_scopes":"%s"}' "$SPI_OD_SCOPES" | spi_b64)" ;;
-        google) printf 'rclone authorize "drive" "%s"' "$(printf '{"scope":"drive.readonly"}' | spi_b64)" ;;
+        google)
+            # Eigener Client: rclone authorize <fs> <client_id> <client_secret> (rclone.org/commands/rclone_authorize); das Secret trägt die Besitzerin
+            # am PC selbst ein – hier nie ausgegeben. Diese Form kennt keinen scope-Blob: Token mit Standard-Bereich „drive“, gelesen wird nur (copy).
+            if [ -n "$SPI_CLIENT_ID" ]; then printf 'rclone authorize "drive" "%s" "DEIN_CLIENT_SECRET"' "$SPI_CLIENT_ID"
+            else printf 'rclone authorize "drive" "%s"' "$(printf '{"scope":"drive.readonly"}' | spi_b64)"; fi ;;
         dropbox|pcloud|box) printf 'rclone authorize "%s"' "$1" ;;
     esac
 }
@@ -235,7 +253,8 @@ spi_src_text() {   # spi_src_text ANBIETER TOKEN
     printf '[quelle]\ntype = %s\ntoken = %s\n' "$(spi_field "$1" 3)" "$2"
     case "$1" in
         onedrive) printf 'access_scopes = %s\n' "$SPI_OD_SCOPES" ;;
-        google) printf 'scope = drive.readonly\nexport_formats = docx,xlsx,pptx,svg\nskip_shortcuts = true\n' ;;
+        google) printf 'scope = drive.readonly\nexport_formats = docx,xlsx,pptx,svg\nskip_shortcuts = true\n'
+            [ -z "$SPI_CLIENT_ID" ] || printf 'client_id = %s\nclient_secret = %s\n' "$SPI_CLIENT_ID" "$SPI_CLIENT_SECRET" ;;
         pcloud) printf 'hostname = %s\n' "$([ "${SPI_REGION:-eu}" = us ] && echo api.pcloud.com || echo eapi.pcloud.com)" ;;
         box) printf 'box_sub_type = user\n' ;;
     esac
@@ -296,8 +315,13 @@ spi_setup() {   # ghostnode speicher import einrichten ANBIETER [--host= --user=
     echo "Umzug aus $(spi_field "$an" 2) auf die Storage Box"
     spi_notice "$an"
     echo "  Kommt NICHT mit: $(spi_missing "$an")."
+    if [ "$an" = google ]; then
+        echo "  Hinweis: Google-Import mit dem Standard-Client von rclone teilt sich ein Kontingent mit allen rclone-Nutzern – oft „Error 403: rate_limit_exceeded“."
+        echo "  Dann später erneut versuchen, einen eigenen Client nutzen (einrichten google --client-id=ID, Secret wird verdeckt abgefragt) oder Google Takeout (takeout.google.com) verwenden."
+    fi
     echo
     SPI_ANBIETER=$an
+    SPI_CLIENT_ID=; SPI_CLIENT_SECRET=
     SPI_HOST=${SPIO_HOST:-$SPI_HOST}; SPI_USER=${SPIO_USER:-$SPI_USER}; SPI_PORT=${SPIO_PORT:-${SPI_PORT:-23}}
     [ -n "$SPIO_HOST" ] || { read -r -p "  Host der Storage Box (eigener Sub-Account NUR für den Import, z. B. u123456-sub3.your-storagebox.de)${SPI_HOST:+ [$SPI_HOST]}: " r || r=; SPI_HOST=${r:-$SPI_HOST}; }
     [ -n "$SPIO_USER" ] || { read -r -p "  Benutzer (z. B. u123456-sub3)${SPI_USER:+ [$SPI_USER]}: " r || r=; SPI_USER=${r:-$SPI_USER}; }
@@ -340,6 +364,12 @@ spi_setup() {   # ghostnode speicher import einrichten ANBIETER [--host= --user=
         ob=$(printf '%s' "$pw" | "$SPI_BIN" obscure - 2>/dev/null) || ob=; pw=
         [[ "$ob" =~ ^[A-Za-z0-9_-]{8,}$ ]] || die "rclone obscure fehlgeschlagen – nichts verändert."
     fi
+    if [ "$an" = google ] && [ -n "$SPIO_CLIENT_ID" ]; then
+        [[ "$SPIO_CLIENT_ID" =~ ^[A-Za-z0-9._-]{10,200}$ ]] || die "Client-ID ungültig – nichts verändert."
+        SPI_CLIENT_ID=$SPIO_CLIENT_ID
+        IFS= read -r -s -p "  Client-Secret des eigenen Google-Clients (wird nicht angezeigt): " SPI_CLIENT_SECRET || SPI_CLIENT_SECRET=; echo
+        [[ "$SPI_CLIENT_SECRET" =~ ^[A-Za-z0-9._~-]{8,200}$ ]] || { SPI_CLIENT_SECRET=; die "Client-Secret ungültig – nichts verändert."; }
+    fi
     if [ "$an" != icloud ]; then
         echo
         echo "  Anmeldung bei $(spi_field "$an" 2) auf DEINEM PC (Browser) – in PowerShell:"
@@ -354,7 +384,7 @@ spi_setup() {   # ghostnode speicher import einrichten ANBIETER [--host= --user=
         [ -n "$tok" ] || die "Das ist kein gültiges Token (JSON mit access_token$([ "$(spi_field "$an" 6)" = 1 ] && echo ' und refresh_token')) – nichts verändert."
     fi
     { spi_box_text "$ob"; [ -z "$tok" ] || spi_src_text "$an" "$tok"; } | sp_write_file "$SPI_RCONF" 600 || die "rclone.conf ließ sich nicht schreiben."
-    ob=; tok=
+    ob=; tok=; SPI_CLIENT_SECRET=
     SPI_SINCE=$(date +%s)
     spi_save || die "Einstellungen ließen sich nicht speichern ($SPI_CONF)."
     rm -f "$SPI_CHECK"; spi_job "" ""
@@ -447,7 +477,8 @@ spi_logfile() {   # Protokoll nur für root (0600), nie über einen Link
 spi_progress_read() {   # Ausgabe von rclone → Auftrags-Stand (Fortschritt, Fehlerzahl) + Protokoll (maskiert)
     local line last=-1000 pct err=0 msg=$1
     while IFS= read -r line; do
-        printf '%s\n' "$line" | sp_mask >> "$SPI_LOG"
+        printf '%s\n' "$line" | spi_clean | sp_mask >> "$SPI_LOG"
+        line=${line##*$'\r'}   # bei \r-Fortschritt zählt der letzte Stand
         if [[ "$line" =~ $SP_RE_STATS ]]; then
             pct=${BASH_REMATCH[3]%\%}; [ "$pct" = - ] && pct=
             spi_job läuft "$msg" kopieren "$pct" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}" "$err"
@@ -462,14 +493,15 @@ spi_run() {   # spi_run kopieren|pruefen – eigentlicher Lauf (Hintergrund-Dien
     spi_lock || return 1
     spi_logfile || return 1
     trap spi_term TERM INT HUP
-    local rc=0 bw=() err
+    local rc=0 bw=() err fl=()
+    mapfile -t fl < <(spi_filter_args)
     [ -n "$SPI_BWLIMIT" ] && bw=(--bwlimit "$SPI_BWLIMIT")
     if [ "$1" = pruefen ]; then spi_check_run; rc=$?; trap - TERM INT HUP; return $rc; fi
     echo "── $(date '+%F %T') Import $(spi_field "$SPI_ANBIETER" 2) → $SPI_USER:$SPI_ZIEL (rclone copy, nie löschen)" >> "$SPI_LOG"
     spi_job läuft "kopiere $(spi_field "$SPI_ANBIETER" 2) → $SPI_ZIEL" kopieren "" "" "" "" "" 0
     ( spi_status_write ) >/dev/null 2>&1 || true
-    spi_rc copy quelle: "box:$SPI_ZIEL" --fast-list --create-empty-src-dirs --transfers 4 --checkers 8 --retries 5 --low-level-retries 20 --retries-sleep 30s \
-        ${bw[@]+"${bw[@]}"} --stats "$SPI_STATS" --stats-one-line --stats-log-level NOTICE --log-level NOTICE 2>&1 | spi_progress_read "kopiere $(spi_field "$SPI_ANBIETER" 2) → $SPI_ZIEL"
+    spi_rc copy quelle: "box:$SPI_ZIEL" --fast-list --create-empty-src-dirs $SPI_RC_PAR --retries 5 --low-level-retries 20 --retries-sleep 30s \
+        ${bw[@]+"${bw[@]}"} ${fl[@]+"${fl[@]}"} --stats "$SPI_STATS" --stats-one-line --stats-log-level NOTICE --log-level NOTICE 2>&1 | spi_progress_read "kopiere $(spi_field "$SPI_ANBIETER" 2) → $SPI_ZIEL"
     rc=${PIPESTATUS[0]}
     trap - TERM INT HUP
     err=$(spi_kv "$SPI_JOB" errors); err=${err:-0}
@@ -488,15 +520,16 @@ spi_size_of() {   # spi_size_of REMOTE → „ANZAHL BYTES“
     echo "$c ${BASH_REMATCH[1]#-}"
 }
 spi_check_run() {   # rclone check --one-way (Quelle → Box) + Anzahl/Größe beider Seiten; „vollständig“ nur bei 0 Unterschieden
-    local comb rc=0 miss diff errs a b tmp
+    local comb rc=0 miss diff errs a b tmp fl=()
+    mapfile -t fl < <(spi_filter_args)
     spi_job läuft "prüfe $(spi_field "$SPI_ANBIETER" 2) gegen die Box" pruefen
     ( spi_status_write ) >/dev/null 2>&1 || true
     comb=$(mktemp "${TMPDIR:-/tmp}/gn-import-check.XXXXXX") || return 1; chmod 600 "$comb"
     echo "── $(date '+%F %T') Prüfung (rclone check --one-way)" >> "$SPI_LOG"
-    spi_rc check quelle: "box:$SPI_ZIEL" --one-way --fast-list --checkers 8 --combined "$comb" 2>&1 | sp_mask >> "$SPI_LOG"
+    spi_rc check quelle: "box:$SPI_ZIEL" --one-way --fast-list --checkers $SPI_RC_CHECKERS ${fl[@]+"${fl[@]}"} --combined "$comb" 2>&1 | spi_clean | sp_mask >> "$SPI_LOG"
     rc=${PIPESTATUS[0]}
     miss=$(grep -c '^- ' "$comb" || true); diff=$(grep -c '^\* ' "$comb" || true); errs=$(grep -c '^! ' "$comb" || true)
-    { echo "fehlt auf der Box (höchstens 50):"; grep '^- ' "$comb" | head -n 50; echo "abweichend (höchstens 50):"; grep '^\* ' "$comb" | head -n 50; } >> "$SPI_LOG"
+    { echo "fehlt auf der Box (höchstens 50):"; grep '^- ' "$comb" | head -n 50; echo "abweichend (höchstens 50):"; grep '^\* ' "$comb" | head -n 50; } | spi_clean >> "$SPI_LOG"
     rm -f "$comb"
     a=$(spi_size_of quelle: || true); b=$(spi_size_of "box:$SPI_ZIEL" || true)
     tmp=$(mktemp "$(dirname "$SPI_CHECK")/.speicher-import.check.XXXXXX") || return 1
@@ -588,7 +621,7 @@ spi_help() {
     cat <<EOF
 ghostnode speicher import – einmaliger Umzug aus einer Cloud auf die Storage Box (eigener Sub-Account, rclone copy, nie löschen)
   status                         Stand, Fortschritt, letzte Prüfung, was nicht mitkommt
-  einrichten $(spi_names | tr '\n' '|' | sed 's/|$//') [--host=H --user=U] [--port=23] [--ziel=ORDNER] [--bwlimit=20M] [--region=eu|us] [--passwort|--schluessel]
+  einrichten $(spi_names | tr '\n' '|' | sed 's/|$//') [--host=H --user=U] [--port=23] [--ziel=ORDNER] [--bwlimit=20M] [--region=eu|us] [--client-id=ID (nur google)] [--passwort|--schluessel]
                                  nur im Terminal: Box-Zugang (NIE Backup-, Zusatzspeicher- oder Hauptkonto), Token aus „rclone authorize“
   start [--vordergrund]          kopieren im Hintergrund ($SPI_UNIT); erneut starten setzt fort (nur Fehlendes)
   pruefen [--vordergrund]        rclone check --one-way + Anzahl/Größe – „vollständig“ nur bei 0 Unterschieden
@@ -602,7 +635,7 @@ spi_cmd() {   # ghostnode speicher import [status|einrichten ANBIETER|start|prue
     for a in "$@"; do
         case "$a" in
             --host=*) SPIO_HOST=${a#*=} ;; --user=*|--benutzer=*) SPIO_USER=${a#*=} ;; --port=*) SPIO_PORT=${a#*=} ;; --ziel=*|--ordner=*) SPIO_ZIEL=${a#*=} ;;
-            --bwlimit=*) SPIO_BW=${a#*=} ;; --region=*) SPIO_REGION=${a#*=} ;; --passwort) SPIO_AUTH=passwort ;; --schluessel|--key) SPIO_AUTH=schluessel ;;
+            --bwlimit=*) SPIO_BW=${a#*=} ;; --region=*) SPIO_REGION=${a#*=} ;; --client-id=*) SPIO_CLIENT_ID=${a#*=} ;; --passwort) SPIO_AUTH=passwort ;; --schluessel|--key) SPIO_AUTH=schluessel ;;
             --ja|--yes|-y) SPIO_JA=1 ;; --vordergrund) SPIO_FG=1 ;; --protokoll-loeschen) SPIO_LOG_DEL=1 ;;
             -*) die "Unbekannte Option: $a (ghostnode speicher import hilfe)" ;; *) pos+=("$a") ;;
         esac

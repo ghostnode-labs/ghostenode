@@ -40,7 +40,7 @@ case "${args[0]}" in
   mkdir) mkdir -p "$(p "${args[1]}")" ;;
   copy) s=$(p "${args[1]}"); d=$(p "${args[2]}"); mkdir -p "$d"
         [ -e "/proc/$$/fd/200" ] && echo "FD200-OFFEN" >> "$MOCK_LOG"   # globale Sperre (fd 200) darf ein langer Lauf nie halten
-        echo "2026/12/09 10:00:00 NOTICE:    1.500 GiB / 3.000 GiB, 50%, 20.000 MiB/s, ETA 1m2s" >&2
+        printf '2026/12/09 09:59:50 NOTICE:    0 B / 3.000 GiB, 0%%, 0 B/s, ETA -\r\033[2K2026/12/09 10:00:00 NOTICE:    1.500 GiB / 3.000 GiB, 50%%, 20.000 MiB/s, ETA 1m2s\001\n' >&2   # wie rclone im Terminal: \r, ESC, Steuerzeichen
         if [ "${MOCK_COPY_ERR:-}" = 1 ]; then f=$(find "$s" -type f | head -n 1); cp "$f" "$d/"; echo "2026/12/09 ERROR : x.docx: Failed to copy: unauthorized refresh_token=GEHEIMTOKEN9999" >&2; exit 1; fi
         cp -a "$s/." "$d/"; echo "2026/12/09 10:00:10 NOTICE:    3.000 GiB / 3.000 GiB, 100%, 20.000 MiB/s, ETA 0s" >&2 ;;
   check) s=$(p "${args[1]}"); d=$(p "${args[2]}"); comb=; for i in "${!args[@]}"; do [ "${args[$i]}" = --combined ] && comb=${args[$((i + 1))]}; done
@@ -85,7 +85,7 @@ SPI_LOCK=$T/run/import.lock; SPI_SAFETY=$T/var/safety.json; SPI_SD_DIR=$T/kein-s
 env_for() {   # eigener Konfigurationsordner je Anbieter
     SPI_DIR=$CONF_DIR/import-$1; SPI_CONF=$SPI_DIR/import.conf; SPI_RCONF=$SPI_DIR/rclone.conf; SPI_KEY=$SPI_DIR/id_ed25519; SPI_KH=$SPI_DIR/known_hosts
 }
-run() { ARGS=(import "$@"); ( SPIO_HOST=; SPIO_USER=; SPIO_PORT=; SPIO_ZIEL=; SPIO_BW=; SPIO_REGION=; SPIO_AUTH=; SPIO_JA=0; SPIO_FG=0; cmd_speicher ) >> "$OUT" 2>&1; }
+run() { ARGS=(import "$@"); ( SPIO_CLIENT_ID=; SPIO_HOST=; SPIO_USER=; SPIO_PORT=; SPIO_ZIEL=; SPIO_BW=; SPIO_REGION=; SPIO_AUTH=; SPIO_JA=0; SPIO_FG=0; cmd_speicher ) >> "$OUT" 2>&1; }
 TOK='{"access_token":"EwBAccessTokenGEHEIM123456","token_type":"Bearer","refresh_token":"M.R3_RefreshGEHEIM654321","expiry":"2026-12-09T12:00:00Z"}'
 TOK_NOREF='{"access_token":"pcloudAccessGEHEIM123456","token_type":"bearer","expiry":"0001-01-01T00:00:00Z"}'
 BOXPW='BoxPasswortGEHEIM!42'
@@ -168,6 +168,13 @@ env_for google
 run einrichten google --host=u735194-sub3.your-storagebox.de --user=u735194-sub3 --passwort --ziel=gdrive-alt < <(printf '%s\n%s\n' "$BOXPW" "$TOK"); t $(( $? == 0 )) "einrichten google"
 spi_section quelle | grep -qx 'type = drive' && spi_section quelle | grep -qx 'scope = drive.readonly' && spi_section quelle | grep -qx 'export_formats = docx,xlsx,pptx,svg' && spi_section quelle | grep -qx 'skip_shortcuts = true'; t $(( $? == 0 )) "Google: drive.readonly, Docs als docx/xlsx/pptx, Verknüpfungen übersprungen"
 has "$SPI_CONF" "SPI_ZIEL='gdrive-alt'" "Google: eigener Zielordner"
+has "$OUT" 'rate_limit_exceeded' "Google: Hinweis auf geteiltes Kontingent / Takeout"
+! grep -q 'client_secret' "$SPI_RCONF"; t $(( $? == 0 )) "Google ohne eigenen Client: kein client_secret"
+run einrichten google --host=u735194-sub3.your-storagebox.de --user=u735194-sub3 --passwort --client-id=1234567890-abc.apps.googleusercontent.com --ziel=gdrive-alt --ja < <(printf '%s\n%s\n%s\n' "$BOXPW" "GEHEIMCLIENT12345" "$TOK"); t $(( $? == 0 )) "einrichten google mit eigenem Client"
+spi_section quelle | grep -qx 'client_id = 1234567890-abc.apps.googleusercontent.com' && spi_section quelle | grep -qx 'client_secret = GEHEIMCLIENT12345'; t $(( $? == 0 )) "… client_id/client_secret in rclone.conf"
+is "$(stat -c %a "$SPI_RCONF")" 600 "… rclone.conf 0600"
+has "$OUT" 'rclone authorize "drive" "1234567890-abc.apps.googleusercontent.com" "DEIN_CLIENT_SECRET"' "… authorize-Hinweis mit eigener ID und Platzhalter"
+! grep -q 'GEHEIMCLIENT12345' "$OUT" "$SPI_LOG" "$MOCK_LOG" "$SPI_CONF" 2>/dev/null; t $(( $? == 0 )) "… Secret nie in Ausgabe, Protokoll, argv, Einstellungen"
 # Dropbox (Refresh-Token nötig)
 env_for dropbox
 run einrichten dropbox --host=u735194-sub3.your-storagebox.de --user=u735194-sub3 --passwort < <(printf '%s\n%s\n' "$BOXPW" "$TOK_NOREF"); t $(( $? != 0 )) "Dropbox ohne refresh_token: abgelehnt"
@@ -223,7 +230,10 @@ rm -f "$SPI_SAFETY"; SPI_SD_DIR=$T/kein-systemd
 : > "$MOCK_LOG"
 MOCK_COPY_ERR=1 GN_SPI_BG=1 run lauf kopieren; t $(( $? != 0 )) "Lauf mit Fehler → Code ≠ 0"
 is "$(spi_kv "$SPI_JOB" state)/$(spi_kv "$SPI_JOB" errors)" "Fehler/1" "Auftrag: Fehler, 1 Fehler gezählt"
-grep -q "^rclone copy quelle: box:onedrive --fast-list --create-empty-src-dirs --transfers 4 --checkers 8 --retries 5 --low-level-retries 20 --retries-sleep 30s --bwlimit 20M --stats 1s --stats-one-line" "$MOCK_LOG"; t $(( $? == 0 )) "rclone copy quelle: → box:ZIEL mit Wiederholungen, fast-list, Bandbreite"
+grep -qF -- "rclone copy quelle: box:onedrive --fast-list --create-empty-src-dirs --transfers 4 --checkers 4 --retries 5 --low-level-retries 20 --retries-sleep 30s --bwlimit 20M --exclude /Personal Vault/** --exclude /Persönlicher Tresor/**" "$MOCK_LOG"; t $(( $? == 0 )) "rclone copy quelle: → box:ZIEL mit Wiederholungen, fast-list, Bandbreite, nur 4 Checker (Hetzner), Tresor ausgeschlossen"
+grep -F -- '--exclude /Coffre-fort personnel/**' "$MOCK_LOG" | grep -qF -- '--stats 1s --stats-one-line'; t $(( $? == 0 )) "… weitere Sprachvarianten des Tresors"
+LC_ALL=C grep -qP '[\x00-\x08\x0B-\x1F\x7F]' "$SPI_LOG"; t $(( $? != 0 )) "Protokoll: nur reiner Text (keine Bytes < 0x20 außer Zeilenumbruch/Tab)"
+grep -I -q '1.500 GiB / 3.000 GiB, 50%' "$SPI_LOG"; t $(( $? == 0 )) "… grep behandelt es nicht als Binärdatei"
 is "$(stat -c %a "$SPI_LOG")" "600" "Protokoll 0600"
 grep -q 'x.docx: Failed to copy' "$SPI_LOG" && ! grep -q 'GEHEIMTOKEN9999' "$SPI_LOG"; t $(( $? == 0 )) "Protokoll: Fehler drin, Geheimnisse maskiert"
 GN_SPI_BG=1 run lauf kopieren; t $(( $? == 0 )) "zweiter Lauf (fortsetzen) ok"
@@ -244,7 +254,7 @@ python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); jb=j["job"]; assert
 rm -f "$T/box/onedrive/c.txt"
 SPIO_FG=1 run pruefen --vordergrund; t $(( $? != 0 )) "pruefen mit fehlender Datei → nicht vollständig"
 is "$(spi_kv "$SPI_CHECK" ok)/$(spi_kv "$SPI_CHECK" missing)/$(spi_kv "$SPI_CHECK" src_count)" "0/1/3" "Prüfung: 1 fehlt, Anzahl Quelle 3"
-grep -q '^rclone check quelle: box:onedrive --one-way --fast-list --checkers 8 --combined ' "$MOCK_LOG"; t $(( $? == 0 )) "rclone check --one-way"
+grep -qF -- 'rclone check quelle: box:onedrive --one-way --fast-list --checkers 4 --exclude /Personal Vault/** ' "$MOCK_LOG" && grep -q -- '--combined ' "$MOCK_LOG"; t $(( $? == 0 )) "rclone check --one-way, 4 Checker, Tresor ausgeschlossen"
 grep -q '^- c.txt$' "$SPI_LOG"; t $(( $? == 0 )) "fehlende Datei im Protokoll"
 : > "$OUT"; run status; grep -q 'nicht vollständig: 1 fehlen' "$OUT"; t $(( $? == 0 )) "status: nicht vollständig"
 GN_SPI_BG=1 run lauf kopieren >/dev/null; [ ! -e "$SPI_CHECK" ]; t $(( $? == 0 )) "neue Kopie → alte Prüfung verworfen"

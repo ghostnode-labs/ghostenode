@@ -88,6 +88,8 @@ SP_ON=0; SP_HOST=; SP_USER=; SP_PORT=23; SP_PFAD=ghostnode-speicher; SP_CACHE_MO
 
 sp_say() { echo "  $*"; }
 sp_err() { echo "  ✖ $*" >&2; }
+# Hetzner-Doku (Storage Box, SSH/SFTP): höchstens 10 gleichzeitige Verbindungen je Account, sonst Prüfsummenfehler; --checkers unter 8 empfohlen
+SP_RC_CHECKERS=${SP_RC_CHECKERS:-4}
 sp_mask() {   # Ausgaben von rclone: nie Geheimnisse – key=wert, JSON (auch maskiert als \"access_token\":\"…\"), „Bearer …“
     sed -E -e "s/(pass(wor[dt])?|passwd|secret|token|key|credential)([^=:]{0,40}[=:] *)([\"']?)[^ \"',;&]{6,}/\1\3\4•••/Ig" \
         -e 's/((token|secret|pass(word)?|credential)(\\\\)*\\?"?[[:space:]]*:[[:space:]]*(\\\\)*\\?")[^"\\]{4,}/\1•••/Ig' \
@@ -668,7 +670,7 @@ sp_outerr() { printf '%s\n' "$1" | grep -v '^[[:space:]]*$' | tail -n 2 | sp_mas
 sp_sync() {   # sp_sync QUELLE ZIEL PHASE TEXT – rclone sync: Ziel wird genau wie die Quelle (Löschungen gespiegelt). Ziel ist immer der
               # eigene, vorher leere Bereichs-Ordner auf der Box bzw. ein frischer lokaler Ordner – nie etwas anderes.
     # SP_MAXDEL gesetzt: höchstens so viele Löschungen (eine leere oder falsche Quelle löscht so nie das Ziel leer)
-    sp_rrun "$3" "$4" sync "$1" "$2" --links --create-empty-src-dirs --transfers 4 --checkers 8 --retries 3 --low-level-retries 10 ${SP_MAXDEL:+--max-delete "$SP_MAXDEL"}
+    sp_rrun "$3" "$4" sync "$1" "$2" --links --create-empty-src-dirs --transfers 4 --checkers $SP_RC_CHECKERS --retries 3 --low-level-retries 10 ${SP_MAXDEL:+--max-delete "$SP_MAXDEL"}
 }
 sp_precopy() {   # sp_precopy QUELLE ZIEL NAME – Vorab-Kopie, Dienste laufen; zweiter Durchlauf nach einem Fehler oder einem langen ersten
     local t0=$SECONDS
@@ -691,7 +693,7 @@ sp_rsize() {   # sp_rsize PFAD [SEKUNDEN] → „ANZAHL BYTES“ (rclone size, L
 sp_precheck() {   # sp_precheck QUELLE ZIEL ALTER – Prüfsummen aller Dateien, die seit Beginn der Vorab-Kopie (vor ALTER Sekunden) unverändert sind
     local out
     sp_job läuft "prüfe Prüfsummen der Vorab-Kopie (Dienste laufen)" pruefen
-    out=$(sp_rc check "$1" "$2" --one-way --links --checkers 8 --min-age "${3}s" 2>&1) && ! grep -qi 'no common hash' <<<"$out"
+    out=$(sp_rc check "$1" "$2" --one-way --links --checkers $SP_RC_CHECKERS --min-age "${3}s" 2>&1) && ! grep -qi 'no common hash' <<<"$out"
 }
 sp_verify() {   # sp_verify QUELLE ZIEL hash|zeit [FENSTER] – nach dem letzten Abgleich (Dienste angehalten) → SP_VCOUNT SP_VBYTES
                 # 1. Anzahl + Bytes beider Seiten gleich; 2. hash: Prüfsummen (nur Dateien, die im FENSTER in Sekunden geändert wurden;
@@ -705,14 +707,14 @@ sp_verify() {   # sp_verify QUELLE ZIEL hash|zeit [FENSTER] – nach dem letzten
     sp_say "✔ Anzahl + Größe gleich: $SP_VCOUNT Dateien, $(sp_size "$SP_VBYTES")"
     if [ "$3" = hash ]; then
         sp_job läuft "prüfe Prüfsummen$([ -n "${4:-}" ] && echo " (seit der Vorab-Kopie geänderte Dateien)")" pruefen
-        if ! out=$(sp_rc check "$1" "$2" --links --checkers 8 ${4:+--max-age "${4}s"} 2>&1); then
+        if ! out=$(sp_rc check "$1" "$2" --links --checkers $SP_RC_CHECKERS ${4:+--max-age "${4}s"} 2>&1); then
             sp_err "Prüfung (Prüfsumme) fehlgeschlagen: $(sp_outerr "$out")"; return 1
         fi
         if ! grep -qi 'no common hash' <<<"$out"; then sp_say "✔ Prüfsummen gleich"; return 0; fi
         sp_say "⚠ keine gemeinsame Prüfsumme (die Gegenseite liefert keine) – prüfe Größe + Änderungszeit je Datei"
     fi
     sp_job läuft "prüfe Größe + Änderungszeit je Datei" pruefen
-    if ! out=$(sp_rc sync "$1" "$2" --dry-run --links --create-empty-src-dirs --checkers 8 2>&1); then sp_err "Prüfung (Abgleich ohne Änderung) fehlgeschlagen: $(sp_outerr "$out")"; return 1; fi
+    if ! out=$(sp_rc sync "$1" "$2" --dry-run --links --create-empty-src-dirs --checkers $SP_RC_CHECKERS 2>&1); then sp_err "Prüfung (Abgleich ohne Änderung) fehlgeschlagen: $(sp_outerr "$out")"; return 1; fi
     if grep -qE 'Skipped (copy|delete|update|move)' <<<"$out"; then
         sp_err "Prüfung: $(grep -cE 'Skipped (copy|delete|update|move)' <<<"$out") Dateien weichen ab (Größe/Änderungszeit)."; return 1
     fi
