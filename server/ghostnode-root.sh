@@ -267,7 +267,7 @@ $(sa_sources_help)
                     und/oder ntfy – Zugänge nur unsichtbar eingegeben (/etc/ghostnode/waechter.env, 0600) – ghostnode waechter hilfe
   motd [status|an|aus|vorschau|farbe an|aus]  🪧 GhostNode-Anmeldebild bei SSH statt Ubuntu-Werbung (Dienste, Warnungen, Backup, Schnellbefehle – nur lesen, kein Netz);
                     „aus“ stellt Ubuntus Bild genau wieder her; install/update schalten es ein, außer es wurde mit „aus“ abgewählt
-  videocheck [status|test|an|aus]  🎥 Video-Hilfe der 18+-Prüfung per Ausweis: wertet Einzelbilder LOKAL aus (Lebendigkeit als Hinweis,
+  videocheck [status|test|an|aus]  🎥 Video-Hilfe der 18+-Prüfung per Ausweis: wertet Einzelbilder LOKAL aus („Aufgabe erfüllt“ als Hinweis,
                     Gesichtsabgleich, Alter aus dem Geburtsdatum) – gehärteter Dienst ohne Netz; nur eine Hilfe, Verified 18+ vergibt die Besitzerin
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)

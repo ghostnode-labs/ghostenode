@@ -58,10 +58,15 @@ VCHK_YUNET_SHA256=TODO; ! vchk_pins_ok; t $(( $? == 0 )) "Platzhalter statt Hash
 eval "$(root_block videocheck)"
 
 # ---- 2. Härtung
-vchk_service_text > "$T/svc"; vchk_socket_text > "$T/sock"
-for k in 'User=gn-videocheck' 'StandardInput=socket' 'StandardOutput=socket' 'PrivateNetwork=yes' 'IPAddressDeny=any' 'RestrictAddressFamilies=AF_UNIX' 'ProtectSystem=strict' \
+systemctl() { [ "${1:-}" = --version ] && echo "systemd ${SDV:-255} (255.4-1ubuntu8)"; return 0; }
+SDV=255; vchk_service_text > "$T/svc"; vchk_socket_text > "$T/sock"
+SDV=245; vchk_service_text > "$T/svc245"; unset -f systemctl
+grep -qx 'RestrictAddressFamilies=none' "$T/svc" && grep -qx 'RestrictAddressFamilies=AF_UNIX' "$T/svc245"; t $(( $? == 0 )) "RestrictAddressFamilies=none ab systemd 249, sonst AF_UNIX"
+diff <(grep -v RestrictAddressFamilies "$T/svc") <(grep -v RestrictAddressFamilies "$T/svc245") >/dev/null; t $(( $? == 0 )) "sonst gleiche Härtung bei altem systemd"
+for k in 'User=gn-videocheck' 'StandardInput=socket' 'StandardOutput=socket' 'PrivateNetwork=yes' 'IPAddressDeny=any' 'ProtectSystem=strict' \
          'ProtectHome=yes' 'PrivateTmp=yes' 'PrivateDevices=yes' 'NoNewPrivileges=yes' 'LimitFSIZE=0' 'LimitCORE=0' 'MemoryMax=1G' 'MemorySwapMax=0' 'RuntimeMaxSec=90' \
          'TasksMax=16' 'CapabilityBoundingSet=' 'SystemCallFilter=@system-service' 'MemoryDenyWriteExecute=yes' 'RestrictNamespaces=yes' 'UMask=0077' "InaccessiblePaths=-$CONF_DIR" \
+         ' -/run/mysqld -/run/php' \
          "ExecStart=/opt/ghostnode/videocheck/venv/bin/python -I -B /opt/ghostnode/videocheck/ghostnode-videocheck.py --serve --models=/opt/ghostnode/videocheck/models"; do
     grep -qxF -- "$k" "$T/svc" || grep -qF -- "$k" "$T/svc"; t $(( $? == 0 )) "Dienst: $k"
 done
@@ -130,8 +135,12 @@ vchk_setup > /dev/null 2>&1
 ! grep -qE '^(venv|pip|curl|systemctl daemon-reload|apt |svc reload)' "$CALLS" && cmp -s "$T/apache.1" "$VCHK_APACHE_CONF"; t $(( $? == 0 )) "zweiter Lauf: kein Download, kein venv, keine Unit-/Apache-Änderung $(grep -E '^(venv|pip|curl|systemctl daemon|svc)' "$CALLS" | head -3 | tr '\n' ' ')"
 grep -q '^systemctl enable --now ghostnode-videocheck.socket$' "$CALLS" && grep -q '^selbsttest$' "$CALLS"; t $(( $? == 0 )) "zweiter Lauf: Socket bleibt an, Selbsttest"
 # neue Python-Version → venv neu
-echo "$VCHK_REQ_SHA256 3.10" > "$VCHK_BASE/venv/.gn-stempel"; : > "$CALLS"; vchk_setup > /dev/null 2>&1
-grep -q '^venv ' "$CALLS"; t $(( $? == 0 )) "andere Python-Version → venv neu gebaut"
+echo "$VCHK_REQ_SHA256 3.10" > "$VCHK_BASE/venv/.gn-stempel"; : > "$CALLS"; : > "$OUT"
+! vchk_pyver_ok; t $(( $? == 0 )) "Stempel mit anderer Python-Version erkannt"
+vchk_status > "$T/st.out" 2>&1; grep -q "passt nicht zur Python-Version des Systems (3.10 ≠ 3.12)" "$T/st.out"; t $(( $? == 0 )) "status meldet die Abweichung deutlich $(grep Python "$T/st.out")"
+vchk_setup > /dev/null 2>&1
+grep -q '^venv ' "$CALLS" && grep -q 'WARN Video-Hilfe: Python-Version geändert (3.10 → 3.12)' "$OUT"; t $(( $? == 0 )) "andere Python-Version → Hinweis + venv neu gebaut"
+vchk_pyver_ok; t $(( $? == 0 )) "danach passt der Stempel"
 # Apache: configtest schlägt fehl → Rückbau
 printf 'Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), usb=(), payment=(), browsing-topics=()"\n' > "$VCHK_APACHE_CONF"; cp "$VCHK_APACHE_CONF" "$T/apache.orig"
 APACHE_OK=0; vchk_apache_migrate > /dev/null 2>&1; rc=$?

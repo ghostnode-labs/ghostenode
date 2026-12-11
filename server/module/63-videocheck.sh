@@ -6,10 +6,11 @@
 # Eigene Umsetzung (Besitzerin 2026-12-11). Gelesen, nichts übernommen: systemd.exec(5), systemd.socket(5) (Accept=yes, je Verbindung ein
 # Prozess), systemd.resource-control(5), OpenCV-Doku „DNN-based Face Detection And Recognition“, opencv_zoo README der Modelle.
 #   Was      ein kleines eigenes Python-Programm (server/libexec/ghostnode-videocheck.py) wertet die 10–15 Einzelbilder einer Ausweis-Prüfung
-#            LOKAL aus: Kopfhaltung/Aufgabe (Lebendigkeit, nur Hinweis), Gesichtsabgleich mit dem Passbild (SFace), Alter aus dem
+#            LOKAL aus: Kopfhaltung/Aufgabe („Aufgabe erfüllt“, nur Hinweis), Gesichtsabgleich mit dem Passbild (SFace), Alter aus dem
 #            Geburtsdatum (Tesseract, MRZ mit Prüfziffern). Das Ergebnis ist NUR eine Hilfe – Verified 18+ vergibt weiter nur die Besitzerin.
 #   Dienst   Socket /run/ghostnode-videocheck.sock (root:<Web-Benutzer> 0660) → je Verbindung ghostnode-videocheck@…service als eigener
-#            Systembenutzer gn-videocheck: kein Netz (PrivateNetwork, IPAddressDeny, nur AF_UNIX), nichts beschreibbar (ProtectSystem=strict,
+#            Systembenutzer gn-videocheck: kein Netz (PrivateNetwork, IPAddressDeny, RestrictAddressFamilies=none – ab systemd 249, sonst AF_UNIX),
+#            nichts beschreibbar (ProtectSystem=strict,
 #            LimitFSIZE=0 – jede Datei-Schreibung bricht ab), PrivateTmp, NoNewPrivileges, keine Rechte, MemoryMax, Zeitlimit, keine
 #            Core-Dumps. Bilder nur im Speicher, nie im Protokoll.
 #   Pakete   venv $VCHK_BASE/venv mit server/videocheck/requirements.txt (numpy + opencv-python-headless, SHA-256 je Datei, pip
@@ -55,9 +56,11 @@ vchk_fetch_model() {   # vchk_fetch_model NAME ORDNER SHA256 – nur bei fehlend
 vchk_venv() {   # venv nur neu bauen, wenn Paketliste oder Python-Version sich geändert haben (Stempel), erst prüfen, dann tauschen
     local req stamp want new="$VCHK_BASE/venv.new"
     req=$(vchk_req_file)
-    want="$VCHK_REQ_SHA256 $(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)"
+    want="$VCHK_REQ_SHA256 $(vchk_pyver)"
     stamp="$VCHK_BASE/venv/.gn-stempel"
     if [ -x "$VCHK_BASE/venv/bin/python" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$want" ]; then return 0; fi
+    local old; old=$(cut -d' ' -f2 "$stamp" 2>/dev/null || true)
+    if [ -n "$old" ] && [ "$old" != "$(vchk_pyver)" ]; then warn "Video-Hilfe: Python-Version geändert ($old → $(vchk_pyver)) – Umgebung wird neu gebaut."; fi
     rm -rf "$new"
     python3 -m venv "$new" >/dev/null || { warn "Video-Hilfe: python3 -m venv fehlgeschlagen (Paket python3-venv?)."; rm -rf "$new"; return 1; }
     if ! "$new/bin/pip" install -q --no-cache-dir --disable-pip-version-check --require-hashes --only-binary=:all: --no-deps -r "$req" >/dev/null; then
@@ -68,6 +71,14 @@ vchk_venv() {   # venv nur neu bauen, wenn Paketliste oder Python-Version sich g
     mv "$new" "$VCHK_BASE/venv"; rm -rf "$VCHK_BASE/venv.old"
     chown -R root:root "$VCHK_BASE/venv"; chmod -R go-w "$VCHK_BASE/venv"
     ok "Video-Hilfe: Python-Umgebung gebaut (numpy, opencv-python-headless – feste Hashes)"
+}
+vchk_pyver() { python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null; }
+vchk_pyver_ok() {   # passt die Python-Umgebung zur Python-Version des Systems? (nach einem Distributions-Upgrade nicht mehr)
+    [ -f "$VCHK_BASE/venv/.gn-stempel" ] && [ "$(cut -d' ' -f2 "$VCHK_BASE/venv/.gn-stempel")" = "$(vchk_pyver)" ]
+}
+vchk_raf() {   # RestrictAddressFamilies: „none“ (gar keine neuen Sockets) ab systemd 249, sonst nur AF_UNIX
+    local v; v=$(systemctl --version 2>/dev/null | awk 'NR==1{print $2}')
+    if [[ "$v" =~ ^[0-9]+$ ]] && [ "$v" -ge 249 ]; then echo none; else echo AF_UNIX; fi
 }
 vchk_socket_text() {
     cat <<EOF
@@ -118,7 +129,7 @@ Nice=5
 NoNewPrivileges=yes
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=$(vchk_raf)
 PrivateTmp=yes
 PrivateDevices=yes
 PrivateUsers=yes
@@ -144,7 +155,7 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged
 SystemCallErrorNumber=EPERM
-InaccessiblePaths=-$CONF_DIR -/var/lib/ghostnode -/var/backups -/root${WEB_DIR:+ -$WEB_DIR}
+InaccessiblePaths=-$CONF_DIR -/var/lib/ghostnode -/var/backups -/root -/run/mysqld -/run/php${WEB_DIR:+ -$WEB_DIR}
 EOF
 }
 vchk_write_unit() {   # vchk_write_unit DATEI TEXT → 0 = geändert
@@ -180,6 +191,7 @@ r = json.loads(d.decode() or "{}")
 print(("ok" if r.get("ok") else "fehler:" + str(r.get("err", "?"))[:20]) + (" ocr" if r.get("ocr") else " ohne-ocr"))'
 vchk_test() {   # als Web-Benutzer über den Socket: Modelle (Hash), Erkennung, Tesseract – 0 = bereit
     local r
+    vchk_pyver_ok || warn "Video-Hilfe: Python-Umgebung gehört zu einer anderen Python-Version – ghostnode videocheck an baut sie neu."
     [ -S "$VCHK_SOCK" ] || { warn "Video-Hilfe: Socket fehlt ($VCHK_SOCK)."; return 1; }
     r=$(cd / && runuser -u "$APP_USER" -- python3 -I -c "$VCHK_PING_PY" "$VCHK_SOCK" 2>/dev/null) || r="fehler:verbindung"
     case "$r" in
@@ -204,6 +216,7 @@ vchk_setup() {   # von install/update (want web): einrichten bzw. aktuell halten
     vchk_fetch_model "$VCHK_YUNET" face_detection_yunet "$VCHK_YUNET_SHA256" || return 1
     vchk_fetch_model "$VCHK_SFACE" face_recognition_sface "$VCHK_SFACE_SHA256" || return 1
     vchk_venv || return 1
+    [ "$(vchk_raf)" = none ] || warn "Video-Hilfe: systemd < 249 – RestrictAddressFamilies=none geht nicht, nur AF_UNIX erlaubt (weiter ohne Netz durch PrivateNetwork)." 
     gn_libexec_install ghostnode-videocheck.py "$VCHK_BASE/ghostnode-videocheck.py" 0644
     local ch=0
     vchk_write_unit "$VCHK_UNIT_DIR/$VCHK_UNIT.socket" "$(vchk_socket_text)" && ch=1
@@ -220,7 +233,9 @@ vchk_status() {
     local m; for m in "$VCHK_YUNET:$VCHK_YUNET_SHA256" "$VCHK_SFACE:$VCHK_SFACE_SHA256"; do
         if [ -f "$VCHK_BASE/models/${m%%:*}" ] && [ "$(sha256sum < "$VCHK_BASE/models/${m%%:*}" | cut -d' ' -f1)" = "${m#*:}" ]; then echo "    ✔ ${m%%:*} (SHA-256 passt)"; else echo "    ✖ ${m%%:*} fehlt oder weicht ab"; fi
     done
-    [ -x "$VCHK_BASE/venv/bin/python" ] && echo "    ✔ Python-Umgebung: $(cat "$VCHK_BASE/venv/.gn-stempel" 2>/dev/null | cut -c1-12)…" || echo "    ✖ Python-Umgebung fehlt"
+    if [ ! -x "$VCHK_BASE/venv/bin/python" ]; then echo "    ✖ Python-Umgebung fehlt"
+    elif vchk_pyver_ok; then echo "    ✔ Python-Umgebung (Python $(vchk_pyver), feste Hashes)"
+    else echo "    ✖ Python-Umgebung passt nicht zur Python-Version des Systems ($(cut -d' ' -f2 "$VCHK_BASE/venv/.gn-stempel" 2>/dev/null) ≠ $(vchk_pyver)) – ghostnode videocheck an baut sie neu"; fi
     command -v tesseract >/dev/null 2>&1 && echo "    ✔ Tesseract $(tesseract --version 2>/dev/null | head -1 | awk '{print $2}')" || echo "    ✖ Tesseract fehlt"
     systemctl is-active --quiet "$VCHK_UNIT.socket" 2>/dev/null && echo "    ✔ Socket aktiv: $VCHK_SOCK" || echo "    – Socket nicht aktiv"
     return 0

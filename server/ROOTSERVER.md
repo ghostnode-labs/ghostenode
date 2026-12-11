@@ -300,8 +300,8 @@ ghostnode motd an           # wieder einschalten
 
 ## Video-Hilfe der 18+-Prüfung (🎥 `ghostnode videocheck`)
 
-Optionale Hilfe für die Ausweis-Prüfung (`alter18.php`, Zentrale → 🪪 Ausweis-Prüfung): wertet 10–15 Einzelbilder einer 5-Sekunden-Aufnahme
-**lokal** aus – Kopfbewegung nach Zufallsaufgabe (Lebendigkeit, nur Hinweis), Gesichtsabgleich mit dem Passbild (SFace), Alter aus dem
+Optionale Hilfe für die Ausweis-Prüfung (`alter18.php`, Zentrale → 🪪 Ausweis-Prüfung): wertet 10–20 Einzelbilder einer ca. 7-Sekunden-Aufnahme
+**lokal** aus – drei Kopfbewegungen nach Zufallsaufgabe und vom Server vorgegebenen Zeitfenstern („Aufgabe erfüllt“, nur Hinweis), Gesichtsabgleich mit dem Passbild (SFace), Alter aus dem
 Geburtsdatum (Tesseract, MRZ mit Prüfziffern). Nur eine Hilfe: Verified 18+ vergibt weiter nur die Besitzerin.
 
 ```bash
@@ -313,8 +313,11 @@ ghostnode videocheck an       # wieder einrichten
 
 - **Standard an:** `install` und `update` richten es ein (Rolle mit Webseite, systemd). Fehler brechen das Update nie ab.
 - **Dienst:** Socket `/run/ghostnode-videocheck.sock` (root:Web-Gruppe 0660, `Accept=yes`, höchstens 2 gleichzeitig) → je Anfrage
-  `ghostnode-videocheck@…service` als `gn-videocheck`: kein Netz (`PrivateNetwork`, `IPAddressDeny=any`, nur AF_UNIX), nichts beschreibbar
-  (`ProtectSystem=strict`, `LimitFSIZE=0`), `PrivateTmp`, `NoNewPrivileges`, keine Rechte, `MemoryMax=1G`, 90 s, keine Core-Dumps.
+  `ghostnode-videocheck@…service` als `gn-videocheck`: kein Netz (`PrivateNetwork`, `IPAddressDeny=any`, `RestrictAddressFamilies=none` ab
+  systemd 249, sonst AF_UNIX), nichts beschreibbar (`ProtectSystem=strict`, `LimitFSIZE=0`), `PrivateTmp`, `NoNewPrivileges`, keine Rechte,
+  `MemoryMax=1G`, 90 s, nicht „dumpable“, keine Core-Dumps; kein Zugriff auf `/etc/ghostnode`, `/run/mysqld`, `/run/php`, die Webseite.
+- **Python-Version:** die Umgebung trägt einen Stempel (Paketliste + Python-Version); nach einem Distributions-Upgrade baut `update` sie neu,
+  `status`/`test` melden eine Abweichung.
 - **Dateien:** `/opt/ghostnode/videocheck/` (root, nur lesbar): `venv/` (numpy + opencv-python-headless, Hash je Wheel aus
   `server/videocheck/requirements.txt`), `models/` (YuNet + SFace aus opencv_zoo, Commit + SHA-256 fest), `ghostnode-videocheck.py`.
   Pakete aus apt: `python3-venv`, `tesseract-ocr`, `tesseract-ocr-deu`, `tesseract-ocr-eng`. Einmalige Downloads: PyPI und GitHub (Modelle).

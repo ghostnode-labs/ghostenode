@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // 🪪 alter18.php – Ausweis-Vorderseite im Browser schwärzen und als Kopie kennzeichnen; hochgeladen wird NUR das fertige Canvas-Bild.
 // Das Original verlässt den Browser nie (das Dateifeld hat keinen Namen, wird also nicht mitgeschickt). Eigene Umsetzung (Canvas-API).
-// 🎥 Optional: Video-Hilfe (nur wenn #a18-vc da ist = Dienst eingerichtet): zufällige Aufgabe vom Server, 5 s Kamera (getUserMedia, ohne Ton),
-// 15 JPEG-Einzelbilder (≤ 640 px, Zeit in ms) nur im Arbeitsspeicher; die Kamera geht nach der Aufnahme sofort aus. Nichts wird im Browser
+// 🎥 Optional: Video-Hilfe (nur wenn #a18-vc da ist = Dienst eingerichtet): zufällige Aufgabe vom Server (3 Bewegungen mit vom Server vorgegebenen
+// Einsatzfenstern), ca. 7 s Kamera (getUserMedia, ohne Ton), bis 20 JPEG-Einzelbilder (≤ 640 px, Zeit in ms) nur im Arbeitsspeicher; die Kamera geht nach der Aufnahme sofort aus. Nichts wird im Browser
 // gespeichert (kein Browser-Speicher); die Bilder gehen nur zusammen mit der Kopie und nur mit Einwilligung an den Server.
 (function () {
   'use strict';
@@ -41,9 +41,10 @@
     var diag = Math.sqrt(W * W + H * H);
     for (var y = -diag / 2; y < diag / 2; y += fs * 4) ctx.fillText(txt, 0, y);
     ctx.restore();
-    var band = Math.round(fs * 1.6);   // Band OBEN: die maschinenlesbare Zone unten (Pass) bleibt lesbar
+    // Band OBEN und schmal (höchstens ~9 % der Höhe): Passbild (beginnt erst bei ~20 %) und maschinenlesbare Zone unten bleiben frei
+    var band = Math.min(Math.round(fs * 1.6), Math.round(H * 0.09));
     ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(0, 0, W, band);
-    ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(fs * 0.8) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.max(10, Math.round(band * 0.5)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(txt, W / 2, band / 2, W - 20);
     if (preview) {
       var lw = Math.max(2, Math.round(W / 400));
@@ -123,7 +124,7 @@
   var vcBox = document.getElementById('a18-vc');
   function csrfHeaders() { var m = document.querySelector('meta[name="csrf-token"]'); return Object.assign({ Accept: 'application/json' }, m ? { 'X-CSRF-Token': m.content } : {}); }
   if (vcBox) (function () {
-    var STEPS = 15, STEP_MS = 350, FIRST_MS = 100, SIDE = 640;
+    var MAX_FRAMES = 20, FIRST_MS = 100, SIDE = 640;
     var consent = vc.consent = document.getElementById('a18-vc-consent'), st = document.getElementById('a18-vc-status');
     var bStart = vcBox.querySelector('[data-vc="start"]'), bRec = vcBox.querySelector('[data-vc="rec"]'), bDrop = vcBox.querySelector('[data-vc="drop"]');
     var cam = document.getElementById('a18-cam'), video = document.getElementById('a18-video'), cue = document.getElementById('a18-cue'), prog = document.getElementById('a18-prog');
@@ -141,6 +142,8 @@
     }
     function drop(msg) { stopCam(); vc.frames = null; vc.task = null; cue.textContent = ''; prog.style.width = '0'; st.textContent = msg; buttons(); }
     function label(i) { var s = vc.task.steps[i]; return s[0] + ' ' + s[1]; }
+    function labels() { return vc.task.steps.map(function (s, i) { return label(i); }).join(', dann '); }
+    function total() { var w = vc.task.win; return w[w.length - 1][1] + 800; }
     consent.addEventListener('change', function () {
       if (!consent.checked && (vc.stream || vc.frames)) drop('Ohne Einwilligung kein Video – die Kopie wird ohne Video hochgeladen.');
       buttons();
@@ -158,11 +161,16 @@
         try { vc.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
         catch (e) { throw new Error(e && e.name === 'NotAllowedError' ? 'Kamera nicht erlaubt – du kannst die Kopie auch ohne Video hochladen.' : 'Keine Kamera gefunden – du kannst die Kopie auch ohne Video hochladen.'); }
         video.srcObject = vc.stream; cam.hidden = false; await video.play();
-        cue.textContent = 'Deine Aufgabe: ' + label(0) + ', dann ' + label(1);
-        st.textContent = 'Kamera an. Gesicht mittig, gutes Licht, allein im Bild. Dann „Aufnahme starten“: erst geradeaus, dann ' + label(0) + ', zurück, dann ' + label(1) + '.';
+        cue.textContent = 'Deine Aufgabe: ' + labels();
+        st.textContent = 'Kamera an. Gesicht mittig, gutes Licht, allein im Bild. Dann „Aufnahme starten“ (ca. ' + Math.round(total() / 1000) + ' s): erst geradeaus, dann ' + labels()
+          + ' – jeweils, sobald der Hinweis im Bild erscheint, dazwischen wieder geradeaus.' + (typeof j.task.left === 'number' ? ' (Neue Aufgaben heute noch: ' + j.task.left + ')' : '');
       })().catch(function (e) { stopCam(); vc.task = null; st.textContent = '⚠ ' + e.message; }).then(function () { vc.busy = false; buttons(); });
     });
-    var plan = function () { return [[0, '◎ Geradeaus in die Kamera schauen'], [1000, label(0)], [2300, '◎ Wieder geradeaus'], [2800, label(1)], [4100, '◎ Wieder geradeaus']]; };
+    var plan = function () {   // Einsatzfenster vom Server: in jedem Fenster eine Bewegung, sonst geradeaus
+      var p = [[0, '◎ Geradeaus in die Kamera schauen']];
+      vc.task.win.forEach(function (w, i) { p.push([w[0], label(i)]); p.push([w[1], '◎ Wieder geradeaus']); });
+      return p;
+    };
     function wait(ms) { return new Promise(function (res) { window.setTimeout(res, ms); }); }
     function grab(c, x) {
       var w = video.videoWidth, h = video.videoHeight;
@@ -181,11 +189,12 @@
         var tick = window.setInterval(function () {
           var t = performance.now() - t0, cur = p[0][1];
           p.forEach(function (q) { if (t >= q[0]) cur = q[1]; });
-          cue.textContent = cur; prog.style.width = Math.min(100, t / 50) + '%';
+          cue.textContent = cur; prog.style.width = Math.min(100, t * 100 / total()) + '%';
         }, 100);
         try {
-          for (var i = 0; i < STEPS; i++) {
-            var due = FIRST_MS + i * STEP_MS, now = performance.now() - t0;
+          var step = vc.task.step || 400, n = Math.min(MAX_FRAMES, Math.floor((total() - FIRST_MS) / step) + 1);
+          for (var i = 0; i < n; i++) {
+            var due = FIRST_MS + i * step, now = performance.now() - t0;
             if (due > now) await wait(due - now);
             var t = Math.round(performance.now() - t0); if (t <= last) t = last + 1;
             var d = await grab(c, x);

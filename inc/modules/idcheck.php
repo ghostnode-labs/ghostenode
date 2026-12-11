@@ -27,7 +27,7 @@ declare(strict_types=1);
  *  5. Gespeichert bleibt nur: Ergebnis, Methode „ausweis_upload“, Datum, Prüferin, Ablauf (bei Ablehnung der Grund).
  *  6. Nie automatisch freigeben, keine Weitergabe. Optional (Besitzerin 2026-12-11, eigene Einwilligung nach Art. 9 DSGVO): Video-Hilfe
  *     (inc/modules/videocheck.php) – 10–15 Einzelbilder mit zufälliger Kopf-Aufgabe, lokal auf dem eigenen Server ausgewertet
- *     (Lebendigkeit als Hinweis, Gesichtsabgleich mit dem Passbild, Alter aus dem Geburtsdatum). Das Ergebnis ist NUR eine Hilfe für
+ *     („Aufgabe erfüllt“ als Hinweis, Gesichtsabgleich mit dem Passbild, Alter aus dem Geburtsdatum). Das Ergebnis ist NUR eine Hilfe für
  *     die Besitzerin; gespeichert und gelöscht wie die Kopie selbst.
  *
  * Hinweis (ehrlich, auch im Seitentext): Eine Sichtprüfung einer Ausweiskopie ist KEIN von der KJM positiv bewertetes
@@ -154,8 +154,8 @@ function idc_row_key(array $r): ?string {
 }
 
 // ---------------------------------------------------------------- Bild prüfen + neu erzeugen
-/** Text-Wasserzeichen mit der eingebauten GD-Schrift (nur ASCII), hochskaliert auf ~70 % der Bildbreite, OBEN auf dunklem Band
- *  (oben, damit die maschinenlesbare Zone unten auf Pässen lesbar bleibt – für die Besitzerin und die Video-Hilfe) */
+/** Text-Wasserzeichen mit der eingebauten GD-Schrift (nur ASCII), hochskaliert auf ~70 % der Bildbreite, OBEN auf einem schmalen dunklen
+ *  Band (höchstens ~9 % der Höhe: oben über dem Passbild, das auf Ausweisen erst bei ~20 % beginnt; die maschinenlesbare Zone unten bleibt frei) */
 function idc_stamp(GdImage $im, string $text): void {
     $w = imagesx($im); $h = imagesy($im);
     $font = 5; $fw = imagefontwidth($font) * strlen($text); $fh = imagefontheight($font);
@@ -165,8 +165,8 @@ function idc_stamp(GdImage $im, string $text): void {
     imagealphablending($t, true);
     imagestring($t, $font, 2, 2, $text, imagecolorallocatealpha($t, 255, 255, 255, 0));
     $tw = max(40, (int)round($w * 0.7)); $th = max(8, (int)round(($fh + 4) * $tw / ($fw + 4)));
-    if ($th > $h / 6) { $th = max(8, (int)($h / 6)); $tw = (int)round(($fw + 4) * $th / ($fh + 4)); }
-    $band = $th + (int)round($th * 0.5);
+    if ($th > $h / 16) { $th = max(8, (int)($h / 16)); $tw = (int)round(($fw + 4) * $th / ($fh + 4)); }
+    $band = $th + (int)round($th * 0.4);
     imagealphablending($im, true);
     imagefilledrectangle($im, 0, 0, $w - 1, $band - 1, imagecolorallocatealpha($im, 0, 0, 0, 45));
     imagecopyresampled($im, $t, (int)(($w - $tw) / 2), (int)(($band - $th) / 2), 0, 0, $tw, $th, $fw + 4, $fh + 4);

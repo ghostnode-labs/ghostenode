@@ -17,6 +17,7 @@ define('DATA_DIR', $tmp . '/data');
 define('SV_DIR', $tmp . '/sv');
 define('SV_SUPERUSERS_FILE', $tmp . '/superusers');
 define('VC_SOCK', $tmp . '/vc.sock');
+define('VC_APACHE_CONF', $tmp . '/apache-security.conf');
 $_SERVER['REMOTE_ADDR'] = '203.0.113.81';
 $_SERVER['HTTP_HOST'] = 'site.test'; $_SERVER['HTTPS'] = 'on'; $_SERVER['SCRIPT_NAME'] = '/admin.php';
 require_once __DIR__ . '/../../inc/core/pages.php';
@@ -64,7 +65,7 @@ $M = $mk('vcmia' . $sfx, $vid('a')); $M2 = $mk('vcmib' . $sfx, $vid('b')); $M3 =
 $ok = ['consent' => '1', 'own' => '1', 'canvas' => '1'];
 $stepup = function (int $uid) { $_SESSION['sv_stepup'] = ['uid' => $uid, 'until' => time() + 300]; };
 $nostep = function () { unset($_SESSION['sv_stepup']); };
-$rl = function () { foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f); };
+$rl = function () use ($db) { foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f); $db->exec('DELETE FROM idcheck_vctask'); };   // Minuten-Bremse + 24-h-Zählung der Aufgaben leeren (nur Test)
 
 // ---------- Testbilder (GD, ohne Gesichter) ----------
 $img = function (int $w = 1200, int $h = 760, string $kind = 'jpg', string $text = 'MUSTERFRAU 12.08.1990'): string {
@@ -99,17 +100,35 @@ $calls = []; $reply = null;
 $GLOBALS['__vc_transport'] = function (string $p) use (&$calls, &$reply) { $calls[] = $p; if ($reply instanceof Throwable) throw $reply; return is_callable($reply) ? $reply($p) : (string)$reply; };
 t(vc_available(), 'mit Dienst (Attrappe): verfügbar');
 set_setting('vc_off', '1'); t(!vc_available(), 'abgeschaltet (ghostnode videocheck aus) → nicht verfügbar'); set_setting('vc_off', '0');
+file_put_contents(VC_APACHE_CONF, "Header always set Permissions-Policy \"camera=(), microphone=()\"\n");
+t(!vc_available() && strpos(vc_unavailable_reason(), 'Apache') !== false, 'Apache sperrt die Kamera noch (alte Einstellung) → kein Video-Angebot, Grund genannt');
+file_put_contents(VC_APACHE_CONF, "<If \"%{REQUEST_URI} == '/alter18.php'\">\nHeader always set Permissions-Policy \"camera=(self)\"\n</If>\n<Else>\nHeader always set Permissions-Policy \"camera=()\"\n</Else>\n");
+t(vc_available(), 'Apache erlaubt die Kamera für alter18.php → verfügbar');
 
 // ---------- Aufgabe ----------
 $rl();
 $seen = [];
-for ($i = 0; $i < 6; $i++) { $tk = vc_task_new($M); $seen[implode(',', $tk['moves'])] = 1; $rl(); }
-t(count($tk['moves']) === 2 && $tk['moves'][0] !== $tk['moves'][1] && !array_diff($tk['moves'], array_keys(VC_MOVES)) && preg_match('/^[0-9a-f]{32}$/', $tk['id']) && $tk['ttl'] === VC_TASK_TTL, 'Aufgabe: 2 verschiedene aus links/rechts/oben/unten, Kennung, Gültigkeit');
-t(count($seen) >= 2, 'Aufgabe zufällig (mehrere verschiedene in 6 Versuchen)');
+$wins = [];
+for ($i = 0; $i < 6; $i++) { $tk = vc_task_new($M); $seen[implode(',', $tk['moves'])] = 1; $wins[json_encode($tk['win'])] = 1; $rl(); }
+t(count($tk['moves']) === 3 && count(array_unique($tk['moves'])) === 3 && !array_diff($tk['moves'], array_keys(VC_MOVES)) && preg_match('/^[0-9a-f]{32}$/', $tk['id']) && $tk['ttl'] === VC_TASK_TTL, 'Aufgabe: 3 verschiedene aus links/rechts/oben/unten, Kennung, Gültigkeit');
+$wok = count($tk['win']) === 3 && $tk['win'][0][0] >= 1000;
+for ($i = 0; $i < 3; $i++) $wok = $wok && $tk['win'][$i][1] - $tk['win'][$i][0] === 1200 && ($i === 0 || $tk['win'][$i][0] - $tk['win'][$i - 1][1] >= 400);
+t($wok && $tk['win'][2][1] + 800 <= 9500, 'Einsatzfenster vom Server: nach der Grundhaltung, je 1,2 s, mit Abstand, Aufnahme ≤ 9,5 s');
+t(count($seen) >= 2 && count($wins) >= 2, 'Aufgabe und Fenster zufällig (mehrere verschiedene in 6 Versuchen)');
+// höchstens 3 Aufgaben je Konto in 24 Stunden – dauerhaft gezählt (Datenbank, nicht Sitzung)
+$rl(); for ($i = 0; $i < 3; $i++) { $tk3 = vc_task_new($M5); foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f); }
+$_SESSION = []; current_user(true);
+t(throws(fn() => vc_task_new($M5), '/Höchstens 3 Video-Aufgaben/', 429) && (int)$one('SELECT COUNT(*) FROM idcheck_vctask WHERE user_id = ?', [(int)$M5['id']]) === 3 && $tk3['left'] === 0,
+    'vierte Aufgabe in 24 Stunden → abgelehnt (gezählt in der Datenbank, auch mit neuer Sitzung)');
+$db->prepare('UPDATE idcheck_vctask SET created = ? WHERE user_id = ?')->execute([time() - 86401, (int)$M5['id']]);
+foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f);
+t(!throws(fn() => vc_task_new($M5)), 'nach 24 Stunden wieder möglich');
+vc_task(); t((int)$one('SELECT COUNT(*) FROM idcheck_vctask WHERE user_id = ? AND created < ?', [(int)$M5['id'], time() - 86400]) === 0, 'alte Zählungen (> 24 h) werden gelöscht');
+$rl();
 t(!isset($_SESSION['vc_task']['moves']) || strpos(json_encode($_SESSION['vc_task']), $tk['id']) === false, 'Sitzung kennt nur den Hash der Kennung');
 t(throws(fn() => vc_task_take($M2, $tk['id']), '/ungültig/') && !isset($_SESSION['vc_task']), 'anderes Konto kann die Aufgabe nicht einlösen (und sie ist danach verbraucht)');
 $rl(); $tk = vc_task_new($M);
-t(vc_task_take($M, $tk['id']) === $tk['moves'] && throws(fn() => vc_task_take($M, $tk['id']), '/ungültig/'), 'Aufgabe gilt genau einmal');
+t(vc_task_take($M, $tk['id']) === ['moves' => $tk['moves'], 'win' => $tk['win']] && throws(fn() => vc_task_take($M, $tk['id']), '/ungültig/'), 'Aufgabe gilt genau einmal');
 $rl(); $tk = vc_task_new($M); $_SESSION['vc_task']['until'] = time() - 1;
 t(throws(fn() => vc_task_take($M, $tk['id']), '/abgelaufen/'), 'abgelaufene Aufgabe → abgelehnt');
 $rl(); vc_task_new($M);
@@ -131,7 +150,7 @@ $cases = [
     ['zu groß (800 px)', fn() => $withVc($M, $frames(12, 350, 800, 600)), '/ungültige Größe/'],
     ['kaputtes Base64', fn() => $withVc($M, array_replace($frames(12), [3 => ['t' => 1150, 'd' => '!!!']])), '/beschädigt/'],
     ['Zeit nicht steigend', fn() => $withVc($M, array_replace($frames(12), [3 => ['t' => 100, 'd' => $frames(1)[0]['d']]])), '/Zeitstempel/'],
-    ['zu kurz (1 s)', fn() => $withVc($M, $frames(12, 90)), '/5 Sekunden/'],
+    ['zu kurz (1 s)', fn() => $withVc($M, $frames(12, 90)), '/Sekunden dauern/'],
     ['ohne Aufgabe', fn() => ['vc_task' => ''] + $withVc($M, $frames()), '/ungültig/'],
 ];
 foreach ($cases as [$what, $mkIn, $rx]) {
@@ -145,12 +164,14 @@ $jp = $frames(1)[0]['d']; $exif = "\xFF\xD8\xFF\xE1" . pack('n', 40) . "Exif\0\0
 t(strpos(vc_process_frame($exif), 'SECRET-VC-EXIF-MARKER') === false, 'Einzelbild neu kodiert (EXIF weg)');
 
 // ---------- Anfrage mit Video speichern ----------
-$in = $withVc($M, $frames()); $moves = $in['_moves']; unset($in['_moves']);
-$rl();
+$rl(); vc_task_new($M); vc_task_new($M); $tk1 = vc_task_new($M); $moves = $tk1['moves'];   // dreimal gewürfelt
+$in = $ok + ['vc' => '1', 'vc_consent' => '1', 'vc_task' => $tk1['id'], 'vc_frames' => json_encode($frames())];
+foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f);
 $r1 = idc_submit($M, $in, $img(), '203.0.113.81');
 $R1 = $row($r1['rid']); $V1 = $vrow($r1['rid']);
 $vpath = DATA_DIR . '/idcheck/' . $V1['file'];
-t($r1['video'] === true && $V1 && $V1['status'] === 'stored' && (int)$V1['nframes'] === 15 && $V1['task'] === implode(',', $moves) && (int)$V1['user_id'] === (int)$M['id'], 'Anfrage mit Video: 15 Bilder, Aufgabe, Stand „wartet“');
+t($r1['video'] === true && $V1 && $V1['status'] === 'stored' && (int)$V1['nframes'] === 15 && vc_task_of($V1) === ['moves' => $moves, 'win' => $tk1['win']] && (int)$V1['user_id'] === (int)$M['id'], 'Anfrage mit Video: 15 Bilder, Aufgabe + Fenster, Stand „wartet“');
+t((int)$V1['fetches'] === 3, 'Zahl der geholten Aufgaben (24 h) an der Video-Zeile gespeichert (3)');
 t(preg_match('/^v[0-9a-f]{40}\.bin$/', $V1['file']) === 1 && is_file($vpath) && (fileperms($vpath) & 0777) === 0600, 'Video-Datei: Zufallsname v…bin, 0600');
 $blob = (string)file_get_contents($vpath);
 t(strncmp($blob, VC_FILE_MAGIC, 6) === 0 && strpos($blob, "\xFF\xD8\xFF") === false && strpos($blob, 'JFIF') === false, 'Video-Datei verschlüsselt (kein JPEG)');
@@ -169,7 +190,7 @@ touch($vpath, time() - 7200); idc_task();
 t(is_file($vpath) && $vrow($r1['rid'])['file'] === $V1['file'], 'Aufgabe „idcheck“: Video-Datei einer offenen Anfrage bleibt');
 
 // ---------- Auswertung über die Attrappe ----------
-$good = ['ok' => true, 'v' => 1, 'frames' => 15, 'one_face' => 15, 'all_one_face' => true, 'multi_face' => 0, 'timing_ok' => true, 'task' => $moves, 'task_ok' => true, 'seen' => $moves,
+$good = ['ok' => true, 'v' => 1, 'frames' => 15, 'one_face' => 15, 'all_one_face' => true, 'multi_face' => 0, 'timing_ok' => true, 'task' => $moves, 'task_ok' => true, 'win_ok' => true, 'seen' => $moves,
     'mirrored' => false, 'base_ok' => true, 'same_person' => true, 'same_min' => 0.71, 'id_face' => true, 'match' => ['cos' => 0.552, 'pct' => 92, 'ampel' => 'gruen'], 'best' => 4,
     'age' => ['years' => 23, 'adult' => true, 'src' => 'mrz', 'conflict' => false, 'doc_expired' => false, 'birth' => '2003-05-01'], 'live_hint' => true, 'ms' => 1234,
     'birthdate' => '01.05.2003', 'dob' => '2003-05-01', 'ocr_text' => 'MUSTERFRAU 01.05.2003', 'embedding' => [0.1, 0.2]];
@@ -181,24 +202,34 @@ $reply = json_encode($good); $calls = [];
 $V = vc_analyse($row($r1['rid']));
 $p = $calls[0] ?? '';
 $hl = strpos($p, "\n"); $meta = json_decode(substr($p, 6, $hl - 6), true);
-t(strncmp($p, 'GNVC1 ', 6) === 0 && $meta['task'] === $moves && count($meta['frames']) === 15 && $meta['frames'][0][0] === 100 && strlen($p) === $hl + 1 + $meta['id'] + array_sum(array_map(fn($f) => $f[1], $meta['frames'])), 'Anfrage an den Dienst: Kopf (Aufgabe, Längen) + Ausweis + Einzelbilder');
+t(strncmp($p, 'GNVC1 ', 6) === 0 && $meta['task'] === $moves && $meta['win'] === $tk1['win'] && count($meta['frames']) === 15 && $meta['frames'][0][0] === 100 && strlen($p) === $hl + 1 + $meta['id'] + array_sum(array_map(fn($f) => $f[1], $meta['frames'])), 'Anfrage an den Dienst: Kopf (Aufgabe, Fenster, Längen) + Ausweis + Einzelbilder');
 t(strncmp(substr($p, $hl + 1, 3), "\xFF\xD8\xFF", 3) === 0, 'Ausweis-Bild nur im Speicher entschlüsselt mitgeschickt');
 $res = vc_result($V);
-t($V['status'] === 'done' && $res['match']['pct'] === 92 && $res['age']['years'] === 23 && $res['live_hint'] === true, 'Ergebnis gespeichert (Ampel, Alter, Lebendigkeit)');
-$raw = (string)$V['result'];
+t($V['status'] === 'done' && $res['match']['pct'] === 92 && $res['age']['years'] === 23 && $res['live_hint'] === true && $res['win_ok'] === true, 'Ergebnis gespeichert (Ampel, Alter, Aufgabe + Fenster)');
+$raw = (string)$V['result']; $rk = substr($vpath, 0, -4) . '.rk';
+t(strncmp($raw, 'vr1:', 4) === 0 && strpos($raw, 'pct') === false && strpos($raw, 'gruen') === false && is_file($rk) && (fileperms($rk) & 0777) === 0600 && filesize($rk) === 32,
+    'Ergebnis nur verschlüsselt in der Datenbank; Schlüssel als Datei neben den Bildern (0600, nie im Backup)');
+$keepRk = file_get_contents($rk); unlink($rk);
+t(vc_result($V) === null, 'ohne Schlüsseldatei (z. B. aus einem Datenbank-Backup) → Ergebnis unlesbar');
+file_put_contents($rk, $keepRk); chmod($rk, 0600);
 t(strpos($raw, '2003') === false && strpos($raw, 'birth') === false && strpos($raw, 'dob') === false && strpos($raw, 'MUSTERFRAU') === false && strpos($raw, 'embedding') === false && strpos($raw, 'ocr') === false,
     'gespeichert nur bekannte Felder – kein Geburtsdatum, kein OCR-Text, keine Gesichtsmerkmale');
 $bad = vc_clean_result(['match' => ['cos' => 5, 'pct' => 900, 'ampel' => 'lila'], 'age' => ['years' => 999, 'adult' => 'ja', 'src' => 'x'], 'seen' => ['left', 'fly', 'up'], 'task_ok' => 'yes']);
 t($bad['match'] === null && $bad['age']['years'] === null && $bad['age']['adult'] === null && $bad['age']['src'] === 'none' && $bad['seen'] === ['left', 'up'] && $bad['task_ok'] === null, 'unbekannte/ungültige Werte des Dienstes werden verworfen');
 $sum = vc_summary($res);
-t($sum['short'] === 'Gesicht passt (92 %), lebendig ✔, Geburtsdatum ergibt 23 Jahre', 'Klartext: „Gesicht passt (92 %), lebendig ✔, Geburtsdatum ergibt 23 Jahre“');
+t($sum['short'] === 'Gesicht passt (92 %), Aufgabe erfüllt (Hinweis), Geburtsdatum ergibt 23 Jahre', 'Klartext: „Gesicht passt (92 %), Aufgabe erfüllt (Hinweis), Geburtsdatum ergibt 23 Jahre“');
+$mrzRow = array_values(array_filter($sum['rows'], fn($x) => strpos($x[1], 'Geburtsdatum') !== false))[0];
+t($mrzRow[2] === 'neutral' && strpos($mrzRow[1], 'Lesefehler unwahrscheinlich, Echtheit nicht geprüft') !== false, 'MRZ: nie grün, „Lesefehler unwahrscheinlich – Echtheit nicht geprüft“');
+t(strpos(json_encode(vc_summary($res)['rows'], JSON_UNESCAPED_UNICODE), 'lebendig') === false, 'nirgends „lebendig“ – nur „Aufgabe erfüllt (Hinweis)“');
 $s2 = vc_summary(vc_clean_result(['frames' => 15, 'one_face' => 15, 'task_ok' => false, 'mirrored' => true, 'all_one_face' => true, 'same_person' => true, 'timing_ok' => true, 'match' => ['cos' => 0.2, 'pct' => 33, 'ampel' => 'rot'], 'age' => ['years' => null, 'src' => 'none'], 'live_hint' => false]));
-t(strpos($s2['short'], 'passt nicht') !== false && strpos($s2['short'], 'lebendig ✖') !== false && strpos($s2['short'], 'Geburtsdatum unsicher') !== false && strpos(implode(' ', array_column($s2['rows'], 1)), 'spiegelverkehrt') !== false && strpos(implode(' ', array_column($s2['rows'], 1)), 'unsicher – bitte selbst lesen') !== false, 'Klartext bei schlechtem Ergebnis: passt nicht / lebendig ✖ / Datum unsicher');
+t(strpos($s2['short'], 'passt nicht') !== false && strpos($s2['short'], 'Aufgabe nicht erfüllt (Hinweis)') !== false && strpos($s2['short'], 'Geburtsdatum unsicher') !== false && strpos(implode(' ', array_column($s2['rows'], 1)), 'spiegelverkehrt') !== false && strpos(implode(' ', array_column($s2['rows'], 1)), 'unsicher – bitte selbst lesen') !== false, 'Klartext bei schlechtem Ergebnis: passt nicht / Aufgabe nicht erfüllt / Datum unsicher');
+$s4 = vc_summary(vc_clean_result(['task_ok' => false, 'win_ok' => false, 'one_face' => 15, 'live_hint' => false]));
+t(strpos(implode(' ', array_column($s4['rows'], 1)), 'nicht in den vorgegebenen Zeitfenstern') !== false, 'Bewegungen außerhalb der Fenster → genannt');
 $s3 = vc_summary(vc_clean_result(['age' => ['years' => 16, 'adult' => false, 'src' => 'label', 'doc_expired' => true], 'match' => null, 'one_face' => 0]));
 t(strpos(implode(' ', array_column($s3['rows'], 1)), 'ergibt 16 Jahre') !== false && in_array('rot', array_column($s3['rows'], 2), true) && strpos(implode(' ', array_column($s3['rows'], 1)), 'abgelaufen') !== false, 'unter 18 / abgelaufen → rot markiert');
 t($events('Ausweis-Prüfung: Video-Hilfe ausgewertet') === 1, 'Auswertung im (18+-markierten) Protokoll – ohne Alter');
 $ev = (string)$one("SELECT detail FROM event_log WHERE action = 'Ausweis-Prüfung: Video-Hilfe ausgewertet'");
-t(strpos($ev, '23') === false && strpos($ev, 'gruen') !== false, 'Protokoll: nur Ampel/Aufgabe, kein Alter');
+t($ev === 'ausgewertet', 'Protokoll: nur „ausgewertet“ – keine Ampel, kein Alter');
 $calls = [];
 t(vc_analyse($row($r1['rid']))['status'] === 'done' && $calls === [], 'fertige Auswertung wird nicht wiederholt');
 // Fehler-Antwort des Dienstes
@@ -212,6 +243,13 @@ t(vc_analyse($row($r2['rid']))['status'] === 'error', 'nach ' . VC_TRIES . ' Ver
 // Aufgabe „idcheck“ wertet Wartende aus
 $rl(); $in3 = $withVc($M3, $frames(12)); unset($in3['_moves']); $r3 = idc_submit($M3, $in3, $img(), '203.0.113.83');
 $reply = json_encode($good); $calls = [];
+set_setting('discord_nsfw_off', '1');
+t(vc_analyse($row($r3['rid']))['status'] === 'stored' && $calls === [], 'Not-Aus: keine Auswertung (bleibt „wartet“)');
+$reply = function ($p) use ($good) { set_setting('discord_nsfw_off', '1'); return json_encode($good); };   // Not-Aus kommt WÄHREND der Auswertung
+set_setting('discord_nsfw_off', '');
+$Vp = vc_analyse($row($r3['rid']));
+t($Vp['status'] === 'stored' && $Vp['result'] === '', 'Not-Aus während der Auswertung → Ergebnis verworfen, zurück auf „wartet“');
+set_setting('discord_nsfw_off', ''); $reply = json_encode($good); $calls = [];
 task_run('idcheck');
 t($vrow($r3['rid'])['status'] === 'done' && count($calls) === 1, 'Aufgabe „idcheck“ wertet wartende Videos aus');
 
@@ -251,10 +289,11 @@ t(throws(fn() => vc_view_token($uO, $r1['rid']), '/Passwort und 2FA/', 403), 'Be
 [$c] = vc_image_response($uO, $r1['rid'], str_repeat('a', 32));
 t($c === 403, 'Besitzerin ohne Step-up → Video-Bilder 403');
 ob_start(); admin_idc_view($uO); $hv = ob_get_clean();
-t(strpos($hv, '🟢 92 %') !== false && strpos($hv, 'vc_img') === false && strpos($hv, '🎥 Video-Hilfe: bereit') !== false, 'Liste ohne Step-up: Ampel je Anfrage, keine Bilder, Dienst „bereit“');
+t(strpos($hv, '🎥 ja') !== false && strpos($hv, '92 %') === false && strpos($hv, '🟢') === false && strpos($hv, 'vc_img') === false && strpos($hv, '🎥 Video-Hilfe: bereit') !== false, 'Liste ohne Step-up: nur „🎥 ja/wartet“ – keine Ampel, keine Prozent, keine Bilder');
 $stepup($O);
 $_GET['idc'] = $r1['rid']; ob_start(); admin_idc_view($uO); $hv = ob_get_clean(); unset($_GET['idc']);
 t(strpos($hv, 'id="idc-video"') !== false && strpos($hv, 'Gesicht passt (92 %)') !== false && strpos($hv, 'Nur eine Hilfe, kein Beweis') !== false && strpos($hv, '<script') === false, 'Ansicht: Karte „🎥 Video-Hilfe“ mit Klartext und Hinweis „nur eine Hilfe“');
+t(strpos($hv, '3× geholt') !== false && strpos($hv, 'Aufgabe 3× geholt') !== false, 'Karte zeigt „Aufgabe 3× geholt“');
 t(preg_match('/class="panel sz-m" id="idc-view"/', $hv) === 1 && preg_match('/class="panel sz-m" id="idc-video"/', $hv) === 1, 'Kopie und Video-Hilfe nebeneinander (sz-m + sz-m)');
 t(preg_match('/src="admin\.php\?vc_img=' . $r1['rid'] . '&amp;n=([0-9a-f]{32})"/', $hv, $mm) === 1 && strpos($hv, 'value="idc_approve"') !== false, 'Einzelbilder über Einmal-Link, Bestätigen bleibt der bestehende Weg');
 [$c, $hd, $b] = vc_image_response($uO, $r1['rid'], $mm[1]);
@@ -268,6 +307,9 @@ t($c === 403 && $c2 === 403, 'erratene Datei-/Anfrage-Namen → kein Bild');
 $_GET['idc'] = $r2['rid']; ob_start(); admin_idc_view($uO); $hv2 = ob_get_clean(); unset($_GET['idc']);
 t(strpos($hv2, 'Auswertung fehlgeschlagen') !== false && strpos($hv2, 'value="idc_vc_analyse"') !== false, 'Fehler: Hinweis + „Jetzt auswerten“');
 $reply = json_encode($good);
+set_setting('discord_nsfw_off', '1');
+t(throws(fn() => vc_analyse_now($uO, $r2['rid']), '/Not-Aus/', 423), '„Jetzt auswerten“ bei Not-Aus → abgelehnt');
+set_setting('discord_nsfw_off', '');
 $m = admin_idc_post('idc_vc_analyse', ['rid' => $r2['rid']]);
 t(strpos($m, 'Ausgewertet') !== false && $vrow($r2['rid'])['status'] === 'done', '„Jetzt auswerten“ (Besitzerin + Step-up) → ausgewertet');
 $_GET['idc'] = $r0['rid']; ob_start(); admin_idc_view($uO); $hv0 = ob_get_clean(); unset($_GET['idc']);

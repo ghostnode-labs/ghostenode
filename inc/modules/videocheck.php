@@ -27,12 +27,16 @@ declare(strict_types=1);
 require_once __DIR__ . '/idcheck.php';
 
 if (!defined('VC_SOCK')) define('VC_SOCK', (string)(getenv('GN_VIDEOCHECK_SOCK') ?: '/run/ghostnode-videocheck.sock'));
-const VC_SCHEMA = '1';
+if (!defined('VC_APACHE_CONF')) define('VC_APACHE_CONF', (string)(getenv('GN_APACHE_SEC_CONF') ?: '/etc/apache2/conf-enabled/ghostnode-security.conf'));
+const VC_SCHEMA = '2';
 const VC_FRAMES_MIN = 10;
-const VC_FRAMES_MAX = 15;
+const VC_FRAMES_MAX = 20;
+const VC_TASK_LEN = 3;                // Bewegungen je Aufgabe
+const VC_TASK_DAY = 3;                // Aufgaben je Konto in 24 Stunden (dauerhaft gezählt, Tabelle idcheck_vctask)
+const VC_STEP_MS = 400;               // Abstand der Einzelbilder (Browser)
 const VC_FRAME_MAX_BYTES = 300 * 1024;
 const VC_FRAME_MAX_SIDE = 640;
-const VC_FIELD_MAX = 6 * 1048576;     // Feld vc_frames (JSON mit Base64)
+const VC_FIELD_MAX = 9 * 1048576;     // Feld vc_frames (JSON mit Base64)
 const VC_TASK_TTL = 600;              // Aufgabe gilt 10 Minuten (Zeit für Schwärzen + Aufnahme), nur einmal
 const VC_TIMEOUT = 75;                // Sekunden für eine Auswertung
 const VC_TRIES = 3;
@@ -40,7 +44,7 @@ const VC_FILE_MAGIC = 'GNVCF1';
 const VC_MOVES = ['left' => ['⬅', 'Kopf nach links drehen'], 'right' => ['➡', 'Kopf nach rechts drehen'], 'up' => ['⬆', 'Kopf nach oben neigen'], 'down' => ['⬇', 'Kopf nach unten neigen']];
 const VC_MOVES_ASCII = ['left' => 'LINKS', 'right' => 'RECHTS', 'up' => 'HOCH', 'down' => 'RUNTER'];   // für das Übersichtsbild (GD-Schrift nur ASCII)
 const VC_AMPEL = ['gruen' => ['🟢', 'passt'], 'gelb' => ['🟡', 'unsicher'], 'rot' => ['🔴', 'passt nicht']];
-const VC_SRC = ['mrz' => 'maschinenlesbare Zone, Prüfziffern stimmen', 'label' => 'Datum neben „Geburtstag“ gelesen', 'earliest' => 'frühestes Datum auf der Kopie (nur Hinweis)', 'none' => 'nicht sicher lesbar'];
+const VC_SRC = ['mrz' => 'maschinenlesbare Zone – Lesefehler unwahrscheinlich, Echtheit nicht geprüft', 'label' => 'Datum neben „Geburtstag“ gelesen', 'earliest' => 'frühestes Datum auf der Kopie (nur Hinweis)', 'none' => 'nicht sicher lesbar'];
 const VC_ERR = ['kurz' => 'Anfrage unvollständig', 'kopf' => 'Anfrage ungültig', 'aufgabe' => 'Aufgabe ungültig', 'ausweis' => 'Ausweis-Bild fehlt', 'bilder' => 'Einzelbilder ungültig',
     'gross' => 'zu groß', 'dekodieren' => 'Bild nicht lesbar', 'modell' => 'Modelle fehlen oder sind verändert (ghostnode update)', 'speicher' => 'zu wenig Arbeitsspeicher',
     'intern' => 'interner Fehler des Dienstes', 'dienst' => 'Dienst nicht erreichbar', 'antwort' => 'unerwartete Antwort des Dienstes', 'selbsttest' => 'Selbsttest fehlgeschlagen'];
@@ -71,16 +75,35 @@ function vc_schema(): void {
     )");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_video_req ON idcheck_video (req_id)');
     $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_video_status ON idcheck_video (status)');
+    // v2: Zahl der geholten Aufgaben an der Video-Zeile (additiv) + dauerhafte Zählung der Aufgaben je Konto
+    try { $db->query('SELECT fetches FROM idcheck_video WHERE 1 = 0')->fetchAll(); }
+    catch (Throwable $e) { $db->exec('ALTER TABLE idcheck_video ADD COLUMN fetches INTEGER NOT NULL DEFAULT 0'); }
+    $db->exec("CREATE TABLE IF NOT EXISTS idcheck_vctask (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id     INTEGER NOT NULL DEFAULT 0,
+        created     INTEGER NOT NULL DEFAULT 0
+    )");
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_vctask_user ON idcheck_vctask (user_id, created)');
     set_setting('vc_schema', VC_SCHEMA);
 }
 function vc_db(): PDO { vc_schema(); return idc_db(); }
 
 // ---------------------------------------------------------------- Dienst
-/** Steht die Auswertung zur Verfügung? (Socket vorhanden, nicht abgeschaltet) – sonst wird kein Video angeboten */
-function vc_available(): bool {
-    if (setting('vc_off', '0') === '1') return false;
-    if (isset($GLOBALS['__vc_transport'])) return true;   // Tests: Attrappe
-    return @filetype(VC_SOCK) === 'socket';
+/** Steht die Auswertung zur Verfügung? (Socket vorhanden, Kamera für alter18.php in Apache freigegeben, nicht abgeschaltet) */
+function vc_available(): bool { return vc_unavailable_reason() === ''; }
+/** Warum gibt es kein Video-Angebot? '' = verfügbar */
+function vc_unavailable_reason(): string {
+    if (setting('vc_off', '0') === '1') return 'abgeschaltet mit ghostnode videocheck aus';
+    if (!vc_camera_allowed()) return 'Apache erlaubt die Kamera für alter18.php nicht (Permissions-Policy) – ghostnode update stellt das um';
+    if (isset($GLOBALS['__vc_transport'])) return '';   // Tests: Attrappe
+    return @filetype(VC_SOCK) === 'socket' ? '' : 'der lokale Auswerte-Dienst ist auf diesem Server nicht eingerichtet (unter Plesk nicht möglich; auf dem Root-Server richtet ghostnode update ihn ein)';
+}
+/** Apache-Einstellung der Webseite: setzt sie Permissions-Policy, muss es die Kamera-Ausnahme für alter18.php geben (sonst blockiert der Browser) */
+function vc_camera_allowed(): bool {
+    $f = VC_APACHE_CONF;
+    if (!@is_file($f) || !@is_readable($f)) return true;   // kein Apache mit GhostNode-Einstellung (Kopfzeile kommt dann nur aus PHP, siehe alter18.php)
+    $c = (string)@file_get_contents($f, false, null, 0, 65536);
+    return stripos($c, 'Permissions-Policy') === false || strpos($c, 'camera=(self)') !== false;
 }
 /** Anfrage an den Dienst schicken → Antwort (eine JSON-Zeile). Wirft IdcError('dienst'). */
 function vc_transport(string $payload): string {
@@ -123,28 +146,52 @@ function vc_ping(bool $fresh = false): array {
 }
 
 // ---------------------------------------------------------------- Aufgabe (zufällig, kurz gültig, einmalig)
-/** Neue Aufgabe für die Aufnahme → ['id', 'moves' => [a, b], 'steps' => [[Pfeil, Text], …], 'ttl'] */
+/** Wie viele Aufgaben hat das Konto in den letzten 24 Stunden geholt? (dauerhaft gezählt – Neu-Würfeln ist begrenzt und sichtbar) */
+function vc_task_count(int $uid): int {
+    $st = vc_db()->prepare('SELECT COUNT(*) FROM idcheck_vctask WHERE user_id = ? AND created > ?');
+    $st->execute([$uid, idc_now() - 86400]);
+    return (int)$st->fetchColumn();
+}
+/** Zufällige Einsatzfenster [[von, bis], …] in ms: nach 1 s Grundhaltung je Bewegung 1,2 s, Abstände zufällig (Server gibt sie vor) */
+function vc_windows(int $n): array {
+    $w = []; $t = 1000 + random_int(0, 6) * 100;
+    for ($i = 0; $i < $n; $i++) { $w[] = [$t, $t + 1200]; $t += 1200 + random_int(4, 9) * 100; }
+    return $w;
+}
+/** Neue Aufgabe für die Aufnahme → ['id', 'moves' => [a, b, c], 'win' => [[von, bis], …], 'steps' => [[Pfeil, Text], …], 'ttl', 'left'] */
 function vc_task_new(?array $u): array {
     if (($why = idc_block_reason($u)) !== '') throw new IdcError($why, 403);
     if (!vc_available()) throw new IdcError('Die Video-Hilfe ist auf diesem Server nicht eingerichtet – die Prüfung läuft wie bisher ohne Video.', 503);
     if (nw_rate_over('vctask|' . (int)$u['id'], 8)) throw new IdcError('Zu viele Versuche – bitte kurz warten.', 429);
+    $uid = (int)$u['id'];
+    if (vc_task_count($uid) >= VC_TASK_DAY) throw new IdcError('Höchstens ' . VC_TASK_DAY . ' Video-Aufgaben in 24 Stunden – lade die Kopie ohne Video hoch oder versuche es morgen.', 429);
     $keys = array_keys(VC_MOVES);
-    $a = $keys[random_int(0, 3)];
-    do { $b = $keys[random_int(0, 3)]; } while ($b === $a);
+    for ($i = count($keys) - 1; $i > 0; $i--) { $j = random_int(0, $i); [$keys[$i], $keys[$j]] = [$keys[$j], $keys[$i]]; }   // Fisher-Yates mit random_int
+    $moves = array_slice($keys, 0, VC_TASK_LEN);
+    $win = vc_windows(VC_TASK_LEN);
+    vc_db()->prepare('INSERT INTO idcheck_vctask (user_id, created) VALUES (?, ?)')->execute([$uid, idc_now()]);
     $id = bin2hex(random_bytes(16));
-    $_SESSION['vc_task'] = ['h' => hash('sha256', $id), 'moves' => [$a, $b], 'until' => idc_now() + VC_TASK_TTL, 'uid' => (int)$u['id']];
-    return ['id' => $id, 'moves' => [$a, $b], 'steps' => [VC_MOVES[$a], VC_MOVES[$b]], 'ttl' => VC_TASK_TTL];
+    $_SESSION['vc_task'] = ['h' => hash('sha256', $id), 'moves' => $moves, 'win' => $win, 'until' => idc_now() + VC_TASK_TTL, 'uid' => $uid];
+    return ['id' => $id, 'moves' => $moves, 'win' => $win, 'steps' => array_map(fn($m) => VC_MOVES[$m], $moves), 'ttl' => VC_TASK_TTL,
+        'step' => VC_STEP_MS, 'left' => max(0, VC_TASK_DAY - vc_task_count($uid))];
 }
-/** Aufgabe einlösen (genau einmal) → [a, b]. Wirft IdcError. */
+/** Aufgabe einlösen (genau einmal) → ['moves' => […], 'win' => […]]. Wirft IdcError. */
 function vc_task_take(array $u, string $id): array {
     $t = $_SESSION['vc_task'] ?? null;
     unset($_SESSION['vc_task']);   // einmalig – auch bei Fehlern
     if (!is_array($t) || !preg_match('/^[0-9a-f]{32}$/', $id) || !hash_equals((string)($t['h'] ?? ''), hash('sha256', $id)) || (int)($t['uid'] ?? 0) !== (int)$u['id'])
         throw new IdcError('Die Aufgabe für das Video ist ungültig – bitte das Video neu aufnehmen.');
     if ((int)$t['until'] < idc_now()) throw new IdcError('Die Aufgabe für das Video ist abgelaufen – bitte das Video neu aufnehmen.');
-    $m = (array)($t['moves'] ?? []);
-    if (count($m) !== 2 || !isset(VC_MOVES[$m[0]], VC_MOVES[$m[1]]) || $m[0] === $m[1]) throw new IdcError('Die Aufgabe für das Video ist ungültig.');
-    return [$m[0], $m[1]];
+    $m = array_values((array)($t['moves'] ?? [])); $w = array_values((array)($t['win'] ?? []));
+    if (count($m) !== VC_TASK_LEN || count(array_unique($m)) !== VC_TASK_LEN || array_diff($m, array_keys(VC_MOVES)) || count($w) !== VC_TASK_LEN)
+        throw new IdcError('Die Aufgabe für das Video ist ungültig.');
+    return ['moves' => $m, 'win' => array_map(fn($x) => [(int)$x[0], (int)$x[1]], $w)];
+}
+/** gespeicherte Aufgabe einer Video-Zeile → ['moves' => […], 'win' => […]] (JSON; ältere Zeilen: „a,b“) */
+function vc_task_of(array $v): array {
+    $j = json_decode((string)$v['task'], true);
+    if (is_array($j)) return ['moves' => array_values(array_filter((array)($j['m'] ?? []), fn($m) => isset(VC_MOVES[$m]))), 'win' => (array)($j['w'] ?? [])];
+    return ['moves' => array_values(array_filter(explode(',', (string)$v['task']), fn($m) => isset(VC_MOVES[$m]))), 'win' => []];
 }
 
 // ---------------------------------------------------------------- Einzelbilder prüfen + neu kodieren
@@ -169,12 +216,12 @@ function vc_process_frame(string $bytes): string {
 }
 /**
  * Video-Teil einer Anfrage prüfen (vor dem Speichern): Einwilligung, Aufgabe, 10–15 Einzelbilder mit steigenden Zeitstempeln über
- * 3,5–9 Sekunden → ['moves' => [a, b], 'frames' => [[ms, jpg], …]]. $in['vc_frames'] = JSON [{"t": ms, "d": base64}, …].
+ * 3,5–9,5 Sekunden → ['moves', 'win', 'frames' => [[ms, jpg], …], 'fetches' (Aufgaben in 24 h)]. $in['vc_frames'] = JSON [{"t": ms, "d": base64}, …].
  */
 function vc_prepare(array $u, array $in): array {
     if (empty($in['vc_consent'])) throw new IdcError('Für die Video-Hilfe bitte ausdrücklich in die Verarbeitung der Gesichtsbilder einwilligen – oder ohne Video hochladen.');
     if (!vc_available()) throw new IdcError('Die Video-Hilfe ist gerade nicht verfügbar – bitte ohne Video hochladen (die Prüfung läuft dann wie bisher).', 503);
-    $moves = vc_task_take($u, (string)($in['vc_task'] ?? ''));
+    $task = vc_task_take($u, (string)($in['vc_task'] ?? ''));
     $raw = (string)($in['vc_frames'] ?? '');
     if ($raw === '' || strlen($raw) > VC_FIELD_MAX) throw new IdcError('Die Einzelbilder des Videos fehlen oder sind zu groß.', 413);
     $list = json_decode($raw, true);
@@ -191,8 +238,8 @@ function vc_prepare(array $u, array $in): array {
         $last = $t;
     }
     $span = $frames[count($frames) - 1][0] - $frames[0][0];
-    if ($span < 3500 || $span > 9000) throw new IdcError('Die Aufnahme muss etwa 5 Sekunden dauern – bitte neu aufnehmen.');
-    return ['moves' => $moves, 'frames' => $frames];
+    if ($span < 3500 || $span > 9500) throw new IdcError('Die Aufnahme muss etwa 6–8 Sekunden dauern – bitte neu aufnehmen.');
+    return ['moves' => $task['moves'], 'win' => $task['win'], 'frames' => $frames, 'fetches' => vc_task_count((int)$u['id'])];
 }
 
 // ---------------------------------------------------------------- Ablage (verschlüsselt wie die Ausweis-Kopie)
@@ -235,8 +282,8 @@ function vc_store(int $reqId, int $uid, array $video): void {
     umask($old);
     if ($okw !== strlen($enc) || !@rename($path . '.tmp', $path)) { @unlink($path . '.tmp'); throw new IdcError('Speichern des Videos fehlgeschlagen.', 500); }
     @chmod($path, 0600);
-    vc_db()->prepare("INSERT INTO idcheck_video (req_id, user_id, created, task, nframes, file, wkey, size, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored')")
-        ->execute([$reqId, $uid, idc_now(), implode(',', $video['moves']), count($video['frames']), $file, crypto_encrypt('idcheck', base64_encode($key)), strlen($enc)]);
+    vc_db()->prepare("INSERT INTO idcheck_video (req_id, user_id, created, task, nframes, file, wkey, size, status, fetches) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'stored', ?)")
+        ->execute([$reqId, $uid, idc_now(), json_encode(['m' => $video['moves'], 'w' => $video['win']]), count($video['frames']), $file, crypto_encrypt('idcheck', base64_encode($key)), strlen($enc), (int)($video['fetches'] ?? 0)]);
 }
 function vc_row_key(array $v): ?string {
     if ((string)$v['wkey'] === '') return null;
@@ -267,14 +314,33 @@ function vc_for_request(int $reqId): ?array {
     $st->execute([$reqId]);
     return $st->fetch(PDO::FETCH_ASSOC) ?: null;
 }
+/**
+ * Ergebnis verschlüsselt: Schlüssel je Video in einer eigenen Datei v….rk neben den Bildern (data/idcheck, NIE im Backup). In der Datenbank –
+ * und damit in Datenbank-Backups – steht nur Chiffretext; mit dem Löschen der .rk-Datei ist er auch in alten Backups unlesbar.
+ */
+function vc_rk_path(array $v): string { return substr(vc_path((string)$v['file']), 0, -4) . '.rk'; }
+function vc_result_aad(array $v): string { return 'gn-idcheck-video-result-v1|' . (int)$v['id'] . '|' . (int)$v['user_id']; }
+function vc_result_seal(array $v, array $res): string {
+    $k = random_bytes(32);
+    $p = vc_rk_path($v);
+    $old = umask(0077); $ok = @file_put_contents($p, $k, LOCK_EX); umask($old);
+    if ($ok !== 32) throw new IdcError('Ergebnis konnte nicht gespeichert werden.', 500);
+    @chmod($p, 0600);
+    return 'vr1:' . base64_encode(idc_encrypt(json_encode($res), $k, vc_result_aad($v)));
+}
 function vc_result(array $v): ?array {
-    $r = json_decode((string)$v['result'], true);
+    $raw = (string)$v['result'];
+    if (strncmp($raw, 'vr1:', 4) !== 0 || (string)$v['file'] === '') return null;
+    try { $k = @file_get_contents(vc_rk_path($v)); } catch (Throwable $e) { return null; }
+    $blob = base64_decode(substr($raw, 4), true);
+    $j = is_string($k) && strlen($k) === 32 && is_string($blob) ? idc_decrypt($blob, $k, vc_result_aad($v)) : null;
+    $r = $j !== null ? json_decode($j, true) : null;
     return is_array($r) ? $r : null;
 }
 
 // ---------------------------------------------------------------- Löschen (zusammen mit der Ausweis-Kopie)
 function vc_wipe_row(array $v, string $status = 'deleted'): void {
-    if ((string)$v['file'] !== '') { try { idc_wipe_file(vc_path((string)$v['file'])); } catch (Throwable $e) { /* ungültiger Name: nichts auf der Platte */ } }
+    if ((string)$v['file'] !== '') { try { idc_wipe_file(vc_rk_path($v)); idc_wipe_file(vc_path((string)$v['file'])); } catch (Throwable $e) { /* ungültiger Name: nichts auf der Platte */ } }
     vc_db()->prepare("UPDATE idcheck_video SET status = ?, file = '', wkey = '', size = 0, result = '', err = '' WHERE id = ?")->execute([$status, (int)$v['id']]);
 }
 /** von idc_purge_file: Einzelbilder, Schlüssel und Ergebnis sofort weg (übrig bleibt nur „Video-Hilfe genutzt“) */
@@ -288,6 +354,7 @@ function vc_delete_user(int $uid): void {
     $st->execute([$uid]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $v) vc_wipe_row($v);
     vc_db()->prepare('DELETE FROM idcheck_video WHERE user_id = ?')->execute([$uid]);
+    vc_db()->prepare('DELETE FROM idcheck_vctask WHERE user_id = ?')->execute([$uid]);
 }
 /** Datenexport: nur ob die Video-Hilfe genutzt wurde und ob noch Bilder liegen – nie Bilder, Schlüssel, Werte */
 function vc_export_user(int $uid): array {
@@ -306,7 +373,7 @@ function vc_clean_result(array $j): array {
     $mv = fn($l) => array_values(array_slice(array_filter(is_array($l) ? $l : [], fn($x) => is_string($x) && isset(VC_MOVES[$x])), 0, 6));
     $r = ['v' => $i($j['v'] ?? null, 1, 99), 'frames' => $i($j['frames'] ?? null, 0, 50), 'one_face' => $i($j['one_face'] ?? null, 0, 50), 'multi_face' => $i($j['multi_face'] ?? null, 0, 50),
         'all_one_face' => $b('all_one_face'), 'timing_ok' => $b('timing_ok'), 'task' => $mv($j['task'] ?? []), 'task_ok' => $b('task_ok'), 'seen' => $mv($j['seen'] ?? []),
-        'mirrored' => $b('mirrored'), 'base_ok' => $b('base_ok'), 'same_person' => $b('same_person'), 'same_min' => $f($j['same_min'] ?? null), 'id_face' => $b('id_face'),
+        'mirrored' => $b('mirrored'), 'base_ok' => $b('base_ok'), 'win_ok' => $b('win_ok'), 'same_person' => $b('same_person'), 'same_min' => $f($j['same_min'] ?? null), 'id_face' => $b('id_face'),
         'best' => $i($j['best'] ?? null, 0, 50), 'live_hint' => $b('live_hint'), 'ms' => $i($j['ms'] ?? null, 0, 600000), 'match' => null, 'age' => null];
     $m = $j['match'] ?? null;
     if (is_array($m) && $f($m['cos'] ?? null) !== null && isset(VC_AMPEL[$m['ampel'] ?? '']))
@@ -318,8 +385,8 @@ function vc_clean_result(array $j): array {
     return $r;
 }
 /** Anfrage an den Dienst zusammensetzen (nur im Speicher) */
-function vc_payload(array $moves, string $idJpg, array $frames): string {
-    $meta = ['task' => $moves, 'id' => strlen($idJpg), 'frames' => array_map(fn($f) => [(int)$f[0], strlen($f[1])], $frames)];
+function vc_payload(array $task, string $idJpg, array $frames): string {
+    $meta = ['task' => $task['moves'], 'win' => $task['win'], 'id' => strlen($idJpg), 'frames' => array_map(fn($f) => [(int)$f[0], strlen($f[1])], $frames)];
     return 'GNVC1 ' . json_encode($meta) . "\n" . $idJpg . implode('', array_map(fn($f) => $f[1], $frames));
 }
 /**
@@ -330,6 +397,7 @@ function vc_analyse(array $r): ?array {
     $v = vc_for_request((int)$r['id']);
     if (!$v || !in_array($v['status'], ['stored', 'analysing', 'error'], true) || (string)$v['file'] === '') return $v;
     if (!in_array((string)$r['status'], ['open', 'deciding'], true)) return $v;
+    if (nx_panic_on()) return $v;   // Not-Aus: keine 18+-Auswertung (bleibt „wartet“)
     $db = vc_db();
     $st = $db->prepare("UPDATE idcheck_video SET status = 'analysing', analysed_at = ?, tries = tries + 1 WHERE id = ? AND file <> '' AND tries < ? AND (status IN ('stored', 'error') OR (status = 'analysing' AND analysed_at < ?))");
     $st->execute([idc_now(), (int)$v['id'], VC_TRIES, idc_now() - 300]);
@@ -342,7 +410,7 @@ function vc_analyse(array $r): ?array {
         $frames = vc_frames($v);
         $id = vc_id_image($r);
         if (!$frames || $id === null) { $set('error', 'dekodieren'); return vc_for_request((int)$r['id']); }
-        $payload = vc_payload(explode(',', (string)$v['task']), $id, $frames);
+        $payload = vc_payload(vc_task_of($v), $id, $frames);
         $id = null; $frames = null;
         try { $out = vc_transport($payload); }
         catch (IdcError $e) { $set((int)$v['tries'] + 1 >= VC_TRIES ? 'error' : 'stored', 'dienst'); return vc_for_request((int)$r['id']); }
@@ -350,10 +418,10 @@ function vc_analyse(array $r): ?array {
         $j = json_decode(trim($out), true);
         if (!is_array($j)) { $set('error', 'antwort'); return vc_for_request((int)$r['id']); }
         if (empty($j['ok'])) { $set('error', (string)preg_replace('/[^a-z]/', '', (string)($j['err'] ?? 'intern')) ?: 'intern'); return vc_for_request((int)$r['id']); }
+        if (nx_panic_on()) { $set('stored'); return vc_for_request((int)$r['id']); }   // Not-Aus während der Auswertung → Ergebnis verwerfen
         $res = vc_clean_result($j);
-        $set('done', '', json_encode($res));
-        $m = $res['match'];
-        idc_log('Ausweis-Prüfung: Video-Hilfe ausgewertet', ['target' => '#' . $r['rid'], 'detail' => 'Ampel ' . ($m ? $m['ampel'] : '–') . ' · Aufgabe ' . (!empty($res['task_ok']) ? 'erfüllt' : 'nicht erkannt')], false);
+        $set('done', '', vc_result_seal($v, $res));
+        idc_log('Ausweis-Prüfung: Video-Hilfe ausgewertet', ['target' => '#' . $r['rid'], 'detail' => 'ausgewertet'], false);   // keine Werte ins Protokoll
     } finally { $payload = ''; $id = null; $frames = null; }
     return vc_for_request((int)$r['id']);
 }
@@ -370,6 +438,7 @@ function vc_task(): string {
     foreach ($db->query("SELECT v.*, r.status AS rstatus FROM idcheck_video v LEFT JOIN idcheck_requests r ON r.id = v.req_id WHERE v.file <> '' OR v.result <> ''")->fetchAll(PDO::FETCH_ASSOC) as $v)
         if (!in_array((string)($v['rstatus'] ?? ''), ['open', 'deciding'], true)) { vc_wipe_row($v); $orph++; }
     $db->exec('DELETE FROM idcheck_video WHERE req_id NOT IN (SELECT id FROM idcheck_requests)');
+    $db->prepare('DELETE FROM idcheck_vctask WHERE created < ?')->execute([idc_now() - 86400]);   // Zählung der Aufgaben gilt nur 24 Stunden
     if (vc_available()) {
         $st = $db->prepare("SELECT r.* FROM idcheck_video v JOIN idcheck_requests r ON r.id = v.req_id WHERE r.status = 'open' AND v.file <> '' AND v.tries < ? AND (v.status = 'stored' OR (v.status = 'analysing' AND v.analysed_at < ?)) ORDER BY v.id LIMIT 2");
         $st->execute([VC_TRIES, idc_now() - 300]);
@@ -378,7 +447,7 @@ function vc_task(): string {
     $known = array_flip($db->query("SELECT file FROM idcheck_video WHERE file <> ''")->fetchAll(PDO::FETCH_COLUMN));
     foreach (glob(idc_dir() . '/v*') ?: [] as $f) {
         $b = basename($f);
-        if (!preg_match('/^v[0-9a-f]{40}\.bin(\.tmp)?$/', $b) || isset($known[$b])) continue;
+        if (!preg_match('/^(v[0-9a-f]{40})\.(bin|bin\.tmp|rk)$/', $b, $mm) || isset($known[$mm[1] . '.bin'])) continue;
         if ((int)@filemtime($f) < idc_now() - 3600) { idc_wipe_file($f); $orph++; }
     }
     return ($n ? $n . ' Video ausgewertet' : '') . ($orph ? ($n ? ', ' : '') . $orph . ' Video-Reste gelöscht' : '');
@@ -394,19 +463,19 @@ function vc_summary(array $res): array {
     else $rows[] = ['⚪', 'Im Video wurde kein Gesicht gefunden – Abgleich nicht möglich', 'rot'];
     $live = !empty($res['live_hint']);
     $why = [];
-    if (empty($res['task_ok'])) $why[] = !empty($res['mirrored']) ? 'Bewegungen spiegelverkehrt' : 'Aufgabe nicht erkannt';
+    if (empty($res['task_ok'])) $why[] = !empty($res['mirrored']) ? 'Bewegungen spiegelverkehrt' : (($res['win_ok'] ?? null) === false ? 'Bewegungen nicht in den vorgegebenen Zeitfenstern' : 'Aufgabe nicht erkannt');
     if (empty($res['all_one_face'])) $why[] = !empty($res['multi_face']) ? 'mehrere Gesichter im Bild' : 'nicht in jedem Bild ein Gesicht';
     if (empty($res['same_person'])) $why[] = 'nicht sicher dieselbe Person in allen Bildern';
     if (empty($res['timing_ok'])) $why[] = 'Aufnahmedauer ungewöhnlich';
-    $rows[] = [$live ? '✔' : '✖', 'lebendig ' . ($live ? '✔' : '✖') . ' (Hinweis' . ($why ? ': ' . implode(', ', $why) : '') . ')', $live ? 'gruen' : 'rot'];
+    $rows[] = [$live ? '✔' : '✖', 'Aufgabe ' . ($live ? 'erfüllt' : 'nicht erfüllt') . ' (Hinweis' . ($why ? ': ' . implode(', ', $why) : ', kein Beweis für eine lebende Person') . ')', $live ? 'gruen' : 'rot'];
     $a = $res['age'] ?? null;
     if ($a && $a['years'] !== null) {
         $rows[] = [$a['adult'] ? '✔' : '✖', 'Geburtsdatum ergibt ' . (int)$a['years'] . ' Jahre (' . VC_SRC[$a['src']] . ')' . ($a['conflict'] ? ' – ⚠ widersprüchliche Daten auf der Kopie' : ''),
-            !$a['adult'] ? 'rot' : (($a['src'] === 'mrz' && !$a['conflict']) ? 'gruen' : 'gelb')];
+            !$a['adult'] ? 'rot' : ($a['conflict'] || $a['src'] !== 'mrz' ? 'gelb' : 'neutral')];   // MRZ nie grün: Lesefehler unwahrscheinlich, Echtheit nicht geprüft
     } else $rows[] = ['?', 'Geburtsdatum: unsicher – bitte selbst lesen' . (!empty($a['conflict']) ? ' (mehrere Daten gefunden)' : ''), 'gelb'];
     if (($a['doc_expired'] ?? null) === true) $rows[] = ['✖', 'Ausweis laut maschinenlesbarer Zone abgelaufen', 'rot'];
-    // Kurzfassung wie mit der Besitzerin vereinbart: „Gesicht passt (92 %), lebendig ✔, Geburtsdatum ergibt 23 Jahre“
-    $short = ($m ? 'Gesicht ' . VC_AMPEL[$m['ampel']][1] . ' (' . (int)$m['pct'] . ' %)' : 'Gesicht: kein Abgleich') . ', lebendig ' . ($live ? '✔' : '✖')
+    // Kurzfassung: „Gesicht passt (92 %), Aufgabe erfüllt (Hinweis), Geburtsdatum ergibt 23 Jahre“
+    $short = ($m ? 'Gesicht ' . VC_AMPEL[$m['ampel']][1] . ' (' . (int)$m['pct'] . ' %)' : 'Gesicht: kein Abgleich') . ', Aufgabe ' . ($live ? 'erfüllt' : 'nicht erfüllt') . ' (Hinweis)'
         . ', ' . ($a && $a['years'] !== null ? 'Geburtsdatum ergibt ' . (int)$a['years'] . ' Jahre' : 'Geburtsdatum unsicher');
     return ['rows' => $rows, 'short' => $short];
 }
@@ -462,7 +531,7 @@ function vc_image_response(?array $me, string $rid, string $nonce): array {
         $v = vc_for_request((int)$r['id']);
         $frames = $v ? vc_frames($v) : null;
         if (!$frames) throw new IdcError('Die Video-Bilder fehlen oder sind nicht lesbar.', 410);
-        $jpg = vc_montage($frames, explode(',', (string)$v['task']));
+        $jpg = vc_montage($frames, vc_task_of($v)['moves']);
         $frames = null;
         vc_db()->prepare('UPDATE idcheck_video SET views = views + 1 WHERE id = ?')->execute([(int)$v['id']]);
         idc_log('Ausweis-Prüfung: Video-Bilder angesehen', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $rid, 'detail' => 'Konto #' . (int)$r['user_id'] . ' · Abruf ' . ((int)$v['views'] + 1), 'level' => 'warn']);
@@ -475,6 +544,7 @@ function vc_analyse_now(?array $me, string $rid): string {
     $r = idc_open_row($rid);
     $v = vc_for_request((int)$r['id']);
     if (!$v || (string)$v['file'] === '') throw new IdcError('Zu dieser Anfrage gibt es kein Video.', 404);
+    if (nx_panic_on()) throw new IdcError('Not-Aus (Panik) ist an – solange wird nichts ausgewertet.', 423);
     if (!vc_available()) throw new IdcError('Der Auswerte-Dienst ist auf diesem Server nicht eingerichtet (auf dem Root-Server: ghostnode update).', 503);
     if ($v['status'] === 'done') return 'Schon ausgewertet.';
     if ((int)$v['tries'] >= VC_TRIES) vc_db()->prepare("UPDATE idcheck_video SET tries = ? WHERE id = ?")->execute([VC_TRIES - 1, (int)$v['id']]);   // ein weiterer Versuch von Hand

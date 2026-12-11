@@ -8,12 +8,15 @@
 # Bilder nur im Speicher – nie auf die Platte, nie ins Protokoll (Fehler nur als Kurz-Code).
 #
 # Anfrage   b"GNVC1 " + JSON + b"\n" + Ausweis-Bild (JPEG) + Einzelbilder (JPEG) hintereinander
-#           JSON: {"task": ["left", "up"], "id": <Bytes Ausweis>, "frames": [[<ms>, <Bytes>], …]}   oder {"ping": 1}
+#           JSON: {"task": ["left", "up", "right"], "win": [[<von ms>, <bis ms>], …], "id": <Bytes Ausweis>, "frames": [[<ms>, <Bytes>], …]}
+#           oder {"ping": 1}. Die Einsatzfenster „win“ gibt der Server zufällig vor; die Zeitstempel der Bilder kommen vom Browser (manipulierbar –
+#           deshalb ist auch die Fensterprüfung nur ein Hinweis).
 # Ergebnis  nur Zahlen, Flags und das Alter in Jahren – nie das Geburtsdatum, nie Gesichtsmerkmale, nie OCR-Text.
 #
 # Bausteine (Orientierung, nichts übernommen): OpenCV-Dokumentation „DNN-based Face Detection And Recognition“ (FaceDetectorYN mit
 # YuNet, FaceRecognizerSF mit SFace, Kosinus-Schwelle 0,363), opencv_zoo models/face_detection_yunet + face_recognition_sface (README),
 # ICAO Doc 9303 Teil 3 (Prüfziffer 7-3-1) und Teil 4/5 (TD3/TD1-Aufbau), Tesseract-Handbuch (stdin/stdout, --psm, Zeichen-Whitelist).
+import ctypes
 import json
 import os
 import re
@@ -22,13 +25,14 @@ import time
 import hashlib
 import datetime as _dt
 
-VERSION = 1
+VERSION = 2
 MAGIC = b"GNVC1 "
 MAX_HEADER = 8192
 MAX_ID_BYTES = 8 * 1048576
 MAX_FRAME_BYTES = 400 * 1024
 MAX_TOTAL = 12 * 1048576
-FRAMES_MIN, FRAMES_MAX = 8, 16
+FRAMES_MIN, FRAMES_MAX = 8, 20
+TASK_LEN = 3
 MOVES = ("left", "right", "up", "down")
 
 # Modelle aus opencv_zoo (fest: Commit + SHA-256, geprüft bei jedem Start; gleiche Werte in server/module/63-videocheck.sh)
@@ -46,7 +50,8 @@ YAW_T = 0.22              # Kopf links/rechts: Nase um ≥ 22 % des Augenabstand
 PITCH_T = 0.12            # Kopf hoch/runter: Lage der Nase zwischen Augen und Mund um ≥ 0,12 verschoben
 MIN_RUN = 2               # eine Bewegung zählt ab 2 aufeinanderfolgenden Bildern
 BASE_MS = 1000            # die ersten 1000 ms: gerade in die Kamera (Grundhaltung)
-SPAN_MIN, SPAN_MAX = 3500, 9000
+SPAN_MIN, SPAN_MAX = 3500, 9500
+WIN_EARLY, WIN_LATE = 300, 900   # Toleranz um ein Einsatzfenster (Reaktionszeit, Bildabstand)
 
 
 class VcError(Exception):
@@ -92,8 +97,16 @@ def read_header(stream):
 def check_meta(meta):
     """Kopf prüfen → (Aufgabe, Länge Ausweis, [(ms, Länge), …])"""
     task = meta.get("task")
-    if not isinstance(task, list) or len(task) != 2 or task[0] == task[1] or any(m not in MOVES for m in task):
+    if not isinstance(task, list) or len(task) != TASK_LEN or len(set(task)) != TASK_LEN or any(m not in MOVES for m in task):
         raise VcError("aufgabe")
+    win = meta.get("win")
+    if not isinstance(win, list) or len(win) != TASK_LEN:
+        raise VcError("aufgabe")
+    lastw = BASE_MS - 1
+    for w in win:
+        if not (isinstance(w, list) and len(w) == 2 and all(isinstance(v, int) for v in w) and lastw < w[0] < w[1] <= 15000):
+            raise VcError("aufgabe")
+        lastw = w[1]
     idl = meta.get("id")
     if not isinstance(idl, int) or not 0 < idl <= MAX_ID_BYTES:
         raise VcError("ausweis")
@@ -112,17 +125,17 @@ def check_meta(meta):
         out.append((t, n))
     if total > MAX_TOTAL:
         raise VcError("gross")
-    return list(task), idl, out
+    return list(task), [tuple(w) for w in win], idl, out
 
 
 def read_request(stream):
     meta = read_header(stream)
     if meta.get("ping") == 1:
         return {"ping": True}
-    task, idl, fr = check_meta(meta)
+    task, win, idl, fr = check_meta(meta)
     idb = read_exact(stream, idl)
     frames = [(t, read_exact(stream, n)) for t, n in fr]
-    return {"task": task, "id": idb, "frames": frames}
+    return {"task": task, "win": win, "id": idb, "frames": frames}
 
 
 # ====================================================================== Geburtsdatum (MRZ mit Prüfziffer, sonst Vorderseite)
@@ -258,7 +271,7 @@ def age_from_text(front_text, mrz_text, today):
     return res
 
 
-# ====================================================================== Kopfhaltung + Aufgabe (Lebendigkeit – nur ein Hinweis)
+# ====================================================================== Kopfhaltung + Aufgabe („Aufgabe erfüllt“ – nur ein Hinweis)
 def pose(lm):
     """YuNet-Punkte [(rechtes Auge), (linkes Auge), (Nase), (rechter Mundwinkel), (linker Mundwinkel)] im UNGESPIEGELTEN Bild →
     (yaw, pitch). yaw > 0: Nase rechts im Bild = Kopf zur EIGENEN linken Seite gedreht. pitch: Lage der Nase zwischen Augen- und
@@ -307,22 +320,41 @@ def is_subseq(need, seen):
     return all(any(x == y for y in it) for x in need)
 
 
-def task_check(samples, task):
-    """samples: [(ms, (yaw, pitch) | None)] nach Zeit sortiert → {"ok", "seen", "mirrored", "base_ok"}.
+def windows_check(runs_t, task, win):
+    """runs_t: [(label, [ms, …])] (nur Bewegungen ≥ MIN_RUN) → jede verlangte Bewegung hat einen Lauf, dessen Bilder in ihrem
+    Einsatzfenster (± Toleranz) liegen. Zeitstempel kommen vom Browser – nur ein Hinweis."""
+    if not win:
+        return None
+    for m, (a, b) in zip(task, win):
+        if not any(lab == m and all(a - WIN_EARLY <= t <= b + WIN_LATE for t in ts) for lab, ts in runs_t):
+            return False
+    return True
+
+
+def task_check(samples, task, win=None):
+    """samples: [(ms, (yaw, pitch) | None)] nach Zeit sortiert → {"ok", "seen", "mirrored", "base_ok", "win_ok"}.
     Grundhaltung = Median der Bilder vor BASE_MS (sonst aller Bilder). Erfüllt, wenn die verlangten Bewegungen in dieser Reihenfolge
-    vorkommen (je ≥ MIN_RUN Bilder) und höchstens eine weitere Bewegung dazwischen liegt."""
+    vorkommen (je ≥ MIN_RUN Bilder), höchstens eine weitere Bewegung dazwischen liegt und – mit Fenstern – jede im vorgegebenen
+    Einsatzfenster liegt."""
     poses = [(t, p) for t, p in samples if p is not None]
     if len(poses) < FRAMES_MIN - 2:
-        return {"ok": False, "seen": [], "mirrored": False, "base_ok": False}
+        return {"ok": False, "seen": [], "mirrored": False, "base_ok": False, "win_ok": False if win else None}
     base = [p for t, p in poses if t < BASE_MS] or [p for _, p in poses]
     by, bp = median([p[0] for p in base]), median([p[1] for p in base])
     labels = [classify(p[0] - by, p[1] - bp) for _, p in poses]
     base_ok = all(classify(p[0] - by, p[1] - bp) == "center" for t, p in poses if t < BASE_MS)
-    seen = [lab for lab, n in runs(labels) if lab != "center" and n >= MIN_RUN]
+    runs_t, i = [], 0
+    for lab, n in runs(labels):
+        if lab != "center" and n >= MIN_RUN:
+            runs_t.append((lab, [poses[j][0] for j in range(i, i + n)]))
+        i += n
+    seen = [lab for lab, _ in runs_t]
     seen = [lab for i, lab in enumerate(seen) if i == 0 or seen[i - 1] != lab]
-    ok = base_ok and is_subseq(task, seen) and len(seen) <= len(task) + 1
-    mirrored = (not ok) and base_ok and is_subseq([_MIRROR[m] for m in task], seen) and len(seen) <= len(task) + 1 and task != [_MIRROR[m] for m in task]
-    return {"ok": bool(ok), "seen": seen[:6], "mirrored": bool(mirrored), "base_ok": bool(base_ok)}
+    win_ok = windows_check(runs_t, task, win)
+    order_ok = base_ok and is_subseq(task, seen) and len(seen) <= len(task) + 1
+    ok = order_ok and win_ok is not False
+    mirrored = (not order_ok) and base_ok and is_subseq([_MIRROR[m] for m in task], seen) and len(seen) <= len(task) + 1 and task != [_MIRROR[m] for m in task]
+    return {"ok": bool(ok), "seen": seen[:6], "mirrored": bool(mirrored), "base_ok": bool(base_ok), "win_ok": win_ok}
 
 
 def match_pct(cos):
@@ -350,10 +382,10 @@ def analyse(req, engine, today=None):
         info.append({"t": t, "img": img, "n": len(faces), "face": faces[0] if one else None,
                      "pose": pose(engine.landmarks(faces[0])) if one else None, "score": engine.score(faces[0]) if one else 0.0})
     one_face = [x for x in info if x["face"] is not None]
-    tc = task_check([(x["t"], x["pose"]) for x in info], task)
+    tc = task_check([(x["t"], x["pose"]) for x in info], task, req.get("win"))
     res = {"v": VERSION, "ok": True, "frames": len(frames), "one_face": len(one_face), "all_one_face": len(one_face) == len(frames),
            "multi_face": sum(1 for x in info if x["n"] > 1), "timing_ok": SPAN_MIN <= span <= SPAN_MAX, "task": task,
-           "task_ok": tc["ok"], "seen": tc["seen"], "mirrored": tc["mirrored"], "base_ok": tc["base_ok"],
+           "task_ok": tc["ok"], "seen": tc["seen"], "mirrored": tc["mirrored"], "base_ok": tc["base_ok"], "win_ok": tc["win_ok"],
            "same_person": False, "same_min": None, "id_face": False, "match": None, "best": None}
     best = None
     if one_face:
@@ -460,7 +492,7 @@ class CvEngine:
         env = {"PATH": "/usr/bin:/bin", "OMP_THREAD_LIMIT": "1", "LC_ALL": "C.UTF-8"}
         try:
             r = subprocess.run([self.tess, "stdin", "stdout"] + args, input=png.tobytes(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                               timeout=25, env=env, check=False)
+                               timeout=25, env=env, check=False, preexec_fn=no_core)
         except (OSError, subprocess.TimeoutExpired):
             return ""
         return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
@@ -481,17 +513,38 @@ class CvEngine:
         return front, mrz
 
     def selftest(self):
-        blank = self.np.full((240, 320, 3), 255, dtype=self.np.uint8)
+        """Erkennung (leeres Bild → kein Gesicht), Merkmale (synthetisches 112×112-Bild → 128 Werte), Texterkennung (gerenderter Text)"""
+        np, cv2 = self.np, self.cv2
+        blank = np.full((240, 320, 3), 255, dtype=np.uint8)
         if self.faces(blank):
             raise VcError("selbsttest")
-        import subprocess  # noqa: E402
-        try:
-            r = subprocess.run([self.tess, "--list-langs"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=20,
-                               env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"}, check=False)
-            langs = set(r.stdout.decode("utf-8", "replace").split())
-        except (OSError, subprocess.TimeoutExpired):
-            langs = set()
-        return {"ocr": "deu" in langs and "eng" in langs}
+        syn = np.zeros((112, 112, 3), dtype=np.uint8)
+        syn[:, :, 0] = np.arange(112, dtype=np.uint8)[None, :] * 2
+        syn[:, :, 1] = np.arange(112, dtype=np.uint8)[:, None] * 2
+        f = self.rec.feature(syn)
+        if f is None or f.size != 128 or not np.all(np.isfinite(f)):
+            raise VcError("selbsttest")
+        txt = np.full((120, 900), 255, dtype=np.uint8)
+        cv2.putText(txt, "GHOSTNODE 12.08.1990", (20, 80), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 0, 3)
+        out = self._tess(txt, ["-l", "deu+eng", "--psm", "7"])
+        return {"ocr": "12.08.1990" in out.replace(" ", ""), "feature": True}
+
+
+def no_core():
+    """im Kindprozess (Tesseract): keine Core-Dumps"""
+    import resource  # noqa: E402
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+
+def no_dump():
+    """Prozess nicht „dumpable“: keine Core-Dumps, kein ptrace/proc-Zugriff anderer Prozesse desselben Benutzers (prctl PR_SET_DUMPABLE 0)"""
+    try:
+        import resource  # noqa: E402
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        libc = ctypes.CDLL(None, use_errno=True)
+        return libc.prctl(4, 0, 0, 0, 0) == 0   # PR_SET_DUMPABLE = 4
+    except (OSError, AttributeError, ValueError):
+        return False
 
 
 def main(argv):
@@ -508,6 +561,7 @@ def main(argv):
     if mode == "version":
         print(VERSION)
         return 0
+    no_dump()
     out = sys.stdout
     try:
         if mode == "selftest":

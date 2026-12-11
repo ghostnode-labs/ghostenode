@@ -107,7 +107,7 @@ $h = fn($v) => e((string)$v);
         <li>Nur die <b>Vorderseite</b>, so wie du sie im Browser geschwärzt hast, mit dem Aufdruck „<?php echo $h(IDC_WATERMARK); ?>“.</li>
         <li>Auf dem Server neu erzeugt (keine Metadaten, kein Standort) und <b>sofort verschlüsselt</b> (AES-256-GCM, eigener Schlüssel je Anfrage). Unverschlüsselt nur kurz als Zwischendatei beim Hochladen, die sofort gelöscht wird. Nicht in Backups.</li>
         <li>Ansehen kann <b>nur die Besitzerin</b> – nach erneuter Anmeldung mit Passwort + 2FA; jeder Abruf wird protokolliert. Keine automatische Freigabe, keine Weitergabe.</li>
-        <?php if ($vcOn): ?><li>Optional mit <b>5-Sekunden-Video</b> (eigene Einwilligung): lokal auf unserem Server ausgewertet, ohne US-Cloud – nur als Hilfe für die Besitzerin, gelöscht wie die Kopie.</li><?php endif; ?>
+        <?php if ($vcOn): ?><li>Optional mit <b>kurzem Video</b> (ca. 7 Sekunden, eigene Einwilligung): lokal auf unserem Server ausgewertet, ohne US-Cloud – nur als Hilfe für die Besitzerin, gelöscht wie die Kopie.</li><?php endif; ?>
         <li>Gelöscht <b>sofort nach der Entscheidung</b>, spätestens nach <b><?php echo IDC_KEEP_DAYS; ?> Tagen</b>, beim Zurückziehen oder bei Kontolöschung.</li>
         <li>Danach bleibt nur: Ergebnis, Methode „Ausweis-Upload“, Datum, Prüferin und Ablaufdatum (höchstens <?php echo NX_MANUAL_MAX_DAYS; ?> Tage).</li>
     </ul>
@@ -126,7 +126,7 @@ $h = fn($v) => e((string)$v);
         <li>Foto oder Scan der <b>Vorderseite</b> auswählen (JPEG, PNG oder WebP).</li>
         <li>Im Bild Rechtecke aufziehen, um zu schwärzen. Empfehlung: <b>alles außer Foto, Geburtsdatum und „Gültig bis“</b> – also Ausweisnummer, Zugangsnummer (CAN), Unterschrift, Name auf Wunsch.</li>
         <li>Der Aufdruck „KOPIE …“ kommt automatisch ins Bild. Hochgeladen wird nur das fertige Bild.</li>
-        <?php if ($vcOn): ?><li>Optional: ein <b>5-Sekunden-Video</b> mit zwei zufälligen Kopfbewegungen – hilft der Besitzerin, schneller zu prüfen.</li><?php endif; ?>
+        <?php if ($vcOn): ?><li>Optional: ein <b>kurzes Video</b> (ca. 7 Sekunden) mit drei zufälligen Kopfbewegungen – hilft der Besitzerin, schneller zu prüfen.</li><?php endif; ?>
     </ol>
 </section>
 
@@ -152,9 +152,9 @@ $h = fn($v) => e((string)$v);
     </fieldset>
 <?php if ($vcOn): ?>
     <fieldset class="a18-consent a18-vc" id="a18-vc">
-        <legend>4. Optional: Video-Hilfe (5 Sekunden)</legend>
-        <p class="a18-small">Du nimmst mit deiner Kamera 5 Sekunden auf und machst zwei <b>zufällige</b> Kopfbewegungen, die der Server vorgibt. Unser eigener Server prüft daraus <b>lokal, ohne US-Cloud</b>: ob es eine lebende Person ist (nur ein Hinweis), ob dein Gesicht zum Foto auf der Kopie passt, und er liest das Geburtsdatum. Die Besitzerin sieht nur das Ergebnis (z. B. „Gesicht passt, lebendig ✔, 23 Jahre“) und auf Wunsch die Einzelbilder – sie entscheidet weiter selbst.</p>
-        <p class="a18-small">Gespeichert werden 10–15 Einzelbilder (kein Ton, keine Videodatei), sofort verschlüsselt, gelöscht mit der Kopie: nach der Entscheidung, spätestens nach <?php echo IDC_KEEP_DAYS; ?> Tagen. Ohne Video läuft die Prüfung genauso, nur von Hand. Mehr: <a href="datenschutz.php#ausweis-video">Datenschutz → Video-Hilfe</a></p>
+        <legend>4. Optional: Video-Hilfe (ca. 7 Sekunden)</legend>
+        <p class="a18-small">Du nimmst mit deiner Kamera etwa 7 Sekunden auf und machst drei <b>zufällige</b> Kopfbewegungen zu Zeitpunkten, die der Server vorgibt (höchstens <?php echo VC_TASK_DAY; ?> Aufgaben in 24 Stunden). Unser eigener Server prüft daraus <b>lokal, ohne US-Cloud</b>: ob du die Aufgabe erfüllt hast (nur ein Hinweis, kein Beweis), ob dein Gesicht zum Foto auf der Kopie passt, und er liest das Geburtsdatum. Die Besitzerin sieht nur das Ergebnis (z. B. „Gesicht passt, Aufgabe erfüllt, 23 Jahre“) und auf Wunsch die Einzelbilder – sie entscheidet weiter selbst.</p>
+        <p class="a18-small">Gespeichert werden 10–20 Einzelbilder (kein Ton, keine Videodatei), sofort verschlüsselt, gelöscht mit der Kopie: nach der Entscheidung, spätestens nach <?php echo IDC_KEEP_DAYS; ?> Tagen. Ohne Video läuft die Prüfung genauso, nur von Hand. Mehr: <a href="datenschutz.php#ausweis-video">Datenschutz → Video-Hilfe</a></p>
         <label><input type="checkbox" name="vc_consent" value="1" id="a18-vc-consent"> <span>Ich willige <b>ausdrücklich</b> ein, dass GhostNode die Einzelbilder meines Gesichts und das Foto auf der Kopie <b>automatisch vergleicht</b> (biometrische Daten, Art. 9 Abs. 2 lit. a DSGVO) und das Geburtsdatum ausliest – nur zur Altersprüfung, nur auf dem eigenen Server, ohne Weitergabe. Freiwillig; widerrufen kann ich jederzeit (Anfrage zurückziehen = alles gelöscht).</span></label>
         <div class="a18-bar" role="toolbar" aria-label="Video-Hilfe">
             <button type="button" class="btn btn-sm" data-vc="start" disabled>📷 Kamera starten</button>

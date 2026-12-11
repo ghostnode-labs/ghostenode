@@ -48,7 +48,7 @@ const IDC_CSS = '<style>.idc-grid .idc-row{display:flex;flex-wrap:wrap;gap:8px;a
     . '.idc-grid textarea{width:100%;box-sizing:border-box;min-height:64px}.idc-grid .idc-list a{display:inline-flex;min-height:28px;align-items:center}.idc-grid .tbl th,.idc-grid .tbl td{white-space:nowrap}.idc-grid .tbl-wrap{overflow-x:auto}'
     . '.idc-grid label.idc-chk{display:flex;gap:8px;align-items:flex-start;margin:8px 0;min-height:28px}.idc-grid label.idc-chk input{width:auto;min-height:0;margin-top:3px}'
     . '.idc-grid .vc-rows{list-style:none;margin:6px 0 10px;padding:0}.idc-grid .vc-rows li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--border-color)}'
-    . '.idc-grid .vc-rows li:last-child{border-bottom:0}.idc-grid .vc-ic{flex:none;min-width:1.6em;text-align:center}.idc-grid .vc-gruen{color:var(--accent-green)}.idc-grid .vc-gelb{color:var(--accent-gold)}.idc-grid .vc-rot{color:var(--accent-red)}'
+    . '.idc-grid .vc-rows li:last-child{border-bottom:0}.idc-grid .vc-ic{flex:none;min-width:1.6em;text-align:center}.idc-grid .vc-gruen{color:var(--accent-green)}.idc-grid .vc-gelb{color:var(--accent-gold)}.idc-grid .vc-rot{color:var(--accent-red)}.idc-grid .vc-neutral{color:inherit}'
     . '.idc-grid .vc-head{font-size:1.05rem;font-weight:600;margin:4px 0 2px}.idc-grid .vc-note{border-left:3px solid var(--accent-gold);padding:4px 10px;margin:8px 0}</style>';
 
 /** Ansicht des Bereichs */
@@ -76,7 +76,7 @@ function admin_idc_view(?array $me = null): void {
         foreach ($open as $r) {
             $u = user_load((int)$r['user_id']);
             echo '<tr><td>' . e($u ? '@' . $u['username'] : 'Konto #' . (int)$r['user_id']) . '</td><td>' . e(date('d.m.Y H:i', (int)$r['created'])) . '</td><td>' . e(idc_h_left((int)$r['created'])) . '</td><td>' . (int)$r['views'] . '</td>'
-                . '<td>' . idc_h_vc_badge(vc_for_request((int)$r['id'])) . '</td>'
+                . '<td>' . idc_h_vc_badge(vc_for_request((int)$r['id']), $ok) . '</td>'
                 . '<td>' . ($ok ? '<a class="btn btn-sm" href="admin.php?tab=idcheck&amp;idc=' . e($r['rid']) . '#idc-view">Ansehen</a>' : '<span class="muted small">erst bestätigen</span>') . '</td></tr>';
         }
         echo '</tbody></table></div>';
@@ -92,10 +92,9 @@ function admin_idc_view(?array $me = null): void {
         . 'Keine automatische Freigabe, keine Weitergabe. Freigabe höchstens ' . NX_MANUAL_MAX_DAYS . ' Tage.</p>';
     if ($vcOn) {
         $pg = vc_ping();
-        echo $pg['ok'] ? '<p class="small">🎥 Video-Hilfe: bereit – wertet lokal auf diesem Server aus (ohne Netz)' . ($pg['ocr'] ? '' : ', <span class="red">Texterkennung fehlt (Geburtsdatum bleibt „unsicher“)</span>') . '. Nur eine Hilfe, kein Beweis.</p>'
+        echo $pg['ok'] ? '<p class="small">🎥 Video-Hilfe: bereit – wertet lokal auf diesem Server aus (ohne Netz)' . ($pg['ocr'] ? '' : ', <span class="red">Texterkennung liest nicht (Geburtsdatum bleibt „unsicher“)</span>') . '. Nur eine Hilfe, kein Beweis.</p>'
             : '<p class="small red" role="alert">🎥 Video-Hilfe: Dienst antwortet nicht (' . e(VC_ERR[$pg['err']] ?? $pg['err']) . ') – auf dem Server: <code data-no-i18n>ghostnode videocheck test</code>.</p>';
-    } else echo '<p class="small vc-note">🎥 Video-Hilfe: <b>nicht verfügbar</b> – der lokale Auswerte-Dienst ist auf diesem Server nicht eingerichtet (unter Plesk nicht möglich; auf dem Root-Server richtet <code data-no-i18n>ghostnode update</code> ihn ein'
-        . (setting('vc_off', '0') === '1' ? '; abgeschaltet mit <code data-no-i18n>ghostnode videocheck aus</code>' : '') . '). Personen sehen dann kein Video-Angebot, die Prüfung läuft wie bisher.</p>';
+    } else echo '<p class="small vc-note">🎥 Video-Hilfe: <b>nicht verfügbar</b> – ' . e(vc_unavailable_reason()) . '. Personen sehen dann kein Video-Angebot, die Prüfung läuft wie bisher.</p>';
     echo '</div>';
 
     // ---- Ansicht einer Anfrage
@@ -149,8 +148,9 @@ function admin_idc_view(?array $me = null): void {
 }
 
 /** kleines Kennzeichen in der Liste: Ampel oder Stand der Video-Hilfe */
-function idc_h_vc_badge(?array $v): string {
+function idc_h_vc_badge(?array $v, bool $stepup = false): string {
     if (!$v || (string)$v['file'] === '') return '<span class="muted small">–</span>';
+    if (!$stepup) return '<span class="small">🎥 ' . ($v['status'] === 'done' ? 'ja' : 'wartet') . '</span>';   // vor dem Step-up keine Werte
     if ($v['status'] === 'done' && ($res = vc_result($v))) {
         $m = $res['match'] ?? null;
         return $m ? '<span title="Video-Hilfe: Gesicht ' . e(VC_AMPEL[$m['ampel']][1]) . '">' . VC_AMPEL[$m['ampel']][0] . ' ' . (int)$m['pct'] . ' %</span>' : '<span class="small">⚪ ohne Abgleich</span>';
@@ -159,7 +159,8 @@ function idc_h_vc_badge(?array $v): string {
 }
 /** Karte „🎥 Video-Hilfe“ neben der Kopie (nur mit Step-up, also nur aus admin_idc_view) */
 function admin_idc_vc_card(array $me, string $rid, array $v): void {
-    echo '<div class="panel sz-m" id="idc-video"><div class="panel-title"><span>// 🎥 Video-Hilfe</span><span class="muted small">Aufgabe: ' . e(implode(' → ', array_map(fn($m) => VC_MOVES[$m][0], array_filter(explode(',', (string)$v['task']), fn($m) => isset(VC_MOVES[$m]))))) . '</span></div>';
+    echo '<div class="panel sz-m" id="idc-video"><div class="panel-title"><span>// 🎥 Video-Hilfe</span><span class="muted small">Aufgabe: ' . e(implode(' → ', array_map(fn($m) => VC_MOVES[$m][0], vc_task_of($v)['moves']))) . ' · ' . (int)$v['fetches'] . '× geholt</span></div>';
+    if ((int)$v['fetches'] > 1) echo '<p class="small vc-note">Aufgabe ' . (int)$v['fetches'] . '× geholt (in 24 Stunden) – die Person hat neu gewürfelt.</p>';
     $res = $v['status'] === 'done' ? vc_result($v) : null;
     if ($res) {
         $sum = vc_summary($res);
@@ -179,6 +180,6 @@ function admin_idc_vc_card(array $me, string $rid, array $v): void {
     try { $n = vc_view_token($me, $rid); } catch (IdcError $e) { /* keine Bilder */ }
     if ($n !== '') echo '<img class="idc-img" src="admin.php?vc_img=' . e($rid) . '&amp;n=' . e($n) . '" alt="Einzelbilder des Videos der Anfrage ' . e(substr($rid, 0, 8)) . ' (nur für die Prüfung)" referrerpolicy="no-referrer" decoding="async">'
         . '<p class="muted small">' . (int)$v['nframes'] . ' Einzelbilder · Link gilt einmal und ' . (IDC_VIEW_TTL / 60) . ' Minuten.</p>';
-    echo '<p class="small vc-note"><b>Nur eine Hilfe, kein Beweis.</b> Lebendigkeit ist ein Hinweis, der Gesichtsabgleich kann irren (altes Passbild, Licht, Brille). '
+    echo '<p class="small vc-note"><b>Nur eine Hilfe, kein Beweis.</b> „Aufgabe erfüllt“ ist nur ein Hinweis (kein Beweis für eine lebende Person), der Gesichtsabgleich kann irren (altes Passbild, Licht, Brille). '
         . 'Prüfe Geburtsdatum, Gültigkeit und Foto selbst – bestätigt wird wie bisher nur von dir. Video, Gesichtsdaten und Ergebnis werden mit deiner Entscheidung gelöscht.</p></div>';
 }

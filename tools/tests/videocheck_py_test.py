@@ -31,14 +31,18 @@ def lm(yaw=0.0, pitch=0.55, s=1.0, dx=0.0, dy=0.0):
 POSE = {"center": (0.0, 0.55), "left": (0.35, 0.55), "right": (-0.35, 0.55), "up": (0.0, 0.35), "down": (0.0, 0.75)}
 
 
-def samples(seq, step=350, start=100):
+def samples(seq, step=400, start=100):
     """seq: Liste von Haltungs-Namen je Bild → [(ms, (yaw, pitch))]"""
     return [(start + i * step, vc.pose(lm(*POSE[p]))) for i, p in enumerate(seq)]
 
 
 def script(task):
-    """typischer Ablauf von 15 Bildern: 3× gerade, 4× Bewegung 1, 1× gerade, 4× Bewegung 2, 3× gerade"""
-    return ["center"] * 3 + [task[0]] * 4 + ["center"] + [task[1]] * 4 + ["center"] * 3
+    """typischer Ablauf von 16 Bildern (alle 400 ms): 3× gerade, je 3× Bewegung mit 1× gerade dazwischen, 2× gerade"""
+    return ["center"] * 3 + [task[0]] * 3 + ["center"] + [task[1]] * 3 + ["center"] + [task[2]] * 3 + ["center"] * 2
+
+
+WIN = [(1200, 2300), (2800, 3900), (4400, 5500)]   # passende Einsatzfenster zu script() (Bilder bei 1300–2100, 2900–3700, 4500–5300 ms)
+T3 = ["left", "up", "right"]
 
 
 class Mrz(unittest.TestCase):
@@ -144,52 +148,65 @@ class Haltung(unittest.TestCase):
         self.assertEqual(vc.classify(0.25, 0.2), "down")   # stärkere Abweichung entscheidet (relativ zur Schwelle)
 
     def test_all_tasks_in_order(self):
-        for task in itertools.permutations(vc.MOVES, 2):
-            r = vc.task_check(samples(script(task)), list(task))
-            self.assertTrue(r["ok"], task)
+        for task in itertools.permutations(vc.MOVES, 3):
+            r = vc.task_check(samples(script(task)), list(task), WIN)
+            self.assertTrue(r["ok"] and r["win_ok"], task)
             self.assertEqual(r["seen"], list(task))
-            # falsche Reihenfolge → nicht erfüllt
-            r2 = vc.task_check(samples(script(task[::-1])), list(task))
+            r2 = vc.task_check(samples(script(task[::-1])), list(task), WIN)   # falsche Reihenfolge
             self.assertFalse(r2["ok"], task)
+
+    def test_windows(self):
+        # richtige Reihenfolge, aber Bewegungen außerhalb der vom Server vorgegebenen Fenster → nicht erfüllt
+        late = [(1200, 2300), (4400, 5500), (6000, 7000)]
+        r = vc.task_check(samples(script(T3)), T3, late)
+        self.assertFalse(r["ok"])
+        self.assertFalse(r["win_ok"])
+        self.assertEqual(r["seen"], T3)
+        # ohne Fenster: nur Reihenfolge (win_ok = None)
+        r = vc.task_check(samples(script(T3)), T3)
+        self.assertTrue(r["ok"])
+        self.assertIsNone(r["win_ok"])
+        # Reaktionszeit: Bewegung kommt bis 900 ms nach Fensterende noch an
+        shifted = [(t + 600, p) for t, p in samples(script(T3))]
+        self.assertTrue(vc.task_check(shifted, T3, WIN)["win_ok"])
 
     def test_offset_baseline(self):
         # Person hält den Kopf von Anfang an etwas schräg: zählt wird relativ zur Grundhaltung
-        seq = [(t, (p[0] + 0.15, p[1] + 0.05)) for t, p in samples(script(["up", "right"]))]
-        self.assertTrue(vc.task_check(seq, ["up", "right"])["ok"])
+        seq = [(t, (p[0] + 0.15, p[1] + 0.05)) for t, p in samples(script(["up", "right", "down"]))]
+        self.assertTrue(vc.task_check(seq, ["up", "right", "down"], WIN)["ok"])
 
     def test_single_frame_blips_ignored(self):
-        seq = ["center"] * 3 + ["down"] + ["left"] * 4 + ["center"] + ["up"] * 4 + ["center"] * 2
-        r = vc.task_check(samples(seq), ["left", "up"])
+        seq = ["center"] * 3 + ["left"] * 3 + ["down"] + ["up"] * 3 + ["center"] + ["right"] * 3 + ["center"] * 2
+        r = vc.task_check(samples(seq), T3, WIN)
         self.assertTrue(r["ok"])
-        self.assertEqual(r["seen"], ["left", "up"])
+        self.assertEqual(r["seen"], T3)
 
     def test_one_extra_move_tolerated_two_not(self):
-        seq = ["center"] * 3 + ["left"] * 3 + ["down"] * 2 + ["up"] * 3 + ["center"] * 4
-        self.assertTrue(vc.task_check(samples(seq), ["left", "up"])["ok"])
-        seq = ["center"] * 3 + ["right"] * 2 + ["left"] * 3 + ["down"] * 2 + ["up"] * 3 + ["center"] * 2
-        self.assertFalse(vc.task_check(samples(seq), ["left", "up"])["ok"])
+        seq = ["center"] * 3 + ["left"] * 3 + ["down"] * 2 + ["up"] * 2 + ["center"] + ["right"] * 3 + ["center"] * 2
+        self.assertTrue(vc.task_check(samples(seq), T3)["ok"])
+        seq = ["center"] * 3 + ["down"] * 2 + ["left"] * 3 + ["down"] * 2 + ["up"] * 2 + ["right"] * 3 + ["center"] * 2
+        self.assertFalse(vc.task_check(samples(seq), T3)["ok"])
 
     def test_missing_move(self):
-        seq = ["center"] * 3 + ["left"] * 5 + ["center"] * 7
-        self.assertFalse(vc.task_check(samples(seq), ["left", "up"])["ok"])
-        self.assertFalse(vc.task_check(samples(["center"] * 15), ["left", "up"])["ok"])
+        seq = ["center"] * 3 + ["left"] * 3 + ["center"] + ["up"] * 3 + ["center"] * 6
+        self.assertFalse(vc.task_check(samples(seq), T3, WIN)["ok"])
+        self.assertFalse(vc.task_check(samples(["center"] * 16), T3, WIN)["ok"])
 
     def test_not_straight_at_start(self):
-        seq = ["left"] * 3 + ["center"] * 2 + ["left"] * 4 + ["up"] * 4 + ["center"] * 2
-        r = vc.task_check(samples(seq), ["left", "up"])
-        self.assertFalse(r["ok"])   # Grundhaltung schon gedreht → „links“ wird nicht erkannt
+        seq = ["left"] * 3 + ["left"] * 3 + ["center"] + ["up"] * 3 + ["center"] + ["right"] * 3 + ["center"] * 2
+        self.assertFalse(vc.task_check(samples(seq), T3, WIN)["ok"])   # Grundhaltung schon gedreht → „links“ wird nicht erkannt
 
     def test_mirrored_reported_not_accepted(self):
-        r = vc.task_check(samples(script(["right", "up"])), ["left", "up"])
+        r = vc.task_check(samples(script(["right", "up", "left"])), T3, WIN)
         self.assertFalse(r["ok"])
         self.assertTrue(r["mirrored"])
-        r = vc.task_check(samples(script(["down", "up"])), ["up", "down"])
+        r = vc.task_check(samples(script(["down", "up", "left"])), ["up", "down", "left"], WIN)
         self.assertFalse(r["mirrored"])   # hoch/runter wird beim Spiegeln nicht vertauscht
 
     def test_too_few_faces(self):
-        s = samples(script(["left", "up"]))
+        s = samples(script(T3))
         s = [(t, p if i in (0, 3, 6, 9, 12) else None) for i, (t, p) in enumerate(s)]
-        self.assertFalse(vc.task_check(s, ["left", "up"])["ok"])
+        self.assertFalse(vc.task_check(s, T3, WIN)["ok"])
 
 
 class Abgleich(unittest.TestCase):
@@ -211,13 +228,14 @@ def header(meta):
 
 class Anfrage(unittest.TestCase):
     def good(self, n=15):
-        return {"task": ["left", "up"], "id": 10, "frames": [[100 + i * 350, 5] for i in range(n)]}
+        return {"task": list(T3), "win": [list(w) for w in WIN], "id": 10, "frames": [[100 + i * 350, 5] for i in range(n)]}
 
     def test_read_ok(self):
         m = self.good()
         body = header(m) + b"I" * 10 + b"".join(bytes([65 + i]) * 5 for i in range(15))
         r = vc.read_request(io.BytesIO(body))
-        self.assertEqual(r["task"], ["left", "up"])
+        self.assertEqual(r["task"], T3)
+        self.assertEqual(r["win"], WIN)
         self.assertEqual(r["id"], b"I" * 10)
         self.assertEqual(len(r["frames"]), 15)
         self.assertEqual(r["frames"][2], (800, b"C" * 5))
@@ -232,9 +250,13 @@ class Anfrage(unittest.TestCase):
 
     def test_limits(self):
         m = self.good()
-        self.bad(dict(m, task=["left", "left"]), "aufgabe")
-        self.bad(dict(m, task=["left", "jump"]), "aufgabe")
-        self.bad(dict(m, task=["left"]), "aufgabe")
+        self.bad(dict(m, task=["left", "left", "up"]), "aufgabe")
+        self.bad(dict(m, task=["left", "jump", "up"]), "aufgabe")
+        self.bad(dict(m, task=["left", "up"]), "aufgabe")
+        self.bad(dict(m, win=[[1200, 2300], [2800, 3900]]), "aufgabe")
+        self.bad(dict(m, win=[[1200, 2300], [2200, 3900], [4400, 5500]]), "aufgabe")   # überlappend
+        self.bad(dict(m, win=[[500, 900], [2800, 3900], [4400, 5500]]), "aufgabe")     # vor dem Ende der Grundhaltung
+        self.bad(dict(m, win=[[1200, 2300], [2800, 3900], [4400, 4400]]), "aufgabe")
         self.bad(dict(m, id=0), "ausweis")
         self.bad(dict(m, id=vc.MAX_ID_BYTES + 1), "ausweis")
         self.bad(self.good(vc.FRAMES_MIN - 1), "bilder")
@@ -242,7 +264,7 @@ class Anfrage(unittest.TestCase):
         self.bad(dict(m, frames=[[100, 5], [100, 5]] + m["frames"][2:]), "bilder")   # Zeit nicht steigend
         self.bad(dict(m, frames=[[100, vc.MAX_FRAME_BYTES + 1]] + m["frames"][1:]), "bilder")
         self.bad(dict(m, frames=[[100, 5.5]] + m["frames"][1:]), "bilder")
-        big = {"task": ["left", "up"], "id": vc.MAX_ID_BYTES, "frames": [[i * 350, vc.MAX_FRAME_BYTES] for i in range(16)]}
+        big = dict(m, id=vc.MAX_ID_BYTES, frames=[[i * 350, vc.MAX_FRAME_BYTES] for i in range(16)])
         self.bad(big, "gross")
 
     def test_bad_header_and_short_body(self):
@@ -290,7 +312,7 @@ class FakeEngine:
 PERSONS = {"A": [1.0, 0.0, 0.0], "A2": [0.9, 0.3, 0.0], "B": [0.0, 1.0, 0.0], "C": [0.40, 0.0, 0.9165]}
 
 
-def build(seq, who="A", id_who="A2", task=("left", "up"), extra=None, ocr=("Geburtstag\n12.08.1990", "")):
+def build(seq, who="A", id_who="A2", task=tuple(T3), extra=None, ocr=("Geburtstag\n12.08.1990", "")):
     frames, fb = [], {}
     for i, p in enumerate(seq):
         key = b"f%02d" % i
@@ -298,16 +320,16 @@ def build(seq, who="A", id_who="A2", task=("left", "up"), extra=None, ocr=("Gebu
         if extra and i in extra:
             faces = extra[i]
         fb[key] = faces
-        frames.append((100 + i * 350, key))
+        frames.append((100 + i * 400, key))
     id_faces = [{"lm": lm(), "who": "B", "area": 100}, {"lm": lm(), "who": id_who, "area": 9000}] if id_who else []
-    return {"task": list(task), "id": b"ausweis", "frames": frames}, FakeEngine(fb, id_faces, PERSONS, ocr)
+    return {"task": list(task), "win": WIN, "id": b"ausweis", "frames": frames}, FakeEngine(fb, id_faces, PERSONS, ocr)
 
 
 class Auswertung(unittest.TestCase):
     def test_happy_path(self):
-        req, eng = build(script(["left", "up"]))
+        req, eng = build(script(T3))
         r = vc.analyse(req, eng, TODAY)
-        self.assertTrue(r["ok"] and r["task_ok"] and r["all_one_face"] and r["same_person"] and r["timing_ok"] and r["live_hint"])
+        self.assertTrue(r["ok"] and r["task_ok"] and r["win_ok"] and r["all_one_face"] and r["same_person"] and r["timing_ok"] and r["live_hint"])
         self.assertTrue(r["id_face"])
         self.assertEqual(r["match"]["ampel"], "gruen")        # größtes Ausweis-Gesicht (A2) statt Sicherheitsbild (B)
         self.assertEqual(r["age"]["years"], 36)
@@ -317,43 +339,43 @@ class Auswertung(unittest.TestCase):
             self.assertNotIn(leak, s)                          # kein Datum, keine Bilddaten, keine Punkte im Ergebnis
 
     def test_other_person_on_id(self):
-        req, eng = build(script(["left", "up"]), id_who="C")
+        req, eng = build(script(T3), id_who="C")
         r = vc.analyse(req, eng, TODAY)
         self.assertEqual((r["match"]["ampel"], r["match"]["pct"]), ("gelb", 67))
-        req, eng = build(script(["left", "up"]), id_who="B")
+        req, eng = build(script(T3), id_who="B")
         self.assertEqual(vc.analyse(req, eng, TODAY)["match"]["ampel"], "rot")
 
     def test_no_face_on_id(self):
-        req, eng = build(script(["left", "up"]), id_who=None)
+        req, eng = build(script(T3), id_who=None)
         r = vc.analyse(req, eng, TODAY)
         self.assertFalse(r["id_face"])
         self.assertIsNone(r["match"])
 
     def test_second_face_and_person_swap(self):
-        req, eng = build(script(["left", "up"]), extra={5: [{"lm": lm(*POSE["left"]), "who": "A", "area": 1}, {"lm": lm(), "who": "B", "area": 1}]})
+        req, eng = build(script(T3), extra={5: [{"lm": lm(*POSE["left"]), "who": "A", "area": 1}, {"lm": lm(), "who": "B", "area": 1}]})
         r = vc.analyse(req, eng, TODAY)
         self.assertFalse(r["all_one_face"])
         self.assertEqual(r["multi_face"], 1)
         self.assertFalse(r["live_hint"])
-        req, eng = build(script(["left", "up"]), extra={9: [{"lm": lm(*POSE["up"]), "who": "B", "area": 1}]})
+        req, eng = build(script(T3), extra={8: [{"lm": lm(*POSE["up"]), "who": "B", "area": 1}]})
         r = vc.analyse(req, eng, TODAY)
         self.assertFalse(r["same_person"])
         self.assertFalse(r["live_hint"])
 
     def test_wrong_task(self):
-        req, eng = build(script(["left", "up"]), task=("right", "down"))
+        req, eng = build(script(T3), task=("right", "down", "left"))
         r = vc.analyse(req, eng, TODAY)
         self.assertFalse(r["task_ok"])
         self.assertFalse(r["live_hint"])
         self.assertTrue(r["same_person"])
 
     def test_timing(self):
-        req, eng = build(script(["left", "up"]))
-        req["frames"] = [(t // 4, k) for t, k in req["frames"]]   # 15 Bilder in 1,3 s
+        req, eng = build(script(T3))
+        req["frames"] = [(t // 4, k) for t, k in req["frames"]]   # 16 Bilder in 1,6 s
         self.assertFalse(vc.analyse(req, eng, TODAY)["timing_ok"])
 
     def test_decode_error(self):
-        req, eng = build(script(["left", "up"]))
+        req, eng = build(script(T3))
         req["frames"][3] = (req["frames"][3][0], b"kaputt")
         with self.assertRaises(vc.VcError):
             vc.analyse(req, eng, TODAY)
