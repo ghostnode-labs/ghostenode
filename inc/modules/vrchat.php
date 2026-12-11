@@ -213,7 +213,7 @@ function vrc_migrate(PDO $db): void {
     ");
     }
     if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 10) {
-        // Nexus-Konto (nexusacct.php): Konten an der VRChat-User-ID, Geräte-Tokens (nur Hash), Bio-Codes, Altersfreigabe
+        // Nexus-Konto (nexusacct.php): Konten an der VRChat-User-ID, Geräte-Tokens (nur Hash), Codes des früheren Bio-Wegs (nur noch Altbestand), Altersfreigabe
         $db->exec("
         CREATE TABLE IF NOT EXISTS nexus_accounts (vrc_id TEXT PRIMARY KEY, display_name TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, last_seen INTEGER NOT NULL DEFAULT 0,
                                 age_status TEXT NOT NULL DEFAULT '', age_checked INTEGER NOT NULL DEFAULT 0, age_until INTEGER NOT NULL DEFAULT 0,
@@ -410,6 +410,15 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 23;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 24) {
+        // Besitzerin 2026-12-11 „Mit GhostNode verbinden“: Geräte-Tokens merken, über welches GhostNode-Konto sie entstanden sind (gn_uid),
+        // damit Trennen/Sperren/Lösen sie widerruft. Alte Geräte behalten 0 (bleiben gültig). Nur Zusatz, idempotent.
+        if (!in_array('gn_uid', db_columns($db, 'nexus_devices'), true)) $db->exec('ALTER TABLE nexus_devices ADD COLUMN gn_uid INTEGER NOT NULL DEFAULT 0');
+        $db->exec("
+        CREATE INDEX IF NOT EXISTS idx_nexus_dev_gn ON nexus_devices(gn_uid);
+        PRAGMA user_version = 24;
+    ");
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------
@@ -505,21 +514,71 @@ function vrc_verify_2fa(array &$cookies, string $type, string $code): array {
     return $user;
 }
 
+/** Meldung, wenn ein VRChat-Konto schon an einem anderen GhostNode-Konto hängt (Besitzerin 2026-12-11: pro VRChat-Konto eine Verbindung) */
+const VRC_TAKEN_MSG = 'Dieses VRChat-Konto ist schon mit einem anderen GhostNode-Konto verbunden. Pro VRChat-Konto ist nur ein GhostNode-Konto möglich – melde dich mit jenem Konto an und trenne dort die Verbindung, oder wende dich an das Team.';
+/** Dashboard-Benutzer, die mit dieser VRChat-ID verbunden sind (Groß/Kleinschreibung egal; Altbestand kann mehrere haben) */
+function vrc_users_for(string $vrc_id): array {
+    $vrc_id = strtolower(trim($vrc_id));
+    if ($vrc_id === '') return [];
+    $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE LOWER(vrc_id) = ? ORDER BY user_id');
+    $st->execute([$vrc_id]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+/** Altbestand: VRChat-IDs, die an mehr als einem GhostNode-Konto hängen → [vrc_id => [user_id, …]] (für die Verwaltung) */
+function vrc_duplicates(): array {
+    $out = [];
+    foreach (vrc_db()->query('SELECT LOWER(vrc_id) AS v, user_id FROM accounts WHERE LOWER(vrc_id) IN (SELECT LOWER(vrc_id) FROM accounts GROUP BY LOWER(vrc_id) HAVING COUNT(*) > 1) ORDER BY LOWER(vrc_id), user_id')->fetchAll(PDO::FETCH_ASSOC) as $r)
+        $out[(string)$r['v']][] = (int)$r['user_id'];
+    return $out;
+}
+
 function vrc_save_account(int $uid, array $user, array $cookies): void {
-    // Anderes VRChat-Konto als vorher? Dann alte Freunde/Verlauf nicht vermischen
-    $st = vrc_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?');
+    // Besitzerin 2026-12-11: ein GhostNode-Konto je VRChat-Konto – hängt die ID schon an einem ANDEREN Konto, nichts überschreiben
+    $vid = (string)($user['id'] ?? '');
+    if (array_diff(vrc_users_for($vid), [$uid])) throw new RuntimeException(VRC_TAKEN_MSG);
+    $st = vrc_db()->prepare('SELECT * FROM accounts WHERE user_id = ?');
     $st->execute([$uid]);
-    $prev = $st->fetchColumn();
-    $known = vrc_db()->prepare('SELECT COUNT(*) FROM friends WHERE user_id = ?');
-    $known->execute([$uid]);
-    if (($prev && $prev !== $user['id']) || (!$prev && (int)$known->fetchColumn() > 0 && setting('vrc_last_' . $uid) !== $user['id'])) {
-        foreach (['friends', 'feed', 'notes'] as $t) vrc_db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$uid]);
-    }
-    set_setting('vrc_last_' . $uid, $user['id']);
+    $prevRow = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    $st->closeCursor();
+    $prev = $prevRow ? (string)$prevRow['vrc_id'] : '';
     vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, avatar, cookies, me_json, connected_at) VALUES (?, ?, ?, ?, ?, ?, ?)
                        ON CONFLICT(user_id) DO UPDATE SET vrc_id = excluded.vrc_id, display_name = excluded.display_name, avatar = excluded.avatar,
                        cookies = excluded.cookies, me_json = excluded.me_json, connected_at = excluded.connected_at, last_error = \'\'')
-            ->execute([$uid, $user['id'], $user['displayName'] ?? '', vrc_user_image($user), vrc_encrypt($cookies), json_encode(vrc_me_slim($user), JSON_UNESCAPED_UNICODE), time()]);
+            ->execute([$uid, $vid, $user['displayName'] ?? '', vrc_user_image($user), vrc_encrypt($cookies), json_encode(vrc_me_slim($user), JSON_UNESCAPED_UNICODE), time()]);
+    if (is_callable($GLOBALS['__vrc_save_race'] ?? null)) ($GLOBALS['__vrc_save_race'])($vid);   // Test-Haken (nur Tests, nie auf dem Server gesetzt): gleichzeitiges Speichern nachstellen
+    // Rennen schließen: hat ein anderes Konto dieselbe ID gleichzeitig gespeichert, die eigene Zeile zurücknehmen (alten Stand wiederherstellen).
+    // Im ungünstigsten Fall nehmen beide zurück und versuchen es neu – nie bleiben zwei Konten an einer ID.
+    if (array_diff(vrc_users_for($vid), [$uid])) {
+        if ($prevRow) {
+            $cols = array_keys($prevRow);
+            vrc_db()->prepare('UPDATE accounts SET ' . implode(', ', array_map(fn($c) => $c . ' = ?', $cols)) . ' WHERE user_id = ?')->execute(array_merge(array_values($prevRow), [$uid]));
+        } else vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
+        throw new RuntimeException(VRC_TAKEN_MSG);
+    }
+    // Anderes VRChat-Konto als vorher? Dann alte Freunde/Verlauf nicht vermischen – und über GhostNode verbundene Nexus-Geräte des alten widerrufen
+    $known = vrc_db()->prepare('SELECT COUNT(*) FROM friends WHERE user_id = ?');
+    $known->execute([$uid]);
+    if (($prev && $prev !== $vid) || (!$prev && (int)$known->fetchColumn() > 0 && setting('vrc_last_' . $uid) !== $vid)) {
+        foreach (['friends', 'feed', 'notes'] as $t) vrc_db()->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$uid]);
+    }
+    if ($prev !== '' && strtolower($prev) !== strtolower($vid)) vrc_nexus_revoke_gn($uid, $prev);
+    set_setting('vrc_last_' . $uid, $vid);
+}
+
+/**
+ * Nexus-Geräte widerrufen, die über „Mit GhostNode verbinden“ mit diesem GhostNode-Konto entstanden sind (gn_uid) – bei Trennen
+ * von VRChat, Lösen einer doppelten Verbindung, Sperren/Löschen des Kontos. $vid leer = alle VRChat-IDs dieses Kontos.
+ * Alte Geräte (gn_uid = 0, früher über die Bio verbunden) bleiben. → Anzahl widerrufen
+ */
+function vrc_nexus_revoke_gn(int $uid, string $vid = ''): int {
+    if ($uid <= 0) return 0;
+    try {
+        $st = $vid === '' ? vrc_db()->prepare('DELETE FROM nexus_devices WHERE gn_uid = ?') : vrc_db()->prepare('DELETE FROM nexus_devices WHERE gn_uid = ? AND LOWER(vrc_id) = ?');
+        $st->execute($vid === '' ? [$uid] : [$uid, strtolower($vid)]);
+        $n = $st->rowCount();
+    } catch (Throwable $e) { error_log('vrc_nexus_revoke_gn: ' . $e->getMessage()); return 0; }
+    if ($n > 0 && function_exists('audit')) audit('Nexus: Geräte widerrufen (GhostNode-Verbindung)', 'Konto #' . $uid . ($vid !== '' ? ' · ' . strtolower($vid) : '') . ' · ' . $n . ' Gerät(e)', 'security');
+    return $n;
 }
 
 function vrc_account(int $uid): ?array {
@@ -536,6 +595,7 @@ function vrc_disconnect(int $uid, bool $remote = true): void {
     $a = vrc_account($uid);
     if ($a && $remote && $a['cookie_jar']) { try { vrc_http($a['cookie_jar'], 'PUT', '/logout'); } catch (Throwable $e) {} }
     vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
+    if ($a) vrc_nexus_revoke_gn($uid, (string)$a['vrc_id']);   // über GhostNode verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
 }
 
 /** API-Aufruf im Namen des verbundenen Kontos; bei abgelaufener Sitzung VrcAuthError */

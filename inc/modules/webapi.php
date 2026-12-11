@@ -195,6 +195,7 @@ function wa_route(string $method, string $path, ?array $key): array {
             $actor = user_load((int)$u['id']) ?: $u;
             if (($w = roles_user_why($actor, $tu)) !== '') { audit('Rolle: Aktion verweigert', 'App: Konto @' . $tu['username'] . ' sperren – ' . $w, 'security', $u); throw new WaError($w, 403); }   // Rangfolge
             site_db()->prepare('UPDATE users SET active = ?, session_version = session_version + 1 WHERE id = ?')->execute([$on ? 1 : 0, $id]);
+            if (!$on) { try { require_once __DIR__ . '/vrchat.php'; vrc_nexus_revoke_gn($id); } catch (Throwable $e) { /* ohne VRChat-Modul */ } }   // über GhostNode verbundene Nexus-Geräte widerrufen
             audit($on ? 'Benutzer entsperrt (App)' : 'Benutzer gesperrt (App)', '#' . $id, 'security', $u);
             return ['ok' => true];
         }
