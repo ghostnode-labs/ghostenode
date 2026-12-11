@@ -1,7 +1,7 @@
 <?php
 /**
  * Admin Core – Nexus-Bereiche (eingebunden in admin.php, Recht „admin.access“):
- *   nx_accounts  🪪 Nexus-Konten (Konten, Verified 18+, Geräte, Sperren, VRChat-Konto für den Bio-Code)
+ *   nx_accounts  🪪 Nexus-Konten (Konten, Verified 18+, Geräte, Sperren, VRChat-Konto für die 18+-Prüfung, doppelte VRChat-Verbindungen)
  *   nx_warn      ⚠ Warnliste (Meldungen bearbeiten/löschen, Einsprüche, Einstellungen, Protokoll)
  *   nx_comm      🛡 Community-Moderation (Meldungen, wartende Beiträge, NSFW-Bilder, Sanktionen)
  *   nx_chat      💬 Chat-Geräte (nur öffentliche Schlüssel/Zähler – Nachrichten sind Ende-zu-Ende-verschlüsselt)
@@ -27,7 +27,8 @@ function admin_nexus_post(string $act, array $in): string {
     try {
         switch ($act) {
             // --- Konten ---
-            case 'nx_service': set_setting('nexus_service_uid', (string)(int)($in['uid'] ?? 0)); audit('Nexus: VRChat-Konto für Bio-Code', (string)(int)($in['uid'] ?? 0)); return 'Gespeichert.';
+            case 'nx_service': set_setting('nexus_service_uid', (string)(int)($in['uid'] ?? 0)); audit('Nexus: VRChat-Konto für die 18+-Prüfung', (string)(int)($in['uid'] ?? 0)); return 'Gespeichert.';
+            case 'nx_vrc_unlink': return admin_nexus_vrc_unlink(current_user(), $in);
             case 'nx_ban': case 'nx_unban':
                 if (!nx_uid_ok($id)) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
                 if ($act === 'nx_ban' && nw_is_owner($id)) throw new InvalidArgumentException('Die Besitzerin kann nicht gesperrt werden.');
@@ -141,9 +142,57 @@ function admin_nexus_age_grant(?array $me, array $in): string {
     return '🔞 Verified 18+ für ' . ($acc['display_name'] ?: $id) . ' manuell freigegeben bis ' . date('d.m.Y', $until) . '. NSFW schaltet die Person selbst ein.';
 }
 
+/**
+ * Besitzerin 2026-12-11: ein GhostNode-Konto je VRChat-Konto. Altbestand mit doppelten Verbindungen löst NUR die Besitzerin oder ein
+ * Superuser (echt angemeldet, nicht „Ansicht als Rolle“), mit frischem Passwort + 2FA (sv_stepup wie bei der manuellen 18+-Freigabe),
+ * CSRF über guard_post in admin.php. Nur für IDs, die wirklich doppelt sind; gelöscht wird nur die Verbindung (Zeile in accounts),
+ * keine Freunde/Verläufe/Nexus-Daten. Alles im Sicherheits-Audit.
+ */
+function admin_nexus_vrc_unlink(?array $me, array $in): string {
+    $vid = strtolower(trim((string)($in['vrc_id'] ?? '')));
+    $uid = (int)($in['user_id'] ?? 0);
+    if (!nx_uid_ok($vid) || $uid <= 0) throw new InvalidArgumentException('Ungültige Angabe.');
+    if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/server_tab.php';
+    if (!$me || !empty($me['preview']) || !(nx_age_is_owner($me) || sv_is_superuser($me))) {
+        audit('Nexus: VRChat-Verbindung lösen abgelehnt', $vid . ' · Konto #' . $uid . ' (nicht Besitzerin/Superuser)', 'security', $me);
+        throw new InvalidArgumentException('Doppelte VRChat-Verbindungen lösen nur die Besitzerin oder Superuser.');
+    }
+    $users = vrc_users_for($vid);
+    if (count($users) < 2 || !in_array($uid, $users, true)) throw new InvalidArgumentException('Diese VRChat-ID ist (nicht mehr) doppelt verbunden – nichts zu tun.');
+    if (!sv_stepup_ok($me)) {
+        if ((string)($in['password'] ?? '') === '') throw new InvalidArgumentException('Bitte mit Passwort und 2FA bestätigen – nötig zum Lösen einer VRChat-Verbindung.');
+        sv_stepup($me, (string)$in['password'], (string)($in['code'] ?? ''), !empty($in['wa_ok']));   // wirft bei Fehler (protokolliert, bremst)
+    }
+    $u = user_load($uid);
+    vrc_disconnect($uid, false);   // nur die Verbindung; die VRChat-Sitzung selbst bleibt bei VRChat unberührt
+    try { nw_log('web:' . user_label($me), 'Admin: doppelte VRChat-Verbindung gelöst', $vid, 'Konto #' . $uid); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+    audit('Nexus: doppelte VRChat-Verbindung gelöst', $vid . ' · Konto #' . $uid . ' (' . (string)($u['username'] ?? '?') . ')', 'security', $me);
+    return 'Verbindung von „' . (string)($u['username'] ?? ('#' . $uid)) . '“ zu ' . $vid . ' gelöst.';
+}
+
 function nx_adm_when($t): string { return $t ? date('d.m.Y H:i', (int)$t) : '–'; }
 function nx_adm_form(string $tab, string $action, string $inner, string $cls = 'inline'): string {
     return '<form method="POST" class="' . $cls . '"><input type="hidden" name="tab" value="' . e($tab) . '"><input type="hidden" name="action" value="' . e($action) . '">' . $inner . '</form>';
+}
+
+/** Liste der VRChat-IDs, die an mehreren GhostNode-Konten hängen (Altbestand) – „Verbindung lösen“ nur für Besitzerin/Superuser */
+function admin_nexus_dup_panel(?array $me): string {
+    $dups = vrc_duplicates();
+    if (!$dups) return '';
+    if (!function_exists('sv_is_superuser')) require_once __DIR__ . '/server_tab.php';
+    $may = $me && empty($me['preview']) && (nx_age_is_owner($me) || sv_is_superuser($me));
+    $fresh = $may && sv_stepup_ok($me);
+    $h = '<div class="panel"><div class="panel-title"><span>// Doppelte VRChat-Verbindungen (' . count($dups) . ')</span></div>'
+        . '<p class="muted small">Pro VRChat-Konto ist nur ein GhostNode-Konto erlaubt. Diese VRChat-IDs hängen noch aus der Zeit davor an mehreren Konten – „Mit GhostNode verbinden“ wird für sie abgelehnt, bis nur noch eine Verbindung übrig ist. '
+        . ($may ? 'Lösen geht mit Passwort + 2FA und wird protokolliert; gelöscht wird nur die Verbindung, keine Daten.' : 'Lösen können nur die Besitzerin und Superuser.') . '</p><div class="tbl-wrap"><table class="tbl"><thead><tr><th>VRChat-ID</th><th>GhostNode-Konto</th><th>verbunden seit</th><th></th></tr></thead><tbody>';
+    foreach ($dups as $vid => $uids) foreach ($uids as $uid) {
+        $u = user_load($uid); $acc = vrc_account($uid);
+        $h .= '<tr><td><code>' . e($vid) . '</code>' . ($acc && ($acc['display_name'] ?? '') !== '' ? ' ' . e((string)$acc['display_name']) : '') . '</td><td>' . e((string)($u['username'] ?? ('#' . $uid))) . ' <span class="muted">#' . (int)$uid . '</span></td>'
+            . '<td>' . e(nx_adm_when($acc['connected_at'] ?? 0)) . '</td><td class="tools">'
+            . ($may ? nx_adm_form('nx_accounts', 'nx_vrc_unlink', '<input type="hidden" name="vrc_id" value="' . e($vid) . '"><input type="hidden" name="user_id" value="' . (int)$uid . '">'
+                . ($fresh ? '' : sv_stepup_fields($me) . ' ') . '<button class="btn btn-sm btn-danger">Verbindung lösen</button>') : '') . '</td></tr>';
+    }
+    return $h . '</tbody></table></div></div>';
 }
 
 /** Ansicht eines Nexus-Tabs (im Panel-Design von admin.php) */
@@ -161,11 +210,12 @@ function admin_nexus_view(string $tab): void {
         $auto = ''; try { $auto = nx_service()['display_name'] ?? ''; } catch (Throwable $e) { $auto = ''; }
         echo '<div class="kpis"><div class="kpi"><span class="k">Konten</span><span class="v">' . count($list) . '</span></div><div class="kpi"><span class="k">Verified 18+</span><span class="v">' . $v18 . '</span></div>'
             . '<div class="kpi"><span class="k">NSFW an</span><span class="v">' . count(array_filter($list, fn($a) => $a['nsfw_on'] && nx_verified18($a))) . '</span></div><div class="kpi"><span class="k">Gesperrt</span><span class="v">' . count(array_filter($list, fn($a) => $a['banned'])) . '</span></div></div>';
-        echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// VRChat-Konto für den Bio-Code (nur ältere Apps)</span></div>'
-            . '<p class="muted small">Ab App 3.0.2 verbindet sich Nexus direkt mit der VRChat-ID (ohne Code). Nur ältere Apps nutzen noch den Bio-Code über ein VRChat-Konto aus dem Dashboard. Ohne Auswahl wird automatisch das erste verbundene Konto eines Administrators genommen' . ($auto !== '' ? ' (jetzt: <b>' . e($auto) . '</b>)' : ' – <b class="red">keins verbunden</b>') . '. Die 18+-Prüfung macht die App selbst direkt bei VRChat.</p>'
+        echo '<div class="grid2"><div class="panel"><div class="panel-title"><span>// VRChat-Konto für die 18+-Prüfung</span></div>'
+            . '<p class="muted small">VRC Nexus verbindet das Nexus-Konto nur noch über die GhostNode-Anmeldung („Mit GhostNode verbinden“, ein GhostNode-Konto je VRChat-Konto) – die frühere Prüfung per Code in der VRChat-Bio ist abgeschaltet. Dieses VRChat-Konto liest nur noch den Altersstatus, wenn jemand auf seinem Profil „18+ über VRChat bestätigen“ klickt. Ohne Auswahl wird automatisch das erste verbundene Konto eines Administrators genommen' . ($auto !== '' ? ' (jetzt: <b>' . e($auto) . '</b>)' : ' – <b class="red">keins verbunden</b>') . '.</p>'
             . nx_adm_form('nx_accounts', 'nx_service', '<select name="uid"><option value="0">automatisch</option>' . implode('', array_map(fn($u) => '<option value="' . (int)$u['id'] . '"' . ($svc === (int)$u['id'] ? ' selected' : '') . (isset($vacc[(int)$u['id']]) ? '' : ' disabled') . '>' . e($u['username']) . (isset($vacc[(int)$u['id']]) ? ' → VRChat: ' . e($vacc[(int)$u['id']]) : ' (kein VRChat)') . '</option>', $users)) . '</select> <button class="btn btn-gold">Speichern</button>', '')
             . '</div><div class="panel"><div class="panel-title"><span>// Aufräumen</span></div><p class="muted small">Abgelaufene Freigaben schalten NSFW automatisch aus (Aufgabe „🔞 Nexus: 18+-Freigaben“).</p>'
             . nx_adm_form('nx_accounts', 'nx_cron', '<button class="btn">⟳ Jetzt aufräumen</button>', '') . '</div></div>';
+        echo admin_nexus_dup_panel(current_user());
         $owner = nx_age_is_owner(current_user());
         if ($owner && !function_exists('sv_stepup_ok')) require_once __DIR__ . '/server_tab.php';
         $fresh = $owner && sv_stepup_ok(current_user());

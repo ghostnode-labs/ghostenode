@@ -213,7 +213,7 @@ function vrc_migrate(PDO $db): void {
     ");
     }
     if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 10) {
-        // Nexus-Konto (nexusacct.php): Konten an der VRChat-User-ID, Geräte-Tokens (nur Hash), Bio-Codes, Altersfreigabe
+        // Nexus-Konto (nexusacct.php): Konten an der VRChat-User-ID, Geräte-Tokens (nur Hash), Codes des früheren Bio-Wegs (nur noch Altbestand), Altersfreigabe
         $db->exec("
         CREATE TABLE IF NOT EXISTS nexus_accounts (vrc_id TEXT PRIMARY KEY, display_name TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, last_seen INTEGER NOT NULL DEFAULT 0,
                                 age_status TEXT NOT NULL DEFAULT '', age_checked INTEGER NOT NULL DEFAULT 0, age_until INTEGER NOT NULL DEFAULT 0,
@@ -505,7 +505,27 @@ function vrc_verify_2fa(array &$cookies, string $type, string $code): array {
     return $user;
 }
 
+/** Meldung, wenn ein VRChat-Konto schon an einem anderen GhostNode-Konto hängt (Besitzerin 2026-12-11: pro VRChat-Konto eine Verbindung) */
+const VRC_TAKEN_MSG = 'Dieses VRChat-Konto ist schon mit einem anderen GhostNode-Konto verbunden. Pro VRChat-Konto ist nur ein GhostNode-Konto möglich – melde dich mit jenem Konto an und trenne dort die Verbindung, oder wende dich an das Team.';
+/** Dashboard-Benutzer, die mit dieser VRChat-ID verbunden sind (Groß/Kleinschreibung egal; Altbestand kann mehrere haben) */
+function vrc_users_for(string $vrc_id): array {
+    $vrc_id = strtolower(trim($vrc_id));
+    if ($vrc_id === '') return [];
+    $st = vrc_db()->prepare('SELECT user_id FROM accounts WHERE LOWER(vrc_id) = ? ORDER BY user_id');
+    $st->execute([$vrc_id]);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+/** Altbestand: VRChat-IDs, die an mehr als einem GhostNode-Konto hängen → [vrc_id => [user_id, …]] (für die Verwaltung) */
+function vrc_duplicates(): array {
+    $out = [];
+    foreach (vrc_db()->query('SELECT LOWER(vrc_id) AS v, user_id FROM accounts WHERE LOWER(vrc_id) IN (SELECT LOWER(vrc_id) FROM accounts GROUP BY LOWER(vrc_id) HAVING COUNT(*) > 1) ORDER BY LOWER(vrc_id), user_id')->fetchAll(PDO::FETCH_ASSOC) as $r)
+        $out[(string)$r['v']][] = (int)$r['user_id'];
+    return $out;
+}
+
 function vrc_save_account(int $uid, array $user, array $cookies): void {
+    // Besitzerin 2026-12-11: ein GhostNode-Konto je VRChat-Konto – hängt die ID schon an einem ANDEREN Konto, nichts überschreiben
+    if (array_diff(vrc_users_for((string)($user['id'] ?? '')), [$uid])) throw new RuntimeException(VRC_TAKEN_MSG);
     // Anderes VRChat-Konto als vorher? Dann alte Freunde/Verlauf nicht vermischen
     $st = vrc_db()->prepare('SELECT vrc_id FROM accounts WHERE user_id = ?');
     $st->execute([$uid]);

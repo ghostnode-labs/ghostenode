@@ -46,26 +46,12 @@ $nx->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_se
 $e = nx_account($V['eve']);
 t(!nx_verified18($e) && !nx_nsfw_allowed($e), 'Freigabe ohne Bestätigung über das Profil (z. B. alte Selbstauskunft) zählt nicht');
 
-// ---------- B: Verknüpfen nur mit Nachweis ----------
+// ---------- B: Verknüpfen nur mit Nachweis (Besitzerin 2026-12-11: nur noch über das GhostNode-Konto – Tests in nexus_gnlink_test.php) ----------
 t(throws(fn() => nx_register($V['ann'], 'Ann', 'PC'), '/aktualisieren/'), 'alter Weg ohne Nachweis (register) abgeschaltet, deutscher Hinweis');
-$c = nx_link_start($V['ann']);
-t((bool)preg_match('/^GN-[A-HJ-NP-Z2-9]{6}$/', $c['code']) && $c['expires'] >= time() + 590 && $c['expires'] <= time() + 600, 'link_start: Code „GN-“ + 6 Zeichen, 10 Minuten');
-$vrc['service/users/' . $V['ann']] = ['id' => $V['ann'], 'displayName' => 'Ann', 'bio' => 'hallo', 'statusDescription' => '', 'ageVerificationStatus' => 'hidden'];
-t(throws(fn() => nx_link_finish($V['ann'], $c['code'], 'PC'), '/steht \(noch\) nicht/'), 'link_finish: Code fehlt im Profil → kein Token');
-t(throws(fn() => nx_link_finish($V['ann'], 'GN-AAAAAA', 'PC'), '/passt nicht/'), 'link_finish: falscher Code → kein Token');
-$vrc['service/users/' . $V['ann']]['statusDescription'] = 'Nexus ' . $c['code'];
-$r = nx_link_finish($V['ann'], strtolower($c['code']), 'PC');
-t((bool)preg_match('/^[0-9a-f]{64}$/', $r['token']) && $r['account']['vrc_id'] === $V['ann'] && !$r['account']['verified18'], 'link_finish: Code in der Statusbeschreibung → Token (Groß/klein egal), ohne 18+');
-$tokAnn = $r['token'];
-t(throws(fn() => nx_link_finish($V['ann'], $c['code'], 'PC'), '/Kein gültiger Code/'), 'Code ist nach Gebrauch verbraucht');
-// Übernahme verhindern: schon verknüpfte ID nur mit neuem Nachweis
-$c2 = nx_link_start($V['ann']);
-$vrc['service/users/' . $V['ann']]['statusDescription'] = '';
-t(throws(fn() => nx_link_finish($V['ann'], $c2['code'], 'Angreifer')), 'schon verknüpfte ID: ohne Nachweis kein weiteres Gerät');
-for ($i = 0; $i < NX_CODE_TRIES; $i++) { try { nx_link_finish($V['ann'], $c2['code'], 'x'); } catch (Throwable $e) { } }
-t(throws(fn() => nx_link_finish($V['ann'], $c2['code'], 'x'), '/Versuche|Kein gültiger/'), 'Code nach zu vielen Versuchen gesperrt');
-t((int)$nx->query("SELECT COUNT(*) FROM nexus_devices WHERE vrc_id = " . $nx->quote($V['ann']))->fetchColumn() === 1, 'genau ein Gerät verknüpft');
-t(throws(fn() => nx_link_start('usr_kaputt'), '/Ungültige/'), 'ungültige VRChat-ID abgelehnt');
+t(!function_exists('nx_link_start') && !function_exists('nx_link_finish') && !function_exists('nx_verify') && !function_exists('nx_code'), 'Bio-Code-Weg (link_start/link_finish/code/verify) ist aus dem Code entfernt');
+$a0 = nx_account_ensure($V['ann'], 'Ann', 'Test');
+$tokAnn = nx_device_token($V['ann'], 'PC');
+t((bool)preg_match('/^[0-9a-f]{64}$/', $tokAnn) && !nx_verified18($a0) && nx_auth($tokAnn)['vrc_id'] === $V['ann'], 'Konto + Geräte-Token ohne 18+');
 
 // ---------- C: 18+ nur über das eigene Profil ----------
 $acc = nx_auth($tokAnn);
@@ -210,15 +196,12 @@ try {
     rl_reset();
     $r = $api('register', ['vrc_id' => $V['cat'], 'name' => 'x', 'device' => 'y']);
     t($r['code'] === 410 && !isset($r['json']['token']) && str_contains((string)$r['json']['error'], 'aktualisieren'), 'HTTP: a=register → 410 mit deutschem Hinweis, kein Token');
-    $r = $api('link_start', ['vrc_id' => $V['cat'], 'name' => 'Cat', 'device' => 'PC'], 'act');
-    t($r['code'] === 200 && preg_match('/^GN-/', (string)($r['json']['code'] ?? '')), 'HTTP: act=link_start → Code');
-    $code = (string)$r['json']['code'];
-    $r = $api('link_finish', ['vrc_id' => $V['cat'], 'code' => $code, 'device' => 'PC'], 'act');
-    t($r['code'] === 400 && !isset($r['json']['token']), 'HTTP: act=link_finish ohne Code im Profil → kein Token');
-    $vrc['service/users/' . $V['cat']]['bio'] = 'Mein Code: ' . $code; $saveVrc();
-    $r = $api('link_finish', ['vrc_id' => $V['cat'], 'code' => $code, 'device' => 'PC'], 'act');
-    t($r['code'] === 200 && preg_match('/^[0-9a-f]{64}$/', (string)($r['json']['token'] ?? '')) && ($r['json']['account']['vrc_id'] ?? '') === $V['cat'], 'HTTP: act=link_finish mit Code in der Bio → Token (64 hex) + Konto');
-    $tokCat = (string)$r['json']['token'];
+    foreach ([['link_start', 'act'], ['link_finish', 'act'], ['code', 'a'], ['verify', 'a']] as [$old, $q]) {
+        $r = $api($old, ['vrc_id' => $V['cat'], 'code' => 'GN-AAAAAA', 'device' => 'PC'], $q);
+        t($r['code'] === 410 && !isset($r['json']['token']) && str_contains((string)($r['json']['error'] ?? ''), 'Mit GhostNode verbinden'), 'HTTP: ' . $q . '=' . $old . ' → 410 (Bio-Prüfung abgeschaltet), kein Token');
+    }
+    nx_account_ensure($V['cat'], 'Cat', 'Test');
+    $tokCat = nx_device_token($V['cat'], 'PC');
     $r = $api('age', ['token' => $tokCat, 'status' => '18+']);
     t($r['code'] === 200 && empty($r['json']['account']['verified18']) && !empty($r['json']['ignored']), 'HTTP: a=age wird ignoriert (keine Freigabe)');
     // peer

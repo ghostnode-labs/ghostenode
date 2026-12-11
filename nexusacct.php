@@ -4,11 +4,13 @@
  * <title>Nexus-Konten</title>
  *
  * App (JSON, ohne Sitzung/Cookies; die Aktion steht in ?act=… oder – wie früher – in ?a=…):
- *   POST nexusacct.php?act=link_start  {"vrc_id"}                     → {"code":"GN-XXXXXX","expires":…}  (9.4: Code in VRChat-Bio oder Status)
- *   POST nexusacct.php?act=link_finish {"vrc_id","code","device"?}    → {"token","account"}  (Webseite liest das Profil über ihr Dienst-Konto)
+ *   POST nexusacct.php?act=link_gn  Authorization: Bearer gno_…  {"vrc_id","device"?}  → {"token","account"}
+ *        Besitzerin 2026-12-11 – der EINZIGE Weg: GhostNode-Anmeldung der App (eingebaute App „GhostNode Apps“, Recht „read“). Die
+ *        VRChat-ID kommt nur aus dem VRChat-Konto, das dieser Benutzer auf der Webseite verbunden hat; „vrc_id“ dient nur zum Abgleich.
+ *        Fehler: 401/403 mit "gn_login":true (Token fehlt/ungültig/falsche App), 409 mit "need_vrc" (kein VRChat verbunden, "url"),
+ *        "mismatch" (andere VRChat-ID) oder "ambiguous" (ID an mehreren GhostNode-Konten), 403 gesperrt, 429 Bremse.
+ *   POST nexusacct.php?act=link_start | act=link_finish | a=code | a=verify → 410 (Bio-Prüfung abgeschaltet, deutscher Hinweis)
  *   POST nexusacct.php?a=register  → 410 mit deutschem Hinweis (Verbinden ohne Nachweis ist abgeschaltet)
- *   POST nexusacct.php?a=code     {"vrc_id"}                    → {"code":"NX-…","expires":…}   (alter Bio-Code-Weg, mit Nachweis)
- *   POST nexusacct.php?a=verify   {"vrc_id","device"}           → {"token":"…","account":{…}}  (Bio wird über das Dienst-Konto geprüft)
  *   POST nexusacct.php?a=me       {"token"}                     → {"account":{…},"devices":[…]}
  *   POST nexusacct.php?a=nsfw     {"token","on":true|false}     → {"account":{…}}              (nur mit Verified 18+)
  *   POST nexusacct.php?a=private  {"token","on":true|false}     → {"account":{…,"private":bool}}  (9.4 Ein-Klick-Privat, inc/modules/adult94.php)
@@ -50,19 +52,17 @@ if (isset($_GET['a'])) {
         $out(['box' => tb_hash((string)$acc['vrc_id'])]);   // gleiche Kennung wie toyrelay.php?a=who, damit /notify beide erreicht
     }
     // Bremse pro IP; Code/Prüfen strenger (fragt VRChat ab)
-    if (nw_rate_over(client_ip(), 60) || (in_array($a, ['code', 'verify', 'register', 'link_start', 'link_finish'], true) && nw_rate_over('v|' . client_ip(), 10))) $out(['error' => 'Zu viele Anfragen – kurz warten.'], 429);
+    if (nw_rate_over(client_ip(), 60) || (in_array($a, ['code', 'verify', 'register', 'link_start', 'link_finish', 'link_gn'], true) && nw_rate_over('v|' . client_ip(), 10))) $out(['error' => 'Zu viele Anfragen – kurz warten.'], 429);
+    if (in_array($a, ['link_start', 'link_finish', 'code', 'verify'], true)) $out(['error' => NX_BIO_GONE, 'update_required' => true], 410);   // Besitzerin 2026-12-11: Bio-Prüfung ganz raus
     $in = json_decode((string)file_get_contents('php://input', false, null, 0, 8000), true);
     if (!is_array($in)) $out(['error' => 'JSON erwartet.'], 400);
     try {
         if ($a === 'register') $out(['error' => NX_REGISTER_GONE, 'update_required' => true], 410);   // 9.4: kein Verbinden ohne Nachweis
-        if ($a === 'link_start') $out(nx_link_start(strtolower(trim((string)($in['vrc_id'] ?? '')))));
-        if ($a === 'link_finish') {
-            $vid = strtolower(trim((string)($in['vrc_id'] ?? '')));
-            if (nx_uid_ok($vid) && nw_rate_over('lf|' . $vid, 6)) $out(['error' => 'Zu viele Versuche für dieses Konto – kurz warten.'], 429);
-            $out(nx_link_finish($vid, (string)($in['code'] ?? ''), (string)($in['device'] ?? '')));
+        if ($a === 'link_gn') {   // Besitzerin 2026-12-11: Verbinden nur über das GhostNode-Konto (Token-Prüfung wie die Web-API)
+            require_once __DIR__ . '/inc/modules/webapi.php';
+            try { $key = wa_auth(); } catch (WaError $e) { $out(['error' => $e->getMessage() === 'Konto gesperrt.' ? 'Dein GhostNode-Konto ist gesperrt.' : 'GhostNode-Anmeldung ungültig oder widerrufen – bitte in der App neu anmelden.', 'gn_login' => $e->status === 401], $e->status); }
+            $out(nx_link_gn($key, (string)($in['vrc_id'] ?? ''), (string)($in['device'] ?? '')));
         }
-        if ($a === 'code') $out(nx_code(strtolower(trim((string)($in['vrc_id'] ?? '')))));
-        if ($a === 'verify') $out(nx_verify(strtolower(trim((string)($in['vrc_id'] ?? ''))), (string)($in['device'] ?? '')));
         if ($a === 'live_who') $out(['error' => 'Nur für den Live-Dienst.'], 403);
         $acc = nx_auth((string)($in['token'] ?? ''));
         switch ($a) {
@@ -102,6 +102,8 @@ if (isset($_GET['a'])) {
             case 'logout': nx_logout($acc, preg_replace('/[^0-9a-f]/', '', (string)($in['device'] ?? ''))); $out(['ok' => true]);
         }
         $out(['error' => 'Unbekannte Aktion.'], 400);
+    } catch (NxLinkError $e) {
+        $out(['error' => $e->getMessage()] + $e->extra, $e->status);
     } catch (NxError $e) {
         $out(['error' => $e->getMessage()], $e->getMessage() === 'Nicht angemeldet.' ? 401 : 400);
     } catch (Throwable $e) {
@@ -130,6 +132,7 @@ $users = site_db()->query('SELECT id, username FROM users ORDER BY username')->f
 $vacc = []; foreach ($users as $u) { $x = vrc_account((int)$u['id']); if ($x) $vacc[(int)$u['id']] = $x['display_name'] ?? ''; }
 $list = nx_db()->query('SELECT a.*, (SELECT COUNT(*) FROM nexus_devices d WHERE d.vrc_id = a.vrc_id) AS devs FROM nexus_accounts a ORDER BY last_seen DESC LIMIT 500')->fetchAll(PDO::FETCH_ASSOC);
 $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
+$dups = vrc_duplicates();   // Besitzerin 2026-12-11: Altbestand – dieselbe VRChat-ID an mehreren GhostNode-Konten
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -154,7 +157,7 @@ $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
 <body>
 <div class="nx-wrap">
     <h1>🪪 NEXUS-KONTEN</h1>
-    <p class="muted">Zentrales Konto der VRC-Nexus-App (an der VRChat-User-ID, Nachweis per Code in der VRChat-Bio). „Verified 18+“ vergibt nur die Person selbst auf ihrem Webseiten-Profil (VRChats eigene Altersverifizierung, gültig <?= (int)(nx_age_valid() / 86400) ?> Tage). Hier kann man nur entziehen (manuell vergeben kann nur die Besitzerin in der Zentrale → Nexus-Konten).</p>
+    <p class="muted">Zentrales Konto der VRC-Nexus-App (an der VRChat-User-ID; verbunden wird nur über die GhostNode-Anmeldung der App – „Mit GhostNode verbinden“, ein GhostNode-Konto je VRChat-Konto). „Verified 18+“ vergibt nur die Person selbst auf ihrem Webseiten-Profil (VRChats eigene Altersverifizierung, gültig <?= (int)(nx_age_valid() / 86400) ?> Tage). Hier kann man nur entziehen (manuell vergeben kann nur die Besitzerin in der Zentrale → Nexus-Konten).</p>
     <?php if ($msg !== ''): ?><p class="nx-msg"><?= e($msg) ?></p><?php endif; ?>
     <section class="nx-sec"><h2>Dienst-Konto für die VRChat-Prüfung</h2>
         <form method="post" class="nx-card nx-row"><input type="hidden" name="do" value="service">
@@ -163,6 +166,14 @@ $when = fn($t) => $t ? date('d.m.Y H:i', (int)$t) : '–';
             <span class="muted">Empfehlung: ein eigenes VRChat-Zweitkonto im Dashboard (VRC Nexus) verbinden und hier wählen.</span></form>
         <form method="post" class="nx-row"><input type="hidden" name="do" value="cron"><button class="btn">⟳ Ablaufende Freigaben jetzt prüfen</button></form>
     </section>
+    <?php if ($dups): ?>
+    <section class="nx-sec"><h2>Doppelte VRChat-Verbindungen (<?= count($dups) ?>)</h2>
+        <div class="nx-card"><p class="muted">Pro VRChat-Konto ist nur ein GhostNode-Konto erlaubt. Für diese IDs wird „Mit GhostNode verbinden“ abgelehnt, bis nur noch eine Verbindung übrig ist. Lösen (Besitzerin oder Superuser, mit Passwort + 2FA): <a href="admin.php?tab=nx_accounts">Admin-Zentrale → Nexus-Konten</a>.</p>
+        <table><thead><tr><th>VRChat-ID</th><th>GhostNode-Konten</th></tr></thead><tbody>
+        <?php foreach ($dups as $dv => $du): ?><tr><td><code><?= e($dv) ?></code></td><td><?= e(implode(', ', array_map(fn($x) => (string)(user_load($x)['username'] ?? ('#' . $x)) . ' (#' . $x . ')', $du))) ?></td></tr><?php endforeach; ?>
+        </tbody></table></div>
+    </section>
+    <?php endif; ?>
     <section class="nx-sec"><h2>Konten (<?= count($list) ?>)</h2>
         <div class="nx-card"><table><thead><tr><th>Name</th><th>VRChat-ID</th><th>Verified 18+</th><th>NSFW</th><th>Geräte</th><th>Zuletzt</th><th></th></tr></thead><tbody>
         <?php foreach ($list as $a): $v = nx_verified18($a); ?>
