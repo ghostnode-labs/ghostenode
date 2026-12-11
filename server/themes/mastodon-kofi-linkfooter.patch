@@ -1,0 +1,75 @@
+diff --git a/app/javascript/mastodon/features/ui/components/link_footer.tsx b/app/javascript/mastodon/features/ui/components/link_footer.tsx
+index 6ed93cf..7062cba 100644
+--- a/app/javascript/mastodon/features/ui/components/link_footer.tsx
++++ b/app/javascript/mastodon/features/ui/components/link_footer.tsx
+@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
+ 
+ import {
+   domain,
++  ghostnodeKofiUrl,
+   version,
+   source_url,
+   statusPageUrl,
+@@ -77,6 +78,17 @@ export const LinkFooter: React.FC<{
+               </Link>
+             </li>
+           )}
++          {ghostnodeKofiUrl && (
++            <li>
++              <a
++                href={ghostnodeKofiUrl}
++                target='_blank'
++                rel='noopener noreferrer'
++              >
++                ☕ Tip Us (Ko-fi)
++              </a>
++            </li>
++          )}
+         </ul>
+       </section>
+       <section>
+diff --git a/app/javascript/mastodon/initial_state.ts b/app/javascript/mastodon/initial_state.ts
+index ffacc33..49355d9 100644
+--- a/app/javascript/mastodon/initial_state.ts
++++ b/app/javascript/mastodon/initial_state.ts
+@@ -36,6 +36,7 @@ interface InitialStateMeta {
+   search_enabled: boolean;
+   trends_enabled: boolean;
+   single_user_mode: boolean;
++  ghostnode_kofi_url?: string | null;
+   source_url: string;
+   streaming_api_base_url: string;
+   local_live_feed_access: 'public' | 'authenticated' | 'disabled';
+@@ -139,6 +140,7 @@ export const trendsEnabled = getMeta('trends_enabled');
+ export const showTrends = getMeta('show_trends');
+ export const singleUserMode = getMeta('single_user_mode');
+ export const source_url = getMeta('source_url');
++export const ghostnodeKofiUrl = getMeta('ghostnode_kofi_url');
+ export const localLiveFeedAccess = getMeta('local_live_feed_access');
+ export const remoteLiveFeedAccess = getMeta('remote_live_feed_access');
+ export const localTopicFeedAccess = getMeta('local_topic_feed_access');
+diff --git a/app/serializers/initial_state_serializer.rb b/app/serializers/initial_state_serializer.rb
+index 4e13593..d2d26c3 100644
+--- a/app/serializers/initial_state_serializer.rb
++++ b/app/serializers/initial_state_serializer.rb
+@@ -115,6 +115,7 @@ class InitialStateSerializer < ActiveModel::Serializer
+       activity_api_enabled: Setting.activity_api_enabled,
+       admin: object.admin&.id&.to_s,
+       domain: Addressable::IDNA.to_unicode(instance_presenter.domain),
++      ghostnode_kofi_url: ghostnode_kofi_url,
+       limited_federation_mode: Rails.configuration.x.mastodon.limited_federation_mode,
+       locale: I18n.locale,
+       mascot: instance_presenter.mascot&.file&.url,
+@@ -152,6 +153,12 @@ class InitialStateSerializer < ActiveModel::Serializer
+     @instance_presenter ||= InstancePresenter.new
+   end
+ 
++  # GhostNode: optional Ko-fi link in the footer. GHOSTNODE_KOFI = Ko-fi page name (letters, digits, _ -); empty/invalid = no link.
++  def ghostnode_kofi_url
++    name = ENV.fetch('GHOSTNODE_KOFI', '').strip
++    name.match?(/\A[A-Za-z0-9_-]{1,40}\z/) ? "https://ko-fi.com/#{name}" : nil
++  end
++
+   def sso_redirect
+     "/auth/auth/#{Devise.omniauth_providers[0]}" if GhostnodeSso.one_click?
+   end

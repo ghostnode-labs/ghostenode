@@ -48,7 +48,7 @@ MSTDN_CRON_FILE=/etc/cron.d/ghostnode-mastodon
 MSTDN_PFLEGE=/usr/local/sbin/ghostnode-mastodon-pflege
 MSTDN_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
 MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME MSTDN_SSO_AUTO MSTDN_MASCOT
-    MSTDN_SOURCE MSTDN_GN_SHA MSTDN_GN_VERSION MSTDN_GN_WEB_ID MSTDN_GN_STREAM_ID MSTDN_GN_BUILT MSTDN_GN_ROLLEN_CSS)   # Quelle: original|ghostnode (eigener Fork, siehe unten)
+    MSTDN_SOURCE MSTDN_GN_SHA MSTDN_GN_VERSION MSTDN_GN_WEB_ID MSTDN_GN_STREAM_ID MSTDN_GN_BUILT MSTDN_GN_ROLLEN_CSS MSTDN_KOFI)   # Quelle: original|ghostnode (eigener Fork, siehe unten)
 
 mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
 mstdn_load() {
@@ -56,6 +56,7 @@ mstdn_load() {
     if [ -f "$MSTDN_CONF" ] && conf_source_ok "$MSTDN_CONF"; then . "$MSTDN_CONF"; fi
     MSTDN_HOST=${MSTDN_HOST:-social.${DOMAIN:-example.org}}; MSTDN_REG=${MSTDN_REG:-zu}; MSTDN_SSO=${MSTDN_SSO:-0}
     MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}; MSTDN_THEME=${MSTDN_THEME:-1}; MSTDN_SSO_AUTO=${MSTDN_SSO_AUTO:-1}
+    MSTDN_KOFI=${MSTDN_KOFI-ghostnodelabs}; [[ "$MSTDN_KOFI" =~ ^[A-Za-z0-9_-]{1,40}$ ]] || MSTDN_KOFI=''   # Ko-fi-Seite im Fuß (Fork); leer/ungültig = kein Link
     case "${MSTDN_SOURCE:-}" in ghostnode) ;; *) MSTDN_SOURCE=original ;; esac   # fehlt/unbekannt → offizielle Abbilder (alte Installationen unverändert)
     return 0
 }
@@ -290,6 +291,12 @@ mstdn_one_click_env() {
     mstdn_env_put GHOSTNODE_ONE_CLICK_SSO "$v" && c=0
     return $c
 }
+# Ko-fi-Link im Fuß der linken Spalte (nur GhostNode-Fork): „☕ Tip Us (Ko-fi)“ → https://ko-fi.com/<Name>, target _blank, rel noopener noreferrer.
+# Name steht als MSTDN_KOFI in der Modul-Konfiguration (Vorgabe ghostnodelabs; leer = Link aus) und kommt als GHOSTNODE_KOFI in mastodon.env;
+# der Fork prüft den Namen ([A-Za-z0-9_-]{1,40}) und liefert die URL über den Anfangszustand – kein externes Skript, kein Logo.
+# Der Quelltext-Patch (server/themes/mastodon-kofi-linkfooter.patch) wird beim Bau auf den signierten Fork-Stand gelegt (mstdn_gn_patch_kofi).
+# Die offiziellen Abbilder kennen GHOSTNODE_KOFI nicht – dort ändert sich nichts. → 0 geändert (Neustart nötig), 1 unverändert
+mstdn_kofi_env() { mstdn_env_put GHOSTNODE_KOFI "${MSTDN_KOFI:-}"; }
 mstdn_nginx_sub_ok() { nginx -V 2>&1 | grep -q -- '--with-http_sub_module'; }   # Debian/Ubuntu „nginx“/„nginx-core“: ja
 mstdn_nginx_proxy() {   # Weiterleitung an Mastodon-Web (gleiche Kopfzeilen wie location /)
     echo "        proxy_pass http://127.0.0.1:$MSTDN_WEB_PORT;"
@@ -740,6 +747,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     mstdn_docker
     mstdn_save   # ab hier gilt die Rolle als eingerichtet (Wiederholung mit „ghostnode mastodon install“ setzt fort)
     mstdn_env_ensure || true
+    mstdn_kofi_env || true
     pf_mastodon_prepare || true   # 9.6: internes Postfach – Mails über das lokale Postfix (nur wenn eingerichtet; eigene SMTP-Werte bleiben)
     if mstdn_gn_on; then   # eigener Fork: neuer signierter Commit derselben Version → bauen + umschalten (mit Rücknahme); sonst bleibt das laufende Abbild
         mstdn_gn_refresh || true
@@ -1497,6 +1505,16 @@ mstdn_gn_docker_build() {   # mstdn_gn_docker_build ARGS… – niedrige CPU-/E/
     local pre=(); command -v nice >/dev/null && pre+=(nice -n 10); command -v ionice >/dev/null && pre+=(ionice -c 3)
     DOCKER_BUILDKIT=1 "${pre[@]}" docker build "$@" </dev/null >>"$MSTDN_BUILD_LOG" 2>&1
 }
+mstdn_gn_patch_kofi() {   # mstdn_gn_patch_kofi VERZEICHNIS → Ko-fi-Link-Patch auf den entpackten Fork legen; 0 angewendet/schon enthalten, 1 nicht angewendet (nur Warnung, nie Abbruch)
+    local dir=$1 patch; patch=$(mstdn_themes_dir)/mastodon-kofi-linkfooter.patch
+    [ -f "$patch" ] || { warn "Ko-fi-Link: Patch-Datei fehlt ($patch) – Mastodon wird ohne den Link gebaut."; return 1; }
+    if grep -q ghostnodeKofiUrl "$dir/app/javascript/mastodon/features/ui/components/link_footer.tsx" 2>/dev/null; then ok "Ko-fi-Link: im Fork schon enthalten"; return 0; fi
+    if ( cd "$dir" && git apply --check "$patch" ) >>"$MSTDN_BUILD_LOG" 2>&1 && ( cd "$dir" && git apply "$patch" ) >>"$MSTDN_BUILD_LOG" 2>&1; then
+        ok "Ko-fi-Link im Fuß: Patch angewendet"; return 0
+    fi
+    warn "Ko-fi-Link: Patch passt nicht zu diesem Mastodon-Stand – Bau läuft ohne den Link weiter (Patch erneuern: server/themes/mastodon-kofi-linkfooter.patch)."
+    return 1
+}
 mstdn_gn_build() {   # mstdn_gn_build SHA VERSION → baut Web + Streaming (oder nutzt einen geprüften, schon gebauten Stand); Ergebnis in MSTDN_GN_BUILT
     local sha=$1 ver=$2 web st dir=$MSTDN_GN_BUILD_DIR rc=0 reg=() b=()
     read -r -a b <<<"${MSTDN_GN_BUILT:-}"
@@ -1511,6 +1529,7 @@ mstdn_gn_build() {   # mstdn_gn_build SHA VERSION → baut Web + Streaming (oder
     rm -rf "${dir:?}"; install -d -m 0700 "$dir"
     git_v "$MSTDN_GN_SRC" archive --format=tar "$sha" | tar -x -C "$dir" || { rm -rf "${dir:?}"; warn "Quelle ließ sich nicht entpacken – nichts gebaut."; return 1; }
     [ -f "$dir/Dockerfile" ] && [ -f "$dir/streaming/Dockerfile" ] || { rm -rf "${dir:?}"; warn "Dockerfile oder streaming/Dockerfile fehlt im Fork – nichts gebaut."; return 1; }
+    mstdn_gn_patch_kofi "$dir" || true   # Zusatz-Patch; Fehler warnt nur, der Bau läuft ohne den Link weiter
     [[ "${MSTDN_BUILD_REGISTRY:-}" =~ ^[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9._-]+)*$ ]] && reg=(--build-arg "BASE_REGISTRY=$MSTDN_BUILD_REGISTRY")
     mstdn_gn_docker_build -f "$dir/Dockerfile" -t "$web" --build-arg "SOURCE_COMMIT=$sha" "${reg[@]}" "$dir" \
         && mstdn_gn_docker_build -f "$dir/streaming/Dockerfile" -t "$st" "${reg[@]}" "$dir" || rc=1
@@ -1737,6 +1756,14 @@ cmd_mastodon() {
         if declare -F sp_move_running >/dev/null && sp_move_running; then [ "$sub" = auto ] && return 0; die "Zusatzspeicher-Umzug läuft – „ghostnode mastodon $sub“ bitte danach (Stand: ghostnode speicher status)."; fi ;; esac
     case "$sub" in
         status) mstdn_status ;;
+        kofi) mstdn_installed || die "Nicht eingerichtet."; mstdn_load
+            case "${pos[1]:-status}" in
+                status) echo "Ko-fi-Link im Fuß: $([ -n "$MSTDN_KOFI" ] && echo "https://ko-fi.com/$MSTDN_KOFI" || echo aus) (nur GhostNode-Fork; ändern: ghostnode mastodon kofi NAME|aus)" ;;
+                aus|off) MSTDN_KOFI=''; mstdn_save; mstdn_kofi_env || true; ok "Ko-fi-Link aus" ;;
+                *) [[ "${pos[1]}" =~ ^[A-Za-z0-9_-]{1,40}$ ]] || die "Ko-fi-Name: nur Buchstaben, Ziffern, _ und - (max. 40)."
+                   MSTDN_KOFI=${pos[1]}; mstdn_save; mstdn_kofi_env || true; ok "Ko-fi-Link: https://ko-fi.com/$MSTDN_KOFI" ;;
+            esac
+            if mstdn_gn_on; then mstdn_run_log mstdn_dc up -d --force-recreate web || warn "Mastodon-Web ließ sich nicht neu starten – Protokoll: $MSTDN_LOG"; fi ;;
         abzeichen|badges) mstdn_installed || die "Nicht eingerichtet."; mstdn_load; mstdn_abzeichen ;;
         farben|rollenfarben) mstdn_installed || die "Nicht eingerichtet."; mstdn_load; mstdn_rollen ;;   # Farben/Abzeichen der Rollen (nicht der Abgleich „rollen“)
         install|update)
@@ -1760,7 +1787,7 @@ cmd_mastodon() {
         fetcher|fedifetcher) ff_cmd "${pos[@]:1}" ;;   # 🤖 FediFetcher (Block „gn-fedifetcher“, Modul 59)
         konto|account) mstdn_installed || die "Nicht eingerichtet."; mstdn_account_cmd "${pos[1]:-}" "${pos[2]:-}" "${pos[3]:-}" "${pos[4]:-}" ;;   # 9.6: Hooks für den Bann-Abgleich
         auto) mstdn_auto ;;   # jede Minute über den Agent
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|quelle [status|original|ghostnode]|bauen|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …]" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|quelle [status|original|ghostnode]|kofi [NAME|aus|status]|bauen|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …]" ;;
     esac
 }
 # <<< gn-mastodon

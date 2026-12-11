@@ -582,6 +582,36 @@ RB
     [[ "$(GN_BLOCKS=$BL GN_CODE=$MSTDN_IFTAS_DUMP_RB ruby -rjson -e 'class DomainBlock; def self.all; [Struct.new(:domain,:severity,:reject_media,:reject_reports,:obfuscate).new("Alt.Example","suspend",true,false,nil)]; end; end; eval(ENV["GN_CODE"])')" == 'GNIF=[{"d":"alt.example","s":"suspend","m":1,"r":0,"o":0}]' ]]; t $(( $? == 0 )) "Ruby-Sperrliste: Dump der vorhandenen Sperren (Domain klein, Flags 0/1)"
 fi
 
+# ---- Ko-fi-Link im Fuß (GhostNode-Fork): Patch + Konfiguration
+KP="$HERE/../../server/themes/mastodon-kofi-linkfooter.patch"
+[ -s "$KP" ]; t $(( $? == 0 )) "Ko-fi: Patch-Datei server/themes/mastodon-kofi-linkfooter.patch vorhanden"
+grep -q "^+.*href={ghostnodeKofiUrl}" "$KP" && grep -q "^+.*target='_blank'" "$KP" && grep -q "^+.*rel='noopener noreferrer'" "$KP" && grep -q "^+.*☕ Tip Us (Ko-fi)" "$KP"; t $(( $? == 0 )) "Ko-fi: Link mit target _blank + rel noopener noreferrer, Text „☕ Tip Us (Ko-fi)“"
+! grep -qiE '^\+.*(<script|src=|\.png|\.svg|ko-fi\.com/widget|storage\.ko-fi)' "$KP"; t $(( $? == 0 )) "Ko-fi: kein externes Skript, kein Logo/Bild"
+grep -q '^+.*GHOSTNODE_KOFI' "$KP" && grep -q 'A-Za-z0-9_-\]{1,40}' "$KP" && grep -q '^+.*return\|^+.*: nil' "$KP"; t $(( $? == 0 )) "Ko-fi: URL nur aus GHOSTNODE_KOFI, Name geprüft, leer/ungültig = nil (kein Link)"
+# Konfiguration: Vorgabe ghostnodelabs, leer = aus, ungültig = aus
+( MSTDN_CONF=$T/nix.conf; unset MSTDN_KOFI; mstdn_load; [ "$MSTDN_KOFI" = ghostnodelabs ] ); t $(( $? == 0 )) "Ko-fi: Vorgabe ghostnodelabs"
+( MSTDN_CONF=$T/nix.conf; MSTDN_KOFI=''; mstdn_load; [ -z "$MSTDN_KOFI" ] ); t $(( $? == 0 )) "Ko-fi: leere Konfiguration = Link aus"
+( MSTDN_CONF=$T/nix.conf; MSTDN_KOFI='a/b"x'; mstdn_load; [ -z "$MSTDN_KOFI" ] ); t $(( $? == 0 )) "Ko-fi: ungültiger Name = Link aus"
+MSTDN_KOFI=ghostnodelabs; [ -f "$MSTDN_ENV" ] || ( umask 077; : > "$MSTDN_ENV" ); mstdn_kofi_env; grep -qx 'GHOSTNODE_KOFI=ghostnodelabs' "$MSTDN_ENV"; t $(( $? == 0 )) "Ko-fi: Name kommt als GHOSTNODE_KOFI in mastodon.env"
+MSTDN_KOFI=''; mstdn_kofi_env; ! grep -q '^GHOSTNODE_KOFI=' "$MSTDN_ENV"; t $(( $? == 0 )) "Ko-fi: leer entfernt die Zeile (kein Link)"
+grep -q 'MSTDN_GN_ROLLEN_CSS MSTDN_KOFI)' "$RSRC"; t $(( $? == 0 )) "Ko-fi: MSTDN_KOFI wird in der Modul-Konfiguration gespeichert"
+# Patch beim Bau: Fehler warnen nur
+MSTDN_BUILD_LOG=$T/bau.log; : > "$MSTDN_BUILD_LOG"; MSTDN_THEMES_DIR="$HERE/../../server/themes"
+KD=$T/kofidir; mkdir -p "$KD"; : > "$OUT"
+mstdn_gn_patch_kofi "$KD"; rc=$?; is "$rc" "1" "Ko-fi: Patch passt nicht → Rückgabe 1 (Aufrufer baut weiter)"
+grep -q '^WARN Ko-fi-Link: Patch passt nicht' "$OUT"; t $(( $? == 0 )) "Ko-fi: … mit Warnung statt Abbruch"
+grep -q 'mstdn_gn_patch_kofi "$dir" || true' "$RSRC"; t $(( $? == 0 )) "Ko-fi: Aufruf im Bau mit „|| true“ (nie Abbruch)"
+: > "$OUT"; ( MSTDN_THEMES_DIR=$T/leer; mstdn_gn_patch_kofi "$KD" ); is "$?" "1" "Ko-fi: Patch-Datei fehlt → Warnung, Rückgabe 1"
+mkdir -p "$KD/app/javascript/mastodon/features/ui/components"; echo "const x = ghostnodeKofiUrl;" > "$KD/app/javascript/mastodon/features/ui/components/link_footer.tsx"
+mstdn_gn_patch_kofi "$KD"; is "$?" "0" "Ko-fi: schon im Fork enthalten → nichts doppelt"
+FORK=${MSTDN_FORK_SRC:-/home/user/mastodon}
+if command -v git >/dev/null && git -C "$FORK" rev-parse -q --verify HEAD >/dev/null 2>&1 \
+   && git -C "$FORK" cat-file -e HEAD:app/javascript/mastodon/features/ui/components/link_footer.tsx 2>/dev/null; then
+    AD=$T/forkdir; mkdir -p "$AD"; git -C "$FORK" archive HEAD app lib | tar -x -C "$AD"; git -C "$AD" init -q . 2>/dev/null
+    : > "$OUT"; mstdn_gn_patch_kofi "$AD"; is "$?" "0" "Ko-fi: Patch wendet sich auf den Fork-Stand an ($(git -C "$FORK" describe --tags 2>/dev/null || echo HEAD))"
+    grep -q "href={ghostnodeKofiUrl}" "$AD/app/javascript/mastodon/features/ui/components/link_footer.tsx" && grep -q "ghostnode_kofi_url" "$AD/app/serializers/initial_state_serializer.rb" && grep -q "ghostnodeKofiUrl = getMeta" "$AD/app/javascript/mastodon/initial_state.ts"; t $(( $? == 0 )) "Ko-fi: Link, Serializer und initial_state nach dem Patch vorhanden"
+else echo "  (Fork-Quelle nicht vorhanden – Anwendungstest übersprungen)"; fi
+
 # ---- Einbindung
 root_grep -q "msr_tick()" && root_grep -q "'mastodon', 'auto'" && root_grep -q "try: msr_tick()"; t $(( $? == 0 )) "Agent: jede Minute „mastodon auto“ (Rollen, Löschfristen, Sperrliste)"
 grep -q 'sperrliste|blocklist) mstdn_iftas_cmd' "$RSRC" && grep -q 'konto|account) mstdn_installed' "$RSRC" && grep -q 'rollen|roles) mstdn_roles_sync full' "$RSRC" && grep -q '        auto) mstdn_auto ;;' "$RSRC"; t $(( $? == 0 )) "ghostnode mastodon: rollen, sperrliste, konto, auto"

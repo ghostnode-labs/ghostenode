@@ -559,6 +559,7 @@ ghostnode mastodon status | logs | update | remove [--daten-loeschen]
 ghostnode mastodon quelle [status]     # Quelle, Commit, lokale Abbilder
 ghostnode mastodon quelle ghostnode    # Fork holen (nur gültig signierte Commits), bauen, umschalten
 ghostnode mastodon quelle original     # zurück auf die festen ghcr.io-Abbilder (Tag + Digest)
+ghostnode mastodon kofi [NAME|aus]       # „☕ Tip Us (Ko-fi)“ im Fuß der linken Spalte (nur Fork; Vorgabe ghostnodelabs, aus = kein Link)
 ghostnode mastodon bauen               # nur bauen (20–30 min), ohne umzuschalten
 ```
 
