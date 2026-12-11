@@ -181,6 +181,12 @@ mstdn_env_tool_secrets() {   # Schlüssel, die Mastodon selbst erzeugt (Verschl�
 # ---- Dateien, die das Script schreibt (Text auf stdout – so prüfbar)
 mstdn_compose_yml() {
     local pn=''; mstdn_gn_on && pn=$'\n    pull_policy: never'   # GhostNode-Build: nur lokal, nie aus einer Registry ziehen (gleichnamiges fremdes Abbild)
+    # Webseite (OIDC-Anmeldung, Discovery beim Start) über den nginx des Hosts statt über die öffentliche IP (Hairpin-NAT) – wie bei Nextcloud.
+    # Ohne Antwort der Webseite bricht Mastodon (One-Click-SSO) beim Start ab (content_security_policy.rb → OIDC-Discovery).
+    local xh="${MSTDN_MAIL_HOSTS:-}"
+    if [ -n "${DOMAIN:-}" ]; then
+        if [ -n "$xh" ]; then xh+=$'\n      - "'"$DOMAIN"':host-gateway"'; else xh=$'\n    extra_hosts:\n      - "'"$DOMAIN"':host-gateway"'; fi
+    fi
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Mastodon $MSTDN_VERSION auf $MSTDN_HOST (nicht von Hand ändern; wird bei install/update neu geschrieben)
 # Alle Ports nur an 127.0.0.1 – von außen geht es nur über nginx (HTTPS). Daten: $MSTDN_DATA (bleibt bei update/remove).
@@ -214,7 +220,7 @@ services:
     restart: always
     env_file: $MSTDN_ENV
     command: bundle exec puma -C config/puma.rb
-    networks: [external_network, internal_network${MSTDN_MAIL_NETS:-}]${MSTDN_MAIL_HOSTS:-}
+    networks: [external_network, internal_network${MSTDN_MAIL_NETS:-}]$xh
     healthcheck:
       test: ['CMD-SHELL', "curl -s --noproxy localhost localhost:3000/health | grep -q 'OK' || exit 1"]
     ports:
@@ -238,7 +244,7 @@ services:
     restart: always
     env_file: $MSTDN_ENV
     command: bundle exec sidekiq
-    networks: [external_network, internal_network${MSTDN_MAIL_NETS:-}]${MSTDN_MAIL_HOSTS:-}
+    networks: [external_network, internal_network${MSTDN_MAIL_NETS:-}]$xh
     depends_on: [db, redis]
     volumes:
       - $MSTDN_DATA/system:/mastodon/public/system
@@ -555,6 +561,7 @@ mstdn_sso() {   # „Mit GhostNode anmelden“ (OIDC der Webseite, Recht social.
             mstdn_env_put OIDC_DISPLAY_NAME GhostNode || true
             mstdn_env_put OIDC_ISSUER "https://$DOMAIN" || true
             mstdn_env_put OIDC_DISCOVERY true || true
+            mstdn_env_put OIDC_AUTH_ENDPOINT "https://$DOMAIN/oauth/authorize" || true   # Start ohne Discovery-Abruf (CSP form-action), Discovery bleibt für die Anmeldung
             mstdn_env_put OIDC_SCOPE openid,profile,email || true
             mstdn_env_put OIDC_UID_FIELD sub || true
             mstdn_env_put OIDC_REDIRECT_URI "https://$MSTDN_HOST/auth/auth/openid_connect/callback" || true
