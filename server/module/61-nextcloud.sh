@@ -88,7 +88,10 @@ NC_DB_USER=nextcloud
 NC_ADMIN_NAME=notfall-admin
 NC_PROVIDER=ghostnode                                      # Kennung des OIDC-Anbieters in user_oidc
 NC_UPLOAD=16G
-# Office: Container „office“ im selben Compose-Projekt, eigenes festes Netz. Collabora ruft Nextcloud über den Host-nginx zurück (WOPI, extra_hosts
+# Office: ZWEI Server, Nextcloud nutzt immer nur EINEN (richdocuments: wopi_url): der eigene Collabora-Container „office“ (Standard, wenn „office an“) und der
+# ERSATZ – die in Nextcloud eingebaute CODE (App richdocumentscode, Proxy <cloud>/custom_apps/richdocumentscode/proxy.php?req=). Der Ersatz bleibt installiert
+# (Updates nur im App-Store-Fenster). „office ersatz“ schaltet von Hand um; der 10-Minuten-Abgleich (nc_office_watch) schaltet bei kaltem Container selbst.
+# Container „office“ im selben Compose-Projekt, eigenes festes Netz. Collabora ruft Nextcloud über den Host-nginx zurück (WOPI, extra_hosts
 # host-gateway); Nextcloud erreicht Collabora über office.<domain> (öffentliche Adresse, HTTPS, Zertifikat wird geprüft – kein
 # „allow_local_remote_servers“, kein disable_certificate_verification). wopi_allowlist = nur das Netz des Office-Containers.
 NC_OFFICE_PORT=${NC_OFFICE_PORT:-18121}
@@ -96,6 +99,9 @@ NC_OFFICE_SUBNET=${NC_OFFICE_SUBNET:-172.30.121.0/24}
 NC_OFFICE_GW=${NC_OFFICE_GW:-172.30.121.1}
 NC_OFFICE_MEM=${NC_OFFICE_MEM:-3g}                          # Speichergrenze des Containers (RAM = Swap-Grenze: kein Auslagern)
 NC_OFFICE_WAIT=${NC_OFFICE_WAIT:-45}                        # × 4 s: Start von Collabora (Schriften, Vorlagen)
+NC_OFFICE_STATE=${NC_OFFICE_STATE:-$CONF_DIR/nextcloud-office.state}   # 0640 root: Wechsel-Zustand (Modus, Zähler, letzter Wechsel) – keine Geheimnisse
+NC_OFFICE_STRIKES=${NC_OFFICE_STRIKES:-2}                   # so oft hintereinander ungesund (bzw. gesund beim Rückweg), bevor der Abgleich umschaltet
+NC_OFFICE_HOLD=${NC_OFFICE_HOLD:-1800}                      # Flatterschutz: Mindestabstand zwischen zwei Wechseln in Sekunden (30 min)
 NC_WAIT=${NC_WAIT:-90}                                     # × 2 s: Start des Containers (Code kopieren)
 NC_WAIT_UP=${NC_WAIT_UP:-360}                              # × 5 s: Upgrade beim Start eines neuen Abbilds (bis 30 min)
 # Apps, die nach außen telefonieren oder hier nichts nützen (US-Dienste, Nextcloud-Server, Wetter, App-Store-Hilfen) – aus; App-Store selbst aus
@@ -289,7 +295,7 @@ nc_office_service() {   # Collabora-Container (nur wenn Office an ist) – Text 
       DONT_GEN_SSL_CERT: '1'
       extra_params: '$(nc_office_params)'
     # Fähigkeiten laut Datei-Fähigkeiten der Programme im Abbild (coolforkit-caps: CHOWN, FOWNER, SYS_CHROOT; MKNOD sicherheitshalber für die Jails).
-    # Bewusst ohne die Sperre „neue Rechte“ (security_opt): die Datei-Fähigkeiten würden damit wirkungslos. Kein SYS_ADMIN (coolmount fällt auf coolforkit-caps zurück).
+    # Keine Sperre für neue Rechte: die Datei-Fähigkeiten der Programme würden damit wirkungslos. Mehr Rechte gibt es nicht (coolmount fällt auf coolforkit-caps zurück).
     cap_drop: [ALL]
     cap_add: [CHOWN, FOWNER, SYS_CHROOT, MKNOD]
     mem_limit: $NC_OFFICE_MEM
@@ -319,10 +325,11 @@ EOF
 }
 # coolwsd-Optionen (als --o:<Schlüssel>=<Wert>; Quelle: coolwsd.xml und coolwsd 26.04 aus dem Abbild, Schlüssel dort geprüft – „extra_params“ hängt das
 # Abbild über --use-env-vars an die Befehlszeile): TLS macht der Host-nginx; Admin-Konsole aus (ohne Benutzername wäre sie ohnehin aus – kein Passwort
-# nötig); Willkommens-Dialog und Update-Hinweis im Editor aus; nur Warnungen ins Protokoll. Rückfragen an rating.collaboraonline.com (Willkommens-,
+# nötig); Willkommens-Dialog und Update-Hinweis im Editor aus; fetch_update_check=0 (coolwsd.xml.in, Zweig distro/collabora/co-25.04: „Every number of hours will fetch latest version data“; in wsd/COOLWSD.cpp
+# wird nur bei > 0 geprüft) = der Server fragt nicht bei Collabora nach neuen Versionen; nur Warnungen ins Protokoll. Rückfragen an rating.collaboraonline.com (Willkommens-,
 # Feedback-, Update-Seite im Editor) macht der BROWSER der Nutzer; ganz abschalten geht in Collabora nur mit home_mode.enable (dann höchstens 20
 # Verbindungen/10 Dokumente und nur für private Nutzung vorgesehen) – darum aus.
-nc_office_params() { printf '%s' '--o:ssl.enable=false --o:ssl.termination=true --o:admin_console.enable=false --o:welcome.enable=false --o:allow_update_popup=false --o:logging.level=warning'; }
+nc_office_params() { printf '%s' '--o:ssl.enable=false --o:ssl.termination=true --o:admin_console.enable=false --o:welcome.enable=false --o:allow_update_popup=false --o:fetch_update_check=0 --o:logging.level=warning'; }
 nc_compose_yml() {
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Nextcloud ${NC_RUN_VERSION:-$NC_VERSION} auf $NC_HOST (nicht von Hand ändern; wird bei install/update neu geschrieben)
@@ -954,8 +961,17 @@ nc_office_nginx() {   # Office-vhost schreiben, prüfen, bei Fehler zurücknehme
     fi
     rm -f "$bak"
     svc reload nginx 2>/dev/null || svc restart nginx
+    if [ "$tls" = 0 ] && [ "${1:-}" = leise ]; then return 0; fi   # erster Durchgang vor dem Zertifikat: nur Port 80 für die Prüfung
     if [ "$tls" = 1 ]; then ok "nginx: https://$NC_OFFICE_HOST → 127.0.0.1:$NC_OFFICE_PORT (nur Office-Pfade, Admin-Konsole gesperrt)"
     else warn "nginx: $NC_OFFICE_HOST noch ohne Zertifikat – Office geht erst mit HTTPS (DNS: $NC_OFFICE_HOST A $(public_ip 2>/dev/null || echo '<Server-IP>'), dann: ghostnode nextcloud office an)"; fi
+}
+nc_office_certs() {   # von „ghostnode certs“ (setup_tls) gerufen: Zertifikat + nginx-Block für office.<domain> – NUR wenn Office an ist; sonst nichts, auch kein DNS-Hinweis
+    nc_installed || return 0
+    ( nc_load; [ "${NC_OFFICE:-0}" = 1 ] || exit 0
+      nc_host_ok "$NC_OFFICE_HOST" || exit 0
+      nc_office_cert_ok || nc_office_nginx leise
+      nc_cert "$NC_OFFICE_HOST"; nc_office_nginx ) || warn "Office: Zertifikat/nginx für office.<domain> nicht vollständig – ghostnode nextcloud office status"
+    return 0
 }
 nc_office_nginx_off() { rm -f "$NC_NGINX_DIR/sites-enabled/ghostnode-nextcloud-office.conf" "$NC_NGINX_DIR/sites-available/ghostnode-nextcloud-office.conf"; nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }; return 0; }
 nc_unit() {   # Compose-Dienst + Timer für cron.php
@@ -980,10 +996,10 @@ nc_backup_hook() {
 }
 nc_state() {   # Stand für Admin → Server (der Agent ergänzt Dienst + Container) – ohne Geheimnisse
     install -d -m 0750 -o root -g "$APP_USER" "$(dirname "$NC_STATE")" 2>/dev/null || install -d -m 0750 "$(dirname "$NC_STATE")"
-    printf '{"installed":true,"url":"https://%s","version":"%s","pinned":"%s","sso":%s,"sso_auto":%s,"mail":"%s","speicher":%s,"data_backup":%s,"ready":%s,"updated":%s,"gesperrt":%s,"office":%s,"office_host":"%s"}\n' \
+    printf '{"installed":true,"url":"https://%s","version":"%s","pinned":"%s","sso":%s,"sso_auto":%s,"mail":"%s","speicher":%s,"data_backup":%s,"ready":%s,"updated":%s,"gesperrt":%s,"office":%s,"office_host":"%s",%s}\n' \
         "$NC_HOST" "${NC_INSTALLED:-?}" "$NC_VERSION" "$([ "$NC_SSO" = 1 ] && echo true || echo false)" "$([ "$NC_SSO_AUTO" = 1 ] && echo true || echo false)" \
         "$([ "$NC_MAIL" = mailcow ] && echo mailcow || echo aus)" "$([ "$NC_SPEICHER" = 1 ] && echo true || echo false)" "$([ "$NC_DATA_BACKUP" = 1 ] && echo true || echo false)" \
-        "$([ "$NC_READY" = 1 ] && echo true || echo false)" "$(date +%s)" "$(nc_sync_count)" "$([ "${NC_OFFICE:-0}" = 1 ] && echo true || echo false)" "$NC_OFFICE_HOST" > "$NC_STATE.tmp"
+        "$([ "$NC_READY" = 1 ] && echo true || echo false)" "$(date +%s)" "$(nc_sync_count)" "$([ "${NC_OFFICE:-0}" = 1 ] && echo true || echo false)" "$NC_OFFICE_HOST" "$(nc_office_json)" > "$NC_STATE.tmp"
     chown root:"$APP_USER" "$NC_STATE.tmp" 2>/dev/null || true; chmod 640 "$NC_STATE.tmp"; mv "$NC_STATE.tmp" "$NC_STATE"
 }
 nc_health() {   # status.php direkt am lokalen Port → 0, wenn eingerichtet und nicht in Wartung
@@ -1000,6 +1016,12 @@ nc_check() {
         grep -qx office <<<"$run" && ok "Office-Container (Collabora) läuft" || fail "Office-Container „office“ läuft nicht (ghostnode nextcloud logs)"
         dns_ok "$NC_OFFICE_HOST" || warn "DNS FEHLT: $NC_OFFICE_HOST zeigt (noch) nicht auf diesen Server – Eintrag $NC_OFFICE_HOST A $(public_ip 2>/dev/null || echo '<Server-IP>'), dann: ghostnode nextcloud office an"
         [ -s "$NC_LE_LIVE/$NC_OFFICE_HOST/fullchain.pem" ] || warn "Office noch ohne Zertifikat ($NC_OFFICE_HOST) – DNS prüfen, dann: ghostnode nextcloud office an"
+        nc_office_st_load
+        if [ "$OFS_MODE" = ersatz ]; then
+            warn "Office läuft auf dem ERSATZ (eingebaute CODE) seit $(date -d "@$OFS_SWITCHED" '+%d.%m.%Y %H:%M') ($([ "$OFS_BY" = auto ] && echo "automatisch umgeschaltet: Collabora-Container war ungesund" || echo 'von Hand umgeschaltet')) – eigener Server wieder aktiv: ghostnode nextcloud office an · Einzelheiten: ghostnode nextcloud office status"
+        elif [ "$OFS_HEALTHY" = 0 ]; then
+            warn "Office: der letzte Abgleich fand Collabora ungesund ($OFS_FAILS× hintereinander; $([ "$OFS_AUTO" = 1 ] && echo "ab $NC_OFFICE_STRIKES× schaltet die Automatik auf den Ersatz" || echo 'Automatik aus'))"
+        fi
     fi
     is_active "$NC_UNIT-cron.timer" && ok "Nextcloud-Hintergrundjobs: Timer aktiv" || warn "Nextcloud-Hintergrundjobs: Timer $NC_UNIT-cron.timer nicht aktiv"
     if [ -s "$NC_LE_LIVE/$NC_HOST/fullchain.pem" ]; then
@@ -1131,6 +1153,7 @@ nc_sync_count() { [ -s "$NC_SYNC_STATE" ] && python3 -I -c 'import json,sys; pri
 nc_sync() {   # nc_sync [auto|jetzt|alle|status] → 0 abgeglichen/nichts zu tun, 1 Fehler (nichts verändert)
     local mode=${1:-jetzt} tmp plan line u done_d=() done_e=() keep=() keep_k=() fehl=0 tomorrow
     nc_load
+    [ "$mode" = auto ] && { nc_office_watch || true; }   # Office-Wächter (Collabora ↔ Ersatz) im selben 10-Minuten-Lauf
     [ "$mode" = status ] || nc_store_expire
     if [ "$mode" = status ]; then
         echo "Zugangs-Abgleich (Recht cloud.access → Nextcloud), alle 10 Minuten: vom Abgleich deaktiviert: $(nc_sync_count)"
@@ -1278,7 +1301,7 @@ nc_install() {   # einrichten oder (wenn schon da) auf die feste Version bringen
     nc_nginx
     nc_unit
     nc_backup_hook
-    if [ "${NC_OFFICE:-0}" = 1 ]; then nc_office_apply || warn "Office: nicht vollständig eingerichtet – Hinweise oben (ghostnode nextcloud office status)"; fi   # solange Office an ist: bei install/update nachziehen
+    if [ "${NC_OFFICE:-0}" = 1 ]; then nc_office_apply update || warn "Office: nicht vollständig eingerichtet – Hinweise oben (ghostnode nextcloud office status)"; fi   # solange Office an ist: bei install/update nachziehen
     nc_sync jetzt || true
     nc_state
     nc_check
@@ -1345,7 +1368,7 @@ nc_appstore_cmd() {   # ghostnode nextcloud appstore [status|an [--minuten=N]|au
     nc_save; nc_state
     if nc_store_open; then ok "App-Store offen bis $(date -d "@$NC_APPSTORE_BIS" '+%H:%M') – schließt sich danach selbst"; else ok "App-Store zu"; fi
 }
-# ---- Office (Collabora): ghostnode nextcloud office [an|aus|status]
+# ---- Office (Collabora + Ersatz): ghostnode nextcloud office [an|aus|ersatz|auto an|aus|status|pruefen]
 nc_office_wait() {   # bis Collabora am lokalen Port antwortet → 0 ok
     local i
     for i in $(seq 1 "$NC_OFFICE_WAIT"); do
@@ -1359,23 +1382,111 @@ nc_office_reach() {   # kann der Nextcloud-Container Collabora über die öffent
     o=$(nc_dc exec -T -u www-data app php -d error_reporting=0 -r '$c = stream_context_create(["http" => ["timeout" => 10]]); echo (string)@file_get_contents("https://'"$NC_OFFICE_HOST"'/hosting/discovery", false, $c);' </dev/null 2>/dev/null) || o=''
     [[ "$o" == *wopi-discovery* ]]
 }
-nc_office_configure() {   # richdocuments einstellen (idempotent) – nur Werte ohne Geheimnis
-    local bad=0 u="https://$NC_OFFICE_HOST" k
-    nc_run_log nc_occ config:app:set richdocuments wopi_url --value="$u" </dev/null || bad=1
-    nc_run_log nc_occ config:app:set richdocuments public_wopi_url --value="$u" </dev/null || bad=1
-    nc_run_log nc_occ config:app:set richdocuments wopi_allowlist --value="$NC_OFFICE_SUBNET" </dev/null || bad=1   # nur das Netz des Office-Containers
-    nc_run_log nc_occ config:app:set richdocuments disable_certificate_verification --value=no </dev/null || bad=1
-    for k in use_groups edit_groups; do nc_run_log nc_occ config:app:delete richdocuments "$k" </dev/null || true; done   # wer Nextcloud darf (cloud.access), darf auch Office
-    [ "$bad" = 0 ] || { warn "Office: Einstellungen von richdocuments nicht (vollständig) übernommen – Protokoll: $NC_LOG"; return 1; }
-    if [ -s "$NC_LE_LIVE/$NC_OFFICE_HOST/fullchain.pem" ]; then
-        nc_run_log nc_occ richdocuments:activate-config </dev/null || { warn "Office: Nextcloud erreicht Collabora nicht (richdocuments:activate-config) – Protokoll: $NC_LOG"; return 1; }
-    fi
-    ok "Office: richdocuments → $u, WOPI nur aus $NC_OFFICE_SUBNET, Zertifikatsprüfung an, keine Gruppen-Beschränkung"
+nc_office_wait_once() { [ "$(curl --noproxy '*' -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$NC_OFFICE_PORT/hosting/discovery" 2>/dev/null)" = 200 ]; }
+nc_svc_running() { local r; r=$(nc_dc ps --status running --services 2>/dev/null </dev/null) || r=''; grep -qx "$1" <<<"$r"; }   # (Zwischenspeicher statt Pipe: grep -q + pipefail meldet sonst „Fehler“)
+nc_office_running() { nc_svc_running office; }
+nc_office_cert_ok() { [ -s "$NC_LE_LIVE/$NC_OFFICE_HOST/fullchain.pem" ] && [ -s "$NC_LE_LIVE/$NC_OFFICE_HOST/privkey.pem" ]; }
+nc_office_healthy() {   # „gesund“: Container läuft, Collabora antwortet lokal (/hosting/discovery) und – mit Zertifikat – Nextcloud erreicht es über die öffentliche Adresse → 0 gesund
+    nc_office_running && nc_office_wait_once || return 1
+    if nc_office_cert_ok; then nc_office_reach || return 1; fi
+    return 0
 }
-nc_office_apply() {   # Office einrichten oder nachziehen (idempotent): Zertifikat, nginx, Container, richdocuments, Einstellungen → 0 ok, 1 Teilfehler
+# Zustand des Office-Wechsels: eigene kleine Datei (0640 root:root, Zeilen „Schlüssel=Wert“, beim Lesen streng geprüft) – so bleibt nextcloud.conf in Ruhe.
+# mode: eigen = Nextcloud nutzt den eigenen Collabora-Container · ersatz = die eingebaute CODE (App richdocumentscode) · leer = noch nie von hier eingestellt
+# by: auto = der Abgleich hat umgeschaltet (darf auch zurückschalten) · manual = von Hand (bleibt, bis jemand „office an“ sagt)
+nc_office_st_load() {
+    OFS_MODE=''; OFS_AUTO=1; OFS_BY=manual; OFS_FAILS=0; OFS_OKS=0; OFS_SWITCHED=0; OFS_REASON=''; OFS_CHECKED=0; OFS_HEALTHY=''
+    [ -s "$NC_OFFICE_STATE" ] || return 0
+    local k v
+    while IFS='=' read -r k v; do
+        case "$k" in
+            mode) [[ "$v" =~ ^(eigen|ersatz)$ ]] && OFS_MODE=$v ;;
+            auto) [[ "$v" =~ ^[01]$ ]] && OFS_AUTO=$v ;;
+            by) [[ "$v" =~ ^(auto|manual)$ ]] && OFS_BY=$v ;;
+            fails) [[ "$v" =~ ^[0-9]{1,6}$ ]] && OFS_FAILS=$v ;;
+            oks) [[ "$v" =~ ^[0-9]{1,6}$ ]] && OFS_OKS=$v ;;
+            switched) [[ "$v" =~ ^[0-9]{1,12}$ ]] && OFS_SWITCHED=$v ;;
+            checked) [[ "$v" =~ ^[0-9]{1,12}$ ]] && OFS_CHECKED=$v ;;
+            reason) [[ "$v" =~ ^[a-z_]{1,24}$ ]] && OFS_REASON=$v ;;   # nur feste Kennwörter, nie freier Text
+            healthy) [[ "$v" =~ ^[01]$ ]] && OFS_HEALTHY=$v ;;
+        esac
+    done < "$NC_OFFICE_STATE"
+    return 0
+}
+nc_office_st_save() {
+    install -d -m 0750 "$CONF_DIR"
+    ( umask 027; printf 'mode=%s\nauto=%s\nby=%s\nfails=%s\noks=%s\nswitched=%s\nreason=%s\nchecked=%s\nhealthy=%s\n' \
+        "$OFS_MODE" "$OFS_AUTO" "$OFS_BY" "$OFS_FAILS" "$OFS_OKS" "$OFS_SWITCHED" "$OFS_REASON" "$OFS_CHECKED" "$OFS_HEALTHY" > "$NC_OFFICE_STATE.tmp" ) \
+        && chmod 640 "$NC_OFFICE_STATE.tmp" && mv -f "$NC_OFFICE_STATE.tmp" "$NC_OFFICE_STATE"
+}
+nc_office_log() { printf '%s [office] %s\n' "$(date '+%F %T')" "$*" >> "$NC_LOG" 2>/dev/null || true; }   # jeder Wechsel/Befund ins Nextcloud-Protokoll (keine Geheimnisse)
+nc_office_json() {   # Felder für die Zentrale (nextcloud.json) – nur Kennwörter und Zahlen
+    nc_office_st_load
+    printf '"office_mode":"%s","office_auto":%s,"office_by":"%s","office_switched":%s,"office_reason":"%s","office_healthy":%s,"office_checked":%s,"office_warn":%s' \
+        "${OFS_MODE:-}" "$([ "$OFS_AUTO" = 1 ] && echo true || echo false)" "$OFS_BY" "$OFS_SWITCHED" "$OFS_REASON" \
+        "$([ "$OFS_HEALTHY" = 1 ] && echo true || { [ "$OFS_HEALTHY" = 0 ] && echo false || echo null; })" "$OFS_CHECKED" \
+        "$({ [ "${NC_OFFICE:-0}" = 1 ] && { { [ "$OFS_MODE" = ersatz ] && [ "$OFS_BY" = auto ]; } || [ "$OFS_HEALTHY" = 0 ]; }; } && echo true || echo false)"
+}
+nc_app_ver() {   # nc_app_ver ID → Version der installierten App (custom_apps oder apps), sonst nichts
+    local v
+    v=$(nc_dc exec -T -u www-data app sed -n '/<version>/{s#.*<version>\([0-9.]*\)</version>.*#\1#p;q}' "/var/www/html/custom_apps/$1/appinfo/info.xml" "/var/www/html/apps/$1/appinfo/info.xml" </dev/null 2>/dev/null) || true
+    if [[ "$v" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then printf '%s' "$v"; fi
+    return 0
+}
+nc_office_code_app() {   # Id der installierten eingebauten CODE (Ersatz): richdocumentscode (x86_64) bzw. richdocumentscode_arm64 → 0; sonst 1
+    local a
+    for a in richdocumentscode richdocumentscode_arm64; do
+        if [ -n "$(nc_app_ver "$a")" ]; then printf '%s' "$a"; return 0; fi
+    done
+    return 1
+}
+nc_rd_set() { nc_run_log nc_occ config:app:set richdocuments "$1" --value="$2" </dev/null; }
+nc_rd_del() { nc_run_log nc_occ config:app:delete richdocuments "$1" </dev/null || true; }
+nc_office_allowlist() {   # wopi_allowlist: nur das Netz des Office-Containers + die eigene öffentliche Adresse des Servers (falls Collabora so zurückruft)
+    local ip; ip=$(public_ip 2>/dev/null) || ip=''
+    if [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then printf '%s,%s' "$NC_OFFICE_SUBNET" "$ip"; else printf '%s' "$NC_OFFICE_SUBNET"; fi
+}
+nc_office_set_eigen() {   # richdocuments → eigener Collabora-Server (nur Werte ohne Geheimnis) → 0 ok
+    local bad=0 u="https://$NC_OFFICE_HOST"
+    nc_rd_set wopi_url "$u" || bad=1
+    nc_rd_set public_wopi_url "$u" || bad=1
+    nc_rd_set wopi_allowlist "$(nc_office_allowlist)" || bad=1
+    nc_rd_set disable_certificate_verification no || bad=1
+    [ "$bad" = 0 ] && { nc_run_log nc_occ richdocuments:activate-config </dev/null || bad=1; }
+    return $bad
+}
+nc_office_set_ersatz() {   # nc_office_set_ersatz APP → dieselben Werte wie die Nextcloud-Option „eingebaute CODE verwenden“ (AdminSettings.vue: wopi_url = <Adresse der App>/proxy.php?req=, Zertifikatsprüfung an) → 0 ok
+    local app=$1 bad=0
+    nc_run_log nc_occ app:enable "$app" </dev/null || bad=1
+    nc_rd_set wopi_url "https://$NC_HOST/custom_apps/$app/proxy.php?req=" || bad=1
+    nc_rd_del public_wopi_url
+    nc_rd_del wopi_allowlist   # die eingebaute CODE ruft von innen zurück (Container selbst) – eine Liste mit dem Collabora-Netz würde sie aussperren
+    nc_rd_set disable_certificate_verification no || bad=1
+    [ "$bad" = 0 ] && { nc_run_log nc_occ richdocuments:activate-config </dev/null || bad=1; }
+    return $bad
+}
+nc_office_apply_mode() {   # nc_office_apply_mode eigen|ersatz BY GRUND → stellt richdocuments um und merkt es sich (Zähler zurück) → 0 ok, 1 Fehler (nichts gemerkt), 2 kein Ersatz installiert
+    local to=$1 by=$2 why=$3 code
+    case "$to" in
+        eigen) nc_office_set_eigen || return 1 ;;
+        ersatz) code=$(nc_office_code_app) || return 2; nc_office_set_ersatz "$code" || return 1 ;;
+        *) return 1 ;;
+    esac
+    OFS_MODE=$to; OFS_BY=$by; OFS_REASON=$why; OFS_SWITCHED=$(date +%s); OFS_FAILS=0; OFS_OKS=0
+    nc_office_st_save; nc_office_log "Wechsel: $to ($by, $why)"; nc_state
+}
+nc_office_mode_text() {   # kurzer Text: was nutzt Nextcloud gerade
+    local v
+    case "${OFS_MODE:-}" in
+        eigen) v=${NC_OFFICE_IMAGE#*code:}; echo "eigener Collabora-Server (Collabora ${v%@*})" ;;
+        ersatz) v=$(nc_office_code_app 2>/dev/null) || v=richdocumentscode; echo "Ersatz – eingebaute CODE ($v $(nc_app_ver "$v"))" ;;
+        *) echo "nicht von hier eingestellt" ;;
+    esac
+}
+nc_office_infra() {   # Zertifikat, nginx, Container, richdocuments (idempotent) → 0 ok, 1 Teilfehler (Hinweise oben)
     nc_host_ok "$NC_OFFICE_HOST" && [ "$NC_OFFICE_HOST" != "$NC_HOST" ] || die "Ungültige Adresse für Office: $NC_OFFICE_HOST (eigene Subdomain, z. B. office.${DOMAIN:-example.org})."
     local rc=0
-    step "Nextcloud Office (Collabora) – $NC_OFFICE_HOST"
+    nc_office_cert_ok || nc_office_nginx leise   # zuerst Port 80 (Prüfung des Zertifikats), dann das Zertifikat, dann der vollständige Block
     nc_cert "$NC_OFFICE_HOST"
     nc_office_nginx
     nc_files
@@ -1386,60 +1497,155 @@ nc_office_apply() {   # Office einrichten oder nachziehen (idempotent): Zertifik
     nc_run_log nc_dc up -d --remove-orphans || die "Collabora startet nicht – Protokoll: $NC_LOG"
     if nc_office_wait; then ok "Collabora läuft (127.0.0.1:$NC_OFFICE_PORT, RAM-Grenze $NC_OFFICE_MEM)"; else warn "Collabora antwortet noch nicht (ghostnode nextcloud logs) – beim nächsten update erneut geprüft."; rc=1; fi
     if nc_app_pinned richdocuments "$NC_OFFICE_APP_VERSION" "$NC_OFFICE_APP_URL" "$NC_OFFICE_APP_SHA256" 1; then NC_OFFICE_APP=$NC_APP_HAVE; else rc=1; fi
-    [ -n "$NC_OFFICE_APP" ] && { nc_office_configure || rc=1; }
+    nc_save; nc_state
+    return $rc
+}
+nc_office_to_eigen() {   # auf den eigenen Server umstellen, ERST wenn er gesund antwortet; bei Fehler zurück auf den Stand davor → 0 ok, 1 nichts geändert/zurückgenommen
+    local prev=$OFS_MODE by=${1:-manual} why=${2:-manuell} rc
+    if [ -z "$NC_OFFICE_APP" ]; then warn "Office: richdocuments fehlt – Nextcloud unverändert."; return 1; fi
+    if ! nc_office_cert_ok; then warn "Office: noch ohne Zertifikat für $NC_OFFICE_HOST (DNS: $NC_OFFICE_HOST A $(public_ip 2>/dev/null || echo '<Server-IP>')) – Nextcloud unverändert, dann: ghostnode nextcloud office an"; return 1; fi
+    if ! nc_office_healthy; then warn "Office: Collabora antwortet nicht gesund (lokal oder über https://$NC_OFFICE_HOST) – Nextcloud unverändert (ghostnode nextcloud logs)."; return 1; fi
+    if nc_office_apply_mode eigen "$by" "$why"; then rc=0; else rc=$?; fi
+    if [ "$rc" != 0 ]; then
+        warn "Office: Umstellen auf https://$NC_OFFICE_HOST fehlgeschlagen (richdocuments) – Rücknahme auf den Stand davor."
+        if [ "$prev" != eigen ] && nc_office_code_app >/dev/null 2>&1; then nc_office_set_ersatz "$(nc_office_code_app)" || warn "Rücknahme auf den Ersatz ebenfalls fehlgeschlagen – ghostnode nextcloud office status"; fi
+        return 1
+    fi
+    ok "Office: Nextcloud nutzt jetzt den eigenen Collabora-Server https://$NC_OFFICE_HOST (wopi_url + public_wopi_url, WOPI nur aus $(nc_office_allowlist), Zertifikatsprüfung an)"
+}
+nc_office_apply() {   # nc_office_apply an|update – Office einrichten bzw. bei install/update nachziehen (idempotent) → 0 ok, 1 Teilfehler
+    local kind=${1:-update} rc=0
+    step "Nextcloud Office (Collabora) – $NC_OFFICE_HOST"
+    nc_office_infra || rc=1
+    nc_office_st_load
+    if [ "$kind" = update ] && [ "$OFS_MODE" = ersatz ]; then
+        ok "Office: Nextcloud läuft auf dem Ersatz (eingebaute CODE) – zurück zum eigenen Server: ghostnode nextcloud office an$([ "$OFS_BY" = auto ] && [ "$OFS_AUTO" = 1 ] && echo ' (oder automatisch, sobald er wieder gesund ist)')"
+    elif [ "$kind" = update ] && [ "$OFS_MODE" = eigen ]; then
+        if nc_office_healthy; then nc_office_set_eigen || { warn "Office: Einstellungen von richdocuments nicht (vollständig) übernommen – Protokoll: $NC_LOG"; rc=1; }
+        else warn "Office: Collabora ist nicht gesund – Einstellungen unverändert (der 10-Minuten-Abgleich entscheidet über den Ersatz)."; rc=1; fi
+    else
+        nc_office_to_eigen manual manuell || rc=1
+    fi
     nc_save; nc_state
     return $rc
 }
 nc_office_selfcheck() {   # → 0 ok, 1 Fehler (Gründe als „fail“)
     local bad=0
-    if nc_dc ps --status running --services 2>/dev/null </dev/null | grep -qx office; then ok "Selbsttest: Collabora-Container läuft"; else fail "Selbsttest: Collabora-Container läuft nicht (ghostnode nextcloud logs)"; bad=1; fi
-    if [ -s "$NC_LE_LIVE/$NC_OFFICE_HOST/fullchain.pem" ]; then
+    if nc_office_running; then ok "Selbsttest: Collabora-Container läuft"; else fail "Selbsttest: Collabora-Container läuft nicht (ghostnode nextcloud logs)"; bad=1; fi
+    if nc_office_cert_ok; then
         if nc_office_reach; then ok "Selbsttest: Nextcloud erreicht https://$NC_OFFICE_HOST/hosting/discovery (Zertifikat geprüft)"
         else fail "Selbsttest: Nextcloud erreicht https://$NC_OFFICE_HOST nicht (DNS-Eintrag $NC_OFFICE_HOST? Der Server muss seine eigene öffentliche Adresse aus dem Container erreichen; Firewall 443?)"; bad=1; fi
     else warn "Selbsttest: Office ohne Zertifikat – DNS: $NC_OFFICE_HOST A $(public_ip 2>/dev/null || echo '<Server-IP>'), dann: ghostnode nextcloud office an"; fi
     return $bad
 }
-nc_office_off() {   # Container + nginx-Block weg, richdocuments aus – Daten, Zertifikat und Einstellungen bleiben
+nc_office_watch() {   # Wächter im 10-Minuten-Abgleich: Container prüfen; 2× hintereinander ungesund → Ersatz + Warnung; 2× gesund → zurück (nur wenn die Automatik umgeschaltet hat) → immer 0
+    nc_load
+    [ "${NC_OFFICE:-0}" = 1 ] && [ "${NC_READY:-0}" = 1 ] || return 0
+    nc_office_st_load
+    [ "$OFS_AUTO" = 1 ] || return 0
+    nc_svc_running app || return 0   # Nextcloud selbst steht (Update/Wartung): nichts werten
+    local now h=0 prev_h=$OFS_HEALTHY since
+    now=$(date +%s); since=$((now - OFS_SWITCHED))
+    nc_office_healthy && h=1
+    if [ "$h" = 1 ]; then OFS_OKS=$((OFS_OKS + 1)); OFS_FAILS=0; else OFS_FAILS=$((OFS_FAILS + 1)); OFS_OKS=0; nc_office_log "Collabora ungesund ($OFS_FAILS. Prüfung hintereinander)"; fi
+    OFS_HEALTHY=$h; OFS_CHECKED=$now
+    if [ "$OFS_MODE" = eigen ] && [ "$h" = 0 ] && [ "$OFS_FAILS" -ge "$NC_OFFICE_STRIKES" ]; then
+        if ! nc_office_code_app >/dev/null 2>&1; then
+            [ "$OFS_FAILS" = "$NC_OFFICE_STRIKES" ] && { warn "Office: Collabora $OFS_FAILS× ungesund, aber kein Ersatz installiert (App richdocumentscode über das App-Store-Fenster: ghostnode nextcloud appstore an)."; nc_office_log "kein Ersatz installiert – kein Wechsel"; }
+        elif [ "$since" -lt "$NC_OFFICE_HOLD" ]; then
+            nc_office_log "Wechsel auf den Ersatz aufgeschoben (Flatterschutz: letzter Wechsel vor ${since}s, Mindestabstand ${NC_OFFICE_HOLD}s)"
+        elif nc_office_apply_mode ersatz auto ungesund; then
+            warn "Office: Collabora $NC_OFFICE_STRIKES× hintereinander ungesund – Nextcloud nutzt jetzt den ERSATZ (eingebaute CODE). Prüfen: ghostnode nextcloud office status · Zurück erfolgt automatisch."
+        else warn "Office: Umschalten auf den Ersatz fehlgeschlagen (Protokoll: $NC_LOG)."; fi
+    elif [ "$OFS_MODE" = ersatz ] && [ "$OFS_BY" = auto ] && [ "$h" = 1 ] && [ "$OFS_OKS" -ge "$NC_OFFICE_STRIKES" ]; then
+        if [ "$since" -lt "$NC_OFFICE_HOLD" ]; then nc_office_log "Rückwechsel aufgeschoben (Flatterschutz: letzter Wechsel vor ${since}s, Mindestabstand ${NC_OFFICE_HOLD}s)"
+        elif nc_office_apply_mode eigen auto gesund; then ok "Office: Collabora $NC_OFFICE_STRIKES× hintereinander gesund – Nextcloud nutzt wieder den eigenen Server."
+        else warn "Office: Rückwechsel auf den eigenen Server fehlgeschlagen – bleibt auf dem Ersatz (Protokoll: $NC_LOG)."; fi
+    fi
+    nc_office_st_save
+    [ "$prev_h" = "$h" ] || nc_state
+    return 0
+}
+nc_office_off() {   # Container + nginx-Block weg; Nextcloud bleibt auf dem Ersatz (falls vorhanden), sonst richdocuments aus – Daten, Zertifikat und App-Dateien bleiben
+    local code=''
+    code=$(nc_office_code_app 2>/dev/null) || code=''
+    nc_office_st_load
+    if [ -n "$code" ]; then nc_office_apply_mode ersatz manual aus || warn "Umstellen auf den Ersatz fehlgeschlagen – ghostnode nextcloud office ersatz"
+    else nc_run_log nc_occ app:disable richdocuments </dev/null || warn "richdocuments ließ sich nicht ausschalten (läuft Nextcloud?) – ghostnode nextcloud occ app:disable richdocuments"; OFS_MODE=''; nc_office_st_save; fi
     NC_OFFICE=0; nc_save
     nc_office_nginx_off
     nc_files
     nc_run_log nc_dc up -d --remove-orphans || warn "Collabora nicht sauber gestoppt – docker ps prüfen."
     nc_run_log docker network rm "${NC_PROJECT}_office_net" || true
-    nc_run_log nc_occ app:disable richdocuments </dev/null || warn "richdocuments ließ sich nicht ausschalten (läuft Nextcloud?) – ghostnode nextcloud occ app:disable richdocuments"
+    nc_office_log "Office aus (Container + nginx-Block entfernt, Nextcloud: ${code:+Ersatz $code}${code:-richdocuments aus})"
     nc_state
+    [ -n "$code" ]   # Rückgabe: 0 = Nextcloud bleibt auf dem Ersatz
 }
-nc_office_cmd() {   # ghostnode nextcloud office [an|aus|status]
+nc_office_status() {
+    local run ver code g
+    nc_office_st_load
+    ver=$(nc_app_ver richdocuments); code=$(nc_office_code_app 2>/dev/null) || code=''
+    echo "${c_b}Nextcloud Office${c_0}  eigener Server (Collabora): $([ "$NC_OFFICE" = 1 ] && echo "an – https://$NC_OFFICE_HOST" || echo 'aus (Standard) – einschalten: ghostnode nextcloud office an')"
+    echo "  Nextcloud nutzt: $(nc_office_mode_text)"
+    echo "  Ersatz:      $([ -n "$code" ] && echo "bereit – $code $(nc_app_ver "$code") (Updates im App-Store-Fenster: ghostnode nextcloud appstore an)" || echo 'nicht installiert (App richdocumentscode über das App-Store-Fenster: ghostnode nextcloud appstore an)')"
+    echo "  App:         richdocuments ${ver:-–} (fest: $NC_OFFICE_APP_VERSION)"
+    if [ "$NC_OFFICE" = 1 ]; then
+        run=$(nc_dc ps --status running --services 2>/dev/null </dev/null || true)
+        echo "  Container:   $(grep -qx office <<<"$run" && echo läuft || echo aus) · ${NC_OFFICE_IMAGE%@*} (Tag + Digest fest) · RAM-Grenze $NC_OFFICE_MEM · nur 127.0.0.1:$NC_OFFICE_PORT"
+        echo "  Zustand:     Collabora $(nc_office_wait_once && echo 'antwortet' || echo 'antwortet NICHT') lokal · Nextcloud erreicht es: $(nc_office_reach && echo ja || echo nein)"
+        nc_office_cert_ok || echo "  ⚠ noch ohne Zertifikat – DNS: $NC_OFFICE_HOST A $(public_ip 2>/dev/null || echo '<Server-IP>'), dann: ghostnode nextcloud office an"
+    fi
+    g="Automatik:   $([ "$OFS_AUTO" = 1 ] && echo "an (alle 10 min; $NC_OFFICE_STRIKES× ungesund → Ersatz, $NC_OFFICE_STRIKES× gesund → zurück, Mindestabstand $((NC_OFFICE_HOLD / 60)) min)" || echo 'aus (ghostnode nextcloud office auto an)')"
+    echo "  $g"
+    echo "  Zähler:      ungesund $OFS_FAILS · gesund $OFS_OKS$([ "$OFS_CHECKED" -gt 0 ] && echo " · zuletzt geprüft $(date -d "@$OFS_CHECKED" '+%d.%m.%Y %H:%M')")"
+    if [ "$OFS_SWITCHED" -gt 0 ]; then
+        echo "  Letzter Wechsel: $(date -d "@$OFS_SWITCHED" '+%d.%m.%Y %H:%M') → $OFS_MODE ($([ "$OFS_BY" = auto ] && echo automatisch || echo 'von Hand'), $OFS_REASON)"
+    else echo "  Letzter Wechsel: –"; fi
+    [ "$OFS_MODE" = ersatz ] && [ "$OFS_BY" = auto ] && echo "  ⚠ Nextcloud läuft wegen eines kranken Collabora-Containers auf dem ERSATZ – Ursache: ghostnode nextcloud logs"
+    return 0
+}
+nc_office_cmd() {   # ghostnode nextcloud office [an|aus|ersatz|auto an|aus|status|pruefen]
     nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
     nc_load
-    local run
+    local code
     case "${1:-status}" in
-        status)
-            echo "${c_b}Nextcloud Office (Collabora)${c_0}  $([ "$NC_OFFICE" = 1 ] && echo "an – https://$NC_OFFICE_HOST" || echo 'aus (Standard) – einschalten: ghostnode nextcloud office an')"
-            if [ "$NC_OFFICE" = 1 ]; then
-                run=$(nc_dc ps --status running --services 2>/dev/null </dev/null || true)
-                echo "  Container:   $(grep -qx office <<<"$run" && echo läuft || echo aus) · ${NC_OFFICE_IMAGE%@*} (Tag + Digest fest) · RAM-Grenze $NC_OFFICE_MEM · nur 127.0.0.1:$NC_OFFICE_PORT"
-                echo "  App:         richdocuments ${NC_OFFICE_APP:-–} (fest: $NC_OFFICE_APP_VERSION)"
-                echo "  Collabora:   $(nc_office_wait_once && echo 'antwortet' || echo 'antwortet nicht') lokal · Nextcloud erreicht es: $(nc_office_reach && echo ja || echo nein)"
-                [ -s "$NC_LE_LIVE/$NC_OFFICE_HOST/fullchain.pem" ] || echo "  ⚠ noch ohne Zertifikat – DNS: $NC_OFFICE_HOST A $(public_ip 2>/dev/null || echo '<Server-IP>'), dann: ghostnode nextcloud office an"
-            fi
-            return 0 ;;
+        status) nc_office_status ;;
         an)
             nc_pins_ok || die "Office ist nicht fest eingetragen (NC_OFFICE_* oben im Modul) – nichts installiert."
             [ "${NC_READY:-0}" = 1 ] || die "Nextcloud ist noch nicht fertig eingerichtet – zuerst: ghostnode nextcloud install"
             NC_OFFICE=1; nc_save
-            nc_office_apply || warn "Office ist nicht vollständig eingerichtet – Hinweise oben, danach: ghostnode nextcloud office an"
+            nc_office_apply an || true
+            nc_office_st_load
             echo
             echo "  ${c_b}Office:${c_0} https://$NC_OFFICE_HOST (Dokumente öffnen sich in Nextcloud → Dateien)"
             echo "   1. DNS: $NC_OFFICE_HOST  A  $(public_ip 2>/dev/null || echo '<Server-IP>')  – ohne Eintrag kein Zertifikat (dann erneut: ghostnode nextcloud office an)."
-            echo "   2. Wer Nextcloud nutzen darf (Recht cloud.access), darf auch Office – eine eigene Berechtigung gibt es nicht."
-            nc_office_selfcheck || die "Office-Selbsttest fehlgeschlagen – Gründe oben (ghostnode nextcloud logs)." ;;
+            echo "   2. Wer Nextcloud nutzen darf (Recht cloud.access), darf auch Office; Gruppen-Beschränkungen von Nextcloud Office bleiben unberührt."
+            echo "   3. Fällt der Container aus, schaltet der Abgleich selbst auf den Ersatz (eingebaute CODE) und später zurück: ghostnode nextcloud office auto aus schaltet das ab."
+            nc_office_selfcheck || die "Office-Selbsttest fehlgeschlagen – Gründe oben (ghostnode nextcloud logs)."
+            [ "$OFS_MODE" = eigen ] || die "Nextcloud nutzt den eigenen Collabora-Server noch nicht – Hinweise oben, danach: ghostnode nextcloud office an" ;;
+        ersatz)
+            [ "${NC_READY:-0}" = 1 ] || die "Nextcloud ist noch nicht fertig eingerichtet – zuerst: ghostnode nextcloud install"
+            code=$(nc_office_code_app) || die "Ersatz fehlt: die App richdocumentscode (eingebaute CODE) ist nicht installiert – über das App-Store-Fenster holen: ghostnode nextcloud appstore an, dann in Nextcloud → Apps „Built-in CODE Server“ installieren."
+            [ -n "$(nc_app_ver richdocuments)" ] || nc_app_pinned richdocuments "$NC_OFFICE_APP_VERSION" "$NC_OFFICE_APP_URL" "$NC_OFFICE_APP_SHA256" 1 || die "richdocuments fehlt und ließ sich nicht installieren."
+            nc_office_st_load
+            nc_office_apply_mode ersatz manual manuell || die "Umschalten auf den Ersatz fehlgeschlagen – Protokoll: $NC_LOG"
+            ok "Nextcloud nutzt jetzt den ERSATZ (eingebaute CODE, $code). Der Collabora-Container bleibt$([ "$NC_OFFICE" = 1 ] && echo ' und läuft weiter' || echo ' aus'); die Automatik schaltet nicht von selbst zurück – zurück: ghostnode nextcloud office an" ;;
         aus|off)
-            nc_office_off
-            ok "Office aus (Container + nginx-Block entfernt, richdocuments deaktiviert). Dateien bleiben unverändert; Zertifikat $NC_OFFICE_HOST bleibt: certbot delete --cert-name $NC_OFFICE_HOST" ;;
-        *) die "Aufruf: ghostnode nextcloud office [an|aus|status]" ;;
+            nc_office_off && ok "Office-Container aus (Container + nginx-Block entfernt) – Nextcloud bleibt auf dem Ersatz (eingebaute CODE). Zertifikat $NC_OFFICE_HOST bleibt: certbot delete --cert-name $NC_OFFICE_HOST" \
+                || warn "Office-Container aus – ohne Ersatz ist richdocuments ausgeschaltet (Dateien/App-Dateien bleiben). Zertifikat $NC_OFFICE_HOST bleibt: certbot delete --cert-name $NC_OFFICE_HOST" ;;
+        auto)
+            nc_office_st_load
+            case "${2:-}" in
+                an|on) OFS_AUTO=1; OFS_FAILS=0; OFS_OKS=0 ;;
+                aus|off) OFS_AUTO=0; OFS_FAILS=0; OFS_OKS=0; [ "$OFS_MODE" = ersatz ] && OFS_BY=manual ;;   # bleibt dann, wo es ist
+                *) die "Aufruf: ghostnode nextcloud office auto an|aus" ;;
+            esac
+            nc_office_st_save; nc_state; nc_office_log "Automatik ${2:-}"
+            ok "Automatischer Wechsel: $([ "$OFS_AUTO" = 1 ] && echo an || echo aus)" ;;
+        pruefen|watch) nc_office_watch; nc_office_st_load; ok "Office geprüft: $(nc_office_mode_text), ungesund $OFS_FAILS · gesund $OFS_OKS" ;;
+        *) die "Aufruf: ghostnode nextcloud office [an|aus|ersatz|auto an|aus|status|pruefen]" ;;
     esac
 }
-nc_office_wait_once() { [ "$(curl --noproxy '*' -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$NC_OFFICE_PORT/hosting/discovery" 2>/dev/null)" = 200 ]; }
 nc_sso_cmd() {   # ghostnode nextcloud sso [an|aus|status]
     nc_installed || die "Nextcloud ist hier nicht eingerichtet – zuerst: ghostnode nextcloud install"
     nc_load
@@ -1620,10 +1826,10 @@ cmd_nextcloud() {   # ghostnode nextcloud [status|install|update|remove [--daten
         sso|anmeldung) nc_sso_cmd "${pos[0]:-status}" ;;
         speicher|storage) nc_speicher_cmd "${pos[0]:-status}" ;;
         push) nc_push_cmd "${pos[0]:-status}" ;;
-        office|collabora) nc_office_cmd "${pos[0]:-status}" ;;
+        office|collabora) nc_office_cmd "${pos[0]:-status}" "${pos[1]:-}" ;;
         appstore|apps) nc_appstore_cmd "${pos[0]:-status}" ;;
         sync|abgleich) nc_installed || die "Nicht eingerichtet."; nc_sync "${pos[0]:-jetzt}" || exit 1 ;;
-        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]|office [an|aus|status]]" ;;
+        *) die "Aufruf: ghostnode nextcloud [status|install [--domain=cloud.D]|update|remove [--daten-loeschen]|logs|occ BEFEHL …|sso [an|aus|status]|speicher [status|an --host=H --user=U [--port=23]|aus]|sync [jetzt|alle|status]|push [an|aus|status]|appstore [an [--minuten=N]|aus|status]|office [an|aus|ersatz|auto an|aus|status|pruefen]]" ;;
     esac
 }
 # <<< gn-nextcloud
