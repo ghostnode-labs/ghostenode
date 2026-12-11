@@ -690,6 +690,7 @@ case "$CMD" in
         want web && { nginx_h2_migrate || warn "nginx: HTTP/2 nicht nachgezogen (Server-Blöcke unverändert)."; }   # ⚡ HTTP/2 in vorhandenen Blöcken (idempotent, nginx -t + Rückbau)
         want web && { nginx_upgrade_migrate || warn "nginx: Upgrade-Kopfzeile nicht nachgezogen (Server-Blöcke unverändert)."; }   # HTTP/2: „Upgrade: h2c“ von Apache ausblenden (sonst leere Antworten)
         want web && { nginx_con_migrate || warn "nginx: Weiterleitung /con.php nicht nachgezogen (Server-Blöcke unverändert)."; }   # alte Adresse con.php → conplan.php (Windows-Dateiname)
+        want web && { nginx_data_migrate || warn "nginx: Sperre für /data/ nicht nachgezogen (Server-Blöcke unverändert)."; }   # data/ nie ausliefern (Verteidigung in der Tiefe)
         tempo_server || warn "Speedboost nicht (vollständig) angewendet – Details: $0 tempo status"   # ⚡ eingeschaltete Punkte erneut anwenden (idempotent); setzt auch den OPcache zurück, wenn neue PHP-Dateien da sind
         want web && { dpkg -s fonts-dejavu-core >/dev/null 2>&1 || apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true; }   # Schrift für Poster-Platzhalter
         want web && [ "$RUN_MODE" = systemd ] && setup_live

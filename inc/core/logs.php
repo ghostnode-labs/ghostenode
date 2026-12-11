@@ -227,6 +227,19 @@ function log_record(string $area, string $action, array $o = [], bool $admin = t
     log_event($area, $action, $o);
     if ($admin) log_admin($area, $action, $o);
 }
+/**
+ * Wie log_record, aber für 18+-Vorgänge mit Personenbezug (Verified 18+ vergeben/entziehen, Ausweis-Prüfung; Lead 2026-12-11):
+ * Einzelheiten (Ziel, Notiz, Grund) NUR ins Ereignis-Log und – $admin – ins Audit-Log, beide als 18+ markiert (maskiert, nach Discord
+ * nur „🔞 ***“). Das alte audit_log (für audit.view unmaskiert sichtbar) bekommt nur „🔞 ***“ – ohne Person, Ziel oder Text.
+ */
+function log_record_nsfw(string $action, array $o = [], bool $admin = true): void {
+    $o['nsfw'] = 1;
+    $lvl = (string)($o['level'] ?? 'info');
+    $GLOBALS['__log_no_mirror'] = true;
+    try { audit('🔞 ***', '', $lvl === 'info' ? 'info' : 'security', ['id' => null, 'username' => '']); }
+    finally { $GLOBALS['__log_no_mirror'] = false; }
+    try { log_event('nsfw', $action, $o); if ($admin) log_admin('nsfw', $action, $o); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+}
 
 // ---------------------------------------------------------------- Versand nach Discord
 

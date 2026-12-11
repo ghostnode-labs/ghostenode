@@ -100,7 +100,7 @@ const PAGE_IGNORE = ['index.php', 'events.php', 'nexusclubs.php', 'twitchext.php
     // 9.x: Discord-Zentrale + Bot-Dashboard sind ein Menüpunkt „Discord“ (discord.php); botdash.php bleibt als Anmelde-Schritt, botapi.php ist die Bot-Schnittstelle
     'botdash.php', 'botapi.php',
     // 9.4: 🔞 18+-Zentrale (Daten & Ein-Klick-Privat, Regeln) – nie im öffentlichen Menü, erreichbar aus App, Nexus Web und Bot
-    'daten18.php', 'regeln18.php',
+    'daten18.php', 'regeln18.php', 'alter18.php',   // alter18.php: 18+ per Ausweis-Kopie (Prüfung durch die Besitzerin), verlinkt aus Mein Bereich → Verified 18+
     // Besitzerin 2026-12-07: die frühere 18+-Galerie ist jetzt „Medien“ (medien.php, Schalter SFW/NSFW) – nsfw.php leitet nur noch weiter
     'nsfw.php',
     // Schnittstellen ohne eigene Seite (Besitzerin 2026-12-07: „einsortieren“): Admin-App, Profilbilder, Mail-Anmeldung/-Einrichtung

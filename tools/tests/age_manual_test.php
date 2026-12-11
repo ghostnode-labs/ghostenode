@@ -36,7 +36,8 @@ $db = site_db(); $nx = nx_db();
 acc_schema(); fg_schema();
 set_setting('discord_nsfw_off', '');
 $one = function (PDO $d, string $sql, array $p = []) { $s = $d->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
-$audits = fn(string $a) => (int)$one($db, 'SELECT COUNT(*) FROM audit_log WHERE action = ?', [$a]);
+$audits = fn(string $a) => (int)$one($db, 'SELECT COUNT(*) FROM event_log WHERE action = ? AND nsfw = 1', [$a]);   // Lead 2026-12-11: Einzelheiten nur im 18+-markierten Ereignis-Log
+$oldlog = fn(string $a) => (int)$one($db, 'SELECT COUNT(*) FROM audit_log WHERE action = ? OR detail LIKE ?', [$a, '%' . $a . '%']);
 $nwlogs = fn(string $a, string $target) => (int)$one(nw_db(), 'SELECT COUNT(*) FROM warn_log WHERE action = ? AND target = ?', [$a, $target]);
 $status = function (string $state, array $fps) { file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' => false,
     'approvers' => ['state' => $state, 'count' => count($fps), 'fps' => $fps, 'error' => $state === 'fehler' ? 'Freigabe-Ordner hat falsche Rechte' : '']])); };
@@ -116,7 +117,11 @@ t($a['age_src'] === 'manual' && $a['age_status'] === 'manuell' && (int)$a['age_m
 t(nx_verified18($a) && !nx_nsfw_allowed($a) && nx_public($a)['verified18'] && nx_public($a)['age_manual'] && !nx_public($a)['nsfw_on'], 'Verified 18+ zählt, NSFW schaltet die Person selbst ein');
 t($audits('Nexus: 18+ manuell vergeben (Besitzerin)') === 1 && $nwlogs('Besitzerin: Verified 18+ manuell vergeben', $V['ann']) === 1
     && (int)$one($db, "SELECT COUNT(*) FROM admin_audit WHERE action = 'Nexus: 18+ manuell vergeben (Besitzerin)'") === 1, 'Vergabe: Sicherheits-Audit + Nexus-Protokoll + Audit-Log (wer, Ziel, Tage, Notiz)');
-t(strpos((string)$one($db, "SELECT detail FROM audit_log WHERE action = 'Nexus: 18+ manuell vergeben (Besitzerin)'"), '30 Tage') !== false, 'Protokoll enthält Ziel, Tage und Notiz');
+t(strpos((string)$one($db, "SELECT detail FROM event_log WHERE action = 'Nexus: 18+ manuell vergeben (Besitzerin)'"), '30 Tage') !== false
+    && (string)$one($db, "SELECT target FROM event_log WHERE action = 'Nexus: 18+ manuell vergeben (Besitzerin)'") === $V['ann'], 'Ereignis-Log (18+-markiert) enthält Ziel, Tage und Notiz');
+$stars = $db->query("SELECT detail, username, user_id FROM audit_log WHERE action = '🔞 ***'")->fetchAll(PDO::FETCH_ASSOC);
+t($oldlog('Nexus: 18+ manuell vergeben (Besitzerin)') === 0 && $oldlog('Nexus: 18+ manuell vergeben abgelehnt') === 0 && (int)$one($db, 'SELECT COUNT(*) FROM audit_log WHERE detail LIKE ?', ['%' . $V['ann'] . '%']) === 0
+    && count($stars) >= 6 && !array_filter($stars, fn($x) => $x['detail'] !== '' || $x['username'] !== '' || $x['user_id'] !== null), 'altes audit_log: nur „🔞 ***“ ohne VRChat-ID, Notiz oder Person');
 $m90 = admin_nexus_age_grant($uO, ['vrc_id' => $V['bob'], 'days' => '90'] + $ok);
 t(nx_verified18($acc('bob')) && (int)$acc('bob')['age_until'] <= time() + 90 * 86400, '90 Tage (Höchstwert) erlaubt, Bestätigung im 5-Minuten-Fenster');
 t(stc_adult_total() >= 3, 'Statistik zählt manuelle Freigaben wie nx_verified18');
@@ -168,6 +173,7 @@ t(nx_verified18($acc('bob')), 'erneut vergeben');
 admin_nexus_post('nx_age_revoke', ['vrc_id' => $V['bob']]);
 $b = $acc('bob');
 t(!nx_verified18($b) && $b['age_src'] === '' && (int)$b['age_manual_until'] === 0 && $b['age_manual_by'] === '' && $b['age_manual_note'] === '' && $b['age_status'] === 'entzogen (Admin)', 'Entziehen löscht die manuelle Freigabe vollständig');
+t($audits('Nexus: 18+ entzogen') >= 1 && $oldlog('Nexus: 18+ entzogen') === 0 && (int)$one($db, 'SELECT COUNT(*) FROM audit_log WHERE detail LIKE ?', ['%' . $V['bob'] . '%']) === 0, 'Entziehen: Ereignis-Log ja, altes audit_log nur „🔞 ***“');
 
 // ---------- Geräte-Freigabe (Freigabe-Geräte eingetragen) ----------
 $mkkey = function () { $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem = openssl_pkey_get_details($k)['key'];

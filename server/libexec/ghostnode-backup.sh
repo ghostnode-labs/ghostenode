@@ -39,7 +39,8 @@ if [ "@WANT_WEB@" = 1 ]; then
     if [ "$GN_SQ" = 0 ]; then echo "SQLite-Kopie der Webseite: ok ($(tail -n 1 "$GN_SQ_LOG" | cut -c1-200))"
     else echo "SQLite-Kopie der Webseiten-Datenbank fehlgeschlagen: $(tail -n 3 "$GN_SQ_LOG" 2>/dev/null | tr '\n' ' ' | cut -c1-400)" >&2; SPIEGEL_FEHLER=3; fi
     rm -rf "$S" "$GN_SQ_LOG"
-    tar -czf "$W/webseite-data.tar.gz" -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads )
+    # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup
+    tar -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck -C "@WEB_DIR@" data $( [ -d "@WEB_DIR@/uploads" ] && echo uploads )
 fi
 [ -d /var/lib/mumble-server ] && tar -czf "$W/mumble.tar.gz" -C /var/lib mumble-server
 [ -d /opt/ghostnode/discord-bot/data ] && tar -czf "$W/bot-data.tar.gz" -C /opt/ghostnode/discord-bot data

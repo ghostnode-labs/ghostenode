@@ -268,7 +268,10 @@ SPEC = {
      'if [ -n "$GN_UNSICHER" ]; then echo "WARNUNG: Backup gespeichert, aber unvollständig – unsichere Datei(en) ausgelassen: $GN_UNSICHER" >&2; SPIEGEL_FEHLER=4; fi\n', ''),
     # 2026-12-09: Import-Zugang (Token eines Cloud-Imports, ghostnode speicher import) nicht im Archiv
     ('# 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)\n'
-     'tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode\n', 'tar -czf "$W/einstellungen.tar.gz" -C / etc/ghostnode\n')]),
+     'tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode\n', 'tar -czf "$W/einstellungen.tar.gz" -C / etc/ghostnode\n'),
+    # 2026-12-11: Ausweis-Kopien (data/idcheck, verschlüsselt, höchstens 7 Tage) nie im Backup
+    ('    # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup\n    tar -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck -C "@WEB_DIR@" data $(',
+     '    tar -czf "$W/webseite-data.tar.gz" -C "@WEB_DIR@" data $(')]),
  'ghostnode-watchdog.sh': ([('# S2: setup.conf wird als root geladen', 'fi', '[ -r /etc/ghostnode/setup.conf ] && . /etc/ghostnode/setup.conf\n')], [
     ('[ -z "$W_UNSICHER" ] || echo "$W_UNSICHER" >&2   # am Ende noch einmal: ghostnode-run protokolliert nur die letzten Zeilen\n', '')]),
  'ghostnode-cron.sh': ([('# S2: web.env (Geheimnisse der Webseite)', 'if [ -r "@CONF_DIR@/web.env" ]; then gn_vertraut "@CONF_DIR@/web.env" || exit 1; set -a; . "@CONF_DIR@/web.env"; set +a; fi',
