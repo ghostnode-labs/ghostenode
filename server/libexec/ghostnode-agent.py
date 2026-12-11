@@ -794,6 +794,9 @@ def job_allowed(act, arg, by, otp, appr, rid):
         if su_only(act, arg) and approvers()[0] != 'aus':   # 🔐 kritisch + Freigabe-Geräte eingetragen → Bestätigung auf dem Gerät
             ok, why = approval_check(appr, rid, act, arg, by)
             return ok, why, (why if ok else '')
+        if act == 'nc_tool' and appr is not None and approvers()[0] != 'aus':   # ☁️ Konto-Werkzeug mit Freigabe: Gerät bestätigt → Superuser-Merkmal (N1)
+            ok, why = approval_check(appr, rid, act, arg, by)
+            return ok, why, (why if ok else '')
         return True, '', ''
     if appr is not None:   # 🔐 normaler Admin mit Freigabe: statt Server-Code, nie Superuser-Aufträge
         if su_only(act, arg): return False, 'Das dürfen nur Superuser – auch mit Freigabe nicht.', ''
@@ -1605,7 +1608,7 @@ NCT_MAIL = re.compile(r'[A-Za-z0-9_%+](?:[A-Za-z0-9._%+-]{0,62}[A-Za-z0-9_%+-])?
 NCT_QUOTA = re.compile(r'none|default|[1-9][0-9]{0,4}(?:MB|GB|TB)')
 def _nct_uid(v): return bool(NCT_UID.fullmatch(v)) and (v.lower() != 'alle' or v == 'alle')   # „ALLE“/„Alle“ nie (Verwechslung mit alle)
 NCT_ADMIN_NAME = 'notfall-admin'   # Notfall-Admin (NC_ADMIN_NAME im Root-Script): nie deaktivieren – Nextcloud vergleicht Kennungen ohne Groß-/Kleinschreibung
-NCT_SHARE = re.compile(r'(/(?:index\.php/)?s/)[A-Za-z0-9]{4,}')
+NCT_SHARE = re.compile(r'(\\?/(?:index\.php\\?/)?s\\?/)[A-Za-z0-9]{4,}')   # auch JSON-Schreibweise \/s\/<Token> (N4)
 def nct_mask(o): return NCT_SHARE.sub(r'\1•••', SECRET_MASK.sub(r'\1\2\3\4•••', o))   # Geheimnisse + Freigabe-Links (/s/<Token>)
 def _nct_group(v): return bool(NCT_UID.fullmatch(v)) and v.lower() != 'admin'
 def _nct_mail(v): return len(v) <= 254 and '..' not in v and bool(NCT_MAIL.fullmatch(v))
@@ -1634,9 +1637,12 @@ def nct_su_only(arg):
     p = nct_parse(arg)
     if p is None: return True   # unbekannt → so streng wie möglich (wird ohnehin abgelehnt)
     return p[0] in ('zweifaktor_aus', 'gruppe_rein', 'log') or (p[0] in ('papierkorb', 'versionen', 'scan') and p[1] == ['alle'])
-def nct_env(cmd, by):
-    # Herkunft + (nur wenn hier selbst geprüft) Superuser-Merkmal für das Root-Script
-    return ['env', 'GN_NCT_VON=web'] + (['GN_NCT_SU=1'] if superuser_ok(by)[0] else []) + cmd
+def nct_env(cmd, by, fgnote=''):
+    # Herkunft + (nur wenn hier selbst geprüft) Superuser-Merkmal für das Root-Script. Sind Freigabe-Geräte eingetragen, gilt das Merkmal
+    # nur mit bestätigter Freigabe – sonst könnte eine übernommene Webseite mit by=<Superuser> Konten der Gruppe admin ändern (N1).
+    # Vererbte GN_NCT_* aus der Umgebung des Agents werden nie weitergereicht (N3).
+    su = superuser_ok(by)[0] and (approvers()[0] == 'aus' or bool(fgnote))
+    return ['env', '-u', 'GN_NCT_SU', '-u', 'GN_NCT_BG', 'GN_NCT_VON=web'] + (['GN_NCT_SU=1'] if su else []) + cmd
 def nct_action(arg):
     p = nct_parse(arg)
     if p is None: return (['sh', '-c', 'echo "Ungültiges Nextcloud-Werkzeug oder ungültige Angabe"; exit 1'], 5)
@@ -1921,7 +1927,7 @@ def requests():
                 os.chmod(res + '.tmp', 0o640); os.chown(res + '.tmp', 0, gid); os.replace(res + '.tmp', res)
                 continue
         seal = None
-        if act == 'nc_tool': cmd = nct_env(cmd, by)   # ☁️ Herkunft + geprüftes Superuser-Merkmal (gn-nctool-agent)
+        if act == 'nc_tool': cmd = nct_env(cmd, by, fgnote)   # ☁️ Herkunft + geprüftes Superuser-Merkmal (gn-nctool-agent)
         log('ausgeführt %s von %s' % (act, by))
         def write(d):
             with open(res + '.tmp', 'w') as fh: json.dump(d, fh)

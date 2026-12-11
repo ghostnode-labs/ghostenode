@@ -890,7 +890,7 @@ nc_rollback() {   # nc_rollback ABBILD VERSION – Code + config + Datenbank vom
     nc_db_pw "$(nc_env_get NC_DB_PASS)"
     # Der Sicherungspunkt entstand im Wartungsmodus (config.php: maintenance = true) – VOR dem Start ausschalten, sonst wartet nc_wait_ver vergeblich
     nc_run_log nc_dc run --rm --no-deps -T -u www-data app php occ maintenance:mode --off || { warn "Wartungsmodus nach der Rücknahme nicht ausgeschaltet."; return 1; }
-    rm -f "$NC_TOOL_WSEIT"   # eine Wartung über die Werkzeuge ist damit auch vorbei
+    rm -f "$NC_TOOL_WSEIT" "$NC_BK_MARK"   # eine Wartung über die Werkzeuge/das Backup ist damit auch vorbei (N6)
     nc_run_log nc_dc up -d --remove-orphans || return 1
     nc_wait_ver "$ver" || return 1
     return 0
@@ -907,7 +907,7 @@ nc_upgrade() {   # NC_INSTALLED → NC_VERSION: Backup → Wartung → Sicherung
     nc_run_log nc_dc stop app || true
     # „occ upgrade“ verweigert im Wartungsmodus – bei gestopptem Container (niemand schreibt) mit dem ALTEN Abbild ausschalten
     nc_run_log nc_dc run --rm --no-deps -T -u www-data app php occ maintenance:mode --off || true
-    rm -f "$NC_TOOL_WSEIT"   # eine Wartung über die Werkzeuge ist damit auch vorbei
+    rm -f "$NC_TOOL_WSEIT" "$NC_BK_MARK"   # eine Wartung über die Werkzeuge/das Backup ist damit auch vorbei (N6)
     NC_PREV_IMAGE=$old; NC_PREV_VERSION=$from; NC_IMAGE_RUN=$NC_IMAGE; NC_RUN_VERSION=$to; nc_save; nc_files
     nc_run_log nc_dc up -d --remove-orphans || true
     if nc_wait_ver "$to"; then
@@ -1298,7 +1298,7 @@ nc_mail_ok() {
 nc_quota_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^(none|default|[1-9][0-9]{0,4}(MB|GB|TB))$ ]]; }   # → occ: „none“, „default“ oder „10 GB“
 nc_tool_clean() {   # stdin → höchstens NC_TOOL_MAX Zeilen à 300 Zeichen, ohne Farbcodes/Steuerzeichen, Geheimnisse geschwärzt
     sed -E 's/\x1b\[[0-9;?]*[A-Za-z]//g' | tr -d '\000-\010\013-\037\177' \
-        | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key|clientsecret)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig; s/gn[sc]_[0-9a-f]{6,}/gn•_•••/g; s#(/(index\.php/)?s/)[A-Za-z0-9]{4,}#\1•••#g" \
+        | sed -E "s/(pass(wor[dt])?|passwd|secret|token|api[-_]?key|clientsecret)([^=:]{0,40}[=:] *)(['\"]?)[^ '\",;]{6,}/\1\3\4•••/Ig; s/gn[sc]_[0-9a-f]{6,}/gn•_•••/g; s#(\\\\?/(index\.php\\\\?/)?s\\\\?/)[A-Za-z0-9]{4,}#\1•••#g" \
         | awk -v m="$NC_TOOL_MAX" '{ if (NR <= m) { if (length($0) > 300) $0 = substr($0, 1, 300) "…"; print } } END { if (NR > m) printf "… gekürzt: %d von %d Zeilen – vollständig im Terminal (ghostnode nextcloud occ …)\n", m, NR }'
 }
 nc_tool_run() { local rc; nc_occ "$@" </dev/null 2>&1 | nc_tool_clean; rc=${PIPESTATUS[0]}; return "$rc"; }   # occ im Container → gekürzte Ausgabe, Rückgabe von occ
@@ -1336,8 +1336,9 @@ nc_tool_long() {   # nc_tool_long NAME WERT… -- OCC-ARG… – im Hintergrund 
     nc_tool_lock 60 || die "Es läuft schon ein Nextcloud-Werkzeug im Hintergrund (Sperre $NC_TOOL_LOCK) – dessen Stand bleibt stehen."
     nc_tool_job läuft "${spec[*]}"
     # abgebrochen (systemctl stop, Zeitlimit, Strg+C): Endstand statt eines ewigen „läuft“ (SIGKILL fängt die Anzeige ab: „läuft“ ohne aktive Einheit)
-    trap 'nc_tool_job Fehler "'"${spec[*]}"' – abgebrochen"; exit 143' TERM INT HUP
     o=$(mktemp) || die "mktemp"; rc=0
+    # N5: occ im Container läuft nach einem Abbruch evtl. weiter – das sagt der Endstand ehrlich; die Zwischendatei wird gelöscht
+    trap 'rm -f "'"$o"'"; nc_tool_job Fehler "'"${spec[*]}"' – abgebrochen (occ läuft im Container evtl. noch weiter)"; exit 143' TERM INT HUP
     nc_tool_run "$@" > "$o" || rc=$?
     cat "$o"
     if [ "$rc" = 0 ]; then nc_tool_job ok "${spec[*]} – fertig" "$o"; else nc_tool_job Fehler "${spec[*]} – Fehler (rc=$rc)" "$o"; fi

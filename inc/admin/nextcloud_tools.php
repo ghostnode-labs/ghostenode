@@ -135,7 +135,13 @@ function nct_protected_target(string $arg): bool {
     if (!preg_match('/^[1-9][0-9]{0,11}$/D', $uid)) return false;
     try { $u = user_load((int)$uid); } catch (Throwable $e) { return true; }   // unklar → geschützt
     if (!$u) return false;
-    return !empty($u['role_is_system']) || sv_is_superuser(['username' => (string)$u['username']]);
+    return !empty($u['role_is_system']) || roles_is_owner($u) || sv_is_superuser(['username' => (string)$u['username']]);   // N2: Besitzerin immer
+}
+/** N1: Konto-Werkzeug auf EIN Konto – ein Superuser bestätigt es bei eingetragenen Freigabe-Geräten auf dem Gerät (nur dann reicht der Agent
+ *  das Superuser-Merkmal weiter; die Webseite kennt die Nextcloud-Gruppe admin nicht vorab). */
+function nct_needs_fg_su(string $arg): bool {
+    $p = nct_parse($arg);
+    return $p !== null && in_array($p[0], NCT_ACCOUNT_TOOLS, true) && ($p[1][0] ?? '') !== 'alle';
 }
 /** Not-Aus → Grund (ändernde Werkzeuge pausieren), sonst ''. Die Wartung der Webseite sperrt nicht (Lead, 2026-12-09: Arbeiten an Nextcloud gerade dann). */
 function nct_paused(): string {

@@ -724,6 +724,8 @@ is "$(cat "$T/lpl")" "disabled" "M2: lost_password_link bleibt disabled (auch na
 # G2: Freigabe-Links /s/<Token> und /index.php/s/<Token> geschwärzt
 printf '%s\n' 'Freigabe https://cloud.example.org/s/AbCdEf123456 und /index.php/s/ZyXw98765 kurz /s/ab' > "$ST/occ_out"; web su log 5; rm -f "$ST/occ_out"
 ! grep -q 'AbCdEf123456\|ZyXw98765' "$WZ" && grep -q '/s/••• und /index.php/s/•••' "$WZ"; t $(( $? == 0 )) "G2: Freigabe-Links geschwärzt ($(head -c 160 "$WZ"))"
+printf '%s\n' '{"url":"https:\/\/cloud.example.org\/s\/AbCdEf123456"}' > "$ST/occ_out"; web su log 5; rm -f "$ST/occ_out"
+! grep -q 'AbCdEf123456' "$WZ"; t $(( $? == 0 )) "N4: Freigabe-Links in JSON-Schreibweise geschwärzt ($(head -c 160 "$WZ"))"
 # G1 + Anzeige: wartung an/aus über die Werkzeuge
 : > "$NC_BK_MARK"; wz wartung an; [ -s "$NC_TOOL_WSEIT" ] && [ ! -e "$NC_BK_MARK" ]; t $(( $? == 0 )) "wartung an: Zeitpunkt für „Wartung an seit …“, Backup-Marke weg (Wartung gehört den Werkzeugen)"
 wz wartung aus; [ ! -e "$NC_TOOL_WSEIT" ]; t $(( $? == 0 )) "wartung aus: Zeitpunkt weg"
@@ -799,6 +801,9 @@ print('MASK', a.nct_mask('https://c.example/s/AbCdEf123456 /index.php/s/ZyXw9876
 print('MASKJOB', a.nct_job({'state': 'ok', 'out': 'link /s/AbCdEf123456'})['out'])
 a.superuser_ok = lambda by: (by == 'chefin', '')
 print('ENV', ' '.join(a.nct_env(['bash', '/x'], 'chefin')), '|', ' '.join(a.nct_env(['bash', '/x'], 'admin2')))
+a.approvers = lambda: ('an', {'f': '/x'})
+print('ENVFG', ' '.join(a.nct_env(['bash', '/x'], 'chefin')), '|', ' '.join(a.nct_env(['bash', '/x'], 'chefin', 'Gerät ok')))
+print('MASKJ', a.nct_mask('{"u":"https:\\/\\/c.example\\/s\\/AbCdEf123456"}'))
 import os, time as _t
 a.S = T + '/agstate'; os.makedirs(a.S, exist_ok=True)
 w0 = a.nct_wartung_seit(); open(a.S + '/nc-backup-wartung', 'w').close(); w1 = a.nct_wartung_seit()
@@ -821,9 +826,11 @@ grep -q '^SU2 True True True True False False$' "$T/agent_nct.log"; t $(( $? == 
 grep -q '^NFA ERR ERR ERR ERR ERR$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: NOTFALL-ADMIN nie deaktivieren, „ALLE“ nie als Kennung ($(grep '^NFA' "$T/agent_nct.log"))"
 grep -q '^JOB3 abgebrochen läuft läuft$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: „läuft“ ohne aktive Einheit → abgebrochen"
 grep -q '^MASK https://c.example/s/••• /index.php/s/••• password=•••$' "$T/agent_nct.log" && grep -q '^MASKJOB link /s/•••$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Freigabe-Links + Geheimnisse geschwärzt ($(grep '^MASK ' "$T/agent_nct.log"))"
-grep -q '^ENV env GN_NCT_VON=web GN_NCT_SU=1 bash /x | env GN_NCT_VON=web bash /x$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Herkunft immer, Superuser-Merkmal nur nach eigener Prüfung"
+grep -q '^ENV env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web GN_NCT_SU=1 bash /x | env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web bash /x$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Herkunft immer, Superuser-Merkmal nur nach eigener Prüfung, geerbte Merkmale entfernt (N3)"
+grep -q '^ENVFG env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web bash /x | env -u GN_NCT_SU -u GN_NCT_BG GN_NCT_VON=web GN_NCT_SU=1 bash /x$' "$T/agent_nct.log"; t $(( $? == 0 )) "N1: mit Freigabe-Geräten Superuser-Merkmal nur nach bestätigter Freigabe ($(grep '^ENVFG' "$T/agent_nct.log"))"
+grep -q '^MASKJ .*s\\/•••' "$T/agent_nct.log" && ! grep -q 'AbCdEf123456' <(grep '^MASKJ' "$T/agent_nct.log"); t $(( $? == 0 )) "N4: Freigabe-Links in JSON-Schreibweise geschwärzt ($(grep '^MASKJ' "$T/agent_nct.log"))"
 grep -q '^WS (None, None) backup True (1765000000, .werkzeuge.) backup$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Wartung an seit … (Werkzeuge vor Backup-Marke, kaputte Datei ignoriert) ($(grep '^WS' "$T/agent_nct.log"))"
-grep -q "if act == 'nc_tool': cmd = nct_env(cmd, by)" "$HERE/../../server/libexec/ghostnode-agent.py" && grep -q "if act == 'nc_tool': o = nct_mask(o)" "$HERE/../../server/libexec/ghostnode-agent.py"; t $(( $? == 0 )) "Agent: requests() reicht Merkmal durch und schwärzt Freigabe-Links"
+grep -q "if act == 'nc_tool': cmd = nct_env(cmd, by, fgnote)" "$HERE/../../server/libexec/ghostnode-agent.py" && grep -q "if act == 'nc_tool': o = nct_mask(o)" "$HERE/../../server/libexec/ghostnode-agent.py"; t $(( $? == 0 )) "Agent: requests() reicht Merkmal durch und schwärzt Freigabe-Links"
 grep -q '^CLAUDE False$' "$T/agent_nct.log"; t $(( $? == 0 )) "Agent: Claude-Konnektor darf nc_tool nie (nicht in seiner festen Liste)"
 grep -q "n\['job'\] = nct_job(json.load(open(S + '/nextcloud-werkzeug.json')), active('ghostnode-nc-werkzeug'))" "$HERE/../../server/libexec/ghostnode-agent.py" \
   && grep -q "n\['wartung_seit'\], n\['wartung_von'\] = nct_wartung_seit()" "$HERE/../../server/libexec/ghostnode-agent.py"; t $(( $? == 0 )) "Agent: status.json → nextcloud.job (mit laufender Einheit) + Wartung an seit"

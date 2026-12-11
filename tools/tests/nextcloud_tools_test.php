@@ -187,6 +187,8 @@ file_put_contents(SV_SUPERUSERS_FILE, '@' . $own . "\n@" . user_load($SU2)['user
 t(nct_protected_target('aktivieren notfall-admin') && nct_protected_target('email NOTFALL-ADMIN a@b.de') && nct_protected_target('quota Notfall-Admin 1GB')
   && nct_protected_target('quota ' . $OWN . ' 1GB') && nct_protected_target('email ' . $SU2 . ' a@b.de') && !nct_protected_target('quota ' . $VIEW . ' 1GB')
   && !nct_protected_target('quota 999999 1GB') && !nct_protected_target('benutzer_info ' . $OWN) && !nct_protected_target('papierkorb alle'), 'geschützte Ziele: Notfall-Admin (jede Schreibweise), Besitzerin, Superuser – andere nicht');
+t(nct_needs_fg_su('deaktivieren 42') && nct_needs_fg_su('email 42 a@b.de') && nct_needs_fg_su('papierkorb 42') && !nct_needs_fg_su('papierkorb alle')
+  && !nct_needs_fg_su('benutzer_info 42') && !nct_needs_fg_su('status') && !nct_needs_fg_su('kaputt;x'), 'N1: Konto-Werkzeuge auf ein Konto → Superuser braucht bei Freigabe-Geräten die Freigabe');
 $login($ADM); $stepup(); $writeStatus(['otp' => true, 'nextcloud' => $ncst]);
 foreach (['aktivieren NOTFALL-ADMIN' => ['tool' => 'aktivieren', 'uid' => 'NOTFALL-ADMIN'], 'quota Besitzerin' => ['tool' => 'quota', 'uid' => (string)$OWN, 'menge' => '1', 'einheit' => 'GB'],
           'email Superuser' => ['tool' => 'email', 'uid' => (string)$SU2, 'mail' => 'x@mail.example.org'], 'gruppe_raus Besitzerin' => ['tool' => 'gruppe_raus', 'uid' => (string)$OWN, 'group' => 'team'],

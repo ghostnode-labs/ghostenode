@@ -229,7 +229,7 @@ function sv_request(string $action, string $arg = '', string $otp = '', ?array $
         if (!preg_match('/^\d{6}$/', $otp)) throw new InvalidArgumentException('Bitte den 6-stelligen Server-Code eingeben (Authenticator-Eintrag „GhostNode Server“, eingerichtet mit „ghostnode agent-2fa“ auf dem Server).');
     } else $otp = '';
     if (!@is_dir(SV_DIR . '/requests') || !@is_writable(SV_DIR . '/requests')) throw new InvalidArgumentException('Aufträge gehen nur auf dem GhostNode-Root-Server (Agent nicht gefunden).');
-    if (sv_is_superuser($me) && sv_superuser_only($action, $arg) && fg_required_for_superuser()) {
+    if (sv_is_superuser($me) && (sv_superuser_only($action, $arg) || ($action === 'nc_tool' && nct_needs_fg_su($arg))) && fg_required_for_superuser()) {
         // 🔐 Lead, 2026-12-05: sind Freigabe-Geräte eingetragen, bestätigt der Superuser kritische Aufträge zusätzlich auf seinem Gerät –
         // der Agent nimmt sie sonst nicht an (schützt gegen eine übernommene Webseite, die sich als Superuser ausgibt).
         $r = fg_create($me, $action, $arg, true, $extra);
