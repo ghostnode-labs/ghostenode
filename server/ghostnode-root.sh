@@ -269,6 +269,9 @@ $(sa_sources_help)
                     „aus“ stellt Ubuntus Bild genau wieder her; install/update schalten es ein, außer es wurde mit „aus“ abgewählt
   videocheck [status|test|an|aus]  🎥 Video-Hilfe der 18+-Prüfung per Ausweis: wertet Einzelbilder LOKAL aus („Aufgabe erfüllt“ als Hinweis,
                     Gesichtsabgleich, Alter aus dem Geburtsdatum) – gehärteter Dienst ohne Netz; nur eine Hilfe, Verified 18+ vergibt die Besitzerin
+  loginip [status|an IP|aus]  🔐 eigene Login-IP nur für die GhostNode-Anmeldung (VRC-Nexus-Anmeldefenster bei DNS-Ausfall): nginx reicht dort
+                    nur die Anmelde-Pfade der Hauptdomain durch, ufw + Docker sperren alles außer 80/443 (auch SSH – SSH über die Haupt-IP);
+                    Vorgabe aus, „aus“ entfernt alles; IP muss auf einer Schnittstelle liegen (netplan) und darf nicht die Haupt-IP sein
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
 
@@ -308,7 +311,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud logs ui-status ui-katalog musik-login motd videocheck sshkey agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud logs ui-status ui-katalog musik-login motd videocheck sshkey loginip agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = dns ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -427,6 +430,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status install update token deploykey remove" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = mcp ] && [ "$prev" = token ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "neu liste sperren" -- "$cur"))
+    elif [ "$prev" = loginip ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = fdroid ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status init update aus" -- "$cur"))
     elif [ "$prev" = versionen ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -498,6 +503,7 @@ for a in "$@"; do
            [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
            case "$CMD" in videocheck|video-hilfe) continue ;; esac   # status|test|an|aus
+           case "$CMD" in loginip|login-ip) continue ;; esac   # status|an IP|aus
            case "$CMD" in versionen|versions) continue ;; esac   # liste|pruefen [--leise]|update WERKZEUG|alle [--ja]
            [ "$CMD" = socialapi ] && continue   # status|install|update|zugang|remove|reddit-direkt …|redditapis …
            [ "$CMD" = webcache ] && continue    # Alias von socialapi
@@ -621,6 +627,7 @@ gn_modul_ok 61-nextcloud.sh && . "$GN_MOD_DIR/61-nextcloud.sh"   # gn-nextcloud
 gn_modul_ok 62-speicherimport.sh && . "$GN_MOD_DIR/62-speicherimport.sh"   # gn-speicherimport
 gn_modul_ok 62-upload.sh && . "$GN_MOD_DIR/62-upload.sh"   # gn-upload
 gn_modul_ok 63-videocheck.sh && . "$GN_MOD_DIR/63-videocheck.sh"   # gn-videocheck
+gn_modul_ok 64-loginip.sh && . "$GN_MOD_DIR/64-loginip.sh"   # gn-loginip
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -669,6 +676,7 @@ case "$CMD" in
         if [ "$ROLLE_OPT" = panel ] || pel_installed; then ( pel_install ) || warn "Gameserver-Panel nicht fertig eingerichtet – erneut: $0 pelican install"; fi
         if [ "$ROLLE_OPT" = social ] || mstdn_installed; then ( mstdn_install ) || warn "Mastodon nicht fertig eingerichtet – erneut: $0 mastodon install"; fi
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports
+        want web && lip_auto   # 🔐 Login-IP (nur wenn mit „ghostnode loginip an IP“ eingeschaltet): nginx-Blöcke, ufw ganz oben, Docker – nach der Firewall
         zs_ok
         check_all || true
         summary ;;
@@ -721,6 +729,7 @@ case "$CMD" in
         if dns_installed; then ( dns_update ) || warn "DNS (Knot): Einstellungen nicht aktualisiert – Details: $0 dns status"; fi   # eigene Nameserver: knot.conf, Backup-Hook (idempotent)
         if syl_installed; then ( syl_install ) || warn "Sylvan Club: Update übersprungen/fehlgeschlagen – Details: $0 sylvan status"; fi   # nur wenn eingerichtet: Pool, nginx (neue Anwendungen), Zertifikat   # nur wenn eingerichtet: fester Tag + Commit, Backup vor Versionswechsel, Stufe bleibt
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports (ufw + Docker-Kette)
+        want web && lip_auto   # 🔐 Login-IP (nur wenn eingeschaltet): nginx-Blöcke neu, ufw-Regeln wieder ganz oben, Docker-Regel – nach der Firewall
         motd_auto   # 🪧 Anmeldebild aktuell halten (idempotent; abgewählt → bleibt aus)
         install_cli
         zs_ok
@@ -832,6 +841,7 @@ case "$CMD" in
     instagram|insta) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_instagram ;;
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
     motd|anmeldebild) cmd_motd ;;   # 🪧 GhostNode-Anmeldebild statt Ubuntu-Werbung (Block „gn-motd“)
+    loginip|login-ip) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_loginip ;;   # 🔐 Login-IP (Block „gn-loginip“)
     videocheck|video-hilfe) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_videocheck ;;   # 🎥 Video-Hilfe (Block „gn-videocheck“)
     cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;
     *) die "Unbekannter Befehl: $CMD – Hilfe: ghostnode help" ;;

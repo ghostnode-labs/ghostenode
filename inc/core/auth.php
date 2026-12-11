@@ -155,6 +155,19 @@ function is_logged_in(): bool {
     return current_user() !== null;
 }
 
+/**
+ * 🔐 Login-IP (Root-Server: „ghostnode loginip an IP“): nginx reicht auf der eigenen Login-IP nur die Anmelde-Pfade durch und setzt dort
+ * „X-GN-Login-IP: 1“. admin.php fragt hier, was auf dieser Adresse erlaubt ist: nur Anmeldung + weitere Faktoren für eine App-Anmeldung
+ * (next = oauth.php?…), nie die Zentrale, Registrierung, Einladung oder Ersteinrichtung. Auf der Haupt-Adresse kann ein vom Browser
+ * gesendeter Kopf nur einschränken, nie etwas freigeben.
+ * → '' (normal weiter) | 'redirect' (angemeldet → zurück zu $next, der App-Anmeldung) | 'deny' (404)
+ */
+function auth_login_ip_gate(array $server, string $next, bool $configured, bool $logged_in, bool $signup_or_invite): string {
+    if ((string)($server['HTTP_X_GN_LOGIN_IP'] ?? '') === '') return '';
+    if (!$configured || $signup_or_invite || strncmp($next, 'oauth.php?', 10) !== 0) return 'deny';
+    return $logged_in ? 'redirect' : '';
+}
+
 /** Hat der angemeldete Benutzer dieses Recht? */
 function can(string $permission): bool {
     $u = current_user();

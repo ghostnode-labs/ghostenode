@@ -83,6 +83,8 @@ setup_docker_fw() {
         echo "fi"
         echo "# 9.8: eigene Freigaben (ghostnode firewall) in $FW_CHAIN wiederherstellen"
         echo "if [ -x $FW_DOCKER_RESTORE ]; then $FW_DOCKER_RESTORE; fi"
+        echo "# 🔐 Login-IP (ghostnode loginip): Container-Ports nie über die Login-IP – Regel ganz oben in DOCKER-USER wiederherstellen"
+        echo "if [ -x ${LIP_DOCKER_FW:-/usr/local/sbin/ghostnode-loginip-fw} ]; then ${LIP_DOCKER_FW:-/usr/local/sbin/ghostnode-loginip-fw}; fi"
     } > /usr/local/sbin/ghostnode-docker-fw
     chmod 700 /usr/local/sbin/ghostnode-docker-fw
     if [ "$HAS_SYSTEMD" = 1 ]; then

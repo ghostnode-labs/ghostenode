@@ -570,6 +570,14 @@ Admins nur lesen, nie über die Admin-App, Hauptkonto/Gruppenbesitzer abgelehnt,
 18+ nur bei ausdrücklicher 18+-Gruppe, Pause bei Not-Aus/Wartung, Event-Abgleich idempotent inkl. Ändern/Absagen, Ankündigungen (Grenze, nie 18+),
 Rückzug bei 429, Budget, abgelaufene Sitzung (Pause + einmalige Meldung), Moderation mit Rechten/Schutz/Audit-Log.
 
+## 🔐 Login-IP (server/module/64-loginip.sh, auth_login_ip_gate in inc/core/auth.php)
+
+```bash
+bash tools/tests/loginip_root_test.sh < /dev/null    # IP-Prüfung, echter Wegwerf-nginx (127.0.0.1 = Haupt-IP, 127.0.0.2 = Login-IP), ufw-/iptables-Attrappen, an/aus/update
+php tools/tests/loginip_test.php                    # SQLite: admin.php zeigt auf der Login-IP nur die App-Anmeldung
+php tools/ci/my.php tools/tests/loginip_test.php    # Test-MySQL/MariaDB (GN_TEST_MYSQL_*)
+```
+
 ## 🎥 Video-Hilfe der 18+-Prüfung (inc/modules/videocheck.php, server/libexec/ghostnode-videocheck.py)
 
 Nur Attrappen – nie echte Gesichter, Ausweise oder Konten. Der Auswerte-Dienst wird in PHP durch `$GLOBALS['__vc_transport']` ersetzt

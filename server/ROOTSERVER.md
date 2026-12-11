@@ -194,6 +194,43 @@ ghostnode firewall sync                                    # alles neu abgleiche
 - **Admin-Panel:** Aufträge `fw_open`, `fw_close`, `fw_pelican` (nur Superuser, mit Server-Code/Passwort + 2FA wie alle verändernden Aufträge, alles im Audit-Protokoll). Die Argumente prüfen Webseite, Agent (Python, feste Muster) und Root-Script (bash) jeweils selbst; der Agent ruft das Script ohne Shell auf. Vorlagen (Minecraft, Valheim, Palworld, Satisfactory, TeamSpeak, ARK …) füllen nur das Formular.
 - **Stand:** `/var/lib/ghostnode/firewall.json` (0640) → `status.json` → Karte.
 
+## Login-IP (🔐 `ghostnode loginip`)
+
+Eine **zusätzliche** IPv4-Adresse des Servers nur für die GhostNode-Anmeldung. Die VRC-Nexus-App öffnet bei einem DNS-Ausfall ihr
+Anmeldefenster über diese IP (TLS-Name/Host = Hauptdomain, Zertifikat wird geprüft); alle anderen App-Verbindungen nutzen die Haupt-IP.
+Vorgabe **aus** – ohne `an` passiert nichts.
+
+```bash
+ghostnode loginip                    # status: IP, Schnittstelle, nginx-Block, ufw-Reihenfolge, Docker-Regel + Selbsttest (curl --resolve)
+ghostnode loginip an 45.81.234.104   # einschalten (IP wird streng geprüft), danach hält „ghostnode update“ alles aktuell
+ghostnode loginip aus                # nginx-Blöcke, ufw- und Docker-Regeln entfernen (die Adresse bleibt auf der Schnittstelle)
+```
+
+- **Vorher auf dem Server:** die IP muss auf einer Schnittstelle liegen (`ip -o -4 addr`). Bei MC-HOST24 im Kundenbereich prüfen, dass die
+  IP dem Server zugewiesen ist, dann in `/etc/netplan/*.yaml` (vorher sichern) bei der Schnittstelle unter `addresses:` zusätzlich
+  `- <IP>/32` eintragen und `netplan try`. Haupt-IP und Gateway bleiben unverändert (Absender für Mail/RDNS). Das Script ändert netplan nie.
+  Abgelehnt werden: keine öffentliche IPv4 in Normalform, die Haupt-IP (Absender der Standard-Route), eine Adresse ohne Schnittstelle.
+- **nginx:** `/etc/nginx/sites-available/ghostnode-loginip.conf` mit `listen <IP>:443 ssl` / `listen <IP>:80`. nginx wählt zuerst nach
+  Adresse:Port – für Verbindungen an diese IP gelten nur diese Blöcke, die übrigen (`listen 443`) nicht. Je IP:Port ein `default_server`:
+  andere Namen (social, cloud, panel, mail …) → TLS-Handshake abgelehnt (`ssl_reject_handshake`, ab nginx 1.19.4; älter: 444), falscher
+  Host-Kopf bei passendem TLS-Namen → 444; Port 80 → nur ACME und 301 auf https. Gleiches Zertifikat wie die Hauptdomain. Weitergegeben an
+  Apache (wie der Haupt-Block, mit `X-GN-Login-IP: 1`) werden nur:
+  - `/.well-known/openid-configuration` (GET), `/oauth/(authorize|token|userinfo|revoke|jwks)`, `/oauth.php` (GET/POST)
+  - `/admin.php` nur mit `next=oauth.php?…` (Anmeldung + weitere Faktoren für eine App; admin.php zeigt dort nie die Zentrale,
+    keine Registrierung/Einladung/Einrichtung – `auth_login_ip_gate()` in `inc/core/auth.php`)
+  - `/webauthn.php?a=login_options|login_finish` (POST, Passkey/Sicherheitsschlüssel), `/session.php?a=check|extend`,
+    `/uebersetzen.php?js=1` (Übersetzungen der Seite)
+  - `/assets/(css|js|img)/…` (nur Stil-, Skript-, Bild- und Schrift-Endungen)
+  - alles andere: 404 (auch `..`, kodierte Punkte/Schrägstriche im Pfad), andere Methoden 403. `nginx -t` + Rückbau, idempotent.
+- **ufw:** ganz oben, vor allen allgemeinen Freigaben (ufw nimmt die erste passende Regel): `allow 80/tcp` und `allow 443/tcp` an die IP,
+  dann `deny` für alles andere an die IP (Kommentare `gn-loginip-…`). Damit sind SSH, Mail, Mumble, TURN, FTPS, DNS, Wings … über diese IP
+  gesperrt – **SSH weiter über die Haupt-IP**. `update` prüft die Reihenfolge (`ufw status numbered`) und stellt sie wieder her.
+- **Docker:** veröffentlichte Container-Ports (z. B. Mailcow 25/465/587/993/995/4190) laufen per DNAT an ufw vorbei. Deshalb steht in
+  `DOCKER-USER` ganz oben `-m conntrack --ctorigdst <IP> -j DROP` (`/usr/local/sbin/ghostnode-loginip-fw`, auch von `ghostnode-docker-fw`
+  nach jedem Neuaufbau der Kette aufgerufen – einmal `ghostnode update --only=fw`, damit ein älteres `ghostnode-docker-fw` das kennt).
+- **Einstellung:** `/etc/ghostnode/loginip.conf` (`LIP_IP='…'`, kein Geheimnis; wird nie ausgeführt).
+- Tests: `tools/tests/loginip_root_test.sh` (mit `server_root_test.sh`; echter Wegwerf-nginx mit zwei Adressen), `tools/tests/loginip_test.php`.
+
 ## Sprachräume (Voice 2.0): Mumble mit GhostNode-Konto
 
 Mumble-Kanäle sind die Sprachräume von VRC Nexus. Anmelden kann sich nur, wer ein GhostNode-Konto hat – über VRC Nexus mit einem

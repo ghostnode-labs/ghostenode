@@ -55,6 +55,11 @@ if (auth_has_cookie()) auth_session();
 $pending = $_SESSION['auth_pending'] ?? null;
 if ($pending && time() - $pending['t'] > 300) { unset($_SESSION['auth_pending']); $pending = null; }
 $invite_code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_GET['invite'] ?? $_POST['invite'] ?? '')));
+// 🔐 Login-IP (ghostnode loginip): dort nur die Anmeldung für eine App (next = oauth.php?…), nie die Zentrale – Regeln in auth_login_ip_gate()
+switch (auth_login_ip_gate($_SERVER, $next, $configured, is_logged_in(), isset($_GET['signup']) || isset($_POST['signup']) || isset($_GET['invite']) || isset($_POST['invite']))) {
+    case 'redirect': header('Cache-Control: no-store'); header('Location: ' . $next); exit;
+    case 'deny': http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: no-store'); exit("Auf dieser Adresse gibt es nur die GhostNode-Anmeldung für Apps.\n");
+}
 
 // =====================================================================
 // Ersteinrichtung & Login
