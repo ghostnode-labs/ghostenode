@@ -253,8 +253,9 @@ ghostnode zweitdomain aus              # nginx-Block, PHP-Umgebung und Mastodon-
 ```
 
 - **Vorgabe aus.** Der Name steht in `/etc/ghostnode/zweitdomain.conf` (kein Geheimnis). Er wird streng geprüft (gültiger Name, nicht die
-  Hauptdomain, keine Unterdomain davon, ohne `www.`). Zeigt der DNS noch nicht hierher, meldet `an` „DNS zeigt noch nicht hierher“ und ändert
-  **nichts** (auch `ghostnode update` überspringt die Zweit-Domain dann mit Hinweis). Ist sie eingeschaltet, richtet `update` sie idempotent nach.
+  Hauptdomain, keine Unterdomain davon, ohne `www.`). Zeigt der DNS noch nicht hierher, meldet `an` „DNS zeigt noch nicht hierher“, **merkt den Namen nur vor**
+  (Status „vorgemerkt“, Rückgabe 0) und richtet **nichts** ein (kein Zertifikat, nginx, Pool, Mastodon). `ghostnode update` richtet die vorgemerkte
+  Zweit-Domain automatisch ein, sobald DOMAIN und www.DOMAIN hierher zeigen, und zieht sie danach idempotent nach.
 - **Zertifikat:** Let's Encrypt wie für die Hauptdomain (`certbot certonly --webroot`, eigener Name `ghostnode-zweitdomain`, Namen `<domain>` und
   `www.<domain>`), Verlängerung über den certbot-Timer; ein eigener Hook lädt nginx nach.
 - **nginx:** eigener Block `ghostnode-zweitdomain.conf` (`nginx -t`, bei Fehler Rückbau, Neuladen nur bei Änderung); die Webseite läuft über denselben

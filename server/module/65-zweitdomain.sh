@@ -8,8 +8,8 @@
 #   Was      „ghostnode zweitdomain [status|an DOMAIN|aus]“: die Webseite antwortet zusätzlich unter https://DOMAIN (www → DOMAIN).
 #            KEINE Umleitung auf die Hauptdomain – die Zweit-Domain soll gerade dann gehen, wenn die Hauptdomain nicht erreichbar ist.
 #   Wann     Erst, wenn DOMAIN und www.DOMAIN öffentlich (Namensauflösung dieses Servers) auf eine IP dieses Servers zeigen. Sonst
-#            „DNS zeigt noch nicht hierher“ und es wird NICHTS geändert (weder Einstellung noch nginx noch Zertifikat).
-#            „ghostnode update“ richtet die eingeschaltete Zweit-Domain idempotent nach (nginx, Zertifikat, Mastodon, PHP-Umgebung).
+#            „DNS zeigt noch nicht hierher“: `an` merkt den Namen nur vor (Einstellung), alles andere bleibt unverändert (kein nginx, Zertifikat, Pool, Mastodon).
+#            „ghostnode update“ richtet die vorgemerkte/eingeschaltete Zweit-Domain ein, sobald der DNS stimmt (idempotent) (nginx, Zertifikat, Mastodon, PHP-Umgebung).
 #   Wo       Einstellung /etc/ghostnode/zweitdomain.conf (kein Geheimnis, Vorgabe: aus), eigener nginx-Block ghostnode-zweitdomain.conf mit
 #            eigenem Zertifikat (certbot --cert-name ghostnode-zweitdomain, Verlängerung über den certbot-Timer + eigenen Hook).
 #            Die Webseite erfährt den Namen nur aus dieser Server-Einstellung (PHP-FPM-Umgebung GN_ALT_DOMAIN) – nie aus dem Host-Kopf.
@@ -266,8 +266,11 @@ zd_an() {
     [ -z "$ZD_DOMAIN" ] || [ "$ZD_DOMAIN" = "$d" ] || die "Zweit-Domain ist schon auf $ZD_DOMAIN eingestellt – zuerst: ghostnode zweitdomain aus"
     local rc=0; zd_apply "$d" || rc=$?
     if [ "$rc" = 3 ]; then
-        echo "✖ DNS zeigt noch nicht hierher – es wurde nichts geändert."; zd_dns_report "$d"; zd_dns_hint "$d"
-        return 1
+        ZD_DOMAIN=$d; [ -z "${ZD_SINCE:-}" ] && ZD_SINCE=$(date +%F); zd_save   # nur vormerken (ZD_APPLIED bleibt, wie es war)
+        echo "⚠ DNS zeigt noch nicht hierher – $d ist vorgemerkt (wartet auf DNS). Eingerichtet wurde nichts: kein Zertifikat, kein nginx, keine PHP-Umgebung, kein Mastodon."
+        zd_dns_report "$d"; zd_dns_hint "$d"
+        echo "  Sobald DOMAIN und www.DOMAIN hierher zeigen, richtet „ghostnode update“ alles automatisch ein (oder erneut: ghostnode zweitdomain an $d)."
+        return 0
     fi
     return "$rc"
 }
@@ -282,7 +285,7 @@ zd_aus() {
     ZD_DOMAIN=""; ZD_APPLIED=""; ZD_SINCE=""; zd_save
     ok "Zweit-Domain aus. Das Zertifikat bleibt liegen (entfernen: certbot delete --cert-name $ZD_CERT, dazu $ZD_HOOK löschen)."
 }
-zd_update() {   # ghostnode update: eingeschaltete Zweit-Domain nachziehen – nur wenn der DNS stimmt, sonst Hinweis und nichts ändern
+zd_update() {   # ghostnode update: eingeschaltete/vorgemerkte Zweit-Domain einrichten bzw. nachziehen – nur wenn der DNS stimmt, sonst Hinweis und nichts ändern
     zd_load; [ -n "$ZD_DOMAIN" ] || return 0
     local rc=0; zd_apply "$ZD_DOMAIN" || rc=$?
     if [ "$rc" = 3 ]; then warn "Zweit-Domain $ZD_DOMAIN: DNS zeigt noch nicht hierher – nichts geändert (Details: ghostnode zweitdomain status)"; return 0; fi
@@ -320,7 +323,7 @@ zd_status() {
         return 0
     fi
     local d=$ZD_DOMAIN bis f="$ZD_NGINX_DIR/sites-available/$ZD_SITE" dnsok=0 st=0
-    echo "  Zweit-Domain: $d${ZD_SINCE:+ (seit $ZD_SINCE)} – eingerichtet: $([ "$ZD_APPLIED" = 1 ] && echo ja || echo nein)"
+    echo "  Zweit-Domain: $d${ZD_SINCE:+ (seit $ZD_SINCE)} – $([ "$ZD_APPLIED" = 1 ] && echo 'eingerichtet' || echo 'vorgemerkt – wartet auf DNS bzw. auf „ghostnode update“')"
     echo "  DNS (öffentlich, dieser Server: $(zd_local_ips | paste -sd' ' -)):"
     if zd_dns_report "$d"; then dnsok=1; fi
     if zd_tls "$d"; then bis=$(zd_cert_until); echo "  Zertifikat: ja, gültig bis ${bis:-?} (Namen: $(zd_cert_names | paste -sd' ' -))"
