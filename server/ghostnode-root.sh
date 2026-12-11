@@ -269,9 +269,10 @@ $(sa_sources_help)
                     „aus“ stellt Ubuntus Bild genau wieder her; install/update schalten es ein, außer es wurde mit „aus“ abgewählt
   videocheck [status|test|an|aus]  🎥 Video-Hilfe der 18+-Prüfung per Ausweis: wertet Einzelbilder LOKAL aus („Aufgabe erfüllt“ als Hinweis,
                     Gesichtsabgleich, Alter aus dem Geburtsdatum) – gehärteter Dienst ohne Netz; nur eine Hilfe, Verified 18+ vergibt die Besitzerin
-  loginip [status|an IP|aus]  🔐 eigene Login-IP nur für die GhostNode-Anmeldung (VRC-Nexus-Anmeldefenster bei DNS-Ausfall): nginx reicht dort
-                    nur die Anmelde-Pfade der Hauptdomain durch, ufw + Docker sperren alles außer 80/443 (auch SSH – SSH über die Haupt-IP);
-                    Vorgabe aus, „aus“ entfernt alles; IP muss auf einer Schnittstelle liegen (netplan) und darf nicht die Haupt-IP sein
+  loginip [status|an IP [--vorbereiten]|aus]  🔐 eigene Login-IP nur für die GhostNode-Anmeldung (VRC-Nexus-Anmeldefenster bei DNS-Ausfall):
+                    nginx reicht dort nur die Anmelde-Pfade der Hauptdomain durch, ufw + Docker sperren alles außer 80/443 (auch SSH – SSH über
+                    die Haupt-IP); Vorgabe aus, „aus“ entfernt alles; --vorbereiten = nur Firewall, bevor die IP per netplan auf die Schnittstelle
+                    kommt; nie die Haupt-IP (wird sie es später, entfernt update alle Regeln und warnt)
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
 

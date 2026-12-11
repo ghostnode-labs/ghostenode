@@ -60,6 +60,12 @@ switch (auth_login_ip_gate($_SERVER, $next, $configured, is_logged_in(), isset($
     case 'redirect': header('Cache-Control: no-store'); header('Location: ' . $next); exit;
     case 'deny': http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: no-store'); exit("Auf dieser Adresse gibt es nur die GhostNode-Anmeldung für Apps.\n");
 }
+/** Weiterleitung ohne Rücksprung (Abbrechen, zu viele Codes, Bann): auf der Login-IP mit next=oauth.php… bzw. kurze Seite statt 404 */
+$lip_go = function (string $url) use ($next): void {
+    $u = auth_login_ip_url($_SERVER, $url, $next);
+    if ($u === '') { header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: no-store'); exit("Bitte dieses Fenster schließen und die Anmeldung in der App neu starten.\n"); }
+    header('Location: ' . $u); exit;
+};
 
 // =====================================================================
 // Ersteinrichtung & Login
@@ -96,8 +102,7 @@ if (!$configured) {
     $pv_rec = $pv_av['totp'] && empty($pending['rec']);   // Wiederherstellungscodes gibt es nur mit eingerichteter App
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['totp_cancel'])) {
         unset($_SESSION['auth_pending']);
-        header('Location: admin.php');
-        exit;
+        $lip_go('admin.php');
     }
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['totp_login'])) {
         $pu = $pv;
@@ -122,7 +127,7 @@ if (!$configured) {
             auth_account_fail((string)$pu['username'], $pu);   // 9.4: 2FA-Fehlversuche zählen auch je Konto
             $_SESSION['auth_pending']['tries'] = ($pending['tries'] ?? 0) + 1;
             audit('2FA-Code falsch', 'Benutzer: ' . $pu['username'], 'security', $pu);
-            if ($_SESSION['auth_pending']['tries'] >= 5) { unset($_SESSION['auth_pending']); header('Location: admin.php?error=' . urlencode('Zu viele falsche Codes – bitte neu anmelden.')); exit; }
+            if ($_SESSION['auth_pending']['tries'] >= 5) { unset($_SESSION['auth_pending']); $lip_go('admin.php?error=' . urlencode('Zu viele falsche Codes – bitte neu anmelden.')); }
             $error = 'Der Code stimmt nicht.';
         }
     }
@@ -186,7 +191,7 @@ if (!$configured) {
             header('Location: ' . me_after_login($next));   // 6.6: eigene Startseite
             exit;
         } else {
-            if (!empty($_SESSION['ban_view']['ban'])) { header('Location: bann.php'); exit; }   // 9.6: gebannt/gesperrt → Grund, Ende, Einspruch
+            if (!empty($_SESSION['ban_view']['ban'])) $lip_go('bann.php');   // 9.6: gebannt/gesperrt → Grund, Ende, Einspruch
             $locked = auth_locked_seconds();
             $error = $locked ? 'Zu viele Fehlversuche – Login für ' . ceil($locked / 60) . ' Minuten gesperrt.' : 'Benutzername oder Passwort falsch.';
         }

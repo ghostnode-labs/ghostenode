@@ -67,7 +67,8 @@ for k in "listen $LIP:80 default_server;" "listen $LIP:443 ssl default_server;" 
          "server_name $DOMAIN;" "proxy_set_header X-GN-Login-IP 1;" "proxy_set_header X-Forwarded-For \$remote_addr;" "location / { return 404; }" \
          "location / { return 301 https://$DOMAIN\$request_uri; }" "location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }" \
          "location = /.well-known/openid-configuration {" "location ~ ^/oauth/(authorize|token|userinfo|revoke|jwks)\$ {" "location = /oauth.php {" "location = /admin.php {" \
-         "if (\$arg_next !~ \"^oauth\\.php(%3[Ff]|\\?)\") { return 404; }" "location = /webauthn.php {" "if (\$arg_a !~ \"^login_(options|finish)\$\") { return 404; }" \
+         "if (\$arg_next !~ \"^oauth\\.php(%3[Ff]|\\?)\") { return 404 \"Bitte dieses Fenster schliessen und die Anmeldung in der App neu starten.\\n\"; }" "location = /webauthn.php {" "if (\$args !~ \"^a=login_(options|finish)\$\") { return 404; }" "proxy_intercept_errors on;" "location @gn_lip_404 {" \
+         "if (\$args ~ \"(^|&)[^=&]*(%|\\[)\") { return 404; }" "if (\$args ~* \"(^|&)next=.*&next=\") { return 404; }" \
          "ssl_certificate $LIP_CERT/fullchain.pem;" "proxy_pass http://127.0.0.1:18080;" "server_tokens off;"; do
     has "$T/n.conf" "$k"; t $(( $? == 0 )) "nginx: $k"
 done
@@ -94,7 +95,8 @@ else
       echo "events { worker_connections 64; }"
       echo "http { client_body_temp_path $N/tmp; proxy_temp_path $N/tmp; fastcgi_temp_path $N/tmp; uwsgi_temp_path $N/tmp; scgi_temp_path $N/tmp; access_log off;"
       # Hintergrund (statt Apache): zeigt Adresse, Methode, X-GN-Login-IP und X-Forwarded-For
-      echo "server { listen 127.0.0.1:$PB; location / { default_type text/plain; return 200 \"BACKEND \$request_method \$request_uri login=\$http_x_gn_login_ip xff=\$http_x_forwarded_for\\n\"; } }"
+      echo "server { listen 127.0.0.1:$PB; location = /assets/css/err500.css { return 500 \"GEHEIMER-FEHLER\\n\"; } location = /assets/css/err404.css { return 404 \"APACHE-404\\n\"; }"
+      echo "  location / { default_type text/plain; return 200 \"BACKEND \$request_method \$request_uri login=\$http_x_gn_login_ip xff=\$http_x_forwarded_for\\n\"; } }"
       # wie auf dem Server: Blöcke mit „listen PORT ssl“ (ohne Adresse) für Hauptdomain und Subdomains, Standard lehnt ab
       echo "server { listen $P443 ssl default_server; server_name _; ssl_reject_handshake on; }"
       for h in "$DOMAIN www.$DOMAIN" "social.$DOMAIN" "panel.$DOMAIN"; do
@@ -131,13 +133,20 @@ else
              /.git/config /inc/core/auth.php /server/ghostnode-root.sh '/webauthn.php?a=reg_options' '/webauthn.php?a=login_options&a=reg_options' '/session.php' '/session.php?a=check&x=1' \
              '/uebersetzen.php' '/uebersetzen.php?js=1&v=<x>' '/oauth/register' '/oauth.php/x' '/assets/css/x.php' '/assets/vendor/a.js' '/assets/i18n/site.tsv' \
              '/oauth.php/../admin.php' '/assets/css/../../admin.php' '/assets/css/%2e%2e/%2e%2e/admin.php' '/assets/css%2f..%2f..%2fadmin.php' '/assets/css/a\..\b.css' '//oauth.php' \
-             /.well-known/webfinger /mcp/server /favicon.ico; do
+             /.well-known/webfinger /mcp/server /favicon.ico '/assets/js/x.php/a.js' '/assets/css/a.PHP.css' '/assets/img/x.pHp/y.png' \
+             '/admin.php?next=oauth.php%3Fr%3D1&n%65xt=admin.php' '/admin.php?next=oauth.php%3Fr%3D1&NEXT=admin.php' '/admin.php?next=oauth.php%3Fr%3D1&next%5B%5D=a' \
+             '/admin.php?next=oauth.php%3Fr%3D1&next[]=a' '/admin.php?next=OAUTH.php%3Fr%3D1' '/webauthn.php?b=1&a=login_options'; do
         c=$(C 127.0.0.2 "$DOMAIN" "$p"); { [ "$c" = 404 ] || [ "$c" = 400 ] || [ "$c" = 403 ]; } && ! grep -q BACKEND "$N/b"; t $(( $? == 0 )) "Login-IP gesperrt: $p → $c"
     done
     for p in '/webauthn.php?a=reg_options' '/webauthn.php?a=reg_finish' '/webauthn.php?a=stepup_options' '/webauthn.php?a=login_options&a=reg_options' '/session.php?a=extend&a=x' '/admin.php?next=admin.php'; do
         c=$(C 127.0.0.2 "$DOMAIN" "$p" -X POST -d x=1); [ "$c" = 404 ] && ! grep -q BACKEND "$N/b"; t $(( $? == 0 )) "Login-IP gesperrt (POST): $p → $c"
     done
     c=$(C 127.0.0.2 "$DOMAIN" '/webauthn.php?a=login_options'); t $(( c == 403 )) "Login-IP: webauthn.php nur POST ($c)"
+    c=$(C 127.0.0.2 "$DOMAIN" '/admin.php?error=x'); [ "$c" = 404 ] && grep -q 'Bitte dieses Fenster schliessen und die Anmeldung in der App neu starten.' "$N/b"; t $(( $? == 0 )) "Login-IP: admin.php ohne Rücksprung → kurze Seite „Fenster schließen“ ($c)"
+    c=$(C 127.0.0.2 "$DOMAIN" '/assets/css/fehlt.css'); t $(( c == 200 )) "Kontrolle: Asset geht durch ($c)"
+    for p in /assets/css/err500.css /assets/css/err404.css; do
+        c=$(C 127.0.0.2 "$DOMAIN" "$p"); [ "$c" = 404 ] && grep -qx 'Nicht gefunden' "$N/b"; t $(( $? == 0 )) "Login-IP: Fehler des Hintergrunds bei Assets nie durchgereicht ($p → $c, eigene 404)"
+    done
     c=$(C 127.0.0.2 "$DOMAIN" /oauth.php -X DELETE); t $(( c == 403 )) "Login-IP: andere Methoden → 403 ($c)"
     c=$(C 127.0.0.2 "$DOMAIN" /.well-known/openid-configuration -X POST -d x=1); t $(( c == 403 )) "Login-IP: OpenID-Metadaten nur GET ($c)"
     grep -qi '^Strict-Transport-Security: max-age=31536000' "$N/h"; t $(( $? == 0 )) "Login-IP: HSTS"
@@ -162,7 +171,9 @@ fi
 
 # ---- 4. ufw-Attrappe (Datei: AKTION|REGEL|KOMMENTAR; Reihenfolge = Auswertung)
 UFW_DB=$T/ufw.rules; UFW_LOG=$T/ufw.log; UFW_ACTIVE=1; UFW_PREPEND=1
-ufw() {
+UFW_WATCH=''
+ufw() { local r=0; _ufw "$@" || r=$?; case "$1" in prepend|insert|delete|--force|allow|deny) [ -n "$UFW_WATCH" ] && first_match "$LIP" 22/tcp >> "$UFW_WATCH";; esac; return $r; }
+_ufw() {
     local a; echo "ufw $*" >> "$UFW_LOG"
     case "$1" in
         status) if [ "$UFW_ACTIVE" != 1 ]; then echo "Status: inactive"; return 0; fi
@@ -194,6 +205,7 @@ first_match() {   # first_match ZIEL PORT/PROTO → Aktion der ersten passenden 
     local dst=$1 port=${2%/*} proto=${2#*/} a s
     while IFS='|' read -r a s _; do
         case "$s" in
+            "proto $proto from any to $dst") echo "$a"; return ;;
             "proto tcp from any to "*) [ "$proto" = tcp ] && [ "$s" = "proto tcp from any to $dst port $port" ] && { echo "$a"; return; } ;;
             "from any to "*) [ "$s" = "from any to $dst" ] && { echo "$a"; return; } ;;
             */tcp) [ "$proto" = tcp ] && [ "${s%/tcp}" = "$port" ] && { echo "$a"; return; } ;;
@@ -210,6 +222,12 @@ lip_ufw_ok "$LIP"; t $(( $? == 0 )) "lip_ufw_ok erkennt die richtige Reihenfolge
 ufw prepend allow 2222/tcp comment Fremd >/dev/null
 ! lip_ufw_ok "$LIP"; t $(( $? == 0 )) "fremde Regel ganz oben erkannt"
 lip_ufw_apply "$LIP" >/dev/null; lip_ufw_ok "$LIP" && [ "$(grep -c 'gn-loginip-' "$UFW_DB")" = 3 ] && grep -q '^allow|2222/tcp|Fremd$' "$UFW_DB"; t $(( $? == 0 )) "ufw: wieder ganz oben, keine Doppelten, fremde Regel bleibt"
+# G7: Umsortieren ohne Lücke – nach JEDEM Schritt gilt für die Login-IP Port 22 weiter „deny“ (alte Folge: erst löschen → kurz offen)
+cp "$T/ufw.orig" "$UFW_DB"; lip_ufw_apply "$LIP" >/dev/null; ufw prepend allow 2222/tcp comment Fremd >/dev/null; : > "$UFW_LOG"; : > "$T/watch"
+UFW_WATCH=$T/watch; lip_ufw_apply "$LIP" >/dev/null; UFW_WATCH=''
+lip_ufw_ok "$LIP" && [ -s "$T/watch" ] && ! grep -v '^deny' "$T/watch" | grep -q .; t $(( $? == 0 )) "Umsortieren ohne Lücke: Port 22 an die Login-IP nach jedem der $(wc -l < "$T/watch") Schritte gesperrt ($(sort "$T/watch" | uniq -c | tr '\n' ' '))"
+! grep -q 'gn-loginip-tmp' "$UFW_DB" && [ "$(grep -c 'gn-loginip-' "$UFW_DB")" = 3 ]; t $(( $? == 0 )) "vorübergehende Sperre wieder entfernt, keine Doppelten"
+! grep -qE '^ufw (--force )?delete [0-9]' "$UFW_LOG"; t $(( $? == 0 )) "G4: ufw-Regeln nur über die Regel gelöscht, nie über eine Nummer"
 # alte ufw-Version ohne „prepend“ → insert 1
 UFW_PREPEND=0; cp "$T/ufw.orig" "$UFW_DB"; lip_ufw_apply "$LIP" >/dev/null; lip_ufw_ok "$LIP" && [ "$(tail -n +4 "$UFW_DB")" = "$(cat "$T/ufw.orig")" ]; t $(( $? == 0 )) "ufw ohne prepend: insert 1 – gleiches Ergebnis"
 # leere Liste: prepend/insert scheitern → anfügen
@@ -217,11 +235,12 @@ UFW_PREPEND=0; cp "$T/ufw.orig" "$UFW_DB"; lip_ufw_apply "$LIP" >/dev/null; lip_
 UFW_PREPEND=1
 # entfernen: aktiv nach Nummer, nur eigene
 cp "$T/ufw.orig" "$UFW_DB"; lip_ufw_apply "$LIP" >/dev/null; ufw allow 9999/tcp comment 'gn-loginipX fremd' >/dev/null
-lip_ufw_remove "$LIP"; t $(( $? == 0 )) "ufw: entfernen ohne Fehler"
+lip_ufw_remove "$LIP"; t $(( $? == 0 )) "ufw: entfernen ohne Fehler"; ! grep -qE '^ufw (--force )?delete [0-9]' "$UFW_LOG"; t $(( $? == 0 )) "ufw: entfernen über die Regel, nie über Nummern"
 ! grep -q 'gn-loginip-' "$UFW_DB" && grep -q 'gn-loginipX fremd' "$UFW_DB" && [ "$(head -n 8 "$UFW_DB")" = "$(cat "$T/ufw.orig")" ]; t $(( $? == 0 )) "ufw: nur gn-loginip-Regeln entfernt, Rest unverändert"
 # ufw aus: Regeln werden trotzdem gesetzt (+ Warnung) und über die Regel entfernt
 UFW_ACTIVE=0; cp "$T/ufw.orig" "$UFW_DB"; : > "$OUT"
-lip_ufw_apply "$LIP"; t $(( $? == 0 )) "ufw aus: Regeln vorbereitet"; grep -q 'ufw ist AUS' "$OUT"; t $(( $? == 0 )) "ufw aus: deutliche Warnung"
+lip_ufw_apply "$LIP"; rc=$?; t $(( rc == 2 )) "ufw aus: Regeln vorbereitet, Rückgabe 2 (nicht wirksam) ($rc)"; lip_ufw_ok "$LIP"; t $(( $? == 0 )) "ufw aus: Reihenfolge stimmt"
+grep -q 'ufw ist AUS' "$OUT" && grep -q 'NICHT abgeschirmt' "$OUT"; t $(( $? == 0 )) "ufw aus: deutliche Warnung"
 lip_ufw_remove "$LIP"; ! grep -q 'gn-loginip-' "$UFW_DB"; t $(( $? == 0 )) "ufw aus: entfernen über die Regel"
 UFW_ACTIVE=1
 
@@ -294,18 +313,47 @@ lip_auto
 IPADDR="$IPADDR\n2: eth0    inet 45.81.234.105/32 scope global eth0\\       valid_lft forever"
 lip_on 45.81.234.105 > /dev/null 2>&1; t $(( $? == 0 )) "an mit neuer IP"
 ! grep -q "to $LIP" "$UFW_DB" && lip_ufw_ok 45.81.234.105 && ! grep -q "$LIP/32" "$IPT_DB" && [ "$(lip_docker_state 45.81.234.105)" = aktiv ] && grep -q 'listen 45.81.234.105:443 ssl' "$(lip_avail)" && ! grep -q "$LIP" "$(lip_avail)"; t $(( $? == 0 )) "IP-Wechsel: alte IP aus ufw, Docker und nginx entfernt"
+# G6: nginx -t-Fehler bei vorhandenem Block → Datei UND Einschalt-Verweis wie vorher
+cp "$(lip_avail)" "$T/avail.alt"; IPADDR="$IPADDR\n2: eth0    inet 45.81.234.107/32 scope global eth0\\       valid_lft forever"
+NGX_OK=0; lip_on 45.81.234.107 > /dev/null 2>&1; NGX_OK=1
+cmp -s "$(lip_avail)" "$T/avail.alt" && [ "$(readlink "$(lip_enabled)")" = "$(lip_avail)" ] && [ "$(lip_conf_ip)" = 45.81.234.105 ] && lip_ufw_ok 45.81.234.105; t $(( $? == 0 )) "Rücknahme: alter Block, Verweis, Einstellung und Firewall unverändert"
+rm -f "$(lip_enabled)"; NGX_OK=0; lip_on 45.81.234.107 > /dev/null 2>&1; NGX_OK=1
+[ ! -e "$(lip_enabled)" ] && [ ! -L "$(lip_enabled)" ] && cmp -s "$(lip_avail)" "$T/avail.alt"; t $(( $? == 0 )) "Rücknahme: war der Block aus, bleibt er aus (kein neuer Verweis)"
+lip_auto
+# M2a: ufw aus → „an“ endet mit Fehler, kein „… an“
+UFW_ACTIVE=0; : > "$OUT"; lip_on 45.81.234.105 > /dev/null 2>&1; rc=$?; UFW_ACTIVE=1
+t $(( rc != 0 )) "an bei ausgeschaltetem ufw → Rückgabe ≠ 0"
+! grep -q '^OK Login-IP 45.81.234.105 an' "$OUT" && grep -q 'NICHT vollständig an – ufw ist AUS' "$OUT"; t $(( $? == 0 )) "an bei ausgeschaltetem ufw: kein „an“, klare Warnung"
+# M1: Login-IP wird zur Haupt-IP → update entfernt alles, setzt nie Regeln, Status ✖
+MAIN=45.81.234.105; : > "$OUT"; lip_auto
+[ ! -e "$(lip_avail)" ] && [ ! -L "$(lip_enabled)" ] && ! grep -q 'gn-loginip' "$UFW_DB" && ! grep -q 'gn-loginip' "$IPT_DB" && grep -q 'WARN ‼ Login-IP 45.81.234.105 ist jetzt die HAUPT-IP' "$OUT" && [ "$(lip_conf_ip)" = 45.81.234.105 ]; t $(( $? == 0 )) "Login-IP = Haupt-IP: update entfernt nginx-Block, ufw- und Docker-Regeln, warnt laut (Einstellung bleibt)"
+: > "$UFW_LOG"; lip_auto; ! grep -qE '^ufw (prepend|insert|allow|deny)' "$UFW_LOG"; t $(( $? == 0 )) "Login-IP = Haupt-IP: nie neue ufw-Regeln"
+lip_status > "$T/st4" 2>&1; rc=$?; t $(( rc != 0 )) "status: Login-IP = Haupt-IP → Fehler"; grep -q '✖ 45.81.234.105 ist jetzt die HAUPT-IP' "$T/st4"; t $(( $? == 0 )) "status: ✖ mit klarem Text"
+MAIN=45.93.249.81; lip_auto; lip_ufw_ok 45.81.234.105 && [ -L "$(lip_enabled)" ]; t $(( $? == 0 )) "danach wieder zusätzliche IP → update richtet alles wieder ein"
+grep -q 'nc -vz 45.81.234.105 22 muss scheitern' "$T/st"* 2>/dev/null || { lip_status > "$T/st5" 2>&1; grep -q 'nc -vz 45.81.234.105 22 muss scheitern' "$T/st5"; }; t $(( $? == 0 )) "G5: status nennt den Test von außen (nc -vz … 22)"
+# M2c: --vorbereiten – Firewall vor netplan
+: > "$OUT"; ARGS=(an 45.81.234.106 --vorbereiten); cmd_loginip > "$T/vb" 2>&1; rc=$?
+t $(( rc == 0 )) "an IP --vorbereiten ohne Schnittstelle → ok $(grep WARN "$OUT" | head -2)"
+[ "$(lip_conf_ip)" = 45.81.234.106 ] && lip_ufw_ok 45.81.234.106 && [ "$(lip_docker_state 45.81.234.106)" = aktiv ] && [ ! -e "$(lip_avail)" ] && ! grep -q 45.81.234.105 "$UFW_DB"; t $(( $? == 0 )) "vorbereiten: Firewall für die neue IP steht, alte IP und nginx-Block weg (nginx erst mit Schnittstelle)"
+grep -q 'OK Login-IP 45.81.234.106 vorbereitet' "$OUT" && ! grep -q 'selbsttest' "$T/vb"; t $(( $? == 0 )) "vorbereiten: klare Meldung, kein Selbsttest"
+: > "$OUT"; lip_auto; [ ! -e "$(lip_avail)" ] && lip_ufw_ok 45.81.234.106 && grep -q 'nur die Firewall ist gesetzt' "$OUT"; t $(( $? == 0 )) "update vor netplan: nur Firewall, Hinweis"
+grep -q '0. Zuerst die Firewall' <(lip_netplan_hint 1.2.3.4); t $(( $? == 0 )) "Anleitung: erst --vorbereiten, dann netplan"
+IPADDR="$IPADDR\n2: eth0    inet 45.81.234.106/32 scope global eth0\\       valid_lft forever"
+lip_auto; [ -L "$(lip_enabled)" ] && grep -q 'listen 45.81.234.106:443 ssl' "$(lip_avail)"; t $(( $? == 0 )) "nach netplan: update richtet nginx ein"
 # aus
-: > "$NGX_LOG"; cmd_loginip_out=$T/off; ARGS=(aus); cmd_loginip > "$cmd_loginip_out" 2>&1
+: > "$NGX_LOG"; : > "$UFW_LOG"; : > "$OUT"; cmd_loginip_out=$T/off; ARGS=(aus); cmd_loginip > "$cmd_loginip_out" 2>&1
 [ ! -e "$LIP_CONF" ] && [ ! -e "$(lip_avail)" ] && [ ! -L "$(lip_enabled)" ] && cmp -s "$UFW_DB" "$T/ufw.orig" && cmp -s "$IPT_DB" "$T/ipt.orig" && [ ! -e "$LIP_DOCKER_FW" ] && grep -q '^svc reload nginx$' "$NGX_LOG"; t $(( $? == 0 )) "aus: Einstellung, nginx-Block, ufw- und Docker-Regeln weg, Rest genau wie vorher"
+grep -q 'liefert jetzt ALLES aus' "$OUT" && grep -q 'aus netplan nehmen' "$OUT"; t $(( $? == 0 )) "aus: laute Warnung – IP liefert jetzt alles aus, Empfehlung netplan/wieder an"
+! grep -qE '^ufw (--force )?delete [0-9]' "$UFW_LOG"; t $(( $? == 0 )) "aus: ufw-Regeln über die Regel gelöscht"
 : > "$OUT"; lip_auto; ! grep -q STEP "$OUT" && [ ! -e "$(lip_avail)" ]; t $(( $? == 0 )) "update nach aus: bleibt aus"
 ARGS=(status); cmd_loginip > "$T/st3" 2>&1; grep -q 'Login-IP: aus' "$T/st3"; t $(( $? == 0 )) "status nach aus: aus"
 ARGS=(an); : > "$OUT"; ( cmd_loginip ) > /dev/null 2>&1; grep -q 'DIE Aufruf: ghostnode loginip an IP' "$OUT"; t $(( $? == 0 )) "an ohne IP → Aufruf-Hinweis"
-ARGS=(unsinn); : > "$OUT"; ( cmd_loginip ) > /dev/null 2>&1; grep -q 'DIE Aufruf: ghostnode loginip \[status|an IP|aus\]' "$OUT"; t $(( $? == 0 )) "unbekannter Unterbefehl → Aufruf-Hinweis"
+ARGS=(unsinn); : > "$OUT"; ( cmd_loginip ) > /dev/null 2>&1; grep -q 'DIE Aufruf: ghostnode loginip \[status|an IP \[--vorbereiten\]|aus\]' "$OUT"; t $(( $? == 0 )) "unbekannter Unterbefehl → Aufruf-Hinweis"
 FRONT=apache; ARGS=(an "$LIP"); : > "$OUT"; ( cmd_loginip ) > /dev/null 2>&1; grep -q 'DIE Login-IP geht nur mit nginx' "$OUT" && [ ! -e "$LIP_CONF" ]; t $(( $? == 0 )) "ohne nginx vorne → abgelehnt"; FRONT=nginx
 # Einstellungsdatei wird nie ausgeführt
 printf "LIP_IP='\$(touch %s/pwned)'\nLIP_IP='1.2.3.4; id'\n" "$T" > "$LIP_CONF"; [ -z "$(lip_conf_ip)" ] && [ ! -e "$T/pwned" ]; t $(( $? == 0 )) "Einstellungsdatei: ungültige Zeilen ignoriert, nie ausgeführt"
 rm -f "$LIP_CONF"
-unset -f ip public_ip nginx svc ufw lip_selftest
+unset -f ip public_ip nginx svc ufw _ufw lip_selftest
 
 # ---- 7. Einbindung
 E="$REPO/server/ghostnode-root.sh"
@@ -313,7 +361,7 @@ grep -q '^gn_modul_ok 64-loginip.sh && \. "\$GN_MOD_DIR/64-loginip.sh"   # gn-lo
 [ "$(grep -c '^        want web && lip_auto ' "$E")" = 2 ]; t $(( $? == 0 )) "install UND update rufen lip_auto"
 awk '/^    install\)/{i=1} i && /fw_sync/{f=NR} i && /lip_auto/{print (f && NR > f) ? "ok" : "falsch"; exit}' "$E" | grep -qx ok; t $(( $? == 0 )) "install: lip_auto nach fw_sync (ufw-Regeln bleiben ganz oben)"
 awk '/^    update\)/{u=1} u && /fw_sync/{f=NR} u && /lip_auto/{print (f && NR > f) ? "ok" : "falsch"; exit}' "$E" | grep -qx ok; t $(( $? == 0 )) "update: lip_auto nach fw_sync und setup_firewall"
-grep -q '^  loginip \[status|an IP|aus\]' "$E"; t $(( $? == 0 )) "Hilfe nennt loginip"
+grep -q '^  loginip \[status|an IP \[--vorbereiten\]|aus\]' "$E"; t $(( $? == 0 )) "Hilfe nennt loginip"
 grep -q 'sshkey loginip agent-2fa' "$E" && grep -q '\[ "\$prev" = loginip \] && \[ "\$COMP_CWORD" -eq 2 \]' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung"
 grep -q 'loginip|login-ip) case "\$sub" in' "$REPO/server/lib/30-sperre.sh"; t $(( $? == 0 )) "Sperre: status nur lesen, an/aus sperren"
 grep -q '^    loginip|login-ip) \[ -f "\$CONF" \]' "$E" && grep -q 'case "\$CMD" in loginip|login-ip) continue ;; esac' "$E"; t $(( $? == 0 )) "Befehls-Verteilung + Argumente"

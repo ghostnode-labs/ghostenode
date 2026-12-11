@@ -49,7 +49,7 @@ t(isset(PERMISSIONS['bans.manage']) && isset(BANS_ADMIN_TABS['bans']) && isset(L
 $nav = (string)file_get_contents($root . '/inc/admin/nav.php');
 t((bool)preg_match("/'people'.*'bans'/", $nav) && (bool)preg_match("/'system'.*'events', 'adminaudit', 'logsend'/", $nav), 'Menü: 🚫 Banne unter „Benutzer & Rechte“, Logs unter „System & Sicherheit“');
 $adm = (string)file_get_contents($root . '/admin.php');
-t(strpos($adm, 'BANS_ADMIN_ACTIONS') !== false && substr_count($adm, 'ban_user_banned(') >= 2 && strpos($adm, "header('Location: bann.php')") !== false, 'admin.php: Aktionen eingebunden, Gebannte nicht über „Benutzer“ aktivierbar, Login → bann.php');
+t(strpos($adm, 'BANS_ADMIN_ACTIONS') !== false && substr_count($adm, 'ban_user_banned(') >= 2 && (strpos($adm, "header('Location: bann.php')") !== false || strpos($adm, "\$lip_go('bann.php')") !== false), 'admin.php: Aktionen eingebunden, Gebannte nicht über „Benutzer“ aktivierbar, Login → bann.php');
 t(task_conf('bans')['every'] === 1 && task_conf('logs')['every'] === 1, 'Aufgaben bans/logs laufen jede Minute');
 
 // ---------- Konten ----------

@@ -35,6 +35,8 @@ if (!same_origin_request()) {
 $in = json_decode((string)file_get_contents('php://input', false, null, 0, 65536), true, 16);
 if (!is_array($in)) $in = [];
 $a = (string)($_GET['a'] ?? '');
+// 🔐 Login-IP (ghostnode loginip): dort nur die beiden Anmelde-Schritte – zweite Absicherung zu nginx (auth_login_ip_gate in inc/core/auth.php)
+if ((string)($_SERVER['HTTP_X_GN_LOGIN_IP'] ?? '') !== '' && !in_array($a, ['login_options', 'login_finish'], true)) wn_out(['error' => 'Nicht gefunden.'], 404);
 $cred = is_array($in['credential'] ?? null) ? $in['credential'] : [];
 auth_session();
 

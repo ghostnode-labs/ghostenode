@@ -44,6 +44,23 @@ $blk = substr($adm, (int)$p, 600);
 t(strpos($blk, "case 'redirect': header('Cache-Control: no-store'); header('Location: ' . \$next); exit;") !== false && strpos($blk, "case 'deny': http_response_code(404);") !== false && substr_count($blk, 'exit') >= 2, 'admin.php: Weiterleitung bzw. 404 beenden die Seite');
 t(strpos($blk, "isset(\$_GET['signup']) || isset(\$_POST['signup']) || isset(\$_GET['invite']) || isset(\$_POST['invite'])") !== false, 'admin.php: Registrierung und Einladung (GET + POST) erkannt');
 
+
+// ---- Weiterleitungen ohne Rücksprung (Abbrechen, zu viele Codes, Bann)
+$u = fn(array $s, string $url, string $next) => auth_login_ip_url($s, $url, $next);
+t($u([], 'admin.php', $app) === 'admin.php' && $u([], 'bann.php', $app) === 'bann.php', 'Haupt-Adresse: Weiterleitungen unverändert');
+t($u($L, 'admin.php', $app) === 'admin.php?next=' . urlencode($app), 'Login-IP: Abbrechen behält next=oauth.php…');
+t($u($L, 'admin.php?error=Zu+viele', $app) === 'admin.php?error=Zu+viele&next=' . urlencode($app), 'Login-IP: zu viele Codes behält next (an vorhandene Anfrage angehängt)');
+t($u($L, 'admin.php?next=x.php', $app) === 'admin.php?next=x.php', 'Login-IP: vorhandenes next bleibt (admin.php prüft dann selbst)');
+t($u($L, 'bann.php', $app) === '' && $u($L, 'dashboard.php', $app) === '', 'Login-IP: bann.php u. a. → kurze Seite „Fenster schließen“');
+t($u($L, 'admin.php', 'admin.php') === '', 'Login-IP ohne App-Anmeldung → kurze Seite');
+t(substr_count($adm, "\$lip_go('admin.php')") === 1 && substr_count($adm, "\$lip_go('admin.php?error=") === 1 && substr_count($adm, "\$lip_go('bann.php')") === 1
+    && strpos($adm, "header('Location: bann.php')") === false && strpos($adm, 'Bitte dieses Fenster schließen und die Anmeldung in der App neu starten.') !== false, 'admin.php: Abbrechen, zu viele Codes und Bann über $lip_go');
+
+// ---- webauthn.php: zweite Absicherung
+$wa = (string)file_get_contents(dirname(__DIR__, 2) . '/webauthn.php');
+$q = strpos($wa, "if ((string)(\$_SERVER['HTTP_X_GN_LOGIN_IP'] ?? '') !== '' && !in_array(\$a, ['login_options', 'login_finish'], true)) wn_out(");
+t($q !== false && $q > strpos($wa, "\$a = (string)(\$_GET['a'] ?? '');") && $q < strpos($wa, "if (in_array(\$a, ['reg_options'"), 'webauthn.php: auf der Login-IP nur login_options/login_finish (vor allen Aktionen)');
+
 foreach (array_reverse(glob($tmp . '/{,*/}{,.}*', GLOB_BRACE) ?: []) as $f) { if (basename($f) === '.' || basename($f) === '..') continue; is_dir($f) ? @rmdir($f) : @unlink($f); }
 @rmdir($tmp . '/data'); @rmdir($tmp);
 echo "\n$n Prüfungen, $fails Fehler ($engine)\n";

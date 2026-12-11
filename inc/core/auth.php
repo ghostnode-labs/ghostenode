@@ -163,9 +163,22 @@ function is_logged_in(): bool {
  * → '' (normal weiter) | 'redirect' (angemeldet → zurück zu $next, der App-Anmeldung) | 'deny' (404)
  */
 function auth_login_ip_gate(array $server, string $next, bool $configured, bool $logged_in, bool $signup_or_invite): string {
+    // MASSGEBLICH ist diese Prüfung: $next ist hier schon dekodiert und durch safe_next() gelaufen (PHP nimmt bei doppelten Namen den
+    // letzten Wert, dekodiert auch %-kodierte Namen). Die Muster in nginx (Block gn-loginip) sind nur eine zusätzliche, grobe Vorstufe.
     if ((string)($server['HTTP_X_GN_LOGIN_IP'] ?? '') === '') return '';
     if (!$configured || $signup_or_invite || strncmp($next, 'oauth.php?', 10) !== 0) return 'deny';
     return $logged_in ? 'redirect' : '';
+}
+/**
+ * 🔐 Login-IP: Weiterleitung von admin.php, die sonst ohne Rücksprung wäre (Abbrechen beim zweiten Faktor, zu viele Codes, Bann).
+ * Haupt-Adresse → $url unverändert. Login-IP → admin.php-Ziele behalten next=oauth.php?…; alles andere → '' (admin.php zeigt dann
+ * nur „Fenster schließen und in der App neu anmelden“ – bann.php u. a. gibt es auf der Login-IP nicht).
+ */
+function auth_login_ip_url(array $server, string $url, string $next): string {
+    if ((string)($server['HTTP_X_GN_LOGIN_IP'] ?? '') === '') return $url;
+    if (strncmp($next, 'oauth.php?', 10) !== 0 || !preg_match('/^admin\.php(\?|$)/', $url)) return '';
+    if (preg_match('/[?&]next=/', $url)) return $url;
+    return $url . (strpos($url, '?') === false ? '?' : '&') . 'next=' . urlencode($next);
 }
 
 /** Hat der angemeldete Benutzer dieses Recht? */

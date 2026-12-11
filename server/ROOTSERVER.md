@@ -202,10 +202,16 @@ Vorgabe **aus** – ohne `an` passiert nichts.
 
 ```bash
 ghostnode loginip                    # status: IP, Schnittstelle, nginx-Block, ufw-Reihenfolge, Docker-Regel + Selbsttest (curl --resolve)
+ghostnode loginip an 45.81.234.104 --vorbereiten   # nur Firewall (ufw + Docker) – VOR dem netplan-Schritt, dann ist die IP sofort abgeschirmt
 ghostnode loginip an 45.81.234.104   # einschalten (IP wird streng geprüft), danach hält „ghostnode update“ alles aktuell
-ghostnode loginip aus                # nginx-Blöcke, ufw- und Docker-Regeln entfernen (die Adresse bleibt auf der Schnittstelle)
+ghostnode loginip aus                # nginx-Blöcke, ufw- und Docker-Regeln entfernen – die Adresse liefert danach ALLES aus (aus netplan nehmen!)
 ```
 
+- **Reihenfolge:** erst `an IP --vorbereiten` (Firewall), dann netplan, dann `an IP` (nginx + Selbsttest). Liegt die IP schon auf der
+  Schnittstelle, reicht `an IP`. `an` endet mit Fehler, solange ufw aus ist (die IP wäre nicht abgeschirmt).
+- **Nie die Haupt-IP:** wird die Login-IP später zur Absender-Adresse der Standard-Route, entfernt `update` nginx-Block, ufw- und
+  Docker-Regeln (sonst wäre der Server gesperrt bzw. nur die Anmeldung erreichbar), warnt laut; `status` zeigt ✖.
+- **Von außen prüfen:** der lokale Selbsttest läuft an ufw vorbei – `nc -vz <IP> 22` und Port 25 müssen von außen scheitern.
 - **Vorher auf dem Server:** die IP muss auf einer Schnittstelle liegen (`ip -o -4 addr`). Bei MC-HOST24 im Kundenbereich prüfen, dass die
   IP dem Server zugewiesen ist, dann in `/etc/netplan/*.yaml` (vorher sichern) bei der Schnittstelle unter `addresses:` zusätzlich
   `- <IP>/32` eintragen und `netplan try`. Haupt-IP und Gateway bleiben unverändert (Absender für Mail/RDNS). Das Script ändert netplan nie.
@@ -217,14 +223,18 @@ ghostnode loginip aus                # nginx-Blöcke, ufw- und Docker-Regeln ent
   Apache (wie der Haupt-Block, mit `X-GN-Login-IP: 1`) werden nur:
   - `/.well-known/openid-configuration` (GET), `/oauth/(authorize|token|userinfo|revoke|jwks)`, `/oauth.php` (GET/POST)
   - `/admin.php` nur mit `next=oauth.php?…` (Anmeldung + weitere Faktoren für eine App; admin.php zeigt dort nie die Zentrale,
-    keine Registrierung/Einladung/Einrichtung – `auth_login_ip_gate()` in `inc/core/auth.php`)
-  - `/webauthn.php?a=login_options|login_finish` (POST, Passkey/Sicherheitsschlüssel), `/session.php?a=check|extend`,
+    keine Registrierung/Einladung/Einrichtung – maßgeblich ist `auth_login_ip_gate()` in `inc/core/auth.php`, nginx prüft nur grob vorab:
+    keine %-kodierten Feld-Namen, `next` nur einmal; ohne Rücksprung kurze Seite „Fenster schließen“). Abbrechen beim zweiten Faktor und
+    „zu viele Codes“ behalten auf der Login-IP den Rücksprung (`auth_login_ip_url()`).
+  - `/webauthn.php?a=login_options|login_finish` (genau diese Anfrage, nur POST; webauthn.php prüft auf der Login-IP selbst noch einmal), `/session.php?a=check|extend`,
     `/uebersetzen.php?js=1` (Übersetzungen der Seite)
-  - `/assets/(css|js|img)/…` (nur Stil-, Skript-, Bild- und Schrift-Endungen)
+  - `/assets/(css|js|img)/…` (nur Stil-, Skript-, Bild- und Schrift-Endungen, nie `.php` im Pfad; Fehler von Apache → eigene 404)
   - alles andere: 404 (auch `..`, kodierte Punkte/Schrägstriche im Pfad), andere Methoden 403. `nginx -t` + Rückbau, idempotent.
 - **ufw:** ganz oben, vor allen allgemeinen Freigaben (ufw nimmt die erste passende Regel): `allow 80/tcp` und `allow 443/tcp` an die IP,
   dann `deny` für alles andere an die IP (Kommentare `gn-loginip-…`). Damit sind SSH, Mail, Mumble, TURN, FTPS, DNS, Wings … über diese IP
-  gesperrt – **SSH weiter über die Haupt-IP**. `update` prüft die Reihenfolge (`ufw status numbered`) und stellt sie wieder her.
+  gesperrt – **SSH weiter über die Haupt-IP**. `update` prüft die Reihenfolge (`ufw status numbered`) und stellt sie ohne Lücke wieder
+  her (erst vorübergehende Sperre tcp/udp an die IP ganz oben, dann alte Regeln weg, neue darüber, Sperre weg). Gelöscht wird immer über
+  die Regel selbst (wie `ufw show added` sie schreibt), nie über eine Nummer.
 - **Docker:** veröffentlichte Container-Ports (z. B. Mailcow 25/465/587/993/995/4190) laufen per DNAT an ufw vorbei. Deshalb steht in
   `DOCKER-USER` ganz oben `-m conntrack --ctorigdst <IP> -j DROP` (`/usr/local/sbin/ghostnode-loginip-fw`, auch von `ghostnode-docker-fw`
   nach jedem Neuaufbau der Kette aufgerufen – einmal `ghostnode update --only=fw`, damit ein älteres `ghostnode-docker-fw` das kennt).
