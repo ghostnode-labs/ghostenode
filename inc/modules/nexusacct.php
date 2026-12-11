@@ -158,14 +158,17 @@ function nx_gn_live_check(int $uid, array $acc, string $vid): void {
 }
 /**
  * Über GhostNode verbundenes Gerät (gn_uid > 0) noch gültig? Das GhostNode-Konto muss aktiv sein und weiterhin mit dieser VRChat-ID
- * verbunden (Absicherung zusätzlich zum Widerruf an den Stellen Trennen/Sperren/Lösen/Löschen). Alte Geräte (gn_uid = 0) immer gültig.
+ * verbunden bzw. die ID an keinem anderen Konto hängen (Absicherung zusätzlich zum Widerruf an den Stellen Trennen/Sperren/Lösen/Löschen). Alte Geräte (gn_uid = 0) immer gültig.
  */
 function nx_gn_device_ok(int $gn_uid, string $vid): bool {
     if ($gn_uid <= 0) return true;
     $u = site_db()->prepare('SELECT active FROM users WHERE id = ?'); $u->execute([$gn_uid]);
     $active = $u->fetchColumn(); $u->closeCursor();
     if ($active === false || !(int)$active) return false;
-    return in_array($gn_uid, vrc_users_for($vid), true);
+    // Nur ein ANDERES Konto an dieser VRChat-ID entzieht das Gerät – eine bloß abgelaufene VRChat-Sitzung der Webseite (Zeile in accounts
+    // gelöscht) meldet die App nicht ab; bewusstes Trennen/Lösen/Wechseln widerruft ohnehin über vrc_nexus_revoke_gn (Nachprüfung, mittel).
+    $users = vrc_users_for($vid);
+    return !$users || in_array($gn_uid, $users, true);
 }
 /** Ist dieser API-Schlüssel ein gno_-Token der eingebauten App „GhostNode Apps“? (wie vo_key_is_app in inc/modules/voice.php) */
 function nx_gn_app_key(array $k): bool {
