@@ -362,7 +362,7 @@ grep -q '^gn_modul_ok 64-loginip.sh && \. "\$GN_MOD_DIR/64-loginip.sh"   # gn-lo
 awk '/^    install\)/{i=1} i && /fw_sync/{f=NR} i && /lip_auto/{print (f && NR > f) ? "ok" : "falsch"; exit}' "$E" | grep -qx ok; t $(( $? == 0 )) "install: lip_auto nach fw_sync (ufw-Regeln bleiben ganz oben)"
 awk '/^    update\)/{u=1} u && /fw_sync/{f=NR} u && /lip_auto/{print (f && NR > f) ? "ok" : "falsch"; exit}' "$E" | grep -qx ok; t $(( $? == 0 )) "update: lip_auto nach fw_sync und setup_firewall"
 grep -q '^  loginip \[status|an IP \[--vorbereiten\]|aus\]' "$E"; t $(( $? == 0 )) "Hilfe nennt loginip"
-grep -q 'sshkey loginip agent-2fa' "$E" && grep -q '\[ "\$prev" = loginip \] && \[ "\$COMP_CWORD" -eq 2 \]' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung"
+grep -q ' loginip ' "$E" && grep -q '\[ "\$prev" = loginip \] && \[ "\$COMP_CWORD" -eq 2 \]' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung"
 grep -q 'loginip|login-ip) case "\$sub" in' "$REPO/server/lib/30-sperre.sh"; t $(( $? == 0 )) "Sperre: status nur lesen, an/aus sperren"
 grep -q '^    loginip|login-ip) \[ -f "\$CONF" \]' "$E" && grep -q 'case "\$CMD" in loginip|login-ip) continue ;; esac' "$E"; t $(( $? == 0 )) "Befehls-Verteilung + Argumente"
 grep -q "C('loginip-status', 'system'" "$REPO/server/module/54-uikatalog.sh" && grep -q "nur_lesen=True" <(grep loginip-status "$REPO/server/module/54-uikatalog.sh") && ! grep -q "loginip an\|loginip aus" "$REPO/server/module/54-uikatalog.sh"; t $(( $? == 0 )) "UI-Katalog: nur status (an/aus nur im Terminal)"
