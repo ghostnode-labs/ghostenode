@@ -492,7 +492,7 @@ class CvEngine:
         env = {"PATH": "/usr/bin:/bin", "OMP_THREAD_LIMIT": "1", "LC_ALL": "C.UTF-8"}
         try:
             r = subprocess.run([self.tess, "stdin", "stdout"] + args, input=png.tobytes(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                               timeout=25, env=env, check=False, preexec_fn=no_core)
+                               timeout=25, env=env, check=False)   # Core-Limit 0 erbt Tesseract (no_dump, LimitCORE=0)
         except (OSError, subprocess.TimeoutExpired):
             return ""
         return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else ""
@@ -528,12 +528,6 @@ class CvEngine:
         cv2.putText(txt, "GHOSTNODE 12.08.1990", (20, 80), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 0, 3)
         out = self._tess(txt, ["-l", "deu+eng", "--psm", "7"])
         return {"ocr": "12.08.1990" in out.replace(" ", ""), "feature": True}
-
-
-def no_core():
-    """im Kindprozess (Tesseract): keine Core-Dumps"""
-    import resource  # noqa: E402
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
 def no_dump():

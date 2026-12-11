@@ -78,13 +78,15 @@ $frames = function (int $n = 15, int $step = 350, int $w = 640, int $h = 480, st
     $o = []; for ($i = 0; $i < $n; $i++) $o[] = ['t' => 100 + $i * $step, 'd' => base64_encode($img($w, $h, $kind, 'FRAME ' . $i))];
     return $o;
 };
-$scan = function () use ($tmp): array {   // Dateien mit Bild-Kopfdaten im Wegwerf-Ordner (außer SQLite)
+// Klartext-JPEG erkennen ohne Zufallstreffer im Chiffretext: Datei beginnt mit SOI oder enthält den vollständigen JFIF-Kopf (11 Byte)
+$jpegSig = fn(string $b): bool => strncmp($b, "\xFF\xD8\xFF", 3) === 0 || strpos($b, "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00") !== false;
+$scan = function () use ($tmp, $jpegSig): array {   // Dateien mit Bild-Kopfdaten im Wegwerf-Ordner (außer SQLite)
     $hits = [];
     $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmp, FilesystemIterator::SKIP_DOTS));
     foreach ($it as $f) {
         if (!$f->isFile() || preg_match('/\.sqlite(-wal|-shm|-journal)?$/', $f->getFilename()) || str_starts_with($f->getFilename(), 'sess_')) continue;
         $b = (string)file_get_contents($f->getPathname());
-        if (strpos($b, "\xFF\xD8\xFF") !== false || strpos($b, 'JFIF') !== false) $hits[] = $f->getPathname();
+        if ($jpegSig($b)) $hits[] = $f->getPathname();
     }
     return $hits;
 };
@@ -120,6 +122,10 @@ $rl(); for ($i = 0; $i < 3; $i++) { $tk3 = vc_task_new($M5); foreach (glob(DATA_
 $_SESSION = []; current_user(true);
 t(throws(fn() => vc_task_new($M5), '/Höchstens 3 Video-Aufgaben/', 429) && (int)$one('SELECT COUNT(*) FROM idcheck_vctask WHERE user_id = ?', [(int)$M5['id']]) === 3 && $tk3['left'] === 0,
     'vierte Aufgabe in 24 Stunden → abgelehnt (gezählt in der Datenbank, auch mit neuer Sitzung)');
+// Rennen: ein zweiter Prozess hat schon eingetragen – erst eintragen, dann zählen; zu viele → eigene Zeile wieder weg
+$db->prepare('INSERT INTO idcheck_vctask (user_id, created) VALUES (?, ?)')->execute([(int)$M5['id'], time()]);
+foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f);
+t(throws(fn() => vc_task_new($M5), '/Höchstens 3/', 429) && (int)$one('SELECT COUNT(*) FROM idcheck_vctask WHERE user_id = ?', [(int)$M5['id']]) === 4, 'gleichzeitig geholt: abgelehnte Aufgabe nimmt ihre eigene Zeile wieder heraus');
 $db->prepare('UPDATE idcheck_vctask SET created = ? WHERE user_id = ?')->execute([time() - 86401, (int)$M5['id']]);
 foreach (glob(DATA_DIR . '/nexuswarn/rate_*') ?: [] as $f) @unlink($f);
 t(!throws(fn() => vc_task_new($M5)), 'nach 24 Stunden wieder möglich');
@@ -174,7 +180,7 @@ t($r1['video'] === true && $V1 && $V1['status'] === 'stored' && (int)$V1['nframe
 t((int)$V1['fetches'] === 3, 'Zahl der geholten Aufgaben (24 h) an der Video-Zeile gespeichert (3)');
 t(preg_match('/^v[0-9a-f]{40}\.bin$/', $V1['file']) === 1 && is_file($vpath) && (fileperms($vpath) & 0777) === 0600, 'Video-Datei: Zufallsname v…bin, 0600');
 $blob = (string)file_get_contents($vpath);
-t(strncmp($blob, VC_FILE_MAGIC, 6) === 0 && strpos($blob, "\xFF\xD8\xFF") === false && strpos($blob, 'JFIF') === false, 'Video-Datei verschlüsselt (kein JPEG)');
+t(strncmp($blob, VC_FILE_MAGIC, 6) === 0 && !$jpegSig($blob) && $jpegSig($frames(1)[0]['d'] ? base64_decode($frames(1)[0]['d']) : ''), 'Video-Datei verschlüsselt (kein JPEG; die Erkennung findet echte JPEGs)');
 t($scan() === [], 'kein Klartext-Bild im Daten-/Temp-Ordner');
 t(strpos($V1['wkey'], 'gcm:') === 0 && $V1['wkey'] !== $R1['wkey'], 'eigener Schlüssel, nur verschlüsselt in der Datenbank');
 $fr = vc_frames($V1);
@@ -232,6 +238,12 @@ $ev = (string)$one("SELECT detail FROM event_log WHERE action = 'Ausweis-Prüfun
 t($ev === 'ausgewertet', 'Protokoll: nur „ausgewertet“ – keine Ampel, kein Alter');
 $calls = [];
 t(vc_analyse($row($r1['rid']))['status'] === 'done' && $calls === [], 'fertige Auswertung wird nicht wiederholt');
+// G4: Klartext-Ergebnisse aus der Zeit vor der Verschlüsselung werden bei der Umstellung geleert
+$db->prepare("INSERT INTO idcheck_video (req_id, user_id, created, task, file, status, result, tries) VALUES (?, ?, ?, '', '', 'done', ?, 2)")->execute([888888, (int)$M5['id'], time(), '{"match":{"pct":92}}']);
+$n4 = vc_migrate_v2($db);
+$old4 = $db->query("SELECT status, result, tries FROM idcheck_video WHERE req_id = 888888")->fetch(PDO::FETCH_ASSOC);
+t($n4 === 1 && $old4['result'] === '' && $old4['status'] === 'stored' && (int)$old4['tries'] === 0 && vc_result($vrow($r1['rid'])) !== null, 'Umstellung v2: Ergebnisse ohne „vr1:“ geleert, verschlüsselte bleiben');
+$db->exec('DELETE FROM idcheck_video WHERE req_id = 888888');
 // Fehler-Antwort des Dienstes
 $rl(); $in2 = $withVc($M2, $frames(12)); unset($in2['_moves']); $r2 = idc_submit($M2, $in2, $img(), '203.0.113.82');
 $reply = json_encode(['ok' => false, 'err' => 'modell']); $V2 = vc_analyse($row($r2['rid']));
@@ -243,13 +255,20 @@ t(vc_analyse($row($r2['rid']))['status'] === 'error', 'nach ' . VC_TRIES . ' Ver
 // Aufgabe „idcheck“ wertet Wartende aus
 $rl(); $in3 = $withVc($M3, $frames(12)); unset($in3['_moves']); $r3 = idc_submit($M3, $in3, $img(), '203.0.113.83');
 $reply = json_encode($good); $calls = [];
-set_setting('discord_nsfw_off', '1');
-t(vc_analyse($row($r3['rid']))['status'] === 'stored' && $calls === [], 'Not-Aus: keine Auswertung (bleibt „wartet“)');
-$reply = function ($p) use ($good) { set_setting('discord_nsfw_off', '1'); return json_encode($good); };   // Not-Aus kommt WÄHREND der Auswertung
-set_setting('discord_nsfw_off', '');
+// Not-Aus aus einem ANDEREN Prozess: direkt in der Datenbank (der setting()-Zwischenspeicher dieses Prozesses weiß davon nichts)
+$panicSql = fn(string $v) => site_db()->prepare('UPDATE settings SET value = ? WHERE key = ?')->execute([$v, 'discord_nsfw_off']);
+$tries0 = (int)$vrow($r3['rid'])['tries'];
+$panicSql('1');
+t(setting('discord_nsfw_off', '') === '' && vc_analyse($row($r3['rid']))['status'] === 'stored' && $calls === [], 'Not-Aus (nur in der Datenbank): keine Auswertung, bleibt „wartet“');
+$panicSql('');
+$reply = function ($p) use ($good, $panicSql) { $panicSql('1'); return json_encode($good); };   // Not-Aus kommt WÄHREND der Auswertung (anderer Prozess)
 $Vp = vc_analyse($row($r3['rid']));
-t($Vp['status'] === 'stored' && $Vp['result'] === '', 'Not-Aus während der Auswertung → Ergebnis verworfen, zurück auf „wartet“');
-set_setting('discord_nsfw_off', ''); $reply = json_encode($good); $calls = [];
+t($Vp['status'] === 'stored' && $Vp['result'] === '' && !is_file(DATA_DIR . '/idcheck/' . substr($Vp['file'], 0, -4) . '.rk'), 'Not-Aus während der Auswertung → Ergebnis verworfen, keine Schlüsseldatei, zurück auf „wartet“');
+t((int)$Vp['tries'] === $tries0, 'Panik-Abbrüche zählen nicht als Versuch (tries ' . $tries0 . ' → ' . (int)$Vp['tries'] . ')');
+$panicSql(''); task_run('idcheck');
+$panicSql('1'); $calls = []; task_run('idcheck');
+t($calls === [] && $vrow($r3['rid'])['status'] === 'stored', 'Aufgabe „idcheck“ wertet bei Not-Aus (nur in der Datenbank) nicht aus');
+$panicSql(''); $reply = json_encode($good); $calls = [];
 task_run('idcheck');
 t($vrow($r3['rid'])['status'] === 'done' && count($calls) === 1, 'Aufgabe „idcheck“ wertet wartende Videos aus');
 
@@ -307,11 +326,25 @@ t($c === 403 && $c2 === 403, 'erratene Datei-/Anfrage-Namen → kein Bild');
 $_GET['idc'] = $r2['rid']; ob_start(); admin_idc_view($uO); $hv2 = ob_get_clean(); unset($_GET['idc']);
 t(strpos($hv2, 'Auswertung fehlgeschlagen') !== false && strpos($hv2, 'value="idc_vc_analyse"') !== false, 'Fehler: Hinweis + „Jetzt auswerten“');
 $reply = json_encode($good);
-set_setting('discord_nsfw_off', '1');
-t(throws(fn() => vc_analyse_now($uO, $r2['rid']), '/Not-Aus/', 423), '„Jetzt auswerten“ bei Not-Aus → abgelehnt');
-set_setting('discord_nsfw_off', '');
+$panicSql('1');
+t(throws(fn() => vc_analyse_now($uO, $r2['rid']), '/Not-Aus/', 423), '„Jetzt auswerten“ bei Not-Aus (nur in der Datenbank) → abgelehnt');
+$panicSql('');
 $m = admin_idc_post('idc_vc_analyse', ['rid' => $r2['rid']]);
 t(strpos($m, 'Ausgewertet') !== false && $vrow($r2['rid'])['status'] === 'done', '„Jetzt auswerten“ (Besitzerin + Step-up) → ausgewertet');
+// G1: „fertig“, aber das Ergebnis ist nicht mehr lesbar (Schlüsseldatei fehlt) → Hinweis, zurück auf „wartet“, neu auswerten geht
+$V2d = $vrow($r2['rid']); $rk2 = DATA_DIR . '/idcheck/' . substr($V2d['file'], 0, -4) . '.rk';
+unlink($rk2);
+$_GET['idc'] = $r2['rid']; ob_start(); admin_idc_view($uO); $hv3 = ob_get_clean(); unset($_GET['idc']);
+t(strpos($hv3, 'Ergebnis nicht mehr lesbar') !== false && strpos($hv3, 'value="idc_vc_analyse"') !== false && $vrow($r2['rid'])['status'] === 'stored', 'Ergebnis unlesbar → Hinweis „Ergebnis nicht mehr lesbar“, Stand „wartet“, „Jetzt auswerten“ angeboten');
+$m = admin_idc_post('idc_vc_analyse', ['rid' => $r2['rid']]);
+t(strpos($m, 'Ausgewertet') !== false && vc_result($vrow($r2['rid'])) !== null && is_file($rk2) && (fileperms($rk2) & 0777) === 0600, 'danach neu ausgewertet, Schlüsseldatei wieder da (0600)');
+// G3: Anfrage wird WÄHREND der Auswertung entschieden/gelöscht → keine Schlüsseldatei, kein Ergebnis
+$db->prepare("UPDATE idcheck_video SET status = 'stored', result = '' WHERE id = ?")->execute([(int)$V2d['id']]); unlink($rk2);
+$reply = function ($p) use ($good, $row, $r2) { vc_purge_request($row($r2['rid'])); return json_encode($good); };
+vc_analyse($row($r2['rid']));
+$V2g = $vrowById((int)$V2d['id']);
+t($V2g['status'] === 'deleted' && $V2g['result'] === '' && !is_file($rk2) && !glob(DATA_DIR . '/idcheck/*.rk.tmp'), 'gleichzeitig gelöscht → Ergebnis wird nicht gespeichert, keine Schlüsseldatei');
+$reply = json_encode($good);
 $_GET['idc'] = $r0['rid']; ob_start(); admin_idc_view($uO); $hv0 = ob_get_clean(); unset($_GET['idc']);
 t(strpos($hv0, 'id="idc-video"') === false && preg_match('/class="panel sz-xl" id="idc-view"/', $hv0) === 1, 'Anfrage ohne Video: Ansicht wie bisher (Kopie volle Breite)');
 $keep = $GLOBALS['__vc_transport']; unset($GLOBALS['__vc_transport']);
@@ -327,7 +360,7 @@ t($row($r1['rid'])['status'] === 'approved' && $V['status'] === 'deleted' && $V[
 t(nx_verified18(nx_account($vid('a'))) && nx_account($vid('a'))['age_src'] === 'manual', 'Freigabe weiter nur über den manuellen Weg der Besitzerin');
 $p2 = DATA_DIR . '/idcheck/' . $vrow($r2['rid'])['file'];
 idc_reject($uO, $r2['rid'], ['reason' => 'Foto passt nicht zur Person']);
-t($vrow($r2['rid'])['status'] === 'deleted' && !is_file($p2), 'Ablehnen → Video gelöscht');
+t($vrow($r2['rid'])['status'] === 'deleted' && !glob(DATA_DIR . '/idcheck/' . $V2d['file']), 'Ablehnen → Video gelöscht');
 $p3 = DATA_DIR . '/idcheck/' . $vrow($r3['rid'])['file'];
 idc_withdraw($M3);
 t($vrow($r3['rid'])['status'] === 'deleted' && !is_file($p3) && $vrow($r3['rid'])['result'] === '', 'Zurückziehen → Video + Ergebnis gelöscht');

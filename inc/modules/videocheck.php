@@ -6,9 +6,11 @@ declare(strict_types=1);
  *
  * Ablauf
  *  1. alter18.php: nach dem Ausweis-Bild OPTIONAL – eigene, ausdrückliche Einwilligung (Art. 9 Abs. 2 lit. a DSGVO, biometrische Daten).
- *     Der Server vergibt je Aufnahme eine zufällige Aufgabe (2 aus: Kopf links, rechts, nach oben, nach unten; vc_task_new), gültig
- *     VC_TASK_TTL Sekunden, nur einmal (an Sitzung + Konto gebunden). Der Browser (assets/js/alter18.js, getUserMedia) nimmt 5 Sekunden auf
- *     und schickt statt einer Videodatei 10–15 JPEG-Einzelbilder (≤ 640 px, Zeitstempel in ms) zusammen mit der Ausweis-Kopie. Im Browser
+ *     Der Server vergibt je Aufnahme eine zufällige Aufgabe (3 verschiedene aus: Kopf links, rechts, nach oben, nach unten) mit zufälligen
+ *     Einsatzfenstern (vc_task_new), gültig VC_TASK_TTL Sekunden, nur einmal (an Sitzung + Konto gebunden), höchstens VC_TASK_DAY je Konto
+ *     in 24 Stunden (Tabelle idcheck_vctask; die Zahl steht an der Video-Zeile). Der Browser (assets/js/alter18.js, getUserMedia) nimmt
+ *     ca. 7 Sekunden auf und schickt statt einer Videodatei 10–20 JPEG-Einzelbilder (≤ 640 px, alle VC_STEP_MS, Zeitstempel in ms – vom
+ *     Browser, also nur ein Hinweis) zusammen mit der Ausweis-Kopie. Im Browser
  *     wird nichts gespeichert (nur Arbeitsspeicher, Kamera wird gleich nach der Aufnahme ausgeschaltet). Ohne Video: alles wie bisher.
  *  2. Ablage wie die Ausweis-Kopie (inc/modules/idcheck.php): jedes Bild mit GD neu kodiert (ohne Metadaten), alle zusammen SOFORT mit
  *     AES-256-GCM verschlüsselt, eigener Zufallsschlüssel je Anfrage, nur verschlüsselt (crypto_key('idcheck')) in der Datenbank; Datei
@@ -47,7 +49,7 @@ const VC_AMPEL = ['gruen' => ['🟢', 'passt'], 'gelb' => ['🟡', 'unsicher'], 
 const VC_SRC = ['mrz' => 'maschinenlesbare Zone – Lesefehler unwahrscheinlich, Echtheit nicht geprüft', 'label' => 'Datum neben „Geburtstag“ gelesen', 'earliest' => 'frühestes Datum auf der Kopie (nur Hinweis)', 'none' => 'nicht sicher lesbar'];
 const VC_ERR = ['kurz' => 'Anfrage unvollständig', 'kopf' => 'Anfrage ungültig', 'aufgabe' => 'Aufgabe ungültig', 'ausweis' => 'Ausweis-Bild fehlt', 'bilder' => 'Einzelbilder ungültig',
     'gross' => 'zu groß', 'dekodieren' => 'Bild nicht lesbar', 'modell' => 'Modelle fehlen oder sind verändert (ghostnode update)', 'speicher' => 'zu wenig Arbeitsspeicher',
-    'intern' => 'interner Fehler des Dienstes', 'dienst' => 'Dienst nicht erreichbar', 'antwort' => 'unerwartete Antwort des Dienstes', 'selbsttest' => 'Selbsttest fehlgeschlagen'];
+    'intern' => 'interner Fehler des Dienstes', 'dienst' => 'Dienst nicht erreichbar', 'antwort' => 'unerwartete Antwort des Dienstes', 'unlesbar' => 'Ergebnis nicht mehr lesbar', 'selbsttest' => 'Selbsttest fehlgeschlagen'];
 
 // ---------------------------------------------------------------- Schema
 function vc_schema(): void {
@@ -78,6 +80,7 @@ function vc_schema(): void {
     // v2: Zahl der geholten Aufgaben an der Video-Zeile (additiv) + dauerhafte Zählung der Aufgaben je Konto
     try { $db->query('SELECT fetches FROM idcheck_video WHERE 1 = 0')->fetchAll(); }
     catch (Throwable $e) { $db->exec('ALTER TABLE idcheck_video ADD COLUMN fetches INTEGER NOT NULL DEFAULT 0'); }
+    vc_migrate_v2($db);
     $db->exec("CREATE TABLE IF NOT EXISTS idcheck_vctask (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id     INTEGER NOT NULL DEFAULT 0,
@@ -86,7 +89,23 @@ function vc_schema(): void {
     $db->exec('CREATE INDEX IF NOT EXISTS idx_idcheck_vctask_user ON idcheck_vctask (user_id, created)');
     set_setting('vc_schema', VC_SCHEMA);
 }
+/** v2: Ergebnisse nur noch verschlüsselt („vr1:“) – ältere Klartext-Ergebnisse leeren (Bilder bleiben, „Jetzt auswerten“ geht wieder) */
+function vc_migrate_v2(PDO $db): int {
+    return (int)$db->exec("UPDATE idcheck_video SET result = '', status = CASE WHEN status = 'done' THEN 'stored' ELSE status END, tries = 0 WHERE result <> '' AND result NOT LIKE 'vr1:%'");
+}
 function vc_db(): PDO { vc_schema(); return idc_db(); }
+
+// ---------------------------------------------------------------- Not-Aus frisch aus der Datenbank
+/** Not-Aus (Panik) ohne den Zwischenspeicher von setting() – eine Auswertung dauert bis zu VC_TIMEOUT Sekunden, ein anderer Prozess kann ihn
+ *  inzwischen eingeschaltet haben. Schlüsselspalte wie in inc/core/site.php (settings.key, die DB-Schicht übersetzt für MySQL). Fehler → Panik. */
+function vc_panic_fresh(): bool {
+    try {
+        $st = site_db()->prepare('SELECT value FROM settings WHERE key = ?');
+        $st->execute(['discord_nsfw_off']);
+        $v = $st->fetchColumn(); $st->closeCursor();
+        return $v === '1';
+    } catch (Throwable $e) { return true; }   // im Zweifel nicht auswerten
+}
 
 // ---------------------------------------------------------------- Dienst
 /** Steht die Auswertung zur Verfügung? (Socket vorhanden, Kamera für alter18.php in Apache freigegeben, nicht abgeschaltet) */
@@ -164,12 +183,18 @@ function vc_task_new(?array $u): array {
     if (!vc_available()) throw new IdcError('Die Video-Hilfe ist auf diesem Server nicht eingerichtet – die Prüfung läuft wie bisher ohne Video.', 503);
     if (nw_rate_over('vctask|' . (int)$u['id'], 8)) throw new IdcError('Zu viele Versuche – bitte kurz warten.', 429);
     $uid = (int)$u['id'];
-    if (vc_task_count($uid) >= VC_TASK_DAY) throw new IdcError('Höchstens ' . VC_TASK_DAY . ' Video-Aufgaben in 24 Stunden – lade die Kopie ohne Video hoch oder versuche es morgen.', 429);
+    // erst eintragen, dann zählen (gleichzeitige Anfragen können die Grenze so nicht überholen); zu viele → eigene Zeile wieder weg
+    $db = vc_db();
+    $db->prepare('INSERT INTO idcheck_vctask (user_id, created) VALUES (?, ?)')->execute([$uid, idc_now()]);
+    $mine = (int)$db->lastInsertId();
+    if (vc_task_count($uid) > VC_TASK_DAY) {
+        $db->prepare('DELETE FROM idcheck_vctask WHERE id = ?')->execute([$mine]);
+        throw new IdcError('Höchstens ' . VC_TASK_DAY . ' Video-Aufgaben in 24 Stunden – lade die Kopie ohne Video hoch oder versuche es morgen.', 429);
+    }
     $keys = array_keys(VC_MOVES);
     for ($i = count($keys) - 1; $i > 0; $i--) { $j = random_int(0, $i); [$keys[$i], $keys[$j]] = [$keys[$j], $keys[$i]]; }   // Fisher-Yates mit random_int
     $moves = array_slice($keys, 0, VC_TASK_LEN);
     $win = vc_windows(VC_TASK_LEN);
-    vc_db()->prepare('INSERT INTO idcheck_vctask (user_id, created) VALUES (?, ?)')->execute([$uid, idc_now()]);
     $id = bin2hex(random_bytes(16));
     $_SESSION['vc_task'] = ['h' => hash('sha256', $id), 'moves' => $moves, 'win' => $win, 'until' => idc_now() + VC_TASK_TTL, 'uid' => $uid];
     return ['id' => $id, 'moves' => $moves, 'win' => $win, 'steps' => array_map(fn($m) => VC_MOVES[$m], $moves), 'ttl' => VC_TASK_TTL,
@@ -320,13 +345,18 @@ function vc_for_request(int $reqId): ?array {
  */
 function vc_rk_path(array $v): string { return substr(vc_path((string)$v['file']), 0, -4) . '.rk'; }
 function vc_result_aad(array $v): string { return 'gn-idcheck-video-result-v1|' . (int)$v['id'] . '|' . (int)$v['user_id']; }
-function vc_result_seal(array $v, array $res): string {
+/** Ergebnis verschlüsseln → [Chiffretext für die Datenbank, Schlüssel] – der Schlüssel wird erst NACH dem gespeicherten Ergebnis abgelegt */
+function vc_result_seal(array $v, array $res): array {
     $k = random_bytes(32);
+    return ['vr1:' . base64_encode(idc_encrypt(json_encode($res), $k, vc_result_aad($v))), $k];
+}
+/** Schlüsseldatei atomar ablegen (tmp + rename, 0600) */
+function vc_rk_write(array $v, string $k): bool {
     $p = vc_rk_path($v);
-    $old = umask(0077); $ok = @file_put_contents($p, $k, LOCK_EX); umask($old);
-    if ($ok !== 32) throw new IdcError('Ergebnis konnte nicht gespeichert werden.', 500);
+    $old = umask(0077); $ok = @file_put_contents($p . '.tmp', $k, LOCK_EX); umask($old);
+    if ($ok !== 32 || !@rename($p . '.tmp', $p)) { @unlink($p . '.tmp'); return false; }
     @chmod($p, 0600);
-    return 'vr1:' . base64_encode(idc_encrypt(json_encode($res), $k, vc_result_aad($v)));
+    return true;
 }
 function vc_result(array $v): ?array {
     $raw = (string)$v['result'];
@@ -397,16 +427,22 @@ function vc_analyse(array $r): ?array {
     $v = vc_for_request((int)$r['id']);
     if (!$v || !in_array($v['status'], ['stored', 'analysing', 'error'], true) || (string)$v['file'] === '') return $v;
     if (!in_array((string)$r['status'], ['open', 'deciding'], true)) return $v;
-    if (nx_panic_on()) return $v;   // Not-Aus: keine 18+-Auswertung (bleibt „wartet“)
+    if (vc_panic_fresh()) return $v;   // Not-Aus: keine 18+-Auswertung (bleibt „wartet“)
     $db = vc_db();
     $st = $db->prepare("UPDATE idcheck_video SET status = 'analysing', analysed_at = ?, tries = tries + 1 WHERE id = ? AND file <> '' AND tries < ? AND (status IN ('stored', 'error') OR (status = 'analysing' AND analysed_at < ?))");
     $st->execute([idc_now(), (int)$v['id'], VC_TRIES, idc_now() - 300]);
     if ($st->rowCount() !== 1) return vc_for_request((int)$r['id']);
-    $set = function (string $status, string $err = '', string $res = '') use ($db, $v) {
-        $db->prepare("UPDATE idcheck_video SET status = ?, err = ?, result = ?, analysed_at = ? WHERE id = ? AND status = 'analysing'")->execute([$status, $err, $res, idc_now(), (int)$v['id']]);
+    $set = function (string $status, string $err = '', string $res = '') use ($db, $v): bool {
+        $u = $db->prepare("UPDATE idcheck_video SET status = ?, err = ?, result = ?, analysed_at = ? WHERE id = ? AND status = 'analysing'");
+        $u->execute([$status, $err, $res, idc_now(), (int)$v['id']]);
+        return $u->rowCount() === 1;
+    };
+    $panicBack = function () use ($db, $v) {   // Not-Aus: zurück auf „wartet“, zählt nicht als Versuch
+        $db->prepare("UPDATE idcheck_video SET status = 'stored', err = '', result = '', tries = CASE WHEN tries > 0 THEN tries - 1 ELSE 0 END WHERE id = ? AND status = 'analysing'")->execute([(int)$v['id']]);
     };
     $id = null; $frames = null; $payload = '';
     try {
+        if (vc_panic_fresh()) { $panicBack(); return vc_for_request((int)$r['id']); }
         $frames = vc_frames($v);
         $id = vc_id_image($r);
         if (!$frames || $id === null) { $set('error', 'dekodieren'); return vc_for_request((int)$r['id']); }
@@ -418,9 +454,12 @@ function vc_analyse(array $r): ?array {
         $j = json_decode(trim($out), true);
         if (!is_array($j)) { $set('error', 'antwort'); return vc_for_request((int)$r['id']); }
         if (empty($j['ok'])) { $set('error', (string)preg_replace('/[^a-z]/', '', (string)($j['err'] ?? 'intern')) ?: 'intern'); return vc_for_request((int)$r['id']); }
-        if (nx_panic_on()) { $set('stored'); return vc_for_request((int)$r['id']); }   // Not-Aus während der Auswertung → Ergebnis verwerfen
+        if (vc_panic_fresh()) { $panicBack(); return vc_for_request((int)$r['id']); }   // Not-Aus während der Auswertung → Ergebnis verwerfen
         $res = vc_clean_result($j);
-        $set('done', '', vc_result_seal($v, $res));
+        [$sealed, $rk] = vc_result_seal($v, $res);
+        if (!$set('done', '', $sealed)) return vc_for_request((int)$r['id']);   // inzwischen gelöscht/entschieden → keine Schlüsseldatei
+        if (!vc_rk_write($v, $rk)) { $db->prepare("UPDATE idcheck_video SET status = 'error', err = 'intern', result = '' WHERE id = ?")->execute([(int)$v['id']]); return vc_for_request((int)$r['id']); }
+        $rk = '';
         idc_log('Ausweis-Prüfung: Video-Hilfe ausgewertet', ['target' => '#' . $r['rid'], 'detail' => 'ausgewertet'], false);   // keine Werte ins Protokoll
     } finally { $payload = ''; $id = null; $frames = null; }
     return vc_for_request((int)$r['id']);
@@ -439,7 +478,7 @@ function vc_task(): string {
         if (!in_array((string)($v['rstatus'] ?? ''), ['open', 'deciding'], true)) { vc_wipe_row($v); $orph++; }
     $db->exec('DELETE FROM idcheck_video WHERE req_id NOT IN (SELECT id FROM idcheck_requests)');
     $db->prepare('DELETE FROM idcheck_vctask WHERE created < ?')->execute([idc_now() - 86400]);   // Zählung der Aufgaben gilt nur 24 Stunden
-    if (vc_available()) {
+    if (vc_available() && !vc_panic_fresh()) {   // Not-Aus frisch aus der Datenbank
         $st = $db->prepare("SELECT r.* FROM idcheck_video v JOIN idcheck_requests r ON r.id = v.req_id WHERE r.status = 'open' AND v.file <> '' AND v.tries < ? AND (v.status = 'stored' OR (v.status = 'analysing' AND v.analysed_at < ?)) ORDER BY v.id LIMIT 2");
         $st->execute([VC_TRIES, idc_now() - 300]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { vc_analyse($r); $n++; }
@@ -447,7 +486,7 @@ function vc_task(): string {
     $known = array_flip($db->query("SELECT file FROM idcheck_video WHERE file <> ''")->fetchAll(PDO::FETCH_COLUMN));
     foreach (glob(idc_dir() . '/v*') ?: [] as $f) {
         $b = basename($f);
-        if (!preg_match('/^(v[0-9a-f]{40})\.(bin|bin\.tmp|rk)$/', $b, $mm) || isset($known[$mm[1] . '.bin'])) continue;
+        if (!preg_match('/^(v[0-9a-f]{40})\.(bin|bin\.tmp|rk|rk\.tmp)$/', $b, $mm) || isset($known[$mm[1] . '.bin'])) continue;
         if ((int)@filemtime($f) < idc_now() - 3600) { idc_wipe_file($f); $orph++; }
     }
     return ($n ? $n . ' Video ausgewertet' : '') . ($orph ? ($n ? ', ' : '') . $orph . ' Video-Reste gelöscht' : '');
@@ -538,14 +577,22 @@ function vc_image_response(?array $me, string $rid, string $nonce): array {
         return [200, array_merge($base, ['Content-Type: image/jpeg', 'Content-Disposition: inline', 'Content-Length: ' . strlen($jpg)]), $jpg];
     } catch (IdcError $e) { return $fail($e->http, $e->getMessage()); }
 }
+/** „fertig“, aber das Ergebnis ist nicht mehr lesbar (Schlüsseldatei fehlt, beschädigt)? → zurück auf „wartet“, neuer Versuch möglich */
+function vc_unreadable_reset(array $v): array {
+    if ($v['status'] !== 'done' || vc_result($v) !== null) return $v;
+    vc_db()->prepare("UPDATE idcheck_video SET status = 'stored', result = '', err = 'unlesbar', tries = 0 WHERE id = ? AND status = 'done'")->execute([(int)$v['id']]);
+    try { idc_wipe_file(vc_rk_path($v)); } catch (Throwable $e) { /* nichts */ }
+    return ['status' => 'stored', 'result' => '', 'err' => 'unlesbar', 'tries' => 0] + $v;
+}
 /** Besitzerin: Auswertung jetzt (erneut) anstoßen – Step-up nötig */
 function vc_analyse_now(?array $me, string $rid): string {
     idc_need_owner($me, 'Video auswerten', $rid);
     $r = idc_open_row($rid);
     $v = vc_for_request((int)$r['id']);
     if (!$v || (string)$v['file'] === '') throw new IdcError('Zu dieser Anfrage gibt es kein Video.', 404);
-    if (nx_panic_on()) throw new IdcError('Not-Aus (Panik) ist an – solange wird nichts ausgewertet.', 423);
+    if (vc_panic_fresh()) throw new IdcError('Not-Aus (Panik) ist an – solange wird nichts ausgewertet.', 423);
     if (!vc_available()) throw new IdcError('Der Auswerte-Dienst ist auf diesem Server nicht eingerichtet (auf dem Root-Server: ghostnode update).', 503);
+    $v = vc_unreadable_reset($v);
     if ($v['status'] === 'done') return 'Schon ausgewertet.';
     if ((int)$v['tries'] >= VC_TRIES) vc_db()->prepare("UPDATE idcheck_video SET tries = ? WHERE id = ?")->execute([VC_TRIES - 1, (int)$v['id']]);   // ein weiterer Versuch von Hand
     $v = vc_analyse($r);

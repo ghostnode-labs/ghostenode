@@ -159,6 +159,7 @@ function idc_h_vc_badge(?array $v, bool $stepup = false): string {
 }
 /** Karte „🎥 Video-Hilfe“ neben der Kopie (nur mit Step-up, also nur aus admin_idc_view) */
 function admin_idc_vc_card(array $me, string $rid, array $v): void {
+    $v = vc_unreadable_reset($v);   // „fertig“, aber nicht mehr lesbar → zurück auf „wartet“ (neu auswerten möglich)
     echo '<div class="panel sz-m" id="idc-video"><div class="panel-title"><span>// 🎥 Video-Hilfe</span><span class="muted small">Aufgabe: ' . e(implode(' → ', array_map(fn($m) => VC_MOVES[$m][0], vc_task_of($v)['moves']))) . ' · ' . (int)$v['fetches'] . '× geholt</span></div>';
     if ((int)$v['fetches'] > 1) echo '<p class="small vc-note">Aufgabe ' . (int)$v['fetches'] . '× geholt (in 24 Stunden) – die Person hat neu gewürfelt.</p>';
     $res = $v['status'] === 'done' ? vc_result($v) : null;
@@ -171,6 +172,8 @@ function admin_idc_vc_card(array $me, string $rid, array $v): void {
             . ($res['same_min'] !== null ? ' · gleiche Person über die Bilder ab ' . e(number_format((float)$res['same_min'], 2, ',', '')) : '') . '.</p>';
     } elseif ($v['status'] === 'error' && (int)$v['tries'] >= VC_TRIES) {
         echo '<p class="red" role="alert">⚠ Auswertung fehlgeschlagen: ' . e(VC_ERR[(string)$v['err']] ?? 'unbekannt') . '. Bitte selbst prüfen – oder erneut versuchen.</p>';
+    } elseif ((string)$v['err'] === 'unlesbar') {
+        echo '<p class="red" role="alert">⚠ Ergebnis nicht mehr lesbar – bitte neu auswerten.</p>';
     } else {
         echo '<p>⏳ Noch nicht ausgewertet' . ((string)$v['err'] !== '' ? ' (letzter Versuch: ' . e(VC_ERR[(string)$v['err']] ?? $v['err']) . ')' : '') . '.</p>';
     }

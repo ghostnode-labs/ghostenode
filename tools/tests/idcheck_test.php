@@ -86,7 +86,7 @@ $scan = function () use ($tmp): array {   // alle Dateien im Wegwerf-Ordner, die
     foreach ($it as $f) {
         if (!$f->isFile() || preg_match('/\.sqlite(-wal|-shm|-journal)?$/', $f->getFilename())) continue;   // SQLite-Dateien nie öffnen (POSIX-Sperren des Prozesses gingen sonst verloren)
         $b = (string)file_get_contents($f->getPathname());
-        if (strncmp($b, "\xFF\xD8\xFF", 3) === 0 || strncmp($b, "\x89PNG", 4) === 0 || strpos($b, 'SECRET-EXIF-MARKER') !== false || strpos($b, 'JFIF') !== false || strpos($b, 'MUSTERFRAU') !== false) $hits[] = $f->getPathname();
+        if (strncmp($b, "\xFF\xD8\xFF", 3) === 0 || strncmp($b, "\x89PNG", 4) === 0 || strpos($b, 'SECRET-EXIF-MARKER') !== false || strpos($b, "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00") !== false || strpos($b, 'MUSTERFRAU') !== false) $hits[] = $f->getPathname();   // vollständiger JFIF-Kopf: keine Zufallstreffer im Chiffretext
     }
     return $hits;
 };
@@ -128,7 +128,7 @@ t($R && $R['status'] === 'open' && $R['method'] === 'ausweis_upload' && (int)$R[
 t(is_file($path) && (fileperms($path) & 0777) === 0600 && (fileperms(DATA_DIR . '/idcheck') & 0777) === 0700, 'Datei 0600 in Ordner 0700');
 t(is_file(DATA_DIR . '/idcheck/.htaccess') && strpos((string)file_get_contents(DATA_DIR . '/idcheck/.htaccess'), 'Require all denied') !== false, 'Ordner per .htaccess gesperrt');
 $blob = (string)file_get_contents($path);
-t(strncmp($blob, IDC_FILE_MAGIC, 6) === 0 && strpos($blob, "\xFF\xD8\xFF") === false && strpos($blob, 'JFIF') === false && strpos($blob, 'SECRET-EXIF-MARKER') === false, 'Datei ist verschlüsselt (kein JPEG, keine Markierung)');
+t(strncmp($blob, IDC_FILE_MAGIC, 6) === 0 && strpos($blob, "\xFF\xD8\xFF\xE0\x00\x10JFIF\x00") === false && strpos($blob, 'SECRET-EXIF-MARKER') === false, 'Datei ist verschlüsselt (kein JPEG, keine Markierung)');
 t($scan() === [], 'kein Klartext-Bild irgendwo im Daten-/Temp-Ordner (auch keine .tmp-Reste)');
 t(preg_match('/^[0-9a-f]{40}\.bin$/', $R['file']) && strpos($R['file'], $r1['rid']) === false, 'Dateiname zufällig, ohne Bezug zu Anfrage oder Konto');
 t(strpos($R['wkey'], 'gcm:') === 0 && strpos((string)$one('SELECT wkey FROM idcheck_requests WHERE id = ?', [(int)$R['id']]), base64_encode(idc_row_key($R))) === false, 'Anfrage-Schlüssel nur verschlüsselt in der Datenbank');
