@@ -92,7 +92,7 @@ function nx_age_refuse(?array $me, string $target, string $why): void {
     require_once __DIR__ . '/../core/logs.php';
     log_record_nsfw('Nexus: 18+ manuell vergeben abgelehnt', ['actor_id' => isset($me['id']) ? (int)$me['id'] : null, 'actor' => (string)($me['username'] ?? 'unbekannt'),
         'target' => $target, 'detail' => $why, 'level' => 'warn', 'result' => 'abgelehnt']);
-    try { nw_log('web:' . ($me ? user_label($me) : '?'), 'Admin: Verified 18+ manuell vergeben abgelehnt', $target, $why); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+    try { nw_log('web:' . ($me ? user_label($me) : '?'), 'Admin: Verified 18+ manuell vergeben abgelehnt', $target); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
 }
 /**
  * 🔞 Besitzerin, 2026-12-05: manuelle „Verified 18+“-Freigabe. Prüfkette (alles muss passen, sonst nichts eingetragen):
@@ -130,13 +130,13 @@ function admin_nexus_age_grant(?array $me, array $in): string {
     }
     if ($ap['state'] === 'an') {
         $r = fg_create($me, FG_AGE_ACTION, fg_age_arg($id, $days, $note), true, ['age' => ['vrc_id' => $id, 'days' => $days, 'note' => $note, 'by' => $by]]);
-        nw_log('web:' . user_label($me), 'Besitzerin: Verified 18+ manuell angefragt (wartet auf Geräte-Freigabe)', $id, $days . ' Tage – ' . $note);
+        nw_log('web:' . user_label($me), 'Besitzerin: Verified 18+ manuell angefragt (wartet auf Geräte-Freigabe)', $id, $days . ' Tage');   // Nachweis-Notiz nur im 18+-markierten Protokoll
         require_once __DIR__ . '/../core/logs.php';
         log_record_nsfw('Nexus: 18+ manuell angefragt (Geräte-Freigabe)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => $id, 'detail' => $days . ' Tage · ' . $note, 'level' => 'warn']);
         return '🔐 Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann wird Verified 18+ eingetragen.';
     }
     try { $until = nx_age_grant_apply($id, $days, $note, $by); } catch (NxError $e) { throw new InvalidArgumentException($e->getMessage()); }
-    nw_log('web:' . user_label($me), 'Besitzerin: Verified 18+ manuell vergeben', $id, $days . ' Tage – ' . $note);
+    nw_log('web:' . user_label($me), 'Besitzerin: Verified 18+ manuell vergeben', $id, $days . ' Tage');   // Nachweis-Notiz nur im 18+-markierten Protokoll
     require_once __DIR__ . '/../core/logs.php';
     log_record_nsfw('Nexus: 18+ manuell vergeben (Besitzerin)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => $id,
         'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note, 'level' => 'warn']);

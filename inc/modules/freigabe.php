@@ -318,7 +318,7 @@ function fg_age_apply(array $u, array $dev, array $r, array $g, string $fp): arr
         throw new AdmError(409, $msg);
     }
     $db->prepare("UPDATE admin_approvals SET agent_state = 'angewendet', agent_note = ? WHERE id = ?")->execute(['18+ bis ' . date('d.m.Y', $until), (int)$r['id']]);
-    nw_log('web:' . $by, 'Besitzerin: Verified 18+ manuell vergeben (Geräte-Freigabe)', $vid, $days . ' Tage – ' . $note);
+    nw_log('web:' . $by, 'Besitzerin: Verified 18+ manuell vergeben (Geräte-Freigabe)', $vid, $days . ' Tage');   // Nachweis-Notiz nur im 18+-markierten Protokoll
     require_once __DIR__ . '/../core/logs.php';
     log_record_nsfw('Nexus: 18+ manuell vergeben (Besitzerin, Geräte-Freigabe)', ['actor_id' => (int)$u['id'], 'actor' => (string)$u['username'], 'target' => $vid,
         'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note . ' · Gerät ' . adm_device_label($dev) . ' · Schlüssel ' . substr($fp, 0, 16) . '…', 'level' => 'warn']);
