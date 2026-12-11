@@ -261,6 +261,7 @@ nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static|up
             echo "        proxy_send_timeout 3600s;"
             echo "    }"
             echo "    location = /con.php { return 301 /conplan.php\$is_args\$args; }"   # alte Adresse (Datei heißt wegen Windows jetzt conplan.php)
+            echo "    location ^~ /data/ { return 404; }"   # Verteidigung in der Tiefe: data/ (DB, Schlüssel, Ausweis-Kopien) nie ausliefern – zusätzlich zu data/.htaccess
         fi
         if [ "$kind" = web ] && [ -n "${WEB_DIR:-}" ]; then   # 9.3: Fehlerseiten, die auch ohne PHP/Apache erscheinen (errors/*.html, reines HTML)
             echo "    error_page 413 /__gn_err/413.html;"; echo "    error_page 500 /__gn_err/500.html;"; echo "    error_page 502 /__gn_err/502.html;"

@@ -281,8 +281,8 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset(BK_ADMIN_ACTIONS[$act])) { $msg = admin_bk_post($act, $_POST); $act = '__done'; }   // 💾 Backup: Server-Backup + Cloud-Ziele (über sv_request)
         if (isset(DNS_ADMIN_ACTIONS[$act])) { $msg = admin_dns_post($act, $_POST); $act = '__done'; }   // 🌐 DNS (über sv_request)
         if (isset(MCP_ADMIN_ACTIONS[$act])) { $msg = admin_mcp_post($act, $_POST); $act = '__done'; }   // 🧠 MCP-Zugänge (Superuser-Prüfung in admin_mcp_post)
-        if (isset(VG_ADMIN_ACTIONS[$act])) { $msg = admin_vg_post($act, $_POST); $act = '__done'; }
-        if (isset(IDC_ADMIN_ACTIONS[$act])) { $msg = admin_idc_post($act, $_POST); $act = '__done'; }   // 🪪 Ausweis-Prüfung (Besitzerin/Step-up prüft das Modul, Ablehnung wird protokolliert)   // 👥 VRChat-Gruppenkonto (Besitzerin/Step-up/Rechte prüft das Modul)
+        if (isset(VG_ADMIN_ACTIONS[$act])) { $msg = admin_vg_post($act, $_POST); $act = '__done'; }   // 👥 VRChat-Gruppenkonto (Besitzerin/Step-up/Rechte prüft das Modul)
+        if (isset(IDC_ADMIN_ACTIONS[$act])) { $msg = admin_idc_post($act, $_POST); $act = '__done'; }   // 🪪 Ausweis-Prüfung (Besitzerin/Step-up prüft das Modul, Ablehnung wird protokolliert)
         if (isset($perm_for[$act]) && ext_module_for_action($act) !== null) { $msg = admin_ext_post($act, $_POST); $act = '__done'; }   // 9.6: Zusatzmodule
         if (isset(PLIM_ADMIN_ACTIONS[$act])) { $msg = admin_plim_post($act, $_POST); $act = '__done'; }   // 9.6: Panel-Grenzen je Rolle (Server-Bereich)
         if (isset(DOCS_ADMIN_ACTIONS[$act])) { $msg = admin_docs_post($act, $_POST); $act = '__done'; }   // 📝 Dokumente: Supporter-Speicher

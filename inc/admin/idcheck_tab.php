@@ -38,7 +38,7 @@ function idc_h_left(int $created): string {
     $s = $created + IDC_KEEP_DAYS * 86400 - idc_now();
     return $s <= 0 ? 'jetzt' : ($s >= 86400 ? floor($s / 86400) . ' Tg. ' . floor(($s % 86400) / 3600) . ' Std.' : floor($s / 3600) . ' Std. ' . floor(($s % 3600) / 60) . ' Min.');
 }
-const IDC_STATUS = ['approved' => ['✅', 'bestätigt'], 'rejected' => ['❌', 'abgelehnt'], 'expired' => ['⌛', 'nach 7 Tagen gelöscht'], 'withdrawn' => ['↩', 'zurückgezogen'], 'deleted' => ['🗑', 'gelöscht'], 'open' => ['⏳', 'offen']];
+const IDC_STATUS = ['approved' => ['✅', 'bestätigt'], 'rejected' => ['❌', 'abgelehnt'], 'expired' => ['⌛', 'nach 7 Tagen gelöscht'], 'withdrawn' => ['↩', 'zurückgezogen'], 'deleted' => ['🗑', 'gelöscht'], 'open' => ['⏳', 'offen'], 'deciding' => ['⏳', 'in Bearbeitung']];
 
 const IDC_CSS = '<style>.idc-grid .idc-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.idc-grid .idc-img{display:block;max-width:100%;height:auto;border:1px solid var(--border-color);background:#000}'
     . '.idc-grid textarea{width:100%;box-sizing:border-box;min-height:64px}.idc-grid .idc-list a{display:inline-flex;min-height:28px;align-items:center}.idc-grid .tbl th,.idc-grid .tbl td{white-space:nowrap}.idc-grid .tbl-wrap{overflow-x:auto}'
@@ -52,6 +52,7 @@ function admin_idc_view(?array $me = null): void {
         echo '<div class="panel sz-xl"><div class="panel-title"><span>// 🪪 Ausweis-Prüfung</span></div><p>Nur die Besitzerin prüft Ausweis-Kopien – nie andere Admins, Superuser, Bot, Admin-App oder API.</p></div></div>';
         return;
     }
+    idc_task_maybe();   // Ablauf nach 7 Tagen auch, wenn der Aufgabenplaner ruht (gedrosselt)
     $ok = sv_stepup_ok($me);
     $open = idc_open_list();
     $sel = (string)($_GET['idc'] ?? '');
@@ -87,12 +88,16 @@ function admin_idc_view(?array $me = null): void {
         $acc = vrc_account((int)$r['user_id']);
         $vidNow = strtolower((string)($acc['vrc_id'] ?? ''));
         $n = '';
-        try { $n = idc_view_token($me, $sel); } catch (IdcError $e) { /* nicht offen */ }
+        $fileOk = idc_file_ok($r);
+        if ($fileOk) { try { $n = idc_view_token($me, $sel); } catch (IdcError $e) { /* nicht offen */ } }
         echo '<div class="panel sz-xl" id="idc-view"><div class="panel-title"><span>// 🪪 Anfrage #' . e(substr($sel, 0, 8)) . '</span><span class="muted small">' . e($u ? '@' . $u['username'] : 'Konto #' . (int)$r['user_id']) . ' · ' . e(date('d.m.Y H:i', (int)$r['created'])) . '</span></div>'
             . '<p class="small">VRChat: <code data-no-i18n>' . e((string)$r['vrc_id']) . '</code>' . ($vidNow !== (string)$r['vrc_id'] ? ' <span class="red">⚠ Verbindung hat sich geändert – bitte ablehnen</span>' : '') . ' · Abrufe bisher: ' . (int)$r['views'] . '</p>'
             . ($n !== '' ? '<img class="idc-img" src="admin.php?idc_img=' . e($sel) . '&amp;n=' . e($n) . '" alt="Ausweis-Kopie der Anfrage ' . e(substr($sel, 0, 8)) . ' (nur für die Prüfung)" referrerpolicy="no-referrer" decoding="async">'
                 . '<p class="muted small">Der Bild-Link gilt einmal und ' . (IDC_VIEW_TTL / 60) . ' Minuten. Zum erneuten Ansehen die Seite neu laden. Nichts speichern, nichts weitergeben.</p>' : '')
+            . (!$fileOk ? '<p class="red" role="alert">⚠ ' . e(IDC_FILE_GONE) . '</p>' . idc_h_form('idc_reject', '<input type="hidden" name="rid" value="' . e($sel) . '"><input type="hidden" name="reason" value="Datei fehlt oder ist nicht lesbar – bitte neu hochladen">'
+                . '<button class="btn btn-danger">❌ Ablehnen (Datei fehlt)</button>', 'Anfrage ablehnen (Datei fehlt)?') : '')
             . '</div>';
+        if (!$fileOk) { echo '</div>'; return; }
         $days = ''; foreach ([90, 60, 30, 14, 7] as $d) $days .= '<option value="' . $d . '"' . ($d === NX_MANUAL_MAX_DAYS ? ' selected' : '') . '>' . $d . ' Tage</option>';
         echo '<div class="panel sz-m"><div class="panel-title"><span>// ✅ 18+ bestätigen</span></div>'
             . idc_h_form('idc_approve', '<input type="hidden" name="rid" value="' . e($sel) . '">'

@@ -48,6 +48,7 @@ if ($isPost) {
 }
 
 $msg = $_SESSION['idc_flash'] ?? null; unset($_SESSION['idc_flash']);
+idc_task_maybe();   // abgelaufene Kopien auch ohne laufenden Aufgabenplaner löschen (gedrosselt)
 $st = idc_age_state($uid);
 $why = idc_block_reason($me);
 $open = idc_open_for($uid);
@@ -89,7 +90,7 @@ $h = fn($v) => e((string)$v);
     <h2>Was wird gespeichert – und wann gelöscht?</h2>
     <ul class="a18-list">
         <li>Nur die <b>Vorderseite</b>, so wie du sie im Browser geschwärzt hast, mit dem Aufdruck „<?php echo $h(IDC_WATERMARK); ?>“.</li>
-        <li>Auf dem Server neu erzeugt (keine Metadaten, kein Standort) und <b>sofort verschlüsselt</b> (AES-256-GCM, eigener Schlüssel je Anfrage). Nicht in Backups.</li>
+        <li>Auf dem Server neu erzeugt (keine Metadaten, kein Standort) und <b>sofort verschlüsselt</b> (AES-256-GCM, eigener Schlüssel je Anfrage). Unverschlüsselt nur kurz als Zwischendatei beim Hochladen, die sofort gelöscht wird. Nicht in Backups.</li>
         <li>Ansehen kann <b>nur die Besitzerin</b> – nach erneuter Anmeldung mit Passwort + 2FA; jeder Abruf wird protokolliert. Keine KI, keine automatische Freigabe, keine Weitergabe.</li>
         <li>Gelöscht <b>sofort nach der Entscheidung</b>, spätestens nach <b><?php echo IDC_KEEP_DAYS; ?> Tagen</b>, beim Zurückziehen oder bei Kontolöschung.</li>
         <li>Danach bleibt nur: Ergebnis, Methode „Ausweis-Upload“, Datum, Prüferin und Ablaufdatum (höchstens <?php echo NX_MANUAL_MAX_DAYS; ?> Tage).</li>

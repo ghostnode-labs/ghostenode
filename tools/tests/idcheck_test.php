@@ -45,6 +45,8 @@ file_put_contents(SV_DIR . '/status.json', json_encode(['time' => time(), 'otp' 
 $one = function (string $sql, array $p = []) use ($db) { $s = $db->prepare($sql); $s->execute($p); $v = $s->fetchColumn(); $s->closeCursor(); return $v; };
 $audits = fn(string $a) => (int)$one('SELECT COUNT(*) FROM audit_log WHERE action = ?', [$a]);
 $row = fn(string $rid) => idc_row($rid);
+$events = fn(string $a) => (int)$one('SELECT COUNT(*) FROM event_log WHERE action = ? AND nsfw = 1', [$a]);   // Einzelheiten nur im (18+-markierten) Ereignis-Log
+$adm = fn(string $a) => (int)$one('SELECT COUNT(*) FROM admin_audit WHERE action = ? AND nsfw = 1', [$a]);
 
 // ---------- Konten ----------
 $PW = 'Test-Passwort-123!'; $sfx = bin2hex(random_bytes(3)); $SECRET = 'JBSWY3DPEHPK3PXP';
@@ -139,7 +141,7 @@ $big = idc_process_image($img(3600, 2400, 'png'));
 $bi = getimagesizefromstring($big);
 t(max($bi[0], $bi[1]) <= IDC_OUT_SIDE && $bi[2] === IMAGETYPE_JPEG, 'großes PNG → JPEG, höchstens ' . IDC_OUT_SIDE . ' px');
 if (function_exists('imagewebp')) t(getimagesizefromstring(idc_process_image($img(900, 600, 'webp')))[2] === IMAGETYPE_JPEG, 'WebP angenommen → JPEG');
-t($audits('Ausweis-Prüfung: Anfrage gestellt') === 1, 'Anfrage im Protokoll');
+t($events('Ausweis-Prüfung: Anfrage gestellt') === 1, 'Anfrage im Protokoll');
 $rl();
 t(throws(fn() => idc_submit($M, $ok, $jpg), '/offene Anfrage/', 403), 'zweite Anfrage bei offener → abgelehnt (höchstens 1 offen)');
 $inbox = in_array('inbox_mail', db_tables($db), true);
@@ -148,7 +150,7 @@ if ($inbox) t((int)$one('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND s
 t(idc_open_count() === 1 && isset(admin_open_items(['idcheck' => 1])['idcheck']), 'Zähler „Ausweis-Prüfungen warten“ in der Schnellinfo');
 
 // ---------- Zugriff: nur die Besitzerin ----------
-$ref = $audits('Ausweis-Prüfung: Zugriff abgelehnt');
+$ref = $events('Ausweis-Prüfung: Zugriff abgelehnt');
 foreach ([['weiterer Administrator', $uA2, $A2], ['Superuser', $uS, $S]] as [$who, $u, $id]) {
     $stepup($id);
     $tok = '';
@@ -163,7 +165,10 @@ $stepup($O);
 t($c === 403, 'Besitzerin in „Ansicht als Rolle“ → 403');
 [$c] = idc_image_response(null, $r1['rid'], str_repeat('a', 32));
 t($c === 403, 'ohne Anmeldung (Bot/CLI) → 403');
-t($audits('Ausweis-Prüfung: Zugriff abgelehnt') - $ref >= 10, 'abgelehnte Zugriffe protokolliert');
+t($events('Ausweis-Prüfung: Zugriff abgelehnt') - $ref >= 10, 'abgelehnte Zugriffe protokolliert (Ereignis-Log, 18+-markiert)');
+$ref = $events('Ausweis-Prüfung: Zugriff abgelehnt');
+for ($i = 0; $i < 40; $i++) { try { idc_view_token($uA2, $r1['rid']); } catch (IdcError $e) { /* erwartet */ } }
+t($events('Ausweis-Prüfung: Zugriff abgelehnt') - $ref <= 20, 'Bremse: abgelehnte Zugriffe fluten das Protokoll nicht (höchstens 20/Min. je Konto)');
 t(!array_filter(array_keys(ADM_ENDPOINTS), fn($k) => stripos($k, 'idc') !== false || stripos($k, 'ausweis') !== false), 'Admin-App/API: keine Route für Ausweis-Prüfungen');
 $_SESSION['sv_stepup'] = ['uid' => $A2, 'until' => time() + 300];
 auth_start_session($uA2); current_user(true);
@@ -199,7 +204,7 @@ t($c === 403, 'derselbe Einmal-Link ein zweites Mal → 403');
 $nonce = idc_view_token($uO, $r1['rid']); $_SESSION['idc_view'][$r1['rid']]['until'] = time() - 1;
 [$c] = idc_image_response($uO, $r1['rid'], $nonce);
 t($c === 403, 'abgelaufener Einmal-Link → 403');
-t($audits('Ausweis-Prüfung: Bild angesehen') === 1 && (int)$row($r1['rid'])['views'] === 1, 'jeder Abruf im Protokoll (1 Abruf)');
+t($events('Ausweis-Prüfung: Bild angesehen') === 1 && (int)$row($r1['rid'])['views'] === 1, 'jeder Abruf im Protokoll (1 Abruf)');
 [$c] = idc_image_response($uO, bin2hex(random_bytes(10)), str_repeat('a', 32));
 [$c2] = idc_image_response($uO, '../idcheck/' . $R['file'], str_repeat('a', 32));
 [$c3] = idc_image_response($uO, $R['file'], str_repeat('a', 32));
@@ -213,6 +218,9 @@ t($c === 200, 'Einmal-Link aus der Ansicht funktioniert genau einmal');
 
 // ---------- Bestätigen über den bestehenden manuellen Weg ----------
 t(throws(fn() => idc_approve($uO, $r1['rid'], ['days' => '30']), '/selbst geprüft/'), 'ohne Haken „selbst geprüft“ → abgelehnt');
+$db->prepare('UPDATE idcheck_requests SET views = 0 WHERE rid = ?')->execute([$r1['rid']]);
+t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']), '/zuerst ansehen/', 409) && $row($r1['rid'])['status'] === 'open', 'Bestätigen ohne vorheriges Ansehen → abgelehnt');
+$db->prepare('UPDATE idcheck_requests SET views = 2 WHERE rid = ?')->execute([$r1['rid']]);
 foreach (['91', '0', 'abc', '12.5'] as $d) t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => $d]), '/1 bis 90/'), 'Gültigkeit ' . $d . ' → abgelehnt');
 set_setting('discord_nsfw_off', '1');
 t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']), '/Not-Aus/', 423) && $row($r1['rid'])['status'] === 'open', 'Panik → keine Freigabe (Anfrage bleibt offen)');
@@ -224,12 +232,13 @@ $m = idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90']);
 $a = nx_account($vid('a')); $R1 = $row($r1['rid']);
 t(nx_verified18($a) && $a['age_src'] === 'manual' && (int)$a['age_manual_until'] <= time() + 90 * 86400 && (int)$a['age_manual_until'] >= time() + 90 * 86400 - 10, 'Verified 18+ eingetragen (manuell, höchstens 90 Tage)');
 t(strpos($a['age_manual_note'], 'Ausweis-Prüfung (Upload) am ' . date('d.m.Y')) === 0 && strpos($a['age_manual_by'], 'Besitzerin') === 0 && (int)$a['nsfw_on'] === 0, 'Nachweis-Notiz „Ausweis-Prüfung (Upload) am …“, von der Besitzerin, NSFW bleibt aus');
-t($audits('Nexus: 18+ manuell vergeben (Besitzerin)') === 1 && $audits('Ausweis-Prüfung: 18+ bestätigt') === 1, 'bestehendes Protokoll der manuellen Freigabe + eigenes Protokoll');
+t($audits('Nexus: 18+ manuell vergeben (Besitzerin)') === 1 && $events('Ausweis-Prüfung: 18+ bestätigt') === 1, 'bestehendes Protokoll der manuellen Freigabe + eigenes Protokoll');
 t($R1['status'] === 'approved' && $R1['file'] === '' && $R1['wkey'] === '' && (int)$R1['valid_until'] === (int)$a['age_manual_until'] && strpos($R1['decided_by'], 'Besitzerin') === 0 && (int)$R1['decided_at'] > 0, 'gespeichert bleibt nur: Ergebnis, Datum, Prüferin, Ablauf');
 t(!is_file($path) && !glob(DATA_DIR . '/idcheck/*.bin'), 'Bild nach der Entscheidung sofort gelöscht');
 [$c] = idc_image_response($uO, $r1['rid'], str_repeat('a', 32));
 t($c === 403 || $c === 404, 'entschiedene Anfrage → kein Bild mehr');
 t(strpos($m, 'Ausweis-Kopie ist gelöscht') !== false, 'Rückmeldung nennt die Löschung');
+t(throws(fn() => idc_approve($uO, $r1['rid'], ['confirm' => '1', 'days' => '90'])) && $audits('Nexus: 18+ manuell vergeben (Besitzerin)') === 1, 'Doppelklick: zweites Bestätigen → abgelehnt, nur eine Freigabe');
 t(strpos(idc_block_reason($M), 'schon „Verified 18+“') !== false, 'danach: neue Anfrage nicht nötig (Status sichtbar)');
 if ($inbox) t((int)$one('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND subject LIKE ?', [(int)$M['id'], '%bestätigt%']) === 1, 'Hinweis an das Konto (Postfach)');
 t(!botsso_verified18(user_load((int)$M['id'])), '18+-Tor bleibt zu, bis die Person NSFW selbst einschaltet');
@@ -243,11 +252,29 @@ set_setting('discord_nsfw_off', '');
 $rl();
 $r2 = idc_submit($M2, $ok, $img(1000, 640), '203.0.113.72');
 $p2 = DATA_DIR . '/idcheck/' . $row($r2['rid'])['file'];
-t(throws(fn() => idc_reject($uO, $r2['rid'], ['reason' => 'nö']), '/5 bis 300/') && throws(fn() => idc_reject($uO, $r2['rid'], ['reason' => 'Geburtsdatum 12.08.2010 zu jung']), '/keine Ausweisdaten/'), 'Grund: Pflicht, keine Ausweisdaten im Text');
+t(throws(fn() => idc_reject($uO, $r2['rid'], ['reason' => 'nö']), '/5 bis 300/'), 'Grund: Pflicht');
+foreach (['Geburtsdatum 12.08.2010 zu jung', 'geboren 1.2.09, zu jung', 'Datum 2010-08-12 zu jung', 'Nummer L01X00T47 lesbar', 'CAN 123456789 sichtbar'] as $bad)
+    t(throws(fn() => idc_reject($uO, $r2['rid'], ['reason' => $bad]), '/keine Ausweisdaten/') && $row($r2['rid'])['status'] === 'open', 'Grund mit Ausweisdaten abgelehnt: ' . $bad);
+// Freigabe scheitert nach der Übernahme (VRChat-Verbindung geändert) → wieder offen
+$p2view = idc_view_token($uO, $r2['rid']); idc_image_response($uO, $r2['rid'], $p2view);
+vrc_db()->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$vid('f'), (int)$M2['id']]);
+t(throws(fn() => idc_approve($uO, $r2['rid'], ['confirm' => '1', 'days' => '30']), '/geändert/', 409) && $row($r2['rid'])['status'] === 'open' && is_file($p2), 'Fehler nach der Übernahme → Anfrage wieder offen, Bild bleibt');
+vrc_db()->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$vid('b'), (int)$M2['id']]);
+// Rennen: Übernahme ist atomar
+$R2x = $row($r2['rid']);
+t(idc_claim($R2x) && !idc_claim($R2x), 'atomare Übernahme: nur der erste gewinnt');
+t(throws(fn() => idc_withdraw($M2), '/schon bearbeitet/', 409) && is_file($p2) && $row($r2['rid'])['status'] === 'deciding', 'Zurückziehen während einer Entscheidung → 409, nichts doppelt gelöscht');
+t(throws(fn() => idc_reject($uO, $r2['rid'], ['reason' => 'Ausweis abgelaufen']), '/nicht \(mehr\) offen/'), 'Ablehnen während einer Entscheidung → abgelehnt');
+idc_release($R2x);
+t($row($r2['rid'])['status'] === 'open' && idc_task() !== '' && $row($r2['rid'])['status'] === 'open', 'wieder freigegeben; Aufgabe lässt frische Anfragen in Ruhe');
 $m = idc_reject($uO, $r2['rid'], ['reason' => 'Geburtsdatum geschwärzt – nicht prüfbar']);
 $R2 = $row($r2['rid']);
 t($R2['status'] === 'rejected' && $R2['reason'] === 'Geburtsdatum geschwärzt – nicht prüfbar' && $R2['file'] === '' && !is_file($p2) && !nx_verified18(nx_account($vid('b')) ?? []), 'Ablehnen: Grund gespeichert, Bild gelöscht, kein Verified 18+');
-t($audits('Ausweis-Prüfung: abgelehnt') === 1, 'Ablehnung im Protokoll');
+t($events('Ausweis-Prüfung: abgelehnt') === 1 && $adm('Ausweis-Prüfung: abgelehnt') === 1, 'Ablehnung im Ereignis- und Audit-Log (18+-markiert)');
+$old = $db->query('SELECT action, detail, username, user_id FROM audit_log')->fetchAll(PDO::FETCH_ASSOC);
+$leak = array_filter($old, fn($x) => stripos($x['action'] . ' ' . $x['detail'], 'Ausweis-Prüfung:') !== false || strpos($x['detail'], 'Geburtsdatum geschwärzt') !== false || strpos($x['detail'], '#' . $r2['rid']) !== false);
+$stars = array_filter($old, fn($x) => $x['action'] === '🔞 ***');
+t(!$leak && count($stars) >= 5 && !array_filter($stars, fn($x) => $x['detail'] !== '' || $x['username'] !== '' || $x['user_id'] !== null), 'altes audit_log: nur „🔞 ***“ ohne Person, Konto oder Grund');
 if ($inbox) t((int)$one('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND subject LIKE ?', [(int)$M2['id'], '%nicht bestätigt%']) === 1, 'Hinweis mit Grund an das Konto');
 
 // ---------- Bremse ----------
@@ -288,6 +315,46 @@ $r3b = idc_submit($M3, $ok, $img(), '203.0.113.73');
 $p3b = DATA_DIR . '/idcheck/' . $row($r3b['rid'])['file'];
 t(strpos(idc_withdraw($M3), 'gelöscht') !== false && $row($r3b['rid'])['status'] === 'withdrawn' && !is_file($p3b), 'Zurückziehen → Bild sofort gelöscht');
 t(throws(fn() => idc_withdraw($M3), '/Keine offene/'), 'nichts mehr zum Zurückziehen');
+
+// ---------- Server ausgelastet ----------
+$GLOBALS['__upl_slot_tries'] = 0;
+t(throws(fn() => idc_process_image($jpg), '/ausgelastet/', 503), 'kein Dekodier-Platz frei → 503 „bitte gleich noch einmal“');
+unset($GLOBALS['__upl_slot_tries']);
+
+// ---------- Datei fehlt / nicht lesbar ----------
+$rl(); $r6 = idc_submit($M3, $ok, $img(), '203.0.113.73');
+$R6 = $row($r6['rid']); idc_wipe_file(DATA_DIR . '/idcheck/' . $R6['file']);
+$stepup($O);
+t(!idc_file_ok($R6), 'fehlende Datei erkannt');
+$_GET['idc'] = $r6['rid']; ob_start(); admin_idc_view($uO); $hv = ob_get_clean(); unset($_GET['idc']);
+t(strpos($hv, 'Ablehnen (Datei fehlt)') !== false && strpos($hv, 'idc_img') === false && strpos($hv, 'value="idc_approve"') === false, 'Zentrale: „Ablehnen (Datei fehlt)“ statt Bild/Bestätigen');
+$_SESSION['idc_view'][$r6['rid']] = ['n' => hash('sha256', str_repeat('b', 32)), 'until' => time() + 60];
+[$c, , $b] = idc_image_response($uO, $r6['rid'], str_repeat('b', 32));
+t($c === 410 && strpos($b, 'Datei fehlt') !== false, 'Bild-Abruf bei fehlender Datei → 410 statt 500');
+idc_reject($uO, $r6['rid'], ['reason' => 'Datei fehlt oder ist nicht lesbar – bitte neu hochladen']);
+t($row($r6['rid'])['status'] === 'rejected', 'Ablehnen geht auch ohne Datei');
+
+// ---------- Ablauf ohne laufenden Aufgabenplaner (gedrosselt beim Öffnen) ----------
+$rl(); $db->prepare("DELETE FROM idcheck_requests WHERE user_id = ? AND status <> 'open'")->execute([(int)$M3['id']]);
+$r7 = idc_submit($M3, $ok, $img(), '203.0.113.73');
+$db->prepare('UPDATE idcheck_requests SET created = ? WHERE rid = ?')->execute([time() - 8 * 86400, $r7['rid']]);
+set_setting('idc_task_last', (string)time());
+ob_start(); admin_idc_view($uO); ob_end_clean();
+t($row($r7['rid'])['status'] === 'open', 'gedrosselt: innerhalb von 5 Minuten kein zweiter Lauf');
+set_setting('idc_task_last', '0');
+ob_start(); admin_idc_view($uO); ob_end_clean();
+t($row($r7['rid'])['status'] === 'expired', 'Öffnen der Zentrale löscht abgelaufene Kopien (Aufgabenplaner ruht)');
+t(strpos((string)file_get_contents(__DIR__ . '/../../alter18.php'), 'idc_task_maybe();') !== false, 'alter18.php ruft die gedrosselte Aufräum-Aufgabe auf');
+
+// ---------- Aufbewahrung bestätigter Einträge ----------
+$ins = $db->prepare("INSERT INTO idcheck_requests (rid, user_id, vrc_id, created, status, decided_at, decided_by, valid_until) VALUES (?, ?, ?, ?, 'approved', ?, 'Besitzerin (t)', ?)");
+$ra = bin2hex(random_bytes(10)); $ins->execute([$ra, (int)$M3['id'], $vid('c'), time() - 200 * 86400, time() - 190 * 86400, time() - 91 * 86400]);
+$rb = bin2hex(random_bytes(10)); $ins->execute([$rb, (int)$M3['id'], $vid('c'), time() - 9 * 86400, time() - 8 * 86400, 0]);
+$rc = bin2hex(random_bytes(10)); $ins->execute([$rc, (int)$M3['id'], $vid('c'), time() - 9 * 86400, time() - 3 * 86400, 0]);
+idc_task();
+t($row($ra) === null, 'bestätigt: 90 Tage nach Ablauf der Freigabe gelöscht');
+t($row($rb)['status'] === 'expired' && $row($rb)['reason'] === 'Geräte-Freigabe nicht erteilt' && $row($rc)['status'] === 'approved', 'Geräte-Freigabe nach 7 Tagen nicht erteilt → abgelaufen (jüngere bleiben)');
+if ($inbox) t((int)$one('SELECT COUNT(*) FROM inbox_mail WHERE user_id = ? AND subject LIKE ?', [(int)$M3['id'], '%nicht eingetragen%']) === 1, 'Hinweis an das Konto: nicht eingetragen');
 
 // ---------- Datenexport + Kontolöschung ----------
 $rl();
@@ -389,7 +456,9 @@ t(strpos($page, 'sz-xl') !== false && strpos($page, 'sz-m') !== false && strpos(
 $js = (string)file_get_contents(__DIR__ . '/../../assets/js/alter18.js');
 t(strpos($js, "toBlob") !== false && strpos($js, "fd.append('bild'") !== false && strpos($js, 'fillRect(r.x, r.y, r.w, r.h)') !== false && strpos($js, 'data-mark') !== false, 'Browser: Canvas schwärzt, Wasserzeichen, nur Canvas-Bild wird gesendet');
 t(in_array('alter18.php', PAGE_IGNORE, true), 'Seite steht nicht im öffentlichen Menü');
-t(strpos((string)file_get_contents(__DIR__ . '/../../datenschutz.php'), 'id="ausweis"') !== false, 'Datenschutz-Text ergänzt');
+$ds = (string)file_get_contents(__DIR__ . '/../../datenschutz.php');
+t(strpos($ds, 'id="ausweis"') !== false && strpos($ds, 'nie auf der Festplatte') === false && strpos($ds, 'Zwischendatei beim Hochladen') !== false && strpos($page, 'Zwischendatei beim Hochladen') !== false, 'Datenschutz-Text ergänzt, ehrlich zur Zwischendatei');
+t(strpos((string)file_get_contents(__DIR__ . '/../../server/module/04-web.sh'), 'location ^~ /data/ { return 404; }') !== false, 'nginx liefert data/ nie aus (Verteidigung in der Tiefe)');
 t(strpos((string)file_get_contents(__DIR__ . '/../../server/libexec/ghostnode-backup.sh'), '--exclude=data/idcheck') !== false, 'Ausweis-Kopien nicht im Server-Backup');
 
 echo "\n$n Tests, $fails Fehler ($engine)\n";

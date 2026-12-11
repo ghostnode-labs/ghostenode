@@ -55,6 +55,7 @@ has "$F" 'proxy_pass http://127\.0\.0\.1:8080;'; r $? "nginx_site: Proxy auf 127
 has "$F" 'location /live/'; r $? "nginx_site(web): /live/ → Live-Dienst"
 has "$F" 'proxy_pass http://127\.0\.0\.1:8787;'; r $? "nginx_site(web): Live-Port"
 has "$F" 'error_page 502 /__gn_err/502\.html;'; r $? "nginx_site(web): Fehlerseiten"
+has "$F" 'location \^~ /data/ \{ return 404; \}'; r $? "nginx_site(web): data/ wird nie ausgeliefert (404)"
 has "$F" 'client_max_body_size 70m;'; r $? "nginx_site: Upload-Grenze"
 has "$F" 'proxy_set_header X-Forwarded-Proto \$scheme;'; r $? "nginx_site: X-Forwarded-Proto"
 hasnt "$F" 'ssl_certificate'; r $? "nginx_site ohne Zertifikat: kein HTTPS-Block"

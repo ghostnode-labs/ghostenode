@@ -12,7 +12,9 @@ declare(strict_types=1);
  *     SOFORT mit AES-256-GCM verschlüsseln – je Anfrage ein eigener Zufallsschlüssel, der nur verschlüsselt (crypto_key('idcheck'))
  *     in der Datenbank liegt („crypto-shredding“: Löschen = Schlüssel + Datei weg). Ablage IDC_DIR (data/idcheck, 0700/0600,
  *     .htaccess „Require all denied“, NICHT im täglichen Server-Backup – server/libexec/ghostnode-backup.sh schließt den Ordner aus).
- *     Klartext liegt nie auf der Platte: PHPs eigene Upload-Datei wird nach dem Lesen überschrieben und gelöscht.
+ *     Unverschlüsselt liegt das Bild nur kurz als Zwischendatei beim Hochladen auf der Platte (Puffer von nginx, PHPs upload_tmp_dir) –
+ *     PHPs Upload-Datei wird gleich nach dem Lesen überschrieben und gelöscht (auf SSDs ist Überschreiben nicht garantiert).
+ *     Protokoll: Einzelheiten nur im Ereignis-/Audit-Log (18+-markiert, maskiert); das alte audit_log bekommt nur „🔞 ***“ (idc_log).
  *     Je Konto höchstens 1 offene Anfrage, höchstens IDC_DAY_LIMIT Anfragen in 24 Stunden.
  *  3. Zentrale → 🪪 Ausweis-Prüfung (inc/admin/idcheck_tab.php) – NUR die Besitzerin (nx_age_is_owner: nie weitere Admins, Superuser,
  *     „Ansicht als Rolle“, Bot, Admin-App oder API). Ansehen nur nach frischem Step-up (Passwort + 2FA, 5 Minuten) über einen
@@ -50,6 +52,7 @@ const IDC_VIEW_TTL = 120;            // Einmal-Link zum Ansehen (Sekunden)
 const IDC_PURGE_DAYS = 90;           // abgelehnte/abgelaufene/zurückgezogene Einträge (ohne Bild) danach ganz weg
 const IDC_WATERMARK = 'KOPIE – nur zur Altersprüfung GhostNode';
 const IDC_FILE_MAGIC = "GNIDC1";
+const IDC_FILE_GONE = 'Die Datei fehlt oder ist nicht lesbar – bitte ablehnen (Datei fehlt); die Person kann neu hochladen.';
 
 class IdcError extends RuntimeException {
     public int $http;
@@ -133,6 +136,13 @@ function idc_decrypt(string $blob, string $key, string $aad): ?string {
     return $p === false ? null : $p;
 }
 /** Anfrage-Schlüssel (32 Byte) aus der Datenbank – nur mit dem Server-Schlüssel „idcheck“ lesbar */
+/** Liegt die verschlüsselte Datei samt Schlüssel vor? (sonst in der Zentrale nur „ablehnen (Datei fehlt)“) */
+function idc_file_ok(array $r): bool {
+    try { $p = idc_path((string)$r['file']); } catch (Throwable $e) { return false; }
+    if (!is_file($p) || idc_row_key($r) === null) return false;
+    $h = @fopen($p, 'rb'); $m = $h ? (string)fread($h, strlen(IDC_FILE_MAGIC)) : ''; if ($h) fclose($h);
+    return $m === IDC_FILE_MAGIC;
+}
 function idc_row_key(array $r): ?string {
     if ((string)$r['wkey'] === '') return null;
     $k = crypto_decrypt('idcheck', (string)$r['wkey']);
@@ -174,7 +184,8 @@ function idc_process_image(string $bytes): string {
     if ($w > IDC_MAX_SIDE || $h > IDC_MAX_SIDE || $w * $h > IDC_MAX_PIXELS) throw new IdcError('Das Bild hat zu viele Pixel.', 413);
     if ($kind === 'webp' && strlen($bytes) >= 21 && substr($bytes, 12, 4) === 'VP8X' && (ord($bytes[20]) & 0x02)) throw new IdcError('Animierte Bilder gehen nicht.', 415);
     upl_memory(512);
-    $slot = upl_slot_take();
+    try { $slot = upl_slot_take(); }
+    catch (UplError $e) { throw new IdcError('Der Server ist gerade ausgelastet – bitte gleich noch einmal versuchen.', 503); }
     try {
         $im = @imagecreatefromstring($bytes);
         if (!$im || imagesx($im) !== $w || imagesy($im) !== $h) throw new IdcError('Das Bild ließ sich nicht lesen.');
@@ -206,7 +217,7 @@ function idc_row(string $rid): ?array {
     return $r && hash_equals((string)$r['rid'], $rid) ? $r : null;
 }
 function idc_open_for(int $uid): ?array {
-    $st = idc_db()->prepare("SELECT * FROM idcheck_requests WHERE user_id = ? AND status = 'open' ORDER BY id DESC");
+    $st = idc_db()->prepare("SELECT * FROM idcheck_requests WHERE user_id = ? AND status IN ('open', 'deciding') ORDER BY id DESC");
     $st->execute([$uid]);
     return $st->fetch(PDO::FETCH_ASSOC) ?: null;
 }
@@ -262,6 +273,19 @@ function idc_notify(int $uid, string $subject, string $text): bool {
         return inbox_deliver($raw, inbox_address($uid), idc_now()) === INBOX_EX_OK;
     } catch (Throwable $e) { return false; }   // Postfach fehlt: Stand steht trotzdem auf alter18.php
 }
+/**
+ * Protokoll der Ausweis-Prüfung: Einzelheiten (Anfrage, Konto, Grund) NUR ins Ereignis-Log und – $admin – ins Audit-Log, beide als 18+
+ * markiert (maskiert für alle ohne 18+-Sicht, nach Discord nur „🔞 ***“). Ins alte audit_log (für audit.view unmaskiert sichtbar) nur
+ * „🔞 ***“ – ohne handelnde Person, Konto oder Grund.
+ */
+function idc_log(string $action, array $o = [], bool $admin = true): void {
+    $o['nsfw'] = 1;
+    $lvl = (string)($o['level'] ?? 'info');
+    $GLOBALS['__log_no_mirror'] = true;
+    try { audit('🔞 ***', '', $lvl === 'info' ? 'info' : 'security', ['id' => null, 'username' => '']); }
+    finally { $GLOBALS['__log_no_mirror'] = false; }
+    try { log_event('nsfw', $action, $o); if ($admin) log_admin('nsfw', $action, $o); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+}
 function idc_owner_id(): int { try { $o = auth_account(); return $o ? (int)$o['id'] : 0; } catch (Throwable $e) { return 0; } }
 
 // ---------------------------------------------------------------- Anfrage stellen
@@ -313,8 +337,7 @@ function idc_submit(array $u, array $in, string $bytes, string $ip = ''): array 
         idc_db()->prepare("INSERT INTO idcheck_requests (rid, user_id, vrc_id, created, status, method, file, wkey, size) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?)")
             ->execute([$rid, $uid, $vid, idc_now(), IDC_METHOD, $file, crypto_encrypt('idcheck', base64_encode($key)), strlen($blob)]);
     } finally { if ($lock) { flock($lock, LOCK_UN); fclose($lock); } }
-    require_once __DIR__ . '/../core/logs.php';
-    log_record('nsfw', 'Ausweis-Prüfung: Anfrage gestellt', ['actor_id' => $uid, 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $rid, 'detail' => 'wartet auf die Besitzerin'], false);
+    idc_log('Ausweis-Prüfung: Anfrage gestellt', ['actor_id' => $uid, 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $rid, 'detail' => 'wartet auf die Besitzerin'], false);
     idc_notify(idc_owner_id(), 'Neue Ausweis-Prüfung wartet', "Konto @" . ($u['username'] ?? '?') . " hat eine Ausweis-Kopie zur 18+-Prüfung hochgeladen.\n\n"
         . "Ansehen und entscheiden: Zentrale → 🥽 Nexus & Apps → 🪪 Ausweis-Prüfung (nur du, mit Passwort + 2FA).\n"
         . "Ohne Entscheidung wird das Bild nach " . IDC_KEEP_DAYS . " Tagen automatisch gelöscht.");
@@ -329,13 +352,24 @@ function idc_purge_file(array $r, string $status, array $set = []): void {
     $sql = 'UPDATE idcheck_requests SET ' . implode(', ', array_map(fn($k) => $k . ' = ?', array_keys($cols))) . ' WHERE id = ?';
     idc_db()->prepare($sql)->execute(array_merge(array_values($cols), [(int)$r['id']]));
 }
+/**
+ * Atomar übernehmen: offen → „deciding“. Nur wer den Wechsel gewinnt (rowCount 1), entscheidet/löscht – Doppelklick, zwei Tabs,
+ * Zurückziehen und die Aufgabe laufen so nie gleichzeitig auf derselben Anfrage.
+ */
+function idc_claim(array $r): bool {
+    $st = idc_db()->prepare("UPDATE idcheck_requests SET status = 'deciding' WHERE id = ? AND status = 'open'");
+    $st->execute([(int)$r['id']]);
+    return $st->rowCount() === 1;
+}
+function idc_release(array $r): void { idc_db()->prepare("UPDATE idcheck_requests SET status = 'open' WHERE id = ? AND status = 'deciding'")->execute([(int)$r['id']]); }
+const IDC_BUSY = 'Diese Anfrage wird gerade schon bearbeitet oder ist nicht mehr offen – bitte die Seite neu laden.';
 /** Person zieht ihre offene Anfrage zurück → Bild sofort weg */
 function idc_withdraw(array $u): string {
     $r = idc_open_for((int)$u['id']);
     if (!$r) throw new IdcError('Keine offene Anfrage.');
+    if (!idc_claim($r)) throw new IdcError(IDC_BUSY, 409);
     idc_purge_file($r, 'withdrawn', ['decided_at' => idc_now(), 'decided_by' => 'selbst zurückgezogen']);
-    require_once __DIR__ . '/../core/logs.php';
-    log_record('nsfw', 'Ausweis-Prüfung: Anfrage zurückgezogen', ['actor_id' => (int)$u['id'], 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $r['rid'], 'detail' => 'Bild gelöscht'], false);
+    idc_log('Ausweis-Prüfung: Anfrage zurückgezogen', ['actor_id' => (int)$u['id'], 'actor' => (string)($u['username'] ?? ''), 'target' => '#' . $r['rid'], 'detail' => 'Bild gelöscht'], false);
     return 'Zurückgezogen – die Kopie ist gelöscht.';
 }
 /** Kontolöschung: alle Bilder sofort weg, alle Einträge weg */
@@ -361,31 +395,55 @@ function idc_task(): string {
     $st->execute([idc_now() - IDC_KEEP_DAYS * 86400]);
     $n = 0;
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        if (!idc_claim($r)) continue;   // gerade in Bearbeitung (Entscheidung/Zurückziehen)
         idc_purge_file($r, 'expired', ['decided_at' => idc_now(), 'decided_by' => 'automatisch (' . IDC_KEEP_DAYS . ' Tage ohne Entscheidung)']);
         idc_notify((int)$r['user_id'], 'Deine Ausweis-Prüfung wurde gelöscht', "Deine hochgeladene Ausweis-Kopie wurde nach " . IDC_KEEP_DAYS . " Tagen ohne Entscheidung automatisch gelöscht.\n"
             . "Du kannst es auf der Webseite unter „18+ verifizieren“ erneut versuchen – oder dich über VRChat bestätigen (Mein Bereich → Verified 18+).");
-        require_once __DIR__ . '/../core/logs.php';
-        log_record('nsfw', 'Ausweis-Prüfung: nach ' . IDC_KEEP_DAYS . ' Tagen gelöscht', ['target' => '#' . $r['rid'], 'detail' => 'ohne Entscheidung, Bild gelöscht'], false);
+            idc_log('Ausweis-Prüfung: nach ' . IDC_KEEP_DAYS . ' Tagen gelöscht', ['target' => '#' . $r['rid'], 'detail' => 'ohne Entscheidung, Bild gelöscht'], false);
         $n++;
     }
+    // hängen gebliebene Übernahmen (Abbruch mitten in einer Entscheidung) – spätestens eine Stunde nach Ablauf
+    $st = $db->prepare("SELECT * FROM idcheck_requests WHERE status = 'deciding' AND created < ?");
+    $st->execute([idc_now() - IDC_KEEP_DAYS * 86400 - 3600]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { idc_purge_file($r, 'expired', ['decided_at' => idc_now(), 'decided_by' => 'automatisch (Bearbeitung abgebrochen)']); $n++; }
+    // bestätigt, aber die Geräte-Freigabe kam nie (abgelehnt/abgelaufen): nach IDC_KEEP_DAYS Tagen „abgelaufen“ + Hinweis
+    $st = $db->prepare("SELECT * FROM idcheck_requests WHERE status = 'approved' AND valid_until = 0 AND decided_at < ?");
+    $st->execute([idc_now() - IDC_KEEP_DAYS * 86400]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $a = nx_uid_ok((string)$r['vrc_id']) ? nx_account((string)$r['vrc_id']) : null;
+        if ($a && nx_verified18($a) && ($a['age_src'] ?? '') === 'manual') {   // doch noch eingetragen → Ablauf nachtragen
+            $db->prepare('UPDATE idcheck_requests SET valid_until = ?, reason = ? WHERE id = ?')->execute([(int)$a['age_manual_until'], '', (int)$r['id']]);
+            continue;
+        }
+        $db->prepare("UPDATE idcheck_requests SET status = 'expired', reason = ? WHERE id = ? AND status = 'approved' AND valid_until = 0")->execute(['Geräte-Freigabe nicht erteilt', (int)$r['id']]);
+        idc_notify((int)$r['user_id'], 'Ausweis-Prüfung: nicht eingetragen', "Deine Ausweis-Prüfung wurde nicht abgeschlossen (die Bestätigung auf dem Gerät der Besitzerin blieb aus). Verified 18+ wurde nicht eingetragen.\n"
+            . "Deine Kopie war schon gelöscht. Du kannst es unter „18+ verifizieren“ erneut versuchen oder dich über VRChat bestätigen.");
+        idc_log('Ausweis-Prüfung: Geräte-Freigabe nicht erteilt', ['target' => '#' . $r['rid'], 'detail' => 'nicht eingetragen, als abgelaufen markiert'], false);
+    }
     $db->prepare("DELETE FROM idcheck_requests WHERE status IN ('rejected', 'expired', 'withdrawn', 'deleted') AND decided_at < ?")->execute([idc_now() - IDC_PURGE_DAYS * 86400]);
+    $db->prepare("DELETE FROM idcheck_requests WHERE status = 'approved' AND valid_until > 0 AND valid_until < ?")->execute([idc_now() - IDC_PURGE_DAYS * 86400]);   // Nachweis bis 90 Tage nach Ablauf der Freigabe
     // verwaiste Dateien (z. B. nach einem Absturz zwischen Schreiben und Eintragen) – nur ältere als eine Stunde
-    $known = array_flip($db->query("SELECT file FROM idcheck_requests WHERE status = 'open' AND file <> ''")->fetchAll(PDO::FETCH_COLUMN));
+    $known = array_flip($db->query("SELECT file FROM idcheck_requests WHERE status IN ('open', 'deciding') AND file <> ''")->fetchAll(PDO::FETCH_COLUMN));
     $orph = 0;
     foreach (glob(idc_dir() . '/*') ?: [] as $f) {
         $b = basename($f);
         if (!preg_match('/^[0-9a-f]{40}\.bin(\.tmp)?$/', $b) || isset($known[$b])) continue;
         if ((int)@filemtime($f) < idc_now() - 3600) { idc_wipe_file($f); $orph++; }
     }
+    set_setting('idc_task_last', (string)idc_now());
     return $n . ' abgelaufen gelöscht' . ($orph ? ', ' . $orph . ' verwaiste Dateien' : '');
+}
+/** gedrosselt (höchstens alle 5 Minuten) – auch beim Öffnen der Zentrale und von alter18.php, falls der Aufgabenplaner ruht */
+function idc_task_maybe(): void {
+    try { if ((int)setting('idc_task_last', '0') < idc_now() - 300) idc_task(); } catch (Throwable $e) { /* Seite läuft weiter */ }
 }
 
 // ---------------------------------------------------------------- Besitzerin: prüfen, ansehen, entscheiden
 /** abgelehnter Zugriff → protokollieren + IdcError 403 */
 function idc_deny(?array $me, string $what, string $rid = ''): void {
-    require_once __DIR__ . '/../core/logs.php';
     $why = !$me ? 'nicht angemeldet' : (!empty($me['preview']) ? 'während „Ansicht als Rolle“' : 'nicht die Besitzerin');
-    log_record('nsfw', 'Ausweis-Prüfung: Zugriff abgelehnt', ['actor_id' => isset($me['id']) ? (int)$me['id'] : null, 'actor' => (string)($me['username'] ?? 'unbekannt'),
+    $key = 'idcdeny|' . (isset($me['id']) ? 'u' . (int)$me['id'] : client_ip());
+    if (!nw_rate_over($key, 20)) idc_log('Ausweis-Prüfung: Zugriff abgelehnt', ['actor_id' => isset($me['id']) ? (int)$me['id'] : null, 'actor' => (string)($me['username'] ?? 'unbekannt'),
         'target' => $rid !== '' ? '#' . $rid : '', 'detail' => $what . ' – ' . $why, 'level' => 'warn', 'result' => 'abgelehnt']);
     throw new IdcError('Nur die Besitzerin prüft Ausweis-Kopien.', 403);
 }
@@ -433,10 +491,9 @@ function idc_image_response(?array $me, string $rid, string $nonce): array {
         $key = idc_row_key($r);
         $blob = $key ? @file_get_contents(idc_path((string)$r['file'])) : false;
         $jpg = is_string($blob) && $key ? idc_decrypt($blob, $key, idc_aad($rid, (int)$r['user_id'])) : null;
-        if ($jpg === null) throw new IdcError('Das Bild ließ sich nicht entschlüsseln.', 500);
+        if ($jpg === null) throw new IdcError(IDC_FILE_GONE, 410);
         idc_db()->prepare('UPDATE idcheck_requests SET views = views + 1 WHERE id = ?')->execute([(int)$r['id']]);
-        require_once __DIR__ . '/../core/logs.php';
-        log_record('nsfw', 'Ausweis-Prüfung: Bild angesehen', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $rid, 'detail' => 'Konto #' . (int)$r['user_id'] . ' · Abruf ' . ((int)$r['views'] + 1), 'level' => 'warn']);
+            idc_log('Ausweis-Prüfung: Bild angesehen', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $rid, 'detail' => 'Konto #' . (int)$r['user_id'] . ' · Abruf ' . ((int)$r['views'] + 1), 'level' => 'warn']);
         return [200, array_merge($base, ['Content-Type: image/jpeg', 'Content-Disposition: inline', 'Content-Length: ' . strlen($jpg)]), $jpg];
     } catch (IdcError $e) { return $fail($e->http, $e->getMessage()); }
 }
@@ -454,6 +511,12 @@ function idc_approve(?array $me, string $rid, array $in): string {
     $r = idc_open_row($rid);
     $days = idc_days($in);
     if (empty($in['confirm'])) throw new IdcError('Bitte bestätigen, dass du das Alter auf der Kopie selbst geprüft hast (mindestens 18 Jahre, Ausweis gültig).');
+    if ((int)$r['views'] < 1) throw new IdcError('Bitte die Kopie zuerst ansehen – bestätigt wird nur, was du gesehen hast.', 409);
+    if (!idc_claim($r)) throw new IdcError(IDC_BUSY, 409);
+    try { return idc_approve_claimed($me, $r, $rid, $days); }
+    catch (Throwable $e) { idc_release($r); throw $e; }   // nichts eingetragen → wieder offen (Bild bleibt, bis abgelehnt wird oder es abläuft)
+}
+function idc_approve_claimed(array $me, array $r, string $rid, int $days): string {
     $u = user_load((int)$r['user_id']);
     if (!$u) throw new IdcError('Das Konto gibt es nicht mehr.', 404);
     $acc = vrc_account((int)$r['user_id']);
@@ -463,12 +526,11 @@ function idc_approve(?array $me, string $rid, array $in): string {
     if (!function_exists('admin_nexus_age_grant')) require_once __DIR__ . '/../admin/nexus_tabs.php';
     $note = 'Ausweis-Prüfung (Upload) am ' . date('d.m.Y', idc_now()) . ', Anfrage #' . substr($rid, 0, 8);
     try { $msg = admin_nexus_age_grant($me, ['vrc_id' => $vid, 'note' => $note, 'confirm' => '1', 'days' => (string)$days]); }
-    catch (InvalidArgumentException $e) { throw new IdcError($e->getMessage(), 409); }   // nichts eingetragen → Bild bleibt, bis abgelehnt wird oder es abläuft
+    catch (InvalidArgumentException $e) { throw new IdcError($e->getMessage(), 409); }
     $a = nx_account($vid);
     $until = $a && nx_verified18($a) && ($a['age_src'] ?? '') === 'manual' ? (int)$a['age_manual_until'] : 0;   // 0 = wartet auf die Geräte-Freigabe
     idc_purge_file($r, 'approved', ['decided_at' => idc_now(), 'decided_by' => 'Besitzerin (' . user_label($me) . ')', 'valid_until' => $until, 'reason' => $until ? '' : 'wartet auf Geräte-Freigabe']);
-    require_once __DIR__ . '/../core/logs.php';
-    log_record('nsfw', 'Ausweis-Prüfung: 18+ bestätigt', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $rid,
+    idc_log('Ausweis-Prüfung: 18+ bestätigt', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $rid,
         'detail' => 'Konto #' . (int)$r['user_id'] . ' · ' . $days . ' Tage · ' . ($until ? 'bis ' . date('d.m.Y', $until) : 'wartet auf Geräte-Freigabe') . ' · Bild gelöscht', 'level' => 'warn']);
     idc_notify((int)$r['user_id'], 'Ausweis-Prüfung: 18+ bestätigt', $until
         ? "Die Besitzerin hat deine Ausweis-Kopie geprüft: Verified 18+ gilt bis " . date('d.m.Y', $until) . ".\nDie Kopie ist gelöscht. NSFW schaltest du selbst in der App oder in Nexus Web ein."
@@ -481,10 +543,11 @@ function idc_reject(?array $me, string $rid, array $in): string {
     $r = idc_open_row($rid);
     $why = trim((string)preg_replace('/\s+/u', ' ', (string)($in['reason'] ?? '')));
     if (mb_strlen($why) < 5 || mb_strlen($why) > 300) throw new IdcError('Bitte einen kurzen Grund angeben (5 bis 300 Zeichen) – die Person sieht ihn.');
-    if (preg_match('~data:[a-z]+/|base64,|[A-Za-z0-9+/=]{120,}|\b\d{2}\.\d{2}\.\d{4}\b~i', $why)) throw new IdcError('Nur einen Grund – keine Ausweisdaten (z. B. kein Geburtsdatum) in den Text.');
+    if (preg_match('~data:[a-z]+/|base64,|[A-Za-z0-9+/=]{120,}|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b~i', $why) || preg_match('~[A-Z0-9]{9,}~', $why))
+        throw new IdcError('Nur einen Grund – keine Ausweisdaten (kein Datum, keine Ausweis- oder Zugangsnummer) in den Text.');
+    if (!idc_claim($r)) throw new IdcError(IDC_BUSY, 409);
     idc_purge_file($r, 'rejected', ['decided_at' => idc_now(), 'decided_by' => 'Besitzerin (' . user_label($me) . ')', 'reason' => $why]);
-    require_once __DIR__ . '/../core/logs.php';
-    log_record('nsfw', 'Ausweis-Prüfung: abgelehnt', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $rid, 'detail' => 'Konto #' . (int)$r['user_id'] . ' · ' . $why . ' · Bild gelöscht', 'level' => 'warn']);
+    idc_log('Ausweis-Prüfung: abgelehnt', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => '#' . $rid, 'detail' => 'Konto #' . (int)$r['user_id'] . ' · ' . $why . ' · Bild gelöscht', 'level' => 'warn']);
     idc_notify((int)$r['user_id'], 'Ausweis-Prüfung: nicht bestätigt', "Die Besitzerin konnte dein Alter mit der hochgeladenen Kopie nicht bestätigen.\nGrund: " . $why . "\n\nDie Kopie ist gelöscht. Du kannst es unter „18+ verifizieren“ erneut versuchen oder dich über VRChat bestätigen.");
     return 'Abgelehnt – die Ausweis-Kopie ist gelöscht, die Person bekommt den Grund.';
 }
