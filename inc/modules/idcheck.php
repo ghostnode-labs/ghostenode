@@ -279,12 +279,8 @@ function idc_notify(int $uid, string $subject, string $text): bool {
  * „🔞 ***“ – ohne handelnde Person, Konto oder Grund.
  */
 function idc_log(string $action, array $o = [], bool $admin = true): void {
-    $o['nsfw'] = 1;
-    $lvl = (string)($o['level'] ?? 'info');
-    $GLOBALS['__log_no_mirror'] = true;
-    try { audit('🔞 ***', '', $lvl === 'info' ? 'info' : 'security', ['id' => null, 'username' => '']); }
-    finally { $GLOBALS['__log_no_mirror'] = false; }
-    try { log_event('nsfw', $action, $o); if ($admin) log_admin('nsfw', $action, $o); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+    require_once __DIR__ . '/../core/logs.php';
+    log_record_nsfw($action, $o, $admin);
 }
 function idc_owner_id(): int { try { $o = auth_account(); return $o ? (int)$o['id'] : 0; } catch (Throwable $e) { return 0; } }
 
@@ -524,7 +520,7 @@ function idc_approve_claimed(array $me, array $r, string $rid, int $days): strin
     if ($vid === '' || !hash_equals((string)$r['vrc_id'], $vid)) throw new IdcError('Die VRChat-Verbindung des Kontos hat sich seit der Anfrage geändert – bitte ablehnen; die Person kann neu anfragen.', 409);
     nx_account_ensure($vid, (string)($acc['display_name'] ?? ''), 'Ausweis-Prüfung');
     if (!function_exists('admin_nexus_age_grant')) require_once __DIR__ . '/../admin/nexus_tabs.php';
-    $note = 'Ausweis-Prüfung (Upload) am ' . date('d.m.Y', idc_now()) . ', Anfrage #' . substr($rid, 0, 8);
+    $note = 'Nachweis per Upload geprüft am ' . date('d.m.Y', idc_now()) . ', Anfrage #' . substr($rid, 0, 8);   // neutral, ohne „Ausweis“
     try { $msg = admin_nexus_age_grant($me, ['vrc_id' => $vid, 'note' => $note, 'confirm' => '1', 'days' => (string)$days]); }
     catch (InvalidArgumentException $e) { throw new IdcError($e->getMessage(), 409); }
     $a = nx_account($vid);

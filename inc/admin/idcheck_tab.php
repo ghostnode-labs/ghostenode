@@ -103,7 +103,7 @@ function admin_idc_view(?array $me = null): void {
             . idc_h_form('idc_approve', '<input type="hidden" name="rid" value="' . e($sel) . '">'
                 . '<label class="idc-chk"><input type="checkbox" name="confirm" value="1" required> Ich habe das Geburtsdatum selbst geprüft: Die Person ist mindestens 18 Jahre alt, der Ausweis ist gültig, das Foto passt zum Konto (soweit erkennbar).</label>'
                 . '<div class="idc-row"><label for="idc-days">Gültig</label><select id="idc-days" name="days">' . $days . '</select></div>'
-                . '<p class="muted small">Eingetragen über den bestehenden manuellen Weg (Nachweis-Notiz „Ausweis-Prüfung (Upload) am ' . e(date('d.m.Y', idc_now())) . '“, Protokoll, ggf. Geräte-Freigabe). Danach wird die Kopie sofort gelöscht.</p>'
+                . '<p class="muted small">Eingetragen über den bestehenden manuellen Weg (Nachweis-Notiz „Nachweis per Upload geprüft am ' . e(date('d.m.Y', idc_now())) . '“, Protokoll, ggf. Geräte-Freigabe). Danach wird die Kopie sofort gelöscht.</p>'
                 . '<button class="btn btn-gold"' . ($panic ? ' disabled' : '') . '>✅ 18+ bestätigen</button>', 'Verified 18+ für dieses Konto eintragen und die Kopie löschen?')
             . '</div>';
         echo '<div class="panel sz-m"><div class="panel-title"><span>// ❌ Ablehnen</span></div>'

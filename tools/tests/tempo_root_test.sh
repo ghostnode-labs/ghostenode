@@ -21,7 +21,7 @@ eval "$(root_block tempo)"
 eval "$(root_func conf_source_ok)"
 for f in mstdn_installed mstdn_load mstdn_env_get mstdn_env_line mstdn_env_put mstdn_env_add; do eval "$(root_func $f)"; done
 eval "$(root_func gn_lock_readonly)"
-for f in nginx_ver nginx_h2_mode nginx_h2_listen nginx_h2_on nginx_h2_migrate nginx_upgrade_migrate nginx_con_migrate; do eval "$(root_func $f)"; done
+for f in nginx_ver nginx_h2_mode nginx_h2_listen nginx_h2_on nginx_h2_migrate nginx_upgrade_migrate nginx_con_migrate nginx_data_migrate; do eval "$(root_func $f)"; done
 declare -F tempo_calc tempo_opcache_calc tempo_switch tempo_check tempo_server >/dev/null 2>&1 || true
 declare -F tempo_opcache_calc tempo_switch tempo_check tempo_server tempo_deploy_reset >/dev/null; t $(( $? == 0 )) "gn-tempo-Block gefunden"
 
@@ -305,6 +305,18 @@ cmp -s "$SITES/w.conf" "$T/con.orig/w.conf" && has "$OUT" 'WARN nginx: Weiterlei
 rm -f "$SITES/w.conf" "$SITES/fremd3.conf"
 root_grep -q 'nginx_con_migrate ||'; t $(( $? == 0 )) "update zieht die con-Weiterleitung nach"
 grep -q 'location = /con.php { return 301 /conplan.php' "$HERE"/../../server/module/04-web.sh; t $(( $? == 0 )) "neue Web-Blöcke leiten /con.php auf /conplan.php"
+# data/ nie ausliefern (Ausweis-Prüfung, Verteidigung in der Tiefe): neue und vorhandene Web-Blöcke
+printf '%s\n' '# erzeugt von ghostnode-root.sh – w' 'server {' '    location /live/ {' '        proxy_pass http://127.0.0.1:1;' '    }' '    location / {' '        proxy_pass http://127.0.0.1:18080;' '    }' '}' > "$SITES/w.conf"
+printf '%s\n' 'server {' '    location /live/ {' '    }' '}' > "$SITES/fremd4.conf"
+cp -a "$SITES" "$T/data.orig"; : > "$LOG"; : > "$OUT"; nginx_data_migrate >/dev/null 2>&1
+is "$(cnt "$SITES/w.conf" '^    location \^~ /data/ \{ return 404; \}$')" "1" "data-Sperre: einmal vor dem /live/-Block"
+cmp -s "$SITES/fremd4.conf" "$T/data.orig/fremd4.conf"; t $(( $? == 0 )) "data-Sperre: fremde Dateien bleiben"
+has "$LOG" '^nginx -t$' && has "$LOG" '^svc reload nginx$'; t $(( $? == 0 )) "data-Sperre: nginx -t, dann Reload"
+: > "$LOG"; S1=$(snap); nginx_data_migrate >/dev/null 2>&1; is "$(snap)" "$S1" "data-Sperre zweimal: unverändert"; is "$(cnt "$LOG" '^svc reload')" "0" "data-Sperre zweimal: kein Reload"
+rm -rf "$SITES"; cp -a "$T/data.orig" "$SITES"; touch "$T/nginx_fail"; : > "$LOG"; : > "$OUT"; nginx_data_migrate >/dev/null 2>&1; rm -f "$T/nginx_fail"
+cmp -s "$SITES/w.conf" "$T/data.orig/w.conf" && has "$OUT" 'WARN nginx: Sperre für /data/ nicht eingerichtet' && ! has "$LOG" '^svc reload'; t $(( $? == 0 )) "data-Sperre: nginx -t schlägt fehl → alter Stand, Warnung, kein Reload"
+rm -f "$SITES/w.conf" "$SITES/fremd4.conf"
+root_grep -q 'nginx_data_migrate ||'; t $(( $? == 0 )) "update zieht die data-Sperre nach"
 grep -q 'RewriteRule ^con\\.php\$ conplan.php \[R=301' "$HERE"/../../.htaccess; t $(( $? == 0 )) ".htaccess leitet con.php auf conplan.php"
 
 # ================================================================ Punkt 4: Mastodon

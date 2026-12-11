@@ -211,6 +211,24 @@ nginx_con_migrate() {   # vorhandene Web-Blöcke: alte Adresse /con.php → /con
     fi
     rm -rf "$snap"
 }
+nginx_data_migrate() {   # vorhandene Web-Blöcke: data/ nie ausliefern (DB, Schlüssel, Ausweis-Kopien – Verteidigung in der Tiefe zu data/.htaccess); idempotent, nginx -t + Rückbau
+    command -v nginx >/dev/null 2>&1 || return 0
+    local f snap changed=0 why; snap=$(mktemp -d)
+    for f in "${NGINX_SITES_DIR:-/etc/nginx/sites-available}"/*.conf; do
+        [ -f "$f" ] && grep -q 'erzeugt von ghostnode-root.sh' "$f" 2>/dev/null && grep -qE '^[[:space:]]*location /live/ \{' "$f" || continue
+        grep -q 'location ^~ /data/ { return 404; }' "$f" && continue
+        cp -a "$f" "$snap/$(basename "$f")"
+        sed -i 's/^\([[:space:]]*\)location \/live\/ {$/\1location ^~ \/data\/ { return 404; }\n&/' "$f"
+        cmp -s "$f" "$snap/$(basename "$f")" && { rm -f "$snap/$(basename "$f")"; continue; }
+        changed=1
+    done
+    if [ "$changed" = 1 ]; then
+        if why=$(nginx -t 2>&1); then svc reload nginx 2>/dev/null || svc restart nginx 2>/dev/null || warn "nginx ließ sich nicht neu laden – bitte prüfen: nginx -t"; ok "nginx: data/ wird nie ausgeliefert (404)"
+        else for f in "$snap"/*; do cp -a "$f" "${NGINX_SITES_DIR:-/etc/nginx/sites-available}/$(basename "$f")"; done
+            warn "nginx: Sperre für /data/ nicht eingerichtet (nginx -t schlug fehl, alter Stand ist zurück): $(printf '%s' "$why" | tail -2 | tr '\n' ' ' | cut -c1-200)"; fi
+    fi
+    rm -rf "$snap"
+}
 # nginx als Reverse Proxy vorne: ein Server-Block je Name, Ziel = interner Port (Apache, Bot, HypeRate, Panel-Zuweisung)
 nginx_site() {   # nginx_site NAME "HOSTS" PORT web|sse|plain|redirect|static|upload – schreibt HTTP + (mit Zertifikat) HTTPS selbst (static: PORT = Ordner)
     local name=$1 hosts=$2 port=$3 kind=$4 f=/etc/nginx/sites-available/$1.conf up

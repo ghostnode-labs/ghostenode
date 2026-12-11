@@ -40,7 +40,8 @@ function admin_nexus_post(string $act, array $in): string {
                 if (!nx_uid_ok($id)) throw new InvalidArgumentException('Ungültige VRChat-User-ID.');
                 nx_db()->prepare("UPDATE nexus_accounts SET age_status = 'entzogen (Admin)', age_until = 0, nsfw_on = 0, age_src = '', age_manual_until = 0, age_manual_by = '', age_manual_note = '' WHERE vrc_id = ?")->execute([$id]);
                 nw_log($actor, 'Admin: Verified 18+ entzogen', $id, mb_substr(trim((string)($in['note'] ?? '')), 0, 200));
-                audit('Nexus: 18+ entzogen', $id, 'security');
+                require_once __DIR__ . '/../core/logs.php';
+                log_record_nsfw('Nexus: 18+ entzogen', ['actor_id' => isset(current_user()['id']) ? (int)current_user()['id'] : null, 'actor' => (string)(current_user()['username'] ?? ''), 'target' => $id, 'level' => 'warn']);   // altes Protokoll nur „🔞 ***“
                 return 'Freigabe entzogen – die Person kann sie nur selbst auf ihrem Profil neu bestätigen.';
             case 'nx_age_grant':   // Besitzerin 2026-12-05: NUR sie (Passwort + 2FA, ggf. Geräte-Freigabe) – alle anderen bestätigen selbst über VRChat
                 return admin_nexus_age_grant(current_user(), $in);
@@ -89,7 +90,7 @@ function nx_age_is_owner(?array $me): bool {
 /** abgelehnter Versuch → Sicherheits-Audit + Ereignis-/Audit-Log + Nexus-Protokoll, danach Fehler */
 function nx_age_refuse(?array $me, string $target, string $why): void {
     require_once __DIR__ . '/../core/logs.php';
-    log_record('nsfw', 'Nexus: 18+ manuell vergeben abgelehnt', ['actor_id' => isset($me['id']) ? (int)$me['id'] : null, 'actor' => (string)($me['username'] ?? 'unbekannt'),
+    log_record_nsfw('Nexus: 18+ manuell vergeben abgelehnt', ['actor_id' => isset($me['id']) ? (int)$me['id'] : null, 'actor' => (string)($me['username'] ?? 'unbekannt'),
         'target' => $target, 'detail' => $why, 'level' => 'warn', 'result' => 'abgelehnt']);
     try { nw_log('web:' . ($me ? user_label($me) : '?'), 'Admin: Verified 18+ manuell vergeben abgelehnt', $target, $why); } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
 }
@@ -130,13 +131,14 @@ function admin_nexus_age_grant(?array $me, array $in): string {
     if ($ap['state'] === 'an') {
         $r = fg_create($me, FG_AGE_ACTION, fg_age_arg($id, $days, $note), true, ['age' => ['vrc_id' => $id, 'days' => $days, 'note' => $note, 'by' => $by]]);
         nw_log('web:' . user_label($me), 'Besitzerin: Verified 18+ manuell angefragt (wartet auf Geräte-Freigabe)', $id, $days . ' Tage – ' . $note);
-        audit('Nexus: 18+ manuell angefragt (Geräte-Freigabe)', $id . ' · ' . $days . ' Tage · ' . $note, 'security', $me);
+        require_once __DIR__ . '/../core/logs.php';
+        log_record_nsfw('Nexus: 18+ manuell angefragt (Geräte-Freigabe)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => $id, 'detail' => $days . ' Tage · ' . $note, 'level' => 'warn']);
         return '🔐 Bestätige in der Admin-App auf deinem Gerät („Freigaben“, gültig bis ' . date('H:i', (int)$r['expires']) . '). Erst dann wird Verified 18+ eingetragen.';
     }
     try { $until = nx_age_grant_apply($id, $days, $note, $by); } catch (NxError $e) { throw new InvalidArgumentException($e->getMessage()); }
     nw_log('web:' . user_label($me), 'Besitzerin: Verified 18+ manuell vergeben', $id, $days . ' Tage – ' . $note);
     require_once __DIR__ . '/../core/logs.php';
-    log_record('nsfw', 'Nexus: 18+ manuell vergeben (Besitzerin)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => $id,
+    log_record_nsfw('Nexus: 18+ manuell vergeben (Besitzerin)', ['actor_id' => (int)$me['id'], 'actor' => (string)$me['username'], 'target' => $id,
         'detail' => $days . ' Tage · bis ' . date('d.m.Y', $until) . ' · ' . $note, 'level' => 'warn']);
     return '🔞 Verified 18+ für ' . ($acc['display_name'] ?: $id) . ' manuell freigegeben bis ' . date('d.m.Y', $until) . '. NSFW schaltet die Person selbst ein.';
 }
