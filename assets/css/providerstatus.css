@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: AGPL-3.0-only
+ * Provider-Status (inc/modules/providerstatus.php) auf status.php. Farben nur über HUD-Variablen (Theme „Warm“ passt mit);
+ * der Zustand steht immer zusätzlich als Text und Symbol da. Text ≥ 12px, Links ≥ 28px Trefferfläche. */
+.ps-line { margin: 0 0 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ps-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 12px; border: 1px solid currentColor; border-radius: 999px; font-size: .85rem; font-weight: 700; }
+.ps-ok { color: var(--accent-green); }
+.ps-warn { color: var(--accent-gold); }
+.ps-down { color: var(--accent-red, #ff5555); }
+.ps-maint { color: var(--accent-cyan); }
+.ps-unknown { color: var(--text-muted); }
+.ps-muted, .ps-foot { font-size: .8rem; color: var(--text-muted); }
+.ps-evt { margin: 0 0 8px; padding: 6px 10px; border-left: 3px solid var(--accent-gold); font-size: .85rem; line-height: 1.5; }
+.ps-evt p { margin: 4px 0 0; }
+.ps-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; }
+.ps-group { margin: 6px 0 4px; font-size: .8rem; letter-spacing: .5px; color: var(--text-muted); font-weight: 600; }
+.ps-list { list-style: none; margin: 0; padding: 0; }
+.ps-mon { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; padding: 3px 0; font-size: .85rem; border-bottom: 1px solid var(--border-color); }
+.ps-name { overflow-wrap: anywhere; }
+.ps-st { white-space: nowrap; }
+.ps-m-up .ps-st { color: var(--accent-green); }
+.ps-m-down .ps-st { color: var(--accent-red, #ff5555); }
+.ps-m-pending .ps-st { color: var(--accent-gold); }
+.ps-m-maintenance .ps-st { color: var(--accent-cyan); }
+.ps-m-unknown .ps-st, .ps-up { color: var(--text-muted); }
+.ps-up { white-space: nowrap; font-size: .8rem; }
+.ps-foot { margin: 10px 0 0; }
+.ps-foot a { display: inline-flex; align-items: center; min-height: 28px; }
+.ps-foot a::after { content: " \2197"; }
+@media (max-width: 480px) { .ps-mon { grid-template-columns: minmax(0, 1fr) auto; } .ps-up { grid-column: 1 / -1; } }
