@@ -38,7 +38,7 @@ const NCT_TOOLS = [
 ];
 const NCT_ADMIN_NAME = 'notfall-admin';   // Notfall-Admin in Nextcloud (NC_ADMIN_NAME im Root-Script) – Nextcloud vergleicht Kennungen ohne Groß-/Kleinschreibung
 /** Konto-Aufgaben (Ziel = ein Konto) – geschützte Konten nur für Superuser */
-const NCT_ACCOUNT_TOOLS = ['aktivieren', 'deaktivieren', 'email', 'quota', 'gruppe_rein', 'gruppe_raus', 'zweifaktor_aus', 'papierkorb', 'versionen', 'scan'];
+const NCT_ACCOUNT_TOOLS = ['aktivieren', 'deaktivieren', 'email', 'quota', 'gruppe_rein', 'gruppe_raus', 'zweifaktor_aus', 'papierkorb', 'versionen'];   // gleiche Liste wie nc_tool_guard im Root-Script
 /**
  * Auswahl in den Karten: Wert im Formular → [Karte, Beschriftung, Werkzeug, Felder]. Felder: uid, mail, quota, group, page, lines, min oder =wort.
  * Lange Läufe (*) laufen auf dem Server im Hintergrund – Stand in der Karte „Ergebnis“.
@@ -173,11 +173,11 @@ function nct_form_arg(array $in): string {
             if ($v === '' && $k === 'lines') $v = '30';
             if ($v === '' && $k === 'min') $v = '60';
         }
+        if ($k === 'uid' && strtolower($v) === 'alle') throw new InvalidArgumentException('Die Kennung „alle“ ist reserviert – für alle Konten die Auswahl „… ALLE Konten“ nehmen.');
         if (!nct_val_ok($k, $v)) throw new InvalidArgumentException([
             'uid' => 'Ungültige Konto-Kennung (Nextcloud-Kennung: Buchstaben, Ziffern, _ . @ - · bei GhostNode-Konten die Konto-Nummer).',
             'group' => 'Ungültige Gruppe (Buchstaben, Ziffern, _ . @ - · nie „admin“).', 'mail' => 'Ungültige E-Mail-Adresse.',
             'page' => 'Seite 1–999.', 'lines' => 'Zeilen 1–50.', 'min' => 'Minuten 5–480.', 'quota' => 'Ungültige Quota.'][$k] ?? 'Ungültige Angabe.');
-        if ($k === 'uid' && strtolower($v) === 'alle') throw new InvalidArgumentException('Die Kennung „alle“ ist reserviert – für alle Konten die Auswahl „… ALLE Konten“ nehmen.');
         $vals[] = $v;
     }
     $arg = implode(' ', array_merge([$f[2]], $vals));
@@ -274,12 +274,13 @@ function sv_nextcloud_tools(?array $d, ?array $u, array $results): string {
         . nct_card('wartung', $can, $su, $paused, $code, 'Ändern braucht immer Passwort + 2FA (rechts, 5 Minuten). * = läuft im Hintergrund. Leeren lässt sich nicht rückgängig machen.')
         . nct_card('benutzer', $can, $su, $paused, $code, 'Kennung = Nextcloud-Konto (GhostNode-Konten: Konto-Nummer). Der Notfall-Admin wird nie deaktiviert, die Gruppe „admin“ nie geändert. Konten ohne Recht cloud.access deaktiviert der Abgleich nach 10 Minuten wieder.');
     $ws = is_int($d['wartung_seit'] ?? null) && $d['wartung_seit'] > 0 ? $d['wartung_seit'] : 0;
+    $wvon = ($d['wartung_von'] ?? '') === 'backup' ? 'vom Backup – endet nach dem Datenbank-Dump bzw. beim nächsten Backup' : 'über die Werkzeuge';
     $h .= '<div class="panel sz-m nct-card nct-out"><div class="panel-title"><span>// 📄 Ergebnis</span><span class="' . ($step ? 'sv-ok' : 'sv-warn') . ' small">'
         . ($step ? '● bestätigt bis ' . e(date('H:i', (int)($_SESSION['sv_stepup']['until'] ?? 0))) : '● Ändern gesperrt') . '</span></div>';
     if (!$step && $can) $h .= '<form method="POST" class="nct-step"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="sv_reauth">'
         . '<p class="muted small">Ändernde Werkzeuge: zuerst mit Passwort + 2FA bestätigen (gilt 5 Minuten).</p>'
         . sv_stepup_fields($u) . ' <button class="btn btn-sm btn-gold">Bestätigen</button><span class="wa-status" data-wa-status role="status" aria-live="polite" hidden></span></form>';
-    if ($ws) $h .= '<p class="sv-warn small" role="status">🚧 Nextcloud-Wartung an seit ' . e(date('d.m.Y H:i', $ws)) . ' (über die Werkzeuge) – Nextcloud ist für alle gesperrt.</p>';
+    if ($ws) $h .= '<p class="sv-warn small" role="status">🚧 Nextcloud-Wartung an seit ' . e(date('d.m.Y H:i', $ws)) . ' (' . $wvon . ') – Nextcloud ist für alle gesperrt.</p>';
     $job = nct_job($d);
     if ($job) $h .= '<p class="small"><b class="' . ($job['state'] === 'ok' ? 'sv-ok' : ($job['state'] === 'läuft' ? 'sv-warn' : 'sv-bad')) . '">' . ($job['state'] === 'ok' ? '✔' : ($job['state'] === 'läuft' ? '⏳' : '✖'))
         . ' Hintergrund: ' . e($job['state']) . '</b> · ' . e($job['msg']) . ($job['time'] ? ' · ' . e(date('d.m. H:i', $job['time'])) : '') . '</p>'

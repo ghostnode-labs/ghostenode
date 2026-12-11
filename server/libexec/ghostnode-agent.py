@@ -1356,7 +1356,7 @@ def status():
             n['cron'] = active('ghostnode-nextcloud-cron.timer') if os.path.exists('/etc/systemd/system/ghostnode-nextcloud-cron.timer') else None
             try: n['job'] = nct_job(json.load(open(S + '/nextcloud-werkzeug.json')), active('ghostnode-nc-werkzeug'))   # ☁️ Werkzeuge: Hintergrund-Lauf (scan alle …)
             except Exception: pass
-            n['wartung_seit'] = nct_wartung_seit()
+            n['wartung_seit'], n['wartung_von'] = nct_wartung_seit()   # „Wartung an seit …“ (Werkzeuge oder Backup)
             out['nextcloud'] = n
     except Exception: pass
     try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
@@ -1649,11 +1649,13 @@ def nct_job(j, running=None):
     return {'state': st, 'msg': str(j.get('msg', ''))[:200], 'time': t if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 10**11 else 0,
             'out': nct_mask(str(j.get('out', ''))[-4000:])}
 def nct_wartung_seit():
-    # „wartung an“ über die Werkzeuge → Zeitpunkt (Datei vom Root-Script), sonst None
+    # → (Zeitpunkt, 'werkzeuge'|'backup') oder (None, None): „wartung an“ über die Werkzeuge (Datei vom Root-Script) bzw. Marke des Backups (Änderungszeit)
     try:
         v = open(S + '/nc-wartung-seit').read(20).strip()
-        return int(v) if re.fullmatch(r'[0-9]{9,11}', v) else None
-    except (OSError, UnicodeDecodeError): return None
+        if re.fullmatch(r'[0-9]{9,11}', v): return int(v), 'werkzeuge'
+    except (OSError, UnicodeDecodeError): pass
+    try: return int(os.stat(S + '/nc-backup-wartung').st_mtime), 'backup'
+    except OSError: return None, None
 # <<< gn-nctool-agent
 def special_action(act, arg):
     # nur diese Aufträge mit Argument – jedes Argument wird streng geprüft, nie an eine Shell gegeben

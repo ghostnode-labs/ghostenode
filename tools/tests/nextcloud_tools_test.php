@@ -54,10 +54,15 @@ $bad = ['', ' status', 'status ', 'status  x', 'status x', 'occ user:list', 'use
 $noneOk = true; foreach ($bad as $a) if (nct_arg_ok($a)) { $noneOk = false; echo '  fälschlich erlaubt: ' . json_encode($a) . "\n"; }
 t($noneOk, 'Injektionsversuche/ungültige Werte abgelehnt (' . count($bad) . ': ; $() ` --help ../ Zeilenumbruch Tab NUL Unicode Vollbreite admin …)');
 t(sv_arg_ok('nc_tool', 'status') && !sv_arg_ok('nc_tool', 'status;id') && sv_action_known('nc_tool') && !sv_action_known('nc_occ'), 'server_tab: nc_tool bekannt, Argument über nct_arg_ok');
+t(nct_kind('appstore status') === 'lesen' && nct_kind('appstore an') === 'aendern' && nct_kind('appstore an 90') === 'aendern', 'Art je Form, nicht je Name (appstore status = lesen)');
 t(nct_kind('status') === 'lesen' && nct_kind('wartung an') === 'aendern' && nct_kind('papierkorb 42') === 'gefahr' && nct_kind('zweifaktor_aus 42') === 'gefahr' && nct_kind('kaputt') === 'gefahr', 'Art je Werkzeug (unbekannt = Gefahr)');
-t(nct_superuser_only('zweifaktor_aus 42') && nct_superuser_only('papierkorb alle') && nct_superuser_only('versionen alle') && nct_superuser_only('x;y')
-  && !nct_superuser_only('papierkorb 42') && !nct_superuser_only('wartung an') && !nct_superuser_only('status'), 'nur Superuser: 2FA aus, Papierkorb/Versionen aller Konten (unbekannt → ja)');
-t(sv_superuser_only('nc_tool', 'zweifaktor_aus 42') && !sv_superuser_only('nc_tool', 'scan alle'), 'sv_superuser_only nutzt dieselbe Regel');
+t(nct_superuser_only('zweifaktor_aus 42') && nct_superuser_only('papierkorb alle') && nct_superuser_only('versionen alle') && nct_superuser_only('scan alle') && nct_superuser_only('x;y')
+  && nct_superuser_only('gruppe_rein 42 team') && nct_superuser_only('log') && nct_superuser_only('log 5')
+  && !nct_superuser_only('papierkorb 42') && !nct_superuser_only('scan 42') && !nct_superuser_only('gruppe_raus 42 team') && !nct_superuser_only('wartung an') && !nct_superuser_only('status'),
+  'nur Superuser: 2FA aus, in Gruppe aufnehmen, Protokoll, Scan/Papierkorb/Versionen aller Konten (unbekannt → ja)');
+t(sv_superuser_only('nc_tool', 'zweifaktor_aus 42') && sv_superuser_only('nc_tool', 'scan alle') && !sv_superuser_only('nc_tool', 'scan 42'), 'sv_superuser_only nutzt dieselbe Regel');
+t(!nct_arg_ok('deaktivieren notfall-admin') && !nct_arg_ok('deaktivieren NOTFALL-ADMIN') && !nct_arg_ok('deaktivieren Notfall-Admin') && nct_arg_ok('aktivieren NOTFALL-ADMIN')
+  && !nct_arg_ok('scan ALLE') && !nct_arg_ok('papierkorb Alle') && nct_arg_ok('papierkorb alle'), 'NOTFALL-ADMIN: deaktivieren in keiner Schreibweise; „ALLE“/„Alle“ nie als Kennung');
 // gleiche Liste wie der Agent
 $agent = (string)file_get_contents($root . '/server/libexec/ghostnode-agent.py');
 preg_match("/NCT_TOOLS = \{(.*?)\}\n/s", $agent, $m);
@@ -172,8 +177,37 @@ $clear();
 $html = sv_nextcloud_tools($ncst, current_user(), []);
 t(str_contains($html, '⏸ Not-Aus ist an') && substr_count($html, 'btn btn-sm btn-gold" disabled') === 2, 'Not-Aus: Hinweis, Wartung/Konten-Knöpfe gesperrt, Ansehen nicht');
 set_setting('discord_nsfw_off', ''); set_setting('maintenance', '1');
-t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'db']), '/Wartungsmodus/') && !$reqs(), 'Wartung der Webseite: ändernde Werkzeuge gesperrt');
-set_setting('maintenance', '0');
+admin_nct_post('nct_do', ['tool' => 'db']);
+t(count($reqs()) === 1 && $reqs()[0]['arg'] === 'db' && nct_paused() === '', 'Wartung der Webseite sperrt die Werkzeuge nicht (nur der Not-Aus)');
+set_setting('maintenance', '0'); $clear();
+
+// ---------- geschützte Konten (M1/M2): Notfall-Admin in jeder Schreibweise, Besitzerin, Superuser → nur Superuser
+$SU2 = auth_create('nctsu' . bin2hex(random_bytes(3)), 'Test-Passwort-123!', $mkrole(['system.manage', 'admin.access']), 'Zweiter Superuser');
+file_put_contents(SV_SUPERUSERS_FILE, '@' . $own . "\n@" . user_load($SU2)['username'] . "\n");
+t(nct_protected_target('aktivieren notfall-admin') && nct_protected_target('email NOTFALL-ADMIN a@b.de') && nct_protected_target('quota Notfall-Admin 1GB')
+  && nct_protected_target('quota ' . $OWN . ' 1GB') && nct_protected_target('email ' . $SU2 . ' a@b.de') && !nct_protected_target('quota ' . $VIEW . ' 1GB')
+  && !nct_protected_target('quota 999999 1GB') && !nct_protected_target('benutzer_info ' . $OWN) && !nct_protected_target('papierkorb alle'), 'geschützte Ziele: Notfall-Admin (jede Schreibweise), Besitzerin, Superuser – andere nicht');
+$login($ADM); $stepup(); $writeStatus(['otp' => true, 'nextcloud' => $ncst]);
+foreach (['aktivieren NOTFALL-ADMIN' => ['tool' => 'aktivieren', 'uid' => 'NOTFALL-ADMIN'], 'quota Besitzerin' => ['tool' => 'quota', 'uid' => (string)$OWN, 'menge' => '1', 'einheit' => 'GB'],
+          'email Superuser' => ['tool' => 'email', 'uid' => (string)$SU2, 'mail' => 'x@mail.example.org'], 'gruppe_raus Besitzerin' => ['tool' => 'gruppe_raus', 'uid' => (string)$OWN, 'group' => 'team'],
+          'deaktivieren Superuser' => ['tool' => 'deaktivieren', 'uid' => (string)$SU2]] as $label => $in)
+    t(throws(fn() => admin_nct_post('nct_do', $in + ['otp' => '123456']), '/geschützt/') && !$reqs(), "normaler Admin: $label → nur Superuser");
+t(throws(fn() => admin_nct_post('nct_do', ['tool' => 'deaktivieren', 'uid' => 'NOTFALL-ADMIN', 'otp' => '123456'])) && !$reqs(), 'NOTFALL-ADMIN: deaktivieren auch über das Formular abgelehnt');
+t(throws(fn() => fg_request(current_user(), 'nc_tool', 'quota ' . $OWN . ' 1GB'), '/geschützt/'), 'Freigabe-Anfrage: geschütztes Konto nur Superuser');
+foreach (['gruppe_rein' => ['tool' => 'gruppe_rein', 'uid' => '42', 'group' => 'team'], 'scan alle' => ['tool' => 'scan_alle'], 'log' => ['tool' => 'log']] as $label => $in)
+    t(throws(fn() => admin_nct_post('nct_do', $in + ['otp' => '123456']), '/nur Superuser/') && !$reqs(), "normaler Admin: $label nie (nur Superuser)");
+admin_nct_post('nct_do', ['tool' => 'quota', 'uid' => (string)$VIEW, 'menge' => '1', 'einheit' => 'GB', 'otp' => '123456']);
+t(count($reqs()) === 1, 'normaler Admin: gewöhnliches Konto geht (Root-Script schützt zusätzlich die Nextcloud-Gruppe admin)');
+$clear(); unset($_SESSION['sv_stepup']);
+admin_nct_post('nct_do', ['tool' => 'appstore_status', 'otp' => '123456']);
+t(count($reqs()) === 1 && $reqs()[0]['arg'] === 'appstore status', 'appstore status: lesen – ohne Step-up');
+$clear();
+$login($OWN); $stepup(); $writeStatus(['otp' => false, 'nextcloud' => $ncst]);
+admin_nct_post('nct_do', ['tool' => 'aktivieren', 'uid' => 'NOTFALL-ADMIN']); admin_nct_post('nct_do', ['tool' => 'gruppe_rein', 'uid' => (string)$SU2, 'group' => 'team']);
+$args = array_column($reqs(), 'arg'); sort($args);
+t($args === ['aktivieren NOTFALL-ADMIN', 'gruppe_rein ' . $SU2 . ' team'], 'Superuser: geschützte Konten und gruppe_rein gehen');
+$clear();
+t(str_contains((string)file_get_contents($root . '/inc/admin/nextcloud_tools.php'), 'Bekannte Grenze: Step-up (Passwort + 2FA) und die eingetippte Bestätigung prüft nur die Webseite'), 'Kopfkommentar nennt die bekannte Grenze (Step-up nur Webseite)');
 
 // ---------- Darstellung
 file_put_contents(SV_DIR . '/results/r1.json', json_encode(['id' => 'r1', 'action' => 'nc_tool', 'arg' => 'log 5', 'by' => $own, 'started' => time() - 30, 'finished' => time() - 20, 'state' => 'ok',
@@ -199,6 +233,10 @@ t(!preg_match('/user:resetpassword|resetpassword|name="pass/i', $html), 'kein Pa
 unset($_SESSION['sv_stepup']);
 $html = sv_nextcloud_tools($ncst, current_user(), []);
 t(str_contains($html, 'value="sv_reauth"') && str_contains($html, 'name="password"') && str_contains($html, '● Ändern gesperrt'), 'ohne Step-up: Bestätigungsformular in der Ergebnis-Karte');
+$h2 = sv_nextcloud_tools($ncst + ['wartung_seit' => 1765000000, 'job' => ['state' => 'abgebrochen', 'msg' => 'scan alle', 'time' => 5]], current_user(), []);
+$h3 = sv_nextcloud_tools($ncst + ['wartung_seit' => 1765000000, 'wartung_von' => 'backup'], current_user(), []);
+t(str_contains($h2, 'Nextcloud-Wartung an seit ' . date('d.m.Y H:i', 1765000000) . ' (über die Werkzeuge)') && str_contains($h2, '✖ Hintergrund: abgebrochen') && str_contains($h3, '(vom Backup')
+  && !str_contains(sv_nextcloud_tools($ncst + ['wartung_seit' => 'x'], current_user(), []), 'Wartung an seit'), 'Wartung an seit … (Werkzeuge/Backup), abgebrochener Hintergrund-Lauf');
 t(sv_nextcloud_tools(null, current_user(), []) === '' && sv_nextcloud_tools(['installed' => false], current_user(), []) === '' && sv_nextcloud_tools($ncst, ['preview' => 2] + current_user(), []) === '',
     'unsichtbar ohne Nextcloud und in „Ansicht als Rolle“');
 t(nct_job(['job' => ['state' => 'x;rm', 'msg' => 'a']]) === null && nct_job(['job' => ['state' => 'ok', 'msg' => str_repeat('m', 500), 'time' => '5']])['time'] === 0

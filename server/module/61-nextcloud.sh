@@ -890,6 +890,7 @@ nc_rollback() {   # nc_rollback ABBILD VERSION – Code + config + Datenbank vom
     nc_db_pw "$(nc_env_get NC_DB_PASS)"
     # Der Sicherungspunkt entstand im Wartungsmodus (config.php: maintenance = true) – VOR dem Start ausschalten, sonst wartet nc_wait_ver vergeblich
     nc_run_log nc_dc run --rm --no-deps -T -u www-data app php occ maintenance:mode --off || { warn "Wartungsmodus nach der Rücknahme nicht ausgeschaltet."; return 1; }
+    rm -f "$NC_TOOL_WSEIT"   # eine Wartung über die Werkzeuge ist damit auch vorbei
     nc_run_log nc_dc up -d --remove-orphans || return 1
     nc_wait_ver "$ver" || return 1
     return 0
@@ -906,6 +907,7 @@ nc_upgrade() {   # NC_INSTALLED → NC_VERSION: Backup → Wartung → Sicherung
     nc_run_log nc_dc stop app || true
     # „occ upgrade“ verweigert im Wartungsmodus – bei gestopptem Container (niemand schreibt) mit dem ALTEN Abbild ausschalten
     nc_run_log nc_dc run --rm --no-deps -T -u www-data app php occ maintenance:mode --off || true
+    rm -f "$NC_TOOL_WSEIT"   # eine Wartung über die Werkzeuge ist damit auch vorbei
     NC_PREV_IMAGE=$old; NC_PREV_VERSION=$from; NC_IMAGE_RUN=$NC_IMAGE; NC_RUN_VERSION=$to; nc_save; nc_files
     nc_run_log nc_dc up -d --remove-orphans || true
     if nc_wait_ver "$to"; then
@@ -1287,7 +1289,7 @@ NC_TOOL_WSEIT=${NC_TOOL_WSEIT:-$(dirname "$NC_STATE")/nc-wartung-seit}   # Zeitp
 # geprüft hat (Liste nur root). Aus dem root-Terminal (ohne GN_NCT_VON) ist alles erlaubt.
 nc_tool_su() { [ "${GN_NCT_VON:-}" != web ] || [ "${GN_NCT_SU:-}" = 1 ]; }
 NC_2FA_PROVIDERS="totp backup_codes twofactor_webauthn email twofactor_nextcloud_notification"   # bekannte Anbieter-Kennungen (occ twofactorauth:disable UID ANBIETER)
-nc_uid_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ ]] && { [ "${1,,}" != alle ] || [ "$1" = alle ]; }; }   # „ALLE“/„Alle“ nie (Verwechslung mit alle)    # Nextcloud-Kennung: SSO = Konto-Nummer, lokal z. B. notfall-admin
+nc_uid_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ ]] && { [ "${1,,}" != alle ] || [ "$1" = alle ]; }; }   # Nextcloud-Kennung (SSO = Konto-Nummer, lokal z. B. notfall-admin); „ALLE“/„Alle“ nie
 nc_group_ok() { local LC_ALL=C; [[ "${1:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ ]] && [ "${1,,}" != admin ]; }   # nie die Gruppe admin
 nc_mail_ok() {
     local LC_ALL=C
@@ -1331,7 +1333,7 @@ nc_tool_long() {   # nc_tool_long NAME WERT… -- OCC-ARG… – im Hintergrund 
     local spec=() rc o
     while [ $# -gt 0 ] && [ "$1" != -- ]; do spec+=("$1"); shift; done; shift
     if [ -z "${GN_NCT_BG:-}" ] && nc_tool_bg "${spec[@]}"; then return 0; fi
-    nc_tool_lock 60 || { nc_tool_job Fehler "${spec[*]} – ein anderer Werkzeug-Lauf hält die Sperre"; die "Es läuft schon ein Nextcloud-Werkzeug im Hintergrund."; }
+    nc_tool_lock 60 || die "Es läuft schon ein Nextcloud-Werkzeug im Hintergrund (Sperre $NC_TOOL_LOCK) – dessen Stand bleibt stehen."
     nc_tool_job läuft "${spec[*]}"
     # abgebrochen (systemctl stop, Zeitlimit, Strg+C): Endstand statt eines ewigen „läuft“ (SIGKILL fängt die Anzeige ab: „läuft“ ohne aktive Einheit)
     trap 'nc_tool_job Fehler "'"${spec[*]}"' – abgebrochen"; exit 143' TERM INT HUP
@@ -1397,6 +1399,7 @@ Nextcloud-Werkzeuge (auch in der Zentrale → Server → ☁️ Nextcloud → We
  benutzer: aktivieren UID · deaktivieren UID · email UID ADRESSE · quota UID none|default|10GB · gruppe_rein UID GRUPPE · gruppe_raus UID GRUPPE
            zweifaktor_aus UID
  Nie hier: Passwörter (Anmeldung über GhostNode, Notzugang /login?direct=1), Konten anlegen/löschen, Apps installieren, Gruppe „admin“.
+ Aus der Zentrale nur Superuser: log, gruppe_rein, zweifaktor_aus, „alle“-Läufe und Konten der Nextcloud-Gruppe admin (im root-Terminal immer).
 TXT
 }
 nc_tool_job_show() {
@@ -1435,6 +1438,7 @@ nc_tool_cmd() {   # ghostnode nextcloud werkzeug NAME [WERT …] – nur feste A
         gruppe_rein|gruppe_raus) [ "$n" = 2 ] && nc_uid_ok "${v[0]}" && nc_group_ok "${v[1]}" || nc_tool_bad "$name" ;;
         *) die "Unbekanntes Werkzeug „$name“ – ghostnode nextcloud werkzeug liste" ;;
     esac
+    [ "$name" = deaktivieren ] && [ "${v[0],,}" = "${NC_ADMIN_NAME,,}" ] && die "Der Notfall-Admin ($NC_ADMIN_NAME) wird nie über die Werkzeuge deaktiviert – er ist der Notzugang."
     case "$name" in   # nur Superuser (aus der Zentrale; gleiche Liste wie Agent und Webseite) – aus dem root-Terminal immer
         log|gruppe_rein|zweifaktor_aus) nc_tool_su || die "„$name“ dürfen aus der Zentrale nur Superuser." ;;
         scan|papierkorb|versionen) [ "${v[0]}" != alle ] || nc_tool_su || die "„$name alle“ dürfen aus der Zentrale nur Superuser." ;;
@@ -1463,8 +1467,9 @@ nc_tool_cmd() {   # ghostnode nextcloud werkzeug NAME [WERT …] – nur feste A
         extern) nc_tool_extern ;;
         zweifaktor_status) nc_tool_run twofactorauth:state -- "${v[0]}" ;;
         wartung)
-            if [ "${v[0]}" = an ]; then nc_tool_run maintenance:mode --on || return 1; { date +%s > "$NC_TOOL_WSEIT.tmp" && mv -f "$NC_TOOL_WSEIT.tmp" "$NC_TOOL_WSEIT"; } 2>/dev/null || true
-            else nc_tool_run maintenance:mode --off || return 1; rm -f "$NC_TOOL_WSEIT"; fi ;;
+            # Wartung gehört ab jetzt den Werkzeugen: Marke eines abgebrochenen Backups weg (sonst beendete das nächste Backup diese Wartung)
+            if [ "${v[0]}" = an ]; then nc_tool_run maintenance:mode --on || return 1; rm -f "$NC_BK_MARK"; { date +%s > "$NC_TOOL_WSEIT.tmp" && mv -f "$NC_TOOL_WSEIT.tmp" "$NC_TOOL_WSEIT"; } 2>/dev/null || true
+            else nc_tool_run maintenance:mode --off || return 1; rm -f "$NC_TOOL_WSEIT" "$NC_BK_MARK"; fi ;;
         db) for x in db:add-missing-indices db:add-missing-columns db:add-missing-primary-keys; do echo "── $x"; nc_tool_run "$x" || rc=1; done; return "$rc" ;;
         reparieren) if [ "${v[0]:-}" = teuer ]; then nc_tool_long reparieren teuer -- maintenance:repair --include-expensive; else nc_tool_run maintenance:repair; fi ;;
         scan) if [ "${v[0]}" = alle ]; then nc_tool_long scan alle -- files:scan --all; else nc_tool_run files:scan -- "${v[0]}"; fi ;;

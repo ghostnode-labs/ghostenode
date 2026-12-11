@@ -1129,22 +1129,37 @@ Systemrolle haben es automatisch). Keine Rolle bekommt es von selbst.
 Zentrale → 🖥 Server → **☁️ Nextcloud → Werkzeuge**: die wichtigen occ-Aufgaben als feste Aktionen – **nie ein freies occ-Feld**. Die Webseite
 legt den Auftrag `nc_tool` mit `NAME [WERT …]` ab, der Root-Agent prüft Name und Werte gegen seine eigene Liste (Block `gn-nctool-agent`) und ruft
 `ghostnode nextcloud werkzeug NAME WERT…` auf; das Root-Script prüft ein drittes Mal und gibt die Werte einzeln (hinter `--`) an occ – keine Shell.
-Ausgabe höchstens 58 Zeilen à 300 Zeichen, ohne Farb-/Steuerzeichen, Passwörter/Tokens geschwärzt. Im Terminal: `ghostnode nextcloud werkzeug liste`.
+Ausgabe höchstens 58 Zeilen à 300 Zeichen, ohne Farb-/Steuerzeichen, Passwörter/Tokens und Freigabe-Links (`/s/<Token>`) geschwärzt. Im Terminal:
+`ghostnode nextcloud werkzeug liste`. Die Art gilt je Form (z. B. `appstore status` = Ansehen).
 
 | Art | Aufgaben (occ) | Rechte |
 |---|---|---|
-| Ansehen | `status`, `pruefen` (setupchecks), `apps` (app:list), `app_updates` (nur bei offenem App-Store), `benutzer [SEITE]`, `benutzer_info UID`, `gruppen`, `log [1–50]` (log:tail), `jobs` (background-job:list), `extern` (ohne Zugangsdaten), `zweifaktor_status UID`, `hintergrund` | `system.manage` + Superuser oder Server-Code |
-| Ändern | `wartung an\|aus`, `db` (add-missing-indices/-columns/-primary-keys), `reparieren [teuer]`, `scan UID\|alle`, `aufraeumen` (files:cleanup), `app_update` (nur im App-Store-Fenster), `appstore an [MIN]\|aus`, `mimetype`, `aktivieren\|deaktivieren UID`, `email UID ADR`, `quota UID 10GB\|none\|default`, `gruppe_rein\|gruppe_raus UID GRUPPE` | zusätzlich **immer Passwort + 2FA** (5 Minuten), nie aus der Admin-App, nicht bei Not-Aus/Wartung der Webseite, Audit „security“ |
+| Ansehen | `status`, `pruefen` (setupchecks), `apps` (app:list), `app_updates` (nur bei offenem App-Store), `benutzer [SEITE]`, `benutzer_info UID`, `gruppen`, `log [1–50]` (log:tail, **nur Superuser**), `jobs` (background-job:list), `extern` (ohne Zugangsdaten), `zweifaktor_status UID`, `hintergrund`, `appstore status` | `system.manage` + Superuser oder Server-Code; ohne globale Sperre |
+| Ändern | `wartung an\|aus`, `db` (add-missing-indices/-columns/-primary-keys), `reparieren [teuer]`, `scan UID\|alle`, `aufraeumen` (files:cleanup), `app_update` (nur im App-Store-Fenster), `appstore an [MIN]\|aus`, `mimetype`, `aktivieren\|deaktivieren UID`, `email UID ADR`, `quota UID 10GB\|none\|default`, `gruppe_rein\|gruppe_raus UID GRUPPE` | zusätzlich **immer Passwort + 2FA** (5 Minuten), nie aus der Admin-App, nicht bei Not-Aus (die Wartung der Webseite sperrt nicht), Audit „security“; **`scan alle` und `gruppe_rein` nur Superuser** |
 | Gefahr | `papierkorb UID\|alle`, `versionen UID\|alle`, `zweifaktor_aus UID` | zusätzlich eingetippte Kennung bzw. `ALLE`; **„alle“ und 2FA aus nur Superuser** |
 
 - **Prüfungen:** Kennung `[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}` (kein `-` am Anfang, keine Pfade/Leerzeichen/Unicode), Gruppe ebenso und nie `admin`,
-  E-Mail mit fester Form, Quota nur Zahl + MB/GB/TB, `none` oder `default`, Zahlen mit Grenzen. Der Notfall-Admin wird nie deaktiviert.
+  E-Mail mit fester Form, Quota nur Zahl + MB/GB/TB, `none` oder `default`, Zahlen mit Grenzen; `ALLE`/`Alle` nie als Kennung.
+- **Geschützte Konten:** vor jeder Konto-Aufgabe holt das Root-Script die echte Kennung mit `occ user:info --output=json` (Nextcloud findet Kennungen
+  ohne Groß-/Kleinschreibung) und gibt nur diese an occ. Der Notfall-Admin wird in keiner Schreibweise deaktiviert. Konten der Nextcloud-Gruppe
+  `admin` (echte Gruppenliste) und der Notfall-Admin: `aktivieren/deaktivieren/email/quota/gruppe_raus/zweifaktor_aus/papierkorb/versionen` aus der
+  Zentrale nur Superuser – der Agent setzt dafür `GN_NCT_SU=1` nur nach eigener Prüfung der Superuser-Liste (`GN_NCT_VON=web` immer); im root-Terminal
+  immer erlaubt. Die Webseite schützt zusätzlich die Konten der Besitzerin, der Superuser und der Systemrolle (Kennung = Konto-Nummer).
+  `lost_password_link` bleibt `disabled` – eine neue E-Mail-Adresse öffnet nie einen Passwort-Reset per Mail.
+- **Bekannte Grenze:** Passwort + 2FA (Step-up) und die eingetippte Bestätigung prüft nur die Webseite; der Agent prüft Superuser-Liste,
+  Server-Code/Freigabe und die Werkzeug-Liste, das Root-Script Werte und geschützte Konten.
 - **Lange Läufe** (`scan alle`, `reparieren teuer`, `papierkorb/versionen alle`) laufen im Hintergrund (`systemd-run`, Einheit
-  `ghostnode-nc-werkzeug`, höchstens 6 h); Stand in `/var/lib/ghostnode/nextcloud-werkzeug.json` → Karte „Ergebnis“.
+  `ghostnode-nc-werkzeug`, höchstens 6 h) mit eigener Sperre (`/run/ghostnode-nc-werkzeug.lock`) statt der globalen; Stand in
+  `/var/lib/ghostnode/nextcloud-werkzeug.json` → Karte „Ergebnis“. „läuft“ schreibt erst der Lauf selbst; bei Abbruch (`systemctl stop`, Zeitlimit)
+  steht „Fehler – abgebrochen“, ein „läuft“ ohne aktive Einheit (z. B. SIGKILL) zeigt die Zentrale als „abgebrochen“. Lesende Werkzeuge,
+  `hintergrund` und `status` nehmen die globale Sperre nicht.
 - **Absichtlich nicht dabei:** Passwörter (`user:resetpassword`, `user:add` – Konten kommen über „Mit GhostNode anmelden“, Notzugang
   `/login?direct=1`), `user:delete`, Apps installieren/abschalten, `config:*`, `encryption:*`, `upgrade`/`db:convert-type` (macht `ghostnode update`
   mit Sicherungspunkt), Gruppen anlegen/löschen, Gruppe `admin`. Dafür bleibt `ghostnode nextcloud occ …` im Terminal.
-- **Wartungsmodus und Backup:** ist Nextcloud schon in Wartung (z. B. über die Werkzeuge), lässt das nächtliche Backup sie an.
+- **Wartungsmodus und Backup:** das Backup legt vor `maintenance:mode --on` die Marke `/var/lib/ghostnode/nc-backup-wartung` an und löscht sie nach
+  `--off`. Ist Nextcloud schon in Wartung ohne Marke (z. B. über die Werkzeuge), lässt das Backup sie an; liegt die Marke noch (abgebrochenes Backup),
+  beendet das nächste Backup die Wartung. `wartung an|aus` über die Werkzeuge löscht die Marke und merkt sich den Zeitpunkt
+  (`nc-wartung-seit`) – die Zentrale zeigt „Wartung an seit …“ (Werkzeuge oder Backup).
 
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
