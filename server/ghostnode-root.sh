@@ -222,6 +222,9 @@ ${b}Einstellungen${z}
        push [an|aus|status]                 Push an Handy-Apps (Push-Proxy → Apple/Google, US-Anbieter) – Standard: aus
        werkzeug [liste|NAME [WERT …]]       feste occ-Aufgaben wie in der Zentrale (Server → ☁️ Nextcloud → Werkzeuge): lesen, Wartung,
                                             Benutzer – Werte streng geprüft, nie Passwörter, nie Gruppe admin; lange Läufe im Hintergrund
+       office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
+                                            Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag office.<domain>; „ersatz“ = eingebaute CODE (bleibt installiert);
+                                            Automatik (Standard an): 2× ungesund → Ersatz, 2× gesund → zurück (Mindestabstand 30 min) · Office selbst: Standard aus
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
@@ -355,9 +358,9 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = docs ] && [ "$COMP_CWORD" -eq 3 ]; then
         case "$prev" in admin) COMPREPLY=($(compgen -W "add entfernen liste" -- "$cur")) ;; office) COMPREPLY=($(compgen -W "an aus status" -- "$cur")) ;; sso) COMPREPLY=($(compgen -W "nur offen status" -- "$cur")) ;; supporter) COMPREPLY=($(compgen -W "status sync" -- "$cur")) ;; esac
     elif [ "$prev" = nextcloud ] && [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=($(compgen -W "status install update remove logs occ werkzeug sso speicher sync push" -- "$cur"))
-    elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|sync|push)$ ]]; then
-        if [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
+        COMPREPLY=($(compgen -W "status install update remove logs occ werkzeug sso speicher sync push office" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = nextcloud ] && [ "$COMP_CWORD" -eq 3 ] && [[ "${COMP_WORDS[2]:-}" =~ ^(sso|speicher|sync|push|office)$ ]]; then
+        if [ "${COMP_WORDS[2]}" = sync ]; then COMPREPLY=($(compgen -W "jetzt alle status" -- "$cur")); elif [ "${COMP_WORDS[2]}" = office ]; then COMPREPLY=($(compgen -W "an aus ersatz auto status pruefen" -- "$cur")); else COMPREPLY=($(compgen -W "an aus status" -- "$cur")); fi
     elif [ "$prev" = mastodon ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs admin register theme abzeichen farben rollen quelle bauen fetcher" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = mastodon ] && [ "$prev" = fetcher ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -722,7 +725,9 @@ case "$CMD" in
     certs)
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
         [ -n "${LE_EMAIL:-}" ] || { YES=0; ask LE_EMAIL "E-Mail für Let's Encrypt" ""; save_kv "$CONF" "${CONF_VARS[@]}"; }
-        NO_TLS=0; setup_tls; check_all || true ;;
+        NO_TLS=0; setup_tls
+        if declare -F nc_office_certs >/dev/null; then nc_office_certs || true; fi   # ☁️ Nextcloud Office: office.<domain> nur, wenn „nextcloud office an“ gilt (eigenes Zertifikat, Block gn-nextcloud)
+        check_all || true ;;
     bungie)
         # nur die drei Bungie-Werte für D2 Nexus (Anmeldung, Chat, Webseite) – Eingabe unsichtbar
         [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"

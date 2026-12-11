@@ -98,6 +98,9 @@ Einstellungen
        push [an|aus|status]                 Push an Handy-Apps (Push-Proxy → Apple/Google, US-Anbieter) – Standard: aus
        werkzeug [liste|NAME [WERT …]]       feste occ-Aufgaben wie in der Zentrale (Server → ☁️ Nextcloud → Werkzeuge): lesen, Wartung,
                                             Benutzer – Werte streng geprüft, nie Passwörter, nie Gruppe admin; lange Läufe im Hintergrund
+       office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
+                                            Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag office.<domain>; „ersatz“ = eingebaute CODE (bleibt installiert);
+                                            Automatik (Standard an): 2× ungesund → Ersatz, 2× gesund → zurück (Mindestabstand 30 min) · Office selbst: Standard aus
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)

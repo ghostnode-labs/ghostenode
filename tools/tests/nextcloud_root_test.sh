@@ -22,10 +22,10 @@ bash -n "$HERE/../../server/module/61-nextcloud.sh"; t $(( $? == 0 )) "bash -n 6
 CONF_DIR=$T/etc; mkdir -p "$CONF_DIR"; CONF=$CONF_DIR/setup.conf; : > "$CONF"
 NC_DIR=$T/opt/ghostnode/nextcloud; NC_DATA=$T/var/lib/ghostnode-nextcloud; NC_STATE=$T/var/lib/ghostnode/nextcloud.json; NC_LOG=$T/nextcloud.log
 NC_UNIT_DIR=$T/systemd; NC_NGINX_DIR=$T/nginx; NC_LE_LIVE=$T/le; NC_BACKUP_BIN=$T/sbin/ghostnode-backup; NC_DB_SOCK=$T/run/mysqld/mysqld.sock; NC_DBPROXY_DIR=$T/run/ghostnode-ncdb
-NC_WAIT=5; NC_WAIT_UP=6; ST=$T/st
+NC_WAIT=5; NC_WAIT_UP=6; NC_OFFICE_WAIT=2; ST=$T/st
 mkdir -p "$NC_UNIT_DIR" "$T/sbin" "$T/bin" "$T/web/tools" "$(dirname "$NC_STATE")" "$(dirname "$NC_DB_SOCK")" "$ST"
 mkdir -p "$NC_DBPROXY_DIR"; for so in "$NC_DB_SOCK" "$NC_DBPROXY_DIR/mysqld.sock"; do python3 -I -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1])' "$so"; done
-eval "$(sed -n '/^NC_VERSION=/p; /^NC_IMAGE=/p; /^NC_KV_IMAGE=/p; /^NC_OIDC_APP_VERSION=/p; /^NC_OIDC_APP_URL=/p; /^NC_OIDC_APP_SHA256=/p; /^save_kv() {/,/^}/p; /^run_backup() {/,/^}/p' "$RSRC")"
+eval "$(sed -n '/^NC_VERSION=/p; /^NC_IMAGE=/p; /^NC_KV_IMAGE=/p; /^NC_OIDC_APP_VERSION=/p; /^NC_OIDC_APP_URL=/p; /^NC_OIDC_APP_SHA256=/p; /^NC_OFFICE_IMAGE=/p; /^NC_OFFICE_APP_VERSION=/p; /^NC_OFFICE_APP_URL=/p; /^NC_OFFICE_APP_SHA256=/p; /^save_kv() {/,/^}/p; /^run_backup() {/,/^}/p' "$RSRC")"
 eval "$(root_block nextcloud)"
 declare -F nc_install nc_upgrade nc_rollback nc_snapshot nc_compose_yml nc_nginx_conf nc_unit_text nc_cron_timer_text nc_backup_hook_text nc_sso nc_sso_cmd nc_speicher_cmd nc_remove nc_status cmd_nextcloud >/dev/null
 t $(( $? == 0 )) "gn-nextcloud-Block gefunden"
@@ -79,7 +79,7 @@ case "$sub" in
         [ "$(rd installed 0)" = 1 ] || echo "$v" > "$S/version"
         echo 1 > "$S/running"; exit 0 ;;
     stop|down) echo 0 > "$S/running"; exit 0 ;;
-    ps) [ "$(rd running 0)" = 1 ] && printf 'app\nredis\n'; exit 0 ;;
+    ps) [ "$(rd running 0)" = 1 ] && { printf 'app\nredis\n'; grep -q '^  office:' "$f" && echo office; }; exit 0 ;;
     logs) echo "app | db password=Geheim12345 token gns_abcdefabcdef"; exit 0 ;;
     run|exec) ;;
     *) exit 0 ;;
@@ -93,6 +93,7 @@ case "$all" in
     *files_external:import*) cat > "$S/fe.json"; echo "importiert: $(cat "$S/fe.json")"; [ "${STUB_FE_OK:-1}" = 1 ] && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps([{"mount_id": 9, "mount_point": d[0]["mount_point"], "storage": "SFTP"}]))' "$S/fe.json" > "$S/fe.list"; exit 0 ;;
     *cron.php*) exit 0 ;;
     *ATTR_INIT_COMMAND*) echo 1002; exit 0 ;;
+    *hosting/discovery*) [ "${STUB_OFFICE_REACH:-1}" = 1 ] && printf '<?xml version="1.0"?><wopi-discovery></wopi-discovery>'; exit 0 ;;
     *file_get_contents*) [ "${STUB_HAIRPIN:-1}" = 1 ] && printf '{"issuer":"https://example.org","authorization_endpoint":"https://example.org/oauth/authorize"}'; exit 0 ;;
 esac
 if [ "${cmd[0]}" = php ]; then
@@ -209,12 +210,14 @@ echo "curl $*" >> "$ARGV"
 o=''; prev=''; for a in "$@"; do [ "$prev" = -o ] && o=$a; prev=$a; done
 case "$*" in
     *user_oidc-v*) [ -n "$o" ] && cp "$FAKE_TGZ" "$o"; exit "${STUB_CURL_RC:-0}" ;;
+    *richdocuments-v*) [ -n "$o" ] && cp "$FAKE_RD_TGZ" "$o"; exit "${STUB_CURL_RC:-0}" ;;
+    *hosting/discovery*) printf '%s' "${STUB_OFFICE_CODE:-200}" ;;
     *status.php*) v=$(cat "$ST/version" 2>/dev/null); printf '{"installed":true,"maintenance":false,"needsDbUpgrade":false,"versionstring":"%s"}' "$v" ;;
     *caldav*) printf '301' ;;
 esac
 exit 0
 EOF
-chmod 755 "$T/bin/"*; PATH="$T/bin:$PATH"; export NC_DATA STUB_EXTRA_USER STUB_EXTRA_ADMIN STUB_DBTYPE ARGV ST NCCFG NCCFG_FILE STUB_FE_OK STUB_HAIRPIN STUB_IMPORT_REPLACE STUB_IMG_RC STUB_PULL_RC STUB_UPGRADE_FAIL STUB_INSTALL_RC STUB_IMPORT_RC STUB_MYSQL_RC STUB_BK_RC STUB_CURL_RC FAKE_TGZ
+chmod 755 "$T/bin/"*; PATH="$T/bin:$PATH"; export NC_DATA STUB_EXTRA_USER STUB_EXTRA_ADMIN STUB_DBTYPE ARGV ST NCCFG NCCFG_FILE STUB_FE_OK STUB_HAIRPIN STUB_IMPORT_REPLACE STUB_IMG_RC STUB_PULL_RC STUB_UPGRADE_FAIL STUB_INSTALL_RC STUB_IMPORT_RC STUB_MYSQL_RC STUB_BK_RC STUB_CURL_RC FAKE_TGZ FAKE_RD_TGZ STUB_OFFICE_REACH STUB_OFFICE_CODE
 # gefälschtes user_oidc-Archiv (ein Ordner user_oidc/, Version 8.13.0)
 mkdir -p "$T/tgz/user_oidc/appinfo"; printf '<info>\n\t<id>user_oidc</id>\n\t<version>%s</version>\n</info>\n' "$NC_OIDC_APP_VERSION" > "$T/tgz/user_oidc/appinfo/info.xml"
 FAKE_TGZ=$T/user_oidc.tgz; tar -czf "$FAKE_TGZ" -C "$T/tgz" user_oidc
@@ -422,6 +425,200 @@ cp "$NC_ENV" "$T/env.1"; : > "$OUT"; : > "$LOG"; : > "$ARGV"
 ( ARGS=(update); cmd_nextcloud ) > "$T/screen2.txt" 2>&1; is "$?" "0" "zweiter Lauf (update, gleiche Version)"
 ! has "$ARGV" 'maintenance:install' && ! has "$ARGV" 'ensure .*--rotate' && cmp -s "$NC_ENV" "$T/env.1" && ! has "$LOG" '^BACKUP$'; t $(( $? == 0 )) "idempotent: keine neue Installation, kein neues Geheimnis, kein Backup ohne Versionswechsel"
 ! grep -qF "$ADPW" "$T/screen2.txt" && ! has "$ARGV" '^curl .*user_oidc'; t $(( $? == 0 )) "zweiter Lauf: Admin-Passwort nicht erneut gezeigt, user_oidc nicht erneut geladen"
+
+# ---- Office (Collabora): gepinnt, Compose, nginx, an/aus/status, bereits installiertes richdocuments
+! grep -E '^NC_OFFICE_(IMAGE|APP_VERSION|APP_URL|APP_SHA256)=.*(TODO|latest)' "$RSRC" && grep -q '^NC_OFFICE_IMAGE=docker\.io/collabora/code:26\.04\.6\.2\.1@sha256:[0-9a-f]\{64\}$' "$RSRC" \
+  && grep -q '^NC_OFFICE_APP_VERSION=11\.1\.4$' "$RSRC" && grep -q '^NC_OFFICE_APP_SHA256=[0-9a-f]\{64\}$' "$RSRC"
+t $(( $? == 0 )) "Office gepinnt: collabora/code 26.04.6.2.1 mit Digest, richdocuments 11.1.4 + SHA-256, kein TODO/latest"
+( NC_OFFICE_IMAGE=docker.io/collabora/code:latest; nc_pins_ok 2>/dev/null ); t $(( $? != 0 )) "Office-Abbild ohne Digest → abgelehnt"
+( NC_OFFICE_IMAGE=docker.io/library/nextcloud:34.0.6-apache@sha256:$(printf 'a%.0s' {1..64}); nc_pins_ok 2>/dev/null ); t $(( $? != 0 )) "fremdes Office-Abbild → abgelehnt"
+( NC_OFFICE_APP_SHA256=TODO; nc_pins_ok 2>/dev/null ); t $(( $? != 0 )) "richdocuments ohne SHA-256 → abgelehnt"
+( NC_OFFICE_APP_URL=https://example.org/richdocuments.tgz; nc_pins_ok 2>/dev/null ); t $(( $? != 0 )) "richdocuments von fremder Adresse → abgelehnt"
+ncv() { ( nc_load; printf '%s' "${!1}" ); }   # Werte aus nextcloud.conf lesen, ohne die Umgebung des Tests zu verändern
+Y=$(NC_READY=1 NC_OFFICE=0 nc_compose_yml); ! grep -qE 'office|18121|collabora' <<<"$Y"; t $(( $? == 0 )) "Compose ohne Office: kein Office-Container, kein Port, kein Netz"
+Y=$(NC_READY=1 NC_OFFICE=1 nc_compose_yml)
+python3 -I -c 'import sys,re
+y=sys.stdin.read(); o=y.split("  office:")[1].split("\nnetworks:")[0]
+assert "image: docker.io/collabora/code:26.04.6.2.1@sha256:" in o
+assert "- \x27127.0.0.1:18121:9980\x27" in o and "0.0.0.0" not in o
+assert o.count("aliasgroup")==1 and "aliasgroup1: \x27https://cloud.example.org:443\x27" in o
+assert "--o:ssl.enable=false" in o and "--o:ssl.termination=true" in o and "--o:admin_console.enable=false" in o
+assert "dictionaries: \x27de_DE en_US\x27" in o and "mem_limit: 3g" in o and "memswap_limit: 3g" in o and "restart: always" in o and "healthcheck:" in o
+assert "cap_drop: [ALL]" in o and "cap_add: [CHOWN, FOWNER, SYS_CHROOT, MKNOD]" in o and "privileged" not in o and "SYS_ADMIN" not in o and "no-new-privileges" not in o
+assert "test: [\x27CMD\x27, \x27/usr/bin/coolwsd\x27, \x27--probe\x27, \x27--use-env-vars\x27]" in o and "bash" not in o and "--o:allow_update_popup=false" in o
+assert "--o:fetch_update_check=0" in o and "--o:admin_console.enable=false" in o
+assert "networks: [office_net]" in o and "- subnet: 172.30.121.0/24" in y and "- \"cloud.example.org:host-gateway\"" in o
+assert not re.search(r"(?i)password|secret|username", y)' <<<"$Y"
+t $(( $? == 0 )) "Compose mit Office: festes Abbild, nur 127.0.0.1:18121, aliasgroup1 nur cloud.example.org, TLS im nginx, Admin-Konsole aus, RAM-Grenze, kein Passwort"
+! ( NC_OFFLINE=1 NC_OFFICE=1 nc_compose_yml ) | grep -q office; t $(( $? == 0 )) "Erstinstallation ohne Netz: nie ein Office-Container"
+NG=$(nc_office_nginx_conf 1); NG0=$(nc_office_nginx_conf 0)
+grep -qF "server_name office.example.org;" <<<"$NG" && grep -qF 'Strict-Transport-Security' <<<"$NG" && grep -qF 'location ^~ /browser/dist/admin { return 404; }' <<<"$NG" \
+  && grep -qF 'location ^~ /cool/adminws { return 404; }' <<<"$NG" && grep -qF 'location ^~ /cool/getMetrics { return 404; }' <<<"$NG" && grep -qF 'allow 172.30.120.0/24; allow 127.0.0.1; deny all;' <<<"$NG" && grep -qF 'location / { return 404; }' <<<"$NG" \
+  && grep -qF 'proxy_set_header Upgrade $http_upgrade;' <<<"$NG" && grep -qF 'proxy_pass http://127.0.0.1:18121;' <<<"$NG" && ! grep -qiE 'X-Frame-Options|Content-Security' <<<"$NG"
+t $(( $? == 0 )) "nginx Office: Admin-Konsole/Zahlen gesperrt, nur Office-Pfade, WebSocket, HSTS, alles andere 404, keine doppelten Frame-Kopfzeilen"
+! grep -q '443' <<<"$NG0" && grep -qF 'return 503' <<<"$NG0"; t $(( $? == 0 )) "nginx Office ohne Zertifikat: nur Port 80 (503 + ACME)"
+# an: ohne DNS/Zertifikat – Container, App, Einstellungen laufen, nginx nur Port 80, Hinweis auf den DNS-Eintrag
+DBPW=$(sed -n "s/^NC_DB_PASS='\(.*\)'$/\1/p" "$NC_ENV")
+mk_rd() { rm -rf "$T/rdtgz"; mkdir -p "$T/rdtgz/richdocuments/appinfo"; printf '<info>\n\t<id>richdocuments</id>\n\t<version>%s</version>\n</info>\n' "$1" > "$T/rdtgz/richdocuments/appinfo/info.xml"; tar -czf "$T/rd.tgz" -C "$T/rdtgz" richdocuments; }
+mk_rd "$NC_OFFICE_APP_VERSION"; FAKE_RD_TGZ=$T/rd-fest.tgz; cp "$T/rd.tgz" "$FAKE_RD_TGZ"; NC_OFFICE_APP_SHA256=$(sha256sum "$FAKE_RD_TGZ" | cut -d' ' -f1)
+ACT0=$ACTIVE; DNS0=$DNSOK; ACTIVE=1; DNSOK=0; : > "$OUT"; : > "$LOG"; : > "$ARGV"
+ofs_get() { sed -n "s/^$1=//p" "$NC_OFFICE_STATE" 2>/dev/null | head -1; }
+ofs_set() { sed -i "s/^$1=.*/$1=$2/" "$NC_OFFICE_STATE"; }
+tick() { ( set -Eeu; nc_office_watch ) >> "$OUT" 2>&1; }   # ein Lauf des Wächters (unter set -e wie im echten Script)
+# an ohne DNS/Zertifikat: Container, App laufen, aber Nextcloud wird NICHT umgestellt, Fehler gemeldet
+( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/screen_o1.txt" 2>&1; rc=$?; t $(( rc != 0 )) "office an (ohne DNS/Zertifikat): meldet einen Fehler (rc=$rc), Nextcloud nicht umgestellt"
+is "$(ncv NC_OFFICE)" "1" "office an: in nextcloud.conf gemerkt (bleibt bei install/update an)"
+has "$ST/image" 'nextcloud'; grep -q '^  office:' "$NC_DIR/docker-compose.yml"; t $(( $? == 0 )) "office an: Compose enthält den Office-Container"
+has "$ARGV" 'compose .* up -d --remove-orphans' && has "$ARGV" '^curl .*richdocuments-v11\.1\.4\.tar\.gz$' && [ -f "$NC_DATA/html/custom_apps/richdocuments/appinfo/info.xml" ] && has "$ARGV" 'occ app:enable richdocuments$'
+t $(( $? == 0 )) "richdocuments 11.1.4 aus dem festen Release-Archiv (SHA-256 geprüft) eingespielt + eingeschaltet"
+! has "$ARGV" 'config:app:set richdocuments wopi_url' && [ -z "$(ofs_get mode)" ]; t $(( $? == 0 )) "ohne Zertifikat: wopi_url NICHT geändert, kein Modus gemerkt"
+has "$OUT" '^WARN DNS FEHLT: office\.example\.org' && has "$OUT" '^WARN Office: noch ohne Zertifikat für office\.example\.org'; t $(( $? == 0 )) "ohne DNS: Warnung mit dem nötigen A-Eintrag"
+OF=$NC_NGINX_DIR/sites-enabled/ghostnode-nextcloud-office.conf; [ -L "$OF" ] && ! grep -q 'listen 443' "$OF" && has "$LOG" '^nginx -t'; t $(( $? == 0 )) "nginx-Block office.<domain> (nur Port 80) geschrieben und mit nginx -t geprüft"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["office"] is True and d["office_host"]=="office.example.org" and d["office_mode"]=="" and d["office_auto"] is True' "$NC_STATE"; t $(( $? == 0 )) "Stand für die Zentrale: office an, Modus noch leer, Automatik an (Standard)"
+DBPW=$(sed -n "s/^NC_DB_PASS='\(.*\)'$/\1/p" "$NC_ENV")
+! grep -qF "$DBPW" "$OF" "$NC_DIR/docker-compose.yml" "$NC_STATE" "$OUT" "$T/screen_o1.txt"; t $(( $? == 0 )) "Office: kein Geheimnis in Compose, nginx, Stand oder Ausgabe"
+# mit Zertifikat, aber Container ungesund: nichts ändern, Fehler melden
+mkdir -p "$NC_LE_LIVE/office.example.org"; echo x > "$NC_LE_LIVE/office.example.org/fullchain.pem"; echo x > "$NC_LE_LIVE/office.example.org/privkey.pem"
+: > "$OUT"; : > "$ARGV"; export STUB_OFFICE_CODE=503
+( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/screen_o1b.txt" 2>&1; rc=$?; t $(( rc != 0 )) "office an bei ungesundem Container: Fehler (rc=$rc)"
+! has "$ARGV" 'config:app:set richdocuments wopi_url' && ! has "$ARGV" 'activate-config' && [ -z "$(ofs_get mode)" ] && has "$OUT" '^WARN Office: Collabora antwortet nicht gesund'; t $(( $? == 0 )) "… Nextcloud unverändert (kein wopi_url, kein Modus), Grund genannt"
+export STUB_OFFICE_CODE=200
+# an, gesund: Umstellen auf den eigenen Server
+: > "$OUT"; : > "$LOG"; : > "$ARGV"
+( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/screen_o2.txt" 2>&1; is "$?" "0" "office an (gesund, mit Zertifikat)"
+has "$ARGV" 'occ config:app:set richdocuments wopi_url --value=https://office\.example\.org$' && has "$ARGV" 'occ config:app:set richdocuments public_wopi_url --value=https://office\.example\.org$' \
+  && has "$ARGV" 'occ config:app:set richdocuments wopi_allowlist --value=172\.30\.121\.0/24$' && has "$ARGV" 'occ config:app:set richdocuments disable_certificate_verification --value=no$' && has "$ARGV" 'occ richdocuments:activate-config$'
+t $(( $? == 0 )) "richdocuments: wopi_url/public_wopi_url = https://office.example.org, wopi_allowlist nur Office-Netz (G1), Zertifikatsprüfung an, Verbindung geprüft"
+! has "$ARGV" 'allow_local_remote_servers' && ! has "$ARGV" 'disable_certificate_verification --value=yes'; t $(( $? == 0 )) "kein allow_local_remote_servers, Zertifikatsprüfung nie aus"
+is "$(ofs_get mode)" eigen "Zustand: Modus eigen"; is "$(ofs_get by)" manual "Zustand: von Hand"; is "$(ofs_get auto)" 1 "Zustand: Automatik an (Standard)"
+grep -q 'listen 443' "$OF" && grep -q 'ssl_certificate .*office.example.org/fullchain.pem' "$OF"; t $(( $? == 0 )) "nginx-Block mit HTTPS (Zertifikat office.example.org)"
+has "$OUT" '^OK Selbsttest: Nextcloud erreicht https://office\.example\.org/hosting/discovery' && ! has "$OUT" '^FAIL'; t $(( $? == 0 )) "Selbsttest: Collabora-Container läuft, Nextcloud erreicht Office über HTTPS (Zertifikat geprüft)"
+has "$NC_LOG" '\[office\] Wechsel: eigen \(manual, manuell\)'; t $(( $? == 0 )) "Wechsel im Protokoll"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["office_mode"]=="eigen" and d["office_by"]=="manual" and d["office_warn"] is False and d["office_switched"]>0' "$NC_STATE"; t $(( $? == 0 )) "Stand für die Zentrale: Modus eigen, keine Warnung"
+# update: nachziehen, nichts neu laden
+: > "$OUT"; : > "$ARGV"
+( ARGS=(update); cmd_nextcloud ) > "$T/screen_o2b.txt" 2>&1; is "$?" "0" "update bei eingeschaltetem Office (Modus eigen)"
+has "$ARGV" 'occ richdocuments:activate-config$' && has "$ARGV" 'occ config:app:set richdocuments wopi_url' && ! has "$ARGV" '^curl .*richdocuments' && ! has "$ARGV" 'maintenance:install'
+t $(( $? == 0 )) "update: Office wird nachgezogen (Einstellungen, Verbindungsprüfung), App nicht erneut geladen, nichts neu installiert"
+( STUB_OFFICE_REACH=0; export STUB_OFFICE_REACH; nc_load; nc_office_selfcheck ) > "$T/o3.txt" 2>&1; t $(( $? != 0 )) "Selbsttest: Office für Nextcloud nicht erreichbar → Fehler mit Hinweis"
+has "$OUT" 'FAIL Selbsttest: Nextcloud erreicht https://office\.example\.org nicht' || grep -q 'FAIL Selbsttest: Nextcloud erreicht https://office.example.org nicht' "$OUT" "$T/o3.txt"; t $(( $? == 0 )) "… Grund genannt (DNS/Firewall)"
+( ARGS=(office status); cmd_nextcloud ) > "$T/o4.txt" 2>&1; grep -q 'an – https://office.example.org' "$T/o4.txt" && grep -q 'Nextcloud nutzt: eigener Collabora-Server (Collabora 26.04.6.2.1)' "$T/o4.txt" && grep -q 'richdocuments 11.1.4' "$T/o4.txt" \
+  && grep -q 'Automatik: *an' "$T/o4.txt" && grep -q 'Letzter Wechsel: .* → eigen (von Hand' "$T/o4.txt" && grep -q 'Ersatz: *nicht installiert' "$T/o4.txt" && ! grep -q 'sha256:' "$T/o4.txt"
+t $(( $? == 0 )) "office status: eigener Server aktiv, Container, Automatik, letzter Wechsel, Ersatz fehlt – ohne Digest-Rauschen"
+( nc_status ) > "$T/o5.txt" 2>&1; grep -q 'Office: .*an – https://office.example.org' "$T/o5.txt"; t $(( $? == 0 )) "nextcloud status zeigt Office"
+: > "$OUT"; ( DNSOK=0; nc_check ) >> "$OUT" 2>&1; has "$OUT" 'WARN DNS FEHLT: office\.example\.org'; t $(( $? == 0 )) "check: warnt bei fehlendem DNS für office.<domain>"
+# ---- Ersatz (eingebaute CODE, App richdocumentscode)
+: > "$OUT"; : > "$ARGV"
+( set -Eeu; ARGS=(office ersatz); cmd_nextcloud ) > "$T/o6.txt" 2>&1; rc=$?; t $(( rc != 0 )) "office ersatz ohne installierte richdocumentscode → Fehler (rc=$rc)"
+! has "$ARGV" 'config:app:set richdocuments wopi_url' && [ "$(ofs_get mode)" = eigen ] && has "$OUT" 'richdocumentscode' && has "$OUT" 'appstore an'; t $(( $? == 0 )) "… nichts umgestellt, Hinweis auf das App-Store-Fenster"
+CODEI=$NC_DATA/html/custom_apps/richdocumentscode/appinfo/info.xml; mkdir -p "$(dirname "$CODEI")"; printf '<info>\n\t<id>richdocumentscode</id>\n\t<version>26.04.6.2</version>\n</info>\n' > "$CODEI"
+: > "$OUT"; : > "$ARGV"
+( set -Eeu; ARGS=(office ersatz); cmd_nextcloud ) > "$T/o7.txt" 2>&1; is "$?" 0 "office ersatz (richdocumentscode vorhanden)"
+has "$ARGV" 'occ app:enable richdocumentscode$' && has "$ARGV" 'occ config:app:set richdocuments wopi_url --value=https://cloud\.example\.org/custom_apps/richdocumentscode/proxy\.php\?req=$' \
+  && has "$ARGV" 'occ config:app:delete richdocuments public_wopi_url$' && has "$ARGV" 'occ config:app:set richdocuments wopi_allowlist --value=172\.30\.120\.0/24,127\.0\.0\.1,::1,203\.0\.113\.7$' && has "$ARGV" 'occ config:app:set richdocuments disable_certificate_verification --value=no$' && has "$ARGV" 'occ richdocuments:activate-config$'
+t $(( $? == 0 )) "Ersatz: wopi_url = <cloud>/custom_apps/richdocumentscode/proxy.php?req= (wie „eingebaute CODE verwenden“), public_wopi_url weg, Erlaubnisliste nie leer (M1), Zertifikatsprüfung an"
+: > "$ARGV"; ( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/o7b.txt" 2>&1
+has "$ARGV" 'occ app:disable richdocumentscode$'; t $(( $? == 0 )) "M2: zurück auf eigen schaltet die eingebaute CODE aus ($(tail -c 300 "$T/o7b.txt"))"
+: > "$OUT"; : > "$ARGV"; ( set -Eeu; ARGS=(office ersatz); cmd_nextcloud ) > "$T/o7.txt" 2>&1; is "$?" 0 "office ersatz (wieder, für die folgenden Prüfungen)"
+is "$(ofs_get mode)" ersatz "Zustand: Modus ersatz"; is "$(ofs_get by)" manual "Zustand: von Hand umgeschaltet"
+grep -q '^  office:' "$NC_DIR/docker-compose.yml" && [ -f "$CODEI" ] && [ -f "$OF" ] && ! has "$ARGV" 'app:disable richdocumentscode'; t $(( $? == 0 )) "Ersatz: Container, nginx-Block und App richdocumentscode bleiben"
+# von Hand auf Ersatz: Automatik schaltet NICHT zurück
+: > "$OUT"; ofs_set switched 1; tick; tick; tick
+is "$(ofs_get mode)" ersatz "von Hand auf Ersatz: auch nach 3 gesunden Läufen kein automatischer Rückweg"
+( ARGS=(office status); cmd_nextcloud ) > "$T/o8.txt" 2>&1; grep -q 'Nextcloud nutzt: Ersatz – eingebaute CODE (richdocumentscode 26.04.6.2)' "$T/o8.txt" && grep -q 'Ersatz: *bereit – richdocumentscode 26.04.6.2' "$T/o8.txt"; t $(( $? == 0 )) "office status: Ersatz aktiv"
+: > "$OUT"; ( nc_check ) >> "$OUT" 2>&1; has "$OUT" 'WARN Office läuft auf dem ERSATZ .*von Hand umgeschaltet'; t $(( $? == 0 )) "check: warnt, dass Office auf dem Ersatz läuft"
+# zurück: office an
+: > "$ARGV"; ( set -Eeu; ARGS=(office an); cmd_nextcloud ) > "$T/o9.txt" 2>&1; is "$?" 0 "office an aus dem Ersatz"
+is "$(ofs_get mode)" eigen "… zurück auf den eigenen Server"; has "$ARGV" 'occ config:app:set richdocuments wopi_url --value=https://office\.example\.org$'; t $(( $? == 0 )) "… wopi_url wieder office.example.org"
+# ---- Automatischer Wechsel
+tickstate() { echo "mode=$(ofs_get mode) fails=$(ofs_get fails) oks=$(ofs_get oks) by=$(ofs_get by)"; }
+: > "$OUT"; : > "$ARGV"; ofs_set switched $(( $(date +%s) - 4000 )); export STUB_OFFICE_CODE=503
+tick; is "$(tickstate)" "mode=eigen fails=1 oks=0 by=manual" "Wächter: 1× ungesund → noch kein Wechsel"
+! has "$ARGV" 'config:app:set richdocuments wopi_url'; t $(( $? == 0 )) "… nichts umgestellt"
+tick; is "$(tickstate)" "mode=ersatz fails=0 oks=0 by=auto" "Wächter: 2× hintereinander ungesund → Ersatz (automatisch), Zähler zurück"
+has "$ARGV" 'config:app:set richdocuments wopi_url --value=https://cloud\.example\.org/custom_apps/richdocumentscode/proxy\.php\?req=$'; t $(( $? == 0 )) "… wopi_url = Ersatz"
+has "$OUT" '^WARN Office: Collabora 2× hintereinander ungesund – Nextcloud nutzt jetzt den ERSATZ' && has "$NC_LOG" '\[office\] Wechsel: ersatz \(auto, ungesund\)'; t $(( $? == 0 )) "… Warnung + Protokoll"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["office_mode"]=="ersatz" and d["office_by"]=="auto" and d["office_warn"] is True and d["office_reason"]=="ungesund"' "$NC_STATE"; t $(( $? == 0 )) "Zustandsdatei für die Zentrale: Ersatz, automatisch, Warnung"
+: > "$OUT"; ( nc_check ) >> "$OUT" 2>&1; has "$OUT" 'WARN Office läuft auf dem ERSATZ .*automatisch umgeschaltet'; t $(( $? == 0 )) "check: Warnung (automatisch umgeschaltet)"
+( ARGS=(office status); cmd_nextcloud ) > "$T/o10.txt" 2>&1; grep -q 'Letzter Wechsel: .* → ersatz (automatisch, ungesund)' "$T/o10.txt" && grep -q 'auf dem ERSATZ' "$T/o10.txt"; t $(( $? == 0 )) "office status: letzter Wechsel automatisch + Warnzeile"
+# zurück: erst wenn 2× gesund UND Mindestabstand
+export STUB_OFFICE_CODE=200; : > "$OUT"; : > "$ARGV"
+tick; is "$(tickstate)" "mode=ersatz fails=0 oks=1 by=auto" "Wächter: 1× gesund auf dem Ersatz → noch dort"
+tick; is "$(tickstate)" "mode=ersatz fails=0 oks=2 by=auto" "Wächter: 2× gesund, aber Wechsel gerade erst → Flatterschutz hält (Mindestabstand 30 min)"
+has "$NC_LOG" 'Rückwechsel aufgeschoben \(Flatterschutz'; t $(( $? == 0 )) "… im Protokoll vermerkt"
+! has "$ARGV" 'config:app:set richdocuments wopi_url --value=https://office'; t $(( $? == 0 )) "… keine Umstellung"
+ofs_set switched $(( $(date +%s) - 4000 )); : > "$OUT"; tick
+is "$(tickstate)" "mode=eigen fails=0 oks=0 by=auto" "Wächter: nach dem Mindestabstand → zurück auf den eigenen Server"
+has "$ARGV" 'config:app:set richdocuments wopi_url --value=https://office\.example\.org$' && has "$OUT" '^OK Office: Collabora 2× hintereinander gesund – Nextcloud nutzt wieder den eigenen Server'; t $(( $? == 0 )) "… wopi_url wieder office.example.org, gemeldet"
+# Flatterschutz auch in die andere Richtung: gerade zurückgeschaltet → kein sofortiger Wechsel trotz 2× ungesund
+: > "$OUT"; : > "$ARGV"; export STUB_OFFICE_CODE=503; tick; tick
+is "$(tickstate)" "mode=eigen fails=2 oks=0 by=auto" "Flatterschutz: 2× ungesund kurz nach dem Rückwechsel → bleibt (Zähler laufen weiter)"
+has "$NC_LOG" 'Wechsel auf den Ersatz aufgeschoben \(Flatterschutz'; t $(( $? == 0 )) "… im Protokoll vermerkt"
+ofs_set switched $(( $(date +%s) - 4000 )); tick; is "$(ofs_get mode)" ersatz "nach Ablauf des Mindestabstands: Wechsel auf den Ersatz"
+# Automatik aus: der Ersatz bleibt, der Wächter wechselt nicht
+( set -Eeu; ARGS=(office auto aus); cmd_nextcloud ) > "$T/o11.txt" 2>&1; is "$?" 0 "office auto aus"
+is "$(ofs_get auto)" 0 "Zustand: Automatik aus"; is "$(ofs_get by)" manual "… Ersatz bleibt dort (von Hand)"
+export STUB_OFFICE_CODE=200; ofs_set switched 1; tick; tick; tick; is "$(tickstate)" "mode=ersatz fails=0 oks=0 by=manual" "Automatik aus: Wächter zählt und wechselt nicht"
+( ARGS=(office status); cmd_nextcloud ) > "$T/o12.txt" 2>&1; grep -q 'Automatik: *aus' "$T/o12.txt"; t $(( $? == 0 )) "office status: Automatik aus"
+( set -Eeu; ARGS=(office auto an); cmd_nextcloud ) > "$T/o13.txt" 2>&1; is "$(ofs_get auto)" 1 "office auto an"
+( ARGS=(office auto vielleicht); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office auto mit falschem Wort → Hinweis"
+( set -Eeu; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; is "$(ofs_get mode)" eigen "office an: wieder auf dem eigenen Server (Ausgangslage für die nächsten Tests)"
+# Kein Ersatz installiert: Warnung statt Wechsel
+mv "$CODEI" "$CODEI.weg"; : > "$OUT"; : > "$ARGV"; export STUB_OFFICE_CODE=503; ofs_set switched $(( $(date +%s) - 4000 )); tick; tick; tick
+is "$(ofs_get mode)" eigen "kein Ersatz installiert: Modus bleibt eigen"; has "$OUT" '^WARN Office: Collabora 2× ungesund, aber kein Ersatz installiert'; t $(( $? == 0 )) "… Warnung mit Hinweis auf das App-Store-Fenster"
+mv "$CODEI.weg" "$CODEI"; export STUB_OFFICE_CODE=200; tick; tick
+# Wächter über den 10-Minuten-Abgleich (nextcloud sync auto)
+: > "$OUT"; ofs_set checked 0; ( ARGS=(sync auto); cmd_nextcloud ) >> "$OUT" 2>&1; [ "$(ofs_get checked)" -gt 0 ]; t $(( $? == 0 )) "sync auto ruft den Office-Wächter"
+# Office aus: Wächter tut nichts
+cp "$NC_OFFICE_STATE" "$T/ofs.vorher"; sed "s/^NC_OFFICE=.*/NC_OFFICE='0'/" "$NC_CONF" > "$T/nc0.conf"; chmod 600 "$T/nc0.conf"; ( NC_CONF=$T/nc0.conf; nc_office_watch ); cmp -s "$NC_OFFICE_STATE" "$T/ofs.vorher"; t $(( $? == 0 )) "Office aus → Wächter ändert nichts"
+# Zustandsdatei wird streng gelesen
+cp "$NC_OFFICE_STATE" "$T/ofs.gut"; printf 'mode=quatsch\nauto=7\nfails=-3\nreason=$(rm -rf /)\n' > "$NC_OFFICE_STATE"; ( nc_office_st_load; echo "[$OFS_MODE][$OFS_AUTO][$OFS_FAILS][$OFS_REASON]" ) > "$T/ofs.txt"; is "$(cat "$T/ofs.txt")" "[][1][0][]" "Zustandsdatei: ungültige Werte werden verworfen"
+cp "$T/ofs.gut" "$NC_OFFICE_STATE"; ofs_set mode eigen; ofs_set by manual
+# richdocuments schon da (z. B. über den App-Store)
+RDI=$NC_DATA/html/custom_apps/richdocuments/appinfo/info.xml
+for case in "11.2.0:neuer" "11.1.4:gleich" "11.0.1:aelter"; do
+    v=${case%%:*}; k=${case##*:}; mkdir -p "$(dirname "$RDI")"; printf '<info>\n\t<id>richdocuments</id>\n\t<version>%s</version>\n</info>\n' "$v" > "$RDI"
+    : > "$OUT"; : > "$ARGV"
+    ( ARGS=(office an); cmd_nextcloud ) > "$T/screen_o6.txt" 2>&1; rc=$?; NC_OFFICE_APP=$(ncv NC_OFFICE_APP)
+    case "$k" in
+        neuer) is "$rc" 0 "richdocuments $v schon installiert (neuer): office an bricht nicht ab"
+               ! has "$ARGV" '^curl .*richdocuments' && has "$OUT" "OK richdocuments $v schon installiert \(neuer als die feste Version" && is "$NC_OFFICE_APP" "$v" "Version in nextcloud.conf" && has "$ARGV" 'occ app:enable richdocuments$' && has "$ARGV" 'config:app:set richdocuments wopi_url'
+               t $(( $? == 0 )) "… $v wird weiterverwendet (nicht überschrieben), nur eingeschaltet + konfiguriert" ;;
+        gleich) is "$rc" 0 "richdocuments $v schon installiert (gleich): office an läuft"
+               ! has "$ARGV" '^curl .*richdocuments' && has "$ARGV" 'config:app:set richdocuments wopi_url'; t $(( $? == 0 )) "… gleiche Version: nicht erneut geladen, nur konfiguriert" ;;
+        aelter) is "$rc" 0 "richdocuments $v schon installiert (älter): office an läuft"
+               has "$ARGV" '^curl .*richdocuments-v11\.1\.4' && has "$ARGV" 'occ upgrade$' && grep -q '<version>11.1.4<' "$RDI" && is "$NC_OFFICE_APP" 11.1.4 "Version in nextcloud.conf"
+               t $(( $? == 0 )) "… ältere Version: auf die feste 11.1.4 aktualisiert (SHA-256 geprüft) + occ upgrade" ;;
+    esac
+done
+# certs: office.<domain> nur, wenn Office an ist
+: > "$LOG"; rm -rf "$NC_LE_LIVE/office.example.org"; ( certbot() { echo "certbot $*" >> "$LOG"; return 0; }; DNSOK=1; nc_office_certs ) >/dev/null 2>&1
+has "$LOG" 'certbot .*--cert-name office\.example\.org -d office\.example\.org'; t $(( $? == 0 )) "certs: Zertifikat für office.<domain>, wenn Office an ist"
+echo x > /dev/null; mkdir -p "$NC_LE_LIVE/office.example.org"; echo x > "$NC_LE_LIVE/office.example.org/fullchain.pem"; echo x > "$NC_LE_LIVE/office.example.org/privkey.pem"
+grep -q 'nc_office_certs' <(sed -n '/^    certs)/,/^    bungie)/p' "$HERE/../../server/ghostnode-root.sh"); t $(( $? == 0 )) "ghostnode certs ruft nc_office_certs"
+( NC_OFFICE=0; nc_load; sed -i "s/^NC_OFFICE=.*/NC_OFFICE='0'/" "$NC_CONF" 2>/dev/null; : > "$LOG"; certbot() { echo "certbot $*" >> "$LOG"; return 0; }; DNSOK=1; nc_office_certs ) >/dev/null 2>&1; ! has "$LOG" 'certbot'; t $(( $? == 0 )) "certs: Office aus → kein Zertifikat für office.<domain>"
+sed -i "s/^NC_OFFICE=.*/NC_OFFICE='1'/" "$NC_CONF"
+# aus (Ersatz vorhanden): Container + nginx-Block weg, Nextcloud bleibt auf dem Ersatz
+: > "$OUT"; : > "$LOG"; : > "$ARGV"
+( set -Eeu; ARGS=(office aus); cmd_nextcloud ) > "$T/screen_o7.txt" 2>&1; is "$?" "0" "office aus (Ersatz vorhanden)"
+is "$(ncv NC_OFFICE)" "0" "office aus: gemerkt (install/update ziehen Office nicht mehr nach)"
+[ ! -e "$OF" ] && [ ! -e "$NC_NGINX_DIR/sites-available/ghostnode-nextcloud-office.conf" ] && ! grep -q '^  office:' "$NC_DIR/docker-compose.yml" && ! grep -q '18121' "$NC_DIR/docker-compose.yml"
+t $(( $? == 0 )) "office aus: nginx-Block und Office-Container aus der Compose-Datei weg"
+has "$ARGV" 'config:app:set richdocuments wopi_url --value=https://cloud\.example\.org/custom_apps/richdocumentscode/proxy\.php\?req=$' && ! has "$ARGV" 'app:disable richdocuments$' && has "$ARGV" 'docker network rm ghostnode-nextcloud_office_net' && [ -f "$RDI" ] && [ -f "$CODEI" ] && [ -d "$NC_DATA/data" ]
+t $(( $? == 0 )) "office aus: Nextcloud bleibt auf dem Ersatz, richdocuments bleibt an, App-Dateien und Daten bleiben"
+grep -q 'OK Office-Container aus .*Nextcloud bleibt auf dem Ersatz' "$T/screen_o7.txt" "$OUT"; t $(( $? == 0 )) "office aus: Meldung nennt den Ersatz"
+python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["office"] is False and d["office_mode"]=="ersatz"' "$NC_STATE"; t $(( $? == 0 )) "Stand: office aus, Nextcloud auf Ersatz"
+: > "$ARGV"; ( ARGS=(update); cmd_nextcloud ) >/dev/null 2>&1; ! has "$ARGV" 'richdocuments'; t $(( $? == 0 )) "update bei ausgeschaltetem Office: nichts von Office"
+( ARGS=(office status); cmd_nextcloud ) > "$T/o14.txt" 2>&1; grep -q 'aus (Standard)' "$T/o14.txt" && grep -q 'Nextcloud nutzt: Ersatz' "$T/o14.txt"; t $(( $? == 0 )) "office status: Container aus, Nextcloud auf Ersatz"
+# aus ohne Ersatz: richdocuments aus
+mv "$CODEI" "$CODEI.weg"; ( set -Eeu; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; : > "$ARGV"
+( ARGS=(office aus); cmd_nextcloud ) > "$T/screen_o8.txt" 2>&1; has "$ARGV" 'occ app:disable richdocuments$'; t $(( $? == 0 )) "office aus ohne Ersatz: richdocuments ausgeschaltet"
+mv "$CODEI.weg" "$CODEI"
+( ARGS=(office quatsch); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office mit falschem Wort → Aufruf-Hinweis"
+( NC_CONF=$T/gibtsnicht.conf; ARGS=(office an); cmd_nextcloud ) >/dev/null 2>&1; t $(( $? != 0 )) "office an ohne eingerichtete Nextcloud → abgebrochen"
+# nirgends ein Geheimnis
+! grep -qF "$DBPW" "$NC_OFFICE_STATE" "$NC_STATE" "$T"/o*.txt "$T"/screen_o*.txt; t $(( $? == 0 )) "Office: kein Geheimnis in Zustandsdatei, Stand oder Ausgaben"
+rm -rf "$NC_LE_LIVE/office.example.org" "$RDI" "$(dirname "$CODEI")"; ACTIVE=$ACT0; DNSOK=$DNS0; unset STUB_OFFICE_CODE
 
 # ---- config:import, das config.php ersetzen würde: Grundwerte fehlen → Datei zurück, Fehler
 cp "$NCCFG_FILE" "$T/cfg.vorher"
@@ -842,7 +1039,7 @@ grep -q '^    nextcloud|nc) \[ -f "\$CONF" \] || die .*cmd_nextcloud ;;' "$E"; t
 grep -q '^        if nc_installed; then ( nc_install ) || warn ' "$E"; t $(( $? == 0 )) "ghostnode update hält Nextcloud aktuell (eigene Subshell)"
 grep -q 'nc_installed; then nc_check; fi' "$HERE/../../server/module/28-check.sh"; t $(( $? == 0 )) "ghostnode check prüft Nextcloud"
 out=$(env -i PATH=/usr/bin:/bin HOME="$T" bash "$E" hilfe 2>/dev/null); grep -q '  nextcloud \[status|install' <<<"$out" && grep -q 'speicher \[status|an --host=H --user=U' <<<"$out"; t $(( $? == 0 )) "Hilfe nennt nextcloud"
-grep -q 'compgen -W "status install update remove logs occ werkzeug sso speicher sync push"' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
+grep -q 'compgen -W "status install update remove logs occ werkzeug sso speicher sync push office"' "$E" && grep -q '= office \]; then COMPREPLY=.*an aus ersatz auto status pruefen' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung für nextcloud"
 AG=$HERE/../../server/libexec/ghostnode-agent.py
 grep -q "S + '/nextcloud.json'" "$AG" && grep -q "'postfix', 'rspamd', 'ghostnode-nextcloud']" "$AG" && grep -q "label=com.docker.compose.project=ghostnode-nextcloud" "$AG"; t $(( $? == 0 )) "Agent: Stand für die Zentrale + Dienst in der Liste"
 grep -q "'cloud.access'" "$HERE/../../inc/core/site.php" && grep -q "'nextcloud' => \[OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'\]" "$HERE/../../inc/modules/oidc.php"; t $(( $? == 0 )) "Webseite: Recht cloud.access + Dienst-App „nextcloud“"
