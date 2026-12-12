@@ -22,7 +22,7 @@ export SP_UNIT_DIR=$T/units SP_MNT=$T/mnt SP_BMNT=$T/bmnt SP_RUN_UNIT_DIR=$T/run
 cat > "$T/bin/mockmap" <<'MOCK'
 #!/bin/bash
 # eingehängter lokaler Pfad → Ordner auf der „Box“ (wie FUSE + Bind): Dienst-Datei mit ExecStart …  PFAD  oder ExecStartPost … PFAD
-case "$1" in /*) ;; *) set -- "$PWD/${1#./}" ;; esac   # relativer Pfad (festgehaltener Elternordner) → wie der Kernel über den Arbeitsordner
+case "$1" in /proc/self/cwd/*) set -- "$(pwd -P)/${1#/proc/self/cwd/}" ;; /*) ;; *) set -- "$PWD/${1#./}" ;; esac   # über den Arbeitsordner (festgehaltener Elternordner) → wie der Kernel
 grep -qxF "$1" "$MOCK_MOUNTS" || { echo "$1"; exit 0; }
 f=$(grep -lE "^ExecStart=.* $1 |^ExecStartPost=.* $1\$" "$SP_UNIT_DIR"/*.service 2>/dev/null | head -n 1)
 [ -n "$f" ] || { echo "$1"; exit 0; }
@@ -125,7 +125,7 @@ esac
 exit 0
 MOCK
 printf '#!/bin/bash\nexit 0\n' > "$T/bin/fusermount3"
-printf '#!/bin/bash\necho "chattr $*" >> "$MOCK_LOG"\n' > "$T/bin/chattr"
+printf '#!/bin/bash\na=("$@"); [ "${a[-1]}" = . ] && a[-1]=$(pwd -P); echo "chattr ${a[*]}" >> "$MOCK_LOG"; [ -z "${MOCK_CHATTR_FAIL:-}" ]\n' > "$T/bin/chattr"   # „.“ (sp_on) → wirklicher Ordner
 printf '#!/bin/bash\necho "umount $*" >> "$MOCK_LOG"; m=${@: -1}; grep -vxF "$m" "$MOCK_MOUNTS" > "$MOCK_MOUNTS.n"; mv "$MOCK_MOUNTS.n" "$MOCK_MOUNTS"\n' > "$T/bin/umount"
 printf '#!/bin/bash\necho "ssh-keyscan $*" >> "$MOCK_LOG"; h=${@: -1}; echo "[$h]:23 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHOSTKEYHOSTKEYHOSTKEYHOSTKEYHOSTKEYHOSTKEY0"\n' > "$T/bin/ssh-keyscan"
 cat > "$T/bin/ssh-keygen" <<'MOCK'
@@ -659,7 +659,7 @@ printf '#!/bin/bash\n{ [ -f "%s" ] && echo wartung; grep -qx ghostnode-pixelfed-
 run bereich an pixelfed-medien --ja; t $(( $? == 0 )) "📸 bereich an pixelfed-medien $(dbg 3)"
 is "$(tr '\n' ' ' < "$T/pxf-abgleich" 2>/dev/null)" "wartung sperre " "📸 letzter Abgleich: Pixelfed in Wartung, Horizon angehalten und gesperrt"
 [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ] && grep -qx ghostnode-pixelfed-horizon "$MOCK_ACTIVE"; t $(( $? == 0 )) "📸 danach: Wartung aufgehoben, Horizon läuft"
-grep -qxF "$SP_P_PIXELFED" "$MOCK_MOUNTS" && [ "$(stat -c %a "$SP_P_PIXELFED")" = 0 ] && grep -q "^chattr +i ./public$" "$MOCK_LOG" && [ -f "$T/box/ghostnode-speicher/bereiche/pixelfed-medien/m/_v2/1/a.jpg" ]
+grep -qxF "$SP_P_PIXELFED" "$MOCK_MOUNTS" && [ "$(stat -c %a "$SP_P_PIXELFED")" = 0 ] && grep -q "^chattr +i $SP_P_PIXELFED$" "$MOCK_LOG" && [ -f "$T/box/ghostnode-speicher/bereiche/pixelfed-medien/m/_v2/1/a.jpg" ]
 t $(( $? == 0 )) "📸 eingehängt, leerer Ordner darunter chmod 000 + chattr +i (Box weg → Upload scheitert, nie lokale Platte)"
 has "$SP_UNIT_DIR/ghostnode-pixelfed-horizon.service.d/ghostnode-speicher-pixelfed-medien.conf" "Requires=ghostnode-speicher-pixelfed-medien.service" "📸 Drop-in für Horizon geschrieben"
 ! grep -qE 'fpm' "$MOCK_LOG"; t $(( $? == 0 )) "📸 PHP-FPM (gemeinsam mit der Webseite) nie angefasst"
@@ -684,7 +684,7 @@ t $(( $? == 0 )) "📸 … fremder Ordner unverändert (nicht gesperrt, nicht ge
 rm -f "$PXF_DIR/storage/app" "$T/unithook" "$T/fremd.ls"; chattr -i "$PXF_DIR/storage/app.echt/public" 2>/dev/null; mv "$PXF_DIR/storage/app.echt" "$PXF_DIR/storage/app"; rm -rf "$T/fremd"
 if sp_b_active pixelfed-medien; then run bereich aus pixelfed-medien --ja; fi
 [ -f "$SP_P_PIXELFED/m/_v2/1/a.jpg" ] && ! sp_b_active pixelfed-medien; t $(( $? == 0 )) "📸 … Ausgangslage wiederhergestellt $(dbg 2)"
-grep -qF "ExecStartPost=/bin/sh -c 'cd -P -- \"\$\$1\" && test \"\$\$(pwd -P)/\$\$2\" = \"\$\$3\" && exec /bin/mount --no-canonicalize --bind \"\$\$0\" \"./\$\$2\"' $SP_BMNT/pixelfed-medien ${SP_P_PIXELFED%/*} public $SP_P_PIXELFED" <<<"$PU"
+grep -qF "ExecStartPost=/bin/sh -c 'cd -P -- \"\$\$1\" && test \"\$\$(pwd -P)/\$\$2\" = \"\$\$3\" && test ! -L \"./\$\$2\" && exec /bin/mount --no-canonicalize --bind \"\$\$0\" \"./\$\$2\"' $SP_BMNT/pixelfed-medien ${SP_P_PIXELFED%/*} public $SP_P_PIXELFED" <<<"$PU"
 t $(( $? == 0 )) "📸 Bind im Dienst: über den festgehaltenen Elternordner (geprüft, dann relativ) – ein später gelegter Verweis lenkt ihn nie um"
 grep -qx "ExecStartPost=/bin/mount --bind $SP_BMNT/fdroid /var/www/ghostnode/fdroid" <<<"$(SP_B_PATH=/var/www/ghostnode/fdroid; sp_b_unit_text fdroid)"; t $(( $? == 0 )) "… andere Bereiche wie bisher"
 # harter Abbruch beim Umschalten (Journal: lokale Daten in public.vor-speicher-…): wiederherstellen holt sie über den festgehaltenen Elternordner zurück
@@ -695,6 +695,38 @@ sp_journal_write pixelfed-medien an "$SP_P_PIXELFED" "$SP_P_PIXELFED.vor-speiche
 ln -s "$PXF_DIR/storage" "$T/pxlink"; sp_journal_write pixelfed-medien an "$T/pxlink/app/public" "$T/pxlink/app/public.vor-speicher-1"; : > "$OUT"; run wiederherstellen; rc=$?
 [ "$rc" != 0 ] && [ -f "$SP_P_PIXELFED/m/_v2/1/a.jpg" ]; t $(( $? == 0 )) "📸 wiederherstellen: Journal mit fremdem Pfad → nichts verändert"
 sp_journal_clear; rm -f "$T/pxlink"
+# Zweitprüfung: der Dienst-Benutzer besitzt storage/ und storage/app – er kann auch den LETZTEN Namen tauschen und mitten im Kopieren einen
+# Verweis auf den Weg legen. Echte Dateien (kein Mock): neue Ordner, Rechte und Sperre folgen nie einem Verweis
+mkdir -p "$T/ziel"; chmod 755 "$T/ziel"; ln -s "$T/ziel" "$T/vw"
+sp_mkd "$T/vw" "$(id -u)" "$(id -g)" 2>/dev/null; rc=$?; [ "$rc" != 0 ] && [ -L "$T/vw" ] && [ "$(stat -c %a "$T/ziel")" = 755 ]; t $(( $? == 0 )) "🔒 sp_mkd: liegt dort ein Verweis → Fehler, Ziel unverändert (install -d folgte ihm und setzte Besitzer/Rechte)"
+sp_in "$T/vw" chmod 000; rc=$?; [ "$rc" != 0 ] && [ "$(stat -c %a "$T/ziel")" = 755 ]; t $(( $? == 0 )) "🔒 sp_in: Verweis → nichts ausgeführt (chmod folgte ihm sonst)"
+( sp_immutable "$T/vw" an pflicht ) >/dev/null 2>&1; rc=$?; [ "$rc" != 0 ] && [ "$(stat -c %a "$T/ziel")" = 755 ]; t $(( $? == 0 )) "🔒 sp_immutable: Verweis → Fehler, Ziel nicht auf 000 gesetzt"
+sp_in "$T/ziel" chmod 700; [ "$(stat -c %a "$T/ziel")" = 700 ]; t $(( $? == 0 )) "🔒 sp_in: echter Ordner → wirkt"
+: > "$MOCK_LOG"; ( MOCK_CHATTR_FAIL=1 sp_immutable "$T/ziel" an pflicht ) >/dev/null 2>&1; rc1=$?; ( MOCK_CHATTR_FAIL=1 sp_immutable "$T/ziel" an ) >/dev/null 2>&1; rc2=$?
+[ "$rc1" != 0 ] && [ "$rc2" = 0 ]; t $(( $? == 0 )) "🔒 ohne chattr +i: Pixelfed-Bereich (pflicht) → Fehler, andere Bereiche nur Warnung ($rc1/$rc2)"
+rm -rf "$T/ziel" "$T/vw"
+mkdir -p "$T/pin/app/public" "$T/pinfremd/public"; : > "$T/pin/app/public/echt"; : > "$T/pinfremd/public/fremd"
+( sp_pin "$T/pin/app/public" || exit 9; mv "$T/pin/app" "$T/pin/app.weg" && ln -s "$T/pinfremd" "$T/pin/app" || exit 8
+  ls "$(sp_here "$T/pin/app/public")"; /bin/sh -c 'ls "$1"' sh "$(sp_here "$T/pin/app/public")" ) > "$T/pinls" 2>&1
+is "$(tr '\n' ' ' < "$T/pinls")" "echt echt " "🔒 sp_here: nach dem Festhalten wirkt ein später auf den Weg gelegter Verweis nicht (Shell + fremder Prozess)"
+rm -rf "$T/pin" "$T/pinfremd" "$T/pinls"
+# ganzer Lauf: Verweis auf storage/app nach dem ersten Abgleich – alle weiteren rclone-Läufe bleiben im festgehaltenen Ordner
+mkdir -p "$T/fremd/public/geheim"; printf s > "$T/fremd/public/geheim/x"; chmod 755 "$T/fremd/public"; rm -f "$T/syncs"; : > "$MOCK_LOG"
+printf '#!/bin/bash\nmv "%s" "%s.weg" && ln -s "%s" "%s"\n' "$PXF_DIR/storage/app" "$PXF_DIR/storage/app" "$T/fremd" "$PXF_DIR/storage/app" > "$T/hook1"; chmod +x "$T/hook1"
+printf '#!/bin/bash\nfind "%s" > "%s"\n' "$T/box" "$T/boxsnap" > "$T/hook2"; chmod +x "$T/hook2"   # Box nach dem letzten Abgleich
+run bereich an pixelfed-medien --ja; rc=$?
+grep -q "^rclone sync /proc/self/cwd/public gn-speicher:ghostnode-speicher/bereiche/pixelfed-medien " "$MOCK_LOG" && ! grep -qE "^rclone (sync|check|size).* \./public" "$MOCK_LOG"
+t $(( $? == 0 )) "🔒 rclone bekommt /proc/self/cwd/public (nicht ./public – rclone machte es absolut, über den ganzen Weg)"
+grep -q "^rclone mount gn-speicher:ghostnode-speicher $SP_BMNT/.probe-pixelfed-medien --read-only --allow-other --default-permissions --uid 0 --gid 0 --umask 0077" "$MOCK_LOG"
+t $(( $? == 0 )) "🔒 Probe: ganze Box nur für root lesbar (der Probe-Bind liegt im Ordner des Dienst-Benutzers)"
+! grep -q geheim "$T/boxsnap" && grep -q 'pixelfed-medien/m/_v2/1/a.jpg$' "$T/boxsnap" && [ "$(ls -A "$T/fremd")" = public ] && [ "$(stat -c %a "$T/fremd/public")" = 755 ] && [ -f "$T/fremd/public/geheim/x" ]
+t $(( $? == 0 )) "🔒 Verweis mitten im Umzug: letzter Abgleich kopiert die echten Medien, nichts Fremdes; fremder Ordner unverändert"
+# der Bind (sh -c im Dienst) prüft den Elternordner → scheitert hier wie im Mock: zurückgerollt, Medien lokal im echten Ordner
+[ "$rc" != 0 ] && [ -f "$PXF_DIR/storage/app.weg/public/m/_v2/1/a.jpg" ] && [ "$(stat -c %a "$PXF_DIR/storage/app.weg/public")" != 0 ]; t $(( $? == 0 )) "🔒 … zurückgerollt, Medien im echten Ordner unverändert"
+rm -f "$PXF_DIR/storage/app" "$T/hook1" "$T/hook2" "$T/boxsnap"; mv "$PXF_DIR/storage/app.weg" "$PXF_DIR/storage/app"; rm -rf "$T/fremd"
+sp_b_active pixelfed-medien || run bereich an pixelfed-medien --ja; : > "$MOCK_LOG"; run bereich aus pixelfed-medien --ja
+[ -f "$SP_P_PIXELFED/m/_v2/1/a.jpg" ] && ! sp_b_active pixelfed-medien && grep -qE "^rclone sync /proc/self/cwd/public /proc/self/cwd/public\.zurueck-" "$MOCK_LOG"
+t $(( $? == 0 )) "🔒 zurückholen: Quelle und Ziel über den festgehaltenen Ordner, Medien wieder lokal $(dbg 2)"
 # Absturz mitten im Umzug (Wartung gesetzt, Start-Sperre bleibt): Wächter hebt beides auf
 printf '[Service]\nExecStart=/bin/true\n' > "$SP_UNIT_DIR/ghostnode-pixelfed-horizon.service"; sp_svcs_block pixelfed-medien an; pxf_medien_halt an; systemctl stop ghostnode-pixelfed-horizon; SP_BLOCKED=; SP_HELD=
 ( sp_watch ) >/dev/null 2>&1; [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ] && grep -qx ghostnode-pixelfed-horizon "$MOCK_ACTIVE"; t $(( $? == 0 )) "📸 nach einem Absturz: Wächter hebt die Wartung des Umzugs auf und startet Horizon"

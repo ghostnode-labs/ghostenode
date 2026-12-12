@@ -199,12 +199,13 @@ sp_du() {   # sp_du PFAD [SEKUNDEN] → Bytes; leer, wenn die Messung scheitert 
     [[ "$s" =~ ^[0-9]+$ ]] && echo "$s" || echo
 }
 sp_measure() {   # sp_measure PFAD → SP_M = Bytes (leer = unbekannt); sichtbar, weil es bei vielen Dateien Minuten dauert; je Lauf nur einmal
-    if [ -n "${SP_SIZES[$1]+x}" ]; then SP_M=${SP_SIZES[$1]}; return 0; fi
-    sp_say "messe Größe von $1 … (bei sehr vielen Dateien einige Minuten, höchstens $(( SP_DU_TIMEOUT / 60 )) min)"
+    local k; k=$(sp_disp "$1")
+    if [ -n "${SP_SIZES[$k]+x}" ]; then SP_M=${SP_SIZES[$k]}; return 0; fi
+    sp_say "messe Größe von $k … (bei sehr vielen Dateien einige Minuten, höchstens $(( SP_DU_TIMEOUT / 60 )) min)"
     sp_job läuft "messe Größe von ${1##*/}" messen
     SP_M=$(sp_du "$1")
-    [ -n "$SP_M" ] || sp_say "⚠ Größe von $1 nicht messbar (Zeitlimit) – weiter ohne Platzprüfung"
-    SP_SIZES[$1]=$SP_M
+    [ -n "$SP_M" ] || sp_say "⚠ Größe von $k nicht messbar (Zeitlimit) – weiter ohne Platzprüfung"
+    SP_SIZES[$k]=$SP_M
     return 0
 }
 sp_local_free() { local s; s=$(df -B1 --output=avail -- "$1" 2>/dev/null | awk 'NR==2{print $1}'); [[ "$s" =~ ^[0-9]+$ ]] && echo "$s" || echo; }
@@ -353,7 +354,7 @@ sp_b_bind_line() {   # sp_b_bind_line NAME FUSE – Bind auf den Original-Pfad. 
     # Elternordner wechseln (der Arbeitsordner hält genau diesen Ordner fest), prüfen, dann relativ einhängen – ein zwischen Prüfung und
     # Einhängen gelegter Verweis lenkt den Bind nie woanders hin (rclone braucht dazwischen Sekunden)
     if sp_b_guarded "$1"; then
-        printf "ExecStartPost=/bin/sh -c 'cd -P -- \"\$\$1\" && test \"\$\$(pwd -P)/\$\$2\" = \"\$\$3\" && exec /bin/mount --no-canonicalize --bind \"\$\$0\" \"./\$\$2\"' %s %s %s %s\n" \
+        printf "ExecStartPost=/bin/sh -c 'cd -P -- \"\$\$1\" && test \"\$\$(pwd -P)/\$\$2\" = \"\$\$3\" && test ! -L \"./\$\$2\" && exec /bin/mount --no-canonicalize --bind \"\$\$0\" \"./\$\$2\"' %s %s %s %s\n" \
             "$2" "${SP_B_PATH%/*}" "${SP_B_PATH##*/}" "$SP_B_PATH"
     else echo "ExecStartPost=/bin/mount --bind $2 $SP_B_PATH"; fi
 }
@@ -669,11 +670,31 @@ sp_dropins() {   # sp_dropins NAME an|aus
     done
     return 0
 }
-sp_immutable() {   # sp_immutable PFAD an|aus – leerer Ordner unter dem Einhängepunkt: unveränderlich (fail closed)
-    if [ "$2" = an ]; then chmod 000 "$1" 2>/dev/null || true; chattr +i "$1" 2>/dev/null || { warn "chattr +i auf $1 nicht möglich (Dateisystem?) – der leere Ordner ist nur per chmod 000 geschützt (root könnte hineinschreiben)."; return 0; }
-    else chattr -i "$1" 2>/dev/null || true; fi
+sp_immutable() {   # sp_immutable PFAD an|aus [pflicht] – leerer Ordner unter dem Einhängepunkt: unveränderlich (fail closed). chmod/chattr wirken
+    # im Ordner selbst (sp_in), nie über einen Verweis woanders. „pflicht“ (Ordner darüber gehören dem Dienst-Benutzer): ohne chattr +i
+    # könnte er den leeren Ordner gegen einen Verweis tauschen und der Bind landete dort – dann Fehler statt nur Warnung
+    if [ "$2" = an ]; then
+        sp_in "$1" chmod 000 || { sp_err "$(sp_disp "$1") ist kein Ordner (Verweis?) – nicht gesperrt."; return 1; }
+        sp_in "$1" chattr +i 2>/dev/null && return 0
+        [ "${3:-}" != pflicht ] || { sp_err "chattr +i auf $(sp_disp "$1") nicht möglich (Dateisystem?) – ohne Schreibschutz wird dieser Bereich nicht eingehängt."; return 1; }
+        warn "chattr +i auf $(sp_disp "$1") nicht möglich (Dateisystem?) – der leere Ordner ist nur per chmod 000 geschützt (root könnte hineinschreiben)."; return 0
+    else sp_in "$1" chattr -i 2>/dev/null || true; fi
     return 0
 }
+sp_in() {   # sp_in ORDNER BEFEHL … – „BEFEHL … .“ im ORDNER selbst, nur wenn er wirklich dort liegt (kein Verweis; nach dem Wechseln geprüft,
+    # der Arbeitsordner hält ihn fest): chmod/chown/chattr folgen sonst einem Verweis, den der Dienst-Benutzer gelegt hat (z. B. auf /etc)
+    ( local d=$1 e; shift
+      e=$(cd -P -- "$(dirname -- "$d")" 2>/dev/null && pwd -P) || exit 1
+      cd -P -- "$d" 2>/dev/null && [ "$(pwd -P)" = "${e%/}/${d##*/}" ] || exit 1
+      "$@" . )
+}
+sp_mkd() {   # sp_mkd PFAD [UID GID] – neuer Ordner (0700): scheitert, wenn dort schon etwas liegt (auch ein Verweis – mkdir folgt ihm nie);
+    # Besitzer per chown -h (nie über einen Verweis). Nicht „install -d“: das folgt einem Verweis und setzt Besitzer/Rechte am Ziel
+    ( umask 077; mkdir -- "$1" ) || return 1
+    [ -z "${2:-}" ] || chown -h -- "$2:$3" "$1"
+}
+sp_here() { printf '/proc/self/cwd/%s' "${1##*/}"; }   # Name im festgehaltenen Elternordner – jeder Prozess (auch rclone, das relative Pfade absolut macht) löst ihn über seinen Arbeitsordner auf
+sp_disp() { case "$1" in /proc/self/cwd/*) printf '%s/%s' "$PWD" "${1#/proc/self/cwd/}" ;; *) printf '%s' "$1" ;; esac; }   # für Meldungen
 # ---- Kopieren mit Fortschritt, Prüfen, Probe
 SP_RE_STATS='([0-9.]+ ?[A-Za-z]*) / ([0-9.]+ ?[A-Za-z]*), (-|[0-9]{1,3}%), ([0-9.]+ ?[A-Za-z]*/s), ETA ([0-9A-Za-z.-]+)'
 SP_RLOG=; SP_LAST_PHASE=
@@ -705,7 +726,7 @@ sp_sync() {   # sp_sync QUELLE ZIEL PHASE TEXT – rclone sync: Ziel wird genau 
 }
 sp_precopy() {   # sp_precopy QUELLE ZIEL NAME – Vorab-Kopie, Dienste laufen; zweiter Durchlauf nach einem Fehler oder einem langen ersten
     local t0=$SECONDS
-    sp_say "Vorab-Kopie (Dienste laufen weiter): $1 → $2"
+    sp_say "Vorab-Kopie (Dienste laufen weiter): $(sp_disp "$1") → $(sp_disp "$2")"
     if sp_sync "$1" "$2" vorab "Vorab-Kopie $3"; then
         [ $(( SECONDS - t0 )) -le "$SP_PRE_REPEAT" ] && return 0
         sp_say "erster Durchlauf dauerte $(( (SECONDS - t0) / 60 )) min – zweiter Durchlauf holt die Änderungen nach (kürzerer Stillstand)"
@@ -761,11 +782,13 @@ sp_b_probe() {   # sp_b_probe NAME PFAD UID GID MODUS – vor dem Kopieren genau
     sp_say "Probe: FUSE unter $SP_BMNT + Bind neben $2 (kopiert wird erst, wenn das klappt)"
     if [ -e "$pr" ]; then { sp_mounted "$pr" && umount -l "$pr" 2>/dev/null; } || true; sp_immutable "$pr" aus; rmdir "$pr" 2>/dev/null || { sp_err "Probe: $pr ist nicht leer – bitte prüfen."; return 1; }; fi
     sp_mounted "$src" && { umount -l "$src" 2>/dev/null || true; }
-    if ! install -d -m 700 "$SP_BMNT" "$src" || ! install -d -m 000 -o "$3" -g "$4" "$pr"; then sp_err "Probe: Ordner ließen sich nicht anlegen."; rmdir "$pr" "$src" 2>/dev/null; return 1; fi
-    sp_immutable "$pr" an
+    if ! install -d -m 700 "$SP_BMNT" "$src" || ! sp_mkd "$pr" "$3" "$4"; then sp_err "Probe: Ordner ließen sich nicht anlegen."; rmdir "$pr" "$src" 2>/dev/null; return 1; fi
+    if ! sp_immutable "$pr" an $(sp_b_guarded "$1" && echo pflicht); then sp_immutable "$pr" aus; rmdir "$pr" "$src" 2>/dev/null; sp_err "Probe: Platzhalter nicht sperrbar – nichts kopiert, nichts verändert."; return 1; fi
     out=$(mktemp "${TMPDIR:-/tmp}/gn-speicher-probe.XXXXXX") || return 1
     # Ausgabe in eine Datei, nicht in $(…): der Hintergrund-Teil von --daemon erbt sie, $(…) würde bis zu seinem Ende warten
-    if ! sp_rc mount "$(sp_rroot)" "$src" --read-only --allow-other --default-permissions --uid "$3" --gid "$4" --umask "$(sp_umask_of "$5")" \
+    # nur für root lesbar (uid/gid 0, umask 077): der Probe-Bind liegt im Ordner des Dienst-Benutzers und zeigt die GANZE Box (alle Bereiche);
+    # mit seinen Rechten könnte er dort lesen und – über einen offenen Ordner – nach „umount -l“ weiter lesen
+    if ! sp_rc mount "$(sp_rroot)" "$src" --read-only --allow-other --default-permissions --uid 0 --gid 0 --umask 0077 \
             --dir-cache-time 5s --log-level NOTICE --daemon --daemon-wait 60s > "$out" 2>&1 < /dev/null 9>&- || ! sp_mounted "$src"; then
         sp_err "Probe: FUSE-Einhängen unter $src scheitert: $(sp_outerr "$(cat "$out")")"; rc=1
     elif ! mount --bind "$src" "$pr" > "$out" 2>&1 || [ "$(findmnt -n -o FSTYPE -M "$pr" 2>/dev/null | head -n 1)" != fuse.rclone ]; then
@@ -797,8 +820,10 @@ sp_nolink() {   # sp_nolink PFAD – kein Verweis (Symlink) irgendwo auf dem Weg
     local r; r=$(readlink -f -- "$1" 2>/dev/null || true)
     [ -n "$r" ] && [ "$r" = "$1" ] || { sp_err "Pfad „$1“ führt über einen Verweis (→ ${r:-?}) – abgelehnt, nichts verändert."; return 1; }
 }
-sp_pin() {   # sp_pin PFAD – in den Elternordner wechseln und prüfen, dass er wirklich dort liegt: ab dann wirken relative Namen („./public“)
-    # genau in diesem Ordner, auch wenn der Dienst-Benutzer später einen Verweis auf dem Weg legt (root benennt/löscht/kopiert nie woanders)
+sp_pin() {   # sp_pin PFAD – in den Elternordner wechseln und prüfen, dass er wirklich dort liegt: ab dann wirken Namen über sp_here
+    # („/proc/self/cwd/public“) genau in diesem Ordner, auch wenn der Dienst-Benutzer später einen Verweis auf dem Weg legt. Nicht „./public“:
+    # rclone macht relative Pfade absolut und ginge dann wieder über den ganzen Weg. Den letzten Namen selbst kann er weiter tauschen –
+    # deshalb: neue Ordner per sp_mkd, Rechte/Sperre per sp_in, rclone mit --links (ein Verweis als Wurzel scheitert, wird nie verfolgt)
     local d=${1%/*}
     cd -P -- "$d" 2>/dev/null && [ "$(pwd -P)" = "$d" ] || { cd / 2>/dev/null || true; sp_err "Ordner „$d“ lässt sich nicht sicher festhalten (Verweis?) – nichts verändert."; return 1; }
 }
@@ -819,7 +844,7 @@ sp_sig() {   # Abbruch (HUP/INT/TERM) während eines Umzugs: den zur Phase passe
 sp_b_on() { local rc=0 owd=$PWD; SP_UNDO=; trap sp_sig HUP INT TERM; sp_b_on_run "$1" || rc=$?; trap - HUP INT TERM; SP_UNDO=; cd -- "$owd" 2>/dev/null || cd /; return $rc; }
 sp_b_off() { local rc=0 owd=$PWD; SP_UNDO=; trap sp_sig HUP INT TERM; sp_b_off_run "$1" || rc=$?; trap - HUP INT TERM; SP_UNDO=; cd -- "$owd" 2>/dev/null || cd /; return $rc; }
 sp_b_on_run() {   # Bereich auf die Box umziehen; Dienste stehen nur für letzten Abgleich, Prüfung und Umschalten still
-    local n=$1 p lp la rp size free lfree0 lfree1 st alt lst mst u g m list t0 full=1 mark="" sub busy a nw SP_MAXDEL=""
+    local n=$1 p lp la pf rp size free lfree0 lfree1 st alt lst mst u g m list t0 full=1 mark="" sub busy a nw SP_MAXDEL=""
     sp_b_known "$n" || { sp_err "Unbekannter Bereich „$n“ (vorhanden: $(sp_names | tr '\n' ' '))"; return 1; }
     p=$(sp_b_path "$n"); sp_path_ok "$p" || return 1; sp_b_path_ok "$n" "$p" || return 1
     if sp_b_active "$n"; then sp_say "Bereich „$n“ ist schon ausgelagert."; return 0; fi
@@ -827,7 +852,7 @@ sp_b_on_run() {   # Bereich auf die Box umziehen; Dienste stehen nur für letzte
     sp_mounted "$p" && { sp_err "$p ist schon ein Einhängepunkt – nichts verändert."; return 1; }
     sub=$(sp_submounts "$p"); [ -z "$sub" ] || { sp_err "Unter $p sind weitere Einhängepunkte ($(head -n 3 <<<"$sub" | tr '\n' ' ')) – so nicht auslagerbar, nichts verändert."; return 1; }
     sp_main_ok || { sp_err "Zusatzspeicher ist nicht eingehängt – zuerst: ghostnode speicher an"; return 1; }
-    lp=$p; if sp_b_guarded "$n"; then sp_pin "$p" || return 1; lp=./${p##*/}; fi   # lokale Schritte ab hier über $lp (festgehaltener Elternordner)
+    lp=$p pf=""; if sp_b_guarded "$n"; then sp_pin "$p" || return 1; lp=$(sp_here "$p"); pf=pflicht; fi   # lokale Schritte ab hier über $lp (festgehaltener Elternordner)
     rp=$(sp_rpath "$n")
     sp_measure "$lp"; size=$SP_M; sp_box_space; free=$SP_FREE; lfree0=$(sp_local_free "$(dirname "$p")")
     if [ -z "$size" ] && [ "$SO_TROTZDEM" != 1 ]; then
@@ -867,7 +892,7 @@ sp_b_on_run() {   # Bereich auf die Box umziehen; Dienste stehen nur für letzte
     if [ -n "$busy" ]; then sp_err "Trotz Sperre läuft: $busy– nicht umgeschaltet, zurückgerollt."; sp_u_an_stop; return 1; fi
     sp_job läuft "Bereich $n: umschalten und einhängen" umschalten
     lst=$(sp_toplist "$lp")
-    st=$(date +%Y%m%d-%H%M%S); alt="$p.vor-speicher-$st"; la=$alt; [ "$lp" = "$p" ] || la=./${alt##*/}
+    st=$(date +%Y%m%d-%H%M%S); alt="$p.vor-speicher-$st"; la=$alt; [ "$lp" = "$p" ] || la=$(sp_here "$alt")
     SP_B_PATH=$p; SP_B_UID=$u; SP_B_GID=$g; SP_B_MODE=$m; SP_B_SINCE=$(date +%s); SP_B_SIZE=$SP_VBYTES
     sp_switch_back() {   # Umschalten rückgängig: Einhängen weg, lokaler Ordner zurück, Kopie auf der Box weg
         sp_systemctl disable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
@@ -885,8 +910,8 @@ sp_b_on_run() {   # Bereich auf die Box umziehen; Dienste stehen nur für letzte
     sp_journal_write "$n" an "$p" "$alt" || { sp_err "Journal ($SP_JOURNAL) ließ sich nicht schreiben – nicht umgeschaltet."; sp_u_an_stop; return 1; }
     SP_UNDO=sp_switch_back
     mv -T "$lp" "$la" || { sp_err "Umbenennen fehlgeschlagen – nichts umgeschaltet."; sp_journal_clear; sp_u_an_stop; return 1; }
-    if ! install -d -m 000 -o "$u" -g "$g" "$lp"; then sp_err "Leerer Ordner $p ließ sich nicht anlegen."; sp_switch_back; return 1; fi
-    sp_immutable "$lp" an
+    if ! sp_mkd "$lp" "$u" "$g"; then sp_err "Leerer Ordner $p ließ sich nicht anlegen."; sp_switch_back; return 1; fi
+    sp_immutable "$lp" an $pf || { sp_switch_back; return 1; }
     install -d -m 700 "$SP_CACHE_D"; install -d -m 700 "$SP_BMNT"
     sp_b_unit_text "$n" | sp_write_file "$SP_UNIT_DIR/$(sp_unit_of "$n").service" 644 || { sp_err "Dienst-Datei ließ sich nicht schreiben."; sp_switch_back; return 1; }
     sp_systemctl daemon-reload || true
@@ -916,12 +941,12 @@ sp_b_on_run() {   # Bereich auf die Box umziehen; Dienste stehen nur für letzte
     return 0
 }
 sp_b_off_run() {   # Bereich zurück auf die lokale Platte; Dienste stehen nur für letzten Abgleich, Prüfung und Umschalten still
-    local n=$1 p lp ln rsize lfree st new a rr mid0 need busy SP_MAXDEL=""
+    local n=$1 p lp ln pf rsize lfree st new a rr mid0 need busy SP_MAXDEL=""
     sp_b_known "$n" || { sp_err "Unbekannter Bereich „$n“"; return 1; }
     sp_b_active "$n" || { sp_say "Bereich „$n“ ist nicht ausgelagert."; return 0; }
     sp_b_load "$n" || return 1
     p=$SP_B_PATH; sp_b_path_ok "$n" "$p" || return 1
-    lp=$p; if sp_b_guarded "$n"; then sp_pin "$p" || return 1; lp=./${p##*/}; fi   # lokale Schritte über den festgehaltenen Elternordner
+    lp=$p pf=""; if sp_b_guarded "$n"; then sp_pin "$p" || return 1; lp=$(sp_here "$p"); pf=pflicht; fi   # lokale Schritte über den festgehaltenen Elternordner
     if ! sp_b_ok "$n"; then sp_systemctl restart "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true; fi
     sp_b_ok "$n" || { sp_err "Bereich „$n“ ist nicht erreichbar – zuerst den Zusatzspeicher reparieren (ghostnode speicher status)."; return 1; }
     mid0=$(sp_b_mid "$n" "$p")
@@ -933,8 +958,8 @@ sp_b_off_run() {   # Bereich zurück auf die lokale Platte; Dienste stehen nur f
     echo "── Bereich „$n“ zurückholen: $(sp_size "$rsize") → $p · lokal frei: $(sp_size "$lfree") · Kopie $(sp_eta "${rsize:-0}") (Dienste laufen dabei weiter)"
     need=$(( ${rsize:-0} + ${rsize:-0} / 10 + SP_LOCAL_RESERVE ))
     if [[ "$lfree" =~ ^[0-9]+$ ]] && [ "$need" -gt "$lfree" ]; then sp_err "Zu wenig Platz auf der lokalen Platte ($(sp_size "$lfree") frei, nötig $(sp_size "$need") – Daten + 10 % + $(sp_size "$SP_LOCAL_RESERVE") Reserve)."; return 1; fi
-    st=$(date +%Y%m%d-%H%M%S); new="$p.zurueck-$st"; ln=$new; [ "$lp" = "$p" ] || ln=./${new##*/}
-    install -d -m 700 "$ln" || return 1
+    st=$(date +%Y%m%d-%H%M%S); new="$p.zurueck-$st"; ln=$new; [ "$lp" = "$p" ] || ln=$(sp_here "$new")
+    sp_mkd "$ln" || { sp_err "Ordner $new ließ sich nicht anlegen (liegt dort schon etwas?) – nichts verändert."; return 1; }
     # (a) Vorab-Kopie über den eingehängten Bereich (nicht direkt von der Box: der VFS-Cache kann noch nicht hochgeladene Änderungen halten)
     sp_u_off_pre() { [[ "$new" == "$p".zurueck-* ]] && rm -rf --one-file-system -- "$ln"; sp_job Fehler "Bereich $n: abgebrochen – bleibt ausgelagert"; }
     SP_UNDO=sp_u_off_pre
@@ -971,8 +996,8 @@ sp_b_off_run() {   # Bereich zurück auf die lokale Platte; Dienste stehen nur f
     sp_off_back() {   # Umschalten gescheitert/abgebrochen, bevor die lokale Kopie an ihrem Platz war: wieder einhängen, Kopie bleibt in $new
         # Signal genau nach dem gelungenen „mv“: die Daten liegen schon in $p – dann fertig machen, nie darüber einhängen
         if [ ! -d "$ln" ] && [ -d "$lp" ] && ! sp_mounted "$p"; then sp_off_finish; return 0; fi
-        [ -d "$lp" ] || install -d -m 000 -o "$SP_B_UID" -g "$SP_B_GID" "$lp"
-        sp_immutable "$lp" an; sp_systemctl enable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
+        [ -d "$lp" ] || sp_mkd "$lp" "$SP_B_UID" "$SP_B_GID"
+        if sp_immutable "$lp" an $pf; then sp_systemctl enable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true; fi   # ohne Sperre nie einhängen
         sp_b_ok "$n" && sp_journal_clear
         sp_svcs_start; sp_job Fehler "Bereich $n: Umschalten fehlgeschlagen – bleibt ausgelagert, lokale Kopie in $new"
     }
@@ -984,7 +1009,7 @@ sp_b_off_run() {   # Bereich zurück auf die lokale Platte; Dienste stehen nur f
         sp_journal_clear; sp_svcs_start
         sp_box_to_alt "$n" "$st"
     }
-    chown -R "$SP_B_UID:$SP_B_GID" "$ln" && chmod "$SP_B_MODE" "$ln" || warn "Besitzer/Rechte von $new ließen sich nicht ganz setzen."
+    sp_in "$ln" chown -R "$SP_B_UID:$SP_B_GID" && sp_in "$ln" chmod "$SP_B_MODE" || warn "Besitzer/Rechte von $new ließen sich nicht ganz setzen."
     sp_journal_write "$n" aus "$p" "$new" || { sp_err "Journal ($SP_JOURNAL) ließ sich nicht schreiben – nicht umgeschaltet."; sp_u_off_stop; return 1; }
     SP_UNDO=sp_off_back
     sp_systemctl disable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
@@ -1323,8 +1348,8 @@ sp_restore() {   # ghostnode speicher wiederherstellen – nach einem harten Abb
             sp_err "Journal $SP_JOURNAL ist unplausibel – nichts verändert, bitte von Hand prüfen."; return 1
         fi
         todo+=("$n")
-        local lp=$p lc=$c owd=$PWD   # Ordner des Dienst-Benutzers (Pixelfed): lokale Schritte über den festgehaltenen Elternordner
-        if sp_b_guarded "$n"; then sp_b_path_ok "$n" "$p" && sp_pin "$p" || return 1; lp=./${p##*/}; lc=./${c##*/}; fi
+        local lp=$p lc=$c pf="" owd=$PWD   # Ordner des Dienst-Benutzers (Pixelfed): lokale Schritte über den festgehaltenen Elternordner
+        if sp_b_guarded "$n"; then sp_b_path_ok "$n" "$p" && sp_pin "$p" || return 1; lp=$(sp_here "$p"); lc=$(sp_here "$c"); pf=pflicht; fi
         if [ "$r" = an ] && [ -d "$lc" ]; then
             # Lief der Bereich nach dem Absturz schon eingehängt (Umschalten fast fertig, danach Neustart)? Dann können Dienste seitdem
             # auf die Box geschrieben haben – diese Dateien dürfen nie verloren gehen: dann NICHT zurück, sondern fertig auslagern.
@@ -1363,9 +1388,8 @@ sp_restore() {   # ghostnode speicher wiederherstellen – nach einem harten Abb
         elif [ -d "$lc" ]; then
             echo "── Bereich „$n“: Zurückholen war unterbrochen, bevor die lokale Kopie am Platz war – Bereich wird wieder eingehängt"
             sp_b_load "$n" || return 1
-            [ -d "$lp" ] || install -d -m 000 -o "$SP_B_UID" -g "$SP_B_GID" "$lp"
-            sp_immutable "$lp" an
-            sp_systemctl enable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true
+            [ -d "$lp" ] || sp_mkd "$lp" "$SP_B_UID" "$SP_B_GID"
+            if sp_immutable "$lp" an $pf; then sp_systemctl enable --now "$(sp_unit_of "$n").service" >/dev/null 2>&1 || true; fi   # ohne Sperre nie einhängen
             if sp_b_ok "$n"; then rm -rf --one-file-system -- "$lc"; ok "„$n“ ist wieder ausgelagert und eingehängt; die lokale Teilkopie ist entfernt."
             else sp_err "„$n“ lässt sich nicht einhängen – die lokale Kopie bleibt in $c (journalctl -u $(sp_unit_of "$n"))."; rc=1; fi
         elif [ -d "$lp" ] && ! sp_mounted "$p" && [ -n "$(ls -A "$lp" 2>/dev/null | head -n 1)" ] && [ "$(stat -c %a "$lp")" != 0 ] \
