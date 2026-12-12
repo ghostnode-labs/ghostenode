@@ -1,0 +1,3954 @@
+{
+ "t0": 1797069600000,
+ "note": "Erzeugt von tools/tests/fluffo_rules.js aus assets/js/furhub-tama.js (TZ=UTC, Math.random = 0.5). Vergleich ohne „log“, Zahlen auf 1e-6.",
+ "cases": [
+  {
+   "name": "Verfall 5 h normal (mit Häufchen)",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 18000000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797087600000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797087600000,
+    "food": 40,
+    "fun": 25,
+    "energy": 60,
+    "clean": 60,
+    "health": 97.5,
+    "love": 32.5,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 1,
+    "nextPoop": 1797092100000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Verfall 3 h schwer, verfressen, ohne Häufchen",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "hungry",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "hard",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": false,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 10800000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797080400000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797080400000,
+    "food": 32.2,
+    "fun": 37.5,
+    "energy": 62,
+    "clean": 61.5,
+    "health": 94.5,
+    "love": 33.25,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797091200000,
+    "pers": "hungry",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "hard",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": false,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Verfall entspannt, Kuscheltier, 8 h",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [
+       "plush"
+      ],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "easy",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 28800000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797098400000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797098400000,
+    "food": 46,
+    "fun": 32,
+    "energy": 64,
+    "clean": 63,
+    "health": 100,
+    "love": 37,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 2,
+    "nextPoop": 1797103800000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [
+     "plush"
+    ],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "easy",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Verfall höchstens 72 h",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 360000000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797429600000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797429600000,
+    "food": 0,
+    "fun": 0,
+    "energy": 0,
+    "clean": 0,
+    "health": 5,
+    "love": 0,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": true,
+    "poops": 4,
+    "nextPoop": 1797436800000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "adult",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Füttern Trockenfutter",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "feed"
+    }
+   ],
+   "end": 1797069601000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797069601000,
+    "food": 84.99833333333333,
+    "fun": 59.99805555555555,
+    "energy": 79.99888888888889,
+    "clean": 74.99916666666667,
+    "health": 90.00041666666667,
+    "love": 39.999583333333334,
+    "xp": 15,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 1,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797069601000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Füttern pappsatt",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 99,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "feed"
+    }
+   ],
+   "end": 1797069601000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797069601000,
+    "food": 98.99833333333333,
+    "fun": 59.99805555555555,
+    "energy": 79.99888888888889,
+    "clean": 74.99916666666667,
+    "health": 90.00041666666667,
+    "love": 39.999583333333334,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Lieblingsessen aus dem Inventar",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "fish": 1,
+       "treat": 0
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "feed",
+     "arg": "fish"
+    },
+    {
+     "dt": 1000,
+     "do": "feed",
+     "arg": "fish"
+    }
+   ],
+   "end": 1797069602000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797069602000,
+    "food": 99.99666666666667,
+    "fun": 69.9961111111111,
+    "energy": 79.99777777777777,
+    "clean": 74.99833333333333,
+    "health": 90.00083333333333,
+    "love": 42.99916666666667,
+    "xp": 15,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "fish": 0,
+     "treat": 0
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 1,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797069601000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Stufenaufstieg beim Füttern",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 98,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "feed"
+    }
+   ],
+   "end": 1797069601000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797069601000,
+    "food": 84.99833333333333,
+    "fun": 59.99805555555555,
+    "energy": 79.99888888888889,
+    "clean": 74.99916666666667,
+    "health": 90.00041666666667,
+    "love": 39.999583333333334,
+    "xp": 3,
+    "level": 3,
+    "coins": 30,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 1,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797069601000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Streicheln mit Abklingzeit (kuschelig)",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "cuddly",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "pat"
+    },
+    {
+     "dt": 500,
+     "do": "pat"
+    },
+    {
+     "dt": 1300,
+     "do": "pat"
+    }
+   ],
+   "end": 1797069602800,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797069602800,
+    "food": 69.99533333333333,
+    "fun": 67.9961111111111,
+    "energy": 79.99688888888889,
+    "clean": 74.99766666666667,
+    "health": 90.00116666666666,
+    "love": 48.998133333333335,
+    "xp": 12,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "cuddly",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 2,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797069602800,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Boop, schnelle Boops, 25. Boop gibt Münze",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 23,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "boop"
+    },
+    {
+     "dt": 100,
+     "do": "boop"
+    },
+    {
+     "dt": 400,
+     "do": "boop"
+    }
+   ],
+   "end": 1797069601500,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797069601500,
+    "food": 69.9975,
+    "fun": 61.99708333333333,
+    "energy": 79.99833333333333,
+    "clean": 74.99875,
+    "health": 90.000625,
+    "love": 41.999375,
+    "xp": 10,
+    "level": 2,
+    "coins": 21,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 26,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797069601500,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Spielen (Ball) und zu müde",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 30,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [
+       "ball"
+      ],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "play"
+    },
+    {
+     "dt": 1000,
+     "do": "play"
+    }
+   ],
+   "end": 1797069602000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797069602000,
+    "food": 57.99666666666667,
+    "fun": 100,
+    "energy": 5.997777777777777,
+    "clean": 62.998333333333335,
+    "health": 90.00083333333333,
+    "love": 39.99916666666667,
+    "xp": 26,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [
+     "ball"
+    ],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 2,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797069602000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Urlaub: nichts sinkt, nur Boop",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": true
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 21600000,
+     "do": "tick"
+    },
+    {
+     "dt": 1000,
+     "do": "pat"
+    },
+    {
+     "dt": 1000,
+     "do": "boop"
+    }
+   ],
+   "end": 1797091202000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797091202000,
+    "food": 70,
+    "fun": 61,
+    "energy": 80,
+    "clean": 75,
+    "health": 90,
+    "love": 41,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 1,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": true
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797091202000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Hardcore: Tod bei Vernachlässigung",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 5,
+      "fun": 60,
+      "energy": 80,
+      "clean": 10,
+      "health": 10,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 3,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": true,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 72000000,
+     "do": "tick"
+    },
+    {
+     "dt": 1000,
+     "do": "feed"
+    }
+   ],
+   "end": 1797141601000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797141601000,
+    "food": 0,
+    "fun": 0,
+    "energy": 0,
+    "clean": 0,
+    "health": 0,
+    "love": 0,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797146212500,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "hardcore",
+     "hardcore": true,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": true,
+    "diedAt": 1797141600000,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Krank bei schlechter Gesundheit",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 15,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 32,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 7200000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797076800000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797076800000,
+    "food": 3,
+    "fun": 46,
+    "energy": 72,
+    "clean": 69,
+    "health": 22,
+    "love": 37,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": true,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Ei: Boop wärmt",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1797069660000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "egg",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "boop"
+    },
+    {
+     "dt": 1000,
+     "do": "feed"
+    }
+   ],
+   "end": 1797069602000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1797069654000,
+    "last": 1797069602000,
+    "food": 70,
+    "fun": 60,
+    "energy": 80,
+    "clean": 75,
+    "health": 90,
+    "love": 40,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "egg",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797069601000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Ei schlüpft",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1797069600000,
+      "hatchAt": 1797069660000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "egg",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1797069600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 120000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797069720000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1797069600000,
+    "hatchAt": 1797069660000,
+    "last": 1797069720000,
+    "food": 69.8,
+    "fun": 59.766666666666666,
+    "energy": 79.86666666666666,
+    "clean": 74.9,
+    "health": 90.05,
+    "love": 39.95,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "baby",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1797069600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Schlafen: Streicheln geht nicht, Energie steigt, wecken",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 50,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [
+       "bed"
+      ],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "sleep"
+    },
+    {
+     "dt": 7200000,
+     "do": "pat"
+    },
+    {
+     "dt": 1000,
+     "do": "sleep"
+    }
+   ],
+   "end": 1797076802000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797076802000,
+    "food": 57.99666666666667,
+    "fun": 49.996111111111105,
+    "energy": 99.99888888888889,
+    "clean": 68.99833333333333,
+    "health": 93.00083333333333,
+    "love": 39.99916666666667,
+    "xp": 11,
+    "level": 2,
+    "coins": 20,
+    "sleeping": true,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [
+     "bed"
+    ],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 1,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797076802000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Ausgeschlafen wacht von selbst auf",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 90,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": true,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 7200000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797076800000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797076800000,
+    "food": 58,
+    "fun": 46,
+    "energy": 100,
+    "clean": 69,
+    "health": 93,
+    "love": 37,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Auto-Schlaf nachts (23 Uhr UTC)",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 70,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": true,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 46800000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797116400000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797116400000,
+    "food": 0,
+    "fun": 0,
+    "energy": 100,
+    "clean": 36,
+    "health": 25,
+    "love": 20.5,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": true,
+    "sick": true,
+    "poops": 4,
+    "nextPoop": 1797127200000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": true,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Pause-Modus: Abwesenheit zählt nicht",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "pause",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 18000000,
+     "do": "tick"
+    },
+    {
+     "dt": 60000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797087660000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797087660000,
+    "food": 69.9,
+    "fun": 59.88333333333333,
+    "energy": 79.93333333333334,
+    "clean": 74.91666666666667,
+    "health": 90.025,
+    "love": 39.975,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 1,
+    "nextPoop": 1797092100000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "pause",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Täglicher Bonus beim Start",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Fri Dec 11 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [],
+   "end": 1797069600000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797069600000,
+    "food": 70,
+    "fun": 60,
+    "energy": 80,
+    "clean": 75,
+    "health": 90,
+    "love": 40,
+    "xp": 10,
+    "level": 2,
+    "coins": 30,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Kein Bonus im Ei",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1797069660000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Fri Dec 11 2026",
+      "stageSeen": "egg",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [],
+   "end": 1797069600000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1797069660000,
+    "last": 1797069600000,
+    "food": 70,
+    "fun": 60,
+    "energy": 80,
+    "clean": 75,
+    "health": 90,
+    "love": 40,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "egg",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Wachstum schnell: erwachsen",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796896800000,
+      "last": 1797069600000,
+      "food": 70,
+      "fun": 60,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "child",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "fast",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {},
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 1000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797069601000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796896800000,
+    "last": 1797069601000,
+    "food": 69.99833333333333,
+    "fun": 59.99805555555555,
+    "energy": 79.99888888888889,
+    "clean": 74.99916666666667,
+    "health": 90.00041666666667,
+    "love": 39.999583333333334,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 0,
+    "nextPoop": 1797080400000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "adult",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "fast",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {},
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  },
+  {
+   "name": "Unsterblich-Cheat hält Werte ≥ 25",
+   "start": {
+    "v": 3,
+    "active": "s1",
+    "savedAt": 1797066000000,
+    "slots": {
+     "s1": {
+      "v": 3,
+      "name": "Testi",
+      "born": 1796637600000,
+      "hatchAt": 1796724000000,
+      "last": 1797069600000,
+      "food": 30,
+      "fun": 26,
+      "energy": 80,
+      "clean": 75,
+      "health": 90,
+      "love": 40,
+      "xp": 10,
+      "level": 2,
+      "coins": 20,
+      "sleeping": false,
+      "sick": false,
+      "poops": 0,
+      "nextPoop": 1797080400000,
+      "pers": "playful",
+      "fav": "fish",
+      "voice": "yip",
+      "lookSrc": "random",
+      "avatarSet": true,
+      "randomLook": {
+       "species": "fox"
+      },
+      "images": {},
+      "hat": null,
+      "owned": [],
+      "perm": [],
+      "inv": {
+       "treat": 3,
+       "medicine": 1
+      },
+      "bg": "meadow",
+      "shell": "#ff8fab",
+      "log": [],
+      "stat": {
+       "boops": 0,
+       "pats": 0,
+       "hugs": 0,
+       "feeds": 0,
+       "games": 0,
+       "cleaned": 0
+      },
+      "daily": "Sat Dec 12 2026",
+      "stageSeen": "teen",
+      "cfg": {
+       "diff": "normal",
+       "hardcore": false,
+       "time": "real",
+       "growth": "normal",
+       "poop": true,
+       "sick": true,
+       "autosleep": false,
+       "sound": true,
+       "bubbles": true,
+       "notify": false,
+       "vacation": false
+      },
+      "fx": {
+       "immortal": true
+      },
+      "cheated": false,
+      "cheats": [],
+      "dead": false,
+      "diedAt": 0,
+      "created": 1796637600000,
+      "lastNotify": 0,
+      "upd": 1797066000000,
+      "x_watch": {
+       "keep": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "dt": 36000000,
+     "do": "tick"
+    }
+   ],
+   "end": 1797105600000,
+   "expect": {
+    "v": 3,
+    "name": "Testi",
+    "born": 1796637600000,
+    "hatchAt": 1796724000000,
+    "last": 1797105600000,
+    "food": 25,
+    "fun": 25,
+    "energy": 40,
+    "clean": 45,
+    "health": 40,
+    "love": 25,
+    "xp": 10,
+    "level": 2,
+    "coins": 20,
+    "sleeping": false,
+    "sick": false,
+    "poops": 3,
+    "nextPoop": 1797115500000,
+    "pers": "playful",
+    "fav": "fish",
+    "voice": "yip",
+    "lookSrc": "random",
+    "avatarSet": true,
+    "randomLook": {
+     "species": "fox"
+    },
+    "images": {},
+    "hat": null,
+    "owned": [],
+    "perm": [],
+    "inv": {
+     "treat": 3,
+     "medicine": 1
+    },
+    "bg": "meadow",
+    "shell": "#ff8fab",
+    "stat": {
+     "boops": 0,
+     "pats": 0,
+     "hugs": 0,
+     "feeds": 0,
+     "games": 0,
+     "cleaned": 0
+    },
+    "daily": "Sat Dec 12 2026",
+    "stageSeen": "teen",
+    "cfg": {
+     "diff": "normal",
+     "hardcore": false,
+     "time": "real",
+     "growth": "normal",
+     "poop": true,
+     "sick": true,
+     "autosleep": false,
+     "sound": true,
+     "bubbles": true,
+     "notify": false,
+     "vacation": false
+    },
+    "fx": {
+     "immortal": true
+    },
+    "cheated": false,
+    "cheats": [],
+    "dead": false,
+    "diedAt": 0,
+    "created": 1796637600000,
+    "lastNotify": 0,
+    "upd": 1797066000000,
+    "x_watch": {
+     "keep": 1
+    }
+   }
+  }
+ ]
+}

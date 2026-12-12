@@ -76,6 +76,8 @@ if (trim((string)shell_exec('command -v node')) !== '') {
         . 'console.log(bad.length?"BAD "+bad.join(" | "):"OK "+fx.merge.length);';
     $o = trim((string)shell_exec('node -e ' . escapeshellarg($js) . ' 2>&1'));
     t($o === 'OK ' . count($fx['merge']), 'Merge (JS, fluffo-merge.js) = PHP für alle Fälle: ' . $o);
+    $o = (string)shell_exec('cd ' . escapeshellarg($root) . ' && TZ=UTC node tools/tests/fluffo_rules.js 2>&1');
+    t(str_contains($o, '✔') && !str_contains($o, 'FAIL'), 'Spielregeln (Web-Spiel furhub-tama.js) = feste Testfälle für die Uhr (fixtures/fluffo_rules.json)');
 } else echo "     (node fehlt – JS-Vergleich übersprungen)\n";
 $tama = (string)file_get_contents($root . '/assets/js/furhub-tama.js');
 t(str_contains($tama, 'FM.merge(srv, W)') && str_contains($tama, 'if (mark !== false && s) s.upd = W.savedAt') && str_contains($tama, "(W.del = W.del || {})[del.dataset.slotDel] = Date.now()"), 'Web-Spiel: Abgleich über FluffoMerge, upd bei Änderung, Grabstein beim Löschen');

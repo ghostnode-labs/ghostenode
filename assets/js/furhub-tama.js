@@ -853,5 +853,7 @@
     K.addCoins = addCoins;
     K.petLook = () => { boot(); return lookOf(); };
     K.petGame = () => { boot(); s.stat.games++; touch(); };
+    // Prüf-Zugang für die Spielregeln (tools/tests/fluffo_rules.js vergleicht damit die Uhr-Portierung Pet.java) – ändert nichts am Spiel
+    K.tamaRules = { boot, act: (a, arg) => { boot(); act(a, arg); }, tick: () => { boot(); decayAll(); }, state: () => W };
     document.addEventListener('DOMContentLoaded', boot);
 })();
