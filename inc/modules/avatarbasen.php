@@ -39,7 +39,7 @@ const AB_REPORT = ['wrong' => 'Falsche Angaben', 'dead' => 'Link geht nicht', 'n
 const AB_NSFW_TERMS = ['nsfw', 'nsfl', '18+', 'r18', 'r18+', 'r 18', 'r 18+', '18 only', 'adult', 'adults', 'sps', 'dps', 'lewd', 'lewds', 'nude', 'nudes', 'nudity', 'naked', 'porn', 'porno',
     'hentai', 'xxx', 'explicit', 'erp', 'sex', 'sexy', 'sexual', 'genitals', 'genital', 'penis', 'vagina', 'pussy', 'futa', 'futanari', 'uncensored', 'ecchi', 'fetish', 'kink', 'kinky', 'mature content', 'mature'];
 /** Teilwort-Suche (CJK schreibt ohne Leerzeichen; zusammengezogene Schreibweisen wie „N S F W“) */
-const AB_NSFW_SUBSTR = ['nsfw', 'r18', '18禁', '成人向け', '成人向', 'アダルト', 'エロ', '18歳以上', '成年向け', 'r指定'];
+const AB_NSFW_SUBSTR = ['nsfw', 'porn', 'hentai', 'r18', '18禁', '成人向け', '成人向', 'アダルト', 'エロ', '18歳以上', '成年向け', 'r指定'];
 const AB_FETCH_MAX = 1048576;   // Produktseite höchstens 1 MB
 const AB_IMG_MAX = 3145728;     // Bild höchstens 3 MB
 const AB_IMG_SIDE = 800;
@@ -194,12 +194,15 @@ function ab_adult_norm(string $t): string {
 }
 /** Enthält der Text einen festen 18+-Begriff? (ganze Wörter, zusätzlich ohne Leerzeichen zusammengezogen und Teilwörter für CJK) – lieber zu streng */
 function ab_is_adult(string ...$texts): bool {
-    $t = ab_adult_norm(implode(' ', $texts));
+    $raw = implode(' ', $texts);
+    if (str_contains($raw, "\u{1F51E}")) return true;   // 🔞
+    $t = ab_adult_norm($raw);
     if ($t === '') return false;
     $w = ' ' . $t . ' ';
     foreach (AB_NSFW_TERMS as $term) if (str_contains($w, ' ' . ab_adult_norm($term) . ' ')) return true;
     $solid = str_replace(' ', '', $t);
-    foreach (AB_NSFW_SUBSTR as $sub) if (str_contains($solid, ab_adult_norm($sub))) return true;
+    $leet = strtr($solid, ['0' => 'o', '1' => 'i', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '$' => 's', '@' => 'a']);   // Leetspeak (n5fw, p0rn)
+    foreach (AB_NSFW_SUBSTR as $sub) { $n = ab_adult_norm($sub); if (str_contains($solid, $n) || str_contains($leet, $n)) return true; }
     return false;
 }
 /** Liefert die Seite eine Altersabfrage statt Produktdaten? (Pfad der letzten Weiterleitung, Booth-Knopf, typische Texte – auch wenn og:title da ist) */

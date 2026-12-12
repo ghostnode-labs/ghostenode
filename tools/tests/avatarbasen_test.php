@@ -311,7 +311,7 @@ t((int)$db->query('SELECT COUNT(*) FROM ab_favs WHERE user_id = ' . (int)$U['cat
 
 // ---------- Sicherheits-Review (H1/H2/M1/M2/M3/L2–L5/L9) ----------
 $miss = [];
-foreach (['NSFW-Version', '18+-Toggle', '#nsfw', 'ＮＳＦＷ', "ns\u{200B}fw", "n\u{202E}sfw", "ns\u{2060}fw", 'lewd~', 'R18+', 'R-18G', 'nsfw&sfw', 'N S F W', 'n.s.f.w', '(NSFW)', 'nsfw✨', 'Explicit', 'sexy body', 'nude.', 'NSFW版', '18禁アバター', '成人向け', 'アダルト向け', 'Mature content'] as $x) if (!ab_is_adult($x)) $miss[] = $x;
+foreach (['NSFW-Version', '18+-Toggle', '#nsfw', 'ＮＳＦＷ', "ns\u{200B}fw", "n\u{202E}sfw", "ns\u{2060}fw", 'lewd~', 'R18+', 'R-18G', 'nsfw&sfw', 'N S F W', 'n.s.f.w', '(NSFW)', 'nsfw✨', 'Explicit', 'sexy body', 'nude.', 'NSFW版', '18禁アバター', '成人向け', 'アダルト向け', 'Mature content', "\u{1F51E} Base", 'n5fw toggle', 'p0rn', 'Hentai Edition'] as $x) if (!ab_is_adult($x)) $miss[] = $x;
 t($miss === [], 'H1: 18+-Umgehungen erkannt (Vollbreite, Nullbreite, Bidi, Satzzeichen, Leerzeichen, CJK) ' . json_encode($miss, JSON_UNESCAPED_UNICODE));
 $fp = [];
 foreach (['Gumdrops', 'Fennec Fox Base', 'Wolf | VRC | FT', 'Sussex Fox', 'Adulthood Robot', 'spsx', 'Physbones', 'Version 1.8+', 'Kemono base for VRChat.'] as $x) if (ab_is_adult($x)) $fp[] = $x;
