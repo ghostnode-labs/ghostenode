@@ -139,7 +139,10 @@ $db->prepare("INSERT INTO club_events (club_id, title, starts, ends, created_by,
 $ev = (int)$db->lastInsertId();
 foreach ([[$E, 'going'], [$A, 'going'], [$B, 'maybe']] as [$v, $s]) $db->prepare('INSERT INTO club_rsvp (event_id, vrc_id, status, created) VALUES (?, ?, ?, ?)')->execute([$ev, $v, $s, $now]);
 t(err(fn() => al_create($w($E), ['kind' => 'event', 'event' => $ev]), 'Club-Leitung'), 'Foto-Wand: nur die Event-Leitung legt an');
+$tg = al_targets($w($D));
+t(array_column($tg['clubs'], 'name') === ['Fotoclub'] && array_column($tg['events'], 'title') === ['Sommerfest'] && al_targets($w($E)) === ['clubs' => [], 'events' => []], 'Auswahl: nur Clubs mit mir in der Leitung (ohne 18+) und deren Events');
 $ea = al_create($w($D), ['kind' => 'event', 'event' => $ev]);
+t(al_targets($w($D))['events'] === [], 'Event mit Foto-Wand nicht mehr in der Auswahl');
 $eid = (int)$ea['id'];
 t($ea['album']['name'] === '📸 Sommerfest' && $ea['album']['open_until'] === $now - 3600 + 30 * 86400 && $ea['album']['upload'], 'Foto-Wand: Name vom Event, 30 Tage nach dem Ende offen');
 t(err(fn() => al_create($w($D), ['kind' => 'event', 'event' => $ev]), 'schon'), 'Je Event höchstens eine Foto-Wand');

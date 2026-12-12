@@ -195,6 +195,20 @@ function al_create(array $who, array $in): array {
     if ($kind === 'friends') foreach (array_slice((array)($in['members'] ?? []), 0, AL_MEMBERS_MAX) as $m) { try { al_invite($who, $id, (string)$m); } catch (AlbumError $e) { /* unbekannt → übersprungen */ } }
     return ['ok' => true, 'id' => $id, 'msg' => 'Album angelegt.', 'album' => al_pub(al_row($id), $who)];
 }
+/** Wofür darf ich Club-Alben/Foto-Wände anlegen? Clubs mit mir in der Leitung (nie 18+) und deren Events (bis 30 Tage nach dem Ende, ohne Foto-Wand) */
+function al_targets(array $who): array {
+    $v = al_vrc($who); $db = al_db();
+    $st = $db->prepare("SELECT c.id, c.name, c.adult FROM clubs c JOIN club_members m ON m.club_id = c.id WHERE c.status = 'active' AND m.vrc_id = ? AND m.status = 'active' AND m.role IN ('owner', 'mod') ORDER BY c.name LIMIT 50"); $st->execute([$v]);
+    $clubs = array_values(array_filter($st->fetchAll(PDO::FETCH_ASSOC), fn($c) => empty($c['adult'])));
+    $out = ['clubs' => [], 'events' => []];
+    foreach ($clubs as $c) {
+        $out['clubs'][] = ['id' => (int)$c['id'], 'name' => $c['name']];
+        $e = $db->prepare("SELECT id, title, starts, ends FROM club_events WHERE club_id = ? AND status = 'active' AND ends > ? AND id NOT IN (SELECT event_id FROM album_albums WHERE kind = 'event' AND status = 'active') ORDER BY starts LIMIT 30");
+        $e->execute([(int)$c['id'], time() - AL_EVENT_DAYS * 86400]);
+        foreach ($e->fetchAll(PDO::FETCH_ASSOC) as $x) $out['events'][] = ['id' => (int)$x['id'], 'title' => $x['title'], 'club' => $c['name'], 'starts' => (int)$x['starts'], 'ends' => (int)$x['ends']];
+    }
+    return $out;
+}
 /** Mitglieder mit Chat-Geräten + Epoche (wie rm_enc_members) */
 function al_members(array $who, int $id): array {
     $a = al_row($id);
@@ -421,6 +435,7 @@ function al_action(array $who, string $a, array $in): array {
     switch ($a) {
         case 'list': return al_list($who);
         case 'create': return al_create($who, $in);
+        case 'targets': return al_targets($who);
         case 'members': return al_members($who, $id);
         case 'invite': return al_invite($who, $id, (string)($in['vrc_id'] ?? ''));
         case 'remove': return al_remove($who, $id, (string)($in['vrc_id'] ?? ''));
