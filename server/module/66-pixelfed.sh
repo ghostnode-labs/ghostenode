@@ -280,7 +280,7 @@ pxf_nginx_text() {   # pxf_nginx_text MIT_TLS(0|1) → nginx-Block (ohne Zertifi
     echo "    access_log /var/log/nginx/ghostnode-pixelfed.access.log;"; echo "    error_log /var/log/nginx/ghostnode-pixelfed.error.log error;"
     echo "    client_max_body_size $((mb + 5))m;"; echo "    client_body_timeout 300s;"
     echo "    charset utf-8;"
-    if [ -f "$PXF_HOME/panik-down" ]; then   # Not-Aus der Webseite: root-kontrollierter Kill-Switch – nichts erreicht PHP (auch keine Föderation)
+    if pxf_notaus; then   # Not-Aus der Webseite: root-kontrollierter Kill-Switch – nichts erreicht PHP (auch keine Föderation)
         echo "    # GN-PIXELFED-NOTAUS (ghostnode pixelfed wache) – aufgehoben, sobald der Not-Aus der Webseite aus ist"
         echo "    location / { default_type text/plain; add_header Retry-After 600 always; return 503 \"Pixelfed ist gerade in Wartung.\"; }"
         echo "}"
@@ -368,26 +368,27 @@ pxf_php_setup() {
     install -d -m 0755 "$PXF_BIN"; ln -sfn "$PXF_PHP_BIN_DIR/php$PXF_PHPV" "$PXF_BIN/php"
     ok "PHP $PXF_PHPV: eigener Pool „pixelfed“ (Benutzer $PXF_USER)"
 }
+pxf_notaus() { if [ -n "${PXF_NOTAUS:-}" ]; then [ "$PXF_NOTAUS" = 1 ]; else [ -f "$PXF_HOME/panik-down" ]; fi; }   # Soll: Kill-Switch an?
 pxf_pool_file() { echo "$PXF_PHP_ETC/${PXF_PHPV:-$PXF_PHP}/fpm/pool.d/pixelfed.conf"; }   # bei Not-Aus: <Datei>.notaus (lädt php-fpm nicht)
 pxf_pool_others() { local f; for f in "$(dirname "$(pxf_pool_file)")"/*.conf; do [ -f "$f" ] && [ "$f" != "$(pxf_pool_file)" ] && return 0; done; return 1; }
-pxf_pool_apply() {   # Pool schreiben – ohne Not-Aus aktiv (*.conf), mit Not-Aus abgeschaltet (*.conf.notaus, php-fpm ohne ihn); nur unter pxf_mit_sperre
-    local pool off new on=1 fpm=php${PXF_PHPV:-$PXF_PHP}-fpm ch=0
+pxf_pool_apply() {   # Pool schreiben – ohne Not-Aus aktiv (*.conf), mit Not-Aus abgeschaltet (*.conf.notaus); nur unter pxf_mit_sperre → 0 ok, 1 Fehler
+    local pool off new fpm=php${PXF_PHPV:-$PXF_PHP}-fpm ch=0
     pool=$(pxf_pool_file); off=$pool.notaus; new=$(pxf_pool_text)
-    [ -f "$PXF_HOME/panik-down" ] && on=0
     install -d -m 0755 "$(dirname "$pool")"
-    if [ "$on" = 1 ]; then
+    if ! pxf_notaus; then
+        if [ ! -f "$pool" ] || [ "$(cat "$pool")" != "$new" ]; then printf '%s\n' "$new" > "$pool" && chmod 644 "$pool" || return 1; ch=1; fi
         rm -f "$off"
-        if [ ! -f "$pool" ] || [ "$(cat "$pool")" != "$new" ]; then printf '%s\n' "$new" > "$pool"; chmod 644 "$pool"; ch=1; fi
-        svc enable "$fpm"
-        if [ "$ch" = 1 ] && is_active "$fpm"; then svc reload "$fpm" 2>/dev/null || svc restart "$fpm"; fi
-        is_active "$fpm" || svc restart "$fpm"
+        svc enable "$fpm" 9>&-
+        if [ "$ch" = 1 ] && is_active "$fpm"; then { svc reload "$fpm" 2>/dev/null || svc restart "$fpm"; } 9>&-; fi
+        is_active "$fpm" || svc restart "$fpm" 9>&-
+        is_active "$fpm"
     else   # Not-Aus: Kill-Switch als root – Pool aus; ist er der einzige dieser PHP-Version, steht php-fpm ganz (ohne Pool startet es nicht)
         printf '%s\n' "$new" > "$off"; chmod 644 "$off"
-        if [ -f "$pool" ]; then rm -f "$pool"
-            if pxf_pool_others; then svc reload "$fpm" 2>/dev/null || svc restart "$fpm"; else [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl stop "$fpm" >/dev/null 2>&1 || true; }; fi
+        if [ -f "$pool" ]; then rm -f "$pool" || return 1
+            if pxf_pool_others; then { svc reload "$fpm" 2>/dev/null || svc restart "$fpm"; } 9>&-; else [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl stop "$fpm" >/dev/null 2>&1 9>&- || true; }; fi
         fi
+        [ ! -f "$pool" ]
     fi
-    return 0
 }
 pxf_mit_sperre() {   # pxf_mit_sperre BEFEHL … – unter der eigenen Sperre (Not-Aus-Wache ↔ install/update: nginx-Block, Pool, Marke)
     local rc=0
@@ -530,23 +531,26 @@ pxf_units() {
 pxf_horizon_start() {   # nur ohne Not-Aus / gescheiterte Rücknahme
     [ "${HAS_SYSTEMD:-1}" = 1 ] || return 0
     pxf_held && return 0
-    systemctl restart ghostnode-pixelfed-horizon >/dev/null 2>&1 || warn "Horizon startet nicht – journalctl -u ghostnode-pixelfed-horizon"
+    systemctl restart ghostnode-pixelfed-horizon >/dev/null 2>&1 9>&- || warn "Horizon startet nicht – journalctl -u ghostnode-pixelfed-horizon"
 }
-pxf_nginx() {   # schreiben, prüfen, bei Fehler zurücknehmen (nginx läuft dann unverändert weiter)
+pxf_nginx_write() {   # schreiben, prüfen, bei Fehler zurücknehmen (nginx läuft dann unverändert weiter) → 0 ok, 1 Fehler (Grund in PXF_NGINX_WHY)
     local f=$PXF_NGINX_DIR/sites-available/$PXF_SITE l=$PXF_NGINX_DIR/sites-enabled/$PXF_SITE bak='' tls=0
+    PXF_NGINX_WHY=""
     [ -s "$PXF_LE_LIVE/$PXF_HOST/fullchain.pem" ] && [ -s "$PXF_LE_LIVE/$PXF_HOST/privkey.pem" ] && tls=1
     install -d -m 0755 "$PXF_NGINX_DIR/sites-available" "$PXF_NGINX_DIR/sites-enabled" /var/www/letsencrypt 2>/dev/null || true
     [ -f "$f" ] && { bak="$f.bak"; cp -p "$f" "$bak"; }
     pxf_nginx_text "$tls" > "$f"; ln -sf "$f" "$l"
     if ! nginx -t >/dev/null 2>&1; then
-        local why; why=$(nginx -t 2>&1 | tail -2 || true)
+        PXF_NGINX_WHY=$(nginx -t 2>&1 | tail -2 || true)
         if [ -n "$bak" ]; then mv "$bak" "$f"; else rm -f "$l" "$f"; fi
-        die "nginx-Konfiguration für $PXF_HOST fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $why"
+        return 1
     fi
     rm -f "$bak"
-    svc reload nginx 2>/dev/null || svc restart nginx
+    { svc reload nginx 2>/dev/null || svc restart nginx; } 9>&-
     [ "${1:-}" = leise ] || ok "nginx: $PXF_HOST$([ "$tls" = 1 ] && echo ' (HTTPS)' || echo ' (noch ohne Zertifikat)')"
+    return 0
 }
+pxf_nginx() { pxf_nginx_write "$@" || die "nginx-Konfiguration für $PXF_HOST fehlerhaft – zurückgenommen (nginx läuft unverändert weiter): $PXF_NGINX_WHY"; }
 pxf_cert() {   # eigenes Zertifikat für pixel.<domain> (Webroot wie „certs“)
     [ -s "$PXF_LE_LIVE/$PXF_HOST/fullchain.pem" ] && return 0
     [ "${NO_TLS:-0}" = 1 ] && { warn "--no-tls: kein Zertifikat für $PXF_HOST"; return 0; }
@@ -630,27 +634,31 @@ pxf_wache() {   # jede Minute (Timer, ohne globale Sperre – eigene Sperre $PXF
     [ -f "$PXF_DIR/artisan" ] || return 0
     local p
     p=$(pxf_panik_lesen) || { [ "${1:-}" = auto ] || warn "Not-Aus-Stand der Webseite nicht lesbar – Pixelfed bleibt, wie es ist."; return 0; }
-    PXF_LOCK_WAIT=${PXF_WACHE_WAIT:-50} pxf_mit_sperre pxf_wache_apply "$p" || return 0
+    PXF_LOCK_WAIT=${PXF_WACHE_WAIT:-50} pxf_mit_sperre pxf_wache_apply "$p" || return 0   # Fehler sind gemeldet; der Timer läuft in 1 min wieder
     return 0
 }
-pxf_wache_apply() {   # pxf_wache_apply 1|0 – idempotent: jeder Lauf stellt den Soll-Zustand her (falls install/update dazwischen etwas schrieb)
-    local mark=$PXF_HOME/panik-down nf=$PXF_NGINX_DIR/sites-available/$PXF_SITE neu=0
+pxf_wache_apply() {   # pxf_wache_apply 1|0 – idempotent; nie „die“: was scheitert, versucht der nächste Lauf (1 min) erneut
+    local mark=$PXF_HOME/panik-down nf=$PXF_NGINX_DIR/sites-available/$PXF_SITE neu=0 rc=0
     if [ "$1" = 1 ]; then
         if [ ! -f "$mark" ]; then
             neu=1
             if pxf_is_down; then echo 0 > "$mark"; else echo 1 > "$mark"; fi   # 1 = die Wache setzt Wartung und hebt sie später auf
             chmod 644 "$mark"
         fi
-        grep -q 'GN-PIXELFED-NOTAUS' "$nf" 2>/dev/null || pxf_nginx leise   # 1. nginx: 503 (root-kontrolliert)
-        pxf_pool_apply                                                      # 2. FPM-Pool aus
-        [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl stop ghostnode-pixelfed-horizon >/dev/null 2>&1 || true; }   # 3. nichts geht hinaus
-        if [ "$(cat "$mark")" = 1 ] && ! pxf_is_down; then pxf_log pxf_artisan down --no-interaction || true; fi   # 4. Laravel-Wartung (zusätzlich)
-        if [ "$neu" = 1 ]; then ok "Not-Aus der Webseite: Pixelfed gesperrt (nginx 503, PHP-Pool aus, Horizon aus) – Föderation pausiert"; pxf_state || true; fi
+        PXF_NOTAUS=1 pxf_pool_apply || { warn "Not-Aus: PHP-Pool ließ sich nicht abschalten!"; rc=1; }                     # 1. kein PHP mehr
+        [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl stop ghostnode-pixelfed-horizon >/dev/null 2>&1 9>&- || true; }       # 2. nichts geht hinaus
+        if [ "$(cat "$mark")" = 1 ] && ! pxf_is_down; then pxf_log pxf_artisan down --no-interaction || true; fi       # 3. Laravel-Wartung
+        if ! grep -q 'GN-PIXELFED-NOTAUS' "$nf" 2>/dev/null; then                                                      # 4. nginx 503 zuletzt
+            PXF_NOTAUS=1 pxf_nginx_write leise || { warn "Not-Aus: nginx-503-Block nicht übernommen (nginx -t: $PXF_NGINX_WHY) – PHP-Pool und Horizon sind aus, nächster Versuch in 1 min."; rc=1; }
+        fi
+        if [ "$neu" = 1 ]; then ok "Not-Aus der Webseite: Pixelfed gesperrt (PHP-Pool aus, Horizon aus, Wartung, nginx 503) – Föderation pausiert"; pxf_state || true; fi
+        return $rc
     elif [ -f "$mark" ]; then
         local war; war=$(cat "$mark")
+        # Marke erst weg, wenn Pool UND nginx zurück sind – sonst bleibt alles gesperrt und der nächste Lauf versucht es erneut
+        PXF_NOTAUS=0 pxf_pool_apply || { warn "Not-Aus vorbei, aber PHP-Pool nicht zurück – nächster Versuch in 1 min."; return 1; }
+        PXF_NOTAUS=0 pxf_nginx_write leise || { warn "Not-Aus vorbei, aber nginx-Block nicht zurück (nginx -t: $PXF_NGINX_WHY) – bleibt gesperrt, nächster Versuch in 1 min."; return 1; }
         rm -f "$mark"
-        pxf_pool_apply
-        pxf_nginx leise
         if [ "$war" = 1 ] && [ ! -f "$PXF_HOME/rollback-fehlgeschlagen" ]; then pxf_log pxf_artisan up --no-interaction || true; fi
         pxf_horizon_start
         ok "Not-Aus vorbei: Pixelfed wieder erreichbar$([ -f "$PXF_HOME/rollback-fehlgeschlagen" ] && echo ' – bleibt aber in Wartung (Rücknahme eines Updates gescheitert)')"
@@ -658,6 +666,7 @@ pxf_wache_apply() {   # pxf_wache_apply 1|0 – idempotent: jeder Lauf stellt de
     fi
     return 0
 }
+pxf_bringup() { pxf_held && return 0; if pxf_is_down; then pxf_log pxf_artisan up --no-interaction || true; fi; pxf_horizon_start; return 0; }   # nur unter pxf_mit_sperre
 
 # ---- Zugang abgleichen (alle 10 min): ohne Recht pixelfed.access → Konto deaktiviert (Sitzungen + Tokens weg)
 # Konto-Abgleich in Pixelfed. Gelesen im festen Stand v0.15.2: Pixelfed prüft users.status NICHT je Anfrage (keine Middleware) – darum Sitzungen,
@@ -806,7 +815,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
             fi
             pxf_log pxf_artisan down --no-interaction || true
             [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl stop ghostnode-pixelfed-horizon >/dev/null 2>&1 || true; }
-            pxf_snapshot || { pxf_log pxf_artisan up --no-interaction || true; pxf_horizon_start; die "Sicherungspunkt (Datenbank-Dump) fehlgeschlagen – Update abgebrochen, Pixelfed läuft unverändert."; }
+            pxf_snapshot || { pxf_mit_sperre pxf_bringup || true; die "Sicherungspunkt (Datenbank-Dump) fehlgeschlagen – Update abgebrochen, Pixelfed läuft unverändert."; }
             ok "Sicherungspunkt: Code ${PXF_INSTALLED:-?} + Datenbank ($PXF_HOME/rollback)"
             PXF_MIGRATE_RAN=0
             if ! { pxf_code && pxf_perms && pxf_build; }; then
@@ -816,8 +825,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
                     die "Pixelfed-Update auf $PXF_VERSION fehlgeschlagen UND Rücknahme gescheitert – Pixelfed bleibt in Wartung (Horizon aus). Sicherungspunkt: $PXF_HOME/rollback (Commit, Datenbank-Dump, .env), tägliches Backup in $PXF_BACKUPS. Protokoll: $PXF_LOG. Danach: ghostnode pixelfed update"
                 fi
                 pxf_rollback_clear; pxf_perms
-                [ -f "$PXF_HOME/panik-down" ] || pxf_log pxf_artisan up --no-interaction || true
-                pxf_horizon_start
+                pxf_mit_sperre pxf_bringup || true
                 die "Pixelfed-Update auf $PXF_VERSION fehlgeschlagen – Rücknahme ausgeführt, alter Stand läuft. Protokoll: $PXF_LOG"
             fi
             pxf_rollback_clear; rm -f "$PXF_HOME/rollback-fehlgeschlagen"
@@ -837,7 +845,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
     pxf_admin || true
     pxf_units
     PXF_READY=1; pxf_save
-    if ! pxf_held; then pxf_is_down && { pxf_log pxf_artisan up --no-interaction || true; }; pxf_horizon_start
+    if ! pxf_held; then pxf_mit_sperre pxf_bringup || warn "Pixelfed: nicht eingeschaltet (Sperre belegt) – erneut: ghostnode pixelfed install"
     else warn "Pixelfed bleibt in Wartung: $([ -f "$PXF_HOME/panik-down" ] && echo 'Not-Aus der Webseite' || echo 'Rücknahme eines Updates gescheitert – ghostnode pixelfed update')"; fi
     pxf_log pxf_artisan horizon:terminate --no-interaction || true   # Horizon lädt neuen Code/neue Werte (systemd startet neu)
     pxf_backup_hook
@@ -921,6 +929,7 @@ pxf_remove() {   # Dienste, nginx, Pool, Timer, Hook und OIDC-App weg – Code, 
         local ans; read -r -p "  Pixelfed abschalten$([ "$wipe" = 1 ] && echo ' UND alle Bilder + Datenbank löschen')? Tippe ENTFERNEN: " ans; [ "$ans" = ENTFERNEN ] || die "Abgebrochen."
     fi
     step "📸 Pixelfed entfernen"
+    exec 9>"$PXF_LOCK"; flock -w 120 9 || die "Sperre $PXF_LOCK belegt (Not-Aus-Wache?) – nichts entfernt, bitte gleich erneut."   # bis zum Ende des Laufs
     if [ "$wipe" = 1 ]; then   # Löschen nur nach EIGENEM, geprüftem Pixelfed-Backup (Hook ohne Fehler, gzip -t, tar -t, gespeichert)
         PXF_BACKUP_DATEI=""
         ( pxf_backup_now ) || die "Pixelfed-Backup fehlgeschlagen – NICHTS entfernt, Daten bleiben."
@@ -942,7 +951,7 @@ pxf_remove() {   # Dienste, nginx, Pool, Timer, Hook und OIDC-App weg – Code, 
         rm -rf "$PXF_DIR" "$PXF_HOME"
         rm -f "$PXF_ENV" "$PXF_ADMIN_FILE"
         mv "$PXF_CONF" "$PXF_CONF.entfernt-$(date +%Y%m%d)"
-        ok "Pixelfed entfernt – Daten gelöscht. Geprüftes Backup: $PXF_BACKUP_DATEI"
+        ok "Pixelfed entfernt – Daten gelöscht. Letztes geprüftes Backup: $PXF_BACKUP_DATEI – wird wie alle Pixelfed-Backups nach $(pxf_bk_keep) Tagen (BACKUP_KEEP_DAYS) gelöscht; bei Bedarf vorher wegkopieren."
     else
         mv "$PXF_CONF" "$PXF_CONF.entfernt-$(date +%Y%m%d)"
         ok "Pixelfed abgeschaltet. Erhalten: $PXF_DIR (Code, Medien, .env), Datenbank „$PXF_DB_NAME“, $PXF_ENV (erneut einschalten: ghostnode pixelfed install)"

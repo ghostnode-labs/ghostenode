@@ -1365,6 +1365,13 @@ an die Rollen geben, die Pixelfed nutzen dürfen – keine Rolle bekommt es von 
   `ghostnode-backup` jetzt **Code 4** (Archiv unvollständig – Updates brechen ab). `remove --daten-loeschen` löscht nur nach einem eigenen,
   geprüften Pixelfed-Backup. Handbackups werden nach `BACKUP_KEEP_DAYS` gelöscht.
 
+**Rauchtest nach der Installation (und nach jedem `ghostnode pixelfed update`):** mit einem Testkonto über „Mit GhostNode anmelden“ ein Bild,
+ein kurzes Video (mp4) und ein Profilbild hochladen, einen Beitrag ansehen, als Notfall-Admin die Admin-Seiten (`/i/admin/dashboard`,
+Einstellungen, Instanzen) öffnen; danach `ghostnode pixelfed logs` bzw. `storage/logs/laravel-*.log` auf Warnungen zu **open_basedir** oder
+**„… has been disabled for security reasons“** prüfen. Treten solche Warnungen auf, die Funktion (bzw. den Pfad) nicht von Hand im Pool
+eintragen (wird beim nächsten Lauf überschrieben), sondern im Script `pxf_pool_text` anpassen – bei Bedarf als Einstellung in
+`/etc/ghostnode/pixelfed.conf` (z. B. eigener Schlüssel für die gesperrten Funktionen) nachrüsten und dann `ghostnode pixelfed install`.
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.

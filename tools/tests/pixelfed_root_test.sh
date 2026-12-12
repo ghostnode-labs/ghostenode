@@ -65,7 +65,7 @@ chown() { :; }
 install() { local a=() mode=''; while [ $# -gt 0 ]; do case "$1" in -d) shift ;; -m) mode=$2; shift 2 ;; -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done
     if [ "${#a[@]}" = 2 ] && [ -f "${a[0]}" ]; then cp "${a[0]}" "${a[1]}"; return; fi
     local m; for m in "${a[@]}"; do mkdir -p "$m"; done; }
-nginx() { echo "nginx $*" >> "$LOG"; return 0; }
+nginx() { echo "nginx $*" >> "$LOG"; [ "${NGINX_FAIL:-0}" = 1 ] && { echo "nginx: [emerg] Testfehler" >&2; return 1; }; return 0; }
 nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 dns_ok() { return 0; }; public_ip() { echo 203.0.113.7; }
 certbot() { echo "certbot $*" >> "$LOG"; return 0; }
@@ -270,6 +270,16 @@ PANIK=kaputt; : > "$LOG"; rm -f "$PXF_SAFETY"; pxf_wache auto; [ -f "$PXF_HOME/p
 PANIK=false; : > "$LOG"; pxf_wache auto; [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/panik-down" ] && has "$LOG" '^artisan up' && has "$LOG" '^systemctl restart ghostnode-pixelfed-horizon'
 t $(( $? == 0 )) "Not-Aus vorbei → wieder erreichbar, Horizon läuft"
 [ -f "$POOL" ] && [ ! -f "$POOL.notaus" ] && ! has "$NG" 'GN-PIXELFED-NOTAUS' && has "$NG" 'fastcgi_pass'; t $(( $? == 0 )) "Not-Aus vorbei → Pool + normaler nginx-Block zurück"
+# N1: nginx -t schlägt fehl – die Wache bricht nie ab: „an“ sperrt trotzdem (Pool aus, Horizon aus, Wartung), „aus“ hebt erst auf, wenn nginx UND Pool zurück sind
+PANIK=true; NGINX_FAIL=1; : > "$LOG"; : > "$OUT"; ( set -e; pxf_wache auto ); rc=$?
+[ "$rc" = 0 ] && [ -f "$PXF_HOME/panik-down" ] && [ ! -f "$POOL" ] && [ -f "$PXF_DIR/storage/framework/down" ] && has "$LOG" '^systemctl stop ghostnode-pixelfed-horizon' && ! has "$NG" 'GN-PIXELFED-NOTAUS' && has "$OUT" 'nginx-503-Block nicht übernommen'
+t $(( $? == 0 )) "N1: Not-Aus an + nginx -t kaputt → Pool aus, Horizon aus, Wartung trotzdem; Meldung, kein Abbruch"
+awk '/^systemctl stop php8\.4-fpm/{p=NR} /^systemctl stop ghostnode-pixelfed-horizon/{h=NR} /^artisan down/{d=NR} /^nginx -t/{n=NR} END{exit !(p && h && d && n && p<h && h<d && d<n)}' "$LOG"; t $(( $? == 0 )) "N1: Reihenfolge an: Pool aus → Horizon → artisan down → nginx 503 zuletzt"
+NGINX_FAIL=0; : > "$LOG"; ( set -e; pxf_wache auto ); has "$NG" 'GN-PIXELFED-NOTAUS'; t $(( $? == 0 )) "N1: nächster Lauf holt den 503-Block nach"
+PANIK=false; NGINX_FAIL=1; : > "$LOG"; : > "$OUT"; ( set -e; pxf_wache auto ); rc=$?
+[ "$rc" = 0 ] && [ -f "$PXF_HOME/panik-down" ] && has "$NG" 'GN-PIXELFED-NOTAUS' && [ -f "$PXF_DIR/storage/framework/down" ] && ! has "$LOG" '^artisan up' && has "$OUT" 'nginx-Block nicht zurück'
+t $(( $? == 0 )) "N1: Not-Aus aus + nginx -t kaputt → Marke bleibt, weiter gesperrt (503, Wartung), kein Abbruch"
+NGINX_FAIL=0; : > "$LOG"; ( set -e; pxf_wache auto ); [ ! -f "$PXF_HOME/panik-down" ] && ! has "$NG" 'GN-PIXELFED-NOTAUS' && [ -f "$POOL" ] && has "$LOG" '^artisan up'; t $(( $? == 0 )) "N1: nächster Lauf hebt den Not-Aus vollständig auf"
 mkdir -p "$PXF_PHP_ETC/8.4/fpm/pool.d"; echo '[anderer]' > "$PXF_PHP_ETC/8.4/fpm/pool.d/pelican.conf"; PANIK=true; : > "$LOG"; pxf_wache auto
 has "$LOG" '^svc reload php8\.4-fpm' && ! has "$LOG" '^systemctl stop php8\.4-fpm'; t $(( $? == 0 )) "Not-Aus mit weiterem Pool (z. B. Panel): nur unser Pool raus, php-fpm neu geladen"
 PANIK=false; pxf_wache auto; rm -f "$PXF_PHP_ETC/8.4/fpm/pool.d/pelican.conf"
@@ -317,6 +327,12 @@ php -r 'preg_match("/PXF_IFTAS_PHP=\x27(.*?)\x27\n/s", file_get_contents($argv[1
 grep -c 'setsid -w runuser' "$MOD" | grep -qx '[4-9]'; t $(( $? == 0 )) "L2: runuser-Aufrufe in eigener Sitzung (setsid -w)"
 ! grep -nE 'runuser' "$MOD" | grep -v 'setsid -w runuser' | grep -v '^[0-9]*:#' | grep -q .; t $(( $? == 0 )) "H1/L2: jeder runuser-Aufruf über die Helfer (200>&-, setsid)"
 
+# ---- N2/N3: eigene Sperre nicht an Dienste vererben; Einschalten nur unter der Sperre und nie bei Not-Aus/gescheiterter Rücknahme; remove nimmt die Sperre
+grep -q '{ svc reload nginx 2>/dev/null || svc restart nginx; } 9>&-' "$MOD" && grep -q '{ svc reload "$fpm" 2>/dev/null || svc restart "$fpm"; } 9>&-' "$MOD"; t $(( $? == 0 )) "N2: nginx-/FPM-Neustart ohne fd 9"
+[ "$(grep -c 'pxf_mit_sperre pxf_bringup' "$MOD")" = 3 ] && grep -q '^pxf_bringup() { pxf_held && return 0;' "$MOD" && ! grep -nE 'pxf_artisan up' "$MOD" | grep -vE 'pxf_bringup|wache_apply|war" = 1' | grep -q .
+t $(( $? == 0 )) "N3: install/update schalten nur über pxf_bringup (unter Sperre, prüft pxf_held) ein"
+grep -q 'exec 9>"$PXF_LOCK"; flock -w 120 9 || die' "$MOD"; t $(( $? == 0 )) "N3: remove nimmt die eigene Sperre"
+
 # ---- Handbackup: geprüft, verschlüsselt, Aufbewahrung
 echo 'age1testschluessel' > "$BACKUP_RECIPIENTS"; chmod 644 "$BACKUP_RECIPIENTS"
 touch -d '40 days ago' "$PXF_BACKUPS/pixelfed-20200101-000000.tar.age"; : > "$LOG"; : > "$OUT"
@@ -349,7 +365,7 @@ rm -f "$PXF_CONF".entfernt-*; : > "$LOG"; : > "$OUT"; ARGS=(install); ( set -e; 
 MYSQLDUMP_FAIL=1; : > "$LOG"; : > "$OUT"; ARGS=(remove --daten-loeschen); ( set -e; pxf_remove ) >/dev/null 2>&1
 [ -d "$PXF_DIR" ] && [ -f "$PXF_CONF" ] && ! has "$LOG" 'DROP DATABASE' && has "$OUT" 'Pixelfed-Backup fehlgeschlagen – NICHTS entfernt'; t $(( $? == 0 )) "H2: --daten-loeschen und eigenes Backup scheitert → nichts entfernt, nichts gelöscht"
 MYSQLDUMP_FAIL=0; : > "$LOG"; : > "$OUT"; n0=$(ls "$PXF_BACKUPS"/pixelfed-*.tar* | wc -l); ( set -e; pxf_remove ) >/dev/null 2>&1
-[ ! -d "$PXF_DIR" ] && [ ! -f "$PXF_ENV" ] && has "$LOG" "DROP DATABASE IF EXISTS \`pixelfed\`" && [ "$(ls "$PXF_BACKUPS"/pixelfed-*.tar* | wc -l)" -gt "$n0" ] && has "$OUT" 'Geprüftes Backup: '
+[ ! -d "$PXF_DIR" ] && [ ! -f "$PXF_ENV" ] && has "$LOG" "DROP DATABASE IF EXISTS \`pixelfed\`" && [ "$(ls "$PXF_BACKUPS"/pixelfed-*.tar* | wc -l)" -gt "$n0" ] && has "$OUT" 'Letztes geprüftes Backup: .*pixelfed-.*nach 14 Tagen \(BACKUP_KEEP_DAYS\) gelöscht'
 t $(( $? == 0 )) "H2: --daten-loeschen: erst eigenes geprüftes Backup (neue Datei), dann Datenbank + Ordner gelöscht"
 YES=0; mv "$PXF_CONF".entfernt-* "$PXF_CONF" 2>/dev/null; ( set -e; pxf_remove < /dev/null ) >/dev/null 2>&1; [ -f "$PXF_CONF" ]; t $(( $? == 0 )) "remove ohne --yes und ohne Terminal → abgebrochen"
 
