@@ -262,6 +262,53 @@ t(count($pv['watches']) === 1, 'me.php Datenschutz-Übersicht zählt Uhren mit')
 $tokB3 = $pair($B, '198.51.100.22');
 [$c] = $h('watch_unpair', [], $tokB3, '198.51.100.22');
 t($c === 200 && $h('watch_pet', [], $tokB3, '198.51.100.22', 'GET')[0] === 401, 'Trennen auf der Uhr (watch_unpair) löscht das Token');
+// ---------- Sicherungen: Obergrenze, Ratenlimit Speichern ----------
+$Dx = auth_create('wpd' . $tag, 'Test-Passwort-123!', $role, 'Dora');
+$tm = $t0 + 100000;
+for ($i = 0; $i < 30; $i++) {   // 30 Speicherungen mit wechselnden Slot-IDs: je 6 neue, neuere Slots → die alten fliegen über die 6er-Grenze in die Sicherung
+    $GLOBALS['__wp_now'] = $now0 + 90000 + $i;
+    $sl = []; for ($k = 0; $k < 6; $k++) $sl['r' . $i . 'x' . $k] = ['name' => 'R' . $i . '-' . $k, 'upd' => $tm + $i * 1000 + $k];
+    wp_sync($Dx, ['v' => 3, 'active' => 'r' . $i . 'x0', 'savedAt' => $tm + $i * 1000 + 10, 'slots' => $sl], 'Test');
+}
+$nb = (int)$q1('SELECT COUNT(*) FROM pet_backup WHERE user_id = ?', [$Dx]);
+t($nb === WP_MAX_BACKUPS && wp_backup_count($Dx) === $nb, 'Sicherungen: nach 30 Speicherungen mit wechselnden Slot-IDs höchstens ' . WP_MAX_BACKUPS . ' Zeilen (' . $nb . ')');
+t(str_starts_with((string)$q1('SELECT slot FROM pet_backup WHERE user_id = ? ORDER BY saved DESC LIMIT 1', [$Dx]), 'r28') && !(int)$q1("SELECT COUNT(*) FROM pet_backup WHERE user_id = ? AND slot LIKE 'r1x%'", [$Dx]), 'Sicherungen: die neuesten bleiben, die ältesten sind gelöscht');
+$tokD = $pair($Dx, '198.51.100.30');
+for ($i = 0; $i < WP_RATE_SAVE[0]; $i++) wp_save_allowed($Dx);
+[$c, $r] = $h('watch_pet_save', ['state' => ['v' => 3, 'slots' => ['z1' => ['name' => 'Z', 'upd' => $tm]]]], $tokD, '198.51.100.30');
+t($c === 429, 'Speichern: Ratenlimit je Konto (' . WP_RATE_SAVE[0] . ' je 10 min) → 429');
+$fsrc = (string)file_get_contents($root . '/furhub.php');
+t(str_contains($fsrc, "if (!wp_save_allowed((int)\$me['id'])) throw") && str_contains($fsrc, 'wp_backup_count((int)$me') && !str_contains($fsrc, 'count(wp_backups('), 'Web pet_save: gleiches Ratenlimit, Anzahl per COUNT(*)');
+
+// ---------- Prototyp-Namen ----------
+[$c] = $h('watch_pet_save', ['state' => ['v' => 3, 'slots' => ['__proto__' => ['name' => 'x']]]], $tokB, '198.51.100.20');
+[$c2] = $h('watch_pet_save', ['state' => ['v' => 3, 'slots' => ['s1' => ['name' => 'x']], 'del' => ['constructor' => 5]]], $tokB, '198.51.100.20');
+t($c === 400 && $c2 === 400 && !wp_id_ok('prototype') && wp_id_ok('s1'), 'Slot-IDs __proto__/constructor/prototype abgelehnt');
+
+// ---------- Konto deaktiviert, gebannt, gelöscht: Uhren weg ----------
+$E = auth_create('wpe' . $tag, 'Test-Passwort-123!', $role, 'Emil');
+$tokE = $pair($E, '198.51.100.40');
+wp_sync($E, ['v' => 3, 'active' => 'e1', 'savedAt' => $tm, 'slots' => ['e1' => ['name' => 'Emils', 'upd' => $tm]]], 'Test');
+wp_backup($E, 'e0', ['name' => 'alt'], 'Test');
+t(wp_revoke_user($E) === 1 && $h('watch_pet', [], $tokE, '198.51.100.40', 'GET')[0] === 401 && wp_stored($E) !== null, 'Deaktivieren/Bann (wp_revoke_user): Uhr-Token sofort weg, Haustier bleibt');
+$tokE = $pair($E, '198.51.100.41');
+require_once $root . '/inc/modules/bans.php';
+$bE = time();
+site_db()->prepare('INSERT INTO bans (user_id, label, category, reason, note, kind, start_at, end_at, perm_since, state, created_by, created_name, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    ->execute([$E, 'Test', 'other', 'Test', '', 'temp', $bE, $bE + 3600, 0, 'active', 0, 'Test', $bE, $bE]);
+$banE = (int)site_db()->lastInsertId();
+try { ban_apply_link(ban_get($banE), ['id' => 0, 'kind' => 'user', 'value' => (string)$E, 'prev' => '']); } catch (Throwable $e) { echo "     (ban_apply_link: " . $e->getMessage() . ")\n"; }
+t((int)$q1('SELECT COUNT(*) FROM watch_devices WHERE user_id = ?', [$E]) === 0, 'Bann (ban_apply_link): Uhr-Tokens widerrufen');
+site_db()->prepare("UPDATE bans SET state = 'ended' WHERE id = ?")->execute([$banE]);
+site_db()->prepare('UPDATE users SET active = 1 WHERE id = ?')->execute([$E]);
+$tokE = $pair($E, '198.51.100.42');
+me_delete(user_load($E), 'wpe' . $tag, 'Test-Passwort-123!');
+t((int)$q1('SELECT COUNT(*) FROM watch_devices WHERE user_id = ?', [$E]) === 0 && (int)$q1('SELECT COUNT(*) FROM pets WHERE user_id = ?', [$E]) === 0 && (int)$q1('SELECT COUNT(*) FROM pet_backup WHERE user_id = ?', [$E]) === 0, 'Konto löschen (me_delete): Uhren, Haustier-Stand und Sicherungen weg');
+$asrc = (string)file_get_contents($root . '/admin.php');
+t(substr_count($asrc, 'wp_revoke_user($uid)') === 2 && substr_count($asrc, 'wp_delete_user($uid)') === 2 && substr_count($asrc, 'vrc_nexus_revoke_gn($uid)') === 4, 'admin.php: Deaktivieren (2×) widerruft Uhren, Löschen (2×) löscht Uhren + Haustier');
+t(str_contains((string)file_get_contents($root . '/inc/modules/bans.php'), 'wp_revoke_user($uid)'), 'bans.php: Bann widerruft Uhren');
+t(str_contains($asrc, "wp_revoke((int)\$me['id'], max(1, (int)(\$_POST['id'] ?? 0)))"), 'Trennen in Mein Konto: nie „alle“ über id 0');
+t(wp_ip_coarse('203.0.113.77') === '203.0.113.0/24' && wp_ip_coarse('2001:db8:abcd:12::1') === '2001:db8:abcd::/48' && wp_ip_coarse('x') === 'unbekannt', 'Herkunft grob: IPv4 /24, IPv6 /48');
 unset($GLOBALS['__wp_now']);
 
 // ---------- HTTP (Mock-Server) ----------
@@ -305,6 +352,7 @@ try {
     t(in_array($r['code'], [302, 303], true) && str_contains(urldecode($r['head']), 'Pixel Watch'), 'Code prüfen (CSRF): Gerätename „Pixel Watch“ sichtbar');
     $r = req('/admin.php?tab=account', $jb);
     t(str_contains($r['body'], 'Diese Uhr verbinden') && str_contains($r['body'], 'Pixel Watch'), 'Bestätigen-Knopf mit Gerätename');
+    t(str_contains($r['body'], 'Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.') && str_contains($r['body'], '127.0.0.0/24') && str_contains($r['body'], 'Angefordert'), 'Bestätigung zeigt Startzeit, grobe Herkunft (/24) und Warnsatz');
     $r = req('/admin.php', $jb, ['tab' => 'account', 'action' => 'watch_confirm'], [], false);
     t((int)$q1('SELECT user_id FROM watch_pairs WHERE code_hash = ?', [wp_hash('code', $j['code'])]) === 0, 'Bestätigen ohne CSRF-Token: nichts verbunden');
     $r = req('/admin.php', $jb, ['tab' => 'account', 'action' => 'watch_confirm'], $same);

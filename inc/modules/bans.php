@@ -185,6 +185,7 @@ function ban_apply_link(array $b, array $l): string {
             try { require_once __DIR__ . '/mcpconn.php'; $n += mcc_revoke_user($uid); } catch (Throwable $e) { /* Claude-Konnektoren nie benutzt */ }
             try { require_once __DIR__ . '/voice.php'; vo_tokens_revoke_open($uid); } catch (Throwable $e) { /* Voice nie benutzt */ }
             try { require_once __DIR__ . '/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* Nexus nie benutzt */ }   // über GhostNode verbundene Nexus-Geräte
+            try { require_once __DIR__ . '/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhr-Tokens (Fluffogotchi)
             try { require_once __DIR__ . '/me.php'; if (function_exists('me_ap_sync')) me_ap_sync($uid); } catch (Throwable $e) { /* Fediverse aus */ }
             try { require_once __DIR__ . '/admindev.php'; adm_revoke_user($uid, 'Bann'); } catch (Throwable $e) { /* Admin-App nie benutzt */ }   // Geräteschlüssel der Admin-App sofort weg
             ban_mstdn_suspend($b, $uid);

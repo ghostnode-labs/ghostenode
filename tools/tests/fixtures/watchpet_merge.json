@@ -678,6 +678,62 @@
             "conflicts": []
         },
         {
+            "name": "Prototyp-Namen werden nie übernommen",
+            "a": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 1000,
+                "slots": {
+                    "__proto__": {
+                        "name": "Böse",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 5000
+                    },
+                    "s1": {
+                        "name": "Gut",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1000
+                    }
+                },
+                "del": {
+                    "prototype": 9000
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "constructor",
+                "savedAt": 2000,
+                "slots": {
+                    "constructor": {
+                        "name": "Auch böse",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 6000
+                    }
+                },
+                "del": {
+                    "__proto__": 1
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2000,
+                "slots": {
+                    "s1": {
+                        "name": "Gut",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1000
+                    }
+                },
+                "del": []
+            },
+            "conflicts": []
+        },
+        {
             "name": "leerer Server-Stand",
             "a": null,
             "b": {

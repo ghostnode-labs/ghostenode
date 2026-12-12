@@ -96,8 +96,10 @@ if (isset($_GET['api'])) {
                 break;
             case 'pet_save':
                 $need_post(); $need_login();
+                require_once __DIR__ . '/inc/modules/watchpet.php';
+                if (!wp_save_allowed((int)$me['id'])) throw new InvalidArgumentException('Zu oft gespeichert – gleich noch einmal.');
                 $saved = fh_pet_save((int)$me['id'], (string)($_POST['state'] ?? ''));
-                if ($saved !== null) { require_once __DIR__ . '/inc/modules/watchpet.php'; $out['pet'] = ['state' => json_decode(wp_encode($saved)), 'updated' => time()]; $out['backups'] = count(wp_backups((int)$me['id'])); }
+                if ($saved !== null) { $out['pet'] = ['state' => json_decode(wp_encode($saved)), 'updated' => time()]; $out['backups'] = wp_backup_count((int)$me['id']); }
                 break;
             case 'pet_backups':   // ⌚ Sicherungen überschriebener Spielstände (Abgleich mit der Uhr)
                 $need_login();

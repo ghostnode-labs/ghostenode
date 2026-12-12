@@ -522,6 +522,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/avatar.php'; av_delete_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild samt Dateien */ }
     try { require_once __DIR__ . '/upload.php'; upl_delete_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload: alle Dateien weg (410) */ }
     try { require_once __DIR__ . '/idcheck.php'; idc_delete_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg */ }
+    try { require_once __DIR__ . '/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* ⌚ Uhren, Fluffogotchi-Stand und Sicherungen */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }

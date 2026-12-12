@@ -34,7 +34,11 @@ const WP_MAX_SLOTS = 6;
 const WP_RATE_START = [5, 600];          // Start: 5 je 10 Minuten und IP
 const WP_RATE_CODE = [10, 3600];         // Code-Eingabe: 10 Fehlversuche je Stunde und Konto
 const WP_RATE_TOKEN = [30, 600];         // falsche Tokens: 30 je 10 Minuten und IP
-const WP_FUTURE_MS = 300000;             // Zeitstempel mehr als 5 Minuten in der Zukunft → auf „jetzt“ setzen
+const WP_FUTURE_MS = 300000;
+const WP_RATE_SAVE = [120, 600];         // Speichern (Uhr + Browser zusammen): 120 je 10 Minuten und Konto
+const WP_MAX_BACKUPS = 12;               // höchstens 12 Sicherungen je Konto (älteste fliegen raus)
+/** nie als Slot-Kennung (JS-Prototyp-Namen) */
+const WP_BAD_IDS = ['__proto__', 'constructor', 'prototype'];             // Zeitstempel mehr als 5 Minuten in der Zukunft → auf „jetzt“ setzen
 /** Zeitfelder eines Slots, die bei Uhrzeit-Versatz umgerechnet werden (gleich in JS/Java) */
 const WP_SHIFT_KEYS = ['upd', 'bas', 'last', 'hatchAt', 'nextPoop', 'born', 'created', 'diedAt'];
 
@@ -59,12 +63,13 @@ function wp_merge(?array $a, ?array $b): array {
     $sa = is_array($a['slots'] ?? null) ? $a['slots'] : []; $sb = is_array($b['slots'] ?? null) ? $b['slots'] : [];
     // Grabsteine: je Slot der spätere Zeitpunkt
     $del = [];
-    foreach ([$a['del'] ?? [], $b['del'] ?? []] as $d) if (is_array($d)) foreach ($d as $id => $ts) if (wp_num($ts) && (!isset($del[(string)$id]) || $ts > $del[(string)$id])) $del[(string)$id] = $ts;
+    foreach ([$a['del'] ?? [], $b['del'] ?? []] as $d) if (is_array($d)) foreach ($d as $id => $ts) if (!in_array((string)$id, WP_BAD_IDS, true) && wp_num($ts) && (!isset($del[(string)$id]) || $ts > $del[(string)$id])) $del[(string)$id] = $ts;
     $out = $tb > $ta ? $b : $a;   // unbekannte Felder vom neueren Stand
     $slots = []; $from = []; $conf = [];
     $ids = array_keys($sa); foreach (array_keys($sb) as $id) if (!array_key_exists($id, $sa)) $ids[] = $id;
     foreach ($ids as $id) {
         $id = (string)$id;
+        if (in_array($id, WP_BAD_IDS, true)) continue;   // nie übernehmen (JS-Prototyp)
         $x = is_array($sa[$id] ?? null) ? $sa[$id] : null; $y = is_array($sb[$id] ?? null) ? $sb[$id] : null;
         if ($x === null && $y === null) continue;
         $ux = $x !== null ? wp_eff($x, $ta) : -1; $uy = $y !== null ? wp_eff($y, $tb) : -1;
@@ -108,13 +113,15 @@ function wp_shift(array $w, $delta): array {
 
 // ---------------------------------------------------------------- Prüfen & Speichern (Server)
 
+function wp_id_ok(string $id): bool { return (bool)preg_match('/^[A-Za-z0-9_-]{1,40}$/', $id) && !in_array($id, WP_BAD_IDS, true); }
+
 /** Spielstand streng prüfen; wirft InvalidArgumentException. data:-Bilder werden entfernt. */
 function wp_validate($w): array {
     if (!is_array($w) || array_is_list($w) && $w !== []) throw new InvalidArgumentException('Ungültiger Spielstand.');
     if (!isset($w['slots']) || !is_array($w['slots']) || (array_is_list($w['slots']) && $w['slots'] !== [])) throw new InvalidArgumentException('Spielstand ohne Haustiere.');
     if (count($w['slots']) > WP_MAX_SLOTS) throw new InvalidArgumentException('Maximal ' . WP_MAX_SLOTS . ' Spielstände.');
     foreach ($w['slots'] as $id => $p) {
-        if (!preg_match('/^[A-Za-z0-9_-]{1,40}$/', (string)$id)) throw new InvalidArgumentException('Ungültige Spielstand-Kennung.');
+        if (!wp_id_ok((string)$id)) throw new InvalidArgumentException('Ungültige Spielstand-Kennung.');
         if (!is_array($p) || (array_is_list($p) && $p !== [])) throw new InvalidArgumentException('Ungültiges Haustier.');
         if (isset($p['name']) && (!is_string($p['name']) || mb_strlen($p['name']) > 40)) throw new InvalidArgumentException('Ungültiger Name.');
         foreach (['upd', 'bas'] as $k) if (isset($p[$k]) && !wp_num($p[$k])) throw new InvalidArgumentException('Ungültige Zeitangabe.');
@@ -125,7 +132,7 @@ function wp_validate($w): array {
     if (isset($w['savedAt']) && !wp_num($w['savedAt'])) throw new InvalidArgumentException('Ungültige Zeitangabe.');
     if (isset($w['del'])) {
         if (!is_array($w['del'])) throw new InvalidArgumentException('Ungültige Löschliste.');
-        foreach ($w['del'] as $k => $v) if (!preg_match('/^[A-Za-z0-9_-]{1,40}$/', (string)$k) || !wp_num($v)) throw new InvalidArgumentException('Ungültige Löschliste.');
+        foreach ($w['del'] as $k => $v) if (!wp_id_ok((string)$k) || !wp_num($v)) throw new InvalidArgumentException('Ungültige Löschliste.');
     }
     return $w;
 }
@@ -164,6 +171,46 @@ function wp_encode(array $w): string {
 function wp_backup(int $uid, string $slot, array $p, string $why): void {
     fh_db()->prepare('INSERT INTO pet_backup (user_id, slot, state, saved, why) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, slot) DO UPDATE SET state = excluded.state, saved = excluded.saved, why = excluded.why')
            ->execute([$uid, mb_substr($slot, 0, 40), json_encode($p, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION), wp_now(), mb_substr($why, 0, 40)]);
+    // Obergrenze je Konto: die ältesten Sicherungen gehen (der Speicher wächst nie unbegrenzt)
+    $st = fh_db()->prepare('SELECT slot FROM pet_backup WHERE user_id = ? ORDER BY saved DESC, slot ASC');
+    $st->execute([$uid]);
+    foreach (array_slice($st->fetchAll(PDO::FETCH_COLUMN), WP_MAX_BACKUPS) as $old) fh_db()->prepare('DELETE FROM pet_backup WHERE user_id = ? AND slot = ?')->execute([$uid, (string)$old]);
+}
+function wp_backup_count(int $uid): int {
+    $st = fh_db()->prepare('SELECT COUNT(*) FROM pet_backup WHERE user_id = ?'); $st->execute([$uid]);
+    return (int)$st->fetchColumn();
+}
+
+/** Lesen + Zusammenführen + Schreiben je Konto unter Sperre (MySQL/MariaDB GET_LOCK, SQLite BEGIN IMMEDIATE) – kein verlorenes Update */
+function wp_locked(int $uid, callable $fn) {
+    $db = fh_db();
+    if (db_is_mysql()) {
+        $lock = 'gn_pet_' . substr(sha1(($db->globalPrefix ?? '') . '|' . $uid), 0, 16);
+        $st = $db->rawQuery("SELECT GET_LOCK('" . $lock . "', 10)"); $ok = (int)$st->fetchColumn() === 1; $st->closeCursor();
+        if (!$ok) throw new InvalidArgumentException('Spielstand wird gerade gespeichert – bitte gleich erneut.');
+        try {
+            $db->beginTransaction();
+            try { $r = $fn(); $db->commit(); return $r; } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        } finally { try { $db->rawQuery("SELECT RELEASE_LOCK('" . $lock . "')")->closeCursor(); } catch (Throwable $e) { /* egal */ } }
+    }
+    $db->rawExec('BEGIN IMMEDIATE');   // Schreibsperre der Datei vor dem Lesen
+    try { $r = $fn(); $db->rawExec('COMMIT'); return $r; }
+    catch (Throwable $e) { try { $db->rawExec('ROLLBACK'); } catch (Throwable $x) { /* schon zu */ } throw $e; }
+}
+/** Speichern erlaubt? (Ratenlimit je Konto, Uhr + Browser zusammen) */
+function wp_save_allowed(int $uid): bool { return wp_rate('save|' . $uid, WP_RATE_SAVE); }
+
+/** Konto deaktiviert/gebannt: alle Uhr-Tokens und offenen Anmeldungen sofort weg */
+function wp_revoke_user(int $uid): int {
+    if (!fh_db_present()) return 0;
+    fh_db()->prepare('DELETE FROM watch_pairs WHERE user_id = ?')->execute([$uid]);
+    return wp_revoke($uid);
+}
+/** Konto gelöscht: Uhren, Haustier-Stand und Sicherungen des Kontos löschen */
+function wp_delete_user(int $uid): void {
+    if (!fh_db_present()) return;
+    wp_revoke_user($uid);
+    foreach (['DELETE FROM pets WHERE user_id = ?', 'DELETE FROM pet_backup WHERE user_id = ?'] as $q) fh_db()->prepare($q)->execute([$uid]);
 }
 function wp_backups(int $uid): array {
     $st = fh_db()->prepare('SELECT slot, state, saved, why FROM pet_backup WHERE user_id = ? ORDER BY saved DESC');
@@ -185,9 +232,7 @@ function wp_sync(int $uid, array $incoming, string $who): array {
     $nowMs = wp_now_ms();
     $incoming = wp_clamp_future(wp_validate($incoming), $nowMs);
     foreach ($incoming['slots'] as $id => $p) $incoming['slots'][$id] = json_decode(json_encode(fh_pet_clean_slot($p, $uid)), true);   // nur eigene Bilder
-    $db = fh_db();
-    $db->beginTransaction();
-    try {
+    $json = wp_locked($uid, function () use ($uid, $incoming, $who, $nowMs) {
         $stored = wp_stored($uid);
         $m = wp_merge($stored, $incoming);
         foreach ($m['conflicts'] as $c) wp_backup($uid, $c['id'], $c['slot'], $c['side'] === 'a' ? 'Server-Stand (' . $who . ')' : 'Stand von ' . $who);
@@ -196,15 +241,18 @@ function wp_sync(int $uid, array $incoming, string $who): array {
         if (!$w['savedAt']) $w['savedAt'] = $nowMs;
         $json = wp_encode($w);
         if (strlen($json) > WP_MAX_BYTES) throw new InvalidArgumentException('Zu viele Daten.');
-        $db->prepare('INSERT INTO pets (user_id, state, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET state = excluded.state, updated = excluded.updated')
-           ->execute([$uid, $json, wp_now()]);
-        $db->commit();
-    } catch (Throwable $e) { if ($db->inTransaction()) $db->rollBack(); throw $e; }
+        fh_db()->prepare('INSERT INTO pets (user_id, state, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET state = excluded.state, updated = excluded.updated')
+               ->execute([$uid, $json, wp_now()]);
+        return $json;
+    });
     return json_decode($json, true);
 }
 
 /** gesicherten Slot zurückholen: wird als neuester Stand dieses Slots gespeichert (der aktuelle wird dabei selbst gesichert) */
 function wp_restore(int $uid, string $slot): array {
+    return wp_locked($uid, fn() => wp_restore_in($uid, $slot));
+}
+function wp_restore_in(int $uid, string $slot): array {
     $st = fh_db()->prepare('SELECT state FROM pet_backup WHERE user_id = ? AND slot = ?');
     $st->execute([$uid, $slot]);
     $p = json_decode((string)$st->fetchColumn(), true);
@@ -249,6 +297,12 @@ function wp_code_new(): string { $c = ''; for ($i = 0; $i < 8; $i++) $c .= WP_CO
 function wp_code_norm(string $c): string { return strtoupper((string)preg_replace('/[\s-]+/', '', $c)); }
 function wp_code_show(string $c): string { return substr($c, 0, 4) . '-' . substr($c, 4); }
 function wp_hash(string $kind, string $v): string { return hash('sha256', 'gn-watchpet|' . $kind . '|' . $v); }
+/** grobe Herkunft für die Bestätigung: IPv4 /24, IPv6 /48 (nie die ganze Adresse zeigen) */
+function wp_ip_coarse(string $ip): string {
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) { $p = explode('.', $ip); return $p[0] . '.' . $p[1] . '.' . $p[2] . '.0/24'; }
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) { $b = inet_pton($ip); $h = str_split(bin2hex(substr($b, 0, 6)), 4); return implode(':', array_map(fn($x) => ltrim($x, '0') ?: '0', $h)) . '::/48'; }
+    return 'unbekannt';
+}
 function wp_clean_name(string $n): string { $n = trim((string)preg_replace('/[\x00-\x1f\x7f<>]+/u', ' ', $n)); return mb_substr($n !== '' ? $n : 'Uhr', 0, 40); }
 
 /** Konto darf (noch) eine Uhr benutzen? '' = ja, sonst Grund */
@@ -292,7 +346,7 @@ function wp_pair_lookup(int $uid, string $code): array {
     $st->execute([wp_hash('code', $code), wp_now()]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
     if (!$r || strlen($code) !== 8) { wp_rate('code|' . $uid, WP_RATE_CODE); throw new InvalidArgumentException('Code unbekannt oder abgelaufen – auf der Uhr einen neuen anfordern.'); }
-    return ['name' => (string)$r['name'], 'created' => (int)$r['created'], 'expires' => (int)$r['expires'], 'code' => $code];
+    return ['name' => (string)$r['name'], 'created' => (int)$r['created'], 'expires' => (int)$r['expires'], 'code' => $code, 'from' => wp_ip_coarse((string)$r['ip'])];
 }
 
 /** Schritt 2 (Konto): bestätigen – der Code gilt danach nicht mehr */
@@ -417,6 +471,7 @@ function wp_handle(array $req): array {
             case 'watch_pet_save': {
                 $a = wp_auth((string)$req['token'], (string)$req['ip']);
                 if (!isset($in['state']) || !is_array($in['state'])) throw new WpError(400, 'Spielstand fehlt.');
+                if (!wp_save_allowed((int)$a['user']['id'])) throw new WpError(429, 'Zu oft gespeichert – gleich noch einmal.');
                 try { $s = wp_sync((int)$a['user']['id'], $in['state'], 'Uhr „' . $a['device']['name'] . '“'); }
                 catch (InvalidArgumentException $e) { throw new WpError(400, $e->getMessage()); }
                 return [200, ['ok' => true, 'state' => json_decode(wp_encode($s)), 'savedAt' => $s['savedAt'] ?? 0, 'now' => wp_now_ms()]];

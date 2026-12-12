@@ -525,7 +525,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tab = 'account';
                 if ($act === 'watch_check') {
                     $wi = wp_pair_lookup((int)$me['id'], (string)($_POST['code'] ?? ''));
-                    $_SESSION['wp_check'] = ['code' => $wi['code'], 'name' => $wi['name'], 'until' => $wi['expires']];
+                    $_SESSION['wp_check'] = ['code' => $wi['code'], 'name' => $wi['name'], 'until' => $wi['expires'], 'created' => $wi['created'], 'from' => $wi['from']];
                     $msg = 'Uhr „' . $wi['name'] . '“ gefunden – bitte unten bestätigen.';
                 } elseif ($act === 'watch_confirm') {
                     $wc = $_SESSION['wp_check'] ?? null; unset($_SESSION['wp_check']);
@@ -535,7 +535,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 } elseif ($act === 'watch_cancel') {
                     unset($_SESSION['wp_check']); $msg = 'Abgebrochen.';
                 } else {
-                    $n = wp_revoke((int)$me['id'], max(0, (int)($_POST['id'] ?? 0)));
+                    $n = wp_revoke((int)$me['id'], max(1, (int)($_POST['id'] ?? 0)));
                     audit('Uhr getrennt (Fluffogotchi)', $n . ' Gerät(e)', 'security');
                     $msg = $n ? 'Uhr getrennt – ihr Zugang gilt ab sofort nicht mehr.' : 'Nichts zu trennen.';
                 }
@@ -591,7 +591,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         try { if (inbox_alias_on_rename($uid, (string)$was['username'], $username)) audit('Postfach: alte Adresse bleibt Alias', $was['username'] . ' → ' . $username . ' (' . MAIL_ALIAS_DAYS . ' Tage)', 'info'); } catch (Throwable $e) { error_log('inbox alias: ' . $e->getMessage()); }
                     }
                     if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid);   // neu anmelden lassen
-                    if (!$active) { try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ } }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                    if (!$active) { try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ } try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ } }   // über GhostNode verbundene Nexus-Geräte widerrufen
                     if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));
                     audit('Benutzer geändert', $username . ($active ? '' : ' · deaktiviert') . ($pw !== '' ? ' · Passwort neu gesetzt' : ''), 'security');
@@ -617,6 +617,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostNode Upload: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                 idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg
                 try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 audit('Benutzer gelöscht', $u['username'], 'security');
                 $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
@@ -650,6 +651,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$uid]);
                             user_bump_sessions($uid);
                             try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                            try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhr-Tokens
                             break;
                         case 'logout': if (!$self) user_bump_sessions($uid); break;
                         case 'must_change': $db->prepare('UPDATE users SET must_change_pw = 1 WHERE id = ?')->execute([$uid]); break;
@@ -669,6 +671,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             if (function_exists('upl_delete_user')) upl_delete_user($uid);   // 📤 GhostNode Upload: Dateien weg (410), gesperrte bleiben 30 Tage in der Quarantäne
                             idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht
                             try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                            try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                             $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                             break;
                         default: throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -2391,9 +2394,12 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                 <p class="muted small">Für <b>🐾 Fluffogotchi</b> auf der Nexus-Watch-App (Wear OS): Auf der Uhr „Mit GhostNode verbinden“ wählen und den 8-stelligen Code hier eingeben. Die Uhr bekommt einen eigenen Zugang nur für dein Haustier – nie für dein Konto oder andere Bereiche. Trennen geht jederzeit (unten bei „Meine Geräte“).</p>
                 <?php if ($wp_chk): ?>
                     <p>Gerät: <b data-no-i18n><?php echo e($wp_chk['name']); ?></b> · Code <code data-no-i18n><?php echo e(wp_code_show($wp_chk['code'])); ?></code></p>
+                    <p class="small"><span>Angefordert</span> <b data-no-i18n><?php echo e(date('d.m.Y H:i', (int)($wp_chk['created'] ?? 0))); ?></b> · <span>Herkunft (grob)</span> <code data-no-i18n><?php echo e((string)($wp_chk['from'] ?? '')); ?></code></p>
+                    <p class="wp-warn"><b>⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.</b></p>
                     <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="watch_confirm"><button class="btn btn-sm btn-gold">⌚ Diese Uhr verbinden</button></form>
                     <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="watch_cancel"><button class="btn btn-sm">Abbrechen</button></form>
                 <?php else: ?>
+                    <p class="small"><b>⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.</b></p>
                     <form method="POST" class="ip-add" autocomplete="off"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="watch_check"><input type="text" id="wpCode" name="code" aria-label="Code von der Uhr" required maxlength="12" placeholder="ABCD-EFGH" autocapitalize="characters" spellcheck="false" class="code-input" data-no-i18n><button class="btn btn-sm btn-gold">Code prüfen</button></form>
                 <?php endif; ?>
             </div>

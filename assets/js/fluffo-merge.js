@@ -15,18 +15,21 @@
     const obj = v => v && typeof v === 'object' && !Array.isArray(v);
     const eff = (p, t) => (obj(p) && num(p.upd) ? p.upd : t);
     const clone = v => JSON.parse(JSON.stringify(v));
+    const BAD = ['__proto__', 'constructor', 'prototype'];   // nie als Slot-Kennung (Prototyp-Verschmutzung)
+    const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
     function merge(a, b) {
         a = obj(a) ? a : {}; b = obj(b) ? b : {};
         const ta = num(a.savedAt) ? a.savedAt : 0, tb = num(b.savedAt) ? b.savedAt : 0;
         const sa = obj(a.slots) ? a.slots : {}, sb = obj(b.slots) ? b.slots : {};
-        const del = {};
-        [a.del, b.del].forEach(d => { if (obj(d)) Object.keys(d).forEach(id => { if (num(d[id]) && (!(id in del) || d[id] > del[id])) del[id] = d[id]; }); });
+        const del = Object.create(null);
+        [a.del, b.del].forEach(d => { if (obj(d)) Object.keys(d).forEach(id => { if (!BAD.includes(id) && num(d[id]) && (!(id in del) || d[id] > del[id])) del[id] = d[id]; }); });
         const out = clone(tb > ta ? b : a);
-        const slots = {}, from = {}, conf = [];
-        const ids = Object.keys(sa).concat(Object.keys(sb).filter(id => !Object.prototype.hasOwnProperty.call(sa, id)));
+        const slots = Object.create(null), from = Object.create(null), conf = [];
+        const ids = Object.keys(sa).concat(Object.keys(sb).filter(id => !own(sa, id)));
         ids.forEach(id => {
-            const x = obj(sa[id]) ? sa[id] : null, y = obj(sb[id]) ? sb[id] : null;
+            if (BAD.includes(id)) return;
+            const x = own(sa, id) && obj(sa[id]) ? sa[id] : null, y = own(sb, id) && obj(sb[id]) ? sb[id] : null;
             if (!x && !y) return;
             const ux = x ? eff(x, ta) : -1, uy = y ? eff(y, tb) : -1;
             let win, side, u;
@@ -49,7 +52,7 @@
         if (dk.length > 30) { dk.sort((p, q) => del[q] - del[p]); const keep = {}; dk.slice(0, 30).forEach(k => { keep[k] = del[k]; }); Object.keys(del).forEach(k => { if (!(k in keep)) delete del[k]; }); }
         let act = tb > ta ? b.active : a.active;
         const oth = tb > ta ? a.active : b.active;
-        if (typeof act !== 'string' || !slots[act]) act = typeof oth === 'string' && slots[oth] ? oth : (keys[0] !== undefined ? keys[0] : null);
+        if (typeof act !== 'string' || !own(slots, act)) act = typeof oth === 'string' && own(slots, oth) ? oth : (keys[0] !== undefined ? keys[0] : null);
         out.v = 3; out.slots = slots; out.active = act; out.savedAt = Math.max(ta, tb); out.del = del;
         return { state: out, conflicts: conf };
     }
