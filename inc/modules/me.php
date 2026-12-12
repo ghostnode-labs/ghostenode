@@ -491,6 +491,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/avatarbasen.php'; $out['avatarbasen'] = ab_export_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
     try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_export($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     try { require_once __DIR__ . '/kofirole.php'; $out['kofi'] = kr_export($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
+    try { require_once __DIR__ . '/gsantrag.php'; $out['antraege'] = gsa_export($uid); } catch (Throwable $e) { /* Gameserver-/Speicher-Anträge */ }
     try { $out['dashboard'] = user_kv_all($uid); } catch (Throwable $e) { /* 9.0: Dashboard-Anordnung, Notizbuch, Lesezeichen … */ }
     try {
         require_once APP_ROOT . '/inc/modules/vrchat.php';
@@ -531,6 +532,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/avatarbasen.php'; ab_delete_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
     try { require_once __DIR__ . '/newsletter.php'; news_delete_user($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     try { require_once __DIR__ . '/kofirole.php'; kr_delete_user($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
+    try { require_once __DIR__ . '/gsantrag.php'; gsa_delete_user($uid); } catch (Throwable $e) { /* Gameserver-/Speicher-Anträge */ }
     try { require_once __DIR__ . '/roadmapvote.php'; rv_db()->prepare('DELETE FROM roadmap_votes WHERE user_id = ?')->execute([$uid]); rv_db()->prepare('DELETE FROM roadmap_vote_log WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* 9.4: Roadmap-Stimmen */ }
     try { require_once __DIR__ . '/feedback.php'; fb_delete_user($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center (Meldungen, Stimmen, Screenshots) */ }
     try { require_once __DIR__ . '/spaces.php'; cs_delete_user($uid); am_delete_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume (eigene Räume übertragen/löschen), Auto-Moderation */ }

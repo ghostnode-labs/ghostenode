@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 require_once __DIR__ . '/inc/modules/activitypub.php';
                 $r = ap_post_share($uid, (int)($_POST['post'] ?? 0), !empty($_POST['share']));
                 $msg = $r['share'] ? ($r['federated'] ? 'Beitrag wird im Fediverse geteilt.' : 'Zum Teilen markiert – erscheint, sobald dein Fediverse-Profil an ist.') : 'Beitrag wird nicht mehr geteilt (Löschung an die Follower).'; break;
-            case 'docs_key_save': case 'docs_key_clear':   // CryptPad-Schlüssel für den Supporter-Speicher (inc/modules/docs.php)
+            case 'docs_key_save': case 'docs_key_clear':   // CryptPad-Schlüssel für „Mehr Speicher“ (inc/modules/docs.php)
                 require_once __DIR__ . '/inc/modules/docs.php';
                 if ($_POST['action'] === 'docs_key_clear') { docs_key_clear($me); $msg = 'CryptPad-Schlüssel gelöscht.'; }
                 else { docs_key_set($me, (string)($_POST['docs_key'] ?? '')); $msg = 'CryptPad-Schlüssel gespeichert.'; }
@@ -101,6 +101,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (nw_rate_over('kofi-code|' . $uid, 5)) throw new RuntimeException('Bitte einen Moment warten und dann noch einmal versuchen.');
                 if ($_POST['action'] === 'kofi_unlink') { kr_unlink($uid); $msg = 'Ko-fi-Verknüpfung gelöst – künftige Zahlungen werden nicht mehr automatisch zugeordnet.'; }
                 else { $GLOBALS['kofi_new_code'] = kr_code_new($uid); $msg = 'Neuer Ko-fi-Code erzeugt.'; }
+                break;
+            case 'gsa_request': case 'gsa_cancel':   // 🎮💾 Antrag auf Gameserver bzw. mehr Speicher (inc/modules/gsantrag.php) – entscheiden nur Besitzerin/Recht gameserver.approve
+                require_once __DIR__ . '/inc/modules/gsantrag.php'; require_once __DIR__ . '/inc/modules/nexuswarn.php';
+                if (!empty($me['preview'])) throw new RuntimeException('Nicht während „Ansicht als Rolle“.');
+                if (nw_rate_over('gsa|' . $uid, 10)) throw new RuntimeException('Bitte einen Moment warten und dann noch einmal versuchen.');
+                try {
+                    if ($_POST['action'] === 'gsa_cancel') $msg = gsa_cancel($me, (int)($_POST['id'] ?? 0));
+                    else {
+                        $gk = (string)($_POST['kind'] ?? '');
+                        $gr = gsa_request($me, $gk, ['game' => $_POST['game'] ?? '', 'reason' => $_POST['reason'] ?? '', 'rules' => $_POST['rules'] ?? '']);
+                        $msg = $gr['status'] === 'warteliste' ? 'Antrag gestellt – alle Plätze sind vergeben, er steht auf der Warteliste.' : 'Antrag gestellt – du bekommst die Entscheidung als Nachricht in dein Postfach.';
+                    }
+                } catch (InvalidArgumentException $e) { throw new RuntimeException($e->getMessage()); }
                 break;
             case 'lic_xfer': case 'lic_xfer_ans': case 'lic_dev': case 'lic_remind':   // 9.9 Lizenzen 2.0 (inc/modules/nexuslic.php)
                 require_once __DIR__ . '/inc/modules/nexuslic.php';
@@ -132,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $err = $e->getMessage(); }
 }
 $p = me_get($uid); $d = $p['d'];
-$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'blocks' => ['🧱', 'Seiten-Baukasten'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
+$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'blocks' => ['🧱', 'Seiten-Baukasten'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'gameserver' => ['🎮', 'Gameserver'], 'speicher' => ['💾', 'Mehr Speicher'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
 require_once __DIR__ . '/inc/modules/docs.php';
 if (docs_user_allowed($me) && docs_url() !== '') $TABS = array_slice($TABS, 0, -1, true) + ['docs' => ['📝', 'Dokumente']] + array_slice($TABS, -1, 1, true);   // vor „Datenschutz“
 if (!isset($TABS[$tab])) $tab = 'notes';
@@ -160,6 +173,8 @@ body.me{padding:0;display:block}
 .me-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;width:100%}
 .me-themes label{display:flex;gap:6px;align-items:center;padding:8px;border:1px solid var(--border-color);cursor:pointer;min-width:0}
 .ok{color:var(--accent-green)}.bad{color:var(--accent-red)}
+.gsa-why{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0;padding:8px 10px;border-left:3px solid var(--border-color)}.me-row textarea{font:inherit;color:inherit;background:var(--panel-bg);border:1px solid var(--border-color);padding:8px;min-height:88px}
+.me-card ul{margin:6px 0 10px;padding-left:20px}
 .lic-key{border-bottom:1px solid rgba(255,255,255,.08);padding:6px 0 10px}.lic-key:last-child{border-bottom:0}
 .lic-dev summary{cursor:pointer;min-height:28px;display:flex;align-items:center;color:var(--accent-cyan);font-size:.85rem}.lic-dev summary:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
 .muted{color:var(--text-muted);font-size:.85rem}
@@ -306,12 +321,55 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <div class="me-row"><label for="licRemind">Erinnern</label><select id="licRemind" name="days"><?php foreach (NL_REMIND_CHOICES as $dd) echo '<option value="' . $dd . '"' . ($dd === $lic['remind'] ? ' selected' : '') . '>' . ($dd ? $dd . ' Tage vor Ablauf' : 'nie') . '</option>'; ?></select><button class="btn">Speichern</button></div>
 <p class="muted">Die Erinnerung kommt in dein internes Postfach und unter 🔔 Benachrichtigungen. Die App erinnert zusätzlich selbst 14, 7 und 1 Tag vorher.</p></form>
 
+<?php elseif ($tab === 'gameserver' || $tab === 'speicher'): require_once __DIR__ . '/inc/modules/gsantrag.php'; require_once __DIR__ . '/inc/modules/pellimits.php'; require_once __DIR__ . '/inc/modules/upload.php'; $gk = $tab; $gp = gsa_profile($me)[$gk]; $gg = $gp['grant']; $go = $gp['open']; $gl = $gp['last']; $gcfg = $gk === 'gameserver' ? plim_config() : null; ?>
+<?php if ($gk === 'gameserver'): $gtier = $gg && $gg['tier'] === 'supporter' ? 'supporter' : 'genehmigt'; $gpanel = sitenav_service_urls()['panel'] ?? ''; ?>
+<div class="me-card"><h3>🎮 Gameserver</h3>
+<p class="muted">Eigene Server im Gameserver-Panel gibt es nur auf Antrag und nach Genehmigung – nicht für Geld. Wer sich im Panel anmeldet, kann auch ohne eigenen Server eingeladene Server bedienen.</p>
+<?php if ($gg): ?><p class="ok">✓ <b>Genehmigt</b><?php echo (int)$gg['decided_at'] ? ' seit ' . e(date('d.m.Y', (int)$gg['decided_at'])) : ''; ?> – du kannst im Panel einen Server anlegen.</p>
+<p>Deine Grenzen (Stufe „<?php echo e(PLIM_TIERS[$gtier]); ?>“): <b><?php echo e(plim_tier_text($gcfg['tiers'][$gtier])); ?></b></p>
+<?php if ($gpanel !== ''): ?><p><a class="btn btn-gold" href="<?php echo e($gpanel); ?>" target="_blank" rel="noopener noreferrer">🎮 Zum Gameserver-Panel ↗</a></p><?php endif; ?>
+<p class="muted">Die Genehmigung kann bei Missbrauch zurückgezogen werden; deine Server werden dann gesperrt, aber nicht gelöscht. Bei einer Sperre deines Kontos gilt dasselbe, bis die Sperre endet.</p>
+<?php elseif ($go): ?><p><b>Dein Antrag ist offen</b> (<?php echo $go['status'] === 'warteliste' ? 'Warteliste, Platz ' . (int)gsa_wait_pos($go) : 'wird geprüft'; ?>) – gestellt am <?php echo e(date('d.m.Y', (int)$go['created'])); ?>.</p>
+<p class="muted">Spiel: <span data-no-i18n><?php echo e($go['game']); ?></span></p><p class="gsa-why" data-no-i18n><?php echo e($go['reason']); ?></p>
+<form method="POST" class="me-row"><input type="hidden" name="tab" value="gameserver"><input type="hidden" name="action" value="gsa_cancel"><input type="hidden" name="id" value="<?php echo (int)$go['id']; ?>"><button class="btn btn-sm">Antrag zurückziehen</button></form>
+<?php else: ?><?php if ($gl): ?><p class="<?php echo $gl['status'] === 'abgelehnt' ? 'bad' : 'muted'; ?>"><?php echo $gl['status'] === 'abgelehnt' ? 'Dein letzter Antrag wurde abgelehnt' : 'Deine Genehmigung wurde zurückgezogen'; ?><?php echo (string)$gl['note'] !== '' ? ': ' : '.'; ?><span data-no-i18n><?php echo e($gl['note']); ?></span></p><?php endif; ?>
+<?php if ($gp['block']): ?><p class="bad"><?php echo e($gp['block']); ?></p><?php elseif ($gp['wait']): ?><p class="muted"><?php echo e($gp['wait']); ?></p><?php else: ?>
+<p class="muted">Du hast noch keinen Gameserver. Leistung nach Genehmigung: <b><?php echo e(plim_tier_text($gcfg['tiers']['genehmigt'])); ?></b>.<?php echo gsa_free() <= 0 ? ' Alle Plätze sind gerade vergeben – dein Antrag käme auf die Warteliste.' : ''; ?></p><?php endif; ?>
+<?php endif; ?></div>
+<?php if (!$gg && !$go && !$gp['block'] && !$gp['wait']): ?>
+<form method="POST" class="me-card"><input type="hidden" name="tab" value="gameserver"><input type="hidden" name="action" value="gsa_request"><input type="hidden" name="kind" value="gameserver"><h3>📝 Antrag stellen</h3>
+<div class="me-row"><label for="gsaGame">Spiel</label><input type="text" id="gsaGame" name="game" maxlength="<?php echo GSA_GAME_MAX; ?>" required autocomplete="off" data-no-i18n></div>
+<div class="me-row"><label for="gsaWhy">Kurze Begründung (höchstens <?php echo GSA_REASON_MAX; ?> Zeichen)</label><textarea id="gsaWhy" name="reason" rows="4" minlength="<?php echo GSA_REASON_MIN; ?>" maxlength="<?php echo GSA_REASON_MAX; ?>" required style="flex:1;min-width:240px"></textarea></div>
+<p class="muted">Regeln:</p><ul class="muted"><?php foreach (GSA_RULES['gameserver'] as $gr): ?><li><?php echo e($gr); ?></li><?php endforeach; ?></ul>
+<div class="me-row"><label class="check" for="gsaRules" style="min-width:0"><input type="checkbox" id="gsaRules" name="rules" value="1" required> Ich habe die Regeln gelesen und bestätige sie.</label></div>
+<div class="me-row"><button class="btn btn-gold">Antrag senden</button></div></form>
+<?php endif; ?>
+<?php else: ?>
+<div class="me-card"><h3>💾 Mehr Speicher</h3>
+<p class="muted">Mehr Speicher für Dokumente (CryptPad) und ein größeres Upload-Kontingent gibt es nur auf Antrag und nach Genehmigung – nicht für Geld.</p>
+<?php if ($gg): ?><p class="ok">✓ <b>Genehmigt</b><?php echo (int)$gg['decided_at'] ? ' seit ' . e(date('d.m.Y', (int)$gg['decided_at'])) : ''; ?></p>
+<p>Dokumente (CryptPad): <b><?php echo e(docs_fmt_mb(docs_supporter_mb())); ?></b> – trag dafür unter <a href="me.php?tab=docs">Dokumente</a> deinen CryptPad-Schlüssel ein. Uploads: <b><?php echo e(docs_fmt_mb(gsa_upload_mb())); ?></b> Kontingent.</p>
+<?php elseif ($go): ?><p><b>Dein Antrag ist offen</b> – gestellt am <?php echo e(date('d.m.Y', (int)$go['created'])); ?>.</p><p class="gsa-why" data-no-i18n><?php echo e($go['reason']); ?></p>
+<form method="POST" class="me-row"><input type="hidden" name="tab" value="speicher"><input type="hidden" name="action" value="gsa_cancel"><input type="hidden" name="id" value="<?php echo (int)$go['id']; ?>"><button class="btn btn-sm">Antrag zurückziehen</button></form>
+<?php else: ?><p class="muted">Normal: Dokumente <?php echo e(docs_quota_mb() > 0 ? docs_fmt_mb(docs_quota_mb()) : 'Standard der Instanz'); ?> · Uploads <?php echo e(docs_fmt_mb(upl_settings()['quota_mb'])); ?>. Mit Genehmigung: Dokumente <?php echo e(docs_fmt_mb(docs_supporter_mb())); ?> · Uploads <?php echo e(docs_fmt_mb(gsa_upload_mb())); ?>.</p>
+<?php if ($gl): ?><p class="<?php echo $gl['status'] === 'abgelehnt' ? 'bad' : 'muted'; ?>"><?php echo $gl['status'] === 'abgelehnt' ? 'Dein letzter Antrag wurde abgelehnt' : 'Deine Genehmigung wurde zurückgezogen'; ?><?php echo (string)$gl['note'] !== '' ? ': ' : '.'; ?><span data-no-i18n><?php echo e($gl['note']); ?></span></p><?php endif; ?>
+<?php if ($gp['block']): ?><p class="bad"><?php echo e($gp['block']); ?></p><?php elseif ($gp['wait']): ?><p class="muted"><?php echo e($gp['wait']); ?></p><?php endif; ?><?php endif; ?></div>
+<?php if (!$gg && !$go && !$gp['block'] && !$gp['wait']): ?>
+<form method="POST" class="me-card"><input type="hidden" name="tab" value="speicher"><input type="hidden" name="action" value="gsa_request"><input type="hidden" name="kind" value="speicher"><h3>📝 Antrag stellen</h3>
+<div class="me-row"><label for="gsaWhy">Kurze Begründung (höchstens <?php echo GSA_REASON_MAX; ?> Zeichen)</label><textarea id="gsaWhy" name="reason" rows="4" minlength="<?php echo GSA_REASON_MIN; ?>" maxlength="<?php echo GSA_REASON_MAX; ?>" required style="flex:1;min-width:240px"></textarea></div>
+<p class="muted">Regeln:</p><ul class="muted"><?php foreach (GSA_RULES['speicher'] as $gr): ?><li><?php echo e($gr); ?></li><?php endforeach; ?></ul>
+<div class="me-row"><label class="check" for="gsaRules" style="min-width:0"><input type="checkbox" id="gsaRules" name="rules" value="1" required> Ich habe die Regeln gelesen und bestätige sie.</label></div>
+<div class="me-row"><button class="btn btn-gold">Antrag senden</button></div></form>
+<?php endif; ?>
+<?php endif; ?>
+
 <?php elseif ($tab === 'kofi'): require_once __DIR__ . '/inc/modules/kofirole.php'; $kp = kr_profile($uid); $kcode = (string)($GLOBALS['kofi_new_code'] ?? ''); ?>
 <div class="me-card"><h3>💖 Ko-fi-Supporter</h3>
-<?php if ($kp['state'] === 'aktiv' && $kp['expires'] > time()): ?><p class="ok">✓ Supporter bis <b><?php echo e(date('d.m.Y', $kp['expires'])); ?></b> – jede Monatszahlung bei Ko-fi verlängert automatisch.</p>
+<?php if ($kp['state'] === 'aktiv' && $kp['expires'] > time()): ?><p class="ok">✓ Dank-Abzeichen „Supporter“ bis <b><?php echo e(date('d.m.Y', $kp['expires'])); ?></b> – jede Monatszahlung bei Ko-fi verlängert automatisch.</p>
 <?php elseif ($kp['state'] === 'vermerk' && $kp['expires'] > time()): ?><p>Deine Ko-fi-Mitgliedschaft ist bis <b><?php echo e(date('d.m.Y', $kp['expires'])); ?></b> vermerkt (dein Konto behält seine Rollen unverändert).</p>
-<?php elseif ($kp['state'] === 'abgelaufen'): ?><p class="muted">Deine Ko-fi-Mitgliedschaft ist abgelaufen. Mit einer neuen Zahlung der Stufe „<?php echo e($kp['tier']); ?>“ bist du wieder Supporter.</p>
-<?php else: ?><p class="muted">Mit einer Ko-fi-Mitgliedschaft der Stufe „<?php echo e($kp['tier']); ?>“ bekommst du hier die Rolle „Supporter“ (mehr Speicher, größeres Upload-Kontingent, Abzeichen).</p><?php endif; ?>
+<?php elseif ($kp['state'] === 'abgelaufen'): ?><p class="muted">Deine Ko-fi-Mitgliedschaft ist abgelaufen. Mit einer neuen Zahlung der Stufe „<?php echo e($kp['tier']); ?>“ bekommst du das Dank-Abzeichen wieder.</p>
+<?php else: ?><p class="muted">Mit einer Ko-fi-Mitgliedschaft der Stufe „<?php echo e($kp['tier']); ?>“ bekommst du hier das Dank-Abzeichen „Supporter“.</p><?php endif; ?>
+<p class="muted"><b>Freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung.</b> Das Abzeichen ist nur ein Dankeschön und gibt keine Vorteile. Gameserver und mehr Speicher gibt es nur auf Antrag: <a href="me.php?tab=gameserver">🎮 Gameserver</a> · <a href="me.php?tab=speicher">💾 Mehr Speicher</a>.</p>
 <?php if ($kp['linked']): ?><p class="muted">Deine Ko-fi-E-Mail ist verknüpft (wir speichern nur eine Prüfsumme, nie die Adresse) – Monatszahlungen werden automatisch zugeordnet.</p><?php endif; ?>
 </div>
 <div class="me-card" id="kofi-link"><h3>🔗 Ko-fi verknüpfen</h3>
@@ -326,7 +384,7 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <?php elseif ($tab === 'docs'): $dk = docs_key_get($uid); [$dmb, $dtxt, $dsup] = docs_storage_for($uid); $dhost = docs_host(); ?>
 <div class="me-card"><h3>📝 Dokumente (CryptPad) – Speicher</h3>
 <p>Speicher: <b><?php echo e($dtxt); ?></b></p>
-<p class="muted"><?php echo $dsup ? 'Danke fürs Unterstützen! Damit der größere Speicher in CryptPad ankommt, trag unten den öffentlichen Schlüssel deines CryptPad-Kontos ein.' : 'Als Supporter (Nexus-Lizenz über Ko-fi/Patreon) bekommst du mehr Speicher – er wird automatisch freigeschaltet, sobald du die Rolle hast und unten deinen CryptPad-Schlüssel eingetragen hast.'; ?></p></div>
+<p class="muted"><?php echo $dsup ? 'Dein Antrag auf mehr Speicher ist genehmigt. Damit der größere Speicher in CryptPad ankommt, trag unten den öffentlichen Schlüssel deines CryptPad-Kontos ein.' : 'Mehr Speicher gibt es auf Antrag (nicht für Geld): unter „Mehr Speicher“ stellst du den Antrag; nach der Genehmigung trägst du unten deinen CryptPad-Schlüssel ein.'; ?> <a href="me.php?tab=speicher">💾 Mehr Speicher</a></p></div>
 <form method="POST" class="me-card" id="docs-key"><input type="hidden" name="tab" value="docs"><input type="hidden" name="action" value="docs_key_save"><h3>🔑 CryptPad-Schlüssel</h3>
 <p class="muted">CryptPad kennt dein Konto nur über den <b>öffentlichen Signaturschlüssel</b> – die Webseite sieht ihn nicht von selbst. So findest du ihn: in CryptPad oben rechts auf dein Konto ▸ <b>Einstellungen</b> ▸ <b>Konto</b> ▸ „Öffentlicher Signaturschlüssel“ kopieren. Er sieht so aus: <code data-no-i18n>[name@<?php echo e($dhost); ?>/…=]</code>. Der Schlüssel ist öffentlich und gibt keinen Zugriff auf deine Dokumente.</p>
 <?php if ($dk !== ''): ?><p>Gespeichert: <code data-no-i18n><?php echo e($dk); ?></code></p><?php endif; ?>
