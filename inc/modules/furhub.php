@@ -50,6 +50,19 @@ function fh_migrate(PDO $db): void {
                    CREATE TABLE IF NOT EXISTS userdata (user_id INTEGER NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, k));
                    PRAGMA user_version = 4;");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 5) {
+        // ⌚ Fluffogotchi auf der Uhr (inc/modules/watchpet.php): Anmelde-Codes, Uhr-Tokens (nur SHA-256), Ratenfenster, Sicherung überschriebener Slots
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS watch_pairs (poll_hash TEXT PRIMARY KEY, code_hash TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, expires INTEGER NOT NULL, user_id INTEGER NOT NULL DEFAULT 0, last_poll INTEGER NOT NULL DEFAULT 0);
+            CREATE INDEX IF NOT EXISTS idx_watch_pairs_code ON watch_pairs(code_hash);
+            CREATE TABLE IF NOT EXISTS watch_devices (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL, scope TEXT NOT NULL DEFAULT 'pet', created INTEGER NOT NULL, last_used INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_watch_devices_token ON watch_devices(token_hash);
+            CREATE INDEX IF NOT EXISTS idx_watch_devices_user ON watch_devices(user_id);
+            CREATE TABLE IF NOT EXISTS watch_rate (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS pet_backup (user_id INTEGER NOT NULL, slot TEXT NOT NULL, state TEXT NOT NULL, saved INTEGER NOT NULL, why TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id, slot));
+            PRAGMA user_version = 5;
+        ");
+    }
 }
 
 /** Namen & Farben der Benutzer (aus der Site-DB) */
@@ -325,27 +338,31 @@ function fh_pet_get(int $uid): ?array {
     return $r ? ['state' => json_decode($r['state'], true), 'updated' => (int)$r['updated']] : null;
 }
 
-function fh_pet_save(int $uid, string $json): void {
+/** Ein Spielstand: nur eigene, gespeicherte Bilder; leere Objekte bleiben Objekte */
+function fh_pet_clean_slot(array $p, int $uid): array {
+    foreach ((array)($p['images'] ?? []) as $k => $u) {
+        if (!is_string($u) || !preg_match(FH_IMG_RE, $u, $m) || fh_img_owner($m[1]) !== $uid) unset($p['images'][$k]);
+    }
+    foreach (['images', 'inv', 'stat', 'randomLook', 'cfg', 'fx'] as $k) if (isset($p[$k])) $p[$k] = (object)$p[$k];
+    return $p;
+}
+
+/**
+ * Stand speichern. Version 3 (mehrere Spielstände) wird mit dem gespeicherten Stand zusammengeführt – „was neuer ist, gewinnt“
+ * je Slot (inc/modules/watchpet.php, gleiche Regel wie Uhr und Browser) – und der gespeicherte Stand zurückgegeben.
+ */
+function fh_pet_save(int $uid, string $json): ?array {
     if (strlen($json) > 250000) throw new InvalidArgumentException('Zu viele Daten.');
     $state = json_decode($json, true);
     if (!is_array($state)) throw new InvalidArgumentException('Ungültige Daten.');
-    // Ein Spielstand: nur eigene, gespeicherte Bilder; leere Objekte bleiben Objekte
-    $clean = function (array $p) use ($uid): array {
-        foreach ((array)($p['images'] ?? []) as $k => $u) {
-            if (!is_string($u) || !preg_match(FH_IMG_RE, $u, $m) || fh_img_owner($m[1]) !== $uid) unset($p['images'][$k]);
-        }
-        foreach (['images', 'inv', 'stat', 'randomLook', 'cfg', 'fx'] as $k) if (isset($p[$k])) $p[$k] = (object)$p[$k];
-        return $p;
-    };
     if (isset($state['slots']) && is_array($state['slots'])) {   // Version 3: mehrere Spielstände
-        if (count($state['slots']) > 6) throw new InvalidArgumentException('Maximal 6 Spielstände.');
-        foreach ($state['slots'] as $id => $p) $state['slots'][$id] = is_array($p) ? $clean($p) : null;
-        $state['slots'] = (object)array_filter($state['slots']);
-    } else {
-        $state = $clean($state);
+        require_once __DIR__ . '/watchpet.php';
+        return wp_sync($uid, $state, 'Browser');
     }
+    $state = fh_pet_clean_slot($state, $uid);   // sehr alter Stand (v1/v2) – wie bisher
     fh_db()->prepare('INSERT INTO pets (user_id, state, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET state = excluded.state, updated = excluded.updated')
            ->execute([$uid, json_encode($state, JSON_UNESCAPED_UNICODE), time()]);
+    return null;
 }
 
 // ---------- Karten ----------
