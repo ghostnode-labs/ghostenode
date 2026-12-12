@@ -178,15 +178,15 @@ $rm_default = [
     'Nexus Pulse: Reddit wieder verfügbar über die offizielle API (Weg über die GhostNode-Webseite)' => 'done', '🔞 NSFW-Ausbau (Details im NSFW-Changelog)' => 'done',
     // Plattform & Marktplatz (seit 4.4)
     'Plugin-Marktplatz in der App (Suchen, Kategorien, Bewertungen, Screenshots)' => 'wip', 'Nur signierte, geprüfte Pakete; Rechte werden vor der Installation angezeigt' => 'done',
-    'Automatische Plugin-Updates mit Änderungsprotokoll' => 'done', 'Plugin-SDK mit Vorlagen, Dokumentation und lokalem Test-Modus' => 'wip',
+    'Automatische Plugin-Updates mit Änderungsprotokoll' => 'done', 'Plugin-SDK mit Vorlagen, Dokumentation und lokalem Test-Modus' => 'done',
     'Einreichen von Plugins über die Website mit Prüf-Workflow' => 'done',
     // Discord-Bot
-    'Discord-Bot auf dem eigenen Server (dauerhafte Gateway-Verbindung)' => 'done', 'Slash-Befehle: /status, /welt, /puls, /poster, /release' => 'wip',
+    'Discord-Bot auf dem eigenen Server (dauerhafte Gateway-Verbindung)' => 'done', 'Slash-Befehle: /status, /welt, /puls, /poster, /release' => 'done',
     'Neue Releases, Events und Poster automatisch posten' => 'done',
     // Web & Foren
     'WoltLab-Core-Plugin: BBCodes [vrcworld] und [vrcavatar] mit Info-Karten' => 'done', 'Nexus-Web-Dashboard im Browser (Freunde, Welten, Kalender – nur lesen)' => 'done',
     // Android
-    'Homescreen-Widgets: Freunde online, Puls, nächstes Event' => 'done', 'Nexus-Knöpfe als Schnellzugriff und Kachel in den Schnelleinstellungen' => 'wip',
+    'Homescreen-Widgets: Freunde online, Puls, nächstes Event' => 'done', 'Nexus-Knöpfe als Schnellzugriff und Kachel in den Schnelleinstellungen' => 'done',
     // Events & Social
     'Event-Planer mit VRChat-Gruppen-Events, Zusagen und Erinnerungen' => 'done', 'Gemeinsame Instanz-Einladungen für Freundesgruppen' => 'done',
     'Treffen-Rückblick: wer, wo, wie lange – als Karte und Zeitachse' => 'done',
@@ -212,7 +212,7 @@ $rm_default = [
     'Sicherheits-Header (CSP), Anfrage-Limits, Schutz vor Spam' => 'wip',
     // 6.x – bereits umgesetzt (5.4 – 6.0)
     'Oberfläche 2.0: neue Schriftarten, eigene Schrift-Datei, Schriftgröße, Dichte und Ecken' => 'done', 'Akzentfarbe frei wählbar, Kontrast-Modus und Farbschwäche-Modi' => 'done',
-    'Lizenzen 2.0: Übersicht aller Schlüssel, Ablauf-Erinnerung, Geräte und Übertragung' => 'wip', 'Admin: Schlüssel ausstellen, verlängern, sperren – mit Protokoll' => 'wip',
+    'Lizenzen 2.0: Übersicht aller Schlüssel, Ablauf-Erinnerung, Geräte und Übertragung' => 'done', 'Admin: Schlüssel ausstellen, verlängern, sperren – mit Protokoll' => 'done',
     'Web-API (PHP) mit API-Schlüsseln, Limits und Dokumentations-Seite' => 'done', 'Dashboard-Baukasten: Widgets per Drag & Drop, Sichtbarkeit je Gast / angemeldet / Rolle' => 'done',
     'Profil-Anfragen: 18+-Profile können sich gegenseitig anfragen – nur mit beidseitiger Zustimmung sichtbar' => 'done', 'Privater Vorlieben-Abgleich zwischen freigegebenen Profilen' => 'done',
     'Einverständnis-Check vor jeder gemeinsamen Session' => 'done', 'Kompatibilitäts-Anzeige nur bei gegenseitiger Freigabe' => 'done',
@@ -246,7 +246,7 @@ $rm_default = [
     'Benachrichtigungs-Center auf der Webseite (Antworten, Events, Releases)' => 'done',
     'Download-Center mit Prüfsummen und Installationshilfe' => 'done',
     'Nexus Web als installierbare App (PWA) für das Handy' => 'done',
-    'Lizenz-Verwaltung im Konto: Schlüssel ansehen, Geräte entfernen, übertragen' => 'wip',
+    'Lizenz-Verwaltung im Konto: Schlüssel ansehen, Geräte entfernen, übertragen' => 'done',
     'Themen für die Webseite (Cyber, Neon, Ozean, Wald, Sonnenuntergang, AMOLED)' => 'done',
     'Schriftart und Schriftgröße der Webseite pro Konto' => 'done',
     'Startseite des Kontos frei wählbar (Dashboard, Nexus, Community …)' => 'done',
@@ -264,7 +264,7 @@ $rm_default = [
     'Neue Geräte- und Spielzeug-Profile' => 'done',
     'Bessere Hilfe & Erklärungen direkt im 18+-Bereich' => 'done',
     // 7.0.0
-    'Clubs im Client: eigener Feed, Chat, Mitgliederliste und Rollen' => 'wip',
+    'Clubs im Client: eigener Feed, Chat, Mitgliederliste und Rollen' => 'done',
     'Club-Kalender im Client mit Erinnerung auf Handy und Uhr' => 'done',
     'Clubs & Gruppen mit eigenem Feed, Regeln und Moderatoren' => 'done',
     'Event-Seiten mit Anmeldung, Warteliste und Kalender-Abo' => 'done',
@@ -282,7 +282,7 @@ $rm_default = [
     'Gruppen-Umfragen direkt in der Chatbox' => 'done',
     'Freundschafts-Jubiläen und Geburtstage mit Erinnerung' => 'done',
     'Spiele & Mini-Games für Treffen (Quiz, Würfel, Bingo)' => 'done',
-    'Event-Modus: Status, Chatbox und Overlay automatisch fürs Event' => 'wip',
+    'Event-Modus: Status, Chatbox und Overlay automatisch fürs Event' => 'done',
     // 7.1.1
     'Einbettbare Widgets für Streams und Websites (Puls, Welt, Status)' => 'done',
     // 7.2.0
@@ -485,6 +485,34 @@ $rm_default = [
     'DNS-Ausweichweg: App bleibt verbunden, wenn die Domain ausfällt' => 'done',
     'Nexus-Konto mit GhostNode verbinden (ohne Bio-Code)' => 'done',
     'Push-Benachrichtigungen ohne Google-Zwang (eigener Dienst)' => 'wip',
+// 9.9 (12.12.2026): 32 Punkte aus den Paketen A–H auf erledigt gesetzt (Rest in Arbeit: Bühnen-Modus, Bewertungen, Seiten-Baukasten)
+    'Sprach-Nachrichten im Messenger' => 'done',
+    'Geteilte Foto-Alben (Ende-zu-Ende verschlüsselt)' => 'done',
+    'Geteilte Foto-Alben, Ende-zu-Ende verschlüsselt' => 'done',
+    'Nachrichten an VRChat-Nutzer ohne Nexus (Abruf nach Registrierung)' => 'done',
+    'Poster-Verwaltung direkt in der App (Anbindung an die Website)' => 'done',
+    'Discord- und Nexus-Konto koppeln; Supporter- und 18+-Rollen automatisch' => 'done',
+    'Warnliste und Mod-Meldungen in einen Mod-Kanal' => 'done',
+    '„Wer ist gerade in VRChat online“ (nur mit Freigabe)' => 'done',
+    'Einstellungen und Daten je Plugin sichern und wiederherstellen' => 'done',
+    'Gemeinsame Foto-Wand nach einem Event' => 'done',
+    'Erinnerungen: „Heute vor einem Jahr“ mit Fotos und Welten' => 'done',
+    'Treffen-Karte: wer, wo, wie lange – als Zeitachse' => 'done',
+    'Treffpunkt-Vorschläge: Welten, in denen deine Freunde gern sind' => 'done',
+    'Anwesenheit & Punkte für Club-Mitglieder (freiwillig)' => 'done',
+    'Rollen-Abzeichen im Client (Mod, Creator, Supporter)' => 'done',
+    'Gemeinsame Event-Planung mit Aufgabenliste' => 'done',
+    'Spenden- und Unterstützer-Ziele für Clubs (Links, keine Provision)' => 'done',
+    'Event-Seiten mit Anmeldung, Erinnerung und Kalender-Export' => 'done',
+    'Creator-Verifizierung mit Abzeichen' => 'done',
+    'Portfolio-Galerie mit Kategorien' => 'done',
+    'Vorlagen-Sammlung für Chatbox, Overlays und Tasten' => 'done',
+    'Offline-Modus mit Zwischenspeicher für Freunde, Welten und Avatare' => 'done',
+    'Live-Untertitel als Overlay für Streams' => 'done',
+    'Live-Untertitel und Übersetzung lokal, ohne Cloud' => 'done',
+    'Bühnen-Modus für Events: Sprecher, Zuhörer, Hand heben' => 'wip',
+    'Bewertungen und Erfahrungsberichte' => 'wip',
+    'Seiten-Baukasten: eigene Seiten aus Blöcken zusammenstellen' => 'wip',
 ];
 $released5 = ['5.0.0', '5.1.0', '5.1.1', '5.2.0', '5.2.1', '5.2.2', '5.2.3', '5.2.4', '5.2.5', '5.3.0', '5.4.0', '5.4.1', '5.5.0', '5.6.0', '6.0.0', '6.1.0', '6.2.0', '6.3.0', '6.3.1', '6.3.2', '6.4.0', '6.5.0', '6.7.0', '7.0.0', '7.0.1', '7.1.0', '7.1.1', '7.2.0', '7.2.2', '7.3.0', '7.3.2', '8.0.0', '8.0.1', '8.0.2', '8.0.3', '8.0.4', '8.0.5', '8.0.9', '8.0.10', '8.0.11', '8.0.12', '8.0.13', '8.0.14', '8.0.15', '8.0.16', '8.0.17', '8.0.18', '8.0.19', '8.0.20', '8.0.21', '8.1.0', '8.1.1', '8.1.2', '8.2.0', '8.3.0', '8.3.1', '8.3.2', '8.3.3', '8.4.0', '8.5.0', '8.5.1', '8.5.2', '8.5.3', '8.5.4', '9.0.0', '9.1.0', '9.2.0', '9.3.0', '9.4.0', '9.5.1', '9.5.2', '9.5.3', '9.6.0', '9.7.0', '9.7.1', '9.8.0'];   // bei jedem Release ergänzen
 $ideas_done = ['Wallpaper Engine: Wallpaper je Welt oder Uhrzeit', 'Twitch/YouTube-Chat in die VRChat-Chatbox', 'Spotify/Musik-Steuerung aus dem VR-Overlay', 'Avatar-Galerie mit Tags und Suche', 'Gruppen-Statistiken für Moderatoren', 'Themes-Marktplatz für die Oberfläche', 'Steam Deck als zweiter Bildschirm'];
@@ -876,7 +904,7 @@ $modules = [
 '🔞 NSFW (nur mit 18+-Freigabe)'=>['18+-Freigabe über den VRChat-Altersstatus','Spielzeug (Buttplug/Intiface)','Panik-Knopf mit Wallpaper Engine und Entwarnung'],
 ];
 // noch nicht umgesetzt → werden nach 5.x übernommen bzw. sind dort eingeplant
-$open34 = ['Nachrichten an VRChat-Nutzer ohne Nexus', 'Gruppen-Sprachchats (SFU)', 'Admin-PC-Registrierung', 'Fediverse', 'Push-Benachrichtigungen', 'Voice Chat'];   // erledigt seitdem: Discord-Bot, Homescreen-Widget, Boob-Funktion
+$open34 = ['Gruppen-Sprachchats (SFU)', 'Admin-PC-Registrierung', 'Fediverse', 'Push-Benachrichtigungen', 'Voice Chat'];   // erledigt seitdem: Discord-Bot, Homescreen-Widget, Boob-Funktion
 $principles = ['Lokale VRChat-Funktionen bleiben kostenlos.', 'Online-Dienste sind standardmäßig aus und brauchen Opt-in.', 'Die VRChat User ID ist die Grundlage der Identität.', 'Desktop und Android bleiben eine Anwendung.', 'Lokale Funktionen laufen auch ohne GhostNode Online.', 'Schlüssel und Geheimnisse bleiben auf dem Server, nie im Client oder in Git.', 'Privatsphäre zuerst: Ende-zu-Ende-Verschlüsselung, wo es geht.', 'Jede Funktion bekommt Tests und Übersetzungen.'];
 
 // ---------- Status zusammenführen ----------
