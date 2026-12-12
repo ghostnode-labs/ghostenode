@@ -298,6 +298,11 @@ H = lambda c: c * 16
 r = offer(H('1'), 'webseite ' + C3, rid=H('a'))
 if r.get('state') != 'läuft':   # Diagnose (z. B. in der CI): Grund der Ablehnung und Ende des Agent-Protokolls zeigen, bevor page() scheitert
     print('OFFERFAIL', json.dumps(r, ensure_ascii=False)); print('AGENTLOG', open(a.LOG).read()[-1000:] if os.path.exists(a.LOG) else '-')
+    import subprocess as _sp   # Rohausgabe der git-Abfragen des Agenten (Format-Unterschiede je git-Version sichtbar machen)
+    _d = AG + '/webrepo'
+    for _c in [['--version'], ['-C', _d, 'rev-parse', 'HEAD'], ['-C', _d, 'show', '-s', '--format=%H%n%P%n%an%n%ae%n%cn%n%ce%n%cI%n%s', '--end-of-options', C3]]:
+        _p = _sp.run(['git', '-c', 'safe.directory=' + _d] + _c, capture_output=True)
+        print('GITDIAG', _c[-1], _p.returncode, repr(_p.stdout[:400]), repr(_p.stderr[:300]))
 p = page(H('a'))
 print('OFFER', r['state'], r['link'], p['rp'], p['branch'], p['installed'] == open(AG + '/webrepo/.git/HEAD').read() or len(p['installed']), [c['subject'] for c in p['commits']], p['post'], len(p['creds']),
       oct(os.stat(a.UPD_WEB + '/a/' + H('a') + '.json').st_mode & 0o777), oct(os.stat(a.UPD_PENDING + '/' + H('a') + '.json').st_mode & 0o777), oct(os.stat(a.UPD_PENDING).st_mode & 0o777))
