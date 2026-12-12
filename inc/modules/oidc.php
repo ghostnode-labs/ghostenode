@@ -10,7 +10,9 @@
  * Zweite Dienst-App: Mastodon (ghostnode mastodon install, tools/mastodon-oidc.php) – gleicher Ablauf, eigene client_id.
  * Weitere: Dokumente (CryptPad, ghostnode docs install, tools/docs-oidc.php, Recht docs.access), Nextcloud (ghostnode nextcloud install,
  * tools/nextcloud-oidc.php, Recht cloud.access, Weiterleitung https://cloud.<domain>/apps/user_oidc/code), Pixelfed (ghostnode pixelfed install,
- * tools/pixelfed-oidc.php, Recht pixelfed.access, Weiterleitung https://pixel.<domain>/auth/oidc/callback; Pixelfed liest E-Mail + Name über /oauth/userinfo).
+ * tools/pixelfed-oidc.php, Recht pixelfed.access, Weiterleitung https://pixel.<domain>/auth/oidc/callback; Pixelfed liest E-Mail + Name über /oauth/userinfo),
+ * 🔞 Darkroom (zweite Pixelfed-Instanz, ghostnode darkroom install, tools/darkroom-oidc.php, Recht darkroom.access + immer das Darkroom-Tor:
+ * Verified 18+, kein Not-Aus – inc/modules/darkroom.php).
  */
 require_once __DIR__ . '/oauth.php';
 
@@ -30,6 +32,8 @@ const OIDC_DOCS_NAME = '📝 GhostNode-Dokumente (CryptPad)';
 const OIDC_NEXTCLOUD_NAME = '☁️ GhostNode-Cloud (Nextcloud)';
 /** feste Kennung der Pixelfed-App (Einstellung „pixelfed_oidc_client“, Recht pixelfed.access – server/module/66-pixelfed.sh) */
 const OIDC_PIXELFED_NAME = '📸 GhostNode-Bilder (Pixelfed)';
+/** feste Kennung der Darkroom-App (zweite Pixelfed-Instanz, 18+; Einstellung „darkroom_oidc_client“, Recht darkroom.access – server/module/67-darkroom.sh) */
+const OIDC_DARKROOM_NAME = '🔞 GhostNode-Darkroom (Pixelfed 18+)';
 const OIDC_WEBMAIL_TTL = 43200;   // = MP_WEBMAIL_TTL: so lange gilt eine Roundcube-Sitzung (Roundcube beendet sie nach „expires_in“)
 
 /** Zusatz-Spalten für OIDC (additiv, SQLite + MySQL): oauth_codes.oidc (Nonce + Scopes), oauth_apps.req_perm */
@@ -153,6 +157,11 @@ function oidc_user_allowed(array $app, ?array $u): bool {
     if (!$u) return false;
     $perms = $u['permissions'] ?? wa_permissions($u);
     if (!array_intersect(oidc_perm_list($perm), $perms)) return false;
+    // 🔞 Darkroom: das Recht allein reicht nie – dieselbe Prüfung wie das Tor (Verified 18+, kein Not-Aus, keine Wartung …), bei jeder Anmeldung
+    if (in_array('darkroom.access', oidc_perm_list($perm), true)) {
+        require_once __DIR__ . '/darkroom.php';
+        if (dr_deny_reason($u) !== '') return false;
+    }
     // Besitzerin 2026-11-30: Zwei-Faktor ist für „Mit GhostNode anmelden“ NICHT mehr Pflicht (man meldet sich ja auf der Webseite an).
     // Wieder einschaltbar mit der Einstellung „oidc_require_2fa“ = 1. Hat ein Konto selbst eine Sicherheitsstufe gewählt (2FA/3FA/4FA),
     // gilt die weiterhin (Prüfung sec_session_ok in oauth.php).
@@ -175,6 +184,7 @@ const OIDC_SERVICE_APPS = [
     'docs'     => [OIDC_DOCS_NAME, 'docs_oidc_client', 'docs.access'],   // CryptPad: Weiterleitung https://docs.<domain>/ssoauth (ghostnode docs install)
     'nextcloud' => [OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'],   // Nextcloud (user_oidc): Weiterleitung https://cloud.<domain>/apps/user_oidc/code
     'pixelfed' => [OIDC_PIXELFED_NAME, 'pixelfed_oidc_client', 'pixelfed.access'],   // Pixelfed (PF_OIDC_*): Weiterleitung https://pixel.<domain>/auth/oidc/callback
+    'darkroom' => [OIDC_DARKROOM_NAME, 'darkroom_oidc_client', 'darkroom.access'],   // 🔞 Darkroom (zweites Pixelfed): Weiterleitung https://darkroom.<domain>/auth/oidc/callback
 ];
 /** Recht(e) einer App: „a“ oder „a|b“ (eines genügt) → Liste; leer = kein Recht nötig */
 function oidc_perm_list(string $perm): array { return array_values(array_filter(explode('|', $perm), fn($p) => $p !== '')); }
@@ -316,6 +326,53 @@ function oidc_pixelfed_userinfo_extra(array $key, array $user, ?callable $dns = 
         if ($m === '') { error_log('oidc_pixelfed: Postfach-Domain ohne MX/A-Eintrag – Pixelfed bekommt keine E-Mail'); return []; }
         return ['email' => $m, 'email_verified' => true];
     } catch (Throwable $e) { error_log('oidc_pixelfed_userinfo_extra: ' . $e->getMessage()); return []; }
+}
+/** 🔞 Darkroom-App (Recht darkroom.access + Tor-Prüfung) – legt nur ghostnode-root.sh über tools/darkroom-oidc.php an */
+function oidc_darkroom_client(string $redirect, bool $rotate = false): array { return oidc_service_client('darkroom', $redirect, $rotate); }
+function oidc_darkroom_client_remove(): bool { return oidc_service_client_remove('darkroom'); }
+/**
+ * Wer darf gerade ein Konto im Darkroom haben? → „sub“-Liste. Gleiche Prüfung wie das Tor (dr_deny_reason), aber ohne Not-Aus/Wartung –
+ * die schalten die ganze Instanz ab (Wache), nicht einzelne Konten. Nur lesen – für „ghostnode darkroom sync“.
+ */
+function oidc_darkroom_allowed_subs(): array {
+    require_once __DIR__ . '/darkroom.php';
+    $subs = [];
+    foreach (site_db()->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $u = user_load((int)$id);
+        if ($u && dr_deny_reason($u, true) === '') $subs[] = (string)(int)$u['id'];
+    }
+    return $subs;
+}
+/** Konten, die im Darkroom SOFORT gesperrt werden: gesperrt, gebannt, abgelaufen oder ohne Verified 18+ (ein Fehler beim Prüfen zählt mit) */
+function oidc_darkroom_blocked_subs(): array {
+    require_once __DIR__ . '/darkroom.php';
+    $out = [];
+    foreach (site_db()->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $u = user_load((int)$id);
+        if (!$u) continue;
+        if (in_array(dr_deny_reason($u, true), ['gesperrt', 'abgelaufen', 'gebannt', 'alter', 'fehler'], true)) $out[] = (string)(int)$u['id'];
+    }
+    return $out;
+}
+/** Gehört dieser API-Schlüssel (Bearer-Token) zur Dienst-App $svc? (Token aus dem OIDC-Austausch dieser App) */
+function oidc_service_key(string $svc, array $key): bool {
+    $cid = isset(OIDC_SERVICE_APPS[$svc]) ? setting(OIDC_SERVICE_APPS[$svc][1], '') : '';
+    if ($cid === '' || empty($key['id'])) return false;
+    $st = site_db()->prepare('SELECT a.client_id, a.user_id FROM oauth_grants g JOIN oauth_apps a ON a.id = g.app_id WHERE g.key_id = ?');
+    $st->execute([(int)$key['id']]);
+    $a = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $a && (int)$a['user_id'] === 0 && hash_equals($cid, (string)$a['client_id']);
+}
+/** /oauth/userinfo-Zusatz nur für die Darkroom-App: E-Mail (Pflicht in Pixelfed) wie bei Pixelfed – nur, wenn das Konto JETZT durchs Tor dürfte */
+function oidc_darkroom_userinfo_extra(array $key, array $user, ?callable $dns = null): array {
+    try {
+        if (!oidc_service_key('darkroom', $key)) return [];
+        $u = user_load((int)$user['id']);
+        if (!$u || !oidc_user_allowed(['req_perm' => OIDC_SERVICE_APPS['darkroom'][2]], $u)) return [];
+        $m = oidc_pixelfed_email((int)$u['id'], $dns);
+        if ($m === '') { error_log('oidc_darkroom: Postfach-Domain ohne MX/A-Eintrag – Darkroom bekommt keine E-Mail'); return []; }
+        return ['email' => $m, 'email_verified' => true];
+    } catch (Throwable $e) { error_log('oidc_darkroom_userinfo_extra: ' . $e->getMessage()); return []; }
 }
 /** Not-Aus der Webseite (Panik-Schalter, gleiche Einstellung wie Agent und Bot) – Pixelfed geht dann in Wartung (ghostnode pixelfed wache) */
 function oidc_site_panic(): bool { return setting('discord_nsfw_off', '') === '1'; }

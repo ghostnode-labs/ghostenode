@@ -57,6 +57,8 @@ if ($r === 'userinfo') {
         if (setting('mailcow_oidc_client', '') !== '') { require_once __DIR__ . '/inc/modules/mailcow.php'; $info = mcow_userinfo_extra($key, $user) + $info; }
         // 📸 Pixelfed: nur die Dienst-App „pixelfed“ bekommt die E-Mail (Pflichtfeld beim Anlegen des Kontos dort) – inc/modules/oidc.php
         if (setting('pixelfed_oidc_client', '') !== '') $info = oidc_pixelfed_userinfo_extra($key, $user) + $info;
+        // 🔞 Darkroom: nur die Dienst-App „darkroom“, nur mit bestandener Tor-Prüfung (Verified 18+ …) – inc/modules/oidc.php
+        if (setting('darkroom_oidc_client', '') !== '') $info = oidc_darkroom_userinfo_extra($key, $user) + $info;
         $json($info);
     } catch (WaError $e) { $json(['error' => 'invalid_token', 'error_description' => $e->getMessage()], $e->status); }
 }
@@ -97,7 +99,13 @@ if ($req && in_array('login', $prompt, true) && !oidc_login_fresh()) {
 if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B. panel.access für das Gameserver-Panel) + Zwei-Faktor
     $rp = (string)($req[0]['req_perm'] ?? '');
     $hasPerm = (bool)array_intersect(oidc_perm_list($rp), $u['permissions'] ?? wa_permissions($u));   // „a|b“: eines genügt (Mailcow)
-    if ($hasPerm) {   // Recht da, aber keine Zwei-Faktor-Anmeldung – eigene, klare Meldung statt „fehlende Freigabe“
+    $drWhy = '';
+    if ($hasPerm && in_array('darkroom.access', oidc_perm_list($rp), true)) { require_once __DIR__ . '/inc/modules/darkroom.php'; $drWhy = dr_deny_reason($u); }
+    if ($drWhy !== '') {   // 🔞 Darkroom: Recht da, aber das Tor sagt nein (Verified 18+, Not-Aus …) – Grund nennen
+        audit('App-Anmeldung verweigert', $req[0]['name'] . ' – ' . dr_reason_text($drWhy), 'security');
+        if ($none) $back(['error' => 'access_denied']);
+        $err = dr_reason_text($drWhy);
+    } elseif ($hasPerm) {   // Recht da, aber keine Zwei-Faktor-Anmeldung – eigene, klare Meldung statt „fehlende Freigabe“
         audit('App-Anmeldung verweigert', $req[0]['name'] . ' – keine Zwei-Faktor-Anmeldung', 'warn');
         if ($none) $back(['error' => 'interaction_required']);
         $err = 'Für „' . $req[0]['name'] . '“ brauchst du eine Zwei-Faktor-Anmeldung auf der Webseite (Code aus der Authenticator-App, Passkey oder Sicherheitsschlüssel). Richte sie unter „Mein Konto“ ein und versuche es dann noch einmal.';
