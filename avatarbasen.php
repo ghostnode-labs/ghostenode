@@ -22,7 +22,10 @@ if (isset($_GET['img'])) ab_img_serve((string)$_GET['img']);
 $me = current_user();
 $uid = $me ? (int)$me['id'] : 0;
 $mod = $uid > 0 && can('avatarbases.moderate');
-$flash = function (string $k, string $v) { if (session_status() === PHP_SESSION_ACTIVE) $_SESSION['ab_flash'] = [$k, $v]; };
+$flash = function (string $k, string $v) { if (session_status() !== PHP_SESSION_ACTIVE) @session_start(); if (session_status() === PHP_SESSION_ACTIVE) $_SESSION['ab_flash'] = [$k, $v]; };
+/** lange Abrufe: Sitzung vorher freigeben (sonst blockieren alle anderen Seiten dieser Person); Rückmeldung öffnet sie wieder */
+$release = function () { if (session_status() === PHP_SESSION_ACTIVE) session_write_close(); };
+$upload = function (int $max): string { return isset($_FILES['file']) && is_uploaded_file((string)($_FILES['file']['tmp_name'] ?? '')) ? (string)file_get_contents((string)$_FILES['file']['tmp_name'], false, null, 0, $max + 1) : ab_s($_POST['json'] ?? ''); };
 $back = function (string $q) { header('Location: avatarbasen.php' . ($q !== '' ? '?' . $q : '')); exit; };
 
 // JSON-Downloads
@@ -40,7 +43,7 @@ if (isset($_GET['export'])) {
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     guard_post();   // angemeldet + gleiche Herkunft (CSRF)
-    $act = (string)($_POST['action'] ?? '');
+    $act = ab_s($_POST['action'] ?? '');
     $lid = (int)($_POST['list'] ?? 0); $fid = (int)($_POST['fid'] ?? 0); $bid = (int)($_POST['bid'] ?? 0);
     $favq = 'fav=1' . ($lid ? '&list=' . $lid : '');
     try {
@@ -50,10 +53,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         switch ($act) {
             case 'fav_add':
-                ab_fav_add($uid, $lid, (string)($_POST['url'] ?? ''), $_POST);
+                ab_fav_add($uid, $lid, ab_s($_POST['url'] ?? ''), $_POST);
                 $flash('ok', 'Gespeichert – Daten von der öffentlichen Shop-Seite übernommen.'); $back($favq);
             case 'fav_bulk':
-                $r = ab_bulk_add($uid, $lid, (string)($_POST['urls'] ?? ''), $_POST);
+                $release();
+                $r = ab_bulk_add($uid, $lid, ab_s($_POST['urls'] ?? ''), $_POST);
                 $bad = array_filter($r['results'], fn($x) => !$x[1]);
                 $flash($bad ? 'err' : 'ok', $r['ok'] . ' von ' . count($r['results']) . ' Links gespeichert.' . ($bad ? ' Nicht übernommen: ' . implode(' · ', array_map(fn($x) => mb_strimwidth($x[0], 0, 60, '…') . ' (' . $x[2] . ')', array_slice($bad, 0, 8))) : ''));
                 $back($favq);
@@ -62,37 +66,49 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             case 'fav_refresh': $flash('ok', ab_fav_refresh($uid, $fid)); $back($favq);
             case 'fav_seen': ab_fav_seen($uid, $fid); $back($favq);
             case 'fav_suggest': ab_suggest($uid, $fid); $flash('ok', 'Danke! Der Vorschlag wird von der Moderation geprüft.'); $back($favq);
-            case 'list_create': $lid = ab_list_create($uid, (string)($_POST['name'] ?? '')); $flash('ok', 'Liste angelegt.'); $back('fav=1&list=' . $lid);
-            case 'list_rename': ab_list_rename($uid, $lid, (string)($_POST['name'] ?? '')); $flash('ok', 'Umbenannt.'); $back($favq);
+            case 'list_create': $lid = ab_list_create($uid, ab_s($_POST['name'] ?? '')); $flash('ok', 'Liste angelegt.'); $back('fav=1&list=' . $lid);
+            case 'list_rename': ab_list_rename($uid, $lid, ab_s($_POST['name'] ?? '')); $flash('ok', 'Umbenannt.'); $back($favq);
             case 'list_delete': ab_list_delete($uid, $lid); $flash('ok', 'Liste gelöscht.'); $back('fav=1');
             case 'list_share': $on = ($_POST['on'] ?? '') === '1'; ab_list_share($uid, $lid, $on); $flash('ok', $on ? 'Liste ist jetzt per Link sichtbar (nur die Einträge, keine Kontodaten).' : 'Liste ist wieder privat – der alte Link funktioniert nicht mehr.'); $back($favq);
             case 'fav_import':
-                $json = isset($_POST['confirm']) ? (string)($_SESSION['ab_json_fav'] ?? '') : (isset($_FILES['file']) && is_uploaded_file((string)($_FILES['file']['tmp_name'] ?? '')) ? (string)file_get_contents((string)$_FILES['file']['tmp_name'], false, null, 0, 1048577) : (string)($_POST['json'] ?? ''));
                 if (isset($_POST['confirm'])) {
-                    unset($_SESSION['ab_json_fav']);
-                    $r = ab_fav_import($uid, $json, false);
-                    $flash($r['failed'] ? 'err' : 'ok', $r['added'] . ' Favoriten importiert' . ($r['failed'] ? ' – nicht übernommen: ' . implode(' · ', array_slice($r['failed'], 0, 6)) : '.') . ' (rückgängig machbar)');
+                    $tok = ab_s($_POST['tok'] ?? '');
+                    $pend = ab_pending_get($uid, 'fav', $tok);
+                    if (!$pend) throw new AbError('Die Vorschau ist abgelaufen – bitte die Datei noch einmal hochladen.');
+                    ab_pending_drop($tok);
+                    $release();
+                    $r = ab_fav_import($uid, $pend[0], false);
+                    $flash($r['failed'] || $r['later'] ? 'err' : 'ok', $r['added'] . ' Favoriten importiert' . ($r['failed'] ? ' – nicht übernommen: ' . implode(' · ', array_slice($r['failed'], 0, 6)) : '.')
+                        . ($r['later'] ? ' ' . $r['later'] . ' Einträge wegen Zeitlimit nicht geschafft – bitte später erneut importieren (Dubletten werden übersprungen).' : '') . ' (rückgängig machbar)');
                     $back('fav=1&io=1');
                 }
+                $json = $upload(1048576);
                 $r = ab_fav_import($uid, $json, true);
-                $_SESSION['ab_json_fav'] = $json; $_SESSION['ab_preview_fav'] = $r;
+                $_SESSION['ab_tok_fav'] = ab_pending_put($uid, 'fav', $json, $r);
                 $back('fav=1&io=1');
             case 'fav_import_undo': $flash('ok', ab_fav_import_undo($uid, (int)($_POST['iid'] ?? 0)) . ' Einträge entfernt.'); $back('fav=1&io=1');
-            case 'report': $flash('ok', ab_report($uid, $bid, (string)($_POST['reason'] ?? ''), (string)($_POST['note'] ?? ''))); $back('id=' . $bid);
-            case 'mod': $flash('ok', ab_mod($bid, (string)($_POST['do'] ?? ''), (string)($_POST['note'] ?? ''))); $back('mod=1');
+            case 'report': $flash('ok', ab_report($uid, $bid, ab_s($_POST['reason'] ?? ''), ab_s($_POST['note'] ?? ''))); $back('id=' . $bid);
+            case 'mod': $flash('ok', ab_mod($bid, ab_s($_POST['do'] ?? ''), ab_s($_POST['note'] ?? ''))); $back('mod=1');
             case 'mod_edit': ab_mod_edit($bid, $_POST); $flash('ok', 'Gespeichert.'); $back('mod=1');
             case 'db_import':
-                $json = isset($_POST['confirm']) ? (string)($_SESSION['ab_json_db'] ?? '') : (isset($_FILES['file']) && is_uploaded_file((string)($_FILES['file']['tmp_name'] ?? '')) ? (string)file_get_contents((string)$_FILES['file']['tmp_name'], false, null, 0, 2097153) : (string)($_POST['json'] ?? ''));
-                if (isset($_POST['confirm'])) { unset($_SESSION['ab_json_db']); $r = ab_db_import($uid, $json, false); $flash('ok', $r['new'] . ' Einträge importiert (Import #' . $r['import_id'] . ', rückgängig machbar).'); $back('mod=1'); }
+                if (isset($_POST['confirm'])) {
+                    $tok = ab_s($_POST['tok'] ?? '');
+                    $pend = ab_pending_get($uid, 'db', $tok);
+                    if (!$pend) throw new AbError('Die Vorschau ist abgelaufen – bitte die Datei noch einmal hochladen.');
+                    ab_pending_drop($tok);
+                    $r = ab_db_import($uid, $pend[0], false);
+                    $flash('ok', $r['new'] . ' Einträge importiert (Import #' . $r['import_id'] . ', rückgängig machbar).'); $back('mod=1');
+                }
+                $json = $upload(2097152);
                 $r = ab_db_import($uid, $json, true);
-                $_SESSION['ab_json_db'] = $json; $_SESSION['ab_preview_db'] = $r;
+                $_SESSION['ab_tok_db'] = ab_pending_put($uid, 'db', $json, $r);
                 $back('mod=1');
             case 'db_import_undo': $flash('ok', ab_db_import_undo((int)($_POST['iid'] ?? 0)) . ' Einträge entfernt.'); $back('mod=1');
         }
         throw new AbError('Unbekannte Aktion.');
     } catch (AbError $e) {
         $flash('err', $e->getMessage());
-        if ($act === 'fav_add' || $act === 'fav_bulk') $_SESSION['ab_form'] = ['url' => (string)($_POST['url'] ?? ''), 'urls' => (string)($_POST['urls'] ?? '')];
+        if ($act === 'fav_add' || $act === 'fav_bulk') $_SESSION['ab_form'] = ['url' => ab_s($_POST['url'] ?? ''), 'urls' => ab_s($_POST['urls'] ?? '')];
         $back(in_array($act, ['report'], true) ? 'id=' . $bid : (str_starts_with($act, 'mod') || str_starts_with($act, 'db_') ? 'mod=1' : ($act === 'fav_import' || $act === 'fav_import_undo' ? 'fav=1&io=1' : $favq)));
     }
 }
@@ -258,7 +274,8 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
     $items = ab_list_items($lid, $ff);
     $tot = ab_totals($items);
     $io = isset($_GET['io']);
-    $pv = $_SESSION['ab_preview_fav'] ?? null; unset($_SESSION['ab_preview_fav']); ?>
+    $pvTok = (string)($_SESSION['ab_tok_fav'] ?? ''); unset($_SESSION['ab_tok_fav']);
+    $pend = $pvTok !== '' ? ab_pending_get($uid, 'fav', $pvTok) : null; $pv = $pend[1] ?? null; ?>
 <section class="ab-card sz-xl">
     <div class="ab-row"><div><h1>⭐ Meine Favoriten</h1>
     <p class="ab-muted ab-m0">Produkt-Links von Jinxxy, Gumroad oder Booth einfügen – Name, Bild, Preis und Beschreibung kommen automatisch dazu. Deine Listen sind privat, außer du teilst sie per Link.</p></div>
@@ -279,7 +296,7 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
         <?php foreach ($pv['lists'] as $x) echo '<li><span data-no-i18n>' . e($x['name']) . '</span>: ' . (int)$x['items'] . ' neue Einträge' . ($x['new_list'] ? ' (neue Liste)' : '') . '</li>'; ?>
         <li><?php echo (int)$pv['dups']; ?> schon vorhanden (übersprungen)</li>
         <?php foreach (array_slice($pv['invalid'], 0, 10) as $iv) echo '<li class="ab-bad">✖ ' . e($iv) . '</li>'; ?></ul>
-        <form method="POST"><input type="hidden" name="action" value="fav_import"><input type="hidden" name="confirm" value="1"><button class="btn btn-gold"<?php echo $frozen ? ' disabled' : ''; ?>>Jetzt importieren</button></form></div><?php endif; ?>
+        <form method="POST"><input type="hidden" name="action" value="fav_import"><input type="hidden" name="confirm" value="1"><input type="hidden" name="tok" value="<?php echo e($pvTok); ?>"><button class="btn btn-gold"<?php echo $frozen ? ' disabled' : ''; ?>>Jetzt importieren</button></form></div><?php endif; ?>
     <h3>Letzte Importe</h3><ul class="ab-imports"><?php foreach (ab_imports_of($uid) as $im): ?><li><?php echo e(date('d.m.Y H:i', (int)$im['ts'])); ?> · <?php echo $im['kind'] === 'json' ? 'JSON' : 'Sammel-Links'; ?> · <?php echo (int)$im['n_new']; ?> neu
         <?php if (!$im['undone']): ?><form method="POST" class="ab-inline" data-confirm="Diesen Import rückgängig machen? Die damit angelegten Einträge werden entfernt."><input type="hidden" name="action" value="fav_import_undo"><input type="hidden" name="iid" value="<?php echo (int)$im['id']; ?>"><button class="btn btn-sm">↶ Rückgängig</button></form><?php else: ?><span class="ab-muted">rückgängig gemacht</span><?php endif; ?></li><?php endforeach; ?></ul>
 </section>
@@ -321,6 +338,11 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
 </section>
 <?php if (!$items): ?><section class="ab-card sz-xl"><p class="ab-muted ab-m0">Noch nichts in dieser Liste – füge oben einen Link ein.</p></section><?php endif; ?>
 <?php foreach ($items as $it): $fid = (int)$it['id']; ?>
+<?php if ($it['blocked']): ?>
+<article class="ab-card sz-m ab-fav"><p class="ab-change">⚠ Dieser Eintrag ist nicht mehr verfügbar – der Shop oder unsere Prüfung kennzeichnet das Produkt als 18+. Name und Bild werden deshalb nicht mehr angezeigt.</p>
+    <form method="POST" class="ab-inline" data-confirm="Aus der Liste entfernen?"><input type="hidden" name="action" value="fav_delete"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="fid" value="<?php echo $fid; ?>"><button class="btn btn-sm ab-danger">Entfernen</button></form>
+</article>
+<?php continue; endif; ?>
 <article class="ab-card sz-m ab-fav">
     <div class="ab-favtop"><?php echo $img($it, 'ab-img ab-img-sm'); ?>
     <div class="ab-favinfo"><h3 data-no-i18n><?php echo e($it['name']); ?></h3>
@@ -328,7 +350,7 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
     <p class="ab-price"><?php echo e(ab_money($it['price_cents'], (string)$it['currency'])); ?> <?php echo $stars((int)$it['rating']); ?></p>
     <?php if ($it['cheaper'] || $it['pricier']): ?><p class="ab-change<?php echo $it['cheaper'] ? ' ab-good' : ''; ?>"><?php echo $it['cheaper'] ? '💸 günstiger geworden: ' : '📈 teurer geworden: '; ?><?php echo e(ab_money($it['seen_price_cents'], (string)$it['currency'])); ?> → <?php echo e(ab_money($it['price_cents'], (string)$it['currency'])); ?>
         <form method="POST" class="ab-inline"><input type="hidden" name="action" value="fav_seen"><input type="hidden" name="list" value="<?php echo $lid; ?>"><input type="hidden" name="fid" value="<?php echo $fid; ?>"><button class="btn btn-sm">OK</button></form></p><?php endif; ?>
-    <?php if ($it['blocked']): ?><p class="ab-change">⚠ Nicht mehr verfügbar (als 18+ erkannt).</p><?php elseif (!$it['fetch_ok']): ?><p class="ab-change">⚠ Letzter Abruf fehlgeschlagen: <?php echo e($it['fetch_error']); ?></p><?php endif; ?>
+    <?php if (!$it['fetch_ok']): ?><p class="ab-change">⚠ Letzter Abruf fehlgeschlagen: <?php echo e($it['fetch_error']); ?></p><?php endif; ?>
     <?php echo $badges($it); ?></div></div>
     <?php if ((string)$it['note'] !== ''): ?><p class="ab-text ab-small" data-no-i18n><?php echo e($it['note']); ?></p><?php endif; ?>
     <div class="ab-row ab-actions">
@@ -354,7 +376,8 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
 
 <?php elseif ($view === 'mod'):
     $queue = ab_mod_queue();
-    $pv = $_SESSION['ab_preview_db'] ?? null; unset($_SESSION['ab_preview_db']); ?>
+    $pvTok = (string)($_SESSION['ab_tok_db'] ?? ''); unset($_SESSION['ab_tok_db']);
+    $pend = $pvTok !== '' ? ab_pending_get($uid, 'db', $pvTok) : null; $pv = $pend[1] ?? null; ?>
 <section class="ab-card sz-xl"><div class="ab-row"><div><h1>🛡 Avatar-Basen: Moderation</h1><p class="ab-muted ab-m0"><?php echo count($queue); ?> Einträge zu prüfen (neue Vorschläge und gemeldete Einträge). Jede Entscheidung wird protokolliert.</p></div>
     <span class="sp"></span><a class="btn" href="avatarbasen.php">← Datenbank</a></div></section>
 <?php foreach ($queue as $b): $bid = (int)$b['id']; ?>
@@ -390,7 +413,7 @@ if ($view === 'fav') $title = 'Meine Favoriten · Avatar-Basen';
         <div class="ab-wide"><button class="btn">Trockenlauf / Vorschau</button></div></form>
     <?php if ($pv): ?><div class="ab-preview" role="status"><h3>Vorschau: <?php echo (int)$pv['new']; ?> neue Einträge, <?php echo count($pv['skipped']); ?> übersprungen</h3><ul>
         <?php foreach (array_slice($pv['names'], 0, 20) as $nm) echo '<li data-no-i18n>' . e($nm) . '</li>'; foreach (array_slice($pv['skipped'], 0, 20) as $s) echo '<li class="ab-bad">✖ ' . e($s) . '</li>'; ?></ul>
-        <?php if ($pv['new']): ?><form method="POST"><input type="hidden" name="action" value="db_import"><input type="hidden" name="confirm" value="1"><button class="btn btn-gold">Jetzt importieren</button></form><?php endif; ?></div><?php endif; ?>
+        <?php if ($pv['new']): ?><form method="POST"><input type="hidden" name="action" value="db_import"><input type="hidden" name="confirm" value="1"><input type="hidden" name="tok" value="<?php echo e($pvTok); ?>"><button class="btn btn-gold">Jetzt importieren</button></form><?php endif; ?></div><?php endif; ?>
     <h3>Letzte Importe</h3><ul class="ab-imports"><?php $st = ab_db()->query("SELECT * FROM ab_imports WHERE kind = 'db' ORDER BY id DESC LIMIT 10"); foreach ($st->fetchAll() as $im): ?><li>#<?php echo (int)$im['id']; ?> · <?php echo e(date('d.m.Y H:i', (int)$im['ts'])); ?> · <?php echo (int)$im['n_new']; ?> neu
         <?php if (!$im['undone']): ?><form method="POST" class="ab-inline" data-confirm="Import rückgängig machen? Alle damit angelegten Einträge werden gelöscht."><input type="hidden" name="action" value="db_import_undo"><input type="hidden" name="iid" value="<?php echo (int)$im['id']; ?>"><button class="btn btn-sm">↶ Rückgängig</button></form><?php else: ?><span class="ab-muted">rückgängig gemacht</span><?php endif; ?></li><?php endforeach; ?></ul>
 </section>

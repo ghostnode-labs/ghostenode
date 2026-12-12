@@ -19,7 +19,7 @@
 require_once __DIR__ . '/../core/auth.php';
 require_once __DIR__ . '/../core/netguard.php';
 
-const AB_SCHEMA = '1';
+const AB_SCHEMA = '2';
 /** Shops: Seiten-Domains (Domain selbst + Subdomains) und erlaubte Bild-Hosts (aus echten Produktseiten abgelesen, 2026-12-12) */
 const AB_STORES = [
     'jinxxy'  => ['label' => 'Jinxxy',  'pages' => ['jinxxy.com'],  'img' => ['jinxxy-cdn.com', 'jinxxy.com']],
@@ -36,8 +36,10 @@ const AB_STATES = ['wish' => '💭 Wunschliste', 'bought' => '✅ gekauft'];
 const AB_STATUS = ['pending' => 'wird geprüft', 'approved' => 'freigegeben', 'rejected' => 'abgelehnt', 'hidden' => 'ausgeblendet'];
 const AB_REPORT = ['wrong' => 'Falsche Angaben', 'dead' => 'Link geht nicht', 'nsfw' => '18+-Inhalt', 'spam' => 'Spam / Werbung', 'other' => 'Sonstiges'];
 /** feste 18+-Begriffe (ganze Wörter, Kleinbuchstaben) – Treffer → nicht übernommen */
-const AB_NSFW_TERMS = ['nsfw', '18+', 'r18', 'r-18', 'r 18', 'sps', 'dps', 'lewd', 'nude', 'nudes', 'nudity', 'naked', 'porn', 'porno', 'hentai', 'xxx', 'explicit', 'erp',
-    'genitals', 'genital', 'penis', 'vagina', 'pussy', 'futa', 'futanari', 'adult only', 'adults only', 'adult content', '18 only', 'for adults', 'uncensored', 'ecchi', 'nsfw toggle'];
+const AB_NSFW_TERMS = ['nsfw', 'nsfl', '18+', 'r18', 'r18+', 'r 18', 'r 18+', '18 only', 'adult', 'adults', 'sps', 'dps', 'lewd', 'lewds', 'nude', 'nudes', 'nudity', 'naked', 'porn', 'porno',
+    'hentai', 'xxx', 'explicit', 'erp', 'sex', 'sexy', 'sexual', 'genitals', 'genital', 'penis', 'vagina', 'pussy', 'futa', 'futanari', 'uncensored', 'ecchi', 'fetish', 'kink', 'kinky', 'mature content', 'mature'];
+/** Teilwort-Suche (CJK schreibt ohne Leerzeichen; zusammengezogene Schreibweisen wie „N S F W“) */
+const AB_NSFW_SUBSTR = ['nsfw', 'r18', '18禁', '成人向け', '成人向', 'アダルト', 'エロ', '18歳以上', '成年向け', 'r指定'];
 const AB_FETCH_MAX = 1048576;   // Produktseite höchstens 1 MB
 const AB_IMG_MAX = 3145728;     // Bild höchstens 3 MB
 const AB_IMG_SIDE = 800;
@@ -51,6 +53,10 @@ const AB_REFRESH_AFTER = 86400; // Preis höchstens 1× am Tag neu holen
 const AB_TASK_BATCH = 40;
 const AB_MAX_LISTS = 20;
 const AB_MAX_FAVS = 1000;
+const AB_IMPORT_BUDGET = 75;    // Sekunden je Sammel-/JSON-Import, Rest „später erneut“
+const AB_IMPORT_SLOTS = 2;      // gleichzeitige Importe auf dem ganzen Server
+const AB_IMG_MAXPX = 12000000;  // 12 Megapixel
+const AB_PENDING_TTL = 3600;    // Vorschau-JSON gilt 1 Stunde
 
 class AbError extends RuntimeException {}
 
@@ -88,6 +94,9 @@ function ab_schema(): void {
         n_new INTEGER NOT NULL DEFAULT 0, n_skipped INTEGER NOT NULL DEFAULT 0, undone INTEGER NOT NULL DEFAULT 0)");
     $db->exec("CREATE TABLE IF NOT EXISTS ab_rate (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL DEFAULT 0)");
     $db->exec('CREATE INDEX IF NOT EXISTS idx_ab_rate_user ON ab_rate (user_id, ts)');
+    // Migration 2: Import-Vorschau in der Datenbank statt in der Sitzung
+    $db->exec("CREATE TABLE IF NOT EXISTS ab_pending (id INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '', preview TEXT NOT NULL DEFAULT '', expires INTEGER NOT NULL DEFAULT 0)");
     set_setting('avatarbasen_schema', AB_SCHEMA);
 }
 
@@ -95,10 +104,14 @@ function ab_schema(): void {
 
 function ab_cut(string $s, int $n): string {
     $s = str_replace(["\r\n", "\r"], "\n", $s);
-    $s = (string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', '', $s);
+    $s = (string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}]/u', '', $s);   // Steuer-, Nullbreite- und Bidi-Zeichen
     $s = trim((string)preg_replace("/\n{3,}/", "\n\n", $s));
     return mb_strlen($s) > $n ? rtrim(mb_substr($s, 0, $n - 1)) . '…' : $s;
 }
+/** nur Skalare als Text (Eingaben aus JSON/Formularen können Listen sein) */
+function ab_s($v): string { return is_scalar($v) ? (string)$v : ''; }
+/** nur Liste von Skalaren */
+function ab_strs($v): array { return is_array($v) ? array_values(array_map('strval', array_filter($v, 'is_scalar'))) : []; }
 function ab_line(string $s, int $n): string { return ab_cut((string)preg_replace('/\s+/u', ' ', $s), $n); }
 /** HTML → Klartext (Entities auflösen, Tags weg, Leerraum zusammenfassen) */
 function ab_plain(string $s, int $n): string {
@@ -144,7 +157,7 @@ function ab_features_all(): array {
     return $f;
 }
 function ab_tags_clean($in): string {
-    $parts = is_array($in) ? $in : preg_split('/[,;\n]/', (string)$in);
+    $parts = is_array($in) ? ab_strs($in) : preg_split('/[,;\n]/', ab_s($in));
     $out = [];
     foreach ((array)$parts as $t) {
         $t = mb_strtolower(ab_line((string)$t, 30));
@@ -172,26 +185,44 @@ function ab_currency(string $c): string { $c = strtoupper(trim($c)); return preg
 
 // ---------------------------------------------------------------- Jugendschutz
 
-/** Enthält der Text einen festen 18+-Begriff (als ganzes Wort)? */
+/** Text für die 18+-Prüfung vereinheitlichen: NFKC (Vollbreite → normal), Format-/Bidi-/Nullbreite-Zeichen weg, Kleinschrift, Satzzeichen → Leerzeichen */
+function ab_adult_norm(string $t): string {
+    if (class_exists('Normalizer')) $t = (string)Normalizer::normalize($t, Normalizer::FORM_KC);
+    $t = (string)preg_replace('/[\p{Cf}\x{034F}\x{115F}\x{1160}\x{3164}\x{FFA0}]/u', '', $t);
+    $t = mb_strtolower($t, 'UTF-8');
+    return trim((string)preg_replace('/[^\p{L}\p{N}+]+/u', ' ', $t));
+}
+/** Enthält der Text einen festen 18+-Begriff? (ganze Wörter, zusätzlich ohne Leerzeichen zusammengezogen und Teilwörter für CJK) – lieber zu streng */
 function ab_is_adult(string ...$texts): bool {
-    $t = ' ' . mb_strtolower(implode(' ', $texts)) . ' ';
-    $t = (string)preg_replace('/[\s_|\/()\[\]{}:;!?.,"\'「」【】『』・]+/u', ' ', $t);
-    foreach (AB_NSFW_TERMS as $w) if (str_contains($t, ' ' . $w . ' ')) return true;
+    $t = ab_adult_norm(implode(' ', $texts));
+    if ($t === '') return false;
+    $w = ' ' . $t . ' ';
+    foreach (AB_NSFW_TERMS as $term) if (str_contains($w, ' ' . ab_adult_norm($term) . ' ')) return true;
+    $solid = str_replace(' ', '', $t);
+    foreach (AB_NSFW_SUBSTR as $sub) if (str_contains($solid, ab_adult_norm($sub))) return true;
     return false;
 }
-/** Liefert die Seite eine Altersabfrage statt Produktdaten? */
+/** Liefert die Seite eine Altersabfrage statt Produktdaten? (Pfad der letzten Weiterleitung, Booth-Knopf, typische Texte – auch wenn og:title da ist) */
 function ab_age_gate(string $html, string $finalUrl): bool {
-    if (preg_match('#age[_-]?(confirm|confirmation|gate|verification|check)#i', (string)parse_url($finalUrl, PHP_URL_PATH) . '?' . (string)parse_url($finalUrl, PHP_URL_QUERY))) return true;
-    $head = mb_substr($html, 0, 200000);
-    return (bool)preg_match('/(age[ _-]?(gate|verification|confirmation)|are you (over )?18|confirm (that )?you are (over|at least) 18|you must be 18|年齢確認|18歳以上)/iu', strip_tags($head))
-        && !preg_match('/og:title/i', $head);
+    if (preg_match('#age[_-]?(confirm|confirmation|gate|verification|check)|adult[_-]?(confirm|check|gate)#i', (string)parse_url($finalUrl, PHP_URL_PATH) . '?' . (string)parse_url($finalUrl, PHP_URL_QUERY))) return true;
+    $head = mb_substr($html, 0, 300000);
+    if (preg_match('/js-approve-adult|data-age-gate|id="age-?gate"/i', $head)) return true;   // Booth: „あなたは18歳以上ですか？ [はい] [いいえ]“ (Struktur 2026-12-12)
+    return (bool)preg_match('/(age[ _-]?(gate|verification|confirmation)|are you (over |at least )?18|confirm (that )?you are (over|at least) 18|you must be (over |at least )?18|18歳以上ですか|年齢確認)/iu', strip_tags($head));
+}
+/** Adult-Kennzeichen des Shops im Seiten-HTML (auch in escapetem JSON, z. B. Next.js-Daten bei Jinxxy) */
+function ab_adult_flag(string $html): bool {
+    $h = str_replace(['\\"', '&quot;', '&#34;'], '"', mb_substr($html, 0, 1048576));
+    $h = html_entity_decode($h, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    if (preg_match('/"(is_?adult|is_?nsfw|nsfw|adult(_content)?|seller_nsfw|is_?mature|mature(_content)?)"\s*:\s*true/i', $h)) return true;
+    if (preg_match('/"(restrictions|seller_restrictions)"\s*:\s*\[\s*"/i', $h)) return true;   // Jinxxy: nicht leere Einschränkungen → wie 18+ behandeln
+    return false;
 }
 
 // ---------------------------------------------------------------- Adressen
 
 function ab_host_in(string $host, array $domains): bool {
     $host = strtolower(rtrim($host, '.'));
-    foreach ($domains as $d) if ($host === $d || str_ends_with($host, '.' . $d)) return true;
+    foreach ($domains as $d) if ($host === $d || preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.' . preg_quote($d, '/') . '$/', $host)) return true;   // höchstens eine Subdomain-Ebene
     return false;
 }
 function ab_store_of_host(string $host): ?string {
@@ -312,13 +343,14 @@ function ab_parse_page(string $html, string $store): array {
     $creatorUrl = '';
     foreach ([$offer['seller'] ?? null, $ld['brand'] ?? null, $ld['author'] ?? null] as $c) if (is_array($c) && isset($c['url']) && is_string($c['url'])) { $creatorUrl = $c['url']; break; }
     $kw = $ld['keywords'] ?? ''; $kw = is_array($kw) ? implode(' ', array_filter($kw, 'is_string')) : (string)$kw;
-    $adultFlag = (bool)preg_match('/"(is_adult|adult|isAdult|is_nsfw|nsfw)"\s*:\s*true|data-adult="(true|1)"/i', mb_substr($html, 0, 600000))
+    $adultFlag = ab_adult_flag($html) || (bool)preg_match('/data-adult="(true|1)"/i', mb_substr($html, 0, 600000))
         || (isset($ld['isFamilyFriendly']) && in_array(strtolower((string)json_encode($ld['isFamilyFriendly'])), ['false', '"false"'], true))
         || in_array(strtolower((string)($meta['rating'] ?? '')), ['adult', 'mature', 'rta-5042-1996-1400-1577-rta'], true);
-    $descPlain = ab_plain($desc, AB_DESC_MAX);
+    $descFull = ab_plain($desc, 200000);   // 18+-Prüfung auf der vollen Beschreibung, erst danach kürzen
+    $descPlain = ab_cut($descFull, AB_DESC_MAX);
     return ['name' => $name, 'description' => $descPlain, 'image' => trim($image), 'price_cents' => $price, 'currency' => $cur,
         'creator' => ab_line(html_entity_decode($creator, ENT_QUOTES | ENT_HTML5, 'UTF-8'), 80), 'creator_url' => $creatorUrl,
-        'adult' => $adultFlag || ab_is_adult($name, $descPlain, (string)($meta['og:title'] ?? ''), $kw)];
+        'adult' => $adultFlag || ab_is_adult($name, $descFull, (string)($meta['og:title'] ?? ''), (string)($meta['og:description'] ?? ''), $kw, $creator)];
 }
 
 /** Bild einmal serverseitig laden, prüfen, mit GD neu kodieren (WebP, sonst JPEG; max. 800 px) → Bild-ID oder '' */
@@ -334,19 +366,20 @@ function ab_img_file(string $id): ?array {
     foreach (['webp' => 'image/webp', 'jpg' => 'image/jpeg'] as $ext => $mime) { $f = ab_img_dir() . '/' . $id . '.' . $ext; if (is_file($f)) return [$f, $mime]; }
     return null;
 }
-function ab_img_cache(string $url, string $store): string {
+function ab_img_cache(string $url, string $store, int $uid = 0): string {
     if (!isset(AB_STORES[$store]) || $url === '' || strlen($url) > 1000) return '';
     $p = parse_url($url);
     if (!$p || strtolower((string)($p['scheme'] ?? '')) !== 'https' || empty($p['host']) || !ab_host_in((string)$p['host'], AB_STORES[$store]['img'])) return '';
     $id = substr(hash('sha256', 'img|' . $url), 0, 24);
     if (ab_img_file($id)) return $id;
+    if ($uid > 0) { try { ab_rate($uid, 'fetch', AB_FETCH_PER_HOUR, 3600); } catch (AbError $e) { return ''; } }   // Bildabrufe zählen mit
     $r = ab_get($url, AB_STORES[$store]['img'], AB_IMG_MAX, 'image/webp,image/png,image/jpeg,image/gif');
     if ((int)$r['code'] !== 200 || $r['body'] === '' || strlen($r['body']) > AB_IMG_MAX) return '';
     if ($r['type'] !== '' && !str_starts_with($r['type'], 'image/')) return '';
     $info = @getimagesizefromstring($r['body']);
     if (!$info || !in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP, IMAGETYPE_GIF], true)) return '';
     [$w, $h] = [(int)$info[0], (int)$info[1]];
-    if ($w < 16 || $h < 16 || $w > 6000 || $h > 6000 || $w * $h > 16000000 || !function_exists('imagecreatefromstring')) return '';
+    if ($w < 16 || $h < 16 || $w > 4096 || $h > 4096 || $w * $h > AB_IMG_MAXPX || !function_exists('imagecreatefromstring') || !ab_mem_ok($w * $h * 5 + 8 * 1048576)) return '';
     $im = @imagecreatefromstring($r['body']);
     if (!$im) return '';
     $f = min(1, AB_IMG_SIDE / max($w, $h));
@@ -360,6 +393,14 @@ function ab_img_cache(string $url, string $store): string {
     if (!$ok) $ok = @imagejpeg($dst, $dir . '/' . $id . '.jpg', 85);
     imagedestroy($dst);
     return $ok ? $id : '';
+}
+/** Reicht der Speicher (memory_limit) für das Dekodieren? */
+function ab_mem_ok(int $need): bool {
+    $l = trim((string)ini_get('memory_limit'));
+    if ($l === '' || $l === '-1') return true;
+    $n = (int)$l; $u = strtolower(substr($l, -1));
+    $n *= $u === 'g' ? 1073741824 : ($u === 'm' ? 1048576 : ($u === 'k' ? 1024 : 1));
+    return memory_get_usage(true) + $need < $n;
 }
 function ab_img_serve(string $id): void {
     $f = ab_img_file($id);
@@ -424,7 +465,7 @@ function ab_fetch_product(string $url, int $uid = 0, bool $force = false, ?int $
             : 'Der Shop zeigt statt der Produktdaten eine Altersabfrage – solche Produkte werden hier nicht übernommen.');
     }
     if ($d['name'] === '') throw new AbError('Auf der Seite stehen keine Produktdaten (OpenGraph/JSON-LD) – bitte den direkten Produkt-Link nehmen.');
-    $img = $d['image'] !== '' ? ab_img_cache($d['image'], $store) : '';
+    $img = $d['image'] !== '' ? ab_img_cache($d['image'], $store, $uid) : '';
     $db = ab_db();
     if ($old) {
         $img = $img !== '' ? $img : (string)$old['image'];
@@ -446,7 +487,9 @@ function ab_safe_link(string $u, string $store): string {
 }
 function ab_block_product(int $pid, int $now): void {
     $db = ab_db();
-    $db->prepare('UPDATE ab_products SET blocked = 1, updated = ? WHERE id = ?')->execute([$now, $pid]);
+    $p = ab_product($pid);
+    if ($p && ($f = ab_img_file((string)$p['image']))) @unlink($f[0]);
+    $db->prepare("UPDATE ab_products SET blocked = 1, image = '', updated = ? WHERE id = ?")->execute([$now, $pid]);
     $db->prepare("UPDATE ab_bases SET status = 'hidden', mod_note = '18+ erkannt (automatisch)', updated = ? WHERE product_id = ?")->execute([$now, $pid]);
 }
 
@@ -475,6 +518,7 @@ function ab_list_create(int $uid, string $name, ?int $importId = null): int {
     ab_user_ok($uid);
     $name = ab_line($name, 40);
     if (mb_strlen($name) < 1) throw new AbError('Bitte einen Namen für die Liste.');
+    if (ab_is_adult($name)) throw new AbError('Der Listenname enthält 18+-Begriffe.');
     $db = ab_db();
     $q = $db->prepare('SELECT COUNT(*) FROM ab_lists WHERE user_id = ?'); $q->execute([$uid]);
     if ((int)$q->fetchColumn() >= AB_MAX_LISTS) throw new AbError('Höchstens ' . AB_MAX_LISTS . ' Listen.');
@@ -485,6 +529,7 @@ function ab_list_rename(int $uid, int $lid, string $name): void {
     ab_list_own($uid, $lid);
     $name = ab_line($name, 40);
     if ($name === '') throw new AbError('Bitte einen Namen für die Liste.');
+    if (ab_is_adult($name)) throw new AbError('Der Listenname enthält 18+-Begriffe.');
     ab_db()->prepare('UPDATE ab_lists SET name = ? WHERE id = ?')->execute([$name, $lid]);
 }
 function ab_list_delete(int $uid, int $lid): void {
@@ -495,7 +540,11 @@ function ab_list_delete(int $uid, int $lid): void {
 }
 /** Teilen an/aus: neue zufällige ID beim Einschalten (alter Link wird ungültig) */
 function ab_list_share(int $uid, int $lid, bool $on): string {
-    ab_list_own($uid, $lid);
+    $l = ab_list_own($uid, $lid);
+    if ($on) {
+        if (ab_is_adult((string)$l['name'])) throw new AbError('Der Listenname enthält 18+-Begriffe – so kann die Liste nicht geteilt werden.');
+        foreach (ab_list_items($lid) as $i) if (ab_is_adult((string)$i['note'], str_replace(',', ' ', (string)$i['tags']))) throw new AbError('Ein Eintrag hat 18+-Begriffe in Notiz oder Tags („' . ab_line((string)$i['name'], 40) . '“) – so kann die Liste nicht geteilt werden.');
+    }
     $sid = $on ? bin2hex(random_bytes(12)) : null;
     ab_db()->prepare('UPDATE ab_lists SET share_id = ? WHERE id = ?')->execute([$sid, $lid]);
     return (string)$sid;
@@ -504,11 +553,14 @@ function ab_list_share(int $uid, int $lid, bool $on): string {
 // ---------------------------------------------------------------- Favoriten
 
 function ab_fav_fields(array $in): array {
-    $cats = array_values(array_intersect(array_keys(AB_CATS), array_map('strval', (array)($in['categories'] ?? []))));
-    $feat = array_values(array_intersect(array_keys(ab_features_all()), array_map('strval', (array)($in['features'] ?? []))));
-    $pf = (string)($in['platform'] ?? 'unbekannt'); $st = (string)($in['state'] ?? 'wish');
-    return ['note' => ab_cut((string)($in['note'] ?? ''), 1000), 'categories' => implode(',', $cats), 'platform' => isset(AB_PLATFORMS[$pf]) ? $pf : 'unbekannt',
-        'features' => implode(',', $feat), 'tags' => ab_tags_clean($in['tags'] ?? ''), 'state' => isset(AB_STATES[$st]) ? $st : 'wish', 'rating' => max(0, min(5, (int)($in['rating'] ?? 0)))];
+    $cats = array_values(array_intersect(array_keys(AB_CATS), ab_strs($in['categories'] ?? [])));
+    $feat = array_values(array_intersect(array_keys(ab_features_all()), ab_strs($in['features'] ?? [])));
+    $pf = ab_s($in['platform'] ?? 'unbekannt'); $st = ab_s($in['state'] ?? 'wish');
+    $note = ab_cut(ab_s($in['note'] ?? ''), 1000); $tags = ab_tags_clean($in['tags'] ?? '');
+    if (ab_is_adult($note, str_replace(',', ' ', $tags))) throw new AbError('Notiz oder Tags enthalten 18+-Begriffe – die Favoriten sind jugendfrei.');
+    $rating = $in['rating'] ?? 0;
+    return ['note' => $note, 'categories' => implode(',', $cats), 'platform' => isset(AB_PLATFORMS[$pf]) ? $pf : 'unbekannt',
+        'features' => implode(',', $feat), 'tags' => $tags, 'state' => isset(AB_STATES[$st]) ? $st : 'wish', 'rating' => is_numeric($rating) ? max(0, min(5, (int)$rating)) : 0];
 }
 function ab_fav_count(int $uid): int { $q = ab_db()->prepare('SELECT COUNT(*) FROM ab_favs WHERE user_id = ?'); $q->execute([$uid]); return (int)$q->fetchColumn(); }
 /** Link als Favorit speichern → Favoriten-ID */
@@ -538,7 +590,7 @@ function ab_fav_own(int $uid, int $fid): array {
 function ab_fav_update(int $uid, int $fid, array $in): void {
     $fav = ab_fav_own($uid, $fid);
     $f = ab_fav_fields($in);
-    $lid = (int)($in['list_id'] ?? $fav['list_id']);
+    $lid = is_numeric($in['list_id'] ?? null) ? (int)$in['list_id'] : (int)$fav['list_id'];
     if ($lid !== (int)$fav['list_id']) {
         ab_list_own($uid, $lid);
         $q = ab_db()->prepare('SELECT 1 FROM ab_favs WHERE list_id = ? AND product_id = ?'); $q->execute([$lid, $fav['product_id']]);
@@ -611,6 +663,21 @@ function ab_shared(string $sid): ?array {
     return ['name' => (string)$l['name'], 'items' => $pub, 'totals' => ab_totals($items)];
 }
 
+/** Server-weite Sperre: höchstens AB_IMPORT_SLOTS Importe gleichzeitig → Datei-Handle (beim Ende freigeben) */
+function ab_import_lock() {
+    $dir = DATA_DIR . '/avatarbasen';
+    if (!is_dir($dir)) { @mkdir($dir, 0700, true); @file_put_contents($dir . '/.htaccess', "Require all denied\n"); }
+    for ($i = 0; $i < AB_IMPORT_SLOTS; $i++) {
+        $h = @fopen($dir . '/import_' . $i . '.lock', 'c');
+        if ($h && flock($h, LOCK_EX | LOCK_NB)) return $h;
+        if ($h) fclose($h);
+    }
+    throw new AbError('Gerade laufen schon ' . AB_IMPORT_SLOTS . ' Importe – bitte gleich noch einmal versuchen.');
+}
+function ab_import_unlock($h): void { if ($h) { flock($h, LOCK_UN); fclose($h); } }
+/** Zeitbudget je Import (Test-Haken: $GLOBALS['__ab_budget']) */
+function ab_budget(): float { return (float)($GLOBALS['__ab_budget'] ?? AB_IMPORT_BUDGET); }
+
 /** Mehrere Links (einer pro Zeile, höchstens 50) → [ok => n, results => [[url, ok, msg]], import_id] */
 function ab_bulk_add(int $uid, int $lid, string $text, array $in = [], ?int $now = null): array {
     $now = $now ?? time();
@@ -618,19 +685,46 @@ function ab_bulk_add(int $uid, int $lid, string $text, array $in = [], ?int $now
     $lines = array_values(array_unique(array_filter(array_map('trim', preg_split('/\R/', $text) ?: []), fn($l) => $l !== '')));
     if (!$lines) throw new AbError('Bitte mindestens einen Link einfügen (einer pro Zeile).');
     if (count($lines) > AB_BULK_MAX) throw new AbError('Höchstens ' . AB_BULK_MAX . ' Links auf einmal.');
-    ab_rate($uid, 'import', AB_IMPORT_PER_HOUR, 3600, $now);
-    @set_time_limit(600);
-    $db = ab_db();
-    $db->prepare("INSERT INTO ab_imports (user_id, kind, ts) VALUES (?, 'bulk', ?)")->execute([$uid, $now]);
-    $iid = (int)$db->lastInsertId();
-    $res = []; $ok = 0;
-    foreach ($lines as $l) {
-        try { ab_fav_add($uid, $lid, $l, $in, $iid, $now); $res[] = [$l, true, 'gespeichert']; $ok++; }
-        catch (AbError $e) { $res[] = [$l, false, $e->getMessage()]; }
-    }
-    $db->prepare('UPDATE ab_imports SET n_new = ?, n_skipped = ? WHERE id = ?')->execute([$ok, count($lines) - $ok, $iid]);
-    return ['ok' => $ok, 'results' => $res, 'import_id' => $iid];
+    ab_fav_fields($in);   // Angaben vorab prüfen (18+ in Notiz/Tags)
+    $lock = ab_import_lock();
+    try {
+        ab_rate($uid, 'import', AB_IMPORT_PER_HOUR, 3600, $now);
+        @set_time_limit((int)ab_budget() + 60);
+        $db = ab_db();
+        $db->prepare("INSERT INTO ab_imports (user_id, kind, ts) VALUES (?, 'bulk', ?)")->execute([$uid, $now]);
+        $iid = (int)$db->lastInsertId();
+        $res = []; $ok = 0; $later = []; $t0 = microtime(true);
+        foreach ($lines as $l) {
+            if (microtime(true) - $t0 > ab_budget()) { $later[] = $l; continue; }
+            try { ab_fav_add($uid, $lid, $l, $in, $iid, $now); $res[] = [$l, true, 'gespeichert']; $ok++; }
+            catch (AbError $e) { $res[] = [$l, false, $e->getMessage()]; }
+        }
+        foreach ($later as $l) $res[] = [$l, false, 'Zeit abgelaufen – bitte später erneut einfügen'];
+        $db->prepare('UPDATE ab_imports SET n_new = ?, n_skipped = ? WHERE id = ?')->execute([$ok, count($lines) - $ok, $iid]);
+        return ['ok' => $ok, 'results' => $res, 'import_id' => $iid, 'later' => $later];
+    } finally { ab_import_unlock($lock); }
 }
+
+// ---------------------------------------------------------------- Import-Vorschau (Datenbank statt Sitzung; Sitzung kennt nur das Token)
+
+function ab_pending_put(int $uid, string $kind, string $body, array $preview, ?int $now = null): string {
+    $now = $now ?? time();
+    $db = ab_db();
+    $db->prepare('DELETE FROM ab_pending WHERE expires < ? OR (user_id = ? AND kind = ?)')->execute([$now, $uid, $kind]);
+    $tok = bin2hex(random_bytes(16));
+    $db->prepare('INSERT INTO ab_pending (token, user_id, kind, body, preview, expires) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([$tok, $uid, $kind, $body, (string)json_encode($preview, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), $now + AB_PENDING_TTL]);
+    return $tok;
+}
+/** → [body, preview] oder null (fremd, abgelaufen, unbekannt) */
+function ab_pending_get(int $uid, string $kind, string $tok, ?int $now = null): ?array {
+    if (!preg_match('/^[0-9a-f]{32}$/', $tok)) return null;
+    $st = ab_db()->prepare('SELECT body, preview FROM ab_pending WHERE token = ? AND user_id = ? AND kind = ? AND expires >= ?');
+    $st->execute([$tok, $uid, $kind, $now ?? time()]);
+    $r = $st->fetch();
+    return $r ? [(string)$r['body'], json_decode((string)$r['preview'], true) ?: []] : null;
+}
+function ab_pending_drop(string $tok): void { ab_db()->prepare('DELETE FROM ab_pending WHERE token = ?')->execute([$tok]); }
 
 // ---------------------------------------------------------------- JSON der eigenen Listen
 
@@ -648,19 +742,21 @@ function ab_fav_export(int $uid): array {
 /** JSON prüfen → [lists => [[name, items => [[url(norm), fields]]]], invalid => [msg], count] (ohne Abruf) */
 function ab_fav_json_parse(string $json): array {
     if (strlen($json) > 1048576) throw new AbError('Datei zu groß (max. 1 MB).');
-    $d = json_decode($json, true);
+    $d = json_decode($json, true, 16);
     if (!is_array($d) || ($d['format'] ?? '') !== AB_FAV_FORMAT || !is_array($d['lists'] ?? null)) throw new AbError('Kein gültiges Format „' . AB_FAV_FORMAT . '“.');
     $lists = []; $invalid = []; $n = 0;
     foreach (array_slice($d['lists'], 0, AB_MAX_LISTS) as $l) {
         if (!is_array($l)) continue;
-        $name = ab_line((string)($l['name'] ?? ''), 40) ?: 'Import';
+        $name = ab_line(ab_s($l['name'] ?? ''), 40) ?: 'Import';
         $items = [];
-        foreach ((array)($l['items'] ?? []) as $it) {
+        foreach (is_array($l['items'] ?? null) ? $l['items'] : [] as $it) {
             if (!is_array($it)) continue;
-            try { [, $norm] = ab_norm_url((string)($it['url'] ?? '')); }
-            catch (AbError $e) { $invalid[] = ab_line((string)($it['url'] ?? '?'), 80) . ': ' . $e->getMessage(); continue; }
-            if (ab_is_adult((string)($it['name'] ?? ''), implode(' ', array_map('strval', (array)($it['tags'] ?? []))))) { $invalid[] = ab_line((string)($it['url'] ?? ''), 80) . ': 18+ – nicht übernommen'; continue; }
-            $items[$norm] = ['url' => $norm, 'fields' => ab_fav_fields($it)];
+            $u = ab_s($it['url'] ?? '');
+            try { [, $norm] = ab_norm_url($u); }
+            catch (AbError $e) { $invalid[] = ab_line($u ?: '?', 80) . ': ' . $e->getMessage(); continue; }
+            if (ab_is_adult(ab_s($it['name'] ?? ''), implode(' ', ab_strs($it['tags'] ?? [])))) { $invalid[] = ab_line($u, 80) . ': 18+ – nicht übernommen'; continue; }
+            try { $fields = ab_fav_fields($it); } catch (AbError $e) { $invalid[] = ab_line($u, 80) . ': ' . $e->getMessage(); continue; }
+            $items[$norm] = ['url' => $norm, 'fields' => $fields];
             $n++;
         }
         $lists[] = ['name' => $name, 'items' => array_values($items)];
@@ -688,21 +784,27 @@ function ab_fav_import(int $uid, string $json, bool $dry, ?int $now = null): arr
     $summary = ['lists' => array_map(fn($x) => ['name' => $x['name'], 'new_list' => $x['list_id'] === 0, 'items' => count($x['items'])], $plan), 'dups' => $dups, 'invalid' => $p['invalid'], 'added' => 0, 'failed' => [], 'import_id' => 0];
     if ($dry) return $summary;
     ab_check_frozen();
-    ab_rate($uid, 'import', AB_IMPORT_PER_HOUR, 3600, $now);
-    @set_time_limit(600);
-    $db = ab_db();
-    $db->prepare("INSERT INTO ab_imports (user_id, kind, ts) VALUES (?, 'json', ?)")->execute([$uid, $now]);
-    $iid = (int)$db->lastInsertId();
-    foreach ($plan as $x) {
-        $lid = $x['list_id'] ?: ab_list_create($uid, $x['name'], $iid);
-        foreach ($x['items'] as $it) {
-            try { ab_fav_add($uid, $lid, $it['url'], $it['fields'], $iid, $now); $summary['added']++; }
-            catch (AbError $e) { $summary['failed'][] = $it['url'] . ': ' . $e->getMessage(); }
+    $lock = ab_import_lock();
+    try {
+        ab_rate($uid, 'import', AB_IMPORT_PER_HOUR, 3600, $now);
+        @set_time_limit((int)ab_budget() + 60);
+        $db = ab_db();
+        $db->prepare("INSERT INTO ab_imports (user_id, kind, ts) VALUES (?, 'json', ?)")->execute([$uid, $now]);
+        $iid = (int)$db->lastInsertId();
+        $t0 = microtime(true); $summary['later'] = 0;
+        foreach ($plan as $x) {
+            if (!$x['items']) continue;
+            $lid = $x['list_id'] ?: ab_list_create($uid, $x['name'], $iid);
+            foreach ($x['items'] as $it) {
+                if (microtime(true) - $t0 > ab_budget()) { $summary['later']++; continue; }
+                try { ab_fav_add($uid, $lid, $it['url'], $it['fields'], $iid, $now); $summary['added']++; }
+                catch (AbError $e) { $summary['failed'][] = $it['url'] . ': ' . $e->getMessage(); }
+            }
         }
-    }
-    $db->prepare('UPDATE ab_imports SET n_new = ?, n_skipped = ? WHERE id = ?')->execute([$summary['added'], $dups + count($summary['failed']) + count($p['invalid']), $iid]);
-    $summary['import_id'] = $iid;
-    return $summary;
+        $db->prepare('UPDATE ab_imports SET n_new = ?, n_skipped = ? WHERE id = ?')->execute([$summary['added'], $dups + count($summary['failed']) + count($p['invalid']) + $summary['later'], $iid]);
+        $summary['import_id'] = $iid;
+        return $summary;
+    } finally { ab_import_unlock($lock); }
 }
 /** Import der eigenen Favoriten (Sammel-Links oder JSON) rückgängig: neu angelegte Einträge und leere neue Listen weg */
 function ab_fav_import_undo(int $uid, int $iid): int {
@@ -741,6 +843,7 @@ function ab_suggest(int $uid, int $fid, ?int $now = null): int {
     $fav = ab_fav_own($uid, $fid);
     $p = ab_product((int)$fav['product_id']);
     if (!$p || $p['blocked']) throw new AbError('Dieses Produkt kann nicht vorgeschlagen werden.');
+    if (ab_is_adult((string)$fav['note'], str_replace(',', ' ', (string)$fav['tags']))) throw new AbError('Notiz oder Tags enthalten 18+-Begriffe – bitte erst ändern.');
     $db = ab_db();
     $q = $db->prepare('SELECT status FROM ab_bases WHERE product_id = ?'); $q->execute([$p['id']]);
     $st = $q->fetchColumn();
@@ -840,9 +943,10 @@ function ab_mod_edit(int $bid, array $in): void {
     $b = ab_base($bid);
     if (!$b) throw new AbError('Eintrag nicht gefunden.');
     $f = ab_fav_fields($in);
-    $pc = (string)($in['perf_pc'] ?? ''); $pq = (string)($in['perf_quest'] ?? '');
+    $pc = ab_s($in['perf_pc'] ?? ''); $pq = ab_s($in['perf_quest'] ?? '');
+    if (ab_is_adult(ab_s($in['license_note'] ?? ''))) throw new AbError('Der Lizenzhinweis enthält 18+-Begriffe.');
     ab_db()->prepare('UPDATE ab_bases SET categories = ?, platform = ?, features = ?, tags = ?, perf_pc = ?, perf_quest = ?, license_note = ?, updated = ? WHERE id = ?')
-        ->execute([$f['categories'], $f['platform'], $f['features'], $f['tags'], isset(AB_PERF[$pc]) ? $pc : '', isset(AB_PERF[$pq]) ? $pq : '', ab_line((string)($in['license_note'] ?? ''), 200), time(), $bid]);
+        ->execute([$f['categories'], $f['platform'], $f['features'], $f['tags'], isset(AB_PERF[$pc]) ? $pc : '', isset(AB_PERF[$pq]) ? $pq : '', ab_line(ab_s($in['license_note'] ?? ''), 200), time(), $bid]);
     audit('Avatar-Basen: bearbeitet', '#' . $bid . ' „' . mb_substr((string)$b['name'], 0, 60) . '“');
 }
 
@@ -868,25 +972,30 @@ function ab_db_import_url(string $u): array {
 function ab_db_import(int $uid, string $json, bool $dry, ?int $now = null): array {
     $now = $now ?? time();
     if (strlen($json) > 2097152) throw new AbError('Datei zu groß (max. 2 MB).');
-    $d = json_decode($json, true);
+    if (!$dry) ab_check_frozen();
+    $d = json_decode($json, true, 16);
     if (!is_array($d) || ($d['format'] ?? '') !== AB_DB_FORMAT || !is_array($d['bases'] ?? null)) throw new AbError('Kein gültiges Format „' . AB_DB_FORMAT . '“.');
     $rows = []; $skip = []; $seen = [];
     foreach (array_slice($d['bases'], 0, 500) as $b) {
         if (!is_array($b)) continue;
-        $name = ab_line((string)($b['name'] ?? ''), 160);
-        try { [$store, $url, $pid] = ab_db_import_url((string)($b['url'] ?? '')); } catch (AbError $e) { $skip[] = ($name ?: '?') . ': ' . $e->getMessage(); continue; }
+        $name = ab_line(ab_s($b['name'] ?? ''), 160);
+        try { [$store, $url, $pid] = ab_db_import_url(ab_s($b['url'] ?? '')); } catch (AbError $e) { $skip[] = ($name ?: '?') . ': ' . $e->getMessage(); continue; }
         if ($name === '') { $skip[] = $url . ': Name fehlt'; continue; }
-        $desc = ab_plain((string)($b['description'] ?? ''), AB_DESC_MAX);
-        if (ab_is_adult($name, $desc, implode(' ', array_map('strval', (array)($b['tags'] ?? []))))) { $skip[] = $name . ': 18+ – nicht übernommen'; continue; }
+        $descFull = ab_plain(ab_s($b['description'] ?? ''), 200000);
+        $creator = ab_line(ab_s($b['creator'] ?? ''), 80); $license = ab_line(ab_s($b['license_note'] ?? ''), 200);
+        if (ab_is_adult($name, $descFull, $creator, $license, implode(' ', ab_strs($b['tags'] ?? [])))) { $skip[] = $name . ': 18+ – nicht übernommen'; continue; }
+        try { $fields = ab_fav_fields($b); } catch (AbError $e) { $skip[] = $name . ': ' . $e->getMessage(); continue; }
         $h = ab_url_hash($url);
         if (isset($seen[$h])) { $skip[] = $name . ': doppelt in der Datei'; continue; }
         $seen[$h] = 1;
         $p = ab_product_by_url($url);
         if ($p) { $q = ab_db()->prepare('SELECT 1 FROM ab_bases WHERE product_id = ?'); $q->execute([$p['id']]); if ($q->fetchColumn()) { $skip[] = $name . ': schon vorhanden'; continue; } }
-        $pc = isset($b['price_cents']) && $b['price_cents'] !== null && is_numeric($b['price_cents']) && (int)$b['price_cents'] >= 0 ? (int)$b['price_cents'] : null;
-        $rows[] = ['store' => $store, 'url' => $url, 'pid' => $pid, 'name' => $name, 'creator' => ab_line((string)($b['creator'] ?? ''), 80), 'desc' => $desc, 'price' => $pc,
-            'cur' => ab_currency((string)($b['currency'] ?? '')), 'fields' => ab_fav_fields($b), 'perf_pc' => isset(AB_PERF[$b['perf_pc'] ?? '']) ? (string)$b['perf_pc'] : '',
-            'perf_quest' => isset(AB_PERF[$b['perf_quest'] ?? '']) ? (string)$b['perf_quest'] : '', 'license' => ab_line((string)($b['license_note'] ?? ''), 200), 'product' => $p];
+        $pcRaw = $b['price_cents'] ?? null;
+        $pc = (is_int($pcRaw) || (is_string($pcRaw) && ctype_digit($pcRaw))) && (int)$pcRaw >= 0 && (int)$pcRaw < 100000000 ? (int)$pcRaw : null;
+        $ppc = ab_s($b['perf_pc'] ?? ''); $ppq = ab_s($b['perf_quest'] ?? '');
+        $rows[] = ['store' => $store, 'url' => $url, 'pid' => $pid, 'name' => $name, 'creator' => $creator, 'desc' => ab_cut($descFull, AB_DESC_MAX), 'price' => $pc,
+            'cur' => ab_currency(ab_s($b['currency'] ?? '')), 'fields' => $fields, 'perf_pc' => isset(AB_PERF[$ppc]) ? $ppc : '',
+            'perf_quest' => isset(AB_PERF[$ppq]) ? $ppq : '', 'license' => $license, 'product' => $p];
     }
     $res = ['new' => count($rows), 'skipped' => $skip, 'names' => array_slice(array_column($rows, 'name'), 0, 50), 'import_id' => 0];
     if ($dry || !$rows) return $res;
@@ -942,6 +1051,7 @@ function ab_task(?int $now = null): string {
         catch (AbError $e) { $err++; }
     }
     $db->prepare('DELETE FROM ab_rate WHERE ts < ?')->execute([$now - 2 * 86400]);
+    $db->prepare('DELETE FROM ab_pending WHERE expires < ?')->execute([$now]);
     return $ok . ' aktualisiert · ' . $chg . ' Preisänderungen · ' . $err . ' Fehler';
 }
 function ab_export_user(int $uid): array {
@@ -957,5 +1067,6 @@ function ab_delete_user(int $uid): void {
     $db->prepare('DELETE FROM ab_reports WHERE user_id = ?')->execute([$uid]);
     $db->prepare('DELETE FROM ab_rate WHERE user_id = ?')->execute([$uid]);
     $db->prepare('DELETE FROM ab_imports WHERE user_id = ?')->execute([$uid]);
+    $db->prepare('DELETE FROM ab_pending WHERE user_id = ?')->execute([$uid]);
     $db->prepare('UPDATE ab_bases SET submitted_by = NULL WHERE submitted_by = ?')->execute([$uid]);
 }

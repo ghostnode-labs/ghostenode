@@ -68,12 +68,22 @@ $PAGES['https://jinxxy.com/Foxy/nodata'] = [200, '<html><head><title>Hi</title><
 $PAGES['https://jinxxy.com/Foxy/badimg'] = [200, str_replace('https://jinxxy-c.jinxxy-cdn.com/cdn-cgi/image/format=auto/abc/', 'https://evil-cdn.example/', $jinxxy('Bad Image Base', '5.00'))];
 $PAGES['https://jinxxy.com/Foxy/bigimg'] = [200, str_replace('/abc/', '/big/', $jinxxy('Big Image Base', '5.00'))];
 $PAGES['https://jinxxy.com/Foxy/textimg'] = [200, str_replace('/abc/', '/txt/', $jinxxy('Text Image Base', '5.00'))];
+$PAGES['https://jinxxy.com/Foxy/widimg'] = [200, str_replace('/abc/', '/wide/', $jinxxy('Wide Image Base', '5.00'))];
+$PAGES['https://jinxxy.com/Foxy/longdesc'] = [200, $jinxxy('Long Base', '9.00', str_repeat('Harmloser Text über Fell und Ohren. ', 60) . 'Am Ende: NSFW-Version enthalten.')];
+// Struktur nach echten Seiten (2026-12-12), ohne Inhalte nachgebaut: Booth-Altersabfrage (Knopf „js-approve-adult“), Jinxxy-Next.js-Daten mit escapetem JSON
+$PAGES['https://booth.pm/ja/items/3000000'] = [200, '<html><head><meta property="og:title" content="[R-18] Shop - BOOTH"></head><body><div class="modal">あなたは18歳以上ですか？ <a class="js-approve-adult">はい</a> <a>いいえ</a></div></body></html>'];
+$PAGES['https://booth.pm/ja/items/3000001'] = [200, '<html><head><meta property="og:title" content="Neutral - BOOTH">' . $ld(['@type' => 'Product', 'name' => 'Neutral', 'offers' => ['price' => '1']]) . '</head><body><div>Bitte bestätigen: Age verification required</div></body></html>'];
+$PAGES['https://jinxxy.com/Foxy/restricted'] = [200, $jinxxy('Plain Base', '5.00') . '<script>self.__next_f.push([1,"{\\"product\\":{\\"restrictions\\":[\\"x\\"]}}"])</script>'];
+$PAGES['https://jinxxy.com/Foxy/sellernsfw'] = [200, $jinxxy('Plain Base 2', '5.00') . '<script>self.__next_f.push([1,"{\\"seller_nsfw\\":true}"])</script>'];
+$PAGES['https://sahil.gumroad.com/l/adultflag'] = [200, '<html><head>' . $ld(['@type' => 'Product', 'name' => 'Plain Gum', 'offers' => ['price' => 1]]) . '</head><body><div data-page="{&quot;product&quot;:{&quot;is_adult&quot;:true}}"></div></body></html>'];
+$PAGES['https://jinxxy.com/Foxy/clean'] = [200, $jinxxy('Clean Base', '5.00') . '<script>self.__next_f.push([1,"{\\"restrictions\\":[],\\"seller_nsfw\\":false}"])</script>'];
 $REQ = [];
 $GLOBALS['__net_resolve'] = function (string $host) { return str_starts_with($host, 'intern.') ? ['10.0.0.7'] : ['203.0.114.10']; };
 $GLOBALS['__net_http'] = function ($method, $url, $ip, $headers, $body) use (&$PAGES, &$REQ) {
     $REQ[] = ['url' => $url, 'headers' => $headers];
     if (preg_match('#^https://(jinxxy-c\.jinxxy-cdn\.com|public-files\.gumroad\.com|booth\.pximg\.net)/#', $url)) {
         if (str_contains($url, '/big/')) return ['code' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => str_repeat('x', AB_IMG_MAX + 5)];
+        if (str_contains($url, '/wide/')) return ['code' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => png(5000, 60)];
         if (str_contains($url, '/txt/')) return ['code' => 200, 'headers' => ['content-type' => 'text/html'], 'body' => '<html>kein Bild</html>'];
         return ['code' => 200, 'headers' => ['content-type' => 'image/png'], 'body' => png(1200, 900)];
     }
@@ -271,6 +281,8 @@ $PAGES['https://sahil.gumroad.com/l/pencil'][1] = str_replace('Kemono base for V
 $db->exec('UPDATE ab_products SET fetched = fetched - 90000');
 ab_task();
 t(ab_base($b2)['status'] === 'hidden' && ab_base($b2)['blocked'] === 1 && !in_array($b2, $ids(ab_db_list([])), true) && throws(fn() => ab_mod($b2, 'approve'), '/18\+/'), 'nachträglich 18+: automatisch ausgeblendet, nicht freigebbar');
+$pb = ab_product_by_url('https://sahil.gumroad.com/l/pencil');
+t($pb['image'] === '' && !glob(DATA_DIR . '/uploads/avatarbasen/' . substr(hash('sha256', 'img|https://public-files.gumroad.com/hkgm5g2q0x'), 0, 24) . '.*'), 'M2: gesperrtes Produkt – Bilddatei gelöscht, image leer');
 
 // ---------- JSON der Community-Datenbank ----------
 $ex = ab_db_export();
@@ -296,6 +308,66 @@ $exu = ab_export_user($U['ann']);
 t(isset($exu['favorites']['lists'], $exu['suggestions'], $exu['reports']) && count($exu['suggestions']) >= 3, 'Datenexport (Mein Bereich)');
 ab_delete_user($U['cat']);
 t((int)$db->query('SELECT COUNT(*) FROM ab_favs WHERE user_id = ' . (int)$U['cat'])->fetchColumn() === 0 && (int)$db->query('SELECT COUNT(*) FROM ab_reports WHERE user_id = ' . (int)$U['cat'])->fetchColumn() === 0, 'Konto gelöscht → Favoriten, Listen, Meldungen weg');
+
+// ---------- Sicherheits-Review (H1/H2/M1/M2/M3/L2–L5/L9) ----------
+$miss = [];
+foreach (['NSFW-Version', '18+-Toggle', '#nsfw', 'ＮＳＦＷ', "ns\u{200B}fw", "n\u{202E}sfw", "ns\u{2060}fw", 'lewd~', 'R18+', 'R-18G', 'nsfw&sfw', 'N S F W', 'n.s.f.w', '(NSFW)', 'nsfw✨', 'Explicit', 'sexy body', 'nude.', 'NSFW版', '18禁アバター', '成人向け', 'アダルト向け', 'Mature content'] as $x) if (!ab_is_adult($x)) $miss[] = $x;
+t($miss === [], 'H1: 18+-Umgehungen erkannt (Vollbreite, Nullbreite, Bidi, Satzzeichen, Leerzeichen, CJK) ' . json_encode($miss, JSON_UNESCAPED_UNICODE));
+$fp = [];
+foreach (['Gumdrops', 'Fennec Fox Base', 'Wolf | VRC | FT', 'Sussex Fox', 'Adulthood Robot', 'spsx', 'Physbones', 'Version 1.8+', 'Kemono base for VRChat.'] as $x) if (ab_is_adult($x)) $fp[] = $x;
+t($fp === [], 'H1: Gegenproben bleiben erlaubt (Teilwörter in normalen Wörtern) ' . json_encode($fp));
+t(ab_is_adult('DPS Meter') && ab_is_adult('Mature?'), 'H1: bewusst streng – „DPS“ und „Mature“ als ganzes Wort blockieren');
+t(throws(fn() => ab_fav_add($U['dan'], ab_lists($U['dan'])[0]['id'], 'https://jinxxy.com/Foxy/longdesc'), '/18\+/'), 'H1: 18+-Begriff erst hinter Zeichen 1000 der Beschreibung → trotzdem erkannt (Prüfung vor dem Kürzen)');
+t(throws(fn() => ab_fav_add($U['dan'], ab_lists($U['dan'])[0]['id'], 'https://booth.pm/ja/items/3000000'), '/Altersabfrage|18\+/') && throws(fn() => ab_fav_add($U['dan'], ab_lists($U['dan'])[0]['id'], 'https://booth.pm/ja/items/3000001'), '/Altersabfrage/'), 'H2: Altersabfrage auch mit og:title / Produktdaten (Booth-Knopf, Text) → abgelehnt');
+t(throws(fn() => ab_fav_add($U['dan'], ab_lists($U['dan'])[0]['id'], 'https://jinxxy.com/Foxy/restricted'), '/18\+/') && throws(fn() => ab_fav_add($U['dan'], ab_lists($U['dan'])[0]['id'], 'https://jinxxy.com/Foxy/sellernsfw'), '/18\+/')
+    && throws(fn() => ab_fav_add($U['dan'], ab_lists($U['dan'])[0]['id'], 'https://sahil.gumroad.com/l/adultflag'), '/18\+/'), 'H2: Shop-Kennzeichen in escapetem/HTML-kodiertem JSON (Jinxxy restrictions/seller_nsfw, Gumroad is_adult)');
+t(ab_fav_add($U['dan'], ab_lists($U['dan'])[0]['id'], 'https://jinxxy.com/Foxy/clean') > 0, 'H2: leere restrictions / seller_nsfw:false → erlaubt');
+t(throws(fn() => ab_norm_url('https://a.b.gumroad.com/l/x')) && throws(fn() => ab_norm_url('https://evil.com\\.gumroad.com/l/a')) && throws(fn() => ab_norm_url('https://-x.gumroad.com/l/a')) && ab_norm_url('https://Shop.Booth.PM/items/12')[1] === 'https://booth.pm/ja/items/12', 'M1/L1: Shop-Hosts nur mit einer Subdomain-Ebene');
+// M1: Zeitbudget, Sperre, Bildabrufe im Ratenlimit
+$LD = ab_lists($U['dan'])[0]['id'];
+$db->prepare('DELETE FROM ab_rate WHERE user_id = ?')->execute([$U['dan']]);
+$GLOBALS['__ab_budget'] = -1;
+$res = ab_bulk_add($U['dan'], $LD, "https://jinxxy.com/Foxy/a1\nhttps://jinxxy.com/Foxy/a2");
+unset($GLOBALS['__ab_budget']);
+t($res['ok'] === 0 && count($res['later']) === 2 && str_contains($res['results'][0][2], 'später erneut'), 'M1: Zeitbudget abgelaufen → Rest „später erneut“');
+$hold = [];
+for ($i = 0; $i < AB_IMPORT_SLOTS; $i++) { $h = fopen(DATA_DIR . '/avatarbasen/import_' . $i . '.lock', 'c'); flock($h, LOCK_EX); $hold[] = $h; }
+t(throws(fn() => ab_bulk_add($U['dan'], $LD, 'https://jinxxy.com/Foxy/wolf'), '/schon 2 Importe/'), 'M1: höchstens 2 Importe gleichzeitig (server-weite Sperre)');
+foreach ($hold as $h) { flock($h, LOCK_UN); fclose($h); }
+$rc = fn() => (int)$db->query("SELECT COUNT(*) FROM ab_rate WHERE kind = 'fetch' AND user_id = " . (int)$U['dan'])->fetchColumn();
+$PAGES['https://jinxxy.com/Foxy/a3'] = [200, $jinxxy('A3 Base', '3.00')];
+$r0 = $rc(); ab_fav_add($U['dan'], $LD, 'https://jinxxy.com/Foxy/a3');
+t($rc() - $r0 === 2, 'M1: Bildabruf zählt im Ratenlimit mit (Seite + Bild = 2)');
+$src = (string)file_get_contents($root . '/avatarbasen.php');
+t(substr_count($src, '$release();') >= 2, 'M1: Sitzung vor langen Importen freigegeben');
+// L2
+$fw = ab_fav_add($U['dan'], $LD, 'https://jinxxy.com/Foxy/widimg');
+t(array_values(array_filter(ab_list_items($LD), fn($x) => $x['id'] === $fw))[0]['image'] === '', 'L2: Bild über 4096 px → kein Bild');
+// M3
+t(throws(fn() => ab_fav_add($U['dan'], $LD, 'https://jinxxy.com/Foxy/wolf', ['note' => 'hat eine NSFW-Version']), '/18\+/') && throws(fn() => ab_fav_update($U['dan'], $fw, ['tags' => 'fuchs, lewd']), '/18\+/')
+    && throws(fn() => ab_list_create($U['dan'], 'Meine 18+ Liste'), '/18\+/'), 'M3: 18+ in Notiz, Tags oder Listenname → abgelehnt');
+$db->prepare("UPDATE ab_favs SET note = 'ns fw' WHERE id = ?")->execute([$fw]);
+$db->prepare("UPDATE ab_favs SET note = 'n s f w' WHERE id = ?")->execute([$fw]);
+t(throws(fn() => ab_list_share($U['dan'], $LD, true), '/geteilt/') && throws(fn() => ab_suggest($U['dan'], $fw), '/18\+/'), 'M3: Altbestand mit 18+-Notiz → weder teilen noch vorschlagen');
+$db->prepare("UPDATE ab_favs SET note = '' WHERE id = ?")->execute([$fw]);
+// L3
+$weird = json_encode(['format' => 'ghostnode-favorites-v1', 'lists' => [['name' => ['x'], 'items' => [['url' => ['a'], 'tags' => [['x']]], ['url' => 'https://jinxxy.com/Foxy/wolf', 'note' => ['a' => 1], 'rating' => ['5'], 'categories' => 'furry', 'features' => [['x']], 'platform' => [1], 'state' => null]]], ['name' => 'y', 'items' => 'kaputt'], 'nope']]);
+t(!throws(fn() => ab_fav_import($U['dan'], $weird, true)) && ab_fav_import($U['dan'], $weird, true)['lists'][0]['items'] === 1, 'L3: falsche Typen im JSON → kein Absturz, Werte verworfen');
+$deep = '{"format":"ghostnode-favorites-v1","lists":' . str_repeat('[', 40) . str_repeat(']', 40) . '}';
+t(throws(fn() => ab_fav_import($U['dan'], $deep, true), '/Format/'), 'L3: JSON-Tiefe begrenzt (16)');
+$wdb = json_encode(['format' => 'ghostnode-avatarbases-v1', 'bases' => [['name' => ['x'], 'url' => 'https://jinxxy.com/Q/q'], ['name' => 'Typtest', 'url' => 'https://jinxxy.com/Q/typ', 'perf_pc' => ['good'], 'perf_quest' => 5, 'price_cents' => 'abc', 'currency' => ['usd'], 'tags' => 'x', 'creator' => ['y'], 'description' => ['z']]]]);
+$pv = ab_db_import($U['mod'], $wdb, true);
+t($pv['new'] === 1 && count($pv['skipped']) === 1, 'L3: DB-Import mit falschen Typen → kein Absturz');
+// L4
+$tok = ab_pending_put($U['dan'], 'fav', '{"x":1}', ['n' => 1]);
+t(ab_pending_get($U['dan'], 'fav', $tok)[0] === '{"x":1}' && ab_pending_get($U['ben'], 'fav', $tok) === null && ab_pending_get($U['dan'], 'db', $tok) === null && ab_pending_get($U['dan'], 'fav', $tok, time() + AB_PENDING_TTL + 1) === null && ab_pending_get($U['dan'], 'fav', 'x') === null, 'L4: Vorschau in der Datenbank – nur eigene, passende Art, mit Ablauf');
+t(!str_contains($src, "\$_SESSION['ab_json") && str_contains($src, 'ab_pending_put('), 'L4: kein Import-JSON in der Sitzung');
+// L5
+set_setting('discord_nsfw_off', '1');
+t(throws(fn() => ab_db_import($U['mod'], $wdb, false), '/Not-Aus/') && ab_db_import($U['mod'], $wdb, true)['new'] === 1, 'L5: Moderations-Import bei Not-Aus gesperrt (Vorschau geht)');
+set_setting('discord_nsfw_off', '');
+// L9
+t(ab_line("Fuchs\u{202E}esaB\u{200B} X", 80) === 'FuchsesaB X', 'L9: Bidi- und Nullbreite-Zeichen aus Texten entfernt');
 
 // ---------- HTTP (eingebauter PHP-Server, gleiche Datenbank; dort ohne Fake-Transport → keine Abrufe) ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));
@@ -337,6 +409,7 @@ try {
     $ja = $login('ann');
     $r = req('/avatarbasen.php?fav=1', $ja);
     t($r['code'] === 200 && str_contains($r['body'], 'Meine Favoriten') && str_contains($r['body'], 'Summe:') && str_contains($r['body'], 'Mein Traum-Fuchs') && str_contains($r['head'], 'no-store'), 'Meine Favoriten: Liste mit Summe und Notiz');
+    t(!str_contains($r['body'], 'Pencil Kemono') && str_contains($r['body'], 'nicht mehr verfügbar'), 'M2: gesperrter Favorit ohne Name/Bild, nur Hinweis');
     $nl = count(ab_lists($U['ann']));
     $r = req('/avatarbasen.php', $ja, ['action' => 'list_create', 'name' => 'Ohne Token'], array_merge($same, ['X-CSRF-Token: falsch']));
     t($r['code'] === 403 && count(ab_lists($U['ann'])) === $nl, 'falsches CSRF-Token: 403');
