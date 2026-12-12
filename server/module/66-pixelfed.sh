@@ -986,6 +986,7 @@ pxf_backup_now() {   # eigenes Pixelfed-Backup, GEPRÜFT (Hook ohne Fehler, gzip
 }
 pxf_remove() {   # Dienste, nginx, Pool, Timer, Hook und OIDC-App weg – Code, Medien, Datenbank bleiben (außer ausdrücklich --daten-loeschen)
     pxf_installed || { ok "Pixelfed ist nicht eingerichtet."; return 0; }
+    if declare -F sp_move_running >/dev/null && sp_move_running; then die "Zusatzspeicher-Umzug läuft – „ghostnode pixelfed remove“ bitte danach (Stand: ghostnode speicher status). Nichts entfernt."; fi
     pxf_load
     local wipe=0 a; for a in "${ARGS[@]}"; do [ "$a" = --daten-loeschen ] && wipe=1; done
     if [ "${YES:-0}" != 1 ]; then

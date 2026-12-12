@@ -412,6 +412,8 @@ rm -rf "$T/bk" "$PXF_DIR/storage/app/public/m/bild.jpg"
 # --daten-loeschen bei Medien auf der Box: abgelehnt (rm -rf liefe durch den Bind; die Box-Medien sind nicht im Backup)
 YES=1; : > "$LOG"; : > "$OUT"; ARGS=(remove --daten-loeschen); ( set -e; pxf_remove ) >/dev/null 2>&1; rc=$?
 [ "$rc" != 0 ] && [ -d "$PXF_DIR" ] && [ -f "$PXF_CONF" ] && ! has "$LOG" 'DROP DATABASE' && has "$OUT" 'liegen auf der Storage Box'; t $(( $? == 0 )) "🗄 remove --daten-loeschen mit Medien auf der Box: NICHTS entfernt, Hinweis „erst zurückholen“"
+sp_move_running() { return 0; }; : > "$OUT"; ARGS=(remove); ( YES=1; pxf_remove ) >/dev/null 2>&1; rc=$?; unset -f sp_move_running
+[ "$rc" != 0 ] && [ -f "$PXF_CONF" ] && has "$OUT" 'Zusatzspeicher-Umzug läuft'; t $(( $? == 0 )) "🗄 remove während eines Umzugs: abgelehnt, nichts entfernt"
 YES=0
 awk '/^pxf_perms\(\) /{on=1} on && /chmod -R [^ ]* (\.|storage\/app\/public);/{bad=1} on && /find \. -xdev ! -type l -exec chmod/{x=1} on && /find storage\/app\/public -xdev/{y=1} on && /^}/{on=0} END{exit !(x && y && !bad)}' "$MOD"
 t $(( $? == 0 )) "🗄 Rechte: nie rekursiv in eingehängte Medien (Storage Box) – find -xdev statt chmod -R"
