@@ -419,6 +419,27 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 24;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 25) {
+        // 9.9 📸 Foto-Alben, Ende-zu-Ende verschlüsselt (inc/modules/albums.php): die Webseite speichert nur Chiffretext + Größe, Zeit, Album.
+        // Nur neue Tabellen, idempotent (IF NOT EXISTS) – nichts Bestehendes wird angefasst. (Noch unveröffentlicht: Spalten mhash/accepted/size/resolved
+        // nach der Krypto-Prüfung direkt in Migration 25 ergänzt – es gibt keine Live-Daten.)
+        $db->exec("
+        CREATE TABLE IF NOT EXISTS album_albums (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'friends', owner TEXT NOT NULL,
+                                club_id INTEGER NOT NULL DEFAULT 0, event_id INTEGER NOT NULL DEFAULT 0, gen INTEGER NOT NULL DEFAULT 0, mhash TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active');
+        CREATE INDEX IF NOT EXISTS idx_album_owner ON album_albums(owner);
+        CREATE INDEX IF NOT EXISTS idx_album_event ON album_albums(event_id);
+        CREATE TABLE IF NOT EXISTS album_members (album_id INTEGER NOT NULL, vrc_id TEXT NOT NULL, added INTEGER NOT NULL DEFAULT 0, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (album_id, vrc_id));
+        CREATE INDEX IF NOT EXISTS idx_album_members_vrc ON album_members(vrc_id);
+        CREATE TABLE IF NOT EXISTS album_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, album_id INTEGER NOT NULL, pid TEXT NOT NULL, kid TEXT NOT NULL, author TEXT NOT NULL, device TEXT NOT NULL,
+                                meta TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active');
+        CREATE INDEX IF NOT EXISTS idx_album_photos ON album_photos(album_id, id);
+        CREATE INDEX IF NOT EXISTS idx_album_photos_author ON album_photos(author, status);
+        CREATE TABLE IF NOT EXISTS album_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, album_id INTEGER NOT NULL, photo_id INTEGER NOT NULL, reporter TEXT NOT NULL, author TEXT NOT NULL,
+                                reason TEXT NOT NULL DEFAULT '', sha TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolver TEXT NOT NULL DEFAULT '', resolved INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_album_reports ON album_reports(album_id, status);
+        PRAGMA user_version = 25;
+    ");
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------
