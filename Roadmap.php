@@ -1059,7 +1059,7 @@ $rm_topics = function (string $state) use ($rm_cols, $rm_adult, $rm_v18, $edit_m
         $rows = $t['rows']; $adultN = 0;
         if ($mask) { $keep = []; foreach ($rows as $r) { if (isset($rm_adult[$r[2]])) $adultN++; else $keep[] = $r; } $rows = $keep; }
         $allAdult = count($t['rows']) > 0 && count(array_filter($t['rows'], fn($r) => isset($rm_adult[$r[2]]))) === count($t['rows']);
-        $title = ($allAdult && !$rm_v18) ? '🔞 ***' : $label;
+        $title = ($allAdult && !$rm_v18) ? '***' : $label;   // 🔞 steht schon als Symbol davor
         $open = $state !== 'done';
         $h .= '<details class="rm-topic"' . ($open ? ' open' : '') . ' data-o="' . ($open ? '1' : '0') . '"><summary><span class="ic" aria-hidden="true">' . ($allAdult && !$rm_v18 ? '🔞' : $t['ic']) . '</span><b>' . e($title) . '</b><small>' . count($t['rows']) . '</small></summary><ul class="rm-l1">';
         foreach ($rows as $r) $h .= $rm_li($r);
