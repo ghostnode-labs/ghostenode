@@ -52,7 +52,7 @@ def load(s):
 def out(d): print(json.dumps(d, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
 if cmd == "plan":
     d = load(sys.stdin.read())
-    assert d.get("v") == 1 and d.get("ok") is True
+    assert d.get("v") in (1, 2) and type(d.get("v")) is int and d.get("ok") is True   # v 2 = mit „create“ (ältere Scripts lehnen v 2 ab, statt „mitglied“ 0/0/0/0 als unbegrenzt zu lesen)
     tiers = d["tiers"]; assert isinstance(tiers, list) and 1 <= len(tiers) <= 10
     order = []; tv = {}
     for t in tiers:
@@ -61,7 +61,7 @@ if cmd == "plan":
         v = {}
         for f, mx in (("servers", 1000), ("cpu", 100000), ("memory", 4096 * 1024), ("disk", 100000 * 1024)):
             x = t[f]; assert type(x) is int and 0 <= x <= mx; v[f] = x
-        c = t.get("create", True); assert type(c) is bool; v["create"] = c   # false = Panel nutzen ja, selbst Server anlegen nein (ältere Webseite: fehlt → true)
+        c = t.get("create", True) if d["v"] == 1 else t["create"]; assert type(c) is bool; v["create"] = c   # false = Panel nutzen ja, selbst Server anlegen nein (v 1 = ältere Webseite: fehlt → true; v 2: Pflicht)
         tv[k] = v; order.append(k)
     users = d["users"]; assert isinstance(users, dict) and len(users) <= 100000
     res = {}

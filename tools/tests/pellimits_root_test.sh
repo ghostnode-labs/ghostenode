@@ -46,6 +46,11 @@ PC=$(printf '{"v":1,"ok":true,"perm":"panel.access","tiers":%s,"users":{"5":["ge
 is "$(python3 -c 'import sys,json; u=json.loads(sys.argv[1])["users"]; print(u["5"]["create"], u["5"]["t"], u["6"]["create"], u["6"]["t"])' "$PC")" "True genehmigt False mitglied" "Stufe „mitglied“ ohne Anlegen, genehmigter Antrag darf anlegen (höchste Stufe gewinnt)"
 is "$(python3 -c 'import sys,json; print(json.loads(sys.argv[1])["users"]["5"]["create"])' "$P")" "True" "ältere Webseite ohne „create“ → Anlegen erlaubt (rückwärtskompatibel)"
 printf '{"v":1,"ok":true,"tiers":[{"key":"a","create":"nein","servers":1,"cpu":1,"memory":1,"disk":1}],"users":{},"manual":[]}' | plim_py plan >/dev/null; t $(( $? != 0 )) "„create“ muss ein Wahrheitswert sein (Text abgelehnt)"
+# v 2 (Sicherheitsprüfung 2026-12-12): neue Webseite schickt v 2 mit Pflichtfeld „create“ – ein älteres Script (nur v 1) lehnt sie ab, statt „mitglied“ 0/0/0/0 als unbegrenzt zu lesen
+PV2=$(printf '{"v":2,"ok":true,"perm":"panel.access","tiers":%s,"users":{"5":["genehmigt","mitglied"],"6":["mitglied"]},"manual":[]}' "$TIERS2" | plim_py plan)
+is "$(python3 -c 'import sys,json; u=json.loads(sys.argv[1])["users"]; print(u["5"]["create"], u["6"]["create"])' "$PV2")" "True False" "v 2 wird angenommen („create“ aus der Webseite)"
+printf '{"v":2,"ok":true,"tiers":[{"key":"a","servers":1,"cpu":1,"memory":1,"disk":1}],"users":{},"manual":[]}' | plim_py plan >/dev/null; t $(( $? != 0 )) "v 2 ohne „create“ abgelehnt (Pflichtfeld)"
+printf '{"v":true,"ok":true,"tiers":%s,"users":{},"manual":[]}' "$TIERS2" | plim_py plan >/dev/null; t $(( $? != 0 )) "Version als Wahrheitswert abgelehnt"
 bad=0
 for e in "$(exp '{"5 OR 1=1":["mitglied"]}')" "$(exp '{"5'"'"'; DROP TABLE users;--":["mitglied"]}')" "$(exp '{"-1":["mitglied"]}')" \
          "$(exp '{}' '["1; DROP"]')" "$(exp '{}' '[0]')" "$(exp '{}' '[1.5]')" \
@@ -53,7 +58,7 @@ for e in "$(exp '{"5 OR 1=1":["mitglied"]}')" "$(exp '{"5'"'"'; DROP TABLE users
          "$(printf '{"v":1,"ok":true,"tiers":[{"key":"a","servers":-1,"cpu":1,"memory":1,"disk":1}],"users":{},"manual":[]}')" \
          "$(printf '{"v":1,"ok":true,"tiers":[{"key":"a","servers":"1","cpu":1,"memory":1,"disk":1}],"users":{},"manual":[]}')" \
          "$(printf '{"v":1,"ok":true,"tiers":[{"key":"a","servers":true,"cpu":1,"memory":1,"disk":1}],"users":{},"manual":[]}')" \
-         "$(printf '{"v":2,"ok":true,"tiers":%s,"users":{},"manual":[]}' "$TIERS")" "$(printf '{"v":1,"ok":false,"tiers":%s,"users":{},"manual":[]}' "$TIERS")" \
+         "$(printf '{"v":3,"ok":true,"tiers":%s,"users":{},"manual":[]}' "$TIERS")" "$(printf '{"v":1,"ok":false,"tiers":%s,"users":{},"manual":[]}' "$TIERS")" \
          'kaputt' '[]' ''; do
     if printf '%s' "$e" | plim_py plan >/dev/null; then bad=$((bad + 1)); echo "  angenommen: $e"; fi
 done

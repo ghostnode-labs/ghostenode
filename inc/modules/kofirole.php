@@ -37,6 +37,17 @@ const KR_SYS = ['id' => null, 'username' => 'ko-fi'];
 const KOFI_ROLE_ALLOWED_PERMS = [];
 
 function kr_db(): PDO { kr_schema(); return site_db(); }
+/**
+ * Sicherheitsprüfung 2026-12-12: die einmalige Übernahme der Supporter (inc/modules/gsantrag.php, gsa_seed) muss VOR jeder Prüfung der
+ * Positivliste laufen. Sonst sähe z. B. die tägliche Aufgabe „kofirole“ die Rolle „Supporter“ noch mit panel.access (KOFI_ROLE_ALLOWED_PERMS = [])
+ * und entzöge allen Ko-fi-Supportern die Rolle – die Übernahme fände sie danach nicht mehr („niemand verliert etwas“).
+ */
+function kr_seed_first(): void {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    try { require_once __DIR__ . '/gsantrag.php'; gsa_schema(); } catch (Throwable $e) { error_log('kofirole: Übernahme der Anträge: ' . $e->getMessage()); }
+}
 
 /** Tabellen (additiv, idempotent; SQLite und MySQL über die Db-Übersetzung) */
 function kr_schema(): void {
@@ -105,6 +116,7 @@ function kr_role(): ?array {
 }
 /** Darf diese Rolle automatisch vergeben werden? → '' oder Grund (nur Rechte aus KOFI_ROLE_ALLOWED_PERMS, nie System, nie 18+) */
 function kr_role_why(?array $r): string {
+    kr_seed_first();
     if (!$r) return 'Rolle „Supporter“ gibt es nicht.';
     if ((int)$r['is_system'] === 1 || role_is_super($r)) return 'Die Rolle ist eine Systemrolle.';
     if ((string)($r['slug'] ?? '') === 'verified18') return 'Die Rolle betrifft 18+.';

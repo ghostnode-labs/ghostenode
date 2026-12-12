@@ -74,7 +74,7 @@ function gsa_schema(): void {
     if ($done) return;
     $done = true;
     $db = site_db();
-    if (setting('gsa_schema', '0') === GSA_SCHEMA && in_array('gsa_requests', db_tables($db), true)) return;
+    if (setting('gsa_schema', '0') === GSA_SCHEMA && in_array('gsa_requests', db_tables($db), true)) { gsa_seed(); return; }   // Übernahme nachholen, falls ein früherer Lauf abbrach (gsa_seed prüft gsa_seeded selbst)
     // erst Tabelle, dann Indizes (die MySQL-Übersetzung liest die Spaltentypen beim ersten Index)
     $db->exec("CREATE TABLE IF NOT EXISTS gsa_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'gameserver',
         status TEXT NOT NULL DEFAULT 'offen', slot TEXT, game TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', rules_ok INTEGER NOT NULL DEFAULT 0,
@@ -335,12 +335,22 @@ function gsa_approve(array $actor, int $id, string $note = '', ?int $now = null)
     $q = gsa_db()->prepare("UPDATE gsa_requests SET status = 'genehmigt', tier = ?, note = ?, decided_by = ?, decided_at = ?, updated = ? WHERE id = ? AND status IN ('offen', 'warteliste')");
     $q->execute([$kind === 'gameserver' ? 'genehmigt' : '', $note, (int)$actor['id'], $now, $now, $id]);
     if ($q->rowCount() !== 1) throw new InvalidArgumentException('Antrag nicht (mehr) offen – bitte neu laden.');
+    // Sicherheitsprüfung 2026-12-12: Prüfung „Platz frei“ und UPDATE sind nicht atomar (zwei Genehmigungen gleichzeitig). Danach nachzählen –
+    // ist die Höchstzahl überschritten, diese Genehmigung zurücknehmen (portabel auf SQLite und MySQL, ohne Sperren über Tabellen).
+    if ($kind === 'gameserver') gsa_cap_guard(['id' => $id, 'kind' => $kind], $r, $now);
     if ($kind === 'gameserver') gsa_sync_role($uid);
     audit('Antrag genehmigt: ' . GSA_KINDS[$kind][1], gsa_label($r), 'security', $actor);
     gsa_notify($uid, GSA_KINDS[$kind][1] . ': dein Antrag wurde genehmigt', $kind === 'gameserver'
         ? "Dein Gameserver-Antrag wurde genehmigt. Du kannst dich jetzt im Gameserver-Panel anmelden (Widget „Gameserver“) und einen Server anlegen – mit den Grenzen deiner Stufe. Du findest sie unter „Mein Bereich → Gameserver“." . ($note !== '' ? "\n\nHinweis: " . $note : '')
         : "Dein Antrag auf mehr Speicher wurde genehmigt. Du bekommst das größere Upload-Kontingent sofort; für CryptPad trägst du unter „Mein Bereich → Dokumente“ deinen öffentlichen Schlüssel ein." . ($note !== '' ? "\n\nHinweis: " . $note : ''), $now);
     return 'Genehmigt: ' . gsa_label($r) . '.';
+}
+/** Höchstzahl nach einer Genehmigung überschritten (gleichzeitige Genehmigung) → diese Genehmigung zurücknehmen ($prev = Zeile vorher) und Hinweis werfen */
+function gsa_cap_guard(array $row, array $prev, int $now): void {
+    if ((string)($row['kind'] ?? '') !== 'gameserver' || gsa_used() <= gsa_max()) return;
+    gsa_db()->prepare("UPDATE gsa_requests SET status = ?, tier = '', note = ?, decided_by = 0, decided_at = 0, updated = ? WHERE id = ? AND status = 'genehmigt'")
+        ->execute([in_array((string)($prev['status'] ?? ''), GSA_OPEN, true) ? (string)$prev['status'] : 'offen', (string)($prev['note'] ?? ''), $now, (int)$row['id']]);
+    throw new InvalidArgumentException('Gerade eben wurde der letzte Platz vergeben – nicht genehmigt. Bitte neu laden.');
 }
 function gsa_reject(array $actor, int $id, string $reason, ?int $now = null): string {
     $now = $now ?? time();

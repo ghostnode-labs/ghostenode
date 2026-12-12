@@ -176,12 +176,24 @@ function plim_export(string $superusers): array {
         if (!(int)$r['active'] || user_expired($r) || gsa_banned((int)$r['id'])) continue;   // gesperrt/gebannt → fehlt im Export → der Abgleich sperrt die Server (nie löschen); Bann vorbei → wieder drin
         // mehrere Rollen: Recht aus allen Rollen, Stufe = großzügigste passende Stufe über alle Rollennamen (plim_candidates nimmt die höchste)
         $rr = roles_user_reconcile((int)$r['id'], (int)$r['role_id']);
-        if (!in_array($perm, roles_perms_of($rr)[0], true)) continue;
+        [$have, $sysRole] = roles_perms_of($rr);
+        if (!in_array($perm, $have, true)) continue;
         $names = array_map(fn($x) => (string)$x['name'], $rr);
         if (in_array(1, array_map(fn($x) => (int)$x['id'], $rr), true)) { $names[] = 'Administrator'; $names[] = 'Admin'; }   // Rolle 1 heißt seit Migration 12 „Admin“
-        $users[(string)(int)$r['id']] = plim_candidates($cfg, array_values(array_unique($names)), isset($supers[strtolower((string)$r['username'])]), $grants[(int)$r['id']] ?? '');
+        $grant = $grants[(int)$r['id']] ?? '';
+        // Sicherheitsprüfung 2026-12-12 (Besitzerin: eigener Server NUR nach Antrag + Genehmigung): Rollen-NAMEN geben ohne Systemrolle keine
+        // Stufe mit Anlegen – sonst käme, wer Rollen verwalten darf, per Rollenname („Redakteure“, „Administrator“ …) an gameserver.approve
+        // vorbei. Ohne Systemrolle: ohne genehmigten Antrag nur „mitglied“ (kein Anlegen); mit Antrag nie die Stufe „admin“ über einen Namen.
+        // „admin“ also nur für Superuser (Liste von root) und Systemrollen (die ohnehin alle Rechte haben, auch gameserver.approve).
+        if (!$sysRole) {
+            $admNames = array_map(fn($x) => mb_strtolower(trim((string)$x)), $cfg['tiers']['admin']['roles']);
+            $names = $grant === '' ? [] : array_values(array_filter($names, fn($x) => !in_array(mb_strtolower(trim($x)), $admNames, true)));
+        }
+        $users[(string)(int)$r['id']] = plim_candidates($cfg, array_values(array_unique($names)), isset($supers[strtolower((string)$r['username'])]), $grant);
     }
-    return ['v' => 1, 'ok' => true, 'perm' => $perm, 'tiers' => $tiers, 'users' => (object)$users, 'manual' => $cfg['manual']];
+    // v 2 (Sicherheitsprüfung 2026-12-12): Stufen tragen „create“. Ein älteres Root-Script (nur v 1) kennt „create“ nicht und läse die
+    // Stufe „mitglied“ (0/0/0/0) als UNBEGRENZT – es lehnt v 2 ab und ändert dann nichts, bis „ghostnode update“ es erneuert.
+    return ['v' => 2, 'ok' => true, 'perm' => $perm, 'tiers' => $tiers, 'users' => (object)$users, 'manual' => $cfg['manual']];
 }
 
 /** Ergebnis eines Abgleichs (vom Root-Script) ins Protokoll – nur Änderungen; → Anzahl Einträge */
