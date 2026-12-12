@@ -81,7 +81,7 @@ Jeder Import zeigt zuerst eine Vorschau (Trockenlauf) und lässt sich danach rü
   Ab 3 offenen Meldungen geht ein freigegebener Eintrag automatisch zurück in die Prüfung.
   Aktionen: Freigeben, Ablehnen, Ausblenden, Meldungen erledigt, Löschen; „Angaben bearbeiten“ für Kategorie, Plattform,
   Performance-Stufen, Features, Tags und Lizenzhinweis. Jede Aktion steht im Protokoll (Audit-Log, „Avatar-Basen: …“).
-- **18+:** Produkte mit 18+-Begriffen, Adult-Kennzeichen oder Altersabfrage werden nie übernommen; wird es nachträglich erkannt
+- **18+:** Produkte mit 18+-Begriffen (Text wird vorher vereinheitlicht: Vollbreite, Nullbreite-/Bidi-Zeichen, Satzzeichen, „N S F W“, CJK-Begriffe wie 18禁/成人向け/アダルト; geprüft wird die volle Beschreibung), Shop-Kennzeichen (`is_adult`/`nsfw`/`seller_nsfw`/nicht leere Jinxxy-`restrictions`, auch in escapetem JSON) oder Altersabfrage (auch Booth-Knopf „js-approve-adult“) werden nie übernommen; dasselbe gilt für Notizen, Tags und Listennamen; wird es nachträglich erkannt
   (Preis-Aktualisierung), blendet die Aufgabe den Eintrag aus („18+ erkannt (automatisch)“) – eine Freigabe ist dann gesperrt.
 - **Features erweitern:** Einstellung `ab_features_extra` (eine Bezeichnung pro Zeile) ergänzt die festen Features.
 - **Aufgabe „avatarbasen“** (Admin → System → Aufgaben): holt Preise gespeicherter Produkte höchstens 1× am Tag neu
