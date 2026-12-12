@@ -126,7 +126,7 @@ function nl_store_token(string $id, string $uid, string $token): bool {
     return nl_token_put($id, $ok ? trim($token) : '') && $ok;
 }
 /** 8.4: eigene Schlüssel für das Nexus-Konto zum Token – nur die eigene VRChat-ID, nie gesperrt/abgelaufen/Moderator */
-function nl_mine(string $acct_token): array {
+function nl_mine(string $acct_token, string $device = ''): array {
     nl_schema();
     $acc = nx_auth($acct_token);   // NxError → 401
     $vid = strtolower((string)$acc['vrc_id']);
@@ -134,9 +134,12 @@ function nl_mine(string $acct_token): array {
     $st = nl_db()->prepare("SELECT id, uid, roles, exp, token, token_enc, token_hash FROM lic_keys WHERE lower(uid) = ? AND revoked = 0 AND (token <> '' OR token_enc <> '') AND (exp = 0 OR exp > ?) ORDER BY iat DESC LIMIT 20");
     $st->execute([$vid, time()]);
     $rev = nl_revoked();
+    $dh = nl_dev_hash($device);   // 9.9: auf diesem Gerät entfernte Schlüssel nicht wieder zustellen
+    $gone = [];
+    if ($dh !== '') { $g = nl_db()->prepare('SELECT kid FROM lic_devices WHERE dev = ? AND removed = 1'); $g->execute([$dh]); $gone = array_map('strval', $g->fetchAll(PDO::FETCH_COLUMN)); }
     $keys = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        if (in_array((string)$r['id'], $rev, true) || strtolower((string)$r['uid']) !== $vid) continue;
+        if (in_array((string)$r['id'], $rev, true) || strtolower((string)$r['uid']) !== $vid || in_array((string)$r['id'], $gone, true)) continue;
         $tok = nl_token_get($r);
         if (!nl_token_ok($tok, (string)$r['id'], $vid)) continue;   // nochmals: Unterschrift, gleiche ID/VRChat-ID, kein „mod“
         $keys[] = ['id' => (string)$r['id'], 'token' => $tok, 'tags' => nl_tag_list((string)$r['roles']), 'exp' => (int)$r['exp']];

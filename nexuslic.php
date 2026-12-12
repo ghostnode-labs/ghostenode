@@ -5,7 +5,7 @@
  *   POST nexuslic.php?a=revoked                     → {"ids":[…]}                 (öffentlich: gesperrte Schlüssel-IDs)
  *   POST nexuslic.php?a=check   {"token","version","device"?,"device_name"?} → {"valid":bool,"reason":"…"}   (9.9: Gerät merken; entferntes Gerät → device_removed)
  *   POST nexuslic.php?a=sync    {"key","entries"}   → {"count":n,"revoked":[…]}   (nur Besitzerin, mit eigenem kurzlebigen Schlüssel; 8.4: entries[].token zur Zustellung)
- *   POST nexuslic.php?a=mine    {"token"}           → {"keys":[{"id","token","tags","exp"}]}  (8.4: Nexus-Konto-Token; NUR Schlüssel der eigenen VRChat-ID, nie gesperrt/Moderator)
+ *   POST nexuslic.php?a=mine    {"token","device"?} → {"keys":[{"id","token","tags","exp"}]}  (8.4: Nexus-Konto-Token; NUR Schlüssel der eigenen VRChat-ID, nie gesperrt/Moderator)
  *   POST nexuslic.php?a=serverkey                   → {"pub","configured","pinned","server_cert","server_cert_revoked"}  (9.0: öffentlicher Server-Schlüssel + Zertifikat der Besitzerin – nie der geheime)
  *   POST nexuslic.php?a=my      {"token"}           → {"vrc_id","keys":[{id,tags,exp,status,devices[…],…}]}  (9.9: Nexus-Konto-Token; nur eigene VRChat-ID, nie Schlüssel)
  *   POST nexuslic.php?a=device  {"token","kid","device","on"} → Übersicht  (9.9: eigenes Gerät entfernen (on=0) / wieder zulassen (on=1); Übertragen nur auf der Webseite)
@@ -39,7 +39,7 @@ try {
         $out(nl_vid_overview($vid) + ['manage_url' => 'me.php?tab=lic']);
     }
     if ($a === 'sync') $out(nl_sync((string)($in['key'] ?? ''), is_array($in['entries'] ?? null) ? $in['entries'] : [], $in));
-    if ($a === 'mine') $out(nl_mine((string)($in['token'] ?? '')));
+    if ($a === 'mine') $out(nl_mine((string)($in['token'] ?? ''), (string)($in['device'] ?? '')));
     if ($a === 'serverkey') $out(['pub' => nw_server_pub(), 'configured' => nl_can_sign(), 'pinned' => nl_server_pinned(), 'at' => time()] + nl_cert_public());
     $out(['error' => 'Unbekannte Aktion.'], 400);
 } catch (NxError $e) {

@@ -222,6 +222,7 @@ try {
     t($r['code'] === 200 && nl_devices($res['id'])[0]['removed'], 'a=device: eigenes Gerät entfernt');
     $r = req('/nexuslic.php?a=check', '', ['token' => nl_token_get(nl_row($res['id'])), 'version' => '9.9.0', 'device' => 'bob-' . str_repeat('x', 20)], [], true);
     t(($j = json_decode($r['body'], true)) && $j['valid'] === false && !empty($j['device_removed']), 'a=check: entferntes Gerät bekommt „nicht gültig“');
+    t(!in_array($res['id'], array_column(nl_mine($TB, 'bob-' . str_repeat('x', 20))['keys'], 'id'), true) && in_array($res['id'], array_column(nl_mine($TB, 'bob-' . str_repeat('y', 20))['keys'], 'id'), true), 'a=mine: auf diesem Gerät entfernter Schlüssel wird dort nicht wieder zugestellt, auf anderen schon');
     // me.php
     $jb = $login('bob'); $ja = $login('alice');
     $r = req('/me.php?tab=lic', $jb);
