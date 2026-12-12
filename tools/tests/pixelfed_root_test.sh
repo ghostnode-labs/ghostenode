@@ -70,20 +70,27 @@ nginx_h2_listen() { :; }; nginx_h2_on() { :; }
 dns_ok() { return 0; }; public_ip() { echo 203.0.113.7; }
 certbot() { echo "certbot $*" >> "$LOG"; return 0; }
 gn_path_traverse() { :; }
+setsid() { [ "${1:-}" = -w ] && shift; "$@"; }   # eigene Sitzung – im Test nur durchreichen (runuser ist eine Attrappe)
+PXF_LOCK=$T/pixelfed.lock
 pel_php_repo() { echo "pel_php_repo $PEL_PHPV" >> "$LOG"; }
 run_backup() { echo "run_backup" >> "$LOG"; return 0; }
 pf_enabled() { [ "${PF_ON:-0}" = 1 ]; }
-mysql() { echo "mysql $*" >> "$LOG"; case " $* " in *" -e "*) [ "${MYSQL_DOWN:-0}" = 1 ] && return 1; return 0 ;; esac; cat >> "$T/mysql.in"; return 0; }
-mysqldump() { echo "mysqldump $*" >> "$LOG"; echo "-- dump $*"; }
+mysql() { echo "mysql $*" >> "$LOG"; case " $* " in *" -e "*) [ "${MYSQL_DOWN:-0}" = 1 ] && return 1; return 0 ;; esac; local in; in=$(cat); printf '%s\n' "$in" >> "$T/mysql.in"; [ "${MYSQL_RESTORE_FAIL:-0}" = 1 ] && [[ "$in" == *"-- dump"* ]] && return 1; return 0; }
+mysqldump() { echo "mysqldump $*" >> "$LOG"; [ "${MYSQLDUMP_FAIL:-0}" = 1 ] && return 1; echo "-- dump $*"; }
+age() { local o="" r=""; while [ $# -gt 0 ]; do case "$1" in -R) r=$2; shift 2 ;; -o) o=$2; shift 2 ;; *) shift ;; esac; done; echo "age -R $r" >> "$LOG"; { echo "AGE-VERSCHLUESSELT"; cat; } > "$o"; }
+BACKUP_RECIPIENTS=$T/etc/backup-recipients.txt; BACKUP_CONF=$T/etc/backup.conf; echo "BACKUP_KEEP_DAYS='14'" > "$BACKUP_CONF"
 curl() { local o=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && { o=$2; shift; }; shift; done; [ -n "$o" ] && printf 'composer-phar' > "$o"; return 0; }
 printf '#!/bin/sh\necho "[PHP Modules]"; for m in bcmath ctype curl exif gd iconv intl json mbstring openssl redis tokenizer xml zip pdo_mysql; do echo $m; done\n' > "$PXF_PHP_BIN_DIR/php8.4"
 chmod 755 "$PXF_PHP_BIN_DIR/php8.4"
 PXF_COMPOSER_SHA256=$(printf 'composer-phar' | sha256sum | cut -c1-64)   # nur für die Mocks (der echte Pin ist oben geprüft)
 # runuser: argv protokollieren, dann „env -i VAR=… BEFEHL“ nachbilden (git, artisan, composer, php -r, Webseiten-Werkzeug)
-TAG_COMMIT=$PXF_COMMIT; PANIK=false; ADMINS=0; FAIL_MIGRATE=0; SUBS='["5","7"]'; SYNC_OUT='GNSYNC={"off":1,"on":0,"mine":[12]}'
+exec 200>"$T/globale.sperre"   # wie das Root-Script: fd 200 = /run/ghostnode.lock
+TAG_COMMIT=$PXF_COMMIT; PANIK=false; ADMINS=0; FAIL_MIGRATE=0; SUBS='["5","7"]'; GESPERRT='["9"]'; SYNC_OUT='GNSYNC={"off":2,"hard":1,"on":0,"ueber":0,"mine":[12,13]}'; IFTAS_OUT='GNIF={"managed":["boese.example"],"neu":1}'
 runuser() {
     while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift
     echo "$*" >> "$ARGV"
+    [ -e "/proc/$BASHPID/fd/200" ] && echo "fd200 $*" >> "$T/fd200.log"   # H1: Kindprozesse dürfen die globale Sperre nie erben
+    [ -e "/proc/$BASHPID/fd/9" ] && echo "fd9 $*" >> "$T/fd200.log"
     ( if [ "${1:-}" = env ]; then shift; [ "${1:-}" = -i ] && shift; while [[ "${1:-}" == *=* ]]; do export "${1?}"; shift; done; fi
       [ "${1:-}" = timeout ] && shift 2
       case "${1:-}" in
@@ -112,12 +119,13 @@ runuser() {
                      *GNADMIN*) if [ -e "$T/admin-made" ]; then echo "GNADMIN=1"; else echo "GNADMIN=0"; fi ;;
                      *GNOK*) cat > "$T/admin-stdin"; echo "GNOK=1"; : > "$T/admin-made" ;;
                      *GNSYNC*) env | grep '^GN_' > "$T/sync-env"; echo "$SYNC_OUT" ;;
+                     *GNIF*) cat > "$T/iftas.in"; echo "$IFTAS_OUT" ;;
                    esac ;;
                *pixelfed-oidc.php) case "$2" in
-                     ensure) echo "oidc ${*:2}" >> "$LOG"; if [[ " $* " == *" --rotate "* ]]; then echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"gns_GEHEIMOIDC4711","created":true}'
+                     ensure) echo "oidc ${*:2}" >> "$LOG"; if [[ " $* " == *" --rotate "* ]]; then echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"gns_0123456789abcdef0123456789abcdef0123456789abcdef","created":true}'
                              else echo '{"client_id":"gnc_0123456789abcdef01234567","secret":"","created":false}'; fi ;;
                      zustand) [ "$PANIK" = kaputt ] && return 1; echo "{\"v\":1,\"panik\":$PANIK,\"wartung\":false}" ;;
-                     liste) echo "{\"v\":1,\"ok\":true,\"subs\":$SUBS}" ;;
+                     liste) echo "{\"v\":1,\"ok\":true,\"subs\":$SUBS,\"gesperrt\":$GESPERRT}" ;;
                      remove) echo '{"removed":true}'; echo "oidc remove" >> "$LOG" ;;
                    esac ;;
              esac ;;
@@ -134,6 +142,8 @@ PXF_HOST=pixel.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_PH
 pxf_pool_text > "$T/pool"
 has "$T/pool" '^\[pixelfed\]$' && has "$T/pool" '^user = pixelfed$' && has "$T/pool" '^listen = /run/php/pixelfed\.sock$' && has "$T/pool" 'upload_max_filesize\] = 50M' && has "$T/pool" 'display_errors\] = off' && has "$T/pool" 'cookie_secure\] = 1'
 t $(( $? == 0 )) "Pool: eigener Benutzer + Socket, Upload-Grenze, keine Fehlerausgabe, sichere Cookies"
+has "$T/pool" "^php_admin_value\[open_basedir\] = $PXF_DIR:$PXF_HOME/tmp:" && has "$T/pool" '^php_admin_value\[disable_functions\] = exec,passthru,shell_exec,system,popen,pcntl_exec,dl' && ! grep -q 'proc_open' "$T/pool" && has "$T/pool" "sys_temp_dir\] = $PXF_HOME/tmp"
+t $(( $? == 0 )) "Pool: open_basedir (Code + eigenes tmp), gefährliche Funktionen aus – proc_open bleibt (ffmpeg/jpegoptim über Symfony Process)"
 pxf_kv_conf_text > "$T/kv"
 has "$T/kv" '^port 0$' && has "$T/kv" "^unixsocket $PXF_KV_RUN/kv.sock\$" && has "$T/kv" '^unixsocketperm 770$' && has "$T/kv" '^maxmemory-policy noeviction$' && ! has "$T/kv" '^bind'
 t $(( $? == 0 )) "Valkey: kein Port, nur Unix-Socket (770), Warteschlange wird nie verdrängt"
@@ -143,13 +153,15 @@ pxf_cron_text > "$T/cron"; has "$T/cron" "^\* \* \* \* \* pixelfed /usr/bin/php8
 pxf_nginx_text 0 > "$T/ng0"; has "$T/ng0" 'return 503' && ! has "$T/ng0" 'listen 443' && ! has "$T/ng0" 'fastcgi_pass'; t $(( $? == 0 )) "nginx ohne Zertifikat: nur ACME + 503, kein PHP über http"
 pxf_nginx_text 1 > "$T/ng1"
 has "$T/ng1" "root $PXF_DIR/public;" && has "$T/ng1" 'client_max_body_size 55m;' && has "$T/ng1" 'fastcgi_pass unix:/run/php/pixelfed\.sock;' && has "$T/ng1" 'if \(\$uri != /index\.php\) \{ return 404; \}' \
-    && has "$T/ng1" 'location = /register \{ return 302 /login; \}' && has "$T/ng1" 'Strict-Transport-Security' && has "$T/ng1" 'deny all'
+    && has "$T/ng1" 'location = /register \{ return 302 /login; \}' && has "$T/ng1" 'location \^~ /password/ \{ return 404; \}' && has "$T/ng1" 'Strict-Transport-Security' && has "$T/ng1" 'deny all'
 t $(( $? == 0 )) "nginx HTTPS: Web-Root public/, Upload-Grenze > Limit, nur index.php, /register gesperrt, HSTS, Punkt-Dateien gesperrt"
-PXF_SSO=1; pxf_dotenv_plain > "$T/env1"; PXF_SSO=0; pxf_dotenv_plain > "$T/env0"
-for k in OPEN_REGISTRATION=false PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false PF_HIDE_NSFW_ON_PUBLIC_FEEDS=true ACTIVITY_PUB=true AP_REMOTE_FOLLOW=true OAUTH_ENABLED=true \
+PXF_SSO=1; pxf_dotenv_plain > "$T/env1"; PXF_SSO=0; pxf_dotenv_plain > "$T/env0"; PXF_FED=1; pxf_dotenv_plain > "$T/envfed"; unset PXF_FED
+grep -qx 'ACTIVITY_PUB=false' "$T/env1" && grep -qx 'AP_INBOX=false' "$T/env1" && grep -qx 'ACTIVITY_PUB=true' "$T/envfed" && grep -qx 'AP_REMOTE_FOLLOW=true' "$T/envfed"; t $(( $? == 0 )) "Föderation: Standard AUS, nur mit PXF_FED=1 an"
+( pxf_load; [ "$PXF_FED" = 0 ] ); t $(( $? == 0 )) "pxf_load: Föderation ohne Angabe = aus"
+for k in OPEN_REGISTRATION=false PF_ALLOW_APP_REGISTRATION=false PF_LOGIN_WITH_MASTODON_ENABLED=false PF_HIDE_NSFW_ON_PUBLIC_FEEDS=true OAUTH_ENABLED=true \
          MAX_PHOTO_SIZE=51200 "REDIS_HOST=$PXF_KV_RUN/kv.sock" REDIS_SCHEME=null QUEUE_DRIVER=redis APP_URL=https://pixel.gn.example PF_INSTANCE_USE_BEAGLE_API=false INSTANCE_NOTIFY_APP_GATEWAY=false MAIL_MAILER=log; do
     grep -qxF "$k" "$T/env1" || t 0 ".env: $k fehlt"; done
-t 1 ".env: Registrierung aus, Mastodon-Anmeldung aus, sensible Medien ausgeblendet, ActivityPub, OAuth, Socket, keine Telefonate nach pixelfed.org"
+t 1 ".env: Registrierung aus, Mastodon-Anmeldung aus, sensible Medien ausgeblendet, OAuth, Socket, keine Telefonate nach pixelfed.org"
 grep -q '^INSTANCE_DESCRIPTION=.*jugendfrei: keine 18+-Inhalte' "$T/env1"; t $(( $? == 0 )) ".env: Instanz-Beschreibung jugendfrei"
 grep -qx 'PF_OIDC_ENABLED=true' "$T/env1" && grep -qx 'PF_OIDC_AUTHORIZE_URL=https://gn.example/oauth/authorize' "$T/env1" && grep -qx 'PF_OIDC_TOKEN_URL=https://gn.example/oauth/token' "$T/env1" \
     && grep -qx 'PF_OIDC_PROFILE_URL=https://gn.example/oauth/userinfo' "$T/env1" && grep -qx 'PF_OIDC_FIELD_ID=sub' "$T/env1" && grep -qx 'PF_OIDC_ENABLED=false' "$T/env0" && ! grep -q '^PF_OIDC_AUTH' "$T/env0"
@@ -177,7 +189,7 @@ has "$PXF_PHP_ETC/8.4/fpm/pool.d/pixelfed.conf" '^\[pixelfed\]$'; t $(( $? == 0 
 grep -q "CREATE DATABASE IF NOT EXISTS \`pixelfed\` CHARACTER SET utf8mb4" "$T/mysql.in" && grep -q "GRANT ALL PRIVILEGES ON \`pixelfed\`.\* TO 'pixelfed'@'localhost'" "$T/mysql.in" && ! grep -q "'%'" "$T/mysql.in"
 t $(( $? == 0 )) "Datenbank: utf8mb4, Rechte nur auf die eigene Datenbank, nur localhost"
 DBPW=$(pxf_env_get PXF_DB_PASS); OIDCSEC=$(pxf_env_get PXF_OIDC_SECRET)
-[[ "$DBPW" =~ ^[A-Za-z0-9]{32,}$ ]] && [ "$OIDCSEC" = gns_GEHEIMOIDC4711 ] && [ "$(pxf_env_get PXF_OIDC_CLIENT_ID)" = gnc_0123456789abcdef01234567 ]; t $(( $? == 0 )) "Geheimnisse in $CONF_DIR/pixelfed.env (DB-Passwort zufällig, OIDC-Zugang)"
+[[ "$DBPW" =~ ^[A-Za-z0-9]{32,}$ ]] && [ "$OIDCSEC" = gns_0123456789abcdef0123456789abcdef0123456789abcdef ] && [ "$(pxf_env_get PXF_OIDC_CLIENT_ID)" = gnc_0123456789abcdef01234567 ]; t $(( $? == 0 )) "Geheimnisse in $CONF_DIR/pixelfed.env (DB-Passwort zufällig, OIDC-Zugang)"
 is "$(stat -c %a "$PXF_ENV")" "640" "pixelfed.env 0640"
 is "$(stat -c %a "$PXF_DIR/.env")" "600" ".env von Pixelfed 0600"
 grep -qxF "DB_PASSWORD=$DBPW" "$PXF_DIR/.env" && grep -qxF "PF_OIDC_CLIENT_SECRET=$OIDCSEC" "$PXF_DIR/.env" && grep -qx 'PF_OIDC_CLIENT_ID=gnc_0123456789abcdef01234567' "$PXF_DIR/.env" && grep -q '^APP_KEY=base64:' "$PXF_DIR/.env"
@@ -212,50 +224,114 @@ OLD=$PXF_COMMIT; PXF_VERSION=v0.16.0; PXF_COMMIT=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 : > "$LOG"; : > "$OUT"; ARGS=()
 ( set -e; pxf_install pflege ) >/dev/null 2>&1; is "$?" "0" "pflege läuft durch"
 ! has "$LOG" '^checkout ' && has "$OUT" 'WARN Pixelfed: neuer fester Stand v0\.16\.0 wartet .*ghostnode pixelfed update'; t $(( $? == 0 )) "„ghostnode update“: kein Versionswechsel, nur Hinweis"
-TAG_COMMIT=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; : > "$LOG"; : > "$OUT"
+TAG_COMMIT=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; : > "$LOG"; : > "$OUT"; : > "$T/mysql.in"
 ( set -e; pxf_install update ) >/dev/null 2>&1; is "$?" "1" "Tag zeigt auf anderen Commit → Update bricht ab"
-has "$OUT" 'Tag v0\.16\.0 zeigt nicht auf den fest eingetragenen Commit' && ! has "$LOG" "^checkout $PXF_COMMIT" && has "$LOG" "^checkout $OLD\$" && has "$OUT" 'Rücknahme'; t $(( $? == 0 )) "falscher Tag: nichts Neues ausgecheckt, Rücknahme auf den alten Stand"
+has "$OUT" 'Tag v0\.16\.0 zeigt nicht auf den fest eingetragenen Commit' && ! has "$LOG" "^checkout $PXF_COMMIT" && has "$LOG" "^checkout $OLD\$" && has "$OUT" 'Rücknahme fertig'; t $(( $? == 0 )) "falscher Tag: nichts Neues ausgecheckt, Rücknahme auf den alten Stand"
+! grep -q 'DROP DATABASE' "$T/mysql.in" && has "$OUT" 'Migration lief nicht – Datenbank unverändert'; t $(( $? == 0 )) "M1: Migration lief nicht → Datenbank NICHT zurückgespielt"
+[ -z "$(ls -A "$PXF_HOME/rollback")" ]; t $(( $? == 0 )) "M4: nach erfolgreicher Rücknahme ist der Sicherungspunkt (Klartext) weg"
 TAG_COMMIT=$PXF_COMMIT; FAIL_MIGRATE=1; : > "$LOG"; : > "$OUT"; : > "$T/mysql.in"
 ( set -e; pxf_install update ) >/dev/null 2>&1; is "$?" "1" "Migration schlägt fehl → Update meldet Fehler"
 awk '/^run_backup/{b=NR} /^artisan down/{d=NR} /^mysqldump /{s=NR} /^checkout a+$/{n=NR} /^artisan migrate/{m=NR} END{exit !(b && d && s && n && m && b<d && d<s && s<n && n<m)}' "$LOG"
 t $(( $? == 0 )) "Update: Backup → Wartung → Sicherungspunkt (Dump) → neuer Commit → Migration"
-has "$LOG" "^checkout $OLD\$" && grep -q 'DROP DATABASE IF EXISTS `pixelfed`' "$T/mysql.in" && grep -q -- '-- dump' "$T/mysql.in" && has "$OUT" 'Rücknahme fertig'; t $(( $? == 0 )) "Rücknahme: alter Commit + Datenbank vom Sicherungspunkt"
+has "$LOG" "^checkout $OLD\$" && grep -q 'DROP DATABASE IF EXISTS `pixelfed`' "$T/mysql.in" && grep -q -- '-- dump' "$T/mysql.in" && has "$OUT" 'Rücknahme fertig'; t $(( $? == 0 )) "Rücknahme: alter Commit + Datenbank vom Sicherungspunkt (Migration lief)"
 pxf_load; is "$PXF_INSTALLED" "v0.15.2" "nach der Rücknahme bleibt der alte Stand eingetragen"
 [ ! -f "$PXF_DIR/storage/framework/down" ] && has "$LOG" '^artisan up'; t $(( $? == 0 )) "nach der Rücknahme wieder erreichbar (Wartung aus)"
-FAIL_MIGRATE=0; : > "$LOG"; : > "$OUT"
+# M1: Rücknahme scheitert (Datenbank lässt sich nicht zurückspielen) → bleibt in Wartung, Horizon aus, klare Meldung, Sicherungspunkt bleibt
+MYSQL_RESTORE_FAIL=1; : > "$LOG"; : > "$OUT"
+( set -e; pxf_install update ) >/dev/null 2>&1; is "$?" "1" "Rücknahme gescheitert → Fehler"
+[ -f "$PXF_DIR/storage/framework/down" ] && ! has "$LOG" '^artisan up' && ! has "$LOG" '^systemctl restart ghostnode-pixelfed-horizon' && has "$LOG" '^systemctl stop ghostnode-pixelfed-horizon' \
+    && [ -f "$PXF_HOME/rollback-fehlgeschlagen" ] && [ -s "$PXF_HOME/rollback/db.sql.gz" ] && has "$OUT" 'Rücknahme gescheitert – Pixelfed bleibt in Wartung \(Horizon aus\)'
+t $(( $? == 0 )) "M1: gescheiterte Rücknahme → Wartung bleibt, Horizon aus, Sicherungspunkt bleibt, klare Meldung"
+python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["rollback_failed"] is True' "$PXF_STATE"; t $(( $? == 0 )) "Stand meldet gescheiterte Rücknahme (Admin-Karte)"
+MYSQL_RESTORE_FAIL=0; FAIL_MIGRATE=0; : > "$LOG"; ( set -e; pxf_install pflege ) >/dev/null 2>&1
+[ -f "$PXF_DIR/storage/framework/down" ] && ! has "$LOG" '^artisan up'; t $(( $? == 0 )) "„ghostnode update“ holt Pixelfed nach gescheiterter Rücknahme NICHT aus der Wartung"
+: > "$LOG"; : > "$OUT"
 ( set -e; pxf_install update ) >/dev/null 2>&1; is "$?" "0" "Update auf den neuen Stand klappt"
 pxf_load; is "$PXF_INSTALLED/$(cat "$PXF_DIR/.git/HEAD_C")" "v0.16.0/$PXF_COMMIT" "neuer Stand eingetragen und ausgecheckt"
-[ -s "$PXF_HOME/rollback/db.sql.gz" ] && [ "$(cat "$PXF_HOME/rollback/commit")" = "$OLD" ]; t $(( $? == 0 )) "Sicherungspunkt bleibt liegen (Code-Stand + Dump)"
+[ -z "$(ls -A "$PXF_HOME/rollback")" ] && [ ! -f "$PXF_HOME/rollback-fehlgeschlagen" ] && [ ! -f "$PXF_DIR/storage/framework/down" ]; t $(( $? == 0 )) "M4: nach erfolgreichem Update Sicherungspunkt geleert, Wartung aus"
 MYSQL_DOWN=0
 
-# ---- Not-Aus-Wache
+# ---- Not-Aus-Wache (eigene Sperre, root-kontrollierter Kill-Switch: nginx 503 + FPM-Pool aus)
+grep -q 'pixelfed|pixel) case "$sub" in wache) return 0' "$HERE/../../server/lib/30-sperre.sh"; t $(( $? == 0 )) "M2: Wache nimmt nie die globale Sperre (eigene /run/ghostnode-pixelfed.lock)"
+NG=$PXF_NGINX_DIR/sites-available/ghostnode-pixelfed.conf; POOL=$PXF_PHP_ETC/8.4/fpm/pool.d/pixelfed.conf
 : > "$LOG"; : > "$OUT"; PANIK=true
 pxf_wache auto; [ -f "$PXF_DIR/storage/framework/down" ] && [ "$(cat "$PXF_HOME/panik-down")" = 1 ] && has "$LOG" '^artisan down' && has "$LOG" '^systemctl stop ghostnode-pixelfed-horizon'
 t $(( $? == 0 )) "Not-Aus an → Wartung (artisan down) + Horizon angehalten (Föderation pausiert)"
+has "$NG" 'GN-PIXELFED-NOTAUS' && has "$NG" 'return 503' && ! has "$NG" 'fastcgi_pass'; t $(( $? == 0 )) "M2: Not-Aus → nginx-Block 503 (kein PHP mehr erreichbar, als root)"
+[ ! -f "$POOL" ] && [ -f "$POOL.notaus" ] && has "$LOG" '^systemctl stop php8\.4-fpm'; t $(( $? == 0 )) "M2: Not-Aus → FPM-Pool aus (einziger Pool dieser PHP-Version → php-fpm gestoppt)"
 python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["panik"] is True' "$PXF_STATE"; t $(( $? == 0 )) "Stand meldet Not-Aus"
-: > "$LOG"; pxf_wache auto; ! has "$LOG" 'artisan'; t $(( $? == 0 )) "Not-Aus bleibt an → nichts doppelt"
-: > "$LOG"; ( set -e; pxf_install pflege ) >/dev/null 2>&1; [ -f "$PXF_DIR/storage/framework/down" ] && ! has "$LOG" '^artisan up' && ! has "$LOG" '^systemctl restart ghostnode-pixelfed-horizon'; t $(( $? == 0 )) "während Not-Aus holt auch „ghostnode update“ Pixelfed nicht aus der Wartung"
+: > "$LOG"; pxf_wache auto; ! has "$LOG" 'artisan' && ! has "$LOG" '^nginx'; t $(( $? == 0 )) "Not-Aus bleibt an → nichts doppelt"
+pxf_nginx_text 1 > "$NG"; : > "$LOG"; pxf_wache auto; has "$NG" 'GN-PIXELFED-NOTAUS'; t $(( $? == 0 )) "Wache stellt den 503-Block wieder her, falls etwas ihn überschrieb"
+: > "$LOG"; ( set -e; pxf_install pflege ) >/dev/null 2>&1; [ -f "$PXF_DIR/storage/framework/down" ] && has "$NG" 'GN-PIXELFED-NOTAUS' && [ ! -f "$POOL" ] && ! has "$LOG" '^artisan up' && ! has "$LOG" '^systemctl restart ghostnode-pixelfed-horizon'
+t $(( $? == 0 )) "während Not-Aus holt auch „ghostnode update“ Pixelfed nicht zurück (nginx 503, Pool aus, Wartung)"
 PANIK=kaputt; : > "$LOG"; rm -f "$PXF_SAFETY"; pxf_wache auto; [ -f "$PXF_HOME/panik-down" ] && ! has "$LOG" 'artisan'; t $(( $? == 0 )) "Not-Aus-Stand unlesbar → nichts ändern (bleibt in Wartung)"
+( flock 9; sleep 3 ) 9>"$PXF_LOCK" & LP=$!; sleep 0.5; PANIK=false; : > "$LOG"; PXF_WACHE_WAIT=1 pxf_wache auto; wait "$LP"
+[ -f "$PXF_HOME/panik-down" ] && ! has "$LOG" artisan; t $(( $? == 0 )) "M2: eigene Sperre belegt → Wache überspringt (nichts halb geändert)"
 PANIK=false; : > "$LOG"; pxf_wache auto; [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/panik-down" ] && has "$LOG" '^artisan up' && has "$LOG" '^systemctl restart ghostnode-pixelfed-horizon'
 t $(( $? == 0 )) "Not-Aus vorbei → wieder erreichbar, Horizon läuft"
+[ -f "$POOL" ] && [ ! -f "$POOL.notaus" ] && ! has "$NG" 'GN-PIXELFED-NOTAUS' && has "$NG" 'fastcgi_pass'; t $(( $? == 0 )) "Not-Aus vorbei → Pool + normaler nginx-Block zurück"
+mkdir -p "$PXF_PHP_ETC/8.4/fpm/pool.d"; echo '[anderer]' > "$PXF_PHP_ETC/8.4/fpm/pool.d/pelican.conf"; PANIK=true; : > "$LOG"; pxf_wache auto
+has "$LOG" '^svc reload php8\.4-fpm' && ! has "$LOG" '^systemctl stop php8\.4-fpm'; t $(( $? == 0 )) "Not-Aus mit weiterem Pool (z. B. Panel): nur unser Pool raus, php-fpm neu geladen"
+PANIK=false; pxf_wache auto; rm -f "$PXF_PHP_ETC/8.4/fpm/pool.d/pelican.conf"
 : > "$PXF_DIR/storage/framework/down"; PANIK=true; pxf_wache auto; PANIK=false; : > "$LOG"; pxf_wache auto
 [ -f "$PXF_DIR/storage/framework/down" ] && ! has "$LOG" '^artisan up'; t $(( $? == 0 )) "schon vorher in Wartung (z. B. von Hand) → nach dem Not-Aus nicht eingeschaltet"
 rm -f "$PXF_DIR/storage/framework/down"
 WANT="cron"; echo '{"time": 1, "panik": true, "wartung": false}' > "$PXF_SAFETY"; : > "$LOG"; pxf_wache auto
 [ -f "$PXF_HOME/panik-down" ]; t $(( $? == 0 )) "ohne Webseite auf dem Server: Not-Aus aus safety.json des Agents (höchstens 30 min alt)"
-touch -d '2 hours ago' "$PXF_SAFETY"; echo '{"time": 1, "panik": false, "wartung": false}' > "$T/s2"; cp "$T/s2" "$PXF_SAFETY"; touch -d '2 hours ago' "$PXF_SAFETY"; : > "$LOG"; pxf_wache auto
+echo '{"time": 1, "panik": false, "wartung": false}' > "$PXF_SAFETY"; touch -d '2 hours ago' "$PXF_SAFETY"; : > "$LOG"; pxf_wache auto
 [ -f "$PXF_HOME/panik-down" ] && ! has "$LOG" artisan; t $(( $? == 0 )) "veralteter safety.json → nichts ändern"
 WANT="web cron"; PANIK=false; pxf_wache auto; rm -f "$PXF_SAFETY"
 
-# ---- Zugangs-Abgleich
+# ---- Zugangs-Abgleich (immer, sobald es Zuordnungen gibt; gesperrte/gebannte sofort, ohne Recht höchstens 25 je Lauf)
+grep -q 'u->status = "suspended"; $u->remember_token = Illuminate\\Support\\Str::random(60)' "$MOD" && grep -q '"oauth_access_tokens"' "$MOD" && grep -q '"sessions"' "$MOD" && ! grep -q 'status = "disabled"' "$MOD"
+t $(( $? == 0 )) "M3: sperrt mit „suspended“ (Login blockiert; „disabled“ hebt Pixelfed bei jeder Anmeldung auf), remember_token neu, Sitzungen + Tokens weg"
+php -r 'preg_match("/PXF_SYNC_PHP=\x27(.*?)\x27\n/s", file_get_contents($argv[1]), $m); file_put_contents($argv[2], "<?php " . $m[1]);' "$MOD" "$T/sync.php" && php -l "$T/sync.php" >/dev/null
+t $(( $? == 0 )) "Abgleich-PHP ist gültiges PHP"
+PXF_SSO=0; save_kv "$PXF_CONF.x" PXF_SSO; sed -i "s/^PXF_SSO=.*/PXF_SSO='0'/" "$PXF_CONF"
 : > "$OUT"; pxf_sync
-grep -qx 'GN_SUBS=5,7' "$T/sync-env" && grep -qx 'GN_MINE=\[\]' "$T/sync-env" && grep -qx 'GN_MAX=25' "$T/sync-env" && [ "$(cat "$PXF_HOME/sync.json")" = '[12]' ] && [ "$(stat -c %a "$PXF_HOME/sync.json")" = 600 ]
-t $(( $? == 0 )) "Abgleich: erlaubte Konten an Pixelfed, selbst deaktivierte gemerkt (0600)"
-pxf_sync; grep -qx 'GN_MINE=\[12\]' "$T/sync-env"; t $(( $? == 0 )) "Abgleich: nur selbst deaktivierte Konten werden wieder aktiviert (Liste geht mit)"
+grep -qx 'GN_SUBS=5,7' "$T/sync-env" && grep -qx 'GN_BLOCK=9' "$T/sync-env" && grep -qx 'GN_MINE=\[\]' "$T/sync-env" && grep -qx 'GN_MAX=25' "$T/sync-env" && [ "$(cat "$PXF_HOME/sync.json")" = '[12,13]' ] && [ "$(stat -c %a "$PXF_HOME/sync.json")" = 600 ]
+t $(( $? == 0 )) "M3: Abgleich läuft auch mit ausgeschalteter Anmeldung; Recht + Sofort-Sperrliste an Pixelfed; selbst gesperrte gemerkt (0600)"
+sed -i "s/^PXF_SSO=.*/PXF_SSO='1'/" "$PXF_CONF"; rm -f "$PXF_CONF.x"
+pxf_sync; grep -qx 'GN_MINE=\[12,13\]' "$T/sync-env"; t $(( $? == 0 )) "Abgleich: nur selbst gesperrte Konten werden wieder aktiviert (Liste geht mit)"
 SUBS='["5","x"]'; : > "$T/sync-env"; : > "$OUT"; pxf_sync; [ ! -s "$T/sync-env" ] && has "$OUT" 'Antwort der Webseite ungültig'; t $(( $? == 0 )) "ungültige Liste der Webseite → nichts geändert"
-SUBS='["5"]'; SYNC_OUT='GNTOO=40'; : > "$OUT"; pxf_sync; has "$OUT" '40 Konten auf einmal zu sperren .* nichts geändert' && [ "$(cat "$PXF_HOME/sync.json")" = '[12]' ]; t $(( $? == 0 )) "zu viele Sperren auf einmal → nichts geändert"
-: > "$PXF_HOME/panik-down"; : > "$T/sync-env"; pxf_sync; [ ! -s "$T/sync-env" ]; t $(( $? == 0 )) "während Not-Aus kein Abgleich"; rm -f "$PXF_HOME/panik-down"
+SUBS='["5"]'; GESPERRT='"9"'; : > "$T/sync-env"; : > "$OUT"; pxf_sync; [ ! -s "$T/sync-env" ]; t $(( $? == 0 )) "Sofort-Sperrliste fehlt/ungültig → nichts geändert"; GESPERRT='["9"]'
+SYNC_OUT='GNSYNC={"off":1,"hard":1,"on":0,"ueber":40,"mine":[12,13]}'; : > "$OUT"; pxf_sync
+has "$OUT" '40 Konten ohne Recht auf einmal .* NICHT gesperrt \(gesperrte/gebannte schon\)' && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["sync_over"]==40 and d["sync_hard"]==1' "$PXF_STATE"
+t $(( $? == 0 )) "M3: Grenze überschritten → Warnung + Stand für die Admin-Karte (gesperrte/gebannte trotzdem gesperrt)"
+: > "$PXF_HOME/panik-down"; : > "$T/sync-env"; pxf_sync; [ -s "$T/sync-env" ]; t $(( $? == 0 )) "M3: Abgleich auch während des Not-Aus (Sperren wirken sofort)"; rm -f "$PXF_HOME/panik-down"
+SYNC_OUT='GNSYNC={"off":0,"hard":0,"on":0,"ueber":0,"mine":[12,13]}'
 grep -q 'GN_SUBS' "$ARGV" && ! grep -qE "$SECRETS_RX" "$ARGV"; t $(( $? == 0 )) "argv weiter ohne Geheimnisse"
+
+# ---- Föderation an: IFTAS-Sperrliste (wiederverwendet aus dem Mastodon-Modul)
+mstdn_iftas_fetch() { echo "fetch-iftas $1" >> "$LOG"; printf '#domain,#severity\nboese.example,suspend\n' > "$2"; }
+mstdn_py() { [ "$1" = ifcsv ] && echo '[{"d":"boese.example","s":"suspend","m":0,"r":0,"o":0,"c":""}]'; }
+: > "$LOG"; rm -f "$T/iftas.in"; ( PXF_FED=0; pxf_iftas ); [ ! -e "$T/iftas.in" ] && ! has "$LOG" fetch-iftas; t $(( $? == 0 )) "Föderation aus → keine Sperrliste geladen"
+: > "$OUT"; ( PXF_FED=1; pxf_iftas ) ; python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["list"][0]["d"]=="boese.example" and d["managed"]==[]' "$T/iftas.in" \
+    && python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["managed"]==["boese.example"] and d["last"]>0' "$PXF_HOME/iftas.json" && [ "$(stat -c %a "$PXF_HOME/iftas.json")" = 600 ]
+t $(( $? == 0 )) "M5: Föderation an → IFTAS-Liste (über stdin) an Pixelfed, selbst gesetzte Sperren gemerkt"
+: > "$LOG"; ( PXF_FED=1; pxf_iftas ); ! has "$LOG" fetch-iftas; t $(( $? == 0 )) "Sperrliste höchstens einmal am Tag"
+php -r 'preg_match("/PXF_IFTAS_PHP=\x27(.*?)\x27\n/s", file_get_contents($argv[1]), $m); file_put_contents($argv[2], "<?php " . $m[1]);' "$MOD" "$T/if.php" && php -l "$T/if.php" >/dev/null; t $(( $? == 0 )) "Sperrlisten-PHP ist gültiges PHP"
+
+# ---- H1: keine Kindprozesse mit geerbter globaler Sperre (fd 200) oder eigener Sperre (fd 9)
+[ ! -s "$T/fd200.log" ]; t $(( $? == 0 )) "H1: kein Aufruf als pixelfed/Web-Benutzer erbt fd 200 oder fd 9 $(head -c 300 "$T/fd200.log" 2>/dev/null)"
+grep -c 'setsid -w runuser' "$MOD" | grep -qx '[4-9]'; t $(( $? == 0 )) "L2: runuser-Aufrufe in eigener Sitzung (setsid -w)"
+! grep -nE 'runuser' "$MOD" | grep -v 'setsid -w runuser' | grep -v '^[0-9]*:#' | grep -q .; t $(( $? == 0 )) "H1/L2: jeder runuser-Aufruf über die Helfer (200>&-, setsid)"
+
+# ---- Handbackup: geprüft, verschlüsselt, Aufbewahrung
+echo 'age1testschluessel' > "$BACKUP_RECIPIENTS"; chmod 644 "$BACKUP_RECIPIENTS"
+touch -d '40 days ago' "$PXF_BACKUPS/pixelfed-20200101-000000.tar.age"; : > "$LOG"; : > "$OUT"
+( set -e; pxf_backup_now ) >/dev/null 2>&1; is "$?" "0" "Handbackup läuft $(grep DIE "$OUT")"
+B=$(ls -t "$PXF_BACKUPS"/pixelfed-*.tar.age | head -1)
+[ -n "$B" ] && head -1 "$B" | grep -qx AGE-VERSCHLUESSELT && [ "$(stat -c %a "$B")" = 600 ] && has "$LOG" "^age -R $BACKUP_RECIPIENTS" && [ ! -e "$PXF_BACKUPS/pixelfed-20200101-000000.tar.age" ] && ! ls -d "$PXF_BACKUPS"/.pixelfed-* >/dev/null 2>&1
+t $(( $? == 0 )) "M4: Handbackup mit age-Empfängern verschlüsselt (0600), alte nach BACKUP_KEEP_DAYS gelöscht, Arbeitsordner weg"
+MYSQLDUMP_FAIL=1; : > "$OUT"; ( set -e; pxf_backup_now ) >/dev/null 2>&1; is "$?" "1" "H2: Hook meldet Fehler → Handbackup scheitert"; MYSQLDUMP_FAIL=0
+chmod 666 "$BACKUP_RECIPIENTS"; : > "$OUT"; ( set -e; pxf_backup_now ) >/dev/null 2>&1; has "$OUT" 'unverschlüsselt'; t $(( $? == 0 )) "M4: für andere schreibbare Empfängerdatei wird nicht benutzt (Warnung)"; chmod 644 "$BACKUP_RECIPIENTS"
+
+# ---- L1: Protokoll nur als pixelfed gelesen, Steuerzeichen entfernt
+mkdir -p "$PXF_DIR/storage/logs"; printf 'zeile1\033[31mrot\001\n' > "$PXF_DIR/storage/logs/laravel.log"; journalctl() { :; }
+ARGS=(logs); cmd_pixelfed > "$T/logs.out" 2>&1; grep -q 'zeile1\[31mrot' "$T/logs.out" && ! grep -q $'\033' "$T/logs.out" && grep -q "sh -c f=\$(ls -t" "$ARGV"
+t $(( $? == 0 )) "L1: logs als pixelfed (pxf_as) gelesen, Steuerzeichen gefiltert"
+unset -f journalctl
 
 # ---- Status, Befehle
 ARGS=(status); cmd_pixelfed > "$T/st" 2>&1; grep -q 'https://pixel.gn.example' "$T/st" && grep -q 'Registrierung: aus' "$T/st" && ! grep -qE "$SECRETS_RX" "$T/st"; t $(( $? == 0 )) "status: Adresse, Registrierung aus, keine Geheimnisse"
@@ -264,17 +340,17 @@ ARGS=(quatsch); ( cmd_pixelfed ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostn
 : > "$OUT"; ARGS=(install --domain=gn.example); ( PXF_CONF=$T/nicht-da.conf; pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'DIE Ungültige Adresse'; t $(( $? == 0 )) "Hauptdomain als Adresse abgelehnt"
 : > "$OUT"; ( PXF_CONF=$T/nicht-da2.conf; ARGS=(install); mkdir -p "$T/fremd"; : > "$T/fremd/x"; PXF_DIR=$T/fremd; PXF_HOME=$T/fremdhome; pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'nicht von diesem Script eingerichtet'; t $(( $? == 0 )) "fremder Ordner wird nie überschrieben"
 
-# ---- Entfernen: Daten bleiben, außer ausdrücklich --daten-loeschen
+# ---- Entfernen: Daten bleiben, außer ausdrücklich --daten-loeschen (dann nur nach eigenem, geprüftem Pixelfed-Backup)
 YES=1; : > "$LOG"; : > "$T/mysql.in"; ARGS=(remove); ( set -e; pxf_remove ) >/dev/null 2>&1
 [ -d "$PXF_DIR" ] && [ -f "$PXF_ENV" ] && [ ! -f "$PXF_CONF" ] && ! has "$LOG" 'DROP DATABASE' && has "$LOG" '^oidc remove' && [ ! -e "$PXF_NGINX_DIR/sites-enabled/ghostnode-pixelfed.conf" ] && [ ! -e "$CONF_DIR/backup.d/pixelfed.sh" ] && [ ! -e "$PXF_UNIT_DIR/ghostnode-pixelfed-horizon.service" ]
 t $(( $? == 0 )) "remove: Dienste/nginx/Hook/OIDC-App weg – Code, Medien, Datenbank, Zugang bleiben"
 rm -f "$PXF_CONF".entfernt-*; : > "$LOG"; : > "$OUT"; ARGS=(install); ( set -e; pxf_install neu ) >/dev/null 2>&1; is "$?" "0" "nach remove (Daten behalten) wieder einschalten $(grep DIE "$OUT")"
 [ "$(pxf_env_get PXF_DB_PASS)" = "$DBPW" ] && ! has "$LOG" 'artisan (key:generate|passport:keys)' && [ -f "$PXF_CONF" ]; t $(( $? == 0 )) "wieder eingeschaltet: gleicher Datenbank-Zugang, APP_KEY + OAuth-Schlüssel bleiben"
-YES=1; ARGS=(remove); ( set -e; pxf_remove ) >/dev/null 2>&1
-mv "$PXF_CONF".entfernt-* "$PXF_CONF"; : > "$LOG"; ARGS=(remove --daten-loeschen); ( set -e; PXF_BACKUP_BIN=$T/fehlt; pxf_remove ) >/dev/null 2>&1
-[ -d "$PXF_DIR" ] && ! has "$LOG" 'DROP DATABASE'; t $(( $? == 0 )) "--daten-loeschen ohne Backup-Programm → Daten bleiben trotzdem"
-mv "$PXF_CONF".entfernt-* "$PXF_CONF"; : > "$LOG"; ( set -e; pxf_remove ) >/dev/null 2>&1
-[ ! -d "$PXF_DIR" ] && [ ! -f "$PXF_ENV" ] && has "$LOG" '^run_backup' && has "$LOG" "DROP DATABASE IF EXISTS \`pixelfed\`"; t $(( $? == 0 )) "--daten-loeschen (mit --yes): Backup vorher, dann Datenbank + Ordner gelöscht"
+MYSQLDUMP_FAIL=1; : > "$LOG"; : > "$OUT"; ARGS=(remove --daten-loeschen); ( set -e; pxf_remove ) >/dev/null 2>&1
+[ -d "$PXF_DIR" ] && [ -f "$PXF_CONF" ] && ! has "$LOG" 'DROP DATABASE' && has "$OUT" 'Pixelfed-Backup fehlgeschlagen – NICHTS entfernt'; t $(( $? == 0 )) "H2: --daten-loeschen und eigenes Backup scheitert → nichts entfernt, nichts gelöscht"
+MYSQLDUMP_FAIL=0; : > "$LOG"; : > "$OUT"; n0=$(ls "$PXF_BACKUPS"/pixelfed-*.tar* | wc -l); ( set -e; pxf_remove ) >/dev/null 2>&1
+[ ! -d "$PXF_DIR" ] && [ ! -f "$PXF_ENV" ] && has "$LOG" "DROP DATABASE IF EXISTS \`pixelfed\`" && [ "$(ls "$PXF_BACKUPS"/pixelfed-*.tar* | wc -l)" -gt "$n0" ] && has "$OUT" 'Geprüftes Backup: '
+t $(( $? == 0 )) "H2: --daten-loeschen: erst eigenes geprüftes Backup (neue Datei), dann Datenbank + Ordner gelöscht"
 YES=0; mv "$PXF_CONF".entfernt-* "$PXF_CONF" 2>/dev/null; ( set -e; pxf_remove < /dev/null ) >/dev/null 2>&1; [ -f "$PXF_CONF" ]; t $(( $? == 0 )) "remove ohne --yes und ohne Terminal → abgebrochen"
 
 echo "pixelfed_root_test: $PASS ok, $FAILN Fehler"

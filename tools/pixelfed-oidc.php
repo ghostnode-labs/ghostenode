@@ -9,7 +9,8 @@
  *       Ausgabe (JSON, nur stdout → das Root-Script schreibt das Geheimnis nach /etc/ghostnode/pixelfed.env und in die .env von Pixelfed,
  *       nie ins Protokoll, nie auf den Bildschirm): {"client_id": "gnc_…", "secret": "gns_…" | "", "created": bool}
  *   php tools/pixelfed-oidc.php remove     App löschen (alle Anmeldungen über GhostNode widerrufen); die Daten in Pixelfed bleiben
- *   php tools/pixelfed-oidc.php liste      nur lesen: wer darf sich gerade anmelden? {"v":1,"ok":true,"subs":["12",…]} – „sub“ = Konto-Nummer
+ *   php tools/pixelfed-oidc.php liste      nur lesen: wer darf sich gerade anmelden? {"v":1,"ok":true,"subs":["12",…],"gesperrt":["7",…]} – „sub“ = Konto-Nummer;
+ *       „gesperrt“ = gesperrte/gebannte/abgelaufene Konten (werden in Pixelfed sofort gesperrt, ohne die Grenze von 25 je Lauf)
  *       (= Kennung in Pixelfed). Der Abgleich im Root-Script (ghostnode pixelfed sync, alle 10 min) deaktiviert damit Konten ohne Zugang.
  *   php tools/pixelfed-oidc.php zustand    nur lesen: {"v":1,"panik":bool,"wartung":bool} – Not-Aus der Webseite (ghostnode pixelfed wache,
  *       jede Minute: Not-Aus an → Pixelfed in Wartung + Föderation pausiert)
@@ -42,7 +43,7 @@ try {
         exit(0);
     }
     if ($cmd === 'liste') {
-        echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_pixelfed_allowed_subs()]), "\n";
+        echo json_encode(['v' => 1, 'ok' => true, 'subs' => oidc_pixelfed_allowed_subs(), 'gesperrt' => oidc_pixelfed_blocked_subs()]), "\n";
         exit(0);
     }
     if ($cmd === 'zustand') {

@@ -273,6 +273,10 @@ SPEC = {
     # 2026-12-09: Import-Zugang (Token eines Cloud-Imports, ghostnode speicher import) nicht im Archiv
     ('# 📥 ohne etc/ghostnode/import: Token eines Cloud-Imports (US-Dienst) gehören nicht ins Archiv (ghostnode speicher import)\n'
      'tar -czf "$W/einstellungen.tar.gz" --exclude=etc/ghostnode/import -C / etc/ghostnode\n', 'tar -czf "$W/einstellungen.tar.gz" -C / etc/ghostnode\n'),
+    # 2026-12-12: Fehler eines backup.d-Hooks (<NAME>_BACKUP_FEHLER) → Rückgabe 4 (Archiv unvollständig) – vorher still verschluckt
+    ('# Hooks melden einen Fehler über <NAME>_BACKUP_FEHLER (z. B. PXF_BACKUP_FEHLER=1) – dann ist das Archiv unvollständig (Rückgabe 4, s. u.)\n'
+     'GN_HOOKFEHLER=; for v in $(compgen -v); do case "$v" in *_BACKUP_FEHLER) if [ -n "${!v:-}" ] && [ "${!v}" != 0 ]; then GN_HOOKFEHLER="${GN_HOOKFEHLER:+$GN_HOOKFEHLER, }$v"; fi ;; esac; done\n', ''),
+    ('if [ -n "$GN_HOOKFEHLER" ]; then echo "WARNUNG: Backup gespeichert, aber unvollständig – Teil-Backup fehlgeschlagen: $GN_HOOKFEHLER (Grund oben)" >&2; SPIEGEL_FEHLER=4; fi   # wie 4: Aufrufer vor Änderungen brechen ab\n', ''),
     # 2026-12-11: Ausweis-Kopien (data/idcheck, verschlüsselt, höchstens 7 Tage) nie im Backup
     ('    # data/idcheck: Ausweis-Kopien (verschlüsselt, höchstens 7 Tage) kommen nie ins Backup\n    tar -czf "$W/webseite-data.tar.gz" --exclude=data/idcheck -C "@WEB_DIR@" data $(',
      '    tar -czf "$W/webseite-data.tar.gz" -C "@WEB_DIR@" data $(')]),

@@ -269,6 +269,19 @@ function oidc_pixelfed_allowed_subs(): array {
     }
     return $subs;
 }
+/**
+ * Konten, die in Pixelfed SOFORT gesperrt werden (auch über die Grenze von 25 Sperren je Abgleich): gesperrt (active = 0), gebannt oder
+ * abgelaufen – unabhängig vom Recht. → Liste der „sub“. Nur lesen.
+ */
+function oidc_pixelfed_blocked_subs(): array {
+    $out = [];
+    foreach (site_db()->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $u = user_load((int)$id);
+        if (!$u) continue;
+        if ((isset($u['active']) && !(int)$u['active']) || oidc_user_banned((int)$u['id']) || (function_exists('user_expired') && user_expired($u))) $out[] = (string)(int)$u['id'];
+    }
+    return $out;
+}
 /** Gehört dieser API-Schlüssel (Bearer-Token) zur Pixelfed-Dienst-App? (Token aus dem OIDC-Austausch dieser App) */
 function oidc_pixelfed_key(array $key): bool {
     $cid = setting('pixelfed_oidc_client', '');
@@ -279,16 +292,29 @@ function oidc_pixelfed_key(array $key): bool {
     return $a && (int)$a['user_id'] === 0 && hash_equals($cid, (string)$a['client_id']);
 }
 /**
- * Zusatz für /oauth/userinfo, nur für die Pixelfed-App: Pixelfed legt Konten mit der E-Mail aus userinfo an (Pflichtfeld, eindeutig) –
- * die eigene E-Mail oder die interne Postfach-Adresse u<ID>@post.<domain> (oidc_email). Vorher noch einmal: Recht, aktiv, nicht gebannt.
- * Andere Apps bekommen hier nichts.
+ * Zusatz für /oauth/userinfo, nur für die Pixelfed-App: Pixelfed legt Konten mit der E-Mail aus userinfo an (Pflichtfeld, eindeutig).
+ * Nie die private Adresse: immer die feste Postfach-Adresse u<ID>@<Domain des Postfachs> (inbox_address – genau die Domain, unter der das
+ * Mail-System u<ID> zustellt: Einstellung „inbox_domain“, sonst post.<Host der Webseite>). Pixelfed prüft die Adresse mit „email:…,dns“ –
+ * darum nur, wenn die Domain einen MX-, A- oder AAAA-Eintrag hat (Voraussetzung, server/ROOTSERVER.md); sonst keine E-Mail (Pixelfed legt
+ * dann kein Konto an). Vorher noch einmal: Recht, aktiv, nicht gebannt. Andere Apps bekommen hier nichts.
+ * $dns(Domain) → bool zum Austauschen in Tests.
  */
-function oidc_pixelfed_userinfo_extra(array $key, array $user): array {
+function oidc_pixelfed_email(int $uid, ?callable $dns = null): string {
+    require_once __DIR__ . '/inbox.php';
+    $addr = inbox_address($uid);
+    $dom = substr($addr, strpos($addr, '@') + 1);
+    if ($dom === 'post.ghostnode.invalid') return '';
+    $dns = $dns ?? fn(string $d) => checkdnsrr($d, 'MX') || checkdnsrr($d, 'A') || checkdnsrr($d, 'AAAA');
+    return $dns($dom) ? $addr : '';
+}
+function oidc_pixelfed_userinfo_extra(array $key, array $user, ?callable $dns = null): array {
     try {
         if (!oidc_pixelfed_key($key)) return [];
         $u = user_load((int)$user['id']);
         if (!$u || !oidc_user_allowed(['req_perm' => OIDC_SERVICE_APPS['pixelfed'][2]], $u)) return [];
-        return ['email' => oidc_email($u), 'email_verified' => true];
+        $m = oidc_pixelfed_email((int)$u['id'], $dns);
+        if ($m === '') { error_log('oidc_pixelfed: Postfach-Domain ohne MX/A-Eintrag – Pixelfed bekommt keine E-Mail'); return []; }
+        return ['email' => $m, 'email_verified' => true];
     } catch (Throwable $e) { error_log('oidc_pixelfed_userinfo_extra: ' . $e->getMessage()); return []; }
 }
 /** Not-Aus der Webseite (Panik-Schalter, gleiche Einstellung wie Agent und Bot) – Pixelfed geht dann in Wartung (ghostnode pixelfed wache) */

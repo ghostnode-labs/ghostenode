@@ -90,15 +90,20 @@ $mkkey = function (int $uid, int $appId) use ($db): array {
     return ['id' => $kid, 'scopes' => []];
 };
 $kp = $mkkey($UP, (int)$app['id']);
-$ex = oidc_pixelfed_userinfo_extra($kp, $up);
-t(filter_var($ex['email'] ?? '', FILTER_VALIDATE_EMAIL) && ($ex['email_verified'] ?? null) === true && $ex['email'] === oidc_email($up), 'userinfo (Pixelfed-Token): E-Mail (eigene oder Postfach-Adresse), bestätigt');
+require_once __DIR__ . '/../../inc/modules/inbox.php';
+$dnsJa = fn(string $d) => $d === inbox_domain(); $dnsNein = fn(string $d) => false;
+$ex = oidc_pixelfed_userinfo_extra($kp, $up, $dnsJa);
+t(($ex['email'] ?? '') === 'u' . $UP . '@' . inbox_domain() && ($ex['email_verified'] ?? null) === true, 'userinfo (Pixelfed-Token): immer u<ID>@<Postfach-Domain>, nie die private Adresse');
+t(!str_contains((string)file_get_contents(__DIR__ . '/../../inc/modules/oidc.php'), "return ['email' => oidc_email("), 'userinfo: private E-Mail (oidc_email) geht nie an Pixelfed');
+t(oidc_pixelfed_userinfo_extra($kp, $up, $dnsNein) === [], 'userinfo: Postfach-Domain ohne MX/A-Eintrag → keine E-Mail (Voraussetzung dokumentiert)');
+t(oidc_pixelfed_email($UP, $dnsJa) === 'u' . $UP . '@' . inbox_domain() && oidc_pixelfed_email($UP, $dnsNein) === '', 'oidc_pixelfed_email: Domain des Mail-Systems (inbox_domain), nur mit DNS');
 $kn = $mkkey($UP, (int)oa_app_by_client($nc['client_id'])['id']);
-t(oidc_pixelfed_userinfo_extra($kn, $up) === [], 'userinfo (Token einer anderen App): keine E-Mail');
+t(oidc_pixelfed_userinfo_extra($kn, $up, $dnsJa) === [], 'userinfo (Token einer anderen App): keine E-Mail');
 $db->prepare("DELETE FROM role_permissions WHERE role_id = ? AND permission = 'pixelfed.access'")->execute([$RP]);
-t(oidc_pixelfed_userinfo_extra($kp, user_load($UP)) === [], 'userinfo: Recht entzogen → keine E-Mail mehr (Pixelfed kann kein Konto anlegen)');
+t(oidc_pixelfed_userinfo_extra($kp, user_load($UP), $dnsJa) === [], 'userinfo: Recht entzogen → keine E-Mail mehr (Pixelfed kann kein Konto anlegen)');
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$RP, 'pixelfed.access']);
 $ko = $mkkey($UOFF, (int)$app['id']);
-t(oidc_pixelfed_userinfo_extra($ko, user_load($UOFF)) === [], 'userinfo: gesperrtes Konto → nichts');
+t(oidc_pixelfed_userinfo_extra($ko, user_load($UOFF), $dnsJa) === [], 'userinfo: gesperrtes Konto → nichts');
 $oa = (string)file_get_contents(__DIR__ . '/../../oauth.php');
 t(str_contains($oa, "oidc_pixelfed_userinfo_extra(\$key, \$user) + \$info"), 'oauth.php: userinfo ruft den Pixelfed-Zusatz auf');
 
@@ -107,6 +112,10 @@ $subs = oidc_pixelfed_allowed_subs();
 t(in_array((string)$UP, $subs, true) && !in_array((string)$UO, $subs, true) && !in_array((string)$UOFF, $subs, true) && !in_array((string)$UBAN, $subs, true) && !in_array((string)$UEXP, $subs, true),
     'Abgleich-Liste: nur pixelfed.access, ohne gesperrte/gebannte/abgelaufene Konten');
 t(count(array_filter($subs, fn($s) => !preg_match('/^[0-9]{1,12}$/', $s))) === 0, 'Abgleich-Liste: nur Konto-Nummern');
+$blk = oidc_pixelfed_blocked_subs();
+t(in_array((string)$UOFF, $blk, true) && in_array((string)$UBAN, $blk, true) && in_array((string)$UEXP, $blk, true) && !in_array((string)$UP, $blk, true) && !in_array((string)$UO, $blk, true),
+    'Sofort-Sperrliste: gesperrte, gebannte, abgelaufene Konten (unabhängig vom Recht) – nicht die übrigen');
+t(str_contains($tsrc ?? (string)file_get_contents(__DIR__ . '/../pixelfed-oidc.php'), "'gesperrt' => oidc_pixelfed_blocked_subs()"), 'tools/pixelfed-oidc.php liste: auch die Sofort-Sperrliste');
 
 // ---------- Not-Aus (Panik) ----------
 set_setting('discord_nsfw_off', '');
@@ -153,7 +162,10 @@ t($calls === ['pixelfed_update', 'pixelfed_backup'] && str_contains($html, 'data
 t(!str_contains(sv_pixelfed_card($st, null, $admin), '<form'), 'Admin-Karte ohne $btn: nur Anzeige, kein Formular');
 t(str_contains($html, 'pixelfed.access') && str_contains($html, 'Systemrolle') && str_contains($html, 'Jugendfrei'), 'Admin-Karte: Rollen mit Zugang, Jugendschutz-Hinweis');
 t(!preg_match('/gns_|secret|passwort:|password/i', $html), 'Admin-Karte: keine Geheimnisse');
-t(str_contains(sv_pixelfed_card(['panik' => true, 'down' => true] + $st, null, $admin), 'Not-Aus – in Wartung'), 'Admin-Karte: Not-Aus sichtbar');
+t(str_contains(sv_pixelfed_card(['panik' => true, 'down' => true] + $st, null, $admin), 'Not-Aus – gesperrt (nginx 503, PHP aus)'), 'Admin-Karte: Not-Aus sichtbar');
+t(str_contains(sv_pixelfed_card(['rollback_failed' => true, 'down' => true] + $st, null, $admin), 'Rücknahme eines Updates gescheitert'), 'Admin-Karte: gescheiterte Rücknahme sichtbar');
+t(str_contains(sv_pixelfed_card(['sync_over' => 40] + $st, null, $admin), '40 Konten ohne Recht auf einmal') && !str_contains($html, 'auf einmal'), 'Admin-Karte: Grenzüberschreitung beim Abgleich angezeigt');
+t(str_contains(sv_pixelfed_card(['federation' => false] + $st, null, $admin), 'aus (Standard') && str_contains(sv_pixelfed_card(['federation' => true, 'iftas_domains' => 12] + $st, null, $admin), 'mit IFTAS-Sperrliste (12 Domains)'), 'Admin-Karte: Föderation Standard aus, an nur mit Sperrliste');
 t(str_contains(sv_pixelfed_card(['pinned' => 'v0.16.0'] + $st, null, $admin), 'wartet auf „Update einspielen“'), 'Admin-Karte: neuer fester Stand wartet');
 t(sv_pixelfed_card($st, $btn, ['id' => 2, 'permissions' => ['admin.access']]) === '' && sv_pixelfed_card($st, $btn, null) === '' && sv_pixelfed_card($st, $btn, ['preview' => 3] + $admin) === '', 'Admin-Karte: nur mit system.manage (nicht in „Ansicht als Rolle“)');
 t(sv_pixelfed_card(null, $btn, $admin) === '' && sv_pixelfed_card(['installed' => false], $btn, $admin) === '', 'Admin-Karte: unsichtbar ohne Pixelfed');

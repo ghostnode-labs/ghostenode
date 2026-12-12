@@ -52,13 +52,16 @@ function sv_pixelfed_card(?array $d, ?callable $btn, ?array $u): string {
         . $row('PHP', e(is_string($d['php'] ?? null) && preg_match('/^8\.[0-9]$/', $d['php']) ? $d['php'] : '?') . ' (eigener Pool)')
         . $row('Medien-Speicher', e($size))
         . $row('Upload-Grenze', isset($d['upload_mb']) && is_int($d['upload_mb']) ? e((string)$d['upload_mb']) . ' MB je Datei' : '?')
-        . $row('Zustand', $panik ? 'Not-Aus – in Wartung, Föderation pausiert' : ($down ? 'Wartungsmodus' : 'erreichbar'), $panik || $down ? 'sv-bad' : 'sv-ok');
+        . $row('Zustand', $panik ? 'Not-Aus – gesperrt (nginx 503, PHP aus), Föderation pausiert' : (!empty($d['rollback_failed']) ? 'Wartung – Rücknahme eines Updates gescheitert' : ($down ? 'Wartungsmodus' : 'erreichbar')), $panik || $down || !empty($d['rollback_failed']) ? 'sv-bad' : 'sv-ok');
     $svc = is_array($d['services'] ?? null) ? $d['services'] : null;
     foreach (PXF_CARD_SERVICES as $k => $label) { [$t, $cl] = $svc === null || !array_key_exists($k, $svc) ? ['–', ''] : $on((bool)$svc[$k]); $h .= $row($label, $t, $cl); }
     $h .= $row('Anmeldung', $sso ? 'nur „Mit GhostNode anmelden“' : 'aus (nur Notfall-Konto)', $sso ? 'sv-ok' : 'sv-warn')
         . $row('Eigene Registrierung', 'aus')
-        . $row('Föderation (ActivityPub)', !empty($d['federation']) ? 'an' : 'aus')
+        . $row('Föderation (ActivityPub)', !empty($d['federation']) ? 'an – mit IFTAS-Sperrliste' . (isset($d['iftas_domains']) && is_int($d['iftas_domains']) ? ' (' . e((string)$d['iftas_domains']) . ' Domains)' : '') : 'aus (Standard – nur bewusst: ghostnode pixelfed install --foederation=an)', !empty($d['federation']) ? 'sv-warn' : '')
         . $row('Backup', 'täglich: Datenbank + Medien + .env');
+    $over = isset($d['sync_over']) && is_int($d['sync_over']) ? $d['sync_over'] : 0;
+    if ($over > 0) $h .= '<p class="sv-bad small" style="margin:8px 0">⚠ Zugangs-Abgleich: ' . e((string)$over) . ' Konten ohne Recht auf einmal – mehr als 25, darum NICHT gesperrt (gesperrte/gebannte Konten schon). Rollen prüfen, dann sperrt der nächste Abgleich (10 min).</p>';
+    elseif (!empty($d['sync_time']) && is_int($d['sync_time'])) $h .= $row('Zugangs-Abgleich', 'zuletzt ' . e(date('d.m.Y H:i', $d['sync_time'])));
     $roles = [];
     try { $roles = sv_pxf_access_roles(); } catch (Throwable $e) { $roles = []; }
     $h .= '<p class="muted small" style="margin:10px 0 4px">Zugang (Recht „pixelfed.access“ – vergibt die Besitzerin unter Rollen; Kennung in Pixelfed = feste Konto-Nummer; '

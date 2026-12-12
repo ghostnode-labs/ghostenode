@@ -229,7 +229,7 @@ ${b}Einstellungen${z}
   pixelfed [status|install [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus]|update|backup|remove [--daten-loeschen]|logs]
                     📸 Pixelfed (Bilder) auf pixel.<domain> – optional: fester Tag + Commit, eigener PHP-FPM-Pool + Benutzer, eigene Datenbank,
                     eigener Valkey (nur Socket), Horizon; Anmeldung nur „Mit GhostNode“ (Recht pixelfed.access), Registrierung aus, jugendfrei;
-                    Not-Aus der Webseite → Wartung; update = Backup → Sicherungspunkt → neuer Stand, sonst Rücknahme („ghostnode update“ wechselt nie den Stand)
+                    Föderation Standard aus; Not-Aus → nginx 503 + Pool aus; update = Backup → Sicherungspunkt → neuer Stand, sonst Rücknahme (nie durch „ghostnode update“)
   postfach [status|test [ID]|an|aus]              📬 internes Postfach: Postfix nur lokal, Mails der Dienste an u<ID>@post.<domain> → Webseite
   mail [status|an|aus|init|dns|check|test-ausgang]  📧 öffentlicher Mailserver: <name>@<domain>, Port 25, rspamd (Spam + DKIM gn2026)
        relay an|aus|auto · virenscan an|aus · sperrlisten an|aus   Versand über das SMTP-Konto · ClamAV · Spamhaus (Bedingungen prüfen)
@@ -822,7 +822,7 @@ case "$CMD" in
             [ -x /usr/local/sbin/ghostnode-backup ] || die "Backup nicht eingerichtet."; brc=0; /usr/local/sbin/ghostnode-backup || brc=$?
             case $brc in 0) ok "Backup: $(ls -t /var/backups/ghostnode/ghostnode-* | head -1)" ;;
                 3) warn "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)) – nur die SQLite-Kopie der Webseiten-Datenbank fehlt (Grund oben)." ;;
-                4) die "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)), aber unvollständig – unsichere Datei(en) ausgelassen (Grund oben). Rechte korrigieren, dann erneut: ghostnode backup" ;;
+                4) die "Backup gespeichert ($(ls -t /var/backups/ghostnode/ghostnode-* | head -1)), aber unvollständig – unsichere Datei ausgelassen oder Teil-Backup (backup.d) fehlgeschlagen (Grund oben). Rechte korrigieren, dann erneut: ghostnode backup" ;;
                 *) die "Backup fehlgeschlagen (Code $brc) – Grund steht oben." ;; esac ;;
     scriptload) self_update scriptload; scripts_sync ;;
     scripts) cmd_scripts ;;
