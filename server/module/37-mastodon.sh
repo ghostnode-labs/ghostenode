@@ -767,10 +767,11 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
         mstdn_gn_refresh || true
         mstdn_gn_pins_ok || die "GhostNode-Abbilder: $MSTDN_GN_WHY – neu bauen: ghostnode mastodon quelle ghostnode · zurück: ghostnode mastodon quelle original"
     fi
+    local medien_neu=neu; [ -d "$MSTDN_DATA/system" ] && medien_neu=pflege   # erneut eingerichtet (nach „remove“, Daten behalten): nie still umziehen
     mstdn_files
     # 🗄 neu: Medien gleich auf die Storage Box (Standard, wenn der Zusatzspeicher an + eingehängt ist) – vor dem ersten Container-Start,
     # der leere Ordner ist schnell umgezogen; sonst Hinweis. Bestehende Medien zieht nie ein Update still um (unten nur ein Hinweis).
-    [ "$fresh" = 0 ] || mstdn_media_default neu
+    [ "$fresh" = 0 ] || mstdn_media_default "$medien_neu"
     if ! mstdn_images_present; then
         local only=(); mstdn_gn_on && only=(db redis)   # GhostNode-Build: nur PostgreSQL/Valkey aus der Registry – Mastodon nie
         mstdn_run_log mstdn_dc pull -q "${only[@]}" || die "Abbilder nicht ladbar (ghcr.io / Docker Hub erreichbar?) – Protokoll: $MSTDN_LOG"

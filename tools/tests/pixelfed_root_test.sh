@@ -421,6 +421,7 @@ YES=1; : > "$LOG"; : > "$T/mysql.in"; ARGS=(remove); ( set -e; pxf_remove ) >/de
 [ -d "$PXF_DIR" ] && [ -f "$PXF_ENV" ] && [ ! -f "$PXF_CONF" ] && ! has "$LOG" 'DROP DATABASE' && has "$LOG" '^oidc remove' && [ ! -e "$PXF_NGINX_DIR/sites-enabled/ghostnode-pixelfed.conf" ] && [ ! -e "$CONF_DIR/backup.d/pixelfed.sh" ] && [ ! -e "$PXF_UNIT_DIR/ghostnode-pixelfed-horizon.service" ]
 t $(( $? == 0 )) "remove: Dienste/nginx/Hook/OIDC-App weg – Code, Medien, Datenbank, Zugang bleiben"
 rm -f "$PXF_CONF".entfernt-*; : > "$LOG"; : > "$OUT"; ARGS=(install); ( set -e; pxf_install neu ) >/dev/null 2>&1; is "$?" "0" "nach remove (Daten behalten) wieder einschalten $(grep DIE "$OUT")"
+grep -q '^sp_app_media pixelfed-medien pflege' "$LOG" && ! grep -q '^sp_app_media pixelfed-medien neu' "$LOG"; t $(( $? == 0 )) "🗄 wieder eingerichtet (Daten behalten): Medien nie still umgezogen, nur Hinweis $(grep sp_app_media "$LOG" | tr '\n' ' ')"
 [ "$(pxf_env_get PXF_DB_PASS)" = "$DBPW" ] && ! has "$LOG" 'artisan (key:generate|passport:keys)' && [ -f "$PXF_CONF" ]; t $(( $? == 0 )) "wieder eingeschaltet: gleicher Datenbank-Zugang, APP_KEY + OAuth-Schlüssel bleiben"
 MYSQLDUMP_FAIL=1; : > "$LOG"; : > "$OUT"; ARGS=(remove --daten-loeschen); ( set -e; pxf_remove ) >/dev/null 2>&1
 [ -d "$PXF_DIR" ] && [ -f "$PXF_CONF" ] && ! has "$LOG" 'DROP DATABASE' && has "$OUT" 'Pixelfed-Backup fehlgeschlagen – NICHTS entfernt'; t $(( $? == 0 )) "H2: --daten-loeschen und eigenes Backup scheitert → nichts entfernt, nichts gelöscht"

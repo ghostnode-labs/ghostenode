@@ -734,7 +734,7 @@ MOCK_PROBE_FAIL=1; export MOCK_PROBE_FAIL; : > "$OUT"; ( sp_app_media mastodon-m
 sp_b_active pixelfed-medien && [ -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ]; t $(( $? == 0 )) "📸 neu: Medien auf der Box, Wartung der Einrichtung bleibt bis pxf_bringup $(dbg 2)"
 rm -f "$PXF_DIR/storage/framework/down"; run bereich aus pixelfed-medien --ja; t $(( $? == 0 )) "📸 zurück $(dbg 2)"
 # statische Reihenfolge in den Einrichtungen
-root_src | awk '/^mstdn_install\(\) /{on=1} on && /^    mstdn_files$/{f=NR} on && /mstdn_media_default neu/{m=NR} on && /mstdn_db; fi/{d=NR} on && /^    mstdn_unit$/{u=NR} on && /^}/{on=0} END{exit !(f && m && d && u && f < m && m < d && m < u)}'
+root_src | awk '/^mstdn_install\(\) /{on=1} on && /^    mstdn_files$/{f=NR} on && /mstdn_media_default "\$medien_neu"/{m=NR} on && /mstdn_db; fi/{d=NR} on && /^    mstdn_unit$/{u=NR} on && /^}/{on=0} END{exit !(f && m && d && u && f < m && m < d && m < u)}'
 t $(( $? == 0 )) "🐘 mstdn_install: Medien auf die Box nach den Ordnern, vor Datenbank und erstem Start (beide Quellen: original + GhostNode-Build)"
 root_grep -q '\[ "$fresh" = 1 \] || mstdn_media_default pflege'; t $(( $? == 0 )) "🐘 bestehend: nur Hinweis (pflege)"
 # „bereich an alle“: Grund des ersten Fehlers bleibt im Auftrags-Stand (früher überschrieben: „angehalten bei fdroid; fertig: keiner“)

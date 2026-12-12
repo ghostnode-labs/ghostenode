@@ -839,6 +839,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
     [ -n "${PXF_ARG_BILD:-}" ] && PXF_UPLOAD_BILD_MB=$PXF_ARG_BILD; [ -n "${PXF_ARG_VIDEO:-}" ] && PXF_UPLOAD_VIDEO_MB=$PXF_ARG_VIDEO; [ -n "${PXF_ARG_FED:-}" ] && PXF_FED=$PXF_ARG_FED
     [ -n "${PXF_ARG_MEDIEN:-}" ] && PXF_MEDIEN=$PXF_ARG_MEDIEN
     pxf_installed || fresh=1
+    local medien_neu=neu; [ -f "$PXF_DIR/artisan" ] && medien_neu=pflege   # erneut eingerichtet (nach „remove“, Daten behalten): Medien nie still umziehen
     pxf_preflight
     step "📸 Pixelfed ($PXF_VERSION) – $PXF_HOST"
     local want_switch=0
@@ -886,7 +887,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
             pxf_build || die "Pixelfed ließ sich nicht einrichten (Protokoll: $PXF_LOG)."
             if [ "$fresh" = 1 ]; then   # neu: Wartung, bis alles fertig ist (pxf_bringup hebt sie am Ende auf) – Medien vorher auf die Box (Standard)
                 pxf_log pxf_artisan down --no-interaction || true
-                pxf_media_default neu
+                pxf_media_default "$medien_neu"
             fi
         fi
         PXF_INSTALLED=$PXF_VERSION; pxf_save
