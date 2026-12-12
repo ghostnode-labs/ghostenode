@@ -422,10 +422,10 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                 <label class="chk"><input type="checkbox" name="holo"> ✨ Holo-Glanz</label>
                 <div class="sub">Bild</div>
                 <div class="img-pick">
-                    <select name="imgsrc"><option value="sona">Meine Fursona</option><option value="upload">Eigenes Bild hochladen</option><option value="none">Kein Bild</option></select>
-                    <select name="imgemo"><?php foreach ($EMO as $k => [$ic, $l]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($l); ?></option><?php endforeach; ?></select>
+                    <select name="imgsrc" aria-label="Bildquelle"><option value="sona">Meine Fursona</option><option value="upload">Eigenes Bild hochladen</option><option value="none">Kein Bild</option></select>
+                    <select name="imgemo" aria-label="Stimmung"><?php foreach ($EMO as $k => [$ic, $l]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($l); ?></option><?php endforeach; ?></select>
                     <button type="button" class="fh-btn sm" id="cardUpload">⬆ Bild wählen</button>
-                    <input type="file" id="cardFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                    <input type="file" id="cardFile" aria-label="Bild für die Karte wählen" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
                 </div>
                 <div class="f3">
                     <label>Zoom <input type="range" name="zoom" min="50" max="250"></label>
@@ -472,8 +472,8 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <section class="fh-panel" data-panel="gallery" hidden>
         <div class="fh-toolbar">
             <span class="seg"><button type="button" data-com="sonas" class="on">🐾 Sonas</button><button type="button" data-com="cards">🃏 Karten</button></span>
-            <input type="search" id="comSearch" placeholder="Suchen: Name, Art, Merkmal …">
-            <select id="comSort"><option value="new">Neueste</option><option value="likes">Beliebteste</option><option value="name">Name A–Z</option></select>
+            <input type="search" id="comSearch" placeholder="Suchen: Name, Art, Merkmal …" aria-label="Community durchsuchen">
+            <select id="comSort" aria-label="Sortierung"><option value="new">Neueste</option><option value="likes">Beliebteste</option><option value="name">Name A–Z</option></select>
             <span class="muted small" id="comCount"></span>
         </div>
         <div class="com-grid" id="comGrid"></div>
@@ -572,7 +572,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <!-- OwO -->
     <section class="fh-panel" data-panel="owo" hidden>
         <div class="owo-layout">
-            <div class="fh-card"><div class="fh-ct">✍️ Dein Text</div><textarea id="owoIn" rows="7" placeholder="Hallo! Ich freue mich riesig auf die nächste Con, das wird großartig!"></textarea>
+            <div class="fh-card"><div class="fh-ct">✍️ Dein Text</div><textarea id="owoIn" rows="7" aria-label="Dein Text" placeholder="Hallo! Ich freue mich riesig auf die nächste Con, das wird großartig!"></textarea>
                 <div class="owo-modes" id="owoModes"></div></div>
             <div class="fh-card"><div class="fh-ct">✨ Übersetzung <button type="button" class="fh-btn sm" id="owoCopy">⧉ Kopieren</button></div><div id="owoOut" class="owo-out"></div></div>
         </div>
@@ -580,7 +580,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 
     <!-- Glossar -->
     <section class="fh-panel" data-panel="glossary" hidden>
-        <div class="fh-toolbar"><input type="search" id="glossSearch" placeholder="Begriff suchen: Fursuit, YCH, Headless Lounge …"><span class="muted small" id="glossCount"></span></div>
+        <div class="fh-toolbar"><input type="search" id="glossSearch" placeholder="Begriff suchen: Fursuit, YCH, Headless Lounge …" aria-label="Begriff suchen"><span class="muted small" id="glossCount"></span></div>
         <div class="gloss" id="gloss"></div>
     </section>
 

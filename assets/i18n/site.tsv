@@ -124,7 +124,7 @@ Seite lädt alle # Minuten neu	Page reloads every # minutes	La page se recharge 
 // 8.1 „Mit GhostNode anmelden“ (oauth.php)
 Anmelden mit GhostNode	Sign in with GhostNode	Se connecter avec GhostNode	GhostNode でログイン
 möchte auf dein Konto	wants to access your account	souhaite accéder à ton compte	があなたのアカウント
-zugreifen	 	 	にアクセスしようとしています
+zugreifen	access	accéder	にアクセスしようとしています
 Deinen Namen und deine Konto-Nummer sehen	See your name and account number	Voir ton nom et ton numéro de compte	名前とアカウント番号の表示
 immer dabei	always included	toujours inclus	常に含まれます
 Lesen	Read	Lecture	読み取り
@@ -147,7 +147,7 @@ Zu prüfen (#)	To review (#)	À vérifier (#)	確認待ち (#)
 Nichts offen.	Nothing pending.	Rien en attente.	保留中のものはありません。
 Neuen Text vorschlagen	Suggest a new text	Proposer un nouveau texte	新しいテキストを提案
 Ein deutscher Text auf der Webseite ist noch nicht übersetzt? Original genau abschreiben und Übersetzung eintragen. Zahlen im Text als	A German text on the website isn't translated yet? Copy the original exactly and enter the translation. Write numbers in the text as	Un texte allemand du site n'est pas encore traduit ? Recopie l'original exactement et saisis la traduction. Écris les nombres du texte sous la forme	サイト上のドイツ語がまだ翻訳されていませんか？原文を正確に写し、翻訳を入力してください。文中の数字は
-schreiben	 	 	と書いてください
+schreiben	write	écrire	と書いてください
 Original (Deutsch)	Original (German)	Original (allemand)	原文（ドイツ語）
 Vorschlagen	Suggest	Proposer	提案する
 Suchen…	Search…	Rechercher…	検索…

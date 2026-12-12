@@ -48,7 +48,7 @@ const SITENAV_SHORT = [
     'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen',
     'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
     'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten', 'socialbot.php' => 'Beiträge für Instagram, Mastodon, Telegram',
-    'furhub.php' => 'Fursona, Spiele, Cons, Stammtische, Shops', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
+    'furhub.php' => 'Fursona, Spiele, Cons, Stammtische, Shops', 'medien.php' => 'Bilder und GIFs durchsuchen', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
     'tutorials.php' => 'Anleitungen Schritt für Schritt', 'assets.php' => 'Assets mit klarer Lizenz', 'creator.php' => 'Portfolios und Aufträge', 'creatorboard.php' => 'Aufträge anfragen und anbieten',
     '2VRchat.php' => 'Assets, Shader, Prefabs', 'newsletter.php' => 'News für Creator per Mail', 'd2nexus.php' => 'Destiny 2: Reset, Xûr, App, Builds, Guides',
     'fdroid.php' => 'Android-Apps per F-Droid', 'api.php' => 'Web-API und Schlüssel', 'changelog.php' => 'Alle Versionen von VRC Nexus', 'Roadmap.php' => 'Was als Nächstes kommt',

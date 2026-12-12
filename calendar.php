@@ -370,7 +370,7 @@ $flash_err = $_GET['error'] ?? '';
             <input type="hidden" name="view" value="<?php echo $view; ?>">
             <input type="hidden" name="date" value="<?php echo $anchor->format('Y-m-d'); ?>">
             <input type="month" class="jump" title="Zu Monat springen" value="<?php echo $anchor->format('Y-m'); ?>" onchange="if (this.value) location.href='calendar.php?view=month&date=' + this.value + '-01'">
-            <input type="search" name="q" id="calSearch" value="<?php echo e($q); ?>" placeholder="Termine durchsuchen… (/)" autocomplete="off">
+            <input type="search" name="q" id="calSearch" value="<?php echo e($q); ?>" placeholder="Termine durchsuchen… (/)" aria-label="Termine durchsuchen" autocomplete="off">
         </form>
     </div>
 
