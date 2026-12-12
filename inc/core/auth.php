@@ -95,7 +95,7 @@ function user_load(int $id): ?array {
 }
 
 function role_permissions(int $role_id, bool $is_system = false): array {
-    if ($is_system) return array_keys(PERMISSIONS);
+    if ($is_system) return array_values(array_diff(array_keys(PERMISSIONS), ROLE_OWNER_GRANT_PERMS));   // 🔞 Darkroom: nie von selbst über eine Systemrolle (inc/core/roles.php)
     $st = site_db()->prepare('SELECT permission FROM role_permissions WHERE role_id = ?');
     $st->execute([$role_id]);
     $p = array_values(array_intersect($st->fetchAll(PDO::FETCH_COLUMN), array_keys(PERMISSIONS)));

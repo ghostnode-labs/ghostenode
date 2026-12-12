@@ -342,6 +342,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $rid = (int)($_POST['reg_role'] ?? 0);
                 $rr = $rid ? $role_row($rid) : null;
                 if ($rr && (int)$rr['is_system']) throw new InvalidArgumentException('Neue Konten dürfen nie automatisch Administrator werden.');
+                if ($rr && array_intersect(role_permissions($rid), ROLE_OWNER_GRANT_PERMS)) throw new InvalidArgumentException('Neue Konten bekommen nie automatisch das Recht „🔞 Darkroom“ – bitte eine Rolle ohne dieses Recht wählen.');
                 set_setting('reg_role', (string)($rr ? $rid : 0));
                 set_setting('reg_email', !empty($_POST['reg_email']) ? '1' : '0');
                 $ru = trim((string)($_POST['reg_rules_url'] ?? ''));

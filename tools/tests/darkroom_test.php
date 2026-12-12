@@ -24,6 +24,7 @@ require_once $root . '/inc/modules/vrchat.php';
 require_once $root . '/inc/modules/nexusacct.php';
 require_once $root . '/inc/modules/oidc.php';
 require_once $root . '/inc/modules/darkroom.php';
+require_once $root . '/inc/core/accounts.php';
 
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
@@ -60,7 +61,8 @@ $writeConf($good);
 t(isset(PERMISSIONS['darkroom.access']) && isset(ROLE_PERM_TITLES['darkroom.access']) && in_array('darkroom.access', ROLE_NSFW_PERMS, true) && in_array('darkroom.access', ROLE_OWNER_GRANT_PERMS, true),
     'Recht darkroom.access: mit Kurztitel, 18+-Recht (nie über „Verified 18+“), nur die Besitzerin vergibt es');
 t(str_contains(PERMISSIONS['darkroom.access'][0], 'Verified 18+') && str_contains(PERMISSIONS['darkroom.access'][0], 'reicht nie'), 'Beschreibung: Recht allein reicht nie, Verified 18+ nötig');
-t((int)$db->query("SELECT COUNT(*) FROM role_permissions WHERE permission = 'darkroom.access'")->fetchColumn() === 0, 'konservativ: keine Rolle bekommt darkroom.access von selbst');
+// Test-Rollen (DrT…) früherer Läufe auf derselben MySQL-Testdatenbank zählen nicht
+t((int)$db->query("SELECT COUNT(*) FROM role_permissions rp JOIN roles r ON r.id = rp.role_id WHERE rp.permission = 'darkroom.access' AND r.name NOT LIKE 'DrT%'")->fetchColumn() === 0, 'konservativ: keine Rolle bekommt darkroom.access von selbst');
 
 $OWN = auth_create('drown' . $tag, 'Test-Passwort-123!', 1, 'Besitzerin');
 $owner = roles_owner_id();
@@ -115,7 +117,21 @@ t($why($X) === 'recht', 'Verified 18+ ohne Recht → nein');
 t($why($B) === 'gebannt', 'gebannt → nein');
 t($why($I) === 'gesperrt', 'gesperrt (inaktiv) → nein');
 t($why($E) === 'abgelaufen', 'abgelaufen → nein');
-t($why($ADM) === 'alter' && $why($owner) === 'alter', 'Admin und Besitzerin (alle Rechte) ohne Verified 18+ → nein (Rechte umgehen 18+ nie)');
+t($why($ADM) === 'recht' && $why($owner) === 'recht', 'Systemrolle (Admin, auch die Besitzerin) gibt darkroom.access nie von selbst → nein');
+// Prüfer 2026-12-12: Systemrollen hatten „alle Rechte“ inkl. darkroom.access – jede/r Admin mit Verified 18+ kam ohne die Besitzerin hinein
+$mkv($ADM); $mkv($owner);
+t(!in_array('darkroom.access', user_load($ADM)['permissions'], true) && !in_array('darkroom.access', role_permissions(1, true), true) && !in_array('darkroom.access', roles_user_permissions($ADM), true),
+    'Admin (Systemrolle) hat darkroom.access nicht – auch nicht über role_permissions/roles_user_permissions');
+t($why($ADM) === 'recht', 'Admin MIT Verified 18+ ohne Darkroom-Rolle der Besitzerin → nein');
+t(throws(fn() => roles_assign(user_load($ADM), $ADM, $R), '/nur die Besitzerin/') && $why($ADM) === 'recht', 'Admin kann sich die Darkroom-Rolle der Besitzerin nicht selbst geben');
+t(throws(fn() => roles_assign(user_load($ADM), $X, $R), '/nur die Besitzerin/') && $why($X) === 'recht', 'Admin kann die Darkroom-Rolle keinem anderen Konto geben');
+t(roles_assign_why(user_load($ADM), ['id' => 0, 'username' => ''], role_row($R)) !== '', 'Admin: keine neuen Konten/Einladungen mit der Darkroom-Rolle');
+roles_assign(user_load($owner), $owner, $R);
+t($why($owner) === '' && in_array('darkroom.access', user_load($owner)['permissions'], true), 'Besitzerin gibt sich die Darkroom-Rolle → Zugang (mit Verified 18+)');
+roles_remove(user_load($owner), $owner, $R);
+set_setting('reg_role', (string)$R); t(acc_reg_role() === null, 'Registrierung: Standardrolle mit darkroom.access gilt nie (neue Konten nie automatisch im Darkroom)'); set_setting('reg_role', '0');
+$ddup = $mkrole(['media.browse']); [, $skipped] = roles_copy_perms($uAdm, $ddup, 1);
+t(!in_array('darkroom.access', role_permissions($ddup), true), '„Rechte kopieren von Admin“ übernimmt darkroom.access nicht');
 $nsfw(false); t($why($A) === 'alter', 'NSFW-Schalter aus → nein'); $nsfw(true);
 set_setting('nx_priv_' . strtolower($vaA), json_encode(['on' => true])); t($why($A) === 'alter', 'Ein-Klick-Privat an → nein'); set_setting('nx_priv_' . strtolower($vaA), '');
 set_setting('discord_nsfw_off', '1'); t($why($A) === 'panik' && $why($A, true) === '', 'Not-Aus → nein (der Abgleich ignoriert ihn: die Wache sperrt die ganze Instanz)'); set_setting('discord_nsfw_off', '');

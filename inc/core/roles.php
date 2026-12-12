@@ -142,7 +142,6 @@ function roles_perms_of(array $rows): array {
         $ids[] = (int)$r['id'];
         if ((string)($r['slug'] ?? '') === 'verified18') $v18[(int)$r['id']] = true;
     }
-    if ($sys) return [array_keys(PERMISSIONS), true];
     if (!$ids) return [[], false];
     $st = site_db()->prepare('SELECT role_id, permission FROM role_permissions WHERE role_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
     $st->execute($ids);
@@ -151,6 +150,8 @@ function roles_perms_of(array $rows): array {
         if (isset($v18[(int)$r['role_id']]) && in_array($r['permission'], ROLE_NSFW_PERMS, true)) continue;
         if (isset(PERMISSIONS[$r['permission']])) $p[$r['permission']] = true;
     }
+    // Systemrollen: alle Rechte – außer denen, die nur die Besitzerin vergibt (🔞 Darkroom); die kommen nur aus einer Rolle, der sie sie gegeben hat
+    if ($sys) return [array_values(array_filter(array_keys(PERMISSIONS), fn($k) => !in_array($k, ROLE_OWNER_GRANT_PERMS, true) || isset($p[$k]))), true];
     if (isset($p['system.manage'])) $p['status.manage'] = true;   // 9.6: Status-Hinweise erbt von „System“
     return [array_keys($p), false];
 }
@@ -289,6 +290,9 @@ function roles_assign_why(array $actor, array $target, array $role, array $ctx =
         if (empty($ctx['stepup'])) return 'Bitte zuerst mit Passwort und 2FA bestätigen (gilt 5 Minuten).';
     }
     if (((int)$role['is_system'] === 1) && $owner > 0 && (int)$target['id'] < $owner) return 'Das würde die Besitzerin der Webseite ändern – nicht erlaubt.';
+    // 🔞 Darkroom: eine Rolle mit einem Recht, das nur die Besitzerin vergibt, vergibt auch nur sie (sonst könnte jede/r mit „Rollen verwalten“ es verteilen)
+    if (!roles_is_owner($actor) && ($own = array_values(array_intersect(role_permissions((int)$role['id'], (bool)(int)$role['is_system']), ROLE_OWNER_GRANT_PERMS))))
+        return 'Diese Rolle gibt das Recht „' . (ROLE_PERM_TITLES[$own[0]] ?? $own[0]) . '“ – sie vergibt nur die Besitzerin.';
     if (!roles_actor_all($actor) && (int)$role['is_system'] === 0) {
         $lack = array_diff(role_permissions((int)$role['id']), (array)$actor['permissions']);
         if ($lack) return 'Diese Rolle hat Rechte, die du selbst nicht hast (' . implode(', ', array_slice($lack, 0, 3)) . ').';
