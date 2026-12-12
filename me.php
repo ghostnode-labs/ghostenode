@@ -33,6 +33,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 me_site_theme_save($uid, (string)($_POST['theme'] ?? ''));
                 header('Content-Type: application/json; charset=utf-8'); echo '{"ok":true}'; exit;
             case 'profile': me_profile_save($uid, $_POST); $msg = 'Profil gespeichert.'; break;
+            case 'pb':   // 9.9: Seiten-Baukasten (inc/modules/pageblocks.php) – nur das eigene Profil, geprüfte Blöcke
+                require_once __DIR__ . '/inc/modules/pageblocks.php';
+                try { $msg = pb_editor_post($uid, $_POST); } catch (PbError | CrError $e) { $err = $e->getMessage(); if (($_POST['do'] ?? '') === 'add') $pbNew = (string)($_POST['t'] ?? ''); }
+                break;
+            case 'pb_new': $pbNew = (string)($_POST['t'] ?? ''); break;
             case 'layout':   // 9.3: Profil-Karten anordnen (Größe, Reihenfolge, zeigen/verbergen) – ↑/↓ sind normale Formular-Knöpfe (Tastatur)
                 me_layout_save($uid, $_POST);
                 $msg = !empty($_POST['reset']) ? 'Standard-Anordnung wiederhergestellt.' : (($_POST['move'] ?? '') !== '' ? 'Karte verschoben.' : 'Anordnung gespeichert.');
@@ -106,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $err = $e->getMessage(); }
 }
 $p = me_get($uid); $d = $p['d'];
-$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
+$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'blocks' => ['🧱', 'Seiten-Baukasten'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
 require_once __DIR__ . '/inc/modules/docs.php';
 if (docs_user_allowed($me) && docs_url() !== '') $TABS = array_slice($TABS, 0, -1, true) + ['docs' => ['📝', 'Dokumente']] + array_slice($TABS, -1, 1, true);   // vor „Datenschutz“
 if (!isset($TABS[$tab])) $tab = 'notes';
@@ -210,6 +215,9 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 .lay-name{flex:1 1 180px;font-weight:600}.lay-on{display:flex;gap:6px;align-items:center;min-height:28px}.lay-row select{min-height:32px}.lay-mv{display:flex;gap:6px}.lay-mv .btn{min-width:36px;min-height:32px}
 .lay-prev{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 12px}.lay-prev span{border:1px dashed var(--border-color);padding:8px;font-size:.75rem;color:var(--text-muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:519px){.lay-prev span{grid-column:1 / -1 !important}}@media (pointer:coarse){.lay-mv .btn,.lay-row select,.lay-on{min-height:44px;min-width:44px}}</style>
+
+<?php elseif ($tab === 'blocks'): require_once __DIR__ . '/inc/modules/pageblocks.php';
+echo isset($pbNew) && $pbNew !== '' ? pb_new_html($uid, $pbNew) : pb_editor_html($uid, (string)$p['slug'], (bool)$p['public']); ?>
 
 <?php elseif ($tab === 'fedi'): require_once __DIR__ . '/inc/modules/activitypub.php'; $as = ap_status($uid); $pend = ap_followers_list($uid, 'pending', 1, 100); $fol = ap_followers_list($uid, 'accepted', 1, 200); $blk = ap_blocks_of($uid);
 $fa = fn($actor, $do, $label, $cls = '') => '<form method="POST" style="display:inline"><input type="hidden" name="tab" value="fedi"><input type="hidden" name="action" value="ap_follower"><input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="actor" value="' . e($actor) . '"><button class="btn btn-sm ' . $cls . '">' . $label . '</button></form>';

@@ -123,12 +123,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             case 'review_save': {
                 $pr = cr_public((string)($_POST['slug'] ?? ''), $me);
                 if (!$pr || !$pr['live']) throw new CrError('Creator nicht gefunden.');
-                rv_save($me, 'creator', (string)$pr['uid'], (int)($_POST['stars'] ?? 0), (string)($_POST['body'] ?? ''));
+                rvw_save($me, 'creator', (string)$pr['uid'], (int)($_POST['stars'] ?? 0), (string)($_POST['body'] ?? ''));
                 cr_back($back . '#reviews', 'Danke für deine Bewertung!');
             }
             case 'review_del': {
                 $pr = cr_public((string)($_POST['slug'] ?? ''), $me);
-                if ($pr) rv_delete_own($me, 'creator', (string)$pr['uid']);
+                if ($pr) rvw_delete_own($me, 'creator', (string)$pr['uid']);
                 cr_back($back . '#reviews', 'Bewertung zurückgenommen.');
             }
             case 'report':
@@ -343,13 +343,13 @@ elseif ($mode === 'page'):
         }
         // 9.9 Bewertungen & Erfahrungsberichte
         if ($pr['live']) {
-            [$avg, $cnt] = rv_summary('creator', (string)$pr['uid']);
+            [$avg, $cnt] = rvw_summary('creator', (string)$pr['uid']);
             $h = '<h2 id="reviews">⭐ Bewertungen' . ($cnt ? ' (' . $cnt . ')' : '') . '</h2>'
-                . ($cnt ? '<p style="margin:0 0 10px">' . rv_stars_html($avg) . ' <b>' . e(number_format($avg, 1, ',', '')) . '</b> <span class="muted">von 5 · ' . $cnt . ' Bericht' . ($cnt === 1 ? '' : 'e') . '</span></p>' : '<p class="muted">Noch keine Bewertungen.</p>');
-            $revs = rv_list('creator', (string)$pr['uid'], 30);
+                . ($cnt ? '<p style="margin:0 0 10px">' . rvw_stars_html($avg) . ' <b>' . e(number_format($avg, 1, ',', '')) . '</b> <span class="muted">von 5 · ' . $cnt . ' Bericht' . ($cnt === 1 ? '' : 'e') . '</span></p>' : '<p class="muted">Noch keine Bewertungen.</p>');
+            $revs = rvw_list('creator', (string)$pr['uid'], 30);
             if ($revs) {
                 $h .= '<ul class="cr-list cr-revs">';
-                foreach ($revs as $rv) $h .= '<li>' . rv_stars_html((float)$rv['stars']) . ' <b data-no-i18n>' . e($rv['name']) . '</b> <small class="muted">' . e(date('d.m.Y', $rv['created'])) . '</small>'
+                foreach ($revs as $rv) $h .= '<li>' . rvw_stars_html((float)$rv['stars']) . ' <b data-no-i18n>' . e($rv['name']) . '</b> <small class="muted">' . e(date('d.m.Y', $rv['created'])) . '</small>'
                     . ($rv['body'] !== '' ? '<p class="cr-text user-content" style="margin:4px 0 0">' . e($rv['body']) . '</p>' : '')
                     . ($me && (int)$me['id'] !== $rv['user_id'] ? $reportForm('review', $rv['id'], $pr['slug']) : '') . '</li>';
                 $h .= '</ul>';
@@ -358,12 +358,12 @@ elseif ($mode === 'page'):
             elseif ($pr['own']) $h .= '<p class="muted">Die eigene Seite kannst du nicht bewerten.</p>';
             elseif (cr_banned((int)$me['id'])) $h .= '<p class="muted">Dein Konto ist für den Creator-Bereich gesperrt.</p>';
             else {
-                $mine = rv_mine((int)$me['id'], 'creator', (string)$pr['uid']);
+                $mine = rvw_mine((int)$me['id'], 'creator', (string)$pr['uid']);
                 if ($mine && $mine['status'] === 'removed') $h .= '<p class="cr-bad">Dein Bericht wurde von der Moderation entfernt.</p>';
                 else {
                     $h .= $form('review_save', ['slug' => $pr['slug'], 'tab' => 'page']) . '<fieldset class="cr-stars-in"><legend>' . ($mine ? 'Deine Bewertung ändern' : 'Deine Bewertung') . '</legend>';
                     for ($i = 5; $i >= 1; $i--) $h .= '<input type="radio" name="stars" id="rs' . $i . '" value="' . $i . '" required' . ($mine && $mine['stars'] === $i ? ' checked' : '') . '><label for="rs' . $i . '" title="' . $i . ' Sterne"><span class="sr-only">' . $i . ' von 5 Sternen</span><span aria-hidden="true">★</span></label>';
-                    $h .= '</fieldset><label class="cr-f"><span>Erfahrungsbericht (optional, mindestens ' . RV_TEXT_MIN . ' Zeichen)</span><textarea name="body" rows="3" maxlength="' . RV_TEXT_MAX . '">' . e($mine['body'] ?? '') . '</textarea></label>'
+                    $h .= '</fieldset><label class="cr-f"><span>Erfahrungsbericht (optional, mindestens ' . RVW_TEXT_MIN . ' Zeichen)</span><textarea name="body" rows="3" maxlength="' . RVW_TEXT_MAX . '">' . e($mine['body'] ?? '') . '</textarea></label>'
                         . '<button class="btn btn-gold">' . ($mine ? 'Speichern' : 'Bewertung abgeben') . '</button></form>';
                     if ($mine) $h .= $form('review_del', ['slug' => $pr['slug'], 'tab' => 'page'], ' class="cr-inline"') . '<button class="btn btn-sm">Meine Bewertung zurücknehmen</button></form>';
                 }

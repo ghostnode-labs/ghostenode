@@ -23,9 +23,9 @@ const CV_NOTE_MAX = 600;
 const CV_COOLDOWN = 14 * 86400;
 const CV_STATUS = ['requested' => '⏳ wartet auf Prüfung', 'verified' => '✔ verifiziert', 'rejected' => '✖ abgelehnt', 'revoked' => '⛔ entzogen'];
 /** Bewertungen: Text höchstens so lang; je Konto und Tag höchstens so viele neue Berichte */
-const RV_TEXT_MAX = 1500;
-const RV_TEXT_MIN = 10;
-const RV_PER_DAY = 10;
+const RVW_TEXT_MAX = 1500;
+const RVW_TEXT_MIN = 10;
+const RVW_PER_DAY = 10;
 
 function cr99_schema(): void {
     static $done = false;
@@ -132,13 +132,13 @@ function cv_list(string $status, int $limit = 200): array {
 // ---------------------------------------------------------------- Bewertungen & Erfahrungsberichte
 
 /** Marktplatz-Arten, die bewertet werden dürfen (market2.php) */
-function rv_kinds(): array {
+function rvw_kinds(): array {
     require_once __DIR__ . '/market2.php';
     return array_merge(['creator'], MKT_REPORT_KINDS);
 }
 /** Ziel prüfen → [Besitzer-Konto-ID (0 = unbekannt), Anzeigename]; null = gibt es nicht / nicht öffentlich */
-function rv_target(string $kind, string $ref): ?array {
-    if ($ref === '' || strlen($ref) > 64 || !in_array($kind, rv_kinds(), true)) return null;
+function rvw_target(string $kind, string $ref): ?array {
+    if ($ref === '' || strlen($ref) > 64 || !in_array($kind, rvw_kinds(), true)) return null;
     if ($kind === 'creator') {
         if (!ctype_digit($ref)) return null;
         $uid = (int)$ref;
@@ -152,42 +152,42 @@ function rv_target(string $kind, string $ref): ?array {
     if (!mkt_exists($kind, $ref)) return null;
     return [mkt_owner_of($kind, $ref), $ref];
 }
-function rv_clean_row(array $r): array {
+function rvw_clean_row(array $r): array {
     return array_merge($r, ['id' => (int)$r['id'], 'user_id' => (int)$r['user_id'], 'stars' => (int)$r['stars'], 'created' => (int)$r['created'], 'updated' => (int)$r['updated']]);
 }
-function rv_get(int $id): ?array {
+function rvw_get(int $id): ?array {
     cr99_schema();
     $st = cr_db()->prepare('SELECT * FROM gn_reviews WHERE id = ?');
     $st->execute([$id]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
-    return $r ? rv_clean_row($r) : null;
+    return $r ? rvw_clean_row($r) : null;
 }
-function rv_mine(int $uid, string $kind, string $ref): ?array {
+function rvw_mine(int $uid, string $kind, string $ref): ?array {
     cr99_schema();
     $st = cr_db()->prepare('SELECT * FROM gn_reviews WHERE kind = ? AND ref = ? AND user_id = ?');
     $st->execute([$kind, $ref, $uid]);
     $r = $st->fetch(PDO::FETCH_ASSOC);
-    return $r ? rv_clean_row($r) : null;
+    return $r ? rvw_clean_row($r) : null;
 }
 /** Schreiben oder ändern. Eigene Einträge nie; von der Moderation entfernte Berichte bleiben entfernt (kein Umgehen durch Neuschreiben). */
-function rv_save(array $user, string $kind, string $ref, int $stars, string $body): array {
+function rvw_save(array $user, string $kind, string $ref, int $stars, string $body): array {
     cr99_schema();
     $uid = (int)$user['id'];
     if (empty($user['active'])) throw new CrError('Bitte melde dich an.');
     if (cr_banned($uid)) throw new CrError('Dein Konto ist für den Creator-Bereich gesperrt.');
-    $t = rv_target($kind, $ref);
+    $t = rvw_target($kind, $ref);
     if (!$t) throw new CrError('Eintrag nicht gefunden.');
     if ($t[0] === $uid) throw new CrError('Eigene Einträge kannst du nicht bewerten.');
     if ($stars < 1 || $stars > 5) throw new CrError('Bewertung: 1 bis 5 Sterne.');
-    $body = cr_text($body, RV_TEXT_MAX, true);
-    if ($body !== '' && mb_strlen($body) < RV_TEXT_MIN) throw new CrError('Der Bericht ist sehr kurz – mindestens ' . RV_TEXT_MIN . ' Zeichen oder ganz leer lassen (nur Sterne).');
+    $body = cr_text($body, RVW_TEXT_MAX, true);
+    if ($body !== '' && mb_strlen($body) < RVW_TEXT_MIN) throw new CrError('Der Bericht ist sehr kurz – mindestens ' . RVW_TEXT_MIN . ' Zeichen oder ganz leer lassen (nur Sterne).');
     $db = cr_db();
-    $cur = rv_mine($uid, $kind, $ref);
+    $cur = rvw_mine($uid, $kind, $ref);
     if ($cur && $cur['status'] === 'removed') throw new CrError('Dein Bericht wurde von der Moderation entfernt.');
     if (!$cur) {
         $n = $db->prepare('SELECT COUNT(*) FROM gn_reviews WHERE user_id = ? AND created > ?');
         $n->execute([$uid, time() - 86400]);
-        if ((int)$n->fetchColumn() >= RV_PER_DAY) throw new CrError('Heute schon genug Bewertungen – bitte morgen wieder.');
+        if ((int)$n->fetchColumn() >= RVW_PER_DAY) throw new CrError('Heute schon genug Bewertungen – bitte morgen wieder.');
     }
     if ($kind !== 'creator') {   // Sterne zusätzlich in die Marktplatz-Wertung (Durchschnitt/Sortierung), dort gelten ihre eigenen Prüfungen
         try { mkt_rate($user, $kind, $ref, $stars); } catch (InvalidArgumentException $e) { throw new CrError($e->getMessage()); }
@@ -198,19 +198,19 @@ function rv_save(array $user, string $kind, string $ref, int $stars, string $bod
         else $db->prepare("INSERT INTO gn_reviews (kind, ref, user_id, stars, body, status, created, updated) VALUES (?, ?, ?, ?, ?, 'visible', ?, ?)")->execute([$kind, $ref, $uid, $stars, $body, time(), time()]);
         $db->commit();
     } catch (Throwable $e) { $db->rollBack(); throw $e; }
-    return rv_mine($uid, $kind, $ref) ?? [];
+    return rvw_mine($uid, $kind, $ref) ?? [];
 }
 /** Eigenen Bericht zurücknehmen (Sterne im Marktplatz ebenfalls). Von der Moderation entfernte bleiben als Sperre bestehen. */
-function rv_delete_own(array $user, string $kind, string $ref): void {
+function rvw_delete_own(array $user, string $kind, string $ref): void {
     cr99_schema();
     $uid = (int)$user['id'];
-    $cur = rv_mine($uid, $kind, $ref);
+    $cur = rvw_mine($uid, $kind, $ref);
     if (!$cur || $cur['status'] === 'removed') return;
     cr_db()->prepare('DELETE FROM gn_reviews WHERE id = ?')->execute([$cur['id']]);
     if ($kind !== 'creator') { try { mkt_rate($user, $kind, $ref, 0); } catch (Throwable $e) { /* Wertung ist nur Beiwerk */ } }
 }
 /** [Durchschnitt (1 Nachkommastelle), Anzahl] der sichtbaren Berichte */
-function rv_summary(string $kind, string $ref): array {
+function rvw_summary(string $kind, string $ref): array {
     cr99_schema();
     $st = cr_db()->prepare("SELECT COUNT(*) AS n, AVG(stars) AS a FROM gn_reviews WHERE kind = ? AND ref = ? AND status = 'visible'");
     $st->execute([$kind, $ref]);
@@ -218,19 +218,19 @@ function rv_summary(string $kind, string $ref): array {
     return [(int)$r['n'] ? round((float)$r['a'], 1) : 0.0, (int)$r['n']];
 }
 /** Sichtbare Berichte, neueste zuerst (mit Anzeigename) */
-function rv_list(string $kind, string $ref, int $limit = 50, int $offset = 0): array {
+function rvw_list(string $kind, string $ref, int $limit = 50, int $offset = 0): array {
     cr99_schema();
     $st = cr_db()->prepare("SELECT r.*, u.display_name, u.username FROM gn_reviews r LEFT JOIN users u ON u.id = r.user_id WHERE r.kind = ? AND r.ref = ? AND r.status = 'visible' ORDER BY r.created DESC, r.id DESC LIMIT "
         . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset));
     $st->execute([$kind, $ref]);
-    return array_map(fn($r) => rv_clean_row($r) + ['name' => (string)(($r['display_name'] ?? '') ?: ($r['username'] ?? '?'))], $st->fetchAll(PDO::FETCH_ASSOC));
+    return array_map(fn($r) => rvw_clean_row($r) + ['name' => (string)(($r['display_name'] ?? '') ?: ($r['username'] ?? '?'))], $st->fetchAll(PDO::FETCH_ASSOC));
 }
 /** Moderation: Bericht ausblenden (true) oder wiederherstellen (false) – aus der Meldungs-Warteschlange (cr_mod_set) */
-function rv_mod_set(int $id, bool $remove): void {
+function rvw_mod_set(int $id, bool $remove): void {
     cr99_schema();
     cr_db()->prepare('UPDATE gn_reviews SET status = ?, updated = ? WHERE id = ?')->execute([$remove ? 'removed' : 'visible', time(), $id]);
 }
-function rv_stars_html(float $avg): string {
+function rvw_stars_html(float $avg): string {
     $full = (int)round($avg);
     return '<span class="cr-stars" role="img" aria-label="' . e(number_format($avg, 1, ',', '')) . ' von 5 Sternen">' . str_repeat('★', $full) . str_repeat('☆', 5 - $full) . '</span>';
 }

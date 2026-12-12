@@ -92,48 +92,48 @@ t(str_contains($html, 'Verifizierung – Anträge') && !str_contains($html, '<sc
 
 // ---------- Bewertungen ----------
 $ana = (string)$U['ana'];
-t(rv_target('creator', $ana) !== null && rv_target('creator', (string)$U['cara']) === null && rv_target('bogus', '1') === null && rv_target('creator', '1; DROP') === null, 'Ziel: nur öffentliche Creator-Seiten bzw. Marktplatz-Arten');
-t(str_contains(err(fn() => rv_save($u('ana'), 'creator', $ana, 5, 'Eigener Eintrag soll nicht gehen')), 'Eigene'), 'eigene Creator-Seite nicht bewertbar');
-t(err(fn() => rv_save($u('cara'), 'creator', $ana, 0, '')) !== '' && err(fn() => rv_save($u('cara'), 'creator', $ana, 6, '')) !== '', 'Sterne nur 1–5');
-t(err(fn() => rv_save($u('cara'), 'creator', $ana, 5, 'zu kurz')) !== '', 'Text: kurz aber nicht leer abgelehnt');
-t(err(fn() => rv_save($u('cara'), 'creator', (string)$U['dan'], 5, '')) !== '', 'Ziel ohne öffentliche Seite abgelehnt');
-$r1 = rv_save($u('cara'), 'creator', $ana, 4, "Sehr gut\u{202E} <script>alert(1)</script>\n\n\n\nGern wieder");
+t(rvw_target('creator', $ana) !== null && rvw_target('creator', (string)$U['cara']) === null && rvw_target('bogus', '1') === null && rvw_target('creator', '1; DROP') === null, 'Ziel: nur öffentliche Creator-Seiten bzw. Marktplatz-Arten');
+t(str_contains(err(fn() => rvw_save($u('ana'), 'creator', $ana, 5, 'Eigener Eintrag soll nicht gehen')), 'Eigene'), 'eigene Creator-Seite nicht bewertbar');
+t(err(fn() => rvw_save($u('cara'), 'creator', $ana, 0, '')) !== '' && err(fn() => rvw_save($u('cara'), 'creator', $ana, 6, '')) !== '', 'Sterne nur 1–5');
+t(err(fn() => rvw_save($u('cara'), 'creator', $ana, 5, 'zu kurz')) !== '', 'Text: kurz aber nicht leer abgelehnt');
+t(err(fn() => rvw_save($u('cara'), 'creator', (string)$U['dan'], 5, '')) !== '', 'Ziel ohne öffentliche Seite abgelehnt');
+$r1 = rvw_save($u('cara'), 'creator', $ana, 4, "Sehr gut\u{202E} <script>alert(1)</script>\n\n\n\nGern wieder");
 t($r1['stars'] === 4 && !str_contains($r1['body'], "\u{202E}") && substr_count($r1['body'], "\n") <= 2, 'Bericht gespeichert, Steuer-/Richtungszeichen entfernt');
-rv_save($u('dan'), 'creator', $ana, 2, '');
-t(rv_summary('creator', $ana) === [3.0, 2], 'Durchschnitt und Anzahl');
-$r1b = rv_save($u('cara'), 'creator', $ana, 5, 'Nach Änderung noch besser als vorher');
-t($r1b['id'] === $r1['id'] && rv_summary('creator', $ana) === [3.5, 2] && (int)$db->query('SELECT COUNT(*) FROM gn_reviews')->fetchColumn() === 2, 'eine Bewertung je Konto und Eintrag (Änderung statt zweiter)');
-t(count(rv_list('creator', $ana)) === 2 && rv_list('creator', $ana)[0]['name'] !== '', 'Liste der Berichte');
+rvw_save($u('dan'), 'creator', $ana, 2, '');
+t(rvw_summary('creator', $ana) === [3.0, 2], 'Durchschnitt und Anzahl');
+$r1b = rvw_save($u('cara'), 'creator', $ana, 5, 'Nach Änderung noch besser als vorher');
+t($r1b['id'] === $r1['id'] && rvw_summary('creator', $ana) === [3.5, 2] && (int)$db->query('SELECT COUNT(*) FROM gn_reviews')->fetchColumn() === 2, 'eine Bewertung je Konto und Eintrag (Änderung statt zweiter)');
+t(count(rvw_list('creator', $ana)) === 2 && rvw_list('creator', $ana)[0]['name'] !== '', 'Liste der Berichte');
 // Ratenlimit
 $made = 0; $blocked = false;
-for ($i = 0; $i < RV_PER_DAY + 2; $i++) {
+for ($i = 0; $i < RVW_PER_DAY + 2; $i++) {
     $cid = auth_create('c9cr' . $i . $tag, 'Test-Passwort-123!', $rCreator, 'Cr ' . $i);
     cr_slug_set($cid, 'cr9' . $i . '-' . $tag); cr_page_save($cid, ['enabled' => 1]);
-    $e = err(fn() => rv_save($u('eva'), 'creator', (string)$cid, 5, ''));
+    $e = err(fn() => rvw_save($u('eva'), 'creator', (string)$cid, 5, ''));
     if ($e === '') $made++; else { $blocked = str_contains($e, 'genug'); break; }
 }
-t($made === RV_PER_DAY && $blocked, 'Tageslimit für neue Bewertungen (' . RV_PER_DAY . ')');
+t($made === RVW_PER_DAY && $blocked, 'Tageslimit für neue Bewertungen (' . RVW_PER_DAY . ')');
 // Melden und Moderation
 t(str_contains(err(fn() => cr_report($u('cara'), 'review', $r1['id'], 'abuse', '')), 'Eigene'), 'eigenen Bericht melden nicht möglich');
 cr_report($u('eva'), 'review', $r1['id'], 'abuse', 'Beleidigung');
 $rep = cr_reports('open');
 t(count($rep) === 1 && $rep[0]['kind'] === 'review' && $rep[0]['owner'] === $U['cara'] && str_contains($rep[0]['preview'], '★'), 'Meldung in der Creator-Warteschlange (creator.moderate)');
 cr_report_resolve($rep[0]['id'], 'remove', 'mod');
-t(rv_get($r1['id'])['status'] === 'removed' && rv_summary('creator', $ana) === [2.0, 1] && count(rv_list('creator', $ana)) === 1, 'Moderation: Bericht ausgeblendet, Wertung zählt ihn nicht mehr');
-t(str_contains(err(fn() => rv_save($u('cara'), 'creator', $ana, 5, 'Ich schreibe es einfach neu und neu')), 'entfernt') && str_contains(err(fn() => cr_report($u('dan'), 'review', $r1['id'], 'spam', '')), 'nicht gefunden'), 'entfernter Bericht lässt sich nicht neu schreiben und nicht mehr melden');
-rv_delete_own($u('cara'), 'creator', $ana);
-t(rv_get($r1['id']) !== null, 'von der Moderation entfernter Bericht bleibt als Sperre bestehen');
+t(rvw_get($r1['id'])['status'] === 'removed' && rvw_summary('creator', $ana) === [2.0, 1] && count(rvw_list('creator', $ana)) === 1, 'Moderation: Bericht ausgeblendet, Wertung zählt ihn nicht mehr');
+t(str_contains(err(fn() => rvw_save($u('cara'), 'creator', $ana, 5, 'Ich schreibe es einfach neu und neu')), 'entfernt') && str_contains(err(fn() => cr_report($u('dan'), 'review', $r1['id'], 'spam', '')), 'nicht gefunden'), 'entfernter Bericht lässt sich nicht neu schreiben und nicht mehr melden');
+rvw_delete_own($u('cara'), 'creator', $ana);
+t(rvw_get($r1['id']) !== null, 'von der Moderation entfernter Bericht bleibt als Sperre bestehen');
 cr_mod_set('review', $r1['id'], false);
-t(rv_get($r1['id'])['status'] === 'visible', 'Moderation: wiederherstellen');
-rv_delete_own($u('cara'), 'creator', $ana);
-t(rv_get($r1['id']) === null && rv_summary('creator', $ana)[1] === 1, 'eigenen Bericht zurücknehmen');
+t(rvw_get($r1['id'])['status'] === 'visible', 'Moderation: wiederherstellen');
+rvw_delete_own($u('cara'), 'creator', $ana);
+t(rvw_get($r1['id']) === null && rvw_summary('creator', $ana)[1] === 1, 'eigenen Bericht zurücknehmen');
 // gesperrt
 cr_ban_set($U['dan'], true);
-t(str_contains(err(fn() => rv_save($u('dan'), 'creator', (string)$U['ben'], 3, '')), 'gesperrt'), 'für den Creator-Bereich gesperrtes Konto kann nicht bewerten');
+t(str_contains(err(fn() => rvw_save($u('dan'), 'creator', (string)$U['ben'], 3, '')), 'gesperrt'), 'für den Creator-Bereich gesperrtes Konto kann nicht bewerten');
 cr_ban_set($U['dan'], false);
 // Seite ausgeblendet → nicht bewertbar
 cr_mod_set('page', $U['ben'], true);
-t(rv_target('creator', (string)$U['ben']) === null, 'ausgeblendete Seite: nicht bewertbar');
+t(rvw_target('creator', (string)$U['ben']) === null, 'ausgeblendete Seite: nicht bewertbar');
 cr_mod_set('page', $U['ben'], false);
 // Marktplatz-Arten: Sterne laufen auch in mkt_ratings
 require_once __DIR__ . '/../../inc/modules/market2.php';
@@ -141,14 +141,14 @@ mkt_schema();
 $widgets = (function () { require_once __DIR__ . '/../../inc/core/widgets.php'; return array_keys(array_filter(widgets_available(), fn($w) => empty($w['error']))); })();
 if ($widgets) {
     $w = $widgets[0];
-    t(rv_target('widget', $w) !== null, 'Marktplatz-Eintrag (Widget) ist ein gültiges Ziel');
-    rv_save($u('cara'), 'widget', $w, 5, 'Praktisch und unauffällig im Alltag');
-    t(mkt_rating('widget', $w) === [5.0, 1] && rv_summary('widget', $w) === [5.0, 1], 'Marktplatz: Sterne landen auch in mkt_ratings');
-    rv_delete_own($u('cara'), 'widget', $w);
+    t(rvw_target('widget', $w) !== null, 'Marktplatz-Eintrag (Widget) ist ein gültiges Ziel');
+    rvw_save($u('cara'), 'widget', $w, 5, 'Praktisch und unauffällig im Alltag');
+    t(mkt_rating('widget', $w) === [5.0, 1] && rvw_summary('widget', $w) === [5.0, 1], 'Marktplatz: Sterne landen auch in mkt_ratings');
+    rvw_delete_own($u('cara'), 'widget', $w);
     t(mkt_rating('widget', $w)[1] === 0, 'Marktplatz: Rücknahme entfernt auch die Marktplatz-Sterne');
 }
 // ---------- Datenschutz ----------
-rv_save($u('dan'), 'creator', $ana, 5, 'Alles bestens, danke dir sehr');
+rvw_save($u('dan'), 'creator', $ana, 5, 'Alles bestens, danke dir sehr');
 t(isset(cr_export($U['dan'])['reviews_written'][0]) && cr_export($U['dan'])['reviews_written'][0]['stars'] === 5, 'Datenexport enthält eigene Berichte');
 cr_user_deleted($U['dan']);
 t((int)$db->query('SELECT COUNT(*) FROM gn_reviews WHERE user_id = ' . $U['dan'])->fetchColumn() === 0, 'Konto gelöscht: eigene Berichte weg');

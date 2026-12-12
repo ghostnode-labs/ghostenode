@@ -709,7 +709,7 @@ function cr_report_target(string $kind, int $ref): ?array {
         case 'offer': $st = cr_db()->prepare('SELECT * FROM creator_offers WHERE id = ?'); $st->execute([$ref]); $o = $st->fetch(PDO::FETCH_ASSOC); return $o ? [(int)$o['user_id'], mb_substr((string)$o['message'], 0, 240)] : null;
         case 'item': $it = cr_item($ref); return $it ? [$it['user_id'], $it['title'] !== '' ? $it['title'] : 'Bild #' . $ref] : null;
         case 'page': $p = cr_page($ref); return $p['created'] ? [$ref, $p['headline'] !== '' ? $p['headline'] : 'Creator-Seite'] : null;
-        case 'review': $rv = rv_get($ref); return $rv && $rv['status'] === 'visible' ? [$rv['user_id'], str_repeat('★', $rv['stars']) . ' ' . mb_substr($rv['body'], 0, 220)] : null;   // 9.9
+        case 'review': $rv = rvw_get($ref); return $rv && $rv['status'] === 'visible' ? [$rv['user_id'], str_repeat('★', $rv['stars']) . ' ' . mb_substr($rv['body'], 0, 220)] : null;   // 9.9
     }
     return null;
 }
@@ -746,7 +746,7 @@ function cr_mod_set(string $kind, int $ref, bool $remove): void {
         case 'offer': cr_db()->prepare('UPDATE creator_offers SET status = ?, updated = ? WHERE id = ?')->execute([$remove ? 'removed' : 'visible', time(), $ref]); break;
         case 'item': cr_db()->prepare('UPDATE creator_items SET hidden = ? WHERE id = ?')->execute([$remove ? 1 : 0, $ref]); break;
         case 'page': cr_db()->prepare('UPDATE creator_pages SET hidden = ? WHERE user_id = ?')->execute([$remove ? 1 : 0, $ref]); break;
-        case 'review': rv_mod_set($ref, $remove); break;   // 9.9
+        case 'review': rvw_mod_set($ref, $remove); break;   // 9.9
         default: throw new CrError('Unbekannter Inhalt.');
     }
 }
