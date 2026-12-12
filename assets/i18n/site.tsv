@@ -2041,3 +2041,10 @@ Trennen	Disconnect	Déconnecter	接続解除
 ⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.	⚠ Only enter codes that your own watch is showing right now.	⚠ Ne saisis que des codes affichés en ce moment par ta propre montre.	⚠ 自分のウォッチが今表示しているコードだけを入力してください。
 Angefordert	Requested	Demandé	リクエスト日時
 Herkunft (grob)	Origin (approx.)	Origine (approx.)	接続元（おおよそ）
+// 9.9 Discord ↔ Nexus (Datenschutz-Center)
+💬 Discord-Abgleich	💬 Discord sync	💬 Synchronisation Discord	💬 Discord 同期
+🟢 Online in VRChat (Discord)	🟢 Online in VRChat (Discord)	🟢 En ligne sur VRChat (Discord)	🟢 VRChat オンライン（Discord）
+Abschalten	Turn off	Désactiver	オフにする
+Einschalten	Turn on	Activer	オンにする
+Nicht mehr zeigen	Stop showing	Ne plus afficher	表示しない
+nicht freigegeben (Standard)	not shared (default)	non partagé (par défaut)	共有しない（既定）

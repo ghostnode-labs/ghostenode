@@ -132,7 +132,8 @@ function vg_state_set(array $patch): void {
 
 function vg_conf_default(): array {
     return ['enabled' => false, 'group_id' => '', 'adult_group' => false,
-            'features' => ['requests' => false, 'auto_accept' => false, 'events' => false, 'posts' => false],
+            'features' => ['requests' => false, 'auto_accept' => false, 'events' => false, 'posts' => false,
+                           'dcsync' => false, 'dcsync_write' => false],                   // 9.9 Discord × VRChat (inc/modules/dcsync.php)
             'every' => ['requests' => 15, 'events' => 30, 'posts' => 60],                // Minuten
             'criteria' => ['min_trust' => '', 'min_age_days' => 0],
             'events' => ['access' => 'group'],
@@ -537,6 +538,18 @@ function vg_task(): string {
                 if ($e instanceof VgBackoff || $e instanceof VgExpired) break;
             }
             $s = vg_state();
+        }
+        // 9.9 Discord × VRChat: Mitgliedschaft der verknüpften Personen + freigegebene Rollen-Aufträge (Discord → VRChat), gleiche Pause/Budget/Grenze je Lauf
+        if (!empty($c['features']['dcsync']) && (int)($s['run_dcsync'] ?? 0) + 300 <= vg_now()) {
+            try {
+                require_once __DIR__ . '/dcsync.php';
+                $r = dcs_run($writes);
+                vg_state_set(['run_dcsync' => vg_now(), 'res_dcsync' => $r, 'err_dcsync' => '']);
+                $out[] = 'Discord-Abgleich: ' . $r;
+            } catch (Throwable $e) {
+                vg_state_set(['run_dcsync' => vg_now(), 'err_dcsync' => mb_substr($e->getMessage(), 0, 200)]);
+                $out[] = 'Discord-Abgleich: ' . $e->getMessage();
+            }
         }
         vg_state_set(['last_pause' => '', 'last_run' => vg_now()]);
         return $out ? implode(' · ', $out) : 'nichts fällig';

@@ -34,6 +34,7 @@ function admin_vg_post(string $act, #[\SensitiveParameter] array $in): string {
             case 'vg_run':
                 vg_need_owner($u, 'einen Lauf von Hand starten');
                 foreach (array_keys(VG_FEATURES) as $f) vg_state_set(['run_' . $f => 0]);
+                vg_state_set(['run_dcsync' => 0]);
                 return 'Lauf: ' . vg_task();
             case 'vg_mod': case 'vg_ban':
                 $a = (string)($in['do'] ?? '');
@@ -82,10 +83,15 @@ function admin_vg_view(?array $me = null): void {
         . vg_h_kv('Zustand', $why ?? 'bereit')
         . vg_h_kv('API-Budget (diese Stunde)', $b['used'] . ' / ' . $b['max'])
         . vg_h_kv('Letzter Lauf', vg_h_time((int)($s['last_run'] ?? 0)));
-    foreach (VG_FEATURES as $f => [$ic, $name]) {
+    foreach (VG_FEATURES + ['dcsync' => ['🔁', 'Discord × VRChat']] as $f => [$ic, $name]) {
         $on = !empty($c['features'][$f]);
         $t = $on ? vg_h_time((int)($s['run_' . $f] ?? 0)) . ' · ' . ((string)($s['err_' . $f] ?? '') !== '' ? '✖ ' . $s['err_' . $f] : (string)($s['res_' . $f] ?? '')) : 'aus';
         echo vg_h_kv($ic . ' ' . $name, $t);
+    }
+    if (!empty($c['features']['dcsync'])) {   // 9.9: verknüpfte Discord-Server und offene Rollen-Aufträge
+        try { require_once APP_ROOT . '/inc/modules/dcsync.php'; $ov = dcs_overview();
+            echo vg_h_kv('Verknüpfte Discord-Server', count(array_filter($ov['guilds'], fn($g) => $g['enabled'])) . ' an / ' . count($ov['guilds']) . ' · Aufträge offen ' . (int)($ov['queue']['open'] ?? 0) . ', erledigt ' . (int)($ov['queue']['done'] ?? 0) . ', verworfen ' . (int)($ov['queue']['dropped'] ?? 0));
+        } catch (Throwable $e) { echo vg_h_kv('Verknüpfte Discord-Server', '–'); }
     }
     echo '</div>';
 
@@ -135,6 +141,9 @@ function admin_vg_view(?array $me = null): void {
         . '<fieldset><legend>📣 Ankündigungen</legend>' . $chk('f_posts', $c['features']['posts'], 'Neue Einträge als Gruppen-Beitrag senden (nie 18+)') . $src
         . $num('p_max', (int)$c['posts']['max_day'], 1, VG_POST_MAX_DAY, 'höchstens je 24 Std. (1–' . VG_POST_MAX_DAY . ')')
         . $num('every_posts', (int)$c['every']['posts'], 30, 1440, 'alle (Minuten, mind. 30)') . '</fieldset>'
+        . '<fieldset><legend>🔁 Discord × VRChat</legend>' . $chk('f_dcsync', $c['features']['dcsync'], 'Discord-Server dürfen mit dieser Gruppe abgleichen (Mitgliedschaft und Gruppenrollen verknüpfter Personen lesen, Discord-Rollen setzt der Bot)')
+        . $chk('f_dcsync_write', $c['features']['dcsync_write'], 'Auch Discord → VRChat: Gruppenrollen ohne Moderationsrechte vergeben/entfernen (Gruppenkonto braucht „group-roles-assign“)')
+        . '<p class="small muted">Nur Personen mit GhostNode-Konto, verknüpftem Discord UND VRChat, die es nicht abgeschaltet haben. Nie Kicken/Bannen, nie Rollen mit Moderationsrechten, nie 18+. Einrichten im Bot-Dashboard (Reiter „🥽 Nexus & VRChat“) mit Recht „' . VG_PERM_MOD . '“ – Einschalten erst nach Probelauf.</p></fieldset>'
         . '<fieldset><legend>⚙ Allgemein</legend>' . $num('budget', (int)$c['budget'], 5, VG_BUDGET_MAX, 'API-Aufrufe je Stunde höchstens')
         . $chk('notify_push', $c['notify_push'], 'Bei abgelaufener Sitzung zusätzlich Push an mein Gerät (falls eingerichtet)')
         . $chk('adult_group', $c['adult_group'], '🔞 Diese Gruppe ist eine 18+-Gruppe (dann nur mit „Verified 18+“ automatisch annehmen)')
