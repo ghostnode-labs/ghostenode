@@ -147,6 +147,11 @@ tempo_pool_render() {   # tempo_pool_render POOL – Pool-Datei ohne alten Tempo
     awk '/^; >>> ghostnode-tempo/ {s=1; next} /^; <<< ghostnode-tempo/ {s=0; next} !s {print}' "$1"
     [ -z "$blk" ] || printf '%s\n' "$blk"
 }
+tempo_opcache_avail() {   # tempo_opcache_avail PHP-VERSION – 0 = OPcache nutzbar: eigenes Paket (mods-available/opcache.ini) oder ab PHP 8.5 fest eingebaut (kein Paket php8.5-opcache mehr)
+    [ -n "${TEMPO_FPM_INI:-}" ] && return 0
+    [ -f "/etc/php/$1/mods-available/opcache.ini" ] && return 0
+    [[ "$1" =~ ^[0-9]+\.[0-9]+$ ]] && [ "$(printf '%s\n' 8.5 "$1" | sort -V | head -n1)" = 8.5 ]
+}
 tempo_fpm_apply() {   # OPcache-Datei + Pool-Block schreiben, mit php-fpmX.Y -t prüfen, nur bei Änderung neu laden; bei Fehler alter Stand zurück
     local pv ini pool new rc_i=0 rc_p=0 hold_i hold_p had_i=0
     want web || { ok "PHP-FPM: übersprungen (keine Webseite auf diesem Server)"; return 0; }
@@ -155,7 +160,7 @@ tempo_fpm_apply() {   # OPcache-Datei + Pool-Block schreiben, mit php-fpmX.Y -t 
     [ -f "$pool" ] || { ok "PHP-FPM: Pool $pool fehlt – übersprungen (zuerst: $0 install)"; return 0; }
     hold_i=$(mktemp); hold_p=$(mktemp); cp -a "$pool" "$hold_p"; [ -f "$ini" ] && { had_i=1; cp -a "$ini" "$hold_i"; }
     if tempo_on opcache; then
-        if [ ! -f "/etc/php/$pv/mods-available/opcache.ini" ] && [ -z "${TEMPO_FPM_INI:-}" ]; then ok "OPcache: übersprungen (PHP-Erweiterung opcache fehlt: apt install php$pv-opcache)"; else
+        if ! tempo_opcache_avail "$pv"; then ok "OPcache: übersprungen (PHP-Erweiterung opcache fehlt: apt install php$pv-opcache)"; else
             new=$(mktemp); tempo_opcache_ini_render "$pv" > "$new"; tempo_put "$ini" "$new" tune_fpm_test "$pv" || rc_i=$?
         fi
     else tempo_put "$ini" "" tune_fpm_test "$pv" || rc_i=$?; fi
