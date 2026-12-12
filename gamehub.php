@@ -94,6 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $plan = gh_cio_plan($raw);
                 $tok = bin2hex(random_bytes(16));
                 $dir = DATA_DIR . '/cache'; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+                foreach (glob($dir . '/gamehub-cio-*.json') ?: [] as $old) if (@filemtime($old) < time() - 3600) @unlink($old);   // liegengebliebene Vorschauen aufräumen
                 if (file_put_contents($dir . '/gamehub-cio-' . $tok . '.json', $raw, LOCK_EX) === false) throw new GhRule('Zwischenspeichern fehlgeschlagen.');
                 $_SESSION['gh_cio'] = ['token' => $tok, 'plan' => ['source' => $plan['source'], 'new' => $plan['new'], 'dup' => $plan['dup'], 'rejected' => $plan['rejected'], 'items' => array_slice(array_values(array_filter($plan['items'], fn($i) => $i['status'] !== 'new')), 0, 200)]];
                 gm_flash('Prüfung fertig – bitte die Vorschau ansehen und dann „Importieren“.');

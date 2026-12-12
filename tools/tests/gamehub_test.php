@@ -20,6 +20,7 @@ $root = realpath(__DIR__ . '/../..');
 require $root . '/inc/core/pages.php';
 require_once $root . '/inc/core/sitenav.php';
 require_once $root . '/inc/modules/gamehub_data.php';
+require_once $root . '/inc/modules/gamehub_cheats_io.php';
 require_once $root . '/inc/admin/gamehub_tab.php';
 $GLOBALS['__gh_nosleep'] = true;
 
@@ -501,6 +502,81 @@ t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Bei
 gh_cheat_moderate($u('mod'), $id1, 'approve');
 t(gh_cheat($id1)['status'] === 'approved' && (int)gh_cheat($id1)['reports'] === 0 && count(gh_cheat_reports_of($id1)) === 0 && count(gh_cheats_for_game(1)) === 1, 'erneute Freigabe: Meldungen zurückgesetzt, wieder öffentlich');
 
+// ---------- Cheats-JSON (Import/Export, nur Moderation) ----------
+$cj = fn(array $rows, string $src = 'Testsammlung') => json_encode(['format' => GH_CIO_FORMAT, 'source' => $src, 'cheats' => $rows], JSON_UNESCAPED_UNICODE);
+$row = fn(array $o = []) => $o + ['game' => ['qid' => 'Q2'], 'platform' => 'PC', 'kind' => 'konsole', 'title' => 'Entwicklerkonsole', 'text' => 'Taste ^ drücken, dann: sv_cheats 1', 'version' => ''];
+t(throws(fn() => gh_cio_parse(str_repeat(' ', GH_CIO_MAX_BYTES + 1)), 'zu groß', GhRule::class), 'JSON: über 2 MB wird abgelehnt');
+t(throws(fn() => gh_cio_parse('{kaputt'), 'Kein gültiges JSON', GhRule::class) && throws(fn() => gh_cio_parse('[1,2]'), 'Format', GhRule::class) && throws(fn() => gh_cio_parse('{"format":"x","source":"a","cheats":[]}'), 'Format', GhRule::class), 'JSON: kaputt / falsches Gerüst / falsches Format abgelehnt');
+t(throws(fn() => gh_cio_parse('{"format":"ghostnode-cheats-v1","cheats":[]}'), 'source', GhRule::class) && throws(fn() => gh_cio_parse(json_encode(['format' => GH_CIO_FORMAT, 'source' => str_repeat('x', 101), 'cheats' => []])), 'source', GhRule::class) && throws(fn() => gh_cio_parse(json_encode(['format' => GH_CIO_FORMAT, 'source' => "a\x01b", 'cheats' => []])), 'source', GhRule::class), 'JSON: Herkunft Pflicht, höchstens 100 Zeichen, keine Steuerzeichen');
+t(throws(fn() => gh_cio_parse('{"format":"ghostnode-cheats-v1","source":"a","cheats":{"a":1}}'), 'Liste', GhRule::class) && throws(fn() => gh_cio_parse(json_encode(['format' => GH_CIO_FORMAT, 'source' => 'a', 'cheats' => array_fill(0, GH_CIO_MAX_ROWS + 1, 1)])), 'Zu viele', GhRule::class), 'JSON: „cheats“ muss Liste sein, höchstens 5000 Einträge');
+t(throws(fn() => gh_cio_parse('{"format":"ghostnode-cheats-v1","source":"a","cheats":[[[[[[[[1]]]]]]]]}'), 'verschachtelt', GhRule::class), 'JSON: zu tief verschachtelt abgelehnt');
+t(gh_cio_parse("\xEF\xBB\xBF" . $cj([]))['source'] === 'Testsammlung', 'JSON: Byte-Order-Mark wird toleriert');
+// Trockenlauf
+$cnt0 = (int)$db->query('SELECT COUNT(*) FROM cheats')->fetchColumn();
+$existingRow = $row(['game' => ['qid' => 'Q1'], 'kind' => 'code', 'title' => 'Noch ein Titel', 'text' => $base['body'], 'platform' => 'PC']);
+$plan = gh_cio_plan($cj([
+    $row(),                                                                  // 1 neu (Q2)
+    $row(['game' => ['steam' => 620], 'title' => 'Zweite Konsole', 'text' => 'Mit ~ öffnen, dann: noclip']),            // 2 neu über Steam-ID
+    $row(['game' => ['title' => 'Hollow Knight: Silksong', 'year' => 2025], 'kind' => 'tipp', 'title' => 'Bank-Tipp', 'text' => 'An jeder Bank lohnt es sich zu rasten.']),   // 3 neu über Titel
+    $row(['game' => ['title' => 'Shadow Warrior Chronicles']]),             // 4 mehrdeutig
+    $row(['game' => ['qid' => 'Q999999']]),                                  // 5 unbekannt
+    $row(['game' => ['qid' => 'Q4']]),                                       // 6 nur Mehrspieler
+    $row(['game' => ['qid' => 'Q15']]),                                      // 7 ausgeblendetes Spiel (18+-Genre)
+    $row(['text' => 'Lade es hier: https://evil.example/trainer.exe']),      // 8 Link
+    $row(['title' => 'Trainer', 'text' => 'Der Trainer macht dich unsterblich']),   // 9 verbotener Begriff
+    $row(['kind' => 'hack']),                                                // 10 falsche Art
+    $row(['title' => 'x']),                                                  // 11 zu kurz
+    $row(['text' => 5]),                                                     // 12 Feld kein Text
+    'kein Objekt',                                                           // 13
+    $existingRow,                                                            // 14 Dublette im Bestand
+    $row(),                                                                  // 15 Dublette in der Datei
+    $row(['game' => ['qid' => 'Q2', 'steam' => 620, 'title' => 'x']]) + [],  // 16 QID hat Vorrang → neu? (Text gleich wie 1 → Dublette)
+    $row(['platform' => str_repeat('P', 50), 'title' => 'Lange Plattform', 'text' => 'Anderer Text dazu']),                  // 17 Plattform zu lang
+]));
+$st = array_column($plan['items'], 'status');
+t($plan['new'] === 3 && $plan['dup'] === 3 && $plan['rejected'] === 11 && count($plan['items']) === 17, 'Trockenlauf: 3 neu · 3 doppelt · 11 abgelehnt (' . json_encode([$plan['new'], $plan['dup'], $plan['rejected']]) . ')');
+t($st[0] === 'new' && $st[1] === 'new' && $st[2] === 'new' && $plan['items'][1]['qid'] === 2 && $plan['items'][2]['qid'] === 9, 'Spielzuordnung per QID, Steam-ID und Titel+Jahr');
+t(str_contains($plan['items'][3]['reason'], 'nicht eindeutig') && str_contains($plan['items'][4]['reason'], 'nicht gefunden') && str_contains($plan['items'][5]['reason'], 'Mehrspieler') && str_contains($plan['items'][6]['reason'], 'nicht gefunden'), 'mehrdeutig/unbekannt/nur Mehrspieler/18+-ausgeblendet: nie geraten, mit Grund');
+t($st[7] === 'rejected' && $st[8] === 'rejected' && $st[9] === 'rejected' && $st[10] === 'rejected' && $st[11] === 'rejected' && $st[12] === 'rejected' && $st[16] === 'rejected', 'Links, verbotene Begriffe, falsche Art, zu kurz, falsche Typen, zu lange Plattform: abgelehnt');
+t($st[13] === 'dup' && $st[14] === 'dup', 'Dubletten (im Bestand und innerhalb der Datei) werden erkannt');
+t((int)$db->query('SELECT COUNT(*) FROM cheats')->fetchColumn() === $cnt0, 'Trockenlauf schreibt nichts');
+// Übernehmen
+t(throws(fn() => gh_cio_commit($u('a'), $cj([$row()])), 'Recht', GhRule::class) && throws(fn() => gh_cio_commit(null, $cj([$row()])), 'anmelden') && throws(fn() => gh_cio_commit($u('mod') + ['preview' => 1], $cj([$row()])), 'Ansicht als Rolle'), 'Import ohne Recht / ohne Anmeldung / in der Rollenvorschau: abgelehnt');
+t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Aktion verweigert' AND detail LIKE '%Cheats-Import%'")->fetchColumn() >= 1 && (int)$db->query('SELECT COUNT(*) FROM cheats')->fetchColumn() === $cnt0, 'verweigerter Import steht im Protokoll, nichts gespeichert');
+set_setting('discord_nsfw_off', '1');
+t(throws(fn() => gh_cio_commit($u('mod'), $cj([$row()])), 'Not-Aus', GhRule::class), 'Panik: Import gesperrt');
+set_setting('discord_nsfw_off', '0'); set_setting('maintenance', '1'); set_setting('maintenance_from', date('Y-m-d H:i:s', time() - 60)); set_setting('maintenance_until', date('Y-m-d H:i:s', time() + 3600));
+t(throws(fn() => gh_cio_commit($u('mod'), $cj([$row()])), 'Wartung', GhRule::class), 'Wartungsmodus: Import gesperrt');
+set_setting('maintenance', '0'); set_setting('maintenance_from', ''); set_setting('maintenance_until', '');
+$rep = gh_cio_commit($u('mod'), $cj([$row(), $row(['game' => ['steam' => 620], 'title' => 'Zweite Konsole', 'text' => 'Mit ~ öffnen, dann: noclip']), $row(['text' => 'Lade von http://x.example/y']), $existingRow], 'Meine Sammlung'));
+$iid = (int)$rep['import_id'];
+$rows = $db->query('SELECT * FROM cheats WHERE import_id = ' . $iid . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+t($rep['new'] === 2 && $rep['dup'] === 1 && $rep['rejected'] === 1 && count($rows) === 2, 'Import: 2 gespeichert, 1 doppelt, 1 abgelehnt');
+t($rows[0]['status'] === 'pending' && (int)$rows[0]['author'] === $U['mod'] && (int)$rows[0]['reviewed'] === 0 && gh_cheats_for_game(2) === [], 'ohne Haken: Warteschlange (pending), nicht öffentlich');
+t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Cheats-Import' AND detail LIKE '#" . $iid . " %Meine Sammlung%'")->fetchColumn() === 1, 'Import steht im Protokoll (Nummer, Quelle, Zahlen)');
+$imp = gh_cio_list();
+t($imp[0]['source'] === 'Meine Sammlung' && (int)$imp[0]['n_new'] === 2 && $imp[0]['status'] === 'active', 'Liste der Importe');
+// zweiter Import derselben Datei: alles doppelt
+$rep2 = gh_cio_commit($u('mod'), $cj([$row(), $row(['game' => ['steam' => 620], 'title' => 'Zweite Konsole', 'text' => 'Mit ~ öffnen, dann: noclip'])], 'Nochmal'));
+t($rep2['new'] === 0 && $rep2['dup'] === 2, 'zweiter Import derselben Einträge: nichts doppelt gespeichert');
+// direkt freigeben
+$rep3 = gh_cio_commit($u('adm'), $cj([$row(['game' => ['qid' => 'Q3'], 'kind' => 'tipp', 'title' => 'Freigegebener Tipp', 'text' => 'Im ersten Lager gibt es Extra-Holz.'])], 'Direkt'), true);
+$ap = $db->query('SELECT * FROM cheats WHERE import_id = ' . (int)$rep3['import_id'])->fetch(PDO::FETCH_ASSOC);
+t($ap && $ap['status'] === 'approved' && (int)$ap['reviewed_by'] === $U['adm'] && count(gh_cheats_for_game(3)) === 1, 'mit Haken „direkt freigeben“: öffentlich, Prüfer = importierende Person');
+// Export
+$ex = json_decode(gh_cio_export(), true);
+t($ex['format'] === GH_CIO_FORMAT && count(array_filter($ex['cheats'], fn($c) => $c['title'] === 'Freigegebener Tipp')) === 1 && !array_filter($ex['cheats'], fn($c) => $c['title'] === 'Entwicklerkonsole'), 'Export: nur freigegebene Beiträge, im selben Format');
+$ex3 = json_decode(gh_cio_export(3), true);
+t(count($ex3['cheats']) === 1 && $ex3['cheats'][0]['game']['qid'] === 'Q3' && gh_cio_plan(json_encode($ex3))['dup'] === 1, 'Export eines Spiels; Wieder-Import erkennt alles als doppelt (Rundlauf)');
+// Rückgängig
+t(throws(fn() => gh_cio_undo($u('a'), $iid), 'Recht', GhRule::class), 'Rückgängig ohne Recht: abgelehnt');
+$cid = (int)$rows[0]['id'];
+$db->prepare('INSERT INTO cheat_reports (cheat, uid, reason, created) VALUES (?, ?, ?, ?)')->execute([$cid, $U['b'], 'Test', time()]);
+t(gh_cio_undo($u('mod'), $iid) === 2 && (int)$db->query('SELECT COUNT(*) FROM cheats WHERE import_id = ' . $iid)->fetchColumn() === 0 && (int)$db->query('SELECT COUNT(*) FROM cheat_reports WHERE cheat = ' . $cid)->fetchColumn() === 0, 'Rückgängig: alle Beiträge des Imports samt Meldungen weg');
+t(throws(fn() => gh_cio_undo($u('mod'), $iid), 'schon rückgängig', GhRule::class), 'Rückgängig nur einmal');
+t((int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Cheats-Import rückgängig'")->fetchColumn() === 1 && (int)$db->query('SELECT COUNT(*) FROM cheats WHERE import_id = ' . (int)$rep3['import_id'])->fetchColumn() === 1, 'Rückgängig steht im Protokoll; andere Importe bleiben');
+t(!str_contains(json_encode($plan), '<script') && gh_cio_plan($cj([$row(['title' => 'Mit <b>Tags</b>', 'text' => 'Eingabe: <script>alert(1)</script> & mehr'])]))['items'][0]['status'] === 'new', 'HTML im Text ist erlaubt, wird aber nur escaped gespeichert/angezeigt (keine Auswertung)');
+
 // ---------- Merkliste ----------
 t(throws(fn() => gh_watch_toggle(null, 1), 'anmelden') && throws(fn() => gh_watch_toggle($u('a'), 424242), 'Spiel nicht gefunden'), 'Merken: nur angemeldet, nur existierende Spiele');
 $resetRate();
@@ -720,6 +796,53 @@ try {
     t($r['code'] === 403, 'Mitglied ohne Recht: Aktion 403');
     $r = http('POST', '/admin.php', $jadm, ['tab' => 'gamehub', 'action' => 'gh_settings', 'covers' => '1'], ['Origin: https://evil.example']);
     t($r['code'] === 403, 'Admin-Aktion von fremder Herkunft: 403');
+
+    // Cheats-JSON über die Seite (nur Moderation)
+    $jm3 = $login('mod'); $jb3 = $login('b');
+    $r = http('GET', '/gamehub.php', $jb3);
+    t(!str_contains($r['body'], 'cio_check') && !str_contains($r['body'], 'Cheats importieren'), 'Mitglied: keine Import-Karte');
+    $r = http('GET', '/gamehub.php?export=cheats', $jb3);
+    t($r['code'] === 403 && !str_contains($r['body'], 'ghostnode-cheats-v1'), 'Export als Mitglied: 403');
+    t(http('GET', '/gamehub.php?export=cheats')['code'] === 403, 'Export als Gast: 403');
+    $r = http('GET', '/gamehub.php?export=cheats&g=Q3', $jm3);
+    t($r['code'] === 200 && str_contains($r['head'], 'application/json') && str_contains($r['head'], 'attachment') && str_contains($r['head'], 'nosniff') && str_contains($r['body'], 'Freigegebener Tipp'), 'Export als Moderation: JSON-Download mit nosniff');
+    $r = http('GET', '/gamehub.php', $jm3);
+    $tk = $token($r['body']);
+    t(str_contains($r['body'], 'Cheats importieren') && str_contains($r['body'], 'name="action" value="cio_check"') && $tk !== '', 'Moderation: Import-Karte mit Formular');
+    $json = $cj([$row(['game' => ['qid' => 'Q5'], 'title' => 'Seiten-Import', 'text' => 'Im Menü zweimal links drücken.']), $row(['game' => ['qid' => 'Q4']])], 'Seitentest');
+    $r = http('POST', '/gamehub.php', $jb3, ['action' => 'cio_check', 'json' => $json, '_t' => $tk], $origin);
+    t((int)$db->query("SELECT COUNT(*) FROM cheats WHERE title = 'Seiten-Import'")->fetchColumn() === 0 && !str_contains($r['body'], 'Vorschau –'), 'Prüfen als Mitglied: nichts passiert');
+    $r = http('POST', '/gamehub.php', $jm3, ['action' => 'cio_check', 'json' => $json, '_t' => $tk], $origin, false);
+    t($r['code'] === 403, 'Prüfen ohne CSRF: 403');
+    $r = http('POST', '/gamehub.php', $jm3, ['action' => 'cio_check', 'json' => $json, '_t' => $tk], ['Origin: https://evil.example']);
+    t($r['code'] === 403, 'Prüfen von fremder Herkunft: 403');
+    $r = http('POST', '/gamehub.php', $jm3, ['action' => 'cio_check', 'json' => $json, '_t' => $tk], $origin);
+    $r = http('GET', '/gamehub.php', $jm3);
+    t(str_contains($r['body'], 'Vorschau –') && str_contains($r['body'], 'Seitentest') && str_contains($r['body'], '1 neu') && str_contains($r['body'], 'Mehrspieler') && (int)$db->query("SELECT COUNT(*) FROM cheats WHERE title = 'Seiten-Import'")->fetchColumn() === 0, 'Vorschau: 1 neu, 1 abgelehnt (Mehrspieler); noch nichts gespeichert');
+    preg_match('/name="token" value="([0-9a-f]{32})"/', $r['body'], $mt); $ctok = $mt[1] ?? '';
+    $tk2 = $token($r['body']);
+    t($ctok !== '' && is_file(DATA_DIR . '/cache/gamehub-cio-' . $ctok . '.json'), 'Vorschau: Zwischenspeicher mit zufälligem Namen');
+    $r = http('POST', '/gamehub.php', $jm3, ['action' => 'cio_run', 'token' => '../../etc/passwd', '_t' => $tk2], $origin);
+    t((int)$db->query("SELECT COUNT(*) FROM cheats WHERE title = 'Seiten-Import'")->fetchColumn() === 0, 'Importieren mit erfundener Vorschau-Nummer: nichts');
+    $r = http('POST', '/gamehub.php', $jb3, ['action' => 'cio_run', 'token' => $ctok, '_t' => $tk2], $origin);
+    t((int)$db->query("SELECT COUNT(*) FROM cheats WHERE title = 'Seiten-Import'")->fetchColumn() === 0, 'Importieren als Mitglied mit fremder Vorschau-Nummer: nichts');
+    $r = http('POST', '/gamehub.php', $jm3, ['action' => 'cio_run', 'token' => $ctok, '_t' => $tk2], $origin);
+    $row2 = $db->query("SELECT * FROM cheats WHERE title = 'Seiten-Import'")->fetch(PDO::FETCH_ASSOC);
+    t($row2 && $row2['status'] === 'pending' && (int)$row2['import_id'] > 0 && !is_file(DATA_DIR . '/cache/gamehub-cio-' . $ctok . '.json'), 'Importieren: Beitrag in der Warteschlange, Zwischenspeicher gelöscht');
+    $r = http('GET', '/gamehub.php', $jm3);
+    t(str_contains($r['body'], 'Importe') && str_contains($r['body'], 'Import rückgängig'), 'Liste der Importe mit „Import rückgängig“');
+    $r = http('POST', '/gamehub.php', $jb3, ['action' => 'cio_undo', 'id' => (string)$row2['import_id'], '_t' => $tk2], $origin);
+    t((int)$db->query("SELECT COUNT(*) FROM cheats WHERE title = 'Seiten-Import'")->fetchColumn() === 1, 'Rückgängig als Mitglied: nichts');
+    $r = http('POST', '/gamehub.php', $jm3, ['action' => 'cio_undo', 'id' => (string)$row2['import_id'], '_t' => $tk2], $origin);
+    t((int)$db->query("SELECT COUNT(*) FROM cheats WHERE title = 'Seiten-Import'")->fetchColumn() === 0, 'Rückgängig als Moderation: Beitrag weg');
+    set_setting('discord_nsfw_off', '1');
+    $r = http('POST', '/gamehub.php', $jm3, ['action' => 'cio_check', 'json' => $json, '_t' => $tk2], $origin);
+    $r = http('GET', '/gamehub.php', $jm3);
+    $mt2 = preg_match('/name="token" value="([0-9a-f]{32})"/', $r['body'], $mm) ? $mm[1] : '';
+    if ($mt2 !== '') http('POST', '/gamehub.php', $jm3, ['action' => 'cio_run', 'token' => $mt2, '_t' => $token($r['body'])], $origin);
+    t((int)$db->query("SELECT COUNT(*) FROM cheats WHERE title = 'Seiten-Import'")->fetchColumn() === 0, 'Panik: Import über die Seite gesperrt');
+    set_setting('discord_nsfw_off', '0');
+    @array_map('unlink', glob(DATA_DIR . '/cache/gamehub-cio-*.json') ?: []);
 } finally {
     if (is_resource($proc)) { proc_terminate($proc); proc_close($proc); }
 }

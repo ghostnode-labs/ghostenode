@@ -1,7 +1,7 @@
 # Game Hub: Cheats-JSON (`ghostnode-cheats-v1`)
 
 Austausch-Format für Cheats & Codes (nur Einzelspieler/Offline, nur Text). Import und Export gibt es für Moderation (Recht `gamehub.moderate`)
-auf der Seite „Game Hub“ (Karte „Cheats importieren/exportieren“) und per Kommandozeile `ghostnode gamehub cheats-import <datei.json> [--freigeben|--pruefen]`.
+ausschließlich auf der Seite „Game Hub“ (Karte „Cheats importieren/exportieren“) – bewusst nicht per Kommandozeile, damit jeder Import einer angemeldeten Person zugeordnet und protokolliert ist.
 Beispiel: `docs/examples/gamehub-cheats-example.json`.
 
 ```json
