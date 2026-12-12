@@ -16,6 +16,7 @@ require $root . '/inc/core/pages.php';
 require_once $root . '/inc/core/auth.php';
 require $root . '/inc/modules/nexusacct.php';
 require_once $root . '/inc/modules/chatwait.php';
+require_once $root . '/inc/core/tasks.php';
 
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
@@ -210,12 +211,54 @@ try {
     t($state('a', $V['b']) === 'ready', 'Gerät des annehmenden Kontos → bereit');
     vrc_nexus_revoke_gn($G['b'], $V['b']);
     t((int)$q1('SELECT COUNT(*) FROM chat_devices WHERE device_id = ?', [$devB]) === 0 && (int)$q1('SELECT COUNT(*) FROM chat_devices WHERE device_id = ?', [$devB0]) === 1, 'Widerruf der GhostNode-Verbindung entfernt dessen Chat-Geräte (alte bleiben)');
-    // 10) N1: Chiffretext nach 30 Tagen nie mehr ausgeliefert; Aufräumen per Aufgabe
+    // 10) N1: Chiffretext nach 30 Tagen nie mehr ausgeliefert; Aufräumen per Aufgabe (abgelaufene Daten direkt angelegt, Wirkung geprüft)
     $id = call('blob_put', ['token' => $tok['a'], 'data' => base64_encode(random_bytes(100)), 'allow' => [$V['c']]])['id'] ?? '';
     $db->prepare('UPDATE chat_blobs SET created = ? WHERE id = ?')->execute([time() - 31 * 86400, $id]);
     t(strpos((string)(call('blob_get', ['token' => $tok['c'], 'id' => $id])['error'] ?? ''), 'nicht gefunden') !== false, 'blob_get: älter als 30 Tage → nicht mehr ausgeliefert');
+    @mkdir(DATA_DIR . '/chatblobs', 0700, true);
+    $old = bin2hex(random_bytes(16)); $new = bin2hex(random_bytes(16));
+    foreach ([[$old, time() - 31 * 86400], [$new, time()]] as [$bid, $at]) {
+        file_put_contents(DATA_DIR . '/chatblobs/' . $bid . '.bin', 'x');
+        $db->prepare('INSERT INTO chat_blobs (id, owner, allow, size, created) VALUES (?, ?, ?, 1, ?)')->execute([$bid, $V['a'], $V['a'], $at]);
+    }
     $db->prepare("INSERT INTO chat_wait (from_uid, to_uid, state, acc_gn, created, expires, decided) VALUES (?, ?, 'wait', 0, ?, ?, 0)")->execute([$V['m'], $V['c'], time() - 40 * 86400, time() - 10]);
-    t(cw_cron() >= 2 && !is_file(DATA_DIR . '/chatblobs/' . $id . '.bin') && (int)$q1('SELECT COUNT(*) FROM chat_wait WHERE expires < ?', [time()]) === 0, 'Aufgabe räumt abgelaufene Einträge und Chiffretexte auf');
+    cw_cron();
+    t(!is_file(DATA_DIR . '/chatblobs/' . $old . '.bin') && (int)$q1('SELECT COUNT(*) FROM chat_blobs WHERE id = ?', [$old]) === 0
+        && is_file(DATA_DIR . '/chatblobs/' . $new . '.bin') && (int)$q1('SELECT COUNT(*) FROM chat_blobs WHERE id = ?', [$new]) === 1
+        && (int)$q1('SELECT COUNT(*) FROM chat_wait WHERE expires < ?', [time()]) === 0, 'Aufgabe „nexuschat“ räumt Abgelaufenes auf, Neues bleibt');
+    t(isset(TASKS['nexuschat']) && strpos(TASKS['nexuschat'][2], '18+') === false, 'eigene Aufgabe (nicht in der 18+-Aufgabe)');
+    // Tageszähler atomar: genau $max mal frei, dann gesperrt
+    $db->exec('DELETE FROM chat_wait_rate');
+    $hits = []; for ($i = 0; $i < 4; $i++) $hits[] = cw_day_over($db, 'test|x', 3);
+    t($hits === [false, false, false, true] && (int)$q1('SELECT n FROM chat_wait_rate WHERE k = ?', ['test|x']) === 3, 'cw_day_over: zählt bis zum Limit, dann gesperrt');
+    $db->prepare('UPDATE chat_wait_rate SET day = day - 1 WHERE k = ?')->execute(['test|x']);
+    t(cw_day_over($db, 'test|x', 3) === false && (int)$q1('SELECT n FROM chat_wait_rate WHERE k = ?', ['test|x']) === 1, 'cw_day_over: neuer Tag beginnt bei 1');
+
+    // 10b) O1: Zurückziehen sieht für den Absender gleich aus – offener Eintrag und Grabstein (abgelehnt)
+    $db->exec('DELETE FROM chat_wait'); $db->exec('DELETE FROM chat_wait_rate');
+    $X = 'usr_' . 'f0f0f0f0' . '-1111-2222-3333-' . substr($tag . '000000000000', 0, 12);   // ohne Nexus, reagiert nie
+    $rate = fn() => (int)$q1('SELECT n FROM chat_wait_rate WHERE k = ?', ['cw|' . $V['a']]);
+    $open = fn() => (int)$q1('SELECT COUNT(*) FROM chat_wait WHERE from_uid = ? AND expires > ? AND sender_dropped = 0', [$V['a'], time()]);
+    call('wait_put', ['token' => $tok['a'], 'device' => $devA, 'to' => $X]);
+    call('wait_put', ['token' => $tok['a'], 'device' => $devA, 'to' => $V['c']]);
+    call('wait_answer', ['token' => $tok['c'], 'from' => $V['a'], 'answer' => 'decline']);
+    $ex = cw_export($V['a']);
+    $sent = array_column($ex['waiting_sent'], 'state', 'to_uid'); ksort($sent); $want = [$X => 'wait', $V['c'] => 'wait']; ksort($want);
+    t($sent === $want, 'O2 Export: abgelehnt erscheint als „wait“');
+    $db->prepare('UPDATE chat_wait SET created = created - 100, expires = expires - 100 WHERE from_uid = ?')->execute([$V['a']]);   // alter Ablauf, damit „neu gesetzt“ sichtbar ist
+    $res = [];
+    foreach (['wait' => $X, 'no' => $V['c']] as $k => $to) {
+        $o0 = $open();
+        $c = call('wait_cancel', ['token' => $tok['a'], 'to' => $to]);
+        $st = $state('a', $to); $o1 = $open(); $r0 = $rate();
+        $p = call('wait_put', ['token' => $tok['a'], 'device' => $devA, 'to' => $to]);
+        $res[$k] = ['cancel' => $c, 'status' => $st, 'open_drop' => $o0 - $o1, 'keys' => array_keys($p), 'exp_new' => abs((int)($p['expires'] ?? 0) - (time() + CW_TTL)) <= 5, 'rate' => $rate() - $r0, 'open_back' => $open() - $o1];
+    }
+    t($res['wait'] === $res['no'], 'O1: zurückziehen → Stand → neu anfragen: identisch für offenen Eintrag und Grabstein ' . json_encode($res));
+    t($res['no']['status'] === 'gone' && $res['no']['exp_new'] && $res['no']['rate'] === 1, 'O1: Grabstein nach Zurückziehen „weg“, neuer Ablauf, Tageskontingent verbraucht');
+    t((string)$q1('SELECT state FROM chat_wait WHERE from_uid = ? AND to_uid = ?', [$V['a'], $V['c']]) === 'no' && call('wait_inbox', ['token' => $tok['c']])['items'] === [], 'O1: Grabstein bleibt abgelehnt – keine neue Anfrage beim Empfänger');
+    call('wait_cancel', ['token' => $tok['a'], 'to' => $V['c']]);
+    t(!in_array($V['c'], array_column(cw_export($V['a'])['waiting_sent'], 'to_uid'), true) && count(cw_export($V['c'])['waiting_received']) === 1, 'O2 Export: zurückgezogener Grabstein fehlt beim Absender, Empfänger-Sicht unverändert');
     // 11) N5: Export + Löschen
     $ex = cw_export($V['a']);
     t(isset($ex['waiting_sent'], $ex['waiting_received'], $ex['blocked']) && count($ex['waiting_sent']) >= 1 && strpos(json_encode($ex), 'body') === false, 'Export: Warte-Einträge (ohne Inhalt) + Blockliste');

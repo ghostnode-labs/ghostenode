@@ -18,7 +18,8 @@ const TASKS = [
     'backup'    => ['💾', 'Automatisches Backup', 'Datenbank & JSON-Daten nach data/backups sichern (ohne Bilder).', 1440, false],
     'linkcheck' => ['🔗', 'Link-Check', 'Alle Links der Link-Hubs prüfen.', 10080, false],
     'vrcpush'   => ['🔔', 'VRC-Nexus-Push', 'VRChat abgleichen und Push-Benachrichtigungen schicken (beobachtete Freunde, Einladungen, Gruppen-Events) – für Handy-Meldungen am besten mit echtem Cron.', 15, true],
-    'nexusage'  => ['🔞', 'Nexus: 18+-Freigaben', 'Abgelaufene Freigaben „Verified 18+“ aufräumen (NSFW aus). Neu geprüft wird in der App. Dazu der Nexus-Chat-Briefkasten: abgelaufene Warte-Einträge, verschlüsselte Bilder/Sprach-Nachrichten und Nachrichten nach 30 Tagen löschen.', 60, true],
+    'nexusage'  => ['🔞', 'Nexus: 18+-Freigaben', 'Abgelaufene Freigaben „Verified 18+“ aufräumen (NSFW aus). Neu geprüft wird in der App.', 60, true],
+    'nexuschat' => ['💬', 'Nexus-Chat aufräumen', 'Im Briefkasten des Privat-Chats abgelaufene Warte-Einträge, verschlüsselte Bilder/Sprach-Nachrichten und Nachrichten nach 30 Tagen löschen.', 60, true],
     'posters'   => ['🖼️', 'VRChat-Poster', 'Bilder aus den FTP-Eingangsordnern übernehmen und „live“ Bildlinks neu laden.', 15, true],
     'webhooks'  => ['🪝', 'Webhooks der Mitglieder', 'Neue VRC-Nexus-Versionen und bald beginnende Termine an die Webhooks aus „Mein Bereich“ schicken.', 15, true],
     'status'    => ['🩺', 'Status-Seite', 'Alle öffentlichen Dienste prüfen (Website, Datenbank, Nexus, Live, Mastodon, Mail, Panel, Mumble … – nur, was eingerichtet ist), Tagesverlauf (90 Tage) für status.php führen, Störungen an Status-Webhook und E-Mail melden.', 15, true],
@@ -136,10 +137,10 @@ function task_run(string $id): string {
             return nx_push_run();
         case 'nexusage':
             require_once APP_ROOT . '/inc/modules/nexusacct.php';
-            $n = nx_cron(20);
+            return nx_cron(20) . ' abgelaufene Freigaben aufgeräumt';
+        case 'nexuschat':   // 9.9: Chat-Briefkasten – abgelaufene Warte-Einträge, Chiffretexte (30 Tage) und alte Nachrichten
             require_once APP_ROOT . '/inc/modules/chatwait.php';
-            $c = cw_cron();   // 9.9: Chat-Briefkasten – abgelaufene Warte-Einträge, Chiffretexte (30 Tage) und alte Nachrichten
-            return $n . ' abgelaufene Freigaben aufgeräumt · Chat: ' . $c . ' Einträge entfernt';
+            return cw_cron() . ' Einträge entfernt';
         case 'federation':
             require_once APP_ROOT . '/inc/modules/federation.php';
             return fed_task();

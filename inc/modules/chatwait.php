@@ -16,8 +16,10 @@
  *     Anfragen; je Paar nur ein Eintrag. Blockieren gilt auch für normale Chat-Nachrichten (werden stillschweigend verworfen).
  *   - Keine VRChat-Nachrichten: die Webseite kontaktiert niemanden über VRChat.
  * Nachprüfung (Lead, 9.9):
- *   - Abgelehnte/blockierte Einträge bleiben als Grabstein (state 'no') bis zum Ablauf – Zurückziehen (cw_drop) löscht nur wait/ok, ein neuer
- *     wait_put auf einen Grabstein legt still nichts Neues an (gleiche Antwort). Das Tageslimit zählt in chat_wait_rate, unabhängig vom Löschen.
+ *   - Abgelehnte/blockierte Einträge bleiben als Grabstein (state 'no') bis zum Ablauf – Zurückziehen (cw_drop) löscht nur wait/ok und markiert
+ *     Grabsteine mit sender_dropped = 1. Für den Absender sieht beides gleich aus: Eintrag weg (wait_status, Zählung, Export), ein neuer wait_put
+ *     läuft durch dieselben Prüfungen und Zähler, bekommt neues created/expires – der Grabstein bleibt aber „no“ (keine neue Anfrage beim Empfänger).
+ *     Das Tageslimit zählt in chat_wait_rate, unabhängig vom Löschen.
  *   - Volles Empfänger-Limit und Blockierung sehen für den Absender genauso aus wie „wartet“ (kein Orakel).
  *   - Melden nur mit einer (auch abgelehnten) Anfrage dieser Person an mich und höchstens CW_REPORT_DAY Meldungen je Tag.
  *   - Zugestellt wird nur an Chat-Geräte, die über das annehmende GhostNode-Konto angemeldet wurden (chat_devices.gn_uid = acc_gn).
@@ -62,14 +64,14 @@ function cw_cleanup(PDO $db): void { $db->prepare('DELETE FROM chat_wait WHERE e
 /** Tageszähler (bleibt bestehen, auch wenn Einträge gelöscht werden) → true, wenn über $max */
 function cw_day_over(PDO $db, string $k, int $max): bool {
     $day = intdiv(time(), 86400);
-    $st = $db->prepare('SELECT day, n FROM chat_wait_rate WHERE k = ?'); $st->execute([$k]);
-    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
-    $n = $r && (int)$r['day'] === $day ? (int)$r['n'] : 0;
-    if ($n >= $max) return true;
-    if ($r) $db->prepare('UPDATE chat_wait_rate SET day = ?, n = ? WHERE k = ?')->execute([$day, $n + 1, $k]);
-    else $db->prepare('INSERT INTO chat_wait_rate (k, day, n) VALUES (?, ?, ?)')->execute([$k, $day, 1]);
+    // atomar ohne Lesen-dann-Schreiben: Zeile sicherstellen, dann bedingt hochzählen – zählt nur, wenn noch Platz ist (0 geänderte Zeilen = über dem Limit).
+    // n steht im SET vor day: MySQL wertet die Zuweisungen von links nach rechts mit den neuen Werten aus.
+    $db->prepare('INSERT OR IGNORE INTO chat_wait_rate (k, day, n) VALUES (?, ?, 0)')->execute([$k, $day]);
+    $st = $db->prepare('UPDATE chat_wait_rate SET n = CASE WHEN day = ? THEN n + 1 ELSE 1 END, day = ? WHERE k = ? AND (day <> ? OR n < ?)');
+    $st->execute([$day, $day, $k, $day, $max]);
+    $ok = $st->rowCount() > 0;
     if (random_int(1, 200) === 1) $db->prepare('DELETE FROM chat_wait_rate WHERE day < ?')->execute([$day - 2]);
-    return false;
+    return !$ok;
 }
 /** GhostNode-Konto, an das die gültige Annahme von $from → $to gebunden ist (0 = keine gültige Annahme) */
 function cw_accept_gn(PDO $db, string $from, string $to): int {
@@ -93,14 +95,18 @@ function cw_put(PDO $db, array $acc, string $to, bool $hasDevices): array {
     cw_cleanup($db);
     $row = cw_row($db, $me, $to);
     // je Paar nur ein Eintrag (auch ein Grabstein nach Ablehnen/Blockieren zählt) – Ablauf ab dem ersten, gleiche Antwort für alle Zustände
-    if ($row) return ['ok' => true, 'expires' => (int)$row['expires']];
-    if (cw_count($db, 'SELECT COUNT(*) FROM chat_wait WHERE from_uid = ? AND expires > ?', [$me, time()]) >= CW_SENDER_OPEN)
+    if ($row && !(int)$row['sender_dropped']) return ['ok' => true, 'expires' => (int)$row['expires']];
+    if (cw_count($db, 'SELECT COUNT(*) FROM chat_wait WHERE from_uid = ? AND expires > ? AND sender_dropped = 0', [$me, time()]) >= CW_SENDER_OPEN)
         throw new NxError('Du wartest schon auf ' . CW_SENDER_OPEN . ' Personen ohne Nexus – erst wenn welche antworten oder Einträge ablaufen, geht es weiter.');
     if (cw_day_over($db, 'cw|' . $me, CW_SENDER_DAY))
         throw new NxError('Höchstens ' . CW_SENDER_DAY . ' neue Nachrichten an Personen ohne Nexus pro Tag.');
+    $exp = time() + CW_TTL;
+    if ($row) {   // zurückgezogener Grabstein: für den Absender wie neu angelegt (gleiche Prüfungen, neuer Ablauf), bleibt aber abgelehnt
+        $db->prepare('UPDATE chat_wait SET created = ?, expires = ?, sender_dropped = 0 WHERE id = ?')->execute([time(), $exp, (int)$row['id']]);
+        return ['ok' => true, 'expires' => $exp];
+    }
     // blockiert ODER Empfänger hat schon zu viele offene Anfragen → still als Grabstein „no“: für den Absender sieht es aus wie „wartet“, zugestellt wird nie
     $silent = cw_blocked($to, $me) || cw_count($db, "SELECT COUNT(*) FROM chat_wait WHERE to_uid = ? AND state = 'wait' AND expires > ?", [$to, time()]) >= CW_TO_OPEN;
-    $exp = time() + CW_TTL;
     $db->prepare('INSERT INTO chat_wait (from_uid, to_uid, state, acc_gn, created, expires, decided) VALUES (?, ?, ?, 0, ?, ?, 0)')->execute([$me, $to, $silent ? 'no' : 'wait', time(), $exp]);
     return ['ok' => true, 'expires' => $exp];
 }
@@ -109,7 +115,7 @@ function cw_put(PDO $db, array $acc, string $to, bool $hasDevices): array {
 function cw_status(PDO $db, array $acc, callable $devCount): array {
     $me = strtolower((string)$acc['vrc_id']);
     cw_cleanup($db);
-    $st = $db->prepare('SELECT * FROM chat_wait WHERE from_uid = ? AND expires > ? ORDER BY created');
+    $st = $db->prepare('SELECT * FROM chat_wait WHERE from_uid = ? AND expires > ? AND sender_dropped = 0 ORDER BY created');
     $st->execute([$me, time()]);
     $out = [];
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
@@ -180,10 +186,12 @@ function cw_block(PDO $db, array $acc, string $uid, bool $on): array {
 }
 /** Absender: Eintrag zurückziehen (abgebrochen) oder erledigt (zugestellt). Grabsteine (abgelehnt/blockiert) bleiben bis zum Ablauf. */
 function cw_drop(PDO $db, array $acc, string $to): array {
-    $db->prepare("DELETE FROM chat_wait WHERE from_uid = ? AND to_uid = ? AND state IN ('wait', 'ok')")->execute([strtolower((string)$acc['vrc_id']), strtolower($to)]);
+    $p = [strtolower((string)$acc['vrc_id']), strtolower($to)];
+    $db->prepare("DELETE FROM chat_wait WHERE from_uid = ? AND to_uid = ? AND state IN ('wait', 'ok')")->execute($p);
+    $db->prepare("UPDATE chat_wait SET sender_dropped = 1 WHERE from_uid = ? AND to_uid = ? AND state = 'no'")->execute($p);   // für den Absender wie gelöscht
     return ['ok' => true];
 }
-/** Aufräumen (Aufgabe „nexusage“ in inc/core/tasks.php, zusätzlich zum Zufalls-Aufräumen in nexuschat.php): → Anzahl entfernter Einträge */
+/** Aufräumen (eigene Aufgabe „nexuschat“ in inc/core/tasks.php, zusätzlich zum Zufalls-Aufräumen in nexuschat.php): → Anzahl entfernter Einträge */
 function cw_cron(): int {
     $db = nx_db(); $n = 0; $cut = time() - CW_TTL;
     $st = $db->prepare('DELETE FROM chat_wait WHERE expires < ?'); $st->execute([time()]); $n += $st->rowCount();
@@ -199,7 +207,9 @@ function cw_cron(): int {
 function cw_export(string $vid): array {
     $vid = strtolower($vid); $db = nx_db();
     $q = function (string $sql, array $p) use ($db) { $st = $db->prepare($sql); $st->execute($p); return $st->fetchAll(PDO::FETCH_ASSOC); };
-    return ['waiting_sent' => $q('SELECT to_uid, state, created, expires FROM chat_wait WHERE from_uid = ?', [$vid]),
+    // Absender-Sicht wie in wait_status: abgelehnt/blockiert erscheint als „wait“, zurückgezogene Grabsteine gar nicht (kein Orakel über den Export)
+    $sent = array_map(fn($r) => ['state' => $r['state'] === 'no' ? 'wait' : $r['state']] + $r, $q('SELECT to_uid, state, created, expires FROM chat_wait WHERE from_uid = ? AND sender_dropped = 0', [$vid]));
+    return ['waiting_sent' => $sent,
         'waiting_received' => $q('SELECT from_uid, state, created, expires FROM chat_wait WHERE to_uid = ?', [$vid]),
         'blocked' => $q('SELECT blocked, reported, created FROM chat_blocks WHERE owner = ?', [$vid])];
 }
