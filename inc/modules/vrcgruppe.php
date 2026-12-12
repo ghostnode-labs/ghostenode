@@ -132,7 +132,9 @@ function vg_state_set(array $patch): void {
 
 function vg_conf_default(): array {
     return ['enabled' => false, 'group_id' => '', 'adult_group' => false,
-            'features' => ['requests' => false, 'auto_accept' => false, 'events' => false, 'posts' => false],
+            'features' => ['requests' => false, 'auto_accept' => false, 'events' => false, 'posts' => false,
+                           'dcsync' => false, 'dcsync_write' => false],                   // 9.9 Discord × VRChat (inc/modules/dcsync.php)
+            'dc_guilds' => [],   // 9.9: erlaubte Discord-Server für Gruppen-Abgleich, Supporter-Rolle, Warnlisten-Hinweis (leer = nur der Server der Webseite)
             'every' => ['requests' => 15, 'events' => 30, 'posts' => 60],                // Minuten
             'criteria' => ['min_trust' => '', 'min_age_days' => 0],
             'events' => ['access' => 'group'],
@@ -434,10 +436,12 @@ function vg_conf_save(?array $u, array $in): string {
     $c['posts']['max_day'] = max(1, min(VG_POST_MAX_DAY, (int)($in['p_max'] ?? 1)));
     $c['budget'] = max(5, min(VG_BUDGET_MAX, (int)($in['budget'] ?? VG_BUDGET_DEFAULT)));
     $c['notify_push'] = !empty($in['notify_push']);
+    if (array_key_exists('dc_guilds', $in)) { require_once __DIR__ . '/dcsync.php'; $c['dc_guilds'] = dcs_guilds_parse((string)$in['dc_guilds']); }
+    else $c['dc_guilds'] = (array)($old['dc_guilds'] ?? []);
     if ($gid !== '' && $gid !== $old['group_id'] && vg_account()) vg_group_check($gid);
     set_setting('vrcgruppe_conf', json_encode($c, JSON_UNESCAPED_UNICODE));
     $diff = [];
-    foreach (['enabled', 'group_id', 'adult_group', 'features', 'every', 'criteria', 'events', 'posts', 'budget', 'notify_push'] as $k)
+    foreach (['enabled', 'group_id', 'adult_group', 'features', 'every', 'criteria', 'events', 'posts', 'budget', 'notify_push', 'dc_guilds'] as $k)
         if (json_encode($old[$k]) !== json_encode($c[$k])) $diff[] = $k . ': ' . json_encode($c[$k], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     log_record('nexus', 'VRChat-Gruppenkonto: Einstellungen geändert', ['actor' => (string)$u['username'], 'actor_id' => (int)$u['id'], 'detail' => mb_substr($diff ? implode(' · ', $diff) : 'unverändert', 0, 480)]);
     return 'Einstellungen gespeichert.' . ($c['adult_group'] ? ' Achtung: als 18+-Gruppe eingestellt – automatisch angenommen wird dann nur mit „Verified 18+“.' : '');
@@ -537,6 +541,18 @@ function vg_task(): string {
                 if ($e instanceof VgBackoff || $e instanceof VgExpired) break;
             }
             $s = vg_state();
+        }
+        // 9.9 Discord × VRChat: Mitgliedschaft der verknüpften Personen + freigegebene Rollen-Aufträge (Discord → VRChat), gleiche Pause/Budget/Grenze je Lauf
+        if (!empty($c['features']['dcsync']) && (int)($s['run_dcsync'] ?? 0) + 300 <= vg_now()) {
+            try {
+                require_once __DIR__ . '/dcsync.php';
+                $r = dcs_run($writes);
+                vg_state_set(['run_dcsync' => vg_now(), 'res_dcsync' => $r, 'err_dcsync' => '']);
+                $out[] = 'Discord-Abgleich: ' . $r;
+            } catch (Throwable $e) {
+                vg_state_set(['run_dcsync' => vg_now(), 'err_dcsync' => mb_substr($e->getMessage(), 0, 200)]);
+                $out[] = 'Discord-Abgleich: ' . $e->getMessage();
+            }
         }
         vg_state_set(['last_pause' => '', 'last_run' => vg_now()]);
         return $out ? implode(' · ', $out) : 'nichts fällig';

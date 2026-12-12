@@ -517,6 +517,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower, Schlüssel nach der Zustellung weg
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/albums.php'; al_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: 📸 eigene Alben + eigene Bilder (vor dem Trennen der VRChat-Verbindung) */ }
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/chatwait.php'; cw_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: Warte-Einträge + eigene Blockliste */ }
+    try { require_once __DIR__ . '/dcsync.php'; dcs_delete_user($uid); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand, Aufträge, Vermerke */ }
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
     try { require_once APP_ROOT . '/inc/modules/pageblocks.php'; pb_user_deleted($uid); } catch (Throwable $e) { /* 9.9: Seiten-Baukasten */ }
@@ -554,6 +555,8 @@ function me_privacy(int $uid): array {
     try { require_once __DIR__ . '/collab.php'; $q = cb_db()->prepare("SELECT COUNT(*) FROM collab_posts WHERE user_id = ? AND status IN ('open', 'review')"); $q->execute([$uid]); $out['collab'] = (int)$q->fetchColumn(); } catch (Throwable $e) { $out['collab'] = 0; }
     try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_count_user($uid); } catch (Throwable $e) { $out['feedback'] = ['items' => 0, 'votes' => 0]; }   // 9.4
     try { $vid = me_rooms_vrc($uid); if ($vid !== '') { require_once APP_ROOT . '/inc/modules/rooms.php'; $out['chatrooms'] = rm_count_vrc($vid); } else $out['chatrooms'] = null; } catch (Throwable $e) { $out['chatrooms'] = null; }   // 9.5
+    // 9.9 Discord ↔ Nexus: Rollen-Abgleich (Standard an, abschaltbar) und „online in VRChat“ im Discord (Standard aus)
+    try { require_once __DIR__ . '/dcsync.php'; $out['discord'] = ['linked' => (string)(user_load($uid)['discord_id'] ?? '') !== ''] + dcs_prefs_from($d); } catch (Throwable $e) { $out['discord'] = null; }
     return $out;
 }
 function me_privacy_act(int $uid, string $act, array $in): string {
@@ -599,6 +602,10 @@ function me_privacy_act(int $uid, string $act, array $in): string {
             $n = mcc_revoke_user($uid, $tag);
             audit('Datenschutz', ($act === 'mcc_all' ? 'alle Claude-Zugriffe widerrufen' : 'Claude-Verbindung getrennt') . ' (' . $n . ')', 'security');
             return $n ? 'Claude-Zugriff widerrufen – die Verbindung endet sofort.' : 'Nichts zu widerrufen.';
+        case 'dc_sync_on': case 'dc_sync_off': case 'dc_online_on': case 'dc_online_off':   // 9.9 Discord ↔ Nexus
+        case 'dc_supporter_on': case 'dc_supporter_off': case 'dc_warn_on': case 'dc_warn_off':
+            require_once __DIR__ . '/dcsync.php';
+            return dcs_prefs_set($uid, explode('_', $act)[1], str_ends_with($act, '_on'));
         case 'newsletter_off':   // 9.3
             require_once __DIR__ . '/newsletter.php';
             news_unsubscribe_user($uid);

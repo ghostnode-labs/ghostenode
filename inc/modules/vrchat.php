@@ -648,6 +648,7 @@ function vrc_account(int $uid): ?array {
 function vrc_disconnect(int $uid, bool $remote = true): void {
     $a = vrc_account($uid);
     if ($a && $remote && $a['cookie_jar']) { try { vrc_http($a['cookie_jar'], 'PUT', '/logout'); } catch (Throwable $e) {} }
+    if ($a) { try { require_once __DIR__ . '/dcsync.php'; dcs_forget_vrc((string)$a['vrc_id']); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand/Vermerke dieser VRChat-ID */ } }
     vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
     if ($a) vrc_nexus_revoke_gn($uid, (string)$a['vrc_id']);   // über GhostNode verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
 }
