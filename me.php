@@ -97,6 +97,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($_POST['action'] === 'kofi_unlink') { kr_unlink($uid); $msg = 'Ko-fi-Verknüpfung gelöst – künftige Zahlungen werden nicht mehr automatisch zugeordnet.'; }
                 else { $GLOBALS['kofi_new_code'] = kr_code_new($uid); $msg = 'Neuer Ko-fi-Code erzeugt.'; }
                 break;
+            case 'lic_xfer': case 'lic_xfer_ans': case 'lic_dev': case 'lic_remind':   // 9.9 Lizenzen 2.0 (inc/modules/nexuslic.php)
+                require_once __DIR__ . '/inc/modules/nexuslic.php';
+                if (!empty($me['preview'])) throw new RuntimeException('Nicht während „Ansicht als Rolle“.');
+                try {
+                    $act = (string)$_POST['action'];
+                    if ($act === 'lic_remind') { $dd = nl_remind_set($uid, (int)($_POST['days'] ?? -1)); $msg = $dd ? 'Erinnerung ' . $dd . ' Tage vor Ablauf.' : 'Erinnerung ausgeschaltet.'; }
+                    elseif ($act === 'lic_dev') {
+                        $on = ($_POST['on'] ?? '0') === '1';
+                        nl_device_set(nl_key_of_vid(nl_user_vid($uid), (string)($_POST['kid'] ?? '')), (int)($_POST['dev'] ?? 0), !$on, 'web:' . user_label($me));
+                        audit($on ? 'Nexus-Lizenz: Gerät wieder zugelassen' : 'Nexus-Lizenz: Gerät entfernt', (string)($_POST['kid'] ?? ''), 'security', $me);
+                        $msg = $on ? 'Gerät wieder zugelassen.' : 'Gerät entfernt – die App auf diesem Gerät legt den Schlüssel bei der nächsten Prüfung weg.';
+                    } elseif ($act === 'lic_xfer') {
+                        $xr = nl_transfer_start($uid, (string)($_POST['kid'] ?? ''), (string)($_POST['to'] ?? ''), 'web:' . user_label($me));
+                        $msg = 'Anfrage an „' . $xr['to'] . '“ geschickt – der Schlüssel wechselt erst, wenn das Konto annimmt (' . NL_XFER_DAYS . ' Tage Zeit).';
+                    } else {
+                        $op = (string)($_POST['op'] ?? '');
+                        $xr = nl_transfer_answer($uid, (string)($_POST['tid'] ?? ''), $op, 'web:' . user_label($me));
+                        $msg = ['accepted' => 'Schlüssel übernommen – er erscheint in der App über dein Nexus-Konto automatisch.', 'declined' => 'Übertragung abgelehnt.', 'cancelled' => 'Übertragung zurückgezogen.'][$xr['status']] ?? 'Erledigt.';
+                    }
+                } catch (NwError $e) { throw new RuntimeException($e->getMessage()); }
+                break;
             case 'delete':
                 me_delete(user_load($uid) + $me, (string)($_POST['confirm'] ?? ''), (string)($_POST['password'] ?? ''));
                 auth_logout();
@@ -112,7 +133,8 @@ if (docs_user_allowed($me) && docs_url() !== '') $TABS = array_slice($TABS, 0, -
 if (!isset($TABS[$tab])) $tab = 'notes';
 $notes = $tab === 'notes' ? me_notes($me) : [];
 $unread = $tab === 'notes' ? count(array_filter($notes, fn($n) => $n['new'])) : 0;
-$lic = $tab === 'lic' ? me_licences($uid) : null;
+$lic = null;
+if ($tab === 'lic') { require_once __DIR__ . '/inc/modules/nexuslic.php'; try { $lic = nl_user_overview($uid); } catch (Throwable $e) { $lic = ['linked' => false, 'keys' => [], 'incoming' => [], 'remind' => NL_REMIND_DEFAULT]; $err = $err ?: 'Lizenzen gerade nicht verfügbar.'; } }   // 9.9 Lizenzen 2.0
 $base = acc_base_url();
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mein Bereich · GhostNode</title>
 <link rel="stylesheet" href="assets/css/hud.css">
@@ -133,7 +155,8 @@ body.me{padding:0;display:block}
 .me-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;width:100%}
 .me-themes label{display:flex;gap:6px;align-items:center;padding:8px;border:1px solid var(--border-color);cursor:pointer;min-width:0}
 .ok{color:var(--accent-green)}.bad{color:var(--accent-red)}
-.lic{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:.85rem}.lic div{padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.lic-key{border-bottom:1px solid rgba(255,255,255,.08);padding:6px 0 10px}.lic-key:last-child{border-bottom:0}
+.lic-dev summary{cursor:pointer;min-height:28px;display:flex;align-items:center;color:var(--accent-cyan);font-size:.85rem}.lic-dev summary:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
 .muted{color:var(--text-muted);font-size:.85rem}
 code{background:rgba(255,255,255,.06);padding:1px 6px}
 </style></head><body class="me">
@@ -246,14 +269,34 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <div class="me-row"><label>Ereignisse</label><?php foreach (ME_HOOK_EVENTS as $k => $l) echo '<label style="min-width:0"><input type="checkbox" name="events[]" value="' . e($k) . '" checked> ' . e($l) . '</label>'; ?></div>
 <button class="btn">＋ Hinzufügen</button></form></div>
 
-<?php elseif ($tab === 'lic'): ?>
+<?php elseif ($tab === 'lic'): $licStat = ['valid' => ['✓ gültig', 'ok'], 'expiring' => ['⏳ läuft bald ab', ''], 'expired' => ['abgelaufen', 'bad'], 'revoked' => ['⛔ gesperrt', 'bad']]; ?>
+<?php if ($lic['incoming']): ?><div class="me-card" id="lic-in"><h3>📨 Übertragung an dich</h3>
+<?php foreach ($lic['incoming'] as $t): ?><div class="me-row"><span style="flex:1"><b data-no-i18n><?php echo e($t['from']); ?></b> möchte dir einen Schlüssel übertragen: <?php echo e(implode(', ', array_map(fn($x) => NL_TAGS[$x][0] . ' ' . NL_TAGS[$x][1], $t['tags'])) ?: '–'); ?> · gültig bis <?php echo $t['exp'] ? date('d.m.Y', $t['exp']) : 'unbegrenzt'; ?><br><small class="muted">Anfrage gilt bis <?php echo date('d.m.Y H:i', $t['expires']); ?>. Der Schlüssel wird für dein verbundenes VRChat-Konto neu ausgestellt.</small></span>
+<form method="POST"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_xfer_ans"><input type="hidden" name="tid" value="<?php echo e($t['id']); ?>"><button class="btn btn-gold" name="op" value="accept">✓ Annehmen</button> <button class="btn" name="op" value="decline">Ablehnen</button></form></div><?php endforeach; ?></div><?php endif; ?>
 <div class="me-card"><h3>🔑 Meine Lizenzen</h3>
-<?php if (!$lic['linked']): ?><p class="muted">Verbinde zuerst dein VRChat-Konto im <a href="nexus.php">VRC Nexus</a> – Schlüssel gehören immer zu einer VRChat-ID.</p>
-<?php elseif (!$lic['keys']): ?><p class="muted">Zu <code><?php echo e($lic['vrc_id']); ?></code> sind keine Schlüssel bekannt. Eingegebene Schlüssel siehst du auch in der App unter Einstellungen → Erweitert.</p>
-<?php else: ?><div class="lic"><div><b>Rollen</b></div><div><b>gültig bis</b></div><div><b>Status</b></div>
-<?php foreach ($lic['keys'] as $k): $exp = (int)$k['exp']; $st = (int)$k['revoked'] ? '<span class="bad">⛔ gesperrt</span>' : ($exp && $exp < time() ? '<span class="bad">abgelaufen</span>' : ($exp && $exp < time() + 14 * 86400 ? '⏳ läuft bald ab' : '<span class="ok">✓ gültig</span>')); ?>
-<div><?php echo e(str_replace(',', ', ', (string)$k['roles']) ?: '–'); ?></div><div><?php echo $exp ? date('d.m.Y', $exp) : 'unbegrenzt'; ?></div><div><?php echo $st; ?></div><?php endforeach; ?></div>
-<p class="muted">Verlängern oder übertragen kann die Besitzerin – schreib ihr im Discord.</p><?php endif; ?></div>
+<?php if (!$lic['linked']): ?><p class="muted">Verbinde zuerst dein VRChat-Konto im <a href="nexus.php">VRC Nexus</a> – Schlüssel gehören immer zu einer VRChat-ID (und die VRChat-ID darf nur an diesem einen GhostNode-Konto hängen).</p>
+<?php elseif (!$lic['keys']): ?><p class="muted">Zu <code data-no-i18n><?php echo e($lic['vrc_id']); ?></code> sind keine Schlüssel bekannt. Eingegebene Schlüssel siehst du auch in der App unter Einstellungen → Erweitert.</p>
+<?php else: foreach ($lic['keys'] as $k): [$stTxt, $stCls] = $licStat[$k['status']] ?? [$k['status'], '']; $live = in_array($k['status'], ['valid', 'expiring'], true); ?>
+<div class="lic-key">
+<div class="me-row"><span style="flex:1"><b><?php echo e(implode(', ', array_map(fn($x) => NL_TAGS[$x][0] . ' ' . NL_TAGS[$x][1], $k['tags'])) ?: '–'); ?></b><br><small class="muted">Schlüssel <code data-no-i18n><?php echo e($k['id']); ?></code> · ausgestellt <?php echo $k['iat'] ? date('d.m.Y', $k['iat']) : '–'; ?><?php echo $k['replaced_by'] !== '' ? ' · ersetzt durch <code data-no-i18n>' . e($k['replaced_by']) . '</code>' : ''; ?></small></span>
+<span>gültig bis <b><?php echo $k['exp'] ? date('d.m.Y', $k['exp']) : 'unbegrenzt'; ?></b><?php echo $k['days_left'] !== null && $live ? ' <small class="muted">(' . (int)$k['days_left'] . ' Tage)</small>' : ''; ?></span>
+<span class="<?php echo $stCls; ?>"><?php echo e($stTxt); ?></span></div>
+<details class="lic-dev"<?php echo $live && $k['devices'] ? ' open' : ''; ?>><summary>💻 Geräte (<?php echo count(array_filter($k['devices'], fn($d) => !$d['removed'])); ?>)</summary>
+<?php if (!$k['devices']): ?><p class="muted">Noch kein Gerät gemeldet – die App meldet sich bei der nächsten Online-Prüfung.</p><?php endif; ?>
+<?php foreach ($k['devices'] as $dv): ?><form method="POST" class="me-row"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_dev"><input type="hidden" name="kid" value="<?php echo e($k['id']); ?>"><input type="hidden" name="dev" value="<?php echo (int)$dv['id']; ?>"><input type="hidden" name="on" value="<?php echo $dv['removed'] ? '1' : '0'; ?>">
+<span style="flex:1"><span data-no-i18n><?php echo e($dv['name']); ?></span><?php echo $dv['version'] !== '' ? ' <small class="muted" data-no-i18n>v' . e($dv['version']) . '</small>' : ''; ?><br><small class="muted"><?php echo $dv['removed'] ? ($dv['removed_by'] === 'revoked' ? 'durch die Sperre entzogen' : 'entfernt') . ' am ' . date('d.m.Y', $dv['removed_at']) : 'zuletzt geprüft ' . date('d.m.Y H:i', $dv['last_seen']); ?></small></span>
+<?php if (!$dv['removed']): ?><button class="btn btn-sm">✕ Entfernen</button><?php elseif ($live): ?><button class="btn btn-sm">↺ Wieder zulassen</button><?php endif; ?></form><?php endforeach; ?></details>
+<?php if ($live): ?><details class="lic-dev"><summary>⇄ Übertragen</summary>
+<?php if ($k['transfer_pending']): ?><form method="POST" class="me-row"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_xfer_ans"><input type="hidden" name="op" value="cancel"><input type="hidden" name="tid" value="<?php echo e($k['transfer_pending']['id']); ?>"><span style="flex:1" class="muted">Wartet auf Bestätigung des Empfängers (bis <?php echo date('d.m.Y', $k['transfer_pending']['expires']); ?>).</span><button class="btn btn-sm">Zurückziehen</button></form>
+<?php elseif ($k['transfer_block'] !== ''): ?><p class="muted"><?php echo e($k['transfer_block']); ?></p>
+<?php else: ?><form method="POST" class="me-row"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_xfer"><input type="hidden" name="kid" value="<?php echo e($k['id']); ?>">
+<label for="licTo<?php echo e($k['id']); ?>">GhostNode-Benutzername</label><input type="text" id="licTo<?php echo e($k['id']); ?>" name="to" maxlength="64" required autocomplete="off"><button class="btn btn-gold">Anfrage senden</button></form>
+<p class="muted">Das andere Konto muss mit seinem VRChat-Konto verbunden sein und bestätigen. Der Schlüssel wird dann für dessen VRChat-ID neu ausgestellt (gleiche Tags, gleicher Ablauf); dein Schlüssel und seine Geräte werden gesperrt. Höchstens <?php echo NL_XFER_DAY_LIMIT; ?> Anfragen am Tag.</p><?php endif; ?></details><?php endif; ?>
+</div>
+<?php endforeach; endif; ?></div>
+<form method="POST" class="me-card"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_remind"><h3>⏰ Ablauf-Erinnerung</h3>
+<div class="me-row"><label for="licRemind">Erinnern</label><select id="licRemind" name="days"><?php foreach (NL_REMIND_CHOICES as $dd) echo '<option value="' . $dd . '"' . ($dd === $lic['remind'] ? ' selected' : '') . '>' . ($dd ? $dd . ' Tage vor Ablauf' : 'nie') . '</option>'; ?></select><button class="btn">Speichern</button></div>
+<p class="muted">Die Erinnerung kommt in dein internes Postfach und unter 🔔 Benachrichtigungen. Die App erinnert zusätzlich selbst 14, 7 und 1 Tag vorher.</p></form>
 
 <?php elseif ($tab === 'kofi'): require_once __DIR__ . '/inc/modules/kofirole.php'; $kp = kr_profile($uid); $kcode = (string)($GLOBALS['kofi_new_code'] ?? ''); ?>
 <div class="me-card"><h3>💖 Ko-fi-Supporter</h3>

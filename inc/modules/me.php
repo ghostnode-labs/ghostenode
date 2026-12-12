@@ -352,6 +352,10 @@ function me_notes(array $u): array {
             foreach (array_slice((array)($in['items'] ?? []), 0, 10) as $x) $out[] = ['t' => (int)($x['created'] ?? 0), 'icon' => '💬', 'title' => (string)($x['name'] ?? 'Jemand') . ' hat geantwortet', 'sub' => mb_substr((string)($x['text'] ?? ''), 0, 90), 'href' => 'nexus.php#community'];
         }
     } catch (Throwable $e) { /* ohne VRChat-Verbindung keine Community */ }
+    try {   // 9.9: bald ablaufende Lizenz-Schlüssel + offene Übertragungen (Einstellung „Ablauf-Erinnerung“ unter 🔑 Lizenzen)
+        require_once APP_ROOT . '/inc/modules/nexuslic.php';
+        foreach (nl_user_notes((int)$u['id']) as $n) $out[] = $n;
+    } catch (Throwable $e) { /* ohne Lizenz-Register */ }
     try {   // 9.6: ungelesene Mails im internen Postfach
         require_once APP_ROOT . '/inc/modules/inbox.php';
         if ($n = inbox_note((int)$u['id'])) $out[] = $n;
@@ -498,6 +502,7 @@ function me_export(array $u): array {
     try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_export($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center */ }
     try { require_once __DIR__ . '/spaces.php'; $out['community_spaces'] = cs_export_user($uid); $out['automod'] = am_export_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume, Auto-Moderation */ }
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/rooms.php'; $out['chatrooms'] = rm_export_vrc($vid); } } catch (Throwable $e) { /* 9.5: Chaträume */ }
+    try { require_once __DIR__ . '/nexuslic.php'; $lo = nl_user_overview($uid); $out['licences'] = ['vrc_id' => $lo['vrc_id'], 'keys' => $lo['keys'], 'remind_days' => $lo['remind'], 'note' => 'Die signierten Schlüssel selbst werden nicht exportiert (sie stehen in der App).']; } catch (Throwable $e) { /* 9.9: Lizenzen 2.0 */ }
     try { require_once __DIR__ . '/avatar.php'; $out['profile_picture'] = av_export_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild */ }
     try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload (Liste mit Links, ohne IP-Prüfsummen) */ }
     try { require_once __DIR__ . '/idcheck.php'; $out['age_id_check'] = idc_export_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: nur Ergebnis-Daten, nie das Bild */ }

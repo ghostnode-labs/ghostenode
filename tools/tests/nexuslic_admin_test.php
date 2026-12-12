@@ -57,7 +57,7 @@ set_setting('nexuslic_server_cert', ''); set_setting('nexuslic_server_cert_revok
 nl_schema();
 $cols = db_columns($db, 'lic_keys');
 t(!array_diff(['src', 'issued_by', 'replaced_by', 'ext', 'token'], $cols) && in_array('lic_log', db_tables($db), true), 'Migration 3: neue Spalten + Tabelle lic_log (' . $engine . ')');
-t(setting('nexuslic_schema', '') === '3' && (string)$db->query("SELECT src FROM lic_keys WHERE id = 'alt000000001'")->fetchColumn() === 'app', 'Migration 3: alte Einträge bleiben (Quelle „app“)');
+t(in_array(setting('nexuslic_schema', ''), ['3', '4'], true) && (string)$db->query("SELECT src FROM lic_keys WHERE id = 'alt000000001'")->fetchColumn() === 'app', 'Migration 3: alte Einträge bleiben (Quelle „app“)');
 
 // ---------- Tags: gleiche Liste wie die App, nur Abzeichen, Kontrast ----------
 t(implode(',', array_keys(NL_TAGS)) === T_TAGS, 'Tags: Liste identisch mit der App (' . implode(',', array_keys(NL_TAGS)) . ')');
@@ -102,7 +102,7 @@ t(throws(fn() => nl_issue('kein-uid', ['vip'], 30, '', '', 'web:test'), '/VRChat
 $iss = nl_issue('https://vrchat.com/home/user/' . strtoupper($U('a')), ['supporter', 'vip', 'translator', 'quatsch'], 30, 'Alice', '=HYPERLINK("x")', 'web:tester');
 $row = nl_row($iss['id']);
 $p = payload($iss['token']);
-t($row && $row['src'] === 'web' && $row['uid'] === $U('a') && $row['roles'] === 'supporter,vip,translator' && $row['issued_by'] === 'web:tester' && $row['token'] === $iss['token'], 'Ausstellen: Eintrag (Quelle Webseite, Profil-Link → ID, unbekanntes Tag fällt weg)');
+t($row && $row['src'] === 'web' && $row['uid'] === $U('a') && $row['roles'] === 'supporter,vip,translator' && $row['issued_by'] === 'web:tester' && $row['token'] === '' && nl_token_get($row) === $iss['token'], 'Ausstellen: Eintrag (Quelle Webseite, Profil-Link → ID, unbekanntes Tag fällt weg)');
 t($p['uid'] === $U('a') && $p['f'] === ['supporter', 'vip', 'translator'] && abs($p['exp'] - (time() + 30 * 86400)) < 5 && nw_auth($iss['token'])['kid'] === $iss['id'], 'Ausstellen: signierter NXK1-Schlüssel (30 Tage) ist gültig');
 t(nl_token_ok($iss['token'], $iss['id'], $U('a')), 'Ausstellen: Zustellung über a=mine möglich');
 t(nl_tags_for($U('a')) === ['supporter', 'vip', 'translator'], 'Profil-Abzeichen: neue Tags sichtbar');
@@ -117,7 +117,7 @@ t(array_column($m['keys'], 'id') === [$iss['id']] && $m['keys'][0]['token'] === 
 // ---------- Verlängern ----------
 $ex = nl_extend($iss['id'], 90, 'web:tester');
 $r2 = nl_row($iss['id']);
-t($ex['id'] === $iss['id'] && $ex['exp'] >= (int)$row['exp'] + 90 * 86400 - 5 && (int)$r2['ext'] === 1 && $r2['token'] === $ex['token'] && payload($ex['token'])['exp'] === $ex['exp'], 'Verlängern: gleiche ID, +90 Tage ab altem Ablauf, neuer Schlüssel gespeichert');
+t($ex['id'] === $iss['id'] && $ex['exp'] >= (int)$row['exp'] + 90 * 86400 - 5 && (int)$r2['ext'] === 1 && nl_token_get($r2) === $ex['token'] && $r2['token'] === '' && payload($ex['token'])['exp'] === $ex['exp'], 'Verlängern: gleiche ID, +90 Tage ab altem Ablauf, neuer Schlüssel gespeichert');
 t(nw_auth($ex['token'])['kid'] === $iss['id'], 'Verlängern: neuer Schlüssel gültig');
 t(nl_extend($iss['id'], 0, 'web:tester')['exp'] === 0, 'Verlängern: unbegrenzt');
 
@@ -129,7 +129,7 @@ t(throws(fn() => nl_user_tags($U('d'), ['vip'], 0, '', '', 'web:t'), '/Moderator
 // ---------- Tags ändern (je Schlüssel) ----------
 $ch = nl_set_tags($iss['id'], ['creator', 'og'], 'web:tester');
 $old = nl_row($iss['id']); $nw = nl_row($ch['id']);
-t((int)$old['revoked'] === 1 && $old['revoked_src'] === 'web' && $old['replaced_by'] === $ch['id'] && $old['token'] === '' && in_array($iss['id'], nl_revoked(), true), 'Tags ändern: alter Schlüssel gesperrt + „ersetzt durch“');
+t((int)$old['revoked'] === 1 && $old['revoked_src'] === 'web' && $old['replaced_by'] === $ch['id'] && $old['token'] === '' && $old['token_enc'] === '' && in_array($iss['id'], nl_revoked(), true), 'Tags ändern: alter Schlüssel gesperrt + „ersetzt durch“');
 t($nw['roles'] === 'creator,og' && $nw['uid'] === $U('a') && (int)$nw['exp'] === 0 && $nw['name'] === 'Alice', 'Tags ändern: neuer Schlüssel, gleiche Person, gleicher Ablauf, Name bleibt');
 t(throws(fn() => nw_auth($ex['token']), '/gesperrt/'), 'Tags ändern: alter Schlüssel wird überall abgelehnt');
 t(nl_tags_for($U('a')) === ['creator', 'og'], 'Profil-Abzeichen: nur noch die neuen Tags');
@@ -169,7 +169,7 @@ $sy = nl_sync_apply(['uid' => 'owner-test', 'owner' => true], [
     ['id' => $ut['id'], 'uid' => $U('a'), 'name' => 'Überschrieben', 'f' => ['beta'], 'iat' => 1, 'exp' => 5, 'note' => 'x', 'revoked' => false, 'token' => ''],
     ['id' => 'app00000new1', 'uid' => $U('0'), 'name' => 'Gina', 'f' => ['supporter'], 'iat' => time(), 'exp' => 0, 'note' => '', 'revoked' => false]]);
 $w = nl_row($ut['id']);
-t($w['roles'] === 'vip,streamer' && $w['name'] === 'Alice' && $w['token'] !== '' && (int)$w['exp'] === 0, 'Abgleich: Web-Schlüssel bleibt unverändert (Tags, Name, Zustellung)');
+t($w['roles'] === 'vip,streamer' && $w['name'] === 'Alice' && nl_token_get($w) !== '' && (int)$w['exp'] === 0, 'Abgleich: Web-Schlüssel bleibt unverändert (Tags, Name, Zustellung)');
 t(nl_row('app00000new1')['src'] === 'app', 'Abgleich: App-Schlüssel kommen wie bisher an');
 $wid = array_column($sy['web'], 'id');
 t(in_array($ut['id'], $wid, true) && !in_array('app00000new1', $wid, true) && $sy['server_pub'] === T_PUB && !str_contains(json_encode($sy), 'NXK1.'), 'Abgleich: Antwort enthält Web-Schlüssel (nur Inhalt) + öffentlichen Server-Schlüssel');
@@ -255,9 +255,9 @@ try {
     t($r['code'] === 302 && $hrow && $hrow['roles'] === 'vip,event' && $hrow['src'] === 'web' && str_starts_with((string)$hrow['issued_by'], 'web:'), 'mit licenses.manage: ausgestellt (302 zurück zum Bereich)');
     t(!str_contains($r['head'], 'NXK1.'), 'Weiterleitung enthält den Schlüssel nicht (nur in der Sitzung)');
     $r = req('/admin.php?tab=nx_lic', $jl);
-    t($r['code'] === 200 && str_contains($r['body'], 'lic-grid') && str_contains($r['body'], (string)$hrow['token']), 'Bereich sichtbar, neuer Schlüssel einmal angezeigt');
+    t($r['code'] === 200 && str_contains($r['body'], 'lic-grid') && str_contains($r['body'], nl_token_get($hrow)), 'Bereich sichtbar, neuer Schlüssel einmal angezeigt');
     $r = req('/admin.php?tab=nx_lic', $jl);
-    t(!str_contains($r['body'], (string)$hrow['token']), '… und beim nächsten Aufruf nicht mehr');
+    t(nl_token_get($hrow) !== '' && !str_contains($r['body'], nl_token_get($hrow)), '… und beim nächsten Aufruf nicht mehr');
     $r = req('/admin.php', $jl, ['tab' => 'nx_lic', 'action' => 'lic_issue', 'uid' => $U('1'), 'tags' => ['mod'], 'days' => 30], $same);
     t($r['code'] === 302 && str_contains(urldecode($r['head']), 'Moderator'), 'Moderator über die Webseite: abgelehnt mit Hinweis');
     $r = req('/admin.php', $jl, ['tab' => 'nx_lic', 'action' => 'lic_revoke', 'id' => $hrow['id'], 'on' => '1'], $same);
