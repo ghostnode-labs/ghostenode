@@ -88,7 +88,7 @@ $page = req('/Roadmap.php', $jA);
 preg_match_all('/<form method="POST" action="Roadmap.php" class="rm-vf">(?:<input type="hidden" name="_csrf"[^>]*>)?<input type="hidden" name="rm_act" value="vote"><input type="hidden" name="key" value="([0-9a-f]{16})"/', $page['body'], $m);
 $keys = array_values(array_unique($m[1]));
 t(count($keys) > 20 && str_contains($page['body'], 'name="_csrf"') && str_contains($page['body'], 'aria-pressed="false"'), 'angemeldet: Stimmen-Formulare mit CSRF-Feld (' . count($keys) . ')');
-$kA = $keys[3]; $kB = $keys[4];   // zwei Punkte derselben Gruppe (Sortierung gilt je Gruppe); bei Statusänderungen ggf. anpassen
+$kA = $keys[1]; $kB = $keys[2];   // zwei Punkte desselben Themas (Spalte Planung, Thema „Als Nächstes“) (Sortierung gilt je Gruppe); bei Statusänderungen ggf. anpassen
 // 18+ und erledigt (Schlüssel wie in Roadmap.php: sha1 der Gruppe + Text)
 $kAdult = substr(sha1('5x|5.8 – 🔞 NSFW 2.0|Erweiterungen für Spielzeug, Szenen und Avatar-Systeme'), 0, 16);
 $kDone = substr(sha1('5x|Bereits erschienen: 5.0 – 5.2|Avatar-Presets: Outfits und Zustände speichern, laden, als Makro-Schritt'), 0, 16);
