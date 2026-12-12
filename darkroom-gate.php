@@ -32,6 +32,11 @@ if (!$me) {
 $why = dr_issue_reason($me);
 if ($why !== '') {
     audit('Darkroom: Einlass verweigert', dr_reason_text($why), 'security', $me);
+    if ($why === 'zweifaktor') {   // klare Meldung mit Link zur Einrichtung
+        http_response_code(403); header('Content-Type: text/html; charset=utf-8');
+        echo dr_page('Zwei-Faktor fehlt', dr_reason_text($why), DR_2FA_SETUP, 'Zwei-Faktor einrichten');
+        exit;
+    }
     render_notice_page(403, '⛔', 'Kein Zugang zum Darkroom', dr_reason_text($why));
     exit;
 }

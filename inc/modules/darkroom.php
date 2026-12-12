@@ -127,7 +127,7 @@ function dr_issue_reason(?array $u): string {
         if (!empty($u['must_change_pw'])) return 'passwort';
         $full = user_load((int)$u['id']) ?: $u;
         if (function_exists('sec_session_ok') && !sec_session_ok($full)) return 'sicherheit';
-        if (setting('oidc_require_2fa', '0') === '1' && !user_has_2fa($full)) return 'zweifaktor';
+        if (($z = dr_2fa_reason($full, true)) !== '') return $z;   // Zwei-Faktor IMMER (unabhängig von oidc_require_2fa)
         if (current_session_id() === '') return 'login';
         return '';
     } catch (Throwable $e) {
@@ -135,6 +135,29 @@ function dr_issue_reason(?array $u): string {
         return 'fehler';
     }
 }
+
+/**
+ * 🔞 Zwei-Faktor ist für den Darkroom IMMER Pflicht (Leitung 2026-12-12, wie phpMyAdmin) – unabhängig von „oidc_require_2fa“.
+ * 'zweifaktor' = Konto hat keinen zweiten Faktor (Authenticator-App, Passkey, Sicherheitsschlüssel);
+ * mit $session = true zusätzlich 'zweifaktor_anmeldung' = DIESE Anmeldung der Webseite lief ohne zweiten Faktor (oder ist eine alte Sitzung
+ * ohne Angabe der Faktoren). Ein Wiederherstellungscode zählt als zweiter Faktor (wie bei der Anmeldung selbst). Fehler → 'fehler'.
+ */
+function dr_2fa_reason(array $u, bool $session = false): string {
+    try {
+        if (!function_exists('user_has_2fa')) require_once dirname(__DIR__) . '/core/webauthn.php';
+        if (!user_has_2fa($u)) return 'zweifaktor';
+        if (!$session) return '';
+        if ((int)($_SESSION['auth']['uid'] ?? 0) !== (int)($u['id'] ?? -1)) return 'zweifaktor_anmeldung';
+        $f = $_SESSION['auth']['factors'] ?? null;
+        if (!is_array($f)) return 'zweifaktor_anmeldung';
+        return (sec_done_types($f) || !empty($_SESSION['auth']['rec'])) ? '' : 'zweifaktor_anmeldung';
+    } catch (Throwable $e) {
+        error_log('darkroom: Zwei-Faktor-Prüfung fehlgeschlagen – ' . $e->getMessage());
+        return 'fehler';
+    }
+}
+/** Adresse der Zwei-Faktor-Einrichtung auf der Webseite (relativ zur Webseite) */
+const DR_2FA_SETUP = 'admin.php?tab=account#tfa';
 
 /** deutsche Erklärung je Grund */
 function dr_reason_text(string $why): string {
@@ -150,7 +173,8 @@ function dr_reason_text(string $why): string {
         'alter' => 'Nur mit „Verified 18+“ und eingeschaltetem NSFW-Schalter (Mein Bereich → 18+). Rollen oder Rechte allein reichen nie.',
         'passwort' => 'Bitte zuerst dein Passwort ändern.',
         'sicherheit' => 'Deine Sicherheitsstufe verlangt eine Anmeldung mit allen Faktoren – bitte abmelden und mit allen Faktoren neu anmelden.',
-        'zweifaktor' => 'Der Darkroom geht nur mit Zwei-Faktor-Anmeldung (Mein Konto → Zwei-Faktor).',
+        'zweifaktor' => 'Der Darkroom geht nur mit Zwei-Faktor-Anmeldung. Richte sie unter „Mein Konto → Zwei-Faktor“ ein (Authenticator-App, Passkey oder Sicherheitsschlüssel) und öffne den Darkroom dann noch einmal.',
+        'zweifaktor_anmeldung' => 'Diese Anmeldung lief ohne zweiten Faktor. Bitte abmelden und mit Code aus der Authenticator-App, Passkey oder Sicherheitsschlüssel neu anmelden.',
         'aus' => 'Der Darkroom ist auf diesem Server nicht eingerichtet.',
         'abgemeldet' => 'Deine Anmeldung auf der Webseite ist beendet.',
         'fehler' => 'Die Prüfung ist gerade nicht möglich – bitte später erneut versuchen.',
@@ -238,7 +262,7 @@ function dr_revalidate(int $uid, string $wsid, ?int $sv): string {
         if (!$u) return 'login';
         if ($sv !== null && (int)$u['session_version'] !== $sv) return 'abgemeldet';
         if (!dr_ws_alive($wsid, $uid)) return 'abgemeldet';
-        return dr_deny_reason($u);
+        return dr_deny_reason($u) ?: dr_2fa_reason($u);   // Zwei-Faktor entfernt → Tor-Sitzung endet bei der nächsten Neu-Prüfung
     } catch (Throwable $e) {
         error_log('darkroom: Prüfung fehlgeschlagen – ' . $e->getMessage());
         return 'fehler';

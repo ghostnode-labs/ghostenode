@@ -161,6 +161,7 @@ function oidc_user_allowed(array $app, ?array $u): bool {
     if (in_array('darkroom.access', oidc_perm_list($perm), true)) {
         require_once __DIR__ . '/darkroom.php';
         if (dr_deny_reason($u) !== '') return false;
+        if (dr_2fa_reason(isset($u['totp_secret']) ? $u : (user_load((int)$u['id']) ?: $u)) !== '') return false;   // Zwei-Faktor IMMER (Konto); die Anmeldung selbst prüft oauth.php
     }
     // Besitzerin 2026-11-30: Zwei-Faktor ist für „Mit GhostNode anmelden“ NICHT mehr Pflicht (man meldet sich ja auf der Webseite an).
     // Wieder einschaltbar mit der Einstellung „oidc_require_2fa“ = 1. Hat ein Konto selbst eine Sicherheitsstufe gewählt (2FA/3FA/4FA),

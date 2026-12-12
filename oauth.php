@@ -100,7 +100,7 @@ if ($req && !oidc_user_allowed($req[0], $u)) {   // App verlangt ein Recht (z. B
     $rp = (string)($req[0]['req_perm'] ?? '');
     $hasPerm = (bool)array_intersect(oidc_perm_list($rp), $u['permissions'] ?? wa_permissions($u));   // „a|b“: eines genügt (Mailcow)
     $drWhy = '';
-    if ($hasPerm && in_array('darkroom.access', oidc_perm_list($rp), true)) { require_once __DIR__ . '/inc/modules/darkroom.php'; $drWhy = dr_deny_reason($u); }
+    if ($hasPerm && in_array('darkroom.access', oidc_perm_list($rp), true)) { require_once __DIR__ . '/inc/modules/darkroom.php'; $drWhy = dr_deny_reason($u) ?: dr_2fa_reason(user_load((int)$u['id']) ?: $u); }
     if ($drWhy !== '') {   // 🔞 Darkroom: Recht da, aber das Tor sagt nein (Verified 18+, Not-Aus …) – Grund nennen
         audit('App-Anmeldung verweigert', $req[0]['name'] . ' – ' . dr_reason_text($drWhy), 'security');
         if ($none) $back(['error' => 'access_denied']);
@@ -122,6 +122,16 @@ if ($req && (string)($req[0]['req_perm'] ?? '') !== '' && !sec_session_ok(user_l
     if ($none) $back(['error' => 'login_required']);
     $err = 'Deine Sicherheitsstufe „' . SEC_LEVELS[sec_level(user_load((int)$u['id']) ?: $u)][0] . '“ verlangt für „' . $req[0]['name'] . '“ eine Anmeldung mit allen Faktoren dieser Stufe. Bitte abmelden und mit allen Faktoren neu anmelden.';
     $req = null;
+}
+// 🔞 Darkroom: Zwei-Faktor IMMER – auch DIESE Anmeldung muss mit zweitem Faktor gelaufen sein (inc/modules/darkroom.php)
+if ($req && in_array('darkroom.access', oidc_perm_list((string)($req[0]['req_perm'] ?? '')), true)) {
+    require_once __DIR__ . '/inc/modules/darkroom.php';
+    if (($drZ = dr_2fa_reason(user_load((int)$u['id']) ?: $u, true)) !== '') {
+        audit('App-Anmeldung verweigert', $req[0]['name'] . ' – ' . dr_reason_text($drZ), 'security');
+        if ($none) $back(['error' => 'interaction_required']);
+        $err = dr_reason_text($drZ);
+        $req = null;
+    }
 }
 // 9.6: Mastodon – Altersfrage vor der ersten Anmeldung (NICHT Verified 18+). Nein/unter 18 → kein Mastodon, IP nur als Hash gesperrt (inc/modules/mstdn.php)
 // Gilt für die Mastodon-Kennung immer – auch falls sie (falsch eingerichtet) nicht als eigene Dienst-App zählt und über die Zustimmungs-Seite liefe.

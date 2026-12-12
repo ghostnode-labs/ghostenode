@@ -102,6 +102,8 @@ $X = auth_create('drx' . $tag, 'Test-Passwort-123!', $RX, 'Xaver'); $mkv($X);   
 $B = auth_create('drb' . $tag, 'Test-Passwort-123!', $R, 'Bea');    $mkv($B);
 $I = auth_create('dri' . $tag, 'Test-Passwort-123!', $R, 'Ida');    $mkv($I);
 $E = auth_create('dre' . $tag, 'Test-Passwort-123!', $R, 'Emil');   $mkv($E);
+$TOTP = 'JBSWY3DPEHPK3PXP';   // nur Testwert
+$db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$TOTP, $A]);   // Darkroom: Zwei-Faktor ist immer Pflicht
 $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$I]);
 $db->prepare('UPDATE users SET expires_at = ? WHERE id = ?')->execute([date('Y-m-d H:i:s', time() - 3600), $E]);
 $db->prepare("INSERT INTO bans (user_id, label, kind, start_at, state, created) VALUES (?, 'Test', 'perm', ?, 'active', ?)")->execute([$B, time(), time()]);
@@ -149,10 +151,22 @@ t($ok, 'Rücksprung: nur Pfade auf darkroom.<domain>, nie //fremd, \\fremd, http
 // ---------- Ausstellen (Webseite) ----------
 $wsid = bin2hex(random_bytes(16));
 $db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $A, '127.0.0.1', 'test']);
-$_SESSION = ['auth' => ['uid' => $A, 'sid' => $wsid, 'version' => 1, 'last' => time()]];
+$_SESSION = ['auth' => ['uid' => $A, 'sid' => $wsid, 'version' => 1, 'last' => time(), 'factors' => ['password', 'totp'], 'rec' => false]];
 t(dr_issue_reason(user_load($A)) === '', 'Ausstellen: angemeldet, Sicherheitsstufe erfüllt, alles erfüllt → ja');
 $mc = user_load($A); $mc['must_change_pw'] = 1; t(dr_issue_reason($mc) === 'passwort', 'Ausstellen: Passwortwechsel fällig → nein');
-set_setting('oidc_require_2fa', '1'); t(dr_issue_reason(user_load($A)) === 'zweifaktor', 'Ausstellen: Webseite verlangt Zwei-Faktor, Konto hat keinen → nein'); set_setting('oidc_require_2fa', '0');
+// Zwei-Faktor IMMER Pflicht (Leitung 2026-12-12) – auch wenn die Webseite ihn für Apps nicht verlangt (oidc_require_2fa = 0)
+$set2fa = fn(string $v) => $db->prepare('UPDATE users SET totp_secret = ? WHERE id = ?')->execute([$v, $A]);
+$set2fa(''); t(setting('oidc_require_2fa', '0') === '0' && dr_issue_reason(user_load($A)) === 'zweifaktor', 'Ausstellen: Konto ohne Zwei-Faktor → nein (auch ohne oidc_require_2fa)');
+t(str_contains(dr_reason_text('zweifaktor'), 'Mein Konto → Zwei-Faktor') && DR_2FA_SETUP === 'admin.php?tab=account#tfa', 'Meldung nennt die Einrichtung, Link zur Zwei-Faktor-Einrichtung');
+$set2fa($TOTP);
+$_SESSION['auth']['factors'] = ['password']; t(in_array(dr_issue_reason(user_load($A)), ['sicherheit', 'zweifaktor_anmeldung'], true), 'Ausstellen: Konto hat 2FA, aber DIESE Anmeldung nur mit Passwort → nein');
+unset($_SESSION['auth']['factors']); t(dr_issue_reason(user_load($A)) === 'zweifaktor_anmeldung', 'Ausstellen: alte Sitzung ohne Angabe der Faktoren → nein');
+$_SESSION['auth']['factors'] = ['password']; $_SESSION['auth']['rec'] = true; t(dr_issue_reason(user_load($A)) === '', 'Ausstellen: Wiederherstellungscode zählt als zweiter Faktor');
+$_SESSION['auth']['factors'] = ['passkey']; $_SESSION['auth']['rec'] = false; t(dr_issue_reason(user_load($A)) === '', 'Ausstellen: Passkey-Anmeldung → ja');
+$_SESSION['auth']['factors'] = ['password', 'totp'];
+$gsv = (int)user_load($A)['session_version'];
+$set2fa(''); t(dr_revalidate($A, $wsid, $gsv) === 'zweifaktor', 'Neu-Prüfung: Zwei-Faktor entfernt → Tor-Sitzung endet'); $set2fa($TOTP);
+t(dr_revalidate($A, $wsid, $gsv) === '', 'Neu-Prüfung mit Zwei-Faktor → gültig');
 t(dr_issue_reason(user_load($N)) === 'alter', 'Ausstellen: ohne Verified 18+ → nein');
 t(throws(fn() => dr_ticket_issue(user_load($A), '', '/', $C)), 'Ticket nur mit Sitzung der Webseite');
 
@@ -281,6 +295,9 @@ t($pxf['client_id'] !== $c1['client_id'] && !oidc_user_allowed(oa_app_by_client(
 t(oidc_user_allowed($app, user_load($A)) && !oidc_user_allowed($app, user_load($N)) && !oidc_user_allowed($app, user_load($X)) && !oidc_user_allowed($app, user_load($ADM)),
     'OIDC-Anmeldung: nur mit Recht UND Verified 18+ (Admin ohne Verified 18+ → nein)');
 set_setting('discord_nsfw_off', '1'); t(!oidc_user_allowed($app, user_load($A)), 'OIDC-Anmeldung während Not-Aus → nein'); set_setting('discord_nsfw_off', '');
+$set2fa(''); t(setting('oidc_require_2fa', '0') === '0' && !oidc_user_allowed($app, user_load($A)), 'OIDC-Anmeldung Darkroom ohne Zwei-Faktor → nein (auch ohne oidc_require_2fa)'); $set2fa($TOTP);
+$oa = (string)file_get_contents($root . '/oauth.php');
+t(str_contains($oa, "dr_2fa_reason(user_load((int)\$u['id']) ?: \$u, true)"), 'oauth.php: Darkroom verlangt, dass DIESE Anmeldung mit zweitem Faktor lief');
 $subs = oidc_darkroom_allowed_subs(); $blk = oidc_darkroom_blocked_subs();
 t(in_array((string)$A, $subs, true) && !array_intersect([(string)$N, (string)$X, (string)$B, (string)$I, (string)$E], $subs), 'Abgleich: erlaubt nur Recht + Verified 18+');
 t(!array_diff([(string)$N, (string)$B, (string)$I, (string)$E], $blk) && !in_array((string)$A, $blk, true) && !in_array((string)$X, $blk, true),
