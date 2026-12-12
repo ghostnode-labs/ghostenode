@@ -1,0 +1,817 @@
+{
+    "merge": [
+        {
+            "name": "B neuer gewinnt (abgeglichen, kein Konflikt)",
+            "a": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2000,
+                "slots": {
+                    "s1": {
+                        "name": "Alt",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1000,
+                        "bas": 1000
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 3000,
+                "slots": {
+                    "s1": {
+                        "name": "Neu",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 3000,
+                        "bas": 1000
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 3000,
+                "slots": {
+                    "s1": {
+                        "name": "Neu",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 3000,
+                        "bas": 1000
+                    }
+                },
+                "del": []
+            },
+            "conflicts": []
+        },
+        {
+            "name": "A neuer gewinnt (B nur veraltet)",
+            "a": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 5000,
+                "slots": {
+                    "s1": {
+                        "name": "Server",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 5000
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 3000,
+                "slots": {
+                    "s1": {
+                        "name": "Uhr",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 2000,
+                        "bas": 2000
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 5000,
+                "slots": {
+                    "s1": {
+                        "name": "Server",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 5000
+                    }
+                },
+                "del": []
+            },
+            "conflicts": []
+        },
+        {
+            "name": "Konflikt: B gewinnt, A hatte eigene Änderung",
+            "a": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2500,
+                "slots": {
+                    "s1": {
+                        "name": "Web",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 2500
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 4000,
+                "slots": {
+                    "s1": {
+                        "name": "Uhr",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 4000,
+                        "bas": 1000
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 4000,
+                "slots": {
+                    "s1": {
+                        "name": "Uhr",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 4000,
+                        "bas": 1000
+                    }
+                },
+                "del": []
+            },
+            "conflicts": [
+                {
+                    "id": "s1",
+                    "side": "a",
+                    "name": "Web"
+                }
+            ]
+        },
+        {
+            "name": "Konflikt: A gewinnt, B hatte eigene Änderung",
+            "a": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 6000,
+                "slots": {
+                    "s1": {
+                        "name": "Web",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 6000
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 4000,
+                "slots": {
+                    "s1": {
+                        "name": "Uhr",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 4000,
+                        "bas": 1000
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 6000,
+                "slots": {
+                    "s1": {
+                        "name": "Web",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 6000
+                    }
+                },
+                "del": []
+            },
+            "conflicts": [
+                {
+                    "id": "s1",
+                    "side": "b",
+                    "name": "Uhr"
+                }
+            ]
+        },
+        {
+            "name": "Slots nur auf einer Seite werden übernommen",
+            "a": {
+                "v": 3,
+                "active": "a1",
+                "savedAt": 1000,
+                "slots": {
+                    "a1": {
+                        "name": "NurA",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 900
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "b1",
+                "savedAt": 2000,
+                "slots": {
+                    "b1": {
+                        "name": "NurB",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1900
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "b1",
+                "savedAt": 2000,
+                "slots": {
+                    "a1": {
+                        "name": "NurA",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 900
+                    },
+                    "b1": {
+                        "name": "NurB",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1900
+                    }
+                },
+                "del": []
+            },
+            "conflicts": []
+        },
+        {
+            "name": "ohne upd: savedAt des Stands zählt",
+            "a": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 1000,
+                "slots": {
+                    "s1": {
+                        "name": "A",
+                        "food": 73.25,
+                        "level": 2
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2000,
+                "slots": {
+                    "s1": {
+                        "name": "B",
+                        "food": 73.25,
+                        "level": 2
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2000,
+                "slots": {
+                    "s1": {
+                        "name": "B",
+                        "food": 73.25,
+                        "level": 2
+                    }
+                },
+                "del": []
+            },
+            "conflicts": [
+                {
+                    "id": "s1",
+                    "side": "a",
+                    "name": "A"
+                }
+            ]
+        },
+        {
+            "name": "gemischt: upd gegen savedAt",
+            "a": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 9000,
+                "slots": {
+                    "s1": {
+                        "name": "A",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1500
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2000,
+                "slots": {
+                    "s1": {
+                        "name": "B",
+                        "food": 73.25,
+                        "level": 2
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 9000,
+                "slots": {
+                    "s1": {
+                        "name": "B",
+                        "food": 73.25,
+                        "level": 2
+                    }
+                },
+                "del": []
+            },
+            "conflicts": [
+                {
+                    "id": "s1",
+                    "side": "a",
+                    "name": "A"
+                }
+            ]
+        },
+        {
+            "name": "Gleichstand: A bleibt",
+            "a": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 3000,
+                "slots": {
+                    "s1": {
+                        "name": "A",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 3000
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 3000,
+                "slots": {
+                    "s1": {
+                        "name": "B",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 3000,
+                        "bas": 3000
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 3000,
+                "slots": {
+                    "s1": {
+                        "name": "A",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 3000
+                    }
+                },
+                "del": []
+            },
+            "conflicts": []
+        },
+        {
+            "name": "Grabstein löscht, spätere Änderung überlebt",
+            "a": {
+                "v": 3,
+                "active": "s2",
+                "savedAt": 5000,
+                "slots": {
+                    "s1": {
+                        "name": "Weg",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 2000
+                    },
+                    "s2": {
+                        "name": "Bleibt",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 5000
+                    }
+                },
+                "del": {
+                    "s2": 4000
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "s2",
+                "savedAt": 3500,
+                "slots": [],
+                "del": {
+                    "s1": 3000
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s2",
+                "savedAt": 5000,
+                "slots": {
+                    "s2": {
+                        "name": "Bleibt",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 5000
+                    }
+                },
+                "del": {
+                    "s2": 4000,
+                    "s1": 3000
+                }
+            },
+            "conflicts": []
+        },
+        {
+            "name": "active vom neueren Stand, sonst Ausweich",
+            "a": {
+                "v": 3,
+                "active": "x",
+                "savedAt": 1000,
+                "slots": {
+                    "x": {
+                        "name": "X",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1000
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "fehlt",
+                "savedAt": 2000,
+                "slots": {
+                    "y": {
+                        "name": "Y",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 2000
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "x",
+                "savedAt": 2000,
+                "slots": {
+                    "x": {
+                        "name": "X",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1000
+                    },
+                    "y": {
+                        "name": "Y",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 2000
+                    }
+                },
+                "del": []
+            },
+            "conflicts": []
+        },
+        {
+            "name": "mehr als 6: neueste bleiben, Rest gesichert",
+            "a": {
+                "v": 3,
+                "active": "a",
+                "savedAt": 100,
+                "slots": {
+                    "a": {
+                        "name": "a",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 10
+                    },
+                    "b": {
+                        "name": "b",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 20
+                    },
+                    "c": {
+                        "name": "c",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 30
+                    },
+                    "d": {
+                        "name": "d",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 40
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "e",
+                "savedAt": 200,
+                "slots": {
+                    "e": {
+                        "name": "e",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 50
+                    },
+                    "f": {
+                        "name": "f",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 60
+                    },
+                    "g": {
+                        "name": "g",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 70
+                    },
+                    "h": {
+                        "name": "h",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 5
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "e",
+                "savedAt": 200,
+                "slots": {
+                    "b": {
+                        "name": "b",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 20
+                    },
+                    "c": {
+                        "name": "c",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 30
+                    },
+                    "d": {
+                        "name": "d",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 40
+                    },
+                    "e": {
+                        "name": "e",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 50
+                    },
+                    "f": {
+                        "name": "f",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 60
+                    },
+                    "g": {
+                        "name": "g",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 70
+                    }
+                },
+                "del": []
+            },
+            "conflicts": [
+                {
+                    "id": "a",
+                    "side": "a",
+                    "name": "a"
+                },
+                {
+                    "id": "h",
+                    "side": "b",
+                    "name": "h"
+                }
+            ]
+        },
+        {
+            "name": "unbekannte Felder bleiben erhalten",
+            "a": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 1000,
+                "foo": "alt",
+                "slots": {
+                    "s1": {
+                        "name": "A",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1000,
+                        "shop": {
+                            "hat": "crown"
+                        },
+                        "x_watch": 1
+                    }
+                }
+            },
+            "b": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2000,
+                "foo": "neu",
+                "bar": [
+                    1,
+                    2
+                ],
+                "slots": {
+                    "s1": {
+                        "name": "B",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 2000,
+                        "shop": {
+                            "hat": "bow"
+                        },
+                        "x_watch": 2,
+                        "bas": 1000
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2000,
+                "foo": "neu",
+                "bar": [
+                    1,
+                    2
+                ],
+                "slots": {
+                    "s1": {
+                        "name": "B",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 2000,
+                        "shop": {
+                            "hat": "bow"
+                        },
+                        "x_watch": 2,
+                        "bas": 1000
+                    }
+                },
+                "del": []
+            },
+            "conflicts": []
+        },
+        {
+            "name": "leerer Server-Stand",
+            "a": null,
+            "b": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2000,
+                "slots": {
+                    "s1": {
+                        "name": "B",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 2000
+                    }
+                }
+            },
+            "state": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 2000,
+                "slots": {
+                    "s1": {
+                        "name": "B",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 2000
+                    }
+                },
+                "del": []
+            },
+            "conflicts": []
+        }
+    ],
+    "shift": [
+        {
+            "delta": 3600000,
+            "in": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 1700000000000,
+                "del": {
+                    "s9": 1700000000500
+                },
+                "slots": {
+                    "s1": {
+                        "name": "A",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1700000001000,
+                        "bas": 1700000000000,
+                        "last": 1700000002000,
+                        "hatchAt": 1699990000000,
+                        "nextPoop": 1700009000000,
+                        "born": 1699990000000,
+                        "created": 1699990000000,
+                        "diedAt": 0,
+                        "coins": 12
+                    }
+                }
+            },
+            "out": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 1700003600000,
+                "del": {
+                    "s9": 1700003600500
+                },
+                "slots": {
+                    "s1": {
+                        "name": "A",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1700003601000,
+                        "bas": 1700003600000,
+                        "last": 1700003602000,
+                        "hatchAt": 1699993600000,
+                        "nextPoop": 1700012600000,
+                        "born": 1699993600000,
+                        "created": 1699993600000,
+                        "diedAt": 0,
+                        "coins": 12
+                    }
+                }
+            }
+        },
+        {
+            "delta": -7200000,
+            "in": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 1700000000000,
+                "del": {
+                    "s9": 1700000000500
+                },
+                "slots": {
+                    "s1": {
+                        "name": "A",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1700000001000,
+                        "bas": 1700000000000,
+                        "last": 1700000002000,
+                        "hatchAt": 1699990000000,
+                        "nextPoop": 1700009000000,
+                        "born": 1699990000000,
+                        "created": 1699990000000,
+                        "diedAt": 0,
+                        "coins": 12
+                    }
+                }
+            },
+            "out": {
+                "v": 3,
+                "active": "s1",
+                "savedAt": 1699992800000,
+                "del": {
+                    "s9": 1699992800500
+                },
+                "slots": {
+                    "s1": {
+                        "name": "A",
+                        "food": 73.25,
+                        "level": 2,
+                        "upd": 1699992801000,
+                        "bas": 1699992800000,
+                        "last": 1699992802000,
+                        "hatchAt": 1699982800000,
+                        "nextPoop": 1700001800000,
+                        "born": 1699982800000,
+                        "created": 1699982800000,
+                        "diedAt": 0,
+                        "coins": 12
+                    }
+                }
+            }
+        }
+    ]
+}
