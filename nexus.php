@@ -1539,6 +1539,7 @@ $rp_owner = rp_visible();   // Reddit (privat): nur die Besitzerin – sonst wed
 <script src="assets/js/nexus-web.js"></script>
 <?php if ($rp_owner): ?><script src="assets/js/reddit-private.js"></script><?php endif; ?>
 <script src="assets/js/nexus-clubs.js"></script>
+<script src="assets/js/nexus-clubs99.js"></script>
 <script src="assets/js/nexus-wiki.js"></script>
 <script src="assets/js/nexus-adult.js"></script>
 <script src="assets/js/nexus-plus.js"></script>

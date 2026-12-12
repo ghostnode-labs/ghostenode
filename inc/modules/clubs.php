@@ -14,6 +14,8 @@ require_once __DIR__ . '/adult.php';    // 7.3.2: 18+-Clubs, Paar-Profile, Vorla
 require_once __DIR__ . '/clubs3.php';   // 9.3: Moderations-Dashboard, Club-Protokoll, Rangprüfung
 require_once __DIR__ . '/clubplan.php'; // Planungs-Board (CryptPad-Link) an Clubs und Events – nur Mitglieder mit docs.access
 
+require_once __DIR__ . '/clubs4.php';   // 9.9: Aufgabenliste, Ziele, Punkte, Chat-Link, Bühne, Abzeichen, Einzel-iCal
+
 const CL_JOIN = ['open' => 'offen', 'apply' => 'mit Bewerbung', 'invite' => 'nur mit Einladung'];
 const CL_TOPICS = ['allgemein' => '💬 Allgemein', 'furry' => '🦊 Furry', 'musik' => '🎵 Musik & DJ', 'rp' => '🎭 Rollenspiel', 'tanz' => '💃 Tanzen', 'kunst' => '🎨 Kunst & Avatare', 'chill' => '😌 Chillen', 'games' => '🎮 Spiele', 'lernen' => '📚 Lernen & Sprache', 'events' => '🎉 Partys'];
 const CL_LANGS = ['de' => '🇩🇪 Deutsch', 'en' => '🇬🇧 English', 'fr' => '🇫🇷 Français', 'ja' => '🇯🇵 日本語', 'multi' => '🌐 gemischt'];
@@ -39,7 +41,7 @@ function cl_schema(): void {
     ");
     set_setting('clubs_schema', '1');
 }
-function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); return nc_db(); }
+function cl_db(): PDO { cl_schema(); cl2_schema(); ad_schema(); plan_schema(nc_db()); cl4_schema(); return nc_db(); }
 function cl_need_ok(array $who): void { $s = nc_sanction($who['vrc_id']); if (!empty($s['banned']) || (int)($s['mute_until'] ?? 0) > time()) throw new NcError('Dein Konto ist für die Community gerade gesperrt.'); }
 function cl_get(string $key): array {
     $st = cl_db()->prepare(ctype_digit($key) ? 'SELECT * FROM clubs WHERE id = ? AND status = \'active\'' : 'SELECT * FROM clubs WHERE slug = ? AND status = \'active\'');
@@ -123,7 +125,8 @@ function cl_view(array $who, string $key): array {
     $c = cl_get($key); $role = cl_role($c, $who); $mem = in_array($role, ['owner', 'mod', 'member', 'site_mod'], true);
     $db = cl_db();
     $out = ['club' => cl_pub($c, $who), 'events' => cl_events_of($who, $c, false), 'is_member' => $mem, 'is_staff' => cl_is_staff($c, $who),
-        'partners' => array_values(array_filter(cl2_partners($c), fn($x) => $x['status'] === 'active' || cl_is_staff($c, $who)))];
+        'partners' => array_values(array_filter(cl2_partners($c), fn($x) => $x['status'] === 'active' || cl_is_staff($c, $who))),
+        'goals' => cl4_goals($c)];   // 9.9: Spenden-/Unterstützer-Ziele (nur Links, vom Club gepflegt)
     if ($b = cl2_ban((int)$c['id'], $who['vrc_id'])) $out['ban'] = ['until' => (int)$b['until'], 'reason' => $b['reason'], 'appeal_status' => $b['appeal_status']];
     if ($out['is_staff']) { $qn = $db->prepare("SELECT COUNT(*) FROM club_posts WHERE club_id = ? AND status = 'pending'"); $qn->execute([$c['id']]); $out['queue'] = (int)$qn->fetchColumn();
         $tn = $db->prepare("SELECT COUNT(*) FROM club_tickets WHERE club_id = ? AND status = 'open'"); $tn->execute([$c['id']]); $out['tickets_open'] = (int)$tn->fetchColumn(); }
@@ -137,7 +140,8 @@ function cl_view(array $who, string $key): array {
     if ($mem) {
         $m = $db->prepare("SELECT vrc_id, role, joined FROM club_members WHERE club_id = ? AND status = 'active' ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'mod' THEN 1 ELSE 2 END, joined LIMIT 300"); $m->execute([$c['id']]);
         $rows = $m->fetchAll(PDO::FETCH_ASSOC); $names = nc_names(array_column($rows, 'vrc_id'));
-        $out['members'] = array_map(fn($r) => ['vrc_id' => $r['vrc_id'], 'name' => (string)($names[$r['vrc_id']] ?? ''), 'role' => $r['role'], 'joined' => (int)$r['joined']], $rows);
+        $bad = cl4_badges(array_column($rows, 'vrc_id'));   // 9.9: Abzeichen Mod/Creator/Supporter
+        $out['members'] = array_map(fn($r) => ['vrc_id' => $r['vrc_id'], 'name' => (string)($names[$r['vrc_id']] ?? ''), 'role' => $r['role'], 'joined' => (int)$r['joined'], 'badges' => $bad[strtolower($r['vrc_id'])] ?? []], $rows);
         $out['archive'] = cl_events_of($who, $c, true);
     }
     if ($out['is_staff']) {
@@ -304,18 +308,8 @@ function cl_calendar(?array $who, array $f): array {
 function cl_ics(string $slug): string {
     $c = cl_get($slug);
     if (!$c['listed']) throw new NcError('Club nicht gefunden.');
-    $esc = fn(string $s) => str_replace(["\\", ";", ",", "\n"], ["\\\\", "\\;", "\\,", "\\n"], $s);
-    $fold = function (string $l): string { $o = ''; while (strlen($l) > 74) { $cut = 74; while ($cut > 0 && (ord($l[$cut]) & 0xC0) === 0x80) $cut--; $o .= substr($l, 0, $cut) . "\r\n "; $l = substr($l, $cut); } return $o . $l; };
     $st = cl_db()->prepare("SELECT * FROM club_events WHERE club_id = ? AND status = 'active' AND members_only = 0 AND ends >= ? ORDER BY starts LIMIT 200"); $st->execute([$c['id'], time() - 7 * 86400]);
-    $L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GhostNode//Clubs//DE', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' . $esc($c['name'])];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $e) {
-        $L[] = 'BEGIN:VEVENT'; $L[] = 'UID:club-event-' . $e['id'] . '@ghostnode'; $L[] = 'DTSTAMP:' . gmdate('Ymd\THis\Z');
-        $L[] = 'DTSTART:' . gmdate('Ymd\THis\Z', (int)$e['starts']); $L[] = 'DTEND:' . gmdate('Ymd\THis\Z', (int)$e['ends']);
-        $L[] = 'SUMMARY:' . $esc($e['title']); if ($e['place'] !== '') $L[] = 'LOCATION:' . $esc($e['place']); if ($e['descr'] !== '') $L[] = 'DESCRIPTION:' . $esc($e['descr']);
-        $L[] = 'END:VEVENT';
-    }
-    $L[] = 'END:VCALENDAR';
-    return implode("\r\n", array_map($fold, $L)) . "\r\n";
+    return cl_ics_build((string)$c['name'], $st->fetchAll(PDO::FETCH_ASSOC), 30);   // 9.9: mit Erinnerung 30 Minuten vorher
 }
 
 /** gemeinsame Aktionen für App (nexusclubs.php) und Web (nexus.php nw_club_*); 9.3: mit Rangprüfung und Moderations-Protokoll (clubs3.php) */
@@ -325,6 +319,11 @@ function cl_action(array $who, string $a, array $in): array {
     cl3_before($who, $a, $in);
     $r = cl3_action($who, $a, $in) ?? cl_action_base($who, $a, $in);
     cl3_after($who, $a, $in, $r);
+    // 9.9: Punkte aus dem Einlass-Haken (nur mit Opt-in) und Löschen der eigenen Anwesenheit beim Verlassen
+    try {
+        if ($a === 'door_check') cl4_door($in, !isset($in['on']) || !empty($in['on']));
+        elseif ($a === 'leave') cl4_purge((int)cl_get((string)($in['club'] ?? ''))['id'], (string)$who['vrc_id']);
+    } catch (Throwable $e) { error_log('clubs4: ' . $e->getMessage()); }
     return $r;
 }
 function cl_action_base(array $who, string $a, array $in): array {
@@ -349,5 +348,6 @@ function cl_action_base(array $who, string $a, array $in): array {
         case 'rsvp': return cl_rsvp($who, (int)($in['id'] ?? 0), (string)($in['status'] ?? ''));
         case 'calendar': return cl_calendar($who, $in);
     }
+    if (($r = cl4_action($who, $a, $in)) !== null) return $r;   // 9.9
     return cl2_action($who, $a, $in);   // 7.2
 }

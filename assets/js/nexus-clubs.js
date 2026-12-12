@@ -153,16 +153,19 @@
                 + (d.ban ? '<div class="cl-ban-box">🚫 Du bist hier gesperrt' + (d.ban.until ? ' bis ' + esc(dt(d.ban.until)) : '') + (d.ban.reason ? ' – ' + esc(d.ban.reason) : '') + '.'
                     + (d.ban.appeal_status === 'open' ? ' <span class="nw-muted">Dein Einspruch wird geprüft.</span>' : d.ban.appeal_status === 'declined' ? ' <span class="nw-muted">Einspruch abgelehnt.</span>'
                         : '<div class="nw-row" style="margin-top:6px"><input data-appeal maxlength="1000" placeholder="Einspruch begründen …" style="flex:1"><button type="button" class="btn btn-sm" data-appealgo>📨 Einspruch</button></div>') + '</div>' : '')
+                + (window.NexusClubsExt ? window.NexusClubsExt.head(d) : '')   // 9.9: Ziele (nexus-clubs99.js)
                 + '<div data-joinbox></div></div>';
             const tabs = [['feed', '📰 Feed'], ['events', '📅 Events'], ['gallery', '🖼 Galerie'], ['rules', '📜 Regeln']];
             if (d.is_member) tabs.push(['members', '👥 Mitglieder'], ['archive', '🗄 Archiv']);
             if (staff) tabs.push(['apps', '📨 Bewerbungen' + (d.applications && d.applications.length ? ' (' + d.applications.length + ')' : '')]);
             tabs.push(['tickets', '🎫 ' + (staff ? 'Tickets' + (d.tickets_open ? ' (' + d.tickets_open + ')' : '') : 'Kontakt')]);   // 7.2
             if (staff) tabs.push(['dash', '🧭 Mod-Dashboard'], ['mod', '🛡 Moderation' + (d.queue ? ' (' + d.queue + ')' : '')], ['partner', '🤝 Partner'], ['invites', '🔗 Einladen'], ['stats', '📊 Statistik']);
+            if (window.NexusClubsExt) tabs.push(...window.NexusClubsExt.tabs(d));   // 9.9: Chat, Planung, Bühne, Punkte, Ziele (nexus-clubs99.js)
             body.innerHTML = head + '<div class="nw-row" style="margin:10px 0" data-tabs>' + tabs.map(([k, t]) => '<button type="button" class="btn btn-sm" data-t="' + k + '">' + t + '</button>').join('') + '</div><div data-pane></div>';
             const pane = $('[data-pane]', body);
             const show = t => {
                 tab = t; $$('[data-t]', body).forEach(b => b.classList.toggle('btn-gold', b.dataset.t === t));
+                if (window.NexusClubsExt && window.NexusClubsExt.owns(t)) { window.NexusClubsExt.render(t, pane, { d, c, slug, staff, call, reload, esc, toast, fail, dt, APP, site: () => site }); return; }   // 9.9
                 if (t === 'rules') pane.innerHTML = '<div class="nw-card"><div class="nw-text">' + (c.rules ? esc(c.rules) : '<span class="nw-muted">Keine Regeln eingetragen.</span>') + '</div></div>';
                 if (t === 'feed') {
                     if (!d.posts) { pane.innerHTML = '<div class="nw-card nw-muted">Der Feed ist nur für Mitglieder sichtbar.</div>'; return; }
@@ -204,7 +207,7 @@
                 }
                 if (t === 'members') {
                     pane.innerHTML = '<div class="nw-card">' + (staff ? '<div class="nw-row" style="margin-bottom:8px"><input data-inv placeholder="usr_… einladen" style="flex:1"><button type="button" class="btn btn-sm" data-invgo>➕ Einladen</button></div>' : '')
-                        + d.members.map(m => '<div class="nw-row cl-mem" data-m="' + esc(m.vrc_id) + '"><b>' + esc(m.name || m.vrc_id) + '</b><span class="nw-muted">' + (ROLE[m.role] || m.role) + '</span><span class="sp"></span>'
+                        + d.members.map(m => '<div class="nw-row cl-mem" data-m="' + esc(m.vrc_id) + '"><b>' + esc(m.name || m.vrc_id) + '</b>' + (window.NexusClubsExt ? window.NexusClubsExt.badges(m) : '') + '<span class="nw-muted">' + (ROLE[m.role] || m.role) + '</span><span class="sp"></span>'
                             + (staff && m.role !== 'owner' ? (c.my_role === 'owner' || c.my_role === 'site_mod' ? (m.role === 'mod' ? '<button type="button" class="btn btn-sm" data-do="demote">⬇</button>' : '<button type="button" class="btn btn-sm" data-do="promote" title="Zur Moderation">🛡</button>')
                                 + (c.my_role === 'owner' ? '<button type="button" class="btn btn-sm" data-do="transfer" title="Leitung übergeben">👑</button>' : '') : '')
                                 + '<button type="button" class="btn btn-sm" data-do="kick">Entfernen</button><button type="button" class="btn btn-sm" data-do="ban">🚫</button>' : '') + '</div>').join('') + '</div>';
