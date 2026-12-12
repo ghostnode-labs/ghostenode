@@ -22,6 +22,7 @@ export SP_UNIT_DIR=$T/units SP_MNT=$T/mnt SP_BMNT=$T/bmnt SP_RUN_UNIT_DIR=$T/run
 cat > "$T/bin/mockmap" <<'MOCK'
 #!/bin/bash
 # eingehängter lokaler Pfad → Ordner auf der „Box“ (wie FUSE + Bind): Dienst-Datei mit ExecStart …  PFAD  oder ExecStartPost … PFAD
+case "$1" in /*) ;; *) set -- "$PWD/${1#./}" ;; esac   # relativer Pfad (festgehaltener Elternordner) → wie der Kernel über den Arbeitsordner
 grep -qxF "$1" "$MOCK_MOUNTS" || { echo "$1"; exit 0; }
 f=$(grep -lE "^ExecStart=.* $1 |^ExecStartPost=.* $1\$" "$SP_UNIT_DIR"/*.service 2>/dev/null | head -n 1)
 [ -n "$f" ] || { echo "$1"; exit 0; }
@@ -658,7 +659,7 @@ printf '#!/bin/bash\n{ [ -f "%s" ] && echo wartung; grep -qx ghostnode-pixelfed-
 run bereich an pixelfed-medien --ja; t $(( $? == 0 )) "📸 bereich an pixelfed-medien $(dbg 3)"
 is "$(tr '\n' ' ' < "$T/pxf-abgleich" 2>/dev/null)" "wartung sperre " "📸 letzter Abgleich: Pixelfed in Wartung, Horizon angehalten und gesperrt"
 [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ] && grep -qx ghostnode-pixelfed-horizon "$MOCK_ACTIVE"; t $(( $? == 0 )) "📸 danach: Wartung aufgehoben, Horizon läuft"
-grep -qxF "$SP_P_PIXELFED" "$MOCK_MOUNTS" && [ "$(stat -c %a "$SP_P_PIXELFED")" = 0 ] && grep -q "^chattr +i $SP_P_PIXELFED$" "$MOCK_LOG" && [ -f "$T/box/ghostnode-speicher/bereiche/pixelfed-medien/m/_v2/1/a.jpg" ]
+grep -qxF "$SP_P_PIXELFED" "$MOCK_MOUNTS" && [ "$(stat -c %a "$SP_P_PIXELFED")" = 0 ] && grep -q "^chattr +i ./public$" "$MOCK_LOG" && [ -f "$T/box/ghostnode-speicher/bereiche/pixelfed-medien/m/_v2/1/a.jpg" ]
 t $(( $? == 0 )) "📸 eingehängt, leerer Ordner darunter chmod 000 + chattr +i (Box weg → Upload scheitert, nie lokale Platte)"
 has "$SP_UNIT_DIR/ghostnode-pixelfed-horizon.service.d/ghostnode-speicher-pixelfed-medien.conf" "Requires=ghostnode-speicher-pixelfed-medien.service" "📸 Drop-in für Horizon geschrieben"
 ! grep -qE 'fpm' "$MOCK_LOG"; t $(( $? == 0 )) "📸 PHP-FPM (gemeinsam mit der Webseite) nie angefasst"
@@ -666,6 +667,34 @@ sp_status_write; python3 -c 'import json,sys; b={x["name"]:x for x in json.load(
 t $(( $? == 0 )) "📸 Status-JSON (Zentrale) enthält pixelfed-medien"
 : > "$MOCK_LOG"; run bereich aus pixelfed-medien --ja; t $(( $? == 0 )) "📸 zurückholen $(dbg 2)"
 [ -f "$SP_P_PIXELFED/m/_v2/1/a.jpg" ] && [ ! -f "$PXF_DIR/storage/framework/down" ] && grep -qx ghostnode-pixelfed-horizon "$MOCK_ACTIVE" && grep -q '^artisan down' "$MOCK_LOG" && grep -q '^artisan up' "$MOCK_LOG"; t $(( $? == 0 )) "… lokal, Wartung + Horizon wieder wie vorher"
+# Verweis-Angriff (Benutzer pixelfed besitzt storage/ und storage/app): nach dem letzten Abgleich wird storage/app gegen einen Verweis auf einen
+# fremden Ordner mit „public“ getauscht → root benennt/löscht/sperrt dort nie etwas; die echten Medien bleiben unverändert
+mkdir -p "$T/fremd/public/geheim"; printf s > "$T/fremd/public/geheim/x"; rm -f "$T/syncs"; : > "$MOCK_LOG"
+printf '#!/bin/bash
+mv "%s" "%s.echt" && ln -s "%s" "%s"
+' "$PXF_DIR/storage/app" "$PXF_DIR/storage/app" "$T/fremd" "$PXF_DIR/storage/app" > "$T/hook2"; chmod +x "$T/hook2"
+printf '#!/bin/bash
+ls -A "%s" > "%s"
+' "$T/fremd" "$T/fremd.ls" > "$T/unithook"; chmod +x "$T/unithook"
+MOCK_HOOK_ON=ghostnode-speicher-pixelfed-medien run bereich an pixelfed-medien --ja; rc=$?
+is "$(cat "$T/fremd.ls" 2>/dev/null)" "public" "📸 Verweis-Angriff: im fremden Ordner nichts umbenannt (beim Einhängen nur „public“)"
+[ -f "$T/fremd/public/geheim/x" ] && [ "$(ls -A "$T/fremd")" = public ] && [ "$(stat -c %a "$T/fremd/public")" != 0 ] && ! grep -q "chattr .*$T/fremd" "$MOCK_LOG"
+t $(( $? == 0 )) "📸 … fremder Ordner unverändert (nicht gesperrt, nicht gelöscht)"
+[ -f "$PXF_DIR/storage/app.echt/public/m/_v2/1/a.jpg" ]; t $(( $? == 0 )) "📸 … echte Medien unverändert vorhanden (rc=$rc)"
+rm -f "$PXF_DIR/storage/app" "$T/unithook" "$T/fremd.ls"; chattr -i "$PXF_DIR/storage/app.echt/public" 2>/dev/null; mv "$PXF_DIR/storage/app.echt" "$PXF_DIR/storage/app"; rm -rf "$T/fremd"
+if sp_b_active pixelfed-medien; then run bereich aus pixelfed-medien --ja; fi
+[ -f "$SP_P_PIXELFED/m/_v2/1/a.jpg" ] && ! sp_b_active pixelfed-medien; t $(( $? == 0 )) "📸 … Ausgangslage wiederhergestellt $(dbg 2)"
+grep -qF "ExecStartPost=/bin/sh -c 'cd -P -- \"\$\$1\" && test \"\$\$(pwd -P)/\$\$2\" = \"\$\$3\" && exec /bin/mount --no-canonicalize --bind \"\$\$0\" \"./\$\$2\"' $SP_BMNT/pixelfed-medien ${SP_P_PIXELFED%/*} public $SP_P_PIXELFED" <<<"$PU"
+t $(( $? == 0 )) "📸 Bind im Dienst: über den festgehaltenen Elternordner (geprüft, dann relativ) – ein später gelegter Verweis lenkt ihn nie um"
+grep -qx "ExecStartPost=/bin/mount --bind $SP_BMNT/fdroid /var/www/ghostnode/fdroid" <<<"$(SP_B_PATH=/var/www/ghostnode/fdroid; sp_b_unit_text fdroid)"; t $(( $? == 0 )) "… andere Bereiche wie bisher"
+# harter Abbruch beim Umschalten (Journal: lokale Daten in public.vor-speicher-…): wiederherstellen holt sie über den festgehaltenen Elternordner zurück
+mv "$SP_P_PIXELFED" "$SP_P_PIXELFED.vor-speicher-20261212-1"; install -d -m 000 "$SP_P_PIXELFED"
+sp_journal_write pixelfed-medien an "$SP_P_PIXELFED" "$SP_P_PIXELFED.vor-speicher-20261212-1"
+: > "$OUT"; run wiederherstellen; rc=$?
+[ "$rc" = 0 ] && [ -f "$SP_P_PIXELFED/m/_v2/1/a.jpg" ] && [ ! -e "$SP_P_PIXELFED.vor-speicher-20261212-1" ] && [ ! -e "$SP_JOURNAL" ]; t $(( $? == 0 )) "📸 wiederherstellen nach Abbruch: Medien zurück am Platz $(dbg 3)"
+ln -s "$PXF_DIR/storage" "$T/pxlink"; sp_journal_write pixelfed-medien an "$T/pxlink/app/public" "$T/pxlink/app/public.vor-speicher-1"; : > "$OUT"; run wiederherstellen; rc=$?
+[ "$rc" != 0 ] && [ -f "$SP_P_PIXELFED/m/_v2/1/a.jpg" ]; t $(( $? == 0 )) "📸 wiederherstellen: Journal mit fremdem Pfad → nichts verändert"
+sp_journal_clear; rm -f "$T/pxlink"
 # Absturz mitten im Umzug (Wartung gesetzt, Start-Sperre bleibt): Wächter hebt beides auf
 printf '[Service]\nExecStart=/bin/true\n' > "$SP_UNIT_DIR/ghostnode-pixelfed-horizon.service"; sp_svcs_block pixelfed-medien an; pxf_medien_halt an; systemctl stop ghostnode-pixelfed-horizon; SP_BLOCKED=; SP_HELD=
 ( sp_watch ) >/dev/null 2>&1; [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ] && grep -qx ghostnode-pixelfed-horizon "$MOCK_ACTIVE"; t $(( $? == 0 )) "📸 nach einem Absturz: Wächter hebt die Wartung des Umzugs auf und startet Horizon"
