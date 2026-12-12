@@ -307,6 +307,7 @@ t((int)$q1('SELECT COUNT(*) FROM watch_devices WHERE user_id = ?', [$E]) === 0 &
 $asrc = (string)file_get_contents($root . '/admin.php');
 t(substr_count($asrc, 'wp_revoke_user($uid)') === 2 && substr_count($asrc, 'wp_delete_user($uid)') === 2 && substr_count($asrc, 'vrc_nexus_revoke_gn($uid)') === 4, 'admin.php: Deaktivieren (2×) widerruft Uhren, Löschen (2×) löscht Uhren + Haustier');
 t(str_contains((string)file_get_contents($root . '/inc/modules/bans.php'), 'wp_revoke_user($uid)'), 'bans.php: Bann widerruft Uhren');
+t(str_contains((string)file_get_contents($root . '/inc/modules/webapi.php'), 'wp_revoke_user($id)'), 'webapi.php: Sperren über die App widerruft Uhren');
 t(str_contains($asrc, "wp_revoke((int)\$me['id'], max(1, (int)(\$_POST['id'] ?? 0)))"), 'Trennen in Mein Konto: nie „alle“ über id 0');
 t(wp_ip_coarse('203.0.113.77') === '203.0.113.0/24' && wp_ip_coarse('2001:db8:abcd:12::1') === '2001:db8:abcd::/48' && wp_ip_coarse('x') === 'unbekannt', 'Herkunft grob: IPv4 /24, IPv6 /48');
 unset($GLOBALS['__wp_now']);
