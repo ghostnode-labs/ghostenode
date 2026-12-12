@@ -460,8 +460,9 @@ function dr_tor(string $aktion, array $srv, array $cookies, array $get, ?int $no
             $raw = (string)($cookies[DR_COOKIE] ?? '');
             $done = [303, array_merge($base, ['Set-Cookie: ' . dr_cookie_header(''), 'Location: ' . $c['site'] . '/']), ''];
             if (!preg_match('/^[A-Za-z0-9_-]{43}$/', $raw)) return $done;   // keine Sitzung: nur das Cookie wegräumen
+            // form-action erlaubt auch die Webseite: die Antwort auf das Formular leitet (303) dorthin weiter – Browser prüfen form-action auch für Weiterleitungen
             if ($method === 'GET' || $method === 'HEAD')
-                return [200, array_merge($base, [$html, "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"]), dr_logout_page(dr_logout_token($raw, $c), $c['site'])];
+                return [200, array_merge($base, [$html, "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self' " . $c['site'] . "; frame-ancestors 'none'"]), dr_logout_page(dr_logout_token($raw, $c), $c['site'])];
             if ($method !== 'POST') return [405, $base, ''];
             $origin = (string)($srv['HTTP_ORIGIN'] ?? '');
             $fetch = strtolower((string)($srv['HTTP_SEC_FETCH_SITE'] ?? ''));

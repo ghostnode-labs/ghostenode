@@ -301,6 +301,8 @@ $s9 = $sess(); $k9 = dr_logout_token($s9[DR_COOKIE], $C);
 [$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
 t($c1 === 200 && $hdr($h1, 'Set-Cookie') === '' && str_contains($b1, '<form method="post" action="/_gn_tor/abmelden?k=' . $k9 . '"') && !str_contains($b1, '<script') && $c2 === 204,
     'Abmelden per GET (Link/Bild fremder Seiten, Pixelfed-Abmeldung): nur Bestätigungsseite, Sitzung bleibt');
+t(str_contains($hdr($h1, 'Content-Security-Policy'), "form-action 'self' " . $C['site'] . ";"),
+    'Abmelde-Seite: form-action erlaubt die Weiterleitung zur Webseite (Browser prüfen form-action auch für die 303-Weiterleitung)');
 $post = fn(array $extra) => array_merge($srv('POST'), $extra);
 [$c1] = dr_tor('abmelden', $post([]), $s9, ['k' => $k9]); [$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
 t($c1 === 403 && $c2 === 204, 'POST ohne Origin/Sec-Fetch-Site → 403, Sitzung bleibt');
