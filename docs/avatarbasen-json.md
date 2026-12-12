@@ -72,3 +72,19 @@ Jeder Import zeigt zuerst eine Vorschau (Trockenlauf) und lässt sich danach rü
 - Dubletten (gleiche normalisierte URL, in der Datei oder schon in der Datenbank) werden übersprungen.
 - Importierte Einträge sind sofort freigegeben; „Rückgängig“ entfernt alle Einträge dieses Imports (Produktdaten nur, wenn sie
   sonst niemand in seinen Favoriten hat). Export: alle freigegebenen Einträge (höchstens 500).
+
+## Admin-Hilfe (Moderation)
+
+- **Recht:** `avatarbases.moderate` (Admin → Rollen). Die Besitzerin/Administratoren haben es über die Systemrolle automatisch.
+- **Wo:** `avatarbasen.php?mod=1` (Knopf „🛡 Moderation“ oben auf der Seite, nur mit Recht sichtbar).
+- **Warteschlange:** neue Vorschläge aus den Favoriten (Status „wird geprüft“) und Einträge mit offenen Meldungen.
+  Ab 3 offenen Meldungen geht ein freigegebener Eintrag automatisch zurück in die Prüfung.
+  Aktionen: Freigeben, Ablehnen, Ausblenden, Meldungen erledigt, Löschen; „Angaben bearbeiten“ für Kategorie, Plattform,
+  Performance-Stufen, Features, Tags und Lizenzhinweis. Jede Aktion steht im Protokoll (Audit-Log, „Avatar-Basen: …“).
+- **18+:** Produkte mit 18+-Begriffen, Adult-Kennzeichen oder Altersabfrage werden nie übernommen; wird es nachträglich erkannt
+  (Preis-Aktualisierung), blendet die Aufgabe den Eintrag aus („18+ erkannt (automatisch)“) – eine Freigabe ist dann gesperrt.
+- **Features erweitern:** Einstellung `ab_features_extra` (eine Bezeichnung pro Zeile) ergänzt die festen Features.
+- **Aufgabe „avatarbasen“** (Admin → System → Aufgaben): holt Preise gespeicherter Produkte höchstens 1× am Tag neu
+  (40 je Lauf), pausiert bei Not-Aus/Wartung. Not-Aus/Wartung sperren auch neue Abrufe, Vorschläge und Importe.
+- **Nie gespeichert:** Zugangsdaten zu Shops (es gibt keinen API-Zugang), Cookies, Kundendaten. Gespeichert werden nur
+  Name, gekürzte Beschreibung, Preis, Shop-Name, Link und ein verkleinertes Bild.
