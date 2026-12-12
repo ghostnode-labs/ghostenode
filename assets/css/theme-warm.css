@@ -330,6 +330,9 @@
 :root[data-site-theme="warm"] .as-rate button[aria-pressed="true"] { background: rgba(106,155,204,0.16); }
 :root[data-site-theme="warm"] .as-form label { color: #141413; }
 :root[data-site-theme="warm"] .as-toast { background: #faf9f5; }
+/* ---- avatarbasen.css ---- */
+:root[data-site-theme="warm"] .ab-img { background: rgba(176,174,165,0.12); }
+:root[data-site-theme="warm"] .ab-lists a:hover, :root[data-site-theme="warm"] .ab-lists a:focus-visible { background: rgba(176,174,165,0.15); }
 /* ---- botdash.php ---- */
 :root[data-site-theme="warm"] .bd-msg { background: rgba(106,155,204,0.08); }
 :root[data-site-theme="warm"] .bd-key { background: rgba(250,249,245,0.45); }
