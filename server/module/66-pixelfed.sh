@@ -698,13 +698,16 @@ pxf_medien_halt() {   # pxf_medien_halt an|aus – vom Zusatzspeicher während e
         return 0
     fi
     [ -f "$m" ] || return 0
-    if pxf_held; then   # Not-Aus kam während des Umzugs dazu: die Wache hebt die Wartung später auf (Marke „von der Wache gesetzt“)
-        [ ! -f "$PXF_HOME/panik-down" ] || echo 1 > "$PXF_HOME/panik-down"
-        rm -f "$m"; return 0
-    fi
-    pxf_mit_sperre pxf_log pxf_artisan up --no-interaction || return 1   # pxf_medien_halt: nur die eigene Wartung, pxf_held oben geprüft
+    pxf_mit_sperre pxf_medien_up || return 1   # unter der Sperre der Not-Aus-Wache: Prüfung und Aufheben ohne Lücke dazwischen
     rm -f "$m"
     return 0
+}
+pxf_medien_up() {   # nur unter pxf_mit_sperre
+    if pxf_held; then   # Not-Aus kam während des Umzugs dazu: die Wache hebt die Wartung später auf (Marke „von der Wache gesetzt“)
+        [ ! -f "$PXF_HOME/panik-down" ] || echo 1 > "$PXF_HOME/panik-down"
+        return 0
+    fi
+    pxf_log pxf_artisan up --no-interaction   # pxf_medien_halt: nur die eigene Wartung, pxf_held direkt davor geprüft (unter der Sperre)
 }
 pxf_bringup() { pxf_held && return 0; if pxf_is_down; then pxf_log pxf_artisan up --no-interaction || true; fi; pxf_horizon_start; return 0; }   # nur unter pxf_mit_sperre
 
@@ -835,6 +838,9 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
     local mode=${1:-neu} fresh=0 brc
     # 🗄 Zusatzspeicher-Umzug der Medien läuft (Pixelfed absichtlich in Wartung, Horizon angehalten): nichts anfassen, nichts einschalten
     if declare -F sp_move_running >/dev/null && sp_move_running; then warn "Pixelfed: Zusatzspeicher-Umzug läuft – Einrichten/Update übersprungen (danach erneut: ghostnode pixelfed install)."; return 1; fi
+    # Marke eines abgebrochenen Umzugs: weg – sonst höbe der Wächter (5 min) später die Wartung DIESES Laufs (Update, Migration) auf; das Einschalten
+    # am Ende macht pxf_bringup
+    rm -f "${PXF_HOME:-/nonexistent}/speicher-wartung"
     pxf_args; pxf_load
     [ -n "${PXF_ARG_BILD:-}" ] && PXF_UPLOAD_BILD_MB=$PXF_ARG_BILD; [ -n "${PXF_ARG_VIDEO:-}" ] && PXF_UPLOAD_VIDEO_MB=$PXF_ARG_VIDEO; [ -n "${PXF_ARG_FED:-}" ] && PXF_FED=$PXF_ARG_FED
     [ -n "${PXF_ARG_MEDIEN:-}" ] && PXF_MEDIEN=$PXF_ARG_MEDIEN

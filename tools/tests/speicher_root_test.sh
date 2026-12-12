@@ -611,8 +611,8 @@ systemctl start ghostnode-mastodon; run bereich aus mastodon-medien --ja; t $(( 
 PXF_DIR=$T/pxf; PXF_HOME=$T/pxfhome; PXF_CONF=$CONF_DIR/pixelfed.conf; PXF_LOCK=$T/run/pxf.lock; SP_P_PIXELFED=$PXF_DIR/storage/app/public
 mkdir -p "$SP_P_PIXELFED/m/_v2/1" "$SP_P_PIXELFED/avatars" "$PXF_DIR/storage/framework" "$PXF_HOME"; : > "$PXF_DIR/artisan"; printf "PXF_MEDIEN='box'\n" > "$PXF_CONF"
 printf jpg > "$SP_P_PIXELFED/m/_v2/1/a.jpg"; printf av > "$SP_P_PIXELFED/avatars/default.jpg"; printf '*\n' > "$SP_P_PIXELFED/m/.gitignore"; chmod 755 "$SP_P_PIXELFED"
-eval "$(grep -E '^pxf_(installed|is_down|held|medien_offen)\(\) ' "$RSRC")"; eval "$(root_func pxf_medien_halt)"; eval "$(root_func pxf_mit_sperre)"
-declare -F pxf_installed pxf_is_down pxf_held pxf_medien_offen pxf_medien_halt pxf_mit_sperre >/dev/null; t $(( $? == 0 )) "📸 Pixelfed-Funktionen für den Halt geladen"
+eval "$(grep -E '^pxf_(installed|is_down|held|medien_offen)\(\) ' "$RSRC")"; eval "$(root_func pxf_medien_halt)"; eval "$(root_func pxf_medien_up)"; eval "$(root_func pxf_mit_sperre)"
+declare -F pxf_installed pxf_is_down pxf_held pxf_medien_offen pxf_medien_halt pxf_medien_up pxf_mit_sperre >/dev/null; t $(( $? == 0 )) "📸 Pixelfed-Funktionen für den Halt geladen"
 pxf_log() { "$@"; }
 pxf_artisan() { echo "artisan $*" >> "$MOCK_LOG"; case "$1" in down) [ -n "${MOCK_PXF_DOWN_FAIL:-}" ] || : > "$PXF_DIR/storage/framework/down" ;; up) rm -f "$PXF_DIR/storage/framework/down" ;; esac; return 0; }
 is "$(unset SP_P_PIXELFED; PXF_DIR=/var/www/pixelfed; sp_b_path pixelfed-medien)" "/var/www/pixelfed/storage/app/public" "📸 Pfad: storage/app/public (nicht storage/framework, logs, Schlüssel)"

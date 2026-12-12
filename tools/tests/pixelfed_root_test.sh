@@ -385,6 +385,8 @@ pxf_medien_halt aus; [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_
 rm -f "$PXF_DIR/storage/framework/down"; pxf_medien_halt an; echo 0 > "$PXF_HOME/panik-down"; : > "$LOG"; pxf_medien_halt aus
 [ -f "$PXF_DIR/storage/framework/down" ] && [ "$(cat "$PXF_HOME/panik-down")" = 1 ] && [ ! -f "$PXF_HOME/speicher-wartung" ] && ! has "$LOG" 'artisan up'; t $(( $? == 0 )) "🗄 Not-Aus kam während des Umzugs: Wartung bleibt, die Wache hebt sie später auf"
 rm -f "$PXF_HOME/panik-down" "$PXF_DIR/storage/framework/down"
+# Marke eines abgebrochenen Umzugs: install/update räumt sie weg (der Wächter höbe sonst die Wartung des Updates auf)
+date +%s > "$PXF_HOME/speicher-wartung"; ARGS=(install); ( set -e; pxf_install pflege ) >/dev/null 2>&1; [ ! -f "$PXF_HOME/speicher-wartung" ]; t $(( $? == 0 )) "🗄 alte Umzugs-Marke: install/update entfernt sie"
 # Update-Sperre: Bereich ausgelagert, aber nicht eingehängt → kein Code-Wechsel
 sp_b_active() { [ "$1" = pixelfed-medien ]; }; sp_b_ok() { return 1; }; cp "$PXF_CONF" "$T/pxfconf.bak"; sed -i "s/^PXF_INSTALLED=.*/PXF_INSTALLED='v0.15.1'/" "$PXF_CONF"
 : > "$OUT"; : > "$LOG"; ARGS=(update); ( set -e; pxf_install update ) >/dev/null 2>&1; rc=$?; cp "$T/pxfconf.bak" "$PXF_CONF"
