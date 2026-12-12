@@ -50,7 +50,7 @@ function dr_conf(bool $fresh = false): ?array {
     clearstatcache(true, $f);
     if (!@is_file($f) || is_link($f) || !@is_readable($f)) return $cache[$f] = null;
     $mode = @fileperms($f);
-    if ($mode === false || ($mode & 0o007)) return $cache[$f] = null;   // für Andere lesbar/schreibbar → Schlüssel gilt als verbrannt
+    if ($mode === false || ($mode & 0007)) return $cache[$f] = null;   // für Andere lesbar/schreibbar → Schlüssel gilt als verbrannt
     $c = [];
     foreach (preg_split('/\R/', (string)@file_get_contents($f)) as $line) {
         if (preg_match("/^(DR_[A-Z_]+)='([^'\\n]*)'$/", trim($line), $m)) $c[$m[1]] = $m[2];

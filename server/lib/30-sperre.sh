@@ -32,6 +32,7 @@ gn_lock_readonly() {   # 0 = Befehl liest nur (keine Sperre) – feste Liste, al
                 appstore) [ "${ARGS[2]:-}" = status ] && return 0 ;; esac
             return 1 ;; esac ;;
         pixelfed|pixel) case "$sub" in wache) return 0 ;; esac ;;   # 📸 Not-Aus-Wache (jede Minute): eigene Sperre /run/ghostnode-pixelfed.lock – nie hinter einem langen Update warten
+        darkroom) case "$sub" in wache) return 0 ;; esac ;;   # 🔞 Not-Aus-Wache des Darkroom (jede Minute): eigene Sperre /run/ghostnode-darkroom.lock
         speicher|zusatzspeicher) case "$sub:${ARGS[1]:-status}" in import:status|import:hilfe|import:help|import:lauf) return 0 ;; esac ;;   # 📥 Import: eigene Sperre (läuft Tage – nie die globale halten)
     esac
     case "$sub" in status|liste|list|ziele|targets|logs|log) return 0 ;; esac

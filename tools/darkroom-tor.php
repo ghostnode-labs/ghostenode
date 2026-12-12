@@ -20,5 +20,5 @@ try {
     [$code, $headers, $body] = [$aktion === 'pruefen' ? 403 : 503, ['Cache-Control: no-store'], ''];   // fail closed
 }
 http_response_code($code);
-foreach ($headers as $h) header($h, false);
+foreach ($headers as $h) header($h, stripos($h, 'Set-Cookie:') !== 0);   // ersetzt die Rückfall-Köpfe der Webseite (z. B. Referrer-Policy) statt sie zu doppeln
 if ($body !== '' && strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'HEAD') echo $body;

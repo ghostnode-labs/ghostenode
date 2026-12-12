@@ -57,8 +57,19 @@ PXF_KV_RUN=${PXF_KV_RUN:-/run/ghostnode-pixelfed-kv}
 PXF_BACKUPS=${PXF_BACKUPS:-/var/backups/ghostnode}
 PXF_BACKUP_BIN=${PXF_BACKUP_BIN:-/usr/local/sbin/ghostnode-backup}
 PXF_LOCK=${PXF_LOCK:-/run/ghostnode-pixelfed.lock}   # eigene kleine Sperre (Not-Aus-Wache, nginx-Block, FPM-Pool) – nie die globale
-PXF_SOCK=/run/php/pixelfed.sock
-PXF_SITE=ghostnode-pixelfed.conf
+# Kennung der Instanz – Standard „pixelfed“ (pixel.<domain>). Eine zweite Instanz (🔞 Darkroom, Block „gn-darkroom“, 67-darkroom.sh) nutzt
+# dieselben Funktionen in einer Subshell mit eigenen Werten (dr_ctx): Dienste ghostnode-<ID>-*, FPM-Pool [<ID>] + Socket, nginx-Block,
+# Backup-Hook backup.d/<ID>.sh + Fehler-Variable, Befehl in den Timern, Werkzeug der Webseite, Recht.
+PXF_ID=${PXF_ID:-pixelfed}
+PXF_CMD=${PXF_CMD:-pixelfed}                          # „ghostnode <CMD> wache|sync auto“ in den Timern, Hinweise
+PXF_TOOL=${PXF_TOOL:-tools/pixelfed-oidc.php}         # Werkzeug der Webseite (OIDC-App, Liste für den Abgleich, Not-Aus-Stand)
+PXF_PERM=${PXF_PERM:-pixelfed.access}
+PXF_BK_VAR=${PXF_BK_VAR:-PXF_BACKUP_FEHLER}           # Fehler-Variable des Backup-Hooks (ghostnode-backup: *_BACKUP_FEHLER)
+PXF_LABEL=${PXF_LABEL:-Pixelfed}
+PXF_TITLE=${PXF_TITLE:-📸 Pixelfed}
+PXF_PREFIX=${PXF_PREFIX:-pixel}                        # Vorschlag für die Subdomain
+PXF_SOCK=/run/php/$PXF_ID.sock
+PXF_SITE=ghostnode-$PXF_ID.conf
 PXF_DB_NAME=pixelfed
 PXF_DB_USER=pixelfed
 PXF_ADMIN_NAME=gnnotfall                              # lokales Notfall-Konto (Pixelfed erlaubt nur Buchstaben/Ziffern + ein Trennzeichen)
@@ -72,7 +83,7 @@ pxf_load() {
     # shellcheck source=/dev/null
     if [ -f "$PXF_CONF" ] && conf_source_ok "$PXF_CONF"; then . "$PXF_CONF"; fi
     if [ ! -f "$PXF_CONF" ] && [ -n "${PXF_WANT_HOST:-}" ]; then PXF_HOST=$PXF_WANT_HOST; fi   # --domain= nur beim ersten Einrichten
-    PXF_HOST=${PXF_HOST:-pixel.${DOMAIN:-example.org}}
+    PXF_HOST=${PXF_HOST:-$PXF_PREFIX.${DOMAIN:-example.org}}
     PXF_UPLOAD_BILD_MB=${PXF_UPLOAD_BILD_MB:-15}; PXF_UPLOAD_VIDEO_MB=${PXF_UPLOAD_VIDEO_MB:-50}
     [[ "$PXF_UPLOAD_BILD_MB" =~ ^[1-9][0-9]{0,2}$ ]] || PXF_UPLOAD_BILD_MB=15
     [[ "$PXF_UPLOAD_VIDEO_MB" =~ ^[0-9]{1,3}$ ]] || PXF_UPLOAD_VIDEO_MB=50
@@ -127,7 +138,7 @@ pxf_php_boot() { pxf_php_boot_in "$@" </dev/null; }
 pxf_pool_text() {   # open_basedir: Code + eigenes tmp; nicht gesperrt: proc_open (Symfony Process für ffmpeg/jpegoptim/optipng/pngquant –
     # die laufen zwar meist in Horizon (CLI, ohne diese Grenzen), Hochladen/Vorschau aber auch im Web)
     local mb; mb=$(pxf_upload_mb)
-    printf '%s\n' "; erzeugt von ghostnode-root.sh – Pixelfed ($PXF_HOST), eigener Benutzer und Socket" "[pixelfed]" "user = $PXF_USER" "group = $PXF_USER" \
+    printf '%s\n' "; erzeugt von ghostnode-root.sh – Pixelfed ($PXF_HOST), eigener Benutzer und Socket" "[$PXF_ID]" "user = $PXF_USER" "group = $PXF_USER" \
         "listen = $PXF_SOCK" "listen.owner = www-data" "listen.group = www-data" "listen.mode = 0660" \
         "pm = dynamic" "pm.max_children = 16" "pm.start_servers = 2" "pm.min_spare_servers = 1" "pm.max_spare_servers = 4" "pm.max_requests = 500" \
         "php_admin_value[upload_max_filesize] = ${mb}M" "php_admin_value[post_max_size] = $((mb + 5))M" "php_admin_value[memory_limit] = 512M" \
@@ -146,7 +157,7 @@ pxf_kv_unit_text() {
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Cache + Warteschlange für Pixelfed (eigene Valkey-/Redis-Instanz, nur Unix-Socket)
 [Unit]
-Description=Pixelfed: Cache und Warteschlange (GhostNode)
+Description=$PXF_LABEL: Cache und Warteschlange (GhostNode)
 After=network.target
 
 [Service]
@@ -178,9 +189,9 @@ pxf_horizon_unit_text() {
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Warteschlange von Pixelfed (Laravel Horizon)
 [Unit]
-Description=Pixelfed: Warteschlange Horizon (GhostNode)
-After=network-online.target mariadb.service ghostnode-pixelfed-kv.service
-Requires=ghostnode-pixelfed-kv.service
+Description=$PXF_LABEL: Warteschlange Horizon (GhostNode)
+After=network-online.target mariadb.service ghostnode-$PXF_ID-kv.service
+Requires=ghostnode-$PXF_ID-kv.service
 Wants=network-online.target
 
 [Service]
@@ -204,10 +215,10 @@ EOF
 }
 pxf_timer_texts() {   # pxf_timer_texts NAME INTERVALL BEFEHL-ARGUMENT → Dienst + Timer (Root-Script mit „auto“: bei laufender Sperre still übersprungen)
     local n=$1 iv=$2 sub=$3
-    printf '%s\n' "# erzeugt von ghostnode-root.sh – Pixelfed: $sub" "[Unit]" "Description=Pixelfed: $sub (GhostNode)" "" "[Service]" "Type=oneshot" \
-        "ExecStart=${PXF_GHOSTNODE_BIN:-/usr/local/bin/ghostnode} pixelfed $sub auto" "TimeoutStartSec=300" > "$PXF_UNIT_DIR/ghostnode-pixelfed-$n.service"
-    printf '%s\n' "# erzeugt von ghostnode-root.sh – Pixelfed: $sub" "[Unit]" "Description=Pixelfed: $sub alle $iv (GhostNode)" "" "[Timer]" "OnBootSec=2min" \
-        "OnUnitActiveSec=$iv" "AccuracySec=15s" "" "[Install]" "WantedBy=timers.target" > "$PXF_UNIT_DIR/ghostnode-pixelfed-$n.timer"
+    printf '%s\n' "# erzeugt von ghostnode-root.sh – Pixelfed: $sub" "[Unit]" "Description=$PXF_LABEL: $sub (GhostNode)" "" "[Service]" "Type=oneshot" \
+        "ExecStart=${PXF_GHOSTNODE_BIN:-/usr/local/bin/ghostnode} $PXF_CMD $sub auto" "TimeoutStartSec=300" > "$PXF_UNIT_DIR/ghostnode-$PXF_ID-$n.service"
+    printf '%s\n' "# erzeugt von ghostnode-root.sh – Pixelfed: $sub" "[Unit]" "Description=$PXF_LABEL: $sub alle $iv (GhostNode)" "" "[Timer]" "OnBootSec=2min" \
+        "OnUnitActiveSec=$iv" "AccuracySec=15s" "" "[Install]" "WantedBy=timers.target" > "$PXF_UNIT_DIR/ghostnode-$PXF_ID-$n.timer"
 }
 pxf_cron_text() { printf '# erzeugt von ghostnode-root.sh – Aufgabenplaner von Pixelfed (jede Minute)\nSHELL=/bin/sh\nPATH=%s:/usr/local/bin:/usr/bin:/bin\n* * * * * %s /usr/bin/php%s %s/artisan schedule:run >/dev/null 2>&1\n' \
     "$PXF_BIN" "$PXF_USER" "${PXF_PHPV:-$PXF_PHP}" "$PXF_DIR"; }
@@ -311,9 +322,9 @@ pxf_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordne
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner): Pixelfed (Datenbank, Medien, .env mit APP_KEY + OAuth-Schlüssel)
 if [ -f $PXF_CONF ] && [ -d $PXF_DIR ]; then
-    { mysqldump --single-transaction --routines --default-character-set=utf8mb4 $PXF_DB_NAME | gzip > "\$W/pixelfed-datenbank.sql.gz"
-      tar -czf "\$W/pixelfed-daten.tar.gz" -C $PXF_DIR --exclude=./storage/logs --exclude=./storage/framework/cache --exclude=./storage/framework/views --exclude=./storage/debugbar .env storage ; } \\
-        || { echo "Pixelfed-Backup fehlgeschlagen" >&2; PXF_BACKUP_FEHLER=1; }
+    { mysqldump --single-transaction --routines --default-character-set=utf8mb4 $PXF_DB_NAME | gzip > "\$W/$PXF_ID-datenbank.sql.gz"
+      tar -czf "\$W/$PXF_ID-daten.tar.gz" -C $PXF_DIR --exclude=./storage/logs --exclude=./storage/framework/cache --exclude=./storage/framework/views --exclude=./storage/debugbar .env storage ; } \\
+        || { echo "Pixelfed-Backup fehlgeschlagen" >&2; $PXF_BK_VAR=1; }
 fi
 EOF
 }
@@ -360,16 +371,16 @@ pxf_php_setup() {
         || die "PHP $PXF_PHPV/Werkzeuge für Pixelfed ließen sich nicht installieren – nichts weiter verändert. Details: apt-get install $p-fpm $p-redis"
     local mods m; mods=$("$PXF_PHP_BIN_DIR/php$PXF_PHPV" -m 2>/dev/null || true)
     for m in bcmath ctype curl exif gd iconv intl json mbstring openssl redis tokenizer xml zip pdo_mysql; do grep -qix "$m" <<<"$mods" || die "PHP $PXF_PHPV: Erweiterung $m fehlt."; done
-    local f; for f in "$PXF_PHP_ETC"/*/fpm/pool.d/pixelfed.conf "$PXF_PHP_ETC"/*/fpm/pool.d/pixelfed.conf.notaus; do   # Pools anderer PHP-Versionen (früherer Wechsel) entfernen
+    local f; for f in "$PXF_PHP_ETC"/*/fpm/pool.d/"$PXF_ID".conf "$PXF_PHP_ETC"/*/fpm/pool.d/"$PXF_ID".conf.notaus; do   # Pools anderer PHP-Versionen (früherer Wechsel) entfernen
         [ -f "$f" ] || continue; case "$f" in "$PXF_PHP_ETC/$PXF_PHPV/"*) continue ;; esac
         rm -f "$f"; f=${f#"$PXF_PHP_ETC"/}; svc reload "php${f%%/*}-fpm" 2>/dev/null || true
     done
     pxf_mit_sperre pxf_pool_apply || die "Pixelfed: FPM-Pool nicht eingerichtet (Sperre $PXF_LOCK belegt?)."
     install -d -m 0755 "$PXF_BIN"; ln -sfn "$PXF_PHP_BIN_DIR/php$PXF_PHPV" "$PXF_BIN/php"
-    ok "PHP $PXF_PHPV: eigener Pool „pixelfed“ (Benutzer $PXF_USER)"
+    ok "PHP $PXF_PHPV: eigener Pool „$PXF_ID“ (Benutzer $PXF_USER)"
 }
 pxf_notaus() { if [ -n "${PXF_NOTAUS:-}" ]; then [ "$PXF_NOTAUS" = 1 ]; else [ -f "$PXF_HOME/panik-down" ]; fi; }   # Soll: Kill-Switch an?
-pxf_pool_file() { echo "$PXF_PHP_ETC/${PXF_PHPV:-$PXF_PHP}/fpm/pool.d/pixelfed.conf"; }   # bei Not-Aus: <Datei>.notaus (lädt php-fpm nicht)
+pxf_pool_file() { echo "$PXF_PHP_ETC/${PXF_PHPV:-$PXF_PHP}/fpm/pool.d/$PXF_ID.conf"; }   # bei Not-Aus: <Datei>.notaus (lädt php-fpm nicht)
 pxf_pool_others() { local f; for f in "$(dirname "$(pxf_pool_file)")"/*.conf; do [ -f "$f" ] && [ "$f" != "$(pxf_pool_file)" ] && return 0; done; return 1; }
 pxf_pool_apply() {   # Pool schreiben – ohne Not-Aus aktiv (*.conf), mit Not-Aus abgeschaltet (*.conf.notaus); nur unter pxf_mit_sperre → 0 ok, 1 Fehler
     local pool off new fpm=php${PXF_PHPV:-$PXF_PHP}-fpm ch=0
@@ -422,10 +433,10 @@ pxf_kv() {
     fi
     local conf=$PXF_HOME/kv.conf new; new=$(pxf_kv_conf_text)
     if [ ! -f "$conf" ] || [ "$(cat "$conf")" != "$new" ]; then printf '%s\n' "$new" > "$conf"; chown "root:$PXF_USER" "$conf" 2>/dev/null || true; chmod 640 "$conf"; PXF_KV_RESTART=1; fi
-    install -d -m 0755 "$PXF_UNIT_DIR"; pxf_kv_unit_text > "$PXF_UNIT_DIR/ghostnode-pixelfed-kv.service"
+    install -d -m 0755 "$PXF_UNIT_DIR"; pxf_kv_unit_text > "$PXF_UNIT_DIR/ghostnode-$PXF_ID-kv.service"
     if [ "${HAS_SYSTEMD:-1}" = 1 ]; then
-        systemctl daemon-reload; svc enable ghostnode-pixelfed-kv
-        if [ "${PXF_KV_RESTART:-0}" = 1 ] || ! is_active ghostnode-pixelfed-kv; then systemctl restart ghostnode-pixelfed-kv || die "Cache/Warteschlange startet nicht – journalctl -u ghostnode-pixelfed-kv"; fi
+        systemctl daemon-reload; svc enable "ghostnode-$PXF_ID-kv"
+        if [ "${PXF_KV_RESTART:-0}" = 1 ] || ! is_active "ghostnode-$PXF_ID-kv"; then systemctl restart "ghostnode-$PXF_ID-kv" || die "Cache/Warteschlange startet nicht – journalctl -u ghostnode-$PXF_ID-kv"; fi
     fi
     ok "Cache + Warteschlange: eigene ${PXF_KV_PKG%-server}-Instanz (nur Unix-Socket $PXF_KV_RUN/kv.sock)"
 }
@@ -517,21 +528,21 @@ pxf_admin() {   # lokales Notfall-Konto (Admin) – Passwort nur in $PXF_ADMIN_F
 }
 pxf_units() {
     install -d -m 0755 "$PXF_UNIT_DIR"
-    pxf_horizon_unit_text > "$PXF_UNIT_DIR/ghostnode-pixelfed-horizon.service"
+    pxf_horizon_unit_text > "$PXF_UNIT_DIR/ghostnode-$PXF_ID-horizon.service"
     pxf_timer_texts wache 1min wache
     pxf_timer_texts sync 10min sync
     pxf_cron_text > "$PXF_CRON"; chmod 644 "$PXF_CRON"
     if [ "${HAS_SYSTEMD:-1}" = 1 ]; then
         systemctl daemon-reload
-        svc enable ghostnode-pixelfed-horizon
-        systemctl enable --now ghostnode-pixelfed-wache.timer ghostnode-pixelfed-sync.timer >/dev/null 2>&1 || warn "Timer für Not-Aus/Abgleich nicht aktiv – systemctl status ghostnode-pixelfed-wache.timer"
+        svc enable "ghostnode-$PXF_ID-horizon"
+        systemctl enable --now "ghostnode-$PXF_ID-wache.timer" "ghostnode-$PXF_ID-sync.timer" >/dev/null 2>&1 || warn "Timer für Not-Aus/Abgleich nicht aktiv – systemctl status ghostnode-$PXF_ID-wache.timer"
     fi
     ok "Dienste: Horizon (Warteschlange), Aufgabenplaner (Cron jede Minute), Not-Aus-Wache (1 min), Zugangs-Abgleich (10 min)"
 }
 pxf_horizon_start() {   # nur ohne Not-Aus / gescheiterte Rücknahme
     [ "${HAS_SYSTEMD:-1}" = 1 ] || return 0
     pxf_held && return 0
-    systemctl restart ghostnode-pixelfed-horizon >/dev/null 2>&1 9>&- || warn "Horizon startet nicht – journalctl -u ghostnode-pixelfed-horizon"
+    systemctl restart "ghostnode-$PXF_ID-horizon" >/dev/null 2>&1 9>&- || warn "Horizon startet nicht – journalctl -u ghostnode-$PXF_ID-horizon"
 }
 pxf_nginx_write() {   # schreiben, prüfen, bei Fehler zurücknehmen (nginx läuft dann unverändert weiter) → 0 ok, 1 Fehler (Grund in PXF_NGINX_WHY)
     local f=$PXF_NGINX_DIR/sites-available/$PXF_SITE l=$PXF_NGINX_DIR/sites-enabled/$PXF_SITE bak='' tls=0
@@ -554,33 +565,33 @@ pxf_nginx() { pxf_nginx_write "$@" || die "nginx-Konfiguration für $PXF_HOST fe
 pxf_cert() {   # eigenes Zertifikat für pixel.<domain> (Webroot wie „certs“)
     [ -s "$PXF_LE_LIVE/$PXF_HOST/fullchain.pem" ] && return 0
     [ "${NO_TLS:-0}" = 1 ] && { warn "--no-tls: kein Zertifikat für $PXF_HOST"; return 0; }
-    [ -n "${LE_EMAIL:-}" ] || { warn "Keine E-Mail für Let's Encrypt (setup.conf) – kein Zertifikat. Erst: ghostnode certs, dann: ghostnode pixelfed install"; return 0; }
-    if ! dns_ok "$PXF_HOST"; then warn "$PXF_HOST zeigt (noch) nicht auf diesen Server ($(public_ip)) – DNS-Eintrag „pixel“ (A/AAAA) setzen, dann: ghostnode pixelfed install"; return 0; fi
+    [ -n "${LE_EMAIL:-}" ] || { warn "Keine E-Mail für Let's Encrypt (setup.conf) – kein Zertifikat. Erst: ghostnode certs, dann: ghostnode $PXF_CMD install"; return 0; }
+    if ! dns_ok "$PXF_HOST"; then warn "$PXF_HOST zeigt (noch) nicht auf diesen Server ($(public_ip)) – DNS-Eintrag „${PXF_HOST%%.*}“ (A/AAAA) setzen, dann: ghostnode $PXF_CMD install"; return 0; fi
     command -v certbot >/dev/null || install_quiet certbot || { warn "certbot fehlt."; return 0; }
     local out; out=$(certbot certonly --webroot -w /var/www/letsencrypt --non-interactive --agree-tos -m "$LE_EMAIL" --keep-until-expiring --cert-name "$PXF_HOST" -d "$PXF_HOST" 2>&1) \
-        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $PXF_HOST nicht erhalten – Port 80 offen, DNS richtig? Später: ghostnode pixelfed install"; return 0; }
+        || { echo "$out" | tail -6 | sed 's/^/    /'; warn "Zertifikat für $PXF_HOST nicht erhalten – Port 80 offen, DNS richtig? Später: ghostnode $PXF_CMD install"; return 0; }
     ok "Zertifikat für $PXF_HOST (Verlängerung automatisch)"
 }
 pxf_sso() {   # OIDC-App „pixelfed“ auf der Webseite (Recht pixelfed.access) → PF_OIDC_* in der .env; ohne Webseite/HTTPS bleibt es aus
     PXF_SSO=0
     if ! want web; then warn "Webseite läuft nicht auf diesem Server – „Mit GhostNode anmelden“ bleibt aus (nur das Notfall-Konto)."; return 0; fi
-    [ -f "$WEB_DIR/tools/pixelfed-oidc.php" ] || { warn "Webseite zu alt für die Pixelfed-Anmeldung – zuerst: ghostnode update"; return 0; }
+    [ -f "$WEB_DIR/$PXF_TOOL" ] || { warn "Webseite zu alt für die Pixelfed-Anmeldung – zuerst: ghostnode update"; return 0; }
     [ -s "$PXF_LE_LIVE/$PXF_HOST/fullchain.pem" ] || { warn "„Mit GhostNode anmelden“ erst mit HTTPS für $PXF_HOST."; return 0; }
     local rot=() out cid sec
     [ -n "$(pxf_env_get PXF_OIDC_SECRET)" ] || rot=(--rotate)
-    out=$(pxf_web php "$WEB_DIR/tools/pixelfed-oidc.php" ensure "--url=https://$PXF_HOST" "${rot[@]}" 2>>"$PXF_LOG") || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung bleibt aus."; return 0; }
+    out=$(pxf_web php "$WEB_DIR/$PXF_TOOL" ensure "--url=https://$PXF_HOST" "${rot[@]}" 2>>"$PXF_LOG") || { warn "OIDC-App auf der Webseite nicht angelegt – Anmeldung bleibt aus."; return 0; }
     cid=$(printf '%s' "$out" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["client_id"])' 2>/dev/null) || cid=""
     sec=$(printf '%s' "$out" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["secret"])' 2>/dev/null) || sec=""
     [[ "$cid" =~ ^gnc_[0-9a-f]{24}$ ]] || { warn "OIDC-App: unerwartete Antwort der Webseite – Anmeldung bleibt aus."; return 0; }
     [ -z "$sec" ] || [[ "$sec" =~ ^gns_[0-9a-f]{48}$ ]] || { warn "OIDC-App: Geheimnis hat ein unerwartetes Format – Anmeldung bleibt aus."; return 0; }
     if [ -n "$sec" ]; then pxf_env_set PXF_OIDC_CLIENT_ID="$cid" PXF_OIDC_SECRET="$sec"; else pxf_env_set PXF_OIDC_CLIENT_ID="$cid"; fi
-    [[ "$(pxf_env_get PXF_OIDC_SECRET)" =~ ^gns_[0-9a-f]{48}$ ]] || { warn "OIDC-Geheimnis fehlt oder ist ungültig – Anmeldung bleibt aus (neu: Datei $PXF_ENV prüfen, dann ghostnode pixelfed install)."; return 0; }
+    [[ "$(pxf_env_get PXF_OIDC_SECRET)" =~ ^gns_[0-9a-f]{48}$ ]] || { warn "OIDC-Geheimnis fehlt oder ist ungültig – Anmeldung bleibt aus (neu: Datei $PXF_ENV prüfen, dann ghostnode $PXF_CMD install)."; return 0; }
     PXF_SSO=1
-    ok "„Mit GhostNode anmelden“ (nur Konten mit Recht pixelfed.access; gesperrte/gebannte nie)"
+    ok "„Mit GhostNode anmelden“ (nur Konten mit Recht $PXF_PERM; gesperrte/gebannte nie)"
 }
 pxf_backup_hook() {
     install -d -m 0750 "$CONF_DIR/backup.d"
-    pxf_backup_hook_text > "$CONF_DIR/backup.d/pixelfed.sh"; chmod 640 "$CONF_DIR/backup.d/pixelfed.sh"
+    pxf_backup_hook_text > "$CONF_DIR/backup.d/$PXF_ID.sh"; chmod 640 "$CONF_DIR/backup.d/$PXF_ID.sh"
     if [ -f "$PXF_BACKUP_BIN" ] && ! grep -q 'backup.d' "$PXF_BACKUP_BIN"; then want cron && setup_cron; fi
     ok "tägliches Backup enthält Pixelfed (Datenbank, Medien, .env)"
 }
@@ -618,8 +629,8 @@ pxf_held() { [ -f "$PXF_HOME/panik-down" ] || [ -f "$PXF_HOME/rollback-fehlgesch
 # ---- Not-Aus der Webseite → Wartung (jede Minute, Timer „wache“)
 pxf_panik_lesen() {   # → „1“/„0“ auf stdout, Rückgabe 1 = unbekannt (dann ändert die Wache nichts)
     local out
-    if want web && [ -f "$WEB_DIR/tools/pixelfed-oidc.php" ]; then
-        out=$(pxf_web timeout 20 php "$WEB_DIR/tools/pixelfed-oidc.php" zustand 2>/dev/null) || out=""
+    if want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; then
+        out=$(pxf_web timeout 20 php "$WEB_DIR/$PXF_TOOL" zustand 2>/dev/null) || out=""
         case "$out" in *'"panik":true'*) echo 1; return 0 ;; *'"panik":false'*) echo 0; return 0 ;; esac
     fi
     [ -f "$PXF_SAFETY" ] || return 1   # Rückfall: Stand des Agents (höchstens 30 min alt)
@@ -646,7 +657,7 @@ pxf_wache_apply() {   # pxf_wache_apply 1|0 – idempotent; nie „die“: was s
             chmod 644 "$mark"
         fi
         PXF_NOTAUS=1 pxf_pool_apply || { warn "Not-Aus: PHP-Pool ließ sich nicht abschalten!"; rc=1; }                     # 1. kein PHP mehr
-        [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl stop ghostnode-pixelfed-horizon >/dev/null 2>&1 9>&- || true; }       # 2. nichts geht hinaus
+        [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl stop "ghostnode-$PXF_ID-horizon" >/dev/null 2>&1 9>&- || true; }       # 2. nichts geht hinaus
         if [ "$(cat "$mark")" = 1 ] && ! pxf_is_down; then pxf_log pxf_artisan down --no-interaction || true; fi       # 3. Laravel-Wartung
         if ! grep -q 'GN-PIXELFED-NOTAUS' "$nf" 2>/dev/null; then                                                      # 4. nginx 503 zuletzt
             PXF_NOTAUS=1 pxf_nginx_write leise || { warn "Not-Aus: nginx-503-Block nicht übernommen (nginx -t: $PXF_NGINX_WHY) – PHP-Pool und Horizon sind aus, nächster Versuch in 1 min."; rc=1; }
@@ -700,9 +711,9 @@ pxf_sync() {   # alle 10 min (Timer): immer, sobald es Pixelfed gibt (auch ohne 
     pxf_load
     [ -f "$PXF_DIR/artisan" ] || return 0
     pxf_iftas || true   # Föderation an: Domain-Sperrliste (höchstens einmal am Tag)
-    if ! { want web && [ -f "$WEB_DIR/tools/pixelfed-oidc.php" ]; }; then [ "${1:-}" = auto ] || warn "Abgleich: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
+    if ! { want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; }; then [ "${1:-}" = auto ] || warn "Abgleich: Webseite nicht auf diesem Server – übersprungen."; return 0; fi
     local st=$PXF_HOME/sync.json out lists subs block mine res
-    out=$(pxf_web timeout 60 php "$WEB_DIR/tools/pixelfed-oidc.php" liste 2>/dev/null) || { warn "Abgleich: Liste der Webseite nicht lesbar – nichts geändert."; return 0; }
+    out=$(pxf_web timeout 60 php "$WEB_DIR/$PXF_TOOL" liste 2>/dev/null) || { warn "Abgleich: Liste der Webseite nicht lesbar – nichts geändert."; return 0; }
     lists=$(printf '%s' "$out" | python3 -I -c 'import json,re,sys
 j=json.load(sys.stdin)
 assert j.get("v")==1 and j.get("ok") is True and isinstance(j.get("subs"),list) and isinstance(j.get("gesperrt"),list)
@@ -797,14 +808,14 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
     if [ "$fresh" = 1 ] || [ ! -f "$PXF_DIR/artisan" ]; then want_switch=1
     elif [ "${PXF_INSTALLED:-}" != "$PXF_VERSION" ] || [ "$(pxf_git rev-parse HEAD 2>/dev/null)" != "$PXF_COMMIT" ]; then
         if [ "$mode" = update ]; then want_switch=1
-        else warn "Pixelfed: neuer fester Stand $PXF_VERSION wartet (läuft: ${PXF_INSTALLED:-?}) – einspielen mit: ghostnode pixelfed update"; fi
+        else warn "Pixelfed: neuer fester Stand $PXF_VERSION wartet (läuft: ${PXF_INSTALLED:-?}) – einspielen mit: ghostnode $PXF_CMD update"; fi
     fi
     pxf_user
     pxf_php_setup
     pxf_composer
     pxf_kv
     pxf_db
-    pxf_save   # ab hier gilt Pixelfed als eingerichtet (Wiederholung mit „ghostnode pixelfed install“ setzt fort)
+    pxf_save   # ab hier gilt Pixelfed als eingerichtet (Wiederholung mit „ghostnode $PXF_CMD install“ setzt fort)
     pxf_mit_sperre pxf_nginx leise; pxf_cert; pxf_mit_sperre pxf_nginx
     pxf_sso
     if [ "$want_switch" = 1 ]; then
@@ -814,7 +825,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
                 case $brc in 0|3) ok "Backup vor dem Pixelfed-Update" ;; *) printf '%s\n' "${GN_BACKUP_OUT:-}" | sed 's/^/    /' >&2; die "Backup fehlgeschlagen (Code $brc) – Pixelfed-Update abgebrochen (nichts verändert)." ;; esac
             fi
             pxf_log pxf_artisan down --no-interaction || true
-            [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl stop ghostnode-pixelfed-horizon >/dev/null 2>&1 || true; }
+            [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl stop "ghostnode-$PXF_ID-horizon" >/dev/null 2>&1 || true; }
             pxf_snapshot || { pxf_mit_sperre pxf_bringup || true; die "Sicherungspunkt (Datenbank-Dump) fehlgeschlagen – Update abgebrochen, Pixelfed läuft unverändert."; }
             ok "Sicherungspunkt: Code ${PXF_INSTALLED:-?} + Datenbank ($PXF_HOME/rollback)"
             PXF_MIGRATE_RAN=0
@@ -822,7 +833,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
                 if ! pxf_rollback; then   # Rücknahme gescheitert: Pixelfed bleibt in Wartung, Horizon aus, Sicherungspunkt bleibt liegen (0700 root)
                     date '+%F %T' > "$PXF_HOME/rollback-fehlgeschlagen"
                     pxf_state || true
-                    die "Pixelfed-Update auf $PXF_VERSION fehlgeschlagen UND Rücknahme gescheitert – Pixelfed bleibt in Wartung (Horizon aus). Sicherungspunkt: $PXF_HOME/rollback (Commit, Datenbank-Dump, .env), tägliches Backup in $PXF_BACKUPS. Protokoll: $PXF_LOG. Danach: ghostnode pixelfed update"
+                    die "Pixelfed-Update auf $PXF_VERSION fehlgeschlagen UND Rücknahme gescheitert – Pixelfed bleibt in Wartung (Horizon aus). Sicherungspunkt: $PXF_HOME/rollback (Commit, Datenbank-Dump, .env), tägliches Backup in $PXF_BACKUPS. Protokoll: $PXF_LOG. Danach: ghostnode $PXF_CMD update"
                 fi
                 pxf_rollback_clear; pxf_perms
                 pxf_mit_sperre pxf_bringup || true
@@ -845,8 +856,8 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
     pxf_admin || true
     pxf_units
     PXF_READY=1; pxf_save
-    if ! pxf_held; then pxf_mit_sperre pxf_bringup || warn "Pixelfed: nicht eingeschaltet (Sperre belegt) – erneut: ghostnode pixelfed install"
-    else warn "Pixelfed bleibt in Wartung: $([ -f "$PXF_HOME/panik-down" ] && echo 'Not-Aus der Webseite' || echo 'Rücknahme eines Updates gescheitert – ghostnode pixelfed update')"; fi
+    if ! pxf_held; then pxf_mit_sperre pxf_bringup || warn "Pixelfed: nicht eingeschaltet (Sperre belegt) – erneut: ghostnode $PXF_CMD install"
+    else warn "Pixelfed bleibt in Wartung: $([ -f "$PXF_HOME/panik-down" ] && echo 'Not-Aus der Webseite' || echo "Rücknahme eines Updates gescheitert – ghostnode $PXF_CMD update")"; fi
     pxf_log pxf_artisan horizon:terminate --no-interaction || true   # Horizon lädt neuen Code/neue Werte (systemd startet neu)
     pxf_backup_hook
     pxf_wache || true   # Not-Aus gerade an? → sofort in Wartung
@@ -854,16 +865,16 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
     pxf_check
     if [ "$fresh" = 1 ]; then
         echo
-        echo "   Fertig: https://$PXF_HOST – Anmeldung „Mit GhostNode anmelden“ (Recht pixelfed.access vergibt die Besitzerin unter Zentrale → Rollen)."
+        echo "   Fertig: https://$PXF_HOST – Anmeldung „Mit GhostNode anmelden“ (Recht $PXF_PERM vergibt die Besitzerin unter Zentrale → Rollen)."
         [ -f "$PXF_ADMIN_FILE" ] && echo "   Notfall-Konto (Admin): Zugang in $PXF_ADMIN_FILE (nur root)."
     fi
     return 0
 }
 pxf_check() {
     pxf_load
-    is_active ghostnode-pixelfed-kv && ok "Pixelfed: Cache/Warteschlange läuft" || fail "Pixelfed: Cache/Warteschlange läuft nicht (journalctl -u ghostnode-pixelfed-kv)"
+    is_active "ghostnode-$PXF_ID-kv" && ok "Pixelfed: Cache/Warteschlange läuft" || fail "Pixelfed: Cache/Warteschlange läuft nicht (journalctl -u ghostnode-$PXF_ID-kv)"
     if [ -f "$PXF_HOME/panik-down" ]; then warn "Pixelfed: Not-Aus der Webseite – in Wartung, Horizon angehalten"
-    else is_active ghostnode-pixelfed-horizon && ok "Pixelfed: Horizon läuft" || fail "Pixelfed: Horizon läuft nicht (journalctl -u ghostnode-pixelfed-horizon)"; fi
+    else is_active "ghostnode-$PXF_ID-horizon" && ok "Pixelfed: Horizon läuft" || fail "Pixelfed: Horizon läuft nicht (journalctl -u ghostnode-$PXF_ID-horizon)"; fi
     is_active "php${PXF_PHPV:-$PXF_PHP}-fpm" && ok "Pixelfed: PHP-FPM ${PXF_PHPV:-?} läuft" || fail "Pixelfed: PHP-FPM ${PXF_PHPV:-?} läuft nicht"
     if [ -s "$PXF_LE_LIVE/$PXF_HOST/fullchain.pem" ]; then
         local c; c=$(curl --noproxy '*' -sk -m 10 -o /dev/null -w '%{http_code}' --resolve "$PXF_HOST:443:127.0.0.1" "https://$PXF_HOST/login" 2>/dev/null) || true
@@ -872,16 +883,16 @@ pxf_check() {
     return 0
 }
 pxf_status() {
-    if ! pxf_installed; then echo "📸 Pixelfed: nicht eingerichtet – ghostnode pixelfed install [--domain=pixel.${DOMAIN:-example.org}]"; return 0; fi
+    if ! pxf_installed; then echo "$PXF_TITLE: nicht eingerichtet – ghostnode $PXF_CMD install [--domain=${PXF_PREFIX}.${DOMAIN:-example.org}]"; return 0; fi
     pxf_load
-    echo "📸 Pixelfed  https://$PXF_HOST"
-    echo "  Stand:       ${PXF_INSTALLED:-?} (fest: $PXF_VERSION, Commit ${PXF_COMMIT:0:12})$([ "${PXF_INSTALLED:-}" != "$PXF_VERSION" ] && echo ' – einspielen: ghostnode pixelfed update')"
-    echo "  PHP:         ${PXF_PHPV:-?} (Pool pixelfed)   Upload bis $(pxf_upload_mb) MB   Föderation: $([ "${PXF_FED:-0}" = 1 ] && echo "an (mit IFTAS-Sperrliste)" || echo "aus (Standard)")"
-    echo "  Anmeldung:   $([ "${PXF_SSO:-0}" = 1 ] && echo 'Mit GhostNode (Recht pixelfed.access)' || echo 'nur Notfall-Konto')   Registrierung: aus"
+    echo "$PXF_TITLE  https://$PXF_HOST"
+    echo "  Stand:       ${PXF_INSTALLED:-?} (fest: $PXF_VERSION, Commit ${PXF_COMMIT:0:12})$([ "${PXF_INSTALLED:-}" != "$PXF_VERSION" ] && echo " – einspielen: ghostnode $PXF_CMD update")"
+    echo "  PHP:         ${PXF_PHPV:-?} (Pool $PXF_ID)   Upload bis $(pxf_upload_mb) MB   Föderation: $([ "${PXF_FED:-0}" = 1 ] && echo "an (mit IFTAS-Sperrliste)" || echo "aus (Standard)")"
+    echo "  Anmeldung:   $([ "${PXF_SSO:-0}" = 1 ] && echo "Mit GhostNode (Recht $PXF_PERM)" || echo 'nur Notfall-Konto')   Registrierung: aus"
     echo "  Not-Aus:     $([ -f "$PXF_HOME/panik-down" ] && echo 'an – Pixelfed in Wartung' || echo aus)$(pxf_is_down && echo '   (Wartungsmodus aktiv)')"
     [ -f "$PXF_HOME/rollback-fehlgeschlagen" ] && echo "  ⚠ Rücknahme eines Updates gescheitert ($(cat "$PXF_HOME/rollback-fehlgeschlagen")) – Pixelfed bleibt in Wartung; Sicherungspunkt: $PXF_HOME/rollback"
-    local u; for u in ghostnode-pixelfed-horizon ghostnode-pixelfed-kv "php${PXF_PHPV:-$PXF_PHP}-fpm" ghostnode-pixelfed-wache.timer ghostnode-pixelfed-sync.timer; do printf '  %-32s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
-    echo "  Backup:      täglich ($CONF_DIR/backup.d/pixelfed.sh) – jetzt: ghostnode pixelfed backup"
+    local u; for u in ghostnode-$PXF_ID-horizon ghostnode-$PXF_ID-kv "php${PXF_PHPV:-$PXF_PHP}-fpm" ghostnode-$PXF_ID-wache.timer ghostnode-$PXF_ID-sync.timer; do printf '  %-32s %s\n' "$u" "$(is_active "$u" && echo läuft || echo aus)"; done
+    echo "  Backup:      täglich ($CONF_DIR/backup.d/$PXF_ID.sh) – jetzt: ghostnode $PXF_CMD backup"
 }
 pxf_bk_keep() {   # Aufbewahrung wie ghostnode-backup: BACKUP_KEEP_DAYS aus backup.conf (3–365), sonst 14
     local k=""; k=$(sed -n "s/^BACKUP_KEEP_DAYS='\([0-9]*\)'\$/\1/p" "${BACKUP_CONF:-/etc/ghostnode/backup.conf}" 2>/dev/null | head -n 1 || true)
@@ -897,27 +908,28 @@ pxf_rcpt_ok() {   # age-Empfänger nur, wenn Datei + Ordner root gehören und f�
 pxf_backup_now() {   # eigenes Pixelfed-Backup, GEPRÜFT (Hook ohne Fehler, gzip -t, tar -t), dann mit den age-Empfängern verschlüsselt → PXF_BACKUP_DATEI
     pxf_installed || die "Pixelfed ist hier nicht eingerichtet."
     pxf_load
-    [ -f "$CONF_DIR/backup.d/pixelfed.sh" ] && conf_source_ok "$CONF_DIR/backup.d/pixelfed.sh" || die "Backup-Hook $CONF_DIR/backup.d/pixelfed.sh fehlt – zuerst: ghostnode pixelfed install"
+    [ -f "$CONF_DIR/backup.d/$PXF_ID.sh" ] && conf_source_ok "$CONF_DIR/backup.d/$PXF_ID.sh" || die "Backup-Hook $CONF_DIR/backup.d/$PXF_ID.sh fehlt – zuerst: ghostnode $PXF_CMD install"
     install -d -m 0700 "$PXF_BACKUPS"
-    local w t out; w=$(mktemp -d "$PXF_BACKUPS/.pixelfed-XXXXXX"); t=$(date +%Y%m%d-%H%M%S); chmod 700 "$w"
+    local w t out; w=$(mktemp -d "$PXF_BACKUPS/.$PXF_ID-XXXXXX"); t=$(date +%Y%m%d-%H%M%S); chmod 700 "$w"
     # shellcheck disable=SC2034   # W liest der Hook
-    if ! ( W=$w; PXF_BACKUP_FEHLER=0; # shellcheck source=/dev/null
-           . "$CONF_DIR/backup.d/pixelfed.sh"; [ "$PXF_BACKUP_FEHLER" = 0 ] ); then rm -rf "$w"; die "Pixelfed-Backup fehlgeschlagen (Hook) – nichts gespeichert."; fi
-    gzip -t "$w/pixelfed-datenbank.sql.gz" 2>/dev/null && [ "$(gzip -dc "$w/pixelfed-datenbank.sql.gz" | head -c 4096 | wc -c)" -gt 0 ] \
+    if ! ( W=$w; printf -v "$PXF_BK_VAR" 0; # shellcheck source=/dev/null
+           . "$CONF_DIR/backup.d/$PXF_ID.sh"; [ "${!PXF_BK_VAR}" = 0 ] ); then rm -rf "$w"; die "Pixelfed-Backup fehlgeschlagen (Hook) – nichts gespeichert."; fi
+    gzip -t "$w/$PXF_ID-datenbank.sql.gz" 2>/dev/null && [ "$(gzip -dc "$w/$PXF_ID-datenbank.sql.gz" | head -c 4096 | wc -c)" -gt 0 ] \
         || { rm -rf "$w"; die "Pixelfed-Backup: Datenbank-Dump leer oder kaputt – nichts gespeichert."; }
-    tar -tzf "$w/pixelfed-daten.tar.gz" 2>/dev/null | grep -qx '\.env\|\./\.env' || { rm -rf "$w"; die "Pixelfed-Backup: Daten-Archiv kaputt oder ohne .env – nichts gespeichert."; }
-    local n=1; while [ -e "$PXF_BACKUPS/pixelfed-$t.tar.age" ] || [ -e "$PXF_BACKUPS/pixelfed-$t.tar" ]; do t=${t%%_*}_$n; n=$((n + 1)); done   # zwei Backups in derselben Sekunde überschreiben sich nie
+    tar -tzf "$w/$PXF_ID-daten.tar.gz" 2>/dev/null | grep -qx '\.env\|\./\.env' || { rm -rf "$w"; die "Pixelfed-Backup: Daten-Archiv kaputt oder ohne .env – nichts gespeichert."; }
+    local n=1; while [ -e "$PXF_BACKUPS/$PXF_ID-$t.tar.age" ] || [ -e "$PXF_BACKUPS/$PXF_ID-$t.tar" ]; do t=${t%%_*}_$n; n=$((n + 1)); done   # zwei Backups in derselben Sekunde überschreiben sich nie
     if pxf_rcpt_ok; then
-        out=$PXF_BACKUPS/pixelfed-$t.tar.age
+        out=$PXF_BACKUPS/$PXF_ID-$t.tar.age
         ( umask 077; tar -cf - -C "$w" . | age -R "${BACKUP_RECIPIENTS:-/etc/ghostnode/backup-recipients.txt}" -o "$out.tmp" ) && [ -s "$out.tmp" ] && mv -f "$out.tmp" "$out" \
             || { rm -rf "$w" "$out.tmp"; die "Pixelfed-Backup: Verschlüsseln fehlgeschlagen – nichts gespeichert."; }
     else
+        if [ "${PXF_NUR_VERSCHLUESSELT:-0}" = 1 ]; then rm -rf "$w"; die "$PXF_LABEL-Backup nur verschlüsselt – öffentlichen age-Schlüssel in ${BACKUP_RECIPIENTS:-/etc/ghostnode/backup-recipients.txt} eintragen (server/SECURITY.md); nichts gespeichert."; fi
         warn "Pixelfed-Backup unverschlüsselt – öffentlichen age-Schlüssel in ${BACKUP_RECIPIENTS:-/etc/ghostnode/backup-recipients.txt} eintragen (server/SECURITY.md)."
-        out=$PXF_BACKUPS/pixelfed-$t.tar
+        out=$PXF_BACKUPS/$PXF_ID-$t.tar
         ( umask 077; tar -cf "$out.tmp" -C "$w" . ) && tar -tf "$out.tmp" >/dev/null && mv -f "$out.tmp" "$out" || { rm -rf "$w" "$out.tmp"; die "Pixelfed-Backup: Archiv nicht geschrieben."; }
     fi
     chmod 600 "$out"; rm -rf "$w"
-    find "$PXF_BACKUPS" -maxdepth 1 \( -name 'pixelfed-*.tar' -o -name 'pixelfed-*.tar.age' \) -mtime +"$(pxf_bk_keep)" -delete 2>/dev/null || true
+    find "$PXF_BACKUPS" -maxdepth 1 \( -name "$PXF_ID-*.tar" -o -name "$PXF_ID-*.tar.age" \) -mtime +"$(pxf_bk_keep)" -delete 2>/dev/null || true
     PXF_BACKUP_DATEI=$out
     ok "Pixelfed-Backup geprüft und gespeichert: $out (Datenbank + Medien + .env$([[ "$out" == *.age ]] && echo ', verschlüsselt'))"
 }
@@ -934,19 +946,19 @@ pxf_remove() {   # Dienste, nginx, Pool, Timer, Hook und OIDC-App weg – Code, 
     if [ "$wipe" = 1 ]; then   # Löschen nur nach EIGENEM, geprüftem Pixelfed-Backup (Hook ohne Fehler, gzip -t, tar -t, gespeichert)
         PXF_BACKUP_DATEI=""
         ( pxf_backup_now ) || die "Pixelfed-Backup fehlgeschlagen – NICHTS entfernt, Daten bleiben."
-        PXF_BACKUP_DATEI=$(ls -t "$PXF_BACKUPS"/pixelfed-*.tar* 2>/dev/null | head -n 1 || true)
+        PXF_BACKUP_DATEI=$(ls -t "$PXF_BACKUPS"/"$PXF_ID"-*.tar* 2>/dev/null | head -n 1 || true)
         [ -s "$PXF_BACKUP_DATEI" ] || die "Pixelfed-Backup nicht gefunden – NICHTS entfernt."
     elif [ -x "$PXF_BACKUP_BIN" ]; then
         if run_backup; then ok "Backup vorher"; else warn "Backup fehlgeschlagen (Code ≠ 0) – weiter, Daten bleiben ohnehin."; fi
     fi
-    local u; for u in ghostnode-pixelfed-horizon.service ghostnode-pixelfed-wache.timer ghostnode-pixelfed-sync.timer ghostnode-pixelfed-kv.service; do
+    local u; for u in "ghostnode-$PXF_ID-horizon.service" "ghostnode-$PXF_ID-wache.timer" "ghostnode-$PXF_ID-sync.timer" "ghostnode-$PXF_ID-kv.service"; do
         [ "${HAS_SYSTEMD:-1}" = 1 ] && { systemctl disable --now "$u" >/dev/null 2>&1 || true; }; done
-    rm -f "$PXF_UNIT_DIR"/ghostnode-pixelfed-{horizon,kv,wache,sync}.service "$PXF_UNIT_DIR"/ghostnode-pixelfed-{wache,sync}.timer "$PXF_CRON"
+    rm -f "$PXF_UNIT_DIR/ghostnode-$PXF_ID-"{horizon,kv,wache,sync}.service "$PXF_UNIT_DIR/ghostnode-$PXF_ID-"{wache,sync}.timer "$PXF_CRON"
     [ "${HAS_SYSTEMD:-1}" = 1 ] && systemctl daemon-reload
-    rm -f "$PXF_NGINX_DIR/sites-enabled/$PXF_SITE" "$PXF_NGINX_DIR/sites-available/$PXF_SITE" "$CONF_DIR/backup.d/pixelfed.sh" "$PXF_STATE"
+    rm -f "$PXF_NGINX_DIR/sites-enabled/$PXF_SITE" "$PXF_NGINX_DIR/sites-available/$PXF_SITE" "$CONF_DIR/backup.d/$PXF_ID.sh" "$PXF_STATE"
     nginx -t >/dev/null 2>&1 && { svc reload nginx 9>&- 2>/dev/null || true; }
-    rm -f "$PXF_PHP_ETC"/*/fpm/pool.d/pixelfed.conf "$PXF_PHP_ETC"/*/fpm/pool.d/pixelfed.conf.notaus; svc reload "php${PXF_PHPV:-$PXF_PHP}-fpm" 9>&- 2>/dev/null || true
-    if want web && [ -f "$WEB_DIR/tools/pixelfed-oidc.php" ]; then pxf_web php "$WEB_DIR/tools/pixelfed-oidc.php" remove >/dev/null 2>&1 && ok "OIDC-App auf der Webseite entfernt"; fi
+    rm -f "$PXF_PHP_ETC"/*/fpm/pool.d/"$PXF_ID".conf "$PXF_PHP_ETC"/*/fpm/pool.d/"$PXF_ID".conf.notaus; svc reload "php${PXF_PHPV:-$PXF_PHP}-fpm" 9>&- 2>/dev/null || true
+    if want web && [ -f "$WEB_DIR/$PXF_TOOL" ]; then pxf_web php "$WEB_DIR/$PXF_TOOL" remove >/dev/null 2>&1 && ok "OIDC-App auf der Webseite entfernt"; fi
     if [ "$wipe" = 1 ]; then
         mysql --protocol=socket -uroot -e "DROP DATABASE IF EXISTS \`$PXF_DB_NAME\`; DROP USER IF EXISTS '$PXF_DB_USER'@'localhost';" 2>/dev/null || warn "Datenbank nicht gelöscht."
         rm -rf "$PXF_DIR" "$PXF_HOME"
@@ -955,7 +967,7 @@ pxf_remove() {   # Dienste, nginx, Pool, Timer, Hook und OIDC-App weg – Code, 
         ok "Pixelfed entfernt – Daten gelöscht. Letztes geprüftes Backup: $PXF_BACKUP_DATEI – wird wie alle Pixelfed-Backups nach $(pxf_bk_keep) Tagen (BACKUP_KEEP_DAYS) gelöscht; bei Bedarf vorher wegkopieren."
     else
         mv "$PXF_CONF" "$PXF_CONF.entfernt-$(date +%Y%m%d)"
-        ok "Pixelfed abgeschaltet. Erhalten: $PXF_DIR (Code, Medien, .env), Datenbank „$PXF_DB_NAME“, $PXF_ENV (erneut einschalten: ghostnode pixelfed install)"
+        ok "Pixelfed abgeschaltet. Erhalten: $PXF_DIR (Code, Medien, .env), Datenbank „$PXF_DB_NAME“, $PXF_ENV (erneut einschalten: ghostnode $PXF_CMD install)"
     fi
 }
 cmd_pixelfed() {

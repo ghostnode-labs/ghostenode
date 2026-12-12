@@ -1372,6 +1372,31 @@ Einstellungen, Instanzen) öffnen; danach `ghostnode pixelfed logs` bzw. `storag
 eintragen (wird beim nächsten Lauf überschrieben), sondern im Script `pxf_pool_text` anpassen – bei Bedarf als Einstellung in
 `/etc/ghostnode/pixelfed.conf` (z. B. eigener Schlüssel für die gesperrten Funktionen) nachrüsten und dann `ghostnode pixelfed install`.
 
+## Darkroom – zweite Pixelfed-Instanz nur 18+ (🔞 optional, `ghostnode darkroom`)
+
+```bash
+ghostnode darkroom install [--domain=darkroom.<domain>] [--bild-mb=15] [--video-mb=50]   # nur mit der Webseite auf diesem Server
+ghostnode darkroom update | backup | status | logs | remove [--daten-loeschen]
+```
+
+**Vorher:** DNS-Eintrag `darkroom.<domain>  A/AAAA  <Server-IP>`, `ghostnode backup`, `ghostnode update` (Webseite mit `darkroom-gate.php`),
+öffentlichen age-Schlüssel in `/etc/ghostnode/backup-recipients.txt` (ohne ihn sichert der Darkroom nichts – nie im Klartext).
+**Danach:** nur die Besitzerin gibt einer Rolle das Recht **`darkroom.access`** (Zentrale → Rollen). Das Recht allein reicht nie:
+zusätzlich immer **Verified 18+** mit eingeschaltetem NSFW-Schalter, kein Ein-Klick-Privat, kein Not-Aus.
+
+- **Tor vor allem:** nginx prüft **jede** Anfrage (Seiten, API, OAuth, `storage/`-Medien, Profilbilder, RSS, `.well-known`) per
+  `auth_request` gegen `tools/darkroom-tor.php` im PHP-Pool der Webseite. Ohne Tor-Sitzung → `https://<domain>/darkroom-gate.php`
+  (angemeldet + Sicherheitsstufe der Anmeldung + Recht + Verified 18+ + kein Not-Aus/Wartung) → Einmal-Ticket (≤ 60 s, nur einmal, HMAC)
+  → eigenes Cookie `__Host-gn-darkroom` (HttpOnly, Secure, SameSite=Lax). Tor-Sitzung: 15 min Leerlauf, höchstens 12 h; Not-Aus/Wartung bei
+  jeder Anfrage, Recht/Verified 18+/Bann/Abmelden spätestens alle 2 min. Schlüssel nur in `/etc/ghostnode/darkroom-tor.env` (0640 root:Web-Benutzer).
+- **Gleicher fester Pixelfed-Stand** wie `ghostnode pixelfed` (dieselben Funktionen, eigene Namen): Benutzer `darkroom`, Code
+  `/var/www/darkroom`, Pool `[darkroom]`, Datenbank `darkroom`, eigener Valkey, Dienste `ghostnode-darkroom-*`. pixel.<domain> bleibt unberührt.
+- **Immer aus:** Föderation (auch `--foederation` wird abgelehnt), Registrierung, öffentliche Zeitleisten/Hashtags/Einbettungen, Mail-Versand;
+  `X-Robots-Tag: noindex` auf jeder Antwort. Anmeldung in Pixelfed: „Mit GhostNode anmelden“ (App „darkroom“, gleiche Tor-Prüfung).
+- **Not-Aus:** Tor sofort zu (alle Tor-Sitzungen gelöscht); die Wache setzt binnen 1 min zusätzlich Wartung + nginx 503 + Pool aus.
+- **Regeln:** feste Schutzsätze (nur Volljährige, nur mit Einverständnis) + Text der Besitzerin aus `/etc/ghostnode/darkroom-regeln.json`
+  (JSON-Liste, root-eigen; bis dahin ein sichtbarer Platzhalter).
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.
