@@ -871,6 +871,10 @@
 :root[data-site-theme="warm"] .gh-h11 { background: linear-gradient(135deg, #d97757, #e8e6dc); }
 :root[data-site-theme="warm"] .gh-cheat pre { background: rgba(255,255,255,0.15); }
 :root[data-site-theme="warm"] .gh-vote .btn[aria-pressed="true"] { background: var(--w-orange); color: #141413; }
+:root[data-site-theme="warm"] .gh-dot { background: var(--w-orange, #d97757); }
+:root[data-site-theme="warm"] .gh-pin-wrap:focus-visible { outline: 3px solid #6a9bcc; }
+:root[data-site-theme="warm"] .gh-pin { background: var(--w-orange, #d97757); border: 2px solid #ffffff; box-shadow: 0 0 0 2px rgba(16,21,28,0.5), 0 2px 6px rgba(0,0,0,0.2); }
+:root[data-site-theme="warm"] .gh-pin-wrap.is-found .gh-pin::after { background: #788c5d; color: #141413; border: 1px solid #ffffff; }
 /* ---- hilfe.php ---- */
 :root[data-site-theme="warm"] .hw-body pre { background: rgba(250,249,245,0.27); }
 /* ---- hubside.css ---- */
@@ -1644,3 +1648,8 @@
 :root[data-site-theme="warm"] :is(.pf-c1, .pf-c5) { background: #2d5a87; }
 :root[data-site-theme="warm"] :is(.pf-c2, .pf-c6) { background: #46572f; }
 :root[data-site-theme="warm"] :is(.pf-c3, .pf-c7) { background: #56544d; }
+/* Game Hub Karten: Kategorie-Farbe (--c) und Haken-Abzeichen müssen im Warm-Thema erhalten bleiben (Farbe trägt die Bedeutung, Ringe sichern den Kontrast) */
+:root[data-site-theme="warm"] .gh-dot { background: var(--c, #3aa0ff); border-color: #141413; }
+:root[data-site-theme="warm"] .gh-pin { background: var(--c, #3aa0ff); border: 2px solid #ffffff; box-shadow: 0 0 0 2px #141413, 0 2px 6px rgba(0,0,0,0.3); }
+:root[data-site-theme="warm"] .gh-pin-wrap:focus-visible { outline: 3px solid #141413; }
+:root[data-site-theme="warm"] .gh-pin-wrap.is-found .gh-pin::after { background: #1f7a3a; color: #ffffff; border: 1px solid #ffffff; }
