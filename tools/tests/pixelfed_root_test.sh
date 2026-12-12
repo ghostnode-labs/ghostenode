@@ -170,7 +170,7 @@ t $(( $? == 0 )) ".env: PF_OIDC_* (Kennung sub) nur mit eingerichteter Anmeldung
 PF_ON=1; pxf_dotenv_plain | grep -qx 'MAIL_HOST=127.0.0.1'; t $(( $? == 0 )) "Mail über das vorhandene Postfach (Postfix lokal), wenn eingeschaltet"; PF_ON=0
 PXF_UPLOAD_VIDEO_MB=0; is "$(pxf_media_types)/$(pxf_upload_mb)" "image/jpeg,image/png,image/gif,image/webp/15" "--video-mb=0: keine Videos, Grenze = Bild"; PXF_UPLOAD_VIDEO_MB=50
 pxf_backup_hook_text > "$T/hook"
-has "$T/hook" 'mysqldump --single-transaction .* pixelfed \| gzip' && has "$T/hook" "tar -czf .*pixelfed-daten\.tar\.gz\" -C $PXF_DIR .*--exclude=\./storage/logs .* \.env storage"; t $(( $? == 0 )) "Backup-Hook: Datenbank + storage/ (ohne Protokolle/Zwischenspeicher) + .env"
+has "$T/hook" 'mysqldump --single-transaction .* pixelfed \| gzip' && has "$T/hook" "tar -czf .*pixelfed-daten\.tar\.gz\" -C $PXF_DIR .*--anchored --exclude=storage/logs .* \.env storage"; t $(( $? == 0 )) "Backup-Hook: Datenbank + storage/ (ohne Protokolle/Zwischenspeicher) + .env"
 unset PXF_HOST PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_PHPV PXF_KV_BIN PXF_SSO
 
 # ---- Erstinstallation (Mocks): Pin geholt, Datenbank, .env, Dienste, Anmeldung
@@ -391,11 +391,26 @@ sp_b_active() { [ "$1" = pixelfed-medien ]; }; sp_b_ok() { return 1; }; cp "$PXF
 [ "$rc" != 0 ] && has "$OUT" "NICHT eingehängt ist – kein Code-Wechsel" && ! has "$LOG" "^checkout "; t $(( $? == 0 )) "🗄 Update bei getrennter Box: abgebrochen, nichts ausgecheckt $(tail -n 2 "$OUT")"
 pxf_backup_hook_text > "$T/hook2"; mkdir -p "$CONF_DIR/speicher/bereiche"; : > "$CONF_DIR/speicher/bereiche/pixelfed-medien.conf"
 ( W=$T/bk; mkdir -p "$W"; tar() { echo "tar $*" >> "$LOG"; }; mysqldump() { :; }; : > "$LOG"; . "$T/hook2"
-  has "$LOG" '^tar -czf .* --exclude=./storage/app/public .env storage$' && grep -q 'NICHT in diesem Backup' "$W/pixelfed-medien-HINWEIS.txt" ); t $(( $? == 0 )) "🗄 Backup: Medien auf der Box → nicht im tar, Hinweis-Datei im Backup"
+  has "$LOG" '^tar -czf .* --exclude=storage/app/public .env storage$' && grep -q 'NICHT in diesem Backup' "$W/pixelfed-medien-HINWEIS.txt" ); t $(( $? == 0 )) "🗄 Backup: Medien auf der Box → nicht im tar, Hinweis-Datei im Backup"
 rm -rf "$CONF_DIR/speicher" "$T/bk"
 ( W=$T/bk; mkdir -p "$W"; tar() { echo "tar $*" >> "$LOG"; }; mysqldump() { :; }; : > "$LOG"; . "$T/hook2"
-  has "$LOG" '^tar -czf .*--exclude=./storage/debugbar .env storage$' && [ ! -f "$W/pixelfed-medien-HINWEIS.txt" ] ); t $(( $? == 0 )) "🗄 Backup: lokale Medien wie bisher im tar"
+  has "$LOG" '^tar -czf .*--exclude=storage/debugbar .env storage$' && [ ! -f "$W/pixelfed-medien-HINWEIS.txt" ] ); t $(( $? == 0 )) "🗄 Backup: lokale Medien wie bisher im tar"
 rm -rf "$T/bk"
+# echtes tar (kein Mock): die Ausschlüsse greifen wirklich (früher „--exclude=./storage/…“ – passte nie, Box-Medien wären über FUSE ins Backup gewandert)
+mkdir -p "$CONF_DIR/speicher/bereiche"; : > "$CONF_DIR/speicher/bereiche/pixelfed-medien.conf"
+mkdir -p "$PXF_DIR/storage/app/public/m" "$PXF_DIR/storage/logs" "$PXF_DIR/storage/framework/cache/x" "$PXF_DIR/storage/framework/sessions"
+: > "$PXF_DIR/storage/app/public/m/bild.jpg"; : > "$PXF_DIR/storage/logs/l.log"; : > "$PXF_DIR/storage/framework/cache/x/c"; : > "$PXF_DIR/storage/framework/sessions/s"; [ -f "$PXF_DIR/.env" ] || : > "$PXF_DIR/.env"
+( W=$T/bk; mkdir -p "$W"; mysqldump() { :; }; . "$T/hook2"; tar -tzf "$W/pixelfed-daten.tar.gz" ) > "$T/tarlist" 2>/dev/null
+grep -qx '\.env' "$T/tarlist" && grep -qx 'storage/framework/sessions/s' "$T/tarlist" && ! grep -q '^storage/app/public' "$T/tarlist" && ! grep -q '^storage/logs/' "$T/tarlist" && ! grep -q '^storage/framework/cache/' "$T/tarlist"
+t $(( $? == 0 )) "🗄 Backup (echtes tar): Box-Medien, Protokolle, Cache wirklich ausgelassen; .env + Sitzungen drin $(tr '\n' ' ' < "$T/tarlist" | cut -c1-200)"
+rm -rf "$CONF_DIR/speicher" "$T/bk"
+( W=$T/bk; mkdir -p "$W"; mysqldump() { :; }; . "$T/hook2"; tar -tzf "$W/pixelfed-daten.tar.gz" ) > "$T/tarlist" 2>/dev/null
+grep -qx 'storage/app/public/m/bild.jpg' "$T/tarlist"; t $(( $? == 0 )) "🗄 Backup (echtes tar): lokale Medien sind drin"
+rm -rf "$T/bk" "$PXF_DIR/storage/app/public/m/bild.jpg"
+# --daten-loeschen bei Medien auf der Box: abgelehnt (rm -rf liefe durch den Bind; die Box-Medien sind nicht im Backup)
+YES=1; : > "$LOG"; : > "$OUT"; ARGS=(remove --daten-loeschen); ( set -e; pxf_remove ) >/dev/null 2>&1; rc=$?
+[ "$rc" != 0 ] && [ -d "$PXF_DIR" ] && [ -f "$PXF_CONF" ] && ! has "$LOG" 'DROP DATABASE' && has "$OUT" 'liegen auf der Storage Box'; t $(( $? == 0 )) "🗄 remove --daten-loeschen mit Medien auf der Box: NICHTS entfernt, Hinweis „erst zurückholen“"
+YES=0
 unset -f sp_b_active sp_b_ok
 
 # ---- Entfernen: Daten bleiben, außer ausdrücklich --daten-loeschen (dann nur nach eigenem, geprüftem Pixelfed-Backup)

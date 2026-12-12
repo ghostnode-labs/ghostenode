@@ -187,6 +187,8 @@ mv "$MSTDN_CONF.entfernt" "$MSTDN_CONF"; mkdir -p "$MSTDN_COMPOSE_DIR"; mstdn_co
 : > "$OUT"; ( YES=1; ARGS=(remove --daten-loeschen); cmd_mastodon ) </dev/null >/dev/null 2>&1; t $(( $? != 0 )) "remove --daten-loeschen ohne Terminal (auch mit --yes) → Abbruch"
 [ -f "$MSTDN_DATA/postgres17/PG_VERSION" ] && [ -f "$MSTDN_ENV" ] && [ -f "$MSTDN_CONF" ]; t $(( $? == 0 )) "… und nichts gelöscht"
 grep -q '^DIE Daten löschen geht nur im Terminal' "$OUT"; t $(( $? == 0 )) "… mit Hinweis auf die zwei Bestätigungen"
+awk '/^mstdn_remove\(\) /{on=1} on && /sp_b_active mastodon-medien/ && /wipe/{g=NR} on && /die "Mastodon-Medien liegen auf der Storage Box/{d=NR} on && /step "Mastodon entfernen"/{s=NR} on && /rm -rf --one-file-system "\$MSTDN_DATA"/{r=NR} on && /^}/{on=0} END{exit !(g && d && s && r && g < s && d < s)}' "$RSRC"
+t $(( $? == 0 )) "🗄 remove --daten-loeschen: Medien auf der Storage Box → vorher abgelehnt (vor Backup/Löschen), rm bleibt im lokalen Dateisystem"
 
 # ---- GhostNode-Look (eigenes CSS): Datei, Kontrast, Übergabe nur über stdin, markierter Abschnitt
 CSSF="$HERE/../../server/themes/mastodon-ghostnode.css"; MSTDN_THEME_CSS=$CSSF

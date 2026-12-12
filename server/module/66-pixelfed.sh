@@ -311,14 +311,15 @@ pxf_nginx_text() {   # pxf_nginx_text MIT_TLS(0|1) → nginx-Block (ohne Zertifi
 pxf_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner)
     # Medien auf der Storage Box (Zusatzspeicher, Bereich pixelfed-medien): wie bei allen Bereichen NICHT im täglichen Backup (groß, liegen auf der
     # Box) – ausdrücklich vermerkt (pixelfed-medien-HINWEIS.txt + Liste zusatzspeicher-bereiche.txt); Datenbank, .env und übriges storage/ bleiben drin
+    # Muster ohne „./“ und verankert: tar sieht die Namen als „storage/…“ (Argumente „.env storage“) – „./storage/…“ träfe nie (GNU tar 1.35 geprüft)
     local bd=${SP_B_D:-$CONF_DIR/speicher/bereiche}
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner): Pixelfed (Datenbank, Medien, .env mit APP_KEY + OAuth-Schlüssel)
 if [ -f $PXF_CONF ] && [ -d $PXF_DIR ]; then
-    PXF_BOX=""; [ -f $bd/pixelfed-medien.conf ] && PXF_BOX="--exclude=./storage/app/public"
+    PXF_BOX=""; [ -f $bd/pixelfed-medien.conf ] && PXF_BOX="--exclude=storage/app/public"
     [ -z "\$PXF_BOX" ] || echo "Pixelfed-Medien (storage/app/public) liegen auf der Storage Box (Zusatzspeicher, Bereich pixelfed-medien) und sind NICHT in diesem Backup." > "\$W/pixelfed-medien-HINWEIS.txt"
     { mysqldump --single-transaction --routines --default-character-set=utf8mb4 $PXF_DB_NAME | gzip > "\$W/pixelfed-datenbank.sql.gz"
-      tar -czf "\$W/pixelfed-daten.tar.gz" -C $PXF_DIR --exclude=./storage/logs --exclude=./storage/framework/cache --exclude=./storage/framework/views --exclude=./storage/debugbar \$PXF_BOX .env storage ; } \\
+      tar -czf "\$W/pixelfed-daten.tar.gz" -C $PXF_DIR --anchored --exclude=storage/logs --exclude=storage/framework/cache --exclude=storage/framework/views --exclude=storage/debugbar \$PXF_BOX .env storage ; } \\
         || { echo "Pixelfed-Backup fehlgeschlagen" >&2; PXF_BACKUP_FEHLER=1; }
 fi
 EOF
@@ -981,6 +982,10 @@ pxf_remove() {   # Dienste, nginx, Pool, Timer, Hook und OIDC-App weg – Code, 
     step "📸 Pixelfed entfernen"
     exec 9>"$PXF_LOCK"; flock -w 120 9 || die "Sperre $PXF_LOCK belegt (Not-Aus-Wache?) – nichts entfernt, bitte gleich erneut."   # bis zum Ende des Laufs
     if [ "$wipe" = 1 ]; then   # Löschen nur nach EIGENEM, geprüftem Pixelfed-Backup (Hook ohne Fehler, gzip -t, tar -t, gespeichert)
+        # 🗄 Medien auf der Storage Box sind NICHT im Backup – „rm -rf“ liefe durch den Bind und löschte sie dort ungesichert: erst zurückholen
+        if { declare -F sp_b_active >/dev/null && sp_b_active pixelfed-medien; } || findmnt -rn -o TARGET 2>/dev/null | grep -qF "$PXF_DIR/"; then
+            die "Pixelfed-Medien liegen auf der Storage Box (oder unter $PXF_DIR ist etwas eingehängt) – sie wären nicht im Backup. NICHTS entfernt. Erst: ghostnode speicher bereich aus pixelfed-medien, dann erneut."
+        fi
         PXF_BACKUP_DATEI=""
         ( pxf_backup_now ) || die "Pixelfed-Backup fehlgeschlagen – NICHTS entfernt, Daten bleiben."
         PXF_BACKUP_DATEI=$(ls -t "$PXF_BACKUPS"/pixelfed-*.tar* 2>/dev/null | head -n 1 || true)
@@ -998,7 +1003,7 @@ pxf_remove() {   # Dienste, nginx, Pool, Timer, Hook und OIDC-App weg – Code, 
     if want web && [ -f "$WEB_DIR/tools/pixelfed-oidc.php" ]; then pxf_web php "$WEB_DIR/tools/pixelfed-oidc.php" remove >/dev/null 2>&1 && ok "OIDC-App auf der Webseite entfernt"; fi
     if [ "$wipe" = 1 ]; then
         mysql --protocol=socket -uroot -e "DROP DATABASE IF EXISTS \`$PXF_DB_NAME\`; DROP USER IF EXISTS '$PXF_DB_USER'@'localhost';" 2>/dev/null || warn "Datenbank nicht gelöscht."
-        rm -rf "$PXF_DIR" "$PXF_HOME"
+        rm -rf --one-file-system "$PXF_DIR" "$PXF_HOME"
         rm -f "$PXF_ENV" "$PXF_ADMIN_FILE"
         mv "$PXF_CONF" "$PXF_CONF.entfernt-$(date +%Y%m%d)"
         ok "Pixelfed entfernt – Daten gelöscht. Letztes geprüftes Backup: $PXF_BACKUP_DATEI – wird wie alle Pixelfed-Backups nach $(pxf_bk_keep) Tagen (BACKUP_KEEP_DAYS) gelöscht; bei Bedarf vorher wegkopieren."

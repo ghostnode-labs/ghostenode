@@ -931,6 +931,10 @@ mstdn_remove() {   # Dienst, Container, nginx weg – Daten + Schlüssel bleiben
         [ -t 0 ] || die "Zum Entfernen bitte im Terminal ausführen oder --yes angeben."
         read -r -p "  Mastodon abschalten und entfernen? Daten und Schlüssel bleiben. Tippe ENTFERNEN: " a; [ "$a" = ENTFERNEN ] || die "Abgebrochen."
     fi
+    # 🗄 Medien auf der Storage Box (Bereich mastodon-medien): „rm -rf“ liefe durch den Bind und löschte sie dort ohne Backup – erst zurückholen
+    if [ "$wipe" = 1 ] && { { declare -F sp_b_active >/dev/null && sp_b_active mastodon-medien; } || findmnt -rn -o TARGET 2>/dev/null | grep -qF "$MSTDN_DATA/"; }; then
+        die "Mastodon-Medien liegen auf der Storage Box (oder unter $MSTDN_DATA ist etwas eingehängt) – NICHTS gelöscht. Erst: ghostnode speicher bereich aus mastodon-medien, dann erneut."
+    fi
     step "Mastodon entfernen"
     if declare -F ff_remove_all >/dev/null; then ff_remove_all || true; fi   # 🤖 FediFetcher: Tokens widerrufen, solange Mastodon noch läuft
     if [ -x "$MSTDN_BACKUP_BIN" ]; then
@@ -947,7 +951,7 @@ mstdn_remove() {   # Dienst, Container, nginx weg – Daten + Schlüssel bleiben
     rm -f "$MSTDN_STATE" "$CONF_DIR/backup.d/mastodon.sh"
     rm -rf "$MSTDN_COMPOSE_DIR"
     if [ "$wipe" = 1 ]; then
-        rm -rf "$MSTDN_DATA"; rm -f "$MSTDN_ENV" "$MSTDN_DB_ENV" "$MSTDN_ADMIN_FILE" "$MSTDN_CONF"
+        rm -rf --one-file-system "$MSTDN_DATA"; rm -f "$MSTDN_ENV" "$MSTDN_DB_ENV" "$MSTDN_ADMIN_FILE" "$MSTDN_CONF"
         ok "Mastodon und alle Daten gelöscht (Backup: /var/backups/ghostnode). Zertifikat bleibt: certbot delete --cert-name $MSTDN_HOST"
     else
         mv "$MSTDN_CONF" "$MSTDN_CONF.entfernt"
