@@ -1972,6 +1972,64 @@ Status von MC-HOST24 gerade nicht abrufbar	Status of MC-HOST24 currently unavail
 Volle Statusseite von MC-HOST24	Full status page of MC-HOST24	Page d'état complète de MC-HOST24	MC-HOST24 の完全なステータスページ
 in Betrieb	operational	opérationnel	稼働中
 wird geprüft	being checked	vérification en cours	確認中
+// 🧩 Avatar-Basen & ⭐ Favoriten (avatarbasen.php)
+Avatar-Basen	Avatar bases	Bases d'avatar	アバター素体
+Avatar-Basen und Favoriten	Avatar bases and favourites	Bases d'avatar et favoris	アバター素体とお気に入り
+Meine Favoriten	My favourites	Mes favoris	マイお気に入り
+⭐ Meine Favoriten	⭐ My favourites	⭐ Mes favoris	⭐ マイお気に入り
+🧩 Avatar-Basen	🧩 Avatar bases	🧩 Bases d'avatar	🧩 アバター素体
+🧩 Community-Datenbank	🧩 Community database	🧩 Base de données communautaire	🧩 コミュニティデータベース
+🛡 Moderation	🛡 Moderation	🛡 Modération	🛡 モデレーション
+🛡 Avatar-Basen: Moderation	🛡 Avatar bases: moderation	🛡 Bases d'avatar : modération	🛡 アバター素体：モデレーション
+Plattform	Platform	Plateforme	プラットフォーム
+Preis	Price	Prix	価格
+Shop	Shop	Boutique	ショップ
+Features	Features	Fonctionnalités	機能
+Fakten	Facts	Informations	基本情報
+Lizenz	Licence	Licence	ライセンス
+Performance PC	Performance PC	Performance PC	パフォーマンス（PC）
+Performance Quest	Performance Quest	Performance Quest	パフォーマンス（Quest）
+Lizenzhinweis	Licence note	Note de licence	ライセンスの注意
+Im Store ansehen ↗	View in store ↗	Voir dans la boutique ↗	ストアで見る ↗
+Im Store ↗	In store ↗	Boutique ↗	ストア ↗
+Externer Shop – Kauf und Lizenz laufen dort, nicht bei GhostNode.	External shop – purchase and licence are handled there, not by GhostNode.	Boutique externe – l'achat et la licence se font là-bas, pas chez GhostNode.	外部ショップです。購入とライセンスはGhostNodeではなくショップで行われます。
+← Alle Avatar-Basen	← All avatar bases	← Toutes les bases d'avatar	← すべてのアバター素体
+⭐ Merken	⭐ Save	⭐ Enregistrer	⭐ 保存
+⭐ Zu meinen Favoriten	⭐ Add to my favourites	⭐ Ajouter à mes favoris	⭐ お気に入りに追加
+⭐ Speichern	⭐ Save	⭐ Enregistrer	⭐ 保存
+Listen	Lists	Listes	リスト
+Sterne	Stars	Étoiles	星評価
+Liste	List	Liste	リスト
+Eigene Notiz	Own note	Note personnelle	自分のメモ
+Tags (mit Komma getrennt)	Tags (comma-separated)	Tags (séparés par des virgules)	タグ（カンマ区切り）
+💭 Wunschliste	💭 Wish list	💭 Liste de souhaits	💭 欲しいものリスト
+✅ gekauft	✅ bought	✅ acheté	✅ 購入済み
+Alle speichern	Save all	Tout enregistrer	すべて保存
+↻ Preis aktualisieren	↻ Update price	↻ Actualiser le prix	↻ 価格を更新
+🧩 Für die Community-Datenbank vorschlagen	🧩 Suggest for the community database	🧩 Proposer pour la base communautaire	🧩 コミュニティデータベースに提案
+🔗 Öffentlich teilen	🔗 Share publicly	🔗 Partager publiquement	🔗 公開して共有
+🔒 Wieder privat	🔒 Make private again	🔒 Rendre privé	🔒 非公開に戻す
+🗑 Liste löschen	🗑 Delete list	🗑 Supprimer la liste	🗑 リストを削除
+Liste verwalten: umbenennen, teilen, löschen	Manage list: rename, share, delete	Gérer la liste : renommer, partager, supprimer	リストの管理：名前変更・共有・削除
+Bearbeiten: Notiz, Kategorie, Plattform, Features, Tags, Sterne	Edit: note, category, platform, features, tags, stars	Modifier : note, catégorie, plateforme, fonctionnalités, tags, étoiles	編集：メモ・カテゴリー・プラットフォーム・機能・タグ・星
+⇅ JSON-Import / -Export deiner Listen	⇅ JSON import / export of your lists	⇅ Import / export JSON de tes listes	⇅ リストのJSONインポート／エクスポート
+⇅ JSON-Import / -Export der Community-Datenbank	⇅ JSON import / export of the community database	⇅ Import / export JSON de la base communautaire	⇅ コミュニティデータベースのJSONインポート／エクスポート
+Letzte Importe	Recent imports	Imports récents	最近のインポート
+Jetzt importieren	Import now	Importer maintenant	今すぐインポート
+Trockenlauf / Vorschau	Dry run / preview	Simulation / aperçu	テスト実行／プレビュー
+✔ Freigeben	✔ Approve	✔ Approuver	✔ 承認
+Meldungen erledigt	Reports resolved	Signalements traités	報告を処理済み
+Angaben bearbeiten	Edit details	Modifier les informations	詳細を編集
+Stimmt etwas nicht?	Something wrong?	Un problème ?	問題がありますか？
+Falsche Angaben	Wrong details	Informations erronées	誤った情報
+Link geht nicht	Link broken	Lien cassé	リンク切れ
+💸 günstiger geworden: 	💸 cheaper now: 	💸 moins cher : 	💸 値下がり：
+📈 teurer geworden: 	📈 more expensive now: 	📈 plus cher : 	📈 値上がり：
+🔒 Liste nicht gefunden	🔒 List not found	🔒 Liste introuvable	🔒 リストが見つかりません
+Diese Liste ist privat oder der Link ist nicht mehr gültig.	This list is private or the link is no longer valid.	Cette liste est privée ou le lien n'est plus valide.	このリストは非公開か、リンクが無効です。
+Noch nichts in dieser Liste – füge oben einen Link ein.	Nothing in this list yet – paste a link above.	Rien dans cette liste pour l'instant – colle un lien ci-dessus.	このリストはまだ空です。上にリンクを貼り付けてください。
+kostenlos	free	gratuit	無料
+Preis unbekannt	Price unknown	Prix inconnu	価格不明
 // ⌚ Fluffogotchi auf der Uhr (Zentrale → Mein Konto, Furry Hub)
 Code prüfen	Check code	Vérifier le code	コードを確認
 ⌚ Diese Uhr verbinden	⌚ Connect this watch	⌚ Connecter cette montre	⌚ このウォッチを接続
