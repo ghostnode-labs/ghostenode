@@ -618,9 +618,16 @@ if [ -f $MCOW_CONF ] && [ -x $MCOW_DIR/helper-scripts/backup_and_restore.sh ]; t
     mkdir -p "\$W/mailcow"
     WAS="crypt redis rspamd postfix mysql"
     if grep -q "^MCOW_VMAIL_BACKUP='1'" $MCOW_CONF; then WAS="\$WAS vmail"; fi
-    { MAILCOW_BACKUP_LOCATION="\$W/mailcow" THREADS=2 $MCOW_DIR/helper-scripts/backup_and_restore.sh backup \$WAS >/dev/null 2>&1 \\
+    # umask 022 nur für Mailcows Script: ghostnode-backup läuft mit umask 077, dann können Mailcows Sicherungs-Container (eigene Benutzer)
+    # nicht in den Ordner schreiben (12.12.2026). \$W selbst bleibt root-only (0700) – nach außen wird nichts lesbar. Meldungen ins Protokoll.
+    chmod 0755 "\$W/mailcow"
+    MC_RC=0
+    ( umask 022; MAILCOW_BACKUP_LOCATION="\$W/mailcow" THREADS=2 $MCOW_DIR/helper-scripts/backup_and_restore.sh backup \$WAS ) > "\$W/.mailcow.log" 2>&1 || MC_RC=\$?
+    { echo "== \$(date '+%F %T') Backup (\$WAS): Rückgabe \$MC_RC"; tail -n 40 "\$W/.mailcow.log"; } >> $MCOW_LOG 2>/dev/null || true
+    rm -f "\$W/.mailcow.log"
+    { [ "\$MC_RC" = 0 ] \\
       && tar -czf "\$W/mailcow-einstellungen.tar.gz" -C $CONF_DIR $(basename "$MCOW_CONF") $(basename "$MCOW_ENV") -C $MCOW_DIR mailcow.conf; } \\
-        || { echo "Mailcow-Backup fehlgeschlagen (laufen die Container? ghostnode mailcow status)" >&2; MAILCOW_BACKUP_FEHLER=1; }
+        || { echo "Mailcow-Backup fehlgeschlagen (laufen die Container? ghostnode mailcow status; Protokoll: $MCOW_LOG)" >&2; MAILCOW_BACKUP_FEHLER=1; }
 fi
 EOF
 }
