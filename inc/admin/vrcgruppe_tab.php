@@ -143,6 +143,8 @@ function admin_vg_view(?array $me = null): void {
         . $num('every_posts', (int)$c['every']['posts'], 30, 1440, 'alle (Minuten, mind. 30)') . '</fieldset>'
         . '<fieldset><legend>🔁 Discord × VRChat</legend>' . $chk('f_dcsync', $c['features']['dcsync'], 'Discord-Server dürfen mit dieser Gruppe abgleichen (Mitgliedschaft und Gruppenrollen verknüpfter Personen lesen, Discord-Rollen setzt der Bot)')
         . $chk('f_dcsync_write', $c['features']['dcsync_write'], 'Auch Discord → VRChat: Gruppenrollen ohne Moderationsrechte vergeben/entfernen (Gruppenkonto braucht „group-roles-assign“)')
+        . '<label class="field" for="vg-dcg">Erlaubte Discord-Server (IDs, durch Komma oder Zeilen getrennt)</label><textarea id="vg-dcg" name="dc_guilds" rows="2" spellcheck="false" placeholder="leer = nur der Server der Webseite (' . e((string)setting('discord_guild', '–')) . ')"' . $dis . '>' . e(implode("\n", (array)($c['dc_guilds'] ?? []))) . '</textarea>'
+        . '<p class="small muted">Nur auf diesen Servern laufen Gruppen-Abgleich, Supporter-Rolle und der Warnlisten-Hinweis beim Beitritt.</p>'
         . '<p class="small muted">Nur Personen mit GhostNode-Konto, verknüpftem Discord UND VRChat, die es nicht abgeschaltet haben. Nie Kicken/Bannen, nie Rollen mit Moderationsrechten, nie 18+. Einrichten im Bot-Dashboard (Reiter „🥽 Nexus & VRChat“) mit Recht „' . VG_PERM_MOD . '“ – Einschalten erst nach Probelauf.</p></fieldset>'
         . '<fieldset><legend>⚙ Allgemein</legend>' . $num('budget', (int)$c['budget'], 5, VG_BUDGET_MAX, 'API-Aufrufe je Stunde höchstens')
         . $chk('notify_push', $c['notify_push'], 'Bei abgelaufener Sitzung zusätzlich Push an mein Gerät (falls eingerichtet)')

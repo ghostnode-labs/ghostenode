@@ -130,9 +130,15 @@ function nw_notify(string $action, string $target, string $detail = '', string $
         if ($audit) log_record('warnliste', $action, $o); else log_event('warnliste', $action, $o);
     } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
 }
+/** Anzeigename aus einer Meldung für Discord entschärfen: keine Links, kein Markdown, keine Erwähnungen, kurz */
+function nw_safe_name(string $n): string {
+    $n = preg_replace('~(https?://|www\.)\S*~iu', '', $n) ?? '';
+    $n = preg_replace('/[\x00-\x1F\x7F*_~`|\[\]()<>#@!\\\\]+/u', ' ', $n) ?? '';
+    return mb_substr(trim(preg_replace('/\s+/u', ' ', $n) ?? ''), 0, 40);
+}
 function nw_target_label(string $target): string {
     $st = nw_db()->prepare("SELECT target_name FROM warn_reports WHERE target = ? AND target_name <> '' ORDER BY updated DESC LIMIT 1"); $st->execute([$target]);
-    $n = (string)$st->fetchColumn(); $st->closeCursor();
+    $n = nw_safe_name((string)$st->fetchColumn()); $st->closeCursor();
     return ($n !== '' ? $n . ' · ' : '') . $target;
 }
 function nw_reporters(string $target): int {
