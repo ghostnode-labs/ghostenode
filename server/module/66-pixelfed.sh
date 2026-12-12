@@ -916,7 +916,8 @@ pxf_backup_now() {   # eigenes Pixelfed-Backup, GEPRÜFT (Hook ohne Fehler, gzip
            . "$CONF_DIR/backup.d/$PXF_ID.sh"; [ "${!PXF_BK_VAR}" = 0 ] ); then rm -rf "$w"; die "Pixelfed-Backup fehlgeschlagen (Hook) – nichts gespeichert."; fi
     gzip -t "$w/$PXF_ID-datenbank.sql.gz" 2>/dev/null && [ "$(gzip -dc "$w/$PXF_ID-datenbank.sql.gz" | head -c 4096 | wc -c)" -gt 0 ] \
         || { rm -rf "$w"; die "Pixelfed-Backup: Datenbank-Dump leer oder kaputt – nichts gespeichert."; }
-    tar -tzf "$w/$PXF_ID-daten.tar.gz" 2>/dev/null | grep -qx '\.env\|\./\.env' || { rm -rf "$w"; die "Pixelfed-Backup: Daten-Archiv kaputt oder ohne .env – nichts gespeichert."; }
+    # ganze Liste lesen (grep -c statt -q): sonst endet tar mit SIGPIPE, sobald .env (steht vorn) gefunden ist, und pipefail meldet „kaputt“
+    tar -tzf "$w/$PXF_ID-daten.tar.gz" >/dev/null 2>&1 && [ "$(tar -tzf "$w/$PXF_ID-daten.tar.gz" 2>/dev/null | grep -cx '\.env\|\./\.env')" -ge 1 ] || { rm -rf "$w"; die "Pixelfed-Backup: Daten-Archiv kaputt oder ohne .env – nichts gespeichert."; }
     local n=1; while [ -e "$PXF_BACKUPS/$PXF_ID-$t.tar.age" ] || [ -e "$PXF_BACKUPS/$PXF_ID-$t.tar" ]; do t=${t%%_*}_$n; n=$((n + 1)); done   # zwei Backups in derselben Sekunde überschreiben sich nie
     if pxf_rcpt_ok; then
         out=$PXF_BACKUPS/$PXF_ID-$t.tar.age

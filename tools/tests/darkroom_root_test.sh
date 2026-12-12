@@ -246,10 +246,11 @@ if [ "$(command id -u)" = 0 ] && command -v age >/dev/null; then
 fi
 age() { local o="" r=""; while [ $# -gt 0 ]; do case "$1" in -R) r=$2; shift 2 ;; -o) o=$2; shift 2 ;; *) shift ;; esac; done; echo "age -R $r" >> "$LOG"; { echo "AGE-VERSCHLUESSELT"; cat; } > "$o"; }
 if [ "$(command id -u)" = 0 ]; then
+    mkdir -p "$DR_DIR/storage/app/public/m"; ( cd "$DR_DIR/storage/app/public/m" && seq 1 20000 | xargs touch )   # großes storage/: .env steht vorn im Archiv (SIGPIPE-Falle bei grep -q + pipefail)
     : > "$OUT"; : > "$LOG"; PATH_OLD=$PATH; mkdir -p "$T/fakebin"; printf '#!/bin/sh\nexit 0\n' > "$T/fakebin/age"; chmod 755 "$T/fakebin/age"; PATH=$T/fakebin:$PATH
     ARGS=(backup); ( set -e; cmd_darkroom ) >/dev/null 2>&1; rc=$?; PATH=$PATH_OLD
     B=$(ls -t "$PXF_BACKUPS"/darkroom-*.tar.age 2>/dev/null | head -1)
-    [ "$rc" = 0 ] && [ -n "$B" ] && head -1 "$B" | grep -qx AGE-VERSCHLUESSELT && [ "$(stat -c %a "$B")" = 600 ]; t $(( $? == 0 )) "Handbackup mit age-Empfängern: verschlüsselt (0600) $(grep DIE "$OUT")"
+    [ "$rc" = 0 ] && [ -n "$B" ] && head -1 "$B" | grep -qx AGE-VERSCHLUESSELT && [ "$(stat -c %a "$B")" = 600 ]; t $(( $? == 0 )) "Handbackup mit age-Empfängern (auch mit 20 000 Medien-Dateien): verschlüsselt (0600) $(grep DIE "$OUT")"
 fi
 
 # ---- Status, Entfernen
