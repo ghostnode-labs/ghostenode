@@ -943,8 +943,8 @@ pxf_remove() {   # Dienste, nginx, Pool, Timer, Hook und OIDC-App weg – Code, 
     rm -f "$PXF_UNIT_DIR"/ghostnode-pixelfed-{horizon,kv,wache,sync}.service "$PXF_UNIT_DIR"/ghostnode-pixelfed-{wache,sync}.timer "$PXF_CRON"
     [ "${HAS_SYSTEMD:-1}" = 1 ] && systemctl daemon-reload
     rm -f "$PXF_NGINX_DIR/sites-enabled/$PXF_SITE" "$PXF_NGINX_DIR/sites-available/$PXF_SITE" "$CONF_DIR/backup.d/pixelfed.sh" "$PXF_STATE"
-    nginx -t >/dev/null 2>&1 && { svc reload nginx 2>/dev/null || true; }
-    rm -f "$PXF_PHP_ETC"/*/fpm/pool.d/pixelfed.conf "$PXF_PHP_ETC"/*/fpm/pool.d/pixelfed.conf.notaus; svc reload "php${PXF_PHPV:-$PXF_PHP}-fpm" 2>/dev/null || true
+    nginx -t >/dev/null 2>&1 && { svc reload nginx 9>&- 2>/dev/null || true; }
+    rm -f "$PXF_PHP_ETC"/*/fpm/pool.d/pixelfed.conf "$PXF_PHP_ETC"/*/fpm/pool.d/pixelfed.conf.notaus; svc reload "php${PXF_PHPV:-$PXF_PHP}-fpm" 9>&- 2>/dev/null || true
     if want web && [ -f "$WEB_DIR/tools/pixelfed-oidc.php" ]; then pxf_web php "$WEB_DIR/tools/pixelfed-oidc.php" remove >/dev/null 2>&1 && ok "OIDC-App auf der Webseite entfernt"; fi
     if [ "$wipe" = 1 ]; then
         mysql --protocol=socket -uroot -e "DROP DATABASE IF EXISTS \`$PXF_DB_NAME\`; DROP USER IF EXISTS '$PXF_DB_USER'@'localhost';" 2>/dev/null || warn "Datenbank nicht gelöscht."
