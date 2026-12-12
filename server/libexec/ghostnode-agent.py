@@ -368,6 +368,7 @@ def upd_clean(t):
     import unicodedata
     c = ''.join(ch for ch in t if unicodedata.category(ch) not in ('Cc', 'Cf', 'Co', 'Cs', 'Zl', 'Zp'))
     return c, c != t
+UPD_DATE_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)')   # git %cI: „+00:00“ (bis 2.4x) oder „Z“ (neuere git-Versionen) bei UTC
 UPD_TAGS_PER_COMMIT = 5; UPD_OFFER_BUDGET = 60   # höchstens 5 Tags je Commit prüfen; ein Angebot darf höchstens 60 s Prüfzeit kosten
 UPD_TAG_RE = re.compile(r'[A-Za-z0-9._][A-Za-z0-9._/-]{0,99}')   # wie git_signed_target: nie mit „-“ am Anfang (sonst Option, z. B. „--help“ → rc 0)
 def upd_gitout(d, *a, t=30):
@@ -412,7 +413,7 @@ def upd_commits(d, teil, base, top, detail=UPD_MAX_COMMITS, strict=True, budget=
         if time.monotonic() > until: return False, 'Zu viele Prüfungen für ein Angebot (über %d s) – bitte in kleineren Schritten freigeben.' % budget
         rc, o, bad = upd_gitout(d, 'show', '-s', '--format=%H%n%P%n%an%n%ae%n%cn%n%ce%n%cI%n%s', '--end-of-options', c)
         f = o.split('\n')
-        if rc or len(f) != 9 or f[8] != '' or f[0] != c or not re.fullmatch(r'(?:[0-9a-f]{40}(?: [0-9a-f]{40})*)?', f[1]) or not re.fullmatch(r'[0-9T:+-]{19,25}', f[6]):
+        if rc or len(f) != 9 or f[8] != '' or f[0] != c or not re.fullmatch(r'(?:[0-9a-f]{40}(?: [0-9a-f]{40})*)?', f[1]) or not UPD_DATE_RE.fullmatch(f[6]):
             return False, 'Commit %s ist nicht lesbar – Angebot abgelehnt.' % c[:12]
         fixed = bad; vals = []
         for v in (f[2], f[3], f[4], f[5], f[7]):

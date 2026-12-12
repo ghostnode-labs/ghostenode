@@ -294,6 +294,8 @@ def offer(job, arg, by='besitzerin', rid=None, via=None):
 def page(rid): return json.load(open(a.UPD_WEB + '/a/' + rid + '.json'))
 def answer(rid, **kw): json.dump(ta.get_answer(page(rid), **kw), open(a.UPD_ANSWERS + '/a-' + rid + '.json', 'w'))
 H = lambda c: c * 16
+# Datum aus „git show %cI“: beide Schreibweisen für UTC (git ≤ 2.4x „+00:00“, neuere „Z“), sonst nichts
+print('DATERE', [bool(a.UPD_DATE_RE.fullmatch(x)) for x in ['2026-12-12T14:52:44Z', '2026-12-12T14:52:44+00:00', '2026-12-12T16:52:44+02:00', '2026-12-12T14:52:44', '2026-12-12 14:52:44Z', '2026-12-12T14:52:44Z\n']])
 # 1) gültiges Angebot
 r = offer(H('1'), 'webseite ' + C3, rid=H('a'))
 if r.get('state') != 'läuft':   # Diagnose (z. B. in der CI): Grund der Ablehnung und Ende des Agent-Protokolls zeigen, bevor page() scheitert
@@ -447,6 +449,7 @@ export FPES
 ssh-keygen -q -t ed25519 -N '' -C test -f "$T/sshkey" >/dev/null 2>&1
 python3 "$T/agent_upd.py" > "$T/agent_upd.log" 2>&1
 L=$T/agent_upd.log
+grep -qx "DATERE \[True, True, True, False, False, False\]" "$L"; t $(( $? == 0 )) "Commit-Datum: „Z“ und „+00:00“ (je nach git-Version) gültig, alles andere nicht"
 grep -q "^OFFER läuft https://freigabe.ghostnode.example/#a=aaaaaaaaaaaaaaaa freigabe.ghostnode.example main 40 \['drei <b>fett</b>', 'zwei'\] https://ghostnode.example/freigabe-ablage.php 3 0o644 0o600 0o700$" "$L"
 t $(( $? == 0 )) "Angebot: Link, rpId freigabe.<DOMAIN>, fester Zweig, Commits aus dem eigenen git, statisch 0644, offen bei root 0600 $(head -c 1500 "$L")"
 W=$(sed -n 's/^OFFREJ //p' "$L")
