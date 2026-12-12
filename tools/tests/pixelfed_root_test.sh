@@ -176,7 +176,11 @@ unset PXF_HOST PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_PHPV PXF_KV_BIN PXF_SS
 # ---- Erstinstallation (Mocks): Pin geholt, Datenbank, .env, Dienste, Anmeldung
 mkdir -p "$PXF_LE_LIVE/pixel.gn.example"; echo cert > "$PXF_LE_LIVE/pixel.gn.example/fullchain.pem"; echo key > "$PXF_LE_LIVE/pixel.gn.example/privkey.pem"
 ARGS=(install --domain=Pixel.GN.Example)
+sp_app_media() { echo "sp_app_media $* wartung=$(pxf_is_down && echo an || echo aus) horizon=$(grep -c 'systemctl restart ghostnode-pixelfed-horizon' "$LOG")" >> "$LOG"; }   # Zusatzspeicher (Block gn-speicher) als Mock
 ( set -e; pxf_install neu ) > "$T/screen1" 2>&1; is "$?" "0" "install läuft durch $(grep DIE "$OUT")"
+grep -qx 'sp_app_media pixelfed-medien neu wartung=an horizon=0' "$LOG"; t $(( $? == 0 )) "🗄 neu: Medien-Standard (Storage Box) in Wartung, vor dem Start von Horizon $(grep sp_app_media "$LOG")"
+awk '/^sp_app_media pixelfed-medien neu/{m=NR} /^artisan up/{u=NR} /^checkout /{c=NR} /^artisan migrate/{g=NR} END{exit !(c && g && m && u && c < m && g < m && m < u)}' "$LOG"; t $(( $? == 0 )) "🗄 Reihenfolge: Code + Migration → Medien auf die Box → Wartung aufgehoben"
+has "$PXF_CONF" "^PXF_MEDIEN='box'\$"; t $(( $? == 0 )) "🗄 Standard gespeichert: PXF_MEDIEN=box"
 pxf_load
 is "$PXF_HOST/$PXF_INSTALLED/$PXF_PHPV/$PXF_SSO" "pixel.gn.example/v0.15.2/8.4/1" "Einstellungen: Adresse (klein), Stand, PHP 8.4 neben der Webseite (8.2), Anmeldung an"
 has "$LOG" "^fetch refs/tags/v0\.15\.2:refs/tags/v0\.15\.2\$" && has "$LOG" "^checkout $PXF_COMMIT\$"; t $(( $? == 0 )) "Code: Tag geholt, fester Commit ausgecheckt"
@@ -213,6 +217,7 @@ SECRETS_RX="$DBPW|$OIDCSEC|$(sed -n 's/^Passwort: //p' "$PXF_ADMIN_FILE")"
 # ---- Idempotenz: zweiter Lauf ändert nichts Wesentliches
 cp "$PXF_DIR/.env" "$T/env.before"; : > "$LOG"; : > "$OUT"; ARGS=(install)
 ( set -e; pxf_install neu ) > "$T/screen2" 2>&1; is "$?" "0" "zweiter install läuft durch"
+grep -qx 'sp_app_media pixelfed-medien pflege wartung=aus horizon=.*' "$LOG" && ! grep -q 'sp_app_media pixelfed-medien neu' "$LOG"; t $(( $? == 0 )) "🗄 bestehende Einrichtung: nur „pflege“ (Hinweis, nie still umziehen)"
 cmp -s "$PXF_DIR/.env" "$T/env.before"; t $(( $? == 0 )) "Idempotent: .env unverändert (gleiches DB-Passwort, gleicher APP_KEY)"
 ! has "$LOG" '^checkout ' && ! has "$LOG" '^fetch ' && ! has "$LOG" 'artisan (key:generate|passport:keys|migrate)' && ! has "$LOG" 'config:cache'; t $(( $? == 0 )) "Idempotent: kein Code-Wechsel, keine Schlüssel/Migrationen, keine Zwischenspeicher ohne Änderung"
 has "$LOG" '^oidc ensure --url=https://pixel\.gn\.example$' && [ "$(pxf_env_get PXF_OIDC_SECRET)" = "$OIDCSEC" ]; t $(( $? == 0 )) "Idempotent: OIDC-App nur geprüft, Geheimnis bleibt"
@@ -329,7 +334,7 @@ grep -c 'setsid -w runuser' "$MOD" | grep -qx '[4-9]'; t $(( $? == 0 )) "L2: run
 
 # ---- N2/N3: eigene Sperre nicht an Dienste vererben; Einschalten nur unter der Sperre und nie bei Not-Aus/gescheiterter Rücknahme; remove nimmt die Sperre
 grep -q '{ svc reload nginx 2>/dev/null || svc restart nginx; } 9>&-' "$MOD" && grep -q '{ svc reload "$fpm" 2>/dev/null || svc restart "$fpm"; } 9>&-' "$MOD"; t $(( $? == 0 )) "N2: nginx-/FPM-Neustart ohne fd 9"
-[ "$(grep -c 'pxf_mit_sperre pxf_bringup' "$MOD")" = 3 ] && grep -q '^pxf_bringup() { pxf_held && return 0;' "$MOD" && ! grep -nE 'pxf_artisan up' "$MOD" | grep -vE 'pxf_bringup|wache_apply|war" = 1' | grep -q .
+[ "$(grep -c 'pxf_mit_sperre pxf_bringup' "$MOD")" = 3 ] && grep -q '^pxf_bringup() { pxf_held && return 0;' "$MOD" && ! grep -nE 'pxf_artisan up' "$MOD" | grep -vE 'pxf_bringup|wache_apply|war" = 1|pxf_medien_halt: nur die eigene Wartung' | grep -q .
 t $(( $? == 0 )) "N3: install/update schalten nur über pxf_bringup (unter Sperre, prüft pxf_held) ein"
 grep -q 'exec 9>"$PXF_LOCK"; flock -w 120 9 || die' "$MOD"; t $(( $? == 0 )) "N3: remove nimmt die eigene Sperre"
 
@@ -359,6 +364,39 @@ ARGS=(quatsch); ( cmd_pixelfed ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostn
 : > "$OUT"; ARGS=(install --video-mb=900); ( set -e; pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'DIE --video-mb=0…500'; t $(( $? == 0 )) "ungültige Upload-Grenze abgelehnt"
 : > "$OUT"; ARGS=(install --domain=gn.example); ( PXF_CONF=$T/nicht-da.conf; pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'DIE Ungültige Adresse'; t $(( $? == 0 )) "Hauptdomain als Adresse abgelehnt"
 : > "$OUT"; ( PXF_CONF=$T/nicht-da2.conf; ARGS=(install); mkdir -p "$T/fremd"; : > "$T/fremd/x"; PXF_DIR=$T/fremd; PXF_HOME=$T/fremdhome; pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'nicht von diesem Script eingerichtet'; t $(( $? == 0 )) "fremder Ordner wird nie überschrieben"
+
+# ---- 🗄 Medien auf der Storage Box (Zusatzspeicher-Bereich pixelfed-medien): Abwahl, Umzug läuft, Halt, Backup
+: > "$LOG"; ARGS=(install --medien=lokal); ( set -e; pxf_install neu ) >/dev/null 2>&1; is "$?" "0" "🗄 install --medien=lokal"
+has "$PXF_CONF" "^PXF_MEDIEN='lokal'\$"; t $(( $? == 0 )) "🗄 --medien=lokal gespeichert (dann kein Hinweis mehr)"
+: > "$OUT"; ARGS=(install --medien=wolke); ( pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'DIE --medien=box|lokal'; t $(( $? == 0 )) "🗄 ungültiges --medien= abgelehnt"
+ARGS=(install --medien=box); ( set -e; pxf_install neu ) >/dev/null 2>&1; has "$PXF_CONF" "^PXF_MEDIEN='box'\$"; t $(( $? == 0 )) "🗄 --medien=box wieder Standard"
+sp_move_running() { return 0; }; : > "$LOG"; : > "$OUT"; ARGS=(install); ( pxf_install pflege ) >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && has "$OUT" 'Zusatzspeicher-Umzug läuft' && ! has "$LOG" 'artisan'; t $(( $? == 0 )) "🗄 während eines Umzugs: install/update übersprungen (nichts eingeschaltet)"
+: > "$PXF_HOME/panik-down"; echo 1 > "$PXF_HOME/panik-down"; : > "$PXF_DIR/storage/framework/down"; : > "$LOG"
+PANIK=false; pxf_wache auto; [ -f "$PXF_HOME/panik-down" ] && [ -f "$PXF_DIR/storage/framework/down" ] && ! has "$LOG" 'artisan up'; t $(( $? == 0 )) "🗄 Not-Aus vorbei während eines Umzugs: Wache hebt die Wartung NICHT auf"
+unset -f sp_move_running
+pxf_wache auto; [ ! -f "$PXF_HOME/panik-down" ] && [ ! -f "$PXF_DIR/storage/framework/down" ]; t $(( $? == 0 )) "🗄 … nach dem Umzug hebt die Wache sie auf"
+# Halt für den Umzug: nur die eigene Wartung, PHP-FPM bleibt
+: > "$LOG"; pxf_medien_offen; t $(( $? == 0 )) "🗄 Pixelfed offen (keine Wartung) erkannt"
+pxf_medien_halt an; [ -f "$PXF_DIR/storage/framework/down" ] && [ -f "$PXF_HOME/speicher-wartung" ] && has "$LOG" '^artisan down' && ! has "$LOG" 'fpm'; t $(( $? == 0 )) "🗄 Halt an: artisan down + Marke, PHP-FPM unberührt"
+! pxf_medien_offen; t $(( $? == 0 )) "🗄 … danach nicht mehr offen"
+pxf_medien_halt aus; [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ]; t $(( $? == 0 )) "🗄 Halt aus: eigene Wartung aufgehoben"
+: > "$PXF_DIR/storage/framework/down"; : > "$LOG"; pxf_medien_halt an; pxf_medien_halt aus; [ -f "$PXF_DIR/storage/framework/down" ] && ! has "$LOG" 'artisan'; t $(( $? == 0 )) "🗄 schon in Wartung (z. B. Update): Halt setzt und hebt nichts"
+rm -f "$PXF_DIR/storage/framework/down"; pxf_medien_halt an; echo 0 > "$PXF_HOME/panik-down"; : > "$LOG"; pxf_medien_halt aus
+[ -f "$PXF_DIR/storage/framework/down" ] && [ "$(cat "$PXF_HOME/panik-down")" = 1 ] && [ ! -f "$PXF_HOME/speicher-wartung" ] && ! has "$LOG" 'artisan up'; t $(( $? == 0 )) "🗄 Not-Aus kam während des Umzugs: Wartung bleibt, die Wache hebt sie später auf"
+rm -f "$PXF_HOME/panik-down" "$PXF_DIR/storage/framework/down"
+# Update-Sperre: Bereich ausgelagert, aber nicht eingehängt → kein Code-Wechsel
+sp_b_active() { [ "$1" = pixelfed-medien ]; }; sp_b_ok() { return 1; }; cp "$PXF_CONF" "$T/pxfconf.bak"; sed -i "s/^PXF_INSTALLED=.*/PXF_INSTALLED='v0.15.1'/" "$PXF_CONF"
+: > "$OUT"; : > "$LOG"; ARGS=(update); ( set -e; pxf_install update ) >/dev/null 2>&1; rc=$?; cp "$T/pxfconf.bak" "$PXF_CONF"
+[ "$rc" != 0 ] && has "$OUT" "NICHT eingehängt ist – kein Code-Wechsel" && ! has "$LOG" "^checkout "; t $(( $? == 0 )) "🗄 Update bei getrennter Box: abgebrochen, nichts ausgecheckt $(tail -n 2 "$OUT")"
+pxf_backup_hook_text > "$T/hook2"; mkdir -p "$CONF_DIR/speicher/bereiche"; : > "$CONF_DIR/speicher/bereiche/pixelfed-medien.conf"
+( W=$T/bk; mkdir -p "$W"; tar() { echo "tar $*" >> "$LOG"; }; mysqldump() { :; }; : > "$LOG"; . "$T/hook2"
+  has "$LOG" '^tar -czf .* --exclude=./storage/app/public .env storage$' && grep -q 'NICHT in diesem Backup' "$W/pixelfed-medien-HINWEIS.txt" ); t $(( $? == 0 )) "🗄 Backup: Medien auf der Box → nicht im tar, Hinweis-Datei im Backup"
+rm -rf "$CONF_DIR/speicher" "$T/bk"
+( W=$T/bk; mkdir -p "$W"; tar() { echo "tar $*" >> "$LOG"; }; mysqldump() { :; }; : > "$LOG"; . "$T/hook2"
+  has "$LOG" '^tar -czf .*--exclude=./storage/debugbar .env storage$' && [ ! -f "$W/pixelfed-medien-HINWEIS.txt" ] ); t $(( $? == 0 )) "🗄 Backup: lokale Medien wie bisher im tar"
+rm -rf "$T/bk"
+unset -f sp_b_active sp_b_ok
 
 # ---- Entfernen: Daten bleiben, außer ausdrücklich --daten-loeschen (dann nur nach eigenem, geprüftem Pixelfed-Backup)
 YES=1; : > "$LOG"; : > "$T/mysql.in"; ARGS=(remove); ( set -e; pxf_remove ) >/dev/null 2>&1

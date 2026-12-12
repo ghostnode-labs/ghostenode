@@ -63,7 +63,7 @@ PXF_DB_NAME=pixelfed
 PXF_DB_USER=pixelfed
 PXF_ADMIN_NAME=gnnotfall                              # lokales Notfall-Konto (Pixelfed erlaubt nur Buchstaben/Ziffern + ein Trennzeichen)
 PXF_SYNC_MAX=${PXF_SYNC_MAX:-25}                      # mehr Sperren auf einmal → nichts tun (Schutz bei einer fehlerhaften Antwort der Webseite)
-PXF_CONF_VARS=(PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_FED PXF_READY)
+PXF_CONF_VARS=(PXF_HOST PXF_INSTALLED PXF_PHPV PXF_KV_BIN PXF_KV_PKG_OURS PXF_UPLOAD_BILD_MB PXF_UPLOAD_VIDEO_MB PXF_SSO PXF_FED PXF_READY PXF_MEDIEN)
 PXF_IFTAS_MAX_NEW=${PXF_IFTAS_MAX_NEW:-500}             # Föderation an: höchstens so viele neue Domain-Sperren je Lauf (IFTAS-Liste wie beim Mastodon-Modul)
 PXF_ENV_VARS=(PXF_DB_PASS PXF_OIDC_CLIENT_ID PXF_OIDC_SECRET)
 
@@ -77,6 +77,7 @@ pxf_load() {
     [[ "$PXF_UPLOAD_BILD_MB" =~ ^[1-9][0-9]{0,2}$ ]] || PXF_UPLOAD_BILD_MB=15
     [[ "$PXF_UPLOAD_VIDEO_MB" =~ ^[0-9]{1,3}$ ]] || PXF_UPLOAD_VIDEO_MB=50
     PXF_SSO=${PXF_SSO:-0}; PXF_FED=${PXF_FED:-0}; [ "$PXF_FED" = 1 ] || PXF_FED=0;   # Föderation: Standard AUS (nur bewusst mit --foederation=an)
+    [ "${PXF_MEDIEN:-}" = lokal ] || PXF_MEDIEN=box   # Medien: Standard auf der Storage Box (Zusatzspeicher, Bereich pixelfed-medien); lokal nur bewusst
     PXF_READY=${PXF_READY:-0}; PXF_KV_PKG_OURS=${PXF_KV_PKG_OURS:-0}
     return 0
 }
@@ -308,11 +309,16 @@ pxf_nginx_text() {   # pxf_nginx_text MIT_TLS(0|1) → nginx-Block (ohne Zertifi
     echo "}"
 }
 pxf_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner)
+    # Medien auf der Storage Box (Zusatzspeicher, Bereich pixelfed-medien): wie bei allen Bereichen NICHT im täglichen Backup (groß, liegen auf der
+    # Box) – ausdrücklich vermerkt (pixelfed-medien-HINWEIS.txt + Liste zusatzspeicher-bereiche.txt); Datenbank, .env und übriges storage/ bleiben drin
+    local bd=${SP_B_D:-$CONF_DIR/speicher/bereiche}
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner): Pixelfed (Datenbank, Medien, .env mit APP_KEY + OAuth-Schlüssel)
 if [ -f $PXF_CONF ] && [ -d $PXF_DIR ]; then
+    PXF_BOX=""; [ -f $bd/pixelfed-medien.conf ] && PXF_BOX="--exclude=./storage/app/public"
+    [ -z "\$PXF_BOX" ] || echo "Pixelfed-Medien (storage/app/public) liegen auf der Storage Box (Zusatzspeicher, Bereich pixelfed-medien) und sind NICHT in diesem Backup." > "\$W/pixelfed-medien-HINWEIS.txt"
     { mysqldump --single-transaction --routines --default-character-set=utf8mb4 $PXF_DB_NAME | gzip > "\$W/pixelfed-datenbank.sql.gz"
-      tar -czf "\$W/pixelfed-daten.tar.gz" -C $PXF_DIR --exclude=./storage/logs --exclude=./storage/framework/cache --exclude=./storage/framework/views --exclude=./storage/debugbar .env storage ; } \\
+      tar -czf "\$W/pixelfed-daten.tar.gz" -C $PXF_DIR --exclude=./storage/logs --exclude=./storage/framework/cache --exclude=./storage/framework/views --exclude=./storage/debugbar \$PXF_BOX .env storage ; } \\
         || { echo "Pixelfed-Backup fehlgeschlagen" >&2; PXF_BACKUP_FEHLER=1; }
 fi
 EOF
@@ -582,7 +588,8 @@ pxf_backup_hook() {
     install -d -m 0750 "$CONF_DIR/backup.d"
     pxf_backup_hook_text > "$CONF_DIR/backup.d/pixelfed.sh"; chmod 640 "$CONF_DIR/backup.d/pixelfed.sh"
     if [ -f "$PXF_BACKUP_BIN" ] && ! grep -q 'backup.d' "$PXF_BACKUP_BIN"; then want cron && setup_cron; fi
-    ok "tägliches Backup enthält Pixelfed (Datenbank, Medien, .env)"
+    if declare -F sp_b_active >/dev/null && sp_b_active pixelfed-medien; then ok "tägliches Backup enthält Pixelfed (Datenbank, .env) – Medien liegen auf der Storage Box und sind NICHT im Backup (Hinweis-Datei im Backup)"
+    else ok "tägliches Backup enthält Pixelfed (Datenbank, Medien, .env)"; fi
 }
 
 # ---- Sicherungspunkt + Rücknahme (Update)
@@ -654,6 +661,8 @@ pxf_wache_apply() {   # pxf_wache_apply 1|0 – idempotent; nie „die“: was s
         if [ "$neu" = 1 ]; then ok "Not-Aus der Webseite: Pixelfed gesperrt (PHP-Pool aus, Horizon aus, Wartung, nginx 503) – Föderation pausiert"; pxf_state || true; fi
         return $rc
     elif [ -f "$mark" ]; then
+        # 🗄 Umzug der Medien läuft: Wartung NICHT aufheben (der Umzug hebt seine eigene auf, die des Not-Aus der nächste Lauf danach)
+        if declare -F sp_move_running >/dev/null && sp_move_running; then return 0; fi
         local war; war=$(cat "$mark")
         # Marke erst weg, wenn Pool UND nginx zurück sind – sonst bleibt alles gesperrt und der nächste Lauf versucht es erneut
         PXF_NOTAUS=0 pxf_pool_apply || { warn "Not-Aus vorbei, aber PHP-Pool nicht zurück – nächster Versuch in 1 min."; return 1; }
@@ -664,6 +673,34 @@ pxf_wache_apply() {   # pxf_wache_apply 1|0 – idempotent; nie „die“: was s
         ok "Not-Aus vorbei: Pixelfed wieder erreichbar$([ -f "$PXF_HOME/rollback-fehlgeschlagen" ] && echo ' – bleibt aber in Wartung (Rücknahme eines Updates gescheitert)')"
         pxf_state || true
     fi
+    return 0
+}
+# ---- 🗄 Medien auf der Storage Box (Zusatzspeicher, Bereich „pixelfed-medien“ = storage/app/public): Standard bei neuer Einrichtung
+pxf_media_default() {   # pxf_media_default neu|pflege
+    pxf_save   # --medien= gespeichert, bevor der Zusatzspeicher es liest
+    declare -F sp_app_media >/dev/null || return 0
+    sp_app_media pixelfed-medien "$1"
+}
+pxf_medien_offen() { pxf_installed && [ -f "$PXF_DIR/artisan" ] && ! pxf_is_down; }   # für den Zusatzspeicher: Pixelfed nimmt Uploads an?
+pxf_medien_halt() {   # pxf_medien_halt an|aus – vom Zusatzspeicher während eines Umzugs der Medien: an = Wartung (artisan down, PHP-FPM läuft
+    # weiter und antwortet 503), nur wenn Pixelfed nicht schon in Wartung ist (Marke); aus = nur diese eigene Wartung aufheben → 0 ok, 1 Fehler
+    pxf_installed || return 0
+    [ -f "$PXF_DIR/artisan" ] || return 0
+    local m=$PXF_HOME/speicher-wartung
+    if [ "$1" = an ]; then
+        pxf_is_down && return 0
+        date +%s > "$m" || return 1
+        pxf_mit_sperre pxf_log pxf_artisan down --no-interaction || true
+        pxf_is_down || { rm -f "$m"; return 1; }
+        return 0
+    fi
+    [ -f "$m" ] || return 0
+    if pxf_held; then   # Not-Aus kam während des Umzugs dazu: die Wache hebt die Wartung später auf (Marke „von der Wache gesetzt“)
+        [ ! -f "$PXF_HOME/panik-down" ] || echo 1 > "$PXF_HOME/panik-down"
+        rm -f "$m"; return 0
+    fi
+    pxf_mit_sperre pxf_log pxf_artisan up --no-interaction || return 1   # pxf_medien_halt: nur die eigene Wartung, pxf_held oben geprüft
+    rm -f "$m"
     return 0
 }
 pxf_bringup() { pxf_held && return 0; if pxf_is_down; then pxf_log pxf_artisan up --no-interaction || true; fi; pxf_horizon_start; return 0; }   # nur unter pxf_mit_sperre
@@ -776,20 +813,24 @@ pxf_state() {
 }
 
 # ---- install / update / status / remove / backup
-pxf_args() {   # --domain=, --bild-mb=, --video-mb=, --foederation=an|aus
+pxf_args() {   # --domain=, --bild-mb=, --video-mb=, --foederation=an|aus, --medien=box|lokal
     local a
     for a in "${ARGS[@]}"; do case "$a" in
         --domain=*) PXF_WANT_HOST=$(printf '%s' "${a#*=}" | tr 'A-Z' 'a-z') ;;
         --bild-mb=*) PXF_ARG_BILD=${a#*=}; [[ "$PXF_ARG_BILD" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$PXF_ARG_BILD" -le 500 ] || die "--bild-mb=1…500" ;;
         --video-mb=*) PXF_ARG_VIDEO=${a#*=}; [[ "$PXF_ARG_VIDEO" =~ ^[0-9]{1,3}$ ]] && [ "$PXF_ARG_VIDEO" -le 500 ] || die "--video-mb=0…500 (0 = keine Videos)" ;;
         --foederation=*|--föderation=*) case "${a#*=}" in an) PXF_ARG_FED=1 ;; aus) PXF_ARG_FED=0 ;; *) die "--foederation=an|aus" ;; esac ;;
+        --medien=*) case "${a#*=}" in lokal|box) PXF_ARG_MEDIEN=${a#*=} ;; *) die "--medien=box|lokal" ;; esac ;;
     esac; done
     return 0
 }
 pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „ghostnode update“): nie den Pixelfed-Stand wechseln
     local mode=${1:-neu} fresh=0 brc
+    # 🗄 Zusatzspeicher-Umzug der Medien läuft (Pixelfed absichtlich in Wartung, Horizon angehalten): nichts anfassen, nichts einschalten
+    if declare -F sp_move_running >/dev/null && sp_move_running; then warn "Pixelfed: Zusatzspeicher-Umzug läuft – Einrichten/Update übersprungen (danach erneut: ghostnode pixelfed install)."; return 1; fi
     pxf_args; pxf_load
     [ -n "${PXF_ARG_BILD:-}" ] && PXF_UPLOAD_BILD_MB=$PXF_ARG_BILD; [ -n "${PXF_ARG_VIDEO:-}" ] && PXF_UPLOAD_VIDEO_MB=$PXF_ARG_VIDEO; [ -n "${PXF_ARG_FED:-}" ] && PXF_FED=$PXF_ARG_FED
+    [ -n "${PXF_ARG_MEDIEN:-}" ] && PXF_MEDIEN=$PXF_ARG_MEDIEN
     pxf_installed || fresh=1
     pxf_preflight
     step "📸 Pixelfed ($PXF_VERSION) – $PXF_HOST"
@@ -808,6 +849,9 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
     pxf_mit_sperre pxf_nginx leise; pxf_cert; pxf_mit_sperre pxf_nginx
     pxf_sso
     if [ "$want_switch" = 1 ]; then
+        if declare -F sp_b_active >/dev/null && sp_b_active pixelfed-medien && ! sp_b_ok pixelfed-medien; then   # git schreibt auch in storage/app/public
+            die "Pixelfed-Medien liegen auf der Storage Box, die gerade NICHT eingehängt ist – kein Code-Wechsel (nichts verändert). Erst: ghostnode speicher status"
+        fi
         if [ "$fresh" = 0 ] && [ -f "$PXF_DIR/artisan" ]; then   # Update: Backup → Wartung → Sicherungspunkt → neuer Stand → Prüfung, sonst Rücknahme
             if [ -x "$PXF_BACKUP_BIN" ]; then
                 brc=0; run_backup || brc=$?
@@ -833,6 +877,10 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
             pxf_code || die "Pixelfed-Code nicht geladen (Protokoll: $PXF_LOG)."
             pxf_perms
             pxf_build || die "Pixelfed ließ sich nicht einrichten (Protokoll: $PXF_LOG)."
+            if [ "$fresh" = 1 ]; then   # neu: Wartung, bis alles fertig ist (pxf_bringup hebt sie am Ende auf) – Medien vorher auf die Box (Standard)
+                pxf_log pxf_artisan down --no-interaction || true
+                pxf_media_default neu
+            fi
         fi
         PXF_INSTALLED=$PXF_VERSION; pxf_save
         ok "Pixelfed $PXF_VERSION (Commit ${PXF_COMMIT:0:12}, Tag geprüft)"
@@ -848,6 +896,7 @@ pxf_install() {   # pxf_install [neu|update|pflege] – „pflege“ (aus „gho
     if ! pxf_held; then pxf_mit_sperre pxf_bringup || warn "Pixelfed: nicht eingeschaltet (Sperre belegt) – erneut: ghostnode pixelfed install"
     else warn "Pixelfed bleibt in Wartung: $([ -f "$PXF_HOME/panik-down" ] && echo 'Not-Aus der Webseite' || echo 'Rücknahme eines Updates gescheitert – ghostnode pixelfed update')"; fi
     pxf_log pxf_artisan horizon:terminate --no-interaction || true   # Horizon lädt neuen Code/neue Werte (systemd startet neu)
+    [ "$fresh" = 1 ] || pxf_media_default pflege   # bestehende lokale Medien: nur Hinweis mit Befehl, nie still umziehen
     pxf_backup_hook
     pxf_wache || true   # Not-Aus gerade an? → sofort in Wartung
     pxf_state
@@ -973,7 +1022,7 @@ cmd_pixelfed() {
             echo "── Pixelfed (storage/logs, gelesen als $PXF_USER)"
             pxf_as sh -c 'f=$(ls -t "$1"/storage/logs/*.log 2>/dev/null | head -n 1); [ -n "$f" ] && tail -n 40 "$f"; exit 0' sh "$PXF_DIR" </dev/null 2>/dev/null \
                 | LC_ALL=C sed 's/[\x00-\x08\x0b-\x1f\x7f]//g; s/\x1b//g' || true ;;
-        *) die "Aufruf: ghostnode pixelfed [status|install [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus]|update|backup|remove [--daten-loeschen]|logs]" ;;
+        *) die "Aufruf: ghostnode pixelfed [status|install [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--medien=box|lokal]|update|backup|remove [--daten-loeschen]|logs]" ;;
     esac
 }
 # <<< gn-pixelfed

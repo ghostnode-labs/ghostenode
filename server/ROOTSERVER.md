@@ -517,6 +517,9 @@ Große, wiederherstellbare oder reine Download-Daten („Bereiche“) können au
 | `fdroid` | `<Webseite>/fdroid` (APKs der F-Droid-Paketquelle) | – |
 | `mastodon-medien` | `/var/lib/ghostnode-mastodon/system` (Uploads + Medien-Zwischenspeicher) | `ghostnode-mastodon` |
 | `pelican-backups` | Wings `backup_directory` (Vorgabe `/var/lib/pelican/backups`) | `pelican-wings` |
+| `pixelfed-medien` | `/var/www/pixelfed/storage/app/public` (Uploads: Bilder, Videos, Profilbilder, Banner, Emoji, Stories) | `ghostnode-pixelfed-horizon` + Wartung (`artisan down`, PHP-FPM läuft weiter und antwortet 503) |
+
+**Standard für Medien (Mastodon, Pixelfed):** Ist der Zusatzspeicher eingerichtet, an und eingehängt, legt `ghostnode mastodon install` bzw. `ghostnode pixelfed install` bei einer **neuen** Einrichtung die Medien gleich auf die Storage Box (normaler Umzug mit Probe, Prüfung und Bind, bevor die App freigegeben wird). Ohne Box bleibt es lokal, mit Hinweis; `ghostnode check` warnt dann, solange der Zusatzspeicher an und der Bereich aus ist. Bestehende lokale Medien zieht `ghostnode update` nie still um – nur ein Hinweis mit dem Befehl (`ghostnode speicher bereich an mastodon-medien|pixelfed-medien`). Bewusst lokal: `--medien=lokal` bei `install`/`update` der App (gespeichert, dann kein Hinweis). Pixelfed-Medien auf der Box sind wie alle Bereiche **nicht** im täglichen Backup (Hinweis-Datei `pixelfed-medien-HINWEIS.txt` im Backup); Datenbank, `.env` und übriges `storage/` bleiben drin.
 
 **Nie ausgelagert:** Datenbanken, Mail (Mailcow/Dovecot), `/var/backups/ghostnode` (Backups haben ihre eigene Cloud-Kopie), System- und Einstellungsordner.
 

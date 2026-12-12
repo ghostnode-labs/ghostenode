@@ -232,7 +232,7 @@ C('speicher-an', 'speicher', 'Zusatzspeicher einhängen', 'rclone mount starten'
 C('speicher-aus', 'speicher', 'Zusatzspeicher aushängen', 'rclone mount anhalten', 'speicher aus', gefahr=True)
 C('speicher-bereiche', 'speicher', 'Bereiche', 'Welche Bereiche ausgelagert sind', 'speicher bereich liste', nur_lesen=True)
 C('speicher-bereich', 'speicher', 'Bereich umschalten', 'Bereich auslagern bzw. zurückholen (kopieren, prüfen, umschalten – Bestätigung im Terminal)', 'speicher bereich {schalter} {bereich}',
-  [ENUM('schalter', AN_AUS), ENUM('bereich', ['alle', 'fdroid', 'mastodon-medien', 'pelican-backups'])], gefahr=True, superuser=True, terminal=True, lang=True)
+  [ENUM('schalter', AN_AUS), ENUM('bereich', ['alle', 'fdroid', 'mastodon-medien', 'pelican-backups', 'pixelfed-medien'])], gefahr=True, superuser=True, terminal=True, lang=True)
 C('speicher-einrichten', 'speicher', 'Zusatzspeicher einrichten', 'Storage Box (eigener Sub-Account) einrichten', ['speicher', 'einrichten', '--host={host}', '--user={user}', '--port={port}'],
   [P('host', 'domain', True, 'Host der Storage Box'), P('user', 'name', True, 'Sub-Account'), INT('port', 1, 65535, False, 'Port (23)')], terminal=True, superuser=True)
 C('speicher-entfernen', 'speicher', 'Zusatzspeicher entfernen', 'Einrichtung entfernen (Bestätigung im Terminal)', 'speicher entfernen', gefahr=True, terminal=True)

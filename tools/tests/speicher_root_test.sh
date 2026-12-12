@@ -606,6 +606,124 @@ echo ghostnode-mastodon > "$T/enabled"; systemctl stop ghostnode-mastodon; sed -
 rm -f "$T/enabled"; systemctl stop ghostnode-mastodon; sed -i "\\|^$SP_P_MASTODON\$|d" "$MOCK_MOUNTS"; : > "$MOCK_LOG"
 ( sp_watch ) >/dev/null 2>&1; ! grep -q '^systemctl start ghostnode-mastodon' "$MOCK_LOG"; t $(( $? == 0 )) "… ein ausgeschaltetes Mastodon bleibt aus"
 systemctl start ghostnode-mastodon; run bereich aus mastodon-medien --ja; t $(( $? == 0 )) "zurück $(dbg 2)"
+# ---- 📸 Bereich pixelfed-medien (storage/app/public): Pfad, Schutz vor Verweisen, Wartung + Horizon während des Umzugs, Rücknahme
+PXF_DIR=$T/pxf; PXF_HOME=$T/pxfhome; PXF_CONF=$CONF_DIR/pixelfed.conf; PXF_LOCK=$T/run/pxf.lock; SP_P_PIXELFED=$PXF_DIR/storage/app/public
+mkdir -p "$SP_P_PIXELFED/m/_v2/1" "$SP_P_PIXELFED/avatars" "$PXF_DIR/storage/framework" "$PXF_HOME"; : > "$PXF_DIR/artisan"; printf "PXF_MEDIEN='box'\n" > "$PXF_CONF"
+printf jpg > "$SP_P_PIXELFED/m/_v2/1/a.jpg"; printf av > "$SP_P_PIXELFED/avatars/default.jpg"; printf '*\n' > "$SP_P_PIXELFED/m/.gitignore"; chmod 755 "$SP_P_PIXELFED"
+eval "$(grep -E '^pxf_(installed|is_down|held|medien_offen)\(\) ' "$RSRC")"; eval "$(root_func pxf_medien_halt)"; eval "$(root_func pxf_mit_sperre)"
+declare -F pxf_installed pxf_is_down pxf_held pxf_medien_offen pxf_medien_halt pxf_mit_sperre >/dev/null; t $(( $? == 0 )) "📸 Pixelfed-Funktionen für den Halt geladen"
+pxf_log() { "$@"; }
+pxf_artisan() { echo "artisan $*" >> "$MOCK_LOG"; case "$1" in down) [ -n "${MOCK_PXF_DOWN_FAIL:-}" ] || : > "$PXF_DIR/storage/framework/down" ;; up) rm -f "$PXF_DIR/storage/framework/down" ;; esac; return 0; }
+is "$(unset SP_P_PIXELFED; PXF_DIR=/var/www/pixelfed; sp_b_path pixelfed-medien)" "/var/www/pixelfed/storage/app/public" "📸 Pfad: storage/app/public (nicht storage/framework, logs, Schlüssel)"
+mkdir -p "$T/pf2/storage/app/public"; ( unset SP_P_PIXELFED; PXF_DIR=$T/pf2; sp_b_path_ok pixelfed-medien "$T/pf2/storage/app/public" ); t $(( $? == 0 )) "📸 Pfad erlaubt: \$PXF_DIR/storage/app/public"
+for p in /var/www/pixelfed/storage/app /var/www/pixelfed/storage /var/www/pixelfed/storage/framework /var/www/anders/storage/app/public /var/www/pixelfed/storage/app/public/m; do
+    ( unset SP_P_PIXELFED; PXF_DIR=/var/www/pixelfed; sp_b_path_ok pixelfed-medien "$p" ) 2>/dev/null; t $(( $? != 0 )) "📸 Pfad abgelehnt: $p"
+done
+mkdir -p "$T/pxl/echt/storage/app/public"; ln -s echt "$T/pxl/verweis"
+( SP_P_PIXELFED=$T/pxl/verweis/storage/app/public; sp_b_path_ok pixelfed-medien "$SP_P_PIXELFED" ) 2>"$T/pxl.err"; t $(( $? != 0 )) "📸 Verweis (Symlink) auf dem Weg: abgelehnt (root benennt/hängt nie über einen Verweis um)"
+grep -q 'führt über einen Verweis' "$T/pxl.err"; t $(( $? == 0 )) "… mit Hinweis"
+( sp_b_path_ok pixelfed-medien "$SP_P_PIXELFED" ); t $(( $? == 0 )) "📸 Test-Pfad erlaubt"
+PU=$(SP_B_PATH=$SP_P_PIXELFED; SP_B_UID=1000; SP_B_GID=1000; SP_B_MODE=755; sp_b_unit_text pixelfed-medien)
+grep -q '^Before=ghostnode-pixelfed-horizon.service$' <<<"$PU"; t $(( $? == 0 )) "📸 Bereich-Dienst vor Horizon (Before=)"
+grep -qxF "ExecStartPre=/bin/sh -c 'test \"\$\$(/usr/bin/readlink -f -- $SP_P_PIXELFED)\" = $SP_P_PIXELFED'" <<<"$PU" \
+    && [ "$(grep -n '^ExecStartPre=' <<<"$PU" | head -n 1 | grep -c 'readlink')" = 1 ]; t $(( $? == 0 )) "📸 Dienst prüft vor jedem Einhängen (zuerst) auf Verweise im Pfad"
+! grep -q 'readlink' <<<"$(SP_B_PATH=/var/www/ghostnode/fdroid; sp_b_unit_text fdroid)"; t $(( $? == 0 )) "… nur bei Pixelfed (F-Droid-Dienst unverändert)"
+grep -q -- '--uid 1000 --gid 1000 --umask 0022$' <<<"$PU"; t $(( $? == 0 )) "📸 Rechte des Ordners (pixelfed, 755 → nginx liest)"
+is "$(sp_dropin_text pixelfed-medien | tr '\n' ' ')" "# erzeugt von ghostnode-root.sh (Block gn-speicher) [Unit] Requires=ghostnode-speicher-pixelfed-medien.service After=ghostnode-speicher-pixelfed-medien.service " "📸 Drop-in: Horizon nur mit dem Bereich (Requires/After), kein docker"
+! grep -q 'fpm' <<<"$(sp_b_field pixelfed-medien 3)"; t $(( $? == 0 )) "📸 der gemeinsame PHP-FPM-Dienst wird nie angehalten (nur Horizon + Wartung)"
+is "$(sp_b_busy pixelfed-medien | tr '\n' ' ')" "pixelfed:ohne-wartung " "📸 Pixelfed ohne Wartung zählt als „läuft“ (nie umschalten)"
+pxok() { [ -f "$SP_P_PIXELFED/m/_v2/1/a.jpg" ] && [ "$(stat -c %a "$SP_P_PIXELFED")" = 755 ] && [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ] \
+    && grep -qx ghostnode-pixelfed-horizon "$MOCK_ACTIVE" && [ ! -f "$SP_B_D/pixelfed-medien.conf" ] && [ ! -e "$T/box/ghostnode-speicher/bereiche/pixelfed-medien" ] \
+    && [ ! -e "$SP_RUN_UNIT_DIR/ghostnode-pixelfed-horizon.service.d/zz-ghostnode-speicher-umzug.conf" ] && ! grep -qxF "$SP_P_PIXELFED" "$MOCK_MOUNTS"; }
+echo ghostnode-pixelfed-horizon >> "$MOCK_ACTIVE"
+: > "$MOCK_LOG"; MOCK_FAIL_COPY=1 run bereich an pixelfed-medien --ja; t $(( $? != 0 )) "📸 Kopieren schlägt fehl → Fehler"
+pxok && ! grep -q '^artisan down' "$MOCK_LOG" && ! grep -q '^systemctl stop ghostnode-pixelfed-horizon' "$MOCK_LOG"; t $(( $? == 0 )) "… lokal unverändert, Pixelfed nie angehalten (Vorab-Kopie läuft bei offenem Pixelfed)"
+for c in "MOCK_FAIL_CHECK=1|Prüfung schlägt fehl" "MOCK_FAIL_SYNC_AT=2|letzter Abgleich schlägt fehl" "MOCK_MOUNT_FAIL=ghostnode-speicher-pixelfed-medien|Einhängen schlägt fehl"; do
+    : > "$MOCK_LOG"; rm -f "$T/syncs"
+    ( export "${c%%|*}"; run bereich an pixelfed-medien --ja ); rc=$?
+    t $(( rc != 0 )) "📸 ${c#*|} → Fehler"
+    pxok && grep -q '^artisan down' "$MOCK_LOG" && grep -q '^artisan up' "$MOCK_LOG" && grep -q '^systemctl stop ghostnode-pixelfed-horizon' "$MOCK_LOG" && grep -q '^systemctl start ghostnode-pixelfed-horizon' "$MOCK_LOG"
+    t $(( $? == 0 )) "… zurückgerollt: lokal unverändert, Wartung aufgehoben, Horizon läuft wieder ($(grep -E '^(artisan|systemctl (stop|start) ghostnode-pixelfed)' "$MOCK_LOG" | tr '\n' ' '))"
+done
+mkdir -p "$T/box/ghostnode-speicher/bereiche/pixelfed-medien"; printf r > "$T/box/ghostnode-speicher/bereiche/pixelfed-medien/rest"; : > "$MOCK_LOG"
+run bereich an pixelfed-medien --ja; rc=$?; [ -f "$T/box/ghostnode-speicher/bereiche/pixelfed-medien/rest" ]; t $(( rc != 0 && $? == 0 )) "📸 Rest auf der Box: abgelehnt, nichts überschrieben"
+rm -rf "$T/box/ghostnode-speicher/bereiche/pixelfed-medien"; pxok && ! grep -q '^artisan' "$MOCK_LOG"; t $(( $? == 0 )) "… Pixelfed nie angehalten"
+: > "$MOCK_LOG"; MOCK_DF="1000 999 1" run bereich an pixelfed-medien --ja; rc=$?; pxok && ! grep -q '^artisan' "$MOCK_LOG"; t $(( rc != 0 && $? == 0 )) "📸 zu wenig Platz auf der Box: abgelehnt, nichts angehalten"
+: > "$MOCK_LOG"; MOCK_PXF_DOWN_FAIL=1 run bereich an pixelfed-medien --ja; rc=$?
+pxok && grep -q 'ließ sich nicht anhalten (Wartung)' "$OUT" && ! grep -q '^systemctl stop ghostnode-pixelfed-horizon' "$MOCK_LOG"; t $(( rc != 0 && $? == 0 )) "📸 Wartung lässt sich nicht setzen → abgebrochen, Horizon läuft, nichts umgeschaltet"
+# Erfolg: während des letzten Abgleichs Wartung an, Horizon aus + gesperrt; danach alles wieder an
+rm -f "$T/syncs"; : > "$MOCK_LOG"
+printf '#!/bin/bash\n{ [ -f "%s" ] && echo wartung; grep -qx ghostnode-pixelfed-horizon "%s" && echo horizon; [ -f "%s" ] && echo sperre; } > "%s"\n' \
+    "$PXF_DIR/storage/framework/down" "$MOCK_ACTIVE" "$SP_RUN_UNIT_DIR/ghostnode-pixelfed-horizon.service.d/zz-ghostnode-speicher-umzug.conf" "$T/pxf-abgleich" > "$T/hook2"; chmod +x "$T/hook2"
+run bereich an pixelfed-medien --ja; t $(( $? == 0 )) "📸 bereich an pixelfed-medien $(dbg 3)"
+is "$(tr '\n' ' ' < "$T/pxf-abgleich" 2>/dev/null)" "wartung sperre " "📸 letzter Abgleich: Pixelfed in Wartung, Horizon angehalten und gesperrt"
+[ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ] && grep -qx ghostnode-pixelfed-horizon "$MOCK_ACTIVE"; t $(( $? == 0 )) "📸 danach: Wartung aufgehoben, Horizon läuft"
+grep -qxF "$SP_P_PIXELFED" "$MOCK_MOUNTS" && [ "$(stat -c %a "$SP_P_PIXELFED")" = 0 ] && grep -q "^chattr +i $SP_P_PIXELFED$" "$MOCK_LOG" && [ -f "$T/box/ghostnode-speicher/bereiche/pixelfed-medien/m/_v2/1/a.jpg" ]
+t $(( $? == 0 )) "📸 eingehängt, leerer Ordner darunter chmod 000 + chattr +i (Box weg → Upload scheitert, nie lokale Platte)"
+has "$SP_UNIT_DIR/ghostnode-pixelfed-horizon.service.d/ghostnode-speicher-pixelfed-medien.conf" "Requires=ghostnode-speicher-pixelfed-medien.service" "📸 Drop-in für Horizon geschrieben"
+! grep -qE 'fpm' "$MOCK_LOG"; t $(( $? == 0 )) "📸 PHP-FPM (gemeinsam mit der Webseite) nie angefasst"
+sp_status_write; python3 -c 'import json,sys; b={x["name"]:x for x in json.load(open(sys.argv[1]))["bereiche"]}; assert b["pixelfed-medien"]["active"] and b["pixelfed-medien"]["mounted"] and b["pixelfed-medien"]["path"]==sys.argv[2]' "$SP_STATUS" "$SP_P_PIXELFED" 2>/dev/null
+t $(( $? == 0 )) "📸 Status-JSON (Zentrale) enthält pixelfed-medien"
+: > "$MOCK_LOG"; run bereich aus pixelfed-medien --ja; t $(( $? == 0 )) "📸 zurückholen $(dbg 2)"
+[ -f "$SP_P_PIXELFED/m/_v2/1/a.jpg" ] && [ ! -f "$PXF_DIR/storage/framework/down" ] && grep -qx ghostnode-pixelfed-horizon "$MOCK_ACTIVE" && grep -q '^artisan down' "$MOCK_LOG" && grep -q '^artisan up' "$MOCK_LOG"; t $(( $? == 0 )) "… lokal, Wartung + Horizon wieder wie vorher"
+# Absturz mitten im Umzug (Wartung gesetzt, Start-Sperre bleibt): Wächter hebt beides auf
+printf '[Service]\nExecStart=/bin/true\n' > "$SP_UNIT_DIR/ghostnode-pixelfed-horizon.service"; sp_svcs_block pixelfed-medien an; pxf_medien_halt an; systemctl stop ghostnode-pixelfed-horizon; SP_BLOCKED=; SP_HELD=
+( sp_watch ) >/dev/null 2>&1; [ ! -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ] && grep -qx ghostnode-pixelfed-horizon "$MOCK_ACTIVE"; t $(( $? == 0 )) "📸 nach einem Absturz: Wächter hebt die Wartung des Umzugs auf und startet Horizon"
+
+# ---- 🗄 Standard „Medien auf der Box“ (Mastodon + Pixelfed): neu → gleich auf die Box; bestehend → nur Hinweis; Abwahl; check warnt
+MSTDN_CONF=$CONF_DIR/mastodon.conf; printf "MSTDN_MEDIEN='box'\n" > "$MSTDN_CONF"; mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
+grep -vx ghostnode-mastodon "$MOCK_ACTIVE" > "$MOCK_ACTIVE.n"; mv "$MOCK_ACTIVE.n" "$MOCK_ACTIVE"   # neue Einrichtung: Mastodon läuft noch nicht
+: > "$OUT"; : > "$MOCK_LOG"; ( sp_app_media mastodon-medien neu ) >> "$OUT" 2>&1; t $(( $? == 0 )) "🐘 neu + Box bereit: sp_app_media läuft durch"
+sp_b_active mastodon-medien && grep -qxF "$SP_P_MASTODON" "$MOCK_MOUNTS" && [ -f "$T/box/ghostnode-speicher/bereiche/mastodon-medien/a.png" ]; t $(( $? == 0 )) "🐘 neu: Medien gleich auf der Storage Box (normaler Umzug) $(dbg 3)"
+grep -q "^rclone mount gn-speicher:ghostnode-speicher $SP_BMNT/.probe-mastodon-medien" "$MOCK_LOG" && grep -q '^rclone check' "$MOCK_LOG"; t $(( $? == 0 )) "🐘 … mit Probe und Prüfung"
+has "$SP_UNIT_DIR/ghostnode-mastodon.service.d/ghostnode-speicher-mastodon-medien.conf" "docker compose -p" "🐘 … Drop-in (Requires + „down“ vor dem Start) für den ersten Start"
+! grep -q '^systemctl start ghostnode-mastodon$' "$MOCK_LOG"; t $(( $? == 0 )) "🐘 … startet Mastodon nicht selbst (das macht die Einrichtung danach)"
+sp_lock_free; t $(( $? == 0 )) "🐘 Sperre nach dem automatischen Umzug wieder frei"
+: > "$OUT"; ( sp_app_media mastodon-medien neu ) >> "$OUT" 2>&1; ! grep -q WARN "$OUT"; t $(( $? == 0 )) "🐘 schon auf der Box: nichts zu tun"
+run bereich aus mastodon-medien --ja; t $(( $? == 0 )) "🐘 zurück (für die nächsten Fälle) $(dbg 2)"
+: > "$OUT"; ( SP_AUTO_MAX=0; sp_app_media mastodon-medien neu ) >> "$OUT" 2>&1; ! sp_b_active mastodon-medien && grep -q 'nicht automatisch umgezogen' "$OUT" && grep -q 'ghostnode speicher bereich an mastodon-medien' "$OUT"
+t $(( $? == 0 )) "🐘 neu, aber schon große Medien: nicht automatisch, Hinweis mit Befehl"
+: > "$OUT"; ( sp_app_media mastodon-medien pflege ) >> "$OUT" 2>&1; ! sp_b_active mastodon-medien && grep -q "WARN Mastodon: Medien liegen lokal – auf die Storage Box: ghostnode speicher bereich an mastodon-medien" "$OUT"
+t $(( $? == 0 )) "🐘 bestehende Einrichtung (ghostnode update): nie still umziehen, nur Hinweis mit dem genauen Befehl"
+: > "$OUT"; ( sp_check ) >> "$OUT" 2>&1; grep -q "WARN Mastodon: Medien liegen lokal" "$OUT" && grep -q "WARN Pixelfed: Medien liegen lokal – auf die Storage Box: ghostnode speicher bereich an pixelfed-medien" "$OUT"
+t $(( $? == 0 )) "🗄 ghostnode check warnt: App da, Zusatzspeicher an, Bereich aus"
+printf "MSTDN_MEDIEN='lokal'\n" > "$MSTDN_CONF"; printf "PXF_MEDIEN='lokal'\n" > "$PXF_CONF"
+: > "$OUT"; ( sp_check; sp_app_media mastodon-medien neu ) >> "$OUT" 2>&1; ! grep -q "Medien liegen lokal" "$OUT" && grep -q 'Medien bleiben lokal (--medien=lokal)' "$OUT" && ! sp_b_active mastodon-medien
+t $(( $? == 0 )) "🗄 --medien=lokal: kein Umzug, keine Warnung"
+printf "MSTDN_MEDIEN='box'\n" > "$MSTDN_CONF"; printf "PXF_MEDIEN='box'\n" > "$PXF_CONF"
+exec 7>"$SP_LOCK"; flock -n 7; : > "$OUT"; ( sp_app_media mastodon-medien neu ) >> "$OUT" 2>&1; exec 7>&-
+! sp_b_active mastodon-medien && grep -q 'läuft schon ein Zusatzspeicher-Auftrag' "$OUT"; t $(( $? == 0 )) "🗄 anderer Auftrag läuft: lokal + Hinweis (kein Warten, kein Abbruch)"
+sed -i "\\|^$SP_MNT\$|d" "$MOCK_MOUNTS"; : > "$OUT"; ( sp_app_media mastodon-medien neu ) >> "$OUT" 2>&1; rc=$?
+[ "$rc" = 0 ] && ! sp_b_active mastodon-medien && grep -q 'WARN Mastodon: Medien liegen lokal – Zusatzspeicher ist nicht eingehängt' "$OUT"; t $(( $? == 0 )) "🗄 Box nicht eingehängt: Einrichtung läuft lokal weiter, klarer Hinweis"
+( sp_watch ) >/dev/null 2>&1
+( SP_CONF=$T/nicht-da.conf; sp_media_hint pixelfed-medien ) | grep -q 'Medien liegen lokal – Storage Box einrichten: ghostnode speicher einrichten .*dann ghostnode speicher bereich an pixelfed-medien'
+t $(( $? == 0 )) "🗄 ohne Zusatzspeicher: Hinweis „Storage Box einrichten … dann bereich an“"
+MOCK_PROBE_FAIL=1; export MOCK_PROBE_FAIL; : > "$OUT"; ( sp_app_media mastodon-medien neu ) >> "$OUT" 2>&1; rc=$?; unset MOCK_PROBE_FAIL
+[ "$rc" = 0 ] && ! sp_b_active mastodon-medien && [ -f "$SP_P_MASTODON/a.png" ] && grep -q 'NICHT auf die Storage Box gebracht' "$OUT"; t $(( $? == 0 )) "🗄 Umzug scheitert (Probe): lokal, nichts verloren, Einrichtung läuft weiter"
+# Pixelfed neu: Einrichtung hat Pixelfed schon in Wartung → Umzug lässt sie stehen (die Einrichtung hebt sie am Ende auf)
+: > "$PXF_DIR/storage/framework/down"; : > "$OUT"; ( sp_app_media pixelfed-medien neu ) >> "$OUT" 2>&1
+sp_b_active pixelfed-medien && [ -f "$PXF_DIR/storage/framework/down" ] && [ ! -f "$PXF_HOME/speicher-wartung" ]; t $(( $? == 0 )) "📸 neu: Medien auf der Box, Wartung der Einrichtung bleibt bis pxf_bringup $(dbg 2)"
+rm -f "$PXF_DIR/storage/framework/down"; run bereich aus pixelfed-medien --ja; t $(( $? == 0 )) "📸 zurück $(dbg 2)"
+# statische Reihenfolge in den Einrichtungen
+root_src | awk '/^mstdn_install\(\) /{on=1} on && /^    mstdn_files$/{f=NR} on && /mstdn_media_default neu/{m=NR} on && /mstdn_db; fi/{d=NR} on && /^    mstdn_unit$/{u=NR} on && /^}/{on=0} END{exit !(f && m && d && u && f < m && m < d && m < u)}'
+t $(( $? == 0 )) "🐘 mstdn_install: Medien auf die Box nach den Ordnern, vor Datenbank und erstem Start (beide Quellen: original + GhostNode-Build)"
+root_grep -q '\[ "$fresh" = 1 \] || mstdn_media_default pflege'; t $(( $? == 0 )) "🐘 bestehend: nur Hinweis (pflege)"
+# „bereich an alle“: Grund des ersten Fehlers bleibt im Auftrags-Stand (früher überschrieben: „angehalten bei fdroid; fertig: keiner“)
+sp_bereich_names an alle; first=${SP_NAMES[0]}
+mkdir -p "$T/box/ghostnode-speicher/bereiche/$first"; printf r > "$T/box/ghostnode-speicher/bereiche/$first/rest"
+run bereich an alle --ja; t $(( $? != 0 )) "alle an mit Fehler beim ersten Bereich ($first)"
+grep -q "^msg=alle Bereiche: angehalten bei $first (Auf der Box liegt schon etwas unter " "$SP_JOB"; t $(( $? == 0 )) "Auftrags-Stand nennt den Grund des Bereichs $(grep '^msg=' "$SP_JOB")"
+: > "$OUT"; run status; grep -q "Einzelheiten (auch bei Läufen im Hintergrund): journalctl -u ghostnode-speicher-auftrag" "$OUT"; t $(( $? == 0 )) "status: bei Fehler Hinweis auf das Protokoll des Auftrags"
+rm -rf "$T/box/ghostnode-speicher/bereiche/$first"
+# Liste bricht nie ab (echter Server 12.12.: nur die fdroid-Zeile, danach nichts): Messung zu langsam, liest stdin, Zustand beschädigt, Wings fehlt
+mkdir -p "$T/slow"; printf '#!/bin/bash\ncat > /dev/null\ncase "$*" in *mstdn*) sleep 20 ;; esac\nexec /usr/bin/du "$@"\n' > "$T/slow/du"; chmod +x "$T/slow/du"
+printf "SP_B_PATH='kaputt'\n" > "$SP_B_D/pelican-backups.conf"
+( PATH="$T/slow:$PATH"; SP_DU_LIST=1; unset SP_P_PELICAN; SP_WINGS_CONF=$T/fehlt.yml; set -Eeuo pipefail; trap 'echo "ERR $LINENO" >&2' ERR; sp_list ) > "$T/liste" 2>"$T/liste.err" < <(printf 'x\ny\n'); rc=$?
+rm -f "$SP_B_D/pelican-backups.conf"
+[ "$rc" = 0 ] && [ "$(grep -cE '^  (fdroid|mastodon-medien|pelican-backups|pixelfed-medien) ' "$T/liste")" = 4 ] && grep -q '^  Nie ausgelagert:' "$T/liste"; t $(( $? == 0 )) "Liste: alle Bereiche + Schlusszeile, auch unter set -e $(tr '\n' '|' < "$T/liste" | cut -c1-400)"
+grep -qE '^  mastodon-medien +lokal +\? ' "$T/liste"; t $(( $? == 0 )) "… zu langsame Messung → Größe „?“"
+grep -qE '^  pelican-backups +.*/var/lib/pelican/backups' "$T/liste"; t $(( $? == 0 )) "… Wings-Konfiguration fehlt → Vorgabe-Pfad"
+
 run aus; t $(( $? == 0 )) "speicher aus (ohne ausgelagerte Bereiche)"
 ! grep -qxF "$SP_MNT" "$MOCK_MOUNTS" && grep -q "^SP_ON='0'" "$SP_CONF"; t $(( $? == 0 )) "… ausgehängt, Einstellungen bleiben"
 

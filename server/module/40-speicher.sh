@@ -82,12 +82,17 @@ SP_BEREICHE=(
     "fdroid|📦 F-Droid-Downloads (APKs der Paketquelle, Webseite/fdroid)|"
     "mastodon-medien|🐘 Mastodon-Medien (Uploads + Zwischenspeicher fremder Medien)|ghostnode-mastodon"
     "pelican-backups|🎮 Backups der Spielserver (Wings, Pelican-Panel)|pelican-wings"
+    "pixelfed-medien|📸 Pixelfed-Medien (Bilder, Videos, Profilbilder – pixel.<domain>)|ghostnode-pixelfed-horizon"
 )
+# Neuer Bereich einer App (z. B. später „darkroom-medien“): Zeile oben, Pfad in sp_b_path + sp_b_path_ok, ggf. Halt in sp_b_hold/sp_b_busy,
+# Standard „auf die Box“ in sp_b_app/sp_b_optout, Liste in inc/admin/speicher_card.php + Agent + Tab-Vervollständigung + UI-Katalog.
+SP_AUTO_MAX=${SP_AUTO_MAX:-268435456}                     # neue Einrichtung: Medien-Ordner bis zu dieser Größe (256 MiB) gleich auf die Box
 SO_HOST=; SO_USER=; SO_PORT=; SO_PFAD=; SO_CACHE=; SO_CACHE_MAX=; SO_JA=0; SO_KEEP=0; SO_TROTZDEM=0; SO_BG=0; SO_TAKE=0; SO_FG=0
 SP_ON=0; SP_HOST=; SP_USER=; SP_PORT=23; SP_PFAD=ghostnode-speicher; SP_CACHE_MODE=writes; SP_CACHE_MAX=10G; SP_ID=; SP_MBPS=20
 
 sp_say() { echo "  $*"; }
-sp_err() { echo "  ✖ $*" >&2; }
+SP_LASTERR=
+sp_err() { echo "  ✖ $*" >&2; [ -n "$SP_LASTERR" ] || SP_LASTERR=$*; }   # erster Fehler eines Laufs = Grund (für den Auftrags-Stand)
 # Hetzner-Doku (Storage Box, SSH/SFTP): höchstens 10 gleichzeitige Verbindungen je Account, sonst Prüfsummenfehler; --checkers unter 8 empfohlen
 SP_RC_CHECKERS=${SP_RC_CHECKERS:-4}
 sp_mask() {   # Ausgaben von rclone: nie Geheimnisse – key=wert, JSON (auch maskiert als \"access_token\":\"…\"), „Bearer …“
@@ -112,6 +117,8 @@ sp_b_path() {
         fdroid) echo "${SP_P_FDROID:-${WEB_DIR:-/var/www/ghostnode}/fdroid}" ;;
         mastodon-medien) echo "${SP_P_MASTODON:-${MSTDN_DATA:-/var/lib/ghostnode-mastodon}/system}" ;;
         pelican-backups) echo "${SP_P_PELICAN:-$(sp_wings_backup_dir)}" ;;
+        pixelfed-medien) echo "${SP_P_PIXELFED:-${PXF_DIR:-/var/www/pixelfed}/storage/app/public}" ;;   # nur die öffentlichen Uploads (m/, avatars/,
+            # headers/, emoji/, Stories, Gruppen, cache/avatars) – nie storage/framework (Sitzungen, Wartung), logs, oauth-*.key, .env
         *) return 1 ;;
     esac
 }
@@ -187,8 +194,8 @@ sp_valid() {
     return 0
 }
 sp_size() { if [[ "${1:-}" =~ ^[0-9]+$ ]]; then numfmt --to=iec --suffix=B "$1" 2>/dev/null || echo "$1 B"; else echo "–"; fi; }
-sp_du() {   # sp_du PFAD [SEKUNDEN] → Bytes; leer, wenn die Messung scheitert oder zu lange dauert
-    local s; s=$(timeout "${2:-$SP_DU_TIMEOUT}" du -sb -- "$1" 2>/dev/null | awk 'NR==1{print $1}' || true)
+sp_du() {   # sp_du PFAD [SEKUNDEN] → Bytes; leer, wenn die Messung scheitert oder zu lange dauert (danach KILL nach 5 s; nie stdin)
+    local s; s=$(timeout -k 5 "${2:-$SP_DU_TIMEOUT}" du -sbx -- "$1" 2>/dev/null </dev/null | awk 'NR==1{print $1}' || true)
     [[ "$s" =~ ^[0-9]+$ ]] && echo "$s" || echo
 }
 sp_measure() {   # sp_measure PFAD → SP_M = Bytes (leer = unbekannt); sichtbar, weil es bei vielen Dateien Minuten dauert; je Lauf nur einmal
@@ -307,6 +314,8 @@ sp_b_unit_text() {   # sp_b_unit_text NAME (SP_B_* geladen)
     # nach einem Neustart von rclone (Restart=on-failure) sähen laufende Dienste/Container den toten alten Mount (ENOTCONN): neu starten,
     # aber nur wenn sie laufen (try-restart; während eines Umzugs sind sie angehalten und gesperrt), ohne auf sie zu warten
     [ -n "$svcs" ] && restart="ExecStartPost=-/bin/systemctl --no-block try-restart $svcs"
+    # Ordner darüber gehören dem Dienst-Benutzer: vor dem Einhängen prüfen, dass kein Verweis auf dem Weg liegt (sonst Abbruch, nichts eingehängt)
+    local guard=""; sp_b_guarded "$1" && guard="ExecStartPre=/bin/sh -c 'test \"\$\$(/usr/bin/readlink -f -- $SP_B_PATH)\" = $SP_B_PATH'"
     cat <<EOF
 # erzeugt von ghostnode-root.sh (Block gn-speicher) – Bereich „$1“ auf der Storage Box: FUSE unter $src (das AppArmor-Profil
 # von fusermount3 erlaubt /mnt), dann Bind auf den Original-Pfad. Ohne diesen Dienst ist $SP_B_PATH ein leerer, unveränderlicher
@@ -320,7 +329,8 @@ StartLimitIntervalSec=600
 StartLimitBurst=5
 
 [Service]
-Type=notify
+Type=notify${guard:+
+$guard}
 ExecStartPre=-/bin/umount -l $SP_B_PATH
 ExecStartPre=-/bin/umount -l $src
 ExecStartPre=/usr/bin/install -d -m 0700 $SP_BMNT $src
@@ -585,11 +595,22 @@ sp_b_busy() {   # sp_b_busy NAME – läuft trotz allem ein Dienst des Bereichs 
         p=${MSTDN_PROJECT:-ghostnode-mastodon}
         [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$p" 2>/dev/null | head -n 1)" ] && echo "docker:$p"
     fi
+    # Pixelfed: PHP-FPM (gemeinsamer Dienst der Webseite) läuft weiter – nur die Wartung (artisan down → 503) hält Uploads an
+    if [ "$1" = pixelfed-medien ] && declare -F pxf_medien_offen >/dev/null && pxf_medien_offen; then echo "pixelfed:ohne-wartung"; fi
     return 0
+}
+SP_HELD=
+sp_b_hold() {   # sp_b_hold NAME an|aus – Halt der App zusätzlich zu den Diensten (Pixelfed: Wartung; hebt nur eine selbst gesetzte auf) → 0 ok
+    case "$1" in
+        pixelfed-medien) declare -F pxf_medien_halt >/dev/null || return 0; pxf_medien_halt "$2" ;;
+        *) return 0 ;;
+    esac
 }
 sp_svcs_stop() {   # sp_svcs_stop NAME → SP_STOPPED (Dienste, die liefen und angehalten wurden); vorher Start-Sperre für alle Dienste des Bereichs
     local s; SP_STOPPED=()
     sp_svcs_block "$1" an || { sp_svcs_block "$1" aus; return 1; }
+    SP_HELD=$1
+    sp_b_hold "$1" an || { sp_err "Bereich „$1“: die App ließ sich nicht anhalten (Wartung) – nichts umgeschaltet."; return 1; }
     for s in $(sp_b_field "$1" 3); do
         if sp_svc_active "$s"; then sp_say "Dienst $s wird angehalten (Start gesperrt bis zum Ende des Umzugs)"; sp_systemctl stop "$s" && SP_STOPPED+=("$s") || { sp_err "Dienst $s ließ sich nicht anhalten."; return 1; }; fi
     done
@@ -598,7 +619,9 @@ sp_svcs_stop() {   # sp_svcs_stop NAME → SP_STOPPED (Dienste, die liefen und a
 sp_svcs_start() {   # Start-Sperre weg, angehaltene Dienste wieder starten
     local s
     [ -z "$SP_BLOCKED" ] || sp_svcs_block "$SP_BLOCKED" aus
-    for s in ${SP_STOPPED[@]+"${SP_STOPPED[@]}"}; do sp_systemctl start "$s" || sp_err "Dienst $s startet nicht – journalctl -u $s"; done; SP_STOPPED=(); return 0
+    for s in ${SP_STOPPED[@]+"${SP_STOPPED[@]}"}; do sp_systemctl start "$s" || sp_err "Dienst $s startet nicht – journalctl -u $s"; done; SP_STOPPED=()
+    if [ -n "$SP_HELD" ]; then sp_b_hold "$SP_HELD" aus || sp_err "Bereich „$SP_HELD“: Wartung der App ließ sich nicht aufheben – bitte prüfen."; SP_HELD=; fi
+    return 0
 }
 sp_maxdel() {   # sp_maxdel ANZAHL [BEREICH] → höchstens erlaubte Löschungen im letzten Abgleich
     # Mastodon: die tägliche Aufräumarbeit (fremde Medien > 14 Tage) kann während der Vorab-Kopie viele Cache-Dateien löschen → 20 %
@@ -756,8 +779,15 @@ sp_b_path_ok() {   # sp_b_path_ok NAME PFAD – nur der erwartete Ordner je Bere
         fdroid) [ "${p##*/}" = fdroid ] && { [ -n "${SP_P_FDROID:-}" ] || [ "$p" = "${WEB_DIR:-/var/www/ghostnode}/fdroid" ]; } ;;
         mastodon-medien) [ "${p##*/}" = system ] && { [ -n "${SP_P_MASTODON:-}" ] || [ "$p" = "${MSTDN_DATA:-/var/lib/ghostnode-mastodon}/system" ]; } ;;
         pelican-backups) [[ "$p" == */backups ]] ;;
+        pixelfed-medien) [[ "$p" == */storage/app/public ]] && { [ -n "${SP_P_PIXELFED:-}" ] || [ "$p" = "${PXF_DIR:-/var/www/pixelfed}/storage/app/public" ]; } ;;
         *) false ;;
     esac || { sp_err "Pfad „$p“ passt nicht zum Bereich „$n“ – nichts verändert."; return 1; }
+    ! sp_b_guarded "$n" || sp_nolink "$p"
+}
+sp_b_guarded() { [ "$1" = pixelfed-medien ]; }   # Ordner darüber gehören dem Dienst-Benutzer (nicht root): kein Verweis auf dem Weg, auch beim Einhängen
+sp_nolink() {   # sp_nolink PFAD – kein Verweis (Symlink) irgendwo auf dem Weg: sonst könnte root über einen gelegten Verweis woanders umbenennen/einhängen
+    local r; r=$(readlink -f -- "$1" 2>/dev/null || true)
+    [ -n "$r" ] && [ "$r" = "$1" ] || { sp_err "Pfad „$1“ führt über einen Verweis (→ ${r:-?}) – abgelehnt, nichts verändert."; return 1; }
 }
 sp_submounts() { findmnt -rn -o TARGET 2>/dev/null | awk -v p="$1/" 'index($0 "/", p) == 1 && $0 "/" != p'; }   # Einhängepunkte unterhalb von PFAD
 sp_b_mid() { printf '%s:%s' "$(findmnt -n -o ID -M "$2" 2>/dev/null | head -n 1)" "$(findmnt -n -o ID -M "$(sp_b_src "$1")" 2>/dev/null | head -n 1)"; }   # Kennung von Bind + FUSE
@@ -955,18 +985,23 @@ sp_b_off_run() {   # Bereich zurück auf die lokale Platte; Dienste stehen nur f
     sp_job ok "Bereich $n zurückgeholt"
     return 0
 }
-sp_list() {   # ghostnode speicher bereich liste
+sp_list_row() {   # sp_list_row NAME – eine Zeile der Liste; unbekannte Größe (Zeitlimit, nicht lesbar) → „?“
+    local n=$1 p st sz sh
+    p=$(sp_b_path "$n" 2>/dev/null || true)
+    if sp_b_active "$n" && sp_b_load "$n" 2>/dev/null; then sz=$SP_B_SIZE; if sp_b_ok "$n"; then st="ausgelagert"; else st="⚠ getrennt"; fi; sh=$(sp_size "$sz")
+    elif sp_b_installed "$n"; then st="lokal"; sz=$(sp_du "$p" "$SP_DU_LIST" </dev/null); [ -n "$sz" ] && sh=$(sp_size "$sz") || sh="?"   # kurz: „status“ misst nie lange
+    else st="–"; sh="–"; fi
+    printf '  %-17s %-12s %-10s %-44s %s\n' "$n" "$st" "$sh" "${p:-?}" "$(sp_b_field "$n" 2)"
+}
+sp_list() {   # ghostnode speicher bereich liste – jede Zeile für sich (eigene Subshell, stdin zu): ein Fehler in einem Bereich bricht nie die Liste ab
     sp_load
-    local n p st sz
+    local n names
     echo "Bereiche des Zusatzspeichers"
     printf '  %-17s %-12s %-10s %-44s %s\n' Name Zustand Größe Pfad Beschreibung
-    while IFS= read -r n; do
-        p=$(sp_b_path "$n" || true)
-        if sp_b_active "$n" && sp_b_load "$n" 2>/dev/null; then sz=$SP_B_SIZE; if sp_b_ok "$n"; then st="ausgelagert"; else st="⚠ getrennt"; fi
-        elif sp_b_installed "$n"; then st="lokal"; sz=$(sp_du "$p" "$SP_DU_LIST")   # kurz: „status“ soll nie minutenlang messen
-        else st="–"; sz=; fi
-        printf '  %-17s %-12s %-10s %-44s %s\n' "$n" "$st" "$(sp_size "$sz")" "$p" "$(sp_b_field "$n" 2)"
-    done < <(sp_names)
+    names=$(sp_names)
+    for n in $names; do
+        ( sp_list_row "$n" ) </dev/null 2>/dev/null || printf '  %-17s %-12s %-10s %-44s %s\n' "$n" "?" "?" "?" "$(sp_b_field "$n" 2)"
+    done
     echo "  Nie ausgelagert: Datenbanken, Mail, /var/backups/ghostnode. Auslagern: ghostnode speicher bereich an NAME|alle · zurück: … aus NAME|alle"
 }
 sp_bg_ok() { [ -z "${GN_SP_BG:-}" ] && command -v systemd-run >/dev/null 2>&1 && [ -d "$SP_SD_DIR" ]; }
@@ -1029,20 +1064,25 @@ sp_bereich() {   # ghostnode speicher bereich an|aus NAME|alle – lange Umzüge
         case "$a" in j|J|ja|y|yes) ;; *) echo "  Abgebrochen – nichts verändert."; return 0 ;; esac
     fi
     SP_RLOG=$(mktemp "${TMPDIR:-/tmp}/gn-speicher-rclone.XXXXXX") || exit 1
+    local why=""
     for x in "${names[@]}"; do
-        if [ "$what" = an ]; then sp_b_on "$x" || rc=1; else sp_b_off "$x" || rc=1; fi
+        SP_LASTERR=
+        if [ "$what" = an ]; then sp_b_on "$x" < /dev/null || rc=1; else sp_b_off "$x" < /dev/null || rc=1; fi
         sp_status_write || true
-        [ "$rc" = 0 ] || break
+        if [ "$rc" != 0 ]; then   # Grund des Bereichs (Auftrags-Stand) merken – die Zusammenfassung unten darf ihn nicht überschreiben
+            why=$SP_LASTERR; [ -n "$why" ] || why=$(sed -n 's/^msg=//p' "$SP_JOB" 2>/dev/null | head -n 1 || true); break
+        fi
         done+=("$x")
     done
     rm -f "$SP_RLOG"; SP_RLOG=
+    if [ "$n" != alle ] && [ "$rc" != 0 ] && ! grep -qx 'state=Fehler' "$SP_JOB" 2>/dev/null; then sp_job Fehler "Bereich $x: ${why:-nicht umgezogen}"; fi   # früher Abbruch ohne eigenen Stand
     if [ "$n" = alle ]; then
         [ "${#done[@]}" -gt 0 ] && sp_say "Fertig: ${done[*]}"
         if [ "$rc" != 0 ]; then
             local rest; rest=$(for y in "${names[@]}"; do [[ " ${done[*]-} $x " == *" $y "* ]] || printf '%s ' "$y"; done)
             sp_err "Angehalten bei „$x“$([ -n "$rest" ] && echo " – nicht mehr bearbeitet: $rest")"
         fi
-        [ "$rc" = 0 ] && sp_job ok "alle Bereiche: $what fertig (${done[*]})" || sp_job Fehler "alle Bereiche: angehalten bei $x; fertig: ${done[*]-keiner}"
+        [ "$rc" = 0 ] && sp_job ok "alle Bereiche: $what fertig (${done[*]})" || sp_job Fehler "alle Bereiche: angehalten bei $x (${why:-Grund: journalctl -u $SP_JOB_UNIT}); fertig: ${done[*]-keiner}"
     fi
     return $rc
 }
@@ -1080,6 +1120,8 @@ sp_watch() {   # alle 5 min (ghostnode-watchdog): Box + Bereiche eingehängt? so
             for x in $(sp_b_field "$n" 3); do sp_svc_exists "$x" && ! sp_svc_active "$x" && { sp_systemctl start "$x" || true; }; done
             break
         done
+        # Wartung einer App, die ein abgestürzter Umzug gesetzt hat (Marke der App), wieder aufheben – nie beim unterbrochenen Umschalten
+        sp_b_hold "$n" aus >/dev/null 2>&1 || true
     done
     if [ "$SP_ON" != 1 ]; then sp_status_write || true; return $rc; fi   # aus (auch „aus --trotzdem“): nichts neu einhängen
     if ! sp_main_ok; then
@@ -1126,6 +1168,75 @@ sp_check() {   # für „ghostnode check“ (Warnungen, keine Fehler)
         [ -n "$n" ] || continue
         sp_b_ok "$n" && ok "Zusatzspeicher-Bereich „$n“ eingehängt" || warn "Zusatzspeicher-Bereich „$n“ ist NICHT erreichbar – $(sp_b_path "$n") ist leer und schreibgeschützt (journalctl -u $(sp_unit_of "$n"))"
     done < <(sp_active_names)
+    sp_media_check
+    return 0
+}
+# ---- Standard „Medien auf der Box“ (Besitzerin 2026-12-12): Mastodon- und Pixelfed-Medien liegen bei einer neuen Einrichtung gleich auf der
+# Storage Box, wenn der Zusatzspeicher eingerichtet, an und eingehängt ist. Bestehende lokale Medien zieht nie ein Update still um – nur ein
+# Hinweis mit dem Befehl. Abwahl je App: --medien=lokal (in deren Einstellungen gespeichert, dann kein Hinweis).
+sp_b_app() {   # sp_b_app NAME – ist die App dieses Bereichs eingerichtet? (Bereiche mit Standard „auf die Box“)
+    case "$1" in
+        mastodon-medien) declare -F mstdn_installed >/dev/null && mstdn_installed ;;
+        pixelfed-medien) declare -F pxf_installed >/dev/null && pxf_installed ;;
+        *) return 1 ;;
+    esac
+}
+sp_b_optout() {   # sp_b_optout NAME – Medien bewusst lokal (--medien=lokal bei install/update der App)?
+    case "$1" in
+        mastodon-medien) grep -qx "MSTDN_MEDIEN='lokal'" "${MSTDN_CONF:-$CONF_DIR/mastodon.conf}" 2>/dev/null ;;
+        pixelfed-medien) grep -qx "PXF_MEDIEN='lokal'" "${PXF_CONF:-$CONF_DIR/pixelfed.conf}" 2>/dev/null ;;
+        *) return 1 ;;
+    esac
+}
+sp_box_ready() { ( sp_ready >/dev/null 2>&1 && [ "$SP_ON" = 1 ] && sp_main_ok ); }   # eingerichtet, an und eingehängt (still)
+sp_media_hint() {   # sp_media_hint NAME – Text: Medien liegen lokal (je nach Zustand des Zusatzspeichers)
+    local app=Mastodon opt="ghostnode mastodon install --medien=lokal"
+    [ "$1" = pixelfed-medien ] && { app=Pixelfed; opt="ghostnode pixelfed install --medien=lokal"; }
+    sp_load
+    if [ ! -f "$SP_CONF" ]; then
+        echo "$app: Medien liegen lokal – Storage Box einrichten: ghostnode speicher einrichten --host=uNNNNN-sub2.your-storagebox.de --user=uNNNNN-sub2, ghostnode speicher test, ghostnode speicher an, dann ghostnode speicher bereich an $1 (bewusst lokal: $opt)"
+    elif [ "$SP_ON" != 1 ] || ! sp_main_ok; then
+        echo "$app: Medien liegen lokal – Zusatzspeicher ist $([ "$SP_ON" = 1 ] && echo "nicht eingehängt (ghostnode speicher status)" || echo "aus (ghostnode speicher an)"), dann ghostnode speicher bereich an $1 (bewusst lokal: $opt)"
+    else
+        echo "$app: Medien liegen lokal – auf die Storage Box: ghostnode speicher bereich an $1 ($app hält dabei kurz an; bewusst lokal: $opt)"
+    fi
+}
+sp_app_media() {   # sp_app_media NAME neu|pflege – von „ghostnode mastodon|pixelfed install/update“: neu + Box bereit + Ordner klein → gleich auf die Box
+    # (normaler, sicherer Ablauf: Probe, Kopie, Prüfung, Bind, Drop-ins); sonst nur ein Hinweis. Gibt immer 0 zurück – die Einrichtung läuft weiter.
+    local n=$1 mode=${2:-pflege} p sz
+    sp_b_known "$n" || return 0
+    if sp_b_active "$n"; then
+        sp_b_ok "$n" || warn "Zusatzspeicher-Bereich „$n“ ist ausgelagert, aber NICHT erreichbar – Uploads scheitern, bis er wieder eingehängt ist (ghostnode speicher status)."
+        return 0
+    fi
+    if sp_b_optout "$n"; then sp_say "Medien bleiben lokal (--medien=lokal)"; return 0; fi
+    p=$(sp_b_path "$n") || return 0
+    if [ "$mode" != neu ] || ! sp_box_ready; then warn "$(sp_media_hint "$n")"; return 0; fi
+    sz=$(sp_du "$p" 60)
+    if [ -z "$sz" ] || [ "$sz" -gt "$SP_AUTO_MAX" ]; then
+        warn "Medien-Ordner $p enthält schon $(sp_size "$sz") – nicht automatisch umgezogen. $(sp_media_hint "$n")"; return 0
+    fi
+    if ! sp_lock_free; then warn "Es läuft schon ein Zusatzspeicher-Auftrag – Medien bleiben vorerst lokal. Danach: ghostnode speicher bereich an $n"; return 0; fi
+    sp_say "Medien gleich auf die Storage Box (Bereich „$n“, Standard) …"
+    if ( sp_auto_on "$n" ); then ok "Medien liegen auf der Storage Box (Bereich „$n“, eingehängt unter $p)"
+    else warn "Medien NICHT auf die Storage Box gebracht – sie liegen vorerst lokal (nichts verloren). Ursache oben; erneut: ghostnode speicher bereich an $n"; fi
+    sp_status_write >/dev/null 2>&1 || true
+    return 0
+}
+sp_auto_on() {   # in einer Subshell: Sperre nur für diesen Umzug (endet mit der Subshell)
+    sp_lock || return 1
+    SP_RLOG=$(mktemp "${TMPDIR:-/tmp}/gn-speicher-rclone.XXXXXX") || return 1
+    local rc=0; SO_KEEP=0; sp_b_on "$1" < /dev/null || rc=$?
+    rm -f "$SP_RLOG"; SP_RLOG=
+    [ "$rc" = 0 ] || ! grep -qx 'state=läuft' "$SP_JOB" 2>/dev/null || sp_job Fehler "Bereich $1: ${SP_LASTERR:-nicht umgezogen}"
+    return $rc
+}
+sp_media_check() {   # für „ghostnode check“: App eingerichtet, Zusatzspeicher an, Bereich aus, nicht abgewählt → Warnung
+    local n
+    [ "$SP_ON" = 1 ] || return 0
+    for n in mastodon-medien pixelfed-medien; do
+        sp_b_app "$n" && ! sp_b_active "$n" && ! sp_b_optout "$n" && warn "$(sp_media_hint "$n")"
+    done
     return 0
 }
 sp_phase_text() {   # Phase → Text (gleiche Liste wie inc/admin/speicher_card.php)
@@ -1149,6 +1260,7 @@ sp_status() {
         local k v js="" jm="" jt="" jp="" jc="" jd="" jg="" jv="" je=""
         while IFS='=' read -r k v; do case "$k" in time) jt=$v ;; state) js=$v ;; msg) jm=$v ;; phase) jp=$v ;; pct) jc=$v ;; done) jd=$v ;; total) jg=$v ;; speed) jv=$v ;; eta) je=$v ;; esac; done < "$SP_JOB"
         echo "  Auftrag:  $js – $jm ($(date -d "@$jt" '+%d.%m. %H:%M' 2>/dev/null || echo ?))"
+        [ "$js" = Fehler ] && echo "            Einzelheiten (auch bei Läufen im Hintergrund): journalctl -u $SP_JOB_UNIT --since \"$(date -d "@$jt" '+%F' 2>/dev/null || echo today)\""
         if [ "$js" = läuft ] && [ -n "$jp" ]; then
             echo "  Phase:    $(sp_phase_text "$jp")${jc:+ · $jc %}${jd:+ · $jd${jg:+ von $jg}}${jv:+ · $jv}${je:+ · noch $je}"
             sp_lock_free && [ -n "$jt" ] && [ $(( $(date +%s) - jt )) -gt 600 ] && echo "  ⚠ Kein Auftrag hält die Sperre und seit $(( ($(date +%s) - jt) / 60 )) min kein neuer Stand – abgebrochen? journalctl -u $SP_JOB_UNIT"
@@ -1256,6 +1368,7 @@ sp_restore() {   # ghostnode speicher wiederherstellen – nach einem harten Abb
     for x in ${todo[@]+"${todo[@]}"}; do
         for s in $(sp_b_field "$x" 3); do sp_svc_exists "$s" && ! sp_svc_active "$s" && { echo "  starte $s"; sp_systemctl start "$s" || sp_err "$s startet nicht – journalctl -u $s"; }; done
     done
+    [ "$rc" = 0 ] && for x in $(sp_names); do sp_b_hold "$x" aus || sp_err "Wartung von „$x“ ließ sich nicht aufheben."; done   # Wartung eines abgebrochenen Umzugs
     [ "$r" = aus-alt ] && sp_box_to_alt "$n" "$(date +%Y%m%d-%H%M%S)"
     if [ "$rc" = 0 ]; then sp_journal_clear; [ -n "$n" ] && sp_job Fehler "Bereich $n: nach Abbruch wiederhergestellt"; [ ${#todo[@]} -gt 0 ] || ok "Nichts wiederherzustellen."; fi
     sp_status_write || true

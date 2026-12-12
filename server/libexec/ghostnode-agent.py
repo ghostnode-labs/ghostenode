@@ -1747,7 +1747,7 @@ def special_action(act, arg):
         return (['bash', ROOT_SCRIPT, 'speicher', 'test'], 300)
     if act == 'speicher_bereich':   # 🗄 „NAME an|aus“ oder „alle an|aus“ – nur Superuser; läuft im Hintergrund (systemd-run), Stand in status.json
         p = arg.split(' ')
-        if len(p) != 2 or p[1] not in ('an', 'aus') or p[0] not in ('fdroid', 'mastodon-medien', 'pelican-backups', 'alle'):
+        if len(p) != 2 or p[1] not in ('an', 'aus') or p[0] not in ('fdroid', 'mastodon-medien', 'pelican-backups', 'pixelfed-medien', 'alle'):
             return (['sh', '-c', 'echo "Ungültige Angabe (NAME an|aus)"; exit 1'], 5)
         return (['bash', ROOT_SCRIPT, 'speicher', 'bereich', p[1], p[0], '--ja', '--hintergrund'], 300)
     if act in ('tempo_status', 'mstdn_status'):   # 🔌 nur lesen (Claude „Server-Aktionen“): ghostnode tempo status | mastodon status

@@ -48,7 +48,7 @@ MSTDN_CRON_FILE=/etc/cron.d/ghostnode-mastodon
 MSTDN_PFLEGE=/usr/local/sbin/ghostnode-mastodon-pflege
 MSTDN_BACKUP_BIN=/usr/local/sbin/ghostnode-backup
 MSTDN_CONF_VARS=(MSTDN_HOST MSTDN_INSTALLED MSTDN_REG MSTDN_SSO MSTDN_MEDIA_BACKUP MSTDN_DB_READY MSTDN_THEME MSTDN_SSO_AUTO MSTDN_MASCOT
-    MSTDN_SOURCE MSTDN_GN_SHA MSTDN_GN_VERSION MSTDN_GN_WEB_ID MSTDN_GN_STREAM_ID MSTDN_GN_BUILT MSTDN_GN_ROLLEN_CSS MSTDN_KOFI)   # Quelle: original|ghostnode (eigener Fork, siehe unten)
+    MSTDN_SOURCE MSTDN_GN_SHA MSTDN_GN_VERSION MSTDN_GN_WEB_ID MSTDN_GN_STREAM_ID MSTDN_GN_BUILT MSTDN_GN_ROLLEN_CSS MSTDN_KOFI MSTDN_MEDIEN)   # Quelle: original|ghostnode (eigener Fork, siehe unten)
 
 mstdn_installed() { [ -f "$MSTDN_CONF" ]; }
 mstdn_load() {
@@ -57,7 +57,8 @@ mstdn_load() {
     MSTDN_HOST=${MSTDN_HOST:-social.${DOMAIN:-example.org}}; MSTDN_REG=${MSTDN_REG:-zu}; MSTDN_SSO=${MSTDN_SSO:-0}
     MSTDN_MEDIA_BACKUP=${MSTDN_MEDIA_BACKUP:-0}; MSTDN_DB_READY=${MSTDN_DB_READY:-0}; MSTDN_THEME=${MSTDN_THEME:-1}; MSTDN_SSO_AUTO=${MSTDN_SSO_AUTO:-1}
     MSTDN_KOFI=${MSTDN_KOFI-ghostnodelabs}; [[ "$MSTDN_KOFI" =~ ^[A-Za-z0-9_-]{1,40}$ ]] || MSTDN_KOFI=''   # Ko-fi-Seite im Fuß (Fork); leer/ungültig = kein Link
-    case "${MSTDN_SOURCE:-}" in ghostnode) ;; *) MSTDN_SOURCE=original ;; esac   # fehlt/unbekannt → offizielle Abbilder (alte Installationen unverändert)
+    case "${MSTDN_SOURCE:-}" in ghostnode) ;; *) MSTDN_SOURCE=original ;; esac
+    [ "${MSTDN_MEDIEN:-}" = lokal ] || MSTDN_MEDIEN=box   # Medien: Standard auf der Storage Box (Zusatzspeicher, Bereich mastodon-medien); lokal nur bewusst   # fehlt/unbekannt → offizielle Abbilder (alte Installationen unverändert)
     return 0
 }
 mstdn_save() { install -d -m 0750 "$CONF_DIR"; save_kv "$MSTDN_CONF" "${MSTDN_CONF_VARS[@]}"; chmod 640 "$MSTDN_CONF"; }
@@ -689,6 +690,11 @@ mstdn_sso_cmd() {   # ghostnode mastodon sso [an|aus|status|verknuepfen @konto N
         *) die "Aufruf: ghostnode mastodon sso [an|aus|status|verknuepfen @konto WEBSEITEN-NAME]" ;;
     esac
 }
+mstdn_media_default() {   # mstdn_media_default neu|pflege – Bereich mastodon-medien des Zusatzspeichers (Block gn-speicher)
+    mstdn_save   # --medien= gespeichert, bevor der Zusatzspeicher es liest
+    declare -F sp_app_media >/dev/null || return 0
+    sp_app_media mastodon-medien "$1"
+}
 mstdn_backup_hook() {
     install -d -m 0750 "$CONF_DIR/backup.d"
     mstdn_backup_hook_text > "$CONF_DIR/backup.d/mastodon.sh"; chmod 640 "$CONF_DIR/backup.d/mastodon.sh"
@@ -736,6 +742,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     # 🗄 Zusatzspeicher-Umzug läuft (Mastodon absichtlich angehalten): nichts starten – Container sähen sonst den alten Ordner
     if declare -F sp_move_running >/dev/null && sp_move_running; then warn "Mastodon: Zusatzspeicher-Umzug läuft – Einrichten/Update übersprungen (danach erneut: ghostnode mastodon install)."; return 1; fi
     mstdn_load
+    [ -z "${MSTDN_ARG_MEDIEN:-}" ] || MSTDN_MEDIEN=$MSTDN_ARG_MEDIEN   # --medien=box|lokal (install/update)
     local fresh=0; mstdn_installed || fresh=1
     if [ "$fresh" = 1 ] && [ -z "${MSTDN_HOST_SET:-}" ]; then   # Vorgabe: früherer Name (Daten nach „remove“ behalten) oder social.<domain>
         local def; def=$(mstdn_env_get LOCAL_DOMAIN); def=${def:-social.$DOMAIN}
@@ -761,6 +768,9 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
         mstdn_gn_pins_ok || die "GhostNode-Abbilder: $MSTDN_GN_WHY – neu bauen: ghostnode mastodon quelle ghostnode · zurück: ghostnode mastodon quelle original"
     fi
     mstdn_files
+    # 🗄 neu: Medien gleich auf die Storage Box (Standard, wenn der Zusatzspeicher an + eingehängt ist) – vor dem ersten Container-Start,
+    # der leere Ordner ist schnell umgezogen; sonst Hinweis. Bestehende Medien zieht nie ein Update still um (unten nur ein Hinweis).
+    [ "$fresh" = 0 ] || mstdn_media_default neu
     if ! mstdn_images_present; then
         local only=(); mstdn_gn_on && only=(db redis)   # GhostNode-Build: nur PostgreSQL/Valkey aus der Registry – Mastodon nie
         mstdn_run_log mstdn_dc pull -q "${only[@]}" || die "Abbilder nicht ladbar (ghcr.io / Docker Hub erreichbar?) – Protokoll: $MSTDN_LOG"
@@ -782,6 +792,7 @@ mstdn_install() {   # einrichten oder (wenn schon da) auf die festen Abbilder br
     mstdn_roles_sync full || true   # 9.6: Moderator/Admin/Owner aus der Webseite
     mstdn_iftas_sync auto || true   # 9.6: IFTAS-Sperrliste (an, solange in der Zentrale nicht ausgeschaltet)
     if declare -F ff_update >/dev/null; then ff_update || true; fi   # 🤖 FediFetcher: nur wenn an (feste Version, Units, offene Widerrufe)
+    [ "$fresh" = 1 ] || mstdn_media_default pflege   # bestehende lokale Medien: nur Hinweis mit Befehl
     mstdn_check
     if [ "$fresh" = 1 ]; then
         echo
@@ -1757,7 +1768,8 @@ mstdn_bauen_cmd() {   # ghostnode mastodon bauen – signierte Quelle holen, Ver
 }
 cmd_mastodon() {
     local pos=() a
-    for a in "${ARGS[@]}"; do case "$a" in --daten-loeschen) MSTDN_WIPE=1 ;; --host=*) MSTDN_HOST=${a#--host=}; MSTDN_HOST_SET=1 ;; -*) ;; *) pos+=("$a") ;; esac; done
+    for a in "${ARGS[@]}"; do case "$a" in --daten-loeschen) MSTDN_WIPE=1 ;; --host=*) MSTDN_HOST=${a#--host=}; MSTDN_HOST_SET=1 ;;
+        --medien=*) case "${a#*=}" in box|lokal) MSTDN_ARG_MEDIEN=${a#*=} ;; *) die "--medien=box|lokal" ;; esac ;; -*) ;; *) pos+=("$a") ;; esac; done
     local sub=${pos[0]:-status}
     case "$sub" in status|logs|log) ;; *)   # 🗄 während eines Zusatzspeicher-Umzugs keine Container starten/ändern
         if declare -F sp_move_running >/dev/null && sp_move_running; then [ "$sub" = auto ] && return 0; die "Zusatzspeicher-Umzug läuft – „ghostnode mastodon $sub“ bitte danach (Stand: ghostnode speicher status)."; fi ;; esac
@@ -1794,7 +1806,7 @@ cmd_mastodon() {
         fetcher|fedifetcher) ff_cmd "${pos[@]:1}" ;;   # 🤖 FediFetcher (Block „gn-fedifetcher“, Modul 59)
         konto|account) mstdn_installed || die "Nicht eingerichtet."; mstdn_account_cmd "${pos[1]:-}" "${pos[2]:-}" "${pos[3]:-}" "${pos[4]:-}" ;;   # 9.6: Hooks für den Bann-Abgleich
         auto) mstdn_auto ;;   # jede Minute über den Agent
-        *) die "Aufruf: ghostnode mastodon [status|install|update|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|quelle [status|original|ghostnode]|kofi [NAME|aus|status]|bauen|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …]" ;;
+        *) die "Aufruf: ghostnode mastodon [status|install|update [--medien=box|lokal]|remove [--daten-loeschen]|logs|admin @name E-MAIL|register offen|antrag|zu|theme [an|aus]|maskottchen [fuchs|geist|aus]|sso [an|aus|status|verknuepfen @konto NAME]|rollen|farben|abzeichen|sperrliste [status|jetzt|an|aus|probelauf]|quelle [status|original|ghostnode]|kofi [NAME|aus|status]|bauen|fetcher [status|an|aus] [@konto]|konto sperren|freigeben …]" ;;
     esac
 }
 # <<< gn-mastodon

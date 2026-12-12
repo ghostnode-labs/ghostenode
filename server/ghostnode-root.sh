@@ -193,7 +193,7 @@ ${b}Einstellungen${z}
            subuser-picker [an|aus]                 Unterbenutzer aus vorhandenen Panel-Konten wählen (Suche ohne E-Mail; Standard: an)
            sso [an|aus|status]                     Anmeldung nur über GhostNode (automatisch, Standard: an) – Notzugang /login?lokal=1
            grenzen [status|sync]                   Grenzen je Rolle (Server, CPU, RAM, Platte) ins Panel; Server ohne Panel-Recht sperren
-  mastodon [status|install|update|remove|logs]    Mastodon auf social.<domain> – optional (Docker Compose)
+  mastodon [status|install|update|remove|logs] [--medien=box|lokal]   Mastodon auf social.<domain> – optional (Docker Compose); Medien Standard: Storage Box
            admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
            theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
            maskottchen [fuchs|geist|aus]           eigenes Maskottchen (Standard: Geisterfuchs, nur wenn noch keins da ist)
@@ -226,7 +226,7 @@ ${b}Einstellungen${z}
        office [an|aus|ersatz|auto an|aus|status]   Dokumente im Browser bearbeiten: eigener Collabora-Server (CODE) auf office.<domain> + App richdocuments, fest per
                                             Tag/Digest bzw. SHA-256 – braucht den DNS-Eintrag office.<domain>; „ersatz“ = eingebaute CODE (bleibt installiert);
                                             Automatik (Standard an): 2× ungesund → Ersatz, 2× gesund → zurück (Mindestabstand 30 min) · Office selbst: Standard aus
-  pixelfed [status|install [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus]|update|backup|remove [--daten-loeschen]|logs]
+  pixelfed [status|install [--domain=pixel.D] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus] [--medien=box|lokal]|update|backup|remove [--daten-loeschen]|logs]
                     📸 Pixelfed (Bilder) auf pixel.<domain> – optional: fester Tag + Commit, eigener PHP-FPM-Pool + Benutzer, eigene Datenbank,
                     eigener Valkey (nur Socket), Horizon; Anmeldung nur „Mit GhostNode“ (Recht pixelfed.access), Registrierung aus, jugendfrei;
                     Föderation Standard aus; Not-Aus → nginx 503 + Pool aus; update = Backup → Sicherungspunkt → neuer Stand, sonst Rücknahme (nie durch „ghostnode update“)
@@ -414,7 +414,7 @@ _ghostnode() {
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "$prev" = bereich ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "liste an aus" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [ "${COMP_WORDS[2]:-}" = bereich ] && [ "$COMP_CWORD" -eq 4 ]; then
-        COMPREPLY=($(compgen -W "alle fdroid mastodon-medien pelican-backups" -- "$cur"))
+        COMPREPLY=($(compgen -W "alle fdroid mastodon-medien pelican-backups pixelfed-medien" -- "$cur"))
     elif [ "${COMP_WORDS[1]:-}" = speicher ] && [[ "$cur" == -* ]]; then
         COMPREPLY=($(compgen -W "--host= --user= --port= --pfad= --cache= --cache-max= --ja --lokal-behalten --hintergrund --trotzdem --uebernehmen" -- "$cur"))
     elif [ "$prev" = cloud ] && [ "$COMP_CWORD" -eq 2 ]; then

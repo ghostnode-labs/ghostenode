@@ -14,7 +14,7 @@
  */
 const SV_SPEICHER_ACTIONS = ['speicher_test', 'speicher_bereich'];
 /** Bereiche, die das Root-Script kennt (gleiche Liste: SP_BEREICHE im Root-Script, special_action im Agent) */
-const SP_CARD_BEREICHE = ['fdroid', 'mastodon-medien', 'pelican-backups'];
+const SP_CARD_BEREICHE = ['fdroid', 'mastodon-medien', 'pelican-backups', 'pixelfed-medien'];
 const SP_CARD_STALE = 900;   // Stand älter als 15 min (Wächter läuft alle 5 min) → Hinweis
 /** Phasen eines Umzugs (gleich wie sp_phase_text im Root-Script) */
 const SP_CARD_PHASES = ['messen' => 'Größe messen', 'probe' => 'Einhängen testen', 'vorab' => 'Vorab-Kopie (Dienste laufen)', 'pruefen' => 'Prüfen',

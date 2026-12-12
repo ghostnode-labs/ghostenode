@@ -173,7 +173,7 @@ t(str_contains($sh0 = (string)root_src($root), '"onedrive|OneDrive (Microsoft)|o
 t(BK_ADMIN_TABS['backup'][1] === 'Backup & Speicher' && isset(BK_ADMIN_ACTIONS['bk_speicher']) && BK_ADMIN_ACTIONS['bk_speicher'] === 'system.manage', 'Bereich heißt „Backup & Speicher“ (Schlüssel „backup“ bleibt), Aktion bk_speicher = system.manage');
 t(in_array('speicher_bereich', BK_JOB_ACTIONS, true) && in_array('speicher_test', BK_JOB_ACTIONS, true), 'Aufträge erscheinen in „Letzte Aufträge“');
 $sh = (string)root_src($root);
-t(str_contains($sh, "p[0] not in ('fdroid', 'mastodon-medien', 'pelican-backups', 'alle')") && str_contains($sh, '"fdroid|') && str_contains($sh, '"mastodon-medien|') && str_contains($sh, '"pelican-backups|'), 'Bereiche gleich in Webseite, Agent und Root-Script');
+t(str_contains($sh, "p[0] not in ('fdroid', 'mastodon-medien', 'pelican-backups', 'pixelfed-medien', 'alle')") && str_contains($sh, '"fdroid|') && str_contains($sh, '"mastodon-medien|') && str_contains($sh, '"pelican-backups|') && str_contains($sh, '"pixelfed-medien|') && SP_CARD_BEREICHE === ['fdroid', 'mastodon-medien', 'pelican-backups', 'pixelfed-medien'], 'Bereiche gleich in Webseite, Agent und Root-Script');
 
 echo "\n$n Tests, $fails Fehler\n";
 exec('rm -rf ' . escapeshellarg($tmp));
