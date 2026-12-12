@@ -6,8 +6,8 @@
  *
  * Jede Anfrage: POST ?a=<aktion> mit {"token": Konto-Token (nexusacct), "key": optional NXK1 „mod“}
  *   list · targets (Clubs/Events, für die ich Alben anlegen darf) · create {name, kind:"friends"|"club"|"event", club, event, members[]} · members {album} → {epoch, members:[{vrc_id, devices}]}
- *   invite/remove {album, vrc_id} · leave {album} · delete {album}
- *   put {album, pid, kid, epoch, dev, ct(b64 Chiffretext), meta(b64 Chiffretext)} · photos {album, before} · get {album, photo} → Chiffretext (binär)
+ *   invite/remove {album, vrc_id} · accept/decline {album} (Einladung) · leave {album} · delete {album}
+ *   put {album, pid, kid, epoch, dev, ct(b64 Chiffretext), meta(b64 Chiffretext)} · photos {album, before} → {items, more, next} · photo {album, photo} · get {album, photo} → Chiffretext (binär)
  *   photo_delete {album, photo} · report {album, photo, plain(b64), ts, rsig, reason} · reports {album} · report_image {id} → Bild · report_resolve {id, do}
  * Logik: inc/modules/albums.php.
  */
