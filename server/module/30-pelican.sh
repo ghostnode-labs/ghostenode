@@ -78,6 +78,9 @@ pel_fetch() {   # pel_fetch URL SHA256 ZIEL – laden und prüfen; bei falscher 
 }
 pel_ver_ge() { dpkg --compare-versions "$1" ge "$2"; }
 
+pel_arch_set() {   # Wings-Prozessor + die dazu fest eingetragene SHA-256 (gemeinsam für Panel-Server und reinen Wings-Knoten, Block gn-wings)
+    case "$(dpkg --print-architecture)" in amd64) PEL_ARCH=amd64; PEL_WINGS_SHA256=$PEL_WINGS_SHA256_AMD64 ;; arm64) PEL_ARCH=arm64; PEL_WINGS_SHA256=$PEL_WINGS_SHA256_ARM64 ;; *) die "Pelican Wings gibt es nur für amd64/arm64." ;; esac
+}
 pel_preflight() {
     [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"
     if [ "$PTERO" = 1 ]; then
@@ -94,7 +97,7 @@ pel_preflight() {
     if [ -d "$PEL_DIR" ] && ! pel_installed; then die "$PEL_DIR gibt es schon, wurde aber nicht von diesem Script eingerichtet – nichts verändert. (Eigenes Pelican? Dann bitte selbst pflegen.)"; fi
     [ "$HAS_SYSTEMD" = 1 ] || warn "Ohne systemd (Container?) laufen Warteschlange und Wings nicht als Dienst – nur zum Testen."
     command -v nginx >/dev/null || die "nginx fehlt – zuerst: $0 install"
-    case "$(dpkg --print-architecture)" in amd64) PEL_ARCH=amd64; PEL_WINGS_SHA256=$PEL_WINGS_SHA256_AMD64 ;; arm64) PEL_ARCH=arm64; PEL_WINGS_SHA256=$PEL_WINGS_SHA256_ARM64 ;; *) die "Pelican Wings gibt es nur für amd64/arm64." ;; esac
+    pel_arch_set
     local virt; virt=$(systemd-detect-virt 2>/dev/null || true)
     case "$virt" in openvz|lxc|lxc-libvirt) warn "Virtualisierung „$virt“: Wings (Docker) läuft dort meist nicht – das Panel geht trotzdem." ;; esac
 }
