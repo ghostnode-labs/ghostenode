@@ -57,7 +57,7 @@ set_setting('nexuslic_server_cert', ''); set_setting('nexuslic_server_cert_revok
 nl_schema();
 $cols = db_columns($db, 'lic_keys');
 t(!array_diff(['src', 'issued_by', 'replaced_by', 'ext', 'token'], $cols) && in_array('lic_log', db_tables($db), true), 'Migration 3: neue Spalten + Tabelle lic_log (' . $engine . ')');
-t(in_array(setting('nexuslic_schema', ''), ['3', '4'], true) && (string)$db->query("SELECT src FROM lic_keys WHERE id = 'alt000000001'")->fetchColumn() === 'app', 'Migration 3: alte Einträge bleiben (Quelle „app“)');
+t(in_array(setting('nexuslic_schema', ''), ['3', '4', '5'], true) && (string)$db->query("SELECT src FROM lic_keys WHERE id = 'alt000000001'")->fetchColumn() === 'app', 'Migration 3: alte Einträge bleiben (Quelle „app“)');
 
 // ---------- Tags: gleiche Liste wie die App, nur Abzeichen, Kontrast ----------
 t(implode(',', array_keys(NL_TAGS)) === T_TAGS, 'Tags: Liste identisch mit der App (' . implode(',', array_keys(NL_TAGS)) . ')');

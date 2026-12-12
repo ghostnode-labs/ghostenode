@@ -37,7 +37,7 @@ const NL_ROLES = ['supporter', 'mod', 'creator', 'beta'];
 /** darf der Server-Schlüssel nie vergeben (Moderator-Rechte bleiben Handarbeit der Besitzerin in der App) */
 const NL_WEB_DENY = ['mod'];
 const NL_OWNER_TAG = ['👑', 'Besitzerin', '#f3c262'];
-const NL_SCHEMA = '4';
+const NL_SCHEMA = '5';
 
 function nl_db(): PDO { return nw_db(); }
 function nl_schema(): void {
@@ -68,6 +68,12 @@ function nl_schema(): void {
         to_uid INTEGER NOT NULL DEFAULT 0, to_vrc TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'pending', new_kid TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0)");
     $db->exec("CREATE TABLE IF NOT EXISTS lic_remind (id INTEGER PRIMARY KEY AUTOINCREMENT, kid TEXT NOT NULL, user_id INTEGER NOT NULL DEFAULT 0, exp INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL DEFAULT 0)");
+    // Migration 5 (9.9, Prüfung): höchstens eine offene Übertragung je Schlüssel (pending_kid UNIQUE, NULL = nicht offen) + Indizes
+    if (!in_array('pending_kid', db_columns($db, 'lic_transfers'), true)) $db->exec('ALTER TABLE lic_transfers ADD COLUMN pending_kid TEXT');
+    $db->exec("UPDATE lic_transfers SET pending_kid = NULL WHERE status NOT IN ('pending', 'working')");
+    $db->exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_lic_transfers_pending ON lic_transfers(pending_kid)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_lic_transfers_kid ON lic_transfers(kid, status)');
+    $db->exec('CREATE INDEX IF NOT EXISTS idx_lic_devices_kid ON lic_devices(kid, dev)');
     // Übergang: Altbestand im Klartext verschlüsseln; klappt das nicht für alle, bleibt die Version stehen und es wird beim nächsten Aufruf erneut versucht
     if (nl_token_migrate()) set_setting('nexuslic_schema', NL_SCHEMA);
 }
@@ -96,13 +102,18 @@ function nl_token_put(string $id, string $tok): bool {
 /** Migration 4: Klartext-Schlüssel (Spalte token) verschlüsseln und leeren → true, wenn kein Klartext mehr übrig ist */
 function nl_token_migrate(): bool {
     $db = nl_db();
-    $left = 0;
+    $left = 0; $moved = 0;
+    $sqlite = !db_is_mysql();
+    if ($sqlite) { try { $db->exec('PRAGMA secure_delete = ON'); } catch (Throwable $e) { /* ältere SQLite */ } }
     foreach ($db->query("SELECT id, token FROM lic_keys WHERE token <> ''")->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        if (!nl_token_put((string)$r['id'], (string)$r['token'])) {   // nicht verschlüsselbar → Klartext bleibt (Übergang), nächster Versuch später
-            $db->prepare('UPDATE lic_keys SET token = ? WHERE id = ?')->execute([(string)$r['token'], (string)$r['id']]);
-            $left++;
-        }
+        $tok = (string)$r['token'];
+        $enc = nl_token_seal($tok);   // erst verschlüsseln – nur wenn das sicher geklappt hat, die Zeile anfassen
+        if ($enc === '') { $left++; continue; }   // Übergang: Klartext bleibt unverändert, nächster Versuch später
+        $db->prepare("UPDATE lic_keys SET token = '', token_enc = ?, token_hash = ? WHERE id = ? AND token = ?")->execute([$enc, hash('sha256', $tok), (string)$r['id'], $tok]);
+        $moved++;
     }
+    // alte Seiten der Datei überschreiben, damit der Klartext nicht in freien Seiten liegen bleibt (MySQL: siehe docs/nexus-lizenzen.md)
+    if ($moved && $sqlite) { try { $db->exec('VACUUM'); } catch (Throwable $e) { error_log('nexuslic: VACUUM nach Migration fehlgeschlagen: ' . $e->getMessage()); } }
     return $left === 0;
 }
 /** Inhalt eines NXK1-Schlüssels (ohne Prüfung der Unterschrift – die macht nw_auth) */
@@ -604,7 +615,7 @@ function nl_transfer_row(string $tid): ?array {
 }
 /** offene, abgelaufene Anfragen als „abgelaufen“ markieren */
 function nl_transfer_expire(): int {
-    $st = nl_db()->prepare("UPDATE lic_transfers SET status = 'expired', done = ? WHERE status = 'pending' AND expires <= ?");
+    $st = nl_db()->prepare("UPDATE lic_transfers SET status = 'expired', pending_kid = NULL, done = ? WHERE status = 'pending' AND expires <= ?");
     $st->execute([time(), time()]);
     return $st->rowCount();
 }
@@ -652,8 +663,10 @@ function nl_transfer_start(int $uid, string $kid, string $to, string $actor): ar
     if ($toVid === strtolower((string)$r['uid'])) throw new NwError('Das Empfänger-Konto hat dieselbe VRChat-ID.');
     if (nw_is_owner($toVid)) throw new NwError('An das Besitzer-Konto lässt sich nichts übertragen.');
     $tid = bin2hex(random_bytes(12));
-    $db->prepare("INSERT INTO lic_transfers (id, kid, from_uid, from_vrc, to_uid, to_vrc, created, expires, status, new_kid, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', 0)")
-        ->execute([$tid, (string)$r['id'], $uid, strtolower((string)$r['uid']), $toUid, $toVid, time(), time() + NL_XFER_DAYS * 86400]);
+    try {   // pending_kid ist UNIQUE: zwei gleichzeitige Anfragen für denselben Schlüssel → nur eine kommt durch
+        $db->prepare("INSERT INTO lic_transfers (id, kid, from_uid, from_vrc, to_uid, to_vrc, created, expires, status, new_kid, done, pending_kid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', 0, ?)")
+            ->execute([$tid, (string)$r['id'], $uid, strtolower((string)$r['uid']), $toUid, $toVid, time(), time() + NL_XFER_DAYS * 86400, (string)$r['id']]);
+    } catch (PDOException $e) { throw new NwError('Für diesen Schlüssel wartet schon eine Übertragung auf Bestätigung.'); }
     nl_log($actor, 'Übertragung angefragt', (string)$r['id'], (string)$r['uid'], 'an GhostNode-Konto #' . $toUid);
     audit('Nexus-Lizenz: Übertragung angefragt', (string)$r['id'] . ' → Konto #' . $toUid, 'security');
     nl_notify($toUid, 'Lizenz-Übertragung wartet auf dich', "Jemand möchte dir einen VRC-Nexus-Freischalt-Schlüssel (" . implode(', ', array_map(fn($t) => NL_TAGS[$t][1], nl_tag_list((string)$r['roles'])))
@@ -670,40 +683,50 @@ function nl_transfer_answer(int $uid, string $tid, string $op, string $actor): a
     if ($t['status'] !== 'pending') throw new NwError($t['status'] === 'expired' ? 'Die Anfrage ist abgelaufen.' : 'Die Anfrage ist schon erledigt.');
     $db = nl_db();
     if ($op !== 'accept') {
-        $st = $db->prepare("UPDATE lic_transfers SET status = ?, done = ? WHERE id = ? AND status = 'pending'");
+        $st = $db->prepare("UPDATE lic_transfers SET status = ?, pending_kid = NULL, done = ? WHERE id = ? AND status = 'pending'");
         $st->execute([$op === 'decline' ? 'declined' : 'cancelled', time(), $t['id']]);
         if ($st->rowCount() !== 1) throw new NwError('Die Anfrage ist schon erledigt.');
         nl_log($actor, $op === 'decline' ? 'Übertragung abgelehnt' : 'Übertragung zurückgezogen', (string)$t['kid'], (string)$t['from_vrc']);
         audit($op === 'decline' ? 'Nexus-Lizenz: Übertragung abgelehnt' : 'Nexus-Lizenz: Übertragung zurückgezogen', (string)$t['kid'], 'security');
         return ['status' => $op === 'decline' ? 'declined' : 'cancelled'];
     }
-    // annehmen: erst die Anfrage für uns beanspruchen (gegen doppeltes Annehmen), dann alles noch einmal prüfen
-    $st = $db->prepare("UPDATE lic_transfers SET status = 'working' WHERE id = ? AND status = 'pending'");
-    $st->execute([$t['id']]);
-    if ($st->rowCount() !== 1) throw new NwError('Die Anfrage ist schon erledigt.');
-    $new = null; $oldOff = false;
+    // annehmen – alles in EINER Transaktion: Anfrage beanspruchen, alten Schlüssel per bedingtem UPDATE sperren (nur, wenn er noch
+    // ungesperrt ist), neuen ausstellen. Zwei gleichzeitige Annahmen (oder zwei Anfragen) ergeben so höchstens EINEN neuen Schlüssel;
+    // bei jedem Fehler wird alles zurückgerollt.
+    $new = null; $r = null;
+    $db->beginTransaction();
     try {
+        $st = $db->prepare("UPDATE lic_transfers SET status = 'working' WHERE id = ? AND status = 'pending'");
+        $st->execute([$t['id']]);
+        if ($st->rowCount() !== 1) throw new NwError('Die Anfrage ist schon erledigt.');
         $r = nl_row((string)$t['kid']);
         if (!$r || strtolower((string)$r['uid']) !== (string)$t['from_vrc']) throw new NwError('Der Schlüssel gehört nicht mehr dem Absender.');
         $why = nl_transfer_block($r);
         if ($why !== '') throw new NwError($why);
+        if (nl_user_vid((int)$t['from_uid']) !== (string)$t['from_vrc']) throw new NwError('Das Konto des Absenders ist nicht mehr mit diesem VRChat-Konto verbunden.');
         if (nl_user_vid($uid) !== (string)$t['to_vrc']) throw new NwError('Dein verbundenes VRChat-Konto hat sich geändert – bitte neu anfragen lassen.');
-        $new = nl_issue((string)$t['to_vrc'], nl_tag_list((string)$r['roles']), 0, (string)$r['name'], (string)$r['note'], $actor, (int)$r['exp']);
-        nl_set_revoked((string)$r['id'], true, 'web');   // entzieht auch alle Geräte des alten Schlüssels
-        $oldOff = true;
-        $db->prepare("UPDATE lic_keys SET replaced_by = ?, token = '', token_enc = '', token_hash = '' WHERE id = ?")->execute([$new['id'], $r['id']]);
-        $db->prepare("UPDATE lic_transfers SET status = 'accepted', new_kid = ?, done = ? WHERE id = ?")->execute([$new['id'], time(), $t['id']]);
+        $claim = $db->prepare("UPDATE lic_keys SET revoked = 1, revoked_src = 'web', token = '', token_enc = '', token_hash = '', updated = ? WHERE id = ? AND revoked = 0");
+        $claim->execute([time(), (string)$r['id']]);
+        if ($claim->rowCount() !== 1) throw new NwError('Der Schlüssel wurde inzwischen gesperrt oder schon übertragen.');
+        $db->prepare("UPDATE lic_devices SET removed = 1, removed_by = 'revoked', removed_at = ? WHERE kid = ? AND removed = 0")->execute([time(), (string)$r['id']]);
+        // Name/Notiz der bisherigen Person gehen nicht an den Empfänger („übertragen“)
+        $new = nl_issue((string)$t['to_vrc'], nl_tag_list((string)$r['roles']), 0, '', 'übertragen', $actor, (int)$r['exp']);
+        $db->prepare('UPDATE lic_keys SET replaced_by = ? WHERE id = ?')->execute([$new['id'], $r['id']]);
+        $db->prepare("UPDATE lic_transfers SET status = 'accepted', pending_kid = NULL, new_kid = ?, done = ? WHERE id = ?")->execute([$new['id'], time(), $t['id']]);
         nl_log($actor, 'Übertragen', (string)$r['id'], (string)$r['uid'], 'an ' . $t['to_vrc'] . ' (neu: ' . $new['id'] . ')');
-        audit('Nexus-Lizenz übertragen', (string)$r['id'] . ' → ' . $new['id'], 'security');
-        nl_notify((int)$t['from_uid'], 'Lizenz übertragen', 'Dein VRC-Nexus-Freischalt-Schlüssel ' . $r['id'] . ' wurde übertragen und ist bei dir jetzt gesperrt.');
-        return ['status' => 'accepted', 'id' => $new['id']];
+        $db->commit();
     } catch (Throwable $e) {
-        // nie zwei gültige Schlüssel: ist der neue schon ausgestellt, der alte aber nicht gesperrt, wird der neue sofort gesperrt
-        if ($new && !$oldOff) { try { nl_set_revoked((string)$new['id'], true, 'web'); } catch (Throwable $x) { error_log('nexuslic: Übertragung – neuer Schlüssel nicht gesperrt: ' . $new['id']); } }
-        $db->prepare("UPDATE lic_transfers SET status = 'failed', done = ? WHERE id = ?")->execute([time(), $t['id']]);
+        if ($db->inTransaction()) $db->rollBack();
+        $db->prepare("UPDATE lic_transfers SET status = 'failed', pending_kid = NULL, done = ? WHERE id = ? AND status = 'pending'")->execute([time(), $t['id']]);
         nl_log($actor, 'Übertragung fehlgeschlagen', (string)$t['kid'], (string)$t['from_vrc'], $e instanceof NwError ? $e->getMessage() : 'Fehler');
+        if (!$e instanceof NwError) error_log('nexuslic: Übertragung fehlgeschlagen: ' . $e->getMessage());
         throw $e instanceof NwError ? $e : new NwError('Übertragen fehlgeschlagen.');
     }
+    // nach dem Festschreiben: Sperrliste für nw_auth (Einstellungen, andere Datenbank) nachziehen – idempotent
+    try { nl_set_revoked((string)$r['id'], true, 'web'); } catch (Throwable $e) { error_log('nexuslic: Sperrliste nach Übertragung nicht aktualisiert: ' . $r['id']); }
+    audit('Nexus-Lizenz übertragen', (string)$r['id'] . ' → ' . $new['id'], 'security');
+    nl_notify((int)$t['from_uid'], 'Lizenz übertragen', 'Dein VRC-Nexus-Freischalt-Schlüssel ' . $r['id'] . ' wurde übertragen und ist bei dir jetzt gesperrt.');
+    return ['status' => 'accepted', 'id' => $new['id']];
 }
 /** offene Anfragen an dieses Konto */
 function nl_transfers_in(int $uid): array {

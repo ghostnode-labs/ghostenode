@@ -52,7 +52,7 @@ $db->prepare("INSERT INTO lic_keys (id, uid, roles, iat, token) VALUES ('alt0000
 set_setting('nexuslic_schema', '3');
 nl_schema();
 $r = nl_row('alt000000001');
-t(setting('nexuslic_schema', '') === '4' && !array_diff(['lic_devices', 'lic_transfers', 'lic_remind'], db_tables($db)), 'Migration 4: Tabellen angelegt (' . $engine . ')');
+t(setting('nexuslic_schema', '') === NL_SCHEMA && in_array('pending_kid', db_columns($db, 'lic_transfers'), true) && !array_diff(['lic_devices', 'lic_transfers', 'lic_remind'], db_tables($db)), 'Migration 4: Tabellen angelegt (' . $engine . ')');
 t($r['token'] === '' && str_starts_with((string)$r['token_enc'], 'gcm:') && $r['token_hash'] === hash('sha256', $legacy) && nl_token_get($r) === $legacy, 'Migration 4: Klartext → verschlüsselt + Hash, lesbar');
 $dump = json_encode($db->query('SELECT * FROM lic_keys')->fetchAll(PDO::FETCH_ASSOC));
 t(!str_contains($dump, explode('.', $legacy)[2]), 'Migration 4: Unterschrift steht nirgends mehr im Klartext in der Tabelle');
@@ -147,6 +147,8 @@ $res = nl_transfer_answer($UA['bob'], $tr['id'], 'accept', 'web:bob');
 $old = nl_row($k1['id']); $new = nl_row($res['id']);
 t($res['status'] === 'accepted' && nl_status($old) === 'revoked' && $old['replaced_by'] === $res['id'] && $old['token_enc'] === '', 'Annehmen: alter Schlüssel gesperrt, „ersetzt durch“, nicht mehr zustellbar');
 t(strtolower((string)$new['uid']) === $U('b') && $new['roles'] === 'supporter,vip' && (int)$new['exp'] === (int)$old['exp'] && nw_auth(nl_token_get($new))['uid'] === $U('b'), 'Annehmen: neuer Schlüssel für die VRChat-ID des Empfängers (gleiche Tags + Ablauf)');
+t($new['name'] === '' && $new['note'] === 'übertragen' && (json_decode(nw_b64u(explode('.', nl_token_get($new))[1]), true)['n'] ?? '') === 'übertragen', 'Annehmen: Name/Notiz der bisherigen Person gehen nicht mit');
+t(in_array($k1['id'], nw_revoked(), true), 'Annehmen: alter Schlüssel steht in der Sperrliste für nw_auth');
 t(!array_filter(nl_devices($k1['id']), fn($d) => !$d['removed']), 'Annehmen: Geräte des alten Schlüssels entzogen');
 t(array_column(nl_mine($TB)['keys'], 'id') === [$res['id']] && !in_array($k1['id'], array_column(nl_mine($TA)['keys'], 'id'), true), 'a=mine: Empfänger bekommt den neuen, Absender nicht mehr den alten');
 t(throws(fn() => nl_transfer_answer($UA['bob'], $tr['id'], 'accept', 'web:bob'), '/erledigt/'), 'doppeltes Annehmen abgelehnt');
@@ -169,6 +171,32 @@ $t5 = nl_transfer_start($UA['alice'], $k2['id'], $uname('carl'), 'web:alice');
 vrc_db()->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$U('d'), $UA['carl']]);
 t(throws(fn() => nl_transfer_answer($UA['carl'], $t5['id'], 'accept', 'web:carl'), '/geändert/') && nl_status(nl_row($k2['id'])) === 'valid', 'VRChat-ID des Empfängers geändert → abgebrochen, alter Schlüssel bleibt');
 vrc_db()->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$U('c'), $UA['carl']]);
+
+// ---------- Rennen: zwei Anfragen / doppeltes Annehmen → höchstens ein neuer gültiger Schlüssel ----------
+$db->prepare('UPDATE lic_transfers SET created = created - 200000')->execute();
+$k5 = nl_issue($U('a'), ['vip', 'beta'], 30, 'Alice', 'privat', 'web:test');
+$t6 = nl_transfer_start($UA['alice'], $k5['id'], $uname('bob'), 'web:alice');
+t(throws(fn() => $db->prepare("INSERT INTO lic_transfers (id, kid, from_uid, from_vrc, to_uid, to_vrc, created, expires, status, new_kid, done, pending_kid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', 0, ?)")
+    ->execute([bin2hex(random_bytes(12)), $k5['id'], $UA['alice'], $U('a'), $UA['carl'], $U('c'), time(), time() + 999, $k5['id']]), '/UNIQUE|Duplicate|23000/i'), 'DB: zweite offene Anfrage für denselben Schlüssel scheitert am UNIQUE-Index');
+// zweite Anfrage an der Prüfung vorbei (wie ein gleichzeitiger Lauf vor dem Index) → beide annehmen
+$t7 = bin2hex(random_bytes(12));
+$db->prepare("INSERT INTO lic_transfers (id, kid, from_uid, from_vrc, to_uid, to_vrc, created, expires, status, new_kid, done, pending_kid) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', 0, NULL)")
+    ->execute([$t7, $k5['id'], $UA['alice'], $U('a'), $UA['carl'], $U('c'), time(), time() + 999]);
+$a1 = nl_transfer_answer($UA['bob'], $t6['id'], 'accept', 'web:bob');
+t(throws(fn() => nl_transfer_answer($UA['carl'], $t7, 'accept', 'web:carl'), '/gesperrt|übertragen/'), 'zweites Annehmen desselben Schlüssels scheitert');
+$live = $db->prepare('SELECT id FROM lic_keys WHERE replaced_by = \'\' AND revoked = 0 AND roles = ? AND iat >= ?'); $live->execute(['vip,beta', time() - 60]);
+$ids = $live->fetchAll(PDO::FETCH_COLUMN); $live->closeCursor();
+t($ids === [$a1['id']] && nl_transfer_row($t7)['status'] === 'failed' && nl_transfer_row($t7)['pending_kid'] === null, 'höchstens ein neuer gültiger Schlüssel, zweite Anfrage „fehlgeschlagen“');
+// Rückrollen: Fehler nach dem Sperren (Absender hat VRChat getrennt) → nichts gesperrt, nichts ausgestellt
+foreach (glob(DATA_DIR . '/nexuswarn/*') ?: [] as $rf) if (is_file($rf) && !str_ends_with($rf, '.htaccess')) @unlink($rf);   // Versuchsbremse des Tests zurücksetzen
+$k6 = nl_issue($U('a'), ['vip'], 30, '', '', 'web:test');
+$db->prepare('UPDATE lic_transfers SET created = created - 200000')->execute();
+$t8 = nl_transfer_start($UA['alice'], $k6['id'], $uname('carl'), 'web:alice');
+vrc_db()->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$U('e'), $UA['alice']]);
+$cntK = fn() => (int)$db->query('SELECT COUNT(*) FROM lic_keys')->fetchColumn();
+$before = $cntK();
+t(throws(fn() => nl_transfer_answer($UA['carl'], $t8['id'], 'accept', 'web:carl'), '/Absender/') && nl_status(nl_row($k6['id'])) === 'valid' && $cntK() === $before, 'Absender nicht mehr mit der VRChat-ID verbunden → abgebrochen, nichts geändert');
+vrc_db()->prepare('UPDATE accounts SET vrc_id = ? WHERE user_id = ?')->execute([$U('a'), $UA['alice']]);
 
 // ---------- Ablauf-Erinnerung ----------
 $notes = [];
