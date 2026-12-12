@@ -17,6 +17,9 @@ require_once __DIR__ . '/inc/modules/gamehub_data.php';
 
 $me = current_user();
 $back = fn(string $fallback): string => gm_back('gamehub.php', $fallback);
+// nur einfache Werte (Text) zulassen – ?q[]=… oder POST-Felder als Liste werden ignoriert, statt Fehlermeldungen auszulösen
+foreach (['_GET', '_POST'] as $__g) foreach ($GLOBALS[$__g] as $__k => $__v) if (!is_string($__v)) unset($GLOBALS[$__g][$__k]);
+unset($__g, $__k, $__v);
 
 // ---------- Titelbild ----------
 if (isset($_GET['cover'])) {
@@ -201,7 +204,7 @@ if (isset($_GET['g'])) {
     if (!$cheats) echo '<p class="cm-empty">Noch keine freigegebenen Beiträge.</p>';
     foreach ($cheats as $c) echo gh_cheat_card($c, $me, $self);
     echo '<h3 style="margin-top:14px">Beitrag einreichen</h3>';
-    if (!$me) echo '<p class="cm-empty"><a href="admin.php?next=' . e(rawurlencode($self)) . '">Anmelden</a>, um einen Beitrag einzureichen.</p>';
+    if (!$me) echo '<p class="cm-empty">Zum Einreichen eines Beitrags bitte anmelden.</p><p><a class="btn btn-sm" href="admin.php?next=' . e(rawurlencode($self)) . '">Anmelden</a></p>';
     elseif ($why !== '') echo '<p class="gh-warn">' . e($why) . '</p>';
     else {
         echo gm_form('cheat_submit', ['g' => gh_qid_label($qid)], ' class="cm-form"')
@@ -237,7 +240,7 @@ echo '</select></div><div><label class="field" for="gh-yr">Jahr</label><input id
     . '<div><label class="field" for="gh-sort">Sortierung</label><select id="gh-sort" name="sort">';
 foreach (['rel' => 'Passend', 'new' => 'Neueste zuerst', 'old' => 'Älteste zuerst', 'az' => 'A–Z'] as $k => $l) echo '<option value="' . $k . '"' . ($f['sort'] === $k ? ' selected' : '') . '>' . e($l) . '</option>';
 echo '</select></div><div><button class="btn btn-gold">Suchen</button></div></form>'
-    . '<p class="gh-src" style="margin-top:10px"><span data-no-i18n>' . number_format($stats['games'], 0, ',', '.') . '</span> Spiele in der Datenbank · ' . GH_SRC_WIKIDATA . '</p></section>';
+    . '<p class="gh-src" style="margin-top:10px">' . number_format($stats['games'], 0, ',', '.') . ' Spiele in der Datenbank</p>' . GH_SRC_WIKIDATA . '</section>';
 
 if ($stats['games'] === 0) {
     echo '<section class="cm-card sz-xl"><p class="cm-empty">Die Spiele-Datenbank wird gerade aufgebaut. Der erste Import läuft auf dem Server und dauert etwas – danach ist hier alles durchsuchbar.</p></section>';
@@ -245,7 +248,7 @@ if ($stats['games'] === 0) {
 if ($searching && $stats['games'] > 0) {
     $res = gh_search($f);
     $plat = gh_platforms_for(array_column($res['rows'], 'qid'));
-    echo '<section class="cm-card sz-xl" id="treffer"><h2><span data-no-i18n>' . number_format($res['total'], 0, ',', '.') . '</span> Treffer</h2>';
+    echo '<section class="cm-card sz-xl" id="treffer"><h2>' . number_format($res['total'], 0, ',', '.') . ' Treffer</h2>';
     if (!$res['rows']) echo '<p class="cm-empty">Keine Spiele für diese Auswahl.</p>';
     else {
         echo '<ul class="gh-list">';
@@ -295,7 +298,7 @@ if ($me) {
     else {
         $h .= '<p class="cm-hint">Kommende Termine</p>' . gh_mini_list($wo['upcoming'], 'Keine kommenden Termine.');
         if ($wo['news']) $h .= '<p class="cm-hint" style="margin-top:10px">News zu deinen Spielen</p>' . gh_news_list($wo['news'], '');
-        $h .= '<p class="cm-hint" style="margin-top:10px"><span data-no-i18n>' . count($wo['list']) . '</span> gemerkt: ';
+        $h .= '<p class="cm-hint" style="margin-top:10px">' . count($wo['list']) . ' gemerkt: ';
         foreach (array_slice($wo['list'], 0, 8) as $i => $g) $h .= ($i ? ', ' : '') . '<a href="' . e(gh_game_link($g)) . '" data-no-i18n>' . e($g['title']) . '</a>';
         $h .= '</p>';
     }
@@ -309,13 +312,13 @@ if ($me) {
         $cards[] = [2, $h . '</ul>'];
     }
 } else {
-    $cards[] = [2, '<h2>⭐ Meine Merkliste</h2><p class="cm-empty"><a href="admin.php?next=gamehub.php">Anmelden</a>, um Spiele zu merken und Termine und News dazu zu sehen.</p>'];
+    $cards[] = [2, '<h2>⭐ Meine Merkliste</h2><p class="cm-empty">Zum Merken von Spielen – mit Terminen und News dazu – bitte anmelden.</p><p><a class="btn btn-sm" href="admin.php?next=gamehub.php">Anmelden</a></p>'];
 }
 gh_grid($cards);
 // Prüf-Warteschlange (nur Moderation)
 if (gh_is_moderator($me)) {
     $q = gh_cheat_queue();
-    echo '<section class="cm-card sz-xl" id="pruefung"><h2>🔎 Zur Prüfung (<span data-no-i18n>' . count($q) . '</span>)</h2>';
+    echo '<section class="cm-card sz-xl" id="pruefung"><h2>🔎 Zur Prüfung · ' . count($q) . '</h2>';
     if (!$q) echo '<p class="cm-empty">Nichts zu prüfen.</p>';
     else { echo '<div class="gh-queue">'; foreach ($q as $c) echo gh_review_card($c, 'gamehub.php#pruefung'); echo '</div>'; }
     echo '</section>';

@@ -495,6 +495,17 @@ t(count($wo['list']) === 3 && array_column($wo['upcoming'], 'qid') == [5] && cou
 t(gh_watch_overview($U['b'], $NOW)['list'] === [] && !gh_watching($U['b'], 5), 'Merklisten sind je Konto getrennt');
 $wi = $db->prepare('INSERT OR IGNORE INTO watch (uid, game, created) VALUES (?, ?, 1)'); $db->beginTransaction(); for ($i = 0; $i < GH_WATCH_MAX; $i++) $wi->execute([$U['f'], 5000000 + $i]); $db->commit();
 t(throws(fn() => gh_watch_toggle($u('f'), 1), 'voll'), 'Merkliste: höchstens ' . GH_WATCH_MAX . ' Spiele');
+// Datenschutz: Export und Löschen
+gh_watch_toggle($u('g'), 1);
+$sid = $sub($u('g'), ['title' => 'Datenschutz-Beitrag']); gh_cheat_moderate($u('mod'), $sid, 'approve');
+$sid2 = $sub($u('g'), ['title' => 'Wartender Beitrag']);
+$resetRate(); gh_cheat_vote($u('g'), $id1, true); gh_cheat_report($u('g'), $id1, 'Test für den Datenschutz');
+$ex = gh_export_user($U['g']);
+t(count($ex['watchlist']) === 1 && $ex['watchlist'][0]['title'] !== '' && count($ex['cheats']) === 2 && count($ex['votes']) === 1 && count($ex['reports']) === 1 && !isset($ex['cheats'][0]['author']), 'Export „Meine Daten“: Merkliste, Beiträge, Stimmen, Meldungen des Kontos');
+t(gh_export_user($U['h']) === ['watchlist' => [], 'cheats' => [], 'votes' => [], 'reports' => []], 'Export eines anderen Kontos enthält nichts von diesem');
+gh_delete_user($U['g']);
+t(gh_export_user($U['g'])['watchlist'] === [] && gh_export_user($U['g'])['votes'] === [] && gh_export_user($U['g'])['reports'] === [] && gh_cheat($sid2) === null && (int)gh_cheat($sid)['author'] === 0 && gh_cheat($sid)['status'] === 'approved' && gm_user_name(0) === 'Gelöschtes Konto', 'Konto löschen: Merkliste/Stimmen/Meldungen/wartende Beiträge weg, freigegebene Beiträge bleiben ohne Namen');
+t((int)gh_cheat($id1)['v_yes'] === 1 && (int)gh_cheat($id1)['reports'] === 0 && strpos((string)file_get_contents($root . '/inc/modules/me.php'), 'gh_export_user') !== false && strpos((string)file_get_contents($root . '/inc/modules/me.php'), 'gh_delete_user') !== false && substr_count((string)file_get_contents($root . '/admin.php'), 'gh_delete_user') === 2, 'Datenschutz-Haken: Export (me.php), Löschen (me.php + beide Wege in admin.php)');
 // Import anfordern
 t(throws(fn() => gh_import_request($u('a')), 'Recht') && throws(fn() => gh_import_request($u('mod')), 'Recht') && setting('gh_import_req') === '', 'Import anfordern: nur mit Recht „System“');
 gh_import_request($u('adm'));
@@ -562,11 +573,13 @@ try {
     t($r['code'] === 200 && !str_contains($r['body'], '<script>alert(1)') && str_contains($r['body'], '&lt;script&gt;'), 'Suchwort wird escaped zurückgegeben (kein XSS)');
     $r = http('GET', '/gamehub.php?q=' . rawurlencode("' OR 1=1 --") . '&platform=' . rawurlencode('1 OR 1=1') . '&year=abc&page=-3');
     t($r['code'] === 200 && str_contains($r['body'], 'Keine Spiele für diese Auswahl'), 'Einschleusungsversuche in der Adresse: 200 und „keine Treffer“, kein Fehler');
+    foreach (['/gamehub.php?q[]=a&platform[]=1&g[]=Q1', '/gamehub.php?cover[]=1', '/gamehub.php?page[x]=2&sort[]=new'] as $arr) { $r = http('GET', $arr); if ($r['code'] !== 200 || str_contains($r['body'], 'Warning') || str_contains($r['body'], 'Fatal')) t(false, 'Listen-Parameter in der Adresse: ' . $arr . ' → ' . $r['code']); }
+    t(true, 'Listen statt Text in der Adresse (?q[]=…, ?cover[]=…) liefern 200 ohne Fehlermeldung');
     $r = http('GET', '/gamehub.php?g=Q1');
     t($r['code'] === 200 && str_contains($r['body'], 'The Legend of Zelda: Breath of the Wild') && str_contains($r['body'], 'Nintendo Switch') && str_contains($r['body'], 'Action-Adventure') && str_contains($r['body'], 'USK 12') && str_contains($r['body'], 'https://www.zelda.com/breath-of-the-wild/') && str_contains($r['body'], 'wikidata.org/wiki/Q1'), 'Spiel Q1: Titel, Plattformen, Genre, USK, Website, Wikidata-Link');
     t(str_contains($r['body'], 'Unverwundbar im Hauptmenü') && str_contains($r['body'], '↑ ↑ ↓ ↓') && str_contains($r['body'], 'Cheatcode'), 'Spiel Q1: freigegebener Cheat sichtbar');
     t(!str_contains($r['body'], 'Zu allgemein') && !str_contains($r['body'], 'Zweiter Beitrag') && !str_contains($r['body'], 'Schnell 0'), 'abgelehnte/wartende Beiträge sind nicht öffentlich');
-    t(str_contains($r['body'], 'Nur Einzelspieler bzw. Offline') && str_contains($r['body'], 'Anmelden</a>, um einen Beitrag einzureichen') && !str_contains($r['body'], 'name="body"'), 'Gast: Regeln sichtbar, kein Einreich-Formular');
+    t(str_contains($r['body'], 'Nur Einzelspieler bzw. Offline') && str_contains($r['body'], 'Zum Einreichen eines Beitrags bitte anmelden') && !str_contains($r['body'], 'name="body"'), 'Gast: Regeln sichtbar, kein Einreich-Formular');
     t(!str_contains($r['body'], 'gamehub.php?cover='), 'ohne Steam-Schalter: kein Bild-Link');
     $r = http('GET', '/gamehub.php?g=Q2');
     t(str_contains($r['body'], 'store.steampowered.com/app/620/') && str_contains($r['body'], 'gog.com/game/portal_2') && str_contains($r['body'], 'pcgamingwiki.com/wiki/Portal_2') && str_contains($r['body'], 'rel="noopener noreferrer nofollow"'), 'Spiel Q2: Links auf Steam, GOG, PCGamingWiki (nur Links, rel=noopener)');

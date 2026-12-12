@@ -7,6 +7,7 @@
  *   php tools/gamehub-import.php import [--limit=N] [--force]   Wikidata → Spiele-Datenbank (Upsert; --limit = Probelauf mit den ersten N Spielen; --force = alles neu laden)
  *   php tools/gamehub-import.php news                    News-Feeds abrufen, Spielen zuordnen, aufräumen; Gratis-Spiele-Cache auffrischen
  *   php tools/gamehub-import.php pending                 nur laufen, wenn in der Zentrale „Import starten“ gedrückt wurde (alle 5 Minuten per Cron)
+ *   php tools/gamehub-import.php request [--wenn-leer]   Import anfordern (der 5-Minuten-Lauf startet ihn); --wenn-leer: nur, wenn es noch nie einen erfolgreichen Import gab
  * Rückgabe 0 = in Ordnung, 1 = Fehler/teilweise, 2 = falscher Aufruf. Arbeitet nur im eigenen Datenordner; Zugangsdaten werden nicht gebraucht.
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
@@ -17,7 +18,7 @@ require_once __DIR__ . '/../inc/modules/gamehub_data.php';
 $args = array_slice($argv, 1);
 $cmd = array_shift($args) ?? 'status';
 $opt = [];
-foreach ($args as $a) if (preg_match('/^--([a-z]+)(?:=(.*))?$/', $a, $m)) $opt[$m[1]] = $m[2] ?? '1';
+foreach ($args as $a) if (preg_match('/^--([a-z-]+)(?:=(.*))?$/', $a, $m)) $opt[$m[1]] = $m[2] ?? '1';
 $say = function (string $s) { fwrite(STDOUT, $s . "\n"); };
 
 $news = function () use ($say): int {
@@ -62,8 +63,13 @@ try {
             $say('Import: ' . $r['status'] . ' – ' . $r['note']);
             if ($r['status'] === 'error' && str_contains($r['note'], 'läuft schon')) exit(0);
             exit($r['status'] === 'ok' ? 0 : 1);
+        case 'request':
+            if (isset($opt['wenn-leer']) && gh_import_status()['last_ok']) { $say('Es gibt schon einen erfolgreichen Import – nichts angefordert.'); exit(0); }
+            if (setting('gh_import_req', '') === '') set_setting('gh_import_req', (string)time());
+            $say('Import angefordert – der Server startet ihn innerhalb von 5 Minuten.');
+            exit(0);
         default:
-            fwrite(STDERR, "Aufruf: php tools/gamehub-import.php status|import [--limit=N] [--force]|news|pending\n");
+            fwrite(STDERR, "Aufruf: php tools/gamehub-import.php status|import [--limit=N] [--force]|news|pending|request [--wenn-leer]\n");
             exit(2);
     }
 } catch (Throwable $e) {

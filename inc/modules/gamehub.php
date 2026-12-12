@@ -529,6 +529,38 @@ function gh_cheat_reports_of(int $id, ?Db $db = null): array {
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 
+// ---------------------------------------------------------------- Datenschutz: Export und Löschen (Konto)
+
+/** Alle eigenen Game-Hub-Daten eines Kontos (Datenexport „Meine Daten“) */
+function gh_export_user(int $uid, ?Db $db = null): array {
+    $db = $db ?: gh_db();
+    $q = function (string $sql) use ($db, $uid) { $st = $db->prepare($sql); $st->execute([$uid]); return $st->fetchAll(PDO::FETCH_ASSOC); };
+    return [
+        'watchlist' => $q('SELECT w.game AS wikidata_id, g.title, w.created FROM watch w LEFT JOIN games g ON g.qid = w.game WHERE w.uid = ? ORDER BY w.created'),
+        'cheats' => $q('SELECT id, game AS wikidata_id, platform, kind, title, body, version, status, created, note FROM cheats WHERE author = ? ORDER BY id'),
+        'votes' => $q('SELECT cheat, vote, created FROM cheat_votes WHERE uid = ? ORDER BY created'),
+        'reports' => $q('SELECT cheat, reason, created FROM cheat_reports WHERE uid = ? ORDER BY created'),
+    ];
+}
+/** Konto gelöscht: Merkliste, Stimmen und Meldungen weg; wartende/abgelehnte Beiträge weg; freigegebene bleiben ohne Namen (Konto 0 = „Gelöschtes Konto“) */
+function gh_delete_user(int $uid, ?Db $db = null): void {
+    if ($uid <= 0) return;
+    $db = $db ?: gh_db();
+    $st = $db->prepare('SELECT DISTINCT cheat FROM cheat_votes WHERE uid = ?'); $st->execute([$uid]); $voted = $st->fetchAll(PDO::FETCH_COLUMN);
+    $st = $db->prepare('SELECT DISTINCT cheat FROM cheat_reports WHERE uid = ?'); $st->execute([$uid]); $reported = $st->fetchAll(PDO::FETCH_COLUMN);
+    foreach (['DELETE FROM watch WHERE uid = ?', 'DELETE FROM cheat_votes WHERE uid = ?', 'DELETE FROM cheat_reports WHERE uid = ?',
+              "DELETE FROM cheats WHERE author = ? AND status <> 'approved'", 'UPDATE cheats SET author = 0 WHERE author = ?'] as $sql) $db->prepare($sql)->execute([$uid]);
+    foreach ($voted as $id) {   // Zähler neu berechnen (die Stimmen dieses Kontos zählen nicht mehr)
+        $st = $db->prepare('SELECT SUM(CASE WHEN vote = 1 THEN 1 ELSE 0 END) AS y, SUM(CASE WHEN vote = 0 THEN 1 ELSE 0 END) AS n FROM cheat_votes WHERE cheat = ?'); $st->execute([(int)$id]);
+        $r = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+        $db->prepare('UPDATE cheats SET v_yes = ?, v_no = ? WHERE id = ?')->execute([(int)($r['y'] ?? 0), (int)($r['n'] ?? 0), (int)$id]);
+    }
+    foreach ($reported as $id) {
+        $st = $db->prepare('SELECT COUNT(*) FROM cheat_reports WHERE cheat = ?'); $st->execute([(int)$id]);
+        $db->prepare('UPDATE cheats SET reports = ? WHERE id = ?')->execute([(int)$st->fetchColumn(), (int)$id]);
+    }
+}
+
 // ---------------------------------------------------------------- Bilder: Platzhalter und optionale Steam-Titelbilder (Server holt, Besucher nie)
 
 /** Initialen (bis 2 Zeichen) aus dem Titel */

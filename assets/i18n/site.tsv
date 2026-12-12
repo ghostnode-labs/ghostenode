@@ -1972,3 +1972,99 @@ Status von MC-HOST24 gerade nicht abrufbar	Status of MC-HOST24 currently unavail
 Volle Statusseite von MC-HOST24	Full status page of MC-HOST24	Page d'état complète de MC-HOST24	MC-HOST24 の完全なステータスページ
 in Betrieb	operational	opérationnel	稼働中
 wird geprüft	being checked	vérification en cours	確認中
+// 🎮 Game Hub (gamehub.php)
+Game Hub	Game Hub	Game Hub	ゲームハブ
+Spiele, Termine, Gratis-Spiele, Cheats	Games, release dates, free games, cheats	Jeux, dates de sortie, jeux gratuits, astuces	ゲーム、発売日、無料ゲーム、チート
+Die Spiele-Datenbank der Community: Erscheinungstermine, News, Gratis-Spiele sowie Cheats und Codes für Einzelspieler-Spiele – ohne Werbung, ohne Tracking.	The community's game database: release dates, news, free games and cheats and codes for single-player games – no ads, no tracking.	La base de données de jeux de la communauté : dates de sortie, actualités, jeux gratuits ainsi que triches et codes pour jeux solo – sans publicité, sans suivi.	コミュニティのゲームデータベース：発売日、ニュース、無料ゲーム、シングルプレイ用のチートとコード – 広告もトラッキングもありません。
+Spiel suchen	Search for a game	Rechercher un jeu	ゲームを検索
+Plattform	Platform	Plateforme	プラットフォーム
+Plattformen	Platforms	Plateformes	プラットフォーム
+Genre	Genre	Genre	ジャンル
+Genres	Genres	Genres	ジャンル
+z. B. #	e.g. #	p. ex. #	例：#
+Einzelspieler	Single-player	Solo	シングルプレイ
+Mehrspieler	Multiplayer	Multijoueur	マルチプレイ
+Egal	Any	Peu importe	指定なし
+Ja	Yes	Oui	はい
+Nein (nur Mehrspieler)	No (multiplayer only)	Non (multijoueur uniquement)	いいえ（マルチプレイのみ）
+Passend	Best match	Pertinence	関連度順
+Älteste zuerst	Oldest first	Plus anciens d'abord	古い順
+A–Z	A–Z	A–Z	A–Z
+# Spiele in der Datenbank	# games in the database	# jeux dans la base de données	データベース内のゲーム：#
+Spieldaten:	Game data:	Données de jeux :	ゲームデータ：
+Daten:	Data:	Données :	データ：
+Die Spiele-Datenbank wird gerade aufgebaut. Der erste Import läuft auf dem Server und dauert etwas – danach ist hier alles durchsuchbar.	The game database is being built. The first import runs on the server and takes a while – after that everything here is searchable.	La base de données de jeux est en cours de création. Le premier import s'exécute sur le serveur et prend un moment – ensuite, tout sera consultable ici.	ゲームデータベースを構築中です。最初のインポートはサーバー上で実行され、しばらくかかります。完了後はここで全て検索できます。
+# Treffer	# results	# résultats	#件の結果
+Keine Spiele für diese Auswahl.	No games for this selection.	Aucun jeu pour cette sélection.	この条件に合うゲームはありません。
+Neu & demnächst	New & upcoming	Nouveautés et à venir	新作・近日発売
+Die nächsten # Tage	The next # days	Les # prochains jours	今後#日間
+Keine Termine in den nächsten # Tagen.	No release dates in the next # days.	Aucune date de sortie dans les # prochains jours.	今後#日間の発売予定はありません。
+Zuletzt erschienen	Recently released	Sortis récemment	最近発売
+Die letzten # Tage	The last # days	Les # derniers jours	過去#日間
+Keine Erscheinungen in den letzten # Tagen.	No releases in the last # days.	Aucune sortie au cours des # derniers jours.	過去#日間の発売はありません。
+Neueste News	Latest news	Dernières actualités	最新ニュース
+Noch keine News abgerufen.	No news fetched yet.	Aucune actualité récupérée pour l'instant.	ニュースはまだ取得されていません。
+Nur Titel und Links – gelesen wird bei den Quellen.	Titles and links only – the articles are read at the sources.	Titres et liens uniquement – la lecture se fait chez les sources.	見出しとリンクのみ – 記事は各情報源でお読みください。
+Gratis-Spiele	Free games	Jeux gratuits	無料ゲーム
+Gerade nicht abrufbar.	Currently not available.	Actuellement indisponible.	現在取得できません。
+Gerade keine Angebote für diese Auswahl.	No offers for this selection right now.	Aucune offre pour cette sélection actuellement.	この条件に合うオファーは現在ありません。
+Stand älter als 1 Stunde	Data older than 1 hour	Données datant de plus d'une heure	1時間以上前の情報
+Neueste Cheats & Codes	Latest cheats & codes	Dernières triches et codes	最新のチート＆コード
+Noch keine freigegebenen Beiträge.	No approved posts yet.	Aucune contribution validée pour l'instant.	承認済みの投稿はまだありません。
+Nur Einzelspieler/Offline – von der Community, von der Moderation geprüft.	Single-player/offline only – from the community, checked by moderation.	Solo/hors ligne uniquement – de la communauté, vérifié par la modération.	シングルプレイ／オフラインのみ – コミュニティ投稿、モデレーションが確認。
+Meine Merkliste	My watch list	Ma liste de suivi	マイウォッチリスト
+Noch nichts gemerkt – auf der Seite eines Spiels „Merken“ wählen.	Nothing saved yet – choose “Save” on a game's page.	Rien de mémorisé pour l'instant – choisissez « Mémoriser » sur la page d'un jeu.	まだ何も保存されていません。ゲームのページで「保存」を選んでください。
+Kommende Termine	Upcoming release dates	Prochaines dates de sortie	今後の発売日
+Keine kommenden Termine.	No upcoming release dates.	Aucune date de sortie à venir.	今後の発売予定はありません。
+News zu deinen Spielen	News about your games	Actualités sur vos jeux	保存したゲームのニュース
+# gemerkt	# saved	# mémorisés	保存済み：#
+Zum Merken von Spielen – mit Terminen und News dazu – bitte anmelden.	Please sign in to save games – with release dates and news for them.	Connectez-vous pour mémoriser des jeux – avec dates de sortie et actualités.	ゲームを保存して発売日やニュースを見るにはサインインしてください。
+Meine Beiträge	My posts	Mes contributions	自分の投稿
+Freigegeben	Approved	Validé	承認済み
+Abgelehnt	Rejected	Refusé	却下
+Nichts zu prüfen.	Nothing to review.	Rien à vérifier.	確認するものはありません。
+Wartet auf Prüfung	Waiting for review	En attente de vérification	確認待ち
+Grund der Ablehnung	Reason for rejection	Motif du refus	却下の理由
+Alle Spiele	All games	Tous les jeux	すべてのゲーム
+Merken	Save	Mémoriser	保存
+Gemerkt	Saved	Mémorisé	保存済み
+Anmelden zum Merken	Sign in to save	Se connecter pour mémoriser	サインインして保存
+Erscheinung	Release	Sortie	発売
+Entwickler	Developer	Développeur	開発元
+Altersfreigabe (USK)	Age rating (USK)	Classification d'âge (USK)	年齢区分（USK）
+Spielmodus	Game mode	Mode de jeu	ゲームモード
+Fakten	Facts	Faits	基本情報
+News zu diesem Spiel	News about this game	Actualités sur ce jeu	このゲームのニュース
+Keine passenden News gefunden.	No matching news found.	Aucune actualité correspondante trouvée.	該当するニュースはありません。
+Offizielle Webseite ↗	Official website ↗	Site officiel ↗	公式サイト ↗
+Steam-Store ↗	Steam store ↗	Boutique Steam ↗	Steamストア ↗
+PCGamingWiki (Link, Inhalte dort) ↗	PCGamingWiki (link only, content is there) ↗	PCGamingWiki (lien, contenu sur place) ↗	PCGamingWiki（リンクのみ、内容は先方） ↗
+Cheats & Codes	Cheats & codes	Triches et codes	チート＆コード
+Nur Einzelspieler bzw. Offline: Cheatcodes, Konsolenbefehle, Tipps und Geheimnisse.	Single-player or offline only: cheat codes, console commands, tips and secrets.	Solo ou hors ligne uniquement : codes de triche, commandes console, astuces et secrets.	シングルプレイまたはオフラインのみ：チートコード、コンソールコマンド、ヒント、隠し要素。
+Verboten: Cheats für Online- oder Mehrspieler-Modi, Umgehung von Anti-Cheat, Hacks oder Mods für Online-Spiele.	Not allowed: cheats for online or multiplayer modes, bypassing anti-cheat, hacks or mods for online games.	Interdit : triches pour les modes en ligne ou multijoueur, contournement d'anti-triche, hacks ou mods pour jeux en ligne.	禁止：オンライン／マルチプレイ用のチート、アンチチートの回避、オンラインゲーム向けのハックやMod。
+Verboten: Downloads, Trainer, Programme (EXE), Links jeder Art sowie Kauf- oder Gold-Seiten.	Not allowed: downloads, trainers, programs (EXE), links of any kind, and shopping or gold-selling sites.	Interdit : téléchargements, trainers, programmes (EXE), liens de toute sorte ainsi que sites d'achat ou de vente d'or.	禁止：ダウンロード、トレーナー、プログラム（EXE）、あらゆるリンク、購入・ゴールド販売サイト。
+Nur Text – keine Links und keine Bilder. Jeder Beitrag wird vor der Veröffentlichung von der Moderation geprüft.	Text only – no links and no images. Every post is checked by moderation before it is published.	Texte uniquement – ni liens ni images. Chaque contribution est vérifiée par la modération avant publication.	テキストのみ – リンクも画像も不可。すべての投稿は公開前にモデレーションが確認します。
+Laut Wikidata ist dieses Spiel nur ein Mehrspieler-Spiel. Cheats für Online- oder Mehrspieler-Modi sind nicht erlaubt – bitte nur einreichen, wenn es einen echten Offline-/Einzelspieler-Teil gibt.	According to Wikidata this is a multiplayer-only game. Cheats for online or multiplayer modes are not allowed – please only submit if there is a real offline/single-player part.	Selon Wikidata, ce jeu est uniquement multijoueur. Les triches pour les modes en ligne ou multijoueur sont interdites – ne soumettez que s'il existe une vraie partie hors ligne/solo.	Wikidataによると、このゲームはマルチプレイ専用です。オンライン／マルチプレイ用のチートは禁止です。本物のオフライン／シングルプレイ部分がある場合のみ投稿してください。
+Beitrag einreichen	Submit a post	Soumettre une contribution	投稿する
+Zum Einreichen eines Beitrags bitte anmelden.	Please sign in to submit a post.	Connectez-vous pour soumettre une contribution.	投稿するにはサインインしてください。
+Cheatcode	Cheat code	Code de triche	チートコード
+Konsolenbefehl	Console command	Commande console	コンソールコマンド
+Tipp / Geheimnis	Tip / secret	Astuce / secret	ヒント／隠し要素
+Plattform (z. B. PC, PS5)	Platform (e.g. PC, PS5)	Plateforme (p. ex. PC, PS5)	プラットフォーム（例：PC、PS5）
+Gilt für Version (optional)	Applies to version (optional)	Valable pour la version (facultatif)	対象バージョン（任意）
+Text (Code, Befehl oder Tipp – nur Text, keine Links)	Text (code, command or tip – text only, no links)	Texte (code, commande ou astuce – texte uniquement, pas de liens)	テキスト（コード、コマンド、ヒント – テキストのみ、リンク不可）
+Dieser Beitrag gilt nur für den Einzelspieler- bzw. Offline-Modus und enthält keine Links, Downloads oder Online-Cheats.	This post applies to single-player/offline mode only and contains no links, downloads or online cheats.	Cette contribution ne concerne que le mode solo/hors ligne et ne contient ni lien, ni téléchargement, ni triche en ligne.	この投稿はシングルプレイ／オフラインモード専用で、リンク、ダウンロード、オンラインチートを含みません。
+Funktioniert	Works	Fonctionne	動作する
+z. B. Online-Cheat, Link, falsche Angabe	e.g. online cheat, link, wrong information	p. ex. triche en ligne, lien, information erronée	例：オンラインチート、リンク、誤った情報
+von	by	par	投稿者
+Zur Merkliste hinzugefügt.	Added to your watch list.	Ajouté à votre liste de suivi.	ウォッチリストに追加しました。
+Von der Merkliste entfernt.	Removed from your watch list.	Retiré de votre liste de suivi.	ウォッチリストから削除しました。
+Danke! Dein Beitrag wartet auf die Prüfung durch die Moderation und erscheint nach der Freigabe.	Thank you! Your post is waiting for review by moderation and will appear once approved.	Merci ! Votre contribution attend la vérification de la modération et apparaîtra après validation.	ありがとうございます！投稿はモデレーションの確認待ちで、承認後に表示されます。
+Freigegeben.	Approved.	Validé.	承認しました。
+Abgelehnt.	Rejected.	Refusé.	却下しました。
+Not-Aus ist an – neue Beiträge und Bewertungen sind gerade gesperrt. Lesen bleibt möglich.	Emergency stop is on – new posts and ratings are blocked for now. Reading is still possible.	L'arrêt d'urgence est activé – les nouvelles contributions et évaluations sont bloquées. La lecture reste possible.	緊急停止中のため、新しい投稿と評価は一時的にできません。閲覧は可能です。
+Wartung – neue Beiträge und Bewertungen sind gerade gesperrt.	Maintenance – new posts and ratings are blocked for now.	Maintenance – les nouvelles contributions et évaluations sont bloquées.	メンテナンス中のため、新しい投稿と評価は一時的にできません。
+Bitte bestätigen, dass der Beitrag nur für den Einzelspieler-/Offline-Modus gilt.	Please confirm that the post applies to single-player/offline mode only.	Veuillez confirmer que la contribution ne concerne que le mode solo/hors ligne.	この投稿がシングルプレイ／オフラインモード専用であることを確認してください。
+Spiel nicht gefunden.	Game not found.	Jeu introuvable.	ゲームが見つかりません。
+Diesen Beitrag hast du schon eingereicht.	You have already submitted this post.	Vous avez déjà soumis cette contribution.	この投稿はすでに提出済みです。
+Dieses Spiel gibt es in der Datenbank nicht (oder nicht mehr).	This game is not in the database (any more).	Ce jeu n'est pas (ou plus) dans la base de données.	このゲームはデータベースにありません（または削除されました）。

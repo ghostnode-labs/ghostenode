@@ -278,6 +278,9 @@ $(sa_sources_help)
                     kommt; nie die Haupt-IP (wird sie es später, entfernt update alle Regeln und warnt)
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
+  gamehub [status|import [--limit=N] [--force]|news|an|aus]  🎮 Game Hub: Spiele-Datenbank aus Wikidata (CC0), News-Feeds, Gratis-Spiele (nur der Server ruft ab, nie die
+                    Besucher): import = Spieldaten abgleichen (beim ersten Mal ≈ 20 Minuten, danach nur Neues; --limit=N Probelauf, --force alles neu), news = Feeds jetzt abrufen;
+                    Zeitplan (stündlich News, wöchentlich Import) richten install/update ein – „aus“ entfernt ihn dauerhaft
 
   logs [DIENST] [--zeilen=N]   📜 letzte Zeilen eines von ghostnode verwalteten Dienstes (journalctl, Geheimnisse geschwärzt)
   ui-status | ui-katalog   🪟 für die Windows-App „GhostNode Admin“: Zustand bzw. Befehlskatalog als JSON (nur lesen)
@@ -315,7 +318,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain gamehub agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -440,6 +443,10 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "status an aus" -- "$cur"))
     elif [ "$prev" = fdroid ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status init update aus" -- "$cur"))
+    elif [ "$prev" = gamehub ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status import news an aus" -- "$cur"))
+    elif [ "${COMP_WORDS[1]:-}" = gamehub ] && [ "${COMP_WORDS[2]:-}" = import ] && [[ "$cur" == -* ]]; then
+        COMPREPLY=($(compgen -W "--limit= --force" -- "$cur"))
     elif [ "$prev" = versionen ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste pruefen update" -- "$cur"))
     elif [ "$prev" = update ] && [ "${COMP_WORDS[1]:-}" = versionen ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -508,6 +515,7 @@ for a in "$@"; do
            [ "$CMD" = mail ] && continue       # 9.7: an|aus|dns|check [--leise]|relay an|aus|auto …
            [ "$CMD" = instagram ] && continue   # status|schluessel|update|zugang|aus
            [ "$CMD" = fdroid ] && continue   # status|init|update|aus
+           case "$CMD" in gamehub|spiele) continue ;; esac   # status|import [--limit=N] [--force]|news|an|aus
            case "$CMD" in videocheck|video-hilfe) continue ;; esac   # status|test|an|aus
            case "$CMD" in loginip|login-ip) continue ;; esac   # status|an IP|aus
            case "$CMD" in versionen|versions) continue ;; esac   # liste|pruefen [--leise]|update WERKZEUG|alle [--ja]
@@ -635,6 +643,7 @@ gn_modul_ok 62-upload.sh && . "$GN_MOD_DIR/62-upload.sh"   # gn-upload
 gn_modul_ok 63-videocheck.sh && . "$GN_MOD_DIR/63-videocheck.sh"   # gn-videocheck
 gn_modul_ok 64-loginip.sh && . "$GN_MOD_DIR/64-loginip.sh"   # gn-loginip
 gn_modul_ok 65-zweitdomain.sh && . "$GN_MOD_DIR/65-zweitdomain.sh"   # gn-zweitdomain
+gn_modul_ok 66-gamehub.sh && . "$GN_MOD_DIR/66-gamehub.sh"   # gn-gamehub
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -683,6 +692,7 @@ case "$CMD" in
         if [ "$ROLLE_OPT" = panel ] || pel_installed; then ( pel_install ) || warn "Gameserver-Panel nicht fertig eingerichtet – erneut: $0 pelican install"; fi
         if [ "$ROLLE_OPT" = social ] || mstdn_installed; then ( mstdn_install ) || warn "Mastodon nicht fertig eingerichtet – erneut: $0 mastodon install"; fi
         want fw && { ( if pel_installed; then pel_load; fi; fw_sync ) || warn "Firewall: eigene Regeln nicht vollständig angewendet – Details: $0 firewall status"; }   # 9.8: firewall.rules + Pelican-Ports
+        want web && [ "$RUN_MODE" = systemd ] && { gh_auto || true; }   # 🎮 Game Hub: Zeitplan (News stündlich, Spieldaten wöchentlich), erster Import wird angefordert – bricht nie ab
         want web && lip_auto   # 🔐 Login-IP (nur wenn mit „ghostnode loginip an IP“ eingeschaltet): nginx-Blöcke, ufw ganz oben, Docker – nach der Firewall
         zs_ok
         check_all || true
@@ -707,6 +717,7 @@ case "$CMD" in
         want web && ig_configured && { ig_update || warn "Instagram-Modul: nicht aktualisiert – Details: $0 instagram status"; }   # 9.6: nur wenn eingerichtet (Deploy-Key + Quelle)
         want web && fd_enabled && { fd_update || warn "F-Droid-Paketquelle: nicht (vollständig) aktualisiert – Details: $0 fdroid status"; }   # 9.6: nur wenn eingerichtet (ghostnode fdroid init)
         want web && [ "$RUN_MODE" = systemd ] && vchk_auto   # 🎥 Video-Hilfe der 18+-Prüfung: feste Pakete/Modelle, gehärteter Dienst (abgewählt mit „videocheck aus“ → bleibt aus)
+        want web && [ "$RUN_MODE" = systemd ] && { gh_auto || true; }   # 🎮 Game Hub: Zeitplan erneuern (abgewählt mit „gamehub aus“ → bleibt aus); erster Import wird angefordert
         sa_installed && { sa_update || warn "Social API: nicht aktualisiert – Details: $0 socialapi status"; }   # nur wenn eingerichtet (ghostnode socialapi install)
         mcp_installed && { mcp_update || warn "MCP-Server: nicht aktualisiert – Details: $0 mcp status"; }   # nur wenn eingerichtet (ghostnode mcp install)
         { want web || want db; } && { tune_server || warn "Feinabstimmung übersprungen (PHP-FPM/Datenbank unverändert)."; }   # PHP-FPM + MariaDB nach Kernen/RAM
@@ -851,6 +862,7 @@ case "$CMD" in
     musik-login) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_musik_login ;;
     motd|anmeldebild) cmd_motd ;;   # 🪧 GhostNode-Anmeldebild statt Ubuntu-Werbung (Block „gn-motd“)
     loginip|login-ip) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_loginip ;;   # 🔐 Login-IP (Block „gn-loginip“)
+    gamehub|spiele) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_gamehub ;;   # 🎮 Game Hub (Block „gn-gamehub“)
     videocheck|video-hilfe) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; want web || die "Die Webseite läuft nicht auf diesem Server (Rolle „dienste“)."; cmd_videocheck ;;   # 🎥 Video-Hilfe (Block „gn-videocheck“)
     cli) install_cli; ok "Befehl angelegt: ghostnode → $(readlink -f "$0")"; echo "  Tab-Vervollständigung gilt ab der nächsten Anmeldung (oder sofort: source /etc/bash_completion.d/ghostnode)." ;;
     *) die "Unbekannter Befehl: $CMD – Hilfe: ghostnode help" ;;

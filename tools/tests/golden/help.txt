@@ -163,6 +163,9 @@ Einstellungen
                     kommt; nie die Haupt-IP (wird sie es später, entfernt update alle Regeln und warnt)
   fdroid [status|init|update|aus]  📦 eigene F-Droid-Paketquelle https://<domain>/fdroid/repo: init = Signier-Schlüssel (nur root) +
                     Fingerabdruck, update = Android-APKs der Releases prüfen (Größe, SHA-256, Prüfliste bzw. .sig) und signiert veröffentlichen (täglich)
+  gamehub [status|import [--limit=N] [--force]|news|an|aus]  🎮 Game Hub: Spiele-Datenbank aus Wikidata (CC0), News-Feeds, Gratis-Spiele (nur der Server ruft ab, nie die
+                    Besucher): import = Spieldaten abgleichen (beim ersten Mal ≈ 20 Minuten, danach nur Neues; --limit=N Probelauf, --force alles neu), news = Feeds jetzt abrufen;
+                    Zeitplan (stündlich News, wöchentlich Import) richten install/update ein – „aus“ entfernt ihn dauerhaft
 
   logs [DIENST] [--zeilen=N]   📜 letzte Zeilen eines von ghostnode verwalteten Dienstes (journalctl, Geheimnisse geschwärzt)
   ui-status | ui-katalog   🪟 für die Windows-App „GhostNode Admin“: Zustand bzw. Befehlskatalog als JSON (nur lesen)

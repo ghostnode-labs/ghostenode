@@ -842,6 +842,23 @@
 :root[data-site-theme="warm"] .tp-zzz { color: #0056d4; text-shadow: none; }
 :root[data-site-theme="warm"] .tp-prop { filter: drop-shadow(0 2px 2px rgba(250,249,245,0.45)); }
 :root[data-site-theme="warm"] .snd-src-list a { color: var(--accent-cyan, #8f3e1f); }
+/* ---- gamehub.css ---- */
+:root[data-site-theme="warm"] .gh-cover { color: #141413; }
+:root[data-site-theme="warm"] .gh-cover > span { text-shadow: none; }
+:root[data-site-theme="warm"] .gh-h0 { background: linear-gradient(135deg, #e8e6dc, #faf9f5); }
+:root[data-site-theme="warm"] .gh-h1 { background: linear-gradient(135deg, #e8e6dc, #faf9f5); }
+:root[data-site-theme="warm"] .gh-h2 { background: linear-gradient(135deg, #e8e6dc, #faf9f5); }
+:root[data-site-theme="warm"] .gh-h3 { background: linear-gradient(135deg, #e8e6dc, #faf9f5); }
+:root[data-site-theme="warm"] .gh-h4 { background: linear-gradient(135deg, #e8e6dc, #faf9f5); }
+:root[data-site-theme="warm"] .gh-h5 { background: linear-gradient(135deg, #e8e6dc, #faf9f5); }
+:root[data-site-theme="warm"] .gh-h6 { background: linear-gradient(135deg, #6a9bcc, #faf9f5); }
+:root[data-site-theme="warm"] .gh-h7 { background: linear-gradient(135deg, #6a9bcc, #e8e6dc); }
+:root[data-site-theme="warm"] .gh-h8 { background: linear-gradient(135deg, #788c5d, #e8e6dc); }
+:root[data-site-theme="warm"] .gh-h9 { background: linear-gradient(135deg, #788c5d, #e8e6dc); }
+:root[data-site-theme="warm"] .gh-h10 { background: linear-gradient(135deg, #d97757, #e8e6dc); }
+:root[data-site-theme="warm"] .gh-h11 { background: linear-gradient(135deg, #d97757, #e8e6dc); }
+:root[data-site-theme="warm"] .gh-cheat pre { background: rgba(255,255,255,0.15); }
+:root[data-site-theme="warm"] .gh-vote .btn[aria-pressed="true"] { background: var(--w-orange); color: #141413; }
 /* ---- hilfe.php ---- */
 :root[data-site-theme="warm"] .hw-body pre { background: rgba(250,249,245,0.27); }
 /* ---- hubside.css ---- */
