@@ -1,0 +1,78 @@
+{
+    "head": {
+        "vars": [
+            "g",
+            "m"
+        ]
+    },
+    "results": {
+        "bindings": [
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q100042"
+                },
+                "m": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "2026-11-14T10:42:13Z"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q100096"
+                },
+                "m": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "2026-11-14T15:38:22Z"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q102303"
+                },
+                "m": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "2026-11-14T12:59:46Z"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q106827"
+                },
+                "m": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "2026-11-14T10:06:54Z"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q110607"
+                },
+                "m": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "2026-10-30T01:17:30Z"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q112912"
+                },
+                "m": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "2026-11-22T11:10:06Z"
+                }
+            }
+        ]
+    }
+}

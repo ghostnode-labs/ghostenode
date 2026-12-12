@@ -1,0 +1,179 @@
+{
+    "head": {
+        "vars": [
+            "g",
+            "date",
+            "de",
+            "en",
+            "steam",
+            "gog",
+            "pcgw",
+            "site"
+        ]
+    },
+    "results": {
+        "bindings": [
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q100042"
+                },
+                "date": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "1987-01-01T00:00:00Z"
+                },
+                "en": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Blasteroids"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q100096"
+                },
+                "date": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "1994-12-16T00:00:00Z"
+                },
+                "en": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Mega Man X2"
+                },
+                "de": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Mega Man X2"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q102303"
+                },
+                "date": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "1979-01-01T00:00:00Z"
+                },
+                "en": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Akalabeth: World of Doom"
+                },
+                "de": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Akalabeth"
+                },
+                "gog": {
+                    "type": "literal",
+                    "value": "game/akalabeth_world_of_doom"
+                },
+                "pcgw": {
+                    "type": "literal",
+                    "value": "Akalabeth:_World_of_Doom"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q106827"
+                },
+                "date": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "2003-06-23T00:00:00Z"
+                },
+                "en": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Second Life"
+                },
+                "de": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Second Life"
+                },
+                "site": {
+                    "type": "uri",
+                    "value": "https://secondlife.com/"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q110607"
+                },
+                "date": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "2004-04-28T00:00:00Z"
+                },
+                "en": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Clannad"
+                },
+                "de": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Clannad"
+                },
+                "pcgw": {
+                    "type": "literal",
+                    "value": "Clannad"
+                },
+                "site": {
+                    "type": "uri",
+                    "value": "https://key.visualarts.gr.jp/product/clannad/"
+                },
+                "steam": {
+                    "type": "literal",
+                    "value": "324160"
+                }
+            },
+            {
+                "g": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q112912"
+                },
+                "date": {
+                    "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "type": "literal",
+                    "value": "2012-01-01T00:00:00Z"
+                },
+                "en": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Lego Batman 2: DC Super Heroes"
+                },
+                "de": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Lego Batman 2: DC Super Heroes"
+                },
+                "gog": {
+                    "type": "literal",
+                    "value": "game/legor_batman_2_dc_super_heroes"
+                },
+                "pcgw": {
+                    "type": "literal",
+                    "value": "Lego_Batman_2:_DC_Super_Heroes"
+                },
+                "site": {
+                    "type": "uri",
+                    "value": "http://dcuniversesuperheroes.lego.com"
+                },
+                "steam": {
+                    "type": "literal",
+                    "value": "213330"
+                }
+            }
+        ]
+    }
+}

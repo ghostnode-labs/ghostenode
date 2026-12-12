@@ -106,9 +106,21 @@ function gh_mode_flags(array $modeIds, array $names): array {
     foreach ($modeIds as $id) {
         $n = mb_strtolower(($names[$id]['en'] ?? '') . ' ' . ($names[$id]['de'] ?? ''));
         if ($id === GH_Q_SOLO || preg_match('/single.?player|einzelspieler/u', $n)) $solo = 1;
-        if ($id === GH_Q_MULTI || preg_match('/multi.?player|mehrspieler|co-?op|massively|\bmmo/u', $n)) $multi = 1;
+        if ($id === GH_Q_MULTI || preg_match('/multi.?player|mehrspieler|co-?op|koop|massively|\bmmo|two.?player|zwei.?spieler|hot.?seat|player versus player|\bpvp\b|local area network|online game|online-spiel/u', $n)) $multi = 1;
     }
     return [$solo, $multi];
+}
+
+/** Wikidata „adult video game“ (Q3362070): der Game Hub zeigt keine 18+-Spiele – solche Spiele werden beim Import übersprungen */
+const GH_ADULT_GENRE_IDS = [3362070];
+/** Hat das Spiel ein 18+-Genre (Nummer oder Name des Begriffs, de/en)? Dann kommt es nie in die Datenbank (nur ein unsichtbarer Platzhalter). */
+function gh_adult_genre(array $genreIds, array $names): bool {
+    foreach ($genreIds as $id) {
+        if (in_array((int)$id, GH_ADULT_GENRE_IDS, true)) return true;
+        $n = mb_strtolower(($names[$id]['en'] ?? '') . ' ' . ($names[$id]['de'] ?? ''));
+        if (preg_match('/\b(adult|erotic|eroge|hentai|porn\w*|nsfw)\b|erwachsene|erotik|pornogra|\bsex(?:ual)?\b/u', $n)) return true;
+    }
+    return false;
 }
 
 /** Ein Block: laden (3 Abfragen) und in EINER Transaktion schreiben. Wirft GhError, ohne etwas zu verändern. @return int geschriebene Spiele */
@@ -133,9 +145,9 @@ function gh_import_batch(array $ids, array $mods, int $runId, ?Db $db = null): i
         foreach ($labels as $id => $l) $tu->execute([$id, $need[$id] ?? '', $l['de'] ?? '', $l['en'] ?? '', $now]);
         foreach (array_diff(array_keys($need), array_keys($have), array_keys($labels)) as $id) $tu->execute([$id, $need[$id], '', '', $now]);   // ohne Namen: bleibt unsichtbar, wird später erneut versucht
         $names = [];
-        $modeIds = array_unique(array_merge(...array_map(fn($r) => array_values($r['mode'] ?? []), $rel ?: [[]])));
-        if ($modeIds) {
-            $st = $db->prepare('SELECT id, name_de, name_en FROM terms WHERE id IN (' . implode(',', array_fill(0, count($modeIds), '?')) . ')'); $st->execute(array_values($modeIds));
+        $nameIds = array_unique(array_merge(...array_map(fn($r) => array_merge(array_values($r['mode'] ?? []), array_values($r['genre'] ?? [])), $rel ?: [[]])));
+        foreach (array_chunk(array_values($nameIds), 500) as $chunk) {
+            $st = $db->prepare('SELECT id, name_de, name_en FROM terms WHERE id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')'); $st->execute($chunk);
             foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $names[(int)$r['id']] = ['de' => (string)$r['name_de'], 'en' => (string)$r['name_en']];
         }
         $gu = $db->prepare('INSERT INTO games (qid, title, title_de, title_en, norm, n_de, n_en, tsort, rel_date, rel_prec, rel_year, steam_id, gog_id, pcgw_id, website, solo, multi, deleted, seen, updated, wd_mod)
@@ -151,8 +163,10 @@ function gh_import_batch(array $ids, array $mods, int $runId, ?Db $db = null): i
             if (!$m) continue;
             $de = mb_substr(gm_line($m['de'], 250), 0, 250); $en = mb_substr(gm_line($m['en'], 250), 0, 250);
             $title = $de !== '' ? $de : $en;
-            if ($title === '' || preg_match('/^Q\d+$/', $title)) {   // ohne Namen nicht anzeigbar: nur ein unsichtbarer Platzhalter (deleted = 2), damit der nächste Lauf ihn nicht jedes Mal neu lädt
+            // ohne Namen nicht anzeigbar bzw. 18+-Genre (kein 18+ im Game Hub): nur ein unsichtbarer Platzhalter (deleted = 2), damit der nächste Lauf ihn nicht jedes Mal neu lädt
+            if ($title === '' || preg_match('/^Q\d+$/', $title) || gh_adult_genre(array_values($rel[$q]['genre'] ?? []), $names)) {
                 $su->execute([$q, $runId, $now, (int)($mods[$q] ?? 0)]);
+                $gd->execute([$q]);
                 continue;
             }
             [$rd, $rp, $ry] = gh_parse_date($m['date']);

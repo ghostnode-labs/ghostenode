@@ -49,7 +49,7 @@ t(in_array('gamehub.php', SUPPORT_PAGES, true), 'Unterstützen-Fußzeile erlaubt
 
 // ---------- Attrappe für Wikidata, Feeds, GamerPower ----------
 $fx = $root . '/tools/tests/fixtures/gamehub';
-$NET = ['calls' => [], 'fail_main' => false, 'rate429' => 0, 'feeds' => [], 'gp' => (string)file_get_contents($fx . '/gamerpower.json'), 'gp_code' => 200, 'bytes' => []];
+$NET = ['fixtures' => $fx, 'real' => false, 'calls' => [], 'fail_main' => false, 'rate429' => 0, 'feeds' => [], 'gp' => (string)file_get_contents($fx . '/gamerpower.json'), 'gp_code' => 200, 'bytes' => []];
 $ymd = fn(int $days) => date('Y-m-d', $NOW + $days * 86400) . 'T00:00:00Z';
 $WD = ['games' => [
     1 => ['mod' => 1000, 'de' => 'The Legend of Zelda: Breath of the Wild', 'en' => 'The Legend of Zelda: Breath of the Wild', 'date' => '2017-03-03T00:00:00Z', 'site' => 'https://www.zelda.com/breath-of-the-wild/'],
@@ -65,6 +65,9 @@ $WD = ['games' => [
     11 => ['mod' => 1000, 'de' => 'Shadow Warrior Chronicles', 'en' => 'Shadow Warrior Chronicles', 'date' => '2012-02-06T00:00:00Z'],
     12 => ['mod' => 1000, 'de' => 'Doom', 'en' => 'Doom', 'date' => '2016-05-13T00:00:00Z'],
     13 => ['mod' => 1000, 'de' => '', 'en' => ''],   // ohne Namen → wird nicht übernommen
+    15 => ['mod' => 1000, 'de' => 'Adult Test Game', 'en' => 'Adult Test Game', 'date' => '2019-01-02T00:00:00Z'],
+    16 => ['mod' => 1000, 'de' => '', 'en' => 'Hidden Hentai Title', 'date' => '2019-01-03T00:00:00Z'],
+    17 => ['mod' => 1000, 'de' => 'Erotik Beispiel', 'en' => '', 'date' => '2019-01-04T00:00:00Z'],
     14 => ['mod' => 1000, 'de' => 'Unsichere Werte', 'en' => 'Unsafe Values', 'steam' => 'abc', 'site' => 'javascript:alert(1)', 'gog' => '../etc', 'pcgw' => 'Mit Leerzeichen', 'date' => '1850-05-05T00:00:00Z'],
 ], 'rel' => [
     1 => ['platform' => [19610114, 15618653], 'genre' => [501], 'developer' => [601], 'publisher' => [601], 'mode' => [208850], 'usk' => [701]],
@@ -73,7 +76,11 @@ $WD = ['games' => [
     4 => ['platform' => [1406], 'genre' => [504], 'developer' => [602], 'mode' => [6895044]],
     5 => ['platform' => [1406, 19610114], 'genre' => [501], 'mode' => [208850]],
     9 => ['platform' => [1406], 'genre' => [501]],
+    15 => ['platform' => [1406], 'genre' => [3362070, 501], 'mode' => [208850]],
+    16 => ['platform' => [1406], 'genre' => [506]],
+    17 => ['platform' => [1406], 'genre' => [507]],
 ], 'labels' => [
+    3362070 => ['de' => 'Videospiele für Erwachsene', 'en' => 'adult video game'], 506 => ['en' => 'hentai game'], 507 => ['de' => 'Erotikspiel'],
     1406 => ['de' => 'Microsoft Windows', 'en' => 'Microsoft Windows'], 19610114 => ['en' => 'Nintendo Switch'], 15618653 => ['de' => 'Wii U', 'en' => 'Wii U'],
     501 => ['de' => 'Action-Adventure', 'en' => 'action-adventure game'], 502 => ['de' => 'Puzzlespiel', 'en' => 'puzzle video game'], 503 => ['de' => 'Strategiespiel', 'en' => 'strategy video game'], 504 => ['en' => 'first-person shooter'],
     601 => ['de' => 'Nintendo', 'en' => 'Nintendo'], 602 => ['de' => 'Valve', 'en' => 'Valve Corporation'],
@@ -90,6 +97,11 @@ $GLOBALS['__net_http'] = function ($method, $url, $ip, $headers, $body) use (&$N
     $ok = fn(string $b, string $ct = 'application/json') => ['code' => 200, 'headers' => ['content-type' => $ct], 'body' => $b, 'error' => ''];
     if ($host === 'query.wikidata.org') {
         parse_str((string)$body, $p); $q = (string)($p['query'] ?? '');
+        if (!empty($NET['real'])) {   // echte, gekürzte Antworten von Wikidata (tools/tests/fixtures/gamehub/wikidata-*.json)
+            $kind = strpos($q, 'schema:dateModified') !== false ? 'enum' : (strpos($q, 'GROUP BY ?g') !== false ? 'main' : (strpos($q, 'BIND("platform"') !== false ? 'rel' : (strpos($q, 'rdfs:label ?l') !== false ? 'labels' : '')));
+            $f = $NET['fixtures'] . '/wikidata-' . $kind . '.json';
+            return $kind !== '' && is_file($f) ? $ok((string)file_get_contents($f)) : ['code' => 400, 'headers' => [], 'body' => '', 'error' => ''];
+        }
         if (!empty($NET['fail_all'])) return ['code' => 503, 'headers' => [], 'body' => 'down', 'error' => ''];
         if ($NET['rate429'] > 0) { $NET['rate429']--; return ['code' => 429, 'headers' => ['retry-after' => '3'], 'body' => 'slow down', 'error' => '']; }
         preg_match_all('/wd:Q(\d+)/', $q, $m); $ids = array_map('intval', $m[1]);
@@ -148,6 +160,10 @@ t($g1['terms']['platform'] === [15618653 => 'Wii U', 19610114 => 'Nintendo Switc
 $g14 = gh_game(14);
 t($g14 && $g14['steam_id'] === '' && $g14['website'] === '' && $g14['gog_id'] === '' && $g14['pcgw_id'] === '' && (int)$g14['rel_date'] === 0, 'Q14: unsichere Werte (Steam „abc“, javascript:-Adresse, GOG „../etc“, PCGW mit Leerzeichen, Jahr 1850) werden verworfen');
 t(gh_norm('Ärger im Paradies') === $db->query('SELECT n_de FROM games WHERE qid = 8')->fetchColumn() && strpos((string)$db->query('SELECT norm FROM games WHERE qid = 8')->fetchColumn(), 'trouble in paradise') !== false, 'Suchform (norm, n_de) gespeichert, beide Sprachen durchsuchbar');
+// 18+: der Game Hub zeigt keine 18+-Spiele (Genre „adult video game“ u. Ä.) – nur unsichtbare Platzhalter
+t((int)$db->query('SELECT COUNT(*) FROM games WHERE qid IN (15, 16, 17) AND deleted = 2')->fetchColumn() === 3 && gh_game(15) === null && gh_game(16) === null && gh_game(17) === null && gh_search(['q' => 'adult test'])['total'] === 0 && gh_search(['q' => 'hentai'])['total'] === 0 && gh_search(['q' => 'erotik'])['total'] === 0
+    && (int)$db->query('SELECT COUNT(*) FROM game_terms WHERE game IN (15, 16, 17)')->fetchColumn() === 0 && gh_news_title_games('Adult Test Game kommt bald') === [], '18+-Spiele (Wikidata-Genre „adult video game“, „hentai game“, „Erotikspiel“) werden nie angezeigt, gesucht oder zugeordnet');
+t(gh_adult_genre([501], [501 => ['en' => 'action-adventure game']]) === false && gh_adult_genre([1], [1 => ['en' => 'young adult fiction game']]) === true && gh_adult_genre([GH_ADULT_GENRE_IDS[0]], []) === true && gh_adult_genre([2], [2 => ['de' => 'Rollenspiel']]) === false, 'gh_adult_genre: Nummer und Name, normale Genres bleiben');
 $imp = $db->query('SELECT * FROM imports ORDER BY id DESC LIMIT 1')->fetch(PDO::FETCH_ASSOC);
 t($imp && $imp['status'] === 'ok' && (int)$imp['finished'] > 0 && (int)$imp['n_games'] === 13, 'Import-Protokoll (imports): ok, Zeit, Anzahl');
 // zweiter Lauf: nichts geändert → keine Detail-Abfragen, nichts doppelt
@@ -161,7 +177,7 @@ $r = gh_import_run(['pause' => 0]);
 t($r['games'] === 1 && gh_game(2)['title'] === 'Portal 2 (Neu)' && count(gh_game(2)['terms']['platform']) === 2, 'geänderter Eintrag wird neu geladen (Upsert), Plattformen ersetzt');
 // force
 $r = gh_import_run(['pause' => 0, 'force' => true]);
-t($r['games'] === 13 && (int)$db->query('SELECT COUNT(*) FROM games')->fetchColumn() === 14, '--force lädt alles neu, ohne Duplikate');
+t($r['games'] === 13 && (int)$db->query('SELECT COUNT(*) FROM games')->fetchColumn() === 17, '--force lädt alles neu, ohne Duplikate');
 // Probelauf
 $r = gh_import_run(['pause' => 0, 'limit' => 3]);
 t($r['status'] === 'ok' && (int)$db->query('SELECT COUNT(*) FROM games WHERE deleted = 1')->fetchColumn() === 0, 'Probelauf (limit): markiert nichts als entfernt');
@@ -203,7 +219,7 @@ $lk = gh_lock('import'); $r = gh_import_run(['pause' => 0]);
 t($lk && $r['status'] === 'error' && strpos($r['note'], 'läuft schon') !== false && gh_import_running(), 'zweiter paralleler Import wird abgewiesen (Sperre)');
 @flock($lk, LOCK_UN); fclose($lk);
 t(!gh_import_running(), 'Sperre ist wieder frei');
-t(gh_mode_flags([777], [777 => ['en' => 'co-op video game']]) === [0, 1] && gh_mode_flags([778], [778 => ['de' => 'Einzelspieler-Spiel']]) === [1, 0] && gh_mode_flags([GH_Q_SOLO, GH_Q_MULTI], []) === [1, 1] && gh_mode_flags([], []) === [0, 0], 'Spielmodus: Wikidata-Nummern und Namen → Einzel-/Mehrspieler');
+t(gh_mode_flags([777], [777 => ['en' => 'co-op video game']]) === [0, 1] && gh_mode_flags([778], [778 => ['de' => 'Einzelspieler-Spiel']]) === [1, 0] && gh_mode_flags([GH_Q_SOLO, GH_Q_MULTI], []) === [1, 1] && gh_mode_flags([], []) === [0, 0] && gh_mode_flags([1, 2, 3, 4], [1 => ['en' => 'two-player video game'], 2 => ['de' => 'Koop-Modus'], 3 => ['en' => 'hotseat'], 4 => ['en' => 'online game']]) === [0, 1] && gh_mode_flags([5], [5 => ['en' => 'player versus player']]) === [0, 1], 'Spielmodus: Wikidata-Nummern und Namen → Einzel-/Mehrspieler');
 $q = (string)$NET['calls'][0][2];
 t(strpos($q, 'format=json') !== false && strpos(urldecode($q), 'wdt:P31 wd:Q7889') !== false, 'Abfrage per POST an den SPARQL-Endpunkt (Spiele = Instanz von Videospiel)');
 
@@ -226,7 +242,7 @@ foreach (["' OR 1=1 --", '"; DROP TABLE games; --', "zelda' UNION SELECT * FROM 
     try { $res = gh_search(['q' => $bad]); $ok = $res['total'] === 0; } catch (Throwable $e) { $ok = false; }
     if (!$ok) { t(false, 'SQL-Einschleusung/Sonderzeichen „' . $bad . '“ liefert 0 Treffer ohne Fehler'); }
 }
-t((int)$db->query('SELECT COUNT(*) FROM games')->fetchColumn() === 14 && in_array('games', db_tables($db), true), 'SQL-Einschleusung/Sonderzeichen: 0 Treffer, Tabelle unversehrt');
+t((int)$db->query('SELECT COUNT(*) FROM games')->fetchColumn() === 17 && in_array('games', db_tables($db), true), 'SQL-Einschleusung/Sonderzeichen: 0 Treffer, Tabelle unversehrt');
 $fl = gh_filter(['q' => str_repeat('a', 500), 'platform' => '1 OR 1=1', 'genre' => 'x', 'year' => 'abc', 'solo' => "1' OR '1", 'sort' => 'DROP', 'page' => '-5']);
 t(mb_strlen($fl['q']) === GH_MAX_Q && $fl['platform'] === 1 && $fl['genre'] === 0 && $fl['year'] === 0 && $fl['solo'] === '' && $fl['sort'] === 'rel' && $fl['page'] === 1, 'Eingaben begrenzt/bereinigt (Länge, Zahlen, Auswahl)');
 t(gh_search(['q' => 'a b c d e f g h i j k l'])['total'] >= 0, 'höchstens 5 Suchwörter (kein Fehler bei vielen)');
@@ -512,6 +528,20 @@ gh_import_request($u('adm'));
 t(setting('gh_import_req') !== '' && (int)$sdb->query("SELECT COUNT(*) FROM audit_log WHERE action = 'Game Hub: Import angefordert'")->fetchColumn() === 1, 'Import angefordert (Wunsch gespeichert, protokolliert)');
 $lk = gh_lock('import'); t(throws(fn() => gh_import_request($u('adm')), 'läuft', InvalidArgumentException::class), 'läuft schon ein Import: kein zweiter Wunsch'); flock($lk, LOCK_UN); fclose($lk);
 set_setting('gh_import_req', '');
+
+
+// ---------- Import mit echten Wikidata-Antworten (gekürzte Mitschnitte, 6 Spiele) ----------
+$NET['real'] = true;
+$r = gh_import_run(['pause' => 0, 'limit' => 6]);
+$NET['real'] = false;
+$cl = gh_game(110607); $mm = gh_game(100096); $lb = gh_game(112912); $ak = gh_game(102303); $bl = gh_game(100042);
+t($r['status'] === 'ok' && $r['games'] === 5 && (int)$db->query('SELECT COUNT(*) FROM games WHERE qid IN (100042, 100096, 102303, 110607, 112912) AND deleted = 0')->fetchColumn() === 5, 'echte Wikidata-Antworten: 5 Spiele importiert (' . $r['note'] . ')');
+t((int)$db->query('SELECT deleted FROM games WHERE qid = 106827')->fetchColumn() === 2 && gh_game(106827) === null && gh_search(['q' => 'second life'])['total'] === 0, 'echte Daten: „Second Life“ hat das Wikidata-Genre „Videospiele für Erwachsene“ → wird nicht angezeigt (kein 18+ im Game Hub)');
+t($cl && $cl['title'] === 'Clannad' && (int)$cl['rel_date'] === 20040428 && (int)$cl['rel_prec'] === 11 && $cl['steam_id'] === '324160' && $cl['pcgw_id'] === 'Clannad' && $cl['website'] === 'https://key.visualarts.gr.jp/product/clannad/' && (int)$cl['solo'] === 1 && (int)$cl['multi'] === 0
+    && in_array('PlayStation 3', $cl['terms']['platform'], true) && in_array('Visual Novel', $cl['terms']['genre'], true) && in_array('Key', $cl['terms']['developer'], true), 'echte Daten: Clannad (Datum, Steam, PCGW, Website, Plattformen, Genre, Entwickler, Einzelspieler)');
+t($mm && (int)$mm['rel_date'] === 19941216 && in_array('USK 6', $mm['terms']['usk'], true) && in_array('Capcom', $mm['terms']['developer'], true) && (int)$bl['rel_prec'] === 9 && (int)$bl['solo'] === 1 && (int)$bl['multi'] === 1, 'echte Daten: Mega Man X2 (USK 6, Capcom), Blasteroids (nur Jahr; Einzel- und Mehrspieler)');
+t($ak && $ak['title_en'] === 'Akalabeth: World of Doom' && $ak['title'] === 'Akalabeth' && strpos((string)$db->query('SELECT norm FROM games WHERE qid = 102303')->fetchColumn(), 'akalabeth world of doom') !== false && array_column(gh_links($ak), 2) === ['https://www.pcgamingwiki.com/wiki/Akalabeth%3A_World_of_Doom'], 'echte Daten: Akalabeth (deutscher Titel, englischer in der Suchform, PCGamingWiki-Link mit Doppelpunkt codiert)');
+t($lb && strpos($lb['website'], 'http://') === 0 && !array_filter(gh_links($lb), fn($l) => $l[1] === 'Offizielle Webseite') && array_column(gh_links($lb), 2) === ['https://store.steampowered.com/app/213330/', 'https://www.pcgamingwiki.com/wiki/Lego_Batman_2%3A_DC_Super_Heroes'], 'echte Daten: Website nur mit http → kein Link; Steam und PCGW als Link');
 
 // ---------- Kommandozeile (tools/gamehub-import.php) ----------
 file_put_contents($tmp . '/cfg.json', json_encode($cfg));

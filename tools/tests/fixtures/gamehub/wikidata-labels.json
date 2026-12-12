@@ -1,0 +1,903 @@
+{
+    "head": {
+        "vars": [
+            "t",
+            "l"
+        ]
+    },
+    "results": {
+        "bindings": [
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q94"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Android"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q388"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Linux"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1406"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Microsoft Windows"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q8079"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Wii"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q8079"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Wii"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q10683"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "PlayStation 3"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q10683"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "PlayStation 3"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q23882"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Sinclair ZX Spectrum"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q23882"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "ZX Spectrum"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q14116"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "macOS"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q14428"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Capcom"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q14428"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Capcom"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q56942"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Wii U"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q56942"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Wii U"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q86853"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Linden Lab"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q86853"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Linden Lab"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q99775"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Commodore 64"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q99775"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Commodore 64"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q170325"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "PlayStation Portable"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q170325"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "PlayStation Portable"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q170434"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "DOS"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q170323"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Nintendo DS"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q170323"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Nintendo DS"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q188808"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "PlayStation Vita"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q188808"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "PlayStation Vita"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q201652"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Apple-II-Serie"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q201652"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Apple II series"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q208850"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Einzelspieler"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q170434"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "PC-kompatibles DOS"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q183259"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Super Nintendo Entertainment System"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q183259"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Super Nintendo Entertainment System"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q208850"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "single-player video game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q270948"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Actionspiel"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q270948"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "action game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q319269"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Richard Garriott"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q319269"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Richard Garriott"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q343568"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "action-adventure game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q343568"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Action-Adventure"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q444835"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "virtual world"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q444835"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "virtuelle Welt"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q478829"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Amstrad CPC"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q478829"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Amstrad CPC"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q689445"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "visual novel"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q689445"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Visual Novel"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q690342"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "harem"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q690342"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Harem"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q744038"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Computer-Rollenspiel"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q744038"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "role-playing video game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q847101"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Prototype"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q853547"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "MSX"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q853547"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "MSX"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q862490"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "massively multiplayer online game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q862490"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Massively Multiplayer Online Game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1044478"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Shoot ’em up"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1044478"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "shoot 'em up"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1061580"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Atari Games"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1061580"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Atari Games"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1143528"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Key"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1143528"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Key"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1148541"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Visual Arts"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q1148541"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Visual Art’s"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q2319420"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Warner Bros. Games"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q2319420"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Warner Bros. Games"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q2568920"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Traveller’s Tales"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q2568920"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Traveller's Tales"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q3362070"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Videospiele für Erwachsene"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q3362070"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "erotic video game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q3796545"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Image Works"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q3796545"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Image Works"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q5020736"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "California Pacific Computer Company"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q5020736"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "California Pacific Computer Company"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q6895044"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Mehrspieler"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q6895044"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "multiplayer video game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q8018891"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "romance adventure game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q21192427"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "crossover fiction"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q124986412"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "massively multiplayer online social game"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q14920391"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "USK 6"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q14920391"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "USK 6"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q18356743"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Sekai Project"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q18356743"
+                },
+                "l": {
+                    "xml:lang": "en",
+                    "type": "literal",
+                    "value": "Sekai Project"
+                }
+            },
+            {
+                "t": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q21192427"
+                },
+                "l": {
+                    "xml:lang": "de",
+                    "type": "literal",
+                    "value": "Crossover"
+                }
+            }
+        ]
+    }
+}
