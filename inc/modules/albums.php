@@ -1,0 +1,439 @@
+<?php
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * 9.9 📸 Geteilte Foto-Alben für VRC Nexus – Ende-zu-Ende verschlüsselt. Die Webseite sieht NIE Bilder oder Schlüssel.
+ *
+ *  Gespeichert wird nur: Album (Name, Art, Besitzer:in, Club/Event), Mitglieder, je Bild der Chiffretext (Datei außerhalb des Web-Ordners),
+ *  ein kleiner verschlüsselter Metadaten-Block (Bildunterschrift usw., ebenfalls Chiffretext), Größe, Zeit, Autor:in, Gerät,
+ *  Bild-ID (pid) und Schlüssel-ID (kid). Schlüssel erzeugt und verteilt die App (backend/albums.js) über die vorhandenen 1:1-Sitzungen
+ *  des Privat-Chats – wie bei den 🔒-Kanälen (rooms.php/roomcrypt.js). EXIF/GPS entfernt die App VOR dem Verschlüsseln.
+ *
+ *  Arten:
+ *   - friends: Mitglieder lädt die Besitzerin/der Besitzer ein (album_members).
+ *   - club:    Mitglieder = aktive Mitglieder eines Clubs (nur Club-Leitung legt an). Nie für 18+-Clubs.
+ *   - event:   Foto-Wand eines Club-Events: Mitglieder = Zusagen („going“) + Club-Leitung. Hochladen ab Beginn bis 30 Tage nach dem Ende.
+ *              Moderation (Bilder löschen, Meldungen sehen) durch die Event-Leitung (= Club-Leitung).
+ *  Epoche = Prüfsumme über die aktuelle Mitgliederliste + Zähler „gen“. Ändert sich die Liste (Mitglied entfernt, Zusage zurückgezogen …),
+ *  ändert sich die Epoche → die App muss für neue Bilder einen neuen Album-Schlüssel erzeugen, den Entfernte nie bekommen.
+ *  Melden ohne Bruch der Verschlüsselung: das meldende Mitglied legt das entschlüsselte Bild + die Ed25519-Signatur der Autorin/des Autors
+ *  (Identitätsschlüssel des Chat-Geräts) vor; die Webseite prüft die Signatur über sha256(Bild) – nur dieses eine Bild wird lesbar.
+ *  Grenzen: Kontingent je Konto (Rollen-Kontingent des Upload-Dienstes bei verbundenem GhostNode-Konto, sonst album_quota_mb),
+ *  Dateigröße, 100 Mitglieder je Album (Schlüssel gehen an jedes Gerät), Bremse je Konto. Nie 18+ – Alben sind jugendfrei.
+ *  Löschen: Album-Besitzer:in löscht alles; Konto-Löschung (me.php) löscht eigene Alben und eigene Bilder.
+ * Eigene Umsetzung für GhostNode Labs (Aufbau nach dem eigenen Muster der verschlüsselten Kanäle, inc/modules/rooms.php).
+ * Tabellen im Modul „vrchat“ (Migration 25).
+ */
+require_once __DIR__ . '/nexuscomm.php';
+require_once __DIR__ . '/clubs.php';
+
+class AlbumError extends NcError {}
+
+const AL_KINDS = ['friends', 'club', 'event'];
+const AL_MEMBERS_MAX = 100;
+const AL_EVENT_DAYS = 30;                 // Foto-Wand: so lange nach dem Event-Ende offen
+const AL_META_MAX = 8192;                 // verschlüsselte Metadaten (Base64)
+const AL_PHOTOS_MAX = 2000;               // Bilder je Album
+const AL_ALBUMS_MAX = 50;                 // eigene Alben je Konto
+const AL_REPORT_CTX = 'nexus-album-v1';
+const AL_DEFAULTS = ['album_quota_mb' => '200', 'album_max_mb' => '12'];
+
+function al_db(): PDO { cl_db(); return nc_db(); }   // Club-Tabellen sicher angelegt (Events/Mitglieder)
+function al_set(string $k): int { return max(1, (int)setting($k, AL_DEFAULTS[$k])); }
+function al_dir(): string {
+    $d = DATA_DIR . '/albums';
+    if (!is_dir($d)) { @mkdir($d, 0700, true); @file_put_contents($d . '/.htaccess', "Require all denied\nDeny from all\n"); }
+    return $d;
+}
+function al_file(int $id, string $kind = 'p'): string {
+    $d = al_dir() . '/' . $kind . '/' . sprintf('%02d', $id % 100);
+    if (!is_dir($d)) @mkdir($d, 0700, true);
+    return $d . '/' . $id . '.bin';
+}
+function al_vrc(array $who): string { return strtolower((string)$who['vrc_id']); }
+function al_valid_vrc(string $v): bool { return (bool)preg_match('/^(?:usr_[0-9a-f-]{36}|[0-9a-z]{10})$/', $v); }
+function al_panic(): bool { return setting('discord_nsfw_off', '') === '1'; }   // Not-Aus der Webseite (wie upl_panic)
+function al_maintenance(): bool { return setting('maintenance', '0') === '1' && function_exists('maintenance_window_active') && maintenance_window_active(); }
+
+// ---------------------------------------------------------------- Album + Rechte
+
+function al_row(int $id): array {
+    $st = al_db()->prepare("SELECT * FROM album_albums WHERE id = ? AND status = 'active'"); $st->execute([$id]);
+    $a = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    if (!$a) throw new AlbumError('Album nicht gefunden.');
+    foreach (['id', 'club_id', 'event_id', 'gen', 'created'] as $k) $a[$k] = (int)$a[$k];
+    return $a;
+}
+function al_club(int $cid): ?array {
+    $st = al_db()->prepare("SELECT * FROM clubs WHERE id = ? AND status = 'active'"); $st->execute([$cid]);
+    $c = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $c ?: null;
+}
+function al_event(int $eid): ?array {
+    $st = al_db()->prepare('SELECT * FROM club_events WHERE id = ?'); $st->execute([$eid]);
+    $e = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $e ?: null;
+}
+/** Club-Leitung (Besitzer:in/Moderation) – für Club-Alben und Event-Foto-Wände */
+function al_club_staff(int $cid): array {
+    $st = al_db()->prepare("SELECT vrc_id FROM club_members WHERE club_id = ? AND status = 'active' AND role IN ('owner', 'mod')"); $st->execute([$cid]);
+    return array_map('strtolower', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+/** aktuelle Mitglieder (sortiert, klein geschrieben) – Grundlage für Lesen, Epoche und Schlüsselverteilung */
+function al_member_ids(array $a): array {
+    $db = al_db();
+    if ($a['kind'] === 'friends') { $st = $db->prepare('SELECT vrc_id FROM album_members WHERE album_id = ?'); $st->execute([$a['id']]); $ids = $st->fetchAll(PDO::FETCH_COLUMN); $ids[] = $a['owner']; }
+    elseif ($a['kind'] === 'club') { $st = $db->prepare("SELECT vrc_id FROM club_members WHERE club_id = ? AND status = 'active'"); $st->execute([$a['club_id']]); $ids = $st->fetchAll(PDO::FETCH_COLUMN); }
+    else { $st = $db->prepare("SELECT vrc_id FROM club_rsvp WHERE event_id = ? AND status = 'going'"); $st->execute([$a['event_id']]); $ids = array_merge($st->fetchAll(PDO::FETCH_COLUMN), al_club_staff($a['club_id']), [$a['owner']]); }
+    $ids = array_values(array_unique(array_filter(array_map('strtolower', $ids), 'al_valid_vrc'))); sort($ids);
+    return $ids;
+}
+/** Leitung eines Albums: Besitzer:in; bei Club/Event zusätzlich die Club-Leitung (Moderation der Bilder) */
+function al_is_lead(array $a, array $who): bool {
+    $v = al_vrc($who);
+    if ($v === $a['owner']) return true;
+    return $a['kind'] !== 'friends' && in_array($v, al_club_staff($a['club_id']), true);
+}
+/** Lese-Recht prüfen (aktuelles Mitglied). Gibt die Mitgliederliste zurück. */
+function al_need_member(array $a, array $who): array {
+    $ids = al_member_ids($a);
+    if (!in_array(al_vrc($who), $ids, true)) throw new AlbumError('Nur für Mitglieder dieses Albums.');
+    return $ids;
+}
+/** Foto-Wand-Fenster eines Event-Albums: [offen ab, offen bis] (0/0 = keine Grenze) */
+function al_window(array $a): array {
+    if ($a['kind'] !== 'event') return [0, 0];
+    $e = al_event($a['event_id']);
+    if (!$e) return [1, 1];
+    return [(int)$e['starts'], (int)$e['ends'] + AL_EVENT_DAYS * 86400];
+}
+function al_can_upload(array $a, int $now = 0): string {
+    $now = $now ?: time();
+    if (al_panic()) return 'Not-Aus ist an – neue Bilder sind gesperrt.';
+    if (al_maintenance()) return 'Wartung – neue Bilder sind gerade gesperrt.';
+    [$from, $to] = al_window($a);
+    if ($from && $now < $from) return 'Die Foto-Wand öffnet mit Beginn des Events.';
+    if ($to && $now > $to) return 'Die Foto-Wand ist geschlossen (' . AL_EVENT_DAYS . ' Tage nach dem Event).';
+    return '';
+}
+function al_epoch(array $a, array $members): string { sort($members); return substr(hash('sha256', 'nexus-album-epoch|' . $a['id'] . '|' . $a['gen'] . '|' . implode(',', $members)), 0, 32); }
+
+// ---------------------------------------------------------------- Kontingent
+
+/** Kontingent in Byte: Rollen-Kontingent des Upload-Dienstes (verbundenes GhostNode-Konto), sonst album_quota_mb */
+function al_quota(string $vrc): int {
+    $q = al_set('album_quota_mb') * 1048576;
+    try {
+        require_once __DIR__ . '/vrchat.php';
+        $uids = vrc_users_for($vrc);
+        if ($uids) { require_once __DIR__ . '/upload.php'; $q = max($q, upl_quota($uids[0])); }
+    } catch (Throwable $e) { /* ohne Upload-Modul: Standard */ }
+    return $q;
+}
+function al_used(string $vrc): int {
+    $st = al_db()->prepare("SELECT COALESCE(SUM(size), 0) FROM album_photos WHERE author = ? AND status = 'active'"); $st->execute([strtolower($vrc)]);
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n;
+}
+
+// ---------------------------------------------------------------- Liste, Anlegen, Mitglieder
+
+function al_pub(array $a, array $who): array {
+    $ids = al_member_ids($a);
+    $st = al_db()->prepare("SELECT COUNT(*), COALESCE(SUM(size), 0), COALESCE(MAX(created), 0) FROM album_photos WHERE album_id = ? AND status = 'active'"); $st->execute([$a['id']]);
+    [$n, $bytes, $last] = array_map('intval', $st->fetch(PDO::FETCH_NUM)); $st->closeCursor();
+    [$from, $to] = al_window($a);
+    $o = ['id' => $a['id'], 'name' => $a['name'], 'kind' => $a['kind'], 'owner' => $a['owner'], 'mine' => al_vrc($who) === $a['owner'], 'lead' => al_is_lead($a, $who),
+        'members' => count($ids), 'photos' => $n, 'bytes' => $bytes, 'last' => $last, 'created' => $a['created'], 'open_from' => $from, 'open_until' => $to, 'upload' => al_can_upload($a) === '', 'why' => al_can_upload($a)];
+    if ($a['club_id']) { $c = al_club($a['club_id']); $o['club'] = $c ? ['id' => (int)$c['id'], 'slug' => $c['slug'], 'name' => $c['name']] : null; }
+    if ($a['event_id']) { $e = al_event($a['event_id']); $o['event'] = $e ? ['id' => (int)$e['id'], 'title' => $e['title'], 'starts' => (int)$e['starts'], 'ends' => (int)$e['ends']] : null; }
+    return $o;
+}
+/** Alben, in denen ich gerade Mitglied bin */
+function al_list(array $who): array {
+    $v = al_vrc($who); $db = al_db();
+    $cand = [];
+    $st = $db->prepare("SELECT id FROM album_albums WHERE status = 'active' AND (owner = ? OR id IN (SELECT album_id FROM album_members WHERE vrc_id = ?))"); $st->execute([$v, $v]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) $cand[(int)$id] = true;
+    $st = $db->prepare("SELECT a.id FROM album_albums a JOIN club_members m ON m.club_id = a.club_id WHERE a.status = 'active' AND a.kind IN ('club', 'event') AND m.vrc_id = ? AND m.status = 'active'"); $st->execute([$v]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) $cand[(int)$id] = true;
+    $st = $db->prepare("SELECT a.id FROM album_albums a JOIN club_rsvp r ON r.event_id = a.event_id WHERE a.status = 'active' AND a.kind = 'event' AND r.vrc_id = ? AND r.status = 'going'"); $st->execute([$v]);
+    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $id) $cand[(int)$id] = true;
+    $out = [];
+    foreach (array_keys($cand) as $id) {
+        try { $a = al_row($id); if (in_array($v, al_member_ids($a), true)) $out[] = al_pub($a, $who); } catch (AlbumError $e) { /* weg */ }
+    }
+    usort($out, fn($x, $y) => max($y['last'], $y['created']) <=> max($x['last'], $x['created']));
+    return ['albums' => $out, 'quota' => ['used' => al_used($v), 'limit' => al_quota($v), 'max_file' => al_set('album_max_mb') * 1048576]];
+}
+function al_create(array $who, array $in): array {
+    nc_can_post($who);
+    $v = al_vrc($who); $db = al_db();
+    $kind = (string)($in['kind'] ?? 'friends');
+    if (!in_array($kind, AL_KINDS, true)) throw new AlbumError('Unbekannte Album-Art.');
+    $name = nc_cut((string)($in['name'] ?? ''), 80);
+    $own = $db->prepare("SELECT COUNT(*) FROM album_albums WHERE owner = ? AND status = 'active'"); $own->execute([$v]);
+    if ((int)$own->fetchColumn() >= AL_ALBUMS_MAX) throw new AlbumError('Höchstens ' . AL_ALBUMS_MAX . ' eigene Alben.');
+    $cid = 0; $eid = 0;
+    if ($kind === 'club' || $kind === 'event') {
+        if ($kind === 'event') {
+            $e = al_event((int)($in['event'] ?? 0));
+            if (!$e || $e['status'] !== 'active') throw new AlbumError('Event nicht gefunden.');
+            $eid = (int)$e['id']; $cid = (int)$e['club_id'];
+            if ($name === '') $name = '📸 ' . nc_cut((string)$e['title'], 70);
+            $ex = $db->prepare("SELECT id FROM album_albums WHERE event_id = ? AND kind = 'event' AND status = 'active'"); $ex->execute([$eid]);
+            if ($ex->fetchColumn()) throw new AlbumError('Für dieses Event gibt es schon eine Foto-Wand.');
+        } else $cid = (int)($in['club'] ?? 0);
+        $c = al_club($cid);
+        if (!$c) throw new AlbumError('Club nicht gefunden.');
+        if (!empty($c['adult'])) throw new AlbumError('Foto-Alben sind jugendfrei – für 18+-Clubs gibt es keine Alben.');
+        if (!in_array($v, al_club_staff($cid), true)) throw new AlbumError('Nur die Club-Leitung kann Club-Alben und Foto-Wände anlegen.');
+        if ($name === '') $name = '📸 ' . nc_cut((string)$c['name'], 70);
+    }
+    if (mb_strlen($name) < 2) throw new AlbumError('Name: mindestens 2 Zeichen.');
+    $db->prepare("INSERT INTO album_albums (name, kind, owner, club_id, event_id, gen, created, status) VALUES (?, ?, ?, ?, ?, 0, ?, 'active')")->execute([$name, $kind, $v, $cid, $eid, time()]);
+    $id = (int)$db->lastInsertId();
+    if ($kind === 'friends') foreach (array_slice((array)($in['members'] ?? []), 0, AL_MEMBERS_MAX) as $m) { try { al_invite($who, $id, (string)$m); } catch (AlbumError $e) { /* unbekannt → übersprungen */ } }
+    return ['ok' => true, 'id' => $id, 'msg' => 'Album angelegt.', 'album' => al_pub(al_row($id), $who)];
+}
+/** Mitglieder mit Chat-Geräten + Epoche (wie rm_enc_members) */
+function al_members(array $who, int $id): array {
+    $a = al_row($id);
+    $ids = al_need_member($a, $who);
+    if (count($ids) > AL_MEMBERS_MAX) throw new AlbumError('Zu viele Mitglieder für ein verschlüsseltes Album (höchstens ' . AL_MEMBERS_MAX . ').');
+    $devs = []; $names = [];
+    if ($ids) {
+        $q = implode(',', array_fill(0, count($ids), '?'));
+        $st = al_db()->prepare('SELECT device_id, vrc_id, ik_sig FROM chat_devices WHERE LOWER(vrc_id) IN (' . $q . ')'); $st->execute($ids);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $d) $devs[strtolower($d['vrc_id'])][] = ['device' => $d['device_id'], 'ik_sig' => $d['ik_sig']];
+        $st = al_db()->prepare('SELECT vrc_id, display_name FROM nexus_accounts WHERE LOWER(vrc_id) IN (' . $q . ')'); $st->execute($ids);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $n) $names[strtolower($n['vrc_id'])] = (string)$n['display_name'];
+    }
+    return ['album' => $a['id'], 'epoch' => al_epoch($a, $ids), 'owner' => $a['owner'],
+        'members' => array_map(fn($x) => ['vrc_id' => $x, 'name' => $names[$x] ?? '', 'devices' => $devs[$x] ?? []], $ids)];
+}
+function al_invite(array $who, int $id, string $vrc): array {
+    $a = al_row($id); $vrc = strtolower(trim($vrc));
+    if ($a['kind'] !== 'friends') throw new AlbumError('Bei Club-Alben und Foto-Wänden bestimmt der Club bzw. die Zusage, wer dabei ist.');
+    if (al_vrc($who) !== $a['owner']) throw new AlbumError('Nur die Besitzerin/der Besitzer lädt ein.');
+    if (!al_valid_vrc($vrc) || $vrc === $a['owner']) throw new AlbumError('Ungültige VRChat-ID.');
+    $st = al_db()->prepare('SELECT COUNT(*) FROM nexus_accounts WHERE LOWER(vrc_id) = ? AND banned = 0'); $st->execute([$vrc]);
+    if (!(int)$st->fetchColumn()) throw new AlbumError('Diese Person hat kein Nexus-Konto.');
+    if (count(al_member_ids($a)) >= AL_MEMBERS_MAX) throw new AlbumError('Höchstens ' . AL_MEMBERS_MAX . ' Mitglieder.');
+    al_db()->prepare('INSERT OR REPLACE INTO album_members (album_id, vrc_id, added) VALUES (?, ?, ?)')->execute([$a['id'], $vrc, time()]);
+    return ['ok' => true, 'msg' => 'Eingeladen.'];
+}
+/** Mitglied entfernen → gen + 1: neue Epoche, neue Bilder bekommen einen neuen Schlüssel, den die entfernte Person nie erhält */
+function al_remove(array $who, int $id, string $vrc): array {
+    $a = al_row($id); $vrc = strtolower(trim($vrc)); $me = al_vrc($who);
+    if ($a['kind'] !== 'friends') throw new AlbumError('Bei Club-Alben und Foto-Wänden bestimmt der Club bzw. die Zusage, wer dabei ist.');
+    if ($me !== $a['owner'] && $me !== $vrc) throw new AlbumError('Nur die Besitzerin/der Besitzer entfernt andere.');
+    if ($vrc === $a['owner']) throw new AlbumError('Die Besitzerin/der Besitzer kann nicht austreten – Album stattdessen löschen.');
+    al_db()->prepare('DELETE FROM album_members WHERE album_id = ? AND vrc_id = ?')->execute([$a['id'], $vrc]);
+    al_db()->prepare('UPDATE album_albums SET gen = gen + 1 WHERE id = ?')->execute([$a['id']]);
+    return ['ok' => true, 'msg' => $me === $vrc ? 'Album verlassen.' : 'Entfernt – neue Bilder bekommen einen neuen Schlüssel.'];
+}
+/** Album samt aller Bilder löschen (nur Besitzer:in) */
+function al_delete(array $who, int $id): array {
+    $a = al_row($id);
+    if (al_vrc($who) !== $a['owner'] && empty($who['_mod'])) throw new AlbumError('Nur die Besitzerin/der Besitzer löscht das Album.');
+    $n = al_purge($a['id']);
+    return ['ok' => true, 'msg' => 'Album gelöscht (' . $n . ' Bilder).'];
+}
+function al_purge(int $id): int {
+    $db = al_db();
+    $st = $db->prepare("SELECT id FROM album_photos WHERE album_id = ? AND status = 'active'"); $st->execute([$id]);
+    $ids = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    foreach ($ids as $p) @unlink(al_file($p));
+    $db->prepare("UPDATE album_photos SET status = 'deleted', meta = '' WHERE album_id = ?")->execute([$id]);
+    $db->prepare('DELETE FROM album_members WHERE album_id = ?')->execute([$id]);
+    $db->prepare("UPDATE album_albums SET status = 'deleted' WHERE id = ?")->execute([$id]);
+    return count($ids);
+}
+
+// ---------------------------------------------------------------- Bilder (nur Chiffretext)
+
+function al_photo_row(int $album, int $pid): array {
+    $st = al_db()->prepare("SELECT * FROM album_photos WHERE id = ? AND album_id = ? AND status = 'active'"); $st->execute([$pid, $album]);
+    $p = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    if (!$p) throw new AlbumError('Bild nicht gefunden.');
+    foreach (['id', 'album_id', 'size', 'created'] as $k) $p[$k] = (int)$p[$k];
+    return $p;
+}
+/**
+ * Chiffretext speichern. ct = AES-256-GCM des bereinigten Bildes (App), meta = AES-256-GCM der Metadaten (App, ≤ 8 KB Base64).
+ * epoch muss zur aktuellen Mitgliederliste passen – sonst „neu verschlüsseln“ (wie bei den 🔒-Kanälen).
+ */
+function al_put(array $who, int $id, array $in): array {
+    nc_can_post($who);
+    $a = al_row($id); $v = al_vrc($who);
+    $ids = al_need_member($a, $who);
+    $why = al_can_upload($a); if ($why !== '') throw new AlbumError($why);
+    $pid = (string)($in['pid'] ?? ''); $kid = (string)($in['kid'] ?? ''); $dev = (string)($in['dev'] ?? '');
+    $meta = (string)($in['meta'] ?? ''); $ct = base64_decode((string)($in['ct'] ?? ''), true);
+    if (!preg_match('/^[0-9a-f]{32}$/', $pid) || !preg_match('/^[0-9a-f]{16}$/', $kid) || !preg_match('/^[0-9a-f]{16}$/', $dev)) throw new AlbumError('Ungültiges Bild.');
+    if ($ct === false || strlen($ct) < 64 || !preg_match('#^[A-Za-z0-9+/=]{24,}$#', $meta) || strlen($meta) > AL_META_MAX) throw new AlbumError('Ungültiges Bild.');
+    if (strlen($ct) > al_set('album_max_mb') * 1048576) throw new AlbumError('Bild zu groß (höchstens ' . al_set('album_max_mb') . ' MB).');
+    if (count($ids) > AL_MEMBERS_MAX) throw new AlbumError('Zu viele Mitglieder für ein verschlüsseltes Album.');
+    if (!hash_equals(al_epoch($a, $ids), (string)($in['epoch'] ?? ''))) throw new AlbumError('Mitglieder haben sich geändert – neue Schlüssel nötig (epoch).');
+    $d = al_db()->prepare('SELECT COUNT(*) FROM chat_devices WHERE device_id = ? AND LOWER(vrc_id) = ?'); $d->execute([$dev, $v]);
+    if (!(int)$d->fetchColumn()) throw new AlbumError('Unbekanntes Gerät – bitte den Privat-Chat einmal öffnen.');
+    if (al_used($v) + strlen($ct) > al_quota($v)) throw new AlbumError('Speicher voll – dein Kontingent für Alben ist aufgebraucht. Alte Bilder löschen schafft Platz.');
+    $c = al_db()->prepare("SELECT COUNT(*) FROM album_photos WHERE album_id = ? AND status = 'active'"); $c->execute([$a['id']]);
+    if ((int)$c->fetchColumn() >= AL_PHOTOS_MAX) throw new AlbumError('Album ist voll (höchstens ' . AL_PHOTOS_MAX . ' Bilder).');
+    $dup = al_db()->prepare('SELECT COUNT(*) FROM album_photos WHERE album_id = ? AND pid = ?'); $dup->execute([$a['id'], $pid]);
+    if ((int)$dup->fetchColumn()) throw new AlbumError('Bild schon hochgeladen.');
+    if (nw_rate_over('al|' . $v, 60)) throw new AlbumError('Zu viele Bilder auf einmal – kurz warten.');
+    al_db()->prepare("INSERT INTO album_photos (album_id, pid, kid, author, device, meta, size, created, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')")
+        ->execute([$a['id'], $pid, $kid, $v, $dev, $meta, strlen($ct), time()]);
+    $pidRow = (int)al_db()->lastInsertId();
+    if (@file_put_contents(al_file($pidRow), $ct) === false) { al_db()->prepare('DELETE FROM album_photos WHERE id = ?')->execute([$pidRow]); throw new AlbumError('Speichern fehlgeschlagen.'); }
+    return ['ok' => true, 'id' => $pidRow, 'created' => time()];
+}
+function al_photo_out(array $p): array {
+    return ['id' => $p['id'], 'pid' => $p['pid'], 'kid' => $p['kid'], 'author' => $p['author'], 'device' => $p['device'], 'meta' => $p['meta'], 'size' => $p['size'], 'created' => $p['created']];
+}
+/** Bilderliste (nur Metadaten-Chiffretext), neueste zuerst; before = ältere */
+function al_photos(array $who, int $id, int $before = 0): array {
+    $a = al_row($id); al_need_member($a, $who);
+    $sql = "SELECT * FROM album_photos WHERE album_id = ? AND status = 'active'"; $args = [$a['id']];
+    if ($before > 0) { $sql .= ' AND id < ?'; $args[] = $before; }
+    $st = al_db()->prepare($sql . ' ORDER BY id DESC LIMIT 200'); $st->execute($args);
+    $items = array_map(function ($p) { foreach (['id', 'album_id', 'size', 'created'] as $k) $p[$k] = (int)$p[$k]; return al_photo_out($p); }, $st->fetchAll(PDO::FETCH_ASSOC));
+    return ['album' => al_pub($a, $who), 'items' => $items];
+}
+/** Chiffretext eines Bildes (nur aktuelle Mitglieder) */
+function al_get(array $who, int $id, int $photo): string {
+    $a = al_row($id); al_need_member($a, $who);
+    $p = al_photo_row($a['id'], $photo);
+    $bin = @file_get_contents(al_file($p['id']));
+    if ($bin === false) throw new AlbumError('Bild nicht gefunden.');
+    return $bin;
+}
+/** Bild löschen: Autor:in, Besitzer:in oder Event-/Club-Leitung (Moderation) */
+function al_photo_delete(array $who, int $id, int $photo): array {
+    $a = al_row($id); $v = al_vrc($who);
+    $p = al_photo_row($a['id'], $photo);
+    $lead = al_is_lead($a, $who) || !empty($who['_mod']);
+    if ($p['author'] !== $v && !$lead) throw new AlbumError('Nur eigene Bilder (oder als Leitung des Albums).');
+    @unlink(al_file($p['id']));
+    al_db()->prepare("UPDATE album_photos SET status = 'deleted', meta = '' WHERE id = ?")->execute([$p['id']]);
+    al_db()->prepare("UPDATE album_reports SET status = 'done', resolver = ? WHERE photo_id = ? AND status = 'open'")->execute([$v, $p['id']]);
+    if ($p['author'] !== $v && $a['club_id']) { try { $c = al_club($a['club_id']); if ($c && function_exists('cl3_log')) cl3_log($c, $who, '📸 Album-Bild gelöscht', $p['author'], $a['name'] . ' #' . $p['id']); } catch (Throwable $e) { /* Protokoll egal */ } }
+    return ['ok' => true, 'msg' => 'Bild gelöscht.'];
+}
+
+// ---------------------------------------------------------------- Melden ohne Bruch der Verschlüsselung
+
+/** Text, den die Autorin/der Autor beim Hochladen signiert (Ed25519, Identitätsschlüssel des Chat-Geräts) */
+function al_report_payload(int $album, string $pid, int $ts, string $sha): string { return AL_REPORT_CTX . "\n" . $album . "\n" . $pid . "\n" . $ts . "\n" . $sha; }
+/** Mitglied legt das entschlüsselte Bild + Signatur vor; die Webseite prüft sha256(Bild) + Signatur gegen den öffentlichen Geräte-Schlüssel */
+function al_report(array $who, int $id, array $in): array {
+    $a = al_row($id); al_need_member($a, $who); $v = al_vrc($who);
+    $p = al_photo_row($a['id'], (int)($in['photo'] ?? 0));
+    if ($p['author'] === $v) throw new AlbumError('Eigene Bilder kannst du nicht melden – lösche sie einfach.');
+    $reason = nc_cut((string)($in['reason'] ?? ''), 300);
+    if ($reason === '') throw new AlbumError('Bitte kurz den Grund angeben.');
+    $img = base64_decode((string)($in['plain'] ?? ''), true); $ts = (int)($in['ts'] ?? 0); $sig = base64_decode((string)($in['rsig'] ?? ''), true);
+    if ($img === false || $img === '' || strlen($img) > al_set('album_max_mb') * 1048576) throw new AlbumError('Bild fehlt.');
+    if (abs($ts - $p['created'] * 1000) > 86400000) throw new AlbumError('Zeitstempel passt nicht zum Bild.');
+    $sha = hash('sha256', $img);
+    $d = al_db()->prepare('SELECT ik_sig FROM chat_devices WHERE device_id = ? AND LOWER(vrc_id) = ?'); $d->execute([$p['device'], $p['author']]);
+    $pub = base64_decode((string)$d->fetchColumn(), true); $d->closeCursor();
+    $ok = $pub !== false && strlen($pub) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES && $sig !== false && strlen($sig) === SODIUM_CRYPTO_SIGN_BYTES
+        && sodium_crypto_sign_verify_detached($sig, al_report_payload($a['id'], $p['pid'], $ts, $sha), $pub);
+    if (!$ok) throw new AlbumError('Signatur ungültig – die Meldung lässt sich nicht nachprüfen.');
+    $ex = al_db()->prepare("SELECT COUNT(*) FROM album_reports WHERE photo_id = ? AND reporter = ? AND status = 'open'"); $ex->execute([$p['id'], $v]);
+    if ((int)$ex->fetchColumn()) return ['ok' => true, 'verified' => true, 'msg' => 'Schon gemeldet.'];
+    $mime = al_mime($img);
+    al_db()->prepare("INSERT INTO album_reports (album_id, photo_id, reporter, author, reason, sha, mime, created, status, resolver) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', '')")
+        ->execute([$a['id'], $p['id'], $v, $p['author'], $reason, $sha, $mime, time()]);
+    $rid = (int)al_db()->lastInsertId();
+    @file_put_contents(al_file($rid, 'r'), $img);   // Beweis: nur dieses eine Bild, nur für die Leitung/Moderation
+    return ['ok' => true, 'verified' => true, 'msg' => 'Gemeldet – die Signatur der Autorin/des Autors ist bestätigt. Die Leitung des Albums sieht es sich an.'];
+}
+function al_mime(string $b): string {
+    if (strncmp($b, "\x89PNG\r\n\x1a\n", 8) === 0) return 'image/png';
+    if (strncmp($b, "\xFF\xD8\xFF", 3) === 0) return 'image/jpeg';
+    if (strlen($b) >= 12 && substr($b, 0, 4) === 'RIFF' && substr($b, 8, 4) === 'WEBP') return 'image/webp';
+    return 'application/octet-stream';
+}
+/** offene Meldungen eines Albums (Leitung) bzw. aller Alben (Community-Moderation, NXK1 „mod“) */
+function al_reports(array $who, int $id): array {
+    if ($id > 0) { $a = al_row($id); if (!al_is_lead($a, $who) && empty($who['_mod'])) throw new AlbumError('Nur für die Leitung des Albums.'); $st = al_db()->prepare("SELECT * FROM album_reports WHERE album_id = ? AND status = 'open' ORDER BY id DESC LIMIT 100"); $st->execute([$a['id']]); }
+    else { if (empty($who['_mod'])) throw new AlbumError('Nur für die Community-Moderation.'); $st = al_db()->query("SELECT * FROM album_reports WHERE status = 'open' ORDER BY id DESC LIMIT 100"); }
+    return ['items' => array_map(fn($r) => ['id' => (int)$r['id'], 'album' => (int)$r['album_id'], 'photo' => (int)$r['photo_id'], 'reporter' => $r['reporter'], 'author' => $r['author'],
+        'reason' => $r['reason'], 'sha' => $r['sha'], 'mime' => $r['mime'], 'created' => (int)$r['created']], $st->fetchAll(PDO::FETCH_ASSOC))];
+}
+function al_report_row(array $who, int $rid): array {
+    $st = al_db()->prepare('SELECT * FROM album_reports WHERE id = ?'); $st->execute([$rid]);
+    $r = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    if (!$r) throw new AlbumError('Meldung nicht gefunden.');
+    $ok = !empty($who['_mod']);
+    if (!$ok) { try { $ok = al_is_lead(al_row((int)$r['album_id']), $who); } catch (AlbumError $e) { $ok = false; } }
+    if (!$ok) throw new AlbumError('Nur für die Leitung des Albums.');
+    return $r;
+}
+/** gemeldetes Bild (Klartext, den das meldende Mitglied vorgelegt hat) → [mime, bytes] */
+function al_report_image(array $who, int $rid): array {
+    $r = al_report_row($who, $rid);
+    $bin = @file_get_contents(al_file((int)$r['id'], 'r'));
+    if ($bin === false) throw new AlbumError('Beweisbild nicht mehr vorhanden.');
+    return [$r['mime'] ?: 'application/octet-stream', $bin];
+}
+/** Meldung erledigen: „keep“ (Bild bleibt) oder „delete“ (Bild weg) */
+function al_report_resolve(array $who, int $rid, string $do): array {
+    $r = al_report_row($who, $rid);
+    if ($do === 'delete') { try { al_photo_delete($who, (int)$r['album_id'], (int)$r['photo_id']); } catch (AlbumError $e) { /* schon weg */ } }
+    elseif ($do !== 'keep') throw new AlbumError('Unbekannt.');
+    al_db()->prepare("UPDATE album_reports SET status = 'done', resolver = ? WHERE id = ?")->execute([al_vrc($who), $rid]);
+    return ['ok' => true, 'msg' => $do === 'delete' ? 'Bild gelöscht, Meldung erledigt.' : 'Meldung erledigt – Bild bleibt.'];
+}
+
+// ---------------------------------------------------------------- Datenschutz (me.php)
+
+function al_export_vrc(string $vrc): array {
+    $vrc = strtolower($vrc); $db = al_db();
+    $st = $db->prepare("SELECT id, name, kind, created FROM album_albums WHERE owner = ? AND status = 'active' ORDER BY id"); $st->execute([$vrc]);
+    $albums = array_map(fn($a) => ['id' => (int)$a['id'], 'name' => $a['name'], 'kind' => $a['kind'], 'created' => date('c', (int)$a['created'])], $st->fetchAll(PDO::FETCH_ASSOC));
+    $st = $db->prepare("SELECT id, album_id, size, created FROM album_photos WHERE author = ? AND status = 'active' ORDER BY id"); $st->execute([$vrc]);
+    $photos = array_map(fn($p) => ['id' => (int)$p['id'], 'album' => (int)$p['album_id'], 'bytes' => (int)$p['size'], 'created' => date('c', (int)$p['created']), 'note' => 'Ende-zu-Ende verschlüsselt – Inhalt nur in der App lesbar.'], $st->fetchAll(PDO::FETCH_ASSOC));
+    return ['albums' => $albums, 'photos' => $photos];
+}
+/** Konto-Löschung: eigene Alben (samt aller Bilder darin), eigene Bilder in fremden Alben, Mitgliedschaften. Meldungen bleiben (Moderations-Nachweis). */
+function al_delete_vrc(string $vrc): int {
+    $vrc = strtolower($vrc); $db = al_db(); $n = 0;
+    $st = $db->prepare("SELECT id FROM album_albums WHERE owner = ? AND status = 'active'"); $st->execute([$vrc]);
+    foreach (array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)) as $id) $n += al_purge($id);
+    $st = $db->prepare("SELECT id FROM album_photos WHERE author = ? AND status = 'active'"); $st->execute([$vrc]);
+    foreach (array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)) as $p) { @unlink(al_file($p)); $n++; }
+    $db->prepare("UPDATE album_photos SET status = 'deleted', meta = '' WHERE author = ?")->execute([$vrc]);
+    $st = $db->prepare('SELECT album_id FROM album_members WHERE vrc_id = ?'); $st->execute([$vrc]);
+    foreach (array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN)) as $id) $db->prepare('UPDATE album_albums SET gen = gen + 1 WHERE id = ?')->execute([$id]);
+    $db->prepare('DELETE FROM album_members WHERE vrc_id = ?')->execute([$vrc]);
+    return $n;
+}
+
+// ---------------------------------------------------------------- Schnittstelle (nexusalbum.php)
+
+/** Aktion ausführen → Array (JSON) oder ['__bin' => [mime, bytes]] */
+function al_action(array $who, string $a, array $in): array {
+    $id = (int)($in['album'] ?? 0);
+    switch ($a) {
+        case 'list': return al_list($who);
+        case 'create': return al_create($who, $in);
+        case 'members': return al_members($who, $id);
+        case 'invite': return al_invite($who, $id, (string)($in['vrc_id'] ?? ''));
+        case 'remove': return al_remove($who, $id, (string)($in['vrc_id'] ?? ''));
+        case 'leave': return al_remove($who, $id, al_vrc($who));
+        case 'delete': return al_delete($who, $id);
+        case 'put': return al_put($who, $id, $in);
+        case 'photos': return al_photos($who, $id, (int)($in['before'] ?? 0));
+        case 'get': return ['__bin' => ['application/octet-stream', al_get($who, $id, (int)($in['photo'] ?? 0))]];
+        case 'photo_delete': return al_photo_delete($who, $id, (int)($in['photo'] ?? 0));
+        case 'report': return al_report($who, $id, $in);
+        case 'reports': return al_reports($who, $id);
+        case 'report_image': return ['__bin' => al_report_image($who, (int)($in['id'] ?? 0))];
+        case 'report_resolve': return al_report_resolve($who, (int)($in['id'] ?? 0), (string)($in['do'] ?? ''));
+    }
+    throw new AlbumError('Unbekannte Aktion.');
+}
