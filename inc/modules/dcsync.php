@@ -40,6 +40,7 @@ const DCS_DRY_TTL = 1800;         // Probelauf gilt 30 min
 const DCS_ROLES_TTL = 21600;      // Gruppenrollen 6 h zwischenspeichern
 const DCS_LINKED_MAX = 2000;
 const DCS_QUEUE_TRIES = 5;
+const DCS_WORLD_FETCH_HOUR = 20;  // /welt: unbekannte Welten je Stunde bei VRChat nachschlagen
 const DCS_ROLE_RX = '/^grol_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 const DCS_SNOW_RX = '/^\d{15,22}$/';
 /** VRChat-Gruppenrechte, die eine per Abgleich VERGEBENE Rolle haben darf (nur Instanzen betreten/öffnen, Warteschlange) – alles andere gilt als Moderation/Verwaltung */
@@ -543,7 +544,14 @@ function dcs_world(string $q): array {
         if (!$w) {
             $nx = json_decode(setting('discord_nexus', ''), true);
             $acc = is_array($nx) && !empty($nx['uid']) ? vrc_account((int)$nx['uid']) : null;
-            if ($acc) { try { vrc_fetch_worlds($acc, [$id], 1); } catch (Throwable $e) { /* VRChat nicht erreichbar – nur Speicher */ } $w = vrc_worlds([$id])[$id] ?? null; }
+            // höchstens DCS_WORLD_FETCH_HOUR neue Welten je Stunde über dieses Konto (Schutz vor Missbrauch von /welt mit zufälligen IDs)
+            $hk = 'dcs_world_fetch:' . intdiv(dcs_now(), 3600); $used = (int)vg_kv($hk, '0');
+            if ($acc && $used < DCS_WORLD_FETCH_HOUR) {
+                if ($used === 0) vg_db()->prepare("DELETE FROM vrcg_kv WHERE k LIKE 'dcs_world_fetch:%' AND k <> ?")->execute([$hk]);
+                vg_kv_set($hk, (string)($used + 1));
+                try { vrc_fetch_worlds($acc, [$id], 1); } catch (Throwable $e) { /* VRChat nicht erreichbar – nur Speicher */ }
+                $w = vrc_worlds([$id])[$id] ?? null;
+            }
         }
         if (!$w || (string)$w['name'] === '(unbekannte Welt)') return ['items' => [], 'notice' => 'Welt nicht gefunden (oder VRChat gerade nicht erreichbar).'];
         if ($hide($w)) return ['items' => [], 'notice' => '🔞 ***'];
