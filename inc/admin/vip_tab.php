@@ -469,7 +469,7 @@ function vip_styles_view(array $cur, array $rows): void {
     echo '</ul><p class="vb-note">Animationen ruhen, wenn dein System „Bewegung reduzieren“ eingestellt hat.</p></figure></div></div>';
 }
 
-/** 💖 Ko-fi → Rolle „Supporter“: Einstellungen, „wartet auf Verknüpfung“, Mitglieder, Shop-Bestellungen (ohne E-Mail, ohne Adressen) */
+/** 💖 Ko-fi → Dank-Abzeichen „Supporter“ (ohne Vorteile): Einstellungen, „wartet auf Verknüpfung“, Mitglieder, Shop-Bestellungen (ohne E-Mail, ohne Adressen) */
 function vip_kr_view(?array $me = null): void {
     require_once __DIR__ . '/../modules/kofirole.php';
     $me = $me ?? current_user() ?? [];
@@ -479,16 +479,14 @@ function vip_kr_view(?array $me = null): void {
     $link = array_values(array_filter($open, fn($p) => in_array($p['reason'], ['link', 'pruefen'], true)));
     $pan = array_values(array_filter($open, fn($p) => $p['reason'] === 'panik'));
     $d = fn(int $t) => $t > 0 ? date('d.m.Y', $t) : '–';
-    echo '<div class="panel' . ($link ? ' vip-pending' : '') . '"><div class="panel-title"><span>// 💖 Supporter-Rolle über Ko-fi</span>'
+    echo '<div class="panel' . ($link ? ' vip-pending' : '') . '"><div class="panel-title"><span>// 💖 Dank-Abzeichen „Supporter“ über Ko-fi (freiwilliger Beitrag, ohne Gegenleistung)</span>'
         . (kr_on() ? vip_chip('an', 'ok') : vip_chip('aus')) . '</div>'
-        . '<p class="muted small">Ko-fi-Mitgliedschaft der Stufe „' . e(kr_tier()) . '“ (Art „Subscription“) → Website-Rolle „' . e((string)($role['name'] ?? 'Supporter')) . '“, '
+        . '<p class="muted small">Ko-fi-Mitgliedschaft der Stufe „' . e(kr_tier()) . '“ (Art „Subscription“) → Dank-Abzeichen „' . e((string)($role['name'] ?? 'Supporter')) . '“ (freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung – keine Rechte, kein Gameserver, kein Speicher), '
         . kr_days() . ' Tage nach der letzten Zahlung läuft sie ab; jede Monatszahlung verlängert. Zugeordnet wird nur sicher: Verknüpfungs-Code aus „Mein Bereich → 💖 Ko-fi“ in der Ko-fi-Nachricht, '
         . 'eine früher verknüpfte Ko-fi-E-Mail (nur als Prüfsumme gespeichert) oder von Hand hier – nie über Namen oder Konto-/Newsletter-E-Mails. Fehlt der Zeitstempel oder ist er älter als 40 Tage, wartet die Zahlung auf Prüfung. '
         . 'Besitzerin und Admins bekommen nur einen Vermerk; während des Not-Aus wird vorgemerkt. Entzogen wird nur die Rolle, die Ko-fi selbst vergeben hat.</p>'
         . ($rwhy !== '' ? '<div class="vip-warnbox"><b>⚠ Es wird keine Rolle vergeben:</b> ' . e($rwhy) . '</div>' : '')
-        . ($role && $rwhy === '' ? (in_array('panel.access', role_permissions((int)$role['id']), true)
-            ? '<p>' . vip_chip('🎮 Gameserver-Vorteil aktiv', 'ok') . ' <span class="muted small">Die Rolle hat „panel.access“ – Grenzen der Stufe „Supporter“ (Admin → Server → Panel-Grenzen); nach Ablauf sperrt der Abgleich die Server (nie löschen).</span></p>'
-            : '<div class="vip-warnbox"><b>⚠ Gameserver-Vorteil greift nicht</b> – Recht panel.access an die Rolle „' . e((string)$role['name']) . '“ geben (Admin → Rollen).</div>') : '')
+        . ($role && $rwhy === '' ? '<p>' . vip_chip('💖 Nur Dank-Abzeichen', 'ok') . ' <span class="muted small">Freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung: die Rolle gibt keine Rechte und keinen Gameserver/Speicher. Beides gibt es nur auf Antrag (Admin → 🎮 Anträge).</span></p>' : '')
         . ($pan ? '<p>' . vip_chip('⏸ ' . count($pan) . ' wegen Not-Aus vorgemerkt', 'warn') . ' <span class="muted small">werden beim nächsten Abgleich nach dem Not-Aus angewendet.</span></p>' : '');
     if ($can) echo vip_form('vip_kr_settings', [], ' class="f2" autocomplete="off"')
         . '<div><label class="check"><input type="checkbox" name="on" value="1"' . (kr_on() ? ' checked' : '') . '> Rolle automatisch vergeben</label></div>'

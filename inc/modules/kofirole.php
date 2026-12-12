@@ -1,7 +1,8 @@
 <?php
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * Ko-fi-Mitgliedschaft → Website-Rolle „Supporter“ (eigene Umsetzung für GhostNode; Ko-fi-Webhook-Felder nach der öffentlichen
+ * Ko-fi-Mitgliedschaft → Dank-Abzeichen „Supporter“ (freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung – keine Rechte, keine Vorteile;
+ * eigene Umsetzung für GhostNode; Ko-fi-Webhook-Felder nach der öffentlichen
  * Ko-fi-Dokumentation „Webhooks“ – kein fremder Code).
  *
  * Ablauf (aus kofi.php → vip_kofi_handle, NACH Token-Prüfung und Replay-Schutz über message_id):
@@ -11,7 +12,7 @@
  *    Nie über den Anzeigenamen und nie über Konto-/Newsletter-E-Mails (Sicherheitsprüfung 2026-12-11). Sonst: Eintrag „wartet auf Verknüpfung“ – die Besitzerin bzw. ein Superuser ordnet in der Zentrale zu.
  *  - Ablauf 35 Tage nach der letzten Zahlung (täglicher Task „kofirole“); jede Monatszahlung verlängert. Entzogen wird nur, was
  *    Ko-fi selbst vergeben hat (Herkunft „kofi“) – von Hand vergebene bzw. schon vorhandene Rolle bleibt.
- *  - Schutz: nur Rechte aus KOFI_ROLE_ALLOWED_PERMS (panel.access), nie Systemrolle/18+; Besitzerin, Admins (Systemrolle) und gesperrte Konten bekommen nur einen
+ *  - Schutz: die Rolle darf keine Rechte tragen (KOFI_ROLE_ALLOWED_PERMS = []), nie Systemrolle/18+; Besitzerin, Admins (Systemrolle) und gesperrte Konten bekommen nur einen
  *    Vermerk, keine Rollenänderung; während des Not-Aus (Panik) wird nichts vergeben, die Zahlung wird vorgemerkt.
  *  - Shop-Bestellungen landen nicht in der VIP-Liste, sondern in einer eigenen Liste (Zeit, Ko-fi-Name, Artikel – keine Adressen).
  *  - Audit-Log ohne E-Mail und ohne Ko-fi-Namen; die E-Mail wird nie im Klartext gespeichert.
@@ -28,13 +29,12 @@ const KR_KEEP_DONE_DAYS = 90;      // erledigte/verworfene „wartet“-Einträg
 const KR_KEEP_OPEN_DAYS = 180;     // offene „wartet“-Einträge
 const KR_SYS = ['id' => null, 'username' => 'ko-fi'];
 /**
- * Positivliste (Lead/Besitzerin, 2026-12-11): Rechte, die die automatisch vergebene Rolle tragen DARF – sonst wird nie vergeben.
- * Grund: Ko-fi-Supportern ist „🎮 Eigener Gameserver – 3 Kerne, 8 GB RAM“ versprochen; dafür braucht die Rolle „panel.access“.
- * panel.access gibt nur die Anmeldung im Gameserver-Panel als normales Konto (OIDC-App verlangt dieses Recht, inc/modules/oidc.php);
- * Panel-„Root Admin“ vergibt allein der Superuser-Abgleich (server/module/31-sso.sh), die Grenzen je Rolle setzt gn-pellimits
- * (Stufe „Supporter“). Jedes andere Recht (Verwaltung, 18+, System …) könnte ein Zahlender sich so kaufen – deshalb eng halten.
+ * Positivliste (Besitzerin, 2026-12-12 – ersetzt die Fassung vom 2026-12-11): die automatisch vergebene Rolle darf KEIN Recht tragen.
+ * Ko-fi ist ein freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung – „Supporter“ ist nur noch ein Dank-Abzeichen. Gameserver
+ * (panel.access) und mehr Speicher gibt es ausschließlich auf Antrag und Genehmigung (inc/modules/gsantrag.php), nie für Geld.
+ * Trägt die Rolle doch ein Recht (z. B. von Hand ergänzt), vergibt Ko-fi sie nicht mehr und entzieht die bisher vergebene (Aufgabe „kofirole“).
  */
-const KOFI_ROLE_ALLOWED_PERMS = ['panel.access'];
+const KOFI_ROLE_ALLOWED_PERMS = [];
 
 function kr_db(): PDO { kr_schema(); return site_db(); }
 
@@ -110,7 +110,7 @@ function kr_role_why(?array $r): string {
     if ((string)($r['slug'] ?? '') === 'verified18') return 'Die Rolle betrifft 18+.';
     if (!in_array(role_kind($r), ['normal', 'verwaltet'], true)) return 'Die Rolle ist ein Trenner oder eine Farbrolle.';
     $bad = array_values(array_diff(role_permissions((int)$r['id']), KOFI_ROLE_ALLOWED_PERMS));
-    if ($bad) return 'Die Rolle gibt Rechte außerhalb der Positivliste (' . implode(', ', array_slice($bad, 0, 3)) . ') – Ko-fi vergibt nur Rollen mit höchstens: ' . implode(', ', KOFI_ROLE_ALLOWED_PERMS) . '.';
+    if ($bad) return 'Die Rolle gibt Rechte (' . implode(', ', array_slice($bad, 0, 3)) . ') – Ko-fi vergibt nur ein Dank-Abzeichen ohne Rechte' . (KOFI_ROLE_ALLOWED_PERMS ? ' (erlaubt höchstens: ' . implode(', ', KOFI_ROLE_ALLOWED_PERMS) . ')' : '') . '. Gameserver und Speicher gibt es nur auf Antrag.';
     return '';
 }
 /** Besitzerin, Admins (Systemrolle), Superuser und gesperrte Konten: nur Vermerk → '' oder Grund */
@@ -409,7 +409,7 @@ function kr_revoke(int $uid, array $m): bool {
     }
     site_db()->prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?')->execute([$uid, (int)$r['id']]);
     roles_sync_compat($uid);
-    if (role_permissions((int)$r['id'])) user_bump_sessions($uid);   // Recht (panel.access) weg → neu anmelden; Panel sperrt gn-pellimits
+    if (role_permissions((int)$r['id'])) user_bump_sessions($uid);   // trägt die Rolle (entgegen der Positivliste) Rechte → neu anmelden
     return true;
 }
 function kr_task(?int $now = null): string {

@@ -59,14 +59,17 @@ function support_page_ok(string $script): bool {
 }
 
 const SUPPORT_AFF_NOTE = 'Wir erhalten eine Provision, wenn du über diesen Link bestellst – für dich ändert sich am Preis nichts.';
+/** Besitzerin 2026-12-12: Ko-fi und Spenden sind freiwillig und geben nichts – Gameserver und mehr Speicher gibt es nur auf Antrag */
+const SUPPORT_VOLUNTARY_NOTE = 'Freiwilliger Beitrag zu den Serverkosten, ohne Gegenleistung.';
 const SUPPORT_DONATE_NOTE = 'Geht direkt als Guthaben an unseren Server bei MC-HOST24 – keine Supporter-Vorteile, da wir die Spende nicht zuordnen können. Bezahlung über externe Anbieter (u. a. US-Anbieter Stripe/PayPal).';
 
 function support_button_html(array $c): string {
     $h = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
     return '<div class="gn-tip" id="gn-tip">'
-        . '<a class="gn-tip-main" href="' . $h($c['kofi']) . '" target="_blank" rel="noopener noreferrer" aria-label="Tip Us – Ko-fi, öffnet in neuem Tab"><span aria-hidden="true">☕</span><span class="gn-tip-t">Tip Us</span></a>'
+        . '<a class="gn-tip-main" href="' . $h($c['kofi']) . '" target="_blank" rel="noopener noreferrer" title="' . $h(SUPPORT_VOLUNTARY_NOTE) . '" aria-label="Tip Us – Ko-fi, öffnet in neuem Tab"><span aria-hidden="true">☕</span><span class="gn-tip-t">Tip Us</span></a>'
         . '<button type="button" class="gn-tip-more" aria-expanded="false" aria-controls="gn-tip-menu" aria-label="Weitere Möglichkeiten zu unterstützen"><span aria-hidden="true">▴</span></button>'
         . '<div class="gn-tip-menu" id="gn-tip-menu" role="group" aria-label="Weitere Möglichkeiten zu unterstützen">'
+        . '<p>' . $h(SUPPORT_VOLUNTARY_NOTE) . '</p>'
         . '<a href="' . $h($c['donate']) . '" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">🖥</span> <span>Serverkosten direkt unterstützen</span></a>'
         . '<p>' . $h(SUPPORT_DONATE_NOTE) . '</p></div></div>';
 }

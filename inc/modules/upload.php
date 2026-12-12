@@ -21,7 +21,7 @@ declare(strict_types=1);
  *      pub/g/<ab>/<id>         Weg-Marke        → 410 (gelöscht/abgelaufen; nach 90 Tagen 404)
  *    q/ (Quarantäne gesperrter Dateien, nie ausgeliefert). <ab> = die ersten zwei Zeichen der ID (Verteilung auf Unterordner).
  *    🗄 Später als Zusatzspeicher-Bereich: nur UPL_DIR (bzw. GN_UPLOAD_DIR) auf den Speicher zeigen lassen – sonst ändert sich nichts.
- *  • Grenzen: Dateigröße, Kontingent je Rolle (Supporter mehr), Uploads je Tag, Bremse je Konto und IP (Admin → 📤 Upload).
+ *  • Grenzen: Dateigröße, Kontingent je Rolle; mehr nur mit genehmigtem „Mehr Speicher“-Antrag, Uploads je Tag, Bremse je Konto und IP (Admin → 📤 Upload).
  *  • Missbrauch/DSA: „Melden“ auf jeder Ansichtsseite (ohne Anmeldung, Honigtopf + Zeitprüfung, gebremst) → Warteschlange (Recht
  *    upload.moderate): sperren (451), freigeben, löschen (410), Konto vom Hochladen ausschließen. Ab N Meldungen automatisch gesperrt.
  *    Gespeichert: Konto-ID + Upload-IP als HMAC mit Server-Schlüssel (nach UPL_IP_DAYS Tagen gelöscht). Alles im Protokoll.
@@ -54,7 +54,7 @@ const UPL_REPORT_REASONS = ['illegal' => 'rechtswidriger Inhalt', 'nsfw' => 'nic
 const UPL_DEFAULTS = ['upl_paused' => '0', 'upl_max_mb' => '10', 'upl_quota_mb' => '500', 'upl_day_limit' => '100', 'upl_auto_block' => '3', 'upl_quota_roles' => '{}',
     'upl_auto_hour' => '10', 'upl_min_free_mb' => '2048', 'upl_total_gb' => '50'];
 const UPL_QUARANTINE_DAYS = 30;              // gesperrte Dateien nach Ablauf/Kontolöschung noch so lange in der Quarantäne (Beweis), dann gelöscht
-const UPL_QUOTA_SUPPORTER_MB = 2048;         // Standard für die verwaltete Rolle „supporter“ (überschreibbar je Rolle)
+const UPL_QUOTA_SUPPORTER_MB = 2048;         // Standard-Kontingent bei genehmigtem „Mehr Speicher“ (Einstellung gsa_upload_mb; der frühere Supporter-Wert) – die Rolle „Supporter“ gibt nichts mehr
 const UPL_QUOTA_ADMIN_MB = 10240;            // Standard für Systemrollen
 
 class UplError extends RuntimeException {
@@ -268,21 +268,26 @@ function upl_block_reason(?array $u): string {
 
 // ---------------------------------------------------------------- Kontingent
 
-/** Kontingent in Byte: das größte aus Standard und den Werten der eigenen Rollen (Supporter/Systemrolle haben höhere Standards) */
+/**
+ * Kontingent in Byte: das größte aus Standard, den Werten der eigenen Rollen (Systemrolle hat einen höheren Standard; eine ausdrücklich je Rolle
+ * eingestellte Zahl zählt) und – bei genehmigtem Antrag „Mehr Speicher“ (inc/modules/gsantrag.php) – dem Mehr-Speicher-Wert.
+ * Die Rolle „Supporter“ (Dank-Abzeichen für freiwillige Beiträge) gibt kein Kontingent mehr, auch nicht über eine je Rolle gesetzte Zahl.
+ */
 function upl_quota(int $uid): int {
     $s = upl_settings();
     $mb = $s['quota_mb'];
     try {
         require_once __DIR__ . '/../core/roles.php';
         foreach (roles_user_rows($uid) as $r) {
+            if ((string)($r['slug'] ?? '') === 'supporter') continue;   // nur Dank-Abzeichen
             $rid = (string)(int)$r['id'];
             if (isset($s['quota_roles'][$rid])) $cand = (int)$s['quota_roles'][$rid];
-            elseif ((string)($r['slug'] ?? '') === 'supporter') $cand = UPL_QUOTA_SUPPORTER_MB;
             elseif ((int)$r['is_system']) $cand = UPL_QUOTA_ADMIN_MB;
             else continue;
             $mb = max($mb, $cand);
         }
     } catch (Throwable $e) { /* ohne Rollen-Tabellen: Standard */ }
+    try { require_once __DIR__ . '/gsantrag.php'; if (gsa_active($uid, 'speicher')) $mb = max($mb, gsa_upload_mb()); } catch (Throwable $e) { /* ohne Antrags-Tabelle: Standard */ }
     return $mb * 1048576;
 }
 function upl_used(int $uid): int {
