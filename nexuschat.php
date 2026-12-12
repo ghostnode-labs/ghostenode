@@ -20,11 +20,18 @@
  *   blob_put {token, data(b64, Chiffretext ≤ 7 MB), allow:[uid…]}  → {id}     (3.4: verschlüsselte Bilder; Schlüssel steckt nur in der E2E-Nachricht)
  *   blob_get {token, id}                       → Chiffretext (nur Absender und erlaubte Empfänger)
  *   turn     {token}                          → {ice:[…]} (3.7 Sprachanrufe: eigener STUN/TURN-Server, kurzlebige Zugangsdaten nach coturn „use-auth-secret“)
+ *   blob_del {token, id}                       → löscht eigenen Chiffretext sofort (9.9: Bild/Sprachnachricht gelöscht)
+ * 9.9 Warte-Nachrichten an VRChat-Nutzer ohne Nexus (inc/modules/chatwait.php – der Server speichert nur „A wartet auf B“, nie Inhalt):
+ *   wait_put {token, device, to} → {ok, expires} | {ready}   wait_status {token} → {items:[{to, state: wait|ready, expires}]}
+ *   wait_inbox {token} → Anfragen an mich (nur über GhostNode verbunden)   wait_answer {token, from, answer: accept|decline|block|report, note?}
+ *   wait_cancel / wait_done {token, to}   blocks {token}   block {token, uid, on}
+ *   Blockierte Absender: ihre Nachrichten an mich werden in „send“ still verworfen.
  * Nachrichten liegen höchstens 30 Tage und werden nach dem Abholen gelöscht; Bilder höchstens 30 Tage.
  */
 require_once __DIR__ . '/inc/core/jsonguard.php'; json_guard();
 require_once __DIR__ . '/inc/core/pages.php';
 require_once __DIR__ . '/inc/modules/nexusacct.php';
+require_once __DIR__ . '/inc/modules/chatwait.php';
 
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -111,7 +118,7 @@ function ch_devices(string $uid): array {
 try {
     $acc = nx_auth((string)($in['token'] ?? ''));
     $db = ch_db();
-    if (mt_rand(1, 100) === 1) { $db->prepare('DELETE FROM chat_inbox WHERE created < ?')->execute([time() - 30 * 86400]); ch_blob_cleanup($db); }
+    if (mt_rand(1, 100) === 1) { $db->prepare('DELETE FROM chat_inbox WHERE created < ?')->execute([time() - 30 * 86400]); ch_blob_cleanup($db); cw_cleanup($db); }
     switch ($a) {
         case 'publish': {
             $ikd = ch_key((string)($in['ik_dh'] ?? '')); $iks = ch_key((string)($in['ik_sig'] ?? ''));
@@ -198,10 +205,13 @@ try {
             if ((int)$n->fetchColumn() > 3000) throw new NxError('Zu viele Nachrichten – kurz Pause.');
             $chk = $db->prepare('SELECT 1 FROM chat_devices WHERE device_id = ? AND vrc_id = ?');
             $ins = $db->prepare('INSERT INTO chat_inbox (to_device, to_uid, from_uid, from_device, body, created) VALUES (?, ?, ?, ?, ?, ?)');
-            $ok = 0;
+            $ok = 0; $blk = [];
             foreach ($msgs as $m) {
                 $to = strtolower((string)($m['to'] ?? '')); $dev = (string)($m['dev'] ?? ''); $body = (string)($m['body'] ?? '');
                 if (!nx_uid_ok($to) || $body === '' || strlen($body) > 30000) continue;
+                // 9.9: hat mich der Empfänger blockiert, wird still verworfen (zählt als „ok“ – der Absender erfährt nichts)
+                if (!isset($blk[$to])) $blk[$to] = cw_blocked($to, (string)$acc['vrc_id']);
+                if ($blk[$to]) { $ok++; continue; }
                 $chk->execute([$dev, $to]);
                 if (!$chk->fetchColumn()) continue;
                 $ins->execute([$dev, $to, $acc['vrc_id'], $from['device_id'], $body, time()]);
@@ -244,6 +254,29 @@ try {
             if ($bin === false) throw new NxError('Bild nicht gefunden oder abgelaufen.');
             header('Content-Type: application/octet-stream'); header('Content-Length: ' . strlen($bin)); echo $bin; exit;
         }
+        case 'blob_del': {   // 9.9: eigenen Chiffretext (Bild/Sprachnachricht) sofort löschen – nur wer hochgeladen hat
+            $id = (string)($in['id'] ?? '');
+            if (!preg_match('/^[0-9a-f]{32}$/', $id)) throw new NxError('Unbekannte Datei.');
+            $st = $db->prepare('SELECT owner FROM chat_blobs WHERE id = ?'); $st->execute([$id]);
+            $owner = $st->fetchColumn(); $st->closeCursor();
+            if ($owner === false || strtolower((string)$owner) !== strtolower((string)$acc['vrc_id'])) throw new NxError('Datei nicht gefunden.');
+            @unlink(ch_blob_dir() . '/' . $id . '.bin');
+            $db->prepare('DELETE FROM chat_blobs WHERE id = ?')->execute([$id]);
+            $out(['ok' => true]);
+        }
+        // ---- 9.9 Warte-Nachrichten (inc/modules/chatwait.php) ----
+        case 'wait_put': {
+            ch_dev($acc, (string)($in['device'] ?? ''));   // nur wer den Chat selbst eingerichtet hat
+            $to = strtolower((string)($in['to'] ?? ''));
+            $out(cw_put($db, $acc, $to, nx_uid_ok($to) && count(ch_devices($to)) > 0));
+        }
+        case 'wait_status': $out(cw_status($db, $acc, fn(string $u) => count(ch_devices($u))));
+        case 'wait_inbox': $out(cw_inbox($db, $acc));
+        case 'wait_answer': $out(cw_answer($db, $acc, (string)($in['from'] ?? ''), (string)($in['answer'] ?? ''), (string)($in['note'] ?? '')));
+        case 'wait_cancel':
+        case 'wait_done': $out(cw_drop($db, $acc, (string)($in['to'] ?? '')));
+        case 'blocks': $out(cw_blocks($db, $acc));
+        case 'block': $out(cw_block($db, $acc, (string)($in['uid'] ?? ''), !empty($in['on'])));
         case 'remove': {
             $dev = (string)($in['device'] ?? '');
             $own = $db->prepare('SELECT 1 FROM chat_devices WHERE device_id = ? AND vrc_id = ?'); $own->execute([$dev, $acc['vrc_id']]);

@@ -419,6 +419,21 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 24;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 25) {
+        // 9.9 Nachrichten an VRChat-Nutzer ohne Nexus (nexuschat.php a=wait_*): der Server merkt sich NUR „A wartet auf B“ – nie Inhalt.
+        // Die Nachricht bleibt verschlüsselt auf dem Gerät des Absenders und geht erst E2E raus, wenn B über GhostNode verbunden ist und annimmt.
+        // state: wait (offen) · ok (angenommen, acc_gn = GhostNode-Konto, das angenommen hat) · no (abgelehnt/blockiert – Absender sieht weiter „wartet“).
+        // chat_blocks: wer wen blockiert (gilt auch für normale Chat-Nachrichten). Nur Zusätze, idempotent.
+        $db->exec("
+        CREATE TABLE IF NOT EXISTS chat_wait (id INTEGER PRIMARY KEY AUTOINCREMENT, from_uid TEXT NOT NULL, to_uid TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'wait',
+                                acc_gn INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, expires INTEGER NOT NULL, decided INTEGER NOT NULL DEFAULT 0);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_wait_pair ON chat_wait(from_uid, to_uid);
+        CREATE INDEX IF NOT EXISTS idx_chat_wait_to ON chat_wait(to_uid, state);
+        CREATE INDEX IF NOT EXISTS idx_chat_wait_exp ON chat_wait(expires);
+        CREATE TABLE IF NOT EXISTS chat_blocks (owner TEXT NOT NULL, blocked TEXT NOT NULL, reported INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, PRIMARY KEY (owner, blocked));
+        PRAGMA user_version = 25;
+    ");
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------
