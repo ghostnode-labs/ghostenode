@@ -15,6 +15,10 @@
 #     (app/Services/Servers/SuspensionService.php in $PEL_PANEL_VERSION: setzt servers.status und meldet es an Wings). Nie löschen.
 #     Recht zurück → nur die Server freigeben, die WIR gesperrt haben (Liste in $PLIM_STATE). Panel-Root-Admins werden nie gesperrt.
 #   • Zu viele Server (z. B. Stufe gesenkt): nichts löschen, nur melden (Karte, Protokoll).
+#   • Gameserver-Anträge (Besitzerin 2026-12-12): Stufe mit „create“ = false → Panel nutzen ja, selbst anlegen nein: nur unsere Grenzen-Zeile
+#     wird entfernt (ohne Eintrag kann das Plugin nichts anlegen), Server bleiben unberührt und werden deswegen nie gesperrt. Gebannte/gesperrte
+#     Konten fehlen im Soll-Stand → Server gesperrt (nie gelöscht), nach Bann-Ende (wieder im Soll-Stand) freigegeben – der Agent prüft jede
+#     Minute den Hash, es dauert also höchstens etwa eine Minute. Von Hand gesperrte Server (nicht in unserer Liste) werden nie freigegeben.
 # Läuft bei „ghostnode update“ (pel_install), mit „ghostnode pelican grenzen sync“ und jede Minute über den Agent („auto“: nur bei
 # geändertem Soll-Stand – Hash – oder spätestens alle $PLIM_FULL_EVERY Sekunden, damit neue Server gesperrter Personen auffallen).
 PLIM_STATE=$CONF_DIR/pellimits-state.json          # 0600 root: Hash, von uns gesperrte Server, von uns gesetzte Grenzen
@@ -57,6 +61,7 @@ if cmd == "plan":
         v = {}
         for f, mx in (("servers", 1000), ("cpu", 100000), ("memory", 4096 * 1024), ("disk", 100000 * 1024)):
             x = t[f]; assert type(x) is int and 0 <= x <= mx; v[f] = x
+        c = t.get("create", True); assert type(c) is bool; v["create"] = c   # false = Panel nutzen ja, selbst Server anlegen nein (ältere Webseite: fehlt → true)
         tv[k] = v; order.append(k)
     users = d["users"]; assert isinstance(users, dict) and len(users) <= 100000
     res = {}
@@ -147,7 +152,15 @@ foreach ($linked as [$u, $sub]) {
         $row["tier"] = preg_replace("/[^a-z]/", "", (string)($w["t"] ?? ""));
         $lim = ["cpu" => max(0, (int)($w["cpu"] ?? 0)), "memory" => max(0, (int)($w["memory"] ?? 0)), "disk" => max(0, (int)($w["disk"] ?? 0))];
         $cnt = max(0, (int)($w["servers"] ?? 0)); $lim["server_limit"] = $cnt > 0 ? $cnt : null;
-        if ($plugin) {
+        $crt = !array_key_exists("create", $w) || !empty($w["create"]);
+        if (!$crt) {
+            // Panel-Recht ja, selbst anlegen nein: nur UNSERE Grenzen-Zeile entfernen (ohne Eintrag kann das Plugin nichts anlegen); fremde Zeilen, Server und Sperren bleiben
+            $cnt = 0;
+            if ($plugin && in_array($uid, $prevManaged, true)) {
+                Illuminate\Support\Facades\DB::table("user_resource_limits")->where("user_id", $uid)->delete();
+                $r["removed"][] = ["user" => $uid, "sub" => $sub];
+            }
+        } elseif ($plugin) {
             $cur = Illuminate\Support\Facades\DB::table("user_resource_limits")->where("user_id", $uid)->first();
             $same = $cur && (int)$cur->cpu === $lim["cpu"] && (int)$cur->memory === $lim["memory"] && (int)$cur->disk === $lim["disk"] && (is_null($cur->server_limit) ? null : (int)$cur->server_limit) === $lim["server_limit"];
             if (!$cur) { Illuminate\Support\Facades\DB::table("user_resource_limits")->insert($lim + ["user_id" => $uid, "created_at" => now(), "updated_at" => now()]); }

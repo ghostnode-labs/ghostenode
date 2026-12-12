@@ -12,19 +12,31 @@
  * GPL-3.0) – Tabelle user_resource_limits (user_id eindeutig, cpu, memory, disk, server_limit; 0 bzw. leer = unbegrenzt,
  * memory/disk in MiB wie bei Pelican-Servern). Fehlt ein Eintrag, kann die Person dort keine Server anlegen.
  *
- * Einstellung „pel_limits“ (JSON): {"tiers": {Stufe: {"roles": [Rollen-Namen], "unlimited": bool, "servers", "cpu", "ram_gb", "disk_gb"}},
+ * Einstellung „pel_limits“ (JSON): {"tiers": {Stufe: {"roles": [Rollen-Namen], "unlimited": bool, "create": bool, "servers", "cpu", "ram_gb", "disk_gb"}},
  *                                   "manual": [Panel-Benutzer-Nummern, die der Abgleich nie anfasst]}
  * Rangfolge = Reihenfolge in PLIM_TIERS (oben = höchste Stufe). Superuser (/etc/ghostnode/superusers, vom Root-Script übergeben)
  * sind immer „admin“; „mitglied“ gilt für alle anderen mit dem Recht des Panels. Bei mehreren passenden Stufen gilt die höchste.
+ *
+ * Gameserver-Anträge (Besitzerin 2026-12-12, inc/modules/gsantrag.php): Panel-Nutzung und Anlegen sind getrennt. „create“ = false heißt: die
+ * Person darf sich anmelden und eingeladene Server bedienen, aber keinen eigenen anlegen (der Abgleich entfernt dann unsere Grenzen-Zeile –
+ * ohne Eintrag kann das Plugin nichts anlegen; vorhandene Server bleiben unberührt, es wird nie gesperrt). Das gilt für „mitglied“ (alle
+ * anderen mit Panel-Recht). Stufe „genehmigt“ = genehmigter Antrag (1 Server, verringerte Leistung). Stufe „supporter“ = Bestand der bisherigen
+ * Supporter (keine automatische Herabstufung). Beide hängen NICHT an Rollen-Namen, sondern am genehmigten Antrag (gsa_panel_tiers).
  */
 
+require_once __DIR__ . '/gsantrag.php';
+
 /** Stufen in Rangfolge (höchste zuerst) → Anzeige-Name */
-const PLIM_TIERS = ['admin' => 'GhostNode Admin / Superuser', 'redakteure' => 'Redakteure', 'supporter' => 'Supporter', 'mitglied' => 'Mitglied (alle mit Panel-Recht)'];
+const PLIM_TIERS = ['admin' => 'GhostNode Admin / Superuser', 'redakteure' => 'Redakteure', 'supporter' => 'Bestand: bisherige Supporter', 'genehmigt' => 'Genehmigter Antrag',
+    'mitglied' => 'Mitglied (alle anderen mit Panel-Recht – kein Anlegen)'];
+/** Stufen, die der genehmigte Antrag bestimmt (nicht Rollen-Namen) */
+const PLIM_GRANT_TIERS = ['supporter', 'genehmigt'];
 const PLIM_DEFAULT = [
-    'admin'      => ['roles' => ['GhostNode Admin', 'Administrator'], 'unlimited' => true,  'servers' => 0, 'cpu' => 0,   'ram_gb' => 0,  'disk_gb' => 0],
-    'redakteure' => ['roles' => ['Redakteure', 'Redakteur'], 'unlimited' => false, 'servers' => 5, 'cpu' => 600, 'ram_gb' => 16, 'disk_gb' => 120],
-    'supporter'  => ['roles' => ['Supporter'],       'unlimited' => false, 'servers' => 2, 'cpu' => 300, 'ram_gb' => 8,  'disk_gb' => 50],
-    'mitglied'   => ['roles' => ['Mitglied'],        'unlimited' => false, 'servers' => 1, 'cpu' => 200, 'ram_gb' => 4,  'disk_gb' => 20],
+    'admin'      => ['roles' => ['GhostNode Admin', 'Administrator'], 'unlimited' => true,  'create' => true,  'servers' => 0, 'cpu' => 0,   'ram_gb' => 0,  'disk_gb' => 0],
+    'redakteure' => ['roles' => ['Redakteure', 'Redakteur'], 'unlimited' => false, 'create' => true,  'servers' => 5, 'cpu' => 600, 'ram_gb' => 16, 'disk_gb' => 120],
+    'supporter'  => ['roles' => [],                  'unlimited' => false, 'create' => true,  'servers' => 2, 'cpu' => 300, 'ram_gb' => 8,  'disk_gb' => 50],
+    'genehmigt'  => ['roles' => [],                  'unlimited' => false, 'create' => true,  'servers' => 1, 'cpu' => 200, 'ram_gb' => 4,  'disk_gb' => 20],
+    'mitglied'   => ['roles' => ['Mitglied'],        'unlimited' => false, 'create' => false, 'servers' => 0, 'cpu' => 0,   'ram_gb' => 0,  'disk_gb' => 0],
 ];
 /** Obergrenzen der Eingaben (0 = unbegrenzt) */
 const PLIM_MAX = ['servers' => 1000, 'cpu' => 100000, 'ram_gb' => 4096, 'disk_gb' => 100000];
@@ -54,7 +66,10 @@ function plim_validate(array $in): array {
             $clean[mb_strtolower($r)] = $clean[mb_strtolower($r)] ?? $r;
         }
         if (count($clean) > PLIM_MAX_ROLES) throw new InvalidArgumentException($label . ': höchstens ' . PLIM_MAX_ROLES . ' Rollen.');
-        $row = ['roles' => array_values($clean), 'unlimited' => !empty($t['unlimited']) && $t['unlimited'] !== '0'];
+        if (in_array($key, PLIM_GRANT_TIERS, true)) $clean = [];   // hängt am genehmigten Antrag, nie an Rollen-Namen (Ko-fi/Supporter-Rolle gibt nichts)
+        // „create“ fehlt in älteren Einstellungen → Standard der Stufe (mitglied: kein Anlegen); Admin kann immer anlegen
+        $create = $key === 'admin' ? true : (array_key_exists('create', $t) ? (!empty($t['create']) && $t['create'] !== '0') : (bool)PLIM_DEFAULT[$key]['create']);
+        $row = ['roles' => array_values($clean), 'unlimited' => !empty($t['unlimited']) && $t['unlimited'] !== '0', 'create' => $create];
         foreach (PLIM_MAX as $f => $max) {
             $v = $t[$f] ?? 0;
             if (is_string($v)) $v = trim($v) === '' ? '0' : trim($v);
@@ -104,24 +119,26 @@ function plim_save(array $in, ?array $by = null): string {
 
 /** Kurztext einer Stufe, z. B. „5 Server · 600 % CPU · 16 GB RAM · 120 GB Platte“ */
 function plim_tier_text(array $t): string {
+    if (array_key_exists('create', $t) && !$t['create']) return 'kein eigenes Anlegen (nur Panel-Nutzung, eingeladene Server)';
     if (!empty($t['unlimited'])) return 'unbegrenzt';
     $f = fn(int $v, string $unit) => $v > 0 ? $v . $unit : 'unbegrenzt';
     return $f((int)$t['servers'], ' Server') . ' · ' . $f((int)$t['cpu'], ' % CPU') . ' · ' . $f((int)$t['ram_gb'], ' GB RAM') . ' · ' . $f((int)$t['disk_gb'], ' GB Platte');
 }
 
-/** Stufen, die zu einer Person passen (Rangfolge wie PLIM_TIERS); $super = steht in /etc/ghostnode/superusers */
-function plim_candidates(array $cfg, array $roleNames, bool $super): array {
+/** Stufen, die zu einer Person passen (Rangfolge wie PLIM_TIERS); $super = steht in /etc/ghostnode/superusers; $grant = Stufe des genehmigten Antrags (genehmigt|supporter) oder '' */
+function plim_candidates(array $cfg, array $roleNames, bool $super, string $grant = ''): array {
     $have = array_map(fn($r) => mb_strtolower(trim((string)$r)), $roleNames);
     $out = [];
     foreach (array_keys(PLIM_TIERS) as $k) {
         if ($k === 'admin' && $super) { $out[] = $k; continue; }
-        if ($k === 'mitglied') { $out[] = $k; continue; }   // Grundstufe für alle mit dem Recht des Panels
+        if ($k === 'mitglied') { $out[] = $k; continue; }   // Grundstufe für alle mit dem Recht des Panels (kein Anlegen)
+        if (in_array($k, PLIM_GRANT_TIERS, true)) { if ($grant === $k) $out[] = $k; continue; }   // nur über den genehmigten Antrag
         foreach ($cfg['tiers'][$k]['roles'] as $r) if (in_array(mb_strtolower($r), $have, true)) { $out[] = $k; break; }
     }
     return $out;
 }
 /** höchste passende Stufe */
-function plim_effective(array $cfg, array $roleNames, bool $super): string { return plim_candidates($cfg, $roleNames, $super)[0]; }
+function plim_effective(array $cfg, array $roleNames, bool $super, string $grant = ''): string { return plim_candidates($cfg, $roleNames, $super, $grant)[0]; }
 
 /** Recht, das die Panel-App verlangt (eingestellt in der OIDC-App, Standard panel.access) */
 function plim_perm(): string {
@@ -148,19 +165,21 @@ function plim_export(string $superusers): array {
     $tiers = [];
     foreach (PLIM_TIERS as $k => $label) {
         $t = $cfg['tiers'][$k]; $u = !empty($t['unlimited']);
-        $tiers[] = ['key' => $k, 'servers' => $u ? 0 : $t['servers'], 'cpu' => $u ? 0 : $t['cpu'], 'memory' => $u ? 0 : $t['ram_gb'] * 1024, 'disk' => $u ? 0 : $t['disk_gb'] * 1024];
+        $tiers[] = ['key' => $k, 'create' => (bool)$t['create'], 'servers' => $u ? 0 : $t['servers'], 'cpu' => $u ? 0 : $t['cpu'], 'memory' => $u ? 0 : $t['ram_gb'] * 1024, 'disk' => $u ? 0 : $t['disk_gb'] * 1024];
     }
+    $grants = [];
+    try { $grants = gsa_panel_tiers(); } catch (Throwable $e) { error_log('pellimits: ' . $e->getMessage()); }   // ohne Antrags-Tabelle: niemand mit Antrag-Stufe
     $permCache = [];
     $users = [];
     $rows = site_db()->query('SELECT u.id, u.username, u.active, u.expires_at, u.role_id FROM users u ORDER BY u.id')->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $r) {
-        if (!(int)$r['active'] || user_expired($r)) continue;
+        if (!(int)$r['active'] || user_expired($r) || gsa_banned((int)$r['id'])) continue;   // gesperrt/gebannt → fehlt im Export → der Abgleich sperrt die Server (nie löschen); Bann vorbei → wieder drin
         // mehrere Rollen: Recht aus allen Rollen, Stufe = großzügigste passende Stufe über alle Rollennamen (plim_candidates nimmt die höchste)
         $rr = roles_user_reconcile((int)$r['id'], (int)$r['role_id']);
         if (!in_array($perm, roles_perms_of($rr)[0], true)) continue;
         $names = array_map(fn($x) => (string)$x['name'], $rr);
         if (in_array(1, array_map(fn($x) => (int)$x['id'], $rr), true)) { $names[] = 'Administrator'; $names[] = 'Admin'; }   // Rolle 1 heißt seit Migration 12 „Admin“
-        $users[(string)(int)$r['id']] = plim_candidates($cfg, array_values(array_unique($names)), isset($supers[strtolower((string)$r['username'])]));
+        $users[(string)(int)$r['id']] = plim_candidates($cfg, array_values(array_unique($names)), isset($supers[strtolower((string)$r['username'])]), $grants[(int)$r['id']] ?? '');
     }
     return ['v' => 1, 'ok' => true, 'perm' => $perm, 'tiers' => $tiers, 'users' => (object)$users, 'manual' => $cfg['manual']];
 }

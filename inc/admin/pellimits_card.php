@@ -23,7 +23,7 @@ function plim_form_input(array $in): array {
     $tiers = [];
     foreach (array_keys(PLIM_TIERS) as $k) {
         $t = is_array($in['plim'][$k] ?? null) ? $in['plim'][$k] : [];
-        $tiers[$k] = ['roles' => (string)($t['roles'] ?? ''), 'unlimited' => !empty($t['unlimited']), 'servers' => (string)($t['servers'] ?? '0'),
+        $tiers[$k] = ['roles' => (string)($t['roles'] ?? ''), 'unlimited' => !empty($t['unlimited']), 'create' => !empty($t['create']), 'servers' => (string)($t['servers'] ?? '0'),
             'cpu' => (string)($t['cpu'] ?? '0'), 'ram_gb' => (string)($t['ram_gb'] ?? '0'), 'disk_gb' => (string)($t['disk_gb'] ?? '0')];
     }
     $man = is_array($in['plim_manual'] ?? null) ? array_map('strval', $in['plim_manual']) : [];
@@ -45,18 +45,21 @@ function sv_plim_card(?array $pel, ?array $st = null, bool $super = false, ?int 
     elseif (empty($st['plugin'])) $h .= '<span class="sv-warn">● Plugin fehlt</span>';
     else $h .= '<span class="' . (empty($st['errors']) ? 'sv-ok' : 'sv-bad') . '">' . (empty($st['errors']) ? '● abgeglichen' : '● Fehler') . '</span>';
     $h .= '</div><p class="muted small">Wie viel jede Person im Panel selbst anlegen darf (Summe über ihre Server) – Plugin „User Creatable Servers“. '
-        . '0 = unbegrenzt. Bei mehreren passenden Rollen gilt die höchste Stufe; Superuser sind immer „GhostNode Admin“. '
+        . '0 = unbegrenzt (nur bei „Anlegen erlaubt“). Bei mehreren passenden Stufen gilt die höchste; Superuser sind immer „GhostNode Admin“. '
         . 'Wer das Recht „' . e(plim_perm()) . '“ verliert oder gesperrt wird, dessen Server werden im Panel <b>gesperrt</b> (nie gelöscht) und beim Zurückgeben wieder freigegeben.</p>';
 
     $h .= '<form method="POST"><input type="hidden" name="tab" value="server"><input type="hidden" name="action" value="plim_save">'
-        . '<div class="sv-plim-scroll"><table class="sv-t"><thead><tr><th scope="col">Stufe</th><th scope="col">Rollen (Komma)</th><th scope="col">Unbegrenzt</th><th scope="col">Server</th><th scope="col">CPU %</th><th scope="col">RAM GB</th><th scope="col">Platte GB</th></tr></thead><tbody>';
+        . '<div class="sv-plim-scroll"><table class="sv-t"><thead><tr><th scope="col">Stufe</th><th scope="col">Rollen (Komma)</th><th scope="col">Unbegrenzt</th><th scope="col">Anlegen erlaubt</th><th scope="col">Server</th><th scope="col">CPU %</th><th scope="col">RAM GB</th><th scope="col">Platte GB</th></tr></thead><tbody>';
     foreach (PLIM_TIERS as $k => $label) {
         $t = $cfg['tiers'][$k]; $n = 'plim[' . $k . ']';
         $num = fn(string $f) => '<input type="number" min="0" max="' . PLIM_MAX[$f] . '" step="1" name="' . $n . '[' . $f . ']" value="' . (int)$t[$f] . '" aria-label="' . e($label . ': ' . $f) . '"' . $dis . '>';
+        $grant = in_array($k, PLIM_GRANT_TIERS, true);
         $h .= '<tr><th scope="row">' . e($label) . '</th>'
-            . '<td><input type="text" maxlength="400" name="' . $n . '[roles]" value="' . e(implode(', ', $t['roles'])) . '" aria-label="' . e($label . ': Rollen') . '"' . $dis . '>'
-            . ($k === 'mitglied' ? '<div class="muted small">+ alle anderen mit Panel-Recht</div>' : ($k === 'admin' ? '<div class="muted small">+ Superuser</div>' : '')) . '</td>'
+            . '<td>' . ($grant ? '<span class="muted small">hängt am genehmigten Antrag (Admin → 🎮 Anträge), nicht an Rollen' . ($k === 'supporter' ? ' – Bestand, wird je Konto auf „genehmigt“ gesetzt' : '') . '</span>'
+                : '<input type="text" maxlength="400" name="' . $n . '[roles]" value="' . e(implode(', ', $t['roles'])) . '" aria-label="' . e($label . ': Rollen') . '"' . $dis . '>')
+            . ($k === 'mitglied' ? '<div class="muted small">+ alle anderen mit Panel-Recht: Panel nutzen und eingeladene Server bedienen, aber keine eigenen anlegen</div>' : ($k === 'admin' ? '<div class="muted small">+ Superuser</div>' : '')) . '</td>'
             . '<td><label><input type="checkbox" name="' . $n . '[unlimited]" value="1"' . (!empty($t['unlimited']) ? ' checked' : '') . $dis . '> ja</label></td>'
+            . '<td>' . ($k === 'admin' ? '<span class="muted small">immer</span>' : '<label><input type="checkbox" name="' . $n . '[create]" value="1"' . (!empty($t['create']) ? ' checked' : '') . $dis . ' aria-label="' . e($label . ': darf eigene Server anlegen') . '"> ja</label>') . '</td>'
             . '<td>' . $num('servers') . '</td><td>' . $num('cpu') . '</td><td>' . $num('ram_gb') . '</td><td>' . $num('disk_gb') . '</td></tr>';
     }
     $h .= '</tbody></table></div>';

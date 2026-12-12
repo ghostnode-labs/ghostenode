@@ -40,6 +40,12 @@ is "$(python3 -c 'import sys,json; u=json.loads(sys.argv[1])["users"]; print(u["
 is "$(python3 -c 'import sys,json; print(json.loads(sys.argv[1])["manual"])' "$P")" "[3, 12]" "manuelle Panel-Konten: sortiert, ohne Doppelte"
 P2=$(exp '{"7":["mitglied"],"9":["quatsch"],"5":["mitglied","redakteure"],"8":[],"6":["admin"]}' '[12,3]' | plim_py plan)
 is "$(printf '%s' "$P2" | sha256sum)" "$(printf '%s' "$P" | sha256sum)" "Soll-Stand ist eindeutig (Reihenfolge egal → gleicher Hash)"
+# „create“: Stufe ohne Anlegen (Panel nutzen ja, selbst Server anlegen nein); fehlt es (ältere Webseite) → true
+TIERS2='[{"key":"admin","create":true,"servers":0,"cpu":0,"memory":0,"disk":0},{"key":"genehmigt","create":true,"servers":1,"cpu":200,"memory":4096,"disk":20480},{"key":"mitglied","create":false,"servers":0,"cpu":0,"memory":0,"disk":0}]'
+PC=$(printf '{"v":1,"ok":true,"perm":"panel.access","tiers":%s,"users":{"5":["genehmigt","mitglied"],"6":["mitglied"]},"manual":[]}' "$TIERS2" | plim_py plan)
+is "$(python3 -c 'import sys,json; u=json.loads(sys.argv[1])["users"]; print(u["5"]["create"], u["5"]["t"], u["6"]["create"], u["6"]["t"])' "$PC")" "True genehmigt False mitglied" "Stufe „mitglied“ ohne Anlegen, genehmigter Antrag darf anlegen (höchste Stufe gewinnt)"
+is "$(python3 -c 'import sys,json; print(json.loads(sys.argv[1])["users"]["5"]["create"])' "$P")" "True" "ältere Webseite ohne „create“ → Anlegen erlaubt (rückwärtskompatibel)"
+printf '{"v":1,"ok":true,"tiers":[{"key":"a","create":"nein","servers":1,"cpu":1,"memory":1,"disk":1}],"users":{},"manual":[]}' | plim_py plan >/dev/null; t $(( $? != 0 )) "„create“ muss ein Wahrheitswert sein (Text abgelehnt)"
 bad=0
 for e in "$(exp '{"5 OR 1=1":["mitglied"]}')" "$(exp '{"5'"'"'; DROP TABLE users;--":["mitglied"]}')" "$(exp '{"-1":["mitglied"]}')" \
          "$(exp '{}' '["1; DROP"]')" "$(exp '{}' '[0]')" "$(exp '{}' '[1.5]')" \
@@ -199,6 +205,15 @@ PHPEOF
     O=$(run_php "$SC2" "{\"want\":$W3,\"susp\":{},\"managed\":[1]}"); R=$(res_of "$O"); X=$(tst_of "$O")
     jq_ "$X" 'd["ops"]' | grep -q "'delete:1'" && ! jq_ "$X" 'd["ops"]' | grep -q "delete:[^1]"; t $(( $? == 0 )) "Recht weg: nur die von uns gesetzte Grenze wird entfernt"
     is "$(jq_ "$X" 'd["susp"]')" "['suspend:10', 'suspend:11']" "Recht weg: alle laufenden Server der Person gesperrt"
+    # Stufe ohne Anlegen („mitglied“, create = false): unsere Zeile weg, fremde Zeile + Server bleiben, nie gesperrt, nie „zu viele Server“
+    WC='{"users":{"5":{"t":"mitglied","create":false,"servers":0,"cpu":0,"memory":0,"disk":0},"6":{"t":"genehmigt","create":true,"servers":1,"cpu":200,"memory":4096,"disk":20480},"7":{"t":"mitglied","create":false,"servers":0,"cpu":0,"memory":0,"disk":0}},"manual":[]}'
+    SCC='{"users":[[1,"anna",{"ghostnode":"5"}],[2,"bert",{"ghostnode":"6"}],[3,"cara",{"ghostnode":"7"}]],"servers":[[10,1],[11,1],[12,2],[13,3]],
+        "rows":[{"user_id":1,"cpu":200,"memory":4096,"disk":20480,"server_limit":1},{"user_id":3,"cpu":50,"memory":512,"disk":512,"server_limit":1}]}'
+    O=$(run_php "$SCC" "{\"want\":$WC,\"susp\":{},\"managed\":[1]}"); R=$(res_of "$O"); X=$(tst_of "$O")
+    is "$(jq_ "$X" 'd["ops"]')" "['delete:1', 'insert:2']" "ohne Anlegen: unsere Grenzen-Zeile (Konto 1) entfernt, genehmigtes Konto bekommt seine Grenzen, fremde Zeile (Konto 3) bleibt"
+    is "$(jq_ "$X" 'd["susp"]')/$(jq_ "$R" 'd["over"]')" "[]/[]" "ohne Anlegen: keine Sperre, nie „zu viele Server“ (Konto 1 hat 2 Server)"
+    is "$(jq_ "$R" 'd["removed"]')" "[{'user': 1, 'sub': '5'}]" "Entfernung gemeldet"
+    is "$(jq_ "$R" 'sorted(d["managed"])')" "[2]" "nur das genehmigte Konto bleibt „von uns verwaltet“"
     # Sicherheitsstopp: Webseite meldet niemanden
     O=$(run_php "$SC" '{"want":{"users":{},"manual":[]},"susp":{},"managed":[]}'); R=$(res_of "$O"); X=$(tst_of "$O")
     is "$(jq_ "$X" 'd["susp"]')" "[]" "Sicherheitsstopp: leere Liste der Webseite sperrt niemanden"
