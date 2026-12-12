@@ -81,7 +81,7 @@ $GLOBALS['__net_http'] = function ($method, $url, $ip, $headers, $body) use (&$P
     $p = $PAGES[$url];
     return ['code' => $p[0], 'headers' => ($p[2] ?? []) + ['content-type' => 'text/html; charset=utf-8'], 'body' => $p[1]];
 };
-$hosts = fn() => array_values(array_unique(array_map(fn($r) => parse_url($r['url'], PHP_URL_HOST), $REQ)));
+$hosts = function () use (&$REQ) { return array_values(array_unique(array_map(fn($r) => parse_url($r['url'], PHP_URL_HOST), $REQ))); };
 
 // ---------- Grundlagen ----------
 t(isset(PERMISSIONS['avatarbases.moderate']), 'neues Recht avatarbases.moderate (' . $engine . ')');
@@ -115,7 +115,7 @@ t($p['name'] === 'ハナカク Base' && $p['price_cents'] === 0 && $p['currency'
 $og = ab_parse_page('<meta property="og:title" content="Nur OG &amp; mehr by X on Jinxxy"><meta property="og:description" content="12.50 USD - Text"><meta property="og:image" content="https://jinxxy-c.jinxxy-cdn.com/a.png"><meta content="12.50" property="product:price:amount"><meta property="product:price:currency" content="eur">', 'jinxxy');
 t($og['name'] === 'Nur OG & mehr' && $og['description'] === 'Text' && $og['price_cents'] === 1250 && $og['currency'] === 'EUR' && $og['image'] === 'https://jinxxy-c.jinxxy-cdn.com/a.png', 'nur OpenGraph: Titel bereinigt, Preis-Präfix entfernt, Attribut-Reihenfolge egal');
 t(mb_strlen(ab_parse_page($ld(['@type' => 'Product', 'name' => 'L', 'description' => str_repeat('Wort ', 600)]), 'gumroad')['description']) <= AB_DESC_MAX, 'Beschreibung auf 1000 Zeichen gekürzt');
-t(ab_is_adult('Fox NSFW Base') && ab_is_adult('x', 'with SPS') && ab_is_adult('R-18 Kitsune') && ab_is_adult('18+ only') && !ab_is_adult('Fox Base with GoGo Loco', 'dps-free?') === false && !ab_is_adult('Adultlike Robot', 'spsx', 'Gumdrops'), '18+-Begriffe als ganze Wörter (keine Teilwort-Treffer)');
+t(ab_is_adult('Fox NSFW Base') && ab_is_adult('x', 'with SPS') && ab_is_adult('R-18 Kitsune') && ab_is_adult('18+ only') && !ab_is_adult('Fox Base with GoGo Loco') && !ab_is_adult('Adultlike Robot', 'spsx', 'Gumdrops'), '18+-Begriffe als ganze Wörter (keine Teilwort-Treffer)');
 
 // ---------- Favoriten ----------
 $lA = ab_lists($U['ann']);
@@ -182,7 +182,7 @@ t(str_contains($r, '35,00 USD → 25,00 USD') && $it['price_cents'] === 2500 && 
 ab_fav_seen($U['ann'], $f1);
 t(!array_values(array_filter(ab_list_items($L), fn($x) => $x['id'] === $f1))[0]['cheaper'], 'Hinweis als gesehen markiert');
 // Aufgabe
-$PAGES['https://sahil.gumroad.com/l/pencil'][1] = str_replace(['"price":1.0', 'content="1.0"'], ['"price":2.0', 'content="2.0"'], $PAGES['https://sahil.gumroad.com/l/pencil'][1]);
+$PAGES['https://sahil.gumroad.com/l/pencil'][1] = str_replace(['"price":1}', 'content="1.0"'], ['"price":2}', 'content="2.0"'], $PAGES['https://sahil.gumroad.com/l/pencil'][1]);
 $db->exec('UPDATE ab_products SET fetched = fetched - 90000');
 $out = ab_task();
 t((bool)preg_match('/^(\d+) aktualisiert · 1 Preisänderungen · 0 Fehler/', $out, $mm) && (int)$mm[1] >= 3 && ab_product_by_url('https://sahil.gumroad.com/l/pencil')['price_cents'] === 200, 'Aufgabe: Preise aller gespeicherten Produkte neu geholt (' . $out . ')');

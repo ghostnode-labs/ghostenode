@@ -307,7 +307,8 @@ function ab_parse_page(string $html, string $store): array {
     if ($image === '') $image = (string)($meta['og:image'] ?? $meta['og:image:url'] ?? '');
     $price = ab_price_parse($offer['price'] ?? ($meta['product:price:amount'] ?? $meta['og:price:amount'] ?? ''));
     $cur = ab_currency((string)($offer['priceCurrency'] ?? $meta['product:price:currency'] ?? $meta['og:price:currency'] ?? ''));
-    $creator = ab_first_str($offer['seller']['name'] ?? null) ?: ab_first_str($ld['brand'] ?? null) ?: ab_first_str($ld['author'] ?? null);
+    $nameOf = function ($v): string { if (is_string($v)) return $v; if (is_array($v)) { if (isset($v['name']) && is_string($v['name'])) return $v['name']; if (array_is_list($v)) foreach ($v as $x) if (is_array($x) && isset($x['name']) && is_string($x['name'])) return $x['name']; } return ''; };
+    $creator = $nameOf($offer['seller'] ?? null) ?: $nameOf($ld['brand'] ?? null) ?: $nameOf($ld['author'] ?? null);
     $creatorUrl = '';
     foreach ([$offer['seller'] ?? null, $ld['brand'] ?? null, $ld['author'] ?? null] as $c) if (is_array($c) && isset($c['url']) && is_string($c['url'])) { $creatorUrl = $c['url']; break; }
     $kw = $ld['keywords'] ?? ''; $kw = is_array($kw) ? implode(' ', array_filter($kw, 'is_string')) : (string)$kw;
