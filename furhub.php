@@ -11,6 +11,14 @@ require_once __DIR__ . '/inc/modules/linkcheck.php';
 require_once __DIR__ . '/inc/modules/fastatus.php';
 require_once __DIR__ . '/inc/modules/hub.php';
 
+// ⌚ Schnittstelle für die Uhr (Fluffogotchi): eigenes Token (nur Haustier), keine Sitzung, keine Cookies – inc/modules/watchpet.php
+if (isset($_GET['api']) && strncmp((string)$_GET['api'], 'watch_', 6) === 0) {
+    require_once __DIR__ . '/inc/modules/watchpet.php';
+    if (!auth_configured()) { http_response_code(503); exit; }
+    ip_block_check();
+    wp_api_main((string)$_GET['api']);
+}
+
 auth_require_setup();
 $me = current_user();
 // Bereich „Community“ (Cons, Stammtische, Shops, Links): Daten und gespeicherte Änderungen der früheren Seite furry.php
@@ -88,7 +96,20 @@ if (isset($_GET['api'])) {
                 break;
             case 'pet_save':
                 $need_post(); $need_login();
-                fh_pet_save((int)$me['id'], (string)($_POST['state'] ?? ''));
+                require_once __DIR__ . '/inc/modules/watchpet.php';
+                if (!wp_save_allowed((int)$me['id'])) throw new InvalidArgumentException('Zu oft gespeichert – gleich noch einmal.');
+                $saved = fh_pet_save((int)$me['id'], (string)($_POST['state'] ?? ''));
+                if ($saved !== null) { $out['pet'] = ['state' => json_decode(wp_encode($saved)), 'updated' => time()]; $out['backups'] = wp_backup_count((int)$me['id']); }
+                break;
+            case 'pet_backups':   // ⌚ Sicherungen überschriebener Spielstände (Abgleich mit der Uhr)
+                $need_login();
+                require_once __DIR__ . '/inc/modules/watchpet.php';
+                $out['backups'] = array_map(fn($b) => ['slot' => $b['slot'], 'saved' => $b['saved'], 'why' => $b['why'], 'name' => $b['name'], 'level' => $b['level']], wp_backups((int)$me['id']));
+                break;
+            case 'pet_restore':
+                $need_post(); $need_login();
+                require_once __DIR__ . '/inc/modules/watchpet.php';
+                $out['pet'] = ['state' => json_decode(wp_encode(wp_restore((int)$me['id'], (string)($_POST['slot'] ?? '')))), 'updated' => time()];
                 break;
             case 'cards':
                 $out['cards'] = $me ? fh_cards((int)$me['id']) : [];
@@ -304,7 +325,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                     <button type="button" class="fh-btn" data-t="sleep" id="tamaSleep">💡 Licht aus</button>
                 </div>
                 <div class="tama-menu" id="tamaMenu" hidden></div>
-                <p class="muted small" style="margin-top:10px">🎮 Auch als eigenständiges Spiel: <a href="games/fluffogotchi/index.html" target="_blank" rel="noopener">im Browser spielen</a> · <a href="furhub.php?fluffo_zip=1">⬇ ZIP herunterladen</a> (offline, ohne Konto – Spielstände getrennt von hier)</p>
+                <p class="muted small" style="margin-top:10px">🎮 Auch als eigenständiges Spiel: <a href="games/fluffogotchi/index.html" target="_blank" rel="noopener">im Browser spielen</a> · <a href="furhub.php?fluffo_zip=1">⬇ ZIP herunterladen</a> (offline, ohne Konto – Spielstände getrennt von hier) · ⌚ Auch auf der Uhr (Nexus Watch): <a href="admin.php?tab=account#uhr">Zentrale → Mein Konto → Uhr verbinden</a></p>
             </div>
             <div class="tama-side">
                 <div class="fh-card"><div class="fh-ct"><span id="tamaTitle">💗 Zustand</span><span class="coins" id="tamaCoins"></span></div><div id="tamaBars"></div><div class="tama-meta" id="tamaMeta"></div></div>
@@ -603,7 +624,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 <div class="fh-toast" id="fhToast" hidden></div>
 <div class="fh-lightbox" id="fhLightbox" hidden><button type="button" class="lb-x" data-lb="close" aria-label="Schließen">×</button><button type="button" class="lb-nav prev" data-lb="prev" aria-label="Zurück">‹</button><figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure><button type="button" class="lb-nav next" data-lb="next" aria-label="Weiter">›</button></div>
 <script>window.FH = <?php echo json_encode($boot, $json); ?>;</script>
-<?php foreach (array_merge(['furhub', 'furhub-anim'], $me ? ['furhub-tama'] : [], ['furhub-cards', 'furhub-games', 'furhub-toys']) as $js): ?><script src="assets/js/<?php echo $js; ?>.js?v=<?php echo filemtime(__DIR__ . '/assets/js/' . $js . '.js'); ?>"></script>
+<?php foreach (array_merge(['furhub', 'furhub-anim'], $me ? ['fluffo-merge', 'furhub-tama'] : [], ['furhub-cards', 'furhub-games', 'furhub-toys']) as $js): ?><script src="assets/js/<?php echo $js; ?>.js?v=<?php echo filemtime(__DIR__ . '/assets/js/' . $js . '.js'); ?>"></script>
 <?php endforeach; ?>
 <?php hub_dialogs($furryCats, false); ?>
 </body>
