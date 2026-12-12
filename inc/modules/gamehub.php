@@ -82,7 +82,13 @@ function gh_migrate(PDO $db): void {
             id INTEGER PRIMARY KEY AUTOINCREMENT, game INTEGER NOT NULL, platform TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'code',
             title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '', author INTEGER NOT NULL DEFAULT 0,
             status TEXT NOT NULL DEFAULT 'pending', created INTEGER NOT NULL DEFAULT 0, reviewed_by INTEGER NOT NULL DEFAULT 0, reviewed INTEGER NOT NULL DEFAULT 0,
-            note TEXT NOT NULL DEFAULT '', reports INTEGER NOT NULL DEFAULT 0, v_yes INTEGER NOT NULL DEFAULT 0, v_no INTEGER NOT NULL DEFAULT 0
+            note TEXT NOT NULL DEFAULT '', reports INTEGER NOT NULL DEFAULT 0, v_yes INTEGER NOT NULL DEFAULT 0, v_no INTEGER NOT NULL DEFAULT 0,
+            import_id INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_gh_cheats_import ON cheats (import_id);
+        CREATE TABLE IF NOT EXISTS cheat_imports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL DEFAULT 0,
+            n_new INTEGER NOT NULL DEFAULT 0, n_dup INTEGER NOT NULL DEFAULT 0, n_rejected INTEGER NOT NULL DEFAULT 0, approved INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active'
         );
         CREATE INDEX IF NOT EXISTS idx_gh_cheats_game ON cheats (game, status);
         CREATE INDEX IF NOT EXISTS idx_gh_cheats_status ON cheats (status, created);

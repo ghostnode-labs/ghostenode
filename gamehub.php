@@ -14,6 +14,7 @@ require_once __DIR__ . '/inc/core/common.php';
 require_once __DIR__ . '/inc/core/pages.php';
 auth_require_setup();
 require_once __DIR__ . '/inc/modules/gamehub_data.php';
+require_once __DIR__ . '/inc/modules/gamehub_cheats_io.php';
 
 $me = current_user();
 $back = fn(string $fallback): string => gm_back('gamehub.php', $fallback);
@@ -21,6 +22,17 @@ $back = fn(string $fallback): string => gm_back('gamehub.php', $fallback);
 foreach (['_GET', '_POST'] as $__g) foreach ($GLOBALS[$__g] as $__k => $__v) if (!is_string($__v)) unset($GLOBALS[$__g][$__k]);
 unset($__g, $__k, $__v);
 
+// ---------- Export der freigegebenen Cheats (Moderation) ----------
+if (isset($_GET['export'])) {
+    if (!gh_is_moderator($me)) { http_response_code(403); render_notice_page(403, '⛔', 'Kein Zugriff', 'Der Export ist der Moderation vorbehalten.'); }
+    $q = isset($_GET['g']) ? gh_qid_parse((string)$_GET['g']) : 0;
+    header('Content-Type: application/json; charset=utf-8');
+    header('Content-Disposition: attachment; filename="gamehub-cheats' . ($q > 0 ? '-' . gh_qid_label($q) : '') . '.json"');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store');
+    echo gh_cio_export($q);
+    exit;
+}
 // ---------- Titelbild ----------
 if (isset($_GET['cover'])) {
     $qid = gh_qid_parse('Q' . ltrim((string)$_GET['cover'], 'Qq'));
@@ -67,6 +79,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 gh_cheat_moderate($me, (int)($_POST['id'] ?? 0), (string)($_POST['decision'] ?? ''), (string)($_POST['note'] ?? ''));
                 gm_flash(($_POST['decision'] ?? '') === 'approve' ? 'Freigegeben.' : 'Abgelehnt.');
                 $to = 'gamehub.php#pruefung';
+                break;
+            case 'cio_check':   // Cheats-JSON prüfen (Trockenlauf): Datei oder eingefügter Text → Vorschau
+                gh_cio_allowed($me);
+                $raw = '';
+                $f = $_FILES['file'] ?? null;
+                if (is_array($f) && ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                    $tmp = (string)($f['tmp_name'] ?? '');
+                    if (($f['error'] ?? 1) !== UPLOAD_ERR_OK || !(is_uploaded_file($tmp) || !empty($GLOBALS['__gm_test_upload']))) throw new GhRule('Upload fehlgeschlagen oder Datei zu groß (höchstens 2 MB).');
+                    if ((int)@filesize($tmp) > GH_CIO_MAX_BYTES) throw new GhRule('Die Datei ist zu groß (höchstens 2 MB).');
+                    $raw = (string)file_get_contents($tmp);
+                } else $raw = (string)($_POST['json'] ?? '');
+                if (trim($raw) === '') throw new GhRule('Bitte eine Datei wählen oder JSON einfügen.');
+                $plan = gh_cio_plan($raw);
+                $tok = bin2hex(random_bytes(16));
+                $dir = DATA_DIR . '/cache'; if (!is_dir($dir)) @mkdir($dir, 0755, true);
+                if (file_put_contents($dir . '/gamehub-cio-' . $tok . '.json', $raw, LOCK_EX) === false) throw new GhRule('Zwischenspeichern fehlgeschlagen.');
+                $_SESSION['gh_cio'] = ['token' => $tok, 'plan' => ['source' => $plan['source'], 'new' => $plan['new'], 'dup' => $plan['dup'], 'rejected' => $plan['rejected'], 'items' => array_slice(array_values(array_filter($plan['items'], fn($i) => $i['status'] !== 'new')), 0, 200)]];
+                gm_flash('Prüfung fertig – bitte die Vorschau ansehen und dann „Importieren“.');
+                $to = 'gamehub.php#import';
+                break;
+            case 'cio_run':
+                gh_cio_allowed($me);
+                $tok = (string)($_POST['token'] ?? '');
+                if (!preg_match('/^[0-9a-f]{32}$/', $tok) || !hash_equals((string)($_SESSION['gh_cio']['token'] ?? ''), $tok)) throw new GhRule('Die Vorschau ist abgelaufen – bitte noch einmal prüfen.');
+                $file = DATA_DIR . '/cache/gamehub-cio-' . $tok . '.json';
+                if (!is_file($file)) throw new GhRule('Die Vorschau ist abgelaufen – bitte noch einmal prüfen.');
+                $rep = gh_cio_commit($me, (string)file_get_contents($file), ($_POST['approve'] ?? '') === '1');
+                @unlink($file); unset($_SESSION['gh_cio']);
+                gm_flash('Import #' . $rep['import_id'] . ': ' . $rep['new'] . ' neu, ' . $rep['dup'] . ' doppelt, ' . $rep['rejected'] . ' abgelehnt.');
+                $to = 'gamehub.php#import';
+                break;
+            case 'cio_undo':
+                $n = gh_cio_undo($me, (int)($_POST['id'] ?? 0));
+                gm_flash('Import rückgängig gemacht – ' . $n . ' Beiträge entfernt.');
+                $to = 'gamehub.php#import';
                 break;
             default: throw new GhRule('Unbekannte Aktion.');
         }
@@ -321,6 +368,25 @@ if (gh_is_moderator($me)) {
     echo '<section class="cm-card sz-xl" id="pruefung"><h2>🔎 Zur Prüfung · ' . count($q) . '</h2>';
     if (!$q) echo '<p class="cm-empty">Nichts zu prüfen.</p>';
     else { echo '<div class="gh-queue">'; foreach ($q as $c) echo gh_review_card($c, 'gamehub.php#pruefung'); echo '</div>'; }
+    echo '</section>';
+    $pv = $_SESSION['gh_cio'] ?? null;
+    echo '<section class="cm-card sz-xl" id="import"><h2>⇅ Cheats importieren / exportieren</h2><p class="cm-hint">Format „ghostnode-cheats-v1“ (nur Text, keine Links; Einzelspieler/Offline). Erst prüfen, dann importieren – neue Beiträge landen in der Warteschlange.</p>'
+        . gm_form('cio_check', [], ' class="cm-form"', true)
+        . '<div class="cm-f2"><div><label class="field" for="cio-f">JSON-Datei (höchstens 2 MB)</label><input id="cio-f" type="file" name="file" accept=".json,application/json"></div>'
+        . '<div><label class="field" for="cio-j">oder JSON einfügen</label><textarea id="cio-j" name="json" rows="3"></textarea></div></div><div class="cm-row"><button class="btn">Prüfen</button><a class="btn btn-sm" href="gamehub.php?export=cheats">Alle freigegebenen exportieren</a></div></form>';
+    if (is_array($pv)) {
+        $pl = $pv['plan'];
+        echo '<h3 style="margin-top:14px">Vorschau – Quelle „<span data-no-i18n>' . e($pl['source']) . '</span>“</h3><p><span class="cm-chip on">' . (int)$pl['new'] . ' neu</span> <span class="cm-chip">' . (int)$pl['dup'] . ' doppelt</span> <span class="cm-chip bad">' . (int)$pl['rejected'] . ' abgelehnt</span></p>';
+        if ($pl['items']) { echo '<div class="cm-tblwrap"><table class="cm-tbl"><thead><tr><th>Zeile</th><th>Ergebnis</th><th>Grund</th></tr></thead><tbody>';
+            foreach ($pl['items'] as $it) echo '<tr><td data-no-i18n>' . (int)$it['n'] . '</td><td>' . ($it['status'] === 'dup' ? 'doppelt' : 'abgelehnt') . '</td><td data-no-i18n>' . e($it['reason']) . '</td></tr>';
+            echo '</tbody></table></div>'; }
+        if ((int)$pl['new'] > 0) echo gm_form('cio_run', ['token' => $pv['token']], ' class="cm-form"') . '<label class="cm-check"><input type="checkbox" name="approve" value="1"><span>Direkt freigeben (sonst Warteschlange)</span></label><div class="cm-row"><button class="btn btn-gold">Importieren</button></div></form>';
+    }
+    $imps = gh_cio_list();
+    if ($imps) { echo '<h3 style="margin-top:14px">Importe</h3><div class="cm-tblwrap"><table class="cm-tbl"><thead><tr><th>Nr.</th><th>Quelle</th><th>Von</th><th>Neu</th><th></th></tr></thead><tbody>';
+        foreach ($imps as $im) echo '<tr><td data-no-i18n>#' . (int)$im['id'] . '</td><td data-no-i18n>' . e($im['source']) . '</td><td data-no-i18n>' . e(gm_user_name((int)$im['uid'])) . ' · ' . e(date('d.m.Y', (int)$im['created'])) . '</td><td data-no-i18n>' . (int)$im['n_new'] . '</td><td>'
+            . ($im['status'] === 'active' ? gm_form('cio_undo', ['id' => (int)$im['id']], ' data-confirm="Diesen Import komplett rückgängig machen?"') . '<button class="btn btn-sm btn-danger">Import rückgängig</button></form>' : '<span class="muted small">' . e($im['status'] === 'undone' ? 'rückgängig' : $im['status']) . '</span>') . '</td></tr>';
+        echo '</tbody></table></div>'; }
     echo '</section>';
 }
 echo '</div>';
