@@ -267,10 +267,18 @@ function dr_user_sv(int $uid): ?int {
     return $v === false ? null : (int)$v;
 }
 
-/** Sitzung der Webseite, aus der das Ticket kam, besteht noch (nicht abgemeldet, nicht beendet)? */
+/**
+ * Sitzung der Webseite, aus der das Ticket kam, besteht noch – nicht abgemeldet, nicht beendet UND nicht von selbst abgelaufen?
+ * Abgelaufen = länger ohne Aktivität als AUTH_IDLE_TIMEOUT (bzw. AUTH_REMEMBER bei „angemeldet bleiben“) laut user_sessions.last_seen.
+ * last_seen schreibt die Webseite höchstens einmal pro Minute (session_row_touch) – darum 2 min Spielraum (nie strenger als die Webseite).
+ * Der Vergleich läuft in der Datenbank (datetime('now','localtime') wie beim Schreiben von last_seen) – keine Zeitzonen-Verschiebung
+ * zwischen PHP und MySQL/SQLite.
+ */
 function dr_ws_alive(string $wsid, int $uid): bool {
     if ($wsid === '') return false;
-    $st = site_db()->prepare('SELECT user_id FROM user_sessions WHERE id = ?'); $st->execute([$wsid]);
+    $idle = (int)AUTH_IDLE_TIMEOUT + 120; $rem = (int)AUTH_REMEMBER + 120;
+    $st = site_db()->prepare("SELECT user_id FROM user_sessions WHERE id = ? AND (last_seen >= datetime('now','localtime','-$idle seconds')
+        OR (remember = 1 AND last_seen >= datetime('now','localtime','-$rem seconds')))"); $st->execute([$wsid]);
     $v = $st->fetchColumn(); $st->closeCursor();
     return $v !== false && (int)$v === $uid;
 }

@@ -318,6 +318,16 @@ t($c1 === 303 && str_contains($hdr($h1, 'Set-Cookie'), 'Max-Age=0') && $hdr($h1,
 $s10 = $sess(); [$c1] = dr_tor('abmelden', $post(['HTTP_SEC_FETCH_SITE' => 'same-origin']), $s10, ['k' => dr_logout_token($s10[DR_COOKIE], $C)]);
 [$c2] = dr_tor('pruefen', $srv(), $s10, [], time() + 1); t($c1 === 303 && $c2 === 401, 'ohne Origin, aber Sec-Fetch-Site same-origin + Schlüssel → abgemeldet');
 [$c1, $h1] = dr_tor('abmelden', $srv(), [], []); t($c1 === 303 && str_contains($hdr($h1, 'Set-Cookie'), 'Max-Age=0'), 'ohne Sitzung: nur Cookie wegräumen');
+// Webseiten-Sitzung von selbst abgelaufen (ohne Abmelden; Zeile steht noch) → Tor-Sitzung endet bei der Neu-Prüfung
+$age = function (string $mod, int $rem) use ($db, $wsid) { $db->prepare("UPDATE user_sessions SET remember = ?, last_seen = datetime('now','localtime','$mod') WHERE id = ?")->execute([$rem, $wsid]); };
+$age('-11 hours', 0); t(dr_ws_alive($wsid, $A), 'Webseiten-Sitzung 11 h ohne Aktivität (Grenze 12 h) → gilt noch');
+$age('-13 hours', 0); t(!dr_ws_alive($wsid, $A), 'Webseiten-Sitzung 13 h ohne Aktivität → abgelaufen, auch wenn die Zeile noch steht');
+$age('-13 hours', 1); t(dr_ws_alive($wsid, $A), '… mit „angemeldet bleiben“ (30 Tage) → gilt noch');
+$age('-31 days', 1); t(!dr_ws_alive($wsid, $A), '„angemeldet bleiben“ nach 31 Tagen → abgelaufen');
+$age('-1 seconds', 0); $s11 = $sess(); $age('-13 hours', 0);
+[$c1] = dr_tor('pruefen', $srv(), $s11, [], time() + DR_RECHECK + 1); t($c1 === 401, 'Neu-Prüfung (2 min): abgelaufene Webseiten-Sitzung beendet die Tor-Sitzung');
+[$c1] = dr_tor('pruefen', $srv(), $s11, [], time() + 1); t($c1 === 401, '… und sie ist gelöscht');
+$age('-1 seconds', 0);
 // Schlüssel nie in der Datenbank
 // Aufräumen (Aufgabe „Aufräumen“): nur Abgelaufenes, gültige Sitzungen bleiben
 $tn = time();
