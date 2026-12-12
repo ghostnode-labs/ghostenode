@@ -1324,6 +1324,34 @@ Ausgabe höchstens 58 Zeilen à 300 Zeichen, ohne Farb-/Steuerzeichen, Passwört
   beendet das nächste Backup die Wartung. `wartung an|aus` über die Werkzeuge löscht die Marke und merkt sich den Zeitpunkt
   (`nc-wartung-seit`) – die Zentrale zeigt „Wartung an seit …“ (Werkzeuge oder Backup).
 
+## Pixelfed – Bilder (📸 optional, `ghostnode pixelfed`)
+
+```bash
+ghostnode pixelfed install [--domain=pixel.<domain>] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus]
+ghostnode pixelfed update      # festen Stand (PXF_VERSION + PXF_COMMIT oben in server/module/66-pixelfed.sh) einspielen
+ghostnode pixelfed backup      # nur Pixelfed sichern (Datenbank + Medien + .env) nach /var/backups/ghostnode/pixelfed-*
+ghostnode pixelfed status | logs | remove [--daten-loeschen]
+```
+
+**Vorher:** DNS-Eintrag `pixel.<domain>  A/AAAA  <Server-IP>` (oder Wildcard `*`), dann `ghostnode backup` und `ghostnode update` (bringt
+Webseite + Script auf den neuen Stand). **Danach:** Webseite → Zentrale → Rollen → Recht **`pixelfed.access`** an die Rollen geben, die Pixelfed
+nutzen dürfen – keine Rolle bekommt es von selbst (Administratoren mit der Systemrolle haben es automatisch).
+
+- **Stand:** Pixelfed hat noch keine 1.0 – fest auf Tag **und** Commit (v0.15.2 = `b19607f…`). Der Tag wird beim Holen gegen den Commit geprüft;
+  zeigt er woanders hin, bricht das Script ab. `ghostnode update` wechselt den Stand **nie** von selbst (es meldet nur, dass einer wartet).
+- **Update:** Backup → Wartung → Sicherungspunkt (Commit + Datenbank-Dump in `/var/lib/ghostnode-pixelfed/rollback`) → neuer Commit →
+  `composer install --no-dev -o` → `migrate --force` → Zwischenspeicher. Schlägt ein Schritt fehl: alter Commit, alte `.env`, Datenbank aus dem Dump.
+- **Betrieb:** Benutzer `pixelfed`, Code `/var/www/pixelfed` (nginx sieht nur `public/` und `storage/app/public`), eigener PHP-FPM-Pool
+  (`/run/php/pixelfed.sock`, PHP 8.4 neben der PHP-Version der Webseite), eigene Datenbank `pixelfed`, eigener Valkey (sonst Redis < 7.4) nur als
+  Unix-Socket `/run/ghostnode-pixelfed-kv/kv.sock`, `ghostnode-pixelfed-horizon` (Warteschlange), Cron `schedule:run` jede Minute.
+- **Anmeldung:** nur „Mit GhostNode anmelden“ (PF_OIDC_*, Kennung = Konto-Nummer). Eigene Registrierung, App-Registrierung und Mastodon-Anmeldung
+  sind aus; `/register` leitet auf `/login`. Notfall-Konto (Admin): Zugang in `/etc/ghostnode/pixelfed-admin.txt` (0600). Alle 10 Minuten
+  (`ghostnode-pixelfed-sync.timer`) werden Konten ohne Recht (gesperrt, gebannt, abgelaufen) in Pixelfed deaktiviert – höchstens 25 auf einmal.
+- **Jugendschutz:** Regeln + Beschreibung „keine 18+-Inhalte“, sensible Medien in öffentlichen Zeitleisten ausgeblendet. Not-Aus der Webseite →
+  innerhalb einer Minute `artisan down` + Horizon angehalten (`ghostnode-pixelfed-wache.timer`); danach wieder an.
+- **Geheimnisse:** Datenbank-Passwort und OIDC-Zugang in `/etc/ghostnode/pixelfed.env` (0640 root) und der `.env` von Pixelfed (0600) – nie in
+  argv, Protokollen oder dem Stand für die Webseite.
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.

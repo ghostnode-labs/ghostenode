@@ -222,26 +222,25 @@ pxf_dotenv_plain() {   # KEY=WERT je Zeile (keine Geheimnisse)
             "PF_OIDC_PROFILE_URL=https://$DOMAIN/oauth/userinfo" "PF_OIDC_LOGOUT_URL=https://$DOMAIN/" PF_OIDC_USERNAME_FIELD=preferred_username PF_OIDC_FIELD_ID=sub
     else printf '%s\n' PF_OIDC_ENABLED=false; fi
 }
-pxf_dotenv_put() {   # pxf_dotenv_put KEY WERT – Zeile in der .env setzen/ergänzen (Wert nur über die Umgebung an awk, Datei bleibt 0600)
-    local env=$PXF_DIR/.env tmp
-    [ -f "$env" ] || { ( umask 077; : > "$env" ); }
-    tmp=$(mktemp "$env.XXXXXX") || return 1
-    K=$1 V=$2 awk 'BEGIN{k=ENVIRON["K"]; v=ENVIRON["V"]} index($0, k "=") == 1 { if (!d) print k "=" v; d=1; next } { print } END { if (!d) print k "=" v }' "$env" > "$tmp"
-    chmod 600 "$tmp"; chown "$PXF_USER:$PXF_USER" "$tmp" 2>/dev/null || true; mv -f "$tmp" "$env"
-}
-pxf_dotenv_get() { [ -f "$PXF_DIR/.env" ] && sed -n "s/^$1=//p" "$PXF_DIR/.env" | tail -n 1; return 0; }
-pxf_dotenv() {   # alle verwalteten Schlüssel + Geheimnisse; → PXF_ENV_CHANGED=1, wenn sich etwas geändert hat
-    local line k v before
+# Grenze root ↔ pixelfed: $PXF_DIR gehört dem Dienst-Benutzer – root liest/schreibt dort NIE selbst (ein gelegter Verweis könnte root auf fremde
+# Dateien lenken). .env lesen/schreiben, Rechte setzen, git, composer und artisan laufen als pixelfed; Inhalte gehen über stdin/stdout.
+pxf_as() { runuser -u "$PXF_USER" -- "$@"; }
+pxf_dotenv_read() { pxf_as sh -c '[ -f "$1" ] && cat "$1"; exit 0' sh "$PXF_DIR/.env" 2>/dev/null || true; }
+pxf_dotenv_write() { pxf_as sh -c 'umask 077; cat > "$1.gn-neu" && mv -f "$1.gn-neu" "$1"' sh "$PXF_DIR/.env"; }   # stdin → .env (0600, als pixelfed)
+pxf_dotenv_get() { pxf_dotenv_read | sed -n "s/^$1=//p" | tail -n 1; return 0; }
+pxf_dotenv() {   # alle verwalteten Schlüssel + Geheimnisse setzen (übrige Zeilen bleiben); → PXF_ENV_CHANGED=1, wenn sich etwas geändert hat
+    local cur want new
     PXF_ENV_CHANGED=0
-    before=$(sha256sum "$PXF_DIR/.env" 2>/dev/null | cut -c1-64 || true)
-    while IFS= read -r line; do [ -n "$line" ] || continue; k=${line%%=*}; v=${line#*=}; [ "$(pxf_dotenv_get "$k")" = "$v" ] || pxf_dotenv_put "$k" "$v"; done < <(pxf_dotenv_plain)
-    v=$(pxf_env_get PXF_DB_PASS); [ "$(pxf_dotenv_get DB_PASSWORD)" = "$v" ] || pxf_dotenv_put DB_PASSWORD "$v"
-    if [ "${PXF_SSO:-0}" = 1 ]; then
-        v=$(pxf_env_get PXF_OIDC_CLIENT_ID); [ "$(pxf_dotenv_get PF_OIDC_CLIENT_ID)" = "$v" ] || pxf_dotenv_put PF_OIDC_CLIENT_ID "$v"
-        v=$(pxf_env_get PXF_OIDC_SECRET); [ "$(pxf_dotenv_get PF_OIDC_CLIENT_SECRET)" = "$v" ] || pxf_dotenv_put PF_OIDC_CLIENT_SECRET "$v"
-    fi
-    [ "$(sha256sum "$PXF_DIR/.env" | cut -c1-64)" = "$before" ] || PXF_ENV_CHANGED=1
-    chmod 600 "$PXF_DIR/.env"; chown "$PXF_USER:$PXF_USER" "$PXF_DIR/.env" 2>/dev/null || true
+    cur=$(pxf_dotenv_read)
+    want=$(pxf_dotenv_plain; printf 'DB_PASSWORD=%s\n' "$(pxf_env_get PXF_DB_PASS)"
+        if [ "${PXF_SSO:-0}" = 1 ]; then printf 'PF_OIDC_CLIENT_ID=%s\nPF_OIDC_CLIENT_SECRET=%s\n' "$(pxf_env_get PXF_OIDC_CLIENT_ID)" "$(pxf_env_get PXF_OIDC_SECRET)"; fi)
+    # Werte nur über die Umgebung an awk (nie in argv): je Schlüssel die erste Zeile ersetzen, weitere gleiche Zeilen entfernen, fehlende anhängen
+    new=$(printf '%s\n' "$cur" | GN_WANT="$want" awk 'BEGIN { n = split(ENVIRON["GN_WANT"], w, "\n"); for (i = 1; i <= n; i++) { if (w[i] == "") continue; p = index(w[i], "="); k = substr(w[i], 1, p - 1); v[k] = w[i]; ord[++m] = k } }
+        { p = index($0, "="); k = (p > 1 && $0 !~ /^#/) ? substr($0, 1, p - 1) : ""; if (k != "" && (k in v)) { if (!(k in done)) { print v[k]; done[k] = 1 } next } print }
+        END { for (i = 1; i <= m; i++) if (!(ord[i] in done)) print v[ord[i]] }' | sed '/./,$!d')
+    [ "$new" = "$cur" ] && return 0
+    printf '%s\n' "$new" | pxf_dotenv_write || { warn "Pixelfed: .env nicht geschrieben."; return 1; }
+    PXF_ENV_CHANGED=1
 }
 
 pxf_nginx_text() {   # pxf_nginx_text MIT_TLS(0|1) → nginx-Block (ohne Zertifikat: nur ACME + Hinweis, kein Login über http)
@@ -307,14 +306,16 @@ pxf_preflight() {
     pxf_host_ok "$PXF_HOST" || die "Ungültige Adresse „$PXF_HOST“ (Subdomain wie pixel.${DOMAIN:-example.org})."
     [ "${FRONT:-nginx}" = nginx ] || die "Pixelfed braucht nginx vorne (Rolle mit nginx)."
     command -v nginx >/dev/null || die "nginx fehlt – zuerst: ghostnode install"
-    if [ -d "$PXF_DIR" ] && ! pxf_installed && [ -n "$(ls -A "$PXF_DIR" 2>/dev/null)" ]; then
+    if [ -d "$PXF_DIR" ] && ! pxf_installed && [ -n "$(ls -A "$PXF_DIR" 2>/dev/null)" ] && [ ! -f "$PXF_HOME/.von-ghostnode" ]; then   # nach „remove“ (Daten behalten) geht es weiter
         die "$PXF_DIR gibt es schon, wurde aber nicht von diesem Script eingerichtet – nichts verändert."
     fi
 }
 pxf_user() {
     id -u "$PXF_USER" >/dev/null 2>&1 || useradd --system --home-dir "$PXF_HOME" --shell /usr/sbin/nologin --user-group "$PXF_USER" || die "Benutzer $PXF_USER ließ sich nicht anlegen."
-    install -d -m 0750 -o "$PXF_USER" -g "$PXF_USER" "$PXF_HOME" "$PXF_HOME/kv" "$PXF_HOME/composer"
+    install -d -m 0750 -o root -g "$PXF_USER" "$PXF_HOME"   # root schreibt hier (kv.conf, Marken, Abgleich) – pixelfed darf nur lesen
+    install -d -m 0750 -o "$PXF_USER" -g "$PXF_USER" "$PXF_HOME/kv" "$PXF_HOME/composer"
     install -d -m 0700 "$PXF_HOME/rollback"   # nur root: Sicherungspunkt vor Updates
+    [ -f "$PXF_HOME/.von-ghostnode" ] || { echo "# $PXF_DIR wurde von ghostnode-root.sh eingerichtet" > "$PXF_HOME/.von-ghostnode"; chmod 644 "$PXF_HOME/.von-ghostnode"; }
 }
 pxf_php_choose() {   # → PXF_PHPV: PHP der Webseite, wenn 8.4/8.5; sonst die des Gameserver-Panels (falls ≥ 8.4); sonst 8.4 daneben
     [ -n "${PXF_PHPV:-}" ] && return 0
@@ -418,19 +419,20 @@ pxf_code() {   # Code auf den festen Commit bringen (Tag muss auf genau diesen C
     [ "$(pxf_git rev-parse HEAD)" = "$want" ] || return 1
     return 0
 }
-pxf_perms() {   # Code gehört pixelfed; andere (auch nginx) sehen nur public/ und storage/app/public – .env, storage/ (Sitzungen) bleiben privat
-    chown -R "$PXF_USER:$PXF_USER" "$PXF_DIR" 2>/dev/null || true
-    chmod -R u+rwX,g+rX,g-w,o-rwx "$PXF_DIR" 2>/dev/null || true
-    chmod o+x "$PXF_DIR"; chmod -R o+rX "$PXF_DIR/public" 2>/dev/null || true
-    if [ -d "$PXF_DIR/storage/app/public" ]; then chmod o+x "$PXF_DIR/storage" "$PXF_DIR/storage/app"; chmod -R o+rX "$PXF_DIR/storage/app/public"; fi
-    [ -f "$PXF_DIR/.env" ] && chmod 600 "$PXF_DIR/.env"
+pxf_perms() {   # als pixelfed (Besitzer): Code privat; andere (auch nginx) sehen nur public/ und storage/app/public – .env, storage/ (Sitzungen) bleiben privat
+    pxf_as sh -c 'cd "$1" || exit 0
+        chmod -R u+rwX,g+rX,g-w,o-rwx . 2>/dev/null; chmod o+x .
+        [ -d public ] && chmod -R o+rX public
+        if [ -d storage/app/public ]; then chmod o+x storage storage/app; chmod -R o+rX storage/app/public; fi
+        [ -f .env ] && chmod 600 .env
+        exit 0' sh "$PXF_DIR" || true
     declare -F gn_path_traverse >/dev/null && gn_path_traverse "$PXF_DIR"
     return 0
 }
 pxf_build() {   # nach dem Code-Wechsel: Pakete, Schlüssel (einmal), Migrationen, Zwischenspeicher → 0 ok, 1 Fehler
     pxf_log pxf_run php "$PXF_BIN/composer" install --no-dev --optimize-autoloader --no-interaction --no-progress || { warn "composer install fehlgeschlagen – Protokoll: $PXF_LOG"; return 1; }
     pxf_dotenv
-    grep -q '^APP_KEY=base64:' "$PXF_DIR/.env" || { pxf_log pxf_artisan key:generate --force --no-interaction || return 1; }
+    case "$(pxf_dotenv_get APP_KEY)" in base64:?*) ;; *) pxf_log pxf_artisan key:generate --force --no-interaction || return 1 ;; esac
     pxf_log pxf_artisan storage:link --no-interaction || true
     pxf_log pxf_artisan migrate --force --no-interaction || { warn "Datenbank-Migration fehlgeschlagen – Protokoll: $PXF_LOG"; return 1; }
     [ -f "$PXF_DIR/storage/oauth-private.key" ] || { pxf_log pxf_artisan passport:keys --no-interaction || return 1; }
@@ -544,7 +546,7 @@ pxf_snapshot() {   # Code-Stand (Commit) + Datenbank-Dump vor dem Update → 0 o
     gzip -t "$rb/db.sql.gz" 2>/dev/null || return 1
     pxf_git rev-parse HEAD > "$rb/commit" 2>/dev/null || return 1
     [[ "$(cat "$rb/commit")" =~ ^[0-9a-f]{40}$ ]] || return 1
-    cp -p "$PXF_DIR/.env" "$rb/env" || return 1; chmod 600 "$rb/env"
+    ( umask 077; pxf_dotenv_read > "$rb/env" ); [ -s "$rb/env" ] || return 1
     return 0
 }
 pxf_rollback() {   # zurück auf den Stand vor dem Update: Code (Commit) + Datenbank (Dump) + .env
@@ -553,7 +555,7 @@ pxf_rollback() {   # zurück auf den Stand vor dem Update: Code (Commit) + Daten
     [[ "$old" =~ ^[0-9a-f]{40}$ ]] && [ -s "$rb/db.sql.gz" ] || { warn "Kein Sicherungspunkt – Rücknahme nicht möglich (Backup: $PXF_BACKUPS)."; return 1; }
     warn "Pixelfed-Update fehlgeschlagen – Rücknahme auf ${old:0:12} …"
     pxf_log pxf_git checkout -q -f "$old" || { warn "Code nicht zurückgesetzt."; return 1; }
-    [ -f "$rb/env" ] && { cp -p "$rb/env" "$PXF_DIR/.env"; chown "$PXF_USER:$PXF_USER" "$PXF_DIR/.env" 2>/dev/null || true; }
+    if [ -s "$rb/env" ]; then pxf_dotenv_write < "$rb/env" || warn ".env nicht zurückgesetzt – Kopie: $rb/env"; fi
     printf 'DROP DATABASE IF EXISTS `%s`;\nCREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\n' "$PXF_DB_NAME" "$PXF_DB_NAME" | mysql --protocol=socket -uroot \
         && gzip -dc "$rb/db.sql.gz" | mysql --protocol=socket -uroot --default-character-set=utf8mb4 "$PXF_DB_NAME" || { warn "Datenbank nicht zurückgespielt – Dump: $rb/db.sql.gz"; return 1; }
     pxf_log pxf_run php "$PXF_BIN/composer" install --no-dev --optimize-autoloader --no-interaction --no-progress || true

@@ -121,10 +121,14 @@ runuser() {
                      remove) echo '{"removed":true}'; echo "oidc remove" >> "$LOG" ;;
                    esac ;;
              esac ;;
+        *) "$@" ;;   # sh -c …, cat … (Dateien als pixelfed)
       esac )
 }
 sha_of() { sha256sum "$1" | cut -c1-64; }
 
+# ---- Grenze root ↔ pixelfed: root schreibt/ändert nie selbst etwas unter $PXF_DIR (Verweise könnten root umlenken) – nur als pixelfed
+! grep -vE '^\s*pxf_as |^pxf_dotenv_(read|write)\(\) ' "$MOD" | grep -nE '(chmod|chown|cp|mv|ln|tee)[^|;]*"\$PXF_DIR/|>>? *"\$PXF_DIR'; t $(( $? == 0 )) "root schreibt nie selbst in den Code-Ordner (.env, Rechte nur als pixelfed)"
+grep -q 'install -d -m 0750 -o root -g "\$PXF_USER" "\$PXF_HOME"' "$MOD"; t $(( $? == 0 )) "Zustandsordner gehört root (pixelfed darf dort nichts anlegen)"
 # ---- erzeugte Texte
 PXF_HOST=pixel.gn.example; PXF_UPLOAD_BILD_MB=15; PXF_UPLOAD_VIDEO_MB=50; PXF_PHPV=8.4; PXF_KV_BIN=/usr/bin/valkey-server
 pxf_pool_text > "$T/pool"
@@ -258,12 +262,15 @@ ARGS=(status); cmd_pixelfed > "$T/st" 2>&1; grep -q 'https://pixel.gn.example' "
 ARGS=(quatsch); ( cmd_pixelfed ) >/dev/null 2>&1; has "$OUT" 'DIE Aufruf: ghostnode pixelfed \[status\|install'; t $(( $? == 0 )) "unbekannter Unterbefehl → Aufruf-Hinweis"
 : > "$OUT"; ARGS=(install --video-mb=900); ( set -e; pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'DIE --video-mb=0…500'; t $(( $? == 0 )) "ungültige Upload-Grenze abgelehnt"
 : > "$OUT"; ARGS=(install --domain=gn.example); ( PXF_CONF=$T/nicht-da.conf; pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'DIE Ungültige Adresse'; t $(( $? == 0 )) "Hauptdomain als Adresse abgelehnt"
-: > "$OUT"; ( PXF_CONF=$T/nicht-da2.conf; ARGS=(install); mkdir -p "$T/fremd"; : > "$T/fremd/x"; PXF_DIR=$T/fremd; pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'nicht von diesem Script eingerichtet'; t $(( $? == 0 )) "fremder Ordner wird nie überschrieben"
+: > "$OUT"; ( PXF_CONF=$T/nicht-da2.conf; ARGS=(install); mkdir -p "$T/fremd"; : > "$T/fremd/x"; PXF_DIR=$T/fremd; PXF_HOME=$T/fremdhome; pxf_install neu ) >/dev/null 2>&1; has "$OUT" 'nicht von diesem Script eingerichtet'; t $(( $? == 0 )) "fremder Ordner wird nie überschrieben"
 
 # ---- Entfernen: Daten bleiben, außer ausdrücklich --daten-loeschen
 YES=1; : > "$LOG"; : > "$T/mysql.in"; ARGS=(remove); ( set -e; pxf_remove ) >/dev/null 2>&1
 [ -d "$PXF_DIR" ] && [ -f "$PXF_ENV" ] && [ ! -f "$PXF_CONF" ] && ! has "$LOG" 'DROP DATABASE' && has "$LOG" '^oidc remove' && [ ! -e "$PXF_NGINX_DIR/sites-enabled/ghostnode-pixelfed.conf" ] && [ ! -e "$CONF_DIR/backup.d/pixelfed.sh" ] && [ ! -e "$PXF_UNIT_DIR/ghostnode-pixelfed-horizon.service" ]
 t $(( $? == 0 )) "remove: Dienste/nginx/Hook/OIDC-App weg – Code, Medien, Datenbank, Zugang bleiben"
+rm -f "$PXF_CONF".entfernt-*; : > "$LOG"; : > "$OUT"; ARGS=(install); ( set -e; pxf_install neu ) >/dev/null 2>&1; is "$?" "0" "nach remove (Daten behalten) wieder einschalten $(grep DIE "$OUT")"
+[ "$(pxf_env_get PXF_DB_PASS)" = "$DBPW" ] && ! has "$LOG" 'artisan (key:generate|passport:keys)' && [ -f "$PXF_CONF" ]; t $(( $? == 0 )) "wieder eingeschaltet: gleicher Datenbank-Zugang, APP_KEY + OAuth-Schlüssel bleiben"
+YES=1; ARGS=(remove); ( set -e; pxf_remove ) >/dev/null 2>&1
 mv "$PXF_CONF".entfernt-* "$PXF_CONF"; : > "$LOG"; ARGS=(remove --daten-loeschen); ( set -e; PXF_BACKUP_BIN=$T/fehlt; pxf_remove ) >/dev/null 2>&1
 [ -d "$PXF_DIR" ] && ! has "$LOG" 'DROP DATABASE'; t $(( $? == 0 )) "--daten-loeschen ohne Backup-Programm → Daten bleiben trotzdem"
 mv "$PXF_CONF".entfernt-* "$PXF_CONF"; : > "$LOG"; ( set -e; pxf_remove ) >/dev/null 2>&1
