@@ -882,7 +882,7 @@ $rm_scan = function (array $groups) use (&$rm_votable, &$rm_adult, &$rm_names) {
     }
 };
 $rm_scan($rows5); $rm_scan($rowsWeb); $rm_scan($rows34);
-foreach ($rowsFuture as $rel => $cols) $rm_scan([$rel => array_merge(...array_values($cols))]);
+foreach ($rowsFuture as $rel => $cols) foreach ($cols as $col => $r) $rm_scan([$rel . ' · ' . $col => $r]);   // Spaltenname mitgeben: „🔞 NSFW-Major“ wird so immer maskiert
 $rm_sort = ($_GET['sort'] ?? '') === 'votes';
 $rm_flash = null;
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array((string)($_POST['rm_act'] ?? ''), ['vote', 'lock'], true)) {
