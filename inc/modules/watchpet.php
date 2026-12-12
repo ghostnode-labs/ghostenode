@@ -44,7 +44,7 @@ const WP_SHIFT_KEYS = ['upd', 'bas', 'last', 'hatchAt', 'nextPoop', 'born', 'cre
 
 function wp_now(): int { return (int)($GLOBALS['__wp_now'] ?? time()); }
 function wp_now_ms(): int { return isset($GLOBALS['__wp_now']) ? (int)$GLOBALS['__wp_now'] * 1000 : (int)floor(microtime(true) * 1000); }
-function wp_b64u(string $b): string { return rtrim(strtr(base64_encode($b), '+/', '-_'), '='); }
+function wpet_b64u(string $b): string { return rtrim(strtr(base64_encode($b), '+/', '-_'), '='); }
 
 // ---------------------------------------------------------------- Abgleich (reine Funktionen)
 
@@ -332,7 +332,7 @@ function wp_pair_start(string $name, string $ip): array {
         $st = $db->prepare('SELECT COUNT(*) FROM watch_pairs WHERE code_hash = ?'); $st->execute([wp_hash('code', $code)]);
         if (!(int)$st->fetchColumn()) break;
     }
-    $poll = wp_b64u(random_bytes(32));
+    $poll = wpet_b64u(random_bytes(32));
     $db->prepare('INSERT INTO watch_pairs (poll_hash, code_hash, name, ip, created, expires, user_id, last_poll) VALUES (?, ?, ?, ?, ?, ?, 0, 0)')
        ->execute([wp_hash('poll', $poll), wp_hash('code', $code), wp_clean_name($name), mb_substr($ip, 0, 64), $now, $now + WP_PAIR_TTL]);
     return ['code' => $code, 'poll_id' => $poll, 'expires' => $now + WP_PAIR_TTL, 'ttl' => WP_PAIR_TTL, 'url' => 'admin.php?tab=account#uhr'];
@@ -375,7 +375,7 @@ function wp_pair_poll(string $poll): array {
     if (!(int)$r['user_id']) return ['status' => 'wait', 'expires' => (int)$r['expires']];
     $u = user_load((int)$r['user_id']);
     if ($why = wp_ineligible($u)) { $db->prepare('DELETE FROM watch_pairs WHERE poll_hash = ?')->execute([$h]); throw new WpError(403, 'Konto nicht verfügbar (' . $why . ').'); }
-    $token = 'gnp_' . wp_b64u(random_bytes(32));
+    $token = 'gnp_' . wpet_b64u(random_bytes(32));
     $db->beginTransaction();
     $del = $db->prepare('DELETE FROM watch_pairs WHERE poll_hash = ?'); $del->execute([$h]);
     if ($del->rowCount() !== 1) { $db->rollBack(); throw new WpError(404, 'Anmeldung schon abgeschlossen.'); }   // zwei gleichzeitige Abfragen: nur eine bekommt das Token
