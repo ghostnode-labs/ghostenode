@@ -346,7 +346,7 @@ function ab_img_cache(string $url, string $store): string {
     $info = @getimagesizefromstring($r['body']);
     if (!$info || !in_array($info[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP, IMAGETYPE_GIF], true)) return '';
     [$w, $h] = [(int)$info[0], (int)$info[1]];
-    if ($w < 16 || $h < 16 || $w > 6000 || $h > 6000 || $w * $h > 25000000 || !function_exists('imagecreatefromstring')) return '';
+    if ($w < 16 || $h < 16 || $w > 6000 || $h > 6000 || $w * $h > 16000000 || !function_exists('imagecreatefromstring')) return '';
     $im = @imagecreatefromstring($r['body']);
     if (!$im) return '';
     $f = min(1, AB_IMG_SIDE / max($w, $h));
@@ -418,7 +418,7 @@ function ab_fetch_product(string $url, int $uid = 0, bool $force = false, ?int $
     }
     $html = (string)$r['body'];
     $d = ab_parse_page($html, $store);
-    if ($d['adult'] || ($d['name'] === '' && ab_age_gate($html, (string)$r['url']))) {
+    if ($d['adult'] || ab_age_gate($html, (string)$r['url'])) {
         if ($old) ab_block_product($old['id'], $now);
         throw new AbError($d['adult'] ? 'Dieses Produkt ist 18+ (Begriffe oder Kennzeichen des Shops) und wird hier nicht übernommen – die Favoriten und die Datenbank sind jugendfrei.'
             : 'Der Shop zeigt statt der Produktdaten eine Altersabfrage – solche Produkte werden hier nicht übernommen.');
