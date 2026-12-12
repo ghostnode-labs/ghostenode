@@ -524,7 +524,7 @@ tempo_check_php() {
         if [ -e "$ini" ]; then tempo_say ok "eigene OPcache-Werte da ($ini: ${m:-?}, ${h:-?})"; else tempo_say warn "keine eigenen OPcache-Werte (Standard: 128 MB, 10000 Dateien)"; tempo_tip "OPcache ist nicht eingestellt → ghostnode tempo an opcache"; fi
         tempo_say info "Live-Werte (Trefferquote, Neustarts) gehen ohne Veröffentlichung nur mit „cgi-fcgi“: apt install libfcgi-bin"
     fi
-    log=/var/log/php$pv-fpm.log; [ -r "$log" ] || log=${TEMPO_FPM_LOG:-$log}
+    log=${TEMPO_FPM_LOG:-/var/log/php$pv-fpm.log}   # wie die anderen TEMPO_*-Pfade: gesetzter Pfad (Test) geht vor, sonst das Log des Servers
     if [ -r "$log" ]; then
         n=$(grep -c 'reached pm.max_children' "$log" 2>/dev/null || true)
         if [ "${n:-0}" -gt 0 ]; then tempo_say warn "PHP-FPM hat $n× „pm.max_children erreicht“ gemeldet ($log, letztes: $(grep 'reached pm.max_children' "$log" | tail -1 | cut -c1-24))"; tempo_tip "PHP-FPM-Worker reichen zeitweise nicht → ghostnode update (rechnet pm.max_children neu) oder PHP_MAX_CHILDREN in /etc/ghostnode/tune.conf"

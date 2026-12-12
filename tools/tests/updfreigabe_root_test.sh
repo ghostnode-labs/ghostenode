@@ -10,6 +10,7 @@
 # Echte openssl-Signaturen (ES256, EdDSA, RS256) mit Wegwerf-Schlüsseln, Wegwerf-Git-Repos – keine Webseite, keine echten Konten, nichts unter /etc.
 # Aufruf: bash tools/tests/updfreigabe_root_test.sh
 set -uo pipefail
+umask 022   # wie root auf dem Server – der Agent lehnt gruppen-/fremdschreibbare Ordner ab (umask 0002 ließe sonst alles scheitern)
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
 . "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)
@@ -295,6 +296,8 @@ def answer(rid, **kw): json.dump(ta.get_answer(page(rid), **kw), open(a.UPD_ANSW
 H = lambda c: c * 16
 # 1) gültiges Angebot
 r = offer(H('1'), 'webseite ' + C3, rid=H('a'))
+if r.get('state') != 'läuft':   # Diagnose (z. B. in der CI): Grund der Ablehnung und Ende des Agent-Protokolls zeigen, bevor page() scheitert
+    print('OFFERFAIL', json.dumps(r, ensure_ascii=False)); print('AGENTLOG', open(a.LOG).read()[-1000:] if os.path.exists(a.LOG) else '-')
 p = page(H('a'))
 print('OFFER', r['state'], r['link'], p['rp'], p['branch'], p['installed'] == open(AG + '/webrepo/.git/HEAD').read() or len(p['installed']), [c['subject'] for c in p['commits']], p['post'], len(p['creds']),
       oct(os.stat(a.UPD_WEB + '/a/' + H('a') + '.json').st_mode & 0o777), oct(os.stat(a.UPD_PENDING + '/' + H('a') + '.json').st_mode & 0o777), oct(os.stat(a.UPD_PENDING).st_mode & 0o777))
