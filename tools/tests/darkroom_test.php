@@ -128,6 +128,12 @@ t($why($ADM) === 'recht', 'Admin MIT Verified 18+ ohne Darkroom-Rolle der Besitz
 t(throws(fn() => roles_assign(user_load($ADM), $ADM, $R), '/nur die Besitzerin/') && $why($ADM) === 'recht', 'Admin kann sich die Darkroom-Rolle der Besitzerin nicht selbst geben');
 t(throws(fn() => roles_assign(user_load($ADM), $X, $R), '/nur die Besitzerin/') && $why($X) === 'recht', 'Admin kann die Darkroom-Rolle keinem anderen Konto geben');
 t(roles_assign_why(user_load($ADM), ['id' => 0, 'username' => ''], role_row($R)) !== '', 'Admin: keine neuen Konten/Einladungen mit der Darkroom-Rolle');
+// Einladung eines Admins mit einer Rolle, der die Besitzerin ERST SPÄTER darkroom.access gibt → gilt nicht mehr; Einladung der Besitzerin schon
+$RI = $mkrole(['media.browse']);
+$invAdm = invite_new($RI, 5, 7, '', (string)$uAdm['username']); $invOwn = invite_new($RI, 5, 7, '', (string)$uOwn['username']);
+$invOk = invite_find($invAdm) !== null && invite_find($invOwn) !== null;
+roles_set_perms($uOwn, $RI, ['media.browse', 'darkroom.access']);
+t($invOk && invite_find($invAdm) === null && invite_find($invOwn) !== null, 'Einladung eines Admins: Rolle bekommt später darkroom.access → Einladung ungültig (nur Einladungen der Besitzerin gelten)');
 roles_assign(user_load($owner), $owner, $R);
 t($why($owner) === '' && in_array('darkroom.access', user_load($owner)['permissions'], true), 'Besitzerin gibt sich die Darkroom-Rolle → Zugang (mit Verified 18+)');
 roles_remove(user_load($owner), $owner, $R);

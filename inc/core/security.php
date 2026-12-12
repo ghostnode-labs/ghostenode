@@ -268,7 +268,16 @@ function invite_find(string $code): ?array {
                               WHERE i.code = ? AND i.uses < i.max_uses AND (i.expires_at IS NULL OR i.expires_at > ?)");
     $st->execute([$code, date('Y-m-d H:i:s')]);
     $r = $st->fetch();
-    return $r ?: null;
+    if (!$r) return null;
+    // 🔞 Darkroom: Rollen mit einem Recht, das nur die Besitzerin vergibt (ROLE_OWNER_GRANT_PERMS), gelten nur aus IHREN Einladungen –
+    // sonst würde eine ältere Einladung eines Admins das Recht verteilen, sobald die Besitzerin es der Rolle später gibt. Fehler → ungültig.
+    try {
+        if (array_intersect(role_permissions((int)$r['role_id']), ROLE_OWNER_GRANT_PERMS)) {
+            $o = user_load(roles_owner_id());
+            if (!$o || strtolower((string)$o['username']) !== strtolower((string)$r['created_by'])) return null;
+        }
+    } catch (Throwable $e) { error_log('invite_find: ' . $e->getMessage()); return null; }
+    return $r;
 }
 
 function invite_new(int $role_id, int $max_uses, int $days, string $note, string $by): string {
