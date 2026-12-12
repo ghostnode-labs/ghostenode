@@ -47,6 +47,10 @@
         } else if (act === 'info' || act === 'info-close') {
             if (narrowInfo.matches) { act === 'info' && !body.classList.contains('gna-info-open') ? openDrawer('gna-info-open', info, b) : close(true); }
             else { const off = act === 'info-close' ? true : !body.classList.contains('gna-noinfo'); body.classList.toggle('gna-noinfo', off); remember('gn_adinfo', off ? 'off' : ''); sync(); }
+        } else if (act === 'grp') {   // Untermenü einer Gruppe auf-/zuklappen (die Gruppe der aktuellen Seite ist beim Laden offen)
+            const g = b.closest('.gna-g'); if (!g) return;
+            const on = g.classList.toggle('open');
+            b.setAttribute('aria-expanded', on ? 'true' : 'false');
         } else if (act === 'nav-close' || act === 'close') {
             close(true);
         }   // „palette“ öffnet die Befehlspalette (unten)

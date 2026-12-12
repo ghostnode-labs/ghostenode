@@ -1480,8 +1480,10 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <nav aria-label="Bereiche">
             <?php $mgmt_head = false; foreach ($nav_groups as $gid => [$gic, $gname, $keys]): ?>
                 <?php if (!$mgmt_head && !in_array($gid, ADMIN_NAV_MINE, true)): $mgmt_head = true; ?><div class="gna-super" role="presentation"><span class="gna-sec-ic" aria-hidden="true">⚙️</span><span class="gna-sec-t">Verwaltung</span></div><?php endif; ?>
-                <div class="gna-sec" id="adg-<?php echo e($gid); ?>"><span class="gna-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="gna-sec-t"><?php echo e($gname); ?></span></div>
-                <ul class="gna-grp" aria-labelledby="adg-<?php echo e($gid); ?>">
+                <?php $g_open = in_array($tab, $keys, true) || ($gid === 'account' && !isset($TABS[$tab])); $g_n = count($keys) + ($gid === 'account' ? count($member_links) : 0); ?>
+                <div class="gna-g<?php echo $g_open ? ' open' : ''; ?>" data-g="<?php echo e($gid); ?>">
+                <button type="button" class="gna-sec gna-sec-btn" id="adg-<?php echo e($gid); ?>" data-gna-act="grp" aria-expanded="<?php echo $g_open ? 'true' : 'false'; ?>" aria-controls="adl-<?php echo e($gid); ?>" title="<?php echo e($gname); ?>"><span class="gna-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="gna-sec-t"><?php echo e($gname); ?></span><span class="gna-sec-n" aria-label="<?php echo $g_n; ?> Einträge"><?php echo $g_n; ?></span><i class="gna-chev" aria-hidden="true">▸</i></button>
+                <ul class="gna-grp" id="adl-<?php echo e($gid); ?>" aria-labelledby="adg-<?php echo e($gid); ?>">
                 <?php foreach ($keys as $k): [$ic, $label] = $TABS[$k]; $lk = $locked_ui && $k !== 'account'; $nb = $info['open'][$k][2] ?? 0; ?>
                     <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo $ic; ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="gna-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
                 <?php endforeach; ?>
@@ -1489,6 +1491,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <li><a href="<?php echo e($lhref); ?>" class="gna-link<?php echo $locked_ui ? ' locked' : ''; ?>"<?php echo $locked_ui ? ' aria-disabled="true" tabindex="-1"' : ''; ?><?php echo strpos($lhref, 'https://') === 0 ? ' rel="noreferrer"' : ''; ?> title="<?php echo e($llabel); ?>"><span class="ni" aria-hidden="true"><?php echo $lic; ?></span><span class="nt"><?php echo e($llabel); ?></span><?php if (strpos($lhref, 'https://') === 0): ?><span class="gna-ext" aria-label="(eigener Dienst)">↗</span><?php endif; ?></a></li>
                 <?php endforeach; ?>
                 </ul>
+                </div>
             <?php endforeach; ?>
         </nav>
         <div class="side-foot">
