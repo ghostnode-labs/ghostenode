@@ -94,11 +94,19 @@ function ps_public_url(array $slot, ?int $idx = null): string {
 }
 
 // ---------- Rechte ----------
-function ps_uid(): int { $u = current_user(); return $u ? (int)$u['id'] : 0; }
+/** Angemeldetes Konto – oder, solange ps_act_as() läuft (App-Anbindung über client.php, 9.9), das Konto des Geräte-Tokens */
+function ps_user(): ?array { return $GLOBALS['__ps_acting'] ?? current_user(); }
+/** Funktion für ein ausdrücklich übergebenes Konto ausführen: alle Rechteprüfungen dieses Moduls (ps_can, ps_need_slot …) gelten dann für genau dieses Konto */
+function ps_act_as(array $user, callable $fn) {
+    $had = array_key_exists('__ps_acting', $GLOBALS); $old = $GLOBALS['__ps_acting'] ?? null;
+    $GLOBALS['__ps_acting'] = $user;
+    try { return $fn(); } finally { if ($had) $GLOBALS['__ps_acting'] = $old; else unset($GLOBALS['__ps_acting']); }
+}
+function ps_uid(): int { $u = ps_user(); return $u ? (int)$u['id'] : 0; }
 
 /** Wirksame Stufe eines Benutzers für einen Slot: none|view|upload|edit|manage */
 function ps_slot_level(array $slot, ?array $user = null): string {
-    $user = $user ?? current_user();
+    $user = $user ?? ps_user();
     $vis = $slot['visibility'];
     if (!$user) return $vis === 'public' ? 'view' : 'none';
     $perms = $user['permissions'] ?? [];
@@ -126,7 +134,7 @@ function ps_can(array $slot, string $need, ?array $user = null): bool { return P
 
 /** Darf der Benutzer dieses Bild sehen / bearbeiten? (Bild-Sichtbarkeit + Freigaben je Bild) */
 function ps_image_level(array $img, array $slot, ?array $user = null): string {
-    $user = $user ?? current_user();
+    $user = $user ?? ps_user();
     $sl = ps_slot_level($slot, $user);
     $vis = $img['visibility'] === 'inherit' ? $slot['visibility'] : $img['visibility'];
     $acl = '';
@@ -179,7 +187,7 @@ function ps_need_slot_for(int $id, string $need, ?array $user): array {
 }
 
 function ps_slot_create(array $in): array {
-    if (!can('posters.upload')) throw new InvalidArgumentException('Neue Slots brauchen das Recht „Poster hochladen“.');
+    if (!in_array('posters.upload', (array)(ps_user()['permissions'] ?? []), true)) throw new InvalidArgumentException('Neue Slots brauchen das Recht „Poster hochladen“.');
     $slug = strtolower(trim((string)($in['slug'] ?? '')));
     if ($slug === '') $slug = ps_new_slug();
     if (!ps_slug_ok($slug)) throw new InvalidArgumentException('Adresse: 3–48 Zeichen, nur a–z, 0–9, - und _.');
@@ -661,13 +669,13 @@ function ps_user_name(int $id): string {
     return $c[$id];
 }
 function ps_slots_visible(): array {
-    $u = current_user();
+    $u = ps_user();
     $out = [];
     foreach (ps_db()->query('SELECT * FROM slots ORDER BY folder, sort, id')->fetchAll() as $s) if (ps_can($s, 'view', $u)) $out[] = ps_slot_public($s, $u);
     return $out;
 }
 function ps_images_visible(array $s): array {
-    $u = current_user();
+    $u = ps_user();
     $st = ps_db()->prepare('SELECT * FROM images WHERE slot_id = ? ORDER BY sort, id');
     $st->execute([(int)$s['id']]);
     $out = [];
@@ -882,7 +890,7 @@ function ps_group_acl(int $slot): array {
 }
 /** Auswahl für „Mit Gruppe teilen“: alle Rollen; Clubs = eigene Clubs (mit „alle Slots verwalten“ auch alle gelisteten) – nie 18+ */
 function ps_group_options(?array $user = null): array {
-    $user = $user ?? current_user();
+    $user = $user ?? ps_user();
     $roles = array_map(fn($r) => ['id' => (int)$r['id'], 'name' => (string)$r['name']], site_db()->query('SELECT id, name FROM roles ORDER BY name')->fetchAll());
     $clubs = $user ? ps_user_clubs((int)$user['id']) : [];
     if ($user && in_array('posters.manage', $user['permissions'] ?? [], true)) {
@@ -906,7 +914,7 @@ function ps_group_set(int $slot, string $kind, int $ref, string $level): void {
         if ($kind === 'role') { $st = site_db()->prepare('SELECT id FROM roles WHERE id = ?'); $st->execute([$ref]); if (!$st->fetchColumn()) throw new InvalidArgumentException('Rolle nicht gefunden.'); }
         else {
             if (!ps_club_ok($ref)) throw new InvalidArgumentException('Club nicht gefunden.');
-            $u = current_user();
+            $u = ps_user();
             if (!in_array('posters.manage', $u['permissions'] ?? [], true) && !isset(ps_user_clubs((int)$u['id'])[$ref])) throw new InvalidArgumentException('Teilen kannst du nur mit Clubs, in denen du Mitglied bist.');
         }
     }
@@ -924,7 +932,7 @@ function ps_group_set(int $slot, string $kind, int $ref, string $level): void {
  */
 function ps_schedule(int $from, int $to, int $only_slot = 0, ?array $user = null): array {
     if ($to <= $from || $to - $from > 100 * 86400) throw new InvalidArgumentException('Zeitraum ungültig (höchstens 100 Tage).');
-    $u = $user ?? current_user();
+    $u = $user ?? ps_user();
     $items = []; $conf = []; $slots = [];
     $q = $only_slot ? [ps_need_slot_for($only_slot, 'view', $u)] : ps_db()->query('SELECT * FROM slots ORDER BY folder, title, id')->fetchAll();
     foreach ($q as $s) {
@@ -976,7 +984,7 @@ function ps_plan(int $slot, int $img, string $start, string $end, bool $set_mode
 /** Abrufe je Tag (gesamt + aus VRChat/Unity) der letzten $days Tage für einen Slot oder alle Slots, in denen man „Bearbeiten“ hat */
 function ps_stats_data(int $days = 30, int $only_slot = 0, ?array $user = null): array {
     $days = max(7, min(90, $days));
-    $u = $user ?? current_user();
+    $u = $user ?? ps_user();
     $ids = []; $titles = [];
     if ($only_slot) { $s = ps_need_slot_for($only_slot, 'edit', $u); $ids[] = (int)$s['id']; $titles[(int)$s['id']] = $s['title']; }
     else foreach (ps_db()->query('SELECT * FROM slots ORDER BY folder, title, id')->fetchAll() as $s) if (ps_can($s, 'edit', $u)) { $ids[] = (int)$s['id']; $titles[(int)$s['id']] = $s['title']; }

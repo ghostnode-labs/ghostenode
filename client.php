@@ -237,6 +237,21 @@ try {
             nc_reply(['ok' => true, 'id' => $r['slug'], 'status' => $r['status'], 'sha256' => $r['sha256'], 'url' => mk_base_url() . '/market.php?scene=' . rawurlencode($r['slug']),
                 'msg' => $r['status'] === 'approved' ? 'Szene ist veröffentlicht.' : 'Szene ist eingereicht und wartet auf Prüfung.']);
         }
+        // ---------- 9.9: Poster-Verwaltung in der App – im Namen des Kontos, dem das Geräte-Token gehört; Rechte wie auf der Webseite (inc/modules/posters_app.php) ----------
+        case 'poster_list': case 'poster_get': case 'poster_slot_save': case 'poster_image_save': case 'poster_plan': case 'poster_activate': {
+            require_once __DIR__ . '/inc/modules/posters_app.php';
+            if ($a !== 'poster_list' && $a !== 'poster_get' && !$post) nc_reply(['error' => 'Nur per POST.'], 405);
+            try {
+                $uu = $c['user'];
+                if ($a === 'poster_list') nc_reply(['ok' => true, 'slots' => psa_list($uu, (string)($_GET['scope'] ?? 'mine') === 'all' ? 'all' : 'mine')]);
+                if ($a === 'poster_get') nc_reply(['ok' => true] + psa_get($uu, (int)($_GET['id'] ?? 0)));
+                if ($a === 'poster_slot_save') nc_reply(['ok' => true, 'slot' => psa_slot_save($uu, (int)($body['id'] ?? 0), $body)]);
+                if ($a === 'poster_image_save') nc_reply(['ok' => true, 'image' => psa_image_save($uu, (int)($body['id'] ?? 0), $body)]);
+                if ($a === 'poster_plan') nc_reply(['ok' => true, 'image' => psa_plan($uu, (int)($body['slot'] ?? 0), (int)($body['image'] ?? 0), (string)($body['start'] ?? ''), (string)($body['end'] ?? ''), !empty($body['set_mode']))]);
+                psa_activate($uu, (int)($body['slot'] ?? 0), (int)($body['image'] ?? 0));
+                nc_reply(['ok' => true]);
+            } catch (InvalidArgumentException $e) { nc_reply(['error' => $e->getMessage()], 400); }
+        }
         default:
             nc_reply(['error' => 'Unbekannte Aktion.'], 404);
     }
