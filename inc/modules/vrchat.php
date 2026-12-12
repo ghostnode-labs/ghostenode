@@ -440,6 +440,32 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 25;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 26) {
+        // (Nummer 26: Migration 25 gehört zu Paket B „Foto-Alben“ – beim Zusammenführen muss der Block „< 25“ in dieser Datei VOR diesem stehen.)
+        // 9.9 Nachrichten an VRChat-Nutzer ohne Nexus (nexuschat.php a=wait_*): der Server merkt sich NUR „A wartet auf B“ – nie Inhalt.
+        // Die Nachricht bleibt verschlüsselt auf dem Gerät des Absenders und geht erst E2E raus, wenn B über GhostNode verbunden ist und annimmt.
+        // state: wait (offen) · ok (angenommen, acc_gn = GhostNode-Konto, das angenommen hat) · no (abgelehnt/blockiert – Absender sieht weiter „wartet“).
+        // chat_blocks: wer wen blockiert (gilt auch für normale Chat-Nachrichten). Nur Zusätze, idempotent.
+        $db->exec("
+        CREATE TABLE IF NOT EXISTS chat_wait (id INTEGER PRIMARY KEY AUTOINCREMENT, from_uid TEXT NOT NULL, to_uid TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'wait',
+                                acc_gn INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, expires INTEGER NOT NULL, decided INTEGER NOT NULL DEFAULT 0,
+                                sender_dropped INTEGER NOT NULL DEFAULT 0);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_wait_pair ON chat_wait(from_uid, to_uid);
+        CREATE INDEX IF NOT EXISTS idx_chat_wait_to ON chat_wait(to_uid, state);
+        CREATE INDEX IF NOT EXISTS idx_chat_wait_exp ON chat_wait(expires);
+        CREATE TABLE IF NOT EXISTS chat_blocks (owner TEXT NOT NULL, blocked TEXT NOT NULL, reported INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, PRIMARY KEY (owner, blocked));
+        CREATE TABLE IF NOT EXISTS chat_wait_rate (k TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0);
+    ");
+        // sender_dropped = 1: Absender hat einen Grabstein (abgelehnt/blockiert) zurückgezogen – für ihn sieht es aus wie gelöscht
+        if (!in_array('sender_dropped', db_columns($db, 'chat_wait'), true)) $db->exec('ALTER TABLE chat_wait ADD COLUMN sender_dropped INTEGER NOT NULL DEFAULT 0');
+        // Chat-Geräte merken, über welches GhostNode-Konto (Geräte-Token) sie angemeldet wurden – Warte-Zustellung nur an Geräte des annehmenden Kontos.
+        // Alte Geräte behalten 0 (normaler Chat unverändert). Nur Zusatz, idempotent.
+        if (!in_array('gn_uid', db_columns($db, 'chat_devices'), true)) $db->exec('ALTER TABLE chat_devices ADD COLUMN gn_uid INTEGER NOT NULL DEFAULT 0');
+        $db->exec("
+        CREATE INDEX IF NOT EXISTS idx_chat_dev_gn ON chat_devices(gn_uid);
+        PRAGMA user_version = 26;
+    ");
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------
@@ -597,6 +623,13 @@ function vrc_nexus_revoke_gn(int $uid, string $vid = ''): int {
         $st = $vid === '' ? vrc_db()->prepare('DELETE FROM nexus_devices WHERE gn_uid = ?') : vrc_db()->prepare('DELETE FROM nexus_devices WHERE gn_uid = ? AND LOWER(vrc_id) = ?');
         $st->execute($vid === '' ? [$uid] : [$uid, strtolower($vid)]);
         $n = $st->rowCount();
+        // 9.9: Chat-Geräte, die über dieses GhostNode-Konto angemeldet wurden, verlieren ebenfalls ihre Gültigkeit (Warte-Zustellung, Briefkasten)
+        try {
+            $cd = $vid === '' ? vrc_db()->prepare('SELECT device_id FROM chat_devices WHERE gn_uid = ?') : vrc_db()->prepare('SELECT device_id FROM chat_devices WHERE gn_uid = ? AND LOWER(vrc_id) = ?');
+            $cd->execute($vid === '' ? [$uid] : [$uid, strtolower($vid)]);
+            foreach ($cd->fetchAll(PDO::FETCH_COLUMN) as $dev)
+                foreach (['chat_opks WHERE device_id', 'chat_sig_opks WHERE device_id', 'chat_kyber_keys WHERE device_id', 'chat_inbox WHERE to_device', 'chat_devices WHERE device_id'] as $t) vrc_db()->prepare('DELETE FROM ' . $t . ' = ?')->execute([$dev]);
+        } catch (Throwable $e) { /* Chat-Tabellen fehlen */ }
     } catch (Throwable $e) { error_log('vrc_nexus_revoke_gn: ' . $e->getMessage()); return 0; }
     if ($n > 0 && function_exists('audit')) audit('Nexus: Geräte widerrufen (GhostNode-Verbindung)', 'Konto #' . $uid . ($vid !== '' ? ' · ' . strtolower($vid) : '') . ' · ' . $n . ' Gerät(e)', 'security');
     return $n;
