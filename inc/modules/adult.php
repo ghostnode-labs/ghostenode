@@ -204,7 +204,8 @@ function ad_tpl_save(array $who, array $in): array {
     $held = ad_filter($title . ' ' . $descr . ' ' . $body);
     $db = nc_db(); $id = (int)($in['id'] ?? 0);
     $hash = ad99_hash($kind, $body);   // 9.9: gleicher Inhalt einer gesperrten/gemeldeten Vorlage → sofort in die Prüfung
-    if (ad99_hash_blocked($hash, $id)) { $held = true; ad99_audit('Gesperrter Inhalt erneut hochgeladen', 'von ' . $who['vrc_id'] . ($id ? ' · Vorlage #' . $id : ''), 'warn'); }
+    $blocked = ad99_hash_blocked($hash, $id);
+    if ($blocked) { $held = true; ad99_audit('Gesperrter Inhalt erneut hochgeladen', 'von ' . $who['vrc_id'] . ($id ? ' · Vorlage #' . $id : ''), 'warn'); }
     if ($id) {
         $r = ad_tpl_row($id);
         if ($r['author'] !== $who['vrc_id'] || $r['status'] === 'deleted') throw new NcError('Nur die eigene Vorlage lässt sich ändern.');
@@ -221,10 +222,11 @@ function ad_tpl_save(array $who, array $in): array {
         ad99_set_hash($id, $hash);
         if (isset($in['license']) && isset(AD99_LIC[(string)$in['license']])) { ad99_schema(); $db->prepare('UPDATE adult_templates SET license = ? WHERE id = ?')->execute([(string)$in['license'], $id]); }   // 9.9
     }
-    return ['item' => ad_tpl_pub(ad_tpl_row($id), $who, true), 'msg' => $held ? '⏳ Gespeichert – wird wegen des Wortfilters erst geprüft.' : '📚 Vorlage geteilt.'];
+    return ['item' => ad_tpl_pub(ad_tpl_row($id), $who, true), 'msg' => $blocked ? '⏳ Gespeichert – dieser Inhalt wurde früher gesperrt und wird erst geprüft.' : ($held ? '⏳ Gespeichert – wird wegen des Wortfilters erst geprüft.' : '📚 Vorlage geteilt.')];
 }
 function ad_tpl_list(array $who, array $in): array {
     nc_need_nsfw($who);
+    if (random_int(1, 20) === 1) { try { ad99_cleanup(); } catch (Throwable $e) { /* Aufräumen darf die Liste nie stören */ } }   // 9.9: weich gelöschte nach 90 Tagen
     $sql = "SELECT t.*, (SELECT AVG(stars) FROM adult_tpl_votes v WHERE v.tpl_id = t.id) AS av, (SELECT COUNT(*) FROM adult_tpl_votes v WHERE v.tpl_id = t.id) AS vn FROM adult_templates t WHERE (t.status = 'ok' OR t.author = ?) AND t.status <> 'deleted'";
     $args = [$who['vrc_id']];
     if (isset(AD_KINDS[$in['kind'] ?? ''])) { $sql .= ' AND t.kind = ?'; $args[] = $in['kind']; }
@@ -255,11 +257,12 @@ function ad_tpl_del(array $who, int $id): array {
     $own = $r['author'] === $who['vrc_id'];
     if (!$own) { if (empty($who['_mod'])) throw new NcError('Nur die eigene Vorlage lässt sich löschen.'); nc_need_nsfw($who); }   // 9.9: Mods nur mit eigener 18+-Freigabe
     if ($own && $r['status'] === 'deleted') throw new NcError('Vorlage nicht gefunden.');
-    if ($own && empty($who['_mod']) && ad99_open_reports($id) > 0) {   // 9.9: offene Meldungen → nur weich löschen, die Mods prüfen weiter
+    if ($own && empty($who['_mod']) && ad99_soft_needed($r)) {   // 9.9: gemeldet/ausgeblendet → nur weich löschen, die Mods prüfen weiter
         nc_db()->prepare("UPDATE adult_templates SET status = 'deleted', updated = ? WHERE id = ?")->execute([time(), $id]);
+        ad99_block_row($r, 'deleted');
         return ['msg' => 'Vorlage gelöscht.'];
     }
-    if (!$own) ad99_audit('Mod-Löschung', 'Vorlage #' . $id . ' von ' . $who['vrc_id'], 'warn');
+    if (!$own) { ad99_audit('Mod-Löschung', 'Vorlage #' . $id . ' von ' . $who['vrc_id'], 'warn'); ad99_block_row($r, 'mod'); ad99_resolve($id, true); }
     ad99_forget($id);   // 9.9
     nc_db()->prepare('DELETE FROM adult_tpl_votes WHERE tpl_id = ?')->execute([$id]);
     nc_db()->prepare('DELETE FROM adult_templates WHERE id = ?')->execute([$id]);
@@ -270,11 +273,16 @@ function ad_tpl_queue(array $who, ?int $id = null, bool $ok = false): array {
     if ($id) {
         $r = ad_tpl_row($id);
         $n = ad99_open_reports($id);
-        if ($r['status'] === 'deleted' && $ok) {   // weich gelöscht + Meldungen abgelehnt → jetzt wirklich löschen (so wollte es die Person)
-            ad99_resolve($id, false); ad99_forget($id);
-            nc_db()->prepare('DELETE FROM adult_tpl_votes WHERE tpl_id = ?')->execute([$id]);
-            nc_db()->prepare('DELETE FROM adult_templates WHERE id = ?')->execute([$id]);
+        if ($r['status'] === 'deleted') {   // weich gelöscht: bleibt gelöscht; Entscheidung bewertet nur die Meldungen (Ergebnis bleibt)
+            ad99_resolve($id, !$ok);
+            if (!$ok) ad99_block_row($r, 'hidden');
+            if ($ok) {   // abgelehnt → so wollte es die Person: jetzt endgültig löschen, Meldungs-Ergebnis bleibt
+                nc_db()->prepare("DELETE FROM adult_tpl_blocked WHERE chash = ? AND reason = 'deleted'")->execute([(string)$r['chash']]);   // nur das weiche Löschen sperrte – Meldungen abgelehnt
+                nc_db()->prepare('DELETE FROM adult_tpl_votes WHERE tpl_id = ?')->execute([$id]);
+                nc_db()->prepare('DELETE FROM adult_templates WHERE id = ?')->execute([$id]);
+            }
         } else {
+            if (!$ok) ad99_block_row($r, 'hidden');
             nc_db()->prepare('UPDATE adult_templates SET status = ? WHERE id = ?')->execute([$ok ? 'ok' : 'hidden', $id]);
             ad99_resolve($id, !$ok);   // Entscheidung schließt und bewertet die Meldungen
         }

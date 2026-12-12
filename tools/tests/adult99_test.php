@@ -17,6 +17,7 @@ require $root . '/inc/core/pages.php';
 require $root . '/inc/modules/vrchat.php';
 require $root . '/inc/modules/nexusacct.php';
 require $root . '/inc/modules/clubs.php';
+require $root . '/inc/modules/adult94.php';
 
 $fails = 0; $n = 0;
 function t(bool $ok, string $name): void { global $fails, $n; $n++; echo ($ok ? "ok   " : "FAIL ") . $name . "\n"; if (!$ok) $fails++; }
@@ -102,10 +103,11 @@ $more = [];
 for ($i = 0; $i < 12; $i++) { try { $more[] = (int)$act($D, 'tpl_save', ['kind' => 'scene', 'title' => 'Mehr ' . $i, 'body' => $sc(200 + $i)])['item']['id']; } catch (NcError $e) { break; } }
 foreach ($more as $x) { try { $act($B, 'tpl_report', ['id' => $x, 'reason' => 'spam']); $okn++; } catch (NcError $e) { $lastErr = $e->getMessage(); } }
 t($okn === 18 && str_contains($lastErr, 'Höchstens 20'), "[$engine] höchstens 20 Meldungen am Tag je Person");
-// Löschen räumt Meldungen mit auf
+// Löschen ohne offene/bestätigte Meldungen: endgültig, Meldungs-Ergebnisse bleiben (Zuverlässigkeit)
 $act($A, 'tpl_del', ['id' => $tid]);
-$st = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ?'); $st->execute([$tid]);
-t((int)$st->fetchColumn() === 0, "[$engine] Löschen der Vorlage entfernt ihre Meldungen");
+$st = nc_db()->prepare('SELECT COUNT(*) FROM adult_templates WHERE id = ?'); $st->execute([$tid]);
+$st2 = nc_db()->prepare("SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ? AND outcome = 'rejected'"); $st2->execute([$tid]);
+t((int)$st->fetchColumn() === 0 && (int)$st2->fetchColumn() === 3, "[$engine] Löschen: Vorlage weg, Meldungs-Ergebnisse bleiben");
 // ---------- weiches Löschen, Hash, Protokoll ----------
 $H = $who('h'); $I = $who('i');
 $z = (int)$act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Zett', 'body' => $sc(300)])['item']['id'];
@@ -118,10 +120,13 @@ t(throws(fn() => $act($H, 'tpl_save', ['id' => $z, 'kind' => 'scene', 'title' =>
 t((bool)array_filter($act($M, 'tpl_reports')['items'], fn($x) => $x['id'] === $z), "[$engine] Mods sehen die Meldung weiter");
 $re = $act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Zett neu', 'body' => $sc(300)]);
 t($re['item']['status'] === 'pending', "[$engine] gleicher Inhalt erneut hochgeladen → Prüfung");
-t($act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Anders', 'body' => $sc(302)])['item']['status'] === 'ok', "[$engine] anderer Inhalt geht normal");
+t($act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Anders', 'body' => $sc(360)])['item']['status'] === 'ok', "[$engine] anderer Inhalt geht normal");
 $act($M, 'tpl_queue', ['id' => $z, 'ok' => 1]);
 $st = nc_db()->prepare('SELECT COUNT(*) FROM adult_templates WHERE id = ?'); $st->execute([$z]);
 t((int)$st->fetchColumn() === 0 && ad99_open_reports($z) === 0, "[$engine] Mod-Freigabe einer weich gelöschten Vorlage löscht sie endgültig");
+$st = nc_db()->prepare("SELECT outcome FROM adult_tpl_reports WHERE tpl_id = ?"); $st->execute([$z]);
+t($st->fetchColumn() === 'rejected', "[$engine] … Meldungs-Ergebnis bleibt für die Zuverlässigkeit");
+t(str_contains($re['msg'], 'früher gesperrt'), "[$engine] Hinweis beim erneuten Hochladen nennt die frühere Sperre");
 $aud = function (string $like): int { $st = site_db()->prepare('SELECT COUNT(*) FROM audit_log WHERE action LIKE ?'); $st->execute([$like]); return (int)$st->fetchColumn(); };
 t($aud('18+-Vorlagen: Mod-Entscheidung%') >= 3 && $aud('18+-Vorlagen: Hinweis auf Minderjährige%') >= 1 && $aud('18+-Vorlagen: Gesperrter Inhalt%') >= 1, "[$engine] Mod-Entscheidungen, Minderjährigen-Hinweise und gesperrte Uploads protokolliert");
 
@@ -145,6 +150,48 @@ $it = array_values(array_filter($rep, fn($x) => $x['id'] === $gs[3]))[0] ?? null
 t(!$r['held'] && $it && $it['urgent'] && $it['reports'][0]['reliable'] === false && $rep[0]['urgent'], "[$engine] unzuverlässig: Minderjährigen-Hinweis hält nicht sofort zurück, landet aber ganz oben bei den Mods");
 $held = 0; for ($i = 4; $i < 8; $i++) $held += $act($F, 'tpl_report', ['id' => $gs[$i], 'reason' => 'minor'])['held'] ? 1 : 0;
 t($held === 3, "[$engine] Sofort-Rückhalt je Person höchstens 3× am Tag");
+
+// ---------- Sperrliste unabhängig von der Vorlage ----------
+$P = $who('p'); $Q = $who('q');
+$w = (int)$act($P, 'tpl_save', ['kind' => 'scene', 'title' => 'Weh', 'body' => $sc(500)])['item']['id'];
+$act($Q, 'tpl_report', ['id' => $w, 'reason' => 'harm']);
+$act($M, 'tpl_queue', ['id' => $w, 'ok' => 0]);
+$act($P, 'tpl_del', ['id' => $w]);
+t(ad_tpl_row($w)['status'] === 'deleted', "[$engine] ausgeblendet → Löschen durch Teilende nur weich");
+$x = $act($P, 'tpl_save', ['kind' => 'scene', 'title' => 'Weh nochmal', 'body' => $sc(500)])['item'];
+t($x['status'] === 'pending', "[$engine] ausblenden → löschen → neu hochladen ⇒ Prüfung");
+$alt = ['steps' => [['pause' => true, 'seconds' => 20], ['pattern' => 'puls', 'strength' => 52, 'speed' => 2, 'seconds' => 503]], 'rounds' => 3, 'ramp' => 5];
+$v = $act($who('p2'), 'tpl_save', ['kind' => 'scene', 'title' => 'Leicht anders', 'descr' => 'neu', 'body' => ['steps' => [['pattern' => 'puls', 'strength' => 48, 'speed' => 1, 'seconds' => 497]], 'rounds' => 4, 'ramp' => 20]])['item'];
+t($v['status'] === 'pending', "[$engine] kleine Änderungen (Stärke/Dauer gerundet, Runden, Tempo, Titel) ⇒ trotzdem Prüfung");
+t(ad99_hash('scene', json_encode(['steps' => [['pattern' => 'a', 'strength' => 50, 'seconds' => 30], ['pause' => true, 'seconds' => 15]]])) === ad99_hash('scene', json_encode(['steps' => [['pause' => true, 'seconds' => 16], ['pattern' => 'a', 'strength' => 51, 'seconds' => 31]]])), "[$engine] Hash unabhängig von Reihenfolge und kleinen Abweichungen");
+// Mod blendet eine weich gelöschte Vorlage aus → bleibt gelöscht
+$u = (int)$act($P, 'tpl_save', ['kind' => 'scene', 'title' => 'Uhu', 'body' => $sc(520)])['item']['id'];
+$act($Q, 'tpl_report', ['id' => $u, 'reason' => 'spam']);
+$act($P, 'tpl_del', ['id' => $u]);
+$act($M, 'tpl_queue', ['id' => $u, 'ok' => 0]);
+t(ad_tpl_row($u)['status'] === 'deleted' && !array_filter($act($P, 'tpl_list', ['mine' => 1])['items'], fn($x) => $x['id'] === $u), "[$engine] weich gelöscht bleibt gelöscht, auch nach Mod-Ausblenden");
+// nach 90 Tagen endgültig löschen, Hash und Ergebnis bleiben
+nc_db()->prepare('UPDATE adult_templates SET updated = ? WHERE id = ?')->execute([time() - 91 * 86400, $u]);
+t(ad99_cleanup() >= 1 && throws(fn() => ad_tpl_row($u)), "[$engine] weich gelöscht: nach 90 Tagen endgültig weg");
+$st = nc_db()->prepare("SELECT outcome FROM adult_tpl_reports WHERE tpl_id = ?"); $st->execute([$u]);
+t($st->fetchColumn() === 'upheld' && $act($P, 'tpl_save', ['kind' => 'scene', 'title' => 'Uh 2', 'body' => $sc(520)])['item']['status'] === 'pending', "[$engine] … Ergebnis und Sperre bleiben");
+// 18+-Export/-Löschung: eigene Meldungen dabei, Meldungen über eigene Vorlagen bleiben ohne Personenbezug, Sperre bleibt
+$exp = a94_collect(0, $Q['vrc_id']);
+t(count($exp['data']['adult_tpl_reports'] ?? []) >= 2, "[$engine] 18+-Export enthält die eigenen Meldungen");
+$k = (int)$act($P, 'tpl_save', ['kind' => 'scene', 'title' => 'Kaa', 'body' => $sc(540)])['item']['id'];
+$act($Q, 'tpl_report', ['id' => $k, 'reason' => 'harm']);
+$act($who("b2"), 'tpl_report', ['id' => $k, 'reason' => 'harm']);
+a94_delete(0, $Q['vrc_id']);
+$st = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE vrc_id = ?'); $st->execute([$Q['vrc_id']]);
+t((int)$st->fetchColumn() === 0, "[$engine] 18+-Löschung entfernt die eigenen Meldungen");
+a94_delete(0, $P['vrc_id']);
+$st = nc_db()->prepare('SELECT COUNT(*) FROM adult_templates WHERE author = ?'); $st->execute([$P['vrc_id']]);
+$st2 = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ?'); $st2->execute([$k]);
+t((int)$st->fetchColumn() === 0 && (int)$st2->fetchColumn() === 1, "[$engine] Meldungen über gelöschte Vorlagen bleiben (nur Melder-Bezug, kein Bezug zur Person)");
+t($act($who('p3'), 'tpl_save', ['kind' => 'scene', 'title' => 'Ka wieder', 'body' => $sc(540)])['item']['status'] === 'pending', "[$engine] gemeldeter Inhalt bleibt nach „alle 18+-Daten löschen“ gesperrt");
+$cols = array_map('strtolower', array_keys(nc_db()->query('SELECT * FROM adult_tpl_blocked LIMIT 1')->fetch(PDO::FETCH_ASSOC) ?: []));
+sort($cols);
+t($cols === ['chash', 'created', 'id', 'reason'], "[$engine] Sperrliste ohne Personenbezug");
 
 // Oberfläche: App und Webseite zeigen Lizenz und Melden, alle Texte maskiert
 foreach ([$root . '/assets/js/nexus-adult.js'] as $f) {

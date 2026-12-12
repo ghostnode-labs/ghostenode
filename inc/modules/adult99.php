@@ -12,15 +12,22 @@ declare(strict_types=1);
  *     unzuverlässiger Personen gehen deshalb NICHT verloren: sie landen bei den Mods (Minderjährigen-Hinweise ganz oben), lösen
  *     nur nichts automatisch aus. Unzuverlässig = in 180 Tagen mindestens 3 von Mods abgelehnte Meldungen und mehr abgelehnte als bestätigte.
  *   • Mod-Entscheidung (nur Mods mit eigener 18+-Freigabe) schließt die offenen Meldungen und bewertet sie (bestätigt / abgelehnt).
- *   • Löscht die teilende Person eine Vorlage mit offenen Meldungen, wird sie nur weich gelöscht (status 'deleted', unsichtbar) –
- *     die Meldungen bleiben für die Mods. Gleicher Inhalt (Hash des Ablaufs) einer ausgeblendeten, weich gelöschten oder gemeldet
- *     zurückgehaltenen Vorlage landet beim erneuten Hochladen sofort in der Prüfung.
+ *   • Löscht die teilende Person eine Vorlage mit offenen oder bestätigten Meldungen oder eine von Mods ausgeblendete, wird sie nur
+ *     weich gelöscht (status 'deleted', unsichtbar, bleibt 'deleted' auch nach einer Mod-Entscheidung) – die Meldungen bleiben für
+ *     die Mods. Nach 90 Tagen wird sie endgültig gelöscht; Meldungs-Ergebnisse (Zuverlässigkeit) und Sperr-Hash bleiben.
+ *   • Sperrliste adult_tpl_blocked (nur Hash + Grund + Zeit, kein Personenbezug): befüllt beim Ausblenden durch Mods, beim weichen
+ *     Löschen und beim Löschen aller 18+-Daten (gemeldete/ausgeblendete Vorlagen). Gleicher Inhalt landet beim erneuten Hochladen
+ *     sofort in der Prüfung. GRENZE: Der Hash ist eine Hürde, keine sichere Erkennung – er nimmt den Ablauf normalisiert (Muster,
+ *     Stärke auf 10 % gerundet, Dauer auf 15 s, Pausen; Reihenfolge, Runden, Steigerung, Tempo, Titel und Beschreibung zählen nicht;
+ *     Fantasien: Wörter von Ort, Stimmung und Rollen, klein, sortiert). Wer den Inhalt wirklich umbaut, kommt durch – dafür bleiben
+ *     Wortfilter, Meldungen und Mods.
  *   • Mod-Entscheidungen, Mod-Löschungen und jeder Minderjährigen-Hinweis gehen ins Protokoll (audit()).
  * Eigenes Schema-Flag (additiv, keine Daten gelöscht); läuft über nc_db() mit SQLite und MySQL/MariaDB.
  */
 require_once __DIR__ . '/adult.php';
 
-const AD99_SCHEMA = '2';
+const AD99_SCHEMA = '3';
+const AD99_SOFT_DAYS = 90;       // weich gelöschte Vorlagen danach endgültig löschen
 const AD99_LIC = ['adapt' => '✏ Frei anpassen', 'credit' => '👤 Mit Namensnennung', 'private' => '🔒 Nur privat nutzen', 'nopass' => '⛔ Nicht weitergeben'];
 const AD99_REASONS = ['minor' => 'Hinweis auf Minderjährige', 'consent' => 'Ohne Einverständnis / Grenzen verletzt', 'copyright' => 'Fremdes Werk / Urheberrecht', 'harm' => 'Gefährlich oder verletzend', 'spam' => 'Spam / Werbung', 'other' => 'Sonstiges'];
 const AD99_HOLD_AT = 3;          // Meldungen verschiedener zuverlässiger Personen bis zum Zurückhalten
@@ -48,8 +55,25 @@ function ad99_schema(): void {
         'ALTER TABLE adult_tpl_reports ADD COLUMN counted INTEGER NOT NULL DEFAULT 1', 'ALTER TABLE adult_tpl_reports ADD COLUMN instant INTEGER NOT NULL DEFAULT 0'] as $sql) {
         try { $db->exec($sql); } catch (Throwable $e) { /* gibt es schon */ }
     }
+    $db->exec("CREATE TABLE IF NOT EXISTS adult_tpl_blocked (id INTEGER PRIMARY KEY AUTOINCREMENT, chash TEXT NOT NULL, reason TEXT NOT NULL, created INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_ad_blk_hash ON adult_tpl_blocked(chash);");
+    // Altbestand: Hash (neue Normalisierung) nachtragen und schon gesperrte Inhalte in die Sperrliste übernehmen
+    foreach ($db->query('SELECT id, kind, body, status FROM adult_templates')->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $h = ad99_hash((string)$r['kind'], (string)$r['body']);
+        $db->prepare('UPDATE adult_templates SET chash = ? WHERE id = ?')->execute([$h, $r['id']]);
+        if (in_array($r['status'], ['hidden', 'deleted'], true)) ad99_block($h, (string)$r['status']);
+    }
     set_setting('adult99_schema', AD99_SCHEMA);
 }
+
+/** Hash in die Sperrliste (einmal je Hash und Grund) – kein Personenbezug */
+function ad99_block(string $hash, string $reason): void {
+    if ($hash === '') return;
+    $db = nc_db();
+    $st = $db->prepare('SELECT COUNT(*) FROM adult_tpl_blocked WHERE chash = ? AND reason = ?'); $st->execute([$hash, $reason]);
+    if ((int)$st->fetchColumn() === 0) $db->prepare('INSERT INTO adult_tpl_blocked (chash, reason, created) VALUES (?, ?, ?)')->execute([$hash, mb_substr($reason, 0, 20), time()]);
+}
+function ad99_block_row(array $r, string $reason): void { ad99_schema(); ad99_block((string)($r['chash'] ?? '') ?: ad99_hash((string)$r['kind'], (string)$r['body']), $reason); }
 
 function ad99_audit(string $what, string $detail, string $level = 'info'): void { if (function_exists('audit')) audit('18+-Vorlagen: ' . $what, $detail, $level); }
 function ad99_license(array $r): string { $l = (string)($r['license'] ?? 'adapt'); return isset(AD99_LIC[$l]) ? $l : 'adapt'; }
@@ -70,12 +94,28 @@ function ad99_pub(array $r, array $who): array {
 }
 
 // ---------- Inhalts-Hash (erneutes Hochladen) ----------
-function ad99_hash(string $kind, string $body): string { return hash('sha256', $kind . "\n" . $body); }
+function ad99_hash(string $kind, string $body): string {
+    $b = json_decode($body, true); if (!is_array($b)) $b = [];
+    if ($kind === 'fantasy') {
+        $txt = implode(' ', [(string)($b['place'] ?? ''), (string)($b['mood'] ?? ''), ...array_map(fn($x) => ($x['name'] ?? '') . ' ' . ($x['desc'] ?? ''), (array)($b['roles'] ?? []))]);
+        $w = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($txt), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        sort($w); $norm = implode(' ', array_unique($w));
+    } else {
+        $parts = [];
+        foreach ((array)($b['steps'] ?? []) as $st) {
+            $sec = (int)round(max(0, (int)($st['seconds'] ?? 0)) / 15);
+            $parts[] = !empty($st['pause']) ? 'p|' . $sec : (string)($st['pattern'] ?? '') . '|' . (int)round((int)($st['strength'] ?? 0) / 10) . '|' . $sec;
+        }
+        sort($parts); $norm = implode(';', $parts);
+    }
+    return hash('sha256', $kind . "\n" . $norm);
+}
 /** gleicher Inhalt einer ausgeblendeten, weich gelöschten oder gemeldet zurückgehaltenen Vorlage? */
 function ad99_hash_blocked(string $hash, int $except = 0): bool {
     ad99_schema();
-    $st = nc_db()->prepare("SELECT COUNT(*) FROM adult_templates t WHERE t.chash = ? AND t.id <> ? AND (t.status IN ('hidden', 'deleted')
-        OR (t.status = 'pending' AND EXISTS (SELECT 1 FROM adult_tpl_reports r WHERE r.tpl_id = t.id AND r.resolved = 0)))");
+    $st = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_blocked WHERE chash = ?'); $st->execute([$hash]);
+    if ((int)$st->fetchColumn() > 0) return true;
+    $st = nc_db()->prepare("SELECT COUNT(*) FROM adult_templates t WHERE t.chash = ? AND t.id <> ? AND t.status = 'pending' AND EXISTS (SELECT 1 FROM adult_tpl_reports r WHERE r.tpl_id = t.id AND r.resolved = 0)");
     $st->execute([$hash, $except]);
     return (int)$st->fetchColumn() > 0;
 }
@@ -135,6 +175,7 @@ function ad99_report(array $who, int $id, string $reason, string $note): array {
 /** Mods (mit 18+-Freigabe): gemeldete Vorlagen – auch noch sichtbare und weich gelöschte; Minderjährigen-Hinweise zuerst */
 function ad99_reports(array $who): array {
     nc_require_mod($who); nc_need_nsfw($who); ad99_schema();
+    ad99_cleanup();
     $st = nc_db()->prepare("SELECT tpl_id, MAX(CASE WHEN reason = 'minor' THEN 1 ELSE 0 END) AS urgent FROM adult_tpl_reports WHERE resolved = 0 GROUP BY tpl_id ORDER BY urgent DESC, tpl_id LIMIT 100");
     $st->execute();
     $out = [];
@@ -155,10 +196,38 @@ function ad99_open_reports(int $id): int {
     return (int)$st->fetchColumn();
 }
 
-/** Aufräumen beim endgültigen Löschen einer Vorlage */
+/** endgültiges Löschen einer Vorlage: Meldungen bleiben (Ergebnis zählt für die Zuverlässigkeit), offene werden ohne Ergebnis geschlossen */
 function ad99_forget(int $id): void {
     ad99_schema();
-    nc_db()->prepare('DELETE FROM adult_tpl_reports WHERE tpl_id = ?')->execute([$id]);
+    nc_db()->prepare('UPDATE adult_tpl_reports SET resolved = 1 WHERE tpl_id = ? AND resolved = 0')->execute([$id]);
+}
+/** muss die teilende Person weich löschen? (offene/bestätigte Meldungen oder von Mods ausgeblendet) */
+function ad99_soft_needed(array $r): bool {
+    if ($r['status'] === 'hidden') return true;
+    ad99_schema();
+    $st = nc_db()->prepare("SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ? AND (resolved = 0 OR outcome = 'upheld')"); $st->execute([$r['id']]);
+    return (int)$st->fetchColumn() > 0;
+}
+/** weich gelöschte Vorlagen nach 90 Tagen endgültig löschen (Hash bleibt in der Sperrliste, Meldungs-Ergebnisse bleiben) */
+function ad99_cleanup(): int {
+    ad99_schema();
+    $db = nc_db();
+    $st = $db->prepare("SELECT * FROM adult_templates WHERE status = 'deleted' AND updated < ?"); $st->execute([time() - AD99_SOFT_DAYS * 86400]);
+    $n = 0;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        ad99_block_row($r, 'deleted');
+        ad99_forget((int)$r['id']);
+        $db->prepare('DELETE FROM adult_tpl_votes WHERE tpl_id = ?')->execute([$r['id']]);
+        $db->prepare('DELETE FROM adult_templates WHERE id = ?')->execute([$r['id']]);
+        $n++;
+    }
+    return $n;
+}
+/** „alle 18+-Daten löschen“ (adult94): gemeldete/ausgeblendete Vorlagen der Person zuerst in die Sperrliste (nur Hash) */
+function ad99_before_account_delete(string $vid): void {
+    ad99_schema();
+    $st = nc_db()->prepare('SELECT * FROM adult_templates WHERE author = ?'); $st->execute([strtolower($vid)]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { if (ad99_soft_needed($r) || $r['status'] === 'deleted') ad99_block_row($r, 'account'); ad99_forget((int)$r['id']); }
 }
 
 function ad99_action(array $who, string $a, array $in): ?array {

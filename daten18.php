@@ -113,7 +113,7 @@ body.a94{padding:0;display:block}
 </section>
 <section class="a94-card sz-m">
     <h2>🗑 Alle 18+-Daten löschen</h2>
-    <p class="a94-muted">Löscht Partner-Verbindungen, Fernsteuer-Protokoll, Paar-Profil, eigene 18+-Vorlagen und Bewertungen, Grenzen in Anfragen, 18+-Club-Mitgliedschaften und Galerie-Daten, und schaltet NSFW aus. Dein Altersstatus bleibt (verwaltest du unter „Mein Bereich“). Nicht rückgängig zu machen; Server-Sicherungen werden nach 14 Tagen überschrieben.</p>
+    <p class="a94-muted">Löscht Partner-Verbindungen, Fernsteuer-Protokoll, Paar-Profil, eigene 18+-Vorlagen, Bewertungen und eigene Meldungen, Grenzen in Anfragen, 18+-Club-Mitgliedschaften und Galerie-Daten, und schaltet NSFW aus. Dein Altersstatus bleibt (verwaltest du unter „Mein Bereich“). Meldungen anderer über deine Vorlagen bleiben als Beleg für die Moderation – ohne Bezug zu dir; von der Moderation gesperrte Inhalte bleiben nur als Prüfsumme gesperrt. Nicht rückgängig zu machen; Server-Sicherungen werden nach 14 Tagen überschrieben.</p>
     <form method="post"><input type="hidden" name="action" value="delete">
         <label class="a94-check"><input type="checkbox" name="sure" value="1" required> Ich möchte alle meine 18+-Daten auf GhostNode endgültig löschen.</label>
         <div class="a94-row"><input type="text" name="confirm" required autocomplete="off" placeholder="LÖSCHEN" aria-label="Zum Bestätigen LÖSCHEN eintippen"><button class="btn btn-danger">Endgültig löschen</button></div></form>
