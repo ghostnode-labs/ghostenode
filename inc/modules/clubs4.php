@@ -312,7 +312,12 @@ function cl4_stage_hand(array $who, array $c, int $eventId, bool $on): array {
     if ($r && (int)$r['hand'] === ($on ? 1 : 0)) return cl4_stage($who, $c, $eventId);   // schon so – Reihenfolge der Hände bleibt
     $role = $r ? $r['role'] : 'listener';
     $db->prepare('DELETE FROM club_stage WHERE event_id = ? AND vrc_id = ?')->execute([$eventId, $me]);
-    $db->prepare('INSERT INTO club_stage (event_id, vrc_id, role, hand, hand_at) VALUES (?, ?, ?, ?, ?)')->execute([$eventId, $me, $role, $on ? 1 : 0, $on ? time() : 0]);
+    $at = 0;
+    if ($on) {   // Reihenfolge streng aufsteigend je Event – auch wenn mehrere in derselben Sekunde die Hand heben
+        $mx = $db->prepare('SELECT MAX(hand_at) FROM club_stage WHERE event_id = ?'); $mx->execute([$eventId]);
+        $at = max(time(), (int)$mx->fetchColumn() + 1);
+    }
+    $db->prepare('INSERT INTO club_stage (event_id, vrc_id, role, hand, hand_at) VALUES (?, ?, ?, ?, ?)')->execute([$eventId, $me, $role, $on ? 1 : 0, $at]);
     return ['msg' => $on ? '✋ Hand oben – die Leitung sieht dich in der Liste.' : 'Hand unten.'] + cl4_stage($who, $c, $eventId);
 }
 function cl4_stage_grant(array $who, array $c, int $eventId, string $target, string $role): array {
