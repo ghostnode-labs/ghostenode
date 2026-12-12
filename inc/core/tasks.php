@@ -28,6 +28,7 @@ const TASKS = [
     'voice'     => ['🎙', 'Sprachräume', 'Abgelaufene Sprach-Tokens löschen, VRChat-Gruppen zwischenspeichern und die automatischen Kanäle (je Club, Gruppe, Rolle) abgleichen.', 15, true],
     'newsletter' => ['📰', 'Newsletter-Versand', 'Gestartete Newsletter-Ausgaben in Teilen verschicken (Obergrenze je Lauf und Stunde, Admin → Newsletter) und unbestätigte Anmeldungen nach 48 Std. löschen.', 5, true],
     'collab'    => ['🤝', 'Kollab-Suche', 'Gesuche nach 60 Tagen ablaufen lassen, alte geschlossene Gesuche (90 Tage) und abgelehnte Anfragen (30 Tage) löschen.', 60, true],
+    'avatarbasen' => ['🧩', 'Avatar-Basen & Favoriten', 'Preise gespeicherter Favoriten und freigegebener Avatar-Basen von den öffentlichen Shop-Seiten neu holen (höchstens 1× am Tag je Produkt, 40 je Lauf; pausiert bei Not-Aus/Wartung).', 60, true],
     'upload'    => ['📤', 'GhostNode Upload', 'Abgelaufene Uploads löschen (danach 410), Upload-IP-Prüfsummen nach 30 Tagen leeren, alte Lösch-Marken und erledigte Meldungen entfernen.', 60, true],
     'idcheck'   => ['🪪', 'Ausweis-Prüfung', 'Ausweis-Kopien ohne Entscheidung nach 7 Tagen löschen (mit Hinweis an das Konto), alte Einträge nach 90 Tagen und verwaiste Dateien entfernen.', 60, true],
     'feedback'  => ['💡', 'Rückmelde-Center', 'Screenshots erledigter, abgelehnter und zusammengeführter Meldungen nach 90 Tagen löschen.', 1440, true],
@@ -110,6 +111,9 @@ function task_run(string $id): string {
         case 'upload':   // 📤 GhostNode Upload (inc/modules/upload.php)
             require_once APP_ROOT . '/inc/modules/upload.php';
             return upl_cleanup();
+        case 'avatarbasen':
+            require_once APP_ROOT . '/inc/modules/avatarbasen.php';
+            return ab_task();
         case 'collab':
             require_once APP_ROOT . '/inc/modules/collab.php';
             return cb_task();

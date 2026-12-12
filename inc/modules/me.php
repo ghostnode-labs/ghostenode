@@ -484,6 +484,7 @@ function me_export(array $u): array {
     $out = ['exported' => date('c'), 'site' => acc_base_url(), 'account' => $row, 'preferences' => $p['d'], 'public_profile' => ['address' => $p['slug'], 'public' => (bool)$p['public'], 'fields' => me_pub_fields($p['d']), 'index' => !empty($p['d']['index'])],
         'sessions' => $sess->fetchAll(), 'activity' => $log->fetchAll()];
     try { require_once __DIR__ . '/collab.php'; $out['collab'] = cb_export($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
+    try { require_once __DIR__ . '/avatarbasen.php'; $out['avatarbasen'] = ab_export_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
     try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_export($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     try { require_once __DIR__ . '/kofirole.php'; $out['kofi'] = kr_export($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
     try { $out['dashboard'] = user_kv_all($uid); } catch (Throwable $e) { /* 9.0: Dashboard-Anordnung, Notizbuch, Lesezeichen … */ }
@@ -514,6 +515,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
     try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
+    try { require_once __DIR__ . '/avatarbasen.php'; ab_delete_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
     try { require_once __DIR__ . '/newsletter.php'; news_delete_user($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     try { require_once __DIR__ . '/kofirole.php'; kr_delete_user($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
     try { require_once __DIR__ . '/roadmapvote.php'; rv_db()->prepare('DELETE FROM roadmap_votes WHERE user_id = ?')->execute([$uid]); rv_db()->prepare('DELETE FROM roadmap_vote_log WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* 9.4: Roadmap-Stimmen */ }

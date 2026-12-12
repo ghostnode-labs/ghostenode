@@ -64,6 +64,7 @@ const PERMISSIONS = [
     'nexus.community'        => ['Nexus-Community verwalten: Beiträge, Profile, Weltbeschreibungen, Statistik', 'Community'],
     'licenses.manage'        => ['Nexus-Lizenzen & Tags: Schlüssel ausstellen, verlängern, sperren, Tags ändern, Protokoll & CSV-Export', 'Community'],
     'voice.admin'            => ['Sprachräume (Voice 2.0) verwalten: Kanäle, Sichtbarkeit, Standardwerte, Server-Einstellungen, Tokens – und in der App alle Kanäle sehen (18+ nur mit eigener Freigabe)', 'Community'],
+    'avatarbases.moderate'   => ['🧩 Avatar-Basen: Vorschläge für die Community-Datenbank prüfen, freigeben, ablehnen, ausblenden, bearbeiten, Meldungen und JSON-Import/-Export – protokolliert', 'Community'],
     'collab.moderate'        => ['Kollab-Suche moderieren: gemeldete Gesuche prüfen, ausblenden, freigeben & löschen', 'Community'],
     'newsletter.manage'      => ['Creator-Newsletter: Ausgaben schreiben, Vorschau, Testmail, Versand starten/anhalten, Versand-Protokoll & Einstellungen', 'Inhalte'],
     'voice.moderate'         => ['Sprachräume moderieren: in allen Kanälen stumm schalten, verschieben, hinauswerfen', 'Community'],

@@ -485,6 +485,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
         <div class="fh-toolbar">
             <input type="search" id="searchInput" placeholder="Links durchsuchen: Cons, Stammtische, Shops …" autocomplete="off" aria-label="Links durchsuchen">
             <span class="muted small" id="linkCount"></span>
+            <a class="hub-btn" href="avatarbasen.php?cat=furry">🧩 Avatar-Basen (Furry)</a>
             <?php if (can('links.edit')): ?><span style="flex: 1;"></span><button type="button" class="hub-btn hub-btn-main" data-hub-open="link">＋ Link hinzufügen</button><button type="button" class="hub-btn" data-hub-open="category">＋ Kategorie</button><?php endif; ?>
         </div>
         <?php
