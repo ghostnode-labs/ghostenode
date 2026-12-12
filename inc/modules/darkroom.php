@@ -384,12 +384,31 @@ function dr_page(string $title, string $text, string $link = '', string $linkTex
         . ($link !== '' ? '<a href="' . $h($link) . '">' . $h($linkText) . '</a>' : '') . '</main></body></html>';
 }
 
+/** Schlüssel des Abmelde-Formulars: an DIESE Tor-Sitzung gebunden (HMAC über den Hash des Cookies) – fremde Seiten kennen ihn nie */
+function dr_logout_token(string $raw, array $c): string { return dr_sign('abmelden|' . hash('sha256', $raw), $c['key']); }
+
+/** Bestätigungsseite „Aus dem Darkroom abmelden?“ (Formular per POST, ohne Skripte) */
+function dr_logout_page(string $token, string $site): string {
+    $h = fn(string $s) => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        . '<meta name="robots" content="noindex,nofollow,noarchive"><title>Aus dem Darkroom abmelden</title><style>'
+        . 'body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b111a;color:#e6edf5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}'
+        . 'main{max-width:34rem;margin:24px;padding:28px;border-radius:14px;background:#121c2a}h1{font-size:1.3rem;margin:0 0 .6rem}p{margin:0 0 1rem;color:#c9d4e3}'
+        . 'button,a{display:inline-block;min-height:44px;line-height:44px;padding:0 18px;border:0;border-radius:10px;font:600 1rem system-ui,sans-serif;cursor:pointer;text-decoration:none}'
+        . 'button{background:#38d5e6;color:#04121a}a{color:#e6edf5;margin-left:8px}'
+        . 'button:focus-visible,a:focus-visible{outline:3px solid #ffd166;outline-offset:3px}</style></head><body><main><h1>Aus dem Darkroom abmelden?</h1>'
+        . '<p>Die Sitzung im Darkroom endet. Deine Anmeldung auf der Webseite bleibt.</p>'
+        . '<form method="post" action="/_gn_tor/abmelden?k=' . $h($token) . '"><button type="submit">Abmelden</button>'
+        . '<a href="' . $h($site . '/') . '">Abbrechen</a></form></main></body></html>';
+}
+
 /**
  * Eine Anfrage an das Tor → [Status, Köpfe, Inhalt]. $aktion kommt nur aus nginx (fastcgi_param GN_DARKROOM_TOR), nie vom Besucher:
  *   pruefen   auth_request bei jeder Anfrage: 204 = durch, 401 = zur Webseite (dort steht der Grund)
  *   start     401-Fehlerseite von nginx: GET/HEAD → 302 auf darkroom-gate.php der Webseite (mit Rücksprung), sonst 401
  *   einlass   Ticket einlösen → Cookie + 303 auf den Rücksprung
- *   abmelden  Tor-Sitzung beenden → 303 zur Webseite
+ *   abmelden  GET/HEAD: Bestätigungsseite (beendet nichts – kein Abmelden per Bild/Link von fremden Seiten); POST: nur von dieser Seite
+ *             (Origin bzw. Sec-Fetch-Site same-origin) mit dem Schlüssel der Sitzung → Tor-Sitzung beenden → 303 zur Webseite
  */
 function dr_tor(string $aktion, array $srv, array $cookies, array $get, ?int $now = null): array {
     $base = ['Cache-Control: no-store', 'Referrer-Policy: no-referrer', 'X-Robots-Tag: noindex, nofollow, noarchive', 'X-Content-Type-Options: nosniff'];
@@ -430,8 +449,18 @@ function dr_tor(string $aktion, array $srv, array $cookies, array $get, ?int $no
             try { audit('Darkroom: Einlass', $c['host'], 'security', user_load($uid)); } catch (Throwable $e) { /* Protokoll ist kein Tor */ }
             return [303, array_merge($base, ['Set-Cookie: ' . dr_cookie_header($raw), 'Set-Cookie: ' . dr_bind_cookie_header(''), 'Location: ' . $t['ret']]), ''];
         case 'abmelden':
-            dr_session_delete((string)($cookies[DR_COOKIE] ?? ''));
-            return [303, array_merge($base, ['Set-Cookie: ' . dr_cookie_header(''), 'Location: ' . $c['site'] . '/']), ''];
+            $raw = (string)($cookies[DR_COOKIE] ?? '');
+            $done = [303, array_merge($base, ['Set-Cookie: ' . dr_cookie_header(''), 'Location: ' . $c['site'] . '/']), ''];
+            if (!preg_match('/^[A-Za-z0-9_-]{43}$/', $raw)) return $done;   // keine Sitzung: nur das Cookie wegräumen
+            if ($method === 'GET' || $method === 'HEAD')
+                return [200, array_merge($base, [$html, "Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"]), dr_logout_page(dr_logout_token($raw, $c), $c['site'])];
+            if ($method !== 'POST') return [405, $base, ''];
+            $origin = (string)($srv['HTTP_ORIGIN'] ?? '');
+            $fetch = strtolower((string)($srv['HTTP_SEC_FETCH_SITE'] ?? ''));
+            $sameOrigin = $origin !== '' ? hash_equals('https://' . $c['host'], strtolower($origin)) : $fetch === 'same-origin';
+            if (!$sameOrigin || !hash_equals(dr_logout_token($raw, $c), (string)($get['k'] ?? ''))) return [403, array_merge($base, ['Content-Type: text/plain; charset=utf-8']), 'Abmelden nur über die Schaltfläche im Darkroom.'];
+            dr_session_delete($raw);
+            return $done;
     }
     return [404, $base, ''];
 }

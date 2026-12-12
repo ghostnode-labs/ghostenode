@@ -296,9 +296,28 @@ $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?'
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, 'darkroom.access']);
 t($c1 === 403 && $hdr($h1, 'Set-Cookie') === '', 'Recht zwischen Ausstellen und Einlösen entzogen → kein Einlass, kein Cookie');
 // Abmelden im Darkroom
-$s9 = $sess(); [$c1, $h1] = dr_tor('abmelden', $srv(), $s9, []);
+$s9 = $sess(); $k9 = dr_logout_token($s9[DR_COOKIE], $C);
+[$c1, $h1, $b1] = dr_tor('abmelden', $srv(), $s9, []);
 [$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
-t($c1 === 303 && str_contains($hdr($h1, 'Set-Cookie'), 'Max-Age=0') && $hdr($h1, 'Location') === 'https://site.test/' && $c2 === 401, 'Abmelden im Darkroom: Sitzung + Cookie weg, zurück zur Webseite');
+t($c1 === 200 && $hdr($h1, 'Set-Cookie') === '' && str_contains($b1, '<form method="post" action="/_gn_tor/abmelden?k=' . $k9 . '"') && !str_contains($b1, '<script') && $c2 === 204,
+    'Abmelden per GET (Link/Bild fremder Seiten, Pixelfed-Abmeldung): nur Bestätigungsseite, Sitzung bleibt');
+$post = fn(array $extra) => array_merge($srv('POST'), $extra);
+[$c1] = dr_tor('abmelden', $post([]), $s9, ['k' => $k9]); [$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
+t($c1 === 403 && $c2 === 204, 'POST ohne Origin/Sec-Fetch-Site → 403, Sitzung bleibt');
+[$c1] = dr_tor('abmelden', $post(['HTTP_ORIGIN' => 'https://evil.example', 'HTTP_SEC_FETCH_SITE' => 'cross-site']), $s9, ['k' => $k9]);
+t($c1 === 403, 'POST von fremder Seite → 403');
+[$c1] = dr_tor('abmelden', $post(['HTTP_ORIGIN' => 'https://site.test', 'HTTP_SEC_FETCH_SITE' => 'same-site']), $s9, ['k' => $k9]);
+t($c1 === 403, 'POST von der Webseite selbst (same-site, nicht same-origin) → 403');
+[$c1] = dr_tor('abmelden', $post(['HTTP_ORIGIN' => 'https://darkroom.site.test']), $s9, ['k' => dr_logout_token(str_repeat('A', 43), $C)]);
+[$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
+t($c1 === 403 && $c2 === 204, 'POST mit Schlüssel einer anderen Sitzung → 403');
+[$c1] = dr_tor('abmelden', $srv('PUT'), $s9, ['k' => $k9]); t($c1 === 405, 'Abmelden: andere Methoden → 405');
+[$c1, $h1] = dr_tor('abmelden', $post(['HTTP_ORIGIN' => 'https://darkroom.site.test', 'HTTP_SEC_FETCH_SITE' => 'same-origin']), $s9, ['k' => $k9]);
+[$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
+t($c1 === 303 && str_contains($hdr($h1, 'Set-Cookie'), 'Max-Age=0') && $hdr($h1, 'Location') === 'https://site.test/' && $c2 === 401, 'Abmelden im Darkroom (POST, gleiche Herkunft, Schlüssel): Sitzung + Cookie weg, zurück zur Webseite');
+$s10 = $sess(); [$c1] = dr_tor('abmelden', $post(['HTTP_SEC_FETCH_SITE' => 'same-origin']), $s10, ['k' => dr_logout_token($s10[DR_COOKIE], $C)]);
+[$c2] = dr_tor('pruefen', $srv(), $s10, [], time() + 1); t($c1 === 303 && $c2 === 401, 'ohne Origin, aber Sec-Fetch-Site same-origin + Schlüssel → abgemeldet');
+[$c1, $h1] = dr_tor('abmelden', $srv(), [], []); t($c1 === 303 && str_contains($hdr($h1, 'Set-Cookie'), 'Max-Age=0'), 'ohne Sitzung: nur Cookie wegräumen');
 // Schlüssel nie in der Datenbank
 // Aufräumen (Aufgabe „Aufräumen“): nur Abgelaufenes, gültige Sitzungen bleiben
 $tn = time();
