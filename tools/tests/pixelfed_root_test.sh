@@ -411,6 +411,9 @@ rm -rf "$T/bk" "$PXF_DIR/storage/app/public/m/bild.jpg"
 YES=1; : > "$LOG"; : > "$OUT"; ARGS=(remove --daten-loeschen); ( set -e; pxf_remove ) >/dev/null 2>&1; rc=$?
 [ "$rc" != 0 ] && [ -d "$PXF_DIR" ] && [ -f "$PXF_CONF" ] && ! has "$LOG" 'DROP DATABASE' && has "$OUT" 'liegen auf der Storage Box'; t $(( $? == 0 )) "🗄 remove --daten-loeschen mit Medien auf der Box: NICHTS entfernt, Hinweis „erst zurückholen“"
 YES=0
+awk '/^pxf_perms\(\) /{on=1} on && /chmod -R [^ ]* (\.|storage\/app\/public);/{bad=1} on && /find \. -xdev ! -type l -exec chmod/{x=1} on && /find storage\/app\/public -xdev/{y=1} on && /^}/{on=0} END{exit !(x && y && !bad)}' "$MOD"
+t $(( $? == 0 )) "🗄 Rechte: nie rekursiv in eingehängte Medien (Storage Box) – find -xdev statt chmod -R"
+grep -q 'timeout -k 5 120 du -sbx "$PXF_DIR/storage/app"' "$MOD"; t $(( $? == 0 )) "🗄 Zustand: Größe nur lokal (du -x, Zeitlimit) – Box-Medien nie alle 10 min über FUSE gezählt"
 unset -f sp_b_active sp_b_ok
 
 # ---- Entfernen: Daten bleiben, außer ausdrücklich --daten-loeschen (dann nur nach eigenem, geprüftem Pixelfed-Backup)

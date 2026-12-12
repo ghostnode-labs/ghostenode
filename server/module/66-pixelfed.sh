@@ -469,10 +469,12 @@ pxf_code() {   # Code auf den festen Commit bringen (Tag muss auf genau diesen C
     return 0
 }
 pxf_perms() {   # als pixelfed (Besitzer): Code privat; andere (auch nginx) sehen nur public/ und storage/app/public – .env, storage/ (Sitzungen) bleiben privat
+    # 🗄 nie in eingehängte Ordner (Medien auf der Storage Box, FUSE): -xdev – sonst ginge jedes install/update durch alle Medien auf der Box
+    # (Rechte dort setzt rclone über uid/umask); Verweise (public/storage → storage/app/public) nicht verfolgen, wie chmod -R
     pxf_as sh -c 'cd "$1" || exit 0
-        chmod -R u+rwX,g+rX,g-w,o-rwx . 2>/dev/null; chmod o+x .
+        find . -xdev ! -type l -exec chmod u+rwX,g+rX,g-w,o-rwx {} + 2>/dev/null; chmod o+x .
         [ -d public ] && chmod -R o+rX public
-        if [ -d storage/app/public ]; then chmod o+x storage storage/app; chmod -R o+rX storage/app/public; fi
+        if [ -d storage/app/public ]; then chmod o+x storage storage/app; find storage/app/public -xdev ! -type l -exec chmod o+rX {} + 2>/dev/null; fi
         [ -f .env ] && chmod 600 .env
         exit 0' sh "$PXF_DIR" </dev/null || true
     declare -F gn_path_traverse >/dev/null && gn_path_traverse "$PXF_DIR"
@@ -800,7 +802,11 @@ pxf_iftas() {
 pxf_state() {
     install -d -m 0750 -o root -g "${APP_USER:-root}" "$(dirname "$PXF_STATE")" 2>/dev/null || true
     local bytes=0 commit=""
-    bytes=$(du -sb "$PXF_DIR/storage/app" 2>/dev/null | cut -f1) || bytes=0; [[ "$bytes" =~ ^[0-9]+$ ]] || bytes=0
+    # nur die lokale Platte (-x), mit Zeitlimit: Medien auf der Storage Box nie alle 10 min über FUSE durchzählen – deren Größe steht im Bereich
+    bytes=$(timeout -k 5 120 du -sbx "$PXF_DIR/storage/app" 2>/dev/null </dev/null | cut -f1) || bytes=0; [[ "$bytes" =~ ^[0-9]+$ ]] || bytes=0
+    if declare -F sp_b_active >/dev/null && sp_b_active pixelfed-medien; then
+        local bb; bb=$( sp_b_load pixelfed-medien >/dev/null 2>&1 && echo "${SP_B_SIZE:-}" ) || bb=""; [[ "$bb" =~ ^[0-9]{1,18}$ ]] && bytes=$(( bytes + bb ))
+    fi
     commit=$(pxf_git rev-parse HEAD 2>/dev/null || true); [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || commit=""
     local ss=$PXF_HOME/sync-stand.json sy_t=0 sy_u=0 sy_h=0 ift=0
     sy_t=$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(int(d["time"]), int(d["ueber"]), int(d["hard"]))' "$ss" 2>/dev/null || echo '0 0 0'); read -r sy_t sy_u sy_h <<<"$sy_t"
