@@ -6,8 +6,11 @@
  */
 require_once __DIR__ . '/../modules/creator.php';
 
-const CR_ADMIN_TABS = ['creator' => ['🎨', 'Creator', 'creator.moderate']];
+/** 9.9: der Reiter ist für beide Rechte sichtbar; Moderation (creator.moderate) und Verifizierung (creator.verify) sind getrennt */
+const CR_ADMIN_TABS = ['creator' => ['🎨', 'Creator', ['creator.moderate', 'creator.verify']]];
 const CR_ADMIN_ACTIONS = ['cr_settings', 'cr_report', 'cr_mod', 'cr_ban'];
+/** 9.9: Verifizierungs-Entscheidungen – eigenes Recht (admin.php: perm_for) */
+const CR_VERIFY_ACTIONS = ['cr_verify'];
 
 function admin_creator_post(string $act, array $in): string {
     cr_schema();
@@ -32,6 +35,11 @@ function admin_creator_post(string $act, array $in): string {
             audit('Creator: ' . CR_REPORT_KINDS[$kind] . ($on ? ' ausgeblendet' : ' wiederhergestellt'), '#' . (int)($in['ref'] ?? 0), 'warn');
             return CR_REPORT_KINDS[$kind] . ($on ? ' ausgeblendet.' : ' wiederhergestellt.');
         }
+        case 'cr_verify': {
+            $do = (string)($in['do'] ?? '');
+            cv_decide((array)$me, (int)($in['user'] ?? 0), $do, (string)($in['reason'] ?? ''));
+            return ['approve' => 'Verifizierung freigegeben.', 'reject' => 'Antrag abgelehnt.', 'revoke' => 'Verifizierung entzogen.'][$do] ?? 'Erledigt.';
+        }
         case 'cr_ban': {
             $uid = (int)($in['user'] ?? 0);
             $u = $uid ? user_load($uid) : null;
@@ -52,6 +60,32 @@ function cr_admin_form(string $act, array $hidden = [], string $attrs = ''): str
     return $h;
 }
 
+/** 9.9: Panel „Verifizierung“ (Anträge prüfen, Abzeichen entziehen) */
+function admin_creator_verify_panel(): void {
+    $req = cv_list('requested'); $ok = cv_list('verified');
+    echo '<div class="panel sz-xl"><div class="panel-title"><span>// ✔ Verifizierung – Anträge (' . count($req) . ')</span></div>';
+    if (!$req) echo '<p class="muted">Keine offenen Anträge.</p>';
+    else {
+        echo '<div class="cr-gna-scroll"><table class="cr-gna-tbl"><thead><tr><th>Creator</th><th>Begründung / Nachweis</th><th>Seit</th><th>Entscheidung</th></tr></thead><tbody>';
+        foreach ($req as $r) {
+            $slug = preg_match(ME_SLUG_RE, (string)$r['slug']) ? (string)$r['slug'] : '';
+            echo '<tr><td>' . ($slug !== '' ? '<a href="' . e(cr_url($slug)) . '" target="_blank" rel="noopener">' . e($r['name']) . '</a>' : e($r['name'])) . '</td><td>' . nl2br(e($r['note'])) . '</td><td>' . e(date('d.m.Y', (int)$r['requested'])) . '</td>'
+                . '<td><div class="cr-gna-act">' . cr_admin_form('cr_verify', ['user' => (int)$r['user_id'], 'do' => 'approve']) . '<button class="btn btn-sm btn-gold">Freigeben</button></form>'
+                . cr_admin_form('cr_verify', ['user' => (int)$r['user_id'], 'do' => 'reject']) . '<input type="text" name="reason" maxlength="300" placeholder="Begründung (Pflicht)" aria-label="Begründung der Ablehnung" required><button class="btn btn-sm btn-red">Ablehnen</button></form></div></td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }
+    echo '<h3 style="margin-top:18px">Verifizierte Creator (' . count($ok) . ')</h3>';
+    if (!$ok) echo '<p class="muted">Noch niemand.</p>';
+    else {
+        echo '<div class="cr-gna-scroll"><table class="cr-gna-tbl"><thead><tr><th>Creator</th><th>Freigegeben von</th><th>Entziehen</th></tr></thead><tbody>';
+        foreach ($ok as $r) echo '<tr><td>' . e($r['name']) . '</td><td>' . e((string)$r['decided_by']) . ', ' . e(date('d.m.Y', (int)$r['decided_at'])) . '</td><td>'
+            . cr_admin_form('cr_verify', ['user' => (int)$r['user_id'], 'do' => 'revoke']) . '<input type="text" name="reason" maxlength="300" placeholder="Begründung (Pflicht)" aria-label="Begründung des Entzugs" required><button class="btn btn-sm btn-red">Entziehen</button></form></td></tr>';
+        echo '</tbody></table></div>';
+    }
+    echo '<p class="muted small">Jede Entscheidung steht im Protokoll. Eigene Anträge entscheidet jemand anderes.</p></div>';
+}
+
 function admin_creator_view(): void {
     cr_schema();
     $o = cr_admin_overview();
@@ -62,7 +96,10 @@ function admin_creator_view(): void {
         . '.cr-gna-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}@media(max-width:700px){.cr-gna-two{grid-template-columns:1fr}}'
         . '.cr-gna-tbl{width:100%;border-collapse:collapse;font-size:.85rem}.cr-gna-tbl th,.cr-gna-tbl td{border-bottom:1px solid rgba(56,213,230,.15);padding:6px;text-align:left;vertical-align:top}.cr-gna-tbl th{color:var(--text-muted);font-size:.75rem;white-space:nowrap}'
         . '.cr-gna-tbl td{overflow-wrap:break-word;hyphens:auto}.cr-gna-act{display:flex;flex-wrap:wrap;gap:6px}.cr-gna-act form{margin:0}.cr-gna-scroll{overflow-x:auto}</style>';
+    $verifyOnly = can('creator.verify') && !can('creator.moderate');   // nur Verifizierung: Moderations-Panels bleiben weg (der Reiter ist für beide Rechte offen)
     echo '<div class="grid2">';
+    if (can('creator.verify')) admin_creator_verify_panel();
+    if ($verifyOnly) { echo '</div>'; return; }
     echo '<div class="panel sz-s"><div class="panel-title"><span>// 🎨 Überblick</span></div>'
         . '<div class="kv"><span class="muted">Bereich</span><b>' . (cr_on() ? '✔ an' : 'aus') . '</b></div>'
         . '<div class="kv"><span class="muted">Öffentliche Seiten</span><b>' . $o['pages'] . '</b></div><div class="kv"><span class="muted">Ausgeblendet</span><b>' . $o['hidden'] . '</b></div>'
