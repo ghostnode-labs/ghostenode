@@ -340,6 +340,10 @@ touch -d '40 days ago' "$PXF_BACKUPS/pixelfed-20200101-000000.tar.age"; : > "$LO
 B=$(ls -t "$PXF_BACKUPS"/pixelfed-*.tar.age | head -1)
 [ -n "$B" ] && head -1 "$B" | grep -qx AGE-VERSCHLUESSELT && [ "$(stat -c %a "$B")" = 600 ] && has "$LOG" "^age -R $BACKUP_RECIPIENTS" && [ ! -e "$PXF_BACKUPS/pixelfed-20200101-000000.tar.age" ] && ! ls -d "$PXF_BACKUPS"/.pixelfed-* >/dev/null 2>&1
 t $(( $? == 0 )) "M4: Handbackup mit age-Empfängern verschlüsselt (0600), alte nach BACKUP_KEEP_DAYS gelöscht, Arbeitsordner weg"
+n0=$(ls "$PXF_BACKUPS"/pixelfed-*.tar* | wc -l); date() { [ "${1:-}" = +%Y%m%d-%H%M%S ] && { echo 20991231-235959; return; }; command date "$@"; }
+( set -e; pxf_backup_now; pxf_backup_now ) >/dev/null 2>&1; unset -f date
+t $(( $(ls "$PXF_BACKUPS"/pixelfed-*.tar* | wc -l) == n0 + 2 )) "zwei Backups in derselben Sekunde: zwei Dateien, nichts überschrieben"
+rm -f "$PXF_BACKUPS"/pixelfed-20991231-235959*
 MYSQLDUMP_FAIL=1; : > "$OUT"; ( set -e; pxf_backup_now ) >/dev/null 2>&1; is "$?" "1" "H2: Hook meldet Fehler → Handbackup scheitert"; MYSQLDUMP_FAIL=0
 chmod 666 "$BACKUP_RECIPIENTS"; : > "$OUT"; ( set -e; pxf_backup_now ) >/dev/null 2>&1; has "$OUT" 'unverschlüsselt'; t $(( $? == 0 )) "M4: für andere schreibbare Empfängerdatei wird nicht benutzt (Warnung)"; chmod 644 "$BACKUP_RECIPIENTS"
 

@@ -906,6 +906,7 @@ pxf_backup_now() {   # eigenes Pixelfed-Backup, GEPRÜFT (Hook ohne Fehler, gzip
     gzip -t "$w/pixelfed-datenbank.sql.gz" 2>/dev/null && [ "$(gzip -dc "$w/pixelfed-datenbank.sql.gz" | head -c 4096 | wc -c)" -gt 0 ] \
         || { rm -rf "$w"; die "Pixelfed-Backup: Datenbank-Dump leer oder kaputt – nichts gespeichert."; }
     tar -tzf "$w/pixelfed-daten.tar.gz" 2>/dev/null | grep -qx '\.env\|\./\.env' || { rm -rf "$w"; die "Pixelfed-Backup: Daten-Archiv kaputt oder ohne .env – nichts gespeichert."; }
+    local n=1; while [ -e "$PXF_BACKUPS/pixelfed-$t.tar.age" ] || [ -e "$PXF_BACKUPS/pixelfed-$t.tar" ]; do t=${t%%_*}_$n; n=$((n + 1)); done   # zwei Backups in derselben Sekunde überschreiben sich nie
     if pxf_rcpt_ok; then
         out=$PXF_BACKUPS/pixelfed-$t.tar.age
         ( umask 077; tar -cf - -C "$w" . | age -R "${BACKUP_RECIPIENTS:-/etc/ghostnode/backup-recipients.txt}" -o "$out.tmp" ) && [ -s "$out.tmp" ] && mv -f "$out.tmp" "$out" \
