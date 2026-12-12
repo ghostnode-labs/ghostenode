@@ -408,6 +408,9 @@ t $(( $? == 0 )) "🗄 Backup (echtes tar): Box-Medien, Protokolle, Cache wirkli
 rm -rf "$CONF_DIR/speicher" "$T/bk"
 ( W=$T/bk; mkdir -p "$W"; mysqldump() { :; }; . "$T/hook2"; tar -tzf "$W/pixelfed-daten.tar.gz" ) > "$T/tarlist" 2>/dev/null
 grep -qx 'storage/app/public/m/bild.jpg' "$T/tarlist"; t $(( $? == 0 )) "🗄 Backup (echtes tar): lokale Medien sind drin"
+( W=$T/bk2; mkdir -p "$W"; mysqldump() { :; }; mountpoint() { [ "${*: -1}" = "$PXF_DIR/storage/app/public" ]; }; . "$T/hook2"; tar -tzf "$W/pixelfed-daten.tar.gz"; ls "$W" ) > "$T/tarlist" 2>/dev/null
+! grep -q '^storage/app/public' "$T/tarlist" && grep -qx 'pixelfed-medien-HINWEIS.txt' "$T/tarlist"; t $(( $? == 0 )) "🗄 Backup (echtes tar): eingehängt ohne Zustand (mitten im Umschalten) → trotzdem ausgelassen + Hinweis"
+rm -rf "$T/bk2"
 rm -rf "$T/bk" "$PXF_DIR/storage/app/public/m/bild.jpg"
 # --daten-loeschen bei Medien auf der Box: abgelehnt (rm -rf liefe durch den Bind; die Box-Medien sind nicht im Backup)
 YES=1; : > "$LOG"; : > "$OUT"; ARGS=(remove --daten-loeschen); ( set -e; pxf_remove ) >/dev/null 2>&1; rc=$?

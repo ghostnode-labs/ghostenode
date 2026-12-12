@@ -165,6 +165,21 @@ H=$(mstdn_backup_hook_text)
 grep -q 'exec -T db pg_dump -U mastodon -Fc mastodon_production > "$W/mastodon-datenbank.dump"' <<<"$H"; t $(( $? == 0 )) "Backup-Hook: pg_dump im Custom-Format"
 grep -q 'mastodon.env' <<<"$H" && grep -q "MSTDN_MEDIA_BACKUP='1'" <<<"$H"; t $(( $? == 0 )) "Backup-Hook: Schlüssel immer, Medien nur mit MSTDN_MEDIA_BACKUP=1"
 ( W=$T/bw; mkdir -p "$W" "$MSTDN_COMPOSE_DIR"; mstdn_compose_yml > "$MSTDN_COMPOSE_DIR/docker-compose.yml"; MSTDN_BACKUP_FEHLER=0; docker() { return 1; }; set -euo pipefail; eval "$H"; [ "$MSTDN_BACKUP_FEHLER" = 1 ] ) 2>/dev/null; t $(( $? == 0 )) "Backup-Hook: Fehler bricht ghostnode-backup (set -e) nicht ab, sondern wird gemeldet"
+# 🗄 Medien auf der Storage Box: nie ins lokale Backup (auch nicht mit MSTDN_MEDIA_BACKUP=1) – Hinweis-Datei + Ausgabe; lokal wie bisher (echtes tar)
+mstdn_hook_run() {   # mstdn_hook_run BOX(0|1) MEDIA_BACKUP(0|1) → Inhalt des Arbeitsordners + Ausgabe in $T/mh.*
+    ( B=$T/mh; rm -rf "$B"; mkdir -p "$B/etc" "$B/data/system/media" "$B/w" "$B/compose"; CONF_DIR=$B/etc; SP_B_D=$B/etc/speicher/bereiche
+      MSTDN_CONF=$B/etc/mastodon.conf MSTDN_ENV=$B/etc/mastodon.env MSTDN_DB_ENV=$B/etc/mastodon-db.env MSTDN_DATA=$B/data MSTDN_COMPOSE_DIR=$B/compose
+      printf "MSTDN_MEDIA_BACKUP='%s'\n" "$2" > "$MSTDN_CONF"; : > "$MSTDN_ENV"; : > "$MSTDN_DB_ENV"; : > "$B/compose/docker-compose.yml"; printf jpg > "$B/data/system/media/a.jpg"
+      [ "$1" = 0 ] || { mkdir -p "$SP_B_D"; : > "$SP_B_D/mastodon-medien.conf"; }
+      H=$(mstdn_backup_hook_text); W=$B/w; MSTDN_BACKUP_FEHLER=0; docker() { echo dump; }; set -euo pipefail; eval "$H"
+      echo "fehler=$MSTDN_BACKUP_FEHLER"; ls "$W"; [ ! -f "$W/mastodon-medien.tar.gz" ] || tar -tzf "$W/mastodon-medien.tar.gz" ) > "$T/mh.out" 2>&1
+}
+mstdn_hook_run 1 1; grep -q 'liegen auf der Storage Box.*NICHT in diesem Backup' "$T/mh.out" && grep -qx 'mastodon-medien-HINWEIS.txt' "$T/mh.out" && ! grep -q 'mastodon-medien.tar.gz' "$T/mh.out" && grep -qx 'fehler=0' "$T/mh.out" && grep -qx 'mastodon-datenbank.dump' "$T/mh.out" && grep -qx 'mastodon-einstellungen.tar.gz' "$T/mh.out"
+t $(( $? == 0 )) "🗄 Backup: Medien auf der Box + MSTDN_MEDIA_BACKUP=1 → kein Medien-tar, Hinweis-Datei + Ausgabe, Datenbank + Schlüssel drin $(tr '\n' ' ' < "$T/mh.out" | cut -c1-200)"
+mstdn_hook_run 1 0; grep -qx 'mastodon-medien-HINWEIS.txt' "$T/mh.out" && ! grep -q 'mastodon-medien.tar.gz' "$T/mh.out"; t $(( $? == 0 )) "🗄 Backup: Medien auf der Box (ohne Medien-Backup) → Hinweis"
+mstdn_hook_run 0 1; grep -qx 'system/media/a.jpg' "$T/mh.out" && ! grep -q 'HINWEIS' "$T/mh.out" && grep -qx 'fehler=0' "$T/mh.out"; t $(( $? == 0 )) "🗄 Backup (echtes tar): lokale Medien mit MSTDN_MEDIA_BACKUP=1 wie bisher drin"
+mstdn_hook_run 0 0; ! grep -q 'mastodon-medien' "$T/mh.out"; t $(( $? == 0 )) "🗄 Backup: lokal, ohne Medien-Backup → weder tar noch Hinweis"
+rm -rf "$T/mh" "$T/mh.out"
 P=$(mstdn_pflege_text); grep -q 'tootctl media remove --days 14' <<<"$P" && grep -q 'tootctl preview_cards remove' <<<"$P"; t $(( $? == 0 )) "tägliches Aufräumen: media remove --days 14 + preview_cards remove"
 
 # ---- Status-JSON für die Admin-Karte

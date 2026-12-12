@@ -316,7 +316,7 @@ pxf_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordne
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner): Pixelfed (Datenbank, Medien, .env mit APP_KEY + OAuth-Schlüssel)
 if [ -f $PXF_CONF ] && [ -d $PXF_DIR ]; then
-    PXF_BOX=""; [ -f $bd/pixelfed-medien.conf ] && PXF_BOX="--exclude=storage/app/public"
+    PXF_BOX=""; { [ -f $bd/pixelfed-medien.conf ] || mountpoint -q -- $PXF_DIR/storage/app/public 2>/dev/null; } && PXF_BOX="--exclude=storage/app/public"   # auch eingehängt ohne Zustand (mitten im Umschalten)
     [ -z "\$PXF_BOX" ] || echo "Pixelfed-Medien (storage/app/public) liegen auf der Storage Box (Zusatzspeicher, Bereich pixelfed-medien) und sind NICHT in diesem Backup." > "\$W/pixelfed-medien-HINWEIS.txt"
     { mysqldump --single-transaction --routines --default-character-set=utf8mb4 $PXF_DB_NAME | gzip > "\$W/pixelfed-datenbank.sql.gz"
       tar -czf "\$W/pixelfed-daten.tar.gz" -C $PXF_DIR --anchored --exclude=storage/logs --exclude=storage/framework/cache --exclude=storage/framework/views --exclude=storage/debugbar \$PXF_BOX .env storage ; } \\

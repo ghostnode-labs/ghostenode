@@ -412,13 +412,18 @@ mstdn_nginx_conf() {   # mstdn_nginx_conf TLS(0|1) – ohne Zertifikat nur ACME 
     echo "}"
 }
 mstdn_backup_hook_text() {   # eingebunden von ghostnode-backup ($W = Arbeitsordner): Datenbank (pg_dump -Fc) + Einstellungen, Medien nur auf Wunsch
+    # 🗄 Medien auf der Storage Box (Bereich mastodon-medien aktiv ODER system/ eingehängt): nie ins lokale Backup tarren – auch nicht mit
+    # MSTDN_MEDIA_BACKUP=1 (liefe über FUSE durch alle Medien, füllte die lokale Platte); stattdessen Hinweis-Datei + Ausgabe wie bei Pixelfed
+    local bd=${SP_B_D:-$CONF_DIR/speicher/bereiche}
     cat <<EOF
 # erzeugt von ghostnode-root.sh – Teil von ghostnode-backup (\$W = Arbeitsordner). Wiederherstellen: server/ROOTSERVER.md → Mastodon.
 if [ -f $MSTDN_CONF ] && [ -f $MSTDN_COMPOSE_DIR/docker-compose.yml ]; then
+    MSTDN_BOX=""; { [ -f $bd/mastodon-medien.conf ] || mountpoint -q -- $MSTDN_DATA/system 2>/dev/null; } && MSTDN_BOX=1
+    [ -z "\$MSTDN_BOX" ] || echo "Mastodon-Medien (system/) liegen auf der Storage Box (Zusatzspeicher, Bereich mastodon-medien) und sind NICHT in diesem Backup." | tee "\$W/mastodon-medien-HINWEIS.txt"
     { docker compose -p $MSTDN_PROJECT -f $MSTDN_COMPOSE_DIR/docker-compose.yml exec -T db pg_dump -U $MSTDN_DB_USER -Fc $MSTDN_DB_NAME > "\$W/mastodon-datenbank.dump" \\
       && [ -s "\$W/mastodon-datenbank.dump" ] \\
       && tar -czf "\$W/mastodon-einstellungen.tar.gz" -C $CONF_DIR $(basename "$MSTDN_CONF") $(basename "$MSTDN_ENV") $(basename "$MSTDN_DB_ENV") \\
-      && { ! grep -q "^MSTDN_MEDIA_BACKUP='1'" $MSTDN_CONF || tar -czf "\$W/mastodon-medien.tar.gz" -C $MSTDN_DATA system; }; } \\
+      && { [ -n "\$MSTDN_BOX" ] || ! grep -q "^MSTDN_MEDIA_BACKUP='1'" $MSTDN_CONF || tar -czf "\$W/mastodon-medien.tar.gz" -C $MSTDN_DATA system; }; } \\
         || { echo "Mastodon-Backup fehlgeschlagen (läuft der Datenbank-Container?)" >&2; MSTDN_BACKUP_FEHLER=1; }
 fi
 EOF
