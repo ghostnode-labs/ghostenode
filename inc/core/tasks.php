@@ -82,7 +82,11 @@ function task_run(string $id): string {
             require_once APP_ROOT . '/inc/modules/calendar_ics.php';
             return cal_sync_due(20) . ' Abos abgeglichen';
         case 'cleanup':
-            return tasks_cleanup();
+            $out = tasks_cleanup();
+            try {   // 9.9: weich gelöschte Vorlagen der 18+-Bibliothek nach 90 Tagen endgültig löschen (nur wenn das Modul eingerichtet ist)
+                if (setting('adult99_schema', '0') !== '0') { require_once APP_ROOT . '/inc/modules/clubs.php'; $n = ad99_cleanup(); if ($n) $out .= ' · ' . $n . ' gelöschte Vorlage(n) endgültig entfernt'; }
+            } catch (Throwable $e) { error_log('ad99_cleanup: ' . $e->getMessage()); }
+            return $out;
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
             require_once APP_ROOT . '/inc/modules/mailcow.php';
             return mcow_task();
