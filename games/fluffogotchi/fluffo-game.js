@@ -43,7 +43,7 @@
     const today = () => new Date().toDateString();
 
     // ---------- Zustand ----------
-    let W = null;          // { v: 3, active, slots: { id: Haustier }, savedAt }
+    let W = null;          // { v: 3, active, slots: { id: Haustier (upd = letzte Änderung, bas = zuletzt abgeglichen) }, savedAt, del: { id: gelöscht um } }
     let s = null;          // aktiver Spielstand
     let booted = false, wired = false, dirty = false, saveT = null, flashEmo = null, flashT = null, lastBoop = 0, cool = {}, tab = 'shop', combo = 0, comboT = null, lastBubble = Date.now(), localSaved = 0;
 
@@ -77,14 +77,14 @@
     /** Speicherstand v3 aus allem, was es gibt (v3, v2 „tama“, v1 „pet“) */
     function wrap(src) {
         if (src && src.slots && !Array.isArray(src.slots)) {
-            const w = { v: 3, active: src.active, slots: {}, savedAt: src.savedAt || 0 };
+            const w = Object.assign({}, src, { v: 3, active: src.active, slots: {}, savedAt: src.savedAt || 0, del: src.del && typeof src.del === 'object' && !Array.isArray(src.del) ? src.del : {} });
             Object.entries(src.slots).forEach(([id, p]) => { if (p) w.slots[id] = norm(p); });
             if (!w.slots[w.active]) w.active = Object.keys(w.slots)[0];
             if (!w.active) { const id = newId(); w.slots[id] = fresh(); w.active = id; }
             return w;
         }
         const id = newId();
-        return { v: 3, active: id, slots: { [id]: norm(src || fresh()) }, savedAt: (src && src.savedAt) || 0 };
+        return { v: 3, active: id, slots: { [id]: norm(src || fresh()) }, savedAt: (src && src.savedAt) || 0, del: {} };
     }
     function migrateLocal() {
         const v3 = store.get('tama3', null); if (v3) return wrap(v3);
@@ -175,7 +175,7 @@
             s.stageSeen = st;
         }
     }
-    function decayAll() { Object.values(W.slots).forEach(p => { if (p !== s) decayOf(p, true); }); decay(); touch(); }
+    function decayAll() { Object.values(W.slots).forEach(p => { if (p !== s) decayOf(p, true); }); decay(); touch(false); }
 
     function emotion() {
         if (s.dead) return 'sleepy';
@@ -204,7 +204,8 @@
     }
 
     // ---------- Speichern ----------
-    function touch() { dirty = true; W.savedAt = Date.now(); try { store.set('tama3', W); } catch (e) { /* voll */ } clearTimeout(saveT); saveT = setTimeout(push, 2500); }
+    /** speichern; mark (Standard): der aktive Slot wurde geändert → upd setzen („was neuer ist, gewinnt“ beim Abgleich mit Server/Uhr) */
+    function touch(mark) { dirty = true; W.savedAt = Date.now(); if (mark !== false && s) s.upd = W.savedAt; try { store.set('tama3', W); } catch (e) { /* voll */ } clearTimeout(saveT); saveT = setTimeout(push, 2500); }
     const serverCopy = () => {
         const c = JSON.parse(JSON.stringify(W));
         Object.values(c.slots).forEach(p => Object.keys(p.images || {}).forEach(k => { if (String(p.images[k]).startsWith('data:')) delete p.images[k]; }));
@@ -213,7 +214,35 @@
     async function push() {
         if (!FH.me || !dirty) return;
         dirty = false;
-        try { await api('pet_save', { state: JSON.stringify(serverCopy()) }); } catch (e) { dirty = true; }
+        try { const r = await api('pet_save', { state: JSON.stringify(serverCopy()) }); if (r.pet && r.pet.state) adopt(r.pet.state, false); } catch (e) { dirty = true; }
+    }
+    /**
+     * Stand vom Server übernehmen (der Server hat schon zusammengeführt – auch mit der Uhr): FluffoMerge.merge(Server, lokal) –
+     * lokal gewinnt nur, was echt neuer ist (z. B. während der Anfrage geändert). Unveränderte Slots behalten ihr Objekt (keine Unruhe beim Tippen).
+     */
+    function adopt(srv, boot) {
+        const FM = window.FluffoMerge; if (!FM || !srv || typeof srv !== 'object') return false;
+        const m = FM.merge(srv, W).state;
+        let changed = false; const slots = {};
+        Object.entries(m.slots).forEach(([id, p]) => {
+            const loc = W.slots[id];
+            if (loc && (loc.upd || 0) === (p.upd || 0)) { if (typeof p.bas === 'number') loc.bas = p.bas; slots[id] = loc; return; }
+            changed = true;
+            const n = norm(p);
+            if (loc) Object.entries(loc.images || {}).forEach(([k, u]) => { if (String(u).startsWith('data:') && !n.images[k]) n.images[k] = u; });   // lokale, noch nicht hochgeladene Bilder behalten
+            slots[id] = n;
+        });
+        if (Object.keys(W.slots).some(id => !slots[id])) changed = true;
+        W.del = m.del || {};
+        if (!changed) { try { store.set('tama3', W); } catch (e) { /* voll */ } return false; }
+        const keep = W.active;
+        W.slots = slots;
+        if (!Object.keys(W.slots).length) { const id = newId(); W.slots[id] = fresh(); }
+        use(boot ? (W.slots[m.active] ? m.active : Object.keys(W.slots)[0]) : (W.slots[keep] ? keep : (W.slots[m.active] ? m.active : Object.keys(W.slots)[0])));
+        Object.values(W.slots).forEach(p => { if (p !== s) decayOf(p, true); }); decay(true);
+        try { store.set('tama3', W); } catch (e) { /* voll */ }
+        renderAll(); renderOutside();
+        return true;
     }
     window.addEventListener('beforeunload', () => { if (FH.me && dirty && navigator.sendBeacon && W) { const f = new FormData(); f.append('state', JSON.stringify(serverCopy())); navigator.sendBeacon('furhub.php?api=pet_save', f); } });
 
@@ -477,7 +506,7 @@
         const hk = emo + '|' + JSON.stringify(L);
         if (sig !== petSig || !el.querySelector('.tp-head')) {
             petSig = sig; headKey = hk;
-            el.innerHTML = `<div class="tp-move"><div class="tp-wrap ${s.fx.sparkle ? 'sparkle' : ''}" style="--sc:${sc}">${withBody ? bodySvg(L) : ''}<div class="tp-head">${head}${hat}</div>`
+            el.innerHTML = `<div class="tp-move"><div class="tp-wrap ${s.fx.sparkle ? 'sparkle' : ''}" style="--sc:${sc}">${withBody ? bodySvg(L) : ''}<div class="tp-head" data-fh-anim="lite">${head}${hat}</div>`
                 + (s.sleeping ? '<span class="tp-zzz">z</span><span class="tp-zzz z2">z</span><span class="tp-zzz z3">Z</span>' : '') + `</div><div class="tp-shadow"></div></div>`;
         } else if (hk !== headKey) {
             headKey = hk; const h = el.querySelector('.tp-head'); if (h) h.innerHTML = head + hat;
@@ -625,7 +654,13 @@
             <p class="muted small" id="modeHint">Normal: Werte sinken in normalem Tempo, niemand stirbt.</p>
             <button class="fh-btn gold">🥚 Ei legen</button></form>` : `<p class="muted small">Alle ${MAX_SLOTS} Plätze belegt – lösche oder exportiere einen Spielstand.</p>`}
         <div class="slot-tools"><button type="button" class="fh-btn sm" id="slotImport">⬆ Spielstand importieren</button><input type="file" id="slotFile" accept="application/json,.json" hidden>
-            <button type="button" class="fh-btn sm" id="slotExportAll">⬇ Alle exportieren</button></div>`;
+            <button type="button" class="fh-btn sm" id="slotExportAll">⬇ Alle exportieren</button></div>
+        ${FH.me ? `<div class="sub">⌚ Auf der Uhr spielen</div><p class="muted small">Mit der Nexus-Watch-App (Wear OS) läuft dein Fluffogotchi auch auf der Uhr – offline, abgeglichen sobald Internet da ist (was neuer ist, gewinnt). Verbinden: <a href="admin.php?tab=account#uhr">Zentrale → Mein Konto → ⌚ Uhr verbinden</a></p><div id="tamaBackups"></div>` : ''}`;
+        if (FH.me) api('pet_backups').then(r => {
+            const b = $('#tamaBackups'); if (!b || !r.backups || !r.backups.length) return;
+            b.innerHTML = '<div class="sub">🛟 Ältere Stände</div><p class="muted small">Beim Abgleich wurde ein Stand überschrieben, der Änderungen enthielt. Die letzte Fassung je Spielstand ist hier gesichert.</p>'
+                + r.backups.map(x => `<div class="slot"><div class="slot-info"><b>${esc(x.name || x.slot)}</b><small>Stufe ${x.level} · gesichert ${new Date(x.saved * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc(x.why)}</small></div><div class="slot-acts"><button type="button" class="fh-btn sm" data-restore="${esc(x.slot)}">Älteren Stand wiederherstellen</button></div></div>`).join('');
+        }).catch(() => { /* offline */ });
         const ns = $('#newSlot');
         if (ns) {
             const hints = { easy: '🌸 Entspannt: Werte sinken nur halb so schnell – ideal zum Nebenbei-Spielen.', normal: 'Normal: Werte sinken in normalem Tempo, niemand stirbt.', hard: '🔥 Schwer: 1,5× schneller. Häufchen kommen öfter.', hardcore: '💀 Hardcore: 2× schneller, Echtzeit, keine Cheats, kein Urlaub – und wer zu lange vernachlässigt wird, stirbt. 1,5× Münzen.' };
@@ -651,7 +686,7 @@
                 for (const p of list) {
                     if (Object.keys(W.slots).length >= MAX_SLOTS) break;
                     if (!p || typeof p !== 'object' || typeof p.name !== 'string') continue;
-                    const id = newId(); W.slots[id] = norm(p); W.slots[id].last = Date.now(); n++;
+                    const id = newId(); W.slots[id] = norm(p); W.slots[id].last = W.slots[id].upd = Date.now(); delete W.slots[id].bas; n++;
                 }
                 if (!n) throw new Error('Kein Platz oder keine gültigen Spielstände.');
                 touch(); renderAll(); toast(`⬆ ${n} Spielstand${n > 1 ? 'e' : ''} importiert.`);
@@ -661,18 +696,25 @@
     }
     function slotAction(e) {
         const t = e.target;
-        const u = t.closest('[data-slot-use]'); if (u) { decayAll(); use(u.dataset.slotUse); decay(); touch(); renderAll(); say('Hallo ' + s.name + '! 👋'); return true; }
-        const d = t.closest('[data-slot-dup]'); if (d) { const p = JSON.parse(JSON.stringify(W.slots[d.dataset.slotDup])); p.name = (p.name + ' 2').slice(0, 20); p.log = [[Date.now(), '⧉ Kopie von ' + W.slots[d.dataset.slotDup].name]]; const id = newId(); W.slots[id] = norm(p); touch(); renderTab(); return true; }
+        const u = t.closest('[data-slot-use]'); if (u) { decayAll(); use(u.dataset.slotUse); decay(); touch(false); renderAll(); say('Hallo ' + s.name + '! 👋'); return true; }
+        const d = t.closest('[data-slot-dup]'); if (d) { const p = JSON.parse(JSON.stringify(W.slots[d.dataset.slotDup])); p.name = (p.name + ' 2').slice(0, 20); p.log = [[Date.now(), '⧉ Kopie von ' + W.slots[d.dataset.slotDup].name]]; const id = newId(); W.slots[id] = norm(p); W.slots[id].upd = Date.now(); delete W.slots[id].bas; touch(false); renderTab(); return true; }
         const x = t.closest('[data-slot-exp]'); if (x) { const p = W.slots[x.dataset.slotExp]; download(new Blob([JSON.stringify({ type: 'fluffogotchi', v: 3, exported: new Date().toISOString(), slot: p }, null, 1)], { type: 'application/json' }), 'fluffogotchi_' + (p.name || 'haustier').replace(/[äöüÄÖÜß]/g, c => ({ ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' }[c])).replace(/[^\w-]+/g, '_') + '.json'); return true; }
+        const rs = t.closest('[data-restore]');
+        if (rs) {
+            if (!confirm('Älteren Stand wiederherstellen? Der jetzige Stand dieses Haustiers wird dabei selbst gesichert.')) return true;
+            api('pet_restore', { slot: rs.dataset.restore }).then(r => { if (r.pet && r.pet.state) adopt(r.pet.state, false); toast('🛟 Älterer Stand ist wieder da.'); renderTab(); }).catch(err => toast(err.message || 'Fehler', true));
+            return true;
+        }
         const del = t.closest('[data-slot-del]');
         if (del) {
             const p = W.slots[del.dataset.slotDel];
             if (!confirm(`Spielstand „${p.name}“ wirklich löschen? Das lässt sich nicht rückgängig machen (exportiere ihn vorher, wenn du ihn behalten willst).`)) return true;
             delete W.slots[del.dataset.slotDel];
+            (W.del = W.del || {})[del.dataset.slotDel] = Date.now();   // Grabstein: bleibt auch auf Server und Uhr gelöscht
             if (W.active === del.dataset.slotDel) use(Object.keys(W.slots)[0]);
             touch(); renderAll(); return true;
         }
-        const sl = t.closest('.slot[data-slot]'); if (sl && !t.closest('button')) { if (sl.dataset.slot !== W.active) { decayAll(); use(sl.dataset.slot); decay(); touch(); renderAll(); } return true; }
+        const sl = t.closest('.slot[data-slot]'); if (sl && !t.closest('button')) { if (sl.dataset.slot !== W.active) { decayAll(); use(sl.dataset.slot); decay(); touch(false); renderAll(); } return true; }
         return false;
     }
 
@@ -743,15 +785,16 @@
             if (wired && !$('[data-panel="tama"]').hidden) { renderScreen(); if (!['custom', 'settings', 'slots'].includes(tab)) renderSide(); autoBubble(); }
         }, 5000);
     }
+    /** Abgleich beim Start: Server-Stand und lokalen Stand je Slot zusammenführen (was neuer ist, gewinnt), dann zurückschreiben */
     async function sync() {
         try {
             const r = await api('pet');
-            if (r.pet && r.pet.state && r.pet.updated * 1000 > localSaved + 1500) {
-                const active = W.active;
-                W = wrap(r.pet.state);
-                if (W.slots[active]) W.active = active;
-                use(W.active); decayAll(); renderAll(); renderOutside();
-            } else touch();
+            if (r.pet && r.pet.state) {
+                const st = r.pet.state.slots ? r.pet.state : wrap(r.pet.state);   // sehr alter Server-Stand (v1/v2)
+                if (!st.savedAt) st.savedAt = (r.pet.updated || 0) * 1000;
+                adopt(st, true);
+            }
+            touch(false);
         } catch (e) { /* offline */ }
     }
     function init() {

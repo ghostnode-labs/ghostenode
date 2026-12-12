@@ -323,7 +323,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                     <button type="button" class="fh-btn" data-t="sleep" id="tamaSleep">💡 Licht aus</button>
                 </div>
                 <div class="tama-menu" id="tamaMenu" hidden></div>
-                <p class="muted small" style="margin-top:10px">🎮 Auch als eigenständiges Spiel: <a href="games/fluffogotchi/index.html" target="_blank" rel="noopener">im Browser spielen</a> · <a href="furhub.php?fluffo_zip=1">⬇ ZIP herunterladen</a> (offline, ohne Konto – Spielstände getrennt von hier)</p>
+                <p class="muted small" style="margin-top:10px">🎮 Auch als eigenständiges Spiel: <a href="games/fluffogotchi/index.html" target="_blank" rel="noopener">im Browser spielen</a> · <a href="furhub.php?fluffo_zip=1">⬇ ZIP herunterladen</a> (offline, ohne Konto – Spielstände getrennt von hier) · ⌚ Auch auf der Uhr (Nexus Watch): <a href="admin.php?tab=account#uhr">Zentrale → Mein Konto → Uhr verbinden</a></p>
             </div>
             <div class="tama-side">
                 <div class="fh-card"><div class="fh-ct"><span id="tamaTitle">💗 Zustand</span><span class="coins" id="tamaCoins"></span></div><div id="tamaBars"></div><div class="tama-meta" id="tamaMeta"></div></div>

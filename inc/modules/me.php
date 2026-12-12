@@ -536,6 +536,7 @@ function me_privacy(int $uid): array {
     $p = me_get($uid); $d = $p['d'];
     $out = ['public' => (int)$p['public'] === 1, 'slug' => (string)$p['slug'], 'hooks' => count((array)($d['hooks'] ?? [])), 'devices' => [], 'sessions' => 0, 'vrchat' => false, 'current' => (string)($_SESSION['auth']['sid'] ?? '')];
     try { require_once APP_ROOT . '/inc/modules/nexus_client.php'; $out['devices'] = nc_tokens($uid); } catch (Throwable $e) { $out['devices'] = []; }
+    try { require_once APP_ROOT . '/inc/modules/watchpet.php'; $out['watches'] = wp_devices($uid); } catch (Throwable $e) { $out['watches'] = []; }   // ⌚ Uhren (Fluffogotchi)
     try { $out['sessions'] = count(sessions_list($uid)); } catch (Throwable $e) { $out['sessions'] = 0; }
     try { require_once APP_ROOT . '/inc/modules/oauth.php'; $out['apps'] = oa_grants($uid); } catch (Throwable $e) { $out['apps'] = []; }   // 8.1 „Mit GhostNode anmelden“
     try { require_once APP_ROOT . '/inc/modules/mcpconn.php'; $out['mcc'] = mcc_connections($uid); } catch (Throwable $e) { $out['mcc'] = []; }   // 🔌 Claude-Konnektoren
@@ -559,9 +560,15 @@ function me_privacy_act(int $uid, string $act, array $in): string {
             nc_token_revoke($uid, (int)($in['id'] ?? 0));
             audit('Datenschutz', 'Gerät entfernt', 'info');
             return 'Gerät entfernt – es kommt ohne neues Token nicht mehr rein.';
+        case 'watch_revoke':   // ⌚ eine Uhr trennen (Fluffogotchi)
+            require_once APP_ROOT . '/inc/modules/watchpet.php';
+            $n = wp_revoke($uid, max(1, (int)($in['id'] ?? 0)));
+            audit('Uhr getrennt (Fluffogotchi)', $n . ' Gerät(e)', 'security');
+            return $n ? 'Uhr getrennt – ihr Zugang gilt ab sofort nicht mehr.' : 'Nichts zu trennen.';
         case 'devices_all':
             require_once APP_ROOT . '/inc/modules/nexus_client.php';
             foreach (nc_tokens($uid) as $t) nc_token_revoke($uid, (int)$t['id']);
+            try { require_once APP_ROOT . '/inc/modules/watchpet.php'; wp_revoke($uid); } catch (Throwable $e) { /* ohne Furry-Hub-Datenbank */ }
             audit('Datenschutz', 'alle Geräte entfernt', 'info');
             return 'Alle Geräte entfernt.';
         case 'sessions_others':
