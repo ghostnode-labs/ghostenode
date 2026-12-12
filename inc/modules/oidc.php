@@ -9,7 +9,8 @@
  * Apps können ein Recht verlangen (oauth_apps.req_perm, z. B. „panel.access“, „social.access“) – ohne dieses Recht keine Anmeldung.
  * Zweite Dienst-App: Mastodon (ghostnode mastodon install, tools/mastodon-oidc.php) – gleicher Ablauf, eigene client_id.
  * Weitere: Dokumente (CryptPad, ghostnode docs install, tools/docs-oidc.php, Recht docs.access), Nextcloud (ghostnode nextcloud install,
- * tools/nextcloud-oidc.php, Recht cloud.access, Weiterleitung https://cloud.<domain>/apps/user_oidc/code).
+ * tools/nextcloud-oidc.php, Recht cloud.access, Weiterleitung https://cloud.<domain>/apps/user_oidc/code), Pixelfed (ghostnode pixelfed install,
+ * tools/pixelfed-oidc.php, Recht pixelfed.access, Weiterleitung https://pixel.<domain>/auth/oidc/callback; Pixelfed liest E-Mail + Name über /oauth/userinfo).
  */
 require_once __DIR__ . '/oauth.php';
 
@@ -27,6 +28,8 @@ const OIDC_MAILCOW_NAME = '✉️ GhostNode-Mail (Mailcow)';
 const OIDC_DOCS_NAME = '📝 GhostNode-Dokumente (CryptPad)';
 /** feste Kennung der Nextcloud-App (App user_oidc, Einstellung „nextcloud_oidc_client“, Recht cloud.access – server/module/61-nextcloud.sh) */
 const OIDC_NEXTCLOUD_NAME = '☁️ GhostNode-Cloud (Nextcloud)';
+/** feste Kennung der Pixelfed-App (Einstellung „pixelfed_oidc_client“, Recht pixelfed.access – server/module/66-pixelfed.sh) */
+const OIDC_PIXELFED_NAME = '📸 GhostNode-Bilder (Pixelfed)';
 const OIDC_WEBMAIL_TTL = 43200;   // = MP_WEBMAIL_TTL: so lange gilt eine Roundcube-Sitzung (Roundcube beendet sie nach „expires_in“)
 
 /** Zusatz-Spalten für OIDC (additiv, SQLite + MySQL): oauth_codes.oidc (Nonce + Scopes), oauth_apps.req_perm */
@@ -171,6 +174,7 @@ const OIDC_SERVICE_APPS = [
     'mailcow'  => [OIDC_MAILCOW_NAME, 'mailcow_oidc_client', 'mail.webmail|mail.send'],   // eines der beiden Rechte genügt („a|b“)
     'docs'     => [OIDC_DOCS_NAME, 'docs_oidc_client', 'docs.access'],   // CryptPad: Weiterleitung https://docs.<domain>/ssoauth (ghostnode docs install)
     'nextcloud' => [OIDC_NEXTCLOUD_NAME, 'nextcloud_oidc_client', 'cloud.access'],   // Nextcloud (user_oidc): Weiterleitung https://cloud.<domain>/apps/user_oidc/code
+    'pixelfed' => [OIDC_PIXELFED_NAME, 'pixelfed_oidc_client', 'pixelfed.access'],   // Pixelfed (PF_OIDC_*): Weiterleitung https://pixel.<domain>/auth/oidc/callback
 ];
 /** Recht(e) einer App: „a“ oder „a|b“ (eines genügt) → Liste; leer = kein Recht nötig */
 function oidc_perm_list(string $perm): array { return array_values(array_filter(explode('|', $perm), fn($p) => $p !== '')); }
@@ -248,6 +252,47 @@ function oidc_nextcloud_allowed_subs(): array {
     }
     return $subs;
 }
+/** Pixelfed-App (Recht pixelfed.access) – legt nur ghostnode-root.sh über tools/pixelfed-oidc.php an */
+function oidc_pixelfed_client(string $redirect, bool $rotate = false): array { return oidc_service_client('pixelfed', $redirect, $rotate); }
+function oidc_pixelfed_client_remove(): bool { return oidc_service_client_remove('pixelfed'); }
+/**
+ * Wer darf sich gerade bei Pixelfed anmelden? → Liste der „sub“ (Konto-Nummern = Kennung in Pixelfed, user_oidc_mappings.oidc_id). Gleiche Prüfung
+ * wie bei jeder Anmeldung (Recht pixelfed.access, aktiv, nicht gebannt, nicht abgelaufen). Nur lesen – für den Abgleich „ghostnode pixelfed sync“.
+ */
+function oidc_pixelfed_allowed_subs(): array {
+    $app = ['req_perm' => OIDC_SERVICE_APPS['pixelfed'][2]];   // fest pixelfed.access – auch ohne angelegte App gleich streng
+    $subs = [];
+    foreach (site_db()->query('SELECT id FROM users ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $u = user_load((int)$id);
+        if (!$u || user_expired($u) || !oidc_user_allowed($app, $u)) continue;
+        $subs[] = (string)(int)$u['id'];
+    }
+    return $subs;
+}
+/** Gehört dieser API-Schlüssel (Bearer-Token) zur Pixelfed-Dienst-App? (Token aus dem OIDC-Austausch dieser App) */
+function oidc_pixelfed_key(array $key): bool {
+    $cid = setting('pixelfed_oidc_client', '');
+    if ($cid === '' || empty($key['id'])) return false;
+    $st = site_db()->prepare('SELECT a.client_id, a.user_id FROM oauth_grants g JOIN oauth_apps a ON a.id = g.app_id WHERE g.key_id = ?');
+    $st->execute([(int)$key['id']]);
+    $a = $st->fetch(PDO::FETCH_ASSOC); $st->closeCursor();
+    return $a && (int)$a['user_id'] === 0 && hash_equals($cid, (string)$a['client_id']);
+}
+/**
+ * Zusatz für /oauth/userinfo, nur für die Pixelfed-App: Pixelfed legt Konten mit der E-Mail aus userinfo an (Pflichtfeld, eindeutig) –
+ * die eigene E-Mail oder die interne Postfach-Adresse u<ID>@post.<domain> (oidc_email). Vorher noch einmal: Recht, aktiv, nicht gebannt.
+ * Andere Apps bekommen hier nichts.
+ */
+function oidc_pixelfed_userinfo_extra(array $key, array $user): array {
+    try {
+        if (!oidc_pixelfed_key($key)) return [];
+        $u = user_load((int)$user['id']);
+        if (!$u || !oidc_user_allowed(['req_perm' => OIDC_SERVICE_APPS['pixelfed'][2]], $u)) return [];
+        return ['email' => oidc_email($u), 'email_verified' => true];
+    } catch (Throwable $e) { error_log('oidc_pixelfed_userinfo_extra: ' . $e->getMessage()); return []; }
+}
+/** Not-Aus der Webseite (Panik-Schalter, gleiche Einstellung wie Agent und Bot) – Pixelfed geht dann in Wartung (ghostnode pixelfed wache) */
+function oidc_site_panic(): bool { return setting('discord_nsfw_off', '') === '1'; }
 /** Angabe „expires_in“ der Token-Antwort: Roundcube hält seine Sitzung genau so lange (kein refresh_token) – dort 12 h, sonst 10 min */
 function oidc_expires_in(array $app): int {
     $rc = setting('roundcube_oidc_client', '');

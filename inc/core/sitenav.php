@@ -31,7 +31,7 @@ const SITENAV_HIDE_GUEST = ['changelog.php' => 4, 'events.php' => 3, 'market.php
  * Sichtbar ist nur, was die Person öffnen darf (page_visible_in_index bzw. das Recht am Eintrag der Leiste).
  */
 const SITENAV_GROUPS = [
-    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@social', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'socialbot.php', 'medien.php', 'furhub.php']],
+    'community' => ['🫂', 'Community', 'Mitmachen, Leute finden, zusammen feiern', ['@social', '@pixel', 'events.php', 'wiki.php', 'contests.php', 'showcase.php', 'collab.php', 'avatarbasen.php', 'spaces.php', 'discord.php', 'socialbot.php', 'medien.php', 'furhub.php']],
     'creator'   => ['🎨', 'Creator', 'Für alle, die Avatare, Welten und Kunst bauen', ['poster.php', 'market.php', 'tutorials.php', 'assets.php', 'creator.php', 'creatorboard.php', '2VRchat.php', 'newsletter.php']],
     'apps'      => ['🧩', 'Apps & Spiele', 'Unsere Apps und Spiele-Begleiter', ['dashboard.php', '@docs', 'nexus.php', 'downloads.php', 'd2nexus.php', '@panel', 'fdroid.php', 'api.php']],
     'news'      => ['📰', 'Neuigkeiten & Planung', 'Was neu ist, was kommt und wann', ['changelog.php', 'Roadmap.php', 'archiv.php', 'feed.php', 'calendar.php', 'countdown.php']],
@@ -45,7 +45,7 @@ const SITENAV_GROUP_OTHER = ['📁', 'Weitere Seiten', 'Eigene Seiten und alles 
 const SITENAV_NOT_IN_MORE = ['index.php', 'admin.php', 'postfach.php', 'pma.php', 'ap.php'];
 /** Kurze Beschreibung je Kachel (sonst die gekürzte Beschreibung aus der Seitenverwaltung) */
 const SITENAV_SHORT = [
-    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen',
+    'dashboard.php' => 'Deine Startseite mit Widgets', 'nexus.php' => 'VRChat-Freunde, Welten, Avatare', '@social' => 'Unser Mastodon', '@panel' => 'Gameserver verwalten', '@docs' => 'Verschlüsselte Texte und Tabellen', '@pixel' => 'Fotos teilen (Pixelfed)',
     'downloads.php' => 'Alle Apps und Tools', 'events.php' => 'Termine und Treffen', 'wiki.php' => 'Wer ist wer in der Community', 'contests.php' => 'Mitmachen, einreichen, abstimmen',
     'showcase.php' => 'Highlights der Woche', 'collab.php' => 'Leute für Projekte finden', 'avatarbasen.php' => 'Avatar-Basen und Favoriten', 'spaces.php' => 'Räume für Gruppen und Clubs', 'discord.php' => 'Discord-Server verwalten', 'socialbot.php' => 'Beiträge für Instagram, Mastodon, Telegram',
     'furhub.php' => 'Fursona, Spiele, Cons, Stammtische, Shops', 'poster.php' => 'Bilder für VRChat-Welten', 'market.php' => 'Plugins, Themes, Widgets',
@@ -68,9 +68,9 @@ function sitenav_service_urls(bool $reset = false): array {
     static $cache = null;
     if ($reset) $cache = null;
     if ($cache !== null) return $cache;
-    $cache = ['social' => '', 'panel' => '', 'docs' => ''];
+    $cache = ['social' => '', 'panel' => '', 'docs' => '', 'pixel' => ''];
     if (!function_exists('setting') || !function_exists('site_db')) return $cache;
-    foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client', 'docs' => 'docs_oidc_client'] as $k => $key) {
+    foreach (['social' => 'mastodon_oidc_client', 'panel' => 'pelican_oidc_client', 'docs' => 'docs_oidc_client', 'pixel' => 'pixelfed_oidc_client'] as $k => $key) {
         try {
             $cid = setting($key, '');
             if (!preg_match('/^gnc_[0-9a-f]{24}$/', $cid)) continue;
@@ -94,7 +94,7 @@ function sitenav_service_urls(bool $reset = false): array {
 /** Ziel eines Eintrags der Leiste für $u: '' = ausblenden (kein Recht oder Dienst nicht eingerichtet) */
 function sitenav_target(string $href, ?string $perm, ?array $u): string {
     if ($perm !== null && !($u && in_array($perm, (array)($u['permissions'] ?? []), true))) return '';
-    if ($href === '@social' || $href === '@panel' || $href === '@docs') return sitenav_service_urls()[substr($href, 1)];
+    if ($href === '@social' || $href === '@panel' || $href === '@docs' || $href === '@pixel') return sitenav_service_urls()[substr($href, 1)];
     return $href;
 }
 
@@ -130,6 +130,8 @@ function sitenav_model(?array $u): array {
     }
     // 📝 Dokumente (CryptPad): nur mit Recht docs.access und eingerichtetem Dienst (Adresse aus der OIDC-App, sitenav_service_urls())
     if ($u && ($t = sitenav_target('@docs', 'docs.access', $u)) !== '') $cand['@docs'] = ['href' => $t, 'icon' => '📝', 'title' => 'Dokumente', 'desc' => 'Ende-zu-Ende-verschlüsselte Texte, Tabellen und Whiteboards (CryptPad)', 'lock' => false, 'private' => false];
+    // 📸 Bilder (Pixelfed): nur mit Recht pixelfed.access und eingerichtetem Dienst (Adresse aus der OIDC-App „pixelfed“)
+    if ($u && ($t = sitenav_target('@pixel', 'pixelfed.access', $u)) !== '') $cand['@pixel'] = ['href' => $t, 'icon' => '📸', 'title' => 'Bilder', 'desc' => 'Fotos teilen – jugendfrei, mit dem GhostNode-Konto (Pixelfed)', 'lock' => false, 'private' => false];
     $cand += ['wiki.php' =>['href' => 'wiki.php', 'icon' => '📚', 'title' => 'Steckbriefe', 'desc' => '', 'lock' => false, 'private' => false]];
     // Einträge der Leiste stehen in „Mehr“ nur als Doppel (sichtbar, wenn sie bei Platzmangel aus der Leiste wandern)
     $dups = [];

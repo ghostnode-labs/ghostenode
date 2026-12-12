@@ -837,7 +837,9 @@ ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
            'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120),
-           'backup_verify': (['bash', ROOT_SCRIPT, 'backup', 'pruefen'], 900)}   # 💾 neuestes Archiv prüfen (nie entschlüsseln)
+           'backup_verify': (['bash', ROOT_SCRIPT, 'backup', 'pruefen'], 900),   # 💾 neuestes Archiv prüfen (nie entschlüsseln)
+           'pixelfed_update': (['bash', ROOT_SCRIPT, 'pixelfed', 'update', '--yes'], 3600),   # 📸 festen Pixelfed-Stand einspielen (Backup, Sicherungspunkt, Rücknahme)
+           'pixelfed_backup': (['bash', ROOT_SCRIPT, 'pixelfed', 'backup'], 3600)}   # 📸 nur Pixelfed sichern (Datenbank + Medien + .env)
 CLOUD_CONF = '/etc/ghostnode/cloud.conf'; CLOUD_STATUS = S + '/cloud.status'; CLOUD_BIN = '/usr/local/bin/rclone'   # bis 9.5 (ein Ziel)
 CLOUD_CONF_D = '/etc/ghostnode/cloud.d'; CLOUD_STATUS_D = S + '/cloud.d'                                          # ab 9.6: je Ziel <name>.conf/.status
 CLOUD_KEYS_D = '/etc/ghostnode/cloud-keys'                                                                         # eigene SSH-Schlüssel (cloud neu --typ=sftp)
@@ -1361,6 +1363,13 @@ def status():
             except Exception: pass
             n['wartung_seit'], n['wartung_von'] = nct_wartung_seit()   # „Wartung an seit …“ (Werkzeuge oder Backup)
             out['nextcloud'] = n
+    except Exception: pass
+    try:   # 📸 Pixelfed (optional, Block „gn-pixelfed“): Stand vom Root-Script (ohne Geheimnisse) + Dienste/Timer live
+        x = json.load(open(S + '/pixelfed.json'))
+        if isinstance(x, dict) and x.get('installed'):
+            x['services'] = {'horizon': active('ghostnode-pixelfed-horizon'), 'kv': active('ghostnode-pixelfed-kv'),
+                             'wache': active('ghostnode-pixelfed-wache.timer'), 'sync': active('ghostnode-pixelfed-sync.timer')}
+            out['pixelfed'] = x
     except Exception: pass
     try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
         mi = mail_info()

@@ -24,6 +24,7 @@ const PERMISSIONS = [
     'social.moderate'        => ['Mastodon: Moderator-Rolle in Mastodon (Meldungen, Sperren, Konten prüfen) – gleicht der Root-Agent für verknüpfte Konten ab', 'Verwaltung'],
     'docs.access'            => ['📝 Dokumente (CryptPad, docs.<domain>): mit dem GhostNode-Konto anmelden + Widget „📝 Dokumente“ – Inhalte Ende-zu-Ende-verschlüsselt, GhostNode kann sie nicht lesen', 'Community'],
     'cloud.access'           => ['☁️ Nextcloud (cloud.<domain>): mit dem GhostNode-Konto anmelden – Dateien, Kalender, Kontakte (legt beim ersten Mal ein Nextcloud-Konto an – Kennung = Konto-Nummer, angezeigt der GhostNode-Name –, nie mit Admin-Rechten; ohne Recht wird es deaktiviert)', 'Community'],
+    'pixelfed.access'        => ['📸 Bilder (Pixelfed, pixel.<domain>): mit dem GhostNode-Konto anmelden (legt beim ersten Mal ein Pixelfed-Konto an – Kennung = Konto-Nummer) – jugendfrei, nie mit Admin-Rechten; ohne Recht wird das Konto dort deaktiviert', 'Community'],
     'audit.view'             => ['Protokoll ansehen', 'Verwaltung'],
     'audit.export'           => ['Protokoll als CSV exportieren', 'Verwaltung'],
     'announce.manage'        => ['Ankündigungs-Banner für alle setzen', 'Verwaltung'],
