@@ -300,6 +300,19 @@ $s9 = $sess(); [$c1, $h1] = dr_tor('abmelden', $srv(), $s9, []);
 [$c2] = dr_tor('pruefen', $srv(), $s9, [], time() + 1);
 t($c1 === 303 && str_contains($hdr($h1, 'Set-Cookie'), 'Max-Age=0') && $hdr($h1, 'Location') === 'https://site.test/' && $c2 === 401, 'Abmelden im Darkroom: Sitzung + Cookie weg, zurück zur Webseite');
 // Schlüssel nie in der Datenbank
+// Aufräumen (Aufgabe „Aufräumen“): nur Abgelaufenes, gültige Sitzungen bleiben
+$tn = time();
+$db->prepare('INSERT INTO dr_tickets (nonce, user_id, wsid, ret, host, expires) VALUES (?, ?, ?, ?, ?, ?)')->execute([str_repeat('c', 32), $A, $wsid, '/', 'darkroom.site.test', $tn - 10]);
+$db->prepare('INSERT INTO dr_sessions (id, user_id, wsid, sv, created, seen, checked) VALUES (?, ?, ?, 0, ?, ?, ?)')->execute([str_repeat('d', 64), $A, $wsid, $tn - 100, $tn - DR_IDLE - 10, $tn - 100]);
+$db->prepare('INSERT INTO dr_sessions (id, user_id, wsid, sv, created, seen, checked) VALUES (?, ?, ?, 0, ?, ?, ?)')->execute([str_repeat('e', 64), $A, $wsid, $tn - DR_MAX - 10, $tn, $tn]);
+$db->prepare('INSERT INTO dr_sessions (id, user_id, wsid, sv, created, seen, checked) VALUES (?, ?, ?, 0, ?, ?, ?)')->execute([str_repeat('f', 64), $A, $wsid, $tn - 100, $tn - 5, $tn - 5]);
+$cnt = fn(string $sql) => (int)$db->query($sql)->fetchColumn();
+$nc = dr_cleanup($tn);
+t($nc >= 3 && $cnt("SELECT COUNT(*) FROM dr_tickets WHERE nonce = '" . str_repeat('c', 32) . "'") === 0
+    && $cnt("SELECT COUNT(*) FROM dr_sessions WHERE id IN ('" . str_repeat('d', 64) . "', '" . str_repeat('e', 64) . "')") === 0
+    && $cnt("SELECT COUNT(*) FROM dr_sessions WHERE id = '" . str_repeat('f', 64) . "'") === 1, 'Aufräumen: abgelaufene Tickets, Leerlauf- und Höchstdauer-Sitzungen weg, gültige bleiben');
+$db->exec("DELETE FROM dr_sessions WHERE id = '" . str_repeat('f', 64) . "'");
+t(str_contains((string)file_get_contents($root . '/inc/core/tasks.php'), 'dr_cleanup()'), 'Aufräumen hängt an der Aufgabe „🧹 Aufräumen“ (tasks.php)');
 $dump = json_encode([$db->query('SELECT * FROM dr_tickets')->fetchAll(), $db->query('SELECT * FROM dr_sessions')->fetchAll(), $db->query("SELECT * FROM settings WHERE key LIKE 'dr%' OR key LIKE 'darkroom%'")->fetchAll()]);
 t(!str_contains((string)$dump, $KEY), 'Tor-Schlüssel steht nie in der Datenbank');
 

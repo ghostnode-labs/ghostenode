@@ -348,6 +348,18 @@ function dr_revoke_user(int $uid): void {
     if ($uid <= 0 || setting('darkroom_schema', '0') !== '1') return;
     site_db()->prepare('DELETE FROM dr_sessions WHERE user_id = ?')->execute([$uid]);
 }
+/**
+ * Aufräumen (Aufgabe „🧹 Aufräumen“, inc/core/tasks.php): abgelaufene Einlass-Tickets und Tor-Sitzungen über Leerlauf/Höchstdauer löschen.
+ * Gültigkeit prüft das Tor ohnehin bei jeder Anfrage – hier geht es nur um Reste. → Anzahl gelöschter Zeilen
+ */
+function dr_cleanup(?int $now = null): int {
+    if (setting('darkroom_schema', '0') !== '1') return 0;
+    $now = $now ?? time();
+    $db = site_db();
+    $a = $db->prepare('DELETE FROM dr_tickets WHERE expires < ?'); $a->execute([$now]);
+    $b = $db->prepare('DELETE FROM dr_sessions WHERE created < ? OR seen < ? OR created > ?'); $b->execute([$now - DR_MAX, $now - DR_IDLE, $now + 60]);
+    return $a->rowCount() + $b->rowCount();
+}
 function dr_revoke_all(): void {
     if (setting('darkroom_schema', '0') !== '1') return;
     site_db()->exec('DELETE FROM dr_sessions');
