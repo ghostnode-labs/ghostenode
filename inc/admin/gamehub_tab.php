@@ -66,8 +66,8 @@ function admin_gh_view(): void {
         . gh_admin_form('gh_import') . '<button class="btn btn-gold"' . ($l && $l['status'] === 'running' ? ' disabled' : '') . '>Import starten</button></form>'
         . '<p class="muted small">Der Server holt die Daten selbst (nie die Besucher): wöchentlicher Voll-Import, danach nur neue und geänderte Spiele. Auf dem Server: <code>ghostnode gamehub status|import|news</code>.</p></div>';
     echo gh_admin_form('gh_settings', [], ' class="panel"') . '<div class="panel-title"><span>// ⚙ Schalter</span></div>'
-        . '<label class="cm-check"><input type="checkbox" name="covers" value="1"' . (gh_covers_on() ? ' checked' : '') . '><span>Steam-Titelbilder zeigen – der <b>Server</b> holt jedes Bild einmal bei Valve (US-Anbieter, CLOUD Act) und liefert es selbst aus; Besucher kontaktieren Steam nie. Standard: aus (eigene Platzhalter-Grafik).</span></label>'
-        . '<label class="cm-check"><input type="checkbox" name="giveaways" value="1"' . (gh_giveaways_on() ? ' checked' : '') . '><span>Gratis-Spiele von GamerPower anzeigen (Server ruft höchstens stündlich ab, Quelle wird genannt).</span></label>'
+        . '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" name="covers" value="1"' . (gh_covers_on() ? ' checked' : '') . '><span>Steam-Titelbilder zeigen – der <b>Server</b> holt jedes Bild einmal bei Valve (US-Anbieter, CLOUD Act) und liefert es selbst aus; Besucher kontaktieren Steam nie. Standard: aus (eigene Platzhalter-Grafik).</span></label>'
+        . '<label class="small" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" name="giveaways" value="1"' . (gh_giveaways_on() ? ' checked' : '') . '><span>Gratis-Spiele von GamerPower anzeigen (Server ruft höchstens stündlich ab, Quelle wird genannt).</span></label>'
         . '<button class="btn btn-gold" style="margin-top:8px">Speichern</button></form></div>';
     // Feeds
     $fs = json_decode(setting('gh_feed_state', ''), true) ?: [];

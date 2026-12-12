@@ -69,3 +69,8 @@ body.cm .gh-src a, .gh-facts a { color: var(--accent-cyan); display: inline-flex
 .gh-worth { text-decoration: line-through; color: var(--text-muted); font-size: .78rem; }
 @media (prefers-reduced-motion: reduce) { .gh-item a.gh-t, .gh-mini a { transition: none; } }
 @media (forced-colors: active) { .gh-cover { border: 1px solid CanvasText; } .gh-cheat pre { border: 1px solid CanvasText; } }
+
+/* Karte „Cheats importieren / exportieren“: Abstand zwischen Hinweis, Beschriftung und Feld */
+#import .cm-hint { margin-bottom: 14px; }
+#import label.field { display: block; margin: 4px 0 6px; }
+#import .cm-f2 { margin-bottom: 12px; }

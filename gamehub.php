@@ -135,7 +135,7 @@ function gh_head(string $title, string $desc = ''): void {
     header("Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
     echo '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         . '<title>' . e($title) . ' · GhostNode</title>' . ($desc !== '' ? '<meta name="description" content="' . e($desc) . '">' : '')
-        . emoji_favicon('🎮') . '<link rel="stylesheet" href="assets/css/hud.css"><link rel="stylesheet" href="assets/css/community.css"><link rel="stylesheet" href="assets/css/gamehub.css"></head>'
+        . emoji_favicon('🎮') . '<link rel="stylesheet" href="assets/css/hud.css"><link rel="stylesheet" href="assets/css/community.css"><link rel="stylesheet" href="assets/css/gamehub.css"><script src="assets/js/gamehub.js" defer></script></head>'
         . '<body class="cm"><main class="wrapper cm-wrap" id="main">' . gm_flash_html();
 }
 function gh_foot(): void { echo '</main></body></html>'; }
@@ -377,7 +377,7 @@ if (gh_is_moderator($me)) {
         . '<div><label class="field" for="cio-j">oder JSON einfügen</label><textarea id="cio-j" name="json" rows="3"></textarea></div></div><div class="cm-row"><button class="btn">Prüfen</button><a class="btn btn-sm" href="gamehub.php?export=cheats">Alle freigegebenen exportieren</a></div></form>';
     if (is_array($pv)) {
         $pl = $pv['plan'];
-        echo '<h3 style="margin-top:14px">Vorschau – Quelle „<span data-no-i18n>' . e($pl['source']) . '</span>“</h3><p><span class="cm-chip on">' . (int)$pl['new'] . ' neu</span> <span class="cm-chip">' . (int)$pl['dup'] . ' doppelt</span> <span class="cm-chip bad">' . (int)$pl['rejected'] . ' abgelehnt</span></p>';
+        echo '<h3 style="margin-top:14px">Vorschau – Quelle <span data-no-i18n>„' . e($pl['source']) . '“</span></h3><p><span class="cm-chip on">' . (int)$pl['new'] . ' neu</span> <span class="cm-chip">' . (int)$pl['dup'] . ' doppelt</span> <span class="cm-chip bad">' . (int)$pl['rejected'] . ' abgelehnt</span></p>';
         if ($pl['items']) { echo '<div class="cm-tblwrap"><table class="cm-tbl"><thead><tr><th>Zeile</th><th>Ergebnis</th><th>Grund</th></tr></thead><tbody>';
             foreach ($pl['items'] as $it) echo '<tr><td data-no-i18n>' . (int)$it['n'] . '</td><td>' . ($it['status'] === 'dup' ? 'doppelt' : 'abgelehnt') . '</td><td data-no-i18n>' . e($it['reason']) . '</td></tr>';
             echo '</tbody></table></div>'; }

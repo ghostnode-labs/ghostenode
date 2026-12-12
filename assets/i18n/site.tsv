@@ -2232,3 +2232,21 @@ nicht freigegeben (Standard)	not shared (default)	non partagé (par défaut)	共
 💖 Supporter-Rolle (Discord)	💖 Supporter role (Discord)	💖 Rôle de soutien (Discord)	💖 サポーターロール（Discord）
 🚩 Warnlisten-Hinweis (Discord)	🚩 Warning-list notice (Discord)	🚩 Avis de liste d'alerte (Discord)	🚩 警告リスト通知（Discord）
 Widersprechen	Object	S'opposer	拒否する
+Cheats importieren / exportieren	Import / export cheats	Importer / exporter des cheats	チートのインポート／エクスポート
+Format „ghostnode-cheats-v1“ (nur Text, keine Links; Einzelspieler/Offline). Erst prüfen, dann importieren – neue Beiträge landen in der Warteschlange.	Format “ghostnode-cheats-v1” (text only, no links; single-player/offline). Check first, then import – new posts go to the review queue.	Format « ghostnode-cheats-v1 » (texte uniquement, sans liens ; solo/hors ligne). Vérifier d’abord, puis importer – les nouvelles contributions vont dans la file d’attente.	形式「ghostnode-cheats-v1」（テキストのみ・リンクなし・シングルプレイ／オフライン）。先に確認してからインポートします。新しい投稿は確認待ちになります。
+JSON-Datei (höchstens 2 MB)	JSON file (2 MB at most)	Fichier JSON (2 Mo maximum)	JSONファイル（最大2 MB）
+oder JSON einfügen	or paste JSON	ou coller du JSON	またはJSONを貼り付け
+Prüfen	Check	Vérifier	確認
+Alle freigegebenen exportieren	Export all approved	Exporter tout ce qui est validé	承認済みをすべてエクスポート
+doppelt	duplicate	en double	重複
+Zeile	Row	Ligne	行
+Importieren	Import	Importer	インポート
+Importe	Imports	Importations	インポート履歴
+Nr.	No.	N°	番号
+Import rückgängig	Undo import	Annuler l’importation	インポートを取り消す
+rückgängig	undone	annulé	取り消し済み
+Direkt freigeben (sonst Warteschlange)	Approve directly (otherwise review queue)	Valider directement (sinon file d’attente)	直接承認（しない場合は確認待ち）
+Vorschau – Quelle	Preview – source	Aperçu – source	プレビュー – ソース
+# neu	# new	# nouveau(x)	新規 #
+# doppelt	# duplicate	# en double	重複 #
+# abgelehnt	# rejected	# refusé(s)	却下 #
