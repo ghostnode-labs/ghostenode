@@ -12,6 +12,7 @@ set -Eeuo pipefail
 REPO=https://github.com/ghostnode-labs/ghostenode.git
 DIR=/root/ghostenode
 CONF=/etc/ghostnode/setup.conf
+WINGS_CONF=/etc/ghostnode/wings.conf   # Zweitknoten „nur Wings“ (ghostnode install --rolle=wings): kein setup.conf, aber auch nie ein neues „install“
 
 say() { printf '\033[1;36m▶ %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31m✖ %s\033[0m\n' "$*" >&2; exit 1; }
@@ -55,7 +56,7 @@ fi
 chmod 700 "$DIR"
 
 cmd=${1:-}
-if [ -z "$cmd" ]; then cmd=$([ -f "$CONF" ] && echo update || echo install); else shift; fi
+if [ -z "$cmd" ]; then cmd=$([ -f "$CONF" ] || [ -f "$WINGS_CONF" ] && echo update || echo install); else shift; fi
 say "Starte: ghostnode-root.sh $cmd $*"
 # bei „curl | bash“ ist stdin die Pipe → Fragen an das Terminal geben
 if [ ! -t 0 ] && [ -r /dev/tty ] && ( : < /dev/tty ) 2>/dev/null; then exec bash "$DIR/server/ghostnode-root.sh" "$cmd" "$@" < /dev/tty; fi

@@ -25,6 +25,7 @@
 #    cloud Nextcloud (optional: ghostnode nextcloud install, cloud.<domain>, Docker Compose, „Mit GhostNode anmelden“ mit Recht cloud.access)
 #    pixel Pixelfed (optional: ghostnode pixelfed install, pixel.<domain>, fester Commit, eigener PHP-Pool, „Mit GhostNode anmelden“ mit Recht pixelfed.access)
 #    mailcow Mailcow (optional: ghostnode mailcow install → import → umschalten; ersetzt Postfix/Dovecot/rspamd/Roundcube, mail.<domain>)
+#    wings Zweiter Knoten „nur Wings“ (ghostnode install --rolle=wings --fqdn=node2.<domain>): Docker + Wings, ufw, Zertifikat, Backup – ohne Webseite/Datenbank/Mail
 #
 #  Aufruf (als root):   ghostnode <befehl>   (Befehl wird bei install/update angelegt; sonst einmal: bash ghostnode-root.sh cli)
 #    bash ghostnode-root.sh install            alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
@@ -193,6 +194,9 @@ ${b}Einstellungen${z}
            subuser-picker [an|aus]                 Unterbenutzer aus vorhandenen Panel-Konten wählen (Suche ohne E-Mail; Standard: an)
            sso [an|aus|status]                     Anmeldung nur über GhostNode (automatisch, Standard: an) – Notzugang /login?lokal=1
            grenzen [status|sync]                   Grenzen je Rolle (Server, CPU, RAM, Platte) ins Panel; Server ohne Panel-Recht sperren
+  wings [status|update|config|tls|firewall|backup|check|start|stop|restart|logs|remove]
+                    🎮 Zweiter Knoten „nur Wings“ (Gameserver ohne Webseite; das Panel läuft auf dem ersten Server): Konfiguration aus dem Panel
+                    (config: von stdin oder --datei=PFAD, geprüft, Token nie sichtbar), Zertifikat (tls), Firewall (firewall --ports=…), Backup
   mastodon [status|install|update|remove|logs]    Mastodon auf social.<domain> – optional (Docker Compose)
            admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
            theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
@@ -300,6 +304,8 @@ ${b}Einrichtung${z}
   install           alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
   install --rolle=panel   zusätzlich das Gameserver-Panel (Pelican) einrichten
   install --rolle=social  zusätzlich Mastodon (social.<domain>) einrichten
+  install --rolle=wings --fqdn=node2.<domain> [--panel=https://panel.<domain>] [--ports=25565-25600,27015-27030] [--email=ADRESSE]
+                    ganzer Server nur als Gameserver-Knoten (Docker + Wings, ohne Webseite/Datenbank/Mail) – siehe server/ROOTSERVER.md
   cli               den Befehl „ghostnode“ (und Tab-Vervollständigung) neu anlegen
   help              diese Hilfe
 
@@ -323,7 +329,7 @@ install_cli() {   # /usr/local/bin/ghostnode → dieses Script (bleibt nach Upda
 _ghostnode() {
     local cur=${COMP_WORDS[COMP_CWORD]} prev=${COMP_WORDS[1]:-}
     if [ "$COMP_CWORD" -eq 1 ]; then
-        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain agent-2fa superuser avatare firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
+        COMPREPLY=($(compgen -W "update versionen nitter bot tempo check bann bericht crons waechter backup cloud mailcow secrets bungie speicher socialapi webcache mcp certs freigabe scriptload scripts script docs nextcloud pixelfed gamehub logs ui-status ui-katalog musik-login motd videocheck sshkey loginip zweitdomain agent-2fa superuser avatare wings firewall pma pelican mastodon login dns usedb olddb migrate mail postfach instagram fdroid sylvan zugang install cli help admin-geraet" -- "$cur"))
     elif [ "$prev" = mailcow ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update sync import umschalten domain theme zurueck logs remove" -- "$cur"))
     elif [ "$prev" = zweitdomain ] && [ "$COMP_CWORD" -eq 2 ]; then
@@ -370,6 +376,8 @@ _ghostnode() {
         COMPREPLY=($(compgen -W "neu aus" -- "$cur"))
     elif [ "$prev" = pelican ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "status install update remove logs theme sso grenzen subuser-picker wartung" -- "$cur"))
+    elif [ "$prev" = wings ] && [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=($(compgen -W "status update config tls firewall backup check start stop restart logs remove" -- "$cur"))
     elif [ "$prev" = theme ] || [ "$prev" = subuser-picker ] && [ "${COMP_WORDS[1]:-}" = pelican ] && [ "$COMP_CWORD" -eq 3 ]; then
         COMPREPLY=($(compgen -W "an aus" -- "$cur"))
     elif [ "$prev" = wartung ] && [ "${COMP_WORDS[1]:-}" = pelican ] && [ "$COMP_CWORD" -eq 3 ]; then
@@ -471,7 +479,7 @@ _ghostnode() {
     elif [ "$prev" = login ] && [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=($(compgen -W "liste entsperren passwort 2fa-aus aktivieren" -- "$cur"))
     else
-        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --warten= --rolle=panel --rolle=social --daten-loeschen --zugang-loeschen --von= --kommentar= --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
+        COMPREPLY=($(compgen -W "--yes --no-tls --only= --skip= --warten= --rolle=panel --rolle=social --rolle=wings --fqdn= --panel= --ports= --email= --datei= --daten-loeschen --zugang-loeschen --von= --kommentar= --force --neu --unsigned --db= --files= --from= --src-db= --src-user= --src-port=" -- "$cur"))
     fi
 }
 complete -o nospace -F _ghostnode ghostnode
@@ -502,11 +510,13 @@ for a in "$@"; do
         --force|--neu) ;;   # für olddb
         --auto) AUTO_RUN=1 ;;   # 9.4: vom Cron (Auto-Update) – nur mit eingerichteter Signaturprüfung
         --unsigned) [ -t 0 ] || die "--unsigned nur im Terminal (von Hand)."; GN_ALLOW_UNSIGNED=1 ;;   # 9.4: bewusst ohne Signaturprüfung aktualisieren
+        --fqdn=*|--panel=*|--ports=*|--email=*|--datei=*) [ "$CMD" = install ] || [ "$CMD" = wings ] || [ "$CMD" = update ] || die "Unbekannte Option: ${a%%=*} (Hilfe: --help)" ;;   # 🎮 Wings-Knoten (Block „gn-wings“); die Werte liest wng_opts
         --rolle=*) ROLLE_OPT=${a#--rolle=} ;;   # install --rolle=panel|social → zusätzlich Gameserver-Panel (Pelican) bzw. Mastodon
         --rolle) _rolle_next=1 ;;
         -h|--help) show_help; exit 0 ;;
         *) if [ "$_rolle_next" = 1 ]; then ROLLE_OPT=$a; _rolle_next=0; continue; fi
            [ "$CMD" = pelican ] && continue
+           case "$CMD" in wings|wing|knoten) continue ;; esac   # 🎮 status|update|config|tls|firewall|backup|check|start|stop|restart|logs|remove (Block „gn-wings“)
            [ "$CMD" = sso ] && continue        # status|admin-sync
            [ "$CMD" = cloud ] && continue      # Unterbefehl, --zugang-loeschen, neu/aendern-Optionen
            case "$CMD" in speicher|zusatzspeicher) continue ;; esac   # status|einrichten --host= --user=|test|an|aus|bereich an|aus NAME|alle --ja …
@@ -653,6 +663,7 @@ gn_modul_ok 64-loginip.sh && . "$GN_MOD_DIR/64-loginip.sh"   # gn-loginip
 gn_modul_ok 65-zweitdomain.sh && . "$GN_MOD_DIR/65-zweitdomain.sh"   # gn-zweitdomain
 gn_modul_ok 66-pixelfed.sh && . "$GN_MOD_DIR/66-pixelfed.sh"   # gn-pixelfed
 gn_modul_ok 67-gamehub.sh && . "$GN_MOD_DIR/67-gamehub.sh"   # gn-gamehub
+gn_modul_ok 68-wings.sh && . "$GN_MOD_DIR/68-wings.sh"   # gn-wings
 
 # ---------------------------------------------------------------- Befehle
 gn_lock   # S1: globale Sperre für alle verändernden Befehle (Lesebefehle: keine), siehe gn_lock_readonly
@@ -665,9 +676,11 @@ load_conf
 detect_env
 if [ -f "$CONF" ]; then apply_role; fi
 ver_overrides_load   # eigene Festlegungen aus /etc/ghostnode/versions.env (nur geprüfte, neuere Werte bekannter Variablen – nie ausgeführt)
+if wng_only; then wng_route; fi   # 🎮 reiner Wings-Knoten (wings.conf, aber kein setup.conf; Block „gn-wings“): eigene Befehle, übrige werden abgelehnt
 case "$CMD" in
     install)
-        case "$ROLLE_OPT" in ''|panel|social) ;; *) die "Unbekannte Rolle: $ROLLE_OPT (möglich: --rolle=panel, --rolle=social)" ;; esac
+        if [ "$ROLLE_OPT" = wings ]; then wng_install; exit $?; fi   # 🎮 ganzer Server nur als Gameserver-Knoten (Block „gn-wings“) – nie die Webseite
+        case "$ROLLE_OPT" in ''|panel|social) ;; *) die "Unbekannte Rolle: $ROLLE_OPT (möglich: --rolle=panel, --rolle=social, --rolle=wings)" ;; esac
         if [ "$ROLLE_OPT" = panel ] && [ -f "$CONF" ]; then pel_install || exit 1; exit 0; fi   # schon eingerichtet → nur das Panel dazu
         if [ "$ROLLE_OPT" = social ] && [ -f "$CONF" ]; then mstdn_install || exit 1; exit 0; fi   # schon eingerichtet → nur Mastodon dazu
         zs_start install   # S6: Zustand je Schritt (bleibt bei Abbruch stehen)
@@ -826,7 +839,7 @@ case "$CMD" in
         [[ " ${ARGS[*]} " == *" --force "* ]] && rm -f /var/lib/ghostnode/old-db-imported
         setup_olddb; want cron && setup_cron ;;
     backup) case "${ARGS[0]:-}" in
-                einstellen|settings) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; bk_settings; exit 0 ;;
+                einstellen|settings) [ -f "$CONF" ] || wng_installed || die "Noch nicht eingerichtet – zuerst: $0 install"; bk_settings; exit 0 ;;
                 pruefen|prüfen|verify) bkv=0; bk_verify || bkv=$?; exit "$bkv" ;;
                 ''|--yes|-y) ;; *) die "Aufruf: ghostnode backup [einstellen [--tage=N] [--zeit=HH:MM]|pruefen]" ;;
             esac
@@ -849,6 +862,7 @@ case "$CMD" in
     bann|banne) bann_cmd "${ARGS[0]:-status}" ;;   # 9.6: GhostNode-Bann → Mastodon (Block „gn-bann“)
     pma|phpmyadmin) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_pma; [ "${FAILS:-0}" -eq 0 ] || exit 1 ;;
     pelican|panel) cmd_pelican ;;
+    wings|wing|knoten) cmd_wings ;;   # 🎮 zweiter Knoten „nur Wings“ (Block „gn-wings“)
     mastodon|social) cmd_mastodon ;;
     docs|dokumente|cryptpad) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_docs ;;   # 📝 Dokumente: CryptPad (Block „gn-docs“)
     nextcloud|nc) [ -f "$CONF" ] || die "Noch nicht eingerichtet – zuerst: $0 install"; cmd_nextcloud ;;   # ☁️ Nextcloud (Block „gn-nextcloud“)
