@@ -402,6 +402,7 @@ function wp_handle(array $req): array {
                 if ($p = wp_site_paused()) throw new WpError(503, $p);
                 return [200, ['ok' => true, 'now' => $now] + wp_pair_start((string)($in['name'] ?? ''), (string)$req['ip'])];
             case 'watch_pair_poll':
+                if ($p = wp_site_paused()) throw new WpError(503, $p);   // während Not-Aus/Wartung keine neuen Tokens
                 return [200, ['ok' => true, 'now' => $now] + wp_pair_poll((string)($in['poll_id'] ?? ''))];
             case 'watch_unpair': {
                 $a = wp_auth_soft((string)$req['token'], (string)$req['ip']);
