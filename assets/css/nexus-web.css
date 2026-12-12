@@ -265,3 +265,13 @@ body.nav-side .nxp-stopbar { left: calc(50% + var(--nw-side) / 2); }
 .rp-media, .rp-gal img { width: 100%; display: block; max-height: 420px; object-fit: cover; }
 .rp-gal { display: grid; gap: 2px; } .rp-g2, .rp-g3, .rp-g4 { grid-template-columns: 1fr 1fr; } .rp-gal img { height: 150px; }
 @media (prefers-reduced-motion: reduce) { .rp-post, .rp-sug { transition: none; } }
+
+/* 9.9 Clubs: Ziele, Abzeichen, Aufgaben */
+.cl-goals { display: grid; gap: 8px; margin-top: 8px; }
+.cl-goal { border: 1px solid var(--border-color); padding: 8px 10px; }
+.cl-bar { height: 10px; margin: 6px 0; background: rgba(128, 128, 128, .25); border-radius: 5px; overflow: hidden; }
+.cl-bar > i { display: block; height: 100%; background: var(--accent-gold); }
+.cl-badge { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px; padding: 1px 6px; border: 1px solid var(--border-color); border-radius: 10px; font-size: .75rem; color: inherit; white-space: nowrap; }
+.cl-task { min-height: 36px; padding: 2px 0; border-bottom: 1px solid var(--border-color); }
+.cl-task .btn, .cl-goal a { min-height: 28px; }
+@media (pointer: coarse) { .cl-task .btn { min-height: 44px; } }

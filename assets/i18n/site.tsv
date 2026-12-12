@@ -1972,6 +1972,69 @@ Status von MC-HOST24 gerade nicht abrufbar	Status of MC-HOST24 currently unavail
 Volle Statusseite von MC-HOST24	Full status page of MC-HOST24	Page d'état complète de MC-HOST24	MC-HOST24 の完全なステータスページ
 in Betrieb	operational	opérationnel	稼働中
 wird geprüft	being checked	vérification en cours	確認中
+vom Club von Hand gepflegt	maintained by hand by the club	tenu à jour à la main par le club	クラブが手動で更新
+Externe Seite des Clubs – keine Zahlung über GhostNode, keine Provision.	External page of the club – no payment through GhostNode, no commission.	Page externe du club – aucun paiement via GhostNode, aucune commission.	クラブの外部ページです。GhostNode経由の支払いや手数料はありません。
+Club-Chat	Club chat	Chat du club	クラブチャット
+Für diesen Club ist noch kein Chat-Raum verknüpft.	No chat room is linked to this club yet.	Aucun salon de discussion n'est encore lié à ce club.	このクラブにはまだチャットルームが紐付けられていません。
+Der verknüpfte Chat-Raum ist nicht mehr verfügbar.	The linked chat room is no longer available.	Le salon de discussion lié n'est plus disponible.	紐付けられたチャットルームは利用できなくなりました。
+Der Club-Chat liegt im Raum	The club chat is in the room	Le chat du club se trouve dans le salon	クラブチャットはこのルームにあります:
+Tritt dem Raum unter Community → Chaträume bei, um mitzulesen.	Join the room under Community → Chat rooms to read along.	Rejoins le salon sous Communauté → Salons pour suivre les messages.	コミュニティ → チャットルームでルームに参加すると読めます。
+Raum	Room	Salon	ルーム
+Im Chat öffnen	Open in chat	Ouvrir dans le chat	チャットで開く
+Keine Kanäle sichtbar.	No channels visible.	Aucun canal visible.	表示できるチャンネルがありません。
+Adresse deines Chat-Raums (leer = lösen)	Address of your chat room (empty = unlink)	Adresse de ton salon (vide = délier)	チャットルームのアドレス(空欄で解除)
+Nur der Raum, der dir selbst gehört. Wer den Raum nicht sehen darf, sieht hier nichts.	Only a room you own yourself. Whoever may not see the room sees nothing here.	Uniquement un salon qui t'appartient. Qui ne peut pas voir le salon ne voit rien ici.	自分が所有するルームのみ。ルームを見る権限がない人にはここに何も表示されません。
+Öffne den Raum unter Community → Chaträume.	Open the room under Community → Chat rooms.	Ouvre le salon sous Communauté → Salons.	コミュニティ → チャットルームでルームを開いてください。
+Ganzer Club	Whole club	Tout le club	クラブ全体
+Gemeinsame Planung	Shared planning	Planification commune	共同プランニング
+Neue Aufgabe …	New task …	Nouvelle tâche …	新しいタスク …
+Ich übernehme sie	I'll take it	Je la prends	自分が担当する
+Noch keine Aufgaben.	No tasks yet.	Aucune tâche pour l'instant.	タスクはまだありません。
+Abgeben	Hand back	Rendre	担当を外す
+Planungs-Board öffnen	Open planning board	Ouvrir le tableau de planification	プランニングボードを開く
+Die Bühne gehört zu einem Event – lege zuerst ein Event an.	The stage belongs to an event – create an event first.	La scène est liée à un événement – crée d'abord un événement.	ステージはイベントに紐付きます。先にイベントを作成してください。
+Bühnen-Modus	Stage mode	Mode scène	ステージモード
+Sprecher reden, Zuhörer sind stumm. Wer etwas sagen möchte, hebt die Hand – die Leitung gibt das Wort. Das ist eine Absprache im Club; der Sprachserver erzwingt die Stummschaltung nicht.	Speakers talk, listeners are muted. Whoever wants to say something raises a hand – the host gives the floor. This is an agreement within the club; the voice server does not enforce the muting.	Les orateurs parlent, les auditeurs sont muets. Pour intervenir, on lève la main – l'équipe donne la parole. C'est un accord au sein du club ; le serveur vocal n'impose pas le mutisme.	話し手は発言し、聞き手はミュートです。発言したい人は手を挙げ、運営が発言権を渡します。これはクラブ内の取り決めで、音声サーバーはミュートを強制しません。
+Sprachkanal	Voice channel	Canal vocal	ボイスチャンネル
+Die Bühne ist geschlossen.	The stage is closed.	La scène est fermée.	ステージは閉じています。
+Bühne öffnen	Open stage	Ouvrir la scène	ステージを開く
+Deine Rolle	Your role	Ton rôle	あなたの役割
+Sprecher	Speaker	Orateur	話し手
+Zuhörer	Listener	Auditeur	聞き手
+Hand senken	Lower hand	Baisser la main	手を下ろす
+Hand heben	Raise hand	Lever la main	手を挙げる
+Bühne schließen	Close stage	Fermer la scène	ステージを閉じる
+Wort entziehen	Take the floor away	Retirer la parole	発言権を外す
+Noch niemand (die Leitung spricht immer).	Nobody yet (the host can always speak).	Personne pour l'instant (l'équipe peut toujours parler).	まだいません(運営は常に発言できます)。
+Hände	Hands	Mains	挙手
+Wort geben	Give the floor	Donner la parole	発言権を渡す
+Keine Hand oben.	No hands raised.	Aucune main levée.	挙手はありません。
+Anwesenheit & Punkte	Attendance & points	Présence et points	出席とポイント
+Freiwillig: Wenn du mitmachst, zählt die Club-Leitung dich beim Einlass mit und du bekommst	Voluntary: if you take part, the club staff counts you at the door and you get	Facultatif : si tu participes, l'équipe du club te compte à l'entrée et tu reçois	任意です。参加すると、受付でクラブ運営が出席を記録し、
+Punkte je Event. Andere Mitglieder mit Opt-in sehen deinen Namen in der Rangliste. Du kannst jederzeit aussteigen – dann werden alle deine Punkte und Anwesenheiten in diesem Club gelöscht.	points per event. Other members who opted in see your name in the ranking. You can leave at any time – then all your points and attendances in this club are deleted.	points par événement. Les autres membres participants voient ton nom dans le classement. Tu peux quitter à tout moment – tous tes points et présences dans ce club sont alors supprimés.	イベントごとにポイントがもらえます。参加している他のメンバーにはランキングであなたの名前が表示されます。いつでもやめられ、その場合このクラブでのポイントと出席記録はすべて削除されます。
+Ich mache mit	I'm in	Je participe	参加する
+Meine Punkte	My points	Mes points	自分のポイント
+Aussteigen und alles löschen	Leave and delete everything	Quitter et tout supprimer	やめてすべて削除
+Rangliste	Ranking	Classement	ランキング
+Noch niemand auf der Liste.	Nobody on the list yet.	Personne dans la liste pour l'instant.	まだ誰もいません。
+Alle deine Punkte und Anwesenheiten in diesem Club löschen?	Delete all your points and attendances in this club?	Supprimer tous tes points et présences dans ce club ?	このクラブでのポイントと出席記録をすべて削除しますか?
+Link zu deiner Seite (https, z. B. Ko-fi)	Link to your page (https, e.g. Ko-fi)	Lien vers ta page (https, p. ex. Ko-fi)	あなたのページへのリンク(https、例: Ko-fi)
+Einheit	Unit	Unité	単位
+Unterstützer-Ziele zeigen einen Link zu deiner eigenen Seite und einen Fortschrittsbalken, den du selbst pflegst. GhostNode wickelt keine Zahlung ab, prüft keine Beträge und nimmt keine Provision. Höchstens 3 Ziele.	Supporter goals show a link to your own page and a progress bar you maintain yourself. GhostNode handles no payment, checks no amounts and takes no commission. At most 3 goals.	Les objectifs de soutien affichent un lien vers ta propre page et une barre de progression que tu tiens à jour toi-même. GhostNode ne traite aucun paiement, ne vérifie aucun montant et ne prélève aucune commission. 3 objectifs au maximum.	サポーター目標には、あなた自身のページへのリンクと、あなたが手動で更新する進捗バーが表示されます。GhostNodeは支払いを処理せず、金額も確認せず、手数料も取りません。目標は最大3つです。
+Neues Ziel	New goal	Nouvel objectif	新しい目標
+💬 Chat	💬 Chat	💬 Chat	💬 チャット
+✅ Planung	✅ Planning	✅ Planification	✅ プランニング
+🎤 Bühne	🎤 Stage	🎤 Scène	🎤 ステージ
+⭐ Punkte	⭐ Points	⭐ Points	⭐ ポイント
+🎯 Ziele	🎯 Goals	🎯 Objectifs	🎯 目標
+Event nicht gefunden	Event not found	Événement introuvable	イベントが見つかりません
+Dieses Event gibt es nicht, es ist nur für Mitglieder oder der Club ist nicht öffentlich gelistet.	This event does not exist, it is members-only or the club is not publicly listed.	Cet événement n'existe pas, il est réservé aux membres ou le club n'est pas listé publiquement.	このイベントは存在しないか、メンバー限定、またはクラブが公開されていません。
+✅ Dabei	✅ I'm in	✅ J'en suis	✅ 参加する
+🤔 Vielleicht	🤔 Maybe	🤔 Peut-être	🤔 たぶん
+📆 In meinen Kalender (iCal)	📆 Add to my calendar (iCal)	📆 Ajouter à mon calendrier (iCal)	📆 カレンダーに追加(iCal)
+← Alle Events	← All events	← Tous les événements	← すべてのイベント
+🔗 Mit VRChat verbinden und anmelden	🔗 Connect VRChat and sign up	🔗 Connecter VRChat et s'inscrire	🔗 VRChatを接続して申し込む
+🔑 Anmelden und zusagen	🔑 Sign in and RSVP	🔑 Se connecter et s'inscrire	🔑 ログインして参加する
 // 🧩 Avatar-Basen & ⭐ Favoriten (avatarbasen.php)
 Avatar-Basen	Avatar bases	Bases d'avatar	アバター素体
 Avatar-Basen und Favoriten	Avatar bases and favourites	Bases d'avatar et favoris	アバター素体とお気に入り
