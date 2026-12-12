@@ -225,6 +225,10 @@ a24 = "   # nie Passwörter/Schlüssel in results/ (für die Webseite lesbar)\n"
 a25 = "            ok, why = approval_check(appr, rid, act, arg, by)\n            return ok, why, (why if ok else '')\n        return True, '', ''\n"
 if s.count(a25) == 1: s = s.replace(a25, "            ok, why = approval_check(appr, rid, act, arg, by)\n            return ok, why, (why if ok else '')\n        if act == 'nc_tool' and appr is not None and approvers()[0] != 'aus':   # ☁️ Konto-Werkzeug mit Freigabe: Gerät bestätigt → Superuser-Merkmal (N1)\n            ok, why = approval_check(appr, rid, act, arg, by)\n            return ok, why, (why if ok else '')\n        return True, '', ''\n")
 if s.count(a24) == 1: s = s.replace(a24, a24 + "        if act == 'nc_tool': o = nct_mask(o)   # ☁️ auch Freigabe-Links (/s/<Token>)\n")
+# 📸 Pixelfed (Block gn-pixelfed, Test pixelfed_root_test.sh): zwei feste Aufträge ohne Argument in ACTIONS – genau diese Stelle (Stand: im Nextcloud-Abschnitt oben)
+a26 = "           'backup_verify': (['bash', ROOT_SCRIPT, 'backup', 'pruefen'], 900)}   # 💾 neuestes Archiv prüfen (nie entschlüsseln)\n"
+u26 = seg("           'backup_verify':", "CLOUD_CONF = ")
+if u26 and s.count(a26) == 1: s = s.replace(a26, u26)
 open(p, 'w').write(s)
 PYL
     }
