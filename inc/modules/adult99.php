@@ -4,18 +4,31 @@ declare(strict_types=1);
  * 9.9 🔞 Vorlagen-Bibliothek (adult.php) – Lizenz-Hinweise und Meldeweg. Nur für Konten mit Verified 18+ UND NSFW ($who['_nsfw']).
  *   • Lizenz je Vorlage: frei anpassen · mit Namensnennung · nur privat · nicht weitergeben (Standard: frei anpassen).
  *     Nur die Person, die geteilt hat, legt sie fest; angezeigt in App und Nexus Web.
- *   • Melden: feste Gründe + kurze Notiz, eine Meldung je Person und Vorlage, höchstens 20 am Tag, nicht die eigene.
- *     Ab 3 Meldungen verschiedener Personen – oder sofort beim Grund „minor“ (Hinweis auf Minderjährige) – wird die Vorlage
- *     zurückgehalten (status 'pending') und landet in der Prüf-Warteschlange der Mods; deren Entscheidung schließt die Meldungen.
+ *   • Melden: nur sichtbare Vorlagen (status 'ok'), feste Gründe + kurze Notiz, eine Meldung je Person und Vorlage, höchstens 20 am Tag,
+ *     nicht die eigene. Zurückgehalten (status 'pending' → Prüf-Warteschlange der Mods) wird
+ *       – ab 3 Meldungen verschiedener zuverlässiger Personen, nach einer Mod-Freigabe schon ab 2 neuen;
+ *       – sofort beim Grund „minor“ (Hinweis auf Minderjährige) – aber nur von zuverlässigen Personen und höchstens 3× je Person und Tag.
+ *     Begründung: Der Sofort-Rückhalt ist der wirksamste Schutz, darf aber nicht zum Zensur-Werkzeug werden. Meldungen
+ *     unzuverlässiger Personen gehen deshalb NICHT verloren: sie landen bei den Mods (Minderjährigen-Hinweise ganz oben), lösen
+ *     nur nichts automatisch aus. Unzuverlässig = in 180 Tagen mindestens 3 von Mods abgelehnte Meldungen und mehr abgelehnte als bestätigte.
+ *   • Mod-Entscheidung (nur Mods mit eigener 18+-Freigabe) schließt die offenen Meldungen und bewertet sie (bestätigt / abgelehnt).
+ *   • Löscht die teilende Person eine Vorlage mit offenen Meldungen, wird sie nur weich gelöscht (status 'deleted', unsichtbar) –
+ *     die Meldungen bleiben für die Mods. Gleicher Inhalt (Hash des Ablaufs) einer ausgeblendeten, weich gelöschten oder gemeldet
+ *     zurückgehaltenen Vorlage landet beim erneuten Hochladen sofort in der Prüfung.
+ *   • Mod-Entscheidungen, Mod-Löschungen und jeder Minderjährigen-Hinweis gehen ins Protokoll (audit()).
  * Eigenes Schema-Flag (additiv, keine Daten gelöscht); läuft über nc_db() mit SQLite und MySQL/MariaDB.
  */
 require_once __DIR__ . '/adult.php';
 
-const AD99_SCHEMA = '1';
+const AD99_SCHEMA = '2';
 const AD99_LIC = ['adapt' => '✏ Frei anpassen', 'credit' => '👤 Mit Namensnennung', 'private' => '🔒 Nur privat nutzen', 'nopass' => '⛔ Nicht weitergeben'];
 const AD99_REASONS = ['minor' => 'Hinweis auf Minderjährige', 'consent' => 'Ohne Einverständnis / Grenzen verletzt', 'copyright' => 'Fremdes Werk / Urheberrecht', 'harm' => 'Gefährlich oder verletzend', 'spam' => 'Spam / Werbung', 'other' => 'Sonstiges'];
-const AD99_HOLD_AT = 3;
-const AD99_DAY_MAX = 20;
+const AD99_HOLD_AT = 3;          // Meldungen verschiedener zuverlässiger Personen bis zum Zurückhalten
+const AD99_REHOLD_AT = 2;        // … nach einer Mod-Freigabe (nur neue Meldungen zählen)
+const AD99_DAY_MAX = 20;         // Meldungen je Person und Tag
+const AD99_MINOR_DAY = 3;        // Sofort-Rückhalte wegen Minderjährigen-Hinweis je Person und Tag
+const AD99_REL_DAYS = 180;       // Zeitraum für die Zuverlässigkeit
+const AD99_REL_MIN_REJECTED = 3;
 
 function ad99_schema(): void {
     static $done = false;
@@ -26,72 +39,114 @@ function ad99_schema(): void {
     if (setting('adult99_schema', '0') === AD99_SCHEMA && in_array('adult_tpl_reports', db_tables($db), true)) return;
     $db->exec("
         CREATE TABLE IF NOT EXISTS adult_tpl_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, tpl_id INTEGER NOT NULL, vrc_id TEXT NOT NULL, reason TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
-            created INTEGER NOT NULL, resolved INTEGER NOT NULL DEFAULT 0);
+            created INTEGER NOT NULL, resolved INTEGER NOT NULL DEFAULT 0, outcome TEXT NOT NULL DEFAULT '', counted INTEGER NOT NULL DEFAULT 1, instant INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS idx_ad_rep_tpl ON adult_tpl_reports(tpl_id);
         CREATE INDEX IF NOT EXISTS idx_ad_rep_who ON adult_tpl_reports(vrc_id);
     ");
-    try { $db->exec("ALTER TABLE adult_templates ADD COLUMN license TEXT NOT NULL DEFAULT 'adapt'"); } catch (Throwable $e) { /* gibt es schon */ }
+    foreach (["ALTER TABLE adult_templates ADD COLUMN license TEXT NOT NULL DEFAULT 'adapt'", "ALTER TABLE adult_templates ADD COLUMN chash TEXT NOT NULL DEFAULT ''",
+        'ALTER TABLE adult_templates ADD COLUMN reviewed_at INTEGER NOT NULL DEFAULT 0', "ALTER TABLE adult_tpl_reports ADD COLUMN outcome TEXT NOT NULL DEFAULT ''",
+        'ALTER TABLE adult_tpl_reports ADD COLUMN counted INTEGER NOT NULL DEFAULT 1', 'ALTER TABLE adult_tpl_reports ADD COLUMN instant INTEGER NOT NULL DEFAULT 0'] as $sql) {
+        try { $db->exec($sql); } catch (Throwable $e) { /* gibt es schon */ }
+    }
     set_setting('adult99_schema', AD99_SCHEMA);
 }
 
+function ad99_audit(string $what, string $detail, string $level = 'info'): void { if (function_exists('audit')) audit('18+-Vorlagen: ' . $what, $detail, $level); }
 function ad99_license(array $r): string { $l = (string)($r['license'] ?? 'adapt'); return isset(AD99_LIC[$l]) ? $l : 'adapt'; }
+function ad99_is_mod18(array $who): bool { return !empty($who['_mod']) && !empty($who['_nsfw']); }
 
-/** Felder für ad_tpl_pub(): Lizenz, eigene Meldung, offene Meldungen (nur Mods) */
+/** Felder für ad_tpl_pub(): Lizenz, eigene Meldung, offene Meldungen (nur Mods mit 18+-Freigabe) */
 function ad99_pub(array $r, array $who): array {
     ad99_schema();
     $o = ['license' => ad99_license($r), 'license_label' => AD99_LIC[ad99_license($r)]];
     $st = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ? AND vrc_id = ?'); $st->execute([$r['id'], $who['vrc_id']]);
     $o['reported'] = (int)$st->fetchColumn() > 0;
-    if (!empty($who['_mod'])) {
-        $st = nc_db()->prepare('SELECT reason, note, created FROM adult_tpl_reports WHERE tpl_id = ? AND resolved = 0 ORDER BY id'); $st->execute([$r['id']]);
-        $o['reports'] = array_map(fn($x) => ['reason' => (string)$x['reason'], 'label' => AD99_REASONS[$x['reason']] ?? '?', 'note' => (string)$x['note'], 'created' => (int)$x['created']], $st->fetchAll(PDO::FETCH_ASSOC));
+    if (ad99_is_mod18($who)) {
+        $st = nc_db()->prepare('SELECT reason, note, created, counted FROM adult_tpl_reports WHERE tpl_id = ? AND resolved = 0 ORDER BY id'); $st->execute([$r['id']]);
+        $o['reports'] = array_map(fn($x) => ['reason' => (string)$x['reason'], 'label' => AD99_REASONS[$x['reason']] ?? '?', 'note' => (string)$x['note'], 'created' => (int)$x['created'],
+            'reliable' => (int)$x['counted'] === 1], $st->fetchAll(PDO::FETCH_ASSOC));
     }
     return $o;
 }
+
+// ---------- Inhalts-Hash (erneutes Hochladen) ----------
+function ad99_hash(string $kind, string $body): string { return hash('sha256', $kind . "\n" . $body); }
+/** gleicher Inhalt einer ausgeblendeten, weich gelöschten oder gemeldet zurückgehaltenen Vorlage? */
+function ad99_hash_blocked(string $hash, int $except = 0): bool {
+    ad99_schema();
+    $st = nc_db()->prepare("SELECT COUNT(*) FROM adult_templates t WHERE t.chash = ? AND t.id <> ? AND (t.status IN ('hidden', 'deleted')
+        OR (t.status = 'pending' AND EXISTS (SELECT 1 FROM adult_tpl_reports r WHERE r.tpl_id = t.id AND r.resolved = 0)))");
+    $st->execute([$hash, $except]);
+    return (int)$st->fetchColumn() > 0;
+}
+function ad99_set_hash(int $id, string $hash): void { ad99_schema(); nc_db()->prepare('UPDATE adult_templates SET chash = ? WHERE id = ?')->execute([$hash, $id]); }
 
 function ad99_set_license(array $who, int $id, string $lic): array {
     ad_need($who); ad99_schema();
     if (!isset(AD99_LIC[$lic])) throw new NcError('Unbekannte Lizenz.');
     $r = ad_tpl_row($id);
-    if ($r['author'] !== $who['vrc_id']) throw new NcError('Die Lizenz legt nur die Person fest, die die Vorlage geteilt hat.');
+    if ($r['author'] !== $who['vrc_id'] || $r['status'] === 'deleted') throw new NcError('Die Lizenz legt nur die Person fest, die die Vorlage geteilt hat.');
     nc_db()->prepare('UPDATE adult_templates SET license = ?, updated = ? WHERE id = ?')->execute([$lic, time(), $id]);
     return ['item' => ad_tpl_pub(ad_tpl_row($id), $who, true), 'msg' => '📜 Lizenz: ' . AD99_LIC[$lic]];
+}
+
+// ---------- Zuverlässigkeit ----------
+/** zuverlässig, solange nicht ≥ 3 abgelehnte Meldungen in 180 Tagen UND mehr abgelehnte als bestätigte */
+function ad99_reliable(string $vid): bool {
+    ad99_schema();
+    $st = nc_db()->prepare("SELECT SUM(CASE WHEN outcome = 'rejected' THEN 1 ELSE 0 END) AS rej, SUM(CASE WHEN outcome = 'upheld' THEN 1 ELSE 0 END) AS up
+        FROM adult_tpl_reports WHERE vrc_id = ? AND created > ?");
+    $st->execute([$vid, time() - AD99_REL_DAYS * 86400]);
+    $x = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    $rej = (int)($x['rej'] ?? 0); $up = (int)($x['up'] ?? 0);
+    return !($rej >= AD99_REL_MIN_REJECTED && $rej > $up);
 }
 
 function ad99_report(array $who, int $id, string $reason, string $note): array {
     ad_need($who); ad99_schema();
     if (!isset(AD99_REASONS[$reason])) throw new NcError('Bitte einen Grund wählen.');
     $r = ad_tpl_row($id);
-    if ($r['status'] !== 'ok' && $r['status'] !== 'pending') throw new NcError('Vorlage nicht gefunden.');
+    if ($r['status'] !== 'ok') throw new NcError('Vorlage nicht gefunden.');   // nur, was die Person gerade sehen darf
     if ($r['author'] === $who['vrc_id']) throw new NcError('Die eigene Vorlage kannst du löschen statt melden.');
-    $db = nc_db();
+    $db = nc_db(); $now = time();
     $st = $db->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ? AND vrc_id = ?'); $st->execute([$id, $who['vrc_id']]);
     if ((int)$st->fetchColumn() > 0) throw new NcError('Du hast diese Vorlage schon gemeldet – danke!');
-    $st = $db->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE vrc_id = ? AND created > ?'); $st->execute([$who['vrc_id'], time() - 86400]);
+    $st = $db->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE vrc_id = ? AND created > ?'); $st->execute([$who['vrc_id'], $now - 86400]);
     if ((int)$st->fetchColumn() >= AD99_DAY_MAX) throw new NcError('Höchstens ' . AD99_DAY_MAX . ' Meldungen am Tag.');
-    $db->prepare('INSERT INTO adult_tpl_reports (tpl_id, vrc_id, reason, note, created) VALUES (?, ?, ?, ?, ?)')->execute([$id, $who['vrc_id'], $reason, nc_cut($note, 300), time()]);
-    $st = $db->prepare('SELECT COUNT(DISTINCT vrc_id) FROM adult_tpl_reports WHERE tpl_id = ? AND resolved = 0'); $st->execute([$id]);
+    $reliable = ad99_reliable($who['vrc_id']);
+    $instant = false;
+    if ($reason === 'minor' && $reliable) {
+        $st = $db->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE vrc_id = ? AND instant = 1 AND created > ?'); $st->execute([$who['vrc_id'], $now - 86400]);
+        $instant = (int)$st->fetchColumn() < AD99_MINOR_DAY;
+    }
+    $db->prepare('INSERT INTO adult_tpl_reports (tpl_id, vrc_id, reason, note, created, counted, instant) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$id, $who['vrc_id'], $reason, nc_cut($note, 300), $now, $reliable ? 1 : 0, $instant ? 1 : 0]);
+    $st = $db->prepare('SELECT COUNT(DISTINCT vrc_id) FROM adult_tpl_reports WHERE tpl_id = ? AND resolved = 0 AND counted = 1'); $st->execute([$id]);
+    $need = (int)($r['reviewed_at'] ?? 0) > 0 ? AD99_REHOLD_AT : AD99_HOLD_AT;
     $held = false;
-    if ($r['status'] === 'ok' && ($reason === 'minor' || (int)$st->fetchColumn() >= AD99_HOLD_AT)) {
+    if ($instant || (int)$st->fetchColumn() >= $need) {
         $db->prepare("UPDATE adult_templates SET status = 'pending' WHERE id = ? AND status = 'ok'")->execute([$id]);
         $held = true;
     }
+    if ($reason === 'minor') ad99_audit('Hinweis auf Minderjährige', 'Vorlage #' . $id . ' · gemeldet von ' . $who['vrc_id'] . ' · ' . ($held ? 'zurückgehalten' : 'an Mods (' . ($reliable ? 'Tageslimit erreicht' : 'Melder unzuverlässig') . ')'), 'security');
     return ['msg' => $held ? '⚑ Gemeldet – die Vorlage ist bis zur Prüfung ausgeblendet.' : '⚑ Gemeldet – das Mod-Team schaut es sich an.', 'held' => $held];
 }
 
-/** Mods: gemeldete Vorlagen (auch noch sichtbare) */
+/** Mods (mit 18+-Freigabe): gemeldete Vorlagen – auch noch sichtbare und weich gelöschte; Minderjährigen-Hinweise zuerst */
 function ad99_reports(array $who): array {
-    nc_require_mod($who); nc_need_nsfw($who); ad99_schema();   // 18+-Inhalte sehen auch Mods nur mit eigener Freigabe
-    $st = nc_db()->prepare('SELECT DISTINCT tpl_id FROM adult_tpl_reports WHERE resolved = 0 ORDER BY tpl_id LIMIT 100'); $st->execute();
+    nc_require_mod($who); nc_need_nsfw($who); ad99_schema();
+    $st = nc_db()->prepare("SELECT tpl_id, MAX(CASE WHEN reason = 'minor' THEN 1 ELSE 0 END) AS urgent FROM adult_tpl_reports WHERE resolved = 0 GROUP BY tpl_id ORDER BY urgent DESC, tpl_id LIMIT 100");
+    $st->execute();
     $out = [];
-    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $tid) { try { $out[] = ad_tpl_pub(ad_tpl_row((int)$tid), $who, true); } catch (NcError $e) { /* gelöscht */ } }
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $x) { try { $out[] = ad_tpl_pub(ad_tpl_row((int)$x['tpl_id']), $who, true) + ['urgent' => (int)$x['urgent'] === 1]; } catch (NcError $e) { /* weg */ } }
     return ['items' => $out, 'reasons' => AD99_REASONS];
 }
 
-/** Mods: Entscheidung (Freigeben / Ausblenden) schließt alle offenen Meldungen der Vorlage */
-function ad99_resolve(int $id): void {
+/** Mod-Entscheidung schließt alle offenen Meldungen; $upheld = Meldungen bestätigt (ausgeblendet) oder abgelehnt (freigegeben) */
+function ad99_resolve(int $id, bool $upheld): void {
     ad99_schema();
-    nc_db()->prepare('UPDATE adult_tpl_reports SET resolved = 1 WHERE tpl_id = ? AND resolved = 0')->execute([$id]);
+    nc_db()->prepare('UPDATE adult_tpl_reports SET resolved = 1, outcome = ? WHERE tpl_id = ? AND resolved = 0')->execute([$upheld ? 'upheld' : 'rejected', $id]);
+    if (!$upheld) nc_db()->prepare('UPDATE adult_templates SET reviewed_at = ? WHERE id = ?')->execute([time(), $id]);
 }
 
 function ad99_open_reports(int $id): int {
@@ -100,7 +155,7 @@ function ad99_open_reports(int $id): int {
     return (int)$st->fetchColumn();
 }
 
-/** Aufräumen beim Löschen einer Vorlage */
+/** Aufräumen beim endgültigen Löschen einer Vorlage */
 function ad99_forget(int $id): void {
     ad99_schema();
     nc_db()->prepare('DELETE FROM adult_tpl_reports WHERE tpl_id = ?')->execute([$id]);

@@ -121,9 +121,9 @@
         call('tpl_queue', {}).then(q => {
             const seen = new Set(), items = [];
             for (const t of [...(q.items || []), ...(reported || [])]) if (!seen.has(t.id)) { seen.add(t.id); items.push(t); }
-            el.innerHTML = items.length ? items.map(t => '<div class="nw-card"><b>' + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</b> <span class="nw-muted">' + esc(t.status) + ' · von ' + esc(t.author || '?') + '</span>'
+            el.innerHTML = items.length ? items.map(t => '<div class="nw-card"><b>' + (t.urgent ? '🚨 ' : '') + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</b> <span class="nw-muted">' + esc(t.status) + ' · von ' + esc(t.author || '?') + '</span>'
                 + '<pre class="gnx-body">' + esc(bodyText(t)) + '</pre>'
-                + ((t.reports || []).length ? '<ul>' + t.reports.map(r => '<li>⚑ ' + esc(r.label) + (r.note ? ' – ' + esc(r.note) : '') + '</li>').join('') + '</ul>' : '')
+                + ((t.reports || []).length ? '<ul>' + t.reports.map(r => '<li>⚑ ' + esc(r.label) + (r.note ? ' – ' + esc(r.note) : '') + (r.reliable === false ? ' <span class="nw-muted">(Meldung zählt nicht automatisch)</span>' : '') + '</li>').join('') + '</ul>' : '')
                 + '<div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-mok="' + t.id + '">✔ Freigeben</button><button type="button" class="btn btn-sm btn-danger" data-mhide="' + t.id + '">🙈 Ausblenden</button></div></div>').join('') : '<div class="nw-muted">Nichts zu prüfen.</div>';
             el.querySelectorAll('[data-mok],[data-mhide]').forEach(b => b.onclick = () => call('tpl_queue', { id: +(b.dataset.mok || b.dataset.mhide), ok: b.dataset.mok ? 1 : 0 }).then(() => call('tpl_reports', {})).then(d => { toast('Erledigt.'); modList(el, d.items); }).catch(fail));
         }).catch(fail);

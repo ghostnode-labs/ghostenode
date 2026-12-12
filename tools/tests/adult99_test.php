@@ -28,6 +28,7 @@ $id = fn(string $c) => 'usr_' . substr(md5($c . $tag), 0, 8) . '-1111-2222-3333-
 $who = fn(string $c, bool $nsfw = true, bool $mod = false) => ['vrc_id' => $id($c), '_nsfw' => $nsfw, '_mod' => $mod];
 $A = $who('a'); $B = $who('b'); $C = $who('c'); $D = $who('d'); $M = $who('m', true, true); $Mx = $who('mx', false, true); $L = $who('l', false);
 $act = fn(array $w, string $a, array $in = []) => cl_action($w, $a, $in);
+$sc = fn(int $sec) => ['steps' => [['pattern' => 'puls', 'strength' => 50, 'speed' => 1, 'seconds' => $sec]], 'rounds' => 1, 'ramp' => 0];   // eindeutiger Inhalt je Dauer
 $scene = ['steps' => [['pattern' => 'welle', 'strength' => 40, 'speed' => 1, 'seconds' => 30], ['pause' => true, 'seconds' => 10]], 'rounds' => 2, 'ramp' => 10];
 
 // ---------- Tor ----------
@@ -65,6 +66,12 @@ $lst = $act($B, 'tpl_list', []);
 t(!array_filter($lst['items'], fn($x) => $x['id'] === $tid), "[$engine] zurückgehalten: nicht mehr in der Liste");
 t(throws(fn() => $act($B, 'tpl_get', ['id' => $tid]), '/nicht gefunden/'), "[$engine] zurückgehalten: nicht abrufbar");
 t(throws(fn() => $act($B, 'tpl_rate', ['id' => $tid, 'stars' => 1]), '/nicht gefunden/'), "[$engine] zurückgehalten: nicht bewertbar");
+t(throws(fn() => $act($who('z'), 'tpl_report', ['id' => $tid, 'reason' => 'spam']), '/nicht gefunden/'), "[$engine] zurückgehalten: nicht meldbar (nur Sichtbares)");
+// Mods ohne eigene 18+-Freigabe: weder lesen noch entscheiden noch löschen
+t(throws(fn() => $act($Mx, 'tpl_queue', []), '/NSFW/'), "[$engine] Mod ohne 18+: Prüf-Warteschlange gesperrt");
+t(throws(fn() => $act($Mx, 'tpl_queue', ['id' => $tid, 'ok' => 1]), '/NSFW/') && $act($A, 'tpl_get', ['id' => $tid])['item']['status'] === 'pending', "[$engine] Mod ohne 18+: keine Entscheidung");
+t(throws(fn() => $act($Mx, 'tpl_del', ['id' => $tid]), '/NSFW/'), "[$engine] Mod ohne 18+: Löschen gesperrt");
+t(throws(fn() => $act($Mx, 'tpl_get', ['id' => $tid]), '/NSFW/'), "[$engine] Mod ohne 18+: Abruf gesperrt");
 // Ändern durch die Person hebt das Zurückhalten nicht auf
 $e = $act($A, 'tpl_save', ['id' => $tid, 'kind' => 'scene', 'title' => 'Ruhiger Abend 2', 'body' => $scene]);
 t($e['item']['status'] === 'pending', "[$engine] Ändern hebt das Zurückhalten nicht auf");
@@ -87,18 +94,58 @@ $e = $act($A, 'tpl_save', ['id' => $t2, 'kind' => 'scene', 'title' => 'Zweite ne
 t($e['item']['status'] === 'hidden', "[$engine] ausgeblendet bleibt ausgeblendet, auch nach Ändern");
 // Tageslimit
 $ids = [];
-for ($i = 0; $i < 12; $i++) { try { $ids[] = (int)$act($C, 'tpl_save', ['kind' => 'scene', 'title' => 'Massen ' . $i, 'body' => $scene])['item']['id']; } catch (NcError $e) { break; } }
+for ($i = 0; $i < 12; $i++) { try { $ids[] = (int)$act($C, 'tpl_save', ['kind' => 'scene', 'title' => 'Massen ' . $i, 'body' => $sc(100 + $i)])['item']['id']; } catch (NcError $e) { break; } }
 $okn = 0; $lastErr = '';
 foreach ($ids as $x) { try { $act($B, 'tpl_report', ['id' => $x, 'reason' => 'spam']); $okn++; } catch (NcError $e) { $lastErr = $e->getMessage(); } }
 t(count($ids) === 10 && $okn === 10, "[$engine] mehrere Meldungen am Tag möglich");
 $more = [];
-for ($i = 0; $i < 12; $i++) { try { $more[] = (int)$act($D, 'tpl_save', ['kind' => 'scene', 'title' => 'Mehr ' . $i, 'body' => $scene])['item']['id']; } catch (NcError $e) { break; } }
+for ($i = 0; $i < 12; $i++) { try { $more[] = (int)$act($D, 'tpl_save', ['kind' => 'scene', 'title' => 'Mehr ' . $i, 'body' => $sc(200 + $i)])['item']['id']; } catch (NcError $e) { break; } }
 foreach ($more as $x) { try { $act($B, 'tpl_report', ['id' => $x, 'reason' => 'spam']); $okn++; } catch (NcError $e) { $lastErr = $e->getMessage(); } }
 t($okn === 18 && str_contains($lastErr, 'Höchstens 20'), "[$engine] höchstens 20 Meldungen am Tag je Person");
 // Löschen räumt Meldungen mit auf
 $act($A, 'tpl_del', ['id' => $tid]);
 $st = nc_db()->prepare('SELECT COUNT(*) FROM adult_tpl_reports WHERE tpl_id = ?'); $st->execute([$tid]);
 t((int)$st->fetchColumn() === 0, "[$engine] Löschen der Vorlage entfernt ihre Meldungen");
+// ---------- weiches Löschen, Hash, Protokoll ----------
+$H = $who('h'); $I = $who('i');
+$z = (int)$act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Zett', 'body' => $sc(300)])['item']['id'];
+$act($I, 'tpl_report', ['id' => $z, 'reason' => 'harm', 'note' => 'Beleg']);
+$act($H, 'tpl_del', ['id' => $z]);
+$st = nc_db()->prepare('SELECT status FROM adult_templates WHERE id = ?'); $st->execute([$z]);
+t($st->fetchColumn() === 'deleted' && ad99_open_reports($z) === 1, "[$engine] offene Meldungen: Löschen durch Teilende nur weich, Meldung bleibt");
+t(!array_filter($act($H, 'tpl_list', ['mine' => 1])['items'], fn($x) => $x['id'] === $z) && throws(fn() => $act($H, 'tpl_get', ['id' => $z]), '/nicht gefunden/'), "[$engine] weich gelöscht: für alle unsichtbar");
+t(throws(fn() => $act($H, 'tpl_save', ['id' => $z, 'kind' => 'scene', 'title' => 'Zett', 'body' => $sc(301)]), '/eigene Vorlage/'), "[$engine] weich gelöscht: nicht mehr änderbar");
+t((bool)array_filter($act($M, 'tpl_reports')['items'], fn($x) => $x['id'] === $z), "[$engine] Mods sehen die Meldung weiter");
+$re = $act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Zett neu', 'body' => $sc(300)]);
+t($re['item']['status'] === 'pending', "[$engine] gleicher Inhalt erneut hochgeladen → Prüfung");
+t($act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Anders', 'body' => $sc(302)])['item']['status'] === 'ok', "[$engine] anderer Inhalt geht normal");
+$act($M, 'tpl_queue', ['id' => $z, 'ok' => 1]);
+$st = nc_db()->prepare('SELECT COUNT(*) FROM adult_templates WHERE id = ?'); $st->execute([$z]);
+t((int)$st->fetchColumn() === 0 && ad99_open_reports($z) === 0, "[$engine] Mod-Freigabe einer weich gelöschten Vorlage löscht sie endgültig");
+$aud = function (string $like): int { $st = site_db()->prepare('SELECT COUNT(*) FROM audit_log WHERE action LIKE ?'); $st->execute([$like]); return (int)$st->fetchColumn(); };
+t($aud('18+-Vorlagen: Mod-Entscheidung%') >= 3 && $aud('18+-Vorlagen: Hinweis auf Minderjährige%') >= 1 && $aud('18+-Vorlagen: Gesperrter Inhalt%') >= 1, "[$engine] Mod-Entscheidungen, Minderjährigen-Hinweise und gesperrte Uploads protokolliert");
+
+// ---------- erneut zurückhalten nach Mod-Freigabe: ab 2 neuen Meldungen ----------
+$y = (int)$act($H, 'tpl_save', ['kind' => 'scene', 'title' => 'Ypsilon', 'body' => $sc(310)])['item']['id'];
+foreach (['r1', 'r2', 'r3'] as $k) $act($who($k), 'tpl_report', ['id' => $y, 'reason' => 'spam']);
+$act($M, 'tpl_queue', ['id' => $y, 'ok' => 1]);
+$r = $act($who('r4'), 'tpl_report', ['id' => $y, 'reason' => 'spam']);
+t(!$r['held'], "[$engine] nach Freigabe: 1 neue Meldung hält nicht zurück");
+$r = $act($who('r5'), 'tpl_report', ['id' => $y, 'reason' => 'spam']);
+t($r['held'], "[$engine] nach Freigabe: ab 2 neuen Meldungen wieder zurückgehalten");
+
+// ---------- Zuverlässigkeit und Tageslimit für Minderjährigen-Hinweise ----------
+$G = $who('g'); $E = $who('e'); $F = $who('f');
+$gs = []; for ($i = 0; $i < 8; $i++) $gs[] = (int)$act($G, 'tpl_save', ['kind' => 'scene', 'title' => 'Gee ' . $i, 'body' => $sc(400 + $i)])['item']['id'];
+for ($i = 0; $i < 3; $i++) { $act($E, 'tpl_report', ['id' => $gs[$i], 'reason' => 'spam']); $act($M, 'tpl_queue', ['id' => $gs[$i], 'ok' => 1]); }
+t(!ad99_reliable($E['vrc_id']) && ad99_reliable($B['vrc_id']), "[$engine] 3 abgelehnte Meldungen → unzuverlässig");
+$r = $act($E, 'tpl_report', ['id' => $gs[3], 'reason' => 'minor']);
+$rep = $act($M, 'tpl_reports')['items'];
+$it = array_values(array_filter($rep, fn($x) => $x['id'] === $gs[3]))[0] ?? null;
+t(!$r['held'] && $it && $it['urgent'] && $it['reports'][0]['reliable'] === false && $rep[0]['urgent'], "[$engine] unzuverlässig: Minderjährigen-Hinweis hält nicht sofort zurück, landet aber ganz oben bei den Mods");
+$held = 0; for ($i = 4; $i < 8; $i++) $held += $act($F, 'tpl_report', ['id' => $gs[$i], 'reason' => 'minor'])['held'] ? 1 : 0;
+t($held === 3, "[$engine] Sofort-Rückhalt je Person höchstens 3× am Tag");
+
 // Oberfläche: App und Webseite zeigen Lizenz und Melden, alle Texte maskiert
 foreach ([$root . '/assets/js/nexus-adult.js'] as $f) {
     $js = file_get_contents($f);
