@@ -9,6 +9,7 @@ Er verträgt sich mit **Pterodactyl** (Panel + Wings) auf demselben Server.
 |---|---|---|
 | `alles` (Standard) | alles von GitHub: Webseite (`ghostenode`, Apache + PHP-FPM), MariaDB, Discord-Bot (`node_discord`), HypeRate-Weiterleitung (`vrc_nexus`), TURN, Mumble, Poster-FTPS, Mail, Aufgabenplaner, Firewall, Backup | – |
 | `dienste` | nur Bot, HypeRate, TURN, Mumble, Firewall, Backup | Webseite, MySQL, FTP, Mail bleiben z. B. auf Plesk |
+| `wings` | reiner Gameserver-Knoten: nur Docker + Wings, Firewall, Zertifikat, Backup der Konfiguration – **kein** `setup.conf`, keine Webseite/Datenbank/Mail (siehe „Zweiter Knoten (nur Wings)“) | Webseite und Panel (Pelican) laufen auf dem ersten Server |
 
 Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnode/setup.conf`.
 
@@ -23,6 +24,7 @@ Die Rolle fragt das Script beim `install` ab. Sie steht danach in `/etc/ghostnod
 | `tls` | Let's-Encrypt-Zertifikat für alle Namen mit automatischer Verlängerung (gilt auch für coturn, Mumble und FTPS) | – |
 | `fw` | Firewall (ufw), fail2ban, automatische Sicherheitsupdates | – |
 | `web`, `db`, `ftp`, `mail`, `cron` | nur Rolle `alles`: Webseite, MariaDB, Poster-FTPS, Mailversand, Aufgabenplaner alle 5 min | `https://<domain>` |
+| `wings` (Rolle) | zweiter Server nur als Gameserver-Knoten – `ghostnode install --rolle=wings` (siehe „Zweiter Knoten (nur Wings)“) | `https://node2.<domain>:8080` (Wings-API) |
 | `social` (optional) | Mastodon über Docker Compose – nur mit `ghostnode mastodon install` bzw. `install --rolle=social` (siehe „Mastodon“) | `https://social.<domain>` |
 
 Das Server-Backup läuft täglich um 03:17 und wird 14 Tage aufbewahrt (`/var/backups/ghostnode`; ändern: `ghostnode backup einstellen --tage=N --zeit=HH:MM` oder Zentrale → 💾 Backup). Es enthält auch eine SQLite-Kopie der Webseiten-Datenbank (siehe „SQLite-Kopie im Backup“). Optional zusätzlich verschlüsselt in eine Cloud: siehe „Cloud-Kopie der Backups“.
@@ -1463,6 +1465,91 @@ ghostnode avatare [status|sync]   # sonst automatisch: bei ghostnode update und 
 - **Roundcube:** nicht abgeglichen – Roundcube hat kein Konto-Bild (nur Kontaktfotos im Adressbuch).
 - **Moderation:** Bilder sind öffentlich, nie 18+. Melden auf der Profilseite, Entfernen in Admin → 🖼 Profilbilder (Recht `avatars.moderate`), höchstens 5 Wechsel in 24 Stunden, alles im Protokoll.
 - **Tests:** `php tools/tests/avatar_test.php` (SQLite + MySQL), `bash tools/tests/avatar_root_test.sh` (läuft in `server_root_test.sh` mit).
+
+## Zweiter Knoten (nur Wings) (🎮 `ghostnode install --rolle=wings`)
+
+Ein zweiter Server nur für Spielserver: **Docker + Wings** (Pelican Wings v1.0.0, dieselbe Version und SHA-256 wie auf Node 1 – die Pins stehen nur in `server/module/30-pelican.sh`), ufw mit Docker-Kette, Let's-Encrypt-Zertifikat für den eigenen Namen, tägliches Backup der Konfiguration.
+Das Panel (Pelican 1.0.0) bleibt auf Node 1 (`panel.<domain>`). Der Knoten hat **keine** Webseite, Datenbank, Mail, Hilfsdienste (nginx, PHP, Bot …) und **kein** `/etc/ghostnode/setup.conf`: die Datei `/etc/ghostnode/wings.conf` macht ihn zum Wings-Knoten. Läuft auf **Debian 12 und Ubuntu 22.04/24.04**.
+
+```bash
+ghostnode install --rolle=wings --fqdn=node2.<domain> [--panel=https://panel.<domain>] [--ports=25565-25600,27015-27030] [--email=ADRESSE]
+ghostnode wings status | update | config [--datei=PFAD] | tls [--email=…] | firewall [--ports=…] | backup | check | start | stop | restart | logs | remove
+```
+
+### Schritt für Schritt
+
+1. **DNS:** A-Eintrag (und AAAA, falls IPv6) `node2.<domain>` → öffentliche IP des Knotens (kein Proxy/CDN davor). Ohne passenden Eintrag richtet das Script alles ein, holt aber kein Zertifikat – später `ghostnode wings tls`.
+2. **Einrichten** (als root auf Node 2; ein Tipp pro Zeile, die Fragen kommen am Terminal):
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/ghostnode-labs/ghostenode/main/server/install.sh | bash -s -- install --rolle=wings --fqdn=node2.<domain> --email=<adresse>
+   ```
+   `--panel=` entfällt, wenn das Panel unter `https://panel.<domain>` (gleiche Domain wie der Knoten, ohne `node2.`) läuft. Dieselbe Zeile ohne Argumente später führt ein **Update** aus (nie ein neues `install`).
+   Das Script prüft zuerst alle Eingaben (nichts wird verändert, solange etwas nicht stimmt) und richtet dann der Reihe nach ein: Grundpakete + Sicherheitsupdates + Zeit-Sync → Docker + Wings → Firewall → Zertifikat → Backup.
+3. **Knoten im Panel anlegen** (Panel auf Node 1 → Admin → Knoten → Neu):
+
+   | Feld | Wert |
+   |---|---|
+   | FQDN | `node2.<domain>` (muss genau so lauten – die Konfiguration verweist auf `/etc/letsencrypt/live/node2.<domain>/`) |
+   | Kommuniziert über SSL | **an** (HTTPS) · Hinter Proxy: aus |
+   | Daemon-Port / SFTP-Port | 8080 / 2022 |
+   | Speicher (RAM) | **45056 MiB**, Überbuchung **0 %** |
+   | Platte | **81920 MiB**, Überbuchung **0 %** |
+   | CPU | **1100 %** (11 von 12 Kernen), Überbuchung **0 %** |
+   | Upload-Größe | 100 MiB (Standard) |
+
+   (48 GB RAM − 45056 MiB lassen ~4 GiB für System + Docker; von den 100 GB bleiben ~15–20 GB für System, Docker-Abbilder und die lokalen Spielserver-Backups.)
+4. **Zuweisungen** (Panel → Knoten → Zuweisungen): die IP des Knotens mit den Spiel-Ports anlegen (Standard: 25565–25600 und 27015–27030; die Firewall erlaubt genau diese Bereiche, tcp + udp).
+5. **Konfiguration einfügen:** Panel → Knoten → **Konfiguration** → Text kopieren, auf Node 2:
+   ```bash
+   ghostnode wings config            # einfügen, Enter, Strg+D – die Eingabe ist unsichtbar
+   ghostnode wings config < config.yml          # oder von stdin
+   ghostnode wings config --datei=/root/config.yml   # oder aus einer Datei (danach löschen: shred -u /root/config.yml)
+   ```
+   Der Inhalt geht **nie** über die Befehlszeile. Geprüft werden: gültiges Block-YAML, `uuid`, `token_id`, `token`, **`remote` = die erwartete Panel-URL** (`ghostnode wings status` zeigt sie), `api.ssl.enabled: true`, Zertifikatspfade des Knotens, Ports. Erst dann wird `/etc/pelican/config.yml` geschrieben (0600 root, die alte als `config.yml.alt-<Zeit>` gesichert) und Wings (neu) gestartet. Bei einem Fehler bleibt alles, wie es war; Meldungen nennen nur Feldnamen/Zeilennummern, nie den Token.
+   Der **Auto-Deploy-Befehl** des Panels (`wings configure --token …`) wird bewusst nicht durchgereicht: der Token stünde in der Argumentliste (sichtbar in `ps` und der Shell-Chronik).
+6. **Prüfen:** `ghostnode check` (auf Node 2) und im Panel muss der Knoten grün („Herzschlag“) sein; dann Server auf dem Knoten anlegen.
+
+### Was das Script tut (und nie tut)
+
+| Bereich | Verhalten |
+|---|---|
+| Grundsystem | Pakete: `ca-certificates curl gnupg iptables iproute2 ufw unattended-upgrades python3 cron logrotate openssl age`; **nur Sicherheitsupdates** (`/etc/apt/apt.conf.d/52ghostnode-wings-upgrades`, `#clear` + `-security`, kein automatischer Neustart; Docker kommt aus eigener Quelle und wird so nie automatisch aktualisiert); Zeit-Sync: `systemd-timesyncd`, aber **nur**, wenn kein chrony/ntp/ntpsec da ist; Swap nur **geprüft** (Warnung mit Befehl, nichts wird angelegt) |
+| SSH | **nur prüfen und warnen** (Passwort-Anmeldung, root-Anmeldung per Passwort); `sshd` wird nie geändert, nie neu gestartet. Sicher umstellen: `ghostnode sshkey add …`, dann `ghostnode sshkey lock` |
+| Docker | Docker CE aus dem offiziellen Repo (`download.docker.com`, Debian: `bookworm`, Ubuntu: Codename), Schlüssel nur mit festem Fingerabdruck, Hauptversion 29 festgenagelt; `default-address-pools` 172.24.0.0/14 (je /24, eigene Konstante `WNG_DOCKER_POOL`); ist Docker schon da, wird nichts neu gestartet und kein Container angefasst (der Bereich gilt ab dem nächsten Docker-Neustart); eine eigene Einstellung in `daemon.json` bleibt |
+| Wings | `/usr/local/bin/pelican-wings` + Dienst `pelican-wings` (Start erst mit Konfiguration **und** Zertifikat – sonst Absturzschleife), Ordner `/etc/pelican`, `/var/lib/pelican`; falsche SHA-256 → Abbruch, nichts eingebaut |
+| Firewall | eingehend **nur**: SSH (alle erkannten Ports: `sshd -T`, lauschende sshd, `ssh.socket`, **und der Port der laufenden Sitzung**), Wings-API 8080 und SFTP 2022 (für alle Quellen offen – auch Browser sprechen direkt mit dem Knoten), Spiel-Ports (`--ports=`, Standard `25565-25600,27015-27030`, tcp + udp als manuelle Regeln in `/etc/ghostnode/firewall.rules` → ufw **und** Docker-Kette `GN-FW`, wie `ghostnode firewall`). Port 80 nur während der Zertifikat-Ausstellung/-Verlängerung. **Reihenfolge:** erst alle SSH-Regeln, dann Prüfung, dass sie wirklich in ufw stehen (sonst Abbruch ohne Änderung), dann „eingehend sperren“ + Einschalten. Vorhandene Regeln bleiben; ufw wird nie zurückgesetzt; `DOCKER-USER` wird wie auf Node 1 (`ghostnode-docker-fw`) aufgebaut |
+| Zertifikat | `certbot certonly --standalone` für genau `node2.<domain>` (Name = FQDN, wie Wings es erwartet); Verlängerung über `certbot.timer`; Hooks in `/etc/letsencrypt/renewal-hooks/{pre,post,deploy}/ghostnode-wings.sh`: pre öffnet Port 80 (nur die eigene ufw-Regel, Merker `/var/lib/ghostnode/wings-acme.opened`), post schließt ihn, deploy startet Wings neu (Spielserver laufen weiter) |
+| Backup | täglich 03:17 (`ghostnode backup einstellen --tage=N --zeit=HH:MM`), 14 Tage, `/var/backups/ghostnode`: `/etc/ghostnode` und `/etc/pelican` (mit dem Wings-Token), **verschlüsselt** mit dem Backup-Schlüssel der Besitzerin (age). Die **Spielserver-Daten** (`/var/lib/pelican/volumes`) und die **Spielserver-Backups** gehören nicht dazu |
+| Spielserver-Backups | macht Wings lokal nach `/var/lib/pelican/backups` (Panel → Server → Backups; pro Server eine Grenze setzen, sonst läuft die 100-GB-Platte voll – `ghostnode check` warnt ab < 10 % bzw. < 10 GiB frei, Fehler ab < 2 GiB) |
+
+### Befehle auf dem Wings-Knoten
+
+`install --rolle=wings`, `update`, `check`, `wings …`, `backup [einstellen|pruefen]`, `firewall …` (weitere Spiele: `ghostnode firewall auf 7777 udp Palworld` – bleibt; die Standard-Ports ändert nur `wings firewall --ports=…`, `firewall zu` gilt bis zum nächsten `update`), `sshkey …`, `crons`, `dns …` (Sekundär), `cli`, `help`. Alles andere (Webseite, Panel, Mail, Mastodon, `speicher` …) lehnt das Script mit Hinweis ab – damit nie versehentlich ein zweites „alles“ eingerichtet wird (`ghostnode install` ohne `--rolle=wings` bricht ab, `install.sh` ohne Argumente macht auf einem Wings-Knoten ein `update`). Die Rolle lehnt der Server mit `setup.conf` (Node 1), mit Panel oder mit Pterodactyl ab.
+
+- `ghostnode update` (Node 2): Script aktualisieren (wie sonst: signiert bzw. von Hand), vor einem Wings-Versionswechsel ein Backup, dann Wings/Docker-Bereich/Firewall/Hooks/Backup auf den festen Stand, danach `check`. **Reihenfolge bei neuer Pelican-Version:** zuerst Node 1 (Panel + Wings), dann Node 2.
+- `ghostnode wings stop|start|restart`: nur der Wings-Dienst. **Spielserver-Container laufen weiter**, aber das Panel erreicht sie dann nicht (kein Konsole/SFTP/Dateien). Für Wartung die Spielserver vorher im Panel stoppen.
+- `ghostnode wings remove [--yes]`: Wings-Dienst, -Programm, Hooks und die Spiel-Port-Regeln weg (mit Backup vorher); `/etc/pelican`, `/var/lib/pelican` (Spielserver!), Docker, Zertifikat und die ufw-Regeln für SSH/Wings bleiben.
+- `ghostnode check` prüft: Wings läuft + API lauscht, Panel erreichbar, Zertifikat (Warnung < 14 Tage, Fehler abgelaufen), Verlängerungs-Hooks, ufw aktiv + „eingehend gesperrt“ + jeder SSH-Port + Wings-Ports, Port 80 nicht dauerhaft offen, Docker läuft + Adressbereich gesetzt + `DOCKER-USER → GN-FW`, freier Platz, Swap, SSH-Einstellungen, Zeit-Sync, Sicherheitsupdates, „Neustart nötig“, Backup.
+
+### DNS-Sekundär (ns2) auf dem Wings-Knoten
+
+Der Knoten kann zusätzlich der Sekundär-Nameserver ns2 sein (`ghostnode dns sekundaer einrichten --datei=KOPPLUNG`, Knot – siehe „Eigene Nameserver“ → „Auf dem zweiten Server (ns2)“; `ghostnode dns …` ist auf dem Wings-Knoten erlaubt). Die Wings-Rolle arbeitet damit zusammen:
+- **Firewall:** die 53/udp+53/tcp-Freigabe von `dns sekundaer` bleibt immer (die Wings-Firewall entfernt nur eigene `gn-fw:`-Regeln) und wird bei jedem `wings firewall`/`update` vor dem Einschalten mitgesetzt, wenn Knot eingerichtet ist; `--ports=` darf 53 nicht überlappen.
+- **update/check:** `ghostnode update` pflegt einen eingerichteten DNS-Sekundär mit (`dns_update`: knot.conf, Backup-Hook); `ghostnode check` meldet „Knot läuft“ und „53 in ufw offen“ (sonst Fehler).
+- **Rolle:** `update` richtet auf einem Wings-Knoten nie die Webseite, Datenbank oder ein Panel nach – die gespeicherte Rolle (`wings.conf`, kein `setup.conf`) bleibt.
+
+### Not-Aus / Wartung
+
+Auf Node 1 gibt es **keine** Wache, die Wings anhält (die Not-Aus-Wachen betreffen Pixelfed/FediFetcher/Social API; das Panel hat nur `ghostnode pelican wartung` für sich selbst). Der Not-Aus der Webseite betrifft 18+-Inhalte, nicht die Spielserver – Node 2 braucht deshalb keine eigene Wache (und hat auch keine Webseite, die ihn auslösen könnte). Wartung: Spielserver im Panel stoppen, dann `ghostnode wings stop`.
+
+### Zusatzspeicher (Storage Box) – **unsicher, nicht freigeschaltet**
+
+Der Bereich `pelican-backups` des Zusatzspeichers (`ghostnode speicher`) gilt für Node 1 (Wings-Backups von dort). Auf Node 2 ist `ghostnode speicher` bewusst **nicht** freigeschaltet: Das Modul setzt `setup.conf`, den Wächter (`ghostnode-watchdog` hängt abgefallene Mounts neu ein) und den Server-Agent voraus, die es auf dem Wings-Knoten nicht gibt – ein stiller Ausfall des Mounts ließe Wings in den leeren Ordner schreiben. Spielserver-Backups bleiben deshalb lokal (siehe oben). Wer sie auslagern will: im Panel pro Knoten ein S3-Backup-Ziel (Pelican) nutzen – die Hetzner Storage Box spricht kein S3 – oder die Freischaltung als eigene Aufgabe prüfen lassen.
+
+### Tests
+
+`bash tools/tests/wings_root_test.sh` (läuft mit `server_root_test.sh`): Eingaben (FQDN, Panel-URL, Ports), SSH-Ports, YAML-Prüfung (falsche Panel-URL, kaputte YAML, Token nie in der Ausgabe), Konfiguration schreiben/ablehnen, Hooks, Firewall-Reihenfolge samt Aussperr-Schutz, **ganzer Ablauf auf Debian 12 und Ubuntu** in einem Mount-Namespace mit Attrappen (kein echtes apt/systemd/ufw/certbot/Netz), falsche SHA-256 → nichts eingebaut, falscher Docker-Schlüssel → Abbruch.
+Nicht getestet (nur auf einem echten Server prüfbar): echtes Let's Encrypt, echtes `ufw`/Docker-`iptables`-Verhalten, Wings gegen ein echtes Panel, Debian 12 mit echtem `apt`.
 
 ## Versionen aktualisieren (🔄)
 
