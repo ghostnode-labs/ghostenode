@@ -8,10 +8,12 @@ declare(strict_types=1);
  *   • Paar-Profile: zwei freigegebene Konten, beide bestätigen (auch jede Änderung)
  *   • Vorlagen-Bibliothek: Fantasien und Szenen teilen, bewerten (1–5), übernehmen; Wortfilter → Prüfung durch Mods
  *   • Grenzen-Vorschau bei 18+-Anfragen (Text aus dem Grenzen-Profil der App, freiwillig)
+ *   • 9.9: Lizenz-Hinweis und Meldeweg für Vorlagen (adult99.php)
  * Alles läuft über nc_db() und damit auch unter MySQL (Übersetzung in inc/core/database.php).
  */
 
 const AD_KINDS = ['fantasy' => '🎭 Fantasie', 'scene' => '🧱 Szene'];
+require_once __DIR__ . '/adult99.php';   // 9.9: Lizenz & Melden
 
 function ad_schema(): void {
     static $done = false;
@@ -189,6 +191,7 @@ function ad_tpl_pub(array $r, array $who, bool $full = false): array {
     $o = ['id' => (int)$r['id'], 'kind' => $r['kind'], 'title' => $r['title'], 'descr' => $r['descr'], 'author' => (string)($names[$r['author']] ?? ''), 'own' => $r['author'] === $who['vrc_id'],
         'status' => $r['status'], 'uses' => (int)$r['uses'], 'count' => (int)$s['n'], 'avg' => $s['n'] ? round((float)$s['a'], 1) : 0, 'my_stars' => (int)$m->fetchColumn(), 'created' => (int)$r['created']];
     if ($full) $o['body'] = json_decode($r['body'], true);
+    if (function_exists('ad99_pub')) $o += ad99_pub($r, $who);   // 9.9: Lizenz, Meldungen
     return $o;
 }
 function ad_tpl_save(array $who, array $in): array {
@@ -203,12 +206,16 @@ function ad_tpl_save(array $who, array $in): array {
     if ($id) {
         $r = ad_tpl_row($id);
         if ($r['author'] !== $who['vrc_id']) throw new NcError('Nur die eigene Vorlage lässt sich ändern.');
-        $db->prepare('UPDATE adult_templates SET title = ?, descr = ?, body = ?, status = ?, updated = ? WHERE id = ?')->execute([$title, $descr, $body, $held ? 'pending' : 'ok', time(), $id]);
+        // 9.9: von Mods ausgeblendet bzw. wegen Meldungen zurückgehalten → bleibt so, bis ein Mod entscheidet (Ändern hebt das nicht auf)
+        $status = $r['status'] === 'hidden' ? 'hidden' : ($held || ($r['status'] === 'pending' && ad99_open_reports($id) > 0) ? 'pending' : 'ok');
+        $db->prepare('UPDATE adult_templates SET title = ?, descr = ?, body = ?, status = ?, updated = ? WHERE id = ?')->execute([$title, $descr, $body, $status, time(), $id]);
+        $held = $status !== 'ok';
     } else {
         $n = $db->prepare('SELECT COUNT(*) FROM adult_templates WHERE author = ? AND created > ?'); $n->execute([$who['vrc_id'], time() - 86400]);
         if ((int)$n->fetchColumn() >= 10) throw new NcError('Höchstens 10 neue Vorlagen pro Tag.');
         $db->prepare('INSERT INTO adult_templates (kind, title, descr, body, author, status, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([$kind, $title, $descr, $body, $who['vrc_id'], $held ? 'pending' : 'ok', time(), time()]);
         $id = (int)$db->lastInsertId();
+        if (isset($in['license']) && isset(AD99_LIC[(string)$in['license']])) { ad99_schema(); $db->prepare('UPDATE adult_templates SET license = ? WHERE id = ?')->execute([(string)$in['license'], $id]); }   // 9.9
     }
     return ['item' => ad_tpl_pub(ad_tpl_row($id), $who, true), 'msg' => $held ? '⏳ Gespeichert – wird wegen des Wortfilters erst geprüft.' : '📚 Vorlage geteilt.'];
 }
@@ -242,13 +249,14 @@ function ad_tpl_rate(array $who, int $id, int $stars): array {
 function ad_tpl_del(array $who, int $id): array {
     $r = ad_tpl_row($id);
     if ($r['author'] !== $who['vrc_id'] && empty($who['_mod'])) throw new NcError('Nur die eigene Vorlage lässt sich löschen.');
+    ad99_forget($id);   // 9.9
     nc_db()->prepare('DELETE FROM adult_tpl_votes WHERE tpl_id = ?')->execute([$id]);
     nc_db()->prepare('DELETE FROM adult_templates WHERE id = ?')->execute([$id]);
     return ['msg' => 'Vorlage gelöscht.'];
 }
 function ad_tpl_queue(array $who, ?int $id = null, bool $ok = false): array {
     nc_require_mod($who);
-    if ($id) nc_db()->prepare('UPDATE adult_templates SET status = ? WHERE id = ?')->execute([$ok ? 'ok' : 'hidden', $id]);
+    if ($id) { nc_db()->prepare('UPDATE adult_templates SET status = ? WHERE id = ?')->execute([$ok ? 'ok' : 'hidden', $id]); ad99_resolve($id); }   // 9.9: Entscheidung schließt die Meldungen
     $st = nc_db()->prepare("SELECT * FROM adult_templates WHERE status = 'pending' ORDER BY id LIMIT 100"); $st->execute();
     return ['items' => array_map(fn($r) => ad_tpl_pub($r, $who, true), $st->fetchAll(PDO::FETCH_ASSOC))];
 }
@@ -285,5 +293,5 @@ function ad_action(array $who, string $a, array $in): ?array {
         case 'tpl_del': return ad_tpl_del($who, (int)($in['id'] ?? 0));
         case 'tpl_queue': return ad_tpl_queue($who, isset($in['id']) ? (int)$in['id'] : null, !empty($in['ok']));
     }
-    return null;
+    return ad99_action($who, $a, $in);   // 9.9: tpl_license, tpl_report, tpl_reports, tpl_meta
 }

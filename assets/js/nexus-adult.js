@@ -1,6 +1,7 @@
 /* VRC Nexus 7.3.2 – 🔞 Paar-Profile und Vorlagen-Bibliothek (nur mit Verified 18+ und NSFW; der Server prüft jede Anfrage).
  * Gleiche Datei in Nexus Web (NexusWebKit, Aktionen nw_club_*) und in der App (NexusUI, Aktionen club_* → nexusclubs.php).
- * In der App lassen sich Vorlagen direkt als eigene Fantasie bzw. Szene übernehmen und eigene teilen. Alle Nutzertexte werden maskiert. */
+ * In der App lassen sich Vorlagen direkt als eigene Fantasie bzw. Szene übernehmen und eigene teilen. Alle Nutzertexte werden maskiert.
+ * 9.9: Lizenz-Hinweis je Vorlage (nur die teilende Person ändert ihn), Melden mit Grund, Prüf-Liste für Mods (Server prüft Rechte). */
 (function () {
     const APP = !window.NexusWebKit;
     const K = window.NexusWebKit || (window.NexusUI && { api: window.NexusUI.api, toast: (m, k) => window.NexusUI.toast(m, k === 'error'), esc: window.NexusUI.esc });
@@ -12,6 +13,8 @@
     const stars = (n, pick) => [1, 2, 3, 4, 5].map(i => pick ? '<button type="button" class="gnx-star' + (i <= n ? ' on' : '') + '" data-star="' + i + '">★</button>' : (i <= Math.round(n) ? '★' : '☆')).join('');
     const KIND = { fantasy: '🎭 Fantasie', scene: '🧱 Szene' };
     let filt = { kind: '', sort: 'top', q: '', mine: false };
+    let meta = null;   // 9.9: Lizenzen und Meldegründe vom Server (tpl_meta)
+    const getMeta = () => meta ? Promise.resolve(meta) : call('tpl_meta', {}).then(m => (meta = m));
 
     // ---------------- Paar-Profil ----------------
     function couple(box) {
@@ -65,9 +68,15 @@
         const rd = () => call('tpl_list', filt).then(d => {
             $('[data-list]', box).innerHTML = d.items.length ? d.items.map(t => '<div class="nw-card gnx-tpl" data-t="' + t.id + '" style="cursor:pointer"><div class="nw-row"><b>' + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</b>'
                 + (t.status !== 'ok' ? ' <span class="nw-muted">⏳ wird geprüft</span>' : '') + '<span class="sp"></span><span class="gnx-stars">' + stars(t.avg) + '</span> <span class="nw-muted">(' + t.count + ') · 📥 ' + t.uses + '</span></div>'
-                + (t.descr ? '<div class="nw-text">' + esc(t.descr) + '</div>' : '') + '<div class="nw-muted">von ' + esc(t.author || '?') + '</div></div>').join('') : 'Nichts gefunden.';
+                + (t.descr ? '<div class="nw-text">' + esc(t.descr) + '</div>' : '') + '<div class="nw-muted">von ' + esc(t.author || '?') + (t.license_label ? ' · 📜 ' + esc(t.license_label) : '') + '</div></div>').join('') : 'Nichts gefunden.';
             $$('[data-t]', box).forEach(el => el.onclick = () => one(box, +el.dataset.t));
         }).catch(e => { $('[data-list]', box).innerHTML = '<div class="vx-error">' + esc(e.message) + '</div>'; });
+        call('tpl_reports', {}).then(d => {   // 9.9: nur Mods mit 18+-Freigabe bekommen eine Antwort – sonst bleibt der Bereich weg
+            const card = document.createElement('div'); card.className = 'nw-card';
+            card.innerHTML = '<div class="nw-row"><h3 style="margin:0">🛡 Prüfen</h3><span class="sp"></span><button type="button" class="btn btn-sm" data-modq>Gemeldet &amp; zurückgehalten anzeigen</button></div><div data-modl></div>';
+            box.appendChild(card);
+            $('[data-modq]', card).onclick = () => modList($('[data-modl]', card), d.items);
+        }).catch(() => {});
         $('[data-k]', box).onchange = e => { filt.kind = e.target.value; rd(); };
         $('[data-s]', box).onchange = e => { filt.sort = e.target.value; rd(); };
         $('[data-mine]', box).onchange = e => { filt.mine = e.target.checked; rd(); };
@@ -79,10 +88,23 @@
             const t = d.item;
             box.innerHTML = '<div class="nw-card"><div class="nw-row"><button type="button" class="btn btn-sm" data-back>← Zurück</button><span class="sp"></span><span class="gnx-stars">' + stars(t.avg) + '</span> <span class="nw-muted">(' + t.count + ') · 📥 ' + t.uses + '</span></div>'
                 + '<h3>' + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</h3>' + (t.descr ? '<div class="nw-text">' + esc(t.descr) + '</div>' : '')
-                + '<pre class="gnx-body">' + esc(bodyText(t)) + '</pre><div class="nw-muted">von ' + esc(t.author || '?') + '</div>'
+                + '<pre class="gnx-body">' + esc(bodyText(t)) + '</pre><div class="nw-muted">von ' + esc(t.author || '?') + (t.license_label ? ' · 📜 Lizenz: ' + esc(t.license_label) : '') + '</div>'
+                + '<div data-lic></div>'
                 + '<div class="nw-row" style="margin-top:8px">' + (t.own ? '' : '<span>Deine Bewertung:</span> <span data-rate>' + stars(t.my_stars, true) + '</span>') + '<span class="sp"></span>'
                 + (APP ? '<button type="button" class="btn btn-sm btn-gold" data-use>📥 Übernehmen</button>' : '') + (t.own ? '<button type="button" class="btn btn-sm btn-danger" data-del>Löschen</button>' : '') + '</div></div>';
             $('[data-back]', box).onclick = () => library(box);
+            getMeta().then(m => {   // 9.9: eigene Vorlage → Lizenz wählen; fremde → melden
+                const el = $('[data-lic]', box); if (!el) return;
+                if (t.own) {
+                    el.innerHTML = '<div class="nw-row"><label>📜 Lizenz <select data-licsel>' + Object.entries(m.licenses).map(([k, l]) => '<option value="' + esc(k) + '"' + (t.license === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></label></div>';
+                    $('[data-licsel]', el).onchange = e => call('tpl_license', { id, license: e.target.value }).then(r => toast(r.msg)).catch(fail);
+                } else if (t.reported) el.innerHTML = '<div class="nw-muted">⚑ Von dir gemeldet – danke.</div>';
+                else {
+                    el.innerHTML = '<details><summary>⚑ Melden</summary><div class="nw-row"><select data-rr aria-label="Grund"><option value="">Grund wählen …</option>' + Object.entries(m.reasons).map(([k, l]) => '<option value="' + esc(k) + '">' + esc(l) + '</option>').join('') + '</select>'
+                        + '<input data-rn maxlength="300" placeholder="Kurze Notiz (optional)" aria-label="Notiz"><button type="button" class="btn btn-sm btn-danger" data-rs>Melden</button></div></details>';
+                    $('[data-rs]', el).onclick = () => call('tpl_report', { id, reason: $('[data-rr]', el).value, note: $('[data-rn]', el).value }).then(r => { toast(r.msg); if (r.held) library(box); else one(box, id); }).catch(fail);
+                }
+            }).catch(() => {});
             $$('[data-star]', box).forEach(b => b.onclick = () => call('tpl_rate', { id, stars: +b.dataset.star }).then(r => { toast(r.msg); one(box, id); }).catch(fail));
             const del = $('[data-del]', box); if (del) del.onclick = () => confirm('Vorlage löschen?') && call('tpl_del', { id }).then(r => { toast(r.msg); library(box); }).catch(fail);
             const use = $('[data-use]', box); if (use) use.onclick = () => call('tpl_get', { id, use: 1 }).then(r => {
@@ -90,6 +112,20 @@
                 if (t.kind === 'fantasy') return api('nsfwx_fantasy_save', { title: t.title, place: b.place, mood: b.mood, roles: JSON.stringify(b.roles || []), limits: b.limits, safeword: b.safeword });
                 return api('toys_scenes_save', { name: t.title, steps: JSON.stringify(b.steps || []), rounds: b.rounds, ramp: b.ramp });
             }).then(r => toast((r && r.msg) || '📥 Übernommen.')).catch(fail);
+        }).catch(fail);
+    }
+
+    /** 9.9: Mods – gemeldete und zurückgehaltene Vorlagen; die Entscheidung schließt die Meldungen (Server prüft Mod-Recht und 18+) */
+    function modList(el, reported) {
+        el.innerHTML = '<div class="nw-muted">Lade …</div>';
+        call('tpl_queue', {}).then(q => {
+            const seen = new Set(), items = [];
+            for (const t of [...(q.items || []), ...(reported || [])]) if (!seen.has(t.id)) { seen.add(t.id); items.push(t); }
+            el.innerHTML = items.length ? items.map(t => '<div class="nw-card"><b>' + esc(KIND[t.kind] || '') + ' · ' + esc(t.title) + '</b> <span class="nw-muted">' + esc(t.status) + ' · von ' + esc(t.author || '?') + '</span>'
+                + '<pre class="gnx-body">' + esc(bodyText(t)) + '</pre>'
+                + ((t.reports || []).length ? '<ul>' + t.reports.map(r => '<li>⚑ ' + esc(r.label) + (r.note ? ' – ' + esc(r.note) : '') + '</li>').join('') + '</ul>' : '')
+                + '<div class="nw-row"><span class="sp"></span><button type="button" class="btn btn-sm btn-gold" data-mok="' + t.id + '">✔ Freigeben</button><button type="button" class="btn btn-sm btn-danger" data-mhide="' + t.id + '">🙈 Ausblenden</button></div></div>').join('') : '<div class="nw-muted">Nichts zu prüfen.</div>';
+            el.querySelectorAll('[data-mok],[data-mhide]').forEach(b => b.onclick = () => call('tpl_queue', { id: +(b.dataset.mok || b.dataset.mhide), ok: b.dataset.mok ? 1 : 0 }).then(() => call('tpl_reports', {})).then(d => { toast('Erledigt.'); modList(el, d.items); }).catch(fail));
         }).catch(fail);
     }
 
