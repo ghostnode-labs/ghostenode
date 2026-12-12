@@ -104,7 +104,7 @@ $cF = $cols[0] ?? ''; $cP = $cols[1] ?? ''; $cW = $cols[2] ?? ''; $cD = $cols[3]
 t(str_contains($cF, 'Idee mit Team-Stimme Alpha') && str_contains($cF, 'href="feedback.php?id=' . $iOk . '"') && str_contains($cF, 'Idee mit Team-Stimme Beta') && str_contains($cF, 'Geplante Idee Kappa'), 'Verfolgt zeigt die Ideen mit Team-Stimme samt Link');
 $bad = true; foreach (['Fehler mit Team-Stimme', 'Zurückgehaltene', 'Ausgeblendete', 'Zusammengeführte', 'Erledigte Idee', 'Abgelehnte', 'nur mit Community-Stimme', 'ganz ohne Stimmen', 'gesperrten Teamkonto', 'Szenen-Vorlagen mit Grenzen'] as $x) if (str_contains($body, $x)) $bad = false;
 t($bad, 'Verfolgt: nichts von Fehlern, Zurückgehaltenem, Zusammengeführtem, Erledigtem, 18+ oder ohne Team-Stimme im HTML');
-t(!str_contains($body, 'Ideen im Feedback mit 👍 markieren'), 'Hinweis für das Team nicht für Gäste');
+t(!str_contains($body, 'Ideen im Feedback mit ▲ markieren'), 'Hinweis für das Team nicht für Gäste');
 preg_match_all('/<details class="rm-topic"[^>]*><summary><span class="ic"[^>]*>[^<]*<\/span><b>([^<]*)<\/b>/u', $body, $m);
 $labels = $m[1];
 t(count($labels) > 20 && !array_filter($labels, fn($l) => preg_match('/^(v\s*)?\d+\.\d/u', $l) || preg_match('/\d+\.\d+ – /u', $l)), 'keine Versionsnummern in den Themen-Überschriften (' . count($labels) . ' Themen)');
@@ -128,9 +128,9 @@ t(!$leaks($body), 'Gast: kein 18+-Punkt im Klartext' . ($leaks($body) ? ' – ' 
 t(str_contains($body, '🔞 ***') && !str_contains($body, 'NSFW'), 'Gast: nur „🔞 ***“, auch die Themen-Überschriften der 18+-Bereiche sind maskiert');
 $jFan = w94b_login($U['fan']); $pf = req('/Roadmap.php', $jFan);
 t($pf['code'] === 200 && !$leaks($pf['body']) && !str_contains($pf['body'], 'NSFW'), 'angemeldet ohne Verified 18+: kein 18+-Klartext');
-t(!str_contains($pf['body'], 'Ideen im Feedback mit 👍 markieren'), 'Hinweis für das Team nicht für normale Konten');
+t(!str_contains($pf['body'], 'Ideen im Feedback mit ▲ markieren'), 'Hinweis für das Team nicht für normale Konten');
 $jTeam = w94b_login($U['team']); $pt = req('/Roadmap.php', $jTeam);
-t(str_contains($pt['body'], 'Ideen im Feedback mit 👍 markieren damit') || str_contains($pt['body'], 'Ideen im Feedback mit 👍 markieren, damit sie hier erscheinen.'), 'Team-Mitglied sieht den Hinweis zum Markieren');
+t(str_contains($pt['body'], 'Ideen im Feedback mit ▲ markieren damit') || str_contains($pt['body'], 'Ideen im Feedback mit ▲ markieren, damit sie hier erscheinen.'), 'Team-Mitglied sieht den Hinweis zum Markieren');
 
 // Abstimmen in der Planung funktioniert weiter (gleicher Weg, CSRF)
 $pcol = preg_split('/<section class="rm-col /', $pf['body']); array_shift($pcol);

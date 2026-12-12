@@ -1196,7 +1196,7 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
             <?php if ($rm_follow): ?>
             <ul class="rm-fol"><?php foreach ($rm_follow as $f): ?><li><a href="feedback.php?id=<?= (int)$f['id'] ?>" data-no-i18n><?= e($f['title']) ?></a><span class="rm-fmeta"><?= e($f['product_label']) ?> · ▲ <?= (int)$f['votes'] ?></span></li><?php endforeach; ?></ul>
             <?php else: ?><p class="rm-note">Noch nichts verfolgt. Sobald das Team Ideen im Rückmelde-Center mit „gefällt mir“ markiert, erscheinen sie hier.</p><?php endif; ?>
-            <?php if ($rm_team): ?><p class="rm-note">Ideen im Feedback mit 👍 markieren, damit sie hier erscheinen.</p><?php endif; ?>
+            <?php if ($rm_team): ?><p class="rm-note">Ideen im Feedback mit ▲ markieren, damit sie hier erscheinen.</p><?php endif; ?>
             <a class="btn btn-sm" href="feedback.php">Ideen ansehen oder melden</a>
         </section>
         <section class="rm-col rm-col-plan sz-s" aria-labelledby="rmH1">
