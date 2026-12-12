@@ -611,3 +611,14 @@ HTTP 429 mit Wiederholung, Sperre gegen Parallel-Läufe, unsichere Werte verworf
 News-Parser (XXE, Entity-Bombe, Skripte, falsche Links, Kürzung auf 300 Zeichen) und Titel-Zuordnung, GamerPower (Cache 1 h, alter Stand bei Ausfall, Filter),
 Cheats (Regeln, Links, Tageslimit/Minutenbremse, Moderation mit Recht und Protokoll, Melden ab 3 → zurück in die Warteschlange, Abstimmen, Panik/Wartung),
 Merkliste, die Seite über HTTP (CSRF `_csrf` + `_t`, Escaping, 4er-Raster, keine externen Bilder), die Zentrale (Rechte, Feeds, Import anfordern) und das Steam-Titelbild (nur Server-Abruf, nur mit Schalter).
+
+## Zweiter Knoten „nur Wings“ (server/module/68-wings.sh, `ghostnode install --rolle=wings`)
+
+Nur Attrappen (apt, systemd, ufw, docker, certbot, curl, sshd, iptables); der ganze Ablauf läuft als root in einem eigenen Mount-Namespace (`unshare -m`, tmpfs über /etc/ghostnode, /etc/pelican, /usr/local, …) – nie das echte System.
+
+```bash
+bash tools/tests/wings_root_test.sh < /dev/null   # läuft auch in server_root_test.sh; ohne root nur der Funktionsteil
+```
+
+Geprüft werden u. a.: Eingaben (FQDN, Panel-URL, Ports), YAML-Prüfung (falsche Panel-URL, kaputte YAML, Token nie in Ausgabe/Argumenten), Firewall-Reihenfolge (SSH vor dem Einschalten, Aussperr-Schutz), Hooks (Port 80 nur für ACME), DNS-Sekundär (53 bleibt, update pflegt, check prüft), Debian 12 + Ubuntu, falsche SHA-256 und falscher Docker-Schlüssel → nichts eingebaut, update installiert nie die Webseite.
+

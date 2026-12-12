@@ -68,6 +68,9 @@ Einstellungen
            subuser-picker [an|aus]                 Unterbenutzer aus vorhandenen Panel-Konten wählen (Suche ohne E-Mail; Standard: an)
            sso [an|aus|status]                     Anmeldung nur über GhostNode (automatisch, Standard: an) – Notzugang /login?lokal=1
            grenzen [status|sync]                   Grenzen je Rolle (Server, CPU, RAM, Platte) ins Panel; Server ohne Panel-Recht sperren
+  wings [status|update|config|tls|firewall|backup|check|start|stop|restart|logs|remove]
+                    🎮 Zweiter Knoten „nur Wings“ (Gameserver ohne Webseite; das Panel läuft auf dem ersten Server): Konfiguration aus dem Panel
+                    (config: von stdin oder --datei=PFAD, geprüft, Token nie sichtbar), Zertifikat (tls), Firewall (firewall --ports=…), Backup
   mastodon [status|install|update|remove|logs]    Mastodon auf social.<domain> – optional (Docker Compose)
            admin @name E-MAIL | register offen|antrag|zu    Besitzer-Konto anlegen · Registrierung (Standard: zu)
            theme [an|aus]                          GhostNode-Look (eigenes CSS; Standard: an)
@@ -184,6 +187,8 @@ Einrichtung
   install           alles einrichten (fragt nach Domain, E-Mail und Schlüsseln)
   install --rolle=panel   zusätzlich das Gameserver-Panel (Pelican) einrichten
   install --rolle=social  zusätzlich Mastodon (social.<domain>) einrichten
+  install --rolle=wings --fqdn=node2.<domain> [--panel=https://panel.<domain>] [--ports=25565-25600,27015-27030] [--email=ADRESSE]
+                    ganzer Server nur als Gameserver-Knoten (Docker + Wings, ohne Webseite/Datenbank/Mail) – siehe server/ROOTSERVER.md
   cli               den Befehl „ghostnode“ (und Tab-Vervollständigung) neu anlegen
   help              diese Hilfe
 
