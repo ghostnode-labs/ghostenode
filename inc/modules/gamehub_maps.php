@@ -526,6 +526,7 @@ function gh_mio_plan(string $raw, int $mapId, ?Db $db = null): array {
             foreach (['kategorie', 'titel'] as $kk) if (!isset($r[$kk]) || !is_string($r[$kk])) throw new GhRule('Feld „' . $kk . '“ fehlt oder ist kein Text');
             if (isset($r['beschreibung']) && !is_string($r['beschreibung'])) throw new GhRule('Feld „beschreibung“ ist kein Text');
             if (!isset($r['x'], $r['y'])) throw new GhRule('Felder „x“ und „y“ sind Pflicht');
+            if (!(is_int($r['x']) || is_float($r['x'])) || !(is_int($r['y']) || is_float($r['y']))) throw new GhRule('„x“ und „y“ müssen Zahlen sein (kein Text)');
             if (isset($r['spoiler']) && !is_bool($r['spoiler']) && !in_array($r['spoiler'], [0, 1], true)) throw new GhRule('Feld „spoiler“ muss wahr/falsch sein');
             $ck = gh_norm(gh_map_text($r['kategorie'], 1, GH_MAP_CAT_NAME_MAX, 'Kategorie'));
             if (!isset($have[$ck]) && !isset($byNorm[$ck])) throw new GhRule('Kategorie „' . mb_substr($r['kategorie'], 0, 40) . '“ ist weder auf der Karte noch in „kategorien“ aufgeführt');
