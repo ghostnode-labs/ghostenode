@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
  * 🔞 Darkroom-Einlass (Webseite → darkroom.<domain>). Logik: inc/modules/darkroom.php.
- *   GET ?r=/pfad   angemeldet + dr_issue_reason() = '' → einmaliges Ticket (≤ 60 s) → 303 https://darkroom.<domain>/_gn_tor/einlass?t=…
+ *   GET ?r=/pfad&b=<Hash>  angemeldet + dr_issue_reason() = '' (inkl. Zwei-Faktor) → einmaliges Ticket (≤ 60 s, an den Browser gebunden: b = Hash
+ *                  des Bindungs-Cookies auf darkroom.<domain>) → 303 https://darkroom.<domain>/_gn_tor/einlass?t=…; ohne gültiges b → erst zum Darkroom
  *                  Kam die Anfrage nicht von dieser Seite/darkroom.<domain> (Sec-Fetch-Site fremd oder fehlt) → erst eine Bestätigung (POST mit
  *                  Formular-Schlüssel) – so kann keine fremde Seite still einen Einlass auslösen.
  *   POST           Bestätigung (guard_post: Herkunft + Formular-Schlüssel)
@@ -22,10 +23,14 @@ header("Content-Security-Policy: frame-ancestors 'none'");
 $c = dr_conf();
 if (!$c) { render_notice_page(404, '🔞', 'Darkroom', dr_reason_text('aus')); exit; }
 $ret = dr_clean_return((string)($_POST['r'] ?? $_GET['r'] ?? '/'));
+// Browser-Bindung (Hash des Cookies auf darkroom.<domain>, gesetzt von „start“): fehlt sie (Aufruf direkt hier), erst zum Darkroom –
+// der schickt ohne Tor-Sitzung mit Bindung hierher zurück. Ohne Bindung gibt es nie ein Ticket.
+$bind = (string)($_POST['b'] ?? $_GET['b'] ?? '');
+if (!dr_bind_ok($bind)) { header('Location: https://' . $c['host'] . $ret, true, 303); exit; }
 if (auth_has_cookie()) auth_session();
 $me = current_user();
 if (!$me) {
-    $next = 'darkroom-gate.php' . ($ret !== '/' ? '?r=' . str_replace('~', '%7E', rawurlencode($ret)) : '');
+    $next = 'darkroom-gate.php?' . ($ret !== '/' ? 'r=' . str_replace('~', '%7E', rawurlencode($ret)) . '&' : '') . 'b=' . $bind;
     header('Location: admin.php?next=' . urlencode($next), true, 302);
     exit;
 }
@@ -55,13 +60,13 @@ if ($method === 'POST') {
             . 'button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:#38d5e6;color:#04121a;font:600 1rem system-ui,sans-serif;cursor:pointer}'
             . 'button:focus-visible{outline:3px solid #ffd166;outline-offset:3px}</style></head><body><main><h1>🔞 Darkroom öffnen?</h1>'
             . '<p>Du wirst als <strong>' . $h((string)$me['username']) . '</strong> zu ' . $h($c['host']) . ' weitergeleitet.</p>'
-            . '<form method="post" action="darkroom-gate.php">' . csrf_field() . '<input type="hidden" name="r" value="' . $h($ret) . '">'
+            . '<form method="post" action="darkroom-gate.php">' . csrf_field() . '<input type="hidden" name="r" value="' . $h($ret) . '"><input type="hidden" name="b" value="' . $h($bind) . '">'
             . '<button type="submit">Weiter zum Darkroom</button></form></main></body></html>';
         exit;
     }
 }
 try {
-    $tok = dr_ticket_issue($me, current_session_id(), $ret, $c);
+    $tok = dr_ticket_issue($me, current_session_id(), $ret, $c, $bind);
 } catch (Throwable $e) {
     error_log('darkroom-gate: ' . $e->getMessage());
     render_notice_page(503, '⚠️', 'Darkroom', dr_reason_text('fehler'));

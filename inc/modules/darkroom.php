@@ -14,7 +14,8 @@
  *      nicht gebannt, nicht abgelaufen → Einlass-Ticket: zufällige Nonce (serverseitig gespeichert mit Konto, Sitzung der Webseite,
  *      Rücksprung, Host), höchstens DR_TICKET_TTL s gültig, nur einmal einlösbar, HMAC-SHA256 über {v, n, h, e} mit dem Schlüssel aus
  *      /etc/ghostnode/darkroom-tor.env (nie in Git, Datenbank, Protokoll oder argv). Im Link steht nur das Ticket – keine Kontodaten.
- *   3. 303 https://darkroom.<domain>/_gn_tor/einlass?t=<Ticket> → Ticket prüfen (Signatur, Host, Ablauf) und atomar verbrauchen
+ *      Seit 2026-12-12: Ticket an den Browser gebunden (DR_BIND_COOKIE, siehe dort) – ein weitergegebener Einlass-Link hilft niemandem.
+ *   3. 303 https://darkroom.<domain>/_gn_tor/einlass?t=<Ticket> → Ticket prüfen (Signatur, Host, Ablauf, Bindung) und atomar verbrauchen
  *      (DELETE … rowCount = 1), Konto sofort voll neu prüfen, dann eigene Sitzung: Cookie „__Host-gn-darkroom“ (HttpOnly, Secure,
  *      SameSite=Lax, Pfad /, ohne Domain) mit 32 Zufalls-Bytes; in der Datenbank steht nur der SHA-256-Wert. Rücksprung nur auf einen
  *      Pfad dieses Hosts (dr_clean_return).
@@ -32,6 +33,13 @@ const DR_RECHECK = 120;            // volle Prüfung des Kontos spätestens alle
 const DR_SEEN_STEP = 30;           // „zuletzt gesehen“ höchstens alle 30 s schreiben (Leerlauf gleitet trotzdem)
 const DR_COOKIE = '__Host-gn-darkroom';
 const DR_SIG_CONTEXT = 'gn-darkroom-tor-v1|';
+/**
+ * Bindung des Einlass-Tickets an DEN Browser, der den Darkroom geöffnet hat (Leitung 2026-12-12): „start“ auf darkroom.<domain> setzt dieses
+ * kurzlebige Cookie (32 Zufalls-Bytes) und gibt der Webseite nur seinen Hash mit (?b=…); der Hash steht signiert im Ticket, der Einlass
+ * vergleicht ihn mit dem Cookie (hash_equals) und löscht das Cookie. Ein weitergegebener Einlass-Link geht so in keinem anderen Browser.
+ */
+const DR_BIND_COOKIE = '__Host-gn-darkroom-bind';
+const DR_BIND_TTL = 600;           // 10 min für Anmeldung + Zwei-Faktor auf der Webseite
 
 /** Pfad der Einstellung (Tests: Umgebung GN_DARKROOM_CONF – setzt nur root bzw. der Test, nie ein Besucher) */
 function dr_conf_file(): string {
@@ -198,17 +206,27 @@ function dr_clean_return(string $r): string {
 
 function dr_sign(string $payload, string $key): string { return dr_b64u(hash_hmac('sha256', DR_SIG_CONTEXT . $payload, $key, true)); }
 
-/** Ticket ausstellen (nur nach dr_issue_reason() === '') → „<payload>.<signatur>“ */
-function dr_ticket_issue(array $u, string $wsid, string $ret, array $c, ?int $now = null): string {
+/** Bindungs-Wert prüfen (Cookie-Wert bzw. dessen Hash: je 43 Zeichen base64url) */
+function dr_bind_ok(string $v): bool { return (bool)preg_match('/^[A-Za-z0-9_-]{43}$/', $v); }
+/** Hash des Bindungs-Cookies (nur der steht im Link und im Ticket) */
+function dr_bind_hash(string $raw): string { return dr_b64u(hash('sha256', 'gn-darkroom-bind|' . $raw, true)); }
+/** Set-Cookie-Kopf des Bindungs-Cookies ('' = löschen) */
+function dr_bind_cookie_header(string $raw): string {
+    return DR_BIND_COOKIE . '=' . ($raw === '' ? 'x; Max-Age=0' : $raw . '; Max-Age=' . DR_BIND_TTL) . '; Path=/; Secure; HttpOnly; SameSite=Lax';
+}
+
+/** Ticket ausstellen (nur nach dr_issue_reason() === '') → „<payload>.<signatur>“; $bind = Hash des Bindungs-Cookies (Pflicht) */
+function dr_ticket_issue(array $u, string $wsid, string $ret, array $c, string $bind, ?int $now = null): string {
     $now = $now ?? time();
     if (!preg_match('/^[0-9a-f]{16,64}$/', $wsid)) throw new InvalidArgumentException('Keine gültige Sitzung der Webseite.');
+    if (!dr_bind_ok($bind)) throw new InvalidArgumentException('Keine Browser-Bindung.');
     dr_schema();
     $db = site_db();
     if (random_int(1, 20) === 1) $db->prepare('DELETE FROM dr_tickets WHERE expires < ?')->execute([$now - 300]);
     $nonce = bin2hex(random_bytes(16));
     $db->prepare('INSERT INTO dr_tickets (nonce, user_id, wsid, ret, host, expires) VALUES (?, ?, ?, ?, ?, ?)')
        ->execute([$nonce, (int)$u['id'], $wsid, dr_clean_return($ret), $c['host'], $now + DR_TICKET_TTL]);
-    $p = dr_b64u(json_encode(['v' => 1, 'n' => $nonce, 'h' => $c['host'], 'e' => $now + DR_TICKET_TTL], JSON_UNESCAPED_SLASHES));
+    $p = dr_b64u(json_encode(['v' => 1, 'n' => $nonce, 'h' => $c['host'], 'e' => $now + DR_TICKET_TTL, 'b' => $bind], JSON_UNESCAPED_SLASHES));
     return $p . '.' . dr_sign($p, $c['key']);
 }
 
@@ -216,7 +234,7 @@ function dr_ticket_issue(array $u, string $wsid, string $ret, array $c, ?int $no
  * Ticket prüfen und verbrauchen → Ticket-Zeile (user_id, wsid, ret) oder null. Signatur, Version, Host (Einstellung UND Anfrage), Ablauf,
  * Nonce: genau ein DELETE gewinnt (rowCount = 1) – ein zweites Einlösen (auch gleichzeitig) scheitert.
  */
-function dr_ticket_redeem(string $tok, string $reqHost, array $c, ?int $now = null): ?array {
+function dr_ticket_redeem(string $tok, string $reqHost, array $c, string $bindRaw, ?int $now = null): ?array {
     $now = $now ?? time();
     if (!preg_match('/^([A-Za-z0-9_-]{20,400})\.([A-Za-z0-9_-]{43})$/', $tok, $m)) return null;
     if (!hash_equals(dr_sign($m[1], $c['key']), $m[2])) return null;
@@ -225,6 +243,8 @@ function dr_ticket_redeem(string $tok, string $reqHost, array $c, ?int $now = nu
     if (!is_string($d['h'] ?? null) || !hash_equals($c['host'], $d['h']) || strtolower($reqHost) !== $c['host']) return null;
     $e = $d['e'] ?? null;
     if (!is_int($e) || $e < $now || $e > $now + DR_TICKET_TTL) return null;
+    // Browser-Bindung: nur der Browser mit dem passenden Cookie (vor dem Verbrauchen – ein fremder Versuch verbrennt das Ticket nicht)
+    if (!is_string($d['b'] ?? null) || !dr_bind_ok($d['b']) || !dr_bind_ok($bindRaw) || !hash_equals($d['b'], dr_bind_hash($bindRaw))) return null;
     dr_schema();
     $db = site_db();
     $st = $db->prepare('SELECT nonce, user_id, wsid, ret, host, expires FROM dr_tickets WHERE nonce = ?');
@@ -375,15 +395,18 @@ function dr_tor(string $aktion, array $srv, array $cookies, array $get, ?int $no
         case 'start':
             if ($method !== 'GET' && $method !== 'HEAD') return [401, array_merge($base, ['Content-Type: text/plain; charset=utf-8']), 'Nicht angemeldet – bitte den Darkroom neu öffnen.'];
             $r = dr_clean_return((string)($srv['REQUEST_URI'] ?? '/'));
-            return [302, array_merge($base, ['Location: ' . $gate . ($r === '/' ? '' : '?r=' . rawurlencode($r))]), ''];
+            $bind = (string)($cookies[DR_BIND_COOKIE] ?? '');
+            if (!dr_bind_ok($bind)) $bind = dr_b64u(random_bytes(32));   // vorhandenes weiter nutzen (mehrere Tabs)
+            $q = ($r === '/' ? '' : 'r=' . rawurlencode($r) . '&') . 'b=' . dr_bind_hash($bind);
+            return [302, array_merge($base, ['Set-Cookie: ' . dr_bind_cookie_header($bind), 'Location: ' . $gate . '?' . $q]), ''];
         case 'einlass':
             if ($method !== 'GET') return [405, $base, ''];
             try {
                 require_once __DIR__ . '/nexuswarn.php';
                 if (function_exists('nw_rate_over') && nw_rate_over('darkroom-einlass|' . (string)($srv['REMOTE_ADDR'] ?? ''), 30)) return [429, $base, ''];
             } catch (Throwable $e) { return [503, $base, '']; }
-            $t = dr_ticket_redeem((string)($get['t'] ?? ''), $host, $c, $now);
-            if (!$t) return [403, array_merge($base, [$html]), dr_page('Einlass ungültig', 'Der Einlass-Link ist abgelaufen oder wurde schon benutzt.', $gate, 'Neu anmelden')];
+            $t = dr_ticket_redeem((string)($get['t'] ?? ''), $host, $c, (string)($cookies[DR_BIND_COOKIE] ?? ''), $now);
+            if (!$t) return [403, array_merge($base, [$html]), dr_page('Einlass ungültig', 'Der Einlass-Link ist abgelaufen, wurde schon benutzt oder gehört zu einem anderen Browser.', 'https://' . $c['host'] . '/', 'Neu öffnen')];
             $uid = (int)$t['user_id'];
             $sv = dr_user_sv($uid);
             $why = $sv === null ? 'login' : dr_revalidate($uid, (string)$t['wsid'], $sv);
@@ -393,7 +416,7 @@ function dr_tor(string $aktion, array $srv, array $cookies, array $get, ?int $no
             }
             $raw = dr_session_create($uid, (string)$t['wsid'], (int)$sv, $now);
             try { audit('Darkroom: Einlass', $c['host'], 'security', user_load($uid)); } catch (Throwable $e) { /* Protokoll ist kein Tor */ }
-            return [303, array_merge($base, ['Set-Cookie: ' . dr_cookie_header($raw), 'Location: ' . $t['ret']]), ''];
+            return [303, array_merge($base, ['Set-Cookie: ' . dr_cookie_header($raw), 'Set-Cookie: ' . dr_bind_cookie_header(''), 'Location: ' . $t['ret']]), ''];
         case 'abmelden':
             dr_session_delete((string)($cookies[DR_COOKIE] ?? ''));
             return [303, array_merge($base, ['Set-Cookie: ' . dr_cookie_header(''), 'Location: ' . $c['site'] . '/']), ''];

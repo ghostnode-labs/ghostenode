@@ -149,6 +149,7 @@ $ok = true; foreach ($rcases as $in => $want) if (dr_clean_return((string)$in) !
 t($ok, 'Rücksprung: nur Pfade auf darkroom.<domain>, nie //fremd, \\fremd, http(s)://, Steuerzeichen, Tor-Pfade');
 
 // ---------- Ausstellen (Webseite) ----------
+$BR = dr_b64u(random_bytes(32)); $BH = dr_bind_hash($BR); $BC = [DR_BIND_COOKIE => $BR];   // Bindungs-Cookie dieses „Browsers“
 $wsid = bin2hex(random_bytes(16));
 $db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $A, '127.0.0.1', 'test']);
 $_SESSION = ['auth' => ['uid' => $A, 'sid' => $wsid, 'version' => 1, 'last' => time(), 'factors' => ['password', 'totp'], 'rec' => false]];
@@ -168,39 +169,53 @@ $gsv = (int)user_load($A)['session_version'];
 $set2fa(''); t(dr_revalidate($A, $wsid, $gsv) === 'zweifaktor', 'Neu-Prüfung: Zwei-Faktor entfernt → Tor-Sitzung endet'); $set2fa($TOTP);
 t(dr_revalidate($A, $wsid, $gsv) === '', 'Neu-Prüfung mit Zwei-Faktor → gültig');
 t(dr_issue_reason(user_load($N)) === 'alter', 'Ausstellen: ohne Verified 18+ → nein');
-t(throws(fn() => dr_ticket_issue(user_load($A), '', '/', $C)), 'Ticket nur mit Sitzung der Webseite');
+t(throws(fn() => dr_ticket_issue(user_load($A), '', '/', $C, $BH)), 'Ticket nur mit Sitzung der Webseite');
 
-// ---------- Ticket: einmalig, ≤ 60 s, Host, Signatur, Schlüssel ----------
+// ---------- Ticket: einmalig, ≤ 60 s, Host, Signatur, Schlüssel, Browser-Bindung ----------
 $now = time();
-$tok = dr_ticket_issue(user_load($A), $wsid, '/p/anna', $C, $now);
+$tok = dr_ticket_issue(user_load($A), $wsid, '/p/anna', $C, $BH, $now);
 $pl = json_decode(dr_b64u_dec(explode('.', $tok)[0]), true);
-t((bool)preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/', $tok) && is_array($pl) && array_keys($pl) === ['v', 'n', 'h', 'e'] && !str_contains($tok, $wsid),
-    'Ticket: nur Nonce/Host/Ablauf + Signatur – keine Konto-Nummer, keine Sitzung im Link');
-$tk = dr_ticket_redeem($tok, 'darkroom.site.test', $C, $now + 5);
+t((bool)preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/', $tok) && is_array($pl) && array_keys($pl) === ['v', 'n', 'h', 'e', 'b'] && $pl['b'] === $BH && !str_contains($tok, $wsid) && !str_contains($tok, $BR),
+    'Ticket: nur Nonce/Host/Ablauf/Bindungs-Hash + Signatur – keine Konto-Nummer, keine Sitzung, nie der Cookie-Wert im Link');
+t(throws(fn() => dr_ticket_issue(user_load($A), $wsid, '/', $C, '')) && throws(fn() => dr_ticket_issue(user_load($A), $wsid, '/', $C, 'kurz')), 'Ticket nur mit Browser-Bindung');
+$tokB = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $now);
+$BR2 = dr_b64u(random_bytes(32));
+t(dr_ticket_redeem($tokB, 'darkroom.site.test', $C, $BR2, $now) === null && dr_ticket_redeem($tokB, 'darkroom.site.test', $C, '', $now) === null && dr_ticket_redeem($tokB, 'darkroom.site.test', $C, $BH, $now) === null,
+    'Browser-Bindung: anderer Browser, kein Cookie oder nur der Hash statt des Cookies → nein');
+t(dr_ticket_redeem($tokB, 'darkroom.site.test', $C, $BR, $now) !== null, '… der eigene Browser löst dasselbe Ticket danach noch ein (fremder Versuch verbrennt es nicht)');
+[$pB, ] = explode('.', $tokB); $dB = json_decode(dr_b64u_dec($pB), true);
+$forgeB = function (array $d) use ($C) { $p = dr_b64u(json_encode($d)); return $p . '.' . dr_sign($p, $C['key']); };
+$tokB2 = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $now); [$pB2, ] = explode('.', $tokB2); $dB2 = json_decode(dr_b64u_dec($pB2), true); unset($dB2['b']);
+t(dr_ticket_redeem($forgeB($dB2), 'darkroom.site.test', $C, $BR, $now) === null, 'Ticket ohne Bindung (selbst gültig signiert) → nein');
+$tk = dr_ticket_redeem($tok, 'darkroom.site.test', $C, $BR, $now + 5);
 t($tk !== null && (int)$tk['user_id'] === $A && $tk['wsid'] === $wsid && $tk['ret'] === '/p/anna', 'Ticket einlösbar (Konto, Sitzung, Rücksprung aus der Datenbank)');
-t(dr_ticket_redeem($tok, 'darkroom.site.test', $C, $now + 6) === null, 'Ticket nur einmal (zweites Einlösen → nein)');
-$tok2 = dr_ticket_issue(user_load($A), $wsid, '/', $C, $now);
-t(dr_ticket_redeem($tok2, 'darkroom.site.test', $C, $now + DR_TICKET_TTL + 1) === null, 'Ticket nach 60 s abgelaufen → nein');
-$tok3 = dr_ticket_issue(user_load($A), $wsid, '/', $C, $now);
-t(dr_ticket_redeem($tok3, 'site.test', $C, $now) === null && dr_ticket_redeem($tok3, 'evil.example', $C, $now) === null, 'falscher Host der Anfrage → nein');
-t(dr_ticket_redeem($tok3, 'darkroom.site.test', ['key' => str_repeat('Zz9', 22)] + $C, $now) === null, 'falscher Schlüssel → nein');
+t(dr_ticket_redeem($tok, 'darkroom.site.test', $C, $BR, $now + 6) === null, 'Ticket nur einmal (zweites Einlösen → nein)');
+$tok2 = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $now);
+t(dr_ticket_redeem($tok2, 'darkroom.site.test', $C, $BR, $now + DR_TICKET_TTL + 1) === null, 'Ticket nach 60 s abgelaufen → nein');
+$tok3 = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $now);
+t(dr_ticket_redeem($tok3, 'site.test', $C, $BR, $now) === null && dr_ticket_redeem($tok3, 'evil.example', $C, $BR, $now) === null, 'falscher Host der Anfrage → nein');
+t(dr_ticket_redeem($tok3, 'darkroom.site.test', ['key' => str_repeat('Zz9', 22)] + $C, $BR, $now) === null, 'falscher Schlüssel → nein');
 [$p3, $s3] = explode('.', $tok3);
 $d3 = json_decode(dr_b64u_dec($p3), true);
 $forge = function (array $d) use ($C) { $p = dr_b64u(json_encode($d)); return $p . '.' . dr_sign($p, $C['key']); };
-t(dr_ticket_redeem(dr_b64u(json_encode(['e' => $d3['e'] + 1000] + $d3)) . '.' . $s3, 'darkroom.site.test', $C, $now) === null, 'veränderter Inhalt (alte Signatur) → nein');
-t(dr_ticket_redeem($p3 . '.' . strrev($s3), 'darkroom.site.test', $C, $now) === null, 'veränderte Signatur → nein');
-t(dr_ticket_redeem($forge(['h' => 'other.site.test'] + $d3), 'other.site.test', ['host' => 'other.site.test'] + $C, $now) === null, 'Ticket für einen anderen Host (Datenbank-Eintrag) → nein');
-t(dr_ticket_redeem($forge(['n' => bin2hex(random_bytes(16))] + $d3), 'darkroom.site.test', $C, $now) === null, 'gültig signiert, aber unbekannte Nonce → nein');
-t(dr_ticket_redeem($forge(['e' => $now + 3600] + $d3), 'darkroom.site.test', $C, $now) === null, 'Ablauf weiter als 60 s in der Zukunft → nein');
-t(dr_ticket_redeem($tok3, 'darkroom.site.test', $C, $now) !== null, 'nach allen Fehlversuchen: das echte Ticket geht noch genau einmal');
+t(dr_ticket_redeem(dr_b64u(json_encode(['e' => $d3['e'] + 1000] + $d3)) . '.' . $s3, 'darkroom.site.test', $C, $BR, $now) === null, 'veränderter Inhalt (alte Signatur) → nein');
+t(dr_ticket_redeem($p3 . '.' . strrev($s3), 'darkroom.site.test', $C, $BR, $now) === null, 'veränderte Signatur → nein');
+t(dr_ticket_redeem($forge(['h' => 'other.site.test'] + $d3), 'other.site.test', ['host' => 'other.site.test'] + $C, $BR, $now) === null, 'Ticket für einen anderen Host (Datenbank-Eintrag) → nein');
+t(dr_ticket_redeem($forge(['n' => bin2hex(random_bytes(16))] + $d3), 'darkroom.site.test', $C, $BR, $now) === null, 'gültig signiert, aber unbekannte Nonce → nein');
+t(dr_ticket_redeem($forge(['e' => $now + 3600] + $d3), 'darkroom.site.test', $C, $BR, $now) === null, 'Ablauf weiter als 60 s in der Zukunft → nein');
+t(dr_ticket_redeem($tok3, 'darkroom.site.test', $C, $BR, $now) !== null, 'nach allen Fehlversuchen: das echte Ticket geht noch genau einmal');
 
 // ---------- Tor (darkroom.<domain>) ----------
 $srv = fn(string $m = 'GET', string $uri = '/') => ['HTTP_HOST' => 'darkroom.site.test', 'REQUEST_METHOD' => $m, 'REQUEST_URI' => $uri, 'REMOTE_ADDR' => '127.0.0.' . random_int(2, 250)];
 $hdr = function (array $hs, string $name): string { foreach ($hs as $h) if (stripos($h, $name . ':') === 0) return trim(substr($h, strlen($name) + 1)); return ''; };
 [$c1, $h1] = dr_tor('start', $srv('GET', '/p/anna?x=1'), [], []);
-t($c1 === 302 && $hdr($h1, 'Location') === 'https://site.test/darkroom-gate.php?r=' . rawurlencode('/p/anna?x=1'), 'ohne Sitzung: GET → Webseite (darkroom-gate.php mit Rücksprung)');
+$bc = $hdr($h1, 'Set-Cookie'); preg_match('/^__Host-gn-darkroom-bind=([A-Za-z0-9_-]{43}); Max-Age=600; Path=\/; Secure; HttpOnly; SameSite=Lax$/', $bc, $bm);
+t($c1 === 302 && !empty($bm[1]) && $hdr($h1, 'Location') === 'https://site.test/darkroom-gate.php?r=' . rawurlencode('/p/anna?x=1') . '&b=' . dr_bind_hash($bm[1]),
+    'ohne Sitzung: GET → Bindungs-Cookie (__Host-, HttpOnly, Secure, Lax, 10 min) + Webseite mit Rücksprung und NUR dem Hash');
+[$c1, $h1] = dr_tor('start', $srv('GET', '/'), $BC, []);
+t($hdr($h1, 'Location') === 'https://site.test/darkroom-gate.php?b=' . $BH && str_contains($hdr($h1, 'Set-Cookie'), '=' . $BR . ';'), 'vorhandenes Bindungs-Cookie wird weiter genutzt (mehrere Tabs)');
 [$c1, $h1] = dr_tor('start', $srv('GET', '//evil.example/'), [], []);
-t($c1 === 302 && $hdr($h1, 'Location') === 'https://site.test/darkroom-gate.php', 'Rücksprung //fremd → nur „/“');
+t($c1 === 302 && str_starts_with($hdr($h1, 'Location'), 'https://site.test/darkroom-gate.php?b='), 'Rücksprung //fremd → nur „/“');
 [$c1] = dr_tor('start', $srv('POST', '/api/v1/statuses'), [], []); t($c1 === 401, 'ohne Sitzung: POST/API → 401 (keine Weiterleitung)');
 [$c1] = dr_tor('pruefen', ['HTTP_HOST' => 'evil.example'] + $srv(), [], []); t($c1 === 403, 'fremder Host → 403');
 [$c1] = dr_tor('pruefen', $srv(), [], []); t($c1 === 401, 'ohne Cookie → 401');
@@ -208,22 +223,26 @@ t($c1 === 302 && $hdr($h1, 'Location') === 'https://site.test/darkroom-gate.php'
 [$c1] = dr_tor('quatsch', $srv(), [], []); t($c1 === 404, 'unbekannte Aktion → 404');
 // Einlass
 $now = time();
-$tok = dr_ticket_issue(user_load($A), $wsid, '/p/anna', $C, $now);
-[$c1] = dr_tor('einlass', $srv('POST'), [], ['t' => $tok], $now); t($c1 === 405, 'Einlass nur mit GET');
-[$c1, $h1] = dr_tor('einlass', $srv(), [], ['t' => $tok], $now);
+$tok = dr_ticket_issue(user_load($A), $wsid, '/p/anna', $C, $BH, $now);
+[$c1] = dr_tor('einlass', $srv('POST'), $BC, ['t' => $tok], $now); t($c1 === 405, 'Einlass nur mit GET');
+[$c1, $h1] = dr_tor('einlass', $srv(), [DR_BIND_COOKIE => dr_b64u(random_bytes(32))], ['t' => $tok], $now);
+t($c1 === 403 && $hdr($h1, 'Set-Cookie') === '', 'Einlass-Link in einem anderen Browser (anderes Bindungs-Cookie) → 403, kein Cookie');
+[$c1] = dr_tor('einlass', $srv(), [], ['t' => $tok], $now); t($c1 === 403, 'Einlass-Link ohne Bindungs-Cookie (weitergegebener Link) → 403');
+[$c1, $h1] = dr_tor('einlass', $srv(), $BC, ['t' => $tok], $now);
 $sc = $hdr($h1, 'Set-Cookie');
 t($c1 === 303 && $hdr($h1, 'Location') === '/p/anna', 'Einlass → 303 auf den Rücksprung (Pfad dieses Hosts)');
+t(in_array('Set-Cookie: ' . DR_BIND_COOKIE . '=x; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax', $h1, true), 'Einlass löscht das Bindungs-Cookie');
 t((bool)preg_match('/^__Host-gn-darkroom=[A-Za-z0-9_-]{43}; Max-Age=43200; Path=\/; Secure; HttpOnly; SameSite=Lax$/', $sc) && stripos($sc, 'domain=') === false,
     'Cookie: __Host-, HttpOnly, Secure, SameSite=Lax, Pfad /, ohne Domain, höchstens 12 h');
 t($hdr($h1, 'Referrer-Policy') === 'no-referrer' && $hdr($h1, 'Cache-Control') === 'no-store', 'Einlass: kein Referer (Ticket im Link), nicht zwischenspeichern');
 $cookie = substr($sc, strlen(DR_COOKIE) + 1, 43);
 $inDb = (int)$db->query('SELECT COUNT(*) FROM dr_sessions WHERE id = ' . $db->quote($cookie))->fetchColumn();
 t($inDb === 0 && (int)$db->query('SELECT COUNT(*) FROM dr_sessions WHERE id = ' . $db->quote(hash('sha256', $cookie)))->fetchColumn() === 1, 'in der Datenbank nur der SHA-256-Wert des Cookies');
-[$c1] = dr_tor('einlass', $srv(), [], ['t' => $tok], $now); t($c1 === 403, 'Einlass-Link zweimal → 403 (Wiederholung abgewehrt)');
+[$c1] = dr_tor('einlass', $srv(), $BC, ['t' => $tok], $now); t($c1 === 403, 'Einlass-Link zweimal → 403 (Wiederholung abgewehrt)');
 $ck = [DR_COOKIE => $cookie];
 [$c1] = dr_tor('pruefen', $srv(), $ck, [], $now + 10); t($c1 === 204, 'gültige Sitzung → durch (204)');
 // Leerlauf + Höchstdauer
-$sess = function () use ($A, $wsid, $C, $srv, $hdr) { $t0 = time(); $tk = dr_ticket_issue(user_load($A), $wsid, '/', $C, $t0); [, $h] = dr_tor('einlass', $srv(), [], ['t' => $tk], $t0);
+$sess = function () use ($A, $wsid, $C, $srv, $hdr, $BH, $BC) { $t0 = time(); $tk = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH, $t0); [, $h] = dr_tor('einlass', $srv(), $BC, ['t' => $tk], $t0);
     return [DR_COOKIE => substr($hdr($h, 'Set-Cookie'), strlen(DR_COOKIE) + 1, 43)]; };
 $s2 = $sess(); [$c1] = dr_tor('pruefen', $srv(), $s2, [], time() + DR_IDLE + 5); t($c1 === 401, 'Leerlauf > 15 min → 401');
 [$c1] = dr_tor('pruefen', $srv(), $s2, [], time()); t($c1 === 401, '… und die Sitzung ist gelöscht');
@@ -271,9 +290,9 @@ $s8 = $sess(); user_bump_sessions($A);
 [$c1] = dr_tor('pruefen', $srv(), $s8, [], time() + 1); t($c1 === 401, '„überall abmelden“/Passwortwechsel beendet Tor-Sitzungen sofort');
 $db->prepare('INSERT INTO user_sessions (id, user_id, ip, agent, remember) VALUES (?, ?, ?, ?, 0)')->execute([$wsid, $A, '127.0.0.1', 'test']);
 // Einlass prüft sofort voll (nicht erst nach 2 min)
-$tk = dr_ticket_issue(user_load($A), $wsid, '/', $C);
+$tk = dr_ticket_issue(user_load($A), $wsid, '/', $C, $BH);
 $db->prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission = ?')->execute([$R, 'darkroom.access']);
-[$c1, $h1] = dr_tor('einlass', $srv(), [], ['t' => $tk]);
+[$c1, $h1] = dr_tor('einlass', $srv(), $BC, ['t' => $tk]);
 $db->prepare('INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)')->execute([$R, 'darkroom.access']);
 t($c1 === 403 && $hdr($h1, 'Set-Cookie') === '', 'Recht zwischen Ausstellen und Einlösen entzogen → kein Einlass, kein Cookie');
 // Abmelden im Darkroom
@@ -308,7 +327,7 @@ t(oidc_darkroom_client_remove() && setting('darkroom_oidc_client', '') === '', '
 // ---------- Dateien ----------
 $gate = (string)file_get_contents($root . '/darkroom-gate.php');
 t(str_contains($gate, 'HTTP_SEC_FETCH_SITE') && str_contains($gate, 'guard_post()') && str_contains($gate, 'csrf_field()') && str_contains($gate, "Referrer-Policy: no-referrer")
-    && str_contains($gate, 'dr_issue_reason($me)') && str_contains($gate, "'/_gn_tor/einlass?t='"), 'darkroom-gate.php: CSRF-Schutz (Sec-Fetch-Site/Bestätigung), kein Referer, Prüfung vor dem Ticket');
+    && str_contains($gate, 'dr_issue_reason($me)') && str_contains($gate, 'if (!dr_bind_ok($bind))') && str_contains($gate, 'dr_ticket_issue($me, current_session_id(), $ret, $c, $bind)') && str_contains($gate, "'/_gn_tor/einlass?t='"), 'darkroom-gate.php: CSRF-Schutz (Sec-Fetch-Site/Bestätigung), kein Referer, Prüfung vor dem Ticket');
 t(in_array('darkroom-gate.php', PAGE_IGNORE, true), 'darkroom-gate.php erscheint in keinem Menü/Index');
 $tor = (string)file_get_contents($root . '/tools/darkroom-tor.php');
 t(str_contains($tor, "\$_SERVER['GN_DARKROOM_TOR']") && str_contains($tor, "http_response_code(404)") && str_contains($tor, "'pruefen' ? 403"), 'Tor-Script: nur mit Wert von nginx, Fehler → 403 (fail closed)');
