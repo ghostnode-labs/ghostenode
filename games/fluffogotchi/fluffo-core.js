@@ -102,10 +102,12 @@
         o.push(`<defs><clipPath id="${id}h"><ellipse cx="100" cy="112" rx="64" ry="58"/></clipPath><radialGradient id="${id}g" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="${shade(L.bg, 12)}"/><stop offset="1" stop-color="${L.bg}"/></radialGradient></defs>`);
         if (!L.bare) {   // bare: nur der Kopf (Tamagotchi mit eigenem Körper) – ohne Hintergrundplatte und Schultern
             o.push(`<rect width="200" height="200" rx="28" fill="url(#${id}g)"/>`);
+            o.push('<g class="fh-fig">');
             // Körper
             o.push(M(L.gender === 'male' ? 'M 22 200 Q 34 154 100 152 Q 166 154 178 200 Z' : L.gender === 'female' ? 'M 46 200 Q 54 160 100 158 Q 146 160 154 200 Z' : 'M 34 200 Q 44 158 100 156 Q 156 158 166 200 Z', L.main));
             o.push(`<ellipse cx="100" cy="190" rx="28" ry="22" fill="${L.muzzleC}"/>`);
         }
+        if (L.bare) o.push('<g class="fh-fig">');
         // Mähne / Flossen hinter dem Kopf
         if (L.extra === 'mane') {
             let pts = []; for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2, r = i % 2 ? 76 : 90; pts.push((100 + Math.cos(a) * r).toFixed(1) + ',' + (110 + Math.sin(a) * r * 0.92).toFixed(1)); }
@@ -119,10 +121,12 @@
             swept:  [['M 56 90 Q 34 58 4 18 Q 48 30 90 62 Z', L.main], ['M 60 80 Q 42 58 20 32 Q 50 42 80 64 Z', L.inner]],
             long:   [['M 66 70 C 50 40 50 0 68 -2 C 86 0 88 40 84 68 Z', L.main], ['M 70 62 C 60 40 60 10 69 8 C 78 10 80 40 79 62 Z', L.inner]],
         }[L.ears];
-        if (ears) ears.forEach(([d, c]) => o.push(both(d, c)));
-        const circ = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${200 - x}" cy="${y}" r="${r}" fill="${c}"/>`;
-        if (L.ears === 'round') o.push(circ(52, 58, 24, L.main) + circ(52, 58, 13, L.inner));
-        if (L.ears === 'small') o.push(circ(50, 76, 14, L.main) + circ(50, 76, 7, L.inner));
+        // Ohren als je eine Gruppe (Ohrzucken im lebendigen Avatar)
+        const earG = (l, r, yo) => `<g class="fh-ear fh-ear-l" style="transform-origin:60px ${yo}px">${l}</g><g class="fh-ear fh-ear-r" style="transform-origin:140px ${yo}px">${r}</g>`;
+        if (ears) o.push(earG(ears.map(([d, c]) => M(d, c)).join(''), ears.map(([d, c]) => M(mir(d), c)).join(''), 90));
+        const c1 = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+        if (L.ears === 'round') o.push(earG(c1(52, 58, 24, L.main) + c1(52, 58, 13, L.inner), c1(148, 58, 24, L.main) + c1(148, 58, 13, L.inner), 75));
+        if (L.ears === 'small') o.push(earG(c1(50, 76, 14, L.main) + c1(50, 76, 7, L.inner), c1(150, 76, 14, L.main) + c1(150, 76, 7, L.inner), 85));
         // Wangen-Fluff
         if (L.fluff) o.push(both('M 44 118 L 20 128 L 40 134 L 22 148 L 46 146 L 34 160 L 62 150 Z', L.main));
         const hc = L.hairC || L.second;
@@ -183,11 +187,11 @@
             let s = '';
             if (shape === 'sharp') {
                 s += `<path d="M ${x - 15} ${eyeY + 2} Q ${x} ${eyeY - 14} ${x + 15} ${eyeY - 2} Q ${x} ${eyeY + 12} ${x - 15} ${eyeY + 2} Z" fill="#fff"/>`;
-                s += `<ellipse cx="${x}" cy="${eyeY}" rx="8" ry="9" fill="${L.eye}"/><ellipse cx="${x}" cy="${eyeY}" rx="2.4" ry="8" fill="${ink}"/>`;
+                s += `<g class="fh-look"><ellipse cx="${x}" cy="${eyeY}" rx="8" ry="9" fill="${L.eye}"/><ellipse cx="${x}" cy="${eyeY}" rx="2.4" ry="8" fill="${ink}"/>`;
             } else {
-                s += `<ellipse cx="${x}" cy="${eyeY}" rx="13" ry="15" fill="#fff"/><circle cx="${x}" cy="${eyeY + 1}" r="10" fill="${L.eye}"/><circle cx="${x}" cy="${eyeY + 1}" r="5.2" fill="${ink}"/>`;
+                s += `<ellipse cx="${x}" cy="${eyeY}" rx="13" ry="15" fill="#fff"/><g class="fh-look"><circle cx="${x}" cy="${eyeY + 1}" r="10" fill="${L.eye}"/><circle cx="${x}" cy="${eyeY + 1}" r="5.2" fill="${ink}"/>`;
             }
-            s += `<circle cx="${x + 3.5}" cy="${eyeY - 4}" r="3.2" fill="#fff"/><circle cx="${x - 3}" cy="${eyeY + 5}" r="1.4" fill="#fff" opacity=".8"/>`;
+            s += `<circle cx="${x + 3.5}" cy="${eyeY - 4}" r="3.2" fill="#fff"/><circle cx="${x - 3}" cy="${eyeY + 5}" r="1.4" fill="#fff" opacity=".8"/></g>`;
             const d = x < 100 ? -1 : 1;   // außen
             if (L.gender === 'female' || L.gender === 'nonbinary') {
                 const lashes = L.gender === 'female' ? [[11, -9, 18, -15], [13, -3, 21, -5], [6, -13, 9, -20]] : [[11, -9, 17, -14], [13, -3, 19, -5]];
@@ -199,7 +203,8 @@
             if (expr === 'angry') s += x < 100 ? `<path d="M ${x - 14} ${eyeY - 22} L ${x + 11} ${eyeY - 12}" stroke="${ink}" stroke-width="4.5" stroke-linecap="round"/>` : `<path d="M ${x - 11} ${eyeY - 12} L ${x + 14} ${eyeY - 22}" stroke="${ink}" stroke-width="4.5" stroke-linecap="round"/>`;
             return s;
         };
-        o.push(eye(74) + eye(126));
+        const eyeG = x => { const e = eye(x); return e ? `<g class="fh-eye" style="transform-origin:${x}px ${eyeY}px">${e}</g>` : ''; };
+        o.push(eyeG(74) + eyeG(126));
         // Visier (Protogen)
         if (L.extra === 'visor') {
             o.push(`<rect x="34" y="84" width="132" height="46" rx="23" fill="#0d1117"/>`);
@@ -212,9 +217,9 @@
             o.push(`<g filter="drop-shadow(0 0 4px ${g})">${glyph(74)}${glyph(126)}${expr === 'boop' ? `<path d="M 92 122 L 100 117 L 108 122" stroke="${g}" stroke-width="3" fill="none"/>` : ''}</g>`);
         }
         // Wangen
-        if (L.blush || expr === 'boop' || expr === 'happy') o.push(`<ellipse cx="58" cy="128" rx="11" ry="6" fill="#ff7aa2" opacity="${expr === 'boop' ? 0.7 : 0.4}"/><ellipse cx="142" cy="128" rx="11" ry="6" fill="#ff7aa2" opacity="${expr === 'boop' ? 0.7 : 0.4}"/>`);
+        if (L.blush || expr === 'boop' || expr === 'happy') o.push(`<g class="fh-blush"><ellipse cx="58" cy="128" rx="11" ry="6" fill="#ff7aa2" opacity="${expr === 'boop' ? 0.7 : 0.4}"/><ellipse cx="142" cy="128" rx="11" ry="6" fill="#ff7aa2" opacity="${expr === 'boop' ? 0.7 : 0.4}"/></g>`);
         // Schlappohren vor dem Kopf
-        if (L.ears === 'floppy') o.push(both('M 46 66 C 20 70 14 120 30 140 C 40 150 52 132 56 112 C 60 92 60 72 46 66 Z', L.second));
+        if (L.ears === 'floppy') { const fd = 'M 46 66 C 20 70 14 120 30 140 C 40 150 52 132 56 112 C 60 92 60 72 46 66 Z'; o.push(earG(M(fd, L.second), M(mir(fd), L.second), 66)); }
         // Hörner, Geweih, Büschel
         if (L.extra === 'horns') o.push(both('M 70 66 Q 56 34 38 20 Q 52 46 60 74 Z', shade(L.second, 18)));
         if (L.extra === 'antlers') o.push(both('M 74 62 L 62 30 L 48 14 M 62 30 L 74 14 M 66 42 L 44 38', 'none', `stroke="${shade(L.second, 25)}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"`));
@@ -223,17 +228,17 @@
         const a = L.accC;
         if (L.acc === 'glasses') o.push(`<g fill="rgba(255,255,255,.12)" stroke="${a}" stroke-width="4"><circle cx="74" cy="${eyeY}" r="17"/><circle cx="126" cy="${eyeY}" r="17"/></g><path d="M 91 ${eyeY - 2} Q 100 ${eyeY - 8} 109 ${eyeY - 2}" stroke="${a}" stroke-width="4" fill="none"/>`);
         if (L.acc === 'bandana') o.push(M('M 46 162 Q 100 176 154 162 L 100 200 Z', a) + `<path d="M 60 170 L 140 170" stroke="${shade(a, -15)}" stroke-width="2" stroke-dasharray="4 5"/>`);
-        if (L.acc === 'collar') o.push(`<rect x="54" y="160" width="92" height="12" rx="6" fill="${a}"/><circle cx="100" cy="180" r="8" fill="#f3c262" stroke="#b8862a" stroke-width="2"/>`);
+        if (L.acc === 'collar') o.push(`<rect x="54" y="160" width="92" height="12" rx="6" fill="${a}"/><g class="fh-charm" style="transform-origin:100px 168px"><circle cx="100" cy="180" r="8" fill="#f3c262" stroke="#b8862a" stroke-width="2"/></g>`);
         if (L.acc === 'scarf') o.push(M('M 44 160 Q 100 182 156 160 L 158 176 Q 100 196 42 176 Z', a) + M('M 120 176 L 136 200 L 150 200 L 136 172 Z', shade(a, -12)));
         if (L.acc === 'bow') o.push(`<g transform="translate(140 58) rotate(15)">${M('M 0 0 L -18 -12 L -18 12 Z', a)}${M('M 0 0 L 18 -12 L 18 12 Z', a)}<circle r="5" fill="${shade(a, -15)}"/></g>`);
         if (L.acc === 'headphones') o.push(`<path d="M 38 108 Q 40 34 100 32 Q 160 34 162 108" stroke="${a}" stroke-width="9" fill="none"/><rect x="26" y="96" width="20" height="34" rx="9" fill="${shade(a, -10)}"/><rect x="154" y="96" width="20" height="34" rx="9" fill="${shade(a, -10)}"/>`);
         if (L.acc === 'flower') o.push(`<g transform="translate(62 64)">${[0, 72, 144, 216, 288].map(d => `<ellipse rx="6" ry="10" cy="-9" fill="${a}" transform="rotate(${d})"/>`).join('')}<circle r="5" fill="#ffd166"/></g>`);
-        if (L.acc === 'earring') o.push(`<circle cx="150" cy="78" r="6" fill="none" stroke="#f3c262" stroke-width="3"/><circle cx="150" cy="86" r="3" fill="${a}"/>`);
+        if (L.acc === 'earring') o.push(`<g class="fh-charm" style="transform-origin:150px 72px"><circle cx="150" cy="78" r="6" fill="none" stroke="#f3c262" stroke-width="3"/><circle cx="150" cy="86" r="3" fill="${a}"/></g>`);
         if (L.pin && PRIDE[L.pin]) {
             const st = PRIDE[L.pin], h = 22 / st.length;
             o.push(`<clipPath id="${id}p"><circle cx="134" cy="184" r="11"/></clipPath><g clip-path="url(#${id}p)">${st.map((c, i) => `<rect x="123" y="${(173 + i * h).toFixed(2)}" width="22" height="${(h + 0.4).toFixed(2)}" fill="${c}"/>`).join('')}</g><circle cx="134" cy="184" r="11" fill="none" stroke="#f3c262" stroke-width="2"/>`);
         }
-        o.push('</svg>');
+        o.push('</g></svg>');
         return o.join('');
     }
     const EMO = { neutral: ['😐', 'Normal'], happy: ['😊', 'Fröhlich'], sad: ['🥺', 'Traurig'], angry: ['😠', 'Wütend'], surprised: ['😳', 'Überrascht'], sleepy: ['😴', 'Müde'] };
@@ -250,7 +255,7 @@
         return u ? `<img class="fh-hero-img" src="${esc(u)}" alt="" draggable="false">` : sonaSVG(look, emo);
     }
     /** Gespeichertes Profilbild (Avatar) als <img> */
-    const avatar = (look, cls = '') => `<span class="fh-av ${cls}">${sonaSVG(look || defaultLook('fox'))}</span>`;
+    const avatar = (look, cls = '') => `<span class="fh-av ${cls}" data-fh-anim="lite">${sonaSVG(look || defaultLook('fox'))}</span>`;
     /** Gesicht einer Figur: eigenes Bild der Emotion oder gezeichneter Avatar */
     function face(look, emo = 'neutral') {
         const u = imgFor(look, emo);

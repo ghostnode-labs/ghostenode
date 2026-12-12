@@ -124,7 +124,7 @@ Seite lädt alle # Minuten neu	Page reloads every # minutes	La page se recharge 
 // 8.1 „Mit GhostNode anmelden“ (oauth.php)
 Anmelden mit GhostNode	Sign in with GhostNode	Se connecter avec GhostNode	GhostNode でログイン
 möchte auf dein Konto	wants to access your account	souhaite accéder à ton compte	があなたのアカウント
-zugreifen	 	 	にアクセスしようとしています
+zugreifen	access	accéder	にアクセスしようとしています
 Deinen Namen und deine Konto-Nummer sehen	See your name and account number	Voir ton nom et ton numéro de compte	名前とアカウント番号の表示
 immer dabei	always included	toujours inclus	常に含まれます
 Lesen	Read	Lecture	読み取り
@@ -147,7 +147,7 @@ Zu prüfen (#)	To review (#)	À vérifier (#)	確認待ち (#)
 Nichts offen.	Nothing pending.	Rien en attente.	保留中のものはありません。
 Neuen Text vorschlagen	Suggest a new text	Proposer un nouveau texte	新しいテキストを提案
 Ein deutscher Text auf der Webseite ist noch nicht übersetzt? Original genau abschreiben und Übersetzung eintragen. Zahlen im Text als	A German text on the website isn't translated yet? Copy the original exactly and enter the translation. Write numbers in the text as	Un texte allemand du site n'est pas encore traduit ? Recopie l'original exactement et saisis la traduction. Écris les nombres du texte sous la forme	サイト上のドイツ語がまだ翻訳されていませんか？原文を正確に写し、翻訳を入力してください。文中の数字は
-schreiben	 	 	と書いてください
+schreiben	write	écrire	と書いてください
 Original (Deutsch)	Original (German)	Original (allemand)	原文（ドイツ語）
 Vorschlagen	Suggest	Proposer	提案する
 Suchen…	Search…	Rechercher…	検索…
@@ -1977,7 +1977,6 @@ Game Hub	Game Hub	Game Hub	ゲームハブ
 Spiele, Termine, Gratis-Spiele, Cheats	Games, release dates, free games, cheats	Jeux, dates de sortie, jeux gratuits, astuces	ゲーム、発売日、無料ゲーム、チート
 Die Spiele-Datenbank der Community: Erscheinungstermine, News, Gratis-Spiele sowie Cheats und Codes für Einzelspieler-Spiele – ohne Werbung, ohne Tracking.	The community's game database: release dates, news, free games and cheats and codes for single-player games – no ads, no tracking.	La base de données de jeux de la communauté : dates de sortie, actualités, jeux gratuits ainsi que triches et codes pour jeux solo – sans publicité, sans suivi.	コミュニティのゲームデータベース：発売日、ニュース、無料ゲーム、シングルプレイ用のチートとコード – 広告もトラッキングもありません。
 Spiel suchen	Search for a game	Rechercher un jeu	ゲームを検索
-Plattform	Platform	Plateforme	プラットフォーム
 Plattformen	Platforms	Plateformes	プラットフォーム
 Genre	Genre	Genre	ジャンル
 Genres	Genres	Genres	ジャンル
@@ -2033,7 +2032,6 @@ Erscheinung	Release	Sortie	発売
 Entwickler	Developer	Développeur	開発元
 Altersfreigabe (USK)	Age rating (USK)	Classification d'âge (USK)	年齢区分（USK）
 Spielmodus	Game mode	Mode de jeu	ゲームモード
-Fakten	Facts	Faits	基本情報
 News zu diesem Spiel	News about this game	Actualités sur ce jeu	このゲームのニュース
 Keine passenden News gefunden.	No matching news found.	Aucune actualité correspondante trouvée.	該当するニュースはありません。
 Offizielle Webseite ↗	Official website ↗	Site officiel ↗	公式サイト ↗
@@ -2068,3 +2066,169 @@ Bitte bestätigen, dass der Beitrag nur für den Einzelspieler-/Offline-Modus gi
 Spiel nicht gefunden.	Game not found.	Jeu introuvable.	ゲームが見つかりません。
 Diesen Beitrag hast du schon eingereicht.	You have already submitted this post.	Vous avez déjà soumis cette contribution.	この投稿はすでに提出済みです。
 Dieses Spiel gibt es in der Datenbank nicht (oder nicht mehr).	This game is not in the database (any more).	Ce jeu n'est pas (ou plus) dans la base de données.	このゲームはデータベースにありません（または削除されました）。
+vom Club von Hand gepflegt	maintained by hand by the club	tenu à jour à la main par le club	クラブが手動で更新
+Externe Seite des Clubs – keine Zahlung über GhostNode, keine Provision.	External page of the club – no payment through GhostNode, no commission.	Page externe du club – aucun paiement via GhostNode, aucune commission.	クラブの外部ページです。GhostNode経由の支払いや手数料はありません。
+Club-Chat	Club chat	Chat du club	クラブチャット
+Für diesen Club ist noch kein Chat-Raum verknüpft.	No chat room is linked to this club yet.	Aucun salon de discussion n'est encore lié à ce club.	このクラブにはまだチャットルームが紐付けられていません。
+Der verknüpfte Chat-Raum ist nicht mehr verfügbar.	The linked chat room is no longer available.	Le salon de discussion lié n'est plus disponible.	紐付けられたチャットルームは利用できなくなりました。
+Der Club-Chat liegt im Raum	The club chat is in the room	Le chat du club se trouve dans le salon	クラブチャットはこのルームにあります:
+Tritt dem Raum unter Community → Chaträume bei, um mitzulesen.	Join the room under Community → Chat rooms to read along.	Rejoins le salon sous Communauté → Salons pour suivre les messages.	コミュニティ → チャットルームでルームに参加すると読めます。
+Raum	Room	Salon	ルーム
+Im Chat öffnen	Open in chat	Ouvrir dans le chat	チャットで開く
+Keine Kanäle sichtbar.	No channels visible.	Aucun canal visible.	表示できるチャンネルがありません。
+Adresse deines Chat-Raums (leer = lösen)	Address of your chat room (empty = unlink)	Adresse de ton salon (vide = délier)	チャットルームのアドレス(空欄で解除)
+Nur der Raum, der dir selbst gehört. Wer den Raum nicht sehen darf, sieht hier nichts.	Only a room you own yourself. Whoever may not see the room sees nothing here.	Uniquement un salon qui t'appartient. Qui ne peut pas voir le salon ne voit rien ici.	自分が所有するルームのみ。ルームを見る権限がない人にはここに何も表示されません。
+Öffne den Raum unter Community → Chaträume.	Open the room under Community → Chat rooms.	Ouvre le salon sous Communauté → Salons.	コミュニティ → チャットルームでルームを開いてください。
+Ganzer Club	Whole club	Tout le club	クラブ全体
+Gemeinsame Planung	Shared planning	Planification commune	共同プランニング
+Neue Aufgabe …	New task …	Nouvelle tâche …	新しいタスク …
+Ich übernehme sie	I'll take it	Je la prends	自分が担当する
+Noch keine Aufgaben.	No tasks yet.	Aucune tâche pour l'instant.	タスクはまだありません。
+Abgeben	Hand back	Rendre	担当を外す
+Planungs-Board öffnen	Open planning board	Ouvrir le tableau de planification	プランニングボードを開く
+Die Bühne gehört zu einem Event – lege zuerst ein Event an.	The stage belongs to an event – create an event first.	La scène est liée à un événement – crée d'abord un événement.	ステージはイベントに紐付きます。先にイベントを作成してください。
+Bühnen-Modus	Stage mode	Mode scène	ステージモード
+Sprecher reden, Zuhörer sind stumm. Wer etwas sagen möchte, hebt die Hand – die Leitung gibt das Wort. Das ist eine Absprache im Club; der Sprachserver erzwingt die Stummschaltung nicht.	Speakers talk, listeners are muted. Whoever wants to say something raises a hand – the host gives the floor. This is an agreement within the club; the voice server does not enforce the muting.	Les orateurs parlent, les auditeurs sont muets. Pour intervenir, on lève la main – l'équipe donne la parole. C'est un accord au sein du club ; le serveur vocal n'impose pas le mutisme.	話し手は発言し、聞き手はミュートです。発言したい人は手を挙げ、運営が発言権を渡します。これはクラブ内の取り決めで、音声サーバーはミュートを強制しません。
+Sprachkanal	Voice channel	Canal vocal	ボイスチャンネル
+Die Bühne ist geschlossen.	The stage is closed.	La scène est fermée.	ステージは閉じています。
+Bühne öffnen	Open stage	Ouvrir la scène	ステージを開く
+Deine Rolle	Your role	Ton rôle	あなたの役割
+Sprecher	Speaker	Orateur	話し手
+Zuhörer	Listener	Auditeur	聞き手
+Hand senken	Lower hand	Baisser la main	手を下ろす
+Hand heben	Raise hand	Lever la main	手を挙げる
+Bühne schließen	Close stage	Fermer la scène	ステージを閉じる
+Wort entziehen	Take the floor away	Retirer la parole	発言権を外す
+Noch niemand (die Leitung spricht immer).	Nobody yet (the host can always speak).	Personne pour l'instant (l'équipe peut toujours parler).	まだいません(運営は常に発言できます)。
+Hände	Hands	Mains	挙手
+Wort geben	Give the floor	Donner la parole	発言権を渡す
+Keine Hand oben.	No hands raised.	Aucune main levée.	挙手はありません。
+Anwesenheit & Punkte	Attendance & points	Présence et points	出席とポイント
+Freiwillig: Wenn du mitmachst, zählt die Club-Leitung dich beim Einlass mit und du bekommst	Voluntary: if you take part, the club staff counts you at the door and you get	Facultatif : si tu participes, l'équipe du club te compte à l'entrée et tu reçois	任意です。参加すると、受付でクラブ運営が出席を記録し、
+Punkte je Event. Andere Mitglieder mit Opt-in sehen deinen Namen in der Rangliste. Du kannst jederzeit aussteigen – dann werden alle deine Punkte und Anwesenheiten in diesem Club gelöscht.	points per event. Other members who opted in see your name in the ranking. You can leave at any time – then all your points and attendances in this club are deleted.	points par événement. Les autres membres participants voient ton nom dans le classement. Tu peux quitter à tout moment – tous tes points et présences dans ce club sont alors supprimés.	イベントごとにポイントがもらえます。参加している他のメンバーにはランキングであなたの名前が表示されます。いつでもやめられ、その場合このクラブでのポイントと出席記録はすべて削除されます。
+Ich mache mit	I'm in	Je participe	参加する
+Meine Punkte	My points	Mes points	自分のポイント
+Aussteigen und alles löschen	Leave and delete everything	Quitter et tout supprimer	やめてすべて削除
+Rangliste	Ranking	Classement	ランキング
+Noch niemand auf der Liste.	Nobody on the list yet.	Personne dans la liste pour l'instant.	まだ誰もいません。
+Alle deine Punkte und Anwesenheiten in diesem Club löschen?	Delete all your points and attendances in this club?	Supprimer tous tes points et présences dans ce club ?	このクラブでのポイントと出席記録をすべて削除しますか?
+Link zu deiner Seite (https, z. B. Ko-fi)	Link to your page (https, e.g. Ko-fi)	Lien vers ta page (https, p. ex. Ko-fi)	あなたのページへのリンク(https、例: Ko-fi)
+Einheit	Unit	Unité	単位
+Unterstützer-Ziele zeigen einen Link zu deiner eigenen Seite und einen Fortschrittsbalken, den du selbst pflegst. GhostNode wickelt keine Zahlung ab, prüft keine Beträge und nimmt keine Provision. Höchstens 3 Ziele.	Supporter goals show a link to your own page and a progress bar you maintain yourself. GhostNode handles no payment, checks no amounts and takes no commission. At most 3 goals.	Les objectifs de soutien affichent un lien vers ta propre page et une barre de progression que tu tiens à jour toi-même. GhostNode ne traite aucun paiement, ne vérifie aucun montant et ne prélève aucune commission. 3 objectifs au maximum.	サポーター目標には、あなた自身のページへのリンクと、あなたが手動で更新する進捗バーが表示されます。GhostNodeは支払いを処理せず、金額も確認せず、手数料も取りません。目標は最大3つです。
+Neues Ziel	New goal	Nouvel objectif	新しい目標
+💬 Chat	💬 Chat	💬 Chat	💬 チャット
+✅ Planung	✅ Planning	✅ Planification	✅ プランニング
+🎤 Bühne	🎤 Stage	🎤 Scène	🎤 ステージ
+⭐ Punkte	⭐ Points	⭐ Points	⭐ ポイント
+🎯 Ziele	🎯 Goals	🎯 Objectifs	🎯 目標
+Event nicht gefunden	Event not found	Événement introuvable	イベントが見つかりません
+Dieses Event gibt es nicht, es ist nur für Mitglieder oder der Club ist nicht öffentlich gelistet.	This event does not exist, it is members-only or the club is not publicly listed.	Cet événement n'existe pas, il est réservé aux membres ou le club n'est pas listé publiquement.	このイベントは存在しないか、メンバー限定、またはクラブが公開されていません。
+✅ Dabei	✅ I'm in	✅ J'en suis	✅ 参加する
+🤔 Vielleicht	🤔 Maybe	🤔 Peut-être	🤔 たぶん
+📆 In meinen Kalender (iCal)	📆 Add to my calendar (iCal)	📆 Ajouter à mon calendrier (iCal)	📆 カレンダーに追加(iCal)
+← Alle Events	← All events	← Tous les événements	← すべてのイベント
+🔗 Mit VRChat verbinden und anmelden	🔗 Connect VRChat and sign up	🔗 Connecter VRChat et s'inscrire	🔗 VRChatを接続して申し込む
+🔑 Anmelden und zusagen	🔑 Sign in and RSVP	🔑 Se connecter et s'inscrire	🔑 ログインして参加する
+// 🧩 Avatar-Basen & ⭐ Favoriten (avatarbasen.php)
+Avatar-Basen	Avatar bases	Bases d'avatar	アバター素体
+Avatar-Basen und Favoriten	Avatar bases and favourites	Bases d'avatar et favoris	アバター素体とお気に入り
+Meine Favoriten	My favourites	Mes favoris	マイお気に入り
+⭐ Meine Favoriten	⭐ My favourites	⭐ Mes favoris	⭐ マイお気に入り
+🧩 Avatar-Basen	🧩 Avatar bases	🧩 Bases d'avatar	🧩 アバター素体
+🧩 Community-Datenbank	🧩 Community database	🧩 Base de données communautaire	🧩 コミュニティデータベース
+🛡 Moderation	🛡 Moderation	🛡 Modération	🛡 モデレーション
+🛡 Avatar-Basen: Moderation	🛡 Avatar bases: moderation	🛡 Bases d'avatar : modération	🛡 アバター素体：モデレーション
+Plattform	Platform	Plateforme	プラットフォーム
+Preis	Price	Prix	価格
+Shop	Shop	Boutique	ショップ
+Features	Features	Fonctionnalités	機能
+Fakten	Facts	Informations	基本情報
+Lizenz	Licence	Licence	ライセンス
+Performance PC	Performance PC	Performance PC	パフォーマンス（PC）
+Performance Quest	Performance Quest	Performance Quest	パフォーマンス（Quest）
+Lizenzhinweis	Licence note	Note de licence	ライセンスの注意
+Im Store ansehen ↗	View in store ↗	Voir dans la boutique ↗	ストアで見る ↗
+Im Store ↗	In store ↗	Boutique ↗	ストア ↗
+Externer Shop – Kauf und Lizenz laufen dort, nicht bei GhostNode.	External shop – purchase and licence are handled there, not by GhostNode.	Boutique externe – l'achat et la licence se font là-bas, pas chez GhostNode.	外部ショップです。購入とライセンスはGhostNodeではなくショップで行われます。
+← Alle Avatar-Basen	← All avatar bases	← Toutes les bases d'avatar	← すべてのアバター素体
+⭐ Merken	⭐ Save	⭐ Enregistrer	⭐ 保存
+⭐ Zu meinen Favoriten	⭐ Add to my favourites	⭐ Ajouter à mes favoris	⭐ お気に入りに追加
+⭐ Speichern	⭐ Save	⭐ Enregistrer	⭐ 保存
+Listen	Lists	Listes	リスト
+Sterne	Stars	Étoiles	星評価
+Liste	List	Liste	リスト
+Eigene Notiz	Own note	Note personnelle	自分のメモ
+Tags (mit Komma getrennt)	Tags (comma-separated)	Tags (séparés par des virgules)	タグ（カンマ区切り）
+💭 Wunschliste	💭 Wish list	💭 Liste de souhaits	💭 欲しいものリスト
+✅ gekauft	✅ bought	✅ acheté	✅ 購入済み
+Alle speichern	Save all	Tout enregistrer	すべて保存
+↻ Preis aktualisieren	↻ Update price	↻ Actualiser le prix	↻ 価格を更新
+🧩 Für die Community-Datenbank vorschlagen	🧩 Suggest for the community database	🧩 Proposer pour la base communautaire	🧩 コミュニティデータベースに提案
+🔗 Öffentlich teilen	🔗 Share publicly	🔗 Partager publiquement	🔗 公開して共有
+🔒 Wieder privat	🔒 Make private again	🔒 Rendre privé	🔒 非公開に戻す
+🗑 Liste löschen	🗑 Delete list	🗑 Supprimer la liste	🗑 リストを削除
+Liste verwalten: umbenennen, teilen, löschen	Manage list: rename, share, delete	Gérer la liste : renommer, partager, supprimer	リストの管理：名前変更・共有・削除
+Bearbeiten: Notiz, Kategorie, Plattform, Features, Tags, Sterne	Edit: note, category, platform, features, tags, stars	Modifier : note, catégorie, plateforme, fonctionnalités, tags, étoiles	編集：メモ・カテゴリー・プラットフォーム・機能・タグ・星
+⇅ JSON-Import / -Export deiner Listen	⇅ JSON import / export of your lists	⇅ Import / export JSON de tes listes	⇅ リストのJSONインポート／エクスポート
+⇅ JSON-Import / -Export der Community-Datenbank	⇅ JSON import / export of the community database	⇅ Import / export JSON de la base communautaire	⇅ コミュニティデータベースのJSONインポート／エクスポート
+Letzte Importe	Recent imports	Imports récents	最近のインポート
+Jetzt importieren	Import now	Importer maintenant	今すぐインポート
+Trockenlauf / Vorschau	Dry run / preview	Simulation / aperçu	テスト実行／プレビュー
+✔ Freigeben	✔ Approve	✔ Approuver	✔ 承認
+Meldungen erledigt	Reports resolved	Signalements traités	報告を処理済み
+Angaben bearbeiten	Edit details	Modifier les informations	詳細を編集
+Stimmt etwas nicht?	Something wrong?	Un problème ?	問題がありますか？
+Falsche Angaben	Wrong details	Informations erronées	誤った情報
+Link geht nicht	Link broken	Lien cassé	リンク切れ
+💸 günstiger geworden: 	💸 cheaper now: 	💸 moins cher : 	💸 値下がり：
+📈 teurer geworden: 	📈 more expensive now: 	📈 plus cher : 	📈 値上がり：
+🔒 Liste nicht gefunden	🔒 List not found	🔒 Liste introuvable	🔒 リストが見つかりません
+Diese Liste ist privat oder der Link ist nicht mehr gültig.	This list is private or the link is no longer valid.	Cette liste est privée ou le lien n'est plus valide.	このリストは非公開か、リンクが無効です。
+Noch nichts in dieser Liste – füge oben einen Link ein.	Nothing in this list yet – paste a link above.	Rien dans cette liste pour l'instant – colle un lien ci-dessus.	このリストはまだ空です。上にリンクを貼り付けてください。
+kostenlos	free	gratuit	無料
+Preis unbekannt	Price unknown	Prix inconnu	価格不明
+// ⌚ Fluffogotchi auf der Uhr (Zentrale → Mein Konto, Furry Hub)
+Code prüfen	Check code	Vérifier le code	コードを確認
+⌚ Diese Uhr verbinden	⌚ Connect this watch	⌚ Connecter cette montre	⌚ このウォッチを接続
+Uhr · Fluffogotchi	Watch · Fluffogotchi	Montre · Fluffogotchi	ウォッチ · Fluffogotchi
+Trennen	Disconnect	Déconnecter	接続解除
+Älteren Stand wiederherstellen	Restore older state	Restaurer l'ancien état	以前の状態を復元
+🛟 Ältere Stände	🛟 Older states	🛟 Anciens états	🛟 以前の状態
+⌚ Auf der Uhr spielen	⌚ Play on the watch	⌚ Jouer sur la montre	⌚ ウォッチで遊ぶ
+⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.	⚠ Only enter codes that your own watch is showing right now.	⚠ Ne saisis que des codes affichés en ce moment par ta propre montre.	⚠ 自分のウォッチが今表示しているコードだけを入力してください。
+Angefordert	Requested	Demandé	リクエスト日時
+Herkunft (grob)	Origin (approx.)	Origine (approx.)	接続元（おおよそ）
+// 9.9 Lizenzen 2.0 (Mein Bereich → 🔑 Lizenzen)
+🔑 Meine Lizenzen	🔑 My licences	🔑 Mes licences	🔑 マイライセンス
+⏰ Ablauf-Erinnerung	⏰ Expiry reminder	⏰ Rappel d'expiration	⏰ 期限切れのリマインダー
+Erinnern	Remind	Rappeler	通知
+nie	never	jamais	しない
+# Tage vor Ablauf	# days before expiry	# jours avant l'expiration	期限の#日前
+✕ Entfernen	✕ Remove	✕ Retirer	✕ 削除
+↺ Wieder zulassen	↺ Allow again	↺ Autoriser à nouveau	↺ 再許可
+⇄ Übertragen	⇄ Transfer	⇄ Transférer	⇄ 譲渡
+GhostNode-Benutzername	GhostNode username	Nom d'utilisateur GhostNode	GhostNode ユーザー名
+gültig bis	valid until	valable jusqu'au	有効期限
+abgelaufen	expired	expiré	期限切れ
+⛔ gesperrt	⛔ revoked	⛔ révoquée	⛔ 無効化済み
+⏳ läuft bald ab	⏳ expires soon	⏳ expire bientôt	⏳ まもなく期限切れ
+✓ gültig	✓ valid	✓ valable	✓ 有効
+💻 Geräte (#)	💻 Devices (#)	💻 Appareils (#)	💻 デバイス (#)
+📨 Übertragung an dich	📨 Transfer to you	📨 Transfert pour toi	📨 あなたへの譲渡
+Annehmen oder ablehnen	Accept or decline	Accepter ou refuser	承認または拒否
+Gerät entfernt – die App auf diesem Gerät legt den Schlüssel bei der nächsten Prüfung weg.	Device removed – the app on this device drops the key at the next check.	Appareil retiré – l'application sur cet appareil supprime la clé à la prochaine vérification.	デバイスを削除しました – このデバイスのアプリは次回の確認時にキーを破棄します。
+Gerät wieder zugelassen.	Device allowed again.	Appareil à nouveau autorisé.	デバイスを再許可しました。
+Übertragung abgelehnt.	Transfer declined.	Transfert refusé.	譲渡を拒否しました。
+Übertragung zurückgezogen.	Transfer withdrawn.	Transfert retiré.	譲渡を取り下げました。
+Schlüssel übernommen – er erscheint in der App über dein Nexus-Konto automatisch.	Key accepted – it appears automatically in the app via your Nexus account.	Clé acceptée – elle apparaît automatiquement dans l'application via ton compte Nexus.	キーを受け取りました – Nexus アカウント経由でアプリに自動的に表示されます。
+Erinnerung ausgeschaltet.	Reminder turned off.	Rappel désactivé.	リマインダーをオフにしました。
+// 9.9 Discord ↔ Nexus (Datenschutz-Center)
+💬 Discord-Abgleich	💬 Discord sync	💬 Synchronisation Discord	💬 Discord 同期
+🟢 Online in VRChat (Discord)	🟢 Online in VRChat (Discord)	🟢 En ligne sur VRChat (Discord)	🟢 VRChat オンライン（Discord）
+Abschalten	Turn off	Désactiver	オフにする
+Einschalten	Turn on	Activer	オンにする
+Nicht mehr zeigen	Stop showing	Ne plus afficher	表示しない
+nicht freigegeben (Standard)	not shared (default)	non partagé (par défaut)	共有しない（既定）
+💖 Supporter-Rolle (Discord)	💖 Supporter role (Discord)	💖 Rôle de soutien (Discord)	💖 サポーターロール（Discord）
+🚩 Warnlisten-Hinweis (Discord)	🚩 Warning-list notice (Discord)	🚩 Avis de liste d'alerte (Discord)	🚩 警告リスト通知（Discord）
+Widersprechen	Object	S'opposer	拒否する

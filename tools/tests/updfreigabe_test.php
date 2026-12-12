@@ -101,6 +101,12 @@ t(!function_exists('uf_options') && !function_exists('uf_finish') && !str_contai
 t(!str_contains((string)file_get_contents(__DIR__ . '/../../tools/admin-devices.php'), 'passkey-schluessel'), 'Terminal-Werkzeug liefert keine Anmelde-Passkeys mehr (alter Weg entfernt)');
 
 // ---------- durchgehend: Agent legt Angebot ab → Passkey → Ablage → Agent prüft selbst ----------
+// Der Agent läuft auf dem Server als root und prüft Besitzer root (Passkey-Ordner, Superuser-Liste, Freigabe-Seite) und chown – als anderer
+// Benutzer kann er kein Angebot ablegen. Klar melden statt eines Folgefehlers (CI: tools/ci/php-tests.sh startet diesen Test mit sudo).
+if (!function_exists('posix_geteuid') || posix_geteuid() !== 0) {
+    t(false, 'Agent-Teil läuft nur als root (wie auf dem Server) – Test als root starten, z. B. sudo -E php tools/tests/updfreigabe_test.php');
+    echo "\nupdfreigabe_test ($engine): $n Tests, $fails Fehler\n"; exec('rm -rf ' . escapeshellarg($tmp)); exit(1);
+}
 $ag = $tmp . '/ag'; @mkdir($ag . '/etc/update-passkeys', 0700, true); chmod($ag . '/etc/update-passkeys', 0700); chmod($ag . '/etc', 0755); chmod($ag, 0755);
 $priv = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem = openssl_pkey_get_details($priv)['key'];
 $priv2 = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']); $pem2 = openssl_pkey_get_details($priv2)['key'];

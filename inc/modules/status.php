@@ -85,7 +85,7 @@ function st_agent_unit(?array $ag, string $unit): ?bool {
 /**
  * Öffentliche Dienste, die hier eingerichtet sind: id => [icon, name, art, a, b]
  *   art 'http' → a = URL, b = erlaubte Codes ('2xx' | '2xx3xx' | '405'); 'tcp' → a = Host, b = Port; 'unit' → a = läuft? (nur Agent-Angabe)
- * Erkennung wie die Module: Agent (Pelican, Mastodon, Mail, Dienste), Mailcow-Datei, F-Droid-Stand, D2-Zugang.
+ * Erkennung wie die Module: Agent (Pelican, Mastodon, Pixelfed, Mail, Dienste), Mailcow-Datei, F-Droid-Stand, D2-Zugang.
  */
 function st_public_services(): array {
     $out = []; $ag = st_agent();
@@ -110,6 +110,8 @@ function st_public_services(): array {
         $out['panel'] = ['🎮', 'Gameserver-Panel', 'http', $p['url'] . '/', '2xx3xx'];
         if (array_key_exists('wings', $p) && $p['wings'] !== null) $out['wings'] = ['🛰', 'Gameserver-Wings', 'unit', (bool)$p['wings'], null];
     }
+    $px = $ag['pixelfed'] ?? null;   // 📸 Pixelfed (Block gn-pixelfed): /api/v1/instance antwortet ohne Anmeldung (bei Not-Aus/Wartung 503 → „gestört“)
+    if (is_array($px) && !empty($px['installed']) && preg_match('#^https://[a-z0-9.-]+$#i', (string)($px['url'] ?? ''))) $out['pixelfed'] = ['📸', 'Bilder (Pixelfed)', 'http', $px['url'] . '/api/v1/instance', '2xx'];
     if (st_agent_unit($ag, 'mumble-server') !== null && $host !== '') $out['mumble'] = ['🎙', 'Mumble (Sprachchat)', 'tcp', $host, 64738];
     if (function_exists('fd_info') || is_file(APP_ROOT . '/inc/modules/fdroid.php')) {
         require_once APP_ROOT . '/inc/modules/fdroid.php';

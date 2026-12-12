@@ -1,0 +1,138 @@
+// 9.9 Paket F: Texte der neuen Creator-Funktionen (Bewertungen, Verifizierung), des Seiten-Baukastens und der Suche/Navigation aller öffentlichen Seiten. Gleiches Format wie site.tsv; tools/i18n-build.php liest alle assets/i18n/site*.tsv.
+Web-API und Client-API (WebSocket) mit Dokumentation und eigenen Schlüsseln	Web API and client API (WebSocket) with documentation and your own keys	API web et API client (WebSocket) avec documentation et clés personnelles	Web API とクライアント API(WebSocket)。ドキュメントと自分用のキー付き
+Bilder und GIFs durchsuchen	Browse images and GIFs	Parcourir images et GIF	画像と GIF を検索
+Bilder und GIFs aus offenen Bilder-Quellen durchsuchen – Favoriten und gespeicherte Suchen für Mitglieder	Browse images and GIFs from open image sources – favourites and saved searches for members	Parcourir des images et GIF issus de sources ouvertes – favoris et recherches enregistrées pour les membres	オープンな画像ソースから画像と GIF を検索。メンバー向けのお気に入りと保存した検索
+Mitmachen, einreichen und abstimmen – mit Kategorien, geheimer Abstimmung und Ergebnissen	Take part, submit and vote – with categories, secret ballots and results	Participer, soumettre et voter – avec catégories, vote secret et résultats	参加、投稿、投票。カテゴリー、秘密投票、結果発表つき
+Wöchentliche Highlights: Gewinner, Welten, Avatare, Tutorials und Projekte aus der Community – mit Archiv	Weekly highlights: winners, worlds, avatars, tutorials and projects from the community – with archive	Temps forts de la semaine : gagnants, mondes, avatars, tutoriels et projets de la communauté – avec archives	毎週のハイライト:コミュニティのウィナー、ワールド、アバター、チュートリアル、プロジェクト(アーカイブつき)
+Leute für Projekte finden: Modelling, Rigging, Scripting, Welten-Bau, Kunst, Musik & Tests	Find people for projects: modelling, rigging, scripting, world building, art, music and testing	Trouver des gens pour des projets : modélisation, rigging, scripts, création de mondes, art, musique et tests	プロジェクトの仲間探し:モデリング、リギング、スクリプト、ワールド制作、アート、音楽、テスト
+Verwaltete Räume für Gruppen und Clubs: Mitglieder, Termine, Regeln, Anfragen, Pinnwand und Moderation	Managed spaces for groups and clubs: members, events, rules, requests, pinboard and moderation	Espaces gérés pour groupes et clubs : membres, événements, règles, demandes, tableau d'affichage et modération	グループやクラブ向けの管理スペース:メンバー、イベント、ルール、申請、掲示板、モデレーション
+Fursona, Tamagotchi, Minispiele, Quiz, Karten-Editor sowie Cons, Stammtische, Shops & Links der Furry-Community	Fursona, tamagotchi, mini-games, quiz, card editor as well as cons, meetups, shops and links of the furry community	Fursona, tamagotchi, mini-jeux, quiz, éditeur de cartes ainsi que conventions, rencontres, boutiques et liens de la communauté furry	ファーソナ、たまごっち、ミニゲーム、クイズ、カードエディター、そしてファーリーコミュニティのコンベンション、定例会、ショップ、リンク
+Schritt-für-Schritt-Anleitungen mit Bildern und Videos – geprüft von der Redaktion	Step-by-step guides with images and videos – reviewed by the editors	Guides pas à pas avec images et vidéos – relus par la rédaction	画像と動画つきのステップバイステップ解説。編集部が確認済み
+Creator-Seiten mit Portfolio, Auftragsstatus, Warteliste und Shop-Links (ohne Provision)	Creator pages with portfolio, commission status, waiting list and shop links (no commission fee)	Pages de créateurs avec portfolio, statut des commandes, liste d'attente et liens de boutiques (sans commission)	ポートフォリオ、依頼の受付状況、順番待ちリスト、ショップリンクつきのクリエイターページ(手数料なし)
+Neuigkeiten für Creator per E-Mail – nur mit Bestätigung, Abmelden mit einem Klick	News for creators by email – only with confirmation, unsubscribe with one click	Actualités pour créateurs par e-mail – uniquement avec confirmation, désinscription en un clic	クリエイター向けニュースをメールで。確認後のみ配信、ワンクリックで解除
+Destiny 2: Wochen-Reset, Xûr, Bungie-News, die D2-Nexus-App (Inventar, Loadouts, Optimierer) sowie Builds, Guides, Creator & Tools der Hüter-Zentrale	Destiny 2: weekly reset, Xûr, Bungie news, the D2 Nexus app (inventory, loadouts, optimiser) plus builds, guides, creators and tools of the Guardian hub	Destiny 2 : réinitialisation hebdomadaire, Xûr, actualités Bungie, l'appli D2 Nexus (inventaire, équipements, optimiseur) ainsi que builds, guides, créateurs et outils du hub des Gardiens	Destiny 2:週間リセット、Xûr、Bungie ニュース、D2 Nexus アプリ(インベントリ、ロードアウト、オプティマイザー)、そしてガーディアン向けハブのビルド、ガイド、クリエイター、ツール
+Was als Nächstes kommt: VRC Nexus 5.x, Webseite 2.0 & mehr	What comes next: VRC Nexus 5.x, website 2.0 and more	Ce qui arrive ensuite : VRC Nexus 5.x, site web 2.0 et plus	今後の予定:VRC Nexus 5.x、ウェブサイト 2.0 など
+Alle Versionen und Ankündigungen von VRC Nexus, D2 Nexus, Discord-Bot und Webseite – mit Filter, Suche und Dauerlinks	All versions and announcements of VRC Nexus, D2 Nexus, Discord bot and website – with filter, search and permalinks	Toutes les versions et annonces de VRC Nexus, D2 Nexus, du bot Discord et du site – avec filtre, recherche et liens permanents	VRC Nexus、D2 Nexus、Discord ボット、ウェブサイトの全バージョンとお知らせ。フィルター、検索、固定リンクつき
+Anleitung zu VRC Nexus und D2 Nexus: Installation, erste Schritte, Funktionen, Einstellungen und Hilfe	Guide to VRC Nexus and D2 Nexus: installation, first steps, features, settings and help	Guide de VRC Nexus et D2 Nexus : installation, premiers pas, fonctions, réglages et aide	VRC Nexus と D2 Nexus のガイド:インストール、はじめの一歩、機能、設定、ヘルプ
+Hilfe-Artikel zu VRC Nexus in Deutsch, Englisch, Französisch und Japanisch – mit Suche, Kategorien und Verlinkungen	Help articles about VRC Nexus in German, English, French and Japanese – with search, categories and cross-links	Articles d'aide sur VRC Nexus en allemand, anglais, français et japonais – avec recherche, catégories et liens	VRC Nexus のヘルプ記事(ドイツ語、英語、フランス語、日本語)。検索、カテゴリー、リンクつき
+Ideen und Fehler melden, Ideen unterstützen und den Stand verfolgen	Report ideas and bugs, support ideas and follow their progress	Signaler idées et bugs, soutenir des idées et suivre l'avancement	アイデアや不具合の報告、アイデアへの賛同、進捗の確認
+Gemeinsame Farben, Schrift und Bausteine von Webseite und VRC Nexus – lebende Übersicht	Shared colours, typography and building blocks of the website and VRC Nexus – living overview	Couleurs, typographie et composants communs au site et à VRC Nexus – aperçu vivant	ウェブサイトと VRC Nexus で共通の色、フォント、パーツ。常に最新の一覧
+Wo GhostNode läuft: eigene Server in Deutschland, Speicher bei Hetzner, US-Dienste nur freiwillig	Where GhostNode runs: own servers in Germany, storage at Hetzner, US services only voluntarily	Où tourne GhostNode : serveurs propres en Allemagne, stockage chez Hetzner, services américains uniquement sur option	GhostNode の運用場所:ドイツの自前サーバー、Hetzner のストレージ、米国のサービスは任意利用のみ
+Prüft alle Links der Hubs auf Erreichbarkeit	Checks all hub links for availability	Vérifie que tous les liens des hubs sont accessibles	ハブのすべてのリンクの到達性を確認します
+Discord-Server mit dem GhostNode-Bot verwalten: Nachrichten, Mitglieder & Moderation, Rollen, Kanäle, Events mit Kalender, Begrüßung, Level, AutoMod – alles an einem Ort	Manage Discord servers with the GhostNode bot: messages, members and moderation, roles, channels, events with calendar, welcome, levels, AutoMod – all in one place	Gérer des serveurs Discord avec le bot GhostNode : messages, membres et modération, rôles, salons, événements avec calendrier, accueil, niveaux, AutoMod – tout au même endroit	GhostNode ボットで Discord サーバーを管理:メッセージ、メンバーとモデレーション、ロール、チャンネル、カレンダー付きイベント、ウェルカム、レベル、AutoMod をまとめて操作
+Auftrags-Board für Avatare, Welten und Kunst – Anfragen einstellen, Creator bieten an	Commission board for avatars, worlds and art – post requests, creators make offers	Tableau de commandes pour avatars, mondes et art – publier des demandes, les créateurs proposent leurs offres	アバター、ワールド、アートの依頼ボード。依頼を投稿し、クリエイターが提案します
+Was die Moderation zu deinen Inhalten entschieden hat – mit Grund, Stand und Einspruch	What moderation decided about your content – with reason, status and appeal	Ce que la modération a décidé pour vos contenus – avec motif, état et recours	あなたのコンテンツに対するモデレーションの判断。理由、状況、異議申し立てつき
+Bilder hochladen und teilen: Direktlink, BBCode, HTML und Markdown – nur mit Link sichtbar, mit Ablaufdatum	Upload and share images: direct link, BBCode, HTML and Markdown – only visible with the link, with expiry date	Envoyer et partager des images : lien direct, BBCode, HTML et Markdown – visibles uniquement avec le lien, avec date d'expiration	画像をアップロードして共有:直接リンク、BBCode、HTML、Markdown。リンクを知る人だけに表示、有効期限つき
+Suchen … ( / )	Search … ( / )	Rechercher … ( / )	検索 … ( / )
+Seiten suchen	Search pages	Rechercher des pages	ページを検索
+Archiv durchsuchen	Search the archive	Rechercher dans les archives	アーカイブを検索
+Seite # von # · # Treffer	Page # of # · # results	Page # sur # · # résultats	# / # ページ · # 件
+Ältere →	Older →	Plus anciens →	古い順 →
+Keine Termine heute.	No events today.	Aucun événement aujourd'hui.	今日の予定はありません。
+Demnächst	Coming up	À venir	まもなく
+Erinnerungen	Reminders	Rappels	リマインダー
+nur lesend	read-only	lecture seule	閲覧のみ
+🔔 Browser-Benachrichtigungen aktivieren	🔔 Enable browser notifications	🔔 Activer les notifications du navigateur	🔔 ブラウザー通知を有効にする
+Bei Terminen mit Erinnerung meldet sich der Browser, solange Startseite oder Kalender geöffnet sind.	For events with a reminder the browser notifies you as long as the home page or calendar is open.	Pour les événements avec rappel, le navigateur vous prévient tant que la page d'accueil ou le calendrier est ouvert.	リマインダー付きの予定は、トップページまたはカレンダーを開いている間、ブラウザーが通知します。
+⬇ Kalender als .ics	⬇ Calendar as .ics	⬇ Calendrier en .ics	⬇ カレンダーを .ics で保存
+Für Google, Apple, Outlook, Thunderbird.	For Google, Apple, Outlook, Thunderbird.	Pour Google, Apple, Outlook, Thunderbird.	Google、Apple、Outlook、Thunderbird 用。
+Countdowns verwalten (erscheinen hier im Kalender)	Manage countdowns (they appear here in the calendar)	Gérer les comptes à rebours (ils apparaissent ici dans le calendrier)	カウントダウンを管理(ここのカレンダーにも表示されます)
+Zurück (←)	Back (←)	Retour (←)	戻る (←)
+Weiter (→)	Next (→)	Suivant (→)	次へ (→)
+Zu Monat springen	Jump to month	Aller au mois	月へ移動
+Termine durchsuchen… (/)	Search events… (/)	Rechercher des événements… (/)	予定を検索… (/)
+Termine durchsuchen	Search events	Rechercher des événements	予定を検索
+in # Tagen	in # days	dans # jours	# 日後
+jährlich	yearly	chaque année	毎年
+Bezeichnung	Label	Désignation	名称
+Jährlich wiederholen	Repeat yearly	Répéter chaque année	毎年繰り返す
+Countdowns erscheinen automatisch im Kalender	Countdowns appear in the calendar automatically	Les comptes à rebours apparaissent automatiquement dans le calendrier	カウントダウンは自動的にカレンダーに表示されます
+# % der Wartezeit geschafft	# % of the wait done	# % de l'attente écoulée	待ち時間の # % が経過
+In den Kalender übernehmen	Add to calendar	Ajouter au calendrier	カレンダーに追加
+Start und Hauptdownloads	Start and main downloads	Accueil et téléchargements principaux	スタートと主なダウンロード
+Marktplatz durchsuchen	Search the marketplace	Rechercher dans la place de marché	マーケットプレイスを検索
+Alles durchsuchen: Name, Beschreibung, Autor, Tags …	Search everything: name, description, author, tags …	Tout rechercher : nom, description, auteur, tags …	すべて検索:名前、説明、作者、タグ …
+Zu dieser Datei gibt es eine Signatur (.sig) am Release; die App prüft sie.	This file has a signature (.sig) on the release; the app verifies it.	Ce fichier possède une signature (.sig) dans la release ; l'appli la vérifie.	このファイルにはリリースに署名(.sig)があり、アプリが検証します。
+Unity-Paket für Welt- und Avatar-Ersteller (in Unity: Assets → Import Package → Custom Package).	Unity package for world and avatar creators (in Unity: Assets → Import Package → Custom Package).	Package Unity pour les créateurs de mondes et d'avatars (dans Unity : Assets → Import Package → Custom Package).	ワールド/アバター制作者向けの Unity パッケージ(Unity で Assets → Import Package → Custom Package)。
+Eigene Android-App: ein virtuelles Haustier (Geistling).	Own Android app: a virtual pet (Geistling).	Appli Android à part : un animal virtuel (Geistling).	専用の Android アプリ:バーチャルペット(Geistling)。
+Erweiterung für Streamer: in der Twitch-Entwicklerkonsole hochladen.	Extension for streamers: upload it in the Twitch developer console.	Extension pour streamers : à téléverser dans la console développeur Twitch.	配信者向け拡張機能:Twitch デベロッパーコンソールにアップロードします。
+Doppelklicken – die Stream-Deck-App installiert das Plugin.	Double-click – the Stream Deck app installs the plugin.	Double-cliquez – l'appli Stream Deck installe le plugin.	ダブルクリックすると Stream Deck アプリがプラグインをインストールします。
+Destiny-2-Begleiter für Windows: Inventar, Loadouts, Wochen-Reset, Clan-Chat.	Destiny 2 companion for Windows: inventory, loadouts, weekly reset, clan chat.	Compagnon Destiny 2 pour Windows : inventaire, équipements, réinitialisation hebdomadaire, chat de clan.	Windows 用 Destiny 2 コンパニオン:インベントリ、ロードアウト、週間リセット、クランチャット。
+Der GhostNode-Discord-Bot als ZIP zum Selbst-Hosten (Node.js ≥ 22).	The GhostNode Discord bot as a ZIP for self-hosting (Node.js ≥ 22).	Le bot Discord GhostNode en ZIP pour l'auto-hébergement (Node.js ≥ 22).	セルフホスト用の GhostNode Discord ボット(ZIP、Node.js 22 以上)。
+Slots suchen	Search slots	Rechercher des emplacements	スロットを検索
+Slots suchen (Titel, Adresse, Ordner) …	Search slots (title, address, folder) …	Rechercher des emplacements (titre, adresse, dossier) …	スロットを検索(タイトル、アドレス、フォルダー) …
+Alle Ordner	All folders	Tous les dossiers	すべてのフォルダー
+Zuletzt geändert	Last changed	Dernière modification	最終更新
+＋ Neuer Slot	＋ New slot	＋ Nouvel emplacement	＋ 新しいスロット
+Großansicht	Large view	Vue agrandie	拡大表示
+Nächstes	Next	Suivant	次へ
+Pfeiltasten blättern in der Großansicht, Esc schließt sie.	Arrow keys browse in the large view, Esc closes it.	Les flèches font défiler dans la vue agrandie, Échap la ferme.	拡大表示では矢印キーで切り替え、Esc で閉じます。
+Keine Events in diesem Zeitraum.	No events in this period.	Aucun événement sur cette période.	この期間のイベントはありません。
+Alle Themen	All topics	Tous les sujets	すべてのトピック
+Alle Sprachen	All languages	Toutes les langues	すべての言語
+Alle Artikel	All articles	Tous les articles	すべての記事
+Artikel durchsuchen	Search articles	Rechercher des articles	記事を検索
+Tastenkürzel (?)	Keyboard shortcuts (?)	Raccourcis clavier (?)	キーボードショートカット (?)
+Schließen (Esc)	Close (Esc)	Fermer (Échap)	閉じる (Esc)
+Nächster (J)	Next (J)	Suivant (J)	次へ (J)
+Schriftgröße	Font size	Taille de police	文字サイズ
+Original öffnen (O)	Open original (O)	Ouvrir l'original (O)	元の記事を開く (O)
+Hier ist noch nichts – vielleicht hast du die erste Idee?	Nothing here yet – maybe you have the first idea?	Rien ici pour l'instant – peut-être avez-vous la première idée ?	まだ何もありません。最初のアイデアはあなたかもしれません。
+Hier gibt es noch keine Hilfe-Artikel.	There are no help articles here yet.	Il n'y a pas encore d'articles d'aide ici.	ヘルプ記事はまだありません。
+Hilfe durchsuchen	Search help	Rechercher dans l'aide	ヘルプを検索
+Hilfe durchsuchen …	Search help …	Rechercher dans l'aide …	ヘルプを検索 …
+Noch keine Tutorials veröffentlicht.	No tutorials published yet.	Aucun tutoriel publié pour l'instant.	公開されたチュートリアルはまだありません。
+Tutorials durchsuchen	Search tutorials	Rechercher des tutoriels	チュートリアルを検索
+Tutorials durchsuchen …	Search tutorials …	Rechercher des tutoriels …	チュートリアルを検索 …
+Schwierigkeit	Difficulty	Difficulté	難易度
+Räume suchen	Search spaces	Rechercher des espaces	スペースを検索
+Noch keine öffentlichen Räume.	No public spaces yet.	Aucun espace public pour l'instant.	公開スペースはまだありません。
+Für diese Woche gibt es (noch) keine Highlights.	There are no highlights for this week (yet).	Il n'y a (pas encore) de temps forts pour cette semaine.	今週のハイライトはまだありません。
+Noch keine Ausgaben verschickt.	No issues sent yet.	Aucun numéro envoyé pour l'instant.	まだ配信された号はありません。
+Gerade keine passenden Gesuche – vielleicht startest du eins?	No matching requests right now – maybe you start one?	Aucune annonce correspondante pour le moment – peut-être en publierez-vous une ?	条件に合う募集は今のところありません。あなたが始めてみませんか?
+Gerade gibt es hier nichts. Schau bald wieder vorbei.	Nothing here right now. Check back soon.	Rien ici pour le moment. Revenez bientôt.	今は何もありません。またのぞいてください。
+Assets durchsuchen	Search assets	Rechercher des assets	アセットを検索
+Assets durchsuchen …	Search assets …	Rechercher des assets …	アセットを検索 …
+Eigene Assets eintragen, bewerten oder melden?	Add, rate or report assets?	Ajouter, noter ou signaler des assets ?	アセットの登録、評価、報告はこちら
+💬 Meiste Bewertungen	💬 Most reviews	💬 Plus d'avis	💬 レビュー数が多い
+Name, Creator oder ID	Name, creator or ID	Nom, créateur ou ID	名前、クリエイター、または ID
+Links durchsuchen	Search links	Rechercher des liens	リンクを検索
+Gerade keine Angaben.	No details right now.	Aucune information pour le moment.	現在、情報はありません。
+Was ist neu?	What's new?	Quoi de neuf ?	新機能
+🗂 Ältere Versionen	🗂 Older versions	🗂 Versions précédentes	🗂 以前のバージョン
+alle im Changelog	all in the changelog	toutes dans le journal des modifications	すべて変更履歴に掲載
+🔐 Prüfsumme selbst kontrollieren	🔐 Check the checksum yourself	🔐 Vérifier soi-même la somme de contrôle	🔐 チェックサムを自分で確認
+Klicken zum Kopieren	Click to copy	Cliquer pour copier	クリックしてコピー
+Zur Projektseite →	To the project page →	Vers la page du projet →	プロジェクトページへ →
+🟣 Twitch-Panel (Erweiterung)	🟣 Twitch panel (extension)	🟣 Panneau Twitch (extension)	🟣 Twitch パネル(拡張機能)
+Bewertungen	Reviews	Avis	レビュー
+Bewertungen (#)	Reviews (#)	Avis (#)	レビュー (#)
+Noch keine Bewertungen.	No reviews yet.	Pas encore d'avis.	レビューはまだありません。
+von #	of #	sur #	/ #
+# Berichte	# reviews	# avis	レビュー # 件
+# Bericht	# review	# avis	レビュー # 件
+Zum Bewerten bitte	To review, please	Pour donner un avis, veuillez	レビューするには
+Die eigene Seite kannst du nicht bewerten.	You cannot review your own page.	Vous ne pouvez pas évaluer votre propre page.	自分のページはレビューできません。
+Dein Konto ist für den Creator-Bereich gesperrt.	Your account is blocked from the creator area.	Votre compte est bloqué pour l'espace créateurs.	あなたのアカウントはクリエイター領域では利用停止中です。
+Dein Bericht wurde von der Moderation entfernt.	Your review was removed by moderation.	Votre avis a été supprimé par la modération.	あなたのレビューはモデレーションにより削除されました。
+Deine Bewertung	Your rating	Votre note	あなたの評価
+Deine Bewertung ändern	Change your rating	Modifier votre note	評価を変更
+Erfahrungsbericht (optional, mindestens # Zeichen)	Review text (optional, at least # characters)	Avis détaillé (facultatif, au moins # caractères)	体験レポート(任意、# 文字以上)
+Bewertung abgeben	Submit rating	Envoyer la note	評価を送信
+Meine Bewertung zurücknehmen	Withdraw my rating	Retirer ma note	自分の評価を取り消す
+Verifizierter Creator	Verified creator	Créateur vérifié	認証済みクリエイター
+Von der Moderation geprüft	Checked by moderation	Vérifié par la modération	モデレーションが確認済み
+Verifizierung	Verification	Vérification	認証
+Ein Abzeichen auf deiner Seite zeigt, dass die Moderation geprüft hat, dass du zu deinen Shops und Arbeiten gehörst. Es lässt sich jederzeit entziehen.	A badge on your page shows that moderation has checked that you own your shops and work. It can be withdrawn at any time.	Un badge sur votre page montre que la modération a vérifié que vos boutiques et travaux sont bien les vôtres. Il peut être retiré à tout moment.	ページのバッジは、ショップや作品があなたのものであることをモデレーションが確認した印です。いつでも取り消せます。
+Verifizierung beantragen	Request verification	Demander la vérification	認証を申請
+Antrag zurückziehen	Withdraw request	Retirer la demande	申請を取り下げる
+Speichere zuerst deine Creator-Seite.	Save your creator page first.	Enregistrez d'abord votre page de créateur.	まずクリエイターページを保存してください。
+Seiten-Baukasten	Page builder	Constructeur de pages	ページビルダー
+Seite verbergen	Hide page	Masquer la page	ページを非公開にする
+Block anlegen	Add block	Ajouter le bloc	ブロックを追加
+Neuer Block	New block	Nouveau bloc	新しいブロック
+Überschrift (optional)	Heading (optional)	Titre (facultatif)	見出し(任意)
+Größe im 4-Spalten-Raster	Size in the 4-column grid	Taille dans la grille à 4 colonnes	4 列グリッドでのサイズ
+Bild aus deinen Uploads	Image from your uploads	Image de vos envois	アップロード済みの画像
+Bildbeschreibung (Alt-Text, Pflicht)	Image description (alt text, required)	Description de l'image (texte alternatif, obligatoire)	画像の説明(代替テキスト、必須)
+Bildunterschrift (optional)	Caption (optional)	Légende (facultatif)	キャプション(任意)

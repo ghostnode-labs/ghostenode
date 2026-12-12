@@ -166,5 +166,16 @@ for f in 30-pelican 37-mastodon 44-mailcow 52-docs 53-versionen; do
 done
 grep -qF 'case "${1:-}" in 0|3|4)' "$(fn cloud_auto)"; t $(( $? == 0 )) "Cloud-Kopie: Code 3 lädt weiter hoch"
 
+# ======================================================================== 📸 backup.d-Hook meldet Fehler (<NAME>_BACKUP_FEHLER) → Archiv trotzdem, Code 4 (Aufrufer brechen vor Änderungen ab)
+R=$(newroot); mkbackup "$R" 1 sqlite
+printf 'echo hook-ok > "$W/teil-ok.txt"\n' > "$R/etc/ghostnode/backup.d/a-gut.sh"; chmod 0640 "$R/etc/ghostnode/backup.d/a-gut.sh"
+rc=$(runbk "$R"); t $(( rc == 0 )) "Hook ohne Fehler: Code 0 (ist $rc: $(tail -n 2 "$R/out" | tr '\n' ' '))"
+printf '{ false; } || { echo "Test-Backup fehlgeschlagen" >&2; TST_BACKUP_FEHLER=1; }\n' > "$R/etc/ghostnode/backup.d/b-kaputt.sh"; chmod 0640 "$R/etc/ghostnode/backup.d/b-kaputt.sh"
+rm -f "$R"/bk/ghostnode-*; rc=$(runbk "$R"); A=$(arch "$R")
+t $(( rc == 4 )) "Hook mit Fehler: Code 4 (ist $rc)"
+[ -n "$A" ] && tar -tf "$A" | grep -qx './teil-ok.txt' && grep -q 'unvollständig – Teil-Backup fehlgeschlagen: TST_BACKUP_FEHLER' "$R/out"; t $(( $? == 0 )) "Hook mit Fehler: Archiv gespeichert, Fehler mit Namen gemeldet"
+[ "$(cat "$T/up.args" 2>/dev/null)" = "--auto 4" ]; t $(( $? == 0 )) "Hook mit Fehler: Cloud-Kopie bekommt Code 4"
+printf 'TST_BACKUP_FEHLER=0\n' > "$R/etc/ghostnode/backup.d/b-kaputt.sh"; rc=$(runbk "$R"); t $(( rc == 0 )) "Variable = 0 gilt nicht als Fehler (ist $rc)"
+
 echo "backupsqlite_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

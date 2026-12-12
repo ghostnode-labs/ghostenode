@@ -80,14 +80,15 @@ $jA = w94b_login($U['a']); $jB = w94b_login($U['b']); $jE = w94b_login($U['ed'])
 $g = req('/Roadmap.php');
 t($g['code'] === 200 && str_contains($g['body'], 'class="rm-vb"') && str_contains($g['body'], 'zum Abstimmen anmelden') && !str_contains($g['body'], 'name="rm_act"'), 'Gast: Stimmen-Anzeige mit Anmelde-Link, keine Formulare');
 t(str_contains($g['body'], '🔞 ***') && !str_contains($g['body'], 'Erweiterungen für Spielzeug') && !str_contains($g['body'], 'Gemeinsames Safeword') && !str_contains($g['body'], 'Szenen-Vorlagen mit Zeitplan'), '18+-Punkte nur als „🔞 ***“');
+t(!str_contains($g['body'], 'Muster am Musik-Takt ausrichten') && !str_contains($g['body'], 'Lokaler Szenen-Begleiter ohne Cloud') && !str_contains($g['body'], 'Ein-Klick-Privat für alle Geräte'), 'Ausblick 6.0–10.0: Punkte der Spalte „🔞 NSFW-Major“ nur als „🔞 ***“');
 preg_match_all('/id="v([0-9a-f]{16})"/', $g['body'], $m);
 $ids = array_values(array_unique($m[1]));
 t(count($ids) > 50, 'abstimmbare Punkte auf der Seite (' . count($ids) . ')');
 $page = req('/Roadmap.php', $jA);
 preg_match_all('/<form method="POST" action="Roadmap.php" class="rm-vf">(?:<input type="hidden" name="_csrf"[^>]*>)?<input type="hidden" name="rm_act" value="vote"><input type="hidden" name="key" value="([0-9a-f]{16})"/', $page['body'], $m);
 $keys = array_values(array_unique($m[1]));
-t(count($keys) > 50 && str_contains($page['body'], 'name="_csrf"') && str_contains($page['body'], 'aria-pressed="false"'), 'angemeldet: Stimmen-Formulare mit CSRF-Feld (' . count($keys) . ')');
-$kA = $keys[0]; $kB = $keys[1];
+t(count($keys) > 20 && str_contains($page['body'], 'name="_csrf"') && str_contains($page['body'], 'aria-pressed="false"'), 'angemeldet: Stimmen-Formulare mit CSRF-Feld (' . count($keys) . ')');
+$kA = $keys[1]; $kB = $keys[2];   // zwei Punkte desselben Themas (Spalte Planung, Thema „Als Nächstes“) (Sortierung gilt je Gruppe); bei Statusänderungen ggf. anpassen
 // 18+ und erledigt (Schlüssel wie in Roadmap.php: sha1 der Gruppe + Text)
 $kAdult = substr(sha1('5x|5.8 – 🔞 NSFW 2.0|Erweiterungen für Spielzeug, Szenen und Avatar-Systeme'), 0, 16);
 $kDone = substr(sha1('5x|Bereits erschienen: 5.0 – 5.2|Avatar-Presets: Outfits und Zustände speichern, laden, als Makro-Schritt'), 0, 16);
@@ -129,4 +130,22 @@ t((int)q1('SELECT COUNT(*) FROM roadmap_locks') === 0, '18+-Punkte lassen sich n
 // Alte Statusfunktion bleibt: Status ändern per roadmap_csrf nur mit Recht
 $r = req('/Roadmap.php?api=status', $jA, ['key' => $kA, 'status' => 'done', 'csrf' => 'x']);
 t($r['code'] === 403, 'Status-Schnittstelle bleibt geschützt');
+// 12.12.: angemeldet + Verified 18+ → Klartext; Gast, ohne 18+ und bei Panik → nur „🔞 ***“ (zentrale Prüfung botsso_verified18)
+$adultTxt = ['Muster am Musik-Takt ausrichten', 'Boob-Funktion im Chat', 'Neue Schnittstellen für weitere Geräte und Inhalte', 'Protokoll nur lokal und verschlüsselt, auf Wunsch automatisch gelöscht'];
+$seesAny = fn(array $r) => (bool)array_filter($adultTxt, fn($x) => str_contains($r['body'], $x));
+t(!$seesAny(req('/Roadmap.php')) && !$seesAny(req('/Roadmap.php', $jA)), 'Gast und Konto ohne Verified 18+ sehen keinen 18+-Text (auch nicht die Spalte „🔞 NSFW-Major“)');
+require_once $root . '/inc/modules/vrchat.php'; require_once $root . '/inc/modules/nexusacct.php';
+$vB = 'usr_' . substr(md5('rv94b' . microtime()), 0, 8) . '-1111-2222-3333-444444444444';
+vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$U['b']]);
+vrc_db()->prepare('INSERT INTO accounts (user_id, vrc_id, display_name, cookies, connected_at) VALUES (?, ?, ?, ?, ?)')->execute([$U['b'], $vB, 'BenVR', '', time()]);
+nx_db()->prepare("INSERT INTO nexus_accounts (vrc_id, display_name, created, last_seen, age_status, age_checked, age_until, nsfw_on, banned) VALUES (?, ?, ?, ?, '18+', ?, ?, 1, 0)")->execute([$vB, 'BenVR', time(), time(), time(), time() + 86400]);
+nx_db()->prepare("UPDATE nexus_accounts SET age_src = 'web' WHERE vrc_id = ?")->execute([$vB]);
+$rb = req('/Roadmap.php', $jB);
+t(array_reduce($adultTxt, fn($c, $x) => $c && str_contains($rb['body'], $x), true) && !str_contains($rb['body'], $kAdult) && stripos($rb['head'], 'no-store') !== false, 'Verified 18+: Klartext sichtbar, weiter ohne Stimmen-Knopf, Seite nicht zwischengespeichert');
+nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 0 WHERE vrc_id = ?')->execute([$vB]);
+t(!$seesAny(req('/Roadmap.php', $jB)), 'NSFW-Schalter aus → wieder maskiert');
+nx_db()->prepare('UPDATE nexus_accounts SET nsfw_on = 1 WHERE vrc_id = ?')->execute([$vB]);
+set_setting('discord_nsfw_off', '1');
+t(!$seesAny(req('/Roadmap.php', $jB)), 'Panik → für alle maskiert');
+set_setting('discord_nsfw_off', '');
 w94b_done();

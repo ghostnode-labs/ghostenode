@@ -55,8 +55,8 @@ form.f{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}form.f input,form.f sel
 <div class="wk-grid"><?php foreach ($data['items'] as $x) echo $cardHtml($x); ?></div>
 <?php else: ?>
 <h1 style="margin:0">📚 Steckbriefe</h1>
-<form class="f" method="get"><input name="q" value="<?php echo e((string)($_GET['q'] ?? '')); ?>" placeholder="Name, Creator oder ID"><select name="kind"><option value="">Welten &amp; Avatare</option><option value="world"<?php echo ($_GET['kind'] ?? '') === 'world' ? ' selected' : ''; ?>>🌐 Welten</option><option value="avatar"<?php echo ($_GET['kind'] ?? '') === 'avatar' ? ' selected' : ''; ?>>🎭 Avatare</option></select>
-<select name="sort"><option value="top">⭐ Beste</option><option value="rated"<?php echo ($_GET['sort'] ?? '') === 'rated' ? ' selected' : ''; ?>>💬 Meiste Bewertungen</option><option value="new"<?php echo ($_GET['sort'] ?? '') === 'new' ? ' selected' : ''; ?>>🆕 Neueste</option></select><button class="btn">Suchen</button></form>
+<form class="f" method="get"><input name="q" value="<?php echo e((string)($_GET['q'] ?? '')); ?>" placeholder="Name, Creator oder ID"><select name="kind" aria-label="Art"><option value="">Welten &amp; Avatare</option><option value="world"<?php echo ($_GET['kind'] ?? '') === 'world' ? ' selected' : ''; ?>>🌐 Welten</option><option value="avatar"<?php echo ($_GET['kind'] ?? '') === 'avatar' ? ' selected' : ''; ?>>🎭 Avatare</option></select>
+<select name="sort" aria-label="Sortierung"><option value="top">⭐ Beste</option><option value="rated"<?php echo ($_GET['sort'] ?? '') === 'rated' ? ' selected' : ''; ?>>💬 Meiste Bewertungen</option><option value="new"<?php echo ($_GET['sort'] ?? '') === 'new' ? ' selected' : ''; ?>>🆕 Neueste</option></select><button class="btn">Suchen</button></form>
 <?php if (!empty($data['popular_tags'])): ?><p class="tags"><?php foreach ($data['popular_tags'] as $t) echo '<a href="wiki.php?tag=' . e(rawurlencode($t)) . '">#' . e($t) . '</a>'; ?></p><?php endif; ?>
 <div class="wk-grid"><?php foreach ($data['items'] as $x) echo $cardHtml($x); if (!$data['items']) echo '<p class="muted">Nichts gefunden.</p>'; ?></div>
 <?php endif; ?>

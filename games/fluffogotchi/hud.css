@@ -1,18 +1,19 @@
 @import url("format.css");
 /* Gemeinsamer HUD-Look für neue Seiten (Countdown, Link-Check) */
 :root {
-    --bg-color: #040609;
-    --panel-bg: rgba(10, 16, 24, 0.85);
-    --panel-hover: rgba(18, 28, 42, 0.95);
-    --accent-gold: #f3c262;
-    --accent-cyan: #38d5e6;
-    --accent-red: #ff5555;
-    --accent-green: #50fa7b;
-    --accent-purple: #bd93f9;
-    --accent-glow: rgba(56, 213, 230, 0.3);
-    --text-main: #e2e8f0;
-    --text-muted: #8696ab;
-    --border-color: rgba(56, 213, 230, 0.3);
+    /* 9.4: Werte kommen aus den Design-Tokens (assets/css/tokens.css, Quelle assets/design/tokens.json) – Rückfallwerte für Seiten ohne tokens.css */
+    --bg-color: var(--gn-bg, #040609);
+    --panel-bg: var(--gn-panel, rgba(10, 16, 24, 0.85));
+    --panel-hover: var(--gn-panel-hover, rgba(18, 28, 42, 0.95));
+    --accent-gold: var(--gn-accent-2, #f3c262);
+    --accent-cyan: var(--gn-accent, #38d5e6);
+    --accent-red: var(--gn-danger, #ff5555);
+    --accent-green: var(--gn-success, #50fa7b);
+    --accent-purple: var(--gn-info, #bd93f9);
+    --accent-glow: var(--gn-glow, rgba(56, 213, 230, 0.3));
+    --text-main: var(--gn-text, #e2e8f0);
+    --text-muted: var(--gn-muted, #8696ab);
+    --border-color: var(--gn-line, rgba(56, 213, 230, 0.3));
     --cut-sm: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%);
     --cut-md: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
 }

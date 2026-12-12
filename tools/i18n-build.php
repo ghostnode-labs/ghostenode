@@ -6,10 +6,11 @@
 $root = dirname(__DIR__);
 $out = ['en' => [], 'fr' => [], 'ja' => []];
 $n = 0;
-foreach (file($root . '/assets/i18n/site.tsv', FILE_IGNORE_NEW_LINES) as $i => $line) {
+$files = array_merge([$root . '/assets/i18n/site.tsv'], glob($root . '/assets/i18n/site-*.tsv') ?: []);   // 9.9: weitere Wörterbuch-Dateien (je Paket eine eigene, keine Merge-Konflikte in site.tsv)
+foreach ($files as $file) foreach (file($file, FILE_IGNORE_NEW_LINES) as $i => $line) {
     if ($line === '' || strpos($line, '//') === 0) continue;   // Kommentar = „//“ ("#" ist der Zahlen-Platzhalter)
     $c = explode("\t", $line);
-    if (count($c) !== 4) { fwrite(STDERR, 'Zeile ' . ($i + 1) . ": 4 Spalten erwartet\n"); exit(1); }
+    if (count($c) !== 4) { fwrite(STDERR, basename($file) . ' Zeile ' . ($i + 1) . ": 4 Spalten erwartet\n"); exit(1); }
     [$de, $en, $fr, $ja] = array_map('trim', $c);
     $out['en'][$de] = $en; $out['fr'][$de] = $fr; $out['ja'][$de] = $ja; $n++;
 }

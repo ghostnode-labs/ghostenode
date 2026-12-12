@@ -368,6 +368,7 @@ def upd_clean(t):
     import unicodedata
     c = ''.join(ch for ch in t if unicodedata.category(ch) not in ('Cc', 'Cf', 'Co', 'Cs', 'Zl', 'Zp'))
     return c, c != t
+UPD_DATE_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)')   # git %cI: „+00:00“ (bis 2.4x) oder „Z“ (neuere git-Versionen) bei UTC
 UPD_TAGS_PER_COMMIT = 5; UPD_OFFER_BUDGET = 60   # höchstens 5 Tags je Commit prüfen; ein Angebot darf höchstens 60 s Prüfzeit kosten
 UPD_TAG_RE = re.compile(r'[A-Za-z0-9._][A-Za-z0-9._/-]{0,99}')   # wie git_signed_target: nie mit „-“ am Anfang (sonst Option, z. B. „--help“ → rc 0)
 def upd_gitout(d, *a, t=30):
@@ -412,7 +413,7 @@ def upd_commits(d, teil, base, top, detail=UPD_MAX_COMMITS, strict=True, budget=
         if time.monotonic() > until: return False, 'Zu viele Prüfungen für ein Angebot (über %d s) – bitte in kleineren Schritten freigeben.' % budget
         rc, o, bad = upd_gitout(d, 'show', '-s', '--format=%H%n%P%n%an%n%ae%n%cn%n%ce%n%cI%n%s', '--end-of-options', c)
         f = o.split('\n')
-        if rc or len(f) != 9 or f[8] != '' or f[0] != c or not re.fullmatch(r'(?:[0-9a-f]{40}(?: [0-9a-f]{40})*)?', f[1]) or not re.fullmatch(r'[0-9T:+-]{19,25}', f[6]):
+        if rc or len(f) != 9 or f[8] != '' or f[0] != c or not re.fullmatch(r'(?:[0-9a-f]{40}(?: [0-9a-f]{40})*)?', f[1]) or not UPD_DATE_RE.fullmatch(f[6]):
             return False, 'Commit %s ist nicht lesbar – Angebot abgelehnt.' % c[:12]
         fixed = bad; vals = []
         for v in (f[2], f[3], f[4], f[5], f[7]):
@@ -837,7 +838,9 @@ ACTIONS = {'backup': ([ '/usr/local/sbin/ghostnode-backup'], 7200),   # 2 h: mit
            'update': (['bash', ROOT_SCRIPT, 'update', '--yes'], 1800),
            'check': (['bash', ROOT_SCRIPT, 'check'], 300), 'certs': (['bash', ROOT_SCRIPT, 'certs', '--yes'], 600),
            'watchdog': (['/usr/local/sbin/ghostnode-watchdog'], 120),
-           'backup_verify': (['bash', ROOT_SCRIPT, 'backup', 'pruefen'], 900)}   # 💾 neuestes Archiv prüfen (nie entschlüsseln)
+           'backup_verify': (['bash', ROOT_SCRIPT, 'backup', 'pruefen'], 900),   # 💾 neuestes Archiv prüfen (nie entschlüsseln)
+           'pixelfed_update': (['bash', ROOT_SCRIPT, 'pixelfed', 'update', '--yes'], 3600),   # 📸 festen Pixelfed-Stand einspielen (Backup, Sicherungspunkt, Rücknahme)
+           'pixelfed_backup': (['bash', ROOT_SCRIPT, 'pixelfed', 'backup'], 3600)}   # 📸 nur Pixelfed sichern (Datenbank + Medien + .env)
 CLOUD_CONF = '/etc/ghostnode/cloud.conf'; CLOUD_STATUS = S + '/cloud.status'; CLOUD_BIN = '/usr/local/bin/rclone'   # bis 9.5 (ein Ziel)
 CLOUD_CONF_D = '/etc/ghostnode/cloud.d'; CLOUD_STATUS_D = S + '/cloud.d'                                          # ab 9.6: je Ziel <name>.conf/.status
 CLOUD_KEYS_D = '/etc/ghostnode/cloud-keys'                                                                         # eigene SSH-Schlüssel (cloud neu --typ=sftp)
@@ -1361,6 +1364,13 @@ def status():
             except Exception: pass
             n['wartung_seit'], n['wartung_von'] = nct_wartung_seit()   # „Wartung an seit …“ (Werkzeuge oder Backup)
             out['nextcloud'] = n
+    except Exception: pass
+    try:   # 📸 Pixelfed (optional, Block „gn-pixelfed“): Stand vom Root-Script (ohne Geheimnisse) + Dienste/Timer live
+        x = json.load(open(S + '/pixelfed.json'))
+        if isinstance(x, dict) and x.get('installed'):
+            x['services'] = {'horizon': active('ghostnode-pixelfed-horizon'), 'kv': active('ghostnode-pixelfed-kv'),
+                             'wache': active('ghostnode-pixelfed-wache.timer'), 'sync': active('ghostnode-pixelfed-sync.timer')}
+            out['pixelfed'] = x
     except Exception: pass
     try:   # 9.7: Mailserver (ghostnode mail …): Stand vom Root-Script + Dienste, Warteschlange, Zahlen der letzten 24 h
         mi = mail_info()

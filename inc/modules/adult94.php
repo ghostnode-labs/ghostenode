@@ -59,6 +59,7 @@ function a94_sources(string $vid): array {
         'adult_couples'    => ['SELECT * FROM adult_couples WHERE a = ? OR b = ?', 'DELETE FROM adult_couples WHERE a = ? OR b = ?', [$v, $v]],
         'adult_tpl_votes'  => ['SELECT * FROM adult_tpl_votes WHERE vrc_id = ? OR tpl_id IN (SELECT id FROM adult_templates WHERE author = ?)', 'DELETE FROM adult_tpl_votes WHERE vrc_id = ? OR tpl_id IN (SELECT id FROM adult_templates WHERE author = ?)', [$v, $v]],
         'adult_templates'  => ['SELECT * FROM adult_templates WHERE author = ?', 'DELETE FROM adult_templates WHERE author = ?', [$v]],
+        'adult_tpl_reports' => ['SELECT tpl_id, reason, note, created, resolved, outcome FROM adult_tpl_reports WHERE vrc_id = ?', 'DELETE FROM adult_tpl_reports WHERE vrc_id = ?', [$v]],   // 9.9: eigene Meldungen (Meldungen ÜBER eigene Vorlagen bleiben als Beleg, ohne Personenbezug)
         'adult_req_limits' => ['SELECT * FROM adult_req_limits WHERE req_id IN (SELECT id FROM comm_requests WHERE from_id = ? OR to_id = ?)', 'DELETE FROM adult_req_limits WHERE req_id IN (SELECT id FROM comm_requests WHERE from_id = ? OR to_id = ?)', [$v, $v]],
         'adult_clubs'      => ['SELECT m.* FROM club_members m WHERE m.vrc_id = ? AND m.club_id IN (SELECT id FROM clubs WHERE adult = 1)', 'DELETE FROM club_members WHERE vrc_id = ? AND club_id IN (SELECT id FROM clubs WHERE adult = 1)', [$v]],
     ];
@@ -96,6 +97,7 @@ function a94_delete(int $uid, string $vid, string $by = 'web'): array {
     $n = [];
     $vid = strtolower($vid);
     if ($vid !== '' && nx_uid_ok($vid)) {
+        try { if (function_exists('ad99_before_account_delete')) ad99_before_account_delete($vid); } catch (Throwable $e) { /* Vorlagen nicht eingerichtet */ }   // 9.9: Sperr-Hash vor dem Löschen
         foreach (a94_sources($vid) as $k => [, $del, $p]) {
             try { $st = nx_db()->prepare($del); $st->execute($p); $n[$k] = $st->rowCount(); } catch (Throwable $e) { /* Tabelle gibt es hier nicht */ }
         }

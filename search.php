@@ -90,6 +90,11 @@ if (mb_strlen($q) >= 2) {
             if ($has($name, $desc)) $hits[] = ['k' => '🧩 Plugin', 'icon' => '🧩', 't' => $name, 's' => $snip($desc), 'h' => 'market.php#' . rawurlencode((string)$id)];
         }
     } catch (Throwable $e) { /* Marktplatz aus */ }
+    try {   // 🧩 Avatar-Basen (nur freigegebene Einträge der Community-Datenbank)
+        require_once __DIR__ . '/inc/modules/avatarbasen.php';
+        if ($has('Avatar-Basen', 'Avatar-Basen Favoriten Jinxxy Gumroad Booth')) $hits[] = ['k' => '🗂 Seite', 'icon' => '🧩', 't' => 'Avatar-Basen & Favoriten', 's' => '', 'h' => 'avatarbasen.php'];
+        foreach (ab_db_list(['q' => $q], 20) as $b) $hits[] = ['k' => '🧩 Avatar-Basis', 'icon' => '🧩', 't' => (string)$b['name'], 's' => $snip((string)$b['creator_name'] . ' · ' . (string)$b['description']), 'h' => 'avatarbasen.php?id=' . (int)$b['id']];
+    } catch (Throwable $e) { /* Bereich aus */ }
     // 9.3: Wettbewerbe (keine Entwürfe), veröffentlichte Tutorials, Showcase-Einträge bis zur aktuellen Woche
     try {
         require_once __DIR__ . '/inc/modules/showcase.php';

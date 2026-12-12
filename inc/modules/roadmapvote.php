@@ -38,7 +38,7 @@ function rv_schema(): void {
 /** 18+-Punkt? Gruppenname mit 🔞 oder Text mit 🔞/18+/NSFW bzw. typischen Stichwörtern der 18+-Bereiche */
 function rm_adult(string $group, string $item): bool {
     if (str_contains($group, '🔞') || str_contains($group, 'NSFW')) return true;
-    return (bool)preg_match('/🔞|18\+|NSFW|Safeword|Aftercare|Szenen-(Vorlagen|Editor|Baukasten)|Gruppen-Szenen|Vorlagen-Bibliothek für Szenen|Fantasie-|Grenzen|Vorlieben|Einverständnis|Paar-Profil|Spielzeug|Profil-Anfragen|Kompatibilitäts-Anzeige|Event-Ampel|Vertrauensliste|Privat-Modus|Anfragen mit Nachricht/iu', $item);
+    return (bool)preg_match('/🔞|18\+|NSFW|Boob|Safeword|Aftercare|Szenen-(Vorlagen|Editor|Baukasten)|Gruppen-Szenen|Vorlagen-Bibliothek für Szenen|Fantasie-|Grenzen|Vorlieben|Einverständnis|Paar-Profil|Spielzeug|Profil-Anfragen|Kompatibilitäts-Anzeige|Event-Ampel|Vertrauensliste|Privat-Modus|Anfragen mit Nachricht/iu', $item);
 }
 function rv_valid_key(string $k): bool { return (bool)preg_match('/^[0-9a-f]{16}$/', $k); }
 

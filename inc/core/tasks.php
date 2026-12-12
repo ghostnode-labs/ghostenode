@@ -18,7 +18,9 @@ const TASKS = [
     'backup'    => ['💾', 'Automatisches Backup', 'Datenbank & JSON-Daten nach data/backups sichern (ohne Bilder).', 1440, false],
     'linkcheck' => ['🔗', 'Link-Check', 'Alle Links der Link-Hubs prüfen.', 10080, false],
     'vrcpush'   => ['🔔', 'VRC-Nexus-Push', 'VRChat abgleichen und Push-Benachrichtigungen schicken (beobachtete Freunde, Einladungen, Gruppen-Events) – für Handy-Meldungen am besten mit echtem Cron.', 15, true],
+    'nexuslic'  => ['🔑', 'Nexus: Lizenz-Erinnerungen', 'Ablauf-Erinnerungen für Lizenz-Schlüssel ins interne Postfach schicken (je Konto einstellbar, je Schlüssel einmal) und offene Übertragungen nach 7 Tagen verfallen lassen.', 360, true],
     'nexusage'  => ['🔞', 'Nexus: 18+-Freigaben', 'Abgelaufene Freigaben „Verified 18+“ aufräumen (NSFW aus). Neu geprüft wird in der App.', 60, true],
+    'nexuschat' => ['💬', 'Nexus-Chat aufräumen', 'Im Briefkasten des Privat-Chats abgelaufene Warte-Einträge, verschlüsselte Bilder/Sprach-Nachrichten und Nachrichten nach 30 Tagen löschen.', 60, true],
     'posters'   => ['🖼️', 'VRChat-Poster', 'Bilder aus den FTP-Eingangsordnern übernehmen und „live“ Bildlinks neu laden.', 15, true],
     'webhooks'  => ['🪝', 'Webhooks der Mitglieder', 'Neue VRC-Nexus-Versionen und bald beginnende Termine an die Webhooks aus „Mein Bereich“ schicken.', 15, true],
     'status'    => ['🩺', 'Status-Seite', 'Alle öffentlichen Dienste prüfen (Website, Datenbank, Nexus, Live, Mastodon, Mail, Panel, Mumble … – nur, was eingerichtet ist), Tagesverlauf (90 Tage) für status.php führen, Störungen an Status-Webhook und E-Mail melden.', 15, true],
@@ -28,6 +30,7 @@ const TASKS = [
     'voice'     => ['🎙', 'Sprachräume', 'Abgelaufene Sprach-Tokens löschen, VRChat-Gruppen zwischenspeichern und die automatischen Kanäle (je Club, Gruppe, Rolle) abgleichen.', 15, true],
     'newsletter' => ['📰', 'Newsletter-Versand', 'Gestartete Newsletter-Ausgaben in Teilen verschicken (Obergrenze je Lauf und Stunde, Admin → Newsletter) und unbestätigte Anmeldungen nach 48 Std. löschen.', 5, true],
     'collab'    => ['🤝', 'Kollab-Suche', 'Gesuche nach 60 Tagen ablaufen lassen, alte geschlossene Gesuche (90 Tage) und abgelehnte Anfragen (30 Tage) löschen.', 60, true],
+    'avatarbasen' => ['🧩', 'Avatar-Basen & Favoriten', 'Preise gespeicherter Favoriten und freigegebener Avatar-Basen von den öffentlichen Shop-Seiten neu holen (höchstens 1× am Tag je Produkt, 40 je Lauf; pausiert bei Not-Aus/Wartung).', 60, true],
     'upload'    => ['📤', 'GhostNode Upload', 'Abgelaufene Uploads löschen (danach 410), Upload-IP-Prüfsummen nach 30 Tagen leeren, alte Lösch-Marken und erledigte Meldungen entfernen.', 60, true],
     'idcheck'   => ['🪪', 'Ausweis-Prüfung', 'Ausweis-Kopien ohne Entscheidung nach 7 Tagen löschen (mit Hinweis an das Konto), alte Einträge nach 90 Tagen und verwaiste Dateien entfernen.', 60, true],
     'feedback'  => ['💡', 'Rückmelde-Center', 'Screenshots erledigter, abgelehnter und zusammengeführter Meldungen nach 90 Tagen löschen.', 1440, true],
@@ -79,7 +82,11 @@ function task_run(string $id): string {
             require_once APP_ROOT . '/inc/modules/calendar_ics.php';
             return cal_sync_due(20) . ' Abos abgeglichen';
         case 'cleanup':
-            return tasks_cleanup();
+            $out = tasks_cleanup();
+            try {   // 9.9: weich gelöschte Vorlagen der 18+-Bibliothek nach 90 Tagen endgültig löschen (nur wenn das Modul eingerichtet ist)
+                if (setting('adult99_schema', '0') !== '0') { require_once APP_ROOT . '/inc/modules/clubs.php'; $n = ad99_cleanup(); if ($n) $out .= ' · ' . $n . ' gelöschte Vorlage(n) endgültig entfernt'; }
+            } catch (Throwable $e) { error_log('ad99_cleanup: ' . $e->getMessage()); }
+            return $out;
         case 'mailcow':   // 9.6: Mailcow statt eigenem Mail-Stack (inc/modules/mailcow.php) – ohne /etc/ghostnode/mailcow.env nichts zu tun
             require_once APP_ROOT . '/inc/modules/mailcow.php';
             return mcow_task();
@@ -110,6 +117,9 @@ function task_run(string $id): string {
         case 'upload':   // 📤 GhostNode Upload (inc/modules/upload.php)
             require_once APP_ROOT . '/inc/modules/upload.php';
             return upl_cleanup();
+        case 'avatarbasen':
+            require_once APP_ROOT . '/inc/modules/avatarbasen.php';
+            return ab_task();
         case 'collab':
             require_once APP_ROOT . '/inc/modules/collab.php';
             return cb_task();
@@ -130,9 +140,15 @@ function task_run(string $id): string {
         case 'vrcpush':
             require_once APP_ROOT . '/inc/modules/nexus_push.php';
             return nx_push_run();
+        case 'nexuslic':
+            require_once APP_ROOT . '/inc/modules/nexuslic.php';
+            return nl_remind_cron(50) . ' Ablauf-Erinnerung(en) verschickt';
         case 'nexusage':
             require_once APP_ROOT . '/inc/modules/nexusacct.php';
             return nx_cron(20) . ' abgelaufene Freigaben aufgeräumt';
+        case 'nexuschat':   // 9.9: Chat-Briefkasten – abgelaufene Warte-Einträge, Chiffretexte (30 Tage) und alte Nachrichten
+            require_once APP_ROOT . '/inc/modules/chatwait.php';
+            return cw_cron() . ' Einträge entfernt';
         case 'federation':
             require_once APP_ROOT . '/inc/modules/federation.php';
             return fed_task();

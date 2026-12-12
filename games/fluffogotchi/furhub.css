@@ -1,6 +1,5 @@
 /* Furry Hub – warmer, verspielter Look im HUD-Stil */
 .fh { --fh-a: #ff9f43; --fh-b: #ff6b9d; --fh-c: #7bd88f; }
-.fh-wrap { max-width: 1240px; }
 .muted { color: var(--text-muted); }
 .small { font-size: 0.78rem; }
 .fh a { color: var(--accent-cyan); }
@@ -20,13 +19,30 @@
 .fh-counter b { display: block; font-size: 1.15rem; color: #fff; font-variant-numeric: tabular-nums; }
 .fh-counter small { font-size: .75rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted); }
 
-/* Reiter */
-.fh-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 18px; scrollbar-width: thin; }
-.fh-tabs button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; font: inherit; font-size: 0.8rem; letter-spacing: 1px; color: var(--text-main);
-    background: rgba(14, 20, 27, 0.75); border: 1px solid var(--border-color); cursor: pointer; transition: all 0.15s; }
-.fh-tabs button:hover { border-color: var(--fh-a); }
-.fh-tabs button.active { background: linear-gradient(90deg, rgba(255, 159, 67, 0.22), rgba(255, 107, 157, 0.18)); border-color: var(--fh-a); color: #fff; }
-.fh-tabs button span { font-size: 1rem; }
+/* Seitenleiste: gemeinsam in assets/css/hubside.css (Klassen hs-*); hier nur die Furry-Farben */
+body.fh { --hs-a: var(--fh-a); --hs-act1: rgba(255, 159, 67, 0.22); --hs-act2: rgba(255, 107, 157, 0.18); }
+.fh-wrap { max-width: none; width: 100%; box-sizing: border-box; }
+.fh-chips a:focus-visible { outline: 2px solid var(--fh-a); outline-offset: 2px; }
+
+/* Community: Cons, Stammtische, Shops & Links */
+.fh-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.fh-chips a { display: inline-flex; align-items: center; min-height: 28px; padding: 3px 12px; font-size: .8rem; color: var(--text-main); text-decoration: none; border: 1px solid var(--border-color); border-radius: 16px; background: rgba(14, 20, 27, 0.75); }
+.fh-chips a:hover { border-color: var(--fh-a); color: #fff; }
+.fh-links .category-section { margin-bottom: 22px; }
+.fh-links .category-title { margin: 0 0 12px; padding-left: 12px; border-left: 4px solid var(--fh-b); font-size: .95rem; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #fff; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fh-links .card-wrap { position: relative; }
+.fh-links .card { display: flex; align-items: flex-start; gap: 12px; min-height: 64px; padding: 12px; box-sizing: border-box; text-decoration: none; color: var(--text-main); background: rgba(14, 20, 27, 0.85); border: 1px solid var(--border-color); border-radius: 10px; transition: border-color .15s, transform .15s; }
+.fh-links .card:hover { border-color: var(--fh-b); transform: translateY(-2px); }
+.fh-links .card:focus-visible { outline: 2px solid var(--fh-a); outline-offset: 2px; }
+.fh-links .icon-wrapper { flex: 0 0 40px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; border-radius: 8px; background: rgba(255, 107, 157, 0.1); border: 1px solid rgba(255, 107, 157, 0.25); }
+.fh-links .info { min-width: 0; }
+.fh-links .title { font-weight: 700; font-size: .95rem; color: #fff; overflow-wrap: anywhere; }
+.fh-links .desc { margin-top: 3px; font-size: .8rem; line-height: 1.35; color: var(--text-muted); }
+.fh-links .link-warn { display: inline-block; font-size: .75rem; font-weight: 700; color: #ff5555; border: 1px solid rgba(255, 85, 85, 0.5); padding: 0 5px; margin-left: 4px; }
+.fh-links .no-results { text-align: center; padding: 26px; color: var(--text-muted); border: 1px dashed var(--fh-b); }
+.fh-links-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .fh-links-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .fh-links-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Karten & Knöpfe */
 .fh-card { background: var(--panel-bg); border: 1px solid var(--border-color); padding: 16px 18px; clip-path: var(--cut-md); backdrop-filter: blur(10px); min-width: 0; }
@@ -65,10 +81,10 @@
 .sotd-body b { display: block; font-size: 1.05rem; color: #fff; }
 .sotd-body small { display: block; color: var(--text-muted); font-size: 0.75rem; margin-bottom: 4px; }
 .ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.ach { display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; align-items: center; padding: 8px; border: 1px dashed var(--border-color); opacity: 0.45; font-size: 0.8rem; }
+.ach { display: grid; grid-template-columns: 30px 1fr; column-gap: 8px; align-items: center; padding: 8px; border: 1px dashed var(--border-color); color: var(--text-muted); font-size: 0.8rem; }
 .ach span { grid-row: span 2; font-size: 1.4rem; text-align: center; }
 .ach small { font-size: .75rem; color: var(--text-muted); }
-.ach.on { opacity: 1; border-style: solid; border-color: rgba(243, 194, 98, 0.55); background: rgba(243, 194, 98, 0.06); }
+.ach.on { color: var(--text-main); border-style: solid; border-color: rgba(243, 194, 98, 0.55); background: rgba(243, 194, 98, 0.06); }
 .ach.on b { color: var(--accent-gold); }
 .quick-btns { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-bottom: 10px; }
 .quick-btns button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; font: inherit; font-size: .75rem; letter-spacing: 1px; color: var(--text-main); cursor: pointer;
@@ -268,7 +284,7 @@
     .fh-counter small { font-size: .75rem; letter-spacing: 0.3px; }
     .f2, .shapes { grid-template-columns: 1fr 1fr; }
     .quiz-a { grid-template-columns: 1fr; }
-    .bc { font-size: .75rem; padding: 3px; }
+    .bc { font-size: .75rem; padding: 3px; aspect-ratio: auto; min-height: 68px; overflow-wrap: anywhere; hyphens: auto; }
     .bc.on::after { font-size: 1.4rem; }
     .chip input { width: 110px; }
     .pbar { grid-template-columns: 84px 1fr 30px; }
@@ -307,11 +323,11 @@
 
 /* ================= Tamagotchi ================= */
 .tama-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.tama-col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.tama-col { display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
 .tama-device { --shell: #ff8fab; position: relative; width: min(400px, 92vw); padding: 58px 38px 26px; border-radius: 50% 50% 46% 46% / 56% 56% 44% 44%;
     background: radial-gradient(circle at 30% 22%, color-mix(in srgb, var(--shell) 55%, #fff), var(--shell) 45%, color-mix(in srgb, var(--shell) 70%, #000));
     box-shadow: inset 0 -10px 24px rgba(0, 0, 0, 0.25), inset 0 8px 18px rgba(255, 255, 255, 0.35), 0 16px 40px rgba(0, 0, 0, 0.5); }
-.tama-brand { text-align: center; font-weight: 900; font-size: .75rem; letter-spacing: 3px; color: rgba(0, 0, 0, 0.55); margin-bottom: 8px; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tama-brand { text-align: center; font-weight: 900; font-size: .75rem; letter-spacing: 3px; color: rgba(0, 0, 0, 0.8); margin-bottom: 8px; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tama-screen { position: relative; aspect-ratio: 1; border-radius: 22px; overflow: hidden; border: 6px solid rgba(0, 0, 0, 0.55); box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.35); transition: filter 0.6s; }
 .tama-screen.dark { filter: brightness(0.35) saturate(0.6); }
 .tama-screen.dark::after { content: '💤'; position: absolute; top: 18%; right: 14%; font-size: 2.2rem; filter: brightness(2.5); animation: fhZ 2s ease-in-out infinite; }
@@ -340,7 +356,7 @@
 .tama-say:not(:empty) { background: rgba(255, 255, 255, 0.85); border-radius: 14px; padding: 5px 10px; margin-left: 46px; }
 .tama-say.pop { animation: fhPop 0.35s ease; }
 .tama-hw { display: flex; justify-content: center; gap: 22px; margin-top: 16px; }
-.tama-hw button { width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; font-weight: 900; color: rgba(0, 0, 0, 0.5);
+.tama-hw button { width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; font-weight: 900; color: rgba(0, 0, 0, 0.75);
     background: radial-gradient(circle at 35% 30%, #fff, color-mix(in srgb, var(--shell) 40%, #ddd)); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3), inset 0 -3px 6px rgba(0, 0, 0, 0.15); }
 .tama-hw button:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
 .tama-quick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; width: 100%; max-width: 520px; }
@@ -368,7 +384,7 @@
 .shop-it b { font-size: .75rem; }
 .shop-it small { font-size: .75rem; color: var(--accent-gold); }
 .shop-it:hover:not(:disabled):not(.static) { border-color: var(--fh-a); background: rgba(255, 159, 67, 0.08); }
-.shop-it:disabled { opacity: 0.4; cursor: default; }
+button.shop-it:disabled { opacity: 1; color: var(--text-muted); border-style: dashed; cursor: default; }
 .shop-it.owned small { color: var(--accent-green); }
 .shop-it.worn { border-color: var(--fh-b); background: rgba(255, 107, 157, 0.12); }
 .shop-it.static { cursor: default; }
@@ -386,7 +402,7 @@ label.chk.sm { font-size: 0.75rem; }
 .card-form .sub { font-size: .75rem; letter-spacing: 2px; text-transform: uppercase; color: var(--fh-b); margin: 8px 0 6px; }
 .tpl-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
 .theme-pick { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
-.theme-pick button { font: inherit; font-size: .75rem; padding: 5px 9px; cursor: pointer; color: #fff; background: linear-gradient(135deg, var(--a), var(--b)); border: 2px solid transparent; border-radius: 14px; }
+.theme-pick button { font: inherit; font-size: .75rem; padding: 5px 9px; cursor: pointer; color: #fff; background: linear-gradient(135deg, color-mix(in srgb, var(--a) 45%, #000), color-mix(in srgb, var(--b) 45%, #000)); border: 2px solid var(--a); border-radius: 14px; }
 .theme-pick button.on { border-color: #fff; }
 .img-pick { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .img-pick select { flex: 1; min-width: 130px; }
@@ -520,8 +536,8 @@ label.chk.sm { font-size: 0.75rem; }
 /* ================= Tamagotchi: Spielstände, Hardcore, Einstellungen, Cheats ================= */
 .tama-tabs { grid-template-columns: repeat(3, 1fr); }
 .tama-keys { margin: 10px 0 0; font-size: .75rem; }
-.fh-tabs button.alert { position: relative; }
-.fh-tabs button.alert::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-red); box-shadow: 0 0 8px var(--accent-red); animation: fhPulse 1.4s ease-in-out infinite; }
+.hs-tabs button.alert { position: relative; }
+.hs-tabs button.alert::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-red); box-shadow: 0 0 8px var(--accent-red); animation: fhPulse 1.4s ease-in-out infinite; }
 @keyframes fhPulse { 50% { transform: scale(1.4); opacity: 0.6; } }
 .tama-device.hardcore { box-shadow: inset 0 -10px 24px rgba(0, 0, 0, 0.3), inset 0 8px 18px rgba(255, 255, 255, 0.25), 0 0 0 3px rgba(255, 85, 85, 0.6), 0 16px 40px rgba(255, 40, 40, 0.25); }
 .tama-device.rainbow { animation: tamaRainbow 4s linear infinite; }
@@ -788,3 +804,41 @@ img.ov-av { object-fit: cover; }
 @keyframes tpBall { 0% { transform: translate(0, 0); } 25% { transform: translate(70%, -140%); } 50% { transform: translate(140%, 0); } 75% { transform: translate(200%, -90%); } 100% { transform: translate(260%, 0); opacity: 0; } }
 @keyframes tpBubble { 0% { opacity: 0; transform: translate(0, 0) scale(.5); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(60%, -120%) scale(1.4); } }
 @media (prefers-reduced-motion: reduce) { .tama-pet * { animation: none !important; } }
+
+/* Lebendiger Avatar (assets/js/furhub-anim.js): Gruppen kommen aus sonaSVG(); Klasse .fh-live setzt das Skript nur, wenn Bewegung erlaubt ist */
+.fh-sona .fh-eye { transition: transform 0.07s ease-in; }
+.fh-sona.fh-blink .fh-eye { transform: scaleY(0.08); }
+.fh-sona .fh-blush { transition: opacity 0.2s; }
+.fh-live .fh-fig { transform-origin: 100px 200px; animation: fhBreathe 4.2s ease-in-out infinite; }
+@keyframes fhBreathe { 50% { transform: translateY(-0.8px) scale(1.015); } }
+.fh-live[data-fh-anim="full"] .fh-charm { animation: fhSway 3.4s ease-in-out infinite; }
+@keyframes fhSway { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+.fh-live .fh-ear-l.tw { animation: fhTwL 0.4s ease-in-out; }
+.fh-live .fh-ear-r.tw { animation: fhTwR 0.4s ease-in-out; }
+@keyframes fhTwL { 30% { transform: rotate(-9deg); } 65% { transform: rotate(3deg); } }
+@keyframes fhTwR { 30% { transform: rotate(9deg); } 65% { transform: rotate(-3deg); } }
+.fh-live[data-fh-anim="full"] .fh-look { transform: translate(calc(var(--lx, 0) * 1px), calc(var(--ly, 0) * 1px)); transition: transform 0.12s ease-out; }
+.fh-live.fh-paused .fh-fig, .fh-live.fh-paused .fh-charm { animation-play-state: paused; }
+[data-fh-anim="full"] { cursor: pointer; }
+.fh-hop .fh-sona { animation: fhHop 0.5s ease; }
+@keyframes fhHop { 30% { transform: translateY(-7%) scale(1.04, 0.97); } 60% { transform: translateY(0) scale(0.98, 1.03); } }
+.fh-pop .fh-sona { animation: fhPop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1); }
+@keyframes fhPop { 0% { transform: scale(0.55) rotate(-180deg); opacity: 0.2; } 100% { transform: none; opacity: 1; } }
+.fh-xroot { position: relative; }
+.fh-xin { position: absolute; inset: 0; opacity: 0; transition: opacity 0.2s ease; }
+.fh-xin.go { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+    .fh-sona, .fh-sona *, .fh-hop .fh-sona, .fh-pop .fh-sona { animation: none !important; transition: none !important; }
+    .fh-xin { transition: none; }
+}
+
+/* Sounds: echte Tierlaute */
+.snd-sub { margin-top: 18px; }
+.snd.playing { border-color: var(--fh-b); box-shadow: 0 0 0 2px var(--fh-b) inset; }
+.snd:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+.snd { min-height: 44px; }
+.snd-src { margin-top: 18px; }
+.snd-src summary { cursor: pointer; min-height: 28px; font-weight: 600; }
+.snd-src-list { margin: 10px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 0.82rem; line-height: 1.5; }
+.snd-src-list a { color: var(--accent-cyan, #4cc9f0); }
+.snd-by { font-style: normal; font-size: 0.75rem; color: var(--accent-gold); border: 1px solid currentColor; padding: 0 5px; }

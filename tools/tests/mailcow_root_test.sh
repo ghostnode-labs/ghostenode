@@ -367,6 +367,16 @@ has "$OUT" 'WARN nginx-Konfiguration .* zurückgenommen' && ! hasf "$MCOW_NGINX_
 
 # ---- Texte: Backup-Hook, Einheit, Compose-Zusatz
 ( MCOW_VMAIL_BACKUP=0; mcow_load; mcow_backup_hook_text ) > "$T/hook.sh"; bash -n "$T/hook.sh" && ! grep -q '^MCOW_' "$T/hook.sh" && ! grep -qF "$k1" "$T/hook.sh"; t $(( $? == 0 )) "Backup-Hook: gültige Shell, ohne Geheimnisse"
+# Backup-Hook unter den Bedingungen von ghostnode-backup (set -euo pipefail, umask 077): Mailcows Script läuft mit umask 022, Meldungen im Protokoll
+mkdir -p "$MCOW_DIR/helper-scripts"; touch "$MCOW_CONF" "$CONF_DIR/$(basename "$MCOW_ENV")" "$MCOW_DIR/mailcow.conf"
+printf '#!/bin/bash\nu=$(umask); echo "umask=$u ziel=$MAILCOW_BACKUP_LOCATION"; [ "$u" = 0022 ] || { echo "Permission denied"; exit 1; }\nexit 0\n' > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; chmod +x "$MCOW_DIR/helper-scripts/backup_and_restore.sh"
+( MCOW_VMAIL_BACKUP=0; mcow_load; mcow_backup_hook_text ) > "$T/hook2.sh"; : > "$MCOW_LOG"; HW=$(mktemp -d)
+r=$(bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER M=$(stat -c %a "$W/mailcow") W=$(stat -c %a "$W")"' _ "$HW" "$T/hook2.sh" 2>&1)
+[[ "$r" == *"F=0 M=755 W=700"* ]] && hasf "$MCOW_LOG" 'Rückgabe 0' && hasf "$MCOW_LOG" 'umask=0022' && [ -f "$HW/mailcow-einstellungen.tar.gz" ] && [ ! -e "$HW/.mailcow.log" ]; t $(( $? == 0 )) "Backup-Hook unter umask 077: Mailcow mit umask 022, Arbeitsordner bleibt 0700, Protokoll + Einstellungen da ($r)"
+printf '#!/bin/bash\necho "Fehler: Container fehlt"; exit 3\n' > "$MCOW_DIR/helper-scripts/backup_and_restore.sh"; : > "$MCOW_LOG"; rm -rf "$HW"; HW=$(mktemp -d)
+r=$(bash -c 'set -euo pipefail; umask 077; W=$1; MAILCOW_BACKUP_FEHLER=0; . "$2"; echo "F=$MAILCOW_BACKUP_FEHLER"' _ "$HW" "$T/hook2.sh" 2>&1)
+[[ "$r" == *"F=1"* ]] && [[ "$r" == *"Protokoll:"* ]] && hasf "$MCOW_LOG" 'Rückgabe 3' && hasf "$MCOW_LOG" 'Container fehlt' && [ ! -f "$HW/mailcow-einstellungen.tar.gz" ]; t $(( $? == 0 )) "Backup-Hook: Fehler von Mailcow → gemeldet, Grund im Protokoll, Backup läuft weiter"
+rm -rf "$HW"
 ( mcow_load; mcow_unit_text ) | grep -q '^ExecStart=/usr/bin/docker compose up -d --remove-orphans$'; t $(( $? == 0 )) "systemd-Einheit startet Docker Compose"
 ( mcow_load; mcow_port_lines live ) | grep -qx 'SMTP_PORT 0.0.0.0:25' && ! ( mcow_load; mcow_port_lines live; mcow_port_lines parallel ) | grep -qE ' (\[|:::|[0-9]+$)'; t $(( $? == 0 )) "Port-Bindungen immer mit IPv4-Adresse (nie „alle Adressen“ inkl. IPv6)"
 

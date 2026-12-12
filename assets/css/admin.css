@@ -760,3 +760,24 @@ body.gna-mini .gna-side .gna-super .gna-sec-t, body.gna-mini .gna-side .gna-ext 
 .gna-qx b { font-size: .9rem; }
 .gna-qx small { color: var(--text-muted); font-size: .75rem; line-height: 1.3; }
 @media (pointer: coarse) { .gna-qt { min-height: 60px; } }
+
+/* Zentrale: Menü-Gruppen als Untermenüs (12.12.2026) – Gruppe der aktuellen Seite offen, andere zugeklappt; im schmalen Menü alles sichtbar */
+body.gna-app .gna-side .gna-g > .gna-sec-btn { width: calc(100% - 16px); min-height: 32px; background: none; border: 0; border-top: 1px solid rgba(56, 213, 230, 0.16); border-radius: 0; cursor: pointer; text-align: left; font-family: inherit; color: var(--text-muted); }
+body.gna-app .gna-side nav > .gna-g:first-child > .gna-sec-btn, body.gna-app .gna-side nav > .gna-super + .gna-g > .gna-sec-btn { border-top: 0; }
+body.gna-app .gna-side .gna-sec-btn:hover { color: var(--text-main, #e6edf3); }
+body.gna-app .gna-side .gna-sec-btn:focus-visible { outline: 2px solid var(--accent-cyan, #38d5e6); outline-offset: 2px; }
+.gna-sec-btn .gna-sec-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gna-sec-n { flex: 0 0 auto; min-width: 22px; padding: 0 6px; border-radius: 999px; border: 1px solid rgba(56, 213, 230, 0.25); font-size: .75rem; letter-spacing: 0; text-align: center; }
+.gna-chev { flex: 0 0 auto; font-style: normal; font-size: .75rem; transition: transform .15s ease; }
+.gna-g.open > .gna-sec-btn .gna-chev { transform: rotate(90deg); }
+.gna-g.open > .gna-sec-btn { color: var(--text-main, #e6edf3); }
+.gna-g:not(.open) > .gna-grp { display: none; }
+body.gna-mini .gna-g > .gna-grp { display: flex; }
+body.gna-mini .gna-sec-n, body.gna-mini .gna-chev { display: none; }
+body.gna-mini .gna-side .gna-g > .gna-sec-btn { width: auto; justify-content: center; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .gna-chev { transition: none; } }
+/* Untermenü-Köpfe sind klickbar → wie ein Menüeintrag (normale Schreibweise, ganzer Name lesbar) statt Versal-Überschrift */
+body.gna-app .gna-side .gna-g > .gna-sec-btn { text-transform: none; letter-spacing: .2px; font-size: .85rem; font-weight: 600; padding: 10px 6px 8px; }
+body.gna-mini .gna-side .gna-g > .gna-sec-btn { display: none; }
+body.gna-mini .gna-side .gna-g + .gna-g > .gna-grp { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(56, 213, 230, 0.16); }
+.gna-sec-btn .gna-sec-t { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }   /* lange Gruppennamen umbrechen statt kürzen */

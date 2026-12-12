@@ -43,13 +43,13 @@ const ROLE_PERM_TITLES = [
     'posters.edit' => 'Poster bearbeiten', 'posters.manage' => 'Poster verwalten', 'roadmap.edit' => 'Roadmap', 'vip.manage' => 'VIP-Listen',
     'market.submit' => 'Plugins einreichen', 'market.manage' => 'Marktplatz verwalten', 'nexus.age' => '18+ entziehen', 'nexus.community' => 'Nexus-Community',
     'licenses.manage' => 'Lizenzen & Tags', 'voice.admin' => 'Sprachräume verwalten', 'collab.moderate' => 'Kollab-Suche moderieren',
-    'newsletter.manage' => 'Newsletter', 'voice.moderate' => 'Sprachräume moderieren', 'creator.page' => 'Creator-Seite', 'creator.moderate' => 'Creator moderieren',
+    'newsletter.manage' => 'Newsletter', 'voice.moderate' => 'Sprachräume moderieren', 'creator.page' => 'Creator-Seite', 'creator.moderate' => 'Creator moderieren', 'creator.verify' => 'Creator verifizieren',
     'contests.create' => 'Wettbewerbe anlegen', 'contests.manage' => 'Wettbewerbe verwalten', 'showcase.edit' => 'Showcase', 'tutorials.write' => 'Tutorials schreiben',
     'archive.manage' => 'Archiv', 'feedback.manage' => 'Rückmeldungen', 'stats.view' => 'Statistik', 'help.edit' => 'Hilfe-Wiki',
     'tutorials.review' => 'Tutorials prüfen', 'spaces.manage' => 'Community-Räume', 'automod.review' => 'Auto-Moderation prüfen',
     'avatars.moderate' => 'Profilbilder moderieren', 'upload.moderate' => 'Uploads moderieren', 'automod.manage' => 'Auto-Moderation einstellen', 'mail.send' => 'Mails senden',
     'mail.webmail' => 'Webmail', 'mail.admin' => 'Admin-Postfach', 'bans.manage' => 'Banne & Sperren', 'status.manage' => 'Status-Hinweise',
-    'instagram.manage' => 'Instagram', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'gamehub.moderate' => 'Game Hub moderieren',
+    'instagram.manage' => 'Instagram', 'docs.access' => 'Dokumente', 'cloud.access' => 'Nextcloud', 'pixelfed.access' => 'Bilder (Pixelfed)', 'gamehub.moderate' => 'Game Hub moderieren',
 ];
 
 class RoleDenied extends InvalidArgumentException {}

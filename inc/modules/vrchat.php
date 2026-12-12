@@ -419,6 +419,53 @@ function vrc_migrate(PDO $db): void {
         PRAGMA user_version = 24;
     ");
     }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 25) {
+        // 9.9 📸 Foto-Alben, Ende-zu-Ende verschlüsselt (inc/modules/albums.php): die Webseite speichert nur Chiffretext + Größe, Zeit, Album.
+        // Nur neue Tabellen, idempotent (IF NOT EXISTS) – nichts Bestehendes wird angefasst. (Noch unveröffentlicht: Spalten mhash/accepted/size/resolved
+        // nach der Krypto-Prüfung direkt in Migration 25 ergänzt – es gibt keine Live-Daten.)
+        $db->exec("
+        CREATE TABLE IF NOT EXISTS album_albums (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'friends', owner TEXT NOT NULL,
+                                club_id INTEGER NOT NULL DEFAULT 0, event_id INTEGER NOT NULL DEFAULT 0, gen INTEGER NOT NULL DEFAULT 0, mhash TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active');
+        CREATE INDEX IF NOT EXISTS idx_album_owner ON album_albums(owner);
+        CREATE INDEX IF NOT EXISTS idx_album_event ON album_albums(event_id);
+        CREATE TABLE IF NOT EXISTS album_members (album_id INTEGER NOT NULL, vrc_id TEXT NOT NULL, added INTEGER NOT NULL DEFAULT 0, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (album_id, vrc_id));
+        CREATE INDEX IF NOT EXISTS idx_album_members_vrc ON album_members(vrc_id);
+        CREATE TABLE IF NOT EXISTS album_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, album_id INTEGER NOT NULL, pid TEXT NOT NULL, kid TEXT NOT NULL, author TEXT NOT NULL, device TEXT NOT NULL,
+                                meta TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'active');
+        CREATE INDEX IF NOT EXISTS idx_album_photos ON album_photos(album_id, id);
+        CREATE INDEX IF NOT EXISTS idx_album_photos_author ON album_photos(author, status);
+        CREATE TABLE IF NOT EXISTS album_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, album_id INTEGER NOT NULL, photo_id INTEGER NOT NULL, reporter TEXT NOT NULL, author TEXT NOT NULL,
+                                reason TEXT NOT NULL DEFAULT '', sha TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open', resolver TEXT NOT NULL DEFAULT '', resolved INTEGER NOT NULL DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS idx_album_reports ON album_reports(album_id, status);
+        PRAGMA user_version = 25;
+    ");
+    }
+    if ((int)$db->query('PRAGMA user_version')->fetchColumn() < 26) {
+        // (Nummer 26: Migration 25 gehört zu Paket B „Foto-Alben“ – beim Zusammenführen muss der Block „< 25“ in dieser Datei VOR diesem stehen.)
+        // 9.9 Nachrichten an VRChat-Nutzer ohne Nexus (nexuschat.php a=wait_*): der Server merkt sich NUR „A wartet auf B“ – nie Inhalt.
+        // Die Nachricht bleibt verschlüsselt auf dem Gerät des Absenders und geht erst E2E raus, wenn B über GhostNode verbunden ist und annimmt.
+        // state: wait (offen) · ok (angenommen, acc_gn = GhostNode-Konto, das angenommen hat) · no (abgelehnt/blockiert – Absender sieht weiter „wartet“).
+        // chat_blocks: wer wen blockiert (gilt auch für normale Chat-Nachrichten). Nur Zusätze, idempotent.
+        $db->exec("
+        CREATE TABLE IF NOT EXISTS chat_wait (id INTEGER PRIMARY KEY AUTOINCREMENT, from_uid TEXT NOT NULL, to_uid TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'wait',
+                                acc_gn INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, expires INTEGER NOT NULL, decided INTEGER NOT NULL DEFAULT 0,
+                                sender_dropped INTEGER NOT NULL DEFAULT 0);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_wait_pair ON chat_wait(from_uid, to_uid);
+        CREATE INDEX IF NOT EXISTS idx_chat_wait_to ON chat_wait(to_uid, state);
+        CREATE INDEX IF NOT EXISTS idx_chat_wait_exp ON chat_wait(expires);
+        CREATE TABLE IF NOT EXISTS chat_blocks (owner TEXT NOT NULL, blocked TEXT NOT NULL, reported INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, PRIMARY KEY (owner, blocked));
+        CREATE TABLE IF NOT EXISTS chat_wait_rate (k TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL DEFAULT 0);
+    ");
+        // sender_dropped = 1: Absender hat einen Grabstein (abgelehnt/blockiert) zurückgezogen – für ihn sieht es aus wie gelöscht
+        if (!in_array('sender_dropped', db_columns($db, 'chat_wait'), true)) $db->exec('ALTER TABLE chat_wait ADD COLUMN sender_dropped INTEGER NOT NULL DEFAULT 0');
+        // Chat-Geräte merken, über welches GhostNode-Konto (Geräte-Token) sie angemeldet wurden – Warte-Zustellung nur an Geräte des annehmenden Kontos.
+        // Alte Geräte behalten 0 (normaler Chat unverändert). Nur Zusatz, idempotent.
+        if (!in_array('gn_uid', db_columns($db, 'chat_devices'), true)) $db->exec('ALTER TABLE chat_devices ADD COLUMN gn_uid INTEGER NOT NULL DEFAULT 0');
+        $db->exec("
+        CREATE INDEX IF NOT EXISTS idx_chat_dev_gn ON chat_devices(gn_uid);
+        PRAGMA user_version = 26;
+    ");
+    }
 }
 
 // ---------- Verschlüsselung der Sitzungs-Cookies ----------
@@ -576,6 +623,13 @@ function vrc_nexus_revoke_gn(int $uid, string $vid = ''): int {
         $st = $vid === '' ? vrc_db()->prepare('DELETE FROM nexus_devices WHERE gn_uid = ?') : vrc_db()->prepare('DELETE FROM nexus_devices WHERE gn_uid = ? AND LOWER(vrc_id) = ?');
         $st->execute($vid === '' ? [$uid] : [$uid, strtolower($vid)]);
         $n = $st->rowCount();
+        // 9.9: Chat-Geräte, die über dieses GhostNode-Konto angemeldet wurden, verlieren ebenfalls ihre Gültigkeit (Warte-Zustellung, Briefkasten)
+        try {
+            $cd = $vid === '' ? vrc_db()->prepare('SELECT device_id FROM chat_devices WHERE gn_uid = ?') : vrc_db()->prepare('SELECT device_id FROM chat_devices WHERE gn_uid = ? AND LOWER(vrc_id) = ?');
+            $cd->execute($vid === '' ? [$uid] : [$uid, strtolower($vid)]);
+            foreach ($cd->fetchAll(PDO::FETCH_COLUMN) as $dev)
+                foreach (['chat_opks WHERE device_id', 'chat_sig_opks WHERE device_id', 'chat_kyber_keys WHERE device_id', 'chat_inbox WHERE to_device', 'chat_devices WHERE device_id'] as $t) vrc_db()->prepare('DELETE FROM ' . $t . ' = ?')->execute([$dev]);
+        } catch (Throwable $e) { /* Chat-Tabellen fehlen */ }
     } catch (Throwable $e) { error_log('vrc_nexus_revoke_gn: ' . $e->getMessage()); return 0; }
     if ($n > 0 && function_exists('audit')) audit('Nexus: Geräte widerrufen (GhostNode-Verbindung)', 'Konto #' . $uid . ($vid !== '' ? ' · ' . strtolower($vid) : '') . ' · ' . $n . ' Gerät(e)', 'security');
     return $n;
@@ -594,6 +648,7 @@ function vrc_account(int $uid): ?array {
 function vrc_disconnect(int $uid, bool $remote = true): void {
     $a = vrc_account($uid);
     if ($a && $remote && $a['cookie_jar']) { try { vrc_http($a['cookie_jar'], 'PUT', '/logout'); } catch (Throwable $e) {} }
+    if ($a) { try { require_once __DIR__ . '/dcsync.php'; dcs_forget_vrc((string)$a['vrc_id']); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand/Vermerke dieser VRChat-ID */ } }
     vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]);
     if ($a) vrc_nexus_revoke_gn($uid, (string)$a['vrc_id']);   // über GhostNode verbundene Nexus-Geräte dieses VRChat-Kontos sind damit ungültig
 }

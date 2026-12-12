@@ -419,5 +419,10 @@ rm -f "$TEMPO_CONF"; printf '%s\n' "$POOL0" > "$TEMPO_POOL"
 ( ARGS=(an); cmd_tempo ) >/dev/null 2>&1; k=0; for n in OPCACHE BBR BROTLI MASTODON ZRAM SLOWLOG; do has "$TEMPO_CONF" "^TEMPO_$n=on\$" && k=$((k + 1)); done; is "$k" "6" "„an“ ohne Punkt schaltet alle sechs ein"
 ( ARGS=(aus brotli 2); cmd_tempo ) >/dev/null 2>&1; has "$TEMPO_CONF" '^TEMPO_BROTLI=off$' && has "$TEMPO_CONF" '^TEMPO_BBR=off$' && has "$TEMPO_CONF" '^TEMPO_OPCACHE=on$'; t $(( $? == 0 )) "„aus brotli 2“ schaltet nur diese beiden aus (Name und Nummer)"
 
+# PHP 8.5: OPcache ist fest eingebaut (kein Paket php8.5-opcache) – darf nicht als „fehlt“ gelten
+( unset TEMPO_FPM_INI; tempo_opcache_avail 8.5 ); t $(( $? == 0 )) "OPcache ab PHP 8.5 eingebaut → nutzbar ohne Paket"
+( unset TEMPO_FPM_INI; tempo_opcache_avail 9.1 ); t $(( $? == 0 )) "OPcache auch in späteren Versionen eingebaut"
+( unset TEMPO_FPM_INI; tempo_opcache_avail 7.9 ); t $(( $? != 0 )) "PHP < 8.5 ohne opcache.ini → fehlt (Hinweis aufs Paket)"
+( unset TEMPO_FPM_INI; tempo_opcache_avail '8.5;x' ); t $(( $? != 0 )) "ungültige Versionsangabe → nicht nutzbar"
 echo "tempo_root_test: $PASS ok, $FAILN Fehler"
 [ "$FAILN" = 0 ]

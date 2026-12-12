@@ -2,17 +2,17 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # GhostNode – Module gn-pelican + gn-pelcmd (zwei Blöcke, ein Bereich: Gameserver-Panel Pelican): geladen von server/ghostnode-root.sh an fester Stelle (Reihenfolge = Dateiname).
 
-# Gameserver-Panel (Pelican, optional – „ghostnode pelican install“): feste Versionen + SHA-256 (Stand 2026-11-29).
+# Gameserver-Panel (Pelican, optional – „ghostnode pelican install“): feste Versionen + SHA-256 (Stand 2026-12-12, Pelican 1.0.0 final; Prüfsummen aus checksum.txt/checksums.txt und selbst nachgerechnet).
 # Auf 1.0.0 final (oder neuer) umstellen: Tags aus „git ls-remote --tags https://github.com/pelican-dev/panel“ bzw. „…/wings“,
 # Prüfsummen aus checksum.txt (Panel) und checksums.txt (Wings) der jeweiligen GitHub-Veröffentlichung hier eintragen, Release-Hinweise
 # lesen, dann „ghostnode update“ (macht vorher ein Backup, aktualisiert Panel + Wings und migriert die Datenbank).
-PEL_PANEL_VERSION=v1.0.0-rc.4
-PEL_PANEL_SHA256=7017c8ee2a91ed687994e2b94ce51b29487bfcae70d92861d7afcc0e0caf65af
-PEL_WINGS_VERSION=v1.0.0-rc.3
-PEL_WINGS_SHA256_AMD64=36d62d41d6112e9cc855e0f75fd6cd07c3e541363c5ddb74df48c297a1af8bf4
-PEL_WINGS_SHA256_ARM64=7ef63feaa5c869fa14fbc5cadcd3ad63cadfeda3e54a4c4a68450687e8babf8f
-PEL_COMPOSER_VERSION=2.11.3                # getcomposer.org/download/<v>/composer.phar(.sha256sum)
-PEL_COMPOSER_SHA256=04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec
+PEL_PANEL_VERSION=v1.0.0
+PEL_PANEL_SHA256=0c902f9757d8f5f876d57d26d0c4be821f3f0b074dc7cb5000028c79f6fd1d0d
+PEL_WINGS_VERSION=v1.0.0
+PEL_WINGS_SHA256_AMD64=384c869e94ce691474efe4443bfcdd393d7fa648dc4c3fef7ed8121188a60767
+PEL_WINGS_SHA256_ARM64=e4c589bc0c085b13af9d8b33f4d1d1e8186f154e0ac5d86755f346034c407d23
+PEL_COMPOSER_VERSION=2.11.4                # getcomposer.org/download/<v>/composer.phar(.sha256sum)
+PEL_COMPOSER_SHA256=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
 PEL_PLUGINS_COMMIT=3a2a0bb42b4fdc1aede6a99659ba3eedab04018f   # github.com/pelican-dev/plugins (Generic OIDC Providers 1.2.0)
 PEL_PHP=8.4                                # Panel braucht PHP 8.4/8.5; ältere PHP der Webseite bleibt, 8.4 kommt daneben
 PEL_DOCKER_MAJOR=29                        # Docker CE aus download.docker.com, nur Updates innerhalb dieser Hauptversion
@@ -610,8 +610,42 @@ PY
     ok "Panel: GhostNode-Look aktiv (dunkel, Cyan/Gold; ausschalten: ghostnode pelican theme aus)"
 }
 
+# Docker vergibt automatisch angelegte Netze nur aus GN_DOCKER_POOL – nie aus 172.22.x (Mailcow, fest 172.22.1.0/24), 172.18.x (Wings),
+# 172.30.12x (Nextcloud) oder 10.95.25.x (Postfach). Vorher hatte sich nach einem Neustart Nextclouds internes Netz 172.22.0.0/16 genommen,
+# Mailcow und Mastodon starteten nicht mehr (12.12.2026). Docker wird dafür NIE neu gestartet: gilt ab dem nächsten Docker-/Server-Neustart.
+GN_DOCKER_POOL=${GN_DOCKER_POOL:-172.24.0.0/14}
+GN_DOCKER_DAEMON=${GN_DOCKER_DAEMON:-/etc/docker/daemon.json}
+pel_docker_pools() {
+    local f=$GN_DOCKER_DAEMON rc
+    command -v python3 >/dev/null 2>&1 || { warn "Docker-Adressbereich nicht gesetzt (python3 fehlt)"; return 0; }
+    install -d -m 0755 "$(dirname "$f")"
+    rc=0; python3 - "$f" "$GN_DOCKER_POOL" <<'PY' || rc=$?
+import json, os, sys, tempfile
+f, base = sys.argv[1], sys.argv[2]
+try:
+    with open(f) as h: raw = h.read()
+    d = json.loads(raw) if raw.strip() else {}
+except FileNotFoundError:
+    d = {}
+except ValueError:
+    sys.exit(3)                                    # kaputte Datei: nie überschreiben
+if not isinstance(d, dict): sys.exit(3)
+if 'default-address-pools' in d: sys.exit(2)       # eigene Festlegung der Besitzerin bleibt
+d['default-address-pools'] = [{'base': base, 'size': 24}]
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(f) or '.', prefix='.daemon.json.')
+with os.fdopen(fd, 'w') as h: json.dump(d, h, indent=2); h.write('\n')
+os.chmod(tmp, 0o644); os.replace(tmp, f)
+PY
+    case $rc in
+        0) ok "Docker: neue Netze nur noch aus $GN_DOCKER_POOL (kein Konflikt mit Mailcow 172.22.1.x) – gilt ab dem nächsten Docker-Neustart, laufende Container unberührt" ;;
+        2) ok "Docker: eigener Adressbereich in $f bleibt (default-address-pools)" ;;
+        3) warn "Docker: $f ist kein gültiges JSON – nicht verändert; bitte prüfen (Adressbereich $GN_DOCKER_POOL nicht gesetzt)" ;;
+        *) warn "Docker: Adressbereich nicht gesetzt ($f)" ;;
+    esac
+    return 0
+}
 pel_docker() {
-    if command -v docker >/dev/null; then ok "Docker vorhanden ($(docker --version 2>/dev/null | cut -d, -f1))"; svc enable docker; return 0; fi
+    if command -v docker >/dev/null; then ok "Docker vorhanden ($(docker --version 2>/dev/null | cut -d, -f1))"; svc enable docker; pel_docker_pools; return 0; fi
     step "Docker CE $PEL_DOCKER_MAJOR.x (offizielle Paketquelle)"
     install -d -m 0755 /etc/apt/keyrings
     local tmp; tmp=$(mktemp)
@@ -622,6 +656,8 @@ pel_docker() {
     printf 'Package: docker-ce docker-ce-cli docker-ce-rootless-extras\nPin: version 5:%s.*\nPin-Priority: 1001\n' "$PEL_DOCKER_MAJOR" > /etc/apt/preferences.d/ghostnode-docker
     apt-get update -qq
     apt-get install -y -qq docker-ce docker-ce-cli containerd.io >/dev/null || die "Docker ließ sich nicht installieren."
+    pel_docker_pools                               # Docker liest die Datei beim Start: frisch installiert läuft noch kein Container → einmal neu starten
+    systemctl restart docker >/dev/null 2>&1 || true
     svc enable docker
     ok "Docker $(docker --version 2>/dev/null | cut -d, -f1 | awk '{print $3}')"
 }

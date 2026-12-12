@@ -10,6 +10,7 @@
 # Echte openssl-Signaturen (ES256, EdDSA, RS256) mit Wegwerf-Schlüsseln, Wegwerf-Git-Repos – keine Webseite, keine echten Konten, nichts unter /etc.
 # Aufruf: bash tools/tests/updfreigabe_root_test.sh
 set -uo pipefail
+umask 022   # wie root auf dem Server – der Agent lehnt gruppen-/fremdschreibbare Ordner ab (umask 0002 ließe sonst alles scheitern)
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
 . "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)
@@ -293,8 +294,17 @@ def offer(job, arg, by='besitzerin', rid=None, via=None):
 def page(rid): return json.load(open(a.UPD_WEB + '/a/' + rid + '.json'))
 def answer(rid, **kw): json.dump(ta.get_answer(page(rid), **kw), open(a.UPD_ANSWERS + '/a-' + rid + '.json', 'w'))
 H = lambda c: c * 16
+# Datum aus „git show %cI“: beide Schreibweisen für UTC (git ≤ 2.4x „+00:00“, neuere „Z“), sonst nichts
+print('DATERE', [bool(a.UPD_DATE_RE.fullmatch(x)) for x in ['2026-12-12T14:52:44Z', '2026-12-12T14:52:44+00:00', '2026-12-12T16:52:44+02:00', '2026-12-12T14:52:44', '2026-12-12 14:52:44Z', '2026-12-12T14:52:44Z\n']])
 # 1) gültiges Angebot
 r = offer(H('1'), 'webseite ' + C3, rid=H('a'))
+if r.get('state') != 'läuft':   # Diagnose (z. B. in der CI): Grund der Ablehnung und Ende des Agent-Protokolls zeigen, bevor page() scheitert
+    print('OFFERFAIL', json.dumps(r, ensure_ascii=False)); print('AGENTLOG', open(a.LOG).read()[-1000:] if os.path.exists(a.LOG) else '-')
+    import subprocess as _sp   # Rohausgabe der git-Abfragen des Agenten (Format-Unterschiede je git-Version sichtbar machen)
+    _d = AG + '/webrepo'
+    for _c in [['--version'], ['-C', _d, 'rev-parse', 'HEAD'], ['-C', _d, 'show', '-s', '--format=%H%n%P%n%an%n%ae%n%cn%n%ce%n%cI%n%s', '--end-of-options', C3]]:
+        _p = _sp.run(['git', '-c', 'safe.directory=' + _d] + _c, capture_output=True)
+        print('GITDIAG', _c[-1], _p.returncode, repr(_p.stdout[:400]), repr(_p.stderr[:300]))
 p = page(H('a'))
 print('OFFER', r['state'], r['link'], p['rp'], p['branch'], p['installed'] == open(AG + '/webrepo/.git/HEAD').read() or len(p['installed']), [c['subject'] for c in p['commits']], p['post'], len(p['creds']),
       oct(os.stat(a.UPD_WEB + '/a/' + H('a') + '.json').st_mode & 0o777), oct(os.stat(a.UPD_PENDING + '/' + H('a') + '.json').st_mode & 0o777), oct(os.stat(a.UPD_PENDING).st_mode & 0o777))
@@ -439,6 +449,7 @@ export FPES
 ssh-keygen -q -t ed25519 -N '' -C test -f "$T/sshkey" >/dev/null 2>&1
 python3 "$T/agent_upd.py" > "$T/agent_upd.log" 2>&1
 L=$T/agent_upd.log
+grep -qx "DATERE \[True, True, True, False, False, False\]" "$L"; t $(( $? == 0 )) "Commit-Datum: „Z“ und „+00:00“ (je nach git-Version) gültig, alles andere nicht"
 grep -q "^OFFER läuft https://freigabe.ghostnode.example/#a=aaaaaaaaaaaaaaaa freigabe.ghostnode.example main 40 \['drei <b>fett</b>', 'zwei'\] https://ghostnode.example/freigabe-ablage.php 3 0o644 0o600 0o700$" "$L"
 t $(( $? == 0 )) "Angebot: Link, rpId freigabe.<DOMAIN>, fester Zweig, Commits aus dem eigenen git, statisch 0644, offen bei root 0600 $(head -c 1500 "$L")"
 W=$(sed -n 's/^OFFREJ //p' "$L")

@@ -50,6 +50,7 @@ function admin_member_links(?array $u, bool $tiles = false): array {
         if (($s = sitenav_target('@social', 'social.access', $u)) !== '') $l[] = ['🐘', 'Sozial', $s, 'Unser Mastodon'];
         if (($s = sitenav_target('@panel', 'panel.access', $u)) !== '') $l[] = ['🎮', 'Panel', $s, 'Gameserver verwalten'];
         if (($s = sitenav_target('@docs', 'docs.access', $u)) !== '') $l[] = ['📝', 'Dokumente', $s, 'Verschlüsselte Texte und Tabellen'];
+        if (($s = sitenav_target('@pixel', 'pixelfed.access', $u)) !== '') $l[] = ['📸', 'Bilder', $s, 'Fotos teilen (Pixelfed)'];
     }
     if ($tiles) { $l[] = ['🧭', 'Dashboard', 'dashboard.php', 'Deine Startseite mit Widgets']; $l[] = ['⬇', 'Downloads', 'downloads.php', 'Alle Apps und Tools']; }
     return $l;

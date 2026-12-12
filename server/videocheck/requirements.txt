@@ -1,8 +1,9 @@
 # GhostNode Video-Hilfe (server/libexec/ghostnode-videocheck.py) – feste Versionen mit SHA-256 je Datei (pip --require-hashes, nur Wheels,
 # keine weiteren Abhängigkeiten). Quelle der Hashes: PyPI (https://pypi.org/pypi/<paket>/<version>/json), Stand 2026-12-11; mit
-# „pip install --require-hashes --only-binary=:all: --no-deps“ nachgeprüft. Neue Version: Hashes aller Linux-Wheels (x86_64 + aarch64,
-# CPython 3.10–3.13) eintragen und VCHK_REQ_SHA256 in server/module/63-videocheck.sh anpassen. Lizenzen: docs/third-party.md.
-numpy==2.2.6 \
+# „pip install --require-hashes --only-binary=:all: --no-deps“ nachgeprüft. 12.12.2026: numpy 2.2.6 gibt es nur bis CPython 3.13 → ab 3.11
+# numpy 2.3.5 (cp311–cp314, Hashes von PyPI, zwei Wheels selbst nachgerechnet). Neue Version: Hashes aller Linux-Wheels (x86_64 + aarch64,
+# CPython 3.10–3.14) eintragen und VCHK_REQ_SHA256 in server/module/63-videocheck.sh anpassen. Lizenzen: docs/third-party.md.
+numpy==2.2.6 ; python_version < "3.11" \
     --hash=sha256:fc7b73d02efb0e18c000e9ad8b83480dfcd5dfd11065997ed4c6747470ae8915 \
     --hash=sha256:efd28d4e9cd7d7a8d39074a4d44c63eda73401580c5c76acda2ce969e0a38e83 \
     --hash=sha256:ba10f8411898fc418a521833e014a77d3ca01c15b0c6cdcce6a0d2897e6dbbdf \
@@ -11,6 +12,15 @@ numpy==2.2.6 \
     --hash=sha256:f2618db89be1b4e05f7a1a847a9c1c0abd63e63a1607d892dd54668dd92faf87 \
     --hash=sha256:1bc23a79bfabc5d056d106f9befb8d50c31ced2fbc70eedb8155aec74a45798f \
     --hash=sha256:f92729c95468a2f4f15e9bb94c432a9229d0d50de67304399627a943201baa2f
+numpy==2.3.5 ; python_version >= "3.11" \
+    --hash=sha256:8cba086a43d54ca804ce711b2a940b16e452807acebe7852ff327f1ecd49b0d4 \
+    --hash=sha256:3095bdb8dd297e5920b010e96134ed91d852d81d490e787beca7e35ae1d89cf7 \
+    --hash=sha256:0d8163f43acde9a73c2a33605353a4f1bc4798745a8b1d73183b28e5b435ae28 \
+    --hash=sha256:8b973c57ff8e184109db042c842423ff4f60446239bd585a5131cc47f06f789d \
+    --hash=sha256:11e06aa0af8c0f05104d56450d6093ee639e15f24ecf62d417329d06e522e017 \
+    --hash=sha256:9c75442b2209b8470d6d5d8b1c25714270686f14c749028d2199c54e29f20b4d \
+    --hash=sha256:fffe29a1ef00883599d1dc2c51aa2e5d80afe49523c261a74933df395c15c520 \
+    --hash=sha256:727fd05b57df37dc0bcf1a27767a3d9a78cbbc92822445f32cc3436ba797337b
 opencv-python-headless==4.14.0.94 \
     --hash=sha256:5e02669eac0ba67b2a22d7245af1e8ee1a2ef1185ee526a063d8f0555224bd52 \
     --hash=sha256:29714d7716dbfddf9fec20ffb878765e94ccaecd7d3ebd6750877420296e2dc5 \

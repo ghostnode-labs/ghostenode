@@ -36,6 +36,7 @@ const LOG_AREAS = [
     'nexus'        => ['🥽', 'Nexus'],
     'discord'      => ['💬', 'Discord'],
     'inhalte'      => ['🗂️', 'Inhalte & Moderation'],
+    'warnliste'    => ['🚩', 'Warnliste & Mod-Meldungen'],   // 9.9: Nexus-Warnliste (sichtbare Warnungen, Einsprüche, Admin) → z. B. Mod-Kanal in Discord
     'nsfw'         => ['🔞', '18+'],
     'system'       => ['🛰️', 'System'],
 ];

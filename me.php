@@ -33,6 +33,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 me_site_theme_save($uid, (string)($_POST['theme'] ?? ''));
                 header('Content-Type: application/json; charset=utf-8'); echo '{"ok":true}'; exit;
             case 'profile': me_profile_save($uid, $_POST); $msg = 'Profil gespeichert.'; break;
+            case 'pb':   // 9.9: Seiten-Baukasten (inc/modules/pageblocks.php) – nur das eigene Profil, geprüfte Blöcke
+                require_once __DIR__ . '/inc/modules/pageblocks.php';
+                try { $msg = pb_editor_post($uid, $_POST); } catch (PbError | CrError $e) { $err = $e->getMessage(); if (($_POST['do'] ?? '') === 'add') $pbNew = (string)($_POST['t'] ?? ''); }
+                break;
+            case 'pb_new': $pbNew = (string)($_POST['t'] ?? ''); break;
             case 'layout':   // 9.3: Profil-Karten anordnen (Größe, Reihenfolge, zeigen/verbergen) – ↑/↓ sind normale Formular-Knöpfe (Tastatur)
                 me_layout_save($uid, $_POST);
                 $msg = !empty($_POST['reset']) ? 'Standard-Anordnung wiederhergestellt.' : (($_POST['move'] ?? '') !== '' ? 'Karte verschoben.' : 'Anordnung gespeichert.');
@@ -97,6 +102,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($_POST['action'] === 'kofi_unlink') { kr_unlink($uid); $msg = 'Ko-fi-Verknüpfung gelöst – künftige Zahlungen werden nicht mehr automatisch zugeordnet.'; }
                 else { $GLOBALS['kofi_new_code'] = kr_code_new($uid); $msg = 'Neuer Ko-fi-Code erzeugt.'; }
                 break;
+            case 'lic_xfer': case 'lic_xfer_ans': case 'lic_dev': case 'lic_remind':   // 9.9 Lizenzen 2.0 (inc/modules/nexuslic.php)
+                require_once __DIR__ . '/inc/modules/nexuslic.php';
+                if (!empty($me['preview'])) throw new RuntimeException('Nicht während „Ansicht als Rolle“.');
+                try {
+                    $act = (string)$_POST['action'];
+                    if ($act === 'lic_remind') { $dd = nl_remind_set($uid, (int)($_POST['days'] ?? -1)); $msg = $dd ? 'Erinnerung ' . $dd . ' Tage vor Ablauf.' : 'Erinnerung ausgeschaltet.'; }
+                    elseif ($act === 'lic_dev') {
+                        $on = ($_POST['on'] ?? '0') === '1';
+                        nl_device_set(nl_key_of_vid(nl_user_vid($uid), (string)($_POST['kid'] ?? '')), (int)($_POST['dev'] ?? 0), !$on, 'web:' . user_label($me));
+                        audit($on ? 'Nexus-Lizenz: Gerät wieder zugelassen' : 'Nexus-Lizenz: Gerät entfernt', (string)($_POST['kid'] ?? ''), 'security', $me);
+                        $msg = $on ? 'Gerät wieder zugelassen.' : 'Gerät entfernt – die App auf diesem Gerät legt den Schlüssel bei der nächsten Prüfung weg.';
+                    } elseif ($act === 'lic_xfer') {
+                        $xr = nl_transfer_start($uid, (string)($_POST['kid'] ?? ''), (string)($_POST['to'] ?? ''), 'web:' . user_label($me));
+                        $msg = 'Anfrage an „' . $xr['to'] . '“ geschickt – der Schlüssel wechselt erst, wenn das Konto annimmt (' . NL_XFER_DAYS . ' Tage Zeit).';
+                    } else {
+                        $op = (string)($_POST['op'] ?? '');
+                        $xr = nl_transfer_answer($uid, (string)($_POST['tid'] ?? ''), $op, 'web:' . user_label($me));
+                        $msg = ['accepted' => 'Schlüssel übernommen – er erscheint in der App über dein Nexus-Konto automatisch.', 'declined' => 'Übertragung abgelehnt.', 'cancelled' => 'Übertragung zurückgezogen.'][$xr['status']] ?? 'Erledigt.';
+                    }
+                } catch (NwError $e) { throw new RuntimeException($e->getMessage()); }
+                break;
             case 'delete':
                 me_delete(user_load($uid) + $me, (string)($_POST['confirm'] ?? ''), (string)($_POST['password'] ?? ''));
                 auth_logout();
@@ -106,13 +132,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) { $err = $e->getMessage(); }
 }
 $p = me_get($uid); $d = $p['d'];
-$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
+$TABS = ['notes' => ['🔔', 'Benachrichtigungen'], 'avatar' => ['🖼', 'Profilbild'], 'age' => ['🔞', 'Altersfreigabe'], 'look' => ['🎨', 'Darstellung'], 'profile' => ['🌐', 'Öffentliches Profil'], 'blocks' => ['🧱', 'Seiten-Baukasten'], 'fedi' => ['🐘', 'Fediverse'], 'hooks' => ['🪝', 'Webhooks'], 'lic' => ['🔑', 'Lizenzen'], 'kofi' => ['💖', 'Ko-fi'], 'privacy' => ['🛡', 'Datenschutz']];
 require_once __DIR__ . '/inc/modules/docs.php';
 if (docs_user_allowed($me) && docs_url() !== '') $TABS = array_slice($TABS, 0, -1, true) + ['docs' => ['📝', 'Dokumente']] + array_slice($TABS, -1, 1, true);   // vor „Datenschutz“
 if (!isset($TABS[$tab])) $tab = 'notes';
 $notes = $tab === 'notes' ? me_notes($me) : [];
 $unread = $tab === 'notes' ? count(array_filter($notes, fn($n) => $n['new'])) : 0;
-$lic = $tab === 'lic' ? me_licences($uid) : null;
+$lic = null;
+if ($tab === 'lic') { require_once __DIR__ . '/inc/modules/nexuslic.php'; try { $lic = nl_user_overview($uid); } catch (Throwable $e) { $lic = ['linked' => false, 'keys' => [], 'incoming' => [], 'remind' => NL_REMIND_DEFAULT]; $err = $err ?: 'Lizenzen gerade nicht verfügbar.'; } }   // 9.9 Lizenzen 2.0
 $base = acc_base_url();
 ?><!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mein Bereich · GhostNode</title>
 <link rel="stylesheet" href="assets/css/hud.css">
@@ -133,7 +160,8 @@ body.me{padding:0;display:block}
 .me-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;width:100%}
 .me-themes label{display:flex;gap:6px;align-items:center;padding:8px;border:1px solid var(--border-color);cursor:pointer;min-width:0}
 .ok{color:var(--accent-green)}.bad{color:var(--accent-red)}
-.lic{display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:.85rem}.lic div{padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.lic-key{border-bottom:1px solid rgba(255,255,255,.08);padding:6px 0 10px}.lic-key:last-child{border-bottom:0}
+.lic-dev summary{cursor:pointer;min-height:28px;display:flex;align-items:center;color:var(--accent-cyan);font-size:.85rem}.lic-dev summary:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
 .muted{color:var(--text-muted);font-size:.85rem}
 code{background:rgba(255,255,255,.06);padding:1px 6px}
 </style></head><body class="me">
@@ -211,6 +239,9 @@ code{background:rgba(255,255,255,.06);padding:1px 6px}
 .lay-prev{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 12px}.lay-prev span{border:1px dashed var(--border-color);padding:8px;font-size:.75rem;color:var(--text-muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:519px){.lay-prev span{grid-column:1 / -1 !important}}@media (pointer:coarse){.lay-mv .btn,.lay-row select,.lay-on{min-height:44px;min-width:44px}}</style>
 
+<?php elseif ($tab === 'blocks'): require_once __DIR__ . '/inc/modules/pageblocks.php';
+echo isset($pbNew) && $pbNew !== '' ? pb_new_html($uid, $pbNew) : pb_editor_html($uid, (string)$p['slug'], (bool)$p['public']); ?>
+
 <?php elseif ($tab === 'fedi'): require_once __DIR__ . '/inc/modules/activitypub.php'; $as = ap_status($uid); $pend = ap_followers_list($uid, 'pending', 1, 100); $fol = ap_followers_list($uid, 'accepted', 1, 200); $blk = ap_blocks_of($uid);
 $fa = fn($actor, $do, $label, $cls = '') => '<form method="POST" style="display:inline"><input type="hidden" name="tab" value="fedi"><input type="hidden" name="action" value="ap_follower"><input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="actor" value="' . e($actor) . '"><button class="btn btn-sm ' . $cls . '">' . $label . '</button></form>';
 $myPosts = []; $vid = ap_vrc_of($uid);
@@ -246,14 +277,34 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <div class="me-row"><label>Ereignisse</label><?php foreach (ME_HOOK_EVENTS as $k => $l) echo '<label style="min-width:0"><input type="checkbox" name="events[]" value="' . e($k) . '" checked> ' . e($l) . '</label>'; ?></div>
 <button class="btn">＋ Hinzufügen</button></form></div>
 
-<?php elseif ($tab === 'lic'): ?>
+<?php elseif ($tab === 'lic'): $licStat = ['valid' => ['✓ gültig', 'ok'], 'expiring' => ['⏳ läuft bald ab', ''], 'expired' => ['abgelaufen', 'bad'], 'revoked' => ['⛔ gesperrt', 'bad']]; ?>
+<?php if ($lic['incoming']): ?><div class="me-card" id="lic-in"><h3>📨 Übertragung an dich</h3>
+<?php foreach ($lic['incoming'] as $t): ?><div class="me-row"><span style="flex:1"><b data-no-i18n><?php echo e($t['from']); ?></b> möchte dir einen Schlüssel übertragen: <?php echo e(implode(', ', array_map(fn($x) => NL_TAGS[$x][0] . ' ' . NL_TAGS[$x][1], $t['tags'])) ?: '–'); ?> · gültig bis <?php echo $t['exp'] ? date('d.m.Y', $t['exp']) : 'unbegrenzt'; ?><br><small class="muted">Anfrage gilt bis <?php echo date('d.m.Y H:i', $t['expires']); ?>. Der Schlüssel wird für dein verbundenes VRChat-Konto neu ausgestellt.</small></span>
+<form method="POST"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_xfer_ans"><input type="hidden" name="tid" value="<?php echo e($t['id']); ?>"><button class="btn btn-gold" name="op" value="accept">✓ Annehmen</button> <button class="btn" name="op" value="decline">Ablehnen</button></form></div><?php endforeach; ?></div><?php endif; ?>
 <div class="me-card"><h3>🔑 Meine Lizenzen</h3>
-<?php if (!$lic['linked']): ?><p class="muted">Verbinde zuerst dein VRChat-Konto im <a href="nexus.php">VRC Nexus</a> – Schlüssel gehören immer zu einer VRChat-ID.</p>
-<?php elseif (!$lic['keys']): ?><p class="muted">Zu <code><?php echo e($lic['vrc_id']); ?></code> sind keine Schlüssel bekannt. Eingegebene Schlüssel siehst du auch in der App unter Einstellungen → Erweitert.</p>
-<?php else: ?><div class="lic"><div><b>Rollen</b></div><div><b>gültig bis</b></div><div><b>Status</b></div>
-<?php foreach ($lic['keys'] as $k): $exp = (int)$k['exp']; $st = (int)$k['revoked'] ? '<span class="bad">⛔ gesperrt</span>' : ($exp && $exp < time() ? '<span class="bad">abgelaufen</span>' : ($exp && $exp < time() + 14 * 86400 ? '⏳ läuft bald ab' : '<span class="ok">✓ gültig</span>')); ?>
-<div><?php echo e(str_replace(',', ', ', (string)$k['roles']) ?: '–'); ?></div><div><?php echo $exp ? date('d.m.Y', $exp) : 'unbegrenzt'; ?></div><div><?php echo $st; ?></div><?php endforeach; ?></div>
-<p class="muted">Verlängern oder übertragen kann die Besitzerin – schreib ihr im Discord.</p><?php endif; ?></div>
+<?php if (!$lic['linked']): ?><p class="muted">Verbinde zuerst dein VRChat-Konto im <a href="nexus.php">VRC Nexus</a> – Schlüssel gehören immer zu einer VRChat-ID (und die VRChat-ID darf nur an diesem einen GhostNode-Konto hängen).</p>
+<?php elseif (!$lic['keys']): ?><p class="muted">Zu <code data-no-i18n><?php echo e($lic['vrc_id']); ?></code> sind keine Schlüssel bekannt. Eingegebene Schlüssel siehst du auch in der App unter Einstellungen → Erweitert.</p>
+<?php else: foreach ($lic['keys'] as $k): [$stTxt, $stCls] = $licStat[$k['status']] ?? [$k['status'], '']; $live = in_array($k['status'], ['valid', 'expiring'], true); ?>
+<div class="lic-key">
+<div class="me-row"><span style="flex:1"><b><?php echo e(implode(', ', array_map(fn($x) => NL_TAGS[$x][0] . ' ' . NL_TAGS[$x][1], $k['tags'])) ?: '–'); ?></b><br><small class="muted">Schlüssel <code data-no-i18n><?php echo e($k['id']); ?></code> · ausgestellt <?php echo $k['iat'] ? date('d.m.Y', $k['iat']) : '–'; ?><?php echo $k['replaced_by'] !== '' ? ' · ersetzt durch <code data-no-i18n>' . e($k['replaced_by']) . '</code>' : ''; ?></small></span>
+<span>gültig bis <b><?php echo $k['exp'] ? date('d.m.Y', $k['exp']) : 'unbegrenzt'; ?></b><?php echo $k['days_left'] !== null && $live ? ' <small class="muted">(' . (int)$k['days_left'] . ' Tage)</small>' : ''; ?></span>
+<span class="<?php echo $stCls; ?>"><?php echo e($stTxt); ?></span></div>
+<details class="lic-dev"<?php echo $live && $k['devices'] ? ' open' : ''; ?>><summary>💻 Geräte (<?php echo count(array_filter($k['devices'], fn($d) => !$d['removed'])); ?>)</summary>
+<?php if (!$k['devices']): ?><p class="muted">Noch kein Gerät gemeldet – die App meldet sich bei der nächsten Online-Prüfung.</p><?php endif; ?>
+<?php foreach ($k['devices'] as $dv): ?><form method="POST" class="me-row"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_dev"><input type="hidden" name="kid" value="<?php echo e($k['id']); ?>"><input type="hidden" name="dev" value="<?php echo (int)$dv['id']; ?>"><input type="hidden" name="on" value="<?php echo $dv['removed'] ? '1' : '0'; ?>">
+<span style="flex:1"><span data-no-i18n><?php echo e($dv['name']); ?></span><?php echo $dv['version'] !== '' ? ' <small class="muted" data-no-i18n>v' . e($dv['version']) . '</small>' : ''; ?><br><small class="muted"><?php echo $dv['removed'] ? ($dv['removed_by'] === 'revoked' ? 'durch die Sperre entzogen' : 'entfernt') . ' am ' . date('d.m.Y', $dv['removed_at']) : 'zuletzt geprüft ' . date('d.m.Y H:i', $dv['last_seen']); ?></small></span>
+<?php if (!$dv['removed']): ?><button class="btn btn-sm">✕ Entfernen</button><?php elseif ($live): ?><button class="btn btn-sm">↺ Wieder zulassen</button><?php endif; ?></form><?php endforeach; ?></details>
+<?php if ($live): ?><details class="lic-dev"><summary>⇄ Übertragen</summary>
+<?php if ($k['transfer_pending']): ?><form method="POST" class="me-row"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_xfer_ans"><input type="hidden" name="op" value="cancel"><input type="hidden" name="tid" value="<?php echo e($k['transfer_pending']['id']); ?>"><span style="flex:1" class="muted">Wartet auf Bestätigung des Empfängers (bis <?php echo date('d.m.Y', $k['transfer_pending']['expires']); ?>).</span><button class="btn btn-sm">Zurückziehen</button></form>
+<?php elseif ($k['transfer_block'] !== ''): ?><p class="muted"><?php echo e($k['transfer_block']); ?></p>
+<?php else: ?><form method="POST" class="me-row"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_xfer"><input type="hidden" name="kid" value="<?php echo e($k['id']); ?>">
+<label for="licTo<?php echo e($k['id']); ?>">GhostNode-Benutzername</label><input type="text" id="licTo<?php echo e($k['id']); ?>" name="to" maxlength="64" required autocomplete="off"><button class="btn btn-gold">Anfrage senden</button></form>
+<p class="muted">Das andere Konto muss mit seinem VRChat-Konto verbunden sein und bestätigen. Der Schlüssel wird dann für dessen VRChat-ID neu ausgestellt (gleiche Tags, gleicher Ablauf); dein Schlüssel und seine Geräte werden gesperrt. Höchstens <?php echo NL_XFER_DAY_LIMIT; ?> Anfragen am Tag.</p><?php endif; ?></details><?php endif; ?>
+</div>
+<?php endforeach; endif; ?></div>
+<form method="POST" class="me-card"><input type="hidden" name="tab" value="lic"><input type="hidden" name="action" value="lic_remind"><h3>⏰ Ablauf-Erinnerung</h3>
+<div class="me-row"><label for="licRemind">Erinnern</label><select id="licRemind" name="days"><?php foreach (NL_REMIND_CHOICES as $dd) echo '<option value="' . $dd . '"' . ($dd === $lic['remind'] ? ' selected' : '') . '>' . ($dd ? $dd . ' Tage vor Ablauf' : 'nie') . '</option>'; ?></select><button class="btn">Speichern</button></div>
+<p class="muted">Die Erinnerung kommt in dein internes Postfach und unter 🔔 Benachrichtigungen. Die App erinnert zusätzlich selbst 14, 7 und 1 Tag vorher.</p></form>
 
 <?php elseif ($tab === 'kofi'): require_once __DIR__ . '/inc/modules/kofirole.php'; $kp = kr_profile($uid); $kcode = (string)($GLOBALS['kofi_new_code'] ?? ''); ?>
 <div class="me-card"><h3>💖 Ko-fi-Supporter</h3>
@@ -287,8 +338,10 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <div class="me-card"><h3>🛡 Datenschutz-Center</h3><p class="muted">Alles, was mit deinen Daten passiert, an einem Ort – mit Sofort-Knöpfen. Keine Werbe- oder Tracking-Cookies; nur ein Sitzungs-Cookie für die Anmeldung.</p>
 <table class="me-priv">
 <tr><td>🌐 Öffentliches Profil</td><td><?php echo $pv['public'] ? '<b>sichtbar</b> unter <a href="u/' . e(rawurlencode($pv['slug'])) . '">/u/' . e($pv['slug']) . '</a>' : 'aus – niemand sieht ein Profil'; ?></td><td><?php echo $pv['public'] ? $pf('public_off', 'Ausschalten') : '<a class="btn btn-sm" href="me.php?tab=profile">Einstellen</a>'; ?></td></tr>
-<tr><td>🖥 Verbundene Geräte (VRC Nexus)</td><td><?php echo $pv['devices'] ? count($pv['devices']) . ' Gerät(e) mit Zugriff' : 'keine'; ?></td><td><?php echo $pv['devices'] ? $pf('devices_all', 'Alle entfernen', 'btn-danger') : ''; ?></td></tr>
+<?php $pvw = $pv['watches'] ?? []; $pvn = count($pv['devices']) + count($pvw); ?>
+<tr><td>🖥 Verbundene Geräte (VRC Nexus &amp; Uhren)</td><td><?php echo $pvn ? $pvn . ' Gerät(e) mit Zugriff' : 'keine'; ?></td><td><?php echo $pvn ? $pf('devices_all', 'Alle entfernen', 'btn-danger') : ''; ?></td></tr>
 <?php foreach ($pv['devices'] as $dv): ?><tr class="sub"><td>↳ <?php echo e($dv['name']); ?></td><td class="muted"><?php echo e(trim(($dv['platform'] ?? '') . ' ' . ($dv['version'] ?? ''))); ?> · <?php echo $dv['last_seen'] ? 'zuletzt ' . e(date('d.m.Y H:i', (int)$dv['last_seen'])) : 'nie benutzt'; ?></td><td><?php echo $pf('device_revoke', 'Entfernen', '', '<input type="hidden" name="id" value="' . (int)$dv['id'] . '">'); ?></td></tr><?php endforeach; ?>
+<?php foreach ($pvw as $wd): ?><tr class="sub"><td>↳ ⌚ <span data-no-i18n><?php echo e($wd['name']); ?></span></td><td class="muted">Uhr · nur Fluffogotchi · <?php echo $wd['last_used'] ? 'zuletzt ' . e(date('d.m.Y H:i', (int)$wd['last_used'])) : 'nie benutzt'; ?></td><td><?php echo $pf('watch_revoke', 'Trennen', '', '<input type="hidden" name="id" value="' . (int)$wd['id'] . '">'); ?></td></tr><?php endforeach; ?>
 <?php $apps = []; foreach ($pv['apps'] ?? [] as $g) $apps[(int)$g['app_id']] = $g; ?>
 <tr><td>🔗 Verbundene Apps</td><td><?php echo $apps ? count($apps) . ' App(s) mit „Mit GhostNode anmelden“' : 'keine'; ?></td><td><?php echo $apps ? $pf('apps_all', 'Alle trennen', 'btn-danger') : ''; ?></td></tr>
 <?php foreach ($apps as $g): ?><tr class="sub"><td>↳ <span data-no-i18n><?php echo e($g['name']); ?></span></td><td class="muted"><?php echo e(str_replace(',', ', ', $g['scopes'])); ?> · seit <?php echo e(date('d.m.Y', (int)$g['created'])); ?><?php echo $g['last_used'] ? ' · zuletzt ' . e(date('d.m.Y H:i', (int)$g['last_used'])) : ''; ?></td><td><?php echo $pf('app_revoke', 'Trennen', '', '<input type="hidden" name="app" value="' . (int)$g['app_id'] . '">'); ?></td></tr><?php endforeach; ?>
@@ -302,6 +355,10 @@ if ($vid !== '') { try { $st = vrc_db()->prepare("SELECT id, text, created, ap F
 <tr><td>🤝 Kollab-Gesuche</td><td><?php echo (int)($pv['collab'] ?? 0) ? (int)$pv['collab'] . ' offene(s) Gesuch(e)' : 'keine offenen'; ?></td><td><?php echo (int)($pv['collab'] ?? 0) ? $pf('collab_close', 'Alle schließen') : ''; ?> <a class="btn btn-sm" href="collab.php?mine=1">Verwalten</a></td></tr>
 <?php $fbp = $pv['feedback'] ?? ['items' => 0, 'votes' => 0]; ?><tr><td>💡 Rückmeldungen</td><td><?php echo ($fbp['items'] || $fbp['votes']) ? (int)$fbp['items'] . ' Meldung(en), ' . (int)$fbp['votes'] . ' Stimme(n)' : 'keine'; ?></td><td><?php echo ($fbp['items'] || $fbp['votes']) ? $pf('feedback_delete', 'Alle löschen', 'btn-danger') : ''; ?> <a class="btn btn-sm" href="feedback.php?mine=1">Ansehen</a></td></tr>
 <?php $crp = $pv['chatrooms'] ?? null; if ($crp !== null): ?><tr><td>💬 Chaträume (VRC Nexus)</td><td><?php echo $crp ? (int)$crp . ' eigene Nachricht(en) – Community-Chat, nicht Ende-zu-Ende-verschlüsselt; im Daten-Download enthalten' : 'keine Nachrichten'; ?></td><td><?php echo $crp ? $pf('rooms_delete', 'Alle löschen', 'btn-danger') : ''; ?></td></tr><?php endif; ?>
+<?php $dcp = $pv['discord'] ?? null; if ($dcp && $dcp['linked']): ?><tr><td>💬 Discord-Abgleich</td><td><?php echo $dcp['sync'] ? '<b>an</b> – der GhostNode-Bot darf deine Rollen abgleichen (Supporter, VRChat-Gruppe), nur auf Servern mit eingeschaltetem Abgleich' : 'aus – der Bot und das Gruppenkonto ändern bei dir keine Rollen'; ?></td><td><?php echo $pf($dcp['sync'] ? 'dc_sync_off' : 'dc_sync_on', $dcp['sync'] ? 'Abschalten' : 'Einschalten'); ?></td></tr>
+<tr><td>🟢 Online in VRChat (Discord)</td><td><?php echo $dcp['online'] ? '<b>freigegeben</b> – <code>/wer-online</code> zeigt, dass du gerade in VRChat bist (nur ja/nein, nie Welt oder Instanz)' : 'nicht freigegeben (Standard)'; ?></td><td><?php echo $pf($dcp['online'] ? 'dc_online_off' : 'dc_online_on', $dcp['online'] ? 'Nicht mehr zeigen' : 'Freigeben'); ?></td></tr>
+<tr><td>💖 Supporter-Rolle (Discord)</td><td><?php echo $dcp['supporter'] ? '<b>freigegeben</b> – auf von der Besitzerin freigegebenen Discord-Servern bekommst du die Supporter-Rolle (zeigt öffentlich, dass du unterstützt)' : 'nicht freigegeben (Standard) – niemand auf Discord erfährt, ob du unterstützt'; ?></td><td><?php echo $pf($dcp['supporter'] ? 'dc_supporter_off' : 'dc_supporter_on', $dcp['supporter'] ? 'Nicht mehr zeigen' : 'Freigeben'); ?></td></tr>
+<tr><td>🚩 Warnlisten-Hinweis (Discord)</td><td><?php echo $dcp['warn'] ? '<b>erlaubt</b> – stehst du sichtbar auf der Nexus-Warnliste, bekommt der Mod-Kanal freigegebener Discord-Server beim Beitritt einen Hinweis (nur Grund und Anzahl, nie Melder oder Beweise)' : 'widersprochen – kein Hinweis an Discord-Mod-Kanäle' . ($dcp['sync'] ? '' : ' (auch durch den abgeschalteten Rollen-Abgleich)'); ?></td><td><?php echo $dcp['sync'] ? $pf($dcp['warn'] ? 'dc_warn_off' : 'dc_warn_on', $dcp['warn'] ? 'Widersprechen' : 'Erlauben') : ''; ?></td></tr><?php endif; ?>
 <tr><td>🍪 Cookies</td><td>nur das Sitzungs-Cookie (und „angemeldet bleiben“, wenn gewählt) – kein Tracking, keine Werbung, keine Dritt-Cookies</td><td></td></tr>
 </table></div>
 <style>.me-priv{width:100%;border-collapse:collapse;font-size:.9rem}.me-priv td{border-bottom:1px solid var(--border-color);padding:8px;vertical-align:top}.me-priv td:first-child{white-space:nowrap;font-weight:600}.me-priv tr.sub td{font-size:.82rem;padding-left:22px}.me-priv td:last-child{text-align:right;white-space:nowrap}@media(max-width:600px){.me-priv,.me-priv tbody,.me-priv tr,.me-priv td{display:block;width:100%;box-sizing:border-box}.me-priv td:first-child{white-space:normal;border-bottom:0;padding-bottom:0}.me-priv td:last-child{text-align:left;white-space:normal}.me-priv tr.sub td{padding-left:8px}}</style>

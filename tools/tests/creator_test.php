@@ -31,7 +31,7 @@ t(!array_intersect(['ip', 'agent', 'ua', 'user_agent'], array_merge(db_columns($
 $GLOBALS['__cr_is'] = []; cr_schema();
 t(isset(PERMISSIONS['creator.page'], PERMISSIONS['creator.moderate']) && in_array('creator.moderate', role_permissions(1, true), true), 'Rechte creator.page / creator.moderate, Administratoren haben sie');
 $adm = (string)file_get_contents(__DIR__ . '/../../admin.php');
-t(str_contains($adm, "array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')") && str_contains($adm, 'admin_creator_post') && str_contains($adm, 'CR_ADMIN_TABS') && CR_ADMIN_TABS['creator'][2] === 'creator.moderate', 'Admin-Reiter und Aktionen über guard_post mit Recht creator.moderate');
+t(str_contains($adm, "array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')") && str_contains($adm, 'admin_creator_post') && str_contains($adm, 'CR_ADMIN_TABS') && CR_ADMIN_TABS['creator'][2] === ['creator.moderate', 'creator.verify'], 'Admin-Reiter und Aktionen über guard_post mit Recht creator.moderate');
 t(isset(PAGE_DEFAULTS['creator.php'], PAGE_DEFAULTS['creatorboard.php']) && PAGE_DEFAULTS['creatorboard.php'][4] === 'users', 'Seitenregister: creator.php öffentlich, Board nur angemeldet');
 
 // ---------- Testkonten ----------

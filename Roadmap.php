@@ -2,9 +2,13 @@
 declare(strict_types=1);
 
 /**
- * VRC Nexus Roadmap – 5.x-Plan, Rückblick 3.x/4.x, Ideen-Pool.
+ * VRC Nexus Roadmap – Board mit vier Spalten: 👀 Verfolgt · 🗺️ Planung · 🛠 In Arbeit · ✅ Fertig (ohne Versionsnummern in den Überschriften),
+ * dazu „Versionen“ (veröffentlichte Versionen mit Inhalt aus dem Changelog-Zwischenspeicher), Webseite, Ideen-Pool und Grundsätze.
  * Öffentlich lesbar. Status (erledigt / in Arbeit / geplant) wird serverseitig gespeichert und ist für alle sichtbar;
  * ändern dürfen nur angemeldete Konten mit dem Recht „roadmap.edit“ (Admin → Rollen & Rechte; Administratoren immer).
+ * Stimmen und Status hängen am Schlüssel rm_key(Gruppe, Punkt): interne Gruppennamen und Punkt-Texte nie umbenennen – Versionsnummern
+ * werden nur beim Anzeigen entfernt (rm_topic_label in inc/modules/roadmapboard.php).
+ * Verfolgt = öffentliche Ideen aus dem Rückmelde-Center, die das Team mit „gefällt mir“ markiert hat (rm_followed).
  * 9.4: Abstimmung (inc/modules/roadmapvote.php): angemeldete Konten stimmen für geplante Punkte ab (eine Stimme je Konto, zurücknehmbar),
  *      Sortierung nach Stimmen (?sort=votes), Sperre je Punkt für die Besitzerin (roadmap.edit); 18+-Punkte nur als „🔞 ***“, nicht abstimmbar.
  */
@@ -137,6 +141,24 @@ $plan5 = [
         'Geräteübergreifender, verschlüsselter Einstellungs-Abgleich',
         'Mehrsprachigkeit ausbauen (weitere Sprachen über die Community)',
     ]],
+    '9.9 – Aktuelle Releases der Desktop-App' => ['🚀', 'Die jüngsten Neuerungen von VRC Nexus für Windows (9.9.4 bis 9.9.6).', [
+        'VRChat-Kalender und Live-Verbindung zu VRChat',
+        'Instanz-Optionen, Welt-Bewertungen, Gruppen-Galerien und Audit-Log',
+        'Profil: Abzeichen, Tag-Chips und animierter Dekorations-Rahmen',
+        'Manueller Boop an Freunde',
+        'Neue Anmeldeseite mit QR-Login und gespeicherten Konten',
+        'Layout-Überlappungen behoben (Karten, Menüs, Fenster)',
+        'Danksagung an VRCX in den Credits',
+        'Freundes-Karte: Darstellungsfehler behoben',
+        'Community- und Game-&-OSC-Menü in Abschnitten gegliedert',
+    ]],
+    '9.10 – Als Nächstes' => ['🔭', 'Was nach den aktuellen Releases geplant ist oder gerade entsteht.', [
+        'Mastodon 5.0.1 im GhostNode-Fork',
+        'VR-Overlay: Bilder direkt über die Grafikkarte (weniger CPU)',
+        'Game Hub: Spieledatenbank, News, Gratis-Spiele',
+        'Game Hub: interaktive Spielkarten',
+        'Welt-Admin-Panel mit Aktions-Ketten (Unity)',
+    ]],
 ];
 // Stand der Umsetzung (Vorgabe für alle, die der Bearbeitungsmodus nicht ausdrücklich anders gesetzt hat)
 $rm_default = [
@@ -165,7 +187,7 @@ $rm_default = [
     'Dashboard-Baukasten: Widgets per Drag & Drop, Sichtbarkeit je Gast / angemeldet / Rolle' => 'done',
     'Nexus Client-API über WebSocket (lokal, mit Schlüssel und Rechten je App)' => 'done',
     'Stream Deck 2.0: Ordner, Mehrfach-Aktionen, Live-Anzeigen (Puls, Spieler, Welt) direkt auf den Tasten' => 'done',
-    'Dashboard-Baukasten im Client: Widgets frei anordnen, eigene Kacheln aus Aktionen bauen' => 'wip',
+    'Dashboard-Baukasten im Client: Widgets frei anordnen, eigene Kacheln aus Aktionen bauen' => 'done',
     'Web-API (PHP) mit API-Schlüsseln, Limits und Dokumentations-Seite' => 'done',
     'Öffentliche, dokumentierte Nexus-API (mit Schlüsseln und Limits)' => 'done',
     'Entwickler-Bereich: API-Doku und Plugin-Einreichung für den Marktplatz' => 'done',
@@ -178,27 +200,27 @@ $rm_default = [
     'Nexus Pulse: Reddit wieder verfügbar über die offizielle API (Weg über die GhostNode-Webseite)' => 'done', '🔞 NSFW-Ausbau (Details im NSFW-Changelog)' => 'done',
     // Plattform & Marktplatz (seit 4.4)
     'Plugin-Marktplatz in der App (Suchen, Kategorien, Bewertungen, Screenshots)' => 'wip', 'Nur signierte, geprüfte Pakete; Rechte werden vor der Installation angezeigt' => 'done',
-    'Automatische Plugin-Updates mit Änderungsprotokoll' => 'done', 'Plugin-SDK mit Vorlagen, Dokumentation und lokalem Test-Modus' => 'wip',
+    'Automatische Plugin-Updates mit Änderungsprotokoll' => 'done', 'Plugin-SDK mit Vorlagen, Dokumentation und lokalem Test-Modus' => 'done',
     'Einreichen von Plugins über die Website mit Prüf-Workflow' => 'done',
     // Discord-Bot
-    'Discord-Bot auf dem eigenen Server (dauerhafte Gateway-Verbindung)' => 'done', 'Slash-Befehle: /status, /welt, /puls, /poster, /release' => 'wip',
-    'Neue Releases, Events und Poster automatisch posten' => 'wip',
+    'Discord-Bot auf dem eigenen Server (dauerhafte Gateway-Verbindung)' => 'done', 'Slash-Befehle: /status, /welt, /puls, /poster, /release' => 'done',
+    'Neue Releases, Events und Poster automatisch posten' => 'done',
     // Web & Foren
     'WoltLab-Core-Plugin: BBCodes [vrcworld] und [vrcavatar] mit Info-Karten' => 'done', 'Nexus-Web-Dashboard im Browser (Freunde, Welten, Kalender – nur lesen)' => 'done',
     // Android
-    'Homescreen-Widgets: Freunde online, Puls, nächstes Event' => 'done', 'Nexus-Knöpfe als Schnellzugriff und Kachel in den Schnelleinstellungen' => 'wip',
+    'Homescreen-Widgets: Freunde online, Puls, nächstes Event' => 'done', 'Nexus-Knöpfe als Schnellzugriff und Kachel in den Schnelleinstellungen' => 'done',
     // Events & Social
     'Event-Planer mit VRChat-Gruppen-Events, Zusagen und Erinnerungen' => 'done', 'Gemeinsame Instanz-Einladungen für Freundesgruppen' => 'done',
     'Treffen-Rückblick: wer, wo, wie lange – als Karte und Zeitachse' => 'done',
     // Creator & OSC
     'Avatar-Parameter-Presets: Outfits und Zustände speichern und laden' => 'done', 'OSC-Szenen: mehrere Parameter, Chatbox und Licht in einem Knopf' => 'done',
-    'Welt-Statistiken für eigene Welten (Besuche, Favoriten, Trends)' => 'wip', 'OBS-Anbindung: Szenen je Welt, Panik-Szene, Puls-Overlay' => 'done',
+    'Welt-Statistiken für eigene Welten (Besuche, Favoriten, Trends)' => 'done', 'OBS-Anbindung: Szenen je Welt, Panik-Szene, Puls-Overlay' => 'done',
     // Komfort
     'Schlafmodus: Status, Stummschalten, gedimmtes Overlay, Wecker' => 'done', 'Spielzeit-Ziele und sanfte Pausen-Hinweise' => 'done', 'Puls-Warnungen (zu hoch / zu niedrig) mit eigenen Grenzen' => 'done',
     // NSFW
     'Erweiterungen für Spielzeug, Szenen und Avatar-Systeme' => 'done', 'Mehr Privatsphäre- und Sicherheitsfunktionen' => 'done', 'Weitere Integrationen (nur nach 18+-Freigabe)' => 'done',
     // Föderation
-    'Mehrsprachigkeit ausbauen (weitere Sprachen über die Community)' => 'wip',
+    'Mehrsprachigkeit ausbauen (weitere Sprachen über die Community)' => 'done',
     // Webseite 2.0
     'Website auf ghostnode-labs.dev umziehen (SSL, E-Mail, DNS)' => 'done', 'Alte Adressen dauerhaft weiterleiten (301), Suchmaschinen informieren' => 'wip',
     'VRChat-Poster: alte Bild-Adressen bleiben gültig (Welten nutzen sie fest)' => 'done', 'VRC Nexus: neue Server-Adressen per Update, alte als Rückfall' => 'done',
@@ -207,18 +229,18 @@ $rm_default = [
     'Anmelden mit Discord oder dem Nexus-Konto (VRChat-ID)' => 'wip', 'Passkeys und Zwei-Faktor-Anmeldung' => 'done',
     'Persönliches Dashboard: Widgets per Drag & Drop anordnen' => 'done', 'Benachrichtigungen auf der Website (neue Poster, Events, Releases)' => 'wip',
     'Download-Center: alle Versionen, Changelog, Prüfsummen, Android und Windows' => 'wip', 'Nexus-Web-Dashboard: Freunde, Welten, Kalender im Browser' => 'done',
-    'Poster 2.0: Zeitplan-Kalender, Statistiken, Freigaben für Gruppen' => 'wip', 'Öffentlicher Event-Kalender mit VRChat-Gruppen-Events' => 'done',
+    'Poster 2.0: Zeitplan-Kalender, Statistiken, Freigaben für Gruppen' => 'done', 'Öffentlicher Event-Kalender mit VRChat-Gruppen-Events' => 'done',
     'Rollen- und Rechte-Editor mit Änderungsprotokoll' => 'done', 'Automatische Backups mit Wiederherstellung aus dem Admin-Bereich' => 'wip',
     'Sicherheits-Header (CSP), Anfrage-Limits, Schutz vor Spam' => 'wip',
     // 6.x – bereits umgesetzt (5.4 – 6.0)
     'Oberfläche 2.0: neue Schriftarten, eigene Schrift-Datei, Schriftgröße, Dichte und Ecken' => 'done', 'Akzentfarbe frei wählbar, Kontrast-Modus und Farbschwäche-Modi' => 'done',
-    'Lizenzen 2.0: Übersicht aller Schlüssel, Ablauf-Erinnerung, Geräte und Übertragung' => 'wip', 'Admin: Schlüssel ausstellen, verlängern, sperren – mit Protokoll' => 'wip',
+    'Lizenzen 2.0: Übersicht aller Schlüssel, Ablauf-Erinnerung, Geräte und Übertragung' => 'done', 'Admin: Schlüssel ausstellen, verlängern, sperren – mit Protokoll' => 'done',
     'Web-API (PHP) mit API-Schlüsseln, Limits und Dokumentations-Seite' => 'done', 'Dashboard-Baukasten: Widgets per Drag & Drop, Sichtbarkeit je Gast / angemeldet / Rolle' => 'done',
     'Profil-Anfragen: 18+-Profile können sich gegenseitig anfragen – nur mit beidseitiger Zustimmung sichtbar' => 'done', 'Privater Vorlieben-Abgleich zwischen freigegebenen Profilen' => 'done',
     'Einverständnis-Check vor jeder gemeinsamen Session' => 'done', 'Kompatibilitäts-Anzeige nur bei gegenseitiger Freigabe' => 'done',
-    '18+-Bereich auf der Webseite: Anfragen, Grenzen und Vorlagen auch im Browser' => 'wip', 'Anfragen mit Nachricht, Ablauf und Erinnerung – ablehnen ohne Begründung' => 'done',
-    'Grenzen-Profil zum Teilen (Ja / Vielleicht / Nein) – beim Anfragen automatisch verglichen' => 'wip',
-    'Szenen-Vorlagen mit Zeitplan und Steigerung, jederzeit per Safeword beendet' => 'done', 'Szenen-Editor mit Zeitleiste, Stufen und Pausen' => 'wip',
+    '18+-Bereich auf der Webseite: Anfragen, Grenzen und Vorlagen auch im Browser' => 'done', 'Anfragen mit Nachricht, Ablauf und Erinnerung – ablehnen ohne Begründung' => 'done',
+    'Grenzen-Profil zum Teilen (Ja / Vielleicht / Nein) – beim Anfragen automatisch verglichen' => 'done',
+    'Szenen-Vorlagen mit Zeitplan und Steigerung, jederzeit per Safeword beendet' => 'done', 'Szenen-Editor mit Zeitleiste, Stufen und Pausen' => 'done',
     'Fantasie- & Szenen-Baukasten: Ablauf, Rollen und Grenzen gemeinsam festlegen' => 'done',
     // 6.3.0
     'Rechte je verbundener App (nur lesen / Chatbox / Avatar / alles) mit Freigabe-Dialog' => 'done',
@@ -236,7 +258,7 @@ $rm_default = [
     'Makro-Editor mit Bausteinen statt Text (Ziehen & Ablegen, Testlauf)' => 'done',
     'Stream Deck: Seiten je Welt automatisch umschalten, Drehregler für Parameter und Lautstärke' => 'wip',
     // 6.5.0
-    'Nexus Watch: Zifferblatt-Anzeigen (Puls, Freunde online) und Schnellaktionen' => 'wip',
+    'Nexus Watch: Zifferblatt-Anzeigen (Puls, Freunde online) und Schnellaktionen' => 'done',
     'Nexus Watch: Benachrichtigungen (Freund kommt online, Einladung) mit Antwort-Knöpfen' => 'done',
     'Handy als Fernbedienung 2.0: Stream-Deck-Seiten auch auf dem Handy' => 'done',
     'Offline-Modus für Android mit Abgleich beim nächsten Start' => 'done',
@@ -246,7 +268,7 @@ $rm_default = [
     'Benachrichtigungs-Center auf der Webseite (Antworten, Events, Releases)' => 'done',
     'Download-Center mit Prüfsummen und Installationshilfe' => 'done',
     'Nexus Web als installierbare App (PWA) für das Handy' => 'done',
-    'Lizenz-Verwaltung im Konto: Schlüssel ansehen, Geräte entfernen, übertragen' => 'wip',
+    'Lizenz-Verwaltung im Konto: Schlüssel ansehen, Geräte entfernen, übertragen' => 'done',
     'Themen für die Webseite (Cyber, Neon, Ozean, Wald, Sonnenuntergang, AMOLED)' => 'done',
     'Schriftart und Schriftgröße der Webseite pro Konto' => 'done',
     'Startseite des Kontos frei wählbar (Dashboard, Nexus, Community …)' => 'done',
@@ -264,7 +286,7 @@ $rm_default = [
     'Neue Geräte- und Spielzeug-Profile' => 'done',
     'Bessere Hilfe & Erklärungen direkt im 18+-Bereich' => 'done',
     // 7.0.0
-    'Clubs im Client: eigener Feed, Chat, Mitgliederliste und Rollen' => 'wip',
+    'Clubs im Client: eigener Feed, Chat, Mitgliederliste und Rollen' => 'done',
     'Club-Kalender im Client mit Erinnerung auf Handy und Uhr' => 'done',
     'Clubs & Gruppen mit eigenem Feed, Regeln und Moderatoren' => 'done',
     'Event-Seiten mit Anmeldung, Warteliste und Kalender-Abo' => 'done',
@@ -282,7 +304,7 @@ $rm_default = [
     'Gruppen-Umfragen direkt in der Chatbox' => 'done',
     'Freundschafts-Jubiläen und Geburtstage mit Erinnerung' => 'done',
     'Spiele & Mini-Games für Treffen (Quiz, Würfel, Bingo)' => 'done',
-    'Event-Modus: Status, Chatbox und Overlay automatisch fürs Event' => 'wip',
+    'Event-Modus: Status, Chatbox und Overlay automatisch fürs Event' => 'done',
     // 7.1.1
     'Einbettbare Widgets für Streams und Websites (Puls, Welt, Status)' => 'done',
     // 7.2.0
@@ -383,8 +405,153 @@ $rm_default = [
     'Lokaler Szenen-Begleiter ohne Cloud' => 'done',
     // -
     'Sichere Verbindungen zwischen Servern (Föderation) für Fernsteuerung' => 'done',
+    // 9.9 (12.12.2026): 🔞-Punkte abgeglichen – umgesetzt in 9.0 – 9.4, neu in 9.9 (Grenzen-Vergleich, Zeitleiste, Nachbesprechung, Lizenz & Melden)
+    'Neue Schnittstellen für weitere Geräte und Inhalte' => 'done',
+    'Großes 18+-Update für alle Bereiche: einheitliche Oberfläche und Einstellungen' => 'done',
+    'Vertrauens-Stufen für Partner' => 'done',
+    'Nachbesprechung (Feedback) nach Gruppen-Szenen' => 'done',
+    'Werkzeuge für 18+-Creator (Avatar-Systeme prüfen und testen)' => 'done',
+    'Eigene 18+-Szenen und Vorlagen im Marktplatz – nur freigeschaltet sichtbar' => 'done',
+    'Kompatibilitäts-Liste für Avatar-Systeme und Geräte' => 'done',
+    'Kompatibilitäts-Tests für 18+-Avatar-Systeme' => 'done',
+    'Vorlagen für 18+-Avatar-Menüs' => 'done',
+    'Creator-Bereich nur für 18+-Inhalte mit Altersprüfung' => 'done',
+    'Bewertungen für 18+-Assets (nur freigeschaltet)' => 'done',
+    'Muster- und Szenen-Packs von Creators' => 'done',
+    'Hinweise zu Plattform-Regeln für Creator' => 'done',
+    'Vorschau ohne Inhalte für nicht Freigeschaltete' => 'done',
+    'Melde-Werkzeuge für Creator' => 'done',
+    'Lizenz-Hinweise für 18+-Assets' => 'done',
+    'Test-Modus ohne echte Geräte' => 'done',
+    'Muster am Musik-Takt ausrichten' => 'done',
+    'Profile je Partner für Verlauf und Grenzen' => 'done',
+    'Muster aus einer Aufnahme erzeugen und nachbearbeiten' => 'done',
+    'Ein durchgehendes 18+-Erlebnis über alle Geräte mit denselben Grenzen und Einstellungen' => 'done',
+    'Privatsphäre zuerst: alles Intime bleibt verschlüsselt und auf Wunsch nur lokal' => 'done',
+    'Einheitliche 18+-Einstellungen für App, Uhr, Handy und Webseite' => 'done',
+    'Alles Intime auf Wunsch nur lokal' => 'done',
+    'Ein-Klick-Privat für alle Geräte' => 'done',
+    'Gemeinsame Grenzen über alle Funktionen' => 'done',
+    'Neue Schnittstellen über Plugins (geprüft)' => 'done',
+    'Sicherheits-Prüfung für alle 18+-Funktionen' => 'done',
+    'Klare Erklärungen und Einverständnis überall' => 'done',
+    'Export und Löschung aller 18+-Daten' => 'done',
+    'Langzeit-Pflege: Geräte-Updates und Kompatibilität' => 'done',
+    'Community-Regeln für 18+ an einem Ort' => 'done',
+    // 9.8 (12.12.2026): Abgleich mit den App-Releases 8.1 – 9.8
+    'Sprachanrufe auf dem Handy' => 'done',
+    'Offline-Modus mit Abgleich beim nächsten Start' => 'done',
+    'Gruppen-Sprachräume (SFU auf dem eigenen Server, eigener TURN)' => 'done',
+    'Sprachräume für VRChat-Gruppen mit Rollen' => 'done',
+    'Push-to-Talk, Geräuschunterdrückung, Lautstärke je Person' => 'done',
+    'Verschlüsselte Übertragung auch in Gruppen' => 'done',
+    'Fediverse/ActivityPub: föderierte Profile und Beiträge' => 'done',
+    'Geräteübergreifender, verschlüsselter Einstellungs-Abgleich' => 'done',
+    'WoltLab: VRChat-Profilfeld, Online-Box und Kopplung mit dem Nexus-Konto' => 'done',
+    'Öffentliche Profilseiten mit eigener Adresse (freiwillig)' => 'done',
+    'Passkeys als Anmeldung' => 'done',
+    'Gruppen-Sprachräume (eigener Server, Rollen, Push-to-Talk)' => 'done',
+    'Fediverse-Anbindung für öffentliche Beiträge (Opt-in)' => 'done',
+    'Creator-Studio: Avatar-Parameter, Menüs und OSC-Funktionen visuell planen und testen' => 'done',
+    'Welt-Statistiken für eigene Welten (Besuche, Favoriten, Trends, Spitzenzeiten)' => 'done',
+    'Avatar-Test-Bank: Presets, Ausdrücke und Parameter automatisch durchspielen' => 'done',
+    'Unity-Werkzeuge 2.0: Nexus-Funktionen per Klick in Avatar und Welt einbauen' => 'done',
+    'Foto-Studio: Kamera-Fahrten, Serienbilder und Bearbeitung im Client' => 'done',
+    'Welt-Planer: Treffen in eigenen Welten mit Statistik' => 'done',
+    'Avatar-Galerie mit Vorschau, Tags und Notizen' => 'done',
+    'Shader- und Leistungs-Check für Avatare' => 'done',
+    'Ausdrucks-Rekorder: Gesichtsausdrücke als Preset' => 'done',
+    'OSC-Szenen teilen mit Vorschau' => 'done',
+    'Stream-Werkzeuge: Szenen, Overlays und Alerts aus einer Hand' => 'done',
+    'Video-Clips der letzten Minuten auf Knopfdruck' => 'done',
+    'Musik-Visualisierung für Avatare über OSC' => 'done',
+    'Marktplatz 2.0: Plugins, Widgets, Themes, Automationen und Szenen an einem Ort' => 'done',
+    'Creator-Seiten mit Portfolio, Aufträgen und Warteliste' => 'done',
+    'Wettbewerbe und Game-Jams mit Abstimmung' => 'done',
+    'Unterstützer-Modell für Creator (Links zu eigenen Shops, keine Provision)' => 'done',
+    'Auftrags-Board für Avatare, Welten und Kunst' => 'done',
+    'Tutorial-Bereich mit Videos und Schritten' => 'done',
+    'Asset-Sammlung mit Lizenz-Hinweisen' => 'done',
+    'Kollaborations-Suche (Leute für Projekte finden)' => 'done',
+    'Showcase-Seite mit wöchentlichen Highlights' => 'done',
+    'Statistiken für Creator-Seiten' => 'done',
+    'Newsletter für Creator-Neuigkeiten (Opt-in)' => 'done',
+    'Gruppen-Dashboard für Moderatoren im Web (Bans, Rollen, Protokoll)' => 'done',
+    'VIP-Tafel 2.0: Abzeichen-Farben je Gruppe und Animationen' => 'done',
+    'Profil-Widgets im 4er-Raster frei anordnen' => 'done',
+    'Plugins 2.0: abgeschottet, mit eigener Oberfläche im Client und auf der Webseite' => 'done',
+    'Lokaler Assistent (ohne Cloud) für Fragen, Einstellungen und Automationen' => 'done',
+    'Komplett anpassbare Oberfläche (Layouts teilen)' => 'done',
+    'Arbeitsbereiche: Spielen, Streamen, Bauen, Moderieren' => 'done',
+    'Zeitleiste über alles: Treffen, Fotos, Chats, Events' => 'done',
+    'Plugins mit eigener Einstellungs-Seite' => 'done',
+    'Smarte Vorschläge (lokal) für Status, Welten und Freunde' => 'done',
+    'Komplette Offline-Hilfe mit Suche' => 'done',
+    'Gesamt-Statistik „Mein VRChat-Jahr“' => 'done',
+    'Familien-/Gruppen-Freigaben für geteilte PCs' => 'done',
+    'Nexus-Begleiter in VR (Handmenü mit allen Funktionen)' => 'done',
+    'Webseite und Client teilen dieselben Bausteine und dasselbe Design-System' => 'done',
+    'Community-Verwaltung für fremde Gruppen und Clubs (als Dienst)' => 'done',
+    'Offene Dokumentation aller Schnittstellen mit Spielwiese zum Ausprobieren' => 'done',
+    'Alles im selben Design wie der Client' => 'done',
+    'Webseite und App teilen Widgets und Layouts' => 'done',
+    'Komplette API-Spielwiese im Browser' => 'done',
+    'Statistik-Center für die Besitzerin' => 'done',
+    'Automatisierte Moderation mit Mensch-Kontrolle' => 'done',
+    'Archiv aller Versionen und Ankündigungen' => 'done',
+    'Mehrsprachige Hilfe und Wiki' => 'done',
+    'Öffentliche Roadmap mit Abstimmung' => 'done',
+    'Rückmelde-Center für Ideen und Fehler' => 'done',
+    'SteamVR: Controller-Belegung in der App anzeigen und ändern' => 'done',
+    'VR-Bewegung: Sofortdrehung, Boden heben/senken, Flug-Turbo, Pause und Positions-Marken' => 'done',
+    'DNS-Ausweichweg: App bleibt verbunden, wenn die Domain ausfällt' => 'done',
+    'Nexus-Konto mit GhostNode verbinden (ohne Bio-Code)' => 'done',
+    'Push-Benachrichtigungen ohne Google-Zwang (eigener Dienst)' => 'wip',
+// 9.9 (12.12.2026): 32 Punkte aus den Paketen A–H auf erledigt gesetzt (Rest in Arbeit: Bühnen-Modus, Bewertungen, Seiten-Baukasten)
+    'Sprach-Nachrichten im Messenger' => 'done',
+    'Geteilte Foto-Alben (Ende-zu-Ende verschlüsselt)' => 'done',
+    'Geteilte Foto-Alben, Ende-zu-Ende verschlüsselt' => 'done',
+    'Nachrichten an VRChat-Nutzer ohne Nexus (Abruf nach Registrierung)' => 'done',
+    'Poster-Verwaltung direkt in der App (Anbindung an die Website)' => 'done',
+    'Discord- und Nexus-Konto koppeln; Supporter- und 18+-Rollen automatisch' => 'done',
+    'Warnliste und Mod-Meldungen in einen Mod-Kanal' => 'done',
+    '„Wer ist gerade in VRChat online“ (nur mit Freigabe)' => 'done',
+    'Einstellungen und Daten je Plugin sichern und wiederherstellen' => 'done',
+    'Gemeinsame Foto-Wand nach einem Event' => 'done',
+    'Erinnerungen: „Heute vor einem Jahr“ mit Fotos und Welten' => 'done',
+    'Treffen-Karte: wer, wo, wie lange – als Zeitachse' => 'done',
+    'Treffpunkt-Vorschläge: Welten, in denen deine Freunde gern sind' => 'done',
+    'Anwesenheit & Punkte für Club-Mitglieder (freiwillig)' => 'done',
+    'Rollen-Abzeichen im Client (Mod, Creator, Supporter)' => 'done',
+    'Gemeinsame Event-Planung mit Aufgabenliste' => 'done',
+    'Spenden- und Unterstützer-Ziele für Clubs (Links, keine Provision)' => 'done',
+    'Event-Seiten mit Anmeldung, Erinnerung und Kalender-Export' => 'done',
+    'Creator-Verifizierung mit Abzeichen' => 'done',
+    'Portfolio-Galerie mit Kategorien' => 'done',
+    'Vorlagen-Sammlung für Chatbox, Overlays und Tasten' => 'done',
+    'Offline-Modus mit Zwischenspeicher für Freunde, Welten und Avatare' => 'done',
+    'Live-Untertitel als Overlay für Streams' => 'done',
+    'Live-Untertitel und Übersetzung lokal, ohne Cloud' => 'done',
+    'Bühnen-Modus für Events: Sprecher, Zuhörer, Hand heben' => 'wip',
+    // 9.9.4 – 9.9.6 (12.12.2026): jüngste Releases der Desktop-App
+    'VRChat-Kalender und Live-Verbindung zu VRChat' => 'done',
+    'Instanz-Optionen, Welt-Bewertungen, Gruppen-Galerien und Audit-Log' => 'done',
+    'Profil: Abzeichen, Tag-Chips und animierter Dekorations-Rahmen' => 'done',
+    'Manueller Boop an Freunde' => 'done',
+    'Neue Anmeldeseite mit QR-Login und gespeicherten Konten' => 'done',
+    'Layout-Überlappungen behoben (Karten, Menüs, Fenster)' => 'done',
+    'Danksagung an VRCX in den Credits' => 'done',
+    'Freundes-Karte: Darstellungsfehler behoben' => 'done',
+    'Community- und Game-&-OSC-Menü in Abschnitten gegliedert' => 'done',
+    // als Nächstes
+    'Mastodon 5.0.1 im GhostNode-Fork' => 'planned',
+    'VR-Overlay: Bilder direkt über die Grafikkarte (weniger CPU)' => 'planned',
+    'Game Hub: Spieledatenbank, News, Gratis-Spiele' => 'planned',
+    'Game Hub: interaktive Spielkarten' => 'planned',
+    'Welt-Admin-Panel mit Aktions-Ketten (Unity)' => 'wip',
+    'Bewertungen und Erfahrungsberichte' => 'wip',
+    'Seiten-Baukasten: eigene Seiten aus Blöcken zusammenstellen' => 'wip',
 ];
-$released5 = ['5.0.0', '5.1.0', '5.1.1', '5.2.0', '5.2.1', '5.2.2', '5.2.3', '5.2.4', '5.2.5', '5.3.0', '5.4.0', '5.4.1', '5.5.0', '5.6.0', '6.0.0', '6.1.0', '6.2.0', '6.3.0', '6.3.1', '6.3.2', '6.4.0', '6.5.0', '6.7.0', '7.0.0', '7.0.1', '7.1.0', '7.1.1', '7.2.0', '7.2.2', '7.3.0', '7.3.2', '8.0.0', '8.0.1', '8.0.2', '8.0.3', '8.0.4', '8.0.5', '8.0.9', '8.0.10', '8.0.11', '8.0.12', '8.0.13', '8.0.14', '8.0.15', '8.0.16', '8.0.17'];   // bei jedem Release ergänzen
 $ideas_done = ['Wallpaper Engine: Wallpaper je Welt oder Uhrzeit', 'Twitch/YouTube-Chat in die VRChat-Chatbox', 'Spotify/Musik-Steuerung aus dem VR-Overlay', 'Avatar-Galerie mit Tags und Suche', 'Gruppen-Statistiken für Moderatoren', 'Themes-Marktplatz für die Oberfläche', 'Steam Deck als zweiter Bildschirm'];
 
 // =====================================================================================================
@@ -611,6 +778,10 @@ $planFuture = [
             'Merkliste für Welten mit Hinweis bei Updates',
             'Offline-Modus mit Zwischenspeicher für Freunde, Welten und Avatare',
             'Kachel-Größe auf jeder Seite selbst festlegen und merken',
+            'SteamVR: Controller-Belegung in der App anzeigen und ändern',
+            'VR-Bewegung: Sofortdrehung, Boden heben/senken, Flug-Turbo, Pause und Positions-Marken',
+            'DNS-Ausweichweg: App bleibt verbunden, wenn die Domain ausfällt',
+            'Nexus-Konto mit GhostNode verbinden (ohne Bio-Code)',
         ],
         '🌐 Webseite' => [
             'Marktplatz 2.0: Plugins, Widgets, Themes, Automationen und Szenen an einem Ort',
@@ -770,36 +941,34 @@ $modules = [
 '🔞 NSFW (nur mit 18+-Freigabe)'=>['18+-Freigabe über den VRChat-Altersstatus','Spielzeug (Buttplug/Intiface)','Panik-Knopf mit Wallpaper Engine und Entwarnung'],
 ];
 // noch nicht umgesetzt → werden nach 5.x übernommen bzw. sind dort eingeplant
-$open34 = ['Nachrichten an VRChat-Nutzer ohne Nexus', 'Gruppen-Sprachchats (SFU)', 'Admin-PC-Registrierung', 'Fediverse', 'Push-Benachrichtigungen', 'Voice Chat'];   // erledigt seitdem: Discord-Bot, Homescreen-Widget, Boob-Funktion
+$open34 = ['Gruppen-Sprachchats (SFU)', 'Admin-PC-Registrierung', 'Fediverse', 'Push-Benachrichtigungen', 'Voice Chat'];   // erledigt seitdem: Discord-Bot, Homescreen-Widget, Boob-Funktion
 $principles = ['Lokale VRChat-Funktionen bleiben kostenlos.', 'Online-Dienste sind standardmäßig aus und brauchen Opt-in.', 'Die VRChat User ID ist die Grundlage der Identität.', 'Desktop und Android bleiben eine Anwendung.', 'Lokale Funktionen laufen auch ohne GhostNode Online.', 'Schlüssel und Geheimnisse bleiben auf dem Server, nie im Client oder in Git.', 'Privatsphäre zuerst: Ende-zu-Ende-Verschlüsselung, wo es geht.', 'Jede Funktion bekommt Tests und Übersetzungen.'];
 
 // ---------- Status zusammenführen ----------
 $saved = rm_status_load();
 $st = function (string $group, string $item, string $def) use ($saved): string { $k = rm_key($group, $item); return isset($saved[$k], RM_STATES[$saved[$k]]) ? $saved[$k] : $def; };
-$count = ['planned' => 0, 'wip' => 0, 'done' => 0];
 $rows5 = [];
 foreach ($plan5 as $rel => [$ic, $desc, $items]) {
-    foreach ($items as $it) { $s = $st('5x|' . $rel, $it, $rm_default[$it] ?? 'planned'); $count[$s]++; $rows5[$rel][] = [$it, $s, rm_key('5x|' . $rel, $it)]; }
+    foreach ($items as $it) { $s = $st('5x|' . $rel, $it, $rm_default[$it] ?? 'planned'); $rows5[$rel][] = [$it, $s, rm_key('5x|' . $rel, $it)]; }
 }
-$rowsWeb = []; $countWeb = ['planned' => 0, 'wip' => 0, 'done' => 0];
+$rowsWeb = [];
 foreach ($planWeb as $rel => [$ic, $desc, $items]) {
-    foreach ($items as $it) { $s = $st('web|' . $rel, $it, $rm_default[$it] ?? 'planned'); $countWeb[$s]++; $rowsWeb[$rel][] = [$it, $s, rm_key('web|' . $rel, $it)]; }
+    foreach ($items as $it) { $s = $st('web|' . $rel, $it, $rm_default[$it] ?? 'planned'); $rowsWeb[$rel][] = [$it, $s, rm_key('web|' . $rel, $it)]; }
 }
-$rowsFuture = []; $countFuture = ['planned' => 0, 'wip' => 0, 'done' => 0];
+$rowsFuture = [];
 foreach ($planFuture as $rel => [$ic, $desc, $cols]) foreach ($cols as $col => $items) foreach ($items as $it) {
-    $s = $st('fx|' . $rel . '|' . $col, $it, $rm_default[$it] ?? 'planned'); $countFuture[$s]++; $rowsFuture[$rel][$col][] = [$it, $s, rm_key('fx|' . $rel . '|' . $col, $it)];
+    $s = $st('fx|' . $rel . '|' . $col, $it, $rm_default[$it] ?? 'planned'); $rowsFuture[$rel][$col][] = [$it, $s, rm_key('fx|' . $rel . '|' . $col, $it)];
 }
 $rows34 = [];
 foreach ($modules as $mod => $items) {
     foreach ($items as $it) { $s = $st('34|' . $mod, $it, in_array($it, $open34, true) ? 'planned' : 'done'); $rows34[$mod][] = [$it, $s, rm_key('34|' . $mod, $it)]; }
 }
-$done34 = 0; $all34 = 0; foreach ($rows34 as $r) foreach ($r as $x) { $all34++; if ($x[1] === 'done') $done34++; }
-$all5 = array_sum($count);
 $pct = fn(int $a, int $b) => $b ? (int)round($a / $b * 100) : 0;
 $chip = fn(string $s) => '<span class="rm-st rm-st-' . $s . '">' . e(RM_STATES[$s]) . '</span>';
 
 // ---------- 9.4 Abstimmung ----------
 require_once __DIR__ . '/inc/modules/roadmapvote.php';
+require_once __DIR__ . '/inc/modules/roadmapboard.php';
 $rm_votable = []; $rm_adult = []; $rm_names = [];
 $rm_scan = function (array $groups) use (&$rm_votable, &$rm_adult, &$rm_names) {
     foreach ($groups as $g => $rows) foreach ($rows as [$it, $s, $k]) {
@@ -809,7 +978,7 @@ $rm_scan = function (array $groups) use (&$rm_votable, &$rm_adult, &$rm_names) {
     }
 };
 $rm_scan($rows5); $rm_scan($rowsWeb); $rm_scan($rows34);
-foreach ($rowsFuture as $rel => $cols) $rm_scan([$rel => array_merge(...array_values($cols))]);
+foreach ($rowsFuture as $rel => $cols) foreach ($cols as $col => $r) $rm_scan([$rel . ' · ' . $col => $r]);   // Spaltenname mitgeben: „🔞 NSFW-Major“ wird so immer maskiert
 $rm_sort = ($_GET['sort'] ?? '') === 'votes';
 $rm_flash = null;
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array((string)($_POST['rm_act'] ?? ''), ['vote', 'lock'], true)) {
@@ -826,17 +995,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && in_array((string)($_POST['r
 }
 if (!empty($_SESSION['rm_flash'])) { $rm_flash = $_SESSION['rm_flash']; unset($_SESSION['rm_flash']); }
 $rm_counts = rv_counts(); $rm_mine = rv_mine((int)($rm_user['id'] ?? 0)); $rm_locks = rv_locks();
-if ($rm_sort) {
-    foreach ($rows5 as $g => $r) $rows5[$g] = rv_sort($r, $rm_counts);
-    foreach ($rowsWeb as $g => $r) $rowsWeb[$g] = rv_sort($r, $rm_counts);
-    foreach ($rowsFuture as $g => $cols) foreach ($cols as $c => $r) $rowsFuture[$g][$c] = rv_sort($r, $rm_counts);
-    foreach ($rows34 as $g => $r) $rows34[$g] = rv_sort($r, $rm_counts);
-}
 $rm_top = [];
 foreach ($rm_counts as $k => $n) if ($n > 0 && isset($rm_votable[$k])) $rm_top[$k] = $n;
 arsort($rm_top); $rm_top = array_slice($rm_top, 0, 10, true);
 /** Text eines Punkts: 18+ nur als „🔞 ***“ */
-$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? '🔞 ***' : e($it);
+// 12.12.: angemeldet + Verified 18+ (dieselbe Prüfung wie regeln18.php: nx_nsfw_allowed – Panik, Sperre, NSFW-Schalter) sieht den Klartext,
+// alle anderen nur „🔞 ***“. Abstimmen bleibt für 18+-Punkte aus. Seite dann nie zwischenspeichern.
+$rm_v18 = false;
+if ($rm_user) { try { require_once __DIR__ . '/inc/modules/botsso.php'; $rm_v18 = botsso_verified18($rm_user); } catch (Throwable $e) { $rm_v18 = false; } }
+if ($rm_v18 && !headers_sent()) header('Cache-Control: private, no-store');
+$txt = fn(string $it, string $k) => isset($rm_adult[$k]) ? ($rm_v18 ? '🔞 ' . e($it) : '🔞 ***') : e($it);
 /** Stimmen-Knopf bzw. -Anzeige je Punkt (nicht für 18+) */
 $voteUi = function (string $k, string $s) use ($rm_adult, $rm_votable, $rm_counts, $rm_mine, $rm_locks, $rm_user, $rm_sort, $edit_mode): string {
     if (isset($rm_adult[$k])) return '';
@@ -854,13 +1022,59 @@ $voteUi = function (string $k, string $s) use ($rm_adult, $rm_votable, $rm_count
     if ($edit_mode && $s !== 'done') $h .= '<form method="POST" action="Roadmap.php" class="rm-vf"><input type="hidden" name="rm_act" value="lock"><input type="hidden" name="key" value="' . $k . '"><input type="hidden" name="lock" value="' . ($locked ? '0' : '1') . '"><input type="hidden" name="edit" value="1">' . ($rm_sort ? '<input type="hidden" name="sort" value="votes">' : '') . '<button class="rm-vb lock" title="' . ($locked ? 'Abstimmung wieder öffnen' : 'Abstimmung sperren') . '" aria-label="' . ($locked ? 'Abstimmung wieder öffnen' : 'Abstimmung sperren') . '">' . ($locked ? '🔓' : '🔒') . '</button></form>';
     return $h . '</span>';
 };
+
+// ---------- Board: Spalten nach Status, Themen ohne Versionsnummer (nur Anzeige – Schlüssel bleiben unverändert) ----------
+$rm_cols = ['planned' => [], 'wip' => [], 'done' => []];   // Status => [Thema => ['ic', 'rows']]
+$rm_seen_done = [];
+$rm_put = function (string $group, string $ic, array $rows) use (&$rm_cols, &$rm_seen_done, $rm_adult): void {
+    $label = rm_topic_label($group);
+    foreach ($rows as [$it, $s, $k]) {
+        if ($s === 'done') { if (isset($rm_seen_done[$it]) && !isset($rm_adult[$k])) continue; $rm_seen_done[$it] = true; }   // gleicher Text mehrfach erledigt → einmal zeigen
+        if (!isset($rm_cols[$s][$label])) $rm_cols[$s][$label] = ['ic' => $ic, 'rows' => []];
+        $rm_cols[$s][$label]['rows'][] = [$it, $s, $k];
+    }
+};
+foreach ($rows34 as $g => $r) $rm_put($g, '📦', $r);
+foreach ($planWeb as $g => [$ic]) $rm_put($g, $ic, $rowsWeb[$g]);
+foreach ($planFuture as $g => [$ic]) foreach ($rowsFuture[$g] as $r) $rm_put($g, $ic, $r);
+foreach ($plan5 as $g => [$ic]) $rm_put($g, $ic, $rows5[$g]);
+foreach ($rm_cols as $s => $topics) {
+    $topics = array_reverse($topics, true);   // neueste Themen zuerst
+    if ($rm_sort) foreach ($topics as $l => $t) $topics[$l]['rows'] = rv_sort($t['rows'], $rm_counts);
+    $rm_cols[$s] = $topics;
+}
+$rm_n = array_map(fn($topics) => array_sum(array_map(fn($t) => count($t['rows']), $topics)), $rm_cols);
+$rm_follow = rm_followed(30);
+$rm_team = $rm_user && function_exists('fb_is_team') && fb_is_team((int)$rm_user['id']);
+$rm_rel = rm_releases_cached();
+$rm_total = array_sum($rm_n);
+/** Ein Listenpunkt (Text, Stimmen-Knopf, im Bearbeitungsmodus der Status-Schalter) */
+$rm_li = fn(array $r): string => '<li class="s-' . $r[1] . '" data-s="' . $r[1] . '"><span class="t">' . $txt($r[0], $r[2]) . '</span>' . $voteUi($r[2], $r[1])
+    . ($edit_mode ? '<button type="button" class="rm-st rm-st-' . $r[1] . '" data-k="' . $r[2] . '" data-s="' . $r[1] . '">' . e(RM_STATES[$r[1]]) . '</button>' : '') . '</li>';
+/** Themen einer Spalte; ohne Freigabe Verified 18+ werden 18+-Punkte je Thema zu einer Zeile „🔞 ***“ zusammengefasst */
+$rm_topics = function (string $state) use ($rm_cols, $rm_adult, $rm_v18, $edit_mode, $rm_li): string {
+    $h = '';
+    foreach ($rm_cols[$state] as $label => $t) {
+        $mask = !$rm_v18 && !$edit_mode;
+        $rows = $t['rows']; $adultN = 0;
+        if ($mask) { $keep = []; foreach ($rows as $r) { if (isset($rm_adult[$r[2]])) $adultN++; else $keep[] = $r; } $rows = $keep; }
+        $allAdult = count($t['rows']) > 0 && count(array_filter($t['rows'], fn($r) => isset($rm_adult[$r[2]]))) === count($t['rows']);
+        $title = ($allAdult && !$rm_v18) ? '***' : $label;   // 🔞 steht schon als Symbol davor
+        $open = $state !== 'done';
+        $h .= '<details class="rm-topic"' . ($open ? ' open' : '') . ' data-o="' . ($open ? '1' : '0') . '"><summary><span class="ic" aria-hidden="true">' . ($allAdult && !$rm_v18 ? '🔞' : $t['ic']) . '</span><b>' . e($title) . '</b><small>' . count($t['rows']) . '</small></summary><ul class="rm-l1">';
+        foreach ($rows as $r) $h .= $rm_li($r);
+        if ($adultN) $h .= '<li class="s-' . $state . '" data-s="' . $state . '"><span class="t">🔞 ***</span><small class="rm-cnt">' . $adultN . ' ' . ($adultN === 1 ? 'Punkt' : 'Punkte') . '</small></li>';
+        $h .= '</ul></details>';
+    }
+    return $h !== '' ? $h : '<p class="rm-note">Hier ist gerade nichts.</p>';
+};
 ?>
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Roadmap · VRC Nexus</title>
-<meta name="description" content="VRC Nexus Roadmap: Plan für 5.x, Rückblick auf 3.x/4.x und Ideen.">
+<meta name="description" content="VRC Nexus Roadmap: Was das Team verfolgt, plant, gerade baut und schon fertig ist – mit Versions-Übersicht.">
 <link rel="stylesheet" href="assets/css/hud.css">
 <style>
 body.rm{padding:0;display:block}
-.rm-wrap{box-sizing:border-box;width:100%;max-width:1100px;margin:0 auto;padding:20px 24px 60px}
+.rm-wrap{box-sizing:border-box;width:100%;margin:0 auto;padding:20px 24px 60px}
 .rm-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
 .rm-top .sp{flex:1}
 .rm-hero{padding:30px 0 22px;border-bottom:1px solid var(--border-color)}
@@ -873,54 +1087,68 @@ body.rm{padding:0;display:block}
 .rm-card span{font-size:.75rem;color:var(--text-muted);letter-spacing:1px;text-transform:uppercase}
 .rm-bar{height:6px;background:rgba(255,255,255,.06);margin-top:8px;overflow:hidden}.rm-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent-cyan),var(--accent-gold))}
 .rm-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 18px;border-bottom:1px solid var(--border-color)}
-.rm-tabs button{background:none;border:1px solid transparent;border-bottom:none;color:var(--text-muted);padding:10px 14px;cursor:pointer;font:inherit;letter-spacing:1px}
+.rm-tabs button{background:none;border:1px solid transparent;border-bottom:none;color:var(--text-muted);padding:10px 14px;min-height:44px;cursor:pointer;font:inherit;letter-spacing:1px}
 .rm-tabs button.on{color:var(--accent-cyan);border-color:var(--border-color);background:var(--panel-bg)}
-.rm-pane[hidden],.rm-items li[hidden],.rm-rel[hidden]{display:none}
-.rm-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.rm-tools input{flex:1 1 220px}.rm-tools select{flex:0 1 180px}
-.rm-tl{position:relative;padding-left:26px}
-.rm-tl:before{content:"";position:absolute;left:9px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--accent-cyan),var(--accent-gold))}
-.rm-rel{position:relative;background:var(--panel-bg);border:1px solid var(--border-color);padding:16px 18px;margin-bottom:14px}
-.rm-rel:before{content:"";position:absolute;left:-22px;top:20px;width:12px;height:12px;border-radius:50%;background:var(--accent-cyan);box-shadow:0 0 10px var(--accent-cyan)}
-.rm-rel.done:before{background:#4ade80;box-shadow:0 0 10px #4ade80}
-.rm-rel header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.rm-rel h3{margin:0;font-size:1.05rem;letter-spacing:.5px}
-.rm-rel .ic{font-size:1.5rem}
-.rm-rel header small{margin-left:auto;color:var(--text-muted);font-size:.75rem}
-.rm-rel p{color:var(--text-muted);margin:6px 0 10px;font-size:.86rem}
-.rm-items{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px}
-.rm-items li{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:8px 10px;border:1px solid rgba(56,213,230,.12);background:rgba(4,6,9,.35);font-size:.84rem;line-height:1.4}
-.rm-items li.s-done span.t{color:var(--text-muted);text-decoration:line-through;text-decoration-thickness:1px}
+.rm-tabs button:focus-visible,.rm-topic summary:focus-visible,.rm-ver summary:focus-visible{outline:2px solid var(--accent-cyan);outline-offset:2px}
+.rm-pane[hidden],.rm-l1 li[hidden],.rm-topic[hidden],.rm-fol li[hidden]{display:none}
+.rm-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.rm-tools input{flex:1 1 220px}
+.rm-note{color:var(--text-muted);font-size:.85rem;margin:4px 0 14px}
+/* Board: vier Spalten als Kacheln S im 4er-Raster (Mauerwerk-Skript der Seite: 4 / 2 / 1 Spalten) */
+.rm-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:1099px){.rm-board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.rm-board{grid-template-columns:minmax(0,1fr)}}
+.rm-col{background:var(--panel-bg);border:1px solid var(--border-color);padding:12px;min-width:0}
+.rm-colh{display:flex;gap:8px;align-items:center;margin:0 0 4px;font-size:1rem;letter-spacing:.5px;color:var(--text-main);border:0;padding:0}
+.rm-colh small{margin-left:auto;font-size:.85rem;color:var(--text-muted);border:1px solid var(--border-color);border-radius:10px;padding:0 8px}
+.rm-col-fol .rm-colh{color:var(--accent-cyan)}.rm-col-wip .rm-colh{color:var(--accent-gold)}.rm-col-done .rm-colh{color:#4ade80}
+.rm-colnote{margin:0 0 10px;font-size:.85rem;color:var(--text-muted);line-height:1.45}
+.rm-topic{border-top:1px solid var(--border-color)}
+.rm-topic summary{display:flex;gap:8px;align-items:center;min-height:36px;padding:6px 2px;cursor:pointer;list-style:none}
+.rm-topic summary::-webkit-details-marker{display:none}
+.rm-topic summary:before{content:"▸";color:var(--text-muted);font-size:.85rem;flex:none}.rm-topic[open] summary:before{content:"▾"}
+.rm-topic summary b{flex:1;min-width:0;font-size:.9rem;overflow-wrap:anywhere}.rm-topic summary small{font-size:.85rem;color:var(--text-muted)}
+.rm-l1,.rm-fol{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.rm-l1 li,.rm-fol li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid rgba(56,213,230,.12);background:rgba(4,6,9,.35);font-size:.85rem;line-height:1.4}
+.rm-l1 li .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.rm-l1 li.s-done .t{color:var(--text-muted)}
+.rm-cnt{font-size:.85rem;color:var(--text-muted);white-space:nowrap}
+.rm-fol li{display:block}.rm-fol a{color:var(--accent-cyan);text-decoration:none;overflow-wrap:anywhere;display:inline-block;min-height:28px;line-height:1.4}.rm-fol a:hover,.rm-fol a:focus-visible{text-decoration:underline}
+.rm-fmeta{display:block;font-size:.85rem;color:var(--text-muted)}
 .rm-st{flex:none;font-size:.75rem;letter-spacing:1px;text-transform:uppercase;padding:2px 7px;border:1px solid;white-space:nowrap}
 .rm-st-planned{color:var(--text-muted);border-color:var(--border-color)}
 .rm-st-wip{color:var(--accent-gold);border-color:var(--accent-gold)}
 .rm-st-done{color:#4ade80;border-color:#4ade80}
-button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.75rem}
-.rm-grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
-.rm-mod{background:var(--panel-bg);border:1px solid var(--border-color)}
-.rm-mod summary{display:flex;gap:10px;align-items:center;padding:12px 14px;cursor:pointer;list-style:none}
-.rm-mod summary::-webkit-details-marker{display:none}
-.rm-mod summary b{flex:1}
-.rm-mod summary small{color:var(--text-muted);font-size:.75rem}
-.rm-mod .rm-items{padding:0 12px 12px;grid-template-columns:1fr}
+button.rm-st{background:none;cursor:pointer;font:inherit;font-size:.75rem;min-height:28px}
+/* Versionen */
+.rm-vers{display:grid;gap:8px}
+.rm-ver{background:var(--panel-bg);border:1px solid var(--border-color)}
+.rm-ver summary{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;min-height:44px;padding:10px 14px;cursor:pointer;list-style:none}
+.rm-ver summary::-webkit-details-marker{display:none}
+.rm-ver summary:before{content:"▸";color:var(--text-muted);font-size:.85rem}.rm-ver[open] summary:before{content:"▾"}
+.rm-v{font-family:monospace;color:var(--accent-gold);font-size:.95rem}
+.rm-ver summary b{flex:1;min-width:200px}.rm-ver summary small{color:var(--text-muted);font-size:.85rem}
+.rm-vbody{padding:0 16px 14px;line-height:1.55;font-size:.9rem}.rm-vbody ul{margin:6px 0;padding-left:20px}.rm-vbody li{margin:3px 0}.rm-vbody a{color:var(--accent-cyan)}
+.rm-vbody p{margin:6px 0}
+/* Webseite, Ideen, Grundsätze */
+.rm-phase{background:var(--panel-bg);border:1px solid var(--border-color);padding:14px 16px;margin-bottom:12px}
+.rm-phase header{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.rm-phase h3{margin:0;font-size:1.05rem}.rm-phase header small{margin-left:auto;color:var(--text-muted);font-size:.85rem}
+.rm-phase p{color:var(--text-muted);margin:6px 0 10px;font-size:.85rem}
+.rm-phase ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px}
+.rm-phase li{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid rgba(56,213,230,.12);background:rgba(4,6,9,.35);font-size:.85rem}
 .rm-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
 .rm-list div{padding:10px 12px;border:1px solid rgba(56,213,230,.14);background:rgba(56,213,230,.035);font-size:.86rem}
-.rm-note{color:var(--text-muted);font-size:.82rem;margin:4px 0 14px}
-.rm-login{margin:12px 0;padding:16px;border:1px solid var(--accent-gold);background:rgba(243,194,98,.06)}
-.rm-login input[type=password]{max-width:360px}
-.rm-err{color:var(--accent-red)}
-.rm-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel-bg);border:1px solid var(--accent-cyan);padding:8px 14px;font-size:.85rem;z-index:9}
-@media(max-width:640px){.rm-wrap{padding:14px 16px 40px}.rm-items{grid-template-columns:1fr}.rm-tl{padding-left:20px}.rm-rel:before{left:-17px}}
-.rm-fcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.rm-fcols h4{margin:4px 0 6px;color:var(--accent-cyan);font-size:.85rem;letter-spacing:1px}.rm-fcols .rm-items{grid-template-columns:1fr}@media(max-width:900px){.rm-fcols{grid-template-columns:1fr}}
-.rm-sub{font-size:.85rem;letter-spacing:2px;color:var(--accent-cyan);margin:18px 0 8px}
-.rm-items li{align-items:center}.rm-items li .t{flex:1;min-width:0;overflow-wrap:anywhere}
-.rm-wrap .btn-sm{min-height:28px;display:inline-flex;align-items:center;box-sizing:border-box}.rm-rel header small,.rm-mod summary small{font-size:.85rem}
 .rm-list small{font-size:.85rem}
+.rm-sub{font-size:.85rem;letter-spacing:2px;color:var(--accent-cyan);margin:18px 0 8px}
+.rm-login{margin:12px 0;padding:16px;border:1px solid var(--accent-gold);background:rgba(243,194,98,.06)}
+.rm-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel-bg);border:1px solid var(--accent-cyan);padding:8px 14px;font-size:.85rem;z-index:9}
+.rm-wrap .btn-sm{min-height:28px;display:inline-flex;align-items:center;box-sizing:border-box}
 .rm-vote{display:inline-flex;gap:4px;align-items:center;flex:none}.rm-vf{margin:0;display:inline}
 .rm-vb{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:28px;padding:0 8px;border:1px solid var(--border-color);background:none;color:var(--text-muted);font:inherit;font-size:.85rem;border-radius:6px;cursor:pointer;text-decoration:none;box-sizing:border-box}
 a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visible{border-color:var(--accent-cyan);color:var(--accent-cyan)}button.rm-vb.on{border-color:var(--accent-gold);color:var(--accent-gold)}.rm-vb.off{cursor:default}
 .rm-vb.lock{min-width:28px;padding:0 4px}.sr{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .rm-flash{margin:12px 0;padding:10px 14px;border:1px solid var(--accent-green,#4ade80)}.rm-flash.err{border-color:var(--accent-red)}
 .rm-top10{margin:0 0 14px;padding:10px 14px;border:1px solid var(--border-color);background:var(--panel-bg)}.rm-top10 ol{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;font-size:.86rem}.rm-top10 a{color:var(--accent-cyan)}
+@media(max-width:640px){.rm-wrap{padding:14px 16px 40px}}
 </style></head><body class="rm">
 <div class="rm-wrap">
 <div class="rm-top">
@@ -933,91 +1161,97 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 <?php if ($rm_flash): ?><div class="rm-flash<?= $rm_flash[0] === 'err' ? ' err' : '' ?>" role="<?= $rm_flash[0] === 'err' ? 'alert' : 'status' ?>"><?= $rm_flash[0] === 'err' ? '⚠ ' : '✓ ' ?><?= e($rm_flash[1]) ?></div><?php endif; ?>
 
 <header class="rm-hero">
-    <div class="rm-eyebrow">GHOSTNODE · VRC NEXUS · ROADMAP</div>
-    <h1>NEXUS 5</h1>
-    <p>Wohin sich VRC Nexus entwickelt: Plugin-Marktplatz, eigener Discord-Bot, Web &amp; Foren, Android 2.0, Gruppen-Voice, Events, Creator-Werkzeuge und mehr. Die Reihenfolge ist eine Orientierung – Releases erscheinen, sobald sie fertig und getestet sind.</p>
+    <div class="rm-eyebrow">GHOSTNODE · VRC NEXUS</div>
+    <h1>ROADMAP</h1>
+    <p>Was das Team verfolgt, plant, gerade baut und schon fertig ist. Die Reihenfolge ist eine Orientierung – Releases erscheinen, sobald sie fertig und getestet sind. Was in welcher Version steckt, steht unter „Versionen“.</p>
 </header>
 
 <div class="rm-stats">
-    <div class="rm-card"><b><?= count($released5) ?></b><span>Releases seit 5.0 erschienen</span></div>
-    <div class="rm-card"><b><?= $all5 ?></b><span>geplante Punkte</span></div>
-    <div class="rm-card"><b><?= $count['wip'] ?></b><span>in Arbeit</span></div>
-    <div class="rm-card"><b><?= $pct($count['done'], $all5) ?> %</b><span>5.x erledigt</span><div class="rm-bar"><i style="width:<?= $pct($count['done'], $all5) ?>%"></i></div></div>
-    <div class="rm-card"><b><?= $pct($countWeb['done'], array_sum($countWeb)) ?> %</b><span>Webseite 2.0</span><div class="rm-bar"><i style="width:<?= $pct($countWeb['done'], array_sum($countWeb)) ?>%"></i></div></div>
-    <div class="rm-card"><b><?= $pct($done34, $all34) ?> %</b><span>3.x / 4.x erledigt</span><div class="rm-bar"><i style="width:<?= $pct($done34, $all34) ?>%"></i></div></div>
+    <div class="rm-card"><b><?= count($rm_follow) ?></b><span>verfolgt</span></div>
+    <div class="rm-card"><b><?= (int)$rm_n['planned'] ?></b><span>in Planung</span></div>
+    <div class="rm-card"><b><?= (int)$rm_n['wip'] ?></b><span>in Arbeit</span></div>
+    <div class="rm-card"><b><?= (int)$rm_n['done'] ?></b><span>fertig</span><div class="rm-bar"><i style="width:<?= $pct((int)$rm_n['done'], (int)$rm_total) ?>%"></i></div></div>
+    <?php if ($rm_rel): ?><div class="rm-card"><b><?= count($rm_rel) ?></b><span>Versionen erschienen</span></div><?php endif; ?>
 </div>
 
-<nav class="rm-tabs" role="tablist">
-    <button type="button" class="on" data-tab="plan">🚀 5.x-Plan</button>
-    <button type="button" data-tab="web">🌐 Webseite 2.0</button>
-    <button type="button" data-tab="future">🔭 6.x – 10.x</button>
-    <button type="button" data-tab="past">✅ 3.x &amp; 4.x</button>
-    <button type="button" data-tab="ideas">💡 Ideen</button>
+<nav class="rm-tabs" role="tablist" aria-label="Bereiche der Roadmap">
+    <button type="button" class="on" data-tab="board">🗺 Übersicht</button>
+    <button type="button" data-tab="versions">📦 Versionen</button>
+    <button type="button" data-tab="web">🌐 Webseite</button>
+    <button type="button" data-tab="ideas">💡 Ideen-Pool</button>
     <button type="button" data-tab="rules">🧭 Grundsätze</button>
 </nav>
 
-<section class="rm-pane" data-pane="plan">
-    <div class="rm-tools"><input type="search" id="rmQ" placeholder="Im Plan suchen …" aria-label="Im Plan suchen"><select id="rmF" aria-label="Status filtern"><option value="">Alle Status</option><?php foreach (RM_STATES as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach; ?></select>
-        <a class="btn btn-sm" href="Roadmap.php<?= $rm_sort ? '' : '?sort=votes' ?>"<?= $rm_sort ? ' aria-current="true"' : '' ?>><?= $rm_sort ? '▲ nach Stimmen sortiert – zur Plan-Reihenfolge' : '▲ nach Stimmen sortieren' ?></a></div>
+<section class="rm-pane" data-pane="board">
+    <div class="rm-tools"><input type="search" id="rmQ" placeholder="Auf der Roadmap suchen …" aria-label="Auf der Roadmap suchen">
+        <a class="btn btn-sm" href="Roadmap.php<?= $rm_sort ? '' : '?sort=votes' ?>"<?= $rm_sort ? ' aria-current="true"' : '' ?>><?= $rm_sort ? '▲ nach Stimmen sortiert – zur Standard-Reihenfolge' : '▲ nach Stimmen sortieren' ?></a></div>
     <p class="rm-note">Mit deinem GhostNode-Konto kannst du für <b>geplante</b> und <b>laufende</b> Punkte abstimmen (eine Stimme je Punkt, jederzeit zurücknehmbar). Abstimmen ist ein Wunsch, kein Versprechen – die Reihenfolge entscheidet das Team.<?= $rm_user ? '' : ' <a href="admin.php?next=Roadmap.php">Anmelden</a>' ?></p>
     <?php if ($rm_top): ?><div class="rm-top10"><b>Beliebteste Wünsche</b><ol><?php foreach ($rm_top as $k => $n): ?><li><a href="#v<?= e($k) ?>"><?= e($rm_names[$k] ?? '') ?></a> <span class="rm-vb off">▲ <?= (int)$n ?></span></li><?php endforeach; ?></ol></div><?php endif; ?>
-    <?php if ($edit_mode): ?><p class="rm-note">Klick auf einen Status schaltet ihn weiter: Geplant → In Arbeit → Erledigt. Änderungen sind sofort für alle sichtbar.</p><?php endif; ?>
-    <div class="rm-tl">
-    <?php foreach ($plan5 as $rel => [$ic, $desc, $items]): $r = $rows5[$rel]; $d = count(array_filter($r, fn($x) => $x[1] === 'done')); ?>
-        <article class="rm-rel<?= $d === count($r) ? ' done' : '' ?>">
-            <header><span class="ic"><?= $ic ?></span><h3><?= e(preg_replace('/^5\.\d – /u', '', $rel)) ?></h3><small><?= $d ?>/<?= count($r) ?> erledigt</small></header>
-            <p><?= e($desc) ?></p>
-            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= $txt($it, $k) ?></span><?= $voteUi($k, $s) ?><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul>
-        </article>
-    <?php endforeach; ?>
+    <?php if ($edit_mode): ?><p class="rm-note">Klick auf einen Status schaltet ihn weiter: Geplant → In Arbeit → Erledigt. Änderungen sind sofort für alle sichtbar; der Punkt wechselt beim nächsten Laden in seine Spalte.</p><?php endif; ?>
+
+    <div class="rm-board nx-masonry">
+        <section class="rm-col rm-col-fol sz-s" aria-labelledby="rmH0">
+            <h2 class="rm-colh" id="rmH0">👀 Verfolgt <small><?= count($rm_follow) ?></small></h2>
+            <p class="rm-colnote">Ideen aus der Community, die das Team mit „gefällt mir“ markiert hat.</p>
+            <?php if ($rm_follow): ?>
+            <ul class="rm-fol"><?php foreach ($rm_follow as $f): ?><li><a href="feedback.php?id=<?= (int)$f['id'] ?>" data-no-i18n><?= e($f['title']) ?></a><span class="rm-fmeta"><?= e($f['product_label']) ?> · ▲ <?= (int)$f['votes'] ?></span></li><?php endforeach; ?></ul>
+            <?php else: ?><p class="rm-note">Noch nichts verfolgt. Sobald das Team Ideen im Rückmelde-Center mit „gefällt mir“ markiert, erscheinen sie hier.</p><?php endif; ?>
+            <?php if ($rm_team): ?><p class="rm-note">Ideen im Feedback mit ▲ markieren, damit sie hier erscheinen.</p><?php endif; ?>
+            <a class="btn btn-sm" href="feedback.php">Ideen ansehen oder melden</a>
+        </section>
+        <section class="rm-col rm-col-plan sz-s" aria-labelledby="rmH1">
+            <h2 class="rm-colh" id="rmH1">🗺️ Planung <small><?= (int)$rm_n['planned'] ?></small></h2>
+            <p class="rm-colnote">Beschlossen, aber noch nicht begonnen.</p>
+            <?= $rm_topics('planned') ?>
+        </section>
+        <section class="rm-col rm-col-wip sz-s" aria-labelledby="rmH2">
+            <h2 class="rm-colh" id="rmH2">🛠 In Arbeit <small><?= (int)$rm_n['wip'] ?></small></h2>
+            <p class="rm-colnote">Wird gerade gebaut.</p>
+            <?= $rm_topics('wip') ?>
+        </section>
+        <section class="rm-col rm-col-done sz-s" aria-labelledby="rmH3">
+            <h2 class="rm-colh" id="rmH3">✅ Fertig <small><?= (int)$rm_n['done'] ?></small></h2>
+            <p class="rm-colnote">Schon umgesetzt – nach Themen, jüngste zuerst.</p>
+            <?= $rm_topics('done') ?>
+        </section>
     </div>
-    <h3>In jedem 5.x-Release</h3>
+    <h3 class="rm-sub">In jedem Release</h3>
     <div class="rm-list"><?php foreach ($plan5_always as $p): ?><div>✓ <?= e($p) ?></div><?php endforeach; ?></div>
 </section>
 
-<section class="rm-pane" data-pane="web" hidden>
-    <p class="rm-note">Die GhostNode-Website in Version 2.0 – parallel zu Nexus 5.x, in vier Phasen.</p>
-    <div class="rm-tl">
-    <?php foreach ($planWeb as $rel => [$ic, $desc, $items]): $r = $rowsWeb[$rel]; $d = count(array_filter($r, fn($x) => $x[1] === 'done')); ?>
-        <article class="rm-rel<?= $d === count($r) ? ' done' : '' ?>">
-            <header><span class="ic"><?= $ic ?></span><h3><?= e($rel) ?></h3><small><?= $d ?>/<?= count($r) ?> erledigt</small></header>
-            <p><?= e($desc) ?></p>
-            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= $txt($it, $k) ?></span><?= $voteUi($k, $s) ?><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul>
-        </article>
-    <?php endforeach; ?>
-    </div>
-</section>
-
-<section class="rm-pane" data-pane="future" hidden>
-    <p class="rm-note">Ausblick auf die nächsten fünf Major-Versionen – je für Client, Webseite und den 🔞-Bereich (Details dazu nur freigeschaltet in der App). Reihenfolge und Umfang können sich ändern.</p>
-    <div class="rm-tl">
-    <?php foreach ($planFuture as $rel => [$ic, $desc, $cols]): $all = array_merge(...array_values($rowsFuture[$rel])); $d = count(array_filter($all, fn($x) => $x[1] === 'done')); ?>
-        <article class="rm-rel<?= $d === count($all) ? ' done' : '' ?>">
-            <header><span class="ic"><?= $ic ?></span><h3><?= e($rel) ?></h3><small><?= $d ?>/<?= count($all) ?> erledigt</small></header>
-            <p><?= e($desc) ?></p>
-            <div class="rm-fcols"><?php foreach ($rowsFuture[$rel] as $col => $r): ?><div><h4><?= e($col) ?></h4>
-            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= $txt($it, $k) ?></span><?= $voteUi($k, $s) ?><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul></div><?php endforeach; ?></div>
-        </article>
-    <?php endforeach; ?>
-    </div>
-</section>
-
-<section class="rm-pane" data-pane="past" hidden>
-    <p class="rm-note">Was in den Generationen 3.x und 4.x entstanden ist. Offene Punkte wandern in den 5.x-Plan.</p>
-    <div class="rm-grid2">
-    <?php foreach ($rows34 as $mod => $r): $d = count(array_filter($r, fn($x) => $x[1] === 'done')); ?>
-        <details class="rm-mod"><summary><b><?= e($mod) ?></b><small><?= $d ?>/<?= count($r) ?></small></summary>
-            <ul class="rm-items"><?php foreach ($r as [$it, $s, $k]): ?><li class="s-<?= $s ?>" data-s="<?= $s ?>"><span class="t"><?= $txt($it, $k) ?></span><?= $voteUi($k, $s) ?><?= $edit_mode ? '<button type="button" class="rm-st rm-st-' . $s . '" data-k="' . $k . '" data-s="' . $s . '">' . e(RM_STATES[$s]) . '</button>' : $chip($s) ?></li><?php endforeach; ?></ul>
+<section class="rm-pane" data-pane="versions" hidden>
+    <p class="rm-note">Welche Versionen von VRC Nexus erschienen sind und was jeweils drinsteckt – neueste zuerst. Die ganze Liste mit Downloads steht im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a>. 🔞-Inhalte stehen hier nie im Klartext.</p>
+    <?php if (!$rm_rel): ?>
+        <p class="rm-note">Die Versionsliste ist gerade nicht geladen – bitte direkt im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a> nachsehen.</p>
+    <?php else: ?>
+    <div class="rm-vers">
+    <?php foreach (array_slice($rm_rel, 0, 40) as $i => $r): [$t, $h] = rm_release_highlights((string)($r['body'] ?? '')); ?>
+        <details class="rm-ver" id="ver<?= e($r['v']) ?>"<?= $i < 2 ? ' open' : '' ?>>
+            <summary><span class="rm-v"><?= e(cl_ver($r['v'])) ?></span><b><?= e($t !== '' ? $t : 'VRC Nexus ' . cl_ver($r['v'])) ?></b><small><?= e(!empty($r['date']) ? date('d.m.Y', (int)strtotime((string)$r['date'])) : '') ?></small></summary>
+            <div class="rm-vbody"><?= $h !== '' ? $h : '<p class="rm-note">Keine Kurzbeschreibung.</p>' ?><a href="changelog.php#v<?= e($r['v']) ?>">Alle Details und Downloads im Changelog →</a></div>
         </details>
     <?php endforeach; ?>
     </div>
+    <?php if (count($rm_rel) > 40): ?><p class="rm-note"><?= count($rm_rel) - 40 ?> ältere Versionen stehen im <a href="changelog.php" style="color:var(--accent-cyan)">Changelog</a>.</p><?php endif; ?>
+    <?php endif; ?>
+</section>
+
+<section class="rm-pane" data-pane="web" hidden>
+    <p class="rm-note">Die GhostNode-Website in Etappen. Die einzelnen Punkte stehen mit ihrem Stand auch in der Übersicht – hier sind sie nach Themen zusammengefasst.</p>
+    <?php foreach ($planWeb as $rel => [$ic, $desc, $items]): $r = $rowsWeb[$rel]; $d = count(array_filter($r, fn($x) => $x[1] === 'done')); ?>
+        <article class="rm-phase">
+            <header><span aria-hidden="true"><?= $ic ?></span><h3><?= e(rm_topic_label($rel)) ?></h3><small><?= $d ?>/<?= count($r) ?> fertig</small></header>
+            <p><?= e($desc) ?></p>
+            <ul><?php foreach ($r as [$it, $s, $k]): ?><li><span><?= $txt($it, $k) ?></span><?= $chip($s) ?></li><?php endforeach; ?></ul>
+        </article>
+    <?php endforeach; ?>
 </section>
 
 <section class="rm-pane" data-pane="ideas" hidden>
     <h3 class="rm-sub">🗓 Für die Zukunft geplant</h3>
     <div class="rm-list"><?php foreach ($planned as $p): ?><div>📌 <?= e($p) ?></div><?php endforeach; ?></div>
-    <h3 class="rm-sub">💡 Ideen</h3>
-    <p class="rm-note">Ideen ohne festen Termin – Wünsche gern im Discord melden.</p>
+    <h3 class="rm-sub">💡 Ideen-Pool</h3>
+    <p class="rm-note">Ideen ohne festen Termin – Wünsche gern im <a href="feedback.php" style="color:var(--accent-cyan)">Rückmelde-Center</a> oder im Discord melden.</p>
     <div class="rm-list"><?php foreach ($ideas as $p): ?><div><?= in_array($p, $ideas_done, true) ? '✅ <s>' . e($p) . '</s> <small>schon drin</small>' : '💡 ' . e($p) ?></div><?php endforeach; ?></div>
 </section>
 
@@ -1028,15 +1262,18 @@ a.rm-vb:hover,button.rm-vb:hover,button.rm-vb:focus-visible,a.rm-vb:focus-visibl
 <script>
 (() => {
     const tabs = document.querySelectorAll('.rm-tabs button'), panes = document.querySelectorAll('.rm-pane');
-    const show = t => { tabs.forEach(b => b.classList.toggle('on', b.dataset.tab === t)); panes.forEach(p => p.hidden = p.dataset.pane !== t); try { localStorage.setItem('rmTab', t); } catch (e) {} };
+    const show = t => { tabs.forEach(b => b.classList.toggle('on', b.dataset.tab === t)); panes.forEach(p => p.hidden = p.dataset.pane !== t); try { localStorage.setItem('rmTab', t); } catch (e) {} window.dispatchEvent(new Event('resize')); };
     tabs.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
     try { const t = location.hash.slice(1) || localStorage.getItem('rmTab'); if (t && document.querySelector('[data-pane="' + t + '"]')) show(t); } catch (e) {}
-    const q = document.getElementById('rmQ'), f = document.getElementById('rmF');
-    const filter = () => { const s = q.value.toLocaleLowerCase('de'), v = f.value;
-        document.querySelectorAll('[data-pane=plan] .rm-rel').forEach(r => { let any = false;
-            r.querySelectorAll('li').forEach(li => { const ok = (!v || li.dataset.s === v) && (!s || li.textContent.toLocaleLowerCase('de').includes(s) || r.querySelector('h3').textContent.toLocaleLowerCase('de').includes(s)); li.hidden = !ok; any = any || ok; });
-            r.hidden = !any; }); };
-    q.addEventListener('input', filter); f.addEventListener('change', filter);
+    const q = document.getElementById('rmQ');
+    const filter = () => { const s = q.value.trim().toLocaleLowerCase('de');
+        document.querySelectorAll('.rm-board .rm-topic').forEach(tp => { let any = false; const head = tp.querySelector('summary').textContent.toLocaleLowerCase('de');
+            tp.querySelectorAll('li').forEach(li => { const ok = !s || head.includes(s) || li.textContent.toLocaleLowerCase('de').includes(s); li.hidden = !ok; any = any || ok; });
+            tp.hidden = !any; tp.open = s ? any : tp.dataset.o === '1'; });
+        document.querySelectorAll('.rm-fol li').forEach(li => { li.hidden = !!s && !li.textContent.toLocaleLowerCase('de').includes(s); });
+        window.dispatchEvent(new Event('resize')); };
+    q.addEventListener('input', filter);
+    document.querySelectorAll('.rm-topic').forEach(d => d.addEventListener('toggle', () => window.dispatchEvent(new Event('resize'))));
 <?php if ($edit_mode): ?>
     const NEXT = { planned: 'wip', wip: 'done', done: 'planned' }, LABEL = <?= json_encode(RM_STATES, JSON_UNESCAPED_UNICODE) ?>, CSRF = <?= json_encode($_SESSION['roadmap_csrf'] ?? '') ?>;
     const toast = m => { const t = document.createElement('div'); t.className = 'rm-toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 1800); };

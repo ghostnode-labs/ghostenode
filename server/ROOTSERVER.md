@@ -1348,6 +1348,54 @@ Ausgabe höchstens 58 Zeilen à 300 Zeichen, ohne Farb-/Steuerzeichen, Passwört
   beendet das nächste Backup die Wartung. `wartung an|aus` über die Werkzeuge löscht die Marke und merkt sich den Zeitpunkt
   (`nc-wartung-seit`) – die Zentrale zeigt „Wartung an seit …“ (Werkzeuge oder Backup).
 
+## Pixelfed – Bilder (📸 optional, `ghostnode pixelfed`)
+
+```bash
+ghostnode pixelfed install [--domain=pixel.<domain>] [--bild-mb=15] [--video-mb=50] [--foederation=an|aus]
+ghostnode pixelfed update      # festen Stand (PXF_VERSION + PXF_COMMIT oben in server/module/66-pixelfed.sh) einspielen
+ghostnode pixelfed backup      # nur Pixelfed: geprüft (gzip -t, tar -t), mit den age-Empfängern verschlüsselt → /var/backups/ghostnode/pixelfed-*.tar.age
+ghostnode pixelfed status | logs | remove [--daten-loeschen]
+```
+
+**Vorher:** DNS-Eintrag `pixel.<domain>  A/AAAA  <Server-IP>` (oder Wildcard `*`), dann `ghostnode backup` und `ghostnode update`.
+**Voraussetzung für die Anmeldung:** Pixelfed bekommt als E-Mail immer die Postfach-Adresse `u<ID>@<Postfach-Domain>` (Einstellung
+`inbox_domain`, sonst `post.<domain>`), nie die private Adresse. Pixelfed prüft die Adresse per DNS – die Postfach-Domain braucht einen
+**MX- oder A/AAAA-Eintrag** (sonst legt Pixelfed kein Konto an). **Danach:** Webseite → Zentrale → Rollen → Recht **`pixelfed.access`**
+an die Rollen geben, die Pixelfed nutzen dürfen – keine Rolle bekommt es von selbst.
+
+- **Stand:** fest auf Tag **und** Commit (v0.15.2 = `b19607f…`); der Tag wird gegen den Commit geprüft. `ghostnode update` wechselt den
+  Stand **nie** (meldet nur, dass einer wartet).
+- **Update:** Backup (Code 0/3, sonst Abbruch) → Wartung → Sicherungspunkt (Commit, `.env`, Datenbank-Dump in `/var/lib/ghostnode-pixelfed/rollback`,
+  0700 root, Klartext nur während des Updates) → neuer Commit → `composer install --no-dev -o` → `migrate --force`. Fehler: alter Commit +
+  `.env`; die Datenbank wird nur zurückgespielt, wenn die Migration gelaufen ist. Scheitert die Rücknahme selbst, **bleibt Pixelfed in
+  Wartung** (Horizon aus, Marke `rollback-fehlgeschlagen`, auch `ghostnode update` und das Ende des Not-Aus heben das nicht auf) – der
+  Sicherungspunkt bleibt liegen; behoben mit dem nächsten erfolgreichen `ghostnode pixelfed update`.
+- **Betrieb:** Benutzer `pixelfed`, Code `/var/www/pixelfed`, eigener PHP-FPM-Pool (open_basedir: Code + eigenes tmp; `exec`, `shell_exec`,
+  `system`, `passthru`, `popen` u. a. gesperrt, `proc_open` bleibt für ffmpeg/jpegoptim), eigene Datenbank, eigener Valkey (nur Unix-Socket),
+  Horizon, Cron `schedule:run`. Root schreibt nie selbst in den Code-Ordner; jeder Aufruf als `pixelfed`/Web-Benutzer läuft in eigener Sitzung
+  (`setsid`) und ohne die globale Sperre (`200>&-`).
+- **Anmeldung:** nur „Mit GhostNode anmelden“. Registrierung, App-Registrierung, Mastodon-Anmeldung und Passwort-Zurücksetzen per Mail
+  (`/password/…`) sind aus. Notfall-Konto: `/etc/ghostnode/pixelfed-admin.txt` (0600).
+- **Zugangs-Abgleich (alle 10 min, auch ohne eingeschaltete Anmeldung):** gesperrte, gebannte und abgelaufene GhostNode-Konten werden in
+  Pixelfed **sofort** gesperrt; Konten ohne Recht höchstens 25 je Lauf (mehr → nichts davon, Warnung + Admin-Karte). Gesperrt heißt
+  `suspended` (Pixelfed blockiert damit die Passwort-Anmeldung; „disabled“ würde Pixelfed bei jeder Anmeldung aufheben), Sitzungen, OAuth-Tokens
+  und `remember_token` werden neu gesetzt – Pixelfed v0.15.2 prüft den Status nicht je Anfrage.
+- **Föderation:** Standard **aus**. Nur bewusst mit `--foederation=an` – dann gilt die IFTAS-„Do Not Interact“-Liste (gleiche Quelle und
+  Prüfung wie das Mastodon-Modul, täglich) als Domain-Sperren in Pixelfed; nur selbst gesetzte Sperren werden wieder aufgehoben.
+- **Jugendschutz / Not-Aus:** Regeln „keine 18+-Inhalte“, sensible Medien in öffentlichen Zeitleisten aus. Not-Aus der Webseite → innerhalb
+  einer Minute (`ghostnode-pixelfed-wache.timer`, eigene Sperre `/run/ghostnode-pixelfed.lock`, nie die globale) als root: nginx-Block nur 503,
+  PHP-FPM-Pool aus (ist er der einzige dieser PHP-Version: php-fpm gestoppt), Horizon aus, zusätzlich `artisan down`. Danach alles zurück.
+- **Backups:** täglich über den Hook im verschlüsselten Server-Backup. Meldet ein Hook einen Fehler (`<NAME>_BACKUP_FEHLER`), gibt
+  `ghostnode-backup` jetzt **Code 4** (Archiv unvollständig – Updates brechen ab). `remove --daten-loeschen` löscht nur nach einem eigenen,
+  geprüften Pixelfed-Backup. Handbackups werden nach `BACKUP_KEEP_DAYS` gelöscht.
+
+**Rauchtest nach der Installation (und nach jedem `ghostnode pixelfed update`):** mit einem Testkonto über „Mit GhostNode anmelden“ ein Bild,
+ein kurzes Video (mp4) und ein Profilbild hochladen, einen Beitrag ansehen, als Notfall-Admin die Admin-Seiten (`/i/admin/dashboard`,
+Einstellungen, Instanzen) öffnen; danach `ghostnode pixelfed logs` bzw. `storage/logs/laravel-*.log` auf Warnungen zu **open_basedir** oder
+**„… has been disabled for security reasons“** prüfen. Treten solche Warnungen auf, die Funktion (bzw. den Pfad) nicht von Hand im Pool
+eintragen (wird beim nächsten Lauf überschrieben), sondern im Script `pxf_pool_text` anpassen – bei Bedarf als Einstellung in
+`/etc/ghostnode/pixelfed.conf` (z. B. eigener Schlüssel für die gesperrten Funktionen) nachrüsten und dann `ghostnode pixelfed install`.
+
 ## GhostNode-Look für Mastodon und Gameserver-Panel
 
 Beide bekommen bei `install`/`update` automatisch das Aussehen der Webseite (Werte aus `assets/css/tokens.css`): dunkler Hintergrund, Cyan als Hauptfarbe, Gold als Zweitfarbe, Rot für Gefahr/Löschen, Muted-Text `#8696ab`, System-Schriften, sichtbarer Fokus, Rücksicht auf „weniger Bewegung/Transparenz“. Alle Text/Hintergrund-Paare haben ≥ 4.5:1 (geprüft in `tools/tests/theme_contrast.py`). Nichts wird von fremden Servern geladen.

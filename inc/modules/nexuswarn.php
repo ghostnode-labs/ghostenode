@@ -118,6 +118,34 @@ function nw_auth(string $token): array {
 function nw_log(string $actor, string $action, string $target = '', string $detail = ''): void {
     nw_db()->prepare('INSERT INTO warn_log (ts, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)')->execute([time(), $actor, $action, $target, nw_cut($detail, 300)]);
 }
+/**
+ * 9.9: Mod-Meldung in den Protokoll-Bereich „🚩 Warnliste & Mod-Meldungen“ (Zentrale → Protokoll → Discord: Kanal je Bereich, z. B. der
+ * Mod-Kanal). Datensparsam: nie Melder, nie Beweis, nie Einspruchs-Text – nur Ziel (ID + Anzeigename), Grund und Anzahl.
+ * Einzelne Meldungen unter der Sichtbarkeits-Grenze werden nie gesendet (sie sind ja auch in der App noch unsichtbar).
+ */
+function nw_notify(string $action, string $target, string $detail = '', string $level = 'info', bool $audit = false): void {
+    try {
+        require_once APP_ROOT . '/inc/core/logs.php';
+        $o = ['actor' => 'Nexus-Warnliste', 'target' => $target, 'detail' => $detail, 'level' => $level];
+        if ($audit) log_record('warnliste', $action, $o); else log_event('warnliste', $action, $o);
+    } catch (Throwable $e) { /* Protokoll darf nie stoppen */ }
+}
+/** Anzeigename aus einer Meldung für Discord entschärfen: keine Links, kein Markdown, keine Erwähnungen, kurz */
+function nw_safe_name(string $n): string {
+    $n = preg_replace('~(https?://|www\.)\S*~iu', '', $n) ?? '';
+    $n = preg_replace('/[\x00-\x1F\x7F*_~`|\[\]()<>#@!\\\\]+/u', ' ', $n) ?? '';
+    return mb_substr(trim(preg_replace('/\s+/u', ' ', $n) ?? ''), 0, 40);
+}
+function nw_target_label(string $target): string {
+    $st = nw_db()->prepare("SELECT target_name FROM warn_reports WHERE target = ? AND target_name <> '' ORDER BY updated DESC LIMIT 1"); $st->execute([$target]);
+    $n = nw_safe_name((string)$st->fetchColumn()); $st->closeCursor();
+    return ($n !== '' ? $n . ' · ' : '') . $target;
+}
+function nw_reporters(string $target): int {
+    $st = nw_db()->prepare('SELECT COUNT(*) FROM warn_reports WHERE target = ? AND expires >= ?'); $st->execute([$target, time()]);
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n;
+}
 function nw_cleanup(): void {
     $db = nw_db();
     $db->prepare('DELETE FROM warn_reports WHERE expires < ?')->execute([time()]);
@@ -178,6 +206,9 @@ function nw_report(array $who, array $in): array {
         $db->prepare('INSERT INTO warn_reports (target_name, reporter_name, reason, note, evidence, updated, expires, target, reporter, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute(array_merge($vals, [$target, $who['uid'], time()]));
         nw_log($who['uid'], 'Gemeldet', $target, $reason);
+        $cnt = nw_reporters($target); $min = nw_min();
+        if ($cnt === $min) nw_notify('Warnliste: Warnung ist jetzt sichtbar', nw_target_label($target), (NW_REASONS[$reason][0] ?? '') . ' ' . (NW_REASONS[$reason][1] ?? $reason) . ' · ' . $cnt . ' unabhängige Melder', 'warn');
+        elseif ($cnt > $min) nw_notify('Warnliste: weitere Meldung', nw_target_label($target), (NW_REASONS[$reason][1] ?? $reason) . ' · jetzt ' . $cnt . ' Melder');
     }
     return ['ok' => true, 'msg' => 'Meldung gespeichert.'];
 }
@@ -196,6 +227,7 @@ function nw_appeal(array $who, string $text): array {
     if ((int)$st->fetchColumn() > 0) throw new NwError('Es gibt schon einen offenen Einspruch von dir.');
     $db->prepare("INSERT INTO warn_appeals (target, text, created, status, answer, closed) VALUES (?, ?, ?, 'open', '', 0)")->execute([$who['uid'], $text, time()]);
     nw_log($who['uid'], 'Einspruch eingelegt', $who['uid']);
+    nw_notify('Warnliste: neuer Einspruch', nw_target_label($who['uid']), 'bitte in der Zentrale prüfen', 'warn');
     return ['ok' => true, 'msg' => 'Einspruch eingereicht – der Admin sieht ihn sich an.'];
 }
 /** Status für die eigene ID (bin ich gelistet? offener Einspruch?) */
@@ -237,7 +269,9 @@ function nw_admin(string $actor, string $a, array $in): array {
             $id = (int)($in['id'] ?? 0);
             $t = $db->prepare('SELECT target FROM warn_reports WHERE id = ?'); $t->execute([$id]);
             $db->prepare('DELETE FROM warn_reports WHERE id = ?')->execute([$id]);
-            nw_log($actor, 'Admin: Meldung gelöscht', (string)$t->fetchColumn(), '#' . $id);
+            $tg = (string)$t->fetchColumn();
+            nw_log($actor, 'Admin: Meldung gelöscht', $tg, '#' . $id);
+            nw_notify('Warnliste: Meldung gelöscht (Admin)', $tg, 'von ' . nw_cut($actor, 60), 'info', true);
             return ['ok' => true, 'msg' => 'Meldung gelöscht.'];
         }
         case 'admin_clear': {
@@ -245,6 +279,7 @@ function nw_admin(string $actor, string $a, array $in): array {
             if (!preg_match(NW_UID, $target)) throw new NwError('Ungültige VRChat-User-ID.');
             $db->prepare('DELETE FROM warn_reports WHERE target = ?')->execute([$target]);
             nw_log($actor, 'Admin: alle Meldungen gelöscht', $target);
+            nw_notify('Warnliste: alle Meldungen gelöscht (Admin)', $target, 'von ' . nw_cut($actor, 60), 'info', true);
             return ['ok' => true, 'msg' => 'Alle Meldungen zu dieser Person gelöscht.'];
         }
         case 'admin_appeal': {
@@ -256,6 +291,7 @@ function nw_admin(string $actor, string $a, array $in): array {
             $db->prepare('UPDATE warn_appeals SET status = ?, answer = ?, closed = ? WHERE id = ?')->execute([$accept ? 'accepted' : 'rejected', nw_cut((string)($in['answer'] ?? ''), 500), time(), $id]);
             if ($accept) $db->prepare('DELETE FROM warn_reports WHERE target = ?')->execute([$target]);
             nw_log($actor, $accept ? 'Admin: Einspruch angenommen (Meldungen gelöscht)' : 'Admin: Einspruch abgelehnt', $target, '#' . $id);
+            nw_notify($accept ? 'Warnliste: Einspruch angenommen' : 'Warnliste: Einspruch abgelehnt', $target, 'von ' . nw_cut($actor, 60), 'info', true);
             return ['ok' => true, 'msg' => $accept ? 'Einspruch angenommen – Meldungen gelöscht.' : 'Einspruch abgelehnt.'];
         }
         case 'admin_settings': {

@@ -352,6 +352,10 @@ function me_notes(array $u): array {
             foreach (array_slice((array)($in['items'] ?? []), 0, 10) as $x) $out[] = ['t' => (int)($x['created'] ?? 0), 'icon' => '💬', 'title' => (string)($x['name'] ?? 'Jemand') . ' hat geantwortet', 'sub' => mb_substr((string)($x['text'] ?? ''), 0, 90), 'href' => 'nexus.php#community'];
         }
     } catch (Throwable $e) { /* ohne VRChat-Verbindung keine Community */ }
+    try {   // 9.9: bald ablaufende Lizenz-Schlüssel + offene Übertragungen (Einstellung „Ablauf-Erinnerung“ unter 🔑 Lizenzen)
+        require_once APP_ROOT . '/inc/modules/nexuslic.php';
+        foreach (nl_user_notes((int)$u['id']) as $n) $out[] = $n;
+    } catch (Throwable $e) { /* ohne Lizenz-Register */ }
     try {   // 9.6: ungelesene Mails im internen Postfach
         require_once APP_ROOT . '/inc/modules/inbox.php';
         if ($n = inbox_note((int)$u['id'])) $out[] = $n;
@@ -484,6 +488,7 @@ function me_export(array $u): array {
     $out = ['exported' => date('c'), 'site' => acc_base_url(), 'account' => $row, 'preferences' => $p['d'], 'public_profile' => ['address' => $p['slug'], 'public' => (bool)$p['public'], 'fields' => me_pub_fields($p['d']), 'index' => !empty($p['d']['index'])],
         'sessions' => $sess->fetchAll(), 'activity' => $log->fetchAll()];
     try { require_once __DIR__ . '/collab.php'; $out['collab'] = cb_export($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
+    try { require_once __DIR__ . '/avatarbasen.php'; $out['avatarbasen'] = ab_export_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
     try { require_once __DIR__ . '/newsletter.php'; $out['newsletter'] = news_export($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     try { require_once __DIR__ . '/kofirole.php'; $out['kofi'] = kr_export($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
     try { $out['dashboard'] = user_kv_all($uid); } catch (Throwable $e) { /* 9.0: Dashboard-Anordnung, Notizbuch, Lesezeichen … */ }
@@ -493,10 +498,14 @@ function me_export(array $u): array {
         if ($acc) $out['vrchat'] = ['vrc_id' => $acc['vrc_id'] ?? '', 'display_name' => $acc['display_name'] ?? '', 'note' => 'Sitzungs-Cookies werden verschlüsselt gespeichert und nicht exportiert.'];
     } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; if ($c = cr_export($uid)) $out['creator'] = $c; } catch (Throwable $e) { /* 9.3: Creator-Seite, Portfolio, Wartelisten, Board */ }
+    try { require_once APP_ROOT . '/inc/modules/pageblocks.php'; $out += pb_export($uid); } catch (Throwable $e) { /* 9.9: Seiten-Baukasten */ }
     try { require_once __DIR__ . '/roadmapvote.php'; $out['roadmap_votes'] = array_keys(rv_mine($uid)); } catch (Throwable $e) { /* 9.4: Roadmap-Abstimmung */ }
     try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_export($uid); } catch (Throwable $e) { /* 9.4: Rückmelde-Center */ }
     try { require_once __DIR__ . '/spaces.php'; $out['community_spaces'] = cs_export_user($uid); $out['automod'] = am_export_user($uid); } catch (Throwable $e) { /* 9.4: Community-Räume, Auto-Moderation */ }
     try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/rooms.php'; $out['chatrooms'] = rm_export_vrc($vid); } } catch (Throwable $e) { /* 9.5: Chaträume */ }
+    try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/albums.php'; $out['photo_albums'] = al_export_vrc($vid); } } catch (Throwable $e) { /* 9.9: 📸 Foto-Alben (nur Metadaten – Inhalte sind Ende-zu-Ende verschlüsselt) */ }
+    try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/chatwait.php'; $out['nexus_chat_waiting'] = cw_export($vid); } } catch (Throwable $e) { /* 9.9: Warte-Einträge + Blockliste (Inhalte liegen nur auf den Geräten) */ }
+    try { require_once __DIR__ . '/nexuslic.php'; $lo = nl_user_overview($uid); $out['licences'] = ['vrc_id' => $lo['vrc_id'], 'keys' => $lo['keys'], 'remind_days' => $lo['remind'], 'note' => 'Die signierten Schlüssel selbst werden nicht exportiert (sie stehen in der App).']; } catch (Throwable $e) { /* 9.9: Lizenzen 2.0 */ }
     try { require_once __DIR__ . '/avatar.php'; $out['profile_picture'] = av_export_user($uid); } catch (Throwable $e) { /* 9.6: Profilbild */ }
     try { require_once __DIR__ . '/upload.php'; $out['uploads'] = upl_export_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload (Liste mit Links, ohne IP-Prüfsummen) */ }
     try { require_once __DIR__ . '/gamehub.php'; $out['game_hub'] = gh_export_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub: Merkliste, Cheats, Stimmen, Meldungen */ }
@@ -512,9 +521,14 @@ function me_delete(array $u, string $confirm, string $password): void {
     $uid = (int)$u['id'];
     audit('Konto gelöscht', 'auf eigenen Wunsch', 'warn', $u);
     me_ap_sync($uid, true);   // 9.2: Delete(Actor) an die Follower, Schlüssel nach der Zustellung weg
+    try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/albums.php'; al_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: 📸 eigene Alben + eigene Bilder (vor dem Trennen der VRChat-Verbindung) */ }
+    try { if ($vid = me_rooms_vrc($uid)) { require_once APP_ROOT . '/inc/modules/chatwait.php'; cw_delete_vrc($vid); } } catch (Throwable $e) { /* 9.9: Warte-Einträge + eigene Blockliste */ }
+    try { require_once __DIR__ . '/dcsync.php'; dcs_delete_user($uid); } catch (Throwable $e) { /* 9.9 Discord × VRChat: Stand, Aufträge, Vermerke */ }
     try { require_once APP_ROOT . '/inc/modules/vrchat.php'; vrc_db()->prepare('DELETE FROM accounts WHERE user_id = ?')->execute([$uid]); vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat */ }
     try { require_once APP_ROOT . '/inc/modules/creator.php'; cr_user_deleted($uid); } catch (Throwable $e) { /* 9.3: Creator-Daten samt Bildern */ }
+    try { require_once APP_ROOT . '/inc/modules/pageblocks.php'; pb_user_deleted($uid); } catch (Throwable $e) { /* 9.9: Seiten-Baukasten */ }
     try { require_once __DIR__ . '/collab.php'; cb_delete_user($uid); } catch (Throwable $e) { /* 9.3: Kollab-Suche */ }
+    try { require_once __DIR__ . '/avatarbasen.php'; ab_delete_user($uid); } catch (Throwable $e) { /* 🧩 Avatar-Basen & Favoriten */ }
     try { require_once __DIR__ . '/newsletter.php'; news_delete_user($uid); } catch (Throwable $e) { /* 9.3: Newsletter */ }
     try { require_once __DIR__ . '/kofirole.php'; kr_delete_user($uid); } catch (Throwable $e) { /* Ko-fi-Supporter */ }
     try { require_once __DIR__ . '/roadmapvote.php'; rv_db()->prepare('DELETE FROM roadmap_votes WHERE user_id = ?')->execute([$uid]); rv_db()->prepare('DELETE FROM roadmap_vote_log WHERE user_id = ?')->execute([$uid]); } catch (Throwable $e) { /* 9.4: Roadmap-Stimmen */ }
@@ -524,6 +538,7 @@ function me_delete(array $u, string $confirm, string $password): void {
     try { require_once __DIR__ . '/upload.php'; upl_delete_user($uid); } catch (Throwable $e) { /* 📤 GhostNode Upload: alle Dateien weg (410) */ }
     try { require_once __DIR__ . '/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub: Merkliste, Stimmen, Meldungen weg; Beiträge anonym/weg */ }
     try { require_once __DIR__ . '/idcheck.php'; idc_delete_user($uid); } catch (Throwable $e) { /* 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg */ }
+    try { require_once __DIR__ . '/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* ⌚ Uhren, Fluffogotchi-Stand und Sicherungen */ }
     $db = site_db();
     foreach (['DELETE FROM user_sessions WHERE user_id = ?', 'DELETE FROM user_prefs WHERE user_id = ?', 'UPDATE audit_log SET ip = \'\' WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'] as $q)
         try { $db->prepare($q)->execute([$uid]); } catch (Throwable $e) { /* Tabelle fehlt */ }
@@ -538,6 +553,7 @@ function me_privacy(int $uid): array {
     $p = me_get($uid); $d = $p['d'];
     $out = ['public' => (int)$p['public'] === 1, 'slug' => (string)$p['slug'], 'hooks' => count((array)($d['hooks'] ?? [])), 'devices' => [], 'sessions' => 0, 'vrchat' => false, 'current' => (string)($_SESSION['auth']['sid'] ?? '')];
     try { require_once APP_ROOT . '/inc/modules/nexus_client.php'; $out['devices'] = nc_tokens($uid); } catch (Throwable $e) { $out['devices'] = []; }
+    try { require_once APP_ROOT . '/inc/modules/watchpet.php'; $out['watches'] = wp_devices($uid); } catch (Throwable $e) { $out['watches'] = []; }   // ⌚ Uhren (Fluffogotchi)
     try { $out['sessions'] = count(sessions_list($uid)); } catch (Throwable $e) { $out['sessions'] = 0; }
     try { require_once APP_ROOT . '/inc/modules/oauth.php'; $out['apps'] = oa_grants($uid); } catch (Throwable $e) { $out['apps'] = []; }   // 8.1 „Mit GhostNode anmelden“
     try { require_once APP_ROOT . '/inc/modules/mcpconn.php'; $out['mcc'] = mcc_connections($uid); } catch (Throwable $e) { $out['mcc'] = []; }   // 🔌 Claude-Konnektoren
@@ -546,6 +562,8 @@ function me_privacy(int $uid): array {
     try { require_once __DIR__ . '/collab.php'; $q = cb_db()->prepare("SELECT COUNT(*) FROM collab_posts WHERE user_id = ? AND status IN ('open', 'review')"); $q->execute([$uid]); $out['collab'] = (int)$q->fetchColumn(); } catch (Throwable $e) { $out['collab'] = 0; }
     try { require_once __DIR__ . '/feedback.php'; $out['feedback'] = fb_count_user($uid); } catch (Throwable $e) { $out['feedback'] = ['items' => 0, 'votes' => 0]; }   // 9.4
     try { $vid = me_rooms_vrc($uid); if ($vid !== '') { require_once APP_ROOT . '/inc/modules/rooms.php'; $out['chatrooms'] = rm_count_vrc($vid); } else $out['chatrooms'] = null; } catch (Throwable $e) { $out['chatrooms'] = null; }   // 9.5
+    // 9.9 Discord ↔ Nexus: Rollen-Abgleich (Standard an, abschaltbar) und „online in VRChat“ im Discord (Standard aus)
+    try { require_once __DIR__ . '/dcsync.php'; $out['discord'] = ['linked' => (string)(user_load($uid)['discord_id'] ?? '') !== ''] + dcs_prefs_from($d); } catch (Throwable $e) { $out['discord'] = null; }
     return $out;
 }
 function me_privacy_act(int $uid, string $act, array $in): string {
@@ -561,9 +579,15 @@ function me_privacy_act(int $uid, string $act, array $in): string {
             nc_token_revoke($uid, (int)($in['id'] ?? 0));
             audit('Datenschutz', 'Gerät entfernt', 'info');
             return 'Gerät entfernt – es kommt ohne neues Token nicht mehr rein.';
+        case 'watch_revoke':   // ⌚ eine Uhr trennen (Fluffogotchi)
+            require_once APP_ROOT . '/inc/modules/watchpet.php';
+            $n = wp_revoke($uid, max(1, (int)($in['id'] ?? 0)));
+            audit('Uhr getrennt (Fluffogotchi)', $n . ' Gerät(e)', 'security');
+            return $n ? 'Uhr getrennt – ihr Zugang gilt ab sofort nicht mehr.' : 'Nichts zu trennen.';
         case 'devices_all':
             require_once APP_ROOT . '/inc/modules/nexus_client.php';
             foreach (nc_tokens($uid) as $t) nc_token_revoke($uid, (int)$t['id']);
+            try { require_once APP_ROOT . '/inc/modules/watchpet.php'; wp_revoke($uid); } catch (Throwable $e) { /* ohne Furry-Hub-Datenbank */ }
             audit('Datenschutz', 'alle Geräte entfernt', 'info');
             return 'Alle Geräte entfernt.';
         case 'sessions_others':
@@ -585,6 +609,10 @@ function me_privacy_act(int $uid, string $act, array $in): string {
             $n = mcc_revoke_user($uid, $tag);
             audit('Datenschutz', ($act === 'mcc_all' ? 'alle Claude-Zugriffe widerrufen' : 'Claude-Verbindung getrennt') . ' (' . $n . ')', 'security');
             return $n ? 'Claude-Zugriff widerrufen – die Verbindung endet sofort.' : 'Nichts zu widerrufen.';
+        case 'dc_sync_on': case 'dc_sync_off': case 'dc_online_on': case 'dc_online_off':   // 9.9 Discord ↔ Nexus
+        case 'dc_supporter_on': case 'dc_supporter_off': case 'dc_warn_on': case 'dc_warn_off':
+            require_once __DIR__ . '/dcsync.php';
+            return dcs_prefs_set($uid, explode('_', $act)[1], str_ends_with($act, '_on'));
         case 'newsletter_off':   // 9.3
             require_once __DIR__ . '/newsletter.php';
             news_unsubscribe_user($uid);

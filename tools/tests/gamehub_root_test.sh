@@ -9,7 +9,7 @@
 # Aufruf: bash tools/tests/gamehub_root_test.sh < /dev/null   (läuft auch am Ende von tools/tests/server_root_test.sh mit)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/../.." && pwd)
-MOD="$REPO/server/module/66-gamehub.sh"
+MOD="$REPO/server/module/67-gamehub.sh"
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
 . "$HERE/lib/rootsrc.sh"; RSRC=$(root_src_file)
 PASS=0; FAILN=0
@@ -111,7 +111,7 @@ touch "$GH_OFF"; : > "$OUT"; gh_check; [ ! -s "$OUT" ]; t $(( $? == 0 )) "check:
 
 # ---- 5. Einbindung
 E="$REPO/server/ghostnode-root.sh"
-grep -q '^gn_modul_ok 66-gamehub.sh && \. "\$GN_MOD_DIR/66-gamehub.sh"   # gn-gamehub$' "$E"; t $(( $? == 0 )) "Modul 66 wird geladen"
+grep -q '^gn_modul_ok 67-gamehub.sh && \. "\$GN_MOD_DIR/67-gamehub.sh"   # gn-gamehub$' "$E"; t $(( $? == 0 )) "Modul 67 wird geladen"
 [ "$(grep -c '^        want web && \[ "\$RUN_MODE" = systemd \] && { gh_auto || true; }' "$E")" = 2 ]; t $(( $? == 0 )) "install UND update rufen gh_auto (bricht nie ab)"
 grep -q '^  gamehub \[status|import \[--limit=N\] \[--force\]|news|an|aus\]' "$E"; t $(( $? == 0 )) "Hilfe nennt gamehub"
 grep -q ' zweitdomain gamehub agent-2fa ' "$E" && grep -q '\[ "\$prev" = gamehub \] && \[ "\$COMP_CWORD" -eq 2 \]' "$E" && grep -q 'compgen -W "status import news an aus"' "$E" && grep -q 'compgen -W "--limit= --force"' "$E"; t $(( $? == 0 )) "Tab-Vervollständigung (Befehl, Unterbefehle, Optionen)"

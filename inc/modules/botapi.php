@@ -26,16 +26,30 @@ function botapi_sign(string $body, ?string $secret = null): string {
 
 final class BotApiError extends RuntimeException {}
 
-/** Einmal-Nummern (Schutz gegen Wiederholung) – klein gehalten in den Einstellungen */
+/**
+ * Einmal-Nummern (Schutz gegen Wiederholung). 9.9 (Prüfung 2026-12-12): eigene Tabelle mit eindeutigem Schlüssel statt einer JSON-Liste
+ * in den Einstellungen – gleichzeitige Anfragen können sich so nie gegenseitig überschreiben, und die Liste kann nicht „überlaufen“.
+ * Additiv und idempotent (SQLite und MySQL); die alte Einstellung „botapi_nonces“ wird nicht mehr benutzt.
+ */
+function botapi_nonce_schema(): void {
+    static $done = false;
+    if ($done) return;
+    $db = site_db();
+    if (!in_array('botapi_nonce', db_tables($db), true)) $db->exec('CREATE TABLE IF NOT EXISTS botapi_nonce (n TEXT PRIMARY KEY, exp INTEGER NOT NULL DEFAULT 0)');
+    $done = true;
+}
 function botapi_nonce_ok(string $n, int $now): bool {
-    $l = json_decode(setting('botapi_nonces', '{}'), true);
-    if (!is_array($l)) $l = [];
-    foreach ($l as $k => $exp) if ((int)$exp < $now) unset($l[$k]);
-    if (isset($l[$n])) return false;
-    $l[$n] = $now + 600;
-    if (count($l) > 2000) $l = array_slice($l, -2000, null, true);
-    set_setting('botapi_nonces', json_encode($l));
-    return true;
+    botapi_nonce_schema();
+    $db = site_db();
+    if (random_int(1, 50) === 1) $db->prepare('DELETE FROM botapi_nonce WHERE exp < ?')->execute([$now]);
+    $st = $db->prepare('INSERT OR IGNORE INTO botapi_nonce (n, exp) VALUES (?, ?)'); $st->execute([$n, $now + 600]);
+    if ($st->rowCount() > 0) return true;
+    // schon da: abgelaufen? (nach 10 min darf dieselbe Zufallszahl theoretisch wieder vorkommen – praktisch nie)
+    $old = $db->prepare('SELECT exp FROM botapi_nonce WHERE n = ?'); $old->execute([$n]);
+    $exp = (int)$old->fetchColumn(); $old->closeCursor();
+    if ($exp >= $now) return false;
+    $up = $db->prepare('UPDATE botapi_nonce SET exp = ? WHERE n = ? AND exp < ?'); $up->execute([$now + 600, $n, $now]);
+    return $up->rowCount() > 0;
 }
 
 /** Konto zur Discord-ID (nur aktive, nicht abgelaufene Konten) */
@@ -76,6 +90,8 @@ function botapi_handle(string $raw, string $sig, ?int $now = null): array {
         return [$e->getCode() ?: 400, ['error' => $e->getMessage()]];
     } catch (InvalidArgumentException $e) {
         return [400, ['error' => $e->getMessage()]];
+    } catch (DcsError $e) {   // 9.9 Discord × VRChat (inc/modules/dcsync.php): Rechte/Zustand als lesbarer Grund
+        return [$e->getCode() ?: 409, ['error' => $e->getMessage()]];
     } catch (Throwable $e) {
         error_log('botapi: ' . $e->getMessage());
         return [500, ['error' => 'Interner Fehler.']];
@@ -87,7 +103,9 @@ function botapi_handle(string $raw, string $sig, ?int $now = null): array {
  * Ohne verknüpftes Konto (wie früher jeder im Discord-Server), aber nur öffentliche Daten. Alles 18+ hängt am Not-Aus
  * der Webseite (discord_nsfw_off): ist er gesetzt, gibt es keine 18+-Bilder, keine 18+-Tags und niemand gilt als verifiziert.
  */
-const BOTAPI_SERVICE = ['nsfw_state', 'verify18', 'svc_countdowns', 'svc_calendar', 'svc_online', 'img_random', 'img_tags', 'layouts.get', 'layouts.list'];
+const BOTAPI_SERVICE = ['nsfw_state', 'verify18', 'svc_countdowns', 'svc_calendar', 'svc_online', 'img_random', 'img_tags', 'layouts.get', 'layouts.list',
+    // 9.9 Discord ↔ Nexus (inc/modules/dcsync.php): Gruppen-Abgleich (Stand/Meldung/Aus), Supporter-Kennzeichen, „online in VRChat“ (nur mit Freigabe), Warnliste, /welt
+    'dcsync.state', 'dcsync.report', 'dcsync.off', 'dc_members', 'dc_online', 'dc_warn', 'svc_world'];
 
 function botapi_service(string $a, array $in, int $now): array {
     require_once __DIR__ . '/botlink.php';
@@ -136,6 +154,14 @@ function botapi_service(string $a, array $in, int $now): array {
             $onl = array_values(array_filter($fr, fn($f) => $f['state'] === 'online'));
             return ['online' => array_map(fn($f) => ['name' => (string)$f['name'], 'where' => $where($f)], array_slice($onl, 0, 40)), 'active' => count(array_filter($fr, fn($f) => $f['state'] === 'active')),
                     'synced' => (int)((vrc_account((int)$nx['uid']) ?: [])['last_sync'] ?? 0)];
+        case 'dcsync.state':
+        case 'dcsync.report':
+        case 'dcsync.off':
+        case 'dc_members':
+        case 'dc_online':
+        case 'dc_warn':
+        case 'svc_world':
+            return botapi_dcsync_service($a, $in);
         case 'layouts.get':   // Marktplatz „Discord-Layouts“: freigegebenes Layout für den Layout-Import des Bots (🔞 nur mit adult_ok des Servers)
             require_once __DIR__ . '/market2.php';
             return mkl_for_bot((string)($in['id'] ?? ''), ($in['adult_ok'] ?? false) === true);
@@ -172,6 +198,16 @@ function botapi_action(string $a, array $in, array $u, int $now): array {
         case 'nsfw_check':   // darf dieses Konto 18+ im Bot-Dashboard einstellen? (Verified 18+ UND NSFW-Recht, Not-Aus nicht gesetzt)
             require_once __DIR__ . '/botlink.php';
             return ['ok' => botlink_nsfw_on() && botsso_nsfw18($u)];
+
+        case 'dcsync.get':    // 9.9 Discord × VRChat: Stand + Gruppenrollen (Rollen nur mit Recht vrcgroup.moderate)
+        case 'dcsync.save':
+        case 'dcsync.dry':
+            require_once __DIR__ . '/dcsync.php';
+            $g = (string)($in['guild'] ?? '');
+            if (!preg_match(DCS_SNOW_RX, $g)) throw new BotApiError('Ungültiger Discord-Server.', 400);
+            if ($a === 'dcsync.get') return dcs_info($u, $g);
+            if ($a === 'dcsync.save') return dcs_save($u, $g, ['conf' => is_array($in['conf'] ?? null) ? $in['conf'] : null, 'enabled' => is_bool($in['enabled'] ?? null) ? $in['enabled'] : null, 'refresh_roles' => !empty($in['refresh_roles'])]);
+            return dcs_dry($u, $g, is_array($in['held'] ?? null) ? $in['held'] : []);
 
         case 'me':
             return ['user' => user_label($u), 'perms' => array_values(array_intersect(['discord.manage', 'calendar.edit', 'calendar.private'], $perms))];
@@ -238,6 +274,27 @@ function botapi_action(string $a, array $in, array $u, int $now): array {
                 audit('Geplante Discord-Nachrichten ins Bot-Dashboard übernommen', $n . ' → Server ' . $guild, 'info', $u);
             }
             return ['ok' => true, 'moved' => $n];
+    }
+    throw new BotApiError('Unbekannte Aktion.', 400);
+}
+
+/**
+ * 9.9 Dienste ohne Konto für Discord ↔ Nexus (inc/modules/dcsync.php). Nur Daten verknüpfter Konten, die nicht abgeschaltet haben;
+ * „online“ nur mit Freigabe; Warnliste nur sichtbare Einträge ohne Melder/Beweise; Not-Aus/Wartung stoppen den Gruppen-Abgleich.
+ */
+function botapi_dcsync_service(string $a, array $in): array {
+    require_once __DIR__ . '/dcsync.php';
+    $g = (string)($in['guild'] ?? '');
+    $needGuild = $a !== 'svc_world';
+    if ($needGuild && !preg_match(DCS_SNOW_RX, $g)) throw new BotApiError('Ungültiger Discord-Server.', 400);
+    switch ($a) {
+        case 'dcsync.state':  return dcs_state($g, ($in['dry'] ?? false) !== true, (array)($in['ids'] ?? []));
+        case 'dcsync.report': return dcs_report($g, is_array($in['held'] ?? null) ? $in['held'] : []);
+        case 'dcsync.off':    return dcs_off($g, (string)($in['by'] ?? ''));
+        case 'dc_members':    return dcs_members_flags($g, (array)($in['ids'] ?? []));
+        case 'dc_online':     return ['online' => dcs_online((array)($in['ids'] ?? []))];
+        case 'dc_warn':       return ['hits' => dcs_warn_check($g, (array)($in['ids'] ?? []))];
+        case 'svc_world':     return dcs_world((string)($in['q'] ?? ''), preg_match(DCS_SNOW_RX, $g) ? $g : '');
     }
     throw new BotApiError('Unbekannte Aktion.', 400);
 }

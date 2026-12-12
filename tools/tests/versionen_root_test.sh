@@ -113,9 +113,9 @@ wr "MSTDN_VERSION='v4.8.0-rc.1'" "MSTDN_DIGEST='sha256:$H64'" "MSTDN_STREAMING_D
 wr "PEL_PANEL_VERSION='v1.0.1-rc.1'" "PEL_PANEL_SHA256='$H64'"
 ( PEL_PANEL_VERSION=v1.0.0; ver_overrides_load 2>/dev/null; [ "$PEL_PANEL_VERSION" = v1.0.0 ] && [[ "${VER_OVR_NOTE[pelican-panel]}" == *"Vorabversion"* ]] ); t $(( $? == 0 )) "Vorabversion (rc), wenn das Script stabil ist → ignoriert"
 wr "PEL_PANEL_VERSION='v1.0.0-rc.5'" "PEL_PANEL_SHA256='$H64'"
-( ver_overrides_load 2>/dev/null; [ "$PEL_PANEL_VERSION" = v1.0.0-rc.5 ] && [ "$PEL_PANEL_SHA256" = "$H64" ] ); t $(( $? == 0 )) "Pelican im rc-Kanal: neuere rc wird übernommen"
+( PEL_PANEL_VERSION=v1.0.0-rc.4; ver_overrides_load 2>/dev/null; [ "$PEL_PANEL_VERSION" = v1.0.0-rc.5 ] && [ "$PEL_PANEL_SHA256" = "$H64" ] ); t $(( $? == 0 )) "Pelican im rc-Kanal: neuere rc wird übernommen"   # Script steht (nachgestellt) auf einer rc
 wr "PEL_PANEL_VERSION='v1.0.0'" "PEL_PANEL_SHA256='$H64'"
-( ver_overrides_load 2>/dev/null; [ "$PEL_PANEL_VERSION" = v1.0.0 ] ); t $(( $? == 0 )) "Pelican rc → stabile 1.0.0 ist neuer und wird übernommen"
+( PEL_PANEL_VERSION=v1.0.0-rc.4; ver_overrides_load 2>/dev/null; [ "$PEL_PANEL_VERSION" = v1.0.0 ] ); t $(( $? == 0 )) "Pelican rc → stabile 1.0.0 ist neuer und wird übernommen"
 wr "MSTDN_VERSION='v4.7.8'" "MSTDN_DIGEST='sha256:$H64'" "MSTDN_STREAMING_DIGEST='sha256:$H64B'"; chmod 644 "$VER_FILE"
 ( ver_overrides_load 2>/dev/null; [ "$MSTDN_VERSION" = "$MV0" ] ); t $(( $? == 0 )) "versions.env nicht 0600 → ignoriert"
 chmod 600 "$VER_FILE"; mv "$VER_FILE" "$T/echt.env"; ln -s "$T/echt.env" "$VER_FILE"
@@ -242,6 +242,7 @@ cloud_rclone_install() { echo "cloud_rclone_install" >> "$LOG"; printf '#!/bin/s
 reset_run; run_upd rclone 1 >/dev/null; has "$VER_FILE" "RCLONE_SHA256_AMD64='$H64'" && has "$VER_FILE" "RCLONE_SHA256_ARM64='$H64B'" && has "$OUT" "OK rclone (Cloud-Kopie) ist jetzt auf v1.77.0"; t $(( $? == 0 )) "rclone: Prüfsummen aus dem signierten Teil, installiert und bestätigt"
 rm -f "$VER_FILE" "$CLOUD_BIN"
 # Pelican-Panel: Archiv muss zur offiziellen checksum.txt passen
+PEL_PANEL_VERSION_SCRIPT=$PEL_PANEL_VERSION; PEL_PANEL_VERSION=v1.0.0-rc.4   # rc-Kanal nachstellen (das Script selbst steht inzwischen auf 1.0.0)
 tags panel v1.0.0-rc.4 v1.0.0-rc.5
 fx "https://api.github.com/repos/pelican-dev/panel/releases/tags/v1.0.0-rc.5" '{"body":"x"}'
 printf 'ARCHIV' > "$T/panel.tgz"; PS=$(sha256sum "$T/panel.tgz" | awk '{print $1}')
@@ -251,6 +252,7 @@ reset_run; run_upd pelican-panel 1 >/dev/null; [ ! -e "$VER_FILE" ]; t $(( $? ==
 fx "https://github.com/pelican-dev/panel/releases/download/v1.0.0-rc.5/checksum.txt" "$PS  panel.tar.gz"
 reset_run; run_upd pelican-panel 1 >/dev/null; has "$VER_FILE" "PEL_PANEL_VERSION='v1.0.0-rc.5'" && has "$VER_FILE" "PEL_PANEL_SHA256='$PS'"; t $(( $? == 0 )) "Pelican rc-Kanal: rc.5 mit nachgerechneter Prüfsumme"
 rm -f "$VER_FILE"
+PEL_PANEL_VERSION=$PEL_PANEL_VERSION_SCRIPT
 # Roundcube: Signatur mit festem Fingerabdruck
 tags roundcubemail 1.7.7 1.7.8 1.8-beta
 fx "https://api.github.com/repos/roundcube/roundcubemail/releases/tags/1.7.8" '{"body":"This is a security update"}'

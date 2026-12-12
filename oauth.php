@@ -55,6 +55,8 @@ if ($r === 'userinfo') {
         if (setting('roundcube_oidc_client', '') !== '') { require_once __DIR__ . '/inc/modules/mailprog.php'; $info += mp_userinfo_extra($key, $user); }
         // 9.6 Mailcow: nur die Dienst-App „mailcow“ bekommt die Adresse des Postfachs als „email“ (+ Profilbild, falls vorhanden) – inc/modules/mailcow.php
         if (setting('mailcow_oidc_client', '') !== '') { require_once __DIR__ . '/inc/modules/mailcow.php'; $info = mcow_userinfo_extra($key, $user) + $info; }
+        // 📸 Pixelfed: nur die Dienst-App „pixelfed“ bekommt die E-Mail (Pflichtfeld beim Anlegen des Kontos dort) – inc/modules/oidc.php
+        if (setting('pixelfed_oidc_client', '') !== '') $info = oidc_pixelfed_userinfo_extra($key, $user) + $info;
         $json($info);
     } catch (WaError $e) { $json(['error' => 'invalid_token', 'error_description' => $e->getMessage()], $e->status); }
 }

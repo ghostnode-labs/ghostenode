@@ -230,6 +230,14 @@ try {
     t(array_keys($idx['plugins'][0]) === ['id', 'name', 'version', 'author', 'description', 'icon', 'category', 'apps', 'tags', 'permissions', 'groups', 'nexus', 'd2nexus', 'homepage', 'size', 'sha256', 'updated', 'downloads', 'changelog', 'url'],
         'api=index: Plugin-Felder unverändert (VRC Nexus / D2 Nexus)');
     t(str_contains($idx['plugins'][0]['url'], '/market.php?dl=test-plugin&v=1.0.0'), 'api=index: Paket-URL wie bisher (market.php?dl=)');
+    // 9.9: Bewertung (Durchschnitt + Anzahl) im signierten Katalog – erst ab der ersten Stimme, sonst bleibt der Eintrag wie bisher
+    mkt_rate($u('a'), 'plugin', 'test-plugin', 4); mkt_rate($u('c'), 'plugin', 'test-plugin', 5);
+    $r9 = req('/market.php?api=index'); $i9 = json_decode($r9['json']['index'] ?? '', true);
+    t($verify($r9['json']) && ($i9['plugins'][0]['rating'] ?? null) === 4.5 && ($i9['plugins'][0]['votes'] ?? null) === 2, 'api=index: rating + votes aus den Bewertungen, Signatur gültig');
+    t(array_slice(array_keys($i9['plugins'][0]), 0, 20) === array_keys($idx['plugins'][0]), 'api=index: bisherige Felder in gleicher Reihenfolge, rating/votes nur angehängt');
+    mkt_rate($u('a'), 'plugin', 'test-plugin', 0); mkt_rate($u('c'), 'plugin', 'test-plugin', 0);
+    $i9 = json_decode(mk_index()['index'], true);
+    t(!isset($i9['plugins'][0]['rating']) && !isset($i9['plugins'][0]['votes']), 'api=index: ohne Stimmen keine rating-Felder');
     $d = req('/market.php?dl=test-plugin&v=1.0.0');
     t($d['code'] === 200 && hash('sha256', $d['body']) === $sha, '?dl= liefert das Paket mit passender SHA-256');
     $th = req('/themes.php?api=index');

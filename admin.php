@@ -236,7 +236,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         'nx_comm' => 'admin.access', 'nx_pulse_subs' => 'admin.access', 'nx_chat_remove' => 'admin.access',
         // VRChat-Poster
         'sv_do' => 'system.manage', 'sv_reauth' => 'system.manage', 'sv_fw_open' => 'system.manage', 'ps_settings' => 'posters.manage', 'ps_run' => 'posters.manage', 'ps_slot_toggle' => 'posters.manage',
-    ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate')
+    ] + array_fill_keys(VIP_ADMIN_ACTIONS, 'vip.manage') + array_fill_keys(LIC_ADMIN_ACTIONS, 'licenses.manage') + array_fill_keys(VO_ADMIN_ACTIONS, 'voice.admin') + array_fill_keys(MKT_ADMIN_ACTIONS, 'market.manage') + array_fill_keys(CR_ADMIN_ACTIONS, 'creator.moderate') + array_fill_keys(CR_VERIFY_ACTIONS, 'creator.verify')
       + array_fill_keys(NEWS_ADMIN_ACTIONS, 'newsletter.manage') + array_fill_keys(CB_ADMIN_ACTIONS, 'collab.moderate') + W94_ADMIN_ACTIONS + W94B_ADMIN_ACTIONS + AM_ADMIN_ACTIONS + AV_ADMIN_ACTIONS + UPL_ADMIN_ACTIONS + DSP_ADMIN_ACTIONS + ST_ADMIN_ACTIONS + ext_admin_actions() + PLIM_ADMIN_ACTIONS + DOCS_ADMIN_ACTIONS + MSTDN_ADMIN_ACTIONS + BANS_ADMIN_ACTIONS + LOGS_ADMIN_ACTIONS + ADMDEV_ADMIN_ACTIONS + MCP_ADMIN_ACTIONS + SV_SU_ADMIN_ACTIONS + UF_ADMIN_ACTIONS + VG_ADMIN_ACTIONS + IDC_ADMIN_ACTIONS + DNS_ADMIN_ACTIONS + BK_ADMIN_ACTIONS;
     $perm_for += ROLES_ADMIN_ACTIONS;   // 🛡️ Rollen (inc/admin/roles_tab.php)
     $perm_for += GH_ADMIN_ACTIONS;   // 🎮 Game Hub (inc/admin/gamehub_tab.php)
@@ -518,6 +518,32 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: admin.php?tab=roles&msg=' . urlencode('Vorschau beendet.'));
                 exit;
 
+            // ----- ⌚ Uhr verbinden (Fluffogotchi auf der Nexus Watch; inc/modules/watchpet.php) – jedes Konto, nie in der Rollen-Vorschau -----
+            case 'watch_check':
+            case 'watch_confirm':
+            case 'watch_cancel':
+            case 'watch_revoke':
+                if (!empty($me['preview'])) throw new InvalidArgumentException('Nicht während „Ansicht als Rolle“.');
+                require_once __DIR__ . '/inc/modules/watchpet.php';
+                $tab = 'account';
+                if ($act === 'watch_check') {
+                    $wi = wp_pair_lookup((int)$me['id'], (string)($_POST['code'] ?? ''));
+                    $_SESSION['wp_check'] = ['code' => $wi['code'], 'name' => $wi['name'], 'until' => $wi['expires'], 'created' => $wi['created'], 'from' => $wi['from']];
+                    $msg = 'Uhr „' . $wi['name'] . '“ gefunden – bitte unten bestätigen.';
+                } elseif ($act === 'watch_confirm') {
+                    $wc = $_SESSION['wp_check'] ?? null; unset($_SESSION['wp_check']);
+                    if (!is_array($wc) || (int)$wc['until'] < time()) throw new InvalidArgumentException('Bitte den Code erneut eingeben.');
+                    $wi = wp_pair_confirm($me, (string)$wc['code']);
+                    $msg = '⌚ Uhr „' . $wi['name'] . '“ ist verbunden – sie meldet sich gleich von selbst.';
+                } elseif ($act === 'watch_cancel') {
+                    unset($_SESSION['wp_check']); $msg = 'Abgebrochen.';
+                } else {
+                    $n = wp_revoke((int)$me['id'], max(1, (int)($_POST['id'] ?? 0)));
+                    audit('Uhr getrennt (Fluffogotchi)', $n . ' Gerät(e)', 'security');
+                    $msg = $n ? 'Uhr getrennt – ihr Zugang gilt ab sofort nicht mehr.' : 'Nichts zu trennen.';
+                }
+                break;
+
             case 'account_logout_everywhere':
                 user_bump_sessions((int)$me['id']);
                 auth_start_session(user_load((int)$me['id']), !empty($_SESSION['auth']['remember']));
@@ -568,7 +594,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         try { if (inbox_alias_on_rename($uid, (string)$was['username'], $username)) audit('Postfach: alte Adresse bleibt Alias', $was['username'] . ' → ' . $username . ' (' . MAIL_ALIAS_DAYS . ' Tage)', 'info'); } catch (Throwable $e) { error_log('inbox alias: ' . $e->getMessage()); }
                     }
                     if ($pw !== '' || !$active || (int)$was['role_id'] !== $role) user_bump_sessions($uid);   // neu anmelden lassen
-                    if (!$active) { try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ } }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                    if (!$active) { try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ } try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ } }   // über GhostNode verbundene Nexus-Geräte widerrufen
                     if (!$active || !$was['active']) { require_once __DIR__ . '/inc/modules/me.php'; me_ap_sync($uid); }   // 9.2: deaktiviert → Fediverse-Profil sofort weg
                     if ($uid === (int)$me['id']) auth_start_session(user_load($uid), !empty($_SESSION['auth']['remember']));
                     audit('Benutzer geändert', $username . ($active ? '' : ' · deaktiviert') . ($pw !== '' ? ' · Passwort neu gesetzt' : ''), 'security');
@@ -595,6 +621,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht, Einträge weg
                 try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub */ }
                 try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                 $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                 audit('Benutzer gelöscht', $u['username'], 'security');
                 $msg = 'Benutzer „' . $u['username'] . '“ gelöscht.';
@@ -628,6 +655,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             $db->prepare('UPDATE users SET active = 0 WHERE id = ?')->execute([$uid]);
                             user_bump_sessions($uid);
                             try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                            try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_revoke_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhr-Tokens
                             break;
                         case 'logout': if (!$self) user_bump_sessions($uid); break;
                         case 'must_change': $db->prepare('UPDATE users SET must_change_pw = 1 WHERE id = ?')->execute([$uid]); break;
@@ -648,6 +676,7 @@ if ($mode === 'panel' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                             idc_delete_user($uid);   // 🪪 Ausweis-Prüfung: offene Kopie sofort gelöscht
                             try { require_once __DIR__ . '/inc/modules/gamehub.php'; gh_delete_user($uid); } catch (Throwable $e) { /* 🎮 Game Hub */ }
                             try { require_once __DIR__ . '/inc/modules/vrchat.php'; vrc_nexus_revoke_gn($uid); } catch (Throwable $e) { /* ohne VRChat-Modul */ }   // über GhostNode verbundene Nexus-Geräte widerrufen
+                            try { require_once __DIR__ . '/inc/modules/watchpet.php'; wp_delete_user($uid); } catch (Throwable $e) { /* Furry Hub nie benutzt */ }   // ⌚ Uhren, Haustier-Stand und Sicherungen weg
                             $db->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
                             break;
                         default: throw new InvalidArgumentException('Unbekannte Aktion.');
@@ -1456,8 +1485,10 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
         <nav aria-label="Bereiche">
             <?php $mgmt_head = false; foreach ($nav_groups as $gid => [$gic, $gname, $keys]): ?>
                 <?php if (!$mgmt_head && !in_array($gid, ADMIN_NAV_MINE, true)): $mgmt_head = true; ?><div class="gna-super" role="presentation"><span class="gna-sec-ic" aria-hidden="true">⚙️</span><span class="gna-sec-t">Verwaltung</span></div><?php endif; ?>
-                <div class="gna-sec" id="adg-<?php echo e($gid); ?>"><span class="gna-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="gna-sec-t"><?php echo e($gname); ?></span></div>
-                <ul class="gna-grp" aria-labelledby="adg-<?php echo e($gid); ?>">
+                <?php $g_open = in_array($tab, $keys, true) || ($gid === 'account' && !isset($TABS[$tab])); $g_n = count($keys) + ($gid === 'account' ? count($member_links) : 0); ?>
+                <div class="gna-g<?php echo $g_open ? ' open' : ''; ?>" data-g="<?php echo e($gid); ?>">
+                <button type="button" class="gna-sec gna-sec-btn" id="adg-<?php echo e($gid); ?>" data-gna-act="grp" aria-expanded="<?php echo $g_open ? 'true' : 'false'; ?>" aria-controls="adl-<?php echo e($gid); ?>" title="<?php echo e($gname); ?>"><span class="gna-sec-ic" aria-hidden="true"><?php echo $gic; ?></span><span class="gna-sec-t"><?php echo e($gname); ?></span><span class="gna-sec-n" aria-label="<?php echo $g_n; ?> Einträge"><?php echo $g_n; ?></span><i class="gna-chev" aria-hidden="true">▸</i></button>
+                <ul class="gna-grp" id="adl-<?php echo e($gid); ?>" aria-labelledby="adg-<?php echo e($gid); ?>">
                 <?php foreach ($keys as $k): [$ic, $label] = $TABS[$k]; $lk = $locked_ui && $k !== 'account'; $nb = $info['open'][$k][2] ?? 0; ?>
                     <li><a href="admin.php?tab=<?php echo $k; ?>" class="<?php echo $tab === $k ? 'active' : ''; ?><?php echo $lk ? ' locked' : ''; ?>"<?php echo $tab === $k ? ' aria-current="page"' : ''; ?><?php echo $lk ? ' aria-disabled="true" tabindex="-1"' : ''; ?> title="<?php echo e($label); ?>"><span class="ni" aria-hidden="true"><?php echo $ic; ?></span><span class="nt"><?php echo e($label); ?></span><?php if ($nb): ?><span class="gna-badge" aria-label="<?php echo (int)$nb; ?> offen"><?php echo (int)$nb; ?></span><?php endif; ?></a></li>
                 <?php endforeach; ?>
@@ -1465,6 +1496,7 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <li><a href="<?php echo e($lhref); ?>" class="gna-link<?php echo $locked_ui ? ' locked' : ''; ?>"<?php echo $locked_ui ? ' aria-disabled="true" tabindex="-1"' : ''; ?><?php echo strpos($lhref, 'https://') === 0 ? ' rel="noreferrer"' : ''; ?> title="<?php echo e($llabel); ?>"><span class="ni" aria-hidden="true"><?php echo $lic; ?></span><span class="nt"><?php echo e($llabel); ?></span><?php if (strpos($lhref, 'https://') === 0): ?><span class="gna-ext" aria-label="(eigener Dienst)">↗</span><?php endif; ?></a></li>
                 <?php endforeach; ?>
                 </ul>
+                </div>
             <?php endforeach; ?>
         </nav>
         <div class="side-foot">
@@ -2365,14 +2397,35 @@ if ($mode === 'totp') $gate[3] = ($pv_need > 1 ? SEC_LEVELS[sec_level($pv ?: [])
                     <p class="wa-status" data-wa-status role="status" aria-live="polite" hidden></p>
                 </form>
             </div>
+            <?php require_once __DIR__ . '/inc/modules/watchpet.php'; $my_watches = $locked_ui ? [] : wp_devices((int)$me['id']); $wp_chk = $_SESSION['wp_check'] ?? null; if (is_array($wp_chk) && (int)$wp_chk['until'] < time()) $wp_chk = null; ?>
+            <?php if (!$locked_ui): ?>
+            <div class="panel" id="uhr">
+                <div class="panel-title"><span>// ⌚ Uhr verbinden</span><?php echo $my_watches ? '<span class="dot-ok">' . count($my_watches) . ' verbunden</span>' : ''; ?></div>
+                <p class="muted small">Für <b>🐾 Fluffogotchi</b> auf der Nexus-Watch-App (Wear OS): Auf der Uhr „Mit GhostNode verbinden“ wählen und den 8-stelligen Code hier eingeben. Die Uhr bekommt einen eigenen Zugang nur für dein Haustier – nie für dein Konto oder andere Bereiche. Trennen geht jederzeit (unten bei „Meine Geräte“).</p>
+                <?php if ($wp_chk): ?>
+                    <p>Gerät: <b data-no-i18n><?php echo e($wp_chk['name']); ?></b> · Code <code data-no-i18n><?php echo e(wp_code_show($wp_chk['code'])); ?></code></p>
+                    <p class="small"><span>Angefordert</span> <b data-no-i18n><?php echo e(date('d.m.Y H:i', (int)($wp_chk['created'] ?? 0))); ?></b> · <span>Herkunft (grob)</span> <code data-no-i18n><?php echo e((string)($wp_chk['from'] ?? '')); ?></code></p>
+                    <p class="wp-warn"><b>⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.</b></p>
+                    <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="watch_confirm"><button class="btn btn-sm btn-gold">⌚ Diese Uhr verbinden</button></form>
+                    <form method="POST" class="ip-add"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="watch_cancel"><button class="btn btn-sm">Abbrechen</button></form>
+                <?php else: ?>
+                    <p class="small"><b>⚠ Gib nur Codes ein, die deine eigene Uhr gerade anzeigt.</b></p>
+                    <form method="POST" class="ip-add" autocomplete="off"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="watch_check"><input type="text" id="wpCode" name="code" aria-label="Code von der Uhr" required maxlength="12" placeholder="ABCD-EFGH" autocapitalize="characters" spellcheck="false" class="code-input" data-no-i18n><button class="btn btn-sm btn-gold">Code prüfen</button></form>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
             <div class="panel">
-                <div class="panel-title"><span>// 🖥️ Meine Geräte (<?php echo count($my_sessions); ?>)</span></div>
+                <div class="panel-title"><span>// 🖥️ Meine Geräte (<?php echo count($my_sessions) + count($my_watches); ?>)</span></div>
                 <div class="sess-list scroll">
                 <?php foreach ($my_sessions as $se): [$dic, $dlb] = device_label($se['agent']); $this_one = $se['id'] === current_session_id(); ?>
                     <div class="sess <?php echo $this_one ? 'this' : ''; ?>"><span class="sess-ic"><?php echo $dic; ?></span><div><b><?php echo e($dlb); ?></b><?php echo $this_one ? ' <span class="bdg ok">dieses Gerät</span>' : ''; ?><small><?php echo e($se['ip']); ?> · angemeldet <?php echo e(ago($se['created'])); ?> · aktiv <?php echo e(ago($se['last_seen'])); ?></small></div>
                         <?php if (!$this_one): ?><form method="POST"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="session_revoke"><input type="hidden" name="sid" value="<?php echo e($se['id']); ?>"><button class="btn btn-sm" title="Abmelden">⏻</button></form><?php endif; ?></div>
                 <?php endforeach; ?>
                 </div>
+                <?php foreach ($my_watches as $wd): ?>
+                    <div class="sess"><span class="sess-ic">⌚</span><div><b data-no-i18n><?php echo e($wd['name']); ?></b> <span class="bdg">Uhr · Fluffogotchi</span><small>verbunden <?php echo e(date('d.m.Y', $wd['created'])); ?> · zuletzt <?php echo e(date('d.m.Y H:i', $wd['last_used'])); ?> · gültig bis <?php echo e(date('d.m.Y', $wd['expires'])); ?></small></div>
+                        <form method="POST" onsubmit="return confirm('Diese Uhr trennen?');"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="watch_revoke"><input type="hidden" name="id" value="<?php echo (int)$wd['id']; ?>"><button class="btn btn-sm" title="Trennen" aria-label="Uhr trennen">Trennen</button></form></div>
+                <?php endforeach; ?>
                 <form method="POST" style="margin-top: 14px;" onsubmit="return confirm('Alle anderen Geräte/Browser abmelden?');"><input type="hidden" name="tab" value="account"><input type="hidden" name="action" value="account_logout_everywhere"><button class="btn btn-sm btn-danger" style="width: 100%;">Alle anderen Geräte abmelden</button></form>
             </div>
         </div>

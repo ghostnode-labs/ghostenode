@@ -11,6 +11,14 @@ require_once __DIR__ . '/inc/modules/linkcheck.php';
 require_once __DIR__ . '/inc/modules/fastatus.php';
 require_once __DIR__ . '/inc/modules/hub.php';
 
+// ⌚ Schnittstelle für die Uhr (Fluffogotchi): eigenes Token (nur Haustier), keine Sitzung, keine Cookies – inc/modules/watchpet.php
+if (isset($_GET['api']) && strncmp((string)$_GET['api'], 'watch_', 6) === 0) {
+    require_once __DIR__ . '/inc/modules/watchpet.php';
+    if (!auth_configured()) { http_response_code(503); exit; }
+    ip_block_check();
+    wp_api_main((string)$_GET['api']);
+}
+
 auth_require_setup();
 $me = current_user();
 // Bereich „Community“ (Cons, Stammtische, Shops, Links): Daten und gespeicherte Änderungen der früheren Seite furry.php
@@ -88,7 +96,20 @@ if (isset($_GET['api'])) {
                 break;
             case 'pet_save':
                 $need_post(); $need_login();
-                fh_pet_save((int)$me['id'], (string)($_POST['state'] ?? ''));
+                require_once __DIR__ . '/inc/modules/watchpet.php';
+                if (!wp_save_allowed((int)$me['id'])) throw new InvalidArgumentException('Zu oft gespeichert – gleich noch einmal.');
+                $saved = fh_pet_save((int)$me['id'], (string)($_POST['state'] ?? ''));
+                if ($saved !== null) { $out['pet'] = ['state' => json_decode(wp_encode($saved)), 'updated' => time()]; $out['backups'] = wp_backup_count((int)$me['id']); }
+                break;
+            case 'pet_backups':   // ⌚ Sicherungen überschriebener Spielstände (Abgleich mit der Uhr)
+                $need_login();
+                require_once __DIR__ . '/inc/modules/watchpet.php';
+                $out['backups'] = array_map(fn($b) => ['slot' => $b['slot'], 'saved' => $b['saved'], 'why' => $b['why'], 'name' => $b['name'], 'level' => $b['level']], wp_backups((int)$me['id']));
+                break;
+            case 'pet_restore':
+                $need_post(); $need_login();
+                require_once __DIR__ . '/inc/modules/watchpet.php';
+                $out['pet'] = ['state' => json_decode(wp_encode(wp_restore((int)$me['id'], (string)($_POST['slot'] ?? '')))), 'updated' => time()];
                 break;
             case 'cards':
                 $out['cards'] = $me ? fh_cards((int)$me['id']) : [];
@@ -304,7 +325,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                     <button type="button" class="fh-btn" data-t="sleep" id="tamaSleep">💡 Licht aus</button>
                 </div>
                 <div class="tama-menu" id="tamaMenu" hidden></div>
-                <p class="muted small" style="margin-top:10px">🎮 Auch als eigenständiges Spiel: <a href="games/fluffogotchi/index.html" target="_blank" rel="noopener">im Browser spielen</a> · <a href="furhub.php?fluffo_zip=1">⬇ ZIP herunterladen</a> (offline, ohne Konto – Spielstände getrennt von hier)</p>
+                <p class="muted small" style="margin-top:10px">🎮 Auch als eigenständiges Spiel: <a href="games/fluffogotchi/index.html" target="_blank" rel="noopener">im Browser spielen</a> · <a href="furhub.php?fluffo_zip=1">⬇ ZIP herunterladen</a> (offline, ohne Konto – Spielstände getrennt von hier) · ⌚ Auch auf der Uhr (Nexus Watch): <a href="admin.php?tab=account#uhr">Zentrale → Mein Konto → Uhr verbinden</a></p>
             </div>
             <div class="tama-side">
                 <div class="fh-card"><div class="fh-ct"><span id="tamaTitle">💗 Zustand</span><span class="coins" id="tamaCoins"></span></div><div id="tamaBars"></div><div class="tama-meta" id="tamaMeta"></div></div>
@@ -422,10 +443,10 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
                 <label class="chk"><input type="checkbox" name="holo"> ✨ Holo-Glanz</label>
                 <div class="sub">Bild</div>
                 <div class="img-pick">
-                    <select name="imgsrc"><option value="sona">Meine Fursona</option><option value="upload">Eigenes Bild hochladen</option><option value="none">Kein Bild</option></select>
-                    <select name="imgemo"><?php foreach ($EMO as $k => [$ic, $l]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($l); ?></option><?php endforeach; ?></select>
+                    <select name="imgsrc" aria-label="Bildquelle"><option value="sona">Meine Fursona</option><option value="upload">Eigenes Bild hochladen</option><option value="none">Kein Bild</option></select>
+                    <select name="imgemo" aria-label="Stimmung"><?php foreach ($EMO as $k => [$ic, $l]): ?><option value="<?php echo $k; ?>"><?php echo $ic . ' ' . e($l); ?></option><?php endforeach; ?></select>
                     <button type="button" class="fh-btn sm" id="cardUpload">⬆ Bild wählen</button>
-                    <input type="file" id="cardFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                    <input type="file" id="cardFile" aria-label="Bild für die Karte wählen" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
                 </div>
                 <div class="f3">
                     <label>Zoom <input type="range" name="zoom" min="50" max="250"></label>
@@ -472,8 +493,8 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <section class="fh-panel" data-panel="gallery" hidden>
         <div class="fh-toolbar">
             <span class="seg"><button type="button" data-com="sonas" class="on">🐾 Sonas</button><button type="button" data-com="cards">🃏 Karten</button></span>
-            <input type="search" id="comSearch" placeholder="Suchen: Name, Art, Merkmal …">
-            <select id="comSort"><option value="new">Neueste</option><option value="likes">Beliebteste</option><option value="name">Name A–Z</option></select>
+            <input type="search" id="comSearch" placeholder="Suchen: Name, Art, Merkmal …" aria-label="Community durchsuchen">
+            <select id="comSort" aria-label="Sortierung"><option value="new">Neueste</option><option value="likes">Beliebteste</option><option value="name">Name A–Z</option></select>
             <span class="muted small" id="comCount"></span>
         </div>
         <div class="com-grid" id="comGrid"></div>
@@ -485,6 +506,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
         <div class="fh-toolbar">
             <input type="search" id="searchInput" placeholder="Links durchsuchen: Cons, Stammtische, Shops …" autocomplete="off" aria-label="Links durchsuchen">
             <span class="muted small" id="linkCount"></span>
+            <a class="hub-btn" href="avatarbasen.php?cat=furry">🧩 Avatar-Basen (Furry)</a>
             <?php if (can('links.edit')): ?><span style="flex: 1;"></span><button type="button" class="hub-btn hub-btn-main" data-hub-open="link">＋ Link hinzufügen</button><button type="button" class="hub-btn" data-hub-open="category">＋ Kategorie</button><?php endif; ?>
         </div>
         <?php
@@ -572,7 +594,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
     <!-- OwO -->
     <section class="fh-panel" data-panel="owo" hidden>
         <div class="owo-layout">
-            <div class="fh-card"><div class="fh-ct">✍️ Dein Text</div><textarea id="owoIn" rows="7" placeholder="Hallo! Ich freue mich riesig auf die nächste Con, das wird großartig!"></textarea>
+            <div class="fh-card"><div class="fh-ct">✍️ Dein Text</div><textarea id="owoIn" rows="7" aria-label="Dein Text" placeholder="Hallo! Ich freue mich riesig auf die nächste Con, das wird großartig!"></textarea>
                 <div class="owo-modes" id="owoModes"></div></div>
             <div class="fh-card"><div class="fh-ct">✨ Übersetzung <button type="button" class="fh-btn sm" id="owoCopy">⧉ Kopieren</button></div><div id="owoOut" class="owo-out"></div></div>
         </div>
@@ -580,7 +602,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 
     <!-- Glossar -->
     <section class="fh-panel" data-panel="glossary" hidden>
-        <div class="fh-toolbar"><input type="search" id="glossSearch" placeholder="Begriff suchen: Fursuit, YCH, Headless Lounge …"><span class="muted small" id="glossCount"></span></div>
+        <div class="fh-toolbar"><input type="search" id="glossSearch" placeholder="Begriff suchen: Fursuit, YCH, Headless Lounge …" aria-label="Begriff suchen"><span class="muted small" id="glossCount"></span></div>
         <div class="gloss" id="gloss"></div>
     </section>
 
@@ -603,7 +625,7 @@ $EMO = ['neutral' => ['😐', 'Normal'], 'happy' => ['😊', 'Fröhlich'], 'sad'
 <div class="fh-toast" id="fhToast" hidden></div>
 <div class="fh-lightbox" id="fhLightbox" hidden><button type="button" class="lb-x" data-lb="close" aria-label="Schließen">×</button><button type="button" class="lb-nav prev" data-lb="prev" aria-label="Zurück">‹</button><figure><img id="lbImg" alt=""><figcaption id="lbCap"></figcaption></figure><button type="button" class="lb-nav next" data-lb="next" aria-label="Weiter">›</button></div>
 <script>window.FH = <?php echo json_encode($boot, $json); ?>;</script>
-<?php foreach (array_merge(['furhub', 'furhub-anim'], $me ? ['furhub-tama'] : [], ['furhub-cards', 'furhub-games', 'furhub-toys']) as $js): ?><script src="assets/js/<?php echo $js; ?>.js?v=<?php echo filemtime(__DIR__ . '/assets/js/' . $js . '.js'); ?>"></script>
+<?php foreach (array_merge(['furhub', 'furhub-anim'], $me ? ['fluffo-merge', 'furhub-tama'] : [], ['furhub-cards', 'furhub-games', 'furhub-toys']) as $js): ?><script src="assets/js/<?php echo $js; ?>.js?v=<?php echo filemtime(__DIR__ . '/assets/js/' . $js . '.js'); ?>"></script>
 <?php endforeach; ?>
 <?php hub_dialogs($furryCats, false); ?>
 </body>
