@@ -131,7 +131,7 @@ t((int)q1('SELECT COUNT(*) FROM roadmap_locks') === 0, '18+-Punkte lassen sich n
 $r = req('/Roadmap.php?api=status', $jA, ['key' => $kA, 'status' => 'done', 'csrf' => 'x']);
 t($r['code'] === 403, 'Status-Schnittstelle bleibt geschützt');
 // 12.12.: angemeldet + Verified 18+ → Klartext; Gast, ohne 18+ und bei Panik → nur „🔞 ***“ (zentrale Prüfung botsso_verified18)
-$adultTxt = ['Muster am Musik-Takt ausrichten', 'Neue Schnittstellen für weitere Geräte und Inhalte', 'Protokoll nur lokal und verschlüsselt, auf Wunsch automatisch gelöscht'];
+$adultTxt = ['Muster am Musik-Takt ausrichten', 'Boob-Funktion im Chat', 'Neue Schnittstellen für weitere Geräte und Inhalte', 'Protokoll nur lokal und verschlüsselt, auf Wunsch automatisch gelöscht'];
 $seesAny = fn(array $r) => (bool)array_filter($adultTxt, fn($x) => str_contains($r['body'], $x));
 t(!$seesAny(req('/Roadmap.php')) && !$seesAny(req('/Roadmap.php', $jA)), 'Gast und Konto ohne Verified 18+ sehen keinen 18+-Text (auch nicht die Spalte „🔞 NSFW-Major“)');
 require_once $root . '/inc/modules/vrchat.php'; require_once $root . '/inc/modules/nexusacct.php';
